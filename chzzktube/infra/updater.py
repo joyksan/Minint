@@ -289,7 +289,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
                 capture_output=True,
                 timeout=5,
                 check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **__import__("chzzktube.infra.platform").spawn_kwargs()
+                **spawn_kwargs(),
             )
             if result.returncode != 0:
                 missing.append("ffmpeg (execution failed)")
@@ -307,7 +307,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
                 capture_output=True,
                 timeout=5,
                 check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **__import__("chzzktube.infra.platform").spawn_kwargs()
+                **spawn_kwargs(),
             )
             if result.returncode != 0:
                 missing.append("node (execution failed)")

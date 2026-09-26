@@ -59,6 +59,12 @@ class QtPilotHook(QObject):
             else:
                 response = {"status": "error", "message": "Widget not found"}
 
+        elif action == "resize":
+            w = cmd.get("width", 900)
+            h = cmd.get("height", 700)
+            self.window.resize(w, h)
+            response["resized"] = [w, h]
+
         socket.write(json.dumps(response).encode("utf-8"))
         socket.flush()
         socket.disconnectFromHost()

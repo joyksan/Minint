@@ -3,7 +3,7 @@
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
 from collections import deque
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QTextEdit
 
@@ -17,7 +17,9 @@ from chzzktube.ui.theme import (
     LOG_COLOR_ACCENT,
     LOG_COLOR_DIM,
     LOG_COLOR_ERROR,
+    LOG_COLOR_FETCH,
     LOG_COLOR_INFO,
+    LOG_COLOR_QUEUE,
     LOG_COLOR_STRUCT,
     LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
@@ -44,7 +46,6 @@ class ConciseLogConsole:
         self.te.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         # [가로 스크롤 금지] 넘치는 내용은 '…' 절단이 처리 — 스크롤바가 생기지 않는다.
         self.te.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.te.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
 
         # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
         cfont = QFont("Cascadia Mono", 10)
@@ -63,30 +64,39 @@ class ConciseLogConsole:
         self._buffer = deque(maxlen=4096)
         # 진행률 갱신형 라인 추적: component_id -> buffer index
         self._progress_lines: dict[str, int] = {}
+        # [리사이즈 안정화] 리사이즈 드래그 시 clear로 인한 텍스트 증발 방지용 디바운스 타이머
+        self._resize_timer = QTimer(self.te)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(60)
+        self._resize_timer.timeout.connect(self._do_reflow)
 
     def _sync_budget(self):
-        """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다.
-
-        init_ui 시점엔 레이아웃이 실행 전이라 뷰포트 폭이 부정확하고,
-        스플리터로 콘솔 폭을 조정하면 MainWindow.resizeEvent 자체가
-        호출되지 않는다. append 직전에 폭/폰트를 검사해 바뀌었을 때만
-        재계산하므로 비용은 사실상 없다.
-
-        [리플로우] 예산이 실제로 바뀌면 _buffer의 원본 로그들을 새 예산으로
-        전체 재구성한다 — 창을 가로로 늘리면 기존 로그까지 펼쳐진다.
-        """
-        self.on_resize()
-
-    def on_resize(self):
-        """콘솔 뷰포트 폭/폰트 변화 감시 — 바뀌면 예산 갱신 + 전체 reflow."""
+        """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다."""
         vp_w = self.te.viewport().width()
         char_w = self.te.fontMetrics().horizontalAdvance(" ")
+        if vp_w <= 0 or char_w <= 0:
+            return
+        key = (vp_w, char_w)
+        if key != self._budget_key:
+            self._budget_key = key
+            update_tree_budget(self.te)
+
+    def on_resize(self):
+        """콘솔 뷰포트 폭/폰트 변화 감시 — 바뀌면 예산 갱신 + 디바운스 reflow."""
+        vp_w = self.te.viewport().width()
+        char_w = self.te.fontMetrics().horizontalAdvance(" ")
+        if vp_w <= 0 or char_w <= 0:
+            return
         key = (vp_w, char_w)
         if key != self._budget_key:
             self._budget_key = key
             update_tree_budget(self.te)
             if self._buffer:
-                self.reflow()
+                self._resize_timer.start()
+
+    def _do_reflow(self):
+        if self._buffer:
+            self.reflow()
 
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False, 
            component_id: str | None = None, is_progress: bool = False):
@@ -562,10 +572,60 @@ def _truncate_by_pixels(msg, budget_px, fm):
     return result
 
 
+def _parse_progress_bar_segments(line, status_color):
+    """프로그레스 바 라인에 대해 Sleek Dash & Head 투톤 세그먼트 생성 (SPEC-2026-UI-002)."""
+    glyphs = set("━╸┈")
+    start_idx = -1
+    for idx, ch in enumerate(line):
+        if ch in glyphs:
+            start_idx = idx
+            break
+    if start_idx == -1:
+        return [(line, status_color)]
+
+    end_idx = start_idx
+    while end_idx < len(line) and line[end_idx] in glyphs:
+        end_idx += 1
+
+    prefix = line[:start_idx]
+    bar_text = line[start_idx:end_idx]
+    suffix = line[end_idx:]
+
+    segments = []
+    if prefix:
+        segments.append((prefix, status_color))
+
+    # bar_text 내부의 각 글리프에 투톤 색상 지정
+    # ━: #E5E5E5, ╸: #00D8B4, ┈: #383838
+    filled = []
+    head = []
+    empty = []
+    for ch in bar_text:
+        if ch == "━":
+            filled.append(ch)
+        elif ch == "╸":
+            head.append(ch)
+        elif ch == "┈":
+            empty.append(ch)
+    if filled:
+        segments.append(("".join(filled), "#E5E5E5"))
+    if head:
+        segments.append(("".join(head), "#00D8B4"))
+    if empty:
+        segments.append(("".join(empty), "#383838"))
+
+    if suffix:
+        segments.append((suffix, LOG_COLOR_VALUE))
+
+    return segments
+
+
 def _line_segments(line, is_error, is_status=False):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
+    if " │ " in line:
+        return _log_line_segments(line)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("[v]"):
@@ -574,6 +634,8 @@ def _line_segments(line, is_error, is_status=False):
         return [(line, LOG_COLOR_SUCCESS)]
     if line.startswith(("[+]", "[~]")):
         return [(line, LOG_COLOR_INFO)]
+    if line.startswith("✔ "):
+        return [(line, LOG_COLOR_SUCCESS)]
     if line[:2] in (" ├", " └"):
         head, sep, tail = line.partition(": ")
         if sep:
@@ -586,17 +648,26 @@ def _line_segments(line, is_error, is_status=False):
 
 
 def _log_line_segments(line):
-    """컬럼 로그 라인의 색상 — STATUS 기반 단색 분기 (v3.4.0 5폭)."""
+    """컬럼 로그 라인의 색상 — STATUS 기반 단색/세그먼트 분기 (SPEC-2026-UI-002)."""
     if " │ FAIL " in line or " │ FAIL│" in line or line.rstrip().endswith(" │ FAIL"):
-        return [(line, LOG_COLOR_ERROR)]
-    if " │ WARN " in line or line.rstrip().endswith(" │ WARN"):
-        return [(line, LOG_COLOR_WARN)]
-    if " │ ABORT" in line:
-        return [(line, LOG_COLOR_WARN)]
-    if " │ DONE " in line or " │ OK   " in line or " │ END  " in line or " │ READY" in line:
-        return [(line, LOG_COLOR_SUCCESS)]
-    if " │ SKIP " in line:
-        return [(line, LOG_COLOR_DIM)]
-    if " │ RUN  " in line:
-        return [(line, LOG_COLOR_ACCENT)]
-    return [(line, LOG_COLOR_INFO)]
+        status_color = LOG_COLOR_ERROR
+    elif " │ WARN " in line or line.rstrip().endswith(" │ WARN") or " │ ABORT" in line:
+        status_color = LOG_COLOR_WARN
+    elif " │ DONE " in line or " │ OK   " in line or " │ END  " in line or " │ READY" in line or "✔ " in line:
+        status_color = LOG_COLOR_SUCCESS
+    elif " │ FETCH" in line:
+        status_color = LOG_COLOR_FETCH
+    elif " │ QUEUE" in line or " │ SKIP " in line:
+        status_color = LOG_COLOR_QUEUE
+    elif " │ RUN  " in line:
+        status_color = LOG_COLOR_ACCENT
+    elif " │ CHECK" in line:
+        status_color = LOG_COLOR_ACCENT
+    elif " │ PLAN " in line:
+        status_color = "#9CDCFE"
+    else:
+        status_color = LOG_COLOR_INFO
+
+    if any(g in line for g in ("━", "╸", "┈")):
+        return _parse_progress_bar_segments(line, status_color)
+    return [(line, status_color)]

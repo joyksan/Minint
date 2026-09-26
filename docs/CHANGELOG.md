@@ -1,25 +1,29 @@
 ### 2026-09-27 — v3.12.5 : TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거·테스트 스위트 전수조사 정비 (patch)
 
 #### 배경 (TUI 인터랙티브 개편 및 렌더링 최적화 SPEC-2026-UI-002)
-- **Windows DirectWrite/ClearType 서브픽셀 렌더링 결함 원천 차단**:
+- **Windows DirectWrite/ClearType 서브픽셀 렌더링 결함 및 텍스트 뭉개짐 원천 해결**:
   - `QApplication` 생성 직전 `setHighDpiScaleFactorRoundingPolicy(PassThrough)` 적용으로 125%/150% 윈도우 배율 픽셀 뭉개짐 방지.
-  - `ConciseLogConsole`에 전용 `QFont` 설정: `PreferNoHinting`(그리드 스냅 해제), `NoSubpixelAntialias | PreferAntialias`(ClearType 무지개색 줄무늬 제거), `Weight.Medium`(맥OS Stem Darkening 모사), `AbsoluteSpacing(0.0)`(글리프 1px 틈새 밀착), `WA_OpaquePaintEvent`(뷰포트 배경 캐시 최적화).
-- **Sleek Dash & Head 프로그레스 바 글리프 사양 적용 (프레임리스 16칸)**:
-  - 투박한 풀 블록(`█`) 대신 볼드 수평선(`━`, U+2501), 인디케이터 헤드(`╸`, U+2578), 미세 점선 트랙(`┈`, U+2508) 기반 16칸 고정폭 게이지 구현.
-  - `_log_bar(bar_frac, width=16)` 함수 전면 개편.
+  - 전역 폰트 및 `ConciseLogConsole`에 VSCode 스타일 `QFont` 엔진 설정: `PreferNoHinting`(그리드 스냅 왜곡 해제), `NoSubpixelAntialias | PreferAntialias`(ClearType 무지개색 줄무늬 원천 차단), `Weight.Medium`(맥OS/VSCode Stem Darkening 모사), `AbsoluteSpacing(0.0)`(글리프 1px 틈새 밀착).
+  - **`WA_OpaquePaintEvent` 제거**: `QTextEdit` 뷰포트 배경 덮어쓰기 시 픽셀이 겹쳐 찰흙처럼 번지던 원인인 `WA_OpaquePaintEvent=True`를 완전히 제거하여 프로그레스 바 갱신 시 글자가 깨끗하게 다시 그려지도록 교정.
+  - **창 리사이즈 텍스트 증발 방지 (디바운스 리플로우)**: 창 크기 조절 시 매 픽셀마다 `te.clear()`가 연속 호출되어 화면이 비어버리던 결함을 60ms 디바운스 타이머(`_resize_timer`)로 안정화.
+- **Sleek Dash & Head 프로그레스 바 글리프 사양 및 투톤 컬러 적용 (프레임리스 16칸)**:
+  - 투박한 풀 블록(`█`) 및 대괄호(`[ ]`) 대신 볼드 수평선(`━`, U+2501, `#E5E5E5`), 인디케이터 헤드(`╸`, U+2578, `#00D8B4`), 미세 점선 트랙(`┈`, U+2508, `#383838`) 기반 16칸 고정폭 투톤 게이지 구현.
+  - `_log_bar(bar_frac, width=16)` 함수 전면 개편 및 프로비저닝 `Executor._fmt_progress`에 투톤 슬릭 바 완전 적용.
+- **State 1(첫 실행 포터블 의존성 수급 단계) 공포감 배제 및 완전 구현**:
+  - 첫 실행 시 컴포넌트 부재로 인한 붉은색 `DEPS FAIL` 태그 출력을 전면 차단(`to_tui=False`)하여 시스템 오류 오인 방지.
+  - 초기 수급 플랜 등록 시 4개 컴포넌트(`yt-dlp`, `ffmpeg`, `node`, `bgutil`)에 대해 `QUEUE` 태그(`┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  0% · waiting`)를 고정 4행으로 즉시 등록.
+  - 다운로드 시 `FETCH` 태그(`━╸┈`)로 제자리 인플레이스 갱신 및 완료 시 `OK` 확정.
+  - 수급 중 상단 인풋 필드 딤(Lock) 처리 및 `> Initializing portable runtime environment... (ESC Cancel)` 플레이스홀더 표출.
+- **단축키 내비게이션 바 및 하단 액션 바**:
+  - 대괄호와 파이프를 제거하고 미들 닷(`·`) 기반 여백 분할 디자인 적용: `F1 Change · F2 Open · F12 Log · F3 Settings`.
+  - 사용자의 요청에 따라 키 심볼 및 텍스트를 안정감 있는 기존 파스텔 톤(`#ce9178`, hover `#ffffff`, `#252526`)으로 롤백 복구.
+  - 하단 액션: `F4 Load .txt · ESC Clear · ↵ Start`.
+  - 다운로드 진행 중(State 3): `ESC Abort` 전환.
 - **노이즈 격리 및 단 1줄 성공 요약 뱃지 치환 (State 2 완성)**:
   - 일반 기동 시 쏟아지던 10줄의 헬스체크 및 절대 경로(`AppData\Local\...`)를 F12 상세 로그(`to_tui=False`)로 격리.
   - 메인 콘솔에는 `✔ Environment ready  (ytdlp ... · ffmpeg ... · node ... · pot active)` 단 1줄의 성공 뱃지만 표출하고 하단 캔버스를 깨끗하게 비움.
-- **상단 핫키 내비게이션 바 및 하단 액션 바 모던화**:
-  - `[ F1: Change ] |` 형태의 대괄호·세로선을 걷어내고 미들 닷(`·`) 기반 여백 분할 디자인 적용: `F1 Change · F2 Open · F12 Log · F3 Settings`.
-  - 하단 액션: `F4 Load .txt · ESC Clear · ↵ Start`.
-  - `qt-pilot` MCP 도구 연동을 위해 모든 버튼에 `setObjectName` 전면 부여.
-- **State 1(수급 중) & State 3(다운로드 중) UX 인터랙션 연동**:
-  - 수급 중 인풋 필드 딤 처리 및 `> Initializing portable runtime environment... (ESC Cancel)` 플레이스홀더 표출.
-  - 다운로드 진행 중 `ESC Abort` 액션 전환.
-  - 상태 태그 컬러 팔레트: `FETCH` `#00D8B4`, `QUEUE` `#707070`, `✔`/`OK` `#00D8B4`, `ERR` `#FF5555`.
 - **`qt-pilot` MCP 도구를 활용한 실시간 E2E 시각 검증 하네스 연동**:
-  - `get_widget_tree`, `capture_ui`, `type_text`, `click_widget`을 통해 실시간 화면 캡처 및 E2E 기능 검증 완료.
+  - `get_widget_tree`, `capture_ui`, `click_widget` 및 소켓 `resize` 명령을 통해 실시간 화면 캡처, 리사이즈 안정성 및 E2E 기능 검증 완료.
 
 #### 이전 배경 (v3.12.4 → v3.12.5)
 - **버전 단일 진실(SSOT) 결함 전면 해소 및 자동 검증망 구축**:

@@ -95,6 +95,8 @@ LOG_COLOR_VALUE = "#e8eaed"   # 트리 값·일반 텍스트
 LOG_COLOR_DIM = FG_DIM
 LOG_COLOR_ACCENT = ACCENT
 LOG_COLOR_ACCENT_ALT = ACCENT_ALT
+LOG_COLOR_FETCH = SUCCESS      # #00D8B4 (민트/시안 — SPEC-2026-UI-002)
+LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
@@ -221,14 +223,14 @@ QFrame.tui-separator {
 QPushButton[class="tui-tag"] {
     background-color: transparent;
     border: none;
-    color: #d4d4d4;
+    color: #ce9178;
     font-size: 11px;
     padding: 2px 6px;
 }
 
 QPushButton[class="tui-tag"]:hover {
-    color: #00D8B4;
-    background-color: #1a2522;
+    color: #ffffff;
+    background-color: #252526;
     border-radius: 2px;
 }
 

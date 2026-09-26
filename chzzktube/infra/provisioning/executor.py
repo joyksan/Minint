@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, _log_bar
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
@@ -156,11 +156,10 @@ class Executor:
             "total_mb": total_mb,
         }
 
-        # 다운로드 중에는 msg는 공백 (bar, pct, speed, n/m만 배치)
         line = self._fmt_progress(pct, speed_str, nm_str, msg="")
 
         event = emit_component(
-            "DEPS", "RUN", _to_scope(component),
+            "DEPS", "FETCH", _to_scope(component),
             line,
             is_status=True,
             is_error=False,
@@ -218,18 +217,26 @@ class Executor:
 
     @staticmethod
     def _fmt_progress(pct: int, speed: str = "", nm: str = "", msg: str = "") -> str:
-        """TUI 규격: bar, pct, speed, n/m, msg 순으로 배치 (ETA 삭제)."""
+        """TUI 규격: bar(16폭), pct(3폭), speed, nm, msg 순으로 배치 (Sleek Dash & Head 프레임리스 v3.12.5)."""
         pct_val = min(max(pct, 0), 100)
-        bar = "█" * (pct_val // 10) + "░" * (10 - pct_val // 10)
+        bar = _log_bar(pct_val / 100.0, width=16)
         pct_str = f"{pct_val:3d}%"
-        speed_padded = f"{speed:>10}" if speed else " " * 10
 
-        line = f"[{bar}] {pct_str} · {speed_padded}"
+        if msg == "waiting" or (pct_val == 0 and not speed and not nm and not msg):
+            return f"{bar}    0% ·  waiting"
+
+        speed_padded = f"{speed:>10}" if speed else ""
+        details = []
+        if speed_padded:
+            details.append(speed_padded)
         if nm:
-            line += f" · {nm}"
+            details.append(nm)
         if msg:
-            line += f" · {msg}"
-        return line
+            details.append(msg)
+
+        if details:
+            return f"{bar}   {pct_str} ·  " + " ·  ".join(details)
+        return f"{bar}   {pct_str}"
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
@@ -238,7 +245,7 @@ class Executor:
         
         self._plan_versions = {plan.component: plan.version for plan in plans}
 
-        # 모든 대상 컴포넌트에 대해 초기 0% 진행 라인을 즉시 등록 및 발행 (동시 노출 보장)
+        # 모든 대상 컴포넌트에 대해 초기 0% 대기 라인을 즉시 등록 및 발행 (동시 노출 보장 — SPEC-2026-UI-002)
         for plan in plans:
             comp_id = f"deps_{plan.component}"
             scope = _to_scope(plan.component)
@@ -249,8 +256,8 @@ class Executor:
                 "downloaded_mb": 0.0,
                 "total_mb": 0.0,
             }
-            init_line = self._fmt_progress(0, "", "", msg="")
-            init_event = emit_component("DEPS", "RUN", scope, init_line, is_status=True, is_error=False)
+            init_line = self._fmt_progress(0, "", "", msg="waiting")
+            init_event = emit_component("DEPS", "QUEUE", scope, init_line, is_status=True, is_error=False)
             init_event.component_id = comp_id
             init_event.is_progress = True
             if not self._emit_via_log(init_event):
@@ -298,7 +305,7 @@ class Executor:
 
             # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
             extract_line = self._fmt_progress(100, speed, nm, "extracting...")
-            self._emit("DEPS", "RUN", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
+            self._emit("DEPS", "FETCH", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
             log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
 
             installed_path = await self._extract_and_install(plan, dl_result.task.dest)

@@ -1061,12 +1061,6 @@ class MainWindow(QMainWindow):
             self._stale_updates = True
         else:
             self._stale_updates = False
-            if not getattr(self, "_deps_failed", []):
-                self.append_concise_log(
-                    log_emitter.emit_event("DEPS", "OK", "-", "deps ok"),
-                    is_status=False,
-                    is_error=False,
-                )
 
         self._retire_qthread(self.update_worker)
         self.update_worker = UpdateWorker(
@@ -1100,14 +1094,14 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
 
     def _on_deps_failed(self, labels):
-        """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영한다."""
+        """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영하며 상세 로그(F12)로 격리."""
         self._deps_failed = list(labels or [])
         if self._deps_failed:
-            self.append_concise_log(
+            raw_log.raw(
+                "deps",
                 log_emitter.emit_event("DEPS", "FAIL", "MAIN",
                                        "deps fail: " + ", ".join(self._deps_failed)),
-                is_status=False,
-                is_error=True,
+                to_tui=False,
             )
 
     def _on_pot_finished(self, ok: bool, msg: str):
@@ -1777,20 +1771,15 @@ def main() -> int:
     if os.path.exists(font_path):
         QFontDatabase.addApplicationFont(font_path)
 
-    # [핵심 교정] 라틴(Cascadia Mono) + CJK(맑은 고딕) 다중 패밀리 체인 구축
-    font = QFont()
+    # [VSCode식 폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, Medium 가중치 (SPEC-2026-UI-002)
+    font = QFont("Cascadia Mono", 10)
     font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
-    font.setPointSize(11)
-
-    # [한글 뭉개짐 방지] 힌팅을 완전 끄지 않고 수직 힌팅을 허용하여 한글 가독성 확보
-    font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     font.setStyleStrategy(
-        QFont.StyleStrategy.PreferAntialias 
-        | QFont.StyleStrategy.PreferQuality
+        QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
     )
-
-    # Windows CJK 인조 볼드 왜곡(자글거림)을 유발하던 Weight(550)을 제거하고 순정 Normal(400)로 안정화
-    font.setWeight(QFont.Weight.Normal)
+    font.setWeight(QFont.Weight.Medium)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
 
     app.setFont(font)
 

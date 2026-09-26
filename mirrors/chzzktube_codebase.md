@@ -65,6 +65,12 @@ class QtPilotHook(QObject):
             else:
                 response = {"status": "error", "message": "Widget not found"}
 
+        elif action == "resize":
+            w = cmd.get("width", 900)
+            h = cmd.get("height", 700)
+            self.window.resize(w, h)
+            response["resized"] = [w, h]
+
         socket.write(json.dumps(response).encode("utf-8"))
         socket.flush()
         socket.disconnectFromHost()
@@ -3932,6 +3938,396 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+```
+
+## File: .ua\.trash-20260927033548\tmp\build_layers.py
+
+```python
+"""/understand Phase 4 helper — build `layers` from each file-level node's `layer` property.
+
+Reads `.ua/intermediate/assembled-graph.json`, groups every file-level node
+(file/config/document/service/pipeline/table/schema/resource/endpoint) by its
+`layer` field, and rewrites the `layers` array in place. Non-file nodes
+(class/function/concept/module) are intentionally excluded from layer
+membership — they are reached through their owning file.
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+UA_DIR = pathlib.Path(__file__).resolve().parent.parent
+GRAPH = UA_DIR / "intermediate" / "assembled-graph.json"
+
+FILE_LEVEL_TYPES = {
+    "file", "config", "document", "service",
+    "pipeline", "table", "schema", "resource", "endpoint",
+}
+
+LAYER_META = {
+    "layer-launcher": (
+        "씬·진입점 / 빌드·배포 / 상수·자산 구성",
+        "앱의 유일한 진입점과 배포 스펙, 상수·자산을 담는다. main.py는 Qt 임포트 이전에 "
+        ".pylib 오버레이를 sys.path 선두에 올리고, PyInstaller 번들 설정과 사용자 설정 "
+        "경로, 마크다운 미러 생성을 담당한다.",
+    ),
+    "layer-core": (
+        "L0 Core — 순수 도메인 / Qt 무의존",
+        "세션 전체를 지탱하는 순수 로직과 SSOT 모듈. 로그 버스(raw_log·LogEvent), 설정·경로 "
+        "SSOT(config), 타임아웃 상수(watchdog), 플랫폼 감별(dl_platform), 미디어 처리(media)를 포함한다.",
+    ),
+    "layer-infra": (
+        "L0 Infra — 외부 구성요소 수급 · 프로세스 제어",
+        "앱에 내재하지 않은 외부 프로세스(ffmpeg·Node·POT 서버)와 파일 시스템 경계를 다룬다. "
+        "platform.py는 stdlib-only HAL, po_client.py는 L0 leaf이며, provisioning 서브패키지는 "
+        "9개 모듈로 SRP를 분리했다.",
+    ),
+    "layer-pipeline": (
+        "L0.5 Pipeline — 함수형 다운로드 파이프라인",
+        "DownloadContext로 페이지와 재귀의 단일 책임을 실체화한다. 암시적 worker grab-bag "
+        "접근을 dataclass 필드 계약으로 갈라 제거한 모듈군으로, 평탄화·디스패치·진행·마감을 분리한다.",
+    ),
+    "layer-workers": (
+        "L1 Workers — QThread 백그라운드 실행",
+        "AnalyzeWorker(URL 분석), DownloadWorker(배치 다운로드), UpdateWorker(DEPS 확인·수급)를 "
+        "담는 QThread. 상태는 raw_log 버스로만 보고, 결과는 Qt 시그널로만 메인 스레드에 전달한다.",
+    ),
+    "layer-control": (
+        "L2 Control — 상태 머신 · 기동 게이트",
+        "다운로드 세션 상태 머신(MediaController + 불변 SessionState)을 관장하고, 기동 시퀀스의 "
+        "READY 발산 게이트(StartupCoordinator + StartupState)를 지휘한다. POT 서버 수명주기(POTManager)와 "
+        "게이트 내부 상태(GateState)를 함께 관리한다.",
+    ),
+    "layer-ui": (
+        "L3 View — PySide6 위젯 TUI",
+        "MainWindow를 지도로 나눠 로드하고 화면 갱신을 단일 스레드에 묶는다. fzf/lazygit 감성의 "
+        "다크 미니멀 패널, 4컬럼 고정 렌더러, Sleek Dash & Head 프로그레스 바를 지탱한다.",
+    ),
+    "layer-tests": (
+        "테스트 스위트 — 계약 확인과 회귀 방지",
+        "다운로드 파이프라인 · 기동 게이트 · 서버 수급 · 직렬 배포 · v3.8.0 계약 등 각 계층의 "
+        "핵심 불변식을 회귀 테스트로 고정해 재발을 막는다.",
+    ),
+    "layer-docs": (
+        "문서 — 인수인계와 사양을 담은 규범 문서",
+        "HANDOVER.md가 계약을 단일 진실로 보유하고, LOGGING_POLICY는 로그 규격을, "
+        "ADR-005는 POT 서버 스폰 회귀 수리 근거를 규정한다.",
+    ),
+}
+
+
+def main() -> int:
+    if not GRAPH.is_file():
+        print(f"[layers] graph not found: {GRAPH}", file=sys.stderr)
+        return 1
+
+    data = json.loads(GRAPH.read_text(encoding="utf-8"))
+    nodes = data.get("nodes") or []
+
+    grouped: dict[str, list[str]] = {}
+    missing: list[str] = []
+    for node in nodes:
+        if node.get("type") not in FILE_LEVEL_TYPES:
+            continue
+        layer = node.get("layer")
+        if not layer:
+            missing.append(node.get("id", "<no-id>"))
+            continue
+        grouped.setdefault(layer, []).append(node["id"])
+
+    if missing:
+        print(f"[layers] ERROR: file-level nodes without layer: {missing}", file=sys.stderr)
+        return 1
+
+    unknown = sorted(set(grouped) - set(LAYER_META))
+    if unknown:
+        print(f"[layers] ERROR: unknown layer ids: {unknown}", file=sys.stderr)
+        return 1
+
+    layers = []
+    for layer_id in LAYER_META:
+        node_ids = sorted(grouped.get(layer_id, []))
+        name, description = LAYER_META[layer_id]
+        layers.append({
+            "id": layer_id,
+            "name": name,
+            "description": description,
+            "nodeIds": node_ids,
+        })
+
+    data["layers"] = layers
+    GRAPH.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    total = sum(len(l["nodeIds"]) for l in layers)
+    print(f"[layers] wrote {len(layers)} layers covering {total} file-level nodes")
+    for layer in layers:
+        print(f"  - {layer['id']}: {len(layer['nodeIds'])} nodes")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+```
+
+## File: .ua\.trash-20260927033548\tmp\finalize_graph.py
+
+```python
+"""/understand Phase 5+6 helper — merge `tour.json` into the graph, normalize
+dangling refs, run inline deterministic validation, and save the final graph.
+
+Usage:
+    uv run python .ua/tmp/finalize_graph.py <project-root>
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+UA_DIR = HERE.parent
+INTER = UA_DIR / "intermediate"
+ASSEMBLED = INTER / "assembled-graph.json"
+TOUR = HERE / "tour.json"
+REVIEW = INTER / "review.json"
+FINAL = UA_DIR / "knowledge-graph.json"
+META = UA_DIR / "meta.json"
+
+FILE_LEVEL_TYPES = {
+    "file", "config", "document", "service",
+    "pipeline", "table", "schema", "resource", "endpoint",
+}
+VALID_EDGE_TYPES = {
+    "imports", "exports", "contains", "inherits", "implements",
+    "calls", "subscribes", "publishes", "middleware",
+    "reads_from", "writes_to", "transforms", "validates",
+    "depends_on", "tested_by", "configures",
+    "related", "similar_to",
+    "deploys", "serves", "provisions", "triggers",
+    "migrates", "documents", "routes", "defines_schema",
+    "creates",
+}
+
+def merge_tour(graph: dict) -> list[str]:
+    """Load the tour draft, drop dangling node refs, sort by order."""
+    tour = json.loads(TOUR.read_text(encoding="utf-8"))
+    if isinstance(tour, dict) and "steps" in tour:
+        tour = tour["steps"]
+    node_ids = {n["id"] for n in graph["nodes"]}
+    issues: list[str] = []
+    cleaned = []
+    for step in tour:
+        step = dict(step)
+        if "nodesToInspect" in step and "nodeIds" not in step:
+            step["nodeIds"] = step.pop("nodesToInspect")
+        if "whyItMatters" in step and "description" not in step:
+            step["description"] = step.pop("whyItMatters")
+        kept = []
+        for ref in step.get("nodeIds") or []:
+            if ref in node_ids:
+                kept.append(ref)
+            else:
+                issues.append(
+                    f"tour step {step.get('order')!r} dropped dangling ref {ref!r}"
+                )
+        if not kept:
+            issues.append(f"tour step {step.get('order')!r} has no surviving nodeIds")
+            continue
+        step["nodeIds"] = kept
+        for field in ("order", "title", "description"):
+            if not step.get(field):
+                issues.append(f"tour step missing {field!r}: {step.get('order')!r}")
+        cleaned.append(step)
+    cleaned.sort(key=lambda s: s.get("order", 0))
+    graph["tour"] = cleaned
+    return issues
+
+
+def _tally(items: list[dict], key: str) -> dict:
+    out: dict = {}
+    for item in items:
+        out[item.get(key)] = out.get(item.get(key), 0) + 1
+    return out
+
+
+def validate(graph: dict) -> tuple[list[str], list[str], dict]:
+    issues: list[str] = []
+    warnings: list[str] = []
+
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list):
+        issues.append("graph.nodes is missing or not an array")
+        graph["nodes"] = nodes = []
+    edges = graph.get("edges")
+    if not isinstance(edges, list):
+        issues.append("graph.edges is missing or not an array")
+        graph["edges"] = edges = []
+
+    node_ids: set[str] = set()
+    seen: dict[str, int] = {}
+    for i, node in enumerate(nodes):
+        nid = node.get("id")
+        if not nid:
+            issues.append(f"Node[{i}] missing id")
+            continue
+        if not node.get("type"):
+            issues.append(f"Node[{i}] '{nid}' missing type")
+        if not node.get("name"):
+            issues.append(f"Node[{i}] '{nid}' missing name")
+        if not node.get("summary"):
+            issues.append(f"Node[{i}] '{nid}' missing summary")
+        if not node.get("tags"):
+            issues.append(f"Node[{i}] '{nid}' missing tags")
+        if nid in seen:
+            issues.append(f"Duplicate node ID '{nid}' at {seen[nid]} and {i}")
+        else:
+            seen[nid] = i
+        node_ids.add(nid)
+
+    for i, edge in enumerate(edges):
+        src, dst = edge.get("source"), edge.get("target")
+        if src not in node_ids:
+            issues.append(f"Edge[{i}] source '{src}' not found")
+        if dst not in node_ids:
+            issues.append(f"Edge[{i}] target '{dst}' not found")
+        if edge.get("type") not in VALID_EDGE_TYPES:
+            issues.append(f"Edge[{i}] unknown type '{edge.get('type')}'")
+
+    layers = graph.get("layers")
+    if not isinstance(layers, list):
+        if layers:
+            warnings.append("graph.layers is not an array")
+        graph["layers"] = layers = []
+    tour = graph.get("tour")
+    if not isinstance(tour, list):
+        if tour:
+            warnings.append("graph.tour is not an array")
+        graph["tour"] = tour = []
+
+    assigned: dict[str, str] = {}
+    for layer in layers:
+        lid = layer.get("id")
+        if not lid or not layer.get("name") or not layer.get("description"):
+            issues.append(f"Layer missing required field: {lid!r}")
+        for ref in layer.get("nodeIds") or []:
+            if ref not in node_ids:
+                issues.append(f"Layer '{lid}' refs missing node '{ref}'")
+            if ref in assigned:
+                issues.append(f"Node '{ref}' appears in multiple layers")
+            assigned[ref] = lid
+
+    for node in nodes:
+        if node.get("type") in FILE_LEVEL_TYPES and node.get("id") not in assigned:
+            issues.append(f"File node '{node.get('id')}' not in any layer")
+
+    for i, step in enumerate(tour):
+        if not isinstance(step.get("order"), (int, float)):
+            issues.append(f"Tour step[{i}] missing/invalid order")
+        if not step.get("title"):
+            issues.append(f"Tour step[{i}] missing title")
+        if not step.get("description"):
+            issues.append(f"Tour step[{i}] missing description")
+        for ref in step.get("nodeIds") or []:
+            if ref not in node_ids:
+                issues.append(f"Tour step[{i}] refs missing node '{ref}'")
+        for key in step:
+            if key not in ("order", "title", "description", "nodeIds", "languageLesson"):
+                issues.append(f"Tour step[{i}] has unexpected field '{key}'")
+
+    connected: set[str] = set()
+    for edge in edges:
+        connected.add(edge.get("source"))
+        connected.add(edge.get("target"))
+    for node in nodes:
+        if node.get("id") not in connected:
+            warnings.append(f"Node '{node.get('id')}' has no edges (orphan)")
+
+    stats = {
+        "totalNodes": len(nodes),
+        "totalEdges": len(edges),
+        "totalLayers": len(layers),
+        "tourSteps": len(tour),
+        "nodeTypes": _tally(nodes, "type"),
+        "edgeTypes": _tally(edges, "type"),
+    }
+    return issues, warnings, stats
+
+
+def main() -> int:
+    project_root = sys.argv[1] if len(sys.argv) > 1 else "."
+    project_root = str(pathlib.Path(project_root).resolve())
+
+    graph = json.loads(ASSEMBLED.read_text(encoding="utf-8"))
+    merge_issues = merge_tour(graph)
+    issues, warnings, stats = validate(graph)
+    issues = merge_issues + issues
+
+    ASSEMBLED.write_text(
+        json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    REVIEW.write_text(
+        json.dumps({"issues": issues, "warnings": warnings, "stats": stats},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    if issues:
+        print("[finalize] validation FAILED — assembled graph kept for inspection")
+        for line in issues[:40]:
+            print(f"  ISSUE  {line}")
+        if len(issues) > 40:
+            print(f"  ... and {len(issues) - 40} more")
+        return 1
+
+    final = {
+        "version": graph.get("version", "1.0.0"),
+        "project": graph["project"],
+        "nodes": graph["nodes"],
+        "edges": graph["edges"],
+        "layers": graph["layers"],
+        "tour": graph["tour"],
+    }
+    FINAL.write_text(
+        json.dumps(final, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    commit = subprocess.run(
+        ["git", "-C", project_root, "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=False,
+    )
+    commit_hash = commit.stdout.strip() or graph["project"].get("gitCommitHash", "")
+
+    META.write_text(
+        json.dumps({
+            "lastAnalyzedAt": graph["project"]["analyzedAt"],
+            "gitCommitHash": commit_hash,
+            "version": "1.0.0",
+            "analyzedFiles": stats["totalNodes"],
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    print(f"[finalize] OK — {stats['totalNodes']} nodes, {stats['totalEdges']} edges, "
+          f"{stats['totalLayers']} layers, {stats['tourSteps']} tour steps")
+    print(f"[finalize] nodeTypes: {stats['nodeTypes']}")
+    print(f"[finalize] edgeTypes: {stats['edgeTypes']}")
+    print(f"[finalize] warnings: {len(warnings)}")
+    for line in warnings[:20]:
+        print(f"  WARN   {line}")
+    if len(warnings) > 20:
+        print(f"  ... and {len(warnings) - 20} more")
+    print(f"[finalize] saved -> {FINAL}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 ```
 
@@ -10982,7 +11378,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
                 capture_output=True,
                 timeout=5,
                 check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **__import__("chzzktube.infra.platform").spawn_kwargs()
+                **spawn_kwargs(),
             )
             if result.returncode != 0:
                 missing.append("ffmpeg (execution failed)")
@@ -11000,7 +11396,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
                 capture_output=True,
                 timeout=5,
                 check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **__import__("chzzktube.infra.platform").spawn_kwargs()
+                **spawn_kwargs(),
             )
             if result.returncode != 0:
                 missing.append("node (execution failed)")
@@ -12131,7 +12527,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, _log_bar
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
@@ -12276,11 +12672,10 @@ class Executor:
             "total_mb": total_mb,
         }
 
-        # 다운로드 중에는 msg는 공백 (bar, pct, speed, n/m만 배치)
         line = self._fmt_progress(pct, speed_str, nm_str, msg="")
 
         event = emit_component(
-            "DEPS", "RUN", _to_scope(component),
+            "DEPS", "FETCH", _to_scope(component),
             line,
             is_status=True,
             is_error=False,
@@ -12338,18 +12733,26 @@ class Executor:
 
     @staticmethod
     def _fmt_progress(pct: int, speed: str = "", nm: str = "", msg: str = "") -> str:
-        """TUI 규격: bar, pct, speed, n/m, msg 순으로 배치 (ETA 삭제)."""
+        """TUI 규격: bar(16폭), pct(3폭), speed, nm, msg 순으로 배치 (Sleek Dash & Head 프레임리스 v3.12.5)."""
         pct_val = min(max(pct, 0), 100)
-        bar = "█" * (pct_val // 10) + "░" * (10 - pct_val // 10)
+        bar = _log_bar(pct_val / 100.0, width=16)
         pct_str = f"{pct_val:3d}%"
-        speed_padded = f"{speed:>10}" if speed else " " * 10
 
-        line = f"[{bar}] {pct_str} · {speed_padded}"
+        if msg == "waiting" or (pct_val == 0 and not speed and not nm and not msg):
+            return f"{bar}    0% ·  waiting"
+
+        speed_padded = f"{speed:>10}" if speed else ""
+        details = []
+        if speed_padded:
+            details.append(speed_padded)
         if nm:
-            line += f" · {nm}"
+            details.append(nm)
         if msg:
-            line += f" · {msg}"
-        return line
+            details.append(msg)
+
+        if details:
+            return f"{bar}   {pct_str} ·  " + " ·  ".join(details)
+        return f"{bar}   {pct_str}"
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
@@ -12358,7 +12761,7 @@ class Executor:
 
         self._plan_versions = {plan.component: plan.version for plan in plans}
 
-        # 모든 대상 컴포넌트에 대해 초기 0% 진행 라인을 즉시 등록 및 발행 (동시 노출 보장)
+        # 모든 대상 컴포넌트에 대해 초기 0% 대기 라인을 즉시 등록 및 발행 (동시 노출 보장 — SPEC-2026-UI-002)
         for plan in plans:
             comp_id = f"deps_{plan.component}"
             scope = _to_scope(plan.component)
@@ -12369,8 +12772,8 @@ class Executor:
                 "downloaded_mb": 0.0,
                 "total_mb": 0.0,
             }
-            init_line = self._fmt_progress(0, "", "", msg="")
-            init_event = emit_component("DEPS", "RUN", scope, init_line, is_status=True, is_error=False)
+            init_line = self._fmt_progress(0, "", "", msg="waiting")
+            init_event = emit_component("DEPS", "QUEUE", scope, init_line, is_status=True, is_error=False)
             init_event.component_id = comp_id
             init_event.is_progress = True
             if not self._emit_via_log(init_event):
@@ -12418,7 +12821,7 @@ class Executor:
 
             # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
             extract_line = self._fmt_progress(100, speed, nm, "extracting...")
-            self._emit("DEPS", "RUN", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
+            self._emit("DEPS", "FETCH", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
             log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
 
             installed_path = await self._extract_and_install(plan, dl_result.task.dest)
@@ -16311,7 +16714,7 @@ class VerboseLogWindow(QDialog):
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
 from collections import deque
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QTextEdit
 
@@ -16325,7 +16728,9 @@ from chzzktube.ui.theme import (
     LOG_COLOR_ACCENT,
     LOG_COLOR_DIM,
     LOG_COLOR_ERROR,
+    LOG_COLOR_FETCH,
     LOG_COLOR_INFO,
+    LOG_COLOR_QUEUE,
     LOG_COLOR_STRUCT,
     LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
@@ -16352,7 +16757,6 @@ class ConciseLogConsole:
         self.te.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         # [가로 스크롤 금지] 넘치는 내용은 '…' 절단이 처리 — 스크롤바가 생기지 않는다.
         self.te.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.te.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
 
         # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
         cfont = QFont("Cascadia Mono", 10)
@@ -16371,30 +16775,39 @@ class ConciseLogConsole:
         self._buffer = deque(maxlen=4096)
         # 진행률 갱신형 라인 추적: component_id -> buffer index
         self._progress_lines: dict[str, int] = {}
+        # [리사이즈 안정화] 리사이즈 드래그 시 clear로 인한 텍스트 증발 방지용 디바운스 타이머
+        self._resize_timer = QTimer(self.te)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(60)
+        self._resize_timer.timeout.connect(self._do_reflow)
 
     def _sync_budget(self):
-        """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다.
-
-        init_ui 시점엔 레이아웃이 실행 전이라 뷰포트 폭이 부정확하고,
-        스플리터로 콘솔 폭을 조정하면 MainWindow.resizeEvent 자체가
-        호출되지 않는다. append 직전에 폭/폰트를 검사해 바뀌었을 때만
-        재계산하므로 비용은 사실상 없다.
-
-        [리플로우] 예산이 실제로 바뀌면 _buffer의 원본 로그들을 새 예산으로
-        전체 재구성한다 — 창을 가로로 늘리면 기존 로그까지 펼쳐진다.
-        """
-        self.on_resize()
-
-    def on_resize(self):
-        """콘솔 뷰포트 폭/폰트 변화 감시 — 바뀌면 예산 갱신 + 전체 reflow."""
+        """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다."""
         vp_w = self.te.viewport().width()
         char_w = self.te.fontMetrics().horizontalAdvance(" ")
+        if vp_w <= 0 or char_w <= 0:
+            return
+        key = (vp_w, char_w)
+        if key != self._budget_key:
+            self._budget_key = key
+            update_tree_budget(self.te)
+
+    def on_resize(self):
+        """콘솔 뷰포트 폭/폰트 변화 감시 — 바뀌면 예산 갱신 + 디바운스 reflow."""
+        vp_w = self.te.viewport().width()
+        char_w = self.te.fontMetrics().horizontalAdvance(" ")
+        if vp_w <= 0 or char_w <= 0:
+            return
         key = (vp_w, char_w)
         if key != self._budget_key:
             self._budget_key = key
             update_tree_budget(self.te)
             if self._buffer:
-                self.reflow()
+                self._resize_timer.start()
+
+    def _do_reflow(self):
+        if self._buffer:
+            self.reflow()
 
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False, 
            component_id: str | None = None, is_progress: bool = False):
@@ -16870,10 +17283,60 @@ def _truncate_by_pixels(msg, budget_px, fm):
     return result
 
 
+def _parse_progress_bar_segments(line, status_color):
+    """프로그레스 바 라인에 대해 Sleek Dash & Head 투톤 세그먼트 생성 (SPEC-2026-UI-002)."""
+    glyphs = set("━╸┈")
+    start_idx = -1
+    for idx, ch in enumerate(line):
+        if ch in glyphs:
+            start_idx = idx
+            break
+    if start_idx == -1:
+        return [(line, status_color)]
+
+    end_idx = start_idx
+    while end_idx < len(line) and line[end_idx] in glyphs:
+        end_idx += 1
+
+    prefix = line[:start_idx]
+    bar_text = line[start_idx:end_idx]
+    suffix = line[end_idx:]
+
+    segments = []
+    if prefix:
+        segments.append((prefix, status_color))
+
+    # bar_text 내부의 각 글리프에 투톤 색상 지정
+    # ━: #E5E5E5, ╸: #00D8B4, ┈: #383838
+    filled = []
+    head = []
+    empty = []
+    for ch in bar_text:
+        if ch == "━":
+            filled.append(ch)
+        elif ch == "╸":
+            head.append(ch)
+        elif ch == "┈":
+            empty.append(ch)
+    if filled:
+        segments.append(("".join(filled), "#E5E5E5"))
+    if head:
+        segments.append(("".join(head), "#00D8B4"))
+    if empty:
+        segments.append(("".join(empty), "#383838"))
+
+    if suffix:
+        segments.append((suffix, LOG_COLOR_VALUE))
+
+    return segments
+
+
 def _line_segments(line, is_error, is_status=False):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
+    if " │ " in line:
+        return _log_line_segments(line)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("[v]"):
@@ -16882,6 +17345,8 @@ def _line_segments(line, is_error, is_status=False):
         return [(line, LOG_COLOR_SUCCESS)]
     if line.startswith(("[+]", "[~]")):
         return [(line, LOG_COLOR_INFO)]
+    if line.startswith("✔ "):
+        return [(line, LOG_COLOR_SUCCESS)]
     if line[:2] in (" ├", " └"):
         head, sep, tail = line.partition(": ")
         if sep:
@@ -16894,20 +17359,29 @@ def _line_segments(line, is_error, is_status=False):
 
 
 def _log_line_segments(line):
-    """컬럼 로그 라인의 색상 — STATUS 기반 단색 분기 (v3.4.0 5폭)."""
+    """컬럼 로그 라인의 색상 — STATUS 기반 단색/세그먼트 분기 (SPEC-2026-UI-002)."""
     if " │ FAIL " in line or " │ FAIL│" in line or line.rstrip().endswith(" │ FAIL"):
-        return [(line, LOG_COLOR_ERROR)]
-    if " │ WARN " in line or line.rstrip().endswith(" │ WARN"):
-        return [(line, LOG_COLOR_WARN)]
-    if " │ ABORT" in line:
-        return [(line, LOG_COLOR_WARN)]
-    if " │ DONE " in line or " │ OK   " in line or " │ END  " in line or " │ READY" in line:
-        return [(line, LOG_COLOR_SUCCESS)]
-    if " │ SKIP " in line:
-        return [(line, LOG_COLOR_DIM)]
-    if " │ RUN  " in line:
-        return [(line, LOG_COLOR_ACCENT)]
-    return [(line, LOG_COLOR_INFO)]
+        status_color = LOG_COLOR_ERROR
+    elif " │ WARN " in line or line.rstrip().endswith(" │ WARN") or " │ ABORT" in line:
+        status_color = LOG_COLOR_WARN
+    elif " │ DONE " in line or " │ OK   " in line or " │ END  " in line or " │ READY" in line or "✔ " in line:
+        status_color = LOG_COLOR_SUCCESS
+    elif " │ FETCH" in line:
+        status_color = LOG_COLOR_FETCH
+    elif " │ QUEUE" in line or " │ SKIP " in line:
+        status_color = LOG_COLOR_QUEUE
+    elif " │ RUN  " in line:
+        status_color = LOG_COLOR_ACCENT
+    elif " │ CHECK" in line:
+        status_color = LOG_COLOR_ACCENT
+    elif " │ PLAN " in line:
+        status_color = "#9CDCFE"
+    else:
+        status_color = LOG_COLOR_INFO
+
+    if any(g in line for g in ("━", "╸", "┈")):
+        return _parse_progress_bar_segments(line, status_color)
+    return [(line, status_color)]
 
 ```
 
@@ -18140,12 +18614,6 @@ class MainWindow(QMainWindow):
             self._stale_updates = True
         else:
             self._stale_updates = False
-            if not getattr(self, "_deps_failed", []):
-                self.append_concise_log(
-                    log_emitter.emit_event("DEPS", "OK", "-", "deps ok"),
-                    is_status=False,
-                    is_error=False,
-                )
 
         self._retire_qthread(self.update_worker)
         self.update_worker = UpdateWorker(
@@ -18179,14 +18647,14 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
 
     def _on_deps_failed(self, labels):
-        """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영한다."""
+        """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영하며 상세 로그(F12)로 격리."""
         self._deps_failed = list(labels or [])
         if self._deps_failed:
-            self.append_concise_log(
+            raw_log.raw(
+                "deps",
                 log_emitter.emit_event("DEPS", "FAIL", "MAIN",
                                        "deps fail: " + ", ".join(self._deps_failed)),
-                is_status=False,
-                is_error=True,
+                to_tui=False,
             )
 
     def _on_pot_finished(self, ok: bool, msg: str):
@@ -18856,20 +19324,15 @@ def main() -> int:
     if os.path.exists(font_path):
         QFontDatabase.addApplicationFont(font_path)
 
-    # [핵심 교정] 라틴(Cascadia Mono) + CJK(맑은 고딕) 다중 패밀리 체인 구축
-    font = QFont()
+    # [VSCode식 폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, Medium 가중치 (SPEC-2026-UI-002)
+    font = QFont("Cascadia Mono", 10)
     font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
-    font.setPointSize(11)
-
-    # [한글 뭉개짐 방지] 힌팅을 완전 끄지 않고 수직 힌팅을 허용하여 한글 가독성 확보
-    font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     font.setStyleStrategy(
-        QFont.StyleStrategy.PreferAntialias 
-        | QFont.StyleStrategy.PreferQuality
+        QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
     )
-
-    # Windows CJK 인조 볼드 왜곡(자글거림)을 유발하던 Weight(550)을 제거하고 순정 Normal(400)로 안정화
-    font.setWeight(QFont.Weight.Normal)
+    font.setWeight(QFont.Weight.Medium)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
 
     app.setFont(font)
 
@@ -19198,6 +19661,8 @@ LOG_COLOR_VALUE = "#e8eaed"   # 트리 값·일반 텍스트
 LOG_COLOR_DIM = FG_DIM
 LOG_COLOR_ACCENT = ACCENT
 LOG_COLOR_ACCENT_ALT = ACCENT_ALT
+LOG_COLOR_FETCH = SUCCESS      # #00D8B4 (민트/시안 — SPEC-2026-UI-002)
+LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
@@ -19324,14 +19789,14 @@ QFrame.tui-separator {
 QPushButton[class="tui-tag"] {
     background-color: transparent;
     border: none;
-    color: #d4d4d4;
+    color: #ce9178;
     font-size: 11px;
     padding: 2px 6px;
 }
 
 QPushButton[class="tui-tag"]:hover {
-    color: #00D8B4;
-    background-color: #1a2522;
+    color: #ffffff;
+    background-color: #252526;
     border-radius: 2px;
 }
 
@@ -20498,7 +20963,7 @@ class UpdateWorker(QThread):
         all_ok = all(status in ("OK", "SKIP") for _, status, _ in results)
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         for label, status, ver in results:
-            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=not all_ok)
+            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
 
         if all_ok:
             summary_parts = []

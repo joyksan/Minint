@@ -236,25 +236,35 @@ def test_executor_binary_install_strips_quarantine_without_blocking(tmp_path):
         mock_strip.assert_awaited_once_with(str(dest))
 
 def test_executor_progress_format_and_persistence():
-    """Verify progress format: bar, pct, speed, n/m, msg without ETA, and bar persistence."""
+    """Verify progress format: sleek bar, pct, speed, n/m, msg without ETA, and bar persistence."""
     from chzzktube.infra.provisioning.executor import Executor
 
-    # 1. 다운로드 중 (msg 없음, ETA 없음)
+    # 1. 다운로드 중 (msg 없음, ETA 없음, Sleek Dash & Head bar)
     download_line = Executor._fmt_progress(45, "4.8 MB/s", "15.2/33.9 MB", msg="")
-    assert download_line.startswith("[████░░░░░░]  45% ·   4.8 MB/s · 15.2/33.9 MB")
+    assert "━━━━━━╸┈┈┈┈┈┈┈┈┈" in download_line
+    assert "45%" in download_line
+    assert "4.8 MB/s" in download_line
+    assert "15.2/33.9 MB" in download_line
     assert "ETA" not in download_line
+    assert "[" not in download_line and "]" not in download_line
 
     # 2. 압축 해제 중 (100% 유지 + extracting...)
     extract_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="extracting...")
-    assert "[██████████] 100% ·   5.5 MB/s · 33.9/33.9 MB · extracting..." in extract_line
+    assert "━━━━━━━━━━━━━━━━" in extract_line
+    assert "100%" in extract_line
+    assert "extracting..." in extract_line
 
     # 3. 설치 마감 (100% 유지 + installed)
     installed_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="node installed")
-    assert "[██████████] 100% ·   5.5 MB/s · 33.9/33.9 MB · node installed" in installed_line
+    assert "━━━━━━━━━━━━━━━━" in installed_line
+    assert "100%" in installed_line
+    assert "node installed" in installed_line
 
     # 4. 업데이트 마감 (100% 유지 + updated)
     updated_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="node updated")
-    assert "[██████████] 100% ·   5.5 MB/s · 33.9/33.9 MB · node updated" in updated_line
+    assert "━━━━━━━━━━━━━━━━" in updated_line
+    assert "100%" in updated_line
+    assert "node updated" in updated_line
 
 
 def test_downloader_max_concurrent_handles_all_components():

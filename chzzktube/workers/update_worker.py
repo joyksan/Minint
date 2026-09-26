@@ -72,7 +72,7 @@ class UpdateWorker(QThread):
         all_ok = all(status in ("OK", "SKIP") for _, status, _ in results)
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         for label, status, ver in results:
-            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=not all_ok)
+            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
 
         if all_ok:
             summary_parts = []

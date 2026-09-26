@@ -99,17 +99,18 @@
 ### 1.3 UI 레이아웃 & TUI 표준
 - **폰트 엔진 보정 및 DPI 최적화 (SPEC-2026-UI-002)**:
   - `QApplication.setHighDpiScaleFactorRoundingPolicy(PassThrough)`: 125%/150% DPI 배율 반올림 왜곡 방지.
-  - `Cascadia Mono 10px Medium`: 윈도우 그리드 스냅 힌팅 끄기(`PreferNoHinting`), ClearType 서브픽셀 끄기 및 순수 그레이스케일 안티앨리어싱 강제(`NoSubpixelAntialias | PreferAntialias`), 1px 글리프 틈새 방지 자간 압축(`AbsoluteSpacing 0.0`), 뷰포트 배경 캐시 최적화(`WA_OpaquePaintEvent`).
-- **Sleek Dash & Head 프로그레스 바 (프레임리스 16칸)**:
-  - Filled Track: `━` (U+2501), Indicator Head: `╸` (U+2578), Empty Track: `┈` (U+2508).
-  - 대괄호 없이 부드럽게 이어지는 16칸 고정폭 게이지.
+  - `Cascadia Mono 10px Medium`: 윈도우 그리드 스냅 힌팅 끄기(`PreferNoHinting`), ClearType 서브픽셀 끄기 및 순수 그레이스케일 안티앨리어싱 강제(`NoSubpixelAntialias | PreferAntialias`), 1px 글리프 틈새 방지 자간 압축(`AbsoluteSpacing 0.0`).
+  - **렌더링 번짐 및 리사이즈 안정화**: QTextEdit 덮어쓰기 시 글자 뭉개짐을 유발하는 `WA_OpaquePaintEvent` 플래그를 완전 제거하고, 창 크기 조절 시 연속 `clear()`로 인한 텍스트 증발을 방지하는 60ms 디바운스 리플로우 적용.
+- **Sleek Dash & Head 프로그레스 바 (프레임리스 16칸 투톤)**:
+  - Filled Track: `━` (U+2501, `#E5E5E5`), Indicator Head: `╸` (U+2578, `#00D8B4`), Empty Track: `┈` (U+2508, `#383838`).
+  - 대괄호 없이 부드럽게 이어지는 16칸 고정폭 투톤 게이지.
 - **Flat TUI 3-Layer 구조 (모던 프레임리스)**:
-  - **Configuration Bar (상단)**: 저장 경로와 단축키 배지 (`F1 Change · F2 Open · F12 Log · F3 Settings`). 대괄호와 파이프를 제거하고 미들 닷(`·`) 분할.
+  - **Configuration Bar (상단)**: 저장 경로와 단축키 배지 (`F1 Change · F2 Open · F12 Log · F3 Settings`). 대괄호와 파이프를 제거하고 미들 닷(`·`) 분할. 단축키 버튼은 파스텔 톤(`#ce9178`, hover `#ffffff`).
   - **Input & Action Bar (중간)**: 프롬프트(`>`) 기반 URL 입력창. `F4 Load .txt · ESC Clear · ↵ Start`.
-    - 수급 중(State 1): 인풋 잠금 및 `> Initializing portable runtime environment... (ESC Cancel)`.
+    - 수급 중(State 1): 인풋 잠금 및 `> Initializing portable runtime environment... (ESC Cancel)`, 공포감을 유발하는 `FAIL` 태그 노출 금지(`FETCH`/`QUEUE` 4행 고정).
     - 다운로드 중(State 3): `ESC Abort` 전환.
   - **Live Console Monitor (하단, `stretch=1`)**: 일반 실행 시 10줄 헬스체크를 단 한 줄의 성공 뱃지(`✔ Environment ready  (...)`)로 압축 치환. 하단 콘솔 캔버스를 깨끗하게 비워두며, 세부 파일 경로는 `F12` 상세 로그로 격리.
-- **상태 태그 컬러 팔레트**: `FETCH` `#00D8B4` (민트), `QUEUE` `#707070` (딤 그레이), `✔`/`OK` `#00D8B4` (민트), `ERR` `#FF5555` (소프트 레드).
+- **상태 태그 컬러 팔레트**: `FETCH` `#00D8B4` (민트), `QUEUE` `#707070` (딤 그레이), `✔`/`OK` `#00D8B4` (민트), `ERR`/`FAIL` `#FF5555` (소프트 레드).
 
 
 ## 2. 버전 관리 절차
