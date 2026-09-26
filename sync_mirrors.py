@@ -19,7 +19,9 @@ MIRRORS_DIR = ROOT / "mirrors"
 MIRROR_MODULES = [
     # root
     "main",
+    "app_pilot_hook",
     "bump_version",
+    "qt_pilot_server",
     "smoke_test",
     "sync_mirrors",
     # package root

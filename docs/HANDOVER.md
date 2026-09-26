@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-26 - v3.12.5 — 테스트 스위트 전수조사 정비(P0~P5)·스모크 하네스 비동기 생존 검증·눈속임 테스트 퇴출 및 런타임 전환·오류 로그 새니타이징
+> 마지막 갱신: 2026-09-27 - v3.12.5 — TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바(━, ╸, ┈)·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거
 ---
 ## 목차
 
@@ -72,7 +72,7 @@
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.12.5` — 정의 위치 `config._APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.5"` (최신: 2026-09-26 테스트 스위트 전수조사 정비(P0~P5)·스모크 하네스 비동기 생존 검증·눈속임 테스트 퇴출 및 런타임 전환·오류 로그 새니타이징)
+- **버전**: `v3.12.5` — 정의 위치 `config._APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.5"` (최신: 2026-09-27 TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·1줄 성공 뱃지·qt-pilot E2E 자동화)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -97,13 +97,19 @@
 - **측정 기반 성능 통제 (Throttling)**: 동시 다운로드 처리나 대용량 버퍼 캐싱 시 발생하는 메모리 스파이크와 I/O 병목을 추측으로 최적화하지 않음. 커넥션 풀(Connection Pool)과 청크 대역폭 제한 등을 통한 사전 방어(Throttling) 및 프로파일링 정책을 유지함.
 
 ### 1.3 UI 레이아웃 & TUI 표준
-- **Cascadia Mono 11px 통일**: 박스 드로잉 기호(`█`, `░`)의 베이스라인과 높낮이 튐을 차단함.
-- **Flat TUI 3-Layer 구조**:
-  - **Configuration Bar (상단)**: 저장 경로와 단축키 배지 (`[ F1: Change ]`, `[ F2: Open ]`, `[ F3: Settings ]`, `[ F12: Full Log ]`).
-  - **Input & Action Bar (중간)**: 프롬프트(`>`) 기반 URL 입력창. `[ ESC: Clear │ ENTER: Start ]` 단축키 사용.
-  - **Live Console Monitor (하단, `stretch=1`)**: 메인 로그를 표시함. Raw 디버그 로그는 `F12` 독립 서브 윈도우로 격리함.
-- **SSOT 기반 팝업/다이얼로그 규격**: 모든 안내창은 `TuiNoticeDialog` 규격(다크 팔레트, 모던 TUI)을 준수하며, `SettingsDialog` 등은 프레임리스 섹션과 하단 고정 풋터 분리형 뷰를 유지함.
-- **시각적 디테일 및 영문 미니멀화**: 파스텔 팔레트(`SUCCESS #6a9955`, `ERROR #e06c75`, `WARN #e5c07b`) 유지. MSG 및 팝업/다이얼로그 문구는 영문 소문자 CLI 태그 원칙.
+- **폰트 엔진 보정 및 DPI 최적화 (SPEC-2026-UI-002)**:
+  - `QApplication.setHighDpiScaleFactorRoundingPolicy(PassThrough)`: 125%/150% DPI 배율 반올림 왜곡 방지.
+  - `Cascadia Mono 10px Medium`: 윈도우 그리드 스냅 힌팅 끄기(`PreferNoHinting`), ClearType 서브픽셀 끄기 및 순수 그레이스케일 안티앨리어싱 강제(`NoSubpixelAntialias | PreferAntialias`), 1px 글리프 틈새 방지 자간 압축(`AbsoluteSpacing 0.0`), 뷰포트 배경 캐시 최적화(`WA_OpaquePaintEvent`).
+- **Sleek Dash & Head 프로그레스 바 (프레임리스 16칸)**:
+  - Filled Track: `━` (U+2501), Indicator Head: `╸` (U+2578), Empty Track: `┈` (U+2508).
+  - 대괄호 없이 부드럽게 이어지는 16칸 고정폭 게이지.
+- **Flat TUI 3-Layer 구조 (모던 프레임리스)**:
+  - **Configuration Bar (상단)**: 저장 경로와 단축키 배지 (`F1 Change · F2 Open · F12 Log · F3 Settings`). 대괄호와 파이프를 제거하고 미들 닷(`·`) 분할.
+  - **Input & Action Bar (중간)**: 프롬프트(`>`) 기반 URL 입력창. `F4 Load .txt · ESC Clear · ↵ Start`.
+    - 수급 중(State 1): 인풋 잠금 및 `> Initializing portable runtime environment... (ESC Cancel)`.
+    - 다운로드 중(State 3): `ESC Abort` 전환.
+  - **Live Console Monitor (하단, `stretch=1`)**: 일반 실행 시 10줄 헬스체크를 단 한 줄의 성공 뱃지(`✔ Environment ready  (...)`)로 압축 치환. 하단 콘솔 캔버스를 깨끗하게 비워두며, 세부 파일 경로는 `F12` 상세 로그로 격리.
+- **상태 태그 컬러 팔레트**: `FETCH` `#00D8B4` (민트), `QUEUE` `#707070` (딤 그레이), `✔`/`OK` `#00D8B4` (민트), `ERR` `#FF5555` (소프트 레드).
 
 
 ## 2. 버전 관리 절차

@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.12.5` — 테스트 스위트 전수조사 정비·스모크 하네스 비동기 생존 검증·눈속임 테스트 퇴출 및 런타임 전환·오류 로그 새니타이징
+**버전**: `v3.12.5` — TUI 인터랙티브 개편(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거
 
 ### 스택
 
@@ -19,8 +19,9 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 python main.py            # 루트 씬 런처 → chzzktube.ui.main_window.main()
 ```
 
+- `F1 Change` · `F2 Open` · `F12 Log` · `F3 Settings`: 상단 핫키 내비게이션
+- `F4 Load .txt` · `ESC Clear / Abort` · `↵ Start`: 하단 인터랙션 액션 바
 - `F12`: 전체 상세 로그(F12 창) 열기
-- `ESC / Enter`: URL 입력창 초기화 / 분석·다운로드 시작
 - 설정: `dl_config.json`(CONFIG_DIR) — 저장 경로·포맷·쿠키·업데이트 채널 등 23개 기본 키
 
 ### 소스 구조 (레이어 패키지)

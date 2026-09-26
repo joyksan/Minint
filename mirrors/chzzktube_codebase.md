@@ -72,91 +72,6 @@ class QtPilotHook(QObject):
 
 ```
 
-## File: append_test_class.py
-
-```python
-import sys
-
-with open('tests/test_v38_contracts.py', 'r', encoding='utf-8') as f:
-    content = f.read()
-
-new_class = """
-
-class TestErrorLogFormat:
-    \"\"\"Task 9 -- 오류 로그 출력 규격(v3.8.0 §26) 회귀 테스트.\"\"\"
-
-    def test_error_log_format_regex(self):
-        \"\"\"TUI 포맷 정규식 검증.\"\"\"
-        import re
-        pattern = re.compile(r"^\\[\d{2}:\d{2}:\d{2}\\] (SYS|DEPS|ANAL|DL|LIVE|MERG|BATCH|POT) \| (READY|RUN|OK|DONE|SKIP|WARN|FAIL|ABORT|END) \| \w+ :: 원인: [^─]+ / 해결: .+$")
-        assert pattern.match("[03:07:29] DEPS │ WARN │ FFMP :: 원인: binary incompatible / 해결: trying mirror (1/3)")
-        assert pattern.match("[03:07:49] SYS  │ FAIL │ MAIN :: 원인: all mirrors exhausted / 해결: check network (F12)")
-
-    def test_error_msg_length_budget(self):
-        from chzzktube.core.log_emitter import emit_error_standard
-        evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
-        assert len(evt.msg) <= 55
-
-    def test_forbidden_patterns_absent(self):
-        from chzzktube.core.log_emitter import emit_error_standard, emit_error_warn
-        forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
-        evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
-        msg = str(evt.msg)
-        for f in forbidden:
-            assert f not in msg, f"금지 패턴 {f} 발견: {msg}"
-
-    def test_cause_action_keywords_standardized(self):
-        from chzzktube.core.log_emitter import _normalize_cause, _normalize_action
-        assert _normalize_cause("binary incompatible") == "binary incompatible"
-        assert _normalize_cause("BINARY INCOMPATIBLE") == "binary incompatible"
-        assert _normalize_cause("Symbol not found: _av_default_item_name") == "binary incompatible"
-        assert _normalize_cause("all mirrors exhausted") == "all mirrors exhausted"
-        assert _normalize_cause("checksum mismatch") == "checksum mismatch"
-        assert _normalize_cause("permission denied") == "permission denied"
-        assert _normalize_cause("network error") == "network error"
-        assert _normalize_cause("random unknown error") == "unknown error"
-        assert _normalize_action("retry mirror (1/3)") == "retry mirror (1/3)"
-        assert _normalize_action("CHECK NETWORK (F12)") == "check network (F12)"
-        assert _normalize_action("retry mirror (99/99)") == ""
-        assert _normalize_action("random action") == ""
-
-    def test_emit_error_standard_returns_logevent(self):
-        from chzzktube.core.log_emitter import emit_error_standard
-        from chzzktube.core.log_event import LogEvent
-        evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
-        assert isinstance(evt, LogEvent)
-        assert evt.stage == "DEPS" and evt.scope == "FFMP" and evt.status == "FAIL" and evt.is_error is True
-
-    def test_emit_error_warn_returns_logevent(self):
-        from chzzktube.core.log_emitter import emit_error_warn
-        from chzzktube.core.log_event import LogEvent
-        evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
-        assert isinstance(evt, LogEvent) and evt.is_error is False and evt.status == "WARN"
-
-    def test_emit_error_warn_default_status(self):
-        from chzzktube.core.log_emitter import emit_error_warn
-        evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
-        assert evt.status == "WARN"
-
-
-class TestAnalTuiSpec:
-    \"\"\"Task 5-1 -- ANAL 마감 정갈 명세.\"\"\"
-    def test_done_msg_constant(self):
-        from chzzktube.core import log_emitter
-        assert log_emitter.analysis_done_msg() == "analyzing complete!"
-    def test_stop_analysis_anim_emits_spec_lines(self):
-        src = _read("chzzktube/ui/main_window.py")
-        import re
-        m = re.search(r"def stop_analysis_anim.*?(?=\n    def )", src, re.S)
-        body = m.group(0)
-        assert "analysis_done_msg" in body and 'scope="POT"' in body and "availability" in body
-"""
-
-with open('tests/test_v38_contracts.py', 'w', encoding='utf-8') as f:
-    f.write(content.rstrip() + "\n\n" + new_class)
-print('Done')
-```
-
 ## File: bump_version.py
 
 ```python
@@ -175,7 +90,7 @@ try:
     cfg_pattern = r'((?:_)?APP_VERSION\s*=\s*["\']v)(\d+)\.(\d+)\.(\d+)(.*?["\'])'
     match = re.search(cfg_pattern, config_content)
     if not match:
-        print("[Labmem 004 ERROR] config.py에서 APP_VERSION 패턴을 찾지 못했습니다!")
+        print("[ERROR] config.py에서 APP_VERSION 패턴을 찾지 못했습니다!")
         sys.exit(1)
 
     major = match.group(2)
@@ -194,7 +109,7 @@ try:
 
     new_config, cfg_count = re.subn(cfg_pattern, f"\\g<1>{major}.{minor}.{new_patch}\\g<5>", config_content)
     if cfg_count == 0:
-        print("[Labmem 004 ERROR] config.py 치환 실패!")
+        print("[ERROR] config.py 치환 실패!")
         sys.exit(1)
 
     # 2. pyproject.toml 갱신 (version = "X.Y.Z")
@@ -204,7 +119,7 @@ try:
     toml_pattern = r'(version\s*=\s*["\'])(\d+\.\d+\.\d+)(["\'])'
     new_toml, toml_count = re.subn(toml_pattern, f"\\g<1>{new_ver}\\g<3>", toml_content)
     if toml_count == 0:
-        print("[Labmem 004 ERROR] pyproject.toml에서 version 패턴을 찾지 못했습니다!")
+        print("[ERROR] pyproject.toml에서 version 패턴을 찾지 못했습니다!")
         sys.exit(1)
 
     # 원자적 쓰기
@@ -213,12 +128,12 @@ try:
     with open(PYPROJECT_PATH, "w", encoding="utf-8") as f:
         f.write(new_toml)
 
-    print(f"[Labmem 004] Version Bump 성공: v{old_ver} -> v{new_ver}")
+    print(f"Version Bump 성공: v{old_ver} -> v{new_ver}")
     print(f"  - {CONFIG_PATH}: v{new_ver}")
     print(f"  - {PYPROJECT_PATH}: {new_ver}")
 
 except (OSError, re.error) as e:
-    print(f"[Labmem 004 CRITICAL] 오류 발생: {e}")
+    print(f"[CRITICAL] 오류 발생: {e}")
     sys.exit(1)
 
 ```
@@ -258,11 +173,12 @@ if __name__ == "__main__":
 ```python
 import json
 import socket
+import time
+
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("qt-pilot")
 
-import time
 
 def send_ipc(command: dict, wait_seconds: float = 8.0) -> dict:
     start = time.time()
@@ -275,7 +191,7 @@ def send_ipc(command: dict, wait_seconds: float = 8.0) -> dict:
                 client.sendall(json.dumps(command).encode("utf-8"))
                 res = client.recv(65536)
                 return json.loads(res.decode("utf-8"))
-        except (ConnectionRefusedError, socket.timeout, OSError) as e:
+        except (TimeoutError, ConnectionRefusedError, OSError) as e:
             last_err = e
             time.sleep(0.3)
     raise ConnectionError(f"Cannot connect to PySide6 QtPilotHook on port 49152: {last_err}")
@@ -286,11 +202,13 @@ def get_widget_tree() -> str:
     res = send_ipc({"action": "dump_tree"})
     return json.dumps(res.get("widgets", []), indent=2)
 
+
 @mcp.tool()
 def capture_ui(target_object_name: str = "", output_path: str = "debug_screenshot.png") -> str:
     """전체 창 또는 특정 위젯을 캡처하여 로컬 이미지 파일로 저장합니다."""
     res = send_ipc({"action": "capture", "target": target_object_name, "path": output_path})
     return f"Screenshot saved to {res.get('path')}"
+
 
 @mcp.tool()
 def click_widget(target_object_name: str) -> str:
@@ -298,12 +216,12 @@ def click_widget(target_object_name: str) -> str:
     res = send_ipc({"action": "click", "target": target_object_name})
     return res.get("status", "error")
 
-# qt_pilot_server.py 하단에 추가
+
 @mcp.tool()
 def type_text(target_object_name: str, text: str) -> str:
     """지정된 objectName을 가진 입력창(QLineEdit 등)에 텍스트를 입력합니다."""
     res = send_ipc({"action": "type", "target": target_object_name, "text": text})
-    return res.get("status")
+    return res.get("status", "error")
 
 
 @mcp.tool()
@@ -318,10 +236,9 @@ def capture_sequence(count: int = 3, interval: float = 1.0, prefix: str = "start
             time.sleep(interval)
     return f"Sequence saved: {', '.join(paths)}"
 
+
 if __name__ == "__main__":
     mcp.run()
-
-
 ```
 
 ## File: smoke_test.py
@@ -583,7 +500,9 @@ MIRRORS_DIR = ROOT / "mirrors"
 MIRROR_MODULES = [
     # root
     "main",
+    "app_pilot_hook",
     "bump_version",
+    "qt_pilot_server",
     "smoke_test",
     "sync_mirrors",
     # package root
@@ -4869,7 +4788,7 @@ class StartupCoordinator(QObject):
                 # 업그레이드 성공 시 초기 미설치로 인한 deps 에러 리셋 및 정상화
                 self._state.set_deps(True)
                 self._state.deps_error_msg = ""
-                if summary:
+                if summary and "0 components" not in summary:
                     self._emit("SYS", "OK", f"update {summary}")
             else:
                 self._state.set_deps(False)
@@ -4921,7 +4840,7 @@ class StartupCoordinator(QObject):
         raw(
             "startup",
             emit_event("POT", st, "POT", msg, is_error=(st == "FAIL")),
-            to_tui=True,
+            to_tui=(st == "FAIL"),
         )
 
     def _on_pot_finished(self, ok: bool, msg: str):
@@ -6340,16 +6259,31 @@ def _log_speed(speed):
     return s[-8:].rjust(8)
 
 
-def _log_bar(bar_frac, width=10):
-    """텍스트 진행 바 — None이면 빈 문자열, 아니면 고정 10블록 '[████░░░░░░]'."""
+def _log_bar(bar_frac, width=16):
+    """텍스트 진행 바 (Sleek Dash & Head 프레임리스 v3.12.5).
+
+    글리프 사양:
+    - Filled Track: '━' (U+2501)
+    - Indicator Head: '╸' (U+2578)
+    - Empty Track: '┈' (U+2508)
+    - 고정폭: 16칸
+    """
     if bar_frac is None:
         return ""
     try:
         frac = min(max(float(bar_frac), 0.0), 1.0)
     except (TypeError, ValueError):
         return ""
-    filled = round(frac * width)
-    return f"[{'█' * filled}{'░' * (width - filled)}]"
+    fill_count = int(round(frac * width))
+    empty_count = width - fill_count
+
+    if fill_count <= 0:
+        return "┈" * width
+    elif fill_count >= width:
+        return "━" * width
+    else:
+        body = "━" * (fill_count - 1)
+        return f"{body}╸{'┈' * empty_count}"
 
 def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None,
                     bar_frac=None):
@@ -7982,9 +7916,8 @@ def cleanup_provisioning_artifacts():
             except OSError:
                 pass
 
-    # 4. components 루트의 .part 파일 정리 (Homebrew bottle 다운로드 등)
-    from chzzktube.infra.components import components_root
-    comp_root = components_root()
+    # 4. ffmpeg 루트의 .part 파일 정리 (Homebrew bottle 다운로드 등)
+    comp_root = os.path.join(base, "ffmpeg")
     if os.path.isdir(comp_root):
         for part_file in glob.glob(os.path.join(comp_root, "*.part")):
             try:
@@ -8090,17 +8023,7 @@ from chzzktube.ui import ProgressBar
 _UA = "ChzzkTube-Components/1.0"
 
 
-def components_root():
-    """구성요소 전개 루트 — SSOT: writable_base()/components 단일 경로 (v3.8.2).
 
-    [SSOT 원칙] frozen과 source 모두 writable_base() 하위를 사용.
-    - frozen 시 <exe>/components 경로 참조 완전 제거
-    - 환경변수 CHZZKTUBE_COMPONENTS_DIR로만 오버라이드
-    """
-    env = os.environ.get("CHZZKTUBE_COMPONENTS_DIR")
-    if env:
-        return env
-    return os.path.join(config.writable_base(), "components")
 
 
 
@@ -8260,7 +8183,7 @@ def _extract_zip(zip_path, dest_dir, log, label, promote_single_root=False):
             os.makedirs(os.path.dirname(d) or ".", exist_ok=True)
             shutil.move(s, d)
         _rmtree(tmp)
-    log(emit_component("DEPS", "OK", "DEPS", f"{label} extracted → {os.path.relpath(dest_dir, components_root())}"))
+    log(emit_component("DEPS", "OK", "DEPS", f"{label} extracted → {os.path.relpath(dest_dir, config.writable_base())}"))
 
 
 FFMPEG_DIRNAME = "ffmpeg"
@@ -9808,7 +9731,7 @@ from chzzktube.infra.platform import (
     is_windows,
 )
 from chzzktube.infra.platform import kill_tree as kill_tree_platform
-from chzzktube.infra.po_client import DEFAULT_HOST, DEFAULT_PORT, probe_server
+from chzzktube.infra.po_client import DEFAULT_PORT, probe_server
 from chzzktube.ui import ProgressBar
 
 
@@ -9932,10 +9855,9 @@ def clean_stale_plugin():
     자동 로드해 fetch_po_token과 이중 주입 → 토큰 충돌 위험. 기동 시 1회.
     대상: <writable_base>/yt_dlp_plugins, <components>/yt-dlp/yt_dlp_plugins
     """
-    from chzzktube.infra import components
     roots = [
         os.path.join(get_writable_base(), "yt_dlp_plugins"),
-        os.path.join(components.components_root(), "yt-dlp", "yt_dlp_plugins"),
+        os.path.join(get_writable_base(), "components", "yt-dlp", "yt_dlp_plugins"),
     ]
     removed = False
     for d in roots:
@@ -16390,7 +16312,7 @@ class VerboseLogWindow(QDialog):
 from collections import deque
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QTextEdit
 
 from chzzktube.core.log_emitter import (
@@ -16430,6 +16352,17 @@ class ConciseLogConsole:
         self.te.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         # [가로 스크롤 금지] 넘치는 내용은 '…' 절단이 처리 — 스크롤바가 생기지 않는다.
         self.te.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.te.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+
+        # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
+        cfont = QFont("Cascadia Mono", 10)
+        cfont.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+        cfont.setStyleStrategy(
+            QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
+        )
+        cfont.setWeight(QFont.Weight.Medium)
+        cfont.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
+        self.te.setFont(cfont)
         # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀐 때만 재계산
         self._budget_key = None
         # [리플로우 대비] 원본 로그 버퍼 — msg는 잘리지 않은 전체를 보관하고,
@@ -17349,11 +17282,11 @@ class MainWindow(QMainWindow):
 
         self.init_ui()
 
-        # [v3.12.6] 기동 헤더 로그: 앱 식별자 및 단일 진실 버전 1줄 TUI 발행
+        # [v3.12.6] 기동 헤더 로그: F12 상세 로그용으로 기록 (메인 콘솔은 1줄 요약 뱃지만 표출)
         raw_log.raw(
             "SYS",
             LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"{APP_NAME} {APP_VERSION}", is_status=False),
-            to_tui=True,
+            to_tui=False,
         )
 
         # 구성요소(yt-dlp/ffmpeg/node) 자동 업데이트 확인 — 기동 직후 비동기 1회
@@ -17723,11 +17656,11 @@ class MainWindow(QMainWindow):
             b.style().polish(b)
             return b
 
-        # ── 헬퍼: 힌트 버튼 사이 딤 '│' 구분자 ──
+        # ── 헬퍼: 힌트 버튼 사이 딤 '·' 구분자 ──
         def _tui_sep():
-            sep = QLabel("│")
+            sep = QLabel("·")
             sep.setStyleSheet(
-                f"color: {theme.FG_DIM}; border: none; background: transparent; padding: 0px;"
+                "color: #555555; border: none; background: transparent; padding: 0px 2px; font-weight: bold;"
             )
             return sep
 
@@ -17759,23 +17692,28 @@ class MainWindow(QMainWindow):
         self._update_path_label()
         hlay.addWidget(self.path_label, 1)
 
-        self.btn_change = _tui_tag("[ F1: Change ]", "Change download folder (F1)", self.change_folder)
+        self.btn_change = _tui_tag("F1 Change", "Change download folder (F1)", self.change_folder)
+        self.btn_change.setObjectName("btn_change")
         self.btn_open = _tui_tag(
-            "[ F2: Open ]",
+            "F2 Open",
             "Open download folder (F2)",
             lambda: _open_windows_explorer(self.cfg["download_path"]),
         )
+        self.btn_open.setObjectName("btn_open")
         hlay.addWidget(self.btn_change)
+        hlay.addWidget(_tui_sep())
         hlay.addWidget(self.btn_open)
 
-        # v_line: Change/Open과 Full Log/Settings 그룹 사이 시각 구분
-        self.v_line = QLabel("\u2502")
-        self.v_line.setProperty("class", "tui-sep")
+        # v_line: Change/Open과 Full Log/Settings 그룹 사이 미들 닷 시각 구분
+        self.v_line = _tui_sep()
         hlay.addWidget(self.v_line)
 
-        self.btn_full_log = _tui_tag("[ F12: Full Log ]", "Toggle full log window (F12)", self.toggle_verbose_log)
-        self.btn_settings = _tui_tag("[ F3: Settings ]", "Open settings (F3)", self.open_settings)
+        self.btn_full_log = _tui_tag("F12 Log", "Toggle full log window (F12)", self.toggle_verbose_log)
+        self.btn_full_log.setObjectName("btn_full_log")
+        self.btn_settings = _tui_tag("F3 Settings", "Open settings (F3)", self.open_settings)
+        self.btn_settings.setObjectName("btn_settings")
         hlay.addWidget(self.btn_full_log)
+        hlay.addWidget(_tui_sep())
         hlay.addWidget(self.btn_settings)
 
         main_layout.addWidget(self.header_group)
@@ -17813,14 +17751,17 @@ class MainWindow(QMainWindow):
         self.url_input.returnPressed.connect(self.toggle_download)
         ilay.addWidget(self.url_input, 1)
 
-        self.btn_txt = _tui_tag("[ F4: Load .txt ]", "Load URL list from TXT (F4)", self.pick_txt)
+        self.btn_txt = _tui_tag("F4 Load .txt", "Load URL list from TXT (F4)", self.pick_txt)
+        self.btn_txt.setObjectName("btn_txt")
         ilay.addWidget(self.btn_txt)
         ilay.addWidget(_tui_sep())
 
-        self.btn_enter = _tui_tag("[ ENTER: Start ]", "Start download (Enter)", self.toggle_download)
-        self.btn_esc = _tui_tag("[ ESC: Clear ]", "Clear input (Esc) — abort when running", self._esc_action)
+        self.btn_esc = _tui_tag("ESC Clear", "Clear input (Esc) — abort when running", self._esc_action)
+        self.btn_esc.setObjectName("btn_esc")
         ilay.addWidget(self.btn_esc)
         ilay.addWidget(_tui_sep())
+        self.btn_enter = _tui_tag("↵ Start", "Start download (Enter)", self.toggle_download)
+        self.btn_enter.setObjectName("btn_enter")
         ilay.addWidget(self.btn_enter)
 
         main_layout.addWidget(self.input_group)
@@ -18505,6 +18446,10 @@ class MainWindow(QMainWindow):
         state = self.get_current_app_state()
 
         self.url_input.setEnabled(state in ("IDLE", "PICKING"))
+        if state == "STARTUP":
+            self.url_input.setPlaceholderText("Initializing portable runtime environment... (ESC Cancel)")
+        else:
+            self.url_input.setPlaceholderText("URL, playlist, or channel URL...")
 
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == "IDLE")
@@ -18513,30 +18458,30 @@ class MainWindow(QMainWindow):
 
         if state == "STARTUP":
             self.btn_esc.setEnabled(False)
-            self.btn_esc.setText("[ ESC: Clear ]")
+            self.btn_esc.setText("ESC Clear")
         elif state == "RUNNING":
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Abort ]")
+            self.btn_esc.setText("ESC Abort")
         elif state in ("ANALYZING", "PICKING"):
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Cancel ]")
+            self.btn_esc.setText("ESC Cancel")
         else:
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Clear ]")
+            self.btn_esc.setText("ESC Clear")
 
         if state == "IDLE":
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Start ]")
+            self.btn_enter.setText("↵ Start")
         elif state == "PICKING":
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Select ]")
+            self.btn_enter.setText("↵ Select")
         elif state == "STARTUP" and self._startup_coord._state.deps_error_msg:
             # [v3.8.1] deps 에러 시 재시도 버튼 표시
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Retry Setup ]")
+            self.btn_enter.setText("↵ Retry Setup")
         else:
             self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("[ ENTER: Start ]")
+            self.btn_enter.setText("↵ Start")
 
         self.console.reset_status_flag()
 
@@ -18900,6 +18845,9 @@ def main() -> int:
 
     set_app_user_model_id("chzzktube.subapp.v2")
 
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
     app = QApplication(sys.argv)
     if os.path.exists(ICON_PATH):
         app.setWindowIcon(QIcon(ICON_PATH))
@@ -18937,7 +18885,7 @@ def main() -> int:
             raw_log.raw(
                 "deps",
                 emit_component("DEPS", "OK", "PYLIB", f"overlay: {_pylib}{_suffix}"),
-                to_tui=True,
+                to_tui=False,
             )
             sys.stderr.write(f"[DEPS] OK PYLIB overlay: {_pylib}{_suffix}\n")
     except OSError:
@@ -19166,9 +19114,9 @@ FG_DIM = "#888888"           # 딤 텍스트
 BORDER = "#282828"           # 테두리
 ACCENT = "#4ec9b0"           # 액센트 (청록)
 ACCENT_ALT = "#ce9178"       # 보조 액센트 (주황)
-ERROR = "#e06c75"            # 에러 레드 (soft pastel — Atom One Dark)
+ERROR = "#FF5555"            # 에러 레드 (소프트 레드 — SPEC-2026-UI-002)
 WARN = "#e5c07b"             # 경고 옐로
-SUCCESS = "#6a9955"          # 성공 그린
+SUCCESS = "#00D8B4"          # 성공 민트 (SPEC-2026-UI-002)
 
 ### MainWindow 전역 스타일 (fzf border-line aesthetic)
 MAIN_WINDOW_QSS = f"""
@@ -19376,15 +19324,15 @@ QFrame.tui-separator {
 QPushButton[class="tui-tag"] {
     background-color: transparent;
     border: none;
-    color: #ce9178;
+    color: #d4d4d4;
     font-size: 11px;
     padding: 2px 6px;
 }
 
 QPushButton[class="tui-tag"]:hover {
-    color: #ffffff;
-    background-color: #252526;
-    border-radius: 3px;
+    color: #00D8B4;
+    background-color: #1a2522;
+    border-radius: 2px;
 }
 
 QPushButton[class="tui-tag"]:pressed {
@@ -20544,11 +20492,40 @@ class UpdateWorker(QThread):
             log_func=lambda m: raw_log.raw(
                 "pot-readiness",
                 LogEvent(stage="POT", status="RUN", scope="POT", msg=str(m)),
+                to_tui=False,
             )
         ))
+        all_ok = all(status in ("OK", "SKIP") for _, status, _ in results)
+        scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         for label, status, ver in results:
-            scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
-            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=True)
+            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=not all_ok)
+
+        if all_ok:
+            summary_parts = []
+            for label, _, ver in results:
+                v = str(ver).strip()
+                # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
+                clean_ver = v.split(" at ")[0].strip()
+                if label == "ytdlp":
+                    summary_parts.append(f"ytdlp {clean_ver}")
+                elif label == "ffmpeg":
+                    # git 빌드 번호 등 간결화 (예: N-126889 또는 7.1)
+                    if clean_ver.startswith("N-"):
+                        short_ff = "-".join(clean_ver.split("-")[:2])
+                    else:
+                        short_ff = clean_ver.split("-")[0]
+                    summary_parts.append(f"ffmpeg {short_ff or clean_ver}")
+                elif label == "node":
+                    summary_parts.append(f"node {clean_ver.split('.')[0] if '.' in clean_ver else clean_ver}")
+                elif label in ("pot", "bgutil"):
+                    summary_parts.append("pot active")
+            dedup_parts = list(dict.fromkeys(summary_parts))
+            summary_str = " · ".join(dedup_parts)
+            raw_log.raw(
+                "deps",
+                LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"✔ Environment ready  ({summary_str})", is_status=False),
+                to_tui=True,
+            )
         for label, args in _RAW_VERSION_CMDS:
             cmdline, out = updater.cli_raw(label, *args)
             if cmdline and out:

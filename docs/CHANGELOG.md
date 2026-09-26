@@ -1,6 +1,27 @@
-### 2026-09-26 — v3.12.5 : 테스트 스위트 전수조사 정비(P0~P5)·버전 단일 진실(SSOT) 일원화·스모크 하네스 비동기 생존 검증·눈속임 테스트 퇴출 및 런타임 전환·오류 로그 새니타이징·레거시 .pylib 생성 차단 (patch)
+### 2026-09-27 — v3.12.5 : TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거·테스트 스위트 전수조사 정비 (patch)
 
-#### 배경 (v3.12.4 → v3.12.5)
+#### 배경 (TUI 인터랙티브 개편 및 렌더링 최적화 SPEC-2026-UI-002)
+- **Windows DirectWrite/ClearType 서브픽셀 렌더링 결함 원천 차단**:
+  - `QApplication` 생성 직전 `setHighDpiScaleFactorRoundingPolicy(PassThrough)` 적용으로 125%/150% 윈도우 배율 픽셀 뭉개짐 방지.
+  - `ConciseLogConsole`에 전용 `QFont` 설정: `PreferNoHinting`(그리드 스냅 해제), `NoSubpixelAntialias | PreferAntialias`(ClearType 무지개색 줄무늬 제거), `Weight.Medium`(맥OS Stem Darkening 모사), `AbsoluteSpacing(0.0)`(글리프 1px 틈새 밀착), `WA_OpaquePaintEvent`(뷰포트 배경 캐시 최적화).
+- **Sleek Dash & Head 프로그레스 바 글리프 사양 적용 (프레임리스 16칸)**:
+  - 투박한 풀 블록(`█`) 대신 볼드 수평선(`━`, U+2501), 인디케이터 헤드(`╸`, U+2578), 미세 점선 트랙(`┈`, U+2508) 기반 16칸 고정폭 게이지 구현.
+  - `_log_bar(bar_frac, width=16)` 함수 전면 개편.
+- **노이즈 격리 및 단 1줄 성공 요약 뱃지 치환 (State 2 완성)**:
+  - 일반 기동 시 쏟아지던 10줄의 헬스체크 및 절대 경로(`AppData\Local\...`)를 F12 상세 로그(`to_tui=False`)로 격리.
+  - 메인 콘솔에는 `✔ Environment ready  (ytdlp ... · ffmpeg ... · node ... · pot active)` 단 1줄의 성공 뱃지만 표출하고 하단 캔버스를 깨끗하게 비움.
+- **상단 핫키 내비게이션 바 및 하단 액션 바 모던화**:
+  - `[ F1: Change ] |` 형태의 대괄호·세로선을 걷어내고 미들 닷(`·`) 기반 여백 분할 디자인 적용: `F1 Change · F2 Open · F12 Log · F3 Settings`.
+  - 하단 액션: `F4 Load .txt · ESC Clear · ↵ Start`.
+  - `qt-pilot` MCP 도구 연동을 위해 모든 버튼에 `setObjectName` 전면 부여.
+- **State 1(수급 중) & State 3(다운로드 중) UX 인터랙션 연동**:
+  - 수급 중 인풋 필드 딤 처리 및 `> Initializing portable runtime environment... (ESC Cancel)` 플레이스홀더 표출.
+  - 다운로드 진행 중 `ESC Abort` 액션 전환.
+  - 상태 태그 컬러 팔레트: `FETCH` `#00D8B4`, `QUEUE` `#707070`, `✔`/`OK` `#00D8B4`, `ERR` `#FF5555`.
+- **`qt-pilot` MCP 도구를 활용한 실시간 E2E 시각 검증 하네스 연동**:
+  - `get_widget_tree`, `capture_ui`, `type_text`, `click_widget`을 통해 실시간 화면 캡처 및 E2E 기능 검증 완료.
+
+#### 이전 배경 (v3.12.4 → v3.12.5)
 - **버전 단일 진실(SSOT) 결함 전면 해소 및 자동 검증망 구축**:
   - `config.APP_VERSION`을 공개 상수로 승격하고, `chzzktube.__version__` 표준 패키지 메타데이터 연동.
   - `bump_version.py`를 개편하여 `config.py`와 `pyproject.toml`의 버전을 원자적으로 동시 갱신하도록 수리 (버전 엇갈림 원천 차단).
