@@ -37,6 +37,22 @@ class ProvisionPlan:
     archive_type: str  # "whl", "zip", "tar.gz", "tar.xz", "server"
 
 
+def _with_v_prefix(version: str) -> str:
+    """버전 문자열에 'v' 접두를 정확히 하나만 붙인다.
+
+    [배경] 미러마다 버전 형식이 다르다.
+      - GitHub API / Homebrew: "2026.08.19" → "v2026.08.19"
+      - nodejs.org:            "v22.23.3"  → "v22.23.3"  (이미 'v'가 붙어 있음)
+
+    예전에는 f"v{version}" 하드코딩이라 node가 "vv22.23.3"로 로그와
+    manifest에 오염됐다. 여기로 정규화한다.
+    """
+    v = str(version or "").strip()
+    if not v:
+        return ""
+    return v if v.startswith("v") else f"v{v}"
+
+
 class Planner:
     """resolve 단계만 담당 — 플랜 생성."""
 
@@ -111,7 +127,10 @@ class Planner:
                     result = None
 
                 if result and result[0] and result[1]:
-                    log_f12_net(f"resolved {spec.name}: v{result[0]} via {result[3]} -> {result[1]}")
+                    log_f12_net(
+                        f"resolved {spec.name}: {_with_v_prefix(result[0])} "
+                        f"via {result[3]} -> {result[1]}"
+                    )
                     return result
             except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
                 from chzzktube.core import raw_log
@@ -212,7 +231,13 @@ class Planner:
         return None, None, None, None, None
 
     async def _fetch_from_github(self, spec, mirror):
-        """GitHub Releases API에서 최신 버전 + asset URL."""
+        """GitHub Releases API에서 최신 버전 + asset URL + SHA-256.
+
+        [SHA-256 — v3.12.7] yt-dlp는 릴리스에 `SHA2-256SUMS` 애셋을 배포한다.
+        이전에는 여기서 None을 반환해 무검증 수급이 조용히 통과했으나
+        (HANDOVER §27 위반), 소스가 존재하므로 반드시 조회한다.
+        `digest` 필드는 신뢰하지 않고 공식 체크섬 파일만 사용한다.
+        """
         data = await self._fetch_json(mirror.url_template)
         if not data:
             return None, None, None, None, None
@@ -221,8 +246,16 @@ class Planner:
             return None, None, None, None, None
 
         if getattr(spec, "type", None) == ComponentType.SERVER:
+            # [B-2] bgutil은 소스 체크섬을 배포하지 않는다 (GitHub zipball은
+            # 자동 생성 아카이브라 해시 소스가 없음). 무검증임을 명시하고
+            # downloader가 F12에 UNVERIFIED로 남기게 한다. 검증은 후행 단계
+            # (execute verify + is_stale) 에 의존한다.
             tag = data.get("tag_name") or version
             url = data.get("zipball_url") or f"https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{tag}.zip"
+            log_f12_net(
+                f"[{spec.name}] UNVERIFIED: no upstream checksum published "
+                f"(GitHub auto-generated zipball) — 실행 검증으로만 확인"
+            )
             return version, url, None, mirror.name, "server"
 
         assets = data.get("assets") or []
@@ -231,7 +264,11 @@ class Planner:
             target_asset_name = _platform_asset_name(version)
             for a in assets:
                 if a.get("name") == target_asset_name:
-                    return version, a.get("browser_download_url"), None, mirror.name, "binary"
+                    url = a.get("browser_download_url")
+                    sha256 = await self._fetch_release_sha256(
+                        assets, target_asset_name
+                    )
+                    return version, url, sha256, mirror.name, "binary"
 
         candidates = filter_assets(assets, spec)
         if not candidates:
@@ -239,7 +276,33 @@ class Planner:
 
         asset = candidates[0]
         archive_type = self._archive_type_from(asset["name"], spec)
-        return version, asset["browser_download_url"], None, mirror.name, archive_type
+        # 일반 GitHub 바이너리도 같은 체크섬 파일이 있으면 사용한다.
+        sha256 = await self._fetch_release_sha256(assets, asset["name"])
+        return version, asset["browser_download_url"], sha256, mirror.name, archive_type
+
+    async def _fetch_release_sha256(self, assets: list, asset_name: str) -> str | None:
+        """릴리스의 체크섬 파일(SHA2-256SUMS 등)에서 특정 애셋의 해시를 찾는다.
+
+        [형식] GitHub 표준 checksums 파일은 `hash␣␣filename` (node의 SHASUMS256.txt와 동일).
+        파일을 찾지 못하거나 항목이 없으면 None — downloader가 F12에 UNVERIFIED로 남긴다.
+        """
+        sums_url = None
+        for a in assets:
+            name = str(a.get("name") or "")
+            if name.upper() in ("SHA2-256SUMS", "SHA2-256SUMS.TXT", "CHECKSUMS.TXT"):
+                sums_url = a.get("browser_download_url")
+                break
+        if not sums_url:
+            return None
+
+        text = await self._fetch_text(sums_url)
+        if not text:
+            return None
+        for line in text.splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[1].lstrip("*") == asset_name:
+                return parts[0]
+        return None
 
     async def _fetch_from_nodejs(self, spec, mirror):
         """nodejs.org dist index에서 latest LTS + SHA256 체크섬 조회."""

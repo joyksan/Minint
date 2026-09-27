@@ -205,9 +205,18 @@ class ParallelDownloader:
                         f"SHA256 mismatch: {computed_sha256} != {task.expected_sha256}"
                     )
                 part_path.replace(task.dest)
+                if computed_sha256 is None:
+                    # [B-3 · v3.12.7] 무검증 수급을 조용히 통과시키지 않는다.
+                    # 해시 소스가 없는 컴포넌트(bgutil 등)는 실행 검증과
+                    # is_stale() 재확인으로만 방어된다 — 그 사실을 F12에 남긴다.
+                    log_f12_net(
+                        f"[{task.component}] UNVERIFIED: no sha256 source "
+                        f"(install relies on execute-verify + is_stale only)"
+                    )
                 log_f12_net(
                     f"downloaded {task.component} -> {task.dest} "
-                    f"({downloaded / (1024 * 1024):.1f} MB, sha256: {computed_sha256[:16] if computed_sha256 else 'none'}...)"
+                    f"({downloaded / (1024 * 1024):.1f} MB, "
+                    f"sha256: {computed_sha256[:16] if computed_sha256 else 'UNVERIFIED'})"
                 )
                 return DownloadResult(
                     task=task,
