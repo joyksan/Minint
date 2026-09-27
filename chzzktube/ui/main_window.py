@@ -62,6 +62,7 @@ from chzzktube.ui.dialogs import (
     SettingsDialog,
     VerboseLogWindow,
 )
+from chzzktube.ui.components import ActionBarWidget
 from chzzktube.workers.update_worker import UpdateWorker
 
 try:
@@ -210,15 +211,20 @@ class MainWindow(QMainWindow):
 
         self.init_ui()
 
-        # [v3.12.6] 기동 헤더 로그: F12 상세 로그용으로 기록 (메인 콘솔은 1줄 요약 뱃지만 표출)
+        # [v3.12.6] 기동 헤더 로그: 앱 식별자 및 단일 진실 버전 1줄 TUI 발행
         raw_log.raw(
             "SYS",
             LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"{APP_NAME} {APP_VERSION}", is_status=False),
-            to_tui=False,
+            to_tui=True,
         )
 
         # 구성요소(yt-dlp/ffmpeg/node) 자동 업데이트 확인 — 기동 직후 비동기 1회
         QTimer.singleShot(500, self._start_update_check)
+
+        # POT prewarm은 check_deps 결과의 pot 상태를 보고 조건부 시작
+        # pot="OK"(최신 빌드 존재)일 때만 즉시 prewarm 시작
+        # pot="WARN"(빌드 필요) 또는 "FAIL"(node 없음)일 때는 upgrade/fetch 완료 후 시작
+        self._pot_prewarm_started = False
 
         # [v3.8.1] 폴백 타이머 제거 — deps 수급 실패 시 영구 잠금, 사용자 재시도(ENTER) 대기
         # self._fallback_timer = QTimer(self)
@@ -407,7 +413,7 @@ class MainWindow(QMainWindow):
 
     def _on_analysis_timeout(self):
             """[결함 수리] stop_analysis_anim 호출 대비 URL 플랫폼 축약 기호 추출."""
-            url = self.url_input.text().strip()
+            url = self.action_bar.url_input.text().strip()
             return _short_platform(_dl_platform(url))
 
     def closeEvent(self, event):
@@ -665,52 +671,16 @@ class MainWindow(QMainWindow):
         # ── 1px 구분선 ──
         main_layout.addWidget(_separator())
 
-        # ════════════════════════════════════════════════════════════════════
-        # Layer 2: Input & Action (flat — no border, prompt-style)
-        # ════════════════════════════════════════════════════════════════════
-        self.input_group = QGroupBox("")
-        self.input_group.setObjectName("input_group")
-        self.input_group.setProperty("class", "tui-panel")
-        self.input_group.style().unpolish(self.input_group)
-        self.input_group.style().polish(self.input_group)
-        ilay = QHBoxLayout(self.input_group)
-        ilay.setContentsMargins(0, 0, 0, 0)
-        ilay.setSpacing(6)
-
-        # 프롬프트 `>` 기호 — 콘솔 출력처럼 보이게
-        self.prompt_label = QLabel(">")
-        self.prompt_label.setFont(theme.get_tui_font(10, QFont.Weight.Bold))
-        self.prompt_label.setStyleSheet(
-            "color: #ffffff;font-weight: bold; border: none; background: transparent; padding: 0px;")
-        ilay.addWidget(self.prompt_label)
-
-        self.url_input = QLineEdit()
-        self.url_input.setFont(theme.get_tui_font(10))
-        self.url_input.setObjectName("url_input")
-        self.url_input.setPlaceholderText("URL, playlist, or channel URL...")
-        self.url_input.setClearButtonEnabled(False)
-        self.url_input.installEventFilter(self)
-        self.url_input.textChanged.connect(self.on_url_changed)
-        self.url_input.setDragEnabled(True)
-        self.url_input.acceptDrops()
-        self.url_input.dropEvent = lambda e: self._on_url_drop(e.mimeData())
-        self.url_input.returnPressed.connect(self.toggle_download)
-        ilay.addWidget(self.url_input, 1)
-
-        self.btn_txt = _tui_tag("F4 Load .txt", "Load URL list from TXT (F4)", self.pick_txt)
-        self.btn_txt.setObjectName("btn_txt")
-        ilay.addWidget(self.btn_txt)
-        ilay.addWidget(_tui_sep())
-
-        self.btn_esc = _tui_tag("ESC Clear", "Clear input (Esc) — abort when running", self._esc_action)
-        self.btn_esc.setObjectName("btn_esc")
-        ilay.addWidget(self.btn_esc)
-        ilay.addWidget(_tui_sep())
-        self.btn_enter = _tui_tag("↵ Start", "Start download (Enter)", self.toggle_download)
-        self.btn_enter.setObjectName("btn_enter")
-        ilay.addWidget(self.btn_enter)
-
-        main_layout.addWidget(self.input_group)
+        # ═════════════════════════════════════════════════════════════════════
+        # Layer 2: Input Area — ActionBarWidget (SRP: URL 입력, 검증, 디바운스, 액션 캡슐화)
+        # ═══════════════════════════════════════════════════════════════════
+        self.action_bar = ActionBarWidget(self)
+        self.action_bar.url_changed.connect(self.on_url_changed)
+        self.action_bar.analyze_triggered.connect(self.run_analysis)
+        self.action_bar.download_requested.connect(self.toggle_download)
+        self.action_bar.esc_requested.connect(self._esc_action)
+        self.action_bar.load_txt_requested.connect(self.pick_txt)
+        main_layout.addWidget(self.action_bar)
         main_layout.addWidget(_separator())
 
         # Layer 3: Live Console Monitor
@@ -755,7 +725,7 @@ class MainWindow(QMainWindow):
                 self.pick_txt_from_path(path)
                 return
             if path.startswith(("http://", "https://")):
-                self.url_input.setText(path)
+                self.action_bar.url_input.setText(path)
                 return
 
     def pick_txt_from_path(self, path):
@@ -763,7 +733,7 @@ class MainWindow(QMainWindow):
             with open(path, "r", encoding="utf-8") as f:
                 lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]
             if lines:
-                self.url_input.setText("\n".join(lines))
+                self.action_bar.url_input.setText("\n".join(lines))
                 self.append_concise_log(
                     log_emitter.emit_event("SYS", "OK", "MAIN", f"TXT — {len(lines)} URLs"),
                     is_status=False,
@@ -797,11 +767,11 @@ class MainWindow(QMainWindow):
 
             self.ctrl.request_cancel()
         else:
-            self.url_input.clear()
+            self.action_bar.url_input.clear()
 
     def eventFilter(self, obj, event):
         if (
-            obj is self.url_input
+            obj is self.action_bar.url_input
             and event.type() == QEvent.Type.KeyPress
             and event.key() == Qt.Key.Key_Escape
         ):
@@ -847,11 +817,11 @@ class MainWindow(QMainWindow):
             "Text Files (*.txt);;All Files (*.*)",
         )
         if path:
-            self.url_input.setText(os.path.normpath(path))
+            self.action_bar.url_input.setText(os.path.normpath(path))
 
     def on_url_changed(self):
         self.analyze_timer.stop()
-        text = self.url_input.text().strip()
+        text = self.action_bar.url_input.text().strip()
 
         if not text:
             self._auto_download_after_analyze = False
@@ -871,7 +841,10 @@ class MainWindow(QMainWindow):
         is_idle_state = not self.ctrl.running and not self.ctrl.picking
         is_valid_pattern = "://" in text or bool(re.search(r"\S\.\S", text))
 
-        if is_idle_state and getattr(self, "_startup_completed", False) and is_valid_pattern:
+        # 분석은 POT 서버 준비 전, deps 검사 전에도 즉시 가능해야 함
+        # 게이트(_startup_completed, deps_ok)는 다운로드 단계에서만 필요
+        # 분석 단계: URL 파싱, 메타데이터 수집은 로컬/네트워크만으로 가능
+        if is_idle_state and is_valid_pattern:
             delay = _BULK_INPUT_DELAY_MS if is_bulk_input else _ANALYZE_DEBOUNCE_MS
             self.analyze_timer.start(delay)
 
@@ -934,7 +907,7 @@ class MainWindow(QMainWindow):
 
     def _platform_of_url(self, url: str | None = None) -> str:
         if url is None:
-            url = self.url_input.text().strip()
+            url = self.action_bar.url_input.text().strip()
         if not url:
             return ""
         from chzzktube.core.dl_platform import _dl_platform, _short_platform
@@ -947,7 +920,7 @@ class MainWindow(QMainWindow):
         return _short_platform(p)
 
     def run_analysis(self):
-        url = self.url_input.text().strip()
+        url = self.action_bar.url_input.text().strip()
         if not url:
             return
         if not self._preflight_deps_check():
@@ -1111,22 +1084,94 @@ class MainWindow(QMainWindow):
             check_updates=self.cfg.get("auto_update_check", True),
         )
         self.update_worker.check_done.connect(self._on_update_check_done)
+        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 stale_found로 뒤따른다.
+        self.update_worker.stale_found.connect(self._on_stale_found)
         # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
         self.update_worker.deps_failed.connect(self._on_deps_failed)
         self.update_worker.start(QThread.Priority.LowPriority)
 
-    def _on_update_check_done(self, stale):
-        real_stale = [s for s in (stale or []) if s[2] and s[2] != "not installed"]
-        if real_stale:
-            for label, _, cur, latest in real_stale:
-                self.append_concise_log(
-                    log_emitter.emit_event("DEPS", "WARN", label.upper(), f"update {cur}→{latest}"),
-                    is_status=False,
-                    is_error=False,
-                )
-            self._stale_updates = True
+    def _on_update_check_done(self, _stale_placeholder=None):
+        """로컬 deps 검사 완료 — READY 게이트를 즉시 연다.
+
+        [Perf] 게이트는 "검사를 끝냈는가"만 요구하므로 PyPI 조회 결과를 기다리지 않는다.
+        네트워크 조회는 UpdateWorker가 stale_found로 별도 발행한다.
+        """
+        from chzzktube.infra.updater import is_first_run
+
+        # [First run] 첫 실행은 검사 결과(not installed 등)를 띄우지 않고
+        # 곧바로 수급(progress bar)을 시작한다. 의존성 라인 대신 진행률이
+        # 바로 보이는 것이 정직하고, "고장났다"는 오해를 만들지 않는다.
+        if is_first_run():
+            self._start_first_run_provisioning()
+            return
+
+        self._stale_updates = False
+        self._retire_qthread(self.update_worker)
+
+        # [Followup-5] 실제 FAIL(미설치/미발견)만 게이트 차단 사유로 승격한다.
+        # stale(업데이트 대상) 존재는 게이트 사유가 아니다 — READY를 막으면 안 된다.
+        if getattr(self, "_deps_failed", []):
+            self._startup_coord.report_deps(
+                False, "deps fail: " + ", ".join(self._deps_failed)
+            )
         else:
-            self._stale_updates = False
+            self._startup_coord.report_deps(True, "deps ok")
+
+        self._startup_coord.report_upgrade(True, "")  # 즉시 upgrade_done = True
+
+        # POT prewarm은 deps가 정상일 때 **무조건** 시작한다.
+        #
+        # [회귀 수리 v3.12.7] pot_status == "OK" 조건을 넣었다가 게이트가
+        # 닫혀 버렸다. bgutil 빌드가 없는 상태("WARN: build needed")면
+        # prewarm을 건너뛰는데, prewarm이 바로 그 빌드를 수행하는 경로다 →
+        # 건너뛰면 pot_ready가 영영 False가 되어 READY가 발산하지 않는다.
+        # 게이트를 여는 유일한 경로가 prewarm이므로 조건 분기 자체가 모순이다.
+        if not self._pot_prewarm_started:
+            self._pot_prewarm_started = True
+            self._pot_manager.ensure_ready("prewarm")
+
+    def _start_first_run_provisioning(self):
+        """첫 실행 — 수급(progress bar)을 즉시 시작한다.
+
+        [설계] 게이트를 즉시 열지 않는다. 의존성을 받아야 입력을 쓸 수 있으므로
+        upgrade_done이 도착해야 열린다. 진행률은 UpdateWorker의 _provision_cb가
+        진행률 바로 발행한다(yt-dlp/ffmpeg/node 각각 component_id로 제자리 갱신).
+        """
+        self._stale_updates = False
+        self._retire_qthread(self.update_worker)
+
+        # 게이트는 닫힌 채로 — 수급 완료 시 _on_upgrade_done이 연다
+        self._startup_coord.report_deps(False, "first run: provisioning")
+
+        self.update_worker = UpdateWorker(
+            self,
+            upgrade=True,
+            stale_updates=[],
+            channel=self.cfg.get("update_channel", "stable"),
+            check_updates=self.cfg.get("auto_update_check", True),
+        )
+        self.update_worker.upgrade_done.connect(self._on_upgrade_done)
+        self.update_worker.start()
+
+    def _on_stale_found(self, stale):
+        """PyPI 조회 완료 — 갱신 대상이 있으면 수급 워커를 시작한다.
+
+        게이트는 이미 열려 있다. 갱신은 사용자가 현재 작업에 방해받지 않도록
+        백그라운드로 진행되며, 진행률은 진행률 바로 표시된다.
+        """
+        real_stale = [s for s in (stale or []) if s[2] and s[2] != "not installed"]
+        if not real_stale:
+            return
+
+        for label, _, cur, latest in real_stale:
+            self.append_concise_log(
+                log_emitter.emit_event(
+                    "DEPS", "WARN", label.upper(), f"update {cur}→{latest}"
+                ),
+                is_status=False,
+                is_error=False,
+            )
+        self._stale_updates = True
 
         self._retire_qthread(self.update_worker)
         self.update_worker = UpdateWorker(
@@ -1139,22 +1184,13 @@ class MainWindow(QMainWindow):
         self.update_worker.upgrade_done.connect(self._on_upgrade_done)
         # [P5] 수급 진행 하트비트 → 폴백 타이머 연장
         self.update_worker.start()
-        # [P1] deps 게이트의 의미는 "검사 단계 완료"다 — stale(업데이트 대상) 존재는 게이트 사유가 아니다.
-        # 업데이트 적용은 업데이트 워커의 일이며, READY 게이트를 막으면 안 된다.
-        # (stale 발생 시 deps_ok=False로 잠겨, 업데이트가 감지되는 모든 기동이 정상
-        #  READY 대신 15초 폴백 문구로만 열리는 구조적 결함이 있었다.)
-        # [Followup-5] 실제 FAIL(미설치/미발견)은 게이트 사유로 승격한다.
-        if getattr(self, "_deps_failed", []):
-            self._startup_coord.report_deps(False, "deps fail: " + ", ".join(self._deps_failed))
-        else:
-            self._startup_coord.report_deps(True, "deps ok" if not stale else "update")
-            self._pot_manager.ensure_ready("prewarm")
 
     def _on_upgrade_done(self, ok: bool, summary: str):
-        """업그레이드 완료 수신 — 실패 목록 리셋 및 POT prewarm/READY 게이트 진행."""
+        """업그레이드 완료 수신 — 실패 목록 리셋 및 prewarm 순차 실행."""
         if ok:
             self._deps_failed = []
         self._startup_coord.report_upgrade(ok, summary)
+        # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
         if ok:
             self._pot_manager.ensure_ready("prewarm")
         self.update_ui_state()
@@ -1302,7 +1338,7 @@ class MainWindow(QMainWindow):
         gs = self._ensure_gate_state()
         if gs.pot_retry_pending:
             return False
-        url = self.url_input.text().strip()
+        url = self.action_bar.url_input.text().strip()
         if not gate_state.schedule_retry(gs, url):
             return False
         self.append_concise_log(
@@ -1323,7 +1359,7 @@ class MainWindow(QMainWindow):
         url = gate_state.consume_retry(self._ensure_gate_state())
         if not url:
             return
-        self.url_input.setText(url)
+        self.action_bar.url_input.setText(url)
         self.append_concise_log(
             log_emitter.emit_event("POT", "RUN", "YT", "retrying analysis with po token"),
             is_status=True,
@@ -1339,7 +1375,7 @@ class MainWindow(QMainWindow):
         """유령 분석 결과 판별 — 지운 뒤 "stream analyzed"가 한 번 더 뜨는 버그 차단."""
         if not self.ctrl.state.analyzing:
             return True
-        return not bool(self.url_input.text().strip())
+        return not bool(self.action_bar.url_input.text().strip())
 
     def on_analyze_success(self, data):
         if self._is_stale_analyze_signal():
@@ -1401,7 +1437,7 @@ class MainWindow(QMainWindow):
                 self.cfg["browser_cookie"] = dlg.selected_type
                 # 재분석 트리거
                 if self._preflight_deps_check():
-                    self.ctrl.spawn_analyzer(self.url_input.text().strip(), self.cfg)
+                    self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
             return
         # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
         if self._maybe_retry_analysis(err_msg):
@@ -1412,11 +1448,11 @@ class MainWindow(QMainWindow):
         # 에러 상태 초기화
         self._startup_coord._state.deps_error_msg = ""
         # URL 입력창에 포커스
-        self.url_input.setFocus()
+        self.action_bar.url_input.setFocus()
         # deps 체크 재시도 (toggle_download와 유사하지만 에러 상태에서 호출)
         try:
             targets = MediaController.parse_targets(
-                self.url_input.text().strip(),
+                self.action_bar.url_input.text().strip(),
                 dedup=self.cfg.get("remove_duplicates"),
             )
         except ValueError as e:
@@ -1435,50 +1471,13 @@ class MainWindow(QMainWindow):
     def update_ui_state(self):
         state = self.get_current_app_state()
 
-        self.url_input.setEnabled(state in ("IDLE", "PICKING"))
-        if state == "STARTUP":
-            self.url_input.setPlaceholderText("Initializing portable runtime environment... (ESC Cancel)")
-        else:
-            self.url_input.setPlaceholderText("URL, playlist, or channel URL...")
+        # ActionBarWidget에 상태 위임 (SRP: UI 상태 동기화)
+        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")))
 
+        # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == "IDLE")
         self.btn_settings.setEnabled(state != "STARTUP")
-        self.btn_txt.setEnabled(state == "IDLE")
-
-        if state == "STARTUP":
-            self.btn_esc.setEnabled(False)
-            self.btn_esc.setText("ESC Clear")
-        elif state == "RUNNING":
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Abort")
-        elif state in ("ANALYZING", "PICKING"):
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Cancel")
-        else:
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Clear")
-
-        if state == "IDLE":
-            self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Start")
-        elif state == "ANALYZING":
-            has_text = bool(self.url_input.text().strip())
-            self.btn_enter.setEnabled(has_text)
-            if getattr(self, "_auto_download_after_analyze", False):
-                self.btn_enter.setText("↵ Queued")
-            else:
-                self.btn_enter.setText("↵ Start")
-        elif state == "PICKING":
-            self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Select")
-        elif state == "STARTUP" and self._startup_coord._state.deps_error_msg:
-            # [v3.8.1] deps 에러 시 재시도 버튼 표시
-            self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Retry Setup")
-        else:
-            self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("↵ Start")
 
         self.console.reset_status_flag()
 
@@ -1638,7 +1637,7 @@ class MainWindow(QMainWindow):
 
         try:
             targets = MediaController.parse_targets(
-                self.url_input.text().strip(),
+                self.action_bar.url_input.text().strip(),
                 dedup=self.cfg.get("remove_duplicates"),
             )
         except ValueError as e:
@@ -1768,7 +1767,7 @@ class MainWindow(QMainWindow):
         lines.append("enter: 'N' video  /  'N.M' v+a  /  empty=best")
         self.append_concise_log("\n".join(lines), False, False)
         self.ctrl._set_picking(True)
-        self.url_input.setFocus()
+        self.action_bar.url_input.setFocus()
         self.update_ui_state()
 
     def _submit_pick(self):
@@ -1776,7 +1775,7 @@ class MainWindow(QMainWindow):
         if not targets:
             self.ctrl._set_picking(False)
             return
-        text = self.url_input.text().strip()
+        text = self.action_bar.url_input.text().strip()
         v_list = self.extracted_data.get("v_list", [])
         a_list = self.extracted_data.get("a_list", [])
         v_id, a_id = "auto", "auto"
@@ -1838,7 +1837,7 @@ class MainWindow(QMainWindow):
         self.add_concise_task_separator()
 
         if success_count > 0:
-            self.url_input.clear()
+            self.action_bar.url_input.clear()
             if self.cfg.get("play_sound") and winsound:
                 try:
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)

@@ -16,6 +16,7 @@ from dataclasses import field
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
 from PySide6.QtCore import QCoreApplication
 
 import chzzktube.ui.main_window as main_module
@@ -49,6 +50,8 @@ class _WorkerStub:
         self.check_done = _SignalStub()
         self.upgrade_done = _SignalStub()
         self.work_tick = _SignalStub()
+        self.stale_found = _SignalStub()
+        self.deps_failed = _SignalStub()
         self.started = 0
 
     def start(self, *a, **k):
@@ -103,7 +106,12 @@ class _FakeInput:
 
 
 class _CheckDoneFake:
-    """`_on_update_check_done`만 실제 MainWindow 구현으로 바인딩한 대역."""
+    """`_on_update_check_done` / `_on_stale_found`를 실제 MainWindow 구현에 바인딩한 대역.
+
+    [v3.12.7] 이 대역이 다루는 시나리오는 "이미 실행한 앱의 재기동"이다.
+    따라서 first_run=False로 고정해 게이트 로직만 검증한다.
+    (첫 실행 경로 — 수급 즉시 시작 — 는 test_first_run_fetch_ux.py가 담당)
+    """
 
     def __init__(self):
         self.cfg = {"update_channel": "stable", "auto_update_check": True}
@@ -113,9 +121,14 @@ class _CheckDoneFake:
         self.logs = []
         self.deferred = []
         self._stale_updates = None
+        self._pot_prewarm_started = False
+        self._deps_failed = []
 
-    def _on_update_check_done(self, stale):
+    def _on_update_check_done(self, stale=None):
         return main_module.MainWindow._on_update_check_done(self, stale)
+
+    def _on_stale_found(self, stale):
+        return main_module.MainWindow._on_stale_found(self, stale)
 
     def append_concise_log(self, *a, **k):
         self.logs.append(a[0] if a else None)
@@ -140,6 +153,7 @@ class _DlFake:
             ensure_ready=lambda *a, **k: None,
         )
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
+        self.action_bar = SimpleNamespace(url_input=self.url_input)
         self.extracted_data = {
             "info": {"age_limit": 19, "availability": "needs_auth", "is_live": False},
             "v_list": [],
@@ -170,15 +184,114 @@ class _DlFake:
 # ── P1: deps 게이트 배선 ─────────────────────────────────────────────
 
 
-def test_check_done_reports_deps_true_even_on_stale(monkeypatch):
-    """stale 감지 기동에서도 deps 게이트는 '검사 완료'=True로 보고된다."""
+@pytest.fixture(autouse=True)
+def _not_first_run(monkeypatch):
+    """이 모듈의 테스트는 '이미 실행한 앱의 재기동'을 다룬다.
+
+    [v3.12.7] MainWindow._on_update_check_done가 is_first_run()으로 분기하므로,
+    여기서는 False로 고정해 게이트 로직만 검증한다.
+    (첫 실행 = 수급 즉시 시작 경로는 test_first_run_fetch_ux.py가 담당)
+    """
+    import chzzktube.infra.updater as updater
+
+    monkeypatch.setattr(updater, "is_first_run", lambda: False)
+
+
+
+def test_pot_prewarm_starts_regardless_of_bgutil_status(monkeypatch):
+    """[회귀 v3.12.7] bgutil이 WARN(build needed)여도 prewarm은 시작해야 한다.
+
+    [왜 이게 계약인가]
+    게이트 조건 `can_emit_ready()`는 `deps_ok and pot_ready`다.
+    `pot_ready`를 세우는 유일한 경로가 prewarm → report_pot("staged")이므로,
+    prewarm을 조건부로 걸면 pot_ready가 영영 False가 된다.
+
+    특히 bgutil 빌드가 **없는** 상태("WARN: build needed")가 문제다.
+    빌드 그 자체를 prewarm이 수행하므로, "빌드가 필요하니 prewarm 보류"는
+    논리적으로 모순이다 — 필요한 것의 공급 경로를 조건으로 막았다.
+    """
     fake = _CheckDoneFake()
     monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+
+    ensure_calls = []
+    fake._pot_manager = SimpleNamespace(
+        ensure_ready=lambda m: ensure_calls.append(m)
+    )
+    fake._pot_prewarm_started = False
+
+    fake._on_update_check_done()
+
+    assert ensure_calls == ["prewarm"], (
+        f"prewarm이 시작되지 않았다: {ensure_calls} — pot_ready가 False로 "
+        f"고정되어 READY 게이트가 닫힌다"
+    )
+    assert fake._pot_prewarm_started is True
+
+
+def test_pot_prewarm_not_started_twice(monkeypatch):
+    """[중복 방지] prewarm은 한 번만 시작한다 (엔진 내부 락도 있지만 이중 방어)."""
+    fake = _CheckDoneFake()
+    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+
+    ensure_calls = []
+    fake._pot_manager = SimpleNamespace(
+        ensure_ready=lambda m: ensure_calls.append(m)
+    )
+    fake._pot_prewarm_started = False
+
+    fake._on_update_check_done()
+    fake._on_update_check_done()
+
+    assert ensure_calls == ["prewarm"], f"prewarm 중복 시작: {ensure_calls}"
+
+
+def test_check_done_gate_ignores_stale_entirely(monkeypatch):
+    """[Perf] 게이트는 stale과 무관하게 '검사 완료'=True로 보고한다.
+
+    [리뷰 지적 반영] stale은 더 이상 check_done으로 전달되지 않는다.
+    게이트(check_done)와 갱신 판단(stale_found)이 분리되었으므로,
+    check_done은 인자를 아예 쓰지 않는다.
+    """
+    fake = _CheckDoneFake()
+    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+    # 이전 계약으로는 stale이 여기까지 들어왔다. 지금은 무시되어야 한다.
     fake._on_update_check_done([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
     assert fake._startup_coord.report_deps.call_count == 1
     ok_arg, msg_arg = fake._startup_coord.report_deps.call_args[0]
     assert ok_arg is True
-    assert msg_arg == "update"
+    # stale 유무와 무관하게 동일 문구를 쓴다 (사용자에게 갱신 대기감을 주지 않는다)
+    assert msg_arg == "deps ok"
+    # 게이트는 즉시 열려야 한다 — report_upgrade가 함께 발화된다
+    assert fake._startup_coord.report_upgrade.call_count == 1
+
+
+def test_stale_found_starts_upgrade_worker(monkeypatch):
+    """[Perf] PyPI 조회가 stale을 찾으면 수급 워커를 시작한다 (게이트 열린 뒤)."""
+    fake = _CheckDoneFake()
+    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+    fake._on_stale_found([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
+    assert fake._stale_updates is True
+    # 게이트는 stale_found에서 다시 열지 않는다 (이미 열려 있음)
+    assert fake._startup_coord.report_deps.call_count == 0
+
+
+def test_stale_found_ignores_not_installed(monkeypatch):
+    """[Perf] 'not installed'는 갱신 대상이 아니다 — 워커를 띄우지 않는다."""
+    fake = _CheckDoneFake()
+    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+    fake._on_stale_found([("ytdlp", "yt-dlp", "not installed", "2026.8.19")])
+    # 갱신 대상이 없으면 상태를 바꾸지 않는다 (게이트는 이미 열려 있으므로 무의미)
+    assert fake._stale_updates is None
+    assert fake.logs == []
+
+
+def test_stale_found_empty_is_noop(monkeypatch):
+    """[Perf] stale이 없으면 아무 것도 하지 않는다 (정상 경로)."""
+    fake = _CheckDoneFake()
+    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
+    fake._on_stale_found([])
+    assert fake._stale_updates is None
+    assert fake.logs == []
 
 
 def test_check_done_reports_deps_true_when_clean(monkeypatch):
@@ -330,6 +443,7 @@ class _GateFake:
         self._gate_watchdog = _FakeTimer(active=False)
         self._startup_coord = Mock()
         self.url_input = _FakeInput(url)
+        self.action_bar = SimpleNamespace(url_input=self.url_input)
         self._deps_failed = []
         self._pending_download = None
         self._pot_retry_pending = False

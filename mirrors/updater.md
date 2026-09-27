@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
@@ -31,14 +32,77 @@ PACKAGES = [("ytdlp", "yt-dlp", "yt-dlp-nightly")]
 
 _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 
+# verify_deps_integrity 캐싱 — TTL 30초 (TUI 재그리기 지연 방지)
+_DEPS_INTEGRITY_CACHE = {"timestamp": 0.0, "result": None}
+_DEPS_INTEGRITY_TTL = 30.0  # seconds
+
+
+def is_first_run() -> bool:
+    """첫 실행인가 — 설정 파일(dl_config.json)의 존재로 판별.
+
+    [판별 기준] 설정 파일이 없다 = 앱을 한 번도 실행한 적 없다.
+    설정·로그·의존성이 모두 앱 상태 루트(~/.chzzktube)에 있으므로
+    이 파일은 "앱 상태가 생성되었다"는 사실 그 자체다.
+
+    [왜 deps 레지스트리가 아니라 파일 존재로 보나]
+    deps가 비어 있는 상태는 '설치 실패'와 '미실행'이 구분되지 않는다.
+    파일 존재는 그 둘을 확실히 갈라준다.
+
+    [프로세스 고정] 판별 결과는 기동 시 1회만 읽으면 불변이므로
+    모듈 전역에 고정한다. 판정 로직이 매번 디스크를 읽지 않는다.
+    """
+    from chzzktube.core import config
+    import os
+
+    return not os.path.exists(config.CONFIG_FILE)
+
+
+# check_deps의 60초 캐시는 L0 최적화(2026-09-28) 이전에 남은 유산이었다.
+# 목적은 "중복 subprocess 방지"였으나 현재 subprocess는 0회이고,
+# 기동 경로(UpdateWorker)는 log_func을 넘겨 캐시를 우회한다.
+# 실효 이점이 없어 제거했다 — 판정 로직 단순화가 목적.
+_FIRST_RUN = None
+
+
+def _first_run_cached() -> bool:
+    """first-run 판별을 프로세스 수명 동안 1회만 수행."""
+    global _FIRST_RUN
+    if _FIRST_RUN is None:
+        _FIRST_RUN = is_first_run()
+    return _FIRST_RUN
+
+
+def _missing_status() -> str:
+    """의존성이 없을 때 쓸 status.
+
+    첫 실행 = 의존성 부재가 설계 의도(곧 수급한다) → FETCH (흰색)
+    그 외   = 받아야 했는데 없다(장애)           → FAIL (빨강)
+    """
+    return "FETCH" if _first_run_cached() else "FAIL"
+
 def installed_version(pypi_name):
     """Installed version string from binary (yt-dlp) or .pylib overlay (others).
 
     SSOT: yt-dlp는 yt_dlp_binary.yt_dlp_version() 사용 (바이너리 전용), 나머지는 .pylib 내부 dist-info만 스캔.
     .venv나 시스템 site-packages에 존재하더라도 무시한다.
+    L0 Fast-Path: manifest에서 버전 읽기 (subprocess 생략).
     """
+    from chzzktube.infra.provisioning.manifest import ProvisionManifest
+    from chzzktube.infra.paths import get_writable_base
+    from pathlib import Path
+
+    base = Path(get_writable_base())
+    manifest = ProvisionManifest.load(base)
+
     # yt-dlp는 독립 실행형 바이너리 사용
     if pypi_name == "yt-dlp":
+        # L0: manifest에서 버전 읽기 + 파일 실존 확인
+        rec = manifest.components.get("ytdlp")
+        if rec and rec.install_path:
+            full = base / rec.install_path
+            if full.exists():
+                return rec.version
+        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (최초 설치 시 등)
         from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
         exe = yt_dlp_path()
         if exe:
@@ -115,18 +179,32 @@ def is_outdated(current, latest):
         raw_log.raw("DEPS", f"is_outdated version compare error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return False
 
+
+def is_version_equal(v1: str, v2: str) -> bool:
+    """문자열 표기 차이(leading zero, 'v' prefix)를 무력화하는 정수 튜플 비교."""
+    try:
+        return _ver_tuple(v1) == _ver_tuple(v2)
+    except Exception as e:  # noqa: BLE001 — 버전 비교 실패는 False (동일 아님)
+        from chzzktube.core import raw_log
+        raw_log.raw("DEPS", f"is_version_equal version compare error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+        return False
+
 def outdated_packages(channel="stable"):
     """List of (label, pypi_name, cur, latest) needing update.
     channel: stable / nightly (yt-dlp-nightly / GitHub builds).
     미설치 상태는 check_deps가 FAIL로 처리하므로 stale 목록에 포함하지 않는다.
     """
+    def _norm(v: str) -> str:
+        """'2026.08.19' -> '2026.8.19' (각 요소 leading zero 제거)."""
+        return ".".join(str(int(p)) for p in str(v).split("."))
+
     stale = []
     for label, pypi_name, pypi_nightly in PACKAGES:
         if channel == "nightly" and pypi_nightly:
             cur = installed_version(pypi_nightly) or installed_version(pypi_name)
             latest = latest_version(pypi_nightly)
-            if cur and latest and is_outdated(cur, latest):
-                stale.append((label, pypi_name, cur, latest))
+            if cur and latest and is_outdated(_norm(cur), _norm(latest)):
+                stale.append((label, pypi_name, _norm(cur), _norm(latest)))
             continue
         # stable channel: leftover nightly -> downgrade target
         if pypi_nightly and installed_version(pypi_nightly):
@@ -134,101 +212,164 @@ def outdated_packages(channel="stable"):
             continue
         cur = installed_version(pypi_name)
         latest = latest_version(pypi_name)
-        if cur and latest and is_outdated(cur, latest):
-            stale.append((label, pypi_name, cur, latest))
+        if cur and latest and is_outdated(_norm(cur), _norm(latest)):
+            stale.append((label, pypi_name, _norm(cur), _norm(latest)))
     return stale
 
 
 def check_deps(log_func=None):
     """모든 의존성 체크 결과 리스트 반환.
+
     각 요소: (label, status, msg)
-    label: "ytdlp" | "ffmpeg" | "node" | "pot"
-    status: "OK" | "FAIL" | "SKIP"
-    msg: "vX.Y.Z at <path>" | "not installed" | "<reason>"
+    label: "ytdlp" | "ffmpeg" | "node" | "bgutil" | "pot"
+    status: "OK" | "FETCH" | "WARN" | "SKIP" | "FAIL"
+      - FETCH: 첫 실행 — 의존성이 아직 없고 곧 수급한다 (정상 흐름)
+      - FAIL : 수급 대상인데 없다 (장애)
+    msg: "vX.Y.Z at <path>" | "" (FETCH는 공백) | "not installed" | "<reason>"
     log_func(msg): POT readiness 판정 근거를 raw 스택으로 반환 (단일 호출).
+
+    [캐시 없음 v3.12.7] 60초 캐시를 제거했다. 목적이었던 중복 subprocess는
+    L0 최적화로 이미 0회가 되었고, 기동 경로는 판독을 위해 매번 풀 판정한다.
     """
+    return _check_deps_uncached(log_func)
+
+
+def _check_deps_uncached(log_func=None):
+    """모든 의존성 체크 결과 리스트 반환 (캐시 없는 버전).
+
+    L0 Fast-Path: manifest에 기록된 검증 결과 + 파일 실존 확인으로 판정한다.
+    정상 기동에서 subprocess를 띄우지 않는다 (0회).
+    subprocess fallback은 manifest 미기록·파일 소실 때에만 실행된다.
+
+    [엣지케이스 로깅] 비정상 경로만 F12(log_f12_net)에 근거를 남긴다.
+    - manifest 미등록   → "no manifest record"
+    - 파일 소실         → "file gone" (is_error)
+    - resolver 예외     → "resolver error" (is_error)
+    정상 경로는 조용하다 — 성공은 기본값이므로 로그할 이유가 없다.
+    """
+    from pathlib import Path
+    from chzzktube.infra.provisioning.manifest import ProvisionManifest
+    from chzzktube.infra.paths import get_writable_base
+
+    # Manifest 한 번만 로드 (성능 최적화)
+    base_path = Path(get_writable_base())
+    manifest = ProvisionManifest.load(base_path)
+
+    # 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
+    def _check_binary(name: str) -> tuple:
+        """바이너리 존재 여부 + 버전 확인 (L0 Fast-Path).
+
+        Returns: (status, msg) — 미설치 시 status는 _missing_status()가 정한다.
+        [엣지케이스] manifest 미등록 / 파일 소실만 F12에 기록 (정상 경로는 조용).
+        """
+        rec = manifest.components.get(name)
+        if not rec or not rec.install_path:
+            log_f12_net(f"[{name}] no manifest record -> fallback")
+            return _missing_status(), "not installed"
+        full = base_path / rec.install_path
+        if not full.exists():
+            log_f12_net(f"[{name}] file gone ({full}) -> fallback", is_error=True)
+            return _missing_status(), "not installed"
+        return "OK", f"{rec.version} at {rec.install_path}"
+
     results = []
 
-    # 1. yt-dlp (독립 실행형 바이너리) — 앱 전용 경로 확인
-    # yt-dlp-nightly는 dist 명이 달라 .pylib 체크가 실패하므로
-    # nightly 설치물로 폴백 표기 (정상 설치 판정 유지)
+    # 1. yt-dlp (독립 실행형 바이너리) - 앱 전용 경로 확인
+    # L0 Fast-Path: manifest + 파일 실존 확인만
     label = "ytdlp"
-    pypi_nightly = "yt-dlp-nightly"
-    
-    # yt-dlp는 독립 실행형 바이너리 사용 (yt_dlp_binary 모듈)
-    from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-    exe = yt_dlp_path()
-    if exe:
-        ver_tuple = yt_dlp_version(exe)
-        if ver_tuple:
-            ver = ".".join(map(str, ver_tuple))
+    status, msg = _check_binary("ytdlp")
+    if status == "OK":
+        results.append((label, "OK", msg))
+    else:
+        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
+        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
+        exe = yt_dlp_path()
+        if exe and exe.exists():
+            ver_tuple = yt_dlp_version(exe)
+            if ver_tuple:
+                ver = ".".join(map(str, ver_tuple))
+                log_f12_cli(f"{exe} --version", ver)
+                results.append((label, "OK", f"{ver} at {exe}"))
+            else:
+                log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
+                results.append((label, _missing_status(), "not installed"))
         else:
-            ver = None
-    else:
-        ver = None
-    
-    # nightly 채널 설치물 인지 (pypi overlay 체크)
-    if not ver and pypi_nightly:
-        nver = installed_version(pypi_nightly)
-        if nver:
-            ver = f"{nver} (nightly)"
-    
-    if ver:
-        results.append((label, "OK", f"{ver} at {exe}"))
-        log_f12_cli(f"{exe} --version", ver)
-    else:
-        results.append((label, "FAIL", "not installed"))
-        log_f12_net("yt-dlp binary not found", is_error=True)
+            log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
+            results.append((label, _missing_status(), "not installed"))
 
-    # 2. ffmpeg — 앱 전용 캐시 단일 참조 (시스템 PATH 탐색 철폐)
+    def _resolve_component(label, resolve, version_of, probe):
+        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg) 를 반환한다.
+
+        세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
+          1. resolver가 준 경로의 실존 확인
+          2. manifest에 기록된 버전 사용 (설치 시 검증 완료된 SSOT)
+          3. manifest에 버전이 없을 때만 probe()로 실제 버전 확보
+
+        [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
+        [status] 미설치 시 _missing_status() — 첫 실행이면 FETCH, 아니면 FAIL.
+        """
+        try:
+            path = resolve()
+        except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
+            log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
+            return _missing_status(), "not installed"
+        if not path or not Path(path).exists():
+            log_f12_net(f"[{label}] not found in app cache", is_error=True)
+            return _missing_status(), "not installed"
+
+        rec = manifest.components.get(label)
+        if rec and rec.version:
+            return "OK", f"{version_of(rec.version)} at {path}"
+
+        # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
+        log_f12_net(f"[{label}] manifest version missing -> probe binary")
+        ver = probe(path)
+        if not ver:
+            return _missing_status(), "not installed"
+        return "OK", f"{ver} at {path}"
+
+    # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
+    from chzzktube.infra.components import ffmpeg_exe
+
+    def _probe_ffmpeg(path):
+        return _ffmpeg_version(path)
+
+    results.append(("ffmpeg",) + _resolve_component(
+        "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
+    ))
+
+    # 3. node — 포터블 런타임. probe_version=False로 subprocess 없이 경로만 해석하고
+    #    버전은 manifest에서 읽는다. probe는 manifest 미기록 시에만 쓰인다.
+    from chzzktube.infra import pot_provider
+
+    def _probe_node(path):
+        return pot_provider.node_major_version(path)
+
+    results.append(("node",) + _resolve_component(
+        "node",
+        lambda: pot_provider.node_exe(probe_version=False),
+        lambda v: f"v{str(v).lstrip('v').split('.')[0]}",
+        _probe_node,
+    ))
+
+    # 4. bgutil 소스코드 무결성 검증 (네트워크 완전 차단 - 로컬 파일 확인만)
     try:
-        from chzzktube.infra.components import ffmpeg_exe
-        path = ffmpeg_exe()
-    except Exception as e:  # noqa: BLE001 — 컴포넌트 import 실패는 미설치扱い
-        log_f12_net(f"ffmpeg resolver import failed: {type(e).__name__}", is_error=True)
-        path = None
-    if path:
-        ver_str = _ffmpeg_version(path)
-        if ver_str:
-            results.append(("ffmpeg", "OK", f"{ver_str} at {path}"))
-            log_f12_cli(f"{path} -version", ver_str)
+        from chzzktube.infra.pot_server import built_server_js
+        from chzzktube.infra.node_provider import node_exe
+
+        exe = node_exe(probe_version=False)
+        if not exe:
+            results.append(("bgutil", _missing_status(), "node missing"))
         else:
-            results.append(("ffmpeg", "FAIL", f"verification failed at {path}"))
-            log_f12_cli(f"{path} -version", "execution test failed", is_error=True)
-    else:
-        results.append(("ffmpeg", "FAIL", "not installed"))
-        log_f12_net("ffmpeg binary not found in cache", is_error=True)
+            js = built_server_js()
+            if js:
+                results.append(("bgutil", "OK", f"built at {js}"))
+            else:
+                results.append(("bgutil", "WARN", "build needed"))
+    except Exception:
+        results.append(("bgutil", "WARN", "check error"))
 
-    # 3. node — 앱 전용 포터블 런타임 단일 참조
-    try:
-        from chzzktube.infra import pot_provider
-        path = pot_provider.node_exe()
-        maj = pot_provider.node_major_version(path)
-    except Exception as e:  # noqa: BLE001 — 런타임 조회 실패는 미설치扱い
-        log_f12_net(f"node resolver failed: {type(e).__name__}", is_error=True)
-        path, maj = None, None
-    if path and maj:
-        results.append(("node", "OK", f"v{maj} at {path}"))
-        log_f12_cli(f"{path} --version", f"v{maj}")
-    else:
-        results.append(("node", "FAIL", "not installed"))
-        log_f12_net("node runtime not found in app path", is_error=True)
-
-    # 4. bgutil 소스코드 무결성 검증
-    try:
-        from chzzktube.infra.pot_server import server_home, server_installed_ver
-        ver = server_installed_ver()
-        if ver:
-            results.append(("bgutil", "OK", f"v{ver} at {server_home()}"))
-            log_f12_net(f"bgutil provider version: v{ver} at {server_home()}")
-        else:
-            results.append(("bgutil", "FAIL", "not installed"))
-            log_f12_net("bgutil provider source not installed", is_error=True)
-    except Exception as e:  # noqa: BLE001 — bgutil 조회 실패는 FAIL(unknown) 행으로 기록
-        results.append(("bgutil", "FAIL", "unknown"))
-        log_f12_net(f"bgutil check failed: {e}", is_error=True)
-
-    # 5. PO token 서버 — liveness가 아니라 readiness 판정
+    # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
@@ -240,78 +381,66 @@ def check_deps(log_func=None):
                 results.append(("pot", "SKIP", "standby"))
             else:
                 results.append(("pot", "SKIP", reason or "not ready"))
-    except Exception as e:  # noqa: BLE001 — POT 판별 실패는 SKIP(unknown) 행으로 기록
+    except Exception:
         results.append(("pot", "SKIP", "unknown"))
-        log_f12_net(f"pot readiness probe failed: {type(e).__name__}", is_error=True)
 
     return results
 
 
 def verify_deps_integrity() -> tuple[bool, list[str]]:
     """런타임 의존성 무결성 검증 — 주요 deps 존재/실행 가능 여부 확인.
-
-    Returns:
-        (ok, missing_list): ok=True면 모든 필수 deps 정상, False면 누락/실패 목록 반환
+    L0 Fast-Path: manifest + 파일 실존 확인으로 0ms 스캔 (subprocess 생략).
+    manifest는 설치/업그레이드 시 실행 검증 후 기록되므로 신뢰 가능.
     """
-    import subprocess
+    # 캐시 확인 — TTL 내면 캐시된 결과 반환 (중복 검증 방지)
+    global _DEPS_INTEGRITY_CACHE
+    now = time.time()
+    if _DEPS_INTEGRITY_CACHE["result"] is not None and (now - _DEPS_INTEGRITY_CACHE["timestamp"]) < _DEPS_INTEGRITY_TTL:
+        return _DEPS_INTEGRITY_CACHE["result"]
 
+    from pathlib import Path
+    from chzzktube.infra.provisioning.manifest import ProvisionManifest
+    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.yt_dlp_binary import yt_dlp_path
     from chzzktube.infra import components, pot_provider
-    from chzzktube.infra.platform import spawn_kwargs
 
     missing = []
+    base = Path(get_writable_base())
+    manifest = ProvisionManifest.load(base)
 
-    # 1. yt-dlp (독립 실행형 바이너리) — 앱 전용 경로에서 실행 확인
-    from chzzktube.infra.yt_dlp_binary import yt_dlp_path
-    exe = yt_dlp_path()
-    if not exe:
-        missing.append("yt-dlp (not found in app binary path)")
-    else:
-        # 실행 테스트
-        result = subprocess.run(
-            [exe, "--version"],
-            capture_output=True,
-            timeout=5,
-            check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-            **spawn_kwargs(),
-        )
-        if result.returncode != 0:
-            missing.append("yt-dlp (execution failed)")
+    def _check_binary(name: str, component_name: str) -> bool:
+        """Manifest + 파일 존재 확인으로 바이너리 검증 (L0 Fast-Path)."""
+        rec = manifest.components.get(name)
+        if rec and rec.install_path:
+            full = base / rec.install_path
+            if full.exists():
+                return True
+        return False
 
-    # 2. ffmpeg — 격리 캐시에서 실행 가능 확인
+    # 1. yt-dlp (독립 실행형 바이너리) — 앱 전용 경로 확인
+    # L0: manifest + 파일 실존 확인
+    if not _check_binary("ytdlp", "yt-dlp"):
+        # Fallback: yt_dlp_binary 모듈로 경로 재확인
+        exe = yt_dlp_path()
+        if not exe or not exe.exists():
+            missing.append("yt-dlp (not found in app binary path)")
+
+    # 2. ffmpeg — 격리 캐시에서 확인
     try:
-        ffmpeg_path = components.ffmpeg_exe()
-        if not ffmpeg_path:
-            missing.append("ffmpeg (not found in cache)")
-        else:
-            # 실행 테스트
-            result = subprocess.run(
-                [ffmpeg_path, "-version"],
-                capture_output=True,
-                timeout=5,
-                check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **spawn_kwargs(),
-            )
-            if result.returncode != 0:
-                missing.append("ffmpeg (execution failed)")
-    except Exception as e:  # noqa: BLE001 — ffmpeg 검증 예외는 missing 목록에 사유 기록
+        if not _check_binary("ffmpeg", "ffmpeg"):
+            ffmpeg_path = components.ffmpeg_exe()
+            if not ffmpeg_path or not Path(ffmpeg_path).exists():
+                missing.append("ffmpeg (not found in cache)")
+    except Exception as e:  # noqa: BLE001
         missing.append(f"ffmpeg (check error: {e})")
 
-    # 3. node — 격리 캐시에서 실행 가능 확인
+    # 3. node — 격리 캐시에서 확인 (L0: subprocess 없이 존재만)
     try:
-        node_path = pot_provider.node_exe()
-        if not node_path:
-            missing.append("node (not found in cache)")
-        else:
-            result = subprocess.run(
-                [node_path, "--version"],
-                capture_output=True,
-                timeout=5,
-                check=False,  # PLW1510: 존재 확인용 프로브 — returncode 분기로 판정
-                **spawn_kwargs(),
-            )
-            if result.returncode != 0:
-                missing.append("node (execution failed)")
-    except Exception as e:  # noqa: BLE001 — node 검증 예외는 missing 목록에 사유 기록
+        if not _check_binary("node", "node"):
+            node_path = pot_provider.node_exe(probe_version=False)
+            if not node_path or not Path(node_path).exists():
+                missing.append("node (not found in cache)")
+    except Exception as e:  # noqa: BLE001
         missing.append(f"node (check error: {e})")
 
     # 4. bgutil 소스코드 무결성 검증
@@ -319,10 +448,14 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         from chzzktube.infra.pot_server import server_installed_ver
         if not server_installed_ver():
             missing.append("bgutil (not installed)")
-    except Exception as e:  # noqa: BLE001 — bgutil 검증 예외는 missing 목록에 사유 기록
+    except Exception as e:  # noqa: BLE001
         missing.append(f"bgutil (check error: {e})")
 
-    return len(missing) == 0, missing
+    result = (len(missing) == 0, missing)
+    # 캐시 저장
+    _DEPS_INTEGRITY_CACHE["timestamp"] = time.time()
+    _DEPS_INTEGRITY_CACHE["result"] = result
+    return result
 
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -346,7 +479,7 @@ def _cli_base(label):
         try:
             from chzzktube.infra.components import ffmpeg_exe
             p = ffmpeg_exe()
-        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음扱い)
+        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"ffmpeg exe resolve failed: {type(e).__name__}", is_error=True)
             p = None
         return [p] if p else None
@@ -354,7 +487,7 @@ def _cli_base(label):
         try:
             from chzzktube.infra import pot_provider
             p = pot_provider.node_exe()
-        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음扱い)
+        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"node exe resolve failed: {type(e).__name__}", is_error=True)
             p = None
         return [p] if p else None
@@ -362,7 +495,7 @@ def _cli_base(label):
         try:
             from chzzktube.infra import pot_provider
             p = pot_provider.npm_exe()
-        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음扱い)
+        except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"npm exe resolve failed: {type(e).__name__}", is_error=True)
             p = None
         return [p] if p else None
@@ -486,7 +619,7 @@ def _ffmpeg_version(path, timeout=3):
             return None
         text = (out.stdout or out.stderr or "")
         return _parse_ffmpeg_version_text(text)
-    except Exception as e:  # noqa: BLE001 — 버전 파싱 실패는 None (미확인扱い)
+    except Exception as e:  # noqa: BLE001 — 버전 파싱 실패는 None (미확인으로 간주)
         log_f12_net(f"ffmpeg version parse failed: {type(e).__name__}", is_error=True)
         return None
 

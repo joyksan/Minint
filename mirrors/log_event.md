@@ -13,9 +13,20 @@
 import time
 from dataclasses import dataclass, field
 
-# v3.4.0 허용 STAGE 8종 / STATUS 9종 — 이외 값 발행 금지.
+# 허용 STAGE 8종 / STATUS 10종 — 이외 값 발행 금지.
+#
+# [FETCH 편입 v3.12.7] 의존성 수급 대기 상태. 의미는 "아직 없지만 곧 받는다".
+#   - 첫 실행: 의존성이 없는 것이 설계 의도 → FETCH (흰색)
+#   - 수급 실패: 받아야 했는데 못 받음 → FAIL (빨강)
+# 게이트는 FETCH도 차단한다(입력 잠금 유지) — 표기만 중립적이다.
+#
+# executor.py가 이미 FETCH를 발행하고 있었으나 여기 없었기에
+# 비표준 값으로 남아 있었다. 이번에 정식 편입해 계약을 맞추고,
+# 흰색 렌더링을 의식적으로 명시한다(별도 색상 상수 없음).
 STAGES = ("SYS", "DEPS", "ANAL", "DL", "LIVE", "MERG", "BATCH", "POT")
-STATUSES = ("READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END")
+STATUSES = (
+    "READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END", "FETCH",
+)
 
 
 @dataclass(slots=True)

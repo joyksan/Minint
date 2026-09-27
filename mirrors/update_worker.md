@@ -30,6 +30,9 @@ _RAW_VERSION_CMDS = (
 
 class UpdateWorker(QThread):
     check_done = Signal(list)
+    # [Perf] ready 게이트는 로컬 판정으로 즉시 열고, PyPI 조회 결과는 뒤따른다.
+    # 게이트는 deps_ok(검사 완료)만 필요하므로 네트워크가 게이트를 막지 않는다.
+    stale_found = Signal(list)
     upgrade_done = Signal(bool, str)
     work_tick = Signal()
     deps_failed = Signal(list)
@@ -69,10 +72,27 @@ class UpdateWorker(QThread):
                 to_tui=False,
             )
         ))
-        all_ok = all(status in ("OK", "SKIP") for _, status, _ in results)
+        # [게이트 판정] FETCH도 차단 사유다. 첫 실행에 의존성이 없는 것은
+        # "곧 수급한다"는 뜻이지 "준비됐다"는 뜻이 아니다 — 입력 잠금을 유지한다.
+        # 표기만 흰색 중립이고, 게이트 동작은 FAIL과 동일하다.
+        all_ok = all(status in ("OK", "SKIP", "WARN") for _, status, _ in results)
+        first_run = updater._first_run_cached()
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
-        for label, status, ver in results:
-            raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
+        # 첫 실행: 무엇을 준비 중인지 1줄로 선언하고, 검사 결과는 띄우지 않는다.
+        # 의존성 라인(not installed 등)이 곧바로 progress bar(수급 진행)로
+        # 대체되므로 중복도 공포감도 없다.
+        if first_run:
+            raw_log.raw(
+                "deps",
+                LogEvent(
+                    stage="DEPS", status="RUN", scope="SETUP",
+                    msg="first launch - fetching dependencies",
+                ),
+                to_tui=True,
+            )
+        else:
+            for label, status, ver in results:
+                raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
 
         if all_ok:
             summary_parts = []
@@ -100,18 +120,29 @@ class UpdateWorker(QThread):
                 LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"✔ Environment ready  ({summary_str})", is_status=False),
                 to_tui=True,
             )
-        for label, args in _RAW_VERSION_CMDS:
-            cmdline, out = updater.cli_raw(label, *args)
-            if cmdline and out:
-                raw_log.log_f12_cli(cmdline, out)
+        # [Perf] CLI raw 수집 제거 — 버전은 check_deps()가 manifest로 이미 확보했다.
+        # 기동 시 4회 subprocess(~500ms)는 F12 전용 정보에 기도를 대가로 지불할 값이 없다.
+        # 필요 시 F12 열람 시점에 지연 수집한다.
+        #
+        # [게이트 순서] deps_failed/check_done을 먼저 발행해 ready를 즉시 열고,
+        # 그 다음 PyPI 조회(네트워크)를 수행한다. 게이트는 "검사를 끝냈는가"만
+        # 물으므로 네트워크 왕복이 사용자 대기를 늘릴 이유가 없다.
+        # [게이트] FETCH도 deps_failed로 올려 입력 잠금을 유지한다.
+        # 첫 실행이라 "실패"가 아니지만 "준비 안 됨"이므로 막는 게 맞다.
+        self.deps_failed.emit(
+            [label for label, status, _ in results if status in ("FAIL", "FETCH")]
+        )
+        self.check_done.emit([])
+
         if self.check_updates:
             for label, pypi_name, cur, latest in updater.outdated_packages(channel=self.channel):
                 stale.append((label, pypi_name, cur, latest))
                 raw_log.raw("pypi", f"[stale] {label} {cur} -> {latest}")
         else:
             raw_log.raw("pypi", "pypi update check: disabled (auto_update_check=off)")
-        self.deps_failed.emit([label for label, status, _ in results if status == "FAIL"])
-        self.check_done.emit(stale)
+
+        # 게이트가 열린 뒤에 갱신 필요를 알린다 — 수급 워커는 여기서야 시작된다.
+        self.stale_found.emit(stale)
 
     def _provision_cb(self, msg, is_status=False, is_error=False,
                       component_id=None, is_progress=False):
