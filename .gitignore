@@ -43,9 +43,20 @@ build/
 dist/
 _pot_stage/
 
-#사용자파일
+# 사용자파일
 .clinerules
 versions/
 .skills/
 .agents/
 .ua/
+
+# 셸 리다이렉트로 생성된 빈 파일 (잘못된 경로 확장자 명령 실수로 0바이트 생성됨)
+# 예: ffmpeg / node / bgutil / darwin 처럼 확장자 없는 이름이 루트에 남는 경우
+/bgutil
+/darwin
+/ffmpeg
+/node
+debug_screenshot.png
+/app_pilot_hook_out/
+/qq
+

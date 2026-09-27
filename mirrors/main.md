@@ -18,6 +18,15 @@ _PYLIB_PATH = _pylib_bootstrap.bootstrap()
 # 앱 기동 시 이전 세션 잔재 정리
 _cleanup.cleanup_on_startup()
 
+# [경로 이관 v3.12.7] 옛 위치(dev=<repo>/, frozen=exe옆)의 설정·로그를
+# 앱 상태 루트(~/.chzzktube)로 1회성 이관. 순서상 cleanup 뒤 — 잔재 정리가
+# 먼저 끝나야 옮길 로그가 깔끔하다. 실패해도 기동은 계속된다.
+from chzzktube.core import config as _config
+
+_config.migrate_legacy_state()
+# manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
+_config.migrate_manifest_to_state()
+
 from chzzktube.ui.main_window import main
 
 if __name__ == "__main__":
