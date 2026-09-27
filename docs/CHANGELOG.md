@@ -1,3 +1,61 @@
+### 2026-09-28 — v3.12.7 : 앱 상태 경로 통합·첫 실행 UX 개선·L0 Fast-Path 최적화·F12 재정규·yt-dlp SHA-256 검증 복원 (patch)
+
+#### 배경 및 주요 변경 사항
+- **앱 상태 경로 통합 (설정·로그·의존성 단일 루트)**:
+  - 이전에는 `CONFIG_DIR`만 실행 모드마다 달라 설정이 Dev=<repo>/, frozen=exe옆으로 흩어지고, 의존성은 별도로 `writable_base()`에 위치해 앱 상태가 3곳에 분산됨.
+  - 설정(`dl_config.json`)·로그(`logs/`)·의존성(ytdlp/ffmpeg/node/bgutil)을 **전부 `writable_base()` 단일 루트**로 통합. Windows `%LOCALAPPDATA%\ChzzkTube`, macOS/Linux `~/.chzzktube` (Dev/Frozen 동일).
+  - `writable_base()`에 `sys.platform == "win32"` 가드 추가 — `LOCALAPPDATA`는 Windows 전용 환경변수이므로 macOS에서 같은 이름의 변수가 우연히 있으면 엉뚱한 경로로 생성되던 결함 수리.
+  - 기동 시 1회성 마이그레이션(`migrate_legacy_state()`)으로 옛 위치의 `dl_config.json`·`logs/`를 이관. 대상 존재 시 건드리지 않으며(멱등), 실패해도 예외를 전파하지 않음.
+- **의존성 SSOT를 설정 파일로 이관**:
+  - `provision_manifest.json`이 이미 "설치 시 검증 완료된 의존성 레지스트리"였으나, 앱 상태를 한 곳에 모으는 취지에 따라 `dl_config.json`의 최상위 `deps` 키로 흡수.
+  - `ProvisionManifest.load()`는 `config.deps` 우선, 없을 때만 manifest 파일로 fallback(구버전 호환). `save()`는 앱 상태 루트일 때 이중 기록.
+  - `load_config()`의 `download_path` 경로 유효성 검사를 **사용자 설정에만** 적용 — 종전에는 경로가 무효하면 파일 전체를 버려 기계 기록인 `deps`도 함께 사라지던 결함 수리.
+- **첫 실행 UX 개선 — 'FAIL 공포감' 제거**:
+  - 포터블 앱 첫 실행은 의존성이 없는 것이 **설계 의도**(곧 수급함)인데, `FAIL`+빨강이 3~4줄 쏟아져 "프로그램이 고장 났나?"라는 오해를 유발.
+  - **first run 판별은 설정 파일 부재 단독 기준**(`is_first_run()`). deps가 비어 있는 상태는 '설치 실패'와 '미실행'을 구분하지 못하므로 파일 존재로 판별.
+  - first run + 미설치 → `FETCH`(흰색) status. 게이트는 `FETCH`도 차단 사유로 삼아 **표기만 중립, 동작은 FAIL과 동일** 유지.
+  - first run에서는 deps 검사 라인을 아예 띄우지 않고 **곧바로 progress bar(수급 진행)로 대체** — 무엇이 진행 중인지가 사실로 보인다.
+- **L0 Fast-Path 최적화 — 기동 14초 → 2초**:
+  - `check_deps()`가 매번 subprocess(yt-dlp/ffmpeg/node `--version`, ~1,500ms × 4)를 띄우던 구조를, manifest에 기록된 검증 결과 + 파일 실존 확인(0회 subprocess)으로 대체.
+  - `node_exe(probe_version=False)`로 버전 probe를 옵션화 — 기동 게이트 경로는 0회, 수급·검증 경로는 기존처럼 정확한 버전 필터 유지.
+  - `check_deps()`의 60초 캐시 제거. 목적이던 "중복 subprocess 방지"는 L0 최적화로 이미 불필요해졌고, 기동 경로는 판독을 위해 매번 풀 판정한다.
+  - 실측: `check_deps()` 6,000ms → **40.6ms**(subprocess 0회), `verify_deps_integrity()` 500ms → **0.4ms**, `installed_version()` 200ms → **0.05ms**.
+- **F12 재정규 — 원문 창고 원칙 복원**:
+  - F12에 진행률 하트비트가 0.15초 간격으로 누적되며, 4개 컴포넌트가 **병렬 다운로드**되므로 바가 섞여 어느 것인지 판독 불가. 정작 "어떤 URL을 받았고 어떤 명령을 돌렸는지"라는 F12 본래 목적이 가려짐.
+  - `raw_log._dispatch()`에서 `is_progress=True` 이벤트를 F12 구독자·`full_events` 링·`log_history`에서 제외. 진행률은 TUI에서 `component_id`로 제자리 갱신되므로 정보 손실 없음.
+  - `is_progress=False`인 상태 전이(`ytdlp installed`, `download failed`)는 F12에 유지.
+  - `LOGGING_POLICY.md` §1.1에 명시적 예외로 등재.
+- **수급 무결성 복원 — yt-dlp SHA-256 검증**:
+  - `planner._fetch_from_github()`가 GitHub 경로에서 sha256을 `None`으로 반환해 **3개 컴포넌트(ytdlp/node/bgutil)가 무검증 수급**을 조용히 통과 — HANDOVER §27 위반.
+  - yt-dlp 릴리스가 `SHA2-256SUMS` 애셋을 배포함을 실측 확인(1,595 B)하고, `Planner._fetch_release_sha256()`로 조회·파싱 추가. GitHub `digest` 필드는 신뢰하지 않고 공식 체크섬 파일만 사용.
+  - bgutil은 소스 체크섬이 없어 검증이 **구조적으로 불가능**하므로(공식 예외) F12에 `UNVERIFIED` 명시 — `planner`·`downloader` 양쪽에 기록. 방어선은 실행 검증(`Verifier.verify_binary`) + 다음 기동 `manifest.is_stale()` 2중.
+  - `downloader` 완료 라인의 `sha256: none...` 표현을 `sha256: UNVERIFIED`로 교체.
+- **버그 수정**:
+  - `planner`의 `f"v{version}"` 하드코딩으로 nodejs.org(버전에 이미 `v` 포함)가 `vv22.23.3`로 로그·manifest 오염 → `_with_v_prefix()` 헬퍼로 정규화.
+  - resolver 3종(`yt_dlp_path`/`ffmpeg_exe`/`node_exe`)의 반환 타입 힌트만 `Path | None`이고 실제 반환은 `str`이었던 불일치. `Path` 객체 반환으로 통일해 `.exists()` 호출 크래시를 원천 차단.
+
+#### 불변식 신규 (HANDOVER §12)
+| # | 불변식 |
+|---|---|
+| 44 | POT prewarm 무조건 기동 — 게이트 유일 경로. `pot_status` 조건 분기 금지 (v3.12.7 실측 deadlock) |
+| 45 | first-run 판별은 설정 파일 부재 단독 기준 |
+| 46 | 의존성 판정 status 2중 계약 (`FETCH`/`FAIL`), 게이트는 `FETCH`도 차단 |
+| 47 | F12 = 원문 창고, 진행률 제외 |
+
+#### 회귀 방지 테스트
+| 파일 | 케이스 | 검증 대상 |
+|---|---|---|
+| `test_config_state_paths.py` | 20 | 경로 통합·마이그레이션 멱등·deps SSOT |
+| `test_first_run_fetch_ux.py` | 15 | `FETCH` 라벨·흰색 렌더·progress bar 경로 |
+| `test_deps_missing_scenarios.py` | 24 | 5개 부재 시나리오(first run/not first run 분기) |
+| `test_deps_fallback_logging.py` | 8 | 엣지케이스 로깅·subprocess 0회 |
+| `test_startup_gate_regressions.py` | +2 | prewarm 무조건 기동(불변식 44) |
+| `test_progress_integration.py` | 갱신 4 | F12 진행률 제외(불변식 47) |
+
+**테스트 482개 통과.**
+
+---
+
 ### 2026-09-27 — v3.12.6 : 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화 (patch)
 
 #### 배경 및 주요 변경 사항

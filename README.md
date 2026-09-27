@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.12.6` — 연령제한 풀포맷 분석 및 PO 토큰 파이프라인 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·미러 생성기 최신화
+**버전**: `v3.12.7` — 앱 상태 경로 통합(설정·로그·의존성 단일 루트)·첫 실행 UX 개선·L0 Fast-Path 최적화(기동 14초→2초)·F12 재정규·yt-dlp SHA-256 검증 복원
 
 ### 스택
 
@@ -12,17 +12,50 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 - yt-dlp(독립 실행형 바이너리) + FFmpeg(리먹싱)
 - Node.js 22+ (PO Token 서버 — 백그라운드 감시, 필요 시에만 기동)
 
+### 첫 실행
+
+의존성은 **앱 첫 실행 시 자동으로 수급**된다(yt-dlp · FFmpeg · Node.js · bgutil 서버).
+수급 진행률(progress bar)이 즉시 표시되고, 완료되면 입력이 열린다.
+
+```
+[DEPS │ RUN   │ SETUP │ first launch - fetching dependencies
+[DEPS │ YTDL  45% · 2.1M/s ━━━━━━╸┈┈ fetching
+[DEPS │ NODE  88% · 12.4M/s ━━━━━━━━━╸ downloading
+[DEPS │ DONE  │ DEPS  │ provisioned 4 components ready
+[SYS  │ READY │ MAIN  │ ready — input unlocked
+```
+
+의존성은 앱 상태 루트에 격리 저장되므로 시스템 PATH를 절대 건드리지 않는다.
+
 ### 실행
 
 ```bash
 # 가상환경 권장 (예: .venv)
-python main.py            # 루트 씬 런처 → chzzktube.ui.main_window.main()
+python main.py            # 루트 씬 러처 → chzzktube.ui.main_window.main()
 ```
 
 - `F1 Change` · `F2 Open` · `F12 Log` · `F3 Settings`: 상단 핫키 내비게이션
 - `F4 Load .txt` · `ESC Clear / Abort` · `↵ Start`: 하단 인터랙션 액션 바
 - `F12`: 전체 상세 로그(F12 창) 열기
-- 설정: `dl_config.json`(CONFIG_DIR) — 저장 경로·포맷·쿠키·업데이트 채널 등 23개 기본 키
+- 설정: `~/.chzzktube/dl_config.json` — 저장 경로·포맷·쿠키·업데이트 채널 등 23개 기본 키
+
+### 앱 상태 위치
+
+설정·로그·의존성이 **하나의 루트**에 모인다 (Dev/Frozen 동일).
+
+| OS | 경로 |
+|----|------|
+| Windows | `%LOCALAPPDATA%\ChzzkTube` |
+| macOS / Linux | `~/.chzzktube` |
+
+```
+<root>/dl_config.json              # 사용자 설정 + 의존성 버전 레지스트리(deps)
+<root>/logs/                       # chzzktube_YYYY-MM-DD.log (30일 보존)
+<root>/bin/yt-dlp                  # yt-dlp 바이너리
+<root>/ffmpeg/bin/ffmpeg           # FFmpeg + ffprobe
+<root>/node/bin/node               # Node.js 22+ 런타임
+<root>/bgutil-ytdlp-pot-provider/  # PO Token 서버 소스/빌드
+```
 
 ### 소스 구조 (레이어 패키지)
 

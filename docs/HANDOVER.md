@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-27 - v3.12.6 — 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화
+> 마지막 갱신: 2026-09-28 - v3.12.7 — 앱 상태 경로 통합(설정·로그·의존성 단일 루트)·의존성 SSOT를 `dl_config.json`의 `deps` 키로 이관·첫 실행 UX(의존성 부재를 `FETCH`로 중립화 + 즉시 progress bar)·L0 Fast-Path 최적화(기동 14s→2s)·F12를 원문 창고로 재정규(진행률 제외)·yt-dlp SHA-256 검증 복원
 ---
 ## 목차
 
@@ -31,7 +31,7 @@
       - [3.3 STATUS 값 (5자 규격)](#33-status-값-5자-규격)
       - [3.4 SCOPE 값 (발생지/대상, 5자 규격)](#34-scope-값-발생지대상-5자-규격)
       - [3.5 진행률 바 지터링 방지 규격](#35-진행률-바-지터링-방지-규격)
-      - [3.6 예시 로그](#36-예시-로그)
+      - [3.6 예시 로그 (v3.12.6 실측 사양)](#36-예시-로그-v3126-실측-사양)
     - [6.2 신규 기능 개발 시 로그 작성 및 추가 규약 (Logging Guidelines)](#62-신규-기능-개발-시-로그-작성-및-추가-규약-logging-guidelines)
       - [1. 로그 발행 단일 진입점 (Single Entry Point)](#1-로그-발행-단일-진입점-single-entry-point)
       - [2. 4컬럼 규격 및 상수 엄격 준수 (`LogEvent` SSOT)](#2-4컬럼-규격-및-상수-엄격-준수-logevent-ssot)
@@ -61,18 +61,19 @@
   - [11. 주요 이슈 및 유지보수 포인트](#11-주요-이슈-및-유지보수-포인트)
   - [12. 불변식 (코드 수정 시 절대 위반 금지)](#12-불변식-코드-수정-시-절대-위반-금지)
   - [13. 하지 말 것 (회귀 방지)](#13-하지-말-것-회귀-방지)
+    - [v3.12.7 추가 (실측 사고 기반)](#v3127-추가-실측-사고-기반)
   - [14. 검증 워크플로우](#14-검증-워크플로우)
     - [14.1 마무리 — 링크 깨짐 확인 완료·체리피킹 요약 (v3.5.0)](#141-마무리--링크-깨짐-확인-완료체리피킹-요약-v350)
   - [15. 파일 규칙](#15-파일-규칙)
-  - [16. 테스트 자산 명세 및 유지보수 가이드 (v3.12.5 신설)](#16-테스트-자산-명세-및-유지보수-가이드-v3125-신설)
-    - [16.1 테스트 자산 모듈 전수 목록 (45개 진입점 / 395개 케이스)](#161-테스트-자산-모듈-전수-목록-45개-진입점--395개-케이스)
+  - [16. 테스트 자산 명세 및 유지보수 가이드 (v3.12.6 갱신)](#16-테스트-자산-명세-및-유지보수-가이드-v3126-갱신)
+    - [16.1 테스트 자산 모듈 전수 목록 (45개 진입점 / 403개 케이스)](#161-테스트-자산-모듈-전수-목록-45개-진입점--403개-케이스)
     - [16.2 테스트 자산 유지보수 5대 원칙](#162-테스트-자산-유지보수-5대-원칙)
 
 
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.12.6` — 정의 위치 `config._APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.6"` (최신: 2026-09-27 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화)
+- **버전**: `v3.12.7` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.7"` (최신: 2026-09-28 앱 상태 경로 통합·첫 실행 UX·L0 Fast-Path·F12 재정규·yt-dlp SHA-256 검증 복원)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -166,17 +167,26 @@
 
 ### 4.1 기본 디렉터리
 
+**[v3.12.7 변경]** 설정·로그·의존성이 **모두 `writable_base()` 단일 루트**로 통합되었다.
+이전에는 `CONFIG_DIR`만 실행 모드마다 달라서(Dev=저장소 루트 / frozen=exe 옆) 앱 상태가
+세 곳에 흩어져 있었다. 이제 **Dev와 Frozen이 동일한 경로**를 쓴다.
+
 | 경로/상수 | 소스(Dev) | PyInstaller(frozen/onedir) | 용도 |
 |---|---|---|---|
 | `BASE_DIR` | 프로젝트 루트 | `sys._MEIPASS` | 번들 리소스·파이썬 모듈 탐색 |
-| `CONFIG_DIR` | 프로젝트 루트 | 실행 파일(`sys.executable`) 디렉터리 | `dl_config.json`과 설정 저장 |
-| `CONFIG_FILE` | `<repo>/dl_config.json` | `<exe-dir>/dl_config.json` | UTF-8, indent=4 설정 파일 |
-| `LOG_DIR` | `<repo>/logs/` | `<exe-dir>/logs/` | `chzzktube_YYYY-MM-DD.log`, 30일 보존 |
+| `CONFIG_DIR` | `writable_base()` | `writable_base()` | `dl_config.json` 저장 (**Dev/Frozen 동일**) |
+| `CONFIG_FILE` | `<writable_base>/dl_config.json` | 동일 | UTF-8, indent=4 설정 파일 + `deps` 레지스트리 |
+| `LOG_DIR` | `<writable_base>/logs/` | 동일 | `chzzktube_YYYY-MM-DD.log`, 30일 보존 |
 | `ICON_PATH` | `<BASE_DIR>/icon.ico` | `<BASE_DIR>/icon.ico` | 창 아이콘 |
-| `writable_base()` | `$HOME/.chzzktube` | Windows는 `%LOCALAPPDATA%/ChzzkTube`, 그 외는 `$HOME/.chzzktube` | 쓰기 보장 사용자 데이터/캐시 루트 |
+| `writable_base()` | `$HOME/.chzzktube` | Windows는 `%LOCALAPPDATA%/ChzzkTube`, 그 외는 `$HOME/.chzzktube` | **앱 상태 단일 루트** (설정·로그·의존성) |
 
-- `CONFIG_DIR`는 설정 저장 위치이며, `download_path`의 기본값으로도 사용됨. 사용자는 `dl_config.json`에서 별도 다운로드 경로를 지정할 수 있다.
-- 의존성 바이너리들은 `writable_base()` 하위 경로로 통일되며, Dev와 Frozen 환경 모두 동일하게 적용됨.
+- `writable_base()`는 `sys.platform == "win32"`로 가드된다. `LOCALAPPDATA`는 Windows 전용
+  환경변수이므로 macOS/Linux에서 같은 이름이 우연히 존재하면 엉뚱한 경로로 새로 만들어지는 것을 막는다.
+- **1회성 마이그레이션**: 기동 시 `migrate_legacy_state()`가 옛 위치(dev=저장소 루트,
+  frozen=exe 옆)의 `dl_config.json`·`logs/`를 앱 상태 루트로 옮긴다. 대상이 이미 있으면
+  건드리지 않으며(멱등), 실패해도 예외를 전파하지 않는다 — 기동을 막지 않는다.
+- **레거시 상수**: `_LEGACY_CONFIG_DIR`(옛 CONFIG_DIR)은 마이그레이션 출발점으로만
+  남아 있다. 신규 코드가 참조하면 안 된다.
 
 ### 4.2 런타임 캐시·외부 구성요소
 
@@ -191,7 +201,12 @@
 | `bgutil_server.log` | PO 서버 기동/빌드 진단 로그 |
 | `.prewarm.lock` | PO 서버 프리웜 상호배제 락. 죽은 PID + 30분 초과 시 stale 회수 |
 | `yt_dlp_plugins/` | 구 PO 플러그인 잔재 제거 대상. 현행 자체 Node 서버와는 별도 정리 경로 |
-| `provision_manifest.json` | 수급 감사 기록. `ProvisioningManager`가 `ProvisionManifest.load/save`로 관리 |
+| `dl_config.json` (`deps` 키) | **의존성 SSOT**. 앱 상태 루트(`~/.chzzktube`)에 위치. `ProvisionManifest.load/save`가 이중 기록 |
+| `provision_manifest.json` | 구형 수급 기록. `load()`는 config에 deps가 없을 때만 fallback으로 읽는다 |
+
+- [v3.12.7] 설정(`dl_config.json`)·로그(`logs/`)·의존성이 모두 `writable_base()`로 통합되었다.
+  dev에서도 저장소 루트가 아니라 `~/.chzzktube`를 쓴다 (dev/frozen 동일).
+  옛 위치의 파일은 기동 시 `migrate_legacy_state()`가 1회성 이관한다.
 
 - Node 런타임 다운로드 아카이브는 일시적으로 `writable_base()/node_portable.zip` 또는 `node_portable.tar.gz`에 저장한 뒤 전개함.
 - PO 서버 소스 갱신은 `tempfile.mkdtemp(prefix="chzzktube_bgutil_")`의 임시 디렉터리에서 수행하고, 완료 후 `server_home()`으로 원자적으로 반영함.
@@ -652,7 +667,9 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 
 ## 12. 불변식 (코드 수정 시 절대 위반 금지)
 
-- [ ] 0. **표준 status**: `format_log_line`의 status로 허용되는 값: `OK / READY / RUN / DONE / ABORT / FAIL / END / SKIP / WARN`. **비표준 사용 금지**: `MISSING` / `?` / 그 외 표준 외 값 사용 금지. DEPS 체크 실패 → `FAIL` + msg에 사유("not found" 등). **msg 비어있으면 세로줄 누락됨**: `format_log_line`이 falsy msg를 무시하므로 `None`/`""` 대신 명시적 문자열 사용.
+- [ ] 0. **표준 status**: `format_log_line`의 status로 허용되는 값: `OK / READY / RUN / DONE / ABORT / FAIL / END / SKIP / WARN / FETCH`(10종). **비표준 사용 금지**: `MISSING` / `?` / 그 외 표준 외 값 사용 금지. **msg 비어있으면 세로줄 누락됨**: `format_log_line`이 falsy msg를 무시하므로 `None`/`""` 대신 명시적 문자열 사용. (단, `FETCH`는 `_do_check`가 빈 문자열을 직접 넘겨 "Zero Redundancy"로 꼬리 구분자를 생략한다.)
+  - **`FETCH` 의미 (v3.12.7 편입)**: "아직 없지만 곧 받는다". 첫 실행의 의존성 부재가 이에 해당하며 **흰색**으로 렌더링된다. `FAIL`(빨강)은 "받아야 했는데 못 받았다"=장애로 남는다.
+  - **게이트는 `FETCH`도 차단한다**(`report_deps(False)`). 표기만 중립이고 동작은 `FAIL`과 동일 — 첫 실행에 입력을 열어선 안 된다.
 - [ ] 1. **state 딕셔너리 공유**: `MediaController.state`는 `DownloadWorker`에 참조 그대로 전달됨. 복사 금지.
 - [ ] 2. **단방향 쓰기**: `canceled/skip`는 UI 스레드만 쓰고, 워커는 읽기만. CPython GIL 하에서 원자적.
 - [ ] 3. **시그널만 통보**: 워커 → UI 통보는 절대 state가 아니라 Qt 시그널로만. 시그널 emit은 스레드 안전(QueuedConnection).
@@ -701,6 +718,29 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
       - 원인만 명시하고 후속 진행/액션을 누락하는 단발성 실패 로그 금지
 
 - [ ] 27. **수급 무결성 및 무검증 레거시 폴백 절대 금지 (v3.9.0)**: 외부 의존성(FFmpeg, Node.js 등) 수급 시, 단일 출처의 SHA-256 무결성 검증을 통과하지 못하거나 타깃 아키텍처(Apple Silicon 등)를 네이티브로 지원하지 못하는 레거시 공급원(evermeet.cx, 비공식 미러 등)으로의 묵시적·단계적 폴백 체인 구성을 엄격히 금지함. Primary 공급자(macOS Homebrew Bottle, Windows/Linux BtbN)의 수급 및 `_verify_ffmpeg` 실행 검증에 실패할 경우, 시스템을 오염시키는 임의 바이너리로 도망치지 말고 반드시 `emit_error_standard` 규격을 통한 **명시적 FAIL**로 즉시 파이프라인을 닫고 사용자 개입(F12 안내)을 대기해야 함. '어떻게든 실행되게 만든다'는 명목의 무검증 우회는 시스템 무결성을 파괴하는 악성 퇴행임.
+
+    **v3.12.7 보완 — 컴포넌트별 SHA-256 소스 매트릭스**
+
+    | 컴포넌트 | 해시 소스 | 조회 구현 | 상태 |
+    |---|---|---|:---:|
+    | yt-dlp | 릴리스 `SHA2-256SUMS` 애셋 | `Planner._fetch_release_sha256()` | ✅ 검증됨 |
+    | ffmpeg (macOS) | Homebrew formulae JSON `sha256` | `Planner._fetch_from_homebrew()` | ✅ 검증됨 |
+    | ffmpeg (Win/Linux) | BtbN `checksums.sha256` | `_resolve_btbn_ffmpeg()` | ✅ 검증됨 |
+    | node | `SHASUMS256.txt` | `Planner._fetch_nodejs_sha256()` | ✅ 검증됨 |
+    | **bgutil** | **없음** (GitHub 자동 생성 zipball) | — | ⚠️ **예외** |
+
+    **bgutil 예외 (공식 예외)**: 업스트림이 체크섬 파일을 배포하지 않아 검증이 **구조적으로 불가능**하다.
+    이 경우 무검증을 **조용히 통과시키지 않고** F12에 아래를 반드시 남긴다:
+    - `planner`: `[bgutil...] UNVERIFIED: no upstream checksum published (GitHub auto-generated zipball) — 실행 검증으로만 확인`
+    - `downloader`: `[bgutil] UNVERIFIED: no sha256 source (install relies on execute-verify + is_stale only)`
+    - `downloader` 완료 라인: `sha256: UNVERIFIED` (예전의 `none...` 표현 대체)
+
+    방어선은 **후행 검증 2중**이다: ① `Verifier.verify_binary()` 실행 후 버전 문자열 대조
+    ② 다음 기동 `manifest.is_stale()`의 파일 실존 + 버전 재확인.
+    상류가 체크섬을 배포하게 되면 즉시 `_fetch_release_sha256()` 경로를 태우면 된다.
+
+    **GitHub `digest` 필드는 신뢰하지 않는다** — 릴레이가 채우는 관찰 정보이며,
+    공식 체크섬 파일(`SHA2-256SUMS` / `checksums.sha256`)만 단일 진실로 쓴다.
 
 - [ ] 28. **FFmpeg 동적 수급 계약과 아키텍처 매핑 (v3.8.4)**: `components.py`의 FFmpeg 수급은 공급자 API를 매 트랜잭션 재해석한다 — 버전·URL을 하드코딩하지 않음.
 
@@ -753,6 +793,26 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] 42. **pylib_bootstrap 모듈 캐시 불변식 (v3.12.6)**: `pylib_bootstrap.py`에서 `del sys.modules[mod_name]`을 절대 호출하지 않는다. 런타임에 모듈 캐시가 파괴되면 `YoutubeDL._ies`가 빈 목록(`[]`)으로 초기화되어 `No suitable extractor found for URL` 치명적 결함이 발생함.
 - [ ] 43. **미디어 간 작업 분리선 불변식 (v3.12.6)**: `add_concise_task_separator()`는 연속 분석이나 다운로드 등 미디어가 전환될 때만 시각적 분리선(빈 줄 1개)을 발행하며, 단일 미디어의 분석-다운로드 단계 내부에서는 불필요한 빈 줄을 삽입하지 않는다. 호출 시에는 `hasattr` 기반 안전 가드를 적용함.
 
+- [ ] 44. **POT prewarm 무조건 기동 — 게이트 유일 경로 (v3.12.7)**: `MainWindow._on_update_check_done()`은 deps가 정상 판정되면 `pot_manager.ensure_ready("prewarm")`을 **무조건** 호출해야 한다. `pot_status`나 bgutil 상태로 조건 분기 금지.
+    - [왜] READY 게이트 조건 `can_emit_ready()`는 `deps_ok and pot_ready`이고, `pot_ready`를 세우는 **유일한** 경로가 prewarm → `report_pot("staged")`다.
+    - [실측 사고] v3.12.7에서 `if pot_status == "OK"` 조건을 넣어 bgutil 빌드 필요(`WARN: build needed`) 상태에서 prewarm을 건너뛰었고, 그 결과 `pot_ready`가 영영 False가 되어 **READY 게이트가 영구히 닫혔다**(deadlock). 빌드 그 자체를 prewarm이 수행하므로 "빌드가 필요하니 보류"는 논리적으로 모순이다.
+    - [회귀 방지] `test_pot_prewarm_starts_regardless_of_bgutil_status` / `test_pot_prewarm_not_started_twice`가 이 불변식을 고정한다.
+
+- [ ] 45. **first-run 판별은 설정 파일 부재 단독 기준 (v3.12.7)**: `updater.is_first_run()`은 `config.CONFIG_FILE` 존재 여부만 본다. deps 레지스트리(`deps` 키)나 바이너리 유무로 판별 금지.
+    - [왜] deps가 비어 있는 상태는 '설치 실패'와 '미실행'을 구분하지 못한다. 파일 존재는 그 둘을 확실히 갈라준다.
+    - 판별 결과는 프로세스 수명 동안 `_FIRST_RUN`에 고정한다(1회만 디스크 읽음).
+
+- [ ] 46. **의존성 판정 status 2중 계약 (v3.12.7)**: `check_deps()`가 미설치를 보고할 때 status는 `_missing_status()`가 결정한다 — first run이면 `FETCH`(흰색, 곧 수급함), 아니면 `FAIL`(빨강, 장애). 판정 결과 자체를 "조용히 OK"로 바꾸지 않는다.
+    - 게이트는 `FETCH`도 차단 사유로 삼는다(`deps_failed.emit`의 `("FAIL", "FETCH")`).
+    - 표기만 중립이고 **동작은 `FAIL`과 동일**하다 — 첫 실행에 입력을 열어선 안 된다.
+    - [금지] first run에서 deps 검사 라인을 TUI에 발행. `FETCH` 라벨 대신 **곧바로 progress bar(수급 진행)** 가 대체한다.
+
+- [ ] 47. **F12 = 원문 창고, 진행률 제외 (v3.12.7)**: `raw_log._dispatch()`의 `to_f12 = not event.is_progress` 분기를 되돌리지 않는다. `is_progress=True` 이벤트는 F12 구독자·`full_events` 링·`log_history` 어디에도 적재하지 않는다.
+    - [왜] F12의 존재 이유는 CLI/Network **원문** 보관이다. 의존성은 병렬 다운로드(`max_concurrent=5`)되므로 0.15초 하트비트가 쌓이면 4개 컴포넌트 바가 섞여 어느 것인지 알 수 없고, 정작 "어떤 URL을 받았고 어떤 명령을 돌렸는지"를 가린다.
+    - 진행률은 TUI에서 `component_id`로 제자리 갱신되므로 F12에서 잃는 정보가 없다.
+    - [금지] 진행률 라인을 F12에 "중복 없이 1줄"만 남기는 것. 버퍼 치환 최적화일 뿐 판독성 결함을 해결하지 못한다.
+    - `is_progress=False`인 상태 전이(`ytdlp installed`, `download failed`)는 F12에 **남아야** 한다.
+
 ## 13. 하지 말 것 (회귀 방지)
 
 - [ ] ❌ `state/cfg` 딕셔너리를 복사해서 워커에 넘기는 것
@@ -779,6 +839,17 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] ❌ **표준 에러 헬퍼에 임의 문자열을 넘겨 `unknown error`로 뭉개는 것**: `emit_error_warn` 등에 정규화 규격에 없는 문장을 던져 TUI를 오염시키지 말고, 허용된 표준 키워드(`binary incompatible` 등)만 엄격히 사용할 것.
 - [ ] ❌ **'전량 기록'을 핑계로 F12 뷰에 수천 줄의 진행 틱을 개행 누적하는 것**: 디스크 파일 기록과 GUI 뷰 렌더링을 혼동하여 F12 창을 쓸모없는 게이지 바 폭포수로 마비시키는 행위 전면 금지.
 - [ ] ❌ **'제자리 갱신'을 핑계로 CLI/네트워크 감사 원문을 파일에서 누락하는 것**: 화면을 정돈하겠답시고 `$ cmd` 실행문이나 HTTP 요청 원문 자체를 발행 단계에서 드롭시키는 행위 금지.
+
+### v3.12.7 추가 (실측 사고 기반)
+
+- [ ] ❌ **`_on_update_check_done`에 `pot_status`/`bgutil` 상태로 prewarm 조건 분기**: "빌드 필요(WARN)니까 prewarm 보류"는 논리적으로 모순이다. **prewarm이 바로 그 빌드를 수행하는 경로**이므로, 조건을 걸면 `pot_ready`가 영영 False가 되어 READY 게이트가 영구히 닫힌다(deadlock). deps가 정상 판정되면 prewarm은 **무조건** 시작한다. 게이트를 여는 유일한 경로를 조건으로 막지 말 것.
+- [ ] ❌ **first run에서 deps 검사 라인(`not installed`)을 TUI에 발행**: 첫 실행은 의존성이 없는 것이 **설계 의도**(곧 수급함)다. `FAIL`+빨강은 "고장났다"는 오해를 만들고, `FETCH` 라벨로도 판독되지 않으므로 **곧바로 progress bar(수급 진행)로 대체**한다.
+- [ ] ❌ **first run 판별을 deps 레지스트리나 바이너리 유무로**: `deps`가 빈 상태는 '설치 실패'와 '미실행'을 구분하지 못한다. **설정 파일(`dl_config.json`) 부재**만이 '한 번도 실행하지 않았다'는 확실한 신호다.
+- [ ] ❌ **`CONFIG_DIR`를 저장소 루트/exe 옆에 다시 분리**: v3.12.7 이전에는 실행 모드마다 설정 경로가 달랐다(Dev=저장소 루트, frozen=exe 옆). 설정·로그·의존성은 모두 `writable_base()` **단일 루트**로 통합되었다. 분리하면 "내 설정이 어디 갔지"가 모드마다 달라진다.
+- [ ] ❌ **`log_f12_net`을 정상 경로마다 남기는 것**: F12 로그는 diagnosing 용도이므로 **비정상 경로만** 기록한다. 성공이 기본값인 경로에 로그를 남기면 TTL(60초)마다 잡음만 늘어난다.
+- [ ] ❌ **버전 문자열에 `f"v{version}"` 하드코딩**: 미러마다 형식이 다르다(nodejs.org은 이미 `v` 포함 → `vv22.23.3`). `_with_v_prefix()`로 정규화할 것.
+- [ ] ❌ **`expected_sha256`이 `None`인 상태를 조용히 통과**: HANDOVER §27 위반이다. 해시 소스가 없으면 F12에 `UNVERIFIED`를 명시하고, 소스가 존재하는 컴포넌트(yt-dlp `SHA2-256SUMS` 등)는 반드시 조회한다.
+- [ ] ❌ **원본 코드를 확인하지 않고 기존 로직에 조건 추가**: prewarm 무조건 호출을 조건부로 바꾼 회귀가 실제로 발생했다(READY 게이트 영구 봉쇄). 게이트 경로를 수정할 때는 **그 경로의 공급자가 무엇인지** 먼저 읽을 것(`git show HEAD:`로 원본 확인).
 - [ ] ❌ **F401 린트 자동 수정 후 런타임 import 테스트 없이 커밋**: re-export 전용 심볼이 Ruff/린터의 unused import 제거(`--fix`)로 삭제되어 실행 시 `ImportError` 크래시를 유발하는 참사 방지.
 - [ ] ❌ **QThread `run()` 예외 은폐 및 무음 크래시**: 워커 스레드의 최상위 예외 핸들러에서 에러를 내부 변수(`outcome`)에만 담고 F12 로깅 없이 조용히 종료하여 디버깅을 불가능하게 만드는 것.
 - [ ] ❌ **플랫폼 스폰 딕셔너리의 무방비 키 접근 (`kw['creationflags']`)**: 플랫폼별 옵션에 따라 키가 존재하지 않을 수 있으므로 `.get()` 없이 직접 인덱싱하여 `KeyError`로 자식 프로세스 생성을 무너뜨리는 것.

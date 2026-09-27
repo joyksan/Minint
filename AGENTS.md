@@ -6,6 +6,8 @@
 - Keep your internal monologue natural, developer-friendly, and concise.
 - Even if you are interacting with English code or documentation, your internal process and commentary must remain in Korean.
 
+---
+
 #  FILE OPERATIONS & ANTI-HEREDOC CONSTRAINTS
 
 ## Strict Tool Usage for File Modification & Creation
@@ -16,6 +18,8 @@
 # PYTHON & ENVIRONMENT EXECUTION MANDATE (UV SSOT)
 - **ALWAYS** run Python, Pytest, scripts, and package commands via `uv run` (e.g. `uv run pytest`, `uv run python main.py`, `uv run python sync_mirrors.py`).
 - **NEVER** invoke bare `python` or bare `pytest` directly in the terminal to prevent PATH collision with global interpreters lacking project virtualenv dependencies (e.g. PySide6).
+
+---
 
 # FILE PERSISTENCE & DISK FLUSH INTEGRITY
 - After editing or modifying files, verify that changes are physically flushed to disk via `git diff --stat` or `git status`.
@@ -37,6 +41,7 @@ You must strictly map your actions to the 7 built-in tools below. Do not assume 
 - **`fetch_web`**: Use this to send HTTP requests and fetch documentation or external web pages in parsed Markdown format.
 - **`ask_question`**: Use this to ask for user confirmation, clarify ambiguous requirements, or request manual intervention before taking risky actions.
 
+---
 
 # Agent Skills Framework
 You must strictly follow the engineering workflows in `.skills/`.
@@ -85,7 +90,7 @@ Whenever a user command matches or the task context matches one of the skills be
 - `/sources` -> Read `.skills/source-driven-development/SKILL.md` (Grounding truth in official docs)
 - Meta Skill -> Read `.skills/using-agent-skills/SKILL.md` (When unsure which skill to pick)
 
-
+---
 
 ## Understand-Anything Architecture Skills
 When the user triggers these commands or asks for repo mapping/analysis, read the corresponding SKILL.md before proceeding:
