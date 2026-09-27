@@ -114,7 +114,7 @@
 - **상태 태그 및 텍스트 컬러 팔레트 (v3.12.6 화이트 롤백)**:
   - 사용자 피드백에 따라 일반 컬럼 로그(시간, 구조 구분선 `│`, `OK`/`RUN`/`READY`/`DONE` 등 상태 태그, 본문 메시지 일체)는 순수 화이트(`#ffffff`)로 전면 롤백하여 모던 모노스페이스 TUI 가독성을 극대화.
   - 심각한 오류(`FAIL`/`ERR`)는 소프트 레드(`#FF5555`), 경고(`WARN`)는 옐로(`#E5C07B`), 환경 준비 뱃지는 민트(`✔` `#00D8B4`)로 시각적 경중을 명확히 구분.
-  - **미디어 간 작업 분리선 (`add_concise_task_separator`)**: 연속 분석이나 다운로드 등 미디어가 전환될 때마다 빈 줄 1개 시각적 분리를 보장하고, 단일 작업 내부의 불필요한 개행은 전면 배제.
+  - **작업 큐 경계 개행 (`add_concise_task_separator`)**: 새 작업 큐가 시작될 때마다 `insertBlock()` 1회 = **개행 한 줄**을 삽입한다. 미디어 동일 여부·성공/실패로 가드하지 않으며(§12 불변식 43), 단일 큐 내부의 단계 전이(`ANAL OK` → `DL RUN`)에는 개행을 넣지 않는다. 이전 "빈 줄(여백)" 표현은 상시 tail padding과 혼동되므로 v3.12.7에서 "개행"으로 정정했다.
 
 
 ## 2. 버전 관리 절차
@@ -355,7 +355,7 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 [16:30:45] ANAL  │ RUN   │ YT    │ analyzing vod...
 
 [16:30:57] POT   │ RUN   │ POT   │ gated=True age_limit=18 availability=needs_auth
-[16:30:57] ANAL  │ OK    │ YT    │ [헤라_다시보기] · (2024.10.06) [3dio asmr] 옳지옳지 마망 RP 이어리킹 우리 애기 이리오세…
+[16:30:57] ANAL  │ OK    │ YT    │ [channel name] · title
 [16:30:57] ANAL  │ OK    │ POT   │ [needs_auth]
 [16:30:57] ANAL  │ OK    │ YT    │ [1080p60] · 860k · [AV1] (av01.0.09M.08) · [OPUS]
 [16:30:57] DEPS  │ RUN   │ FFMP  │ checking...
@@ -364,7 +364,7 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 [16:30:59] DL    │ OK    │ YT    │ saved · video.mp4 (11.56MB)
 ```
 - 치지직 링크의 경우 PO 토큰이 불필요하므로 `POT` 로깅을 전면 생략하고 `[채널명] · [제목]` 프리픽스 확립.
-- 연속 분석이나 다운로드 등 미디어가 전환될 때마다 빈 줄 1개 분리(`add_concise_task_separator`).
+- 새 작업 큐가 시작될 때마다 개행 1줄 분리(`add_concise_task_separator`) — 같은 URL 재다운로드도 매번 분기한다.
 - 콘솔 텍스트는 순수 화이트(#ffffff)로 전면 롤백되어 높은 가독성을 유지.
 
 ### 6.2 신규 기능 개발 시 로그 작성 및 추가 규약 (Logging Guidelines)
@@ -791,7 +791,14 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] 40. **연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 보장 (v3.12.6)**: `_apply_pot_opts`는 yt-dlp 순정 권장 규격에 따라 `web`, `web_creator`, `web_embedded` 다중 클라이언트 및 gvs/일반 접두사(`web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`)를 모두 공급해야 함. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 360p(포맷 18) 단일 포맷으로 다운그레이드되는 결함을 영구 차단하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함.
 - [ ] 41. **POT 서버 프로세스 수명 보존 (v3.12.6)**: `_POTWorker._cleanup`에서 정상 바인딩 성공(`outcome[0] == True` 및 abort 아님) 시에는 `self._server_proc`를 종료하지 않고 `POTManager`로 핸들을 이관하여 상시 유지해야 함. 워커 스레드가 정상 종료될 때 자기가 띄운 서버를 즉시 `kill_tree`하여 토큰 수급 통로를 파괴하는 회귀 절대 금지.
 - [ ] 42. **pylib_bootstrap 모듈 캐시 불변식 (v3.12.6)**: `pylib_bootstrap.py`에서 `del sys.modules[mod_name]`을 절대 호출하지 않는다. 런타임에 모듈 캐시가 파괴되면 `YoutubeDL._ies`가 빈 목록(`[]`)으로 초기화되어 `No suitable extractor found for URL` 치명적 결함이 발생함.
-- [ ] 43. **미디어 간 작업 분리선 불변식 (v3.12.6)**: `add_concise_task_separator()`는 연속 분석이나 다운로드 등 미디어가 전환될 때만 시각적 분리선(빈 줄 1개)을 발행하며, 단일 미디어의 분석-다운로드 단계 내부에서는 불필요한 빈 줄을 삽입하지 않는다. 호출 시에는 `hasattr` 기반 안전 가드를 적용함.
+- [ ] 43. **작업 큐 경계 개행 불변식 (v3.12.7 정정)**: `add_concise_task_separator()`는 **새 작업 큐가 시작될 때 `QTextCursor.insertBlock()` 1회 = 개행 한 줄**을 삽입한다.
+    - [용어 정정] 이전 "빈 줄(여백)" 표현은 **잘못이었다.** 실제 메커니즘은 개행이며, "여백"으로 읽히면 상시 유지되는 tail padding(`TAIL_PADDING_BLOCKS = 2`)과 혼동된다. 이제 "개행"으로 통일한다.
+    - [호출 계약 — 판별 금지] 다음은 **모두 1회 호출 대상**이다. 미디어 동일 여부·성공/실패·다운로드 수행 여부로 가드하지 않는다:
+        1. READY 후 첫 분석 (`_first_analysis_after_startup`)
+        2. 다운로드 배치 종료 (`on_download_finished`) — 같은 URL을 3회 연속 다운로드해도 매번 삽입한다
+        3. 분석 오류로 종료 (다운로드 없이 끝난 경우)
+    - 멱등성: 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다.
+    - [금지] "미디어가 바뀔 때만" 조건으로 가드하는 것. 그러면 같은 URL 반복 다운로드 시 경계가 사라져 큐가 뭉쳐 보인다.
 
 - [ ] 44. **POT prewarm 무조건 기동 — 게이트 유일 경로 (v3.12.7)**: `MainWindow._on_update_check_done()`은 deps가 정상 판정되면 `pot_manager.ensure_ready("prewarm")`을 **무조건** 호출해야 한다. `pot_status`나 bgutil 상태로 조건 분기 금지.
     - [왜] READY 게이트 조건 `can_emit_ready()`는 `deps_ok and pot_ready`이고, `pot_ready`를 세우는 **유일한** 경로가 prewarm → `report_pot("staged")`다.

@@ -925,7 +925,7 @@ class MainWindow(QMainWindow):
             return
         if not self._preflight_deps_check():
             return
-        # [작업 구분] 첫 분석 실행 시 READY와 ANAL RUN 사이에 구분선 추가
+        # [작업 구분] READY 후 첫 분석 — 새 큐 경계
         if self._first_analysis_after_startup:
             self._first_analysis_after_startup = False
             self.add_concise_task_separator()
@@ -1421,6 +1421,7 @@ class MainWindow(QMainWindow):
             True,
         )
         if hasattr(self, "add_concise_task_separator"):
+            # [작업 구분] 분석 오류 종료 — 새 큐 경계 (다운로드 없이 끝나도 분리)
             self.add_concise_task_separator()
         # [쿠키 팝업 인터락 v3.8.0] 멤버십/연령제한 감지 시 쿠키 선택창 자동 표시
         low = (err_msg or "").lower()
@@ -1828,10 +1829,20 @@ class MainWindow(QMainWindow):
             )
 
     def add_concise_task_separator(self):
+        """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지 — 외부 호출자 존재).
+
+        [v3.12.7 호출 계약] 판별 로직으로 가드하지 않는다. 다음은 모두 1회 호출 대상이다:
+          - READY 후 첫 분석
+          - 다운로드 배치 종료 (미디어가 같아도)
+          - 분석 오류로 종료
+          - 분석만 하고 다운로드하지 않은 경우
+        실제 메커니즘은 insertBlock() 1회 = 개행 한 줄이다.
+        """
         if hasattr(self, "console") and hasattr(self.console, "add_task_separator"):
             self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
+        # [v3.12.7] 새 큐 경계 — 성공/실패 무관, 미디어 동일 여부 무관 항상 분리.
         self.ctrl.on_download_finished(success_count, fail_count)
         self.update_ui_state()
         self.add_concise_task_separator()

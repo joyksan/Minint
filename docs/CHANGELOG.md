@@ -34,6 +34,20 @@
   - `planner`의 `f"v{version}"` 하드코딩으로 nodejs.org(버전에 이미 `v` 포함)가 `vv22.23.3`로 로그·manifest 오염 → `_with_v_prefix()` 헬퍼로 정규화.
   - resolver 3종(`yt_dlp_path`/`ffmpeg_exe`/`node_exe`)의 반환 타입 힌트만 `Path | None`이고 실제 반환은 `str`이었던 불일치. `Path` 객체 반환으로 통일해 `.exists()` 호출 크래시를 원천 차단.
 
+- **작업 큐 경계 개행 정정 (불변식 43)**:
+  - 이전 불변식은 "미디어 전환 시에만 빈 줄(여백) 1개"라고 적혀 있었으나, 실제 구현은
+    (a) 메커니즘이 `insertBlock()` 1회 = **개행 한 줄**이고,
+    (b) 호출 지점이 "다운로드 배치 종료마다"여서
+    **같은 URL을 3회 연속 다운로드해도 매번 개행이 삽입**되고 있었다. 문서와 구현이 어긋나 있었다.
+  - 용어를 "여백" → **"개행"**으로 통일한다. "여백"으로 읽히면 상시 유지되는
+    tail padding(`TAIL_PADDING_BLOCKS = 2`)과 혼동되므로 구분 불가.
+  - 호출 계약 명시: READY 후 첫 분석 / 다운로드 배치 종료(미디어 동일 무관) /
+    분석 오류 종료(다운로드 없이) — **3개 지점 모두 판별 없이 항상 1회 호출**.
+  - `add_task_separator()` docstring과 HANDOVER §6·§8·§12 서술을 모두 정정.
+  - `_pending_blank` 플래그가 separator와 tail padding을 구분하지 못할 가능성을
+    4개 조합(일반↔status 선행, separator 연속 호출 등)으로 실측 검증했으나
+    버퍼와 렌더의 개행 수가 일치해 **현재는 결함이 없음**을 확인 (회귀 테스트로 고정).
+
 #### 불변식 신규 (HANDOVER §12)
 | # | 불변식 |
 |---|---|
@@ -49,6 +63,7 @@
 | `test_first_run_fetch_ux.py` | 15 | `FETCH` 라벨·흰색 렌더·progress bar 경로 |
 | `test_deps_missing_scenarios.py` | 24 | 5개 부재 시나리오(first run/not first run 분기) |
 | `test_deps_fallback_logging.py` | 8 | 엣지케이스 로깅·subprocess 0회 |
+| `test_task_separator.py` | 7 | 작업 큐 경계 개행 계약 (불변식 43) |
 | `test_startup_gate_regressions.py` | +2 | prewarm 무조건 기동(불변식 44) |
 | `test_progress_integration.py` | 갱신 4 | F12 진행률 제외(불변식 47) |
 

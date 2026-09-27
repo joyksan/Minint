@@ -236,17 +236,24 @@ class ConciseLogConsole:
         self.reflow()
 
     def add_task_separator(self):
-        """하나의 독립된 작업(기동, 다운로드 배치 등)이 완료되었을 때 작업 간 1줄 여백 추가.
+        """새 작업 큐가 시작될 때 **개행 1줄**(insertBlock)을 삽입한다.
+
+        [v3.12.7 정정] 이전 docstring은 "1줄 여백"이라고 적었으나 실제 메커니즘은
+        `QTextCursor.insertBlock()` 1회 = **개행 한 줄**이다. "여백"으로 읽히면
+        tail padding(TAIL_PADDING_BLOCKS)과 혼동되므로 용어를 개행으로 통일한다.
+
+        [호출 계약] 어떤 경우든 새 큐가 시작되면 1회 호출한다 —
+        미디어가 같아도, 다운로드가 끝난 뒤에도, 오류로 끝났어도,
+        분석만 하고 다운로드하지 않았어도 동일하다. 판별 로직으로 가드하지 않는다.
 
         - 버퍼가 비어있으면(문서 시작 전) 무시.
-        - 이미 마지막 버퍼 항목이 구분자이면 중복 추가 무시(Idempotent).
-        - 버퍼에 구분자를 보존하여 reflow 시에도 여백이 유지되도록 한다.
+        - 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다(멱등).
         """
         if not self._buffer:
             return
         if self._buffer and self._buffer[-1].get("is_separator"):
             return
-        
+
         self._buffer.append({
             "msg": "",
             "is_status": False,
