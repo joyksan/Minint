@@ -28,13 +28,33 @@ class QtPilotHook(QObject):
 
         if action == "dump_tree":
             response["widgets"] = [
-                {"name": w.objectName(), "class": w.metaObject().className(), "visible": w.isVisible()}
+                {
+                    "name": w.objectName(),
+                    "class": w.metaObject().className(),
+                    "visible": w.isVisible(),
+                    "enabled": w.isEnabled(),
+                    "text": w.text() if hasattr(w, "text") and callable(w.text) else "",
+                }
                 for w in self.window.findChildren(QWidget) if w.objectName()
             ]
+            response["window_geo"] = [
+                self.window.x(), self.window.y(), self.window.width(), self.window.height()
+            ]
+            if hasattr(self.window, "get_current_app_state"):
+                response["app_state"] = self.window.get_current_app_state()
 
         elif action == "capture":
             target_name = cmd.get("target")
-            target = self.window.findChild(QWidget, target_name) if target_name else self.window
+            target = None
+            if target_name:
+                target = self.window.findChild(QWidget, target_name)
+                if not target:
+                    for top in QApplication.topLevelWidgets():
+                        if top.objectName() == target_name or top.windowTitle() == target_name or type(top).__name__ == target_name:
+                            target = top
+                            break
+            else:
+                target = self.window
             if target:
                 pixmap = target.grab()
                 save_path = cmd.get("path", "ui_debug.png")
@@ -46,7 +66,11 @@ class QtPilotHook(QObject):
         elif action == "click":
             target = self.window.findChild(QWidget, cmd.get("target"))
             if target:
-                QTest.mouseClick(target, Qt.MouseButton.LeftButton)
+                from PySide6.QtWidgets import QAbstractButton
+                if isinstance(target, QAbstractButton):
+                    target.click()
+                else:
+                    QTest.mouseClick(target, Qt.MouseButton.LeftButton)
             else:
                 response = {"status": "error", "message": "Widget not found"}
 
@@ -55,9 +79,33 @@ class QtPilotHook(QObject):
             text = cmd.get("text", "")
             if target:
                 target.setFocus()
-                QTest.keyClicks(target, text)
+                from PySide6.QtWidgets import QLineEdit
+                if isinstance(target, QLineEdit):
+                    target.setText(text)
+                else:
+                    QTest.keyClicks(target, text)
             else:
                 response = {"status": "error", "message": "Widget not found"}
+
+        elif action == "press_enter":
+            target_name = cmd.get("target")
+            target = self.window.findChild(QWidget, target_name) if target_name else self.window
+            if target:
+                if hasattr(target, "returnPressed"):
+                    target.returnPressed.emit()
+                else:
+                    QTest.keyClick(target, Qt.Key.Key_Return)
+            else:
+                response = {"status": "error", "message": "Widget not found"}
+
+        elif action == "eval":
+            code = cmd.get("code", "")
+            try:
+                env = {"win": self.window, "app": QApplication.instance()}
+                res = eval(code, env)
+                response["result"] = str(res)
+            except Exception as e:
+                response = {"status": "error", "message": str(e)}
 
         elif action == "resize":
             w = cmd.get("width", 900)

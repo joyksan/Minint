@@ -67,8 +67,17 @@ STEMLESS_CONT_WIDTH = TREE_LABEL_WIDTH + 6
 _ANALYSIS_DONE_MSG = "analyzing complete!"
 
 
-def analysis_done_msg():
+def analysis_start_msg(kind: str | None = None) -> str:
+    """ANAL RUN 시작 문구 (shorts, clip, vod, live, playlist, channel 구분)."""
+    if kind and kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
+        return f"analyzing {kind}..."
+    return "analyzing..."
+
+
+def analysis_done_msg(kind: str | None = None) -> str:
     """ANAL RUN 마감 고정 문구 (main_window.stop_analysis_anim 유일 소비)."""
+    if kind and kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
+        return f"analyzing {kind} complete!"
     return _ANALYSIS_DONE_MSG
 
 

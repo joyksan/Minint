@@ -105,4 +105,4 @@ def test_emit_format_logs_uses_bus():
             sent.append(call.args[1])
 
     assert len(sent) == 1  # v/a 2줄 분리 폐지 → 1줄
-    assert sent[0].msg == "[H264] · [OPUS]"
+    assert sent[0].msg == "[1080p] · [H264] (avc1) · [OPUS]"

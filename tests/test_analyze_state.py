@@ -42,6 +42,9 @@ class _FakeConsole:
     def clear_status_line(self):
         self.cleared += 1
 
+    def add_task_separator(self):
+        pass
+
 
 class _FakeMain:
     """MainWindow의 분석/상태 머신/URL 변경 메서드를 실제로 바인딩할 대역."""
@@ -127,6 +130,9 @@ class _FakeMain:
 
     # ── stub ──────────────────────────────────────────────────────
     def append_concise_log(self, *a, **k):
+        pass
+
+    def add_concise_task_separator(self):
         pass
 
     def stop_analysis_anim(self, ok=True):

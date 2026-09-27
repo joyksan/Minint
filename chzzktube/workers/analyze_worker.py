@@ -11,15 +11,8 @@ from typing import ClassVar
 
 import yt_dlp
 
-# 네임스페이스 패키지 대응: yt_dlp.YoutubeDL 또는 yt_dlp.main.YoutubeDL에서 import
-# conftest.py의 .pylib 부트스트랩으로 실제 yt_dlp가 sys.path[0]에 있음
-try:
-    from yt_dlp import YoutubeDL
-except ImportError:
-    try:
-        YoutubeDL = yt_dlp.YoutubeDL
-    except AttributeError:
-        from yt_dlp.main import YoutubeDL
+# 테스트 및 모듈 호환성을 위한 YoutubeDL 별칭 노출
+YoutubeDL = yt_dlp.YoutubeDL
 
 # [플러그인 기생 차단] 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이
 # 모든 yt-dlp 추출에 자동 로딩되어 자체 deno PO 생성(generate_once.ts — 첫 실행

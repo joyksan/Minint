@@ -110,3 +110,43 @@ def detect_content_type(url, info=None):
         return "stream"
 
     return "video"
+
+
+def detect_log_content_kind(url: str, info: dict | None = None) -> str:
+    """분석/다운로드 로깅용 콘텐츠 종류 판별 (shorts, clip, vod, live, playlist, channel 등)."""
+    if not url:
+        return "video"
+    u = str(url).lower().strip()
+
+    # 치지직
+    if "chzzk.naver.com" in u:
+        if re.search(r"clips?/", u):
+            return "clip"
+        if re.search(r"video/\d+", u):
+            return "vod"
+        if "/live/" in u:
+            return "live"
+        return "chzzk"
+
+    # info에 is_live가 명시된 경우
+    if info and isinstance(info, dict) and info.get("is_live") and not info.get("is_playlist"):
+        return "live"
+
+    # 유튜브 및 일반
+    if "youtube.com/shorts" in u or "/shorts/" in u:
+        return "shorts"
+    if "youtube.com/playlist" in u or "playlist?list=" in u or "list=" in u:
+        return "playlist"
+    if any(k in u for k in ["youtube.com/@", "youtube.com/channel/", "youtube.com/c/", "youtube.com/user/"]):
+        return "channel"
+    if "youtube.com/live" in u or "/live/" in u:
+        return "live"
+    if "youtu.be" in u or "youtube.com/watch" in u:
+        if info and isinstance(info, dict) and info.get("is_live"):
+            return "live"
+        return "vod"
+
+    if "twitch.tv" in u or "sooplive.co.kr" in u or "afreecatv.com" in u:
+        return "live"
+
+    return "video"

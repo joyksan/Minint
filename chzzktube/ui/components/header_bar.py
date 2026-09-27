@@ -50,6 +50,7 @@ class HeaderBarWidget(QGroupBox):
         self.style().polish(self)
 
         self._setup_ui()
+        self.setFont(theme.get_tui_font(10))
 
     def _setup_ui(self) -> None:
         hlay = QHBoxLayout(self)
@@ -57,6 +58,7 @@ class HeaderBarWidget(QGroupBox):
         hlay.setSpacing(6)
 
         self.path_label = QLabel()
+        self.path_label.setFont(theme.get_tui_font(10))
         self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.path_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.update_path(self.cfg.get("download_path", ""))
@@ -97,7 +99,7 @@ class HeaderBarWidget(QGroupBox):
         """다운로드 경로 라벨 업데이트."""
         normalized = os.path.normpath(path) if path else ""
         self.path_label.setText(
-            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {normalized}"
+            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {normalized}"
         )
         self.path_label.setToolTip(normalized)
 

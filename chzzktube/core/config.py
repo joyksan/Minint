@@ -44,7 +44,7 @@ def writable_base():
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.12.5"
+APP_VERSION = "v3.12.6"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 BASE_DIR, CONFIG_DIR = resolve_dirs()

@@ -103,7 +103,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
         _pe.emit_chzzk_header(ctx, info, fmt)
     out_file = os.path.join(ctx.cfg["download_path"], td_utils._chzzk_filename(info, fmt, ctx.cfg))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
-    cmd = ["ffmpeg", "-y", "-i", fmt["url"]]
+    cmd = ["ffmpeg", "-extension_picky", "0", "-y", "-i", fmt["url"]]
     if ctx.cfg.get("audio_only"):
         cmd.append("-vn")
     cmd.extend(["-c", "copy", "-f", "mpegts", "pipe:1"])

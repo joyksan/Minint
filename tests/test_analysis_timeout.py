@@ -243,6 +243,9 @@ class _ArmFake:
     def update_ui_state(self):
         pass
 
+    def _platform_of_url(self, url: str | None = None) -> str:
+        return main_module.MainWindow._platform_of_url(self, url)
+
 
 def test_spawn_sites_arm_analysis_watchdog():
     """분석 스폰 3곳은 모두 워치독을 명시적으로 무장한다."""

@@ -82,7 +82,7 @@ def download_youtube_live(ctx, url):
     )
 
     temp_ts, _, _ = prepare_live_paths(ctx, out_file)
-    cmd = ["ffmpeg", "-y", "-i", stream_url, "-c", "copy", "-f", "mpegts", "pipe:1"]
+    cmd = ["ffmpeg", "-extension_picky", "0", "-y", "-i", stream_url, "-c", "copy", "-f", "mpegts", "pipe:1"]
     return record_live_stream(ctx, cmd, temp_ts, log_tag="FFmpeg")
 
 
@@ -251,6 +251,11 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
     try:
         with open(out_file, "wb") as out_f:
             while True:
+                if ctx.state.get("canceled"):
+                    if proc.poll() is None:
+                        with suppress(ProcessLookupError, OSError):
+                            proc.kill()
+                    break
                 try:
                     chunk = stdout_queue.get(timeout=_SELECTOR_TIMEOUT)
                 except queue.Empty:

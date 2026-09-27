@@ -60,3 +60,66 @@ class TestAudioSpec:
 
     def test_empty(self):
         assert audio_spec("") == "?"
+
+
+class TestFormatCodecSpec:
+    def test_avc_with_detail(self):
+        from chzzktube.core.media import format_codec_spec
+        assert format_codec_spec("avc1.640028") == "[H264] (avc1.640028)"
+
+    def test_h264_no_detail_duplication(self):
+        from chzzktube.core.media import format_codec_spec
+        assert format_codec_spec("H.264") == "[H264]"
+
+    def test_opus(self):
+        from chzzktube.core.media import format_codec_spec
+        assert format_codec_spec("opus") == "[OPUS]"
+
+    def test_mp4a_detail(self):
+        from chzzktube.core.media import format_codec_spec
+        assert format_codec_spec("mp4a.40.2") == "[AAC-LC] (mp4a.40.2)"
+
+    def test_empty(self):
+        from chzzktube.core.media import format_codec_spec
+        assert format_codec_spec("") == ""
+        assert format_codec_spec("none") == ""
+
+
+class TestFormatStreamSummary:
+    def test_muxed_stream_chzzk(self):
+        from chzzktube.core.media import format_stream_summary
+        v_list = [
+            {
+                "height": 1080,
+                "fps": 60,
+                "bitrate": 6336,
+                "vcodec": "avc1.640028",
+                "acodec": "mp4a.40.2",
+            }
+        ]
+        summary = format_stream_summary(v_list, [])
+        assert summary == "[1080p60] · 6.3M · [H264] (avc1.640028) · [AAC-LC] (mp4a.40.2)"
+
+    def test_separated_stream_youtube(self):
+        from chzzktube.core.media import format_stream_summary
+        v_list = [
+            {
+                "height": 1080,
+                "fps": 60,
+                "tbr": 3500,
+                "vcodec": "avc1.640028",
+                "acodec": "none",
+            }
+        ]
+        a_list = [
+            {
+                "abr": 128,
+                "acodec": "opus",
+            }
+        ]
+        summary = format_stream_summary(v_list, a_list)
+        assert summary == "[1080p60] · 3.6M · [H264] (avc1.640028) · [OPUS]"
+
+    def test_empty_lists(self):
+        from chzzktube.core.media import format_stream_summary
+        assert format_stream_summary([], []) == ""

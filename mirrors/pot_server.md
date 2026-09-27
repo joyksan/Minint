@@ -786,18 +786,18 @@ def _ensure_source_fetched(ver, log, log_full):
         os.path.join(server_src_dir, "package.json")
     )
     if not source_exists:
-        log(emit_component("pot", "RUN", "pot", f"bgutil source fetching (v{ver})"))
+        log(emit_component("POT", "RUN", "POT", f"bgutil source fetching (v{ver})", is_status=True))
         try:
             download_and_install_source(ver, log)
         except Exception as ds_ex:  # noqa: BLE001 — 소스 수급 실패는 호출자 로그 후 폴백
             log_full(f"[pot] source fetch failed: {ds_ex}")
     else:
-        log(emit_component("pot", "RUN", "pot", "bgutil source detected — building"))
+        log(emit_component("POT", "RUN", "POT", "bgutil source detected — building", is_status=True))
 
 
 def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry) -> Result:
     """npm ci 실행."""
-    log(emit_component("pot", "RUN", "pot", "npm install... (first run may take minutes)"))
+    log(emit_component("POT", "RUN", "POT", "npm install... (first run may take minutes)", is_status=True))
     env = os.environ.copy()
     node_dir = os.path.dirname(os.path.abspath(curr_node))
     env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
@@ -812,7 +812,7 @@ def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, p
 
 def _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry) -> Result:
     """tsc 컴파일 실행."""
-    log(emit_component("pot", "RUN", "pot", "tsc compiling..."))
+    log(emit_component("POT", "RUN", "POT", "tsc compiling...", is_status=True))
     # [tsc incremental 함정 수리]
     if built_server_js() is None:
         tsbi = os.path.join(server_dir, "tsconfig.tsbuildinfo")

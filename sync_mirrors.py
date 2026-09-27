@@ -89,8 +89,16 @@ MIRROR_MODULES = [
     "chzzktube.infra.pot_server",
     "chzzktube.infra.pylib_bootstrap",
     "chzzktube.infra.updater",
-    "chzzktube.infra.yt_dlp_binary.py",
+    "chzzktube.infra.yt_dlp_binary",
+    # chzzktube.core package init
+    "chzzktube.core.__init__",
+    # chzzktube.infra package init
+    "chzzktube.infra.__init__",
+    # chzzktube.ui package init
+    "chzzktube.ui.__init__",
+    "chzzktube.ui.components.__init__",
     # chzzktube.infra.provisioning (flat basename 충돌 회피: provisioning_<name>.md)
+    "chzzktube.infra.provisioning.__init__",
     "chzzktube.infra.provisioning.bridge",
     "chzzktube.infra.provisioning.committer",
     "chzzktube.infra.provisioning.downloader",
@@ -122,12 +130,24 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     #   (e.g. chzzktube.workers.downloader ↔ chzzktube.infra.provisioning.downloader
     #    같은 basename 충돌을 방지하기 위함)
     basename = clean_name.split(".")[-1]
-    if clean_name.startswith("chzzktube.infra.provisioning."):
+    if clean_name == "chzzktube.infra.provisioning.__init__":
+        dst = MIRRORS_DIR / "provisioning_init.md"
+    elif clean_name.startswith("chzzktube.infra.provisioning."):
         dst = MIRRORS_DIR / f"provisioning_{basename}.md"
     elif clean_name == "chzzktube.pipeline.target_downloader.utils":
         dst = MIRRORS_DIR / "target_downloader_utils.md"
+    elif clean_name == "chzzktube.pipeline.target_downloader.__init__":
+        dst = MIRRORS_DIR / "target_downloader_init.md"
     elif clean_name == "chzzktube.__init__":
         dst = MIRRORS_DIR / "pkg_init.md"
+    elif clean_name == "chzzktube.core.__init__":
+        dst = MIRRORS_DIR / "core_init.md"
+    elif clean_name == "chzzktube.infra.__init__":
+        dst = MIRRORS_DIR / "infra_init.md"
+    elif clean_name == "chzzktube.ui.__init__":
+        dst = MIRRORS_DIR / "ui_init.md"
+    elif clean_name == "chzzktube.ui.components.__init__":
+        dst = MIRRORS_DIR / "ui_components_init.md"
     else:
         dst = MIRRORS_DIR / f"{basename}.md"
 

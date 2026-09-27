@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-27 - v3.12.5 — TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바(━, ╸, ┈)·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거
+> 마지막 갱신: 2026-09-27 - v3.12.6 — 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화
 ---
 ## 목차
 
@@ -72,7 +72,7 @@
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.12.5` — 정의 위치 `config._APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.5"` (최신: 2026-09-27 TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·1줄 성공 뱃지·qt-pilot E2E 자동화)
+- **버전**: `v3.12.6` — 정의 위치 `config._APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.6"` (최신: 2026-09-27 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -110,14 +110,17 @@
     - 수급 중(State 1): 인풋 잠금 및 `> Initializing portable runtime environment... (ESC Cancel)`, 공포감을 유발하는 `FAIL` 태그 노출 금지(`FETCH`/`QUEUE` 4행 고정).
     - 다운로드 중(State 3): `ESC Abort` 전환.
   - **Live Console Monitor (하단, `stretch=1`)**: 일반 실행 시 10줄 헬스체크를 단 한 줄의 성공 뱃지(`✔ Environment ready  (...)`)로 압축 치환. 하단 콘솔 캔버스를 깨끗하게 비워두며, 세부 파일 경로는 `F12` 상세 로그로 격리.
-- **상태 태그 컬러 팔레트**: `FETCH` `#00D8B4` (민트), `QUEUE` `#707070` (딤 그레이), `✔`/`OK` `#00D8B4` (민트), `ERR`/`FAIL` `#FF5555` (소프트 레드).
+- **상태 태그 및 텍스트 컬러 팔레트 (v3.12.6 화이트 롤백)**:
+  - 사용자 피드백에 따라 일반 컬럼 로그(시간, 구조 구분선 `│`, `OK`/`RUN`/`READY`/`DONE` 등 상태 태그, 본문 메시지 일체)는 순수 화이트(`#ffffff`)로 전면 롤백하여 모던 모노스페이스 TUI 가독성을 극대화.
+  - 심각한 오류(`FAIL`/`ERR`)는 소프트 레드(`#FF5555`), 경고(`WARN`)는 옐로(`#E5C07B`), 환경 준비 뱃지는 민트(`✔` `#00D8B4`)로 시각적 경중을 명확히 구분.
+  - **미디어 간 작업 분리선 (`add_concise_task_separator`)**: 연속 분석이나 다운로드 등 미디어가 전환될 때마다 빈 줄 1개 시각적 분리를 보장하고, 단일 작업 내부의 불필요한 개행은 전면 배제.
 
 
 ## 2. 버전 관리 절차
 
 ### 2.1 버전 진실 공급원과 정책
 
-- 앱이 표시하는 버전의 단일 진실 공급원은 `config.APP_VERSION` (하위 호환 별칭 `_APP_VERSION`)임. 현재 값은 `v3.12.5`임.
+- 앱이 표시하는 버전의 단일 진실 공급원은 `config.APP_VERSION` (하위 호환 별칭 `_APP_VERSION`)임. 현재 값은 `v3.12.6`임.
 - `chzzktube.__version__`은 패키지 메타데이터로서 `config.APP_VERSION.lstrip("v")`를 동적으로 노출함.
 - `pyproject.toml`의 `version`과 `uv.lock`의 루트 프로젝트 버전은 패키지/빌드 메타이며 `config.APP_VERSION`과 1:1로 항상 일치해야 함.
 - **버전 정합성 계약 강제**: `tests/test_version_consistency.py` 단위 테스트가 `config.APP_VERSION == "v" + pyproject.toml version == "v" + chzzktube.__version__ == README.md == HANDOVER.md` 불일치를 상시 차단함.
@@ -328,24 +331,26 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 - `GAUGE`: 고정 10블록(`[██████░░░░]`)
 - 순서: `PCT → SPEED → GAUGE → MSG`
 
-#### 3.6 예시 로그
+#### 3.6 예시 로그 (v3.12.6 실측 사양)
 ```text
-[03:17:20] DEPS │ OK   │ YTDL │ [v2026.8.19] verified
-[03:17:20] DEPS │ OK   │ STRE │ [v8.5.0] verified
-[03:17:20] DEPS │ OK   │ FFMP │ [v9.0.1] verified
-[03:17:20] DEPS │ OK   │ NODE │ [v22.23.2] verified
-[03:17:20] DEPS │ OK   │ POT  │ [running] port 4416
-[03:17:21] SYS  │ READY│ MAIN │ ready - input unlocked
-[03:17:22] ANAL │ RUN  │ YT   │ analying... -> analyzing complete!
-[03:17:22] ANAL │ OK   │ YT   │ [제목] · [채널명]
-[03:17:22] ANAL │ OK   │ POT  │ [public] (또는 [gated: age\_limit=19], [members-only])
-[03:17:22] ANAL │ OK   │ YTDL │ [1080p60] [av01.0.08M.08] [3280k https] [29.88MiB]
-[03:17:22] ANAL │ OK   │ YTDL │ [opus] [160k https] [7.64MiB]
-[03:17:23] DL   │ RUN  │ YT   │   65% ·  12.4M/s [██████░░░░]
-[03:17:23] DL   │ RUN  │ YT   │  100% ·   4.1M/s [██████████]
-[03:17:24] MERG │ RUN  │ FFMP │ muxing audio and video streams...
-[03:17:25] DL   │ OK   │ YT   │ saved · video.mp4 (11.56MB)
+[16:30:35] SYS   │ OK    │ MAIN  │ ✔ Environment ready  (ytdlp 2026.8.19 · ffmpeg N-126889 · node v22 · pot active)
+[16:30:40] DEPS  │ SKIP  │ DEPS  │ all components up-to-date
+
+[16:30:42] SYS   │ READY │ MAIN  │ ready — input unlocked
+[16:30:45] ANAL  │ RUN   │ YT    │ analyzing vod...
+
+[16:30:57] POT   │ RUN   │ POT   │ gated=True age_limit=18 availability=needs_auth
+[16:30:57] ANAL  │ OK    │ YT    │ [헤라_다시보기] · (2024.10.06) [3dio asmr] 옳지옳지 마망 RP 이어리킹 우리 애기 이리오세…
+[16:30:57] ANAL  │ OK    │ POT   │ [needs_auth]
+[16:30:57] ANAL  │ OK    │ YT    │ [1080p60] · 860k · [AV1] (av01.0.09M.08) · [OPUS]
+[16:30:57] DEPS  │ RUN   │ FFMP  │ checking...
+[16:30:57] DEPS  │ OK    │ FFMP  │ ok
+[16:30:58] DL    │ RUN   │ YT    │   65% ·  12.4M/s ━━━━━━━━╸┈┈┈┈┈┈┈ · video.mp4
+[16:30:59] DL    │ OK    │ YT    │ saved · video.mp4 (11.56MB)
 ```
+- 치지직 링크의 경우 PO 토큰이 불필요하므로 `POT` 로깅을 전면 생략하고 `[채널명] · [제목]` 프리픽스 확립.
+- 연속 분석이나 다운로드 등 미디어가 전환될 때마다 빈 줄 1개 분리(`add_concise_task_separator`).
+- 콘솔 텍스트는 순수 화이트(#ffffff)로 전면 롤백되어 높은 가독성을 유지.
 
 ### 6.2 신규 기능 개발 시 로그 작성 및 추가 규약 (Logging Guidelines)
 
@@ -743,6 +748,10 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] 37. **테스트 하네스의 실제 런타임/시그널 검증 의무 (v3.12.5)**: `inspect.getsource()` 문자열 grep 및 가짜 자작 클래스(`_View`)를 통한 단언 날조(Sham Test) 영구 금지. 프로덕션 객체의 상태 머신과 시그널을 직접 검증해야 함.
 - [ ] 38. **스모크 테스트의 비동기 워커 생존 및 논블로킹 해제 계약 (v3.12.5)**: `smoke_test.py`는 `_startup_coord._state`, `_pot_manager` 바인딩 및 이벤트 펌핑을 통해 백그라운드 크래시를 감지해야 하며, `win.close()`(모달 블로킹) 호출 절대 금지, `cancel()` + `deleteLater()` + `processEvents()`로 1초 내 안전 회수 보장.
 - [ ] 39. **오류 로그 새니타이징 및 TUI 컬럼 파괴 방어 (v3.12.5)**: `emit_error_standard` 등 오류 발행 계층은 메시지 내 구분자(`│`) 및 개행(`\r`, `\n`)을 공백(`" "`)으로 치환하여 TUI 4컬럼 조판 규격과 단일 라인 불변식을 절대 훼손하지 않아야 함.
+- [ ] 40. **연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 보장 (v3.12.6)**: `_apply_pot_opts`는 yt-dlp 순정 권장 규격에 따라 `web`, `web_creator`, `web_embedded` 다중 클라이언트 및 gvs/일반 접두사(`web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`)를 모두 공급해야 함. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 360p(포맷 18) 단일 포맷으로 다운그레이드되는 결함을 영구 차단하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함.
+- [ ] 41. **POT 서버 프로세스 수명 보존 (v3.12.6)**: `_POTWorker._cleanup`에서 정상 바인딩 성공(`outcome[0] == True` 및 abort 아님) 시에는 `self._server_proc`를 종료하지 않고 `POTManager`로 핸들을 이관하여 상시 유지해야 함. 워커 스레드가 정상 종료될 때 자기가 띄운 서버를 즉시 `kill_tree`하여 토큰 수급 통로를 파괴하는 회귀 절대 금지.
+- [ ] 42. **pylib_bootstrap 모듈 캐시 불변식 (v3.12.6)**: `pylib_bootstrap.py`에서 `del sys.modules[mod_name]`을 절대 호출하지 않는다. 런타임에 모듈 캐시가 파괴되면 `YoutubeDL._ies`가 빈 목록(`[]`)으로 초기화되어 `No suitable extractor found for URL` 치명적 결함이 발생함.
+- [ ] 43. **미디어 간 작업 분리선 불변식 (v3.12.6)**: `add_concise_task_separator()`는 연속 분석이나 다운로드 등 미디어가 전환될 때만 시각적 분리선(빈 줄 1개)을 발행하며, 단일 미디어의 분석-다운로드 단계 내부에서는 불필요한 빈 줄을 삽입하지 않는다. 호출 시에는 `hasattr` 기반 안전 가드를 적용함.
 
 ## 13. 하지 말 것 (회귀 방지)
 
@@ -778,6 +787,11 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] ❌ **스모크/자동화 테스트에서 `MainWindow.close()`를 직접 호출하는 것**: `ExitConfirmDialog`의 `.exec()` 모달 루프가 발동하여 CI/테스트 하네스가 영구 블로킹(타임아웃)되는 참사 방지.
 - [ ] ❌ **플랫폼 분기 가드(`@pytest.mark.skipif`) 없이 타깃 OS 전용 코드를 무단 단언하는 것**: macOS 전용 Bottle, Windows 전용 레지스트리/소리 등을 교차 환경에서 가드 없이 돌려 빌드를 깨뜨리는 행위 금지.
 - [ ] ❌ **로그 메시지에 구분자(`│`)나 개행(`\n`, `\r`)을 방치하여 TUI 컬럼을 폭파하는 것**: 에러 메시지 원문을 그대로 밀어넣어 4컬럼 조판 구조를 깨뜨리는 부주의한 로깅 금지.
+- [ ] ❌ **`_apply_pot_opts`에서 `web.gvs` 단일 토큰만 넘겨 연령제한 영상을 360p로 다운그레이드시키는 것**: yt-dlp의 `web_creator` 클라이언트는 전용 GVS PO Token(`web_creator.gvs+...`)을 요구하므로 단일 토큰 주입으로 포맷 누락을 유발하는 행위 전면 금지.
+- [ ] ❌ **`_POTWorker._cleanup`에서 정상 가동된 `_server_proc`를 즉시 사살하는 것**: 서버 바인딩 성공 후 스레드가 종료될 때 프로세스를 함께 죽여 토큰 패칭을 영구 불능으로 만드는 회귀 금지.
+- [ ] ❌ **`pylib_bootstrap` 등에서 `del sys.modules`로 캐시를 날려 `No suitable extractor` 오류를 내는 것**: 모듈 딕셔너리를 임의 삭제하여 yt-dlp 추출기 레지스트리를 0개로 증발시키는 행위 금지.
+- [ ] ❌ **치지직 등 불필요한 플랫폼에 `POT [-]` 로그를 남발하거나 단일 작업 내 빈 줄을 남발하는 것**: 미디어 전환 시에만 1줄 분리(`add_concise_task_separator`)하고, PO 토큰이 불필요한 플랫폼은 POT 로깅을 전면 생략할 것.
+- [ ] ❌ **TUI 로그 콘솔 텍스트에 청록색 등 유색 텍스트를 무단 사용하여 가독성을 훼손하는 것**: 순수 화이트(#ffffff) 기본 조판 원칙을 위배하고 시스템 심각 오류(레드), 경고(옐로) 외의 본문 텍스트에 임의의 색상을 입히는 행위 금지.
 
 ## 14. 검증 워크플로우
 
@@ -814,11 +828,11 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 | **바이너리** | 이미지/폰트/실행 파일은 `.gitattributes`에서 binary 지정 |
 | **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/chzzktube_codebase.md` 합본은 `python sync_mirrors.py` 자동 생성. 손수정 금지 |
 
-## 16. 테스트 자산 명세 및 유지보수 가이드 (v3.12.5 신설)
+## 16. 테스트 자산 명세 및 유지보수 가이드 (v3.12.6 갱신)
 
-### 16.1 테스트 자산 모듈 전수 목록 (45개 진입점 / 395개 케이스)
+### 16.1 테스트 자산 모듈 전수 목록 (45개 진입점 / 403개 케이스)
 
-> 2026-09-27 v3.12.5 기준 실측: `pytest tests/` 44개 모듈 (392 passed, 3 skipped, 0 failed) + 루트 `smoke_test.py` (ALL PASS, 1초 무결점 하네스).
+> 2026-09-27 v3.12.6 기준 실측: `pytest tests/` 44개 모듈 (400 passed, 3 skipped, 0 failed) + 루트 `smoke_test.py` (ALL PASS, 1초 무결점 하네스).
 
 | 도메인 분류 | 모듈 경로 | 테스트 수 / 성격 | 핵심 검증 대상 및 계약 |
 |---|---|---|---|

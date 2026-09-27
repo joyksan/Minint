@@ -68,6 +68,7 @@ class ActionBarWidget(QGroupBox):
         self._analyze_timer.timeout.connect(self._on_debounce_timeout)
 
         self._setup_ui()
+        self.setFont(theme.get_tui_font(10))
 
     def _setup_ui(self) -> None:
         ilay = QHBoxLayout(self)
@@ -76,13 +77,15 @@ class ActionBarWidget(QGroupBox):
 
         # 프롬프트 `>` 기호
         self.prompt_label = QLabel(">")
+        self.prompt_label.setFont(theme.get_tui_font(10))
         self.prompt_label.setStyleSheet(
-            f"color: {theme.ACCENT}; font-weight: bold; border: none; background: transparent; padding: 0px;"
+            "color: #ffffff; font-weight: bold; border: none; background: transparent; padding: 0px;"
         )
         ilay.addWidget(self.prompt_label)
 
         # URL 입력창
         self.url_input = QLineEdit()
+        self.url_input.setFont(theme.get_tui_font(10))
         self.url_input.setObjectName("url_input")
         self.url_input.setPlaceholderText("URL, playlist, or channel URL...")
         self.url_input.setClearButtonEnabled(False)
@@ -229,6 +232,10 @@ class ActionBarWidget(QGroupBox):
         # ENTER 버튼 상태
         if state in (AppState.IDLE, "IDLE"):
             self.btn_enter.setEnabled(True)
+            self.btn_enter.setText("[ ENTER: Start ]")
+        elif state in (AppState.ANALYZING, "ANALYZING"):
+            has_text = bool(self.url_input.text().strip())
+            self.btn_enter.setEnabled(has_text)
             self.btn_enter.setText("[ ENTER: Start ]")
         elif state in (AppState.PICKING, "PICKING"):
             self.btn_enter.setEnabled(True)

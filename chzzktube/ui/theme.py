@@ -1,6 +1,24 @@
 ### theme.py - TUI-inspired fzf 스타일 테마 (Dark Terminal Palette)
 """ UI 스킨 문자열은 이 모듈에서만 정의한다. main.py / dialogs.py / log_console.py 는 여기서 임포트해 사용한다. """
 
+from PySide6.QtGui import QFont
+
+
+def get_tui_font(size: int = 10, weight: QFont.Weight = QFont.Weight.Medium) -> QFont:
+    """TUI 전역 폰트 SSOT (SPEC-2026-UI-002).
+
+    ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축.
+    """
+    font = QFont("Cascadia Mono", size)
+    font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    font.setStyleStrategy(
+        QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
+    )
+    font.setWeight(weight)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
+    return font
+
 ### 색상 팔레트 (fzf-inspired dark terminal)
 BG_WINDOW = "#0d0d0d"        # 메인/다이얼로그 콘솔 톤
 BG_SURFACE = "#1a1a1a"       # 패널 배경

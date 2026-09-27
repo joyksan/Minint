@@ -96,6 +96,6 @@ def fetch_po_token(video_id, host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=5):
 def extract_video_id(url):
     """YouTube URL에서 11자리 video ID 추출 (실패 시 None)."""
     m = re.search(
-        r"(?:v=|/shorts/|/embed/|youtu\.be/)([a-zA-Z0-9_-]{11})", str(url or "")
+        r"(?:v=|/shorts/|/embed/|/live/|youtu\.be/)([a-zA-Z0-9_-]{11})", str(url or "")
     )
     return m.group(1) if m else None

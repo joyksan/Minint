@@ -1,5 +1,6 @@
 # POTManager
 import threading
+import time
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
@@ -22,6 +23,8 @@ class _POTWorker(QThread):
         self._child_procs = []
         self._server_proc = None
         self.outcome = (False, "")
+        self._current_phase = ""
+        self._phase_start_time = 0.0
     
     def request_interruption(self):
         self._abort = True
@@ -32,8 +35,13 @@ class _POTWorker(QThread):
             kill_tree(proc)
     
     def _tick(self):
-        """[Followup-1] 빌드 수급 진행 하트비트 — 폴백 타이머 연장용 무페이로드 신호."""
+        """[Followup-1] 빌드 수급 진행 하트비트 — 폴백 타이머 연장 및 사용자 피드백."""
         self.heartbeat.emit()
+        if self._current_phase and self._phase_start_time:
+            elapsed = int(time.time() - self._phase_start_time)
+            if elapsed >= 3:
+                msg = f"{self._current_phase} ({elapsed}s)"
+                self._note(msg, is_status=True, force_tui=True)
 
     def run(self):
         try:
@@ -57,14 +65,16 @@ class _POTWorker(QThread):
         for proc in list(self._child_procs):
             kill_tree(proc)
         self._child_procs.clear()
-        if self._server_proc:
+        # [수리] 정상 바인딩 성공 시(outcome[0] True + abort 아님)에는 서버를 살려두어야
+        # yt-dlp/po_client가 토큰을 패칭할 수 있다. 실패나 abort일 때만 죽인다.
+        if self._server_proc and (self._abort or not self.outcome[0]):
             try:
                 kill_tree(self._server_proc)
             except Exception:  # noqa: BLE001, S110 — 서버 프로세스 정리 실패는 무시
                 pass
             self._server_proc = None
     
-    def _note(self, msg, is_status=False, is_error=False, component_id=None, is_progress=False):
+    def _note(self, msg, is_status=False, is_error=False, component_id=None, is_progress=False, force_tui=False):
         """raw 버스 단일 경유 — 라벨링은 근원에서 LogEvent로 동봉."""
         if isinstance(msg, LogEvent):
             event = msg
@@ -79,16 +89,21 @@ class _POTWorker(QThread):
         if is_progress:
             event.is_progress = True
 
-        if self.mode == "prewarm":
-            raw_log.raw("POT", event, to_tui=False)
-            return
-        raw_log.raw("POT", event, to_tui=True)
+        msg_str = str(event.msg)
+        if any(k in msg_str.lower() for k in ("npm install", "tsc compiling", "building", "source fetching")):
+            self._current_phase = msg_str.split("(")[0].strip()
+            self._phase_start_time = time.time()
+            event.is_status = True
+            force_tui = True
+
+        to_tui = True if (self.mode != "prewarm" or force_tui or is_error) else False
+        raw_log.raw("POT", event, to_tui=to_tui)
 
     def _dbg(self, msg):
         """raw 버스 단일 경유 — 직접 log_full.emit 금지 (F12 이중 적재 방지)."""
         text = msg.msg if isinstance(msg, LogEvent) else str(msg)
         event = LogEvent(stage="POT", status="RUN", scope="POT", msg=text, rendered=True)
-        raw_log.raw("POT-DEBUG", event, to_tui=(self.mode != "prewarm"))
+        raw_log.raw("POT-DEBUG", event, to_tui=False)
     
     def _run(self):
         from chzzktube.infra.po_client import (
@@ -172,8 +187,13 @@ class _POTWorker(QThread):
                 )
                 err = res.error if not res.success else None
                 if err is None and built_server_js():
+                    had_build = (self._phase_start_time > 0)
+                    self._current_phase = ""
+                    if had_build:
+                        self._note("server staged — lazy standby", is_status=False, force_tui=True)
                     self.outcome = (True, "prewarm staged")
                 else:
+                    self._current_phase = ""
                     # [v3.8.1] 표준 에러 헬퍼로 변환
                     if "binary incompatible" in err.lower() or "not runnable" in err.lower():
                         cause = "binary incompatible"
@@ -224,6 +244,7 @@ class POTManager(QObject):
         self._mode = "idle"
         self._pending_gate = False
         self._lock = threading.Lock()
+        self._server_proc = None
         # [수명 보증] finished_signal(큐잉)은 run()이 아직 반환 전에 도착할 수
         # 있다. 이 시점에 마지막 참조를 끊으면 워커 스레드 자신이 QThread 객체를
         # 파괴하며 Qt qFatal("QThread: Destroyed while thread is still running")
@@ -296,6 +317,8 @@ class POTManager(QObject):
                 self._worker = None
                 self._mode = "staged" if ok else "failed"
             elif mode == "gate":
+                if ok and getattr(worker, "_server_proc", None):
+                    self._server_proc = worker._server_proc
                 self._worker = None
                 self._mode = "ready" if ok else "failed"
             else:
@@ -347,6 +370,10 @@ class POTManager(QObject):
             worker = self._worker
             self._worker = None
             self._mode = "idle"
+            if getattr(self, "_server_proc", None):
+                from chzzktube.infra.pot_server import kill_tree
+                kill_tree(self._server_proc)
+                self._server_proc = None
         if worker and worker.isRunning():
             worker.request_interruption()
             if not worker.wait(2000):

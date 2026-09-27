@@ -1,3 +1,45 @@
+### 2026-09-27 — v3.12.6 : 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화 (patch)
+
+#### 배경 및 주요 변경 사항
+- **연령제한 영상 풀포맷(Full Formats) 분석 및 해상도 수동 선택 복원**:
+  - YouTube 연령제한 영상(`age-restricted` / `needs_auth`) 분석 시, yt-dlp 순정 `web_creator` 클라이언트가 요구하는 GVS PO 토큰이 누락되어 360p(포맷 18) 1개로 다운그레이드되던 문제를 해결.
+  - `_apply_pot_opts`에서 yt-dlp 권장 규격에 맞춰 `web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`을 동시 주입하고, 온디맨드 서버 스폰을 연계하여 다운로드 전 분석 단계에서도 1080p, 720p 등 21개 풀포맷이 드롭다운과 콘솔에 온전히 노출되도록 개선.
+  - `_POTWorker._cleanup`에서 정상 성공 시 `_server_proc`를 즉시 강제 종료해 서버가 죽던 버그를 수리하고, `POTManager`가 프로세스 수명을 보존하도록 개편.
+- **TUI 콘솔 텍스트 및 컬럼 전면 화이트(#ffffff) 롤백**:
+  - 가독성을 저해하던 청록색/유색 텍스트를 제거하고, 시간, 구조선(`│`), 상태 태그(`OK`, `RUN`, `READY`, `DONE` 등), 본문 메시지 일체를 순수 화이트(#ffffff)로 롤백.
+  - 시스템 심각 오류(`FAIL`) 및 경고(`WARN`)만 레드/옐로로 유지하여 시각적 안정감 확립.
+- **`No suitable extractor found for URL` 원천 결함 수리**:
+  - `pylib_bootstrap.py`의 `del sys.modules[mod_name]`이 기동 후 재호출되어 `yt_dlp` 모듈 캐시를 파괴하고 추출기 목록(`_ies`)을 증발시키던 치명적 결함을 원천 제거.
+  - `po_client.py`의 `extract_video_id` 정규식에 누락되었던 `/live/` 경로 보정 및 채널/플레이리스트 탭 라우팅(`/@handle/featured` 등) 완벽 지원.
+- **미디어 간 시각적 분리선(`add_concise_task_separator`) 확립**:
+  - 연속 분석 시에도 미디어 전환마다 빈 줄 1개 분리를 보장하고, 단일 작업 내에서는 불필요한 개행을 배제.
+  - 모의 객체 및 예외 상황에 대비하여 `hasattr` 기반 안전 호출 가드 적용.
+- **불필요한 PO 토큰 로깅 억제 및 실무 표준 메타데이터 출력**:
+  - 치지직 링크 분석 시 불필요하게 출력되던 `POT` 상태 태그 및 `[-]` 로그를 전면 억제하고, 유튜브 성인인증/멤버십 등 의미 있는 게이트 상태(`[needs_auth]`)만 표출.
+  - 채널명 프리픽스(`[채널명] · [제목]`) 및 실무 표준 풀포맷 정보(`[1080p60] · 860k · [AV1] (av01.0.09M.08) · [OPUS]`) 조판 확립.
+- **`sync_mirrors.py` 미러 생성기 77개 전체 모듈 누락 방지 최신화**:
+  - `yt_dlp_binary.py` 오타 수정, 누락되었던 서브패키지 `__init__` 모듈 전수 등록 및 고유 미러 파일명 매핑 보강.
+
+#### 모듈 변경
+| 모듈 | 변경 |
+|------|------|
+| `core/config.py`, `pyproject.toml`, `README.md` | 버전 `v3.12.6` 갱신 |
+| `core/client_opts.py` | `_apply_pot_opts` 온디맨드 스폰 및 다중 클라이언트(web/web_creator) PO 토큰 공급 |
+| `control/pot_manager.py` | `_POTWorker._cleanup` 서버 프로세스 보존 및 `POTManager` 수명주기 관리 수리 |
+| `ui/log_console.py` | 구조선, 상태 태그, 본문 일체 화이트 롤백 및 작업 구분선 지원 |
+| `ui/main_window.py` | 임시 가드 제거 후 순정 풀포맷 요약 출력, `add_concise_task_separator` 안전 가드 |
+| `infra/pylib_bootstrap.py` | `del sys.modules` 모듈 캐시 파괴 버그 제거 |
+| `infra/po_client.py` | `extract_video_id`에 `/live/` 정규식 추가 |
+| `sync_mirrors.py` | 77개 모듈 전수 등록 및 패키지 init 충돌 방지 매핑 최신화 |
+| `tests/test_analyze_state.py` | `_FakeConsole` 및 `_FakeMain`에 `add_concise_task_separator` 스텁 추가 |
+
+#### 검증
+- `uv run pytest tests/` -> 400 passed, 3 skipped, 0 failed in 9.96s (100% Green)
+- GUI 실기 검증(`verify_age_gui.py`): 연령제한 영상 21개 풀포맷 수급 및 `[1080p60]...` 정상 로그 확인 (`captures/age_full_format_verified.png`)
+- `uv run python sync_mirrors.py` -> 77개 미러 전체 동기화 완료
+
+---
+
 ### 2026-09-27 — v3.12.5 : TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거·테스트 스위트 전수조사 정비 (patch)
 
 #### 배경 (TUI 인터랙티브 개편 및 렌더링 최적화 SPEC-2026-UI-002)

@@ -73,6 +73,7 @@ class CustomComboBox(QComboBox):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setFont(theme.get_tui_font(10))
 
     def addItem(self, text, userData=None, icon=None):
         if icon is not None:
@@ -93,6 +94,7 @@ class ExitConfirmDialog(QDialog):
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
 
         vbox = QVBoxLayout(self)
         vbox.setSpacing(14)
@@ -130,6 +132,7 @@ class DepsProvisioningDialog(QDialog):
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
 
         vbox = QVBoxLayout(self)
         vbox.setSpacing(14)
@@ -173,6 +176,7 @@ class CookieSelectDialog(QDialog):
         self.setWindowTitle("Load cookies…")
         self.setFixedSize(320, 220)  # [수정] 300x380 -> 320x220 컴팩트화
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)
@@ -321,6 +325,7 @@ class TuiNoticeDialog(QDialog):
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
 
         vbox = QVBoxLayout(self)
         vbox.setSpacing(14)
@@ -356,12 +361,14 @@ class CookieViewerDialog(QDialog):
         self.setWindowTitle(title_text)
         self.setFixedSize(650, 480)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(10)
 
         self.te_content = QTextEdit(self)
         self.te_content.setReadOnly(True)
+        self.te_content.setFont(theme.get_tui_font(10))
         # [수정] 자동 줄바꿈 차단 및 8칸 탭 스톱 설정으로 TSV 컬럼 정렬 유지
         self.te_content.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         font_metrics = self.te_content.fontMetrics()
@@ -401,6 +408,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Settings")
         self.setFixedSize(660, 680)
         self.setStyleSheet(theme.TUI_STYLE)
+        self.setFont(theme.get_tui_font(10))
 
         self.init_ui()
         self.load_settings()
@@ -861,10 +869,12 @@ class VerboseLogWindow(QDialog):
         self.setWindowTitle("Full Log (F12)")
         self.resize(760, 480)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
+        self.setFont(theme.get_tui_font(10))
 
         self.te = QTextEdit(self)
         self.te.setReadOnly(True)
         self.te.setStyleSheet(theme.TE_CONTENT_QSS)
+        self.te.setFont(theme.get_tui_font(10))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
@@ -874,10 +884,12 @@ class VerboseLogWindow(QDialog):
         btn_row = QHBoxLayout()
         self.lbl_info = QLabel("")
         self.lbl_info.setStyleSheet("color: #888888; font-size: 11px;")
+        self.lbl_info.setFont(theme.get_tui_font(10))
         btn_close = QPushButton("[ Close: Esc ]")
         btn_close.setProperty("class", "tui-tag")
         btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_close.setStyleSheet(theme.TUI_STYLE)
+        btn_close.setFont(theme.get_tui_font(10))
         btn_close.clicked.connect(self.close)
 
         btn_row.addWidget(self.lbl_info)

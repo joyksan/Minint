@@ -161,19 +161,32 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
     제거하고, 앱이 bgutil HTTP 서버에 POST /get_pot를 직접 호출해
     `youtube:po_token=CLIENT.gvs+TOKEN` 형태로 명시 전달한다.
     - 플러그인 제거 → 토큰 생성이 블랙박스가 아니라 앱이 완전히 제어
-    - 서버 미기동/오류 시 None → PO 없이 진행 (플러그인 실패와 달리 조용)
-    - player_client가 이미 설정돼 있으면 병합 (덮어쓰지 않음)
+    - 서버 미기동 시 기존 빌드가 있으면 즉시 온디맨드 스폰하여 연령제한 풀포맷 확보
+    - 연령제한(web_creator) 및 일반(web/web_embedded) 클라이언트 모두에 GVS 토큰 공급
     - [결함 2 수리] visitorData 함께 주입 → 세션 바인딩 유지
     """
     if not video_id:
         return opts
-    from chzzktube.infra.po_client import fetch_po_token
+    from chzzktube.infra.po_client import fetch_po_token, probe_server
+    # 서버 미기동 시 빌드 산출물이 있으면 온디맨드 스폰
+    state, _ = probe_server()
+    if state != "ok":
+        try:
+            from chzzktube.infra.pot_server import built_server_js, _spawn_existing
+            if built_server_js():
+                _spawn_existing()
+        except Exception:
+            pass
+
     token, visitor_data = fetch_po_token(video_id)
     if not token:
         return opts
     ea = opts.setdefault("extractor_args", {}).setdefault("youtube", {})
-    # po_token은 list[str] — 기존 값 유지하며 gvs 컨텍스트만 추가
-    ea.setdefault("po_token", []).append(f"{client}.gvs+{token}")
+    # po_token은 list[str] — web, web_creator, web_embedded 다중 클라이언트 지원
+    targets = {client, "web", "web_creator"}
+    for c in targets:
+        ea.setdefault("po_token", []).append(f"{c}.gvs+{token}")
+        ea.setdefault("po_token", []).append(f"{c}+{token}")
     # [결함 2 수리] visitor_data 주입 — 세션 바인딩으로 403 방지
     if visitor_data:
         ea.setdefault("visitor_data", []).append(visitor_data)

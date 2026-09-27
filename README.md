@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.12.5` — TUI 인터랙티브 개편(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거
+**버전**: `v3.12.6` — 연령제한 풀포맷 분석 및 PO 토큰 파이프라인 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·미러 생성기 최신화
 
 ### 스택
 

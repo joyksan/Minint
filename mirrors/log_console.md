@@ -24,6 +24,7 @@ from chzzktube.ui.theme import (
     LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
+    get_tui_font,
 )
 
 
@@ -48,14 +49,7 @@ class ConciseLogConsole:
         self.te.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
-        cfont = QFont("Cascadia Mono", 10)
-        cfont.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
-        cfont.setStyleStrategy(
-            QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
-        )
-        cfont.setWeight(QFont.Weight.Medium)
-        cfont.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
-        self.te.setFont(cfont)
+        self.te.setFont(get_tui_font(10))
         # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀐 때만 재계산
         self._budget_key = None
         # [리플로우 대비] 원본 로그 버퍼 — msg는 잘리지 않은 전체를 보관하고,
@@ -243,11 +237,27 @@ class ConciseLogConsole:
         self.reflow()
 
     def add_task_separator(self):
-        """하나의 다운로드 작업이 완전히 종료되었을 때만 1줄 여백 추가.
+        """하나의 독립된 작업(기동, 다운로드 배치 등)이 완료되었을 때 작업 간 1줄 여백 추가.
 
-        삽입한 빈 블록은 다음 append of _strip_tail_padding에서 걷히지 않게
-        _pending_blank로 보증한다 — '완료 로그 다음 한 칸 띄우기'.
+        - 버퍼가 비어있으면(문서 시작 전) 무시.
+        - 이미 마지막 버퍼 항목이 구분자이면 중복 추가 무시(Idempotent).
+        - 버퍼에 구분자를 보존하여 reflow 시에도 여백이 유지되도록 한다.
         """
+        if not self._buffer:
+            return
+        if self._buffer and self._buffer[-1].get("is_separator"):
+            return
+        
+        self._buffer.append({
+            "msg": "",
+            "is_status": False,
+            "is_error": False,
+            "fg_color": None,
+            "no_wrap": True,
+            "component_id": None,
+            "is_progress": False,
+            "is_separator": True,
+        })
         doc = self.te.document()
         if not doc.isEmpty():
             self._strip_tail_padding()
@@ -376,12 +386,14 @@ class ConciseLogConsole:
         self._pending_blank = False
         self._just_removed_status = False
 
-        # 상태 로그 연속 그룹의 마지막만, 진행률 라인은 모두 렌더링 대상으로 추려낸다
         entries = []
         i = 0
         while i < len(buf):
             e = buf[i]
-            if e.get("is_status"):
+            if e.get("is_separator"):
+                entries.append(e)
+                i += 1
+            elif e.get("is_status"):
                 j = i
                 while j + 1 < len(buf) and buf[j + 1].get("is_status"):
                     j += 1
@@ -401,6 +413,8 @@ class ConciseLogConsole:
         for idx, e in enumerate(entries):
             if idx > 0 or not doc.isEmpty():
                 cursor.insertBlock()
+            if e.get("is_separator"):
+                continue
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
                 e.get("no_wrap", False),
@@ -635,7 +649,7 @@ def _line_segments(line, is_error, is_status=False):
     if line.startswith(("[+]", "[~]")):
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("✔ "):
-        return [(line, LOG_COLOR_SUCCESS)]
+        return [(line, LOG_COLOR_VALUE)]
     if line[:2] in (" ├", " └"):
         head, sep, tail = line.partition(": ")
         if sep:
@@ -648,26 +662,13 @@ def _line_segments(line, is_error, is_status=False):
 
 
 def _log_line_segments(line):
-    """컬럼 로그 라인의 색상 — STATUS 기반 단색/세그먼트 분기 (SPEC-2026-UI-002)."""
+    """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지)."""
     if " │ FAIL " in line or " │ FAIL│" in line or line.rstrip().endswith(" │ FAIL"):
-        status_color = LOG_COLOR_ERROR
-    elif " │ WARN " in line or line.rstrip().endswith(" │ WARN") or " │ ABORT" in line:
-        status_color = LOG_COLOR_WARN
-    elif " │ DONE " in line or " │ OK   " in line or " │ END  " in line or " │ READY" in line or "✔ " in line:
-        status_color = LOG_COLOR_SUCCESS
-    elif " │ FETCH" in line:
-        status_color = LOG_COLOR_FETCH
-    elif " │ QUEUE" in line or " │ SKIP " in line:
-        status_color = LOG_COLOR_QUEUE
-    elif " │ RUN  " in line:
-        status_color = LOG_COLOR_ACCENT
-    elif " │ CHECK" in line:
-        status_color = LOG_COLOR_ACCENT
-    elif " │ PLAN " in line:
-        status_color = "#9CDCFE"
-    else:
-        status_color = LOG_COLOR_INFO
+        return [(line, LOG_COLOR_ERROR)]
+    if " │ WARN " in line or line.rstrip().endswith(" │ WARN") or " │ ABORT" in line:
+        return [(line, LOG_COLOR_WARN)]
 
     if any(g in line for g in ("━", "╸", "┈")):
-        return _parse_progress_bar_segments(line, status_color)
-    return [(line, status_color)]
+        return _parse_progress_bar_segments(line, LOG_COLOR_VALUE)
+    return [(line, LOG_COLOR_VALUE)]
+

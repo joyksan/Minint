@@ -226,11 +226,12 @@ class Executor:
             return f"{bar}    0% ·  waiting"
 
         speed_padded = f"{speed:>10}" if speed else ""
+        nm_padded = f"{nm:>14}" if nm else ""
         details = []
         if speed_padded:
             details.append(speed_padded)
-        if nm:
-            details.append(nm)
+        if nm_padded:
+            details.append(nm_padded)
         if msg:
             details.append(msg)
 

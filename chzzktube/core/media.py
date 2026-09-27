@@ -108,12 +108,16 @@ _CODEC_SHORT_NAMES = [
 ]
 
 def codec_detail(codec):
-    """코덱 상세 문자열('mp4a.40.2', 'avc1.64002A') — 없으면 빈 값."""
+    """코덱 상세 문자열('mp4a.40.2', 'avc1.640028') — 없으면 빈 값."""
     c = str(codec or "").strip()
-    if not c or c.lower() == "none":
+    if not c or c.lower() in ("none", "?"):
         return ""
-    if short_codec(c) == c.upper():
-        return ""  # 'AAC' 등 총칭 — 상세 없음
+    s = short_codec(c)
+    # 총칭 이름과 동일하거나 구두점만 다른 경우 (예: 'H.264' == 'H264', 'AAC' == 'AAC')
+    norm_c = re.sub(r"[-._\s]", "", c).lower()
+    norm_s = re.sub(r"[-._\s]", "", s).lower()
+    if norm_c == norm_s:
+        return ""
     return c
 
 def audio_flat(acodec):
@@ -127,6 +131,76 @@ def audio_spec(acodec):
     s = short_codec(acodec)
     d = codec_detail(acodec)
     return f"{s} ({d})" if d else s
+
+def format_codec_spec(codec: str) -> str:
+    """코덱의 약어와 상세명을 실무 표준으로 결합 (예: '[H264] (avc1.640028)' 또는 '[OPUS]')."""
+    c = str(codec or "").strip()
+    if not c or c.lower() in ("none", "?"):
+        return ""
+    s = short_codec(c)
+    d = codec_detail(c)
+    return f"[{s}] ({d})" if d else f"[{s}]"
+
+def format_stream_summary(v_list: list, a_list: list) -> str:
+    """비디오/오디오 스트림 목록에서 최상위 포맷의 실무 표준 요약 문자열 생성.
+
+    포맷 예시:
+    '[1080p60] · 6.3M · [H264] (avc1.640028) · [AAC-LC] (mp4a.40.2)'
+    오디오 전용:
+    '128k · [OPUS]'
+    """
+    top_v = v_list[0] if v_list else None
+    top_a = a_list[0] if a_list else None
+
+    if not top_v and not top_a:
+        return ""
+
+    parts = []
+
+    # 1. 해상도 및 FPS
+    height = int(top_v.get("height") or 0) if top_v else 0
+    fps = top_v.get("fps") if top_v else 0
+    try:
+        fps_val = int(round(float(fps or 0)))
+    except (ValueError, TypeError):
+        fps_val = 0
+
+    if height:
+        res_str = f"{height}p{fps_val}" if fps_val > 0 else f"{height}p"
+        parts.append(f"[{res_str}]")
+
+    # 2. 비트레이트 (v_br + a_br 또는 단일 tbr/bitrate)
+    v_br = 0
+    if top_v:
+        v_br = int(top_v.get("tbr") or top_v.get("bitrate") or 0)
+    a_br = 0
+    if top_a:
+        a_br = int(top_a.get("abr") or top_a.get("tbr") or top_a.get("bitrate") or 0)
+
+    total_br = v_br + a_br
+    if total_br > 0:
+        parts.append(_format_bitrate(total_br))
+
+    # 3. 비디오 코덱
+    if top_v:
+        vcodec = top_v.get("vcodec")
+        v_spec = format_codec_spec(vcodec)
+        if v_spec:
+            parts.append(v_spec)
+
+    # 4. 오디오 코덱
+    acodec = None
+    if top_a and str(top_a.get("acodec") or "").lower() not in ("none", ""):
+        acodec = top_a.get("acodec")
+    elif top_v and str(top_v.get("acodec") or "").lower() not in ("none", ""):
+        acodec = top_v.get("acodec")
+
+    if acodec:
+        a_spec = format_codec_spec(acodec)
+        if a_spec:
+            parts.append(a_spec)
+
+    return " · ".join(parts)
 
 def short_codec(codec):
     raw = str(codec or "")

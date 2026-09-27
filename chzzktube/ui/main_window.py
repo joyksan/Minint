@@ -38,10 +38,14 @@ from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
 from chzzktube.core import config, log_emitter, log_history, raw_log
-from chzzktube.core.dl_platform import _dl_platform, _short_platform
+from chzzktube.core.dl_platform import (
+    _dl_platform,
+    _short_platform,
+    detect_log_content_kind,
+)
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.log_event import LogEvent
-from chzzktube.core.media import short_codec
+from chzzktube.core.media import format_stream_summary, short_codec
 from chzzktube.core.utils import _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
@@ -546,6 +550,18 @@ class MainWindow(QMainWindow):
         """설정 로드 (기본값 + 기존 설정 병합). 상세 로직은 config 모듈에 위임."""
         return config.load_config()
 
+    def center_on_screen(self):
+        """가상 모니터 또는 창 위치 고정 문제를 방지하기 위해 화면 정중앙에 배치."""
+        screen = QApplication.primaryScreen()
+        if screen:
+            geo = screen.availableGeometry()
+            w = max(self.width(), 800)
+            h = max(self.height(), 680)
+            self.resize(w, h)
+            x = geo.x() + (geo.width() - w) // 2
+            y = geo.y() + (geo.height() - h) // 2
+            self.move(x, y)
+
     def init_ui(self):
         """[4단계] Blank Slate — setup_ui()로 위임."""
         self.setup_ui()
@@ -560,6 +576,7 @@ class MainWindow(QMainWindow):
         └── [10:54:14] DEPS  │ OK  │ ...        ← console (stretch=1)
         """
         # ── 중앙 위젯 / 메인 레이아웃 (flat, no master wrapper) ──
+        self.setFont(theme.get_tui_font(10))
         main_widget = QWidget()
         self.setCentralWidget(main_widget)
         main_layout = QVBoxLayout(main_widget)
@@ -569,6 +586,7 @@ class MainWindow(QMainWindow):
         # ── 헬퍼: tui-tag 클래스 버튼 ──
         def _tui_tag(text, tooltip, slot):
             b = QPushButton(text)
+            b.setFont(theme.get_tui_font(10))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(slot)
             b.setToolTip(tooltip)
@@ -580,6 +598,7 @@ class MainWindow(QMainWindow):
         # ── 헬퍼: 힌트 버튼 사이 딤 '·' 구분자 ──
         def _tui_sep():
             sep = QLabel("·")
+            sep.setFont(theme.get_tui_font(10, QFont.Weight.Bold))
             sep.setStyleSheet(
                 "color: #555555; border: none; background: transparent; padding: 0px 2px; font-weight: bold;"
             )
@@ -608,6 +627,7 @@ class MainWindow(QMainWindow):
         hlay.setSpacing(6)
 
         self.path_label = QLabel()
+        self.path_label.setFont(theme.get_tui_font(10))
         self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.path_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self._update_path_label()
@@ -656,11 +676,13 @@ class MainWindow(QMainWindow):
 
         # 프롬프트 `>` 기호 — 콘솔 출력처럼 보이게
         self.prompt_label = QLabel(">")
+        self.prompt_label.setFont(theme.get_tui_font(10, QFont.Weight.Bold))
         self.prompt_label.setStyleSheet(
-            "color: #4ec9b0;font-weight: bold; border: none; background: transparent; padding: 0px;")
+            "color: #ffffff;font-weight: bold; border: none; background: transparent; padding: 0px;")
         ilay.addWidget(self.prompt_label)
 
         self.url_input = QLineEdit()
+        self.url_input.setFont(theme.get_tui_font(10))
         self.url_input.setObjectName("url_input")
         self.url_input.setPlaceholderText("URL, playlist, or channel URL...")
         self.url_input.setClearButtonEnabled(False)
@@ -761,6 +783,7 @@ class MainWindow(QMainWindow):
             )
 
     def _esc_action(self):
+        self._auto_download_after_analyze = False
         state = self.get_current_app_state()
         if state == "RUNNING":
             self.abort_download()
@@ -786,7 +809,7 @@ class MainWindow(QMainWindow):
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
         self.path_label.setText(
-            f"<span style='color:#4ec9b0; font-weight:bold;'>Path</span> {path}"
+            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {path}"
         )
 
     def change_folder(self):
@@ -828,12 +851,14 @@ class MainWindow(QMainWindow):
         text = self.url_input.text().strip()
 
         if not text:
+            self._auto_download_after_analyze = False
             self._last_input_len = 0
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
             self.console.clear_status_line()
             self._discard_analysis_result()
+            self.update_ui_state()
             return
 
         prev_len = getattr(self, "_last_input_len", 0)
@@ -849,9 +874,16 @@ class MainWindow(QMainWindow):
 
     def _ensure_pot_for_info(self, info):
         info = info or {}
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        if platform_tag != "YT" or (getattr(self, "extracted_data", {}) or {}).get("is_playlist"):
+            return
         needs_pot = _needs_pot(info)
         age_limit = info.get("age_limit") or 0
         availability = info.get("availability") or ""
+
+        # 의미 있는 게이트나 가용성 상태가 없는 일반 영상은 콘솔 로깅 억제
+        if not needs_pot and not availability and not age_limit:
+            return
 
         event = LogEvent(
             stage="POT",
@@ -897,14 +929,33 @@ class MainWindow(QMainWindow):
             return False
         return True
 
+    def _platform_of_url(self, url: str | None = None) -> str:
+        if url is None:
+            url = self.url_input.text().strip()
+        if not url:
+            return ""
+        from chzzktube.core.dl_platform import _dl_platform, _short_platform
+        u = url.split()[0].lower() if url else ""
+        if "chzzk.naver.com" in u:
+            return "CHZ"
+        if "youtube.com" in u or "youtu.be" in u:
+            return "YT"
+        p = _dl_platform(url)
+        return _short_platform(p)
+
     def run_analysis(self):
         url = self.url_input.text().strip()
         if not url:
             return
         if not self._preflight_deps_check():
             return
+        kind = detect_log_content_kind(url)
         self.append_concise_log(
-            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing..."),
+            log_emitter.emit_event(
+                "ANAL", "RUN",
+                self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
+                log_emitter.analysis_start_msg(kind),
+            ),
             is_status=True,
             is_error=False,
         )
@@ -923,8 +974,9 @@ class MainWindow(QMainWindow):
         v_list = data.get("v_list", [])
         a_list = data.get("a_list", [])
         uploader = (
-            info.get("uploader")
-            or info.get("channel")
+            info.get("channel_name")
+            or info.get("uploader")
+            or (info.get("channel") if isinstance(info.get("channel"), str) else (info.get("channel") or {}).get("channelName"))
             or info.get("uploader_id")
             or info.get("creator")
             or ""
@@ -932,21 +984,27 @@ class MainWindow(QMainWindow):
         title = info.get("title") or data.get("title") or ""
 
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 정갈 명세:
-        #   1) RUN  complete 라인            — analyzing complete!
-        #   2) OK   제목 · 채널              — [제목] · [채널명]
-        #   3) OK   가용성(public/member 등) — POT 스코프
-        #   4) OK   대표 포맷(코덱)          — streams isolated
+        #   1) RUN  complete 라인            — analyzing {kind} complete!
+        #   2) OK   채널 · 제목              — [채널명] · 제목
+        #   3) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
+        #   4) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
         availability = str(info.get("availability") or "").strip() or "-"
-        platform_tag = self._platform_of_url()
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        kind = detect_log_content_kind(self.base_anim_url or "", info)
         raw_log.raw(
             "anal",
             LogEvent(
                 stage="ANAL", status="RUN", scope=platform_tag,
-                msg=log_emitter.analysis_done_msg(), is_status=True, is_error=False,
+                msg=log_emitter.analysis_done_msg(kind), is_status=True, is_error=False,
             ),
             to_tui=True,
         )
-        meta_msg = f"[{title}] · {uploader}" if (title and uploader) else (title or uploader or "unknown")
+        if data.get("is_playlist"):
+            count = data.get("count", 0)
+            count_str = f" ({count} videos)" if count else ""
+            meta_msg = f"[{uploader}] · {title}{count_str}" if uploader else f"[{title}]{count_str}"
+        else:
+            meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "unknown")
         raw_log.raw(
             "anal",
             LogEvent(
@@ -955,28 +1013,30 @@ class MainWindow(QMainWindow):
             ),
             to_tui=True,
         )
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL", status="OK", scope="POT",
-                msg=f"[{availability}]", is_error=False,
-            ),
-            to_tui=True,
-        )
+        if platform_tag == "YT" and not data.get("is_playlist") and availability not in ("", "-"):
+            raw_log.raw(
+                "anal",
+                LogEvent(
+                    stage="ANAL", status="OK", scope="POT",
+                    msg=f"[{availability}]", is_error=False,
+                ),
+                to_tui=True,
+            )
 
         self._analysis_block_active = True
         self._analysis_block_count = self.console.last_status_block_count
         self._analysis_last_line = self.console.last_content_block_text()
 
         self._emit_format_logs(v_list, a_list, platform_tag)
+        if hasattr(self, "add_concise_task_separator"):
+            self.add_concise_task_separator()
 
     def _emit_format_logs(self, v_list, a_list, platform_tag):
-        # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 4행 명세의 4번째 행 —
-        # 비디오/오디오 대표 코덱을 지시서 형식([codec] · [codec])으로 1줄 발행.
-        v_seen = list(dict.fromkeys(short_codec(f.get("vcodec")) for f in v_list if f.get("vcodec")))
-        a_seen = list(dict.fromkeys(short_codec(f.get("acodec")) for f in a_list if f.get("acodec")))
-        parts = [f"[{c}]" for c in v_seen[:1] + a_seen[:1] if c]
-        if not parts:
+        # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 실무 표준 포맷 명세:
+        # 해상도, 프레임레이트, 비트레이트, 상세 코덱을 포함한 1줄 발행.
+        # 예: [1080p60] · 6.3M · [H264] (avc1.640028) · [AAC-LC] (mp4a.40.2)
+        summary = format_stream_summary(v_list, a_list)
+        if not summary:
             return
         raw_log.raw(
             "anal",
@@ -984,7 +1044,7 @@ class MainWindow(QMainWindow):
                 stage="ANAL",
                 status="OK",
                 scope=platform_tag,
-                msg=" · ".join(parts),
+                msg=summary,
             ),
             to_tui=True,
         )
@@ -1120,6 +1180,8 @@ class MainWindow(QMainWindow):
     def _on_startup_unlocked(self):
         self._startup_completed = True
         self.update_ui_state()
+        if hasattr(self, "add_concise_task_separator"):
+            self.add_concise_task_separator()
 
     def _ensure_gate_state(self):
         """[Task 4-2] GateState 보장 — 기존 테스트 대역(SimpleNamespace)이
@@ -1220,7 +1282,8 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         self.append_concise_log(
             log_emitter.emit_event(
-                "ANAL", "FAIL", self._platform_of_url(),
+                "ANAL", "FAIL",
+                self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",
                 f"analysis timeout ({ANALYSIS_TIMEOUT_SEC:.0f}s) - no progress",
             ),
             True,
@@ -1291,8 +1354,12 @@ class MainWindow(QMainWindow):
             return
         self.stop_analysis_anim()
         self.update_ui_state()
+        if getattr(self, "_auto_download_after_analyze", False):
+            self._auto_download_after_analyze = False
+            self.toggle_download()
 
     def on_analyze_error(self, err_msg):
+        self._auto_download_after_analyze = False
         if self._is_stale_analyze_signal():
             return
         self._disarm_analysis_watchdog()
@@ -1306,11 +1373,14 @@ class MainWindow(QMainWindow):
             self.ctrl._set_picking(False)
         self.stop_analysis_anim(ok=False)
         self.update_ui_state()
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         self.append_concise_log(
-            log_emitter.emit_event("ANAL", "FAIL", "-", err_msg),
-            True,
+            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err_msg),
+            False,
             True,
         )
+        if hasattr(self, "add_concise_task_separator"):
+            self.add_concise_task_separator()
         # [쿠키 팝업 인터락 v3.8.0] 멤버십/연령제한 감지 시 쿠키 선택창 자동 표시
         low = (err_msg or "").lower()
         if (
@@ -1368,7 +1438,7 @@ class MainWindow(QMainWindow):
 
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == "IDLE")
-        self.btn_settings.setEnabled(state in ("IDLE", "RUNNING"))
+        self.btn_settings.setEnabled(state != "STARTUP")
         self.btn_txt.setEnabled(state == "IDLE")
 
         if state == "STARTUP":
@@ -1387,6 +1457,13 @@ class MainWindow(QMainWindow):
         if state == "IDLE":
             self.btn_enter.setEnabled(True)
             self.btn_enter.setText("↵ Start")
+        elif state == "ANALYZING":
+            has_text = bool(self.url_input.text().strip())
+            self.btn_enter.setEnabled(has_text)
+            if getattr(self, "_auto_download_after_analyze", False):
+                self.btn_enter.setText("↵ Queued")
+            else:
+                self.btn_enter.setText("↵ Start")
         elif state == "PICKING":
             self.btn_enter.setEnabled(True)
             self.btn_enter.setText("↵ Select")
@@ -1402,6 +1479,9 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if not getattr(self, "_centered_once", False):
+            self._centered_once = True
+            self.center_on_screen()
         if hasattr(self, "console"):
             self.console.on_resize()
 
@@ -1536,6 +1616,15 @@ class MainWindow(QMainWindow):
         if state == "PICKING":
             self._submit_pick()
             return
+        if state == "ANALYZING":
+            self._auto_download_after_analyze = True
+            self.update_ui_state()
+            self.append_concise_log(
+                log_emitter.emit_event("DL", "RUN", "MAIN", "start queued — downloading after analysis"),
+                is_status=True,
+                is_error=False,
+            )
+            return
         if state != "IDLE":
             return
 
@@ -1600,8 +1689,13 @@ class MainWindow(QMainWindow):
             )
             return
         self.ctrl.begin_download()
+        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
         self.append_concise_log(
-            log_emitter.emit_event("DL", "RUN", "YT", "downloading..."),
+            log_emitter.emit_event(
+                "DL", "RUN",
+                self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
+                "downloading...",
+            ),
             is_status=True,
             is_error=False,
         )
@@ -1730,7 +1824,8 @@ class MainWindow(QMainWindow):
             )
 
     def add_concise_task_separator(self):
-        self.console.add_task_separator()
+        if hasattr(self, "console") and hasattr(self.console, "add_task_separator"):
+            self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
         self.ctrl.on_download_finished(success_count, fail_count)
@@ -1750,7 +1845,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     try:
-        _pylib = _bootstrap()
+        _pylib = _bootstrap(clear_caches=False)
     except (OSError, ImportError):
         _pylib = ""
 
@@ -1772,15 +1867,7 @@ def main() -> int:
         QFontDatabase.addApplicationFont(font_path)
 
     # [VSCode식 폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, Medium 가중치 (SPEC-2026-UI-002)
-    font = QFont("Cascadia Mono", 10)
-    font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
-    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
-    font.setStyleStrategy(
-        QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
-    )
-    font.setWeight(QFont.Weight.Medium)
-    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
-
+    font = theme.get_tui_font(10)
     app.setFont(font)
 
     try:
@@ -1802,6 +1889,7 @@ def main() -> int:
         pass
 
     win = MainWindow()
+    win.center_on_screen()
     win.show()
 
     # Qt-Pilot 수신 대기 시작

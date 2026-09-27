@@ -99,6 +99,12 @@ def analyze_chzzk_clip_api(target_url):
     try:
         data = _get_json_with_auth_check(play_info_url, headers)
         cnt = data.get("content", {})
+        if not channel_name:
+            owner = cnt.get("ownerChannel") or {}
+            channel_name = owner.get("channelName") or cnt.get("channelName")
+        if not clip_title or clip_title == clip_id:
+            if cnt.get("contentTitle"):
+                clip_title = cnt.get("contentTitle")
         in_key, video_id = cnt.get("inKey"), cnt.get("videoId")
 
         if in_key and video_id:

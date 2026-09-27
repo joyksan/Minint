@@ -28,6 +28,7 @@ Untitled
 # 런타임 산출물 (사용자 설정/로그)
 dl_config.json
 logs/
+captures/
 
 # 디버그/덤프 산출물 (수동 정리된 잔재 재유입 방지)
 *.exit

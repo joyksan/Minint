@@ -58,7 +58,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     try:
         # VOD는 플랫폼 태그로 분기 (CHZZK vs YouTube)
         if item.kind == ContentKind.VOD:
-            if item.platform_tag == "chzzk":
+            if str(item.platform_tag).upper() in ("CHZ", "CHZZK"):
                 return _download_chzzk(ctx, item.url, "vod")
             else:
                 return _download_vod(ctx, item.url)
