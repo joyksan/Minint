@@ -1864,9 +1864,10 @@ def main() -> int:
 
     font_path = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
     if os.path.exists(font_path):
+        # 전 OS 공통 — Cascadia Mono 통일. macOS도 번들 폰트로 Core Text가 그린다.
         QFontDatabase.addApplicationFont(font_path)
 
-    # [VSCode식 폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, Medium 가중치 (SPEC-2026-UI-002)
+    # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
 
