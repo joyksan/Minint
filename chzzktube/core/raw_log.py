@@ -93,18 +93,26 @@ class _RawDispatcher:
                 self._queue.task_done()
 
     def _dispatch(self, event: LogEvent, to_tui: bool) -> None:
+        # [F12 = 원문 창고 — v3.12.7] 진행률 하트비트는 TUI 전용이다.
+        # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
+        # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
+        # 진행률은 TUI에서 component_id로 제자리 갱신되므로 F12에서 잃는 정보는 없다.
+        to_f12 = not getattr(event, "is_progress", False)
+
         try:
             from chzzktube.core import log_history
-            log_history.log(
-                f"[{getattr(event, 'tag', 'raw')}] {event.msg}",
-                level="ERROR" if event.is_error else "INFO",
-            )
+            if to_f12:
+                log_history.log(
+                    f"[{getattr(event, 'tag', 'raw')}] {event.msg}",
+                    level="ERROR" if event.is_error else "INFO",
+                )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
             pass
 
         with self._lock:
-            self._full_events.append(event)
-            full_subs = tuple(self._full_subs)
+            if to_f12:
+                self._full_events.append(event)
+            full_subs = tuple(self._full_subs) if to_f12 else ()
             concise_subs = tuple(self._concise_subs) if to_tui else ()
 
         for fn in full_subs:

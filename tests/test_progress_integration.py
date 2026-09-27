@@ -48,16 +48,45 @@ def full_collector():
             if collector in raw_log._dispatcher._full_subs:
                 raw_log._dispatcher._full_subs.remove(collector)
         raw_log.flush(timeout=0.5)
-def test_raw_log_preserves_component_id_and_is_progress(concise_collector):
-    evs = concise_collector
+def test_raw_log_excludes_progress_from_f12(concise_collector, full_collector):
+    """[v3.12.7 계약 변경] 진행률은 TUI 전용 — F12(원문 창고)에는 없다.
+
+    [배경] 이전 계약은 "F12에도 진행 틱이 쌓인다"였다. 하지만 F12의 존재 이유는
+    CLI/Network **원문**을 담는 것이지 0.15초 간격 바 갱신이 아니다.
+    병렬 수급 중엔 4개 컴포넌트 바가 섞여 어느 것인지 알 수 없어
+    오히려 판독을 가렸다. 진행률은 TUI에서 component_id로 제자리 갱신되므로
+    F12에서 잃는 정보는 없다.
+    """
+    concise, full = concise_collector, full_collector
     ev = LogEvent(stage="DEPS", status="RUN", scope="ffmpeg", msg="10%",
                   is_status=True, is_progress=True, component_id="deps_ffmpeg")
     raw_log.raw("deps", ev, is_status=True, is_progress=True,
                 to_tui=True, component_id="deps_ffmpeg")
     raw_log.flush(timeout=1.0)
-    assert evs[-1].component_id == "deps_ffmpeg"
-    assert evs[-1].is_progress is True
-    assert evs[-1].is_status is True
+
+    # TUI에는 전달된다 (진행률의 원래 목적지)
+    assert concise[-1].component_id == "deps_ffmpeg"
+    assert concise[-1].is_progress is True
+    # F12에는 전달되지 않는다 (원문 창고 유지)
+    assert full == [], f"F12에 진행 틱이 올라왔다: {full}"
+
+
+def test_raw_log_keeps_non_progress_in_f12(concise_collector, full_collector):
+    """[v3.12.7] 반대로 is_progress=False(완료/실패)는 F12에 남는다.
+
+    "ytdlp installed" 같은 완료 라인은 F12 원문 이력의 일부다.
+    """
+    concise, full = concise_collector, full_collector
+    ev = LogEvent(stage="DEPS", status="OK", scope="ytdlp",
+                  msg="ytdlp installed", is_status=False, is_progress=False,
+                  component_id="deps_ytdlp")
+    raw_log.raw("deps", ev, to_tui=True, component_id="deps_ytdlp")
+    raw_log.flush(timeout=1.0)
+
+    assert full, "완료 라인이 F12에서 사라졌다 — 원문 이력 판손"
+    assert full[-1].msg == "ytdlp installed"
+    assert full[-1].is_progress is False
+
 
 
 def test_raw_log_normal_event_has_no_component(concise_collector):
@@ -134,8 +163,12 @@ def test_provisioning_manager_emits_component_id_on_progress():
     asyncio.run(mgr._on_progress("ffmpeg", 50, 100, 1024.0, 10.0))
     assert captured["kwargs"]["component_id"] == "deps_ffmpeg"
     assert captured["kwargs"]["is_progress"] is True
-def test_update_worker_passes_component_id_is_progress_to_raw_log(full_collector):
-    evs = full_collector
+def test_update_worker_passes_component_id_is_progress_to_raw_log(concise_collector):
+    """[v3.12.7] UpdateWorker가 진행 플래그를 TUI로 중계하는지 (F12 제외).
+
+    진행률은 TUI 전용이므로 concise 구독자로 검증한다.
+    """
+    evs = concise_collector
     from chzzktube.workers.update_worker import UpdateWorker
 
     worker = UpdateWorker.__new__(UpdateWorker)
@@ -175,7 +208,13 @@ def test_main_window_render_concise_finalizes_progress_line():
     assert appended == []
 
 
-def test_no_duplicate_f12_lines_for_progress_ticks():
+def test_no_progress_lines_in_f12_at_all():
+    """[v3.12.7 계약 변경] 진행 틱은 F12에 전혀 쌓이지 않는다.
+
+    이전 계약은 "F12에서 중복 없이 1줄"이었다. 이제는 아예 0줄이다 —
+    병렬 수급 중 4개 컴포넌트의 바가 섞여 판독을 가렸고, F12는 원문 창고
+    (CLI/Network)라는 목적이 더 강하기 때문이다.
+    """
     full = []
     fn = lambda ev, is_status: full.append(ev)
     raw_log.subscribe_full(fn)
@@ -186,7 +225,7 @@ def test_no_duplicate_f12_lines_for_progress_ticks():
                         is_status=True, is_progress=True, to_tui=True,
                         component_id="deps_ffmpeg")
         raw_log.flush(timeout=1.0)
-        assert full[-1].component_id == "deps_ffmpeg"
+        assert full == [], f"F12에 진행 틱이 {len(full)}줄 쌓였다"
     finally:
         with raw_log._dispatcher._lock:
             if fn in raw_log._dispatcher._full_subs:
@@ -248,8 +287,13 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     assert all(a[1] is True for a in win.appended)  # is_status 진행 틱
 
 
-def test_f12_full_history_keeps_every_tick():
-    """전량 보존은 dispatcher full_events ring이 담당 (버퍼 치환과 직교)."""
+def test_f12_full_history_excludes_progress_ticks():
+    """[v3.12.7 계약 변경] full_events ring도 진행 틱을 담지 않는다.
+
+    [변경 전] "전량 보존은 dispatcher full_events ring이 담당"이었다.
+    [변경 후] 진행 틱은 TUI 전용이므로 ring에도 들어가지 않는다.
+    원문(CLI/Network)만 담는다.
+    """
     from chzzktube.core import raw_log
     from chzzktube.core.log_emitter import emit_component
 
@@ -262,8 +306,12 @@ def test_f12_full_history_keeps_every_tick():
                         is_status=True, is_progress=True, to_tui=True,
                         component_id="deps_ffmpeg")
         raw_log.flush(timeout=1.0)
-        tails = [e.msg for e in seen if getattr(e, "component_id", None) == "deps_ffmpeg"][-4:]
-        assert tails == ["25% bar", "50% bar", "75% bar", "100% bar"]
+        progress_in_f12 = [
+            e for e in seen if getattr(e, "is_progress", False)
+        ]
+        assert progress_in_f12 == [], (
+            f"F12 구독자에 진행 틱이 {len(progress_in_f12)}건 전달됐다"
+        )
     finally:
         with raw_log._dispatcher._lock:
             if fn in raw_log._dispatcher._full_subs:

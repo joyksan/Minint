@@ -13,6 +13,34 @@ history = 전량 ⊇ F12(full) = 전량 ⊇ TUI(concise) = to_tui=True만
 - TUI 노출은 발행자의 `to_tui` 1비트가 유일한 기준이다.
 - 콘텐츠 정규식 기반 라우팅은 금지한다.
 
+### 1.1 예외: 진행률 하트비트는 TUI 전용 (v3.12.7)
+
+**`is_progress=True` 이벤트는 F12에 적재하지 않는다.** 위 "F12가 받지 않는 로그는
+존재하지 않는다"는 원칙에 대한 **명시적 예외**이며, 구현은
+`raw_log._dispatch()`의 `to_f12 = not event.is_progress` 한 곳에만 있다.
+
+**왜 예외인가**
+
+| | TUI | F12 |
+|---|---|---|
+| 목적 | 지금 진행 상황의 실시간 피드백 | CLI/Network **원문** 보관 |
+| 갱신 방식 | `component_id`로 제자리 덮어쓰기 | append-only 누적 |
+| 판독 | 컴포넌트당 1줄, 어느 것인지 명확 | 4개 바가 섞여 어느 것인지 불명 |
+
+의존성은 **병렬**로 내려받는다(`ParallelDownloader`, `max_concurrent=5`).
+0.15초 간격 하트비트가 F12에 쌓이면 `┈┈ 2% · 5.3MB/s` 같은 줄이
+어느 컴포넌트인지 알 수 없는 채 4벌이 섞여, 정작 "어떤 URL을 받았고
+어떤 명령을 실행했는지"라는 F12의 본래 목적을 가린다.
+
+**무엇이 그대로 남는가**
+
+- TUI: 진행률 전문 (컴포넌트별 제자리 갱신) — 손실 없음
+- F12: `HTTP GET`/`resolved`/`extracting`/`$ cmd --version`/`verified` 원문
+- F12: `is_progress=False`인 상태 전이 (`ytdlp installed`, `download failed`)
+
+**금지**: 진행률 라인을 F12에 "중복 없이 1줄"만 남기는 것. 이는 버퍼 치환
+최적화일 뿐 F12 정합성 위반을 해결하지 못한다(어느 컴포넌트인지 여전히 불명).
+
 ## 2. 발행 계약 (근원 라벨링)
 
 - 모든 로그는 `raw_log.raw(tag, msg, is_status, is_error, to_tui)`로 수신된다.

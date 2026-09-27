@@ -285,7 +285,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         # v3.4.0 표준 약자(YTDL/FFMP/NODE/POT/YT/CHZ/TW/TIKT 등)는 재축약 금지.
         # 플랫폼 이름(youtube/chzzk 등)만 media.platform_short로 축약한다.
         scope_s = (scope_upper if scope_upper in STAGES or scope_upper in STATUSES or scope_upper in {
-            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK"
+            # SETUP은 첫 실행 수급 컨텍스트 헤더의 scope (v3.12.7, 정확히 5자).
+            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK", "SETUP"
         } else _short_platform(scope_raw))[:5].ljust(5)
 
     # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.

@@ -4,19 +4,64 @@
 from PySide6.QtGui import QFont
 
 
-def get_tui_font(size: int = 10, weight: QFont.Weight = QFont.Weight.Medium) -> QFont:
+# ── TUI 폰트 SSOT 상수 ──
+# Windows: DirectWrite 보정 필요 — px 단일화 + 힌팅 해제 + 회색조 AA + DemiBold 보상.
+# macOS: Core Text에 위임 — 힌팅/AA를 손대지 않고 시스템이 그리게 둔다.
+TUI_FONT_PX = 12
+TUI_FONT_PT = 10  # 하위 호환용 참고값 (신규 코드는 TUI_FONT_PX 사용)
+TUI_FONT_QSS_PX = f"{TUI_FONT_PX}px"
+TUI_FONT_WEIGHT = QFont.Weight.DemiBold
+TUI_FONT_WEIGHT_MACOS = QFont.Weight.Normal
+TUI_FONT_FAMILIES = ["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"]
+TUI_FONT_FAMILIES_MACOS = ["Cascadia Mono", "Apple SD Gothic Neo"]
+
+
+def get_tui_font(size: int = 10, weight: QFont.Weight | None = None) -> QFont:
     """TUI 전역 폰트 SSOT (SPEC-2026-UI-002).
 
-    ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축.
+    Windows: QSS `font-size: {TUI_FONT_PX}px`와 래스터 크기 일치를 위해
+    px 기반 생성으로 단일화한다. `size` 인자는 하위 호환용으로 유지되며,
+    기본 호출 `get_tui_font()`는 TUI_FONT_PX와 동일하게 렌더링된다.
+    ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지
+    자간 압축.
+
+    macOS: OS 렌더러(Core Text)에 위임 — 힌팅/AA 플래그를 건드리지 않고
+    시스템 기본 품질로 그린다. weight 보상도 걸지 않는다.
     """
-    font = QFont("Cascadia Mono", size)
-    font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
+    from chzzktube.infra.platform import is_macos
+
+    if is_macos():
+        return _get_macos_font(size, weight)
+    if weight is None:
+        weight = TUI_FONT_WEIGHT
+    font = QFont("Cascadia Mono")
+    font.setFamilies(TUI_FONT_FAMILIES)
+    # px 단일화: 10pt 기본 호출 ≈ 13px가 아니라 QSS px에 맞춘다.
+    # size 인자에 명시값이 오면 pt 해석 하위 호환을 유지한다.
+    if size == 10:
+        font.setPixelSize(TUI_FONT_PX)
+    else:
+        font.setPointSize(size)
     font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     font.setStyleStrategy(
         QFont.StyleStrategy.NoSubpixelAntialias | QFont.StyleStrategy.PreferAntialias
     )
     font.setWeight(weight)
     font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
+    return font
+
+
+def _get_macos_font(size: int = 10, weight: QFont.Weight | None = None) -> QFont:
+    """macOS 전용 — Cascadia Mono 통일 + Core Text 위임. 힌팅/AA 미지정, 자간 미조정."""
+    if weight is None:
+        weight = TUI_FONT_WEIGHT_MACOS
+    font = QFont("Cascadia Mono")
+    font.setFamilies(TUI_FONT_FAMILIES_MACOS)
+    if size == 10:
+        font.setPixelSize(TUI_FONT_PX)
+    else:
+        font.setPointSize(size)
+    font.setWeight(weight)
     return font
 
 ### 색상 팔레트 (fzf-inspired dark terminal)
@@ -35,13 +80,13 @@ SUCCESS = "#00D8B4"          # 성공 민트 (SPEC-2026-UI-002)
 
 ### MainWindow 전역 스타일 (fzf border-line aesthetic)
 MAIN_WINDOW_QSS = f"""
-QMainWindow, QDialog {{ background-color: {BG_WINDOW}; color: {FG_TEXT}; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+QMainWindow, QDialog {{ background-color: {BG_WINDOW}; color: {FG_TEXT}; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QLabel {{ color: {FG_TEXT}; font-family: 'Cascadia Mono', monospace; }}
-QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; }}
 QPushButton:pressed {{ background-color: #333333; }}
 QPushButton:disabled {{ background-color: #1a1a1a; color: #555555; border-color: #333333; }}
-QLineEdit {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 10px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+QLineEdit {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 10px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QLineEdit:focus {{ border: 1px solid {ACCENT}; }}
 QProgressBar {{ text-align: center; border: none; background-color: {BG_SURFACE}; height: 4px; color: transparent; }}
 QProgressBar::chunk {{ background-color: {ACCENT}; }}
@@ -50,7 +95,7 @@ QScrollBar::handle:vertical {{ background: {BORDER}; min-height: 20px; border-ra
 QScrollBar::handle:vertical:hover {{ background: #555555; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
-QListWidget {{ background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; font-family: 'Cascadia Mono', monospace; font-size: 11px; outline: none; }}
+QListWidget {{ background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; outline: none; }}
 QListWidget::item {{ padding: 3px 6px; border: none; }}
 QListWidget::item:hover {{ background-color: {BG_HOVER}; }}
 QListWidget::item:selected {{ background-color: #1d3a34; color: {ACCENT}; }}
@@ -67,7 +112,7 @@ QGroupBox {{
     margin-top: 8px;
     padding-top: 12px;
     font-family: 'Cascadia Mono', monospace;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     color: {FG_DIM};
 }}
 QGroupBox::title {{
@@ -93,7 +138,7 @@ QTextEdit {{
     color: {FG_TEXT};
     border: 1px solid {BORDER};
     border-radius: 0px;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     padding: 6px;
 }}
 QScrollBar:vertical {{ border: none; background: transparent; width: 6px; }}
@@ -117,19 +162,19 @@ LOG_COLOR_FETCH = SUCCESS      # #00D8B4 (민트/시안 — SPEC-2026-UI-002)
 LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 
 ### 버튼 QSS — 새 팔레트 단일 출처
-BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #2a3a35; }}
 QPushButton:pressed {{ background-color: #1a2a25; }}
 QPushButton:disabled {{ background-color: #1a1a1a; color: #555555; border-color: #333333; }}
 """
 
-BTN_DANGER_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ERROR}; border: 1px solid {ERROR}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+BTN_DANGER_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ERROR}; border: 1px solid {ERROR}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #3a2525; }}
 QPushButton:pressed {{ background-color: #2a1515; }}
 QPushButton:disabled {{ background-color: #1a1a1a; color: #555555; border-color: #333333; }}
 """
 
-BTN_NEUTRAL_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: 11px; }}
+BTN_NEUTRAL_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; }}
 QPushButton:disabled {{ background-color: #1a1a1a; color: #555555; border-color: #333333; }}
 """
@@ -143,54 +188,54 @@ QTextEdit {{ background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid
 """
 
 ### 설정 다이얼로그 — 모던 TUI 패널
-SETTINGS_TUI_QSS = """
-QGroupBox.tui-panel {
+SETTINGS_TUI_QSS = f"""
+QGroupBox.tui-panel {{
     border: 1px solid #2a2a2a;
     border-radius: 6px;
     margin-top: 10px;
     padding: 8px;
     background-color: #0d0d0d;
-}
-QGroupBox.tui-panel::title {
+}}
+QGroupBox.tui-panel::title {{
     subcontrol-origin: margin;
     subcontrol-position: top center;
     padding: 0 8px;
     background-color: #0d0d0d;
     color: #4ec9b0;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     font-weight: bold;
-}
-QLabel { color: #cccccc; font-size: 11px; }
-QCheckBox { color: #d4d4d4; spacing: 6px; }
-QCheckBox::indicator {
+}}
+QLabel {{ color: #cccccc; font-size: {TUI_FONT_QSS_PX}; }}
+QCheckBox {{ color: #d4d4d4; spacing: 6px; }}
+QCheckBox::indicator {{
     width: 14px; height: 14px;
     border: 1px solid #2a2a2a;
     background: #161616;
     border-radius: 2px;
-}
-QCheckBox::indicator:checked {
+}}
+QCheckBox::indicator:checked {{
     background: #4ec9b0;
     border-color: #4ec9b0;
-}
-QPushButton {
+}}
+QPushButton {{
     background: #161616;
     color: #d4d4d4;
     border: 1px solid #2a2a2a;
     padding: 4px 12px;
-    font-size: 11px;
-}
-QPushButton:hover {
+    font-size: {TUI_FONT_QSS_PX};
+}}
+QPushButton:hover {{
     border-color: #4ec9b0;
     color: #4ec9b0;
-}
+}}
 """
 
-DIALOG_BG_QSS = f"background-color: {BG_WINDOW}; color: {FG_TEXT}; font-size: 11px;"
+DIALOG_BG_QSS = f"background-color: {BG_WINDOW}; color: {FG_TEXT}; font-size: {TUI_FONT_QSS_PX};"
 TE_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
 DLG_SECTION_TITLE_QSS = f"font-weight: bold; border: none; background: transparent; color: {ACCENT};"
 DLG_STATUS_QSS = f"color: {FG_DIM}; border: none; background: transparent;"
 DLG_GHOST_BTN_QSS = f"""
-QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: 11px; font-family: 'Cascadia Mono', monospace; }}
+QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: {TUI_FONT_QSS_PX}; font-family: 'Cascadia Mono', monospace; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; }}
 QPushButton:disabled {{ background-color: #1a1a1a; color: #555555; border-color: #333333; }}
 """
@@ -207,122 +252,122 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: tran
 ### MainWindow TUI 스타일 (Hyper-Minimal Modern TUI — flat, borderless, mono)
 ### ──────────────────────────────────────────────────────────────
 # ── TUI_STYLE (메인 윈도우 및 설정창 공용) ──
-TUI_STYLE = """
-QWidget, QMainWindow {
+TUI_STYLE = f"""
+QWidget, QMainWindow {{
     background-color: #0d0d0d;
     color: #cccccc;
-    font-size: 11px;
-}
+    font-size: {TUI_FONT_QSS_PX};
+}}
 
-QGroupBox.tui-panel {
+QGroupBox.tui-panel {{
     border: none;
     border-radius: 0px;
     margin-top: 0px;
     padding: 8px 0px 8px 0px;
     background-color: #0d0d0d;
-}
+}}
 
-QGroupBox.tui-panel::title {
+QGroupBox.tui-panel::title {{
     subcontrol-origin: margin;
     subcontrol-position: top left;
     padding: 0px;
     background-color: transparent;
     color: transparent;
     font-size: 1px;
-}
+}}
 
-QFrame.tui-separator {
+QFrame.tui-separator {{
     background-color: #1a1a1a;
     max-height: 1px;
     min-height: 1px;
     border: none;
-}
+}}
 
-QPushButton[class="tui-tag"] {
+QPushButton[class="tui-tag"] {{
     background-color: transparent;
     border: none;
     color: #ce9178;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     padding: 2px 6px;
-}
+}}
 
-QPushButton[class="tui-tag"]:hover {
+QPushButton[class="tui-tag"]:hover {{
     color: #ffffff;
     background-color: #252526;
     border-radius: 2px;
-}
+}}
 
-QPushButton[class="tui-tag"]:pressed {
+QPushButton[class="tui-tag"]:pressed {{
     color: #4ec9b0;
-}
+}}
 
-QLineEdit#url_input::placeholder { color: #555555; }
+QLineEdit#url_input::placeholder {{ color: #555555; }}
 
-QLineEdit#url_input {
+QLineEdit#url_input {{
     background-color: transparent;
     border: none;
     border-bottom: 1px solid #333333;
     color: #dcdcdc;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     padding: 4px 0px 4px 0px;
     selection-background-color: #264f78;
-}
+}}
 
-QLineEdit#url_input:focus {
+QLineEdit#url_input:focus {{
     border-bottom: 1px solid #4ec9b0;
-}
+}}
 
-QPlainTextEdit#console_log, QTextEdit#console_log {
+QPlainTextEdit#console_log, QTextEdit#console_log {{
     background-color: #0d0d0d;
     border: none;
     color: #d4d4d4;
-    font-size: 11px;
+    font-size: {TUI_FONT_QSS_PX};
     line-height: 1.3;
-}
+}}
 
-QScrollBar:vertical {
+QScrollBar:vertical {{
     border: none;
     background: #0d0d0d;
     width: 6px;
-}
+}}
 
-QScrollBar::handle:vertical {
+QScrollBar::handle:vertical {{
     background: #333333;
     border-radius: 3px;
     min-height: 20px;
-}
+}}
 
-QScrollBar::handle:vertical:hover {
+QScrollBar::handle:vertical:hover {{
     background: #555555;
-}
+}}
 
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
-}
+}}
 """
 
-# ── 플랫 TUI 버튼 3종 (11px 일괄 매칭) ──
+# ── 플랫 TUI 버튼 3종 (TUI_FONT_QSS_PX 일괄 매칭) ──
 BTN_EXIT_DANGER_QSS = f"""
-QPushButton {{ background-color: transparent; color: {ERROR}; border: 1px solid #5a1d1d; border-radius: 0px; padding: 4px 12px; font-size: 11px; }}
+QPushButton {{ background-color: transparent; color: {ERROR}; border: 1px solid #5a1d1d; border-radius: 0px; padding: 4px 12px; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #3a1515; border-color: {ERROR}; }}
 QPushButton:pressed {{ background-color: #2a0f0f; }}
 """
 
 BTN_NEUTRAL_QSS = f"""
-QPushButton {{ background-color: transparent; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-size: 11px; }}
+QPushButton {{ background-color: transparent; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; border-color: #555555; color: #ffffff; }}
 QPushButton:pressed {{ background-color: #141414; }}
 """
 
 DLG_GHOST_BTN_QSS = f"""
-QPushButton {{ background-color: #141414; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: 11px; }}
+QPushButton {{ background-color: #141414; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; color: {ACCENT}; }}
 """
 
 ### 호환 참조 (main.py / dialogs.py 가 참조하는 이름 — 새 팔레트로 연결)
 BAR_PANEL_QSS = f"background-color: {BG_SURFACE}; border: 1px solid {BORDER}; border-radius: 0px;"
-LBL_STREAM_QSS = f"color: {FG_DIM}; font-size: 11px; border: none; background: transparent; font-family: 'Cascadia Mono', monospace;"
-LBL_META_QSS = f"color: {ACCENT_ALT}; font-size: 11px; border: none; background: transparent; font-family: 'Cascadia Mono', monospace;"
+LBL_STREAM_QSS = f"color: {FG_DIM}; font-size: {TUI_FONT_QSS_PX}; border: none; background: transparent; font-family: 'Cascadia Mono', monospace;"
+LBL_META_QSS = f"color: {ACCENT_ALT}; font-size: {TUI_FONT_QSS_PX}; border: none; background: transparent; font-family: 'Cascadia Mono', monospace;"
 CONSOLE_INIT_QSS = CONSOLE_LOG_QSS
 
 BTN_PRIMARY_QSS = BTN_ACTION_QSS        # 다운로드 시작 (액센트 아웃라인)

@@ -17,7 +17,6 @@ from chzzktube.ui.theme import (
     LOG_COLOR_ACCENT,
     LOG_COLOR_DIM,
     LOG_COLOR_ERROR,
-    LOG_COLOR_FETCH,
     LOG_COLOR_INFO,
     LOG_COLOR_QUEUE,
     LOG_COLOR_STRUCT,
