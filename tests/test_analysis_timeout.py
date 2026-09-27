@@ -200,6 +200,11 @@ class _ArmFake:
         # _ensure_gate_state의 __dict__ 마이그레이션이 읽을 수 있게 한다.
         self.__dict__["_analysis_watchdog_raw"] = _W()
         self._analysis_watchdog_active = False  # 직접 속성 — property 제거 (RecursionError 방지)
+        # [작업 구분] 테스트용 플래그
+        self._first_analysis_after_startup = True
+
+    def add_concise_task_separator(self):
+        pass
 
     # ── legacy 플래그 직접 속성 (property 제거 — RecursionError 방지) ──────────
     _analysis_watchdog_active: bool = False

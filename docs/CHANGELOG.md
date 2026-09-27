@@ -11,8 +11,11 @@
 - **`No suitable extractor found for URL` 원천 결함 수리**:
   - `pylib_bootstrap.py`의 `del sys.modules[mod_name]`이 기동 후 재호출되어 `yt_dlp` 모듈 캐시를 파괴하고 추출기 목록(`_ies`)을 증발시키던 치명적 결함을 원천 제거.
   - `po_client.py`의 `extract_video_id` 정규식에 누락되었던 `/live/` 경로 보정 및 채널/플레이리스트 탭 라우팅(`/@handle/featured` 등) 완벽 지원.
-- **미디어 간 시각적 분리선(`add_concise_task_separator`) 확립**:
-  - 연속 분석 시에도 미디어 전환마다 빈 줄 1개 분리를 보장하고, 단일 작업 내에서는 불필요한 개행을 배제.
+- **미디어 간 시각적 분리선(`add_concise_task_separator`) 정책 개선**:
+  - **첫 분석 실행 시**: `READY` → `ANAL RUN` 사이에 구분선 1회 추가 (작업 시작 시각화).
+  - **단일 미디어 작업 내부**(`ANAL OK` → `DL RUN` → `batch finished`): 구분선 **없음** (불필요한 개행 배제).
+  - **분석 실패**(`ANAL FAIL`): 구분선 추가 (작업 실패로 종료 표시).
+  - **다운로드 완료**(`DL DONE/FAIL` + `batch finished`): 구분선 추가 (배치 작업 종료 표시).
   - 모의 객체 및 예외 상황에 대비하여 `hasattr` 기반 안전 호출 가드 적용.
 - **불필요한 PO 토큰 로깅 억제 및 실무 표준 메타데이터 출력**:
   - 치지직 링크 분석 시 불필요하게 출력되던 `POT` 상태 태그 및 `[-]` 로그를 전면 억제하고, 유튜브 성인인증/멤버십 등 의미 있는 게이트 상태(`[needs_auth]`)만 표출.
@@ -27,11 +30,12 @@
 | `core/client_opts.py` | `_apply_pot_opts` 온디맨드 스폰 및 다중 클라이언트(web/web_creator) PO 토큰 공급 |
 | `control/pot_manager.py` | `_POTWorker._cleanup` 서버 프로세스 보존 및 `POTManager` 수명주기 관리 수리 |
 | `ui/log_console.py` | 구조선, 상태 태그, 본문 일체 화이트 롤백 및 작업 구분선 지원 |
-| `ui/main_window.py` | 임시 가드 제거 후 순정 풀포맷 요약 출력, `add_concise_task_separator` 안전 가드 |
+| `ui/main_window.py` | 첫 분석 실행 시 `READY`→`ANAL RUN` 구분선, 작업 내부(`ANAL OK`→`DL RUN`) 구분선 제거, 실패/완료 시 구분선 추가 |
 | `infra/pylib_bootstrap.py` | `del sys.modules` 모듈 캐시 파괴 버그 제거 |
 | `infra/po_client.py` | `extract_video_id`에 `/live/` 정규식 추가 |
 | `sync_mirrors.py` | 77개 모듈 전수 등록 및 패키지 init 충돌 방지 매핑 최신화 |
 | `tests/test_analyze_state.py` | `_FakeConsole` 및 `_FakeMain`에 `add_concise_task_separator` 스텁 추가 |
+| `tests/test_analysis_timeout.py` | `_ArmFake`에 `_first_analysis_after_startup` 플래그 및 `add_concise_task_separator` 스텁 추가 |
 
 #### 검증
 - `uv run pytest tests/` -> 400 passed, 3 skipped, 0 failed in 9.96s (100% Green)

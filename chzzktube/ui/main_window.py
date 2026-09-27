@@ -205,6 +205,9 @@ class MainWindow(QMainWindow):
         self._watchdog_poll_timer.setInterval(1000)
         self._watchdog_poll_timer.timeout.connect(self._poll_watchdogs)
 
+        # [작업 구분] 첫 분석 실행 전 READY 이후 한 번만 구분선 추가용
+        self._first_analysis_after_startup = True
+
         self.init_ui()
 
         # [v3.12.6] 기동 헤더 로그: F12 상세 로그용으로 기록 (메인 콘솔은 1줄 요약 뱃지만 표출)
@@ -949,6 +952,10 @@ class MainWindow(QMainWindow):
             return
         if not self._preflight_deps_check():
             return
+        # [작업 구분] 첫 분석 실행 시 READY와 ANAL RUN 사이에 구분선 추가
+        if self._first_analysis_after_startup:
+            self._first_analysis_after_startup = False
+            self.add_concise_task_separator()
         kind = detect_log_content_kind(url)
         self.append_concise_log(
             log_emitter.emit_event(
@@ -1028,8 +1035,7 @@ class MainWindow(QMainWindow):
         self._analysis_last_line = self.console.last_content_block_text()
 
         self._emit_format_logs(v_list, a_list, platform_tag)
-        if hasattr(self, "add_concise_task_separator"):
-            self.add_concise_task_separator()
+        # [작업 구분] 미디어 작업 내부(ANAL OK → DL RUN 등)에서는 구분선 추가 안 함
 
     def _emit_format_logs(self, v_list, a_list, platform_tag):
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 실무 표준 포맷 명세:
@@ -1180,8 +1186,7 @@ class MainWindow(QMainWindow):
     def _on_startup_unlocked(self):
         self._startup_completed = True
         self.update_ui_state()
-        if hasattr(self, "add_concise_task_separator"):
-            self.add_concise_task_separator()
+        # [작업 구분] 구분선은 첫 분석 실행(run_analysis)에서 추가 — 미실행 시 불필요
 
     def _ensure_gate_state(self):
         """[Task 4-2] GateState 보장 — 기존 테스트 대역(SimpleNamespace)이
