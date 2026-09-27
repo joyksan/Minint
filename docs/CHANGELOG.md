@@ -48,6 +48,17 @@
     4개 조합(일반↔status 선행, separator 연속 호출 등)으로 실측 검증했으나
     버퍼와 렌더의 개행 수가 일치해 **현재는 결함이 없음**을 확인 (회귀 테스트로 고정).
 
+- **§3.5 진행률 바 규격 정정**:
+  - 이전 문서가 실제 구현과 어긋나 있었다 (코드 실측 대조로 확인).
+  - `GAUGE` **"고정 10블록" → 16블록**. 예시 글리프 `[██████░░░░]`(제곱 브라켓) →
+    실제 `━`(U+2501) · `╸`(U+2578) · `┈`(U+2508) (Sleek Dash & Head 프레임리스).
+  - `PCT` **"3폭" → 숫자 3폭 + `%` = 총 4폭** (`  0%` / ` 65%` / `100%`).
+  - 각 필드는 값이 없으면 필드와 구분자를 함께 생략하며, 존재할 때만 고정폭을 유지한다.
+  - `spec`은 deprecated지만 MSG 선두 `[tag]`로 흡수되어 계속 렌더된다(HANDOVER §3.3) —
+    "구문 선행 `[tag]`"는 사라진 게 아니라 MSG 안으로 옮겨졌다.
+  - `log_emitter.py`의 관련 주석도 실제값으로 정정하고, 회귀 테스트 12개를 추가해
+    폭·글리프·순서가 되돌아가지 않도록 고정한다.
+
 #### 불변식 신규 (HANDOVER §12)
 | # | 불변식 |
 |---|---|
@@ -64,6 +75,7 @@
 | `test_deps_missing_scenarios.py` | 24 | 5개 부재 시나리오(first run/not first run 분기) |
 | `test_deps_fallback_logging.py` | 8 | 엣지케이스 로깅·subprocess 0회 |
 | `test_task_separator.py` | 7 | 작업 큐 경계 개행 계약 (불변식 43) |
+| `test_progress_bar_spec.py` | 12 | §3.5 진행률 바 규격 (폭·글리프·순서) |
 | `test_startup_gate_regressions.py` | +2 | prewarm 무조건 기동(불변식 44) |
 | `test_progress_integration.py` | 갱신 4 | F12 진행률 제외(불변식 47) |
 

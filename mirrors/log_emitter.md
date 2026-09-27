@@ -200,8 +200,9 @@ def is_tui_line(msg):
     return idx > 11 and idx < len(s) - 1
 
 def _log_pct(pct):
-    """진행률 — None이면 빈 문자열, 아니면 3폭 우측 정렬 (' 65%', '100%').
+    """진행률 — None이면 빈 문자열, 아니면 숫자 3폭 우측 정렬 + '%' (총 4폭).
 
+    예: '  0%' / ' 65%' / '100%'
     지터링 방지: 게이지 시작 인덱스 고정을 위해 항상 동일한 폭을 차지한다.
     """
     if pct is None:
@@ -295,7 +296,9 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     if spec_clean and spec_clean != "-":
         tag = f"[{spec_clean[:24]}]"
 
-    # [진행률 고정형] PCT(3폭) · SPEED(8폭) + GAUGE(10블록) — 지터링 방지.
+    # [진행률 고정형] PCT(4폭: 숫자3+'%') · SPEED(8폭) + GAUGE(16블록) — 지터링 방지.
+    # 각 필드는 값이 None이면 필드와 구분자를 함께 제거하되, 존재할 때는
+    # 항상 같은 폭을 유지해 게이지 시작 인덱스가 흔들리지 않게 한다.
     gauge_parts = []
     pct_s = _log_pct(pct)
     speed_s = _log_speed(speed)
