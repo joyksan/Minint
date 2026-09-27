@@ -18,6 +18,7 @@ import platform
 import re
 import subprocess
 import urllib.request
+from pathlib import Path
 
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.paths import get_writable_base
@@ -121,13 +122,21 @@ def node_ok():
     return (node_major_version(node_exe()) or 0) >= NODE_MIN_MAJOR
 
 
-def node_exe():
+def node_exe(probe_version: bool = True) -> Path | None:
     """PO Token 서버 기동용 node 탐색 — SSOT 단일 경로 (v3.8.2).
 
     [SSOT 원칙] 오직 writable_base()/node/ 하위만 탐색.
     - frozen 번들(_MEIPASS, _internal), bundle_root, 시스템 PATH 완전 제거
     - 실행 비트 보장(macOS) + 요구 버전 필터
     - 후보 없으면 None → ProvisioningManager 수급 트리거
+
+    [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
+
+    [probe_version] 버전 필터에서 `node --version` subprocess를 띄울지 여부.
+    - True  (기본): 요구 버전(NODE_MIN_MAJOR) 충족 후보를 우선 선택.
+              정확하지만 subprocess 1회/후보 (~15ms) — 수급·검증 경로용.
+    - False (L0)  : 존재하는 첫 후보를 즉시 반환. subprocess 0회.
+              check_deps() 등 기동 게이트 경로용 — 버전은 manifest가 SSOT.
     """
     from chzzktube.infra.platform import exe_suffix
     from chzzktube.infra.platform import is_windows as _np_is_win
@@ -151,6 +160,9 @@ def node_exe():
                 if p not in cands:
                     cands.append(p)
 
+    if not cands:
+        return None
+
     # [macOS] tar.gz 추출 시 실행 비트 누락 방지
     if not _np_is_win():
         for c in cands:
@@ -161,9 +173,14 @@ def node_exe():
             except OSError:
                 pass
 
+    # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
+    if not probe_version:
+        return Path(cands[0])
+
     majors = [(c, node_major_version(c)) for c in cands]
     ok = [c for c, m in majors if m is not None and m >= NODE_MIN_MAJOR]
-    return ok[0] if ok else (cands[0] if cands else None)
+    chosen = ok[0] if ok else cands[0]
+    return Path(chosen)
 
 
 def bundled_npm_ok(node_path):

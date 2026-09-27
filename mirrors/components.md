@@ -795,11 +795,13 @@ def _fetch_url(url, dest_path, timeout=60):
             f.write(chunk)
 
 
-def ffmpeg_exe():
+def ffmpeg_exe() -> Path | None:
     """ffmpeg 실행 파일 경로 — 앱 전용 격리 캐시 단일 참조 (v3.8.0).
 
     [격리 원칙] 시스템 PATH 폴백(shutil.which) 철폐 — writable_base()/ffmpeg
     캐시에 없으면 None을 반환한다 (ensure_ffmpeg가 수급을 담당).
+
+    [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
     """
     from chzzktube.infra.platform import exe_suffix
 
@@ -809,7 +811,7 @@ def ffmpeg_exe():
         config.writable_base(), FFMPEG_DIRNAME, "bin", exe_name
     )
     if os.path.isfile(local) and os.access(local, os.X_OK):
-        return local
+        return Path(local)
     # Homebrew bottle 추출 디렉토리에서 검색
     dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
     if os.path.isdir(dest):
@@ -817,7 +819,7 @@ def ffmpeg_exe():
             if exe_name in files:
                 candidate = os.path.join(root, exe_name)
                 if os.access(candidate, os.X_OK):
-                    return candidate
+                    return Path(candidate)
     return None
 
 

@@ -127,7 +127,7 @@ def _download_with_progress(url: str, dest: Path, log_func=None, label: str = ""
 
 
 # ── yt-dlp 실행 파일 탐색 ─────────────────────────────────────────────
-def yt_dlp_path() -> str | None:
+def yt_dlp_path() -> Path | None:
     """현재 사용 가능한 yt-dlp 실행 파일 경로 반환 (없으면 None).
 
     우선순위 (앱 전용 경로만):
@@ -135,6 +135,9 @@ def yt_dlp_path() -> str | None:
     2. frozen 빌드 번들 (_MEIPASS) — 포터블 빌드
     3. .pylib 오버레이 (레거시 호환)
     4. system PATH (shutil.which) — 최후 수단으로만 폴백
+
+    [반환 계약] Path | None — 호출부(updater._check_deps_uncached 등)가
+    .exists()를 사용하므로 항상 Path 객체를 반환한다.
     """
     suffix = _exe_suffix()
     candidates = []
@@ -166,7 +169,7 @@ def yt_dlp_path() -> str | None:
     # 시스템 PATH 폴백 없음 — 앱 전용 경로에 없으면 None 반환 (FAIL)
     for c in candidates:
         if Path(c).is_file() and os.access(c, os.X_OK):
-            return c
+            return Path(c)
     return None
 
 
