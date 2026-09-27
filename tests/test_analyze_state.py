@@ -59,6 +59,7 @@ class _FakeMain:
             ensure_ready=lambda *a, **k: None,
         )
         self.url_input = _FakeInput(url)
+        self.action_bar = SimpleNamespace(url_input=self.url_input)
         self.console = _FakeConsole()
         self.extracted_data = {
             "info": {"age_limit": 0, "availability": "public", "is_live": False},

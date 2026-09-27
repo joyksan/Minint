@@ -325,9 +325,10 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
         # 간주 — 프리웜이 자동으로 리프레시 진행. "lazy는 언제든 작동 가능해야 함"
         # 원칙: stale 빌드를 fail로 닫지 않고 staged/refresh pending으로 열어야 한다.
         try:
+            from chzzktube.infra.updater import is_version_equal
             local = server_installed_ver()
             remote = latest_server_ver()
-            stale = remote and local and remote != local
+            stale = remote and local and not is_version_equal(local, remote)
             if stale:
                 if log_func:
                     try:

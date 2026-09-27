@@ -19,40 +19,37 @@ def coord():
 
 
 class TestReadyEmission:
-    def test_ready_after_deps_and_upgrade(self, coord):
+    def test_ready_after_deps_and_pot(self, coord):
+        """deps 검사 완료 + POT prewarm 완료로 READY 개방 (upgrade 불필요)."""
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "")
-        coord.report_pot(True, "ready")  # POT 단계 완료 필요
+        coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
-    def test_ready_not_emitted_before_upgrade(self, coord):
+    def test_ready_not_emitted_before_pot(self, coord):
+        """POT prewarm 전에는 READY 안 열림."""
         coord.report_deps(True, "deps ok")
         assert coord._ready_emitted is False
 
-    def test_duplicate_upgrade_no_double_ready(self, coord):
+    def test_duplicate_pot_no_double_ready(self, coord):
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         first = coord._ready_emitted
-        coord.report_upgrade(True, "late")
+        coord.report_pot(True, "late")
         assert coord._ready_emitted == first  # 여전히 True, 중복 아님
 
     def test_ready_not_emitted_for_arbitrary_pot_success_message(self, coord):
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "")
         coord.report_pot(True, "prewarm staged")
         assert coord._ready_emitted is False
 
     def test_ready_after_prewarm_staged(self, coord):
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
     def test_ready_after_pot_gate_ready_token(self, coord):
         # POTManager가 gate 완료 시 발행하는 "ready" 토큰으로 READY 개방
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
@@ -131,6 +128,20 @@ class TestDepsGateSemantics:
         coord.report_deps(True, "update")  # stale 감지된 기동
         coord.report_upgrade(True, "yt-dlp updated")
         coord.report_pot(True, "ready")
+        assert coord._ready_emitted is True
+
+    def test_ready_when_stale_and_pot_update(self, coord):
+        """stale 있고 pot UPDATE일 때 upgrade_done+prewarm 후 READY."""
+        coord.report_deps(True, "update")  # stale 있음
+        coord.report_upgrade(True, "1 ok")  # upgrade 완료
+        coord.report_pot(True, "staged")  # prewarm 완료
+        assert coord._ready_emitted is True
+
+    def test_ready_offline_pot_ok_no_stale(self, coord):
+        """오프라인: pot OK, stale 없음 → 즉시 READY."""
+        coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
+        coord.report_pot(True, "staged")
         assert coord._ready_emitted is True
 
 

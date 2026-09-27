@@ -280,6 +280,9 @@ class POTManager(QObject):
         if mode not in {"prewarm", "gate"}:
             raise ValueError(f"unknown POT mode: {mode}")
         with self._lock:
+            # prewarm이 이미 완료되었거나(staged/ready) 진행 중이면 중복 실행 방지
+            if mode == "prewarm" and self._mode in ("staged", "ready"):
+                return
             worker = self._worker
             if worker is not None and worker.isRunning():
                 if mode == "gate" and self._mode == "prewarm":

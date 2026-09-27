@@ -47,11 +47,15 @@ class StartupState:
     # ── 판정 메서드 ────────────────────────────────────────
     
     def can_emit_ready(self) -> bool:
-        """READY 발산 조건 충족 여부."""
+        """READY 발산 조건 충족 여부.
+
+        [v3.12.7] upgrade_done 제거 — 업그레이드 여부는 READY 게이트와 무관.
+        deps 검사 완료 + POT prewarm 완료면 즉시 입력 잠금 해제.
+        업그레이드는 백그라운드에서 비동기 진행.
+        """
         with self._lock:
             return (
                 self.deps_ok
-                and self.upgrade_done
                 and self.pot_ready
                 and not self.ready_emitted
                 and not self.deps_error_msg  # [v3.8.1] deps 에러 있으면 READY 차단

@@ -170,7 +170,8 @@ def test_node_provider_ignores_cz_directories(tmp_path):
 
         with patch("chzzktube.infra.node_provider.node_major_version", return_value=22):
             exe = node_exe()
-            assert exe == str(real_node)
+            # [계약] node_exe()는 Path | None 반환 (호출부가 .exists() 사용)
+            assert exe == real_node
 
 
 def test_strip_macos_quarantine_noop_on_non_macos(tmp_path):

@@ -72,7 +72,8 @@ class TestEnvironmentIsolation:
         # binary가 설치되어 있으면 경로 반환, 없으면 None (정상 동작)
         if cli is not None:
             assert len(cli) == 1
-            assert cli[0].endswith("yt-dlp.exe") or cli[0].endswith("yt-dlp")
+            # [계약] _cli_base()는 list[Path] 반환 — 문자열 변환 후 확장자 단언
+            assert str(cli[0]).endswith("yt-dlp.exe") or str(cli[0]).endswith("yt-dlp")
         # 핵심: shutil.which 사용하지 않음 (격리 보장)
 
     def test_client_opts_ffmpeg_is_isolated(self):

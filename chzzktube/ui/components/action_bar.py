@@ -218,31 +218,31 @@ class ActionBarWidget(QGroupBox):
         # ESC 버튼 상태
         if state in (AppState.STARTUP, "STARTUP"):
             self.btn_esc.setEnabled(False)
-            self.btn_esc.setText("[ ESC: Clear ]")
+            self.btn_esc.setText("ESC Clear")
         elif state in (AppState.RUNNING, "RUNNING"):
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Abort ]")
+            self.btn_esc.setText("ESC Abort")
         elif state in (AppState.ANALYZING, AppState.PICKING, "ANALYZING", "PICKING"):
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Cancel ]")
+            self.btn_esc.setText("ESC Cancel")
         else:
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("[ ESC: Clear ]")
+            self.btn_esc.setText("ESC Clear")
 
         # ENTER 버튼 상태
         if state in (AppState.IDLE, "IDLE"):
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Start ]")
+            self.btn_enter.setText("↵ Start")
         elif state in (AppState.ANALYZING, "ANALYZING"):
             has_text = bool(self.url_input.text().strip())
             self.btn_enter.setEnabled(has_text)
-            self.btn_enter.setText("[ ENTER: Start ]")
+            self.btn_enter.setText("↵ Start")
         elif state in (AppState.PICKING, "PICKING"):
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Select ]")
+            self.btn_enter.setText("↵ Select")
         elif state in (AppState.STARTUP, "STARTUP") and has_deps_error:
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("[ ENTER: Retry Setup ]")
+            self.btn_enter.setText("↵ Retry Setup")
         else:
             self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("[ ENTER: Start ]")
+            self.btn_enter.setText("↵ Start")

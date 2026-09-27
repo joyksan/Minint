@@ -187,6 +187,7 @@ class _ArmFake:
         self.spawns = []
         self.cfg = {}
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
+        self.action_bar = SimpleNamespace(url_input=self.url_input)
         self.ctrl = SimpleNamespace(spawn_analyzer=lambda *a, **k: self.spawns.append(a))
         self.base_anim_url = ""
         self._pick_pending = False

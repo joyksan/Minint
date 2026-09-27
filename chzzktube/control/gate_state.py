@@ -11,7 +11,18 @@ Qt 무의존 — LivenessWatchdog 인스턴스는 MainWindow.__init__에서 생�
 """
 from __future__ import annotations
 
+from enum import Enum
 from typing import Any
+
+
+class AppState(str, Enum):
+    """앱 상태 머신 단일화 — 문자열 리터럴 대신 Enum 사용으로 타입 안전성 확보."""
+
+    STARTUP = "STARTUP"
+    IDLE = "IDLE"
+    RUNNING = "RUNNING"
+    ANALYZING = "ANALYZING"
+    PICKING = "PICKING"
 
 
 class GateState:

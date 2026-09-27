@@ -38,6 +38,9 @@ class ProbeWindow(MainWindow):
 app = QApplication([])
 window = ProbeWindow()
 
+# POT prewarm 비활성화 (테스트 중 QThread 정리 문제 방지)
+window._pot_manager.ensure_ready = lambda *a, **k: None
+
 assert ProbeWindow.init_calls == 1, ProbeWindow.init_calls
 assert window._watchdog_poll_timer.isActive()
 assert not hasattr(window, "_fallback_timer")
@@ -46,7 +49,7 @@ assert not hasattr(window, "_gate_watchdog_timer")
 assert not hasattr(window, "_fallback_watchdog")
 assert not window._analysis_watchdog_active
 
-widgets = (window.url_input, window._gate_watchdog)
+widgets = (window.action_bar.url_input, window._gate_watchdog)
 window._pot_retry_done.add("retained-url")
 window._pot_retry_pending = True
 window._pot_retry_url = "retained-url"
@@ -55,7 +58,7 @@ for _ in range(3):
     window._poll_watchdogs()
 
 assert ProbeWindow.init_calls == 1, ProbeWindow.init_calls
-assert (window.url_input, window._gate_watchdog) == widgets
+assert (window.action_bar.url_input, window._gate_watchdog) == widgets
 assert window._pot_retry_done == {"retained-url"}, window._pot_retry_done
 assert window._pot_retry_pending is True
 assert window._pot_retry_url == "retained-url"
