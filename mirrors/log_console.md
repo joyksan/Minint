@@ -264,14 +264,9 @@ class ConciseLogConsole:
         if self._buffer:
             self.reflow()
 
-    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
-               component_id: str | None = None, is_progress: bool = False,
-               verdict: dict | None = None):
+    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False, 
+           component_id: str | None = None, is_progress: bool = False):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
-
-        [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
-        보관해 reflow 때 `_line_segments()`가 되읽는다. 이게 없으면 뷰는
-        완성된 문자열을 파싱해 색을 정해야 하고, 그건 §12-48이 금지한 패턴이다.
 
         [진행률 갱신형 계약] 진행률/진행 중 상태 로그는 반드시 is_status=True로
         호출할 것 — ConciseLogConsole이 직전 상태 블록을 같은 줄에 덮어쓴다
@@ -336,9 +331,7 @@ class ConciseLogConsole:
         self._buffer.append(
             {"msg": clean_msg, "is_status": is_status, "is_error": is_error,
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
-             "component_id": component_id, "is_progress": is_progress,
-             # [v3.13.0] 판정 사실 보관 — reflow 때 색 판정에 쓰인다.
-             "verdict": dict(verdict) if verdict else None}
+             "component_id": component_id, "is_progress": is_progress}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -349,7 +342,7 @@ class ConciseLogConsole:
         #    NoWrap 콘솔에서 화면 초과분이 가로로 흘러버리는 것을 방지.
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
-            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict
+            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap)
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -599,13 +592,11 @@ class ConciseLogConsole:
         msg_budget_px = viewport_px - prefix_px - RIGHT_PADDING_PX
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
-    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None):
+    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
         no_wrap 플래그를 _flow_lines에 그대로 전달한다.
-        [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
         """
         inserted = 0
         lines = msg.split("\n")
@@ -618,9 +609,7 @@ class ConciseLogConsole:
                 if fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
-                    for seg, color in _line_segments(
-                        line, is_error, is_status, verdict
-                    ):
+                    for seg, color in _line_segments(line, is_error, is_status):
                         self._insert_split_emoji(cursor, seg, color)
         return inserted
 
@@ -740,7 +729,7 @@ class ConciseLogConsole:
                 continue
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
-                e.get("no_wrap", False), e.get("verdict"),
+                e.get("no_wrap", False),
             )
 
         # 바닥 여백 상시 유지
@@ -1066,15 +1055,15 @@ def _parse_progress_bar_segments(line, status_color):
     return segments
 
 
-def _line_segments(line, is_error, is_status=False, verdict=None):
+def _line_segments(line, is_error, is_status=False):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
-    # [v3.13.0] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다(BUG-7).
+    # [v3.13.0 BUG-7] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다.
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
     # TUI_HEADER_CHARS(32) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
-        return _log_line_segments(line, verdict)
+        return _log_line_segments(line)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("[v]"):
@@ -1097,28 +1086,44 @@ def _line_segments(line, is_error, is_status=False, verdict=None):
     return [(line, LOG_COLOR_VALUE)]
 
 
-def _log_line_segments(line, verdict=None):
+def _status_field(line):
+    """컬럼 라인의 STATUS 필드(5폭)를 추출한다.
+
+    [v3.13.0 BUG-7] 예전엔 '│'로 구분자를 찾아 STATUS를 판별했다. 이제
+    구분자는 공백 3칸이라 문자열 검색이 불가능하다(FAIL/WARN/ABORT 색상
+    판별이 **전부 무력화**됐다). 대신 헤더가 고정폭 문자 위치이므로
+    STATUS 슬롯([19:24])을 직접 잘라 판별한다 — 정확하고 O(1)이며
+    MSG 내용에 'FAIL' 등이 들어와도 오판하지 않는다(구 방식은 오탐).
+    """
+    return line[19:24].strip()
+
+
+def _log_line_segments(line):
     """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지).
 
-    [v3.13.0] **판정은 verdict(발행 플래그)만 본다. 문자열 폴백 제거.**
-    종전엔 `status == "FAIL"` / `in ("WARN","ABORT")`를 여기서 파싱했는데,
-    그건 완성된 출력 문자열에서 판정을 되읽는 것이라 §12-48이 금지한
-    패턴이다 — 표기를 조금만 바꿔도 색이 조용히 틀어진다.
+    [v3.13.0] status 문자열 대신 **발행 플래그**로 색을 정한다.
+    종전엔 여기서 `status == "FAIL"` / `in ("WARN","ABORT")`를 파싱했는데,
+    그건 이미 **완성된 출력 문자열**에서 판정을 되읽는 것이라 §12-48이
+    금지한 패턴이다(표기가 바뀌면 색이 조용히 틀어진다).
 
-    [_status_field() 삭제] STATUS 슬롯([19:24])을 잘라 태그를 읽던 함수가
-    함께 제거됐다. 그 슬롯 자체는 계약이다 — TuiGridOverlay가 그 x좌표에
-    세로줄을 그리고 _render_clamp()가 32자로 헤더를 자른다. **위치 계약은
-    남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
-
-    [verdict가 None인 경우] 판정 정보가 이 지점에 오기 전(경량 문자열 경로)
-    이다. 그때는 **중립 색으로 두고 태그 문자열로 색을 추정하지 않는다.**
-    추정은 "표기가 곧 사실"이라는 가정이고, 바로 그 가정 때문에 F12에
-    `build needed`와 `Environment ready`가 연달아 찍혔다.
+    [왜 지금 바꾸나] is_error/판정 플래그가 이벤트를 타고 뷰까지 오는데,
+    여기서 그 정보를 버리고 문자열을 다시 읽고 있었다. 이벤트가 곧 진실이다.
     """
-    v = verdict or {}
-    if v.get("is_error") or v.get("blocking"):
+    # LogEvent가 살아 있는 경로(직접 호출)는 플래그를 읽는다.
+    if isinstance(line, LogEvent):
+        if line.is_error or getattr(line, "blocking", False):
+            return [(line, LOG_COLOR_ERROR)]
+        if getattr(line, "degraded", False) or getattr(line, "rebuild", False):
+            return [(line, LOG_COLOR_WARN)]
+        return [(line, LOG_COLOR_VALUE)]
+
+    # [문자열 경로 — 임시] 이미 포맷이 끝난 문자열이 들어오면 플래그가
+    # 사라져 있으므로 최후 수단으로 status 필드를 읽는다. 이벤트를 끝까지
+    # 전달하도록 배선을 바꾸면 이 블록도 함께 사라진다.
+    status = _status_field(line)
+    if status == "FAIL":
         return [(line, LOG_COLOR_ERROR)]
-    if v.get("degraded") or v.get("rebuild"):
+    if status in ("WARN", "ABORT"):
         return [(line, LOG_COLOR_WARN)]
 
     if any(g in line for g in ("━", "╸", "┈")):

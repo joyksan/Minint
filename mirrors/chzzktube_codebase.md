@@ -2043,14 +2043,9 @@ class ConciseLogConsole:
         if self._buffer:
             self.reflow()
 
-    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
-               component_id: str | None = None, is_progress: bool = False,
-               verdict: dict | None = None):
+    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False, 
+           component_id: str | None = None, is_progress: bool = False):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
-
-        [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
-        보관해 reflow 때 `_line_segments()`가 되읽는다. 이게 없으면 뷰는
-        완성된 문자열을 파싱해 색을 정해야 하고, 그건 §12-48이 금지한 패턴이다.
 
         [진행률 갱신형 계약] 진행률/진행 중 상태 로그는 반드시 is_status=True로
         호출할 것 — ConciseLogConsole이 직전 상태 블록을 같은 줄에 덮어쓴다
@@ -2115,9 +2110,7 @@ class ConciseLogConsole:
         self._buffer.append(
             {"msg": clean_msg, "is_status": is_status, "is_error": is_error,
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
-             "component_id": component_id, "is_progress": is_progress,
-             # [v3.13.0] 판정 사실 보관 — reflow 때 색 판정에 쓰인다.
-             "verdict": dict(verdict) if verdict else None}
+             "component_id": component_id, "is_progress": is_progress}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -2128,7 +2121,7 @@ class ConciseLogConsole:
         #    NoWrap 콘솔에서 화면 초과분이 가로로 흘러버리는 것을 방지.
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
-            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict
+            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap)
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -2378,13 +2371,11 @@ class ConciseLogConsole:
         msg_budget_px = viewport_px - prefix_px - RIGHT_PADDING_PX
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
-    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None):
+    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
         no_wrap 플래그를 _flow_lines에 그대로 전달한다.
-        [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
         """
         inserted = 0
         lines = msg.split("\n")
@@ -2397,9 +2388,7 @@ class ConciseLogConsole:
                 if fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
-                    for seg, color in _line_segments(
-                        line, is_error, is_status, verdict
-                    ):
+                    for seg, color in _line_segments(line, is_error, is_status):
                         self._insert_split_emoji(cursor, seg, color)
         return inserted
 
@@ -2519,7 +2508,7 @@ class ConciseLogConsole:
                 continue
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
-                e.get("no_wrap", False), e.get("verdict"),
+                e.get("no_wrap", False),
             )
 
         # 바닥 여백 상시 유지
@@ -2845,15 +2834,15 @@ def _parse_progress_bar_segments(line, status_color):
     return segments
 
 
-def _line_segments(line, is_error, is_status=False, verdict=None):
+def _line_segments(line, is_error, is_status=False):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
-    # [v3.13.0] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다(BUG-7).
+    # [v3.13.0 BUG-7] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다.
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
     # TUI_HEADER_CHARS(32) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
-        return _log_line_segments(line, verdict)
+        return _log_line_segments(line)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("[v]"):
@@ -2876,28 +2865,44 @@ def _line_segments(line, is_error, is_status=False, verdict=None):
     return [(line, LOG_COLOR_VALUE)]
 
 
-def _log_line_segments(line, verdict=None):
+def _status_field(line):
+    """컬럼 라인의 STATUS 필드(5폭)를 추출한다.
+
+    [v3.13.0 BUG-7] 예전엔 '│'로 구분자를 찾아 STATUS를 판별했다. 이제
+    구분자는 공백 3칸이라 문자열 검색이 불가능하다(FAIL/WARN/ABORT 색상
+    판별이 **전부 무력화**됐다). 대신 헤더가 고정폭 문자 위치이므로
+    STATUS 슬롯([19:24])을 직접 잘라 판별한다 — 정확하고 O(1)이며
+    MSG 내용에 'FAIL' 등이 들어와도 오판하지 않는다(구 방식은 오탐).
+    """
+    return line[19:24].strip()
+
+
+def _log_line_segments(line):
     """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지).
 
-    [v3.13.0] **판정은 verdict(발행 플래그)만 본다. 문자열 폴백 제거.**
-    종전엔 `status == "FAIL"` / `in ("WARN","ABORT")`를 여기서 파싱했는데,
-    그건 완성된 출력 문자열에서 판정을 되읽는 것이라 §12-48이 금지한
-    패턴이다 — 표기를 조금만 바꿔도 색이 조용히 틀어진다.
+    [v3.13.0] status 문자열 대신 **발행 플래그**로 색을 정한다.
+    종전엔 여기서 `status == "FAIL"` / `in ("WARN","ABORT")`를 파싱했는데,
+    그건 이미 **완성된 출력 문자열**에서 판정을 되읽는 것이라 §12-48이
+    금지한 패턴이다(표기가 바뀌면 색이 조용히 틀어진다).
 
-    [_status_field() 삭제] STATUS 슬롯([19:24])을 잘라 태그를 읽던 함수가
-    함께 제거됐다. 그 슬롯 자체는 계약이다 — TuiGridOverlay가 그 x좌표에
-    세로줄을 그리고 _render_clamp()가 32자로 헤더를 자른다. **위치 계약은
-    남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
-
-    [verdict가 None인 경우] 판정 정보가 이 지점에 오기 전(경량 문자열 경로)
-    이다. 그때는 **중립 색으로 두고 태그 문자열로 색을 추정하지 않는다.**
-    추정은 "표기가 곧 사실"이라는 가정이고, 바로 그 가정 때문에 F12에
-    `build needed`와 `Environment ready`가 연달아 찍혔다.
+    [왜 지금 바꾸나] is_error/판정 플래그가 이벤트를 타고 뷰까지 오는데,
+    여기서 그 정보를 버리고 문자열을 다시 읽고 있었다. 이벤트가 곧 진실이다.
     """
-    v = verdict or {}
-    if v.get("is_error") or v.get("blocking"):
+    # LogEvent가 살아 있는 경로(직접 호출)는 플래그를 읽는다.
+    if isinstance(line, LogEvent):
+        if line.is_error or getattr(line, "blocking", False):
+            return [(line, LOG_COLOR_ERROR)]
+        if getattr(line, "degraded", False) or getattr(line, "rebuild", False):
+            return [(line, LOG_COLOR_WARN)]
+        return [(line, LOG_COLOR_VALUE)]
+
+    # [문자열 경로 — 임시] 이미 포맷이 끝난 문자열이 들어오면 플래그가
+    # 사라져 있으므로 최후 수단으로 status 필드를 읽는다. 이벤트를 끝까지
+    # 전달하도록 배선을 바꾸면 이 블록도 함께 사라진다.
+    status = _status_field(line)
+    if status == "FAIL":
         return [(line, LOG_COLOR_ERROR)]
-    if v.get("degraded") or v.get("rebuild"):
+    if status in ("WARN", "ABORT"):
         return [(line, LOG_COLOR_WARN)]
 
     if any(g in line for g in ("━", "╸", "┈")):
@@ -2952,35 +2957,16 @@ def finalize_concise_progress(self, line, is_status, is_error, component_id):
 
 
 def render_concise(self, event, is_status=False, is_error=False):
-    """[v3.13.0] 판정 플래그를 **문자열로 소실시키지 않는다.**
-
-    종전엔 `format_log_line_for_event()`로 포맷한 문자열만 `append`에
-    넘겼다. 그 결과 뷰의 `_log_line_segments()`는 `is_error`/`blocking`/
-    `rebuild`를 받을 수 없어 **완성된 문자열을 다시 파싱**해 색을 정했다
-    (§12-48 위반: 표기가 판정식이 됨).
-
-    이제 문자열과 **판정 사실을 함께** 전달한다. 문자열은 화면용, 플래그는
-    판정용 — 둘을 분리해 한쪽이 다른 쪽을 대신하지 못하게 한다.
-    """
     if isinstance(event, LogEvent):
         line = log_emitter.format_log_line_for_event(event)
         no_wrap = True
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
-        # [판정 사실 전달] 이벤트가 살아 있는 유일한 지점이다. 여기서
-        # 버리면 아래로는 문자열만 남아 플래그를 되읽을 수 없다.
-        verdict = {
-            "is_error": bool(event.is_error),
-            "blocking": bool(getattr(event, "blocking", False)),
-            "degraded": bool(getattr(event, "degraded", False)),
-            "rebuild": bool(getattr(event, "rebuild", False)),
-        }
     else:
         line = str(event)
         no_wrap = False
         component_id = None
         is_progress = False
-        verdict = None
     if len(line) > 4096:
         line = line[:4096] + "…"
     if component_id and not is_progress and finalize_concise_progress(
@@ -2991,7 +2977,6 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
-            verdict=verdict,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)
@@ -5292,7 +5277,6 @@ class ProgressBar:
         *,
         total: int | None = None,
         label: str = "",
-        stage_gauge: bool = False,
     ):
         self.component = component
         self.log_func = log_func
@@ -5302,11 +5286,6 @@ class ProgressBar:
         self._last_update: float = 0
         self._last_downloaded: int = 0
         self._finished = False
-        # [v3.13.0] 단계 게이지 모드 — set_stage()가 진행을 담당한다.
-        # stage_gauge=True면 start()의 0%(starting) 행을 내지 않고, finish()는
-        # 속도 없이 100%로 마감한다.
-        self._stage_mode = bool(stage_gauge)
-        self._skip_start_emit = self._stage_mode
 
     def __enter__(self):
         self.start()
@@ -5314,8 +5293,6 @@ class ProgressBar:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if not self._finished:
-            # [v3.13.0] 단계 모드: total=100이라 finish()가 100%로 마감한다.
-            # 속도는 단계 게이지에 의미가 없어 finish() 내부에서 빈 문자열이 된다.
             self.finish("completed" if exc_type is None else "failed")
         return False
 
@@ -5324,38 +5301,7 @@ class ProgressBar:
         self._last_update = 0
         self._last_downloaded = 0
         self._finished = False
-        # [v3.13.0] 단계 게이지 경로의 0% 행은 set_stage()가 첫 단계로 낸다.
-        # 여기서 'starting'을 먼저 띄우면 "starting"과 "0%"이 0.2초 사이에
-        # 깜빡여 정보가 아니라 잡음이 된다. 단계 모드는 stage_gauge=True로
-        # 생성해 이 행을 건너뛴다(생성자는 pot_server.ensure_node_server).
-        if getattr(self, "_skip_start_emit", False):
-            return
         self._emit(0, 0.0, "starting", speed="")
-
-    def set_stage(self, pct: int, msg: str):
-        """[v3.13.0] **단계 게이지** — 진행률을 모르는 작업용.
-
-        npm ci와 tsc 컴파일은 진짜 %를 제공하지 않는다(파일 단위 진행이
-        없다). 그래서 숫자를 만들어내지 않고, **코드에 이미 있는 단계
-        경계**에 고정 %를 붙인다. 단계는 코드에서 명확히 분리돼 있으므로
-        거짓말 위험이 없다.
-
-        [왜 indeterminate가 아니라 단계인가] 0%에서 막혔다 100%로 뛰는
-        indeterminate 바도 정직하지만, "지금 npm ci 중"과 "지금 tsc 중"을
-        구분해 주지 않는다. 단계 게이지는 그 구분을 준다.
-
-        [pct 설계 — 단계 수에서 파생]
-          1단계 소스 확보 10% · 2단계 node 25% · 3단계 npm 결정 30%
-          4단계 npm ci 55%(가장 오래 걸림) · 5단계 tsc 85% · 6단계 검증 95%
-          완료는 ProgressBar.finish()가 100%로 처리한다.
-        """
-        if self._finished:
-            return
-        self._stage_mode = True
-        self.total = 100
-        self._last_pct = int(pct)
-        self._last_update = time.monotonic()
-        self._emit(int(pct), min(pct / 100.0, 1.0), msg)
 
     def update(self, downloaded: int, total: int):
         if self._finished:
@@ -5407,9 +5353,7 @@ class ProgressBar:
 
         elapsed = time.monotonic() - (self._start_time or time.monotonic())
         speed_bps = self.total / elapsed if self.total and elapsed > 0 else 0
-        # [v3.13.0] 단계 게이지에는 속도가 없다 — total=100을 "속도"로 붙이면
-        # "2.1 MB/s" 같은 거짓말이 화면에 남는다(그 100을 1초에 나갔다 계산).
-        speed_str = "" if self._stage_mode else self._format_speed(speed_bps)
+        speed_str = self._format_speed(speed_bps)
 
         # Minimal MSG for TUI
         msg = status  # "completed" | "failed" | "verifying"
@@ -11574,54 +11518,37 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
     # [rebuild 모드] npm ci + tsc 강제 재실행
     if js is None or rebuild:
         ver = want_ver or latest_server_ver() or _SERVER_FALLBACK_VER
+        # 1단계: 소스 확보
+        _ensure_source_fetched(ver, log, log_full)
 
-        # [v3.13.0] 단계 게이지 — POT 컴포넌트로 진행을 TUI에 보여준다.
-        # npm ci/tsc는 진짜 %가 없으므로 **단계 경계에 고정 %**를 붙인다
-        # (ProgressBar.set_stage). 숫자를 만들어내지 않아 거짓말이 없다.
-        with ProgressBar(component="pot", log_func=log, stage_gauge=True) as bar:
-            # 1단계: 소스 확보
-            bar.set_stage(10, "source")
-            _ensure_source_fetched(ver, log, log_full)
+        # 2단계: Node.js 런타임 확인
+        node_result = _ensure_node_runtime(log)
+        if not node_result.success:
+            return Result(success=False, error=node_result.error)
+        curr_node = node_result.value
 
-            # 2단계: Node.js 런타임 확인
-            bar.set_stage(25, "node")
-            node_result = _ensure_node_runtime(log)
-            if not node_result.success:
-                return Result(success=False, error=node_result.error)
-            curr_node = node_result.value
+        # 3단계: npm 명령 결정
+        npm_result = _resolve_npm_command(curr_node)
+        if not npm_result.success:
+            return Result(success=False, error=npm_result.error)
+        npm_cmd = npm_result.value
 
-            # 3단계: npm 명령 결정
-            bar.set_stage(30, "npm")
-            npm_result = _resolve_npm_command(curr_node)
-            if not npm_result.success:
-                return Result(success=False, error=npm_result.error)
-            npm_cmd = npm_result.value
+        server_dir = os.path.join(server_home(), "server")
 
-            server_dir = os.path.join(server_home(), "server")
+        # 4단계: npm install
+        install_result = _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry)
+        if not install_result.success:
+            return Result(success=False, error=install_result.error)
 
-            # 4단계: npm install — 가장 오래 걸림(분 단위)
-            bar.set_stage(55, "npm ci")
-            install_result = _run_npm_install(
-                server_dir, npm_cmd, curr_node, log, log_full,
-                tick_func, proc_registry,
-            )
-            if not install_result.success:
-                return Result(success=False, error=install_result.error)
+        # 5단계: tsc 컴파일
+        tsc_result = _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry)
+        if not tsc_result.success:
+            return Result(success=False, error=tsc_result.error)
 
-            # 5단계: tsc 컴파일
-            bar.set_stage(85, "tsc")
-            tsc_result = _run_tsc_compile(
-                server_dir, curr_node, npm_cmd, log, log_full,
-                tick_func, proc_registry,
-            )
-            if not tsc_result.success:
-                return Result(success=False, error=tsc_result.error)
-
-            # 6단계: 빌드 산출물 검증
-            bar.set_stage(95, "verify")
-            verify_result = _verify_build_output()
-            if not verify_result.success:
-                return Result(success=False, error=verify_result.error)
+        # 6단계: 빌드 산출물 검증
+        verify_result = _verify_build_output()
+        if not verify_result.success:
+            return Result(success=False, error=verify_result.error)
 
         try:
             with open(os.path.join(server_home(), ".version"), "w", encoding="utf-8") as vf:
