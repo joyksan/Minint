@@ -13,6 +13,15 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - **계약 테스트 `tests/test_archive_extraction_safety.py` 신규 (4건)**: 탈출 zip·절대경로 zip 거부, 정상 zip 통과, tar.gz·tar.xz 탈출 거부.
   - **남은 3곳 (P1-2 후속)**: `updater._extract_from_whl`·`components` zip 해제 2곳·`pot_server` bgutil 소스 zip은 여전히 방어선 없다. `components._safe_extract`만 잘 쓰고 있어 **동일 작업에 방어선 1개와 0개가 공존**한다. 다음 슬라이스에서 `components._safe_extract`로 수렴시킨다.
 
+- **manifest 이력(롤백 메타데이터) — `ProvisionManifest.history` (P1-5)**
+  - **근본 — 되돌릴 단위가 없었다**: `components`는 컴포넌트당 **단일 레코드**라 수급 성공 시 덮어써진다. `v3.12.0 → v3.13.0` 성공 후 **v3.12.0 흔적이 0**. `sha256` 필드도 기록만 되고 `is_stale()`는 아예 읽지 않는다(실측: manifest.py에서 sha256 참조는 정의 1곳뿐).
+  - **범위는 저장만** (사용자 결정): 읽는 로직은 P3. 이 선택이 옳은 이유는 — 쓰기 전용 장부는 읽지 않으면 부피만 늘지만, **저장하지 않으면 나중에 되돌릴 정보가 이미 사라진다**(애플리케이션을 롤백시키면 그 롤백이 이력을 덮어쓴다).
+  - **이력이 기록하는 것**: 이전 `ComponentRecord`(버전·해시·미러·검증시각). **경로를 "복원 위치"로 기록하지 않는다** — 이 프로젝트엔 복원할 파일이 없다(의존성은 `~/.chzzktube`에만 있고 배포판에 동봉하지 않는다, HANDOVER §4.2 v3.13.0). 경로를 넣으면 "되돌릴 곳이 있다"는 **거짓말**을 데이터 구조로 남기게 된다.
+  - **상한 10건 + 같은 버전 미기록**: 커밋터는 수급 결과마다 기록하므로 버전이 같을 때(재시도·idempotent 재실행) 같은 항목이 반복된다. 무한 증식하면 manifest가 앱 상태 파일을 먹는다.
+  - **[실측으로 잡은 함정 1 — SSOT에 안 쓰면 이력이 사라진다**: manifest는 파일과 SSOT(`dl_config.json` deps 키)에 이중 기록하는데, v3.12.7이 파일을 "구형"으로 밀어냈다. 파일에만 쓰면 **읽을 곳이 없다.**
+  - **[실측으로 잡은 함정 2 — 메타 키가 컴포넌트로 오인된다**: `__history__`를 먼저 꺼내야 한다. 안 하면 `ComponentRecord(**{... list ...})`가 TypeError로 죽어 load가 조용히 fallback으로 떨어지고, 사용자에게는 **"상태 파일이 손상됐다"는 잘못된 진단**이 보인다.
+  - **계약 테스트 `tests/test_manifest_history.py` 신규 (12건)**: 이력 기록·최신순·중복 미기록·상한·save/load 왕복·JSON 구조·구버전 무손상·롤백 API 없음 고정·SSOT 라운드트립 3건. **음성 검증**도 했다 — manifest.py를 stash하면 11건이 실패함을 확인.
+
 - **node·bgutil 원자적 교체 — `_promote_extracted_binaries` (P1-4)**
   - **근본 — 되돌릴 단위가 없었다.** node·bgutil 승격은 항목마다 `rmtree` 후 `move`였다:
     ```

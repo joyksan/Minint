@@ -203,7 +203,7 @@
 | `bgutil_server.log` | PO 서버 기동/빌드 진단 로그 |
 | `.prewarm.lock` | PO 서버 프리웜 상호배제 락. 죽은 PID + 30분 초과 시 stale 회수 |
 | `yt_dlp_plugins/` | 구 PO 플러그인 잔재 제거 대상. 현행 자체 Node 서버와는 별도 정리 경로 |
-| `dl_config.json` (`deps` 키) | **의존성 SSOT**. 앱 상태 루트(`~/.chzzktube`)에 위치. `ProvisionManifest.load/save`가 이중 기록 |
+| `dl_config.json` (`deps` 키) | **의존성 SSOT**. 앱 상태 루트(`~/.chzzktube`)에 위치. `ProvisionManifest.load/save`가 이중 기록. `deps.__history__`에 컴포넌트별 과거 레코드(상한 10건)를 보관한다 — 롤백 메타데이터이며 **읽는 로직은 아직 없다** |
 | `provision_manifest.json` | 구형 수급 기록. `load()`는 config에 deps가 없을 때만 fallback으로 읽는다 |
 
 - [v3.12.7] 설정(`dl_config.json`)·로그(`logs/`)·의존성이 모두 `writable_base()`로 통합되었다.
