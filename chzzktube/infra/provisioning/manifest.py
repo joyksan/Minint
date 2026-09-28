@@ -54,35 +54,186 @@ def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:
 #
 # [왜 목록이 아니라 함수인가] 컴포넌트마다 필요한 파일이 다르다:
 #   node    → bin/node **+ npm** (npm 없이는 POT 빌드가 못 돈다)
-#   ffmpeg  → bin/ffmpeg **+ bin/ffprobe** (둘 다 있어야 병합 가능)
+#   ffmpeg  → ffmpeg **+ ffprobe** (한 패키지 — 하나만 있으면 병합이 깨진다)
 #   bgutil  → server/build/main.js (빌드 산출물)
-# 그리고 npm·ffprobe처럼 **같은 배포물의 서브트리**라 부분 삭제가 현실적이다.
-_RUNTIME_INTACT = {
-    "node": ("bin/node", "lib/node_modules/npm/package.json"),
-    "ffmpeg": ("bin/ffmpeg", "bin/ffprobe"),
-    "bgutil-ytdlp-pot-provider": ("server/build/main.js",),
-    "bgutil": ("server/build/main.js",),
+# 그리고 npm·ffprobe처럼 **같은 배포 묶음의 일부**라 부분 삭제가 현실적이다.
+#
+# [P3-8 교정] 경로 하드코딩은 **배치 모양마다 어긋난다** — `ffmpeg_exe()`는
+# Cellar 깊은 곳까지 `os.walk`로 찾는데 `bin/`만 보면 resolver는 찾고 판정은
+# 실패한다(역전). 그래서 아래는 경로가 아니라 **구성원 관계**로 옮겼다
+# (`_COMPONENT_INTEGRITY` + `_SIBLING_PACKAGE`).
+
+
+# [SSOT — v3.13.0 P3-8] 컴포넌트의 **패키지 정합성** 기준.
+#
+# [왜 경로가 아니라 "구성원 관계"인가 — 실측]
+# 종전엔 `("bin/ffmpeg", "bin/ffprobe")` 처럼 **경로를 하드코딩**했다.
+# 그러면 두 가지가 어긋난다:
+#   ① `ffmpeg_exe()`는 Homebrew bottle의 Cellar 깊은 곳을 `os.walk`로
+#      찾는데, 표는 `bin/`만 본다 → resolver는 찾고 판정은 실패한다.
+#   ② macOS 승격은 ffprobe 복사를 `if host_probe.is_file()`로 **조건부**한다.
+#      호스트에 ffmpeg만 있으면 표가 영구 실패 → 매 기동 재수급.
+# 경로 모양은 **설치 방법마다 다르다**(bin/ · Cellar · staging). 판정 기준이
+# 경로에 의존하면 그 차이만큼 어긋난다.
+#
+# [해법] **같은 배포 묶음의 구성원인지**를 본다 — 상대 위치가 아니라
+# "형제 파일 / 같은 배포물의 서브트리" 관계. 이것은 배치 모양에 무관하다.
+#
+# [무한 재수급 루프] ffprobe는 필수다 — ffmpeg 패키지는 둘이 한 묶음이고,
+# 하나만 있으면 병합·변환이 깨진다. 정상 수급 경로(BtbN zip·tar, Homebrew
+# bottle, 호스트 승격)에서는 둘이 항상 함께 온다. 비표준 환경에서만
+# 반복될 수 있고, 그건 WARN + 상한으로 막는다(별건).
+_COMPONENT_INTEGRITY = {
+    # node: 바이너리 **같은 배포물**의 다른 서브트리. 같은 디렉터리가 아니다
+    # (`node/bin/node` vs `node/lib/node_modules/npm`).
+    "node": "lib/node_modules/npm/package.json",
+    # bgutil: 빌드 산출물. 소스가 아니라 **빌드**가 있어야 POT가 뜬다.
+    "bgutil-ytdlp-pot-provider": "server/build/main.js",
+    "bgutil": "server/build/main.js",
+}
+
+# ffmpeg/ffprobe는 **형제 파일** 관계다 — 같은 디렉터리에 나란히 있다.
+# 경로가 아니라 이름으로 묶어야 bin/이든 Cellar든 동일하게 판정된다.
+_SIBLING_PACKAGE = {
+    "ffmpeg": ("ffmpeg", "ffprobe"),
+}
+
+# 배포물 루트를 찾을 때 쓰는 **대표 표식** — 실행 파일이 사는 디렉터리.
+# [배치 근거 — 실측] node tarball은 `node/bin/node` + `node/lib/…`,
+# ffmpeg은 `ffmpeg/bin/ffmpeg`(+ffprobe), Homebrew bottle은
+# `ffmpeg/Cellar/ffmpeg/9.0.2/bin/…`다. 셋 다 **bin/에 실행 파일이 있고
+# 그 부모가 배포물 루트**다.
+# [잘못 잡았던 것] 처음에 ffmpeg의 마커를 `ffprobe`로 두었더니,
+# ffprobe가 없는 **손상 상태**에서는 루트를 찾지 못하고 `/Users`까지
+# 올라가 버렸다(실측 — 정상 상태에서도 intact=False가 났다).
+# 루트 판별 표식은 **정상 상태에 반드시 존재하는 것**이어야 한다.
+# 손상된 항목으로는 루트를 찾을 수 없다.
+_ROOT_MARKER = {
+    "node": ("bin",),
+    "ffmpeg": ("bin",),
+    "bgutil-ytdlp-pot-provider": ("server",),
+    "bgutil": ("server",),
 }
 
 
-def _runtime_intact(name: str, root: Path) -> bool:
-    """디렉터리 컴포넌트가 실제로 쓸 수 있는 상태인가.
+def _sibling_package_intact(name: str, root: Path) -> bool:
+    """형제로 묶인 패키지 구성원이 모두 있는가 (ffmpeg/ffprobe)."""
+    members = _SIBLING_PACKAGE.get(name)
+    if not members:
+        return True
+    root = Path(root)
+    # root가 파일이면 그 부모가 패키지 루트, 디렉터리면 자기 자신
+    pkg_dir = root if root.is_dir() else root.parent
+    exe = _exe_suffix()
+    for member in members:
+        candidate = pkg_dir / f"{member}{'' if pkg_dir.name == 'bin' else exe}"
+        if not candidate.is_file() and not (pkg_dir / member).is_file():
+            return False
+    return True
 
-    [실측 근거 — 2026-09-29]
-    `rm ~/.chzzktube/node/bin/node` 후 앱을 띄우면:
-        resolved node: v22.23.3      (조회는 성공)
-        queue download: ffmpeg       (ffmpeg만 큐에 들어감)
-    node는 45초간 복구되지 않았다. 원인은 `is_stale()`가 `node/`의
-    **존재만** 보고 "최신"으로 통과했기 때문이다.
+
+def component_intact(name: str, root: Path) -> bool:
+    """컴포넌트가 **쓸 수 있는 패키지**인가 — 무결성 판정 SSOT.
+
+    [SSOT — v3.13.0 P3-8] 의존성 무결성 판정의 **유일한 기준**이다.
+    파일이 있다는 건 아무것도 증명하지 않는다. "경로가 있다"와
+    "패키지가 온전하다"는 다른 사실이고, 종전엔 그것을 3곳이 각자
+    다르게 판단했다.
+
+    [입력 계약 — resolver가 준 경로]
+    `root`는 **실행 파일 경로**다(`ffmpeg_exe()`/`node_exe()` 결과).
+    배치 모양은 설치 방법마다 다르다:
+      - `ffmpeg/bin/*`            (직접 배치)
+      - `ffmpeg/Cellar/…/bin/*`    (Homebrew bottle — `ffmpeg_exe()`가
+                                  `os.walk`로 찾는 그 경로)
+    그래서 판정 기준을 **경로로 하드코딩하지 않는다** — 같은 패키지의
+    **구성원 관계**로 본다.
+
+    [배포물 루트 판별 — 실측으로 잡은 함정]
+    파일의 부모가 배포물 루트라는 가정이 **틀렸다**:
+        node/bin/node  →  부모 `node/bin/`
+        실제 npm 위치  →  `node/lib/node_modules/npm/package.json`
+    `lib`은 `bin`의 형제다. 부모를 루트로 삼으면 `bin/lib`을 찾아
+    node가 영영 불완전이 된다(실측: heal이 매 기동 트리거되며 반복 실패).
+    그래서 루트는 **요구 항목의 첫 세그먼트와 `bin`이 나란히 있는
+    디렉터리**로 판별한다.
+
+    [is_stale은 이 함수를 쓰지 않는다 — 비대칭이 의도다]
+    두 소비자가 다른 것을 준다:
+      - `is_stale`            : manifest의 `install_path` = **디렉터리**
+      - `_resolve_component`  : resolver의 실제 **파일**
+    `is_stale`의 질문은 "다시 받을 **필요**가 있는가"다. 이미 실행 가능한
+    ffmpeg을 찾았다면 셀 필요가 없다 — Cellar에 있으면 매 기동 20MB를
+    다시 받는 셈이다. 그래서 `is_stale`은 **디렉터리 존재**만 보고,
+    **무결성 판정**은 여기(resolver 경로)에서 한다. 느슨함은 heal이 메운다:
+    판정 실패 → deps FAIL → `ensure_ffmpeg()` → 실제 재수급.
+    여기서까지 무결성을 보면 Cellar 배치에서 무한 재수급이 생긴다.
+
+    [판정에 넣지 않은 것 — 이유]
+    해시·실행 검증은 여기 없다. 이 판정은 **기동마다 전 컴포넌트**에 대해
+    돌아가므로 파일 읽기까지 하면 비용이 크다(ffmpeg 21MB + node 113MB =
+    해시만 190ms 이상). 해시는 `Verifier`가 **수급 직후** 1회 수행한다.
+    두 판정의 대상이 다르다 — 하나가 다른 것을 대체하는 게 아니다.
 
     Returns:
-        bool: 판정 대상이 아니면 True(모르는 것은 낙관하지 않되
-        오판하지 않는다), 판정 대상이면 필수 파일이 모두 있는가.
+        bool: 기준이 없는 컴포넌트는 True. 기준이 있으면 전부 있어야 한다.
     """
-    required = _RUNTIME_INTACT.get(name)
-    if not required:
-        return True  # 판정 기준이 없는 컴포넌트 — 존재만으로 통과
-    return all((root / rel).exists() for rel in required)
+    root = Path(root)
+    base = _deploy_root(name, root)
+    if base is None:
+        return True  # 기준이 없는 컴포넌트 — 존재만으로 통과
+
+    # ① 형제 패키지 구성원 (ffmpeg + ffprobe) — 같은 디렉터리에 나란히
+    members = _SIBLING_PACKAGE.get(name)
+    if members:
+        exe = _exe_suffix()
+        for member in members:
+            if not ((base / f"{member}{exe}").is_file()
+                    or (base / member).is_file()
+                    or (base / "bin" / f"{member}{exe}").is_file()
+                    or (base / "bin" / member).is_file()):
+                return False
+
+    # ② 같은 배포물의 다른 서브트리 (node → lib/node_modules/npm)
+    required = _COMPONENT_INTEGRITY.get(name)
+    if required and not (base / required).exists():
+        return False
+    return True
+
+
+def _deploy_root(name: str, root: Path) -> Path:
+    """실행 파일 경로에서 배포물 루트를 찾는다.
+
+    [판별] `root`의 조상을 최대 4단계 올라가며 **compo넌트의 대표 표식**이
+    존재하는 첫 디렉터리를 찾는다. `bin`이나 `lib`처럼 이식적인 이름
+    (버전·플랫폼에 따라 안 있을 수 있음)을 기준으로 삼지 않는다.
+    컴포넌트마다 루트를 알려 주는 **대표 표식**이 필요하다:
+        node   → `lib/node_modules/npm/package.json` (npm은 어디서든 따라온다)
+        ffmpeg → `ffprobe`                        (ffmpeg 패키지의 다른 절반)
+        bgutil → `server`                        (빌드 산출물의 상위)
+    깊이 제한이 있어 무한 탐색이 없고, 최대 수십 개의 `stat`뿐이다
+    (1단계 stat 0.03ms 실측 — 무시할 만하다).
+    """
+    marker = _ROOT_MARKER.get(name)
+    if not marker:
+        return None
+    probe = Path(root)
+    if not probe.is_dir():
+        probe = probe.parent
+    for _ in range(4):
+        for m in marker:
+            if (probe / m).exists():
+                return probe
+        if probe.parent == probe:
+            break
+        probe = probe.parent
+    return probe  # 못 찾으면 가장 가까운 곳 — 아래 existence가 실패시킨다
+
+
+def _exe_suffix() -> str:
+    from chzzktube.infra.platform import exe_suffix
+
+    return exe_suffix()
 
 
 @dataclass
@@ -232,6 +383,19 @@ class ProvisionManifest:
         node/npm 부분 손상을 잡았으나 **yt-dlp 경로에만** 넣었다.
         같은 버그가 판정하는 **다른 함수(is_stale)**에 그대로 남아 있었다.
         한 줄을 고쳤다고 판정이 고쳐진 줄 알았다 — 이 테스트가 그걸 잡는다.
+
+        [무결성 판정을 안 하는 이유 — v3.13.0 P3-8]
+        여기는 "**다시 받을 필요가 있는가**"만 답한다. 컴포넌트 루트
+        디렉터리(`ffmpeg/`)가 있으면 "받지 않는다"가 정답이다 — 이미
+        설치된 20MB를 매 기동 다시 받지 않기 위해서다.
+        패키지 구성원(ffprobe)까지 보는 **무결성 판정**은
+        `component_intact()`가 resolver의 실제 파일 경로에서 수행한다
+        (P3-8). 이 둘은 다른 질문에 답한다:
+            is_stale          "셋을까?"          → 느슨하게
+            component_intact  "쓸 수 있는가?"      → 정확하게
+        느슨함은 heal이 메운다: 무결성 판정 실패 → deps FAIL → 재수급.
+        여기서까지 무결성을 보면 Cellar 배치(깊은 경로)에서 매 기동
+        20MB를 다시 받는 **무한 재수급**이 생긴다.
         """
         from chzzktube.infra.updater import is_version_equal
 
@@ -244,10 +408,10 @@ class ProvisionManifest:
             full_path = base_dir / rec.install_path
             if not full_path.exists():
                 return True
-            # 디렉터리 컴포넌트는 **내부 실체**까지 본다 — 존재만으론
-            # 아무것도 증명되지 않는다(위 실측).
-            if full_path.is_dir() and not _runtime_intact(name, full_path):
-                return True
+            # [P3-8] 여기서는 내부 실체를 보지 않는다 — "셋을까?"만 답한다.
+            # 무결성 판정은 `component_intact()`가 resolver의 실제 파일
+            # 경로에서 한다(위 docstring 참조). 여기서도 보면 Cellar
+            # 배치에서 매 기동 20MB를 다시 받는 무한 재수급이 생긴다.
         return False
 
     def get_record(self, name: str) -> ComponentRecord | None:

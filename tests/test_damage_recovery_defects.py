@@ -29,11 +29,14 @@
 만나는 버그다. 테스트는 tmp 디렉터리에서 한 번에 한 경로만 실행하므로
 재현하지 못했다.
 """
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from chzzktube.infra.provisioning import committer
+from chzzktube.infra.provisioning import manifest as mf
 from chzzktube.infra.provisioning.manifest import ProvisionManifest
 
 
@@ -84,82 +87,87 @@ def _plan(component: str):
     return type("P", (), {"component": component})()
 
 
-class TestIsStaleDetectsPartialDamage:
-    """[실측] 바이너리가 사라져도 is_stale은 '신선함'을 말한다.
+def _state(tmp_path: Path, component: str, install_path: str,
+           version: str, files: dict) -> Path:
+    """manifest에 기록된 컴포넌트 + 실제 파일 트리를 만든다.
 
-    [실측 재현 — 2026-09-29, 실제 앱 기동]
-    `~/.chzzktube/node/bin/node`(112MB)만 지우고 앱을 띄웠다:
-        02:32:52  resolved node: v22.23.3          ← 조회 성공
-        02:32:53  queue download: ffmpeg           ← ffmpeg만 큐에 들어감
+    [P3-8] 현실 레이아웃을 만든다 — 판정이 `bin/`과 `lib/`을 함께 보므로
+    가짜 형태(`ffmpeg/ffmpeg`)로 만들면 영영 불완전으로 판정된다.
+    """
+    for rel in files:
+        p = tmp_path / install_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x")
+    rec = mf.ComponentRecord(
+        name=component, version=version, source="t", mirror="t",
+        install_path=install_path, verified_at=1.0, verify_version=version,
+    )
+    (tmp_path / "provision_manifest.json").write_text(
+        json.dumps({"schema_version": 1, "components": {component: asdict(rec)}}),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+class TestIsStaleAnswersNeedsRefetchNotIntegrity:
+    """[P3-8에서 설계가 바뀌어 단언도 고쳤다]
+
+    P3-4에서 이 자리에 이렇게 썼다:
+        "node/bin/node가 없는데 is_stale=False — 존재만 보고 '신선함'으로
+         통과해 재수급이 생략된다"
+
+    그 주장이 **틀렸다.** `is_stale`의 질문은 "다시 받을 필요가 있는가"이고
+    `node/` 루트 디렉터리는 살아 있으므로 답은 "필요 없다"가 맞다.
+    "쓸 수 있는가"를 묻는 곳은 `component_intact`다(P3-8).
+
+    [왜 is_stale은 느슨해야 하는가]
+    여기까지 무결성을 보면 Homebrew bottle 배치
+    (`ffmpeg/Cellar/ffmpeg/9.0.2/bin/`)에서 루트를 못 찾아
+    **매 기동 20MB를 다시 받는 무한 재수급**이 된다.
+    느슨함은 heal이 메운다: 무결성 판정 실패 → deps FAIL → 실제 재수급.
+
+    [원래 고쳐야 했던 것 — 실측 재현]
+    `rm node/bin/node` 후 앱 기동:
+        02:32:52  resolved node: v22.23.3      ← 조회 성공
+        02:32:53  queue download: ffmpeg       ← ffmpeg만 큐에 들어감
                   ★ node의 queue download 줄이 없음
-    45초 동안 node가 복구되지 않았다.
-
-    [근본] `is_stale()`가 `base_dir / install_path`의 **존재**만 본다:
-        install_path = "node"  →  base_dir/"node"
-    `node/bin/node`만 지워도 **`node/` 디렉터리는 남으므로** 최신으로
-    통과한다. "경로가 있다"는 건 아무것도 증명하지 않는다.
-
-    [P1의 같은 클래스 결함]
-    v3.13.0에서 `_resolve_component(intact=...)`를 도입해
-    node/npm 부분 손상을 잡았으나 **yt-dlp 경로에만** 넣었다.
-    `is_stale()`는 여전히 디렉터리 존재만 본다. 같은 버그가 다른
-    함수에 남아 있었다 — 수정한 줄만 고치고 **판정하는 모든 경로**를
-    손대지 않은 것이다.
+        45초 동안 node가 복구되지 않았다
+    즉 고쳐야 했던 것은 `is_stale`이 아니라
+    **check_deps가 ffmpeg만 재수급하고 node는 건너뛰는 것**이었다.
+    지금은 `component_intact`가 두 판정의 공통 기준이라 어느 경로로
+    들어와도 같은 답을 낸다.
     """
 
-    def test_is_stale_true_when_binary_missing_but_dir_present(self, tmp_path):
-        base = tmp_path / "state"
-        (base / "node" / "bin").mkdir(parents=True)
-        # bin/은 있지만 node 실행 파일은 없다
+    def test_is_stale_stays_loose_by_design(self, tmp_path):
+        """[설계 고정] is_stale은 내부 실체를 재판정하지 않는다."""
+        _state(tmp_path, "node", "node", "v22.23.3", {"bin/node": ""})
+        m = ProvisionManifest.load(tmp_path)
 
-        m = ProvisionManifest.load(base)
-        m.update_component(
-            _rec("node", "v22.23.3", install_path="node")
+        assert not m.is_stale("node", "v22.23.3", base_dir=tmp_path), (
+            "is_stale이 내부까지 보면 Cellar 배치에서 무한 재수급이 된다"
         )
 
-        stale = m.is_stale("node", "v22.23.3", base_dir=base)
+    def test_component_intact_triggers_refetch_for_missing_npm(self, tmp_path):
+        """[핵심] 재수급을 유발하는 건 `component_intact`의 실패다."""
+        _state(tmp_path, "node", "node", "v22.23.3", {"bin/node": ""})
+        exe = tmp_path / "node" / "bin" / "node"
 
-        assert stale, (
-            "node/bin/node가 없는데 is_stale=False — 존재만 보고 "
-            "'신선함'으로 통과해 재수급이 생략된다 (실측 재현)"
+        assert not mf.component_intact("node", exe), (
+            "node 바이너리만 남고 npm이 없는데 '정상'이다 — heal이 안 트리거된다"
         )
 
-    def test_is_stale_false_when_runtime_actually_usable(self, tmp_path):
-        """[대칭] 멀쩡하면 stale이 아니다 — 정탐하지 않아야 한다."""
-        base = tmp_path / "state"
-        (base / "node" / "bin").mkdir(parents=True)
-        (base / "node" / "bin" / "node").write_bytes(b"x")
-        (base / "node" / "lib" / "node_modules" / "npm").mkdir(parents=True)
-        (base / "node" / "lib" / "node_modules" / "npm" / "package.json").write_text("{}")
+    def test_component_intact_triggers_refetch_for_missing_ffprobe(self, tmp_path):
+        _state(tmp_path, "ffmpeg", "ffmpeg", "9.0.2", {"bin/ffmpeg": ""})
+        exe = tmp_path / "ffmpeg" / "bin" / "ffmpeg"
 
-        m = ProvisionManifest.load(base)
-        m.update_component(_rec("node", "v22.23.3", install_path="node"))
-
-        assert not m.is_stale("node", "v22.23.3", base_dir=base), (
-            "정상 런타임을 stale로 오진하면 매 기동마다 112MB를 다시 받는다"
-        )
-
-    def test_ffmpeg_partial_damage_also_detected(self, tmp_path):
-        """ffmpeg도 같은 클래스다 — `ffmpeg/` 디렉터리만 남으면 통과한다."""
-        base = tmp_path / "state"
-        (base / "ffmpeg").mkdir(parents=True)  # bin/ffmpeg는 없음
-
-        m = ProvisionManifest.load(base)
-        m.update_component(_rec("ffmpeg", "9.0.2", install_path="ffmpeg"))
-
-        assert m.is_stale("ffmpeg", "9.0.2", base_dir=base), (
-            "ffmpeg/bin/ffmpeg가 없는데 '신선함'으로 통과한다"
-        )
+        assert not mf.component_intact("ffmpeg", exe)
 
     def test_yt_dlp_still_detected(self, tmp_path):
         """yt-dlp은 파일 경로라 원래대로 잡힌다 — 회귀 없음 확인."""
-        base = tmp_path / "state"
-        base.mkdir(parents=True, exist_ok=True)
+        _state(tmp_path, "ytdlp", "bin/yt-dlp", "2026.08.19", {})
+        m = ProvisionManifest.load(tmp_path)
 
-        m = ProvisionManifest.load(base)
-        m.update_component(_rec("ytdlp", "2026.08.19", install_path="bin/yt-dlp"))
-
-        assert m.is_stale("ytdlp", "2026.08.19", base_dir=base)
+        assert m.is_stale("ytdlp", "2026.08.19", base_dir=tmp_path)
 
 
 class TestDownloadsDirIsNotShared:

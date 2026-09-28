@@ -129,7 +129,20 @@ def _manifest_with_all(monkeypatch, tmp_path):
     (base / "bin").mkdir(parents=True)
     (base / "ffmpeg").mkdir(parents=True)
     (base / "node").mkdir(parents=True)
-    for rel in ("bin/yt-dlp", "ffmpeg/ffmpeg", "node/node"):
+    # [P3-8 교정] 현실 레이아웃을 따른다.
+    #   ffmpeg  → ffmpeg/bin/ffmpeg **+ bin/ffprobe** (한 패키지)
+    #   node    → node/bin/node **+ lib/node_modules/npm/package.json**
+    # 종전 픽스처는 `ffmpeg/ffmpeg`, `node/node`처럼 **구형·단일 파일**
+    # 형태였는데, `component_intact`는 패키지 구성원을 본다(경로 모양과
+    # 무관하게 형제 파일 관계). 옛 형태로는 ffmpeg 옆에 ffprobe가 없어
+    # 항상 "불완전"으로 판정됐다 — **픽스처가 현실을 반영하지 못한 것**이다.
+    for rel in (
+        "bin/yt-dlp",
+        "ffmpeg/bin/ffmpeg",
+        "ffmpeg/bin/ffprobe",
+        "node/bin/node",
+    ):
+        (base / rel).parent.mkdir(parents=True, exist_ok=True)
         (base / rel).write_text("x")
 
     # [v3.13.0] node는 **바이너리만으론 '정상 설치'가 아니다.**
@@ -145,8 +158,8 @@ def _manifest_with_all(monkeypatch, tmp_path):
     mf = ProvisionManifest.load(base)
     for name, ver, rel in (
         ("ytdlp", "2026.08.19", "bin/yt-dlp"),
-        ("ffmpeg", "9.0.2", "ffmpeg/ffmpeg"),
-        ("node", "v22.23.3", "node/node"),
+        ("ffmpeg", "9.0.2", "ffmpeg"),
+        ("node", "v22.23.3", "node"),
     ):
         mf.components[name] = ComponentRecord(
             name=name, version=ver, source="github", mirror="m",
@@ -168,8 +181,13 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     (이 테스트가 처음 실패한 이유 — 실제 환경에 npm이 없음). 판정과 탐색이
     **같은 경로**를 보게 해야 "정상 픽스처"가 정말 정상이다.
     """
-    f = base / "ffmpeg" / "ffmpeg"
-    n = base / "node" / "node"
+    # [P3-8 교정] 현실 레이아웃을 resolver에 연결한다.
+    #   ffmpeg → ffmpeg/bin/ffmpeg (형제 ffprobe도 같은 bin/에 있음)
+    #   node   → node/bin/node     (npm은 node/lib/… — 배포물 루트는 node/)
+    # 옛 코드(`ffmpeg/ffmpeg`, `node/node`)는 `component_intact`의 배포물
+    # 루트 판별(`_ROOT_MARKER`)이 잡지 못해 ffmpeg이 영영 불완전이 된다.
+    f = base / "ffmpeg" / "bin" / "ffmpeg"
+    n = base / "node" / "bin" / "node"
     monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
     monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)
     monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: n)
@@ -358,8 +376,8 @@ class TestS3PotServerOnlyMissing:
         **같은 경로**를 보게 해야 이 픽스처가 정말 "정상"이다.
         """
         y = base / "bin" / "yt-dlp"
-        f = base / "ffmpeg" / "ffmpeg"
-        n = base / "node" / "node"
+        f = base / "ffmpeg" / "bin" / "ffmpeg"   # [P3-8] 현실 경로
+        n = base / "node" / "bin" / "node"       # [P3-8] 현실 경로
         monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
         monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
         monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)

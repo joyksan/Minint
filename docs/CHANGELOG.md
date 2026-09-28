@@ -5,6 +5,27 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 #### 주요 변경 사항
 
+- **의존성 판정 SSOT — `component_intact()` (P3-8)**
+  - **문제**: 같은 컴포넌트를 3곳이 각자 다르게 판정했다. `ffmpeg/bin/ffprobe`만 지우면
+    - `manifest.is_stale` : **True** (재수급 필요)
+    - `updater.check_deps` : **OK** ("정상") — `intact=None`이라 존재만 봄
+    화면에서는 "정상"인데 계속 재수급을 시도하는 모순.
+  - **내가 만든 것**: P3-3에서 `intact=None`을 넘긴 근거는 *"ffmpeg은 정적 링크라 companion 라이브러리가 없다"* 였는데 **틀렸다.** ffmpeg/ffprobe는 한 패키지다. P3-4에서 `_RUNTIME_INTACT`에 ffprobe를 넣어둔 것도 **소비하는 쪽을 고치지 않아** 또 어긋났다 — P3-3 docstring에 스스로 적어둔 "한 줄을 고쳤다고 판정이 고쳐진 줄 알았다"가 그대로 실현됨.
+  - **판정 기준을 경로가 아니라 패키지 구성원으로 재편**
+    - `_SIBLING_PACKAGE` — 같은 디렉터리에 나란히 있는 것 (ffmpeg + ffprobe)
+    - `_COMPONENT_INTEGRITY` — 같은 배포물의 다른 서브트리 (node → lib/node_modules/npm)
+    - `_ROOT_MARKER` — 배포물 루트 판별용 (`bin/`). **정상 상태에 반드시 있는 것만** 쓴다.
+  - **[실측으로 잡은 함정 2개 — 둘 다 내 구현이 틀렸던 것]**
+    ① 배포물 루트를 "파일의 부모"로 잡으면 node가 영영 불완전이 된다. `node_exe()`는 `node/bin/node`을 주는데 npm은 `node/lib/…` — **`lib`은 `bin`의 형제**다. 조상을 올려가며 마커를 찾는 방식으로 바꿨다.
+    ② 마커를 `ffprobe`로 잡으면 **손상 상태에서 루트를 못 찾는다.** ffprobe가 없으니 마커가 없고, 탐색이 `/Users`까지 올라가 버려 **정상 상태에서도 `intact=False`**가 났다(실측). 마커는 반드시 존재하는 항목이어야 한다.
+  - **[의도된 비대칭] `is_stale`은 느슨하게 둔다.** 두 판정은 다른 질문에 답한다:
+    - `is_stale` "**셋을까?**" → 루트 디렉터리 존재만 (느슨)
+    - `component_intact` "**쓸 수 있는가?**" → 구성원까지 (정확)
+
+    여기까지 무결성을 보면 Homebrew bottle 배치(`ffmpeg/Cellar/ffmpeg/9.0.2/bin/`)에서 **매 기동 20MB를 다시 받는 무한 재수급**이 된다. 느슨함은 heal이 메운다: 판정 실패 → deps FAIL → `ensure_ffmpeg()` → 실제 재수급.
+  - **실측 증거**: ffprobe 삭제 → `intact: False` (heal 트리거) / 복구 → `True`.
+  - **회귀**: 옛 픽스처가 현실이 아닌 구형 레이아웃(`ffmpeg/ffmpeg`, `node/node`)을 만들고 있어 현실 기준으로 교정했다. 이것도 P3-3에서 지적한 "판정 경로가 여러 개"의 결과다.
+
 - **게이지 규격 단일화 — `GAUGE → PCT → SPEED` (P3-3)**
   - **코드 리뷰가 아니라 파괴 주입 테스트로 발견.** 실제 앱에서 `~/.chzzktube/node/bin/node`(112MB)만 지우고 기동:
     ```
