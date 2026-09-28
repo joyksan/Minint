@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-28 - v3.12.7 — 앱 상태 경로 통합(설정·로그·의존성 단일 루트)·의존성 SSOT를 `dl_config.json`의 `deps` 키로 이관·첫 실행 UX(의존성 부재를 `FETCH`로 중립화 + 즉시 progress bar)·L0 Fast-Path 최적화(기동 14s→2s)·F12를 원문 창고로 재정규(진행률 제외)·yt-dlp SHA-256 검증 복원
+> 마지막 갱신: 2026-09-28 - v3.13.0 — 로그 규격 재설계(개행 정책 = 분석 기동 신호 단독·다중 줄 헤더 생략)·오류 분류 계층 신설(`core/log_error.py`, TUI는 요약·F12는 원문)·성능 최적화(reflow 28.1→23.2ms)
 ---
 ## 목차
 
@@ -26,12 +26,12 @@
     - [5.2 모듈 목록 (95개 루트 .py — 2026-09-25 `find *.py` 실측. `tool_log.py` 포함. 상세 트리 참조)](#52-모듈-목록-95개-루트-py--2026-09-25-find-py-실측-tool_logpy-포함-상세-트리-참조)
   - [6. 로깅 규격 및 작성 가이드](#6-로깅-규격-및-작성-가이드)
     - [6.1 고정 칼럼 로그 규격 (v3.4.0+)](#61-고정-칼럼-로그-규격-v340)
-      - [3.1 기본 포맷](#31-기본-포맷)
-      - [3.2 STAGE 값 (5자 규격)](#32-stage-값-5자-규격)
-      - [3.3 STATUS 값 (5자 규격)](#33-status-값-5자-규격)
-      - [3.4 SCOPE 값 (발생지/대상, 5자 규격)](#34-scope-값-발생지대상-5자-규격)
-      - [3.5 진행률 바 지터링 방지 규격](#35-진행률-바-지터링-방지-규격)
-      - [3.6 예시 로그 (v3.12.6 실측 사양)](#36-예시-로그-v3126-실측-사양)
+      - [6.1.1 기본 포맷](#611-기본-포맷)
+      - [6.1.2 STAGE 값 (5자 규격)](#612-stage-값-5자-규격)
+      - [6.1.3 STATUS 값 (5자 규격)](#613-status-값-5자-규격)
+      - [6.1.4 SCOPE 값 (발생지/대상/속성, 5자 규격)](#614-scope-값-발생지대상속성-5자-규격)
+      - [6.1.5 진행률 바 지터링 방지 규격](#615-진행률-바-지터링-방지-규격)
+      - [6.1.6 예시 로그 (v3.13.0 실측 사양)](#616-예시-로그-v3130-실측-사양)
     - [6.2 신규 기능 개발 시 로그 작성 및 추가 규약 (Logging Guidelines)](#62-신규-기능-개발-시-로그-작성-및-추가-규약-logging-guidelines)
       - [1. 로그 발행 단일 진입점 (Single Entry Point)](#1-로그-발행-단일-진입점-single-entry-point)
       - [2. 4컬럼 규격 및 상수 엄격 준수 (`LogEvent` SSOT)](#2-4컬럼-규격-및-상수-엄격-준수-logevent-ssot)
@@ -73,7 +73,7 @@
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.12.7` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.12.7"` (최신: 2026-09-28 앱 상태 경로 통합·첫 실행 UX·L0 Fast-Path·F12 재정규·yt-dlp SHA-256 검증 복원)
+- **버전**: `v3.13.0` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.13.0"` (최신: 2026-09-28 로그 규격 재설계·오류 분류 계층 신설·성능 최적화)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -114,7 +114,7 @@
 - **상태 태그 및 텍스트 컬러 팔레트 (v3.12.6 화이트 롤백)**:
   - 사용자 피드백에 따라 일반 컬럼 로그(시간, 구조 구분선 `│`, `OK`/`RUN`/`READY`/`DONE` 등 상태 태그, 본문 메시지 일체)는 순수 화이트(`#ffffff`)로 전면 롤백하여 모던 모노스페이스 TUI 가독성을 극대화.
   - 심각한 오류(`FAIL`/`ERR`)는 소프트 레드(`#FF5555`), 경고(`WARN`)는 옐로(`#E5C07B`), 환경 준비 뱃지는 민트(`✔` `#00D8B4`)로 시각적 경중을 명확히 구분.
-  - **작업 큐 경계 개행 (`add_concise_task_separator`)**: 새 작업 큐가 시작될 때마다 `insertBlock()` 1회 = **개행 한 줄**을 삽입한다. 미디어 동일 여부·성공/실패로 가드하지 않으며(§12 불변식 43), 단일 큐 내부의 단계 전이(`ANAL OK` → `DL RUN`)에는 개행을 넣지 않는다. 이전 "빈 줄(여백)" 표현은 상시 tail padding과 혼동되므로 v3.12.7에서 "개행"으로 정정했다.
+  - **작업 큐 경계 개행 (`add_concise_task_separator`)**: **분석이 실제로 도는 지점(`run_analysis`)에서만** `insertBlock()` 1회 = **개행 한 줄**을 삽입한다 (v3.13.0 BUG-25, §12-43). 판정 없이 호출하며, 이전의 종료 지점 3곳(성공/오류/다운로드 완료) 호출은 전부 폐기했다. 그 지점들에서는 "살아있는 `analyzing...`을 덮어쓰지 않도록" 판정이 필요했고, 그 판정이 **ANAL 결과 줄 수에 의존**해 재생목록(2줄) 결과 뒤 개행이 사라졌다(실측 2026-09-28). 실패는 그 작업의 일부이므로 개행이 없고, 다음 분석이 띄운다. 단일 큐 내부의 단계 전이(`ANAL OK` → `DL RUN`)에도 개행을 넣지 않는다. 이전 "빈 줄(여백)" 표현은 상시 tail padding과 혼동되므로 v3.12.7에서 "개행"으로 정정했다.
 
 
 ## 2. 버전 관리 절차
@@ -287,7 +287,7 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 ## 6. 로깅 규격 및 작성 가이드
 ### 6.1 고정 칼럼 로그 규격 (v3.4.0+)
 
-#### 3.1 기본 포맷
+#### 6.1.1 기본 포맷
 ```text
 [HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG
 ```
@@ -296,11 +296,11 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 - `STAGE`: 5자 고정 좌측 정렬
 - `STATUS`: 5자 고정 좌측 정렬
 - `SCOPE`: 5자 고정 좌측 정렬
-- `MSG`: 가변 텍스트, 초과 시 픽셀 단위 절단
+- `MSG`: 가변 텍스트, 초과 시 **오른쪽(tail)**을 픽셀 단위 절단하고 `…`는 **끝**에 붙인다
 - `SPEC` 컬럼 폐지: 미디어/버전 메타데이터는 MSG 전두부 태그(`[1080p30]`, `[v2026.8.19]`)로 흡수
 - 빈 MSG에는 꼬리 구분자(`│`)를 출력하지 않는다
 
-#### 3.2 STAGE 값 (5자 규격)
+#### 6.1.2 STAGE 값 (5자 규격)
 - `SYS`: 시스템 생명주기
 - `DEPS`: 의존성 검증 및 무결성 체크
 - `ANAL`: 메타데이터/스트림 분석
@@ -316,9 +316,10 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 - 쿠키 오류 → `SYS`
 - API는 작업 단계가 아니라 발생 수단이므로 STAGE가 아닌 SCOPE/MSG로 표현
 
-#### 3.3 STATUS 값 (5자 규격)
+#### 6.1.3 STATUS 값 (5자 규격)
 - `READY`: 준비 완료/입력 대기
 - `RUN`: 진행 중(대기/큐잉 포함)
+- `FETCH`: 의존성 수급 중 (첫 실행 게이트, v3.13.0)
 - `OK`: 단위 작업 성공
 - `DONE`: 전체 시퀀스 정상 종료
 - `SKIP`: 건너뛰기
@@ -329,14 +330,47 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 
 `WAIT`는 독립 STATUS로 추가하지 않고 `RUN`으로 통합함.
 
-#### 3.4 SCOPE 값 (발생지/대상, 5자 규격)
+> [v3.13.0 정정] 이전 문서는 9종만 적었으나 코드(`log_event.STATUSES`)에는
+> `FETCH`가 정식 편입돼 있었다(첫 실행 의존성 수급 게이트).
+> 첫 실행은 `FAIL`이 아니라 `FETCH`로 표시되어야 '받으러 간다'가 된다.
+
+#### 6.1.4 SCOPE 값 (발생지/대상/속성, 5자 규격)
 - 외부 엔진: `YTDL`, `STRE`, `FFMP`, `NODE`, `POT`
 - 미디어 플랫폼: `YT`, `CHZ`, `TW`, `TIKT`, `IG`, `X`, `BILI`, `AFTV`
-- 시스템 도메인: `MAIN`, `RAW`, `QUEUE`, `DISK`
+- 시스템 도메인: `MAIN`, `RAW`, `QUEUE`, `DISK`, `SETUP`
+- 분석 속성: `AVAIL` (미디어 종류 + 가용성 — v3.13.0 신규)
 - 미지원 값은 확장 예약이며 신규 발행점을 만들지 않음.
 - 스트림 코덱/미디어 속성은 SCOPE가 아닌 MSG 내부 태그로 위임함.
 
-#### 3.5 진행률 바 지터링 방지 규격
+> [v3.13.0 정정] 이전 문서는 시스템 도메인을 4종(`MAIN`/`RAW`/`QUEUE`/`DISK`)으로만
+> 적었고 `SETUP`·`AVAIL`이 없었다. 실제 코드가 관리하는 정식 집합은 아래와 같다.
+> **등록되지 않은 scope는 `_short_platform()`로 축약되어 잘린다**(실측: `MEDIA` → `MEDI`,
+> 미등록 5자 `ACC`는 통과). 신규 scope를 쓰려면 `format_log_line()`의 정식 집합에
+> **반드시 등록**할 것.
+>
+> | 축 | 정식 값 |
+> |---|---|
+> | 외부 엔진 | `YTDL` `STRE` `FFMP` `NODE` `POT` |
+> | 플랫폼 | `YT` `CHZ` `TW` `TIKT` `IG` `X` `BILI` `AFTV` |
+> | 시스템 | `MAIN` `RAW` `QUEUE` `DISK` `SETUP` |
+> | 분석 속성 | `AVAIL` |
+>
+> - `SETUP` — 첫 실행 수급 컨텍스트 헤더 (v3.12.7)
+> - `AVAIL` — ANAL 마감 줄: 미디어 종류 + 가용성 (v3.13.0, 6.1.6 참조)
+> - `POT`은 SCOPE로도 쓰이나, POT 게이트 진단은 **F12 전용으로 격인** 상태다(§6.2-3).
+>   TUI에 남는 가용성은 `AVAIL` 줄 하나뿐이다.
+>
+> **컬럼 오프셋 (실측)** — 코드가 고정하는 경계다. 문서를 파싱하는 도구가
+> 이 값을 사용하면 된다:
+> ```text
+> [13:49:20] ANAL    OK      AVAIL   [vod] [public]
+> 0123456789012345678901234567890123456789
+>           ^STAGE   ^STATUS  ^SCOPE    ^MSG
+> ```
+> `STAGE[11:16]` · `STATUS[19:24]` · `SCOPE[27:32]` · `MSG[35:]`
+> (MSG 길이는 가변 — 줄 전체 길이는 고정되지 않는다.)
+
+#### 6.1.5 진행률 바 지터링 방지 규격
 ```text
 < PCT>% · <SPEED> <GAUGE> · <MSG>
 ```
@@ -354,26 +388,49 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 > 순서를 `PCT → SPEED → GAUGE`로 적었으나 실제 구현은 **16블록**·`━╸┈` 글리프다.
 > 또한 `PCT`는 "3폭"이 아니라 숫자 3폭 + `%` = **4폭**이다.
 
-#### 3.6 예시 로그 (v3.12.6 실측 사양)
+#### 6.1.6 예시 로그 (v3.13.0 실측 사양)
 ```text
-[16:30:35] SYS   │ OK    │ MAIN  │ ✔ Environment ready  (ytdlp 2026.8.19 · ffmpeg N-126889 · node v22 · pot active)
-[16:30:40] DEPS  │ SKIP  │ DEPS  │ all components up-to-date
+[13:41:46] SYS    │ OK    │ MAIN  │ ChzzkTube v3.12.7
+[13:41:46] SYS    │ OK    │ MAIN  │ Environment ready
+[13:41:46] SYS    │ READY │ MAIN  │ ready — input unlocked
 
-[16:30:42] SYS   │ READY │ MAIN  │ ready — input unlocked
-[16:30:45] ANAL  │ RUN   │ YT    │ analyzing vod...
+[13:41:47] ANAL   │ RUN   │ YT    │ analyzing...
 
-[16:30:57] POT   │ RUN   │ POT   │ gated=True age_limit=18 availability=needs_auth
-[16:30:57] ANAL  │ OK    │ YT    │ [channel name] · title
-[16:30:57] ANAL  │ OK    │ POT   │ [needs_auth]
-[16:30:57] ANAL  │ OK    │ YT    │ [1080p60] · 860k · [AV1] (av01.0.09M.08) · [OPUS]
-[16:30:57] DEPS  │ RUN   │ FFMP  │ checking...
-[16:30:57] DEPS  │ OK    │ FFMP  │ ok
-[16:30:58] DL    │ RUN   │ YT    │   65% ·  12.4M/s ━━━━━━━━╸┈┈┈┈┈┈┈ · video.mp4
-[16:30:59] DL    │ OK    │ YT    │ saved · video.mp4 (11.56MB)
+[13:41:49] ANAL   │ OK    │ YT    │ [철도경전신문] · 역시전 개발, 우린 시작도 못하는...
+[13:41:49]        │       │       │ [vod] [public]
+[13:41:49]        │       │       │ [2160p24] · 13.0M · [AV1] (av01.0.12M.08) · [OPUS]
 ```
-- 치지직 링크의 경우 PO 토큰이 불필요하므로 `POT` 로깅을 전면 생략하고 `[채널명] · [제목]` 프리픽스 확립.
-- 새 작업 큐가 시작될 때마다 개행 1줄 분리(`add_concise_task_separator`) — 같은 URL 재다운로드도 매번 분기한다.
-- 콘솔 텍스트는 순수 화이트(#ffffff)로 전면 롤백되어 높은 가독성을 유지.
+
+**ANAL 단일 미디어 = 3줄 고정 스펙** (v3.13.0)
+
+| # | SCOPE | MSG | 내용 |
+|---|---|---|---|
+| 1 | `YT`/`CHZ` | `[채널명] · 제목` | 무엇을 받는가 (재생목록은 ` (N playlists)` 접미) |
+| 2 | `AVAIL` | `[vod] [public]` | 어떤 종류인가 + 누구에게 열려 있는가 |
+| 3 | `YT`/`CHZ` | `[2160p24] · 13.0M · [AV1] (…) · [OPUS]` | 어떤 화질인가 |
+
+- 재생목록/채널은 **2줄**이다 — 개수가 1번 줄에 이미 있으므로 `AVAIL`을 생략한다.
+- 치지직은 `availability`가 없어 `AVAIL` 줄이 `[clip]`/`[vod]` 하나만 담는다.
+
+> [v3.13.0 정정 — 3건]
+> 1. **`ANAL RUN`은 종류를 말하지 않는다.** 이전 예시는 `analyzing vod...`였으나,
+>    `run_analysis()`는 추출 **직전**에 이 줄을 찍으므로 이 시점에 yt-dlp
+>    플래그(`media_type`/`is_live`)는 아직 없다. URL 경로로 추정하면 없는
+>    정보를 지어낸다(실측: `/shorts/` 경로가 213초 VOD, `/watch/` 경로가 실제 Shorts).
+>    → **`analyzing...` 단일 문구로 통일**하고, 판별 결과는 `AVAIL` 줄로 알린다.
+>    (`analysis_start_msg()`에 kind 인자를 남겨도 문구에 반영하지 않는다.)
+> 2. **`ANAL OK` 2번째 줄은 `POT`이 아니라 `AVAIL`다.** 이전엔 `POT` scope에
+>    `[public]`만 실어 **한 줄을 4글자로 썼다.** POT 게이트 진단은 이미 F12로
+>    격인 상태이므로 TUI에 남는 건 availability뿐이다. 여기에 yt-dlp가 이미
+>    알려준 미디어 종류를 묶어 **정보 밀도를 2배**로 올렸다.
+> 3. **`POT RUN gated=True …` 줄은 TUI에 없다.** 그 진단은 `to_tui=False`로
+>    F12 전용 격인 상태다. TUI 오염과 'analyzing' 상태 줄 선점(이로 인해
+>    분석 완료 메시지가 덮어써지지 않던 결함)을 함께 제거했다.
+**분석 소요시간 차이 (실측 구조)**
+- **치지직**: `analyze_worker`가 커스텀 API 1회 호출로 끝난다 → 빠름
+- **YouTube**: `ydl.extract_info()` 1회가 플레이어 응답 + 포맷 열거 + POT 토큰
+  주입을 수행한다 → 네트워크 왕복이 남는다. `_apply_light_analysis_opts()`로
+  경량화해도 왕복 자체는 제거되지 않는다. **느린 쪽이 YouTube이며 정상**이다.
 
 ### 6.2 신규 기능 개발 시 로그 작성 및 추가 규약 (Logging Guidelines)
 
@@ -389,12 +446,19 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 #### 2. 4컬럼 규격 및 상수 엄격 준수 (`LogEvent` SSOT)
 * **포맷**: `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG`
 * **STAGE (5자 고정)**: `SYS`, `DEPS`, `ANAL`, `DL`, `LIVE`, `MERG`, `BATCH`, `POT` 8종만 허용.
-* **STATUS (5자 고정)**: `READY`, `RUN`, `OK`, `DONE`, `SKIP`, `WARN`, `FAIL`, `ABORT`, `END` 9종만 허용. (비표준 값 `MISSING`, `?` 등 금지)
+* **STATUS (5자 고정)**: `READY`, `RUN`, `FETCH`, `OK`, `DONE`, `SKIP`, `WARN`, `FAIL`, `ABORT`, `END` 10종만 허용. (비표준 값 `MISSING`, `?` 등 금지)
 * **SCOPE (5자 고정)**:
   - 외부 엔진: `YTDL`, `STRE`, `FFMP`, `NODE`, `POT`
   - 미디어 플랫폼: `YT`, `CHZ`, `TW`, `TIKT`, `IG`, `X`, `BILI`, `AFTV`
-  - 시스템 도메인: `MAIN`, `RAW`, `QUEUE`, `DISK`
+  - 시스템 도메인: `MAIN`, `RAW`, `QUEUE`, `DISK`, `SETUP`
+  - 분석 속성: `AVAIL` (미디어 종류 + 가용성, v3.13.0)
+  - ⚠ 위 집합에 **없으면 `_short_platform()`로 축약되어 잘린다**(실측 `MEDIA`→`MEDI`).
+    신규 scope는 `log_emitter.format_log_line()`의 정식 집합에 등록 후 사용한다.
+* **STAGE/STATUS/SCOPE 모두 5자 초과 절단**된다 — `[:5]` 후 좌측 정렬.
+  실측: `SETUP`·`QUEUE`·`AVAIL`(정확히 5자)은 통과, 6자 이상은 잘린다.
 * **SPEC 컬럼 폐지**: 미디어 코덱/해상도/버전 등 사양 정보는 `SPEC` 컬럼으로 전달하지 않고 `MSG` 전두부 태그(`[1080p60]`, `[v3.9.0]`)로 위임함.
+* **ANAL 마감 3줄 스펙** (v3.13.0): `YT/CHZ` 제목 → `AVAIL` 종류+가용성 → `YT/CHZ` 포맷.
+  상세는 §6.1.6.
 
 #### 3. TUI vs F12 채널 격리 및 전량 보존 계약 (Storage vs View)
 * **메인 TUI (`to_tui=True`)**:
@@ -487,6 +551,8 @@ YouTube 차단 회피는 yt-dlp 순정 로직을 최우선 존중하고, 앱 레
 - **로직 특성 (v3.12.0+)**:
   - **Single-Line In-Place Status**: `findBlockByNumber()`와 `QTextCursor` 기반으로 $O(1)$ 타깃형 제자리 블록 치환 수행 (기존 `reflow()` O(N) 전면 폐기). 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
   - **NoWrap과 Pixel-perfect Clamp**: `QTextEdit`의 자체 자동 줄바꿈을 끄고(`NoWrap`), `fontMetrics().horizontalAdvance()`를 사용해 실제 픽셀 폭 단위로 예산 측정 후 초과 시 `…`으로 정밀 절단함.
+    - **절단 방향은 오른쪽(tail)** — 헤더 32자 고정폭이 컬럼 앵커이므로 앞은 절대 자르지 않는다. 잘림 표시 `…`도 잘린 쪽인 끝에 붙는다(잘린 방향과 표시 위치가 어긋나면 화면이 거짓말한다).
+    - 헤더/msg 경계는 `TUI_HEADER_CHARS`(32) + `TUI_COLUMN_GAP`(3) = **문자 위치**로 확정한다. 헤더를 찾을 문자열 `" │ "`은 BUG-7에서 `│`를 공백으로 바꿔 더 이상 존재하지 않는다.
 
 ### 8.2 dialogs.py
 - **책임**: 앱 내에서 발생하는 모든 독립된 팝업 대화상자(Dialog)들의 컬렉션.
@@ -799,14 +865,16 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] 40. **연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 보장 (v3.12.6)**: `_apply_pot_opts`는 yt-dlp 순정 권장 규격에 따라 `web`, `web_creator`, `web_embedded` 다중 클라이언트 및 gvs/일반 접두사(`web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`)를 모두 공급해야 함. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 360p(포맷 18) 단일 포맷으로 다운그레이드되는 결함을 영구 차단하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함.
 - [ ] 41. **POT 서버 프로세스 수명 보존 (v3.12.6)**: `_POTWorker._cleanup`에서 정상 바인딩 성공(`outcome[0] == True` 및 abort 아님) 시에는 `self._server_proc`를 종료하지 않고 `POTManager`로 핸들을 이관하여 상시 유지해야 함. 워커 스레드가 정상 종료될 때 자기가 띄운 서버를 즉시 `kill_tree`하여 토큰 수급 통로를 파괴하는 회귀 절대 금지.
 - [ ] 42. **pylib_bootstrap 모듈 캐시 불변식 (v3.12.6)**: `pylib_bootstrap.py`에서 `del sys.modules[mod_name]`을 절대 호출하지 않는다. 런타임에 모듈 캐시가 파괴되면 `YoutubeDL._ies`가 빈 목록(`[]`)으로 초기화되어 `No suitable extractor found for URL` 치명적 결함이 발생함.
-- [ ] 43. **작업 큐 경계 개행 불변식 (v3.12.7 정정)**: `add_concise_task_separator()`는 **새 작업 큐가 시작될 때 `QTextCursor.insertBlock()` 1회 = 개행 한 줄**을 삽입한다.
-    - [용어 정정] 이전 "빈 줄(여백)" 표현은 **잘못이었다.** 실제 메커니즘은 개행이며, "여백"으로 읽히면 상시 유지되는 tail padding(`TAIL_PADDING_BLOCKS = 2`)과 혼동된다. 이제 "개행"으로 통일한다.
-    - [호출 계약 — 판별 금지] 다음은 **모두 1회 호출 대상**이다. 미디어 동일 여부·성공/실패·다운로드 수행 여부로 가드하지 않는다:
-        1. READY 후 첫 분석 (`_first_analysis_after_startup`)
-        2. 다운로드 배치 종료 (`on_download_finished`) — 같은 URL을 3회 연속 다운로드해도 매번 삽입한다
-        3. 분석 오류로 종료 (다운로드 없이 끝난 경우)
-    - 멱등성: 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다.
-    - [금지] "미디어가 바뀔 때만" 조건으로 가드하는 것. 그러면 같은 URL 반복 다운로드 시 경계가 사라져 큐가 뭉쳐 보인다.
+- [ ] 43. **작업 큐 경계 개행 불변식 (v3.13.0 BUG-25 전면 개정)**:
+    - **규칙**: `add_concise_task_separator()`는 **분석이 실제로 도는 신호(`run_analysis`) 1곳에서만** `QTextCursor.insertBlock()` 1회 = 개행 한 줄을 삽입한다. **판정은 하지 않는다.**
+    - [용어] 이전 "빈 줄(여백)" 표현은 **잘못이었다.** 실제 메커니즘은 개행이며, "여백"으로 읽히면 상시 유지되는 tail padding(`TAIL_PADDING_BLOCKS = 2`)과 혼동된다. "개행"으로 통일한다.
+    - [폐기 — v3.12.7의 종료 지점 호출 3곳] `on_analyze_success` / `on_analyze_error` / `on_download_finished`의 개행 호출을 모두 제거했다. 종료 지점은 separator가 **동기**인데 ANAL 결과는 **비동기**(raw_log → 데몬 디스패처 → QueuedConnection)로 도착하므로, "살아있는 analyzing을 덮어쓰지 않도록" 판정이 필요했다. 그 판정이 **결과 줄 수**에 의존해 재생목록(2줄) 사이 개행이 사라졌다.
+    - [확정 원칙] 개행 여부는 로그 내용(몇 줄이냐/무엇으로 시작하냐)이 아니라 **로직이 내보내는 신호**로 정한다 (§12-48).
+    - [동작 순서] 개행 → `analyzing...`(그 줄에) → 결과(덮어씀). 이 순서만으로 "한 행 = 한 정보"와 "큐당 개행 1줄"이 동시에 성립한다.
+    - [실패는 그 작업의 일부] 실패해도 개행을 넣지 않는다. `RUN → FAIL`은 같은 큐다. 실패 뒤의 개행은 **다음 분석 기동 신호**가 넣는다.
+    - [멱등성] 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다. 이 판정은 로그 내용이 아니라 **버퍼 구조**에서 나온다.
+    - [예외 — 제약] 다운로드 진행 중에는 개행을 넣지 않는다(동시 큐 금지). 판정이 아니라 제약이다.
+    - [회귀 방지] `test_queue_boundary_has_single_origin`이 `add_concise_task_separator()` 호출이 `main_window.py` 전체에서 **정확히 1곳**임을 고정한다.
 
 - [ ] 44. **POT prewarm 무조건 기동 — 게이트 유일 경로 (v3.12.7)**: `MainWindow._on_update_check_done()`은 deps가 정상 판정되면 `pot_manager.ensure_ready("prewarm")`을 **무조건** 호출해야 한다. `pot_status`나 bgutil 상태로 조건 분기 금지.
     - [왜] READY 게이트 조건 `can_emit_ready()`는 `deps_ok and pot_ready`이고, `pot_ready`를 세우는 **유일한** 경로가 prewarm → `report_pot("staged")`다.
@@ -827,6 +895,27 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
     - 진행률은 TUI에서 `component_id`로 제자리 갱신되므로 F12에서 잃는 정보가 없다.
     - [금지] 진행률 라인을 F12에 "중복 없이 1줄"만 남기는 것. 버퍼 치환 최적화일 뿐 판독성 결함을 해결하지 못한다.
     - `is_progress=False`인 상태 전이(`ytdlp installed`, `download failed`)는 F12에 **남아야** 한다.
+
+- [ ] 48. **출력된 로그로 판정식 세우기 금지 (v3.13.0 BUG-26)**: TUI에 출력된 로그 문자열을 읽어 앱이 어떤 행동을 결정하는 것을 금지한다. 옵저버·발행-구독·이벤트 기반 아키텍처를 따른다.
+    - [원칙] 로그는 **최종 발행물**이다. 사람이 읽는 결과이지 앱이 참조할 상태가 아니다. 판단이 필요하면 **발행자가 그 사실을 플래그로 실어 보낸다.**
+      - 큐 경계 → `add_task_separator()`를 분석 기동 신호에서 1회 호출 (§12-43)
+      - 헤더 생략 → `LogEvent.is_continuation=True` (core가 표현만 한다)
+      - 진행 중 덮어쓰기 → `is_status=True`
+    - [금지]
+      - `line.startswith("[")` / `"in line"` / `line[19:24].strip() == "FAIL"` 처럼
+        **출력 문자열을 읽어 행동을 결정**하는 것(렌더·색상화의 내부 계산은 예외)
+      - "이전 줄과 태그가 같으면 묶는다" 류의 **묶음/그룹 추론 규칙**을 새로 만드는 것
+      - 판정이 필요하면 그 사실을 **`LogEvent` 필드로 선언**하고 뷰는 표현만 한다
+    - [회귀 방지] `test_continuation_blanks_header_but_keeps_width`(헤더 생략이
+      플래그로만 결정됨)와 `test_queue_boundary_has_single_origin`(개행 호출이
+      1곳)이 이 불변식을 고정한다.
+
+- [ ] 49. **오류는 분류된 사건으로 전파 (v3.13.0 BUG-27)**: `AnalyzeWorker.error_occurred`는 `Signal(str)`가 아니라 **`log_error.AnalysisError`(분류코드 + 원문)** 를 실는다. 소비자는 `err.code`만 읽고 문자열을 파싱하지 않는다.
+    - [왜 — 실측] 종전 구조는 `Signal(str)` → 뷰의 `_needs_pot_retry(err_msg)`가 문자열을 다시 읽어 POT 재시도 여부를 정했다. 쿠키 팝업도 `"members-only" in err_msg`로 판단했다. 즉 **발행자가 문자로 뜻을 표현하고 소비자가 재해석**했고, 문구가 바뀌면 판정이 조용히 깨졌다.
+    - [해결 — SRP] `core/log_error.py` 신설. 그 모듈의 책임은 세 가지뿐이다: ① `ErrorCode` taxonomy ② 예외 원문 → 코드 매핑(`classify`) ③ 코드 → TUI 1줄(`AnalysisError.summary`). 포맷·버스·F12 저장은 그 모듈의 일이 아니다.
+    - [TUI/F12 분리] TUI는 `'<원인> → <조치>'` 한 줄(≤55자), 원문은 `to_tui=False`로 F12에 전량 보존(§12-47). 실측: HTTP 404 줄이 **111자 → 62자**로 줄었다.
+    - [금지] `err_msg`/`ex_str`에 마커를 `in`으로 찾는 판정. `components.py`의 바이너리 판정(`if "gpl" not in low`)처럼 **입력 데이터**를 다루는 것은 범위 밖이나, **로그 출력을 읽어 행동을 정하는 것**은 금지다.
+    - [회귀 방지] `test_error_codes_cover_observed_failures` / `test_classify_keeps_original_for_f12` / `test_cookie_popup_covers_membership_and_age`(문자열 마커가 코드에 없음을 단언)가 고정한다.
 
 ## 13. 하지 말 것 (회귀 방지)
 
@@ -851,6 +940,8 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] ❌ **의존성 정상 판정 후 전수 재다운로드 폭주(`stale_only=False`)**: 앞단 DEPS 검사가 통과했음에도 무조건 전체를 다시 받아 디스크와 대역폭을 낭비하는 게으른 호출 금지.
 - [ ] ❌ **TUI 이벤트 게이트에서 `OK`/`DONE` 상태 차단**: `_provision_cb` 등 로그 브리지에서 에러/상태 틱만 통과시키고 정작 완료 마감(`OK`) 이벤트를 드롭시켜 TUI에 미완료 게이지 바를 방치하는 것.
 - [ ] ❌ **`format_log_line`에서 무자비한 `.strip()`으로 좌측 패딩 제거**: 메시지 좌측 공백을 파괴하여 자릿수 고정(`  0%` vs `100%`)을 무너뜨리는 무신경한 문자열 정리 금지.
+- [ ] ❌ **출력된 TUI 로그 문자열을 읽어 앱의 행동을 결정하는 것** (§12-48): `startswith`/`in line`/슬롯 비교로 '이전 줄이 상태 줄인가', '이 줄이 연속 facet인가'를 판정해 개행을 넣거나 헤더를 지우는 행위 금지. 로그는 **최종 발행물**이며 사람이 읽는 결과다. 판단이 필요하면 **발행자가 `LogEvent` 플래그로 선언**한다(`is_continuation`, `is_status`). 실측 사고 3연속(§12-48) 전부 이 원인이었다.
+- [ ] ❌ **오류 메시지 문자열로 행동을 결정하는 것** (§12-49): `err_msg`/`ex_str`에 마커를 `in`으로 찾아 POT 재시도·쿠키 팝업·분류 등을 정하는 행위 금지. 분류는 **발행 시점**에 끝내고(`log_error.classify`), 소비자는 `ErrorCode`로만 분기한다. TUI는 요약(≤55자), 원문은 F12로.
 - [ ] ❌ **표준 에러 헬퍼에 임의 문자열을 넘겨 `unknown error`로 뭉개는 것**: `emit_error_warn` 등에 정규화 규격에 없는 문장을 던져 TUI를 오염시키지 말고, 허용된 표준 키워드(`binary incompatible` 등)만 엄격히 사용할 것.
 - [ ] ❌ **'전량 기록'을 핑계로 F12 뷰에 수천 줄의 진행 틱을 개행 누적하는 것**: 디스크 파일 기록과 GUI 뷰 렌더링을 혼동하여 F12 창을 쓸모없는 게이지 바 폭포수로 마비시키는 행위 전면 금지.
 - [ ] ❌ **'제자리 갱신'을 핑계로 CLI/네트워크 감사 원문을 파일에서 누락하는 것**: 화면을 정돈하겠답시고 `$ cmd` 실행문이나 HTTP 요청 원문 자체를 발행 단계에서 드롭시키는 행위 금지.

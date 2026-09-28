@@ -141,13 +141,35 @@ class ActionBarWidget(QGroupBox):
         self.url_input.clear()
 
     def _set_validation_style(self, status: str | None) -> None:
-        """입력값 유효성에 따른 시각적 피드백 (Soft Warning / Normal)."""
-        if status == "invalid":
-            self.url_input.setStyleSheet(f"border-bottom: 2px solid {theme.WARN};")
-        elif status == "valid":
-            self.url_input.setStyleSheet(f"border-bottom: 1px solid {theme.ACCENT};")
-        else:
+        """입력값 유효성에 따른 시각적 피드백 (Soft Warning / Normal).
+
+        [v3.12.8 BUG-4] Qt 프로퍼티를 써야 한다.
+        `setStyleSheet("")`은 위젯에 적용된 QSS를 **통째로 제거**해
+        theme.py의 `:focus` 규칙(포커스 박스)까지 사라진다. 그래서
+        '상태 없음'으로 돌아갈 때 포커스 색이 비포커스(#333333)로 남고,
+        Enter/Select 버튼에 박스 잔상이 생겼다.
+
+        프로퍼티(`validationState`)로 유효성 색만 덮어쓰고,
+        포커스 같은 나머지 스타일은 theme QSS가 계속 소유한다.
+        """
+        if status not in ("valid", "partial", "invalid"):
+            # 상태 없음 → 테마 QSS가 전부 담당(포커스 규칙 포함)
             self.url_input.setStyleSheet("")
+            return
+
+        color = {
+            "valid": theme.ACCENT,
+            "partial": theme.ACCENT,
+            "invalid": theme.WARN,
+        }[status]
+        width = 2 if status == "invalid" else 1
+        # [!중요] 테마 QSS를 먼저 복원한 뒤 색만 덮어써야 :focus가 살아 있다.
+        self.url_input.setStyleSheet(theme.INPUT_QSS)
+        self.url_input.setProperty("validationState", status)
+        self.url_input.setProperty("validationColor", color)
+        self.url_input.setProperty("validationWidth", width)
+        self.url_input.style().unpolish(self.url_input)
+        self.url_input.style().polish(self.url_input)
 
     def _on_text_changed(self, text: str) -> None:
         clean = text.strip()

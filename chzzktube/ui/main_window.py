@@ -37,7 +37,7 @@ from chzzktube.control.controller import MediaController, _is_valid_url
 from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core import config, log_emitter, log_history, raw_log
+from chzzktube.core import config, log_emitter, log_error, log_history, raw_log
 from chzzktube.core.dl_platform import (
     _dl_platform,
     _short_platform,
@@ -88,20 +88,12 @@ _BULK_INPUT_DELAY_MS = 150
 # [Followup-4] 폴백 유예 — GUI 블록 등으로 15초 폴백이 체인보다 먼저 만기한 경우
 # 1회 유예 후 재판정한다(위양성 폴백 차단).
 _FALLBACK_GRACE_MS = int(FALLBACK_GRACE_SEC * 1000)
-# [Followup-6] 분석 실패가 봇 체크/PO 토큰 사유인지 판별하는 마커(소문자 비교).
-_BOT_CHECK_MARKERS = (
-    "sign in to confirm you're not a bot",
-    "not a bot",
-    "po token",
-    "failed to extract any player response",
-    "confirm your age",
-)
-
-
-def _needs_pot_retry(err_msg: str) -> bool:
-    """[Followup-6] 분석 실패가 봇 체크/PO 토큰 사유인지 — POT 기동 후 1회 재시도 대상."""
-    text = (err_msg or "").lower()
-    return any(marker in text for marker in _BOT_CHECK_MARKERS)
+# [v3.13.0 BUG-27] _BOT_CHECK_MARKERS / _needs_pot_retry() **삭제**.
+# [근본] 뷰가 워커가 보낸 **문자열**을 읽어 "봇 체크인가?"를 판정했다.
+#        발행자가 문자로 뜻을 표현하고 소비자가 다시 해석하는 구조라, 워커가
+#        문구를 바꾸면 판정이 조용히 깨진다. §12-48이 금지한 그것이다.
+# [지금] 판정은 발행 시점에 끝난다 — 워커가 log_error.AnalysisError(code=…)를
+#        보내고, 여기서는 `err.code is ErrorCode.BOT_CHECK` 만 본다.
 
 # [E1 단일화] POT 게이트 판정 — 3곳에 복사되던 판정식을 단일 진실로 통합한다.
 # HANDOVER §3 '다운로드 게이트' 상수 목록의 유일한 코드 출처이다.
@@ -113,8 +105,8 @@ def _needs_pot(info):
     """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트.
     
     subscriber_only(멤버십)은 쿠키+EJS 솔버로 Layer 1/2에서 해결하므로
-    POT 서버 기동 트리거에서 제외. 봇 체크 감지 시 _needs_pot_retry()가
-    별도 처리하여 Layer 3로 라우팅한다.
+    POT 서버 기동 트리거에서 제외. 봇 체크 감지 시 ErrorCode.BOT_CHECK로
+    판정해 Layer 3로 라우팅한다(_maybe_retry_analysis).
     """
     if not info:
         return False
@@ -148,6 +140,32 @@ class _GuiLogBridge(QObject):
     full_signal = Signal(object, bool)        # (event, is_status)
 
 
+def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
+    """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
+
+    [v3.13.0] yt-dlp가 준 media_type/is_live 플래그를 **처음으로 화면에** 노출한다.
+    예전엔 이 정보가 classification(다운로드 라우팅)에만 쓰이고 로그는
+    'analyzing...' + '[public]'뿐이었다. 판정 로직을 또 만들지 않고
+    detect_log_content_kind()에 info를 넘겨 **기존 SSOT를 그대로 재사용**한다.
+
+    [왜 종료 줄에서만 가능한가]
+    run_analysis()은 추출 **직전**에 'analyzing...'을 찍으므로 이 시점에 info는
+    없다. 판별은 extract_info()가 끝난 뒤에야 확정된다.
+
+    [표기 규칙] 화면 폭을 아끼고 또렷하게:
+      playlist/channel → 개수를 첫 줄에 이미 보여주므로 여기선 생략
+      vod/shorts/live/clip → 그대로 (사용자가 아는 단어)
+    """
+    kind = detect_log_content_kind(url, info)
+    if kind in ("playlist", "channel"):
+        return ""          # 첫 줄에 " (43 playlists)" 로 이미 표현된다
+    if kind == "video":
+        # [폴백 없음] 판별 근거가 없으면 'video'는 없는 정보를 지어내는 값이다
+        # (dl_platform "폴백 없음" 계약). 영역을 넓혀 아는 단어만 남긴다.
+        return "vod" if not data.get("is_playlist") else ""
+    return kind
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -165,6 +183,11 @@ class MainWindow(QMainWindow):
         # 다운로드 + 분석 세션 상태/워커는 컨트롤러가 소유 (ctrl.state 단일 참조)
         self.ctrl = MediaController(self)
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        # [v3.12.8 BUG-3] 마지막 분석이 실패했는가.
+        # extracted_data를 비우는 것만으로는 "분석 실패"와 "분석 전"을 구분할 수 없어
+        # Enter가 그대로 통과해 실패한 URL로 다운로드가 시작된다.
+        # 이 플래그가 게이트를 막는 SSOT다.
+        self._analysis_failed = False
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
@@ -206,8 +229,8 @@ class MainWindow(QMainWindow):
         self._watchdog_poll_timer.setInterval(1000)
         self._watchdog_poll_timer.timeout.connect(self._poll_watchdogs)
 
-        # [작업 구분] 첫 분석 실행 전 READY 이후 한 번만 구분선 추가용
-        self._first_analysis_after_startup = True
+        # [작업 구분] 큐 경계는 판정식 대신 'URL 입력 횟수'로 센다(run_analysis).
+        # 여기서는 그 상태 변수를 두지 않는다 — 단일 진입점 원칙.
 
         self.init_ui()
 
@@ -613,15 +636,9 @@ class MainWindow(QMainWindow):
             )
             return sep
 
-        # ── 헬퍼: 1px 섹션 구분선 ──
-        def _separator():
-            line = QFrame()
-            line.setProperty("class", "tui-separator")
-            line.setFrameShape(QFrame.Shape.HLine)
-            line.setFrameShadow(QFrame.Shadow.Plain)
-            line.setStyleSheet("QFrame { background-color: #1a1a1a; max-height: 1px; min-height: 1px; border: none; }")
-            line.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            return line
+        # [v3.13.0] _separator() 헬퍼 제거 — 1px 레이아웃 구분선은 더 이상 쓰이지
+        # 않는다. 큐 경계는 콘솔의 개행 separator만 담당한다(§12-43).
+        # QFrame import도 이 헬퍼 전용이면 함께 정리한다(아래 _tui_sep 확인).
 
         # ════════════════════════════════════════════════════════════════════
         # Layer 1: Configuration (flat — no border, no title)
@@ -668,8 +685,10 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(self.header_group)
 
-        # ── 1px 구분선 ──
-        main_layout.addWidget(_separator())
+        # [v3.13.0] 1px 구분선 제거 — 헤더/액션바 아래 얇은 선이 로그 본문 위에
+        # 걸쳐 "단절선"으로 읽혔다. 큐(작업 블록) 경계는 이미 콘솔의 개행
+        # separator가 담당하므로 레이아웃 구분선은 중복 표현이다.
+        # §12-43(개행이 유일한 큐 경계 표현) 정합성을 위해 전부 걷어낸다.
 
         # ═════════════════════════════════════════════════════════════════════
         # Layer 2: Input Area — ActionBarWidget (SRP: URL 입력, 검증, 디바운스, 액션 캡슐화)
@@ -681,7 +700,6 @@ class MainWindow(QMainWindow):
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
         main_layout.addWidget(self.action_bar)
-        main_layout.addWidget(_separator())
 
         # Layer 3: Live Console Monitor
         self.console_group = QGroupBox("")
@@ -694,10 +712,22 @@ class MainWindow(QMainWindow):
         clay.setContentsMargins(0, 0, 0, 0)
         clay.setSpacing(0)
 
-        self.te_concise = QTextEdit()
+        # [v3.13.0 BUG-7] GridTextEdit — TUI 세로줄을 QPainter로 직접 그린다.
+        # 일반 QTextEdit는 '│' 글리프로 열을 그리는데, 그 글리프는 폰트
+        # 폴백에 종속되어 이모지/CJK가 섞인 줄에서만 행이 부풀어 세로줄이
+        # 끊겼다(실측 14px → 20px). 행 높이 고정·폰트 교체는 모두 무효였고
+        # (Qt가 레이아웃에서 재계산 / 폴백 자체가 동일), QPainter는
+        # 폰트·DPI·글리프와 무관하게 정수 픽셀 선을 보장한다.
+        self.te_concise = log_console.GridTextEdit()
         self.te_concise.setObjectName("console_log")
         self.te_concise.setReadOnly(True)
+        # Qt 기본 1px sunken frame 제거 — QSS `border: none`은 스타일시트
+        # border만 지우고 네이티브 프레임은 남긴다(실측: 로그 상단 y=194에
+        # 1664px 연속 선). v3.12.8에서 QFrame 선을 걷어냈으나 이것이 남았다.
+        self.te_concise.setFrameStyle(QFrame.Shape.NoFrame)
         self.te_concise.document().setDocumentMargin(0)
+        # 격자 부착 — 열 3개(STATUS | SCOPE | MSG 앞). 지금은 세로줄만.
+        self.te_concise.attach_grid(column_count=3)
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
@@ -827,26 +857,29 @@ class MainWindow(QMainWindow):
             self._auto_download_after_analyze = False
             self._last_input_len = 0
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            self._analysis_failed = False
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
             self.console.clear_status_line()
-            self._discard_analysis_result()
+            # [v3.13.0 BUG-20] 철회 제거 — URL을 비우는 것까지 큐 경계다.
+            # 이전 결과를 지우면 안 된다: 로그는 지워지지 않는다.
             self.update_ui_state()
             return
-
-        prev_len = getattr(self, "_last_input_len", 0)
-        self._last_input_len = len(text)
-        is_bulk_input = (len(text) - prev_len) > 1
-
-        is_idle_state = not self.ctrl.running and not self.ctrl.picking
-        is_valid_pattern = "://" in text or bool(re.search(r"\S\.\S", text))
 
         # 분석은 POT 서버 준비 전, deps 검사 전에도 즉시 가능해야 함
         # 게이트(_startup_completed, deps_ok)는 다운로드 단계에서만 필요
         # 분석 단계: URL 파싱, 메타데이터 수집은 로컬/네트워크만으로 가능
-        if is_idle_state and is_valid_pattern:
-            delay = _BULK_INPUT_DELAY_MS if is_bulk_input else _ANALYZE_DEBOUNCE_MS
-            self.analyze_timer.start(delay)
+        #
+        # [v3.13.0 BUG-9] 여기서 더 이상 디바운스 타이머를 걸지 않는다.
+        # ActionBarWidget가 이미 자체 디바운스 타이머를 갖고 있어
+        # analyze_triggered 시그널로 run_analysis을 부른다(단일 진입점).
+        # 양쪽이 각각 타이머를 걸면 같은 URL이 2경로로 분석된다.
+        # 실측: 치지직 종료 라이브가
+        #   [ANAL RUN analyzing live] [WARN offline] [FAIL ended]
+        #   [ANAL RUN analyzing live] [WARN offline] [FAIL ended]   ← 2회 반복
+        # 으로 두 번 돌았다. 한쪽이 실패로 끝나면(analyzing=False) 다른
+        # 쪽 타이머가 또 시작해 개행까지 중복 삽입됐다.
+        # 입력 초기화만 수행하고 분석 트리거는 ActionBarWidget에 위임한다.
 
     def _ensure_pot_for_info(self, info):
         info = info or {}
@@ -867,7 +900,16 @@ class MainWindow(QMainWindow):
             scope="POT",
             msg=f"gated={needs_pot} age_limit={age_limit if info else '-'} availability={availability or '-'}",
         )
-        raw_log.raw("pot-gate", event, to_tui=True)
+        # [v3.13.0 BUG-12] POT 게이트 진단은 **F12 전용**으로 격리한다.
+        #
+        # [근본] 이 라인은 내부 판정 상태(gated/age_limit/availability)를
+        # 그대로 노출하는 진단 로그다. 1) TUI의 정보 밀도를 해치고,
+        # 2) is_status=True라 'analyzing ...' 상태 줄 자리를 선점해
+        #    분석 완료 메시지가 그 위에 덮어써지지 못하게 만든다
+        #    (사용자 보고: "analyzing 덮어쓰기 적용 안됐음").
+        # 실제로 POT가 필요할지는 아래 needs_pot 분기가 별도로 사용자에게
+        # 알리므로("starting..."), 여기서는 F12에만 남겨 진단 가능성을 보존한다.
+        raw_log.raw("pot-gate", event, to_tui=False)
 
         if needs_pot:
             self.append_concise_log(
@@ -925,10 +967,55 @@ class MainWindow(QMainWindow):
             return
         if not self._preflight_deps_check():
             return
-        # [작업 구분] READY 후 첫 분석 — 새 큐 경계
-        if self._first_analysis_after_startup:
-            self._first_analysis_after_startup = False
+        # [v3.12.8 BUG-1] 분석 단일 진입점.
+        # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
+        # keyPressEvent)에서 불린다. 디바운스 타이머가 살아 있는 중에 Enter를
+        # 누르면 즉시 경로와 지연 경로가 둘 다 실행되어
+        # 'analyzing ...'가 2줄, F12에 워커 기동 2회가 찍혔다.
+        # 진행 중인 분석을 다시 시작하지 않도록 가드로 막는다.
+        if getattr(getattr(self.ctrl, "state", None), "analyzing", False):
+            return
+        # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
+        #
+        # [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제
+        # 가동을 플래그화하는 거임. 그러면 이전 레거시 개행 로직들은 싹 지워도
+        # 되는 거임. analyzing... 은 개행된 다음 줄에 등장한 뒤 덮어씌워지기만
+        # 하면 되고. 개행 여부 판단은 로그가 몇 줄이냐? 뭐로 시작하냐? 가 아니라
+        # 로직에서 내보내는 신호 그 자체로 가는 게 맞음."
+        #
+        # [계약] 큐 경계(개행 1줄)는 **분석이 실제로 도는 이 지점 하나**에서만
+        # 만들어진다. 그 이전에는 종료 지점(on_analyze_success / on_analyze_error
+        # / on_download_finished)에 개행을 넣었으나, 거기서는 판정이 필요했다:
+        #   · separator는 동기로 도는데 결과 3줄은 비동기(raw_log → 데몬
+        #     디스패처 → QueuedConnection)로 도착한다.
+        #   · 그래서 '직전 줄이 상태 줄인가'로 문을 걸어야 했고, 그 판정이
+        #     **ANAL 결과 줄 수에 의존**해 버그를 냈다.
+        #     실측(2026-09-28): 재생목록(2줄) 사이 개행이 사라졌다.
+        #       [nbuna Playlists]  ← 개행 없음 →  [nbuna Releases]
+        #     단일 미디어(3줄)는 마지막이 AVAIL(일반 줄)이라 우연히 통과했다.
+        #   → 개행을 '시작'으로 옮기면 판정 자체가 필요 없어진다.
+        #
+        # [다운로드 중 예외] 동시 큐 금지 — 분석과 다운로드가 섞이면 로그가
+        #   한 덩어리로 읽혀 큐 경계가 의미를 잃는다. 판정이 아니라 **제약**이다.
+        if not getattr(self.ctrl, "downloading", False):
             self.add_concise_task_separator()
+        # [v3.13.0 BUG-17] 분석 결과 블록 철회를 **삭제**했다.
+        #
+        # [근본 — 판정식 철회가 안 먹은 이유]
+        #   철회는 "기준 라인과 마지막 내용이 같은지"를 검사해 맞으면 지웠다.
+        #   그런데 그 기준 라인을 *기억*하는 상태(3개 변수)와 버퍼를 세는
+        #   책임이 MainWindow과 LogConsole에 나뉘어 있었다. 창을 조절하면
+        #   reflow()가 버퍼로 문서를 통째로 재구성하는데, 그 시점에 상태
+        #   변수(_analysis_block_active 등)가 문서와 어긋나 철회가 통째로
+        #   스킵되거나, 되살아난 'analyzing...'이 튀어나왔다(사용자 화면).
+        #
+        #   판정식이 세 군데(_analysis_* 3변수 + count_blocks_back_to +
+        #   remove_last_blocks)에 흩어져 있어 어느 하나만 어긋나도 깨진다.
+        #   "지금 몇 블록을 지울지"를 기억해야 한다는 발상 자체가 원인이었다.
+        #
+        # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
+        #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
+        #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
         kind = detect_log_content_kind(url)
         self.append_concise_log(
             log_emitter.emit_event(
@@ -939,7 +1026,6 @@ class MainWindow(QMainWindow):
             is_status=True,
             is_error=False,
         )
-        self._discard_analysis_result()
         self.base_anim_url = url
         self._arm_analysis_watchdog()
         self.ctrl.spawn_analyzer(url, self.cfg)
@@ -964,51 +1050,98 @@ class MainWindow(QMainWindow):
         title = info.get("title") or data.get("title") or ""
 
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 정갈 명세:
-        #   1) RUN  complete 라인            — analyzing {kind} complete!
-        #   2) OK   채널 · 제목              — [채널명] · 제목
-        #   3) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
-        #   4) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
+        #   1) OK   채널 · 제목              — [채널명] · 제목   ('analyzing ...' 덮어씀)
+        #   2) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
+        #   3) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
         availability = str(info.get("availability") or "").strip() or "-"
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        kind = detect_log_content_kind(self.base_anim_url or "", info)
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL", status="RUN", scope=platform_tag,
-                msg=log_emitter.analysis_done_msg(kind), is_status=True, is_error=False,
-            ),
-            to_tui=True,
-        )
+        # [v3.13.0 BUG-21] 'analyzing {kind} complete!' 상태 줄을 **삭제**했다.
+        #
+        # [근본]
+        #   'analyzing shorts...' (RUN, is_status=True)   ← 진행 중 표시
+        #   'analyzing complete!'  (RUN, is_status=True)   ← 완료 표시 (레거시)
+        #   '[채널] · 제목'         (OK,  is_status 없음)  ← 결과
+        #
+        #   완료 줄이 is_status라 진행 줄을 덮어쓰지만, **결과 줄은 is_status가
+        #   아니라 새 줄로 추가**된다. 그래서 'analyzing complete!'이 화면에
+        #   남았다. 창을 조절하면 reflow()가 버퍼를 다시 그리며 그 줄이
+        #   튀어나왔다(사용자 화면).
+        #
+        #   완료 표시를 별도 줄로 만들면 "지금 분석 중인가, 끝났는가"를
+        #   문장으로 표현해야 하는데, TUI에서는 **결과가 나온 것 자체**가
+        #   완료 신호다. 진행 줄을 결과로 덮어쓰면 그一贯이 성립한다.
         if data.get("is_playlist"):
-            count = data.get("count", 0)
-            count_str = f" ({count} videos)" if count else ""
+            count = int(data.get("count") or 0)
+            # [BUG-28] 개수 단위는 워커가 판정해 준다.
+            #   entries[i]['ie_key'] == 'YoutubeTab' 이면 앨범/재생목록 목록이므로
+            #   "43 videos"는 거짓말이고 "43 playlists"가 맞다.
+            unit = str(data.get("count_unit") or "videos")
+            count_str = f" ({count} {unit})" if count else ""
             meta_msg = f"[{uploader}] · {title}{count_str}" if uploader else f"[{title}]{count_str}"
         else:
             meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "unknown")
+        # [v3.13.0 BUG-26 · 헤더 생략] ANAL 결과 3줄은 **하나를 설명하는 세 facet**
+        # 이므로 scope를 전부 플랫폼(YT/CHZ)으로 통일하고, 2·3번째 줄은
+        # is_continuation=True로 헤더(STAGE/STATUS/SCOPE)를 공백으로 비운다.
+        #   1) [채널] · 제목
+        #   2) [shorts] [public]        ← 헤더 생략
+        #   3) [1920p60] · 522k · [AV1] ← 헤더 생략
+        # 판정은 뷰가 하지 않는다 — 여기(발행 로직)가 플래그로 **선언**한다.
         raw_log.raw(
             "anal",
             LogEvent(
                 stage="ANAL", status="OK", scope=platform_tag,
-                msg=meta_msg, is_error=False,
+                # is_status=True — 'analyzing ...' 진행 줄을 **이 줄이 덮어쓴다**.
+                # 분석이 끝났다는 사실은 결과 줄의 등장과 같다.
+                msg=meta_msg, is_status=True, is_error=False,
             ),
             to_tui=True,
         )
-        if platform_tag == "YT" and not data.get("is_playlist") and availability not in ("", "-"):
+        # [v3.13.0] 두 번째 줄: 미디어 종류 + 가용성.
+        # [scope] 플랫폼(YT/CHZ)을 그대로 쓴다 — 3줄 모두 '그 플랫폼의
+        #         메타데이터'이므로 하나의 scope가 정확하다. 이전의 scope="AVAIL"은
+        #         가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를
+        #         한 축에 섞어 뜻이 어긋났다(사용자 지적). 헤더를 생략하므로
+        #         scope가 화면에 보이지 않지만, F12/데이터로는 플랫폼이 옳다.
+        # [URL 소스] 분석한 URL은 base_anim_url에 있다(run_analysis가 설정).
+        # 입력창을 다시 읽으면 사용자가 편집했을 때 다른 URL이 된다.
+        media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
+        if media_kind or availability not in ("", "-"):
+            parts = [p for p in (media_kind, availability) if p and p != "-"]
             raw_log.raw(
                 "anal",
                 LogEvent(
-                    stage="ANAL", status="OK", scope="POT",
-                    msg=f"[{availability}]", is_error=False,
+                    stage="ANAL", status="OK", scope=platform_tag,
+                    is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
+                    msg=" ".join(f"[{p}]" for p in parts),
+                    is_error=False,
                 ),
                 to_tui=True,
             )
 
-        self._analysis_block_active = True
-        self._analysis_block_count = self.console.last_status_block_count
-        self._analysis_last_line = self.console.last_content_block_text()
-
+        # [v3.13.0 BUG-17] 철회 대상은 "마지막 append의 블록 수"가 아니라
+        # **이번 분석이 찍은 전체 결과 블록**이다.
+        #
+        # [근본]
+        #   이전: self.console.last_status_block_count
+        #         → 마지막 raw_log.raw(포맷 요약)의 삽입 블록 수(=1)만 기록.
+        #           제목·[public]·포맷 3줄이 화면에 남아 있는데 1줄만 철회되어
+        #           2줄이 잔존했다(사용자 화면: Rick Astley 결과 중복).
+        #
+        # [순서] 기준 라인은 **포맷 줄이 버퍼에 들어가기 뒤**에 읽어야 한다.
+        # 그래야 _count_blocks_back_to()가 결과 전체(제목→[public]→포맷)를 센다.
         self._emit_format_logs(v_list, a_list, platform_tag)
-        # [작업 구분] 미디어 작업 내부(ANAL OK → DL RUN 등)에서는 구분선 추가 안 함
+        # [작업 구분] 개행(큐 경계)은 on_analyze_success()가 stop_analysis_anim()
+        # 직후에 1회 삽입한다. 여기 넣으면 stop_analysis_anim 소스와 뒤섞여
+        # 호출 지점을 잃는다(실제로 v3.13.0 개발 중 잘못 배치된 이력이 있다).
+        # [v3.13.0 BUG-17] 분석 결과 블록 철회 상태를 **삭제**했다.
+        # 개행으로 큐를 나누고 'analyzing...'은 is_status로 덮어쓰이므로
+        # "몇 블록을 지울지"를 기억할 필요가 없다. 순수한 추가열.
+        # (BUG-20 — Irony: 남겨둔 철회 상태가 리사이즈 때 resurrect를 유발)
+
+    def _count_blocks_back_to(self, target_line: str) -> int:
+        """[하위 호환] console.count_blocks_back_to 위임."""
+        return self.console.count_blocks_back_to(target_line)
 
     def _emit_format_logs(self, v_list, a_list, platform_tag):
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 실무 표준 포맷 명세:
@@ -1023,6 +1156,10 @@ class MainWindow(QMainWindow):
                 stage="ANAL",
                 status="OK",
                 scope=platform_tag,
+                # [v3.13.0 BUG-26] ANAL 결과 3줄의 마지막 facet — 헤더 생략.
+                # 앞의 제목·종류/가용성 두 줄과 **같은 분석 결과**이므로
+                # 반복 라벨을 숨겨 한 덩어리로 읽히게 한다.
+                is_continuation=True,
                 msg=summary,
             ),
             to_tui=True,
@@ -1043,16 +1180,6 @@ class MainWindow(QMainWindow):
         if not meta:
             return ""
         return " — " + meta[:80]
-
-    def _discard_analysis_result(self):
-        if not getattr(self, "_analysis_block_active", False):
-            return
-        last_text = self.console.last_content_block_text()
-        if last_text != getattr(self, "_analysis_last_line", None):
-            self._analysis_block_active = False
-            return
-        self.console.remove_last_blocks(getattr(self, "_analysis_block_count", 0))
-        self._analysis_block_active = False
 
     def _retire_qthread(self, worker):
         if worker is None:
@@ -1331,9 +1458,15 @@ class MainWindow(QMainWindow):
             True,
         )
 
-    def _maybe_retry_analysis(self, err_msg: str) -> bool:
-        """[Followup-6] 봇 체크 실패 시 POT 서버 기동 후 1회만 재분석을 큐잉한다."""
-        if not _needs_pot_retry(err_msg):
+    def _maybe_retry_analysis(self, err) -> bool:
+        """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
+
+        [v3.13.0] 판정 입력은 문자열이 아니라 **ErrorCode**다. 이전엔
+        `err_msg.lower()`에 마커가 들어있는지 세었다(§12-48 위반).
+        """
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
+        if err.code is not log_error.ErrorCode.BOT_CHECK:
             return False
         gs = self._ensure_gate_state()
         if gs.pot_retry_pending:
@@ -1382,8 +1515,22 @@ class MainWindow(QMainWindow):
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
+        # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
+        self._analysis_failed = False
         self.extracted_data = data
-        self._ensure_pot_for_info(data.get("info"))
+        # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
+        #
+        # [근본] POT 게이트 진단(is_status=True)이 analyzing 자리를 선점해
+        # 마감 라인이 덮어쓸 자리를 빼앗았다. 그 진단 라인을 F12로 격리
+        # (BUG-12)했으므로 이제 마감 라인이 그 자리를 온전히 차지한다.
+        #
+        # [결과 — 사용자가 요구한 최종 형태]
+        #   [ANAL RUN analyzing shorts...]      ← 분석 중(상태 줄)
+        #   [ANAL OK  [채널] · 제목]            ← 같은 자리에 마감
+        #   [ANAL OK  [public]]
+        #   [ANAL OK  [1920p60] ...]
+        #   (개행)                              ← 큐 경계
+        # 분석이 끝나면 진행 중 문구는 자연스럽게 사라진다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
             self.update_ui_state()
@@ -1394,17 +1541,35 @@ class MainWindow(QMainWindow):
             self.update_ui_state()
             return
         self.stop_analysis_anim()
+        self._ensure_pot_for_info(data.get("info"))
         self.update_ui_state()
+        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
+        # [사용자 확정] "작업 블록의 처음과 끝을 구분하는 거니까. 끝은 어차피
+        #               구분할 필요없지. URL 분석 때만 한 줄 띄우면, 그 전
+        #               작업이 뭐든간에 사용자 의도가 들어간 가장 순수한 판정."
+        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
+        #   여기서 넣으면 종료 지점 판정이 필요해지고(동기 separator vs 비동기
+        #   결과 3줄), 그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다
+        #   (재생목록 2줄이면 개행 소실 — 실측 2026-09-28).
+        # [자동 다운로드] 같은 큐 안에서 이어지므로 개행 없이 연속 = 정상.
+        #   DL RUN이 같은 큐의 다음 줄로 붙는다.
         if getattr(self, "_auto_download_after_analyze", False):
             self._auto_download_after_analyze = False
             self.toggle_download()
 
-    def on_analyze_error(self, err_msg):
+    def on_analyze_error(self, err):
+        """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
+        # [하위 호환] 구 시그널 계약(str)로는 분류가 불가능하다. 워커가
+        # 반드시 AnalysisError를 보내므로 방어적으로만 감싼다.
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
         self._auto_download_after_analyze = False
         if self._is_stale_analyze_signal():
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
+        # [v3.12.8 BUG-3] 실패 게이트를 세운다 — Enter가 이걸로 차단된다.
+        self._analysis_failed = True
         # [v3.8.0] 분석 실패 시 잔여 분석 데이터 즉시 초기화 —
         # 이전 URL의 info로 억지 다운로드가 실행되는 것을 원천 차단.
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
@@ -1416,22 +1581,23 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         self.append_concise_log(
-            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err_msg),
+            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary()),
             False,
             True,
         )
-        if hasattr(self, "add_concise_task_separator"):
-            # [작업 구분] 분석 오류 종료 — 새 큐 경계 (다운로드 없이 끝나도 분리)
-            self.add_concise_task_separator()
-        # [쿠키 팝업 인터락 v3.8.0] 멤버십/연령제한 감지 시 쿠키 선택창 자동 표시
-        low = (err_msg or "").lower()
-        if (
-            "chzzk cookie expired" in low
-            or "members-only" in low
-            or "member gated" in low
-            or ("age" in low and "restricted" in low)
-            or "confirm your age" in low
-        ):
+        # [F12 원문 보존] TUI는 요약만, 원문은 F12에 남는다(§12-47).
+        if err.detail:
+            raw_log.raw("anal-error", err.detail, to_tui=False)
+        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
+        # [사용자 확정] "실패는 그 작업 블록의 일부니까 개행 안 하는 게 맞음.
+        #               물론 다음 작업은 오류로 끝난 이전 작업의 로그에서
+        #               띄워져야겠지. 이 또한 방금 구현한 로직에서 우아하게 작동함.
+        #               url 분석 자체가 새 작업 시작을 뜻하니까."
+        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
+        #   실패 큐 뒤의 개행도 그 신호가 넣으므로, 종료 지점 개행은 중복이다.
+        # [쿠키 팝업 인터락] ErrorCode로 분기한다 — 문자열이 아니다(§12-48).
+        if err.code in (log_error.ErrorCode.AUTH_EXPIRED,
+                        log_error.ErrorCode.AGE_RESTRICTED):
             from chzzktube.ui.dialogs import CookieSelectDialog
             dlg = CookieSelectDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
@@ -1441,7 +1607,7 @@ class MainWindow(QMainWindow):
                     self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
             return
         # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
-        if self._maybe_retry_analysis(err_msg):
+        if self._maybe_retry_analysis(err):
             return
 
     def _retry_deps(self):
@@ -1480,7 +1646,11 @@ class MainWindow(QMainWindow):
         self.btn_change.setEnabled(state == "IDLE")
         self.btn_settings.setEnabled(state != "STARTUP")
 
-        self.console.reset_status_flag()
+        # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
+        # 상태 줄 덮어쓰기는 ConciseLogConsole.append()가 단독 소유한다.
+        # 이전엔 run_analysis()이 끝나는 update_ui_state() → reset_status_flag()
+        # 로 플래그를 지워, 완료 라인이 'analyzing...'을 치우지 못하고 새 줄로
+        # 추가됐다(사용자 화면). 버튼 활성 상태와 덮어쓰기 상태는 무관하다.
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1617,6 +1787,18 @@ class MainWindow(QMainWindow):
         super().keyPressEvent(event)
 
     def toggle_download(self):
+        # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
+        # 통과하므로 진입부에서 한 번만 막으면 된다.
+        if getattr(self, "_analysis_failed", False):
+            self.append_concise_log(
+                log_emitter.emit_event(
+                    "DL", "WARN", "MAIN", "blocked — analysis failed, fix the URL first"
+                ),
+                is_status=False,
+                is_error=False,
+            )
+            return
+
         state = self.get_current_app_state()
         if state == "PICKING":
             self._submit_pick()
@@ -1829,23 +2011,42 @@ class MainWindow(QMainWindow):
             )
 
     def add_concise_task_separator(self):
-        """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지 — 외부 호출자 존재).
+        """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
 
-        [v3.12.7 호출 계약] 판별 로직으로 가드하지 않는다. 다음은 모두 1회 호출 대상이다:
-          - READY 후 첫 분석
-          - 다운로드 배치 종료 (미디어가 같아도)
-          - 분석 오류로 종료
-          - 분석만 하고 다운로드하지 않은 경우
-        실제 메커니즘은 insertBlock() 1회 = 개행 한 줄이다.
+        [v3.13.0 BUG-25 · 단일 신호 계약] 호출자는 **`run_analysis()` 한 곳뿐**이다.
+        [용어] 실제 메커니즘은 `QTextCursor.insertBlock()` 1회 = 개행 한 줄이다.
+        이전 "빈 줄(여백)" 표현은 상시 tail padding(TAIL_PADDING_BLOCKS = 2)과
+        혼동되므로 v3.12.7에서 "개행"으로 정정했다.
+
+        [폐기된 호출 계약 — v3.12.7]
+        다음도 1회 호출 대상이라고 적혀 있었으나 **전부 폐기**했다:
+          - 다운로드 배치 종료 (on_download_finished)
+          - 분석 오류로 종료 (on_analyze_error)
+          - 분석 성공으로 종료 (on_analyze_success)
+        [이유] 종료 지점에서 넣으면 '아직 살아있는 analyzing을 덮어쓰지 않도록'
+        판정이 필요했다. separator는 **동기**인데 결과 3줄은 raw_log → 데몬
+        디스패처 → QueuedConnection으로 **비동기** 도착한다. 게다가 그 판정이
+        **ANAL 결과 줄 수**에 의존했다 — 실측(2026-09-28):
+            [nbuna Playlists (9)]     ← 개행 없음
+            [nbuna Releases (43)]       ← 재생목록은 2줄이라 막혔다
+            [M과함께] + AVAIL [shorts]  ← 3줄이라 우연히 통과했다
+        개행을 **분석 기동**으로 옮기면 판정 자체가 사라진다.
+        [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제 가동을
+        플래그화하는 거임. 개행 여부 판단은 로그가 몇 줄이냐? 뭐로 시작하냐?
+        가 아니라 로직에서 내보내는 신호 그 자체로 가는 게 맞음."
+
+        [멱등성] 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다.
+                이 판정은 로그 내용이 아니라 **버퍼 구조**에서 나온다.
         """
         if hasattr(self, "console") and hasattr(self.console, "add_task_separator"):
             self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
-        # [v3.12.7] 새 큐 경계 — 성공/실패 무관, 미디어 동일 여부 무관 항상 분리.
+        # [v3.13.0 BUG-25] 개행을 넣지 않는다 — 큐 경계는 분석 기동 신호가
+        # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
+        # 연속이므로 같은 큐에 속한다.
         self.ctrl.on_download_finished(success_count, fail_count)
         self.update_ui_state()
-        self.add_concise_task_separator()
 
         if success_count > 0:
             self.action_bar.url_input.clear()

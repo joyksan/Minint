@@ -148,6 +148,34 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
 """
 TE_CONTENT_QSS = CONSOLE_LOG_QSS
 
+
+# [v3.12.8 BUG-4] ActionBar가 입력 유효성 색을 덮어쓸 때 되돌려놓는 QSS.
+# setStyleSheet("")는 위젯의 QSS를 통째로 지워 :focus(포커스 박스)까지 없애므로,
+# 유효성 스타일을 걸 때 반드시 이 QSS를 먼저 복원해야 한다.
+INPUT_QSS = f"""
+QLineEdit#url_input {{
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid #333333;
+    color: #dcdcdc;
+    font-size: {TUI_FONT_QSS_PX};
+    padding: 4px 0px 4px 0px;
+    selection-background-color: #264f78;
+}}
+QLineEdit#url_input:focus {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="valid"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="partial"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="invalid"] {{
+    border-bottom: 2px solid #e5c07b;
+}}
+"""
+
 ### 간결 로그 색 위계
 LOG_COLOR_SUCCESS = SUCCESS
 LOG_COLOR_ERROR = ERROR
@@ -277,9 +305,12 @@ QGroupBox.tui-panel::title {{
 }}
 
 QFrame.tui-separator {{
-    background-color: #1a1a1a;
-    max-height: 1px;
-    min-height: 1px;
+    /* [v3.13.0] 제거 — 1px 레이아웃 구분선은 더 이상 쓰이지 않는다.
+       큐(작업 블록) 경계는 콘솔의 개행 separator만 담당한다(§12-43).
+       규칙을 그대로 QSS에도 남겨 "개행이 유일한 경계 표현"을 보장한다. */
+    background-color: transparent;
+    max-height: 0px;
+    min-height: 0px;
     border: none;
 }}
 
@@ -315,6 +346,18 @@ QLineEdit#url_input {{
 
 QLineEdit#url_input:focus {{
     border-bottom: 1px solid #4ec9b0;
+}}
+
+/* [v3.12.8 BUG-4] 입력 유효성 색은 ActionBar가 setProperty로 주입한다.
+   테마 QSS를 통째로 덮어쓰지 않고 색만 바꿔야 :focus 규칙이 살아 있다. */
+QLineEdit#url_input[validationState="valid"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="partial"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="invalid"] {{
+    border-bottom: 2px solid #e5c07b;
 }}
 
 QPlainTextEdit#console_log, QTextEdit#console_log {{

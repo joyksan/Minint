@@ -56,12 +56,17 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
 
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
     try:
-        # VOD는 플랫폼 태그로 분기 (CHZZK vs YouTube)
+        # VOD는 플랫폼으로 분기 (치지직 vs 그 외)
+        #
+        # [v3.13.0 BUG-20] 판정 근거를 extractor_key(추출기 플래그)로 바꾼다.
+        # 이전엔 platform_tag 문자열("CHZ")을 비교했는데, 이 약어는
+        # URL 도메인 테이블에서 유래해 경로에 의존했다. extractor_key는
+        # yt-dlp가 직접 판별한 결과이므로 진실에 가깝다.
+        # platform_tag는 info에 없을 때(추출 전) URL 폴백으로만 쓴다.
         if item.kind == ContentKind.VOD:
-            if str(item.platform_tag).upper() in ("CHZ", "CHZZK"):
+            if _is_chzzk(item):
                 return _download_chzzk(ctx, item.url, "vod")
-            else:
-                return _download_vod(ctx, item.url)
+            return _download_vod(ctx, item.url)
         elif item.kind == ContentKind.CLIP:
             return _download_chzzk(ctx, item.url, "clip")
         else:
@@ -69,3 +74,19 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"디스패치 예외: {ex}", failed_targets)
         return False
+
+
+def _is_chzzk(item) -> bool:
+    """[item.metadata의 extractor_key를 SSOT로 써서 치지직인지 판정.
+
+    [v3.13.0 BUG-20] 판정 근거 우선순위
+      1. metadata['extractor_key'] — yt-dlp/커스텀 API가 준 플래그 (SSOT)
+      2. platform_tag — 추출 전 단계에서의 폴백(플래그가 아직 없을 때만)
+
+    치지직 VOD는 커스텀 API(chzzk_api)를 써야 yt-dlp 경로와 분기된다.
+    """
+    md = getattr(item, "metadata", None) or {}
+    key = str(md.get("extractor_key") or "").strip().lower()
+    if key:
+        return key.startswith("chzzk")
+    return str(getattr(item, "platform_tag", "")).upper() in ("CHZ", "CHZZK")

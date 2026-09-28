@@ -15,6 +15,8 @@ import re
 import sys
 import tarfile
 
+from pathlib import Path
+
 import pytest
 
 import chzzktube.pipeline.progress_emitter as _pe
@@ -214,9 +216,14 @@ class TestEnvironmentIsolation:
         assert (ffmpeg_bin_dir / "ffprobe").is_file(), list(ffmpeg_bin_dir.iterdir())
 
     def test_apply_ffmpeg_opts_uses_isolated_resolver(self, monkeypatch):
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: "/iso/ffmpeg")
+        # [v3.12.8] ffmpeg_exe()는 실제로 Path를 반환한다.
+        # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
+        monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
         opts = client_opts._apply_ffmpeg_opts({})
         assert opts["ffmpeg_location"] == "/iso/ffmpeg"
+        assert isinstance(opts["ffmpeg_location"], str), (
+            f"yt-dlp opts는 str 계약이다: {type(opts['ffmpeg_location'])}"
+        )
 
     def test_apply_ffmpeg_opts_omits_when_no_cache(self, monkeypatch):
         monkeypatch.setattr(components, "ffmpeg_exe", lambda: None)
@@ -360,10 +367,20 @@ class TestAnalyzeErrorResetAndCookiePopup:
         assert expected in self._body()
 
     def test_cookie_popup_covers_membership_and_age(self):
+        """[BUG-27] 쿠키 팝업은 **ErrorCode**로 분기한다 (문자열 아님).
+
+        [v3.13.0] 이전엔 `"members-only" in err_msg` 같은 문자열 검사로
+        팝업을 띄웠다(§12-48 위반). 이제 분류된 코드로 분기한다.
+        """
         body = self._body()
         assert "CookieSelectDialog" in body
-        assert "members-only" in body
-        assert "restricted" in body
+        assert "log_error.ErrorCode.AUTH_EXPIRED" in body
+        assert "log_error.ErrorCode.AGE_RESTRICTED" in body
+        # 문자열 마커 판정이 남아 있지 않아야 한다
+        code_only = "\n".join(
+            ln for ln in body.splitlines() if not ln.lstrip().startswith("#"))
+        assert "members-only" not in code_only, "문자열 마커 판정이 남아 있다"
+        assert "err_msg" not in code_only, "문자열 payload가 남아 있다"
 
 
 class TestUrlGateWiring:
@@ -381,24 +398,169 @@ class TestUrlGateWiring:
 
 
 class TestAnalTuiSpec:
-    """Task 5-1 — ANAL 마감 정갈 명세."""
+    """Task 5-1 — ANAL 마감 정갈 명세.
 
-    def test_done_msg_constant(self):
+    [v3.13.0 BUG-21] 'analyzing {kind} complete!' 완료 줄을 폐기했다.
+    완료 표시를 별도 상태 줄로 만들면 결과 줄이 그 위에 새 줄로 쌓여
+    'analyzing complete!'이 화면에 남았고, reflow() 때 되살아났다.
+    이제 진행 줄('analyzing ...')을 **결과 줄이 덮어쓰는** 구조다.
+    """
+
+    def test_start_msg_never_predicts_kind(self):
+        """분석 중에는 종류를 말하지 않는다 — 아는 정보가 없다.
+
+        [v3.13.0] run_analysis()는 extract_info() **직전**에 이 문구를 찍는다.
+        이 시점에 yt-dlp 플래그(media_type/is_live)는 아직 없다. kind로
+        'analyzing shorts...'를 찍으면 URL 경로를 추측해 없는 정보를 지어낸다
+        (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
+        판별 결과는 결과 마감 줄(AVAIL)이 알린다.
+        """
+        from chzzktube.core import log_emitter
+        for kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
+            assert log_emitter.analysis_start_msg(kind) == "analyzing...", (
+                f"분석 중 종류를 예측했다: {kind}"
+            )
+        assert log_emitter.analysis_start_msg() == "analyzing..."
+        assert log_emitter.analysis_start_msg(None) == "analyzing..."
+
+    def test_avail_scope_is_registered(self):
+        """[BUG-26] AVAIL 폐기 — ANAL 결과 3줄의 scope는 전부 플랫폼이다.
+
+        [사용자 지적] "AVAIL 뜻이 맞지 않음. public, membership, adult는
+        맞는데 미디어 종류는 포함하지 않음." → scope="AVAIL"에
+        [ vod ]와 [ public ]을 함께 넣어 두 범주(가용성·미디어 종류)를
+        한 축에 섞었다. 3줄 모두 '그 플랫폼의 메타데이터'이므로 YT/CHZ가
+        정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
+        """
+        from chzzktube.core import log_emitter
+        src = _read("chzzktube/ui/main_window.py")
+        # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
+        # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
+        code = "\n".join(
+            ln for ln in src.splitlines()
+            if not ln.lstrip().startswith("#")
+        )
+        assert 'scope="AVAIL"' not in code, (
+            "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
+        )
+        # 3줄 모두 플랫폼 scope를 쓰고, 2·3번째만 is_continuation이다
+        assert "is_continuation=True" in code, "연속 줄 플래그가 없다"
+        # 포맷 줄(_emit_format_logs)도 연속 facet으로 표시되어야 한다
+        m = re.search(r"def _emit_format_logs.*?(?=\n    def )", src, re.DOTALL)
+        assert m and "is_continuation=True" in m.group(0), (
+            "포맷 줄 헤더가 생략되지 않는다 — ANAL 3줄이 한 덩어리로 안 읽힌다"
+        )
+        # 미등록 scope는 잘리므로, 더 이상 AVAIL을 등록할 필요가 없다
+        line = log_emitter.format_log_line("ANAL", "OK", "AVAIL", "x")
+        assert "AVAIL" in line, "AVAIL이 5자 절단 없이 통과한다 (하위 호환)"
+
+    def test_continuation_blanks_header_but_keeps_width(self, qapp):
+        """[BUG-26] 연속 facet은 헤더가 공백이고 **폭은 32 그대로**다.
+
+        [왜 폭이 중요하가] _render_clamp()이 line[:32]로 헤더/메시지를 나누고,
+        _status_field()가 STATUS 슬롯[19:24]를 읽는다, TuiGridOverlay가 x좌표로
+        열을 그린다. 길이가 흔들리면 셋 다 깨진다.
+        """
+        from chzzktube.core import log_emitter
+        from chzzktube.core.log_event import TUI_HEADER_CHARS, LogEvent
+
+        head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[채널] · 제목")
+        c1 = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[shorts] [public]",
+                      is_continuation=True)
+        l_head = log_emitter.format_log_line_for_event(head)
+        l_cont = log_emitter.format_log_line_for_event(c1)
+
+        # 1줄은 헤더가 살아 있다
+        assert l_head[11:TUI_HEADER_CHARS].strip() != "", "1줄 헤더가 비었다"
+        # 2줄은 STAGE/STATUS/SCOPE가 공백이다
+        assert l_cont[11:TUI_HEADER_CHARS].strip() == "", (
+            f"연속 줄 헤더가 남았다: {l_cont[11:TUI_HEADER_CHARS]!r}"
+        )
+        # 타임스탬프는 유지된다 (행마다 다른 값이라 생략 대상이 아니다)
+        assert l_cont[:11] == l_head[:11], "타임스탬프가 지워졌다"
+        # MSG 시작 오프셋이 같아야 클램프가 안전하다
+        assert l_cont.index("[", TUI_HEADER_CHARS) == \
+            l_head.index("[", TUI_HEADER_CHARS), "MSG 시작점이 어긋났다"
+
+    def test_lifecycle_lines_keep_header(self, qapp):
+        """[BUG-26] CHZ `RUN → WARN → FAIL`은 헤더가 모두 살아 있다.
+
+        [사용자 지적] "세줄 성격이 다를 때는 생략하면 안되겠지만."
+        이 세 줄은 하나의 결과 facet이 아니라 **라이프사이클 3단계**다.
+        상태가 다르면(OK/RUN/WARN/FAIL) 서로 다른 사건이므로 헤더가 있어야
+        읽힌다. 발행자가 플래그를 주지 않음으로써 보장된다.
+        """
+        from chzzktube.core import log_emitter
+        from chzzktube.core.log_event import TUI_HEADER_CHARS, LogEvent
+        for status, msg in (
+            ("RUN", "analyzing..."),
+            ("WARN", "chzzk live offline (CLOSE) - live/21344306"),
+            ("FAIL", "broadcast ended (CLOSE) - not downloadable"),
+        ):
+            e = LogEvent(stage="ANAL", status=status, scope="CHZ", msg=msg)
+            assert e.is_continuation is False, (
+                f"라이프사이클 줄에 연속 플래그가 붙었다: {status}"
+            )
+            line = log_emitter.format_log_line_for_event(e)
+            assert line[11:TUI_HEADER_CHARS].strip() != "", (
+                f"라이프사이클 헤더가 생략됐다: {status} → {line!r}"
+            )
+            assert status in line, f"STATUS가 화면에서 사라졌다: {status}"
+
+    def test_doc_scope_table_matches_code(self):
+        """HANDOVER §6.1.4 SCOPE 표가 코드의 정식 집합과 일치한다.
+
+        [v3.13.0] 문서가 SETUP·AVAIL을 빠뜨려 '등록 안 하면 잘린다'는 사실을
+        놓쳤다. 문서↔코드 불일치를 재발 방지 테스트로 고정한다.
+        """
+        doc = _read("docs/HANDOVER.md")
+        assert "`AVAIL`" in doc, "SCOPE 정식 집합에 AVAIL이 없다"
+        assert "`SETUP`" in doc, "SCOPE 정식 집합에 SETUP이 없다"
+        assert "MEDIA`→`MEDI" in doc or "`MEDIA` → `MEDI`" in doc, (
+            "미등록 scope가 잘린다는 사실을 문서에 못 박았다"
+        )
+        # POT 게이트 진단이 TUI에 없다는 사실(§6.1.6-3)을 명시해야 한다
+        assert "F12 전용" in doc, "F12 격리 사실이 §6.1.6에 없다"
+
+    def test_done_msg_constant_is_legacy(self):
+        """analysis_done_msg는 남겨두되 TUI에서 더는 쓰지 않는다."""
         from chzzktube.core import log_emitter
         assert log_emitter.analysis_done_msg() == "analyzing complete!"
 
-    def test_stop_analysis_anim_emits_spec_lines(self):
+    def test_stop_analysis_anim_overwrites_progress_line(self):
+        """결과 줄(meta_msg)이 is_status=True — 진행 줄을 덮어쓴다."""
         src = _read("chzzktube/ui/main_window.py")
         m = re.search(r"def stop_analysis_anim.*?(?=\n    def )", src, re.DOTALL)
         body = m.group(0)
-        assert "analysis_done_msg" in body
-        assert 'scope="POT"' in body
-        assert "availability" in body
+        # [주의] 정정 주석에 'scope="AVAIL"'이 남아 있어 코드만 검사한다(실측 오탐).
+        code = "\n".join(
+            ln for ln in body.splitlines()
+            if not ln.lstrip().startswith("#")
+        )
+        # 레거시 완료 줄이 다시 돌아오면 안 된다
+        assert "analysis_done_msg" not in code, "완료 줄이 되살아났다"
+        # 결과 줄이 진행 줄을 덮어써야 한다
+        assert "msg=meta_msg, is_status=True" in code
+        # [v3.13.0 BUG-26] 두 번째 줄은 scope="AVAIL"이 아니라 **플랫폼**이다.
+        # AVAIL은 가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를
+        # 한 축에 섞어 뜻이 어긋났다. 3줄 모두 '그 플랫폼의 메타데이터'다.
+        assert 'scope="AVAIL"' not in code, (
+            "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
+        )
+        assert "is_continuation=True" in code, (
+            "2번째 줄에 연속 facet 플래그가 없다 — 헤더가 생략되지 않는다"
+        )
+        assert "availability" in code
 
     def test_apply_ffmpeg_opts_uses_isolated_resolver(self, monkeypatch):
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: "/iso/ffmpeg")
+        # [v3.12.8] ffmpeg_exe()는 실제로 Path를 반환한다.
+        # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
+        monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
         opts = client_opts._apply_ffmpeg_opts({})
         assert opts["ffmpeg_location"] == "/iso/ffmpeg"
+        assert isinstance(opts["ffmpeg_location"], str), (
+            f"yt-dlp opts는 str 계약이다: {type(opts['ffmpeg_location'])}"
+        )
 
     def test_apply_ffmpeg_opts_omits_when_no_cache(self, monkeypatch):
         monkeypatch.setattr(components, "ffmpeg_exe", lambda: None)
@@ -408,23 +570,46 @@ class TestAnalTuiSpec:
 
 
 class TestErrorLogFormat:
-    """Task 9 -- 오류 로그 출력 규격(v3.8.0 §26) 회귀 테스트."""
+    """Task 9 -- 오류 로그 출력 규격(v3.8.0 §26) 회귀 테스트.
+
+    [v3.13.0 BUG-7 계약 변경] 컬럼 구분자가 '│'(U+2502)에서 **공백 3칸**으로
+    바뀌었다. 세로줄을 QPainter가 직접 그리기 때문이다(글리프는 폰트 폴백에
+    종속되어 이모지 줄에서만 행이 부풀어 표가 깨졌다).
+    따라서 컬럼은 더 이상 '│'로 **파싱**되지 않고 **문자 위치**로 결정된다:
+      [0-9] 타임스탬프 / [11-15] STAGE / [19-23] STATUS / [27-31] SCOPE / [35+] MSG
+    이로써 보안성은 오히려 강화된다 — MSG에 어떤 문자가 들어와도 헤더 위치가
+    흔들리지 않으므로, 인젝션으로 컬럼을 깨뜨릴 수 없다.
+    """
 
     def test_error_log_format_regex(self):
-
-        """TUI 포맷 정규식 검증: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG (구분자 │ U+2502)"""
-        import re
-
+        """TUI 포맷 검증: [HH:MM:SS] STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
         from chzzktube.core.log_emitter import (
             emit_error_standard,
             format_log_line_for_event,
         )
+        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         line = format_log_line_for_event(evt)
-        # 검증: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG (구분자는 U+2502 │)
-        pattern = re.compile(r"^[\d{2}:\d{2}:\d{2}\] (SYS|DEPS|ANAL|DL|LIVE|MERG|BATCH|POT)│ (READY|RUN|OK|DONE|SKIP|WARN|FAIL|ABORT|END)│ [\w\s]+ │ .+$")
-        assert pattern.match(line)
+        # v3.13.0: 구분자는 공백 3칸이고 헤더는 **문자 위치로 고정**되어 있다.
+        #   [11:16] STAGE   [16:19] 슬롯
+        #   [19:24] STATUS  [24:27] 슬롯
+        #   [27:32] SCOPE   [32:35] 슬롯   [35:] MSG
+        # 정규식 대신 슬라이스로 검증한다 — 필드가 ljust(5)로 공백 패딩된
+        # 고정폭이라 문자 인덱스가 곧 계약이고, 정규식보다 정확·간결하다.
+        # (정규식은 ' *? ' 패턴이 슬롯과 필드 패딩을 헷갈려 오탐한다)
+        assert line[11:16].strip() == "DEPS", f"STAGE 위치 오류: {line!r}"
+        assert line[19:24].strip() == "FAIL", f"STATUS 위치 오류: {line!r}"
+        assert line[27:32].strip() == "FFMP", f"SCOPE 위치 오류: {line!r}"
+        slot = " " * TUI_COLUMN_GAP
+        for start in (16, 24, 32):
+            assert line[start:start + TUI_COLUMN_GAP] == slot, (
+                f"구분 슬롯 파괴 @{start}: {line!r}"
+            )
+        assert line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:].strip(), "MSG가 비었다"
+        assert len(line) > TUI_HEADER_CHARS + TUI_COLUMN_GAP
         assert "binary incompatible → retry mirror (1/3)" in line
+        assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):
         from chzzktube.core.log_emitter import emit_error_standard
@@ -475,19 +660,22 @@ class TestErrorLogFormat:
         assert evt.status == "WARN"
 
     # ── Task 5-4: 로그 인젝션 회귀 ──────────────────────────────────────────
+    #
+    # [v3.13.0 계약 변경] 예전엔 '│'로 split해 4컬럼인지 검사했다. 이제
+    # 구분자는 공백 3칸이라 split이 불가능하다. 대신 **헤더가 고정폭
+    # 문자 위치**로 결정되므로, 인젝션의 영향은 MSG 시작 위치가 밀리는
+    #지로 측정한다. 헤더(TUI_HEADER_CHARS)는 어떤 MSG에도 절대 흔들리지
+    # 않아야 하므로 이 계약은 오히려 더 강하다.
 
     def test_msg_contains_delimiter_is_sanitized(self):
-        """MSG에 구분자(│) 포함 시 컬럼 포맷 깨짐 방지."""
+        """MSG에 '│'가 포함돼도 컬럼 포맷이 깨지지 않는다."""
         from chzzktube.core.log_emitter import (
             emit_error_standard,
             format_log_line_for_event,
         )
-        # 사용자 입력이 구분자 포함
         evt = emit_error_standard("DEPS", "FFMP", "evil │ injected", "try again")
         line = format_log_line_for_event(evt)
-        # 라인이 여전히 4개 컬럼으로 파싱되어야 함
-        parts = line.split("│")
-        assert len(parts) == 4, f"구분자 인젝션으로 컬럼 깨짐: {line}"
+        self._assert_header_intact(line, "구분자 인젝션으로 컬럼 깨짐")
 
     def test_msg_contains_newline_is_sanitized(self):
         """MSG에 개행 포함 시 단일 라인 유지."""
@@ -498,34 +686,48 @@ class TestErrorLogFormat:
         evt = emit_error_standard("DEPS", "FFMP", "evil\ninjected", "try again")
         line = format_log_line_for_event(evt)
         assert "\n" not in line, "개행이 라인을 분리함"
-        parts = line.split("│")
-        assert len(parts) == 4
+        self._assert_header_intact(line, "개행 인젝션으로 컬럼 깨짐")
 
     def test_msg_contains_multiple_delimiters(self):
-        """MSG에 다중 구분자 포함 시에도 컬럼 보존."""
+        """MSG에 다중 '│'가 포함돼도 헤더가 보존된다."""
         from chzzktube.core.log_emitter import (
             emit_error_standard,
             format_log_line_for_event,
         )
         evt = emit_error_standard("DEPS", "FFMP", "a│b│c│d", "try again")
         line = format_log_line_for_event(evt)
-        parts = line.split("│")
-        assert len(parts) == 4
+        self._assert_header_intact(line, "다중 구분자로 컬럼 깨짐")
 
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
         from chzzktube.core.log_emitter import format_log_line
-        # 구분자가 없는 문자열
-        line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="no delimiter")
-        assert "│" in line  # 컬럼 포맷은 유지됨
-        parts = line.split("│")
-        assert len(parts) == 4
+        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
-        # 빈 메시지 — MSG 컬럼은 생략됨 (설계상), 구분자 3개만 존재
+        # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
+        line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="no delimiter")
+        self._assert_header_intact(line, "일반 입력에서 컬럼 깨짐")
+        assert line.endswith("no delimiter")
+
+        # 빈 메시지 — MSG 컬럼은 생략되지만 헤더는 그대로 (설계상)
         line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="")
-        parts = line.split("│")
-        assert len(parts) == 3  # 시간 │ 스테이지 │ 스코프 (msg 컬럼 생략)
-        assert line.endswith("MAIN ")
+        assert len(line) == TUI_HEADER_CHARS, f"빈 MSG에서 헤더 폭 변화: {line!r}"
+        assert line.endswith("MAIN "), f"SCOPE 잘림: {line!r}"
+
+    def _assert_header_intact(self, line, why):
+        """헤더 고정폭 + MSG 시작 위치 불변을 단언한다 (인젝션 방어)."""
+        import re
+
+        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+
+        # 1) 헤더 32자 안에 구분자/공백 외 문자가 새어들면 안 된다
+        header = line[:TUI_HEADER_CHARS]
+        assert len(line) > TUI_HEADER_CHARS, f"{why}: {line!r}"
+        # 헤더는 "[HH:MM:SS] STAGE   STATUS   SCOPE " 형태 — 알파벳/공백만
+        assert re.fullmatch(r"[\[\d:\]A-Za-z ]+", header), f"{why}: 헤더 오염 {header!r}"
+        # 2) MSG는 헤더 뒤 구분 슬롯(TUI_COLUMN_GAP 공백) 다음에서 시작
+        assert line[TUI_HEADER_CHARS:TUI_HEADER_CHARS + TUI_COLUMN_GAP] == " " * TUI_COLUMN_GAP, (
+            f"{why}: MSG 앞 구분 슬롯 파괴 {line!r}"
+        )
 
 
 class TestF12CliNetHelpers:

@@ -8,6 +8,14 @@ def _apply_ffmpeg_opts(opts):
 
     [v3.8.0 격리] 시스템 PATH 탐색(shutil.which) 금지 — 앱 전용 캐시
     (writable_base()/ffmpeg)에서 수급된 바이너리만 단일 참조한다.
+
+    [경계 정규화 v3.12.8] ffmpeg_exe()는 Path를 반환한다(Path.exists() 판정이
+    필요하므로). 그런데 yt-dlp `ydl_opts`는 ffmpeg_location을 str로 가정하고
+    내부에서 `.decode()`를 호출한다 — Path를 그대로 주입하면
+    `'PosixPath' object has no attribute 'decode'`로 죽는다.
+
+    **외부 라이브러리 경계에서는 항상 str로 정규화한다.** 앱 전용 resolver의
+    반환 타입(Path)이 외부 계약(str)으로 변환되는 유일한 지점이다.
     """
     # 이미 ffmpeg_location이 설정되어 있으면 스킵
     if "ffmpeg_location" in opts:
@@ -15,12 +23,13 @@ def _apply_ffmpeg_opts(opts):
     try:
         from chzzktube.infra.components import ffmpeg_exe
         ffmpeg_path = ffmpeg_exe()
-    except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치扱이 (옵션 미주입)
+    except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
         from chzzktube.core import raw_log
         raw_log.raw("opts", f"ffmpeg resolver failed: {type(e).__name__}", is_error=True, to_tui=False)
         ffmpeg_path = None
     if ffmpeg_path:
-        opts["ffmpeg_location"] = ffmpeg_path
+        # [중요] Path → str 정규화. yt-dlp opts는 str 계약이다.
+        opts["ffmpeg_location"] = str(ffmpeg_path)
     return opts
 
 
@@ -123,7 +132,12 @@ def _apply_ejs_opts(opts):
         if node:
             opts.setdefault("js_runtimes", {})
             if "node" not in opts["js_runtimes"]:
-                opts["js_runtimes"]["node"] = {"path": node}
+                # [경계 정규화 v3.12.8] node_exe()는 Path를 반환한다.
+                # yt-dlp는 js_runtimes[...]['path']를 str로 가정하고
+                # 내부에서 .decode()를 호출한다 — Path를 그대로 주입하면
+                # 'PosixPath' object has no attribute 'decode'로 죽는다.
+                # ffmpeg_location과 동일한 경계 규칙: 외부 opts는 항상 str.
+                opts["js_runtimes"]["node"] = {"path": str(node)}
     except Exception:  # noqa: BLE001, S110 — 탐색 실패 시 기본(deno) 폴백
         pass
     if "remote_components" not in opts:

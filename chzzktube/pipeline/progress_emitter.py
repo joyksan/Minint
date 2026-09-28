@@ -24,7 +24,7 @@ import re
 import time
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import (
     emit_dl,
     emit_event,
@@ -88,7 +88,7 @@ def emit_progress_tick(ctx, d):
         "dl",
         emit_dl(
             status="RUN",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             msg="",
             speed=speed_s,
             pct=pct,
@@ -110,7 +110,7 @@ def log_success_info(ctx, file_path):
     if file_path and os.path.exists(file_path):
         size = os.path.getsize(file_path)
     # [채널명 포함] DL 완료 Msg에 채널명 추가
-    channel = _dl_platform(ctx.current_url or "")
+    channel = platform_of_ctx(ctx)
     fname = os.path.basename(file_path) if file_path else "done"
     msg = f"{fname} ({format_bytes(size)})" if file_path else "done"
     raw_log.raw(
@@ -151,7 +151,7 @@ def pp_hook(ctx, d):
         "dl",
         emit_dl(
             status="OK",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             msg=f"{os.path.basename(final)} ({format_bytes(size)})",
         ),
         to_tui=True,
@@ -175,7 +175,7 @@ def emit_download_header(ctx, info):
         msg += f" ({fmt_desc})"
     raw_log.raw(
         "dl",
-        emit_event("DL", "RUN", _dl_platform(ctx.current_url or ""), msg),
+        emit_event("DL", "RUN", platform_of_ctx(ctx), msg),
         to_tui=True,
     )
     ctx._meta_logged = True
@@ -200,7 +200,7 @@ def emit_live_final_stats(ctx, total_bytes, start_time):
         "dl",
         emit_dl(
             status="DONE",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             speed=f"{format_bytes(rate)}/s",
             pct=100,
             bar_frac=1.0,

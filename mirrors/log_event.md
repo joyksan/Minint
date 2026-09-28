@@ -28,6 +28,22 @@ STATUSES = (
     "READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END", "FETCH",
 )
 
+# [v3.13.0 BUG-26] TUI 헤더 고정폭 — SSOT는 core에 있다.
+#
+#   [HH:MM:SS](11) + STAGE(5) + gap(3) + STATUS(5) + gap(3) + SCOPE(5) = 32
+#
+# ui/log_console.py가 이 값을 import한다(core가 ui를 참조하면 계층이 뒤집힌다).
+# 헤더를 공백으로 비울 때도 **길이는 그대로**여야 _render_clamp()의
+# line[:32] 분리·_status_field()의 STATUS 슬롯[19:24]·TuiGridOverlay의 열 경계가
+# 모두 살아 있다. content를 지우되 width는 지우지 않는 이유다.
+TUI_TIMESTAMP_CHARS = 11
+TUI_COLUMN_WIDTH = 5
+TUI_COLUMN_GAP = 3
+TUI_HEADER_CHARS = (
+    TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP
+    + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP + TUI_COLUMN_WIDTH
+)  # = 32
+
 
 @dataclass(slots=True)
 class LogEvent:
@@ -47,6 +63,21 @@ class LogEvent:
     # 갱신형 로그의 소유 컴포넌트와 진행 중/마감 상태를 운반한다.
     component_id: str | None = None
     is_progress: bool = False
+    # [v3.13.0 BUG-26] 직전 줄의 연속 facet인가 — TUI 헤더(STAGE/STATUS/SCOPE)를
+    # 공백으로 비운다. 타임스탬프는 남는다.
+    #
+    # [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
+    # 플래그로 판정해" — 뷰는 이 플래그를 **표현만** 하고 판단하지 않는다.
+    # 앞줄 문자열 비교도, 태그 묶음 추론도 하지 않는다(§12-43 BUG-25가 그
+    # 판정식 때문에 개행이 ANAL 결과 줄 수에 종속됐었다).
+    #
+    # [사용 범위 — 발행자가 아는 사실]
+    #   ANAL 결과 3줄: 제목 → 종류+가용성 → 포맷. 하나를 설명하는 세 facet이므로
+    #   2·3번째 줄에 True를 준다. scope는 전부 플랫폼(YT/CHZ) — 3줄 모두
+    #   '그 플랫폼의 메타데이터'라 하나의 scope가 정확하다.
+    #   반대로 `RUN → WARN → FAIL`(CHZ 종료 라이브)은 **라이프사이클 3단계**로
+    #   서로 다른 사건이다. True를 주지 않는다 — 헤더가 모두 살아야 읽힌다.
+    is_continuation: bool = False
 
 
 def safe_log_msg(obj) -> str:

@@ -72,6 +72,23 @@ def qt_application():
     app.processEvents()
 
 
+@pytest.fixture(scope="session")
+def qapp(qt_application):
+    """`qapp` = 세션 QApplication. 두 이름이 같은 객체를 가리켜야 한다.
+
+    [왜 alias인가] Qt는 프로세스당 앱 객체를 하나만 허용한다. 같은 앱을
+    `qt_application`(conftest·세션 SSOT)과 `qapp`(각 테스트 모듈에 지역
+    정의) 두 이름으로 얻으면, 어느 쪽이 실제 인스턴스인지 추적이 어려워진다.
+    여기서 alias를 선언하면 전 테스트가 **하나의** 객체를 공유한다.
+
+    [실제 버그] `qapp`를 test_task_separator.py 안에만 지역 정의해 두면,
+    그 파일을 import 하지 않는 모듈(예: test_v38_contracts.py)은 fixture를
+    못 찾아 ERROR로 떨어진다 — 정작 검증하려는 로그 헤더 계약 테스트가
+    실행조차 안 됐다.
+    """
+    return qt_application
+
+
 @pytest.fixture(autouse=True)
 def isolate_raw_log() -> None:
     """각 단위 테스트 간 raw_log 버스 잔여 큐 플러시 및 오염 방지."""

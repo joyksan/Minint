@@ -547,11 +547,69 @@ def test_deps_fail_promoted_to_gate(monkeypatch):
 
 
 def test_needs_pot_retry_detection():
-    """[Followup-6] 봇 체크/PO 토큰 사유만 재시도 대상으로 판별한다."""
-    assert main_module._needs_pot_retry("Sign in to confirm you're not a bot") is True
-    assert main_module._needs_pot_retry("ERROR: po token provider failed") is True
-    assert main_module._needs_pot_retry("HTTP Error 404: Not Found") is False
-    assert main_module._needs_pot_retry("") is False
+    """[BUG-27] 봇 체크만 재시도 대상 — 판정 입력은 **ErrorCode**다.
+
+    [v3.13.0] 이전엔 main_module._needs_pot_retry(err_msg)로 **문자열**을
+    세었다(§12-48 위반: 출력으로 판정식 세우기 금지). 이제 분류는 발행
+    시점에 끝나고(workers/analyze_worker → log_error.classify) 소비자는
+    ErrorCode만 읽는다.
+    """
+    from chzzktube.core import log_error
+
+    def is_bot(raw):
+        return log_error.classify(raw).code is log_error.ErrorCode.BOT_CHECK
+
+    assert is_bot("Sign in to confirm you're not a bot") is True
+    assert is_bot("ERROR: po token provider failed") is True
+    assert is_bot("HTTP Error 404: Not Found") is False
+    assert is_bot("") is False
+
+
+def test_error_codes_cover_observed_failures():
+    """[BUG-27] 실측 관측된 실패가 분류코드 하나로 떨어진다 (무분류 금지).
+
+    [배경] 사진 실측: ANAL FAIL 줄이 111자로 잘리며 404가 문장 속에 묻혔다.
+    분류가 되면 TUI는 'not found → check URL (F12)' 한 줄로 끝난다.
+    """
+    from chzzktube.core import log_error
+
+    cases = {
+        "Unable to download API page: HTTP Error 404: Not Found":
+            log_error.ErrorCode.NOT_FOUND,
+        "Sign in to confirm you're not a bot":
+            log_error.ErrorCode.BOT_CHECK,
+        "Sign in to confirm your age":
+            log_error.ErrorCode.AGE_RESTRICTED,
+        "No video formats found!":
+            log_error.ErrorCode.NO_FORMATS,
+        "broadcast ended (CLOSE) - not downloadable":
+            log_error.ErrorCode.BROADCAST_ENDED,
+    }
+    for raw, expected in cases.items():
+        got = log_error.classify(raw).code
+        assert got is expected, f"{raw[:40]!r} → {got} (기대 {expected})"
+        # TUI 요약은 컬럼 폭 안에 들어갈 만큼 짧다
+        assert len(log_error.classify(raw).summary()) <= 55
+
+
+def test_classify_keeps_original_for_f12():
+    """[BUG-27] TUI는 요약, F12는 원문 — 두 목적을 섞지 않는다.
+
+    [주의] TUI 요약에 **분류코드**가 나오고, HTTP 상태코드(404)는
+    원문(detail)에 남는다. TUI에 404를 직접 찍지 않는 것이 의도다 —
+    "무엇을 하고 무엇을 할지"만 말하고 세부는 F12로 보낸다(§12-47).
+    """
+    from chzzktube.core import log_error
+
+    raw = ("ERROR: [youtube] X: HTTP Error 404: Not Found "
+           "(caused by Request('https://…')); please report this issue")
+    err = log_error.classify(raw)
+    assert err.code is log_error.ErrorCode.NOT_FOUND, "분류코드가 TUI에 보인다"
+    assert "not found" in err.summary()
+    assert "please report this issue" not in err.summary(), (
+        "보일러플레이트가 TUI에 올라왔다 (F12 보존 대상)"
+    )
+    assert "404" in err.detail, "HTTP 상태코드는 원문(detail)에 남는다"
 
 
 def test_bot_retry_schedules_once_and_blocks_loop(monkeypatch):

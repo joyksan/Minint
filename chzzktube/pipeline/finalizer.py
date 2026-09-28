@@ -10,7 +10,7 @@
 import os
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import emit_error_standard
 from chzzktube.pipeline.progress_emitter import emit_dl
 
@@ -33,7 +33,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         else:
             raw_log.raw(
                 "dl",
-                emit_dl("ABORT", scope=_dl_platform(ctx.current_url or ""), msg="download canceled by user"),
+                emit_dl("ABORT", scope=platform_of_ctx(ctx), msg="download canceled by user"),
                 to_tui=True,
             )
 
@@ -71,7 +71,11 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 cause = "download failed"
                 action = "check logs (F12)"
 
-            raw_log.raw("dl", emit_error_standard("DL", _dl_platform(u), cause, action), to_tui=True)
+            # [v3.13.0 BUG-20] extractor_key(플래그)로 플랫폼을 정한다.
+            # 이전엔 _dl_platform(u)로 URL만 넘겨 도메인 테이블에 의존했다.
+            # ctx.current_item.metadata에 yt-dlp가 준 extractor_key가 있으므로
+            # 그 값을 쓴다. 현재 항목이 없으면 URL 폴백은 helper가 처리한다.
+            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
@@ -98,7 +102,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         "dl",
         emit_dl(
             status=status,
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             pct=100,
             bar_frac=1.0,
             msg=msg,

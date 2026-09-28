@@ -467,6 +467,17 @@ def analyze_chzzk_live_api(target_url):
     if not video_formats and live_status != "PROGRESS":
         from chzzktube.core import raw_log
         from chzzktube.core.log_event import LogEvent
+        # [v3.13.0 BUG-8] 종료 감지를 TUI에 노출한다.
+        #
+        # [배경] 감지 로직(_parse_live_status)은 정확히 동작한다 — 실측으로
+        #   종료된 라이브는 content.status="CLOSE" → live_status="CLOSE" 반환.
+        #   그런데 to_tui=False라 F12에만 기록되고 메인 콘솔에는 아무 것도
+        #   안 떠서, 사용자가 "종료 감지를 못 하나?"로 오해했다(실측 재현).
+        #
+        # [왜 TUI에 올리는가] "이 방송은 종료되었습니다"는 사용자가 다음
+        #   행동을 결정하는 1순위 정보다. F12를 열어야만 보이면 practically
+        #   숨은 정보가 된다. 종료는 정상 상태(에러 아님)이므로 WARN으로,
+        #   편집 화면(ESC/클릭)이면 재분석/다른 URL로 넘어갈 수 있게 한다.
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -474,7 +485,7 @@ def analyze_chzzk_live_api(target_url):
                 msg=f"chzzk live offline ({live_status}) - live/{live_id_out}",
                 is_error=False,
             ),
-            to_tui=False,
+            to_tui=True,
         )
 
     video_formats.sort(

@@ -43,6 +43,7 @@ from chzzktube.core.client_opts import (
     _apply_pot_opts,
     _dedupe_by_label,
 )
+from chzzktube.core import log_error
 from chzzktube.core.dl_platform import detect_content_type
 from chzzktube.core.media import (
     format_dropdown_label,
@@ -58,7 +59,11 @@ from chzzktube.infra.po_client import extract_video_id
 class AnalyzeWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     result_ready = Signal(dict)
-    error_occurred = Signal(str)
+    # [v3.13.0 BUG-27] 실패를 **분류된 사건**으로 보낸다.
+    #   이전엔 Signal(str)라 소비자가 문자열을 다시 파싱했다(§12-48 위반).
+    #   이제 발행자(여기)가 원문을 보고 ErrorCode로 분류해 실으므로,
+    #   소비자는 payload.code 만 읽으면 된다.
+    error_occurred = Signal(object)  # object = log_error.AnalysisError
     # [Watchdog] 무페이로드 진행 하트비트. 뷰가 소유한 분석 워치독 수명 연장 전용.
     # §5-21에 따라 문자열을 싣지 않으며, 만료 판정·복구는 뷰가 단독 수행한다.
     activity = Signal()
@@ -98,7 +103,7 @@ class AnalyzeWorker(QThread):
             or "requested format is not available" in s
         )
 
-    def _extract_youtube(self, url, flat):
+    def _extract_youtube(self, url, flat, lazy_flat=False):
         # yt-dlp progress_hook → 무페이로드 하트비트 (뷰 워치독 수명 연장)
         def _progress_hook(d):
             if d.get("status"):
@@ -120,7 +125,23 @@ class AnalyzeWorker(QThread):
             "socket_timeout": 30,
         }
         if flat:
-            base["extract_flat"] = True
+            # [v3.13.0 BUG-27] extract_flat는 불리언이 아니라 'in_playlist' 여야 한다.
+            #
+            # [근본 — 실측 2026-09-28, 같은 URL 3조합 대조]
+            #   extract_flat=True + watch?v=…&list=…
+            #       → _type='url',  entries 없음 (0개로 표시)
+            #   extract_flat='in_playlist' + 같은 URL
+            #       → _type='playlist', entries=11  ✅
+            #   extract_flat=False + 같은 URL
+            #       → _type='playlist', entries=11  ✅
+            #
+            # 불리언 flat는 yt-dlp의 **playlist 파서를 통째로 건너뛰게** 만들어
+            # 'watch + list' URL을 단일 영상으로 강등시킨다. 그래서
+            # 플레이리스트 URL 2건이 'count=0'으로 나왔다.
+            #
+            # 'in_playlist'는 재생목록 내부 항목만 flat 처리하므로 개수도
+            # 뜨고 나머지도 평탄화된다 — 앱이 원하는 것이다.
+            base["extract_flat"] = "in_playlist" if lazy_flat else True
         else:
             base["noplaylist"] = True
             base["extract_flat"] = False
@@ -222,30 +243,82 @@ class AnalyzeWorker(QThread):
                             ),
                         })
                 if not v_list and not a_list:
-                    self.error_occurred.emit(
-                        "chzzk stream fail (cookie)"
-                    )
+                    # [v3.13.0 BUG-8/27] 원인별로 **분류된 사건**을 보낸다.
+                    # 이전엔 사람이 읽을 문장("broadcast ended (CLOSE) - …")을
+                    # 보내고 뷰가 그 문자열을 다시 읽어 POT 재시도 여부를
+                    # 판정했다(§12-48 위반). 이제 분류는 발행 시점에 끝난다.
+                    #
+                    # [왜 구분해야 하는가] 원인이 다르면 대응도 다르다.
+                    #   종료(CLOSE) → 다시 방송되면 재분석, 쿠키로 안 된다
+                    #   API 실패     → 네트워크/일시적 오류, 재시도 가능
+                    #   그 외        → 실제로 쿠키/멤버십 문제
+                    # 하나로 뭉뚱그리면 사용자가 쿠키를 넣어도 해결이 안 된다.
+                    live_status = ch_info.get("live_status")
+                    if live_status and live_status != "PROGRESS":
+                        self.error_occurred.emit(log_error.AnalysisError(
+                            log_error.ErrorCode.BROADCAST_ENDED,
+                            f"live_status={live_status}"))
+                    else:
+                        self.error_occurred.emit(log_error.AnalysisError(
+                            log_error.ErrorCode.AUTH_EXPIRED,
+                            "chzzk stream fail (cookie)"))
                     return
                 self.result_ready.emit(
                     {"info": ch_info, "v_list": v_list, "a_list": [], "is_chzzk": True}
                 )
             else:
-                is_playlist = ("playlist?list=" in self.target_url) or ("list=" in self.target_url)
-                is_channel = any(k in self.target_url for k in ["/@", "/channel/", "/c/", "/user/"])
-                
-                if is_playlist or is_channel:
-                    info = self._extract_youtube(
-                        normalize_youtube_channel_url(self.target_url), flat=True
-                    )
-                    
-                    entries = info.get("entries") or []
-                    video_count = len(entries)
+                # [v3.13.0 BUG-26] 채널/재생목록 판정을 URL 정규식에서
+                # **yt-dlp 플래그**로 옮긴다.
+                #
+                # [근본 — 실측 2026-09-28]
+                #   이전: is_playlist = ("playlist?list=" in url) or ("list=" in url)
+                #         is_channel  = any(k in url for k in ["/@", "/channel/", …])
+                #   URL 정규식은 근거가 아니라 추측이다. playlist.py:29 처럼
+                #   탭 이름을 열거하는 순간 다음 탭에서 깨진다.
+                #
+                # [新] 평탄화 여부도 URL이 아니라 _type 플래그로 결정한다.
+                #   _type == 'playlist' → 채널 탭 / 재생목록 (평탄화 필요)
+                #   그 외              → 단일 영상
+                #
+                # [BUG-27] 평탄화 시 extract_flat는 불리언이어야 한다.
+                #   실측(15링크):
+                #     extract_flat=True       + watch?v=…&list=…
+                #         → _type='url',  entries 없음 (0개로 표시됨)
+                #     extract_flat='in_playlist'
+                #         → _type='playlist', entries=11  ✅
+                #     extract_flat=False
+                #         → _type='playlist', entries=11  ✅
+                #   불리언 flat는 playlist 파서를 통째로 건너뛰어
+                #   'watch + list' URL을 단일 영상으로 강등시킨다.
+                info = self._extract_youtube(
+                    self.target_url, flat=True, lazy_flat=True
+                )
+                _t = str(info.get("_type") or "")
+
+                if _t == "playlist":
+                    entries = [e for e in (info.get("entries") or []) if e]
                     title = info.get("title") or "playlist/channel"
-                    
+                    # [BUG-28] 개수 단위를 명시한다.
+                    #   실측: entries[i]['ie_key'] 가 곡/목록을 알려준다.
+                    #     'Youtube'    → 곡 (동영상·쇼츠)   : ie_key='Youtube'
+                    #     'YoutubeTab' → 목록 (앨범·재생목록) : ie_key='YoutubeTab'
+                    #   @releases(43) / @playlists(9) 는 곡이 아니라
+                    #   앨범·재생목록의 개수다. "43 videos"로 표시하면 거짓말이다.
+                    tracks = [e for e in entries
+                              if str(e.get("ie_key") or "") == "Youtube"]
+                    lists = [e for e in entries
+                             if str(e.get("ie_key") or "") == "YoutubeTab"]
+                    if lists and not tracks:
+                        count = len(lists)
+                        unit = "playlists"     # 앨범/재생목록 목록
+                    else:
+                        count = len(entries)
+                        unit = "videos"
                     self.result_ready.emit({
                         "is_playlist": True,
                         "title": title,
-                        "count": video_count,
+                        "count": count,
+                        "count_unit": unit,
                         "v_list": [],
                         "a_list": [],
                     })
@@ -336,35 +409,25 @@ class AnalyzeWorker(QThread):
                         }
                     )
                 else:
-                    self.error_occurred.emit("media info fail")
+                    self.error_occurred.emit(log_error.AnalysisError(
+                        log_error.ErrorCode.NO_FORMATS, "media info: no streams"))
         except Exception as ex:  # noqa: BLE001 — 분석 실패는 원인 분류 후 error_occurred 발행
-            ex_str = str(ex).lower()
-            if (
-                "sign in to confirm your age" in ex_str
-                or "age-restricted" in ex_str
-                or "age-gated" in ex_str
-                or "members-only" in ex_str
-            ):
-                self.error_occurred.emit(
-                    "age/membership restricted"
-                )
-            # [결함 3 수리] 치지직 인증 에러(쿠키 만료/부재) 명시적 처리
-            elif isinstance(ex, ChzzkAuthError):
-                self.error_occurred.emit(
-                    "chzzk cookie expired — please reconfigure cookies"
-                )
-            elif "the page needs to be reloaded" in ex_str or "challenge solving failed" in ex_str:
-                # [봇 체크] EJS 솔버 + 클라이언트 회전까지 실패하면 남은 수단은
-                # 브라우저에서 영상 재생(세션 갱신) — 미니멀 영문 매핑.
-                self.error_occurred.emit("bot check — reload browser")
+            # [v3.13.0 BUG-27] 문자열 분기 4개 → 분류 1회.
+            #
+            # [근본] 이전엔 여기서 `"… in ex_str"`로 4번 갈라 문장을 만들고,
+            # 뷰의 _needs_pot_retry()가 **그 문장을 다시 읽어** POT 재시도
+            # 여부를 판정했다. 표기가 바뀌면 판정이 조용히 깨지는 구조였다
+            # (§12-48). 이제 예외를 보고 여기서 분류를 끝내고,
+            # 소비자는 ErrorCode만 읽는다.
+            #
+            # [예외 타입 우선] ChzzkAuthError는 타입이 알려 주는데 문자열을
+            # 뒤지면 "cookie"가 탐지 흐름에서 프롬프트를 가려 못 찾는 결함이
+            # 있었다. 타입을 먼저 본다.
+            if isinstance(ex, ChzzkAuthError):
+                err = log_error.AnalysisError(
+                    log_error.ErrorCode.AUTH_EXPIRED, str(ex))
             else:
-                # [TUI 규격] yt-dlp 원문은 보일러플레이트("please report this
-                # issue...")가 메시지를 초과한다. 첫 ERROR 행의 핵심 구문만
-                # 추출해 60자로 절단 — 상세 원문은 F12 로그에 이미 기록됨.
-                msg = clean_ansi(str(ex))
-                m = re.search(r"ERROR:\s*\[[^\]]+\]\s*[^:]+:\s*(.+)", msg)
-                if m:
-                    msg = m.group(1).strip()
-                msg = re.split(r";\s*please report|;\s*filling out|\.\s*[Uu]se --list-formats", msg)[0]
-                self.error_occurred.emit(f"analysis error: {msg[:60]}")
+                err = log_error.classify(clean_ansi(str(ex)))
+            # [F12] 원문은 보존한다(§12-47 F12 = 원문 창고). TUI는 요약만.
+            self.error_occurred.emit(err)
 

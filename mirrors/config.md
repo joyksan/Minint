@@ -36,7 +36,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.12.7"
+APP_VERSION = "v3.13.0"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 

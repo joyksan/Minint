@@ -21,6 +21,8 @@ bot-block 판정에 없어 마지막 폴백까지 도달하지도 못했다.
 """
 from typing import ClassVar
 
+from pathlib import Path
+
 import pytest
 
 import chzzktube.workers.analyze_worker as aw
@@ -34,11 +36,17 @@ def _worker():
 
 
 def test_ejs_opts_injects_node_runtime(monkeypatch):
+    # [v3.12.8] node_exe()는 실제로 Path를 반환한다.
+    # yt-dlp opts는 str 계약이라 경계에서 정규화되어야 한다.
     monkeypatch.setattr(
-        "chzzktube.infra.node_provider.node_exe", lambda: "/fake/bin/node"
+        "chzzktube.infra.node_provider.node_exe", lambda: Path("/fake/bin/node")
     )
     opts = client_opts._apply_ejs_opts({})
-    assert opts["js_runtimes"]["node"]["path"] == "/fake/bin/node"
+    node_path = opts["js_runtimes"]["node"]["path"]
+    assert node_path == "/fake/bin/node"
+    assert isinstance(node_path, str), (
+        f"js_runtimes는 str 계약이다: {type(node_path)}"
+    )
     assert opts["remote_components"] == ["ejs:github"]
 
 

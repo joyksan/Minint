@@ -68,9 +68,18 @@ _ANALYSIS_DONE_MSG = "analyzing complete!"
 
 
 def analysis_start_msg(kind: str | None = None) -> str:
-    """ANAL RUN 시작 문구 (shorts, clip, vod, live, playlist, channel 구분)."""
-    if kind and kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
-        return f"analyzing {kind}..."
+    """ANAL RUN 시작 문구 — 분석 중에는 종류를 **미리 말하지 않는다**.
+
+    [v3.13.0] 예전엔 kind로 'analyzing shorts...'처럼 찍었으나, kind를 알 수
+    있는 시점이 아니었다. run_analysis()은 분석 **직전**에 이 문구를 찍는데
+    이때 yt-dlp 메타데이터(media_type/is_live)는 아직 없다 — extract_info()가
+    끝나야 생긴다. URL 경로로 추정하면 없는 정보를 지어내게 된다
+    (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
+
+    따라서 분석 중에는 'analyzing...' 한 문구로 통일하고, 판별이 끝난
+    **결과 마감 줄**(scope=AVAIL)에서 정확한 종류를 함께 보여준다.
+    kind 인자는 호출부 호환용으로 남겨 두되 더 이상 문구에 반영하지 않는다.
+    """
     return "analyzing..."
 
 
@@ -287,7 +296,11 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         # 플랫폼 이름(youtube/chzzk 등)만 media.platform_short로 축약한다.
         scope_s = (scope_upper if scope_upper in STAGES or scope_upper in STATUSES or scope_upper in {
             # SETUP은 첫 실행 수급 컨텍스트 헤더의 scope (v3.12.7, 정확히 5자).
-            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK", "SETUP"
+            # AVAIL은 ANAL 마감 줄의 scope — 미디어 종류 + 가용성(v3.13.0).
+            # 5자라 [:5] 절단 없이 통과한다. 미등록이면 _short_platform()가
+            # 'AVAI'로 자른다(실측).
+            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK",
+            "SETUP", "AVAIL"
         } else _short_platform(scope_raw))[:5].ljust(5)
 
     # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.
@@ -314,10 +327,23 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     msg_clean = str(msg or "").rstrip("\r\n ")
     head_parts = [p for p in (tag, gauge, msg_clean) if p]
     head = _log_ts() + " " + stage_s
-    fixed = head + " │ " + f"{status_s} │ {scope_s}"
+
+    # [v3.13.0 BUG-7] 열 구분자 '│'를 **공백으로 치환**한다(삭제 아님).
+    #
+    # [왜 치환인가] '│'(U+2502)는 글리프라 폰트 폴백에 종속된다. 이모지/
+    # CJK가 한 줄에 섞이면 그 줄만 행 높이가 14px → 20px로 부풀어 '│'가
+    # 6px 밀리며 세로줄에 균열이 생긴다(실측). 행 높이 고정은 Qt가
+    # 레이아웃에서 재계산해 무효였고, 폰트 교체도 폴백이 그대로라 무효였다.
+    # QPainter로 직접 그리는 것이 유일한 근본 해결이며(별도 모듈), 텍스트
+    # 쪽에서는 자리를 비워야 선이 2겹으로 보이지 않는다.
+    #
+    # [왜 공백인가] 삭제가 아니라 **폭 1칸 공백 치환**이다. 컬럼 너비가
+    # 유지되므로 메시지 절단 예산(_render_clamp)과 열 정렬이 그대로 살아 있다.
+    # 트리 줄기(format_tree_item의 '│')와 진행 바 글리프는 다른 경로라 보존된다.
+    fixed = head + "   " + f"{status_s}   {scope_s}"
     if not head_parts:
         return fixed
-    return fixed + " │ " + " · ".join(head_parts)
+    return fixed + "   " + " · ".join(head_parts)
 
 
 def format_log_line_for_event(event):
@@ -326,6 +352,10 @@ def format_log_line_for_event(event):
     렌더링 책임은 View(메인로그 모듈)에 있고, LogEvent는 모델이다.
     rendered=True면 msg가 이미 표시 완성형이므로 재포맷하지 않는다.
     scope는 event.scope를 그대로 사용한다 (v3.4.0).
+
+    [v3.13.0 BUG-26] event.is_continuation이면 STAGE/STATUS/SCOPE를 **공백으로
+    치환**해 헤더를 비운다(폭 32 유지). 판정은 뷰가 하지 않는다 — 발행자가
+    "이 줄은 직전 줄의 연속 facet"이라는 사실을 **선언**한다.
     """
     from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
     if not isinstance(event, LogEvent):
@@ -333,7 +363,7 @@ def format_log_line_for_event(event):
     if event.rendered:
         return event.msg
     scope = event.scope
-    return format_log_line(
+    line = format_log_line(
         stage=event.stage,
         status=event.status,
         scope=scope,
@@ -343,6 +373,35 @@ def format_log_line_for_event(event):
         pct=event.pct,
         bar_frac=event.bar_frac,
     )
+    if getattr(event, "is_continuation", False):
+        line = _blank_header(line)
+    return line
+
+
+def _blank_header(line: str) -> str:
+    """컬럼 라인의 STAGE/STATUS/SCOPE를 공백으로 치환한다 (타임스탬프는 유지).
+
+    [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
+    플래그로 판정해" — 여기가 그 플래그(is_continuation)을 **표현만** 하는
+    곳이다. 판정은 하지 않는다. 선을 긋는 책임은 발행자(main_window)다.
+
+    [왜 타임스탬프는 남기는가]
+    STAGE/STATUS/SCOPE는 **행마다 같은 라벨**이라 반복이 노이즈다.
+    타임스탬프는 **행마다 다른 값**(시각)이라 반복이 아니다. 더구나
+    '진행 중 → 결과' 전환(DL 65% → DONE)의 시각적 신호이며, 개행(큐 경계)
+    다음 첫 줄에 시각이 없으면 어느 큐인지 읽을 수 없다.
+
+    [폭 불변식] 헤더는 TUI_HEADER_CHARS 고정폭(32)이다. **길이를 바꾸지 않고
+    내용만 공백으로** 바꿔야 아래가 그대로 살아 있다:
+      - _render_clamp()의 line[:32] 헤더/메시지 분리
+      - _status_field()의 STATUS 슬롯 [19:24] 판별
+      - TuiGridOverlay의 열 경계 (QPainter가 x 좌표로 그린다)
+    """
+    from chzzktube.core.log_event import TUI_HEADER_CHARS, TUI_TIMESTAMP_CHARS
+
+    return (line[:TUI_TIMESTAMP_CHARS]
+            + " " * (TUI_HEADER_CHARS - TUI_TIMESTAMP_CHARS)
+            + line[TUI_HEADER_CHARS:])
 
 
 def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):

@@ -61,5 +61,13 @@ def test_analyze_worker_maps_auth_error_to_cookie_message(monkeypatch):
 
     worker.run()
 
+    # [v3.13.0 BUG-27] error_occurred는 **분류된 사건**을 보낸다(str 아님).
+    from chzzktube.core import log_error
     assert len(captured) == 1
-    assert "chzzk cookie expired" in captured[0].lower()
+    assert isinstance(captured[0], log_error.AnalysisError)
+    assert captured[0].code is log_error.ErrorCode.AUTH_EXPIRED, (
+        f"쿠키 만료가 분류되지 않음: {captured[0].code}"
+    )
+    # TUI 요약은 '원인 → 조치' 한 줄이고, 원문은 detail에 남는다
+    assert "auth expired" in captured[0].summary()
+    assert "reconfigure cookies" in captured[0].summary()

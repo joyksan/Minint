@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import chzzktube
 import chzzktube.ui.main_window as main_module
 from chzzktube.control.pot_manager import _POTWorker
-from chzzktube.pipeline.finalizer import _dl_platform as _dl_platform_fin
 from chzzktube.pipeline.finalizer import finalize
+from chzzktube.pipeline.finalizer import platform_of_ctx as _pof_fin
 from chzzktube.pipeline.target_downloader import _chzzk_filename
 from chzzktube.workers.downloader import DownloadWorker
 from chzzktube.workers.downloader import _dl_platform as _dl_platform_dl
@@ -66,8 +66,18 @@ def test_finalizer_finalize_cancel_emits_abort(monkeypatch):
 
 
 def test_dl_and_finalizer_share_dl_platform():
-    """[정적 가드] NameError 재발 방지 — 두 모듈이 _dl_platform을 노출해야 한다."""
-    assert _dl_platform_dl is _dl_platform_fin
+    """[정적 가드] NameError 재발 방지 — 두 모듈이 같은 플랫폼 판정기를 쓴다.
+
+    [v3.13.0 BUG-20] 판정기가 _dl_platform에서 platform_of_ctx(extractor_key
+    우선)로 바뀌었지만, "두 모듈이 같은 함수를 쓴다"는 계약은 그대로여야 한다.
+    import 실수로 한쪽만 빠지면 런타임 NameError(배치 마감 락업, P0-1)가 난다.
+    """
+    from chzzktube.pipeline.progress_emitter import platform_of_ctx as _pof_prog
+    from chzzktube.pipeline.finalizer import platform_of_ctx as _pof_fin2
+
+    assert _pof_prog is _pof_fin2 is _pof_fin
+    # downloader는 URL 기반 _dl_platform을 유지한다(워커는 item이 없음)
+    assert callable(_dl_platform_dl)
 
 
 # ── P0-2: 치지직 파일명 복구 ─────────────────────────────────────────

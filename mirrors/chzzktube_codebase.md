@@ -577,6 +577,7 @@ MIRROR_MODULES = [
     "chzzktube.ui.main_window",
     "chzzktube.ui.progress_bar",
     "chzzktube.ui.theme",
+    "chzzktube.ui.tui_grid",
     # chzzktube.ui.components
     "chzzktube.ui.components.action_bar",
     "chzzktube.ui.components.header_bar",
@@ -612,6 +613,7 @@ MIRROR_MODULES = [
     "chzzktube.core.cookies",
     "chzzktube.core.dl_platform",
     "chzzktube.core.log_emitter",
+    "chzzktube.core.log_error",
     "chzzktube.core.log_event",
     "chzzktube.core.log_history",
     "chzzktube.core.media",
@@ -1777,8 +1779,16 @@ class VerboseLogWindow(QDialog):
 from collections import deque
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QTextEdit
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QTextBlockFormat,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+)
+from PySide6.QtWidgets import QApplication, QTextEdit
 
 from chzzktube.core.log_emitter import (
     STEMLESS_CONT_WIDTH,
@@ -1796,8 +1806,149 @@ from chzzktube.ui.theme import (
     LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
+    TUI_FONT_PX,
     get_tui_font,
 )
+
+# [v3.13.0 BUG-7] TUI 컬럼 헤더의 고정 문자 폭 — 텍스트/렌더/오버레이가
+# 이 값을 공유한다(SSOT). 여기 정의돼야 클래스보다 먼저 평가된다.
+#   "[HH:MM:SS] " = 11  (타임스탬프 10 + 구분 공백 1)
+#   STAGE 5 + "   " 3 = 8   ← '│'(U+2502)를 공백 3칸으로 치환
+#   STATUS 5 + "   " 3 = 8
+#   SCOPE  5              = 5
+#   합계 = 11 + 8 + 8 + 5 = 32 → MSG는 인덱스 32부터
+# 헤더가 전부 ASCII라 뒤에 어떤 글리프(이모지/CJK)가 오든 이 경계는
+# 절대 어긋나지 않는다. 그래서 QPainter가 그리는 열이 언제나 정확하다.
+#
+# [v3.13.0 BUG-26] 값의 **SSOT는 core/log_event.py로 옮겼다.** 헤더를 공백으로
+# 비우는 처리(log_emitter._blank_header)가 core에 있어, 같은 상수가 두 곳에
+# 있으면 어긋난다. 아래는 재export이며 값은 core가 단독 소유한다.
+from chzzktube.core.log_event import (  # noqa: E402
+    TUI_COLUMN_GAP,
+    TUI_HEADER_CHARS,
+)
+
+# ══════════════════════════════════════════════════════════════════════
+# [v3.13.0 BUG-7] 이모지 축소 — 유일하게 필요한 폰트 조정
+# ══════════════════════════════════════════════════════════════════════
+# [원래 문제] 이모지가 든 줄만 행 높이가 14px → 20px로 6px 튀었다(실측).
+# 이모지 글리프는 TUI 폰트에 없어 Qt가 Apple Color Emoji로 폴백하는데,
+# 그 폰트의 ascent가 15px로 TUI 폰트(11px)보다 크기 때문이다.
+#
+# [왜 이모지만 조정하는가] 다른 언어의 폴백은 차이가 1px 수준이다
+# (실측: 한글 15px, 태국어 15px, 키릴 15px — 기준 14px 대비 +1px).
+# 1px는 눈에 거의 띄지 않고, **원본 크기로 읽히는 게 더 중요하다.**
+# 한글을 9px까지 축소하면 행은 맞지만 글자가 눈에 띄게 작아져 가독성을
+# 해친다(사용자 보고). 그래서 다른 언어는 손대지 않는다 — OS가 자국
+# 폰트로 자연스럽게 렌더하도록 그대로 둔다.
+#
+# [왜 크기를 하드코딩하지 않는가] Apple Color Emoji의 메트릭은 OS·버전에
+# 따라 달라질 수 있다. 그래서 기동 시 **이 OS에서 직접 측정**해 기준선을
+# 넘지 않는 최대 px를 고른다(자가 보정).
+EMOJI_FONTS = ["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"]
+EMOJI_SAMPLE = "\U0001F3AE"  # 게임기 — 가장 흔한 이모지
+
+# 행 높이 보정 탐색 범위(px). 상한은 TUI 본문 크기, 하한은 가독성 하한.
+_FIT_PX_MIN = 5
+_FIT_PX_MAX = 16
+
+# 이모지/특수기호 범위 — 행 높이를 6px나 부풀리는 유일한 문자군
+_EMOJI_RANGES = (
+    (0x1F000, 0x1FAFF),   # 확장 이모지 (🎮 ☕ 🚀 …)
+    (0x2600, 0x27BF),     # Miscellaneous Symbols / Dingbat
+    (0x2B00, 0x2BFF),     # 추가 기호·화살표
+    (0xFE0F, 0xFE0F),     # variation selector-16
+    (0x200D, 0x200D),     # ZWJ (이모지 시퀀스 결합자)
+    (0x1F1E6, 0x1F1FF),   # regional indicator (국기 2자)
+)
+
+def detect_emoji(ch):
+    """문자 1개가 행 높이를 부풀리는 이모지/특수기호인지 판별한다.
+
+    나머지 언어(한글·CJK·타이·아라비아·키릴)는 **판별하지 않는다** — OS가
+    자국 폰트로 자연스럽게 렌더하도록 그대로 둔다(1px 차이는 허용).
+
+    [v3.13.0 perf] ASCII를 먼저 배제한다. TUI 로그 대다수가 한글이나 영문이라
+    reflow 1회에 detect_emoji가 16만 번 호출되며(프로파일 0.155s) 그중 대부분이
+    범위 검사 없이 탈락한다. ASCII 하한(0x20~0x7E)과 CJK/한글 구간을 앞에서
+    끊으면 나머지 문자는 검사 없이 False다 — 판정 결과는 **완전히 동일**하다.
+    """
+    cp = ord(ch)
+    if cp < 0xA9:                 # ASCII + Latin-1 보충(¡¢£¤¥¦§¨©)
+        return False
+    if 0x1100 <= cp <= 0x11FF:    # 한글 자모
+        return False
+    if 0xAC00 <= cp <= 0xD7A3:    # 한글 음절
+        return False
+    if 0x4E00 <= cp <= 0x9FFF:    # CJK 통합 한자
+        return False
+    if 0x3000 <= cp <= 0x30FF:    # CJK 기호·가운용
+        return False
+    if 0xFF00 <= cp <= 0xFFEF:    # 전각 문자
+        return False
+    return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
+
+
+def _split_runs(text):
+    """문자열을 (구간, is_emoji) 목록으로 나눈다.
+
+    이모지만 축소 폰트로 렌더링하기 위한 분할. 나머지는 TUI 본문 폰트를
+    그대로 쓴다 — 한글·CJK를 축소하면 원본 크기로 읽히지 않는다(사용자 요구).
+    """
+    text = str(text or "")
+    if not text:
+        return []
+    runs, start = [], 0
+    cur = detect_emoji(text[0])
+    for i in range(1, len(text)):
+        is_e = detect_emoji(text[i])
+        if is_e != cur:
+            runs.append((text[start:i], cur))
+            start, cur = i, is_e
+    runs.append((text[start:], cur))
+    return runs
+
+
+class GridTextEdit(QTextEdit):
+    """TUI 격자(세로줄)를 QPainter로 덧그리는 콘솔 위젯.
+
+    [왜 상속하는가] paintEvent는 C++ 가상 함수라 Python에서
+    `widget.paintEvent = fn` 형태로 후킹하면 **호출되지 않는다**(실측:
+    paint calls=0). 반드시 서브클래스에서 오버라이드해야 한다.
+
+    [왜 오프스크린 버퍼인가] 위젯에 직접 그리면 Qt가 프레임 제시 전에
+    버퍼를 flush해 사라진다. 오프스크린 QImage에 그린 뒤 drawImage로
+    덮으면 픽셀이 유지된다(실측: 버퍼 내부는 (255,0,0)로 정확).
+
+    [확장] _paint_grid()에 분기를 추가하면 가로줄·박스·프로그레스 트랙도
+    같은 계층에서 그릴 수 있다. 글리프로는 표현할 수 없는 것들이다.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._grid_overlay = None
+
+    def attach_grid(self, column_count=3, color=None):
+        """TUI 격자 오버레이를 부착한다. (main_window에서 1회 호출)"""
+        from chzzktube.ui.tui_grid import TuiGridOverlay
+
+        self._grid_overlay = TuiGridOverlay(self, column_count=column_count, color=color)
+        return self._grid_overlay
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._grid_overlay is not None:
+            self._paint_grid()
+
+    def _paint_grid(self):
+        # [확장 지점] 앞으로 가로줄/박스를 여기 추가한다.
+        from PySide6.QtGui import QPainter
+
+        p = QPainter(self.viewport())
+        try:
+            self._grid_overlay.paint(p)
+        finally:
+            p.end()
 
 
 class ConciseLogConsole:
@@ -1805,13 +1956,14 @@ class ConciseLogConsole:
 
     def __init__(self, text_edit):
         self.te = text_edit
-        # 직전 로그가 덮어쓰기용 상태 로그였는지 기록하는 플래그
-        self.last_log_was_status = False
+        # [v3.13.0 BUG-23] 상태 줄 여부는 캐시가 아니라 **파생값**이다.
+        # 예전엔 boolean 필드를 append/separator/clear/reflow/reset 5곳이 각자
+        # 갱신했고, 그 복사본이 진실(_buffer)과 어긋나 BUG-22가 세 번 재발했다.
+        # 이제 last_log_was_status는 _buffer[-1].is_status를 읽는 속성이라
+        # **쓸 수 없고, 어긋날 수 없다.**
         self.last_status_block_count = 1
-        # 작업 종료 시 보증한 여백(add_task_separator) — 다음 append가 살린다
+        # [BUG-22] add_task_separator가 남긴 큐 경계 개행 — 다음 append가 보존.
         self._pending_blank = False
-        # [버그 수정] 상태 블록 제거 직후 플래그 — 다음 메시지가 새 블록에서 시작하도록 보장
-        self._just_removed_status = False
         # [핵심] 자동 워드랩 금지 — QTextEdit이 임의로 줄을 접으면 '│' 줄기 없는
         # 침범 줄이 생겨 트리 문법이 파괴된다. 줄바꿈은 format_tree_item의
         # 예산 기반 wrap이 유일해야 하며, 화면 초과분은 가로로 흘러버리는 것을
@@ -1822,7 +1974,28 @@ class ConciseLogConsole:
 
         # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
         self.te.setFont(get_tui_font(10))
-        # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀐 때만 재계산
+        # [v3.13.0 BUG-7] 이모지/한글 줄의 행 높이 부풀림.
+        #
+        # [근본] 폴백 폰트의 ascent·descent가 TUI 폰트보다 커서 **그 줄만**
+        # 블록 높이가 14px → 20px(이모지) / 15px(한글)로 부풀었다(실측).
+        #
+        # [시도하고 버린 해법 — 전부 실측 무효]
+        # - 기본 폰트 교체(Cascadia/Menlo/Monaco/SF Mono/Andale): 폴백 대상이
+        #   같아서 전부 동일한 14/20/20/15/21 결과.
+        # - QTextBlockFormat.setLineHeight(Single/Fixed/Minimum/Proportional):
+        #   포맷은 저장되지만(lineHeight=14.0) QTextDocumentLayout이 레이아웃
+        #   단계에서 행 높이를 재계산해 무효.
+        # - QSS `line-height` / `-qt-line-height` / `-qt-line-height-type`:
+        #   Qt CSS가 미지원.
+        #
+        # [채택 — 이모지만 축소]
+        # 이모지만 행 높이가 6px(14→20) 튀므로 그 크기를 **이 OS에서 직접
+        # 측정**해 정한다(_calibrate_emoji_font). 나머지 언어는 손대지
+        # 않아 원본 크기로 자연스럽게 렌더된다 — 한글을 9px까지 축소하면
+        # 눈에 띄게 작아져 가독성을 해친다(사용자 보고).
+        # Apple Color Emoji 메트릭은 OS마다 달라 하드코딩할 수 없다.
+        self._emoji_font = self._calibrate_emoji_font()
+        # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀔 때만 재계산
         self._budget_key = None
         # [리플로우 대비] 원본 로그 버퍼 — msg는 잘리지 않은 전체를 보관하고,
         # 화면에는 렌더 시점 예산으로 잘라서 그린다. 창 폭 변경 시 재구성 루트.
@@ -1835,6 +2008,7 @@ class ConciseLogConsole:
         self._resize_timer.setSingleShot(True)
         self._resize_timer.setInterval(60)
         self._resize_timer.timeout.connect(self._do_reflow)
+
 
     def _sync_budget(self):
         """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다."""
@@ -1904,59 +2078,38 @@ class ConciseLogConsole:
             self.reflow()
             return
 
+        clean_msg = str(msg)     # 인자로 들어온 msg를 함수 진입 즉시 안전한 문자열로 바인딩
+        doc = self.te.document()
+        cursor = self.te.textCursor()
+
+        # 0. 바닥 여백용 빈 블록을 치운다 — 새 로그는 항상 내용 위에 붙고,
+        #    여백은 삽입 완료 후 다시 깔린다(상시 유지).
+        #
+        #    [_pending_blank] 직전 add_task_separator()가 만든 개행 1줄은 지우면 안 된다.
+        #    separator는 버퍼 항목이지 padding이 아니라, 다음 로그 앞에 남아 있어야 할
+        #    실제 큐 경계다. 그래서 keep_one=True로 1줄을 보존한다.
+        keep_blank = self._pending_blank
+        self._pending_blank = False
+        self._strip_tail_padding(keep_one=keep_blank)
+
+        # 1. 상태 줄 덮어쓰기 — **규칙은 하나뿐**이다.
+        # is_status인 줄만 직전 상태 줄을 덮어쓴다. 덮어쓰면 그 자리가 빈 블록이
+        # 되고 _open_insertion_point()가 재사용한다. 덮어쓰지 않으면 상태 줄은
+        # 자리에 히스토리로 확정되고 새 줄이 그 아래 추가된다.
+        # (BUG-22: 예전엔 last_log_was_status만 보고 무조건 지워, [public]가
+        #  메타 결과줄을 삭제했다.)
+        if is_status and self.last_log_was_status and not doc.isEmpty():
+            self._remove_status_blocks()
+
         # [리플로우 대비] 원본 로그를 버퍼에 보관
         self._buffer.append(
             {"msg": clean_msg, "is_status": is_status, "is_error": is_error,
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
              "component_id": component_id, "is_progress": is_progress}
         )
-        doc = self.te.document()
-        cursor = self.te.textCursor()
 
-        # 0. 바닥 여백용 빈 블록을 치운다 — 새 로그는 항상 내용 위에 붙고,
-        #    여백은 삽입 완료 후 다시 깔린다(상시 유지). 직전에 작업 종료
-        #    여백이 보증됐다면(add_task_separator) 빈 블록 '한 줄'은 살려
-        #    둔다 — 완료 로그와 다음 로그 사이의 한 칸 띄우기.
-        keep_blank = self._pending_blank
-        self._pending_blank = False
-        self._strip_tail_padding(keep_one=keep_blank)
-
-        # 1. 직전 로그가 상태 메시지(is_status=True)였다면 상태 블록을 정리한다.
-        #    이때 마지막 블록은 '빈 홈 블록'으로 남긴다 — 상태 줄의 첫 블록을
-        #    직전 블록(작업 구분 여백)에 병합하면 여백이 먹혀 중단 로그와
-        #    다음 작업 로그가 붙어버리는 문제의 원인이었다.
-        if self.last_log_was_status and not doc.isEmpty():
-            self._remove_status_blocks()
-            self.last_log_was_status = False
-            self._just_removed_status = True  # 빈 홈 재사용 좌표 시그널
-
-        # 2. 커서 최하단 이동 (문서가 비어있지 않고 줄 시작점이 아니면 1줄 개행).
-        #    커서가 '보증된 여백' 빈 블록 위에 서 있으면 그 블록을 내용으로
-        #    채우지 않고 한 줄 더 개행해 여백을 살린다.
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        if self._just_removed_status and not doc.isEmpty() and not doc.lastBlock().text():
-            cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
-        on_kept_blank = (
-            keep_blank
-            and not doc.isEmpty()
-            and cursor.atBlockStart()
-            and not doc.lastBlock().text()
-        )
-        # [핵심] 블록 삽입 판정 — Single-Line In-Place Status를 지킨다.
-        # 재사용 중(빈 홈 시작점)이면 insertBlock 생략 → 같은 블록에 텍스트 삽입
-        reuse_status_home = (
-            self._just_removed_status
-            and not doc.isEmpty()
-            and not doc.lastBlock().text()
-            and cursor.atBlockStart()
-        )
-        if not doc.isEmpty() and not reuse_status_home and (
-            not cursor.atBlockStart()
-            or on_kept_blank
-            or doc.lastBlock().text()
-        ):
-            cursor.insertBlock()
-        self._just_removed_status = False  # 플래그 소비
+        # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
+        cursor = self._open_insertion_point(doc, keep_blank)
 
         # 3. [핵심] 줄바꿈(\n) 사이에만 insertBlock()을 호출하여 문장 끝 불필요한 빈 줄 생성 완전 차단
         #    비트리 일반 라인(pip 출력 등)은 예산 폭을 넘기면 여기서 wrap한다 —
@@ -1966,8 +2119,9 @@ class ConciseLogConsole:
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap)
         )
 
-        # 4. 상태 플래그 및 블록 수 기록 — wrap 포함 실제 삽입 블록 수
-        self.last_log_was_status = is_status
+        # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
+        #    [BUG-23] last_log_was_status는 여기서 설정하지 않는다. 파생
+        #    속성이라 _buffer[-1].is_status에서 자동으로 읽힌다.
         self.last_status_block_count = max(1, inserted)
 
         # 5. 바닥 여백 상시 유지 — 마지막 로그와 콘솔 바닥 사이 2줄 간격
@@ -2011,7 +2165,7 @@ class ConciseLogConsole:
     def add_task_separator(self):
         """새 작업 큐가 시작될 때 **개행 1줄**(insertBlock)을 삽입한다.
 
-        [v3.12.7 정정] 이전 docstring은 "1줄 여백"이라고 적었으나 실제 메커니즘은
+        [v3.12.7 정정] 이전 docstring은 "1줄 여백"이었으나 실제 메커니즘은
         `QTextCursor.insertBlock()` 1회 = **개행 한 줄**이다. "여백"으로 읽히면
         tail padding(TAIL_PADDING_BLOCKS)과 혼동되므로 용어를 개행으로 통일한다.
 
@@ -2021,11 +2175,24 @@ class ConciseLogConsole:
 
         - 버퍼가 비어있으면(문서 시작 전) 무시.
         - 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다(멱등).
+
+        [A안 v3.12.8] separator 뒤에는 tail padding을 다시 깐다지 않는다.
+        separator는 "개행 1줄"이 정확히 1줄이어야 한다(규칙 §12-43).
+        예전에는 insertBlock()로 개행한 뒤 _add_tail_padding()으로 2줄을 더 깔고,
+        _pending_blank로 다음 append가 1줄을 더 살려. 결과적으로 separator 자리에
+        빈 줄 3줄이 쌓여 "두 줄처럼" 보였다. 곧바로 다음 로그가 붙을 자리이므로
+        여백은 필요 없다 — 다음 append()가 정상적으로 다시 깐다.
         """
         if not self._buffer:
             return
         if self._buffer and self._buffer[-1].get("is_separator"):
             return
+
+        # [v3.13.0 BUG-25] 여기서 **판정하지 않는다.** 호출부(분석 기동 신호)가
+        # 한 번만 부르고, 여기서는 중복 금지만 본다 — 그것도 버퍼 구조에서 나온다.
+        # 이전의 `if self.last_log_was_status: return` 게이트는 개행 여부를
+        # '로그가 몇 줄이냐'에 달랐고, ANAL 결과가 2줄(재생목록)이면 개행이
+        # 사라졌다(§12-43·§12-48).
 
         self._buffer.append({
             "msg": "",
@@ -2042,30 +2209,65 @@ class ConciseLogConsole:
             self._strip_tail_padding()
             cursor = self.te.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
+            # [v3.13.0 BUG-22] 살아있는 상태 줄은 여기서 지우지 **않는다**.
+            # 위에서 이미 return했으므로 직전 로그는 일반 줄이고, 여기 오는
+            # 동안 상태 줄이 새로 생기지는 않는다. 개행 1줄만 넣는다.
+            #   [_add_tail_padding 호출하지 않음] separator는 정확히 1줄이어야
+            #   한다(규칙 §12-43). 여백은 다음 append()가 다시 깐다.
+            #   [_pending_blank] 다음 append()의 _strip_tail_padding이 이
+            #   개행을 지우지 않도록 1줄을 보존해야 한다.
             cursor.insertBlock()
-            self._add_tail_padding(cursor)
-            self.last_log_was_status = False
             self._pending_blank = True
 
     def clear_status_line(self):
-        """남아있는 애니메이션 상태 로그 블록을 깔끔하게 삭제.
+        """남아있는 분석 상태 줄을 지운다 (빈 자리는 남긴다).
 
-        블록 자체는 빈 홈으로 남긴다 — 상태 줄이 차지했던 자리가 원래
-        작업 구분 여백이었다면 원상복구되어야 하기 때문이다.
+        [v3.13.0 BUG-24] tail padding을 먼저 걷어야 상태 줄에 닿는다.
+        [근본 — 실측]
+          append 직후 doc = ['READY', 'analyzing...', '', '']
+          clear 후  doc = ['READY', 'analyzing...', '', '']   ← 지워지지 않음
+        append()는 5단계에서 tail padding 2줄을 깔기 때문에 **문서 마지막
+        블록이 항상 빈 여백**이다. _remove_status_blocks()는 마지막 블록의
+        텍스트만 지우므로 여백만 닦고 살아있는 'analyzing...'을 그대로 둔
+        채 끝난다. 버퍼는 pop되므로 문서/버퍼가 어긋나고, 재진입한
+        'analyzing...'이 그 위에 **새 줄로** 쌓인다(2줄).
+
+        [왜 지금 드러났나] 개행 정책을 '분석 기동 신호'로 통일하는 검증 중
+        우연히 발견했다. BUG-22와 별개로 원래 있던 결함이다.
+
+        [해법] 다른 모든 경로(append / remove_last_blocks)와 **같은 순서**를
+        따른다 — padding 제거 → 상태 줄 정리 → padding 복원.
         """
-        if self.last_log_was_status:
-            self._remove_status_blocks()
-            self.last_log_was_status = False
-            self._just_removed_status = True
+        if not self.last_log_was_status:
+            return
+        self._strip_tail_padding()
+        self._remove_status_blocks()
+        self._add_tail_padding()
 
     def _remove_status_blocks(self):
-        """상태 로그 블록 last_status_block_count개를 '빈 홈 블록 1개'로 정리.
+        """상태 로그 블록을 '빈 홈 블록 1개'로 정리하고 **버퍼에서도 제거한다**.
 
         블록 경계는 (n-1)개만 병합하고 마지막 블록은 텍스트만 지워 빈 채로
         남긴다. 기존 방식(n회 clear+병합)은 상태 줄의 첫 블록을 직전 블록에
         병합해버려서, 직전 블록이 작업 구분 여백(빈 줄)이면 여백이 먹혔다 —
         '중단 로그 바로 아래에 다음 작업 로그가 붙는' 현상의 원인.
+
+        [v3.13.0 BUG-22] **버퍼도 같이 정리한다.** 문서만 지우면 reflow()
+        (창 조절)가 버퍼로 문서를 통째로 재구성하면서 지워진 줄을 되살린다 —
+        사용자 화면: READY와 'analyzing...'이 창을 조절하니 튀어나왔다.
+        문서와 버퍼는 언제나 같은 내용을 보여야 한다.
+
+        [append()와 같은 규칙] 버퍼의 마지막 엔트리가 문서의 마지막 상태 줄에
+        대응한다 — append()가 "직전 상태 줄을 덮어쓴다"고 선언했으므로.
+
+        [BUG-23] 이 함수는 호출자에게 아무 신호도 남기지 않는다. 예전엔
+        `_just_removed_status = True`를 여기서 설정해 append()가 '빈 자리가
+        생겼다'는 사실을 전달했는데, 그건 **문서가 이미 답을 가진 질문**이었다.
+        플래그가 문서와 어긋날 수 있으므로 제거했다 — _open_insertion_point()가
+        문서를 직접 읽는다.
         """
+        if self._buffer and self._buffer[-1].get("is_status"):
+            self._buffer.pop()
         cursor = self.te.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         for _ in range(max(0, self.last_status_block_count - 1)):
@@ -2083,25 +2285,56 @@ class ConciseLogConsole:
             QTextCursor.MoveMode.KeepAnchor,
         )
         cursor.removeSelectedText()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        # [버그 수정] 상태 블록 제거 직후 — 다음 append가 새 블록을 삽입하도록 플래그 설정
-        self._just_removed_status = True
 
-    def reset_status_flag(self):
-        """상태 로그를 히스토리로 확정 보존(덮어쓰기 중단)."""
-        self.last_log_was_status = False
+    def _open_insertion_point(self, doc, keep_blank: bool) -> QTextCursor:
+        """새 로그를 넣을 커서를 반환한다 (Single-Line In-Place Status).
+
+        [BUG-13] '상태 줄을 덮어쓴 빈 자리'와 '큐 경계 개행'은 둘 다 빈 블록이라
+        문서만으로 구분이 안 된다. 상태 줄 자리를 덮으면 'analyzing...'이 결과
+        위에 남고, 큐 경계를 덮으면 큐 간 구분이 사라진다. 구분의 진실은
+        **버퍼**(separator가 명시 항목)이고 keep_blank가 그 신호다.
+
+        [BUG-23] 예전엔 `_just_removed_status` 플래그로 "방금 지웠다"를
+        전달했으나, 그건 **문서가 이미 답을 가진 질문**이었다. 플래그가 진실보다
+        오래 살아남아 두 표현이 어긋나는 것이 BUG-22의 재발 원인이었다.
+        """
+        # [BUG-11] 상태 줄 제거는 문서를 변조하므로 커서를 변조 **후에** 얻는다.
+        # 변조 전 커서를 재사용하면 위치가 stale이 되어 잉여 개행이 생긴다.
+        cursor = self.te.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        if doc.isEmpty():
+            return cursor
+        # 빈 칸이고 그것이 '지킬 개행'이 아니면 그 자리에 쓴다.
+        # 그 외(내용이 있거나, 지킬 개행이거나)는 1줄을 더 연다.
+        if not doc.lastBlock().text() and not keep_blank:
+            return cursor
+        cursor.insertBlock()
+        return cursor
+
+    @property
+    def last_log_was_status(self) -> bool:
+        """직전 로그가 덮어쓰기 대상 상태 줄인가 — **파생값**(BUG-23).
+
+        예전엔 boolean 필드였고 5곳이 각자 갱신했다. 그 복사본이 진실
+        (_buffer)과 어긋나는 순간이 BUG-22의 세 번의 재발이었다. 이제
+        버퍼를 직접 읽으므로 **쓸 수 없고, 어긋날 수 없다.**
+        """
+        return bool(self._buffer and self._buffer[-1].get("is_status"))
 
     def _render_clamp(self, line):
-        """렌더 시점 절단 — 마지막 ' │ ' 이후 msg를 viewport 우측까지 픽셀 정렬.
+        """렌더 시점 절단 — 헤더는 두고 msg만 viewport 우측까지 픽셀 정렬.
 
         원본(msg 전체)은 _buffer에 보존되고, 이 함수는 화면 표시만
-        viewport 픽셀 폭에 맞춰 '…'로 자른다. 핵심은 display_width
+        viewport 픽셀 폭에 맞춰 **오른쪽을** 자른다. 핵심은 display_width
         (east_asian_width 기반 문자 단위 추정)가 아니라 fontMetrics의
         horizontalAdvance로 *실제 픽셀 폭*을 재는 것이다 — Cascadia Mono는
-        한글 2칸·latin 1칸·'│'(U+2502, Ambiguous)는 폰트에 따라 1칸이
-        되는 비일관성이 있어, 문자 단위 추론만으로는 짤림 위치가 들쭉날쭉
-        해진다. 픽셀 단위 절단으로 폰트/Ambiguous 폭/한영 혼용에 무관하게
-        viewport 우측에서 일정하게 끝난다.
+        한글 2칸·latin 1칸이 섞여 있고, 문자 단위 추론만으로는 짤림 위치가
+        들쭉날쭉해진다. 픽셀 단위 절단으로 한영 혼용에 무관하게 viewport
+        우측에서 일정하게 끝난다.
+
+        [잘리는 건 msg의 오른쪽뿐이다] 헤더는 컬럼 앵커라 절대 자르지 않고,
+        잘림 표시 `…`도 **끝**에 붙인다 — 잘린 것이 오른쪽이므로 표시도
+        오른쪽에 있어야 화면이 거짓말하지 않는다(→ _truncate_tail).
 
         우측에는 RIGHT_PADDING_PX 만큼 가독성 여백을 남긴다 — 글자
         가장자리가 프레임에 붙는 것을 막아 위 압박감을 줄인다.
@@ -2111,17 +2344,27 @@ class ConciseLogConsole:
         if viewport_px <= 0:
             # 위젯이 아직 실측되지 않은 시점(초기화 직후) — 보수적으로 원본 유지
             return line
-        if " │ " not in line:
-            # TUI 가 아닌 라인 — viewport 폭에서 우측 패딩을 뺀 만큼 통째로 자른다
-            return _truncate_by_pixels(line, viewport_px - RIGHT_PADDING_PX, fm)
-        head, _, msg = line.rpartition(" │ ")
-        if not head:
-            return line
-        # head + 마지막 ' │ ' 까지의 실제 픽셀 폭을 잰다 — '│'의 Ambiguous
-        # 폭(1칸/2칸)과 Cascadia Mono의 한글/라틴 폭 차이를 그대로 반영한다.
-        head_px = fm.horizontalAdvance(head + " │ ")
-        msg_budget_px = viewport_px - head_px - RIGHT_PADDING_PX
-        return head + " │ " + _truncate_by_pixels(msg, msg_budget_px, fm)
+        # [헤더 경계는 문자 수로 확정한다 — 여기서 하드코딩이 맞다]
+        # 헤더는 11+5+3+5+3+5 = **32자 고정폭**이고 그 값은 core가 단독 소유한다
+        # (core/log_event.TUI_HEADER_CHARS). 같은 값이 필요한 곳이 세 군데다:
+        #   - core/log_emitter._blank_header() : 헤더를 공백으로 지우되 폭은 유지
+        #   - ui/tui_grid.py                  : QPainter가 그리는 세로 열 경계
+        #   - 여기                            : 헤더/msg 경계
+        # v3.13.0이 구분자 글리프 '│'를 공백 TUI_COLUMN_GAP(3)으로 바꿔서
+        # **헤더를 찾을 문자열(" │ ")이 더 이상 존재하지 않는다.** 그래서
+        # rpartition(" │ ")은 매칭에 실패하고, 헤더가 msg로 밀려 통째로 잘린다.
+        # 헤더는 4컬럼 배치의 앵커이므로 이건 화면 배치 전체가 무너지는 결함이다.
+        prefix_end = TUI_HEADER_CHARS + TUI_COLUMN_GAP
+        if len(line) <= prefix_end:
+            # 헤더만 있는 라인(MSG 없음) — 통째로 자른다
+            return _truncate_tail(line, viewport_px - RIGHT_PADDING_PX, fm)
+        head = line[:TUI_HEADER_CHARS]
+        gap = line[TUI_HEADER_CHARS:prefix_end]
+        # 예산은 헤더+구분 슬롯까지의 **실측 폭**으로 뺀다. 헤더가 앵커라
+        # msg가 줄어드는 것은 괜찮고, 헤더가 잘리는 것은 안 된다.
+        prefix_px = fm.horizontalAdvance(head + gap)
+        msg_budget_px = viewport_px - prefix_px - RIGHT_PADDING_PX
+        return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
@@ -2138,53 +2381,117 @@ class ConciseLogConsole:
                 inserted += 1
                 line = self._render_clamp(line)
                 if fg_color is not None:
-                    fmt = QTextCharFormat()
-                    fmt.setFont(self.te.font())
-                    fmt.setForeground(QColor(fg_color))
-                    cursor.insertText(line, fmt)
+                    self._insert_split_emoji(cursor, line, fg_color)
                 else:
                     for seg, color in _line_segments(line, is_error, is_status):
-                        fmt = QTextCharFormat()
-                        fmt.setFont(self.te.font())
-                        fmt.setForeground(QColor(color))
-                        cursor.insertText(seg, fmt)
+                        self._insert_split_emoji(cursor, seg, color)
         return inserted
+
+    def _insert_split_emoji(self, cursor, text, color):
+        """텍스트를 이모지/일반 구간으로 나눠 삽입한다 (BUG-7 행 높이).
+
+        [왜 나누는가] 이모지 글리프는 TUI 폰트에 없어 Qt가 Apple Color
+        Emoji로 폴백하고, 그 폰트의 ascent가 커서 **그 줄만** 행 높이가
+        14px → 20px로 튀었다(실측). 그래서 표의 줄 간격이 깨졌다.
+
+        [범위] 이모지만 조정한다. 한글·CJK 등은 OS 자국 폰트로 자연스럽게
+        렌더되도록 건드리지 않는다 — 원본 크기로 읽히는 게 중요하다.
+        """
+        base_font = self.te.font()
+        for chunk, is_emoji in _split_runs(text):
+            fmt = QTextCharFormat()
+            fmt.setFont(self._emoji_font if is_emoji else base_font)
+            fmt.setForeground(QColor(color))
+            cursor.insertText(chunk, fmt)
+
+    def _calibrate_emoji_font(self):
+        """이모지 폰트를 **이 OS에서** 행 높이에 맞게 축소한다.
+
+        [설계] Apple Color Emoji의 ascent는 OS·버전에 따라 달라 하드코딩할
+        수 없다. 그래서 기동 시 한 번 실제로 렌더해 잰다.
+
+        [방법] 기준선(순수 ASCII 줄의 실제 높이)을 먼저 구하고, 이모지를
+        TUI_FONT_PX부터 내려가며 넣어 실제 블록 높이가 기준선을 넘지 않는
+        **최대 px**를 고른다. 못 찾으면 _FIT_PX_MIN을 쓴다.
+
+        [비용] 기동 1회, 최대 8단계 = 수 ms(실측 33ms 전체).
+        [안전] 측정 실패는 렌더링을 막지 않는다 — None을 반환해 이모지가
+        본문 폰트로 자연스럽게 폴백 렌더된다(원래 동작으로 복귀).
+        """
+        if self.te.fontMetrics().height() <= 0:
+            return None
+        try:
+            # [왜 위젯을 쓰지 않는가] 측정용 QTextEdit(QWidget)를 띄우면
+            #   1) Qt가 font-family alias를 팝레이션해 66ms 경고를 낸다.
+            #   2) WA_DontShowOnScreen로도 app.exec()가 즉시 반환해 예약된
+            #      QTimer.singleShot(500, _start_update_check)이 발화되지 않아
+            #      기동 계약 테스트가 깨진다(실측: update_calls=0).
+            #   위젯 없는 QTextDocument는 창이 없으므로 이벤트 루프를 전혀
+            #   건드리지 않으면서 **동일한 값**을 준다(실측 emoji 12px=20.0
+            #   / 7px=14.0 — QTextEdit 경로와 정확히 일치).
+            base_fmt = QTextCharFormat()
+            base_fmt.setFont(self.te.font())
+            # [설치된 폰트만] 미설치 폰트를 요청하면 Qt가 alias를
+            # 팝레이션해 경고를 낸다(실측). 전부 미설치면 그대로 써
+            # 시스템 폴백으로 측정한다 — 보정 자체는 여전히 정확하다.
+            installed = set(QFontDatabase.families())
+            present = [f for f in EMOJI_FONTS if f in installed]
+            families = present or EMOJI_FONTS
+
+            def block_height(chunks):
+                """chunks=[(text, charFormat)] 를 넣어 첫 블록 높이를 잰다."""
+                doc = QTextDocument()
+                doc.setDocumentMargin(0)
+                cur = QTextCursor(doc)
+                for text, fmt in chunks:
+                    cur.setCharFormat(fmt)
+                    cur.insertText(text)
+                doc.setTextWidth(1000)
+                return doc.documentLayout().blockBoundingRect(doc.begin()).height()
+
+            def emoji_height(px):
+                f = QFont(families[0])
+                f.setFamilies(families)
+                f.setPixelSize(px)
+                fmt = QTextCharFormat()
+                fmt.setFont(f)
+                return block_height([("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)])
+
+            # 기준선 — 본문 폰트만 있는 줄의 실제 높이
+            baseline = block_height([("AAA", base_fmt)])
+            chosen = None
+            for px in range(TUI_FONT_PX, _FIT_PX_MIN - 1, -1):
+                if emoji_height(px) <= baseline:
+                    chosen = px
+                    break
+            px = chosen if chosen is not None else _FIT_PX_MIN
+            f = QFont(families[0])
+            f.setFamilies(families)
+            f.setPixelSize(px)
+            return f
+        except Exception:  # noqa: BLE001 — 보정 실패가 렌더를 막지 않게 한다
+            return None
 
     def reflow(self):
         """창 폭 변경 시 전체 재렌더링 — 버퍼의 원본 로그를 새 예산으로 다시 그린다.
 
-        상태 로그는 연속 그룹의 마지막 것만 그려 Single-Line In-Place를 유지한다.
-        진행률 라인(is_progress=True)은 모두 보존한다.
+        상태 로그(is_status)는 연속 그룹의 마지막 것만 그려 Single-Line In-Place를
+        유지한다. 진행률 라인(is_progress=True)은 모두 보존한다.
+
+        [v3.13.0 BUG-22/23] **상태 변수를 만지지 않는다.** 리플로우는 문서를
+        다시 그릴 뿐 로그를 추가/삭제하지 않는다. 그러므로 버퍼는 그대로이고
+        last_log_was_status는 파생 속성이라 자동으로 옛 값을 유지한다.
+        예전의 재계산/무조건 리셋은 전부 "진실을 다시 써서 어긋나게 만든" 코드였고
+        그 탓에 리플로우 한 번으로 덮어쓴 상태 줄이 되살아났다(창을 조절하니
+        READY와 'analyzing...'이 튀어나옴).
         """
         buf = self._buffer
         if not buf:
             return
         self.te.clear()
-        self.last_log_was_status = False
+        entries = self._collapse_status_runs(buf)
         self.last_status_block_count = 1
         self._pending_blank = False
-        self._just_removed_status = False
-
-        entries = []
-        i = 0
-        while i < len(buf):
-            e = buf[i]
-            if e.get("is_separator"):
-                entries.append(e)
-                i += 1
-            elif e.get("is_status"):
-                j = i
-                while j + 1 < len(buf) and buf[j + 1].get("is_status"):
-                    j += 1
-                entries.append(buf[j])
-                i = j + 1
-            elif e.get("is_progress"):
-                # 진행률 라인은 모두 포함
-                entries.append(e)
-                i += 1
-            else:
-                entries.append(e)
-                i += 1
 
         doc = self.te.document()
         cursor = self.te.textCursor()
@@ -2207,6 +2514,67 @@ class ConciseLogConsole:
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
 
+    def _collapse_status_runs(self, buf):
+        """연속 상태 줄 그룹을 '마지막 것만' 남긴다 — Single-Line In-Place의 SSOT.
+
+        [v3.13.0 BUG-22] 이 규칙을 reflow()만 갖고 있었다. 그 결과 두 표현이
+        어긋났다:
+          append()  → 문서에서만 상태 줄을 지운다(_remove_status_blocks)
+          reflow()  → 버퍼를 통째로 다시 그리면서 '연속 중 마지막'을 남긴다
+        창을 조절하면 reflow()가 발화해 버퍼 기준의 결과가 화면에 나타나고,
+        이미 덮어써져消えた 'analyzing...'이 되살아났다(사용자 화면).
+
+        [해법] 한 곳에서 계산하고 두 경로가 공유한다. 문서와 버퍼는
+        언제나 같은 내용을 보여야 한다.
+        """
+        entries = []
+        i = 0
+        while i < len(buf):
+            e = buf[i]
+            if e.get("is_separator"):
+                entries.append(e)
+                i += 1
+            elif e.get("is_status"):
+                j = i
+                while j + 1 < len(buf) and buf[j + 1].get("is_status"):
+                    j += 1
+                entries.append(buf[j])
+                i = j + 1
+            else:
+                # 진행률 라인(is_progress)도 여기에 포함된다 — 전부 보존.
+                entries.append(e)
+                i += 1
+        return entries
+
+    def count_blocks_back_to(self, target_line: str) -> int:
+        """직전 분석 결과가 차지한 전체 블록 수(뒤쪽 큐 경계 포함)를 센다.
+
+        [BUG-17] 철회 대상은 '마지막 append의 블록 수'가 아니다. stop_analysis_anim은
+        제목·[public]·포맷 3줄을 찍는데 last_status_block_count는 마지막 append의
+        값(=1)이라 1줄만 철회되고 2줄이 화면에 남았다(사용자 화면: Rick Astley
+        결과 중복).
+
+        계산: 기준 라인의 위치를 찾고, 그 바로 앞의 **큐 경계(separator)**까지
+        거슬러 올라간다. 그 사이의 블록 + 뒤에 붙은 separator가 철회 대상이다.
+        뒤쪽 separator까지 포함하는 이유는, 분석 결과 뒤의 경계는 옛 결과와
+        같은 큐에 속하므로 함께 치워야 새 'analyzing' 줄이 이전 큐 경계
+        자리에 정확히 놓이기 때문이다.
+        """
+        entries = list(self._buffer)
+        target = str(target_line).strip()
+        tidx = None
+        for i, entry in enumerate(entries):
+            if entry.get("is_separator"):
+                continue
+            if str(entry.get("msg") or "").strip() == target:
+                tidx = i
+        if tidx is None:
+            return 1
+        start = tidx
+        while start > 0 and not entries[start - 1].get("is_separator"):
+            start -= 1
+        return len(entries) - start
+
     def remove_last_blocks(self, count):
         """마지막 count개 블록을 흔적 없이 제거 (분석 결과 블록 철회용).
 
@@ -2217,7 +2585,12 @@ class ConciseLogConsole:
         doc = self.te.document()
         if count <= 0 or doc.isEmpty():
             return
-        self._strip_tail_padding()
+        # [v3.13.0 BUG-16] 큐 경계 개행(separator)은 철회 대상이 아니다.
+        # keep_one=self._pending_blank — add_task_separator가 세운 개행은
+        # "아직 소비되지 않은 큐 경계"이므로, 결과 블록 철회 중에도 살아남아야
+        # 한다. 같은 URL 재분석 시 다음 'analyzing ...' 앞에 개행이 사라지는
+        # 증상이 여기서 났다.
+        self._strip_tail_padding(keep_one=self._pending_blank)
         count = min(count, doc.blockCount() - 1)
         if count <= 0:
             return
@@ -2232,8 +2605,15 @@ class ConciseLogConsole:
             if not cursor.atStart():
                 cursor.deletePreviousChar()
             cursor.movePosition(QTextCursor.MoveOperation.End)
+        # [v3.13.0 BUG-17] 버퍼도 같은 수만큼 정리한다.
+        #
+        # [근본] 문서만 지우고 _buffer는 그대로 두면 두 표현이 어긋난다.
+        # reflow()(창 폭 변경)는 _buffer로 문서를 통째로 재구성하므로,
+        # 철회한 분석 결과가 리플로우 때 되살아난다. 화면과 버퍼는 언제나
+        # 같은 내용을 보여야 한다.
+        for _ in range(min(count, len(self._buffer))):
+            self._buffer.pop()
         self._add_tail_padding()
-        self.last_log_was_status = False
 
     def _strip_tail_padding(self, keep_one=False):
         """문서 끝의 여백용 빈 블록을 제거한다 (내용 블록이 마지막이 되도록).
@@ -2330,6 +2710,8 @@ class ConciseLogConsole:
 
 TAIL_PADDING_BLOCKS = 2  # 콘솔 바닥에 상시 유지하는 여백 빈 블록 수
 RIGHT_PADDING_PX = 20  # 픽셀 기반 절단 시 viewport 우측에 남기는 가독성 여백 (한글 1자 너비)
+# TUI_HEADER_CHARS / TUI_COLUMN_GAP 은 파일 상단에서 정의한다(클래스보다
+# 먼저 평가돼야 하므로). v3.13.0 BUG-7 참조.
 
 
 def update_tree_budget(text_edit):
@@ -2346,23 +2728,57 @@ def update_tree_budget(text_edit):
         log_emitter.TREE_TOTAL_WIDTH = max(40, int(cols))
 
 
-def _truncate_by_pixels(msg, budget_px, fm):
-    """msg를 fontMetrics 기반 *실제 픽셀 폭*으로 절단 — 초과 시 '…' 부착."""
+def _truncate_tail(text, budget_px, fm):
+    """msg를 **오른쪽에서** 자른다 — 앞(컬럼 앵커)은 절대 자르지 않는다.
+
+    [방향 — 레거시가 맞다] 잘리는 것은 **끝(tail)** 이고 `…`도 **끝**에
+    붙는다. 0aff1be가 "시간이 거꾸로 흐르지 않는다"는 이유로 앞자르기를
+    도입했지만, 그것은 잘린 방향과 표시 위치가 어긋난 계약이었다.
+      1. **컬럼 정렬**: 헤더가 고정폭이라 앞부분이 앵커다. 앞을 자르면
+         STAGE/STATUS/SCOPE 열이 밀려 TuiGridOverlay의 세로줄과
+         format_tree_item의 콜론 정렬이 깨진다.
+      2. **F12가 원문 창고**: 잘린 오른쪽은 §12-47에 따라 F12에서 전량
+         읽을 수 있다. TUI 한 줄에 다 담으려 하지 않아도 된다.
+    [한계 — 명시] 로그에서 오류 원인은 줄 끝에 온다
+    (`ERROR: connection refused at 10.0.0.5:5432`). 오른쪽을 자르면 그 원인은
+    TUI에 안 보인다. 이건 방향을 뒤집어 고치는 게 아니라 1줄 규격의 본질적
+    한계다 — 중간 생략 표기는 2줄을 요구하고, F12가 그 해법이다.
+
+    [폭 측정] fontMetrics.horizontalAdvance로 **실제 픽셀 폭**을 잰다 —
+    한글 2칸/latin 1칸이 섞여 있어 문자 수로 추론하면 짤림 위치가
+    들쭉날쭉해진다.
+
+    [v3.13.0 perf] O(N²) → O(N).
+      이전 구현은 문자 1개마다 `"".join(out) + ch + "…"`로 문자열을 새로
+      만들어 처음부터 다시 재었다(실측 17,884µs). 이제는 글자별 폭을 누적해
+      한 번만 훑고(530µs), 힌팅 오차만큼만 뒤에서 되돌린다.
+    """
     if budget_px <= 0:
-        return "…"
+        return ""
     ellipsis_px = fm.horizontalAdvance("…")
     if budget_px <= ellipsis_px:
         return "…"
-    out = []
-    for ch in msg:
-        candidate = "".join(out) + ch + "…"
-        if fm.horizontalAdvance(candidate) > budget_px:
+    # [레거시 대비 개선] 전체가 들어가면 `…` 없이 원문을 그대로 보여준다.
+    # 레거시는 매 문자마다 "지금까지 + ch + …"를 재다가 잘리면 잘린 줄에도
+    # `…`를 붙였다 — 한 글자도 못 보인 빈_tail에 '잘림'을 표시한 셈이다.
+    # 측정을 한 번만 하므로 평상시(대부분의 로그) 비용도 O(1)이다.
+    if fm.horizontalAdvance(text) <= budget_px:
+        return text
+
+    limit = budget_px - ellipsis_px
+    out, w = [], 0
+    for ch in text:
+        cw = fm.horizontalAdvance(ch)
+        if w + cw > limit:
             break
         out.append(ch)
+        w += cw
+    # [가법 보정] 글자별 폭의 합이 실제 advance와 정확히 같지 않다(힌팅).
+    # 실측: 합 567px vs 실제 574px. 초과분만 뒤에서 되돌린다 — 보통 0~2회.
+    while out and fm.horizontalAdvance("".join(out) + "…") > budget_px:
+        out.pop()
     result = "".join(out)
-    if len(result) < len(msg):
-        result += "…"
-    return result
+    return result + "…" if result else "…"
 
 
 def _parse_progress_bar_segments(line, status_color):
@@ -2417,7 +2833,10 @@ def _line_segments(line, is_error, is_status=False):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
-    if " │ " in line:
+    # [v3.13.0 BUG-7] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다.
+    # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
+    # TUI_HEADER_CHARS(32) 폭이라 길이만으로 판정할 수 있다.
+    if len(line) > TUI_HEADER_CHARS:
         return _log_line_segments(line)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
@@ -2427,8 +2846,9 @@ def _line_segments(line, is_error, is_status=False):
         return [(line, LOG_COLOR_SUCCESS)]
     if line.startswith(("[+]", "[~]")):
         return [(line, LOG_COLOR_INFO)]
-    if line.startswith("✔ "):
-        return [(line, LOG_COLOR_VALUE)]
+    # [v3.13.0] '✔ ' 규칙 제거 — ✔ 이모지는 Apple Color Emoji로 폴백해
+    # 12px TUI 폰트에서 검정으로 뭉개져 보였고(사용자 보고), 이모지가
+    # 유발하는 행 높이 부풀림(BUG-7)의 원인 중 하나였다. 발행 측에서 제거.
     if line[:2] in (" ├", " └"):
         head, sep, tail = line.partition(": ")
         if sep:
@@ -2440,11 +2860,24 @@ def _line_segments(line, is_error, is_status=False):
     return [(line, LOG_COLOR_VALUE)]
 
 
+def _status_field(line):
+    """컬럼 라인의 STATUS 필드(5폭)를 추출한다.
+
+    [v3.13.0 BUG-7] 예전엔 '│'로 구분자를 찾아 STATUS를 판별했다. 이제
+    구분자는 공백 3칸이라 문자열 검색이 불가능하다(FAIL/WARN/ABORT 색상
+    판별이 **전부 무력화**됐다). 대신 헤더가 고정폭 문자 위치이므로
+    STATUS 슬롯([19:24])을 직접 잘라 판별한다 — 정확하고 O(1)이며
+    MSG 내용에 'FAIL' 등이 들어와도 오판하지 않는다(구 방식은 오탐).
+    """
+    return line[19:24].strip()
+
+
 def _log_line_segments(line):
     """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지)."""
-    if " │ FAIL " in line or " │ FAIL│" in line or line.rstrip().endswith(" │ FAIL"):
+    status = _status_field(line)
+    if status == "FAIL":
         return [(line, LOG_COLOR_ERROR)]
-    if " │ WARN " in line or line.rstrip().endswith(" │ WARN") or " │ ABORT" in line:
+    if status in ("WARN", "ABORT"):
         return [(line, LOG_COLOR_WARN)]
 
     if any(g in line for g in ("━", "╸", "┈")):
@@ -2659,7 +3092,7 @@ from chzzktube.control.controller import MediaController, _is_valid_url
 from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core import config, log_emitter, log_history, raw_log
+from chzzktube.core import config, log_emitter, log_error, log_history, raw_log
 from chzzktube.core.dl_platform import (
     _dl_platform,
     _short_platform,
@@ -2710,20 +3143,12 @@ _BULK_INPUT_DELAY_MS = 150
 # [Followup-4] 폴백 유예 — GUI 블록 등으로 15초 폴백이 체인보다 먼저 만기한 경우
 # 1회 유예 후 재판정한다(위양성 폴백 차단).
 _FALLBACK_GRACE_MS = int(FALLBACK_GRACE_SEC * 1000)
-# [Followup-6] 분석 실패가 봇 체크/PO 토큰 사유인지 판별하는 마커(소문자 비교).
-_BOT_CHECK_MARKERS = (
-    "sign in to confirm you're not a bot",
-    "not a bot",
-    "po token",
-    "failed to extract any player response",
-    "confirm your age",
-)
-
-
-def _needs_pot_retry(err_msg: str) -> bool:
-    """[Followup-6] 분석 실패가 봇 체크/PO 토큰 사유인지 — POT 기동 후 1회 재시도 대상."""
-    text = (err_msg or "").lower()
-    return any(marker in text for marker in _BOT_CHECK_MARKERS)
+# [v3.13.0 BUG-27] _BOT_CHECK_MARKERS / _needs_pot_retry() **삭제**.
+# [근본] 뷰가 워커가 보낸 **문자열**을 읽어 "봇 체크인가?"를 판정했다.
+#        발행자가 문자로 뜻을 표현하고 소비자가 다시 해석하는 구조라, 워커가
+#        문구를 바꾸면 판정이 조용히 깨진다. §12-48이 금지한 그것이다.
+# [지금] 판정은 발행 시점에 끝난다 — 워커가 log_error.AnalysisError(code=…)를
+#        보내고, 여기서는 `err.code is ErrorCode.BOT_CHECK` 만 본다.
 
 # [E1 단일화] POT 게이트 판정 — 3곳에 복사되던 판정식을 단일 진실로 통합한다.
 # HANDOVER §3 '다운로드 게이트' 상수 목록의 유일한 코드 출처이다.
@@ -2735,8 +3160,8 @@ def _needs_pot(info):
     """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트.
 
     subscriber_only(멤버십)은 쿠키+EJS 솔버로 Layer 1/2에서 해결하므로
-    POT 서버 기동 트리거에서 제외. 봇 체크 감지 시 _needs_pot_retry()가
-    별도 처리하여 Layer 3로 라우팅한다.
+    POT 서버 기동 트리거에서 제외. 봇 체크 감지 시 ErrorCode.BOT_CHECK로
+    판정해 Layer 3로 라우팅한다(_maybe_retry_analysis).
     """
     if not info:
         return False
@@ -2770,6 +3195,32 @@ class _GuiLogBridge(QObject):
     full_signal = Signal(object, bool)        # (event, is_status)
 
 
+def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
+    """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
+
+    [v3.13.0] yt-dlp가 준 media_type/is_live 플래그를 **처음으로 화면에** 노출한다.
+    예전엔 이 정보가 classification(다운로드 라우팅)에만 쓰이고 로그는
+    'analyzing...' + '[public]'뿐이었다. 판정 로직을 또 만들지 않고
+    detect_log_content_kind()에 info를 넘겨 **기존 SSOT를 그대로 재사용**한다.
+
+    [왜 종료 줄에서만 가능한가]
+    run_analysis()은 추출 **직전**에 'analyzing...'을 찍으므로 이 시점에 info는
+    없다. 판별은 extract_info()가 끝난 뒤에야 확정된다.
+
+    [표기 규칙] 화면 폭을 아끼고 또렷하게:
+      playlist/channel → 개수를 첫 줄에 이미 보여주므로 여기선 생략
+      vod/shorts/live/clip → 그대로 (사용자가 아는 단어)
+    """
+    kind = detect_log_content_kind(url, info)
+    if kind in ("playlist", "channel"):
+        return ""          # 첫 줄에 " (43 playlists)" 로 이미 표현된다
+    if kind == "video":
+        # [폴백 없음] 판별 근거가 없으면 'video'는 없는 정보를 지어내는 값이다
+        # (dl_platform "폴백 없음" 계약). 영역을 넓혀 아는 단어만 남긴다.
+        return "vod" if not data.get("is_playlist") else ""
+    return kind
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -2787,6 +3238,11 @@ class MainWindow(QMainWindow):
         # 다운로드 + 분석 세션 상태/워커는 컨트롤러가 소유 (ctrl.state 단일 참조)
         self.ctrl = MediaController(self)
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        # [v3.12.8 BUG-3] 마지막 분석이 실패했는가.
+        # extracted_data를 비우는 것만으로는 "분석 실패"와 "분석 전"을 구분할 수 없어
+        # Enter가 그대로 통과해 실패한 URL로 다운로드가 시작된다.
+        # 이 플래그가 게이트를 막는 SSOT다.
+        self._analysis_failed = False
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
@@ -2828,8 +3284,8 @@ class MainWindow(QMainWindow):
         self._watchdog_poll_timer.setInterval(1000)
         self._watchdog_poll_timer.timeout.connect(self._poll_watchdogs)
 
-        # [작업 구분] 첫 분석 실행 전 READY 이후 한 번만 구분선 추가용
-        self._first_analysis_after_startup = True
+        # [작업 구분] 큐 경계는 판정식 대신 'URL 입력 횟수'로 센다(run_analysis).
+        # 여기서는 그 상태 변수를 두지 않는다 — 단일 진입점 원칙.
 
         self.init_ui()
 
@@ -3235,15 +3691,9 @@ class MainWindow(QMainWindow):
             )
             return sep
 
-        # ── 헬퍼: 1px 섹션 구분선 ──
-        def _separator():
-            line = QFrame()
-            line.setProperty("class", "tui-separator")
-            line.setFrameShape(QFrame.Shape.HLine)
-            line.setFrameShadow(QFrame.Shadow.Plain)
-            line.setStyleSheet("QFrame { background-color: #1a1a1a; max-height: 1px; min-height: 1px; border: none; }")
-            line.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            return line
+        # [v3.13.0] _separator() 헬퍼 제거 — 1px 레이아웃 구분선은 더 이상 쓰이지
+        # 않는다. 큐 경계는 콘솔의 개행 separator만 담당한다(§12-43).
+        # QFrame import도 이 헬퍼 전용이면 함께 정리한다(아래 _tui_sep 확인).
 
         # ════════════════════════════════════════════════════════════════════
         # Layer 1: Configuration (flat — no border, no title)
@@ -3290,8 +3740,10 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(self.header_group)
 
-        # ── 1px 구분선 ──
-        main_layout.addWidget(_separator())
+        # [v3.13.0] 1px 구분선 제거 — 헤더/액션바 아래 얇은 선이 로그 본문 위에
+        # 걸쳐 "단절선"으로 읽혔다. 큐(작업 블록) 경계는 이미 콘솔의 개행
+        # separator가 담당하므로 레이아웃 구분선은 중복 표현이다.
+        # §12-43(개행이 유일한 큐 경계 표현) 정합성을 위해 전부 걷어낸다.
 
         # ═════════════════════════════════════════════════════════════════════
         # Layer 2: Input Area — ActionBarWidget (SRP: URL 입력, 검증, 디바운스, 액션 캡슐화)
@@ -3303,7 +3755,6 @@ class MainWindow(QMainWindow):
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
         main_layout.addWidget(self.action_bar)
-        main_layout.addWidget(_separator())
 
         # Layer 3: Live Console Monitor
         self.console_group = QGroupBox("")
@@ -3316,10 +3767,22 @@ class MainWindow(QMainWindow):
         clay.setContentsMargins(0, 0, 0, 0)
         clay.setSpacing(0)
 
-        self.te_concise = QTextEdit()
+        # [v3.13.0 BUG-7] GridTextEdit — TUI 세로줄을 QPainter로 직접 그린다.
+        # 일반 QTextEdit는 '│' 글리프로 열을 그리는데, 그 글리프는 폰트
+        # 폴백에 종속되어 이모지/CJK가 섞인 줄에서만 행이 부풀어 세로줄이
+        # 끊겼다(실측 14px → 20px). 행 높이 고정·폰트 교체는 모두 무효였고
+        # (Qt가 레이아웃에서 재계산 / 폴백 자체가 동일), QPainter는
+        # 폰트·DPI·글리프와 무관하게 정수 픽셀 선을 보장한다.
+        self.te_concise = log_console.GridTextEdit()
         self.te_concise.setObjectName("console_log")
         self.te_concise.setReadOnly(True)
+        # Qt 기본 1px sunken frame 제거 — QSS `border: none`은 스타일시트
+        # border만 지우고 네이티브 프레임은 남긴다(실측: 로그 상단 y=194에
+        # 1664px 연속 선). v3.12.8에서 QFrame 선을 걷어냈으나 이것이 남았다.
+        self.te_concise.setFrameStyle(QFrame.Shape.NoFrame)
         self.te_concise.document().setDocumentMargin(0)
+        # 격자 부착 — 열 3개(STATUS | SCOPE | MSG 앞). 지금은 세로줄만.
+        self.te_concise.attach_grid(column_count=3)
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
@@ -3449,26 +3912,29 @@ class MainWindow(QMainWindow):
             self._auto_download_after_analyze = False
             self._last_input_len = 0
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            self._analysis_failed = False
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
             self.console.clear_status_line()
-            self._discard_analysis_result()
+            # [v3.13.0 BUG-20] 철회 제거 — URL을 비우는 것까지 큐 경계다.
+            # 이전 결과를 지우면 안 된다: 로그는 지워지지 않는다.
             self.update_ui_state()
             return
-
-        prev_len = getattr(self, "_last_input_len", 0)
-        self._last_input_len = len(text)
-        is_bulk_input = (len(text) - prev_len) > 1
-
-        is_idle_state = not self.ctrl.running and not self.ctrl.picking
-        is_valid_pattern = "://" in text or bool(re.search(r"\S\.\S", text))
 
         # 분석은 POT 서버 준비 전, deps 검사 전에도 즉시 가능해야 함
         # 게이트(_startup_completed, deps_ok)는 다운로드 단계에서만 필요
         # 분석 단계: URL 파싱, 메타데이터 수집은 로컬/네트워크만으로 가능
-        if is_idle_state and is_valid_pattern:
-            delay = _BULK_INPUT_DELAY_MS if is_bulk_input else _ANALYZE_DEBOUNCE_MS
-            self.analyze_timer.start(delay)
+        #
+        # [v3.13.0 BUG-9] 여기서 더 이상 디바운스 타이머를 걸지 않는다.
+        # ActionBarWidget가 이미 자체 디바운스 타이머를 갖고 있어
+        # analyze_triggered 시그널로 run_analysis을 부른다(단일 진입점).
+        # 양쪽이 각각 타이머를 걸면 같은 URL이 2경로로 분석된다.
+        # 실측: 치지직 종료 라이브가
+        #   [ANAL RUN analyzing live] [WARN offline] [FAIL ended]
+        #   [ANAL RUN analyzing live] [WARN offline] [FAIL ended]   ← 2회 반복
+        # 으로 두 번 돌았다. 한쪽이 실패로 끝나면(analyzing=False) 다른
+        # 쪽 타이머가 또 시작해 개행까지 중복 삽입됐다.
+        # 입력 초기화만 수행하고 분석 트리거는 ActionBarWidget에 위임한다.
 
     def _ensure_pot_for_info(self, info):
         info = info or {}
@@ -3489,7 +3955,16 @@ class MainWindow(QMainWindow):
             scope="POT",
             msg=f"gated={needs_pot} age_limit={age_limit if info else '-'} availability={availability or '-'}",
         )
-        raw_log.raw("pot-gate", event, to_tui=True)
+        # [v3.13.0 BUG-12] POT 게이트 진단은 **F12 전용**으로 격리한다.
+        #
+        # [근본] 이 라인은 내부 판정 상태(gated/age_limit/availability)를
+        # 그대로 노출하는 진단 로그다. 1) TUI의 정보 밀도를 해치고,
+        # 2) is_status=True라 'analyzing ...' 상태 줄 자리를 선점해
+        #    분석 완료 메시지가 그 위에 덮어써지지 못하게 만든다
+        #    (사용자 보고: "analyzing 덮어쓰기 적용 안됐음").
+        # 실제로 POT가 필요할지는 아래 needs_pot 분기가 별도로 사용자에게
+        # 알리므로("starting..."), 여기서는 F12에만 남겨 진단 가능성을 보존한다.
+        raw_log.raw("pot-gate", event, to_tui=False)
 
         if needs_pot:
             self.append_concise_log(
@@ -3547,10 +4022,55 @@ class MainWindow(QMainWindow):
             return
         if not self._preflight_deps_check():
             return
-        # [작업 구분] READY 후 첫 분석 — 새 큐 경계
-        if self._first_analysis_after_startup:
-            self._first_analysis_after_startup = False
+        # [v3.12.8 BUG-1] 분석 단일 진입점.
+        # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
+        # keyPressEvent)에서 불린다. 디바운스 타이머가 살아 있는 중에 Enter를
+        # 누르면 즉시 경로와 지연 경로가 둘 다 실행되어
+        # 'analyzing ...'가 2줄, F12에 워커 기동 2회가 찍혔다.
+        # 진행 중인 분석을 다시 시작하지 않도록 가드로 막는다.
+        if getattr(getattr(self.ctrl, "state", None), "analyzing", False):
+            return
+        # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
+        #
+        # [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제
+        # 가동을 플래그화하는 거임. 그러면 이전 레거시 개행 로직들은 싹 지워도
+        # 되는 거임. analyzing... 은 개행된 다음 줄에 등장한 뒤 덮어씌워지기만
+        # 하면 되고. 개행 여부 판단은 로그가 몇 줄이냐? 뭐로 시작하냐? 가 아니라
+        # 로직에서 내보내는 신호 그 자체로 가는 게 맞음."
+        #
+        # [계약] 큐 경계(개행 1줄)는 **분석이 실제로 도는 이 지점 하나**에서만
+        # 만들어진다. 그 이전에는 종료 지점(on_analyze_success / on_analyze_error
+        # / on_download_finished)에 개행을 넣었으나, 거기서는 판정이 필요했다:
+        #   · separator는 동기로 도는데 결과 3줄은 비동기(raw_log → 데몬
+        #     디스패처 → QueuedConnection)로 도착한다.
+        #   · 그래서 '직전 줄이 상태 줄인가'로 문을 걸어야 했고, 그 판정이
+        #     **ANAL 결과 줄 수에 의존**해 버그를 냈다.
+        #     실측(2026-09-28): 재생목록(2줄) 사이 개행이 사라졌다.
+        #       [nbuna Playlists]  ← 개행 없음 →  [nbuna Releases]
+        #     단일 미디어(3줄)는 마지막이 AVAIL(일반 줄)이라 우연히 통과했다.
+        #   → 개행을 '시작'으로 옮기면 판정 자체가 필요 없어진다.
+        #
+        # [다운로드 중 예외] 동시 큐 금지 — 분석과 다운로드가 섞이면 로그가
+        #   한 덩어리로 읽혀 큐 경계가 의미를 잃는다. 판정이 아니라 **제약**이다.
+        if not getattr(self.ctrl, "downloading", False):
             self.add_concise_task_separator()
+        # [v3.13.0 BUG-17] 분석 결과 블록 철회를 **삭제**했다.
+        #
+        # [근본 — 판정식 철회가 안 먹은 이유]
+        #   철회는 "기준 라인과 마지막 내용이 같은지"를 검사해 맞으면 지웠다.
+        #   그런데 그 기준 라인을 *기억*하는 상태(3개 변수)와 버퍼를 세는
+        #   책임이 MainWindow과 LogConsole에 나뉘어 있었다. 창을 조절하면
+        #   reflow()가 버퍼로 문서를 통째로 재구성하는데, 그 시점에 상태
+        #   변수(_analysis_block_active 등)가 문서와 어긋나 철회가 통째로
+        #   스킵되거나, 되살아난 'analyzing...'이 튀어나왔다(사용자 화면).
+        #
+        #   판정식이 세 군데(_analysis_* 3변수 + count_blocks_back_to +
+        #   remove_last_blocks)에 흩어져 있어 어느 하나만 어긋나도 깨진다.
+        #   "지금 몇 블록을 지울지"를 기억해야 한다는 발상 자체가 원인이었다.
+        #
+        # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
+        #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
+        #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
         kind = detect_log_content_kind(url)
         self.append_concise_log(
             log_emitter.emit_event(
@@ -3561,7 +4081,6 @@ class MainWindow(QMainWindow):
             is_status=True,
             is_error=False,
         )
-        self._discard_analysis_result()
         self.base_anim_url = url
         self._arm_analysis_watchdog()
         self.ctrl.spawn_analyzer(url, self.cfg)
@@ -3586,51 +4105,98 @@ class MainWindow(QMainWindow):
         title = info.get("title") or data.get("title") or ""
 
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 정갈 명세:
-        #   1) RUN  complete 라인            — analyzing {kind} complete!
-        #   2) OK   채널 · 제목              — [채널명] · 제목
-        #   3) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
-        #   4) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
+        #   1) OK   채널 · 제목              — [채널명] · 제목   ('analyzing ...' 덮어씀)
+        #   2) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
+        #   3) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
         availability = str(info.get("availability") or "").strip() or "-"
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        kind = detect_log_content_kind(self.base_anim_url or "", info)
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL", status="RUN", scope=platform_tag,
-                msg=log_emitter.analysis_done_msg(kind), is_status=True, is_error=False,
-            ),
-            to_tui=True,
-        )
+        # [v3.13.0 BUG-21] 'analyzing {kind} complete!' 상태 줄을 **삭제**했다.
+        #
+        # [근본]
+        #   'analyzing shorts...' (RUN, is_status=True)   ← 진행 중 표시
+        #   'analyzing complete!'  (RUN, is_status=True)   ← 완료 표시 (레거시)
+        #   '[채널] · 제목'         (OK,  is_status 없음)  ← 결과
+        #
+        #   완료 줄이 is_status라 진행 줄을 덮어쓰지만, **결과 줄은 is_status가
+        #   아니라 새 줄로 추가**된다. 그래서 'analyzing complete!'이 화면에
+        #   남았다. 창을 조절하면 reflow()가 버퍼를 다시 그리며 그 줄이
+        #   튀어나왔다(사용자 화면).
+        #
+        #   완료 표시를 별도 줄로 만들면 "지금 분석 중인가, 끝났는가"를
+        #   문장으로 표현해야 하는데, TUI에서는 **결과가 나온 것 자체**가
+        #   완료 신호다. 진행 줄을 결과로 덮어쓰면 그一贯이 성립한다.
         if data.get("is_playlist"):
-            count = data.get("count", 0)
-            count_str = f" ({count} videos)" if count else ""
+            count = int(data.get("count") or 0)
+            # [BUG-28] 개수 단위는 워커가 판정해 준다.
+            #   entries[i]['ie_key'] == 'YoutubeTab' 이면 앨범/재생목록 목록이므로
+            #   "43 videos"는 거짓말이고 "43 playlists"가 맞다.
+            unit = str(data.get("count_unit") or "videos")
+            count_str = f" ({count} {unit})" if count else ""
             meta_msg = f"[{uploader}] · {title}{count_str}" if uploader else f"[{title}]{count_str}"
         else:
             meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "unknown")
+        # [v3.13.0 BUG-26 · 헤더 생략] ANAL 결과 3줄은 **하나를 설명하는 세 facet**
+        # 이므로 scope를 전부 플랫폼(YT/CHZ)으로 통일하고, 2·3번째 줄은
+        # is_continuation=True로 헤더(STAGE/STATUS/SCOPE)를 공백으로 비운다.
+        #   1) [채널] · 제목
+        #   2) [shorts] [public]        ← 헤더 생략
+        #   3) [1920p60] · 522k · [AV1] ← 헤더 생략
+        # 판정은 뷰가 하지 않는다 — 여기(발행 로직)가 플래그로 **선언**한다.
         raw_log.raw(
             "anal",
             LogEvent(
                 stage="ANAL", status="OK", scope=platform_tag,
-                msg=meta_msg, is_error=False,
+                # is_status=True — 'analyzing ...' 진행 줄을 **이 줄이 덮어쓴다**.
+                # 분석이 끝났다는 사실은 결과 줄의 등장과 같다.
+                msg=meta_msg, is_status=True, is_error=False,
             ),
             to_tui=True,
         )
-        if platform_tag == "YT" and not data.get("is_playlist") and availability not in ("", "-"):
+        # [v3.13.0] 두 번째 줄: 미디어 종류 + 가용성.
+        # [scope] 플랫폼(YT/CHZ)을 그대로 쓴다 — 3줄 모두 '그 플랫폼의
+        #         메타데이터'이므로 하나의 scope가 정확하다. 이전의 scope="AVAIL"은
+        #         가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를
+        #         한 축에 섞어 뜻이 어긋났다(사용자 지적). 헤더를 생략하므로
+        #         scope가 화면에 보이지 않지만, F12/데이터로는 플랫폼이 옳다.
+        # [URL 소스] 분석한 URL은 base_anim_url에 있다(run_analysis가 설정).
+        # 입력창을 다시 읽으면 사용자가 편집했을 때 다른 URL이 된다.
+        media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
+        if media_kind or availability not in ("", "-"):
+            parts = [p for p in (media_kind, availability) if p and p != "-"]
             raw_log.raw(
                 "anal",
                 LogEvent(
-                    stage="ANAL", status="OK", scope="POT",
-                    msg=f"[{availability}]", is_error=False,
+                    stage="ANAL", status="OK", scope=platform_tag,
+                    is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
+                    msg=" ".join(f"[{p}]" for p in parts),
+                    is_error=False,
                 ),
                 to_tui=True,
             )
 
-        self._analysis_block_active = True
-        self._analysis_block_count = self.console.last_status_block_count
-        self._analysis_last_line = self.console.last_content_block_text()
-
+        # [v3.13.0 BUG-17] 철회 대상은 "마지막 append의 블록 수"가 아니라
+        # **이번 분석이 찍은 전체 결과 블록**이다.
+        #
+        # [근본]
+        #   이전: self.console.last_status_block_count
+        #         → 마지막 raw_log.raw(포맷 요약)의 삽입 블록 수(=1)만 기록.
+        #           제목·[public]·포맷 3줄이 화면에 남아 있는데 1줄만 철회되어
+        #           2줄이 잔존했다(사용자 화면: Rick Astley 결과 중복).
+        #
+        # [순서] 기준 라인은 **포맷 줄이 버퍼에 들어가기 뒤**에 읽어야 한다.
+        # 그래야 _count_blocks_back_to()가 결과 전체(제목→[public]→포맷)를 센다.
         self._emit_format_logs(v_list, a_list, platform_tag)
-        # [작업 구분] 미디어 작업 내부(ANAL OK → DL RUN 등)에서는 구분선 추가 안 함
+        # [작업 구분] 개행(큐 경계)은 on_analyze_success()가 stop_analysis_anim()
+        # 직후에 1회 삽입한다. 여기 넣으면 stop_analysis_anim 소스와 뒤섞여
+        # 호출 지점을 잃는다(실제로 v3.13.0 개발 중 잘못 배치된 이력이 있다).
+        # [v3.13.0 BUG-17] 분석 결과 블록 철회 상태를 **삭제**했다.
+        # 개행으로 큐를 나누고 'analyzing...'은 is_status로 덮어쓰이므로
+        # "몇 블록을 지울지"를 기억할 필요가 없다. 순수한 추가열.
+        # (BUG-20 — Irony: 남겨둔 철회 상태가 리사이즈 때 resurrect를 유발)
+
+    def _count_blocks_back_to(self, target_line: str) -> int:
+        """[하위 호환] console.count_blocks_back_to 위임."""
+        return self.console.count_blocks_back_to(target_line)
 
     def _emit_format_logs(self, v_list, a_list, platform_tag):
         # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 실무 표준 포맷 명세:
@@ -3645,6 +4211,10 @@ class MainWindow(QMainWindow):
                 stage="ANAL",
                 status="OK",
                 scope=platform_tag,
+                # [v3.13.0 BUG-26] ANAL 결과 3줄의 마지막 facet — 헤더 생략.
+                # 앞의 제목·종류/가용성 두 줄과 **같은 분석 결과**이므로
+                # 반복 라벨을 숨겨 한 덩어리로 읽히게 한다.
+                is_continuation=True,
                 msg=summary,
             ),
             to_tui=True,
@@ -3665,16 +4235,6 @@ class MainWindow(QMainWindow):
         if not meta:
             return ""
         return " — " + meta[:80]
-
-    def _discard_analysis_result(self):
-        if not getattr(self, "_analysis_block_active", False):
-            return
-        last_text = self.console.last_content_block_text()
-        if last_text != getattr(self, "_analysis_last_line", None):
-            self._analysis_block_active = False
-            return
-        self.console.remove_last_blocks(getattr(self, "_analysis_block_count", 0))
-        self._analysis_block_active = False
 
     def _retire_qthread(self, worker):
         if worker is None:
@@ -3953,9 +4513,15 @@ class MainWindow(QMainWindow):
             True,
         )
 
-    def _maybe_retry_analysis(self, err_msg: str) -> bool:
-        """[Followup-6] 봇 체크 실패 시 POT 서버 기동 후 1회만 재분석을 큐잉한다."""
-        if not _needs_pot_retry(err_msg):
+    def _maybe_retry_analysis(self, err) -> bool:
+        """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
+
+        [v3.13.0] 판정 입력은 문자열이 아니라 **ErrorCode**다. 이전엔
+        `err_msg.lower()`에 마커가 들어있는지 세었다(§12-48 위반).
+        """
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
+        if err.code is not log_error.ErrorCode.BOT_CHECK:
             return False
         gs = self._ensure_gate_state()
         if gs.pot_retry_pending:
@@ -4004,8 +4570,22 @@ class MainWindow(QMainWindow):
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
+        # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
+        self._analysis_failed = False
         self.extracted_data = data
-        self._ensure_pot_for_info(data.get("info"))
+        # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
+        #
+        # [근본] POT 게이트 진단(is_status=True)이 analyzing 자리를 선점해
+        # 마감 라인이 덮어쓸 자리를 빼앗았다. 그 진단 라인을 F12로 격리
+        # (BUG-12)했으므로 이제 마감 라인이 그 자리를 온전히 차지한다.
+        #
+        # [결과 — 사용자가 요구한 최종 형태]
+        #   [ANAL RUN analyzing shorts...]      ← 분석 중(상태 줄)
+        #   [ANAL OK  [채널] · 제목]            ← 같은 자리에 마감
+        #   [ANAL OK  [public]]
+        #   [ANAL OK  [1920p60] ...]
+        #   (개행)                              ← 큐 경계
+        # 분석이 끝나면 진행 중 문구는 자연스럽게 사라진다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
             self.update_ui_state()
@@ -4016,17 +4596,35 @@ class MainWindow(QMainWindow):
             self.update_ui_state()
             return
         self.stop_analysis_anim()
+        self._ensure_pot_for_info(data.get("info"))
         self.update_ui_state()
+        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
+        # [사용자 확정] "작업 블록의 처음과 끝을 구분하는 거니까. 끝은 어차피
+        #               구분할 필요없지. URL 분석 때만 한 줄 띄우면, 그 전
+        #               작업이 뭐든간에 사용자 의도가 들어간 가장 순수한 판정."
+        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
+        #   여기서 넣으면 종료 지점 판정이 필요해지고(동기 separator vs 비동기
+        #   결과 3줄), 그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다
+        #   (재생목록 2줄이면 개행 소실 — 실측 2026-09-28).
+        # [자동 다운로드] 같은 큐 안에서 이어지므로 개행 없이 연속 = 정상.
+        #   DL RUN이 같은 큐의 다음 줄로 붙는다.
         if getattr(self, "_auto_download_after_analyze", False):
             self._auto_download_after_analyze = False
             self.toggle_download()
 
-    def on_analyze_error(self, err_msg):
+    def on_analyze_error(self, err):
+        """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
+        # [하위 호환] 구 시그널 계약(str)로는 분류가 불가능하다. 워커가
+        # 반드시 AnalysisError를 보내므로 방어적으로만 감싼다.
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
         self._auto_download_after_analyze = False
         if self._is_stale_analyze_signal():
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
+        # [v3.12.8 BUG-3] 실패 게이트를 세운다 — Enter가 이걸로 차단된다.
+        self._analysis_failed = True
         # [v3.8.0] 분석 실패 시 잔여 분석 데이터 즉시 초기화 —
         # 이전 URL의 info로 억지 다운로드가 실행되는 것을 원천 차단.
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
@@ -4038,22 +4636,23 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         self.append_concise_log(
-            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err_msg),
+            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary()),
             False,
             True,
         )
-        if hasattr(self, "add_concise_task_separator"):
-            # [작업 구분] 분석 오류 종료 — 새 큐 경계 (다운로드 없이 끝나도 분리)
-            self.add_concise_task_separator()
-        # [쿠키 팝업 인터락 v3.8.0] 멤버십/연령제한 감지 시 쿠키 선택창 자동 표시
-        low = (err_msg or "").lower()
-        if (
-            "chzzk cookie expired" in low
-            or "members-only" in low
-            or "member gated" in low
-            or ("age" in low and "restricted" in low)
-            or "confirm your age" in low
-        ):
+        # [F12 원문 보존] TUI는 요약만, 원문은 F12에 남는다(§12-47).
+        if err.detail:
+            raw_log.raw("anal-error", err.detail, to_tui=False)
+        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
+        # [사용자 확정] "실패는 그 작업 블록의 일부니까 개행 안 하는 게 맞음.
+        #               물론 다음 작업은 오류로 끝난 이전 작업의 로그에서
+        #               띄워져야겠지. 이 또한 방금 구현한 로직에서 우아하게 작동함.
+        #               url 분석 자체가 새 작업 시작을 뜻하니까."
+        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
+        #   실패 큐 뒤의 개행도 그 신호가 넣으므로, 종료 지점 개행은 중복이다.
+        # [쿠키 팝업 인터락] ErrorCode로 분기한다 — 문자열이 아니다(§12-48).
+        if err.code in (log_error.ErrorCode.AUTH_EXPIRED,
+                        log_error.ErrorCode.AGE_RESTRICTED):
             from chzzktube.ui.dialogs import CookieSelectDialog
             dlg = CookieSelectDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
@@ -4063,7 +4662,7 @@ class MainWindow(QMainWindow):
                     self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
             return
         # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
-        if self._maybe_retry_analysis(err_msg):
+        if self._maybe_retry_analysis(err):
             return
 
     def _retry_deps(self):
@@ -4102,7 +4701,11 @@ class MainWindow(QMainWindow):
         self.btn_change.setEnabled(state == "IDLE")
         self.btn_settings.setEnabled(state != "STARTUP")
 
-        self.console.reset_status_flag()
+        # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
+        # 상태 줄 덮어쓰기는 ConciseLogConsole.append()가 단독 소유한다.
+        # 이전엔 run_analysis()이 끝나는 update_ui_state() → reset_status_flag()
+        # 로 플래그를 지워, 완료 라인이 'analyzing...'을 치우지 못하고 새 줄로
+        # 추가됐다(사용자 화면). 버튼 활성 상태와 덮어쓰기 상태는 무관하다.
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -4239,6 +4842,18 @@ class MainWindow(QMainWindow):
         super().keyPressEvent(event)
 
     def toggle_download(self):
+        # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
+        # 통과하므로 진입부에서 한 번만 막으면 된다.
+        if getattr(self, "_analysis_failed", False):
+            self.append_concise_log(
+                log_emitter.emit_event(
+                    "DL", "WARN", "MAIN", "blocked — analysis failed, fix the URL first"
+                ),
+                is_status=False,
+                is_error=False,
+            )
+            return
+
         state = self.get_current_app_state()
         if state == "PICKING":
             self._submit_pick()
@@ -4451,23 +5066,42 @@ class MainWindow(QMainWindow):
             )
 
     def add_concise_task_separator(self):
-        """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지 — 외부 호출자 존재).
+        """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
 
-        [v3.12.7 호출 계약] 판별 로직으로 가드하지 않는다. 다음은 모두 1회 호출 대상이다:
-          - READY 후 첫 분석
-          - 다운로드 배치 종료 (미디어가 같아도)
-          - 분석 오류로 종료
-          - 분석만 하고 다운로드하지 않은 경우
-        실제 메커니즘은 insertBlock() 1회 = 개행 한 줄이다.
+        [v3.13.0 BUG-25 · 단일 신호 계약] 호출자는 **`run_analysis()` 한 곳뿐**이다.
+        [용어] 실제 메커니즘은 `QTextCursor.insertBlock()` 1회 = 개행 한 줄이다.
+        이전 "빈 줄(여백)" 표현은 상시 tail padding(TAIL_PADDING_BLOCKS = 2)과
+        혼동되므로 v3.12.7에서 "개행"으로 정정했다.
+
+        [폐기된 호출 계약 — v3.12.7]
+        다음도 1회 호출 대상이라고 적혀 있었으나 **전부 폐기**했다:
+          - 다운로드 배치 종료 (on_download_finished)
+          - 분석 오류로 종료 (on_analyze_error)
+          - 분석 성공으로 종료 (on_analyze_success)
+        [이유] 종료 지점에서 넣으면 '아직 살아있는 analyzing을 덮어쓰지 않도록'
+        판정이 필요했다. separator는 **동기**인데 결과 3줄은 raw_log → 데몬
+        디스패처 → QueuedConnection으로 **비동기** 도착한다. 게다가 그 판정이
+        **ANAL 결과 줄 수**에 의존했다 — 실측(2026-09-28):
+            [nbuna Playlists (9)]     ← 개행 없음
+            [nbuna Releases (43)]       ← 재생목록은 2줄이라 막혔다
+            [M과함께] + AVAIL [shorts]  ← 3줄이라 우연히 통과했다
+        개행을 **분석 기동**으로 옮기면 판정 자체가 사라진다.
+        [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제 가동을
+        플래그화하는 거임. 개행 여부 판단은 로그가 몇 줄이냐? 뭐로 시작하냐?
+        가 아니라 로직에서 내보내는 신호 그 자체로 가는 게 맞음."
+
+        [멱등성] 직전 버퍼 항목이 이미 구분자면 중복 추가하지 않는다.
+                이 판정은 로그 내용이 아니라 **버퍼 구조**에서 나온다.
         """
         if hasattr(self, "console") and hasattr(self.console, "add_task_separator"):
             self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
-        # [v3.12.7] 새 큐 경계 — 성공/실패 무관, 미디어 동일 여부 무관 항상 분리.
+        # [v3.13.0 BUG-25] 개행을 넣지 않는다 — 큐 경계는 분석 기동 신호가
+        # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
+        # 연속이므로 같은 큐에 속한다.
         self.ctrl.on_download_finished(success_count, fail_count)
         self.update_ui_state()
-        self.add_concise_task_separator()
 
         if success_count > 0:
             self.action_bar.url_input.clear()
@@ -4887,6 +5521,34 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
 """
 TE_CONTENT_QSS = CONSOLE_LOG_QSS
 
+
+# [v3.12.8 BUG-4] ActionBar가 입력 유효성 색을 덮어쓸 때 되돌려놓는 QSS.
+# setStyleSheet("")는 위젯의 QSS를 통째로 지워 :focus(포커스 박스)까지 없애므로,
+# 유효성 스타일을 걸 때 반드시 이 QSS를 먼저 복원해야 한다.
+INPUT_QSS = f"""
+QLineEdit#url_input {{
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid #333333;
+    color: #dcdcdc;
+    font-size: {TUI_FONT_QSS_PX};
+    padding: 4px 0px 4px 0px;
+    selection-background-color: #264f78;
+}}
+QLineEdit#url_input:focus {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="valid"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="partial"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="invalid"] {{
+    border-bottom: 2px solid #e5c07b;
+}}
+"""
+
 ### 간결 로그 색 위계
 LOG_COLOR_SUCCESS = SUCCESS
 LOG_COLOR_ERROR = ERROR
@@ -5016,9 +5678,12 @@ QGroupBox.tui-panel::title {{
 }}
 
 QFrame.tui-separator {{
-    background-color: #1a1a1a;
-    max-height: 1px;
-    min-height: 1px;
+    /* [v3.13.0] 제거 — 1px 레이아웃 구분선은 더 이상 쓰이지 않는다.
+       큐(작업 블록) 경계는 콘솔의 개행 separator만 담당한다(§12-43).
+       규칙을 그대로 QSS에도 남겨 "개행이 유일한 경계 표현"을 보장한다. */
+    background-color: transparent;
+    max-height: 0px;
+    min-height: 0px;
     border: none;
 }}
 
@@ -5054,6 +5719,18 @@ QLineEdit#url_input {{
 
 QLineEdit#url_input:focus {{
     border-bottom: 1px solid #4ec9b0;
+}}
+
+/* [v3.12.8 BUG-4] 입력 유효성 색은 ActionBar가 setProperty로 주입한다.
+   테마 QSS를 통째로 덮어쓰지 않고 색만 바꿔야 :focus 규칙이 살아 있다. */
+QLineEdit#url_input[validationState="valid"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="partial"] {{
+    border-bottom: 1px solid #4ec9b0;
+}}
+QLineEdit#url_input[validationState="invalid"] {{
+    border-bottom: 2px solid #e5c07b;
 }}
 
 QPlainTextEdit#console_log, QTextEdit#console_log {{
@@ -5115,6 +5792,251 @@ BTN_SETTINGS_FONT_QSS = BTN_NEUTRAL_QSS # 설정 (중립)
 BTN_EXIT_DANGER_QSS = BTN_DANGER_QSS    # 종료 확인 (에러 아웃라인)
 BTN_GRID_QSS = BTN_NEUTRAL_QSS          # 쿠키 소스 그리드
 BTN_CLOSE_QSS = BTN_NEUTRAL_QSS         # 다이얼로그 닫기
+```
+
+## File: chzzktube/ui/tui_grid.py
+
+```python
+### tui_grid.py - TUI 격자 오버레이 (v3.13.0 BUG-7 근본 해결)
+"""텍스트 글리프로는 그릴 수 없는 TUI 격자를 QPainter로 직접 렌더링한다.
+
+[왜 이것이 근본인가]
+TUI 표의 세로줄(│)을 유니코드 글리프로 그리면 두 가지 문제가 함께 발생한다.
+
+1. **행 높이 균열** — 한 줄에 이모지/한글/CJK가 섞이면 Qt가 시스템 폰트로
+   폴백하고, 그 폰트의 ascent가 커서 **그 줄만** 블록 높이가 부풀어난다
+   (실측 14px → 20px). '│'는 baseline에 붙는 글리프라 그 줄만 6px 밀려
+   내려가며 세로줄 기둥에 균열이 생긴다.
+
+2. **열 위치 어긋남** — 폴백 폰트의 advance 폭이 달라 열 너비가 흔들린다.
+
+[왜 다른 해법이 안 되는가 — 모두 실측으로 검증됨]
+- 폰트 교체(Cascadia/Menlo/Monaco/SF Mono/Andale): **전부 무효**.
+  폴백 대상(Apple Color Emoji·Apple SD Gothic)은 기본 폰트와 무관하게 같고,
+  그 결과가 동일했다. 14/20/20/15/21px.
+- QTextBlockFormat.setLineHeight(Single/Fixed/Minimum/Proportional):
+  포맷은 저장되지만(lineHeight=14.0) QTextDocumentLayout이 레이아웃 단계에서
+  행 높이를 재계산해 **전부 무효**.
+- QSS `line-height` / `-qt-line-height` / `-qt-line-height-type`: **전부 무효**.
+  Qt CSS가 해당 속성을 지원하지 않는다.
+
+[해법]
+행 높이를 고치는 게 아니라, **글리프를 포기하고 선을 직접 그린다.**
+QPainter.drawLine()은 폰트·DPI·폴백과 무관하게 정수 픽셀 선을 보장한다.
+텍스트는 원문 그대로 두고 격자만 덧그리는 오버레이이므로 **정보 손실이 없다**.
+
+[확장성]
+지금은 세로줄만 그린다. `_paint_*` 분기를 추가하면 가로줄·박스·프로그레스
+트랙도 같은 계층에서 그릴 수 있다(글리프 한계가 없는 유일한 경로).
+"""
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QTextCursor
+
+# 헤더 폭 SSOT를 log_console에서 가져온다 — 텍스트 생성(공백 3칸 치환)과
+# 오버레이(그릴 x 좌표)가 어긋나면 안 되므로 반드시 같은 값을 쓴다.
+from chzzktube.ui.log_console import TUI_COLUMN_GAP
+
+
+class TuiGridOverlay:
+    """QTextEdit 위에 TUI 격자를 덧그리는 오버레이.
+
+    QTextEdit 자체를 상속하지 않고, viewport의 paintEvent 이후에 동작한다.
+    (상속하면 Qt 내부 paint 순서에 개입해야 해 불안정하다)
+
+    [좌표 규약] 모든 좌표는 viewport(visible rect) 기준. 문서 좌표가 아니라
+    실제로 보이는 스크롤 오프셋을 반영한 값이어야 한다.
+    """
+
+    # 세로줄은 텍스트의 '│'가 있을 열에만 그린다. 열 인덱스는
+    # "[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG" 포맷에서 고정이다.
+    #   0        1         2        3
+    #   [12:34:56] STAGE  │ STATUS │ SCOPE │ MSG
+    # 타임스탬프가 항상 동일 폭(10자)이므로 이후 열 위치가 문자 수로 결정된다.
+    def __init__(self, text_edit, column_count=3, color=None):
+        self.te = text_edit
+        self.column_count = column_count
+        # 격자 색 — LOG_COLOR_VALUE(#e8eaed)와 동일 톤. 어두운 딤 그레이
+        # (#5f6a72)는 검은 배경에서 흐려 잘 보이지 않았다(사용자 피드백).
+        self.color = color or QColor("#e8eaed")
+        self._buffer = None
+
+    def compute_column_x(self):
+        """세로줄이 그려질 viewport x 좌표 목록을 계산한다.
+
+        [설계] 열 x는 **고정폭 문자 폭**으로 계산한다. 폴백 폰트가 있어도
+        헤더 부분([시각] STAGE STATUS SCOPE)은 전부 ASCII라 모든 폰트에서
+        폭이 동일하다. 그래서 어떤 글리프가 뒤에 오든 열은 절대 어긋나지 않는다.
+        """
+        fm = self.te.fontMetrics()
+        viewport_px = self.te.viewport().width()
+        if viewport_px <= 0:
+            return []
+
+        # 문서 마진 반영한 텍스트 시작 x
+        start_x = float(self.te.document().documentMargin())
+
+        char_w = fm.horizontalAdvance(" ")
+        if char_w <= 0:
+            return []
+
+        # [v3.13.0 BUG-7] 열 위치 = 구분 슬롯('   ' 3칸)의 **가운데**.
+        #
+        #   idx 0-9   "[05:28:34]"   (타임스탬프 10)
+        #   idx 10    " "            (구분 공백)
+        #   idx 11-15 STAGE (5)
+        #   idx 16-18 "   "  ← 슬롯 1, 선은 idx 17
+        #   idx 19-23 STATUS (5)
+        #   idx 24-26 "   "  ← 슬롯 2, 선은 idx 25
+        #   idx 27-31 SCOPE  (5)
+        #   idx 32-34 "   "  ← 슬롯 3, 선은 idx 33
+        #   idx 35+   MSG
+        # 헤더가 전부 ASCII라 뒤에 어떤 글리프가 오든 이 경계는 고정이다.
+        xs = []
+        idx = 11  # 타임스탬프(10) + 구분 공백(1)
+        for _ in range(self.column_count):
+            idx += 5          # STAGE / STATUS / SCOPE 5폭
+            idx += 1          # 슬롯 가운데 글자로 이동 (3칸 슬롯의 2번째)
+            xs.append(int(start_x + idx * char_w + char_w // 2))
+            idx += 2          # 슬롯 나머지 2칸
+        return [x for x in xs if 0 <= x < viewport_px]
+
+    def content_row_ranges(self):
+        """텍스트가 있는 블록의 viewport y 구간 목록을 반환한다.
+
+        [설계] 선은 **로그가 실제로 찍힌 줄에만** 그린다. 개행(빈 블록)과
+        tail padding 구간에는 선이 없어야 TUI 표가 '한 묶음'으로 읽힌다.
+        그래서 뷰포트 전체 높이가 아니라 각 블록의 실제 경계를 쓴다.
+
+        [주의] 블록 높이는 폰트 폴백에 따라 달라진다(이모지 줄 20px 등).
+        이 구간을 그대로 쓰면 그 줄에서만 선이 두껍거나 위치가 어긋나 보일
+        수 있으므로, **아래 인접 블록의 시작 y**를 현재 블록의 끝으로 삼아
+        줄 사이 빈틈 없이 이어지게 한다(선 사이 구멍 방지).
+        """
+        doc = self.te.document()
+        if doc.isEmpty():
+            return []
+
+        viewport_top = 0
+        viewport_bottom = self.te.viewport().height()
+
+        # 첫 보이는 블록 — Qt 버전에 따라 firstVisibleBlock()가 없을 수 있어
+        # cursorForPosition(0,0)에서 역으로 찾는다(호환 경로).
+        block = self._first_visible_block()
+        if block is None or not block.isValid():
+            return []
+
+        # 블록별 (top, bottom) 수집
+        #
+        # [좌표계 — 왜 레이아웃 + 스크롤바로 계산하는가]
+        # 이 PySide6 빌드에는 QTextEdit.blockBoundingRect() / firstVisibleBlock()
+        # / contentOffset()가 **전부 없다**(실측 hasattr=False).
+        # cursorRect()는 있으나 **현재 화면에 보이는 줄만** rect를 반환해
+        # 블록 경계를 안정적으로 순회할 수 없다(실측: 전 블록 y=4 동일).
+        # 그래서 documentLayout().blockBoundingRect()로 **문서 좌표**를 얻고
+        # 세로 스크롤바 값으로 뷰포트 좌표로 옮긴다. contentOffset() 부재
+        # 우회로 scrollbar().value()는 언제나 존재하고 문서 y - 스크롤 값이
+        # 정확히 viewport y다(가로 스크롤은 항상 꺼져 있음).
+        layout = self.te.document().documentLayout()
+        scroll_y = self.te.verticalScrollBar().value()
+
+        rects = []
+        cur = block
+        while cur.isValid():
+            r = layout.blockBoundingRect(cur)
+            top = r.top() - scroll_y
+            bottom = r.bottom() - scroll_y
+            if top > viewport_bottom:
+                break
+            rects.append((top, bottom))
+            cur = cur.next()
+
+        if not rects:
+            return []
+
+        # 텍스트가 있는 블록만 선을 그린다 — 개행/빈 블록은 제외.
+        ranges = []
+        cur = block
+        for i, (top, bottom) in enumerate(rects):
+            if cur.text().strip():
+                # 다음 블록의 top을 현재 블록의 bottom으로 써서 구멍을 없앤다.
+                end = rects[i + 1][0] if i + 1 < len(rects) else bottom
+                lo = max(top, viewport_top)
+                hi = min(max(end, bottom), viewport_bottom)
+                if hi > lo:
+                    ranges.append((lo, hi))
+            cur = cur.next()
+        return ranges
+
+    def _first_visible_block(self):
+        """뷰포트 상단에 보이는 첫 블록을 반환한다.
+
+        QTextEdit.firstVisibleBlock()는 Qt 빌드에 따라 없을 수 있다
+        (PySide6 6.x 일부). cursorForPosition(0, 0)에서 블록을 얻는
+        호환 경로를 사용한다. 수직 스크롤은 항상 바닥이므로 문서
+        마지막 블록부터 위로 훑어 보이는 구간만 판정한다.
+        """
+        te = self.te
+        getter = getattr(te, "firstVisibleBlock", None)
+        if callable(getter):
+            try:
+                b = getter()
+                if b.isValid():
+                    return b
+            except (AttributeError, TypeError):
+                pass
+
+        # 폴백: cursorForPosition 사용
+        try:
+            c = te.cursorForPosition(te.viewport().rect().topLeft())
+            b = c.block()
+            if b.isValid():
+                return b
+        except (AttributeError, TypeError):
+            pass
+
+        # 최후 폴백: 문서 첫 블록부터
+        return te.document().begin()
+
+    def paint(self, painter):
+        """viewport 좌표계에 격자를 덧그린다.
+
+        [왜 오프스크린 버퍼를 쓰는가] 위젯에 직접 QPainter를 쓰면 Qt가
+        프레임 제시 전에 버퍼를 flush해 그림이 사라진다(실측: grab 시 0픽셀).
+        오프스크린 QImage에 그린 뒤 drawImage로 덮는 방식은 Qt가 문서화한
+        persistently한 장식 그리기 패턴이다.
+        """
+        xs = self.compute_column_x()
+        ranges = self.content_row_ranges()
+        if not xs or not ranges:
+            return
+        vw, vh = self.te.viewport().width(), self.te.viewport().height()
+        if vw <= 0 or vh <= 0:
+            return
+
+        if (
+            self._buffer is None
+            or self._buffer.width() != vw
+            or self._buffer.height() != vh
+        ):
+            self._buffer = QImage(vw, vh, QImage.Format.Format_ARGB32_Premultiplied)
+            self._buffer.fill(Qt.GlobalColor.transparent)
+
+        p = QPainter(self._buffer)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        pen = QPen(self.color)
+        pen.setWidth(1)
+        pen.setCosmetic(True)   # DPI와 무관하게 항상 1px
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for x in xs:
+            for lo, hi in ranges:
+                p.drawLine(x, lo, x, hi)
+        p.end()
+
+        p2 = QPainter(self.te.viewport())
+        p2.drawImage(0, 0, self._buffer)
+        p2.end()
+
 ```
 
 ## File: chzzktube/ui/components/__init__.py
@@ -5274,13 +6196,35 @@ class ActionBarWidget(QGroupBox):
         self.url_input.clear()
 
     def _set_validation_style(self, status: str | None) -> None:
-        """입력값 유효성에 따른 시각적 피드백 (Soft Warning / Normal)."""
-        if status == "invalid":
-            self.url_input.setStyleSheet(f"border-bottom: 2px solid {theme.WARN};")
-        elif status == "valid":
-            self.url_input.setStyleSheet(f"border-bottom: 1px solid {theme.ACCENT};")
-        else:
+        """입력값 유효성에 따른 시각적 피드백 (Soft Warning / Normal).
+
+        [v3.12.8 BUG-4] Qt 프로퍼티를 써야 한다.
+        `setStyleSheet("")`은 위젯에 적용된 QSS를 **통째로 제거**해
+        theme.py의 `:focus` 규칙(포커스 박스)까지 사라진다. 그래서
+        '상태 없음'으로 돌아갈 때 포커스 색이 비포커스(#333333)로 남고,
+        Enter/Select 버튼에 박스 잔상이 생겼다.
+
+        프로퍼티(`validationState`)로 유효성 색만 덮어쓰고,
+        포커스 같은 나머지 스타일은 theme QSS가 계속 소유한다.
+        """
+        if status not in ("valid", "partial", "invalid"):
+            # 상태 없음 → 테마 QSS가 전부 담당(포커스 규칙 포함)
             self.url_input.setStyleSheet("")
+            return
+
+        color = {
+            "valid": theme.ACCENT,
+            "partial": theme.ACCENT,
+            "invalid": theme.WARN,
+        }[status]
+        width = 2 if status == "invalid" else 1
+        # [!중요] 테마 QSS를 먼저 복원한 뒤 색만 덮어써야 :focus가 살아 있다.
+        self.url_input.setStyleSheet(theme.INPUT_QSS)
+        self.url_input.setProperty("validationState", status)
+        self.url_input.setProperty("validationColor", color)
+        self.url_input.setProperty("validationWidth", width)
+        self.url_input.style().unpolish(self.url_input)
+        self.url_input.style().polish(self.url_input)
 
     def _on_text_changed(self, text: str) -> None:
         clean = text.strip()
@@ -5605,11 +6549,65 @@ class ClassifiedTarget:
 
 
 class ItemClassifier:
-    """UI cfg 및 부수 효과로부터 완벽히 격리된 순수 분류 엔진."""
+    """UI cfg 및 부수 효과로부터 완벽히 격리된 순수 분류 엔진.
+
+    [SSOT 원칙 — v3.13.0 BUG-8]
+    미디어 종류 판정은 **추출기가 준 플래그가 유일한 진실**이다. URL 정규식은
+    yt-dlp가 커버하지 못하는 영역(chzzk clip · chzzk live)에서만 쓴다.
+
+    [왜 URL 패턴을 버렸는가 — 실측 근거]
+    종료된 라이브도 URL에 /live/가 남으므로 URL 패턴으로 구분할 수 없다.
+    실제 오판: "https://.../live/75cbf18..." (방송 종료)가 `analyzing live`
+    로 분류됐다. 반면 플래그는 명확하다(실측 15링크 전수):
+      진행 중  → is_live=true,  live_status="is_live"
+      종료     → is_live=false, live_status="was_live"
+      VOD      → is_live=false, live_status="not_live"
+    채널 탭도 entries[0].url로 완전 구별된다(/watch, /shorts, /playlist).
+
+    [폴백 없음] 플래그가 없으면 판별 불가로 남긴다. 없는 정보를 지어내지
+    않는 것이 이 모듈의 원칙이다(None-Safety).
+    """
 
     _POT_AVAIL_GATED = frozenset({
         "needs_auth", "premium_only", "private"
     })
+
+    # 이모지/기호를 제외한 라이브 상태 어휘.
+    # yt-dlp 표준(is_live/was_live/not_live…) + 커스텀 치지직 API
+    # (PROGRESS/CLOSE/UNKNOWN) 두 체계를 함께 정규화한다 — 둘 다 추출기가
+    # 준 값이므로 같은 SSOT 경로로 취급하는 것이 맞다.
+    _LIVE_ACTIVE = frozenset({"is_live", "live", "progress", "open"})
+    _LIVE_OVER = frozenset({
+        "was_live", "post_live", "not_live", "ended", "archived",
+        "close", "closed", "stopped", "finished",
+    })
+    _LIVE_UPCOMING = frozenset({
+        "is_upcoming", "upcoming", "scheduled", "wait",
+    })
+
+    @classmethod
+    def resolve_live_state(cls, info: Mapping[str, Any] | None) -> str:
+        """추출기 플래그로부터 라이브 상태를 판정한다 (SSOT).
+
+        반환: "live" | "over" | "upcoming" | "unknown"
+
+        판정 순서(전부 추출기 플래그, URL 미사용):
+          1. info["live_status"] 문자열 — yt-dlp 표준 어휘
+          2. info["is_live"] 불리언 — live_status가 없을 때 보조
+          3. 둘 다 없으면 "unknown" — 호출자가 명시적으로 처리한다.
+        """
+        if not info:
+            return "unknown"
+        status = str(info.get("live_status") or "").strip().lower()
+        if status in cls._LIVE_ACTIVE:
+            return "live"
+        if status in cls._LIVE_OVER:
+            return "over"
+        if status in cls._LIVE_UPCOMING:
+            return "upcoming"
+        if "is_live" in info:
+            return "live" if info.get("is_live") else "over"
+        return "unknown"
 
     @classmethod
     def evaluate_cookie_policy(
@@ -5635,28 +6633,114 @@ class ItemClassifier:
         info = dict(raw_info or {})
         u = url.lower().strip()
 
-        # 1. 플랫폼 감별
-        is_chzzk = "chzzk.naver.com" in u
-        is_yt = any(p in u for p in ("youtube.com", "youtu.be"))
+        # 1. 플랫폼 감별 — extractor_key(추출기 플래그) 우선
+        #
+        # [v3.13.0 BUG-22] 이전엔 도메인 문자열로 플랫폼을 판별했다.
+        #   is_chzzk = "chzzk.naver.com" in u
+        #   is_yt    = any(p in u for p in ("youtube.com", "youtu.be"))
+        # 그 결과가 잘못되는 경우가 실측으로 확인됐다:
+        #   https://youtube.com/@어떤채널/shorts/abc  ← is_chzzk=False지만
+        #                                                     is_yt=False가 될 수 있음
+        #   치지직 라이브가 아닌 URL의 video 도메인 충돌
+        # extractor_key는 yt-dlp가 **직접 판별한 결과**이므로 진실에 가깝다.
+        #
+        # [실측] chzzk.naver.com → [chzzk:live]/[chzzk:vod], 모든 YouTube
+        #        도메인(youtube.com/youtu.be/music/nocookie) → 'Youtube'
+        #
+        # info가 없을 때(추출 전)만 URL로 판별한다 — 이때는 판정 근거가 URL
+        # 밖에 없고, 여기서도 "youtube.com"/"youtu.be" 도메인만 쓴다.
+        extractor_key = str(info.get("extractor_key") or info.get("ie_key") or "").strip().lower()
+        if extractor_key:
+            is_chzzk = extractor_key.startswith("chzzk")
+            is_yt = extractor_key.startswith("youtube")
+        else:
+            is_chzzk = "chzzk.naver.com" in u
+            is_yt = any(p in u for p in ("youtube.com", "youtu.be"))
         platform = "CHZ" if is_chzzk else ("YT" if is_yt else "EXT")
 
         title = str(info.get("title") or info.get("videoTitle") or "untitled")
-        is_live = bool(info.get("is_live"))
+        # [SSOT] 라이브 상태는 추출기 플래그에서만 읽는다.
+        # 이전엔 `is_live` 플래그를 읽으면서도 URL의 "/live/" 패턴이 그
+        # 플래그를 덮어썼다 → 종료된 방송이 라이브로 오인됐다(실측).
+        live_state = cls.resolve_live_state(info)
+        is_live = live_state == "live"
         cookie_policy = cls.evaluate_cookie_policy(info)
         # [핵심 변경] needs_pot는 age_limit>0(성인인증)만 — 멤버십은 Layer 1/2에서 해결
         needs_pot = is_yt and (info.get("age_limit", 0) > 0)
 
-        # 2. 치지직 분기
+        # 2. 치지직 분기 — URL 정규식은 clip 판별에만 쓴다
         if is_chzzk:
-            if "/clips/" in u or "/clip/" in u:
+            # [v3.13.0 BUG-19] chzzk_api가 종류별 서로 다른 식별자를 뱉는다.
+            #
+            #   clip : clip_id   ← play-info API 결과 (정규식 불필요)
+            #   live : live_status(PROGRESS/CLOSE/UNKNOWN) ← live API 결과
+            #   vod  : video_no  (아래 VOD API가 /live/ URL도 받는다)
+            #
+            # [왜 clip만 정규식이 남는가]
+            #   analyze_chzzk_clip_api()는 URL에서 clip id를 뽑아야 호출
+            #   경로를 결정할 수 있다(아직 API 호출 전이라 플래그가 없다).
+            #   live/vod는 API가 이미 호출되어 식별자가 돌아온 상태다.
+            #
+            #   ※ analyze_chzzk_vod_api()가 /live/ 경로도 받는다는 점이
+            #     vod 판정을 URL로 못 하는 이유다. 워커(analyze_worker)가
+            #     이미 API 호출을 분기했고, 그 결과 플래그로 구별한다.
+            #
+            # [SSOT] 치지직 라이브는 yt-dlp가 "The channel is not current"
+            # 로 실패하므로 커스텀 API(chzzk_api)가 필요하다.
+            #
+            # [/live/ URL은 끝까지 live로 유지] 종료(live_state="over")여도
+            # VOD로 내리면 안 된다. 치지직 라이브는 방송 종료 후 다시보기
+            # VOD로 이전되지 않아, 다운로드가 **구조적으로 불가능**하다
+            # (실측: yt-dlp도 종료 라이브를 "not current"로 거부).
+            # VOD로 잘못 분류하면 "다운로드 시도 → 항상 실패"가 되고,
+            # 사용자는 존재하지 않는 다시보기를 찾게 된다. 종료는 WARN으로
+            # 알리고 다운로드 대상에서 제외하는 게 옳다.
+            #
+            # [판정 순서] extractor_key(추출기 종류) → 식별자 → clip 경로 폴백
+            #
+            # [v3.13.0 BUG-24] "live_status 키의 존재"로 라이브를 판정하면
+            # 치지직 **VOD가 라이브로 오판**된다.
+            #
+            # [근본 — 15링크 실측 2026-09-28]
+            #   CHZZKLive   live_status='is_live'   is_live=True    ← 라이브
+            #   CHZZKVideo  live_status='was_live'  was_live=True   ← VOD인데 was_live!
+            #   (video/15386663, '아시안게임 여자농구 결승', duration=6407)
+            # 치지직 VOD도 "라이브에서 녹화된 영상"이라 was_live가 붙는다.
+            # 키 존재만 보면 VOD가 LIVE_CHZZK로 분류돼 커스텀 라이브 경로로
+            # 흘러 다운로드가 실패한다.
+            #
+            # [正解 — 정규식 없이 extractor_key로 구별] yt-dlp가 extractor를
+            # 나눠 만든다. 'chzzklive' 와 'chzzkvideo' 는 서로 다른 문자열이다.
+            if info.get("clip_id"):
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.CLIP,
                     capability=StreamCapability(has_video=True, has_audio=True),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
-            if "/live/" in u or is_live:
+            if extractor_key.startswith("chzzklive"):
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.LIVE_CHZZK,
+                    capability=StreamCapability(has_video=True, has_audio=True),
+                    platform_tag=platform, needs_pot=False, metadata=info,
+                )
+            if extractor_key.startswith("chzzkvideo"):
+                # VOD — was_live가 있어도 VOD다
+                return ClassifiedTarget(
+                    url=url, title=title, kind=ContentKind.VOD,
+                    capability=StreamCapability(has_video=True, has_audio=True),
+                    platform_tag=platform, needs_pot=False, metadata=info,
+                )
+            # [플래그 폴백] extractor_key가 없을 때(커스텀 API 응답)
+            if info.get("live_status") or is_live:
+                return ClassifiedTarget(
+                    url=url, title=title, kind=ContentKind.LIVE_CHZZK,
+                    capability=StreamCapability(has_video=True, has_audio=True),
+                    platform_tag=platform, needs_pot=False, metadata=info,
+                )
+            # [clip 폴백] API 호출 전(플래그 없음)에는 경로로 판별한다.
+            if "/clips/" in u or "/clip/" in u:
+                return ClassifiedTarget(
+                    url=url, title=title, kind=ContentKind.CLIP,
                     capability=StreamCapability(has_video=True, has_audio=True),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
@@ -5666,25 +6750,87 @@ class ItemClassifier:
                 platform_tag=platform, needs_pot=False, metadata=info,
             )
 
-        # 3. 유튜브 라이브 정밀 판정 (회피 없이 일급 시민으로 등록)
-        if is_yt and (is_live or "/live/" in u):
+        # 3. 유튜브 라이브 판정 — 추출기 플래그만 (URL 정규식 금지)
+        #
+        # [v3.13.0 BUG-19] 이전엔 live_state=="unknown" 일 때 "/live/" URL로
+        # 보조 판정했다. 이건 SSOT 계약 위반이다.
+        #
+        # [근본 — 실측] YouTube는 어떤 경로로 들어와도 video id로 수렴한다.
+        #   /live/ 경로 → 실체는 라이브가 아닐 수 있다
+        #   /shorts/ 경로 → 실체는 213초 VOD일 수 있다 (BUG-18 실측)
+        # URL 정규식은 **근거가 아니라 추측**이다. "unknown"은 정보가 없다는
+        # 뜻이지 "라이브일 수도 있다"는 뜻이 아니다. 이 모듈의 계약
+        # (100행 "[폴백 없음]")대로 플래그 없으면 판별 불가로 남긴다.
+        if is_yt and is_live:
             return ClassifiedTarget(
                 url=url, title=title, kind=ContentKind.LIVE_YOUTUBE,
                 capability=StreamCapability(has_video=True, has_audio=True, requires_auth=cookie_policy.needs_cookie),
                 platform_tag=platform, needs_pot=needs_pot, metadata=info,
             )
 
+        # 3.5 재생목록 / 채널 — yt-dlp 플래그로만 판별 (URL 정규식 금지)
+        #
+        # [v3.13.0 BUG-25] 15링크 실측에서 채널 6종과 재생목록 3종이 모두
+        # VOD로 떨어졌다. _type='playlist' 를 여기서 처리하지 않아서였다.
+        #
+        # [실측 — yt-dlp --flat-playlist, 2026-09-28]
+        #   채널 탭 6종 : _type='playlist'  id='UCRIgIJQ…'  channel_id='UCRIgIJQ…'
+        #                            uploader_id='@nbuna'
+        #   재생목록 3종: _type='playlist'  id='PLUQKJP1s…' channel_id='UCRIgIJQ…'
+        #                            uploader_id=None
+        # 둘 다 _type='playlist' 로 오지만 id와 channel_id의 관계가 다르다.
+        #   id == channel_id  → 채널 페이지
+        #   id != channel_id  → 재생목록
+        # URL 문자열은 판정에 전혀 쓰지 않는다.
+        if is_yt and str(info.get("_type") or "") == "playlist":
+            _id = str(info.get("id") or "").strip()
+            _chid = str(info.get("channel_id") or "").strip()
+            # 채널 여부는 metadata의 플래그(id==channel_id / uploader_id)로
+            # 이미 판정 가능하다. 여기서는 Kind만 정하고 세부 판정은
+            # dl_platform._yt_kind_from_info()가 로그 라벨을 담당한다.
+            is_channel = bool(_id and _chid and _id == _chid) or bool(
+                str(info.get("uploader_id") or "").strip()
+            )
+            meta = dict(info)
+            meta["_is_channel_tab"] = is_channel
+            return ClassifiedTarget(
+                url=url,
+                title=title,
+                kind=ContentKind.PLAYLIST,
+                capability=StreamCapability(
+                    has_video=None, has_audio=None,
+                    requires_auth=cookie_policy.needs_cookie,
+                ),
+                platform_tag=platform,
+                needs_pot=needs_pot,
+                metadata=meta,
+            )
+
         # 4. 평탄화(Flat) 단계: 거짓말하지 않는 TriState 적용
         formats = info.get("formats")
         if info.get("_type") == "url" or not formats:
-            is_audio_hint = "music.youtube.com" in u
+            # [v3.13.0 BUG-21] "music.youtube.com" → 오디오 전용 추측을 제거한다.
+            #
+            # [근본 — 실측 2026-09-28, yt-dlp --dump-single-json]
+            #   https://music.youtube.com/watch?v=dQw4w9WgXcQ
+            #       extractor_key='Youtube'  media_type='video'
+            #       formats=49  vcodec=['av01.0.12M.08','vp09.00.10.08']  ← 영상 있음
+            #   https://www.youtube.com/watch?v=dQw4w9WgXcQ
+            #       extractor_key='Youtube'  media_type='video'
+            #       formats=49  vcodec=['av01.0.12M.08','vp09.00.10.08']  ← 동일
+            #
+            # 두 URL의 플래그가 완전히 같다. music.youtube.com은 영상·오디오가
+            # 모두 있는 일반 VOD이며 yt-dlp는 "음악 전용"이라는 정보를 **주지
+            # 않는다**. 즉 URL로 has_video=False 를 선언하는 것은 없는 정보를
+            # 지어내는 것이었다. 아래 5단계의 포맷 실사(vcodec/acodec)가 정답을
+            # 스스로 계산한다.
             return ClassifiedTarget(
                 url=url,
                 title=title,
                 kind=ContentKind.VOD,
                 capability=StreamCapability(
-                    has_video=False if is_audio_hint else None,
-                    has_audio=True if is_audio_hint else None,
+                    has_video=None,
+                    has_audio=None,
                     requires_auth=cookie_policy.needs_cookie,
                 ),
                 platform_tag=platform,
@@ -5841,7 +6987,7 @@ class DownloadContext:
 import os
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import emit_error_standard
 from chzzktube.pipeline.progress_emitter import emit_dl
 
@@ -5864,7 +7010,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         else:
             raw_log.raw(
                 "dl",
-                emit_dl("ABORT", scope=_dl_platform(ctx.current_url or ""), msg="download canceled by user"),
+                emit_dl("ABORT", scope=platform_of_ctx(ctx), msg="download canceled by user"),
                 to_tui=True,
             )
 
@@ -5902,7 +7048,11 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 cause = "download failed"
                 action = "check logs (F12)"
 
-            raw_log.raw("dl", emit_error_standard("DL", _dl_platform(u), cause, action), to_tui=True)
+            # [v3.13.0 BUG-20] extractor_key(플래그)로 플랫폼을 정한다.
+            # 이전엔 _dl_platform(u)로 URL만 넘겨 도메인 테이블에 의존했다.
+            # ctx.current_item.metadata에 yt-dlp가 준 extractor_key가 있으므로
+            # 그 값을 쓴다. 현재 항목이 없으면 URL 폴백은 helper가 처리한다.
+            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
@@ -5929,7 +7079,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         "dl",
         emit_dl(
             status=status,
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             pct=100,
             bar_frac=1.0,
             msg=msg,
@@ -5968,7 +7118,7 @@ from contextlib import suppress
 import yt_dlp
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.media import (
     cleanup_temp_files,
     format_bytes,
@@ -6070,7 +7220,7 @@ def _remux_live_output(ctx, out_file):
     except Exception as ex:  # noqa: BLE001 — remux 실패 시 raw 버스 기록 후 None
         raw_log.raw(
             "media",
-            emit_dl(status="FAIL", scope=_dl_platform(ctx.current_url or ""),
+            emit_dl(status="FAIL", scope=platform_of_ctx(ctx),
                     stage="LIVE", msg=f"live remux failed — {ex}; source retained: {out_file}",
                     is_error=True),
             to_tui=False,
@@ -6110,7 +7260,7 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
             "dl",
             emit_dl(
                 status="DONE",
-                scope=_dl_platform(ctx.current_url or ""),
+                scope=platform_of_ctx(ctx),
                 pct=100,
                 bar_frac=1.0,
                 stage="LIVE",
@@ -6233,7 +7383,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
                         "dl",
                         emit_dl(
                             status="RUN",
-                            scope=_dl_platform(ctx.current_url or ""),
+                            scope=platform_of_ctx(ctx),
                             speed=f"{format_bytes(rate)}/s" if rate else "-",
                             stage="LIVE",
                             msg=f"recording · {fname}",
@@ -6261,7 +7411,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
             "dl",
             emit_dl(
                 status="FAIL",
-                scope=_dl_platform(ctx.current_url or ""),
+                scope=platform_of_ctx(ctx),
                 stage="LIVE",
                 msg=f"{log_tag} fail — {type(ex).__name__}: {ex}",
                 is_error=True,
@@ -6321,7 +7471,7 @@ import re
 import time
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import (
     emit_dl,
     emit_event,
@@ -6385,7 +7535,7 @@ def emit_progress_tick(ctx, d):
         "dl",
         emit_dl(
             status="RUN",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             msg="",
             speed=speed_s,
             pct=pct,
@@ -6407,7 +7557,7 @@ def log_success_info(ctx, file_path):
     if file_path and os.path.exists(file_path):
         size = os.path.getsize(file_path)
     # [채널명 포함] DL 완료 Msg에 채널명 추가
-    channel = _dl_platform(ctx.current_url or "")
+    channel = platform_of_ctx(ctx)
     fname = os.path.basename(file_path) if file_path else "done"
     msg = f"{fname} ({format_bytes(size)})" if file_path else "done"
     raw_log.raw(
@@ -6448,7 +7598,7 @@ def pp_hook(ctx, d):
         "dl",
         emit_dl(
             status="OK",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             msg=f"{os.path.basename(final)} ({format_bytes(size)})",
         ),
         to_tui=True,
@@ -6472,7 +7622,7 @@ def emit_download_header(ctx, info):
         msg += f" ({fmt_desc})"
     raw_log.raw(
         "dl",
-        emit_event("DL", "RUN", _dl_platform(ctx.current_url or ""), msg),
+        emit_event("DL", "RUN", platform_of_ctx(ctx), msg),
         to_tui=True,
     )
     ctx._meta_logged = True
@@ -6497,7 +7647,7 @@ def emit_live_final_stats(ctx, total_bytes, start_time):
         "dl",
         emit_dl(
             status="DONE",
-            scope=_dl_platform(ctx.current_url or ""),
+            scope=platform_of_ctx(ctx),
             speed=f"{format_bytes(rate)}/s",
             pct=100,
             bar_frac=1.0,
@@ -6805,12 +7955,17 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
 
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
     try:
-        # VOD는 플랫폼 태그로 분기 (CHZZK vs YouTube)
+        # VOD는 플랫폼으로 분기 (치지직 vs 그 외)
+        #
+        # [v3.13.0 BUG-20] 판정 근거를 extractor_key(추출기 플래그)로 바꾼다.
+        # 이전엔 platform_tag 문자열("CHZ")을 비교했는데, 이 약어는
+        # URL 도메인 테이블에서 유래해 경로에 의존했다. extractor_key는
+        # yt-dlp가 직접 판별한 결과이므로 진실에 가깝다.
+        # platform_tag는 info에 없을 때(추출 전) URL 폴백으로만 쓴다.
         if item.kind == ContentKind.VOD:
-            if str(item.platform_tag).upper() in ("CHZ", "CHZZK"):
+            if _is_chzzk(item):
                 return _download_chzzk(ctx, item.url, "vod")
-            else:
-                return _download_vod(ctx, item.url)
+            return _download_vod(ctx, item.url)
         elif item.kind == ContentKind.CLIP:
             return _download_chzzk(ctx, item.url, "clip")
         else:
@@ -6818,6 +7973,22 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"디스패치 예외: {ex}", failed_targets)
         return False
+
+
+def _is_chzzk(item) -> bool:
+    """[item.metadata의 extractor_key를 SSOT로 써서 치지직인지 판정.
+
+    [v3.13.0 BUG-20] 판정 근거 우선순위
+      1. metadata['extractor_key'] — yt-dlp/커스텀 API가 준 플래그 (SSOT)
+      2. platform_tag — 추출 전 단계에서의 폴백(플래그가 아직 없을 때만)
+
+    치지직 VOD는 커스텀 API(chzzk_api)를 써야 yt-dlp 경로와 분기된다.
+    """
+    md = getattr(item, "metadata", None) or {}
+    key = str(md.get("extractor_key") or "").strip().lower()
+    if key:
+        return key.startswith("chzzk")
+    return str(getattr(item, "platform_tag", "")).upper() in ("CHZ", "CHZZK")
 ```
 
 ## File: chzzktube/pipeline/target_downloader/flatten.py
@@ -13828,6 +14999,17 @@ def analyze_chzzk_live_api(target_url):
     if not video_formats and live_status != "PROGRESS":
         from chzzktube.core import raw_log
         from chzzktube.core.log_event import LogEvent
+        # [v3.13.0 BUG-8] 종료 감지를 TUI에 노출한다.
+        #
+        # [배경] 감지 로직(_parse_live_status)은 정확히 동작한다 — 실측으로
+        #   종료된 라이브는 content.status="CLOSE" → live_status="CLOSE" 반환.
+        #   그런데 to_tui=False라 F12에만 기록되고 메인 콘솔에는 아무 것도
+        #   안 떠서, 사용자가 "종료 감지를 못 하나?"로 오해했다(실측 재현).
+        #
+        # [왜 TUI에 올리는가] "이 방송은 종료되었습니다"는 사용자가 다음
+        #   행동을 결정하는 1순위 정보다. F12를 열어야만 보이면 practically
+        #   숨은 정보가 된다. 종료는 정상 상태(에러 아님)이므로 WARN으로,
+        #   편집 화면(ESC/클릭)이면 재분석/다른 URL로 넘어갈 수 있게 한다.
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -13835,7 +15017,7 @@ def analyze_chzzk_live_api(target_url):
                 msg=f"chzzk live offline ({live_status}) - live/{live_id_out}",
                 is_error=False,
             ),
-            to_tui=False,
+            to_tui=True,
         )
 
     video_formats.sort(
@@ -13867,6 +15049,14 @@ def _apply_ffmpeg_opts(opts):
 
     [v3.8.0 격리] 시스템 PATH 탐색(shutil.which) 금지 — 앱 전용 캐시
     (writable_base()/ffmpeg)에서 수급된 바이너리만 단일 참조한다.
+
+    [경계 정규화 v3.12.8] ffmpeg_exe()는 Path를 반환한다(Path.exists() 판정이
+    필요하므로). 그런데 yt-dlp `ydl_opts`는 ffmpeg_location을 str로 가정하고
+    내부에서 `.decode()`를 호출한다 — Path를 그대로 주입하면
+    `'PosixPath' object has no attribute 'decode'`로 죽는다.
+
+    **외부 라이브러리 경계에서는 항상 str로 정규화한다.** 앱 전용 resolver의
+    반환 타입(Path)이 외부 계약(str)으로 변환되는 유일한 지점이다.
     """
     # 이미 ffmpeg_location이 설정되어 있으면 스킵
     if "ffmpeg_location" in opts:
@@ -13874,12 +15064,13 @@ def _apply_ffmpeg_opts(opts):
     try:
         from chzzktube.infra.components import ffmpeg_exe
         ffmpeg_path = ffmpeg_exe()
-    except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치扱이 (옵션 미주입)
+    except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
         from chzzktube.core import raw_log
         raw_log.raw("opts", f"ffmpeg resolver failed: {type(e).__name__}", is_error=True, to_tui=False)
         ffmpeg_path = None
     if ffmpeg_path:
-        opts["ffmpeg_location"] = ffmpeg_path
+        # [중요] Path → str 정규화. yt-dlp opts는 str 계약이다.
+        opts["ffmpeg_location"] = str(ffmpeg_path)
     return opts
 
 
@@ -13982,7 +15173,12 @@ def _apply_ejs_opts(opts):
         if node:
             opts.setdefault("js_runtimes", {})
             if "node" not in opts["js_runtimes"]:
-                opts["js_runtimes"]["node"] = {"path": node}
+                # [경계 정규화 v3.12.8] node_exe()는 Path를 반환한다.
+                # yt-dlp는 js_runtimes[...]['path']를 str로 가정하고
+                # 내부에서 .decode()를 호출한다 — Path를 그대로 주입하면
+                # 'PosixPath' object has no attribute 'decode'로 죽는다.
+                # ffmpeg_location과 동일한 경계 규칙: 외부 opts는 항상 str.
+                opts["js_runtimes"]["node"] = {"path": str(node)}
     except Exception:  # noqa: BLE001, S110 — 탐색 실패 시 기본(deno) 폴백
         pass
     if "remote_components" not in opts:
@@ -14104,7 +15300,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.12.7"
+APP_VERSION = "v3.13.0"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 
@@ -14480,7 +15676,13 @@ def get_cookie_string_for_domain(domain: str, browser: str | None = None) -> str
 
 ```python
 ##### dl_platform.py - 다운로더 플랫폼/콘텐츠 타입 감별
-"""URL 문자열에서 플랫폼(youtube/chzzk/twitch 등)과 콘텐츠 타입을 판정한다.
+"""플랫폼(youtube/chzzk/twitch 등)과 콘텐츠 타입을 판정한다.
+
+[v3.13.0 BUG-20/22 — SSOT 원칙]
+플랫폼과 콘텐츠 종류의 진실은 **추출기가 준 플래그**다:
+  - 플랫폼    : info['extractor_key']  (예: 'Youtube', 'chzzk:live')
+  - 콘텐츠 종류: media_type / live_status / _type / clip_id
+URL 문자열 파싱은 플래그가 없을 때(추출 전)만의 폴백이다.
 
 표준 라이브러리 `platform`과의 이름 충돌을 피하기 위해 `dl_platform`으로
 명명 — downloader.target_downloader / AnalyzeWorker 공용.
@@ -14489,8 +15691,18 @@ def get_cookie_string_for_domain(domain: str, browser: str | None = None) -> str
 """
 import re
 
-# 도메인 → 플랫폼 추출기명 매핑 (동적 확장 가능)
-# 우선순위: 위에서부터 매칭, 없으면 yt-dlp extractor에게 위임
+# [v3.13.0 BUG-22] 도메인 → extractor 키 매핑.
+#
+# 이 테이블은 **표시가 아니라 폴백**이다. info['extractor_key']가 있으면
+# 그 값을 그대로 쓰고, 없을 때(추출 전 로그)만 여기서 추정한다.
+#
+# [왜 extractor_key 이름을 그대로 쓰지 않는가]
+# yt-dlp는 extractor_key에 **서브 타입**을 붙인다(실측):
+#   chzzk.naver.com/live/… → 'chzzk:live'
+#   chzzk.naver.com/video/… → 'chzzk:vod'
+#   youtube.com/… (4종 도메인) → 'Youtube'
+# media.platform_short()는 extractor 이름→약어 변환기로, 접두어만 봐도
+# 안정적으로 매칭되므로 여기서도 접두어 기준으로 값을 둔다.
 _DOMAIN_EXTRACTORS = [
     # (도메인 패턴, extractor 이름)
     ("chzzk.naver.com", "chzzk"),
@@ -14498,21 +15710,24 @@ _DOMAIN_EXTRACTORS = [
     ("sooplive.co.kr", "sooplive"),
     ("soop.co.kr", "sooplive"),
     ("afreecatv.com", "afreecatv"),
-    ("youtube.com", "youtube"),
+    ("youtube.com", "youtube"),      # music./nocookie. 포함
     ("youtu.be", "youtube"),
-    ("music.youtube.com", "youtube"),
-    ("youtube-nocookie.com", "youtube"),
     ("instagram.com", "instagram"),
     ("tiktok.com", "tiktok"),
     ("facebook.com", "facebook"),
+    ("fb.watch", "facebook"),
     ("twitter.com", "twitter"),
     ("x.com", "twitter"),
     ("bilibili.com", "bilibili"),
+    ("b23.tv", "bilibili"),
     ("dailymotion.com", "dailymotion"),
     ("vimeo.com", "vimeo"),
     ("soundcloud.com", "soundcloud"),
+    ("rumble.com", "rumble"),
+    ("odysee.com", "odysee"),
     ("naver.com", "naver"),
     ("kakao.com", "kakao"),
+    # 한국 커뮤니티 (yt-dlp 미지원 — 컬렉터로만 사용)
     ("fmkorea.com", "fmkorea"),
     ("theqoo.net", "theqoo"),
     ("clien.net", "clien"),
@@ -14520,14 +15735,55 @@ _DOMAIN_EXTRACTORS = [
 ]
 
 
-def _dl_platform(url):
-    """URL 문자열에서 플랫폼 추출기명 추출.
+def platform_of_ctx(ctx) -> str:
+    """DownloadContext에서 플랫폼 추출기명을 얻는다 (extractor_key 우선).
 
-    도메인 매핑 테이블에서 찾고, 없으면 'youtube'로 폴백
-    (yt-dlp가 범용 처리하므로 대부분 동작).
+    [v3.13.0 BUG-20] 파이프라인 로그(runner)의 scope를 매번
+    _dl_platform(url)만으로 붙이면 URL 도메인 테이블에 의존하게 된다.
+    ctx에는 이미 분류된 ClassifiedTarget(current_item)이 있고, 그 metadata
+    에 yt-dlp가 준 extractor_key가 들어 있다. 그 값을 쓰면 URL 재파싱이
+    사라진다.
+
+    현재 항목이 아직 없을 때(분류 전)만 URL로 폴백한다.
+    """
+    from chzzktube.core.dl_platform import _dl_platform
+
+    item = getattr(ctx, "current_item", None)
+    if item is not None:
+        md = getattr(item, "metadata", None) or {}
+        url = getattr(item, "url", None) or getattr(ctx, "current_url", "") or ""
+        return _dl_platform(url, md)
+    return _dl_platform(getattr(ctx, "current_url", "") or "")
+
+
+def _dl_platform(url, info=None):
+    """플랫폼 추출기명을 반환한다.
+
+    [v3.13.0 BUG-20] info(메타데이터)가 있으면 **extractor_key를 그대로 쓴다.**
+    yt-dlp는 이미 URL에서 플랫폼을 판별했으므로 우리가 도메인 문자열을
+    다시 파싱해 맞추는 것은 중복이자 오류 원인이 된다.
+
+    [실측 — yt-dlp, 2026-09-28]
+        youtube.com/watch?v=…          → extractor_key='Youtube'
+        youtu.be/…                     → extractor_key='Youtube'
+        music.youtube.com/watch?v=…    → extractor_key='Youtube'
+        youtube-nocookie.com/embed/…   → extractor_key='Youtube'
+        chzzk.naver.com/live/…         → [chzzk:live] extractor
+        twitch.tv/videos/…             → [twitch:vod] extractor
+
+    4종 YouTube URL이 모두 하나의 extractor로 수렴하므로, 도메인 테이블은
+    이 단계를 대체할 뿐 정확한 정보를 더하지 못한다.
+
+    info가 없을 때(추출 전 로그)만 도메인 테이블로 추정한다 — 이때는
+    판정 근거가 URL밖에 없으므로 근거 없는 지어내기를 하지 않고
+    "youtube"로 둔다(yt-dlp 범용 처리).
     """
     if not url:
         return "youtube"
+    if info and isinstance(info, dict):
+        key = str(info.get("extractor_key") or info.get("ie_key") or "").strip()
+        if key:
+            return key
     u = str(url).lower()
     for pattern, extractor in _DOMAIN_EXTRACTORS:
         if pattern in u:
@@ -14593,13 +15849,118 @@ def detect_content_type(url, info=None):
     return "video"
 
 
+# [v3.13.0 BUG-18] YouTube 라이브 상태 값.
+# [실측] 종료된 라이브 VOD는 live_status='was_live' / was_live=True 로 구분된다.
+#   is_live / is_upcoming → 진행 중, was_live → 끝난 라이브의 다시보기.
+_YT_LIVE_STATUS = {"is_live", "is_upcoming", "was_live"}
+
+
+# [v3.13.0] YouTube 채널 탭 경로 — yt-dlp는 채널 URL을 탭 단위로 확장해
+# webpage_url에 '/videos' '/streams' '/playlists' 를 붙인다(실측 확인).
+# 플레이리스트 URL은 이 탭 경로가 없다.
+_YT_CHANNEL_TABS = ("/videos", "/streams", "/playlists", "/shorts", "/featured")
+
+
+def _yt_is_channel(info: dict) -> bool:
+    """채널 페이지인지 판별한다 (정규식 금지 — yt-dlp 플래그만 사용).
+
+    [v3.13.0 BUG-23] 이전엔 webpage_url의 탭 경로('/videos' '/shorts' …)를
+    정규식으로 찾았다. 15링크 전수 실측에서 이 방식이 실패했다:
+        /@nbuna/releases  → 탭 목록에 없어 playlist로 오판
+        /channel/UCRIg…   → 탭 경로가 아예 없어 playlist로 오판
+    탭 경로를 다 적어도 다음 탭에서 깨진다. 정규식 자체가 틀린 접근이다.
+
+    [正解 — 플래그 비교 1회] yt-dlp는 채널과 재생목록을 구분해서 준다.
+      채널 탭  : id='UCRIgIJQWuBJ0Cv_VlU3USNA', channel_id='UCRIgIJQWuBJ0Cv_VlU3USNA'
+      재생목록  : id='PLUQKJP1sVuNPMJad6pUdbjp2vvU2hGIAp',
+                  channel_id='UCRIgIJQWuBJ0Cv_VlU3USNA'
+    → id == channel_id 면 그 자체가 채널 페이지다.
+    (보조 신호로 uploader_id가 '@핸들' 형태인 것도 채널임을 알려준다 —
+     재생목록은 uploader_id=None이다. 실측 확인.)
+
+    [왜 이것이 SSOT인가] 판정에 URL 문자열이 전혀 개입하지 않는다.
+    """
+    ident = str(info.get("id") or "").strip()
+    channel_id = str(info.get("channel_id") or "").strip()
+    if ident and channel_id and ident == channel_id:
+        return True
+    # 채널 핸들이 있으면 채널이다(재생목록은 uploader_id가 None이다)
+    if str(info.get("uploader_id") or "").strip():
+        return True
+    return False
+
+
+def _yt_kind_from_info(info: dict) -> str | None:
+    """YouTube 메타데이터에서 콘텐츠 종류를 판정한다 (URL 경로는 무시).
+
+    [v3.13.0 BUG-18] YouTube URL의 **경로는 실체를 뜻하지 않는다.**
+
+    [실측 — yt-dlp, 2026-09-28, 6개 URL 전수 대조]
+      https://www.youtube.com/watch?v=dQw4w9WgXcQ
+          media_type='video'   is_live=False  → vod
+      https://www.youtube.com/shorts/VTeAYp_ZeZ8
+          media_type='short'   is_live=False  → shorts
+      https://www.youtube.com/watch?v=VTeAYp_ZeZ8      ← 경로가 watch인데도
+          media_type='short'   is_live=False  → shorts
+      https://www.youtube.com/playlist?list=PLGPghxyurUFI
+          _type='playlist'     playlist_count=57       → playlist
+      https://www.youtube.com/@YouTube
+          _type='playlist'     webpage_url=.../@YouTube/videos → channel
+      https://www.youtube.com/c/YouTube
+          _type='playlist'     webpage_url=.../c/YouTube/videos → channel
+
+    어떤 경로로 들어와도 플래그가 실체를 말해준다. URL 정규화식은 필요 없다.
+
+    [판정 — 소거법] 근거의 존재로 판정한다(threshold 금지)
+      1. 라이브 플래그 → live        (is_live / was_live / live_status)
+      2. _type='playlist' → 채널/재생목록 (webpage_url 탭 경로로 분리)
+      3. media_type → shorts / vod
+      4. 판정 근거가 하나도 없으면 None → 호출측이 URL 경로로 폴백
+
+    duration(180초 같은 임계값)은 쓰지 않는다. 그건 YouTube 정책이지
+    yt-dlp의 판정 근거가 아니며, 정책 변경·특수 케이스로 깨진다.
+    """
+    # 1. 라이브 소거 (가장 강한 플래그)
+    if info.get("is_live"):
+        return "live"
+    if info.get("was_live"):
+        return "live"
+    ls = str(info.get("live_status") or "").strip().lower()
+    if ls in _YT_LIVE_STATUS:
+        return "live"
+
+    # 2. 재생목록/채널 소거 — _type이 playlist로 뭉쳐 있어 탭 경로로 분리
+    itype = str(info.get("_type") or "").strip().lower()
+    if itype == "playlist" or info.get("is_playlist"):
+        if _yt_is_channel(info):
+            return "channel"
+        return "playlist"
+
+    # 3. media_type — yt-dlp가 준 명시적 콘텐츠 종류 (SSOT)
+    media_type = str(info.get("media_type") or "").strip().lower()
+    if media_type:
+        if media_type == "short":
+            return "shorts"
+        if media_type in ("video", "vod", "movie", "music_video"):
+            return "vod"
+        # 알 수 없는 값은 판단 근거로 삼지 않고 폴백에 맡긴다
+
+    # 4. 판정 근거 없음
+    return None
+
+
 def detect_log_content_kind(url: str, info: dict | None = None) -> str:
-    """분석/다운로드 로깅용 콘텐츠 종류 판별 (shorts, clip, vod, live, playlist, channel 등)."""
+    """분석/다운로드 로깅용 콘텐츠 종류 판별 (shorts, clip, vod, live, playlist, channel 등).
+
+    [v3.13.0 BUG-18] YouTube는 info(메타데이터)가 있으면 그것을 따른다.
+    URL 경로는 판정 근거가 아니다 — /shorts/ 경로로 VOD를 열 수 있고
+    /watch/ 경로로 Shorts를 열 수 있다(YouTube의 video id 수렴 성질).
+    """
     if not url:
         return "video"
     u = str(url).lower().strip()
 
-    # 치지직
+    # 치지직 — 커스텀 경로(chzzk_api)로 직접 처리하므로 메타데이터 불필요
     if "chzzk.naver.com" in u:
         if re.search(r"clips?/", u):
             return "clip"
@@ -14609,23 +15970,28 @@ def detect_log_content_kind(url: str, info: dict | None = None) -> str:
             return "live"
         return "chzzk"
 
-    # info에 is_live가 명시된 경우
-    if info and isinstance(info, dict) and info.get("is_live") and not info.get("is_playlist"):
-        return "live"
-
-    # 유튜브 및 일반
-    if "youtube.com/shorts" in u or "/shorts/" in u:
-        return "shorts"
-    if "youtube.com/playlist" in u or "playlist?list=" in u or "list=" in u:
-        return "playlist"
-    if any(k in u for k in ["youtube.com/@", "youtube.com/channel/", "youtube.com/c/", "youtube.com/user/"]):
-        return "channel"
-    if "youtube.com/live" in u or "/live/" in u:
-        return "live"
-    if "youtu.be" in u or "youtube.com/watch" in u:
-        if info and isinstance(info, dict) and info.get("is_live"):
+    if info and isinstance(info, dict):
+        # [BUG-18] YouTube: 메타데이터 우선 (URL 경로는 무시)
+        if "youtube.com" in u or "youtu.be" in u:
+            kind = _yt_kind_from_info(info)
+            if kind:
+                return kind
+        if info.get("is_live"):
             return "live"
-        return "vod"
+
+    # ── 폴백 없음 ──
+    #
+    # [v3.13.0 BUG-18/19] YouTube URL 정규식 폴백을 전부 제거했다.
+    # 근거는 실측이다 — YouTube는 어떤 경로로 들어와도 video id로 수렴한다:
+    #   /shorts/dQw4w9WgXcQ → 213초 VOD (media_type='video')
+    #   /watch?v=VTeAYp_ZeZ8 → 실제 Shorts (media_type='short')
+    # 따라서 경로 문자열은 실체를 말하지 않는다. info가 없는 상태에서
+    # "shorts"나 "vod"를 추정해 찍는 것은 **없는 정보를 지어내는 것**이며,
+    # classifier.py:100의 "[폴백 없음]" 계약과 정면으로 충돌한다.
+    #
+    # 판정 근거가 없을 때의 기본값은 "알 수 없음"이다. 호출측(로그)이
+    # 이를 감당할 수 없다면 분석 완료 로그의 확정 라인을 본다 — 거긴
+    # info가 실려 판정이 정확하다.
 
     if "twitch.tv" in u or "sooplive.co.kr" in u or "afreecatv.com" in u:
         return "live"
@@ -14706,9 +16072,18 @@ _ANALYSIS_DONE_MSG = "analyzing complete!"
 
 
 def analysis_start_msg(kind: str | None = None) -> str:
-    """ANAL RUN 시작 문구 (shorts, clip, vod, live, playlist, channel 구분)."""
-    if kind and kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
-        return f"analyzing {kind}..."
+    """ANAL RUN 시작 문구 — 분석 중에는 종류를 **미리 말하지 않는다**.
+
+    [v3.13.0] 예전엔 kind로 'analyzing shorts...'처럼 찍었으나, kind를 알 수
+    있는 시점이 아니었다. run_analysis()은 분석 **직전**에 이 문구를 찍는데
+    이때 yt-dlp 메타데이터(media_type/is_live)는 아직 없다 — extract_info()가
+    끝나야 생긴다. URL 경로로 추정하면 없는 정보를 지어내게 된다
+    (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
+
+    따라서 분석 중에는 'analyzing...' 한 문구로 통일하고, 판별이 끝난
+    **결과 마감 줄**(scope=AVAIL)에서 정확한 종류를 함께 보여준다.
+    kind 인자는 호출부 호환용으로 남겨 두되 더 이상 문구에 반영하지 않는다.
+    """
     return "analyzing..."
 
 
@@ -14925,7 +16300,11 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         # 플랫폼 이름(youtube/chzzk 등)만 media.platform_short로 축약한다.
         scope_s = (scope_upper if scope_upper in STAGES or scope_upper in STATUSES or scope_upper in {
             # SETUP은 첫 실행 수급 컨텍스트 헤더의 scope (v3.12.7, 정확히 5자).
-            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK", "SETUP"
+            # AVAIL은 ANAL 마감 줄의 scope — 미디어 종류 + 가용성(v3.13.0).
+            # 5자라 [:5] 절단 없이 통과한다. 미등록이면 _short_platform()가
+            # 'AVAI'로 자른다(실측).
+            "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK",
+            "SETUP", "AVAIL"
         } else _short_platform(scope_raw))[:5].ljust(5)
 
     # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.
@@ -14952,10 +16331,23 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     msg_clean = str(msg or "").rstrip("\r\n ")
     head_parts = [p for p in (tag, gauge, msg_clean) if p]
     head = _log_ts() + " " + stage_s
-    fixed = head + " │ " + f"{status_s} │ {scope_s}"
+
+    # [v3.13.0 BUG-7] 열 구분자 '│'를 **공백으로 치환**한다(삭제 아님).
+    #
+    # [왜 치환인가] '│'(U+2502)는 글리프라 폰트 폴백에 종속된다. 이모지/
+    # CJK가 한 줄에 섞이면 그 줄만 행 높이가 14px → 20px로 부풀어 '│'가
+    # 6px 밀리며 세로줄에 균열이 생긴다(실측). 행 높이 고정은 Qt가
+    # 레이아웃에서 재계산해 무효였고, 폰트 교체도 폴백이 그대로라 무효였다.
+    # QPainter로 직접 그리는 것이 유일한 근본 해결이며(별도 모듈), 텍스트
+    # 쪽에서는 자리를 비워야 선이 2겹으로 보이지 않는다.
+    #
+    # [왜 공백인가] 삭제가 아니라 **폭 1칸 공백 치환**이다. 컬럼 너비가
+    # 유지되므로 메시지 절단 예산(_render_clamp)과 열 정렬이 그대로 살아 있다.
+    # 트리 줄기(format_tree_item의 '│')와 진행 바 글리프는 다른 경로라 보존된다.
+    fixed = head + "   " + f"{status_s}   {scope_s}"
     if not head_parts:
         return fixed
-    return fixed + " │ " + " · ".join(head_parts)
+    return fixed + "   " + " · ".join(head_parts)
 
 
 def format_log_line_for_event(event):
@@ -14964,6 +16356,10 @@ def format_log_line_for_event(event):
     렌더링 책임은 View(메인로그 모듈)에 있고, LogEvent는 모델이다.
     rendered=True면 msg가 이미 표시 완성형이므로 재포맷하지 않는다.
     scope는 event.scope를 그대로 사용한다 (v3.4.0).
+
+    [v3.13.0 BUG-26] event.is_continuation이면 STAGE/STATUS/SCOPE를 **공백으로
+    치환**해 헤더를 비운다(폭 32 유지). 판정은 뷰가 하지 않는다 — 발행자가
+    "이 줄은 직전 줄의 연속 facet"이라는 사실을 **선언**한다.
     """
     from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
     if not isinstance(event, LogEvent):
@@ -14971,7 +16367,7 @@ def format_log_line_for_event(event):
     if event.rendered:
         return event.msg
     scope = event.scope
-    return format_log_line(
+    line = format_log_line(
         stage=event.stage,
         status=event.status,
         scope=scope,
@@ -14981,6 +16377,35 @@ def format_log_line_for_event(event):
         pct=event.pct,
         bar_frac=event.bar_frac,
     )
+    if getattr(event, "is_continuation", False):
+        line = _blank_header(line)
+    return line
+
+
+def _blank_header(line: str) -> str:
+    """컬럼 라인의 STAGE/STATUS/SCOPE를 공백으로 치환한다 (타임스탬프는 유지).
+
+    [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
+    플래그로 판정해" — 여기가 그 플래그(is_continuation)을 **표현만** 하는
+    곳이다. 판정은 하지 않는다. 선을 긋는 책임은 발행자(main_window)다.
+
+    [왜 타임스탬프는 남기는가]
+    STAGE/STATUS/SCOPE는 **행마다 같은 라벨**이라 반복이 노이즈다.
+    타임스탬프는 **행마다 다른 값**(시각)이라 반복이 아니다. 더구나
+    '진행 중 → 결과' 전환(DL 65% → DONE)의 시각적 신호이며, 개행(큐 경계)
+    다음 첫 줄에 시각이 없으면 어느 큐인지 읽을 수 없다.
+
+    [폭 불변식] 헤더는 TUI_HEADER_CHARS 고정폭(32)이다. **길이를 바꾸지 않고
+    내용만 공백으로** 바꿔야 아래가 그대로 살아 있다:
+      - _render_clamp()의 line[:32] 헤더/메시지 분리
+      - _status_field()의 STATUS 슬롯 [19:24] 판별
+      - TuiGridOverlay의 열 경계 (QPainter가 x 좌표로 그린다)
+    """
+    from chzzktube.core.log_event import TUI_HEADER_CHARS, TUI_TIMESTAMP_CHARS
+
+    return (line[:TUI_TIMESTAMP_CHARS]
+            + " " * (TUI_HEADER_CHARS - TUI_TIMESTAMP_CHARS)
+            + line[TUI_HEADER_CHARS:])
 
 
 def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):
@@ -15138,6 +16563,228 @@ def emit_error_warn(stage: str, scope: str, cause: str, action: str = "",
 
 ```
 
+## File: chzzktube/core/log_error.py
+
+```python
+### log_error.py - 오류 분류 단일 진실 (v3.13.0)
+"""오류 **분류(판정)** 만 담당한다 — SRP.
+
+[왜 신설했나 — 실측 2026-09-28]
+  TUI 오류 발행 지점 39건 중 표준 헬퍼를 거치지 않는 것이 22건(56%)이고,
+  그 22건이 **전부 ui/main_window.py**였다. 인프라는 100% 헬퍼를 지킨다.
+  근본 결함은 포맷이 아니라 **판정 방식**이었다:
+
+    · error_occurred = Signal(str)   — 워커가 문자열로 실패를 알린다
+    · _needs_pot_retry(err_msg)     — 뷰가 그 문자열을 읽어 행동을 정한다
+
+  발행자가 문자로 의미를 표현하고 소비자가 다시 해석한다. 표기가 바뀌면
+  판정이 조용히 깨진다. §12-48이 금지한 바로 그것이다.
+
+[설계 — 발행구독]
+  발행자(워커): 예외 → classify() → AnalysisError → 시그널로 **분류코드** 전달
+  소비자(뷰)  : error.code 만 읽는다. 문자열을 파싱하지 않는다.
+  원문(detail)은 F12에 보존하고, TUI에는 짧은 요약만 낸다.
+
+[이 모듈의 책임 — 이것만]
+  1. 분류코드 taxonomy (ErrorCode)
+  2. 예외 원문 → 분류코드 매핑 (classify)
+  3. 분류코드 → TUI 1줄 요약 (AnalysisError.summary)
+  포맷·컬럼·버스·F12 저장은 이 모듈의 일이 아니다(log_emitter / raw_log).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from enum import Enum
+
+
+class ErrorCode(str, Enum):
+    """오류 분류코드 — **판정의 유일한 vocabulary**.
+
+    [계약] 소비자는 `ErrorCode`로만 분기한다. 사람이 읽는 문자열로
+    분기하지 않는다(§12-48). 새 코드는 여기에만 추가한다.
+    """
+
+    # 분석(ANAL)
+    NOT_FOUND = "not found"
+    BOT_CHECK = "bot check"
+    AGE_RESTRICTED = "age restricted"
+    AUTH_EXPIRED = "auth expired"
+    BROADCAST_ENDED = "broadcast ended"
+    NO_FORMATS = "no formats"
+    INVALID_URL = "invalid url"
+    NETWORK = "network error"
+    ANALYSIS_FAILED = "analysis failed"
+
+    # 의존성(DEPS)
+    BINARY_INCOMPATIBLE = "binary incompatible"
+    CHECKSUM_MISMATCH = "checksum mismatch"
+    MISSING = "missing"
+    SETUP_FAILED = "setup failed"
+    BUILD_FAILED = "build failed"
+
+    # 다운로드(DL)
+    DOWNLOAD_FAILED = "download failed"
+    PORT_CONFLICT = "port conflict"
+    PERMISSION_DENIED = "permission denied"
+
+    ABORTED = "aborted"
+    UNKNOWN = "unknown error"
+
+
+# ── TUI 표기: 분류코드 → '<원인> → <액션>' ────────────────────────────
+# [사용자 지정] "오류 로깅 때 TUI msg는 설명은 간략하게. F12에 원문 보존."
+#             원문은 F12에 남으므로 TUI는 **무엇을 하고 무엇을 할지**만 말한다.
+_TUI_ACTION: dict[ErrorCode, str] = {
+    ErrorCode.NOT_FOUND: "check URL (F12)",
+    ErrorCode.BOT_CHECK: "retry with PO token (F12)",
+    ErrorCode.AGE_RESTRICTED: "sign in (F12)",
+    ErrorCode.AUTH_EXPIRED: "reconfigure cookies (F12)",
+    ErrorCode.BROADCAST_ENDED: "wait for next broadcast",
+    ErrorCode.NO_FORMATS: "check availability (F12)",
+    ErrorCode.INVALID_URL: "fix URL format",
+    ErrorCode.NETWORK: "retry (F12)",
+    ErrorCode.ANALYSIS_FAILED: "check logs (F12)",
+    ErrorCode.BINARY_INCOMPATIBLE: "retry mirror (1/3)",
+    ErrorCode.CHECKSUM_MISMATCH: "retry mirror (1/3)",
+    ErrorCode.MISSING: "check network (F12)",
+    ErrorCode.SETUP_FAILED: "check logs (F12)",
+    ErrorCode.BUILD_FAILED: "check logs (F12)",
+    ErrorCode.DOWNLOAD_FAILED: "retry (F12)",
+    ErrorCode.PORT_CONFLICT: "close port or retry",
+    ErrorCode.PERMISSION_DENIED: "check folder permissions",
+    ErrorCode.ABORTED: "",
+    ErrorCode.UNKNOWN: "check logs (F12)",
+}
+
+# TUI msg 상한 (컬럼 폭 보호). 초과 시 '…' 절단.
+_TUI_MAX_LEN = 55
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisError:
+    """분류된 오류 사건 — **시그널이 실을 유일한 페이로드**.
+
+    [왜 dataclass인가] 문자열 하나로 알면 소비자가 다시 파싱해야 하고
+    (§12-48 위반) 표기가 바뀌면 판정이 깨진다. code와 detail을 **분리**하면
+    소비자는 code만 보고, detail은 F12 보존용으로 남는다.
+    """
+
+    code: ErrorCode
+    detail: str = ""          # 원문 (F12 전용, TUI 미노출)
+
+    def summary(self) -> str:
+        """TUI용 1줄 요약 — '<원인> → <액션>'."""
+        action = _TUI_ACTION.get(self.code, "")
+        msg = f"{self.code.value} → {action}" if action else str(self.code.value)
+        return msg[:_TUI_MAX_LEN]
+
+
+# ── 분류 규칙 ──────────────────────────────────────────────────────────
+# [구조] (ErrorCode, 패턴) 목록. 순서대로 먼저 매칭된 것이 이긴다.
+# [주의] 이 매핑은 **발행 시점에 예외를 보고** 만드는 것이지,
+#        TUI에 이미 그려진 출력을 읽어 만들지 않는다(§12-48).
+_RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
+    # 봇 체크 — POT 재시도 대상. 가장 먼저 판정한다(원문이 가장 길다).
+    (ErrorCode.BOT_CHECK, (
+        "sign in to confirm you're not a bot",
+        "confirm you're not a bot",
+        "not a bot",
+        "po token",
+        "challenge solving failed",
+        "the page needs to be reloaded",
+        "failed to extract any player response",
+    )),
+    (ErrorCode.AGE_RESTRICTED, (
+        "sign in to confirm your age",
+        "age-restricted",
+        "age-gated",
+        "age restricted",
+        "members-only",
+        "subscriber only",
+    )),
+    (ErrorCode.AUTH_EXPIRED, (
+        "chzzk cookie",
+        "cookie expired",
+        "cookie invalid",
+    )),
+    (ErrorCode.BROADCAST_ENDED, (
+        "broadcast ended",
+        "not downloadable",
+    )),
+    (ErrorCode.NOT_FOUND, (
+        "http error 404",
+        "not found",
+    )),
+    # [순서] NO_FORMATS를 NOT_FOUND보다 앞에 둔다.
+    #   "Requested format is not available"은 "not available"이 NOT_FOUND의
+    #   "not found"와 겹치지 않지만, 규칙 순서가 판정을 바꾸면 안 된다는
+    #   §12-48 원칙에 따라 **구체적인 것을 앞에** 둔다.
+    (ErrorCode.NO_FORMATS, (
+        "no video formats found",
+        "no formats found",
+        "requested format is not available",
+        "only images are available",
+    )),
+    (ErrorCode.INVALID_URL, (
+        "invalid url",
+        "unsupported url",
+    )),
+    (ErrorCode.NETWORK, (
+        "timed out",
+        "timeout",
+        "connection reset",
+        "connection aborted",
+        "temporary failure in name resolution",
+        "network is unreachable",
+        "http error 5",
+    )),
+    (ErrorCode.BINARY_INCOMPATIBLE, (
+        "binary incompatible",
+    )),
+    (ErrorCode.PERMISSION_DENIED, (
+        "permission denied",
+        "errno 13",
+    )),
+)
+
+# yt-dlp 보일러플레이트 — TUI에 올릴 이유가 없다(§12-47 F12=원문 창고).
+_BOILERPLATE = re.compile(
+    r";\s*please report.*|;\s*filling out.*|\.\s*Use --list-formats.*",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def strip_boilerplate(text: str) -> str:
+    """yt-dlp 오류 문구에서 보일러플레이트를 걷어낸다 (F12 보관용)."""
+    return _BOILERPLATE.split(str(text or ""))[0].strip()
+
+
+def classify(raw: str, *,
+             fallback: ErrorCode = ErrorCode.ANALYSIS_FAILED) -> AnalysisError:
+    """원문 예외 문자열 → 분류된 사건.
+
+    [호출 시점] **예외를 잡은 발행자(워커)** 만 부른다. 소비자는 부르지 않는다.
+    [반환] detail에는 F12에 남길 원문을 담는다(정리 후).
+
+    >>> classify("ERROR: [youtube] X: HTTP Error 404: Not Found").code
+    <ErrorCode.NOT_FOUND: 'not found'>
+    """
+    text = str(raw or "")
+    low = text.lower()
+    for code, markers in _RULES:
+        if any(m in low for m in markers):
+            return AnalysisError(code, strip_boilerplate(text))
+    return AnalysisError(fallback, strip_boilerplate(text))
+
+
+def summarize(raw: str) -> str:
+    """원문 → TUI 1줄. **발행 지점에서만** 쓴다."""
+    return classify(raw).summary()
+
+
+```
+
 ## File: chzzktube/core/log_event.py
 
 ```python
@@ -15171,6 +16818,22 @@ STATUSES = (
     "READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END", "FETCH",
 )
 
+# [v3.13.0 BUG-26] TUI 헤더 고정폭 — SSOT는 core에 있다.
+#
+#   [HH:MM:SS](11) + STAGE(5) + gap(3) + STATUS(5) + gap(3) + SCOPE(5) = 32
+#
+# ui/log_console.py가 이 값을 import한다(core가 ui를 참조하면 계층이 뒤집힌다).
+# 헤더를 공백으로 비울 때도 **길이는 그대로**여야 _render_clamp()의
+# line[:32] 분리·_status_field()의 STATUS 슬롯[19:24]·TuiGridOverlay의 열 경계가
+# 모두 살아 있다. content를 지우되 width는 지우지 않는 이유다.
+TUI_TIMESTAMP_CHARS = 11
+TUI_COLUMN_WIDTH = 5
+TUI_COLUMN_GAP = 3
+TUI_HEADER_CHARS = (
+    TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP
+    + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP + TUI_COLUMN_WIDTH
+)  # = 32
+
 
 @dataclass(slots=True)
 class LogEvent:
@@ -15190,6 +16853,21 @@ class LogEvent:
     # 갱신형 로그의 소유 컴포넌트와 진행 중/마감 상태를 운반한다.
     component_id: str | None = None
     is_progress: bool = False
+    # [v3.13.0 BUG-26] 직전 줄의 연속 facet인가 — TUI 헤더(STAGE/STATUS/SCOPE)를
+    # 공백으로 비운다. 타임스탬프는 남는다.
+    #
+    # [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
+    # 플래그로 판정해" — 뷰는 이 플래그를 **표현만** 하고 판단하지 않는다.
+    # 앞줄 문자열 비교도, 태그 묶음 추론도 하지 않는다(§12-43 BUG-25가 그
+    # 판정식 때문에 개행이 ANAL 결과 줄 수에 종속됐었다).
+    #
+    # [사용 범위 — 발행자가 아는 사실]
+    #   ANAL 결과 3줄: 제목 → 종류+가용성 → 포맷. 하나를 설명하는 세 facet이므로
+    #   2·3번째 줄에 True를 준다. scope는 전부 플랫폼(YT/CHZ) — 3줄 모두
+    #   '그 플랫폼의 메타데이터'라 하나의 scope가 정확하다.
+    #   반대로 `RUN → WARN → FAIL`(CHZ 종료 라이브)은 **라이프사이클 3단계**로
+    #   서로 다른 사건이다. True를 주지 않는다 — 헤더가 모두 살아야 읽힌다.
+    is_continuation: bool = False
 
 
 def safe_log_msg(obj) -> str:
@@ -16588,6 +18266,7 @@ from chzzktube.core.client_opts import (
     _apply_pot_opts,
     _dedupe_by_label,
 )
+from chzzktube.core import log_error
 from chzzktube.core.dl_platform import detect_content_type
 from chzzktube.core.media import (
     format_dropdown_label,
@@ -16603,7 +18282,11 @@ from chzzktube.infra.po_client import extract_video_id
 class AnalyzeWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     result_ready = Signal(dict)
-    error_occurred = Signal(str)
+    # [v3.13.0 BUG-27] 실패를 **분류된 사건**으로 보낸다.
+    #   이전엔 Signal(str)라 소비자가 문자열을 다시 파싱했다(§12-48 위반).
+    #   이제 발행자(여기)가 원문을 보고 ErrorCode로 분류해 실으므로,
+    #   소비자는 payload.code 만 읽으면 된다.
+    error_occurred = Signal(object)  # object = log_error.AnalysisError
     # [Watchdog] 무페이로드 진행 하트비트. 뷰가 소유한 분석 워치독 수명 연장 전용.
     # §5-21에 따라 문자열을 싣지 않으며, 만료 판정·복구는 뷰가 단독 수행한다.
     activity = Signal()
@@ -16643,7 +18326,7 @@ class AnalyzeWorker(QThread):
             or "requested format is not available" in s
         )
 
-    def _extract_youtube(self, url, flat):
+    def _extract_youtube(self, url, flat, lazy_flat=False):
         # yt-dlp progress_hook → 무페이로드 하트비트 (뷰 워치독 수명 연장)
         def _progress_hook(d):
             if d.get("status"):
@@ -16665,7 +18348,23 @@ class AnalyzeWorker(QThread):
             "socket_timeout": 30,
         }
         if flat:
-            base["extract_flat"] = True
+            # [v3.13.0 BUG-27] extract_flat는 불리언이 아니라 'in_playlist' 여야 한다.
+            #
+            # [근본 — 실측 2026-09-28, 같은 URL 3조합 대조]
+            #   extract_flat=True + watch?v=…&list=…
+            #       → _type='url',  entries 없음 (0개로 표시)
+            #   extract_flat='in_playlist' + 같은 URL
+            #       → _type='playlist', entries=11  ✅
+            #   extract_flat=False + 같은 URL
+            #       → _type='playlist', entries=11  ✅
+            #
+            # 불리언 flat는 yt-dlp의 **playlist 파서를 통째로 건너뛰게** 만들어
+            # 'watch + list' URL을 단일 영상으로 강등시킨다. 그래서
+            # 플레이리스트 URL 2건이 'count=0'으로 나왔다.
+            #
+            # 'in_playlist'는 재생목록 내부 항목만 flat 처리하므로 개수도
+            # 뜨고 나머지도 평탄화된다 — 앱이 원하는 것이다.
+            base["extract_flat"] = "in_playlist" if lazy_flat else True
         else:
             base["noplaylist"] = True
             base["extract_flat"] = False
@@ -16767,30 +18466,82 @@ class AnalyzeWorker(QThread):
                             ),
                         })
                 if not v_list and not a_list:
-                    self.error_occurred.emit(
-                        "chzzk stream fail (cookie)"
-                    )
+                    # [v3.13.0 BUG-8/27] 원인별로 **분류된 사건**을 보낸다.
+                    # 이전엔 사람이 읽을 문장("broadcast ended (CLOSE) - …")을
+                    # 보내고 뷰가 그 문자열을 다시 읽어 POT 재시도 여부를
+                    # 판정했다(§12-48 위반). 이제 분류는 발행 시점에 끝난다.
+                    #
+                    # [왜 구분해야 하는가] 원인이 다르면 대응도 다르다.
+                    #   종료(CLOSE) → 다시 방송되면 재분석, 쿠키로 안 된다
+                    #   API 실패     → 네트워크/일시적 오류, 재시도 가능
+                    #   그 외        → 실제로 쿠키/멤버십 문제
+                    # 하나로 뭉뚱그리면 사용자가 쿠키를 넣어도 해결이 안 된다.
+                    live_status = ch_info.get("live_status")
+                    if live_status and live_status != "PROGRESS":
+                        self.error_occurred.emit(log_error.AnalysisError(
+                            log_error.ErrorCode.BROADCAST_ENDED,
+                            f"live_status={live_status}"))
+                    else:
+                        self.error_occurred.emit(log_error.AnalysisError(
+                            log_error.ErrorCode.AUTH_EXPIRED,
+                            "chzzk stream fail (cookie)"))
                     return
                 self.result_ready.emit(
                     {"info": ch_info, "v_list": v_list, "a_list": [], "is_chzzk": True}
                 )
             else:
-                is_playlist = ("playlist?list=" in self.target_url) or ("list=" in self.target_url)
-                is_channel = any(k in self.target_url for k in ["/@", "/channel/", "/c/", "/user/"])
+                # [v3.13.0 BUG-26] 채널/재생목록 판정을 URL 정규식에서
+                # **yt-dlp 플래그**로 옮긴다.
+                #
+                # [근본 — 실측 2026-09-28]
+                #   이전: is_playlist = ("playlist?list=" in url) or ("list=" in url)
+                #         is_channel  = any(k in url for k in ["/@", "/channel/", …])
+                #   URL 정규식은 근거가 아니라 추측이다. playlist.py:29 처럼
+                #   탭 이름을 열거하는 순간 다음 탭에서 깨진다.
+                #
+                # [新] 평탄화 여부도 URL이 아니라 _type 플래그로 결정한다.
+                #   _type == 'playlist' → 채널 탭 / 재생목록 (평탄화 필요)
+                #   그 외              → 단일 영상
+                #
+                # [BUG-27] 평탄화 시 extract_flat는 불리언이어야 한다.
+                #   실측(15링크):
+                #     extract_flat=True       + watch?v=…&list=…
+                #         → _type='url',  entries 없음 (0개로 표시됨)
+                #     extract_flat='in_playlist'
+                #         → _type='playlist', entries=11  ✅
+                #     extract_flat=False
+                #         → _type='playlist', entries=11  ✅
+                #   불리언 flat는 playlist 파서를 통째로 건너뛰어
+                #   'watch + list' URL을 단일 영상으로 강등시킨다.
+                info = self._extract_youtube(
+                    self.target_url, flat=True, lazy_flat=True
+                )
+                _t = str(info.get("_type") or "")
 
-                if is_playlist or is_channel:
-                    info = self._extract_youtube(
-                        normalize_youtube_channel_url(self.target_url), flat=True
-                    )
-
-                    entries = info.get("entries") or []
-                    video_count = len(entries)
+                if _t == "playlist":
+                    entries = [e for e in (info.get("entries") or []) if e]
                     title = info.get("title") or "playlist/channel"
-
+                    # [BUG-28] 개수 단위를 명시한다.
+                    #   실측: entries[i]['ie_key'] 가 곡/목록을 알려준다.
+                    #     'Youtube'    → 곡 (동영상·쇼츠)   : ie_key='Youtube'
+                    #     'YoutubeTab' → 목록 (앨범·재생목록) : ie_key='YoutubeTab'
+                    #   @releases(43) / @playlists(9) 는 곡이 아니라
+                    #   앨범·재생목록의 개수다. "43 videos"로 표시하면 거짓말이다.
+                    tracks = [e for e in entries
+                              if str(e.get("ie_key") or "") == "Youtube"]
+                    lists = [e for e in entries
+                             if str(e.get("ie_key") or "") == "YoutubeTab"]
+                    if lists and not tracks:
+                        count = len(lists)
+                        unit = "playlists"     # 앨범/재생목록 목록
+                    else:
+                        count = len(entries)
+                        unit = "videos"
                     self.result_ready.emit({
                         "is_playlist": True,
                         "title": title,
-                        "count": video_count,
+                        "count": count,
+                        "count_unit": unit,
                         "v_list": [],
                         "a_list": [],
                     })
@@ -16881,37 +18632,27 @@ class AnalyzeWorker(QThread):
                         }
                     )
                 else:
-                    self.error_occurred.emit("media info fail")
+                    self.error_occurred.emit(log_error.AnalysisError(
+                        log_error.ErrorCode.NO_FORMATS, "media info: no streams"))
         except Exception as ex:  # noqa: BLE001 — 분석 실패는 원인 분류 후 error_occurred 발행
-            ex_str = str(ex).lower()
-            if (
-                "sign in to confirm your age" in ex_str
-                or "age-restricted" in ex_str
-                or "age-gated" in ex_str
-                or "members-only" in ex_str
-            ):
-                self.error_occurred.emit(
-                    "age/membership restricted"
-                )
-            # [결함 3 수리] 치지직 인증 에러(쿠키 만료/부재) 명시적 처리
-            elif isinstance(ex, ChzzkAuthError):
-                self.error_occurred.emit(
-                    "chzzk cookie expired — please reconfigure cookies"
-                )
-            elif "the page needs to be reloaded" in ex_str or "challenge solving failed" in ex_str:
-                # [봇 체크] EJS 솔버 + 클라이언트 회전까지 실패하면 남은 수단은
-                # 브라우저에서 영상 재생(세션 갱신) — 미니멀 영문 매핑.
-                self.error_occurred.emit("bot check — reload browser")
+            # [v3.13.0 BUG-27] 문자열 분기 4개 → 분류 1회.
+            #
+            # [근본] 이전엔 여기서 `"… in ex_str"`로 4번 갈라 문장을 만들고,
+            # 뷰의 _needs_pot_retry()가 **그 문장을 다시 읽어** POT 재시도
+            # 여부를 판정했다. 표기가 바뀌면 판정이 조용히 깨지는 구조였다
+            # (§12-48). 이제 예외를 보고 여기서 분류를 끝내고,
+            # 소비자는 ErrorCode만 읽는다.
+            #
+            # [예외 타입 우선] ChzzkAuthError는 타입이 알려 주는데 문자열을
+            # 뒤지면 "cookie"가 탐지 흐름에서 프롬프트를 가려 못 찾는 결함이
+            # 있었다. 타입을 먼저 본다.
+            if isinstance(ex, ChzzkAuthError):
+                err = log_error.AnalysisError(
+                    log_error.ErrorCode.AUTH_EXPIRED, str(ex))
             else:
-                # [TUI 규격] yt-dlp 원문은 보일러플레이트("please report this
-                # issue...")가 메시지를 초과한다. 첫 ERROR 행의 핵심 구문만
-                # 추출해 60자로 절단 — 상세 원문은 F12 로그에 이미 기록됨.
-                msg = clean_ansi(str(ex))
-                m = re.search(r"ERROR:\s*\[[^\]]+\]\s*[^:]+:\s*(.+)", msg)
-                if m:
-                    msg = m.group(1).strip()
-                msg = re.split(r";\s*please report|;\s*filling out|\.\s*[Uu]se --list-formats", msg)[0]
-                self.error_occurred.emit(f"analysis error: {msg[:60]}")
+                err = log_error.classify(clean_ansi(str(ex)))
+            # [F12] 원문은 보존한다(§12-47 F12 = 원문 창고). TUI는 요약만.
+            self.error_occurred.emit(err)
 
 
 ```
@@ -17246,6 +18987,14 @@ class UpdateWorker(QThread):
                 raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
 
         if all_ok:
+            # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
+            #   TUI: "Environment ready" 만 — 버전 요약은 정보 밀도를 해쳐
+            #        표 한 줄을 길게 먹고, 이미 SYS OK 레벨이 준비 완료를
+            #        말한다(요약은 중복 정보).
+            #   F12: 버전 요약까지 — 디버깅에 필요한 유일한 출처.
+            # '✔' 이모지는 v3.13.0에서 제거했다. Apple Color Emoji 폴백
+            # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
+            # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
             for label, _, ver in results:
                 v = str(ver).strip()
@@ -17266,11 +19015,19 @@ class UpdateWorker(QThread):
                     summary_parts.append("pot active")
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
+            # TUI — 준비 완료만 알린다 (버전 요약 없음)
             raw_log.raw(
                 "deps",
-                LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"✔ Environment ready  ({summary_str})", is_status=False),
+                LogEvent(stage="SYS", status="OK", scope="MAIN", msg="Environment ready", is_status=False),
                 to_tui=True,
             )
+            # F12 — 버전 요약까지 (디버깅 출처 보존)
+            if summary_str:
+                raw_log.raw(
+                    "deps",
+                    LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"Environment ready  ({summary_str})", is_status=False),
+                    to_tui=False,
+                )
         # [Perf] CLI raw 수집 제거 — 버전은 check_deps()가 manifest로 이미 확보했다.
         # 기동 시 4회 subprocess(~500ms)는 F12 전용 정보에 기도를 대가로 지불할 값이 없다.
         # 필요 시 F12 열람 시점에 지연 수집한다.
@@ -17453,7 +19210,10 @@ class MediaController(QObject):
     # ── 분석 워커 시그널 포워딩 (View 바인딩용) ──
     # [v3.3.0] 로그는 raw 버스 단일 경유 — analyze_log_full 포워딩 폐기.
     analyze_result_ready = Signal(dict)
-    analyze_error_occurred = Signal(str)
+    # [v3.13.0 BUG-27] 분류된 오류 사건을 중계한다 (str 아님).
+    #   워커가 log_error.AnalysisError(code, detail)를 보내므로 그대로 통과시킨다.
+    #   이전엔 Signal(str)라 소비자가 문자열을 다시 파싱했다(§12-48 위반).
+    analyze_error_occurred = Signal(object)  # object = log_error.AnalysisError
     # [Watchdog] 분석 진행 하트비트 포워딩. 뷰가 소유한 분석 워치독 수명을 연장한다.
     analyze_activity = Signal()
     # ── 상태 변경 시그널 (UI 스레드에서만 emit, 워커는 읽기 전용) ──

@@ -9,8 +9,25 @@ from chzzktube.core.log_emitter import _flow_lines, format_log_line, is_tui_line
 
 
 def _parts(line):
-    """│ 구분자로 분리, 앞뒤 공백 제거."""
-    return [p.strip() for p in line.split("│")]
+    """TUI 컬럼 라인을 (헤더, STATUS, SCOPE, MSG)로 분리.
+
+    [v3.13.0 BUG-7] 예전엔 '│'(U+2502)로 split했다. 이제 구분자는 **공백
+    3칸**이고 세로줄은 QPainter가 직접 그린다(글리프는 폰트 폴백에 종속되어
+    이모지 줄에서만 행이 부풀어 표가 깨졌다).
+    대신 헤더가 **문자 위치로 고정**되어 있으므로 슬롯 위치로 잘라낸다:
+      [0:11]  "[HH:MM:SS] "      [11:16] STAGE
+      [16:19] 슬롯   [19:24] STATUS
+      [24:27] 슬롯   [27:32] SCOPE
+      [32:35] 슬롯   [35:]   MSG
+    MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
+    """
+    from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+
+    stage = line[11:16].strip()
+    status = line[19:24].strip()
+    scope = line[27:32].strip()
+    tail = line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:]
+    return [f"[ts] {stage}", status, scope, tail]
 
 
 class TestFormatLogLine:
@@ -93,6 +110,34 @@ class TestFlowLinesNoWrapFlag:
     def test_default_is_wrap(self):
         plain = "z" * 300
         assert len(_flow_lines(plain)) > 1
+
+
+class TestDetectEmojiFastPath:
+    """[perf] detect_emoji의 ASCII/CJK 조기 배제는 **판정을 바꾸지 않는다."""
+
+    def test_matches_reference_implementation(self):
+        """원본 로직(any over ranges)과 전 문자 비교 — 불일치 0건이어야 한다."""
+        from chzzktube.ui.log_console import _EMOJI_RANGES, detect_emoji
+
+        def reference(ch):
+            cp = ord(ch)
+            return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
+
+        # ASCII 전부 + 한글/한자 전역 + 이모지 구간 + 특수 블록
+        samples = (list(range(0, 0x3000)) + list(range(0xAC00, 0xD800))
+                   + list(range(0xF900, 0xFB00)) + list(range(0xFF00, 0x10000))
+                   + list(range(0x1F000, 0x1FB00))
+                   + [0xFE0F, 0x200D, 0x2600, 0x27BF, 0x2B00, 0x2BFF])
+        mismatch = [cp for cp in samples if detect_emoji(chr(cp)) != reference(chr(cp))]
+        assert not mismatch, f"조기 배제가 판정을 바꿨다: {[hex(c) for c in mismatch[:10]]}"
+
+    def test_known_samples(self):
+        """사용자가 실제로 만나는 문자만 확인 — 이모지·화살표·한글."""
+        from chzzktube.ui.log_console import detect_emoji
+        for ch in ("🎮", "☕", "✅", "⚠"):
+            assert detect_emoji(ch) is True, f"{ch} 이모지로 인식되어야 한다"
+        for ch in ("A", "한", "글", "→", "│", "·"):
+            assert detect_emoji(ch) is False, f"{ch} 이모지가 아니다"
 
 
 class TestResizeBudgetPath:

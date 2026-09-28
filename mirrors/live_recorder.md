@@ -19,7 +19,7 @@ from contextlib import suppress
 import yt_dlp
 
 from chzzktube.core import raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.media import (
     cleanup_temp_files,
     format_bytes,
@@ -121,7 +121,7 @@ def _remux_live_output(ctx, out_file):
     except Exception as ex:  # noqa: BLE001 — remux 실패 시 raw 버스 기록 후 None
         raw_log.raw(
             "media",
-            emit_dl(status="FAIL", scope=_dl_platform(ctx.current_url or ""),
+            emit_dl(status="FAIL", scope=platform_of_ctx(ctx),
                     stage="LIVE", msg=f"live remux failed — {ex}; source retained: {out_file}",
                     is_error=True),
             to_tui=False,
@@ -161,7 +161,7 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
             "dl",
             emit_dl(
                 status="DONE",
-                scope=_dl_platform(ctx.current_url or ""),
+                scope=platform_of_ctx(ctx),
                 pct=100,
                 bar_frac=1.0,
                 stage="LIVE",
@@ -284,7 +284,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
                         "dl",
                         emit_dl(
                             status="RUN",
-                            scope=_dl_platform(ctx.current_url or ""),
+                            scope=platform_of_ctx(ctx),
                             speed=f"{format_bytes(rate)}/s" if rate else "-",
                             stage="LIVE",
                             msg=f"recording · {fname}",
@@ -312,7 +312,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
             "dl",
             emit_dl(
                 status="FAIL",
-                scope=_dl_platform(ctx.current_url or ""),
+                scope=platform_of_ctx(ctx),
                 stage="LIVE",
                 msg=f"{log_tag} fail — {type(ex).__name__}: {ex}",
                 is_error=True,

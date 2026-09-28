@@ -95,6 +95,14 @@ class UpdateWorker(QThread):
                 raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
 
         if all_ok:
+            # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
+            #   TUI: "Environment ready" 만 — 버전 요약은 정보 밀도를 해쳐
+            #        표 한 줄을 길게 먹고, 이미 SYS OK 레벨이 준비 완료를
+            #        말한다(요약은 중복 정보).
+            #   F12: 버전 요약까지 — 디버깅에 필요한 유일한 출처.
+            # '✔' 이모지는 v3.13.0에서 제거했다. Apple Color Emoji 폴백
+            # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
+            # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
             for label, _, ver in results:
                 v = str(ver).strip()
@@ -115,11 +123,19 @@ class UpdateWorker(QThread):
                     summary_parts.append("pot active")
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
+            # TUI — 준비 완료만 알린다 (버전 요약 없음)
             raw_log.raw(
                 "deps",
-                LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"✔ Environment ready  ({summary_str})", is_status=False),
+                LogEvent(stage="SYS", status="OK", scope="MAIN", msg="Environment ready", is_status=False),
                 to_tui=True,
             )
+            # F12 — 버전 요약까지 (디버깅 출처 보존)
+            if summary_str:
+                raw_log.raw(
+                    "deps",
+                    LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"Environment ready  ({summary_str})", is_status=False),
+                    to_tui=False,
+                )
         # [Perf] CLI raw 수집 제거 — 버전은 check_deps()가 manifest로 이미 확보했다.
         # 기동 시 4회 subprocess(~500ms)는 F12 전용 정보에 기도를 대가로 지불할 값이 없다.
         # 필요 시 F12 열람 시점에 지연 수집한다.

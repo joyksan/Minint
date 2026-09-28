@@ -62,7 +62,10 @@ class MediaController(QObject):
     # ── 분석 워커 시그널 포워딩 (View 바인딩용) ──
     # [v3.3.0] 로그는 raw 버스 단일 경유 — analyze_log_full 포워딩 폐기.
     analyze_result_ready = Signal(dict)
-    analyze_error_occurred = Signal(str)
+    # [v3.13.0 BUG-27] 분류된 오류 사건을 중계한다 (str 아님).
+    #   워커가 log_error.AnalysisError(code, detail)를 보내므로 그대로 통과시킨다.
+    #   이전엔 Signal(str)라 소비자가 문자열을 다시 파싱했다(§12-48 위반).
+    analyze_error_occurred = Signal(object)  # object = log_error.AnalysisError
     # [Watchdog] 분석 진행 하트비트 포워딩. 뷰가 소유한 분석 워치독 수명을 연장한다.
     analyze_activity = Signal()
     # ── 상태 변경 시그널 (UI 스레드에서만 emit, 워커는 읽기 전용) ──

@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.12.7` — 앱 상태 경로 통합(설정·로그·의존성 단일 루트)·첫 실행 UX 개선·L0 Fast-Path 최적화(기동 14초→2초)·F12 재정규·yt-dlp SHA-256 검증 복원
+**버전**: `v3.13.0` — 로그 규격 재설계(개행 정책 = 분석 기동 신호 단독·다중 줄 헤더 생략)·오류 분류 계층 신설(`core/log_error.py`, TUI는 요약·F12는 원문)·성능 최적화(reflow 28.1→23.2ms)
 
 ### 스택
 
@@ -93,7 +93,9 @@ mirrors/                     # sync_mirrors.py 생성 산출물 (.py → .md)
 - 네트워크 접근이 본질인 도구다(yt-dlp 스트리밍, PO 서버 빌드·갱신 등).
 - 로그 설계: 모든 동작 로그는 `raw_log.raw()` 단일 버스 진입 — history·F12는 전량 수신, 메인 TUI는 발행자의 `to_tui` 선택으로 팬아웃한다.
 - 스레드 설계: `raw_log`는 표준 라이브러리만 쓰는 순수 dispatcher(bounded queue)이며, GUI 갱신은 `main._GuiLogBridge`의 Qt Signal(QueuedConnection)을 통해 메인 스레드에서만 실행된다 — 워커 스레드의 위젯 직접 접근은 구조적으로 차단된다.
-- 로그 규격(v3.4.0): 메인 TUI는 `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG`의 4컬럼 고정 폭을 사용한다. `PLATFORM`·`SPEC`은 별도 컬럼으로 출력하지 않으며, 미디어/버전 정보는 MSG 앞 태그로 보존한다.
+- 로그 규격(v3.4.0 → v3.13.0): 메인 TUI는 `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG`의 4컬럼 고정 폭을 사용한다. `PLATFORM`·`SPEC`은 별도 컬럼으로 출력하지 않으며, 미디어/버전 정보는 MSG 앞 태그로 보존한다.
+- 로그 판정 금지(v3.13.0): **출력된 로그 문자열을 읽어 앱의 행동을 정하지 않는다.** 로그는 사람이 읽는 최종 발행물이고, 판단이 필요하면 발행자가 그 사실을 플래그로 선언한다 — 큐 경계 개행은 `run_analysis()` 단독 호출, 다중 줄 헤더 생략은 `LogEvent.is_continuation`, 오류 분류는 `core/log_error.py`의 `ErrorCode`. 한 분석의 결과 3줄은 헤더가 첫 줄에만 찍힌다.
+- 오류 로그 2채널(v3.13.0): TUI는 `<원인> → <조치>` 한 줄(≤55자)만 받고, 저수준 예외 원문은 F12에 전량 보존한다 — F12가 원문 창고다.
 - 설정 기본값: `download_path`, `container`, `embed_subtitles`, `audio_only`, `fast_download`, `remove_duplicates`, `auto_open_folder`, `completion_action`, `play_sound`, `max_video_res`, `pick_format`, `filename_prefix`, `filename_suffix`, `browser_cookie`, `cookie_file_path`, `yt_player_client`, `update_channel`, `auto_update_check`, `embed_thumbnail`, `embed_chapters`, `subtitle_langs`, `concurrent_fragments`
 - CI: push/PR 시 GitHub Actions가 `QT_QPA_PLATFORM=offscreen` 환경에서 전체 pytest를 실행한다. 저장소에는 커밋 전 훅(pre-commit) 설정이 없다 — 검증은 CI와 `pytest tests/` 수동 실행으로 수행한다.
 

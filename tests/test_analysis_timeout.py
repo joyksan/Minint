@@ -29,7 +29,9 @@ class _StubAnalyzer(QObject):
     """AnalyzeWorker 대역 — 실제 시그널만 제공하고 스레드는 시작하지 않는다."""
 
     result_ready = Signal(dict)
-    error_occurred = Signal(str)
+    # [v3.13.0 BUG-27] 프로덕션 AnalyzeWorker와 동일한 시그니처.
+    #   분류된 오류 사건(log_error.AnalysisError)을 실는다(str 아님).
+    error_occurred = Signal(object)
     activity = Signal()
     finished = Signal()
 
