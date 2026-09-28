@@ -33,6 +33,22 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **`analyzing {kind}` 예측 폐기**
   - 분석 **직전**에는 yt-dlp 플래그가 없다(`extract_info()`가 끝나야 생성). URL 경로로 추정하면 없는 정보를 지어낸다(실측: `/shorts/` 경로가 213초 VOD, `/watch/` 경로가 실제 Shorts). → `analyzing...` 단일 문구로 통일하고 판별 결과는 `AVAIL` 줄로 알린다.
 
+- **F12가 거짓말하던 결함 — 판정을 문자열에서 이벤트로 (2단계)**
+  - **증상**: `build needed`(빌드 없음) 다음 줄에 `Environment ready`가 찍혔다. 심지어 `pot active`까지.
+  - **근본**: 의존성 판정이 `status in ("OK","SKIP","WARN")` 문자열 비교였고, **TUI 컬럼 태그(표기)가 판정식을 겸했다.** §12-48이 금지한 패턴의 확장이다 — v3.13.0이 오류 분류를 `ErrorCode`로 근본 해결했지만 의존성 판정은 이전 설계가 남았다.
+  - **해법**: `LogEvent`에 판정 플래그 추가(`blocking`/`ready`/`degraded`/`rebuild`) + `check_deps()`가 4-튜플로 **verdict**를 실어 전달. 소비자는 문자열을 파싱하지 않는다.
+  - **문자열 판정 10건 전면 교체** — 특히 TUI 노출 판정(`status in (...)`)이 `executor`/`manager`/`planner`/`update_worker` **4곳에 복제**돼 있었고, 실제로 한 곳이 어긋나 TUI 게이지가 굳는 버그가 났다. `visibility_of()` 한 곳으로 수렴.
+  - **"pot active" 하드코딩 제거**: 라벨만 보고 무조건 붙이던 것을 verdict 기반으로 바꿨다. 이제 빌드 없으면 `pot rebuild`이 찍힌다.
+  - **결함을 용인하지 않기로 결정**: 종전 "빌드 없어도 게이트는 열어둔다"는 설계를 뒤집었다. `rebuild`로 게이트를 닫는다. prewarm(실제 빌드 경로)은 deps와 무관하게 항상 켜지므로 **빌드는 그대로 진행**된다 — 그저 "준비 됐다"고 속이지 않는다.
+- **좀비 POT 서버 킬체인 (1단계)**
+  - **증상**: 빌드 산출물(`server/build/main.js`)이 사라졌는데도 프로세스가 살아 200을 반환해 "준비 완료"로 보고됐다. 재기동은 **불가능**했다(스폰할 파일이 없으므로).
+  - **근본 2가지**: ① `pot_manager`가 `probe_server()` ok를 받자 `built_server_js()`(디스크 존재 여부)를 **보지 않고** 통과. ② `kill_process_on_port()`는 "좀비 정리용" docstring과 함께 구현돼 있었으나 **호출부가 0건**이었다(re-export만).
+  - **판정 기준 변경**: 살아 있는가(HTTP) → **설치 경로에 빌드파일이 존재하는가**. 파일이 없으면 어떤 실행 파일로 떴는지 확인할 수 없어 검증도 재현도 안 된다.
+  - **킬체인 3지점**: `main.py` 기동(이전 세션 회수) · `closeEvent`(창 X) · `aboutToQuit`(`app.quit()`은 closeEvent를 거치지 않음).
+  - **실측**: 배선 확인 — 좀비 PID가 235ms에 종료되고 probe가 `ok` → `down`으로 전환. 이전엔 재사용만 됐다.
+- **`flat` 인자 제거 — 선택지가 없는 내부 분기였다**
+  - 프로덕션 호출부가 `flat=True` 하나였고 설정에도 노출되지 않았다. `extract_flat='in_playlist'` 고정으로 바꿨다.
+  - **실측**: playlist **704ms**(종전 2회차 경로로는 40초). playlist가 40초 함정에 빠질 코드 경로가 사라졌다.
 - **클라이언트 회전 완전 폐기 — 순정 위임 (분석·다운로드 모두)**
   - 앱 레벨 회전이 **두 곳**에 있었다. 분석(`_RETRY_CLIENTS`)과 다운로드(`_QUALITY_CLIENT_CHAIN` = web → web_safari → ios → tv) 모두 제거했다.
   - [왜 제거가 맞나] 클라이언트를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`: visionos → web_embedded → tv_downgraded → …)이 **덮어써진다.** 앱은 "몇 개의 후보를 미리 나열한 것"보다 순정보다 나쁠 수 없다 — 순정은 EJS JS 챌린지 솔버까지 함께 돌리며, 그 판단을 대체할 정보가 앱에 없다.
