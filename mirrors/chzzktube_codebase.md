@@ -799,7 +799,24 @@ def main() -> int:
     # When not in --check mode, also generate/refresh the single bundle file
     if not args.check:
         build_codebase_bundle()
+        return 0
 
+    # [CI 게이트 — v3.13.0] --check는 불일치가 있으면 **실패로 끝낸다.**
+    #
+    # [왜 바꿨나] 종전엔 무조건 `return 0`이었다. 즉 "check" 모드가면서 통과를
+    # 알려주는 도구였다. CI에 붙이면 항상 초록불이므로 게이트가 아니었다.
+    # 불일치 개수를 출력만 하고 0을 돌려주는 건, 문서화된 계약("--check는
+    # 미러 정합성 검사")과 반환값이 어긋나는 상태였다.
+    #
+    # [사용처] .github/workflows/test.yml 의 mirrors job이 이 반환값으로
+    # PR을 막는다. 로컬에서 먼저 고친 뒤 커밋:
+    #     uv run python sync_mirrors.py
+    if changed or missing:
+        print(
+            f"[FAIL] mirrors out of sync: {changed} changed / {missing} missing"
+        )
+        print("       fix: uv run python sync_mirrors.py")
+        return 1
     return 0
 
 
@@ -2043,9 +2060,14 @@ class ConciseLogConsole:
         if self._buffer:
             self.reflow()
 
-    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False, 
-           component_id: str | None = None, is_progress: bool = False):
+    def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
+               component_id: str | None = None, is_progress: bool = False,
+               verdict: dict | None = None):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
+
+        [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
+        보관해 reflow 때 `_line_segments()`가 되읽는다. 이게 없으면 뷰는
+        완성된 문자열을 파싱해 색을 정해야 하고, 그건 §12-48이 금지한 패턴이다.
 
         [진행률 갱신형 계약] 진행률/진행 중 상태 로그는 반드시 is_status=True로
         호출할 것 — ConciseLogConsole이 직전 상태 블록을 같은 줄에 덮어쓴다
@@ -2110,7 +2132,9 @@ class ConciseLogConsole:
         self._buffer.append(
             {"msg": clean_msg, "is_status": is_status, "is_error": is_error,
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
-             "component_id": component_id, "is_progress": is_progress}
+             "component_id": component_id, "is_progress": is_progress,
+             # [v3.13.0] 판정 사실 보관 — reflow 때 색 판정에 쓰인다.
+             "verdict": dict(verdict) if verdict else None}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -2121,7 +2145,7 @@ class ConciseLogConsole:
         #    NoWrap 콘솔에서 화면 초과분이 가로로 흘러버리는 것을 방지.
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
-            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap)
+            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -2371,11 +2395,13 @@ class ConciseLogConsole:
         msg_budget_px = viewport_px - prefix_px - RIGHT_PADDING_PX
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
-    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False):
+    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
+                        verdict=None):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
         no_wrap 플래그를 _flow_lines에 그대로 전달한다.
+        [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
         """
         inserted = 0
         lines = msg.split("\n")
@@ -2388,7 +2414,9 @@ class ConciseLogConsole:
                 if fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
-                    for seg, color in _line_segments(line, is_error, is_status):
+                    for seg, color in _line_segments(
+                        line, is_error, is_status, verdict
+                    ):
                         self._insert_split_emoji(cursor, seg, color)
         return inserted
 
@@ -2508,7 +2536,7 @@ class ConciseLogConsole:
                 continue
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
-                e.get("no_wrap", False),
+                e.get("no_wrap", False), e.get("verdict"),
             )
 
         # 바닥 여백 상시 유지
@@ -2834,15 +2862,15 @@ def _parse_progress_bar_segments(line, status_color):
     return segments
 
 
-def _line_segments(line, is_error, is_status=False):
+def _line_segments(line, is_error, is_status=False, verdict=None):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
-    # [v3.13.0 BUG-7] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다.
+    # [v3.13.0] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다(BUG-7).
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
     # TUI_HEADER_CHARS(32) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
-        return _log_line_segments(line)
+        return _log_line_segments(line, verdict)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
     if line.startswith("[v]"):
@@ -2865,44 +2893,28 @@ def _line_segments(line, is_error, is_status=False):
     return [(line, LOG_COLOR_VALUE)]
 
 
-def _status_field(line):
-    """컬럼 라인의 STATUS 필드(5폭)를 추출한다.
-
-    [v3.13.0 BUG-7] 예전엔 '│'로 구분자를 찾아 STATUS를 판별했다. 이제
-    구분자는 공백 3칸이라 문자열 검색이 불가능하다(FAIL/WARN/ABORT 색상
-    판별이 **전부 무력화**됐다). 대신 헤더가 고정폭 문자 위치이므로
-    STATUS 슬롯([19:24])을 직접 잘라 판별한다 — 정확하고 O(1)이며
-    MSG 내용에 'FAIL' 등이 들어와도 오판하지 않는다(구 방식은 오탐).
-    """
-    return line[19:24].strip()
-
-
-def _log_line_segments(line):
+def _log_line_segments(line, verdict=None):
     """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지).
 
-    [v3.13.0] status 문자열 대신 **발행 플래그**로 색을 정한다.
-    종전엔 여기서 `status == "FAIL"` / `in ("WARN","ABORT")`를 파싱했는데,
-    그건 이미 **완성된 출력 문자열**에서 판정을 되읽는 것이라 §12-48이
-    금지한 패턴이다(표기가 바뀌면 색이 조용히 틀어진다).
+    [v3.13.0] **판정은 verdict(발행 플래그)만 본다. 문자열 폴백 제거.**
+    종전엔 `status == "FAIL"` / `in ("WARN","ABORT")`를 여기서 파싱했는데,
+    그건 완성된 출력 문자열에서 판정을 되읽는 것이라 §12-48이 금지한
+    패턴이다 — 표기를 조금만 바꿔도 색이 조용히 틀어진다.
 
-    [왜 지금 바꾸나] is_error/판정 플래그가 이벤트를 타고 뷰까지 오는데,
-    여기서 그 정보를 버리고 문자열을 다시 읽고 있었다. 이벤트가 곧 진실이다.
+    [_status_field() 삭제] STATUS 슬롯([19:24])을 잘라 태그를 읽던 함수가
+    함께 제거됐다. 그 슬롯 자체는 계약이다 — TuiGridOverlay가 그 x좌표에
+    세로줄을 그리고 _render_clamp()가 32자로 헤더를 자른다. **위치 계약은
+    남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
+
+    [verdict가 None인 경우] 판정 정보가 이 지점에 오기 전(경량 문자열 경로)
+    이다. 그때는 **중립 색으로 두고 태그 문자열로 색을 추정하지 않는다.**
+    추정은 "표기가 곧 사실"이라는 가정이고, 바로 그 가정 때문에 F12에
+    `build needed`와 `Environment ready`가 연달아 찍혔다.
     """
-    # LogEvent가 살아 있는 경로(직접 호출)는 플래그를 읽는다.
-    if isinstance(line, LogEvent):
-        if line.is_error or getattr(line, "blocking", False):
-            return [(line, LOG_COLOR_ERROR)]
-        if getattr(line, "degraded", False) or getattr(line, "rebuild", False):
-            return [(line, LOG_COLOR_WARN)]
-        return [(line, LOG_COLOR_VALUE)]
-
-    # [문자열 경로 — 임시] 이미 포맷이 끝난 문자열이 들어오면 플래그가
-    # 사라져 있으므로 최후 수단으로 status 필드를 읽는다. 이벤트를 끝까지
-    # 전달하도록 배선을 바꾸면 이 블록도 함께 사라진다.
-    status = _status_field(line)
-    if status == "FAIL":
+    v = verdict or {}
+    if v.get("is_error") or v.get("blocking"):
         return [(line, LOG_COLOR_ERROR)]
-    if status in ("WARN", "ABORT"):
+    if v.get("degraded") or v.get("rebuild"):
         return [(line, LOG_COLOR_WARN)]
 
     if any(g in line for g in ("━", "╸", "┈")):
@@ -2957,16 +2969,35 @@ def finalize_concise_progress(self, line, is_status, is_error, component_id):
 
 
 def render_concise(self, event, is_status=False, is_error=False):
+    """[v3.13.0] 판정 플래그를 **문자열로 소실시키지 않는다.**
+
+    종전엔 `format_log_line_for_event()`로 포맷한 문자열만 `append`에
+    넘겼다. 그 결과 뷰의 `_log_line_segments()`는 `is_error`/`blocking`/
+    `rebuild`를 받을 수 없어 **완성된 문자열을 다시 파싱**해 색을 정했다
+    (§12-48 위반: 표기가 판정식이 됨).
+
+    이제 문자열과 **판정 사실을 함께** 전달한다. 문자열은 화면용, 플래그는
+    판정용 — 둘을 분리해 한쪽이 다른 쪽을 대신하지 못하게 한다.
+    """
     if isinstance(event, LogEvent):
         line = log_emitter.format_log_line_for_event(event)
         no_wrap = True
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
+        # [판정 사실 전달] 이벤트가 살아 있는 유일한 지점이다. 여기서
+        # 버리면 아래로는 문자열만 남아 플래그를 되읽을 수 없다.
+        verdict = {
+            "is_error": bool(event.is_error),
+            "blocking": bool(getattr(event, "blocking", False)),
+            "degraded": bool(getattr(event, "degraded", False)),
+            "rebuild": bool(getattr(event, "rebuild", False)),
+        }
     else:
         line = str(event)
         no_wrap = False
         component_id = None
         is_progress = False
+        verdict = None
     if len(line) > 4096:
         line = line[:4096] + "…"
     if component_id and not is_progress and finalize_concise_progress(
@@ -2977,6 +3008,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
+            verdict=verdict,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)
@@ -10590,7 +10622,7 @@ from dataclasses import dataclass
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
-from chzzktube.infra.node_provider import NODE_MIN_MAJOR
+from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,
@@ -11561,11 +11593,25 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
         return Result(success=True, value=server_dir)
 
     # [재사용 모드] 기존 빌드가 있으면 런타임만 확인 → 즉시 반환
+    #
+    # [v3.13.0 수정] **npm 무결성까지** 확인한다. 종전엔 node 바이너리 버전만
+    # 봤는데, npm은 같은 tarball의 `lib/node_modules/`에 들어 있는데 사용자가
+    # 그 서브트리만 지우면(수동 정리·부분 삭제) node는 살아 있고 npm만 죽는다.
+    # 그 상태에서 "재사용 모드"로 통과해버리면, 게이트에서 "POT 준비됨"으로
+    # 보고하다가 나중에 "npm not found"로 뒤집힌다 — 준비됐다가 실패하는
+    # 가장 나쁜 종류의 거짓말이다(실측 재현됨).
     if not ensure_node_runtime(log):
         return Result(success=False, error="Node.js runtime unavailable")
-    if node_ok():
-        return Result(success=True, value=os.path.dirname(server_home()))
-    return Result(success=False, error="Node.js runtime check failed")
+    if not node_ok():
+        return Result(success=False, error="Node.js runtime check failed")
+    if not bundled_npm_ok(node_exe(probe_version=False)):
+        # npm이 없으면 재사용 모드로 통과시키지 않는다 — 빌드 산출물은 있어도
+        # 그걸 만들 도구가 없으므로 "준비"가 아니다.
+        return Result(
+            success=False,
+            error="Node.js found but npm missing (partial install)",
+        )
+    return Result(success=True, value=os.path.dirname(server_home()))
 
 ```
 
@@ -11926,7 +11972,7 @@ def _check_deps_uncached(log_func=None):
             log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
             results.append((label, _missing_status(), "not installed", "block"))
 
-    def _resolve_component(label, resolve, version_of, probe):
+    def _resolve_component(label, resolve, version_of, probe, intact=None):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
 
         세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
@@ -11937,6 +11983,15 @@ def _check_deps_uncached(log_func=None):
         [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
         [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
         실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
+
+        [intact — 부분 손상 판정, v3.13.0 추가]
+          경로가 있다는 건 **아무것도 증명하지 않는다.** node/bin/node만 남고
+          npm(같은 배포본의 lib/node_modules)에 손상이 있으면 실측으로
+            node=OK 인데 POT는 매번 "npm not found"로 죽었다.
+          intact(path) -> bool 을 넘기면 파일 존재를 넘어 **그 컴포넌트를
+          실제로 쓸 수 있는지**까지 본다. 기본 None이면 구버전처럼 존재만 본다.
+          판정은 전부 파일시스템/심링크 검사라 **subprocess 0회** —
+          기동 속도를 위해 --version을 배제한 설계를 그대로 지킨다.
         """
         try:
             path = resolve()
@@ -11946,6 +12001,13 @@ def _check_deps_uncached(log_func=None):
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
             return _missing_status(), "not installed", "block"
+
+        # [v3.13.0] 부분 손상 판정 — 존재하지만 못 쓰는 상태를 거짓말에서 꺼낸다.
+        if intact is not None and not intact(path):
+            log_f12_net(
+                f"[{label}] present but incomplete (partial install)", is_error=True
+            )
+            return "FAIL", "incomplete install", "block"
 
         rec = manifest.components.get(label)
         if rec and rec.version:
@@ -11966,6 +12028,9 @@ def _check_deps_uncached(log_func=None):
 
     results.append(("ffmpeg",) + _resolve_component(
         "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
+        # [v3.13.0] 단일 실행 파일이라 존재=무결성. (ffmpeg은 정적 링크라
+        # companion 라이브러리가 없어, node와 달리 부분 손상이 없다)
+        intact=None,
     ))
 
     # 3. node — 포터블 런타임. probe_version=False로 subprocess 없이 경로만 해석하고
@@ -11975,11 +12040,22 @@ def _check_deps_uncached(log_func=None):
     def _probe_node(path):
         return pot_provider.node_major_version(path)
 
+    def _node_intact(path):
+        """[v3.13.0] node는 **바이너리 + npm** 둘 다 있어야 쓸 수 있다.
+
+        실측 사례: `node/bin/node`만 남고 npm이 없으면 deps는 node=OK로
+        보고하지만 POT 빌드는 매번 "npm not found"로 죽는다. npm은 같은 배포본
+        안의 다른 서브트리(lib/node_modules)이므로 부분 삭제가 현실적이다.
+        파일시스템 검사만이라 subprocess 0회 — 기동 속도 설계 유지.
+        """
+        return pot_provider.bundled_npm_ok(path)
+
     results.append(("node",) + _resolve_component(
         "node",
         lambda: pot_provider.node_exe(probe_version=False),
         lambda v: f"v{str(v).lstrip('v').split('.')[0]}",
         _probe_node,
+        intact=_node_intact,
     ))
 
     # 4. bgutil 소스코드 무결성 검증 (네트워크 완전 차단 - 로컬 파일 확인만)
@@ -19242,6 +19318,36 @@ class UpdateWorker(QThread):
                     to_tui=False,
                 )
 
+            # [v3.13.0] TUI에 **한 줄 요약**을 낸다. 위 컴포넌트 행들은
+            # 전부 to_tui=False라 F12에만 있고, 화면에는 "무슨 게
+            # 왜 안 됐는지"가 한 단어도 없다. 게이트는 닫혔는데 사용자는
+            # 그 사실을 화면에서 읽을 수 없었다.
+            #
+            # [한 줄만] 항목별로 다 찍으면 화면이 지저분해진다(요구사항).
+            # 무엇이 막혔는지만 한 줄로 요약한다. 상세는 F12가 원본 창고다.
+            if blocking:
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", "FAIL", "SETUP",
+                        f"components missing — {', '.join(blocking)}",
+                        is_error=True,
+                        blocking=True,
+                    ),
+                    to_tui=True,
+                )
+            elif rebuild:
+                # 재구성 대상은 결함이 아니라 "지금 만드는 중"이다 — 빨강이 아니다.
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", "WARN", "SETUP",
+                        f"components need rebuild — {', '.join(rebuild)}",
+                        rebuild=True,
+                    ),
+                    to_tui=True,
+                )
+
         if all_ok:
             # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
             #   TUI: "Environment ready" 만 — 버전 요약은 정보 밀도를 해쳐
@@ -19920,6 +20026,58 @@ class _POTWorker(QThread):
         event = LogEvent(stage="POT", status="RUN", scope="POT", msg=text, rendered=True)
         raw_log.raw("POT-DEBUG", event, to_tui=False)
 
+    def _repair_broken_runtimes(self):
+        """부분 손상된 런타임 재수급 — 판정 없이 **수급만** 담당한다.
+
+        [판정은 하지 않는다] deps.check_deps()가 이미 정합성 신호를 냈다
+        (verdict=block + "incomplete install"). 여기서 같은 걸 다시 판정하면
+        두 구현이 어긋날 여지가 생긴다. 그래서 "안 됐나?"를 물어보는 게
+        아니라 **"이 컴포넌트를 수급해라"**를 실행만 한다.
+
+        [왜 여기서 heal하는가] 사용자가 의존성 몇 개만 지워도 앱이 스스로
+        회복해야 한다(요구사항). deps 체크는 L0이라 빠르고(정직하지만 powerless),
+        실제 수급은 워커 스레드에서 해야 메인 스레드를 막지 않는다.
+        prewarm/gate 어느 모드에서나 돈다 — 손상 상태로 POT를 시작하면
+        어차피 곧 실패한다.
+
+        [보고] 수급 현황은 TUI에 그대로 흘린다(게이지 포함). 조용히
+        고치면 사용자는 "무슨 일이 있었는지" 알 수 없다.
+        """
+        from chzzktube.infra import components
+        from chzzktube.infra import pot_provider
+        from chzzktube.infra.node_provider import bundled_npm_ok, node_exe
+
+        # node — 바이너리는 있으나 npm이 없는 '부분 손상'
+        node = node_exe(probe_version=False)
+        if node and not bundled_npm_ok(node):
+            self._note("node incomplete (npm missing) — reinstalling", True)
+            if pot_provider.ensure_node_runtime(self._note):
+                self._note("node repaired", False, force_tui=True)
+            else:
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "NODE", "node incomplete",
+                        "reinstall failed (F12)",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
+        # ffmpeg — deps가 파일 없음으로 보고했으면 여기서 받는다.
+        # (prewarm은 원래 ffmpeg을 건너뛰었는데, 손상 상태로 POT를 시작하면
+        #  어차피 bgutil 빌드가 ffmpeg 없이 진행되지 않는다)
+        if not components.ffmpeg_exe():
+            self._note("ffmpeg missing — restoring", True)
+            if not components.ensure_ffmpeg(self._note):
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "FFMP", "ffmpeg missing",
+                        "check network (F12)",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
     def _run(self):
         from chzzktube.infra.po_client import (
             DEFAULT_HOST,
@@ -19932,6 +20090,14 @@ class _POTWorker(QThread):
             server_installed_ver,
         )
         self._dbg(f"POTWorker starting (mode={self.mode})")
+
+        # [v3.13.0] 런타임 자가치유 — deps가 "incomplete install"(부분 손상)로
+        # 보고한 컴포넌트를 여기서 **재수급**한다. deps 판정은 파일시스템
+        # 검사만이라(subprocess 0회) 빨랐고, 정작 "있다"고 말해서 놓쳤다가
+        # POT가 매번 죽었다. deps가 이미 판정을 끝냈으므로 여기선 다시
+        # 판단하지 않고 **수급만** 부른다 — 중복 판정·중복 네트워크를 피한다.
+        self._repair_broken_runtimes()
+
         if self.mode == "gate":
             try:
                 from chzzktube.infra import components
@@ -20032,10 +20198,30 @@ class _POTWorker(QThread):
                 )
                 err = res.error if not res.success else None
                 if err is None and built_server_js():
-                    had_build = (self._phase_start_time > 0)
+                    # [v3.13.0 수정] staged 로그를 **항상** 낸다.
+                    #
+                    # [무엇이 틀렸나] 종전엔 `had_build = (self._phase_start_time
+                    # > 0)` 로 걸었다. 그 값은 "이번 실행에 npm install/tsc
+                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
+                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
+                    # had_build=False → staged 로그가 조용히 사라진다.
+                    #
+                    # [왜 문제가냐] 이 줄은 POT가 "지금 준비됐다"를 말하는
+                    # **유일한 신호**다. 조건부로 사라지면 화면만 보고는
+                    # POT가 준비됐는지, 아니면 조용히 실패했는지 구별할 수
+                    # 없다. 조용한 실패는 조용한 실패로 남는다.
+                    #
+                    # [문구는 사실을 말해야 한다] 이번에 빌드했는지, 재사용
+                    # 했는지 구분한다. "staged"는 산출물이 **설치 경로에
+                    # 존재한다**는 뜻이지, "지금 막 빌드했다"는 뜻이 아니다.
+                    staged_msg = (
+                        "server staged — lazy standby"
+                        if self._phase_start_time > 0
+                        else "server staged (reused) — lazy standby"
+                    )
                     self._current_phase = ""
-                    if had_build:
-                        self._note("server staged — lazy standby", is_status=False, force_tui=True)
+                    self._phase_start_time = 0.0
+                    self._note(staged_msg, is_status=False, force_tui=True)
                     self.outcome = (True, "prewarm staged")
                 else:
                     self._current_phase = ""

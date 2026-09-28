@@ -98,7 +98,7 @@ mirrors/                     # sync_mirrors.py 생성 산출물 (.py → .md)
 - 오류 로그 2채널(v3.13.0): TUI는 `<원인> → <조치>` 한 줄(≤55자)만 받고, 저수준 예외 원문은 F12에 전량 보존한다 — F12가 원문 창고다.
 - 설정 기본값: `download_path`, `container`, `embed_subtitles`, `audio_only`, `fast_download`, `remove_duplicates`, `auto_open_folder`, `completion_action`, `play_sound`, `max_video_res`, `pick_format`, `filename_prefix`, `filename_suffix`, `browser_cookie`, `cookie_file_path`, `update_channel`, `auto_update_check`, `embed_thumbnail`, `embed_chapters`, `subtitle_langs`, `concurrent_fragments`
   - [v3.13.0] `yt_player_client` 키 삭제 — 순정 위임. 클라이언트 선택은 yt-dlp `_DEFAULT_CLIENTS` 체인의 몫이고, 앱이 지정하면 그 폴백을 덮어써 순정보다 나빠진다.
-- CI: push/PR 시 GitHub Actions가 `QT_QPA_PLATFORM=offscreen` 환경에서 전체 pytest를 실행한다. 저장소에는 커밋 전 훅(pre-commit) 설정이 없다 — 검증은 CI와 `pytest tests/` 수동 실행으로 수행한다.
+- CI: push(main)·PR에서 `.github/workflows/test.yml`이 3개 job을 병렬 실행한다 — `Compile`(구문 게이트) · `Pytest`(`QT_QPA_PLATFORM=offscreen` 전체 테스트) · `Mirrors`(문서 미러 정합성). 이 CI가 유일한 커밋 게이트다 — 저장소에는 커밋 전 훅(pre-commit)이 없다. 로컬에서 먼저 돌리려면 `uv run pytest`.
 
 ### 전체 계층도 (L0 Launcher → L4 View → L1 Model)
 

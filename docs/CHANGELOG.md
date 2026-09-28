@@ -5,6 +5,14 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 #### 주요 변경 사항
 
+- **검증 파이프라인 신설 — `.github/workflows/test.yml` (P0)**
+  - **문제**: 테스트 586개가 있어도 코드를 돌리는 워크플로우가 없었다. `.github/workflows/`에는 문서를 Google Drive로 보내는 `sync-to-drive.yml` 하나뿐이었다. README는 "CI가 push/PR 시 전체 pytest를 실행한다"고 **적고 있었지만 그런 워크플로우는 존재하지 않았다** — 주석이 코드를 앞서고 있었다.
+  - **해결**: push(main)·PR에서 3개 job을 병렬 실행한다. `Compile`(compileall 구문 게이트) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(문서 미러 정합성). 전체 27초라 병렬이 순서를 이긴다. 무엇이 깨졌는지는 job 이름으로 즉시 보인다.
+  - **paths 필터 없음 — 의도적**: ① 27초는 필터 생략 비용이 아니고 ② 좁히면 CI가 **조용히 안 돌아** 검증 공백이 된다. 빨간불은 괜찮고 초록불인 공백은 치명적이다.
+  - **smoke_test는 넣지 않았다 — 의도적 제외**: `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**된다(비결정적). 그 내용은 이미 `tests/test_window_initialization.py`·`tests/test_ui_startup.py`가 커버하므로 pytest의 하위집합이면서 불확실성만 더한다. HANDOVER §14의 smoke_test는 로컬 절차로 남긴다.
+  - **동반 수리 — `sync_mirrors.py --check`의 exit 코드**: 종전 무조건 `return 0`이라 "check" 모드가면서 항상 통과를 알려주는 도구였다. 게이트로 쓰려면 불일치 시 `exit 1`이어야 한다. 실측에서 미러 6개가 미커밋 상태로 어긋나 있는 것이 드러났고 함께 수리했다.
+  - **검증**: actionlint 1.7.12 경고 0건 · CI 3개 스텝 전부 로컬 재현 통과 · pytest 586 passed / 2 skipped
+
 - **작업 큐 경계 개행 — 분석 기동 신호 단독화 (BUG-25)**
   - **근본**: 종료 지점(`on_analyze_success`/`on_analyze_error`/`on_download_finished`)이 개행을 넣고 있어, "아직 살아있는 `analyzing...`을 덮어쓰지 않도록" 판정이 필요했다. separator는 **동기** 실행인데 ANAL 결과는 **비동기**(raw_log → 데몬 디스패처 → QueuedConnection)로 도착한다. 더 결정적인 건 그 판정이 **ANAL 결과 줄 수**에 의존했다는 점이다.
     ```text

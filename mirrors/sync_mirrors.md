@@ -241,7 +241,24 @@ def main() -> int:
     # When not in --check mode, also generate/refresh the single bundle file
     if not args.check:
         build_codebase_bundle()
+        return 0
 
+    # [CI 게이트 — v3.13.0] --check는 불일치가 있으면 **실패로 끝낸다.**
+    #
+    # [왜 바꿨나] 종전엔 무조건 `return 0`이었다. 즉 "check" 모드가면서 통과를
+    # 알려주는 도구였다. CI에 붙이면 항상 초록불이므로 게이트가 아니었다.
+    # 불일치 개수를 출력만 하고 0을 돌려주는 건, 문서화된 계약("--check는
+    # 미러 정합성 검사")과 반환값이 어긋나는 상태였다.
+    #
+    # [사용처] .github/workflows/test.yml 의 mirrors job이 이 반환값으로
+    # PR을 막는다. 로컬에서 먼저 고친 뒤 커밋:
+    #     uv run python sync_mirrors.py
+    if changed or missing:
+        print(
+            f"[FAIL] mirrors out of sync: {changed} changed / {missing} missing"
+        )
+        print("       fix: uv run python sync_mirrors.py")
+        return 1
     return 0
 
 

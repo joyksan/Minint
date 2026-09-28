@@ -978,8 +978,9 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 
 ## 14. 검증 워크플로우
 
-- [ ] 1. **py_compile**: 변경된 모듈 전부 `python -m py_compile` 통과
-- [ ] 2. **smoke_test**: `python smoke_test.py` 통과 (offscreen 플래그로 CI 가능)
+- [ ] 0. **CI 게이트** (v3.13.0 신설): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
+- [ ] 1. **py_compile**: 전체 소스 `python -m compileall -q chzzktube main.py sync_mirrors.py smoke_test.py bump_version.py` 통과 — CI `Compile` job이 수행
+- [ ] 2. **smoke_test**: `python smoke_test.py` 통과 — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
 - [ ] 3. **기능 확인**: 실제 다운로드/분석/라이브 녹화 1회씩 정상 동작
 - [ ] 4. **플랫폼 교차 검증 (후속 과제)**: 이 앱은 macOS/Windows에서 동작하지만, 개발 머신에서는 **타깃 플랫폼 전용 분기를 직접 실행할 수 없다**.
    - macOS 개발 시 Windows 전용 분기(`winsound`, `CREATE_NO_WINDOW`, `JobObject`, `AppUserModelID`, Windows 브라우저 쿠키 경로, Gyan ffmpeg 수급)는 **import 가드(`try/except`, `platform.system()`) 검증만 가능**하고 실제 동작 검증 불가.
@@ -991,7 +992,7 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
      - [ ] macOS: Homebrew ffmpeg 수급 경로
      - [ ] 양쪽: `python -c "import main, downloader, live_recorder, pot_provider, dialogs, cookies"` 임포트 성공
 
-> 핵심: **"돌아간다" ≠ "양쪽 다 돌아간다"**. CI는 offscreen(macOS) 기준이며, Windows 전용 동작은 릴라이즈 전 반드시 Windows 머신에서 직접 확인할 것.
+> 핵심: **"돌아간다" ≠ "양쪽 다 돌아간다"**. CI는 **ubuntu-latest + offscreen** 기준이며, Windows 전용 동작은 릴라이즈 전 반드시 Windows 머신에서 직접 확인할 것. (macOS 개발자 로컬에서 pytest를 돌려도 CI 통과가 보장되지는 않는다 — 동일하게 통과할 뿐, 역은 성립하지 않는다.)
 
 ---
 
