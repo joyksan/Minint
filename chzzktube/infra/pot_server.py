@@ -147,6 +147,73 @@ def server_installed_ver():
     return None
 
 
+def ensure_pot_server_terminated(log_func=None):
+    """POT 서버 프로세스를 **무조건** 죽인다 — 좀비 방치 원천 차단.
+
+    [왜 이게 필요한가 — 실측 2026-09-28]
+    앱은 POT 서버를 Popen으로 띄운 뒤 **핸들만 잃어버린다**. 기동 시
+    `probe_server()`가 200을 받으면 기존 프로세스를 그대로 "채택"하고
+    `built_server_js()`(디스크 산출물 존재 여부)는 보지 않는다. 그 결과:
+
+        - 실행 파일이 사라져도(휴지통 이동/수동 정리) 프로세스는 살아남아
+          200을 반환하고, 앱은 "pot server bound"로 보고한다.
+        - 재기동이 불가능하다(산출물이 없으니 스폰할 실행 파일이 없다).
+        - 포트를 물고 있어 다음 스폰이 실패한다.
+
+    판정 기준은 **살아 있는가(HTTP)** 가 아니라 **설치 경로에 빌드파일이
+    존재하는가** 다. 파일이 없으면 그 프로세스는 곧 좀비다 — 어떤 파일로
+    기동했는지 확인할 수 없기 때문이다.
+
+    [호출 지점 — 3곳]
+      1. 앱 종료(main_window closeEvent)
+      2. 앱 기동(main.py, 이전 세션 좀비 회수)
+      3. prewarm 착수 직전(probe가 살아있음을 보고해도 재확인)
+
+    [idempotent] 이미 없으면 아무 일도 하지 않는다. 실패해도 앱은 계속
+    동작한다 — 서버 없이 degrading 되는 것이 죽음보다 낫다.
+    """
+    killed = False
+
+    # 1) 산출물이 있으면 "정상"이다. 살아있으면 그대로 둔다 — 앱 구동 중
+    #    스폰한 서버를 종료 훅이 죽이면 진행 중 분석이 토큰을 못 받는다.
+    js = built_server_js()
+    if js:
+        if log_func:
+            log_func(f"[pot-lifecycle] build present ({os.path.basename(js)}) — "
+                     "기존 서버 유지")
+        return False
+
+    # 2) 산출물이 없는데 포트를 잡고 있으면 그건 좀비다. 먼저 죽인다.
+    if log_func:
+        log_func("[pot-lifecycle] build MISSING — 포트 점유 프로세스를 "
+                 "좀비로 간주하고 종료한다")
+    try:
+        if kill_process_on_port(log_func=log_func):
+            killed = True
+    except Exception as e:  # noqa: BLE001 — 좀비 정리는 best-effort, 실패해도 기동 계속
+        from chzzktube.core import raw_log
+        raw_log.raw("POT", f"zombie reap failed: {type(e).__name__}: {e}",
+                    is_error=True, to_tui=False)
+
+    # 3) kill_process_on_port는 포트 조회 방식이라, 같은 프로세스가 IPv6
+    #    소켓만 잡은 경우를 못 잡는다. 프로브로 한 번 더 확인한다.
+    try:
+        time.sleep(0.2)
+        still, detail = probe_server()
+        if still == "ok":
+            if log_func:
+                log_func(f"[pot-lifecycle] WARN 포트 점유가 계속됨 ({detail})")
+            from chzzktube.core import raw_log
+            raw_log.raw(
+                "POT",
+                "좀비 종료 후에도 포트 응답 — 산출물 없이 실행 중인 프로세스",
+                is_error=True, to_tui=False,
+            )
+    except Exception:  # noqa: BLE001, S110 — 확인 실패는 무시 (best-effort)
+        pass
+    return killed
+
+
 def clean_stale_plugin():
     """구버전에서 설치된 bgutil Python 플러그인 제거.
 

@@ -215,6 +215,20 @@ _PYLIB_PATH = _pylib_bootstrap.bootstrap()
 # 앱 기동 시 이전 세션 잔재 정리
 _cleanup.cleanup_on_startup()
 
+# [v3.13.0] 킬체인 3/3 — 이전 세션이 남긴 POT 서버 좀비 회수.
+# [판정 기준] 살아 있는지가 아니라 **산출물(빌드) 존재 여부**다. 산출물이
+#   없는데 포트를 잡고 있는 프로세스는 어떤 실행 파일로 떴는지 확인할 수 없어
+#   재현도, 검증도 불가능하다. 다음 세션의 스폰을 막으므로 여기서 죽인다.
+try:
+    from chzzktube.core import raw_log
+    from chzzktube.infra.pot_server import ensure_pot_server_terminated
+
+    ensure_pot_server_terminated(
+        log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
+    )
+except Exception:  # noqa: BLE001, S110 — 회수 실패는 기동을 막지 않는다
+    pass
+
 # [경로 이관 v3.12.7] 옛 위치(dev=<repo>/, frozen=exe옆)의 설정·로그를
 # 앱 상태 루트(~/.chzzktube)로 1회성 이관. 순서상 cleanup 뒤 — 잔재 정리가
 # 먼저 끝나야 옮길 로그가 깔끔하다. 실패해도 기동은 계속된다.
@@ -3484,6 +3498,27 @@ class MainWindow(QMainWindow):
             url = self.action_bar.url_input.text().strip()
             return _short_platform(_dl_platform(url))
 
+    def _terminate_pot_server(self):
+        """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
+
+        [배치 근거] 다음 3지점이 이 한 함수를 함께 부른다.
+          - closeEvent(창 X)          : 정상 종료
+          - aboutToQuit(앱 종료)      : 비정상 종료(QCoreApplication.quit)
+          - main.py 기동 시            : 이전 세션 좀비 회수
+
+        [판정 기준] 살아 있는지가 아니라 **산출물 존재 여부**다. 파일이
+        없으면 어떤 실행 파일로 떴는지 확인할 수 없으므로 곧 좀비다.
+        """
+        try:
+            from chzzktube.infra.pot_server import ensure_pot_server_terminated
+            from chzzktube.core import raw_log
+
+            ensure_pot_server_terminated(
+                log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
+            )
+        except Exception as e:  # noqa: BLE001, S110 — 종료 시 정리 실패는 무시
+            pass
+
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
         self.setWindowState(
@@ -3491,6 +3526,13 @@ class MainWindow(QMainWindow):
             | Qt.WindowState.WindowActive
         )
         self.activateWindow()
+
+        # [v3.13.0] POT 서버 킬체인 — 창 닫기 전에 반드시 호출한다.
+        # [왜 app.exec()의 aboutToQuit에 두지 않는가] 창 X를 누르면 closeEvent가
+        #   불리는데, 여기서 죽이지 않으면 다음 세션까지 살아남아 포트를 물고
+        #   다음 스폰을 막는다. 특히 산출물(빌드)이 없는 프로세스는
+        #   "살아 있지만 재현 불가"인 좀비라 두면 안 된다.
+        self._terminate_pot_server()
 
         is_running = getattr(self.ctrl, "running", False)
 
@@ -5159,6 +5201,12 @@ def main() -> int:
         win._pilot_hook = QtPilotHook(win)
     except ImportError:
         pass
+
+    # [v3.13.0] 킬체인 2/3 — 비정상 종료 경로.
+    # [왜 aboutToQuit인가] 창 X(closeEvent)와 프로그램적 종료(app.quit())는
+    #   서로 다른 경로다. quit()은 closeEvent를 거치지 않으므로 여기 없으면
+    #   서버가 살아남는다. 기동 시(main.py) 회수와 함께 3중으로 막는다.
+    app.aboutToQuit.connect(win._terminate_pot_server)
 
     return app.exec()
 
@@ -10637,6 +10685,73 @@ def server_installed_ver():
     except Exception:  # noqa: BLE001, S110 — package.json 판독 실패는 None 폴백
         pass
     return None
+
+
+def ensure_pot_server_terminated(log_func=None):
+    """POT 서버 프로세스를 **무조건** 죽인다 — 좀비 방치 원천 차단.
+
+    [왜 이게 필요한가 — 실측 2026-09-28]
+    앱은 POT 서버를 Popen으로 띄운 뒤 **핸들만 잃어버린다**. 기동 시
+    `probe_server()`가 200을 받으면 기존 프로세스를 그대로 "채택"하고
+    `built_server_js()`(디스크 산출물 존재 여부)는 보지 않는다. 그 결과:
+
+        - 실행 파일이 사라져도(휴지통 이동/수동 정리) 프로세스는 살아남아
+          200을 반환하고, 앱은 "pot server bound"로 보고한다.
+        - 재기동이 불가능하다(산출물이 없으니 스폰할 실행 파일이 없다).
+        - 포트를 물고 있어 다음 스폰이 실패한다.
+
+    판정 기준은 **살아 있는가(HTTP)** 가 아니라 **설치 경로에 빌드파일이
+    존재하는가** 다. 파일이 없으면 그 프로세스는 곧 좀비다 — 어떤 파일로
+    기동했는지 확인할 수 없기 때문이다.
+
+    [호출 지점 — 3곳]
+      1. 앱 종료(main_window closeEvent)
+      2. 앱 기동(main.py, 이전 세션 좀비 회수)
+      3. prewarm 착수 직전(probe가 살아있음을 보고해도 재확인)
+
+    [idempotent] 이미 없으면 아무 일도 하지 않는다. 실패해도 앱은 계속
+    동작한다 — 서버 없이 degrading 되는 것이 죽음보다 낫다.
+    """
+    killed = False
+
+    # 1) 산출물이 있으면 "정상"이다. 살아있으면 그대로 둔다 — 앱 구동 중
+    #    스폰한 서버를 종료 훅이 죽이면 진행 중 분석이 토큰을 못 받는다.
+    js = built_server_js()
+    if js:
+        if log_func:
+            log_func(f"[pot-lifecycle] build present ({os.path.basename(js)}) — "
+                     "기존 서버 유지")
+        return False
+
+    # 2) 산출물이 없는데 포트를 잡고 있으면 그건 좀비다. 먼저 죽인다.
+    if log_func:
+        log_func("[pot-lifecycle] build MISSING — 포트 점유 프로세스를 "
+                 "좀비로 간주하고 종료한다")
+    try:
+        if kill_process_on_port(log_func=log_func):
+            killed = True
+    except Exception as e:  # noqa: BLE001 — 좀비 정리는 best-effort, 실패해도 기동 계속
+        from chzzktube.core import raw_log
+        raw_log.raw("POT", f"zombie reap failed: {type(e).__name__}: {e}",
+                    is_error=True, to_tui=False)
+
+    # 3) kill_process_on_port는 포트 조회 방식이라, 같은 프로세스가 IPv6
+    #    소켓만 잡은 경우를 못 잡는다. 프로브로 한 번 더 확인한다.
+    try:
+        time.sleep(0.2)
+        still, detail = probe_server()
+        if still == "ok":
+            if log_func:
+                log_func(f"[pot-lifecycle] WARN 포트 점유가 계속됨 ({detail})")
+            from chzzktube.core import raw_log
+            raw_log.raw(
+                "POT",
+                "좀비 종료 후에도 포트 응답 — 산출물 없이 실행 중인 프로세스",
+                is_error=True, to_tui=False,
+            )
+    except Exception:  # noqa: BLE001, S110 — 확인 실패는 무시 (best-effort)
+        pass
+    return killed
 
 
 def clean_stale_plugin():
@@ -18314,19 +18429,30 @@ class AnalyzeWorker(QThread):
             or "requested format is not available" in s
         )
 
-    def _extract_youtube(self, url, flat, lazy_flat=False):
+    def _extract_youtube(self, url):
         # yt-dlp progress_hook → 무페이로드 하트비트 (뷰 워치독 수명 연장)
         def _progress_hook(d):
             if d.get("status"):
                 self.activity.emit()
 
-        # ydl_opts에 훅 추가할 예정이므로 flat 분기 전에 준비
-        """yt-dlp 추출 — bot-check 실패 시 ios→tv 클라이언트 회전.
+        """yt-dlp 추출 — extract_flat='in_playlist' 고정, 클라이언트 미지정.
 
-        [회전 정책] 사용자가 특정 클라이언트를 지정했으면 그 값 하나만
-        시도하고 자동 회전하지 않는다(auto일 때만 ios→tv). 회전 흔적은
-        상세 로그(F12)에만 남기고 간결 로그는 조용히 유지한다.
-        upstream client 선택은 _apply_client_opts(forced=None)에 위임한다.
+        [v3.13.0 순정 위임] `flat`/`lazy_flat` 인자를 제거했다. 프로덕션
+        호출부는 `flat=True` 하나였고 설정에도 선택지가 없다 — 사용자가 고를
+        수 없는 내부 분기였다. (초기 분석은 playlist 개수만 가볍게 세는 것이
+        목적이고, 개별 영상 추출은 다운로드 개시 때 순차 진행된다.)
+
+        [왜 'in_playlist'인가 — 실측 2026-09-28, 같은 URL 3조합 대조]
+          extract_flat=True         + watch?v=…&list=…
+              → _type='url', entries 없음 (0개로 표시) ❌
+          extract_flat='in_playlist'+ 같은 URL
+              → _type='playlist', entries=11 ✅
+          extract_flat=False        + 같은 URL
+              → _type='playlist', entries=11 ✅ (단, playlist면 40초 소요)
+          불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서 위와 같이
+          'watch + list' URL을 단일 영상으로 강등시킨다. 2회차가 `flat=False`
+          를 쓰던 것은 playlist일 때 40초 탐색 비용을 **지불하지 않기
+          위해서**였고, 그 조건(2회차)이 사라졌다.
         """
         base = {
             "logger": self.logger,
@@ -18334,28 +18460,10 @@ class AnalyzeWorker(QThread):
             # [가드] updater.py의 socket.setdefaulttimeout(2) 전역값이 새 소켓에
             # 적용되는 것 대비 — 명시 타임아웃으로 안전하게 오버라이드.
             "socket_timeout": 30,
+            # playlist는 평탄화해 항목 수만 세고(빠름), 단일 영상은 풀 추출.
+            "extract_flat": "in_playlist",
+            "noplaylist": False,
         }
-        if flat:
-            # [v3.13.0 BUG-27] extract_flat는 불리언이 아니라 'in_playlist' 여야 한다.
-            #
-            # [근본 — 실측 2026-09-28, 같은 URL 3조합 대조]
-            #   extract_flat=True + watch?v=…&list=…
-            #       → _type='url',  entries 없음 (0개로 표시)
-            #   extract_flat='in_playlist' + 같은 URL
-            #       → _type='playlist', entries=11  ✅
-            #   extract_flat=False + 같은 URL
-            #       → _type='playlist', entries=11  ✅
-            #
-            # 불리언 flat는 yt-dlp의 **playlist 파서를 통째로 건너뛰게** 만들어
-            # 'watch + list' URL을 단일 영상으로 강등시킨다. 그래서
-            # 플레이리스트 URL 2건이 'count=0'으로 나왔다.
-            #
-            # 'in_playlist'는 재생목록 내부 항목만 flat 처리하므로 개수도
-            # 뜨고 나머지도 평탄화된다 — 앱이 원하는 것이다.
-            base["extract_flat"] = "in_playlist" if lazy_flat else True
-        else:
-            base["noplaylist"] = True
-            base["extract_flat"] = False
 
         # [순정 위임] 클라이언트를 지정하지 않는다 — yt-dlp 순정이 고른다.
         self.activity.emit()
@@ -18529,9 +18637,7 @@ class AnalyzeWorker(QThread):
                 #   불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서
                 #   40초가 나온다. 2회차가 `flat=False`을 쓰던 것은 이
                 #   탐색 비용을 **playlist가 아닐 때만** 지불하기 위해서였다.
-                info = self._extract_youtube(
-                    self.target_url, flat=True, lazy_flat=True
-                )
+                info = self._extract_youtube(self.target_url)
                 _t = str(info.get("_type") or "")
 
                 if _t == "playlist":
@@ -19717,8 +19823,38 @@ class _POTWorker(QThread):
         self._note("probing server...", True)
         state, _detail = probe_server()
         self._dbg(f"probe: state={state!r}")
-        if state == "ok":
+
+        # [v3.13.0 수정] probe가 "ok"를 받아도 **빌드 산출물 없으면 좀비다.**
+        #
+        # [왜 이게 문제였나 — 실측 2026-09-28]
+        #   이전엔 `if state == "ok": outcome=True; return` 로 끝났다. 그 결과
+        #   실행 파일이 사라져도(휴지통 이동) 프로세스는 메모리에서 살아 200을
+        #   반환하고, 앱은 "pot server bound"로 보고하며 "server staged —
+        #   lazy standby"까지 찍었다. F12는 "준비됐다"고 말하지만 재기동은
+        #   불가능했다(스폰할 실행 파일이 없으므로).
+        #
+        # [판정 기준] 살아 있는가가 아니라 **산출물 존재 여부**다. 파일이
+        #   없으면 어떤 파일로 떴는지 확인할 수 없다 — 검증도 재현도 안 된다.
+        build_js = built_server_js()
+        if state == "ok" and not build_js:
+            self._dbg("[pot-zombie] probe ok but build MISSING — 좀비로 간주")
+            from chzzktube.infra.pot_server import (
+                ensure_pot_server_terminated,
+            )
+            ensure_pot_server_terminated(self._dbg)
+            state, _detail = probe_server()
+            self._dbg(f"re-probe after reap: state={state!r}")
+            if state == "ok":
+                self.outcome = (False, "pot server zombie (no build)")
+                return
+
+        if state == "ok" and build_js:
             self.outcome = (True, f"pot server bound ({DEFAULT_HOST}:{DEFAULT_PORT})")
+            return
+        if state == "ok":
+            # 좀비 회수 후에도 살아 있으면 방치하지 않는다 — 정직하게 실패로
+            # 보고해 게이트가 닫히게 한다(빌드 없음은 결함이다).
+            self.outcome = (False, "pot server alive without build")
             return
         remote = latest_server_ver()
         local = server_installed_ver()

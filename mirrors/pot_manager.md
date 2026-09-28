@@ -155,8 +155,38 @@ class _POTWorker(QThread):
         self._note("probing server...", True)
         state, _detail = probe_server()
         self._dbg(f"probe: state={state!r}")
-        if state == "ok":
+
+        # [v3.13.0 수정] probe가 "ok"를 받아도 **빌드 산출물 없으면 좀비다.**
+        #
+        # [왜 이게 문제였나 — 실측 2026-09-28]
+        #   이전엔 `if state == "ok": outcome=True; return` 로 끝났다. 그 결과
+        #   실행 파일이 사라져도(휴지통 이동) 프로세스는 메모리에서 살아 200을
+        #   반환하고, 앱은 "pot server bound"로 보고하며 "server staged —
+        #   lazy standby"까지 찍었다. F12는 "준비됐다"고 말하지만 재기동은
+        #   불가능했다(스폰할 실행 파일이 없으므로).
+        #
+        # [판정 기준] 살아 있는가가 아니라 **산출물 존재 여부**다. 파일이
+        #   없으면 어떤 파일로 떴는지 확인할 수 없다 — 검증도 재현도 안 된다.
+        build_js = built_server_js()
+        if state == "ok" and not build_js:
+            self._dbg("[pot-zombie] probe ok but build MISSING — 좀비로 간주")
+            from chzzktube.infra.pot_server import (
+                ensure_pot_server_terminated,
+            )
+            ensure_pot_server_terminated(self._dbg)
+            state, _detail = probe_server()
+            self._dbg(f"re-probe after reap: state={state!r}")
+            if state == "ok":
+                self.outcome = (False, "pot server zombie (no build)")
+                return
+
+        if state == "ok" and build_js:
             self.outcome = (True, f"pot server bound ({DEFAULT_HOST}:{DEFAULT_PORT})")
+            return
+        if state == "ok":
+            # 좀비 회수 후에도 살아 있으면 방치하지 않는다 — 정직하게 실패로
+            # 보고해 게이트가 닫히게 한다(빌드 없음은 결함이다).
+            self.outcome = (False, "pot server alive without build")
             return
         remote = latest_server_ver()
         local = server_installed_ver()

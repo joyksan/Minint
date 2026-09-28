@@ -439,6 +439,27 @@ class MainWindow(QMainWindow):
             url = self.action_bar.url_input.text().strip()
             return _short_platform(_dl_platform(url))
 
+    def _terminate_pot_server(self):
+        """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
+
+        [배치 근거] 다음 3지점이 이 한 함수를 함께 부른다.
+          - closeEvent(창 X)          : 정상 종료
+          - aboutToQuit(앱 종료)      : 비정상 종료(QCoreApplication.quit)
+          - main.py 기동 시            : 이전 세션 좀비 회수
+
+        [판정 기준] 살아 있는지가 아니라 **산출물 존재 여부**다. 파일이
+        없으면 어떤 실행 파일로 떴는지 확인할 수 없으므로 곧 좀비다.
+        """
+        try:
+            from chzzktube.infra.pot_server import ensure_pot_server_terminated
+            from chzzktube.core import raw_log
+
+            ensure_pot_server_terminated(
+                log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
+            )
+        except Exception as e:  # noqa: BLE001, S110 — 종료 시 정리 실패는 무시
+            pass
+
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
         self.setWindowState(
@@ -446,6 +467,13 @@ class MainWindow(QMainWindow):
             | Qt.WindowState.WindowActive
         )
         self.activateWindow()
+
+        # [v3.13.0] POT 서버 킬체인 — 창 닫기 전에 반드시 호출한다.
+        # [왜 app.exec()의 aboutToQuit에 두지 않는가] 창 X를 누르면 closeEvent가
+        #   불리는데, 여기서 죽이지 않으면 다음 세션까지 살아남아 포트를 물고
+        #   다음 스폰을 막는다. 특히 산출물(빌드)이 없는 프로세스는
+        #   "살아 있지만 재현 불가"인 좀비라 두면 안 된다.
+        self._terminate_pot_server()
 
         is_running = getattr(self.ctrl, "running", False)
         
@@ -2114,6 +2142,12 @@ def main() -> int:
         win._pilot_hook = QtPilotHook(win)
     except ImportError:
         pass
+
+    # [v3.13.0] 킬체인 2/3 — 비정상 종료 경로.
+    # [왜 aboutToQuit인가] 창 X(closeEvent)와 프로그램적 종료(app.quit())는
+    #   서로 다른 경로다. quit()은 closeEvent를 거치지 않으므로 여기 없으면
+    #   서버가 살아남는다. 기동 시(main.py) 회수와 함께 3중으로 막는다.
+    app.aboutToQuit.connect(win._terminate_pot_server)
 
     return app.exec()
 

@@ -99,19 +99,30 @@ class AnalyzeWorker(QThread):
             or "requested format is not available" in s
         )
 
-    def _extract_youtube(self, url, flat, lazy_flat=False):
+    def _extract_youtube(self, url):
         # yt-dlp progress_hook → 무페이로드 하트비트 (뷰 워치독 수명 연장)
         def _progress_hook(d):
             if d.get("status"):
                 self.activity.emit()
 
-        # ydl_opts에 훅 추가할 예정이므로 flat 분기 전에 준비
-        """yt-dlp 추출 — bot-check 실패 시 ios→tv 클라이언트 회전.
+        """yt-dlp 추출 — extract_flat='in_playlist' 고정, 클라이언트 미지정.
 
-        [회전 정책] 사용자가 특정 클라이언트를 지정했으면 그 값 하나만
-        시도하고 자동 회전하지 않는다(auto일 때만 ios→tv). 회전 흔적은
-        상세 로그(F12)에만 남기고 간결 로그는 조용히 유지한다.
-        upstream client 선택은 _apply_client_opts(forced=None)에 위임한다.
+        [v3.13.0 순정 위임] `flat`/`lazy_flat` 인자를 제거했다. 프로덕션
+        호출부는 `flat=True` 하나였고 설정에도 선택지가 없다 — 사용자가 고를
+        수 없는 내부 분기였다. (초기 분석은 playlist 개수만 가볍게 세는 것이
+        목적이고, 개별 영상 추출은 다운로드 개시 때 순차 진행된다.)
+
+        [왜 'in_playlist'인가 — 실측 2026-09-28, 같은 URL 3조합 대조]
+          extract_flat=True         + watch?v=…&list=…
+              → _type='url', entries 없음 (0개로 표시) ❌
+          extract_flat='in_playlist'+ 같은 URL
+              → _type='playlist', entries=11 ✅
+          extract_flat=False        + 같은 URL
+              → _type='playlist', entries=11 ✅ (단, playlist면 40초 소요)
+          불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서 위와 같이
+          'watch + list' URL을 단일 영상으로 강등시킨다. 2회차가 `flat=False`
+          를 쓰던 것은 playlist일 때 40초 탐색 비용을 **지불하지 않기
+          위해서**였고, 그 조건(2회차)이 사라졌다.
         """
         base = {
             "logger": self.logger,
@@ -119,28 +130,10 @@ class AnalyzeWorker(QThread):
             # [가드] updater.py의 socket.setdefaulttimeout(2) 전역값이 새 소켓에
             # 적용되는 것 대비 — 명시 타임아웃으로 안전하게 오버라이드.
             "socket_timeout": 30,
+            # playlist는 평탄화해 항목 수만 세고(빠름), 단일 영상은 풀 추출.
+            "extract_flat": "in_playlist",
+            "noplaylist": False,
         }
-        if flat:
-            # [v3.13.0 BUG-27] extract_flat는 불리언이 아니라 'in_playlist' 여야 한다.
-            #
-            # [근본 — 실측 2026-09-28, 같은 URL 3조합 대조]
-            #   extract_flat=True + watch?v=…&list=…
-            #       → _type='url',  entries 없음 (0개로 표시)
-            #   extract_flat='in_playlist' + 같은 URL
-            #       → _type='playlist', entries=11  ✅
-            #   extract_flat=False + 같은 URL
-            #       → _type='playlist', entries=11  ✅
-            #
-            # 불리언 flat는 yt-dlp의 **playlist 파서를 통째로 건너뛰게** 만들어
-            # 'watch + list' URL을 단일 영상으로 강등시킨다. 그래서
-            # 플레이리스트 URL 2건이 'count=0'으로 나왔다.
-            #
-            # 'in_playlist'는 재생목록 내부 항목만 flat 처리하므로 개수도
-            # 뜨고 나머지도 평탄화된다 — 앱이 원하는 것이다.
-            base["extract_flat"] = "in_playlist" if lazy_flat else True
-        else:
-            base["noplaylist"] = True
-            base["extract_flat"] = False
 
         # [순정 위임] 클라이언트를 지정하지 않는다 — yt-dlp 순정이 고른다.
         self.activity.emit()
@@ -314,9 +307,7 @@ class AnalyzeWorker(QThread):
                 #   불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서
                 #   40초가 나온다. 2회차가 `flat=False`을 쓰던 것은 이
                 #   탐색 비용을 **playlist가 아닐 때만** 지불하기 위해서였다.
-                info = self._extract_youtube(
-                    self.target_url, flat=True, lazy_flat=True
-                )
+                info = self._extract_youtube(self.target_url)
                 _t = str(info.get("_type") or "")
 
                 if _t == "playlist":

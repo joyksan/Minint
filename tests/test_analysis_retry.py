@@ -99,7 +99,7 @@ class _FailThenYDL:
 
 
 def test_stainless_single_call_no_rotation(monkeypatch):
-    # [계약 6 개정] 분석은 순정 단일 auto 호출 1회 — 앱 레벨 회전 없음.
+    # [계약 6 개정] 분석은 순정 단일 호출 1회 — 앱 레벨 회전 없음.
     # 실패 시 예외가 그대로 상승하고, 뷰의 POT 재시도 인터락이 후속한다.
     _FailThenYDL.failures = ["ERROR: [youtube] x: No video formats found!"]
     _FailThenYDL.fail_times = 99
@@ -107,7 +107,7 @@ def test_stainless_single_call_no_rotation(monkeypatch):
     monkeypatch.setattr(aw, "YoutubeDL", _FailThenYDL)
     w = _worker()
     with pytest.raises(RuntimeError):
-        w._extract_youtube("u", flat=False)
+        w._extract_youtube("u")
     assert _FailThenYDL.seen_clients == ["auto"]
 
 
@@ -117,7 +117,7 @@ def test_stainless_call_success(monkeypatch):
     _FailThenYDL.seen_clients = []
     monkeypatch.setattr(aw, "YoutubeDL", _FailThenYDL)
     w = _worker()
-    info = w._extract_youtube("u", flat=False)
+    info = w._extract_youtube("u")
     assert info["formats"] == [{"id": "f1"}]
     # [v3.13.0] client_used 필드 삭제 — 순정 위임. 이 필드는 예전에도 항상
     # "auto"였고 아무 정보도 담지 못했다(yt-dlp가 실제로 쓴 클라이언트를
@@ -148,6 +148,7 @@ class _CountingYDL:
     calls: ClassVar[int] = 0
     infos: ClassVar[list] = []
     flat_modes: ClassVar[list] = []
+    noplaylist_modes: ClassVar[list] = []
 
     def __init__(self, opts):
         self.opts = opts
@@ -161,6 +162,7 @@ class _CountingYDL:
     def extract_info(self, url, download=False):
         _CountingYDL.calls += 1
         _CountingYDL.flat_modes.append(self.opts.get("extract_flat"))
+        _CountingYDL.noplaylist_modes.append(self.opts.get("noplaylist"))
         # deepcopy: run()이 info를 변형한다(예: info = info['entries'][0]).
         # 얕은 dict()는 최상위만 복사하니 원본이 오염돼 순서 의존에 걸린다.
         return copy.deepcopy(_CountingYDL.infos[len(_CountingYDL.calls) - 1])
@@ -171,6 +173,7 @@ def _reset(infolist):
     _CountingYDL.calls = 0
     _CountingYDL.infos = infolist
     _CountingYDL.flat_modes = []
+    _CountingYDL.noplaylist_modes = []
 
 
 def _single_video_info():
@@ -238,12 +241,12 @@ def test_playlist_single_call_and_never_takes_flat_false(monkeypatch):
         f"playlist 분석이 extract_info를 {_CountingYDL.calls}회 불렀다"
     )
     assert _CountingYDL.flat_modes == ["in_playlist"], (
-        f"playlist이 2회차 경로를 밟았다: {_CountingYDL.flat_modes!r}"
+        f"playlist이 평탄화 경로를 밟지 않았다: {_CountingYDL.flat_modes!r}"
     )
 
 
 def test_single_video_never_takes_flat_false(monkeypatch):
-    """[핵심 계약] 단일 영상도 1회차(in_playlist)만 쓴다.
+    """[핵심 계약] 단일 영상도 extract_flat='in_playlist'로 풀 추출된다.
 
     2회차 제거 전에는 `flat=False` 호출이 뒤따랐다. 그 경로가 되살아나면
     네트워크 왕복이 1회 늘고 사용자는 1~2.6초를 더 기다린다.
@@ -261,6 +264,41 @@ def test_single_video_never_takes_flat_false(monkeypatch):
     )
     assert _CountingYDL.flat_modes == ["in_playlist"], (
         f"2회차(flat=False)가 되살아났다: {_CountingYDL.flat_modes!r}"
+    )
+
+
+def test_flat_parameter_is_gone(monkeypatch):
+    """[v3.13.0] `flat` 인자는 제거됐다 — 선택지가 없는 내부 분기였다.
+
+    프로덕션 호출부가 `flat=True` 하나였고 설정에도 노출되지 않았다. 남겨두면
+    "언제든 deep로 바꿀 수 있다"는 환상을 만들고, 실제로는 playlist가 40초
+    경로에 빠지는 함정만 남는다. 시그니처에서 사라졌음을 단언한다.
+    """
+    import inspect
+
+    params = inspect.signature(aw.AnalyzeWorker._extract_youtube).parameters
+    assert list(params) == ["self", "url"], (
+        f"_extract_youtube 시그니처에 {list(params)} — flat/lazy_flat가 "
+        "되살아났다"
+    )
+
+
+def test_noplaylist_is_never_true_for_analysis(monkeypatch):
+    """[v3.13.0] 분석은 `noplaylist=True`를 쓰지 않는다.
+
+    `noplaylist=True`는 playlist를 단일 영상으로 강등시킨다. 'watch+list'
+    URL이 영상 1개로 보이게 되어 playlist 개수가 거짓말을 한다.
+    """
+    _reset([_single_video_info()])
+    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+
+    w = _worker()
+    w.result_ready.connect(lambda p: None)
+    w.run()
+
+    assert _CountingYDL.noplaylist_modes == [False], (
+        f"분석이 noplaylist를 켰다: {_CountingYDL.noplaylist_modes!r} — "
+        "playlist가 단일 영상으로 강등된다"
     )
 
 

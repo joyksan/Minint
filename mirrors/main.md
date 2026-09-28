@@ -18,6 +18,20 @@ _PYLIB_PATH = _pylib_bootstrap.bootstrap()
 # 앱 기동 시 이전 세션 잔재 정리
 _cleanup.cleanup_on_startup()
 
+# [v3.13.0] 킬체인 3/3 — 이전 세션이 남긴 POT 서버 좀비 회수.
+# [판정 기준] 살아 있는지가 아니라 **산출물(빌드) 존재 여부**다. 산출물이
+#   없는데 포트를 잡고 있는 프로세스는 어떤 실행 파일로 떴는지 확인할 수 없어
+#   재현도, 검증도 불가능하다. 다음 세션의 스폰을 막으므로 여기서 죽인다.
+try:
+    from chzzktube.core import raw_log
+    from chzzktube.infra.pot_server import ensure_pot_server_terminated
+
+    ensure_pot_server_terminated(
+        log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
+    )
+except Exception:  # noqa: BLE001, S110 — 회수 실패는 기동을 막지 않는다
+    pass
+
 # [경로 이관 v3.12.7] 옛 위치(dev=<repo>/, frozen=exe옆)의 설정·로그를
 # 앱 상태 루트(~/.chzzktube)로 1회성 이관. 순서상 cleanup 뒤 — 잔재 정리가
 # 먼저 끝나야 옮길 로그가 깔끔하다. 실패해도 기동은 계속된다.
