@@ -97,6 +97,21 @@ jobs:
 
       - run: uv sync --group dev
 
+      - name: undefined-name (F821)
+        # [왜 이 게이트가 있나 — 실측 2026-09-29]
+        # NameError 두 건이 실제 앱 기동에서만 터졌다:
+        #   1. executor가 `safe_archive.safe_extract_zip`을 옛 자체 구현
+        #      이름(`_safe_extract_zip`)으로 호출 → provisioning error
+        #   2. pot_server가 `bundled_npm_ok(node_exe(...))`를 넣고
+        #      node_exe import를 빼먹음 → F821
+        # 둘 다 **컴파일도 pytest도 통과**했다. 컴파일은 이름이 정의됐는지
+        # 보지 않고, pytest는 그 호출 경로에 도달하는 테스트가 없었다.
+        # F821은 정적 검사이므로 **실행 경로가 없어도** 잡는다.
+        #
+        # [ruff 의존] dev group에 ruff를 고정하지 않는다 — lint 도구
+        # 버전이 pytest를 막으면 안 된다. `uvx`로 받아 **고정 버전**을 쓴다.
+        run: uvx ruff@0.14.4 check --select F821 chzzktube/
+
       - name: pytest
         env:
           # conftest.py가 setdefault로 처리하지만, 의도를 CI에도 명시한다 —

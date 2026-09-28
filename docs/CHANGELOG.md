@@ -5,6 +5,51 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 #### 주요 변경 사항
 
+- **게이지 규격 단일화 — `GAUGE → PCT → SPEED` (P3-3)**
+  - **코드 리뷰가 아니라 파괴 주입 테스트로 발견.** 실제 앱에서 `~/.chzzktube/node/bin/node`(112MB)만 지우고 기동:
+    ```
+    [02:41:56] DEPS FETCH NODE ━━━━━━━━━━━━━━━━ 100% · 43.2M/s ·  47.6/47.6 MB · extracting...
+    [02:41:55] DEPS RUN   BGUT 100% ·  1.9K/s ━━━━━━━━━━━━━━━━ · downloading
+    ```
+    같은 `DEPS` stage인데 **NODE와 BGUT의 게이지 순서가 정반대**였다. 원인은 복제
+    하나가 아니라 **규격이 두 개가 된 구조**였다:
+      - `log_emitter.format_log_line` — `PCT → SPEED → GAUGE` (구형)
+      - `executor._fmt_progress`    — `GAUGE → PCT → SPEED` (2026-09-27)
+  - **어느 쪽이 의도인가** — 게이지 선두다. 근거: ① 최초 실행이 executor 경로다
+    (`UpdateWorker(upgrade=True)` → `ProvisioningManager` → `executor.provision`)
+    = 사용자의 첫인상 ② "Sleek Dash & **Head**" 명명이 게이지가 앞에 오는 전제
+    ③ `NM(47.6/47.6 MB)`이 게이지 바로 뒤에 있을 때 가장 읽힌다.
+  - **게이지 이중 출력도 같은 원인이었다.** executor가 게이지를 `msg` 문자열에
+    박아넣고 `pct`/`speed`/`bar_frac` 필드를 비워 보내니, 렌더러가 "게이지 정보가
+    없다"고 판단해 **새로 조립**했다. 이제 **발행자는 값을 `LogEvent` 필드로만**
+    실어 보내고 렌더러가 한 곳에서 조립한다. `_fmt_progress`는 `NM`·`MSG`만 만든다.
+  - **속도 절단은 거짓말이었다.** `43.2 MB/s`(9자)가 렌더러의 `s[-8:]` 절단에
+    걸려 **`3.2 MB/s`**로 표시됐다 — 14배 오류. `M/s`(8자 이내)로 통일하고
+    회귀 테스트를 추가했다.
+  - **문서 갱신**: HANDOVER §6.1.5(구 순서를 레거시 서술 중), 그리고
+    `test_progress_bar_spec`·`test_deps_windows_loop`·`test_deps_bgutil_and_pot_fixes`
+    3개가 옛 순서를 고정하고 있어서 분열이 방치됐다. 셋 다 갱신.
+
+- **`is_stale()`가 디렉터리 존재를 신뢰하지 않는다 (P3-4)**
+  - 같은 파괴(112MB 삭제)에서 `resolved node: v22.23.3`은 성공했는데
+    **`queue download: node` 줄이 없었다** — 45초 동안 복구 안 됨. node·ffmpeg·bgutil의
+    `install_path`는 **디렉터리**(`"node"`)라 바이너리만 지워도 디렉터리가 남아
+    "최신"으로 통과했다.
+  - P1이 yt-dlp 경로에만 넣었던 것과 **같은 클래스의 결함**이 판정하는 다른 함수에
+    남아 있었다. `_runtime_intact`로 모아 디렉터리 컴포넌트 전체에 적용.
+
+- **`downloads/` 더 이상 공유 변경 대상이 아니다 (P3-5)**
+  - `Committer.commit()`의 `rmtree(downloads/)`가 `POTManager` heal의 다운로드 중
+    디렉터리를 지웠다(`UpdateWorker` 500ms, heal 700ms). 실측:
+    `install failed: FileNotFoundError: …/downloads/ffmpeg` → **25초 동안 복구 없음.**
+    정리를 커밋한 호출이 만든 컴포넌트로 한정했다.
+  - 참고: `rmtree()`는 **파일에 조용히 실패**한다. 경로 한정으로 고친 첫 시도도 자기
+    다운로드를 못 지웠다. 파일·디렉터리 둘 다 처리한다.
+
+- **F12 로그 문자열 통일** — `실행 검증으로만 확인` → `verify by execution only`
+  (F12은 §6.2-3상 원문 전량 보관처라 언어 제한이 없지만, 기계 파싱에서 언어 혼재가
+  필터를 깨뜨리므로 영어로 통일)
+
 - **아카이브 추출 경로 탈출 차단 — zip·tar.gz (P1-2)**
   - **근본**: `Executor._extract_and_install`가 **tar.xz만** `filter="data"`를 쓰고, **zip과 tar.gz는 필터 없이 `extractall`했다.** 이 repo는 피스모더 표면이다 — 아카이브는 외부(GitHub·nodejs.org·Homebrew)에서 받아오고, bgutil은 **해시 검증조차 없다.**
   - **해법**: `_safe_extract_zip` (멤버 단위 추출 + 루트 이탈 검사: `../`·절대 경로·Windows 드라이브 문자 전부 차단) + `_safe_extract_tar` (`filter="data"` 일괄 적용). **zip은 `zipfile`에 `filter` 파라미터가 없다** — 이것이 멤버 단위로 풀어야 하는 유일한 이유다.

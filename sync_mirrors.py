@@ -108,6 +108,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.provisioning.committer",
     "chzzktube.infra.provisioning.downloader",
     "chzzktube.infra.provisioning.executor",
+    "chzzktube.infra.provisioning.lock",
     "chzzktube.infra.provisioning.manager",
     "chzzktube.infra.provisioning.manifest",
     "chzzktube.infra.provisioning.planner",

@@ -666,6 +666,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.provisioning.committer",
     "chzzktube.infra.provisioning.downloader",
     "chzzktube.infra.provisioning.executor",
+    "chzzktube.infra.provisioning.lock",
     "chzzktube.infra.provisioning.manager",
     "chzzktube.infra.provisioning.manifest",
     "chzzktube.infra.provisioning.planner",
@@ -10865,7 +10866,7 @@ from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra import safe_archive
-from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok
+from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,
@@ -13285,14 +13286,20 @@ def provision_component_sync(
         ProvisionResult (성공/실패) 또는 None (수급 대상 없음 = 이미 최신)
     """
     async def _run():
-        mgr = ProvisioningManager(log_func=log_func)
-        plans = await mgr.resolve(stale_only=not force, channel=channel)
-        target = [p for p in plans if p.component == component]
-        if not target:
-            return None  # 이미 최신
-        results = await mgr.provision(target)
-        await mgr.commit(target, results)
-        return results[0] if results else None
+        # [v3.13.0 P3-7] 단일 컴포넌트 heal도 같은 전역 잠금을 탄다.
+        # `ensure_all`(UpdateWorker)과 경합하지 않으려면 **여기도** 잠가야
+        # 한다 — 하나만 잠그면 다른 쪽이 그대로 겹친다.
+        from chzzktube.infra.provisioning.lock import provisioning_lock
+
+        with provisioning_lock():
+            mgr = ProvisioningManager(log_func=log_func)
+            plans = await mgr.resolve(stale_only=not force, channel=channel)
+            target = [p for p in plans if p.component == component]
+            if not target:
+                return None  # 이미 최신 — 앞선 호출이 복구했을 수 있음
+            results = await mgr.provision(target)
+            await mgr.commit(target, results)
+            return results[0] if results else None
 
     return _run_sync(_run())
 
@@ -13315,9 +13322,14 @@ def resolve_all_sync(
     stale_only: bool = False,
 ) -> list:
     """전체 구성요소 플랜 조회 (다운로드 없이)."""
+    # [v3.13.0 P3-7] 판정도 직렬화한다 — 앞선 수급이 끝나기 전에
+    # 판정하면 그 결과(manifest 갱신)를 반영 못 한다.
+    from chzzktube.infra.provisioning.lock import provisioning_lock
+
     async def _run():
-        mgr = ProvisioningManager()
-        return await mgr.resolve(stale_only=stale_only, channel=channel)
+        with provisioning_lock():
+            mgr = ProvisioningManager()
+            return await mgr.resolve(stale_only=stale_only, channel=channel)
 
     return _run_sync(_run())
 
@@ -13402,7 +13414,44 @@ class Committer:
 
         downloads_dir = self.base_dir / "downloads"
         if downloads_dir.exists():
-            shutil.rmtree(downloads_dir, ignore_errors=True)
+            # [v3.13.0 P3-3] **자기 호출이 만든 것만** 지운다.
+            #
+            # [실측으로 발견한 결함 — 2026-09-29]
+            # 종전엔 `rmtree(downloads/)`로 **디렉터리 전체**를 지웠다.
+            # 그런데 `downloads/`는 공유 자원이다:
+            #     UpdateWorker(500ms)  ensure_all → commit()  ← 여기서 지움
+            #     POTManager(700ms)    _repair_broken_runtimes → ensure_ffmpeg()
+            #                            └─ 이 경로가 downloads/ffmpeg에 다운로드 중
+            # 두 타이머는 200ms 간격으로 시작하므로, heal이 받은 파일이
+            # 추출되기 **전에** 지워졌다. 실제 실패:
+            #     install failed: FileNotFoundError:
+            #     /Users/jskim/.chzzktube/downloads/ffmpeg
+            # 그리고 25초 동안 아무것도 복구되지 않았다.
+            #
+            # [왜 이 버그가 안 드러났나] 정상 경로에서는 `ensure_ffmpeg()`가
+            # `ffmpeg_exe()`를 찾으면 즉시 반환해 heal이 실행되지 않는다.
+            # **정말로 손상된 사용자만** 만나는 버그이며, 테스트는 tmp
+            # 디렉터리에서 한 경로만 실행하므로 재현하지 못했다.
+            #
+            # [이름이 아니라 경로로 판정한다]
+            # 첫 시도는 `rmtree(downloads/<component>)`로 지웠는데
+            # **작동하지 않았다** — executor가 만드는 건 디렉터리가 아니라
+            # **파일**이고(실측: `dest = base_dir/"downloads"/component`),
+            # `shutil.rmtree(파일)`은 조용히 실패한다(ignore_errors=True).
+            # 즉 자기 파일을 못 지우는 문제가 남았다. 그래서 파일·디렉터리
+            # 양쪽을 모두 처리한다.
+            for plan in plans:
+                comp_path = downloads_dir / plan.component
+                if comp_path.is_dir():
+                    shutil.rmtree(comp_path, ignore_errors=True)
+                elif comp_path.is_file():
+                    comp_path.unlink(missing_ok=True)
+            # 빈 껍데기만 남으면 치운다 — "이 세션이 아무것도 안 남겼다"
+            try:
+                if downloads_dir.is_dir() and not any(downloads_dir.iterdir()):
+                    downloads_dir.rmdir()
+            except OSError:
+                pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
         """.pylib overlay 리로드 (존재 시에만)."""
@@ -14005,14 +14054,20 @@ class Executor:
             "total_mb": total_mb,
         }
 
-        line = self._fmt_progress(pct, speed_str, nm_str, msg="")
-
+        # [v3.13.0 P3-3] 게이지를 문자열에 박아넣지 않는다 — LogEvent 필드로
+        # 실어 보낸다. 그래야 렌더러(log_emitter)가 규격대로 **한 번만**
+        # 조립한다. 종전에는 `_fmt_progress`가 게이지를 만들어 msg에 넣고
+        # pct/speed/bar_frac를 비워 보냈는데, 그럼 렌더러가 "정보가 없다"고
+        # 판단해 게이지를 새로 조립해 **게이지·pct가 이중으로** 찍혔다.
         event = emit_component(
             "DEPS", "FETCH", _to_scope(component),
-            line,
+            self._fmt_progress(pct, speed_str, nm_str, msg=""),
             is_status=True,
             is_error=False,
         )
+        event.pct = float(min(max(pct, 0), 100))
+        event.speed = speed_str
+        event.bar_frac = min(pct / 100.0, 1.0) if pct else 0.0
         event.component_id = f"deps_{component}"
         event.is_progress = True
         if not self._emit_via_log(event):
@@ -14022,11 +14077,26 @@ class Executor:
             )
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
-              component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
-        """raw_log 버스 단일 경유."""
+              component_id: str | None = None, is_progress: bool = False,
+              to_tui: bool | None = None, pct: int | None = None,
+              speed: str = "", nm: str = ""):
+        """raw_log 버스 단일 경유.
+
+        [v3.13.0 P3-3] `pct`·`speed`·`nm`을 **LogEvent 필드로** 실어 보낸다.
+        종전에는 발행자가 게이지를 문자열로 만들어 `msg`에 넣었는데, 그럼
+        렌더러가 "게이지 정보가 없다"고 판단해 게이지를 새로 조립해
+        **게이지·pct가 이중으로** 찍혔다(실측 2026-09-29).
+        """
         evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
         evt.component_id = component_id
         evt.is_progress = is_progress
+        if pct is not None:
+            evt.pct = float(min(max(pct, 0), 100))
+            evt.bar_frac = min(pct / 100.0, 1.0)
+        if speed:
+            evt.speed = speed
+        if nm:
+            evt.msg = (f"{nm:>14} · {evt.msg}" if evt.msg else f"{nm:>14}")
         if to_tui is None:
             # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
             to_tui = visibility_of(evt)
@@ -14054,43 +14124,65 @@ class Executor:
 
     @staticmethod
     def _format_speed(bps: float) -> str:
-        """GB/s 승격으로 자릿수 폭주를 원천 차단"""
+        """GB/s 승격으로 자릿수 폭주를 원천 차단.
+
+        [v3.13.0 P3-3] 단위 표기를 **`M/s`로 통일**한다 — 렌더러
+        (`log_emitter._log_speed`)가 8폭 고정으로 `s[-8:]` 절단하기 때문.
+        종전엔 여기서 `"43.2 MB/s"`(9자)를 내보내고 렌더러가 8자만 잘라
+        **`3.2 MB/s`로 숫자를 바꿔 버렸다** — 실측:
+            ━━━ 100% · 3.2 MB/s · 47.6/47.6 MB
+        사용자에게 43.2 MB/s가 3.2 MB/s로 보이는 **거짓 정보**였다.
+        `M/s`는 8자 이내라 절단되지 않는다.
+        """
         if bps >= 1024 * 1024 * 1024:
-            return f"{bps / (1024 * 1024 * 1024):.1f} GB/s"
+            return f"{bps / (1024 * 1024 * 1024):.1f}G/s"
         if bps >= 1024 * 1024:
-            return f"{bps / (1024 * 1024):.1f} MB/s"
+            return f"{bps / (1024 * 1024):.1f}M/s"
         if bps >= 1024:
-            return f"{bps / 1024:.1f} KB/s"
+            return f"{bps / 1024:.1f}K/s"
         if bps > 0:
-            return f"{bps:.0f} B/s"
+            return f"{bps:.0f}B/s"
         return ""
 
     @staticmethod
     def _fmt_progress(pct: int, speed: str = "", nm: str = "", msg: str = "") -> str:
-        """TUI 규격: bar(16폭), pct(3폭), speed, nm, msg 순으로 배치 (Sleek Dash & Head 프레임리스 v3.12.5)."""
-        pct_val = min(max(pct, 0), 100)
-        bar = _log_bar(pct_val / 100.0, width=16)
-        pct_str = f"{pct_val:3d}%"
+        """진행 라인의 **텍스트 부분**만 만든다 — 게이지는 렌더러가 붙인다.
 
-        if msg == "waiting" or (pct_val == 0 and not speed and not nm and not msg):
-            return f"{bar}    0% ·  waiting"
+        [v3.13.0 P3-3] **게이지 중복 제거.** 종전 이 함수가 게이지까지 직접
+        만들어 `msg`에 실어 보냈고, 그 결과 렌더러(log_emitter)가 또
+        자신의 게이지를 붙였다. 실측으로 두 개가 나란히 찍혔다:
 
-        speed_padded = f"{speed:>10}" if speed else ""
-        nm_padded = f"{nm:>14}" if nm else ""
-        details = []
-        if speed_padded:
-            details.append(speed_padded)
-        if nm_padded:
-            details.append(nm_padded)
+            ━━━ 100% · 3.2 MB/s ━━━ · ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB · …
+
+        게이지가 두 번, pct도 두 번이다. 원인은 구조였다:
+        `pct`·`speed`·`bar_frac`를 **LogEvent 필드로** 보내지 않고
+        문자열에 박아넣었기 때문에, 렌더러는 "게이지 정보가 없다"고
+        판단해 **빈 게이지 자리를 새로 조립**했다.
+
+        [단일 출처] 이제 이 함수는 `NM`과 `MSG`만 만든다. pct·speed는
+        호출부가 LogEvent 필드로 실어 보낸다(HANDOVER §6.1-389:
+        `GAUGE → PCT → SPEED → MSG`).
+
+        [왜 bar를 선두에 두는가] 최신 의도다. 근거는
+        tests/test_gauge_order_single.py docstring 참조 — 최초 실행이
+        executor 경로이고, "Sleek Dash & **Head**" 명명이 바가 앞에
+        오는 전제이며, NM(47.6/47.6 MB)도 이 순서에서만 자연스럽다.
+        """
+        if msg == "waiting" or (pct <= 0 and not speed and not nm and not msg):
+            return "waiting"
+
+        parts = []
+        if nm:
+            parts.append(f"{nm:>14}")
         if msg:
-            details.append(msg)
-
-        if details:
-            return f"{bar}   {pct_str} ·  " + " ·  ".join(details)
-        return f"{bar}   {pct_str}"
+            parts.append(msg)
+        return " · ".join(parts)
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
+        # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
+        from chzzktube.core import log_error
+
         if not plans:
             return []
 
@@ -14107,8 +14199,13 @@ class Executor:
                 "downloaded_mb": 0.0,
                 "total_mb": 0.0,
             }
-            init_line = self._fmt_progress(0, "", "", msg="waiting")
-            init_event = emit_component("DEPS", "QUEUE", scope, init_line, is_status=True, is_error=False)
+            init_event = emit_component(
+                "DEPS", "QUEUE", scope,
+                self._fmt_progress(0, "", "", msg="waiting"),
+                is_status=True, is_error=False,
+            )
+            init_event.pct = 0.0
+            init_event.bar_frac = 0.0
             init_event.component_id = comp_id
             init_event.is_progress = True
             if not self._emit_via_log(init_event):
@@ -14146,8 +14243,14 @@ class Executor:
 
             if not dl_result or not dl_result.success:
                 error_msg = dl_result.error if dl_result else "download task vanished"
-                fail_line = self._fmt_progress(pct, speed, nm, f"download failed: {error_msg}")
-                self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
+                # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
+                self._emit("DEPS", "FAIL", scope,
+                           log_error.summarize(
+                               f"download failed: {error_msg}",
+                               fallback=log_error.ErrorCode.DOWNLOAD_FAILED,
+                           ),
+                           component_id=comp_id, is_progress=False, is_error=True,
+                           pct=pct, speed=speed, nm=nm)
                 log_f12_net(f"download failed for {plan.component}: {error_msg}", is_error=True)
                 final_results.append(ProvisionResult(
                     plan.component, False, error=error_msg, action="fail"
@@ -14155,16 +14258,33 @@ class Executor:
                 continue
 
             # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
-            extract_line = self._fmt_progress(100, speed, nm, "extracting...")
-            self._emit("DEPS", "FETCH", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
+            self._emit("DEPS", "FETCH", scope, "extracting...",
+                       component_id=comp_id, is_progress=True, is_status=True,
+                       pct=100, speed=speed, nm=nm)
             log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
 
             installed_path = await self._extract_and_install(plan, dl_result.task.dest)
 
             if isinstance(installed_path, str):  # str means error message
-                fail_line = self._fmt_progress(100, speed, nm, f"install failed: {installed_path}")
-                self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
-                log_f12_net(f"install failed for {plan.component}: {installed_path}", is_error=True)
+                # [v3.13.0 P3-6] 원문 예외를 TUI에 그대로 실지 않는다.
+                # 종전에는 "install failed: FileNotFoundError: required file
+                # missing ([Errno 2] No such file or directory: '…')"가
+                # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
+                # 판정만 helper에 맡기고 detail은 F12에 남긴다.
+                from chzzktube.core import log_error
+
+                self._emit(
+                    "DEPS", "FAIL", scope,
+                    log_error.summarize(
+                        installed_path, fallback=log_error.ErrorCode.SETUP_FAILED
+                    ),
+                    component_id=comp_id, is_progress=False, is_error=True,
+                    pct=100, speed=speed, nm=nm,
+                )
+                log_f12_net(
+                    f"install failed for {plan.component}: {installed_path}",
+                    is_error=True,
+                )
                 final_results.append(ProvisionResult(
                     plan.component, False, error=f"install failed: {installed_path}", action="fail"
                 ))
@@ -14176,8 +14296,16 @@ class Executor:
                 cmd_str = f"{installed_path} {' '.join(plan.spec.verify_cmd[1:])}"
                 log_f12_cli(cmd_str, v_res.version if v_res.success else v_res.error, is_error=not v_res.success)
                 if not v_res.success:
-                    fail_line = self._fmt_progress(100, speed, nm, f"verification failed: {v_res.error}")
-                    self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
+                    # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
+                    self._emit(
+                        "DEPS", "FAIL", scope,
+                        log_error.summarize(
+                            f"verification failed: {v_res.error}",
+                            fallback=log_error.ErrorCode.VERIFICATION_TIMEOUT,
+                        ),
+                        component_id=comp_id, is_progress=False, is_error=True,
+                        pct=100, speed=speed, nm=nm,
+                    )
                     log_f12_net(f"verification failed for {plan.component}: {v_res.error}", is_error=True)
                     final_results.append(ProvisionResult(
                         plan.component, False, error=f"verification failed: {v_res.error}", action="fail"
@@ -14188,8 +14316,9 @@ class Executor:
             # 3. 마감 확정 (Commit): bar, pct, speed, n/m 유지 + msg='{component} installed' / '{component} updated'
             action_desc = "updated" if plan.is_update else "installed"
             status_text = f"{plan.component} {action_desc}"
-            done_line = self._fmt_progress(100, speed, nm, status_text)
-            self._emit("DEPS", "OK", scope, done_line, component_id=comp_id, is_progress=False, is_status=False)
+            self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
+                       is_progress=False, is_status=False,
+                       pct=100, speed=speed, nm=nm)
             log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
             final_results.append(ProvisionResult(
                 plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install"
@@ -14204,13 +14333,13 @@ class Executor:
                 from chzzktube.infra.updater import _extract_pylib_whl
                 overlay_root = self.base_dir / ".pylib"
                 prefix = plan.component + "-" if plan.component != "yt-dlp" else "yt_dlp-"
-                _safe_extract_zip(archive, overlay_root)
+                safe_extract_zip(archive, overlay_root)
                 _extract_pylib_whl(str(archive), str(overlay_root), prefix)
                 return overlay_root
 
             elif plan.archive_type in ("zip", "server"):
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    _safe_extract_zip(archive, Path(td))
+                    safe_extract_zip(archive, Path(td))
                     dest = plan.install_path
                     promoted = _promote_extracted_binaries(td, dest, plan.component)
                     if plan.archive_type == "server" and plan.version:
@@ -14262,6 +14391,108 @@ class Executor:
 
 ```
 
+## File: chzzktube/infra/provisioning/lock.py
+
+```python
+"""프로비저닝 단일 진입 — 동시 호출을 직렬화한다 (P3-7).
+
+[근본 — 실측 재현 2026-09-29]
+동일 컴포넌트를 **서로 다른 스레드의 두 경로가 동시에** 수급했다:
+
+    UpdateWorker(500ms)  _do_upgrade → ProvisioningManager().ensure_all()
+                                     └─ downloads/node 에 다운로드 중
+    POTManager(700ms)    _repair_broken_runtimes → ensure_node_runtime()
+                                          └─ downloads/node 에 다운로드 중
+
+    [03:08:48] downloaded node -> downloads/node (47.6 MB)   ← UpdateWorker
+    [03:08:48] downloaded node -> downloads/node (47.6 MB)   ← POTManager (중복)
+    [03:08:55] provision complete: node (updated)              ← 1차 성공
+    [03:09:06] extracting node (tar.gz) -> …/downloads/node   ← 2차
+    [03:09:06] install failed: FileNotFoundError: …/downloads/node
+
+같은 파일 경로를 두 작업자가 쓰는데 **잠금이 없다.** `ProvisioningManager`는
+호출마다 새로 만들어지고, `bridge._run_sync`는 ThreadPoolExecutor로 다른
+스레드에서 돌리므로 서로의 존재를 몰라在同一 파일을 덮어쓴다.
+
+[왜 committer 정리로 안 되는가]
+P3-5에서 `Committer.commit()`을 "자기 호출이 만든 컴포넌트만 정리"로
+좁혔지만, 두 호출이 **같은 컴포넌트(node)** 를 다룬다면 여전히 겹친다.
+같은 경로를 쓰는 두 작업자가 있으면 정리 규칙으로는 해결되지 않는다.
+
+[해법 — 동시 호출 직렬화]
+프로비저닝은 한 번에 한 경로만 돌게 한다. 두 번째 호출자는 **큐에서
+기다렸다가** 판정한다. 기다리는 동안 첫 번째가 컴포넌트를 복구하면
+두 번째는 `resolve()`에서 이미 신선함(또는 `stale_only`면 건너뜀)을 보고
+**중복 다운로드 자체를 하지 않는다.** 경합이 창(window)이 아니라
+순서 문제로 바뀐다.
+
+[배타성의 범위]
+프로세스 전역 단일 잠금이다. 앱이 하나이므로 충분하고, 컴포넌트별
+세분화는 하지 않는다 — 두 호출자가 같은 컴포넌트를 다룰 수 있으므로
+컴포넌트 단위 잠금은 경합을 막지 못한다.
+"""
+import threading
+import time
+from contextlib import contextmanager
+
+# 프로시저 전역 수급 직렬화 잠금.
+# [왜 RLock이 아니라 Lock인가] 재진입이 필요 없다. 같은 스레드가 두 번
+# 잠그는 경로는 설계상 존재하지 않아야 한다(그것 자체가 버그다).
+# 재진입을 허용하면 자기 작업을 "다른 작업자의 것"으로 착각해 기다린다.
+_LOCK = threading.Lock()
+
+# 대기 허용 상한 — 무한 대기 금지.
+# [값 근거] 최대 컴포넌트가 4개이고 node 47.6MB가 최대다. 순차 수급
+# 시 합성 대역폭(실측 25~45 MB/s)에서 4개 전체는 10초 안쪽이므로
+# 120초는 "무한 대기"를 "느린 다운로드"로 오판하지 않는 상한이다.
+# 초과해도 예외로 막지 않는다 — 기다린 쪽이 포기를 결정한다.
+MAX_WAIT_SEC = 120.0
+
+
+@contextmanager
+def provisioning_lock(timeout: float = MAX_WAIT_SEC):
+    """프로비저닝 전역 배타 구간.
+
+    Args:
+        timeout: 최대 대기 초. 초과해도 차단하지 않고 경고만 남긴다 —
+            프로비저닝을 **중단시키는 것**이 더 나쁘다(의존성 미설치 상태로
+            기동하는 것). 대기자가 포기할지는 호출부가 결정한다.
+
+    Yields:
+        대기한 초. 0이면 경합이 없었다.
+    """
+    start = time.monotonic()
+    acquired = _LOCK.acquire(timeout=timeout)
+    waited = time.monotonic() - start
+    if not acquired:
+        # timeout 경과 — 그래도 진입한다. 이 지점에서 막으면
+        # "수급이 시작조차 안 됐다"는 더 나쁜 상태가 된다.
+        from chzzktube.core import raw_log
+
+        raw_log.raw(
+            "DEPS",
+            f"provisioning lock wait exceeded {timeout:.0f}s — proceeding anyway",
+            is_error=True,
+            to_tui=False,
+        )
+    try:
+        yield waited
+    finally:
+        if acquired:
+            _LOCK.release()
+
+
+def is_busy() -> bool:
+    """다른 스레드가 프로비저닝 중인가.
+
+    **순수 술어다** — 로그를 남기지 않는다. 이름을 `is_*`로 지으면서
+    부작용을 넣으면 호출자가 "재시도하면 로그가 쌓인다"를 못 예측한다.
+    로그가 필요하면 호출부가 낸다.
+    """
+    return _LOCK.locked()
+
+```
+
 ## File: chzzktube/infra/provisioning/manager.py
 
 ```python
@@ -14310,7 +14541,26 @@ class ProvisioningManager:
         self.committer.commit(plans, results)
 
     async def ensure_all(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
-        """전체 프로비저닝: resolve → download → verify → commit."""
+        """전체 프로비저닝: resolve → download → verify → commit.
+
+        [v3.13.0 P3-7] **프로세스 전역 직렬화.** 같은 컴포넌트를
+        `UpdateWorker`와 `POTManager` heal이 서로 다른 스레드에서 동시에
+        수급했고, 서로의 존재를 몰라 `downloads/<component>`를 덮어썼다
+        (실측: `install failed: FileNotFoundError: …/downloads/node`).
+        잠그는 지점이 **두 곳**이어야 한다:
+          ① 여기 — 전체 수급(`UpdateWorker` 경로)
+          ② `bridge.provision_component_sync` — 단일 컴포넌트 heal
+             (`ensure_ffmpeg`/`ensure_node_runtime` 경로)
+        대기한 쪽은 `resolve()`를 **잠금이 잡힌 뒤에** 다시 보므로,
+        앞선 호출이 복구했다면 중복 다운로드 없이 스킵된다.
+        """
+        from chzzktube.infra.provisioning.lock import provisioning_lock
+
+        with provisioning_lock():
+            return await self._ensure_all_locked(stale_only=stale_only, channel=channel)
+
+    async def _ensure_all_locked(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
+        """잠금 구간 내부 — `ensure_all`의 실제 구현."""
         plans = await self.resolve(stale_only=stale_only, channel=channel)
         if not plans:
             self._emit(
@@ -14423,6 +14673,44 @@ def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:
     from chzzktube.infra.updater import is_version_equal
 
     return is_version_equal(a.version, b.version)
+
+
+# 디렉터리 컴포넌트의 "실제로 쓸 수 있는가"를 판정하는 최소 신호.
+# [v3.13.0 P3-3] **재수급에 필요한 최소 파일**만 본다. 전체 해시·실행
+# 검증은 Verifier가 수급 직후에 한다 — 여기서는 "다운로드가 필요한가"만
+# 답하면 된다.
+#
+# [왜 목록이 아니라 함수인가] 컴포넌트마다 필요한 파일이 다르다:
+#   node    → bin/node **+ npm** (npm 없이는 POT 빌드가 못 돈다)
+#   ffmpeg  → bin/ffmpeg **+ bin/ffprobe** (둘 다 있어야 병합 가능)
+#   bgutil  → server/build/main.js (빌드 산출물)
+# 그리고 npm·ffprobe처럼 **같은 배포물의 서브트리**라 부분 삭제가 현실적이다.
+_RUNTIME_INTACT = {
+    "node": ("bin/node", "lib/node_modules/npm/package.json"),
+    "ffmpeg": ("bin/ffmpeg", "bin/ffprobe"),
+    "bgutil-ytdlp-pot-provider": ("server/build/main.js",),
+    "bgutil": ("server/build/main.js",),
+}
+
+
+def _runtime_intact(name: str, root: Path) -> bool:
+    """디렉터리 컴포넌트가 실제로 쓸 수 있는 상태인가.
+
+    [실측 근거 — 2026-09-29]
+    `rm ~/.chzzktube/node/bin/node` 후 앱을 띄우면:
+        resolved node: v22.23.3      (조회는 성공)
+        queue download: ffmpeg       (ffmpeg만 큐에 들어감)
+    node는 45초간 복구되지 않았다. 원인은 `is_stale()`가 `node/`의
+    **존재만** 보고 "최신"으로 통과했기 때문이다.
+
+    Returns:
+        bool: 판정 대상이 아니면 True(모르는 것은 낙관하지 않되
+        오판하지 않는다), 판정 대상이면 필수 파일이 모두 있는가.
+    """
+    required = _RUNTIME_INTACT.get(name)
+    if not required:
+        return True  # 판정 기준이 없는 컴포넌트 — 존재만으로 통과
+    return all((root / rel).exists() for rel in required)
 
 
 @dataclass
@@ -14553,7 +14841,26 @@ class ProvisionManifest:
 
 
     def is_stale(self, name: str, latest_version: str, base_dir: Path | None = None) -> bool:
-        """manifest 버전 vs 최신 버전 비교 및 디스크 실존 확인."""
+        """manifest 버전 vs 최신 버전 비교 및 **실제 사용 가능 여부** 확인.
+
+        [v3.13.0 P3-3] 종전엔 `base_dir / install_path`의 **존재**만
+        봤다. 그런데 node·ffmpeg·bgutil의 `install_path`는 **디렉터리**
+        ("node", "ffmpeg", "bgutil-ytdlp-pot-provider")이므로, 바이너리
+        하나만 사라져도 디렉터리는 남아 "최신"으로 통과했다.
+
+        실측 재현 (2026-09-29, 실제 앱 기동):
+            $ rm ~/.chzzktube/node/bin/node
+            02:32:52  resolved node: v22.23.3        ← 조회 성공
+            02:32:53  queue download: ffmpeg         ← ffmpeg만 큐에 들어감
+                      ★ node의 queue download 줄이 없음
+            45초 동안 node가 복구되지 않았다.
+        같은 3분 안에 112MB를 받아야 했다.
+
+        [왜 P1에서 고치지 않았나] v3.13.0이 `_resolve_component(intact=…)`로
+        node/npm 부분 손상을 잡았으나 **yt-dlp 경로에만** 넣었다.
+        같은 버그가 판정하는 **다른 함수(is_stale)**에 그대로 남아 있었다.
+        한 줄을 고쳤다고 판정이 고쳐진 줄 알았다 — 이 테스트가 그걸 잡는다.
+        """
         from chzzktube.infra.updater import is_version_equal
 
         rec = self.components.get(name)
@@ -14564,6 +14871,10 @@ class ProvisionManifest:
         if base_dir is not None and rec.install_path:
             full_path = base_dir / rec.install_path
             if not full_path.exists():
+                return True
+            # 디렉터리 컴포넌트는 **내부 실체**까지 본다 — 존재만으론
+            # 아무것도 증명되지 않는다(위 실측).
+            if full_path.is_dir() and not _runtime_intact(name, full_path):
                 return True
         return False
 
@@ -14862,7 +15173,7 @@ class Planner:
             url = data.get("zipball_url") or f"https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{tag}.zip"
             log_f12_net(
                 f"[{spec.name}] UNVERIFIED: no upstream checksum published "
-                f"(GitHub auto-generated zipball) — 실행 검증으로만 확인"
+                f"(GitHub auto-generated zipball) — verify by execution only"
             )
             return version, url, None, mirror.name, "server"
 
@@ -17177,20 +17488,38 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     if spec_clean and spec_clean != "-":
         tag = f"[{spec_clean[:24]}]"
 
-    # [진행률 고정형] PCT(4폭: 숫자3+'%') · SPEED(8폭) + GAUGE(16블록) — 지터링 방지.
+    # [v3.13.0 P3-3] **진행률 고정형 순서: GAUGE → PCT → SPEED → MSG**
+    #
+    # [왜 순서를 뒤집었나 — 실측 2026-09-29]
+    # 종전(`PCT → SPEED → GAUGE`)과 `executor._fmt_progress`(`GAUGE → PCT → SPEED`)
+    # 가 **서로 반대**여서 같은 화면에서 순서가 갈렸다:
+    #     [02:41:56] DEPS FETCH NODE ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB
+    #     [02:41:55] DEPS RUN   BGUT 100% · 1.9 KB/s ━━━ · downloading
+    # 게이지가 **두 개**(log_emitter가 조립한 것 + executor가 문자열로 넣은 것)
+    # 나란히 찍히는 현상도 같은 원인에서 왔다 — 발행자가 게이지를 문자열에
+    # 박아넣어 렌더러가 "정보가 없다"고 판단해 새로 조립했다.
+    #
+    # [어느 쪽을 표준으로 하는가] **GAUGE 선두가 최신 의도다.**
+    #   - 최초 실행이 executor 경로다(UpdateWorker(upgrade=True) →
+    #     ProvisioningManager → executor.provision) = 사용자의 첫인상
+    #   - "Sleek Dash & **Head**" 명명이 바가 앞에 오는 전제다
+    #   - NM(47.6/47.6 MB)은 게이지 바로 뒤에 있을 때 가장 읽힌다
+    # 기존 HANDOVER §6.1-389 / test_progress_bar_spec가 구 순서를 고정하고
+    # 있었으나 **executor를 검증하지 않아** 낡은 채 방치돼 있었다. 둘 다 갱신.
+    #
     # 각 필드는 값이 None이면 필드와 구분자를 함께 제거하되, 존재할 때는
     # 항상 같은 폭을 유지해 게이지 시작 인덱스가 흔들리지 않게 한다.
     gauge_parts = []
-    pct_s = _log_pct(pct)
-    speed_s = _log_speed(speed)
     bar_s = _log_bar(bar_frac)
+    if bar_s:
+        gauge_parts.append(bar_s)
+    pct_s = _log_pct(pct)
     if pct_s:
         gauge_parts.append(pct_s)
+    speed_s = _log_speed(speed)
     if speed_s:
         gauge_parts.append(speed_s)
     gauge = " · ".join(gauge_parts)
-    if bar_s:
-        gauge = f"{gauge} {bar_s}" if gauge else bar_s
 
     msg_clean = str(msg or "").rstrip("\r\n ")
     head_parts = [p for p in (tag, gauge, msg_clean) if p]
@@ -17516,6 +17845,9 @@ class ErrorCode(str, Enum):
     MISSING = "missing"
     SETUP_FAILED = "setup failed"
     BUILD_FAILED = "build failed"
+    # [v3.13.0 P3-6] 실행 검증이 시간 초과된 경우 — "설치 실패"와 원인이
+    # 다르다(바이너리가 구동되는 데 15초를 넘긴 것). TUI 원인어도 달라야 한다.
+    VERIFICATION_TIMEOUT = "verification timeout"
 
     # 다운로드(DL)
     DOWNLOAD_FAILED = "download failed"
@@ -17544,6 +17876,7 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.MISSING: "check network (F12)",
     ErrorCode.SETUP_FAILED: "check logs (F12)",
     ErrorCode.BUILD_FAILED: "check logs (F12)",
+    ErrorCode.VERIFICATION_TIMEOUT: "retry mirror (1/3)",
     ErrorCode.DOWNLOAD_FAILED: "retry (F12)",
     ErrorCode.PORT_CONFLICT: "close port or retry",
     ErrorCode.PERMISSION_DENIED: "check folder permissions",
@@ -17624,6 +17957,15 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "invalid url",
         "unsupported url",
     )),
+    # [순서 규칙 — 실측으로 교정] 위 `VERIFICATION_TIMEOUT`은 `NETWORK`보다
+    # **앞에** 있어야 한다. `_RULES`는 먼저 매칭된 것이 이기는데, NETWORK에
+    # "timeout"이 들어 있어 뒤에 두면 "verification timeout"이 "network error"로
+    # 잡혀 원인이 사라진다(테스트가 잡았다). 네트워크 지연은 URL 단계에서
+    # 생기고, 이건 **설치는 끝났는데 구동 검증이** 늦은 것이라 원인이 다르다.
+    (ErrorCode.VERIFICATION_TIMEOUT, (
+        "verification timeout",
+        "verifying .. timed out",
+    )),
     (ErrorCode.NETWORK, (
         "timed out",
         "timeout",
@@ -17633,12 +17975,54 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "network is unreachable",
         "http error 5",
     )),
+    (ErrorCode.CHECKSUM_MISMATCH, (
+        "checksum mismatch",
+        "hash mismatch",
+        "sha256 mismatch",
+    )),
+    # [v3.13.0 P3-6] DEPS 실패 규칙 추가 — 종전엔 DEPS 발행자가
+    # log_error를 우회해 원문 예외 문자열을 TUI에 그대로 실었다.
+    # 실측: "install failed: FileNotFoundError: required file missing
+    # ([Errno 2] No such file or directory: '…/downloads/node')"가
+    # TUI를 3배 넘게 넘쳤다. 아래 매칭이 원문에서 **판정에 필요한
+    # 부분만** 뽑고, detail(F12)에는 원문 전체를 남긴다.
+    #
+    # [순서 규칙 — 실측으로 교정] 이 규칙은 `NETWORK`보다 **뒤에** 있어야
+    # 한다. `_RULES`는 먼저 매칭된 것이 이기는데, NETWORK에 "timeout"이
+    # 있어서 앞에 두면 "verification timeout"이 "network error"로 잡혀
+    # 원인이 사라진다(테스트가 잡았다). 네트워크 지연은 URL 단계에서,
+    # 이건 **설치는 끝났는데 구동 검증이** 늦은 것이라 원인이 다르다.
+    (ErrorCode.VERIFICATION_TIMEOUT, (
+        "verification timeout",
+        "verifying .. timed out",
+    )),
+    (ErrorCode.SETUP_FAILED, (
+        "setup failed",
+        "install failed",
+        "provisioning error",
+        "no runnable",
+        "all mirrors exhausted",
+    )),
+    (ErrorCode.BUILD_FAILED, (
+        "build failed",
+        "npm ci failed",
+        "tsc failed",
+    )),
+    (ErrorCode.MISSING, (
+        "filenotfounderror",
+        "no such file",
+        "required file missing",
+        "not installed",
+        "node missing",
+    )),
     (ErrorCode.BINARY_INCOMPATIBLE, (
         "binary incompatible",
     )),
     (ErrorCode.PERMISSION_DENIED, (
         "permission denied",
         "errno 13",
+        "filelocked",
+        "file in use",
     )),
 )
 
@@ -17672,9 +18056,18 @@ def classify(raw: str, *,
     return AnalysisError(fallback, strip_boilerplate(text))
 
 
-def summarize(raw: str) -> str:
-    """원문 → TUI 1줄. **발행 지점에서만** 쓴다."""
-    return classify(raw).summary()
+def summarize(raw: str, *, fallback: ErrorCode = ErrorCode.ANALYSIS_FAILED) -> str:
+    """원문 → TUI 1줄. **발행 지점에서만** 쓴다.
+
+    [fallback — v3.13.0 P3-6]
+    호출부 계층마다 "판정 못 하면 뭐로 볼 것인가"가 다르다:
+      - ANAL 워커: ANALYSIS_FAILED가 자연스럽다
+      - DEPS 워커: SETUP_FAILED가 자연스럽다
+    종전엔 fallback을 고를 수 없어 **분석 계층의 기본값이 DEPS에도 적용**
+    됐다. 그래서 DEPS 실패가 "analysis failed"로 보일 수 있었다.
+    호출부가 계층에 맞는 기본값을 넘긴다.
+    """
+    return classify(raw, fallback=fallback).summary()
 
 
 ```

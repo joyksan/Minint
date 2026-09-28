@@ -74,7 +74,44 @@ class Committer:
 
         downloads_dir = self.base_dir / "downloads"
         if downloads_dir.exists():
-            shutil.rmtree(downloads_dir, ignore_errors=True)
+            # [v3.13.0 P3-3] **자기 호출이 만든 것만** 지운다.
+            #
+            # [실측으로 발견한 결함 — 2026-09-29]
+            # 종전엔 `rmtree(downloads/)`로 **디렉터리 전체**를 지웠다.
+            # 그런데 `downloads/`는 공유 자원이다:
+            #     UpdateWorker(500ms)  ensure_all → commit()  ← 여기서 지움
+            #     POTManager(700ms)    _repair_broken_runtimes → ensure_ffmpeg()
+            #                            └─ 이 경로가 downloads/ffmpeg에 다운로드 중
+            # 두 타이머는 200ms 간격으로 시작하므로, heal이 받은 파일이
+            # 추출되기 **전에** 지워졌다. 실제 실패:
+            #     install failed: FileNotFoundError:
+            #     /Users/jskim/.chzzktube/downloads/ffmpeg
+            # 그리고 25초 동안 아무것도 복구되지 않았다.
+            #
+            # [왜 이 버그가 안 드러났나] 정상 경로에서는 `ensure_ffmpeg()`가
+            # `ffmpeg_exe()`를 찾으면 즉시 반환해 heal이 실행되지 않는다.
+            # **정말로 손상된 사용자만** 만나는 버그이며, 테스트는 tmp
+            # 디렉터리에서 한 경로만 실행하므로 재현하지 못했다.
+            #
+            # [이름이 아니라 경로로 판정한다]
+            # 첫 시도는 `rmtree(downloads/<component>)`로 지웠는데
+            # **작동하지 않았다** — executor가 만드는 건 디렉터리가 아니라
+            # **파일**이고(실측: `dest = base_dir/"downloads"/component`),
+            # `shutil.rmtree(파일)`은 조용히 실패한다(ignore_errors=True).
+            # 즉 자기 파일을 못 지우는 문제가 남았다. 그래서 파일·디렉터리
+            # 양쪽을 모두 처리한다.
+            for plan in plans:
+                comp_path = downloads_dir / plan.component
+                if comp_path.is_dir():
+                    shutil.rmtree(comp_path, ignore_errors=True)
+                elif comp_path.is_file():
+                    comp_path.unlink(missing_ok=True)
+            # 빈 껍데기만 남으면 치운다 — "이 세션이 아무것도 안 남겼다"
+            try:
+                if downloads_dir.is_dir() and not any(downloads_dir.iterdir()):
+                    downloads_dir.rmdir()
+            except OSError:
+                pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
         """.pylib overlay 리로드 (존재 시에만)."""

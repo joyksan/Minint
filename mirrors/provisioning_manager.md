@@ -43,7 +43,26 @@ class ProvisioningManager:
         self.committer.commit(plans, results)
 
     async def ensure_all(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
-        """전체 프로비저닝: resolve → download → verify → commit."""
+        """전체 프로비저닝: resolve → download → verify → commit.
+
+        [v3.13.0 P3-7] **프로세스 전역 직렬화.** 같은 컴포넌트를
+        `UpdateWorker`와 `POTManager` heal이 서로 다른 스레드에서 동시에
+        수급했고, 서로의 존재를 몰라 `downloads/<component>`를 덮어썼다
+        (실측: `install failed: FileNotFoundError: …/downloads/node`).
+        잠그는 지점이 **두 곳**이어야 한다:
+          ① 여기 — 전체 수급(`UpdateWorker` 경로)
+          ② `bridge.provision_component_sync` — 단일 컴포넌트 heal
+             (`ensure_ffmpeg`/`ensure_node_runtime` 경로)
+        대기한 쪽은 `resolve()`를 **잠금이 잡힌 뒤에** 다시 보므로,
+        앞선 호출이 복구했다면 중복 다운로드 없이 스킵된다.
+        """
+        from chzzktube.infra.provisioning.lock import provisioning_lock
+
+        with provisioning_lock():
+            return await self._ensure_all_locked(stale_only=stale_only, channel=channel)
+
+    async def _ensure_all_locked(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
+        """잠금 구간 내부 — `ensure_all`의 실제 구현."""
         plans = await self.resolve(stale_only=stale_only, channel=channel)
         if not plans:
             self._emit(

@@ -47,6 +47,44 @@ def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:
     return is_version_equal(a.version, b.version)
 
 
+# 디렉터리 컴포넌트의 "실제로 쓸 수 있는가"를 판정하는 최소 신호.
+# [v3.13.0 P3-3] **재수급에 필요한 최소 파일**만 본다. 전체 해시·실행
+# 검증은 Verifier가 수급 직후에 한다 — 여기서는 "다운로드가 필요한가"만
+# 답하면 된다.
+#
+# [왜 목록이 아니라 함수인가] 컴포넌트마다 필요한 파일이 다르다:
+#   node    → bin/node **+ npm** (npm 없이는 POT 빌드가 못 돈다)
+#   ffmpeg  → bin/ffmpeg **+ bin/ffprobe** (둘 다 있어야 병합 가능)
+#   bgutil  → server/build/main.js (빌드 산출물)
+# 그리고 npm·ffprobe처럼 **같은 배포물의 서브트리**라 부분 삭제가 현실적이다.
+_RUNTIME_INTACT = {
+    "node": ("bin/node", "lib/node_modules/npm/package.json"),
+    "ffmpeg": ("bin/ffmpeg", "bin/ffprobe"),
+    "bgutil-ytdlp-pot-provider": ("server/build/main.js",),
+    "bgutil": ("server/build/main.js",),
+}
+
+
+def _runtime_intact(name: str, root: Path) -> bool:
+    """디렉터리 컴포넌트가 실제로 쓸 수 있는 상태인가.
+
+    [실측 근거 — 2026-09-29]
+    `rm ~/.chzzktube/node/bin/node` 후 앱을 띄우면:
+        resolved node: v22.23.3      (조회는 성공)
+        queue download: ffmpeg       (ffmpeg만 큐에 들어감)
+    node는 45초간 복구되지 않았다. 원인은 `is_stale()`가 `node/`의
+    **존재만** 보고 "최신"으로 통과했기 때문이다.
+
+    Returns:
+        bool: 판정 대상이 아니면 True(모르는 것은 낙관하지 않되
+        오판하지 않는다), 판정 대상이면 필수 파일이 모두 있는가.
+    """
+    required = _RUNTIME_INTACT.get(name)
+    if not required:
+        return True  # 판정 기준이 없는 컴포넌트 — 존재만으로 통과
+    return all((root / rel).exists() for rel in required)
+
+
 @dataclass
 class ProvisionManifest:
     schema_version: int = 1
@@ -175,7 +213,26 @@ class ProvisionManifest:
 
 
     def is_stale(self, name: str, latest_version: str, base_dir: Path | None = None) -> bool:
-        """manifest 버전 vs 최신 버전 비교 및 디스크 실존 확인."""
+        """manifest 버전 vs 최신 버전 비교 및 **실제 사용 가능 여부** 확인.
+
+        [v3.13.0 P3-3] 종전엔 `base_dir / install_path`의 **존재**만
+        봤다. 그런데 node·ffmpeg·bgutil의 `install_path`는 **디렉터리**
+        ("node", "ffmpeg", "bgutil-ytdlp-pot-provider")이므로, 바이너리
+        하나만 사라져도 디렉터리는 남아 "최신"으로 통과했다.
+
+        실측 재현 (2026-09-29, 실제 앱 기동):
+            $ rm ~/.chzzktube/node/bin/node
+            02:32:52  resolved node: v22.23.3        ← 조회 성공
+            02:32:53  queue download: ffmpeg         ← ffmpeg만 큐에 들어감
+                      ★ node의 queue download 줄이 없음
+            45초 동안 node가 복구되지 않았다.
+        같은 3분 안에 112MB를 받아야 했다.
+
+        [왜 P1에서 고치지 않았나] v3.13.0이 `_resolve_component(intact=…)`로
+        node/npm 부분 손상을 잡았으나 **yt-dlp 경로에만** 넣었다.
+        같은 버그가 판정하는 **다른 함수(is_stale)**에 그대로 남아 있었다.
+        한 줄을 고쳤다고 판정이 고쳐진 줄 알았다 — 이 테스트가 그걸 잡는다.
+        """
         from chzzktube.infra.updater import is_version_equal
 
         rec = self.components.get(name)
@@ -186,6 +243,10 @@ class ProvisionManifest:
         if base_dir is not None and rec.install_path:
             full_path = base_dir / rec.install_path
             if not full_path.exists():
+                return True
+            # 디렉터리 컴포넌트는 **내부 실체**까지 본다 — 존재만으론
+            # 아무것도 증명되지 않는다(위 실측).
+            if full_path.is_dir() and not _runtime_intact(name, full_path):
                 return True
         return False
 

@@ -311,14 +311,20 @@ class Executor:
             "total_mb": total_mb,
         }
 
-        line = self._fmt_progress(pct, speed_str, nm_str, msg="")
-
+        # [v3.13.0 P3-3] 게이지를 문자열에 박아넣지 않는다 — LogEvent 필드로
+        # 실어 보낸다. 그래야 렌더러(log_emitter)가 규격대로 **한 번만**
+        # 조립한다. 종전에는 `_fmt_progress`가 게이지를 만들어 msg에 넣고
+        # pct/speed/bar_frac를 비워 보냈는데, 그럼 렌더러가 "정보가 없다"고
+        # 판단해 게이지를 새로 조립해 **게이지·pct가 이중으로** 찍혔다.
         event = emit_component(
             "DEPS", "FETCH", _to_scope(component),
-            line,
+            self._fmt_progress(pct, speed_str, nm_str, msg=""),
             is_status=True,
             is_error=False,
         )
+        event.pct = float(min(max(pct, 0), 100))
+        event.speed = speed_str
+        event.bar_frac = min(pct / 100.0, 1.0) if pct else 0.0
         event.component_id = f"deps_{component}"
         event.is_progress = True
         if not self._emit_via_log(event):
@@ -328,11 +334,26 @@ class Executor:
             )
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
-              component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
-        """raw_log 버스 단일 경유."""
+              component_id: str | None = None, is_progress: bool = False,
+              to_tui: bool | None = None, pct: int | None = None,
+              speed: str = "", nm: str = ""):
+        """raw_log 버스 단일 경유.
+
+        [v3.13.0 P3-3] `pct`·`speed`·`nm`을 **LogEvent 필드로** 실어 보낸다.
+        종전에는 발행자가 게이지를 문자열로 만들어 `msg`에 넣었는데, 그럼
+        렌더러가 "게이지 정보가 없다"고 판단해 게이지를 새로 조립해
+        **게이지·pct가 이중으로** 찍혔다(실측 2026-09-29).
+        """
         evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
         evt.component_id = component_id
         evt.is_progress = is_progress
+        if pct is not None:
+            evt.pct = float(min(max(pct, 0), 100))
+            evt.bar_frac = min(pct / 100.0, 1.0)
+        if speed:
+            evt.speed = speed
+        if nm:
+            evt.msg = (f"{nm:>14} · {evt.msg}" if evt.msg else f"{nm:>14}")
         if to_tui is None:
             # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
             to_tui = visibility_of(evt)
@@ -360,43 +381,65 @@ class Executor:
 
     @staticmethod
     def _format_speed(bps: float) -> str:
-        """GB/s 승격으로 자릿수 폭주를 원천 차단"""
+        """GB/s 승격으로 자릿수 폭주를 원천 차단.
+
+        [v3.13.0 P3-3] 단위 표기를 **`M/s`로 통일**한다 — 렌더러
+        (`log_emitter._log_speed`)가 8폭 고정으로 `s[-8:]` 절단하기 때문.
+        종전엔 여기서 `"43.2 MB/s"`(9자)를 내보내고 렌더러가 8자만 잘라
+        **`3.2 MB/s`로 숫자를 바꿔 버렸다** — 실측:
+            ━━━ 100% · 3.2 MB/s · 47.6/47.6 MB
+        사용자에게 43.2 MB/s가 3.2 MB/s로 보이는 **거짓 정보**였다.
+        `M/s`는 8자 이내라 절단되지 않는다.
+        """
         if bps >= 1024 * 1024 * 1024:
-            return f"{bps / (1024 * 1024 * 1024):.1f} GB/s"
+            return f"{bps / (1024 * 1024 * 1024):.1f}G/s"
         if bps >= 1024 * 1024:
-            return f"{bps / (1024 * 1024):.1f} MB/s"
+            return f"{bps / (1024 * 1024):.1f}M/s"
         if bps >= 1024:
-            return f"{bps / 1024:.1f} KB/s"
+            return f"{bps / 1024:.1f}K/s"
         if bps > 0:
-            return f"{bps:.0f} B/s"
+            return f"{bps:.0f}B/s"
         return ""
 
     @staticmethod
     def _fmt_progress(pct: int, speed: str = "", nm: str = "", msg: str = "") -> str:
-        """TUI 규격: bar(16폭), pct(3폭), speed, nm, msg 순으로 배치 (Sleek Dash & Head 프레임리스 v3.12.5)."""
-        pct_val = min(max(pct, 0), 100)
-        bar = _log_bar(pct_val / 100.0, width=16)
-        pct_str = f"{pct_val:3d}%"
+        """진행 라인의 **텍스트 부분**만 만든다 — 게이지는 렌더러가 붙인다.
 
-        if msg == "waiting" or (pct_val == 0 and not speed and not nm and not msg):
-            return f"{bar}    0% ·  waiting"
+        [v3.13.0 P3-3] **게이지 중복 제거.** 종전 이 함수가 게이지까지 직접
+        만들어 `msg`에 실어 보냈고, 그 결과 렌더러(log_emitter)가 또
+        자신의 게이지를 붙였다. 실측으로 두 개가 나란히 찍혔다:
 
-        speed_padded = f"{speed:>10}" if speed else ""
-        nm_padded = f"{nm:>14}" if nm else ""
-        details = []
-        if speed_padded:
-            details.append(speed_padded)
-        if nm_padded:
-            details.append(nm_padded)
+            ━━━ 100% · 3.2 MB/s ━━━ · ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB · …
+
+        게이지가 두 번, pct도 두 번이다. 원인은 구조였다:
+        `pct`·`speed`·`bar_frac`를 **LogEvent 필드로** 보내지 않고
+        문자열에 박아넣었기 때문에, 렌더러는 "게이지 정보가 없다"고
+        판단해 **빈 게이지 자리를 새로 조립**했다.
+
+        [단일 출처] 이제 이 함수는 `NM`과 `MSG`만 만든다. pct·speed는
+        호출부가 LogEvent 필드로 실어 보낸다(HANDOVER §6.1-389:
+        `GAUGE → PCT → SPEED → MSG`).
+
+        [왜 bar를 선두에 두는가] 최신 의도다. 근거는
+        tests/test_gauge_order_single.py docstring 참조 — 최초 실행이
+        executor 경로이고, "Sleek Dash & **Head**" 명명이 바가 앞에
+        오는 전제이며, NM(47.6/47.6 MB)도 이 순서에서만 자연스럽다.
+        """
+        if msg == "waiting" or (pct <= 0 and not speed and not nm and not msg):
+            return "waiting"
+
+        parts = []
+        if nm:
+            parts.append(f"{nm:>14}")
         if msg:
-            details.append(msg)
-
-        if details:
-            return f"{bar}   {pct_str} ·  " + " ·  ".join(details)
-        return f"{bar}   {pct_str}"
+            parts.append(msg)
+        return " · ".join(parts)
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
+        # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
+        from chzzktube.core import log_error
+
         if not plans:
             return []
         
@@ -413,8 +456,13 @@ class Executor:
                 "downloaded_mb": 0.0,
                 "total_mb": 0.0,
             }
-            init_line = self._fmt_progress(0, "", "", msg="waiting")
-            init_event = emit_component("DEPS", "QUEUE", scope, init_line, is_status=True, is_error=False)
+            init_event = emit_component(
+                "DEPS", "QUEUE", scope,
+                self._fmt_progress(0, "", "", msg="waiting"),
+                is_status=True, is_error=False,
+            )
+            init_event.pct = 0.0
+            init_event.bar_frac = 0.0
             init_event.component_id = comp_id
             init_event.is_progress = True
             if not self._emit_via_log(init_event):
@@ -452,8 +500,14 @@ class Executor:
 
             if not dl_result or not dl_result.success:
                 error_msg = dl_result.error if dl_result else "download task vanished"
-                fail_line = self._fmt_progress(pct, speed, nm, f"download failed: {error_msg}")
-                self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
+                # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
+                self._emit("DEPS", "FAIL", scope,
+                           log_error.summarize(
+                               f"download failed: {error_msg}",
+                               fallback=log_error.ErrorCode.DOWNLOAD_FAILED,
+                           ),
+                           component_id=comp_id, is_progress=False, is_error=True,
+                           pct=pct, speed=speed, nm=nm)
                 log_f12_net(f"download failed for {plan.component}: {error_msg}", is_error=True)
                 final_results.append(ProvisionResult(
                     plan.component, False, error=error_msg, action="fail"
@@ -461,16 +515,33 @@ class Executor:
                 continue
 
             # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
-            extract_line = self._fmt_progress(100, speed, nm, "extracting...")
-            self._emit("DEPS", "FETCH", scope, extract_line, component_id=comp_id, is_progress=True, is_status=True)
+            self._emit("DEPS", "FETCH", scope, "extracting...",
+                       component_id=comp_id, is_progress=True, is_status=True,
+                       pct=100, speed=speed, nm=nm)
             log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
 
             installed_path = await self._extract_and_install(plan, dl_result.task.dest)
             
             if isinstance(installed_path, str):  # str means error message
-                fail_line = self._fmt_progress(100, speed, nm, f"install failed: {installed_path}")
-                self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
-                log_f12_net(f"install failed for {plan.component}: {installed_path}", is_error=True)
+                # [v3.13.0 P3-6] 원문 예외를 TUI에 그대로 실지 않는다.
+                # 종전에는 "install failed: FileNotFoundError: required file
+                # missing ([Errno 2] No such file or directory: '…')"가
+                # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
+                # 판정만 helper에 맡기고 detail은 F12에 남긴다.
+                from chzzktube.core import log_error
+
+                self._emit(
+                    "DEPS", "FAIL", scope,
+                    log_error.summarize(
+                        installed_path, fallback=log_error.ErrorCode.SETUP_FAILED
+                    ),
+                    component_id=comp_id, is_progress=False, is_error=True,
+                    pct=100, speed=speed, nm=nm,
+                )
+                log_f12_net(
+                    f"install failed for {plan.component}: {installed_path}",
+                    is_error=True,
+                )
                 final_results.append(ProvisionResult(
                     plan.component, False, error=f"install failed: {installed_path}", action="fail"
                 ))
@@ -482,8 +553,16 @@ class Executor:
                 cmd_str = f"{installed_path} {' '.join(plan.spec.verify_cmd[1:])}"
                 log_f12_cli(cmd_str, v_res.version if v_res.success else v_res.error, is_error=not v_res.success)
                 if not v_res.success:
-                    fail_line = self._fmt_progress(100, speed, nm, f"verification failed: {v_res.error}")
-                    self._emit("DEPS", "FAIL", scope, fail_line, component_id=comp_id, is_progress=False, is_error=True)
+                    # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
+                    self._emit(
+                        "DEPS", "FAIL", scope,
+                        log_error.summarize(
+                            f"verification failed: {v_res.error}",
+                            fallback=log_error.ErrorCode.VERIFICATION_TIMEOUT,
+                        ),
+                        component_id=comp_id, is_progress=False, is_error=True,
+                        pct=100, speed=speed, nm=nm,
+                    )
                     log_f12_net(f"verification failed for {plan.component}: {v_res.error}", is_error=True)
                     final_results.append(ProvisionResult(
                         plan.component, False, error=f"verification failed: {v_res.error}", action="fail"
@@ -494,8 +573,9 @@ class Executor:
             # 3. 마감 확정 (Commit): bar, pct, speed, n/m 유지 + msg='{component} installed' / '{component} updated'
             action_desc = "updated" if plan.is_update else "installed"
             status_text = f"{plan.component} {action_desc}"
-            done_line = self._fmt_progress(100, speed, nm, status_text)
-            self._emit("DEPS", "OK", scope, done_line, component_id=comp_id, is_progress=False, is_status=False)
+            self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
+                       is_progress=False, is_status=False,
+                       pct=100, speed=speed, nm=nm)
             log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
             final_results.append(ProvisionResult(
                 plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install"
@@ -510,13 +590,13 @@ class Executor:
                 from chzzktube.infra.updater import _extract_pylib_whl
                 overlay_root = self.base_dir / ".pylib"
                 prefix = plan.component + "-" if plan.component != "yt-dlp" else "yt_dlp-"
-                _safe_extract_zip(archive, overlay_root)
+                safe_extract_zip(archive, overlay_root)
                 _extract_pylib_whl(str(archive), str(overlay_root), prefix)
                 return overlay_root
 
             elif plan.archive_type in ("zip", "server"):
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    _safe_extract_zip(archive, Path(td))
+                    safe_extract_zip(archive, Path(td))
                     dest = plan.install_path
                     promoted = _promote_extracted_binaries(td, dest, plan.component)
                     if plan.archive_type == "server" and plan.version:

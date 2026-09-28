@@ -255,7 +255,7 @@ class Planner:
             url = data.get("zipball_url") or f"https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{tag}.zip"
             log_f12_net(
                 f"[{spec.name}] UNVERIFIED: no upstream checksum published "
-                f"(GitHub auto-generated zipball) — 실행 검증으로만 확인"
+                f"(GitHub auto-generated zipball) — verify by execution only"
             )
             return version, url, None, mirror.name, "server"
 

@@ -65,8 +65,12 @@ def test_executor_on_progress_handles_zero_or_negative_total():
     assert len(emitted) == 1
     ev = emitted[0]
     assert ev.component_id == "deps_bgutil"
-    # Format contains 0% and MB size without crashing or returning early
-    assert "0%" in ev.msg
+    # [v3.13.0 P3-3] pct는 msg 문자열이 아니라 **LogEvent 필드**다.
+    # 종전엔 `_fmt_progress`가 게이지·pct를 문자열에 박아넣었는데, 그럼
+    # 렌더러가 "게이지 정보가 없다"고 판단해 게이지를 새로 조립해
+    # **게이지가 이중으로** 찍혔다(실측). 값은 필드로만 전달한다.
+    assert ev.pct == 0, f"pct가 필드로 오지 않았다: {ev!r}"
+    assert "0%" not in ev.msg, f"pct가 문자열에 박혀 있다(중복 렌더링): {ev.msg!r}"
     assert "1.0 MB" in ev.msg
     assert executor._active_progress["bgutil"]["downloaded_mb"] == 1.0
 
@@ -84,8 +88,10 @@ def test_executor_provision_emits_initial_zero_progress(tmp_path):
     ]
 
     async def fake_download_all(tasks):
-        # When download_all starts, initial 0% events should already be emitted
-        assert len([e for e in emitted if "0%" in e.msg]) == 2
+        # When download_all starts, initial 0% progress events should already be emitted.
+        # [v3.13.0 P3-3] pct는 LogEvent **필드**다 — msg 문자열이 아니다.
+        # 발행을 필드로 옮긴 이유는 게이지 이중 렌더링을 막기 위함이다.
+        assert len([e for e in emitted if e.pct == 0]) == 2
         from chzzktube.infra.provisioning.downloader import DownloadResult
         return [
             DownloadResult(tasks[0], True, bytes_downloaded=1024 * 1024),

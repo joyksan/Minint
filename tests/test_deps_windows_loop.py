@@ -237,34 +237,41 @@ def test_executor_binary_install_strips_quarantine_without_blocking(tmp_path):
         mock_strip.assert_awaited_once_with(str(dest))
 
 def test_executor_progress_format_and_persistence():
-    """Verify progress format: sleek bar, pct, speed, n/m, msg without ETA, and bar persistence."""
+    """진행 라인 **텍스트** 규격: NM + MSG만. 게이지/pct/speed는 필드로 간다.
+
+    [v3.13.0 P3-3 정정] 종전 테스트는 `_fmt_progress` 출력이
+    `bar · pct · speed · n/m · msg` 전체를 담는다고 가정했다. 그래서
+    **게이지가 이중으로 찍히는 버그를 놓쳤다** — 발행자가 문자열에
+    박아넣은 게이지와, 렌더러가 "정보가 없다"고 판단해 새로 조립한 게이지가
+    나란히 렌더링됐다(실측 2026-09-29).
+
+    이제 `_fmt_progress`는 텍스트만 만들고 `pct`·`speed`·`bar_frac`는
+    `LogEvent` 필드로 실어 보낸다 — 렌더러가 한 곳에서 조립한다.
+    이 테스트는 그 **책임 분리**를 고정한다.
+    """
     from chzzktube.infra.provisioning.executor import Executor
 
-    # 1. 다운로드 중 (msg 없음, ETA 없음, Sleek Dash & Head bar)
-    download_line = Executor._fmt_progress(45, "4.8 MB/s", "15.2/33.9 MB", msg="")
-    assert "━━━━━━╸┈┈┈┈┈┈┈┈┈" in download_line
-    assert "45%" in download_line
-    assert "4.8 MB/s" in download_line
+    # 1. 다운로드 중 (ETA 없음, Sleek Dash & Head 글리프는 렌더러 소관)
+    download_line = Executor._fmt_progress(45, "4.8M/s", "15.2/33.9 MB", msg="")
     assert "15.2/33.9 MB" in download_line
     assert "ETA" not in download_line
     assert "[" not in download_line and "]" not in download_line
 
-    # 2. 압축 해제 중 (100% 유지 + extracting...)
-    extract_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="extracting...")
-    assert "━━━━━━━━━━━━━━━━" in extract_line
-    assert "100%" in extract_line
+    # 2. 게이지·pct·speed는 이 함수의 책임이 아니다 — 필드로 간다
+    assert "━" not in download_line, f"게이지를 직접 만든다: {download_line!r}"
+    assert "%" not in download_line, f"pct를 직접 만든다: {download_line!r}"
+
+    # 3. 압축 해제 중
+    extract_line = Executor._fmt_progress(100, "5.5M/s", "33.9/33.9 MB", msg="extracting...")
+    assert "33.9/33.9 MB" in extract_line
     assert "extracting..." in extract_line
 
-    # 3. 설치 마감 (100% 유지 + installed)
-    installed_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="node installed")
-    assert "━━━━━━━━━━━━━━━━" in installed_line
-    assert "100%" in installed_line
+    # 4. 설치 마감
+    installed_line = Executor._fmt_progress(100, "5.5M/s", "33.9/33.9 MB", msg="node installed")
     assert "node installed" in installed_line
 
-    # 4. 업데이트 마감 (100% 유지 + updated)
-    updated_line = Executor._fmt_progress(100, "5.5 MB/s", "33.9/33.9 MB", msg="node updated")
-    assert "━━━━━━━━━━━━━━━━" in updated_line
-    assert "100%" in updated_line
+    # 5. 업데이트 마감
+    updated_line = Executor._fmt_progress(100, "5.5M/s", "33.9/33.9 MB", msg="node updated")
     assert "node updated" in updated_line
 
 

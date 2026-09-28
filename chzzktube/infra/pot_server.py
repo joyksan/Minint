@@ -22,7 +22,7 @@ from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra import safe_archive
-from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok
+from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,

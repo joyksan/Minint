@@ -68,14 +68,20 @@ def provision_component_sync(
         ProvisionResult (성공/실패) 또는 None (수급 대상 없음 = 이미 최신)
     """
     async def _run():
-        mgr = ProvisioningManager(log_func=log_func)
-        plans = await mgr.resolve(stale_only=not force, channel=channel)
-        target = [p for p in plans if p.component == component]
-        if not target:
-            return None  # 이미 최신
-        results = await mgr.provision(target)
-        await mgr.commit(target, results)
-        return results[0] if results else None
+        # [v3.13.0 P3-7] 단일 컴포넌트 heal도 같은 전역 잠금을 탄다.
+        # `ensure_all`(UpdateWorker)과 경합하지 않으려면 **여기도** 잠가야
+        # 한다 — 하나만 잠그면 다른 쪽이 그대로 겹친다.
+        from chzzktube.infra.provisioning.lock import provisioning_lock
+
+        with provisioning_lock():
+            mgr = ProvisioningManager(log_func=log_func)
+            plans = await mgr.resolve(stale_only=not force, channel=channel)
+            target = [p for p in plans if p.component == component]
+            if not target:
+                return None  # 이미 최신 — 앞선 호출이 복구했을 수 있음
+            results = await mgr.provision(target)
+            await mgr.commit(target, results)
+            return results[0] if results else None
 
     return _run_sync(_run())
 
@@ -98,8 +104,13 @@ def resolve_all_sync(
     stale_only: bool = False,
 ) -> list:
     """전체 구성요소 플랜 조회 (다운로드 없이)."""
+    # [v3.13.0 P3-7] 판정도 직렬화한다 — 앞선 수급이 끝나기 전에
+    # 판정하면 그 결과(manifest 갱신)를 반영 못 한다.
+    from chzzktube.infra.provisioning.lock import provisioning_lock
+
     async def _run():
-        mgr = ProvisioningManager()
-        return await mgr.resolve(stale_only=stale_only, channel=channel)
+        with provisioning_lock():
+            mgr = ProvisioningManager()
+            return await mgr.resolve(stale_only=stale_only, channel=channel)
 
     return _run_sync(_run())

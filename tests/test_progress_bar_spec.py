@@ -79,15 +79,25 @@ class TestProgressBarSpec:
         assert _log_bar(-1.0) == "┈" * 16
         assert _log_bar(2.0) == "━" * 16
 
-    def test_field_order_is_pct_speed_gauge_msg(self):
-        """순서는 PCT → SPEED → GAUGE → MSG."""
+    def test_field_order_is_gauge_pct_speed_msg(self):
+        """순서는 GAUGE → PCT → SPEED → MSG (v3.13.0).
+
+        [정정 이력] 종전엔 `PCT → SPEED → GAUGE`였다. 그때는
+        `executor._fmt_progress`가 `GAUGE → PCT → SPEED`로 따로 만들고
+        있어 **같은 화면에서 순서가 갈렸다**(실측 2026-09-29):
+            DEPS FETCH NODE ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB
+            DEPS RUN   BGUT 100% · 1.9 KB/s ━━━ · downloading
+        최초 실행이 executor 경로이고 "Sleek Dash & **Head**" 명명이
+        게이지 선두를 전제하므로 **GAUGE 선두가 표준**이다.
+        게이지 중복(이중 출력)도 같은 원인에서 함께 사라졌다.
+        """
         line = format_log_line("DL", "RUN", "YT", "video.mp4",
                                speed="12.4M/s", pct=65, bar_frac=0.65)
+        i_gauge = line.index("━")
         i_pct = line.index("65%")
         i_spd = line.index("12.4M/s")
-        i_gauge = line.index("━")
         i_msg = line.index("video.mp4")
-        assert i_pct < i_spd < i_gauge < i_msg, f"순서 위반: {line!r}"
+        assert i_gauge < i_pct < i_spd < i_msg, f"순서 위반: {line!r}"
 
     def test_omitted_field_drops_its_separator(self):
         """값이 없는 필드는 구분자까지 함께 제거된다 (' ·  · ' 이 shouldn't 생긴다)."""

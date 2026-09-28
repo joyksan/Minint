@@ -54,6 +54,9 @@ class ErrorCode(str, Enum):
     MISSING = "missing"
     SETUP_FAILED = "setup failed"
     BUILD_FAILED = "build failed"
+    # [v3.13.0 P3-6] 실행 검증이 시간 초과된 경우 — "설치 실패"와 원인이
+    # 다르다(바이너리가 구동되는 데 15초를 넘긴 것). TUI 원인어도 달라야 한다.
+    VERIFICATION_TIMEOUT = "verification timeout"
 
     # 다운로드(DL)
     DOWNLOAD_FAILED = "download failed"
@@ -82,6 +85,7 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.MISSING: "check network (F12)",
     ErrorCode.SETUP_FAILED: "check logs (F12)",
     ErrorCode.BUILD_FAILED: "check logs (F12)",
+    ErrorCode.VERIFICATION_TIMEOUT: "retry mirror (1/3)",
     ErrorCode.DOWNLOAD_FAILED: "retry (F12)",
     ErrorCode.PORT_CONFLICT: "close port or retry",
     ErrorCode.PERMISSION_DENIED: "check folder permissions",
@@ -162,6 +166,15 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "invalid url",
         "unsupported url",
     )),
+    # [순서 규칙 — 실측으로 교정] 위 `VERIFICATION_TIMEOUT`은 `NETWORK`보다
+    # **앞에** 있어야 한다. `_RULES`는 먼저 매칭된 것이 이기는데, NETWORK에
+    # "timeout"이 들어 있어 뒤에 두면 "verification timeout"이 "network error"로
+    # 잡혀 원인이 사라진다(테스트가 잡았다). 네트워크 지연은 URL 단계에서
+    # 생기고, 이건 **설치는 끝났는데 구동 검증이** 늦은 것이라 원인이 다르다.
+    (ErrorCode.VERIFICATION_TIMEOUT, (
+        "verification timeout",
+        "verifying .. timed out",
+    )),
     (ErrorCode.NETWORK, (
         "timed out",
         "timeout",
@@ -171,12 +184,54 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "network is unreachable",
         "http error 5",
     )),
+    (ErrorCode.CHECKSUM_MISMATCH, (
+        "checksum mismatch",
+        "hash mismatch",
+        "sha256 mismatch",
+    )),
+    # [v3.13.0 P3-6] DEPS 실패 규칙 추가 — 종전엔 DEPS 발행자가
+    # log_error를 우회해 원문 예외 문자열을 TUI에 그대로 실었다.
+    # 실측: "install failed: FileNotFoundError: required file missing
+    # ([Errno 2] No such file or directory: '…/downloads/node')"가
+    # TUI를 3배 넘게 넘쳤다. 아래 매칭이 원문에서 **판정에 필요한
+    # 부분만** 뽑고, detail(F12)에는 원문 전체를 남긴다.
+    #
+    # [순서 규칙 — 실측으로 교정] 이 규칙은 `NETWORK`보다 **뒤에** 있어야
+    # 한다. `_RULES`는 먼저 매칭된 것이 이기는데, NETWORK에 "timeout"이
+    # 있어서 앞에 두면 "verification timeout"이 "network error"로 잡혀
+    # 원인이 사라진다(테스트가 잡았다). 네트워크 지연은 URL 단계에서,
+    # 이건 **설치는 끝났는데 구동 검증이** 늦은 것이라 원인이 다르다.
+    (ErrorCode.VERIFICATION_TIMEOUT, (
+        "verification timeout",
+        "verifying .. timed out",
+    )),
+    (ErrorCode.SETUP_FAILED, (
+        "setup failed",
+        "install failed",
+        "provisioning error",
+        "no runnable",
+        "all mirrors exhausted",
+    )),
+    (ErrorCode.BUILD_FAILED, (
+        "build failed",
+        "npm ci failed",
+        "tsc failed",
+    )),
+    (ErrorCode.MISSING, (
+        "filenotfounderror",
+        "no such file",
+        "required file missing",
+        "not installed",
+        "node missing",
+    )),
     (ErrorCode.BINARY_INCOMPATIBLE, (
         "binary incompatible",
     )),
     (ErrorCode.PERMISSION_DENIED, (
         "permission denied",
         "errno 13",
+        "filelocked",
+        "file in use",
     )),
 )
 
@@ -210,7 +265,16 @@ def classify(raw: str, *,
     return AnalysisError(fallback, strip_boilerplate(text))
 
 
-def summarize(raw: str) -> str:
-    """원문 → TUI 1줄. **발행 지점에서만** 쓴다."""
-    return classify(raw).summary()
+def summarize(raw: str, *, fallback: ErrorCode = ErrorCode.ANALYSIS_FAILED) -> str:
+    """원문 → TUI 1줄. **발행 지점에서만** 쓴다.
+
+    [fallback — v3.13.0 P3-6]
+    호출부 계층마다 "판정 못 하면 뭐로 볼 것인가"가 다르다:
+      - ANAL 워커: ANALYSIS_FAILED가 자연스럽다
+      - DEPS 워커: SETUP_FAILED가 자연스럽다
+    종전엔 fallback을 고를 수 없어 **분석 계층의 기본값이 DEPS에도 적용**
+    됐다. 그래서 DEPS 실패가 "analysis failed"로 보일 수 있었다.
+    호출부가 계층에 맞는 기본값을 넘긴다.
+    """
+    return classify(raw, fallback=fallback).summary()
 

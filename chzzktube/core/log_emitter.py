@@ -309,20 +309,38 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     if spec_clean and spec_clean != "-":
         tag = f"[{spec_clean[:24]}]"
 
-    # [진행률 고정형] PCT(4폭: 숫자3+'%') · SPEED(8폭) + GAUGE(16블록) — 지터링 방지.
+    # [v3.13.0 P3-3] **진행률 고정형 순서: GAUGE → PCT → SPEED → MSG**
+    #
+    # [왜 순서를 뒤집었나 — 실측 2026-09-29]
+    # 종전(`PCT → SPEED → GAUGE`)과 `executor._fmt_progress`(`GAUGE → PCT → SPEED`)
+    # 가 **서로 반대**여서 같은 화면에서 순서가 갈렸다:
+    #     [02:41:56] DEPS FETCH NODE ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB
+    #     [02:41:55] DEPS RUN   BGUT 100% · 1.9 KB/s ━━━ · downloading
+    # 게이지가 **두 개**(log_emitter가 조립한 것 + executor가 문자열로 넣은 것)
+    # 나란히 찍히는 현상도 같은 원인에서 왔다 — 발행자가 게이지를 문자열에
+    # 박아넣어 렌더러가 "정보가 없다"고 판단해 새로 조립했다.
+    #
+    # [어느 쪽을 표준으로 하는가] **GAUGE 선두가 최신 의도다.**
+    #   - 최초 실행이 executor 경로다(UpdateWorker(upgrade=True) →
+    #     ProvisioningManager → executor.provision) = 사용자의 첫인상
+    #   - "Sleek Dash & **Head**" 명명이 바가 앞에 오는 전제다
+    #   - NM(47.6/47.6 MB)은 게이지 바로 뒤에 있을 때 가장 읽힌다
+    # 기존 HANDOVER §6.1-389 / test_progress_bar_spec가 구 순서를 고정하고
+    # 있었으나 **executor를 검증하지 않아** 낡은 채 방치돼 있었다. 둘 다 갱신.
+    #
     # 각 필드는 값이 None이면 필드와 구분자를 함께 제거하되, 존재할 때는
     # 항상 같은 폭을 유지해 게이지 시작 인덱스가 흔들리지 않게 한다.
     gauge_parts = []
-    pct_s = _log_pct(pct)
-    speed_s = _log_speed(speed)
     bar_s = _log_bar(bar_frac)
+    if bar_s:
+        gauge_parts.append(bar_s)
+    pct_s = _log_pct(pct)
     if pct_s:
         gauge_parts.append(pct_s)
+    speed_s = _log_speed(speed)
     if speed_s:
         gauge_parts.append(speed_s)
     gauge = " · ".join(gauge_parts)
-    if bar_s:
-        gauge = f"{gauge} {bar_s}" if gauge else bar_s
 
     msg_clean = str(msg or "").rstrip("\r\n ")
     head_parts = [p for p in (tag, gauge, msg_clean) if p]
