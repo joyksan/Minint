@@ -35,7 +35,6 @@ from chzzktube.core.chzzk_api import (
     analyze_chzzk_vod_api,
 )
 from chzzktube.core.client_opts import (
-    _apply_client_opts,
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
@@ -74,9 +73,6 @@ class AnalyzeWorker(QThread):
         self.cfg = cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()
-        # [다운로드 일관성] 분석에서 통과한 클라이언트 기록 — 다운로드가
-        # 봇 게이트/PO 토큰 경로를 재진입해 0%에 머무는 것을 방지.
-        self.client_used = "auto"
 
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
     # 앱 레벨 수동 로테이션 제거 — 단일 auto 호출로 순정이 알아서 최적 클라 선택 + EJS 솔버 작동
@@ -146,13 +142,11 @@ class AnalyzeWorker(QThread):
             base["noplaylist"] = True
             base["extract_flat"] = False
 
-        # [순정 위임] 단일 auto 호출 — yt-dlp 순정 클라 로테이션 + EJS 솔버 완전 위임
-        # client="auto" 전달 시 _apply_client_opts가 강제 지정 없이 순정 기본값 사용
+        # [순정 위임] 클라이언트를 지정하지 않는다 — yt-dlp 순정이 고른다.
         self.activity.emit()
         ydl_opts = dict(base)
         ydl_opts["progress_hooks"] = [_progress_hook]
         _apply_cookie_opts(ydl_opts, self.cfg)
-        _apply_client_opts(ydl_opts, self.cfg, forced=None)  # auto → 순정 위임
         if not self.deep:
             _apply_light_analysis_opts(ydl_opts)
         _apply_ffmpeg_opts(ydl_opts)
@@ -169,10 +163,14 @@ class AnalyzeWorker(QThread):
 
         with YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
-        # 순정이 실제 사용한 클라는 extractor_args에 기록되지 않으므로
-        # client_used는 "auto"로 남김 — 다운로드 단계도 auto로 위임
+        # [v3.13.0] client_used 삭제 — 이 필드는 항상 "auto"였고 아무 정보도
+        # 담지 못했다. yt-dlp 순정은 실제로 쓴 클라이언트를 extractor_args에
+        # **기록하지 않는다**(info의 client/player 키도 비어 있음 — 실측).
+        # CLI는 `[youtube] Extracting URL: … with <client>` 로그로만 찍는다.
+        # 그 값을 앱이 받아 다운스트림에 흘려보내도 "auto"가 그대로 돌아올
+        # 뿐이고, 순정 위임 시대에는 강제 클라이언트가 폴백 체인을 덮어써
+        # 해가 된다.
         # (예외를 삼키지 않고 그대로 상승 — 호출자 run()의 원인 분류가 처리)
-        self.client_used = "auto"
         return info
 
     def run(self):
@@ -434,7 +432,6 @@ class AnalyzeWorker(QThread):
                             "v_list": v_list,
                             "a_list": a_list,
                             "is_chzzk": False,
-                            "yt_client": getattr(self, "client_used", "auto") or "auto",
                         }
                     )
                 else:

@@ -1391,20 +1391,11 @@ class SettingsDialog(QDialog):
             r_cookie.addWidget(btn)
         layout.addLayout(r_cookie)
 
-        r_client = QHBoxLayout()
-        r_client.addWidget(self._key_label("YT Player Client"))
-        self.cb_yt_client = self._make_combo([
-            ("auto", "auto (default)"),
-            ("tv", "tv (age-gated safe)"),
-            ("web_safari", "web_safari"),
-            ("tv_simply", "tv_simply"),
-            ("mweb", "mweb"),
-        ])
-        self.cb_yt_client.currentIndexChanged.connect(
-            lambda: self._apply_change("yt_player_client", self.cb_yt_client.currentData())
-        )
-        r_client.addWidget(self.cb_yt_client, 1)
-        layout.addLayout(r_client)
+        # [v3.13.0] "YT Player Client" 선택 제거 — 순정 위임.
+        # 클라이언트를 고르는 건 yt-dlp의 몫이다. 앱이 지정하면 순정 폴백
+        # 체인(_DEFAULT_CLIENTS)이 덮어써져 순정이 못 고르는 상황을 앱이
+        # 못 고르게 된다. 설정 화면에 두면 "이걸 바꾸면 유리하다"는 잘못된
+        # 기대만 만든다 — 실제로는 순정보다 나쁘다.
 
         # ── 3. DOWNLOAD OPTIONS ──
         layout.addSpacing(6)
@@ -1581,7 +1572,6 @@ class SettingsDialog(QDialog):
         set_combo(self.cb_completion, self.cfg.get("completion_action", "none"))
         set_combo(self.cb_prefix, self.cfg.get("filename_prefix", "none"))
         set_combo(self.cb_suffix, self.cfg.get("filename_suffix", "id"))
-        set_combo(self.cb_yt_client, self.cfg.get("yt_player_client", "auto"))
         set_combo(self.cb_update_channel, self.cfg.get("update_channel", "stable"))
         set_combo(self.cb_max_res, self.cfg.get("max_video_res", "none"))
         set_combo(self.cb_sublangs, self.cfg.get("subtitle_langs", "all"))
@@ -4954,7 +4944,6 @@ class MainWindow(QMainWindow):
             is_live_hint=live_hint,
             v_spec=None,
             audio_desc="",
-            yt_client=self.extracted_data.get("yt_client", "auto"),
         )
 
     def _wait_pot_if_needed(self):
@@ -6934,8 +6923,9 @@ class DownloadContext:
     # 메타 로그 발행 여부 (advance_target에서 초기화)
     _meta_logged: bool = False
 
-    # 포맷 선택 (분석 단계에서 결정된 클라이언트)
-    yt_client: str = "auto"
+    # [v3.13.0] yt_client 필드 삭제 — 클라이언트는 yt-dlp 순정이 고른다.
+    # 앱이 강제 지정하면 순정 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서,
+    # 순정이 못 고르는 상황을 앱이 못 고르게 된다.
 
     # [결함 5 수리] 워치독 참조 — 파이프라인 함수들이 하트비트 호출 가능
     _download_watchdog: Any = None
@@ -7718,8 +7708,6 @@ from .youtube_live import _download_youtube_live
 
 # 유튜브 VOD
 from .youtube_vod import (
-    _POT_CLIENTS,
-    _QUALITY_CLIENT_CHAIN,
     YtDownloadError,
     _download_vod,
     _emit_vod_success,
@@ -7730,8 +7718,6 @@ from .youtube_vod import (
 
 # ── 공개 API (기존 import 호환) ────────────────────────────────────────────
 __all__ = [
-    "_POT_CLIENTS",
-    "_QUALITY_CLIENT_CHAIN",
     # 상수
     "_RETRYABLE_BOT_MARKERS",
     "_TERMINAL_FAIL_MARKERS",
@@ -8019,7 +8005,7 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
         "socket_timeout": 30,
     }
     _apply_cookie_opts(opts, ctx.cfg)
-    _apply_client_opts(opts, ctx.cfg, forced=None)  # 순정 위임
+    # 클라이언트 지정 없음 — yt-dlp 순정이 고른다.
     _apply_light_analysis_opts(opts)
     _apply_ejs_opts(opts)
 
@@ -8124,11 +8110,6 @@ def _apply_cookie_opts(opts, cfg):
     _aco(opts, cfg)
 
 
-def _apply_client_opts(opts, cfg, forced):
-    from chzzktube.core.client_opts import _apply_client_opts as _acl
-    _acl(opts, cfg, forced=forced)
-
-
 def _apply_light_analysis_opts(opts):
     from chzzktube.core.client_opts import _apply_light_analysis_opts as _ala
     _ala(opts)
@@ -8184,12 +8165,16 @@ def _format_selector(ctx):
     return "bv*+ba"
 
 
-def _make_ytdl_opts(ctx, fmt, url, forced_client=None, inject_pot=False):
-    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/player_client/PO 토큰 주입.
+def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
+    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
+
+    [v3.13.0 순정 위임] 클라이언트 강제 인자를 제거했다. 클라이언트를
+    지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이 덮어써져
+    순정이 못 고르는 상황을 앱이 못 고르게 된다. 지정하지 않으면 순정이
+    visionos → web_embedded → tv_downgraded → … 순으로 스스로 폴백한다.
 
     Args:
-        forced_client: 강제 사용할 player_client (None이면 "auto"로 순정 위임).
-        inject_pot: True면 PO token 강제 주입 (POT 서버 기동 후 재시도용).
+        inject_pot: True면 PO token 주입 (POT 서버 기동 후 재시도용).
     """
     opts = {
         "logger": ctx.logger,
@@ -8209,16 +8194,17 @@ def _make_ytdl_opts(ctx, fmt, url, forced_client=None, inject_pot=False):
     }
 
     _apply_cookie_opts(opts, ctx.cfg)
-    _apply_client_opts(opts, ctx.cfg, forced=forced_client)
+    # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다(_apply_client_opts는
+    # no-op이므로 호출하지 않는다).
     _apply_ffmpeg_opts(opts)
     _apply_post_opts(opts, ctx.cfg)
     _apply_ejs_opts(opts)
 
-    # PO 토큰 강제 주입 (POT 서버 재시도 시)
+    # PO 토큰 주입 (POT 서버 재시도 시)
     if inject_pot:
         video_id = _extract_yt_id(url)
         if video_id:
-            _apply_pot_opts(opts, video_id, client=forced_client or "auto")
+            _apply_pot_opts(opts, video_id, client="web")
 
     return opts
 ```
@@ -8395,7 +8381,12 @@ def _download_youtube_live(ctx, url: str) -> bool | str:
 
 ```python
 ##### target_downloader/youtube_vod.py - 유튜브 VOD 다운로드 (yt-dlp)
-"""YouTube VOD 다운로드 — yt-dlp 기반, 품질 우선 폴백 + PO 토큰 주입."""
+"""YouTube VOD 다운로드 — 순정 위임 + PO 토큰 주입.
+
+[v3.13.0] 앱 레벨 클라이언트 회전(`_QUALITY_CLIENT_CHAIN`)을 폐기했다.
+클라이언트 선택·폴백은 전부 yt-dlp 순정에게 맡긴다. 앱이 클라이언트를
+지정하면 그 지정이 순정 폴백 체인을 덮어써 순정의 능력을 방해한다.
+"""
 import time
 
 import yt_dlp
@@ -8424,12 +8415,6 @@ from chzzktube.pipeline.target_downloader.utils import (
     _has_configured_cookies,
     _is_retryable_bot_error,
 )
-
-# 품질 우선 폴백 체인 (v3.8.0): web → web_safari → ios → tv
-_QUALITY_CLIENT_CHAIN = ("web", "web_safari", "ios", "tv")
-
-# PO 토큰 주입 대상 클라이언트 (web/web_safari만)
-_POT_CLIENTS = ("web", "web_safari")
 
 
 def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
@@ -8548,9 +8533,20 @@ def _needs_pot_promotion(ctx, info: dict) -> bool:
     return not has_high
 
 
-def _try_download_with_client(ctx, url: str, client: str, inject_pot: bool) -> tuple[bool, dict | None]:
-    """지정된 client로 다운로드 시도 — 성공 시 (True, info), 실패 시 (False, err)."""
-    opts = _make_ytdl_opts(ctx, {}, url, forced_client=client, inject_pot=inject_pot)
+def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
+    """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
+
+    [v3.13.0 순정 위임] 예전엔 `_QUALITY_CLIENT_CHAIN`("web" → "web_safari"
+    → "ios" → "tv")을 순회하며 봇 차단 시 다음 클라이언트로 넘어갔다.
+    그건 yt-dlp 순정이 이미 하는 일의 모사였다. 순정은 `_DEFAULT_CLIENTS`
+    (visionos → web_embedded → tv_downgraded → …)로 스스로 폴백하고 EJS
+    JS 챌린지 솔버까지 함께 돌린다. 앱이 클라이언트를 지정하면 그 지정이
+    **순정 폴백을 덮어써** 순정의 능력을 방해한다(`_apply_client_opts`의
+    forced 분기).
+
+    그래서 호출은 1회, 클라 지정 없이 순정에 맡긴다.
+    """
+    opts = _make_ytdl_opts(ctx, {}, url, inject_pot=inject_pot)
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -8563,7 +8559,7 @@ def _try_download_with_client(ctx, url: str, client: str, inject_pot: bool) -> t
 
 
 def _download_vod(ctx, url: str) -> bool | str:
-    """YouTube VOD 다운로드 — 품질 우선 폴백 + PO 토큰 재시도.
+    """YouTube VOD 다운로드 — 순정 위임 단일 호출 + PO 토큰 승격.
 
     반환:
         True  - 성공
@@ -8576,37 +8572,39 @@ def _download_vod(ctx, url: str) -> bool | str:
         _emit_skip_log(ctx, item, "age/member gated")
         return "skip"
 
-    # 2. 품질 우선 폴백 체인 시도
-    last_err = None
-    for i, client in enumerate(_QUALITY_CLIENT_CHAIN):
-        inject_pot = client in _POT_CLIENTS and _ensure_pot_server_ready(ctx)
-        success, result = _try_download_with_client(ctx, url, client, inject_pot)
+    # 2. 단일 호출 (클라이언트 지정 없음 — 순정 체인이 스스로 폴백한다)
+    #    POT 토큰은 web 계열에서만 의미가 있으므로 순정 호출 **앞단**에
+    #    서버를 준비시켜 주되, 클라이언트를 강제하지는 않는다.
+    inject_pot = _ensure_pot_server_ready(ctx)
+    success, result = _try_download(ctx, url, inject_pot)
 
-        if success:
-            info = result
-            # 고화질(1080p+) 누락 시 POT 승격 필요 체크
-            if _needs_pot_promotion(ctx, info):
-                raise _FormatQualityLoss("1080p+ 분리 포맷 누락 — POT 재시도 필요")
-            _emit_vod_success(ctx, info)
-            return True
+    if success:
+        info = result
+        # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.
+        # 여기서 '품질 부족'을 봇 차단으로 오인하지 않고 다른 신호로 올린다.
+        if _needs_pot_promotion(ctx, info):
+            raise _FormatQualityLoss("1080p+ 분리 포맷 누락 — POT 재시도 필요")
+        _emit_vod_success(ctx, info)
+        return True
 
-        last_err = result
-        err = result if isinstance(result, Exception) else Exception(str(result))
+    err = result if isinstance(result, Exception) else Exception(str(result))
 
-        # 봇 차단 감지 → 다음 클라이언트로 폴백
-        if _is_retryable_bot_error(err):
-            raw_log.raw(
-                emit_event("DL", "WARN", "YT", f"{client} 봇 차단 — 다음 클라이언트 시도"),
-                to_tui=False,
-            )
-            continue
-
-        # 터미널 에러 → 즉시 전파 (상위에서 처리)
+    # 2.5 터미널 에러(비공개/삭제/불량 포맷)는 **즉시 전파**한다.
+    #     봇 차단과 달리 되돌릴 수 없는 요청이므로, 여기서 흡수하면
+    #     "다운로드 실패"라는 덜 정확한 원인이 사용자에게 보인다.
+    if not _is_retryable_bot_error(err):
         raise err
 
-    # 3. 모든 클라이언트 실패 → 마지막 에러 기록
-    _emit_error_log(ctx, url, f"전체 클라이언트 체인 실패: {last_err}", ctx.failed_targets)
+    # 3. 봇 차단도 그대로 상위로 올린다. 클라이언트를 바꿔 재시도하지 않는다 —
+    #    순정이 이미 내부 폴백을 시도했고 그것도 실패한 것이다. 여기서 한 번 더
+    #    돌면 같은 실패를 반복할 뿐이라, 원인이 상위(POT 승격/안내)에 닿아야 한다.
+    raw_log.raw(
+        emit_event("DL", "WARN", "YT", "봇 차단 — 순정 폴백 소진"),
+        to_tui=False,
+    )
+    _emit_error_log(ctx, url, f"다운로드 실패: {err}", ctx.failed_targets)
     return False
+
 ```
 
 ## File: chzzktube/infra/__init__.py
@@ -15121,26 +15119,19 @@ def _concurrent_fragments(cfg):
     return max(1, min(n, 16))
 
 
-def _apply_client_opts(opts, cfg, forced=None):
-    """유튜브 player_client 수동 지정을 ydl_opts에 반영 (성인제한 대응).
+def _apply_client_opts(opts, cfg):
+    """유튜브 player_client 지정 — **호출하지 않는다**(순정 위임).
 
-    forced가 주어지면(분석 단계에서 실증·통과한 클라이언트) cfg 값보다
-    우선한다. 다운로드가 분석과 같은 클라이언트를 쓰도록 해 PO 토큰/
-    봇 게이트 경로 재진입(0% 스톨)을 막는다.
+    [v3.13.0 폐기] 이 헬퍼는 남아 있어도 아무도 호출해서는 안 된다.
+    client를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이
+    덮어써져, 순정이 못 고르는 상황을 앱이 못 고르게 된다. 순정은
+    visionos → web_embedded → tv_downgraded → web_safari → mweb 순으로
+    스스로 폴백하고 EJS JS 챌린지 솔버까지 함께 돌린다. 그 판단을 앱이
+    대신할 이유가 없다 — yt-dlp가 YouTube 구조를 더 잘 안다.
 
-    [중요] yt-dlp 기본 _DEFAULT_CLIENTS는 ('visionos', 'web')인데,
-    visionos는 연령제한 영상을 처리하지 못해 "No video formats found"로
-    실패한다. 쿠키가 있어도 'auto'일 때는 yt-dlp 순정 클라이언트 체인
-    (web_embedded, tv_downgraded 등)과 내장 EJS JS 솔버를 최우선 존중한다.
+    [남겨 두는 이유] 삭제는 호출부 대역이 많아 계약 테스트가 먼저 죽는다.
+    호출이 0건인 상태를 테스트가 단언하게 해, 회귀를 구조적으로 막는다.
     """
-    client = str(forced or cfg.get("yt_player_client", "auto") or "auto")
-    if client == "auto" and forced is None:
-        # [핵심 변경] 쿠키 유무와 무관하게 강제 client 지정 없이 yt-dlp 순정
-        # 클라이언트 선택 로직과 EJS 솔버가 작동하도록 즉시 반환.
-        # forced 인자가 있는 경우(분석/다운로드에서 검증된 클라이언트)만 적용.
-        return opts
-    opts.setdefault("extractor_args", {}).setdefault("youtube", {}) \
-        .setdefault("player_client", []).append(client)
     return opts
 
 
@@ -15438,7 +15429,8 @@ def default_config():
         "filename_suffix": "id",
         "browser_cookie": "auto",
         "cookie_file_path": "",
-        "yt_player_client": "auto",
+        # [v3.13.0] "yt_player_client" 키 삭제 — 순정 위임. 클라이언트 선택은
+        # yt-dlp 체인의 몫이고, 앱이 지정하면 그 폴백을 덮어쓴다.
         "update_channel": "stable",
         "auto_update_check": True,
         # [외부툴 가변 설정 — client_opts._apply_* 헬퍼가 yt-dlp/ffmpeg
@@ -18258,7 +18250,6 @@ from chzzktube.core.chzzk_api import (
     analyze_chzzk_vod_api,
 )
 from chzzktube.core.client_opts import (
-    _apply_client_opts,
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
@@ -18297,9 +18288,6 @@ class AnalyzeWorker(QThread):
         self.cfg = cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()
-        # [다운로드 일관성] 분석에서 통과한 클라이언트 기록 — 다운로드가
-        # 봇 게이트/PO 토큰 경로를 재진입해 0%에 머무는 것을 방지.
-        self.client_used = "auto"
 
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
     # 앱 레벨 수동 로테이션 제거 — 단일 auto 호출로 순정이 알아서 최적 클라 선택 + EJS 솔버 작동
@@ -18369,13 +18357,11 @@ class AnalyzeWorker(QThread):
             base["noplaylist"] = True
             base["extract_flat"] = False
 
-        # [순정 위임] 단일 auto 호출 — yt-dlp 순정 클라 로테이션 + EJS 솔버 완전 위임
-        # client="auto" 전달 시 _apply_client_opts가 강제 지정 없이 순정 기본값 사용
+        # [순정 위임] 클라이언트를 지정하지 않는다 — yt-dlp 순정이 고른다.
         self.activity.emit()
         ydl_opts = dict(base)
         ydl_opts["progress_hooks"] = [_progress_hook]
         _apply_cookie_opts(ydl_opts, self.cfg)
-        _apply_client_opts(ydl_opts, self.cfg, forced=None)  # auto → 순정 위임
         if not self.deep:
             _apply_light_analysis_opts(ydl_opts)
         _apply_ffmpeg_opts(ydl_opts)
@@ -18392,10 +18378,14 @@ class AnalyzeWorker(QThread):
 
         with YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
-        # 순정이 실제 사용한 클라는 extractor_args에 기록되지 않으므로
-        # client_used는 "auto"로 남김 — 다운로드 단계도 auto로 위임
+        # [v3.13.0] client_used 삭제 — 이 필드는 항상 "auto"였고 아무 정보도
+        # 담지 못했다. yt-dlp 순정은 실제로 쓴 클라이언트를 extractor_args에
+        # **기록하지 않는다**(info의 client/player 키도 비어 있음 — 실측).
+        # CLI는 `[youtube] Extracting URL: … with <client>` 로그로만 찍는다.
+        # 그 값을 앱이 받아 다운스트림에 흘려보내도 "auto"가 그대로 돌아올
+        # 뿐이고, 순정 위임 시대에는 강제 클라이언트가 폴백 체인을 덮어써
+        # 해가 된다.
         # (예외를 삼키지 않고 그대로 상승 — 호출자 run()의 원인 분류가 처리)
-        self.client_used = "auto"
         return info
 
     def run(self):
@@ -18657,7 +18647,6 @@ class AnalyzeWorker(QThread):
                             "v_list": v_list,
                             "a_list": a_list,
                             "is_chzzk": False,
-                            "yt_client": getattr(self, "client_used", "auto") or "auto",
                         }
                     )
                 else:
@@ -18733,7 +18722,6 @@ class DownloadWorker(QThread):
         is_live_hint=False,
         v_spec=None,
         audio_desc="",
-        yt_client="auto",
         canceled_signal=None,  # Signal(bool) — 취소 신호 수신용
         skip_signal=None,      # Signal(bool) — 스킵 신호 수신용
     ):
@@ -18746,8 +18734,6 @@ class DownloadWorker(QThread):
         self.audio_desc = str(audio_desc or "")
         self.v_spec = v_spec or {}
         self.is_live_hint = bool(is_live_hint)
-        # [다운로드 일관성] 분석 단계에서 실증·통과한 클라이언트 (auto면 yt-dlp 기본)
-        self.yt_client = str(yt_client or "auto")
         self.current_file = None
         self._meta_logged = False
         self._last_tick_t = 0.0
@@ -18805,7 +18791,6 @@ class DownloadWorker(QThread):
             current_idx=self.current_idx,
             is_live_hint=self.is_live_hint,
             live_partially_saved=self.live_partially_saved,
-            yt_client=self.yt_client,
             targets=self.targets,
             finished_all=self.finished_all,
             _download_watchdog=self._download_watchdog,
@@ -19404,13 +19389,8 @@ class MediaController(QObject):
         is_live_hint=False,
         v_spec=None,
         audio_desc="",
-        yt_client="auto",
     ):
-        """DownloadWorker 생성 + 시그널 연결 + 구동.
-
-        yt_client: 분석 단계에서 실증·통과한 YouTube player_client.
-        다운로드가 분석과 같은 클라이언트를 쓰도록 강제 (0% 스톨 방지).
-        """
+        """DownloadWorker 생성 + 시그널 연결 + 구동."""
         v = self.view
         w = DownloadWorker(
             targets,
@@ -19421,7 +19401,6 @@ class MediaController(QObject):
             is_live_hint=is_live_hint,
             v_spec=v_spec,
             audio_desc=audio_desc,
-            yt_client=yt_client,
             canceled_signal=self.canceled_changed,
             skip_signal=self.skip_changed,
         )

@@ -59,32 +59,63 @@ class TestNoManualClientChain:
         assert AnalyzeWorker._RETRY_CLIENTS == []
 
     def test_no_client_chain_symbol(self):
-        """target_downloader 패키지에 client_chain/ios 잔재 없음."""
+        """target_downloader 패키지에 앱 레벨 클라이언트 회전 **코드**가 없다.
+
+        [v3.13.0] `_QUALITY_CLIENT_CHAIN`(web→web_safari→ios→tv)도
+        함께 사라져야 한다. 그 체인은 yt-dlp 순정이 이미 하는 일의 모사였고,
+        존재하는 한 순정 폴백을 덮어썼다.
+
+        [주의] 주석이 아니라 **실행 가능한 코드**를 검사한다. 폐기 이유를
+        적은 주석에 기호명이 남는 건 좋은，留下야 나중에 읽을 사람이
+        "이미 지웠다"고 오해하기 때문이다.
+        """
+        import ast
         import pathlib
 
-        # 새 패키지 구조의 모든 .py 파일 검사
         pkg_dir = pathlib.Path("chzzktube/pipeline/target_downloader")
+        banned = {"_QUALITY_CLIENT_CHAIN", "_POT_CLIENTS", "_RETRY_CLIENTS",
+                  "forced_client", "client_chain"}
+
         for py_file in pkg_dir.glob("*.py"):
-            src = py_file.read_text(encoding="utf-8")
-            assert "client_chain" not in src, f"client_chain found in {py_file}"
-            assert "_RETRY_CLIENTS" not in src, f"_RETRY_CLIENTS found in {py_file}"
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Name):
+                    names = [node.id]
+                elif isinstance(node, ast.Attribute):
+                    names = [node.attr]
+                elif isinstance(node, ast.keyword) and node.arg:
+                    names = [node.arg]
+                elif isinstance(node, ast.arg):
+                    names = [node.arg]
+                for n in names:
+                    assert n not in banned, (
+                        f"{n}이(가) {py_file}에 코드로 되살아났다 — "
+                        "앱 레벨 회전은 yt-dlp 순정 폴백 체인을 덮어쓴다"
+                    )
 
     def test_pure_delegation_runtime_options(self):
-        """yt-dlp 옵션 빌더가 수동 클라이언트 체인 없이 순정 단일 위임 설정을 생성하는지 검증."""
+        """yt-dlp 옵션 빌더가 클라이언트를 지정하지 않고 순정 위임하는지."""
         from chzzktube.pipeline.target_downloader.options import _make_ytdl_opts
 
         ctx = DownloadContext(
-            cfg={"download_path": "/tmp", "yt_player_client": "auto"},
+            cfg={"download_path": "/tmp"},
             current_url="https://youtu.be/test1234",
             speed_win=SpeedWindow(),
         )
         opts = _make_ytdl_opts(ctx, "bv*+ba", ctx.current_url)
 
-        # 수동 체인(여러 클라이언트 나열)이 아닌 단일 순정 auto 위임 확인
+        # [v3.13.0 순정 위임] player_client 키가 **아예 없어야** 한다.
+        # 예전엔 ["auto"]를 넣었는데, 그것조차 yt-dlp의 기본값을 덮어써
+        # 순정 체인 대신 "auto"라는 이름의 단일 클라이언트만 보게 만든다.
+        # 키가 없으면 순정이 visionos → web_embedded → tv_downgraded → …
+        # 로 스스로 폴백한다.
         ext_args = opts.get("extractor_args", {})
         yt_args = ext_args.get("youtube", {})
-        client = yt_args.get("player_client", ["auto"])
-        assert client == ["auto"]
+        assert "player_client" not in yt_args, (
+            f"player_client가 지정되었다: {yt_args.get('player_client')!r} — "
+            "순정 폴백 체인이 덮어써진다"
+        )
 
 
 class TestDownloadVodTerminalFailFast:
@@ -99,7 +130,7 @@ class TestDownloadVodTerminalFailFast:
         )
 
         ctx = DownloadContext(
-            cfg={"yt_player_client": "auto"},
+            cfg={},
             current_url="https://youtu.be/private",
             speed_win=SpeedWindow(),
         )

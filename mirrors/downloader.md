@@ -42,7 +42,6 @@ class DownloadWorker(QThread):
         is_live_hint=False,
         v_spec=None,
         audio_desc="",
-        yt_client="auto",
         canceled_signal=None,  # Signal(bool) — 취소 신호 수신용
         skip_signal=None,      # Signal(bool) — 스킵 신호 수신용
     ):
@@ -55,8 +54,6 @@ class DownloadWorker(QThread):
         self.audio_desc = str(audio_desc or "")
         self.v_spec = v_spec or {}
         self.is_live_hint = bool(is_live_hint)
-        # [다운로드 일관성] 분석 단계에서 실증·통과한 클라이언트 (auto면 yt-dlp 기본)
-        self.yt_client = str(yt_client or "auto")
         self.current_file = None
         self._meta_logged = False
         self._last_tick_t = 0.0
@@ -114,7 +111,6 @@ class DownloadWorker(QThread):
             current_idx=self.current_idx,
             is_live_hint=self.is_live_hint,
             live_partially_saved=self.live_partially_saved,
-            yt_client=self.yt_client,
             targets=self.targets,
             finished_all=self.finished_all,
             _download_watchdog=self._download_watchdog,

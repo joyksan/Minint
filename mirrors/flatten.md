@@ -23,7 +23,7 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
         "socket_timeout": 30,
     }
     _apply_cookie_opts(opts, ctx.cfg)
-    _apply_client_opts(opts, ctx.cfg, forced=None)  # 순정 위임
+    # 클라이언트 지정 없음 — yt-dlp 순정이 고른다.
     _apply_light_analysis_opts(opts)
     _apply_ejs_opts(opts)
 
@@ -126,11 +126,6 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
 def _apply_cookie_opts(opts, cfg):
     from chzzktube.core.client_opts import _apply_cookie_opts as _aco
     _aco(opts, cfg)
-
-
-def _apply_client_opts(opts, cfg, forced):
-    from chzzktube.core.client_opts import _apply_client_opts as _acl
-    _acl(opts, cfg, forced=forced)
 
 
 def _apply_light_analysis_opts(opts):

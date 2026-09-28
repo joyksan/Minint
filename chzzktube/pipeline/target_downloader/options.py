@@ -40,12 +40,16 @@ def _format_selector(ctx):
     return "bv*+ba"
 
 
-def _make_ytdl_opts(ctx, fmt, url, forced_client=None, inject_pot=False):
-    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/player_client/PO 토큰 주입.
+def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
+    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
+
+    [v3.13.0 순정 위임] 클라이언트 강제 인자를 제거했다. 클라이언트를
+    지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이 덮어써져
+    순정이 못 고르는 상황을 앱이 못 고르게 된다. 지정하지 않으면 순정이
+    visionos → web_embedded → tv_downgraded → … 순으로 스스로 폴백한다.
 
     Args:
-        forced_client: 강제 사용할 player_client (None이면 "auto"로 순정 위임).
-        inject_pot: True면 PO token 강제 주입 (POT 서버 기동 후 재시도용).
+        inject_pot: True면 PO token 주입 (POT 서버 기동 후 재시도용).
     """
     opts = {
         "logger": ctx.logger,
@@ -65,15 +69,16 @@ def _make_ytdl_opts(ctx, fmt, url, forced_client=None, inject_pot=False):
     }
 
     _apply_cookie_opts(opts, ctx.cfg)
-    _apply_client_opts(opts, ctx.cfg, forced=forced_client)
+    # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다(_apply_client_opts는
+    # no-op이므로 호출하지 않는다).
     _apply_ffmpeg_opts(opts)
     _apply_post_opts(opts, ctx.cfg)
     _apply_ejs_opts(opts)
 
-    # PO 토큰 강제 주입 (POT 서버 재시도 시)
+    # PO 토큰 주입 (POT 서버 재시도 시)
     if inject_pot:
         video_id = _extract_yt_id(url)
         if video_id:
-            _apply_pot_opts(opts, video_id, client=forced_client or "auto")
+            _apply_pot_opts(opts, video_id, client="web")
 
     return opts

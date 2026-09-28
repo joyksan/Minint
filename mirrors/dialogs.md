@@ -570,20 +570,11 @@ class SettingsDialog(QDialog):
             r_cookie.addWidget(btn)
         layout.addLayout(r_cookie)
 
-        r_client = QHBoxLayout()
-        r_client.addWidget(self._key_label("YT Player Client"))
-        self.cb_yt_client = self._make_combo([
-            ("auto", "auto (default)"),
-            ("tv", "tv (age-gated safe)"),
-            ("web_safari", "web_safari"),
-            ("tv_simply", "tv_simply"),
-            ("mweb", "mweb"),
-        ])
-        self.cb_yt_client.currentIndexChanged.connect(
-            lambda: self._apply_change("yt_player_client", self.cb_yt_client.currentData())
-        )
-        r_client.addWidget(self.cb_yt_client, 1)
-        layout.addLayout(r_client)
+        # [v3.13.0] "YT Player Client" 선택 제거 — 순정 위임.
+        # 클라이언트를 고르는 건 yt-dlp의 몫이다. 앱이 지정하면 순정 폴백
+        # 체인(_DEFAULT_CLIENTS)이 덮어써져 순정이 못 고르는 상황을 앱이
+        # 못 고르게 된다. 설정 화면에 두면 "이걸 바꾸면 유리하다"는 잘못된
+        # 기대만 만든다 — 실제로는 순정보다 나쁘다.
 
         # ── 3. DOWNLOAD OPTIONS ──
         layout.addSpacing(6)
@@ -760,7 +751,6 @@ class SettingsDialog(QDialog):
         set_combo(self.cb_completion, self.cfg.get("completion_action", "none"))
         set_combo(self.cb_prefix, self.cfg.get("filename_prefix", "none"))
         set_combo(self.cb_suffix, self.cfg.get("filename_suffix", "id"))
-        set_combo(self.cb_yt_client, self.cfg.get("yt_player_client", "auto"))
         set_combo(self.cb_update_channel, self.cfg.get("update_channel", "stable"))
         set_combo(self.cb_max_res, self.cfg.get("max_video_res", "none"))
         set_combo(self.cb_sublangs, self.cfg.get("subtitle_langs", "all"))

@@ -1899,7 +1899,6 @@ class MainWindow(QMainWindow):
             is_live_hint=live_hint,
             v_spec=None,
             audio_desc="",
-            yt_client=self.extracted_data.get("yt_client", "auto"),
         )
 
     def _wait_pot_if_needed(self):

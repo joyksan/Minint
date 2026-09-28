@@ -33,6 +33,13 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **`analyzing {kind}` 예측 폐기**
   - 분석 **직전**에는 yt-dlp 플래그가 없다(`extract_info()`가 끝나야 생성). URL 경로로 추정하면 없는 정보를 지어낸다(실측: `/shorts/` 경로가 213초 VOD, `/watch/` 경로가 실제 Shorts). → `analyzing...` 단일 문구로 통일하고 판별 결과는 `AVAIL` 줄로 알린다.
 
+- **클라이언트 회전 완전 폐기 — 순정 위임 (분석·다운로드 모두)**
+  - 앱 레벨 회전이 **두 곳**에 있었다. 분석(`_RETRY_CLIENTS`)과 다운로드(`_QUALITY_CLIENT_CHAIN` = web → web_safari → ios → tv) 모두 제거했다.
+  - [왜 제거가 맞나] 클라이언트를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`: visionos → web_embedded → tv_downgraded → …)이 **덮어써진다.** 앱은 "몇 개의 후보를 미리 나열한 것"보다 순정보다 나쁠 수 없다 — 순정은 EJS JS 챌린지 솔버까지 함께 돌리며, 그 판단을 대체할 정보가 앱에 없다.
+  - [client_used 삭제] 이 필드는 예전에도 **항상 `"auto"`**였고 아무 정보도 담지 못했다. 실측으로 확인했다: yt-dlp는 실제로 쓴 클라이언트를 `extractor_args`에 기록하지 않고, `info`의 client/player 키도 비어 있다(`[]`). CLI가 `[youtube] Extracting URL: … with <client>` 로그로만 찍을 뿐이다. 그 값을 앱이 받아 `analyze_worker` → payload `yt_client` → `main_window` → `controller` → `DownloadWorker` → `dl_context` **6단계를 거쳐 흘려보내도 "auto"가 그대로** 돌아올 뿐이었다. 파이프라인 전체를 삭제했다.
+  - [설정에서 제거] 설정 화면의 "YT Player Client" 드롭다운과 `cfg["yt_player_client"]` 키를 제거했다. 두면 "이걸 바꾸면 유리하다"는 잘못된 기대만 만든다.
+  - [터미널 에러 보존] 회전 제거와 함께 `_download_vod()`의 **터미널 에러 즉시 전파**(비공개/삭제)를 복원했다. 봇 차단만 F12 경고로 남기고 나머지는 전파해야 사용자 안내가 정확하다.
+
 - **기존 결함 수리**
   - `clear_status_line()`이 tail padding에 막혀 살아있는 `analyzing...`을 지우지 못해 재진입 시 2줄로 쌓이던 결함(BUG-24). 다른 경로와 같은 순서(padding 제거 → 정리 → 복원)로 통일.
   - `detect_emoji()`가 문자마다 `any()` 제너레이터를 새로 만들며, `reflow` 1회에 **16만 번** 호출돼 0.155s를 소비했다(프로파일). ASCII·한글·CJK를 먼저 배제해 **7만 문자 전수 비교에서 불일치 0건**(판정 결과 완전 동일)을 확인하고 적용 — 0.155s → 0.022s(**86%**).

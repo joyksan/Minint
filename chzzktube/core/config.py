@@ -174,7 +174,8 @@ def default_config():
         "filename_suffix": "id",
         "browser_cookie": "auto",
         "cookie_file_path": "",
-        "yt_player_client": "auto",
+        # [v3.13.0] "yt_player_client" 키 삭제 — 순정 위임. 클라이언트 선택은
+        # yt-dlp 체인의 몫이고, 앱이 지정하면 그 폴백을 덮어쓴다.
         "update_channel": "stable",
         "auto_update_check": True,
         # [외부툴 가변 설정 — client_opts._apply_* 헬퍼가 yt-dlp/ffmpeg

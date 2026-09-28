@@ -63,8 +63,9 @@ class DownloadContext:
     # 메타 로그 발행 여부 (advance_target에서 초기화)
     _meta_logged: bool = False
 
-    # 포맷 선택 (분석 단계에서 결정된 클라이언트)
-    yt_client: str = "auto"
+    # [v3.13.0] yt_client 필드 삭제 — 클라이언트는 yt-dlp 순정이 고른다.
+    # 앱이 강제 지정하면 순정 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서,
+    # 순정이 못 고르는 상황을 앱이 못 고르게 된다.
 
     # [결함 5 수리] 워치독 참조 — 파이프라인 함수들이 하트비트 호출 가능
     _download_watchdog: Any = None

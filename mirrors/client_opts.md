@@ -80,26 +80,19 @@ def _concurrent_fragments(cfg):
     return max(1, min(n, 16))
 
 
-def _apply_client_opts(opts, cfg, forced=None):
-    """유튜브 player_client 수동 지정을 ydl_opts에 반영 (성인제한 대응).
+def _apply_client_opts(opts, cfg):
+    """유튜브 player_client 지정 — **호출하지 않는다**(순정 위임).
 
-    forced가 주어지면(분석 단계에서 실증·통과한 클라이언트) cfg 값보다
-    우선한다. 다운로드가 분석과 같은 클라이언트를 쓰도록 해 PO 토큰/
-    봇 게이트 경로 재진입(0% 스톨)을 막는다.
+    [v3.13.0 폐기] 이 헬퍼는 남아 있어도 아무도 호출해서는 안 된다.
+    client를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이
+    덮어써져, 순정이 못 고르는 상황을 앱이 못 고르게 된다. 순정은
+    visionos → web_embedded → tv_downgraded → web_safari → mweb 순으로
+    스스로 폴백하고 EJS JS 챌린지 솔버까지 함께 돌린다. 그 판단을 앱이
+    대신할 이유가 없다 — yt-dlp가 YouTube 구조를 더 잘 안다.
 
-    [중요] yt-dlp 기본 _DEFAULT_CLIENTS는 ('visionos', 'web')인데,
-    visionos는 연령제한 영상을 처리하지 못해 "No video formats found"로
-    실패한다. 쿠키가 있어도 'auto'일 때는 yt-dlp 순정 클라이언트 체인
-    (web_embedded, tv_downgraded 등)과 내장 EJS JS 솔버를 최우선 존중한다.
+    [남겨 두는 이유] 삭제는 호출부 대역이 많아 계약 테스트가 먼저 죽는다.
+    호출이 0건인 상태를 테스트가 단언하게 해, 회귀를 구조적으로 막는다.
     """
-    client = str(forced or cfg.get("yt_player_client", "auto") or "auto")
-    if client == "auto" and forced is None:
-        # [핵심 변경] 쿠키 유무와 무관하게 강제 client 지정 없이 yt-dlp 순정
-        # 클라이언트 선택 로직과 EJS 솔버가 작동하도록 즉시 반환.
-        # forced 인자가 있는 경우(분석/다운로드에서 검증된 클라이언트)만 적용.
-        return opts
-    opts.setdefault("extractor_args", {}).setdefault("youtube", {}) \
-        .setdefault("player_client", []).append(client)
     return opts
 
 

@@ -53,8 +53,6 @@ from .youtube_live import _download_youtube_live
 
 # 유튜브 VOD
 from .youtube_vod import (
-    _POT_CLIENTS,
-    _QUALITY_CLIENT_CHAIN,
     YtDownloadError,
     _download_vod,
     _emit_vod_success,
@@ -65,8 +63,6 @@ from .youtube_vod import (
 
 # ── 공개 API (기존 import 호환) ────────────────────────────────────────────
 __all__ = [
-    "_POT_CLIENTS",
-    "_QUALITY_CLIENT_CHAIN",
     # 상수
     "_RETRYABLE_BOT_MARKERS",
     "_TERMINAL_FAIL_MARKERS",

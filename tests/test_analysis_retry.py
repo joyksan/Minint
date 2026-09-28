@@ -32,7 +32,7 @@ from chzzktube.core import client_opts, raw_log
 
 def _worker():
     return aw.AnalyzeWorker(
-        "https://www.youtube.com/watch?v=abc", {"yt_player_client": "auto"}, deep=False
+        "https://www.youtube.com/watch?v=abc", {}, deep=False
     )
 
 
@@ -119,8 +119,13 @@ def test_stainless_call_success(monkeypatch):
     w = _worker()
     info = w._extract_youtube("u", flat=False)
     assert info["formats"] == [{"id": "f1"}]
-    # 순정 위임 — 클라 기록은 항상 auto (다운로드도 auto로 위임)
-    assert w.client_used == "auto"
+    # [v3.13.0] client_used 필드 삭제 — 순정 위임. 이 필드는 예전에도 항상
+    # "auto"였고 아무 정보도 담지 못했다(yt-dlp가 실제로 쓴 클라이언트를
+    # 기록하지 않으므로). 필드가 아예 없는 것을 단언한다.
+    assert not hasattr(w, "client_used"), (
+        "client_used가 되살아났다 — 순정 위임 시대에 강제 클라이언트가 "
+        "폴백 체인을 덮어쓴다"
+    )
 
 
 # ── [PERF v3.13.0] 단일 영상 분석은 extract_info 1회로 끝난다 ──────────

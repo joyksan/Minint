@@ -530,7 +530,13 @@ YouTube 차단 회피는 yt-dlp 순정 로직을 최우선 존중하고, 앱 레
 | **다운로드** (`_download_vod`) | `auto` 단일 호출 → 순정 로테이션 | 봇체크/포맷상실 시 POT 기동 | 토큰 주입 후 재다운로드 (1회) |
 | **라이브 프리체크** | `auto` 단일 호출 | — | — |
 
-> **수동 클라이언트 지정 시**: `cfg["yt_player_client"] != "auto"`면 해당 클라 1회만 시도 (폴백 없음) — 기존 동작 유지
+> **[v3.13.0 순정 위임] 클라이언트 지정 기능 자체를 폐기했다.**
+> `cfg["yt_player_client"]` 키와 설정 화면의 "YT Player Client" 드롭다운이
+> 더 이상 없다. 앱은 클라이언트를 지정하지 않고 yt-dlp 순정에게 맡긴다.
+> 지정하면 순정 폴백 체인(`_DEFAULT_CLIENTS`)이 덮어써져 **순정보다 나빠진다.**
+> `AnalyzeWorker.client_used` / 결과 페이로드의 `yt_client` 도 삭제했다 —
+> 이 값은 예전에도 항상 `"auto"`였고, yt-dlp가 실제로 쓴 클라이언트를
+> `info`에 남기지 않으므로(`client`/`player` 키 없음 — 실측) 정보가 될 수 없었다.
 
 ### 7.3 렌더링 엔진 정책 (Rendering Engine Policy)
 **PySide6 (Qt 엔진) 유지.** 렌더링 주권(폰트 강제, 픽셀 단위 정렬)과 크로스플랫폼 마우스/클립보드를 동시에 확보하기 위해 TTY 계열(curses/Textual)은 배제함.
@@ -682,7 +688,7 @@ download_path, container("mp4"), embed_subtitles, audio_only,
 fast_download(True), remove_duplicates(True), auto_open_folder(True),
 completion_action("none"), play_sound(True), max_video_res("none"),
 filename_prefix("none"), filename_suffix("id"),
-browser_cookie("auto"), cookie_file_path(""), yt_player_client("auto")
+browser_cookie("auto"), cookie_file_path("")
 ```
 > 런타임 cfg = `default_config()` + `dl_config.json` 통째 병합(`load_config`의 `cfg.update`).
 

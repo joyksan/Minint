@@ -1,5 +1,10 @@
 ##### target_downloader/youtube_vod.py - 유튜브 VOD 다운로드 (yt-dlp)
-"""YouTube VOD 다운로드 — yt-dlp 기반, 품질 우선 폴백 + PO 토큰 주입."""
+"""YouTube VOD 다운로드 — 순정 위임 + PO 토큰 주입.
+
+[v3.13.0] 앱 레벨 클라이언트 회전(`_QUALITY_CLIENT_CHAIN`)을 폐기했다.
+클라이언트 선택·폴백은 전부 yt-dlp 순정에게 맡긴다. 앱이 클라이언트를
+지정하면 그 지정이 순정 폴백 체인을 덮어써 순정의 능력을 방해한다.
+"""
 import time
 
 import yt_dlp
@@ -28,12 +33,6 @@ from chzzktube.pipeline.target_downloader.utils import (
     _has_configured_cookies,
     _is_retryable_bot_error,
 )
-
-# 품질 우선 폴백 체인 (v3.8.0): web → web_safari → ios → tv
-_QUALITY_CLIENT_CHAIN = ("web", "web_safari", "ios", "tv")
-
-# PO 토큰 주입 대상 클라이언트 (web/web_safari만)
-_POT_CLIENTS = ("web", "web_safari")
 
 
 def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
@@ -152,9 +151,20 @@ def _needs_pot_promotion(ctx, info: dict) -> bool:
     return not has_high
 
 
-def _try_download_with_client(ctx, url: str, client: str, inject_pot: bool) -> tuple[bool, dict | None]:
-    """지정된 client로 다운로드 시도 — 성공 시 (True, info), 실패 시 (False, err)."""
-    opts = _make_ytdl_opts(ctx, {}, url, forced_client=client, inject_pot=inject_pot)
+def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
+    """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
+
+    [v3.13.0 순정 위임] 예전엔 `_QUALITY_CLIENT_CHAIN`("web" → "web_safari"
+    → "ios" → "tv")을 순회하며 봇 차단 시 다음 클라이언트로 넘어갔다.
+    그건 yt-dlp 순정이 이미 하는 일의 모사였다. 순정은 `_DEFAULT_CLIENTS`
+    (visionos → web_embedded → tv_downgraded → …)로 스스로 폴백하고 EJS
+    JS 챌린지 솔버까지 함께 돌린다. 앱이 클라이언트를 지정하면 그 지정이
+    **순정 폴백을 덮어써** 순정의 능력을 방해한다(`_apply_client_opts`의
+    forced 분기).
+
+    그래서 호출은 1회, 클라 지정 없이 순정에 맡긴다.
+    """
+    opts = _make_ytdl_opts(ctx, {}, url, inject_pot=inject_pot)
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -167,7 +177,7 @@ def _try_download_with_client(ctx, url: str, client: str, inject_pot: bool) -> t
 
 
 def _download_vod(ctx, url: str) -> bool | str:
-    """YouTube VOD 다운로드 — 품질 우선 폴백 + PO 토큰 재시도.
+    """YouTube VOD 다운로드 — 순정 위임 단일 호출 + PO 토큰 승격.
 
     반환:
         True  - 성공
@@ -180,34 +190,35 @@ def _download_vod(ctx, url: str) -> bool | str:
         _emit_skip_log(ctx, item, "age/member gated")
         return "skip"
 
-    # 2. 품질 우선 폴백 체인 시도
-    last_err = None
-    for i, client in enumerate(_QUALITY_CLIENT_CHAIN):
-        inject_pot = client in _POT_CLIENTS and _ensure_pot_server_ready(ctx)
-        success, result = _try_download_with_client(ctx, url, client, inject_pot)
+    # 2. 단일 호출 (클라이언트 지정 없음 — 순정 체인이 스스로 폴백한다)
+    #    POT 토큰은 web 계열에서만 의미가 있으므로 순정 호출 **앞단**에
+    #    서버를 준비시켜 주되, 클라이언트를 강제하지는 않는다.
+    inject_pot = _ensure_pot_server_ready(ctx)
+    success, result = _try_download(ctx, url, inject_pot)
 
-        if success:
-            info = result
-            # 고화질(1080p+) 누락 시 POT 승격 필요 체크
-            if _needs_pot_promotion(ctx, info):
-                raise _FormatQualityLoss("1080p+ 분리 포맷 누락 — POT 재시도 필요")
-            _emit_vod_success(ctx, info)
-            return True
+    if success:
+        info = result
+        # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.
+        # 여기서 '품질 부족'을 봇 차단으로 오인하지 않고 다른 신호로 올린다.
+        if _needs_pot_promotion(ctx, info):
+            raise _FormatQualityLoss("1080p+ 분리 포맷 누락 — POT 재시도 필요")
+        _emit_vod_success(ctx, info)
+        return True
 
-        last_err = result
-        err = result if isinstance(result, Exception) else Exception(str(result))
+    err = result if isinstance(result, Exception) else Exception(str(result))
 
-        # 봇 차단 감지 → 다음 클라이언트로 폴백
-        if _is_retryable_bot_error(err):
-            raw_log.raw(
-                emit_event("DL", "WARN", "YT", f"{client} 봇 차단 — 다음 클라이언트 시도"),
-                to_tui=False,
-            )
-            continue
-
-        # 터미널 에러 → 즉시 전파 (상위에서 처리)
+    # 2.5 터미널 에러(비공개/삭제/불량 포맷)는 **즉시 전파**한다.
+    #     봇 차단과 달리 되돌릴 수 없는 요청이므로, 여기서 흡수하면
+    #     "다운로드 실패"라는 덜 정확한 원인이 사용자에게 보인다.
+    if not _is_retryable_bot_error(err):
         raise err
 
-    # 3. 모든 클라이언트 실패 → 마지막 에러 기록
-    _emit_error_log(ctx, url, f"전체 클라이언트 체인 실패: {last_err}", ctx.failed_targets)
+    # 3. 봇 차단도 그대로 상위로 올린다. 클라이언트를 바꿔 재시도하지 않는다 —
+    #    순정이 이미 내부 폴백을 시도했고 그것도 실패한 것이다. 여기서 한 번 더
+    #    돌면 같은 실패를 반복할 뿐이라, 원인이 상위(POT 승격/안내)에 닿아야 한다.
+    raw_log.raw(
+        emit_event("DL", "WARN", "YT", "봇 차단 — 순정 폴백 소진"),
+        to_tui=False,
+    )
+    _emit_error_log(ctx, url, f"다운로드 실패: {err}", ctx.failed_targets)
     return False
