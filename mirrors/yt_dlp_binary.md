@@ -18,7 +18,7 @@ from pathlib import Path
 from chzzktube.core import config
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
-from chzzktube.infra.paths import bundle_root, get_writable_base, is_portable
+from chzzktube.infra.paths import get_writable_base
 
 # ── 상수 ──────────────────────────────────────────────────────────────
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
@@ -132,9 +132,13 @@ def yt_dlp_path() -> Path | None:
 
     우선순위 (앱 전용 경로만):
     1. OS 표준 경로 (get_writable_base()/bin/yt-dlp) — 앱 전용 설치 위치
-    2. frozen 빌드 번들 (_MEIPASS) — 포터블 빌드
-    3. .pylib 오버레이 (레거시 호환)
-    4. system PATH (shutil.which) — 최후 수단으로만 폴백
+    2. .pylib 오버레이 (레거시 호환)
+
+    [v3.13.0] frozen 번들(_MEIPASS) 최우선 분기를 **제거했다.**
+    yt-dlp 바이너리는 배포판에 동봉되지 않는다(ChzzkTube.spec 계약) — 즉
+    그 분기는 언제나 실패하는 죽은 코드였고, 동시에 "앱 전용 경로가 SSOT"
+    라는 v3.10.0 원칙과 정면으로 충돌했다. 배포된 구버전 빌드가 없어
+    호환성 손실도 없다.
 
     [반환 계약] Path | None — 호출부(updater._check_deps_uncached 등)가
     .exists()를 사용하므로 항상 Path 객체를 반환한다.
@@ -142,20 +146,12 @@ def yt_dlp_path() -> Path | None:
     suffix = _exe_suffix()
     candidates = []
 
-    # 1. OS 표준 경로 (앱 전용 설치 위치) — 최우선
+    # 1. OS 표준 경로 (앱 전용 설치 위치) — 유일한 SSOT
     local_bin = _bin_dir() / f"yt-dlp{suffix}"
     if local_bin.is_file():
         candidates.append(str(local_bin))
 
-    # 2. frozen 빌드 번들 (_MEIPASS) — 포터블 빌드
-    if is_portable():
-        bundle = bundle_root()
-        if bundle:
-            bundled = Path(bundle) / f"yt-dlp{suffix}"
-            if bundled.is_file():
-                candidates.insert(0, str(bundled))  # 번들을 최우선
-
-    # 3. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
+    # 2. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
     try:
         overlay = config.pylib_overlay_path()
         overlay_bin = Path(overlay) / f"yt-dlp{suffix}"

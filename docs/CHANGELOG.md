@@ -5,6 +5,25 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 #### 주요 변경 사항
 
+- **아카이브 추출 경로 탈출 차단 — zip·tar.gz (P1-2)**
+  - **근본**: `Executor._extract_and_install`가 **tar.xz만** `filter="data"`를 쓰고, **zip과 tar.gz는 필터 없이 `extractall`했다.** 이 repo는 피스모더 표면이다 — 아카이브는 외부(GitHub·nodejs.org·Homebrew)에서 받아오고, bgutil은 **해시 검증조차 없다.**
+  - **해법**: `_safe_extract_zip` (멤버 단위 추출 + 루트 이탈 검사: `../`·절대 경로·Windows 드라이브 문자 전부 차단) + `_safe_extract_tar` (`filter="data"` 일괄 적용). **zip은 `zipfile`에 `filter` 파라미터가 없다** — 이것이 멤버 단위로 풀어야 하는 유일한 이유다.
+  - **[실측] Python이 대신 막아주지 않는다**: 첫 RED에서 tarfile이 스스로 `OutsideDestinationError`를 던졌다. 그런데 그건 **tar.xz에만 있던 방어선** 때문이다. tar.gz에는 없었고, 따라서 "data 필터가 알아서 막아준다"는 잘못된 안이 있었다. 코드 차가 확인돼야 하는 이유다.
+  - **[실측] `TarError`는 `OSError`가 아니다**: 그대로 두면 `except OSError`를 통과해 워커 스레드로 새어나간다. `FilterError`→`TarError`를 OSError로 승격해 기존 실패 문자열 계약에 태웠다 — 프로비저닝 루프가 예외로 죽지 않는다.
+  - **계약 테스트 `tests/test_archive_extraction_safety.py` 신규 (4건)**: 탈출 zip·절대경로 zip 거부, 정상 zip 통과, tar.gz·tar.xz 탈출 거부.
+  - **남은 3곳 (P1-2 후속)**: `updater._extract_from_whl`·`components` zip 해제 2곳·`pot_server` bgutil 소스 zip은 여전히 방어선 없다. `components._safe_extract`만 잘 쓰고 있어 **동일 작업에 방어선 1개와 0개가 공존**한다. 다음 슬라이스에서 `components._safe_extract`로 수렴시킨다.
+
+- **배포판 죽은 동봉 제거 — `ChzzkTube.spec` (P1-1)**
+  - **배치 확정**: 의존성 4종(ytdlp·ffmpeg·node·bgutil)은 **배포판에 동봉하지 않는다.** 첫 실행 시 `~/.chzzktube`로 네트워크 수급한다.
+  - **근본 — 사양과 코드가 정면 충돌**: spec은 node.exe와 bgutil 서버를 `_datas`에 동봉했으나 **읽는 코드가 없었다.**
+    - `node_provider.node_exe()` — "frozen 번들(_MEIPASS, _internal), bundle_root, 시스템 PATH **완전 제거**" (v3.10.0 SSOT)
+    - `pot_server.server_home()` — "frozen 번들(bundle_root), _MEIPASS 경로 탐색 **완전 제거**"
+  - **손해 3가지**: ① 빌드 산출물 부풀림 (읽히지 않는 node_modules를 복사하는 `_stage_pruned_server` 50줄이 그 근거였고, HANDOVER §7.1의 빌드 크기 축소 기록도 여기에 의존) ② 재현성 결함 (bgutil 동봉 여부가 빌드 머신의 `~/bgutil-ytdlp-pot-provider` 유무에 따라 달라졌다) ③ **"교차 빌드 불가" 제약의 유일한 이유가 죽은 코드였다** (HANDOVER §10.4에서 해제)
+  - **역방향 불일치도 함께 제거**: `yt_dlp_binary.yt_dlp_path()`는 `bundle_root()/yt-dlp`을 candidates **맨 앞에** 넣는 분기를 갖고 있었으나, yt-dlp은 애초에 동봉되지 않는다 — 언제나 실패하는 죽은 코드였고 "앱 전용 경로가 SSOT" 원칙과 충돌했다. 배포된 구버전 빌드가 없어 호환성 손실 없음.
+  - **유지**: 아이콘·폰트, `yt_dlp_plugins` (PyInstaller의 PEP420 네임스페이스 탐색 한계 우회)
+  - **계약 테스트 `tests/test_build_spec_contract.py` 신규 (8건)**: spec을 **실제로 exec해** `_datas` 산출물을 관찰한다 — 텍스트 검색이 아니라 결과물을 봄. 되살리면 즉시 걸린다. 두 함수를 못 믿는 반사: `bundle_root` 문자열이 **docstring**에 적혀 있어 첫 시도가 거짓 실패했다. ast로 docstring을 제거한 코드만 검사한다.
+  - **검증**: 594 passed / 2 skipped
+
 - **검증 파이프라인 신설 — `.github/workflows/test.yml` (P0)**
   - **문제**: 테스트 586개가 있어도 코드를 돌리는 워크플로우가 없었다. `.github/workflows/`에는 문서를 Google Drive로 보내는 `sync-to-drive.yml` 하나뿐이었다. README는 "CI가 push/PR 시 전체 pytest를 실행한다"고 **적고 있었지만 그런 워크플로우는 존재하지 않았다** — 주석이 코드를 앞서고 있었다.
   - **해결**: push(main)·PR에서 3개 job을 병렬 실행한다. `Compile`(compileall 구문 게이트) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(문서 미러 정합성). 전체 27초라 병렬이 순서를 이긴다. 무엇이 깨졌는지는 job 이름으로 즉시 보인다.

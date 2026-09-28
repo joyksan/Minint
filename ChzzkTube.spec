@@ -1,8 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-import json
 import os
-import shutil
 
 
 def _plugin_dir():
@@ -34,85 +32,31 @@ def _plugin_dir():
     return None
 
 
-def _bundle_node_exe():
-    """시스템 node 실행 파일 경로. (번들용 — 미설치 시 None)
-
-    node.exe 단일 실행 파일만으로 서버 기동이 가능하므로 이 바이너리 하나를
-    _internal/node.exe 로 심는다. (npm/npx 가 필요한 자동 빌드는 원본 실행 전용)
-    """
-    return shutil.which("node")
-
-
-def _stage_pruned_server(stage_root):
-    """번들용 서버 스테이징: build/ + package.json + node_modules(런타임 deps만).
-
-    npm ci 는 devDependencies(typescript, @swc, prettier, jsdom, canvas 등
-    100MB 이상)까지 설치하므로, package.json 의 dependencies /
-    optionalDependencies / peerDependencies 를 시작점으로 노드 모듈 의존
-    그래프를 고정점까지 추적해 런타임에 필요한 패키지만 복사한다.
-    반환: 스테이징된 bgutil-ytdlp-pot-provider 폴더 경로 (실패 시 None)
-    """
-    srv_src = os.path.join(_server_src, "server")
-    srv_dst = os.path.join(stage_root, "bgutil-ytdlp-pot-provider", "server")
-    try:
-        if os.path.isdir(stage_root):
-            shutil.rmtree(stage_root, ignore_errors=True)
-        os.makedirs(srv_dst, exist_ok=True)
-        shutil.copytree(os.path.join(srv_src, "build"),
-                        os.path.join(srv_dst, "build"))
-        shutil.copy2(os.path.join(srv_src, "package.json"),
-                     os.path.join(srv_dst, "package.json"))
-        with open(os.path.join(srv_src, "package.json"), encoding="utf-8") as fh:
-            pj = json.load(fh)
-        nm_src = os.path.join(srv_src, "node_modules")
-        if not os.path.isdir(nm_src):
-            return None
-        keep = set(pj.get("dependencies") or {})
-        keep |= set(pj.get("optionalDependencies") or {})
-        keep |= set(pj.get("peerDependencies") or {})
-        nm_dst = os.path.join(srv_dst, "node_modules")
-        queue = sorted(keep)
-        while queue:
-            name = queue.pop(0)
-            src = os.path.join(nm_src, *name.split("/"))
-            if not os.path.isdir(src):
-                continue  # 미설치 optional 등 — 무시
-            dst = os.path.join(nm_dst, *name.split("/"))
-            if not os.path.isdir(dst):
-                shutil.copytree(src, dst)
-            try:
-                with open(os.path.join(src, "package.json"), encoding="utf-8") as fh:
-                    d = json.load(fh)
-            except Exception:
-                continue
-            for key in ("dependencies", "optionalDependencies", "peerDependencies"):
-                for dep in d.get(key) or {}:
-                    if dep not in keep:
-                        keep.add(dep)
-                        queue.append(dep)
-        return os.path.dirname(srv_dst)
-    except Exception:
-        shutil.rmtree(stage_root, ignore_errors=True)
-        return None
-
-
-# --- PO Token(bgutil) 포터블 무결 번들 -------------------------------------------------
-# pot_provider.server_home() 은 포터블에서 <exe>/_internal/bgutil-ytdlp-pot-provider 를
-# 사용하므로, 서버 빌드물을 이 위치로 심어야 자동 기동된다. exe 폴더 밖은 쓰지 않는다.
-_server_src = os.path.join(os.path.expanduser("~"), "bgutil-ytdlp-pot-provider")
+# --- 번들 대상 계약 (v3.13.0) ---------------------------------------------
+# [배치] 의존성 4종(ytdlp·ffmpeg·node·bgutil)은 **배포판에 동봉하지 않는다.**
+#   첫 실행 시 `writable_base()`(~/.chzzktube)로 네트워크 수급한다.
+#
+# [왜 동봉하지 않는가 — 실측 2026-09-28]
+#   이전까지 node.exe와 bgutil 서버를 여기서 동봉했으나, **읽는 코드가 없다**:
+#     - `node_provider.node_exe()` — "frozen 번들(_MEIPASS, _internal),
+#       bundle_root, 시스템 PATH 완전 제거" (v3.10.0 SSOT)
+#     - `pot_server.server_home()` — "frozen 번들(bundle_root), _MEIPASS
+#       경로 탐색 완전 제거"
+#   아무도 읽지 않는 데이터를 패키지에 심고 있었다. 손해는 셋:
+#     ① 빌드 산출물 부풀림 (의존성 그래프를 순회해 **읽히지 않는** node_modules
+#        를 복사하던 _stage_pruned_server가 50줄이었다)
+#     ② 재현성 결함 — bgutil 동봉 여부가 빌드 머신의
+#        `~/bgutil-ytdlp-pot-provider` 유무에 따라 달라졌다
+#     ③ "교차 빌드 불가" 제약의 유일한 이유가 죽은 코드였다
+#        (HANDOVER §10.4에서 함께 해제)
+#
+# [유지하는 동봉] 아래 3종은 실제로 읽힌다:
+#   - 아이콘·폰트 (UI 자산)
+#   - `yt_dlp_plugins` — PyInstaller에서 PEP420 네임스페이스 패키지를
+#     PYZ 내 find_spec 로 못 찾는 한계의 우회. 폴더째 심어야 로드된다.
+#
+# 계약 테스트: tests/test_build_spec_contract.py — 되살리면 즉시 걸린다.
 _datas = [("assets/icon.ico", ".")]
-if os.path.isfile(os.path.join(_server_src, "server", "build", "main.js")):
-    # 런타임 deps 만 프루닝한 서버 빌드물 (node_modules 포함 — 빌드 생략 가능)
-    _staged = _stage_pruned_server(os.path.join(SPECPATH, "_pot_stage"))
-    if _staged:
-        _datas.append((_staged, "bgutil-ytdlp-pot-provider"))
-        print("[spec] bgutil 서버 번들(런타임 deps 프루닝):", _staged)
-
-_node_bundle = _bundle_node_exe()
-if _node_bundle:
-    # 번들 node.exe → _internal/node.exe (pot_provider.node_exe() 가 최우선으로 찾음)
-    _datas.append((_node_bundle, "."))
-    print("[spec] 번들 node.exe:", _node_bundle)
 
 _plugin_src = _plugin_dir()
 if _plugin_src and os.path.isdir(_plugin_src):

@@ -12488,7 +12488,7 @@ from pathlib import Path
 from chzzktube.core import config
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
-from chzzktube.infra.paths import bundle_root, get_writable_base, is_portable
+from chzzktube.infra.paths import get_writable_base
 
 # ── 상수 ──────────────────────────────────────────────────────────────
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
@@ -12602,9 +12602,13 @@ def yt_dlp_path() -> Path | None:
 
     우선순위 (앱 전용 경로만):
     1. OS 표준 경로 (get_writable_base()/bin/yt-dlp) — 앱 전용 설치 위치
-    2. frozen 빌드 번들 (_MEIPASS) — 포터블 빌드
-    3. .pylib 오버레이 (레거시 호환)
-    4. system PATH (shutil.which) — 최후 수단으로만 폴백
+    2. .pylib 오버레이 (레거시 호환)
+
+    [v3.13.0] frozen 번들(_MEIPASS) 최우선 분기를 **제거했다.**
+    yt-dlp 바이너리는 배포판에 동봉되지 않는다(ChzzkTube.spec 계약) — 즉
+    그 분기는 언제나 실패하는 죽은 코드였고, 동시에 "앱 전용 경로가 SSOT"
+    라는 v3.10.0 원칙과 정면으로 충돌했다. 배포된 구버전 빌드가 없어
+    호환성 손실도 없다.
 
     [반환 계약] Path | None — 호출부(updater._check_deps_uncached 등)가
     .exists()를 사용하므로 항상 Path 객체를 반환한다.
@@ -12612,20 +12616,12 @@ def yt_dlp_path() -> Path | None:
     suffix = _exe_suffix()
     candidates = []
 
-    # 1. OS 표준 경로 (앱 전용 설치 위치) — 최우선
+    # 1. OS 표준 경로 (앱 전용 설치 위치) — 유일한 SSOT
     local_bin = _bin_dir() / f"yt-dlp{suffix}"
     if local_bin.is_file():
         candidates.append(str(local_bin))
 
-    # 2. frozen 빌드 번들 (_MEIPASS) — 포터블 빌드
-    if is_portable():
-        bundle = bundle_root()
-        if bundle:
-            bundled = Path(bundle) / f"yt-dlp{suffix}"
-            if bundled.is_file():
-                candidates.insert(0, str(bundled))  # 번들을 최우선
-
-    # 3. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
+    # 2. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
     try:
         overlay = config.pylib_overlay_path()
         overlay_bin = Path(overlay) / f"yt-dlp{suffix}"
@@ -13290,6 +13286,7 @@ class ParallelDownloader:
 
 Planner가 생성한 플랜을 받아 다운로드, 추출/설치, 검증을 수행.
 """
+import os
 import shutil
 import sys
 import tarfile
@@ -13306,6 +13303,70 @@ from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quaran
 from chzzktube.infra.provisioning.downloader import DownloadTask, ParallelDownloader
 from chzzktube.infra.provisioning.planner import ProvisionPlan
 from chzzktube.infra.provisioning.verifier import Verifier
+
+
+def _safe_extract_zip(archive: Path, dest_dir: Path) -> None:
+    """zip을 멤버 단위로 안전하게 푼다 — 경로 탈출 차단.
+
+    [왜 멤버 단위인가] `zipfile.ZipFile.extractall`에는 `filter="data"`
+    가 **없다.** tarfile의 방어선을 그대로 쓸 수 없다. 그래서 멤버를
+    하나씩 열어 목적지가 `dest_dir` 안에 머무는지 직접 확인한다.
+
+    [무엇을 막는가] 세 가지를 모두 막는다:
+      - `../` 상대 탈출 (`../../.ssh/authorized_keys`)
+      - 절대 경로 멤버 (`/etc/passwd`)
+      - 심볼릭 링크 경유 탈출 (멤버가 가리키는 대상이 루트 밖이면 거부)
+
+    [탈출을 발견하면] 즉시 OSError. 호출자는 그대로 실패 문자열로
+    수렴한다 — "일부는 추출하고 실패" 상태를 남기지 않기 위함이다.
+    이미 열린 멤버는 닫아 롤백 없이 정리한다.
+
+    Raises:
+        OSError: 멤버가 추출 루트를 벗어나거나 읽을 수 없는 경우.
+    """
+    root = Path(dest_dir).resolve()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            name = member.filename
+            if name.startswith("/") or (len(name) > 1 and name[1] == ":"):
+                raise OSError(f"zip member escapes dest (absolute): {name}")
+            # dest 하위 경로로 정규화 — `..`가 남아 있으면 루트 밖이다
+            target = (root / name).resolve()
+            if not str(target).startswith(str(root) + os.sep) and target != root:
+                raise OSError(f"zip member escapes dest (relative): {name}")
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def _safe_extract_tar(archive: Path, dest_dir: Path, mode: str) -> None:
+    """tar를 `filter="data"`로 푼다 — 경로 탈출 차단.
+
+    [왜 "data"인가] `data` 필터는 절대 경로·상위 디렉터리 참조·
+    심볼릭 링크·특수 파일(디바이스/FIFO)을 **거부**한다. 수급하는 것은
+    바이너리·소스·node_modules뿐이라 특수 파일이 정당한 경우가 없다.
+
+    [왜 TarError를 OSError로 바꾸는가 — 실측]
+    `tarfile.OutsideDestinationError`는 `FilterError` → `TarError` 계통이라
+    **OSError가 아니다.** 그러므로 그대로 두면 `_extract_and_install`의
+    `except OSError`를 통과해 워커 스레드로 새어나가고, provisioning 루프가
+    예외로 죽는다. 탈출 아카이브는 "시스템 오류"가 아니라 **거부 사유**이므로
+    OSError로 승격해 기존 실패 계약(실패 문자열 반환)에 태운다.
+
+    Raises:
+        OSError: 아카이브가 거부되었거나 읽을 수 없는 경우.
+    """
+    with tarfile.open(archive, mode) as tar:
+        try:
+            tar.extractall(dest_dir, filter="data")
+        except tarfile.FilterError as e:
+            # 악성 아카이브: 탈출 시도·심볼릭 링크·특수 파일
+            raise OSError(f"archive rejected by data filter: {e}") from e
+        except tarfile.TarError as e:
+            raise OSError(f"corrupt tar archive: {e}") from e
 
 
 @dataclass
@@ -13643,15 +13704,13 @@ class Executor:
                 from chzzktube.infra.updater import _extract_pylib_whl
                 overlay_root = self.base_dir / ".pylib"
                 prefix = plan.component + "-" if plan.component != "yt-dlp" else "yt_dlp-"
-                with zipfile.ZipFile(archive) as z:
-                    z.extractall(str(overlay_root))
+                _safe_extract_zip(archive, overlay_root)
                 _extract_pylib_whl(str(archive), str(overlay_root), prefix)
                 return overlay_root
 
             elif plan.archive_type in ("zip", "server"):
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    with zipfile.ZipFile(archive) as z:
-                        z.extractall(td)
+                    _safe_extract_zip(archive, Path(td))
                     dest = plan.install_path
                     promoted = _promote_extracted_binaries(td, dest, plan.component)
                     if plan.archive_type == "server" and plan.version:
@@ -13670,15 +13729,13 @@ class Executor:
 
             elif plan.archive_type == "tar.gz":
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    with tarfile.open(archive, "r:gz") as tar:
-                        tar.extractall(td)
+                    _safe_extract_tar(archive, td, "r:gz")
                     dest = plan.install_path
                     return _promote_extracted_binaries(td, dest, plan.component)
 
             elif plan.archive_type == "tar.xz":
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    with tarfile.open(archive, "r:xz") as tar:
-                        tar.extractall(td, filter="data")
+                    _safe_extract_tar(archive, td, "r:xz")
                     dest = plan.install_path
                     return _promote_extracted_binaries(td, dest, plan.component)
 

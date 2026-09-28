@@ -211,7 +211,8 @@
 - Node 런타임 다운로드 아카이브는 일시적으로 `writable_base()/node_portable.zip` 또는 `node_portable.tar.gz`에 저장한 뒤 전개함.
 - PO 서버 소스 갱신은 `tempfile.mkdtemp(prefix="chzzktube_bgutil_")`의 임시 디렉터리에서 수행하고, 완료 후 `server_home()`으로 원자적으로 반영함.
 - ffmpeg 수급은 `*.part`/임시 디렉터리를 사용하고 성공 시 최종 경로로 교체함. 실패한 기존 캐시는 경고 후 재수급함.
-- frozen 빌드의 PO 서버 번들 자료는 PyInstaller `_MEIPASS` 아래 `bgutil-ytdlp-pot-provider/`를 우선 참조하되, 쓰기 가능한 사용자 경로가 이미 존재하면 해당 경로를 서버 홈으로 사용함.
+- [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.
+- frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
 
 ### 4.3 경로 관련 불변식
 
@@ -728,15 +729,17 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 
 ### 10.4 빌드 시 해야 할 일 (OS별 체크리스트) — v3.1.1 신설
 
-포터블 빌드는 OS별로 각각 수행한다 (spec 의 _bundle_node_exe 가 빌드 OS 의 node 를
-번들하므로 교차 빌드 불가 — macOS 빌드는 macOS 에서, Windows 빌드는 Windows 에서).
+포터블 빌드는 OS별로 각각 수행한다. (v3.13.0: 이전에는 "spec 이 node 를
+번들하므로 교차 빌드 불가"였으나 **그 번들이 죽은 코드라서** 해제됐다 —
+`node_exe()`는 `writable_base()/node`만 본다. 제약의 잔재를
+`tests/test_build_spec_contract.py`가 되돌리면 즉시 걸린다.)
 
 | 확인 항목 | 내용 | 미충족 시 동작 |
 |---|---|---|
-| node 번들 | `shutil.which("node")` 가 잡히는지 — _internal/node.exe 로 심김 | 포터블 캐시(node/) 최초 수급 |
-| ffmpeg | 시스템 PATH 또는 writable_base/ffmpeg 캐시 | 최초 실행 시 플랫폼별 수급(win=zip, mac=bottle, linux=static) |
+| node 번들 | **번들하지 않는다** (v3.13.0). `_MEIPASS` 참조 코드 없음 | 첫 실행 시 포터블 캐시(node/) 네트워크 수급 |
+| ffmpeg | 번들하지 않음 | 최초 실행 시 플랫폼별 수급(win=zip, mac=bottle, linux=static) |
 | yt-dlp / streamlink | **독립 exe 아님** — PYZ 내부 모듈 임베드. CLI 실행 불가 | 검사=importlib.metadata 폴백, 업데이트=whl 직접 교체(_frozen_upgrade_*) |
-| bgutil 서버 | `~/bgutil-ytdlp-pot-provider/server/build/main.js` 존재 시 스테이징 | 최초 실행 시 GitHub 릴리스에서 수급 |
+| bgutil 서버 | **번들하지 않는다** (v3.13.0). `server_home()`는 `writable_base()`만 본다 | 최초 실행 시 GitHub 릴리스에서 수급 |
 | icon | spec 은 icon.ico 고정 — macOS/Linux 빌드 시 아이콘 별도 검토 | 기본 아이콘 |
 
 실행체 해석은 updater._cli_base / components.ffmpeg_exe / pot_provider.node_exe 로
