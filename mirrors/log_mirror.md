@@ -40,16 +40,35 @@ def finalize_concise_progress(self, line, is_status, is_error, component_id):
 
 
 def render_concise(self, event, is_status=False, is_error=False):
+    """[v3.13.0] 판정 플래그를 **문자열로 소실시키지 않는다.**
+
+    종전엔 `format_log_line_for_event()`로 포맷한 문자열만 `append`에
+    넘겼다. 그 결과 뷰의 `_log_line_segments()`는 `is_error`/`blocking`/
+    `rebuild`를 받을 수 없어 **완성된 문자열을 다시 파싱**해 색을 정했다
+    (§12-48 위반: 표기가 판정식이 됨).
+
+    이제 문자열과 **판정 사실을 함께** 전달한다. 문자열은 화면용, 플래그는
+    판정용 — 둘을 분리해 한쪽이 다른 쪽을 대신하지 못하게 한다.
+    """
     if isinstance(event, LogEvent):
         line = log_emitter.format_log_line_for_event(event)
         no_wrap = True
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
+        # [판정 사실 전달] 이벤트가 살아 있는 유일한 지점이다. 여기서
+        # 버리면 아래로는 문자열만 남아 플래그를 되읽을 수 없다.
+        verdict = {
+            "is_error": bool(event.is_error),
+            "blocking": bool(getattr(event, "blocking", False)),
+            "degraded": bool(getattr(event, "degraded", False)),
+            "rebuild": bool(getattr(event, "rebuild", False)),
+        }
     else:
         line = str(event)
         no_wrap = False
         component_id = None
         is_progress = False
+        verdict = None
     if len(line) > 4096:
         line = line[:4096] + "…"
     if component_id and not is_progress and finalize_concise_progress(
@@ -60,6 +79,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
+            verdict=verdict,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)

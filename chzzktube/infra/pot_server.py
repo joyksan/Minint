@@ -950,37 +950,54 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
     # [rebuild 모드] npm ci + tsc 강제 재실행
     if js is None or rebuild:
         ver = want_ver or latest_server_ver() or _SERVER_FALLBACK_VER
-        # 1단계: 소스 확보
-        _ensure_source_fetched(ver, log, log_full)
 
-        # 2단계: Node.js 런타임 확인
-        node_result = _ensure_node_runtime(log)
-        if not node_result.success:
-            return Result(success=False, error=node_result.error)
-        curr_node = node_result.value
+        # [v3.13.0] 단계 게이지 — POT 컴포넌트로 진행을 TUI에 보여준다.
+        # npm ci/tsc는 진짜 %가 없으므로 **단계 경계에 고정 %**를 붙인다
+        # (ProgressBar.set_stage). 숫자를 만들어내지 않아 거짓말이 없다.
+        with ProgressBar(component="pot", log_func=log, stage_gauge=True) as bar:
+            # 1단계: 소스 확보
+            bar.set_stage(10, "source")
+            _ensure_source_fetched(ver, log, log_full)
 
-        # 3단계: npm 명령 결정
-        npm_result = _resolve_npm_command(curr_node)
-        if not npm_result.success:
-            return Result(success=False, error=npm_result.error)
-        npm_cmd = npm_result.value
+            # 2단계: Node.js 런타임 확인
+            bar.set_stage(25, "node")
+            node_result = _ensure_node_runtime(log)
+            if not node_result.success:
+                return Result(success=False, error=node_result.error)
+            curr_node = node_result.value
 
-        server_dir = os.path.join(server_home(), "server")
+            # 3단계: npm 명령 결정
+            bar.set_stage(30, "npm")
+            npm_result = _resolve_npm_command(curr_node)
+            if not npm_result.success:
+                return Result(success=False, error=npm_result.error)
+            npm_cmd = npm_result.value
 
-        # 4단계: npm install
-        install_result = _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry)
-        if not install_result.success:
-            return Result(success=False, error=install_result.error)
+            server_dir = os.path.join(server_home(), "server")
 
-        # 5단계: tsc 컴파일
-        tsc_result = _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry)
-        if not tsc_result.success:
-            return Result(success=False, error=tsc_result.error)
+            # 4단계: npm install — 가장 오래 걸림(분 단위)
+            bar.set_stage(55, "npm ci")
+            install_result = _run_npm_install(
+                server_dir, npm_cmd, curr_node, log, log_full,
+                tick_func, proc_registry,
+            )
+            if not install_result.success:
+                return Result(success=False, error=install_result.error)
 
-        # 6단계: 빌드 산출물 검증
-        verify_result = _verify_build_output()
-        if not verify_result.success:
-            return Result(success=False, error=verify_result.error)
+            # 5단계: tsc 컴파일
+            bar.set_stage(85, "tsc")
+            tsc_result = _run_tsc_compile(
+                server_dir, curr_node, npm_cmd, log, log_full,
+                tick_func, proc_registry,
+            )
+            if not tsc_result.success:
+                return Result(success=False, error=tsc_result.error)
+
+            # 6단계: 빌드 산출물 검증
+            bar.set_stage(95, "verify")
+            verify_result = _verify_build_output()
+            if not verify_result.success:
+                return Result(success=False, error=verify_result.error)
 
         try:
             with open(os.path.join(server_home(), ".version"), "w", encoding="utf-8") as vf:
