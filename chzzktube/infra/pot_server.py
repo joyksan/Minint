@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
-from chzzktube.infra.node_provider import NODE_MIN_MAJOR
+from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,
@@ -993,8 +993,22 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
         return Result(success=True, value=server_dir)
 
     # [재사용 모드] 기존 빌드가 있으면 런타임만 확인 → 즉시 반환
+    #
+    # [v3.13.0 수정] **npm 무결성까지** 확인한다. 종전엔 node 바이너리 버전만
+    # 봤는데, npm은 같은 tarball의 `lib/node_modules/`에 들어 있는데 사용자가
+    # 그 서브트리만 지우면(수동 정리·부분 삭제) node는 살아 있고 npm만 죽는다.
+    # 그 상태에서 "재사용 모드"로 통과해버리면, 게이트에서 "POT 준비됨"으로
+    # 보고하다가 나중에 "npm not found"로 뒤집힌다 — 준비됐다가 실패하는
+    # 가장 나쁜 종류의 거짓말이다(실측 재현됨).
     if not ensure_node_runtime(log):
         return Result(success=False, error="Node.js runtime unavailable")
-    if node_ok():
-        return Result(success=True, value=os.path.dirname(server_home()))
-    return Result(success=False, error="Node.js runtime check failed")
+    if not node_ok():
+        return Result(success=False, error="Node.js runtime check failed")
+    if not bundled_npm_ok(node_exe(probe_version=False)):
+        # npm이 없으면 재사용 모드로 통과시키지 않는다 — 빌드 산출물은 있어도
+        # 그걸 만들 도구가 없으므로 "준비"가 아니다.
+        return Result(
+            success=False,
+            error="Node.js found but npm missing (partial install)",
+        )
+    return Result(success=True, value=os.path.dirname(server_home()))

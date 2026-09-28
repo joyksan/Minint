@@ -297,7 +297,7 @@ def _check_deps_uncached(log_func=None):
             log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
             results.append((label, _missing_status(), "not installed", "block"))
 
-    def _resolve_component(label, resolve, version_of, probe):
+    def _resolve_component(label, resolve, version_of, probe, intact=None):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
 
         세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
@@ -308,6 +308,15 @@ def _check_deps_uncached(log_func=None):
         [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
         [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
         실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
+
+        [intact — 부분 손상 판정, v3.13.0 추가]
+          경로가 있다는 건 **아무것도 증명하지 않는다.** node/bin/node만 남고
+          npm(같은 배포본의 lib/node_modules)에 손상이 있으면 실측으로
+            node=OK 인데 POT는 매번 "npm not found"로 죽었다.
+          intact(path) -> bool 을 넘기면 파일 존재를 넘어 **그 컴포넌트를
+          실제로 쓸 수 있는지**까지 본다. 기본 None이면 구버전처럼 존재만 본다.
+          판정은 전부 파일시스템/심링크 검사라 **subprocess 0회** —
+          기동 속도를 위해 --version을 배제한 설계를 그대로 지킨다.
         """
         try:
             path = resolve()
@@ -317,6 +326,13 @@ def _check_deps_uncached(log_func=None):
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
             return _missing_status(), "not installed", "block"
+
+        # [v3.13.0] 부분 손상 판정 — 존재하지만 못 쓰는 상태를 거짓말에서 꺼낸다.
+        if intact is not None and not intact(path):
+            log_f12_net(
+                f"[{label}] present but incomplete (partial install)", is_error=True
+            )
+            return "FAIL", "incomplete install", "block"
 
         rec = manifest.components.get(label)
         if rec and rec.version:
@@ -337,6 +353,9 @@ def _check_deps_uncached(log_func=None):
 
     results.append(("ffmpeg",) + _resolve_component(
         "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
+        # [v3.13.0] 단일 실행 파일이라 존재=무결성. (ffmpeg은 정적 링크라
+        # companion 라이브러리가 없어, node와 달리 부분 손상이 없다)
+        intact=None,
     ))
 
     # 3. node — 포터블 런타임. probe_version=False로 subprocess 없이 경로만 해석하고
@@ -346,11 +365,22 @@ def _check_deps_uncached(log_func=None):
     def _probe_node(path):
         return pot_provider.node_major_version(path)
 
+    def _node_intact(path):
+        """[v3.13.0] node는 **바이너리 + npm** 둘 다 있어야 쓸 수 있다.
+
+        실측 사례: `node/bin/node`만 남고 npm이 없으면 deps는 node=OK로
+        보고하지만 POT 빌드는 매번 "npm not found"로 죽는다. npm은 같은 배포본
+        안의 다른 서브트리(lib/node_modules)이므로 부분 삭제가 현실적이다.
+        파일시스템 검사만이라 subprocess 0회 — 기동 속도 설계 유지.
+        """
+        return pot_provider.bundled_npm_ok(path)
+
     results.append(("node",) + _resolve_component(
         "node",
         lambda: pot_provider.node_exe(probe_version=False),
         lambda v: f"v{str(v).lstrip('v').split('.')[0]}",
         _probe_node,
+        intact=_node_intact,
     ))
 
     # 4. bgutil 소스코드 무결성 검증 (네트워크 완전 차단 - 로컬 파일 확인만)

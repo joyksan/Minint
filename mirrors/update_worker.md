@@ -122,6 +122,36 @@ class UpdateWorker(QThread):
                     to_tui=False,
                 )
 
+            # [v3.13.0] TUI에 **한 줄 요약**을 낸다. 위 컴포넌트 행들은
+            # 전부 to_tui=False라 F12에만 있고, 화면에는 "무슨 게
+            # 왜 안 됐는지"가 한 단어도 없다. 게이트는 닫혔는데 사용자는
+            # 그 사실을 화면에서 읽을 수 없었다.
+            #
+            # [한 줄만] 항목별로 다 찍으면 화면이 지저분해진다(요구사항).
+            # 무엇이 막혔는지만 한 줄로 요약한다. 상세는 F12가 원본 창고다.
+            if blocking:
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", "FAIL", "SETUP",
+                        f"components missing — {', '.join(blocking)}",
+                        is_error=True,
+                        blocking=True,
+                    ),
+                    to_tui=True,
+                )
+            elif rebuild:
+                # 재구성 대상은 결함이 아니라 "지금 만드는 중"이다 — 빨강이 아니다.
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", "WARN", "SETUP",
+                        f"components need rebuild — {', '.join(rebuild)}",
+                        rebuild=True,
+                    ),
+                    to_tui=True,
+                )
+
         if all_ok:
             # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
             #   TUI: "Environment ready" 만 — 버전 요약은 정보 밀도를 해쳐

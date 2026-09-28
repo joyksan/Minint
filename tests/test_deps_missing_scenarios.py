@@ -132,6 +132,16 @@ def _manifest_with_all(monkeypatch, tmp_path):
     for rel in ("bin/yt-dlp", "ffmpeg/ffmpeg", "node/node"):
         (base / rel).write_text("x")
 
+    # [v3.13.0] node는 **바이너리만으론 '정상 설치'가 아니다.**
+    # npm이 같은 배포본의 lib/node_modules에 별도 서브트리로 산다. 실측에서
+    # node/bin/node만 있고 npm이 없을 때 check_deps는 node=OK로 거짓말했고,
+    # POT는 매번 "npm not found"로 죽었다. deps가 이제 정합성(intact)을
+    # 보므로 "정상" 픽스처는 npm까지 갖춰야 정상이다 — 이걸 빠뜨리면
+    # 'POT만 없음' 시나리오에서 node FAIL을 목격한다(실제로 그럼).
+    npm_dir = base / "node" / "lib" / "node_modules" / "npm"
+    npm_dir.mkdir(parents=True)
+    (npm_dir / "package.json").write_text('{"name":"npm","version":"10.9.0"}')
+
     mf = ProvisionManifest.load(base)
     for name, ver, rel in (
         ("ytdlp", "2026.08.19", "bin/yt-dlp"),
@@ -151,12 +161,21 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     """정상 manifest에서 ffmpeg·node resolver만 실제 경로에 연결한다.
 
     ytdlp는 호출자가 원하는 상태(부재 등)로 두기 위해 건드리지 않는다.
+
+    [v3.13.0] bundled_npm_ok까지 패치해야 한다. node_provider는
+    `from chzzktube.infra.paths import get_writable_base`로 **모듈 시점에
+    캡처**하므로 paths 쪽만 바꾸면 정합성 검사가 진짜 ~/.chzzktube를 본다
+    (이 테스트가 처음 실패한 이유 — 실제 환경에 npm이 없음). 판정과 탐색이
+    **같은 경로**를 보게 해야 "정상 픽스처"가 정말 정상이다.
     """
     f = base / "ffmpeg" / "ffmpeg"
     n = base / "node" / "node"
     monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
     monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)
     monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: n)
+    monkeypatch.setattr(
+        "chzzktube.infra.node_provider.get_writable_base", lambda: str(base)
+    )
     monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
 
@@ -331,7 +350,13 @@ class TestS3PotServerOnlyMissing:
     """
 
     def _healthy_binaries(self, monkeypatch, base):
-        """정상 manifest + 실제 파일 경로를 resolver에 연결한다."""
+        """정상 manifest + 실제 파일 경로를 resolver에 연결한다.
+
+        [v3.13.0] node_provider.get_writable_base도 묶어야 한다 —
+        bundled_npm_ok가 모듈 시점에 캡처한 경로를 쓰기 때문에 paths 쪽만
+        바꾸면 정합성 검사가 진짜 ~/.chzzktube를 본다. 탐색과 판정이
+        **같은 경로**를 보게 해야 이 픽스처가 정말 "정상"이다.
+        """
         y = base / "bin" / "yt-dlp"
         f = base / "ffmpeg" / "ffmpeg"
         n = base / "node" / "node"
@@ -339,6 +364,9 @@ class TestS3PotServerOnlyMissing:
         monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
         monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)
         monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: n)
+        monkeypatch.setattr(
+            "chzzktube.infra.node_provider.get_writable_base", lambda: str(base)
+        )
 
     def test_pot_missing_does_not_fail_binaries(self, monkeypatch, tmp_path):
         """POT 서버가 없어도 바이너리 3종 판정은 영향받지 않는다."""

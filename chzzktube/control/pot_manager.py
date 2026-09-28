@@ -105,6 +105,58 @@ class _POTWorker(QThread):
         event = LogEvent(stage="POT", status="RUN", scope="POT", msg=text, rendered=True)
         raw_log.raw("POT-DEBUG", event, to_tui=False)
     
+    def _repair_broken_runtimes(self):
+        """부분 손상된 런타임 재수급 — 판정 없이 **수급만** 담당한다.
+
+        [판정은 하지 않는다] deps.check_deps()가 이미 정합성 신호를 냈다
+        (verdict=block + "incomplete install"). 여기서 같은 걸 다시 판정하면
+        두 구현이 어긋날 여지가 생긴다. 그래서 "안 됐나?"를 물어보는 게
+        아니라 **"이 컴포넌트를 수급해라"**를 실행만 한다.
+
+        [왜 여기서 heal하는가] 사용자가 의존성 몇 개만 지워도 앱이 스스로
+        회복해야 한다(요구사항). deps 체크는 L0이라 빠르고(정직하지만 powerless),
+        실제 수급은 워커 스레드에서 해야 메인 스레드를 막지 않는다.
+        prewarm/gate 어느 모드에서나 돈다 — 손상 상태로 POT를 시작하면
+        어차피 곧 실패한다.
+
+        [보고] 수급 현황은 TUI에 그대로 흘린다(게이지 포함). 조용히
+        고치면 사용자는 "무슨 일이 있었는지" 알 수 없다.
+        """
+        from chzzktube.infra import components
+        from chzzktube.infra import pot_provider
+        from chzzktube.infra.node_provider import bundled_npm_ok, node_exe
+
+        # node — 바이너리는 있으나 npm이 없는 '부분 손상'
+        node = node_exe(probe_version=False)
+        if node and not bundled_npm_ok(node):
+            self._note("node incomplete (npm missing) — reinstalling", True)
+            if pot_provider.ensure_node_runtime(self._note):
+                self._note("node repaired", False, force_tui=True)
+            else:
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "NODE", "node incomplete",
+                        "reinstall failed (F12)",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
+        # ffmpeg — deps가 파일 없음으로 보고했으면 여기서 받는다.
+        # (prewarm은 원래 ffmpeg을 건너뛰었는데, 손상 상태로 POT를 시작하면
+        #  어차피 bgutil 빌드가 ffmpeg 없이 진행되지 않는다)
+        if not components.ffmpeg_exe():
+            self._note("ffmpeg missing — restoring", True)
+            if not components.ensure_ffmpeg(self._note):
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "FFMP", "ffmpeg missing",
+                        "check network (F12)",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
     def _run(self):
         from chzzktube.infra.po_client import (
             DEFAULT_HOST,
@@ -117,6 +169,14 @@ class _POTWorker(QThread):
             server_installed_ver,
         )
         self._dbg(f"POTWorker starting (mode={self.mode})")
+
+        # [v3.13.0] 런타임 자가치유 — deps가 "incomplete install"(부분 손상)로
+        # 보고한 컴포넌트를 여기서 **재수급**한다. deps 판정은 파일시스템
+        # 검사만이라(subprocess 0회) 빨랐고, 정작 "있다"고 말해서 놓쳤다가
+        # POT가 매번 죽었다. deps가 이미 판정을 끝냈으므로 여기선 다시
+        # 판단하지 않고 **수급만** 부른다 — 중복 판정·중복 네트워크를 피한다.
+        self._repair_broken_runtimes()
+
         if self.mode == "gate":
             try:
                 from chzzktube.infra import components
@@ -217,10 +277,30 @@ class _POTWorker(QThread):
                 )
                 err = res.error if not res.success else None
                 if err is None and built_server_js():
-                    had_build = (self._phase_start_time > 0)
+                    # [v3.13.0 수정] staged 로그를 **항상** 낸다.
+                    #
+                    # [무엇이 틀렸나] 종전엔 `had_build = (self._phase_start_time
+                    # > 0)` 로 걸었다. 그 값은 "이번 실행에 npm install/tsc
+                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
+                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
+                    # had_build=False → staged 로그가 조용히 사라진다.
+                    #
+                    # [왜 문제가냐] 이 줄은 POT가 "지금 준비됐다"를 말하는
+                    # **유일한 신호**다. 조건부로 사라지면 화면만 보고는
+                    # POT가 준비됐는지, 아니면 조용히 실패했는지 구별할 수
+                    # 없다. 조용한 실패는 조용한 실패로 남는다.
+                    #
+                    # [문구는 사실을 말해야 한다] 이번에 빌드했는지, 재사용
+                    # 했는지 구분한다. "staged"는 산출물이 **설치 경로에
+                    # 존재한다**는 뜻이지, "지금 막 빌드했다"는 뜻이 아니다.
+                    staged_msg = (
+                        "server staged — lazy standby"
+                        if self._phase_start_time > 0
+                        else "server staged (reused) — lazy standby"
+                    )
                     self._current_phase = ""
-                    if had_build:
-                        self._note("server staged — lazy standby", is_status=False, force_tui=True)
+                    self._phase_start_time = 0.0
+                    self._note(staged_msg, is_status=False, force_tui=True)
                     self.outcome = (True, "prewarm staged")
                 else:
                     self._current_phase = ""
