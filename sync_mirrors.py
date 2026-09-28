@@ -40,6 +40,7 @@ MIRROR_MODULES = [
     # chzzktube.control
     "chzzktube.control.controller",
     "chzzktube.control.gate_state",
+    "chzzktube.control.integrity_notice",
     "chzzktube.control.pot_manager",
     "chzzktube.control.startup_coordinator",
     "chzzktube.control.startup_state",

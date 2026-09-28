@@ -244,6 +244,17 @@ class MainWindow(QMainWindow):
         # 구성요소(yt-dlp/ffmpeg/node) 자동 업데이트 확인 — 기동 직후 비동기 1회
         QTimer.singleShot(500, self._start_update_check)
 
+        # [v3.13.0 P3-2] 배포판 자가 증명 검증 — 기동 직후 1회.
+        # [왜 500ms 타이머인가] MainWindow.__init__ 중에는 Qt 이벤트 루프가
+        # 안 돈다. 동기 호출하면 무결성 검사(22ms)가 **기동 프레임**을
+        # 블로킹한다. UI가 뜬 뒤에 검사하고, 손상이면 그때 안내창을 띄운다.
+        #
+        # [왜 앱을 죽이지 않는가] 복구가 없다 — 손상 상태로 앱을 닫으면
+        # 사용자는 아무것도 못 한다(설정·로그·수동 정리조차). 경고 1줄 +
+        # 안내창 1회로 알리고 앱은 계속 돌린다. 이 결정은
+        # integrity_notice의 docstring에 남겨 둔다.
+        QTimer.singleShot(700, self._verify_payload_integrity)
+
         # POT prewarm은 check_deps 결과의 pot 상태를 보고 조건부 시작
         # pot="OK"(최신 빌드 존재)일 때만 즉시 prewarm 시작
         # pot="WARN"(빌드 필요) 또는 "FAIL"(node 없음)일 때는 upgrade/fetch 완료 후 시작
@@ -1208,6 +1219,30 @@ class MainWindow(QMainWindow):
         if not meta:
             return ""
         return " — " + meta[:80]
+
+    def _verify_payload_integrity(self):
+        """배포판 무결성 검증 — 손상이면 안내창. 앱은 계속 돈다.
+
+        [v3.13.0 P3-2] `integrity_notice`가 문구와 로깅을 소유한다.
+        이 메서드는 **오케스트레이션만** 한다 — 판정·문구·로그 계약이
+        흩어지면 세 군데가 서로 다른 말을 하게 된다.
+
+        [예외를 삼키는 이유] 검증기 고장으로 앱이 죽으면 안 된다. 무결성
+        확인을 시도하다 앱을 못 여는 것은 그 자체로 무결성 실패다.
+        """
+        from chzzktube.control.integrity_notice import (
+            report_startup_integrity,
+            show_integrity_dialog,
+        )
+        from chzzktube.infra.payload_manifest import verify_deployment
+
+        try:
+            report = verify_deployment()
+        except Exception:  # noqa: BLE001 — 검증 실패가 기동을 막으면 안 된다
+            return
+
+        if report_startup_integrity(report):
+            show_integrity_dialog(self)
 
     def _retire_qthread(self, worker):
         if worker is None:
