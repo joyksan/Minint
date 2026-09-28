@@ -28,7 +28,6 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-import zipfile
 from pathlib import Path
 
 from chzzktube.core import (
@@ -165,54 +164,6 @@ def _exe_suffix():
     return exe_suffix()
 
 
-def _extract_zip(zip_path, dest_dir, log, label, promote_single_root=False):
-    """zip 을 임시 폴더에 풀고 완성 후 dest_dir 로 교체 (실패 시 기존 버전 보존).
-
-    promote_single_root=True 면 zip 최상위에 폴더 하나만 있을 때(예: zipball 루트
-    bgutil-ytdlp-pot-provider-1.3.2/) 그 내부를 dest_dir 로 승격한다.
-    """
-    import zipfile
-    
-    # 사전 검증: zip 파일 무결성 확인
-    try:
-        with zipfile.ZipFile(zip_path) as zf:
-            bad_file = zf.testzip()
-            if bad_file is not None:
-                raise zipfile.BadZipFile(f"Corrupted zip entry: {bad_file}")
-    except zipfile.BadZipFile as e:
-        log(emit_component("DEPS", "FAIL", "DEPS", f"{label} zip validation failed: {e}"))
-        raise
-    
-    tmp = dest_dir + ".tmp"
-    _rmtree(tmp)
-    os.makedirs(os.path.dirname(tmp) or ".", exist_ok=True)
-    try:
-        with zipfile.ZipFile(zip_path) as zf:
-            zf.extractall(tmp)
-    except zipfile.BadZipFile as e:
-        _rmtree(tmp)
-        log(emit_component("DEPS", "FAIL", "DEPS", f"{label} zip extraction failed: {e}"))
-        raise
-    
-    if promote_single_root:
-        entries = os.listdir(tmp)
-        if len(entries) == 1 and os.path.isdir(os.path.join(tmp, entries[0])):
-            inner = os.path.join(tmp, entries[0])
-            _rmtree(dest_dir)
-            shutil.move(inner, dest_dir)
-            _rmtree(tmp)
-    else:
-        for entry in os.listdir(tmp):
-            s = os.path.join(tmp, entry)
-            d = os.path.join(dest_dir, entry)
-            if os.path.isdir(d):
-                shutil.rmtree(d, ignore_errors=True)
-            os.makedirs(os.path.dirname(d) or ".", exist_ok=True)
-            shutil.move(s, d)
-        _rmtree(tmp)
-    log(emit_component("DEPS", "OK", "DEPS", f"{label} extracted → {os.path.relpath(dest_dir, config.writable_base())}"))
-
-
 FFMPEG_DIRNAME = "ffmpeg"
 # [v3.8.4 동적 수급] 하드코딩 릴리스 URL 전면 폐기.
 # Windows/Linux: BtbN/FFmpeg-Builds GitHub Release API + checksums.sha256
@@ -334,39 +285,22 @@ def _resolve_btbn_ffmpeg(timeout=SHORT_API_TIMEOUT):
 
 
 def _safe_extract(archive_path, archive_type, dest_dir):
-    """stdlib 전용 안전 압축 해제 — Zip Slip / tar traversal 차단.
+    """[v3.13.0] `safe_archive.safe_extract`로 위임 — 단일 출처.
 
-    * zip:  멤버 경로 정규화 후 dest_dir 밖으로 벗어나면 ValueError
-    * tar*: Python 3.12+ `filter="data"` 로 절대경로/상위경로/링크 이탈 차단
+    [배치] 이 함수만 방어선이 있었고, 같은 작업을 하는 다른 4곳은
+    무방호였다. 방어선 1개와 0개가 공존하는 상태가 0개보다 위험하다 —
+    "이미 보호받고 있다"는 오해를 만든다. `infra/safe_archive.py`가
+    유일한 구현이다.
+
+    [예외 계약 변경] 종전 ValueError를 던졌으나, 호출부 3곳이
+    `except (ValueError, OSError, tarfile.TarError)`로 잡고 있었다.
+    `safe_archive`는 `UnsafeArchiveError`(OSError 하위)를 던지므로
+    OSError가 포함된 기존 except 절이 그대로 받는다. **호출부 계약은
+    그대로 유지되며, 예외 타입만 좁혀졌다.**
     """
-    dest = Path(dest_dir).resolve()
-    dest.mkdir(parents=True, exist_ok=True)
-    if archive_type == "zip":
-        with zipfile.ZipFile(archive_path) as zf:
-            for member in zf.infolist():
-                target = (dest / member.filename).resolve()
-                if target != dest and dest not in target.parents:
-                    raise ValueError(f"path traversal in zip: {member.filename}")
-            zf.extractall(dest)
-        return dest
-    if archive_type in ("tar.xz", "tar.gz", "tar"):
-        mode = {"tar.xz": "r:xz", "tar.gz": "r:gz", "tar": "r:"}[archive_type]
-        with tarfile.open(archive_path, mode) as tf:
-            try:
-                # Python 3.12+ : filter="data" 가 절대경로/상위경로/링크 이탈을
-                # tarfile.InsideDestinationError 등 FilterError로 차단한다.
-                # 호출자 계약은 ValueError 단일 예외이므로 정규화해 올린다.
-                tf.extractall(dest, filter="data")
-            except TypeError:  # Python < 3.12 — filter 파라미터 부재
-                for member in tf.getmembers():
-                    target = (dest / member.name).resolve()
-                    if target != dest and dest not in target.parents:
-                        raise ValueError(f"path traversal in tar: {member.name}")
-                tf.extractall(dest)
-            except tarfile.TarError as e:
-                raise ValueError(f"unsafe tar archive: {e}") from e
-        return dest
-    raise ValueError(f"unsupported archive type: {archive_type}")
+    from chzzktube.infra.safe_archive import safe_extract
+
+    return safe_extract(archive_path, archive_type, dest_dir)
 
 
 def _locate_binaries(root):

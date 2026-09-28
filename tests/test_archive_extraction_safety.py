@@ -23,9 +23,14 @@ bgutil은 아예 검증도 없다. `../`로 탈출하면 수급 디렉터리 밖
   - `components` zip 해제 2곳         ← 방어선 없음
   - `pot_server` bgutil 소스 zip      ← 방어선 없음 **그리고 해시 검증도 없음**
 
-후반 3건은 P1-2 슬라이스에서 교체한다. 여기서는 그 사실을 문서화해
-추적 가능하게 하고, 이미 교체된 executor 경로만 검증한다.
+[이 테스트가 지우던 것은 슬라이스 1의 executor 검증이다]
+슬라이스 1에서 `executor._extract_and_install`의 탈출 거부를 직접 테스트했다.
+지금은 executor가 `safe_archive`에 위임하므로 같은 계약이
+`tests/test_safe_archive_single_source.py`의 `TestSafeExtractZip` /
+`TestSafeExtractTar`로 옮겨졌다(구현과 호출부의 연결은
+`test_site_uses_safe_archive`가 검사한다). 여기선 "연결"만 본다.
 """
+import ast
 import asyncio
 import io
 import tarfile
@@ -35,6 +40,11 @@ from pathlib import Path
 import pytest
 
 from chzzktube.infra.provisioning.executor import Executor
+
+
+# [헬퍼 이동] ast + inspect 헬퍼는 tests/test_build_spec_contract.py 의
+# `_code_only`/`_as_top_level_function` 을 쓴다. 여기서는 **파일 단위** 검사만
+# 하므로 ast만 있으면 되고, `inspect`/`textwrap` 는 불필요하다.
 
 
 def _plan(component: str, archive_type: str, install_path: Path):
@@ -86,7 +96,7 @@ def _evil_zip(path: Path, member_name: str, content: bytes = b"pwned"):
 
 
 class TestTarExtractionFilter:
-    """tar.gz는 filter="data"로 추출한다."""
+    """tar 계열은 `filter="data"`로 추출한다 — 실패는 문자열로 수렴."""
 
     @pytest.mark.parametrize("archive_type", ["tar.gz", "tar.xz"])
     def test_tar_traversal_is_rejected(self, tmp_path, archive_type):
@@ -94,10 +104,9 @@ class TestTarExtractionFilter:
 
         [RED에서 드러난 것] 첫 시도는 `filter="data"`가 tar.gz에 없을 때
         **tarfile이 스스로 OSError를 던져 테스트가 "에러"로 죽었다.**
-        그런데 정작 tar.gz 경로는 방어선이 없었다 — `tarfile.OutsideDestinationError`는
+        그런데 정작 tar.gz 경로는 방어선이 없었다 — `OutsideDestinationError`는
         tar.xz에만 있었다. 즉 테스트가 원하던 대로라면 코드가 고쳐질 뿐 아니라,
-        "방어선이 없을 때 Python이 대신 막아준다"는 **잘못된 안이(False sense of
-        security)** 가 드러났다.
+        "방어선이 없을 때 Python이 대신 막아준다"는 **잘못된 안**이 드러난다.
 
         그래서 계약은 두 가지로 잡는다: ① 탈출 파일이 생기지 않는다
         ② 호출자는 실패 문자열로 안전 수렴한다(예외가 밖으로 새지 않는다).
@@ -118,46 +127,27 @@ class TestTarExtractionFilter:
         )
 
 
-class TestZipExtractionSafety:
-    """zip은 data filter가 없으므로 직접 검사한다."""
+class TestExecutorDelegatesToSingleSource:
+    """executor는 이제 직접 해제하지 않고 위임한다 — 연결 계약.
 
-    def test_zip_traversal_is_rejected(self, tmp_path):
-        """zip의 `../` 멤버가 추출되지 않는다."""
-        archive = tmp_path / "evil.zip"
-        _evil_zip(archive, "../escaped_zip.txt")
+    [실측으로 고친 함정] 처음엔 `inspect.getsource(Executor._extract_and_install)`
+    로 함수 하나만 파싱했는데, 클래스 메서드는 들여쓰기 때문에 ast가 깨졌다.
+    파일 단위로 검사하면 이 함정이 사라진다.
+    """
 
-        ex = Executor(tmp_path)
-        result = _extract(ex, _plan("node", "zip", tmp_path / "dest"), archive)
+    def test_executor_uses_safe_archive(self):
+        import ast as _ast
+        from pathlib import Path as _Path
 
-        escaped = tmp_path.parent / "escaped_zip.txt"
-        assert not escaped.exists(), f"경로 탈출 성공: {escaped} 생성됨"
-        assert isinstance(result, str), (
-            f"탈출 zip은 실패해야 한다 — 반환값: {result!r}"
-        )
+        from chzzktube.infra.provisioning import executor
 
-    def test_zip_absolute_path_member_is_rejected(self, tmp_path):
-        """절대 경로 멤버도 거부된다."""
-        archive = tmp_path / "abs.zip"
-        _evil_zip(archive, "/tmp/cz_zip_escape_absolute.txt")
+        src = _Path(executor.__file__).read_text(encoding="utf-8")
+        body = _ast.unparse(_ast.parse(src))
+        assert "safe_extract_zip" in body and "safe_extract_tar" in body
 
-        ex = Executor(tmp_path)
-        _extract(ex, _plan("node", "zip", tmp_path / "dest"), archive)
+    def test_executor_has_no_own_safety_helpers(self):
+        """자체 방어선 헬퍼가 남아 있지 않다 — 단일 출처 원칙."""
+        from chzzktube.infra.provisioning import executor
 
-        outside = Path("/tmp/cz_zip_escape_absolute.txt")
-        assert not outside.exists(), f"절대 경로 탈출 성공: {outside} 생성됨"
-
-    def test_legit_zip_still_extracts(self, tmp_path):
-        """정상 zip은 계속 풀린다 — 방어선이 수급을 막지 않아야 한다."""
-        archive = tmp_path / "good.zip"
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("package/package.json", '{"name":"x"}')
-            zf.writestr("package/index.js", "console.log(1)")
-        archive.write_bytes(buf.getvalue())
-
-        ex = Executor(tmp_path)
-        result = _extract(ex, _plan("node", "zip", tmp_path / "dest"), archive)
-
-        assert not isinstance(result, str), f"정상 zip이 실패했다: {result}"
-        # promote 단계는 컴포넌트 이름에 따라 다르지만, 적어도 예외는 아니다
-        assert result is not None
+        assert not hasattr(executor, "_safe_extract_zip")
+        assert not hasattr(executor, "_safe_extract_tar")

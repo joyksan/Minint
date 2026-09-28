@@ -692,11 +692,18 @@ def _get_pypi_whl_url(pypi_name):
     return None
 
 def _extract_from_whl(whl_path, dest_dir):
-    """whl 파일(zip)을 dest_dir에 압축 해제."""
-    import zipfile
+    """whl 파일(zip)을 dest_dir에 안전하게 해제.
+
+    [v3.13.0] 무방호 `extractall` → `safe_archive.safe_extract_zip`.
+    whl은 외부(PyPI)에서 받아오므로 경로 탈출 시 오버레이 바깥 —
+    즉 사용자 홈·설정 파일 — 에 쓰기가 가능하다. 방어선은
+    `infra/safe_archive.py` 한 곳에 있고, 예외는 OSError 하위라
+    아래 `except Exception`이 그대로 받는다.
+    """
+    from chzzktube.infra.safe_archive import safe_extract_zip
+
     try:
-        with zipfile.ZipFile(whl_path) as zf:
-            zf.extractall(dest_dir)
+        safe_extract_zip(whl_path, dest_dir)
         return True
     except Exception as e:  # noqa: BLE001 — whl 해제 실패는 False (업데이트 스킵)
         log_f12_net(f"whl extract failed: {whl_path} [{type(e).__name__}]", is_error=True)
@@ -730,6 +737,9 @@ def _extract_pylib_whl(whl_path, pylib_root, prefix):
                 if name.startswith(prefix) and ".dist-info/" in name:
                     keep_dist = name.split("/", 1)[0]
                     break
+        # [v3.13.0] 실제 해제는 `_extract_from_whl`이 safe_archive로 한다.
+        # 여기는 dist-info 이름 판정(메타데이터 읽기)만 담당 — 해제 책임이
+        # 두 곳에 나뉘지 않게.
         if not _extract_from_whl(whl_path, pylib_root):
             return False
         if keep_dist:

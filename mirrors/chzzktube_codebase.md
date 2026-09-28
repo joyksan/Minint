@@ -648,6 +648,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.pot_provider",
     "chzzktube.infra.pot_server",
     "chzzktube.infra.pylib_bootstrap",
+    "chzzktube.infra.safe_archive",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
     # chzzktube.core package init
@@ -8881,7 +8882,6 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-import zipfile
 from pathlib import Path
 
 from chzzktube.core import (
@@ -9018,54 +9018,6 @@ def _exe_suffix():
     return exe_suffix()
 
 
-def _extract_zip(zip_path, dest_dir, log, label, promote_single_root=False):
-    """zip 을 임시 폴더에 풀고 완성 후 dest_dir 로 교체 (실패 시 기존 버전 보존).
-
-    promote_single_root=True 면 zip 최상위에 폴더 하나만 있을 때(예: zipball 루트
-    bgutil-ytdlp-pot-provider-1.3.2/) 그 내부를 dest_dir 로 승격한다.
-    """
-    import zipfile
-
-    # 사전 검증: zip 파일 무결성 확인
-    try:
-        with zipfile.ZipFile(zip_path) as zf:
-            bad_file = zf.testzip()
-            if bad_file is not None:
-                raise zipfile.BadZipFile(f"Corrupted zip entry: {bad_file}")
-    except zipfile.BadZipFile as e:
-        log(emit_component("DEPS", "FAIL", "DEPS", f"{label} zip validation failed: {e}"))
-        raise
-
-    tmp = dest_dir + ".tmp"
-    _rmtree(tmp)
-    os.makedirs(os.path.dirname(tmp) or ".", exist_ok=True)
-    try:
-        with zipfile.ZipFile(zip_path) as zf:
-            zf.extractall(tmp)
-    except zipfile.BadZipFile as e:
-        _rmtree(tmp)
-        log(emit_component("DEPS", "FAIL", "DEPS", f"{label} zip extraction failed: {e}"))
-        raise
-
-    if promote_single_root:
-        entries = os.listdir(tmp)
-        if len(entries) == 1 and os.path.isdir(os.path.join(tmp, entries[0])):
-            inner = os.path.join(tmp, entries[0])
-            _rmtree(dest_dir)
-            shutil.move(inner, dest_dir)
-            _rmtree(tmp)
-    else:
-        for entry in os.listdir(tmp):
-            s = os.path.join(tmp, entry)
-            d = os.path.join(dest_dir, entry)
-            if os.path.isdir(d):
-                shutil.rmtree(d, ignore_errors=True)
-            os.makedirs(os.path.dirname(d) or ".", exist_ok=True)
-            shutil.move(s, d)
-        _rmtree(tmp)
-    log(emit_component("DEPS", "OK", "DEPS", f"{label} extracted → {os.path.relpath(dest_dir, config.writable_base())}"))
-
-
 FFMPEG_DIRNAME = "ffmpeg"
 # [v3.8.4 동적 수급] 하드코딩 릴리스 URL 전면 폐기.
 # Windows/Linux: BtbN/FFmpeg-Builds GitHub Release API + checksums.sha256
@@ -9187,39 +9139,22 @@ def _resolve_btbn_ffmpeg(timeout=SHORT_API_TIMEOUT):
 
 
 def _safe_extract(archive_path, archive_type, dest_dir):
-    """stdlib 전용 안전 압축 해제 — Zip Slip / tar traversal 차단.
+    """[v3.13.0] `safe_archive.safe_extract`로 위임 — 단일 출처.
 
-    * zip:  멤버 경로 정규화 후 dest_dir 밖으로 벗어나면 ValueError
-    * tar*: Python 3.12+ `filter="data"` 로 절대경로/상위경로/링크 이탈 차단
+    [배치] 이 함수만 방어선이 있었고, 같은 작업을 하는 다른 4곳은
+    무방호였다. 방어선 1개와 0개가 공존하는 상태가 0개보다 위험하다 —
+    "이미 보호받고 있다"는 오해를 만든다. `infra/safe_archive.py`가
+    유일한 구현이다.
+
+    [예외 계약 변경] 종전 ValueError를 던졌으나, 호출부 3곳이
+    `except (ValueError, OSError, tarfile.TarError)`로 잡고 있었다.
+    `safe_archive`는 `UnsafeArchiveError`(OSError 하위)를 던지므로
+    OSError가 포함된 기존 except 절이 그대로 받는다. **호출부 계약은
+    그대로 유지되며, 예외 타입만 좁혀졌다.**
     """
-    dest = Path(dest_dir).resolve()
-    dest.mkdir(parents=True, exist_ok=True)
-    if archive_type == "zip":
-        with zipfile.ZipFile(archive_path) as zf:
-            for member in zf.infolist():
-                target = (dest / member.filename).resolve()
-                if target != dest and dest not in target.parents:
-                    raise ValueError(f"path traversal in zip: {member.filename}")
-            zf.extractall(dest)
-        return dest
-    if archive_type in ("tar.xz", "tar.gz", "tar"):
-        mode = {"tar.xz": "r:xz", "tar.gz": "r:gz", "tar": "r:"}[archive_type]
-        with tarfile.open(archive_path, mode) as tf:
-            try:
-                # Python 3.12+ : filter="data" 가 절대경로/상위경로/링크 이탈을
-                # tarfile.InsideDestinationError 등 FilterError로 차단한다.
-                # 호출자 계약은 ValueError 단일 예외이므로 정규화해 올린다.
-                tf.extractall(dest, filter="data")
-            except TypeError:  # Python < 3.12 — filter 파라미터 부재
-                for member in tf.getmembers():
-                    target = (dest / member.name).resolve()
-                    if target != dest and dest not in target.parents:
-                        raise ValueError(f"path traversal in tar: {member.name}")
-                tf.extractall(dest)
-            except tarfile.TarError as e:
-                raise ValueError(f"unsafe tar archive: {e}") from e
-        return dest
-    raise ValueError(f"unsupported archive type: {archive_type}")
+    from chzzktube.infra.safe_archive import safe_extract
+
+    return safe_extract(archive_path, archive_type, dest_dir)
 
 
 def _locate_binaries(root):
@@ -10616,12 +10551,12 @@ import subprocess
 import tempfile
 import time
 import urllib.request
-import zipfile
 from dataclasses import dataclass
 
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.infra import safe_archive
 from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
@@ -11301,10 +11236,13 @@ def download_and_install_source(want_ver, log_func=None):
         else:
             urllib.request.urlretrieve(url, zpath)
 
-        with zipfile.ZipFile(zpath) as zf:
-            names = zf.namelist()
-            root = (names[0].split("/")[0] if names else "") or f"bgutil-ytdlp-pot-provider-{want_ver}"
-            zf.extractall(tmp)
+        # [v3.13.0] 무방호 `extractall` → `safe_archive.safe_extract_zip`.
+        # 이 컴포넌트는 해시 검증이 없다(deps_integrity_flow §12의 공식 예외) —
+        # 방어선이 유일한 방어다. 경로 탈출 시 temp 아래가 아니라 그 밖
+        # (사용자 홈)에 쓰기가 가능하다.
+        _root = safe_archive.safe_extract_zip(zpath, tmp)
+        names = [m.name for m in _root.glob("*")]
+        root = (names[0].split("/")[0] if names else "") or f"bgutil-ytdlp-pot-provider-{want_ver}"
 
         inner = os.path.join(tmp, root)
         if not os.path.isfile(os.path.join(inner, "server", "package.json")):
@@ -11668,6 +11606,160 @@ def bootstrap(clear_caches=True):
         except Exception:  # noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩 반환에 영향 없음
             pass
     return path
+```
+
+## File: chzzktube/infra/safe_archive.py
+
+```python
+##### safe_archive.py — 아카이브 해제 단일 출처 (v3.13.0)
+"""아카이브(zip·tar) 안전 해제 — 경로 탈출(Zip Slip / tar traversal) 차단.
+
+[왜 단일 출처인가 — 실측 2026-09-28]
+같은 "아카이브를 푼다"는 작업이 5곳에 흩어져 있었고, 그중 **방어선이
+있는 곳과 없는 곳이 섞여 있었다.** 방어선 하나와 0개가 공존하는 상태가
+방어선 0개보다 위험하다 — "이미 보호받고 있다"는 오해를 만든다.
+
+  - `components._safe_extract`  — 방어선 있음 (ffmpeg 3개 호출부만 사용)
+  - `executor._extract_and_install` — tar.xz만 있고 zip·tar.gz는 무방호
+  - `updater._extract_from_whl`      — 무방호
+  - `components._extract_zip`        — 무방호 + 호출자 0명(죽은 코드)
+  - `pot_server` bgutil 소스 zip      — 무방호 **그리고 해시 검증도 없음**
+
+이 모듈이 유일한 구현이다. 나머지는 전부 여기로 위임한다.
+
+[방어선이 막는 것]
+  - `../` 상대 탈출 (`../../.ssh/authorized_keys`)
+  - 절대 경로 멤버 (`/etc/passwd`, `C:\\windows\\...`)
+  - 심볼릭 링크를 통한 이탈
+  - tar의 특수 파일(디바이스·FIFO) — 수급 대상은 바이너리·소스뿐이라
+    정당한 경우가 없다
+
+[왜 zip은 멤버 단위로 푸는가]
+`zipfile.ZipFile.extractall`에는 `filter` 파라미터가 **없다**
+(Python 3.12 기준). tarfile의 방어선을 그대로 쓸 수 없으므로 멤버를
+하나씩 열어 목적지가 추출 루트 안에 머무는지 직접 확인한다.
+
+[왜 tar는 "data" 필터인가]
+`data`는 절대 경로·상위 디렉터리 참조·심볼릭 링크·특수 파일을 거부한다.
+`fully_trusted`(기본값)는 아무것도 거부하지 않는다. 수급하는 아카이브는
+출처를 신뢰할 수 없으므로(외부 다운로드) `data`가 맞다.
+
+[예외 계약]
+`UnsafeArchiveError`는 **OSError 하위 클래스**다. 호출부마다 잡는 예외가
+다르지만(components는 ValueError, executor는 OSError, updater는 Exception)
+기본 예외를 OSError로 두면 어느 쪽에도 자연히 걸린다.
+"""
+import shutil
+import tarfile
+import zipfile
+from pathlib import Path
+
+__all__ = [
+    "UnsafeArchiveError",
+    "safe_extract_zip",
+    "safe_extract_tar",
+    "safe_extract",
+]
+
+
+class UnsafeArchiveError(OSError):
+    """아카이브가 안전하지 않다 — 탈출 시도·심볼릭 링크·특수 파일.
+
+    OSError 하위인 이유: `executor._extract_and_install`는 `except OSError`
+    로 실패 문자열을 만든다. 이 예외가 OSError가 아니면 프로비저닝
+    워커 스레드로 예외가 새어나가 루프가 죽는다. (슬라이스 1에서 실측)
+    """
+
+
+def _reject(message: str) -> None:
+    raise UnsafeArchiveError(message)
+
+
+def _resolve_inside(root: Path, member_name: str) -> Path:
+    """멤버 경로가 root 아래로 수렴하는지 확인하고 정규화된 경로를 반환.
+
+    Raises:
+        UnsafeArchiveError: 루트를 벗어날 때.
+    """
+    # Windows 드라이브 문자(C:)와 UNIX 절대경로를 먼저 배제한다
+    if member_name.startswith(("/", "\\")) or (
+        len(member_name) > 1 and member_name[1] == ":"
+    ):
+        _reject(f"archive member is absolute: {member_name}")
+    target = (root / member_name).resolve()
+    if target != root and root not in target.parents:
+        _reject(f"archive member escapes destination: {member_name}")
+    return target
+
+
+def safe_extract_zip(archive, dest_dir) -> Path:
+    """zip을 멤버 단위로 안전하게 풀어 dest_dir에 쓴다.
+
+    Returns:
+        Path: dest_dir (호출부에서 이어 쓰기 쉽도록 반환).
+
+    Raises:
+        UnsafeArchiveError: 멤버가 dest_dir를 벗어날 때.
+    """
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    root = dest.resolve()
+
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            target = _resolve_inside(root, member.filename)
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+    return root
+
+
+def safe_extract_tar(archive, dest_dir, mode: str = "r:*") -> Path:
+    """tar를 `filter="data"`로 안전하게 풀어 dest_dir에 쓴다.
+
+    Args:
+        mode: tarfile 모드 ("r:gz", "r:xz", "r:*" 등).
+
+    Returns:
+        Path: dest_dir.
+
+    Raises:
+        UnsafeArchiveError: `data` 필터가 거부했거나 손상된 아카이브.
+    """
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, mode) as tf:
+        try:
+            tf.extractall(dest, filter="data")
+        except tarfile.FilterError as e:
+            # FilterError/TarError는 OSError가 아니다 — 승격해야 호출부의
+            # except OSError로 수렴한다.
+            raise UnsafeArchiveError(f"archive rejected by data filter: {e}") from e
+        except tarfile.TarError as e:
+            raise UnsafeArchiveError(f"corrupt tar archive: {e}") from e
+    return dest.resolve()
+
+
+def safe_extract(archive, archive_type: str, dest_dir) -> Path:
+    """타입에 맞는 안전한 해제 — `components._safe_extract`의 후속.
+
+    Args:
+        archive_type: "zip" | "tar" | "tar.gz" | "tar.xz"
+
+    Raises:
+        UnsafeArchiveError: 미지원 타입이거나 아카이브가 안전하지 않을 때.
+    """
+    if archive_type == "zip":
+        return safe_extract_zip(archive, dest_dir)
+    if archive_type in ("tar", "tar.gz", "tar.xz"):
+        mode = {"tar.xz": "r:xz", "tar.gz": "r:gz", "tar": "r:"}[archive_type]
+        return safe_extract_tar(archive, dest_dir, mode)
+    _reject(f"unsupported archive type: {archive_type}")
+    raise AssertionError("unreachable")  # pragma: no cover
+
 ```
 
 ## File: chzzktube/infra/updater.py
@@ -12367,11 +12459,18 @@ def _get_pypi_whl_url(pypi_name):
     return None
 
 def _extract_from_whl(whl_path, dest_dir):
-    """whl 파일(zip)을 dest_dir에 압축 해제."""
-    import zipfile
+    """whl 파일(zip)을 dest_dir에 안전하게 해제.
+
+    [v3.13.0] 무방호 `extractall` → `safe_archive.safe_extract_zip`.
+    whl은 외부(PyPI)에서 받아오므로 경로 탈출 시 오버레이 바깥 —
+    즉 사용자 홈·설정 파일 — 에 쓰기가 가능하다. 방어선은
+    `infra/safe_archive.py` 한 곳에 있고, 예외는 OSError 하위라
+    아래 `except Exception`이 그대로 받는다.
+    """
+    from chzzktube.infra.safe_archive import safe_extract_zip
+
     try:
-        with zipfile.ZipFile(whl_path) as zf:
-            zf.extractall(dest_dir)
+        safe_extract_zip(whl_path, dest_dir)
         return True
     except Exception as e:  # noqa: BLE001 — whl 해제 실패는 False (업데이트 스킵)
         log_f12_net(f"whl extract failed: {whl_path} [{type(e).__name__}]", is_error=True)
@@ -12405,6 +12504,9 @@ def _extract_pylib_whl(whl_path, pylib_root, prefix):
                 if name.startswith(prefix) and ".dist-info/" in name:
                     keep_dist = name.split("/", 1)[0]
                     break
+        # [v3.13.0] 실제 해제는 `_extract_from_whl`이 safe_archive로 한다.
+        # 여기는 dist-info 이름 판정(메타데이터 읽기)만 담당 — 해제 책임이
+        # 두 곳에 나뉘지 않게.
         if not _extract_from_whl(whl_path, pylib_root):
             return False
         if keep_dist:
@@ -13286,12 +13388,9 @@ class ParallelDownloader:
 
 Planner가 생성한 플랜을 받아 다운로드, 추출/설치, 검증을 수행.
 """
-import os
 import shutil
 import sys
-import tarfile
 import tempfile
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13303,70 +13402,14 @@ from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quaran
 from chzzktube.infra.provisioning.downloader import DownloadTask, ParallelDownloader
 from chzzktube.infra.provisioning.planner import ProvisionPlan
 from chzzktube.infra.provisioning.verifier import Verifier
+from chzzktube.infra.safe_archive import safe_extract_tar, safe_extract_zip
 
 
-def _safe_extract_zip(archive: Path, dest_dir: Path) -> None:
-    """zip을 멤버 단위로 안전하게 푼다 — 경로 탈출 차단.
-
-    [왜 멤버 단위인가] `zipfile.ZipFile.extractall`에는 `filter="data"`
-    가 **없다.** tarfile의 방어선을 그대로 쓸 수 없다. 그래서 멤버를
-    하나씩 열어 목적지가 `dest_dir` 안에 머무는지 직접 확인한다.
-
-    [무엇을 막는가] 세 가지를 모두 막는다:
-      - `../` 상대 탈출 (`../../.ssh/authorized_keys`)
-      - 절대 경로 멤버 (`/etc/passwd`)
-      - 심볼릭 링크 경유 탈출 (멤버가 가리키는 대상이 루트 밖이면 거부)
-
-    [탈출을 발견하면] 즉시 OSError. 호출자는 그대로 실패 문자열로
-    수렴한다 — "일부는 추출하고 실패" 상태를 남기지 않기 위함이다.
-    이미 열린 멤버는 닫아 롤백 없이 정리한다.
-
-    Raises:
-        OSError: 멤버가 추출 루트를 벗어나거나 읽을 수 없는 경우.
-    """
-    root = Path(dest_dir).resolve()
-    with zipfile.ZipFile(archive) as zf:
-        for member in zf.infolist():
-            name = member.filename
-            if name.startswith("/") or (len(name) > 1 and name[1] == ":"):
-                raise OSError(f"zip member escapes dest (absolute): {name}")
-            # dest 하위 경로로 정규화 — `..`가 남아 있으면 루트 밖이다
-            target = (root / name).resolve()
-            if not str(target).startswith(str(root) + os.sep) and target != root:
-                raise OSError(f"zip member escapes dest (relative): {name}")
-            if member.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(member) as src, open(target, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-
-
-def _safe_extract_tar(archive: Path, dest_dir: Path, mode: str) -> None:
-    """tar를 `filter="data"`로 푼다 — 경로 탈출 차단.
-
-    [왜 "data"인가] `data` 필터는 절대 경로·상위 디렉터리 참조·
-    심볼릭 링크·특수 파일(디바이스/FIFO)을 **거부**한다. 수급하는 것은
-    바이너리·소스·node_modules뿐이라 특수 파일이 정당한 경우가 없다.
-
-    [왜 TarError를 OSError로 바꾸는가 — 실측]
-    `tarfile.OutsideDestinationError`는 `FilterError` → `TarError` 계통이라
-    **OSError가 아니다.** 그러므로 그대로 두면 `_extract_and_install`의
-    `except OSError`를 통과해 워커 스레드로 새어나가고, provisioning 루프가
-    예외로 죽는다. 탈출 아카이브는 "시스템 오류"가 아니라 **거부 사유**이므로
-    OSError로 승격해 기존 실패 계약(실패 문자열 반환)에 태운다.
-
-    Raises:
-        OSError: 아카이브가 거부되었거나 읽을 수 없는 경우.
-    """
-    with tarfile.open(archive, mode) as tar:
-        try:
-            tar.extractall(dest_dir, filter="data")
-        except tarfile.FilterError as e:
-            # 악성 아카이브: 탈출 시도·심볼릭 링크·특수 파일
-            raise OSError(f"archive rejected by data filter: {e}") from e
-        except tarfile.TarError as e:
-            raise OSError(f"corrupt tar archive: {e}") from e
+# [v3.13.0] 아카이브 해제는 `infra/safe_archive` 단일 출처를 쓴다.
+# 이전에 이 모듈에 자체 구현(_safe_extract_zip/_safe_extract_tar)이 있었으나,
+# 같은 작업이 5곳에 흩어져 있고 4곳은 방어선이 없었다. 방어선 1개와 0개가
+# 공존하는 상태가 0개보다 위험하다 — "이미 보호받고 있다"는 오해를 만든다.
+# 구현과 그 근거는 infra/safe_archive.py docstring에 있다.
 
 
 @dataclass
@@ -13729,13 +13772,13 @@ class Executor:
 
             elif plan.archive_type == "tar.gz":
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    _safe_extract_tar(archive, td, "r:gz")
+                    safe_extract_tar(archive, td, "r:gz")
                     dest = plan.install_path
                     return _promote_extracted_binaries(td, dest, plan.component)
 
             elif plan.archive_type == "tar.xz":
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    _safe_extract_tar(archive, td, "r:xz")
+                    safe_extract_tar(archive, td, "r:xz")
                     dest = plan.install_path
                     return _promote_extracted_binaries(td, dest, plan.component)
 

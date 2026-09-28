@@ -13,6 +13,17 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - **계약 테스트 `tests/test_archive_extraction_safety.py` 신규 (4건)**: 탈출 zip·절대경로 zip 거부, 정상 zip 통과, tar.gz·tar.xz 탈출 거부.
   - **남은 3곳 (P1-2 후속)**: `updater._extract_from_whl`·`components` zip 해제 2곳·`pot_server` bgutil 소스 zip은 여전히 방어선 없다. `components._safe_extract`만 잘 쓰고 있어 **동일 작업에 방어선 1개와 0개가 공존**한다. 다음 슬라이스에서 `components._safe_extract`로 수렴시킨다.
 
+- **아카이브 해제 단일 출처화 — `infra/safe_archive.py` (P1-3)**
+  - **근본**: "아카이브를 푼다"는 작업이 **5곳**에 흩어져 있었고, 그중 **방어선이 있는 곳과 없는 곳이 섞여 있었다.** 방어선 1개와 0개가 공존하는 상태가 0개보다 위험하다 — "이미 보호받고 있다"는 오해를 만든다.
+    - 방어선 있음: `components._safe_extract` (ffmpeg 3개 호출부만 사용)
+    - 방어선 없음: `executor`(슬라이스 1에서 수정) · `updater._extract_from_whl` · `components._extract_zip` · `pot_server` bgutil 소스 zip
+  - **`components._extract_zip`은 호출자 0명인 죽은 코드**였다. 방어선이 없는데도 살아 있어, 제거해도 동작 변화 없이 우회로가 하나 줄었다.
+  - **해법**: `safe_archive.py`가 유일한 구현. `safe_extract_zip`(멤버 단위 + 루트 이탈 검사) · `safe_extract_tar`(`filter="data"`) · `safe_extract`(타입 디스패치). 네 곳 모두 여기로 위임.
+  - **`UnsafeArchiveError`는 OSError 하위** — 호출부마다 잡는 예외가 다르지만(components는 ValueError, executor는 OSError, updater는 Exception) OSError로 두면 어느 쪽에도 자연히 걸린다. 슬라이스 1에서 `TarError`가 OSError가 아니라 워커 스레드로 새어나가 루프가 죽는 걸 실측했기에 이 선택을 했다.
+  - **bgutil은 해시 검증이 없다**(deps_integrity_flow §12의 공식 예외) — 이 컴포넌트에서 경로 탈출 방어가 **유일한 방어선**이다. 이제 그 문장이 사실이 되었다.
+  - **계약 테스트 19건**: `test_safe_archive_single_source.py` 신규(11건 — 탈출 zip 3종·정상 zip·`a/../b` 정상화 허용·tar 탈출·무방호 `extractall` 전수 스캔·죽은 헬퍼 제거) · `test_ffmpeg_archive_contract.py` 예외 계약 갱신(ValueError → UnsafeArchiveError + OSError 하위 검증) · `test_archive_extraction_safety.py` 위임 계약으로 축소.
+  - **테스트가 4번 더 죽었다 — 전부 문서화함**: ① async 함수 미 await ② docstring 문자열 오판 ③ 클래스 메서드 ast IndentationError ④ **동일 헬퍼를 두 파일에 복제해 서로 다른 방향으로 실패**(하나는 IndentationError, 하나는 docstring 오판) → 파일 단위 검사로 교체해 함정 자체를 제거.
+
 - **배포판 죽은 동봉 제거 — `ChzzkTube.spec` (P1-1)**
   - **배치 확정**: 의존성 4종(ytdlp·ffmpeg·node·bgutil)은 **배포판에 동봉하지 않는다.** 첫 실행 시 `~/.chzzktube`로 네트워크 수급한다.
   - **근본 — 사양과 코드가 정면 충돌**: spec은 node.exe와 bgutil 서버를 `_datas`에 동봉했으나 **읽는 코드가 없었다.**

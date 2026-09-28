@@ -211,6 +211,7 @@
 - Node 런타임 다운로드 아카이브는 일시적으로 `writable_base()/node_portable.zip` 또는 `node_portable.tar.gz`에 저장한 뒤 전개함.
 - PO 서버 소스 갱신은 `tempfile.mkdtemp(prefix="chzzktube_bgutil_")`의 임시 디렉터리에서 수행하고, 완료 후 `server_home()`으로 원자적으로 반영함.
 - ffmpeg 수급은 `*.part`/임시 디렉터리를 사용하고 성공 시 최종 경로로 교체함. 실패한 기존 캐시는 경고 후 재수급함.
+- [v3.13.0] **아카이브 해제는 `infra/safe_archive.py` 단일 출처다** — zip은 멤버 단위로 풀어 루트 이탈(`../`·절대경로·Windows 드라이브 문자)을 검사하고, tar는 `filter="data"`를 쓴다. `zipfile`에 `filter` 파라미터가 없어 zip만 직접 검사한다. 예외 `UnsafeArchiveError`는 OSError 하위다. 계약 테스트: `tests/test_safe_archive_single_source.py`.
 - [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
 

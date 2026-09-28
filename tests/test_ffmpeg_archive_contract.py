@@ -66,23 +66,63 @@ class _FakeResponse:
 
 
 def test_safe_zip_extraction_rejects_path_traversal(tmp_path):
+    """[v3.13.0] 예외 타입이 ValueError → UnsafeArchiveError(OSError)로 좁혀졌다.
+
+    `components._safe_extract`가 `safe_archive`로 위임하면서 바뀐 것.
+    호출부 3곳이 `except (ValueError, OSError, tarfile.TarError)`로
+    잡고 있어 **OSError 하위**로 두면 기존 계약이 그대로 유지된다.
+    UnsafeArchiveError로 명시해 "무엇을 기대해야 하는지"를 고정한다.
+    """
+    from chzzktube.infra.safe_archive import UnsafeArchiveError
+
     archive = tmp_path / "unsafe.zip"
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr("../escape", b"bad")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UnsafeArchiveError):
         components._safe_extract(archive, "zip", tmp_path / "dest")
+
+    assert not (tmp_path.parent / "escape").exists()
 
 
 def test_safe_tar_extraction_rejects_path_traversal(tmp_path):
+    """[v3.13.0] 동일 — tar도 UnsafeArchiveError로 수렴한다."""
+    from chzzktube.infra.safe_archive import UnsafeArchiveError
+
     archive = tmp_path / "unsafe.tar"
     with tarfile.open(archive, "w") as tf:
         info = tarfile.TarInfo("../escape")
         info.size = 3
         tf.addfile(info, io.BytesIO(b"bad"))
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UnsafeArchiveError):
         components._safe_extract(archive, "tar", tmp_path / "dest")
+
+    assert not (tmp_path.parent / "escape").exists()
+
+
+def test_safe_extract_error_is_caught_by_oserror_handlers(tmp_path):
+    """[v3.13.0] 호출부의 기존 `except OSError`가 그대로 방어선을 받는다.
+
+    이것이 예외를 OSError 하위로 둔 이유다. 실측 근거: 슬라이스 1에서
+    `tarfile.FilterError`가 OSError가 아니라 워커 스레드로 새어나가
+    프로비저닝 루프가 죽었다.
+    """
+    from chzzktube.infra.safe_archive import UnsafeArchiveError
+
+    assert issubclass(UnsafeArchiveError, OSError)
+
+    archive = tmp_path / "unsafe.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("../escape", b"bad")
+
+    caught = None
+    try:
+        components._safe_extract(archive, "zip", tmp_path / "dest")
+    except OSError as e:  # 호출부의 실제 패턴
+        caught = e
+
+    assert caught is not None, "기존 except OSError 패턴으로 못 잡는다"
 
 
 def test_safe_tar_extraction_preserves_nested_bin(tmp_path):
