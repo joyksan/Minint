@@ -458,8 +458,9 @@ class TestAnalTuiSpec:
         """[BUG-26] 연속 facet은 헤더가 공백이고 **폭은 32 그대로**다.
 
         [왜 폭이 중요하가] _render_clamp()이 line[:32]로 헤더/메시지를 나누고,
-        _status_field()가 STATUS 슬롯[19:24]를 읽는다, TuiGridOverlay가 x좌표로
-        열을 그린다. 길이가 흔들리면 셋 다 깨진다.
+        TuiGridOverlay가 x좌표로 열을 그린다. 길이가 흔들리면 둘 다 깨진다.
+        (_status_field()는 v3.13.0에 문자열 폴백과 함께 제거됐다 — 판정은
+        verdict 플래그가 실어 온다. STATUS 슬롯 폭 5는 계약을 유지한다.)
         """
         from chzzktube.core import log_emitter
         from chzzktube.core.log_event import TUI_HEADER_CHARS, LogEvent

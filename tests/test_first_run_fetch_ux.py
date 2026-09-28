@@ -86,16 +86,40 @@ class TestFetchRendering:
 
     def test_fetch_renders_white(self):
         line = format_log_line("DEPS", "FETCH", "YTDL", "")
-        color = _log_line_segments(line)[0][1]
+        # FETCH는 "곧 수급한다" — 결함이 아니므로 중립.
+        color = _log_line_segments(line, {"is_error": False})[0][1]
         assert color not in (LOG_COLOR_ERROR, LOG_COLOR_WARN), (
             f"FETCH가 경고색으로 렌더링된다: {line}"
         )
 
     def test_fail_renders_red(self):
-        """수급 실패는 여전히 빨강 — 중립화하지 않는다."""
+        """수급 실패는 여전히 빨강 — 중립화하지 않는다.
+
+        [v3.13.0] 판정을 **verdict(발행 플래그)**로 넘긴다. 종전엔 포맷된
+        문자열만 넘겨서 뷰가 태그를 파싱했다 — 그러면 "FAIL이면 빨강"이
+        사실이 아니라 표기 규칙이 된다. 이제 빨강은 is_error가 실어 온 사실.
+        """
         line = format_log_line("DEPS", "FAIL", "NODE", "not installed")
-        assert _log_line_segments(line)[0][1] == LOG_COLOR_ERROR, (
-            f"FAIL이 빨강이 아니다: {line}"
+        color = _log_line_segments(line, {"is_error": True})[0][1]
+        assert color == LOG_COLOR_ERROR, f"FAIL이 빨강이 아니다: {line}"
+
+    def test_rebuild_renders_warn(self):
+        """[v3.13.0] rebuild(재구성 필요)는 경고 — 결함도 준비도 아닌 중간态."""
+        line = format_log_line("DEPS", "WARN", "BGUT", "build needed")
+        color = _log_line_segments(line, {"rebuild": True})[0][1]
+        assert color == LOG_COLOR_WARN, f"rebuild가 경고가 아니다: {line}"
+
+    def test_no_verdict_means_neutral_not_guessed(self):
+        """[v3.13.0 회귀] verdict 없으면 **중립** — 태그로 색을 추정하지 않는다.
+
+        문자열 폴백을 제거한 이유가 이것이다. "FAIL" 글자가 화면에 보인다는
+        사실만으로 빨강이라고 추정하면, 표기가 바뀌면(예: FETCH를 '준비됨'으로
+        재표기) 색이 조용히 틀어진다. 추정하지 않는 편이 정직하다.
+        """
+        fail_line = format_log_line("DEPS", "FAIL", "NODE", "x" * 40)
+        color = _log_line_segments(fail_line, None)[0][1]
+        assert color not in (LOG_COLOR_ERROR, LOG_COLOR_WARN), (
+            f"verdict 없이 태그만 보고 색을 추정했다: {fail_line}"
         )
 
     def test_fetch_not_caught_by_fail_pattern(self):
