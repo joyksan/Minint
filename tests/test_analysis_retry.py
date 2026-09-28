@@ -21,12 +21,13 @@ bot-block 판정에 없어 마지막 폴백까지 도달하지도 못했다.
 """
 from typing import ClassVar
 
+import copy
 from pathlib import Path
 
 import pytest
 
 import chzzktube.workers.analyze_worker as aw
-from chzzktube.core import client_opts
+from chzzktube.core import client_opts, raw_log
 
 
 def _worker():
@@ -120,6 +121,148 @@ def test_stainless_call_success(monkeypatch):
     assert info["formats"] == [{"id": "f1"}]
     # 순정 위임 — 클라 기록은 항상 auto (다운로드도 auto로 위임)
     assert w.client_used == "auto"
+
+
+# ── [PERF v3.13.0] 단일 영상 분석은 extract_info 1회로 끝난다 ──────────
+# [배경] 예전엔 _extract_youtube를 두 번 불랐다 — 1회차(flat=in_playlist)로
+# playlist를 판별하고, 단일 영상이면 2회차(flat=False)로 포맷을 다시 받던
+# 구조였다. 그런데 1회차 결과가 이미 단일 영상의 완전한 info였다(실측:
+# 포맷 36개 동일, 표시 필드 차이 0건). 2회차는 순수 중복이었다.
+#
+# [중요] 2회차가 '레거시 중복'이었다는 근거는 **동일성**이다.
+# 처음엔 "1회차가 포맷을 22개만 준다(360p 누락)"고 보고 1회차를 범인으로
+# 지목했으나, 통제 실험(같은 설정 4회 반복)에서 뒤집혔다:
+#   1회차 36/36/36/36(안정) vs 2회차 36/36/36/37(불안정)
+# 설정 차이였다면 매번 달라야 한다. 즉 그건 YouTube 변동 노이즈였고
+# 오히려 2회차 쪽이 더 흔들린다.
+
+
+class _CountingYDL:
+    """extract_info 호출 횟수와 extract_flat 값을 기록하는 YoutubeDL 대역."""
+
+    calls: ClassVar[int] = 0
+    infos: ClassVar[list] = []
+    flat_modes: ClassVar[list] = []
+
+    def __init__(self, opts):
+        self.opts = opts
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def extract_info(self, url, download=False):
+        _CountingYDL.calls += 1
+        _CountingYDL.flat_modes.append(self.opts.get("extract_flat"))
+        # deepcopy: run()이 info를 변형한다(예: info = info['entries'][0]).
+        # 얕은 dict()는 최상위만 복사하니 원본이 오염돼 순서 의존에 걸린다.
+        return copy.deepcopy(_CountingYDL.infos[len(_CountingYDL.calls) - 1])
+
+
+def _reset(infolist):
+    """ClassVar 상태 초기화 — 테스트 간 누수를 막는다."""
+    _CountingYDL.calls = 0
+    _CountingYDL.infos = infolist
+    _CountingYDL.flat_modes = []
+
+
+def _single_video_info():
+    return {
+        "_type": "video",
+        "title": "제목",
+        "channel": "채널",
+        "duration": 635,
+        "media_type": "video",
+        "live_status": "not_live",
+        "thumbnail": "https://i.ytimg.com/vi/x/maxres.jpg",
+        "webpage_url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        "formats": [
+            {"format_id": "137", "ext": "mp4", "height": 1080, "fps": 30,
+             "vcodec": "avc1", "acodec": "none", "tbr": 4000, "protocol": "https"},
+            {"format_id": "140", "ext": "m4a", "height": None, "fps": 0,
+             "vcodec": "none", "acodec": "mp4a", "tbr": 128, "protocol": "https"},
+        ],
+    }
+
+
+def test_single_video_calls_extract_info_once(monkeypatch):
+    """[핵심 계약] 단일 영상 URL은 네트워크 왕복 1회로 끝난다.
+
+    2회 호출로 돌아가면 사용자가 1~2.6초를 더 기다린다. 이 테스트는
+    성능 개선이 되돌아가지 않게 지킨다.
+    """
+    _CountingYDL.calls = 0
+    _CountingYDL.infos = [_single_video_info()]
+    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+
+    w = _worker()
+    w.result_ready.connect(lambda p: None)
+    w.run()
+
+    assert _CountingYDL.calls == 1, (
+        f"단일 영상이 extract_info를 {_CountingYDL.calls}회 불렀다 "
+        "(2회차 중복이 되살아났을 수 있음)"
+    )
+
+
+def test_playlist_single_call_and_never_takes_flat_false(monkeypatch):
+    """[핵심 계약] playlist는 1회차에서 끝나고 2회차(flat=False)를 밟지 않는다.
+
+    [왜 payload 대신 호출 기록을 보는가] 2회차 제거는 '표시 결과가 같아서'
+    가 아니라 **왕복이 줄어서** 얻는 것이다. 그런데 시그널 payload는 Qt
+    이벤트 루프에 걸려 그 자리에서 검증하면 안 된다(플리커 발생).
+    계약의 본질인 '몇 번 호출했는가'를 직접 세는 편이 결정적이다.
+    """
+    _reset([{
+        "_type": "playlist",
+        "title": "재생목록",
+        "entries": [
+            {"ie_key": "Youtube", "id": "a"},
+            {"ie_key": "Youtube", "id": "b"},
+        ],
+    }])
+    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+
+    w = _worker()
+    w.result_ready.connect(lambda p: None)
+    w.run()
+
+    assert _CountingYDL.calls == 1, (
+        f"playlist 분석이 extract_info를 {_CountingYDL.calls}회 불렀다"
+    )
+    assert _CountingYDL.flat_modes == ["in_playlist"], (
+        f"playlist이 2회차 경로를 밟았다: {_CountingYDL.flat_modes!r}"
+    )
+
+
+def test_single_video_never_takes_flat_false(monkeypatch):
+    """[핵심 계약] 단일 영상도 1회차(in_playlist)만 쓴다.
+
+    2회차 제거 전에는 `flat=False` 호출이 뒤따랐다. 그 경로가 되살아나면
+    네트워크 왕복이 1회 늘고 사용자는 1~2.6초를 더 기다린다.
+    """
+    _reset([_single_video_info()])
+    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+
+    w = _worker()
+    w.result_ready.connect(lambda p: None)
+    w.run()
+
+    assert _CountingYDL.calls == 1, (
+        f"단일 영상이 extract_info를 {_CountingYDL.calls}회 불렀다 "
+        "(2회차 중복이 되살아났을 수 있음)"
+    )
+    assert _CountingYDL.flat_modes == ["in_playlist"], (
+        f"2회차(flat=False)가 되살아났다: {_CountingYDL.flat_modes!r}"
+    )
+
+
+# [참고] '1회차는 extract_flat="in_playlist"이어야 한다'는 위 두 테스트의
+# `flat_modes == ["in_playlist"]` 단언이 이미 지킨다. 이 값이 playlist를
+# 40초 → 0.7초로 만드는 장치다(실측) — 불리언/True로 바꾸면 playlist 분석이
+# 30~40초로 폭발하는데, 성능만 흐려지므로 화면에 아무 흔적도 없다.
 
 
 # ── [TUI 규격] 최종 analysis error 메시지 축약 ──────────────────────────

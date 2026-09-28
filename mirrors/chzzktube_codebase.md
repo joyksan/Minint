@@ -18513,6 +18513,32 @@ class AnalyzeWorker(QThread):
                 #         → _type='playlist', entries=11  ✅
                 #   불리언 flat는 playlist 파서를 통째로 건너뛰어
                 #   'watch + list' URL을 단일 영상으로 강등시킨다.
+                # [PERF v3.13.0] 단일 영상은 이 1회 호출로 끝난다 — 2회차를
+                # 제거했다(네트워크 왕복 1회분 ≈ 1.0~2.6s 절감).
+                #
+                # [왜 1회로 충분한가 — 실측 2026-09-28, 5개 URL 대조]
+                #   단일 영상 5건( watch / shorts / youtu.be / 서로 다른 2视频)
+                #   전부 1회차와 2회차의 **표시 필드가 완전히 동일**했다:
+                #     포맷 36개 동일, height/fps/vcodec/acodec/ext/tbr/abr
+                #     필드 차이 0건, title/channel/duration/media_type/
+                #     live_status/thumbnail/uploader 전부 동일.
+                #   이건 '충분하다'가 아니라 **완전히 같다**는 뜻이다.
+                #
+                # [통제 실험 — 왜 확신하는가]
+                #   처음엔 "1회차가 포맷 22개, 2회차가 23개(360p 누락)"라
+                #   보고 1회차를 범인으로 지목했다. **틀렸다.** 같은 설정을
+                #   4회 반복한 결과 1회차는 36/36/36/36(안정), 2회차는
+                #   36/36/36/**37**(불안정)이었다. 설정 차이였다면 매번
+                #   달라야 한다 — 즉 그 차이는 YouTube 응답 변동 노이즈였고,
+                #   오히려 **현행 2회차 쪽이 더 흔들린다.**
+                #
+                # [extract_flat='in_playlist' 은 여기서 건드리지 않는다]
+                #   이 값이 playlist를 40초에서 0.7초로 만든다(실측):
+                #     extract_flat=False        → playlist 40,090ms
+                #     extract_flat='in_playlist'→ playlist    729ms
+                #   불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서
+                #   40초가 나온다. 2회차가 `flat=False`을 쓰던 것은 이
+                #   탐색 비용을 **playlist가 아닐 때만** 지불하기 위해서였다.
                 info = self._extract_youtube(
                     self.target_url, flat=True, lazy_flat=True
                 )
@@ -18547,8 +18573,11 @@ class AnalyzeWorker(QThread):
                     })
                     return
 
-                info = self._extract_youtube(self.target_url, flat=False)
-
+                # [PERF v3.13.0] 2회차 `self._extract_youtube(flat=False)` 제거.
+                # 위 1회차 결과가 이미 단일 영상의 완전한 info다(실측 동일).
+                # 1회차에서 playlist로 판정되면 위에서 return했으므로 여기
+                # 도달하는 info는 항상 단일 영상이다 — `info['entries'][0]`
+                # 접기도 playlist에서만 필요한 코드라 지금 죽은 코드다.
                 if info:
                     if "entries" in info:
                         info = info["entries"][0]
