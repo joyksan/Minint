@@ -13,6 +13,18 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - **계약 테스트 `tests/test_archive_extraction_safety.py` 신규 (4건)**: 탈출 zip·절대경로 zip 거부, 정상 zip 통과, tar.gz·tar.xz 탈출 거부.
   - **남은 3곳 (P1-2 후속)**: `updater._extract_from_whl`·`components` zip 해제 2곳·`pot_server` bgutil 소스 zip은 여전히 방어선 없다. `components._safe_extract`만 잘 쓰고 있어 **동일 작업에 방어선 1개와 0개가 공존**한다. 다음 슬라이스에서 `components._safe_extract`로 수렴시킨다.
 
+- **node·bgutil 원자적 교체 — `_promote_extracted_binaries` (P1-4)**
+  - **근본 — 되돌릴 단위가 없었다.** node·bgutil 승격은 항목마다 `rmtree` 후 `move`였다:
+    ```
+    if dest_item.exists(): shutil.rmtree(dest_item)   # ← 여기서 이전 버전 소실
+    shutil.move(item, dest_item)                      # ← 여기까지 죽으면 둘 다 없음
+    ```
+    구멍 3개: ① rmtree 직후 죽으면 이전 버전 **영구 소실** ② node는 `lib/node_modules/npm`을 항목별로 옮겨 창이 길다 — 그동안 죽으면 node가 아예 없는 상태 ③ 부분 교체(node 갱신, bgutil 구버전)가 관측 가능해 다음 기동이 "정상"으로 오판. `ffmpeg`만 이미 `components._atomic_install`의 백업/복원 패턴을 쓰고 있었다 — **동일 작업에 원자 교체 1개와 제자리 교체 2개가 공존.**
+  - **해법**: 복사 → 완성 → rename → rename. rename은 같은 파일시스템에서 원자적이고 실패하면 백업에서 되돌린다. **스테이징은 dest의 형제(`<name>_incoming`)다** — 시스템 temp(`/tmp`)에 두면 크로스 디바이스로 rename이 실패한다(EXDEV).
+  - **[실측으로 잡힌 별개의 버그 — 루트 판정]**: `entries[0] if len(entries) == 1 else td_path`는 최상위 폴더가 **하나일 때만** 그것을 루트로 본다. 형제 디렉터리가 있으면 `temp_dir`를 통째로 복사해 **진짜 루트와 형제가 나란히 설치된다.** 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 루트를 찾도록 바꾸고, 접두사 매칭을 **"폴더가 하나" 검사보다 먼저** 두게 했다(순서가 뒤집히면 원래 버그가 그대로 남는다). 애매하면 조용히 설치하지 않고 F12에 근거를 남긴다.
+  - **계약 테스트 `tests/test_atomic_promote.py` 신규 (8건)**: 정상 승격·구버전 잔여 파일 제거·복사 실패 주입·swap 실패 주입·임시 디렉터리 무잔존·bgutil 전 항목·형제 디렉터리 오염·실제 배포물 이름 규약.
+  - **테스트가 3번 죽었다 — 전부 테스트/구현 결함, 문서화함**: ① bgutil 스테이징이 최상위 1개라 `move` 2회 주입이 성립하지 않고 "DID NOT RAISE"로 조용히 통과 → 주입 성립 여부 단언 추가 ② ffmpeg 테스트가 macOS 호스트 승격에 걸려 `node/`를 보고 있었음 ③ 구현을 `copytree`로 바꾸니 주입 지점이 어긋나 옛 지점 주입이 무효화 → 지점을 구현에 맞춤.
+
 - **아카이브 해제 단일 출처화 — `infra/safe_archive.py` (P1-3)**
   - **근본**: "아카이브를 푼다"는 작업이 **5곳**에 흩어져 있었고, 그중 **방어선이 있는 곳과 없는 곳이 섞여 있었다.** 방어선 1개와 0개가 공존하는 상태가 0개보다 위험하다 — "이미 보호받고 있다"는 오해를 만든다.
     - 방어선 있음: `components._safe_extract` (ffmpeg 3개 호출부만 사용)

@@ -197,6 +197,8 @@
 | `ffmpeg/bin/` | `components.py`의 ffmpeg 수급·검증 캐시. `ffmpeg`·`ffprobe`를 함께 배치한다 (동일 디렉터리 계약) |
 | `ffmpeg/bin_incoming`, `ffmpeg/bin_backup` | 원자 교체용 임시/백업 디렉터리. 교체 성공·실패 후 반드시 제거된다 |
 | `node/` | `node_provider.py`의 Node.js 22+ 포터블 런타임과 npm 무결성 관리 |
+| `node/_incoming` | 원자 교체용 스테이징. **dest의 형제여야 rename이 된다** — 시스템 temp에 두면 크로스 디바이스(EXDEV)로 실패한다. 교체 후 반드시 제거된다 |
+| `node/_backup` | 원자 교체 중 이전 버전 임시 보관. 교체 실패 시 되돌린 뒤 제거된다 |
 | `bgutil-ytdlp-pot-provider/` | `pot_server.server_home()`의 PO 서버 소스/빌드. `server/.version`으로 설치 버전 판정 |
 | `bgutil_server.log` | PO 서버 기동/빌드 진단 로그 |
 | `.prewarm.lock` | PO 서버 프리웜 상호배제 락. 죽은 PID + 30분 초과 시 stale 회수 |
@@ -211,6 +213,7 @@
 - Node 런타임 다운로드 아카이브는 일시적으로 `writable_base()/node_portable.zip` 또는 `node_portable.tar.gz`에 저장한 뒤 전개함.
 - PO 서버 소스 갱신은 `tempfile.mkdtemp(prefix="chzzktube_bgutil_")`의 임시 디렉터리에서 수행하고, 완료 후 `server_home()`으로 원자적으로 반영함.
 - ffmpeg 수급은 `*.part`/임시 디렉터리를 사용하고 성공 시 최종 경로로 교체함. 실패한 기존 캐시는 경고 후 재수급함.
+- [v3.13.0] **node·bgutil 교체는 원자적이다** — `executor._promote_extracted_binaries`가 복사 → rename → rename 순으로 처리하고 실패 시 백업에서 되돌린다. 종전 `rmtree` + `move`는 중간에 죽으면 이전 버전과 신규가 **둘 다 없는** 상태를 만들었다. 아카이브 루트는 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 식별하며, 최상위 폴더가 하나라는 형식 조건에 의존하지 않는다. 계약 테스트: `tests/test_atomic_promote.py`.
 - [v3.13.0] **아카이브 해제는 `infra/safe_archive.py` 단일 출처다** — zip은 멤버 단위로 풀어 루트 이탈(`../`·절대경로·Windows 드라이브 문자)을 검사하고, tar는 `filter="data"`를 쓴다. `zipfile`에 `filter` 파라미터가 없어 zip만 직접 검사한다. 예외 `UnsafeArchiveError`는 OSError 하위다. 계약 테스트: `tests/test_safe_archive_single_source.py`.
 - [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.

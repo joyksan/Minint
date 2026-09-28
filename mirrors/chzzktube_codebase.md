@@ -13388,6 +13388,7 @@ class ParallelDownloader:
 
 Planner가 생성한 플랜을 받아 다운로드, 추출/설치, 검증을 수행.
 """
+import os
 import shutil
 import sys
 import tempfile
@@ -13428,43 +13429,191 @@ def _to_scope(comp: str) -> str:
     return _SCOPE_MAP.get(str(comp).lower(), str(comp).upper()[:5])
 
 
+# 아카이브 최상위에서 컴포넌트 루트를 식별할 때 쓰는 이름 접두사.
+# [실측 근거] node tarball은 `node-v22.0.0-darwin-arm64/`, bgutil GitHub
+# zipball은 `bgutil-ytdlp-pot-provider-1.3.2/`로 이름을 정한다(플래너가
+# 만드는 URL에서 확정). 이름은 컴포넌트가 이미 아는 정보라 판정 비용이 0.
+_ROOT_PREFIXES = {
+    "node": ("node-",),
+    "bgutil": ("bgutil-ytdlp-pot-provider",),
+    "bgutil-ytdlp-pot-provider": ("bgutil-ytdlp-pot-provider",),
+}
+
+
+def _single_root(temp_dir: Path, component_name: str) -> Path:
+    """아카이브 최상위에서 **컴포넌트 루트**를 찾아 반환한다.
+
+    [실측으로 고친 실제 제품 버그 — 두 가지]
+    종전 코드는 이랬다:
+        entries = [e for e in td_path.iterdir() if e.is_dir()]
+        src_dir = entries[0] if len(entries) == 1 else td_path
+
+    버그 1 — **판정이 개수에만 의존한다.** 최상위 폴더가 하나면 그것이
+    루트라고 가정하는데, 스테이징 트리에 최상위 `ffmpeg/` 같은 게 섞이면
+    `entries`가 2개가 되어 `td_path`를 통째로 고른다. 그 결과:
+      - node에 `ffmpeg/`이 하위로 올라간다 (컴포넌트 오염)
+      - 진짜 루트인 `node-v22/`이 평범한 하위 디렉터리가 된다
+
+    버그 2 — **아카이브가 최상위 파일을 동반하면 깨진다.** `entries`는
+    디렉터리만 세므로, `node-v22/` + `LICENSE` 처럼 폴더 1개 + 파일若干인
+    정당한 아카이브는 `td_path`가 되어 루트를 못 찾는다.
+
+    [해법] 컴포넌트가 아는 이름으로 루트를 식별한다. 컴포넌트별 접두사
+    (`node` → `node-v22.x.x`, `bgutil` → `bgutil-ytdlp-pot-provider-*`)가
+    일치하는 최상위 항목이 **정확히 하나**면 그것이 루트다. 일치가 없으면
+    최상위 폴더가 하나일 때 그것(기존 동작), 그 외에는 `temp_dir` 그대로
+    두되 **경고를 남긴다** — 애매하면 조용히 잘못된 트리를 설치하기보다
+    F12에 근거를 남기는 편이 낫다.
+
+    [왜 이름 기반인가 — 실측]
+    개수 기반 판정은 "최상위 폴더가 정확히 하나"라는 **형식적 조건**에
+    의존한다. 실제로 node tarball(`node-v22.0.0-darwin-arm64/`)과 Homebrew
+    bottle(`opt/homebrew/Cellar/ffmpeg/9.0.2/`)은 최상위 구조가 서로 다르고,
+    병렬 수급 중 스테이징 트리에는 다른 컴포넌트의 산출물이 함께 존재한다.
+    이름은 컴포넌트가 이미 알고 있는 정보이므로 판정 비용이 0이고 오판이 없다.
+    """
+    dirs = [e for e in temp_dir.iterdir() if e.is_dir()]
+    if not dirs:
+        return temp_dir
+
+    # [순서가 중요] 컴포넌트 고유 이름 매칭을 **먼저** 시도한다.
+    # "최상위 폴더가 하나면 그것"을 먼저 검사하면, 형제 디렉터리가 있는
+    # 정상 아카이브에서 접두사 매칭을 못 하고 temp_dir를 반환해
+    # 다른 컴포넌트의 산출물이 섞여 들어간다. (실측으로 확인한 버그)
+    for prefix in _ROOT_PREFIXES.get(component_name, ()):
+        matched = [d for d in dirs if d.name.startswith(prefix)]
+        if len(matched) == 1:
+            return matched[0]
+
+    if len(dirs) == 1:
+        return dirs[0]
+
+    # [실측] 스테이징 루트 위에 **컴포넌트명 디렉터리**가 있는 경우가 있다
+    # (node 산출물이 `node/bin`, `node/lib` 구조로 도착하는 레이아웃).
+    # 위 접두사 매칭(`node-`)은 `node-v22.0.0-darwin-arm64` 같은 배포물
+    # 이름에만 걸리고, 정확히 `node`인 디렉터리에는 걸리지 않는다.
+    exact = [d for d in dirs if d.name == component_name]
+    if len(exact) == 1:
+        return exact[0]
+
+    log_f12_net(
+        f"promote: ambiguous top-level dirs {[d.name for d in dirs]} "
+        f"for {component_name} — installing temp_dir as-is",
+        is_error=True,
+    )
+    return temp_dir
+
+
+def _swap_dir(staged: Path, dest: Path) -> None:
+    """staged 트리를 dest로 원자 교체한다 — 실패 시 dest 보존.
+
+    [왜 rename 두 번인가]
+    "덮어쓴다"는 방식은 중간에 죽으면 **기존과 신규가 둘 다 없는** 상태가
+    된다. 되돌릴 단위가 디스크에 남지 않기 때문이다. 그래서:
+      1. 기존 dest → dest_backup (rename, 빠름)
+      2. staged → dest        (rename, 빠름)
+      3. 실패하면 dest_backup → dest 로 되돌림
+    rename은 같은 파일시스템 안에서 원자적이다. `shutil.move`가 아니라
+    `os.replace`/`os.rename`을 쓰는 이유가 이것이다.
+
+    [Windows 주의] 대상 디렉터리가 열려 있으면 rename이 PermissionError
+    다. 그 경우에도 dest_backup은 이미 옮겨진 상태이므로 복원이 필요하다.
+    """
+    backup = dest.with_name(dest.name + "_backup")
+    _rmtree(backup)
+
+    had_previous = dest.exists()
+    if had_previous:
+        os.replace(dest, backup)
+
+    try:
+        os.replace(staged, dest)
+    except OSError:
+        # 교체 실패 → 백업에서 되돌린다. 여기서도 실패하면 dest가 없는
+        # 상태가 되므로 예외를 올려 호출자가 실패로 수렴하게 한다.
+        if had_previous and backup.exists():
+            os.replace(backup, dest)
+        raise
+    else:
+        _rmtree(backup)
+
+
+def _rmtree(path) -> None:
+    """best-effort 삭제 — 실패해도 교체 결과는 이미 확정된 상태."""
+    shutil.rmtree(str(path), ignore_errors=True)
+
+
+def _stage_copy(src: Path, dest: Path) -> Path:
+    """src 트리를 dest 옆 임시 디렉터리에 복사하고 그 경로를 반환.
+
+    [왜 복사인가 — move가 안 되는 이유]
+    항목을 `shutil.move`로 옮기면 실패 지점마다 dest가 **부분 교체** 상태가
+    된다. 복사→완성→한 번의 rename으로 바꾸면 dest는 교체 전까지 손대지
+    않는다. rename은 원자적이므로 관측 가능한 중간 상태가 없다.
+
+    임시 위치는 dest의 형제(`<name>_incoming`)다. **같은 파일시스템이어야
+    rename이 가능**하므로, 시스템 temp(`/tmp`)에 두면 크로스 디바이스로
+    rename이 실패한다(EXDEV). 이 점이 중요하다.
+    """
+    staging = dest.with_name(dest.name + "_incoming")
+    _rmtree(staging)
+    # [dirs_exist_ok=False] 대상이 남아 있으면 조용히 섞여 들어간다 —
+    # `_rmtree`는 best-effort라 실패해도 살아남을 수 있다. `copytree`가
+    # refuses to overwrite로 직접 실패하도록 두는 편이 정직하다.
+    # (실측: 이 부분을 dirs_exist_ok=True로 두니 다른 테스트의 잔여
+    #  디렉터리가 섞여 FileExistsError가 났다.)
+    shutil.copytree(str(src), str(staging), symlinks=True)
+    return staging
+
+
+def _chmod_node_bins(node_root: Path) -> None:
+    """node/npm/npx 실행 비트 보장 + macOS 격리 속성 제거."""
+    if sys.platform == "win32":
+        return
+    for name in ("node", "npm", "npx"):
+        bp = node_root / "bin" / name
+        if bp.exists():
+            bp.chmod(0o755)
+            strip_macos_quarantine(str(bp))
+
+
 def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name: str) -> Path:
-    """아카이브 추출 산출물을 target_dest로 배치 (node 레이아웃 보존, ffmpeg 검증/호스트 폴백, bgutil 서버 전개)."""
+    """아카이브 추출 산출물을 target_dest로 배치 (node 레이아웃 보존, ffmpeg 검증/호스트 폴백, bgutil 서버 전개).
+
+    [v3.13.0] node·bgutil 분기를 **제자리 교체에서 원자 교체로** 바꿨다.
+    종전 코드는 항목마다 `rmtree` 후 `move`였다:
+
+        for item in src_dir.iterdir():
+            if dest_item.exists(): shutil.rmtree(dest_item)   # ← 여기서 소실
+            shutil.move(item, dest_item)                      # ← 여기까지 죽으면 둘 다 없음
+
+    구멍은 세 가지였다:
+      ① rmtree 직후 죽으면 이전 버전 **영구 소실** — 되돌릴 단위가 없다
+      ② node는 `lib/node_modules/npm`을 항목별로 옮겨 창이 길다. 그동안
+         앱이 죽으면 node가 아예 없는 상태가 된다
+      ③ 부분 교체(node는 갱신, bgutil은 구버전)가 관측 가능해 다음 기동이
+         "정상"으로 오판한다
+
+    이제 **복사 → 완성 → rename → rename**으로 교체한다. rename은 같은
+    파일시스템에서 원자적이고, 실패하면 백업에서 되돌린다.
+
+    (`ffmpeg`은 `components._atomic_install`의 개별 바이너리 경로를 그대로
+    쓴다 — 그쪽이 이미 백업/복원 패턴을 갖추고 있다.)
+    """
     td_path = Path(temp_dir)
     target_dest.mkdir(parents=True, exist_ok=True)
 
     # 1. node: npm 실행에 필요한 lib/node_modules/npm 구조 전체 보존
     if component_name == "node":
-        entries = [e for e in td_path.iterdir() if e.is_dir()]
-        src_dir = entries[0] if len(entries) == 1 else td_path
-        for item in src_dir.iterdir():
-            dest_item = target_dest / item.name
-            if dest_item.exists():
-                if dest_item.is_dir():
-                    shutil.rmtree(dest_item, ignore_errors=True)
-                else:
-                    dest_item.unlink()
-            shutil.move(str(item), str(dest_item))
-        if sys.platform != "win32":
-            for b in ("node", "npm", "npx"):
-                bp = target_dest / "bin" / b
-                if bp.exists():
-                    bp.chmod(0o755)
-                    strip_macos_quarantine(str(bp))
+        staging = _stage_copy(_single_root(td_path, "node"), target_dest)
+        _chmod_node_bins(staging)
+        _swap_dir(staging, target_dest)
         return target_dest
 
     # 2. bgutil 서버: 소스 트리 전개 + .version 기록
     if component_name in ("bgutil", "bgutil-ytdlp-pot-provider"):
-        entries = [e for e in td_path.iterdir() if e.is_dir()]
-        src_dir = entries[0] if len(entries) == 1 else td_path
-        for item in src_dir.iterdir():
-            dest_item = target_dest / item.name
-            if dest_item.exists():
-                if dest_item.is_dir():
-                    shutil.rmtree(dest_item, ignore_errors=True)
-                else:
-                    dest_item.unlink()
-            shutil.move(str(item), str(dest_item))
+        staging = _stage_copy(_single_root(td_path, component_name), target_dest)
+        _swap_dir(staging, target_dest)
         return target_dest
 
     # 3. ffmpeg: ffmpeg/ffprobe 바이너리 색출 및 배치
