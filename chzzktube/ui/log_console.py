@@ -51,6 +51,7 @@ from chzzktube.ui.theme import (
 from chzzktube.core.log_event import (  # noqa: E402
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
+    LogEvent,
 )
 
 # ══════════════════════════════════════════════════════════════════════
@@ -1098,7 +1099,27 @@ def _status_field(line):
 
 
 def _log_line_segments(line):
-    """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지)."""
+    """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지).
+
+    [v3.13.0] status 문자열 대신 **발행 플래그**로 색을 정한다.
+    종전엔 여기서 `status == "FAIL"` / `in ("WARN","ABORT")`를 파싱했는데,
+    그건 이미 **완성된 출력 문자열**에서 판정을 되읽는 것이라 §12-48이
+    금지한 패턴이다(표기가 바뀌면 색이 조용히 틀어진다).
+
+    [왜 지금 바꾸나] is_error/판정 플래그가 이벤트를 타고 뷰까지 오는데,
+    여기서 그 정보를 버리고 문자열을 다시 읽고 있었다. 이벤트가 곧 진실이다.
+    """
+    # LogEvent가 살아 있는 경로(직접 호출)는 플래그를 읽는다.
+    if isinstance(line, LogEvent):
+        if line.is_error or getattr(line, "blocking", False):
+            return [(line, LOG_COLOR_ERROR)]
+        if getattr(line, "degraded", False) or getattr(line, "rebuild", False):
+            return [(line, LOG_COLOR_WARN)]
+        return [(line, LOG_COLOR_VALUE)]
+
+    # [문자열 경로 — 임시] 이미 포맷이 끝난 문자열이 들어오면 플래그가
+    # 사라져 있으므로 최후 수단으로 status 필드를 읽는다. 이벤트를 끝까지
+    # 전달하도록 배선을 바꾸면 이 블록도 함께 사라진다.
     status = _status_field(line)
     if status == "FAIL":
         return [(line, LOG_COLOR_ERROR)]

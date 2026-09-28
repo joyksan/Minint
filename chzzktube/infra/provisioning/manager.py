@@ -14,7 +14,7 @@
 from pathlib import Path
 
 from chzzktube.core import config, raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, visibility_of
 from chzzktube.infra.provisioning.committer import Committer
 from chzzktube.infra.provisioning.executor import Executor, ProvisionResult
 from chzzktube.infra.provisioning.planner import Planner, ProvisionPlan
@@ -93,7 +93,8 @@ class ProvisioningManager:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN", "SKIP"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,

@@ -1830,6 +1830,7 @@ from chzzktube.ui.theme import (
 from chzzktube.core.log_event import (  # noqa: E402
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
+    LogEvent,
 )
 
 # ══════════════════════════════════════════════════════════════════════
@@ -2877,7 +2878,27 @@ def _status_field(line):
 
 
 def _log_line_segments(line):
-    """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지)."""
+    """컬럼 로그 라인의 색상 — 전면 화이트 롤백 (에러/경고만 유지).
+
+    [v3.13.0] status 문자열 대신 **발행 플래그**로 색을 정한다.
+    종전엔 여기서 `status == "FAIL"` / `in ("WARN","ABORT")`를 파싱했는데,
+    그건 이미 **완성된 출력 문자열**에서 판정을 되읽는 것이라 §12-48이
+    금지한 패턴이다(표기가 바뀌면 색이 조용히 틀어진다).
+
+    [왜 지금 바꾸나] is_error/판정 플래그가 이벤트를 타고 뷰까지 오는데,
+    여기서 그 정보를 버리고 문자열을 다시 읽고 있었다. 이벤트가 곧 진실이다.
+    """
+    # LogEvent가 살아 있는 경로(직접 호출)는 플래그를 읽는다.
+    if isinstance(line, LogEvent):
+        if line.is_error or getattr(line, "blocking", False):
+            return [(line, LOG_COLOR_ERROR)]
+        if getattr(line, "degraded", False) or getattr(line, "rebuild", False):
+            return [(line, LOG_COLOR_WARN)]
+        return [(line, LOG_COLOR_VALUE)]
+
+    # [문자열 경로 — 임시] 이미 포맷이 끝난 문자열이 들어오면 플래그가
+    # 사라져 있으므로 최후 수단으로 status 필드를 읽는다. 이벤트를 끝까지
+    # 전달하도록 배선을 바꾸면 이 블록도 함께 사라진다.
     status = _status_field(line)
     if status == "FAIL":
         return [(line, LOG_COLOR_ERROR)]
@@ -4333,13 +4354,20 @@ class MainWindow(QMainWindow):
 
         self._startup_coord.report_upgrade(True, "")  # 즉시 upgrade_done = True
 
-        # POT prewarm은 deps가 정상일 때 **무조건** 시작한다.
+        # POT prewarm은 **무조건** 시작한다 — deps 판정과 무관.
         #
-        # [회귀 수리 v3.12.7] pot_status == "OK" 조건을 넣었다가 게이트가
-        # 닫혀 버렸다. bgutil 빌드가 없는 상태("WARN: build needed")면
-        # prewarm을 건너뛰는데, prewarm이 바로 그 빌드를 수행하는 경로다 →
-        # 건너뛰면 pot_ready가 영영 False가 되어 READY가 발산하지 않는다.
-        # 게이트를 여는 유일한 경로가 prewarm이므로 조건 분기 자체가 모순이다.
+        # [v3.13.0 정정 — 주석이 거짓말을 하고 있었다]
+        #   위 주석은 "pot_status == 'OK' 조건을 넣었다가 게이트가 닫혀
+        #   버렸다"고 적어 prewarm을 deps 신호로 게이팅해야 한다는 인상을
+        #   줬다. 그러나 코드는(1284행) 조건이 없다 — deps가 FAIL이어도 켠다.
+        #   그리고 그게 맞다. prewarm이 바로 bgutil 빌드를 수행하는 경로라,
+        #   여기서 막으면 빌드가 영영 실행되지 않는다.
+        #
+        # [v3.13.0 변경] 이제 deps_failed에 'rebuild'가 올라간다(빌드 없음).
+        #   그래도 prewarm은 그대로 켜진다 — deps 게이트는 **입력 잠금**을
+        #   다루고, 빌드는 prewarm이 별도로 수행한다. 둘은 목적이 다르다.
+        #   아래 report_deps(False)는 "지금 입력 못 쓴다"(빌드 중)이 되어
+        #   맞고, prewarm 완료 → pot_ready → READY로 풀리는 흐름이 정직하다.
         if not self._pot_prewarm_started:
             self._pot_prewarm_started = True
             self._pot_manager.ensure_ready("prewarm")
@@ -10898,7 +10926,12 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
     """
     from chzzktube.infra.node_provider import node_exe
     try:
-        exe = node_exe()
+        # [v3.13.0 수정] probe_version=False — 이 함수의 docstring이 말하는
+        #   "node_ok()의 subprocess 기동(수백ms)을 피한다"가 실제로 지켜져야
+        #   한다. 기본값(True)으로 불렀다면 `node --version`이 돌아가고,
+        #   check_deps()는 기동 게이트에서 L0(subprocess 0회) 계약을 깬다.
+        #   버전은 manifest가 SSOT라 여기선 필요 없다.
+        exe = node_exe(probe_version=False)
         if not exe:
             if log_func:
                 try:
@@ -11875,7 +11908,7 @@ def _check_deps_uncached(log_func=None):
     label = "ytdlp"
     status, msg = _check_binary("ytdlp")
     if status == "OK":
-        results.append((label, "OK", msg))
+        results.append((label, "OK", msg, "ok"))
     else:
         # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
         from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
@@ -11885,16 +11918,16 @@ def _check_deps_uncached(log_func=None):
             if ver_tuple:
                 ver = ".".join(map(str, ver_tuple))
                 log_f12_cli(f"{exe} --version", ver)
-                results.append((label, "OK", f"{ver} at {exe}"))
+                results.append((label, "OK", f"{ver} at {exe}", "ok"))
             else:
                 log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
-                results.append((label, _missing_status(), "not installed"))
+                results.append((label, _missing_status(), "not installed", "block"))
         else:
             log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
-            results.append((label, _missing_status(), "not installed"))
+            results.append((label, _missing_status(), "not installed", "block"))
 
     def _resolve_component(label, resolve, version_of, probe):
-        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg) 를 반환한다.
+        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
 
         세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
           1. resolver가 준 경로의 실존 확인
@@ -11902,27 +11935,28 @@ def _check_deps_uncached(log_func=None):
           3. manifest에 버전이 없을 때만 probe()로 실제 버전 확보
 
         [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
-        [status] 미설치 시 _missing_status() — 첫 실행이면 FETCH, 아니면 FAIL.
+        [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
+        실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
         """
         try:
             path = resolve()
         except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
             log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
-            return _missing_status(), "not installed"
+            return _missing_status(), "not installed", "block"
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
-            return _missing_status(), "not installed"
+            return _missing_status(), "not installed", "block"
 
         rec = manifest.components.get(label)
         if rec and rec.version:
-            return "OK", f"{version_of(rec.version)} at {path}"
+            return "OK", f"{version_of(rec.version)} at {path}", "ok"
 
         # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
         log_f12_net(f"[{label}] manifest version missing -> probe binary")
         ver = probe(path)
         if not ver:
-            return _missing_status(), "not installed"
-        return "OK", f"{ver} at {path}"
+            return _missing_status(), "not installed", "block"
+        return "OK", f"{ver} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from chzzktube.infra.components import ffmpeg_exe
@@ -11949,36 +11983,46 @@ def _check_deps_uncached(log_func=None):
     ))
 
     # 4. bgutil 소스코드 무결성 검증 (네트워크 완전 차단 - 로컬 파일 확인만)
+    #
+    # [v3.13.0] 판정 결과를 4-튜플 끝에 붙인다 — (label, status, msg, verdict).
+    # verdict는 소비자가 status 문자열을 파싱하지 않도록 하는 **발행자의 사실**:
+    #   "ok"      준비 완료
+    #   "rebuild" 설치돼 있으나 재구성 필요(빌드 산출물 없음/스테일)
+    #   "block"   게이트를 막는 결함(미설치)
+    # 종전엔 ("bgutil","WARN","build needed")만 주고 소비자가
+    # `status in ("OK","SKIP","WARN")`로 통과시켰다 — 그래서 F12에
+    # "build needed" 다음 줄에 "Environment ready"가 찍혔다.
     try:
         from chzzktube.infra.pot_server import built_server_js
         from chzzktube.infra.node_provider import node_exe
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing"))
+            results.append(("bgutil", _missing_status(), "node missing", "block"))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}"))
+                results.append(("bgutil", "OK", f"built at {js}", "ok"))
             else:
-                results.append(("bgutil", "WARN", "build needed"))
+                # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
+                results.append(("bgutil", "WARN", "build needed", "rebuild"))
     except Exception:
-        results.append(("bgutil", "WARN", "check error"))
+        results.append(("bgutil", "WARN", "check error", "rebuild"))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running"))
+            results.append(("pot", "OK", "running", "ok"))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby"))
+                results.append(("pot", "SKIP", "standby", "ok"))
             else:
-                results.append(("pot", "SKIP", reason or "not ready"))
+                results.append(("pot", "SKIP", reason or "not ready", "rebuild"))
     except Exception:
-        results.append(("pot", "SKIP", "unknown"))
+        results.append(("pot", "SKIP", "unknown", "rebuild"))
 
     return results
 
@@ -13179,7 +13223,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component, _log_bar
+from chzzktube.core.log_emitter import emit_component, visibility_of, _log_bar
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
@@ -13347,7 +13391,8 @@ class Executor:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,
@@ -13603,7 +13648,7 @@ class Executor:
 from pathlib import Path
 
 from chzzktube.core import config, raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, visibility_of
 from chzzktube.infra.provisioning.committer import Committer
 from chzzktube.infra.provisioning.executor import Executor, ProvisionResult
 from chzzktube.infra.provisioning.planner import Planner, ProvisionPlan
@@ -13682,7 +13727,8 @@ class ProvisioningManager:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN", "SKIP"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,
@@ -13864,7 +13910,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import config, raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, visibility_of
 from chzzktube.core.raw_log import log_f12_net
 from chzzktube.infra.provisioning.manifest import ProvisionManifest
 from chzzktube.infra.provisioning.resolver import (
@@ -13920,7 +13966,8 @@ class Planner:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,
@@ -16515,6 +16562,30 @@ def _blank_header(line: str) -> str:
             + line[TUI_HEADER_CHARS:])
 
 
+def visibility_of(event):
+    """이벤트가 TUI에 보여야 하는가 — **판정 로직의 단일 진실**.
+
+    [왜 세우나 — 실측 2026-09-28]
+    같은 식이 executor/manager/planner/update_worker 4곳에 복제돼 있었다:
+        status in ("OK","DONE","FAIL","READY","WARN","SKIP")
+    태그가 늘어날 때마다 4곳을 함께 고쳐야 했고, 실제로 한 곳이 다른 곳과
+    어긋나 TUI 게이지가 굳는 버그가 났다(CHANGELOG: "OK/DONE 마감 이벤트 차단").
+
+    [원칙] status 문자열 집합이 아니라 **발행 플래그**로 판정한다. 그래야
+    표기용 태그가 판정식을 겸하는 일이 구조적으로 불가능해진다.
+    """
+    if getattr(event, "is_status", False):
+        return True
+    if getattr(event, "is_progress", False):
+        return True
+    if getattr(event, "is_error", False):
+        return True
+    # 판정 플래그가 하나라도 있으면 그 사실은 사용자가 알아야 한다.
+    return any(
+        getattr(event, f, False) for f in ("ready", "degraded", "rebuild")
+    )
+
+
 def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):
     """단순 이벤트 1건."""
     from chzzktube.core.log_event import LogEvent  # lazy import
@@ -16555,17 +16626,23 @@ def emit_progress(stage, status, scope="-", msg="", speed="", pct=None,
 
 
 def emit_component(stage, status, scope, msg="", is_status=False, is_error=False,
-                   component_id=None, is_progress=False):
+                   component_id=None, is_progress=False,
+                   blocking=False, ready=False, degraded=False, rebuild=False):
     """컴포넌트/워커 결과 — DEPS / POT / READY 등.
 
     component_id/is_progress는 갱신형 진행 로그(§3.7-5)의 필수 페이로드다.
     브리지(TUI/F12)가 이 두 필드로 동일 라인 제자리 덮어쓰기를 수행한다.
+
+    [v3.13.0] blocking/ready/degraded/rebuild는 **판정 플래그**다. 발행자가
+    안다는 사실을 그대로 실어 소비자에게 보낸다 — 소비자가 `status` 문자열을
+    파싱해 게이트를 열거나 "준비됐다"고 말하지 않게 하는 것이 목적이다.
     """
     from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         is_status=is_status, is_error=is_error,
         component_id=component_id, is_progress=is_progress,
+        blocking=blocking, ready=ready, degraded=degraded, rebuild=rebuild,
     )
 
 
@@ -16975,6 +17052,37 @@ class LogEvent:
     #   반대로 `RUN → WARN → FAIL`(CHZ 종료 라이브)은 **라이프사이클 3단계**로
     #   서로 다른 사건이다. True를 주지 않는다 — 헤더가 모두 살아야 읽힌다.
     is_continuation: bool = False
+
+    # ── [v3.13.0] 판정 플래그 — 소비자는 status 문자열을 파싱하지 않는다 ──
+    #
+    # [왜 추가했나 — 실측 2026-09-28]
+    #   종속성 판정이 `status in ("OK","SKIP","WARN")` 같은 **문자열 비교**로
+    #   이뤄지고 있었다. 그래서 F12에 두 줄이 연달아 찍혔다:
+    #       build needed          ← 실제로는 빌드 없음
+    #       Environment ready     ← WARN을 성공으로 세고 출발
+    #   표기(TUI 컬럼 태그)가 판정식이 되어버린 것이다 — §12-48이 금지한
+    #   패턴의 확장이다. v3.13.0이 오류 분류는 ErrorCode로 근본 해결했지만,
+    #   의존성 판정은 그 이전 설계가 그대로 남아 있었다.
+    #
+    # [계약] 이 플래그들은 **발행자가 아는 사실**이다. 소비자는 읽기만 한다.
+    #   is_error가 "표시 색을 정한다"의 성격인 것과 같다 — 게이트를 열지,
+    #   준비됐다고 말하지를 정하는 것은 발행자만 안다.
+    #
+    # [blocking] 입력을 막는가. True면 READY 게이트가 닫힌다.
+    #   "곧 수급한다"는 준비가 아니다. 종전 `status in ("FAIL","FETCH")`
+    #   문자열 비교가 이 한 비트로 대체된다.
+    blocking: bool = False
+    # [ready] 환경이 준비됐는가. TUI/F12의 "Environment ready"는 이
+    #   플래그 하나에서만 나온다. 종전은 WARN까지 통과시켜 "build needed"
+    #   인데도 ready가 났다.
+    ready: bool = False
+    # [degraded] 동작은 하지만 품질/성능이 낮다. 준비 완료와 실패 사이 —
+    #   게이트는 열어두되 문구를 정직하게 한다.
+    degraded: bool = False
+    # [rebuild] 이미 설치돼 있으나 **재구성이 필요하다**(빌드 산출물 없음,
+    #   버전 stale 등). "닫힌 게 아니라 되살릴 대상"이라는 사실을
+    #   소비자에게 알린다 — 종전엔 WARN 문자열로 뭉뚱그렸다.
+    rebuild: bool = False
 
 
 def safe_log_msg(obj) -> str:
@@ -19027,7 +19135,11 @@ import traceback
 from PySide6.QtCore import QThread, Signal
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component, emit_error_standard
+from chzzktube.core.log_emitter import (
+    emit_component,
+    emit_error_standard,
+    visibility_of,
+)
 from chzzktube.core.log_event import LogEvent
 from chzzktube.infra import updater
 
@@ -19084,10 +19196,24 @@ class UpdateWorker(QThread):
                 to_tui=False,
             )
         ))
-        # [게이트 판정] FETCH도 차단 사유다. 첫 실행에 의존성이 없는 것은
-        # "곧 수급한다"는 뜻이지 "준비됐다"는 뜻이 아니다 — 입력 잠금을 유지한다.
-        # 표기만 흰색 중립이고, 게이트 동작은 FAIL과 동일하다.
-        all_ok = all(status in ("OK", "SKIP", "WARN") for _, status, _ in results)
+        # [v3.13.0] 게이트 판정을 status 문자열 대신 **발행자의 verdict**로 한다.
+        #
+        # [왜 바꾼가 — 실측 2026-09-28]
+        #   종전: `all(status in ("OK","SKIP","WARN"))` — WARN까지 통과시켰다.
+        #   그래서 F12에 이 두 줄이 연달아 찍혔다:
+        #       build needed        ← 실제로는 빌드 없음
+        #       Environment ready   ← 통과시켜 출발
+        #   "빌드가 없는데 환경이 준비됐다"는 **거짓말**이고, 표기(TUI 컬럼
+        #   태그)가 판정식이 된 전형이다(§12-48 위반의 확장).
+        #
+        #   이제 check_deps()가 각 항목에 verdict("ok"/"rebuild"/"block")를
+        #   실어 준다. 판정 테이블은 updater._VERDICT_* 한 곳에만 있다.
+        verdicts = {label: verdict for label, _, _, verdict in results}
+        blocking = [lb for lb, v in verdicts.items() if v == "block"]
+        rebuild = [lb for lb, v in verdicts.items() if v == "rebuild"]
+        # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
+        # prewarm(실제 빌드 담당 경로)으로 넘긴다.
+        all_ok = not blocking and not rebuild
         first_run = updater._first_run_cached()
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         # 첫 실행: 무엇을 준비 중인지 1줄로 선언하고, 검사 결과는 띄우지 않는다.
@@ -19103,8 +19229,18 @@ class UpdateWorker(QThread):
                 to_tui=True,
             )
         else:
-            for label, status, ver in results:
-                raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
+            for label, status, ver, verdict in results:
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", status, scope_map.get(label, label), ver,
+                        # [v3.13.0] 판정을 이벤트로 실어 보낸다 — 소비자가
+                        # status 문자열을 파싱하지 않게 하는 것이 목적.
+                        blocking=(verdict == "block"),
+                        rebuild=(verdict == "rebuild"),
+                    ),
+                    to_tui=False,
+                )
 
         if all_ok:
             # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
@@ -19116,7 +19252,7 @@ class UpdateWorker(QThread):
             # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
             # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
-            for label, _, ver in results:
+            for label, _, ver, verdict in results:
                 v = str(ver).strip()
                 # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
                 clean_ver = v.split(" at ")[0].strip()
@@ -19132,7 +19268,13 @@ class UpdateWorker(QThread):
                 elif label == "node":
                     summary_parts.append(f"node {clean_ver.split('.')[0] if '.' in clean_ver else clean_ver}")
                 elif label in ("pot", "bgutil"):
-                    summary_parts.append("pot active")
+                    # [v3.13.0 수정] "pot active"를 라벨로 하드코딩하지 않는다.
+                    # 종전엔 label만 보고 무조건 "active"를 붙여서
+                    # "build needed"(빌드 없음)인데도 "pot active"가 찍혔다.
+                    # 이제 **verdict**가 말한다.
+                    summary_parts.append(
+                        "pot active" if verdict == "ok" else f"pot {verdict}"
+                    )
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
             # TUI — 준비 완료만 알린다 (버전 요약 없음)
@@ -19157,9 +19299,15 @@ class UpdateWorker(QThread):
         # 물으므로 네트워크 왕복이 사용자 대기를 늘릴 이유가 없다.
         # [게이트] FETCH도 deps_failed로 올려 입력 잠금을 유지한다.
         # 첫 실행이라 "실패"가 아니지만 "준비 안 됨"이므로 막는 게 맞다.
-        self.deps_failed.emit(
-            [label for label, status, _ in results if status in ("FAIL", "FETCH")]
-        )
+        # [v3.13.0] 게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
+        #   block(미설치) + rebuild(재구성 필요) 모두 입력을 막는다.
+        #   [왜 rebuild도 막는가] "곧 수급한다"는 준비가 아니다. 종전엔
+        #   WARN을 통과시켜 "build needed"인데도 "Environment ready"를
+        #   찍고 입력을 풀었다. 결함을 용인하는 설계였다.
+        #   prewarm(=실제 빌드 담당 경로)이 deps_ok를 본 뒤 켜지므로,
+        #   여기서 막아도 빌드는 진행된다 — 그저 "준비됐다"고 속이지 않는다.
+        gate_failures = list(dict.fromkeys(blocking + rebuild))
+        self.deps_failed.emit(gate_failures)
         self.check_done.emit([])
 
         if self.check_updates:
@@ -19195,13 +19343,12 @@ class UpdateWorker(QThread):
         component_id = getattr(event, "component_id", component_id)
         is_progress = bool(getattr(event, "is_progress", is_progress))
 
-        # [게이트 개방] OK와 DONE 상태를 버리지 않고 TUI로 반드시 통과
-        show = bool(
-            event.is_status
-            or event.is_error
-            or is_progress
-            or event.status in ("OK", "DONE", "FAIL", "WARN", "ABORT")
-        )
+        # [v3.13.0] OK/DONE 문자열 집합 대신 공통 판정 함수.
+        # [왜였나] 종전 `status in ("OK","DONE","FAIL","WARN","ABORT")`가
+        # executor/manager/planner와 **각자 다른 집합**으로 복제돼 있었고,
+        # 한 곳이 다른 곳과 어긋나 TUI 게이지가 굳는 버그가 났다
+        # (CHANGELOG: "OK/DONE 마감 이벤트 차단"). 판정 로직은 한 곳에만 둔다.
+        show = visibility_of(event)
         self._tick(event)
         raw_log.raw(
             "deps", event, to_tui=show,

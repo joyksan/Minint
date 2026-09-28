@@ -15,7 +15,11 @@ import traceback
 from PySide6.QtCore import QThread, Signal
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component, emit_error_standard
+from chzzktube.core.log_emitter import (
+    emit_component,
+    emit_error_standard,
+    visibility_of,
+)
 from chzzktube.core.log_event import LogEvent
 from chzzktube.infra import updater
 
@@ -72,10 +76,24 @@ class UpdateWorker(QThread):
                 to_tui=False,
             )
         ))
-        # [게이트 판정] FETCH도 차단 사유다. 첫 실행에 의존성이 없는 것은
-        # "곧 수급한다"는 뜻이지 "준비됐다"는 뜻이 아니다 — 입력 잠금을 유지한다.
-        # 표기만 흰색 중립이고, 게이트 동작은 FAIL과 동일하다.
-        all_ok = all(status in ("OK", "SKIP", "WARN") for _, status, _ in results)
+        # [v3.13.0] 게이트 판정을 status 문자열 대신 **발행자의 verdict**로 한다.
+        #
+        # [왜 바꾼가 — 실측 2026-09-28]
+        #   종전: `all(status in ("OK","SKIP","WARN"))` — WARN까지 통과시켰다.
+        #   그래서 F12에 이 두 줄이 연달아 찍혔다:
+        #       build needed        ← 실제로는 빌드 없음
+        #       Environment ready   ← 통과시켜 출발
+        #   "빌드가 없는데 환경이 준비됐다"는 **거짓말**이고, 표기(TUI 컬럼
+        #   태그)가 판정식이 된 전형이다(§12-48 위반의 확장).
+        #
+        #   이제 check_deps()가 각 항목에 verdict("ok"/"rebuild"/"block")를
+        #   실어 준다. 판정 테이블은 updater._VERDICT_* 한 곳에만 있다.
+        verdicts = {label: verdict for label, _, _, verdict in results}
+        blocking = [lb for lb, v in verdicts.items() if v == "block"]
+        rebuild = [lb for lb, v in verdicts.items() if v == "rebuild"]
+        # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
+        # prewarm(실제 빌드 담당 경로)으로 넘긴다.
+        all_ok = not blocking and not rebuild
         first_run = updater._first_run_cached()
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         # 첫 실행: 무엇을 준비 중인지 1줄로 선언하고, 검사 결과는 띄우지 않는다.
@@ -91,8 +109,18 @@ class UpdateWorker(QThread):
                 to_tui=True,
             )
         else:
-            for label, status, ver in results:
-                raw_log.raw("deps", emit_component("DEPS", status, scope_map.get(label, label), ver), to_tui=False)
+            for label, status, ver, verdict in results:
+                raw_log.raw(
+                    "deps",
+                    emit_component(
+                        "DEPS", status, scope_map.get(label, label), ver,
+                        # [v3.13.0] 판정을 이벤트로 실어 보낸다 — 소비자가
+                        # status 문자열을 파싱하지 않게 하는 것이 목적.
+                        blocking=(verdict == "block"),
+                        rebuild=(verdict == "rebuild"),
+                    ),
+                    to_tui=False,
+                )
 
         if all_ok:
             # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
@@ -104,7 +132,7 @@ class UpdateWorker(QThread):
             # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
             # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
-            for label, _, ver in results:
+            for label, _, ver, verdict in results:
                 v = str(ver).strip()
                 # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
                 clean_ver = v.split(" at ")[0].strip()
@@ -120,7 +148,13 @@ class UpdateWorker(QThread):
                 elif label == "node":
                     summary_parts.append(f"node {clean_ver.split('.')[0] if '.' in clean_ver else clean_ver}")
                 elif label in ("pot", "bgutil"):
-                    summary_parts.append("pot active")
+                    # [v3.13.0 수정] "pot active"를 라벨로 하드코딩하지 않는다.
+                    # 종전엔 label만 보고 무조건 "active"를 붙여서
+                    # "build needed"(빌드 없음)인데도 "pot active"가 찍혔다.
+                    # 이제 **verdict**가 말한다.
+                    summary_parts.append(
+                        "pot active" if verdict == "ok" else f"pot {verdict}"
+                    )
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
             # TUI — 준비 완료만 알린다 (버전 요약 없음)
@@ -145,9 +179,15 @@ class UpdateWorker(QThread):
         # 물으므로 네트워크 왕복이 사용자 대기를 늘릴 이유가 없다.
         # [게이트] FETCH도 deps_failed로 올려 입력 잠금을 유지한다.
         # 첫 실행이라 "실패"가 아니지만 "준비 안 됨"이므로 막는 게 맞다.
-        self.deps_failed.emit(
-            [label for label, status, _ in results if status in ("FAIL", "FETCH")]
-        )
+        # [v3.13.0] 게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
+        #   block(미설치) + rebuild(재구성 필요) 모두 입력을 막는다.
+        #   [왜 rebuild도 막는가] "곧 수급한다"는 준비가 아니다. 종전엔
+        #   WARN을 통과시켜 "build needed"인데도 "Environment ready"를
+        #   찍고 입력을 풀었다. 결함을 용인하는 설계였다.
+        #   prewarm(=실제 빌드 담당 경로)이 deps_ok를 본 뒤 켜지므로,
+        #   여기서 막아도 빌드는 진행된다 — 그저 "준비됐다"고 속이지 않는다.
+        gate_failures = list(dict.fromkeys(blocking + rebuild))
+        self.deps_failed.emit(gate_failures)
         self.check_done.emit([])
 
         if self.check_updates:
@@ -183,13 +223,12 @@ class UpdateWorker(QThread):
         component_id = getattr(event, "component_id", component_id)
         is_progress = bool(getattr(event, "is_progress", is_progress))
 
-        # [게이트 개방] OK와 DONE 상태를 버리지 않고 TUI로 반드시 통과
-        show = bool(
-            event.is_status
-            or event.is_error
-            or is_progress
-            or event.status in ("OK", "DONE", "FAIL", "WARN", "ABORT")
-        )
+        # [v3.13.0] OK/DONE 문자열 집합 대신 공통 판정 함수.
+        # [왜였나] 종전 `status in ("OK","DONE","FAIL","WARN","ABORT")`가
+        # executor/manager/planner와 **각자 다른 집합**으로 복제돼 있었고,
+        # 한 곳이 다른 곳과 어긋나 TUI 게이지가 굳는 버그가 났다
+        # (CHANGELOG: "OK/DONE 마감 이벤트 차단"). 판정 로직은 한 곳에만 둔다.
+        show = visibility_of(event)
         self._tick(event)
         raw_log.raw(
             "deps", event, to_tui=show,

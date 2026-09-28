@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import raw_log
-from chzzktube.core.log_emitter import emit_component, _log_bar
+from chzzktube.core.log_emitter import emit_component, visibility_of, _log_bar
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
@@ -179,7 +179,8 @@ class Executor:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,

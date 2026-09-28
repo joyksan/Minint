@@ -404,6 +404,30 @@ def _blank_header(line: str) -> str:
             + line[TUI_HEADER_CHARS:])
 
 
+def visibility_of(event):
+    """이벤트가 TUI에 보여야 하는가 — **판정 로직의 단일 진실**.
+
+    [왜 세우나 — 실측 2026-09-28]
+    같은 식이 executor/manager/planner/update_worker 4곳에 복제돼 있었다:
+        status in ("OK","DONE","FAIL","READY","WARN","SKIP")
+    태그가 늘어날 때마다 4곳을 함께 고쳐야 했고, 실제로 한 곳이 다른 곳과
+    어긋나 TUI 게이지가 굳는 버그가 났다(CHANGELOG: "OK/DONE 마감 이벤트 차단").
+
+    [원칙] status 문자열 집합이 아니라 **발행 플래그**로 판정한다. 그래야
+    표기용 태그가 판정식을 겸하는 일이 구조적으로 불가능해진다.
+    """
+    if getattr(event, "is_status", False):
+        return True
+    if getattr(event, "is_progress", False):
+        return True
+    if getattr(event, "is_error", False):
+        return True
+    # 판정 플래그가 하나라도 있으면 그 사실은 사용자가 알아야 한다.
+    return any(
+        getattr(event, f, False) for f in ("ready", "degraded", "rebuild")
+    )
+
+
 def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):
     """단순 이벤트 1건."""
     from chzzktube.core.log_event import LogEvent  # lazy import
@@ -444,17 +468,23 @@ def emit_progress(stage, status, scope="-", msg="", speed="", pct=None,
 
 
 def emit_component(stage, status, scope, msg="", is_status=False, is_error=False,
-                   component_id=None, is_progress=False):
+                   component_id=None, is_progress=False,
+                   blocking=False, ready=False, degraded=False, rebuild=False):
     """컴포넌트/워커 결과 — DEPS / POT / READY 등.
 
     component_id/is_progress는 갱신형 진행 로그(§3.7-5)의 필수 페이로드다.
     브리지(TUI/F12)가 이 두 필드로 동일 라인 제자리 덮어쓰기를 수행한다.
+
+    [v3.13.0] blocking/ready/degraded/rebuild는 **판정 플래그**다. 발행자가
+    안다는 사실을 그대로 실어 소비자에게 보낸다 — 소비자가 `status` 문자열을
+    파싱해 게이트를 열거나 "준비됐다"고 말하지 않게 하는 것이 목적이다.
     """
     from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         is_status=is_status, is_error=is_error,
         component_id=component_id, is_progress=is_progress,
+        blocking=blocking, ready=ready, degraded=degraded, rebuild=rebuild,
     )
 
 

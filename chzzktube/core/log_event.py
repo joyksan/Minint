@@ -79,6 +79,37 @@ class LogEvent:
     #   서로 다른 사건이다. True를 주지 않는다 — 헤더가 모두 살아야 읽힌다.
     is_continuation: bool = False
 
+    # ── [v3.13.0] 판정 플래그 — 소비자는 status 문자열을 파싱하지 않는다 ──
+    #
+    # [왜 추가했나 — 실측 2026-09-28]
+    #   종속성 판정이 `status in ("OK","SKIP","WARN")` 같은 **문자열 비교**로
+    #   이뤄지고 있었다. 그래서 F12에 두 줄이 연달아 찍혔다:
+    #       build needed          ← 실제로는 빌드 없음
+    #       Environment ready     ← WARN을 성공으로 세고 출발
+    #   표기(TUI 컬럼 태그)가 판정식이 되어버린 것이다 — §12-48이 금지한
+    #   패턴의 확장이다. v3.13.0이 오류 분류는 ErrorCode로 근본 해결했지만,
+    #   의존성 판정은 그 이전 설계가 그대로 남아 있었다.
+    #
+    # [계약] 이 플래그들은 **발행자가 아는 사실**이다. 소비자는 읽기만 한다.
+    #   is_error가 "표시 색을 정한다"의 성격인 것과 같다 — 게이트를 열지,
+    #   준비됐다고 말하지를 정하는 것은 발행자만 안다.
+    #
+    # [blocking] 입력을 막는가. True면 READY 게이트가 닫힌다.
+    #   "곧 수급한다"는 준비가 아니다. 종전 `status in ("FAIL","FETCH")`
+    #   문자열 비교가 이 한 비트로 대체된다.
+    blocking: bool = False
+    # [ready] 환경이 준비됐는가. TUI/F12의 "Environment ready"는 이
+    #   플래그 하나에서만 나온다. 종전은 WARN까지 통과시켜 "build needed"
+    #   인데도 ready가 났다.
+    ready: bool = False
+    # [degraded] 동작은 하지만 품질/성능이 낮다. 준비 완료와 실패 사이 —
+    #   게이트는 열어두되 문구를 정직하게 한다.
+    degraded: bool = False
+    # [rebuild] 이미 설치돼 있으나 **재구성이 필요하다**(빌드 산출물 없음,
+    #   버전 stale 등). "닫힌 게 아니라 되살릴 대상"이라는 사실을
+    #   소비자에게 알린다 — 종전엔 WARN 문자열로 뭉뚱그렸다.
+    rebuild: bool = False
+
 
 def safe_log_msg(obj) -> str:
     """LogEvent 또는 임의 객체에서 안전하게 문자열 메시지 추출.

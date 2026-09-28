@@ -50,7 +50,7 @@ class TestFetchLabel:
 
     def test_first_run_missing_is_fetch(self, monkeypatch, tmp_path):
         _fresh(monkeypatch, tmp_path, first_run=True)
-        status = {lbl: st for lbl, st, _ in updater.check_deps()}
+        status = {lbl: st for lbl, st, _, _ in updater.check_deps()}
         for comp in ("ytdlp", "ffmpeg", "node"):
             assert status[comp] == "FETCH", (
                 f"첫 실행 {comp}는 FETCH여야 한다 (실제: {status[comp]})"
@@ -59,7 +59,7 @@ class TestFetchLabel:
     def test_not_first_run_missing_is_fail(self, monkeypatch, tmp_path):
         """[핵심] 장애를 중립화하면 안 된다 — not first run은 FAIL 유지."""
         _fresh(monkeypatch, tmp_path, first_run=False)
-        status = {lbl: st for lbl, st, _ in updater.check_deps()}
+        status = {lbl: st for lbl, st, _, _ in updater.check_deps()}
         for comp in ("ytdlp", "ffmpeg", "node"):
             assert status[comp] == "FAIL", (
                 f"수급 실패를 FETCH로 덮었다: {comp}={status[comp]}"
@@ -68,7 +68,7 @@ class TestFetchLabel:
     def test_fetch_msg_is_blank(self, monkeypatch, tmp_path):
         """FETCH의 msg는 공백 — 컬럼만으로 의미 전달 (HANDOVER 미니멀)."""
         _fresh(monkeypatch, tmp_path, first_run=True)
-        msg = {lbl: m for lbl, _, m in updater.check_deps()}
+        msg = {lbl: m for lbl, _, m, _ in updater.check_deps()}
         assert msg["ytdlp"] == "not installed", "fallback 사유는 유지된다"
 
     def test_five_labels_always_present(self, monkeypatch, tmp_path):
@@ -117,16 +117,47 @@ class TestFirstRunProgressBar:
     """
 
     def test_first_run_emits_no_component_lines(self):
-        """첫 실행엔 컴포넌트 검사 라인을 발행하지 않는다 (헤더 1줄만)."""
+        """첫 실행엔 컴포넌트 검사 라인을 발행하지 않는다 (헤더 1줄만).
+
+        [v3.13.0] 종전엔 소스 문자열 `"else:\n    for label, status, ver in
+        results:"`를 검사했다. 튜플이 3→4로 바뀌자 깨졌고, 사실 이 검사는
+        **구현의 들여쓰기**를 계약으로 묶는다 — refactor만으로 깨진다.
+
+        대신 컴포넌트 루프가 `else`(=not first_run) 분기에 **묶여 있는지**를
+        AST로 본다. 분기 밖으로 나가면 first_run에도 검사 라인이 나온다.
+        """
+        import ast
+        import inspect
+        import textwrap
+
         from chzzktube.workers.update_worker import UpdateWorker
 
-        src = __import__("inspect").getsource(UpdateWorker._do_check)
-        # 컴포넌트 루프가 else(=not first_run) 분기에 있어야 한다
-        assert "if first_run:" in src, "first_run 분기가 없다"
-        assert "        else:\n            for label, status, ver in results:" in src, (
+        tree = ast.parse(textwrap.dedent(
+            inspect.getsource(UpdateWorker._do_check)
+        ))
+        func = next(n for n in ast.walk(tree)
+                    if isinstance(n, ast.FunctionDef))
+
+        if_first_run = None
+        for node in ast.walk(func):
+            if (isinstance(node, ast.If)
+                    and "first_run" in ast.dump(node.test)):
+                if_first_run = node
+                break
+        assert if_first_run is not None, "first_run 분기가 없다"
+
+        # else 블록 안에 컴포넌트 발행(for ... in results)이 있어야 한다
+        else_block = if_first_run.orelse
+        assert else_block, (
             "컴포넌트 루프가 not-first-run 분기에 묶여 있지 않다 — "
             "첫 실행에 검사 라인이 그대로 나온다"
         )
+        has_loop = any(
+            isinstance(n, (ast.For, ast.comprehension))
+            for stmt in else_block
+            for n in ast.walk(stmt)
+        )
+        assert has_loop, "else 분기에 컴포넌트 발행 루프가 없다"
 
     def test_first_run_starts_provisioning(self):
         """첫 실행은 _start_first_run_provisioning으로 분기한다."""
@@ -174,12 +205,23 @@ class TestFetchContract:
         )
 
     def test_fetch_is_gate_blocking(self):
-        """게이트는 FETCH도 차단한다 — 표기만 중립, 동작은 FAIL과 동일."""
-        from chzzktube.workers.update_worker import UpdateWorker
+        """게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
 
-        src = __import__("inspect").getsource(UpdateWorker._do_check)
-        assert '("FAIL", "FETCH")' in src, (
-            "deps_failed.emit이 FETCH를 포함하지 않는다 — 첫 실행에 입력이 열린다"
+        [v3.13.0] 종전 테스트는 `_do_check` 소스 안에 문자열 `("FAIL","FETCH")`
+        가 있는지를 검사했다. 소스 문자열 검사는 **구현을 계약으로 굳히는**
+        반대다 — 판정 방식을 고치면(문자열 → verdict) 계약이 깨진 것처럼 보인다.
+
+        이제 계약은 "게이트가 verdict(block/rebuild)로 닫힌다"다.
+        """
+        from chzzktube.workers import update_worker as uw
+
+        src = __import__("inspect").getsource(uw.UpdateWorker._do_check)
+        assert 'status in ("FAIL", "FETCH")' not in src, (
+            "status 문자열 판정으로 되돌아갔다 — 표기가 판정식 됨(§12-48)"
+        )
+        assert "gate_failures" in src, (
+            "verdict 기반 게이트가 없다 — rebuild 결함이 통과되어 "
+            "'build needed'인데 'Environment ready'가 나온다"
         )
 
     def test_first_run_header_emitted(self):

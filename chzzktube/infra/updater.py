@@ -279,7 +279,7 @@ def _check_deps_uncached(log_func=None):
     label = "ytdlp"
     status, msg = _check_binary("ytdlp")
     if status == "OK":
-        results.append((label, "OK", msg))
+        results.append((label, "OK", msg, "ok"))
     else:
         # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
         from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
@@ -289,16 +289,16 @@ def _check_deps_uncached(log_func=None):
             if ver_tuple:
                 ver = ".".join(map(str, ver_tuple))
                 log_f12_cli(f"{exe} --version", ver)
-                results.append((label, "OK", f"{ver} at {exe}"))
+                results.append((label, "OK", f"{ver} at {exe}", "ok"))
             else:
                 log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
-                results.append((label, _missing_status(), "not installed"))
+                results.append((label, _missing_status(), "not installed", "block"))
         else:
             log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
-            results.append((label, _missing_status(), "not installed"))
+            results.append((label, _missing_status(), "not installed", "block"))
 
     def _resolve_component(label, resolve, version_of, probe):
-        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg) 를 반환한다.
+        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
 
         세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
           1. resolver가 준 경로의 실존 확인
@@ -306,27 +306,28 @@ def _check_deps_uncached(log_func=None):
           3. manifest에 버전이 없을 때만 probe()로 실제 버전 확보
 
         [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
-        [status] 미설치 시 _missing_status() — 첫 실행이면 FETCH, 아니면 FAIL.
+        [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
+        실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
         """
         try:
             path = resolve()
         except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
             log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
-            return _missing_status(), "not installed"
+            return _missing_status(), "not installed", "block"
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
-            return _missing_status(), "not installed"
+            return _missing_status(), "not installed", "block"
 
         rec = manifest.components.get(label)
         if rec and rec.version:
-            return "OK", f"{version_of(rec.version)} at {path}"
+            return "OK", f"{version_of(rec.version)} at {path}", "ok"
 
         # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
         log_f12_net(f"[{label}] manifest version missing -> probe binary")
         ver = probe(path)
         if not ver:
-            return _missing_status(), "not installed"
-        return "OK", f"{ver} at {path}"
+            return _missing_status(), "not installed", "block"
+        return "OK", f"{ver} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from chzzktube.infra.components import ffmpeg_exe
@@ -353,36 +354,46 @@ def _check_deps_uncached(log_func=None):
     ))
 
     # 4. bgutil 소스코드 무결성 검증 (네트워크 완전 차단 - 로컬 파일 확인만)
+    #
+    # [v3.13.0] 판정 결과를 4-튜플 끝에 붙인다 — (label, status, msg, verdict).
+    # verdict는 소비자가 status 문자열을 파싱하지 않도록 하는 **발행자의 사실**:
+    #   "ok"      준비 완료
+    #   "rebuild" 설치돼 있으나 재구성 필요(빌드 산출물 없음/스테일)
+    #   "block"   게이트를 막는 결함(미설치)
+    # 종전엔 ("bgutil","WARN","build needed")만 주고 소비자가
+    # `status in ("OK","SKIP","WARN")`로 통과시켰다 — 그래서 F12에
+    # "build needed" 다음 줄에 "Environment ready"가 찍혔다.
     try:
         from chzzktube.infra.pot_server import built_server_js
         from chzzktube.infra.node_provider import node_exe
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing"))
+            results.append(("bgutil", _missing_status(), "node missing", "block"))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}"))
+                results.append(("bgutil", "OK", f"built at {js}", "ok"))
             else:
-                results.append(("bgutil", "WARN", "build needed"))
+                # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
+                results.append(("bgutil", "WARN", "build needed", "rebuild"))
     except Exception:
-        results.append(("bgutil", "WARN", "check error"))
+        results.append(("bgutil", "WARN", "check error", "rebuild"))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running"))
+            results.append(("pot", "OK", "running", "ok"))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby"))
+                results.append(("pot", "SKIP", "standby", "ok"))
             else:
-                results.append(("pot", "SKIP", reason or "not ready"))
+                results.append(("pot", "SKIP", reason or "not ready", "rebuild"))
     except Exception:
-        results.append(("pot", "SKIP", "unknown"))
+        results.append(("pot", "SKIP", "unknown", "rebuild"))
 
     return results
 

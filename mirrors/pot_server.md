@@ -358,7 +358,12 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
     """
     from chzzktube.infra.node_provider import node_exe
     try:
-        exe = node_exe()
+        # [v3.13.0 수정] probe_version=False — 이 함수의 docstring이 말하는
+        #   "node_ok()의 subprocess 기동(수백ms)을 피한다"가 실제로 지켜져야
+        #   한다. 기본값(True)으로 불렀다면 `node --version`이 돌아가고,
+        #   check_deps()는 기동 게이트에서 L0(subprocess 0회) 계약을 깬다.
+        #   버전은 manifest가 SSOT라 여기선 필요 없다.
+        exe = node_exe(probe_version=False)
         if not exe:
             if log_func:
                 try:

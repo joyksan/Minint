@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import config, raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter import emit_component, visibility_of
 from chzzktube.core.raw_log import log_f12_net
 from chzzktube.infra.provisioning.manifest import ProvisionManifest
 from chzzktube.infra.provisioning.resolver import (
@@ -69,7 +69,8 @@ class Planner:
         evt.component_id = component_id
         evt.is_progress = is_progress
         if to_tui is None:
-            to_tui = is_status or is_progress or is_error or (status in ("OK", "DONE", "FAIL", "READY", "WARN"))
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
         raw_log.raw(
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,

@@ -194,7 +194,7 @@ class TestS1AllModulesMissing:
         _as_not_first_run(monkeypatch)
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["ytdlp"] == "FAIL", "미설치 yt-dlp는 FAIL"
         assert status["ffmpeg"] == "FAIL", "미설치 ffmpeg는 FAIL"
         assert status["node"] == "FAIL", "미설치 node는 FAIL"
@@ -205,7 +205,7 @@ class TestS1AllModulesMissing:
         updater._FIRST_RUN = None
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["ytdlp"] == "FETCH", "첫 실행 yt-dlp는 FETCH (흰색)"
         assert status["ffmpeg"] == "FETCH", "첫 실행 ffmpeg는 FETCH"
         assert status["node"] == "FETCH", "첫 실행 node는 FETCH"
@@ -215,7 +215,7 @@ class TestS1AllModulesMissing:
         """node가 없으면 bgutil은 FAIL — build needed(WARN)로 숨기지 않는다."""
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
-        msg = {lbl: m for lbl, _, m in _run()}
+        msg = {lbl: m for lbl, _, m, _ in _run()}
         assert msg["bgutil"] == "node missing", (
             f"node 부재 시 bgutil은 'node missing'. 실제: {msg['bgutil']}"
         )
@@ -224,7 +224,7 @@ class TestS1AllModulesMissing:
         """POT 미기동은 SKIP — 게이트를 통과한다."""
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["pot"] == "SKIP"
 
     def test_all_missing_no_subprocess(self, monkeypatch, tmp_path):
@@ -271,7 +271,7 @@ class TestS2PartialMissing:
             "chzzktube.infra.yt_dlp_binary.yt_dlp_path",
             lambda: Path("/nonexistent/yt-dlp"),
         )
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
 
         assert status["ffmpeg"] == "FAIL"
         assert status["node"] == "FAIL"
@@ -284,8 +284,8 @@ class TestS2PartialMissing:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         results = _run()
-        msg = {lbl: m for lbl, _, m in results}
-        status = {lbl: st for lbl, st, _ in results}
+        msg = {lbl: m for lbl, _, m, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
 
         assert status["node"] == "FAIL"
         assert msg["bgutil"] == "node missing", "node 부재가 bgutil까지 전파돼야 한다"
@@ -308,8 +308,8 @@ class TestS2PartialMissing:
         monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
 
         results = _run()
-        msg = {lbl: m for lbl, _, m in results}
-        status = {lbl: st for lbl, st, _ in results}
+        msg = {lbl: m for lbl, _, m, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
 
         assert status["ffmpeg"] == "FAIL"
         assert msg["bgutil"] == "build needed", (
@@ -347,7 +347,7 @@ class TestS3PotServerOnlyMissing:
         _kill_pot_only(monkeypatch)
 
         results = _run()
-        status = {lbl: st for lbl, st, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
         assert status["ytdlp"] == "OK", "POT 부재가 yt-dlp 판정을 오염시켰다"
         assert status["ffmpeg"] == "OK", "POT 부재가 ffmpeg 판정을 오염시켰다"
         assert status["node"] == "OK", "POT 부재가 node 판정을 오염시켰다"
@@ -359,8 +359,8 @@ class TestS3PotServerOnlyMissing:
         _kill_pot_only(monkeypatch)
 
         results = _run()
-        msg = {lbl: m for lbl, _, m in results}
-        status = {lbl: st for lbl, st, _ in results}
+        msg = {lbl: m for lbl, _, m, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
         assert status["bgutil"] == "WARN", "빌드 미완은 WARN이어야 한다"
         assert "build" in msg["bgutil"].lower()
 
@@ -370,7 +370,7 @@ class TestS3PotServerOnlyMissing:
         self._healthy_binaries(monkeypatch, base)
         _kill_pot_only(monkeypatch)
 
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["pot"] in ("SKIP", "OK"), f"POT 부재가 게이트를 막는다: {status['pot']}"
         assert status["pot"] != "FAIL"
 
@@ -384,7 +384,7 @@ class TestS3PotServerOnlyMissing:
             raise RuntimeError("po_client unavailable")
 
         monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", _boom)
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["pot"] == "SKIP", "pot 예외는 SKIP이어야 한다"
 
     def test_pot_missing_gate_still_opens(self, monkeypatch, tmp_path):
@@ -396,7 +396,7 @@ class TestS3PotServerOnlyMissing:
 
         results = _run()
         # 게이트는 FAIL과 FETCH를 모두 차단 사유로 본다
-        gate_blocking = [lbl for lbl, st, _ in results if st in ("FAIL", "FETCH")]
+        gate_blocking = [lbl for lbl, st, _, _ in results if st in ("FAIL", "FETCH")]
         assert gate_blocking == [], (
             f"POT 부재만으로 게이트가 닫혔다: {gate_blocking}"
         )
@@ -410,7 +410,7 @@ class TestS4YtdlpOnlyMissing:
         _as_not_first_run(monkeypatch)
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["ytdlp"] == "FAIL"
 
     def test_ytdlp_missing_keeps_five_labels(self, monkeypatch, tmp_path):
@@ -430,7 +430,7 @@ class TestS4YtdlpOnlyMissing:
                             lambda *a, **k: (False, "not built"))
 
         results = _run()
-        status = {lbl: st for lbl, st, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
         assert {r[0] for r in results} == EXPECTED_LABELS
         assert status["ytdlp"] == "FAIL", "yt-dlp 제거는 FAIL이어야 한다"
         assert status["ffmpeg"] == "OK", "yt-dlp 소실이 ffmpeg를 오염시켰다"
@@ -468,7 +468,7 @@ class TestS4YtdlpOnlyMissing:
         monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
 
         results = _run()
-        status = {lbl: st for lbl, st, _ in results}
+        status = {lbl: st for lbl, st, _, _ in results}
         assert status["ytdlp"] == "FAIL", "파일 소실은 FAIL이어야 한다"
 
         gone = [(e, m) for e, m in captured if "file gone" in m]
@@ -483,7 +483,7 @@ class TestS4YtdlpOnlyMissing:
         monkeypatch.setattr("chzzktube.infra.pot_provider.pot_readiness",
                             lambda *a, **k: (False, "not built"))
 
-        status = {lbl: st for lbl, st, _ in _run()}
+        status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["ytdlp"] == "OK", "기록+파일 모두 있으면 OK여야 한다"
 
 

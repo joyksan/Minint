@@ -47,7 +47,7 @@ class TestL0FastPathLogging:
         import chzzktube.infra.updater as updater
 
         results = updater._check_deps_uncached()
-        status = {label: st for label, st, _ in results}
+        status = {label: st for label, st, _, _ in results}
 
         assert status.get("ytdlp") in ("OK", "FAIL"), "ytdlp 결과 누락"
         if status["ytdlp"] != "OK":
@@ -148,7 +148,7 @@ class TestCheckDepsNoSubprocessOnHit:
         updater._FIRST_RUN = None
         nodep._node_ver_cache.clear()
 
-        base = {lbl: st for lbl, st, _ in updater.check_deps()}
+        base = {lbl: st for lbl, st, _, _ in updater.check_deps()}
         if base.get("ytdlp") != "OK" or base.get("ffmpeg") != "OK" or base.get("node") != "OK":
             pytest.skip(f"정상 3종 미비 — 검증 불가: {base}")
 

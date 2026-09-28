@@ -1274,13 +1274,20 @@ class MainWindow(QMainWindow):
 
         self._startup_coord.report_upgrade(True, "")  # 즉시 upgrade_done = True
 
-        # POT prewarm은 deps가 정상일 때 **무조건** 시작한다.
+        # POT prewarm은 **무조건** 시작한다 — deps 판정과 무관.
         #
-        # [회귀 수리 v3.12.7] pot_status == "OK" 조건을 넣었다가 게이트가
-        # 닫혀 버렸다. bgutil 빌드가 없는 상태("WARN: build needed")면
-        # prewarm을 건너뛰는데, prewarm이 바로 그 빌드를 수행하는 경로다 →
-        # 건너뛰면 pot_ready가 영영 False가 되어 READY가 발산하지 않는다.
-        # 게이트를 여는 유일한 경로가 prewarm이므로 조건 분기 자체가 모순이다.
+        # [v3.13.0 정정 — 주석이 거짓말을 하고 있었다]
+        #   위 주석은 "pot_status == 'OK' 조건을 넣었다가 게이트가 닫혀
+        #   버렸다"고 적어 prewarm을 deps 신호로 게이팅해야 한다는 인상을
+        #   줬다. 그러나 코드는(1284행) 조건이 없다 — deps가 FAIL이어도 켠다.
+        #   그리고 그게 맞다. prewarm이 바로 bgutil 빌드를 수행하는 경로라,
+        #   여기서 막으면 빌드가 영영 실행되지 않는다.
+        #
+        # [v3.13.0 변경] 이제 deps_failed에 'rebuild'가 올라간다(빌드 없음).
+        #   그래도 prewarm은 그대로 켜진다 — deps 게이트는 **입력 잠금**을
+        #   다루고, 빌드는 prewarm이 별도로 수행한다. 둘은 목적이 다르다.
+        #   아래 report_deps(False)는 "지금 입력 못 쓴다"(빌드 중)이 되어
+        #   맞고, prewarm 완료 → pot_ready → READY로 풀리는 흐름이 정직하다.
         if not self._pot_prewarm_started:
             self._pot_prewarm_started = True
             self._pot_manager.ensure_ready("prewarm")
