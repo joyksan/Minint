@@ -117,3 +117,43 @@ coll = COLLECT(
     upx_exclude=[],
     name='ChzzkTube',
 )
+
+# --- 배포판 자가 증명 매니페스트 발행 (v3.13.0) ---------------------------
+# 빌드가 끝난 **실제 산출물**을 훑어 경로·크기·SHA-256을 기록한다.
+# 앱이 기동 시 자기가 손상됐는지 판정할 근거다 (infra/payload_manifest.py).
+#
+# [왜 spec 하단인가] 매니페스트는 COLLECT가 만든 디렉터리를 본다.
+# Analysis 단계(_datas)에서는 아직 파일이 없다. 그리고 이 파일은
+# **COLLECT 이후에 써야 한다** — 지금 쓴다면 대상이 비어 있다.
+#
+# [왜 import인가] 매니페스트 형식(build_manifest)과 검증 로직
+# (verify_manifest)이 **같은 파일**에 있어야 한다. 형식이 둘로 갈라지면
+# 발행한 것과 검증하는 것이 어긋나고, 그건 테스트가 잡아내기 어려운
+# 종류의 버그다. 로직을 복제하지 않고 참조한다.
+#
+# [실패해도 빌드는 계속] 매니페스트는 안전장치지 빌드 산출물이 아니다.
+# 이 단계에서 예외를 내면 배포판 자체가 안 나오므로, 경고만 남기고
+# 진행한다 — 무결성 부재를 "빌드 실패"로 승격시키지 않는다.
+try:
+    import sys as _sys
+    _sys.path.insert(0, SPECPATH)
+    from chzzktube.core.config import APP_VERSION as _app_version
+    from chzzktube.infra.payload_manifest import build_manifest, save_manifest
+    import os.path as _ospath
+
+    # coll.name은 실제 빌드에서 문자열이다. 스텁 실행 시 MagicMock이므로
+    # isinstance로 한 번 더 확인한다 — 그래야 "스텁 환경이라 건너뛰었다"와
+    # "dist가 없어 건너뛰었다"가 구분돼 조용한 실패가 되지 않는다.
+    _coll_name = getattr(coll, "name", None)
+    if isinstance(_coll_name, str) and _ospath.isdir(_ospath.join(DISTPATH, _coll_name)):
+        _out_dir = _ospath.join(DISTPATH, _coll_name)
+        _mf = build_manifest(_out_dir, app_version=_app_version)
+        _mp = save_manifest(_mf, _ospath.join(_out_dir, "payload.manifest.json"))
+        print(f"[spec] payload manifest: {len(_mf['files'])} files -> {_mp}")
+    elif not isinstance(_coll_name, str):
+        # PyInstaller 없이 spec을 exec하는 도구(테스트) 경로다.
+        pass
+    else:
+        print(f"[spec] payload manifest SKIPPED (dist not found: {_out_dir})")
+except Exception as _e:  # noqa: BLE001 — 매니페스트 실패가 빌드를 막으면 안 된다
+    print(f"[spec] payload manifest FAILED (build continues): {_e}")

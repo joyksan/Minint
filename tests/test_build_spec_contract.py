@@ -119,12 +119,63 @@ class TestNoDeadBundling:
 class TestKeptBundling:
     """유지해야 하는 동봉 — 실제로 읽힌다."""
 
-    def test_icons_and_fonts_are_bundled(self):
-        """아이콘·폰트는 계속 동봉된다 (UI 자산)."""
+    def test_plugin_datas_still_declared(self):
+        """플러그인·아이콘·폰트 동봉은 유지된다 — 죽은 코드 제거와 무관."""
         datas = _run_spec()["_datas"]
         sources = [Path(src).name for src, _ in datas]
         assert "icon.ico" in sources
         assert any(n.endswith(".ttf") for n in sources)
+
+
+class TestSpecEmitsManifest:
+    """spec이 빌드 후 매니페스트를 발행한다 — 배포판이 자신을 증명한다.
+
+    [왜 이걸 테스트하는가] `_stage_pruned_server`를 지운 것처럼,
+    매니페스트 발행도 **실제로 spec이 호출해야** 의미가 있다. 호출부가
+    사라지면 형식만 남아 아무도 안 쓰는 코드가 된다 — 그게 P1-1에서
+    지운 바로 그 종류의 죽은 코드다.
+    """
+
+    def test_spec_references_manifest_builder(self):
+        src = _SPEC.read_text(encoding="utf-8")
+        assert "build_manifest" in src, (
+            "spec이 매니페스트를 발행하지 않는다 — 형식만 있고 아무도 안 쓴다"
+        )
+
+    def test_spec_manifest_failure_does_not_fail_build(self):
+        """매니페스트 발행부에 예외 가드가 있다 — 하나가 죽으면 빌드가 죽는다.
+
+        [이유] 매니페스트는 **안전장치**이지 빌드 산출물이 아니다.
+        이 단계에서 예외를 내면 배포판 자체가 안 나온다. 무결성 부재를
+        "빌드 실패"로 승격시키는 것은 목적을 뒤집는 것이다.
+
+        [실측으로 잡은 것] 첫 구현은 `except Exception`을 쓰고 이 테스트는
+        **bare except(타입 없음)를 찾았다** — 둘 다 광범위하지만, 지금
+        코드는 `except Exception`이라 이 단언은 거짓 실패한다. 광범위
+        except의 존재를 확인하는 올바른 방법은 "매니페스트 블록이
+        try로 감싸져 있고 그 안에 광범위 except가 있는가"를 보는 것이다.
+        """
+        tree = ast.parse(_SPEC.read_text(encoding="utf-8"))
+        manifest_try = None
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Try):
+                continue
+            # 매니페스트 발행부 식별: build_manifest 호출이 들어있는 try
+            body_text = ast.unparse(node)
+            if "build_manifest" in body_text:
+                manifest_try = node
+                break
+
+        assert manifest_try is not None, (
+            "spec에 매니페스트 발행 try 블록이 없다 — 실패 시 빌드가 죽는다"
+        )
+        broad = [
+            h
+            for h in manifest_try.handlers
+            if h.type is None
+            or (isinstance(h.type, ast.Name) and h.type.id in ("Exception", "BaseException"))
+        ]
+        assert broad, "매니페스트 try 블록에 광범위 except가 없다"
 
     def test_runtime_never_reads_bundle_for_deps(self):
         """런타임 탐색 코드에 번들 폴백이 없다 — 사양과 코드가 같은 방향인지 확인.

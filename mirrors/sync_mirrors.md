@@ -90,6 +90,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.pot_provider",
     "chzzktube.infra.pot_server",
     "chzzktube.infra.pylib_bootstrap",
+    "chzzktube.infra.payload_manifest",
     "chzzktube.infra.safe_archive",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
