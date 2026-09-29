@@ -102,8 +102,15 @@ class _RawDispatcher:
         try:
             from chzzktube.core import log_history
             if to_f12:
+                # [P3-17] 파일 히스토리에도 원문을 남긴다. F12 창을 열지
+                # 않고 grep만으로 원인을 찾을 수 있어야 한다 — 실기동에서
+                # 유일한 단서가 이 파일이었다.
+                detail = (getattr(event, "detail", "") or "").strip()
+                body = event.msg
+                if detail and detail not in str(body):
+                    body = f"{body}\n   ↳ {detail}" if body else detail
                 log_history.log(
-                    f"[{getattr(event, 'tag', 'raw')}] {event.msg}",
+                    f"[{getattr(event, 'tag', 'raw')}] {body}",
                     level="ERROR" if event.is_error else "INFO",
                 )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음

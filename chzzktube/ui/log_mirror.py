@@ -88,6 +88,12 @@ def render_concise(self, event, is_status=False, is_error=False):
 def mirror_event_full(self, event, is_status=False):
     if isinstance(event, LogEvent):
         line = event.msg if event.msg else ""
+        # [P3-17] 상세 원문은 **F12 전용**이다. TUI(msg)는 55자로 잘려
+        # 있고, 잘린 뒤는 읽을 방법이 없다. LOGGING_POLICY §47
+        # ("F12 = 원문 창고")이 이 자리에선 실적으로 지켜진다.
+        detail = (getattr(event, "detail", "") or "").strip()
+        if detail and detail not in line:
+            line = f"{line}\n   ↳ {detail}" if line else detail
         self._last_full_event = event
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))

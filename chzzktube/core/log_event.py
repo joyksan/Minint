@@ -57,6 +57,14 @@ class LogEvent:
     msg: str = ""
     is_status: bool = False
     is_error: bool = False
+    # [P3-17] 상세 원문 — TUI용 msg와 **분리**되어,F12 보존용으로 실린다.
+    #
+    # [왜 msg에 붙이지 않는가] TUI 컬럼 폭은 55자다(§4칸 미니멀). yt-dlp
+    # 예외 원문은 300자를 넘긴다. msg에 붙이면 잘려서 또 원문을 잃는다.
+    # → msg는 TUI용 짧은 요약으로 유지하고, 전문은 여기에 실어
+    # 소비자가 F12를 채운다. 판정이 msg가 아니라 별도 필드로 가므로
+    # (§12-48) 요약이 짧아져도 무해하다.
+    detail: str = ""
     # msg가 이미 표시 완성형(컬럼 포맷·원문)일 때 True — 뷰는 재포맷하지 않는다
     rendered: bool = False
     timestamp: str = field(default_factory=lambda: time.strftime("[%H:%M:%S]"))

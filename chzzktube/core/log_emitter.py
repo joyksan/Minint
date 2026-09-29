@@ -555,6 +555,16 @@ def _normalize_action(action: str) -> str:
             return std_value
     return ""
 
+
+def _sanitize(text: str) -> str:
+    """로그 컬럼을 깨뜨리는 제어 문자를 공백 치환한다 (삭제 아님).
+
+    [무회귀] `_render_clamp`가 헤더 32칸을 별도로 계산하므로 개행을 없애도
+    컬럼 정렬은 그대로다. 반대로 개행이 살아있으면 그 한 줄의 행 높이가
+    바뀌어 정렬에 균열이 생긴다(실측 2026-09-29).
+    """
+    return str(text or "").replace("│", " ").replace("\n", " ").replace("\r", " ")
+
 def _truncate_msg(msg: str, max_len: int = _MAX_ERR_MSG_LEN) -> str:
     """메시지 길이 제한 (초과 시 '…' 절단)."""
     if len(msg) <= max_len:
@@ -572,22 +582,45 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     - 반환: LogEvent (rendered=False로 포맷터가 컬럼화 수행)
     """
     from chzzktube.core.log_event import LogEvent  # lazy import
-    
-    # [Task 5-4] 로그 인젝션 및 컬럼 파괴 방어: 구분자(│) 및 개행(\n, \r) 공백 치환
-    cause = cause.replace("│", " ").replace("\n", " ").replace("\r", " ")
-    action = action.replace("│", " ").replace("\n", " ").replace("\r", " ")
+
+    # [P3-17] **원문 증발 방지 — 진단 가능성의 최하선.**
+    #
+    # 종전엔 action을 `_normalize_action()`으로 정규화하고, 표준 목록에
+    # 없는 문자열이면 **빈 문자열로 버렸다.** 그래서 호출부가 넘긴 진짜
+    # 예외 원문이 통째로 사라졌다. 실측 재현(2026-09-30):
+    #     emit_error_standard('DL','yt','download failed',
+    #         'ERROR: [youtube] X: unable to write metadata: [Errno 22]').msg
+    #     → 'download failed'        # 원문 60자 증발
+    #
+    # 왜 치명적이었나: 유저가 F12을 올렸는데 그 안에 남은 게
+    #     [ERROR] [raw] download failed → check logs (F12)
+    # 딱 한 줄이었다. "왜 실패했는가"를 추적할 방법이 없었고,
+    # 실제로는 **mp4에 VP9가 담겨 재생 불가가 된 것**이었다(ffprobe로
+    # 뒤늦게 확인). LOGGING_POLICY §47 "F12에 원문 보존"이 오류
+    # 경로에서 지켜지지 않았던 셈이다.
+    #
+    # [해법] 표준 액션을 **찾았으면** 그걸 쓰고, **못 찾았으면**
+    # 표준화 전 원문을 그대로 보존한다. 정규화가 정보를 잃는 일이
+    # 없어야 한다 — 정규화는 표현의 일관성을 위한 것이지 은폐가 아니다.
+    raw_action = _sanitize(action)
+    action_std = _normalize_action(raw_action)
+    # [핵심] 표준 키워드가 아니다 = **상세 원문**이다. 버리지 않는다.
+    if not action_std and raw_action:
+        detail = raw_action
+        action_std = _truncate_msg(raw_action)
+    else:
+        detail = ""
 
     # 원인/액션 정규화
-    cause_std = _normalize_cause(cause)
-    action_std = _normalize_action(action)
-    
+    cause_std = _normalize_cause(_sanitize(cause))
+
     # 메시지 조합: "원인 → 액션" (빈 액션이면 원인만)
     if action_std:
         msg = f"{cause_std} → {action_std}"
     else:
         msg = cause_std
-    
-    msg = msg.replace("│", " ").replace("\n", " ").replace("\r", " ")
+
+    msg = _sanitize(msg)
     # 길이 제한
     msg = _truncate_msg(msg)
     
@@ -597,6 +630,8 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
         scope=scope,
         msg=msg,
         is_error=True,
+        # [P3-17] 원문 전문 — F12가 이걸로 채운다. TUI는 msg만 본다.
+        detail=detail,
     )
 
 
