@@ -23,11 +23,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMainWindow,
     QPushButton,
     QSizePolicy,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -45,7 +43,7 @@ from chzzktube.core.dl_platform import (
 )
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.log_event import LogEvent
-from chzzktube.core.media import format_stream_summary, short_codec
+from chzzktube.core.media import format_stream_summary
 from chzzktube.core.utils import _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
@@ -468,8 +466,19 @@ class MainWindow(QMainWindow):
             ensure_pot_server_terminated(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
             )
-        except Exception as e:  # noqa: BLE001, S110 — 종료 시 정리 실패는 무시
-            pass
+        except Exception as e:  # noqa: BLE001 — 종료 시 정리 실패는 앱을 막지 않는다
+            # [P3-18] 이전엔 `as e`만 받고 `pass`로 삼켰다(미사용 변수 F841).
+            # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
+            # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
+            try:
+                from chzzktube.core import log_history
+
+                log_history.log(
+                    f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
+                    level="ERROR",
+                )
+            except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
+                pass
 
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
@@ -851,7 +860,7 @@ class MainWindow(QMainWindow):
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
         self.path_label.setText(
-            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {path}"
+            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {path}"
         )
 
     def change_folder(self):

@@ -24,9 +24,21 @@ _ANALYZE_DEBOUNCE_MS = 300
 _BULK_INPUT_DELAY_MS = 600
 
 
-def _create_tui_tag(text: str, tooltip: str, slot=None) -> QPushButton:
-    """TUI 스타일 태그 버튼 생성 헬퍼."""
+def _create_tui_tag(
+    text: str, tooltip: str, slot=None, name: str | None = None
+) -> QPushButton:
+    """TUI 스타일 태그 버튼 생성 헬퍼.
+
+    [name — 왜 붙이는가]
+    헤더 버튼(btn_change/btn_open/...)은 전부 objectName을 갖는데
+    ActionBar 태그 버튼만 빠져 있었다. 결과:
+      - qt-pilot 트리에 떠오르지 않아 GUI 검증이 불가능했다
+      - Enter로만 시작 가능 → QTest::asciiToKey가 \\n에서 qt_assert로 죽는다
+    접근성(스크린리더) 쪽도 같은 이유로 이름이 필요하다.
+    """
     b = QPushButton(text)
+    if name:
+        b.setObjectName(name)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if slot:
         b.clicked.connect(slot)
@@ -79,7 +91,8 @@ class ActionBarWidget(QGroupBox):
         self.prompt_label = QLabel(">")
         self.prompt_label.setFont(theme.get_tui_font(10))
         self.prompt_label.setStyleSheet(
-            "color: #ffffff; font-weight: bold; border: none; background: transparent; padding: 0px;"
+            f"color: {theme.ACCENT}; font-weight: bold; border: none;"
+            " background: transparent; padding: 0px;"
         )
         ilay.addWidget(self.prompt_label)
 
@@ -102,6 +115,7 @@ class ActionBarWidget(QGroupBox):
             "[ F4: Load .txt ]",
             "Load URL list from TXT (F4)",
             self._on_pick_txt,
+            "btn_txt",
         )
         ilay.addWidget(self.btn_txt)
         ilay.addWidget(_create_tui_sep())
@@ -110,6 +124,7 @@ class ActionBarWidget(QGroupBox):
             "[ ESC: Clear ]",
             "Clear input (Esc) — abort when running",
             self.esc_requested.emit,
+            "btn_esc",
         )
         ilay.addWidget(self.btn_esc)
         ilay.addWidget(_create_tui_sep())
@@ -118,6 +133,7 @@ class ActionBarWidget(QGroupBox):
             "[ ENTER: Start ]",
             "Start download (Enter)",
             self.download_requested.emit,
+            "btn_enter",
         )
         ilay.addWidget(self.btn_enter)
 
