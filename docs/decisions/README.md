@@ -1,0 +1,27 @@
+# Architecture Decision Records
+
+`ADR-NNN-<slug>.md` 형식. 번호는 이어서 매긴다.
+
+| ADR | 제목 | 상태 | 날짜 |
+|---|---|---|---|
+| [005](ADR-005-fix-pot-server-tsc-spawn-regression.md) | Fix POT Server TSC Spawn Regression | Accepted | 2025-09-26 |
+| [006](ADR-006-single-source-of-truth-for-dependency-paths.md) | 의존성 경로는 "정해진 한 곳만" 조회한다 (폴백 금지) | Accepted | 2026-09-29 |
+| [007](ADR-007-ytdlp-binary-only-no-embedded-package.md) | yt-dlp는 바이너리 subprocess로만 실행한다 (패키지 임베드 금지) | Accepted (구현 진행 중) | 2026-09-29 |
+| [008](ADR-008-pot-token-plugin-hybrid.md) | POT 토큰은 플러그인 하이브리드로 얻는다 (앱이 서버를 소유) | Accepted (구현 미착수) | 2026-09-29 |
+| [009](ADR-009-remove-manifest-file-deps-is-the-ssot.md) | 의존성 장부는 `dl_config.json`의 `deps` 하나뿐이다 (manifest 제거) | Accepted (구현 예정) | 2026-09-29 |
+| [010](ADR-010-contract-tests-by-destruction-injection.md) | 계약 테스트는 파괴 주입으로 증명한다 (문자열 grep 금지) | Accepted | 2026-09-29 |
+
+**[OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)** — 아직 결정하지 않은 것 + 내가 틀렸던 것
+
+## 읽는 순서
+
+1. **처음 오는 사람/에이전트** → `OPEN-QUESTIONS.md` (현재 상태와 다음 순서)
+2. **왜 이렇게 했는지** → 위 ADR (006·007·010이 핵심)
+3. **의존성 무결성 전체 흐름** → `../deps_integrity_flow.md`
+
+## 001~004가 없는 이유
+
+과거 결정이 `HANDOVER.md` / `CHANGELOG.md`에 산문으로 남아 있다.
+역사를 다시 추적해 만드는 것보다 **앞으로의 결정**을 정확히 기록하는 편이
+값어치가 높다고 판단해 번호 005부터 이어 붙였다. 001~004를 만들면
+없는 역사를 창작하는 셈이 된다.

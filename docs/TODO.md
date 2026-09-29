@@ -12,6 +12,14 @@
 
 ## P3-15 — yt-dlp 실행 경로 통일: 패키지 임베드 → 바이너리 (최우선)
 
+> **의사결정 기록**: `docs/decisions/`
+> — [ADR-006](../decisions/ADR-006-single-source-of-truth-for-dependency-paths.md) 경로 단일화
+> · [ADR-007](../decisions/ADR-007-ytdlp-binary-only-no-embedded-package.md) 바이너리 전용
+> · [ADR-008](../decisions/ADR-008-pot-token-plugin-hybrid.md) POT 플러그인 하이브리드
+> · [ADR-009](../decisions/ADR-009-remove-manifest-file-deps-is-the-ssot.md) manifest 제거
+> · [ADR-010](../decisions/ADR-010-contract-tests-by-destruction-injection.md) 파괴 주입 테스트
+> · [미결 사항 전체](../decisions/OPEN-QUESTIONS.md)
+
 ### 사용자 확정 (2026-09-29)
 
 > "앱이 쓰고 읽는 모듈은 항상 `writable_base()` 경로의 **바이너리**임. 맥, 윈도우, 둘 다.
