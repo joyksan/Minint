@@ -127,12 +127,42 @@ def _download_with_progress(url: str, dest: Path, log_func=None, label: str = ""
 
 
 # ── yt-dlp 실행 파일 탐색 ─────────────────────────────────────────────
+def _manifest_exe() -> Path | None:
+    """manifest가 기록한 yt-dlp 설치 경로 (없으면 None).
+
+    [왜 이것이 SSOT인가 — P3-15a]
+    `provision_manifest.json`의 `components.ytdlp.install_path`는
+    **수급이 실제로 끝난 위치**다. 판정(check_deps)과 실행이 같은 값을
+    보려면 둘 다 이 필드를 따라야 한다.
+
+    [하드코딩이 위험한 이유 — 실측 2026-09-29]
+    `_bin_dir()`(= `writable_base()/bin`)는 지금 우연히 manifest와 일치한다.
+    하지만 P3-11에서 최종 구조(`yt-dlp/yt-dlp`)로 옮기면 **어긋난다**:
+        check_deps  : manifest → 파일 있음 → "OK"
+        yt_dlp_path(): bin/     → 없음     → None
+    화면엔 "정상"이 뜨는데 실행은 죽는다. 그래서 manifest를 먼저 본다.
+    """
+    try:
+        from chzzktube.infra.provisioning.manifest import ProvisionManifest
+
+        base = Path(get_writable_base())
+        rec = ProvisionManifest.load(base).components.get("ytdlp")
+        if not rec or not rec.install_path:
+            return None
+        full = base / rec.install_path
+        return full if full.is_file() else None
+    except Exception as e:  # noqa: BLE001 — manifest 손상/미기록은 폴백으로 계속
+        log_f12_net(f"ytdlp manifest probe failed: {type(e).__name__}", is_error=True)
+        return None
+
+
 def yt_dlp_path() -> Path | None:
     """현재 사용 가능한 yt-dlp 실행 파일 경로 반환 (없으면 None).
 
     우선순위 (앱 전용 경로만):
-    1. OS 표준 경로 (get_writable_base()/bin/yt-dlp) — 앱 전용 설치 위치
-    2. .pylib 오버레이 (레거시 호환)
+    1. **manifest 기록 설치 경로** — 판정과 실행이 같은 값을 본다 (SSOT)
+    2. `get_writable_base()/bin/yt-dlp` — manifest 미기록 시 폴백
+    3. .pylib 오버레이 (레거시 호환)
 
     [v3.13.0] frozen 번들(_MEIPASS) 최우선 분기를 **제거했다.**
     yt-dlp 바이너리는 배포판에 동봉되지 않는다(ChzzkTube.spec 계약) — 즉
@@ -144,14 +174,20 @@ def yt_dlp_path() -> Path | None:
     .exists()를 사용하므로 항상 Path 객체를 반환한다.
     """
     suffix = _exe_suffix()
+
+    # 1. manifest 기록 경로 — 유일한 진리원 (P3-15a)
+    recorded = _manifest_exe()
+    if recorded is not None:
+        return recorded
+
     candidates = []
 
-    # 1. OS 표준 경로 (앱 전용 설치 위치) — 유일한 SSOT
+    # 2. bin/ 폴백 (manifest 미기록 — 최초 실행 등)
     local_bin = _bin_dir() / f"yt-dlp{suffix}"
     if local_bin.is_file():
         candidates.append(str(local_bin))
 
-    # 2. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
+    # 3. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
     try:
         overlay = config.pylib_overlay_path()
         overlay_bin = Path(overlay) / f"yt-dlp{suffix}"
@@ -159,7 +195,6 @@ def yt_dlp_path() -> Path | None:
             candidates.append(str(overlay_bin))
     except Exception as e:  # noqa: BLE001 — 오버레이 경로 탐색 실패는 candidates 미추가
         log_f12_net(f"pylib overlay probe failed: {type(e).__name__}", is_error=True)
-
 
     # 실행 가능 여부 확인 후 첫 번째 유효한 것 반환
     # 시스템 PATH 폴백 없음 — 앱 전용 경로에 없으면 None 반환 (FAIL)
