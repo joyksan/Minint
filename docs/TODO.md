@@ -244,13 +244,20 @@ yield from _get_package_paths(get_executable_path(),
 
 ### 작업 항목
 
-**A. 기동 시 해시 검증 (저비용·고효과)**
-- [ ] RED: 파일 1바이트 변조 → `component_intact`가 False를 내야 한다
-- [ ] `component_intact`에 sha256 대조 추가 (바이너리 컴포넌트 한정)
-- [ ] 비용 확인: 전량 해시 **0.157s** (yt-dlp 0.036 / node 0.119 / ffmpeg 0.002)
-      — 같은 기기 `yt-dlp --version`이 11.5s인 것과 대비
-- [ ] `sha256`이 비어 있는 구 레코드는 UNVERIFIED로 통과 (재수급시키지 않음)
+**A. 기동 시 해시 검증 — ⚠️ [보류] 실측 5 참조**
+- [x] 함정 확인: 기록 해시 = **아카이브**의 해시 (3/4 컴포넌트)
+      `ytdlp` 기록 0f192b7e = 실제 0f192b7e ✅ / ffmpeg c8006779 ≠ c08f5692 ❌
+      / node 23b25245 ≠ 68f4d07c ❌
+- [x] 계약 테스트 `TestComponentHashVerification` — 재사용 시 3종 FAIL 방지
+- [ ] **선행 작업**: `executor`가 추출 직후 **설치 파일의 해시**를 deps에
+      `file_sha256`로 별도 기록 (`sha256`은 "아카이브 해시"로 의미 유지)
+- [ ] 그다음에 `component_intact`에 대조 추가 (비용 0.157s — 감당 가능)
 - [ ] bgutil은 디렉터리다 — `main.js`만 볼지 전체를 볼지 결정
+
+> [왜 보류인가] `component_intact` docstring의 이전 판단이 **옳았다**.
+> "해시는 Verifier가 수급 직후 1회 수행한다. 두 판정의 대상이 다르다."
+> 나는 비용(190ms)만 재측정하고 켜려 했는데, 비용 문제가 아니라
+> **대조 대상이 존재하지 않았다** — 기록은 아카이브, 대상은 추출물.
 
 **B. `writable_base()` OS 표준 경로**
 - [ ] macOS: `~/Library/Application Support/ChzzkTube/`

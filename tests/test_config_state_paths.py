@@ -31,15 +31,27 @@ class TestPathUnification:
         assert config.CONFIG_FILE.startswith(config.writable_base())
         assert config.LOG_DIR.startswith(config.writable_base())
 
-    def test_writable_base_platform_contract(self, monkeypatch):
-        """Windows만 LOCALAPPDATA를 따른다 — mac/linux에서 오염 방지."""
+    def test_writable_base_platform_contract(self, monkeypatch, tmp_path):
+        """OS 표준 경로 + Windows만 LOCALAPPDATA를 따른다.
+
+        [P3-16] 이 테스트가 `~/.chzzktube`를 계약으로 고정하고 있었다.
+        ADR-011에서 OS 표준으로 옮겼으므로 **의도를 유지하고 기대값만**
+        바꾼다 — "Windows만 LOCALAPPDATA를 따른다"는 여전히 중요하다.
+        """
+        monkeypatch.setenv("HOME", str(tmp_path))
         monkeypatch.setenv("LOCALAPPDATA", "/should/be/ignored")
 
+        # macOS/Linux은 LOCALAPPDATA를 **무시**해야 한다 (오염 방지).
+        # 경로는 OS 표준으로 간다.
         monkeypatch.setattr(config.sys, "platform", "linux")
-        assert config.writable_base() == os.path.expanduser("~/.chzzktube")
+        assert config.writable_base() == str(
+            tmp_path / ".local" / "share" / "ChzzkTube"
+        ), "linux는 LOCALAPPDATA를 무시하고 XDG 표준을 써야 한다"
 
         monkeypatch.setattr(config.sys, "platform", "darwin")
-        assert config.writable_base() == os.path.expanduser("~/.chzzktube")
+        assert config.writable_base() == str(
+            tmp_path / "Library" / "Application Support" / "ChzzkTube"
+        ), "darwin은 LOCALAPPDATA를 무시하고 Application Support를 써야 한다"
 
         monkeypatch.setattr(config.sys, "platform", "win32")
         assert config.writable_base() == os.path.join("/should/be/ignored", "ChzzkTube")

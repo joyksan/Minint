@@ -59,7 +59,123 @@ def writable_base():
         local_appdata = os.environ.get("LOCALAPPDATA")
         if local_appdata:
             return os.path.join(local_appdata, _APP_NAME)
-    return os.path.join(os.path.expanduser("~"), ".chzzktube")
+    return app_data_dir()
+
+
+def app_data_dir() -> str:
+    """OS 표준 앱 데이터 디렉터리 (P3-16 / ADR-011).
+
+    [경로 계약 — 이전]
+        Windows: %LOCALAPPDATA%/ChzzkTube
+        macOS / Linux: ~/.chzzktube          ← 표준을 벗어났다
+
+    [경로 계약 — 현재]
+        macOS   : ~/Library/Application Support/ChzzkTube/
+        Linux   : ~/.local/share/ChzzkTube/
+        Windows : %LOCALAPPDATA%/ChzzkTube/   (변경 없음)
+
+    [왜 `~/.chzzktube`를 버리는가]
+    deps가 395M 산다. 앱을 지웠을 때 사용자가 "설정이 왜 사라졌지"를 겪는
+    지점이며, 백업 도구가 기본적으로 모르는 위치다. OS 표준을 쓰면
+    사용자가 "앱 지원 데이터"라는 익숙한 자리에서 찾는다.
+
+    [플랫폼 가드] LOCALAPPDATA는 **Windows 전용 환경변수**다. macOS/Linux에서
+    같은 이름의 변수가 우연히 존재하면(컨테이너·에뮬레이터 등) 엉뚱한
+    경로로 새므로 `sys.platform`으로 명시적으로 가드한다.
+    """
+    if sys.platform == "win32":
+        local_appdata = os.environ.get("LOCALAPPDATA")
+        if local_appdata:
+            return os.path.join(local_appdata, _APP_NAME)
+        # LOCALAPPDATA 없이 Windows까지 도달했다면(환경변수 누락)
+        # 조용히 Unix 경로로 떨어지지 않게 이어 붙인다.
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "AppData", "Local", _APP_NAME)
+    if sys.platform == "darwin":
+        return os.path.join(
+            os.path.expanduser("~"), "Library", "Application Support", _APP_NAME
+        )
+    return os.path.join(os.path.expanduser("~"), ".local", "share", _APP_NAME)
+
+
+def default_download_dir() -> str:
+    """OS별 기본 다운로드 폴더 (P3-16 / ADR-011).
+
+    [앱 상태와 다른 곳을 쓰는 이유]
+    deps·로그·설정은 **앱이 소유**하지만 다운로드한 영상은 **사용자가 소유**한다.
+    앱 데이터 루트에 영상을 두면 앱을 지울 때 영상도 함께 사라진다.
+
+    [Windows를 하드코딩하지 않는 이유]
+    Windows의 다운로드 폴더는 **사용자가 이름을 바꿀 수 있고 로케일에 따라
+    달라진다**("Downloads" / "내 다운로드"). `KnownFolder` API가
+    `FOLDERID_Downloads`로 실제 경로를 준다. 하드코딩하면 그 사용자는
+    존재하지 않는 폴더를 받는다. → ctypes SHGetKnownFolderPath 사용.
+    """
+    if sys.platform == "win32":
+        known = _windows_known_folder("Downloads")
+        if known:
+            return known
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "Downloads")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Downloads")
+    # Linux: XDG 표준. `xdg-user-dir`이 실제 경로를 준다(로케일 반영).
+    xdg = _xdg_user_dir("DOWNLOAD")
+    if xdg:
+        return xdg
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def _windows_known_folder(folder_name: str) -> str | None:
+    """Windows KnownFolder API로 실제 경로 (실패 시 None).
+
+    [왜 API인가] 폴더 이름이 사용자 설정·로케일에 따라 달라진다.
+    GUID를 하드코딩하고 SHGetKnownFolderPath를 부른다.
+    """
+    if sys.platform != "win32":
+        return None
+    # FOLDERID_Downloads = {374DE290-123F-4565-9164-39C4925E467B}
+    folder_ids = {
+        "Downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
+        "Documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
+    }
+    guid = folder_ids.get(folder_name)
+    if not guid:
+        return None
+    try:
+        import ctypes
+
+        ole32 = ctypes.windll.ole32  # type: ignore[attr-defined]
+        shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
+        clsid = ole32.CLSIDFromString(guid)
+        buf = ctypes.c_wchar_p()
+        # KF_FLAG_DEFAULT = 0x0000
+        hr = shell32.SHGetKnownFolderPath(
+            ctypes.byref(clsid), 0, None, ctypes.byref(buf)
+        )
+        if hr != 0:
+            return None
+        path = buf.value
+        ole32.CoTaskMemFree(buf)
+        return path or None
+    except Exception:  # noqa: BLE001 — ctypes 실패는 폴백으로 계속
+        return None
+
+
+def _xdg_user_dir(name: str) -> str | None:
+    """`xdg-user-dir <NAME>` 실행 결과 (없으면 None)."""
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            ["xdg-user-dir", name], capture_output=True, text=True,
+            timeout=3, check=False,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except Exception:  # noqa: BLE001 — 명령 없음/실패는 폴백으로 계속
+        pass
+    return None
 
 
 BASE_DIR, _LEGACY_CONFIG_DIR = resolve_dirs()
@@ -157,9 +273,15 @@ def pylib_overlay_path() -> str:
 
 
 def default_config():
-    """기본 설정 딕셔너리 생성. (download_path 는 현재 설정 디렉토리 기준)"""
+    """기본 설정 딕셔너리 생성.
+
+    [P3-16] `download_path` 기본값을 **OS 다운로드 폴더**로 바꿨다.
+    이전엔 앱 상태 루트(`~/.chzzktube`)였는데, 앱을 지우면 사용자가 받은
+    영상까지 함께 사라진다. deps·로그는 **앱이 소유**하지만 영상은
+    **사용자가 소유**한다. → `default_download_dir()`.
+    """
     return {
-        "download_path": CONFIG_DIR,
+        "download_path": default_download_dir(),
         "container": "mp4",
         "embed_subtitles": False,
         "audio_only": False,

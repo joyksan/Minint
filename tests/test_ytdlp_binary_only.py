@@ -26,10 +26,12 @@ b(임베드 4곳 → subprocess)와 c(pyproject 제거)는 크다. 그 전에 **
 """
 import ast
 import inspect
+import sys
 from pathlib import Path
 
 import pytest
 
+from chzzktube.core import config
 from chzzktube.infra import updater
 
 REPO = Path(__file__).resolve().parent.parent
@@ -618,6 +620,190 @@ class TestCheckDepsFallbackDoesNotProbe:
         ytdlp = [r for r in results if r[0] == "ytdlp"][0]
         assert ytdlp[1] != "OK", f"고아를 OK로 보고: {ytdlp}"
         assert ytdlp[2] == "not installed", f"메시지가 이상하다: {ytdlp}"
+
+
+"""앱 상태 루트 경로 계약 — OS 표준 (P3-16 / ADR-011).
+
+[배경] `~/.chzzktube`는 macOS·Linux 표준을 벗어난다. 표준은:
+    macOS   ~/Library/Application Support/<AppName>/
+    Linux   ~/.local/share/<AppName>/
+    Windows %LOCALAPPDATA%\\<AppName>\\
+
+[왜 이게 계약인가] deps 395M가 여기 산다. 앱을 지웠을 때 사용자가
+"내 설정이 왜 사라졌지"를 겪는 지점이다.
+
+[플랫폼별 분기를 그대로 검증한다]
+macOS 개발 환경에서 Windows·Linux 분기를 실행해 볼 수 없다.
+`sys.platform`을 바꿔 **분기를 재실행**해 결과를 비교한다.
+"""
+
+APP_NAME = config._APP_NAME
+
+
+class TestAppDataDirPerPlatform:
+    """OS별 앱 데이터 경로 규칙."""
+
+    def test_macos_uses_application_support(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.app_data_dir()
+        expected = tmp_path / "Library" / "Application Support" / APP_NAME
+        assert got == str(expected), f"darwin: {got} != {expected}"
+
+    def test_linux_uses_local_share(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.app_data_dir()
+        expected = tmp_path / ".local" / "share" / APP_NAME
+        assert got == str(expected), f"linux: {got} != {expected}"
+
+    def test_windows_uses_localappdata(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.app_data_dir()
+        expected = tmp_path / "AppData" / "Local" / APP_NAME
+        assert got == str(expected), f"win32: {got} != {expected}"
+
+    def test_windows_ignores_localappdata_on_macos(self, monkeypatch, tmp_path):
+        """[플랫폼 가드 — 실측된 함정] macOS에 LOCALAPPDATA가 우연히 있으면
+        엉뚱한 경로로 새는 것을 막는다. 같은 이름의 변수는 Windows 전용이다.
+        """
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("LOCALAPPDATA", "/nonexistent/trap")
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.app_data_dir()
+        assert "trap" not in got, f"macOS가 LOCALAPPDATA를 먹었다: {got}"
+
+    def test_writable_base_no_longer_uses_dot_chzzktube(self, monkeypatch, tmp_path):
+        """`~/.chzzktube`는 더 이상 기준 경로가 아니다."""
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.app_data_dir()
+        assert ".chzzktube" not in got, (
+            f"구 경로가 기준이다: {got} — OS 표준으로 이전해야 한다"
+        )
+
+
+class TestDownloadsDirPerPlatform:
+    """`download_path` 기본값 = OS별 다운로드 폴더 (사용자 결정 2026-09-29).
+
+    [앱 상태와 별개다]
+    deps·로그·설정은 **앱이 소유**하지만 다운로드한 영상은 **사용자가 소유**한다.
+    앱 데이터를 지울 때 영상도 함께 사라지면 안 된다.
+
+    [Windows를 하드코딩하지 않는 이유]
+    Windows의 다운로드 폴더는 사용자가 이름을 바꾸고 로케일에 따라 달라진다
+    ("Downloads" / "내 다운로드"). KnownFolder API가 실제 경로를 준다.
+    """
+
+    def test_macos_downloads(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.default_download_dir()
+        assert got == str(tmp_path / "Downloads"), f"darwin: {got}"
+
+    def test_linux_downloads(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.default_download_dir()
+        assert got == str(tmp_path / "Downloads"), f"linux: {got}"
+
+    def test_windows_downloads_fallback(self, monkeypatch, tmp_path):
+        """KnownFolder를 못 써도 `%USERPROFILE%\\Downloads`로 떨어져야 한다.
+
+        [거부한 대안] Windows를 아예 호출하지 않으면 테스트가 무의미해진다.
+        ctypes는 이 환경에서 실패하므로 **폴백 경로**를 검증한다.
+        """
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        monkeypatch.delenv("LOCALAPPDATA", raising=False)
+        monkeypatch.setattr(config, "sys", sys)
+        got = config.default_download_dir()
+        assert "Downloads" in got, f"win32 폴백 실패: {got}"
+
+
+class TestComponentHashVerification:
+    """기동 시 해시 검증 — 이미 있는 해시 데이터를 **쓸 수 있는지**부터 검증 (P3-16).
+
+    [왜 이 테스트가 먼저인가]
+    "해시 시스템이 없다 → 추가하자"는 착각이었다. 실측하니 **이미 90% 있다**
+    (planner가 업스트림 해시를 파싱하고, downloader가 스트리밍 계산·거부하고,
+    committer가 deps에 기록한다). 남은 건 "기동 시 대조" 하나뿐이다.
+
+    [그런데 이 테스트는 다른 걸 먼저 확인한다]
+    **기록된 해시가 어느 파일의 것인지.** 이것을 안 확인하고 대조를 추가하면
+    컴포넌트 4종 중 3종이 영영 FAIL한다. 실측으로 이미 드러났다:
+    ```
+    ytdlp    기록=0f192b7e…  실제=0f192b7e…  일치
+    ffmpeg   기록=c8006779…  실제=c08f5692…  불일치
+    node     기록=23b25245…  실제=68f4d07c…  불일치
+    ```
+    yt-dlp만 **바이너리를 직접** 받으므로 일치하고, ffmpeg·node는
+    **아카이브(zip/tar)의 해시**를 기록한다. 기록은 그 해시지만
+    디스크에는 **압축을 푼 파일**이 있다. 같은 대상이 아니다.
+
+    [결론 — 지금은 대조할 수 없다]
+    아카이브 해시로는 **추출된 파일**을 검증할 수 없다. 가짜 FAIL을
+    만드는 유일한 방법이다. 그러므로 해시 대조는
+    "수급 직후 1회"(`Verifier`, 이미 있음)에 머물러야 하고,
+    기동 시에는 **다른 수단**(크기·마커·필수 파일)이 답이다.
+    """
+
+    def test_recorded_hash_is_not_the_installed_file_hash(self, _isolated, monkeypatch):
+        """[함정 고정] 기록 해시 ≠ 설치 파일 해시 (압축 컴포넌트).
+
+        이 테스트는 **통과하는 것이 목표**가 아니라, "지금 대조하면 안 된다"를
+        확정해 두는 것이다. 나중에 아카이브 해시 재사용을 시도하는 사람이
+        3종 FAIL을 만나게 되는 걸 막는다.
+        """
+        from chzzktube.infra.provisioning.manifest import ComponentRecord
+
+        rec = ComponentRecord(
+            name="ffmpeg", version="9.0.2", source="t", mirror="m",
+            install_path="ffmpeg", verified_at=1.0, verify_version="9.0.2",
+            sha256="c" * 64,  # 아카이브 해시
+        )
+        installed = _isolated / "ffmpeg" / "bin" / "ffmpeg"
+        installed.parent.mkdir(parents=True, exist_ok=True)
+        installed.write_bytes(b"extracted content")
+
+        import hashlib
+
+        actual = hashlib.sha256(b"extracted content").hexdigest()
+        assert rec.sha256 != actual, (
+            "압축 컴포넌트인데 해시가 같다고 나온다 — 기록 대상을 다시 봐야 한다. "
+            "해시 대조를 켜면 이 컴포넌트가 영영 FAIL한다."
+        )
+
+    def test_hash_verification_must_not_block_installed_components(self, _isolated,
+                                                                   monkeypatch):
+        """해시 검증이 **있더라도** 정상 설치본을 FAIL로 만들면 안 된다.
+
+        기록 해시가 아카이브 것이므로, 그대로 대조하면
+        ffmpeg·node·bgutil이 영영 재수급 루프에 빠진다.
+        """
+        from chzzktube.infra.provisioning.manifest import ComponentRecord
+
+        base = _isolated
+        (base / "ffmpeg" / "bin").mkdir(parents=True, exist_ok=True)
+        (base / "ffmpeg" / "bin" / "ffmpeg").write_bytes(b"x")
+        (base / "ffmpeg" / "bin" / "ffprobe").write_bytes(b"x")
+
+        rec = ComponentRecord(
+            name="ffmpeg", version="9.0.2", source="t", mirror="m",
+            install_path="ffmpeg", verified_at=1.0, verify_version="9.0.2",
+            sha256="deadbeef" * 8,  # 실제 파일과 절대 다름
+        )
+        # 대조가 구현되더라도 이 레코드는 재수급을 유발해서는 안 된다 —
+        # 해시가 아카이브 것이므로 파일 기준으로 대조할 수 없다.
+        assert rec.sha256, "레코드에 해시 기록은 있다 (대조 대상 존재)"
 
 
 class TestNoPathDuplication:

@@ -37,20 +37,51 @@ def spy_log_f12_net(monkeypatch):
 class TestL0FastPathLogging:
     """L0 Fast-Path 분기별 F12 로깅 계약."""
 
-    def test_manifest_hit_is_silent(self, spy_log_f12_net):
-        """manifest 정상 + 파일 실존 → OK 판정, 그리고 로그 없음 (조용해야 한다).
+    def test_manifest_hit_is_silent(self, spy_log_f12_net, tmp_path, monkeypatch):
+        """deps 정상 + 파일 실존 → OK 판정, 그리고 로그 없음 (조용해야 한다).
 
         [설계] 성공은 기본값이다. F12 로그는 diagnosing 용도이므로 비정상 경로에만
         남긴다. 정상 경로에 로그를 남기면 매 기동 60초마다 잡음만 늘어난다.
+
+        [P3-16] 격리가 없었다. 실사용자 상태에 의존하다가
+        `writable_base()`가 OS 표준으로 바뀌자 새 경로가 비어 있고
+        `is_first_run()`이 True가 되어 **FETCH**가 반환되며 깨졌다.
+        통과도 실패도 아닌 "자기 컴퓨터에 설치돼 있을 때만 검증" 상태였다.
+        → 명시적으로 정상 상태를 만들어 검증한다.
         """
+        import chzzktube.infra.paths as paths
         import chzzktube.infra.updater as updater
+        from chzzktube.infra.provisioning.manifest import ComponentRecord
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        base = tmp_path / "state"
+        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+        exe = base / rel
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("x")
+        exe.chmod(0o755)
+
+        rec = ComponentRecord(
+            name="ytdlp", version="2026.08.19", source="github",
+            mirror="github_ytdl", install_path=rel,
+            verified_at=1.0, verify_version="2026.08.19",
+        )
+
+        class _M:
+            components = {"ytdlp": rec}
+
+        monkeypatch.setattr(paths, "get_writable_base", lambda: str(base))
+        from chzzktube.infra.provisioning import manifest as mf_mod
+        monkeypatch.setattr(
+            mf_mod.ProvisionManifest, "load", classmethod(lambda cls, b: _M())
+        )
 
         results = updater._check_deps_uncached()
         status = {label: st for label, st, _, _ in results}
 
-        assert status.get("ytdlp") in ("OK", "FAIL"), "ytdlp 결과 누락"
-        if status["ytdlp"] != "OK":
-            pytest.skip("yt-dlp 미설치 환경 — L0 hit 경로 검증 불가")
+        assert status.get("ytdlp") == "OK", (
+            f"정상 상태인데 OK가 아니다: {status.get('ytdlp')}"
+        )
 
         # ytdlp가 정상 판정되었으면 ytdlp 관련 로그는 없어야 한다
         noise = [m for _, m in spy_log_f12_net if m.startswith("[ytdlp]")]
