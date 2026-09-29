@@ -1,0 +1,245 @@
+# TODO — 미착수 작업의 단일 출처
+
+[HANDOVER §1-16의 보완] 인수인계서에는 **契约(계약)**과 **금지**만 있고,
+**하지 않은 일**의 목록이 없었다. "계약은 지켰으니 미착수도 지켰다"는
+착시를 막기 위해 이 파일이 그 목록을 단일 출처로 삼는다.
+
+**규칙**: 착수할 때 이 파일에서 항목을 지우고, 끝나면 `CHANGELOG`에 옮긴다.
+빈 목록이 되면 파일 자체를 삭제한다 — todo가 남아 있다는 사실 자체가
+목적이 아니라, 남은 일을 잊지 않기 위한 수단이므로.
+
+---
+
+## P3-15 — yt-dlp 실행 경로 통일: 패키지 임베드 → 바이너리 (최우선)
+
+### 사용자 확정 (2026-09-29)
+
+> "앱이 쓰고 읽는 모듈은 항상 `writable_base()` 경로의 **바이너리**임. 맥, 윈도우, 둘 다.
+> dev랑 프로즌도. (빌드에 동봉 안 함. 네트워크로 수급.)"
+
+이것이 **P3-15의 계약**이다. 아래 모든 항목은 이 한 문장을 구현한다.
+
+### 실측 — 현재 3중 중복
+
+| | 위치 | 실제 역할 |
+|---|---|---|
+| ① | `.venv/site-packages/yt_dlp` | **실제로 실행** (`YoutubeDL()` 임베드 4곳) |
+| ② | `~/.chzzktube/bin/yt-dlp` (2026.08.19) | 버전 조회·갱신 **전용** (`updater.py` 5곳) |
+| ③ | `pyproject.toml` `yt-dlp==2026.8.19` | ①의 출처 |
+
+**세 곳이 같은 것을 관리하고, ①과 ②의 버전이 조용히 갈라질 수 있다.**
+`installed_version()`은 ②를 읽는데 실제로 도는 건 ①이다 —
+**판정 대상과 실행 대상이 다르다.** P3-8이 판정한 바로 그 클래스다.
+
+### 귀결 — 이것을 고치면 함께 사라지는 문제
+
+| | 임베드(현재) | 바이너리(목표) |
+|---|---|---|
+| 플러그인 경로 | `.venv/site-packages` (`sys.path` 스캔) | `yt-dlp/yt-dlp-plugins/` ✅ **단일 루트** |
+| yt-dlp 업데이트 | `uv sync` 별도 경로 필요 | 수급 경로 하나로 통합 |
+| 배포판 크기 | yt_dlp 60MB 복사됨 | 제거 |
+| "폴더 통일" 요구 | ❌ **충돌** | ✅ **일치** |
+
+→ **P3-15가 선행되어야 P3-11(폴더 구조)의 플러그인 위치 문제가 해소된다.**
+
+### 작업 항목
+
+**P3-15a — 판정/실행 대상 일치 (안전망, 작음)**
+- [ ] `installed_version()`가 **실제로 도는 것**(= ② 바이너리)을 보게
+- [ ] ①/② 버전 불일치 탐지 — 조용한 갈라짐을 FAIL로 올린다
+- [ ] 계약 테스트 — ②가 없으면 yt-dlp 판정이 FAIL (①로 조용히 폴백 금지)
+
+**P3-15b — 임베드 4곳 → subprocess 전환 (대)**
+- [ ] `analyze_worker.py:157` `YoutubeDL(ydl_opts)` → 바이너리 호출
+- [ ] `target_downloader/youtube_vod.py:170` → 동일
+- [ ] `target_downloader/flatten.py:30` → 동일
+- [ ] `live_recorder.py:69` → 상주 프로세스로 재설계 (지속 녹화)
+- [ ] `cookies.py` `extract_cookies_from_browser` → yt-dlp에 `--cookies-from-browser` 위임
+- [ ] `dialogs.py:226` 쿠키 삭제 → 위임으로 대체
+- [ ] `DownloadError` 예외 → stderr 파싱으로 대체 (**오판 위험 — §12-49 준수**)
+- [ ] 진행 정보: `progress_hooks` → `--newline`/stdout 파싱 (기존 프로GRESS 규격 유지)
+
+**P3-15c — pyproject에서 yt-dlp 제거**
+- [ ] `dependencies`에서 `yt-dlp` 삭제 (③ 제거)
+- [ ] `uv.lock` 갱신
+- [ ] 계약 테스트 — 프로덕션 코드가 `import yt_dlp` **0건**
+- [ ] 근거: ③이 남아 있으면 ①이 계속 살아나 결함이 재발한다
+
+### P3-15의 계약 테스트 (착수 시 반드시 먼저 작성)
+
+- [ ] **판정 = 실행** — 판정 대상과 실행 대상이 같은 파일임을 고정
+- [ ] **환경 불변식** — Mac/Win × Dev/Frozen 4 조합이 **모두 같은 바이너리 경로**를 본다
+- [ ] **동봉 금지** — `ChzzkTube.spec`에 yt_dlp가 없음 (빌드에 번들되지 않음)
+- [ ] **버전 단일성** — ①/②가 둘 이상 존재할 수 없음
+
+### 위험 (예상보다 큼)
+
+| 위험 | 설명 |
+|---|---|
+| stderr 파싱 | `DownloadError` 판정을 문자열로 대체하게 된다. **§12-49 위반** — `ErrorCode`로 정규화해야 한다 |
+| 쿠키 | 앱이 `yt_dlp.cookies`를 직접 호출한다. 위임으로 바꾸면 브라우저 탐지 책임이 yt-dlp로 이동 |
+| 상주 프로세스 | `live_recorder`는 지속 실행이므로 spawn 패턴이 다른 3곳과 다르다 |
+| 플러그인 미로딩 | 바이너리 전환 후에도 플러그인은 로더가 필요하다 — P3-15d에서 다룬다 |
+
+---
+
+## P3-15d — POT 토큰: 플러그인 하이브리드 (P3-15b 이후)
+
+### 왜 플러그인가 — 현재 HTTP 직접 주입의 결함 3개
+
+`client_opts._apply_pot_opts`:
+
+1. **클라이언트 추측** — 앱이 `web` vs `web_embedded`를 *브라우저 쿠키 유무로 추정*한다
+   (`analyze_worker.py:152`). 실제 체인은 `visionos → tv → web_embedded → web`.
+   주석에도 `v3.13.0 client_used 삭제 — 아무 정보도 담지 못했다`로 남아 있다.
+2. **visitor_data 수동 주입** — 이미 한 번 깨진 자리(`[결함 2 수리]` 주석)
+3. **조용한 실패** — `except: pass` 후 토큰 없이 진행 → 403 → "회전 실패"로 표면화
+
+사용자 직관이 맞았다: **yt-dlp의 PO 요청에는 오판이 없다.** 필요한 순간에 요청한다.
+
+### 실측 — 플러그인 로더는 바이너리에서 정상 작동
+
+`yt_dlp/plugins.py` `default_plugin_paths()`:
+```python
+yield from _get_package_paths(get_executable_path(),
+                               containing_folder='yt-dlp-plugins')
+```
+→ **exe 옆 `yt-dlp-plugins/`는 공식 경로.** 바이너리(P3-15b)와 결합하면
+`.chzzktube/yt-dlp/yt-dlp-plugins/`가 되어 **단일 루트 요구와 일치**한다.
+(임베드였다면 `sys.path` 스캔에 의존해야 했고, 그때는 `.venv` 밖이 불가능했다.)
+
+### 분업 — 하나의 책임에 두 주체를 두지 않는다
+
+| 책임 | 주체 | 이유 |
+|---|---|---|
+| 토큰 획득 (클라이언트·세션바인딩) | **플러그인** | yt-dlp만 정확히 안다 |
+| 서버 기동·수명주기 | **앱** (`POTManager`) | 한 곳에서 소유 |
+| 장애 감지·보고 | **앱** | 플러그인 안에서 실패하면 소리침 |
+
+`POTManager`는 이미 `pot_status_changed` / `pot_finished` 시그널을 갖고 있다.
+**이벤트 배선을 새 기둥 없이 붙일 수 있다.**
+
+### 작업 항목
+
+- [ ] bgutil 플러그인 zip(2.0.0) 수급 경로 — `ComponentSpec` 항목 추가
+      (`install_rel_path="yt-dlp/yt-dlp-plugins"`, `asset_filters=("bgutil-ytdlp-pot-provider.zip",)`)
+- [ ] `client_opts._apply_pot_opts` 삭제 — 클라이언트 추측·visitor_data 수동 주입 제거
+- [ ] `po_client.fetch_po_token` — 삭제 (플러그인이 대신 담당)
+- [ ] `pot_server.clean_stale_plugin()` **삭제** — 자기 자신을 지우게 된다
+- [ ] 이벤트 배선: 플러그인 미로딩 감지 → `POTManager`가 서버 기동 → 1회 재시도
+      (기존 `pot_retry_pending` 재활용 — 새 상태 변수 만들지 말 것)
+- [ ] **플러그인은 최적화이지 전제조건이 아니다** — 로딩 실패 시 앱은 살아야 한다
+- [ ] 계약 테스트 — 클라이언트 추측 코드가 코드베이스에 0건
+
+### 미결 (P3-15b와 함께 결정)
+
+- [ ] 플러그인 부재 시 폴백: 현재 HTTP 경로를 남길지, 아니면 실패를 명시할지
+- [ ] HTTP 서버 기동을 플러그인이 할지 앱이 할지 (README상 (a) HTTP는 서버를
+      **앱이 띄워야 한다**. 플러그인은 4416에 GET만 한다)
+
+---
+
+## 착수 순서 · 인덱스
+
+**P3-15(yt-dlp 바이너리 통일, a→b→c) → P3-15d(플러그인) → P3-11(폴더 구조) → P3-9(판정 SSOT) → P3-10(TUI 4경로) → P3-13(죽은 분기) → P3-12(CI 락) → P3-14(보안)**
+
+[P3-15가 최우선인 이유 — 사용자 확정]
+사용자가 "앱이 쓰고 읽는 모듈은 항상 `writable_base()`의 바이너리"를 계약으로
+명시했다. 현재는 패키지 임베드 + 바이너리 버전관리 + pyproject 의존성이
+**3중 중복**이고, 판정 대상(②)과 실행 대상(①)이 다르다.
+이것을 먼저 끊어야 후속 작업이 안전해진다 — 특히 `import yt_dlp` 0건(P3-15c)이
+전제조건인 P3-15d와 P3-11이 같은 파일을 건드린다.
+
+[P3-15d가 P3-11에 선행인 이유] 플러그인 설치 위치가 `yt-dlp/yt-dlp-plugins/`로
+확정돼야 폴더 구조를 확정할 수 있다. 반대로 폴더를 먼저 정하면 재작업된다.
+
+---
+
+## P3-9 — 판정 분기 1개 정리
+
+`bundled_npm_ok`(node_provider)가 **4개 후보 레이아웃**을 직접 검사한다.
+`component_intact`는 **패키지 구성원 관계**로 판정한다. 같은 사실
+(node 런타임이 온전한가)을 두 곳이 각자 다르게 본다 — P3-8이 지운
+"판정 경로가 여러 개"가 판정 SSOT **밖**에 하나 남은 상태.
+
+- [ ] `bundled_npm_ok`를 `component_intact`로 위임 (판정 로직 중복 제거)
+- [ ] 계약 테스트 — 같은 파일 상태에 대해 두 판정이 같은 답을 낸다
+- [ ] 근거: P3-8에서 확정된 역할 분리(`is_stale` = "셋을까", `component_intact` = "쓸 수 있는가")를
+      여기에도 적용. npm 후보 4개는 **`_deploy_root` 한 곳**으로 대체 가능
+
+## P3-10 — 4개 경로의 TUI 표기 통합
+
+같은 상태를 네 경로가 네 가지 말로 한다:
+
+| 경로 | 현재 |
+|---|---|
+| 최초 실행 | deps 검사 라인 대신 progress bar |
+| 자가 치유 | `node repaired` |
+| 업데이트 | `update failed` |
+| DEPS 판정 | `FAIL` + 사유 |
+
+사용자가 실측으로 목격: `node repaired`(스모크 해제)와 `update failed`(heal)가
+**동시에** TUI에 표시 — 서로 다른 경로가 같은 사실을 각자 말하고 있다.
+
+- [ ] 상태 → 표시 SSOT (`log_error`/`ErrorCode` 패턴 그대로 확장)
+- [ ] 계약 테스트 — 4개 경로가 같은 `ErrorCode`에 같은 1줄을 낸다
+- [ ] 금지: 문자열 마커(`in err_msg`)로 상태 추측 (§12-49) — 발행 시점에 끝낼 것
+
+## P3-11 — 의존성 폴더 구조 통일
+
+현재 `~/.chzzktube/`에 **폴더명이 다른 같은 파일**이 난립한다:
+
+| 컴포넌트 | 현재 | 목표 |
+|---|---|---|
+| ffmpeg | `ffmpeg/bin/{ffmpeg,ffprobe}` | `ffmpeg/{ffmpeg,ffprobe}` |
+| yt-dlp | `bin/yt-dlp` | `yt-dlp/yt-dlp` |
+| node | `node/{bin,lib}` | **유지** (tarball 구조 — 예외) |
+| bgutil | `bgutil-ytdlp-pot-provider/` | `bgutil/` |
+| (쓰레기) | `downloads/ffmpeg` 21MB | **삭제** |
+
+[선행 조건] **P3-15가 먼저다.** yt-dlp가 `bin/yt-dlp` → `yt-dlp/yt-dlp`로
+옮겨야 하고, 플러그인은 그 아래 `yt-dlp-plugins/`에 들어간다
+(`yt_dlp/plugins.py`의 `get_executable_path()` + `yt-dlp-plugins` 경로).
+이 순서를 뒤집으면 폴더 구조를 두 번 다시 세운다.
+
+- [ ] `resolver.py`의 `install_rel_path` 4개 수정
+- [ ] `component_intact`의 `_ROOT_MARKER`/`_COMPONENT_INTEGRITY` 갱신
+- [ ] 1회성 마이그레이션 (옛 위치 → 새 위치, `migrate_legacy_state` 패턴)
+- [ ] 계약 테스트 — 4개 컴포넌트 모두 폴더명이 컴포넌트명 == 파일명
+- [ ] 감시 대상은 `~/.chzzktube/`(Windows `%LOCALAPPDATA%\ChzzkTube`) **단일 루트** — 이미 성립
+
+## P3-12 — CI 락파일 강제
+
+`uv.lock`은 커밋돼 있지만 CI가 `uv sync --group dev`로 **락파일을 갱신하며** 설치한다.
+락파일이 있어도 SSOT가 아니다. pyproject이 바뀌면 CI 결과가 조용히 달라진다.
+
+- [ ] `uv sync --frozen --group dev` (3개 job 전부)
+- [ ] `--frozen`이 `uv.lock`과 `pyproject.toml` 불일치를 CI에서 실패시킬 것
+- [ ] 근거: 보안 체크리스트 "One authoritative lockfile committed; CI uses that
+      manager's frozen/immutable install" — 앞부분만 현재 충족
+
+## P3-13 — `PYTHON_PKG` / `.pylib` 죽은 분기 정리
+
+v3.11.0에서 yt-dlp를 `.pylib` whl 경로에서 **바이너리로 전환**했다. 그런데:
+
+- `resolver.ComponentType.PYTHON_PKG`가 남아 있음 (설치기는 `binary`와 동일 취급)
+- `executor.py:591`에 `whl` 해제 분기가 남아 있음
+- `pylib_bootstrap.bootstrap()`은 디렉터리가 비면 즉시 `return ""` — 사실상 죽음
+- `committer._refresh_overlay()` / `planner.py:63`은 여전히 이 경로를 참조
+
+죽은 분기를 **죽은 채 두면** 다음 사람이 "whl 경로를 지원하네" 오독한다.
+
+- [ ] `ComponentType.PYTHON_PKG` 제거 또는 명시적 deprecated 처리
+- [ ] `executor`의 `whl` 분기 제거
+- [ ] `pylib_bootstrap` · `.pylib` 참조 전체 제거
+- [ ] 계약 테스트 — 죽은 분기 0건 (`PYTHON_PKG`·`whl`·`_pylib_root`)
+
+## P3-14 — bgutil 1.3.2 → 2.0.0 (보안)
+
+```
+RCE (GHSA-qpv9-8xfj-xx9m) — 0.0.0.0 바인딩 서버
+→ 2.0.0에서 localhost 바인딩으로 수정
+```
+
+- [ ] 2.0.0으로 상향 + `0.0.0.0` 바인딩 금지 확인
+- [ ] 근거: 2.0.0 릴리스 노트. 로컬 네트워크 장치 MITM으로 임의 코드 실행 가능
