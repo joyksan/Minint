@@ -73,29 +73,36 @@ def test_bot_block_covers_no_format_derivatives():
     assert aw.AnalyzeWorker._is_bot_block(Exception("n challenge solving failed: x"))
 
 
+def _FailThenYDL_extract_info(url, ydl_opts=None):
+    """[P3-15b] 바이너리 계약 대역 — `ytdlp_runner.extract_info` 형태.
+
+    [왜 형태가 바뀌었나]
+    이전엔 `YoutubeDL(opts)` **클래스**를 대역으로 넣고 `with` 블록 안에서
+    `extract_info(url, download=False)`를 불렀다. 이제 실행은
+    `ytdlp_runner.extract_info(url, ydl_opts)` **함수** 한 번이다.
+    계약(단일 호출·클라이언트 미지정)은 그대로 두고 연결 방식만 바꾼다.
+    """
+    opts = ydl_opts or {}
+    ea = opts.get("extractor_args") or {}
+    client = (ea.get("youtube") or {}).get("player_client", ["auto"])[0]
+    _FailThenYDL.seen_clients.append(client)
+    if len(_FailThenYDL.seen_clients) <= _FailThenYDL.fail_times:
+        raise RuntimeError(_FailThenYDL.failures[0])
+    return {"formats": [{"id": "f1"}], "title": "t"}
+
+
 class _FailThenYDL:
-    """fail_times번째 시도까지 실패하고 이후 성공하는 YoutubeDL 대역."""
+    """fail_times번째 시도까지 실패하고 이후 성공하는 실행 대역.
+
+    [P3-15b] `_CountingYDL`과 같은 이유로 staticmethod — 호출은
+    `ytdlp_runner.extract_info(url, ydl_opts)` (모듈 함수)라 `self`가 없다.
+    """
 
     failures: ClassVar[list] = []
     fail_times: ClassVar[int] = 0
     seen_clients: ClassVar[list] = []
 
-    def __init__(self, opts):
-        self.opts = opts
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def extract_info(self, url, download=False):
-        ea = self.opts.get("extractor_args") or {}
-        client = (ea.get("youtube") or {}).get("player_client", ["auto"])[0]
-        _FailThenYDL.seen_clients.append(client)
-        if len(_FailThenYDL.seen_clients) <= _FailThenYDL.fail_times:
-            raise RuntimeError(_FailThenYDL.failures[0])
-        return {"formats": [{"id": "f1"}], "title": "t"}
+    extract_info = staticmethod(_FailThenYDL_extract_info)
 
 
 def test_stainless_single_call_no_rotation(monkeypatch):
@@ -104,7 +111,7 @@ def test_stainless_single_call_no_rotation(monkeypatch):
     _FailThenYDL.failures = ["ERROR: [youtube] x: No video formats found!"]
     _FailThenYDL.fail_times = 99
     _FailThenYDL.seen_clients = []
-    monkeypatch.setattr(aw, "YoutubeDL", _FailThenYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _FailThenYDL.extract_info)
     w = _worker()
     with pytest.raises(RuntimeError):
         w._extract_youtube("u")
@@ -115,7 +122,7 @@ def test_stainless_call_success(monkeypatch):
     _FailThenYDL.failures = []
     _FailThenYDL.fail_times = 0
     _FailThenYDL.seen_clients = []
-    monkeypatch.setattr(aw, "YoutubeDL", _FailThenYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _FailThenYDL.extract_info)
     w = _worker()
     info = w._extract_youtube("u")
     assert info["formats"] == [{"id": "f1"}]
@@ -142,30 +149,35 @@ def test_stainless_call_success(monkeypatch):
 # 오히려 2회차 쪽이 더 흔들린다.
 
 
+def _CountingYDL_extract_info(url, ydl_opts=None):
+    """[P3-15b] 바이너리 계약 대역 — `ytdlp_runner.extract_info` 형태."""
+    _CountingYDL.calls += 1
+    opts = ydl_opts or {}
+    _CountingYDL.flat_modes.append(opts.get("extract_flat"))
+    _CountingYDL.noplaylist_modes.append(opts.get("noplaylist"))
+    # deepcopy: run()이 info를 변형한다(예: info = info['entries'][0]).
+    # 얕은 dict()는 최상위만 복사하니 원본이 오염돼 순서 의존에 걸린다.
+    return copy.deepcopy(_CountingYDL.infos[len(_CountingYDL.calls) - 1])
+
+
 class _CountingYDL:
-    """extract_info 호출 횟수와 extract_flat 값을 기록하는 YoutubeDL 대역."""
+    """extract_info 호출 횟수와 extract_flat 값을 기록하는 실행 대역.
+
+    [P3-15b] 호출 형태가 두 번 바뀌었다:
+        1. `YoutubeDL(opts)` 클래스 → `with` 안에서 `extract_info(url, download=False)`
+        2. `ytdlp_runner.extract_info(url, ydl_opts)` **모듈 함수**
+    monkeypatch는 모듈 속성을 대체하므로 2번 형태에서는 `self`가 없다.
+    그래서 `extract_info`를 **staticmethod**로 둔다 —
+    정적메서드로 두면 호출부의 `ytdlp_runner.extract_info(url, opts)`가
+    그대로 `(url, opts)`로 바인딩된다.
+    """
 
     calls: ClassVar[int] = 0
     infos: ClassVar[list] = []
     flat_modes: ClassVar[list] = []
     noplaylist_modes: ClassVar[list] = []
 
-    def __init__(self, opts):
-        self.opts = opts
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def extract_info(self, url, download=False):
-        _CountingYDL.calls += 1
-        _CountingYDL.flat_modes.append(self.opts.get("extract_flat"))
-        _CountingYDL.noplaylist_modes.append(self.opts.get("noplaylist"))
-        # deepcopy: run()이 info를 변형한다(예: info = info['entries'][0]).
-        # 얕은 dict()는 최상위만 복사하니 원본이 오염돼 순서 의존에 걸린다.
-        return copy.deepcopy(_CountingYDL.infos[len(_CountingYDL.calls) - 1])
+    extract_info = staticmethod(_CountingYDL_extract_info)
 
 
 def _reset(infolist):
@@ -203,7 +215,7 @@ def test_single_video_calls_extract_info_once(monkeypatch):
     """
     _CountingYDL.calls = 0
     _CountingYDL.infos = [_single_video_info()]
-    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _CountingYDL.extract_info)
 
     w = _worker()
     w.result_ready.connect(lambda p: None)
@@ -231,7 +243,7 @@ def test_playlist_single_call_and_never_takes_flat_false(monkeypatch):
             {"ie_key": "Youtube", "id": "b"},
         ],
     }])
-    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _CountingYDL.extract_info)
 
     w = _worker()
     w.result_ready.connect(lambda p: None)
@@ -252,7 +264,7 @@ def test_single_video_never_takes_flat_false(monkeypatch):
     네트워크 왕복이 1회 늘고 사용자는 1~2.6초를 더 기다린다.
     """
     _reset([_single_video_info()])
-    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _CountingYDL.extract_info)
 
     w = _worker()
     w.result_ready.connect(lambda p: None)
@@ -290,7 +302,7 @@ def test_noplaylist_is_never_true_for_analysis(monkeypatch):
     URL이 영상 1개로 보이게 되어 playlist 개수가 거짓말을 한다.
     """
     _reset([_single_video_info()])
-    monkeypatch.setattr(aw, "YoutubeDL", _CountingYDL)
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _CountingYDL.extract_info)
 
     w = _worker()
     w.result_ready.connect(lambda p: None)

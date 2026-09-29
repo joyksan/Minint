@@ -105,18 +105,118 @@ def _run(cmd: list[str], timeout: int) -> str:
     return r.stdout
 
 
+# ── ydl_opts → CLI 인자 변환 ──────────────────────────────────────────
+# [설계 원칙 — "알려진 것만" 옮긴다]
+# 무한정 대응하려 하지 않는다. yt-dlp 옵션은 수백 개이고, 앱이 쓰는 것은
+# 소수다. **표에 없는 것은 버린다.** 잘못 옮기면 yt-dlp가 조용히 다른 판을
+# 내거나 "unknown option"으로 죽는다. 버리는 쪽이 정직하다.
+#
+# [값 → 플래그 매핑]
+#   bool True  → --flag
+#   bool False → 생략 (기본값이므로) 또는 --no-flag (명시적 무효화가 필요한 경우)
+#   스칼라     → --flag 값
+_SCALAR: tuple[tuple[str, str], ...] = (
+    ("format", "-f"),
+    ("format_sort", "-S"),
+    ("outtmpl_str", "-o"),
+    ("cookiefile", "--cookies"),
+    ("socket_timeout", "--socket-timeout"),
+    ("retries", "--retries"),
+    ("fragment_retries", "--fragment-retries"),
+    ("concurrent_fragment_downloads", "-N"),
+    ("playliststart", "--playlist-start"),
+    ("playlistend", "--playlist-end"),
+    ("proxy", "--proxy"),
+    ("writeinfojson", "--write-info-json"),
+)
+
+# [플래그 → (ydl_opt 키, 플래그명, 기본값이 False인가)]
+# `default_false=True`면 ydl_opts에 키가 없을 때도 플래그를 **붙인다**
+# (yt-dlp CLI는 "--playlist"이 켜짐을 뜻하고, ydl_opts는 noplaylist 키로
+#  표현되기 때문이다 — 방향이 반대다.)
+_FLAGS: tuple[tuple[str, str], ...] = (
+    ("skip_download", "--skip-download"),
+    ("noplaylist", "--no-playlist"),
+    ("writesubtitles", "--write-subs"),
+    ("writeautomaticsub", "--write-auto-subs"),
+    ("allsubtitles", "--all-subs"),
+    ("continuedl", "--continue"),
+    ("overwrites", "--force-overwrites"),
+    ("nocheckcertificate", "--no-check-certificate"),
+    ("ignoreerrors", "--ignore-errors"),
+    ("extractaudio", "--extract-audio"),
+    ("embedthumbnail", "--embed-thumbnail"),
+)
+
+# [앱 전용 — CLI에 대응이 없다. **반드시 버린다**]
+# logger            : 앱 로거 객체
+# progress_hooks    : 파이썬 콜백 (중단/게이지 처리용)
+# postprocessor_hooks : 파이썬 콜백
+# outtmpl (dict)    : 파이썬 포맷 표현식 → outtmpl_str로 변환되어 온다
+# playlistend 없이 playliststart만 있으면 playlist 항목을 자른다
+_APP_ONLY = frozenset({
+    "logger", "progress_hooks", "postprocessor_hooks", "match_filter",
+    "download_archive", "cachedir", "outtmpl", "paths", "outtmpl_dir",
+    "restrictfilenames", "postprocessors", "quiet", "no_warnings",
+    "noprogress", "verbose", "consoletitle", "ignoreconfig",
+    "sleep_interval_requests", "retries", "extractor_retries",
+    "playlist_items", "extractor_args", "http_headers", "impersonate",
+})
+
+
+def opts_to_args(opts: dict) -> list[str]:
+    """`ydl_opts` 딕셔너리 → yt-dlp CLI 인자 리스트.
+
+    [버리는 것 — 실패가 아니라 계약]
+    표에 없는 키는 **조용히 버린다.** yt-dlp는 모르는 인자를 만나면
+    즉시 죽지만, 대응이 없는 앱 전용 옵션을 억지로 만들어 보내면
+    "전달했는데 효과가 없었다"가 되어 더 나쁘다.
+    (앱 전용 목록은 `_APP_ONLY` — 여기에 없는지도 방어적으로 확인한다.)
+    """
+    args: list[str] = []
+    for key, flag in _SCALAR:
+        if key in _APP_ONLY:
+            continue
+        val = opts.get(key)
+        if val is None or val is False:
+            continue
+        args.extend([flag, str(val)])
+
+    for key, flag in _FLAGS:
+        if key in _APP_ONLY:
+            continue
+        if opts.get(key):
+            args.append(flag)
+
+    # [extract_flat 예외 처리] ydl_opts는 3값(불리언/"in_playlist"/문자열)이고
+    # CLI는 2값(`--flat-playlist` 없음/있음)이다. "in_playlist"만 true로
+    # 보��아서 플래그를 붙인다 — 실측 근거는 analyze_worker 주석 참조
+    # (extract_flat=True 로는 watch&list URL이 강등된다).
+    flat = opts.get("extract_flat")
+    if flat:
+        args.append("--flat-playlist")
+    return args
+
+
 def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
     """A형 — 메타데이터 추출. `YoutubeDL.extract_info(url, download=False)`의 등가.
 
     [옵션 처리]
-    앱이 만든 `ydl_opts`의 **일부만** CLI로 옮긴다. 나머지(후처리 훅 등)는
-    앱 전용이라 yt-dlp에 의미가 없다. 여기서 재현하지 않는다.
+    `ydl_opts`는 `opts_to_args()`로 **표에 있는 것만** CLI로 옮긴다.
+    나머지(로거·훅 등)는 앱 전용이라 yt-dlp에 의미가 없다. 재현하지 않는다.
 
     [progress_hook은 전달하지 않는다]
-    분석 단계에서 진행률은 의미가 없다(`download=False`). 전달하면
-    yt-dlp가 없는 훅을 기대해 경고를 낸다.
+    분석 단계에서 진행률은 의미가 없다(`download=False`). 파이썬 콜백은
+    CLI로 옮길 방법이 없고, 억지로 만들면 순수 위임이 깨진다.
+    (진행 하트비트는 호출부가 별도로 `activity.emit()`한다)
+
+    [extract_flat이ifecycle에 영향이 있다]
+    `--flat-playlist`가 없으면 `watch?v=…&list=…`가 **단일 영상으로 강등**된다
+    (analyze_worker 주석의 실측 근거). 옵션을 잃으면 재생목록이 0개가 된다.
     """
-    cmd = [_exe(), "--dump-single-json", "--no-warnings", url]
+    cmd = [_exe(), "--dump-single-json", "--no-warnings"]
+    cmd.extend(opts_to_args(ydl_opts or {}))
+    cmd.append(url)
     out = _run(cmd, TIMEOUT_EXTRACT)
     try:
         info = json.loads(out)

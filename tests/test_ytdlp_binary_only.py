@@ -1351,6 +1351,92 @@ class TestYtdlpBinaryRunnerContract:
                 )
 
 
+class TestOptsToCliArgs:
+    """`ydl_opts` → CLI 인자 변환 (P3-15b).
+
+    [왜 이 변환이 필요한가]
+    앱은 `YoutubeDL(ydl_opts)`에 **딕셔너리**를 넘겼다. 이제 바이너리를
+    직접 실행하므로 **명령줄 인자**로 바꿔야 한다.
+
+    [설계 원칙 — 앱 전용 옵션은 버린다]
+    다음은 yt-dlp CLI에 대응이 없다. 그대로 넘기면 "unknown option"으로
+    죽거나, worse — 조용히 무시된다.
+        logger           : 앱 로거 객체 (App 내부)
+        progress_hooks   : 파이썬 콜백 (앱 전용)
+        outtmpl (dict)   : 파이썬 포맷 표현식
+    반대로 **의미 있는 것**은 그대로 위임한다:
+        extract_flat     : `--flat-playlist`
+        noplaylist       : `--no-playlist` / (없으면 생략)
+        socket_timeout   : `--socket-timeout`
+        postprocessor_hooks : 버림
+    """
+
+    @pytest.fixture
+    def runner(self):
+        from chzzktube.infra import ytdlp_runner
+
+        return ytdlp_runner
+
+    def test_extract_flat_becomes_flat_playlist(self, runner):
+        """`extract_flat="in_playlist"` → `--flat-playlist`.
+
+        [왜 중요한가] 주석에 실측 근거가 있다 — `extract_flat=True`를 쓰면
+        `watch?v=…&list=…` URL이 playlist로 강등되어 항목이 0개가 된다.
+        이 옵션을 잃으면 **재생목록이 안 잡힌다.**
+        """
+        args = runner.opts_to_args({
+            "extract_flat": "in_playlist",
+            "skip_download": True,
+        })
+        assert "--flat-playlist" in args, f"평탄화 옵션이 사라졌다: {args}"
+        assert "--skip-download" in args, f"다운로드 생략이 사라졌다: {args}"
+
+    def test_noplaylist_flag_is_translated(self, runner):
+        opts = runner.opts_to_args({"noplaylist": True})
+        assert "--no-playlist" in opts, f"noplaylist이 번역되지 않았다: {opts}"
+        # False면 아무 플래그도 붙지 않는다 (위반이 아니라 기본값)
+        assert runner.opts_to_args({"noplaylist": False}) == []
+
+    def test_app_only_opts_are_dropped(self, runner):
+        """앱 전용 옵션은 **버린다** — CLI에 대응이 없다.
+
+        [왜 버리는 게 맞나] yt-dlp CLI는 `logger=`나 `progress_hooks=`
+        를 모른다. 대응 없는 인자를 넣으면 즉시 실패한다. 조용히 무시되는
+        쪽이 더 나쁘다 — 의도가 전달되지 않았는데 성공한 것처럼 보인다.
+        """
+        args = runner.opts_to_args({
+            "logger": object(),
+            "progress_hooks": [lambda d: None],
+            "postprocessor_hooks": [object()],
+            "socket_timeout": 30,
+        })
+        joined = " ".join(args)
+        assert "logger" not in joined, f"앱 전용 옵션이 CLI로 새었다: {args}"
+        assert "progress" not in joined, f"progress_hooks가 새었다: {args}"
+        assert "postprocessor" not in joined, f"postprocessor가 새었다: {args}"
+        assert "--socket-timeout" in args, "의미 있는 옵션은 번역돼야 한다"
+
+    def test_cookiefile_is_translated(self, runner):
+        """`cookiefile` → `--cookies` (쿠키 위임의 접점)."""
+        args = runner.opts_to_args({"cookiefile": "/tmp/c.txt"})
+        assert "--cookies" in args and "/tmp/c.txt" in args, (
+            f"쿠키 파일이 번역되지 않았다: {args}"
+        )
+
+    def test_formats_selection_is_translated(self, runner):
+        """`format` → `-f` (포맷 선택은 yt-dlp의 몫)."""
+        args = runner.opts_to_args({"format": "best[height<=1080]"})
+        assert "-f" in args and "best[height<=1080]" in args, (
+            f"포맷 선택이 번역되지 않았다: {args}"
+        )
+
+    def test_unknown_scalar_opts_do_not_crash(self, runner):
+        """모르는 스칼라 옵션도 **버린다** (죽지 않는다)."""
+        args = runner.opts_to_args({"totally_unknown": 1, "writesubtitles": True})
+        assert isinstance(args, list), "list를 돌려줘야 한다"
+        assert "totally_unknown" not in " ".join(args), "모르는 키가 새었다"
+
+
 class TestNoEmbeddedImportRemains:
     """`import yt_dlp` 잔존 — AST 검사로 구조적으로 막는다.
 
