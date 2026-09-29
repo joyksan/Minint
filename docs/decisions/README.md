@@ -10,7 +10,8 @@
 | [008](ADR-008-pot-token-plugin-hybrid.md) | POT 토큰은 플러그인 하이브리드로 얻는다 (앱이 서버를 소유) | Accepted (구현 미착수) | 2026-09-29 |
 | [009](ADR-009-remove-manifest-file-deps-is-the-ssot.md) | 의존성 장부는 `dl_config.json`의 `deps` 하나뿐이다 (manifest 제거) | Accepted (구현 예정) | 2026-09-29 |
 | [010](ADR-010-contract-tests-by-destruction-injection.md) | 계약 테스트는 파괴 주입으로 증명한다 (문자열 grep 금지) | Accepted | 2026-09-29 |
-| [011](ADR-011-os-standard-path-and-startup-hash-verification.md) | 앱 상태 루트를 OS 표준 경로로 이전한다 + 기동 시 해시 검증 | Accepted (구현 예정) | 2026-09-29 |
+| [011](ADR-011-os-standard-path-and-startup-hash-verification.md) | 앱 상태 루트를 OS 표준 경로로 이전한다 + 기동 시 해시 검증 | Accepted (경로 이전 완료) | 2026-09-29 |
+| [012](ADR-012-tui-messages-state-facts-not-defaults.md) | TUI 문구는 기본값을 알리지 않는다 (사실만 말한다) | Accepted | 2026-09-29 |
 
 **[OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)** — 아직 결정하지 않은 것 + 내가 틀렸던 것
 

@@ -290,20 +290,24 @@ yield from _get_package_paths(get_executable_path(),
 | 기동 → READY | **1초** (재수급 0회) |
 | `Path` 표시 | `/Users/jskim/Downloads` ← D 완료 확인 |
 | deps 판정 | ytdlp/ffmpeg/node/bgutil **전부 OK** |
-| POT | `server staged (reused) — lazy standby` → URL 입력 시 4416 기동 |
+| POT | `server staged — lazy standby` → URL 입력 시 4416 기동 |
 | 4416 응답 | `{"server_uptime":11.5,"version":"2.0.0"}` |
 | yt-dlp 분석 | Big Buck Bunny 인식 → `[2160p60] 9.1M` |
 
-> [`(reused)`의 의미] `pot_manager.py:299` — "staged"는 산출물이 **설치 경로에
-> 존재한다**는 뜻이지 "지금 막 빌드했다"는 뜻이 아니다. 마이그레이션으로
-> `main.js`가 새 경로에 옮겨져 있어 **재사용 경로**를 탔다.
+> [`staged`의 의미] "산출물이 **설치 경로에 존재한다**"는 뜻이지
+> "지금 막 빌드했다"는 뜻이 아니다. `lazy standby` = 아직 프로세스를
+> 띄우지 않았다(필요 시 기동).
 >
-> [이 줄이 중요한 이유 — 주석에 적힌 과거 결함]
-> 종전 `had_build = (phase_start_time > 0)`로 걸었는데, 두 번째 실행은
-> 재사용 경로라 빌드 로그가 안 나 → `had_build=False` → **staged 로그가
-> 조용히 사라졌다.** 이 줄은 POT 준비 상태를 말하는 **유일한 신호**라
-> 조건부로 사라지면 "준비됐는지 조용히 실패했는지" 구별이 안 된다.
-> 현재는 두 경우를 구분해 **항상** 나온다.
+> [`(reused)`는 제거했다 — ADR-012, 사용자 정정]
+> "사용자에게 오해가 간다. 이미 작성된 빌드를 사용하는게 default이기 때문에
+> 설명이 필요없다. 첫실행 혹은 빌드시에는 이미 충분히 안내가 되고 있으니까."
+> → TUI는 **기본값을 알리지 않는다.** `server staged` 하나로 통일
+> (`startup_coordinator.py:123`과 문구가 같아졌다).
+>
+> [주의 — 삭제 금지 주석] `pot_manager.py`에 남은 과거 결함 기록:
+> 이 줄은 POT 준비 상태의 **유일한 신호**다. 종전 `had_build`로 걸어
+> 재사용 경로에서 **조용히 사라진 적이 있다.** 표시 대상(빌드 여부)을
+> 줄이는 것과 **표시 조건(항상 출력)을 바꾸는 것은 별개**다.
 
 ### 남은 것
 - [ ] macOS에서 `~/Library`는 기본 숨김 — deps 위치 안내 필요 (P3-10)

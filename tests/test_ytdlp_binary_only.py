@@ -698,6 +698,73 @@ class TestAppDataDirPerPlatform:
         )
 
 
+class TestStagedMessageIsPlain:
+    """`staged` 문구는 사실만 말한다 — `(reused)` 같은 부가 정보를 싣지 않는다 (P3-16).
+
+    [사용자 정정 — 2026-09-29]
+    "reused 설명은 지우는게 나을거 같아. 사용자에게 오해가 간다.
+     이미 작성된 빌드를 사용하는게 default이기 때문에 설명이 필요없다.
+     첫실행 혹은 빌드시에는 이미 충분히 안내가 되고 있으니까."
+
+    [왜 부가 정보가 해로운가]
+    재사용은 **기본 동작**이다. 기본값을 화면에 알리는 것은
+    "무슨 뜻이지?"라는 질문만 만들고 답하지 않는다. 사용자가 이미 아는
+    상태(빌드가 있음)를 예외처럼 보이게 만든다.
+
+    [첫 실행·빌드 안내는 그대로 유지된다]
+    제거하는 것은 "(reused)" **접미사뿐**이다. 실제 빌드/설치 과정의
+    진행 로그(`npm ci`, `tsc` 등)는 다른 경로에 있고 그대로 나온다.
+    """
+
+    def test_no_variant_suffix_on_staged_message(self):
+        from chzzktube.control import pot_manager
+
+        src = inspect.getsource(pot_manager)
+        offenders = [
+            ln.strip()
+            for ln in src.splitlines()
+            if "staged" in ln and ("(reused)" in ln or "(built)" in ln)
+        ]
+        assert not offenders, (
+            f"staged 문구에 부가 정보를 붙인다: {offenders} — 기본 동작을 "
+            "예외처럼 보인다"
+        )
+
+    def test_staged_message_is_single_literal(self):
+        """`staged` 문구는 하나의 리터럴로 고정된다 (조건 분기 없음)."""
+        from chzzktube.control import pot_manager
+
+        # 분기 유무는 소스에 직접 확인한다 — 조건식이 남아 있으면 실패.
+        src = inspect.getsource(pot_manager)
+        assert (
+            src.count('staged_msg = "server staged — lazy standby"') == 1
+        ), "staged_msg는 하나의 리터럴이어야 한다"
+        assert "if self._phase_start_time > 0" not in src.split("staged_msg")[0][-200:], (
+            "staged_msg 앞에 조건 분기가 남아 있다 — 부가 정보를 다시 넣는 길"
+        )
+
+    def test_always_emits_staged_even_on_reuse(self):
+        """[과거 결함의 재발 방지] 재사용 경로에서도 staged는 **항상** 나온다.
+
+        이 줄이 POT 준비 상태를 말하는 **유일한 신호**다. 조건부로 사라지면
+        화면만 보고는 "준비됐는지, 조용히 실패했는지" 구별할 수 없다.
+        """
+        from chzzktube.control import pot_manager
+
+        src = inspect.getsource(pot_manager)
+        # staged_msg 를 조건부로 내보내지 않는지: self._note 호출이
+        # if/else 안에서 분기되지 않는다.
+        idx = src.find('staged_msg = "server staged — lazy standby"')
+        assert idx != -1, "staged_msg 리터럴이 없다"
+        tail = src[idx: idx + 400]
+        assert "self._note(staged_msg" in tail, "staged_msg를 TUI에 내보내는 호출이 없다"
+        # 분기 안에 있지 않아야 한다
+        line_no = src[:idx].count("\n")
+        for ln in src.splitlines()[line_no: line_no + 8]:
+            if ln.strip().startswith("if ") and "stage" in ln.lower():
+                pytest.fail(f"staged 출력이 조건부다: {ln.strip()}")
+
+
 class TestPreP316Migration:
     """`~/.chzzktube` → OS 표준 경로 이관 (P3-16 C).
 
