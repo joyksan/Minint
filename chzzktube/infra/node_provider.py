@@ -104,17 +104,24 @@ def _platform_node_url(ver):
 
 
 # ── Node.js 실행 파일 탐색 (SSOT: writable_base()/node 단일 경로) ──
-def npm_exe():
-    """현재 사용 중인 node 런타임과 동일한 디렉터리의 npm 스크립트 경로."""
+def npm_exe() -> Path | None:
+    """npm 실행 스크립트 경로 — `node_exe()`와 **같은 자리**.
+
+    [P3-15a] 반환 타입을 `Path`로 통일했다. 원래는 `str`을 반환해서
+    호출부마다 `str()`/`Path()` 변환이 흩어졌고, `component_intact`처럼
+    `Path`를 기대하는 코드와 어긋났다. **같은 대상이면 같은 계약.**
+
+    [동일 자리의 근거] `node_exe()`가 `<base>/node/bin/node`로 확정됐으므로
+    npm은 같은 `bin/` 아래다. Node 배포 구조상 `bin/node` + `bin/npm`은 쌍이다.
+    """
     node = node_exe()
     if not node:
         return None
-    base = os.path.dirname(node)
     from chzzktube.infra.platform import is_windows as _is_win
 
     name = "npm.cmd" if _is_win() else "npm"
-    cand = os.path.join(base, name)
-    return cand if os.path.isfile(cand) else None
+    cand = Path(node).parent / name
+    return cand if cand.is_file() else None
 
 
 def node_ok():
@@ -141,65 +148,76 @@ def node_exe(probe_version: bool = True) -> Path | None:
     from chzzktube.infra.platform import exe_suffix
     from chzzktube.infra.platform import is_windows as _np_is_win
 
-    _exe_suffix = exe_suffix()
+    exe_name = f"node{exe_suffix()}"
 
-    cands = []
-    local_node_dir = os.path.join(get_writable_base(), "node")
-    if os.path.isdir(local_node_dir):
-        exe_name = f"node{_exe_suffix}"
-        direct_bin = os.path.join(local_node_dir, exe_name)
-        if os.path.isfile(direct_bin):
-            cands.append(direct_bin)
-        direct_subbin = os.path.join(local_node_dir, "bin", exe_name)
-        if os.path.isfile(direct_subbin):
-            cands.append(direct_subbin)
-        for root, dirs, files in os.walk(local_node_dir):
-            dirs[:] = [d for d in dirs if not d.startswith(("cz_", ".tmp", "temp"))]
-            if exe_name in files:
-                p = os.path.join(root, exe_name)
-                if p not in cands:
-                    cands.append(p)
-
-    if not cands:
+    # [P3-15a] **정해진 한 곳만** 본다: `<writable_base>/node/bin/node`
+    #
+    # 원래는 ① `node/node` ② `node/bin/node` ③ `os.walk` 재귀를 순서대로
+    # 시도해 후보를 쌓았다. ③이 문제다:
+    #   - `cz_*`/`tmp`만 걸러냈으니 다른 이름의 임시 추출 디렉터리는 통과한다.
+    #     거기에 낡은 node가 남으면 **그게 선택된다.**
+    #   - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가서
+    #     **무결성 결함이 조용히 사라진다.** 자기치유가 죽는다.
+    #   - P3-1에서 해치린 `component_intact` 분열의 동일 유형이다.
+    #
+    # [왜 `bin/` 하위가 정답인가]
+    # Node 공식 배포 구조가 그대로다 (tarball: `node-vX/bin/node`,
+    # zip: `node.exe`). P3-11 표에도 "유지 (tarball 구조 — 예외)"로 적혀 있다.
+    # 예외를 인정하되 **위치를 정한다** — 추측으로 찾지 않는다.
+    exe = Path(get_writable_base()) / "node" / "bin" / exe_name
+    if not exe.is_file():
         return None
 
     # [macOS] tar.gz 추출 시 실행 비트 누락 방지
     if not _np_is_win():
-        for c in cands:
-            try:
-                mode = os.stat(c).st_mode
-                if not (mode & 0o111):
-                    os.chmod(c, mode | 0o755)
-            except OSError:
-                pass
+        try:
+            mode = os.stat(exe).st_mode
+            if not (mode & 0o111):
+                os.chmod(exe, mode | 0o755)
+        except OSError:
+            pass
 
     # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
     if not probe_version:
-        return Path(cands[0])
+        return exe
 
-    majors = [(c, node_major_version(c)) for c in cands]
-    ok = [c for c, m in majors if m is not None and m >= NODE_MIN_MAJOR]
-    chosen = ok[0] if ok else cands[0]
-    return Path(chosen)
+    # [P3-15a] 버전 필터는 여기서 하지 않는다. 예전엔 후보 여러 개 중에서
+    # `NODE_MIN_MAJOR`를 충족하는 걸 골랐지만, 후보가 하나면 필터가
+    # **판정에 아무 영향도 없다** — 만족하든 말든 그 경로만 반환한다.
+    # 버전이 낮으면 "없다"가 정답이지 "옛 경로"가 정답이 아니다.
+    # 요구 버전 판정은 `node_ok()`(NODE_MIN_MAJOR 대조)가 단독으로 한다.
+    # [probe_version] 하위 호환 매개변수 — L0/수급 경로 모두 존재만 확인한다.
+    return exe
 
 
 def bundled_npm_ok(node_path):
-    """번들 Node dir의 npm 무결성 — validate-engines가 require하는 package.json.
+    """npm 무결성 — `package.json` 한 곳만 본다.
 
-    [크로스 플랫폼 레이아웃] 검사 경로는 플랫폼별 릴리스 구조를 모두 커버:
-    - Windows zip :  <base>/node_modules/npm/package.json  (node.exe 옆)
-    - Unix tarball : <base>/../lib/node_modules/npm/package.json  (macOS·Linux)
+    [P3-15a] 후보 4개를 순서대로 돌던 것을 하나로 줄였다.
+    원래 후보:
+        <bin>/node_modules/npm/package.json         (Windows zip)
+        <bin>/../lib/node_modules/npm/package.json   (Unix tarball)
+        <base>/node/lib/node_modules/npm/package.json
+        <base>/node/node_modules/npm/package.json
+    "하나라도 있으면 OK"는 **`component_intact`(P3-8)와 정반대**다.
+    P3-8이 "ffprobe 하나 없어도 FAIL"로 확정한 principle을 node/npm에
+    적용하지 않은 것이었다. 지금 하나로 통일한다:
+
+        <writable_base>/node/lib/node_modules/npm/package.json
+
+    [왜 `lib/node_modules`가 정답인가]
+    Node 공식 tarball 구조가 `node-vX/{bin,lib}`이므로 npm은
+    `lib/node_modules/npm`에 있다. Windows zip도 `node_modules/`가
+    `lib/` 아래에 오도록 배치되므로 **두 플랫폼이 같은 경로**다
+    (`npm.cmd`는 `bin/`에 있고, require 대상 `package.json`은 `lib/`에 있다).
     """
     if not node_path:
         return False
-    base = os.path.dirname(node_path)
-    candidates = (
-        os.path.join(base, "node_modules", "npm", "package.json"),
-        os.path.join(base, "..", "lib", "node_modules", "npm", "package.json"),
-        os.path.join(get_writable_base(), "node", "lib", "node_modules", "npm", "package.json"),
-        os.path.join(get_writable_base(), "node", "node_modules", "npm", "package.json"),
+    pkg = (
+        Path(get_writable_base()) / "node" / "lib" / "node_modules"
+        / "npm" / "package.json"
     )
-    return any(os.path.isfile(os.path.normpath(p)) for p in candidates)
+    return pkg.is_file()
 
 
 def ensure_node_runtime(log_func):

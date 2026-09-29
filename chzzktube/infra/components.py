@@ -730,30 +730,30 @@ def _fetch_url(url, dest_path, timeout=60):
 
 
 def ffmpeg_exe() -> Path | None:
-    """ffmpeg 실행 파일 경로 — 앱 전용 격리 캐시 단일 참조 (v3.8.0).
+    """ffmpeg 실행 파일 경로 — **정해진 한 곳만** 본다 (v3.8.0 → P3-15a).
 
     [격리 원칙] 시스템 PATH 폴백(shutil.which) 철폐 — writable_base()/ffmpeg
     캐시에 없으면 None을 반환한다 (ensure_ffmpeg가 수급을 담당).
+
+    [왜 os.walk 재귀를 제거했는가 — P3-15a 전수 조사]
+    원래는 ① `ffmpeg/bin/ffmpeg` 실패 시 ② `ffmpeg/` 아래를 `os.walk`로
+    **전부 훑어** 첫 발견을 반환했다. ②는 "어디서든 찾으면 된다"는 뜻인데:
+      - Homebrew bottle의 깊은 경로(Cellar 스타일)가 섞이면 **엉뚱한
+        바이너리**가 선택된다. 어떤 게 정답인지 코드로는 답할 수 없다.
+      - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가서
+        **무결성 결함이 조용히 사라진다.** 자기치유가 죽는다.
+    정답은 한 곳이다. ffmpeg·ffprobe **쌍**으로 같은 규칙을 적용한다
+    (`component_intact`와 일치 — P3-8).
 
     [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
     """
     from chzzktube.infra.platform import exe_suffix
 
     exe_name = f"ffmpeg{exe_suffix()}"
-    # 기존 위치 (bin_dir) 확인
-    local = os.path.join(
-        config.writable_base(), FFMPEG_DIRNAME, "bin", exe_name
-    )
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return Path(local)
-    # Homebrew bottle 추출 디렉토리에서 검색
-    dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
-    if os.path.isdir(dest):
-        for root, dirs, files in os.walk(dest):
-            if exe_name in files:
-                candidate = os.path.join(root, exe_name)
-                if os.access(candidate, os.X_OK):
-                    return Path(candidate)
+    dest = Path(config.writable_base()) / FFMPEG_DIRNAME
+    local = dest / "bin" / exe_name
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
     return None
 
 

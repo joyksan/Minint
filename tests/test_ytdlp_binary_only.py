@@ -25,6 +25,7 @@ b(임베드 4곳 → subprocess)와 c(pyproject 제거)는 크다. 그 전에 **
 먼저 실패하는 테스트를 세워야 한다.
 """
 import ast
+import inspect
 from pathlib import Path
 
 import pytest
@@ -95,6 +96,43 @@ def _isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
     monkeypatch.setattr(yt_dlp_binary, "get_writable_base", lambda: str(tmp_path))
     return tmp_path
+
+
+def _code_ast(func) -> ast.AST:
+    """함수의 **코드**만 — docstring을 AST에서 제거한다.
+
+    [왜 필요한가 — 실측 오탐]
+    `ffmpeg_exe()` docstring에 "os.walk 재귀를 **제거했다**"는 설명을
+    적었더니 "os.walk가 남아 있다"는 판정이 걸렸다. 결함의 역사를
+    기록하는 주석이 자기 자신을 고발했다.
+
+    **설명은 결함이 아니다.** 문자열 리터럴을 걷어내고 코드로 본다.
+    (grep도 이 이유로 배제 — 주석·로그 문자열까지 걸린다)
+    """
+    tree = ast.parse(inspect.getsource(func))
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(body, list)
+            and body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            del body[0]
+    return tree
+
+
+def _code_mentions(func, name: str) -> bool:
+    """함수 코드(docstring 제외)가 `name`을 쓰거나 부르는가."""
+    for node in ast.walk(_code_ast(func)):
+        if isinstance(node, ast.Name) and node.id == name:
+            return True
+        if isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Attribute) and f.attr == name:
+                return True
+    return False
 
 
 def _empty_manifest(base):
@@ -364,6 +402,87 @@ class TestSingleLocationNoPriority:
             "옛 경로(bin/yt-dlp)를 기록한 manifest가 '최신'으로 통과했다 — "
             f"정답 경로는 {MIRROR_REGISTRY['ytdlp'].install_rel_path}인데 "
             "heal이 재수급을 건너뛰어 yt-dlp 없이 기동한다."
+        )
+
+
+class TestAllFourHaveOneLocation:
+    """[전수 조사 — 2026-09-29] yt-dlp만 단일 경로였다. 나머지 3개는 탐색이었다.
+
+    | 모듈   | 조회 방식                                | 판정 |
+    |--------|-------------------------------------------|------|
+    | bgutil | `server_home()` — 경로 상수 1개            | 정상 |
+    | ffmpeg | `ffmpeg/bin/ffmpeg` → 없으면 `os.walk` 재귀 | 결함 |
+    | node   | `node/node` → `node/bin/node` → `os.walk`    | 결함 |
+    | npm    | 후보 4개 (`bundled_npm_ok`)                 | 결함 |
+    | yt-dlp | `MIRROR_REGISTRY` 상수 1개                 | 정상(P3-15a) |
+
+    [왜 `os.walk` 재귀가 결함인가]
+    "정해진 한 곳"을 요구하는데 **트리 전체를 훑어 첫 발견을 반환**한다.
+    그러면:
+      - `cz_*` 임시 추출 디렉터리에 낡은 node가 남아 있으면 **그게 선택된다**
+        (node_provider는 `cz_`/`tmp`만 걸러내지만, 다른 이름은 통과한다)
+      - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가
+        **무결성 결함이 조용히 사라진다**
+      - P3-1에서 이미 해치린 `component_intact` 분열의 **동일 유형**이다
+        (manifest=한 곳 / 실행=여러 곳)
+
+    [핵심] "어디서든 찾으면 된다"와 "여기 한 곳"은 다르다.
+    전자는 자기치유를 **비활성화**한다 — 없는 걸 없는 대로 두게 만든다.
+    """
+
+    def test_ffmpeg_has_no_recursive_walk(self):
+        from chzzktube.infra import components
+
+        assert not _code_mentions(components.ffmpeg_exe, "walk"), (
+            "ffmpeg_exe()가 os.walk 재귀 탐색을 한다 — '정해진 한 곳'이 아니다. "
+            "Cellar처럼 깊은 경로가 섞이면 엉뚱한 바이너리가 선택된다."
+        )
+
+    def test_node_has_no_recursive_walk(self):
+        from chzzktube.infra import node_provider
+
+        assert not _code_mentions(node_provider.node_exe, "walk"), (
+            "node_exe()가 os.walk 재귀 탐색을 한다 — 임시 추출 디렉터리에 "
+            "낡은 node가 남아 있으면 그게 선택된다."
+        )
+
+    def test_npm_has_one_candidate(self):
+        from chzzktube.infra import node_provider
+
+        assert not _code_mentions(node_provider.bundled_npm_ok, "candidates"), (
+            "bundled_npm_ok()에 후보 목록이 있다 — npm 위치가 둘 이상이다. "
+            "node_exe()가 결정한 경로에서 npm을 찾아야 판정이 일치한다."
+        )
+
+    def test_node_and_npm_agree_on_directory(self, _isolated, monkeypatch):
+        """node과 npm이 **같은 기준**을 쓴다 — 경로도 타입도.
+
+        [실측으로 잡은 결함 — 반환 타입]
+        `node_exe()`는 `Path`를 반환하는데 `npm_exe()`는 **문자열**을 반환한다.
+        반환 계약이 다르면 호출부마다 `str()`/`Path()` 변환이 흩어지고,
+        "이게 경로인지 문자열인지" 매번 확인해야 한다. `component_intact`가
+        `Path`를 기대하는 것과 어긋난다. 둘 다 `Path`로 통일한다.
+        """
+        from chzzktube.infra import node_provider
+
+        base = _isolated / "node"
+        (base / "bin").mkdir(parents=True)
+        (base / "bin" / "node").write_text("x")
+        (base / "bin" / "npm").write_text("x")
+        (base / "lib").mkdir()
+        # 엉뚱한 곳에 있는 npm — 선택되면 안 된다
+        (base / "lib" / "npm").write_text("x")
+        for p in base.rglob("node"):
+            p.chmod(0o755)
+        monkeypatch.setattr(node_provider, "get_writable_base", lambda: str(_isolated))
+
+        exe = node_provider.node_exe(probe_version=False)
+        npm = node_provider.npm_exe()
+        assert exe == base / "bin" / "node", f"정해진 한 곳이 아니다: {exe}"
+        assert npm == base / "bin" / "npm", f"npm이 node와 다른 자리다: {npm}"
+        assert isinstance(npm, Path), (
+            f"npm_exe()는 Path를 반환해야 한다 (node_exe()와 동일 계약) — "
+            f"실제 {type(npm).__name__}"
         )
 
 

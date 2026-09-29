@@ -167,16 +167,31 @@ def test_cleanup_removes_cz_temp_directories(tmp_path):
 
 
 def test_node_provider_ignores_cz_directories(tmp_path):
-    """node_exe prioritizes root node.exe and ignores cz_ folders."""
+    """`cz_*` 임시 추출 디렉터리의 낡은 node는 **어떤 경우에도** 선택되지 않는다.
+
+    [P3-15a] 원래는 `node/node`가 정답이라고 전제했다. `os.walk`을 제거하고
+    정답을 `node/bin/node`로 정하니 계약이 바뀌었다. 그런데 **의도는 그대로**다:
+    임시 디렉터리는 답이 아니다. 사용 방식만 갱신했다.
+
+    [왜 이 계약이 중요했나]
+    `cz_`만 걸러내고 `os.walk`를 돌던 코드는 **이름 모르는** 임시
+    디렉터리를 통과시켰다. 이름 기반 필터는 목록이 늘어날수록 반드시
+    새는 이름이 생긴다. "정해진 한 곳"으로 바꾸면 필터가 **아예 필요 없고**
+    빠뜨릴 수 없다 — 목록에 없는 임시 디렉터리는 보지도 않으니까.
+    """
     with patch("chzzktube.infra.node_provider.get_writable_base", return_value=str(tmp_path)):
         node_dir = tmp_path / "node"
-        cz_dir = node_dir / "cz_node_stale"
-        cz_dir.mkdir(parents=True)
-        cz_node = cz_dir / ("node.exe" if sys.platform == "win32" else "node")
-        cz_node.write_text("stale")
+        (node_dir / "bin").mkdir(parents=True)
+        # 이름 모르는 임시 디렉터리 (예전 필터는 이걸 통과시켰다)
+        stray_dir = node_dir / "staging_1234"
+        stray_dir.mkdir()
+        exe_name = "node.exe" if sys.platform == "win32" else "node"
+        (stray_dir / exe_name).write_text("stale")
+        (stray_dir / exe_name).chmod(0o755)
 
-        real_node = node_dir / ("node.exe" if sys.platform == "win32" else "node")
+        real_node = node_dir / "bin" / exe_name
         real_node.write_text("real")
+        real_node.chmod(0o755)
 
         with patch("chzzktube.infra.node_provider.node_major_version", return_value=22):
             exe = node_exe()
