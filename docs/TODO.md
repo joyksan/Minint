@@ -281,6 +281,33 @@ yield from _get_package_paths(get_executable_path(),
       → 실패 시 `%USERPROFILE%\Downloads`
 - [x] **사용자가 경로를 바꿨다면 건드리지 않는다** (기존 값 유지)
 
+### 실기동 검증 (2026-09-29) ✅
+
+`~/.chzzktube`를 지우고 새 경로에서 처음 실행한 뒤 qt-pilot으로 확인:
+
+| 항목 | 결과 |
+|---|---|
+| 기동 → READY | **1초** (재수급 0회) |
+| `Path` 표시 | `/Users/jskim/Downloads` ← D 완료 확인 |
+| deps 판정 | ytdlp/ffmpeg/node/bgutil **전부 OK** |
+| POT | `server staged (reused) — lazy standby` → URL 입력 시 4416 기동 |
+| 4416 응답 | `{"server_uptime":11.5,"version":"2.0.0"}` |
+| yt-dlp 분석 | Big Buck Bunny 인식 → `[2160p60] 9.1M` |
+
+> [`(reused)`의 의미] `pot_manager.py:299` — "staged"는 산출물이 **설치 경로에
+> 존재한다**는 뜻이지 "지금 막 빌드했다"는 뜻이 아니다. 마이그레이션으로
+> `main.js`가 새 경로에 옮겨져 있어 **재사용 경로**를 탔다.
+>
+> [이 줄이 중요한 이유 — 주석에 적힌 과거 결함]
+> 종전 `had_build = (phase_start_time > 0)`로 걸었는데, 두 번째 실행은
+> 재사용 경로라 빌드 로그가 안 나 → `had_build=False` → **staged 로그가
+> 조용히 사라졌다.** 이 줄은 POT 준비 상태를 말하는 **유일한 신호**라
+> 조건부로 사라지면 "준비됐는지 조용히 실패했는지" 구별이 안 된다.
+> 현재는 두 경우를 구분해 **항상** 나온다.
+
+### 남은 것
+- [ ] macOS에서 `~/Library`는 기본 숨김 — deps 위치 안내 필요 (P3-10)
+
 ### 위험
 
 | 위험 | 설명 |
