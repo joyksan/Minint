@@ -44,16 +44,29 @@
 
 ### 작업 항목
 
-**P3-15a — 판정/실행 대상 일치 (안전망, 작음)** ✅ 2026-09-29 완료 (`f165eb6`)
-- [x] `yt_dlp_path()`가 **manifest 기록 경로**를 최우선 조회 (`_manifest_exe()`)
-- [x] 계약 테스트 — ②가 없으면 판정이 FAIL (①로 조용히 폴백 금지)
-- [x] `ChzzkTube.spec` 동봉 검사 (`yt_dlp_plugins`는 정당 — 오탐 배제)
-- [ ] ①/② 버전 불일치 **탐지** — ①은 P3-15b에서 사라지므로 이 항목도 함께 종결
+**P3-15a — 단일 경로 (안전망)** ✅ 2026-09-29 완료 (`f165eb6` → `1487bb5` → `d51298a`)
+- [x] yt-dlp을 `bin/` → `yt-dlp/` (ffmpeg·node·bgutil과 같은 컴포넌트 폴더 관례)
+- [x] `yt_dlp_path()` 폴백 3단 **전부 제거** — `MIRROR_REGISTRY` 상수 1곳만
+- [x] `is_stale()` — manifest 경로가 registry와 다르면 무조건 재수급
+- [x] Windows `.exe` 분기 검증 (3플랫폼 전수)
+- [x] 조용한 폴백 금지 — ②가 없으면 판정 None
 
-> [실측으로 확정된 분열] manifest는 `bin/yt-dlp`, `yt_dlp_path()`도 `bin/yt-dlp`로
-> **우연히** 일치했다. P3-11에서 `yt-dlp/yt-dlp`로 옮기는 순간 갈라져서
-> `check_deps`=OK인데 실행은 죽는 상태가 된다. 그래서 manifest를 SSOT로 올렸다.
-> (ffmpeg·node·bgutil은 이미 컴포넌트 폴더에 있고 **yt-dlp만 `bin/`에 홀로** 있었다.)
+> [사용자 정정 — 내가 틀렸던 지점] "우선순위라는 건 존재해선 안 된다.
+> 정해진 곳 딱 한 곳만 조회해야지." `f165eb6`에서 manifest→`bin/`→pylib
+> 3단 폴백을 심은 것은 **증상을 고친 것**이었다. 정답이 여럿이면 어느 쪽이
+> 옳은지 실행해 봐야만 알 수 있고, 그게 곧 분열이다. 한 곳만 본다.
+
+> [자가치유 갇힘 — 실측] 경로를 옮기면 옛 사용자는 manifest가 `bin/yt-dlp`를
+> 가리켜 `is_stale`이 "최신"으로 통과하고, heal이 아무것도 안 한다.
+> 화면엔 멀쩡한데 yt-dlp 없이 기동한다. → registry와 대조하도록 수정.
+
+> [Windows 분기는 원래 안 보였다] registry가 `sys.platform`으로 import 시 구축되므로
+> macOS 개발 환경에선 `win32` 분기를 아무도 안 본다. 계약이 "Mac/Win 둘 다"인데
+> Win을 검증하지 않으면 Win 첫 기동에서 터진다. → 분기를 재실행해 비교.
+
+> [옛 테스트가 조용히 죽고 있었다] `test_yt_dlp_path_returns_path`가 격리 없이
+> 실 `~/.chzzktube`를 봤다. 경로가 바뀌자 "yt-dlp 미설치"로 **skip** — 통과가 아니라
+> 아무것도 안 한 것. → fixture 격리로 실제 검증.
 
 **P3-15b — 임베드 7곳 → subprocess 전환 (대)** ← 임포트 4곳이 아니라 **7곳**
 - [ ] `workers/analyze_worker.py:12` `YoutubeDL(ydl_opts)` → 바이너리 호출
@@ -214,15 +227,20 @@ yield from _get_package_paths(get_executable_path(),
 | node | `node/{bin,lib}` | **유지** (tarball 구조 — 예외) |
 | bgutil | `bgutil-ytdlp-pot-provider/` | `bgutil/` |
 | (쓰레기) | `downloads/ffmpeg` 21MB | **삭제** |
+| (쓰레기) | `bin/yt-dlp` 37MB (P3-15a 이동 후 잔여) | **삭제** |
 
 [선행 조건] **P3-15가 먼저다.** yt-dlp가 `bin/yt-dlp` → `yt-dlp/yt-dlp`로
 옮겨야 하고, 플러그인은 그 아래 `yt-dlp-plugins/`에 들어간다
 (`yt_dlp/plugins.py`의 `get_executable_path()` + `yt-dlp-plugins` 경로).
 이 순서를 뒤집으면 폴더 구조를 두 번 다시 세운다.
 
-- [ ] `resolver.py`의 `install_rel_path` 4개 수정
+- [x] `resolver.py`의 yt-dlp `install_rel_path` (`bin/` → `yt-dlp/`) — **P3-15a에서 선행 완료** (`d51298a`)
+- [ ] `resolver.py`의 나머지 3개 수정 (ffmpeg `bin/` 평탄화, bgutil → `bgutil/`)
 - [ ] `component_intact`의 `_ROOT_MARKER`/`_COMPONENT_INTEGRITY` 갱신
 - [ ] 1회성 마이그레이션 (옛 위치 → 새 위치, `migrate_legacy_state` 패턴)
+      — **yt-dlp는 `is_stale`의 registry 대조로 자동 재수급된다** (`d51298a`)
+      - 실측 2026-09-29: 앱 기동 시 `yt-dlp/yt-dlp`로 재수급·실행 확인 (`2026.08.19`)
+      - ⚠️ **옛 `bin/yt-dlp` 37MB가 남아 있다** — 아래 "쓰레기 삭제"와 함께 정리
 - [ ] 계약 테스트 — 4개 컴포넌트 모두 폴더명이 컴포넌트명 == 파일명
 - [ ] 감시 대상은 `~/.chzzktube/`(Windows `%LOCALAPPDATA%\ChzzkTube`) **단일 루트** — 이미 성립
 
