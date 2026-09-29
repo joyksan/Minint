@@ -54,13 +54,26 @@ _TSC_TIMEOUT = 300
 
 
 def server_home() -> str:
-    """PO Token 서버 소스/빌드를 둘 위치 — SSOT 단일 경로 (v3.8.2).
+    """PO Token 서버 소스/빌드를 둘 위치 — **정해진 한 곳** (v3.8.2 → P3-15a).
 
-    [SSOT 원칙] 오직 writable_base()/bgutil-ytdlp-pot-provider/ 하위만 사용.
+    [SSOT] `MIRROR_REGISTRY["bgutil"].install_rel_path` — 수급(resolver)이
+    설치하는 그 경로를 그대로 따른다. 폴더명을 여기서 다시 박지 않는다.
+    경로가 갈라지는 건 P3-8에서 해치린 것과 같은 분열이다.
+
     - frozen 번들(bundle_root), _MEIPASS 경로 탐색 완전 제거
     - 소스/빌드/런타임 모두 이 디렉토리에서 관리
+    - **폴백 없음.** 후보를 나열하지 않는다.
+
+    [주의 — 이건 경로 일원화다, 무결성 판정이 아니다]
+    여기서는 **경로가 어디인가**만 정한다. 그 경로에 산출물이 있는지,
+    온전한지는 `component_intact`/`manifest`가 판정한다.
+    폴더가 있으면 "정상"으로 통과시키는 로직을 여기에 두지 않는다.
     """
-    writable_path = os.path.join(get_writable_base(), "bgutil-ytdlp-pot-provider")
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    writable_path = os.path.join(
+        get_writable_base(), MIRROR_REGISTRY["bgutil"].install_rel_path
+    )
     os.makedirs(writable_path, exist_ok=True)
     return writable_path
 
@@ -328,13 +341,23 @@ def kill_process_on_port(port=DEFAULT_PORT, log_func=None):
 
 
 def built_server_js():
-    """컴파일된 main.js 경로 반환 (build/ 와 dist/ 모두 지원)."""
-    base_dir = os.path.join(server_home(), "server")
-    for out_dir in ("build", "dist"):
-        js_path = os.path.join(base_dir, out_dir, "main.js")
-        if os.path.isfile(js_path):
-            return js_path
-    return None
+    """컴파일된 main.js 경로 — **정해진 한 곳**만 본다.
+
+    [P3-15a] 원래 `server/build/main.js`와 `server/dist/main.js`를 순서대로
+    봤다(우선순위 조회 = 폴백). `manifest._COMPONENT_INTEGRITY`가
+    `server/build/main.js`를 기준으로 삼는데 실행 쪽만 `dist/`까지 보면
+    **무결성 판정과 실행이 갈라진다** — "정상"인데 기동하거나 그 반대다.
+
+    기준은 `manifest._COMPONENT_INTEGRITY["bgutil"]` 한 곳을 따른다.
+    기준이 바뀌면 그 SSOT를 고쳐야 양쪽이 함께 움직인다.
+
+    [주의] 여기서는 경로만 찾는다. **온전성 판정을 하지 않는다.**
+    없으면 None을 돌려주고 판단은 호출부·manifest에 맡긴다.
+    """
+    from chzzktube.infra.provisioning.manifest import component_artifact
+
+    js_path = os.path.join(server_home(), component_artifact("bgutil"))
+    return js_path if os.path.isfile(js_path) else None
 
 
 def pot_readiness(log_func=None, check_stale=False, want_refresh=False):

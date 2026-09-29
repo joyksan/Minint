@@ -405,6 +405,75 @@ class TestSingleLocationNoPriority:
         )
 
 
+class TestBgutilHasOneLocation:
+    """bgutil도 폴더 경로·산출물 경로가 **각각 한 곳**이어야 한다 (P3-15a).
+
+    [조사에서 발견한 분열 — 2026-09-29]
+    폴더 경로 `bgutil-ytdlp-pot-provider`가 **2개 파일**에 하드코딩돼 있었다:
+        resolver.py:93    수급이 설치할 위치
+        pot_server.py:63  서버가 실행할 위치
+    산출물 `server/build/main.js`도 **2곳**:
+        manifest.py:91    무결성 판정 기준
+        pot_server.py:332 실행이 보는 위치(+ `dist/` 폴백까지)
+    하나만 고치면 조용히 어긋난다 — yt-dlp에서 이미 한 번 겪은 분열.
+
+    [주의 — 경로 일원화지 무결성 판정 변화가 아니다]
+    여기서 고치는 건 "어디를 본다"뿐이다. 온전한지 판정 기준
+    (`component_intact`, ffprobe 쌍 규칙 등)은 **건드리지 않는다**.
+    폴더가 있으면 정상으로 통과시키는 로직을 늘리는 것이 아니다.
+    """
+
+    def test_server_home_follows_registry(self, _isolated, monkeypatch):
+        from chzzktube.infra import pot_server
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
+        expected = _isolated / MIRROR_REGISTRY["bgutil"].install_rel_path
+
+        assert pot_server.server_home() == str(expected), (
+            "server_home()가 폴더명을 하드코딩했다 — 수급(resolver) 경로와 "
+            "갈라질 수 있다. registry를 따라야 한다."
+        )
+
+    def test_server_home_does_not_hardcode_the_folder_name(self):
+        """폴더명 문자열이 `pot_server` 코드에 없어야 한다 (docstring 제외)."""
+        from chzzktube.infra import pot_server
+
+        assert not _code_mentions(pot_server.server_home, "bgutil-ytdlp-pot-provider"), (
+            "server_home()에 bgutil 폴더명이 박혀 있다 — registry를 따라야 한다."
+        )
+
+    def test_built_server_js_follows_manifest_criterion(self, _isolated, monkeypatch):
+        """실행이 보는 산출물 == 무결성 판정이 보는 산출물.
+
+        `built_server_js()`가 `dist/`까지 찾으면, manifest는 `build/`만
+        볼 때 **"정상인데 기동 실패"**가 된다(또는 그 반대).
+        """
+        from chzzktube.infra import pot_server
+        from chzzktube.infra.provisioning.manifest import component_artifact
+
+        monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
+        rel = component_artifact("bgutil")
+        target = _isolated / "bgutil-ytdlp-pot-provider" / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x")
+
+        assert pot_server.built_server_js() == str(target), (
+            f"산출물 기준이 manifest({rel})와 다르다 — 판정과 실행이 갈라진다."
+        )
+
+    def test_built_server_js_has_no_dist_fallback(self):
+        """`dist/` 폴백 제거 — 우선순위 조회는 금지.
+
+        같은 이유로 `server/build/main.js`도 단일 기준이다.
+        """
+        from chzzktube.infra import pot_server
+
+        assert not _code_mentions(pot_server.built_server_js, "dist"), (
+            "built_server_js()에 dist 폴백이 있다 — 기준이 둘 이상이다."
+        )
+
+
 class TestAllFourHaveOneLocation:
     """[전수 조사 — 2026-09-29] yt-dlp만 단일 경로였다. 나머지 3개는 탐색이었다.
 

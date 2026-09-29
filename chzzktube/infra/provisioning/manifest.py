@@ -132,6 +132,21 @@ def _sibling_package_intact(name: str, root: Path) -> bool:
     return True
 
 
+def component_artifact(name: str) -> str:
+    """컴포넌트 **산출물**의 상대 경로 (`component_intact` 기준, SSOT).
+
+    [왜 accessor가 필요한가 — P3-15a]
+    `_COMPONENT_INTEGRITY`는 private 표라 실행 코드(`built_server_js`)가
+    직접 import하면 결합이 생기고, 나중에 표가 이름이 바뀌면
+    실행 쪽만 조용히 어긋난다. **경로 일원화의 기준**으로 쓰려면
+    public 출구가 있어야 한다. 값은 여기 한 곳에 남긴다.
+
+    [무결성 판정이 아니라 경로 제공]
+    여기서는 "어디에 있어야 하는가"만 답한다. 온전한지는 `component_intact`.
+    """
+    return _COMPONENT_INTEGRITY.get(name, "")
+
+
 def component_intact(name: str, root: Path) -> bool:
     """컴포넌트가 **쓸 수 있는 패키지**인가 — 무결성 판정 SSOT.
 
