@@ -64,8 +64,8 @@ except ImportError:
 # 라벨을 줄이는 것으로 "해결"한 건 잘못이고, 정보를 덜어내는 대가를
 # 치렀다. **긴 라벨 = 더 많은 정보**이므로 원본을 유지한다.
 CONTAINER_OPTIONS = (
-    ("mkv", "mkv  ·  all codecs (H.264/HEVC/AV1/VP9 + AAC/Opus)"),
-    ("mp4", "mp4  ·  H.264/HEVC/AV1 only (no VP9/Opus)"),
+    ("mkv", "mkv   ·  all codecs (H.264/HEVC/AV1/VP9 + AAC/Opus)"),
+    ("mp4", "mp4   ·  H.264/HEVC/AV1 only (no VP9/Opus)"),
     ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
 )
 
@@ -155,12 +155,11 @@ class CustomComboBox(QComboBox):
 
     # ── 목록(드롭다운) 양식 상수 ──
     # [왜 delegate가 필요한가] QSS는 뷰의 **배경/텍스트 색**까지만 바꿀
-    # 수 있다. ① 항목마다 다른 색(코덡 설명의 회색) ② 선택 시 테두리
+    # 수 있다. ① 항목마다 다른 색(코덱 설명의 회색) ② 선택 시 테두리
     # 상자 ③ 좌측 여백 — 이 셋은 모두 delegate가 그려야 한다.
     _DIM_HINT_COLOR = "#6e6e6e"   # 보조 설명(비활성 시 잠금 표기)
     _HINT_COLOR = "#d4d4d4"       # 목록 설명 — 본문 톤(사용자 지정: 흰색)
     _DIM_HINT_SEP = "  ·  "      # 라벨 계약: "이름  ·  설명"
-    _DOT_GAP_CHARS = 2            # 닷 좌우 간격(글자 수) — 라벨 `  ·  ` 와 동일
     # [P3-18] 목록 텍스트를 **닫힌 라벨과 같은 픽셀 위치**로 맞춘다.
     # 실측: 닫힌 라벨 ink x=14 / 목록 ink x=16 → 2px 오른쪽으로 어긋남.
     # 좌 −2, 상 −1(=위로 1px)로 두면 시작점이 정확히 겹친다.
@@ -486,28 +485,6 @@ class _TuiComboDelegate(QStyledItemDelegate):
         """
         return QSize(self._const("_ITEM_LEFT_PAD", 12) * 2, self._const("_ITEM_ROW_H", 30))
 
-    def _head_widths(self):
-        """항목별 `이름` 부분의 최대 폭을 돌려준다 — 닷 세로 정렬용.
-
-        [왜 필요한가 — 사용자 캡처 2026-09-30]
-        `mkv`(3) / `mp4`(3) / `webm`(4) 라 이름 길이가 달라 닷이
-        일자로 안 맞았다. "mkv, mp4 뒤에 공백 추가해서 닷 세로정렬 맞춰"
-        → 이름을 **가장 긴 이름에 맞춰** 오른쪽 공백을 보충한다.
-
-        [왜 매번 스캔하는가] 목록 길이는 고정이 아니다(설정 추가 시 바뀐다).
-        캐시하면 항목 추가 후 정렬이 깨진다. 3~7개 항목이니 비용이 없다.
-        """
-        combo = self._combo
-        sep = self._const("_DIM_HINT_SEP", "  ·  ")
-        # [P3-18] paint와 **같은 폰트**로 재야 닷 정렬이 어긋나지 않는다.
-        fm = QFontMetrics(self._item_font)
-        widths = []
-        for i in range(combo.count()):
-            raw = combo.itemText(i) or ""
-            head, found, _tail = raw.partition(sep)
-            widths.append(fm.horizontalAdvance(head))
-        return max(widths) if widths else 0
-
     def paint(self, painter, option, index) -> None:
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         text = index.data(Qt.ItemDataRole.DisplayRole) or ""
@@ -549,7 +526,6 @@ class _TuiComboDelegate(QStyledItemDelegate):
         # **delegate가 정한 폰트**로 그린다(9px = 설정창 라벨과 동일).
         painter.setFont(self._item_font)
         option.font = self._item_font
-        fm = QFontMetrics(self._item_font)
         # [좌·상 미세 조정] 닫힌 라벨과 목록의 **시작점**을 맞춘다.
         # 콤보 본문은 QSS padding+테두리로 정렬되고 목록은 delegate가 그리므로
         # 기본적으로 어긋난다(실측 x: 라벨 14 / 목록 16 = 2px).
@@ -580,49 +556,21 @@ class _TuiComboDelegate(QStyledItemDelegate):
         # [이름 색] 선택 시 청록(기존 selection-color 톤), 아니면 본문색.
         name_color = QColor(self._const("_ACCENT", "#4ec9b0")) if selected else QColor("#d4d4d4")
         painter.setPen(name_color)
-        if found:
-            # [닷 세로 정렬] 이름을 가장 긴 이름 폭에 맞춰 오른쪽 공백을
-            # 보충한다. "mkv"/"mp4"(3자)와 "webm"(4자)의 **구분자 닷**이
-            # 일자로 맞아떨어진다 — 문자열에 공백을 박아 넣지 않고 **그릴
-            # 때** 밀어내므로 라벨 정의는 그대로 두고 표현만 정렬한다.
-            max_head = self._head_widths()
-            # [구분자 닷 위치 — 고정 오프셋]
-            # [왜 공백 폭을 더하지 않는가 — 실측] 이 폰트에서 공백은 7px다.
-            # `max_head(28) + space(7) = 35`가 되어 닷이 오른쪽으로 밀린다.
-            # 정렬은 **모노스페이스가 아니라** 이름 끝의 **픽셀 위치**를
-            # 맞춰야 하므로, 이름 최장폭 + 상수 간격(6px)으로 고정한다.
-            # [단위 — px가 아니라 글자 수] Cascadia Mono는 전 글자 7px
-            # 고정폭이라 gap=6(px)은 글자보다 짧고, 최장 이름 webm(28px)
-            # 끝에 닷이 겹쳐 사라졌다(실측). 글자 수로 주면 정확히 맞춘다.
-            # [닷 좌우 공백 — 라벨과 **같은 2칸**] [사용자 지정]
-            # "mkv   ·   all codecs 의 · <- 이거 좌우 공백을 통일하라는거야.
-            #  드롭다운걸 라벨거로 통일."
-            # 라벨은 `이름  ·  설명` 이라 닷 좌우가 2칸이다. 목록은
-            # 이름/닷/설명을 **따로** 그리므로 좌우를 각각 2칸으로 준다.
-            # 1칸이면 닷에 붙어 라벨보다 촘촘해 보인다.
-            gap = self._const("_DOT_GAP_CHARS", 2) * fm.horizontalAdvance(" ")
-            dot_x = max_head + gap
-            painter.drawText(text_rect, align, head)
-            painter.setPen(name_color)
-            painter.drawText(
-                text_rect.adjusted(dot_x, 0, 0, 0), align, sep.strip()
-            )
+        if found and tail:
+            # [P3-19 · 모노스페이스 폰트라 스페이스 패딩만으로 닷 세로 정렬]
+            # CONTAINER_OPTIONS에서 "mkv   ·  " / "mp4   ·  " / "webm  ·  "
+            # 으로 머리 4자 + 구분자 4자 = 8자 고정폭을 맞췄다.
+            # → delegate는 전체 텍스트를 그대로 그리면 닷이 일자로 선다.
+            head_with_sep = head + "  ·  "
+            painter.drawText(text_rect, align, head_with_sep)
             # [설명 색 — 흰색] [사용자 지정] "드롭다운 설명 텍스트도 걍
-            # 흰색으로 바꾸는게 나을 듯." 회색(#6e6e6e)은 코덡 설명이
-            # **읽히지 않을 만큼** 약했고, 선택 표시(청록 상자)만으로 충분하다.
-            # 앱의 나머지 텍스트 톤(#d4d4d4)으로 맞춘다.
+            # 흰색으로 바꾸는게 나을 듯." 회색은 코덱 설명이 읽히지 않을
+            # 만큼 약했다. 선택 표시(청록 상자)만으로 충분하다.
             painter.setPen(QColor(self._const("_HINT_COLOR", "#d4d4d4")))
-            # [닷 뒤 간격 — 라벨과 **같은 2칸**]
-            # 라벨은 `이름  ·  설명` 이라 닷 좌우가 2칸(14px)이다(실측).
-            # 목록은 닷과 설명을 **따로** 그리므로 닷 뒤를 명시적으로
-            # 2칸 밀어야 라벨과 간격이 같아진다. 1칸이면 닷에 붙는다.
-            painter.drawText(
-                text_rect.adjusted(
-                    dot_x + fm.horizontalAdvance(sep.strip()) + gap, 0, 0, 0
-                ),
-                align,
-                tail,
-            )
+            # 모노스페이스라 고정폭(9자)만큼 오른쪽으로 이동
+            fm = QFontMetrics(self._item_font)
+            sep_w = fm.horizontalAdvance(head_with_sep)
+            painter.drawText(text_rect.adjusted(sep_w, 0, 0, 0), align, tail)
         else:
             painter.drawText(text_rect, align, text)
 
