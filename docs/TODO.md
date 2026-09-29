@@ -44,33 +44,51 @@
 
 ### 작업 항목
 
-**P3-15a — 판정/실행 대상 일치 (안전망, 작음)**
-- [ ] `installed_version()`가 **실제로 도는 것**(= ② 바이너리)을 보게
-- [ ] ①/② 버전 불일치 탐지 — 조용한 갈라짐을 FAIL로 올린다
-- [ ] 계약 테스트 — ②가 없으면 yt-dlp 판정이 FAIL (①로 조용히 폴백 금지)
+**P3-15a — 판정/실행 대상 일치 (안전망, 작음)** ✅ 2026-09-29 완료 (`f165eb6`)
+- [x] `yt_dlp_path()`가 **manifest 기록 경로**를 최우선 조회 (`_manifest_exe()`)
+- [x] 계약 테스트 — ②가 없으면 판정이 FAIL (①로 조용히 폴백 금지)
+- [x] `ChzzkTube.spec` 동봉 검사 (`yt_dlp_plugins`는 정당 — 오탐 배제)
+- [ ] ①/② 버전 불일치 **탐지** — ①은 P3-15b에서 사라지므로 이 항목도 함께 종결
 
-**P3-15b — 임베드 4곳 → subprocess 전환 (대)**
-- [ ] `analyze_worker.py:157` `YoutubeDL(ydl_opts)` → 바이너리 호출
-- [ ] `target_downloader/youtube_vod.py:170` → 동일
-- [ ] `target_downloader/flatten.py:30` → 동일
-- [ ] `live_recorder.py:69` → 상주 프로세스로 재설계 (지속 녹화)
-- [ ] `cookies.py` `extract_cookies_from_browser` → yt-dlp에 `--cookies-from-browser` 위임
-- [ ] `dialogs.py:226` 쿠키 삭제 → 위임으로 대체
+> [실측으로 확정된 분열] manifest는 `bin/yt-dlp`, `yt_dlp_path()`도 `bin/yt-dlp`로
+> **우연히** 일치했다. P3-11에서 `yt-dlp/yt-dlp`로 옮기는 순간 갈라져서
+> `check_deps`=OK인데 실행은 죽는 상태가 된다. 그래서 manifest를 SSOT로 올렸다.
+> (ffmpeg·node·bgutil은 이미 컴포넌트 폴더에 있고 **yt-dlp만 `bin/`에 홀로** 있었다.)
+
+**P3-15b — 임베드 7곳 → subprocess 전환 (대)** ← 임포트 4곳이 아니라 **7곳**
+- [ ] `workers/analyze_worker.py:12` `YoutubeDL(ydl_opts)` → 바이너리 호출
+- [ ] `workers/downloader.py:9` → 동일
+- [ ] `pipeline/target_downloader/youtube_vod.py:10` → 동일
+- [ ] `pipeline/target_downloader/flatten.py:3` → 동일
+- [ ] `pipeline/target_downloader/__init__.py:20` → 동일
+- [ ] `pipeline/live_recorder.py:19` → 상주 프로세스로 재설계 (지속 녹화)
+- [ ] `ui/dialogs.py:226` 쿠키 삭제 → `--cookies-from-browser` 위임으로 대체
 - [ ] `DownloadError` 예외 → stderr 파싱으로 대체 (**오판 위험 — §12-49 준수**)
 - [ ] 진행 정보: `progress_hooks` → `--newline`/stdout 파싱 (기존 프로GRESS 규격 유지)
 
 **P3-15c — pyproject에서 yt-dlp 제거**
 - [ ] `dependencies`에서 `yt-dlp` 삭제 (③ 제거)
 - [ ] `uv.lock` 갱신
-- [ ] 계약 테스트 — 프로덕션 코드가 `import yt_dlp` **0건**
+- [x] 계약 테스트 — 프로덕션 코드가 `import yt_dlp` **0건** (AST 전수 검사, RED 유지)
 - [ ] 근거: ③이 남아 있으면 ①이 계속 살아나 결함이 재발한다
 
-### P3-15의 계약 테스트 (착수 시 반드시 먼저 작성)
+### P3-15의 계약 테스트 (`tests/test_ytdlp_binary_only.py`)
 
-- [ ] **판정 = 실행** — 판정 대상과 실행 대상이 같은 파일임을 고정
+- [x] **판정 = 실행** — manifest 기록 경로를 실행도 따른다
+- [x] **조용한 폴백 금지** — ②가 없으면 판정 None (①로 넘어가지 않음)
+- [x] **동봉 금지** — `ChzzkTube.spec`에 yt_dlp **패키지** 없음
+- [x] **AST 전수 검사** — 목록이 아니라 트리 전체 훑기 (새 임포트 즉시 잡음)
 - [ ] **환경 불변식** — Mac/Win × Dev/Frozen 4 조합이 **모두 같은 바이너리 경로**를 본다
-- [ ] **동봉 금지** — `ChzzkTube.spec`에 yt_dlp가 없음 (빌드에 번들되지 않음)
 - [ ] **버전 단일성** — ①/②가 둘 이상 존재할 수 없음
+
+> [RED 9건은 의도적이다] 15b(임포트 7곳) + 15c(pyproject 1건).
+> P3-15b·c의 **완료 신호**이며, `xfail`로 느슨하게 바꾸지 않는다.
+> (느슨하게 바꾸면 계약 위반이 영영 드러나지 않는다)
+
+> [AST를 쓰는 이유] grep은 주석·docstring·로그 문자열까지 걸어 "남았다"고 한다.
+> 그러면 진짜 결함이 있어도 통과시키고, 주석 하나 때문에 오탐한다.
+> `yt_dlp_plugins`(P3-15d)는 정당한 동봉이므로 **제외**한다 — 접두사만 보면
+> 올바른 코드를 못 찾는다.
 
 ### 위험 (예상보다 큼)
 
