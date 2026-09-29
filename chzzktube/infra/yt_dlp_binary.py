@@ -23,6 +23,12 @@ from chzzktube.infra.paths import get_writable_base
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
 _YTDLP_FALLBACK_VER = "2024.12.19"  # GitHub API 조회 실패 시 폴백
 
+# `--version` probe timeout (초).
+# [P3-15a 실측 2026-09-29] 이 기계에서 11.5초 걸렸다(3회 측정 편차 <0.4초).
+# 기존 10초는 **항상 실패**해서 `yt_dlp_version()`이 None을 돌려주었다.
+# 느린 기기·첫 실행·AV/Endpoint Security 스캔이 겹치면 더 길어진다.
+_VERSION_PROBE_TIMEOUT = 30
+
 # GitHub releases URL 템플릿
 _YTDLP_RELEASE_API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
 # Nightly builds: 플랫폼별 asset 이름 사용 (stable과 동일 패턴)
@@ -157,25 +163,52 @@ def yt_dlp_path() -> Path | None:
 
 
 def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
-    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환."""
+    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환.
+
+    [timeout 10 → 30 — 실측 근거, P3-15a]
+    앱 첫 실행 후 ready 상태에서 측정하니 `~/.chzzktube/yt-dlp/yt-dlp --version`가
+    **11.5초** 걸렸다(3회: 11.58 / 11.56 / 11.93). 셸에서 직접 실행해도
+    같으므로 Python 문제가 아니다. `timeout=10`을 **항상 넘겨서** 이 함수가
+    `None`을 돌려주었다:
+        yt_dlp_version() → None
+        yt_dlp_ok()      → False
+        ensure_yt_dlp()  → "설치돼 있는데" 재다운로드 경로
+    느린 기기/첫 실행/AV 스캔叠加 시 더 나빠진다. 판정이 조용히 틀어지는
+    것이 가장 나쁜 종류의 버그라 여유를 두었다.
+
+    [timeout을 예외로 구분 — 조용한 실패 금지]
+    timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 구분하지 않으면 heal이
+    없는 바이너리를 없는 대로 두고, 있는 바이너리를 없는 것으로 취급한다.
+    `TimeoutExpired`는 `is_error=True`로 F12에 남기고 None을 돌려준다
+    (기동 경로가 깨지지 않게 하되, 근거는 반드시 남긴다).
+    """
     exe = exe_path or yt_dlp_path()
     if not exe:
         return None
+    cmd_str = f"{exe} --version"
     try:
         result = subprocess.run(
-            [exe, "--version"],
-            capture_output=True, text=True, timeout=10, encoding="utf-8", errors="replace",
+            [str(exe), "--version"],
+            capture_output=True, text=True, timeout=_VERSION_PROBE_TIMEOUT,
+            encoding="utf-8", errors="replace",
             check=False,  # PLW1510: returncode==0 분기로 버전 판정
         )
-        cmd_str = f"{exe} --version"
         output_str = result.stdout or result.stderr or ""
         log_f12_cli(cmd_str, output_str.strip())
         if result.returncode == 0:
             m = re.match(r"(\d+)\.(\d+)\.(\d+)", output_str.strip())
             if m:
                 return tuple(map(int, m.groups()))
-    except Exception as e:  # noqa: BLE001 — yt-dlp --version 실행 실패는 None (미확인)
-        log_f12_cli(f"{exe} --version", f"Exception: {e}", is_error=True)
+    except subprocess.TimeoutExpired:
+        # [판정 실패] "설치 안 됨"과 구분한다 — 재수급이 정답이 아닐 수 있다.
+        log_f12_cli(
+            cmd_str,
+            f"version probe timeout after {_VERSION_PROBE_TIMEOUT}s "
+            "(판정 실패 — 미설치가 아님)",
+            is_error=True,
+        )
+    except Exception as e:  # noqa: BLE001 — 실행 실패는 None (미확인)이되 근거는 남긴다
+        log_f12_cli(cmd_str, f"Exception: {e}", is_error=True)
     return None
 
 

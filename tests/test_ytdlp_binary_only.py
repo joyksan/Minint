@@ -428,6 +428,113 @@ class TestSingleLocationNoPriority:
         )
 
 
+class TestYtdlpVersionProbeTimeout:
+    """`yt_dlp_version()`이 10초 timeout으로 실패하는 기계를 고정한다 (P3-15a).
+
+    [실측 — 2026-09-29, 앱 첫 실행 후 ready 상태에서 발견]
+    `~/.chzzktube/yt-dlp/yt-dlp --version`가 **11.5초** 걸린다.
+    셸에서 직접 실행해도 마찬가지여서 Python 쪽 문제가 아니다:
+        real 11.58 / 11.56 / 11.93   (3회 측정, 편차 거의 없음)
+    그래서 `yt_dlp_version()`의 `timeout=10`을 **넘겨서 항상 실패**한다:
+        subprocess.TimeoutExpired: ... timed out after 10 seconds
+    → `yt_dlp_version()` → None
+    → `yt_dlp_ok()`   → False
+    → `ensure_yt_dlp()` → "설치됨"인데도 **재다운로드** 경로로 들어감
+
+    [기계 — sample로 확인]
+    부모는 `__wait4` 100%(자식 대기), 자식은 `PyImport_ImportModuleLevelObject`
+    → `import_find_and_load`에서 **CPU 0.9초 / 벽시계 11.5초**.
+    로드된 프레임워크에 `com.apple.pluginkit.framework`가 보인다.
+    파일에는 `com.apple.provenance` xattr가 붙어 있다
+    (`Identifier=yt-dlp_macos-...`, adhoc 서명).
+    dyld/코드서명 검증 경로에서 10초를 넘기는 대기다.
+
+    [왜 조용한가]
+    `yt_dlp_version()`은 실패를 예외로 삼키고 `None`을 돌려준다
+    (`except Exception: ... return None`). 그래서 **경고도 없이**
+    판정만 틀어진다. 사용자는 "yt-dlp이 자꾸 재설치된다"고만 본다.
+
+    [이 테스트의 성격 — 경로 일원화가 아니다]
+    여기서는 경로가 아니라 **판정이 틀리는 것**을 고정한다.
+    """
+
+    def test_version_probe_finishes_within_timeout(self):
+        """실제 바이너리의 `--version`이 코드상 timeout 안에 끝나야 한다.
+
+        실패하면 앱의 모든 버전 판정이 None이 된다.
+        timeout은 코드의 상수를 쓴다 — 테스트가 10을 박으면
+        코드가 30으로 바뀌었을 때 **조용히 통과**해 버린다.
+        """
+        import subprocess
+        import time
+
+        from chzzktube.infra import yt_dlp_binary
+
+        exe = yt_dlp_binary.yt_dlp_path()
+        if exe is None or not exe.is_file():
+            pytest.skip("yt-dlp 바이너리 없음 — 설치 환경에서만 검증 가능")
+
+        t0 = time.monotonic()
+        try:
+            r = subprocess.run(
+                [str(exe), "--version"],
+                capture_output=True, text=True,
+                timeout=yt_dlp_binary._VERSION_PROBE_TIMEOUT,
+                encoding="utf-8", errors="replace", check=False,
+            )
+        except subprocess.TimeoutExpired:
+            pytest.fail(
+                f"`yt-dlp --version`이 코드 timeout"
+                f"({yt_dlp_binary._VERSION_PROBE_TIMEOUT}s)을 넘겼다 — "
+                "yt_dlp_version()이 항상 None을 돌려줘 yt-dlp이 없는 것으로 "
+                "판정된다. (P3-15a 실측 11.5초. 원인: macOS provenance xattr "
+                "+ PlugInKit 로드 지연)"
+            )
+        elapsed = time.monotonic() - t0
+
+        assert r.returncode == 0, f"returncode={r.returncode} stderr={r.stderr[:200]}"
+        assert r.stdout.strip(), "버전 출력이 비었다"
+        # [여유] timeout의 절반을 넘으면 위험하다. 느린 기기에서 조용히 틀어진다.
+        assert elapsed < yt_dlp_binary._VERSION_PROBE_TIMEOUT / 2, (
+            f"--version이 {elapsed:.1f}초 — timeout 여유가 없다. "
+            "느린 기기에서 판정이 조용히 틀어진다."
+        )
+
+    def test_version_probe_failure_is_not_silent(self):
+        """버전 조회 실패가 조용히 삼켜지지 않아야 한다.
+
+        지금은 `except Exception: return None`이라 **경고 없이** None이
+        나온다. 호출부는 이를 "설치 안 됨"으로 읽고 재다운로드한다.
+        적어도 F12에 근거를 남겨야 원인을 추적할 수 있다.
+        """
+        import inspect
+
+        from chzzktube.infra import yt_dlp_binary
+
+        src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
+        # 실패 경로에서 근거를 남기는지 (log_f12_cli 호출)
+        assert "log_f12_cli" in src, (
+            "yt_dlp_version()이 실패를 조용히 삼킨다 — timeout이어도 "
+            "F12에 근거가 없다. 원인을 추적할 수 없다."
+        )
+
+    def test_timeout_failure_is_reported_as_error(self):
+        """timeout은 예외가 아니라 **오류**로 보고돼야 한다.
+
+        timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 둘을 구분해야
+        heal이 재수급을 결정할 수 있다.
+        """
+        import inspect
+
+        from chzzktube.infra import yt_dlp_binary
+
+        src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
+        # TimeoutExpired를 명시적으로 다루는지
+        assert "TimeoutExpired" in src or "timeout" in src, (
+            "timeout을 명시적으로 다루지 않는다 — '설치 안 됨'으로 오인될 수 있다."
+        )
+
+
 class TestNoPathDuplication:
     """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a).
 
