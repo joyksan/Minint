@@ -226,6 +226,70 @@ yield from _get_package_paths(get_executable_path(),
 
 ---
 
+## P3-16 — 앱 상태 루트 OS 표준화 + 기동 시 해시 검증 (ADR-011)
+
+> 결정: [ADR-011](../decisions/ADR-011-os-standard-path-and-startup-hash-verification.md)
+
+### 실측으로 확인한 전제
+
+| 항목 | 상태 |
+|---|---|
+| 업스트림 해시 파싱 (yt-dlp/node/pypi) | **이미 있음** — `planner.py:284/329/224` |
+| 스트리밍 해시 계산 + 불일치 거부 | **이미 있음** — `downloader.py:143, 199-205` |
+| 해시 없음(`UNVERIFIED`) 표시 | **이미 있음** — `downloader.py:208-213` |
+| deps에 sha256 기록 | **이미 있음** — `committer.py:66` |
+| **기동 시 재검증** | **없음** ← 이것만 추가 |
+
+검증: 디스크 `0f192b7e…` = deps `0f192b7e…` **일치 True**
+
+### 작업 항목
+
+**A. 기동 시 해시 검증 (저비용·고효과)**
+- [ ] RED: 파일 1바이트 변조 → `component_intact`가 False를 내야 한다
+- [ ] `component_intact`에 sha256 대조 추가 (바이너리 컴포넌트 한정)
+- [ ] 비용 확인: 전량 해시 **0.157s** (yt-dlp 0.036 / node 0.119 / ffmpeg 0.002)
+      — 같은 기기 `yt-dlp --version`이 11.5s인 것과 대비
+- [ ] `sha256`이 비어 있는 구 레코드는 UNVERIFIED로 통과 (재수급시키지 않음)
+- [ ] bgutil은 디렉터리다 — `main.js`만 볼지 전체를 볼지 결정
+
+**B. `writable_base()` OS 표준 경로**
+- [ ] macOS: `~/Library/Application Support/ChzzkTube/`
+- [ ] Linux: `~/.local/share/ChzzkTube/`
+- [ ] Windows: `%LOCALAPPDATA%\ChzzkTube\` (변경 없음)
+- [ ] `platformdirs` **미도입** — stdlib 3줄로 직접 (의존성 0개 계약)
+- [ ] 계약 테스트 — 3개 OS 경로가 규칙과 일치
+
+**C. 1회성 마이그레이션**
+- [ ] `migrate_legacy_state()` 확장 — 의존성 4종 폴더 추가
+      (`node/` `ffmpeg/` `yt-dlp/` `bgutil-ytdlp-pot-provider/`)
+- [ ] `deps.install_path`는 상대경로 → 자동 따라감 (수정 불필요)
+- [ ] `os.rename` 우선, EXDEV 시에만 복사 (395M 실복사 방지)
+- [ ] 실패 시 조용히 넘어간다 — 앱 기동의 전제조건이 아님
+- [ ] 롤백 정책: 실패하면 옛 경로를 그대로 둔다
+
+**D. `download_path` 기본값 → OS 다운로드 폴더**
+- [ ] macOS `~/Downloads` / Linux `xdg-user-dir DOWNLOAD` → `~/Downloads`
+- [ ] Windows `FOLDERID_Downloads`(KnownFolder API, ctypes)
+      → 실패 시 `%USERPROFILE%\Downloads`
+- [ ] **사용자가 경로를 바꿨다면 건드리지 않는다** (기존 값 유지)
+- [ ] `[주의]` `load_config()`가 `download_path` 존재를 게이트로 쓴다.
+      깨면 **사용자 설정 전체가 버려진다** — 설정 손실이 deps 재수급보다 비쌈
+
+### 위험
+
+| 위험 | 설명 |
+|---|---|
+| 설정 손실 | `load_config()`의 `download_path` 게이트 — 경로 실수로 설정 전체 소실 |
+| 사용자에게 안 보임 | macOS는 `~/Library`가 기본 숨김. deps 위치를 TUI에서 안내해야 함 (P3-10) |
+| 해시 비용 | 157ms — 4개 의존성 전량. 느린 HDD에서 더 걸릴 수 있음 |
+
+### 선행 조건
+- P3-9(판정 SSOT)와 함께 처리하면 판정 경로가 완전히 정리된다
+- 경로 출처가 이미 `MIRROR_REGISTRY` 하나로 모인 상태(ADR-006)이므로
+  **기준 경로 변경 비용이 현재 시점에서 최소**다
+
+---
+
 ## P3-9 — 판정 분기 1개 정리
 
 `bundled_npm_ok`(node_provider)가 **4개 후보 레이아웃**을 직접 검사한다.

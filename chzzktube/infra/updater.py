@@ -96,19 +96,38 @@ def installed_version(pypi_name):
 
     # yt-dlp는 독립 실행형 바이너리 사용
     if pypi_name == "yt-dlp":
-        # L0: manifest에서 버전 읽기 + 파일 실존 확인
+        # L0: deps에서 버전 읽기 + 파일 실존 확인
         rec = manifest.components.get("ytdlp")
         if rec and rec.install_path:
             full = base / rec.install_path
             if full.exists():
                 return rec.version
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (최초 설치 시 등)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe:
-            ver = yt_dlp_version(exe)
-            if ver:
-                return ".".join(map(str, ver))
+        # [P3-15a] 여기선 probe하지 않는다.
+        #
+        # [왜 — 실측 2026-09-29]
+        # 아래 fallback은 `yt_dlp_version()`을 호출하는데, 이 기계에서
+        # `--version`이 **11.5초** 걸린다(3회: 11.58/11.56/11.93, 셸 직접 실행도
+        # 동일 → Python 문제 아님). 원인은 macOS `com.apple.provenance` xattr +
+        # `com.apple.pluginkit.framework` 로드 지연으로 추정된다.
+        # `sample`로 확인: 부모 `__wait4` 100%, 자식 `import_find_and_load`에서
+        # CPU 0.9초 / 벽시계 11.5초.
+        #
+        # [왜 probe가 정답이 아닌가]
+        # 위 분기를 통과하지 못했다면 두 경우뿐이다:
+        #   1) 레코드가 없다  → **설치 안 됨**. probe할 바이너리가 없다.
+        #   2) 파일이 없다    → **재수급 대상**. probe해도 답이 안 나온다.
+        # 어느 쪽이든 `--version` 실행이 답을 주지 않는다. 12초를 쓰고 None을
+        # 돌려주는 게 전부였다.
+        #
+        # [이전 동작이 틀렸던 이유]
+        # probe 결과는 "설치돼 있는지"를 알려주는 것이지 "무엇이 최신인지"가
+        # 아니다. deps에 레코드가 없다는 건 기록이 없다는 뜻이지
+        # "버전을 물어봐야 안다"는 뜻이 아니다.
+        log_f12_net(
+            "[ytdlp] no deps record or file gone -> reporting NOT INSTALLED "
+            "(no --version probe: 11.5s on this host, answers nothing here)",
+            is_error=True,
+        )
         return None
 
     import glob
@@ -282,27 +301,40 @@ def _check_deps_uncached(log_func=None):
     results = []
 
     # 1. yt-dlp (독립 실행형 바이너리) - 앱 전용 경로 확인
-    # L0 Fast-Path: manifest + 파일 실존 확인만
+    # L0 Fast-Path: deps 기록 + 파일 실존 확인만 (subprocess 0회)
     label = "ytdlp"
     status, msg = _check_binary("ytdlp")
     if status == "OK":
         results.append((label, "OK", msg, "ok"))
+    elif status == "FAIL":
+        # 부분 설치 (component_intact 실패) — probe할 것 없이 그대로 보고한다.
+        # **이 분기가 중요하다**: probe로 넘기면 부분 설치를 "OK"로 덮어쓸 수 있다.
+        results.append((label, "FAIL", msg, "block"))
     else:
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe and exe.exists():
-            ver_tuple = yt_dlp_version(exe)
-            if ver_tuple:
-                ver = ".".join(map(str, ver_tuple))
-                log_f12_cli(f"{exe} --version", ver)
-                results.append((label, "OK", f"{ver} at {exe}", "ok"))
-            else:
-                log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
-                results.append((label, _missing_status(), "not installed", "block"))
-        else:
-            log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
-            results.append((label, _missing_status(), "not installed", "block"))
+        # [P3-15a] 여기서 probe하지 않는다.
+        #
+        # [원래 의도 — ef2c99f]
+        # deps는 비었는데 파일은 있는 창(window)을 확인하려 했다:
+        # 수급은 파일을 받지만 deps 기록은 커밋 트랜잭션이 뒤이어야 채워진다.
+        #
+        # [왜 probe가 답이 아닌가]
+        # 그 창에 답하는 정직한 방법은 **probe가 아니라 기록**이다.
+        # registry 위치는 `MIRROR_REGISTRY`가 이미 알고 있고, 거기 파일이
+        # 있든 없든 답은 정해져 있다:
+        #   파일 없음       → 재수급 대상 (probe해도 답이 안 나온다)
+        #   기록 없음       → 미설치 (probe는 "설치돼 있는가"만 답한다)
+        # 게다가 이 기계에서 `--version`이 **11.5초** 걸린다(실측 3회).
+        # 12초를 쓰고 None을 돌려주는 게 전부였다.
+        #
+        # [고아 바이너리]
+        # 기록 없이 파일만 있는 상태는 **미설치로 보고**한다 —
+        # 재수급이 덮어쓰면서 기록까지 남긴다. 그게 self-healing의 정상 동작이다.
+        log_f12_net(
+            f"[{label}] no deps record or file gone -> not installed "
+            "(probe 생략: 11.5s/timeout, 답을 주지 않음)",
+            is_error=True,
+        )
+        results.append((label, _missing_status(), "not installed", "block"))
 
     def _resolve_component(label, resolve, version_of, probe):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.

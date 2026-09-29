@@ -535,6 +535,91 @@ class TestYtdlpVersionProbeTimeout:
         )
 
 
+class TestCheckDepsFallbackDoesNotProbe:
+    """`check_deps` fallback이 `--version` probe를 호출하지 않는다 (P3-15a).
+
+    [실측 — 2026-09-29]
+    이 기계에서 `yt-dlp --version` = **11.5초** (3회 측정: 11.58/11.56/11.93).
+    셸 직접 실행도 동일 → Python 문제가 아니다 (macOS provenance xattr +
+    PlugInKit 로드 지연 추정, `sample`로 `__wait4` 스택 확인).
+
+    [fallback의 원래 의도]
+    `ef2c99f`(첫 실행 UX): deps는 비었는데 파일은 있는 **창(window)** —
+    수급은 파일을 받았지만 deps 기록은 커밋 트랜잭션이 뒤이어야 채워진다.
+    그 창에서 판정을 돌리면 deps는 비어 있고 파일은 있다. probe로 확인하려 했다.
+
+    [왜 probe가 답이 아닌가]
+    그 창에 답하는 정직한 방법은 **probe가 아니라 기록**이다:
+    registry 위치에 파일이 있으면 = registry의 진리 → 재수급이 처리한다.
+    probe는 12초를 쓰고 None을 돌려주는 게 전부였다.
+    """
+
+    def test_fallback_never_calls_version_probe(self, monkeypatch, tmp_path):
+        """fallback이 `yt_dlp_version`을 호출하면 즉시 실패한다.
+
+        deps에 레코드 없음 + registry 경로에 파일 있음 (고아 바이너리).
+        """
+        import chzzktube.infra.paths as paths
+        from chzzktube.infra import updater
+
+        monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
+
+        def _boom(*a, **k):
+            raise AssertionError("version probe가 호출됐다 — 12초 지연")
+
+        monkeypatch.setattr(
+            "chzzktube.infra.yt_dlp_binary.yt_dlp_version", _boom
+        )
+        monkeypatch.setattr(
+            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            lambda base: type("M", (), {"components": {}})(),
+        )
+        # registry 경로에 실행 파일이 있다 (고아)
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        exe = tmp_path / MIRROR_REGISTRY["ytdlp"].install_rel_path
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("x")
+        exe.chmod(0o755)
+
+        t0 = __import__("time").monotonic()
+        results = updater._check_deps_uncached()
+        elapsed = __import__("time").monotonic() - t0
+
+        ytdlp = [r for r in results if r[0] == "ytdlp"][0]
+        assert elapsed < 5.0, f"fallback이 {elapsed:.1f}초 — probe가 살아 있다"
+        assert ytdlp[1] != "OK", (
+            f"고아 바이너리를 probe 없이 OK로 보고했다: {ytdlp} — "
+            "기록 없는 실재는 재수급 대상이다"
+        )
+
+    def test_fallback_reports_not_installed_for_orphan_binary(
+        self, monkeypatch, tmp_path
+    ):
+        """고아 바이너리(기록 없음 + 파일 있음)는 **미설치**로 보고한다.
+
+        probe 없이 답을 내야 한다: 재수급이 덮어쓰고 기록한다.
+        """
+        import chzzktube.infra.paths as paths
+        from chzzktube.infra import updater
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
+        monkeypatch.setattr(
+            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            lambda base: type("M", (), {"components": {}})(),
+        )
+        exe = tmp_path / MIRROR_REGISTRY["ytdlp"].install_rel_path
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("x")
+        exe.chmod(0o755)
+
+        results = updater._check_deps_uncached()
+        ytdlp = [r for r in results if r[0] == "ytdlp"][0]
+        assert ytdlp[1] != "OK", f"고아를 OK로 보고: {ytdlp}"
+        assert ytdlp[2] == "not installed", f"메시지가 이상하다: {ytdlp}"
+
+
 class TestNoPathDuplication:
     """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a).
 
