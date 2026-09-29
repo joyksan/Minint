@@ -1,3 +1,81 @@
+### 2026-09-30 — v3.13.1 : 진행 하트비트 제자리 갱신·원문 보존·컨테이너 정합성·드롭다운 통일 (minor)
+
+#### 배경
+실기동 캡처(03:37~03:43) 기반 유저 버그 제보 5건. 그중 "다운로드 실패"가
+핵심이었고, 추적 중 **진단이 불가능한 상태**임이 드러났습니다 — F12에 남은 게
+딱 한 줄(`download failed`)이었고 예외 원문 100자는 증발해 사라진 상태였습니다.
+"왜 실패했는가"를 알 수 없으니 근본 수리도, 배선 개선도 순서를 정할 수 없었습니다.
+
+[ADR-013](decisions/ADR-013-download-verdict-by-code-not-string.md) ·
+[ADR-014](decisions/ADR-014-qt-widgets-rewire-last.md)
+
+#### 주요 변경 사항
+
+- **진단 가능성 회복 — 예외 원문 증발 수정 (P3-17)**
+  - **문제**: `emit_error_standard()`가 `action`을 `_normalize_action()`으로 정규화하며
+    **표준 목록에 없는 문자열을 빈 문자열로 버렸다.** 실측: 60자 원문 → `'download failed'`
+    한 줄. `report_error(message)`가 넘긴 진짜 원인이 통째로 사라졌다.
+    LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지 않았다.**
+  - **근본(사용자 지적)**: "이미 yt-dlp/ffmpeg가 성공·실패·오류 이벤트를 전부
+    내보내고 있는데 그거에 앱 동작을 배선해야지, 이상한 판정식이 난립해 있으니
+    앱이 제대로 안 굴러가는 거임." 정확함. 오류 분류 로직이 **3곳에 분산**돼 있었다
+    (`log_error.classify` / `ytdlp_runner.classify` / `finalizer` 키워드 8개).
+  - **수리**: `LogEvent.detail` 필드 신설. `msg`는 TUI용 55자 요약으로 유지하고
+    전문은 `detail`로 F12 버퍼·파일 히스토리에 적재. **정규화는 정보를 잃지 않는다**
+    — 표준 못 찾으면 원문 그대로 보존.
+  - **실측 검증**: 파일 로그에 원문 60자 온전히 기록(grep 확인)
+
+- **컨테이너는 코덡이 정한다 (P3-17)**
+  - **문제**: ffprobe 실측 `format=mp4 | video=vp9 | audio=opus`. 순정 yt-dlp가
+    AV1 요청을 못 받고 **VP9+Opus(WebM 규격)** 로 폴백한 뒤 `merge_output_format:"mp4"`
+    가 밀어넣었다 → MPEG-4 컨테이너는 VP9/Opus를 정식 포함하지 않아 **재생 불가.**
+  - **중요 — "최고 품질"이 이르지 않은 이유**: 같은 영상에 1080p `avc1`(tbr 1430,
+    ext=mp4)과 `av01`(tbr 531)이 있었고 yt-dlp가 616(vp9, tbr **4039**)을 골랐다.
+    **판정이 틀리지 않았다** — 4039kbps는 1430kbps의 2.8배. 해법은 "포맷을 깎아서
+    mp4에 맞추라"가 아니라 **"컨테이너를 코덡에 맞추라"**였다(사용자 확정).
+  - **수리**: `container.py` 신설. `merge_output_format`를 선택 단계에서 미리 연다.
+    폴백 체인은 **mkv까지만** — webm 자동 폴백 금지(사용자: "webm은 웹전용 품질").
+
+- **진행 하트비트 제자리 갱신 (P3-10 2단계)**
+  - 진행 틱이 `is_progress`만 갖고 `component_id`가 없어 TUI에 매 틱 append됐다
+    (사이에 다른 로그가 끼면 `last_log_was_status`가 False가 되어 새 줄로 남음).
+  - 게이지가 99%→82%로 **후퇴**했다. `batch_percent()`가 만들어져 있었으나
+    **호출부가 없는 죽은 함수**였고 실제 경로는 파일별 `done/total`만 계산했다.
+  - 실패 배치가 **100% 게이지**를 찍었다. DONE일 때만 100%를 준다.
+  - mutate 검증 7종으로 각 수리가 실제로 테스트를 잡는지 확인
+
+- **UI 드롭다운 양식 통일 (P3-18)**
+  - 컨테이너 드롭다운에 코덡 설명을 넣다가 유저가 "양식 통일"을 지시해
+    **설정창 전체 드롭다운**에 적용. 좌측 여백 12px / 닷 좌우 2칸(라벨과 동일) /
+    모서리 각지게 / 선택은 청록 **1px 테두리 상자**(배경색 아님) / 행 높이 24px /
+    폰트 Cascadia Mono 12px **3종 통일**(라벨·본문·목록이 갈려 있었다).
+  - **자막은 체크박스가 유일한 진실**: 해제 시 드롭다운을 **확실히 잠그고**
+    `Sub: None`으로 고정 표기(메뉴에 안 뜀). 값 `ko`는 보존되어 체크를 되돌리면
+    복원된다 — 잠금은 **표시만** 바꾸고 설정값은 한 번도 덮어쓰지 않는다.
+  - **6차례 실패 후 발견**: Qt는 배선을 **마지막에** 덮어쓴다. 동기 호출·
+    `setFixedWidth`·`popup.setFixedWidth`·`singleShot` 전부 실패했고,
+    **`eventFilter`(`LayoutRequest/Show/Resize`)만** 먹혔다. 상세는 ADR-014.
+
+- **잡음 정리**
+  - `_terminate_pot_server`가 POT 종료 실패를 `pass`로 삼키고 있었다(미사용 변수
+    F841). 조용히 삼키면 다음 실행의 포트 충돌 원인이 **아무 데에도 안 남는다.**
+    `log_history`에 ERROR로 남기도록 변경.
+  - `main_window.py` 미사용 임포트 3개 제거 → Ruff 클린
+  - `Path` 라벨 / `>` 프롬프트가 흰색 하드코딩 → `theme.ACCENT`(청록)
+
+#### 검증
+842 passed / 1 skipped (회귀 0). 기존 실패 9건은 P3-15b/15c의 의도적 RED 시그널.
+신규 테스트 46건(`test_progress_inplace_and_terminal.py` 15 + `test_error_detail_and_container.py` 18 + mutate 검증).
+
+#### 남은 작업
+- [ ] **ErrorCode 배선 (P3-17 후속)** — `finalizer.py`의 문자열 판정식 8개 제거,
+      `failed_targets`를 `(url, AnalysisError)`로. §12-48 위반 잔재
+- [ ] **버그 1 근본 재확인 (P0)** — 파일 2개가 완성됐는데 실패로 떴다.
+      `_needs_pot_promotion` TypeError는 재현되나 `v_spec=None` 모순이 남는다.
+      원문 보존으로 이제 실기동 재현 가능
+- [ ] 버그 2 `_DONE_RE`가 hls `100.0% of`를 완료로 오인(F12 누수)
+- [ ] 버그 3 분석 14초 지연
+
 ### 2026-09-28 — v3.13.0 : 로그 규격 재설계(개행 정책·헤더 생략)·오류 분류 계층 신설·성능 최적화 (minor)
 
 #### 배경

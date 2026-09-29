@@ -357,6 +357,138 @@ yield from _get_package_paths(get_executable_path(),
 - [ ] 계약 테스트 — 4개 경로가 같은 `ErrorCode`에 같은 1줄을 낸다
 - [ ] 금지: 문자열 마커(`in err_msg`)로 상태 추측 (§12-49) — 발행 시점에 끝낼 것
 
+### P3-10 1·2단계 완료 — 진행 하트비트 제자리 갱신 (2026-09-30)
+
+[1단계 — 커밋 5f2c110] F12 진행 틱 범람 차단 + `is_progress=True`
+
+[2단계 — 이번 작업] 1단계가 남긴 TUI 결함 4건. 실기동 캡처 03:03 기준:
+
+```
+[03:03:29] DL RUN YTDL [download] 0.0% of 3.35MiB at Unknown B/s ETA Unknown  ← 히스토리에 박힘
+[03:03:30] DL FAIL YT ______ · 100% · batch finished (success: 0, fail: 1)     ← 실패인데 100%
+```
+
+| 결함 | 근본 | 수정 |
+|---|---|---|
+| A 진행 틱이 append | `is_progress`만 있고 `component_id` 없음 → `log_console`의 `component_id and is_progress` 갱신 분기를 **못 탐** | 양 경로에 `component_id="dl_progress"` (단일 출처: `yt_logger_bridge.PROGRESS_COMPONENT_ID`) |
+| B 게이지 후퇴 99→82 | `batch_percent()`가 **호출부 없이 죽어 있었음.** 실제 경로 `emit_progress_tick`은 파일별 `done/total` | `_normalized_pct()` 추가 — `batch_percent(prev=…)` 연결 + 마지막 값 클램프 |
+| C FAIL에 100% 게이지 | `finalizer`가 `pct=100, bar_frac=1.0`을 무조건 설정 | DONE일 때만 100%, FAIL/ABORT/WARN은 `None` |
+| D 하트비트가 F12에 | `progress_tick`에 `is_progress` 미설정 → `to_tui=False`는 TUI만 막고 F12는 열림 | `is_progress=True` 추가 |
+
+[mutate 검증 — 각 수리를 되돌려 대응 테스트가 실패하는지 확인]
+
+| 되돌린 것 | 실패한 테스트 |
+|---|---|
+| `finalizer`의 `status == "DONE"` → `True` | `test_non_success_terminal_state_has_no_gauge` 3건 |
+| `component_id` 제거 (progress_emitter) | `test_progress_hook_tick_carries_component_id` |
+| `component_id` 제거 (yt_logger_bridge) | `test_yt_bridge_tick_carries_component_id` |
+| 하트비트 `is_progress` 제거 | `test_heartbeat_is_excluded_from_f12` |
+| 클램프 제거 | `test_never_decreases_even_with_inconsistent_totals` |
+| `switched=False` (정규화 제거) | `test_normalizer_itself_uses_previous_file` |
+| `switched=True` (이중 계상) | `test_same_file_does_not_double_count` |
+
+[발견 — 상호 마스킹(mutual masking)]
+
+처음엔 경유 테스트(`emit_progress_tick` → pct 확인)만으로는 **정규화와 클램프를
+구분할 수 없었다.** 정규화를 죽이고 클램프만 남겨도 게이지가 99.2에서 멈출
+뿐이라 "후퇴하지 않는다"는 단언이 그대로 통과했다(게이지가 82로 떨어지지
+않으니까). 반대도 같았다.
+
+→ `_normalized_pct()`를 **직접** 호출하는 테스트 2건을 추가해
+`_last_pct=0`이라 클램프가 개입하지 않는 상태에서 각각을 검증한다.
+허용 오차도 99.2±0.5 → **±0.1**로 조였다(이중 계상값 99.6이 ±0.5에서 통과해
+버렸으므로). **두 해법이 서로를 가리면 각각의 회귀를 못 잡는다**는 사실이
+여기서 드러났다.
+
+[실기동 검증]
+
+- 게이지: `401 99.2% → 251 99.7%` (후퇴 없음)
+- TUI: 틱 5개 → 진행 라인 **1줄** (수정 전엔 매 틱 append)
+- F12: 틱 200회 → F12 수신 **0건**, TUI 200건
+- 실패 마감: `DL FAIL YT batch finished (success: 0, fail: 1)` (100% 제거)
+- 성공 마감(무회귀): `DL DONE YT ━━━ 100% · batch finished (success: 2)`
+
+검증: 824 passed / 1 skipped (회귀 0), 변경 파일 Ruff 클린.
+기존 실패 9건은 P3-15b/15c의 의도적 RED 시그널(변경 전과 동일).
+
+[테스트] `tests/test_progress_inplace_and_terminal.py` 15건
+
+## P3-17 — 예외 원문 보존 + 컨테이너/코덱 정합성 (2026-09-30 완료)
+
+[ADR-013](../decisions/ADR-013-download-verdict-by-code-not-string.md) 참조.
+
+### 결함 1 — 예외 원문 증발 (P0, 진단 가능성)
+
+유저가 "다운로드 실패: 진짜 문제"로 올린 버그의 **진단 불가능 원인**.
+F12에 남은 게 딱 한 줄이었다:
+
+```
+[2026-09-30 03:38:33] [ERROR] [raw] download failed → check logs (F12)
+```
+
+`emit_error_standard()`가 `action`을 정규화하며 **표준에 없는 문자열을
+빈 문자열로 버렸다.** 실측: 60자 원문 → `'download failed'` 한 줄.
+
+수리: `LogEvent.detail` 필드 신설 + `raw_log`/`log_mirror` F12 배선.
+실측 검증: 파일 로그에 원문 60자 온전히 기록됨(grep 확인).
+
+### 결함 2 — mp4에 VP9/Opus (P0, 산출물 손상)
+
+ffprobe 실측: `format=mp4 | video=vp9 | audio=opus`.
+`merge_output_format:"mp4"`가 고정인데 순정 yt-dlp가 VP9+Opus(WebM 규격)를
+고른 뒤 mp4에 밀어넣었다 → **재생 불가** (유저: "영상 재생이 안돼").
+
+수리: `container.py` 신설 — 컨테이너는 **코덡이 정한다.** 폴백은 mkv까지.
+테스트 18건 + mutate 3종(배선/VP9/Opus) 검증.
+
+### 미완료 — ErrorCode 배선 (다음 세션)
+
+사용자 결정: "DL 경로에 EventBus 도입 — 문자열 판정식 제거".
+
+- [ ] `log_error.classify()`를 DL 발행점에 배선
+      (`youtube_vod._download_vod` / `dispatch.download_target` / `downloader.run`)
+- [ ] `failed_targets` 원소 타입 `(url, str)` → `(url, AnalysisError)`
+- [ ] **`finalizer.py`의 문자열 판정식 8개 제거** — `if "bot" in reason_lower` 등.
+      §12-48 위반의 잔재. `.code`로만 분기하게 바꾼다
+- [ ] 분류 로직 3곳 분산 해소
+      (`log_error.classify` / `ytdlp_runner.classify` / `finalizer` 키워드)
+
+### 미완료 — 버그 1 근본 재확인 (P0)
+
+파일 2개가 **완성**됐는데 `download failed`가 떴다. 진짜 원인은 **아직
+미확정**. 재현은 되나 모순이 있다:
+
+- `_needs_pot_promotion`이 `height=None` 포맷에서 TypeError → **재현됨**
+  (`'>=' not supported between NoneType and int`)
+- 그런데 `_start_download`가 `v_spec=None`을 넘겨 `requested=0` → 조기 반환이라
+  raise가 **안 된다**
+
+→ 원문 보존으로 이제 실기동 재현이 가능하다. **P3-17의 원문부터 재현**해
+어떤 예외인지 확정할 것.
+
+## P3-18 — UI 드롭다운 양식 통일 (2026-09-30 완료)
+
+[ADR-014](../decisions/ADR-014-qt-widgets-rewire-last.md) 참조.
+컨테이너 드롭다운에 코덡 설명을 넣으면서 시작했지만 유저가 "양식 통일"
+을 지시해 **설정창 전체 드롭다운**에 적용했다.
+
+- 좌측 여백 12px / 닷 좌우 2칸(라벨과 동일) / 모서리 각지게
+- 선택 = 청록 **1px 테두리 상자**(배경색 아님) / ✓ 체크 없음
+- 행 높이 24px(콤보 박스와 동일) / 폰트 Cascadia Mono 12px **3종 통일**
+- 자막: 체크박스가 유일 진실 — 해제 시 드롭다운 **잠금** + `Sub: None` 고정 표기
+  (메뉴에 안 뜸, 값 `ko`는 보존되어 체크 되돌리면 복원)
+- 색상: `Path` / `>` 프롬프트 청록 통일
+
+**6차례 실패한 발견** (ADR-014에 상세): Qt가 배선을 마지막에 덮어쓴다.
+결정적 해법은 `eventFilter` — `showPopup` 동기·타이머로는 전부 실패했고,
+`LayoutRequest/Show/Resize` 신호만 먹혔다.
+
+### 미해결 (기록)
+
+- 좌우 2px는 Qt popup 컨테이너 프레임이라 제거 불가. 텍스트 시작점으로 흡수.
+- 컨테이너 드롭다운 라벨이 콤보 폭보다 길면 좁은 화면에서 잘림
+  (현재 폭 492px vs 라벨 필요 348px — 여유 있음, 더 좁아지면 문제)
+
 ## P3-11 — 의존성 폴더 구조 통일
 
 현재 `~/.chzzktube/`에 **폴더명이 다른 같은 파일**이 난립한다:
