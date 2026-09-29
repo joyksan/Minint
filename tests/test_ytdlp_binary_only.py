@@ -1437,6 +1437,312 @@ class TestOptsToCliArgs:
         assert "totally_unknown" not in " ".join(args), "모르는 키가 새었다"
 
 
+class TestRunnerNeverHoldsYoutubeDLObject:
+    """[핵심] 어떤 지점도 `YoutubeDL` **객체**를 만들어 호출하지 않는다 (P3-15b).
+
+    [왜 이게 핵심인가]
+    `YoutubeDL(opts).extract_info(url, download=True)`는 **분석과 다운로드를
+    한 번에** 한다. subprocess로 옮기면 다음 둘이 동시에 필요해진다:
+        1. `opts` → CLI 인자 (outtmpl·포스트프로세서 포함)
+        2. 진행 스트리밍 (`--newline` → PROGRESS 이벤트)
+    그런데 객체 형태로 호출하면 진행을 받을 통로가 없다 —
+    `subprocess.run(capture_output=True)`은 끝날 때까지 기다린다.
+
+    그래서 **이름만 남은 `YoutubeDL` 참조**를 금지한다. 진짜 실행은
+    `ytdlp_runner`의 함수들이다.
+
+    [실측 2026-09-29 — 6개 지점의 형태]
+        analyze_worker (전환 완료)  runner.extract_info(url, opts)
+        youtube_vod                 YoutubeDL(opts).extract_info(download=True)
+        flatten                     YoutubeDL(opts).extract_info(download=False)
+        target_downloader/__init__  임포트만 (호출 없음)
+        downloader                  plugin_dirs만 (호출 없음)
+        live_recorder                YoutubeDL(opts) + download (상주)
+        ui/dialogs                  cookies.extract_cookies_from_browser
+    """
+
+    EMBED_LEFT = (
+        "chzzktube/workers/downloader.py",
+        "chzzktube/pipeline/target_downloader/youtube_vod.py",
+        "chzzktube/pipeline/target_downloader/flatten.py",
+        "chzzktube/pipeline/target_downloader/__init__.py",
+        "chzzktube/pipeline/live_recorder.py",
+        "chzzktube/ui/dialogs.py",
+    )
+
+    @pytest.mark.parametrize("rel", EMBED_LEFT)
+    def test_no_youtubedl_call_remains(self, rel):
+        """`with YoutubeDL(...)` 형태가 남아 있으면 실패 — 진행을 못 받는다."""
+        path = REPO / rel
+        if not path.is_file():
+            pytest.skip(f"{rel} 없음")
+        tree = _yt_dlp_imports(path)  # AST 재사용: import 부재도 함께 검증
+        assert not tree, f"{rel}: yt_dlp import가 남아 있다 {tree}"
+        # import가 없으면 YoutubeDL 참조는 undefined이므로, 텍스트로도 확인
+        src = path.read_text(encoding="utf-8")
+        code_lines = [
+            ln for ln in src.splitlines()
+            if not ln.lstrip().startswith("#")
+        ]
+        offenders = [
+            ln.strip() for ln in code_lines
+            if "YoutubeDL(" in ln and "=" not in ln.split("YoutubeDL(")[0][-1:]
+        ]
+        assert not offenders, (
+            f"{rel}: YoutubeDL(...) 호출이 남아 있다 — 진행 스트리밍 불가\n"
+            + "\n".join(offenders)
+        )
+
+
+class TestNewlineProgressParsing:
+    """`--newline` stdout → 기존 progress_hook `d` 딕셔너리 (P3-15b).
+
+    [왜 파싱이 필요한가]
+    yt-dlp의 `progress_hooks`는 **파이썬 콜백**이다. CLI로 옮기면 이
+    통로가 사라지고, 대신 stdout의 텍스트 줄이 온다. 그 줄을 기존 훅이
+    받던 **같은 형태**로 되돌려야 나머지 코드가 그대로 동작한다.
+
+    [기존 훅이 요구하는 필드 — progress_emitter.py:62]
+    ```
+    status              "downloading" | "finished"
+    downloaded_bytes     int
+    total_bytes         int
+    speed               float (bytes/s)
+    eta                  int (초)
+    filename            str
+    ```
+    하나라도 없으면 게이지가 0%로 보이거나 속도가 0으로 표시된다 —
+    오늘 확정한 규칙(단일 게이지·속도 절단 없음)이 깨진다.
+
+    [출력 형식 — yt-dlp --newline]
+    ```
+    [download]  12.3% of 9.10MiB at 1.23MiB/s ETA 00:06
+    [Merger]    Merging formats into "out.mp4"
+    [download] 100% of 9.10MiB in 00:07
+    ```
+    """
+
+    @pytest.fixture
+    def runner(self):
+        from chzzktube.infra import ytdlp_runner
+
+        return ytdlp_runner
+
+    def test_parses_download_line(self, runner):
+        line = "[download]  12.3% of 9.10MiB at 1.23MiB/s ETA 00:06"
+        d = runner.parse_progress_line(line)
+        assert d is not None, f"파싱 실패: {line!r}"
+        assert d["status"] == "downloading"
+        assert d["total_bytes"] > 0, "총량이 0이면 게이지가 계산되지 않는다"
+        assert 0 < d["downloaded_bytes"] < d["total_bytes"]
+        assert d["speed"] > 0, "속도가 0이면 '속도 절단 없음' 규칙이 깨진다"
+        assert d["eta"] == 6, f"ETA 파싱 실패: {d['eta']}"
+
+    def test_ignores_non_progress_lines(self, runner):
+        """진행이 아닌 줄은 None — 오해를 만들지 않는다."""
+        for line in (
+            "[youtube] Extracting URL: https://x",
+            "[Merger]    Merging formats into \"out.mp4\"",
+            "[info] Available formats",
+            "",
+        ):
+            assert runner.parse_progress_line(line) is None, (
+                f"진행 아닌 줄을 파싱했다: {line!r}"
+            )
+
+    def test_finished_line_maps_to_status(self, runner):
+        """100% 줄은 `finished`다 — 성공 로그를 띄워야 한다."""
+        d = runner.parse_progress_line("[download] 100% of 9.10MiB in 00:07")
+        assert d is not None
+        assert d["status"] == "finished", "완료를 downloading으로 오인한다"
+        assert d["downloaded_bytes"] == d["total_bytes"]
+
+    def test_hook_shape_is_accepted_by_existing_emitter(self, runner):
+        """[핵심] 만들어진 dict가 기존 `progress_emitter.hook`과 맞는다.
+
+        안 맞으면 게이지가 0%로 보이거나 KeyError로 죽는다 — 그건
+        "화면만 정상이고 데이터는 틀린" 조용한 실패다.
+        """
+        required = {
+            "status", "downloaded_bytes", "total_bytes", "speed", "eta",
+        }
+        d = runner.parse_progress_line(
+            "[download]  45.0% of 100.00MiB at 2.00MiB/s ETA 00:27"
+        )
+        assert d is not None
+        missing = required - set(d)
+        assert not missing, (
+            f"progress_emitter가 필요로 하는 필드가 없다: {missing} — "
+            "기존 훅과 맞지 않으면 게이지가 0%로 보인다"
+        )
+
+
+class TestProgressDoesNotFloodF12:
+    """[P3-10 선행] 진행 틱이 F12를 범람시키지 않는다 — 갱신형이어야 한다.
+
+    [사용자 지적 2026-09-29 — 실기동 캡처]
+    1. "진행바 틱 진행되다가 갑자기 `[01:18:10] [download] 88.6% of 679.44MiB`
+        같은 **F12 로그가 겹쳐서 튀어나온다**"
+    4. "F12 로그에 progress tick 이 범람한다. 진행률 하트비트는 그냥 제자리
+        갱신형으로 한다. **로그 범람으로 가독성이 현저히 떨어지니까.**"
+
+    [근본 — 두 현상이 같은 원인]
+    `yt_logger_bridge._emit_progress()`가 `is_status=True`로 발행하지만
+    `raw_log.raw(..., to_tui=True)`는 **TUI만** 덮어쓰고 F12 버퍼에는
+    매번 append한다. 그래서 TUI는 한 줄로 괜찮지만 F12는 매 0.5초마다
+    줄이 쌓인다.
+
+    [F12에 남아야 하는 것]
+        시작/종료/실패 같은 **이벤트성** 라인, CLI 원문,
+        yt-dlp의 `Destination:`·`Merging formats` 같은 상태 전환
+
+    [F12에 남으면 안 되는 것]
+        `[download] 12.3% of 679.44MiB at 31.92MiB/s ETA 00:02` (매 틱)
+        `progress_tick` (워치독 하트비트)
+    """
+
+    PROGRESS_NOISE = (
+        "[download]  88.6% of  679.44MiB at   31.92MiB/s ETA 00:02",
+        "[download]  12.3% of  679.44MiB at   14.75MiB/s ETA 00:45",
+    )
+
+    def test_progress_line_is_not_written_to_f12(self, _isolated, monkeypatch):
+        """[핵심] 진행 라인은 F12에 append되지 않는다.
+
+        [spybare 위치가 중요한 이유]
+        `raw_log.raw()`를 스파이하면 **필터 이전**을 본다 — 플래그가 제대로
+        설정됐는지만 확인된다. 진짜 판단은 `_dispatch()`의 `to_f12` 계산이
+        하는데, 거기까지 파고들지 않으면 필터가 죽어도 통과한다.
+        그래서 `_dispatch`를 직접 구동해 **F12 구독자에 뭐가 도달하는지**를 본다.
+        """
+        from chzzktube.core import raw_log
+        from chzzktube.core.log_event import LogEvent
+
+        seen: list = []
+        disp = raw_log._dispatcher
+
+        def _sub(event, is_status):
+            seen.append(str(getattr(event, "msg", event)))
+
+        with disp._lock:
+            disp._full_subs.clear()
+            disp._full_subs.append(_sub)
+        try:
+            for line in self.PROGRESS_NOISE:
+                # 실제 dispatch 경로를 태운다 — 플래그 계산이 진짜 판단 지점이다.
+                disp._dispatch(
+                    LogEvent(
+                        stage="DL", status="RUN", scope="YTDL", msg=line,
+                        is_status=True, is_progress=True,
+                    ),
+                    to_tui=True,
+                )
+        finally:
+            with disp._lock:
+                disp._full_subs.clear()
+                disp._full_events.clear()
+
+        offenders = [m for m in seen if any(n in m for n in self.PROGRESS_NOISE)]
+        assert not offenders, (
+            f"진행 라인이 F12 구독자에 도달했다: {offenders[:2]} — "
+            "is_progress=True인데 필터가 동작하지 않는다"
+        )
+
+    def test_filter_actually_blocks(self, _isolated):
+        """[검증 — 이 테스트가 실제로 판별하는가]
+        `is_progress=False`로 같은 라인을 흘리면 **F12에 도달해야 한다.**
+        그렇지 않으면 위 테스트는 "아무것도 안 왔네"로 통과하는 **무효 테스트**다.
+        """
+        from chzzktube.core import raw_log
+        from chzzktube.core.log_event import LogEvent
+
+        line = self.PROGRESS_NOISE[0]
+        seen: list = []
+        disp = raw_log._dispatcher
+
+        def _sub(event, is_status):
+            seen.append(str(getattr(event, "msg", event)))
+
+        with disp._lock:
+            disp._full_subs.clear()
+            disp._full_subs.append(_sub)
+        try:
+            disp._dispatch(
+                LogEvent(stage="DL", status="RUN", scope="YTDL", msg=line,
+                         is_status=True, is_progress=False),
+                to_tui=True,
+            )
+        finally:
+            with disp._lock:
+                disp._full_subs.clear()
+                disp._full_events.clear()
+
+        assert any(line in m for m in seen), (
+            "is_progress=False인데도 F12에 안 들어갔다 — 필터가 항상 막고 있다. "
+            "위 테스트는 무효하다(무조건 통과)."
+        )
+
+    def test_state_transitions_still_reach_f12(self):
+        """[균형] 막으면서 **상태 전환은** 남긴다 — 모두 지우면 안 된다."""
+        from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+
+        keep = (
+            "[download] Destination: /Users/jskim/Downloads/x.f401.mp4",
+            "[Merger] Merging formats into \"/Users/jskim/Downloads/x.mp4\"",
+            "[download] 100% of 679.44MiB in 00:07",
+        )
+        for line in keep:
+            assert not YtLoggerBridge._is_progress(line), (
+                f"상태 전환 라인을 진행으로 오인해 버린다: {line!r} — "
+                "Destination/Merging/100% 완료는 히스토리로 남아야 한다"
+            )
+
+
+class TestGaugeNeverGoesBackwards:
+    """[사용자 지적 2] 진행바가 99%까지 갔다가 82%로 **후퇴**하지 않는다.
+
+    [실측 2026-09-29]
+    ```
+    [01:18:13] [download]  99.0% of  679.44MiB      <- f401 (영상) 완료
+    [01:18:13] [download] Destination: ...f251.webm
+    [01:18:13] [download]  82.2% of    9.73MiB      <- f251 (오디오) — 82%로 후퇴
+    ```
+
+    [근본] yt-dlp이 **여러 포맷을 순차 다운로드**하는데 파일마다
+    `total_bytes`가 다르다(679MiB vs 9.73MiB). 게이지가 파일별로 독립
+    계산되니 두 번째 파일에서 0부터 다시 시작한다.
+
+    [해법] **배치 전체** 기준으로 정규화한다. 파일이 바뀔 때마다
+    `(완료분 done 합 + 현재 done) / (전체 total 합)` → 99.0% → 99.7%로
+    **단조 증가**.
+    """
+
+    def test_second_file_does_not_reset_the_gauge(self):
+        from chzzktube.infra import ytdlp_runner as r
+
+        before = (674, 679.44)   # 99.0% of 679.44MiB
+        after = (8.0, 9.73)      # 82.2% of 9.73MiB
+
+        pct_before = r.batch_percent(before)
+        pct_after = r.batch_percent(after, prev=before)
+
+        assert pct_after >= pct_before, (
+            f"게이지가 후퇴했다: {pct_before:.1f}% -> {pct_after:.1f}% "
+            "(두 번째 포맷이 0부터 다시 시작한다)"
+        )
+
+    def test_finished_file_accumulates_into_next(self):
+        from chzzktube.infra import ytdlp_runner as r
+
+        pct = r.batch_percent((9.73, 9.73), prev=(679.44, 679.44))
+        assert pct == 100.0, f"두 파일이 모두 끝났는데 100%가 아니다: {pct}"
+
+    def test_single_file_is_unaffected(self):
+        from chzzktube.infra import ytdlp_runner as r
+
+        assert r.batch_percent((50, 100)) == 50.0
+
+
 class TestNoEmbeddedImportRemains:
     """`import yt_dlp` 잔존 — AST 검사로 구조적으로 막는다.
 

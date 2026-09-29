@@ -17,7 +17,9 @@
 """
 
 # 공통 유틸리티/상수
-import yt_dlp
+# [P3-15b] `import yt_dlp` 제거 — 실행은 `infra.ytdlp_runner`가
+# `MIRROR_REGISTRY`의 바이너리를 직접 호출한다(패키지 임베드 금지, ADR-007).
+# 이 모듈은 yt_dlp를 **호출하지 않는다** — 좌표 계산·분류만 한다.
 
 # 라이브 레코더 (기존 td._lr 호환용)
 import chzzktube.pipeline.live_recorder as _lr
@@ -103,5 +105,6 @@ __all__ = [
     "expand_targets",
     "raw_log",
     # 모듈
-    "yt_dlp",
+    # [P3-15b] "yt_dlp" 제거 — 더 이상 임포트하지 않는다.
+    # 이 이름에 의존하던 호출부는 패키지 임베드에 매여 있었다는 뜻이다.
 ]

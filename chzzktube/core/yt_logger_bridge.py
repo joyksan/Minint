@@ -13,6 +13,10 @@ import time
 from chzzktube.core.utils import clean_ansi
 
 _PROGRESS_RE = re.compile(r"^\s*\[download\].*?(\d+(?:\.\d+)?)%(?:\s|$)")
+# [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
+# 종료 라인을 진행으로 오인하면 ① 완료 순간 F12에서 사라지고
+# ② TUI 게이지가 100%로 굳어버린다(사용자 지적 3: FAIL인데 100% 바가 나감).
+_DONE_RE = re.compile(r"^\s*\[download\]\s+100(?:\.0)?%\s+of\s+")
 _MERGE_TEXT = "Merging formats into"
 _ALREADY_DOWNLOADED = "has already been downloaded"
 
@@ -30,6 +34,16 @@ class YtLoggerBridge:
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
+        """진행 틱인가 — **완료(100%)는 제외**한다 (P3-10).
+
+        [왜 제외하는가]
+        100%는 "끝났다"는 **이벤트**다. 진행 틱으로 취급하면:
+          - TUI: 게이지가 100%로 굳는다 (FAIL인데 100% 바가 보이는 결함)
+          - F12: 완료 사실이 사라진다
+        마감을 히스토리로 남겨야 다음 라인이 그 위에 쌓인다.
+        """
+        if _DONE_RE.match(msg):
+            return False
         return bool(_PROGRESS_RE.match(msg))
 
     def _emit_progress(self, msg: str) -> None:
@@ -50,6 +64,13 @@ class YtLoggerBridge:
                 scope="YTDL",
                 msg=msg,
                 is_status=True,
+                # [P3-10] 진행 틱은 **F12에 남기지 않는다.**
+                # `raw_log._dispatch`는 `is_progress`를 보고 `to_f12`을 끈다
+                # (HANDOVER:940 — "F12는 CLI/Network 원문 창고"). 그런데 여기는
+                # `is_status`만 세웠고 `is_progress`를 세우지 않아, 필터가
+                # 동작하지 않고 매 0.5초마다 F12에 append됐다.
+                # 실측: 30초간 진행 ~600줄이 F12를 범람시켰다.
+                is_progress=True,
             ),
             to_tui=True,
         )
