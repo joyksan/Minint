@@ -105,43 +105,6 @@ def _empty_manifest(base):
 class TestVerdictTargetIsTheBinary:
     """[핵심 계약] 판정 대상 = 실행 대상."""
 
-    def test_manifest_path_wins_over_hardcoded_bin_dir(self, _isolated, monkeypatch):
-        """[실제 분열] manifest 경로와 하드코딩 경로가 갈라진다.
-
-        [재현 경로 — 실측 2026-09-29]
-        지금은 manifest가 `bin/yt-dlp`, `yt_dlp_path()`도 `bin/yt-dlp`로
-        **우연히** 일치한다. 그런데 P3-11에서 최종 구조로 옮기면
-        manifest는 `yt-dlp/yt-dlp`가 되는데 `yt_dlp_path()`는 여전히
-        `bin/yt-dlp`를 본다.
-
-        그때의 참사:
-            check_deps : manifest(yt-dlp/yt-dlp) 있음 → "OK"
-            yt_dlp_path(): bin/yt-dlp 없음 → None
-            실행        : None → 실패
-        **"정상"이라 화면에 뜨는데 실행은 죽는다.** 그리고 이건
-        폴더를 옮긴 그날이 아니라 **한참 뒤**에 드러난다.
-
-        해법: manifest가 기록한 **설치 경로가 유일한 진리원**이다.
-        `bin/` 하드코딩은 폴백일 뿐이다.
-        """
-        from chzzktube.infra import yt_dlp_binary
-
-        moved = _isolated / "yt-dlp" / "yt-dlp"  # P3-11 이후 위치
-        moved.parent.mkdir(parents=True)
-        moved.write_text("x")
-        rec = type(
-            "R", (), {"install_path": "yt-dlp/yt-dlp", "version": "2026.08.19"}
-        )()
-        monkeypatch.setattr(
-            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
-            lambda base: type("M", (), {"components": {"ytdlp": rec}})(),
-        )
-
-        assert yt_dlp_binary.yt_dlp_path() == moved, (
-            "yt_dlp_path()가 manifest의 설치 경로를 무시하고 bin/만 본다 — "
-            "판정(manifest)과 실행(하드코딩)이 갈라진다."
-        )
-
     def test_no_silent_fallback_to_importable_package(self, _isolated, monkeypatch):
         """**조용한 폴백 금지** — ①로 넘어가지 않는다.
 
@@ -205,6 +168,203 @@ class TestVerdictTargetIsTheBinary:
             "①이 살아나 판정/실행 분열이 재발한다. 계약 위반(빌드 동봉 금지)."
         )
 
+
+
+class TestSingleLocationNoPriority:
+    """[사용자 정정 — 2026-09-29] **우선순위 조회는 존재해선 안 된다.**
+
+    [내가 만든 결함]
+    `_manifest_exe()`를 추가하면서 우선순위 3단(manifest → `bin/` → pylib)을
+    심었다. 그러면 안 된다. 근거:
+        - 우선순위가 있다는 건 **정답이 여러 개**라는 뜻이다.
+        - manifest가 `bin/yt-dlp`, 코드 폴백도 `bin/yt-dlp`인데, P3-11에서
+          manifest만 `yt-dlp/yt-dlp`로 바뀌면 **둘 중 하나만 옳게 된다.**
+          어느 쪽이 옳은지는 실행 결과로만 알 수 있다.
+        - 그래서 "판정=OK인데 실행=실패"가 조용히 재발한다.
+    정답은 **딱 하나**다. `MIRROR_REGISTRY`의 `install_rel_path`.
+
+    [그래서 어떻게 하는가]
+    수급(resolver)이 설치할 경로 = 실행이 볼 경로 = manifest가 쓸 경로.
+    셋이 **같은 상수**를 본다. 폴백 분기가 없어서 꼬일 수 없다.
+    """
+
+    def test_registry_is_the_single_source_of_truth(self):
+        """`MIRROR_REGISTRY`가 4개 의존성의 설치 경로 SSOT다."""
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
+            assert name in MIRROR_REGISTRY, f"{name} 미등록"
+            assert MIRROR_REGISTRY[name].install_rel_path, f"{name} 경로 미지정"
+
+    def test_ytdlp_lives_in_its_own_folder_like_the_others(self):
+        """[구조 일관성] 4개 의존성 모두 컴포넌트 폴더에 산다.
+
+        [실측 2026-09-29] `~/.chzzktube/`에 ffmpeg/·node/·bgutil-ytdlp-pot-provider/는
+        있는데 **yt-dlp만 `bin/`에 홀로** 있었다. 매니페스트 실측값:
+            ytdlp  -> bin/yt-dlp      ← 예외
+            ffmpeg -> ffmpeg
+            node   -> node
+            bgutil -> bgutil-ytdlp-pot-provider
+        `bin/`은 공용 스크래치다. 의존성 산출물을 거기 두면
+        "누가 이 파일을 지웠지?"가 답이 없다 — ffmpeg/node도 `bin/`을 쓴다.
+        """
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+        assert not rel.startswith("bin/"), (
+            f"yt-dlp이 공용 bin/에 있다 ({rel}) — ffmpeg/node와 경로가 꼬인다. "
+            "P3-11 최종 구조: .chzzktube/yt-dlp/yt-dlp"
+        )
+        assert rel.startswith("yt-dlp/"), f"기대: yt-dlp/..., 실제: {rel}"
+
+    @pytest.mark.parametrize(
+        "platform, expect_exe",
+        [("win32", True), ("linux", False), ("darwin", False)],
+    )
+    def test_extension_matches_platform(self, platform, expect_exe):
+        """`.exe`는 **Windows에서만** 붙는다 — 3개 플랫폼 전수.
+
+        [왜 이게 중요한가]
+        `MIRROR_REGISTRY`가 `sys.platform`으로 분기하므로, 이 표는
+        import 시점에 현재 플랫폼에 **구축**된다. macOS 개발 환경에서는
+        `sys.platform == "darwin"`이라 **Windows 분기는 아무도 안 본다.**
+        계약이 "Mac/Win 둘 다"이면서 Win 쪽을 검증하지 않으면
+        Win 사용자 첫 기동에서야 터진다.
+
+        그래서 분기를 다시 **실행**해본다 — import된 값이 아니라
+        해당 플랫폼이라고 가정하고 만든 결과와 비교한다.
+        """
+        import importlib
+        import sys as _sys
+
+        from chzzktube.infra.provisioning import resolver
+
+        real = _sys.platform
+        try:
+            _sys.platform = platform
+            mod = importlib.reload(resolver)
+            rel = mod.MIRROR_REGISTRY["ytdlp"].install_rel_path
+        finally:
+            _sys.platform = real
+            importlib.reload(resolver)  # 원상 복구
+
+        assert rel.endswith(".exe") is expect_exe, (
+            f"{platform}: 기대 exe={expect_exe}, 실제 {rel}"
+        )
+        assert rel.startswith("yt-dlp/"), f"폴더 관례 위반: {rel}"
+
+    def test_no_fallback_chain_in_yt_dlp_path(self):
+        """[구조] `yt_dlp_path()`에 폴백 분기가 없어야 한다.
+
+        후보를 나열해 두고 "첫 번째 유효한 것"을 반환하는 구조는
+        **판정 기준이 둘 이상**이라는 뜻이다. 정답이 하나면 비교가 필요 없다.
+
+        [docstring이 아니라 **코드**를 본다]
+        처음에 `inspect.getsource()` + 부분 문자열로 검사했는데, 이 함수의
+        docstring이 "여기 원래 3단 폴백이 있었다: manifest → `bin/` → `.pylib`"
+        라는 **설명** 때문에 `pylib`이 남아 있다고 오탐했다.
+        결함의 역사를 남기려다 판정 자체가 걸리는 순 Irony — 그래서 AST로
+        바꿨다. **설명은 결함이 아니다.**
+        """
+        import ast as _ast
+        import inspect
+
+        from chzzktube.infra import yt_dlp_binary
+
+        tree = _ast.parse(inspect.getsource(yt_dlp_binary.yt_dlp_path))
+        # 문자열 리터럴(docstring)을 제외한 코드만 검사
+        docstrings = set()
+        for node in _ast.walk(tree):
+            if isinstance(node, (_ast.Module, _ast.FunctionDef, _ast.AsyncFunctionDef)):
+                body = getattr(node, "body", [])
+                if (
+                    body
+                    and isinstance(body[0], _ast.Expr)
+                    and isinstance(body[0].value, _ast.Constant)
+                    and isinstance(body[0].value.value, str)
+                ):
+                    docstrings.add(id(body[0].value))
+
+        code_strings = [
+            n.value
+            for n in _ast.walk(tree)
+            if isinstance(n, _ast.Constant)
+            and isinstance(n.value, str)
+            and id(n) not in docstrings
+        ]
+        joined = " ".join(code_strings)
+
+        assert "pylib" not in joined, (
+            "yt_dlp_path()에 .pylib 레거시 폴백이 있다 — 두 번째 정답이다."
+        )
+        # 후보 목록(복수 후보 비교)이 있으면 우선순위 조회가 살아 있다
+        assert not any(
+            isinstance(n, _ast.Name) and n.id == "candidates" for n in _ast.walk(tree)
+        ), (
+            "yt_dlp_path()에 candidates 목록이 있다 — 우선순위 조회가 남아 있다. "
+            "정답은 하나여야 한다 (MIRROR_REGISTRY.install_rel_path)."
+        )
+
+    def test_install_and_run_agree(self, _isolated, monkeypatch):
+        """수급 경로 == 실행 경로 — 같은 상수에서 나와야 한다.
+
+        지금은 둘 다 `bin/yt-dlp`이라 **우연히** 같지만, 각각 따로 박혀
+        있어서 하나만 고치면 갈라진다. 같은 상수를 뽑게 강제한다.
+        """
+        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+        expected = _isolated / rel
+        expected.parent.mkdir(parents=True, exist_ok=True)
+        expected.write_text("x")
+        expected.chmod(0o755)
+
+        assert yt_dlp_binary.yt_dlp_path() == expected, (
+            f"실행 경로가 수급 경로({rel})와 다르다 — 하나만 바뀌면 분열한다."
+        )
+
+    def test_stale_manifest_cannot_pin_the_old_location(self, _isolated, monkeypatch):
+        """[자가치유 공백] 옛 경로를 manifest에 가진 사용자는 갇힌다.
+
+        [실측 재현 — 2026-09-29]
+        이미 설치된 사용자의 manifest는 `install_path: "bin/yt-dlp"`다.
+        경로를 `yt-dlp/yt-dlp`로 바꾸면:
+            yt_dlp_path()  : 새 경로 → 없음 → None  (FAIL, 정확함)
+            is_stale()     : `bin/yt-dlp` **존재** → False → "최신, 받을 필요 없음"
+        heal이 "받을 필요 없다"고 판단해 **재수급하지 않는다.**
+        앱은 yt-dlp 없이 기동되고, 사용자가 화면에서 멀쩡하다고 본다.
+
+        [왜 이게 위험한가]
+        P3-1에서 이미 "파괴 주입 후 heal"을 검증했다. 하지만 그건
+        **경로가 맞을 때**의 heal이었다. 경로가 바뀌면 heal이
+        "이미 최신"이라고 말하며 아무것도 안 한다. 조용한 실패다.
+
+        [해법] is_stale은 registry의 정답 경로와 대조해야 한다.
+        manifest가 옛 경로를 가지고 있으면 → **무조건** 재수급(옮겨 심는다).
+        """
+        from chzzktube.infra.provisioning.manifest import (
+            ComponentRecord,
+            ProvisionManifest,
+        )
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        # 실사용자 상태 재현: 옛 경로에 바이너리가 있고 manifest도 옛 경로
+        old = _isolated / "bin" / "yt-dlp"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text("x")
+        mf = ProvisionManifest()
+        mf.components["ytdlp"] = ComponentRecord(
+            name="ytdlp", version="2026.08.19", source="github",
+            mirror="github_ytdl", install_path="bin/yt-dlp",
+            verified_at=1.0, verify_version="2026.08.19",
+        )
+
+        assert mf.is_stale("ytdlp", "2026.08.19", _isolated), (
+            "옛 경로(bin/yt-dlp)를 기록한 manifest가 '최신'으로 통과했다 — "
+            f"정답 경로는 {MIRROR_REGISTRY['ytdlp'].install_rel_path}인데 "
+            "heal이 재수급을 건너뛰어 yt-dlp 없이 기동한다."
+        )
 
 
 class TestNoEmbeddedImportRemains:

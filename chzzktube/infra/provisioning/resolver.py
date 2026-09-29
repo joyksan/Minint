@@ -49,7 +49,11 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
             Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=0),
         ),
         verify_cmd=("yt-dlp", "--version"),
-        install_rel_path="bin/yt-dlp.exe" if sys.platform == "win32" else "bin/yt-dlp",
+        # [P3-15a] `bin/`에서 컴포넌트 폴더로 이동.
+        # ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
+        # 같은 관례다. yt-dlp만 `bin/`에 있어서 "이 파일 누가 지웠지?"가
+        # 답이 없었다(ffmpeg/node도 내부 bin/을 쓴다).
+        install_rel_path="yt-dlp/yt-dlp.exe" if sys.platform == "win32" else "yt-dlp/yt-dlp",
         asset_filters=("yt-dlp",),
     ),
     "ffmpeg": ComponentSpec(

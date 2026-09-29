@@ -404,7 +404,21 @@ class ProvisionManifest:
             return True
         if not is_version_equal(rec.version, latest_version):
             return True
+
+        # [P3-15a] manifest에 기록된 경로가 **지금의 정답과 같은지** 본다.
+        # 이 검사가 없으면 경로를 옮긴 뒤 갇힌다:
+        #   manifest : "bin/yt-dlp" (옛 경로, 파일 그대로 존재)
+        #   registry : "yt-dlp/yt-dlp" (새 정답)
+        #   실행     : 새 경로 → 없음 → None (FAIL)
+        #   여기     : 옛 파일 존재 → "최신" → heal이 아무것도 안 함
+        # 화면엔 멀쩡한데 yt-dlp 없이 기동한다. 조용한 실패.
+        # 경로가 다르면 재수급으로 **옮겨 심는다**(옛 파일은 그대로 둔다).
         if base_dir is not None and rec.install_path:
+            from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+            spec = MIRROR_REGISTRY.get(name)
+            if spec is not None and rec.install_path != spec.install_rel_path:
+                return True
             full_path = base_dir / rec.install_path
             if not full_path.exists():
                 return True

@@ -9,7 +9,6 @@
 - L0 miss  : manifest 있으나 파일 소실 → "file gone" 로그 (is_error=True)
 - fallback : yt-dlp 실제 바이너리 탐색 → "fallback" 로그
 """
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -104,12 +103,28 @@ class TestL0FastPathLogging:
 class TestResolverReturnContract:
     """resolver 3종은 Path | None 을 반환해야 한다 (.exists() 호출 계약)."""
 
-    def test_yt_dlp_path_returns_path(self):
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+    def test_yt_dlp_path_returns_path(self, tmp_path, monkeypatch):
+        """`yt_dlp_path()`는 `Path | None`을 반환한다 (.exists() 호출 계약).
 
-        exe = yt_dlp_path()
-        if exe is None:
-            pytest.skip("yt-dlp 미설치")
+        [P3-15a] 격리 없이 실 `~/.chzzktube`를 보고 있었다.
+        경로가 `bin/` → `yt-dlp/`로 바뀌자 조용히 **skip**되기 시작했다
+        ("yt-dlp 미설치"). 통과가 아니라 **아무것도 안 한 것**이었다 —
+        이 테스트는 자기 컴퓨터에 yt-dlp이 있을 때만 검증한다.
+        그래서 fixture로 경로를 만든 뒤 판정한다.
+        """
+        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        monkeypatch.setattr(
+            yt_dlp_binary, "get_writable_base", lambda: str(tmp_path)
+        )
+        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+        fake = tmp_path / rel
+        fake.parent.mkdir(parents=True, exist_ok=True)
+        fake.write_text("x")
+        fake.chmod(0o755)
+
+        exe = yt_dlp_binary.yt_dlp_path()
         assert isinstance(exe, Path), f"yt_dlp_path() must return Path, got {type(exe)}"
         assert exe.exists()
 

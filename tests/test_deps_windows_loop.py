@@ -84,14 +84,23 @@ def test_updater_ffmpeg_version_git_snapshot():
 
 
 def test_manifest_is_stale_with_base_dir_detects_missing_file(tmp_path):
-    """is_stale returns True when installed binary is missing from disk."""
+    """is_stale returns True when installed binary is missing from disk.
+
+    [P3-15a] 경로를 `bin/yt-dlp.exe`로 하드코딩하지 않는다.
+    정답 경로는 `MIRROR_REGISTRY`가 SSOT이므로 여기서 상수를 박으면
+    경로를 옮길 때마다 **의도와 무관한** 곳이 깨진다 (이 테스트가 그랬다).
+    테스트의 의도는 "파일 소실 감지"이고, 경로는 중립이다.
+    """
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
     manifest = ProvisionManifest()
     manifest.components["ytdlp"] = ComponentRecord(
         name="ytdlp",
         version="2026.01.01",
         source="github_ytdl",
         mirror="github_ytdl",
-        install_path="bin/yt-dlp.exe",
+        install_path=rel,
         verified_at=100.0,
         verify_version="2026.01.01",
     )
@@ -100,8 +109,9 @@ def test_manifest_is_stale_with_base_dir_detects_missing_file(tmp_path):
     assert manifest.is_stale("ytdlp", "2026.01.01", base_dir=tmp_path) is True
 
     # Create the file -> no longer stale
-    (tmp_path / "bin").mkdir(parents=True)
-    (tmp_path / "bin" / "yt-dlp.exe").write_text("dummy", encoding="utf-8")
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("dummy", encoding="utf-8")
     assert manifest.is_stale("ytdlp", "2026.01.01", base_dir=tmp_path) is False
 
     # Different version -> stale
