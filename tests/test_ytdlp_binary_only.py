@@ -1,8 +1,17 @@
 """yt-dlp 판정 = 실행 대상 (P3-15a).
 
+> **현재 상태 (P3-16 이후)** — 아래 docstring은 **2026-09-29 당시의 기록**이다.
+> - 앱 상태 루트: `~/.chzzktube` → **OS 표준 경로** (`app_data_dir()`)
+>   (`~/Library/Application Support/ChzzkTube` 등). ADR-011.
+> - yt-dlp 위치: `bin/yt-dlp` → `yt-dlp/yt-dlp` (`MIRROR_REGISTRY` 기준).
+> - ②는 더 이상 dead code가 아니다: `installed_version`/`check_deps`의
+>   `--version` probe fallback을 제거했다(11.5초 지연, ADR-009).
+> 아래 ①②③ 설명은 **문제의 발견 경위**를 남기기 위한 것이다.
+
 [사용자 확정 계약 — 2026-09-29]
 "앱이 쓰고 읽는 모듈은 항상 `writable_base()` 경로의 **바이너리**임.
  맥, 윈도우, 둘 다. dev랑 프로즌도. (빌드에 동봉 안 함. 네트워크로 수급.)"
+
 
 [실측으로 확인한 3중 중복]
     ① .venv/site-packages/yt_dlp   **실제로 실행** — `YoutubeDL()` 임베드 4곳
@@ -687,6 +696,139 @@ class TestAppDataDirPerPlatform:
         assert ".chzzktube" not in got, (
             f"구 경로가 기준이다: {got} — OS 표준으로 이전해야 한다"
         )
+
+
+class TestPreP316Migration:
+    """`~/.chzzktube` → OS 표준 경로 이관 (P3-16 C).
+
+    [기존 `migrate_legacy_state()`와 출발점이 다르다]
+    그 함수는 `<repo>/` 또는 exe 옆(구버전 dev/frozen 분기)에서 옮긴다.
+    P3-16의 출발점은 **`~/.chzzktube`** — 실제로 deps 395M가 산 곳이다.
+
+    [가장 중요한 계약]
+    이관이 끝난 뒤 `check_deps`가 여전히 OK여야 한다.
+    이관이 성공했는데 앱이 deps를 못 찾으면 **사용자는 재수급(1시간)을 겪는다.**
+    경로가 깨졌는데 조용하면 안 된다.
+    """
+
+    def _build_old_state(self, old: Path) -> None:
+        """`~/.chzzktube`에 실제와 같은 모양의 상태를 만든다."""
+        import json
+
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        (old / "node" / "bin").mkdir(parents=True)
+        (old / "node" / "bin" / "node").write_text("n")
+        (old / "node" / "lib" / "node_modules" / "npm").mkdir(parents=True)
+        (old / "node" / "lib" / "node_modules" / "npm" / "package.json").write_text("{}")
+        (old / "ffmpeg" / "bin").mkdir(parents=True)
+        (old / "ffmpeg" / "bin" / "ffmpeg").write_text("f")
+        (old / "ffmpeg" / "bin" / "ffprobe").write_text("p")
+        ytd = old / MIRROR_REGISTRY["ytdlp"].install_rel_path
+        ytd.parent.mkdir(parents=True)
+        ytd.write_text("y")
+        bg = old / MIRROR_REGISTRY["bgutil"].install_rel_path
+        (bg / "server" / "build").mkdir(parents=True)
+        (bg / "server" / "build" / "main.js").write_text("js")
+        (old / "logs").mkdir()
+        (old / "logs" / "a.log").write_text("x")
+        (old / "dl_config.json").write_text(json.dumps({"deps": {
+            "ytdlp": {"name": "ytdlp", "version": "1.0", "source": "g",
+                      "mirror": "g",
+                      "install_path": MIRROR_REGISTRY["ytdlp"].install_rel_path,
+                      "verified_at": 1.0, "verify_version": "1.0", "sha256": ""},
+        }}))
+
+    def test_moves_all_dependency_folders(self, tmp_path, monkeypatch):
+        from chzzktube.core import config
+
+        old = tmp_path / ".chzzktube"
+        new = tmp_path / "Library" / "Application Support" / "ChzzkTube"
+        self._build_old_state(old)
+
+        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
+        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
+
+        moved = config.migrate_pre_p3_16_state()
+
+        for folder in ("node", "ffmpeg", "yt-dlp", "bgutil-ytdlp-pot-provider"):
+            assert (new / folder).exists(), f"{folder} 이관 실패 (moved={moved})"
+        assert (new / "dl_config.json").exists(), "설정 파일 이관 실패"
+        assert (new / "logs" / "a.log").exists(), "로그 이관 실패"
+
+    def test_deps_still_resolves_after_migration(self, tmp_path, monkeypatch):
+        """[핵심 계약] 이관 뒤에도 deps가 새 경로에서 정상 판정된다.
+
+        `deps.install_path`는 **상대경로**다. 그래서 이관이 끝나면 자동으로
+        새 루트를 따라간다 — 수정이 필요 없다는 뜻이기도 하다.
+        """
+        import chzzktube.infra.paths as paths
+        import chzzktube.infra.updater as updater
+        from chzzktube.core import config
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        old = tmp_path / ".chzzktube"
+        new = tmp_path / "newstate"
+        self._build_old_state(old)
+        new.mkdir(parents=True)
+
+        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
+        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
+        config.migrate_pre_p3_16_state()
+
+        # 이관 후: 새 루트를 보도록 강제하고 판정
+        monkeypatch.setattr(paths, "get_writable_base", lambda: str(new))
+        results = updater._check_deps_uncached()
+        status = {label: st for label, st, _, _ in results}
+        assert status.get("ytdlp") == "OK", (
+            f"이관했는데 ytdlp를 못 찾는다: {status} — "
+            "사용자는 재수급(1시간)을 겪게 된다"
+        )
+        assert (new / MIRROR_REGISTRY["ytdlp"].install_rel_path).exists()
+
+    def test_is_idempotent(self, tmp_path, monkeypatch):
+        """두 번 돌려도 예외 없이 같은 결과다 (멱등)."""
+        from chzzktube.core import config
+
+        old = tmp_path / ".chzzktube"
+        new = tmp_path / "newstate"
+        self._build_old_state(old)
+        new.mkdir()
+
+        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
+        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
+
+        first = config.migrate_pre_p3_16_state()
+        second = config.migrate_pre_p3_16_state()
+        assert first, "첫 실행은 뭔가를 옮겨야 한다"
+        assert second == [], f"두 번째는 아무것도 옮기면 안 된다: {second}"
+        assert (new / "node" / "bin" / "node").exists(), "멱등성 실패 — 파일이 사라졌다"
+
+    def test_does_not_overwrite_existing(self, tmp_path, monkeypatch):
+        """목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다."""
+        from chzzktube.core import config
+
+        old = tmp_path / ".chzzktube"
+        new = tmp_path / "newstate"
+        self._build_old_state(old)
+        (new / "node" / "bin").mkdir(parents=True)
+        (new / "node" / "bin" / "node").write_text("NEWER")
+
+        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
+        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
+        config.migrate_pre_p3_16_state()
+
+        assert (new / "node" / "bin" / "node").read_text() == "NEWER", (
+            "목적지의 더 새 파일을 덮어썼다"
+        )
+
+    def test_returns_empty_when_no_old_path(self, tmp_path, monkeypatch):
+        """이관할 옛 경로가 없다면 빈 리스트 — 아무것도 하지 않는다."""
+        from chzzktube.core import config
+
+        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: None)
+        monkeypatch.setattr(config, "app_data_dir", lambda: str(tmp_path / "n"))
+        assert config.migrate_pre_p3_16_state() == []
 
 
 class TestDownloadsDirPerPlatform:

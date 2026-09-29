@@ -259,28 +259,27 @@ yield from _get_package_paths(get_executable_path(),
 > 나는 비용(190ms)만 재측정하고 켜려 했는데, 비용 문제가 아니라
 > **대조 대상이 존재하지 않았다** — 기록은 아카이브, 대상은 추출물.
 
-**B. `writable_base()` OS 표준 경로**
-- [ ] macOS: `~/Library/Application Support/ChzzkTube/`
-- [ ] Linux: `~/.local/share/ChzzkTube/`
-- [ ] Windows: `%LOCALAPPDATA%\ChzzkTube\` (변경 없음)
-- [ ] `platformdirs` **미도입** — stdlib 3줄로 직접 (의존성 0개 계약)
-- [ ] 계약 테스트 — 3개 OS 경로가 규칙과 일치
+**B. `writable_base()` OS 표준 경로** ✅ 2026-09-29 완료 (`cee887c`)
+- [x] macOS: `~/Library/Application Support/ChzzkTube/`
+- [x] Linux: `~/.local/share/ChzzkTube/`
+- [x] Windows: `%LOCALAPPDATA%\ChzzkTube\` (변경 없음)
+- [x] `platformdirs` **미도입** — stdlib 직접 구현 (의존성 0개 계약)
+- [x] 계약 테스트 — 3개 OS 경로 + LOCALAPPDATA 오염 방지 (8 passed)
 
-**C. 1회성 마이그레이션**
-- [ ] `migrate_legacy_state()` 확장 — 의존성 4종 폴더 추가
-      (`node/` `ffmpeg/` `yt-dlp/` `bgutil-ytdlp-pot-provider/`)
-- [ ] `deps.install_path`는 상대경로 → 자동 따라감 (수정 불필요)
-- [ ] `os.rename` 우선, EXDEV 시에만 복사 (395M 실복사 방지)
-- [ ] 실패 시 조용히 넘어간다 — 앱 기동의 전제조건이 아님
-- [ ] 롤백 정책: 실패하면 옛 경로를 그대로 둔다
+**C. 1회성 마이그레이션** ✅ 2026-09-29 완료
+- [x] `migrate_pre_p3_16_state()` — `~/.chzzktube` → OS 표준 경로
+- [x] 의존성 4종 폴더 + `dl_config.json` + `logs/` + `bgutil_server.log`
+- [x] `deps.install_path` 상대경로 → 자동 따라감 (수정 불필요)
+- [x] `os.rename` 우선, EXDEV 시에만 복사 (395M 실복사 방지 — 실측 0.11s)
+- [x] 멱등 — 목적지에 있으면 손대지 않음
+- [x] 계약 테스트 5건 (이관·멱등·덮어쓰기금지·deps 재해석)
+- [x] **실제 실행 완료**: 4개 의존성 전부 OK, 재수급 0회
 
-**D. `download_path` 기본값 → OS 다운로드 폴더**
-- [ ] macOS `~/Downloads` / Linux `xdg-user-dir DOWNLOAD` → `~/Downloads`
-- [ ] Windows `FOLDERID_Downloads`(KnownFolder API, ctypes)
+**D. `download_path` 기본값 → OS 다운로드 폴더** ✅ 2026-09-29 완료 (`cee887c`)
+- [x] macOS `~/Downloads` / Linux `xdg-user-dir DOWNLOAD` → `~/Downloads`
+- [x] Windows `FOLDERID_Downloads`(KnownFolder API, ctypes)
       → 실패 시 `%USERPROFILE%\Downloads`
-- [ ] **사용자가 경로를 바꿨다면 건드리지 않는다** (기존 값 유지)
-- [ ] `[주의]` `load_config()`가 `download_path` 존재를 게이트로 쓴다.
-      깨면 **사용자 설정 전체가 버려진다** — 설정 손실이 deps 재수급보다 비쌈
+- [x] **사용자가 경로를 바꿨다면 건드리지 않는다** (기존 값 유지)
 
 ### 위험
 

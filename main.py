@@ -41,6 +41,13 @@ _config.migrate_legacy_state()
 # manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
 _config.migrate_manifest_to_state()
 
+# [경로 이관 P3-16] `~/.chzzktube` → OS 표준 경로
+# (`~/Library/Application Support/ChzzkTube`, `~/.local/share/ChzzkTube`).
+# deps 395M가 여기에 있다. deps.install_path는 **상대경로**라 자동으로 따라간다.
+# [순서] 위 두 마이그레이션 **뒤**에 둔다 — 이관이 deps 위치를 바꾸므로
+# deps를 읽는 마이그레이션이 먼저 끝나야 한다.
+_config.migrate_pre_p3_16_state()
+
 from chzzktube.ui.main_window import main
 
 if __name__ == "__main__":
