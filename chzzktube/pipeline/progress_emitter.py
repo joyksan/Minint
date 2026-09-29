@@ -30,6 +30,8 @@ from chzzktube.core.log_emitter import (
     emit_event,
 )
 from chzzktube.core.media import cli_format_desc, format_bytes
+from chzzktube.core.yt_logger_bridge import PROGRESS_COMPONENT_ID
+from chzzktube.infra.ytdlp_runner import batch_percent
 
 
 def _dl_spec(ctx):
@@ -58,6 +60,50 @@ def hook(ctx, d):
 
 _TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
 
+# [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
+# F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
+# [왜 이게 반드시 필요한가 — 결함 A]
+# `log_console.append`의 제자리 갱신 분기는 `component_id and is_progress`다.
+# `is_progress`만 세우면 그 분기를 **타지 못한다.** `is_status=True`라
+# `_remove_status_blocks()`로 직전 줄을 지우긴 하는데, 그 사이에 다른
+# 로그(MERG/OK)가 끼면 `last_log_was_status`가 False가 되어 진행 틱이
+# **새 줄로 append된다.** 그래서 화면에 `[download] 0.0%`가 히스토리로 박혔다.
+# [단일 출처] `yt_logger_bridge`의 로거 틱과 같은 ID여야 두 경로가 한 줄을
+# 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
+_DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
+
+
+def _normalized_pct(ctx, done, total, filename):
+    """배치 전체 기준 진행률 — **단조 증가**를 보장한다 (P3-10).
+
+    [결함 B — 실측 2026-09-30]
+    yt-dlp은 `401`(영상) + `251`(오디오)을 **순차**로 받는다. 파일마다
+    total이 달라(679.44MiB vs 9.73MiB) 파일별 `done/total`은 두 번째
+    파일에서 0부터 다시 시작해 **99% → 82%로 후퇴**한다. 실제로 줄지
+    않았는데 표현이 틀린 것이다.
+
+    [해법 1 — 파일 전환 정규화]
+    `ytdlp_runner.batch_percent()`를 **호출한다.** (1단계에서 만들어 놓고
+    호출부가 없던 죽은 함수였다.) 이전 파일이 있다는 건 그 파일이 끝났다는
+    증거이므로 prev_done을 prev_total로 정규화한다.
+
+    [해법 2 — 마지막 값 클램프]
+    정규화만으로 전부 막히진 않는다. yt-dlp이 `total_bytes` →
+    `total_bytes_estimate`로 넘어가면 분모가 갑자기 바뀌고 %가 급락한다.
+    그래서 **직전 표시값보다 낮아지지 않도록** 마지막으로 한 번 더 걸어 준다.
+    게이지가 되돌아가는 것보다 멈춰 있는 편이 정직하다.
+
+    [경계] 파일이 **같으면** prev를 쓰지 않는다. 같은 파일에서 done은
+    단조 증가하는데 prev를 넣으면 이중 계상된다. 파일이 바뀐 경우에만
+    직전 파일을 누적 분모에 넣는다.
+    """
+    prev = getattr(ctx, "_prev_bytes", None)
+    prev_file = getattr(ctx, "_prev_file", None)
+    switched = bool(prev and filename and prev_file and filename != prev_file)
+    pct = batch_percent((done, total), prev=prev if switched else None)
+    # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
+    return max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+
 
 def emit_progress_tick(ctx, d):
     """VOD 진행 틱 — 0.5초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
@@ -65,7 +111,12 @@ def emit_progress_tick(ctx, d):
     # [Watchdog] 진행 이벤트 발생 시 메인 워치독 하트비트 (ctx에서 메인 윈도우 접근 불가하므로 raw_log 이벤트로 전달)
     # 실제 하트비트는 DownloadWorker.run()에서 _gate_watchdog/_analysis_watchdog에 직접 연결 권장
     # 여기서는 진행 중임을 알리는 이벤트만 로깅
-    raw_log.raw("dl", "progress_tick", to_tui=False)
+    #
+    # [P3-10 결함 D] `is_progress=True`를 **반드시** 세운다. `to_tui=False`는
+    # TUI만 막고 F12(`to_f12`)은 열어둔다. `_dispatch`의 필터는
+    # `not event.is_progress`이므로 이 플래그가 없으면 하트비트가 그대로
+    # F12 구독자·`_full_events` 링·`log_history`에 쌓였다 (HANDOVER §47 위반).
+    raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
     # 실제 워치독 하트비트는 DownloadWorker가 대상 진입 직전/직후에 호출한다.
     # 이 모듈은 UI/워커 역참조 없이 진행 데이터만 처리한다.
 
@@ -77,12 +128,23 @@ def emit_progress_tick(ctx, d):
 
     done = float(d.get("downloaded_bytes") or 0)
     total = float(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+    filename = d.get("filename") or ""
 
     ctx.speed_win.add(done)
     rate = ctx.speed_win.speed()
     speed_s = f"{format_bytes(rate)}/s" if rate else "-"
 
-    pct = (done / total * 100.0) if total else 0.0
+    # [P3-10 결함 B] 파일별 done/total이 아니라 배치 기준으로 정규화한다.
+    pct = _normalized_pct(ctx, done, total, filename)
+
+    # [다음 틱을 위한 파일 상태 기록] prev는 "직전 파일이 끝났다"의 근거다.
+    # 파일이 바뀌었을 때만 prev로 넘기고, 새 파일 기준으로 덮어쓴다.
+    if filename and filename != getattr(ctx, "_prev_file", None):
+        ctx._prev_file = filename
+        ctx._prev_bytes = (done, total)
+    else:
+        ctx._prev_bytes = (done, total)
+    ctx._last_pct = pct
 
     raw_log.raw(
         "dl",
@@ -96,6 +158,9 @@ def emit_progress_tick(ctx, d):
             is_status=True,
         ),
         to_tui=True,
+        # [P3-10 결함 A] component_id가 있어야 TUI가 제자리 갱신한다.
+        component_id=_DL_PROGRESS_ID,
+        is_progress=True,
     )
 
 

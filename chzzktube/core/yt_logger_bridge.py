@@ -20,6 +20,15 @@ _DONE_RE = re.compile(r"^\s*\[download\]\s+100(?:\.0)?%\s+of\s+")
 _MERGE_TEXT = "Merging formats into"
 _ALREADY_DOWNLOADED = "has already been downloaded"
 
+# [P3-10] 진행 하트비트의 소유자 ID — **단일 출처**.
+# [왜 상수로 모으는가] yt-dlp은 같은 파일에 대해 로거(`[download] 42% ...`)
+# 와 progress_hooks(dict) **양쪽**으로 진행을 낸다. 두 경로가 서로 다른
+# component_id를 쓰면 TUI에 진행 줄이 **2줄** 생겨 제자리 갱신이 깨진다.
+# 한 ID를 공유해야 "한 파일 = 한 줄"이 성립한다.
+# [참고] infra에 두지 않는다. 이 값은 TUI 렌더 계약의 일부이고 infra 계층을
+# ui 계약에 묶으면 의존 방향이 뒤집힌다. `progress_emitter`가 여기를 임포트한다.
+PROGRESS_COMPONENT_ID = "dl_progress"
+
 
 class YtLoggerBridge:
     """yt-dlp logger → raw_log bus adapter."""
@@ -73,6 +82,15 @@ class YtLoggerBridge:
                 is_progress=True,
             ),
             to_tui=True,
+            # [P3-10 결함 A] **`is_progress`만으로는 제자리 갱신이 안 된다.**
+            # `log_console.append`의 갱신 분기는 `component_id and is_progress`
+            # 이다. component_id 없이 보내면 `is_status=True`의 덮어쓰기 경로만
+            # 타는데, 그 사이에 다른 로그(MERG/OK)가 끼면 `last_log_was_status`
+            # 가 False가 되어 진행 틱이 **새 줄로 append된다.** 실기동 캡처:
+            #     [03:03:29] DL RUN YTDL [download] 0.0% of 3.35MiB ... ← 히스토리에 박힘
+            # `progress_emitter`의 progress_hooks 틱과 **같은 ID**를 써야
+            # 두 경로가 하나의 줄을 공유한다(둘 다 같은 파일을 본다).
+            component_id=PROGRESS_COMPONENT_ID,
         )
 
     def _emit_non_progress(self, clean_msg: str, level: str) -> None:
