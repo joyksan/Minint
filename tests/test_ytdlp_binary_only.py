@@ -760,9 +760,13 @@ class TestStagedMessageIsPlain:
         assert "self._note(staged_msg" in tail, "staged_msg를 TUI에 내보내는 호출이 없다"
         # 분기 안에 있지 않아야 한다
         line_no = src[:idx].count("\n")
-        for ln in src.splitlines()[line_no: line_no + 8]:
-            if ln.strip().startswith("if ") and "stage" in ln.lower():
-                pytest.fail(f"staged 출력이 조건부다: {ln.strip()}")
+        for ln in src.splitlines()[line_no - 3: line_no + 6]:
+            stripped = ln.strip()
+            if stripped.startswith(("if ", "else", "elif ")):
+                pytest.fail(
+                    f"staged 출력이 조건부다: {stripped} — 준비 상태 신호가 "
+                    "사라지면 조용한 실패를 구별할 수 없다"
+                )
 
 
 class TestPreP316Migration:
@@ -1263,6 +1267,88 @@ class TestAllFourHaveOneLocation:
             f"npm_exe()는 Path를 반환해야 한다 (node_exe()와 동일 계약) — "
             f"실제 {type(npm).__name__}"
         )
+
+
+class TestYtdlpBinaryRunnerContract:
+    """바이너리 subprocess 계약 — 3가지 호출 형태 (P3-15b).
+
+    [실측 — 7개 임베드 지점은 3종으로만 나뉜다]
+    ```
+    A형 분석   YoutubeDL.extract_info(url, download=False) → dict
+              analyze_worker / youtube_vod / flatten
+    B형 녹화   YoutubeDL(opts) + download / live_recorder  ← 상주 프로세스
+    C형 쿠키   yt_dlp.cookies.extract_cookies_from_browser
+              ui/dialogs.py
+    ```
+    [설계 원칙 — 순정 위임]
+    앱이 재현하려고 하지 않는다. yt-dlp가 만든 옵션을 **그대로 넘기고**
+    만들어진 결과만 받는다. 재현하면 yt-dlp와 판이 갈라 또 재발한다.
+    """
+
+    @pytest.fixture
+    def runner(self):
+        from chzzktube.infra import ytdlp_runner
+
+        return ytdlp_runner
+
+    def test_module_exists(self, runner):
+        """P3-15b: subprocess 실행 모듈이 존재해야 한다.
+
+        이 테스트가 RED다 — 모듈이 없으므로 아직 생성하지 않았다.
+        """
+        assert hasattr(runner, "extract_info"), "extract_info 계약이 없다"
+        assert hasattr(runner, "download"), "download 계약이 없다"
+        assert hasattr(runner, "extract_cookies"), "extract_cookies 계약이 없다"
+
+    def test_extract_info_runs_the_binary(self, runner, monkeypatch, tmp_path):
+        """A형: `--dump-single-json`으로 바이너리를 실행한다.
+
+        [왜 `--dump-single-json`인가]
+        `YoutubeDL.extract_info(download=False)`의 등가물이다.
+        `extract_flat`이 아니므로 `info` 딕셔너리 하나가 그대로 나온다.
+        """
+        fake = tmp_path / "yt-dlp"
+        fake.write_text("#!/bin/sh\n")
+        fake.chmod(0o755)
+        monkeypatch.setattr(runner, "yt_dlp_path", lambda: fake)
+
+        seen: dict = {}
+
+        def _fake_run(cmd, **kw):
+            seen["cmd"] = cmd
+            return type("R", (), {"returncode": 0,
+                                   "stdout": '{"id":"x","title":"T"}',
+                                   "stderr": ""})()
+
+        monkeypatch.setattr(runner.subprocess, "run", _fake_run)
+
+        info = runner.extract_info("https://x/y", {"quiet": True})
+        assert info == {"id": "x", "title": "T"}, "JSON 파싱이 안 됐다"
+        assert "--dump-single-json" in seen["cmd"], "분석 플래그가 없다"
+        assert str(fake) == seen["cmd"][0], "앱 고유 바이너리를 실행해야 한다"
+
+    def test_never_inherits_the_embedded_package(self, runner, monkeypatch, tmp_path):
+        """**핵심 계약** `import yt_dlp`가 다시 살아나면 안 된다.
+
+        [왜 이게 핵심인가]
+        .venv에 yt_dlp 패키지가 남아 있으면 subprocess 계약과 무관하게
+        임베드 경로가 살아 있다. 판정 대상(②)과 실행 대상(①)이 갈라진
+        상태가 그대로 재발한다. 그래서 모듈 레벨에서 금지한다.
+        """
+        import ast
+        import inspect
+
+        tree = ast.parse(inspect.getsource(runner))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    assert a.name.split(".")[0] != "yt_dlp", (
+                        f"runner가 yt_dlp를 임포트했다: {a.name}"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                assert (node.module or "").split(".")[0] != "yt_dlp", (
+                    f"runner가 yt_dlp를 임포트했다: {node.module}"
+                )
 
 
 class TestNoEmbeddedImportRemains:
