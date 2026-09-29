@@ -97,9 +97,19 @@ def assign_to_job_object(proc):
         raw_log.raw("POT", f"assign_to_job_object error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
+def server_log_path() -> str:
+    """bgutil 서버 로그 경로 — **한 곳**에서 만든다 (P3-15a).
+
+    원래 `read_server_log_tail`과 `_spawn_node_server`가 각각 문자열을
+    박고 있었다. 같은 파일인데도 2곳이면 하나만 고칠 때 조용히 갈라지고,
+    "기록은 A에 남는데 읽는 건 B"가 된다. 경로 **출처**를 하나로 모은다.
+    """
+    return os.path.join(get_writable_base(), "bgutil_server.log")
+
+
 def read_server_log_tail(n=10):
     """bgutil_server.log의 마지막 n줄 반환 (디버깅용)."""
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     if os.path.isfile(log_file_path):
         try:
             with open(log_file_path, "r", encoding="utf-8", errors="replace") as f:
@@ -458,7 +468,7 @@ def _spawn_node_server(log_full_func=None):
     if not (js and node):
         return None
 
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     # SIM115: open() 핸들은 Popen에 stdout/stderr로 넘겨지므로 with로 닫으면 안 된다 —
     # 자식 프로세스가 살아있는 동안 부모가 핸들을 유지해야 한다. 실패 시 DEVNULL 폴백.
     try:

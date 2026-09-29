@@ -129,6 +129,17 @@ def node_ok():
     return (node_major_version(node_exe()) or 0) >= NODE_MIN_MAJOR
 
 
+def _node_root() -> Path:
+    """node 배포물 루트 — `MIRROR_REGISTRY`가 SSOT (P3-15a).
+
+    폴더명을 여기서 박지 않는다. `resolver`가 설치하는 경로와
+    실행이 보는 경로가 갈라지면 조용히 분열한다 — yt-dlp에서 이미 그랬다.
+    """
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    return Path(get_writable_base()) / MIRROR_REGISTRY["node"].install_rel_path
+
+
 def node_exe(probe_version: bool = True) -> Path | None:
     """PO Token 서버 기동용 node 탐색 — SSOT 단일 경로 (v3.8.2).
 
@@ -164,7 +175,7 @@ def node_exe(probe_version: bool = True) -> Path | None:
     # Node 공식 배포 구조가 그대로다 (tarball: `node-vX/bin/node`,
     # zip: `node.exe`). P3-11 표에도 "유지 (tarball 구조 — 예외)"로 적혀 있다.
     # 예외를 인정하되 **위치를 정한다** — 추측으로 찾지 않는다.
-    exe = Path(get_writable_base()) / "node" / "bin" / exe_name
+    exe = _node_root() / "bin" / exe_name
     if not exe.is_file():
         return None
 
@@ -213,11 +224,7 @@ def bundled_npm_ok(node_path):
     """
     if not node_path:
         return False
-    pkg = (
-        Path(get_writable_base()) / "node" / "lib" / "node_modules"
-        / "npm" / "package.json"
-    )
-    return pkg.is_file()
+    return (_node_root() / "lib" / "node_modules" / "npm" / "package.json").is_file()
 
 
 def ensure_node_runtime(log_func):

@@ -124,13 +124,36 @@ def _code_ast(func) -> ast.AST:
 
 
 def _code_mentions(func, name: str) -> bool:
-    """함수 코드(docstring 제외)가 `name`을 쓰거나 부르는가."""
+    """함수 코드(docstring 제외)가 `name` **문자열 리터럴**을 쓰는가.
+
+    [Name 노드를 보지 않는 이유 — 오탐]
+    처음엔 `ast.Name`까지 봤다. 그러면 `node_exe(node)` 같은 **함수
+    파라미터**가 걸려 "node 폴더명이 하드코딩"이라는 잘못된 판정을 냈다.
+    경로 상수는 언제나 **문자열**이므로 문자열 리터럴만 보면 된다.
+    """
+    for node in ast.walk(_code_ast(func)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if name in node.value:
+                return True
+    return False
+
+
+def _code_calls(func, name: str) -> bool:
+    """함수 코드(docstring 제외)가 `name`을 **호출/참조**하는가 (식별자용).
+
+    `_code_mentions`와 다른 게 intent다:
+      - `_code_mentions` → **문자열** (경로 상수 "node", "dist" 같은 것)
+      - `_code_calls`    → **식별자** (os.walk, candidates 같은 것)
+    경로 상수는 문자열이고, 탐색 함수 호출은 식별자다.
+    """
     for node in ast.walk(_code_ast(func)):
         if isinstance(node, ast.Name) and node.id == name:
             return True
         if isinstance(node, ast.Call):
             f = node.func
             if isinstance(f, ast.Attribute) and f.attr == name:
+                return True
+            if isinstance(f, ast.Name) and f.id == name:
                 return True
     return False
 
@@ -405,6 +428,106 @@ class TestSingleLocationNoPriority:
         )
 
 
+class TestNoPathDuplication:
+    """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a).
+
+    [조사 — 2026-09-29, `~/.chzzktube/` 전수]
+    | 대상        | 경로 상수 위치                              | 상태 |
+    |-------------|---------------------------------------------|------|
+    | ffmpeg      | `resolver.py:70` + `components.py:167`      | 2곳  |
+    | node / npm  | `node_provider.py:167, 217` (registry 무관)  | 하드코딩 |
+    | bgutil 로그 | `pot_server.py:102, 461` (같은 파일 2곳)     | 중복 |
+
+    [왜 중복이 위험한가]
+    폴더명을 두 파일이 각자 박고 있으면, **P3-11에서 하나만 옮길 때**
+    조용히 갈라진다. yt-dlp에서 이미 그랬다:
+    `resolver`가 `yt-dlp/yt-dlp`인데 실행 쪽이 옛 `bin/`을 보고 있었다.
+    "고친 줄 알았다"는 착각이 이 구조에서 나온다.
+
+    [주의] 경로 **출처**를 하나로 모으는 것이지, 판정 기준을 느슨하게
+    만드는 것이 아니다. 온전한지 판정은 `component_intact`가 그대로 한다.
+    """
+
+    def test_ffmpeg_dirname_matches_registry(self):
+        """ffmpeg 폴더명은 resolver가 SSOT — components가 따로 박지 않는다."""
+        from chzzktube.infra import components
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
+        assert rel, "resolver에 ffmpeg 경로가 없다"
+        assert components.FFMPEG_DIRNAME == rel, (
+            f"components.FFMPEG_DIRNAME({components.FFMPEG_DIRNAME})가 "
+            f"resolver({rel})와 다르다 — 폴더명을 두 곳에 박았다."
+        )
+
+    def test_node_path_is_not_hardcoded(self):
+        """node/npm **폴더 경로**는 registry를 따라야 한다 (하드코딩 금지).
+
+        [구분해야 하는 것 — 오탐 함정]
+        `"node"` 문자열이 코드에 있다는 것만으로는 결함이 아니다:
+            - `MIRROR_REGISTRY["node"]` — registry **키** (옳다)
+            - `f"node{suffix}"`             — **실행 파일명** (옳다)
+            - `... / "node" / "bin"`        — **폴더 경로** (결함)
+        셋 중 셋째만 잡아야 한다. 그래서 `ast.BinOp`로 만들어지는
+        **경로 조립만** 검사한다.
+        """
+        from chzzktube.infra import node_provider
+
+        for fn in (node_provider.node_exe, node_provider.bundled_npm_ok):
+            for node in ast.walk(_code_ast(fn)):
+                if (
+                    isinstance(node, ast.BinOp)
+                    and isinstance(node.op, ast.Div)
+                    and isinstance(node.left, ast.Constant)
+                    and node.left.value == "node"
+                ):
+                    pytest.fail(
+                        f"{fn.__name__}()가 폴더 경로를 하드코딩했다 "
+                        "(... / 'node' / ...) — resolver를 따라야 한다."
+                    )
+
+    def test_ffmpeg_exe_reads_the_same_root_as_provisioning(self, _isolated, monkeypatch):
+        """`ffmpeg_exe()`가 보는 루트 == 수급이 설치한 루트."""
+        from chzzktube.infra import components
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
+        target = _isolated / rel / "bin" / "ffmpeg"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x")
+        target.chmod(0o755)
+        monkeypatch.setattr(components.config, "writable_base", lambda: str(_isolated))
+
+        assert components.ffmpeg_exe() == target, (
+            "ffmpeg_exe()가 수급 경로와 다르다 — 판정/실행이 갈라진다."
+        )
+
+    def test_bgutil_log_path_is_one_function(self):
+        """`bgutil_server.log` 경로가 여러 함수에 박히지 않는다."""
+        from chzzktube.infra import pot_server
+
+        hits = [
+            name
+            for name in dir(pot_server)
+            if name.startswith(("_spawn", "read_server"))
+            and callable(getattr(pot_server, name, None))
+            and _code_mentions(getattr(pot_server, name), "bgutil_server.log")
+        ]
+        assert len(hits) <= 1, (
+            f"bgutil_server.log 경로가 {len(hits)}곳에 박혀 있다 {hits} — "
+            "하나로 모은다(경로 출처 단일화)."
+        )
+
+    def test_four_dependencies_all_have_registry_entries(self):
+        """4개 의존성 모두 resolver에 경로가 있다 (경로 출처 SSOT)."""
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
+            spec = MIRROR_REGISTRY.get(name)
+            assert spec is not None, f"{name}이 registry에 없다"
+            assert spec.install_rel_path, f"{name}의 install_rel_path가 비었다"
+
+
 class TestBgutilHasOneLocation:
     """bgutil도 폴더 경로·산출물 경로가 **각각 한 곳**이어야 한다 (P3-15a).
 
@@ -502,7 +625,7 @@ class TestAllFourHaveOneLocation:
     def test_ffmpeg_has_no_recursive_walk(self):
         from chzzktube.infra import components
 
-        assert not _code_mentions(components.ffmpeg_exe, "walk"), (
+        assert not _code_calls(components.ffmpeg_exe, "walk"), (
             "ffmpeg_exe()가 os.walk 재귀 탐색을 한다 — '정해진 한 곳'이 아니다. "
             "Cellar처럼 깊은 경로가 섞이면 엉뚱한 바이너리가 선택된다."
         )
@@ -510,7 +633,7 @@ class TestAllFourHaveOneLocation:
     def test_node_has_no_recursive_walk(self):
         from chzzktube.infra import node_provider
 
-        assert not _code_mentions(node_provider.node_exe, "walk"), (
+        assert not _code_calls(node_provider.node_exe, "walk"), (
             "node_exe()가 os.walk 재귀 탐색을 한다 — 임시 추출 디렉터리에 "
             "낡은 node가 남아 있으면 그게 선택된다."
         )
@@ -518,7 +641,7 @@ class TestAllFourHaveOneLocation:
     def test_npm_has_one_candidate(self):
         from chzzktube.infra import node_provider
 
-        assert not _code_mentions(node_provider.bundled_npm_ok, "candidates"), (
+        assert not _code_calls(node_provider.bundled_npm_ok, "candidates"), (
             "bundled_npm_ok()에 후보 목록이 있다 — npm 위치가 둘 이상이다. "
             "node_exe()가 결정한 경로에서 npm을 찾아야 판정이 일치한다."
         )
