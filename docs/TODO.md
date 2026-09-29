@@ -150,8 +150,40 @@ yield from _get_package_paths(get_executable_path(),
 `POTManager`는 이미 `pot_status_changed` / `pot_finished` 시그널을 갖고 있다.
 **이벤트 배선을 새 기둥 없이 붙일 수 있다.**
 
-### 작업 항목
+### [실측 — 2026-09-29] 플러그인 패키지가 **존재하지 않는다**
 
+착수 전 확인한 결과다. 설계가 전제하는 대상이 아직 없다:
+
+| 확인 항목 | 결과 |
+|---|---|
+| `pyproject.toml`에 `bgutil-ytdlp-pot-provider` | **없음** |
+| `uv.lock`에 같은 | **없음** (grep 0건) |
+| `.venv/`의 `yt_dlp_plugins/` | **없음** |
+| `ChzzkTube.spec`의 `hiddenimports` | **있음** (3개) |
+
+→ `ChzzkTube.spec`의 `_plugin_dir()`는 **항상 `None`**을 반환하고
+`_datas`/`_hiddenimports`에 아무것도 추가하지 않은 채 조용히 넘어간다.
+**"플러그인을 동봉한다"는 주석과 실제 빌드 결과가 다르다.**
+
+[현재 POT는 전부 직접 HTTP 주입이다]
+`po_client.fetch_po_token()`이 `POST /get_pot`를 직접 부르고
+`client_opts._apply_pot_opts`가 클라이언트를 **추측**한다. 플러그인은 없다.
+
+[따라서 P3-15d의 선행 작업]
+1. 플러그인 패키지 결정 — 배포 방식(pypi / 수급 zip / 직접 작성)
+2. `ComponentSpec` 등록 — `install_rel_path="yt-dlp/yt-dlp-plugins"`
+   (exe 옆 = yt-dlp 공식 경로. `yt_dlp/plugins.py` `default_plugin_paths()`)
+3. **spec의 조용한 실패를 먼저 막는다** — `_plugin_dir()`가 `None`이면
+   경고 출력. "동봉한다"고 주석 달았는데 아무것도 안 넣고 있는 상태가
+   P3-1에서 이미 한 번 해치른 유형이다(읽는 코드가 없는 데이터 동봉).
+
+> [왜 이게 먼저인가] `ChzzkTube.spec`이 존재하지 않는 모듈을 `hiddenimports`로
+> 지정하고 있다. PyInstaller는 이걸 **오류가 아니라 조용한 무시**로 처리한다.
+> 플러그인이 실제로 들어올 때까지 "동봉" 주석은 거짓말이다.
+
+### P3-15d 작업 항목
+
+- [ ] **spec 조용한 실패 제거** — `_plugin_dir() is None`일 때 경고 (선행)
 - [ ] bgutil 플러그인 zip(2.0.0) 수급 경로 — `ComponentSpec` 항목 추가
       (`install_rel_path="yt-dlp/yt-dlp-plugins"`, `asset_filters=("bgutil-ytdlp-pot-provider.zip",)`)
 - [ ] `client_opts._apply_pot_opts` 삭제 — 클라이언트 추측·visitor_data 수동 주입 제거
@@ -172,7 +204,7 @@ yield from _get_package_paths(get_executable_path(),
 
 ## 착수 순서 · 인덱스
 
-**P3-15(yt-dlp 바이너리 통일, a→b→c) → P3-15d(플러그인) → P3-11(폴더 구조) → P3-9(판정 SSOT) → P3-10(TUI 4경로) → P3-13(죽은 분기) → P3-12(CI 락) → P3-14(보안)**
+**P3-15(a 전수·단일경로 → 15b 임베드 제거 → 15c 의존 제거 → 15d 플러그인) → P3-11(폴더 구조) → P3-9(판정 SSOT) → P3-10(TUI 4경로) → P3-13(죽은 분기) → P3-12(CI 락) → P3-14(보안)**
 
 [P3-15가 최우선인 이유 — 사용자 확정]
 사용자가 "앱이 쓰고 읽는 모듈은 항상 `writable_base()`의 바이너리"를 계약으로
