@@ -12955,8 +12955,17 @@ def _spawn_node_server(log_full_func=None):
     log_file_path = server_log_path()
     # SIM115: open() 핸들은 Popen에 stdout/stderr로 넘겨지므로 with로 닫으면 안 된다 —
     # 자식 프로세스가 살아있는 동안 부모가 핸들을 유지해야 한다. 실패 시 DEVNULL 폴백.
+    #
+    # [O_APPEND — ADR-020] 종전엔 `"w"`였다. 스폰은 3개 독립 경로
+    # (`pot_manager._POTWorker` / 다운로드 워커 / 온디맨드)에서 오고
+    # `acquire_prewarm_lock`을 **거치지 않는다**(빌드에만 걸림).
+    # 실측에서 동시 스폰은 **중복 기동이 아니었다** — `_wait_port`가
+    # `probe_server()`로 먼저 뜬 것을 발견해 자연 정리한다(PID 1개).
+    # 그런데 `w`는 **열 때 truncate**하므로 나중에 열린 쪽이 앞선 로그를
+    # 지운다. 진단 로그가 조용히 사라지는 것이 실제로 깨지는 지점이다.
+    # → `a`로 열어 이전 로그를 보존한다. 판단은 하지 않는다.
     try:
-        log_file = open(log_file_path, "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+        log_file = open(log_file_path, "a", encoding="utf-8", errors="replace")  # noqa: SIM115
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
         from chzzktube.core import raw_log
         raw_log.raw("POT", f"open server log error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
@@ -25969,66 +25978,6 @@ class StartupState:
             }
 ```
 
-## File: scripts/_p_d7.py
-
-```python
-"""ADR-020: 결정 7(main.js 0바이트) 추가."""
-import pathlib
-
-P = pathlib.Path("docs/decisions/ADR-020-runtime-fault-structural-signals.md")
-src = P.read_text(encoding="utf-8")
-
-BLOCK = """## 결정 7: `main.js` 0바이트는 **스폰 전**에 판정한다 (ADR-020)
-
-`main.js`에 주입해 node가 내보내는 신호를 실측했다:
-
-| 주입 | returncode | stderr |
-|---|---|---|
-| **0바이트** | **0** | **없음** |
-| `process.exit(0)` | **0** | **없음** |
-| 문법 오류 | 1 | 있음 |
-| 런타임 throw | 1 | 있음 |
-| undefined 참조 | 1 | 있음 |
-
-**결정적 발견**: `0바이트`와 `process.exit(0)`이 **완전히 같은 신호**다
-(`exit 0` + stderr 없음). "정상 종료"와 "손상"이 구분되지 않는다.
-스폰 결과로는 0바이트를 **판별할 수 없다.**
-
-→ 그래서 `Popen` **전에** 크기를 본다. `build_artifact_intact()`가
-`ARTIFACT_MISSING`(이미 heal 대상 코드)으로 분류한다.
-
-**효과**: 20초 폴링이 필요 없어진다 — 실측 `0.00초`에 거부한다.
-그 전까지는 스폰 후 20초를 기다린 뒤 "포트 안 열림"이라는
-**원인 없는 사실**만 남았다.
-
-**한계**: `main.js`가 정상인데 서버가 안 뜨는 경우(노드/포트/네트워크)는
-판별 불가다. 하지만 그것은 heal 대상이 아니다.
-
----
-
-## 알려진 한계 (정직하게)"""
-
-ANCHOR = """---
-
-## 알려진 한계 (정직하게)"""
-
-assert ANCHOR in src, "한계 섹션 없음"
-src = src.replace(ANCHOR, BLOCK, 1)
-print("결정 7 추가")
-
-# 검증 표에 verify_mainjs_zero 추가
-OLD_V = "| `verify_result_codes` 10건 | healable 5코드 / 비heal 5코드 / 문자열 무관 / cause 보존 | ✅ |"
-NEW_V = OLD_V + ("\n| `verify_mainjs_zero` 4건 | 정상 통과 / 0바이트 `ARTIFACT_MISSING` "
-                  "/ 스폰 0.00초 거부 / 원복 | ✅ |")
-assert OLD_V in src, "검증 표 없음"
-src = src.replace(OLD_V, NEW_V, 1)
-print("검증 표 추가")
-
-P.write_text(src, encoding="utf-8")
-print("패치 완료")
-
-```
-
 ## File: scripts/heal_matrix.py
 
 ```python
@@ -27384,6 +27333,57 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
                                     ".5/", ".6/", ".7/", ".8/", ".9/"))
     ]
 
+
+
+def probe_spawn_race() -> int:
+    """스폰 경합 **재현 시도** — 결론: 재현되지 않는다 (ADR-020).
+
+    [왜 있는가]
+    "스폰 경합이 있다"는 **가정**으로 시작해 재현을 시도했다. 실측 결과
+    **중복 기동이 아니었다**:
+
+        사전 probe: 'down'
+        T0/T1  proc 있음 1.5초   성공 2/2
+        포트 점유 PID: 1개        ← 중복 아님
+
+    `_wait_port`가 `probe_server()`로 포트를 확인하므로 둘 중 먼저 뜬 것을
+    **나머지도 발견**해 자연 정리한다. 락(`acquire_prewarm_lock`)이 없어도
+    안전했다 — 재사용 검사가 코드에 이미 있었다.
+
+    [겉보기 위험 — 실제로는 안전]
+    `youtube_vod`는 락을 **빌드에만** 걸고 스폰에는 안 걸어 "경합"으로
+    보이지만, 필요한 상황이 아니었다. **가정이 실측에서 뒤집힌 사례**로
+    남긴다 — 같은 함정을 다시 밟지 않게.
+
+    Returns: 포트를 잡는 프로세스 수 (1이면 중복 아님)
+    """
+    import subprocess as _sp
+    import threading
+
+    from chzzktube.infra.pot_server import DEFAULT_PORT, _spawn_existing
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def spawn(tag):
+        barrier.wait()  # 두 스레드를 정확히 동시에 출발
+        results[tag] = _spawn_existing(log_full_func=lambda m: None) is not None
+
+    ts = [threading.Thread(target=spawn, args=(f"T{i}",)) for i in range(2)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(timeout=60)
+
+    try:
+        out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
+                       capture_output=True, text=True, timeout=10).stdout
+        pids = [x for x in out.split() if x.strip()]
+    except Exception:  # noqa: BLE001
+        pids = []
+    return len(pids)
+
+
     log(f"\n[판정]")
     log(f"  L1 DEPS 판정   : {ok2}  missing={miss2}")
     log(f"  L2 물리 증거   : {'유' if w_ok2 else '없음'} ({w_desc2})")
@@ -27620,54 +27620,6 @@ if __name__ == "__main__":
     if _failed:
         log(f"  실패: {', '.join(_failed)}")
     sys.exit(1 if _failed else 0)
-
-```
-
-## File: scripts/probe_mainjs_inject.py
-
-```python
-"""main.js에 주입했을 때 node가 내보내는 신호 — 손상 종류별 (실측)."""
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
-NODE = BASE / "node" / "bin" / "node"
-
-CASES = {
-    "정상": None,                      # 원본 그대로
-    "0바이트": "",
-    "문법 오류": "function broken( {\n",
-    "런타임 throw": "throw new Error('boom');\n",
-    "process.exit(0)": "process.exit(0);\n",
-    "process.exit(1)": "process.exit(1);\n",
-    "undefined 참조": "console.log(x);\n",
-    "await 없이 top-level": "await fetch('http://x');\n",
-}
-
-orig = None
-for label, body in CASES.items():
-    d = Path(tempfile.mkdtemp(prefix="mjs_"))
-    f = d / "main.js"
-    if body is None:
-        shutil.copy(BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js", f)
-    else:
-        f.write_text(body, encoding="utf-8")
-    try:
-        r = subprocess.run([str(NODE), str(f)], capture_output=True,
-                           text=True, timeout=20)
-        err = (r.stderr or "").strip().splitlines()
-        first = err[0][:70] if err else ""
-        print(f"  {label:22s} returncode={r.returncode:<5} stderr={first!r}")
-    except subprocess.TimeoutExpired:
-        print(f"  {label:22s} TIMEOUT (무응답)")
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
 
 ```
 
@@ -28020,6 +27972,95 @@ print("=" * 96)
 for dep, dmg, sig, verdict in rows:
     if verdict in ("heuristic", "hang"):
         print(f"  ❌ {dep:8s} {dmg:14s} {sig[:60]}")
+
+```
+
+## File: scripts/verify_log_append.py
+
+```python
+"""bgutil_server.log 보존 검증 — O_APPEND (ADR-020).
+
+[배경] 스폰은 3개 독립 경로에서 오고 `acquire_prewarm_lock`을 거치지
+않는다(빌드에만 걸림). 실측 결과 **중복 기동은 아니다** — `_wait_port`가
+`probe_server()`로 먼저 뜬 것을 발견해 자연 정리한다(PID 1개).
+그래도 `open(path, "w")`는 **열 때 truncate**하므로 나중에 열린 쪽이
+앞선 로그를 지운다. 실제로 깨지는 건 이것 하나다.
+"""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra import pot_server as ps  # noqa: E402
+
+fails = []
+P = ps.server_log_path()
+
+print("=== 1. 파일 모드 확인 ===")
+src = Path(ps.__file__).read_text(encoding="utf-8")
+ok = '"a", encoding="utf-8"' in src
+print(f"  {'OK ' if ok else '!! '}log_file을 'a'(append)로 연다")
+if not ok:
+    fails.append("아직 'w'다 — truncate된다")
+
+print()
+print("=== 2. 스폰을 여러 번 해도 앞선 로그가 남는가 ===")
+Path(P).write_text("스폰 전 기존 로그 라인\n", encoding="utf-8")
+before = os.path.getsize(P)
+for i in range(3):
+    ps._spawn_existing(log_full_func=lambda m: None)
+after = os.path.getsize(P)
+kept = Path(P).read_text(encoding="utf-8")
+ok2 = "기존 로그 라인" in kept
+print(f"  {'OK ' if ok2 else '!! '}{before}B → {after}B  앞선 로그 보존={ok2}")
+if not ok2:
+    fails.append("스폰이 기존 로그를 지웠다")
+
+print()
+print("=== 3. 서버를 죽인 뒤 스폰하면 로그가 덧붙는다 ===")
+# [기대 정정] 서버가 떠 있으면 `_wait_port`가 즉시 성공해 **재기동하지 않는다**
+# → 자식 프로세스가 새 로그를 안 쓴다. 신규 기록 0B는 정상이다.
+# 추가 기록을 보려면 서버를 죽이고 새로 띄워야 한다.
+from chzzktube.infra.po_client import DEFAULT_PORT  # noqa: E402
+
+import subprocess as _sp  # noqa: E402
+
+try:
+    out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
+                  capture_output=True, text=True, timeout=10).stdout
+    for pid in [x for x in out.split() if x.strip()]:
+        import os as _os
+        import signal as _sig
+        try:
+            _os.kill(int(pid), _sig.SIGKILL)
+        except (OSError, ValueError):
+            pass
+    if out.strip():
+        print(f"  (기존 서버 {len(out.split())}개 종료)")
+except Exception as e:  # noqa: BLE001
+    print(f"  (lsof 실패: {e})")
+
+import time as _t  # noqa: E402
+
+_t.sleep(1.5)
+base2 = os.path.getsize(P)
+proc = ps._spawn_existing(log_full_func=lambda m: None)
+_t.sleep(0.5)
+added = os.path.getsize(P) - base2
+ok3 = proc is not None
+print(f"  {'OK ' if ok3 else '!! '}재기동={'성공' if ok3 else '실패'}  "
+      f"추가 기록 {added}B")
+if not ok3:
+    fails.append("서버를 죽인 뒤 재기동하지 못했다")
+
+print()
+if fails:
+    print("실패:")
+    for f in fails:
+        print(f"  - {f}")
+    sys.exit(1)
+print("bgutil_server.log 보존 검증 통과")
 
 ```
 

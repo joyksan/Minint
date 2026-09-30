@@ -1350,6 +1350,57 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
                                     ".5/", ".6/", ".7/", ".8/", ".9/"))
     ]
 
+
+
+def probe_spawn_race() -> int:
+    """스폰 경합 **재현 시도** — 결론: 재현되지 않는다 (ADR-020).
+
+    [왜 있는가]
+    "스폰 경합이 있다"는 **가정**으로 시작해 재현을 시도했다. 실측 결과
+    **중복 기동이 아니었다**:
+
+        사전 probe: 'down'
+        T0/T1  proc 있음 1.5초   성공 2/2
+        포트 점유 PID: 1개        ← 중복 아님
+
+    `_wait_port`가 `probe_server()`로 포트를 확인하므로 둘 중 먼저 뜬 것을
+    **나머지도 발견**해 자연 정리한다. 락(`acquire_prewarm_lock`)이 없어도
+    안전했다 — 재사용 검사가 코드에 이미 있었다.
+
+    [겉보기 위험 — 실제로는 안전]
+    `youtube_vod`는 락을 **빌드에만** 걸고 스폰에는 안 걸어 "경합"으로
+    보이지만, 필요한 상황이 아니었다. **가정이 실측에서 뒤집힌 사례**로
+    남긴다 — 같은 함정을 다시 밟지 않게.
+
+    Returns: 포트를 잡는 프로세스 수 (1이면 중복 아님)
+    """
+    import subprocess as _sp
+    import threading
+
+    from chzzktube.infra.pot_server import DEFAULT_PORT, _spawn_existing
+
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def spawn(tag):
+        barrier.wait()  # 두 스레드를 정확히 동시에 출발
+        results[tag] = _spawn_existing(log_full_func=lambda m: None) is not None
+
+    ts = [threading.Thread(target=spawn, args=(f"T{i}",)) for i in range(2)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(timeout=60)
+
+    try:
+        out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
+                       capture_output=True, text=True, timeout=10).stdout
+        pids = [x for x in out.split() if x.strip()]
+    except Exception:  # noqa: BLE001
+        pids = []
+    return len(pids)
+
+
     log(f"\n[판정]")
     log(f"  L1 DEPS 판정   : {ok2}  missing={miss2}")
     log(f"  L2 물리 증거   : {'유' if w_ok2 else '없음'} ({w_desc2})")

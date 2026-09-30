@@ -551,8 +551,17 @@ def _spawn_node_server(log_full_func=None):
     log_file_path = server_log_path()
     # SIM115: open() 핸들은 Popen에 stdout/stderr로 넘겨지므로 with로 닫으면 안 된다 —
     # 자식 프로세스가 살아있는 동안 부모가 핸들을 유지해야 한다. 실패 시 DEVNULL 폴백.
+    #
+    # [O_APPEND — ADR-020] 종전엔 `"w"`였다. 스폰은 3개 독립 경로
+    # (`pot_manager._POTWorker` / 다운로드 워커 / 온디맨드)에서 오고
+    # `acquire_prewarm_lock`을 **거치지 않는다**(빌드에만 걸림).
+    # 실측에서 동시 스폰은 **중복 기동이 아니었다** — `_wait_port`가
+    # `probe_server()`로 먼저 뜬 것을 발견해 자연 정리한다(PID 1개).
+    # 그런데 `w`는 **열 때 truncate**하므로 나중에 열린 쪽이 앞선 로그를
+    # 지운다. 진단 로그가 조용히 사라지는 것이 실제로 깨지는 지점이다.
+    # → `a`로 열어 이전 로그를 보존한다. 판단은 하지 않는다.
     try:
-        log_file = open(log_file_path, "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+        log_file = open(log_file_path, "a", encoding="utf-8", errors="replace")  # noqa: SIM115
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
         from chzzktube.core import raw_log
         raw_log.raw("POT", f"open server log error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
