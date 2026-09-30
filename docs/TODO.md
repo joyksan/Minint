@@ -417,7 +417,7 @@ yield from _get_package_paths(get_executable_path(),
 
 [ADR-013](../decisions/ADR-013-download-verdict-by-code-not-string.md) 참조.
 
-### 결함 1 — 예외 원문 증발 (P0, 진단 가능성)
+### 결함 1 — 예외 원문 소실 (P0, 진단 가능성)
 
 유저가 "다운로드 실패: 진짜 문제"로 올린 버그의 **진단 불가능 원인**.
 F12에 남은 게 딱 한 줄이었다:
@@ -438,7 +438,7 @@ ffprobe 실측: `format=mp4 | video=vp9 | audio=opus`.
 `merge_output_format:"mp4"`가 고정인데 순정 yt-dlp가 VP9+Opus(WebM 규격)를
 고른 뒤 mp4에 밀어넣었다 → **재생 불가** (유저: "영상 재생이 안돼").
 
-수리: `container.py` 신설 — 컨테이너는 **코덡이 정한다.** 폴백은 mkv까지.
+수리: `container.py` 신설 — 컨테이너는 **코덱이 정한다.** 폴백은 mkv까지.
 테스트 18건 + mutate 3종(배선/VP9/Opus) 검증.
 
 ### 미완료 — ErrorCode 배선 (다음 세션)
@@ -469,7 +469,7 @@ ffprobe 실측: `format=mp4 | video=vp9 | audio=opus`.
 ## P3-18 — UI 드롭다운 양식 통일 (2026-09-30 완료)
 
 [ADR-014](../decisions/ADR-014-qt-widgets-rewire-last.md) 참조.
-컨테이너 드롭다운에 코덡 설명을 넣으면서 시작했지만 유저가 "양식 통일"
+컨테이너 드롭다운에 코덱 설명을 넣으면서 시작했지만 유저가 "양식 통일"
 을 지시해 **설정창 전체 드롭다운**에 적용했다.
 
 - 좌측 여백 12px / 닷 좌우 2칸(라벨과 동일) / 모서리 각지게

@@ -111,7 +111,7 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
             get_filename_template(cfg=ctx.cfg),
         ),
         "format": _format_selector(ctx),
-        # [P3-17] 컨테이너는 "코덡이 따라가는 것"이다 — 병합 직전에
+        # [P3-17] 컨테이너는 "코덱이 따라가는 것"이다 — 병합 직전에
         # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
         "merge_output_format": _merge_container_for(ctx),
         "socket_timeout": 30,

@@ -583,7 +583,7 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     """
     from chzzktube.core.log_event import LogEvent  # lazy import
 
-    # [P3-17] **원문 증발 방지 — 진단 가능성의 최하선.**
+    # [P3-17] **원문 소실 방지 — 진단 가능성의 최하선.**
     #
     # 종전엔 action을 `_normalize_action()`으로 정규화하고, 표준 목록에
     # 없는 문자열이면 **빈 문자열로 버렸다.** 그래서 호출부가 넘긴 진짜

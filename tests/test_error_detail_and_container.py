@@ -14,7 +14,7 @@
 원문 60자가 사라졌다. 그래서 "왜 실패했는가"를 추적할 수 없었고,
 버그의 정체를 ffprobe로 뒤늦게 찾아야 했다.
 
-**결함 1 — 예외 원문 증발 (P0, 진단 가능성)**
+**결함 1 — 예외 원문 소실 (P0, 진단 가능성)**
 `emit_error_standard`가 상세 원문을 버린다. LOGGING_POLICY §47이
 "F12에 원문 보존"을 규정하는데 정작 오류 경로가 이를 지킨 적이 없다.
 
@@ -296,7 +296,7 @@ class TestMergeContainerIsWiredIntoOpts:
         assert container_mod.container_supports(("vp09.00.40.08", "opus"), "mkv")
 
     def test_vp9_alone_is_enough_to_reject_mp4(self):
-        """[함정 차단] **영상 코덡만** mp4를 막는다 — 오디오를 함께 뺐어야 한다.
+        """[함정 차단] **영상 코덱만** mp4를 막는다 — 오디오를 함께 뺐어야 한다.
 
         [왜 이 테스트가 필요한가 — 실측]
         `_merge_container_for`는 ("vp9", "opus") **둘 다** 요구한다. 그래서
@@ -315,7 +315,7 @@ class TestMergeContainerIsWiredIntoOpts:
         )
 
     def test_each_mp4_native_codec_is_individually_accepted(self):
-        """[표 자체를 검증] 각 mp4 네이티브 코덡이 **혼자**로도 통과하는지 본다.
+        """[표 자체를 검증] 각 mp4 네이티브 코덱이 **혼자**로도 통과하는지 본다.
 
         [왜 항목별로 떼어내나] 표를 묶어서 검사하면 두 항목이 서로를
         가리는 경우가 생긴다. 실제로 한 번 그랬다: `_merge_container_for`는
