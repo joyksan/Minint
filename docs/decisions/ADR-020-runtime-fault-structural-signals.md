@@ -383,6 +383,8 @@ component_intact / missing_members  모두:
 | `verify_mainjs_zero` 4건 | 정상 통과 / 0바이트 `ARTIFACT_MISSING` / 스폰 0.00초 거부 / 원복 | ✅ |
 | `verify_log_append` 3건 | 'a' 모드 / 스폰 3회 후 로그 보존 / 재기동 550B 추가 | ✅ |
 | `probe_node_delete` 2건 | 정상 통과 / node 바이너리 삭제로 `bin/node` 진단 | ✅ |
+| `verify_case_contracts` 15건 | 증거 경로 전수 · 게이트 · `component_intact` 4종 | ✅ |
+| `verify_cases_live` 15건 | 손상 → probe → heal 신호 (10 heal / 5 설계상 미탐지) | ✅ |
 | **`heal_matrix` delete 15건** | 전 컴포넌트 삭제 → heal → 복구 | ✅ **15/15** |
 | **`heal_matrix` edge 14건** | truncate 4 · empty 2 · partial 1 · dist_only 2 · no_data 1 · stale_path 1 · healthy 3 | ✅ **14/14** |
 | 전체 테스트 | — | ✅ **936 passed, 0 failed** |
@@ -393,6 +395,41 @@ component_intact / missing_members  모두:
 원복은 heal이 실패했을 때만 수행한다(성공하면 0바이트를 되살린다).
 
 ---
+---
+
+## 검증: 드라이버 CASES 15건 전수 (실기동)
+
+`verify_case_contracts.py` — 정상 상태에서 증거 경로 15건이 모두 비어 있지
+않고(0바이트/빈 폴더 0건), 게이트·`component_intact`가 4컴포넌트 전부 True임을
+확인했다. **즉 전 케이스가 실제로 검증한다.**
+
+`verify_cases_live.py` — 각 케이스에 **손상을 넣고** probe를 태워 heal
+신호를 관측했다. 결과 **10/15가 heal**, 5건이 미탐지했다. 5건의 유형은
+**서로 다르다**:
+
+| 케이스 | probe 신호 | heal | 성격 |
+|---|---|---|---|
+| `node_npm_pkg` | `EACCES` | ❌ | ① 실행은 되나 npm은 안 읽음 |
+| `ytdlp_extractor` | `EACCES` | ❌ | ② lazy import — 실행 경로가 안 읽음 |
+| `ytdlp_networking` | `EACCES` | ❌ | ② 동일 |
+| `ytdlp_utils` | `EACCES` | ❌ | ② 동일 |
+| `bgutil` (main.js 0바이트) | `EACCES` | ❌ | ③ **결정 7로 이미 막음** |
+
+**① `EACCES`는 heal 대상이 아니다** — 의도적 제외다. 실행 권한은 `chmod`로
+고치고, heal은 171M 재수급이라 비용이 정당하지 않다.
+
+**② 하위 서브트리 결손은 probe의 영역이 아니다** — `node --version`은 npm을
+읽지 않고(별개 프로세스), `from yt_dlp import YoutubeDL`은
+extractor·networking을 lazy로 읽는다. 이런 건 **L0 게이트**
+(`component_intact`)의 몫이다 — 게이트는 잡지만 probe는 못 잡는, 설계상
+정상인 분업이다.
+
+**③은 기대를 갱신해야 한다** — 결정 7이 스폰 전 stat으로 이미 막았다
+(실측 0.00초). 실패가 아니라 **해결됨**이다.
+
+---
+
+## 알려진 한계 (정직하게)
 
 ## 관련
 

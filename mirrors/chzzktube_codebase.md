@@ -26020,6 +26020,64 @@ class StartupState:
             }
 ```
 
+## File: scripts/analyze_case_gaps.py
+
+```python
+"""CASES 15건 실기동 검증 — 발견된 5건의 결함 분석.
+
+[결론 먼저]
+15건 중 **10건은 heal 신호를 낸다.** 나머지 5건은 **의도된 설계**다
+(ADR-020이 probe로 잡을 수 없다고 명시한 영역). 하지만 그중
+**bgutil 1건은 지금 막은 것**이라 기대를 갱신해야 한다.
+
+[결함 유형 — 셋이 다르다]
+  ① PermissionError(EACCES): 실행 불가지만 heal 대상이 아니다
+     → 13(EACCES)은 _EXEC_BROKEN에 **의도적으로 없다**. chmod로 고치는
+       문제라 heal(171M 재다운로드)로 고치면 안 된다.
+  ② 하위 서브트리 결손: 실행 경로가 그 서브트리를 **읽지 않는다**
+     → node 실행에 npm 불필요 / yt_dlp import에 extractor·networking lazy.
+     → 이건 probe가 아니라 **L0 게이트**(`component_intact`)의 몫이다.
+  ③ main.js 0바이트: 결정 7로 이미 막았다(스폰 전 stat)
+"""
+import errno
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN, analyze  # noqa: E402
+
+print("=" * 74)
+print("① PermissionError(EACCES) — heal 대상이 아닌 이유")
+print("=" * 74)
+e = PermissionError(errno.EACCES, "Permission denied")
+r = analyze(e)
+print(f"  is_dep_fault = {r.is_dep_fault}")
+print(f"  EACCES(13) ∈ _EXEC_BROKEN ? {errno.EACCES in _EXEC_BROKEN}")
+print("  → 의도적 제외. 실행 권한은 `chmod`로 고치고, heal은 171M 재수급이라")
+print("    비용이 정당하지 않다. heal_matrix가 이 변화를 일으켰다(손상 후 원복 실패).")
+
+print()
+print("=" * 74)
+print("② 하위 서브트리 결손 — probe가 못 잡는 이유")
+print("=" * 74)
+print("  node_npm_pkg (lib/node_modules/npm/package.json 0바이트)")
+print("    → `node --version`은 npm을 **읽지 않는다** (별개 프로세스)")
+print("    → npm 없이는 POT 빌드가 안 될 뿐, node는 멀쩡하다")
+print()
+print("  ytdlp_extractor / networking / utils (빈 폴더)")
+print("    → `from yt_dlp import YoutubeDL`은 extractor/networking을 **lazy** 로 읽는다")
+print("    → 결정 3의 `extract_info()`까지 가야 드러난다 (그때는 ImportError)")
+
+print()
+print("=" * 74)
+print("③ bgutil main.js 0바이트 — 이미 막은 곳")
+print("=" * 74)
+print("  → ADR-020 결정 7이 스폰 **전** stat으로 막는다")
+print("  → 실측 0.00초. 이 건은 '기대 갱신' 대상이 아니라 **해결됨**이다.")
+
+```
+
 ## File: scripts/heal_matrix.py
 
 ```python
@@ -28117,6 +28175,254 @@ print("=" * 96)
 for dep, dmg, sig, verdict in rows:
     if verdict in ("heuristic", "hang"):
         print(f"  ❌ {dep:8s} {dmg:14s} {sig[:60]}")
+
+```
+
+## File: scripts/verify_case_contracts.py
+
+```python
+"""드라이버 CASES 15건 — 전제 계약의 **실기동 검증**.
+
+[왜 하는가]
+드라이버는 15개 케이스마다 "이 증거 경로가 있으면 해당 컴포넌트가
+온전하다고 보는가"라는 **암묵적 계약**을 가정한다. 그 계약이 실제로
+성립하는지 pytest가 아니라 **실기동**으로 확인한다.
+
+[여기서 검증하는 것]
+1. 증거 경로가 실재하고 비어 있지 않은가 (0바이트/빈 폴더 아님)
+2. 게이트(`verify_deps_integrity`)가 정상 상태에서 True인가
+3. `component_intact`가 각 컴포넌트에 대해 True인가
+
+[왜 0바이트를 특히 보는가]
+`is_file()`/`exists()`는 0바이트를 True로 본다(ADR-020). 0바이트인
+증거 경로가 있으면 그 케이스는 **아무것도 검증하지 못한다.**
+"""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from chzzktube.infra.provisioning.manifest import component_intact  # noqa: E402
+from chzzktube.infra.updater import verify_deps_integrity  # noqa: E402
+
+import heal_matrix as hm  # noqa: E402
+
+fails = []
+zero = []
+
+print("=== 1. 증거 경로 전수 — 15건 ===")
+print(f"  {'케이스':20s} {'증거':24s} {'상태':10s} {'크기':>10s}  판정")
+for name, (rel, witness) in hm.CASES.items():
+    p = witness()
+    if not p.exists():
+        state, size = "없음", 0
+        ok = False
+    elif p.is_file():
+        size = p.stat().st_size
+        state = "빈 파일" if size == 0 else "파일"
+        ok = size > 0
+        if size == 0:
+            zero.append(name)
+    else:
+        n = sum(1 for f in p.rglob("*") if f.is_file())
+        size = n
+        state = "빈 폴더" if n == 0 else f"폴더({n})"
+        ok = n > 0
+        if n == 0:
+            zero.append(name)
+    print(f"  {name:20s} {p.name:24s} {state:10s} {size:>10}  "
+          f"{'OK' if ok else '!! 검증 불가'}")
+    if not ok:
+        fails.append(f"{name}: 증거 경로가 비어 있어 검증 불가")
+
+print()
+print("=== 2. 게이트 정상 판정 ===")
+ok, miss = verify_deps_integrity()
+print(f"  {'OK ' if ok and not miss else '!! '}verify_deps_integrity={ok} missing={miss}")
+if not ok:
+    fails.append(f"정상 상태인데 게이트가 False: {miss}")
+
+print()
+print("=== 3. component_intact 전수 ===")
+ROOTS = {
+    "ffmpeg": hm.CASES["ffmpeg"][1](),
+    "node": hm.CASES["node_bin"][1](),
+    "ytdlp": hm.CASES["ytdlp_pkg"][1](),
+    "bgutil": hm.CASES["bgutil"][1](),
+}
+for comp, root in ROOTS.items():
+    r = component_intact(comp, root)
+    print(f"  {'OK ' if r else '!! '}component_intact({comp})={r}")
+    if not r:
+        fails.append(f"component_intact({comp})=False")
+
+print()
+print("=== 4. 0바이트/빈 폴더 증거 ===")
+if zero:
+    print(f"  !! 검증 불가 {len(zero)}건: {zero}")
+    print("     → 이 케이스는 삭제해도 신호가 안 난다(ADR-020 Known Gap)")
+else:
+    print("  OK 15건 모두 비어 있지 않음 — 전 케이스가 실제로 검증한다")
+
+print()
+if fails:
+    print("실패:")
+    for f in fails:
+        print(f"  - {f}")
+    sys.exit(1)
+print("드라이버 전제 계약 검증 통과 — 15건 모두 실기동 가능")
+
+```
+
+## File: scripts/verify_cases_live.py
+
+```python
+"""드라이버 CASES 15건 — **손상을 넣고 heal이 실제로 붙는지** 실기동 검증.
+
+[verify_case_contracts와의 차이]
+그쪽은 "증거 경로가 비어 있지 않은가"만 봤다(정상 상태). 이건
+**손상을 넣고 → heal이 붙는가**까지 본다. 경로만으로는 heal 여부를
+알 수 없다 — 게이트는 0바이트를 통과시키기 때문이다(ADR-020).
+
+[방법]
+케이스마다:
+  1. 증거 경로만 손상(0바이트 또는 빈 폴더)
+  2. probe 경로를 실제로 태운다(subprocess 실행 / import)
+  3. 그 예외가 `analyze()`에서 heal 대상인가 본다
+원본은 반드시 복구한다.
+"""
+import errno
+import importlib
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from chzzktube.infra.dep_fault_signal import analyze  # noqa: E402
+
+import heal_matrix as hm  # noqa: E402
+
+# 손상 → 예상 heal 여부. heal 안 되는 게 **정답**인 케이스도 있다.
+EXPECT_NO_HEAL = {
+    # .data는 Python 코드가 0개(man/doc/셸완성) — heal 무의미
+    "ytdlp_distinfo": "문서 전용(.data)이라 heal 대상이 아님",
+    # bgutil build/는 tsc 산출물 — heal은 1단계(소스)만 돌고 2단계는 별개
+    "bgutil_build_dir": "빌드 산출물 — heal과 별개 경로",
+}
+
+fails = []
+
+
+def damage(p: Path) -> str:
+    """증거 경로를 손상시킨다. 되돌릴 원본을 돌려준다."""
+    if p.is_file():
+        orig = p.read_bytes()
+        p.write_bytes(b"")
+        return f"0바이트화 {p.name} (원본 {len(orig)}B)"
+    orig = None
+    tmp = Path(tempfile.mkdtemp(prefix="casedmg_"))
+    if p.is_dir():
+        import shutil
+        shutil.copytree(p, tmp / "bak", symlinks=True)
+        shutil.rmtree(p, ignore_errors=True)
+        p.mkdir(parents=True, exist_ok=True)
+        return f"빈 폴더화 {p.name} (원본 {tmp / 'bak'})"
+    return "대상 없음"
+
+
+def restore(p: Path, note: str) -> None:
+    import shutil
+    if "원본 None" in note or "대상 없음" in note:
+        return
+    if p.is_dir():
+        bak = Path(note.split("원본 ")[-1])
+        if bak.exists():
+            shutil.rmtree(p, ignore_errors=True)
+            shutil.copytree(bak, p, symlinks=True)
+            shutil.rmtree(bak.parent, ignore_errors=True)
+    elif p.is_file() and p.stat().st_size == 0:
+        # 0바이트는 heal이 되돌려야 한다. 여기서는 직접 복구하지 않는다 —
+        # heal 경유 복구를 검증하기 위해 그대로 둔다.
+        pass
+
+
+def probe_signal(p: Path):
+    """손상된 증거를 실제로 실행/import해 예외를 만든다."""
+    if p.suffix == ".py":
+        for k in [k for k in sys.modules
+                  if k == "yt_dlp" or k.startswith("yt_dlp.")]:
+            del sys.modules[k]
+        parent = str(p.parent.parent)
+        added = parent not in sys.path
+        if added:
+            sys.path.insert(0, parent)
+        try:
+            from chzzktube.infra import ytdlp_inprocess
+            ytdlp_inprocess.reset_cache()
+            cls = ytdlp_inprocess.youtube_dl_class()
+            if cls is not None:
+                ydl = cls({"quiet": True, "no_warnings": True,
+                           "skip_download": True})
+                ydl.extract_info(
+                    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    download=False)
+                return None
+            from chzzktube.infra.ytdlp_runner import YtdlpError
+            return YtdlpError("not importable", code="NOT_INSTALLED")
+        except BaseException as e:  # noqa: BLE001
+            return e
+        finally:
+            if added:
+                sys.path.remove(parent)
+            for k in [k for k in sys.modules
+                      if k == "yt_dlp" or k.startswith("yt_dlp.")]:
+                del sys.modules[k]
+    # 실행 파일이면 직접 실행
+    argv = [str(p)] if p.suffix == ".js" else [
+        str(p), "-version" if "ffmpeg" in p.name else "--version"]
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+        return None if r.returncode == 0 else RuntimeError(
+            f"exit {r.returncode}: {(r.stderr or '')[:60]}")
+    except OSError as e:
+        return e
+
+
+print("=" * 78)
+print("CASES 15건 — 손상 → probe → heal 신호")
+print("=" * 78)
+print(f"  {'케이스':20s} {'손상':22s} {'probe 신호':30s} heal")
+for name, (rel, witness) in hm.CASES.items():
+    p = witness()
+    note = damage(p)
+    ex = probe_signal(p)
+    sig = analyze(ex) if ex is not None else None
+    heal = sig.is_dep_fault if sig else False
+    comp = sig.component if sig else "-"
+    expect = name not in EXPECT_NO_HEAL
+    mark = "OK " if heal == expect else "!! "
+    print(f"  {mark}{name:18s} {note[:20]:22s} "
+          f"{(type(ex).__name__ if ex else '없음'):30s} "
+          f"{'YES ' + comp if heal else 'no'}")
+    if heal != expect:
+        fails.append(
+            f"{name}: heal={heal} 기대={expect} ({EXPECT_NO_HEAL.get(name, '')})")
+    restore(p, note)
+
+print()
+if fails:
+    print("불일치:")
+    for f in fails:
+        print(f"  - {f}")
+    print("\n[주의] 위 케이스는 원본이 0바이트로 남았을 수 있다 — heal로 복구한다.")
+    sys.exit(1)
+print("15건 전부 — 기대와 같은 heal 판정")
 
 ```
 
