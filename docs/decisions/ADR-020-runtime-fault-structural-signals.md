@@ -333,7 +333,7 @@ code=TSC_FAILED   → healable=False     ← error 문자열은 동일
 | 한계 | 이유 | 대가 |
 |---|---|---|
 | 게이트(L0)가 0바이트를 못 잡는다 | L0 비용 계약 (0.4ms) | L1 `OSError`가 잡음 |
-| `main.js` 0바이트는 **어떤 신호도 없다** | exit 0, stderr 없음 (실측) | 현재 설계로 못 잡음 — 별건 |
+| `main.js` 0바이트 | **해결 (v3.13.3)** | 스폰 **전** `build_artifact_intact()` — 0.03ms |
 | npm 서브트리 삭제 | node가 살아 있음 | 게이트가 L0에서 잡음 |
 | ffprobe 부재 | ffmpeg이 살아 있음 | 게이트가 L0에서 잡음 |
 | bgutil `plugin/` 등 미사용 파일 존재 | 앱이 안 씀 (171M 중 36K) | heal 무관 |
@@ -357,6 +357,8 @@ code=TSC_FAILED   → healable=False     ← error 문자열은 동일
 | `test_heal_wiring` 13건 | 트리거 / heal 실패 무재시도 / 1회 상한 / 오탐 4종 / 이벤트 필드 보존 | ✅ |
 | `verify_rethrow` 5건 | 트리거 전파 / analyze 연결 / L0 계약 / 캐시 무오염 / 스폰 E2E | ✅ |
 | `verify_not_installed` 6건 | `NOT_INSTALLED`만 heal / 나머지 5코드는 비의존성 | ✅ |
+| `verify_result_codes` 10건 | healable 5코드 / 비heal 5코드 / 문자열 무관 / cause 보존 | ✅ |
+| `verify_mainjs_zero` 4건 | 정상 통과 / 0바이트 `ARTIFACT_MISSING` / 스폰 0.00초 거부 / 원복 | ✅ |
 | **`heal_matrix` delete 15건** | 전 컴포넌트 삭제 → heal → 복구 | ✅ **15/15** |
 | **`heal_matrix` edge 14건** | truncate 4 · empty 2 · partial 1 · dist_only 2 · no_data 1 · stale_path 1 · healthy 3 | ✅ **14/14** |
 | 전체 테스트 | — | ✅ **936 passed, 0 failed** |

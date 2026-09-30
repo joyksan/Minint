@@ -398,6 +398,43 @@ def built_server_js():
     return js_path if os.path.isfile(js_path) else None
 
 
+def build_artifact_intact() -> tuple[bool, str]:
+    """빌드 산출물이 **실행 가능한 상태**인가 (ADR-020).
+
+    [왜 필요한가 — 실측 2026-09-30]
+    `built_server_js()`는 `isfile`만 본다. 그래서 **0바이트도 통과**한다.
+    그리고 0바이트 `main.js`는 실행해도 아무 일도 하지 않고 `exit 0`으로 죽는다:
+
+    ```
+    0바이트          returncode=0  stderr 없음   ← 스폰 성공처럼 보인다
+    process.exit(0)  returncode=0  stderr 없음   ← 0바이트와 구분 불가
+    문법 오류          returncode=1  stderr 있음
+    런타임 throw       returncode=1  stderr 있음
+    ```
+
+    즉 **스폰 결과로는 0바이트를 잡을 수 없다** — "정상 종료"와 "손상"이
+    같은 신호를 낸다. 그래서 **스폰 전**에 파일을 본다.
+
+    [왜 스폰 전인가] 스폰하면 20초 폴링까지 기다린 뒤 알아차리고, 그것도
+    "포트 안 열림"이라는 **원인 없는 사실**로 남는다. 여기서 잡으면 stat 1회
+    (0.03ms)이고 원인이 `ARTIFACT_MISSING`(heal 대상)으로 남는다.
+
+    Returns: (온전?, 사유). 사유는 heal 라우팅이 읽는다.
+    """
+    js = built_server_js()
+    if not js:
+        return False, "ARTIFACT_MISSING: build/main.js 없음"
+    try:
+        size = os.path.getsize(js)
+    except OSError as e:
+        return False, f"ARTIFACT_MISSING: stat 실패 ({type(e).__name__})"
+    if size == 0:
+        # [0바이트] 실행하면 아무 일도 하지 않고 exit 0 → 신호 없음.
+        # 스폰 전에 잡는 유일한 지점이다.
+        return False, "ARTIFACT_MISSING: main.js 0바이트 (실행 시 exit 0)"
+    return True, f"main.js {size:,}B"
+
+
 def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
     """POT 서버 기동 가능성 경량 판정 — 파일시스템 스캔만 (L0, 네트워크·Popen 금지).
 
@@ -485,8 +522,23 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
 
 
 def _spawn_node_server(log_full_func=None):
-    """Node.js로 bgutil HTTP 서버 기동하고 45초 내에 /ping 응답 확인."""
+    """Node.js로 bgutil HTTP 서버 기동하고 45초 내에 /ping 응답 확인.
+
+    [스폰 전 산출물 검사 — ADR-020]
+    0바이트 `main.js`는 실행해도 아무 일도 하지 않고 `exit 0`으로 죽는다
+    (실측). 그래서 스폰 결과로는 "정상 종료"와 "손상"이 구분되지 않고,
+    20초 폴링 뒤에야 "포트 안 열림"이라는 **원인 없는 사실**만 남는다.
+    → `Popen` **전에** 크기를 본다. stat 1회(0.03ms)면 끝난다.
+    """
     from chzzktube.infra.node_provider import node_exe
+
+    # ── 스폰 전 검사: 0바이트는 실행해도 신호가 없다 ──────────
+    intact, why = build_artifact_intact()
+    if not intact and "0바이트" in why:
+        if log_full_func:
+            log_full_func(f"server spawn blocked: {why}")
+        # `ARTIFACT_MISSING`은 heal 대상(코드화됨). heal 라우팅이 읽는다.
+        return None
 
     js, node = built_server_js(), node_exe()
     if not js and log_full_func:

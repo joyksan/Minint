@@ -12802,6 +12802,43 @@ def built_server_js():
     return js_path if os.path.isfile(js_path) else None
 
 
+def build_artifact_intact() -> tuple[bool, str]:
+    """빌드 산출물이 **실행 가능한 상태**인가 (ADR-020).
+
+    [왜 필요한가 — 실측 2026-09-30]
+    `built_server_js()`는 `isfile`만 본다. 그래서 **0바이트도 통과**한다.
+    그리고 0바이트 `main.js`는 실행해도 아무 일도 하지 않고 `exit 0`으로 죽는다:
+
+    ```
+    0바이트          returncode=0  stderr 없음   ← 스폰 성공처럼 보인다
+    process.exit(0)  returncode=0  stderr 없음   ← 0바이트와 구분 불가
+    문법 오류          returncode=1  stderr 있음
+    런타임 throw       returncode=1  stderr 있음
+    ```
+
+    즉 **스폰 결과로는 0바이트를 잡을 수 없다** — "정상 종료"와 "손상"이
+    같은 신호를 낸다. 그래서 **스폰 전**에 파일을 본다.
+
+    [왜 스폰 전인가] 스폰하면 20초 폴링까지 기다린 뒤 알아차리고, 그것도
+    "포트 안 열림"이라는 **원인 없는 사실**로 남는다. 여기서 잡으면 stat 1회
+    (0.03ms)이고 원인이 `ARTIFACT_MISSING`(heal 대상)으로 남는다.
+
+    Returns: (온전?, 사유). 사유는 heal 라우팅이 읽는다.
+    """
+    js = built_server_js()
+    if not js:
+        return False, "ARTIFACT_MISSING: build/main.js 없음"
+    try:
+        size = os.path.getsize(js)
+    except OSError as e:
+        return False, f"ARTIFACT_MISSING: stat 실패 ({type(e).__name__})"
+    if size == 0:
+        # [0바이트] 실행하면 아무 일도 하지 않고 exit 0 → 신호 없음.
+        # 스폰 전에 잡는 유일한 지점이다.
+        return False, "ARTIFACT_MISSING: main.js 0바이트 (실행 시 exit 0)"
+    return True, f"main.js {size:,}B"
+
+
 def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
     """POT 서버 기동 가능성 경량 판정 — 파일시스템 스캔만 (L0, 네트워크·Popen 금지).
 
@@ -12889,8 +12926,23 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
 
 
 def _spawn_node_server(log_full_func=None):
-    """Node.js로 bgutil HTTP 서버 기동하고 45초 내에 /ping 응답 확인."""
+    """Node.js로 bgutil HTTP 서버 기동하고 45초 내에 /ping 응답 확인.
+
+    [스폰 전 산출물 검사 — ADR-020]
+    0바이트 `main.js`는 실행해도 아무 일도 하지 않고 `exit 0`으로 죽는다
+    (실측). 그래서 스폰 결과로는 "정상 종료"와 "손상"이 구분되지 않고,
+    20초 폴링 뒤에야 "포트 안 열림"이라는 **원인 없는 사실**만 남는다.
+    → `Popen` **전에** 크기를 본다. stat 1회(0.03ms)면 끝난다.
+    """
     from chzzktube.infra.node_provider import node_exe
+
+    # ── 스폰 전 검사: 0바이트는 실행해도 신호가 없다 ──────────
+    intact, why = build_artifact_intact()
+    if not intact and "0바이트" in why:
+        if log_full_func:
+            log_full_func(f"server spawn blocked: {why}")
+        # `ARTIFACT_MISSING`은 heal 대상(코드화됨). heal 라우팅이 읽는다.
+        return None
 
     js, node = built_server_js(), node_exe()
     if not js and log_full_func:
@@ -25917,6 +25969,66 @@ class StartupState:
             }
 ```
 
+## File: scripts/_p_d7.py
+
+```python
+"""ADR-020: 결정 7(main.js 0바이트) 추가."""
+import pathlib
+
+P = pathlib.Path("docs/decisions/ADR-020-runtime-fault-structural-signals.md")
+src = P.read_text(encoding="utf-8")
+
+BLOCK = """## 결정 7: `main.js` 0바이트는 **스폰 전**에 판정한다 (ADR-020)
+
+`main.js`에 주입해 node가 내보내는 신호를 실측했다:
+
+| 주입 | returncode | stderr |
+|---|---|---|
+| **0바이트** | **0** | **없음** |
+| `process.exit(0)` | **0** | **없음** |
+| 문법 오류 | 1 | 있음 |
+| 런타임 throw | 1 | 있음 |
+| undefined 참조 | 1 | 있음 |
+
+**결정적 발견**: `0바이트`와 `process.exit(0)`이 **완전히 같은 신호**다
+(`exit 0` + stderr 없음). "정상 종료"와 "손상"이 구분되지 않는다.
+스폰 결과로는 0바이트를 **판별할 수 없다.**
+
+→ 그래서 `Popen` **전에** 크기를 본다. `build_artifact_intact()`가
+`ARTIFACT_MISSING`(이미 heal 대상 코드)으로 분류한다.
+
+**효과**: 20초 폴링이 필요 없어진다 — 실측 `0.00초`에 거부한다.
+그 전까지는 스폰 후 20초를 기다린 뒤 "포트 안 열림"이라는
+**원인 없는 사실**만 남았다.
+
+**한계**: `main.js`가 정상인데 서버가 안 뜨는 경우(노드/포트/네트워크)는
+판별 불가다. 하지만 그것은 heal 대상이 아니다.
+
+---
+
+## 알려진 한계 (정직하게)"""
+
+ANCHOR = """---
+
+## 알려진 한계 (정직하게)"""
+
+assert ANCHOR in src, "한계 섹션 없음"
+src = src.replace(ANCHOR, BLOCK, 1)
+print("결정 7 추가")
+
+# 검증 표에 verify_mainjs_zero 추가
+OLD_V = "| `verify_result_codes` 10건 | healable 5코드 / 비heal 5코드 / 문자열 무관 / cause 보존 | ✅ |"
+NEW_V = OLD_V + ("\n| `verify_mainjs_zero` 4건 | 정상 통과 / 0바이트 `ARTIFACT_MISSING` "
+                  "/ 스폰 0.00초 거부 / 원복 | ✅ |")
+assert OLD_V in src, "검증 표 없음"
+src = src.replace(OLD_V, NEW_V, 1)
+print("검증 표 추가")
+
+P.write_text(src, encoding="utf-8")
+print("패치 완료")
+
+```
+
 ## File: scripts/heal_matrix.py
 
 ```python
@@ -27511,6 +27623,54 @@ if __name__ == "__main__":
 
 ```
 
+## File: scripts/probe_mainjs_inject.py
+
+```python
+"""main.js에 주입했을 때 node가 내보내는 신호 — 손상 종류별 (실측)."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+NODE = BASE / "node" / "bin" / "node"
+
+CASES = {
+    "정상": None,                      # 원본 그대로
+    "0바이트": "",
+    "문법 오류": "function broken( {\n",
+    "런타임 throw": "throw new Error('boom');\n",
+    "process.exit(0)": "process.exit(0);\n",
+    "process.exit(1)": "process.exit(1);\n",
+    "undefined 참조": "console.log(x);\n",
+    "await 없이 top-level": "await fetch('http://x');\n",
+}
+
+orig = None
+for label, body in CASES.items():
+    d = Path(tempfile.mkdtemp(prefix="mjs_"))
+    f = d / "main.js"
+    if body is None:
+        shutil.copy(BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js", f)
+    else:
+        f.write_text(body, encoding="utf-8")
+    try:
+        r = subprocess.run([str(NODE), str(f)], capture_output=True,
+                           text=True, timeout=20)
+        err = (r.stderr or "").strip().splitlines()
+        first = err[0][:70] if err else ""
+        print(f"  {label:22s} returncode={r.returncode:<5} stderr={first!r}")
+    except subprocess.TimeoutExpired:
+        print(f"  {label:22s} TIMEOUT (무응답)")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+```
+
 ## File: scripts/probe_partial_damage.py
 
 ```python
@@ -27860,6 +28020,88 @@ print("=" * 96)
 for dep, dmg, sig, verdict in rows:
     if verdict in ("heuristic", "hang"):
         print(f"  ❌ {dep:8s} {dmg:14s} {sig[:60]}")
+
+```
+
+## File: scripts/verify_mainjs_zero.py
+
+```python
+"""main.js 0바이트 — 스폰 전 검사가 잡는가 (ADR-020).
+
+[배경 — 실측 2026-09-30]
+`main.js`에 손상을 주입하고 node가 내보내는 신호를 측정했다:
+    0바이트          returncode=0  stderr 없음   ← 스폰 성공처럼 보인다
+    process.exit(0)  returncode=0  stderr 없음   ← 0바이트와 구분 불가
+    문법 오류          returncode=1  stderr 있음
+    런타임 throw       returncode=1  stderr 있음
+즉 **스폰 결과로는 0바이트를 판별할 수 없다.** 그래서 스폰 전에 본다.
+"""
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra import pot_server as ps  # noqa: E402
+
+fails = []
+JS = ps.built_server_js()
+
+
+def _swap(body: bytes):
+    """main.js 내용을 바꾸고 원본을 돌려준다."""
+    orig = Path(JS).read_bytes()
+    Path(JS).write_bytes(body)
+    return orig
+
+
+print("=== 1. 정상 상태는 통과 ===")
+ok, why = ps.build_artifact_intact()
+print(f"  {'OK ' if ok else '!! '}{why}")
+if not ok:
+    fails.append("정상 상태가 불량으로 판정됨")
+
+print()
+print("=== 2. 0바이트는 heal 대상 코드와 함께 잡힌다 ===")
+orig = _swap(b"")
+try:
+    ok, why = ps.build_artifact_intact()
+    good = (not ok) and "0바이트" in why and "ARTIFACT_MISSING" in why
+    print(f"  {'OK ' if good else '!! '}온전={ok} | {why}")
+    if not good:
+        fails.append("0바이트를 ARTIFACT_MISSING으로 안 잡았다")
+finally:
+    Path(JS).write_bytes(orig)
+
+print()
+print("=== 3. 스폰이 즉시 거부한다 (20초 폴링 없음) ===")
+orig = _swap(b"")
+try:
+    t0 = time.monotonic()
+    proc = ps._spawn_node_server(log_full_func=lambda m: print(f"    · {m}"))
+    el = time.monotonic() - t0
+    good = proc is None and el < 1.0
+    print(f"  {'OK ' if good else '!! '}스폰={proc}  소요={el:.2f}초 (1초 미만이어야 함)")
+    if not good:
+        fails.append(f"스폰이 즉시 거부하지 않음 (proc={proc}, {el:.2f}초)")
+finally:
+    Path(JS).write_bytes(orig)
+
+print()
+print("=== 4. 원복 후에는 다시 정상 ===")
+ok, why = ps.build_artifact_intact()
+print(f"  {'OK ' if ok else '!! '}{why}")
+if not ok:
+    fails.append("원복 후에도 불량")
+
+print()
+if fails:
+    print("실패:")
+    for f in fails:
+        print(f"  - {f}")
+    sys.exit(1)
+print("main.js 0바이트 검증 통과 — 스폰 전 0.03ms에 잡음")
 
 ```
 
