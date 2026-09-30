@@ -1012,20 +1012,36 @@ def _resolve_npm_command(curr_node) -> Result:
     return Result(success=True, value=[npm_path], code="OK")
 
 
-def _ensure_source_fetched(ver, log, log_full):
-    """소스 코드 존재 확인 및 필요 시 다운로드."""
+def _ensure_source_fetched(ver, log, log_full) -> bool:
+    """소스 코드 확인 및 필요 시 다운로드 — **성공 여부**를 돌려준다 (ADR-020).
+
+    [왜 bool인가] 종전엔 `None`만 돌려줘서 실패해도 호출부가 몰랐다. 그래서
+    **npm이 빈 디렉터리에서** 돌며 무의미한 실패가 났다. 소스 미수급은
+    재수급으로 해결되므로 heal 대상(`SOURCE_MISSING`)이다 — 결과를
+    **구조로** 알려야 판단할 수 있다.
+    """
+    from chzzktube.core import raw_log
+
     server_src_dir = os.path.join(server_home(), "server")
-    source_exists = os.path.isdir(server_src_dir) and os.path.isfile(
-        os.path.join(server_src_dir, "package.json")
-    )
-    if not source_exists:
-        log(emit_component("POT", "RUN", "POT", f"bgutil source fetching (v{ver})", is_status=True))
-        try:
-            download_and_install_source(ver, log)
-        except Exception as ds_ex:  # noqa: BLE001 — 소스 수급 실패는 호출자 로그 후 폴백
-            log_full(f"[pot] source fetch failed: {ds_ex}")
-    else:
-        log(emit_component("POT", "RUN", "POT", "bgutil source detected — building", is_status=True))
+    if os.path.isfile(os.path.join(server_src_dir, "package.json")):
+        log(emit_component("POT", "RUN", "POT",
+                           "bgutil source detected — building", is_status=True))
+        return True
+
+    log(emit_component("POT", "RUN", "POT",
+                       f"bgutil source fetching (v{ver})", is_status=True))
+    try:
+        download_and_install_source(ver, log)
+    except Exception as ds_ex:  # noqa: BLE001 — 실패는 성공/실패로 알린다
+        log_full(f"[pot] source fetch failed: {ds_ex}")
+        raw_log.raw("POT", f"bgutil source fetch failed: {type(ds_ex).__name__}",
+                    is_error=True, to_tui=False)
+        return False
+    # 다운로드가 조용히 실패했을 수 있다 — **관측**으로 확인한다.
+    ok = os.path.isfile(os.path.join(server_src_dir, "package.json"))
+    if not ok:
+        log_full("[pot] source fetch reported success but package.json missing")
+    return ok
 
 
 def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry) -> Result:
@@ -1117,7 +1133,7 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
         # [ADR-020] 소스 미수급은 **재수급으로 해결되므로 heal 대상**이다.
         # 종전엔 `_ensure_source_fetched()`가 `None`만 돌려줘서 실패해도
         # 호출부가 몰랐고, 그 결과 **npm이 빈 디렉터리에서** 돌았다.
-        if not _ensure_source_fetched_ok(ver, log, log_full):
+        if not _ensure_source_fetched(ver, log, log_full):
             return Result(success=False, code="SOURCE_MISSING",
                           error="bgutil source fetch failed")
 

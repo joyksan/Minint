@@ -13416,20 +13416,36 @@ def _resolve_npm_command(curr_node) -> Result:
     return Result(success=True, value=[npm_path], code="OK")
 
 
-def _ensure_source_fetched(ver, log, log_full):
-    """소스 코드 존재 확인 및 필요 시 다운로드."""
+def _ensure_source_fetched(ver, log, log_full) -> bool:
+    """소스 코드 확인 및 필요 시 다운로드 — **성공 여부**를 돌려준다 (ADR-020).
+
+    [왜 bool인가] 종전엔 `None`만 돌려줘서 실패해도 호출부가 몰랐다. 그래서
+    **npm이 빈 디렉터리에서** 돌며 무의미한 실패가 났다. 소스 미수급은
+    재수급으로 해결되므로 heal 대상(`SOURCE_MISSING`)이다 — 결과를
+    **구조로** 알려야 판단할 수 있다.
+    """
+    from chzzktube.core import raw_log
+
     server_src_dir = os.path.join(server_home(), "server")
-    source_exists = os.path.isdir(server_src_dir) and os.path.isfile(
-        os.path.join(server_src_dir, "package.json")
-    )
-    if not source_exists:
-        log(emit_component("POT", "RUN", "POT", f"bgutil source fetching (v{ver})", is_status=True))
-        try:
-            download_and_install_source(ver, log)
-        except Exception as ds_ex:  # noqa: BLE001 — 소스 수급 실패는 호출자 로그 후 폴백
-            log_full(f"[pot] source fetch failed: {ds_ex}")
-    else:
-        log(emit_component("POT", "RUN", "POT", "bgutil source detected — building", is_status=True))
+    if os.path.isfile(os.path.join(server_src_dir, "package.json")):
+        log(emit_component("POT", "RUN", "POT",
+                           "bgutil source detected — building", is_status=True))
+        return True
+
+    log(emit_component("POT", "RUN", "POT",
+                       f"bgutil source fetching (v{ver})", is_status=True))
+    try:
+        download_and_install_source(ver, log)
+    except Exception as ds_ex:  # noqa: BLE001 — 실패는 성공/실패로 알린다
+        log_full(f"[pot] source fetch failed: {ds_ex}")
+        raw_log.raw("POT", f"bgutil source fetch failed: {type(ds_ex).__name__}",
+                    is_error=True, to_tui=False)
+        return False
+    # 다운로드가 조용히 실패했을 수 있다 — **관측**으로 확인한다.
+    ok = os.path.isfile(os.path.join(server_src_dir, "package.json"))
+    if not ok:
+        log_full("[pot] source fetch reported success but package.json missing")
+    return ok
 
 
 def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry) -> Result:
@@ -13521,7 +13537,7 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
         # [ADR-020] 소스 미수급은 **재수급으로 해결되므로 heal 대상**이다.
         # 종전엔 `_ensure_source_fetched()`가 `None`만 돌려줘서 실패해도
         # 호출부가 몰랐고, 그 결과 **npm이 빈 디렉터리에서** 돌았다.
-        if not _ensure_source_fetched_ok(ver, log, log_full):
+        if not _ensure_source_fetched(ver, log, log_full):
             return Result(success=False, code="SOURCE_MISSING",
                           error="bgutil source fetch failed")
 
@@ -17809,6 +17825,22 @@ def component_intact(name: str, root: Path) -> bool:
         for m in marks:
             if not (base / m).exists():
                 return False
+    # ④ [L0 공백 수리 — 실측 2026-09-30]
+    # `_deploy_root`는 대표 표식(`bin`)을 못 찾으면 **가장 가까운 조상**을
+    # 루트로 돌려준다. node 실행 파일만 지우면 `bin/`이 사라져 루트 판별이
+    # 실패하고, 조상(`node/`)에서 `lib/node_modules/npm/package.json`을 찾아
+    # **정상으로 통과**했다(실측: `component_intact=True, missing=()`).
+    #
+    # `_deploy_root` docstring은 "못 찾으면 아래 existence가 실패시킨다"고
+    # 약속하지만, `root`가 **실행 파일 경로**로 주어졌는데 아무도 그
+    # 파일을 보지 않았다. 실행 파일을 **필수 구성원**으로 여기서 본다.
+    # (ffmpeg는 ①의 형제 표가, bgutil은 ③이 이미 처리한다)
+    if name == "node":
+        suf = _exe_suffix()
+        if not ((base / "bin" / f"node{suf}").is_file()
+                or (base / f"node{suf}").is_file()
+                or (base / "node").is_file()):
+            return False
     return True
 
 
@@ -17842,6 +17874,16 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     for m in _MULTI_MARKER_PACKAGE.get(name, ()):
         if not (base / m).exists():
             missing.append(m)
+    # ④ node 실행 파일 (ADR-020) — 판정과 **같은 표**를 쓴다.
+    # [_deploy_root docstring] "못 찾으면 아래 existence가 실패시킨다"는 약속이
+    # 실제로 성립하지 않았다 — root가 실행 파일 경로인데 아무도 그 파일을
+    # 안 봤다. 그래서 실행 파일을 필수 구성원으로 넣는다.
+    if name == "node":
+        suf = _exe_suffix()
+        if not ((base / "bin" / f"node{suf}").is_file()
+                or (base / f"node{suf}").is_file()
+                or (base / "node").is_file()):
+            missing.append("bin/node")
     return tuple(missing)
 
 
@@ -26578,6 +26620,27 @@ def _heal_and_verify(name, mode, backup: Path, target: Path, exe: Path,
             f"({time.monotonic() - t_heal0:.1f}초)")
         if not ok:
             fails.append(f"④ heal 실패: {getattr(res, 'error', '?')}")
+
+        # [bgutil은 2단계 — 실측 2026-09-30]
+        # `provision_component_sync`는 **소스만** 받는다(1단계). tsc 빌드는
+        # 별개라서, 손상 후에는 소스만 있고 `server/build/main.js`가 없다.
+        # 실제로 0.7초에 "성공"을 반환했는데 산출물은 그대로였다
+        # (`mtime_ns=0 size=0`). 171M면 수 분 걸리는데 0.7초인 이유다.
+        #
+        # [조건 수정] 손상 후 **2단계를 항상** 돌린다. 예전엔
+        # `not exe.exists()`로 걸었는데, 1단계 heal이 `build/` 디렉터리를
+        # 다시 만들면서(빈 디렉터리) 조건이 거짓이 되어 2단계를 건너뛰고
+        # "빌드 실패"로_records했다. **소스만 받았는지**로 판단해야 한다 —
+        # 산출물 유무가 아니라 heal의 1단계 완료 여부를 본다.
+        if ok and comp == "bgutil":
+            _gauge(done, total, STAGE_POT, f"{name}/{mode}")
+            captured: list[str] = []
+            el2 = _run_pot_build(captured, 600)
+            if el2 is None:
+                fails.append("④ bgutil 2단계(POT 빌드) 실패")
+                log("[L1-④] !! POT 빌드 실패")
+            else:
+                log(f"[L1-④] bgutil 2단계(POT 빌드) {el2:.1f}초")
     except Exception as e:  # noqa: BLE001
         log(f"[L1-④] heal 예외: {type(e).__name__}: {e}")
         fails.append(f"④ heal 예외: {type(e).__name__}")
@@ -27154,6 +27217,15 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
     ok1, miss1 = l1_verdict()
     log(f"[손상후] DEPS 판정={ok1} missing={miss1}")
 
+    # [delete도 L1 경로로] 아래 공통 heal은 `ProvisioningManager`를 직접
+    # 부르고 ④에서 mtime을 "heal 손댔는지"의 증거로 본다. `delete`는 heal이
+    # 대상을 통째로 다시 받으니 성립하지만, 백업 정리가 없고 판정도
+    # `_heal_and_verify`를 거치지 않는다 → ④·⑤·⑥을 한곳에서 처리한다.
+    if mode == "delete":
+        log("[전제] delete도 L1 실행 경로로 검증한다 (백업 정리를 한곳에서)")
+        return _run_l1_path(name, mode, backup, target, witness_path, ceiling,
+                            done, total)
+
     # [healthy는 판정 방향이 반대다] 정상 상태에서는 DEPS가 True여야 하고
     # heal이 아무것도 하지 않아야 한다. 삭제는 판정을 깨뜨리면 실패지만,
     # healthy에서 판정이 깨지는 것(=오탐)은 더 나쁜 결함이다.
@@ -27620,6 +27692,79 @@ if __name__ == "__main__":
     if _failed:
         log(f"  실패: {', '.join(_failed)}")
     sys.exit(1 if _failed else 0)
+
+```
+
+## File: scripts/probe_node_delete.py
+
+```python
+"""node 바이너리 삭제 — 게이트가 잡는가 (L0 공백 확인).
+
+[배경] `probe_partial_damage`가 "node 바이너리 삭제 → 정상으로 통과"를
+보였다. `_deploy_root`가 대표 표식(`bin`)을 못 찾으면 **가장 가까운 조상**을
+루트로 돌려주고, 거기서 `lib/node_modules/npm/package.json`을 찾아
+"온전"으로 판정한다.
+"""
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra.provisioning.manifest import (  # noqa: E402
+    _deploy_root,
+    component_intact,
+    missing_members,
+)
+
+fails = []
+
+
+def build(tmp, *, node=True, npm=True):
+    """node 배치 하나를 만든다. node=False 면 bin/ 없이 npm만 둔다."""
+    d = Path(tmp) / "node"
+    if node:
+        (d / "bin").mkdir(parents=True, exist_ok=True)
+        (d / "bin" / "node").write_bytes(b"\x7fELF" + b"\x00" * 100)
+    if npm:
+        p = d / "lib" / "node_modules" / "npm"
+        p.mkdir(parents=True, exist_ok=True)
+        (p / "package.json").write_text('{"name":"npm"}')
+    return d / "bin" / "node" if node else d / "lib"
+
+
+print("=== 1. 정상 배치 — 게이트가 온전하다고 본다 ===")
+with tempfile.TemporaryDirectory() as t:
+    exe = build(t)
+    ok = component_intact("node", exe)
+    print(f"  {'OK ' if ok else '!! '}component_intact={ok}  (기대 True)")
+    if not ok:
+        fails.append("정상 배치를 온전하다고 안 본다")
+
+print()
+print("=== 2. node 바이너리만 삭제 — 잡아야 한다 ===")
+with tempfile.TemporaryDirectory() as t:
+    exe = build(t)
+    (Path(exe)).unlink()          # node 실행 파일만 지운다
+    root = _deploy_root("node", exe)
+    ok = component_intact("node", exe)
+    miss = missing_members("node", exe)
+    print(f"  _deploy_root → {root}")
+    print(f"  {'OK ' if not ok else '!! '}component_intact={ok}  missing={miss}")
+    if ok:
+        fails.append("node 바이너리 삭제를 정상으로 통과시켰다 (L0 공백)")
+
+print()
+print("=== 3. 결론 ===")
+if fails:
+    print("  공백 확인 — heal 대상인데 게이트가 놓친다:")
+    for f in fails:
+        print(f"    - {f}")
+    print("  → `component_intact`가 **구성원 존재**를 함께 봐야 한다.")
+else:
+    print("  공백 없음")
 
 ```
 

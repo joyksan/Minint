@@ -267,6 +267,22 @@ def component_intact(name: str, root: Path) -> bool:
         for m in marks:
             if not (base / m).exists():
                 return False
+    # ④ [L0 공백 수리 — 실측 2026-09-30]
+    # `_deploy_root`는 대표 표식(`bin`)을 못 찾으면 **가장 가까운 조상**을
+    # 루트로 돌려준다. node 실행 파일만 지우면 `bin/`이 사라져 루트 판별이
+    # 실패하고, 조상(`node/`)에서 `lib/node_modules/npm/package.json`을 찾아
+    # **정상으로 통과**했다(실측: `component_intact=True, missing=()`).
+    #
+    # `_deploy_root` docstring은 "못 찾으면 아래 existence가 실패시킨다"고
+    # 약속하지만, `root`가 **실행 파일 경로**로 주어졌는데 아무도 그
+    # 파일을 보지 않았다. 실행 파일을 **필수 구성원**으로 여기서 본다.
+    # (ffmpeg는 ①의 형제 표가, bgutil은 ③이 이미 처리한다)
+    if name == "node":
+        suf = _exe_suffix()
+        if not ((base / "bin" / f"node{suf}").is_file()
+                or (base / f"node{suf}").is_file()
+                or (base / "node").is_file()):
+            return False
     return True
 
 
@@ -300,6 +316,16 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     for m in _MULTI_MARKER_PACKAGE.get(name, ()):
         if not (base / m).exists():
             missing.append(m)
+    # ④ node 실행 파일 (ADR-020) — 판정과 **같은 표**를 쓴다.
+    # [_deploy_root docstring] "못 찾으면 아래 existence가 실패시킨다"는 약속이
+    # 실제로 성립하지 않았다 — root가 실행 파일 경로인데 아무도 그 파일을
+    # 안 봤다. 그래서 실행 파일을 필수 구성원으로 넣는다.
+    if name == "node":
+        suf = _exe_suffix()
+        if not ((base / "bin" / f"node{suf}").is_file()
+                or (base / f"node{suf}").is_file()
+                or (base / "node").is_file()):
+            missing.append("bin/node")
     return tuple(missing)
 
 

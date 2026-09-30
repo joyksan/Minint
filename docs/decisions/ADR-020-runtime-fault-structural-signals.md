@@ -325,6 +325,28 @@ code=TSC_FAILED   → healable=False     ← error 문자열은 동일
 부수 수리: `_ensure_source_fetched()`가 `None`만 돌려줘 실패를 알리지
 못했고, 그 결과 **npm이 빈 디렉터리에서** 돌았다. `_ok` 버전이
 성공 여부를 돌려주고, `SOURCE_MISSING`으로 heal 대상이 됐다.
+---
+
+## 결정 8: 실행 파일을 **필수 구성원**으로 본다 (ADR-020)
+
+`_deploy_root`는 대표 표식(`bin`)을 못 찾으면 **가장 가까운 조상**을 루트로
+돌려준다. node 실행 파일만 지우면 `bin/`이 사라져 루트 판별이 실패하고,
+조상(`node/`)에서 `lib/node_modules/npm/package.json`을 찾아 **정상으로
+통과**했다(실측: `component_intact=True, missing=()`).
+
+`_deploy_root` docstring은 "못 찾으면 **아래 existence가 실패시킨다**"고
+약속하지만 — `root`가 **실행 파일 경로**로 주어졌는데 아무도 그 파일을
+보지 않았다. 이제 본다.
+
+```
+component_intact / missing_members  모두:
+    node 실행 파일이 하나도 없으면 → 손상
+```
+
+**판정과 진단이 같은 표**를 쓴다 — 한쪽만 고치면 어긋난다
+(`missing_members`는 F12 진단이니 그게 곧 원인을 보여야 한다).
+
+
 
 ---
 
@@ -338,7 +360,7 @@ code=TSC_FAILED   → healable=False     ← error 문자열은 동일
 | ffprobe 부재 | ffmpeg이 살아 있음 | 게이트가 L0에서 잡음 |
 | bgutil `plugin/` 등 미사용 파일 존재 | 앱이 안 씀 (171M 중 36K) | heal 무관 |
 | heal 중 스레드 블로킹 | 동기 위임이 의도된 구조 | heal이 비동기면 revisit |
-| `node` 바이너리 삭제 | `_deploy_root`가 가장 가까운 조상을 루트로 | L0 공백 — 별건 |
+| `node` 바이너리 삭제 | **해결 (v3.13.3)** | 실행 파일을 필수 구성원으로 — `component_intact`·`missing_members` |
 | heal 6단계가 `Result.error` 문자열 | **해결 (v3.13.3)** | `code`/`cause` 구조화 + `healable` 프로퍼티 |
 | heal 중 스레드 블로킹 | 동기 위임이 의도된 구조 | heal이 비동기면 revisit |
 
@@ -359,6 +381,8 @@ code=TSC_FAILED   → healable=False     ← error 문자열은 동일
 | `verify_not_installed` 6건 | `NOT_INSTALLED`만 heal / 나머지 5코드는 비의존성 | ✅ |
 | `verify_result_codes` 10건 | healable 5코드 / 비heal 5코드 / 문자열 무관 / cause 보존 | ✅ |
 | `verify_mainjs_zero` 4건 | 정상 통과 / 0바이트 `ARTIFACT_MISSING` / 스폰 0.00초 거부 / 원복 | ✅ |
+| `verify_log_append` 3건 | 'a' 모드 / 스폰 3회 후 로그 보존 / 재기동 550B 추가 | ✅ |
+| `probe_node_delete` 2건 | 정상 통과 / node 바이너리 삭제로 `bin/node` 진단 | ✅ |
 | **`heal_matrix` delete 15건** | 전 컴포넌트 삭제 → heal → 복구 | ✅ **15/15** |
 | **`heal_matrix` edge 14건** | truncate 4 · empty 2 · partial 1 · dist_only 2 · no_data 1 · stale_path 1 · healthy 3 | ✅ **14/14** |
 | 전체 테스트 | — | ✅ **936 passed, 0 failed** |

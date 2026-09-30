@@ -595,6 +595,27 @@ def _heal_and_verify(name, mode, backup: Path, target: Path, exe: Path,
             f"({time.monotonic() - t_heal0:.1f}초)")
         if not ok:
             fails.append(f"④ heal 실패: {getattr(res, 'error', '?')}")
+
+        # [bgutil은 2단계 — 실측 2026-09-30]
+        # `provision_component_sync`는 **소스만** 받는다(1단계). tsc 빌드는
+        # 별개라서, 손상 후에는 소스만 있고 `server/build/main.js`가 없다.
+        # 실제로 0.7초에 "성공"을 반환했는데 산출물은 그대로였다
+        # (`mtime_ns=0 size=0`). 171M면 수 분 걸리는데 0.7초인 이유다.
+        #
+        # [조건 수정] 손상 후 **2단계를 항상** 돌린다. 예전엔
+        # `not exe.exists()`로 걸었는데, 1단계 heal이 `build/` 디렉터리를
+        # 다시 만들면서(빈 디렉터리) 조건이 거짓이 되어 2단계를 건너뛰고
+        # "빌드 실패"로_records했다. **소스만 받았는지**로 판단해야 한다 —
+        # 산출물 유무가 아니라 heal의 1단계 완료 여부를 본다.
+        if ok and comp == "bgutil":
+            _gauge(done, total, STAGE_POT, f"{name}/{mode}")
+            captured: list[str] = []
+            el2 = _run_pot_build(captured, 600)
+            if el2 is None:
+                fails.append("④ bgutil 2단계(POT 빌드) 실패")
+                log("[L1-④] !! POT 빌드 실패")
+            else:
+                log(f"[L1-④] bgutil 2단계(POT 빌드) {el2:.1f}초")
     except Exception as e:  # noqa: BLE001
         log(f"[L1-④] heal 예외: {type(e).__name__}: {e}")
         fails.append(f"④ heal 예외: {type(e).__name__}")
@@ -1170,6 +1191,15 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
 
     ok1, miss1 = l1_verdict()
     log(f"[손상후] DEPS 판정={ok1} missing={miss1}")
+
+    # [delete도 L1 경로로] 아래 공통 heal은 `ProvisioningManager`를 직접
+    # 부르고 ④에서 mtime을 "heal 손댔는지"의 증거로 본다. `delete`는 heal이
+    # 대상을 통째로 다시 받으니 성립하지만, 백업 정리가 없고 판정도
+    # `_heal_and_verify`를 거치지 않는다 → ④·⑤·⑥을 한곳에서 처리한다.
+    if mode == "delete":
+        log("[전제] delete도 L1 실행 경로로 검증한다 (백업 정리를 한곳에서)")
+        return _run_l1_path(name, mode, backup, target, witness_path, ceiling,
+                            done, total)
 
     # [healthy는 판정 방향이 반대다] 정상 상태에서는 DEPS가 True여야 하고
     # heal이 아무것도 하지 않아야 한다. 삭제는 판정을 깨뜨리면 실패지만,
