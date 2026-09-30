@@ -141,7 +141,9 @@ def _is_definitive(evidence: str) -> bool:
     하나로 확정·후보를 갈라 읽을 수 있다. 판단의 근거가 진단 문자열에
     붙어 있으면 사람이 로그만 보고도 재현할 수 있다.
     """
-    return evidence.startswith("oserror:") or evidence.startswith("exc:ImportError")
+    return evidence.startswith("oserror:") or evidence.startswith("exc:ImportError") \
+        or evidence.startswith("exc:YtdlpError/") \
+        or evidence.startswith("exc:RecursionError")
 
 
 def _classify_fault_chain(ex: BaseException) -> DepSignal:
@@ -169,6 +171,25 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
     for e in _exc_chain(ex):
         tname = type(e).__name__
 
+        # ── 0. 앱이 직접 만드는 결함 예외 ──────────────────────────
+        # [실측으로 찾은 갭 — 2026-09-30]
+        # yt-dlp가 깨졌을 때 앱이 던지는 예외는 **여기를 지나지 않는다**:
+        #     ytdlp_runner._run_inprocess:
+        #         cls = ytdlp_inprocess.youtube_dl_class()
+        #         if cls is None:
+        #             raise YtdlpError("...", code="NOT_INSTALLED")
+        # `youtube_dl_class()`는 `getattr(module, "YoutubeDL", None)`이므로
+        # 0바이트/결손 서브모듈에서도 **예외 없이 None을 반환**한다.
+        # 그래서 `_wrap_exception`을 거치지 않아 `analyze()`에 신호가 안 닿고,
+        # heal이 아예 돌지 않는다. 문자열이 아니라 **코드 필드**로 판정한다
+        # (ADR-013과 같은 계약: 코드가 유일한 근거).
+        code = getattr(e, "code", "") or ""
+        if code == "NOT_INSTALLED":
+            return DepSignal(
+                True, "ytdlp", "yt-dlp package not importable",
+                "exc:YtdlpError/NOT_INSTALLED",
+            )
+
         # ── 1. 실행 불가 — 유일한 확정 신호 ──
         if isinstance(e, OSError) and getattr(e, "errno", None) in _EXEC_BROKEN:
             import errno as _errno
@@ -194,6 +215,25 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
             return DepSignal(
                 True, comp or "ytdlp", f"import fault: {mod}",
                 f"exc:ImportError/{mod}",
+            )
+
+        # ── 2.5 순환 import (RecursionError) — 같은 계층의 결함 ──
+        # [왜 heal 대상인가 — 실측 2026-09-30]
+        # `youtube_dl_class()`는 `getattr(module, "YoutubeDL")`일 뿐이라
+        # **지연 import**된 서브모듈을 읽지 않는다. 그래서 yt-dlp의
+        # 핵심 파일이 사라져도 (1,130개 중 핵심 17개 지움) 클래스는 잡히고
+        # `extract_info()`까지 도달한다. 그때 순환 import가 발생해
+        # `RecursionError: maximum recursion depth exceeded`가 났다.
+        # 정상 상태에서는 같은 호출이 **성공**한다(실측) — 즉 이 예외는
+        # 결손의 유일한 신호다.
+        #
+        # `RecursionError`는 Python 런타임이 주는 **표준 예외**라
+        # 구조 신호에 속한다(사람이 쓴 메시지가 아니다). 순환 import를
+        # 유발한 결손은 재수급으로 고쳐진다.
+        if isinstance(e, RecursionError):
+            return DepSignal(
+                True, "ytdlp", "circular import — package incomplete",
+                "exc:RecursionError",
             )
 
         # ── 3. ffmpeg 계층 실패 — 후보 (probe 필요) ──

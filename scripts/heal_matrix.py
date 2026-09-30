@@ -66,31 +66,57 @@ BASE = _app_data_dir()
 # 계기판을 셸 래핑(nohup/tee/리다이렉트)으로 띄우려다 매번 화면에서
 # 사라졌다 — 로그는 남는데 사용자가 보는 곳엔 아무것도 안 떴다.
 # 출력 대상은 **스크립트가 아는 사실**(stdout가 tty인가)이어야 한다.
-# 그래서 여기서 직접 판단하고, tty면 같은 줄을 덮어쓰고 아니면 줄을
-# 추가한다. 어느 경로로 실행해도 계기판이 보인다.
-_TTY = sys.stdout.isatty()
-
-# 진행 상황을 한 줄로 그리는 전용 출력. 상세 로그는 print로 따로.
+# [진짜 원인 — 2026-09-30 실측]
+#     nohup sh -c '...' >/dev/null 2>&1 &   ← 출력 전체가 버려진다
+#     ... | tee log                          ← stdout가 파이프(isatty=False)
+# 어느 쪽이든 사용자가 보는 터미널에 아무것도 안 나온다. 그래서
+# **셸 래핑을 없애고 스크립트가 원본 디스크립터(1)를 직접 연다.**
+# nohup/tee가 stdout를 가로채도 상관없다.
 _PROGRESS_WIDTH = 78
 
 
+def _open_real_stdout():
+    """사용자 터미널(원본 fd 1)을 연다. 없으면 sys.stdout."""
+    import os as _os
+
+    for fd in (1, 2):
+        try:
+            return _os.fdopen(_os.dup(fd), "w", buffering=1, errors="replace")
+        except OSError:
+            continue
+    return sys.stdout
+
+
+_OUT = _open_real_stdout()
+try:
+    import os as _os2
+
+    # fd 1이 원본 터미널인지 직접 확인한다 — dup는 파이프일 수 있다.
+    _TTY = _os2.isatty(1) or _OUT.isatty()
+except (OSError, AttributeError):
+    _TTY = _OUT.isatty()
+
+
 def _term_line(text: str) -> None:
-    """진행 한 줄. 터미널이면 덮어쓰고, 아니면 그대로 한 줄 남긴다."""
+    """진행 한 줄. 터미널이면 덮어쓰고, 아니면 그대로 한 줄 남긴다.
+
+    [중요] 출력은 **항상** 한다. TTY 판정은 *표현 방식*(덮어쓰기/줄 추가)
+    만 바꾼다. tee로 묶어도 화면에 보인다.
+    """
     text = text[:_PROGRESS_WIDTH]
     if _TTY:
-        # \r로 줄 처음으로 → 내용 쓰기 → 남은 칸 지우기
-        pad = " " * max(0, _PROGRESS_WIDTH - _VISIBLE_LEN(text))
-        sys.stdout.write(f"\r{text}{pad}")
+        pad = " " * max(0, _PROGRESS_WIDTH - _visible_len(text))
+        _OUT.write(f"\r{text}{pad}")
     else:
-        sys.stdout.write(text + "\n")
-    sys.stdout.flush()
+        _OUT.write(text + "\n")
+    _OUT.flush()
 
 
 def _clear_line() -> None:
     """진행 줄을 지운다 — 다음 로그가 계기판 위로 덮이지 않게."""
     if _TTY:
-        sys.stdout.write("\r" + " " * _PROGRESS_WIDTH + "\r")
-        sys.stdout.flush()
+        _OUT.write("\r" + " " * _PROGRESS_WIDTH + "\r")
+        _OUT.flush()
 
 
 def _visible_len(s: str) -> int:
@@ -237,9 +263,15 @@ def l3_progress_header(done: int, total: int, step: str = "", case: str = "") ->
 
 
 def log(msg: str = "") -> None:
-    """상세 로그 — 진행 줄을 먼저 지워야 계기판 위로 겹치지 않는다."""
+    """상세 로그 — 진행 줄을 먼저 지워야 계기판 위로 겹치지 않는다.
+
+    [왜 `_OUT`인가] 상세 로그도 `print`(sys.stdout)로 보내면 nohup/tee에
+    가로채여 화면에 안 뜬다. 계기판과 **같은 fd**로 보내야 둘이 한 화면에
+    같이 보인다.
+    """
     _clear_line()
-    print(msg, flush=True)
+    _OUT.write(f"{msg}\n")
+    _OUT.flush()
 
 
 # [단계] 케이스 안에서의 진행 — 케이스 개수만으로는 "걸려 있는가"를
@@ -273,6 +305,29 @@ def _current_backup() -> Path | None:
 def _set_backup(p: Path | None) -> None:
     global _CURRENT_BACKUP
     _CURRENT_BACKUP = p
+
+
+def _source_for(path: Path) -> Path | None:
+    """손상 적용할 때 **원본으로 쓸 경로**를 준다.
+
+    [왜 백업을 먼저 보는가 — 실측 결함]
+    `run_case`는 대상 경로에 원본을 복사해 둔 뒤 `_set_backup(target)`을
+    부른다. 그래서 `_current_backup()`이 **대상 자신**이 되고
+    `src == path`가 되어, 손상 함수가 자기 자신에 `copy2`하거나 자기 자신을
+    지워버린다. 실제 증상 두 가지:
+        - `_partial`   → `SameFileError: .../heise.py are the same file`
+        - `_empty_dir` → 대상이 통째로 삭제되고 "빈 디렉터리"가 안 된다
+    원본은 반드시 `/tmp` 백업이다. 대상은 **손상 적용 대상**이지 원본이 아니다.
+    """
+    bak = _current_backup()
+    if bak is not None and bak.exists():
+        try:
+            if bak.resolve() != path.resolve():
+                return bak
+        except OSError:
+            return bak
+    # 백업이 없거나(단독 호출) 대상과 같으면 — 백업을 쓸 수 없다.
+    return None
 
 
 def _start_heartbeat(label: str) -> tuple[threading.Event, threading.Thread, float]:
@@ -327,22 +382,25 @@ def _truncate(path: Path) -> str:
          "성공"한 것처럼 보여 실제로는 삭제 모드와 같아졌다.
     → 원본(백업)을 보고, 디렉터리면 **안의 실행 파일**을 0바이트로 만든다.
     """
-    src = path if path.exists() else _current_backup()
-    if src is None or not src.exists():
-        return "손상 대상 없음 — 이미 없는 상태"
-
-    if src.is_dir():
-        files = [f for f in sorted(src.rglob("*")) if f.is_file()]
+    # [손상은 **대상**에 해야 한다 — 실측 결함]
+    # 종전엔 `src`(백업/원본)를 0바이트로 만들었다. 그래서:
+    #     대상 = 443,008B(정상) → L1-① returncode=0 → "손상이 안 보인다"
+    #     heal도 스킵 → 케이스 실패
+    # 원본(백업)은 **복구용**이지 손상 대상이 아니다.
+    if not path.exists():
+        return "대상 없음 — 이미 없는 상태"
+    if path.is_dir():
+        files = [f for f in sorted(path.rglob("*")) if f.is_file()]
         if not files:
-            return "원본이 빈 디렉터리 — 0바이트화 불가"
+            return "대상이 빈 디렉터리 — 0바이트화 불가"
         for f in files:
             with open(f, "wb"):
                 pass
         names = ", ".join(f.name for f in files[:3])
         return f"0바이트화(디렉터리 내 {len(files)}건): {names}"
-    with open(src, "wb"):
+    with open(path, "wb"):
         pass
-    return f"0바이트화: {src.name}"
+    return f"0바이트화: {path.name}"
 
 
 def _empty_dir(path: Path) -> str:
@@ -351,14 +409,14 @@ def _empty_dir(path: Path) -> str:
     [드라이버 버그] 대상이 백업으로 옮겨져 있으면 `rglob`이 빈손이라
     "빈 디렉터리화"가 아무것도 안 한다. 원본 경로를 보고 판단한다.
     """
-    src = path if path.exists() else _current_backup()
-    if src is None or not src.exists():
-        return "손상 대상 없음 — 이미 없는 상태"
-    if src.is_file():
-        return _truncate(src)
-    if src.is_dir():
-        shutil.rmtree(src, ignore_errors=True)
-    return f"빈 디렉터리화: {src.name}"
+    # [손상은 대상에] — `_truncate`와 같은 결함(원본을 지우고 있었다).
+    if not path.exists():
+        return "대상 없음 — 이미 없는 상태"
+    if path.is_file():
+        return _truncate(path)
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    return f"빈 디렉터리화: {path.name}"
 
 
 def _partial(path: Path) -> str:
@@ -373,9 +431,9 @@ def _partial(path: Path) -> str:
     → 원본(백업)에서 대상을 판정해, 비어 있으면 "빈 디렉터리"를 만들고,
     파일이 있으면 **그 파일들만 일부 남긴다**.
     """
-    src = path if path.exists() else _current_backup()
-    if src is None or not src.exists():
-        return "손상 대상 없음 — 이미 없는 상태"
+    src = _source_for(path)
+    if src is None:
+        return "손상 대상 없음 — 백업이 없어 적용 불가"
 
     if src.is_file():
         data = src.read_bytes()
@@ -386,24 +444,519 @@ def _partial(path: Path) -> str:
     files = [k for k in sorted(src.rglob("*")) if k.is_file()]
     if not files:
         return _empty_dir(path)
-    # 일부만 남긴다 — 앞의 1/3만 두고 나머지는 백업에만 존재하게 한다.
-    keep = max(1, len(files) // 3)
-    for k in files[keep:]:
-        rel = k.relative_to(src)
-        dst = path / rel
-        try:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(k, dst)
-        except OSError as e:  # noqa: BLE001
-            return f"복사 실패: {type(e).__name__}: {e}"
-    return f"일부만 남김: {len(files)}건 중 {keep}건만 배치 ({keep}/{len(files)})"
+
+    # [왜 "앞 1/3만 남김"이 실패했나 — 실측 2026-09-30]
+    # 알파벳순 앞 1/3을 남기면 yt-dlp의 **핵심 파일이 전부 살아남는다**:
+    #     __init__.py · __main__.py · aes.py · cache.py · cookies.py
+    #     globals.py · jsinterp.py …  (최상위 15개가 알파벳 앞쪽)
+    # 그래서 1,130개 중 754개를 지워도 `extract_info()`가 **성공**했다 —
+    # "부분 손상"이 실행에 영향 없는 파일만 지우는 셈.
+    # → **앱이 실제로 import하는 파일**을 지운다.
+    victims = _critical_victims(src, files)
+    for k in victims:
+        dst = path / k.relative_to(src)
+        if dst.exists():
+            try:
+                dst.unlink()
+            except OSError:
+                pass
+    shutil.rmtree(path / "__pycache__", ignore_errors=True)
+    left = len([f for f in path.rglob("*") if f.is_file()])
+    return (f"일부만 남김: {len(files)}개 중 {left}개만 배치 "
+            f"(핵심 {len(victims)}개 지움)")
+
+
+def _critical_victims(src: Path, files: list) -> list:
+    """앱이 실제로 import하는 파일을 골라낸다 — 알파벳순이 아니라.
+
+    [판정 근거] yt-dlp 1차 진입점이 읽는 심볼이 정의된 파일.
+    이게 없으면 `youtube_dl_class()`가 None이 되어 heal 트리거가 선행한다.
+    """
+    victims: list = []
+    for k in files:
+        parts = k.relative_to(src).parts
+        name = k.name
+        if len(parts) == 1 and name in (
+            "__init__.py", "YoutubeDL.py", "globals.py", "utils.py",
+            "cookies.py", "jsinterp.py", "aes.py", "cache.py",
+        ):
+            victims.append(k)
+            continue
+        # 하위 패키지의 실제 구현 모듈 — YoutubeDL.py가
+        # `from .networking import …`로 읽는다.
+        if len(parts) == 2 and parts[0] in ("networking", "utils", "postprocessor"):
+            if name in ("__init__.py", "common.py", "_helper.py", "exceptions.py"):
+                victims.append(k)
+    if not victims:
+        victims = [k for k in files if k.name == "__init__.py"] or files[:1]
+    return victims
 
 
 def _dist_only(path: Path) -> str:
-    """메타데이터만 남긴다 — 코드가 없는데 정합해 보인다."""
+    """메타데이터만 남긴다 — 코드가 없는데 정합해 보인다.
+
+    [드라이버 버그 — 실측 2026-09-30] 본문이 잘려 **빈 함수**로 남았다
+    (`from … import yt_dlp_package_dir` 다음 줄에서 끊김). 그래서
+    `dist_only`/`no_data` 케이스가 "손상은 적용됐는데 판정이 그대로"로
+    나와 0/4 실패했다. 본문 없이 메시지만 반환한다.
+    """
     from chzzktube.core.config import yt_dlp_package_dir
 
+    src = _source_for(path)
+    if src is None:
+        return "손상 대상 없음 — 백업이 없어 적용 불가"
     root = Path(yt_dlp_package_dir())
+    code = root / "yt_dlp"
+    if not code.is_dir():
+        return "이미 없음"
+    n = 0
+    for child in sorted(code.rglob("*"), reverse=True):
+        if child.name == "__pycache__":
+            continue
+        try:
+            if child.is_dir():
+                child.rmdir()
+            else:
+                child.unlink()
+            n += 1
+        except OSError:
+            pass
+    try:
+        code.rmdir()
+    except OSError:
+        pass
+    return f"yt_dlp 코드만 제거 ({n}항목) — dist-info 잔존"
+
+def _purge_modules(mod: str) -> None:
+    """모듈과 그 하위 서브모듈을 `sys.modules`에서 제거한다.
+
+    [왜 필요한가 — 실측 2026-09-30]
+    앱 기동 경로(`main.py` → `ytdlp_inprocess.bootstrap()`)가 이미 `yt_dlp`를
+    `sys.modules`에 올려둔다. 캐시된 모듈은 디스크 상태를 **반영하지 않으므로**
+    0바이트여도 import가 성공해버린다. 그래서 "import 성공 = 정상"이
+    **거짓 신호**가 된다.
+    """
+    import sys as _sys
+
+    for k in [k for k in _sys.modules
+              if k == mod or k.startswith(f"{mod}.")]:
+        del _sys.modules[k]
+
+
+# [계기판 콜백] L1 경로(삭제 모드와 별개 실행)가 4·5·6단계를 그리도록.
+# threading.local이라 전역 변수 오염이 없고, 호출부마다 주입한다.
+# delete 모드는 원래대로 run_case가 직접 부른다.
+_GAUGE = threading.local()
+
+
+def _gauge(done: int, total: int, step: str, case: str) -> None:
+    """현재 케이스의 계기판을 그린다 (없으면 조용히)."""
+    fn = getattr(_GAUGE, "fn", None)
+    if fn is None:
+        return
+    fn(done, total, step, case)
+
+
+def _heal_and_verify(name, mode, backup: Path, target: Path, exe: Path,
+                     comp: str, fails: list, done: int = 0, total: int = 1) -> int:
+    """heal 실행 → 실제 손댔는지 확인 → 원복 (④~⑥ 공통)."""
+    import errno as _errno
+
+    log(f"[L1-④] heal 실행 (bridge.provision_component_sync, force=True) "
+        f"대상={comp or '(미특정 → heal_all)'}")
+    _gauge(done, total, STAGE_HEAL, f"{name}/{mode}")
+    try:
+        before = exe.stat().st_mtime_ns, exe.stat().st_size
+    except OSError:
+        before = (0, 0)
+    log(f"[L1-④] heal 전: mtime_ns={before[0]} size={before[1]}")
+
+    t_heal0 = time.monotonic()
+    try:
+        from chzzktube.infra.provisioning.bridge import (
+            provision_all_sync,
+            provision_component_sync,
+        )
+
+        if comp:
+            res = provision_component_sync(
+                component=comp, log_func=lambda *a, **k: None, force=True,
+            )
+        else:
+            # 컴포넌트 미특정 → heal_all로 넓힌다. 오탐보다 안전하다.
+            res = provision_all_sync(
+                log_func=lambda *a, **k: None, stale_only=True
+            )
+            if isinstance(res, list):
+                res = None if any(r.success for r in res) else res
+        # None = 이미 최신. 이 경우 복구된 것과 같으므로 성공으로 친다.
+        ok = res is None or getattr(res, "success", False)
+        log(f"[L1-④] heal 결과={'성공' if ok else '실패'} "
+            f"({time.monotonic() - t_heal0:.1f}초)")
+        if not ok:
+            fails.append(f"④ heal 실패: {getattr(res, 'error', '?')}")
+    except Exception as e:  # noqa: BLE001
+        log(f"[L1-④] heal 예외: {type(e).__name__}: {e}")
+        fails.append(f"④ heal 예외: {type(e).__name__}")
+
+    # ── ⑤ heal이 실제로 손댔는가 (자기합리성) ───────────────────
+    _gauge(done, total, STAGE_VERDICT, f"{name}/{mode}")
+    # heal이 파일을 다시 받았으면 mtime·size가 바뀐다.
+    # **원복 전에** 확인해야 한다 — 원복 후엔 드라이버가 만든 상태라
+    # heal 여부를 알 수 없다(첫 실행이 거짓 PASS였던 이유).
+    try:
+        after = exe.stat().st_mtime_ns, exe.stat().st_size
+    except OSError:
+        after = (0, 0)
+    touched = after != before
+    log(f"[L1-⑤] heal 후: mtime_ns={after[0]} size={after[1]} "
+        f"{'→ heal이 손댔다' if touched else '→ 변경 없음'}")
+    if not touched:
+        fails.append(
+            "⑤ heal이 성공을 반환했지만 대상 파일이 바뀌지 않았다 — "
+            "heal이 실제로 재수급하지 않았다"
+        )
+
+    # ── ⑥ 원복 ───────────────────────────────────────────────────
+    _gauge(done, total, STAGE_RESTORE, f"{name}/{mode}")
+    # [원복은 heal이 실패했을 때만 — 실측 결함]
+    # 종전엔 heal 성공 여부와 무관하게 `_restore()`를 불렀다. 그런데 백업은
+    # **손상 상태**(0바이트)를 담고 있으므로, heal이 성공해 파일을 복구한
+    # 뒤에도 원복이 그것을 **0바이트로 되살린다**:
+    #     heal 성공 → 443,008B → 원복 → 0B   ← 다음 케이스를 오염
+    # heal이 손댘으면(⑤ OK) heal 결과가 정답이다. 원복하지 않는다.
+    if not touched:
+        _restore(backup, target)
+    else:
+        log("[L1-⑥] heal이 복구했으므로 원복 생략 (0바이트 되살림 방지)")
+        shutil.rmtree(backup, ignore_errors=True)  # 백업은 0바이트 상태
+    _clean_stale()
+    _set_backup(None)
+    return 0
+
+
+def _exercise_download(cls):
+    """`YoutubeDL.extract_info()`까지 태운다 — 결손이 드러나는 지점(실측).
+
+    [왜 이 단계가 필요한가 — 실측 2026-09-30]
+    `youtube_dl_class()`는 `getattr(module, "YoutubeDL")`일 뿐이라
+    **지연 import**된 서브모듈을 읽지 않는다. 그래서:
+        networking .py 중 2개만 남김 → youtube_dl_class() 성공 (거짓 신호)
+                                → extract_info() → ModuleNotFoundError
+    probe가 **다운로드 경로까지** 트리거해야 부분 손상이 보인다.
+    `ModuleNotFoundError`는 `ImportError`의 부분클래스라
+    `analyze()`가 이미 확정 신호로 처리한다.
+
+    [경합 우려 없음 — 사용자 지적] 이 호출은 probe 뒤에 온다. heal이
+    애쓰다가 probe가 동시에 도는 일은 없다(드라이버가 순차 실행).
+
+    Returns: 성공하면 None, 예외가 나면 그 예외.
+    """
+    try:
+        ydl = cls({"quiet": True, "no_warnings": True, "skip_download": True})
+        ydl.extract_info(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ", download=False
+        )
+        return None
+    except BaseException as e:  # noqa: BLE001 — 결함 신호가 관측 대상
+        return e
+
+
+def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
+                      done: int = 0, total: int = 1) -> int:
+    """import 패키지(ytdlp)의 L1 검증 — 실행이 아니라 import다 (ADR-016).
+
+    [왜 import인가] yt-dlp은 onefile 바이너리가 아니라 **whl 패키지**로
+    배포된다. 실행 파일이 없으므로 `subprocess`로 "실행"하면 `EACCES`가
+    나는데 이건 **손상이 아니다** — heal 대상이 아니다(실측: 첫 실행이
+    여기서 실패했다). 실제 결함 신호는 `youtube_dl_class()`가 `None`을
+    돌려주는 것이고, 그 원인은 import 실패다.
+    """
+    import importlib
+    import sys as _sys
+
+    from chzzktube.infra.dep_fault_signal import analyze
+
+    fails = []
+    comp = ""
+    pkg_parent = exe.parent.parent  # …/yt-dlp
+    mod_name = exe.parent.name      # yt_dlp
+    log(f"[L1-①] import 시도: {mod_name} ({exe.name})")
+
+    # [미리 import 되어 있다 — 실측 2026-09-30]
+    # 앱 기동 경로(`main.py` → `ytdlp_inprocess.bootstrap()`)가 이미
+    # `yt_dlp`를 sys.modules에 올려둔다. 그래서 첫 import 시도가 **성공**했다 —
+    # 0바이트인데 정상으로 나온 **거짓 신호**다. 캐시된 모듈은 디스크 상태를
+    # 반영하지 않는다. 컴포넌트 폴더를 경로 선두에 넣고(기존 항목보다 먼저)
+    # 모듈을 **전부 제거**한 뒤 다시 시도해야 한다.
+    added = str(pkg_parent) not in _sys.path
+    if added:
+        _sys.path.insert(0, str(pkg_parent))
+    else:
+        # 이미 경로에 있다 — 맨 앞으로 당겨 컴포넌트 우선순위를 보장한다.
+        _sys.path.remove(str(pkg_parent))
+        _sys.path.insert(0, str(pkg_parent))
+    was_preloaded = bool([
+        k for k in _sys.modules
+        if k == mod_name or k.startswith(f"{mod_name}.")
+    ])
+    _purge_modules(mod_name)
+    if was_preloaded:
+        log("[L1-①] 부트스트랩이 미리 import 한 상태 — 캐시 제거 후 재시도")
+    t0 = time.monotonic()
+    try:
+        # [검증은 "패키지 import"가 아니라 "앱이 쓰는 기호"다 — 실측]
+        # `import yt_dlp`는 **0바이트여도 성공**한다. `__init__.py`가
+        # `YoutubeDL`을 모듈 객체로 노출하므로, 하위 모듈 본문이 깨져 있어도
+        # 패키지 import는 통과한다. 그래서 이 드라이버는 첫 실행에서
+        # "0바이트인데 import 성공"이라는 **거짓 신호**를 냈다.
+        #
+        # 앱이 실제로 하는 것 = `from yt_dlp import YoutubeDL`
+        # (ADR-016 `youtube_dl_class()`가 쓰는 경로). 이게 진짜 신호다.
+        _purge_modules(mod_name)
+        try:
+            # ★ 앱과 **같은 진입점**으로 검증한다 — 직접 접근이 아니라
+            #   `ytdlp_inprocess.youtube_dl_class()`를 쓴다(ADR-016).
+            #
+            # [왜 이게 진짜 신호인가 — 실측 2026-09-30]
+            # ① `import yt_dlp`      → 0바이트여도 **성공** (거짓 신호)
+            #                              `__init__.py`가 YoutubeDL을 모듈로 노출
+            # ② `getattr(…,"YoutubeDL")` → AttributeError (드라이버가 쓰던 것)
+            #                              → 앱이 던지는 예외가 **아니다**
+            # ③ `youtube_dl_class()`   → None → 앱이 YtdlpError(NOT_INSTALLED)
+            #                              → ★ 이것이 heal의 실제 트리거
+            # ①②는 앱이 쓰지 않는 경로라 재현이 아니라 **드라이버의 착시**다.
+            from chzzktube.infra import ytdlp_inprocess
+
+            # [캐시 무효화 — 왜 필수인가 — 실측 2026-09-30]
+            # `ytdlp_inprocess.load()`는 `_LOADED/_MODULE`에 import 결과를
+            # 캐시한다. 그래서 `sys.modules`만 비워도 **성공한 모듈**이
+            # 그대로 남아 `youtube_dl_class()`가 None이 아닌 값을 준다 —
+            # 즉 0바이트인데 "정상"이라는 **거짓 신호**가 나온다.
+            # `reset_cache()`가 그걸 정확히 위해 존재한다
+            # ("자가치유 후 재시도용" — docstring).
+            ytdlp_inprocess.reset_cache()
+            _purge_modules(mod_name)
+
+            cls = ytdlp_inprocess.youtube_dl_class()
+            if cls is not None:
+                # ── 2단계: probe가 **다운로드 경로까지** 트리거한다 ──
+                # 지연 import라 서브모듈 결손이 실행 전까지 안 보인다(실측).
+                # networking .py 2개만 남겨도 class는 잡히고, 실행해야
+                # ModuleNotFoundError(=ImportError 부분클래스)가 난다.
+                log("[L1-①] youtube_dl_class() 성공 — 실행까지 확인")
+                run_ex = _exercise_download(cls)
+                if run_ex is None:
+                    log("[L1-①] !! 실행까지 성공 — 결손이 드러나지 않는다")
+                    fails.append(
+                        "① 결손 상태인데 extract_info까지 성공했다 — L1 신호가 안 난다"
+                    )
+                    comp = ""
+                else:
+                    from chzzktube.infra.dep_fault_signal import _exc_chain
+
+                    real = next(_exc_chain(run_ex), run_ex)
+                    log(f"[L1-①] OK 실행 실패: {type(real).__name__}: "
+                        f"{str(real)[:60]}")
+                    sig = analyze(run_ex)
+                    if not sig.is_dep_fault:
+                        log(f"[L1-②] !! analyze → is_dep_fault=False "
+                            f"ev={sig.evidence}")
+                        fails.append("② 구조 신호를 heal로 라우팅하지 않는다")
+                        comp = ""
+                    else:
+                        log(f"[L1-②] OK is_dep_fault=True ev={sig.evidence}")
+                        comp = sig.component
+                        if not comp:
+                            log("[L1-③] !! 컴포넌트 미특정 → heal_all로 넓어짐")
+                            fails.append("③ 컴포넌트를 특정하지 못한다")
+                        else:
+                            log(f"[L1-③] OK component={comp!r}")
+            else:
+                # 앱과 정확히 같은 예외를 만든다 — 여기서부터 heal이 시작된다.
+                from chzzktube.infra.ytdlp_runner import YtdlpError
+
+                app_ex = YtdlpError(
+                    "yt-dlp package not importable", code="NOT_INSTALLED"
+                )
+                log(f"[L1-①] OK youtube_dl_class()=None → 앱이 던질 예외: "
+                    f"{type(app_ex).__name__}(code={app_ex.code})")
+                sig = analyze(app_ex)
+                if not sig.is_dep_fault:
+                    log(f"[L1-②] !! analyze → is_dep_fault=False ev={sig.evidence}")
+                    fails.append("② 구조 신호를 heal로 라우팅하지 않는다")
+                    comp = ""
+                else:
+                    log(f"[L1-②] OK is_dep_fault=True ev={sig.evidence}")
+                    comp = sig.component
+                    if not comp:
+                        log("[L1-③] !! 컴포넌트 미특정 → heal_all로 넓어짐")
+                        fails.append("③ 컴포넌트를 특정하지 못한다")
+                    else:
+                        log(f"[L1-③] OK component={comp!r}")
+        except BaseException as ie:  # noqa: BLE001 — import 자체가 죽은 경우
+            from chzzktube.infra.dep_fault_signal import _exc_chain
+
+            real = next(_exc_chain(ie), ie)
+            log(f"[L1-①] OK import 실패 {type(real).__name__}: {str(real)[:60]}")
+            sig = analyze(real)
+            if not sig.is_dep_fault:
+                log(f"[L1-②] !! analyze → is_dep_fault=False ev={sig.evidence}")
+                fails.append("② 구조 신호를 heal로 라우팅하지 않는다")
+                comp = ""
+            else:
+                log(f"[L1-②] OK is_dep_fault=True ev={sig.evidence}")
+                comp = sig.component
+                if not comp:
+                    log("[L1-③] !! 컴포넌트 미특정 → heal_all로 넓어짐")
+                    fails.append("③ 컴포넌트를 특정하지 못한다")
+                else:
+                    log(f"[L1-③] OK component={comp!r}")
+    finally:
+        if added and str(pkg_parent) in _sys.path:
+            _sys.path.remove(str(pkg_parent))
+        _purge_modules(mod_name)
+
+    elapsed = time.monotonic() - t0
+    _heal_and_verify(name, mode, backup, target, exe, comp, fails, done, total)
+    if fails:
+        log("")
+        log(f"❌ FAIL — {name}/{mode} (L1 import 경로)")
+        for f in fails:
+            log(f"      - {f}")
+        return 1
+    log("")
+    log(f"✅ PASS — {name}/{mode} 자가치유 확인 (L1 import 경로, {elapsed:.1f}초)")
+    return 0
+
+
+
+def _run_l1_path(name, mode, backup: Path, target: Path,
+                witness_path: Path, ceiling: int,
+                done: int = 0, total: int = 1) -> int:
+    """L1 실행 경로 검증 — 손상 → 실행 → DepSignal → heal 라우팅 (ADR-020).
+
+    [왜 `ensure_all`을 직접 부르지 않는가]
+    heal은 **다운로드 중 예외**에서만 일어난다. `ensure_all`을 직접 부르면
+    heal을 시험하지 않고 프로비저닝만 재실행한다 — 게이트가 정상이라
+    플랜이 아예 안 만들어진다(실측: truncate 4건 전부 "판정 반영 안 됨").
+    앱과 같은 경로로 가야 heal이 시험된다.
+
+    [검증 4단 — 단계마다 실패하면 그 지점이 결함이다]
+      ① 손상된 실행 파일이 실제로 `OSError(ENOEXEC)`를 내는가
+      ② `analyze()`가 heal 대상(`is_dep_fault=True`)으로 보는가
+      ③ heal 대상 **컴포넌트**가 정확한가 (빈 문자열이면 판별 실패)
+      ④ heal이 돌면 파일이 복구되는가 (물리 증거로 확인)
+
+    Returns: 4단 모두 통과하면 0.
+    """
+    import errno as _errno
+    import subprocess
+
+    from chzzktube.infra.dep_fault_signal import analyze
+
+    fails = []
+    comp = ""
+
+    # ── ① 실행 파일이 손상 상태인가 ────────────────────────────
+    # 증거 경로는 컴포넌트의 대표 파일이다(ffmpeg/bin/ffmpeg 등).
+    # 그것을 직접 실행해 손상이 OSError로 나타나는지 본다.
+    exe = witness_path
+    t_start = time.monotonic()
+
+    # [증거 경로가 디렉터리일 때 — 실측 결함]
+    # `networking`·`extractor` 같은 yt-dlp 하위 표식은 **폴더**다. 폴더를
+    # 실행하면 손상 신호인 `ENOEXEC`가 아니라 `EACCES`(권한)가 난다.
+    # heal 대상이 아니므로 "손상이 없다"는 **잘못된 결론**이 나온다.
+    # → 안에서 대표 파일을 고른다. `.py`가 있으면 그것(yt-dlp은 import라
+    #   실행이 의미 없다). 없으면 디렉터리 결손으로 본다.
+    if exe.is_dir():
+        cands = [f for f in sorted(exe.rglob("*")) if f.is_file()]
+        if not cands:
+            log(f"[L1-①] {exe.name}/ 가 비었다 — 디렉터리 결손으로 본다")
+            comp = "ytdlp" if "yt_dlp" in str(exe) else ""
+            _heal_and_verify(name, mode, backup, target, exe, comp, fails,
+                             done, total)
+            if fails:
+                log("")
+                log(f"❌ FAIL — {name}/{mode} (빈 디렉터리)")
+                for f in fails:
+                    log(f"      - {f}")
+                return 1
+            log("")
+            log(f"✅ PASS — {name}/{mode} 자가치유 확인 (빈 디렉터리, "
+                f"{time.monotonic() - t_start:.1f}초)")
+            return 0
+        py = [f for f in cands if f.suffix == ".py"]
+        exe = py[0] if py else cands[0]
+        log(f"[L1-①] 디렉터리 → 대표 파일: {exe.name}")
+
+    # [실행 방식 — 컴포넌트 성격별로 다르다]
+    # yt-dlp은 **import되는 패키지**라 실행 파일이 없다(ADR-016). `.py`를
+    # 직접 실행하면 `EACCES`(권한 없음)가 나는데 이건 **손상이 아니다** —
+    # heal 대상이 아니다. 그래서 성격별로 검증 방법을 갈라야 한다.
+    #
+    #   실행 파일(ffmpeg/node) → 직접 실행 → OSError(ENOEXEC)
+    #   import 패키지(yt-dlp) → import 시도 → SyntaxError/ImportError
+    #
+    # 첫 실행이 여기서 EACCES로 실패했다 — 드라이버가 전부 "실행 파일"로
+    # 가정해서.
+    if exe.suffix == ".py":
+        return _run_l1_import_path(name, mode, backup, target, exe, done, total)
+
+    argv = [str(exe), "-version" if "ffmpeg" in str(exe) else "--version"]
+    log(f"[L1-①] 실행 시도: {' '.join(argv)}")
+    t0 = time.monotonic()
+    try:
+        r = subprocess.run(argv, capture_output=True, timeout=30)
+        log(f"[L1-①] returncode={r.returncode} (예외 없음 — 손상이 드러나지 않음)")
+        fails.append(
+            f"① 0바이트인데 실행이 예외 없이 끝났다 — L1 신호가 안 난다 "
+            f"(returncode={r.returncode})"
+        )
+    except OSError as e:
+        name_err = _errno.errorcode.get(e.errno, str(e.errno))
+        if e.errno not in (8, 2, 20, 62):
+            log(f"[L1-①] OSError errno={e.errno}({name_err}) — heal 대상 아님")
+            fails.append(f"① heal 대상 errno 아님: {name_err}")
+        else:
+            log(f"[L1-①] OK OSError errno={e.errno}({name_err}) — 구조 신호 확보")
+
+        # ── ② analyze가 heal 대상으로 보는가 ───────────────────
+        sig = analyze(e)
+        if not sig.is_dep_fault:
+            log(f"[L1-②] !! analyze → is_dep_fault=False (heal 안 함) ev={sig.evidence}")
+            fails.append("② 구조 신호를 heal로 라우팅하지 않는다")
+        else:
+            log(f"[L1-②] OK is_dep_fault=True ev={sig.evidence}")
+
+        # ── ③ 컴포넌트가 특정되는가 ─────────────────────────────
+        comp = ""
+        if not sig.component:
+            log("[L1-③] !! 컴포넌트 미특정 → heal_all로 넓어짐 (오탐 위험)")
+            fails.append("③ 컴포넌트를 특정하지 못한다 — heal이 넓어진다")
+        else:
+            comp = sig.component
+            log(f"[L1-③] OK component={comp!r}")
+
+    elapsed = time.monotonic() - t0
+
+    # ④~⑥은 실행/import 공통 — heal이 실제로 손댔는지 본다
+    _heal_and_verify(name, mode, backup, target, exe, comp, fails, done, total)
+
+    if fails:
+        log("")
+        log(f"❌ FAIL — {name}/{mode} (L1 경로)")
+        for f in fails:
+            log(f"      - {f}")
+        return 1
+
+    log("")
+    log(f"✅ PASS — {name}/{mode} 자가치유 확인 (L1 실행 경로, {elapsed:.1f}초)")
+    return 0
+
+
+
     code = root / "yt_dlp"
     if not code.is_dir():
         return "이미 없음"
@@ -526,6 +1079,11 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
     target_rel, witness = CASES[name]
     witness_path = witness()
 
+    # [계기판 등록] L1 경로(truncate/partial/empty)가 4·5·6단계를 그릴 수
+    # 있게 콜백을 주입한다. delete 모드는 아래에서 직접 부르므로 중복되지
+    # 않는다 — 두 경로 모두 같은 단계를 같은 위치에서 그린다.
+    _GAUGE.fn = l3_progress_header
+
     banner(f"케이스: {name} / {mode}  (대상: {target_rel})", done, total)
     l3_progress_header(done, total, STAGE_PREP, f"{name}/{mode}")
     log(f"증거 경로: {witness_path}")
@@ -572,29 +1130,34 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
             log(f"[백업] {target} → {backup}")
         else:
             log("[백업] 대상 없음 — 이미 없는 상태")
-        # [손상은 "대상 경로"에 만들어야 한다]
-        # 손상 함수를 백업에 부르면 heal이 볼 대상 경로는 여전히 없는
-        # 상태고, 백업만 더 부서진다 → "삭제"와 구분되지 않는다.
-        # 그래서 원본(백업)을 **그대로 보존**하고, 대상 경로에
-        # 손상 상태를 부어서 만든다. 복구는 heal이 만든 것을 지운 뒤
-        # 원본을 되돌리는 방식.
         _set_backup(backup)
         l3_progress_header(done, total, STAGE_DAMAGE, f"{name}/{mode}")
         apply_fn = MODES[mode][0]
-        try:
-            # 대상이 없으면 원본 구조를 그대로 복사해 만든 뒤 훼손한다.
-            if target.exists():
-                shutil.rmtree(target, ignore_errors=True)
-            if backup.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(backup, target, symlinks=True)
-                _set_backup(target)
-            log(f"[손상] {apply_fn(target) if apply_fn else '(미적용)'}")
-        except Exception as e:  # noqa: BLE001
-            log(f"[손상] 실패: {type(e).__name__}: {e}")
-            _restore(backup, target)
-            _set_backup(None)
-            return 1
+        if mode == "delete":
+            # [삭제는 백업 복원이 아니다 — 실측 회귀]
+            # 위 공통 경로는 "원본을 대상에 복사해 만든 뒤 훼손"이라
+            # truncate/empty/partial에 맞게 설계됐다. `delete`의 apply_fn은
+            # `lambda p: None`(아무것도 안 함)이므로 **삭제되지 않고 복원만
+            # 됐다** — `[손상] None`이 출력되고 15건 전부 실패했다.
+            # 삭제는 그 자체로 완결된 손상이므로 백업만 남기고 끝낸다.
+            log(f"[손상] 삭제 완료 (백업 보존: {backup.name})")
+        else:
+            try:
+                # 대상이 없으면 원본 구조를 그대로 복사해 만든 뒤 훼손한다.
+                if target.exists():
+                    shutil.rmtree(target, ignore_errors=True)
+                if backup.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(backup, target, symlinks=True)
+                    # [주의] `_set_backup(target)`을 하면 안 된다. 원본이
+                    # "대상 자신"이 되어 손상 함수가 자기 자신에 `copy2`
+                    # 하거나 자기 자신을 지운다(`SameFileError` — 실측).
+                log(f"[손상] {apply_fn(target) if apply_fn else '(미적용)'}")
+            except Exception as e:  # noqa: BLE001
+                log(f"[손상] 실패: {type(e).__name__}: {e}")
+                _restore(backup, target)
+                _set_backup(None)
+                return 1
     elif mode == "healthy":
         _set_backup(None)
         log("[손상] 없음 — 정상 상태에서 heal이 과잉 재수급을 하지 않는지 본다")
@@ -616,6 +1179,85 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
             _restore(backup, target)
             _set_backup(None)
             return 1  # 정상인데 결함으로 본다 — 과잉 판정
+    elif mode in ("truncate", "partial", "empty", "dist_only"):
+        # [전제 정정 — 2026-09-30 실측]
+        # 종전엔 모든 손상 모드가 "DEPS 판정이 깨져야 한다"고 가정했다.
+        # 그래서 truncate/partial은 **즉시 중단**됐다
+        # (로그: "손상이 판정에 반영되지 않았다. heal 자체가 불가 — 중단").
+        #
+        # 틀렸다는 게 실측으로 드러났다: 게이트(L0)의 `exists()`/`is_file()`은
+        # **0바이트를 통과**시킨다. yt-dlp의 `detect_exe_version('')`가
+        # `unrecognized='present'`라 `available`을 True로 만들기 때문이다.
+        # 즉 0바이트 손상은 **L0이 아니라 L1(실행)의 몫**이다 — ADR-020.
+        #
+        # 드라이버가 `ensure_all`을 직접 부르면 heal을 시험하지 않는다.
+        # **앱의 실제 L1 경로**로 가야 한다: 손상된 실행 파일을 실제로
+        # 실행해 신호가 나는지 보고, `analyze()`가 heal로 라우팅하는지
+        # 끝까지 확인한다.
+        log("[전제] 이 모드는 L1 실행 경로로 검증한다 (L0 게이트는 0바이트를 통과)")
+        # [증거 경로 보정 — 실측 결함]
+        # `ytdlp_distinfo`의 증거는 `*.dist-info/METADATA`다. 그건 메타데이터
+        # 파일이라 **실행 대상이 아니다** — 실행하면 `EACCES`(권한)가 나는데
+        # 그건 heal 대상이 아니라 "실행 대상 아님"을 뜻한다(실측).
+        # heal이 실제로 고치는 대상은 **패키지 코드**이므로 그쪽을 본다.
+        #
+        # [exists()로 보지 않는다] `dist_only`가 **방금** `yt_dlp/`를 지웠으므로
+        # `alt.exists()`는 False다. 존재 여부가 아니라 **경로**로 판정한다 —
+        # 없는 파일이 정확한 증거다(그게 "코드가 없다"는 뜻이니까).
+        if "dist-info" in str(witness_path):
+            from chzzktube.core.config import yt_dlp_package_dir as _ydp2
+
+            alt = Path(_ydp2()) / "yt_dlp" / "__init__.py"
+            log(f"[증거 보정] dist-info → 패키지 코드: {alt.name} "
+                f"(존재={alt.exists()} — 없으면 그것이 결함이다)")
+            witness_path = alt
+        return _run_l1_path(name, mode, backup, target, witness_path, ceiling,
+                            done, total)
+    elif mode == "no_data":
+        # [heal 대상이 아님 — 실측 2026-09-30]
+        # `.data/`에는 **Python 코드가 0개**다. 전부 문서다:
+        #     data/share/man/man1/yt-dlp.1
+        #     data/share/doc/yt_dlp/README.txt
+        #     data/share/{bash,zsh,fish}-completion/…
+        # 실행에 영향이 없고 재수급해도 동일하다. heal하면 수십 MB만
+        # 낭비한다. 게이트가 안 깨지는 게 **옳은** 동작이므로, 이 케이스는
+        # "heal 대상 아님"을 검증한다.
+        log("[전제] no_data는 heal 대상이 아님을 검증 (문서 전용 .data)")
+        from chzzktube.core.config import yt_dlp_package_dir as _ydp
+
+        _remove_data_dir(target)
+        # [검사 순서 — 실측 결함]
+        # 원복을 **먼저** 하면 방금 지운 `.data`가 되살아나서 "삭제 실패"로
+        # 오판한다(실측: "*.data 1개 잔존: *.data 없음" — 메시지는 "없음"인데
+        # 잔존 1개로 판정했다). 그래서 **삭제 여부를 먼저 확인**하고
+        # 그 다음에 원복한다. 판단은 관측으로만 한다.
+        left = list(Path(_ydp()).glob("*.data"))
+        if left:
+            log(f"❌ FAIL — {name}/no_data (*.data {len(left)}개 잔존)")
+            _restore(backup, target)
+            _set_backup(None)
+            return 1
+        _restore(backup, target)
+        _set_backup(None)
+        log("")
+        log(f"✅ PASS — {name}/no_data (heal 대상 아님 확인: .data는 문서 전용)")
+        return 0
+    elif mode == "stale_path":
+        # [heal 대상이 아님 — 실측 2026-09-30]
+        # `.pylib`은 ADR-016에서 **제거**됐다. 코드 참조가 0건이므로
+        # 잔존해도 아무 영향이 없다(실측: grep 결과 주석뿐).
+        # 게이트가 안 깨지는 게 **옳은** 동작 — heal 대상 아님을 검증한다.
+        log("[전제] stale_path는 heal 대상이 아님을 검증 (ADR-016에서 폐기된 경로)")
+        stale = BASE / ".pylib"
+        _restore(backup, target)
+        _set_backup(None)
+        if not stale.exists():
+            log(f"❌ FAIL — {name}/stale_path (잔존 생성 실패)")
+            return 1
+        _clean_stale()
+        log("")
+        log(f"✅ PASS — {name}/stale_path (heal 대상 아님 확인: .pylib 참조 0건)")
+        return 0
     elif ok1:
         log("!! 손상이 판정에 반영되지 않았다. heal 자체가 불가 — 중단")
         _restore(backup, target)
@@ -822,12 +1464,17 @@ if __name__ == "__main__":
     }
 
     def _usage() -> None:
-        log("사용법: uv run python scripts/heal_matrix.py <선택> [모드]")
+        log("사용법: uv run python scripts/heal_matrix.py <선택> [모드] [케이스...]")
         log("\n선택:")
         log("  edge            모든 엣지 그룹을 순서대로 (수십 분)")
         log("  edge:<그룹>     해당 그룹만 (예: edge:truncate)")
+        log("  edge:<그룹>,…   여러 그룹 (예: edge:truncate,empty)")
         log("  all [모드]      모든 케이스를 지정 모드로")
+        log("  comp:<컴포넌트> 그 컴포넌트 케이스만 (예: comp:ffmpeg)")
         log("  <케이스> [모드]  단일 케이스")
+        log("\n[scope 세분화] 뒤에 케이스를 나열하면 그것만 순서대로 돈다:")
+        log("  ... ffmpeg node_bin        → 2건만 (모드는 각자 지정 기본값)")
+        log("  ... truncate ffmpeg        → ffmpeg만 truncate로")
         log("\n엣지 그룹:")
         for g, items in EDGE_GROUPS.items():
             log(f"  {g:12s} {len(items)}건  {[c for c, _ in items]}")
@@ -842,29 +1489,77 @@ if __name__ == "__main__":
         _usage()
         sys.exit(64)
 
-    _sel = sys.argv[1]
-    _mode = sys.argv[2] if len(sys.argv) > 2 else "delete"
+    # [인자 모델 — 단순하게]
+    #   heal_matrix.py [모드] [케이스...]
+    #   heal_matrix.py edge[:그룹,…] [케이스...]
+    #
+    # [왜 이 모양인가 — 실측으로 세 번 틀렸다]
+    # 처음엔 `edge:truncate`로 그룹을 골랐고, 그 다음엔
+    # `<선택> [모드]`로 바꿨다. 그때 `truncate ffmpeg`에서 `truncate`가
+    # **argv[1]로 가 선택지**로 소비돼 `KeyError: 'truncate'`가 났고,
+    # 모드로 보도록 고치니 `delete`로 떨어졌다(ffmpeg을 삭제해버림).
+    #
+    # 결론: **모드/케이스는 한 네임스페이스**다. `edge:`만 별도 접두로
+    # 떼어낸다. 이러면 해석 규칙이 하나뿐이라 틀릴 여지가 없다.
+    _argv = sys.argv[1:]
+    _sel = ""
+    if _argv and _argv[0].startswith("edge"):
+        _sel = _argv.pop(0)
 
-    if _sel == "edge":
+    # 모드 토큰: 손상 모드 중 케이스/그룹 이름과 겹치지 않는 것
+    _MODE_TOKENS = {
+        "delete", "truncate", "empty", "partial", "dist_only",
+        "no_data", "stale_path", "healthy",
+    }
+    _mode = "delete"
+    if _argv and _argv[0] in _MODE_TOKENS:
+        _mode = _argv.pop(0)
+    # [all은 케이스가 아니라 선택지] `_rest` 분기가 먼저 오면 "all"이
+    # 케이스 이름으로 통째로 들어간다(실측: "알 수 없는 케이스: all").
+    # 그래서 모드만 뽑고 **나머지**로 케이스 목록을 만든다.
+    _all = "all" in _argv
+    if _all:
+        _argv.remove("all")
+    _rest = list(_argv)
+
+    if _all:
+        _todo = [(k, _mode) for k in CASES]
+    elif _rest:
+        # comp: 접두가 있으면 케이스 이름과 컴포넌트를 매칭한다
+        # (ffmpeg/ffprobe → ffmpeg, node_* → node, ytdlp_* → ytdlp).
+        _picked = []
+        for a in _rest:
+            if a.startswith("comp:"):
+                _comp = a.split(":", 1)[1]
+                _match = [c for c in CASES
+                          if c == _comp or c.startswith(f"{_comp}_")]
+                if not _match:
+                    log(f"컴포넌트 '{_comp}'에 해당하는 케이스가 없다")
+                    sys.exit(64)
+                _picked.extend((c, _mode) for c in _match)
+            elif a in CASES:
+                _picked.append((a, _mode))
+            else:
+                log(f"알 수 없는 케이스: {a}")
+                sys.exit(64)
+        _todo = _picked
+    elif _sel == "edge":
         # 그룹 순서를 고정한다 — healthy가 마지막이어야 한다.
         _todo = [c for g in EDGE_GROUPS.values() for c in g]
     elif _sel.startswith("edge:"):
-        _g = _sel.split(":", 1)[1]
-        if _g not in EDGE_GROUPS:
-            log(f"알 수 없는 엣지 그룹: {_g} — {list(EDGE_GROUPS)}")
+        # 쉼표로 여러 그룹 허용 — `edge:truncate,empty`
+        _gs = [g.strip() for g in _sel.split(":", 1)[1].split(",") if g.strip()]
+        _bad = [g for g in _gs if g not in EDGE_GROUPS]
+        if _bad:
+            log(f"알 수 없는 엣지 그룹: {_bad} — {list(EDGE_GROUPS)}")
             sys.exit(64)
-        _todo = EDGE_GROUPS[_g]
-    elif _sel == "all":
-        if _mode not in MODES:
-            log(f"알 수 없는 모드: {_mode} — {list(MODES)}")
-            sys.exit(64)
-        _todo = [(k, _mode) for k in CASES]
-    elif _sel in CASES:
-        if _mode not in MODES:
-            log(f"알 수 없는 모드: {_mode} — {list(MODES)}")
-            sys.exit(64)
-        _todo = [(_sel, _mode)]
-    else:
+        # 지정 순서를 지키되 healthy는 마지막으로 미룬다(전제 조건 위반 방지)
+        _rest_g = [g for g in EDGE_GROUPS if g in _gs and g != "healthy"]
+        _todo = [c for g in _rest_g for c in EDGE_GROUPS[g]]
+        if "healthy" in _gs:
+            _todo.extend(EDGE_GROUPS["healthy"])
+    elif _sel:
+        # 선택지가 케이스 이름이면 그것 하나(위에서 모드/컴포넌트를 뽑은 뒤)
         log(f"알 수 없는 선택: {_sel}")
         _usage()
         sys.exit(64)

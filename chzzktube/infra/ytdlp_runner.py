@@ -80,8 +80,20 @@ class YtdlpError(RuntimeError):
 
     @property
     def is_dep_fault(self) -> bool:
-        """의존성 결함인가 — 문자열 미사용. heal 트리거의 유일한 기준."""
-        return bool(self.dep_fault and self.dep_fault.is_dep_fault)
+        """의존성 결함인가 — heal 트리거의 유일한 기준.
+
+        [실측으로 찾은 갭 — 2026-09-30]
+        `_run_inprocess`는 `youtube_dl_class()`가 None이면 `_wrap_exception`을
+        **거치지 않고** `YtdlpError(code="NOT_INSTALLED")`를 직접 던진다.
+        그래서 `dep_fault`가 비어 있어도 이 예외는 **의존성 결함**이다.
+        0바이트 yt-dlp 서브모듈에서 heal이 안 돌던 이유가 이것이었다.
+
+        판정은 **코드 필드**로 한다 — 문자열이 아니라 ADR-013의 코드 계약.
+        """
+        if self.dep_fault is not None:
+            return self.dep_fault.is_dep_fault
+        # `_wrap_exception`을 지나지 않은 경로 — 코드가 유일한 근거다.
+        return self.code == "NOT_INSTALLED"
 
 
 # stderr → ErrorCode. **패턴이 아니라 코드**로 정규화한다.

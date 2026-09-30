@@ -817,25 +817,71 @@ class TestStagedMessageIsPlain:
 
         이 줄이 POT 준비 상태를 말하는 **유일한 신호**다. 조건부로 사라지면
         화면만 보고는 "준비됐는지, 조용히 실패했는지" 구별할 수 없다.
+
+        [판정 대상을 좁혔다 — 2026-09-30]
+        종전엔 `staged_msg` 앞뒤 창(±3줄)에 `if`/`else`가 **하나라도** 있으면
+        실패했다. 그래서 `if err is None and built_server_js():` 같은
+        **성공/실패 분기**를 잘못 "표시 조건"으로 읽어 실패했다.
+        실제로 staged는 실패 경로(else) 안이 아니라 **성공 경로**에서 나온다 —
+        실패할 때 staged를 낸다면 그것이 진짜 결함이다. `pot_manager.py:279`
+        ```
+            if err is None and built_server_js():
+                ...
+                staged_msg = "server staged — lazy standby"
+                self._note(staged_msg, is_status=False, force_tui=True)
+            else:
+                ... (에러 표준 헬퍼)
+        ```
+        금지할 것은 **표시 대상 조건**(`had_build = self._phase_start_time > 0`
+        처럼 "이번에 빌드했나")이지 성공/실패 분기가 아니다.
         """
         from chzzktube.control import pot_manager
 
         src = inspect.getsource(pot_manager)
-        # staged_msg 를 조건부로 내보내지 않는지: self._note 호출이
-        # if/else 안에서 분기되지 않는다.
         idx = src.find('staged_msg = "server staged — lazy standby"')
         assert idx != -1, "staged_msg 리터럴이 없다"
         tail = src[idx: idx + 400]
         assert "self._note(staged_msg" in tail, "staged_msg를 TUI에 내보내는 호출이 없다"
-        # 분기 안에 있지 않아야 한다
+
+        # [창을 넓힌 이유] 주석이 30줄이라 좁은 창으로는 코드가 잘려나간다.
+        # 실제 결함 주입으로 확인했다 — `had_build`를 staged **직후**에 넣어도
+        # 앞쪽 창만 보면 통과해 버린다(테스트가 결함을 놓쳤다).
+        # 판정 대상은 staged **앞뒤** 코드 전체다.
+        region = src[max(0, idx - 1500): idx + 400]
+        code_region = "\n".join(
+            ln for ln in region.splitlines() if not ln.lstrip().startswith("#")
+        )
+        for banned in (
+            "had_build",
+            "if self._phase_start_time > 0",
+        ):
+            assert banned not in code_region, (
+                f"표시 대상 조건({banned!r})이 staged 주변에 남아 있다 — "
+                "재사용 경로에서 조용히 사라진다"
+            )
+
+        # [elif 금지] staged 바로 앞줄이 `elif`면 조건 분기 안이다.
+        # `else`/`if`는 허용한다 — 성공/실패 분기는 staged를 **반드시 포함**하며,
+        # 그 안에 들어 있다는 사실이 "실패할 때는 안 나온다"를 보장한다.
+        lines = src.splitlines()
         line_no = src[:idx].count("\n")
-        for ln in src.splitlines()[line_no - 3: line_no + 6]:
-            stripped = ln.strip()
-            if stripped.startswith(("if ", "else", "elif ")):
-                pytest.fail(
-                    f"staged 출력이 조건부다: {stripped} — 준비 상태 신호가 "
-                    "사라지면 조용한 실패를 구별할 수 없다"
-                )
+        prev = lines[line_no - 1].strip() if line_no >= 1 else ""
+        assert not prev.startswith("elif"), (
+            f"staged가 elif 분기 안에 있다: {prev!r}"
+        )
+        # staged는 `if err is None and built_server_js():` 쪽에 있어야 한다 —
+        # 실패 경로(else)에 있으면 "실패해도 준비됐다"고 말하는 셈이다.
+        # [창을 넓힌 이유] 주석이 30줄이라 12줄 창으로는 그 조건까지 안 닿는다.
+        guard = "\n".join(lines[max(0, line_no - 40): line_no])
+        assert "built_server_js()" in guard, (
+            "staged가 성공 조건(if err is None and built_server_js())과 무관하다 — "
+            "준비 신호와 준비 판정이 어긋난다"
+        )
+        # 그리고 그 조건은 **if**여야 한다(else면 실패 경로다).
+        assert "if err is None and built_server_js():" in guard, (
+            "staged의 감싸는 조건이 'if err is None and built_server_js():'이 아니다 — "
+            "실패 경로에서 준비 신호를 낼 수 있다"
+        )
 
 
 class TestPreP316Migration:
