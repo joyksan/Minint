@@ -16,7 +16,9 @@ _PROGRESS_RE = re.compile(r"^\s*\[download\].*?(\d+(?:\.\d+)?)%(?:\s|$)")
 # [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
 # 종료 라인을 진행으로 오인하면 ① 완료 순간 F12에서 사라지고
 # ② TUI 게이지가 100%로 굳어버린다(사용자 지적 3: FAIL인데 100% 바가 나감).
-_DONE_RE = re.compile(r"^\s*\[download\]\s+100(?:\.0)?%\s+of\s+")
+# [Bug 2 수리] HLS 프래그먼트 진행(100.0% of ~ ... (frag N/M))은 완료가 아니다.
+# 'frag' 패턴이 있는 라인은 제외하기 위해 negative lookahead 사용.
+_DONE_RE = re.compile(r"^\s*\[download\]\s+100(?:\.0)?%\s+of\s+(?!.*\(frag\s)")
 _MERGE_TEXT = "Merging formats into"
 _ALREADY_DOWNLOADED = "has already been downloaded"
 

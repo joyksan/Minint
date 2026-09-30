@@ -1,7 +1,7 @@
 # ADR-013: 다운로드 판정은 코드로 한다 (문자열 판정식 제거)
 
 ## Status
-Accepted (기반만 착수 — ErrorCode 배선은 후속)
+Accepted (✅ 완료 — ErrorCode 배선 완료, 2026-09-30)
 
 ## Date
 2026-09-30
@@ -79,9 +79,18 @@ LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지
    찾았으면 표준화 전 원문을 그대로 보존한다.** 정규화는 표현의 일관성을 위한
    것이지 은폐가 아니다.
 
-4. **(후속) 판정은 코드로 한다.** `failed_targets`가 `(url, str)` 대신
+4. **판정은 코드로 한다.** `failed_targets`가 `(url, str)` 대신
    `(url, AnalysisError)`를 들고, `finalizer`는 `reason`을 파싱하지 않고
    `.code`로만 분기한다. `log_error.ErrorCode`가 SSOT다.
+
+## Implementation (✅ 완료, 2026-09-30)
+
+- **`log_emitter.py` P3-17**: `emit_error_standard`가 비표준 action을 `detail`에 보존
+- **`pipeline/target_downloader/utils.py`**: `_emit_error_log`가 `log_error.classify()`로 1회 분류해 `AnalysisError(code, detail)` 저장
+- **`pipeline/finalizer.py`**: 문자열 파싱(8개 키워드) 제거 → `err.code` / `err.summary()`로 TUI 포맷 결정
+- **`workers/downloader.py`**: 직접 `failed_targets.append` → `_emit_error_log`로 통합
+- **테스트**: `test_dl_errorcode_wiring.py` (10개), `test_error_detail_preservation.py` (4개) 추가
+- **기존 계약 테스트 업데이트**: `test_v38_contracts.py::TestFailSingleEmission`
 
 ## Alternatives Considered
 
@@ -104,14 +113,15 @@ LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지
 - 표기가 바뀌어도 판정이 안 깨진다(코드 기반).
 - LOGGING_POLICY §47이 실제로 지켜진다.
 
-**아직 남은 것 (이번 ADR로 해결 안 됨)**
-- **버그 1의 진짜 근본은 여전히 미확정.** `_needs_pot_promotion`이
-  `height=None` 포맷에서 TypeError를 던지는 것은 재현했다. 그런데
-  `_start_download`가 `v_spec=None`을 넘겨 `requested=0` → 조기 반환이라
-  raise가 안 되는 **모순**이 있다. 원문 보존 덕분에 이제 실기동 재현으로
-  확인할 수 있다.
-- `finalizer`의 문자열 판정식 8개가 아직 남아 있다(ErrorCode 배선 대기).
-- 분류 로직 3곳 분산이 아직 해소되지 않았다.
+**완료된 작업 (이번 세션)**
+- **버그 2: `_DONE_RE` HLS 100.0% 과잉 판정** — `100.0% of ~ 1.91GiB (frag 1157/1158)`이 완료로 오인돼 F12 누수
+  - **수정**: `yt_logger_bridge.py` `_DONE_RE`에 negative lookahead `(?!.*\(frag\s)` 추가
+  - **테스트**: `test_bug2_done_re_hls.py` (7개) 추가
+
+**다음 작업 (별도 ADR/작업으로 진행)**
+- **버그 3: 분석 14초 타임아웃** — 분석이 14초 걸리는 원인 파악
+- **버그 4: 분석 중 Start 큐잉 → 잔존 진행 라인 마감** — 분석 중 Enter 시 `start queued` + 이전 진행 라인 부활
+- **버그 5: 게이지 미표시** — 1단계 코드는 `component_id` 없이 TUI append (2단계로 해결 가능성)
 
 ## 부수 결정: 컨테이너는 코덱이 정한다 (P3-17)
 
