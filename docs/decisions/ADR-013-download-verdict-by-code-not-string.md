@@ -118,8 +118,14 @@ LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지
   - **수정**: `yt_logger_bridge.py` `_DONE_RE`에 negative lookahead `(?!.*\(frag\s)` 추가
   - **테스트**: `test_bug2_done_re_hls.py` (7개) 추가
 
+**조사 완료 (코드 버그 아님 — 플랫폼 제약)**
+- **버그 3: 분석 14초** — macOS에서 ad-hoc 서명된 yt-dlp 바이너리 실행 시 PlugInKit 로드 지연으로 매 실행마다 ~11.5초 소요
+  - **원인**: `codesign --sign -`로 ad-hoc 서명된 바이너리는 macOS가 매 subprocess 실행마다 PlugInKit 검증을 수행
+  - **정상 범위**: yt-dlp_runner.py 주석에 문서화됨 ("이 기계에서 yt-dlp --version 하나만 11.5초 걸린다")
+  - **해결 요건**: 정식 Apple Developer 인증서로 서명 필요 (유료 계정 필요, 현재 환경 불가)
+  - **완화 방안**: 문서화된 제약사항으로 수용, 향후 인증서 확보 시 서명 자동화 추가
+
 **다음 작업 (별도 ADR/작업으로 진행)**
-- **버그 3: 분석 14초 타임아웃** — 분석이 14초 걸리는 원인 파악
 - **버그 4: 분석 중 Start 큐잉 → 잔존 진행 라인 마감** — 분석 중 Enter 시 `start queued` + 이전 진행 라인 부활
 - **버그 5: 게이지 미표시** — 1단계 코드는 `component_id` 없이 TUI append (2단계로 해결 가능성)
 
