@@ -231,20 +231,100 @@ _heal_dependency(ex)
 
 ---
 
-## 배선 다이어그램
+## 배선 다이어그램 (실측 확정 — 2026-09-30)
 
 ```
-[probe — 신호만]                    [오케스트레이터 — 판단]
-node 실행  ──┐                      ┌─ analyze(ex)
-  OSError(8)─┤                      │    ├ errno ∈ _EXEC_BROKEN → 확정
-npm/tsc   ──┤                      │    ├ filename → 컴포넌트 판별
-  OSError(8)─┼─────────────────────→│    └ 아니면 ffmpeg_probe()
-yt-dlp    ──┤                      │
-  OSError(8)─┘                      └─ is_dep_fault?
-                                     ├ False → 일반 로그/에러 페이지
-                                     └ True  → _provision_sync → heal
-                                                → 재시도 1회
+[probe — 신호만]                     [오케스트레이터 — 판단]
+node 실행 ───┐                      ┌─ analyze(ex)
+  OSError(8) ┤                      │    ├ errno ∈ _EXEC_BROKEN → 확정
+npm/tsc ─────┤                      │    ├ filename → 컴포넌트 판별
+  OSError(8) ┼─────────────────────→│    └ 아니면 ffmpeg_probe()
+yt-dlp 실행 ┤                      │
+  OSError(8) ┤                      └─ is_dep_fault?
+youtube_dl_ ┤                            ├ False → 일반 로그/에러 페이지
+  class()=None                            └ True  → _provision_sync → heal
+   →YtdlpError                               → 재시도 1회
+     (NOT_INSTALLED)
+extract_info() ┤
+  ImportError ┤
+  RecursionError ┘
 ```
+
+**probe는 세 단계를 거친다** (사용자 지시: "probe가 다운로드 경로까지
+트리거하면"). `youtube_dl_class()`만으로는 **지연 import**된 서브모듈
+결손이 안 보인다 — 실측: yt-dlp 핵심 파일 17개를 지워도 클래스가 잡히고,
+`extract_info()`까지 가야 순환 import로 `RecursionError`가 났다.
+
+---
+
+## 실측으로 확정한 확정 신호 (매트릭스 29/29)
+
+매트릭스를 실제로 돌려 확인했다(`scripts/heal_matrix.py`).
+아래는 **자연 발생**한 신호다 — 시뮬레이션이 아니다.
+
+| 손상 | 의존성이 낸 신호 | heal | 검증 |
+|---|---|---|---|
+| ffmpeg 0바이트 | `OSError(8)` | `ffmpeg` | 443,008B 복구 |
+| ffprobe 0바이트 | `OSError(8)` | `ffmpeg` | 253,472B 복구 |
+| node 0바이트 | `OSError(8)` | `node` | 112,925,600B 복구 |
+| yt-dlp 서브모듈 결손 | `YtdlpError(NOT_INSTALLED)` | `ytdlp` | 219,166B 복구 |
+| yt-dlp 핵심 파일 결손 | `RecursionError` | `ytdlp` | — |
+| 디렉터리 결손 | `ModuleNotFoundError`(=ImportError) | `ytdlp` | — |
+
+### 추가된 확정 신호 2종
+
+**`YtdlpError(code="NOT_INSTALLED")`** — 실측으로 찾은 갭.
+`youtube_dl_class()`가 None이면 앱이 이 예외를 던지는데
+`_wrap_exception`을 **거치지 않아** `analyze()`에 신호가 닿지 않았다
+→ heal이 아예 안 돌았다. 코드 필드로 판정한다(문자열 아님 — ADR-013 계약).
+
+**`RecursionError`** — 순환 import는 결손의 **유일한** 신호다.
+정상 상태에서 같은 호출이 성공하므로(실측), 이 예외가 나면 결함이 있다는
+사실이 보장된다. Python 런타임의 **표준 예외**라 구조 신호에 속하며
+`ImportError`와 같은 계층이다.
+
+---
+
+## heal 대상이 **아닌** 것을 확인한 것 (오탐 방지)
+
+| 케이스 | 관측 | 결론 |
+|---|---|---|
+| `.data` 부재 | **Python 코드 0개** (man/doc/셸완성만) | heal 무의미 |
+| `.pylib` 잔존 | ADR-016에서 폐기, **코드 참조 0건** | heal 무의미 |
+
+둘 다 게이트가 안 깨지는 게 **옳은** 동작이다. heal하면 수십 MB만 낭비한다.
+
+---
+
+## 결정 6: heal 6단계는 `code`로 구조화한다 (ADR-020)
+
+6개 빌드 단계가 원인을 `error: str`로만 실었다:
+`"tsc failed (exit code 3)"`. heal이 필요한지 판단하려면 이 문자열을
+**파싱해야 하는데**, 그것이 곧 오탐이다 — ADR-013/018/019가 금지한
+"표기가 판정식이 되는" 구조와 같다.
+
+→ `Result`에 `code`(기계 판정용)와 `cause`(원본 예외)를 넣고,
+`error`는 **표시 전용**으로 남긴다. `healable` 프로퍼티가 판정한다.
+
+| code | heal | 이유 |
+|---|---|---|
+| `NODE_MISSING` / `NPM_MISSING` / `SOURCE_MISSING` | ✅ | 재수급하면 해결 |
+| `ARTIFACT_MISSING` / `EXEC_BROKEN` | ✅ | 빌드 미완·실행 파일 파괴 |
+| **`TSC_FAILED`** | ❌ | **소스 결함** — heal해도 동일 실패 |
+| `NPM_FAILED` | ❌ | 환경(네트워크/레지스트리) |
+| `TIMEOUT` | ❌ | 무응답 |
+| 미등록 코드 | ❌ | 보수적으로 heal 안 함 |
+
+**판정이 문자열과 무관함을 검증했다** — `error`가 같은 두 `Result`가
+`code`만으로 갈린다:
+```
+code=NODE_MISSING → healable=True
+code=TSC_FAILED   → healable=False     ← error 문자열은 동일
+```
+
+부수 수리: `_ensure_source_fetched()`가 `None`만 돌려줘 실패를 알리지
+못했고, 그 결과 **npm이 빈 디렉터리에서** 돌았다. `_ok` 버전이
+성공 여부를 돌려주고, `SOURCE_MISSING`으로 heal 대상이 됐다.
 
 ---
 
@@ -259,6 +339,8 @@ yt-dlp    ──┤                      │
 | bgutil `plugin/` 등 미사용 파일 존재 | 앱이 안 씀 (171M 중 36K) | heal 무관 |
 | heal 중 스레드 블로킹 | 동기 위임이 의도된 구조 | heal이 비동기면 revisit |
 | `node` 바이너리 삭제 | `_deploy_root`가 가장 가까운 조상을 루트로 | L0 공백 — 별건 |
+| heal 6단계가 `Result.error` 문자열 | **해결 (v3.13.3)** | `code`/`cause` 구조화 + `healable` 프로퍼티 |
+| heal 중 스레드 블로킹 | 동기 위임이 의도된 구조 | heal이 비동기면 revisit |
 
 **probe로 대체 불가능한 것**: `component_intact`의 존재·구성원 판정.
 `ffprobe`가 없어도 ffmpeg은 실행되고 서버는 뜬다. 둘은 다른 차원의 사실이다.
@@ -269,13 +351,20 @@ yt-dlp    ──┤                      │
 
 ## 검증
 
-| 테스트 | 내용 | 결과 |
+| 대상 | 내용 | 결과 |
 |---|---|---|
-| `test_dep_fault_signal` 25건 | errno 4종 확정 / ENOSPC·EACCES 제외 / 사슬 / probe 생략 / filename 판별 5종 | ✅ |
+| `test_dep_fault_signal` 25건 | errno 4종 확정 / ENOSPC·EACCES 제외 / 사슬 / probe 생략 / filename 판별 5종 / RecursionError | ✅ |
 | `test_heal_wiring` 13건 | 트리거 / heal 실패 무재시도 / 1회 상한 / 오탐 4종 / 이벤트 필드 보존 | ✅ |
 | `verify_rethrow` 5건 | 트리거 전파 / analyze 연결 / L0 계약 / 캐시 무오염 / 스폰 E2E | ✅ |
-| `probe_partial_damage` 9건 | node·bgutil 부분 손상 탐지 (1건 미탐지 — L0 공백) | ⚠️ |
-| 전체 | — | 935 passed, 1 failed (기존, baseline 재현) |
+| `verify_not_installed` 6건 | `NOT_INSTALLED`만 heal / 나머지 5코드는 비의존성 | ✅ |
+| **`heal_matrix` delete 15건** | 전 컴포넌트 삭제 → heal → 복구 | ✅ **15/15** |
+| **`heal_matrix` edge 14건** | truncate 4 · empty 2 · partial 1 · dist_only 2 · no_data 1 · stale_path 1 · healthy 3 | ✅ **14/14** |
+| 전체 테스트 | — | ✅ **936 passed, 0 failed** |
+
+**PASS의 자기합리성**: heal이 실제로 손댔는지는 heal **전/후**의
+`mtime_ns`·`size`로 확인한다. 첫 실행은 **거짓 PASS**였다 — heal이
+0.0초·무변경인데 드라이버가 마지막에 자기가 백업으로 원복해 통과시켰다.
+원복은 heal이 실패했을 때만 수행한다(성공하면 0바이트를 되살린다).
 
 ---
 

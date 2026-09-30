@@ -12449,7 +12449,30 @@ class Result:
     success: bool
     value: object | None = None
     error: str | None = None
+    code: str = ""                       # ★ 기계 판정용 (ADR-020)
+    cause: BaseException | None = None    # ★ 원본 예외 (ADR-020)
 
+    @property
+    def healable(self) -> bool:
+        """재수급으로 고칠 수 있는 실패인가 — 문자열 미사용.
+
+        heal이 **해서는 안 되는** 경우가 코드에 명시돼 있다: `TSC_FAILED`는
+        소스 결함이라 heal해도 동일하게 실패한다. 오탐은 수십 MB 재수급을
+        강요하는 비용이므로 보수적으로 판정한다.
+        """
+        return self.code in _HEALABLE_CODES
+
+
+# [ADR-020] heal이 **유효한** 실패 코드만 — 나머지는 heal하면 안 된다.
+#   NODE_MISSING / NPM_MISSING / SOURCE_MISSING : 재수급하면 해결된다
+#   ARTIFACT_MISSING                           : 빌드가 안 됐다 → 재수급
+#   EXEC_BROKEN                                : 실행 파일 파괴 → 재수급
+# 제외: TSC_FAILED(소스 결함) / NPM_FAILED(환경) / TIMEOUT(무응답)
+# 오탐 비용이 크므로 보수적으로 판정한다 — heal은 수십 MB 재수급이다.
+_HEALABLE_CODES = frozenset({
+    "NODE_MISSING", "NPM_MISSING", "SOURCE_MISSING",
+    "ARTIFACT_MISSING", "EXEC_BROKEN",
+})
 
 _TAG_ZIP = (
     "https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{ver}.zip"
@@ -13299,11 +13322,13 @@ def _ensure_node_runtime(log) -> Result:
     """Node.js 런타임 가용성 확인."""
     from chzzktube.infra.node_provider import ensure_node_runtime, node_exe
     if not ensure_node_runtime(log):
-        return Result(success=False, error=f"Node.js runtime unavailable (>= {NODE_MIN_MAJOR} required)")
+        return Result(success=False, code="NODE_MISSING",
+                      error=f"Node.js runtime unavailable (>= {NODE_MIN_MAJOR} required)")
     curr_node = node_exe()
     if not curr_node:
-        return Result(success=False, error="Node.js executable not found")
-    return Result(success=True, value=curr_node)
+        return Result(success=False, code="NODE_MISSING",
+                      error="Node.js executable not found")
+    return Result(success=True, value=curr_node, code="OK")
 
 
 def _resolve_npm_command(curr_node) -> Result:
@@ -13321,12 +13346,13 @@ def _resolve_npm_command(curr_node) -> Result:
         if npm_cli:
             break
     if npm_cli:
-        return Result(success=True, value=[curr_node, npm_cli])
+        return Result(success=True, value=[curr_node, npm_cli], code="OK")
     from chzzktube.infra.node_provider import npm_exe
     npm_path = npm_exe()
     if not npm_path:
-        return Result(success=False, error="npm not found in isolated Node.js runtime")
-    return Result(success=True, value=[npm_path])
+        return Result(success=False, code="NPM_MISSING",
+                      error="npm not found in isolated Node.js runtime")
+    return Result(success=True, value=[npm_path], code="OK")
 
 
 def _ensure_source_fetched(ver, log, log_full):
@@ -13356,8 +13382,9 @@ def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, p
         timeout=_NPM_CI_TIMEOUT, tick_func=tick_func, proc_registry=proc_registry,
     )
     if ret != 0:
-        return Result(success=False, error=f"npm install failed (exit code {ret})")
-    return Result(success=True)
+        return Result(success=False, code="NPM_FAILED",
+                      error=f"npm install failed (exit code {ret})")
+    return Result(success=True, code="OK")
 
 
 def _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry) -> Result:
@@ -13390,15 +13417,17 @@ def _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, p
         tick_func=tick_func, proc_registry=proc_registry,
     )
     if ret != 0:
-        return Result(success=False, error=f"tsc failed (exit code {ret})")
-    return Result(success=True)
+        return Result(success=False, code="TSC_FAILED",
+                      error=f"tsc failed (exit code {ret})")
+    return Result(success=True, code="OK")
 
 
 def _verify_build_output() -> Result:
     """빌드 산출물 검증."""
     if built_server_js() is None:
-        return Result(success=False, error="server/build/main.js (or dist/main.js) missing after compile")
-    return Result(success=True)
+        return Result(success=False, code="ARTIFACT_MISSING",
+                      error="server/build/main.js (or dist/main.js) missing after compile")
+    return Result(success=True, code="OK")
 
 
 def ensure_node_server(log, log_full, want_ver, rebuild=False,
@@ -13427,19 +13456,32 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
     # [rebuild 모드] npm ci + tsc 강제 재실행
     if js is None or rebuild:
         ver = want_ver or latest_server_ver() or _SERVER_FALLBACK_VER
-        # 1단계: 소스 확보
-        _ensure_source_fetched(ver, log, log_full)
+        # ── 1단계: 소스 확보 ──────────────────────────────────────
+        # [ADR-020] 소스 미수급은 **재수급으로 해결되므로 heal 대상**이다.
+        # 종전엔 `_ensure_source_fetched()`가 `None`만 돌려줘서 실패해도
+        # 호출부가 몰랐고, 그 결과 **npm이 빈 디렉터리에서** 돌았다.
+        if not _ensure_source_fetched_ok(ver, log, log_full):
+            return Result(success=False, code="SOURCE_MISSING",
+                          error="bgutil source fetch failed")
 
-        # 2단계: Node.js 런타임 확인
+        # ── 2단계: Node.js 런타임 확인 ─────────────────────────────
         node_result = _ensure_node_runtime(log)
         if not node_result.success:
-            return Result(success=False, error=node_result.error)
+            return Result(success=False,
+                          code=node_result.code or "NODE_MISSING",
+                          error=node_result.error, cause=node_result.cause)
         curr_node = node_result.value
 
         # 3단계: npm 명령 결정
         npm_result = _resolve_npm_command(curr_node)
+        # ── code/cause 전파 (ADR-020) ─────────────────────────────
+        # [왜 전파하나] 하위 단계가 `code="TSC_FAILED"`로 정확히 분류해도
+        # 여기서 `error=<문자열>`만 넘기면 **구조가 문자열로 뭉개진다.**
+        # 그래야 상위(heal 라우팅)가 `healable`로 판단한다.
         if not npm_result.success:
-            return Result(success=False, error=npm_result.error)
+            return Result(success=False,
+                          code=npm_result.code or "NPM_MISSING",
+                          error=npm_result.error, cause=npm_result.cause)
         npm_cmd = npm_result.value
 
         server_dir = os.path.join(server_home(), "server")
@@ -13447,17 +13489,23 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
         # 4단계: npm install
         install_result = _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry)
         if not install_result.success:
-            return Result(success=False, error=install_result.error)
+            return Result(success=False,
+                          code=install_result.code or "NPM_FAILED",
+                          error=install_result.error, cause=install_result.cause)
 
         # 5단계: tsc 컴파일
         tsc_result = _run_tsc_compile(server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry)
         if not tsc_result.success:
-            return Result(success=False, error=tsc_result.error)
+            return Result(success=False,
+                          code=tsc_result.code or "TSC_FAILED",
+                          error=tsc_result.error, cause=tsc_result.cause)
 
         # 6단계: 빌드 산출물 검증
         verify_result = _verify_build_output()
         if not verify_result.success:
-            return Result(success=False, error=verify_result.error)
+            return Result(success=False,
+                          code=verify_result.code or "ARTIFACT_MISSING",
+                          error=verify_result.error, cause=verify_result.cause)
 
         try:
             with open(os.path.join(server_home(), ".version"), "w", encoding="utf-8") as vf:
@@ -13478,17 +13526,21 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
     # 보고하다가 나중에 "npm not found"로 뒤집힌다 — 준비됐다가 실패하는
     # 가장 나쁜 종류의 거짓말이다(실측 재현됨).
     if not ensure_node_runtime(log):
-        return Result(success=False, error="Node.js runtime unavailable")
+        return Result(success=False, code="NODE_MISSING",
+                      error="Node.js runtime unavailable")
     if not node_ok():
-        return Result(success=False, error="Node.js runtime check failed")
+        return Result(success=False, code="NODE_MISSING",
+                      error="Node.js runtime check failed")
     if not bundled_npm_ok(node_exe(probe_version=False)):
         # npm이 없으면 재사용 모드로 통과시키지 않는다 — 빌드 산출물은 있어도
         # 그걸 만들 도구가 없으므로 "준비"가 아니다.
         return Result(
             success=False,
+            code="NPM_MISSING",
             error="Node.js found but npm missing (partial install)",
         )
-    return Result(success=True, value=os.path.dirname(server_home()))
+    return Result(success=True, value=os.path.dirname(server_home()),
+                      code="OK")
 
 ```
 
@@ -27848,6 +27900,73 @@ if fails:
     print("실패:", ", ".join(fails))
     sys.exit(1)
 print("6/6 통과 — NOT_INSTALLED만 heal 대상")
+
+```
+
+## File: scripts/verify_result_codes.py
+
+```python
+"""heal 6단계 문자열 구조화 검증 (ADR-020) — code/healable 계약."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra.pot_server import Result, _HEALABLE_CODES  # noqa: E402
+
+fails = []
+
+print("=== 1. healable 판정 — heal 해도 되는 코드만 ===")
+CASES = [
+    ("NODE_MISSING", True), ("NPM_MISSING", True), ("SOURCE_MISSING", True),
+    ("ARTIFACT_MISSING", True), ("EXEC_BROKEN", True),
+    # heal하면 안 되는 것
+    ("TSC_FAILED", False),      # 소스 결함 — heal해도 동일 실패
+    ("NPM_FAILED", False),      # 환경(네트워크/레지스트리)
+    ("TIMEOUT", False),         # 무응답
+    ("OK", False),
+    ("UNKNOWN_CODE", False),    # 미등록 코드는 보수적으로 heal 안 함
+]
+for code, want in CASES:
+    r = Result(success=False, code=code, error="x")
+    ok = r.healable == want
+    print(f"  {'OK ' if ok else '!! '}{code:18s} healable={r.healable!s:5s} (기대 {want})")
+    if not ok:
+        fails.append(f"healable 판정 오류: {code}")
+
+print()
+print("=== 2. healable은 error 문자열과 무관 (ADR-013 계약) ===")
+# 같은 메시지에 다른 code → 다른 판정. 문자열이 판정에 영향 없음.
+a = Result(success=False, code="NODE_MISSING", error="tsc failed (exit code 3)")
+b = Result(success=False, code="TSC_FAILED", error="tsc failed (exit code 3)")
+print(f"  code=NODE_MISSING → {a.healable}  (재수급 가능)")
+print(f"  code=TSC_FAILED   → {b.healable}  (재수급 불가)")
+if a.healable == b.healable:
+    fails.append("동일 error 문자열에 code만 다른데 healable이 같다")
+
+print()
+print("=== 3. 후위 호환 — code 없이 만들어도 예외 안 남 ===")
+old = Result(success=False, error="legacy 문자열")
+print(f"  Result(success=False, error='…') → healable={old.healable}")
+if old.healable is not False:
+    fails.append("code 없는 구 호출이 heal을 유발했다")
+
+print()
+print("=== 4. cause 전파 보존 ===")
+cause = OSError(8, "Exec format error")
+r = Result(success=False, code="EXEC_BROKEN", error="x", cause=cause)
+ok = r.cause is cause and r.healable
+print(f"  cause 보존={r.cause is cause}  healable={r.healable}")
+if not ok:
+    fails.append("cause가 보존되지 않았거나 healable 아님")
+
+print()
+if fails:
+    print("실패:")
+    for f in fails:
+        print(f"  - {f}")
+    sys.exit(1)
+print(f"healable 코드 {sorted(_HEALABLE_CODES)} — 검증 통과")
 
 ```
 
