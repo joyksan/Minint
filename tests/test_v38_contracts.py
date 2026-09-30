@@ -346,7 +346,14 @@ class TestFailSingleEmission:
         failed = []
         _td._emit_error_log(_FakeCtx(), "https://youtu.be/x", "bot block", failed)
         assert sent == []  # 즉시 TUI 발행 없음
-        assert failed == [("https://youtu.be/x", "bot block")]
+        # [DL 경로 ErrorCode 배선] failed_targets는 (url, AnalysisError)를 저장
+        assert len(failed) == 1
+        url, err = failed[0]
+        assert url == "https://youtu.be/x"
+        from chzzktube.core.log_error import AnalysisError, ErrorCode
+        assert isinstance(err, AnalysisError)
+        assert err.code == ErrorCode.DOWNLOAD_FAILED  # fallback
+        assert err.detail == "bot block"
 
     def test_finalizer_is_the_single_emitter(self):
         src = _read("chzzktube/pipeline/finalizer.py")

@@ -120,8 +120,15 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
 
     raw 버스에도 즉시 발행하지 않고, failed_targets에만 누적한다.
     finalize 단계에서 한 번에 출력한다.
+
+    [DL 경로 ErrorCode 배선] 예외 원문을 log_error.classify로 1회 분류해
+    AnalysisError(code, detail)를 저장한다. finalizer는 err.code로만 분기한다.
     """
-    failed_targets.append((url, reason))
+    from chzzktube.core.log_error import classify, ErrorCode
+
+    # DL 경로에서는 fallback을 DOWNLOAD_FAILED로 — 분석 계층과 구분
+    analyzed = classify(reason, fallback=ErrorCode.DOWNLOAD_FAILED)
+    failed_targets.append((url, analyzed))
 
 
 def _is_youtube_live_url(ctx, url: str) -> bool:

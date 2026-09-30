@@ -17,6 +17,7 @@ from chzzktube.core.log_emitter import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+from chzzktube.pipeline.target_downloader.utils import _emit_error_log
 
 # [P3-15b] `plugin_dirs` 차단 코드 제거.
 # analyze_worker와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든
@@ -183,7 +184,7 @@ class DownloadWorker(QThread):
                 self._download_watchdog.heartbeat()
         except Exception as ex:  # noqa: BLE001
             if "CANCELED_BY_USER" not in str(ex) and "중지되었습니다" not in str(ex) and not self.state["canceled"]:
-                failed_targets.append((self.current_url or "", str(ex)))
+                _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 report_error(str(ex))
         finally:
             try:
