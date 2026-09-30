@@ -30,6 +30,9 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
 
 - **probe는 판단하지 않는다 (사용자 설계 채택)**
   - probe는 **신호만** 올리고, 분류·판정·전파는 상위 오케스트레이터가 한다.
+  - probe는 **3단계**를 거친다: 실행 → `youtube_dl_class()` → `extract_info()`.
+    마지막 단계가 필수다 — yt-dlp이 **지연 import**라 서브모듈 결손이 실행
+    전까지 안 보인다(실측: 핵심 파일 17개를 지워도 클래스는 잡혔다).
   - 판정 probe(버전 조회)에 heal 신호를 얹지 않는다 — 실측 근거:
     `TestPreP316Migration`이 1바이트 픽스처에서 `ENOEXEC`로 죽었다.
   - heal은 `bridge`에 위임한다(SRP). 직접 `ProvisioningManager`를 부르면
@@ -47,17 +50,64 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
   - `manifest.component_intact`는 probe로 대체 **불가** — `ffprobe`가
     없어도 ffmpeg은 실행되고 서버는 뜬다. 둘은 다른 차원의 사실이다.
 
+- **배선 검증에서 발견한 제품 결함 2건** (`41c57c6`)
+  - **yt-dlp 서브모듈 결손이 heal로 이어지지 않음**: 앱이 던지는
+    `YtdlpError(code="NOT_INSTALLED")`가 `_wrap_exception`을 **거치지 않아**
+    `analyze()`에 신호가 닿지 않았다 → heal이 아예 안 돌았다.
+    코드 필드로 판정하도록 수정(`verify_not_installed` 6/6).
+  - **`RecursionError`가 heal 대상이 아니었음**: 순환 import는 결손의
+    **유일한** 신호다(정상 상태에서 같은 호출이 성공하므로). Python
+    런타임의 **표준 예외**라 `ImportError`와 같은 계층으로 편입.
+
+- **heal 6단계 문자열 → `code`/`cause` 구조화** (`6def61d`)
+  - 6단계 전부 `"tsc failed (exit code 3)"` 같은 **문자열**로 원인을
+    실었다. heal 판단에 문자열 파싱이 필요하면 그것이 곧 오탐이다.
+  - `Result.code`(기계 판정) + `cause`(원본 예외) 추가. `error`는
+    **표시 전용**으로 남기고 `healable` 프로퍼티가 판정한다.
+  - **`TSC_FAILED`는 heal 대상이 아님** — 소스 결함이라 heal해도 동일
+    실패. 재수급만 수십 MB를 낭비한다.
+  - **판정이 문자열과 무관함을 검증**: 같은 `error` 문자열이어도
+    `code=NODE_MISSING` → `healable=True`, `code=TSC_FAILED` → `False`.
+  - 부수 수리: `_ensure_source_fetched()`가 `None`만 돌려줘 실패를 알리지
+    못해 **npm이 빈 디렉터리에서** 돌았다. `_ok` 버전이 성공 여부를 돌려주고
+    `SOURCE_MISSING`(heal 대상)으로 분류한다.
+
+- **heal 대상이 아닌 것을 확인 (오탐 방지)**
+  - `.data` 부재 → **Python 코드 0개**(man/doc/셸완성만) — heal 무의미
+  - `.pylib` 잔존 → ADR-016에서 폐기, **코드 참조 0건** — heal 무의미
+  - 둘 다 게이트가 안 깨지는 게 **옳은** 동작이다.
+
 - **ADR 번호 중복 해소**
   - `ADR-018`이 두 파일로 갈렸던 것을 정리. ytdlp-signal 문서를
     **019**로 재번호했다 — 코드가 이미 이 문서를 ADR-019로 인용하고 있었다.
 
 - **자가치유 매트릭스 드라이버** — `scripts/heal_matrix.py`
   - 15케이스 삭제 + 7그룹 손상(0바이트·빈 폴더·일부만·dist-info만…).
-  - 스크립트 내 계기판(`isatty` 판별로 덮어쓰기/줄추가 자동 전환),
-    단계 번호 표시, 하트비트 10초.
+  - 계기판: `isatty` 판별로 덮어쓰기/줄추가 자동 전환, 단계 번호
+    (1/6~6/6), 하트비트 10초. `threading.local` 콜백으로 **L1 실행
+    경로도 4·5·6단계를 그린다**(종전엔 건너뛰어 3/6에서 멈췄다).
+  - **scope 세분화**: `truncate ffmpeg` / `comp:ffmpeg` / `edge:a,b` /
+    `healthy comp:node` — `healthy`는 항상 마지막으로 미룬다(전제 위반 방지).
+  - **PASS의 자기합리성**: heal이 실제로 손댔는지 전/후 `mtime_ns`·`size`로
+    확인한다. 첫 실행은 **거짓 PASS**였다 — heal이 0.0초·무변경인데
+    드라이버가 마지막에 자기가 백업으로 원복해 통과시켰다. heal이 손댄
+    경우 원복을 생략한다(그대로면 0바이트를 되살린다).
+  - CLI 해석을 세 번 틀렸던 것 정리: 모드/케이스를 **하나의 네임스페이스**로
+    통합하고 `edge:`만 접두로 떼었다. 해석 규칙이 하나뿐이라 안 틀린다.
 
-**검증**: 935 passed, 1 failed (기존 `TestStagedMessageIsPlain`, `f419c0a`
-baseline에서 재현 확인)
+- **기존 실패 해결** — `TestStagedMessageIsPlain`
+  - 판정 창(±3줄)에 `if`/`else`가 하나라도 있으면 실패 → **성공/실패
+    분기**를 "표시 조건"으로 오독하고 있었다. 표시 대상 조건(`had_build`)과
+    `elif`만 금지로 좁혔고, 주석의 과거 설명이 걸리지 않도록 코드만
+    검사한다. 결함 주입으로 검증했다(조건 복원 → FAIL, 정상 → PASS).
+
+**검증**: 매트릭스 **29/29** (delete 15 + edge 14) · 테스트 **936 passed,
+0 failed** · `sync_mirrors --check` 85 모듈 changed 0 · 버전 정합성 5/5
+
+**알려진 한계**: `main.js` 0바이트는 `returncode=0`·stderr 없음으로 **어떤
+신호도 없다**(구조적으로 불가능 — 즉시 종료). `node` 바이너리 삭제는
+`_deploy_root`가 가장 가까운 조상을 루트로 삼아 L0 공백이 남는다. heal 중
+스레드 블로킹은 동기 위임이 의도된 구조다.
 
 ### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환(분석 14.4초→2.5초)·yt-dlp 신호 단독 판정·판정 4상태 SSOT (minor)
 
