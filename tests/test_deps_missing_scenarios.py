@@ -72,6 +72,14 @@ def _kill_all_binaries(monkeypatch):
     파사드다. node_provider를 monkeypatch해도 파사드에 반영되지 않으므로
     updater.py가 실제로 호출하는 지점(pot_provider)을 반드시 함께 패치한다.
     """
+    # [ADR-016/019] yt-dlp는 더 이상 실행 파일이 아니라 **파이썬 패키지**다.
+    # 판정 대상이 `yt_dlp_binary.yt_dlp_path()`(바이너리 탐색)에서
+    # `ytdlp_inprocess.package_entry()`(패키지 대표 파일)로 바뀌었다.
+    # 여기를 안 바꾸면 정상 설치 상태가 "yt-dlp 누락"으로 보고된다 —
+    # 실제로 ADR-019 수정 중 그렇게 깨졌고 이 테스트가 잡아냈다.
+    monkeypatch.setattr(
+        "chzzktube.infra.ytdlp_inprocess.package_entry", lambda: None
+    )
     monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
     monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: None)
     # 파사드 + 원본 양쪽 (updater는 pot_provider를 통해 호출한다)

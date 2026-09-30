@@ -8,7 +8,6 @@ from chzzktube.infra import (
     pot_provider,
     pot_server,
     provisioning,
-    pylib_bootstrap,
     yt_dlp_binary,
 )
 
@@ -21,6 +20,5 @@ __all__ = [
     "pot_provider",
     "pot_server",
     "provisioning",
-    "pylib_bootstrap",
     "yt_dlp_binary",
 ]

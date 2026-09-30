@@ -15,7 +15,6 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from chzzktube.core import config
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.paths import get_writable_base
@@ -23,6 +22,12 @@ from chzzktube.infra.paths import get_writable_base
 # ── 상수 ──────────────────────────────────────────────────────────────
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
 _YTDLP_FALLBACK_VER = "2024.12.19"  # GitHub API 조회 실패 시 폴백
+
+# `--version` probe timeout (초).
+# [P3-15a 실측 2026-09-29] 이 기계에서 11.5초 걸렸다(3회 측정 편차 <0.4초).
+# 기존 10초는 **항상 실패**해서 `yt_dlp_version()`이 None을 돌려주었다.
+# 느린 기기·첫 실행·AV/Endpoint Security 스캔이 겹치면 더 길어진다.
+_VERSION_PROBE_TIMEOUT = 30
 
 # GitHub releases URL 템플릿
 _YTDLP_RELEASE_API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -128,67 +133,88 @@ def _download_with_progress(url: str, dest: Path, log_func=None, label: str = ""
 
 # ── yt-dlp 실행 파일 탐색 ─────────────────────────────────────────────
 def yt_dlp_path() -> Path | None:
-    """현재 사용 가능한 yt-dlp 실행 파일 경로 반환 (없으면 None).
+    """yt-dlp 실행 파일 경로 — **정해진 한 곳만** 본다 (없으면 None).
 
-    우선순위 (앱 전용 경로만):
-    1. OS 표준 경로 (get_writable_base()/bin/yt-dlp) — 앱 전용 설치 위치
-    2. .pylib 오버레이 (레거시 호환)
+    [왜 우선순위가 없어야 하는가 — P3-15a, 사용자 정정]
+    여기 원래 3단 폴백이 있었다: manifest → `bin/` → `yt-dlp/`. (ADR-016: .pylib 제거)
+    **우선순위 조회는 존재해선 안 된다.** 정답이 여러 개라는 뜻이고,
+    그만큼 "어느 쪽이 옳은지"를 실행해 봐야만 알 수 있는 상태가 된다.
 
-    [v3.13.0] frozen 번들(_MEIPASS) 최우선 분기를 **제거했다.**
-    yt-dlp 바이너리는 배포판에 동봉되지 않는다(ChzzkTube.spec 계약) — 즉
-    그 분기는 언제나 실패하는 죽은 코드였고, 동시에 "앱 전용 경로가 SSOT"
-    라는 v3.10.0 원칙과 정면으로 충돌했다. 배포된 구버전 빌드가 없어
-    호환성 손실도 없다.
+    [내가 만든 결함]
+    P3-15a에서 manifest를 최우선으로 올리는 방식으로 "고쳤는데",
+    그것은 **증상이 아니라 원인**을 고친 것이었다. 후보를 늘린 셈이라
+    분열 위험이 그대로였다. P3-8에서 `component_intact`로 없앤 분열과
+    같은 종류다 — 기준을 하나 더 둔 것.
 
-    [반환 계약] Path | None — 호출부(updater._check_deps_uncached 등)가
-    .exists()를 사용하므로 항상 Path 객체를 반환한다.
+    [정답]
+    `MIRROR_REGISTRY["ytdlp"].install_rel_path` — 여기로 **설치되고**,
+    여기를 **보고**, 여기가 **기록된다**. 수급(resolver)·실행(여기)·manifest가
+    같은 상수를 본다. 비교가 필요 없으니 꼬일 수 없다.
+
+    [반환 계약] Path | None — 호출부가 `.exists()`를 쓴다.
     """
-    suffix = _exe_suffix()
-    candidates = []
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
-    # 1. OS 표준 경로 (앱 전용 설치 위치) — 유일한 SSOT
-    local_bin = _bin_dir() / f"yt-dlp{suffix}"
-    if local_bin.is_file():
-        candidates.append(str(local_bin))
-
-    # 2. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
-    try:
-        overlay = config.pylib_overlay_path()
-        overlay_bin = Path(overlay) / f"yt-dlp{suffix}"
-        if overlay_bin.is_file():
-            candidates.append(str(overlay_bin))
-    except Exception as e:  # noqa: BLE001 — 오버레이 경로 탐색 실패는 candidates 미추가
-        log_f12_net(f"pylib overlay probe failed: {type(e).__name__}", is_error=True)
-
-
-    # 실행 가능 여부 확인 후 첫 번째 유효한 것 반환
-    # 시스템 PATH 폴백 없음 — 앱 전용 경로에 없으면 None 반환 (FAIL)
-    for c in candidates:
-        if Path(c).is_file() and os.access(c, os.X_OK):
-            return Path(c)
+    rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+    exe = Path(get_writable_base()) / rel
+    if exe.is_file() and os.access(exe, os.X_OK):
+        return exe
     return None
 
 
 def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
-    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환."""
+    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환.
+
+    [timeout 10 → 30 — 실측 근거, P3-15a]
+    앱 첫 실행 후 ready 상태에서 측정하니 `~/.chzzktube/yt-dlp/yt-dlp --version`가
+    **11.5초** 걸렸다(3회: 11.58 / 11.56 / 11.93). 셸에서 직접 실행해도
+    같으므로 Python 문제가 아니다. `timeout=10`을 **항상 넘겨서** 이 함수가
+    `None`을 돌려주었다:
+        yt_dlp_version() → None
+        yt_dlp_ok()      → False
+        ensure_yt_dlp()  → "설치돼 있는데" 재다운로드 경로
+    판정이 조용히 틀어지는 것이 가장 나쁜 종류의 버그라 여유를 두었다.
+
+    [ADR-015 정정 2026-09-30] 지연의 원인은 **PyInstaller onefile 부팅**이다
+    (서명/xattr/AV가 아니다 — 서명 검증 0.1초, xattr 제거·재서명 무변화).
+    real 11.60 / user 0.70 / sys 0.30 = 10.6초는 I/O 대기. 매 실행마다
+    TMPDIR에 72MB를 풀어 쓴다. 같은 버전 순수 Python은 0.48초.
+    **binary-only 사용자 계약 때문에 timeout 30초는 그대로 둔다** —
+    onefile 대체는 ADR-015 대안 C로 보류한다.
+
+    [timeout을 예외로 구분 — 조용한 실패 금지]
+    timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 구분하지 않으면 heal이
+    없는 바이너리를 없는 대로 두고, 있는 바이너리를 없는 것으로 취급한다.
+    `TimeoutExpired`는 `is_error=True`로 F12에 남기고 None을 돌려준다
+    (기동 경로가 깨지지 않게 하되, 근거는 반드시 남긴다).
+    """
     exe = exe_path or yt_dlp_path()
     if not exe:
         return None
+    cmd_str = f"{exe} --version"
     try:
         result = subprocess.run(
-            [exe, "--version"],
-            capture_output=True, text=True, timeout=10, encoding="utf-8", errors="replace",
+            [str(exe), "--version"],
+            capture_output=True, text=True, timeout=_VERSION_PROBE_TIMEOUT,
+            encoding="utf-8", errors="replace",
             check=False,  # PLW1510: returncode==0 분기로 버전 판정
         )
-        cmd_str = f"{exe} --version"
         output_str = result.stdout or result.stderr or ""
         log_f12_cli(cmd_str, output_str.strip())
         if result.returncode == 0:
             m = re.match(r"(\d+)\.(\d+)\.(\d+)", output_str.strip())
             if m:
                 return tuple(map(int, m.groups()))
-    except Exception as e:  # noqa: BLE001 — yt-dlp --version 실행 실패는 None (미확인)
-        log_f12_cli(f"{exe} --version", f"Exception: {e}", is_error=True)
+    except subprocess.TimeoutExpired:
+        # [판정 실패] "설치 안 됨"과 구분한다 — 재수급이 정답이 아닐 수 있다.
+        log_f12_cli(
+            cmd_str,
+            f"version probe timeout after {_VERSION_PROBE_TIMEOUT}s "
+            "(판정 실패 — 미설치가 아님)",
+            is_error=True,
+        )
+    except Exception as e:  # noqa: BLE001 — 실행 실패는 None (미확인)이되 근거는 남긴다
+        log_f12_cli(cmd_str, f"Exception: {e}", is_error=True)
     return None
 
 

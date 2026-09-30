@@ -84,17 +84,28 @@ MIRROR_MODULES = [
     # chzzktube.infra
     "chzzktube.infra.cleanup",
     "chzzktube.infra.components",
+    # [v3.13.3] ADR-020 런타임 결함 신호 분석기 — heal 트리거의 유일한
+    # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.
+    "chzzktube.infra.dep_fault_signal",
     "chzzktube.infra.node_provider",
     "chzzktube.infra.paths",
     "chzzktube.infra.platform",
     "chzzktube.infra.po_client",
     "chzzktube.infra.pot_provider",
     "chzzktube.infra.pot_server",
-    "chzzktube.infra.pylib_bootstrap",
+    # [v3.13.2] `pylib_bootstrap`을 **제거했다** — `.pylib` 오버레이가
+    # yt-dlp in-process 전환(ADR-016)으로 죽었으므로 부트스트랩이 필요 없다.
+    # 여기에 남겨두면 sync가 "missing"을 영구 보고하고 `--check`가
+    # 통과를 거부한다(테스트가 삭제 사실을 검증:
+    # `tests/test_ytdlp_provisioning.py::…pylib_bootstrap…`).
     "chzzktube.infra.payload_manifest",
     "chzzktube.infra.safe_archive",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
+    # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
+    # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
+    "chzzktube.infra.ytdlp_inprocess",
+    "chzzktube.infra.ytdlp_runner",
     # chzzktube.core package init
     "chzzktube.core.__init__",
     # chzzktube.infra package init

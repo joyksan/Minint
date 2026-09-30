@@ -47,6 +47,7 @@ from __future__ import annotations
 import importlib
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from chzzktube.core.raw_log import log_f12_net
@@ -95,9 +96,9 @@ def bootstrap() -> str:
     """`yt_dlp` 패키지 디렉터리를 `sys.path` 선두에 올린다. 없으면 "".
 
     [sys.path 조작을 여기서만 하는 이유]
-    전용 부트스트랩이 더 정직하다. `pylib_bootstrap`은 "pip 오버레이
-    전체"를 끌어오므로, yt-dlp 하나를 위해 쓰면 다른 패키지를 실수로
-    끌어올 여지가 생긴다. 여기서는 **자기 폴더 하나만** 올린다.
+    전용 부트스트랩이 더 정직하다. 범용 "pip 오버레이 전체" 부트스트랩은
+    yt-dlp 하나를 위해 쓰면 다른 패키지를 실수로 끌어올 여지가 생긴다.
+    여기서는 **자기 컴포넌트 폴더 하나만** 올린다.
     """
     import os
     import sys
@@ -126,8 +127,9 @@ def _declared_version() -> str | None:
     """`dist-info/METADATA`에서 버전 읽기 — subprocess 없이 판정.
 
     [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다.
-    `.pylib`을 못 찾으면 venv/site-packages의 버전을 집어삼켜 "설치돼 있다"고
-    속인다 — 그것이 ADR-007이 없애려던 3중 중복이다. **경로를 직접** 읽어
+    [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다. 우리 폴더를
+    못 찾으면 venv/site-packages의 버전을 집어삼켜 설치돼 있다고 속인다 —
+    그것이 ADR-007이 없애려던 3중 중복이다. **경로를 직접** 읽어
     오염을 원천 차단한다.
     """
     import glob
@@ -290,6 +292,73 @@ def download_error_class() -> type[BaseException]:
     if isinstance(err, type) and issubclass(err, BaseException):
         return err
     return Exception
+
+
+def ffmpeg_availability() -> dict[str, bool]:
+    """yt-dlp이 판별한 ffmpeg·ffprobe 해석 결과 — **위임**한다 (ADR-020).
+
+    [왜 위임하는가 — 사용자가 정확히 짚었다]
+    ffmpeg이 어디 있는지, ffprobe가 짝으로 존재하는지 판단하는 로직을
+    **이미 yt-dlp이 갖고 있다.** 직접 만들어도 다음을 못 따라간다:
+        - Windows/리눅스/macOS별 실행 파일명 규칙
+        - `--ffmpeg-location` 우선순위
+        - ffprobe가 ffmpeg 짝으로 붙는 규칙
+    우리는 **판정하지 않고 결과만 받는다.**
+
+    [신뢰하는 이유 — 구조, 문자열 아님]
+        FFmpegPostProcessor.available       → bool  (ffmpeg 해석 성공)
+        FFmpegPostProcessor.probe_available → bool  (ffprobe 해석 성공)
+    둘 다 property이고, 내부에서 해석을 **직접 수행**한다. 그래서 이 값을
+    읽는 행위 자체가 판정이다(이중 확인이 아니라 원천 신호).
+    ADR-013 §12-48이 금지하는 문자열 매칭이 구조적으로 불가능하다.
+
+    Returns:
+        {"ffmpeg": bool, "ffprobe": bool, "error": str}
+        패키지가 없으면 둘 다 False + error에 사유.
+    """
+    module = load()
+    if module is None:
+        return {
+            "ffmpeg": False, "ffprobe": False,
+            "error": "yt_dlp not importable",
+        }
+    try:
+        post = getattr(module, "postprocessor", None)
+        ffmpeg_mod = getattr(post, "ffmpeg", None) if post else None
+        fp = getattr(ffmpeg_mod, "FFmpegPostProcessor", None) if ffmpeg_mod else None
+        if fp is None:
+            return {
+                "ffmpeg": False, "ffprobe": False,
+                "error": "FFmpegPostProcessor not found",
+            }
+        return {
+            "ffmpeg": bool(getattr(fp, "available", False)),
+            "ffprobe": bool(getattr(fp, "probe_available", False)),
+            "error": "",
+        }
+    except Exception as e:  # noqa: BLE001 — 실패를 값으로 돌려준다(추측 금지)
+        return {
+            "ffmpeg": False, "ffprobe": False,
+            "error": f"{type(e).__name__}: {e}",
+        }
+
+
+def package_entry() -> Path | None:
+    """yt-dlp 패키지의 대표 파일 경로 (무결성 판정 입력). 없으면 None.
+
+    [ADR-016] yt-dlp는 바이너리가 아니라 **파이썬 패키지**다. 판정 기준이
+    되어야 할 대상은 `__init__.py` — 존재 확인과 무결성 판정이 같은
+    입력을 보게 해 어긋날 여지를 없앤다.
+    """
+    module = load()
+    origin = getattr(module, "__file__", None) if module else None
+    if origin:
+        return Path(origin)
+    # 모듈이 없으면 설정 경로에서 구성 (설치 전 판정용)
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    p = Path(yt_dlp_package_dir()) / "yt_dlp" / "__init__.py"
+    return p
 
 
 def extract_cookies_from_browser(browser: str) -> list:

@@ -5,7 +5,12 @@ import os
 
 import chzzktube.pipeline.progress_emitter as _pe
 from chzzktube.core.client_opts import (
-    _apply_client_opts,
+    # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
+    # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서
+    # 순정이 못 고르는 상황을 앱이 못 고르게 된다. 여기서 지우면
+    # "클라이언트를 지정해도 되나"를 다음 사람이 다시 판단한다.
+    # 계약 테스트(test_v38_contracts)가 호출 0건을 단언한다.
+    _apply_client_opts,  # noqa: F401 — 계약 보존용(호출 금지)
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
@@ -14,6 +19,10 @@ from chzzktube.core.client_opts import (
     _concurrent_fragments,
 )
 from chzzktube.core.utils import get_filename_template
+from chzzktube.pipeline.target_downloader.container import (
+    FALLBACK_CONTAINER,
+    container_supports,
+)
 from chzzktube.pipeline.target_downloader.utils import _extract_yt_id
 
 
@@ -40,6 +49,47 @@ def _format_selector(ctx):
     return "bv*+ba"
 
 
+# ── 병합 컨테이너 결정 (P3-17) ────────────────────────────────────────────
+# [왜 여기서 결정하는가 — 실기동 2026-09-30]
+# 순정 yt-dlp가 616(vp9, tbr 4039) + 251-2(opus, ext=webm)를 골랐는데,
+# `merge_output_format: "mp4"`가 **한쪽의 ext=mp4만 보고** mp4로 병합했다.
+# 결과: format=mp4 | video=vp9 | audio=opus → 대다수 플레이어 재생 불가.
+# (ffprobe 실측. 파일 크기는 정상이라 "실패"로 보이지도 않았다.)
+#
+# [왜 사전 결정인가] 컨테이너는 병합 **직전**에 정해지는데, 그때는 이미
+# 파일을 다 받았다. 사후에 "아 이건 mp4에 못 담는다"를 알면 다시 받아야 한다.
+# → 선택 단계에서 "이 컨테이너가 못 담을 조합을 고를 수 있는가"를 먼저
+# 보고, 위험하면 애초에 **mkv를 지시**한다. 포맷 선택은 여전히 순정에게
+# 맡긴다(bv*+ba). 앱은 컨테이너만 맞춘다.
+#
+# [사용자 확정] "vp9면 mkv병합해. webm 은 웹전용 품질이니까 별도로 두고.
+# (그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고)"
+_VP9_POSSIBLE_SELECTORS = ("bv", "best", "bv*[height")
+
+
+def _merge_container_for(ctx) -> str:
+    """사용자 설정 컨테이너 — **비호환 조합이 가능하면 mkv로 열어둔다.**
+
+    [판정이 아니라 규칙이다] 여기서 yt-dlp가 무엇을 고를지는 아직 모른다
+    (다운로드 전). 그래서 "이 컨테이너가 못 담을 조합이 **올 수 있는가**"
+    를 묻는다. `bv*+ba`는 VP9/AV1/Opus를 고를 수 있으므로 mp4·webm
+    요청이면 미리 mkv를 지시한다. 순정 위임을 깨지 않으면서 산출물을
+    재생 가능한 것으로 만든다.
+    """
+    pref = str(ctx.cfg.get("container") or "mp4").strip().lower()
+    if pref == FALLBACK_CONTAINER:
+        return pref  # mkv는 전 코덱을 담는다. 열 필요가 없다.
+    if ctx.cfg.get("audio_only"):
+        # 오디오 전용은 컨테이너 제약이 사실상 없다(audio_only 경로는
+        # bestaudio/best만 고른다). 여기서 막으면 필요 이상으로 깎인다.
+        return pref
+    sel = _format_selector(ctx)
+    vp9_may_appear = any(s in sel for s in _VP9_POSSIBLE_SELECTORS)
+    if vp9_may_appear and not container_supports(("vp9", "opus"), pref):
+        return FALLBACK_CONTAINER
+    return pref
+
+
 def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
     """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
 
@@ -61,7 +111,9 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
             get_filename_template(cfg=ctx.cfg),
         ),
         "format": _format_selector(ctx),
-        "merge_output_format": ctx.cfg.get("container", "mp4"),
+        # [P3-17] 컨테이너는 "코덱이 따라가는 것"이다 — 병합 직전에
+        # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
+        "merge_output_format": _merge_container_for(ctx),
         "socket_timeout": 30,
         "retries": ctx.cfg.get("retries", 10),
         "fragment_retries": ctx.cfg.get("fragment_retries", 10),

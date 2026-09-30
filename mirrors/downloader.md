@@ -6,7 +6,6 @@
 - [분리] YtLoggerBridge·AnalyzeWorker → analyze_worker.py / yt_logger_bridge.py.
   라우팅·종속 헬퍼는 각각의 전용 모듈에서만 import한다 (미사용 임포트 금지).
 """
-import yt_dlp
 from PySide6.QtCore import QThread, Signal
 
 import chzzktube.pipeline.finalizer as _fin
@@ -18,15 +17,16 @@ from chzzktube.core.log_emitter import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+from chzzktube.pipeline.target_downloader.utils import _emit_error_log
 
-# [플러그인 기생 차단] analyze_worker.py와 동일 사유. 값 대입은 idempotent라
-# 모듈 로딩 순서와 무관하게 안전 (첫 YoutubeDL 생성 전 1회 유효하면 된다).
-# 모든 최상단 import가 끝난 직후, 클래스 정의 전에 배치하여 E402를 원천 차단한다.
-try:
-    yt_dlp.plugins.plugin_dirs.value = []
-except AttributeError:
-    # 구버전 yt-dlp나 네임스페이스 패키지 형태에서는 plugins 모듈이 없을 수 있음
-    pass
+# [P3-15b] `plugin_dirs` 차단 코드 제거.
+# analyze_worker와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든
+# 추출에 자동 로딩되어 deno PO 생성을 돌렸다. 이제 실행은 **바이너리
+# subprocess**이고, 플러그인 로딩 경로는 exe 옆 `yt-dlp-plugins/`로
+# 한정된다(ADR-008). P3-15d에서 그 경로로 배선한다.
+# [여기서 YoutubeDL을 만들지 않는 이유] 이 워커는 분석 결과로 **옵션**을
+# 만들고, 실제 실행은 `target_downloader.youtube_vod`가 한다. 이 모듈은
+# yt_dlp를 호출하지 않는다.
 
 class DownloadWorker(QThread):
     # [v3.3.0] 로그는 raw 버스(raw_log.raw) 단일 경유 — log_concise/log_full 시그널 폐기.
@@ -184,7 +184,7 @@ class DownloadWorker(QThread):
                 self._download_watchdog.heartbeat()
         except Exception as ex:  # noqa: BLE001
             if "CANCELED_BY_USER" not in str(ex) and "중지되었습니다" not in str(ex) and not self.state["canceled"]:
-                failed_targets.append((self.current_url or "", str(ex)))
+                _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 report_error(str(ex))
         finally:
             try:

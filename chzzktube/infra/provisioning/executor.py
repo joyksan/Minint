@@ -587,11 +587,25 @@ class Executor:
         """아카이브 추출/설치 수행."""
         try:
             if plan.archive_type == "whl":
+                # [ADR-016] 단일 출처: 해제는 `_extract_pylib_whl` →
+                # `_extract_from_whl` → `safe_archive` 한 경로뿐이다.
+                # 여기서 `safe_extract_zip`을 또 부르면 **같은 whl을 두 번
+                # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
+                # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
+                # 어긋난다(§12-48).
+                # [ADR-016] 단일 출처: 해제는 `_extract_pylib_whl` →
+                # `_extract_from_whl` → `safe_archive` 한 경로뿐이다.
+                # 여기서 `safe_extract_zip`을 또 부르면 **같은 whl을 두 번
+                # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
+                # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
+                # 어긋난다(§12-48).
+                from chzzktube.core.config import yt_dlp_package_dir
                 from chzzktube.infra.updater import _extract_pylib_whl
-                overlay_root = self.base_dir / ".pylib"
-                prefix = plan.component + "-" if plan.component != "yt-dlp" else "yt_dlp-"
-                safe_extract_zip(archive, overlay_root)
-                _extract_pylib_whl(str(archive), str(overlay_root), prefix)
+
+                overlay_root = Path(yt_dlp_package_dir())
+                prefix = "yt_dlp-"
+                if not _extract_pylib_whl(str(archive), str(overlay_root), prefix):
+                    raise RuntimeError(f"whl extract failed: {archive}")
                 return overlay_root
 
             elif plan.archive_type in ("zip", "server"):

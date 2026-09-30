@@ -32,9 +32,22 @@ PACKAGES = [("ytdlp", "yt-dlp", "yt-dlp-nightly")]
 
 _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 
-# verify_deps_integrity 캐싱 — TTL 30초 (TUI 재그리기 지연 방지)
+# verify_deps_integrity 캐싱 — **제거했다** (ADR-019).
+#
+# [결함 — 실측 2026-09-30, 자가치유 매트릭스가 잡아냄]
+# 종전에 TTL 30초 캐시가 있었다. 목적은 "TUI 재그리기 지연 방지"였다.
+# 그런데 판정 결과에 TTL을 걸면 **삭제를 30초간 못 본다.** 실측:
+#     [사전]     DEPS 판정=True
+#     [삭제]     ffmpeg/bin 통째 삭제
+#     [삭제후]   DEPS 판정=True   ← 캐시가 옛 판정을 돌려줌
+# 앱에서는 게이트가 이미 열린 뒤이므로 heal이 **영영 발동하지 않는다.**
+# "UI 지연" 몇 프레임을 아끼는 대신 heal이 죽었다. 절충이 아니다.
+#
+# 비용이 얼마였나 — 실측: 마커 판정만으로 1ms대. 캐시가 아끼던 것은
+# 측정 불가한 수준이었고, 대가는 heal 정지였다. 그래서 캐시를 없앤다.
+# 재사용이 필요하면 호출부가 결과를 **직접** 재사용하면 된다(§5 불변식).
 _DEPS_INTEGRITY_CACHE = {"timestamp": 0.0, "result": None}
-_DEPS_INTEGRITY_TTL = 30.0  # seconds
+_DEPS_INTEGRITY_TTL = 0.0  # seconds — 무효화됨(과거 값의 잔재, 판정에 미사용)
 
 
 def is_first_run() -> bool:
@@ -81,9 +94,9 @@ def _missing_status() -> str:
     return "FETCH" if _first_run_cached() else "FAIL"
 
 def installed_version(pypi_name):
-    """Installed version string from binary (yt-dlp) or .pylib overlay (others).
+    """Installed version string from binary (yt-dlp) or yt-dlp/ 패키지 (others).
 
-    SSOT: yt-dlp는 yt_dlp_binary.yt_dlp_version() 사용 (바이너리 전용), 나머지는 .pylib 내부 dist-info만 스캔.
+    SSOT: yt-dlp는 yt_dlp_binary.yt_dlp_version() 사용 (바이너리 전용), 나머지는 yt-dlp/ 내부 dist-info만 스캔.
     .venv나 시스템 site-packages에 존재하더라도 무시한다.
     L0 Fast-Path: manifest에서 버전 읽기 (subprocess 생략).
     """
@@ -96,47 +109,61 @@ def installed_version(pypi_name):
 
     # yt-dlp는 독립 실행형 바이너리 사용
     if pypi_name == "yt-dlp":
-        # L0: manifest에서 버전 읽기 + 파일 실존 확인
+        # L0: deps에서 버전 읽기 + 파일 실존 확인
         rec = manifest.components.get("ytdlp")
         if rec and rec.install_path:
             full = base / rec.install_path
             if full.exists():
                 return rec.version
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (최초 설치 시 등)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe:
-            ver = yt_dlp_version(exe)
-            if ver:
-                return ".".join(map(str, ver))
+        # [P3-15a] 여기선 probe하지 않는다.
+        #
+        # [왜 — 실측 2026-09-29]
+        # 아래 fallback은 `yt_dlp_version()`을 호출하는데, 이 기계에서
+        # `--version`이 **11.5초** 걸린다(3회: 11.58/11.56/11.93, 셸 직접 실행도
+        # 동일 → Python 문제 아님).
+        # `sample`로 확인: 부모 `__wait4` 100%, 자식 `import_find_and_load`에서
+        # CPU 0.9초 / 벽시계 11.5초.
+        #
+        # [ADR-015 정정 2026-09-30] 원인은 macOS `com.apple.provenance` xattr +
+        # PlugInKit가 **아니다** — 서명 검증은 0.1초다. xattr 제거·ad-hoc 재서명
+        # 모두 무변화(±0.2초)로 반증. 진짜 원인은 **PyInstaller onefile 부팅**
+        # (매 실행마다 TMPDIR에 72MB/128파일/실행권한 103개를 풀어 쓴다).
+        # 같은 버전 순수 Python 실행은 0.48초 — 24배.
+        # **그래서 probe 생략은 여전히 정답이다.** 원인이 규명돼도 fallback에서
+        # 12초를 쓸 이유는 없다. onefile 대체는 ADR-015 대안 C(보류).
+        #
+        # [왜 probe가 정답이 아닌가]
+        # 위 분기를 통과하지 못했다면 두 경우뿐이다:
+        #   1) 레코드가 없다  → **설치 안 됨**. probe할 바이너리가 없다.
+        #   2) 파일이 없다    → **재수급 대상**. probe해도 답이 안 나온다.
+        # 어느 쪽이든 `--version` 실행이 답을 주지 않는다. 12초를 쓰고 None을
+        # 돌려주는 게 전부였다.
+        #
+        # [이전 동작이 틀렸던 이유]
+        # probe 결과는 "설치돼 있는지"를 알려주는 것이지 "무엇이 최신인지"가
+        # 아니다. deps에 레코드가 없다는 건 기록이 없다는 뜻이지
+        # "버전을 물어봐야 안다"는 뜻이 아니다.
+        log_f12_net(
+            "[ytdlp] no deps record or file gone -> reporting NOT INSTALLED "
+            "(no --version probe: 11.5s on this host, answers nothing here)",
+            is_error=True,
+        )
         return None
 
-    import glob
-    import os
-
-    from chzzktube.core.config import pylib_overlay_path
-
-    pylib_root = pylib_overlay_path()
-    if not os.path.isdir(pylib_root):
-        return None
-
-    # 패키지명 정규화: yt-dlp -> yt_dlp
-    pkg_dir = pypi_name.replace("-", "_")
-    dist_info_pattern = os.path.join(pylib_root, f"{pkg_dir}-*.dist-info")
-
-    for dist_info in glob.glob(dist_info_pattern):
-        metadata_path = os.path.join(dist_info, "METADATA")
-        if os.path.isfile(metadata_path):
-            try:
-                with open(metadata_path, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if line.startswith("Version:"):
-                            return line.split(":", 1)[1].strip()
-            except Exception as e:  # noqa: BLE001 — 메타데이터 판독 실패는 다음 dist-info로 계속
-                from chzzktube.core import raw_log
-                raw_log.raw("DEPS", f"installed_version metadata read error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
-                continue
+    # [ADR-016] `.pylib`는 죽었다 — yt-dlp는 `yt_dlp_package_dir()`
+    # (= writable_base()/yt-dlp/)로 옮겨 ADR-016에서 컴포넌트 폴더가 됐다.
+    # 여기 남은 `.pylib` 스캔 로직은 **제거**했다(죽은 코드).
+    #
+    # [무엇으로 대체하나] yt-dlp의 버전은 deps 레코드(`rec.version`)가 SSOT다.
+    # 4상태 판정(ADR-017)도 deps만 본다. yt-dlp 폴더의 `dist-info`를 직접
+    # 스캔하는 경로는 `infra/ytdlp_inprocess._declared_version()`이 단일 출처다.
+    # 여기서 같은 걸 다시 구현하면 두 개의 진실이 생긴다(ADR-006).
+    #
+    # [다른 컴포넌트는?] 현재 deps로 판정하지 않는 파이썬 컴포넌트가 없다.
+    # yt-dlp만 PYTHON_PKG이고 나머지는 네이티브 BINARY다. 미래에 추가되면
+    # 그때 `install_rel_path` 기준으로 확장한다 — 지금은 두지 않는다.
     return None
+
 
 def latest_version(pypi_name, timeout=1.5):
     """Latest stable version from PyPI, or None on failure.
@@ -249,60 +276,114 @@ def _check_deps_uncached(log_func=None):
     """
     from pathlib import Path
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.provisioning.manifest import component_intact
+    from chzzktube.infra.provisioning.verdict import Gate, State
     from chzzktube.infra.paths import get_writable_base
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())
     manifest = ProvisionManifest.load(base_path)
 
+    # ── [ADR-018] Verdict → (status, msg, Gate) — 배선 지점 하나 ──────────
+    #
+    # [왜 이 함수를 두는가]
+    # 종전엔 `_check_binary`(ytdlp)와 `_resolve_component`(ffmpeg/node/bgutil)이
+    # **각자 다른 문자열**을 만들어 같은 질문에 답했다. 그래서 UPDATE(구버전)가
+    # "not installed"로 뭉개졌다 — 사용자는 "설치 안 됨"을 보며 재설치를
+    # 기대하지만 실제로는 돌아가고 있다.
+    #
+    # 이제 둘 다 Verdict를 읽고 **이 함수 하나**를 거쳐 상태를 만든다.
+    # 판정 종류가 늘어나도 배선은 여기로만 온다.
+    #
+    # [Gate는 enum이다 — ADR-018] 여기서 문자열을 만들지 않는다. 반환은
+    # `Gate` enum이고, 문자열 변환은 `emit_component` 경계에서만 한다.
+    def _verdict_to_status(v) -> tuple[str, str, object]:
+        """Verdict → `(status, msg, Gate)`.
+
+        [status 매핑 — 사용자가 보는 사실]
+            READY      → "OK"                      구동 준비
+            UPDATE     → "OK" + " (update avail)"  구동 가능, 갱신 권고
+            DAMAGE     → "FAIL" + 결손 목록        게이트 차단
+            FIRST_RUN  → _missing_status()         곧 수급 (설계된 상태)
+
+        [UPDATE를 OK로 두는 이유]
+        구버전이어도 **실행된다.** "not installed"로 내리면 사용자가 수백 MB의
+        재수급을 겪는다. 실행 가능성과 갱신 필요성을 **다른 신호**로 분리한다.
+
+        [UPDATE 표기를 msg에 넣는 이유 — 정직한 선택]
+        상태 문자는 TUI용이고 enum을 싣지 못한다. UPDATE만 `(update avail)`
+        을 붙인다. **판정은 Gate가 담당**하므로 이 문자열은 표시용일 뿐이고,
+        소비자가 이를 파싱해서는 안 된다(ADR-018 §경계 원칙).
+
+        [DAMAGE의 msg — 무엇이 없는지]
+        결손 파일명을 그대로 실린다. "설치 안 됨"만으로는 원인을 알 수 없고,
+        진단할 사람이 없다(ADR-013 §47).
+        """
+        if v.state is State.READY:
+            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate
+
+        if v.state is State.UPDATE:
+            note = "update available" if v.expected_version else "path changed"
+            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate
+
+        if v.state is State.DAMAGE:
+            if v.missing:
+                detail = ", ".join(v.missing[:3])
+                if len(v.missing) > 3:
+                    detail += f" (+{len(v.missing) - 3})"
+                msg = f"incomplete install: {detail}"
+            else:
+                msg = "incomplete install"
+            # [문구 계약 — 유지] file gone은 **루트가 사라졌다**는 뜻이다.
+            # 구성원만 없는 결손(incomplete)과 구분해야 소비자가 알 수 있다.
+            # 둘을 같은 문자열로 뭉개면 "재다운로드"와 "파일 복구"가 같은
+            # 행동으로 보인다.
+            if v.missing == (v.install_path or "?",):
+                log_f12_net(
+                    f"[{v.component}] file gone ({v.install_path})", is_error=True
+                )
+            else:
+                log_f12_net(
+                    f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
+                )
+            return "FAIL", msg, v.gate
+
+        # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
+        # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
+        # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
+        log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
+        return _missing_status(), "not installed", v.gate
+
+    def _verdict_of(name: str) -> object:
+        """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
+        from chzzktube.infra.provisioning.verdict import verdict_from_manifest
+
+        return verdict_from_manifest(manifest, name, base_path)
+
     # 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
     def _check_binary(name: str) -> tuple:
-        """바이너리 존재 여부 + 버전 확인 (L0 Fast-Path).
+        """의존성 하나를 Verdict로 판정 (L0 Fast-Path, subprocess 0회).
 
-        Returns: (status, msg) — 미설치 시 status는 _missing_status()가 정한다.
-        [엣지케이스] manifest 미등록 / 파일 소실만 F12에 기록 (정상 경로는 조용).
+        Returns: (status, msg) — 판정은 `_verdict_to_status`가 변환한다.
         """
-        rec = manifest.components.get(name)
-        if not rec or not rec.install_path:
-            log_f12_net(f"[{name}] no manifest record -> fallback")
-            return _missing_status(), "not installed"
-        full = base_path / rec.install_path
-        if not full.exists():
-            log_f12_net(f"[{name}] file gone ({full}) -> fallback", is_error=True)
-            return _missing_status(), "not installed"
-        # [SSOT v3.13.0 P3-8] yt-dlp도 같은 표를 탄다. 판정 기준표에
-        # ytdlp가 없으므로 통과하되, **표가 커지면 두 판정이 갈린다.**
-        # 표를 부르는 한 지점으로 통일해 두 판정이 갈라질 여지를 없앤다.
-        if full.is_dir() and not component_intact(name, full):
-            log_f12_net(f"[{name}] partial install", is_error=True)
-            return "FAIL", "incomplete install"
-        return "OK", f"{rec.version} at {rec.install_path}"
+        v = _verdict_of(name)
+        status, msg, _gate = _verdict_to_status(v)
+        return status, msg
 
     results = []
 
-    # 1. yt-dlp (독립 실행형 바이너리) - 앱 전용 경로 확인
-    # L0 Fast-Path: manifest + 파일 실존 확인만
+    # 1. yt-dlp (ADR-017: Verdict 단일 경로)
+    # L0 Fast-Path: deps + registry + 산출물만 본다 (subprocess 0회).
+    #
+    # [ADR-017으로 줄어든 것] 종전엔 status가 3갈래로 갈렸다
+    # (OK / FAIL / not installed) 각각 다른 문자열을 직접 만들었다.
+    # 지금은 Verdict 하나를 읽고 `_verdict_to_status`가 변환한다.
+    # 그래서 UPDATE(구버전)가 not installed로 뭉개지지 않는다.
+    #
+    # [P3-15a 계약 유지] 여기서 `--version` probe를 하지 않는다.
+    # 게다가 이 기기에서 그 probe는 11.7초다(ADR-015). 12초를 써서
+    # None을 돌려주는 게 전부였고, ADR-017에서 probe 자체를 폐기했다.
     label = "ytdlp"
-    status, msg = _check_binary("ytdlp")
-    if status == "OK":
-        results.append((label, "OK", msg, "ok"))
-    else:
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe and exe.exists():
-            ver_tuple = yt_dlp_version(exe)
-            if ver_tuple:
-                ver = ".".join(map(str, ver_tuple))
-                log_f12_cli(f"{exe} --version", ver)
-                results.append((label, "OK", f"{ver} at {exe}", "ok"))
-            else:
-                log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
-                results.append((label, _missing_status(), "not installed", "block"))
-        else:
-            log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
-            results.append((label, _missing_status(), "not installed", "block"))
+    results.append((label,) + _verdict_to_status(_verdict_of(label)))
 
     def _resolve_component(label, resolve, version_of, probe):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
@@ -316,17 +397,27 @@ def _check_deps_uncached(log_func=None):
         [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
         실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
 
+        [ADR-017 배선 — 이 함수는 더 이상 판정하지 않는다]
+        종전엔 여기서 status 문자열을 직접 만들었고, 같은 질문에 ytdlp 쪽과
+        **다른 답**을 냈다. 이제 Verdict를 읽고 `_verdict_to_status`로
+        변환한다. 판정 로직은 `provisioning/verdict.py` **한 곳**에만 있다.
+
+        [이 함수가 남는 역할 — 두 가지뿐]
+          1. `resolve()` 로 **실제 파일 경로**를 얻는다 (deps의 상대경로가
+             아니라 resolver가 아는 실제 위치 — Cellar처럼 깊이 파인 경우)
+          2. deps에 버전이 **없을 때만** 실행해 버전을 확보한다 (fallback)
+
+        [무결성은 여기서 보지 않는다] `verdict.classify`가 본다. 이중 판정이
+        두 판정의 갈라짐(ADR-013 §48)을 부른다.
+
         [intact 인자 제거 — v3.13.0 P3-8]
         종전엔 `intact=` 인자로 컴포넌트마다 다른 기준을 넘겼다. 그 결과
         **판정 단위가 두 개**가 됐다:
             manifest.is_stale (SSOT)  : ffmpeg bin/ffmpeg + bin/ffprobe
             updater (intact=None)     : 디렉터리 존재만
-        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 "재수급", 다른 쪽은 "정상"
-        이었다(실측).
-        `intact=None`을 넘긴 근거 — "ffmpeg은 정적 링크라 companion
-        라이브러리가 없다" — 는 **틀렸다**. ffmpeg/ffprobe는 짝이다.
-        이제 기준은 `manifest.component_intact` **한 곳**이고, 인자는 없다.
-        인자가 남아 있으면 또 다른 기준이 끼어들 수 있으므로 없앤다.
+        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 재수급, 다른 쪽은 정상이었다(실측).
+        `intact=None`을 넘긴 근거 — ffmpeg은 정적 링크라 companion
+        라이브러리가 없다 — 는 틀렸다. ffmpeg/ffprobe는 짝이다.
         """
         try:
             path = resolve()
@@ -337,23 +428,19 @@ def _check_deps_uncached(log_func=None):
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
             return _missing_status(), "not installed", "block"
 
-        # [SSOT] 정합성 판정은 manifest 한 곳에서 — existence로 갈리지 않는다.
-        if not component_intact(label, Path(path)):
-            log_f12_net(
-                f"[{label}] present but incomplete (partial install)", is_error=True
-            )
-            return "FAIL", "incomplete install", "block"
-
         rec = manifest.components.get(label)
         if rec and rec.version:
-            return "OK", f"{version_of(rec.version)} at {path}", "ok"
+            # deps에 버전이 있다 — Verdict가 deps 기준으로 판정한다.
+            return _verdict_to_status(_verdict_of(label))
 
-        # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
-        log_f12_net(f"[{label}] manifest version missing -> probe binary")
+        # 파일은 있으나 deps 미기록 — 상태는 FIRST_RUN이지만 **실제로는
+        # 돌 수 있다.** 여기서 실행해 버전을 확보해 기록을 채운다.
+        # (이 fallback이 없으면 고아 바이너리가 영영 "미설치"로 남는다)
+        log_f12_net(f"[{label}] manifest record missing -> probe for version")
         ver = probe(path)
         if not ver:
             return _missing_status(), "not installed", "block"
-        return "OK", f"{ver} at {path}", "ok"
+        return "OK", f"{version_of(ver)} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from chzzktube.infra.components import ffmpeg_exe
@@ -400,39 +487,42 @@ def _check_deps_uncached(log_func=None):
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing", "block"))
+            results.append(("bgutil", _missing_status(), "node missing", Gate.BLOCK))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}", "ok"))
+                results.append(("bgutil", "OK", f"built at {js}", Gate.OK))
             else:
                 # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
-                results.append(("bgutil", "WARN", "build needed", "rebuild"))
+                results.append(("bgutil", "WARN", "build needed", Gate.REBUILD))
     except Exception:
-        results.append(("bgutil", "WARN", "check error", "rebuild"))
+        results.append(("bgutil", "WARN", "check error", Gate.REBUILD))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running", "ok"))
+            results.append(("pot", "OK", "running", Gate.OK))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby", "ok"))
+                results.append(("pot", "SKIP", "standby", Gate.OK))
             else:
-                results.append(("pot", "SKIP", reason or "not ready", "rebuild"))
+                results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD))
     except Exception:
-        results.append(("pot", "SKIP", "unknown", "rebuild"))
+        results.append(("pot", "SKIP", "unknown", Gate.REBUILD))
 
     return results
 
 
 def verify_deps_integrity() -> tuple[bool, list[str]]:
     """런타임 의존성 무결성 검증 — 주요 deps 존재/실행 가능 여부 확인.
-    L0 Fast-Path: manifest + 파일 실존 확인으로 0ms 스캔 (subprocess 생략).
-    manifest는 설치/업그레이드 시 실행 검증 후 기록되므로 신뢰 가능.
+
+    [ADR-019] 판정 기준은 `component_intact()`(무결성 SSOT)다.
+    L0 Fast-Path: 해석기 + 구성원 존재 확인으로 subprocess 없이 끝낸다.
+    해시·실행 검증은 `Verifier`가 **수급 직후** 1회 수행한다 —
+    여기서 매 기동마다 하면 ffmpeg 21MB + node 113MB 읽기로 190ms 이상 든다.
     """
     # 캐시 확인 — TTL 내면 캐시된 결과 반환 (중복 검증 방지)
     global _DEPS_INTEGRITY_CACHE
@@ -441,49 +531,112 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         return _DEPS_INTEGRITY_CACHE["result"]
 
     from pathlib import Path
-    from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.provisioning.manifest import (
+        component_intact,
+        missing_members,
+    )
     from chzzktube.infra.yt_dlp_binary import yt_dlp_path
     from chzzktube.infra import components, pot_provider
 
     missing = []
-    base = Path(get_writable_base())
-    manifest = ProvisionManifest.load(base)
+
+    # [ADR-019] 컴포넌트 → 실행 파일 해석기 표.
+    #   해석기 = "정확히 어디에 있어야 하는가"
+    #   component_intact = "그 패키지가 온전한가" (무결성 SSOT)
+    # 함수 안에서 정의하면 호출부마다 재생성되고 순환 참조가 생기므로
+    # 모듈 수준에 둔다. 지연 import라 순환은 없다.
+    def _res_ffmpeg():
+        return components.ffmpeg_exe()
+
+    def _res_node():
+        return pot_provider.node_exe(probe_version=False)
+
+    def _res_ytdlp():
+        # [ADR-016] yt-dlp는 **파이썬 패키지**다. 바이너리가 아니다.
+        # 종전엔 `yt_dlp_path()`(실행 파일 탐색)를 썼는데 onefile→
+        # 패키지 전환 때 이 계약이 갱신되지 않았다. 그 결과 정상 상태에서
+        # `yt-dlp (not installed)`가 떴다 — 판정 기준이 존재하지 않는
+        # 파일을 찾고 있었다.
+        #
+        # 해석은 `ytdlp_inprocess`에 위임한다(ADR-016 단일 출처). 여기서
+        # 경로를 다시 만들면 진실이 두 곳에 놓인다(ADR-018).
+        from chzzktube.infra import ytdlp_inprocess
+
+        return ytdlp_inprocess.package_entry()
+
+    resolvers = {"ffmpeg": _res_ffmpeg, "node": _res_node, "ytdlp": _res_ytdlp}
 
     def _check_binary(name: str, component_name: str) -> bool:
-        """Manifest + 파일 존재 확인으로 바이너리 검증 (L0 Fast-Path)."""
-        rec = manifest.components.get(name)
-        if rec and rec.install_path:
-            full = base / rec.install_path
-            if full.exists():
-                return True
-        return False
+        """[ADR-019] manifest는 **무결성 증거가 아니다** — 실행 경로로 판정한다.
 
-    # 1. yt-dlp (독립 실행형 바이너리) — 앱 전용 경로 확인
-    # L0: manifest + 파일 실존 확인
-    if not _check_binary("ytdlp", "yt-dlp"):
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인
-        exe = yt_dlp_path()
-        if not exe or not exe.exists():
-            missing.append("yt-dlp (not found in app binary path)")
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 manifest의 `install_path`에 `exists()`만 물었다. 그런데 그 값은
+        **디렉터리**다:
+            ffmpeg → "ffmpeg"     node  → "node"     ytdlp → "yt-dlp"
+        그래서 `ffmpeg/bin/`(ffmpeg·ffprobe 실행 파일)을 통째로 지워도
+        `ffmpeg/` 폴더가 남아 `exists()`가 True였다. 즉:
+            - DEPS 판정 = 정상 (틀림)
+            - 게이트 = 열림 (틀림)
+            - 자가치유 = **발동 안 함** (bin이 없는 ffmpeg으로 앱이 돈다)
+        드라이버가 "삭제 후에도 판정=True"를 잡아내기 전까지 이건 안 보였다.
 
-    # 2. ffmpeg — 격리 캐시에서 확인
-    try:
-        if not _check_binary("ffmpeg", "ffmpeg"):
-            ffmpeg_path = components.ffmpeg_exe()
-            if not ffmpeg_path or not Path(ffmpeg_path).exists():
-                missing.append("ffmpeg (not found in cache)")
-    except Exception as e:  # noqa: BLE001
-        missing.append(f"ffmpeg (check error: {e})")
+        [왜 "폴더가 있으면 정상"은 논리가 아니다]
+        파일이 있다는 건 아무것도 증명하지 않는다. 실행 파일이 있어야
+        "쓸 수 있는 패키지"다. 그 기준은 이미 `component_intact()`가
+        갖고 있으므로 **여기서 판정을 발명하지 않는다.**
 
-    # 3. node — 격리 캐시에서 확인 (L0: subprocess 없이 존재만)
-    try:
-        if not _check_binary("node", "node"):
-            node_path = pot_provider.node_exe(probe_version=False)
-            if not node_path or not Path(node_path).exists():
-                missing.append("node (not found in cache)")
-    except Exception as e:  # noqa: BLE001
-        missing.append(f"node (check error: {e})")
+        [해법 — 해석기 + SSOT 판정]
+        해석기(`ffmpeg_exe()`/`node_exe()`)가 "정확히 어디에 있어야 하는가"를
+        주고, `component_intact()`가 "그 패키지가 온전한가"를 판정한다.
+        해석기가 None이면(설치 전)만 여기서 실패로 본다.
+        """
+        # 해석기: 컴포넌트별 실제 실행 파일 경로
+        resolver = resolvers.get(name)
+        exe = None
+        if resolver is not None:
+            try:
+                exe = resolver()
+            except Exception as e:  # noqa: BLE001 — 해석 실패는 미설치로
+                log_f12_net(
+                    f"{name} resolve failed: {type(e).__name__}: {e}", is_error=True
+                )
+                exe = None
+        if not exe or not Path(exe).exists():
+            return False
+        # 무결성: 디렉터리가 아니라 패키지 구성원으로 판정
+        return component_intact(name, Path(exe))
+
+    # 1~3. yt-dlp / ffmpeg / node — 같은 판정 경로.
+    #
+    # [ADR-019] 종전엔 판정 실패마다 "not found in cache" 같은 **무의미한**
+    # 문구를 냈다. 폴더는 있는데 실행 파일이 없는 경우를 구분하지 못했다.
+    # 이제 `missing_members()`로 **어떤 구성원이 없었는지**를 말한다 —
+    # F12에서 원인을 바로 안다(진단과 판정이 같은 표를 쓰므로 어긋나지 않는다).
+    for _name, _label in (
+        ("ytdlp", "yt-dlp"),
+        ("ffmpeg", "ffmpeg"),
+        ("node", "node"),
+    ):
+        try:
+            if _check_binary(_name, _label):
+                continue
+            # 왜 실패했는지 실루엣을 만든다
+            _exe = resolvers[_name]()
+            if not _exe or not Path(_exe).exists():
+                missing.append(f"{_label} (not installed)")
+                continue
+            gone = missing_members(_name, Path(_exe))
+            if gone:
+                missing.append(f"{_label} (missing: {', '.join(gone)})")
+            else:
+                # 구성원은 있는데 판정이 False면 기준 불일치 — 원인을 남긴다
+                missing.append(f"{_label} (integrity check failed)")
+                log_f12_net(
+                    f"{_label} component_intact=False at {_exe} — 기준표 불일치",
+                    is_error=True,
+                )
+        except Exception as e:  # noqa: BLE001
+            missing.append(f"{_label} (check error: {e})")
 
     # 4. bgutil 소스코드 무결성 검증
     try:
@@ -720,10 +873,16 @@ def _frozen_upgrade_ytdlp(channel="stable"):
     return upgrade_yt_dlp(channel)
 
 def _extract_pylib_whl(whl_path, pylib_root, prefix):
-    """프로젝트 오버레이(.pylib/)에 whl 해제 + 구 dist-info 정리 (순수·테스트 가능).
+    """yt-dlp 컴포넌트 폴더에 whl 해제 + 구 dist-info 정리 (순수·테스트 가능).
+
+    [ADR-016] 함수 이름은 `pylib`을 남겼지만 **경로만 남은 이름**이다.
+    실제로는 `config.yt_dlp_package_dir()`(= `writable_base()/yt-dlp/`)를
+    받는다. 이름을 바꾸면 `executor.py`의 호출부와 함께 바뀌어야 하고,
+    지금은 **호출부가 1곳**이라 이름을 바꾸는 것보다 주석으로 남기는 게
+    정직하다. 다음 수급 계층 정리 때 함께 바꾼다.
 
     venv(site-packages, uv 소유)는 절대 건드리지 않는다. 해제 후
-    sys.path 선두(.pylib/)의 오버레이 복사가 venv보다 항상 우선한다.
+    `ytdlp_inprocess.bootstrap()`이 컴포넌트 폴더를 sys.path 선두에 올린다.
     prefix: "yt_dlp-" — 구 dist-info(glob) 스캔용.
     """
     import zipfile
@@ -755,15 +914,20 @@ def _extract_pylib_whl(whl_path, pylib_root, prefix):
 
 
 def _overlay_root():
-    """인앱 업데이트 해제 대상 — 프로젝트 오버레이(.pylib/).
+    """인앱 업데이트 해제 대상 — yt-dlp 컴포넌트 폴더.
+
+    [ADR-016] `.pylib` → `yt_dlp_package_dir()`(= `writable_base()/yt-dlp/`).
+    이전의 오버레이 경로 함수를 참조하고 있어서, 여기를 고치지 않으면
+    `ImportError`가 나고 잡혀 **빈 문자열**을 돌려준다 — 해제가 엉뚱한
+    곳(빈 문자열)에 시도되며 조용히 실패한다.
 
     venv는 uv 소유 → 손대지 않는다. 부트스트랩이 이 경로를 sys.path 선두에
     두므로 오버레이가 항상 우선 적용된다.
     """
     try:
-        from chzzktube.core.config import pylib_overlay_path
+        from chzzktube.core.config import yt_dlp_package_dir
 
-        return os.path.abspath(pylib_overlay_path())
+        return os.path.abspath(yt_dlp_package_dir())
     except Exception as e:  # noqa: BLE001 — 경로 해석 실패는 "" (sys.path 미삽입)
         log_f12_net(f"overlay root resolve failed: {type(e).__name__}", is_error=True)
         return ""

@@ -290,14 +290,25 @@ class _POTWorker(QThread):
                     # POT가 준비됐는지, 아니면 조용히 실패했는지 구별할 수
                     # 없다. 조용한 실패는 조용한 실패로 남는다.
                     #
-                    # [문구는 사실을 말해야 한다] 이번에 빌드했는지, 재사용
-                    # 했는지 구분한다. "staged"는 산출물이 **설치 경로에
-                    # 존재한다**는 뜻이지, "지금 막 빌드했다"는 뜻이 아니다.
-                    staged_msg = (
-                        "server staged — lazy standby"
-                        if self._phase_start_time > 0
-                        else "server staged (reused) — lazy standby"
-                    )
+                    # [문구는 사실만 말한다 — 2026-09-29 사용자 정정]
+                    # 종전엔 "이번에 빌드했는지/재사용했는지"를 구분해
+                    # `(reused)`를 붙였다. **없앤다.** 재사용이 기본 동작이지
+                    # 예외가 아니므로 이를 알릴 이유가 없고, "무슨 뜻이지?"
+                    # 라는 질문만 만든다. 첫 실행·실제 빌드에서 이미 충분히
+                    # 안내된다.
+                    #
+                    # [아래 주석이 남아 있는 이유 — 삭제 금지]
+                    # 종전엔 `had_build = (self._phase_start_time > 0)` 로
+                    # 이 줄을 걸었다. 그 값은 "이번 실행에 npm install/tsc
+                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
+                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
+                    # had_build=False → staged 로그가 **조용히 사라졌다.**
+                    # 이 줄은 POT가 "지금 준비됐다"를 말하는 **유일한 신호**다.
+                    # 조건부로 사라지면 화면만 보고는 준비됐는지 조용히
+                    # 실패했는지 구별할 수 없다.
+                    # 즉: **표시 대상(빌드 여부)과 표시 조건(항상 출력)은
+                    # 별개다.** 조건은 절대 조건부로 바꾸지 않는다.
+                    staged_msg = "server staged — lazy standby"
                     self._current_phase = ""
                     self._phase_start_time = 0.0
                     self._note(staged_msg, is_status=False, force_tui=True)

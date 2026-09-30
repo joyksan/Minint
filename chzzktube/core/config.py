@@ -36,7 +36,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.13.2"
+APP_VERSION = "v3.13.3"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 
@@ -337,40 +337,6 @@ CONFIG_FILE = os.path.join(CONFIG_DIR, "dl_config.json")
 ICON_PATH = os.path.join(BASE_DIR, "assets", "icon.ico")
 FONT_PATH = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
-
-def _pylib_root():
-    """프로젝트 로컬 pip 오버레이 루트 (<repo>/.pylib).
-
-    [DEPRECATED] 하위 호환용 별칭 — 새 코드는 pylib_overlay_path() 사용.
-    호출부는 환경을 분기하지 않는다. pylib_overlay_path()가 SSOT다.
-    """
-    env = os.environ.get("CHZZKTUBE_PYLIB_DIR")
-    if env:
-        return os.path.abspath(env)
-    # Dev 모드 기본값 (frozen이면 pylib_overlay_path()가 writable_base() 사용)
-    return os.path.join(_repo_root(), ".pylib")
-
-
-def pylib_overlay_path() -> str:
-    """Python 오버레이 패키지(.pylib)의 단일 진실 공급원 (SSOT).
-
-    호출부는 환경을 분기하지 않는다.
-    우선순위 체인:
-    1. 환경변수 강제 오버라이드 — CHZZKTUBE_PYLIB_DIR (CI/테스트/진단)
-    2. Frozen 환경: writable_base()/.pylib (%LOCALAPPDATA%/ChzzkTube/.pylib 또는 ~/.chzzktube/.pylib)
-    3. Dev 환경: <repo>/.pylib
-    """
-    env_override = os.environ.get("CHZZKTUBE_PYLIB_DIR")
-    if env_override:
-        return os.path.abspath(env_override)
-
-    if is_frozen():
-        base = writable_base()
-    else:
-        base = _repo_root()
-
-    return os.path.join(base, ".pylib")
-
 
 def yt_dlp_package_dir() -> str:
     """yt-dlp **파이썬 패키지**가 산는 디렉터리 — ADR-016 SSOT.

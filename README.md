@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.13.2` — yt-dlp in-process 전환(분석 14.4초→2.5초)·원인 규명 정정(onefile 부팅이지 서명이 아님)·의존성 판정 4상태 SSOT·게이트 판정 enum화
+**버전**: `v3.13.3` — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)
 
 ### 스택
 

@@ -23,11 +23,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMainWindow,
     QPushButton,
     QSizePolicy,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -45,7 +43,7 @@ from chzzktube.core.dl_platform import (
 )
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.log_event import LogEvent
-from chzzktube.core.media import format_stream_summary, short_codec
+from chzzktube.core.media import format_stream_summary
 from chzzktube.core.utils import _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
@@ -54,7 +52,6 @@ from chzzktube.core.watchdog import (
     LivenessWatchdog,
 )
 from chzzktube.infra.po_client import server_ping
-from chzzktube.infra.pylib_bootstrap import bootstrap as _bootstrap
 from chzzktube.ui import log_console, theme
 from chzzktube.ui.dialogs import (
     DepsProvisioningDialog,
@@ -468,8 +465,19 @@ class MainWindow(QMainWindow):
             ensure_pot_server_terminated(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
             )
-        except Exception as e:  # noqa: BLE001, S110 — 종료 시 정리 실패는 무시
-            pass
+        except Exception as e:  # noqa: BLE001 — 종료 시 정리 실패는 앱을 막지 않는다
+            # [P3-18] 이전엔 `as e`만 받고 `pass`로 삼켰다(미사용 변수 F841).
+            # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
+            # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
+            try:
+                from chzzktube.core import log_history
+
+                log_history.log(
+                    f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
+                    level="ERROR",
+                )
+            except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
+                pass
 
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
@@ -851,7 +859,7 @@ class MainWindow(QMainWindow):
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
         self.path_label.setText(
-            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {path}"
+            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {path}"
         )
 
     def change_folder(self):
@@ -2129,16 +2137,9 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
-    try:
-        _pylib = _bootstrap(clear_caches=False)
-    except (OSError, ImportError):
-        _pylib = ""
-
     sys.excepthook = lambda t, v, tb: log_history.exception("미처리 예외", t, v, tb)
 
     from chzzktube.infra.platform import set_app_user_model_id
-
-    set_app_user_model_id("chzzktube.subapp.v2")
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
@@ -2155,24 +2156,6 @@ def main() -> int:
     # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
-
-    try:
-        if _pylib and os.path.isdir(_pylib):
-            try:
-                pkgs = sorted(
-                    d.name for d in os.scandir(_pylib) if d.is_dir() and d.name.endswith(".dist-info")
-                )
-            except OSError:
-                pkgs = []
-            _suffix = f" [{', '.join(pkgs)}]" if pkgs else " [empty]"
-            raw_log.raw(
-                "deps",
-                emit_component("DEPS", "OK", "PYLIB", f"overlay: {_pylib}{_suffix}"),
-                to_tui=False,
-            )
-            sys.stderr.write(f"[DEPS] OK PYLIB overlay: {_pylib}{_suffix}\n")
-    except OSError:
-        pass
 
     win = MainWindow()
     win.center_on_screen()

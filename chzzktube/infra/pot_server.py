@@ -21,6 +21,11 @@ from dataclasses import dataclass
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+# [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
+# 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은
+# 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
+# 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import safe_archive
 from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
@@ -493,7 +498,24 @@ def _spawn_node_server(log_full_func=None):
             **kwargs,
         )
         assign_to_job_object(proc)
-    except Exception as e:  # noqa: BLE001 — 스폰 실패는 호출자 로그 + None 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호를 오케스트레이터까지 전파 (ADR-020)
+        # [왜 여기서만 OSError인가 — 실측]
+        # node가 0바이트/잘림이면 `Popen`이 `OSError(ENOEXEC)`를 낸다:
+        #     OSError: [Errno 8] Exec format error
+        # 이 예외가 `return None`으로 사라지면 스폰 실패 원인이 "node 손상"
+        # 인지 "main.js 없음"인지 "포트 점유"인지 **구분 불가**가 되고,
+        # 호출자는 heal 신호를 받을 기회를 잃는다.
+        #
+        # `analyze()`(ADR-020)가 이미 `_EXEC_BROKEN`으로 판단하므로 여기서는
+        # **판단하지 않고 그대로 던진다.** 판단은 한 곳에만 둔다.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            if log_full_func:
+                log_full_func(f"server spawn: exec broken (errno={e.errno}) — rethrown")
+            raise
+        if log_full_func:
+            log_full_func(f"server Popen failed: {e}")
+        return None
+    except Exception as e:  # noqa: BLE001 — 그 외 스폰 실패는 None 반환 계약 유지
         if log_full_func:
             log_full_func(f"server Popen failed: {e}")
         return None
@@ -834,7 +856,22 @@ def _run_and_stream_log(cmd, cwd, log_full_func, env=None, use_no_window=True,
                     if stripped:
                         log_full_func(stripped)
         return proc.returncode
-    except Exception as e:  # noqa: BLE001 — Popen 실패는 F12 진단 + -1 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호 전파 (ADR-020)
+        # [실측] npm/tsc는 node 위에서 실행되므로 node가 0바이트면
+        # 여기서 `OSError(ENOEXEC)`가 난다. `return -1`로 삼키면
+        # "node 손상"이 "npm ci 실패(exit 1)"와 "tsc timeout(-1)"과
+        # 구분되지 않는다. 판단은 `analyze()`가 한다 — 여긴 던지기만.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            log_f12_cli(
+                None, f"exec broken (errno={e.errno}) — rethrown",
+                is_error=True, stage="POT", tag="pot-cli",
+            )
+            raise
+        log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
+        if log_full_func:
+            log_full_func(f"subprocess Popen error: {e}")
+        return -1
+    except Exception as e:  # noqa: BLE001 — 그 외는 F12 진단 + -1 반환 계약 유지
         log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
         if log_full_func:
             log_full_func(f"subprocess Popen error: {e}")

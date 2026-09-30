@@ -60,7 +60,8 @@ class Planner:
         self.base_dir = base_dir
         self.manifest = ProvisionManifest.load(base_dir)
         self.log = log_func
-        self.overlay_root = Path(config.pylib_overlay_path())
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
@@ -350,6 +351,115 @@ class Planner:
             raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None
 
+    def _needs_provision(self, name: str, latest_ver: str) -> bool:
+        """지금 받을 필요가 있는가 — **온전함 또는 최신성** 중 하나.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `manifest.is_stale()`만 봤다. 그 함수는 버전 + 설치
+        **디렉터리** 존재만 확인하므로, `ffmpeg/bin/`(실행 파일)을 통째로
+        지워도 "최신"으로 통과했다. 실측:
+            [삭제]   ffmpeg/bin 통째 삭제
+            [heal]   0.5초 / 플랜 0건 / SKIP   ← 복구를 하지 않고 통과
+        게이트(verify_deps_integrity)는 ffmpeg 부재를 잡는데, 플랜은
+        안 만들어지므로 **수급이 일어나지 않는다.** 두 판정이 어긋난 채로
+        앱은 실행 파일 없는 ffmpeg으로 돈다.
+
+        [왜 두 판정을 함께 봐야 하는가]
+        `is_stale`의 "느슨함은 heal이 메운다"는 전제 — 즉
+        무결성 판정이 깨지면 deps가 FAIL을 내고 그게 heal을 부른다 — 는
+        **가정이었다. 코드로 확인되지 않았다.** 지금 이 함수가 그 다리를
+        직접 놓는다. heal이 heal을 기다리는 구조는 순환이었고,
+        실제로 heal이 아무것도 하지 않았다.
+
+        [왜 무한 재수급은 생기지 않는가]
+        온전한 컴포넌트는 `component_intact`가 True를 주므로
+        `is_stale`의 판정으로 넘어간다. Cellar 배치(깊은 경로)에서
+        매 기동 20MB를 다시 받는 문제도 그대로 없다 — 무결성 판정이
+        **resolver의 실제 실행 파일 경로**에서 수행되기 때문이다.
+        """
+        if not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            # 최신이거나 설치 전 — 무결성만 확인한다.
+            # 결손이면(is_stale가 느슨해서 놓쳤어도) 여기서 잡는다.
+            return not self._is_intact(name)
+        return True
+
+    def _is_intact(self, name: str) -> bool:
+        """컴포넌트가 온전한가 — `component_intact`에 위임 (ADR-019).
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `_entry_path()`가 None(해석 실패)을 **"판정 기준을 모른다"**는
+        뜻으로 보고 True를 돌려주었다. 그래서 결함이 "모름"으로 승격됐다:
+            [삭제]   ffmpeg/bin 삭제 → ffmpeg_exe() = None
+            [판정]   _is_intact = True  ← 실제론 결함
+            [heal]   플랜 0건, SKIP
+        방향이 정반대다. 해석기가 None이라는 것은 **"없다"**는 가장 강한
+        신호지, 판단할 수 없다는 뜻이 아니다. 알 수 없는 채로 통과시키는
+        것이 실측으로 heal을 죽였다.
+
+        [이제]
+            해석기 None  → 결함 (무조건 받는다)
+            경로가 None  → 기준을 모르는 컴포넌트만 True (예: bgutil)
+        구분자는 **컴포넌트의 해석기가 있는지**이지 경로 값이다.
+        """
+        entry, known = self._entry_path(name)
+        if not known:
+            # 이 컴포넌트에 대한 해석기가 없다 = 판정 기준을 모른다.
+            # (bgutil 등. 무한 재수급보다 무효화가 나쁘지 않지만,
+            #  모르는 것을 "정상"이라 부르지는 않는다.)
+            return True
+        if entry is None:
+            # 해석기가 있는데 경로가 없다 = **결함**. 가장 강한 신호.
+            return False
+        try:
+            from chzzktube.infra.provisioning.manifest import component_intact
+
+            return component_intact(name, entry)
+        except Exception as e:  # noqa: BLE001 — 판정 실패는 '받아야 한다'로
+            self._emit(
+                "DEPS", "WARN", name.upper(),
+                f"intact check failed: {type(e).__name__} — provisioning",
+                component_id=f"deps_{name}", is_progress=False,
+            )
+            return False
+
+    def _entry_path(self, name: str) -> tuple[Path | None, bool]:
+        """컴포넌트 → (대표 경로, 해석기를 아는가).
+
+        [두 값을 돌려주는 이유] `None`이 "경로 없음(결함)"과
+        "해석기 없음(모름)"으로 겹치면 구분할 수 없다. 두 경우를
+        갈라야 `_is_intact`가 올바른 방향을 고른다.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        bgutil 분기를 처음엔 적어 **않았다.** 그래서 삭제된 bgutil이
+        "판정 기준을 모른다"로 통과했고 heal이 아무것도 하지 않았다:
+            [삭제]   bgutil-ytdlp-pot-provider 통째 삭제
+            [판정]   _is_intact = True (해석기 없음)
+            [heal]   플랜 0건
+            [확인]   stale_only=False로 강제하니 4개 전부 success=True
+        즉 강제 경로는 멀쩡했다 — **느슨한 판정만 heal을 막았다.**
+        `component_intact`의 표에는 이미 `bgutil → server/build/main.js`가
+        등록돼 있었다. 해석기만 제공하면 끝나는 일이었다.
+        """
+        if name == "ytdlp":
+            from chzzktube.infra import ytdlp_inprocess
+
+            return ytdlp_inprocess.package_entry(), True
+        if name == "ffmpeg":
+            from chzzktube.infra.components import ffmpeg_exe
+
+            return ffmpeg_exe(), True
+        if name == "node":
+            from chzzktube.infra.pot_provider import node_exe
+
+            return node_exe(probe_version=False), True
+        if name == "bgutil":
+            # 빌드 산출물이 곧 사용 가능성의 기준이다 (POT 서버가 실행하는 것)
+            from chzzktube.infra.pot_provider import built_server_js
+
+            return built_server_js(), True
+        # 이 표에 없는 컴포넌트는 기준을 모른다
+        return None, False
+
     async def resolve(self, stale_only: bool = False, channel: str = "stable") -> list[ProvisionPlan]:
         """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성."""
         self.manifest.last_check = time.time()
@@ -367,7 +477,7 @@ class Planner:
                 )
                 continue
 
-            if stale_only and not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            if stale_only and not self._needs_provision(name, latest_ver):
                 continue
 
             if spec.type == ComponentType.PYTHON_PKG:

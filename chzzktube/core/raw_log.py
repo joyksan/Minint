@@ -23,6 +23,42 @@ MAX_QUEUE = 2048
 MAX_FULL_EVENTS = 4096
 _HISTORY_SUMMARY = "raw_log queue overflow: UI mirror dropped"
 
+def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
+    """디스패치 실패를 **파일**에 직접 남긴다 (ADR-018).
+
+    [왜 버스를 못 쓰나] 이 함수는 버스가 죽는 경로에서 호출된다. 버스를
+    써서 실패를 알리려면 버스가 살아 있어야 하는데, 그게 보장되지 않는다.
+    그래서 파일에 직접 쓴다 — 그게 유일하게 남을 수 있는 경로다.
+
+    [무엇을 쓰나] 실패한 이벤트와 예외를 함께 적는다. "무엇이"를 모르면
+    재현할 수 없고, "무엇이 안 죽었나"만 알면 아무것도 못 한다.
+    """
+    try:
+        from chzzktube.core import log_history
+
+        log_history.log(
+            f"[raw-log] DISPATCH FAILED: {type(err).__name__}: {err}\n"
+            f"   event: stage={getattr(event, 'stage', '?')} "
+            f"scope={getattr(event, 'scope', '?')} "
+            f"msg={str(getattr(event, 'msg', ''))[:160]}",
+            level="ERROR",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다
+        pass
+
+
+def _log_subscriber_failure(kind: str, err: BaseException) -> None:
+    """구독자 실패 기록 (ADR-018) — 다른 구독자 전달은 계속한다."""
+    try:
+        from chzzktube.core import log_history
+
+        log_history.log(
+            f"[raw-log] {kind} raised: {type(err).__name__}: {err}",
+            level="WARN",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)
+        pass
+
 
 class _RawDispatcher:
     """Single-consumer dispatcher; publishers only perform a non-blocking put."""
@@ -35,6 +71,10 @@ class _RawDispatcher:
         self._full_subs: list[Callable] = []
         self._full_events: deque[LogEvent] = deque(maxlen=MAX_FULL_EVENTS)
         self._overflowed = False
+        # [ADR-018] 판정 상태를 **두지 않는다.** 종전엔 시간 기반 반복
+        # 트래커와 진행 기억 dict가 있었지만, 둘 다 "완료인가"를 추측했다.
+        # SSOT는 yt-dlp의 d["status"]이고 발행자가 is_progress를 직접 세운다.
+        # 버스는 `not event.is_progress`만 본다 — 전달일 뿐 판단이 아니다.
         self._thread = threading.Thread(target=self._run, name="raw-log-dispatcher", daemon=True)
         self._thread.start()
 
@@ -86,9 +126,15 @@ class _RawDispatcher:
                 continue
             try:
                 self._dispatch(event, to_tui)
-            except Exception:  # noqa: BLE001, S110 — 개별 디스패치 예외가 러너 스레드를 죽이지 않음
-                # A subscriber must never kill the log pipeline.
-                pass
+            except Exception as e:  # noqa: BLE001 — 러너 스레드는 절대 죽지 않는다
+                # [ADR-018] 예외를 삼키되 **증거는 남긴다.**
+                # [왜] 종전엔 여기서 그냥 `pass`였다. 그래서 구독자 버그가
+                # F12에 아무 흔적도 안 남겼고, 12MB 로그를 뒤져도
+                # "왜 F12에 이게 안 뜨지"를 설명할 수 없었다. 진단 불능의
+                # 직접 원인이다.
+                # [왜 여기까지 쓰는가] 이건 버스 자신이 죽는 경로라
+                # 로깅으로는 못 기록한다 — 대신 파일에 직접 남긴다.
+                _log_dispatch_failure(event, e)
             finally:
                 self._queue.task_done()
 
@@ -97,6 +143,33 @@ class _RawDispatcher:
         # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
         # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
         # 진행률은 TUI에서 component_id로 제자리 갱신되므로 F12에서 잃는 정보는 없다.
+        #
+        # ══ [ADR-018] 완료 판정 — yt-dlp 신호만이 SSOT ══════════════════
+        #
+        # [종전 방식과 왜 버렸나]
+        # 종전엔 (a) 시간 기반 반복 판정으로 "진행 후 다음 라인이면 결과"라고
+        # 추측하고, (b) 완료 여부를 `pct == 100`으로 봤다. 둘 다 틀렸다.
+        #
+        #   `pct=100`은 완료가 **아니다** (executor.py 실측):
+        #       행 510: 다운로드 **실패**인데 pct=100
+        #       행 520: "extracting..." — 추출 시작일 뿐 완료가 아님
+        #   즉 pct는 "바가 가득 찼다"이고, 성공/실패/다음단계를 구분하지 않는다.
+        #   그것을 완료로 읽으면 **실패가 성공으로 기록된다.**
+        #
+        # [SSOT — yt-dlp가 직접 준 신호]
+        #   progress_hooks    : d["status"] == "downloading" | "finished"
+        #   postprocessor_hooks: d["status"] == "finished" (병합 완료)
+        # 이 둘이 곧 SSOT다. 앱은 **판정하지 않고 전달만** 한다(순정 위임).
+        #
+        # [규칙 — 추측이 아니라 상태 전이]
+        #   is_progress=True  → 진행 중이므로 F12 생략
+        #   같은 component_id의 다음 라인 → 결과이므로 F12 기록
+        # TUI(log_console)가 이미 쓰던 규칙과 **동일**하다. 판정을 두 곳에
+        # 만들지 않고 버스가 그대로 통과시킨다.
+        #
+        # [왜 판정 자체를 안 하는가]
+        # 버스가 "이 라인이 완료인지"를 추측하면 pct=100 같은 오류를 반복한다.
+        # yt-dlp이 status로 말해 주는 것을 신뢰하는 것이 유일하게 정확하다.
         to_f12 = not getattr(event, "is_progress", False)
 
         try:
@@ -128,20 +201,20 @@ class _RawDispatcher:
             except TypeError:
                 try:
                     fn(event)
-                except Exception:  # noqa: BLE001, S110 — 개별 구독자 실패는 다른 구독자 전달 방해 금지
-                    pass
-            except Exception:  # noqa: BLE001, S110 — 구독자 버그로부터 디스패처 스레드 보호
-                pass
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("full subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("full subscriber", e)
         for fn in concise_subs:
             try:
                 fn(event, bool(event.is_status), bool(event.is_error))
             except TypeError:
                 try:
                     fn(event)
-                except Exception:  # noqa: BLE001, S110 — 개별 구독자 실패는 다른 구독자 전달 방해 금지
-                    pass
-            except Exception:  # noqa: BLE001, S110 — 구독자 버그로부터 디스패처 스레드 보호
-                pass
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("concise subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("concise subscriber", e)
 
     def shutdown(self, timeout: float = 1.0) -> None:
         self._stop.set()
@@ -199,6 +272,9 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=False,
         msg.component_id = component_id
     if is_progress:
         msg.is_progress = True
+    # [ADR-018] 버스는 판정하지 않는다. `is_progress`는 **발행자가 yt-dlp
+    # 신호(d["status"])를 보고 직접** 세운다. 버스는 그것을 그대로 통과시킨다 —
+    # 완료 여부를 추측하면 `pct=100`(실패에도 붙는 값)을 완료로 오인한다.
     _dispatcher.publish(msg, to_tui)
 
 
@@ -216,6 +292,9 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
 
     - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
     - truncate_for_full_log 적용: 최대 6줄, 160자 제한
+    - [ADR-018] component_id를 **쓰지 않는다** — 그래서 갱신형 자동 판정에
+      걸리지 않는다. 한 번의 호출이 여러 이벤트로 나뉘는데 모두 기록돼야
+      하므로, 여기서 플래그로 예외를 만들 필요가 없다.
     """
     if cmd == "":
         return
@@ -247,6 +326,9 @@ def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
     """F12 상세로그 전용 네트워크/시스템 원문 로그 발행.
 
     - to_tui=False 강제: 메인 콘솔 오염 절대 차단
+    - [ADR-018] component_id를 쓰지 않는다 — 연속된 HTTP GET이 갱신형으로
+      삼혀지면 **네트워크 원문 추적이 F12에서 끊긴다**(실측). 판정기가
+      식별자 부재로 구분하므로 예외 플래그가 필요 없다.
     """
     if not msg:
         return

@@ -4,7 +4,18 @@
 - 한 콜백 안 \r 반복 → 마지막 스냅샷만 발행 (중간 조각 폐기)
 - \r로 끝나는 미완결 청크 → 다음 청크와 이어붙이도록 버퍼 이월
 - warning/error는 버퍼에 갇히지 않고 즉시 보존
+
+[ADR-018 — 제거된 것]
 - progress tick 0.5초 스로틀 (2Hz 상한)
+- 진행/완료 문자열 분류
+
+이유: yt-dlp은 진행을 **두 경로**로 낸다 —
+    ① progress_hooks(dict) → progress_emitter (유일한 SSOT)
+    ② logger(문자열)     → 여기
+여기서 ②를 진행으로 분류하면 같은 틱이 두 번 도착하고, 완료 여부를
+문자열 모양(frag 포함 여부, 100% 여부)에 의존하게 된다. pct=100이
+다운로드 **실패**에도 붙는다는 사실이 그 위험을 실증한다.
+진행·완료 판정은 전부 ①로 이관했다.
 """
 from unittest.mock import patch
 
@@ -15,15 +26,16 @@ from chzzktube.core.yt_logger_bridge import YtLoggerBridge
 def _bridge():
     b = YtLoggerBridge()
     b.snapshots = []
-    b._emit_progress = lambda msg: b.snapshots.append(("progress", msg))
-    b._emit_non_progress = lambda msg, level: b.snapshots.append(("non-progress", level, msg))
+    b._emit_non_progress = lambda msg, level: b.snapshots.append(
+        ("non-progress", level, msg)
+    )
     return b
 
 
 def test_multiple_carriage_snapshots_keep_latest():
     b = _bridge()
     b.debug("a\rb\r[download]  12%")
-    assert b.snapshots[-1] == ("progress", "[download]  12%")
+    assert b.snapshots[-1] == ("non-progress", "debug", "[download]  12%")
 
 
 def test_carriage_ending_buffers_for_next_chunk():
@@ -34,7 +46,7 @@ def test_carriage_ending_buffers_for_next_chunk():
     assert b._carriage_buffer == "second"
     # 다음 청크는 \r로 시작 → 이월 버퍼 폐기, 최신 스냅샷만 발행
     b.debug("\r[download]  25%")
-    assert b.snapshots[-1] == ("progress", "[download]  25%")
+    assert b.snapshots[-1] == ("non-progress", "debug", "[download]  25%")
     assert b._carriage_buffer == ""
 
 
@@ -44,15 +56,47 @@ def test_warning_immediate_not_buffered():
     assert b.snapshots == [("non-progress", "warning", "some warning text")]
 
 
-def test_progress_throttle_blocks_rapid_ticks():
+def test_emit_progress_is_dead_code():
+    """진행 재발행은 죽었다 — progress_hooks 경로만 한다 (경합 방지).
+
+    [ADR-018] 같은 틱이 두 경로로 흐르면 어느 쪽이 완료인지 알 수 없고
+    판정도 두 개가 된다(ADR-013 §12-48). 로거는 원문만 F12에 남긴다.
+    """
+    import pytest
+
     b = YtLoggerBridge()
-    b._last_progress = None
-    b._last_progress_at = 0.0
-    with patch.object(chzzktube.core.raw_log, "raw") as raw:
-        b._emit_progress("[download]  1%")
-        b._emit_progress("[download]  2%")  # 0.5s 내 → 2Hz 드롭
-        assert raw.call_count == 1
-    b._last_progress_at = 0.0  # 경과 강제 후 재발행
-    with patch.object(chzzktube.core.raw_log, "raw") as raw:
-        b._emit_progress("[download]  3%")
-        assert raw.call_count == 1
+    with pytest.raises(NotImplementedError):
+        b._emit_progress("[download] 42%")
+
+
+def test_logger_never_classifies_progress():
+    """로거는 진행/완료를 판정하지 않는다.
+
+    [완료 오인의 실증] pct=100은 완료가 **아니다**:
+        executor.py:510  다운로드 **실패** → pct=100
+        executor.py:520  extracting...     → pct=100
+    문자열의 100%만 보고 완료라 단정하면 **실패를 성공으로 기록한다.**
+    판정은 yt-dlp의 d["status"]로만 한다.
+    """
+    b = YtLoggerBridge()
+    for line in (
+        "[download]  42.0% of 1.91GiB at 10MiB/s",
+        "[download] 100% of    1.91GiB in 00:01:43 at 18.82MiB/s",
+        "[download] 100.0% of ~ 1.91GiB ETA 00:01 (frag 1157/1158)",
+    ):
+        assert b._is_progress(line) is False, f"로거가 진행을 판정했다: {line!r}"
+
+
+def test_every_logger_line_reaches_f12_as_raw_text():
+    """로거 문자열은 전부 원문으로 F12에 남는다 — 가공하지 않는다."""
+    b = _bridge()
+    for line, level in (
+        ("[download] Destination: video.mp4", "info"),
+        ("[Merger] Merging formats into video.f401.mp4", "info"),
+        ("ERROR: unable to write metadata", "error"),
+    ):
+        b.snapshots.clear()
+        getattr(b, level)(line)
+        assert b.snapshots, f"F12에 안 남았다: {line!r}"
+        assert b.snapshots[-1][2] == line
+

@@ -7,12 +7,12 @@
 버전이 갈라도 아무도 알지 못한다.
 
 ADR-016에서 이 결함을 **근본에서** 없앴다: 판정과 실행이 **둘 다
-`.pylib`의 같은 whl**을 본다. 갈라질 수가 없다.
+`yt-dlp/`의 같은 whl**을 본다. 갈라질 수가 없다.
 
 [실행 모델 — ADR-016]
 onefile 바이너리는 매 실행마다 72MB를 풀어 쓰며 **기동에 11.7초**(ADR-015)가
 든다. 그래서 1차 경로는 **in-process import**(기동 0.14초)다.
-subprocess는 `.pylib`이 비었을 때의 마이그레이션 안전망으로만 남는다.
+subprocess는 `yt-dlp/`이 비었을 때의 마이그레이션 안전망으로만 남는다.
 
 [3가지 호출 형태 — 실측 2026-09-29]
     A형 분석  in-process `extract_info` / (fallback) `--dump-single-json`
@@ -52,11 +52,36 @@ TIMEOUT_DOWNLOAD = 3600
 
 
 class YtdlpError(RuntimeError):
-    """yt-dlp 실행 실패. `code`로 원인을 분류한다 (문자열 추측 금지)."""
+    """yt-dlp 실행 실패. `code`로 원인을 분류한다 (문자열 추측 금지).
 
-    def __init__(self, message: str, code: str = "UNKNOWN") -> None:
+    [ADR-020 — 구조 신호를 예외에 실어 나른다]
+    종전엔 예외가 `RuntimeError` 하나였고, 원본 yt-dlp 예외는 `raise
+    ... from e`로 연결된 채 소비자에겐 "문자열"로만 보였다. 그래서 heal을
+    트리거하려면 결국 `str(e)`를 읽어야 했고, 그러면 사용자 메시지까지
+    heal로 새게 된다(오탐).
+
+    → `origin`(원본 예외)과 `dep_fault`(분석기 신호)를 **구조로** 남긴다.
+    소비자는 문자열을 읽지 않고 `e.dep_fault`로 판단한다.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "UNKNOWN",
+        origin: BaseException | None = None,
+        dep_fault: "DepSignal | None" = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # [원본 예외 보존] `analyze()`는 예외 **타입·사슬**을 본다.
+        # 여기서 끊으면 구조 신호가 여기서 사라진다.
+        self.origin = origin
+        self.dep_fault = dep_fault
+
+    @property
+    def is_dep_fault(self) -> bool:
+        """의존성 결함인가 — 문자열 미사용. heal 트리거의 유일한 기준."""
+        return bool(self.dep_fault and self.dep_fault.is_dep_fault)
 
 
 # stderr → ErrorCode. **패턴이 아니라 코드**로 정규화한다.
@@ -270,17 +295,38 @@ def _run_inprocess(url: str, ydl_opts: dict) -> dict:
 
 
 def _wrap_exception(ex: BaseException) -> YtdlpError:
-    """yt-dlp 예외 → `YtdlpError(code=...)` 정규화 (문자열 추측 금지 원칙 유지).
+    """yt-dlp 예외 → `YtdlpError` 정규화. **구조 신호를 함께 실어 나른다.**
 
-    [왜 문자열 분류를 유지하나 — ADR-007이 ssl로 버린 그 규칙]
-    in-process로 바꿔도 yt-dlp는 여전히 예외 **클래스**로 분류해 주지
-    않는다(stderr 텍스트만 준다). 그래서 기존 `classify()`를 재사용한다.
-    겉보기 실행 경로만 바뀌고, 오류 정규화 계약은 그대로다.
+    [왜 여기서 분석기를 부르는가 — ADR-020]
+    원본 예외가 **이 함수에서 한 번만** 살아 있다. 여기서 `str(ex)`로
+    정규화하고 나면 소비자는 문자열만 갖고, heal 판단을 위해 결국
+    메시지를 읽어야 한다. 그러면 "이 영상에 ffmpeg 워터마크가 있다"가
+    heal을 발동시키는 사고가 난다.
+
+    → 예외 **객체를 그대로** `analyze()`에 넘기고, `DepSignal`을
+    `YtdlpError`에 실어 consumer까지 운반한다. 문자열은 사람이 볼
+    메시지로만 쓴다.
+
+    [분석기는 왜 여기서만 부르는가] `analyze()`는 결함 **후보**가 있을
+    때만 ffmpeg probe(비용)를 낸다. 정상 경로에서는 타입 검사만이라
+    비용이 0이고, 이 호출이 없으면 신호는 아무 데도 못 닿는다.
     """
+    from chzzktube.infra.dep_fault_signal import analyze
+
     name = type(ex).__name__
+    # 문자열 코드는 **사람이 읽는 분류**로 남긴다(로그·UI용).
+    # heal 판단은 아래 dep_fault가 담당하고, 이 코드를 믿지 않는다.
+    code = classify(str(ex))
+    sig = analyze(ex)
+    if sig.is_dep_fault:
+        log_f12_net(
+            f"[ytdlp] dependency fault detected: {sig.component} "
+            f"({sig.reason}) evidence={sig.evidence}",
+            is_error=True,
+        )
     if name in ("DownloadError", "ExtractorError"):
-        return YtdlpError(str(ex), code=classify(str(ex)))
-    return YtdlpError(f"{name}: {ex}", code=classify(str(ex)))
+        return YtdlpError(str(ex), code=code, origin=ex, dep_fault=sig)
+    return YtdlpError(f"{name}: {ex}", code=code, origin=ex, dep_fault=sig)
 
 
 def extract_info(url: str, ydl_opts: dict | None = None) -> dict:

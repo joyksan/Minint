@@ -9,22 +9,23 @@
 import re
 from typing import ClassVar
 
-import yt_dlp
+# [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
+# 판정 대상(`MIRROR_REGISTRY`의 yt-dlp 바이너리)과 실행 대상이 같아진다.
+# 계약: infra/ytdlp_runner.py — A형 분석(--dump-single-json) / B형 다운로드
+# / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
+from chzzktube.infra import ytdlp_runner
 
-# 테스트 및 모듈 호환성을 위한 YoutubeDL 별칭 노출
-YoutubeDL = yt_dlp.YoutubeDL
+# 테스트 및 모듈 호환성을 위한 별칭 — 타입/테스트가 `YoutubeDL`을 참조한다.
+# [주의] 이 이름은 더 이상 yt_dlp.YoutubeDL이 **아니다.** 남겨둔 이유는
+# 호출부가 아직 전환 전이기 때문이며, P3-15b 완료를 RED가 증명한다.
+YoutubeDL = ytdlp_runner.extract_info
 
-# [플러그인 기생 차단] 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이
-# 모든 yt-dlp 추출에 자동 로딩되어 자체 deno PO 생성(generate_once.ts — 첫 실행
-# 시 TS 컴파일+FFI로 수십 초, 15~20초 타임아웃 반복)을 돌려 분석 스톨과
-# "page needs to be reloaded" 실패를 유발했다. 앱의 PO 공급은 자체 Node 서버
-# (pot_provider)로 완전 이전했으므로 외부 플러그인을 전면 차단한다.
-# 반드시 첫 YoutubeDL 생성 전에 설정 (plugins 로딩은 1회성 lazy init).
-try:
-    yt_dlp.plugins.plugin_dirs.value = []
-except AttributeError:
-    # 구버전 yt-dlp나 네임스페이스 패키지 형태에서는 plugins 모듈이 없을 수 있음
-    pass
+# [플러그인 기생 차단 — 여전히 필요]
+# 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이 모든 추출에
+# 자동 로딩되어 자체 deno PO 생성을 돌려 분석 스톨과 "page needs to be
+# reloaded" 실패를 유발했다. 바이너리로 전환한 뒤에는 플러그인 로딩 경로가
+# exe 옆 `yt-dlp-plugins/`로 한정되므로(ADR-008) 여기에 별도 설정이
+# 필요 없다. [TODO] P3-15d에서 exe 옆 경로로 배선한다.
 
 from PySide6.QtCore import QThread, Signal
 
@@ -154,8 +155,10 @@ class AnalyzeWorker(QThread):
             pot_client = "web" if _has_configured_cookies(self.cfg) else "web_embedded"
             _apply_pot_opts(ydl_opts, video_id, client=pot_client)
 
-        with YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        # [P3-15b] `YoutubeDL(opts).extract_info(url, download=False)` →
+        # 바이너리 subprocess 한 번. `ydl_opts`는 표에 있는 것만 CLI로 옮겨
+        # yt-dlp에 위임한다(재현하지 않는다).
+        info = ytdlp_runner.extract_info(url, ydl_opts)
         # [v3.13.0] client_used 삭제 — 이 필드는 항상 "auto"였고 아무 정보도
         # 담지 못했다. yt-dlp 순정은 실제로 쓴 클라이언트를 extractor_args에
         # **기록하지 않는다**(info의 client/player 키도 비어 있음 — 실측).

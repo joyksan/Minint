@@ -92,46 +92,67 @@ class Verifier:
 
     @staticmethod
     def verify_python_pkg(spec: ComponentSpec, overlay_root: Path) -> VerifyResult:
-        """Python 패키지 검증: whl 해시 + import 테스트 + 버전 확인."""
+        """Python 패키지 검증: whl 해제 확인 + 버전 확인.
+
+        [ADR-016 — 여기서 import하지 않는다]
+        종전엔 `__import__(pkg_dir)`로 실행 가능성을 확인했다. 하지만 그
+        import는 **overlay_root를 sys.path에 넣지 않은 상태**에서 도는
+        것이므로, 정상 설치여도 `No module named 'yt_dlp'`가 났다
+        (실측: 재수급은 성공했는데 verify가 실패).
+
+        대안은 두 가지였다.
+          ① 여기서 sys.path를 조작한다
+          ② import 검증을 하지 않는다
+
+        ①을 골랐다면 **sys.path 조작이 여러 곳**(이 모듈 + 부트스트랩 +
+        main.py)이 되어 ADR-007이 없애려던 3중 중복이 부활한다. 그래서 ②다.
+
+        sys.path 주입은 `infra/ytdlp_inprocess.bootstrap()` **한 곳**의
+        책임이다(ADR-016). 여기는 **디스크에 온전하게 해제됐는지와 버전이
+        뭔지만** 본다 — 그게 이 모듈의 몫이다.
+
+        [무결성 판정도 같은 원칙] 구성원은 `manifest.component_intact`가
+        보고, 여기서는 판단하지 않는다. 두 판정이 어긋나면 어느 쪽을 믿어도
+        된다가 안 나오므로, 한 곳에 모은다(ADR-006).
+        """
         try:
             import glob
-            
+
             pkg_dir = spec.name.replace("-", "_")
-            dist_info_pattern = str(overlay_root / f"{pkg_dir}-*.dist-info")
-            
+            dist_info_pattern = str(Path(overlay_root) / f"{pkg_dir}-*.dist-info")
+
             for dist_info in glob.glob(dist_info_pattern):
                 meta_path = Path(dist_info) / "METADATA"
                 if not meta_path.exists():
                     continue
-                
+
                 version = None
                 for line in meta_path.read_text(encoding="utf-8").splitlines():
                     if line.startswith("Version:"):
                         version = line.split(":", 1)[1].strip()
                         break
-                
+
                 if not version:
                     continue
-                
-                # import 테스트
-                try:
-                    __import__(pkg_dir)
-                    return VerifyResult(
-                        spec.name, True,
-                        version=version,
-                        installed_path=overlay_root
-                    )
-                except ImportError as e:
+
+                # 코드 디렉터리까지 확인 — dist-info만 있으면 부분 해제다.
+                if not (Path(overlay_root) / pkg_dir).is_dir():
                     return VerifyResult(
                         spec.name, False,
-                        error=f"import failed: {e}",
-                        installed_path=overlay_root
+                        error=f"dist-info present but package code missing: {pkg_dir}",
+                        installed_path=Path(overlay_root),
                     )
-            
-            return VerifyResult(spec.name, False, error="dist-info not found", installed_path=overlay_root)
-            
+
+                return VerifyResult(
+                    spec.name, True,
+                    version=version,
+                    installed_path=Path(overlay_root),
+                )
+
+            return VerifyResult(spec.name, False, error="dist-info not found")
+
         except Exception as e:  # noqa: BLE001 — 패키지 검증 중 예외는 실패 VerifyResult로
-            return VerifyResult(spec.name, False, error=str(e), installed_path=overlay_root)
+            return VerifyResult(spec.name, False, error=str(e), installed_path=Path(overlay_root))
 
     @staticmethod
     def verify_bgutil(spec: ComponentSpec, server_dir: Path) -> VerifyResult:

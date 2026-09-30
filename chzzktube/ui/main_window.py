@@ -52,7 +52,6 @@ from chzzktube.core.watchdog import (
     LivenessWatchdog,
 )
 from chzzktube.infra.po_client import server_ping
-from chzzktube.infra.pylib_bootstrap import bootstrap as _bootstrap
 from chzzktube.ui import log_console, theme
 from chzzktube.ui.dialogs import (
     DepsProvisioningDialog,
@@ -2138,16 +2137,9 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
-    try:
-        _pylib = _bootstrap(clear_caches=False)
-    except (OSError, ImportError):
-        _pylib = ""
-
     sys.excepthook = lambda t, v, tb: log_history.exception("미처리 예외", t, v, tb)
 
     from chzzktube.infra.platform import set_app_user_model_id
-
-    set_app_user_model_id("chzzktube.subapp.v2")
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
@@ -2164,24 +2156,6 @@ def main() -> int:
     # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
-
-    try:
-        if _pylib and os.path.isdir(_pylib):
-            try:
-                pkgs = sorted(
-                    d.name for d in os.scandir(_pylib) if d.is_dir() and d.name.endswith(".dist-info")
-                )
-            except OSError:
-                pkgs = []
-            _suffix = f" [{', '.join(pkgs)}]" if pkgs else " [empty]"
-            raw_log.raw(
-                "deps",
-                emit_component("DEPS", "OK", "PYLIB", f"overlay: {_pylib}{_suffix}"),
-                to_tui=False,
-            )
-            sys.stderr.write(f"[DEPS] OK PYLIB overlay: {_pylib}{_suffix}\n")
-    except OSError:
-        pass
 
     win = MainWindow()
     win.center_on_screen()

@@ -60,8 +60,4 @@ debug_screenshot.png
 /app_pilot_hook_out/
 /qq
 
-# [v3.13.2] 일회성 조사 스크립트 — ADR-015/016/017의 측정 근거가 이미
-# 문서와 테스트로 옮겨졌으므로 산출물을 커밋하지 않는다.
-/scripts/
-
 

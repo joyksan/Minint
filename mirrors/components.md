@@ -157,6 +157,17 @@ def _rmtree(p):
     shutil.rmtree(p, ignore_errors=True)
 
 
+def _ffmpeg_root() -> Path:
+    """ffmpeg 배포물 루트 — `MIRROR_REGISTRY`가 SSOT (P3-15a).
+
+    폴더명을 이 모듈에서 따로 박지 않는다. 수급(resolver)이 설치하는
+    경로와 실행/판정이 보는 경로가 갈라지면 조용히 분열한다.
+    """
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    return Path(config.writable_base()) / MIRROR_REGISTRY["ffmpeg"].install_rel_path
+
+
 def _exe_suffix():
     """현재 OS의 실행 파일 확장자를 반환한다."""
     from chzzktube.infra.platform import exe_suffix
@@ -165,6 +176,10 @@ def _exe_suffix():
 
 
 FFMPEG_DIRNAME = "ffmpeg"
+# [P3-15a] 위 상수는 **레거시**다. 폴더 정답은 `MIRROR_REGISTRY["ffmpeg"].install_rel_path`에
+# 있고, 이 상수와 같은 값을 갖는다(계약 테스트가 지킨다). 새 코드는
+# `_ffmpeg_root()`를 쓴다 — 경로 출처를 resolver 하나로 모으기 위해서다.
+# 여기 남겨두는 이유는 하위 코드가 아직 상수를 참조하기 때문이다.
 # [v3.8.4 동적 수급] 하드코딩 릴리스 URL 전면 폐기.
 # Windows/Linux: BtbN/FFmpeg-Builds GitHub Release API + checksums.sha256
 # macOS: Homebrew formulae API (bottle tar.gz) — cellar 메타데이터로 스킵하지 않고 실측으로 판정
@@ -445,7 +460,7 @@ def ensure_ffmpeg(log=None, force=False):
                 return None
             log(emit_component("DEPS", "WARN", "FFMP", f"cached not working ({cached})"))
             # 파손된 캐시는 제거 후 재수급
-            dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
+            dest = str(_ffmpeg_root())
             _rmtree(dest)
 
         # 2. OS별 정적 바이너리 수급
@@ -506,7 +521,7 @@ def _ensure_ffmpeg_windows(log, force):
 
     [v3.8.0 격리] 시스템 PATH 참조 없음 — 캐시는 ensure_ffmpeg 선검.
     """
-    dest = Path(config.writable_base()) / FFMPEG_DIRNAME
+    dest = _ffmpeg_root()
     exe_name = "ffmpeg.exe"
 
     max_retries = 3
@@ -619,7 +634,7 @@ def _write_bottle_payload(url, dest_path, expected_sha256):
 
 def _ensure_ffmpeg_macos(log, force):
     """맥용 ffmpeg 자동 수급 — Bottle 내부 라이브러리 경로 바인딩 및 호스트 승격 안전망."""
-    dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
+    dest = str(_ffmpeg_root())
 
     try:
         log_f12_net(f"HTTP GET {_FFMPEG_BREW_API}")
@@ -730,30 +745,30 @@ def _fetch_url(url, dest_path, timeout=60):
 
 
 def ffmpeg_exe() -> Path | None:
-    """ffmpeg 실행 파일 경로 — 앱 전용 격리 캐시 단일 참조 (v3.8.0).
+    """ffmpeg 실행 파일 경로 — **정해진 한 곳만** 본다 (v3.8.0 → P3-15a).
 
     [격리 원칙] 시스템 PATH 폴백(shutil.which) 철폐 — writable_base()/ffmpeg
     캐시에 없으면 None을 반환한다 (ensure_ffmpeg가 수급을 담당).
+
+    [왜 os.walk 재귀를 제거했는가 — P3-15a 전수 조사]
+    원래는 ① `ffmpeg/bin/ffmpeg` 실패 시 ② `ffmpeg/` 아래를 `os.walk`로
+    **전부 훑어** 첫 발견을 반환했다. ②는 "어디서든 찾으면 된다"는 뜻인데:
+      - Homebrew bottle의 깊은 경로(Cellar 스타일)가 섞이면 **엉뚱한
+        바이너리**가 선택된다. 어떤 게 정답인지 코드로는 답할 수 없다.
+      - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가서
+        **무결성 결함이 조용히 사라진다.** 자기치유가 죽는다.
+    정답은 한 곳이다. ffmpeg·ffprobe **쌍**으로 같은 규칙을 적용한다
+    (`component_intact`와 일치 — P3-8).
 
     [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
     """
     from chzzktube.infra.platform import exe_suffix
 
     exe_name = f"ffmpeg{exe_suffix()}"
-    # 기존 위치 (bin_dir) 확인
-    local = os.path.join(
-        config.writable_base(), FFMPEG_DIRNAME, "bin", exe_name
-    )
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return Path(local)
-    # Homebrew bottle 추출 디렉토리에서 검색
-    dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
-    if os.path.isdir(dest):
-        for root, dirs, files in os.walk(dest):
-            if exe_name in files:
-                candidate = os.path.join(root, exe_name)
-                if os.access(candidate, os.X_OK):
-                    return Path(candidate)
+    dest = _ffmpeg_root()
+    local = dest / "bin" / exe_name
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
     return None
 
 
@@ -765,7 +780,7 @@ def _ensure_ffmpeg_linux(log, force):
 
     [격리] 시스템 패키지 매니저(apt/dnf/pacman) 서브프로세스 철폐 유지.
     """
-    dest = Path(config.writable_base()) / FFMPEG_DIRNAME
+    dest = _ffmpeg_root()
 
     max_retries = 3
     last_err = None

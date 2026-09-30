@@ -8,11 +8,12 @@
 import sys
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Literal
 
 
 class ComponentType(Enum):
-    PYTHON_PKG = "python_pkg"      # yt-dlp → .pylib (whl)
+    PYTHON_PKG = "python_pkg"      # yt-dlp → yt-dlp/ (whl)
     BINARY = "binary"              # ffmpeg, node → writable_base/bin (tar.gz/zip)
     SERVER = "server"              # bgutil → writable_base/bgutil (npm build)
 
@@ -31,7 +32,7 @@ class ComponentSpec:
     type: ComponentType
     mirrors: tuple[Mirror, ...]
     verify_cmd: tuple[str, ...]    # ("ffmpeg", "-version")
-    install_rel_path: str          # "ffmpeg/bin/ffmpeg", ".pylib/yt_dlp"
+    install_rel_path: str          # "ffmpeg/bin/ffmpeg", "yt-dlp/"
     # 버전 해석 전략
     version_strategy: Literal["latest_stable", "latest_lts", "pinned", "channel"] = "latest_stable"
     channel: str = "stable"        # "stable" | "nightly"
@@ -100,6 +101,66 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         install_rel_path="bgutil-ytdlp-pot-provider",
     ),
 }
+
+
+def component_for_exec_path(exec_path: str | Path) -> str:
+    """실행 파일 경로 → 컴포넌트 키. 역조회 SSOT (ADR-020).
+
+    [왜 이게 필요한가]
+    런타임 결함 신호는 `OSError`로 도착하는데, `errno`만으로는
+    **어느 컴포넌트가 죽었는지 알 수 없다** (실측 — node와 ffmpeg이
+    둘 다 `ENOEXEC`로 낸다). 그래서 heal 대상을 정하려면 경로가 필요하다.
+
+    [왜 문자열 비교가 예외인가 — ADR-020]
+    ADR-020은 "사람이 쓴 메시지"를 판정에서 금지한다. 여기서는 **표준
+    속성**(`OSError.filename`, Python이 채운다)을 읽는다. 앱이 만든
+    문자열이 아니라 **의존성이 내보낸 값**이므로 같은 문제가 아니다.
+    사용자가 지시한 예외다.
+
+    [왜 경로가 안정적이인가]
+    이 컴포넌트들은 **표준 바이너리**다(ffmpeg·ffprobe·node·npm·tsc).
+    배치 이름이 바뀔 일이 없다. 그래서 경로 고정 비교가 오히려 안전하다
+    — 추측이나 정규식보다 예측 가능하다.
+
+    [SSOT 재사용]
+    매칭 규칙을 여기서 새로 만들지 않고 `MIRROR_REGISTRY`의
+    `install_rel_path`를 **역조회**한다. 두 개의 진실이 생기지 않는다
+    (ADR-006과 같은 원리).
+
+    Returns: 컴포넌트 키(`"node"`/`"ffmpeg"`/`"bgutil"`). 없으면 `""`.
+    """
+    if not exec_path:
+        return ""
+    # 경로 구분자를 정규화한다 — Windows는 `\`를 쓰고 `os.sep`가 다르다.
+    norm = str(exec_path).replace("\\", "/")
+
+    # ① 컴포넌트 폴더명으로 판정 (설치 단위 = 폴더)
+    #    `yt-dlp`가 `bgutil-ytdlp-pot-provider` 안에 문자열로 들어 있으므로
+    #    **긴 이름부터** 비교해야 짧은 쪽이 먼저 걸리지 않는다.
+    best = ""
+    for key, spec in MIRROR_REGISTRY.items():
+        seg = spec.install_rel_path.rstrip("/")
+        if not seg:
+            continue
+        if f"/{seg}/" in f"/{norm}/":
+            if len(seg) > len(best):
+                best = key
+    if best:
+        return best
+
+    # ② 폴더명으로 못 잡으면 실행 파일명으로 판정 (Cellar처럼 깊이 파인 배치)
+    base = norm.rsplit("/", 1)[-1].lower()
+    stem = base[:-4] if base.endswith(".exe") else base
+    for key, spec in MIRROR_REGISTRY.items():
+        # `verify_cmd[0]`이 그 컴포넌트가 실행하는 파일명이다.
+        #     ffmpeg → "ffmpeg"    node → "node"    bgutil → "node"
+        # verify_cmd는 배치 경로가 아니라 **실행 파일 이름**이므로
+        # 어느 OS에서나 이름이 같다(`.exe`는 suffix로 처리).
+        cmd0 = spec.verify_cmd[0].lower()
+        cmd_stem = cmd0[:-4] if cmd0.endswith(".exe") else cmd0
+        if stem and stem == cmd_stem:
+            return key
+    return ""
 
 
 def get_platform_asset_filters() -> tuple[str, ...]:

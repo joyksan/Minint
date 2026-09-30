@@ -36,7 +36,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.13.0"
+APP_VERSION = "v3.13.3"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 
@@ -59,7 +59,123 @@ def writable_base():
         local_appdata = os.environ.get("LOCALAPPDATA")
         if local_appdata:
             return os.path.join(local_appdata, _APP_NAME)
-    return os.path.join(os.path.expanduser("~"), ".chzzktube")
+    return app_data_dir()
+
+
+def app_data_dir() -> str:
+    """OS 표준 앱 데이터 디렉터리 (P3-16 / ADR-011).
+
+    [경로 계약 — 이전]
+        Windows: %LOCALAPPDATA%/ChzzkTube
+        macOS / Linux: ~/.chzzktube          ← 표준을 벗어났다
+
+    [경로 계약 — 현재]
+        macOS   : ~/Library/Application Support/ChzzkTube/
+        Linux   : ~/.local/share/ChzzkTube/
+        Windows : %LOCALAPPDATA%/ChzzkTube/   (변경 없음)
+
+    [왜 `~/.chzzktube`를 버리는가]
+    deps가 395M 산다. 앱을 지웠을 때 사용자가 "설정이 왜 사라졌지"를 겪는
+    지점이며, 백업 도구가 기본적으로 모르는 위치다. OS 표준을 쓰면
+    사용자가 "앱 지원 데이터"라는 익숙한 자리에서 찾는다.
+
+    [플랫폼 가드] LOCALAPPDATA는 **Windows 전용 환경변수**다. macOS/Linux에서
+    같은 이름의 변수가 우연히 존재하면(컨테이너·에뮬레이터 등) 엉뚱한
+    경로로 새므로 `sys.platform`으로 명시적으로 가드한다.
+    """
+    if sys.platform == "win32":
+        local_appdata = os.environ.get("LOCALAPPDATA")
+        if local_appdata:
+            return os.path.join(local_appdata, _APP_NAME)
+        # LOCALAPPDATA 없이 Windows까지 도달했다면(환경변수 누락)
+        # 조용히 Unix 경로로 떨어지지 않게 이어 붙인다.
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "AppData", "Local", _APP_NAME)
+    if sys.platform == "darwin":
+        return os.path.join(
+            os.path.expanduser("~"), "Library", "Application Support", _APP_NAME
+        )
+    return os.path.join(os.path.expanduser("~"), ".local", "share", _APP_NAME)
+
+
+def default_download_dir() -> str:
+    """OS별 기본 다운로드 폴더 (P3-16 / ADR-011).
+
+    [앱 상태와 다른 곳을 쓰는 이유]
+    deps·로그·설정은 **앱이 소유**하지만 다운로드한 영상은 **사용자가 소유**한다.
+    앱 데이터 루트에 영상을 두면 앱을 지울 때 영상도 함께 사라진다.
+
+    [Windows를 하드코딩하지 않는 이유]
+    Windows의 다운로드 폴더는 **사용자가 이름을 바꿀 수 있고 로케일에 따라
+    달라진다**("Downloads" / "내 다운로드"). `KnownFolder` API가
+    `FOLDERID_Downloads`로 실제 경로를 준다. 하드코딩하면 그 사용자는
+    존재하지 않는 폴더를 받는다. → ctypes SHGetKnownFolderPath 사용.
+    """
+    if sys.platform == "win32":
+        known = _windows_known_folder("Downloads")
+        if known:
+            return known
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "Downloads")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Downloads")
+    # Linux: XDG 표준. `xdg-user-dir`이 실제 경로를 준다(로케일 반영).
+    xdg = _xdg_user_dir("DOWNLOAD")
+    if xdg:
+        return xdg
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def _windows_known_folder(folder_name: str) -> str | None:
+    """Windows KnownFolder API로 실제 경로 (실패 시 None).
+
+    [왜 API인가] 폴더 이름이 사용자 설정·로케일에 따라 달라진다.
+    GUID를 하드코딩하고 SHGetKnownFolderPath를 부른다.
+    """
+    if sys.platform != "win32":
+        return None
+    # FOLDERID_Downloads = {374DE290-123F-4565-9164-39C4925E467B}
+    folder_ids = {
+        "Downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
+        "Documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
+    }
+    guid = folder_ids.get(folder_name)
+    if not guid:
+        return None
+    try:
+        import ctypes
+
+        ole32 = ctypes.windll.ole32  # type: ignore[attr-defined]
+        shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
+        clsid = ole32.CLSIDFromString(guid)
+        buf = ctypes.c_wchar_p()
+        # KF_FLAG_DEFAULT = 0x0000
+        hr = shell32.SHGetKnownFolderPath(
+            ctypes.byref(clsid), 0, None, ctypes.byref(buf)
+        )
+        if hr != 0:
+            return None
+        path = buf.value
+        ole32.CoTaskMemFree(buf)
+        return path or None
+    except Exception:  # noqa: BLE001 — ctypes 실패는 폴백으로 계속
+        return None
+
+
+def _xdg_user_dir(name: str) -> str | None:
+    """`xdg-user-dir <NAME>` 실행 결과 (없으면 None)."""
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            ["xdg-user-dir", name], capture_output=True, text=True,
+            timeout=3, check=False,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except Exception:  # noqa: BLE001 — 명령 없음/실패는 폴백으로 계속
+        pass
+    return None
 
 
 BASE_DIR, _LEGACY_CONFIG_DIR = resolve_dirs()
@@ -95,6 +211,106 @@ def _safe_state_file(name):
         return False
 
 
+def _pre_p3_16_base() -> str | None:
+    """P3-16 **이전** 앱 상태 루트 (이관 출발점). 지금과 같으면 None.
+
+    [이전 계약]
+        macOS / Linux: `~/.chzzktube`      ← 395M deps가 여기 있었다
+        Windows      : `%LOCALAPPDATA%/ChzzkTube`
+
+    [Windows는 이관이 필요 없다]
+    Windows의 이전 경로가 이미 OS 표준이라 이전 경로 == 현재 경로다.
+    그 경우 None을 돌려 아무것도 하지 않는다 — 자기 자신을 자기 자신에게
+    옮기는 사고를 막는다.
+    """
+    if sys.platform == "win32":
+        old = os.path.join(
+            os.environ.get("LOCALAPPDATA")
+            or os.path.join(os.environ.get("USERPROFILE", ""), "AppData", "Local"),
+            _APP_NAME,
+        )
+    else:
+        old = os.path.join(os.path.expanduser("~"), ".chzzktube")
+    if not os.path.isdir(old) or os.path.normpath(old) == os.path.normpath(
+        app_data_dir()
+    ):
+        return None
+    return old
+
+
+def _move_preserving(src: str, dst: str) -> bool:
+    """파일을 옮긴다 — 같은 볼륨이면 rename(메타데이터만), 아니면 복사.
+
+    [왜 rename 우선인가]
+    deps 395M를 실제로 복사하면 첫 실행이 수 분 걸린다. 같은 볼륨 내
+    `os.rename`은 **데이터를 복사하지 않고 디렉터리 엔트리만 갱신**한다.
+    다른 볼륨(외장 디스크 등)일 때만 `shutil.move`로 폴백한다.
+    """
+    if os.path.exists(dst):
+        return False  # 목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.rename(src, dst)
+        return True
+    except OSError:
+        # EXDEV(다른 볼륨) 또는 rename 실패 → 복사로 폴백
+        try:
+            shutil.move(src, dst)
+            return True
+        except (OSError, shutil.Error):
+            return False
+
+
+def migrate_pre_p3_16_state() -> list[str]:
+    """`~/.chzzktube` → OS 표준 앱 데이터 경로로 이관 (P3-16 / ADR-011).
+
+    [이관 대상]
+      - 의존성 4종 폴더 (`MIRROR_REGISTRY`의 `install_rel_path` 최상위)
+      - `dl_config.json` (deps + 사용자 설정)
+      - `provision_manifest.json` (구 형식 — 읽지 않지만 지우지 않는다)
+      - `logs/` (사용자 확정: 보존)
+      - `bgutil_server.log`
+
+    [왜 `deps` 수정이 필요 없는가]
+    `deps.install_path`는 **상대경로**다. 이관이 끝나면 새 루트를 자동으로
+    따라간다. 절대경로였다면 395M를 받은 사용자가 전량 재수급을 겪는다.
+
+    [멱등] 기동 시 매번 호출해도 안전하다. 옮길 것이 없으면 빈 리스트.
+    [실패해도 조용히 넘어간다] 마이그레이션은 편의 기능이지 기동의 전제조건이 아니다.
+    """
+    old = _pre_p3_16_base()
+    if not old:
+        return []
+    new = app_data_dir()
+    if not os.path.isdir(old):
+        return []
+
+    moved: list[str] = []
+
+    # 의존성 폴더는 registry가 SSOT — 경로 이름을 여기서 다시 박지 않는다.
+    try:
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        top_dirs = {
+            spec.install_rel_path.split("/")[0]
+            for spec in MIRROR_REGISTRY.values()
+            if spec.install_rel_path
+        }
+    except Exception:  # noqa: BLE001 — registry를 못 읽으면 이관하지 않는다
+        top_dirs = set()
+
+    for name in sorted(top_dirs) + [
+        "dl_config.json", "provision_manifest.json",
+        "logs", "bgutil_server.log",
+    ]:
+        src = os.path.join(old, name)
+        if not os.path.exists(src):
+            continue
+        if _move_preserving(src, os.path.join(new, name)):
+            moved.append(name)
+    return moved
+
+
 def migrate_legacy_state():
     """옛 경로의 설정·로그를 앱 상태 루트로 이관. 기동 시 1회 호출.
 
@@ -122,44 +338,45 @@ ICON_PATH = os.path.join(BASE_DIR, "assets", "icon.ico")
 FONT_PATH = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
 
-def _pylib_root():
-    """프로젝트 로컬 pip 오버레이 루트 (<repo>/.pylib).
+def yt_dlp_package_dir() -> str:
+    """yt-dlp **파이썬 패키지**가 산는 디렉터리 — ADR-016 SSOT.
 
-    [DEPRECATED] 하위 호환용 별칭 — 새 코드는 pylib_overlay_path() 사용.
-    호출부는 환경을 분기하지 않는다. pylib_overlay_path()가 SSOT다.
+    [경로 계약 — 컴포넌트 폴더 관례를 따른다]
+        macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp
+        Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp
+        Linux   : ~/.local/share/ChzzkTube/yt-dlp
+
+    ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
+    **같은 관례**다. 이전의 `yt-dlp/yt-dlp`(바이너리)도 이 폴더를 썼고,
+    ADR-016에서 **패키지**로 바뀌었을 뿐 폴더 계약은 그대로다.
+
+    [왜 .pylib가 아니라 여기인가]
+    `.pylib`는 "pip 오버레이"라는 이름이 성격을 규정한다. 하지만 실제로
+    놓이는 것은 **앱이 소유하는 의존성 하나**이며, ffmpeg·node와 같은
+    성격이다. 같은 성격에 다른 폴더를 쓰면 경로만으로 성격을 추론할 수
+    없다. 컴포넌트 폴더로 통일한다.
+
+    [구조]
+        <이 경로>/yt_dlp/              ← 코드
+        <이 경로>/yt_dlp-<ver>.dist-info/  ← 메타데이터(버전 판정 근거)
+    sys.path에는 **이 디렉터리 자체**를 넣는다(`yt_dlp`가 바로 보이기 때문).
     """
-    env = os.environ.get("CHZZKTUBE_PYLIB_DIR")
-    if env:
-        return os.path.abspath(env)
-    # Dev 모드 기본값 (frozen이면 pylib_overlay_path()가 writable_base() 사용)
-    return os.path.join(_repo_root(), ".pylib")
-
-
-def pylib_overlay_path() -> str:
-    """Python 오버레이 패키지(.pylib)의 단일 진실 공급원 (SSOT).
-
-    호출부는 환경을 분기하지 않는다.
-    우선순위 체인:
-    1. 환경변수 강제 오버라이드 — CHZZKTUBE_PYLIB_DIR (CI/테스트/진단)
-    2. Frozen 환경: writable_base()/.pylib (%LOCALAPPDATA%/ChzzkTube/.pylib 또는 ~/.chzzktube/.pylib)
-    3. Dev 환경: <repo>/.pylib
-    """
-    env_override = os.environ.get("CHZZKTUBE_PYLIB_DIR")
+    env_override = os.environ.get("CHZZKTUBE_YTDLP_DIR")
     if env_override:
         return os.path.abspath(env_override)
-
-    if is_frozen():
-        base = writable_base()
-    else:
-        base = _repo_root()
-
-    return os.path.join(base, ".pylib")
+    return os.path.join(writable_base(), "yt-dlp")
 
 
 def default_config():
-    """기본 설정 딕셔너리 생성. (download_path 는 현재 설정 디렉토리 기준)"""
+    """기본 설정 딕셔너리 생성.
+
+    [P3-16] `download_path` 기본값을 **OS 다운로드 폴더**로 바꿨다.
+    이전엔 앱 상태 루트(`~/.chzzktube`)였는데, 앱을 지우면 사용자가 받은
+    영상까지 함께 사라진다. deps·로그는 **앱이 소유**하지만 영상은
+    **사용자가 소유**한다. → `default_download_dir()`.
+    """
     return {
-        "download_path": CONFIG_DIR,
+        "download_path": default_download_dir(),
         "container": "mp4",
         "embed_subtitles": False,
         "audio_only": False,

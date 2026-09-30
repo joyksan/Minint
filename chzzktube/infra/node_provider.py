@@ -21,6 +21,10 @@ import urllib.request
 from pathlib import Path
 
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+# [ADR-020] "실행 불가" errno 목록 SSOT 재사용 — 여기서 다시 정의하면 두 개의
+# 진실이 생긴다(ADR-006과 같은 원리). 순환 없음: `dep_fault_signal`은
+# `node_provider`를 import하지 않는다.
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra.paths import get_writable_base
 
 # ── 상수 (node_provider 전용) ──────────────────────────────────────
@@ -54,8 +58,30 @@ def node_major_version(node_path, timeout=10):
         m = re.match(r"v?(\d+)", version_out)
         if m:
             major = int(m.group(1))
-    except Exception as e:  # noqa: BLE001 — node --version 파싱 예외는 F12 로깅 후 None
+    except Exception as e:  # noqa: BLE001 — node --version은 **버전 표시용 fallback**
+        # [판정이 아니라 표시다 — 재-raise 하지 않는다]
+        # 이 함수의 유일한 역할은 `_resolve_component`의 3번 항목
+        # ("deps에 버전이 없을 때만 probe로 버전 확보")이다. 즉 **표시**.
+        # 트리거 probe가 아니므로 heal 신호를 올릴 이유가 없다 —
+        # heal 신호는 실제 실행 지점(스폰/빌드)이 이미 내보낸다:
+        #     pot_server._spawn_node_server → Popen → OSError(ENOEXEC)
+        #     pot_server._run_and_stream_log → Popen → OSError(ENOEXEC)
+        # 게이트에서 raise하면 그 예외가 L0 판정 경로까지 새어
+        # "아직 아무것도 안 한 시점에 heal이 걸린다"가 되었고, 실제로
+        # L0 비용 계약(subprocess 0회)도 깨뜨렸다(테스트가 1바이트 픽스처로
+        # 실증 — TestPreP316Migration이 ENOEXEC로 죽었다).
         major = None
+        # [캐시 오염 방지 — 이건 판정 정확도의 문제다]
+        # 손상은 heal로 바뀌어야 하는데 `None`을 캐시에 남기면
+        # heal로 바이너리를 교체해도 구버전/없음 판정이 계속된다.
+        # 실패를 캐시하지 않는다 → heal 후 재검증이 정상적으로 돈다.
+        if isinstance(e, OSError) and getattr(e, "errno", None) in _EXEC_BROKEN:
+            log_f12_cli(
+                f"{node_path} --version",
+                f"exec broken (errno={e.errno}) — not cached",
+                is_error=True,
+            )
+            return None
         # [Silent fallback 제거] 버전 판별 실패 로그
         log_f12_cli(f"{node_path} --version", f"Exception: {e}", is_error=True)
     _node_ver_cache[node_path] = major

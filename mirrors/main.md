@@ -8,12 +8,24 @@
 """
 import sys
 
-# Qt보다 먼저: 프로젝트 로컬 pip 오버레이(.pylib)를 sys.path 선두에.
-# (venv는 uv 소유 → 앱이 직접 수정 금지. 상세: pylib_bootstrap.docstring)
+# Qt보다 먼저: 이전 세션 잔재 정리 + yt-dlp 패키지 경로 주입.
+# (venv는 uv 소유 → 앱이 직접 수정 금지)
 import chzzktube.infra.cleanup as _cleanup
-import chzzktube.infra.pylib_bootstrap as _pylib_bootstrap
 
-_PYLIB_PATH = _pylib_bootstrap.bootstrap()
+# [ADR-016] yt-dlp 파이썬 패키지를 sys.path 선두에 올린다.
+#
+# [왜 여기서 하나] onefile 바이너리는 매 실행마다 72MB를 풀어 쓰며 기동에
+# 11.7초가 든다(ADR-015). 패키지를 import하면 0.14초다. 배치는:
+#     macOS   ~/Library/Application Support/ChzzkTube/yt-dlp
+#     Windows %LOCALAPPDATA%/ChzzkTube/yt-dlp
+# 컴포넌트 폴더이므로 ffmpeg·node와 같은 깊이다.
+#
+# [주의] 디렉터리가 없으면 조용히 넘어간다 — 첫 실행에는 아직 수급 전이다.
+# 무조건 생성하거나 예외를 던지면 "설치 전"과 "설치 실패"를 구분할 수 없다.
+# 판정과 실제 import는 infra/ytdlp_inprocess.probe()가 맡는다.
+from chzzktube.infra import ytdlp_inprocess as _ytdlp_inprocess
+
+_YTDLP_PKG_PATH = _ytdlp_inprocess.bootstrap()
 
 # 앱 기동 시 이전 세션 잔재 정리
 _cleanup.cleanup_on_startup()
@@ -40,6 +52,13 @@ from chzzktube.core import config as _config
 _config.migrate_legacy_state()
 # manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
 _config.migrate_manifest_to_state()
+
+# [경로 이관 P3-16] `~/.chzzktube` → OS 표준 경로
+# (`~/Library/Application Support/ChzzkTube`, `~/.local/share/ChzzkTube`).
+# deps 395M가 여기에 있다. deps.install_path는 **상대경로**라 자동으로 따라간다.
+# [순서] 위 두 마이그레이션 **뒤**에 둔다 — 이관이 deps 위치를 바꾸므로
+# deps를 읽는 마이그레이션이 먼저 끝나야 한다.
+_config.migrate_pre_p3_16_state()
 
 from chzzktube.ui.main_window import main
 

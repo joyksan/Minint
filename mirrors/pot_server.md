@@ -21,6 +21,11 @@ from dataclasses import dataclass
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+# [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
+# 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은
+# 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
+# 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import safe_archive
 from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
@@ -54,13 +59,26 @@ _TSC_TIMEOUT = 300
 
 
 def server_home() -> str:
-    """PO Token 서버 소스/빌드를 둘 위치 — SSOT 단일 경로 (v3.8.2).
+    """PO Token 서버 소스/빌드를 둘 위치 — **정해진 한 곳** (v3.8.2 → P3-15a).
 
-    [SSOT 원칙] 오직 writable_base()/bgutil-ytdlp-pot-provider/ 하위만 사용.
+    [SSOT] `MIRROR_REGISTRY["bgutil"].install_rel_path` — 수급(resolver)이
+    설치하는 그 경로를 그대로 따른다. 폴더명을 여기서 다시 박지 않는다.
+    경로가 갈라지는 건 P3-8에서 해치린 것과 같은 분열이다.
+
     - frozen 번들(bundle_root), _MEIPASS 경로 탐색 완전 제거
     - 소스/빌드/런타임 모두 이 디렉토리에서 관리
+    - **폴백 없음.** 후보를 나열하지 않는다.
+
+    [주의 — 이건 경로 일원화다, 무결성 판정이 아니다]
+    여기서는 **경로가 어디인가**만 정한다. 그 경로에 산출물이 있는지,
+    온전한지는 `component_intact`/`manifest`가 판정한다.
+    폴더가 있으면 "정상"으로 통과시키는 로직을 여기에 두지 않는다.
     """
-    writable_path = os.path.join(get_writable_base(), "bgutil-ytdlp-pot-provider")
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    writable_path = os.path.join(
+        get_writable_base(), MIRROR_REGISTRY["bgutil"].install_rel_path
+    )
     os.makedirs(writable_path, exist_ok=True)
     return writable_path
 
@@ -84,9 +102,19 @@ def assign_to_job_object(proc):
         raw_log.raw("POT", f"assign_to_job_object error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
+def server_log_path() -> str:
+    """bgutil 서버 로그 경로 — **한 곳**에서 만든다 (P3-15a).
+
+    원래 `read_server_log_tail`과 `_spawn_node_server`가 각각 문자열을
+    박고 있었다. 같은 파일인데도 2곳이면 하나만 고칠 때 조용히 갈라지고,
+    "기록은 A에 남는데 읽는 건 B"가 된다. 경로 **출처**를 하나로 모은다.
+    """
+    return os.path.join(get_writable_base(), "bgutil_server.log")
+
+
 def read_server_log_tail(n=10):
     """bgutil_server.log의 마지막 n줄 반환 (디버깅용)."""
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     if os.path.isfile(log_file_path):
         try:
             with open(log_file_path, "r", encoding="utf-8", errors="replace") as f:
@@ -328,13 +356,23 @@ def kill_process_on_port(port=DEFAULT_PORT, log_func=None):
 
 
 def built_server_js():
-    """컴파일된 main.js 경로 반환 (build/ 와 dist/ 모두 지원)."""
-    base_dir = os.path.join(server_home(), "server")
-    for out_dir in ("build", "dist"):
-        js_path = os.path.join(base_dir, out_dir, "main.js")
-        if os.path.isfile(js_path):
-            return js_path
-    return None
+    """컴파일된 main.js 경로 — **정해진 한 곳**만 본다.
+
+    [P3-15a] 원래 `server/build/main.js`와 `server/dist/main.js`를 순서대로
+    봤다(우선순위 조회 = 폴백). `manifest._COMPONENT_INTEGRITY`가
+    `server/build/main.js`를 기준으로 삼는데 실행 쪽만 `dist/`까지 보면
+    **무결성 판정과 실행이 갈라진다** — "정상"인데 기동하거나 그 반대다.
+
+    기준은 `manifest._COMPONENT_INTEGRITY["bgutil"]` 한 곳을 따른다.
+    기준이 바뀌면 그 SSOT를 고쳐야 양쪽이 함께 움직인다.
+
+    [주의] 여기서는 경로만 찾는다. **온전성 판정을 하지 않는다.**
+    없으면 None을 돌려주고 판단은 호출부·manifest에 맡긴다.
+    """
+    from chzzktube.infra.provisioning.manifest import component_artifact
+
+    js_path = os.path.join(server_home(), component_artifact("bgutil"))
+    return js_path if os.path.isfile(js_path) else None
 
 
 def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
@@ -435,7 +473,7 @@ def _spawn_node_server(log_full_func=None):
     if not (js and node):
         return None
 
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     # SIM115: open() 핸들은 Popen에 stdout/stderr로 넘겨지므로 with로 닫으면 안 된다 —
     # 자식 프로세스가 살아있는 동안 부모가 핸들을 유지해야 한다. 실패 시 DEVNULL 폴백.
     try:
@@ -460,7 +498,24 @@ def _spawn_node_server(log_full_func=None):
             **kwargs,
         )
         assign_to_job_object(proc)
-    except Exception as e:  # noqa: BLE001 — 스폰 실패는 호출자 로그 + None 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호를 오케스트레이터까지 전파 (ADR-020)
+        # [왜 여기서만 OSError인가 — 실측]
+        # node가 0바이트/잘림이면 `Popen`이 `OSError(ENOEXEC)`를 낸다:
+        #     OSError: [Errno 8] Exec format error
+        # 이 예외가 `return None`으로 사라지면 스폰 실패 원인이 "node 손상"
+        # 인지 "main.js 없음"인지 "포트 점유"인지 **구분 불가**가 되고,
+        # 호출자는 heal 신호를 받을 기회를 잃는다.
+        #
+        # `analyze()`(ADR-020)가 이미 `_EXEC_BROKEN`으로 판단하므로 여기서는
+        # **판단하지 않고 그대로 던진다.** 판단은 한 곳에만 둔다.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            if log_full_func:
+                log_full_func(f"server spawn: exec broken (errno={e.errno}) — rethrown")
+            raise
+        if log_full_func:
+            log_full_func(f"server Popen failed: {e}")
+        return None
+    except Exception as e:  # noqa: BLE001 — 그 외 스폰 실패는 None 반환 계약 유지
         if log_full_func:
             log_full_func(f"server Popen failed: {e}")
         return None
@@ -801,7 +856,22 @@ def _run_and_stream_log(cmd, cwd, log_full_func, env=None, use_no_window=True,
                     if stripped:
                         log_full_func(stripped)
         return proc.returncode
-    except Exception as e:  # noqa: BLE001 — Popen 실패는 F12 진단 + -1 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호 전파 (ADR-020)
+        # [실측] npm/tsc는 node 위에서 실행되므로 node가 0바이트면
+        # 여기서 `OSError(ENOEXEC)`가 난다. `return -1`로 삼키면
+        # "node 손상"이 "npm ci 실패(exit 1)"와 "tsc timeout(-1)"과
+        # 구분되지 않는다. 판단은 `analyze()`가 한다 — 여긴 던지기만.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            log_f12_cli(
+                None, f"exec broken (errno={e.errno}) — rethrown",
+                is_error=True, stage="POT", tag="pot-cli",
+            )
+            raise
+        log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
+        if log_full_func:
+            log_full_func(f"subprocess Popen error: {e}")
+        return -1
+    except Exception as e:  # noqa: BLE001 — 그 외는 F12 진단 + -1 반환 계약 유지
         log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
         if log_full_func:
             log_full_func(f"subprocess Popen error: {e}")

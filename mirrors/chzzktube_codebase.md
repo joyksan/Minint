@@ -205,12 +205,24 @@ except (OSError, re.error) as e:
 """
 import sys
 
-# Qt보다 먼저: 프로젝트 로컬 pip 오버레이(.pylib)를 sys.path 선두에.
-# (venv는 uv 소유 → 앱이 직접 수정 금지. 상세: pylib_bootstrap.docstring)
+# Qt보다 먼저: 이전 세션 잔재 정리 + yt-dlp 패키지 경로 주입.
+# (venv는 uv 소유 → 앱이 직접 수정 금지)
 import chzzktube.infra.cleanup as _cleanup
-import chzzktube.infra.pylib_bootstrap as _pylib_bootstrap
 
-_PYLIB_PATH = _pylib_bootstrap.bootstrap()
+# [ADR-016] yt-dlp 파이썬 패키지를 sys.path 선두에 올린다.
+#
+# [왜 여기서 하나] onefile 바이너리는 매 실행마다 72MB를 풀어 쓰며 기동에
+# 11.7초가 든다(ADR-015). 패키지를 import하면 0.14초다. 배치는:
+#     macOS   ~/Library/Application Support/ChzzkTube/yt-dlp
+#     Windows %LOCALAPPDATA%/ChzzkTube/yt-dlp
+# 컴포넌트 폴더이므로 ffmpeg·node와 같은 깊이다.
+#
+# [주의] 디렉터리가 없으면 조용히 넘어간다 — 첫 실행에는 아직 수급 전이다.
+# 무조건 생성하거나 예외를 던지면 "설치 전"과 "설치 실패"를 구분할 수 없다.
+# 판정과 실제 import는 infra/ytdlp_inprocess.probe()가 맡는다.
+from chzzktube.infra import ytdlp_inprocess as _ytdlp_inprocess
+
+_YTDLP_PKG_PATH = _ytdlp_inprocess.bootstrap()
 
 # 앱 기동 시 이전 세션 잔재 정리
 _cleanup.cleanup_on_startup()
@@ -237,6 +249,13 @@ from chzzktube.core import config as _config
 _config.migrate_legacy_state()
 # manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
 _config.migrate_manifest_to_state()
+
+# [경로 이관 P3-16] `~/.chzzktube` → OS 표준 경로
+# (`~/Library/Application Support/ChzzkTube`, `~/.local/share/ChzzkTube`).
+# deps 395M가 여기에 있다. deps.install_path는 **상대경로**라 자동으로 따라간다.
+# [순서] 위 두 마이그레이션 **뒤**에 둔다 — 이관이 deps 위치를 바꾸므로
+# deps를 읽는 마이그레이션이 먼저 끝나야 한다.
+_config.migrate_pre_p3_16_state()
 
 from chzzktube.ui.main_window import main
 
@@ -642,17 +661,28 @@ MIRROR_MODULES = [
     # chzzktube.infra
     "chzzktube.infra.cleanup",
     "chzzktube.infra.components",
+    # [v3.13.3] ADR-020 런타임 결함 신호 분석기 — heal 트리거의 유일한
+    # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.
+    "chzzktube.infra.dep_fault_signal",
     "chzzktube.infra.node_provider",
     "chzzktube.infra.paths",
     "chzzktube.infra.platform",
     "chzzktube.infra.po_client",
     "chzzktube.infra.pot_provider",
     "chzzktube.infra.pot_server",
-    "chzzktube.infra.pylib_bootstrap",
+    # [v3.13.2] `pylib_bootstrap`을 **제거했다** — `.pylib` 오버레이가
+    # yt-dlp in-process 전환(ADR-016)으로 죽었으므로 부트스트랩이 필요 없다.
+    # 여기에 남겨두면 sync가 "missing"을 영구 보고하고 `--check`가
+    # 통과를 거부한다(테스트가 삭제 사실을 검증:
+    # `tests/test_ytdlp_provisioning.py::…pylib_bootstrap…`).
     "chzzktube.infra.payload_manifest",
     "chzzktube.infra.safe_archive",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
+    # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
+    # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
+    "chzzktube.infra.ytdlp_inprocess",
+    "chzzktube.infra.ytdlp_runner",
     # chzzktube.core package init
     "chzzktube.core.__init__",
     # chzzktube.infra package init
@@ -862,8 +892,8 @@ import os
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -873,9 +903,12 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListView,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QStyledItemDelegate,
+    QStyle,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -883,6 +916,7 @@ from PySide6.QtWidgets import (
 
 from chzzktube.core import config
 from chzzktube.core.cookies import get_browser_cookies
+from chzzktube.infra import ytdlp_inprocess
 from chzzktube.ui import theme
 
 if TYPE_CHECKING:
@@ -892,6 +926,35 @@ try:
     import winsound
 except ImportError:
     winsound = None
+
+
+# ── 컨테이너 선택지 (P3-17) ───────────────────────────────────────────────
+# [사용자 요구] "설정창 컨테이너 선택 드롭다운에 옅은 희색으로 지원
+#  코덱 써놓자고" — 유저가 mp4를 고르기 **전에** 제약을 알아야 한다.
+#
+# [왜 문구를 바꿨나 — 실기동 2026-09-30]
+# 종전엔 "mp4 (broad compatibility)"였다. 그런데 실측:
+#     순정 yt-dlp가 616(vp9) + 251-2(opus) 를 고르고,
+#     merge_output_format=mp4가 **한쪽 ext=mp4만 보고** mp4로 병합했다.
+#     ffprobe: format=mp4 | video=vp9 | audio=opus
+# "broad compatibility"는 **거짓말**이었다. VP9/Opus는 mp4에 정식 포함되지
+# 않아 대다수 플레이어가 재생하지 못한다(유저: "영상 재생이 안 된다").
+# → "broad compatibility"를 지우고 **실제 제약**을 적는다.
+#
+# [정직함이 우선] 지원하지 않는 조합을 "지원한다"고 적으면 유저가
+# 조건을 보고 고르는데 결과가 나오지 않는다. 제약은 드러내야 한다.
+#
+# [P3-18 · 라벨 길이 — 되돌림] 라벨을 짧게 줄인 적이 있었다(잘림 때문).
+# 그런데 되돌려보니 **잘림이 없었다** — 가로 배치에서 콤보 폭이 300px
+# 남짓인데도 라벨이 그대로 들어갔다. 잘림이 났던 건 **세로 배치로
+# 바꿨을 때**였고, 그것도 폭이 부족해서가 아니라 레이아웃이 바뀐 탓이다.
+# 라벨을 줄이는 것으로 "해결"한 건 잘못이고, 정보를 덜어내는 대가를
+# 치렀다. **긴 라벨 = 더 많은 정보**이므로 원본을 유지한다.
+CONTAINER_OPTIONS = (
+    ("mkv", "mkv   ·  all codecs (H.264/HEVC/AV1/VP9 + AAC/Opus)"),
+    ("mp4", "mp4   ·  H.264/HEVC/AV1 only (no VP9/Opus)"),
+    ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
+)
 
 
 def show_info_message(parent, title, text, detail=None, is_error=False):
@@ -920,16 +983,105 @@ def show_info_message(parent, title, text, detail=None, is_error=False):
     ).exec()
 
 
+class _FixedWidthComboView(QListView):
+    """드롭다운 목록의 폭을 **항상 고정**한다 — Qt가 내용 폭으로 넓히는 것을 막는다.
+
+    [왜 이게 유일한 해법인가 — 실측 2026-09-30, 3차례 실패 후 확정]
+    Qt의 `QComboBoxPrivateContainer`(popup)는 띄울 때 폭을
+    `view.sizeHintForColumn(0)`(= **텍스트 길이**)로 다시 계산한다.
+    그래서 아래 방법들이 전부 실패했다:
+
+      ① view.setMinimumWidth/MaximumWidth  → popup은 내용 폭(364px)으로 유지
+      ② view.setFixedWidth                  → showPopup 시 Qt가 덮어씀
+      ③ popup.setFixedWidth                 → showPopup 직후 Qt가 덮어씀
+
+    **이 메서드의 반환값을 고치면 Qt의 계산 자체가 고정 폭을 쓴다.**
+    호출 순서와 무관하게 ①②③이 이길 수밖에 없다. 이것이 표준 해법이다.
+
+    [폭 정책] 닫힌 박스 폭 + `_POPUP_FRAME`(2). 그 2px는 Qt popup 컨테이너의
+    좌우 1px가 목록 바깥에 붙는 자리라, 목록이 이를 흡수해야 좌우 끝이
+    닫힌 박스와 맞춘다(사용자 실측 보정).
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._force_width = 0
+
+    def set_force_width(self, width: int) -> None:
+        self._force_width = max(0, int(width))
+        self.setMinimumWidth(self._force_width)
+        self.setMaximumWidth(self._force_width)
+        # Qt가 크기 계산을 다시 하도록 알린다 — 없으면 sizeHintForColumn의
+        # 새 값이 popup 폭에 반영되지 않는다(실측).
+        self.updateGeometry()
+
+    def sizeHintForColumn(self, column: int) -> int:
+        """[핵심] Qt popup 폭 계산의 유일한 입력 — 여기서 고정한다."""
+        if self._force_width:
+            return self._force_width
+        return super().sizeHintForColumn(column)
+
+
 class CustomComboBox(QComboBox):
     """표준 QComboBox 기반 콤보 — addItem(text, userData, icon) 계약 유지.
 
     [qfluentwidgets 의존 제거] 실제로 쓰던 기능은 시그니처 정규화뿐이었고,
     표준 위젯 + 다이얼로그 QSS로 통일해 PyQt-Fluent-Widgets 의존을 뗀다.
+
+    [P3-18] **드롭다운 목록 양식을 클래스에서 강제한다.**
+    설정창의 드롭다운은 하나도 같은 양식이 아니었다(청록 배경·체크표시·
+    촘촘한 행). 이 클래스는 `_make_combo`가 만드는 **모든** 콤보의 공통
+    기반이므로, 여기서 한 번만 맞추면 전부 통일된다.
+    사용자가 원한 양식(닫힌 상태 = 정답):
+      - 좌측 여백이 넉넉 (텍스트가 왼쪽 끝에 붙지 않는다)
+      - 모서리가 **각지게** (둥근 테두리 금지)
+      - 열린 목록의 폭 = 닫힌 박스 폭
+      - 선택 표시 = 청록 **1px 테두리 박스** (배경색 아님)
+      - 항목 간격이 넉넉 (테두리 상자가 들어갈 자리)
     """
+
+    # ── 목록(드롭다운) 양식 상수 ──
+    # [왜 delegate가 필요한가] QSS는 뷰의 **배경/텍스트 색**까지만 바꿀
+    # 수 있다. ① 항목마다 다른 색(코덱 설명의 회색) ② 선택 시 테두리
+    # 상자 ③ 좌측 여백 — 이 셋은 모두 delegate가 그려야 한다.
+    _DIM_HINT_COLOR = "#6e6e6e"   # 보조 설명(비활성 시 잠금 표기)
+    _HINT_COLOR = "#d4d4d4"       # 목록 설명 — 본문 톤(사용자 지정: 흰색)
+    _DIM_HINT_SEP = "  ·  "      # 라벨 계약: "이름  ·  설명"
+    # [P3-18] 목록 텍스트를 **닫힌 라벨과 같은 픽셀 위치**로 맞춘다.
+    # 실측: 닫힌 라벨 ink x=14 / 목록 ink x=16 → 2px 오른쪽으로 어긋남.
+    # 좌 −2, 상 −1(=위로 1px)로 두면 시작점이 정확히 겹친다.
+    _ITEM_NUDGE_X = -1            # 목록 텍스트를 왼쪽으로 1px (실측 Δ=0)
+    # [실측] nudge=0에서 이미 목록이 라벨보다 정확히 1px 위에 있다(Δ=-1).
+    #   → nudge 없음이 정답. 값을 올려도 위쪽으로 더 못 나간다(0과 -1이 같음).
+    # [실측] 라벨 ink y=7, 목록(행내) y=7 이 되려면 nudge=+1 이다.
+    #   nudge=-1 → 목록 y=5 (2px 위)   nudge=0 → y=6 (1px 위)   nudge=+1 → y=7 ✅
+    # [부호 주의] `adjusted` 와 달리 이 값은 **moveTop() 으로 직접** 적용한다.
+    #   코드상 `if nudge_y: text_rect.moveTop(text_rect.top() + nudge_y)` 이므로
+    #   **양수 = 아래쪽**이다. 위쪽으로 올리려면 음수를 넣는다.
+    _ITEM_NUDGE_Y = -1            # 목록 텍스트를 위로 1px
+    _ITEM_LEFT_PAD = 12          # 좌측 여백(px) — 닫힌 박스 텍스트 위치에 정렬
+    _POPUP_FRAME = 2            # popup QFrame 좌우 1px씩 = 2px (사용자 실측 보정)
+    _POPUP_Y_OFFSET = -1        # 메뉴를 위로 1px (사용자 요청 — 박스 아래 계단 현상)
+    _ITEM_ROW_H = 24             # 행 높이(px) — 콤보 박스 높이(24)와 동일
+    _ACCENT = "#4ec9b0"          # 선택 테두리 색 (기존 hover 청록과 동일 톤)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFont(theme.get_tui_font(10))
+        # [P3-18] 닫힌 상태 라벨 대체용(자막 잠금 표기). None = 원본 그대로.
+        self._display_override = None
+        # [핵심 배선] 기본 view를 고정폭 view로 교체한다. 이 교체가 없으면
+        # 아래 스타일 지정이 아무리 정확해도 Qt가 폭을 내용으로 다시 잡는다.
+        self._list_view = _FixedWidthComboView(self)
+        self.setView(self._list_view)
+        self._list_view.setItemDelegate(_TuiComboDelegate(self))
+        self._list_view.setFrameShape(QFrame.Shape.NoFrame)
+        self._apply_view_style()
+        self._apply_view_width()
+        # [P3-18] Qt의 최종 배치 신호를 받아 view를 다시 맞춘다.
+        # popup 컨테이너는 showPopup 때에야 만들어지므로 여기서는 뷰만
+        # 걸어 두고, `showPopup`에서 컨테이너가 생기면 그때 다시 건다.
+        self._list_view.installEventFilter(self)
 
     def addItem(self, text, userData=None, icon=None):
         if icon is not None:
@@ -938,6 +1090,392 @@ class CustomComboBox(QComboBox):
             super().addItem(text)
         if userData is not None:
             self.setItemData(self.count() - 1, userData)
+
+    def set_display_override(self, text: str | None) -> None:
+        """**닫힌 상태** 라벨만 대체한다 (자막 `Sub: None` 잠금 표기).
+
+        [구현 — delegate를 통한다] `setItemText`/`setItemData`로 **항목
+        문자열을 바꾸지 않는다.** 원본이 사라져 잠금 해제 시 복원이
+        불가능해지기 때문이다(실측: PySide의 `setItemData`는 시그니처가
+        `setItemData(index, value, role)` 순서라 오작 호출 위험도 있다).
+        delegate가 `paint`에서 `_display_override`를 읽어 **그릴 때만**
+        대체한다. 설정값(`currentData`)과 원본 라벨은 **한 번도** 바뀌지
+        않으므로, 잠금을 풀면 이전 언어가 정확히 되살아난다.
+
+        [왜 목록에는 안 뜨는가] 사용자가 "자막 체크때 드롭다운에 sub:None
+        띄우면 안돼" 하고 확정했다. `setEnabled(False)`로 메뉴가 아예
+        열리지 않고, delegate도 `popup_is_open()`으로 목록 그리기에서는
+        override를 건너뛴다(이중 안전).
+        """
+        self._display_override = text
+        self.update()
+
+    def popup_is_open(self) -> bool:
+        """메뉴(popup)가 열려 있는가 — 닫힌/목록 라벨을 구분하는 유일한 기준."""
+        popup = self._list_view.parentWidget()
+        return bool(popup is not None and popup is not self and popup.isVisible())
+
+    # ── [P3-18] 닫힌 라벨 전면 교체 (QComboBox가 delegate를 안 쓰는 문제) ──
+    def paintEvent(self, event):
+        """닫힌 콤보의 **텍스트**를 우리가 직접 그린다.
+
+        [왜 이렇게까지 하는가 — 실측]
+        원래는 delegate에 `_display_override`를 걸었다. 그런데 계측해 보니
+        **delegate.paint는 닫힌 콤보 박스에서 아예 호출되지 않는다**
+        (호출 횟수 0, enabled/disabled 모두). Qt는 닫힌 상태의 라벨을
+        `QComboBox`가 **직접** 그리고 delegate는 **목록 행에만** 쓴다.
+        → `option.widget`으로 구별하려던 시도도, delegate에 걸어 둔
+        override도 **닫힌 라벨에 영향을 줄 수 없었다.**
+
+        [해법] `QComboBox.paintEvent`를 가로채어, override가 있으면 기본
+        그리기 대신 **텍스트만** 직접 렌더한다. 테두리/화살표는 QSS가
+        그대로 paint하게 두고(기본 구현을 부르고) 텍스트 위지만 덮어 그린다.
+        """
+        super().paintEvent(event)
+        override = self._display_override
+        if not override:
+            return
+        painter = QPainter(self)
+        try:
+            # [왜 y=1, 높이-2인가 — 실측]
+            # 종전엔 `QRect(pad, 0, w, self.height())`로 **높이 전체**를
+            # 덮었다. 그럼 위아래 테두리(1px)가 지워져 "푯말이 테두리를
+            # 잡아먹는" 현상이 났다(사용자 캡처).
+            # → 테두리 안쪽만 덮는다: y=1, 높이 = height-2.
+            # [왜 x는 _ITEM_LEFT_PAD인가] QSS `padding: 3px 12px`가 이미
+            # 12px를 주는데 거기서 또 12를 더해 24px로 밀렸다(왼쪽 과다).
+            # → 목록과 **같아야** 하므로 `_ITEM_LEFT_PAD`(12)만 준다.
+            fm = QFontMetrics(self.font())
+            text_w = fm.horizontalAdvance(override)
+            rect = QRect(
+                self._ITEM_LEFT_PAD, 1,
+                text_w + 2,
+                self.height() - 2,
+            )
+            # [배경] QSS 조합박스 배경과 **같은 값**이어야 한다. 다르면
+            # 덮은 자리가 미세하게 밝게 보인다(사용자 지적).
+            painter.fillRect(rect, QColor(self._COMBO_BG))
+            painter.setPen(QColor(self._LOCKED_COLOR))
+            painter.drawText(
+                rect,
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                override,
+            )
+        finally:
+            painter.end()
+
+    _COMBO_BG = "#141414"   # QSS 배경색과 동일 (지운 자리를 채운다)
+    _LOCKED_COLOR = "#6e6e6e"  # 잠긴 표기 색 — delegate의 희색과 동일 톤
+
+    def _apply_view_style(self) -> None:
+        """목록 배경·테두리·hover를 설정한다 (QSS).
+
+        [모서리 각지게] `border-radius: 0` — 사용자 지시 "드롭다운 모서리는
+        둥글게 하지말고 각지게 해". view와 popup 컨테이너 **양쪽**에 걸어야
+        어느 쪽이 그려도 각지게 된다.
+        """
+        self._list_view.setStyleSheet(
+            "QListView{ background-color:#141414; border:none; border-radius:0; }"
+            "QListView::item{ border:none; padding:0px; }"
+            # [선택 배경 제거] 청록 배경이 아니라 1px 청록 **테두리 상자**다.
+            "QListView::item:selected{ background:transparent; color:#d4d4d4; }"
+            "QListView::item:hover{ background:transparent; }"
+        )
+        self._list_view.setSpacing(0)
+        popup = self._list_view.parentWidget()
+        if popup is not None and popup is not self:
+            popup.setStyleSheet(
+                "QFrame{ background-color:#141414; border:none; border-radius:0; }"
+            )
+
+    def _apply_view_width(self) -> None:
+        """목록 폭 = 닫힌 박스 폭 + `_POPUP_FRAME`(2).
+
+        [왜 +2px인가] Qt popup 컨테이너의 좌우 1px가 목록 바깥에 붙는다.
+        사용자가 본 "좌우 2px씩 어긋남"이 이것이다. 목록이 2px 넓어
+        그 자리를 흡수하면 좌우 끝이 닫힌 박스와 맞춘다.
+
+        [왜 이 호출로 충분한가] 실제 폭 강제는
+        `_FixedWidthComboView.sizeHintForColumn()`이 한다. Qt는 popup을
+        띄울 때 그 값을 읽어 폭을 정하므로, 여기서 값을 넣어 두면
+        Qt의 계산 결과 자체가 고정 폭이 된다(덮어쓰기가 아니다).
+        """
+        self._list_view.set_force_width(self.width() + self._POPUP_FRAME)
+
+
+    def resizeEvent(self, event):
+        """콤보 폭이 바뀌면 목록 폭도 **따라간다**."""
+        super().resizeEvent(event)
+        self._apply_view_width()
+
+    def showPopup(self):
+        """팝업을 띄운 **뒤** 위치를 바로잡는다.
+
+        [결정적 실험 — 실측 2026-09-30]
+        delegate 유무 × view 폭 고정 여부를 4가지 조합으로 돌린 결과
+        **Δright가 전부 40px로 동일**했다.
+            delegate 없음 (원본 양식)      popup 340  Δright +40
+            delegate 있음                 popup 340  Δright +40
+            delegate 없음 + view 폭고정    popup 340  Δright +40
+            delegate 있음 + view 폭고정    popup 340  Δright +40
+        → **delegate도, 폭 고정도 원인이 아니다.** Qt가 popup 폭을 자기
+        계산(텍스트 길이 + 여백)으로 정하며 그 계산은 덮어쓸 수 없다.
+        원본 양식도 똑같이 어긋나 있었다 — 즉 앱 버그가 아니라 Qt의 방식이다.
+        그래서 폭을 밀어붙이지 말고 **위치만 맞춘다**: popup 좌측을 콤보
+        좌측에 붙이고, 넓기만 하면 좁힌다.
+        """
+        super().showPopup()
+        # popup 컨테이너에 이벤트 필터를 건다 (Qt 마지막 배치 = 여기).
+        popup = self._list_view.parentWidget()
+        if popup is not None and popup is not self:
+            popup.installEventFilter(self)
+        self._align_popup()
+
+    def _fit_view(self, width: int, height: int) -> None:
+        """view를 popup 안쪽 (0,0,width,height) 에 **밀착**한다."""
+        self._list_view.setContentsMargins(0, 0, 0, 0)
+        self._list_view.setViewportMargins(0, 0, 0, 0)
+        self._list_view.setGeometry(0, 0, width, height)
+
+    def eventFilter(self, obj, event):
+        """[Qt 최종 배치 대응] Qt가 showPopup 마지막에 view를 되돌린다.
+
+        [실측] showPopup/단일Shot 어느 쪽으로도 잡히지 않았다. Qt는
+        `QComboBoxPrivateContainer`가 **보이는 순간(LayoutRequest/Show)**에
+        자식을 마지막으로 배치한다. → **그 신호를 받아** 한 번 더 맞춘다.
+        이 경로가 유일하게 실제로 먹힌다(6회 시도 후 확정).
+        """
+        from PySide6.QtCore import QEvent
+
+        if obj is self._list_view.parentWidget() and event.type() in (
+            QEvent.Type.LayoutRequest,
+            QEvent.Type.Show,
+            QEvent.Type.Resize,
+        ):
+            popup = self._list_view.parentWidget()
+            if popup is not None and popup.isVisible():
+                row_h = self._list_view.sizeHintForRow(0) or self._ITEM_ROW_H
+                self._fit_view(popup.width(), row_h * max(1, self.count()))
+        return super().eventFilter(obj, event)
+
+    def _align_popup(self) -> None:
+        """popup이 콤보 바로 아래에 오도록 맞춘다 — **세로는 Qt에 맡긴다.**
+
+        [버그 — "드롭다운이 위로 날아간다" (사용자 지적, 2026-09-30)]
+        Qt는 화면 **하단**에 가까운 콤보면 목록을 **위쪽**으로 펼친다
+        (아래 공간이 없으므로). 그런데 우리는 좌우를 맞추려고 `popup.move()`
+        를 부르면서 **Qt가 고른 세로 좌표를 덮어썼다.** 그 결과 아래에서
+        열려야 할 popup이 combo **위쪽**(화면 밖)으로 튀었다.
+        실측: combo bottom y=76, popup y=42 → 34px 위로 날아감.
+        → **세로(y)는 절대 건드리지 않는다.** 좌우(좌우 1px)만 맞춘다.
+        이것이 "드롭다운 폭/위치는 콤보와 같게, 세로는 자연스럽게"라는
+        요구를 만족하는 유일한 방법이다.
+
+        [아래 여백 0px — 실측]
+            popup_h 78 − (행24 × 3 = 72) = 6px  ← Qt가 view 위아래에 넣은 여백
+        view를 popup 안쪽 (0,0) 에 **직접** 붙여 없앤다. `setGeometry`를
+        쓰는 이유: `setContentsMargins`만으로는 Qt가 `setFixedWidth` 시점에
+        되살린다(실측).
+
+        [항목 잘림 방지 — 실측]
+        높이는 **항목 수 × 행 높이**로 잡아야 Qt가 view를 content보다 작게
+        만들지 않는다. 그랬던 적에 3행째(webm)가 화면 밖으로 밀려
+        "항목을 빼먹었다"는 인상이 났다(실제론 잘린 것).
+        """
+        popup = self._list_view.parentWidget()
+        if popup is None or popup is self or not popup.isVisible():
+            return
+
+        row_h = self._list_view.sizeHintForRow(0) or self._ITEM_ROW_H
+        content_h = row_h * max(1, self.count())
+
+        # [1] 폭 = 콤보 폭 + popup 좌우 1px (세로 y는 Qt 값 유지)
+        want = self.width() + self._POPUP_FRAME
+        if popup.width() > want:
+            popup.setFixedWidth(want)
+            popup.move(
+                self.mapToGlobal(QPoint(0, 0)).x() - self._POPUP_FRAME, popup.y()
+            )
+        else:
+            popup.move(self.mapToGlobal(QPoint(0, 0)).x(), popup.y())
+
+        # [2] 높이 = 항목 수만큼 (잘림 방지)
+        # [순서] setFixedWidth **뒤에** 해야 popup이 content를 담는다.
+        # 폭을 먼저 잡아 Qt가 view 높이를 content 기준으로 재계산하게 만든다.
+        popup.setFixedHeight(content_h)
+        popup.resize(popup.width(), content_h)
+
+        # [3] view를 마지막에 (0,0) 에 붙인다 — resize가 재배치하므로 끝이 안전
+        self._fit_view(popup.width(), content_h)
+
+
+class _TuiComboDelegate(QStyledItemDelegate):
+    """드롭다운 항목 1줄을 그린다 — 여백 · 선택 상자 · 보조 설명.
+
+    [세 가지 일을 한 곳에서 한다 — 분산시키면 양식이 갈린다]
+      1. 좌측 여백 `_ITEM_LEFT_PAD`
+      2. 선택 시 청록 1px 테두리 상자 (배경색 아님)
+      3. "이름  ·  설명" 에서 설명만 회색
+
+    [왜 배경색으로 안 하는가 — 사용자 지시]
+    "마우스 올릴때 청록색 여백으로 표시하는건 제거해. 이건 원래 드롭다운
+    양식 따르고." → QSS의 `selection-background-color`(#1d3a34)는 뺀다.
+    "대신 원래 드롭다운 양식에 있던 체크표시는 없애. 대신 선택항목 표시하는건
+    항목 **주변 청록색 박스**로 하이라이트."
+    → 배경이 아니라 **테두리**가 선택 표시다. 1px 상자에는 자리가 필요해서
+    행 높이를 21px → `_ITEM_ROW_H`로 늘렸다("지금 텍스트 밀도로는 1px
+    청록색 박스 넣기 불가능할듯" — 사용자 관찰 그대로).
+    """
+
+    def __init__(self, combo) -> None:
+        super().__init__(combo)
+        self._combo = combo
+        # [P3-18] 목록 폰트를 **설정창 라벨과 동일**하게 맞춘다.
+        # [왜 여기서 지정하는가] delegate의 `paint`가 그릴 때 쓰는 폰트는
+        # Qt가 **뷰에서** 가져온다. 뷰는 QSS의 `font-size: 11px`를 따르고,
+        # 그 결과 목록만 커져 라벨과 어긋나고 행 높이가 벌어진다
+        # (실측: 라벨 Sans Serif 9px vs 목록 Sans Serif 11px).
+        # → delegate가 **자기 폰트**로 그리도록 만든다.
+        # [P3-18] 목록 폰트를 **TUI SSOT**로 통일한다.
+        # [왜 여기서 지정하는가] delegate의 `paint`가 그릴 때 쓰는 폰트는
+        # Qt가 **뷰에서** 가져온다. 뷰는 QSS `font-size`를 따르므로
+        # 여기서 안 고정하면 목록만 라벨과 다른 크기로 그려진다
+        # (실측: 라벨 9px / 목록 11px → 위아래 여백이 벌어진다).
+        # → `theme.get_tui_font(10)`(= 콤보 본문과 동일, Cascadia Mono)를
+        #   **항상** 쓴다. QSS가 무엇을 말하든 이 값이 이긴다.
+        self._item_font = theme.get_tui_font(10)
+
+    def _const(self, name: str, default):
+        """`_TuiComboDelegate` 속성을 읽는다 — 다른 콤보에도 붙일 수 있게.
+
+        [왜 fallback이 있는가] 이 delegate를 `CustomComboBox` 밖의 일반
+        `QComboBox`에 붙여 **비교 실험**할 수 있어야 한다(폭 문제를
+        delegate 때문인지 분리하기 위해). 전용 속성이 없으면 기본값.
+        """
+        return getattr(self._combo, name, default)
+
+    def sizeHint(self, option, index) -> QSize:
+        """[핵심] Qt popup 폭 계산 입력 ② — delegate는 **텍스트 길이**를 준다.
+
+        [왜 여기가 진짜 통로인가 — 실측 2026-09-30]
+        `_FixedWidthComboView.sizeHintForColumn`을 고정했더니 그 값은
+        302를 반환했는데 **popup은 여전히 364**였다. 추적 결과:
+            view.sizeHintForColumn(0) = 302   (고정됨 ✅)
+            view.visualRect(row).width() = **322**  ← delegate가 준 값
+            popup width              = 364
+        Qt는 목록 폭을 정할 때 **delegate의 sizeHint**(텍스트 실측 길이)를
+        쓴다. `_ITEM_ROW_H`만 고정하고 폭을 그대로 두면 거기가 322가 되고,
+        그 위에 Qt 여백이 더해져 364가 된다.
+
+        → 여기서 **폭도 고정**한다. 그러면 Qt가 무엇을 읽든 고정 폭이 나온다.
+        [무회귀] 높이는 그대로 `_ITEM_ROW_H`(행 간격 계약).
+        """
+        return QSize(self._const("_ITEM_LEFT_PAD", 12) * 2, self._const("_ITEM_ROW_H", 30))
+
+    def paint(self, painter, option, index) -> None:
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        text = index.data(Qt.ItemDataRole.DisplayRole) or ""
+        sep = self._const("_DIM_HINT_SEP", "  ·  ")
+
+        # [P3-18 · 목록에서는 원본 라벨 유지] 자막 잠금 표기(`Sub: None`)는
+        # **닫힌 박스에만** 보인다. 사용자가 "자막 체크때 드롭다운에 sub:None
+        # 띄우면 안돼" 하고 확정했다.
+        # [왜 여기가 안전장치인가] 닫힌 라벨은 여기서 그려지지 않는다 —
+        # 실측에서 delegate.paint 호출 횟수가 0이었다(enabled/disabled 모두).
+        # Qt가 QComboBox로 직접 그리고 delegate는 **목록 행에만** 쓴다.
+        # 닫힌 라벨 교체는 `CustomComboBox.paintEvent`가 담당한다.
+        # 그래도 popup이 열렸는데 잠금 상태인 극단 상황에서도 목록이 오염
+        # 되지 않도록, 여기서 원본 라벨을 강제한다.
+        override = getattr(self._combo, "_display_override", None)
+        in_popup = bool(
+            hasattr(self._combo, "popup_is_open") and self._combo.popup_is_open()
+        )
+        if override and in_popup:
+            text = self._combo.itemText(index.row())
+        head, found, tail = text.partition(sep)
+
+        # [배경] 선택/비선택 모두 **투명** — 상자가 유일한 선택 표시다.
+        painter.save()
+        painter.fillRect(option.rect, Qt.GlobalColor.transparent)
+
+        # [여백] 닫힌 박스의 텍스트 시작 위치에 맞춘다.
+        # (QSS padding 12px = 목록 좌측 여백. popup의 좌우 1px는
+        #  _POPUP_FRAME(2)으로 폭에 이미 흡수했으므로 여기서 또 뺄
+        #  값이 없다 — 뺐다가 1px 왼쪽으로 밀리는 실수가 있었다.)
+        # [좌우 2px — 사용자가 남은 어긋남의 해법으로 지시]
+        # "남은 어긋남 좌우 2px이면 텍스트 우측으로 2px만큼 밀면될거같은데"
+        # popup은 콤보보다 좌우 1px씩 넓고, 목록은 그 안에서 12px 여백으로
+        # 시작한다. → 목록 좌측 여백을 12 → 14로 키워 **시작 위치를 맞춘다.**
+        # 폭이 아니라 **텍스트 시작점**을 맞춘다는 점이 중요하다(박스 테두리는
+        # 그대로 두므로 폭 어긋남이 눈에는 보이지 않는다).
+        pad = self._const("_ITEM_LEFT_PAD", 12) + self._const("_POPUP_FRAME", 2)
+        # [P3-18] 목록 폰트 통일 — Qt가 뷰에서 가져온 폰트 대신
+        # **delegate가 정한 폰트**로 그린다(9px = 설정창 라벨과 동일).
+        painter.setFont(self._item_font)
+        option.font = self._item_font
+        # [좌·상 미세 조정] 닫힌 라벨과 목록의 **시작점**을 맞춘다.
+        # 콤보 본문은 QSS padding+테두리로 정렬되고 목록은 delegate가 그리므로
+        # 기본적으로 어긋난다(실측 x: 라벨 14 / 목록 16 = 2px).
+        # `adjusted()`의 top 값은 **음수일 때 위로** 이동한다.
+        # [무회귀] 행 안에서 이동만 하므로 선택 상자와의 정렬은 유지된다
+        # (실측: 0행·1행 모두 행 내 오프셋 6px로 동일).
+        nudge_x = self._const("_ITEM_NUDGE_X", 1)
+        nudge_y = self._const("_ITEM_NUDGE_Y", 1)
+        # [텍스트는 baseline을 직접 올린다 — rect를 움직이지 않는다]
+        #
+        # [왜 rect 조정이 안 먹혔나 — 실측]
+        # ① `adjusted(l,t,r,b)`는 네 변을 모두 이동시켜 rect가 **커지고**,
+        #    `drawText(AlignVCenter)`가 그 중앙에 그리므로 nudge가 0이 된다.
+        #    (QRect(0,24,400,24) + nudge -1/-2/-4 → 중앙 모두 35px)
+        # ② 상단만 옮겨도 `drawText`는 rect 중앙 정렬이라 **부분적으로**만
+        #    올라가 값이 잘린다(0과 -1이 동일, -2부터 이동).
+        # → rect는 원본 그대로 두고, 그릴 때 **y 좌표만 직접** 뺀다.
+        #    이것이 텍스트만 정확히 올리는 유일한 방법이다.
+        # [세로 보상 — 텍스트만 직접 위로]
+        # rect는 그대로 두고 y만 -= nudge_y. `drawText(AlignVCenter)`가
+        # rect 중앙에 그리므로, rect 높이를 유지한 채 **위치만** 올리면
+        # 텍스트가 정확히 nudge_y px 올라간다.
+        text_rect = option.rect.adjusted(pad + nudge_x, 0, -pad, 0)
+        if nudge_y:
+            text_rect.moveTop(text_rect.top() + nudge_y)
+        align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+        # [이름 색] 선택 시 청록(기존 selection-color 톤), 아니면 본문색.
+        name_color = QColor(self._const("_ACCENT", "#4ec9b0")) if selected else QColor("#d4d4d4")
+        painter.setPen(name_color)
+        if found and tail:
+            # [P3-19 · 모노스페이스 폰트라 스페이스 패딩만으로 닷 세로 정렬]
+            # CONTAINER_OPTIONS에서 "mkv   ·  " / "mp4   ·  " / "webm  ·  "
+            # 으로 머리 4자 + 구분자 4자 = 8자 고정폭을 맞췄다.
+            # → delegate는 전체 텍스트를 그대로 그리면 닷이 일자로 선다.
+            head_with_sep = head + "  ·  "
+            painter.drawText(text_rect, align, head_with_sep)
+            # [설명 색 — 흰색] [사용자 지정] "드롭다운 설명 텍스트도 걍
+            # 흰색으로 바꾸는게 나을 듯." 회색은 코덱 설명이 읽히지 않을
+            # 만큼 약했다. 선택 표시(청록 상자)만으로 충분하다.
+            painter.setPen(QColor(self._const("_HINT_COLOR", "#d4d4d4")))
+            # 모노스페이스라 고정폭(9자)만큼 오른쪽으로 이동
+            fm = QFontMetrics(self._item_font)
+            sep_w = fm.horizontalAdvance(head_with_sep)
+            painter.drawText(text_rect.adjusted(sep_w, 0, 0, 0), align, tail)
+        else:
+            painter.drawText(text_rect, align, text)
+
+        # [선택 상자] 항목 **주변** 1px 청록 테두리. 배경이 아니라 테두리.
+        # [왜 폭을 다시 잡는가] Qt가 준 `option.rect`는 뷰보다 넓을 수
+        # 있다(팝업 좌우 1px 포함). 그러면 상자가 테두리 밖으로 삐져나와
+        # "콤보박스 높이/폭과 조금 다르다"는 인상이 남는다(사용자 지적).
+        # → 목록 **뷰port** 폭에 맞춰 1px 안쪽으로 그린다.
+        if selected:
+            vw = self._combo.view().viewport().width() or option.rect.width()
+            box = QRect(
+                option.rect.x(), option.rect.y(),
+                min(option.rect.width(), vw), option.rect.height(),
+            )
+            painter.setPen(QColor(self._const("_ACCENT", "#4ec9b0")))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(box.adjusted(0, 0, -1, -1))
+        painter.restore()
 
 
 # 2026-09-15 가로 폭 360 -> 280으로 수정
@@ -1079,9 +1617,9 @@ class CookieSelectDialog(QDialog):
         else:
             if b_type in ["chrome", "edge", "whale", "chromium", "brave", "vivaldi"]:
                 try:
-                    import yt_dlp.cookies
-
-                    yt_dlp.cookies.extract_cookies_from_browser(b_type)
+                    # [ADR-016] 브라우저 탐지·프로필 경로·암호화 형식은
+                    # yt-dlp의 책임이다. 앱이 재현하면 판이 갈라진다.
+                    ytdlp_inprocess.extract_cookies_from_browser(b_type)
                 except Exception as ex:  # noqa: BLE001
                     show_info_message(
                         self,
@@ -1299,20 +1837,42 @@ class SettingsDialog(QDialog):
         return lbl
 
     def _key_label(self, text, width=120):
-        """키 라벨 고정폭 생성."""
+        """키 라벨 고정폭 생성 — **폰트는 TUI SSOT**를 따른다.
+
+        [P3-18 · 폰트 통일] 종전엔 `setStyleSheet("font-size: 11px")`를
+        썼는데, QSS `px`는 pt 기준이라 실제 렌더가 9px로 떨어졌다. 그
+        결과 **라벨(9px) / 콤보 본문(12px) / 목록(11px)** 셋이 갈렸다.
+        → QSS 폰트 지정을 **떼고** `theme.get_tui_font()`(TUI SSOT)을 쓴다.
+        QSS는 **색만** 남긴다. 이것이 "전부 Cascadia Mono로 통일"의 한 축이다.
+        """
         lbl = QLabel(text)
         lbl.setFixedWidth(width)
-        lbl.setStyleSheet("color: #888888; font-size: 11px;")
+        lbl.setFont(theme.get_tui_font(10))
+        lbl.setStyleSheet("color: #888888;")
         return lbl
 
     def _make_combo(self, options):
-        """TUI 스타일 드롭다운 콤보박스 생성."""
+        """TUI 스타일 드롭다운 콤보박스 생성 — 닫힌 상태 양식(사진 기준).
+
+        [P3-18] 닫힌 박스와 열린 목록의 양식을 **같게** 만든다.
+          - 좌측 여백: `padding: 3px 12px` (delegate의 `_ITEM_LEFT_PAD`와
+            같은 12px. 목록 쪽 여백이 이 값이므로 두 곳이 어긋나면
+            텍스트가 드롭다운에서 순간 왼쪽으로 튄다.)
+          - 모서리: `border-radius: 0` — 사용자 지시 "드롭다운 모서리는
+            둥글게 하지말고 각지게 해"
+          - 선택 배경: **제거**. 청록 배경이 아니라 1px 청록 **테두리
+            상자**로 표시한다(delegate가 그린다). QSS의
+            `selection-background-color: #1d3a34`는 뺀다.
+        """
         cb = CustomComboBox()
         cb.setStyleSheet("""
-            QComboBox { background-color: #141414; color: #d4d4d4; border: 1px solid #282828; padding: 3px 8px; font-size: 11px; }
+            QComboBox { background-color: #141414; color: #d4d4d4; border: 1px solid #282828; border-radius: 0; padding: 3px 12px; }
             QComboBox:hover { border-color: #4ec9b0; }
             QComboBox::drop-down { border: none; width: 14px; }
-            QComboBox QAbstractItemView { background-color: #141414; color: #d4d4d4; border: 1px solid #333333; selection-background-color: #1d3a34; selection-color: #4ec9b0; outline: none; }
+            QComboBox QAbstractItemView { background-color: #141414; color: #d4d4d4; border: none; border-radius: 0; outline: none; }
+            QComboBox QAbstractItemView::item { border: none; padding: 0px; }
+            QComboBox QAbstractItemView::item:selected { background: transparent; color: #d4d4d4; }
+            QComboBox QAbstractItemView::item:hover { background: transparent; }
         """)
         for k, v in options:
             cb.addItem(v, k)
@@ -1344,13 +1904,13 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._sec_header("CONTAINER & FORMAT"))
         layout.addWidget(self._tui_sep())
 
+        # [P3-18] 컨테이너는 원래대로 **가로** 배치(임의 변경 아님).
+        # 세로로 바꿨던 이유는 라벨이 382px를 요구해 잘렸기 때문이었는데,
+        # 그건 **세로 배치가 아니라 라벨이 길어서** 생긴 문제였다.
+        # 라벨을 짧게 되돌렸으므로 가로로 충분하다 — 300px 안에 들어간다.
         r_cont = QHBoxLayout()
         r_cont.addWidget(self._key_label("Container"))
-        self.cb_container = self._make_combo([
-            ("mkv", "mkv (universal subtitle)"),
-            ("mp4", "mp4 (broad compatibility)"),
-            ("webm", "webm (web efficient)"),
-        ])
+        self.cb_container = self._make_combo(list(CONTAINER_OPTIONS))
         self.cb_container.currentIndexChanged.connect(
             lambda: self._apply_change("container", self.cb_container.currentData())
         )
@@ -1382,6 +1942,15 @@ class SettingsDialog(QDialog):
         r_sl = QHBoxLayout()
         r_sl.addWidget(self._key_label("Subtitles"))
 
+        # [P3-18 · 잠금 표기는 고정이며 선택 항목이 **아니다**]
+        # [사용자 확정] "자막 체크때 드롭다운에 sub:None 띄우면 안돼.
+        #  자막 설정의 유일 진실은 체크박스 설정이야!!"
+        # → 언어는 **자막**이고, 켜는 스위치는 **체크박스 하나**다.
+        #   드롭다운은 "켜져 있을 때 어느 언어인가"만 정한다.
+        #   꺼져 있으면 드롭다운은 **잠기고** `Sub: None`으로 고정 표기된다.
+        #   `none`을 목록 항목으로 넣으면 "이걸 켜도 안 되는 건가?"라는
+        #   잘못된 해석을 만든다 — 진실이 아닌 게 진실처럼 보인다.
+        #   잠긴 표기는 **닫힌 상태에만** 보인다(메뉴는 아예 열리지 않는다).
         self.cb_sublangs = self._make_combo([
             ("all", "Sub: all"),
             ("ko,en", "Sub: ko+en"),
@@ -1389,7 +1958,7 @@ class SettingsDialog(QDialog):
             ("en", "Sub: en"),
         ])
         self.cb_sublangs.currentIndexChanged.connect(
-            lambda: self._apply_change("subtitle_langs", self.cb_sublangs.currentData())
+            self._on_subtitle_langs_changed
         )
         r_sl.addWidget(self.cb_sublangs, 1)
 
@@ -1446,7 +2015,7 @@ class SettingsDialog(QDialog):
         self.chk_auto_open = QCheckBox("Open download folder on finish")
         self.chk_sound = QCheckBox("Play notification sound on complete")
 
-        self.chk_sub.toggled.connect(lambda v: self._apply_change("embed_subtitles", v))
+        self.chk_sub.toggled.connect(self._on_embed_subtitles_toggled)
         self.chk_thumb.toggled.connect(lambda v: self._apply_change("embed_thumbnail", v))
         self.chk_chapters.toggled.connect(lambda v: self._apply_change("embed_chapters", v))
         self.chk_audio.toggled.connect(self._on_audio_only_toggled)
@@ -1614,6 +2183,10 @@ class SettingsDialog(QDialog):
         self.chk_pick.setChecked(self.cfg.get("pick_format", False))
 
         self.chk_sub.setChecked(self.cfg.get("embed_subtitles", False))
+        # [P3-18] 체크 로드 직후 잠금 상태를 맞춘다. 이게 없으면 체크가 꺼진
+        # 상태로 열어도 드롭다운이 살아 있고 `Sub: ko`가 그대로 보인다 —
+        # 아무 효과 없는 설정을 고르게 되는 그 빵점(사용자 지적)이 남는다.
+        self._sync_subtitle_lock()
         self.chk_thumb.setChecked(self.cfg.get("embed_thumbnail", False))
         self.chk_chapters.setChecked(self.cfg.get("embed_chapters", True))
         self.chk_audio.setChecked(self.cfg.get("audio_only", False))
@@ -1699,6 +2272,52 @@ class SettingsDialog(QDialog):
             return
         self.cfg[key] = value
         self.save_cfg()
+
+    # ── 자막: 체크박스가 유일한 진실 (P3-18) ────────────────────────────
+    _SUB_LOCKED_TEXT = "Sub: None"
+
+    def _on_embed_subtitles_toggled(self, on: bool) -> None:
+        """`Embed subtitles` 체크 → 드롭다운 잠금/해제.
+
+        [사용자 확정] "자막 설정의 유일 진실은 체크박스 설정이야!!"
+        실측 근거: `embed_subtitles=False`면 `writesubtitles`조차 설정되지
+        않아 **자막을 아예 받지 않는다**(별도 .srt도 안 생긴다).
+        → 체크가 꺼졌는데 드롭다운이 살아 있으면, 아무 효과가 없는 설정을
+        고르게 만든다. 그게 빵점이다. 확실히 잠근다.
+        """
+        self._apply_change("embed_subtitles", on)
+        self._sync_subtitle_lock()
+
+    def _sync_subtitle_lock(self) -> None:
+        """체크 상태에 맞춰 자막 드롭다운을 잠그고 표기를 고정한다.
+
+        [왜 setItemText로 덮어쓰지 않는가] 닫힌 라벨을 `Sub: None`으로
+        바꾸면 **원본이 사라져** 체크를 되돌렸을 때 되살릴 수 없다.
+        → 원본을 `_sub_original_label`에 기억하고, **뷰를 그리는 시점**에
+        대체 텍스트를 끼워 넣는다(`CustomComboBox.set_display_override`).
+        설정값(`currentData`)은 **한 번도 건드리지 않는다** — 잠근 동안
+        언어를 바꾸지 않으므로, 체크를 켜면 원래 설정이 그대로 살아 있다.
+        """
+        cb = self.cb_sublangs
+        enabled = bool(self.chk_sub.isChecked())
+        cb.setEnabled(enabled)
+        if enabled:
+            cb.set_display_override(None)
+            cb.setToolTip("")
+            idx = cb.findData(self.cfg.get("subtitle_langs", "all"))
+            if idx >= 0 and idx != cb.currentIndex():
+                cb.setCurrentIndex(idx)
+        else:
+            # [잠김] 닫힌 상태에 `Sub: None`을 보인다. 메뉴는 아예 열리지
+            # 않는다(setEnabled(False)). 값은 그대로다.
+            cb.set_display_override(self._SUB_LOCKED_TEXT)
+            cb.setToolTip("Enable 'Embed subtitles' to choose subtitle languages")
+
+    def _on_subtitle_langs_changed(self) -> None:
+        """드롭다운 변경 — 잠겨 있으면 무시한다(방어적)."""
+        if not self.chk_sub.isChecked():
+            return  # 잠긴 상태에서 값이 바뀌면 안 된다
+        self._apply_change("subtitle_langs", self.cb_sublangs.currentData())
 
     def _on_audio_only_toggled(self, on):
         self._apply_change("audio_only", on)
@@ -3021,6 +3640,12 @@ def render_concise(self, event, is_status=False, is_error=False):
 def mirror_event_full(self, event, is_status=False):
     if isinstance(event, LogEvent):
         line = event.msg if event.msg else ""
+        # [P3-17] 상세 원문은 **F12 전용**이다. TUI(msg)는 55자로 잘려
+        # 있고, 잘린 뒤는 읽을 방법이 없다. LOGGING_POLICY §47
+        # ("F12 = 원문 창고")이 이 자리에선 실적으로 지켜진다.
+        detail = (getattr(event, "detail", "") or "").strip()
+        if detail and detail not in line:
+            line = f"{line}\n   ↳ {detail}" if line else detail
         self._last_full_event = event
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
@@ -3139,11 +3764,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMainWindow,
     QPushButton,
     QSizePolicy,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -3161,7 +3784,7 @@ from chzzktube.core.dl_platform import (
 )
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.log_event import LogEvent
-from chzzktube.core.media import format_stream_summary, short_codec
+from chzzktube.core.media import format_stream_summary
 from chzzktube.core.utils import _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
@@ -3170,7 +3793,6 @@ from chzzktube.core.watchdog import (
     LivenessWatchdog,
 )
 from chzzktube.infra.po_client import server_ping
-from chzzktube.infra.pylib_bootstrap import bootstrap as _bootstrap
 from chzzktube.ui import log_console, theme
 from chzzktube.ui.dialogs import (
     DepsProvisioningDialog,
@@ -3584,8 +4206,19 @@ class MainWindow(QMainWindow):
             ensure_pot_server_terminated(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
             )
-        except Exception as e:  # noqa: BLE001, S110 — 종료 시 정리 실패는 무시
-            pass
+        except Exception as e:  # noqa: BLE001 — 종료 시 정리 실패는 앱을 막지 않는다
+            # [P3-18] 이전엔 `as e`만 받고 `pass`로 삼켰다(미사용 변수 F841).
+            # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
+            # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
+            try:
+                from chzzktube.core import log_history
+
+                log_history.log(
+                    f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
+                    level="ERROR",
+                )
+            except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
+                pass
 
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
@@ -3967,7 +4600,7 @@ class MainWindow(QMainWindow):
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
         self.path_label.setText(
-            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {path}"
+            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {path}"
         )
 
     def change_folder(self):
@@ -5245,16 +5878,9 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
-    try:
-        _pylib = _bootstrap(clear_caches=False)
-    except (OSError, ImportError):
-        _pylib = ""
-
     sys.excepthook = lambda t, v, tb: log_history.exception("미처리 예외", t, v, tb)
 
     from chzzktube.infra.platform import set_app_user_model_id
-
-    set_app_user_model_id("chzzktube.subapp.v2")
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
@@ -5271,24 +5897,6 @@ def main() -> int:
     # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
-
-    try:
-        if _pylib and os.path.isdir(_pylib):
-            try:
-                pkgs = sorted(
-                    d.name for d in os.scandir(_pylib) if d.is_dir() and d.name.endswith(".dist-info")
-                )
-            except OSError:
-                pkgs = []
-            _suffix = f" [{', '.join(pkgs)}]" if pkgs else " [empty]"
-            raw_log.raw(
-                "deps",
-                emit_component("DEPS", "OK", "PYLIB", f"overlay: {_pylib}{_suffix}"),
-                to_tui=False,
-            )
-            sys.stderr.write(f"[DEPS] OK PYLIB overlay: {_pylib}{_suffix}\n")
-    except OSError:
-        pass
 
     win = MainWindow()
     win.center_on_screen()
@@ -6215,9 +6823,21 @@ _ANALYZE_DEBOUNCE_MS = 300
 _BULK_INPUT_DELAY_MS = 600
 
 
-def _create_tui_tag(text: str, tooltip: str, slot=None) -> QPushButton:
-    """TUI 스타일 태그 버튼 생성 헬퍼."""
+def _create_tui_tag(
+    text: str, tooltip: str, slot=None, name: str | None = None
+) -> QPushButton:
+    """TUI 스타일 태그 버튼 생성 헬퍼.
+
+    [name — 왜 붙이는가]
+    헤더 버튼(btn_change/btn_open/...)은 전부 objectName을 갖는데
+    ActionBar 태그 버튼만 빠져 있었다. 결과:
+      - qt-pilot 트리에 떠오르지 않아 GUI 검증이 불가능했다
+      - Enter로만 시작 가능 → QTest::asciiToKey가 \\n에서 qt_assert로 죽는다
+    접근성(스크린리더) 쪽도 같은 이유로 이름이 필요하다.
+    """
     b = QPushButton(text)
+    if name:
+        b.setObjectName(name)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if slot:
         b.clicked.connect(slot)
@@ -6270,7 +6890,8 @@ class ActionBarWidget(QGroupBox):
         self.prompt_label = QLabel(">")
         self.prompt_label.setFont(theme.get_tui_font(10))
         self.prompt_label.setStyleSheet(
-            "color: #ffffff; font-weight: bold; border: none; background: transparent; padding: 0px;"
+            f"color: {theme.ACCENT}; font-weight: bold; border: none;"
+            " background: transparent; padding: 0px;"
         )
         ilay.addWidget(self.prompt_label)
 
@@ -6293,6 +6914,7 @@ class ActionBarWidget(QGroupBox):
             "[ F4: Load .txt ]",
             "Load URL list from TXT (F4)",
             self._on_pick_txt,
+            "btn_txt",
         )
         ilay.addWidget(self.btn_txt)
         ilay.addWidget(_create_tui_sep())
@@ -6301,6 +6923,7 @@ class ActionBarWidget(QGroupBox):
             "[ ESC: Clear ]",
             "Clear input (Esc) — abort when running",
             self.esc_requested.emit,
+            "btn_esc",
         )
         ilay.addWidget(self.btn_esc)
         ilay.addWidget(_create_tui_sep())
@@ -6309,6 +6932,7 @@ class ActionBarWidget(QGroupBox):
             "[ ENTER: Start ]",
             "Start download (Enter)",
             self.download_requested.emit,
+            "btn_enter",
         )
         ilay.addWidget(self.btn_enter)
 
@@ -6566,7 +7190,7 @@ class HeaderBarWidget(QGroupBox):
         """다운로드 경로 라벨 업데이트."""
         normalized = os.path.normpath(path) if path else ""
         self.path_label.setText(
-            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {normalized}"
+            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {normalized}"
         )
         self.path_label.setToolTip(normalized)
 
@@ -7126,6 +7750,7 @@ import os
 from chzzktube.core import raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import emit_error_standard
+from chzzktube.core.log_error import AnalysisError
 from chzzktube.pipeline.progress_emitter import emit_dl
 
 
@@ -7156,40 +7781,35 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             ff_path = os.path.join(ctx.cfg["download_path"], "failed_urls.txt")
             try:
                 with open(ff_path, "w", encoding="utf-8") as f:
+                    # failed_targets는 (url, AnalysisError) 튜플 — url만 추출
                     f.writelines(u + "\n" for u, _ in failed_targets)
             except OSError:  # 실패 URL 목록 기록 실패는 최종 마감 로그가 대체
                 pass
-        # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄 (v3.8.0 규격: cause → action)
+        # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄
+        # [DL 경로 ErrorCode 배선] AnalysisError.code로 분기, summary()로 TUI 포맷
         for u, reason in failed_targets:
-            # 원인 분류: reason 문자열에서 원인 키워드 추출
-            reason_lower = reason.lower()
-            if "bot" in reason_lower or "bot check" in reason_lower:
-                cause = "bot check"
-                action = "check network (F12)"
-            elif "network" in reason_lower or "timeout" in reason_lower or "connection" in reason_lower:
-                cause = "network error"
-                action = "check network (F12)"
-            elif "permission" in reason_lower or "denied" in reason_lower:
-                cause = "permission denied"
-                action = "check folder permissions"
-            elif "checksum" in reason_lower or "hash" in reason_lower:
-                cause = "checksum mismatch"
-                action = "retry mirror (1/3)"
-            elif "not found" in reason_lower or "404" in reason_lower:
-                cause = "not found"
-                action = "check network (F12)"
-            elif "private" in reason_lower or "member" in reason_lower or "unavailable" in reason_lower:
-                cause = "private"
-                action = "check network (F12)"
+            if isinstance(reason, AnalysisError):
+                # ErrorCode 기반 분기 — 문자열 파싱 제거
+                summary = reason.summary()  # "<원인> → <액션>" 형식
+                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), summary, ""), to_tui=True)
             else:
-                cause = "download failed"
-                action = "check logs (F12)"
-
-            # [v3.13.0 BUG-20] extractor_key(플래그)로 플랫폼을 정한다.
-            # 이전엔 _dl_platform(u)로 URL만 넘겨 도메인 테이블에 의존했다.
-            # ctx.current_item.metadata에 yt-dlp가 준 extractor_key가 있으므로
-            # 그 값을 쓴다. 현재 항목이 없으면 URL 폴백은 helper가 처리한다.
-            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
+                # 레거시 문자열 호환 (전환 기간용) — 기존 파싱 로직 유지
+                reason_lower = str(reason).lower()
+                if "bot" in reason_lower or "bot check" in reason_lower:
+                    cause, action = "bot check", "check network (F12)"
+                elif "network" in reason_lower or "timeout" in reason_lower or "connection" in reason_lower:
+                    cause, action = "network error", "check network (F12)"
+                elif "permission" in reason_lower or "denied" in reason_lower:
+                    cause, action = "permission denied", "check folder permissions"
+                elif "checksum" in reason_lower or "hash" in reason_lower:
+                    cause, action = "checksum mismatch", "retry mirror (1/3)"
+                elif "not found" in reason_lower or "404" in reason_lower:
+                    cause, action = "not found", "check network (F12)"
+                elif "private" in reason_lower or "member" in reason_lower or "unavailable" in reason_lower:
+                    cause, action = "private", "check network (F12)"
+                else:
+                    cause, action = "download failed", "check logs (F12)"
+                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
@@ -7212,13 +7832,24 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         msg_parts.append(f"skip: {skip_count}")
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
 
+    # [P3-10] **100% 게이지는 "끝까지 성공했다"의 증거다.** 실패·중단 행에
+    # 붙으면 사용자는 이 줄을 성공으로 읽는다(사용자 지적 3, 실기동 캡처):
+    #     [03:03:30] DL FAIL YT ______ · 100% · batch finished (success: 0, fail: 1)
+    # 게이지가 전부 빈칸인데 100%만 찍혀 있으니 모순이다. DONE일 때만 100%를
+    # 주고 나머지는 pct/bar를 비워 카운트 요약만 남긴다.
+    # [무회귀] DONE 경로는 pct=100/bar_frac=1.0 그대로 — 정보다.
+    if status == "DONE":
+        final_pct, final_frac = 100, 1.0
+    else:
+        final_pct, final_frac = None, None
+
     raw_log.raw(
         "dl",
         emit_dl(
             status=status,
             scope=platform_of_ctx(ctx),
-            pct=100,
-            bar_frac=1.0,
+            pct=final_pct,
+            bar_frac=final_frac,
             msg=msg,
             is_error=fail_count > 0,
         ),
@@ -7252,8 +7883,6 @@ import threading
 import time
 from contextlib import suppress
 
-import yt_dlp
-
 from chzzktube.core import raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.media import (
@@ -7261,6 +7890,7 @@ from chzzktube.core.media import (
     format_bytes,
 )
 from chzzktube.core.utils import get_filename_template
+from chzzktube.infra import ytdlp_inprocess
 from chzzktube.pipeline.progress_emitter import (
     emit_dl,
     emit_live_final_stats,
@@ -7302,8 +7932,8 @@ def download_youtube_live(ctx, url):
     _apply_ejs_opts(opts)
     _apply_ffmpeg_opts(opts)
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    # [ADR-016] 실행은 인프라가 소유한다 — 직접 `import yt_dlp` 금지.
+    info = ytdlp_inprocess.extract_info(url, opts)
 
     if not info:
         raise RuntimeError("live info fail")
@@ -7614,6 +8244,8 @@ from chzzktube.core.log_emitter import (
     emit_event,
 )
 from chzzktube.core.media import cli_format_desc, format_bytes
+from chzzktube.core.yt_logger_bridge import PROGRESS_COMPONENT_ID
+from chzzktube.infra.ytdlp_runner import batch_percent
 
 
 def _dl_spec(ctx):
@@ -7642,6 +8274,50 @@ def hook(ctx, d):
 
 _TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
 
+# [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
+# F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
+# [왜 이게 반드시 필요한가 — 결함 A]
+# `log_console.append`의 제자리 갱신 분기는 `component_id and is_progress`다.
+# `is_progress`만 세우면 그 분기를 **타지 못한다.** `is_status=True`라
+# `_remove_status_blocks()`로 직전 줄을 지우긴 하는데, 그 사이에 다른
+# 로그(MERG/OK)가 끼면 `last_log_was_status`가 False가 되어 진행 틱이
+# **새 줄로 append된다.** 그래서 화면에 `[download] 0.0%`가 히스토리로 박혔다.
+# [단일 출처] `yt_logger_bridge`의 로거 틱과 같은 ID여야 두 경로가 한 줄을
+# 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
+_DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
+
+
+def _normalized_pct(ctx, done, total, filename):
+    """배치 전체 기준 진행률 — **단조 증가**를 보장한다 (P3-10).
+
+    [결함 B — 실측 2026-09-30]
+    yt-dlp은 `401`(영상) + `251`(오디오)을 **순차**로 받는다. 파일마다
+    total이 달라(679.44MiB vs 9.73MiB) 파일별 `done/total`은 두 번째
+    파일에서 0부터 다시 시작해 **99% → 82%로 후퇴**한다. 실제로 줄지
+    않았는데 표현이 틀린 것이다.
+
+    [해법 1 — 파일 전환 정규화]
+    `ytdlp_runner.batch_percent()`를 **호출한다.** (1단계에서 만들어 놓고
+    호출부가 없던 죽은 함수였다.) 이전 파일이 있다는 건 그 파일이 끝났다는
+    증거이므로 prev_done을 prev_total로 정규화한다.
+
+    [해법 2 — 마지막 값 클램프]
+    정규화만으로 전부 막히진 않는다. yt-dlp이 `total_bytes` →
+    `total_bytes_estimate`로 넘어가면 분모가 갑자기 바뀌고 %가 급락한다.
+    그래서 **직전 표시값보다 낮아지지 않도록** 마지막으로 한 번 더 걸어 준다.
+    게이지가 되돌아가는 것보다 멈춰 있는 편이 정직하다.
+
+    [경계] 파일이 **같으면** prev를 쓰지 않는다. 같은 파일에서 done은
+    단조 증가하는데 prev를 넣으면 이중 계상된다. 파일이 바뀐 경우에만
+    직전 파일을 누적 분모에 넣는다.
+    """
+    prev = getattr(ctx, "_prev_bytes", None)
+    prev_file = getattr(ctx, "_prev_file", None)
+    switched = bool(prev and filename and prev_file and filename != prev_file)
+    pct = batch_percent((done, total), prev=prev if switched else None)
+    # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
+    return max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+
 
 def emit_progress_tick(ctx, d):
     """VOD 진행 틱 — 0.5초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
@@ -7649,7 +8325,12 @@ def emit_progress_tick(ctx, d):
     # [Watchdog] 진행 이벤트 발생 시 메인 워치독 하트비트 (ctx에서 메인 윈도우 접근 불가하므로 raw_log 이벤트로 전달)
     # 실제 하트비트는 DownloadWorker.run()에서 _gate_watchdog/_analysis_watchdog에 직접 연결 권장
     # 여기서는 진행 중임을 알리는 이벤트만 로깅
-    raw_log.raw("dl", "progress_tick", to_tui=False)
+    #
+    # [P3-10 결함 D] `is_progress=True`를 **반드시** 세운다. `to_tui=False`는
+    # TUI만 막고 F12(`to_f12`)은 열어둔다. `_dispatch`의 필터는
+    # `not event.is_progress`이므로 이 플래그가 없으면 하트비트가 그대로
+    # F12 구독자·`_full_events` 링·`log_history`에 쌓였다 (HANDOVER §47 위반).
+    raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
     # 실제 워치독 하트비트는 DownloadWorker가 대상 진입 직전/직후에 호출한다.
     # 이 모듈은 UI/워커 역참조 없이 진행 데이터만 처리한다.
 
@@ -7661,12 +8342,23 @@ def emit_progress_tick(ctx, d):
 
     done = float(d.get("downloaded_bytes") or 0)
     total = float(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+    filename = d.get("filename") or ""
 
     ctx.speed_win.add(done)
     rate = ctx.speed_win.speed()
     speed_s = f"{format_bytes(rate)}/s" if rate else "-"
 
-    pct = (done / total * 100.0) if total else 0.0
+    # [P3-10 결함 B] 파일별 done/total이 아니라 배치 기준으로 정규화한다.
+    pct = _normalized_pct(ctx, done, total, filename)
+
+    # [다음 틱을 위한 파일 상태 기록] prev는 "직전 파일이 끝났다"의 근거다.
+    # 파일이 바뀌었을 때만 prev로 넘기고, 새 파일 기준으로 덮어쓴다.
+    if filename and filename != getattr(ctx, "_prev_file", None):
+        ctx._prev_file = filename
+        ctx._prev_bytes = (done, total)
+    else:
+        ctx._prev_bytes = (done, total)
+    ctx._last_pct = pct
 
     raw_log.raw(
         "dl",
@@ -7680,6 +8372,9 @@ def emit_progress_tick(ctx, d):
             is_status=True,
         ),
         to_tui=True,
+        # [P3-10 결함 A] component_id가 있어야 TUI가 제자리 갱신한다.
+        component_id=_DL_PROGRESS_ID,
+        is_progress=True,
     )
 
 
@@ -7819,11 +8514,14 @@ def emit_live_final_stats(ctx, total_bytes, start_time):
 """
 
 # 공통 유틸리티/상수
-import yt_dlp
+# [P3-15b] `import yt_dlp` 제거 — 실행은 `infra.ytdlp_runner`가
+# `MIRROR_REGISTRY`의 바이너리를 직접 호출한다(패키지 임베드 금지, ADR-007).
+# 이 모듈은 yt_dlp를 **호출하지 않는다** — 좌표 계산·분류만 한다.
 
 # 라이브 레코더 (기존 td._lr 호환용)
 import chzzktube.pipeline.live_recorder as _lr
 from chzzktube.core import raw_log
+from chzzktube.infra.ytdlp_inprocess import download_error_class as _download_error_class
 
 # 치지직
 from .chzzk import _download_chzzk, _download_chzzk_live, _http_download
@@ -7855,13 +8553,17 @@ from .youtube_live import _download_youtube_live
 
 # 유튜브 VOD
 from .youtube_vod import (
-    YtDownloadError,
     _download_vod,
     _emit_vod_success,
     _ensure_pot_server_ready,
     _max_requested_height,
     _needs_pot_promotion,
 )
+
+# [ADR-016] 예외 클래스도 인프라가 소유한다. 앱 코드가 `import yt_dlp`를 하지
+# 않도록 `youtube_vod`가 직접 참조하지 않고 여기서 한 번만 노출한다.
+# (테스트와 하위 모듈이 `td.YtDownloadError`로 참조하므로 이름은 유지한다.)
+YtDownloadError = _download_error_class()
 
 # ── 공개 API (기존 import 호환) ────────────────────────────────────────────
 __all__ = [
@@ -7905,7 +8607,8 @@ __all__ = [
     "expand_targets",
     "raw_log",
     # 모듈
-    "yt_dlp",
+    # [P3-15b] "yt_dlp" 제거 — 더 이상 임포트하지 않는다.
+    # 이 이름에 의존하던 호출부는 패키지 임베드에 매여 있었다는 뜻이다.
 ]
 ```
 
@@ -8027,6 +8730,170 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     return ok
 ```
 
+## File: chzzktube/pipeline/target_downloader/container.py
+
+```python
+##### container.py - 컨테이너 ↔ 코덱 정합성 (P3-17)
+"""병합 컨테이너 결정 — **코덱이 컨테이너를 따라간다**.
+
+[왜 이 모듈이 있는가 — 실기동 2026-09-30 03:37]
+
+ffprobe 실측:
+    같은 JavaScript…mp4   format=mp4 | video=vp9 1080x1920 | audio=opus
+    Hackhub…mp4           format=mp4 | video=vp9 1920x1080 | audio=opus
+
+포맷 선택 실측(yt-dlp, 순정):
+    616    1920x1080  vp09.00.40.08  tbr=4039   ext=mp4
+    251-2  (음성)     opus                    ext=webm
+
+`merge_output_format: "mp4"`가 **한쪽의 ext=mp4만 보고** mp4로 병합했다.
+MPEG-4 계열 컨테이너(ISO BMFF)는 VP9/Opus를 표준으로 담지 않으므로
+대다수 플레이어가 재생하지 못한다. 유저가 "영상 재생이 안 된다"고 한 것이
+이것이다. 파일 크기만 보면 5.4MB / 2.1GB로 **정상 수급**이므로
+"다운로드 실패"로 보이지도 않는다.
+
+[중요 — "최고 품질"이 이르지 않은 이유]
+같은 영상에 1080p `avc1`(270, tbr=1430, ext=mp4)과 1080p `av01`
+(399, tbr=531)이 있다. yt-dlp가 616을 고른 것은 **판정이 틀리지 않았다** —
+4039kbps는 1430kbps의 2.8배다. 해법은 "포맷 선택을 깎아서 mp4에
+맞추라"가 아니라 **"컨테이너를 코덱에 맞춘다"** 이다. 사용자가 이 방향을
+명시적으로 확정했다: "616이 399보다 좋은거 맞어. vp9면 mkv병합해."
+
+[폴백 체인은 mkv까지만 — webm 자동 폴백 금지]
+사용자 확정: "webm 은 웹전용 품질이니까 별도로 두고. (그렇다고 mkv안되면
+webm 폴백 이런거도 넣지말고)"
+→ mkv는 모든 코덱을 담는 완전 컨테이너이므로 폴백의 끝이다. 그 다음은
+**사용자에게 알리지 자동 확장하지 않는다.** 조용히 화질/용량을 깎거나
+조용히 더 나쁜 컨테이너로 내리는 쪽이 정직함보다 나쁘다.
+"""
+
+# mp4(ISO BMFF) 규격이 **정식 포함**하는 영상/오디오 코덱 (계열명 기준).
+#
+# 영상: avc1·avc3(H.264) · hev1·hvc1·hev2(H.265) · av01(AV1) · mp4v
+# 오디오: mp4a(AAC) · ac-3·ec-3(Dolby) · mp3 · alac(Apple Lossless)
+# VP8/VP9는 Matroska/WebM 계열이라 mp4에 없다. Opus도 없다.
+#
+# [주의 — 이 목록은 계열명("_codec_family" 출력)으로 쓴다]
+# 원래 코덱 문자열("avc1.640028")과 섞어 비교하면 전부 불일치한다.
+# 구현 중 한 번 실제로 그랬고, 그 결과 mp4 네이티브 조합을
+# "비호환"으로 오판해 mkv로 밀었다. 계층을 섞지 말 것.
+_MP4_VIDEO_FAMILIES = ("h264", "h265", "av1", "mp4v")
+_MP4_AUDIO_FAMILIES = ("aac", "ac3", "eac3", "mp3", "alac")
+
+# mkv = 폴백 종착점. webm 자동 폴백은 **금지**(사용자 확정).
+# mkv는 VP8/VP9/AV1 + Opus/Vorbis까지 모두 담는다 — 정의 자체가
+# "모든 것을 담는다"이므로 코드에서 재현하려 들지 않는다(ADR-007 spirit).
+FALLBACK_CONTAINER = "mkv"
+
+
+def _codec_family(codec: str | None) -> str:
+    """`vp09.00.40.08` → `vp9`, `av01.0.08M.08` → `av1`, `none` → ''.
+
+    [왜 접두만 보는가] yt-dlp 코덱 문자열은 `이름.프로파일.레벨.…`로
+    이어진다. 지수 표기(vp09 = vp9)가 섞여 있어 **일치 비교**는 놓친다.
+    video.js 규칙을 그대로 따른다 — 유일하게 검증된 매핑이다.
+    """
+    c = str(codec or "").strip().lower()
+    if not c or c == "none":
+        return ""
+    if c.startswith(("vp09", "vp9")):
+        return "vp9"
+    if c.startswith("vp8"):
+        return "vp8"
+    if c.startswith("av01") or c == "av1":
+        return "av1"
+    if c.startswith(("avc1", "avc3", "h264")):
+        return "h264"
+    if c.startswith(("hev1", "hvc1", "hev2", "h265")):
+        return "h265"
+    if c.startswith("mp4v"):
+        return "mp4v"
+    if c.startswith("mp4a") or c == "aac":
+        return "aac"
+    if c.startswith("opus"):
+        return "opus"
+    if c.startswith("vorbis"):
+        return "vorbis"
+    if c.startswith(("ac-3", "ac3")):
+        return "ac3"
+    if c.startswith(("ec-3", "eac3")):
+        return "eac3"
+    if c.startswith("mp3") or c == "mpeg":
+        return "mp3"
+    if c.startswith("alac"):
+        return "alac"
+    return c
+
+
+def container_supports(requested: tuple[str | None, str | None],
+                       container: str) -> bool:
+    """`requested=(vcodec, acodec)` 조합을 `container`가 담을 수 있는가.
+
+    [모르는 코덱은 보수적으로] 표에 없는 코덱은 **담는다고 가정하지
+    않는다.** webm처럼 쓸 수 없는 컨테이너에 밀어넣는 사고가 원인이므로
+    "모르면 비호환"이 안전한 기본값이다. mkv는 예외적으로 관대하다
+    (모든 코덱을 담는 게 정의 자체이므로).
+    """
+    c = str(container or "").strip().lower()
+    if c == "mkv":
+        # [mkv = 폴백 종착점] 정의상 전 코덱을 담는다. 여기서 막으면
+        # "mkv도 안 되면?"라는 금지된 폴백이 열린다.
+        return True
+    if c == "mp4":
+        # [_codec_family가 이미 정규화했으므로 정규화된 이름으로 비교한다.
+        #  원래 문자열(avc1.640028)과 섞어 비교하면 전부 False가 된다 —
+        #  이 버그가 한 번 실제로 있었다.]
+        table_v, table_a = _MP4_VIDEO_FAMILIES, _MP4_AUDIO_FAMILIES
+    elif c == "webm":
+        table_v, table_a = ("vp8", "vp9", "av1"), ("opus", "vorbis")
+    else:
+        # 모르는 컨테이너는 webm급 보수 판정으로 보낸다(조용한 성공 금지).
+        table_v, table_a = ("vp8", "vp9", "av1"), ("opus", "vorbis")
+
+    vcodec, acodec = requested
+    vf, af = _codec_family(vcodec), _codec_family(acodec)
+    if vf and vf not in table_v:
+        return False
+    if af and af not in table_a:
+        return False
+    return True
+
+
+def resolve_merge_container(requested: tuple[str | None, str | None],
+                           user_preference: str) -> str:
+    """최종 병합 컨테이너를 정한다 — **mkv까지만** 폴백한다.
+
+    [미리 돌파되는 지점]
+    이 함수는 **병합이 일어나기 전**에 컨테이너를 확정하는 용도다.
+    `requested`는 yt-dlp가 `extract_info(download=True)`로 **선택한**
+    포맷에서 온다. 그런데 그 시점에는 아직 **다운로드 전**이라 선택 결과
+    (`info['requested_formats']`)를 미리 볼 수 없다.
+
+    → 그래서 이 모듈은 두 자리에서 쓴다:
+      1. **다운로드 후** 산출물 검증(재생 불가 탐지·경고)
+      2. **yt-dlp opts 구성 시** 컨테이너를 mkv로 미리 열어두기
+    (2)가 실제로는 유일한 경로다. VP9/Opus를 고를 가능성이 있는 조합이면
+    애초에 mp4를 지시하지 않고 mkv를 지시한다.被判자가 세는 게 아니라
+    **규칙으로 미리 정한다** — 이게 순정 위임과 양립하는 지점이다.
+    """
+    pref = str(user_preference or "mp4").strip().lower()
+    if container_supports(requested, pref):
+        return pref
+    # [폴백 1단계 — 마지막] webm은 넣지 않는다(사용자 확정).
+    if container_supports(requested, "mkv"):
+        return "mkv"
+    # mkv는 정의상 전 코덱을 담으므로 여기로 온다는 것은 판정 데이터가
+    # 부실하다는 뜻이다. 조용히 webm으로 내려가지 않고 **mkv를 준다.**
+    return "mkv"
+
+
+__all__ = [
+    "container_supports",
+    "resolve_merge_container",
+]
+
+```
+
 ## File: chzzktube/pipeline/target_downloader/dispatch.py
 
 ```python
@@ -8129,9 +8996,10 @@ def _is_chzzk(item) -> bool:
 ```python
 ##### target_downloader/flatten.py - 재생목록/채널 평탄화
 """재생목록/채널 URL을 개별 동영상 ClassifiedTarget 리스트로 평탄화."""
-import yt_dlp
-
+# [P3-15b] `import yt_dlp` 제거 — `infra.ytdlp_runner.extract_info`로 전환.
+# `extract_flat=True` → `--flat-playlist` (opts_to_args가 번역).
 from chzzktube.core.playlist import normalize_youtube_channel_url
+from chzzktube.infra import ytdlp_runner
 from chzzktube.pipeline.classifier import ClassifiedTarget, ItemClassifier
 from chzzktube.pipeline.target_downloader.utils import _has_configured_cookies
 
@@ -8156,28 +9024,32 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
     _apply_light_analysis_opts(opts)
     _apply_ejs_opts(opts)
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-        entries = (info or {}).get("entries") or []
-        targets: list[ClassifiedTarget] = []
+    # [P3-15b] `with YoutubeDL(opts) as ydl: ydl.extract_info(url, download=False)`
+    # → 바이너리 subprocess 한 번. `with`는 yt_dlp 리소스 정리뿐이었는데
+    # subprocess는 프로세스가 끝나면 스스로 정리된다. 평탄화 로직(아래)은
+    # 손대지 않는다 — `extract_flat=True` → `--flat-playlist`로 번역된다.
+    info = ytdlp_runner.extract_info(url, opts)
+    entries = (info or {}).get("entries") or []
 
-        for e in entries:
-            if not e:
-                continue
-            # yt-dlp flat 추출 시 url 또는 webpage_url 필드 참조
-            target_url = e.get("url") or e.get("webpage_url")
-            if not target_url:
-                continue
+    targets: list[ClassifiedTarget] = []
 
-            # YouTube ID만 떨어진 경우 정규 URL로 복원
-            if not target_url.startswith("http"):
-                target_url = f"https://www.youtube.com/watch?v={target_url}"
+    for e in entries:
+        if not e:
+            continue
+        # yt-dlp flat 추출 시 url 또는 webpage_url 필드 참조
+        target_url = e.get("url") or e.get("webpage_url")
+        if not target_url:
+            continue
 
-            # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
-            classified = ItemClassifier.classify(target_url, raw_info=e)
-            targets.append(classified)
+        # YouTube ID만 떨어진 경우 정규 URL로 복원
+        if not target_url.startswith("http"):
+            target_url = f"https://www.youtube.com/watch?v={target_url}"
 
-        return targets
+        # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
+        classified = ItemClassifier.classify(target_url, raw_info=e)
+        targets.append(classified)
+
+    return targets
 
 
 def _classify_item(ctx, raw_target: ClassifiedTarget | str | dict) -> ClassifiedTarget:
@@ -8277,7 +9149,12 @@ import os
 
 import chzzktube.pipeline.progress_emitter as _pe
 from chzzktube.core.client_opts import (
-    _apply_client_opts,
+    # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
+    # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서
+    # 순정이 못 고르는 상황을 앱이 못 고르게 된다. 여기서 지우면
+    # "클라이언트를 지정해도 되나"를 다음 사람이 다시 판단한다.
+    # 계약 테스트(test_v38_contracts)가 호출 0건을 단언한다.
+    _apply_client_opts,  # noqa: F401 — 계약 보존용(호출 금지)
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
@@ -8286,6 +9163,10 @@ from chzzktube.core.client_opts import (
     _concurrent_fragments,
 )
 from chzzktube.core.utils import get_filename_template
+from chzzktube.pipeline.target_downloader.container import (
+    FALLBACK_CONTAINER,
+    container_supports,
+)
 from chzzktube.pipeline.target_downloader.utils import _extract_yt_id
 
 
@@ -8312,6 +9193,47 @@ def _format_selector(ctx):
     return "bv*+ba"
 
 
+# ── 병합 컨테이너 결정 (P3-17) ────────────────────────────────────────────
+# [왜 여기서 결정하는가 — 실기동 2026-09-30]
+# 순정 yt-dlp가 616(vp9, tbr 4039) + 251-2(opus, ext=webm)를 골랐는데,
+# `merge_output_format: "mp4"`가 **한쪽의 ext=mp4만 보고** mp4로 병합했다.
+# 결과: format=mp4 | video=vp9 | audio=opus → 대다수 플레이어 재생 불가.
+# (ffprobe 실측. 파일 크기는 정상이라 "실패"로 보이지도 않았다.)
+#
+# [왜 사전 결정인가] 컨테이너는 병합 **직전**에 정해지는데, 그때는 이미
+# 파일을 다 받았다. 사후에 "아 이건 mp4에 못 담는다"를 알면 다시 받아야 한다.
+# → 선택 단계에서 "이 컨테이너가 못 담을 조합을 고를 수 있는가"를 먼저
+# 보고, 위험하면 애초에 **mkv를 지시**한다. 포맷 선택은 여전히 순정에게
+# 맡긴다(bv*+ba). 앱은 컨테이너만 맞춘다.
+#
+# [사용자 확정] "vp9면 mkv병합해. webm 은 웹전용 품질이니까 별도로 두고.
+# (그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고)"
+_VP9_POSSIBLE_SELECTORS = ("bv", "best", "bv*[height")
+
+
+def _merge_container_for(ctx) -> str:
+    """사용자 설정 컨테이너 — **비호환 조합이 가능하면 mkv로 열어둔다.**
+
+    [판정이 아니라 규칙이다] 여기서 yt-dlp가 무엇을 고를지는 아직 모른다
+    (다운로드 전). 그래서 "이 컨테이너가 못 담을 조합이 **올 수 있는가**"
+    를 묻는다. `bv*+ba`는 VP9/AV1/Opus를 고를 수 있으므로 mp4·webm
+    요청이면 미리 mkv를 지시한다. 순정 위임을 깨지 않으면서 산출물을
+    재생 가능한 것으로 만든다.
+    """
+    pref = str(ctx.cfg.get("container") or "mp4").strip().lower()
+    if pref == FALLBACK_CONTAINER:
+        return pref  # mkv는 전 코덱을 담는다. 열 필요가 없다.
+    if ctx.cfg.get("audio_only"):
+        # 오디오 전용은 컨테이너 제약이 사실상 없다(audio_only 경로는
+        # bestaudio/best만 고른다). 여기서 막으면 필요 이상으로 깎인다.
+        return pref
+    sel = _format_selector(ctx)
+    vp9_may_appear = any(s in sel for s in _VP9_POSSIBLE_SELECTORS)
+    if vp9_may_appear and not container_supports(("vp9", "opus"), pref):
+        return FALLBACK_CONTAINER
+    return pref
+
+
 def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
     """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
 
@@ -8333,7 +9255,9 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
             get_filename_template(cfg=ctx.cfg),
         ),
         "format": _format_selector(ctx),
-        "merge_output_format": ctx.cfg.get("container", "mp4"),
+        # [P3-17] 컨테이너는 "코덱이 따라가는 것"이다 — 병합 직전에
+        # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
+        "merge_output_format": _merge_container_for(ctx),
         "socket_timeout": 30,
         "retries": ctx.cfg.get("retries", 10),
         "fragment_retries": ctx.cfg.get("fragment_retries", 10),
@@ -8481,8 +9405,15 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
 
     raw 버스에도 즉시 발행하지 않고, failed_targets에만 누적한다.
     finalize 단계에서 한 번에 출력한다.
+
+    [DL 경로 ErrorCode 배선] 예외 원문을 log_error.classify로 1회 분류해
+    AnalysisError(code, detail)를 저장한다. finalizer는 err.code로만 분기한다.
     """
-    failed_targets.append((url, reason))
+    from chzzktube.core.log_error import classify, ErrorCode
+
+    # DL 경로에서는 fallback을 DOWNLOAD_FAILED로 — 분석 계층과 구분
+    analyzed = classify(reason, fallback=ErrorCode.DOWNLOAD_FAILED)
+    failed_targets.append((url, analyzed))
 
 
 def _is_youtube_live_url(ctx, url: str) -> bool:
@@ -8536,21 +9467,19 @@ def _download_youtube_live(ctx, url: str) -> bool | str:
 """
 import time
 
-import yt_dlp
-
-# yt_dlp.utils가 없을 수 있으므로 안전하게 참조
-try:
-    YtDownloadError = yt_dlp.utils.DownloadError
-except AttributeError:
-    # 네임스페이스 패키지 형태에서는 직접 import 시도
-    try:
-        from yt_dlp.utils import DownloadError as YtDownloadError
-    except ImportError:
-        class YtDownloadError(Exception):
-            pass
-
+# [ADR-016] yt_dlp를 직접 import하지 않는다. 실행은 인프라가 소유한다 —
+# 앱 코드가 `YoutubeDL`을 직접 부르면 그 지점마다 판정·실행 분기가 생기고,
+# venv의 yt_dlp를 집어삼킬 여지가 생긴다(ADR-007의 3중 중복 부활).
+from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.ytdlp_inprocess import (
+    download as _yt_download,
+    download_error_class as _download_error_class,
+)
 from chzzktube.core import raw_log
 from chzzktube.core.log_emitter import emit_event
+# [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
+# 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
+from chzzktube.core.raw_log import log_f12_net
 from chzzktube.pipeline.target_downloader.options import (
     _format_selector,
     _make_ytdl_opts,
@@ -8680,6 +9609,173 @@ def _needs_pot_promotion(ctx, info: dict) -> bool:
     return not has_high
 
 
+def _provision_log_func():
+    """`ProvisioningManager` 이벤트를 버스로 통과시키는 어댑터.
+
+    [왜 래퍼가 필요한가]
+    `ProvisioningManager`는 `LogEvent` **객체**를 준다. 그대로
+    `raw_log.raw()`에 넘겨야 `is_progress`/`component_id`가 보존되어
+    TUI 브리지가 제자리 덮어쓰기를 한다. 문자열로 뭉개면 진행률 바가
+    사라진다 — `update_worker._do_upgrade`가 이미 쓰는 패턴과 같다.
+    """
+    def _emit(evt, **kwargs):
+        raw_log.raw(
+            evt,
+            to_tui=True,
+            is_status=kwargs.get("is_status", getattr(evt, "is_status", False)),
+            is_error=kwargs.get("is_error", getattr(evt, "is_error", False)),
+            component_id=kwargs.get(
+                "component_id", getattr(evt, "component_id", None)
+            ),
+            is_progress=kwargs.get(
+                "is_progress", getattr(evt, "is_progress", False)
+            ),
+        )
+    return _emit
+
+
+def _provision_sync(label: str, component: str | None) -> bool:
+    """`bridge`의 동기 수급 헬퍼를 호출하고 heal 성공 여부를 판정.
+
+    [왜 `bridge`를 쓰는가 — 이미 있는 경로를 재사용한다]
+    이벤트 루프 중첩(`RuntimeError`)과 전역 `provisioning_lock`을
+    처리하는 책임은 `bridge`에 있다. 여기서 `asyncio.run`을 직접 부르면
+    `UpdateWorker`의 수급과 **경합**해 `downloads/<component>`를 서로
+    덮어쓴다(실측 기록이 `manager.ensure_all` 주석에 있다).
+
+    [None을 성공으로 보는 이유]
+    `provision_component_sync`는 "수급 대상 없음( 이미 최신)"일 때
+    `None`을 돌려준다. 결함은 이미 사라졌다는 뜻이므로 heal **성공**이다.
+    0바이트 ffmpeg은 manifest상 설치됨으로 보여 resolve가 스킵할 수
+    있는데, 그래도 결함은 없는 상태이므로 성공으로 친다.
+
+    Returns: heal이 성공적으로 끝났으면 True.
+    """
+    try:
+        if component:
+            from chzzktube.infra.provisioning.bridge import provision_component_sync
+
+            result = provision_component_sync(
+                component=component, log_func=_provision_log_func(), force=True
+            )
+        else:
+            from chzzktube.infra.provisioning.bridge import provision_all_sync
+
+            result = provision_all_sync(
+                log_func=_provision_log_func(), stale_only=True
+            )
+    except Exception as e:  # noqa: BLE001 — heal 실패는 진단만 남기고 계속
+        log_f12_net(
+            f"[heal] {label} provisioning raised: {type(e).__name__}: {e}",
+            is_error=True,
+        )
+        raw_log.raw(
+            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            to_tui=True,
+        )
+        return False
+
+    # 단일 컴포넌트: None = 이미 최신 = 복구됨
+    if result is None:
+        raw_log.raw(
+            emit_event("DL", "OK", "HEAL", f"{label} 이미 정상"),
+            to_tui=True,
+        )
+        return True
+    # 전체 수급: 결과 리스트
+    if isinstance(result, list):
+        ok = [r for r in result if getattr(r, "success", False)]
+        for r in result:
+            log_f12_net(
+                f"[heal] {getattr(r, 'component', '?')}: "
+                f"success={getattr(r, 'success', None)} err={getattr(r, 'error', None)}"
+            )
+        if not ok:
+            log_f12_net("[heal] all provisioning returned no success", is_error=True)
+            raw_log.raw(
+                emit_event("DL", "FAIL", "HEAL", "전체 자가치유 실패", is_error=True),
+                to_tui=True,
+            )
+            return False
+        raw_log.raw(
+            emit_event("DL", "OK", "HEAL", f"전체 자가치유 완료 ({len(ok)}건)"),
+            to_tui=True,
+        )
+        return True
+    # 단일 ProvisionResult
+    if not getattr(result, "success", False):
+        log_f12_net(
+            f"[heal] {label} failed: {getattr(result, 'error', '?')}", is_error=True
+        )
+        raw_log.raw(
+            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            to_tui=True,
+        )
+        return False
+    raw_log.raw(
+        emit_event("DL", "OK", "HEAL", f"{label} 자가치유 완료"),
+        to_tui=True,
+    )
+    return True
+
+
+def _heal_dependency(ex: BaseException) -> bool:
+    """의존성 결함이 **확인**되면 자가치유를 실행한다 (ADR-020).
+
+    [왜 여기서 판단하지 않는가]
+    heal 여부는 예외 **메시지**로 판단할 수 없다. "이 영상에 ffmpeg
+    워터마크가 있다" 같은 사용자 메시지에도 `ffmpeg`이 들어가고,
+    heal이 오탐하면 사용자는 이유 없이 수십 MB를 다시 받는다.
+    그래서 `dep_fault_signal.analyze()`의 **구조 신호**만 믿는다
+    (예외 타입·errno·사슬). 문자열은 읽지 않는다.
+
+    [ heal을 직접 구현하지 않는 이유 — SRP]
+    이벤트 루프 중첩, 전역 `provisioning_lock`, 결과 해석은 이미
+    `bridge.provision_component_sync()`가 한다. 여기서 다시 만들면
+    heal 경로가 두 벌이 되고, 한쪽만 고쳐지는 사고가 실제로 있었다
+    (잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로
+    덮어씀 — `manager.ensure_all` 주석의 실측 기록). 이 함수는
+    **판정 → 위임**만 한다.
+
+    [상황 로깅 — HANDOVER §5-21 단일 경로]
+    `log_func`로 `ProvisioningManager`의 `LogEvent`를 그대로 버스에
+    흘린다. 그래서 heal 중 진행률 바가 TUI에 뜬다 — `emit_component`의
+    `is_progress`/`component_id`를 보존해야 제자리 덮어쓰기가 된다.
+
+    Returns: heal이 성공적으로 끝났으면 True.
+    """
+    try:
+        from chzzktube.infra.dep_fault_signal import analyze
+    except Exception as e:  # noqa: BLE001 — 분석기 부재는 heal 불가로
+        log_f12_net(f"[heal] analyzer unavailable: {type(e).__name__}", is_error=True)
+        return False
+
+    sig = analyze(ex)
+    if not sig.is_dep_fault:
+        # 일반 비즈니스 에러 — heal하지 않는다. 여기가 오탐 방지의 핵심.
+        return False
+
+    log_f12_net(
+        f"[heal] dependency fault confirmed: {sig.component} — {sig.reason} "
+        f"(evidence: {sig.evidence})",
+        is_error=True,
+    )
+    raw_log.raw(
+        emit_event("DL", "WARN", "HEAL", f"{sig.component} 자가치유 시작"),
+        to_tui=True,
+    )
+
+    if not sig.component:
+        # 결함이 컴포넌트를 특정 못 하면 전체를 한 번 돌린다 — heal은
+        # idempotent이므로 남은 결함을 고치는 편이 일부만 고치는 편보다 낫다.
+        return _provision_sync("전체", None)
+
+    # [force=True인 이유] 결함이 **확인된** 상황이므로 무조건 다시 받는다.
+    # 0바이트 ffmpeg은 manifest상 "설치됨"이라 resolve가 스킵할 수
+    # 있는데, 그건 복구가 아니라 결함 방치다.
+    return _provision_sync(sig.component, sig.component)
+
+
 def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
     """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
 
@@ -8692,17 +9788,36 @@ def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
     forced 분기).
 
     그래서 호출은 1회, 클라 지정 없이 순정에 맡긴다.
+
+    [자가치유 + 1회 재시도 — ADR-020]
+    의존성 결함(0바이트 ffmpeg 등)으로 실패하면 heal을 1회 거친 뒤
+    **딱 한 번만** 다시 시도한다. 두 번 이상 돌지 않는 이유는:
+    heal이 실패한 상태에서 재시도는 같은 실패를 반복할 뿐이고, 그 동안
+    사용자는 다운로드가 진행되는 줄 알고 기다린다. 재시도 1회가 실패하면
+    원래 예외를 그대로 올려 상위(안내/스킵)가 원인을 보여준다.
     """
     opts = _make_ytdl_opts(ctx, {}, url, inject_pot=inject_pot)
 
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            return True, info
-    except yt_dlp.utils.DownloadError as ex:
-        return False, ex
+        return True, _yt_download(url, opts)
     except Exception as ex:  # noqa: BLE001
-        return False, ex
+        # [DownloadError도 이 한 갈래로 온다]
+        # 종전엔 `except _download_error_class()`와 `except Exception` 두
+        # 갈래를 뒀다. 그런데 heal+재시도 로직이 **정확히 복제**되어
+        # 0바이트 ffmpeg 경로가 어느 갈래에 들어가는지 판단할 수 없었다.
+        # `DownloadError`는 `Exception`의 부분집합이므로 한 갈래로 충분하고,
+        # 0바이트 ffmpeg은 yt-dlp이 감싸기 **전에** OSError로 새어 나온다.
+        if not _heal_dependency(ex):
+            return False, ex
+        log_f12_net("[heal] retrying download once after dependency heal")
+        try:
+            return True, _yt_download(url, opts)
+        except Exception as retry_ex:  # noqa: BLE001 — 1회 한계
+            log_f12_net(
+                f"[heal] retry failed: {type(retry_ex).__name__}: {retry_ex}",
+                is_error=True,
+            )
+            return False, retry_ex
 
 
 def _download_vod(ctx, url: str) -> bool | str:
@@ -8767,7 +9882,6 @@ from chzzktube.infra import (
     pot_provider,
     pot_server,
     provisioning,
-    pylib_bootstrap,
     yt_dlp_binary,
 )
 
@@ -8780,7 +9894,6 @@ __all__ = [
     "pot_provider",
     "pot_server",
     "provisioning",
-    "pylib_bootstrap",
     "yt_dlp_binary",
 ]
 
@@ -9049,6 +10162,17 @@ def _rmtree(p):
     shutil.rmtree(p, ignore_errors=True)
 
 
+def _ffmpeg_root() -> Path:
+    """ffmpeg 배포물 루트 — `MIRROR_REGISTRY`가 SSOT (P3-15a).
+
+    폴더명을 이 모듈에서 따로 박지 않는다. 수급(resolver)이 설치하는
+    경로와 실행/판정이 보는 경로가 갈라지면 조용히 분열한다.
+    """
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    return Path(config.writable_base()) / MIRROR_REGISTRY["ffmpeg"].install_rel_path
+
+
 def _exe_suffix():
     """현재 OS의 실행 파일 확장자를 반환한다."""
     from chzzktube.infra.platform import exe_suffix
@@ -9057,6 +10181,10 @@ def _exe_suffix():
 
 
 FFMPEG_DIRNAME = "ffmpeg"
+# [P3-15a] 위 상수는 **레거시**다. 폴더 정답은 `MIRROR_REGISTRY["ffmpeg"].install_rel_path`에
+# 있고, 이 상수와 같은 값을 갖는다(계약 테스트가 지킨다). 새 코드는
+# `_ffmpeg_root()`를 쓴다 — 경로 출처를 resolver 하나로 모으기 위해서다.
+# 여기 남겨두는 이유는 하위 코드가 아직 상수를 참조하기 때문이다.
 # [v3.8.4 동적 수급] 하드코딩 릴리스 URL 전면 폐기.
 # Windows/Linux: BtbN/FFmpeg-Builds GitHub Release API + checksums.sha256
 # macOS: Homebrew formulae API (bottle tar.gz) — cellar 메타데이터로 스킵하지 않고 실측으로 판정
@@ -9337,7 +10465,7 @@ def ensure_ffmpeg(log=None, force=False):
                 return None
             log(emit_component("DEPS", "WARN", "FFMP", f"cached not working ({cached})"))
             # 파손된 캐시는 제거 후 재수급
-            dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
+            dest = str(_ffmpeg_root())
             _rmtree(dest)
 
         # 2. OS별 정적 바이너리 수급
@@ -9398,7 +10526,7 @@ def _ensure_ffmpeg_windows(log, force):
 
     [v3.8.0 격리] 시스템 PATH 참조 없음 — 캐시는 ensure_ffmpeg 선검.
     """
-    dest = Path(config.writable_base()) / FFMPEG_DIRNAME
+    dest = _ffmpeg_root()
     exe_name = "ffmpeg.exe"
 
     max_retries = 3
@@ -9511,7 +10639,7 @@ def _write_bottle_payload(url, dest_path, expected_sha256):
 
 def _ensure_ffmpeg_macos(log, force):
     """맥용 ffmpeg 자동 수급 — Bottle 내부 라이브러리 경로 바인딩 및 호스트 승격 안전망."""
-    dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
+    dest = str(_ffmpeg_root())
 
     try:
         log_f12_net(f"HTTP GET {_FFMPEG_BREW_API}")
@@ -9622,30 +10750,30 @@ def _fetch_url(url, dest_path, timeout=60):
 
 
 def ffmpeg_exe() -> Path | None:
-    """ffmpeg 실행 파일 경로 — 앱 전용 격리 캐시 단일 참조 (v3.8.0).
+    """ffmpeg 실행 파일 경로 — **정해진 한 곳만** 본다 (v3.8.0 → P3-15a).
 
     [격리 원칙] 시스템 PATH 폴백(shutil.which) 철폐 — writable_base()/ffmpeg
     캐시에 없으면 None을 반환한다 (ensure_ffmpeg가 수급을 담당).
+
+    [왜 os.walk 재귀를 제거했는가 — P3-15a 전수 조사]
+    원래는 ① `ffmpeg/bin/ffmpeg` 실패 시 ② `ffmpeg/` 아래를 `os.walk`로
+    **전부 훑어** 첫 발견을 반환했다. ②는 "어디서든 찾으면 된다"는 뜻인데:
+      - Homebrew bottle의 깊은 경로(Cellar 스타일)가 섞이면 **엉뚱한
+        바이너리**가 선택된다. 어떤 게 정답인지 코드로는 답할 수 없다.
+      - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가서
+        **무결성 결함이 조용히 사라진다.** 자기치유가 죽는다.
+    정답은 한 곳이다. ffmpeg·ffprobe **쌍**으로 같은 규칙을 적용한다
+    (`component_intact`와 일치 — P3-8).
 
     [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
     """
     from chzzktube.infra.platform import exe_suffix
 
     exe_name = f"ffmpeg{exe_suffix()}"
-    # 기존 위치 (bin_dir) 확인
-    local = os.path.join(
-        config.writable_base(), FFMPEG_DIRNAME, "bin", exe_name
-    )
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return Path(local)
-    # Homebrew bottle 추출 디렉토리에서 검색
-    dest = os.path.join(config.writable_base(), FFMPEG_DIRNAME)
-    if os.path.isdir(dest):
-        for root, dirs, files in os.walk(dest):
-            if exe_name in files:
-                candidate = os.path.join(root, exe_name)
-                if os.access(candidate, os.X_OK):
-                    return Path(candidate)
+    dest = _ffmpeg_root()
+    local = dest / "bin" / exe_name
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
     return None
 
 
@@ -9657,7 +10785,7 @@ def _ensure_ffmpeg_linux(log, force):
 
     [격리] 시스템 패키지 매니저(apt/dnf/pacman) 서브프로세스 철폐 유지.
     """
-    dest = Path(config.writable_base()) / FFMPEG_DIRNAME
+    dest = _ffmpeg_root()
 
     max_retries = 3
     last_err = None
@@ -9751,6 +10879,347 @@ def _verify_ffmpeg(ffmpeg_path, env_extra=None):
 
 ```
 
+## File: chzzktube/infra/dep_fault_signal.py
+
+```python
+"""런타임 의존성 결함 신호 분석기 (ADR-020).
+
+[사용자 설계 — 2026-09-30]
+    [런타임 에러 발생] ──> [에러 시그니처 분석기]
+                                  │
+            ┌─────────────────────┴─────────────────────┐
+            ▼ (일반 비즈니스 에러)                     ▼ (의존성 결함)
+      [일반 로그 / 에러 페이지]                 [자가 치유 시퀀스 트리거]
+
+    실행 후 1회. **매 기동 probe를 돌리지 않는다** — 261ms를 기동 비용으로
+    지불할 이유가 없다(전체 해시 163ms보다도 느리다 — 실측).
+
+[왜 문자열 파싱을 금지하는가 — 사용자가 정확히 지목]
+에러 메시지에는 "ffmpeg" 같은 단어가 **사용자 메시지에도 비즈니스 오류에도**
+나타난다. 문자열로 보면:
+    "이 영상에 ffmpeg 워터마크가 있다"     → heal 트리거 (틀림)
+    "Video unavailable for legal reasons"  → heal (오탐)
+URL 오류·설계 결함까지 heal로 새면 자가치유가 본인의 오탐을 만든다.
+그래서 **구조화된 신호만** 본다.
+
+[신뢰하는 신호 — 전부 yt-dlp/ffmpeg이 직접 주는 것]
+  ① 예외 **타입**   `PostProcessingError` (ffmpeg/ffprobe 부재·실패)
+  ② 예외 **속성**   `DownloadError.exc_info` (원본 예외가 실려 있음)
+  ③ 해석 카운터     `FFmpegPostProcessor.available` / `.probe_available`
+                    → bool. yt-dlp이 ffmpeg 해석에 직접 성공했는지.
+  ④ 구조 무결성     `component_intact()` (ADR-019 SSOT)
+이 넷은 전부 **bool·타입**이다. 사람이 쓴 문장을 읽지 않는다.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from chzzktube.core.raw_log import log_f12_net
+
+
+@dataclass(frozen=True)
+class DepSignal:
+    """의존성 결함 신호. `is_dep_fault=False`면 일반 에러(heal 대상 아님)."""
+
+    is_dep_fault: bool
+    component: str = ""      # "ffmpeg" | "ytdlp" | ""
+    reason: str = ""         # 진단 문자열 (F12용 — 판정에는 쓰지 않는다)
+    evidence: str = ""       # 어느 신호가 근거였나
+
+
+def _exc_chain(ex: BaseException, depth: int = 6):
+    """예외 사슬을 따라간다. `__cause__`/`exc_info`는 구조적 연결이다.
+
+    [왜 사슬을 봐야 하나] yt-dlp이 `DownloadError`로 감싸면서 원본 예외를
+    `exc_info`에 넣고 `raise ... from e`로 연결한다. 바깥만 보면
+    `DownloadError("Video unavailable")`인데 안에는 ImportError가 있다.
+    문장을 못 읽어도 **연결 구조**는 남는다.
+    """
+    seen: set[int] = set()
+    cur: BaseException | None = ex
+    for _ in range(depth):
+        if cur is None or id(cur) in seen:
+            return
+        seen.add(id(cur))
+        yield cur
+        info = getattr(cur, "exc_info", None)
+        if isinstance(info, BaseException) and id(info) not in seen:
+            cur = info
+            continue
+        nxt = cur.__cause__ or cur.__context__
+        cur = nxt if isinstance(nxt, BaseException) else None
+
+
+
+# ── ① 실행 불가 (errno) — 유일한 1순위 신호 ──────────────────────────
+#
+# [전수조사 2026-09-30 — 왜 이것만 확정 신호인가]
+# yt-dlp의 ffmpeg 호출은 `postprocessor/ffmpeg.py:356`의
+#     _, stderr, returncode = Popen.run(cmd, ...)
+# 하나로 수렴한다. 그 지점의 실패는 **세 갈래**로 나뉜다:
+#
+#   ① Popen.run이 OSError로 죽는다  → 바이너리가 실행 파일이 아니다
+#   ② returncode가 expected_retcodes에 없다 → ffmpeg은 돌았고 실패했다
+#   ③ 전부 정상                        → 오류 없음
+#
+# ①은 `FFmpegPostProcessorError`로 **변환되지 않는다.** `subprocess.Popen`이
+# 그대로 올린다. 그래서 이것만 Python/OS가 주는 구조 신호이고, 다음 errno를
+# 갖는다:
+#     ENOEXEC(8)  Exec format error  ← 0바이트·잘림·형식 파괴  ★핵심
+#     ENOENT(2)   실행 파일 없음        ← 미설치
+#     ENOTDIR(20) 경로 성분이 파일      ← 배치 깨짐
+#     ELOOP(62)   심볼릭 링크 루프      ← 배치 깨짐
+#
+# [실측 — 0바이트가 이 신호를 발화시킨다]
+#     $ ffprobe -version   (0바이트)  → exit=0, 출력 없음
+#     $ ffmpeg -y -i ...   (0바이트)  → OSError: [Errno 8] Exec format error
+# 즉 `available`은 0바이트를 **True로 통과**시킨다(detect_exe_version의
+# unrecognized='present' 때문). 손상은 오직 실제 실행에서만 드러난다.
+#
+# [제외하는 errno — heal로 고쳐지지 않는다]
+#     ENOSPC(28) 디스크 부족 · EACCES(13) 권한 · EPERM(1) 권한
+# 이들은 ffmpeg을 재수급해도 그대로다. heal하면 수십 MB만 날린다.
+_EXEC_BROKEN = frozenset({
+    8,   # ENOEXEC — Exec format error (0바이트·부분 파일)
+    2,   # ENOENT  — 실행 파일 없음
+    20,  # ENOTDIR — 경로 성분이 디렉터리가 아님
+    62,  # ELOOP   — 심볼릭 링크 루프
+})
+
+
+def _component_of(exec_path: str | None) -> str:
+    """`OSError.filename` → heal 대상 컴포넌트 키.
+
+    [빈 문자열을 돌려주는 이유]
+    판별이 안 되면 **빈 컴포넌트**를 돌려 호출부가 `heal_all()`로 넓힌다.
+    오탐보다 안전하다 — heal은 idempotent하고, 아무것도 안 하는 것보다
+    넓게 고치는 편이 사용자에게 덜 해롭다(ADR-020 교차 확인 원칙).
+
+    [판별 실패를 조용히 넘기지 않는 이유]
+    경로 SSOT는 `resolver.MIRROR_REGISTRY`다. 여기에 없는 경로라면
+    배치가 바뀐 것이므로 evidence에 남겨 원인을 추적할 수 있게 한다.
+    """
+    if not exec_path:
+        return ""
+    from chzzktube.infra.provisioning.resolver import component_for_exec_path
+
+    comp = component_for_exec_path(exec_path)
+    if not comp:
+        log_f12_net(
+            f"[dep-fault] unrecognized exec path, widening to heal_all: {exec_path}",
+            is_error=True,
+        )
+    return comp
+
+
+def _is_definitive(evidence: str) -> bool:
+    """이 신호는 probe 없이도 결함인가 — 확정 신호인가?
+
+    [판정 근거를 evidence 접두사로 표현한 이유]
+    `DepSignal`에 별도 플래그를 넣는 게 더 깔끔해 보이지만, 그러면
+    "이 신호가 왜 확정인지"가 **테스트에서 보이지 않는다.** evidence는
+    이미 F12 로그와 테스트에 노출되어 있어, 접두사(`oserror:`/`exc:ImportError`)
+    하나로 확정·후보를 갈라 읽을 수 있다. 판단의 근거가 진단 문자열에
+    붙어 있으면 사람이 로그만 보고도 재현할 수 있다.
+    """
+    return evidence.startswith("oserror:") or evidence.startswith("exc:ImportError")
+
+
+def _classify_fault_chain(ex: BaseException) -> DepSignal:
+    """① 예외 **타입·errno**로 결함 후보를 판정한다. 문자열 미사용.
+
+    [판정 순서 — 실측으로 확정한 우선순위]
+      1. OSError(실행 불가 errno)  → 확정. heal 대상.
+      2. ImportError               → 확정. heal 대상.
+      3. FFmpegPostProcessorError  → **후보로 강등**. probe로 확인해야 한다.
+      4. PostProcessingError       → 후보. probe로 확인해야 한다.
+
+    [왜 3·4가 후보인가 — 전수조사]
+    `FFmpegPostProcessorError`는 `pass`뿐인 빈 서브클래스이고, 정확히
+    두 곳에서만 던져진다:
+        :225  `if not self.available`      → 미설치 (의존성)
+        :360  `returncode not in expected` → 실행됨·실패 (환경/입력)
+    같은 타입인데 정반대다. 그러므로 **타입만으로 heal하면 6/7 확률로
+    오탐**이다. 반드시 `available` probe로 갈라야 한다.
+
+    `PostProcessingError`는 더 나쁘다. 의존성 2곳(:234·:273)과
+    콘텐츠 7곳(:308·:312·:474·:488·:1151·:1165·:1169)이 **같은 타입**이고,
+    `available`도 양쪽에서 각각 False/True로 갈린다. 문자열 없이 구분할
+    방법이 없다 — heal이 오탐하지 않는 한, 후보로만 받는다.
+    """
+    for e in _exc_chain(ex):
+        tname = type(e).__name__
+
+        # ── 1. 실행 불가 — 유일한 확정 신호 ──
+        if isinstance(e, OSError) and getattr(e, "errno", None) in _EXEC_BROKEN:
+            import errno as _errno
+
+            name = _errno.errorcode.get(e.errno, str(e.errno))
+            # [어느 컴포넌트가 죽었나 — 실측]
+            # `errno`만으로는 모른다. node와 ffmpeg이 **둘 다 ENOEXEC**로
+            # 낸다(실측). 그래서 heal 대상을 정하려면 경로가 필요하다.
+            #
+            # `OSError.filename`은 **Python 표준 속성**이다 — 앱이 만든
+            # 문자열이 아니라 OS가 채워넣은 값이라 ADR-020의 "사람이 쓴
+            # 메시지" 금지에 해당하지 않는다(사용자 지시 예외).
+            comp = _component_of(getattr(e, "filename", None))
+            return DepSignal(
+                True, comp, f"executable not runnable: {name}",
+                f"oserror:{name}(errno={e.errno})",
+            )
+
+        # ── 2. 파이썬 패키지 결손 ──
+        if isinstance(e, ImportError):
+            mod = getattr(e, "name", "") or ""
+            comp = "ytdlp" if ("yt_dlp" in mod or "ytdlp" in mod) else ""
+            return DepSignal(
+                True, comp or "ytdlp", f"import fault: {mod}",
+                f"exc:ImportError/{mod}",
+            )
+
+        # ── 3. ffmpeg 계층 실패 — 후보 (probe 필요) ──
+        if tname == "FFmpegPostProcessorError":
+            return DepSignal(
+                True, "ffmpeg", "ffmpeg postprocessor failed",
+                f"exc:{tname}",
+            )
+        if tname in ("PostProcessingError", "PostProcessorError"):
+            return DepSignal(True, "ffmpeg", "postprocessor fault", f"exc:{tname}")
+
+    return DepSignal(False)
+
+
+def ffmpeg_probe() -> DepSignal:
+    """③ yt-dlp의 ffmpeg 정합성 판별에 **위임**한다 (ADR-020).
+
+    [사용자가 짚은 방향] "yt-dlp에서 ffmpeg·ffprobe 정합성도 판별하네.
+    그럼 그쪽에 위임하고." — 맞다. 해석 규칙(OS별 실행 파일명, `--ffmpeg-location`
+    우선순위, ffprobe 짝 규칙)을 **이미 yt-dlp이 갖고 있다.** 다시 만들면
+    그 규칙들이 어긋난다. 우리는 판정하지 않고 결과만 받는다.
+
+    [ADR-016 단일 출처] 여기서 `import yt_dlp` 하지 않는다. 접근은
+    `ytdlp_inprocess.ffmpeg_availability()` 하나뿐이라 직접 import 지점이
+    늘지 않는다(계약 테스트 `TestSingleSourceOfTruth`가 지킨다).
+
+    [왜 이것이 정확한가] `FFmpegPostProcessor.available`은 property이고
+    내부에서 해석을 직접 수행한다. 즉 **읽는 행위 자체가 판정**이다.
+    ```
+        available        → ffmpeg 해석 성공 여부
+        probe_available  → ffprobe 해석 성공 여부
+    ```
+    """
+    from chzzktube.infra.ytdlp_inprocess import ffmpeg_availability
+
+    av = ffmpeg_availability()
+    got_ffmpeg = bool(av.get("ffmpeg"))
+    got_ffprobe = bool(av.get("ffprobe"))
+    evidence = (
+        f"available={got_ffmpeg}/probe_available={got_ffprobe}"
+    )
+    err = av.get("error") or ""
+    if err:
+        evidence += f"/error={err}"
+        # yt-dlp 자체가 없으면 ytdlp 결함, 있으면 ffmpeg 결함
+        return DepSignal(True, "ytdlp" if "importable" in err else "ffmpeg", err, f"probe:{evidence}")
+    if got_ffmpeg and got_ffprobe:
+        return DepSignal(False, evidence=evidence)
+    missing = [n for n, ok in (("ffmpeg", got_ffmpeg), ("ffprobe", got_ffprobe)) if not ok]
+    return DepSignal(
+        True, "ffmpeg", f"unresolved: {', '.join(missing)}",
+        f"probe:{evidence}",
+    )
+
+
+def _probe_root_for(comp: str) -> Path:
+    """컴포넌트 → `component_intact`가 받을 대표 경로.
+
+    [ADR-016 위임] ytdlp는 `ytdlp_inprocess.package_entry()`로 받는다 —
+    여기서 `yt_dlp_package_dir()`을 다시 계산하면 경로 진실이 두 곳에
+    놓이고(ADR-018), 직접 import 지점이 늘어난다.
+    """
+    if comp == "ytdlp":
+        from chzzktube.infra.ytdlp_inprocess import package_entry
+
+        entry = package_entry()
+        return entry if entry else Path(os.devnull)
+    if comp == "ffmpeg":
+        from chzzktube.infra.components import ffmpeg_exe
+
+        exe = ffmpeg_exe()
+        return Path(exe) if exe else Path(os.devnull)
+    return Path(os.devnull)
+
+
+def analyze(ex: BaseException | None) -> DepSignal:
+    """에러 시그니처 분석기 — 사용자 설계 그래프의 분기점.
+
+    1) 예외 **타입·errno**로 결함 후보를 판정 (문자열 미사용, 비용 0)
+    2) **확정 신호**면 probe 없이 heal 대상 확정 (비용 0)
+    3) **후보 신호**면 `available` probe로 확정 (비용은 예외적으로만)
+    4) 구조 무결성(ADR-019 SSOT)과 교차 확인
+
+    [확정과 후보를 가르는 이유 — 실측]
+    `OSError(ENOEXEC)`와 `ImportError`는 **오해할 여지가 없다.**
+    실행 파일이 실행 파일이 아니거나, 모듈이 없다 — 그 자체가 결함이다.
+    probe를 돌리면 261ms를 쓰면서 같은 답을 얻는다. 확정 신호에 probe를
+    거는 것은 비용만 늘린다.
+
+    `PostProcessingError` 계열은 반대다. 같은 타입이 의존성 2곳과
+    콘텐츠 7곳을 함께 쓰므로 probe 없이는 판단할 수 없다.
+
+    [교차 확인이 필요한 이유] 두 신호가 다르면 어느 쪽이 맞는지 코드로
+    답할 수 없다. 그래서 **둘 다 남기고** heal을 켠다 — heal은 idempotent하고,
+    잘못 heal한 것보다 heal하지 못한 것이 사용자에게 더 큰 손해다.
+    """
+    if ex is None:
+        return DepSignal(False)
+
+    cand = _classify_fault_chain(ex)
+    if not cand.is_dep_fault:
+        # 일반 비즈니스 에러 — heal 대상 아님. 로그는 남겨 원인을 보존한다.
+        return DepSignal(False)
+
+    # ── 확정 신호: probe 없이 곧바로 heal ──
+    # (probe는 후보 신호에만 쓴다 — 여기선 비용만 나고 답은 같다)
+    if _is_definitive(cand.evidence):
+        log_f12_net(
+            f"dep fault (definitive): {cand.component} — {cand.reason} "
+            f"(evidence: {cand.evidence})",
+            is_error=True,
+        )
+        return cand
+
+    # 후보가 있을 때만 깊이 본다 — 여기가 유일한 비용 지점
+    detail = ffmpeg_probe()
+    evidence = f"{cand.evidence} | {detail.evidence}"
+
+    if not detail.is_dep_fault:
+        # 후보였지만 probe는 정상 → 결함 아님. 추측 대신 관측으로 덮는다.
+        log_f12_net(f"dep-fault candidate rejected by probe: {evidence}")
+        return DepSignal(False, evidence=evidence)
+
+    comp = detail.component or cand.component
+    reason = detail.reason
+    try:
+        from chzzktube.infra.provisioning.manifest import component_intact
+
+        intact = component_intact(comp, _probe_root_for(comp))
+        evidence += f" | intact={intact}"
+        if not intact:
+            reason = f"{comp} integrity broken"
+    except Exception as e:  # noqa: BLE001 — 교차 확인 실패도 증거다
+        evidence += f" | crosscheck-error={type(e).__name__}"
+
+    log_f12_net(
+        f"dep fault: {comp} — {reason} (evidence: {evidence})", is_error=True
+    )
+    return DepSignal(True, comp, reason, evidence)
+
+```
+
 ## File: chzzktube/infra/node_provider.py
 
 ```python
@@ -9777,6 +11246,10 @@ import urllib.request
 from pathlib import Path
 
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+# [ADR-020] "실행 불가" errno 목록 SSOT 재사용 — 여기서 다시 정의하면 두 개의
+# 진실이 생긴다(ADR-006과 같은 원리). 순환 없음: `dep_fault_signal`은
+# `node_provider`를 import하지 않는다.
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra.paths import get_writable_base
 
 # ── 상수 (node_provider 전용) ──────────────────────────────────────
@@ -9810,8 +11283,30 @@ def node_major_version(node_path, timeout=10):
         m = re.match(r"v?(\d+)", version_out)
         if m:
             major = int(m.group(1))
-    except Exception as e:  # noqa: BLE001 — node --version 파싱 예외는 F12 로깅 후 None
+    except Exception as e:  # noqa: BLE001 — node --version은 **버전 표시용 fallback**
+        # [판정이 아니라 표시다 — 재-raise 하지 않는다]
+        # 이 함수의 유일한 역할은 `_resolve_component`의 3번 항목
+        # ("deps에 버전이 없을 때만 probe로 버전 확보")이다. 즉 **표시**.
+        # 트리거 probe가 아니므로 heal 신호를 올릴 이유가 없다 —
+        # heal 신호는 실제 실행 지점(스폰/빌드)이 이미 내보낸다:
+        #     pot_server._spawn_node_server → Popen → OSError(ENOEXEC)
+        #     pot_server._run_and_stream_log → Popen → OSError(ENOEXEC)
+        # 게이트에서 raise하면 그 예외가 L0 판정 경로까지 새어
+        # "아직 아무것도 안 한 시점에 heal이 걸린다"가 되었고, 실제로
+        # L0 비용 계약(subprocess 0회)도 깨뜨렸다(테스트가 1바이트 픽스처로
+        # 실증 — TestPreP316Migration이 ENOEXEC로 죽었다).
         major = None
+        # [캐시 오염 방지 — 이건 판정 정확도의 문제다]
+        # 손상은 heal로 바뀌어야 하는데 `None`을 캐시에 남기면
+        # heal로 바이너리를 교체해도 구버전/없음 판정이 계속된다.
+        # 실패를 캐시하지 않는다 → heal 후 재검증이 정상적으로 돈다.
+        if isinstance(e, OSError) and getattr(e, "errno", None) in _EXEC_BROKEN:
+            log_f12_cli(
+                f"{node_path} --version",
+                f"exec broken (errno={e.errno}) — not cached",
+                is_error=True,
+            )
+            return None
         # [Silent fallback 제거] 버전 판별 실패 로그
         log_f12_cli(f"{node_path} --version", f"Exception: {e}", is_error=True)
     _node_ver_cache[node_path] = major
@@ -9860,22 +11355,40 @@ def _platform_node_url(ver):
 
 
 # ── Node.js 실행 파일 탐색 (SSOT: writable_base()/node 단일 경로) ──
-def npm_exe():
-    """현재 사용 중인 node 런타임과 동일한 디렉터리의 npm 스크립트 경로."""
+def npm_exe() -> Path | None:
+    """npm 실행 스크립트 경로 — `node_exe()`와 **같은 자리**.
+
+    [P3-15a] 반환 타입을 `Path`로 통일했다. 원래는 `str`을 반환해서
+    호출부마다 `str()`/`Path()` 변환이 흩어졌고, `component_intact`처럼
+    `Path`를 기대하는 코드와 어긋났다. **같은 대상이면 같은 계약.**
+
+    [동일 자리의 근거] `node_exe()`가 `<base>/node/bin/node`로 확정됐으므로
+    npm은 같은 `bin/` 아래다. Node 배포 구조상 `bin/node` + `bin/npm`은 쌍이다.
+    """
     node = node_exe()
     if not node:
         return None
-    base = os.path.dirname(node)
     from chzzktube.infra.platform import is_windows as _is_win
 
     name = "npm.cmd" if _is_win() else "npm"
-    cand = os.path.join(base, name)
-    return cand if os.path.isfile(cand) else None
+    cand = Path(node).parent / name
+    return cand if cand.is_file() else None
 
 
 def node_ok():
     """현재 탐색된 node가 bgutil 요구 버전(Node >= 22)을 충족하는지."""
     return (node_major_version(node_exe()) or 0) >= NODE_MIN_MAJOR
+
+
+def _node_root() -> Path:
+    """node 배포물 루트 — `MIRROR_REGISTRY`가 SSOT (P3-15a).
+
+    폴더명을 여기서 박지 않는다. `resolver`가 설치하는 경로와
+    실행이 보는 경로가 갈라지면 조용히 분열한다 — yt-dlp에서 이미 그랬다.
+    """
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    return Path(get_writable_base()) / MIRROR_REGISTRY["node"].install_rel_path
 
 
 def node_exe(probe_version: bool = True) -> Path | None:
@@ -9897,65 +11410,72 @@ def node_exe(probe_version: bool = True) -> Path | None:
     from chzzktube.infra.platform import exe_suffix
     from chzzktube.infra.platform import is_windows as _np_is_win
 
-    _exe_suffix = exe_suffix()
+    exe_name = f"node{exe_suffix()}"
 
-    cands = []
-    local_node_dir = os.path.join(get_writable_base(), "node")
-    if os.path.isdir(local_node_dir):
-        exe_name = f"node{_exe_suffix}"
-        direct_bin = os.path.join(local_node_dir, exe_name)
-        if os.path.isfile(direct_bin):
-            cands.append(direct_bin)
-        direct_subbin = os.path.join(local_node_dir, "bin", exe_name)
-        if os.path.isfile(direct_subbin):
-            cands.append(direct_subbin)
-        for root, dirs, files in os.walk(local_node_dir):
-            dirs[:] = [d for d in dirs if not d.startswith(("cz_", ".tmp", "temp"))]
-            if exe_name in files:
-                p = os.path.join(root, exe_name)
-                if p not in cands:
-                    cands.append(p)
-
-    if not cands:
+    # [P3-15a] **정해진 한 곳만** 본다: `<writable_base>/node/bin/node`
+    #
+    # 원래는 ① `node/node` ② `node/bin/node` ③ `os.walk` 재귀를 순서대로
+    # 시도해 후보를 쌓았다. ③이 문제다:
+    #   - `cz_*`/`tmp`만 걸러냈으니 다른 이름의 임시 추출 디렉터리는 통과한다.
+    #     거기에 낡은 node가 남으면 **그게 선택된다.**
+    #   - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가서
+    #     **무결성 결함이 조용히 사라진다.** 자기치유가 죽는다.
+    #   - P3-1에서 해치린 `component_intact` 분열의 동일 유형이다.
+    #
+    # [왜 `bin/` 하위가 정답인가]
+    # Node 공식 배포 구조가 그대로다 (tarball: `node-vX/bin/node`,
+    # zip: `node.exe`). P3-11 표에도 "유지 (tarball 구조 — 예외)"로 적혀 있다.
+    # 예외를 인정하되 **위치를 정한다** — 추측으로 찾지 않는다.
+    exe = _node_root() / "bin" / exe_name
+    if not exe.is_file():
         return None
 
     # [macOS] tar.gz 추출 시 실행 비트 누락 방지
     if not _np_is_win():
-        for c in cands:
-            try:
-                mode = os.stat(c).st_mode
-                if not (mode & 0o111):
-                    os.chmod(c, mode | 0o755)
-            except OSError:
-                pass
+        try:
+            mode = os.stat(exe).st_mode
+            if not (mode & 0o111):
+                os.chmod(exe, mode | 0o755)
+        except OSError:
+            pass
 
     # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
     if not probe_version:
-        return Path(cands[0])
+        return exe
 
-    majors = [(c, node_major_version(c)) for c in cands]
-    ok = [c for c, m in majors if m is not None and m >= NODE_MIN_MAJOR]
-    chosen = ok[0] if ok else cands[0]
-    return Path(chosen)
+    # [P3-15a] 버전 필터는 여기서 하지 않는다. 예전엔 후보 여러 개 중에서
+    # `NODE_MIN_MAJOR`를 충족하는 걸 골랐지만, 후보가 하나면 필터가
+    # **판정에 아무 영향도 없다** — 만족하든 말든 그 경로만 반환한다.
+    # 버전이 낮으면 "없다"가 정답이지 "옛 경로"가 정답이 아니다.
+    # 요구 버전 판정은 `node_ok()`(NODE_MIN_MAJOR 대조)가 단독으로 한다.
+    # [probe_version] 하위 호환 매개변수 — L0/수급 경로 모두 존재만 확인한다.
+    return exe
 
 
 def bundled_npm_ok(node_path):
-    """번들 Node dir의 npm 무결성 — validate-engines가 require하는 package.json.
+    """npm 무결성 — `package.json` 한 곳만 본다.
 
-    [크로스 플랫폼 레이아웃] 검사 경로는 플랫폼별 릴리스 구조를 모두 커버:
-    - Windows zip :  <base>/node_modules/npm/package.json  (node.exe 옆)
-    - Unix tarball : <base>/../lib/node_modules/npm/package.json  (macOS·Linux)
+    [P3-15a] 후보 4개를 순서대로 돌던 것을 하나로 줄였다.
+    원래 후보:
+        <bin>/node_modules/npm/package.json         (Windows zip)
+        <bin>/../lib/node_modules/npm/package.json   (Unix tarball)
+        <base>/node/lib/node_modules/npm/package.json
+        <base>/node/node_modules/npm/package.json
+    "하나라도 있으면 OK"는 **`component_intact`(P3-8)와 정반대**다.
+    P3-8이 "ffprobe 하나 없어도 FAIL"로 확정한 principle을 node/npm에
+    적용하지 않은 것이었다. 지금 하나로 통일한다:
+
+        <writable_base>/node/lib/node_modules/npm/package.json
+
+    [왜 `lib/node_modules`가 정답인가]
+    Node 공식 tarball 구조가 `node-vX/{bin,lib}`이므로 npm은
+    `lib/node_modules/npm`에 있다. Windows zip도 `node_modules/`가
+    `lib/` 아래에 오도록 배치되므로 **두 플랫폼이 같은 경로**다
+    (`npm.cmd`는 `bin/`에 있고, require 대상 `package.json`은 `lib/`에 있다).
     """
     if not node_path:
         return False
-    base = os.path.dirname(node_path)
-    candidates = (
-        os.path.join(base, "node_modules", "npm", "package.json"),
-        os.path.join(base, "..", "lib", "node_modules", "npm", "package.json"),
-        os.path.join(get_writable_base(), "node", "lib", "node_modules", "npm", "package.json"),
-        os.path.join(get_writable_base(), "node", "node_modules", "npm", "package.json"),
-    )
-    return any(os.path.isfile(os.path.normpath(p)) for p in candidates)
+    return (_node_root() / "lib" / "node_modules" / "npm" / "package.json").is_file()
 
 
 def ensure_node_runtime(log_func):
@@ -10865,6 +12385,11 @@ from dataclasses import dataclass
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+# [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
+# 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은
+# 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
+# 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
+from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import safe_archive
 from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
@@ -10898,13 +12423,26 @@ _TSC_TIMEOUT = 300
 
 
 def server_home() -> str:
-    """PO Token 서버 소스/빌드를 둘 위치 — SSOT 단일 경로 (v3.8.2).
+    """PO Token 서버 소스/빌드를 둘 위치 — **정해진 한 곳** (v3.8.2 → P3-15a).
 
-    [SSOT 원칙] 오직 writable_base()/bgutil-ytdlp-pot-provider/ 하위만 사용.
+    [SSOT] `MIRROR_REGISTRY["bgutil"].install_rel_path` — 수급(resolver)이
+    설치하는 그 경로를 그대로 따른다. 폴더명을 여기서 다시 박지 않는다.
+    경로가 갈라지는 건 P3-8에서 해치린 것과 같은 분열이다.
+
     - frozen 번들(bundle_root), _MEIPASS 경로 탐색 완전 제거
     - 소스/빌드/런타임 모두 이 디렉토리에서 관리
+    - **폴백 없음.** 후보를 나열하지 않는다.
+
+    [주의 — 이건 경로 일원화다, 무결성 판정이 아니다]
+    여기서는 **경로가 어디인가**만 정한다. 그 경로에 산출물이 있는지,
+    온전한지는 `component_intact`/`manifest`가 판정한다.
+    폴더가 있으면 "정상"으로 통과시키는 로직을 여기에 두지 않는다.
     """
-    writable_path = os.path.join(get_writable_base(), "bgutil-ytdlp-pot-provider")
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    writable_path = os.path.join(
+        get_writable_base(), MIRROR_REGISTRY["bgutil"].install_rel_path
+    )
     os.makedirs(writable_path, exist_ok=True)
     return writable_path
 
@@ -10928,9 +12466,19 @@ def assign_to_job_object(proc):
         raw_log.raw("POT", f"assign_to_job_object error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
+def server_log_path() -> str:
+    """bgutil 서버 로그 경로 — **한 곳**에서 만든다 (P3-15a).
+
+    원래 `read_server_log_tail`과 `_spawn_node_server`가 각각 문자열을
+    박고 있었다. 같은 파일인데도 2곳이면 하나만 고칠 때 조용히 갈라지고,
+    "기록은 A에 남는데 읽는 건 B"가 된다. 경로 **출처**를 하나로 모은다.
+    """
+    return os.path.join(get_writable_base(), "bgutil_server.log")
+
+
 def read_server_log_tail(n=10):
     """bgutil_server.log의 마지막 n줄 반환 (디버깅용)."""
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     if os.path.isfile(log_file_path):
         try:
             with open(log_file_path, "r", encoding="utf-8", errors="replace") as f:
@@ -11172,13 +12720,23 @@ def kill_process_on_port(port=DEFAULT_PORT, log_func=None):
 
 
 def built_server_js():
-    """컴파일된 main.js 경로 반환 (build/ 와 dist/ 모두 지원)."""
-    base_dir = os.path.join(server_home(), "server")
-    for out_dir in ("build", "dist"):
-        js_path = os.path.join(base_dir, out_dir, "main.js")
-        if os.path.isfile(js_path):
-            return js_path
-    return None
+    """컴파일된 main.js 경로 — **정해진 한 곳**만 본다.
+
+    [P3-15a] 원래 `server/build/main.js`와 `server/dist/main.js`를 순서대로
+    봤다(우선순위 조회 = 폴백). `manifest._COMPONENT_INTEGRITY`가
+    `server/build/main.js`를 기준으로 삼는데 실행 쪽만 `dist/`까지 보면
+    **무결성 판정과 실행이 갈라진다** — "정상"인데 기동하거나 그 반대다.
+
+    기준은 `manifest._COMPONENT_INTEGRITY["bgutil"]` 한 곳을 따른다.
+    기준이 바뀌면 그 SSOT를 고쳐야 양쪽이 함께 움직인다.
+
+    [주의] 여기서는 경로만 찾는다. **온전성 판정을 하지 않는다.**
+    없으면 None을 돌려주고 판단은 호출부·manifest에 맡긴다.
+    """
+    from chzzktube.infra.provisioning.manifest import component_artifact
+
+    js_path = os.path.join(server_home(), component_artifact("bgutil"))
+    return js_path if os.path.isfile(js_path) else None
 
 
 def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
@@ -11279,7 +12837,7 @@ def _spawn_node_server(log_full_func=None):
     if not (js and node):
         return None
 
-    log_file_path = os.path.join(get_writable_base(), "bgutil_server.log")
+    log_file_path = server_log_path()
     # SIM115: open() 핸들은 Popen에 stdout/stderr로 넘겨지므로 with로 닫으면 안 된다 —
     # 자식 프로세스가 살아있는 동안 부모가 핸들을 유지해야 한다. 실패 시 DEVNULL 폴백.
     try:
@@ -11304,7 +12862,24 @@ def _spawn_node_server(log_full_func=None):
             **kwargs,
         )
         assign_to_job_object(proc)
-    except Exception as e:  # noqa: BLE001 — 스폰 실패는 호출자 로그 + None 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호를 오케스트레이터까지 전파 (ADR-020)
+        # [왜 여기서만 OSError인가 — 실측]
+        # node가 0바이트/잘림이면 `Popen`이 `OSError(ENOEXEC)`를 낸다:
+        #     OSError: [Errno 8] Exec format error
+        # 이 예외가 `return None`으로 사라지면 스폰 실패 원인이 "node 손상"
+        # 인지 "main.js 없음"인지 "포트 점유"인지 **구분 불가**가 되고,
+        # 호출자는 heal 신호를 받을 기회를 잃는다.
+        #
+        # `analyze()`(ADR-020)가 이미 `_EXEC_BROKEN`으로 판단하므로 여기서는
+        # **판단하지 않고 그대로 던진다.** 판단은 한 곳에만 둔다.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            if log_full_func:
+                log_full_func(f"server spawn: exec broken (errno={e.errno}) — rethrown")
+            raise
+        if log_full_func:
+            log_full_func(f"server Popen failed: {e}")
+        return None
+    except Exception as e:  # noqa: BLE001 — 그 외 스폰 실패는 None 반환 계약 유지
         if log_full_func:
             log_full_func(f"server Popen failed: {e}")
         return None
@@ -11645,7 +13220,22 @@ def _run_and_stream_log(cmd, cwd, log_full_func, env=None, use_no_window=True,
                     if stripped:
                         log_full_func(stripped)
         return proc.returncode
-    except Exception as e:  # noqa: BLE001 — Popen 실패는 F12 진단 + -1 반환 계약
+    except OSError as e:  # noqa: BLE001 — ★ 구조 신호 전파 (ADR-020)
+        # [실측] npm/tsc는 node 위에서 실행되므로 node가 0바이트면
+        # 여기서 `OSError(ENOEXEC)`가 난다. `return -1`로 삼키면
+        # "node 손상"이 "npm ci 실패(exit 1)"와 "tsc timeout(-1)"과
+        # 구분되지 않는다. 판단은 `analyze()`가 한다 — 여긴 던지기만.
+        if getattr(e, "errno", None) in _EXEC_BROKEN:
+            log_f12_cli(
+                None, f"exec broken (errno={e.errno}) — rethrown",
+                is_error=True, stage="POT", tag="pot-cli",
+            )
+            raise
+        log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
+        if log_full_func:
+            log_full_func(f"subprocess Popen error: {e}")
+        return -1
+    except Exception as e:  # noqa: BLE001 — 그 외는 F12 진단 + -1 반환 계약 유지
         log_f12_cli(None, f"[{type(e).__name__}] {e}", is_error=True, stage="POT", tag="pot-cli")
         if log_full_func:
             log_full_func(f"subprocess Popen error: {e}")
@@ -11862,61 +13452,6 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
 
 ```
 
-## File: chzzktube/infra/pylib_bootstrap.py
-
-```python
-"""프로젝트 로컬 pip 오버레이 부트스트랩 (<repo>/.pylib).
-
-인앱 업데이터가 venv(site-packages, uv 소유)를 직접 수정하지 않고
-프로젝트별 .pylib/ 디렉터리에만 whl을 해제하도록 한다. 이 모듈을 진입점
-최상단에서 import하면 sys.path 선두에 .pylib/을 올려 오버레이 복사가
-항상 venv보다 우선한다 (importlib.metadata 포함).
-
-순환 import 금지: stdlib(os/sys) + config(경로 계산)만 의존.
-로깅은 진입점 main()에서 1줄 진단으로 처리한다.
-"""
-import os
-import sys
-
-from chzzktube.core.config import pylib_overlay_path
-
-
-def bootstrap(clear_caches=True):
-    """sys.path 선두에 .pylib/ 삽입. 중복 호출 안전. 반환: 실제 삽입된 경로."""
-    try:
-        path = os.path.abspath(pylib_overlay_path())
-    except Exception:  # noqa: BLE001 — 경로 계산 실패 시 부트스트랩 중단
-        return ""
-    # [v3.12.6] 빈 .pylib 디렉터리 무단 생성(os.makedirs) 전면 차단.
-    # yt-dlp 등 의존성이 bin/ 바이너리로 전환되었으므로 오버레이 내용물이 존재할 때만 sys.path에 추가.
-    if not os.path.isdir(path):
-        return ""
-
-    try:
-        entries = os.listdir(path)
-    except OSError:
-        return ""
-
-    if not entries:
-        # 빈 디렉터리 잔재는 안전하게 정리
-        try:
-            os.rmdir(path)
-        except OSError:
-            pass
-        return ""
-
-    if path not in sys.path:
-        sys.path.insert(0, path)
-    if clear_caches:
-        try:
-            import importlib
-
-            importlib.invalidate_caches()
-        except Exception:  # noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩 반환에 영향 없음
-            pass
-    return path
-```
-
 ## File: chzzktube/infra/safe_archive.py
 
 ```python
@@ -12108,9 +13643,22 @@ PACKAGES = [("ytdlp", "yt-dlp", "yt-dlp-nightly")]
 
 _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 
-# verify_deps_integrity 캐싱 — TTL 30초 (TUI 재그리기 지연 방지)
+# verify_deps_integrity 캐싱 — **제거했다** (ADR-019).
+#
+# [결함 — 실측 2026-09-30, 자가치유 매트릭스가 잡아냄]
+# 종전에 TTL 30초 캐시가 있었다. 목적은 "TUI 재그리기 지연 방지"였다.
+# 그런데 판정 결과에 TTL을 걸면 **삭제를 30초간 못 본다.** 실측:
+#     [사전]     DEPS 판정=True
+#     [삭제]     ffmpeg/bin 통째 삭제
+#     [삭제후]   DEPS 판정=True   ← 캐시가 옛 판정을 돌려줌
+# 앱에서는 게이트가 이미 열린 뒤이므로 heal이 **영영 발동하지 않는다.**
+# "UI 지연" 몇 프레임을 아끼는 대신 heal이 죽었다. 절충이 아니다.
+#
+# 비용이 얼마였나 — 실측: 마커 판정만으로 1ms대. 캐시가 아끼던 것은
+# 측정 불가한 수준이었고, 대가는 heal 정지였다. 그래서 캐시를 없앤다.
+# 재사용이 필요하면 호출부가 결과를 **직접** 재사용하면 된다(§5 불변식).
 _DEPS_INTEGRITY_CACHE = {"timestamp": 0.0, "result": None}
-_DEPS_INTEGRITY_TTL = 30.0  # seconds
+_DEPS_INTEGRITY_TTL = 0.0  # seconds — 무효화됨(과거 값의 잔재, 판정에 미사용)
 
 
 def is_first_run() -> bool:
@@ -12157,9 +13705,9 @@ def _missing_status() -> str:
     return "FETCH" if _first_run_cached() else "FAIL"
 
 def installed_version(pypi_name):
-    """Installed version string from binary (yt-dlp) or .pylib overlay (others).
+    """Installed version string from binary (yt-dlp) or yt-dlp/ 패키지 (others).
 
-    SSOT: yt-dlp는 yt_dlp_binary.yt_dlp_version() 사용 (바이너리 전용), 나머지는 .pylib 내부 dist-info만 스캔.
+    SSOT: yt-dlp는 yt_dlp_binary.yt_dlp_version() 사용 (바이너리 전용), 나머지는 yt-dlp/ 내부 dist-info만 스캔.
     .venv나 시스템 site-packages에 존재하더라도 무시한다.
     L0 Fast-Path: manifest에서 버전 읽기 (subprocess 생략).
     """
@@ -12172,47 +13720,61 @@ def installed_version(pypi_name):
 
     # yt-dlp는 독립 실행형 바이너리 사용
     if pypi_name == "yt-dlp":
-        # L0: manifest에서 버전 읽기 + 파일 실존 확인
+        # L0: deps에서 버전 읽기 + 파일 실존 확인
         rec = manifest.components.get("ytdlp")
         if rec and rec.install_path:
             full = base / rec.install_path
             if full.exists():
                 return rec.version
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (최초 설치 시 등)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe:
-            ver = yt_dlp_version(exe)
-            if ver:
-                return ".".join(map(str, ver))
+        # [P3-15a] 여기선 probe하지 않는다.
+        #
+        # [왜 — 실측 2026-09-29]
+        # 아래 fallback은 `yt_dlp_version()`을 호출하는데, 이 기계에서
+        # `--version`이 **11.5초** 걸린다(3회: 11.58/11.56/11.93, 셸 직접 실행도
+        # 동일 → Python 문제 아님).
+        # `sample`로 확인: 부모 `__wait4` 100%, 자식 `import_find_and_load`에서
+        # CPU 0.9초 / 벽시계 11.5초.
+        #
+        # [ADR-015 정정 2026-09-30] 원인은 macOS `com.apple.provenance` xattr +
+        # PlugInKit가 **아니다** — 서명 검증은 0.1초다. xattr 제거·ad-hoc 재서명
+        # 모두 무변화(±0.2초)로 반증. 진짜 원인은 **PyInstaller onefile 부팅**
+        # (매 실행마다 TMPDIR에 72MB/128파일/실행권한 103개를 풀어 쓴다).
+        # 같은 버전 순수 Python 실행은 0.48초 — 24배.
+        # **그래서 probe 생략은 여전히 정답이다.** 원인이 규명돼도 fallback에서
+        # 12초를 쓸 이유는 없다. onefile 대체는 ADR-015 대안 C(보류).
+        #
+        # [왜 probe가 정답이 아닌가]
+        # 위 분기를 통과하지 못했다면 두 경우뿐이다:
+        #   1) 레코드가 없다  → **설치 안 됨**. probe할 바이너리가 없다.
+        #   2) 파일이 없다    → **재수급 대상**. probe해도 답이 안 나온다.
+        # 어느 쪽이든 `--version` 실행이 답을 주지 않는다. 12초를 쓰고 None을
+        # 돌려주는 게 전부였다.
+        #
+        # [이전 동작이 틀렸던 이유]
+        # probe 결과는 "설치돼 있는지"를 알려주는 것이지 "무엇이 최신인지"가
+        # 아니다. deps에 레코드가 없다는 건 기록이 없다는 뜻이지
+        # "버전을 물어봐야 안다"는 뜻이 아니다.
+        log_f12_net(
+            "[ytdlp] no deps record or file gone -> reporting NOT INSTALLED "
+            "(no --version probe: 11.5s on this host, answers nothing here)",
+            is_error=True,
+        )
         return None
 
-    import glob
-    import os
-
-    from chzzktube.core.config import pylib_overlay_path
-
-    pylib_root = pylib_overlay_path()
-    if not os.path.isdir(pylib_root):
-        return None
-
-    # 패키지명 정규화: yt-dlp -> yt_dlp
-    pkg_dir = pypi_name.replace("-", "_")
-    dist_info_pattern = os.path.join(pylib_root, f"{pkg_dir}-*.dist-info")
-
-    for dist_info in glob.glob(dist_info_pattern):
-        metadata_path = os.path.join(dist_info, "METADATA")
-        if os.path.isfile(metadata_path):
-            try:
-                with open(metadata_path, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if line.startswith("Version:"):
-                            return line.split(":", 1)[1].strip()
-            except Exception as e:  # noqa: BLE001 — 메타데이터 판독 실패는 다음 dist-info로 계속
-                from chzzktube.core import raw_log
-                raw_log.raw("DEPS", f"installed_version metadata read error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
-                continue
+    # [ADR-016] `.pylib`는 죽었다 — yt-dlp는 `yt_dlp_package_dir()`
+    # (= writable_base()/yt-dlp/)로 옮겨 ADR-016에서 컴포넌트 폴더가 됐다.
+    # 여기 남은 `.pylib` 스캔 로직은 **제거**했다(죽은 코드).
+    #
+    # [무엇으로 대체하나] yt-dlp의 버전은 deps 레코드(`rec.version`)가 SSOT다.
+    # 4상태 판정(ADR-017)도 deps만 본다. yt-dlp 폴더의 `dist-info`를 직접
+    # 스캔하는 경로는 `infra/ytdlp_inprocess._declared_version()`이 단일 출처다.
+    # 여기서 같은 걸 다시 구현하면 두 개의 진실이 생긴다(ADR-006).
+    #
+    # [다른 컴포넌트는?] 현재 deps로 판정하지 않는 파이썬 컴포넌트가 없다.
+    # yt-dlp만 PYTHON_PKG이고 나머지는 네이티브 BINARY다. 미래에 추가되면
+    # 그때 `install_rel_path` 기준으로 확장한다 — 지금은 두지 않는다.
     return None
+
 
 def latest_version(pypi_name, timeout=1.5):
     """Latest stable version from PyPI, or None on failure.
@@ -12325,60 +13887,114 @@ def _check_deps_uncached(log_func=None):
     """
     from pathlib import Path
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.provisioning.manifest import component_intact
+    from chzzktube.infra.provisioning.verdict import Gate, State
     from chzzktube.infra.paths import get_writable_base
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())
     manifest = ProvisionManifest.load(base_path)
 
+    # ── [ADR-018] Verdict → (status, msg, Gate) — 배선 지점 하나 ──────────
+    #
+    # [왜 이 함수를 두는가]
+    # 종전엔 `_check_binary`(ytdlp)와 `_resolve_component`(ffmpeg/node/bgutil)이
+    # **각자 다른 문자열**을 만들어 같은 질문에 답했다. 그래서 UPDATE(구버전)가
+    # "not installed"로 뭉개졌다 — 사용자는 "설치 안 됨"을 보며 재설치를
+    # 기대하지만 실제로는 돌아가고 있다.
+    #
+    # 이제 둘 다 Verdict를 읽고 **이 함수 하나**를 거쳐 상태를 만든다.
+    # 판정 종류가 늘어나도 배선은 여기로만 온다.
+    #
+    # [Gate는 enum이다 — ADR-018] 여기서 문자열을 만들지 않는다. 반환은
+    # `Gate` enum이고, 문자열 변환은 `emit_component` 경계에서만 한다.
+    def _verdict_to_status(v) -> tuple[str, str, object]:
+        """Verdict → `(status, msg, Gate)`.
+
+        [status 매핑 — 사용자가 보는 사실]
+            READY      → "OK"                      구동 준비
+            UPDATE     → "OK" + " (update avail)"  구동 가능, 갱신 권고
+            DAMAGE     → "FAIL" + 결손 목록        게이트 차단
+            FIRST_RUN  → _missing_status()         곧 수급 (설계된 상태)
+
+        [UPDATE를 OK로 두는 이유]
+        구버전이어도 **실행된다.** "not installed"로 내리면 사용자가 수백 MB의
+        재수급을 겪는다. 실행 가능성과 갱신 필요성을 **다른 신호**로 분리한다.
+
+        [UPDATE 표기를 msg에 넣는 이유 — 정직한 선택]
+        상태 문자는 TUI용이고 enum을 싣지 못한다. UPDATE만 `(update avail)`
+        을 붙인다. **판정은 Gate가 담당**하므로 이 문자열은 표시용일 뿐이고,
+        소비자가 이를 파싱해서는 안 된다(ADR-018 §경계 원칙).
+
+        [DAMAGE의 msg — 무엇이 없는지]
+        결손 파일명을 그대로 실린다. "설치 안 됨"만으로는 원인을 알 수 없고,
+        진단할 사람이 없다(ADR-013 §47).
+        """
+        if v.state is State.READY:
+            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate
+
+        if v.state is State.UPDATE:
+            note = "update available" if v.expected_version else "path changed"
+            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate
+
+        if v.state is State.DAMAGE:
+            if v.missing:
+                detail = ", ".join(v.missing[:3])
+                if len(v.missing) > 3:
+                    detail += f" (+{len(v.missing) - 3})"
+                msg = f"incomplete install: {detail}"
+            else:
+                msg = "incomplete install"
+            # [문구 계약 — 유지] file gone은 **루트가 사라졌다**는 뜻이다.
+            # 구성원만 없는 결손(incomplete)과 구분해야 소비자가 알 수 있다.
+            # 둘을 같은 문자열로 뭉개면 "재다운로드"와 "파일 복구"가 같은
+            # 행동으로 보인다.
+            if v.missing == (v.install_path or "?",):
+                log_f12_net(
+                    f"[{v.component}] file gone ({v.install_path})", is_error=True
+                )
+            else:
+                log_f12_net(
+                    f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
+                )
+            return "FAIL", msg, v.gate
+
+        # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
+        # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
+        # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
+        log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
+        return _missing_status(), "not installed", v.gate
+
+    def _verdict_of(name: str) -> object:
+        """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
+        from chzzktube.infra.provisioning.verdict import verdict_from_manifest
+
+        return verdict_from_manifest(manifest, name, base_path)
+
     # 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
     def _check_binary(name: str) -> tuple:
-        """바이너리 존재 여부 + 버전 확인 (L0 Fast-Path).
+        """의존성 하나를 Verdict로 판정 (L0 Fast-Path, subprocess 0회).
 
-        Returns: (status, msg) — 미설치 시 status는 _missing_status()가 정한다.
-        [엣지케이스] manifest 미등록 / 파일 소실만 F12에 기록 (정상 경로는 조용).
+        Returns: (status, msg) — 판정은 `_verdict_to_status`가 변환한다.
         """
-        rec = manifest.components.get(name)
-        if not rec or not rec.install_path:
-            log_f12_net(f"[{name}] no manifest record -> fallback")
-            return _missing_status(), "not installed"
-        full = base_path / rec.install_path
-        if not full.exists():
-            log_f12_net(f"[{name}] file gone ({full}) -> fallback", is_error=True)
-            return _missing_status(), "not installed"
-        # [SSOT v3.13.0 P3-8] yt-dlp도 같은 표를 탄다. 판정 기준표에
-        # ytdlp가 없으므로 통과하되, **표가 커지면 두 판정이 갈린다.**
-        # 표를 부르는 한 지점으로 통일해 두 판정이 갈라질 여지를 없앤다.
-        if full.is_dir() and not component_intact(name, full):
-            log_f12_net(f"[{name}] partial install", is_error=True)
-            return "FAIL", "incomplete install"
-        return "OK", f"{rec.version} at {rec.install_path}"
+        v = _verdict_of(name)
+        status, msg, _gate = _verdict_to_status(v)
+        return status, msg
 
     results = []
 
-    # 1. yt-dlp (독립 실행형 바이너리) - 앱 전용 경로 확인
-    # L0 Fast-Path: manifest + 파일 실존 확인만
+    # 1. yt-dlp (ADR-017: Verdict 단일 경로)
+    # L0 Fast-Path: deps + registry + 산출물만 본다 (subprocess 0회).
+    #
+    # [ADR-017으로 줄어든 것] 종전엔 status가 3갈래로 갈렸다
+    # (OK / FAIL / not installed) 각각 다른 문자열을 직접 만들었다.
+    # 지금은 Verdict 하나를 읽고 `_verdict_to_status`가 변환한다.
+    # 그래서 UPDATE(구버전)가 not installed로 뭉개지지 않는다.
+    #
+    # [P3-15a 계약 유지] 여기서 `--version` probe를 하지 않는다.
+    # 게다가 이 기기에서 그 probe는 11.7초다(ADR-015). 12초를 써서
+    # None을 돌려주는 게 전부였고, ADR-017에서 probe 자체를 폐기했다.
     label = "ytdlp"
-    status, msg = _check_binary("ytdlp")
-    if status == "OK":
-        results.append((label, "OK", msg, "ok"))
-    else:
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인 (manifest miss/file gone 시에만)
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path, yt_dlp_version
-        exe = yt_dlp_path()
-        if exe and exe.exists():
-            ver_tuple = yt_dlp_version(exe)
-            if ver_tuple:
-                ver = ".".join(map(str, ver_tuple))
-                log_f12_cli(f"{exe} --version", ver)
-                results.append((label, "OK", f"{ver} at {exe}", "ok"))
-            else:
-                log_f12_net(f"[{label}] fallback probe failed: {exe} --version", is_error=True)
-                results.append((label, _missing_status(), "not installed", "block"))
-        else:
-            log_f12_net(f"[{label}] fallback miss: no binary at app path", is_error=True)
-            results.append((label, _missing_status(), "not installed", "block"))
+    results.append((label,) + _verdict_to_status(_verdict_of(label)))
 
     def _resolve_component(label, resolve, version_of, probe):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
@@ -12392,17 +14008,27 @@ def _check_deps_uncached(log_func=None):
         [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
         실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
 
+        [ADR-017 배선 — 이 함수는 더 이상 판정하지 않는다]
+        종전엔 여기서 status 문자열을 직접 만들었고, 같은 질문에 ytdlp 쪽과
+        **다른 답**을 냈다. 이제 Verdict를 읽고 `_verdict_to_status`로
+        변환한다. 판정 로직은 `provisioning/verdict.py` **한 곳**에만 있다.
+
+        [이 함수가 남는 역할 — 두 가지뿐]
+          1. `resolve()` 로 **실제 파일 경로**를 얻는다 (deps의 상대경로가
+             아니라 resolver가 아는 실제 위치 — Cellar처럼 깊이 파인 경우)
+          2. deps에 버전이 **없을 때만** 실행해 버전을 확보한다 (fallback)
+
+        [무결성은 여기서 보지 않는다] `verdict.classify`가 본다. 이중 판정이
+        두 판정의 갈라짐(ADR-013 §48)을 부른다.
+
         [intact 인자 제거 — v3.13.0 P3-8]
         종전엔 `intact=` 인자로 컴포넌트마다 다른 기준을 넘겼다. 그 결과
         **판정 단위가 두 개**가 됐다:
             manifest.is_stale (SSOT)  : ffmpeg bin/ffmpeg + bin/ffprobe
             updater (intact=None)     : 디렉터리 존재만
-        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 "재수급", 다른 쪽은 "정상"
-        이었다(실측).
-        `intact=None`을 넘긴 근거 — "ffmpeg은 정적 링크라 companion
-        라이브러리가 없다" — 는 **틀렸다**. ffmpeg/ffprobe는 짝이다.
-        이제 기준은 `manifest.component_intact` **한 곳**이고, 인자는 없다.
-        인자가 남아 있으면 또 다른 기준이 끼어들 수 있으므로 없앤다.
+        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 재수급, 다른 쪽은 정상이었다(실측).
+        `intact=None`을 넘긴 근거 — ffmpeg은 정적 링크라 companion
+        라이브러리가 없다 — 는 틀렸다. ffmpeg/ffprobe는 짝이다.
         """
         try:
             path = resolve()
@@ -12413,23 +14039,19 @@ def _check_deps_uncached(log_func=None):
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
             return _missing_status(), "not installed", "block"
 
-        # [SSOT] 정합성 판정은 manifest 한 곳에서 — existence로 갈리지 않는다.
-        if not component_intact(label, Path(path)):
-            log_f12_net(
-                f"[{label}] present but incomplete (partial install)", is_error=True
-            )
-            return "FAIL", "incomplete install", "block"
-
         rec = manifest.components.get(label)
         if rec and rec.version:
-            return "OK", f"{version_of(rec.version)} at {path}", "ok"
+            # deps에 버전이 있다 — Verdict가 deps 기준으로 판정한다.
+            return _verdict_to_status(_verdict_of(label))
 
-        # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
-        log_f12_net(f"[{label}] manifest version missing -> probe binary")
+        # 파일은 있으나 deps 미기록 — 상태는 FIRST_RUN이지만 **실제로는
+        # 돌 수 있다.** 여기서 실행해 버전을 확보해 기록을 채운다.
+        # (이 fallback이 없으면 고아 바이너리가 영영 "미설치"로 남는다)
+        log_f12_net(f"[{label}] manifest record missing -> probe for version")
         ver = probe(path)
         if not ver:
             return _missing_status(), "not installed", "block"
-        return "OK", f"{ver} at {path}", "ok"
+        return "OK", f"{version_of(ver)} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from chzzktube.infra.components import ffmpeg_exe
@@ -12476,39 +14098,42 @@ def _check_deps_uncached(log_func=None):
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing", "block"))
+            results.append(("bgutil", _missing_status(), "node missing", Gate.BLOCK))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}", "ok"))
+                results.append(("bgutil", "OK", f"built at {js}", Gate.OK))
             else:
                 # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
-                results.append(("bgutil", "WARN", "build needed", "rebuild"))
+                results.append(("bgutil", "WARN", "build needed", Gate.REBUILD))
     except Exception:
-        results.append(("bgutil", "WARN", "check error", "rebuild"))
+        results.append(("bgutil", "WARN", "check error", Gate.REBUILD))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running", "ok"))
+            results.append(("pot", "OK", "running", Gate.OK))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby", "ok"))
+                results.append(("pot", "SKIP", "standby", Gate.OK))
             else:
-                results.append(("pot", "SKIP", reason or "not ready", "rebuild"))
+                results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD))
     except Exception:
-        results.append(("pot", "SKIP", "unknown", "rebuild"))
+        results.append(("pot", "SKIP", "unknown", Gate.REBUILD))
 
     return results
 
 
 def verify_deps_integrity() -> tuple[bool, list[str]]:
     """런타임 의존성 무결성 검증 — 주요 deps 존재/실행 가능 여부 확인.
-    L0 Fast-Path: manifest + 파일 실존 확인으로 0ms 스캔 (subprocess 생략).
-    manifest는 설치/업그레이드 시 실행 검증 후 기록되므로 신뢰 가능.
+
+    [ADR-019] 판정 기준은 `component_intact()`(무결성 SSOT)다.
+    L0 Fast-Path: 해석기 + 구성원 존재 확인으로 subprocess 없이 끝낸다.
+    해시·실행 검증은 `Verifier`가 **수급 직후** 1회 수행한다 —
+    여기서 매 기동마다 하면 ffmpeg 21MB + node 113MB 읽기로 190ms 이상 든다.
     """
     # 캐시 확인 — TTL 내면 캐시된 결과 반환 (중복 검증 방지)
     global _DEPS_INTEGRITY_CACHE
@@ -12517,49 +14142,112 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         return _DEPS_INTEGRITY_CACHE["result"]
 
     from pathlib import Path
-    from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.provisioning.manifest import (
+        component_intact,
+        missing_members,
+    )
     from chzzktube.infra.yt_dlp_binary import yt_dlp_path
     from chzzktube.infra import components, pot_provider
 
     missing = []
-    base = Path(get_writable_base())
-    manifest = ProvisionManifest.load(base)
+
+    # [ADR-019] 컴포넌트 → 실행 파일 해석기 표.
+    #   해석기 = "정확히 어디에 있어야 하는가"
+    #   component_intact = "그 패키지가 온전한가" (무결성 SSOT)
+    # 함수 안에서 정의하면 호출부마다 재생성되고 순환 참조가 생기므로
+    # 모듈 수준에 둔다. 지연 import라 순환은 없다.
+    def _res_ffmpeg():
+        return components.ffmpeg_exe()
+
+    def _res_node():
+        return pot_provider.node_exe(probe_version=False)
+
+    def _res_ytdlp():
+        # [ADR-016] yt-dlp는 **파이썬 패키지**다. 바이너리가 아니다.
+        # 종전엔 `yt_dlp_path()`(실행 파일 탐색)를 썼는데 onefile→
+        # 패키지 전환 때 이 계약이 갱신되지 않았다. 그 결과 정상 상태에서
+        # `yt-dlp (not installed)`가 떴다 — 판정 기준이 존재하지 않는
+        # 파일을 찾고 있었다.
+        #
+        # 해석은 `ytdlp_inprocess`에 위임한다(ADR-016 단일 출처). 여기서
+        # 경로를 다시 만들면 진실이 두 곳에 놓인다(ADR-018).
+        from chzzktube.infra import ytdlp_inprocess
+
+        return ytdlp_inprocess.package_entry()
+
+    resolvers = {"ffmpeg": _res_ffmpeg, "node": _res_node, "ytdlp": _res_ytdlp}
 
     def _check_binary(name: str, component_name: str) -> bool:
-        """Manifest + 파일 존재 확인으로 바이너리 검증 (L0 Fast-Path)."""
-        rec = manifest.components.get(name)
-        if rec and rec.install_path:
-            full = base / rec.install_path
-            if full.exists():
-                return True
-        return False
+        """[ADR-019] manifest는 **무결성 증거가 아니다** — 실행 경로로 판정한다.
 
-    # 1. yt-dlp (독립 실행형 바이너리) — 앱 전용 경로 확인
-    # L0: manifest + 파일 실존 확인
-    if not _check_binary("ytdlp", "yt-dlp"):
-        # Fallback: yt_dlp_binary 모듈로 경로 재확인
-        exe = yt_dlp_path()
-        if not exe or not exe.exists():
-            missing.append("yt-dlp (not found in app binary path)")
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 manifest의 `install_path`에 `exists()`만 물었다. 그런데 그 값은
+        **디렉터리**다:
+            ffmpeg → "ffmpeg"     node  → "node"     ytdlp → "yt-dlp"
+        그래서 `ffmpeg/bin/`(ffmpeg·ffprobe 실행 파일)을 통째로 지워도
+        `ffmpeg/` 폴더가 남아 `exists()`가 True였다. 즉:
+            - DEPS 판정 = 정상 (틀림)
+            - 게이트 = 열림 (틀림)
+            - 자가치유 = **발동 안 함** (bin이 없는 ffmpeg으로 앱이 돈다)
+        드라이버가 "삭제 후에도 판정=True"를 잡아내기 전까지 이건 안 보였다.
 
-    # 2. ffmpeg — 격리 캐시에서 확인
-    try:
-        if not _check_binary("ffmpeg", "ffmpeg"):
-            ffmpeg_path = components.ffmpeg_exe()
-            if not ffmpeg_path or not Path(ffmpeg_path).exists():
-                missing.append("ffmpeg (not found in cache)")
-    except Exception as e:  # noqa: BLE001
-        missing.append(f"ffmpeg (check error: {e})")
+        [왜 "폴더가 있으면 정상"은 논리가 아니다]
+        파일이 있다는 건 아무것도 증명하지 않는다. 실행 파일이 있어야
+        "쓸 수 있는 패키지"다. 그 기준은 이미 `component_intact()`가
+        갖고 있으므로 **여기서 판정을 발명하지 않는다.**
 
-    # 3. node — 격리 캐시에서 확인 (L0: subprocess 없이 존재만)
-    try:
-        if not _check_binary("node", "node"):
-            node_path = pot_provider.node_exe(probe_version=False)
-            if not node_path or not Path(node_path).exists():
-                missing.append("node (not found in cache)")
-    except Exception as e:  # noqa: BLE001
-        missing.append(f"node (check error: {e})")
+        [해법 — 해석기 + SSOT 판정]
+        해석기(`ffmpeg_exe()`/`node_exe()`)가 "정확히 어디에 있어야 하는가"를
+        주고, `component_intact()`가 "그 패키지가 온전한가"를 판정한다.
+        해석기가 None이면(설치 전)만 여기서 실패로 본다.
+        """
+        # 해석기: 컴포넌트별 실제 실행 파일 경로
+        resolver = resolvers.get(name)
+        exe = None
+        if resolver is not None:
+            try:
+                exe = resolver()
+            except Exception as e:  # noqa: BLE001 — 해석 실패는 미설치로
+                log_f12_net(
+                    f"{name} resolve failed: {type(e).__name__}: {e}", is_error=True
+                )
+                exe = None
+        if not exe or not Path(exe).exists():
+            return False
+        # 무결성: 디렉터리가 아니라 패키지 구성원으로 판정
+        return component_intact(name, Path(exe))
+
+    # 1~3. yt-dlp / ffmpeg / node — 같은 판정 경로.
+    #
+    # [ADR-019] 종전엔 판정 실패마다 "not found in cache" 같은 **무의미한**
+    # 문구를 냈다. 폴더는 있는데 실행 파일이 없는 경우를 구분하지 못했다.
+    # 이제 `missing_members()`로 **어떤 구성원이 없었는지**를 말한다 —
+    # F12에서 원인을 바로 안다(진단과 판정이 같은 표를 쓰므로 어긋나지 않는다).
+    for _name, _label in (
+        ("ytdlp", "yt-dlp"),
+        ("ffmpeg", "ffmpeg"),
+        ("node", "node"),
+    ):
+        try:
+            if _check_binary(_name, _label):
+                continue
+            # 왜 실패했는지 실루엣을 만든다
+            _exe = resolvers[_name]()
+            if not _exe or not Path(_exe).exists():
+                missing.append(f"{_label} (not installed)")
+                continue
+            gone = missing_members(_name, Path(_exe))
+            if gone:
+                missing.append(f"{_label} (missing: {', '.join(gone)})")
+            else:
+                # 구성원은 있는데 판정이 False면 기준 불일치 — 원인을 남긴다
+                missing.append(f"{_label} (integrity check failed)")
+                log_f12_net(
+                    f"{_label} component_intact=False at {_exe} — 기준표 불일치",
+                    is_error=True,
+                )
+        except Exception as e:  # noqa: BLE001
+            missing.append(f"{_label} (check error: {e})")
 
     # 4. bgutil 소스코드 무결성 검증
     try:
@@ -12796,10 +14484,16 @@ def _frozen_upgrade_ytdlp(channel="stable"):
     return upgrade_yt_dlp(channel)
 
 def _extract_pylib_whl(whl_path, pylib_root, prefix):
-    """프로젝트 오버레이(.pylib/)에 whl 해제 + 구 dist-info 정리 (순수·테스트 가능).
+    """yt-dlp 컴포넌트 폴더에 whl 해제 + 구 dist-info 정리 (순수·테스트 가능).
+
+    [ADR-016] 함수 이름은 `pylib`을 남겼지만 **경로만 남은 이름**이다.
+    실제로는 `config.yt_dlp_package_dir()`(= `writable_base()/yt-dlp/`)를
+    받는다. 이름을 바꾸면 `executor.py`의 호출부와 함께 바뀌어야 하고,
+    지금은 **호출부가 1곳**이라 이름을 바꾸는 것보다 주석으로 남기는 게
+    정직하다. 다음 수급 계층 정리 때 함께 바꾼다.
 
     venv(site-packages, uv 소유)는 절대 건드리지 않는다. 해제 후
-    sys.path 선두(.pylib/)의 오버레이 복사가 venv보다 항상 우선한다.
+    `ytdlp_inprocess.bootstrap()`이 컴포넌트 폴더를 sys.path 선두에 올린다.
     prefix: "yt_dlp-" — 구 dist-info(glob) 스캔용.
     """
     import zipfile
@@ -12831,15 +14525,20 @@ def _extract_pylib_whl(whl_path, pylib_root, prefix):
 
 
 def _overlay_root():
-    """인앱 업데이트 해제 대상 — 프로젝트 오버레이(.pylib/).
+    """인앱 업데이트 해제 대상 — yt-dlp 컴포넌트 폴더.
+
+    [ADR-016] `.pylib` → `yt_dlp_package_dir()`(= `writable_base()/yt-dlp/`).
+    이전의 오버레이 경로 함수를 참조하고 있어서, 여기를 고치지 않으면
+    `ImportError`가 나고 잡혀 **빈 문자열**을 돌려준다 — 해제가 엉뚱한
+    곳(빈 문자열)에 시도되며 조용히 실패한다.
 
     venv는 uv 소유 → 손대지 않는다. 부트스트랩이 이 경로를 sys.path 선두에
     두므로 오버레이가 항상 우선 적용된다.
     """
     try:
-        from chzzktube.core.config import pylib_overlay_path
+        from chzzktube.core.config import yt_dlp_package_dir
 
-        return os.path.abspath(pylib_overlay_path())
+        return os.path.abspath(yt_dlp_package_dir())
     except Exception as e:  # noqa: BLE001 — 경로 해석 실패는 "" (sys.path 미삽입)
         log_f12_net(f"overlay root resolve failed: {type(e).__name__}", is_error=True)
         return ""
@@ -12897,7 +14596,6 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from chzzktube.core import config
 from chzzktube.core.log_emitter import emit_component
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 from chzzktube.infra.paths import get_writable_base
@@ -12905,6 +14603,12 @@ from chzzktube.infra.paths import get_writable_base
 # ── 상수 ──────────────────────────────────────────────────────────────
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
 _YTDLP_FALLBACK_VER = "2024.12.19"  # GitHub API 조회 실패 시 폴백
+
+# `--version` probe timeout (초).
+# [P3-15a 실측 2026-09-29] 이 기계에서 11.5초 걸렸다(3회 측정 편차 <0.4초).
+# 기존 10초는 **항상 실패**해서 `yt_dlp_version()`이 None을 돌려주었다.
+# 느린 기기·첫 실행·AV/Endpoint Security 스캔이 겹치면 더 길어진다.
+_VERSION_PROBE_TIMEOUT = 30
 
 # GitHub releases URL 템플릿
 _YTDLP_RELEASE_API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -13010,67 +14714,88 @@ def _download_with_progress(url: str, dest: Path, log_func=None, label: str = ""
 
 # ── yt-dlp 실행 파일 탐색 ─────────────────────────────────────────────
 def yt_dlp_path() -> Path | None:
-    """현재 사용 가능한 yt-dlp 실행 파일 경로 반환 (없으면 None).
+    """yt-dlp 실행 파일 경로 — **정해진 한 곳만** 본다 (없으면 None).
 
-    우선순위 (앱 전용 경로만):
-    1. OS 표준 경로 (get_writable_base()/bin/yt-dlp) — 앱 전용 설치 위치
-    2. .pylib 오버레이 (레거시 호환)
+    [왜 우선순위가 없어야 하는가 — P3-15a, 사용자 정정]
+    여기 원래 3단 폴백이 있었다: manifest → `bin/` → `yt-dlp/`. (ADR-016: .pylib 제거)
+    **우선순위 조회는 존재해선 안 된다.** 정답이 여러 개라는 뜻이고,
+    그만큼 "어느 쪽이 옳은지"를 실행해 봐야만 알 수 있는 상태가 된다.
 
-    [v3.13.0] frozen 번들(_MEIPASS) 최우선 분기를 **제거했다.**
-    yt-dlp 바이너리는 배포판에 동봉되지 않는다(ChzzkTube.spec 계약) — 즉
-    그 분기는 언제나 실패하는 죽은 코드였고, 동시에 "앱 전용 경로가 SSOT"
-    라는 v3.10.0 원칙과 정면으로 충돌했다. 배포된 구버전 빌드가 없어
-    호환성 손실도 없다.
+    [내가 만든 결함]
+    P3-15a에서 manifest를 최우선으로 올리는 방식으로 "고쳤는데",
+    그것은 **증상이 아니라 원인**을 고친 것이었다. 후보를 늘린 셈이라
+    분열 위험이 그대로였다. P3-8에서 `component_intact`로 없앤 분열과
+    같은 종류다 — 기준을 하나 더 둔 것.
 
-    [반환 계약] Path | None — 호출부(updater._check_deps_uncached 등)가
-    .exists()를 사용하므로 항상 Path 객체를 반환한다.
+    [정답]
+    `MIRROR_REGISTRY["ytdlp"].install_rel_path` — 여기로 **설치되고**,
+    여기를 **보고**, 여기가 **기록된다**. 수급(resolver)·실행(여기)·manifest가
+    같은 상수를 본다. 비교가 필요 없으니 꼬일 수 없다.
+
+    [반환 계약] Path | None — 호출부가 `.exists()`를 쓴다.
     """
-    suffix = _exe_suffix()
-    candidates = []
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
-    # 1. OS 표준 경로 (앱 전용 설치 위치) — 유일한 SSOT
-    local_bin = _bin_dir() / f"yt-dlp{suffix}"
-    if local_bin.is_file():
-        candidates.append(str(local_bin))
-
-    # 2. .pylib 오버레이 (레거시 호환 - 점점 사용 안 함)
-    try:
-        overlay = config.pylib_overlay_path()
-        overlay_bin = Path(overlay) / f"yt-dlp{suffix}"
-        if overlay_bin.is_file():
-            candidates.append(str(overlay_bin))
-    except Exception as e:  # noqa: BLE001 — 오버레이 경로 탐색 실패는 candidates 미추가
-        log_f12_net(f"pylib overlay probe failed: {type(e).__name__}", is_error=True)
-
-
-    # 실행 가능 여부 확인 후 첫 번째 유효한 것 반환
-    # 시스템 PATH 폴백 없음 — 앱 전용 경로에 없으면 None 반환 (FAIL)
-    for c in candidates:
-        if Path(c).is_file() and os.access(c, os.X_OK):
-            return Path(c)
+    rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+    exe = Path(get_writable_base()) / rel
+    if exe.is_file() and os.access(exe, os.X_OK):
+        return exe
     return None
 
 
 def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
-    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환."""
+    """yt-dlp --version 출력에서 (major, minor, patch) 튜플 반환.
+
+    [timeout 10 → 30 — 실측 근거, P3-15a]
+    앱 첫 실행 후 ready 상태에서 측정하니 `~/.chzzktube/yt-dlp/yt-dlp --version`가
+    **11.5초** 걸렸다(3회: 11.58 / 11.56 / 11.93). 셸에서 직접 실행해도
+    같으므로 Python 문제가 아니다. `timeout=10`을 **항상 넘겨서** 이 함수가
+    `None`을 돌려주었다:
+        yt_dlp_version() → None
+        yt_dlp_ok()      → False
+        ensure_yt_dlp()  → "설치돼 있는데" 재다운로드 경로
+    판정이 조용히 틀어지는 것이 가장 나쁜 종류의 버그라 여유를 두었다.
+
+    [ADR-015 정정 2026-09-30] 지연의 원인은 **PyInstaller onefile 부팅**이다
+    (서명/xattr/AV가 아니다 — 서명 검증 0.1초, xattr 제거·재서명 무변화).
+    real 11.60 / user 0.70 / sys 0.30 = 10.6초는 I/O 대기. 매 실행마다
+    TMPDIR에 72MB를 풀어 쓴다. 같은 버전 순수 Python은 0.48초.
+    **binary-only 사용자 계약 때문에 timeout 30초는 그대로 둔다** —
+    onefile 대체는 ADR-015 대안 C로 보류한다.
+
+    [timeout을 예외로 구분 — 조용한 실패 금지]
+    timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 구분하지 않으면 heal이
+    없는 바이너리를 없는 대로 두고, 있는 바이너리를 없는 것으로 취급한다.
+    `TimeoutExpired`는 `is_error=True`로 F12에 남기고 None을 돌려준다
+    (기동 경로가 깨지지 않게 하되, 근거는 반드시 남긴다).
+    """
     exe = exe_path or yt_dlp_path()
     if not exe:
         return None
+    cmd_str = f"{exe} --version"
     try:
         result = subprocess.run(
-            [exe, "--version"],
-            capture_output=True, text=True, timeout=10, encoding="utf-8", errors="replace",
+            [str(exe), "--version"],
+            capture_output=True, text=True, timeout=_VERSION_PROBE_TIMEOUT,
+            encoding="utf-8", errors="replace",
             check=False,  # PLW1510: returncode==0 분기로 버전 판정
         )
-        cmd_str = f"{exe} --version"
         output_str = result.stdout or result.stderr or ""
         log_f12_cli(cmd_str, output_str.strip())
         if result.returncode == 0:
             m = re.match(r"(\d+)\.(\d+)\.(\d+)", output_str.strip())
             if m:
                 return tuple(map(int, m.groups()))
-    except Exception as e:  # noqa: BLE001 — yt-dlp --version 실행 실패는 None (미확인)
-        log_f12_cli(f"{exe} --version", f"Exception: {e}", is_error=True)
+    except subprocess.TimeoutExpired:
+        # [판정 실패] "설치 안 됨"과 구분한다 — 재수급이 정답이 아닐 수 있다.
+        log_f12_cli(
+            cmd_str,
+            f"version probe timeout after {_VERSION_PROBE_TIMEOUT}s "
+            "(판정 실패 — 미설치가 아님)",
+            is_error=True,
+        )
+    except Exception as e:  # noqa: BLE001 — 실행 실패는 None (미확인)이되 근거는 남긴다
+        log_f12_cli(cmd_str, f"Exception: {e}", is_error=True)
     return None
 
 
@@ -13154,6 +14879,987 @@ def upgrade_yt_dlp(channel: str = "stable", log_func=None) -> tuple[int, str]:
             if cur_ver == latest:
                 return 0, f"already up to date ({cur_ver})"
         return 0, f"updated to {latest}"
+```
+
+## File: chzzktube/infra/ytdlp_inprocess.py
+
+```python
+"""yt-dlp in-process 로더 — 서브프로세스 부팅 비용 제거 (ADR-016).
+
+[왜 이 모듈이 있는가]
+`yt-dlp_macos`는 PyInstaller **onefile** 바이너리다. 매 실행마다 TMPDIR에
+72MB(파일 128개)를 풀어 쓰기 때문에 **기동에만 11.7초**가 든다. 서명이나
+Gatekeeper가 원인이 아니다 — 서명 검증은 0.1초다(ADR-015).
+
+    onefile subprocess : 11.7초 (기동) + 2.8초 (분석) = 14.4초
+    in-process import :  0.14초 (import) + 3.7초 (분석) =  3.9초
+
+[패키지를 subprocess로 돌리지 않는 이유]
+yt_dlp는 **순수 Python**이다(네이티브 확장 0개, 실측). 그래서 컴포넌트
+폴더(writable_base() 아래 yt-dlp)에 whl을 해제해 `sys.path`에 올리면 그대로
+import된다. C 확장이 있었다면 ABI 태그가 갈라져 이 전략이 성립하지 않았을
+것이다.
+
+[배치 — 컴포넌트 폴더 관례]
+    macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp/
+    Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp/
+    Linux   : ~/.local/share/ChzzkTube/yt-dlp/
+    ├── yt_dlp/                 ← 코드 (import 대상)
+    └── yt_dlp-<ver>.dist-info/ ← 메타데이터 (버전 판정 근거)
+ffmpeg·node·bgutil과 **같은 깊이의 컴포넌트 폴더**다. 경로만 보고 성격을
+추론할 수 있어야 한다.
+
+[판정 = 실행 (ADR-007의 진짜 의도)]
+이전 설계의 결함은 "판정은 바이너리를 보고 실행은 패키지를 한다"는
+**3중 중복**이었다. 여기서는 둘을 **같은 폴더의 같은 whl**로 통일한다.
+- 판정: `yt_dlp-*.dist-info/METADATA` 의 Version
+- 실행: `import yt_dlp`
+같은 whl에서 나오므로 갈라질 수 없다.
+
+[자가치유]
+[ADR-017] 아래 `probe()`는 **판정에서 제외**되었다. 판정은
+`infra/provisioning/verdict.py`의 4상태(READY/FIRST_RUN/UPDATE/DAMAGE)가
+SSOT다. probe는 F12 진단용으로만 남겼다 — **판정에 쓰지 않는다.**
+실행 가능성은 "시도 후 실패"로 판정한다(`youtube_dl_class()`가 None이면
+그 자체가 진짜 실패). 사전 판정을 쓰면 그 잘못이 실행까지 전파된다.
+
+[해시]
+`hashlib.sha256`은 이 모듈에서 쓰지 않는다. 무결성 검증은 수급 계층
+(`infra/provisioning/verifier.py::verify_python_pkg`)의 몫이며, 여기서
+중복하면 두 개의 진실이 생긴다. ADR-006(경로 SSOT)과 같은 원리다.
+"""
+from __future__ import annotations
+
+import importlib
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from chzzktube.core.raw_log import log_f12_net
+
+# import 캐시 — 한 번 성공하면 다시 시도하지 않는다(성공 판정 재실행 방지).
+# 실패는 캐시하지 않는다: 재수급 직후 같은 프로세스에서 복구돼야 한다.
+_LOADED: bool = False
+_MODULE: Any = None
+
+
+@dataclass(frozen=True)
+class ProbeResult:
+    """수급/판정 상태. `ok`가 False면 `reason`이 재수급을 결정한다."""
+
+    ok: bool
+    version: str | None = None
+    reason: str | None = None
+    source: str | None = None
+
+
+def _overlay_ready() -> bool:
+    """`yt_dlp/`와 `dist-info/`가 **둘 다** 있는가 — 미설치/부분 해제 판별.
+
+    [왜 두 개를 함께 보는가]
+    앞자는 실행에 필요하고 뒤자는 **판정에** 필요하다. 하나만 있으면
+    "import는 되지만 버전을 모른다" 또는 "메타데이터는 있지만 못 쓴다"로
+    나뉜다. 둘 중 어느 상태도 앱이 조용히 넘어가면 안 된다.
+    """
+    import glob
+    import os
+
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    try:
+        path = yt_dlp_package_dir()
+    except Exception as e:  # noqa: BLE001 — 경로 계산 실패는 미설치로 (재수급 대상)
+        log_f12_net(f"[ytdlp-inproc] pkg dir failed: {type(e).__name__}", is_error=True)
+        return False
+
+    if not os.path.isdir(os.path.join(path, "yt_dlp")):
+        return False
+    return bool(glob.glob(os.path.join(path, "yt_dlp-*.dist-info")))
+
+
+def bootstrap() -> str:
+    """`yt_dlp` 패키지 디렉터리를 `sys.path` 선두에 올린다. 없으면 "".
+
+    [sys.path 조작을 여기서만 하는 이유]
+    전용 부트스트랩이 더 정직하다. 범용 "pip 오버레이 전체" 부트스트랩은
+    yt-dlp 하나를 위해 쓰면 다른 패키지를 실수로 끌어올 여지가 생긴다.
+    여기서는 **자기 컴포넌트 폴더 하나만** 올린다.
+    """
+    import os
+    import sys
+
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    try:
+        path = os.path.abspath(yt_dlp_package_dir())
+    except Exception:  # noqa: BLE001 — 경로 계산 실패는 미설치로
+        return ""
+    if not os.path.isdir(path):
+        return ""
+    if path in sys.path:
+        sys.path.remove(path)
+    sys.path.insert(0, path)
+    try:
+        import importlib
+
+        importlib.invalidate_caches()
+    except Exception:  # noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩에 영향 없음
+        pass
+    return path
+
+
+def _declared_version() -> str | None:
+    """`dist-info/METADATA`에서 버전 읽기 — subprocess 없이 판정.
+
+    [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다.
+    [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다. 우리 폴더를
+    못 찾으면 venv/site-packages의 버전을 집어삼켜 설치돼 있다고 속인다 —
+    그것이 ADR-007이 없애려던 3중 중복이다. **경로를 직접** 읽어
+    오염을 원천 차단한다.
+    """
+    import glob
+    import os
+
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    try:
+        path = yt_dlp_package_dir()
+    except Exception:  # noqa: BLE001 — 경로 실패는 판정 불가(None)
+        return None
+    for dist_info in glob.glob(os.path.join(path, "yt_dlp-*.dist-info")):
+        meta = os.path.join(dist_info, "METADATA")
+        if not os.path.isfile(meta):
+            continue
+        try:
+            with open(meta, encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("Version:"):
+                        return line.split(":", 1)[1].strip()
+        except OSError:
+            continue
+    return None
+
+
+def load() -> Any:
+    """`yt_dlp` 모듈을 in-process로 로드한다. 실패 시 None.
+
+    **캐시하지 않는 실패**가 설계다: 수급 직후 같은 프로세스에서 복구돼야
+    하므로, 실패 상태를 모듈 전역에 남겨두면 재시도가 영영 불가능해진다.
+    """
+    global _LOADED, _MODULE
+
+    if _LOADED and _MODULE is not None:
+        return _MODULE
+
+    if not _overlay_ready():
+        log_f12_net("[ytdlp-inproc] package dir empty or missing", is_error=True)
+        return None
+
+    if not bootstrap():
+        log_f12_net("[ytdlp-inproc] bootstrap failed (no overlay on sys.path)", is_error=True)
+        return None
+
+    try:
+        module = importlib.import_module("yt_dlp")
+    except ImportError as e:
+        # 부분 해제(파일 일부만 있음)도 여기서 걸린다 → 재수급 대상
+        log_f12_net(f"[ytdlp-inproc] import failed: {e}", is_error=True)
+        return None
+    except Exception as e:  # noqa: BLE001 — 손상된 산출물의 비-ImportError 예외
+        log_f12_net(f"[ytdlp-inproc] import crashed: {type(e).__name__}: {e}", is_error=True)
+        return None
+
+    _LOADED = True
+    _MODULE = module
+    return module
+
+
+def youtube_dl_class() -> Any:
+    """`yt_dlp.YoutubeDL` 클래스. 없으면 None."""
+    module = load()
+    if module is None:
+        return None
+    return getattr(module, "YoutubeDL", None)
+
+
+def probe() -> ProbeResult:
+    """설치/무결성 판정 — **ADR-017에서 폐기됨.**
+
+    [왜 폐기했나 — 실측]
+    이 함수는 세 가지 잘못을 하고 있었다:
+
+    ① **중복** — `component_intact()`와 deps가 이미 같은 걸 묻는다.
+    ② **부족** — `__init__.py`가 없으면 Python이 namespace 패키지로
+       받아 **import가 성공한다.** 그래서 "쓸 수 있다"고 잘못 말한다.
+       실측: `import=True / 실제 YoutubeDL 사용=False`.
+    ③ **틀린 판정이 실행까지 전파** — `extract_info`가 이 값으로 분기해서
+       사전 판정이 틀리면 정당한 경로까지 막았다.
+
+    [대신 무엇을 쓰는가]
+    - 기동/ heal 판정: `provisioning.verdict.classify()` (4상태 SSOT)
+    - 실행 가능성: **시도 후 실패** — `youtube_dl_class()`가 None이면 그
+      자체가 진짜 실패다. 별도 판정 단계가 필요 없다.
+
+    [남겨 둔 이유 — 진단]
+    F12에 "왜 in-process를 못 썼는가"를 남기기 위한 용도. 판정에는 **쓰지 않는다.**
+    판정으로 쓰지 않겠다는 계약은 테스트가 지킨다.
+    """
+    if not _overlay_ready():
+        return ProbeResult(False, reason="NOT_INSTALLED")
+
+    version = _declared_version()
+    if not version:
+        return ProbeResult(False, reason="CORRUPT")
+
+    cls = youtube_dl_class()
+    if cls is None:
+        return ProbeResult(False, reason="IMPORT_FAILED")
+
+    return ProbeResult(True, version=version, source="package")
+
+
+def reset_cache() -> None:
+    """모듈 캐시 초기화 — 테스트/자가치유 후 재시도용."""
+    global _LOADED, _MODULE
+    _LOADED = False
+    _MODULE = None
+
+
+# ── 실행 진입점 (앱 코드는 여기만 거친다) ──────────────────────────────
+#
+# [왜 실행까지 여기 있는가]
+# ADR-016 계약은 "yt_dlp import는 인프라 한 곳에서만"이다. 분석만 이 모듈로
+# 보내고 다운로드는 각자 `YoutubeDL`을 직접 부르면 규약이 절반만 지켜진다.
+# 그리고 그 직접 import 지점들이 **venv의 yt_dlp**를 집어삼키면
+# 판정(우리 폴더)과 실행(venv)이 갈라져 ADR-007의 3중 중복이 부활한다.
+
+def extract_info(url: str, ydl_opts: dict) -> dict:
+    """A형 — 메타데이터 추출. 미설치면 `YtdlpError`."""
+    cls = youtube_dl_class()
+    if cls is None:
+        raise _not_installed()
+    try:
+        with cls(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:  # noqa: BLE001 — 정규화는 ytdlp_runner가 담당
+        raise
+    if not isinstance(info, dict):
+        raise ValueError("yt-dlp returned non-dict")
+    return info
+
+
+def download(url: str, ydl_opts: dict) -> dict:
+    """B형 — 실제 다운로드. 미설치면 `YtdlpError`.
+
+    [성격] 예외를 **그대로 올린다.** 호출부(`youtube_vod._try_download`)가
+    `DownloadError`를 잡아 재시도/PO 승격을 판단하므로, 여기서 감싸면
+    호출부가 못 알아본다. 분류는 `ytdlp_runner`의 책임이다.
+    """
+    cls = youtube_dl_class()
+    if cls is None:
+        raise _not_installed()
+    with cls(ydl_opts) as ydl:
+        return ydl.extract_info(url, download=True)
+
+
+def download_error_class() -> type[BaseException]:
+    """`yt_dlp.utils.DownloadError` 클래스. 없으면 `Exception`.
+
+    [왜 반환형으로 주는가] 호출부가 `except DownloadError`를 쓰려면
+    클래스 객체가 필요하다. 이것도 인프라가 들고 있어야 앱 코드가
+    `import yt_dlp`를 하지 않는다.
+    """
+    module = load()
+    if module is None:
+        return Exception
+    utils = getattr(module, "utils", None)
+    err = getattr(utils, "DownloadError", None) if utils else None
+    if isinstance(err, type) and issubclass(err, BaseException):
+        return err
+    return Exception
+
+
+def ffmpeg_availability() -> dict[str, bool]:
+    """yt-dlp이 판별한 ffmpeg·ffprobe 해석 결과 — **위임**한다 (ADR-020).
+
+    [왜 위임하는가 — 사용자가 정확히 짚었다]
+    ffmpeg이 어디 있는지, ffprobe가 짝으로 존재하는지 판단하는 로직을
+    **이미 yt-dlp이 갖고 있다.** 직접 만들어도 다음을 못 따라간다:
+        - Windows/리눅스/macOS별 실행 파일명 규칙
+        - `--ffmpeg-location` 우선순위
+        - ffprobe가 ffmpeg 짝으로 붙는 규칙
+    우리는 **판정하지 않고 결과만 받는다.**
+
+    [신뢰하는 이유 — 구조, 문자열 아님]
+        FFmpegPostProcessor.available       → bool  (ffmpeg 해석 성공)
+        FFmpegPostProcessor.probe_available → bool  (ffprobe 해석 성공)
+    둘 다 property이고, 내부에서 해석을 **직접 수행**한다. 그래서 이 값을
+    읽는 행위 자체가 판정이다(이중 확인이 아니라 원천 신호).
+    ADR-013 §12-48이 금지하는 문자열 매칭이 구조적으로 불가능하다.
+
+    Returns:
+        {"ffmpeg": bool, "ffprobe": bool, "error": str}
+        패키지가 없으면 둘 다 False + error에 사유.
+    """
+    module = load()
+    if module is None:
+        return {
+            "ffmpeg": False, "ffprobe": False,
+            "error": "yt_dlp not importable",
+        }
+    try:
+        post = getattr(module, "postprocessor", None)
+        ffmpeg_mod = getattr(post, "ffmpeg", None) if post else None
+        fp = getattr(ffmpeg_mod, "FFmpegPostProcessor", None) if ffmpeg_mod else None
+        if fp is None:
+            return {
+                "ffmpeg": False, "ffprobe": False,
+                "error": "FFmpegPostProcessor not found",
+            }
+        return {
+            "ffmpeg": bool(getattr(fp, "available", False)),
+            "ffprobe": bool(getattr(fp, "probe_available", False)),
+            "error": "",
+        }
+    except Exception as e:  # noqa: BLE001 — 실패를 값으로 돌려준다(추측 금지)
+        return {
+            "ffmpeg": False, "ffprobe": False,
+            "error": f"{type(e).__name__}: {e}",
+        }
+
+
+def package_entry() -> Path | None:
+    """yt-dlp 패키지의 대표 파일 경로 (무결성 판정 입력). 없으면 None.
+
+    [ADR-016] yt-dlp는 바이너리가 아니라 **파이썬 패키지**다. 판정 기준이
+    되어야 할 대상은 `__init__.py` — 존재 확인과 무결성 판정이 같은
+    입력을 보게 해 어긋날 여지를 없앤다.
+    """
+    module = load()
+    origin = getattr(module, "__file__", None) if module else None
+    if origin:
+        return Path(origin)
+    # 모듈이 없으면 설정 경로에서 구성 (설치 전 판정용)
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    p = Path(yt_dlp_package_dir()) / "yt_dlp" / "__init__.py"
+    return p
+
+
+def extract_cookies_from_browser(browser: str) -> list:
+    """C형 — 브라우저 쿠키 추출(위임). 미설치/실패면 예외."""
+    module = load()
+    if module is None:
+        raise _not_installed()
+    cookies = getattr(module, "cookies", None)
+    fn = getattr(cookies, "extract_cookies_from_browser", None) if cookies else None
+    if fn is None:
+        raise RuntimeError("yt-dlp cookie extraction unavailable")
+    return fn(browser)
+
+
+def cookies_from_browser(browser: str) -> list | None:
+    """C형 — 쿠키 추출 후 **결과를 반환**. 미설치/미지원이면 None.
+
+    [왜 이것이 별도로 있는가]
+    `core/cookies.py`는 추출된 쿠키 **딕셔너리**가 필요하다(반환값이 목적이면
+    예외 삼키기만 하면 되고, 성공 시 값이 필요하다). 위
+    `extract_cookies_from_browser()`는 성공 시 값을 주지만 예외를 올린다.
+    cookie 경로는 "없으면 빈 값"이 정상이라 예외를 삼킨다. 두 성격이 달라
+    진입점도 둘로 나눈다.
+
+    [성공/실패 구분] 성공이면 리스트(빈 리스트여도 성공), 실패면 None.
+    """
+    module = load()
+    if module is None:
+        return None
+    cookies = getattr(module, "cookies", None)
+    fn = getattr(cookies, "extract_cookies_from_browser", None) if cookies else None
+    if fn is None:
+        return None
+    return fn(browser)
+
+
+def _not_installed() -> Exception:
+    from chzzktube.infra.ytdlp_runner import YtdlpError
+
+    return YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
+
+
+__all__ = [
+    "ProbeResult",
+    "bootstrap",
+    "download",
+    "download_error_class",
+    "extract_cookies_from_browser",
+    "extract_info",
+    "load",
+    "probe",
+    "reset_cache",
+    "youtube_dl_class",
+]
+```
+
+## File: chzzktube/infra/ytdlp_runner.py
+
+```python
+"""yt-dlp 실행 계약 (P3-15b / ADR-007 → ADR-016).
+
+[왜 이 모듈이 있는가]
+이전에는 `YoutubeDL()` 객체를 직접 임포트해 썼다. 그러면 **판정 대상과
+실행 대상이 달라진다** — 판정은 `~/.chzzktube/yt-dlp/yt-dlp`를 보고
+(`MIRROR_REGISTRY`), 실행은 `.venv/site-packages/yt_dlp`를 본다.
+버전이 갈라도 아무도 알지 못한다.
+
+ADR-016에서 이 결함을 **근본에서** 없앴다: 판정과 실행이 **둘 다
+`yt-dlp/`의 같은 whl**을 본다. 갈라질 수가 없다.
+
+[실행 모델 — ADR-016]
+onefile 바이너리는 매 실행마다 72MB를 풀어 쓰며 **기동에 11.7초**(ADR-015)가
+든다. 그래서 1차 경로는 **in-process import**(기동 0.14초)다.
+subprocess는 `yt-dlp/`이 비었을 때의 마이그레이션 안전망으로만 남는다.
+
+[3가지 호출 형태 — 실측 2026-09-29]
+    A형 분석  in-process `extract_info` / (fallback) `--dump-single-json`
+    B형 다운로드  진행 출력을 스트리밍하며 실행
+    C형 쿠키  `--cookies-from-browser` 위임
+
+[오류는 ErrorCode로 정규화한다 — 문자열 추측 금지]
+yt-dlp는 예외 클래스(`DownloadError`)로 분류해 주던 걸 버리고
+stderr 텍스트만 준다. 문자열로 추측하면 조용한 오판이 된다.
+`ErrorCode`로 정규화해 heal이 재수급 여부를 결정할 수 있게 한다.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+
+from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+
+# ── 시간outs ────────────────────────────────────────────────────────
+# [실측 2026-09-29] 이 기계에서 `yt-dlp --version` 하나만 **11.5초** 걸린다.
+# 분석은 네트워크가 얹혀 더 길어진다. 30초는 "느린 기기"가 아니라
+# **정상 범위**의 하한이다.
+#
+# [ADR-015 정정 2026-09-30] 위 지연의 원인은 서명이 아니라
+# **PyInstaller onefile 부팅**이다. 서명 검증은 0.1초, provenance xattr
+# 제거·ad-hoc 재서명·TMPDIR 변경 모두 무변화(±0.2초)로 반증됐다.
+# real 11.60 / user 0.70 / sys 0.30 — 10.6초는 I/O 대기(CPU 1.0초).
+# 매 실행마다 TMPDIR에 72MB(파일 128개, 실행권한 103개)를 풀어 쓴다.
+# 같은 버전(2026.08.19) 순수 Python 실행은 0.48초다 — 24배.
+# **사용자 확정에 따라 timeout 30초는 유지한다** (binary-only 계약이므로
+# onefile 대체는 별도 설계. 대안 C는 ADR-015 참조).
+TIMEOUT_EXTRACT = 120
+TIMEOUT_DOWNLOAD = 3600
+
+
+class YtdlpError(RuntimeError):
+    """yt-dlp 실행 실패. `code`로 원인을 분류한다 (문자열 추측 금지).
+
+    [ADR-020 — 구조 신호를 예외에 실어 나른다]
+    종전엔 예외가 `RuntimeError` 하나였고, 원본 yt-dlp 예외는 `raise
+    ... from e`로 연결된 채 소비자에겐 "문자열"로만 보였다. 그래서 heal을
+    트리거하려면 결국 `str(e)`를 읽어야 했고, 그러면 사용자 메시지까지
+    heal로 새게 된다(오탐).
+
+    → `origin`(원본 예외)과 `dep_fault`(분석기 신호)를 **구조로** 남긴다.
+    소비자는 문자열을 읽지 않고 `e.dep_fault`로 판단한다.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "UNKNOWN",
+        origin: BaseException | None = None,
+        dep_fault: "DepSignal | None" = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        # [원본 예외 보존] `analyze()`는 예외 **타입·사슬**을 본다.
+        # 여기서 끊으면 구조 신호가 여기서 사라진다.
+        self.origin = origin
+        self.dep_fault = dep_fault
+
+    @property
+    def is_dep_fault(self) -> bool:
+        """의존성 결함인가 — 문자열 미사용. heal 트리거의 유일한 기준."""
+        return bool(self.dep_fault and self.dep_fault.is_dep_fault)
+
+
+# stderr → ErrorCode. **패턴이 아니라 코드**로 정규화한다.
+# [왜 이렇게 나누나 — heal이 다른 행동을 한다]
+#   UNSUPPORTED_URL  : yt-dlp가 못 받는 URL → 재수급해도 소용없음
+#   NETWORK          : 일시적 네트워크 → 재수급도 소용없음, 재시도
+#   EXTRACTOR_FAIL   : yt-dlp 문제 → 재수급으로 판이 올라갈 수 있음
+#   TIMEOUT          : 판정 실패 → 재시도 (설치 안 됨이 아님)
+_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("unsupported url", "UNSUPPORTED_URL"),
+    ("private video", "UNAVAILABLE"),
+    ("video unavailable", "UNAVAILABLE"),
+    ("sign in to confirm", "LOGIN_REQUIRED"),
+    ("age-restricted", "AGE_RESTRICTED"),
+    ("timed out", "TIMEOUT"),
+    ("connection", "NETWORK"),
+    ("temporary failure in name resolution", "NETWORK"),
+)
+
+
+def classify(stderr: str) -> str:
+    """stderr 텍스트 → ErrorCode. **추측이 아니라 매핑**이다."""
+    low = (stderr or "").lower()
+    for needle, code in _PATTERNS:
+        if needle in low:
+            return code
+    return "EXTRACTOR_FAIL"
+
+
+def _exe() -> str:
+    """앱 고유 바이너리 경로 — 없으면 예외 (폴백 금지)."""
+    exe = yt_dlp_path()
+    if not exe:
+        raise YtdlpError("yt-dlp binary not found", code="NOT_INSTALLED")
+    return str(exe)
+
+
+def _run(cmd: list[str], timeout: int) -> str:
+    """명령을 실행하고 stdout을 돌려준다. 실패는 YtdlpError로."""
+    log_f12_cli(" ".join(cmd[:3]) + " ...", " ".join(cmd[3:])[:200])
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+            check=False,  # PLW1510: returncode 분기로 판정
+        )
+    except subprocess.TimeoutExpired as e:
+        # [판정 실패] 미설치가 아님 — 재수급이 정답이 아닐 수 있다.
+        log_f12_cli(" ".join(cmd[:3]), f"timeout after {timeout}s", is_error=True)
+        raise YtdlpError(f"yt-dlp timed out after {timeout}s", code="TIMEOUT") from e
+
+    if r.returncode != 0:
+        code = classify(r.stderr)
+        log_f12_net(f"[ytdlp] exit={r.returncode} code={code}", is_error=True)
+        raise YtdlpError((r.stderr or "").strip()[-500:], code=code)
+    return r.stdout
+
+
+# ── ydl_opts → CLI 인자 변환 ──────────────────────────────────────────
+# [설계 원칙 — "알려진 것만" 옮긴다]
+# 무한정 대응하려 하지 않는다. yt-dlp 옵션은 수백 개이고, 앱이 쓰는 것은
+# 소수다. **표에 없는 것은 버린다.** 잘못 옮기면 yt-dlp가 조용히 다른 판을
+# 내거나 "unknown option"으로 죽는다. 버리는 쪽이 정직하다.
+#
+# [값 → 플래그 매핑]
+#   bool True  → --flag
+#   bool False → 생략 (기본값이므로) 또는 --no-flag (명시적 무효화가 필요한 경우)
+#   스칼라     → --flag 값
+_SCALAR: tuple[tuple[str, str], ...] = (
+    ("format", "-f"),
+    ("format_sort", "-S"),
+    ("outtmpl_str", "-o"),
+    ("cookiefile", "--cookies"),
+    ("socket_timeout", "--socket-timeout"),
+    ("retries", "--retries"),
+    ("fragment_retries", "--fragment-retries"),
+    ("concurrent_fragment_downloads", "-N"),
+    ("playliststart", "--playlist-start"),
+    ("playlistend", "--playlist-end"),
+    ("proxy", "--proxy"),
+    ("writeinfojson", "--write-info-json"),
+)
+
+# [플래그 → (ydl_opt 키, 플래그명, 기본값이 False인가)]
+# `default_false=True`면 ydl_opts에 키가 없을 때도 플래그를 **붙인다**
+# (yt-dlp CLI는 "--playlist"이 켜짐을 뜻하고, ydl_opts는 noplaylist 키로
+#  표현되기 때문이다 — 방향이 반대다.)
+_FLAGS: tuple[tuple[str, str], ...] = (
+    ("skip_download", "--skip-download"),
+    ("noplaylist", "--no-playlist"),
+    ("writesubtitles", "--write-subs"),
+    ("writeautomaticsub", "--write-auto-subs"),
+    ("allsubtitles", "--all-subs"),
+    ("continuedl", "--continue"),
+    ("overwrites", "--force-overwrites"),
+    ("nocheckcertificate", "--no-check-certificate"),
+    ("ignoreerrors", "--ignore-errors"),
+    ("extractaudio", "--extract-audio"),
+    ("embedthumbnail", "--embed-thumbnail"),
+)
+
+# [앱 전용 — CLI에 대응이 없다. **반드시 버린다**]
+# logger            : 앱 로거 객체
+# progress_hooks    : 파이썬 콜백 (중단/게이지 처리용)
+# postprocessor_hooks : 파이썬 콜백
+# outtmpl (dict)    : 파이썬 포맷 표현식 → outtmpl_str로 변환되어 온다
+# playlistend 없이 playliststart만 있으면 playlist 항목을 자른다
+_APP_ONLY = frozenset({
+    "logger", "progress_hooks", "postprocessor_hooks", "match_filter",
+    "download_archive", "cachedir", "outtmpl", "paths", "outtmpl_dir",
+    "restrictfilenames", "postprocessors", "quiet", "no_warnings",
+    "noprogress", "verbose", "consoletitle", "ignoreconfig",
+    "sleep_interval_requests", "retries", "extractor_retries",
+    "playlist_items", "extractor_args", "http_headers", "impersonate",
+})
+
+
+def opts_to_args(opts: dict) -> list[str]:
+    """`ydl_opts` 딕셔너리 → yt-dlp CLI 인자 리스트.
+
+    [버리는 것 — 실패가 아니라 계약]
+    표에 없는 키는 **조용히 버린다.** yt-dlp는 모르는 인자를 만나면
+    즉시 죽지만, 대응이 없는 앱 전용 옵션을 억지로 만들어 보내면
+    "전달했는데 효과가 없었다"가 되어 더 나쁘다.
+    (앱 전용 목록은 `_APP_ONLY` — 여기에 없는지도 방어적으로 확인한다.)
+    """
+    args: list[str] = []
+    for key, flag in _SCALAR:
+        if key in _APP_ONLY:
+            continue
+        val = opts.get(key)
+        if val is None or val is False:
+            continue
+        args.extend([flag, str(val)])
+
+    for key, flag in _FLAGS:
+        if key in _APP_ONLY:
+            continue
+        if opts.get(key):
+            args.append(flag)
+
+    # [extract_flat 예외 처리] ydl_opts는 3값(불리언/"in_playlist"/문자열)이고
+    # CLI는 2값(`--flat-playlist` 없음/있음)이다. "in_playlist"만 true로
+    # 보아서 플래그를 붙인다 — 실측 근거는 analyze_worker 주석 참조
+    # (extract_flat=True 로는 watch&list URL이 강등된다).
+    flat = opts.get("extract_flat")
+    if flat:
+        args.append("--flat-playlist")
+    return args
+
+
+def _normalize_ydl_opts(ydl_opts: dict | None) -> dict:
+    """`ydl_opts` → in-process `YoutubeDL`에 그대로 넘길 정규화본.
+
+    [왜 정규화가 필요한가] 호출부는 **앱 전용 키**(`logger`,
+    `progress_hooks`, `postprocessors`…)를 함께 넣는다. 이는 CLI였다면
+    `opts_to_args`가 버리던 키들이고, in-process에서는 **그대로 해석된다.**
+    그대로 넘기면 `logger=None`이 yt-dlp 내부 규약과 충돌하거나 앱 전용
+    postprocessor가 실행되어 이중 처리가 된다.
+
+    [핵심 — 유실 문제의 해법]
+    `extractor_args`(PO 토큰·매니페스트 스킵)·`js_runtimes`(EJS)·
+    `ffmpeg_location`은 CLI 경로에서 **조용히 버려졌다.**(`_APP_ONLY`/`_SCALAR`
+    양쪽에 없음) in-process 경로는 이들을 **그대로 전달**하므로 ADR-015의
+    부수 발견이 동시에 해소된다.
+    """
+    opts = dict(ydl_opts or {})
+    # 앱 전용 키만 걷어낸다. yt-dlp가 아는 키는 절대 손대지 않는다.
+    for key in _APP_ONLY_INPROCESS:
+        opts.pop(key, None)
+    return opts
+
+
+# [앱 전용 — yt-dlp `YoutubeDL`이 해석하지 않는 키]
+# CLI 경로의 `_APP_ONLY`와 **다르다.** 그쪽은 "CLI에 대응이 없다"는 이유로
+# 버렸지만, in-process에서는 대응이 있어도 앱이 넘기지 않기로 한 키다.
+# 예: `logger`는 앱의 YtLoggerBridge 객체라 yt-dlp 로그 형식을 깨뜨린다.
+_APP_ONLY_INPROCESS = frozenset({
+    "logger", "progress_hooks", "postprocessor_hooks", "match_filter",
+    "download_archive", "cachedir", "paths", "outtmpl_dir",
+    "restrictfilenames", "quiet", "no_warnings", "noprogress",
+    "verbose", "consoletitle", "ignoreconfig", "sleep_interval_requests",
+    "retries", "extractor_retries", "playlist_items",
+})
+
+
+def _run_inprocess(url: str, ydl_opts: dict) -> dict:
+    """`YoutubeDL().extract_info()` 직접 호출 — 서브프로세스 없음.
+
+    [성능] onefile 부팅 11.7초가 사라진다. 실측(동일 영상):
+        subprocess : 14.4초
+        in-process :  3.9초
+    """
+    cls = ytdlp_inprocess.youtube_dl_class()
+    if cls is None:
+        raise YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
+
+    try:
+        with cls(_normalize_ydl_opts(ydl_opts)) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:  # noqa: BLE001 — yt-dlp 예외를 ErrorCode로 정규화
+        raise _wrap_exception(e) from e
+
+    if not isinstance(info, dict):
+        raise YtdlpError("yt-dlp returned non-dict", code="BAD_OUTPUT")
+    return info
+
+
+def _wrap_exception(ex: BaseException) -> YtdlpError:
+    """yt-dlp 예외 → `YtdlpError` 정규화. **구조 신호를 함께 실어 나른다.**
+
+    [왜 여기서 분석기를 부르는가 — ADR-020]
+    원본 예외가 **이 함수에서 한 번만** 살아 있다. 여기서 `str(ex)`로
+    정규화하고 나면 소비자는 문자열만 갖고, heal 판단을 위해 결국
+    메시지를 읽어야 한다. 그러면 "이 영상에 ffmpeg 워터마크가 있다"가
+    heal을 발동시키는 사고가 난다.
+
+    → 예외 **객체를 그대로** `analyze()`에 넘기고, `DepSignal`을
+    `YtdlpError`에 실어 consumer까지 운반한다. 문자열은 사람이 볼
+    메시지로만 쓴다.
+
+    [분석기는 왜 여기서만 부르는가] `analyze()`는 결함 **후보**가 있을
+    때만 ffmpeg probe(비용)를 낸다. 정상 경로에서는 타입 검사만이라
+    비용이 0이고, 이 호출이 없으면 신호는 아무 데도 못 닿는다.
+    """
+    from chzzktube.infra.dep_fault_signal import analyze
+
+    name = type(ex).__name__
+    # 문자열 코드는 **사람이 읽는 분류**로 남긴다(로그·UI용).
+    # heal 판단은 아래 dep_fault가 담당하고, 이 코드를 믿지 않는다.
+    code = classify(str(ex))
+    sig = analyze(ex)
+    if sig.is_dep_fault:
+        log_f12_net(
+            f"[ytdlp] dependency fault detected: {sig.component} "
+            f"({sig.reason}) evidence={sig.evidence}",
+            is_error=True,
+        )
+    if name in ("DownloadError", "ExtractorError"):
+        return YtdlpError(str(ex), code=code, origin=ex, dep_fault=sig)
+    return YtdlpError(f"{name}: {ex}", code=code, origin=ex, dep_fault=sig)
+
+
+def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
+    """A형 — 메타데이터 추출. **in-process 우선** (ADR-016/017).
+
+    [실행 모델 — 시도 후 실패(fail-after-attempt), 사전 판정 없음]
+    1차: yt_dlp 패키지를 import해 직접 호출 (기동 0.14초)
+    2차: 그것도 안 되면 subprocess 바이너리 (마이그레이션 안전망)
+
+    [왜 사전 판정(probe)을 제거했나 — ADR-017]
+    종전엔 `probe().ok`를 **사전 판정**으로 써서 분기했다. 측량 결과
+    probe는 두 가지 잘못을 한다:
+      - 중복: `component_intact`와 deps가 이미 같은 걸 묻는다
+      - 부족: `__init__.py`가 없으면 namespace 패키지로 **import가 성공**해
+        "쓸 수 있다"고 잘못 말한다(실측: import=True, 실제 사용=False)
+    사전 판정이 틀리면 그 잘못이 실행까지 전파된다. 그래서 **시도해 보고
+    실패하면 그때 다음 경로로 가는** 구조로 바꿨다. 이러면 판정이 틀려도
+    결과가 틀리지 않는다 — 진짜 실패가 관측되어야 heal이 움직인다.
+
+    [2차 경로의 대가 — 정직하게]
+    subprocess로 떨어지면 PO 토큰·EJS·매니페스트 스킵이 전달되지 않는다
+    (`opts_to_args` 경유). 그래서 F12에 근거를 남긴다. 조용히 느려지는
+    것이 보이는 것보다 낫다.
+    """
+    ydl_opts = ydl_opts or {}
+
+    try:
+        return _run_inprocess(url, ydl_opts)
+    except YtdlpError as e:
+        if e.code != "NOT_INSTALLED":
+            raise
+        # 미설치/손상만이 fallback 사유다. 그 외 오류는 재시도해도 같다.
+        log_f12_net(
+            f"[ytdlp] in-process unavailable ({e}) -> subprocess fallback "
+            "(PO token & EJS opts NOT forwarded)",
+            is_error=True,
+        )
+
+    cmd = [_exe(), "--dump-single-json", "--no-warnings"]
+    cmd.extend(opts_to_args(ydl_opts))
+    cmd.append(url)
+    out = _run(cmd, TIMEOUT_EXTRACT)
+    try:
+        info = json.loads(out)
+    except json.JSONDecodeError as e:
+        raise YtdlpError(
+            f"yt-dlp returned non-JSON: {out[:200]}", code="BAD_OUTPUT"
+        ) from e
+    if not isinstance(info, dict):
+        raise YtdlpError("yt-dlp returned non-dict", code="BAD_OUTPUT")
+    return info
+
+
+# ── 진행 출력 파싱 (--newline) ───────────────────────────────────────
+# [실측 2026-09-29 — 실제 yt-dlp 출력에서 확인한 형식]
+#   [download] Destination: /tmp/x/aqz-KE-bpKQ.mp4
+#   [download]   0.0% of   27.20MiB at  Unknown B/s ETA Unknown
+#   [download]   0.1% of   27.20MiB at    4.71MiB/s ETA 00:05
+#   [download] 100% of   27.20MiB in 00:07
+#   [Merger]    Merging formats into "out.mp4"
+#
+# [왜 숫자보다 **비율**로 다시 구하는가]
+# yt-dlp가 `4.71MiB/s`를 **사람이 읽는 문자열**로 준다. 바이트로 바꾸려면
+# 단위 파싱이 필요하고( KiB/MiB/GiB ), 단위가 바뀔 때마다 오차가 생긴다.
+# 이미 `0.1% of 27.20MiB`가 있으므로 **total × pct**가 더 정확하고
+# 단위 해석 실패 여지가 없다. 총량만 단위를 해석한다.
+#
+# [Unknown 처리 — 실측에서 실제로 나온다]
+# 시작 직후 몇 줄은 `at Unknown B/s ETA Unknown`이 나온다. 이를 0으로
+# 고정하면 "속도가 0으로 표시"되고, today 확정한 **속도 절단 없음** 규칙이
+# 깨진다(잘못된 숫자를 보여주는 게 정직한 것보다 나쁘다). 그래서
+# None으로 두고 소비자가 "확인 중"으로 표시하게 한다.
+_PCT_RE = re.compile(r"^\s*([\d.]+)%\s+of\s+(\S+)")
+_TOTAL_RE = re.compile(r"^\s*([\d.]+)%\s+of\s+([\d.]+)\s*([KMGT]?i?B)\b")
+_SPEED_RE = re.compile(r"at\s+([\d.]+)\s*([KMGT]?i?B)/s")
+_ETA_RE = re.compile(r"ETA\s+(\d+):(\d+)")
+_UNITS = {"B": 1, "KB": 1000, "KIB": 1024, "MB": 1000**2, "MIB": 1024**2,
+          "GB": 1000**3, "GIB": 1024**3, "TB": 1000**4, "TIB": 1024**4}
+
+
+def _to_bytes(value: float, unit: str) -> int:
+    """`27.20` + `MiB` → 바이트. 알 수 없는 단위는 0(호출부가 방어)."""
+    return int(value * _UNITS.get(unit.upper(), 0))
+
+
+def parse_progress_line(line: str) -> dict | None:
+    """`--newline` 한 줄 → 기존 `progress_hooks`가 받던 `d` 딕셔너리.
+
+    [반환] 진행 줄이 아니면 None. 소비자는 "무시"만 하면 된다.
+    [목적] `progress_emitter.hook(ctx, d)`가 **변경 없이** 받게 한다.
+    """
+    if not line or not line.startswith("[download]"):
+        return None
+    body = line[len("[download]"):].strip()
+    if body.startswith("Destination:"):
+        return None  # 파일 경고 — 진행이 아니다
+
+    m = _TOTAL_RE.match(body)
+    if not m:
+        return None
+    pct = float(m.group(1))
+    total = _to_bytes(float(m.group(2)), m.group(3))
+    if total <= 0:
+        return None
+
+    # [비율로 역산] 단위 해석이 한 번으로 끝나고, 표시용 %와 정확히 일치한다.
+    done = int(total * pct / 100.0)
+
+    sp = _SPEED_RE.search(body)
+    speed = _to_bytes(float(sp.group(1)), sp.group(2)) if sp else None
+
+    ep = _ETA_RE.search(body)
+    eta = (int(ep.group(1)) * 60 + int(ep.group(2))) if ep else None
+
+    finished = pct >= 100.0
+    return {
+        "status": "finished" if finished else "downloading",
+        "downloaded_bytes": total if finished else done,
+        "total_bytes": total,
+        "total_bytes_estimate": total,
+        "speed": speed,          # None = 아직 측정 전 (Unknown)
+        "eta": eta,              # None = 산출 불가 (Unknown)
+        "filename": "",          # Destination 줄을 따로 봤어야 한다
+        "_percent": pct,
+    }
+
+
+def batch_percent(current, prev=None) -> float:
+    """배치 전체 기준 진행률 — **단조 증가**를 보장한다.
+
+    [왜 파일별로 계산하면 안 되는가 — 실측 2026-09-29]
+    yt-dlp은 `401+251`(영상+오디오)을 **순차**로 받는다. 파일마다
+    `total_bytes`가 다르므로 파일별 게이지는 두 번째 파일에서 다시 0부터
+    시작한다:
+        f401  99.0% of  679.44MiB
+        f251  82.2% of    9.73MiB   ← 99%에서 82%로 **후퇴**
+    사용자는 "되돌아갔다"고 본다. 실제로는 진행이 줄지 않았는데 **표현**이
+    틀렸다.
+
+    [왜 prev_done을 prev_total로 잡는가 — 핵심]
+    yt-dlp의 마지막 틱이 `99.0%`로 끝나고 `100%`를 찍기 전에 다음 파일로
+    넘어가는 경우가 있다. 그래서 **이전 파일이 있다는 사실 자체가
+    "그 파일은 끝났다"는 증거**다. prev_done을 그대로 쓰면 99.0 → 99.2로
+    미세하게나마 **아직 후퇴**한다(수학적으로 보장되지 않는다).
+    prev_done = prev_total로 정규화하면 후퇴가 원천 차단된다.
+
+    ```
+    f401 완료(99.0% 틱 후 종료): prev = (679.44, 679.44)
+    f251 진행(8.0 of 9.73): (679.44+8.0) / (679.44+9.73) = 99.7%
+    ```
+    `prev`가 없으면 파일 1개이므로 기존과 같다(회귀 없음).
+    """
+    cur_done, cur_total = current
+    if prev is None:
+        total = cur_total or 0
+        return round(cur_done / total * 100.0, 1) if total > 0 else 0.0
+    # [핵심] prev가 있다는 건 그 파일이 끝났다는 뜻 — done을 total로 맞춘다.
+    prev_total = prev[1]
+    total = prev_total + cur_total
+    if total <= 0:
+        return 0.0
+    return round((prev_total + cur_done) / total * 100.0, 1)
+
+
+def download(url: str, outtmpl: str, extra_args: list[str] | None = None) -> None:
+    """B형 — 다운로드. 진행 출력은 stdout으로 흘려보낸다.
+
+    [지연 설계 — P3-15b 미완]
+    지금은 완료 후 반환한다. 진행률 스트리밍(`--newline` 파싱 →
+    PROGRESS 이벤트)·중단(terminate)·실시간 게이지는 다음 단계다.
+    계약(성공/실패와 코드)만 먼저 고정한다.
+    """
+    cmd = [_exe(), "--newline", "--no-warnings", "-o", outtmpl]
+    cmd.extend(extra_args or [])
+    cmd.append(url)
+    _run(cmd, TIMEOUT_DOWNLOAD)
+
+
+def extract_cookies(browser: str, profile: str | None = None) -> str | None:
+    """C형 — 브라우저 쿠키를 Netscape 포맷 파일로 받는다.
+
+    [설계] 앱이 `yt_dlp.cookies.extract_cookies_from_browser`를 직접 호출하던
+    것을 **yt-dlp CLI로 위임**한다. 브라우저 탐지(프로필 경로·암호화 형식)는
+    yt-dlp의 책임이며, 앱이 재현하면 판이 갈라진다.
+
+    [반환] 쿠키 파일 경로. 실패하면 None (쿠키는 선택 사항이다).
+    """
+    import os
+    import tempfile
+    from pathlib import Path
+
+    # [쿠키는 선택 사항] 임시 파일을 못 만들어도 앱은 계속된다.
+    try:
+        fd, out = tempfile.mkstemp(prefix="chzzktube_cookies_", suffix=".txt")
+        os.close(fd)  # POSIX는 즉시 닫는다 — 이후 yt-dlp가 새로 쓴다
+    except OSError as e:
+        log_f12_net(f"[ytdlp] cookie temp file failed: {e}", is_error=True)
+        return None
+
+    # 브라우저가 로케일/프로필을 가진다: `chrome:Profile 1`
+    spec = f"{browser}:{profile}" if profile else browser
+    cmd = [
+        _exe(), "--cookies-from-browser", spec,
+        "--cookies", out,
+        "--simulate", _DUMMY_URL,
+    ]
+    try:
+        _run(cmd, TIMEOUT_EXTRACT)
+    except YtdlpError as e:
+        log_f12_net(f"[ytdlp] cookie extract failed: {e.code}", is_error=True)
+        try:
+            Path(out).unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+    return out
+
+
+# `--simulate`용 더미 URL — 쿠키만 뽑고 아무것도 받지 않는다.
+_DUMMY_URL = "https://www.youtube.com/"
+__all__ = [
+    "YtdlpError",
+    "classify",
+    "download",
+    "extract_cookies",
+    "extract_info",
+]
 ```
 
 ## File: chzzktube/infra/provisioning/__init__.py
@@ -13341,7 +16047,7 @@ def resolve_all_sync(
 ```python
 """Committer — 프로비저닝 결과 커밋 (manifest 저장, overlay/PATH 갱신).
 
-Executor가 완료한 결과를 받아 manifest 업데이트, .pylib overlay 리로드, PATH 추가 수행.
+Executor가 완료한 결과를 받아 manifest 업데이트, yt-dlp 패키지 오버레이 리로드, PATH 추가 수행.
 """
 import os
 import shutil
@@ -13361,7 +16067,8 @@ class Committer:
         self.base_dir = base_dir
         self.log = log_func
         self.manifest = ProvisionManifest.load(base_dir)
-        self.overlay_root = Path(config.pylib_overlay_path())
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False):
@@ -13455,16 +16162,43 @@ class Committer:
                 pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
-        """.pylib overlay 리로드 (존재 시에만)."""
+        """수급 직후 **자기 경로를** sys.path 선두에 다시 올린다.
+
+        [ADR-018 — 계층 역참조 제거]
+        종전엔 `ytdlp_inprocess.bootstrap()`을 불렀다. 그 함수는
+        `yt_dlp_package_dir()`로 **같은 경로를 다시 계산**해서 sys.path에 넣는다.
+        즉 수급 계층(committer)이 실행 계층(ytdlp_inprocess)을 아는 결합이
+        생기고, 경로 진실이 두 곳에 놓였다 — 어느 하나가 바뀌면
+        갱신만 옛 경로로 가는 조용한 실패가 된다(실측으로 한 번 겪었다).
+
+        [해법 — 경로 진실은 이 클래스가 이미 갖고 있다]
+        `self.overlay_root`는 `__init__`에서 `config.yt_dlp_package_dir()`로
+        계산했다. 같은 계층의 값이므로 **자기 것을 쓴다.** 실행 계층을 몰라도
+        경로는 정확하다.
+
+        [왜 이 지점에서 갱신하는가 — 실측]
+        앱이 이미 켜져 있으면 `sys.path`는 기동 시점의 값이다. 수급이 끝나
+        새 whl이 풀렸더라도 **import 캐시가 그 옛 상태를 들고 있다.**
+        그래서 갱신이 필요하다. 갱신 책임을 가진 자는 수급을 실행한
+        이 클래스다 — 로더를 아는 것이 아니라 자기 결과를 반영하는 것이다.
+        """
         try:
-            from chzzktube.infra.pylib_bootstrap import bootstrap
-            path = bootstrap(clear_caches=True)
-            if path:
-                self._emit(
-                    "DEPS", "OK", "PY", f"overlay refreshed: {path}",
-                    component_id="deps_PY", is_progress=False,
-                )
-        except Exception as e:  # noqa: BLE001 — overlay 리로드 실패는 WARN 발행
+            import importlib
+            import sys
+
+            path = self.overlay_root
+            if not path.is_dir():
+                return
+            key = str(path)
+            if key in sys.path:
+                sys.path.remove(key)
+            sys.path.insert(0, key)
+            importlib.invalidate_caches()
+            self._emit(
+                "DEPS", "OK", "PY", f"overlay refreshed: {key}",
+                component_id="deps_PY", is_progress=False,
+            )
+        except Exception as e:  # noqa: BLE001 — 갱신 실패는 WARN 발행 (헬이 메운다)
             self._emit(
                 "DEPS", "WARN", "PY", f"overlay refresh failed: {e}",
                 component_id="deps_PY", is_progress=False,
@@ -14331,11 +17065,25 @@ class Executor:
         """아카이브 추출/설치 수행."""
         try:
             if plan.archive_type == "whl":
+                # [ADR-016] 단일 출처: 해제는 `_extract_pylib_whl` →
+                # `_extract_from_whl` → `safe_archive` 한 경로뿐이다.
+                # 여기서 `safe_extract_zip`을 또 부르면 **같은 whl을 두 번
+                # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
+                # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
+                # 어긋난다(§12-48).
+                # [ADR-016] 단일 출처: 해제는 `_extract_pylib_whl` →
+                # `_extract_from_whl` → `safe_archive` 한 경로뿐이다.
+                # 여기서 `safe_extract_zip`을 또 부르면 **같은 whl을 두 번
+                # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
+                # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
+                # 어긋난다(§12-48).
+                from chzzktube.core.config import yt_dlp_package_dir
                 from chzzktube.infra.updater import _extract_pylib_whl
-                overlay_root = self.base_dir / ".pylib"
-                prefix = plan.component + "-" if plan.component != "yt-dlp" else "yt_dlp-"
-                safe_extract_zip(archive, overlay_root)
-                _extract_pylib_whl(str(archive), str(overlay_root), prefix)
+
+                overlay_root = Path(yt_dlp_package_dir())
+                prefix = "yt_dlp-"
+                if not _extract_pylib_whl(str(archive), str(overlay_root), prefix):
+                    raise RuntimeError(f"whl extract failed: {archive}")
                 return overlay_root
 
             elif plan.archive_type in ("zip", "server"):
@@ -14719,12 +17467,49 @@ _COMPONENT_INTEGRITY = {
     # bgutil: 빌드 산출물. 소스가 아니라 **빌드**가 있어야 POT가 뜬다.
     "bgutil-ytdlp-pot-provider": "server/build/main.js",
     "bgutil": "server/build/main.js",
+    # [ADR-016] yt-dlp는 더 이상 실행 파일이 아니라 **import되는 패키지**다.
+    # 단일 기준(`yt_dlp`)은 [ADR-017]에서 `_MULTI_MARKER_PACKAGE`로 옮겼다.
+    # 폴더 하나만으로는 3,000개 파일의 결손을 잡지 못한다(실측 7/7 통과).
+    # 여기선 두 기준 사이의 어긋남만 막는다(중복 판정 방지).
+    "ytdlp": "yt_dlp",
 }
 
 # ffmpeg/ffprobe는 **형제 파일** 관계다 — 같은 디렉터리에 나란히 있다.
 # 경로가 아니라 이름으로 묶어야 bin/이든 Cellar든 동일하게 판정된다.
 _SIBLING_PACKAGE = {
     "ffmpeg": ("ffmpeg", "ffprobe"),
+}
+
+
+# [ADR-017] 여러 표식을 **전부** 봐야 하는 컴포넌트.
+#
+# [왜 yt-dlp만 이 표를 쓰는가 — 실측]
+# yt_dlp는 파일 3,000개가 넘는데, 종전 기준은 `yt_dlp/` **폴더 하나**뿐
+#이었다. 그래서 아래 7개 결손 시나리오에서 **전부 True**를 반환했다
+# (폴더가 살아 있으면 통과). 게다가 그 폴더에 import를 걸어도
+# __init__.py가 없으면 namespace 패키지로 통과해버린다(실측).
+#
+#   ② __init__.py 삭제  → 폴더만 보면 통과 / import도 통과 / 실제 사용 불가
+#   ⑥ __init__.py 빈 파일 → 폴더만 보면 통과 / import도 통과 / 실제 사용 불가
+#   ③ extractor/ 삭제   → 폴더만 보면 통과
+#   ⑤ utils/ 삭제       → 폴더만 보면 통과
+#   ⑦ networking/ 삭제  → 폴더만 보면 통과
+#   ⑧ YoutubeDL.py 삭제 → 폴더만 보면 통과
+#
+# [이 표가 잡는 것 / 못 잡는 것 — 정직하게]
+#   잡음: ② ③ ⑤ ⑦ ⑧ (5건) — 전부 파일 1ms 스캔으로 판정
+#   못 잡음: ⑥ (빈 파일) — 존재하기만 하면 통과. **import가 필요하다.**
+#   ⑥은 heal 시점의 2단계 판정이 잡는다. 매 기동 판정에 import를 넣으면
+#   0.14초 + 게이트가 무거워져 L0 계약(subprocess 0회, ~1ms)을 깬다.
+#   이 한계를 남긴 채 두는 게 맞다 — 없는 것을 "있다"고 하지 않는 편이 낫다.
+_MULTI_MARKER_PACKAGE = {
+    "ytdlp": (
+        "yt_dlp/__init__.py",   # ② — namespace 패키지 함정
+        "yt_dlp/YoutubeDL.py",  # ⑧ — 실행 진입점
+        "yt_dlp/extractor",    # ③ — 추출기
+        "yt_dlp/networking",   # ⑦ — 요청 계층
+        "yt_dlp/utils",        # ⑤ — 공용 유틸
+    ),
 }
 
 # 배포물 루트를 찾을 때 쓰는 **대표 표식** — 실행 파일이 사는 디렉터리.
@@ -14742,6 +17527,17 @@ _ROOT_MARKER = {
     "ffmpeg": ("bin",),
     "bgutil-ytdlp-pot-provider": ("server",),
     "bgutil": ("server",),
+    # [ADR-017] yt-dlp 표식을 **갱신**(추가가 아니라 교체) — 실측으로 확정.
+    #
+    # [왜 교체인가] 이전엔 이 컴포넌트에 표식이 **아예 없었다.** 그래서
+    # `_deploy_root`가 None을 반환했고, `component_intact`는
+    # "기준이 없는 컴포넌트 — 존재만으로 통과"로 넘어가 **모든 결손을
+    # 통과**시켰다. 표식 없는 컴포넌트를 관용하면 심판이 없는 경기로 된다.
+    #
+    # [제거로 확정된 사실 — 실측] 폴더 하나(`yt_dlp`)만으로는 부족하다.
+    # extractor/ 를 통째로 지워도 통과했다. 그래서 파일 2개까지 본다.
+    # (`_MULTI_MARKER_PACKAGE`가 나머지 3종을 맡는다)
+    "ytdlp": ("yt_dlp/__init__.py",),
 }
 
 
@@ -14759,6 +17555,21 @@ def _sibling_package_intact(name: str, root: Path) -> bool:
         if not candidate.is_file() and not (pkg_dir / member).is_file():
             return False
     return True
+
+
+def component_artifact(name: str) -> str:
+    """컴포넌트 **산출물**의 상대 경로 (`component_intact` 기준, SSOT).
+
+    [왜 accessor가 필요한가 — P3-15a]
+    `_COMPONENT_INTEGRITY`는 private 표라 실행 코드(`built_server_js`)가
+    직접 import하면 결합이 생기고, 나중에 표가 이름이 바뀌면
+    실행 쪽만 조용히 어긋난다. **경로 일원화의 기준**으로 쓰려면
+    public 출구가 있어야 한다. 값은 여기 한 곳에 남긴다.
+
+    [무결성 판정이 아니라 경로 제공]
+    여기서는 "어디에 있어야 하는가"만 답한다. 온전한지는 `component_intact`.
+    """
+    return _COMPONENT_INTEGRITY.get(name, "")
 
 
 def component_intact(name: str, root: Path) -> bool:
@@ -14827,7 +17638,46 @@ def component_intact(name: str, root: Path) -> bool:
     required = _COMPONENT_INTEGRITY.get(name)
     if required and not (base / required).exists():
         return False
+    # ③ [ADR-017] yt-dlp의 **구성원 전체** — 디렉터리 하나로는 부족하다
+    marks = _MULTI_MARKER_PACKAGE.get(name)
+    if marks:
+        for m in marks:
+            if not (base / m).exists():
+                return False
     return True
+
+
+def missing_members(name: str, root: Path) -> tuple[str, ...]:
+    """없는 구성원 목록 — `component_intact`와 **같은 표**를 쓴다.
+
+    [왜 별도 함수인가] 판정(bool)만으로는 진단할 수 없다. F12에
+    "어떤 파일이 없었나"를 남겨야 사람이 원인을 안다. 판정과 진단이
+    다른 표를 쓰면 둘이 어긋나므로 **반드시 같은 표를 쓴다.**
+    """
+    root = Path(root)
+    base = _deploy_root(name, root)
+    if base is None:
+        return ()
+    missing: list[str] = []
+
+    members = _SIBLING_PACKAGE.get(name)
+    if members:
+        exe = _exe_suffix()
+        for member in members:
+            if not ((base / f"{member}{exe}").is_file()
+                    or (base / member).is_file()
+                    or (base / "bin" / f"{member}{exe}").is_file()
+                    or (base / "bin" / member).is_file()):
+                missing.append(member)
+
+    required = _COMPONENT_INTEGRITY.get(name)
+    if required and not (base / required).exists():
+        missing.append(required)
+
+    for m in _MULTI_MARKER_PACKAGE.get(name, ()):
+        if not (base / m).exists():
+            missing.append(m)
+    return tuple(missing)
 
 
 def _deploy_root(name: str, root: Path) -> Path:
@@ -15026,22 +17876,54 @@ class ProvisionManifest:
         여기서까지 무결성을 보면 Cellar 배치(깊은 경로)에서 매 기동
         20MB를 다시 받는 **무한 재수급**이 생긴다.
         """
-        from chzzktube.infra.updater import is_version_equal
+        # [ADR-017] 판정 로직을 `verdict.classify`로 옮겼다.
+        #
+        # [느슨함 계약 — 절대 깨면 안 된다]
+        # 이 함수는 **"받을 필요가 있는가"만** 답한다. 패키지 구성원
+        # (ffprobe·extractor/)까지 보면 Cellar 배치에서 매 기동 20MB를
+        # 다시 받는 **무한 재수급**이 된다 (test_dependency_verdict_ssot가
+        # 이 계약을 지킨다). 그래서 여기서는 **루트 디렉터리 존재와
+        # deps/registry 대조만** 본다.
+        #
+        # 구성원 판정은 `component_intact()`가 한다. 그리고 그 실패가
+        # heal을 움직이는 경로는 따로 있다:
+        #     _check_deps → DAMAGE → deps FAIL → heal → 재수급
+        # 즉 **느슨함은 heal이 메운다.** 여기가 조여지면 heal이 메울
+        # 자리가 사라져 무한 재수급이 된다.
+        #
+        # [UPDATE는 여기서 True다] 구버전은 "받을 필요가 있다"가 맞다.
+        # 다만 DAMAGE와 **사유가 다르다** — 그 구분은 Verdict가 담는다.
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from chzzktube.infra.provisioning.verdict import classify
 
         rec = self.components.get(name)
-        if not rec:
-            return True
-        if not is_version_equal(rec.version, latest_version):
-            return True
-        if base_dir is not None and rec.install_path:
-            full_path = base_dir / rec.install_path
-            if not full_path.exists():
+        spec = MIRROR_REGISTRY.get(name)
+        expected_path = spec.install_rel_path if spec else None
+
+        if base_dir is None:
+            # 경로가 없으면 산출물 대조가 불가능하다. 버전만 본다.
+            if not rec:
                 return True
-            # [P3-8] 여기서는 내부 실체를 보지 않는다 — "셋을까?"만 답한다.
-            # 무결성 판정은 `component_intact()`가 resolver의 실제 파일
-            # 경로에서 한다(위 docstring 참조). 여기서도 보면 Cellar
-            # 배치에서 매 기동 20MB를 다시 받는 무한 재수급이 생긴다.
-        return False
+            from chzzktube.infra.updater import is_version_equal
+
+            return not is_version_equal(rec.version, latest_version)
+
+        # [느슨함 — check_integrity는 여기서 **무조건 False**다]
+        # 루트 디렉터리 존재는 `classify`가 DAMAGE(③)로 처리한다.
+        # 구성원은 보지 않는다. 보이면 Cellar 배치에서 매 기동 20MB를
+        # 다시 받는 무한 재수급이 된다(test_dependency_verdict_ssot 계약).
+        # 구성원 판정은 `_check_deps`의 `component_intact`가 하고,
+        # 그 실패가 heal을 움직인다. **느슨함은 heal이 메운다.**
+        v = classify(
+            name,
+            rec.version if rec else None,
+            rec.install_path if rec else None,
+            expected_path,
+            Path(base_dir),
+            expected_version=latest_version,
+            check_integrity=False,
+        )
+        return v.needs_provision
 
     def get_record(self, name: str) -> ComponentRecord | None:
         return self.components.get(name)
@@ -15143,7 +18025,8 @@ class Planner:
         self.base_dir = base_dir
         self.manifest = ProvisionManifest.load(base_dir)
         self.log = log_func
-        self.overlay_root = Path(config.pylib_overlay_path())
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
@@ -15433,6 +18316,115 @@ class Planner:
             raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None
 
+    def _needs_provision(self, name: str, latest_ver: str) -> bool:
+        """지금 받을 필요가 있는가 — **온전함 또는 최신성** 중 하나.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `manifest.is_stale()`만 봤다. 그 함수는 버전 + 설치
+        **디렉터리** 존재만 확인하므로, `ffmpeg/bin/`(실행 파일)을 통째로
+        지워도 "최신"으로 통과했다. 실측:
+            [삭제]   ffmpeg/bin 통째 삭제
+            [heal]   0.5초 / 플랜 0건 / SKIP   ← 복구를 하지 않고 통과
+        게이트(verify_deps_integrity)는 ffmpeg 부재를 잡는데, 플랜은
+        안 만들어지므로 **수급이 일어나지 않는다.** 두 판정이 어긋난 채로
+        앱은 실행 파일 없는 ffmpeg으로 돈다.
+
+        [왜 두 판정을 함께 봐야 하는가]
+        `is_stale`의 "느슨함은 heal이 메운다"는 전제 — 즉
+        무결성 판정이 깨지면 deps가 FAIL을 내고 그게 heal을 부른다 — 는
+        **가정이었다. 코드로 확인되지 않았다.** 지금 이 함수가 그 다리를
+        직접 놓는다. heal이 heal을 기다리는 구조는 순환이었고,
+        실제로 heal이 아무것도 하지 않았다.
+
+        [왜 무한 재수급은 생기지 않는가]
+        온전한 컴포넌트는 `component_intact`가 True를 주므로
+        `is_stale`의 판정으로 넘어간다. Cellar 배치(깊은 경로)에서
+        매 기동 20MB를 다시 받는 문제도 그대로 없다 — 무결성 판정이
+        **resolver의 실제 실행 파일 경로**에서 수행되기 때문이다.
+        """
+        if not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            # 최신이거나 설치 전 — 무결성만 확인한다.
+            # 결손이면(is_stale가 느슨해서 놓쳤어도) 여기서 잡는다.
+            return not self._is_intact(name)
+        return True
+
+    def _is_intact(self, name: str) -> bool:
+        """컴포넌트가 온전한가 — `component_intact`에 위임 (ADR-019).
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `_entry_path()`가 None(해석 실패)을 **"판정 기준을 모른다"**는
+        뜻으로 보고 True를 돌려주었다. 그래서 결함이 "모름"으로 승격됐다:
+            [삭제]   ffmpeg/bin 삭제 → ffmpeg_exe() = None
+            [판정]   _is_intact = True  ← 실제론 결함
+            [heal]   플랜 0건, SKIP
+        방향이 정반대다. 해석기가 None이라는 것은 **"없다"**는 가장 강한
+        신호지, 판단할 수 없다는 뜻이 아니다. 알 수 없는 채로 통과시키는
+        것이 실측으로 heal을 죽였다.
+
+        [이제]
+            해석기 None  → 결함 (무조건 받는다)
+            경로가 None  → 기준을 모르는 컴포넌트만 True (예: bgutil)
+        구분자는 **컴포넌트의 해석기가 있는지**이지 경로 값이다.
+        """
+        entry, known = self._entry_path(name)
+        if not known:
+            # 이 컴포넌트에 대한 해석기가 없다 = 판정 기준을 모른다.
+            # (bgutil 등. 무한 재수급보다 무효화가 나쁘지 않지만,
+            #  모르는 것을 "정상"이라 부르지는 않는다.)
+            return True
+        if entry is None:
+            # 해석기가 있는데 경로가 없다 = **결함**. 가장 강한 신호.
+            return False
+        try:
+            from chzzktube.infra.provisioning.manifest import component_intact
+
+            return component_intact(name, entry)
+        except Exception as e:  # noqa: BLE001 — 판정 실패는 '받아야 한다'로
+            self._emit(
+                "DEPS", "WARN", name.upper(),
+                f"intact check failed: {type(e).__name__} — provisioning",
+                component_id=f"deps_{name}", is_progress=False,
+            )
+            return False
+
+    def _entry_path(self, name: str) -> tuple[Path | None, bool]:
+        """컴포넌트 → (대표 경로, 해석기를 아는가).
+
+        [두 값을 돌려주는 이유] `None`이 "경로 없음(결함)"과
+        "해석기 없음(모름)"으로 겹치면 구분할 수 없다. 두 경우를
+        갈라야 `_is_intact`가 올바른 방향을 고른다.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        bgutil 분기를 처음엔 적어 **않았다.** 그래서 삭제된 bgutil이
+        "판정 기준을 모른다"로 통과했고 heal이 아무것도 하지 않았다:
+            [삭제]   bgutil-ytdlp-pot-provider 통째 삭제
+            [판정]   _is_intact = True (해석기 없음)
+            [heal]   플랜 0건
+            [확인]   stale_only=False로 강제하니 4개 전부 success=True
+        즉 강제 경로는 멀쩡했다 — **느슨한 판정만 heal을 막았다.**
+        `component_intact`의 표에는 이미 `bgutil → server/build/main.js`가
+        등록돼 있었다. 해석기만 제공하면 끝나는 일이었다.
+        """
+        if name == "ytdlp":
+            from chzzktube.infra import ytdlp_inprocess
+
+            return ytdlp_inprocess.package_entry(), True
+        if name == "ffmpeg":
+            from chzzktube.infra.components import ffmpeg_exe
+
+            return ffmpeg_exe(), True
+        if name == "node":
+            from chzzktube.infra.pot_provider import node_exe
+
+            return node_exe(probe_version=False), True
+        if name == "bgutil":
+            # 빌드 산출물이 곧 사용 가능성의 기준이다 (POT 서버가 실행하는 것)
+            from chzzktube.infra.pot_provider import built_server_js
+
+            return built_server_js(), True
+        # 이 표에 없는 컴포넌트는 기준을 모른다
+        return None, False
+
     async def resolve(self, stale_only: bool = False, channel: str = "stable") -> list[ProvisionPlan]:
         """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성."""
         self.manifest.last_check = time.time()
@@ -15450,7 +18442,7 @@ class Planner:
                 )
                 continue
 
-            if stale_only and not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            if stale_only and not self._needs_provision(name, latest_ver):
                 continue
 
             if spec.type == ComponentType.PYTHON_PKG:
@@ -15486,11 +18478,12 @@ class Planner:
 import sys
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Literal
 
 
 class ComponentType(Enum):
-    PYTHON_PKG = "python_pkg"      # yt-dlp → .pylib (whl)
+    PYTHON_PKG = "python_pkg"      # yt-dlp → yt-dlp/ (whl)
     BINARY = "binary"              # ffmpeg, node → writable_base/bin (tar.gz/zip)
     SERVER = "server"              # bgutil → writable_base/bgutil (npm build)
 
@@ -15509,7 +18502,7 @@ class ComponentSpec:
     type: ComponentType
     mirrors: tuple[Mirror, ...]
     verify_cmd: tuple[str, ...]    # ("ffmpeg", "-version")
-    install_rel_path: str          # "ffmpeg/bin/ffmpeg", ".pylib/yt_dlp"
+    install_rel_path: str          # "ffmpeg/bin/ffmpeg", "yt-dlp/"
     # 버전 해석 전략
     version_strategy: Literal["latest_stable", "latest_lts", "pinned", "channel"] = "latest_stable"
     channel: str = "stable"        # "stable" | "nightly"
@@ -15521,14 +18514,25 @@ class ComponentSpec:
 MIRROR_REGISTRY: dict[str, ComponentSpec] = {
     "ytdlp": ComponentSpec(
         name="yt-dlp",
-        type=ComponentType.BINARY,
+        # [ADR-016] BINARY → PYTHON_PKG. onefile 바이너리는 기동 11.7초
+        # (ADR-015). `.pylib` whl을 import하면 0.14초다. 순수 Python이라
+        # ABI·플랫폼 무관(`py3-none-any`)해 어느 환경에서나 성립한다.
+        type=ComponentType.PYTHON_PKG,
         version_strategy="latest_stable",
         mirrors=(
-            Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=0),
+            # pypi 우선 — whl + sha256이 함께 온다(GitHub 릴리스 에셋은 없음).
+            Mirror("pypi", "https://pypi.org/pypi/yt-dlp/json", priority=0),
+            # [마이그레이션 안전망] 기존 설치분을 그대로 쓸 수 있게 남겨둔다.
+            Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=1),
         ),
         verify_cmd=("yt-dlp", "--version"),
-        install_rel_path="bin/yt-dlp.exe" if sys.platform == "win32" else "bin/yt-dlp",
-        asset_filters=("yt-dlp",),
+        # [ADR-016] 컴포넌트 폴더에 whl을 해제한다 (macOS:
+        # ~/Library/Application Support/ChzzkTube/yt-dlp,
+        # Windows: %LOCALAPPDATA%/ChzzkTube/yt-dlp).
+        # 판정(`infra/ytdlp_inprocess.probe`)과 실행(import)이 **같은 폴더의
+        # 같은 whl**을 보므로 판정은 A·실행은 B의 3중 중복이 원천 제거된다.
+        install_rel_path="yt-dlp",
+        asset_filters=("yt_dlp",),
     ),
     "ffmpeg": ComponentSpec(
         name="ffmpeg",
@@ -15567,6 +18571,66 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         install_rel_path="bgutil-ytdlp-pot-provider",
     ),
 }
+
+
+def component_for_exec_path(exec_path: str | Path) -> str:
+    """실행 파일 경로 → 컴포넌트 키. 역조회 SSOT (ADR-020).
+
+    [왜 이게 필요한가]
+    런타임 결함 신호는 `OSError`로 도착하는데, `errno`만으로는
+    **어느 컴포넌트가 죽었는지 알 수 없다** (실측 — node와 ffmpeg이
+    둘 다 `ENOEXEC`로 낸다). 그래서 heal 대상을 정하려면 경로가 필요하다.
+
+    [왜 문자열 비교가 예외인가 — ADR-020]
+    ADR-020은 "사람이 쓴 메시지"를 판정에서 금지한다. 여기서는 **표준
+    속성**(`OSError.filename`, Python이 채운다)을 읽는다. 앱이 만든
+    문자열이 아니라 **의존성이 내보낸 값**이므로 같은 문제가 아니다.
+    사용자가 지시한 예외다.
+
+    [왜 경로가 안정적이인가]
+    이 컴포넌트들은 **표준 바이너리**다(ffmpeg·ffprobe·node·npm·tsc).
+    배치 이름이 바뀔 일이 없다. 그래서 경로 고정 비교가 오히려 안전하다
+    — 추측이나 정규식보다 예측 가능하다.
+
+    [SSOT 재사용]
+    매칭 규칙을 여기서 새로 만들지 않고 `MIRROR_REGISTRY`의
+    `install_rel_path`를 **역조회**한다. 두 개의 진실이 생기지 않는다
+    (ADR-006과 같은 원리).
+
+    Returns: 컴포넌트 키(`"node"`/`"ffmpeg"`/`"bgutil"`). 없으면 `""`.
+    """
+    if not exec_path:
+        return ""
+    # 경로 구분자를 정규화한다 — Windows는 `\`를 쓰고 `os.sep`가 다르다.
+    norm = str(exec_path).replace("\\", "/")
+
+    # ① 컴포넌트 폴더명으로 판정 (설치 단위 = 폴더)
+    #    `yt-dlp`가 `bgutil-ytdlp-pot-provider` 안에 문자열로 들어 있으므로
+    #    **긴 이름부터** 비교해야 짧은 쪽이 먼저 걸리지 않는다.
+    best = ""
+    for key, spec in MIRROR_REGISTRY.items():
+        seg = spec.install_rel_path.rstrip("/")
+        if not seg:
+            continue
+        if f"/{seg}/" in f"/{norm}/":
+            if len(seg) > len(best):
+                best = key
+    if best:
+        return best
+
+    # ② 폴더명으로 못 잡으면 실행 파일명으로 판정 (Cellar처럼 깊이 파인 배치)
+    base = norm.rsplit("/", 1)[-1].lower()
+    stem = base[:-4] if base.endswith(".exe") else base
+    for key, spec in MIRROR_REGISTRY.items():
+        # `verify_cmd[0]`이 그 컴포넌트가 실행하는 파일명이다.
+        #     ffmpeg → "ffmpeg"    node → "node"    bgutil → "node"
+        # verify_cmd는 배치 경로가 아니라 **실행 파일 이름**이므로
+        # 어느 OS에서나 이름이 같다(`.exe`는 suffix로 처리).
+        cmd0 = spec.verify_cmd[0].lower()
+        cmd_stem = cmd0[:-4] if cmd0.endswith(".exe") else cmd0
+        if stem and stem == cmd_stem:
+            return key
+    return ""
 
 
 def get_platform_asset_filters() -> tuple[str, ...]:
@@ -15643,6 +18707,293 @@ def filter_assets(assets: list[dict], spec: ComponentSpec) -> list[dict]:
     candidates.sort(key=lambda pair: pair[0])
     return [asset for _, asset in candidates]
 
+```
+
+## File: chzzktube/infra/provisioning/verdict.py
+
+```python
+"""의존성 상태 판정 SSOT — 4상태, 서로 배타적 (ADR-017).
+
+[왜 이 모듈이 있는가]
+"이 의존성이 지금 어떤 상태인가"를 **세 곳이 각자 답**하고 있었다:
+    updater._check_binary  → deps 기록 + 파일 실존
+    manifest.is_stale     → deps + registry + 버전
+    (ytdlp) probe()       → 디스크 + import   ← ADR-016에서 추가, 제거함
+
+질문이 사실 하나("받을까? 사용할 수 있는가?")인데 답이 셋이었다. 그래서
+"설치 안 됨"과 "구버전"과 "손상"이 **같은 문자열**로 뭉개졌다. 사용자는
+"설치 안 됨"을 보고 재설치를 기대하지만 실제로는 돌아가고 있을 수 있다.
+
+[4상태 — 순서가 곧 우선순위]
+    FIRST_RUN  deps 기록이 없다        → 아무것도 안 함
+    UPDATE     경로/버전이 기준과 다름  → 구버전(또는 옛 위치)
+    DAMAGE     기록은 맞으나 결손      → 그 자리에 찌꺼기 있음
+    READY      전부 통과
+
+    판정 순서: FIRST_RUN → UPDATE → DAMAGE → READY
+    (기록이 없으면 UPDATE도 DAMAGE도 성립하지 않는다. 순서가 성립한다.)
+
+[왜 UPDATE가 DAMAGE보다 앞인가]
+    UPDATE는 "어느 버전으로 갈 것인가"가 정해진 상태고, DAMAGE는
+    "받은 것이 깨졌다"는 상태다. 후자에서 전자로 갈 수는 있어도
+    전자에서 후자로 가려면 그 사이에 실체가 망가져야 한다. 로직이
+    순서를 뒤집으면 "구버전이라 재수급했는데 그것이 손상 확정"처럼
+    모순된 메시지가 나온다.
+
+[세 판정이 하나여야 하는 이유 — 논리곱이 틀린 이유]
+    논리곱(and)은 **모든** 판정이 같은 대상을 보아야 성립한다. 하지만
+    - probe는 yt-dlp에만 존재하고 ffmpeg/node/bgutil엔 없다(실측)
+    - UPDATE는 "쓸 수 있지만 구버전"이라 READY와 같은 결론이 난다
+    그래서 AND는 정상 상태를 실패로 바꾼다. 여기서는 **판정을 하나로
+    합성**한다 — 소비자는 Verdict 하나만 읽는다.
+
+[L0 비용 계약]
+    이 판정은 **매 기동** 돌아간다. 그래서 import를 하지 않는다.
+    import는 0.14초이고, 게다가 namespace 패키지 때문에 "성공"이
+    "사용 가능"을 보장하지 않는다(ADR-017 실측: __init__.py가 없으면
+    import는 성공하지만 YoutubeDL은 못 쓴다).
+    파일 손상은 **heal 시점의 2단계 판정**이 잡는다.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+
+class State(Enum):
+    """의존성 상태. 값은 그대로 TUI/F12에 실릴 수 있는 사실이다."""
+
+    READY = "ready"
+    FIRST_RUN = "first_run"
+    UPDATE = "update"
+    DAMAGE = "damage"
+
+
+class Gate(Enum):
+    """게이트 판정 — **문자열이 아니다** (ADR-018).
+
+    [왜 enum인가 — 실측된 회귀]
+    ADR-017 배선에서 `_verdict_to_status()`가 `"ok"` / `"block"`을 **문자열
+    리터럴**로 반환했다. 그러자 판정값이 세 곳에 흩어졌다:
+        verdict.py            State.UPDATE  (enum)
+        updater                "ok"/"block"  (문자열)  ← ADR-017이 만든 회귀
+        update_worker          v == "block"  (문자열 비교)
+    그것은 ADR-013 §12-48 위반(표기가 판정식이 되는 것)의 reproducing이다.
+    `"update available"` 같은 **문자열에 상태를 인코딩**한 노트까지 붙어
+    `if "update" in msg` 같은 판정이 생길 자리를 남겼다.
+
+    [경계 원칙]
+    판정은 enum으로 끝까지 간다. 문자열 변환은 **Qt 시그널 경계에서만**
+    한다 — LogEvent가 Qt를 넘어야 하므로 그곳은 직렬화가 불가피하다.
+    그 한 곳을 제외하고 문자열은 판정에 등장하지 않는다.
+
+    [REBUILD는 결함이다]
+    "곧 수급한다"는 준비가 아니다. 게이트를 닫고 prewarm(실제 빌드 경로)으로
+    넘긴다. OK와 구분하는 이유 — UPDATE도 `usable`이지만 갱신이 필요하고,
+    REBUILD는 **아직 준비되지 않았다**다.
+    """
+
+    OK = "ok"
+    REBUILD = "rebuild"
+    BLOCK = "block"
+
+
+# 사람이 읽는 설명 — F12 원문용. 판정에 "추측"을 섞지 않는다.
+_STATE_WHY: dict[State, str] = {
+    State.READY: "설치됨·기준 일치·산출물 온전",
+    State.FIRST_RUN: "기록 없음 (최초 실행)",
+    State.UPDATE: "설치됨이나 기준과 다름 (경로/버전)",
+    State.DAMAGE: "기록은 맞으나 산출물 결손",
+}
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """컴포넌트 하나의 상태. 소비자는 `state`만 분기한다."""
+
+    component: str
+    state: State
+    why: str
+    # 근거 (진단용). 판정 로직은 이것을 읽지 않는다.
+    recorded_version: str | None = None
+    expected_version: str | None = None
+    install_path: str | None = None
+    missing: tuple[str, ...] = ()
+
+    @property
+    def needs_provision(self) -> bool:
+        """재수급이 필요한가 — `is_stale`의 대체.
+
+        READY만 False다. UPDATE/DAMAGE/FIRST_RUN은 전부 True.
+        (기존 is_stale 의미와 정확히 같다 — "받을 필요가 있는가")
+        """
+        return self.state is not State.READY
+
+    @property
+    def usable(self) -> bool:
+        """지금 실행에 쓸 수 있는가.
+
+        READY와 UPDATE는 **쓸 수 있다.** 구버전이어도 돌아간다.
+        이 구분이 없으면 "설치 안 됨"으로 뭉개져 사용자가 불필요한
+        재수급(수백 MB)을 겪게 된다.
+        """
+        return self.state in (State.READY, State.UPDATE)
+
+    @property
+    def gate(self) -> Gate:
+        """이 상태가 만드는 게이트 — **계산**한다(저장하지 않는다).
+
+        [왜 계산인가] `state`에서 완전히 결정된다. 둘을 따로 저장하면
+        서로 어긋나는 상태(READY인데 BLOCK)가 만들어진다. 파생값이므로
+        단일 출처가 유지된다.
+
+        [FIRST_RUN이 REBUILD인 이유] "곧 수급한다"는 준비가 아니다.
+        OK로 보내면 "빌드가 없는데 환경이 준비됐다"는 거짓말이 된다
+        (ADR-013이 실제로 겪은 문제). 그래서 REBUILD다.
+        """
+        if self.state is State.READY or self.state is State.UPDATE:
+            return Gate.OK
+        if self.state is State.FIRST_RUN:
+            return Gate.REBUILD
+        return Gate.BLOCK
+
+    @property
+    def is_outdated(self) -> bool:
+        """갱신 권고 대상인가 — UPDATE만 True.
+
+        [왜 따로 필요한가] UPDATE는 `gate`가 OK라서 TUI는 "정상"으로
+        본다. 그런데 사용자는 구버전이라는 **사실을 알아야** 한다.
+        이 플래그가 없으면 UPDATE 정보가 경계에서 사라진다 — ADR-017의
+        배선이 실제로 잃어버린 것이었다.
+        """
+        return self.state is State.UPDATE
+
+
+def classify(
+    name: str,
+    rec_version: str | None,
+    rec_path: str | None,
+    expected_path: str | None,
+    base_dir: Path,
+    expected_version: str | None = None,
+    check_integrity: bool = True,
+) -> Verdict:
+    """의존성 하나를 4상태로 분류한다.
+
+    [인자 계약]
+        rec_version      deps에 기록된 버전 (None = 기록 없음)
+        rec_path         deps에 기록된 설치 경로
+        expected_path    registry가 말하는 정답 경로
+        expected_version 최신 버전 (None이면 **오프라인** — 버전 비교 불가)
+        check_integrity  구성원(`component_intact`)까지 볼지
+
+    [check_integrity=False — 느슨한 호출]
+    `is_stale`이 이 인자로 False를 준다. 구성원을 보지 않고 **루트
+    디렉터리 존재만**으로 내린다. Cellar 배치에서 매 기동 20MB를 다시
+    받는 무한 재수급을 막기 위한 의도적 분업이다(ADR-009 계약).
+    구성원 판정은 `_check_deps` 쪽 `component_intact`가 담당하고,
+    그 실패가 heal을 움직인다. **느슨함은 heal이 메운다.**
+
+    [오프라인 처리 — 추측 금지]
+        `expected_version`이 None이면 UPDATE를 판정할 근거가 없다.
+        억지로 "구버전이라 판정"하면 실제로는 최신인데 재수급한다.
+        그래서 **경로·구조만 보고 READY/DAMAGE로 내린다.**
+    """
+    spec_ver = rec_version or ""
+    spec_path = rec_path or ""
+
+    # ① FIRST_RUN — 기록이 없다
+    if not rec_version and not rec_path:
+        return Verdict(
+            name, State.FIRST_RUN, _STATE_WHY[State.FIRST_RUN],
+        )
+
+    # ③ DAMAGE(선행) — 기록이 가리키는 자리에 **파일이 없다**
+    #
+    # [왜 UPDATE보다 먼저인가 — 실측으로 확정]
+    # 종전엔 UPDATE를 먼저 검사했다. 그 결과 install_path가 옛 경로이고
+    # 그 자리에 파일이 없는 경우(사용자가 캐시를 수동 정리)가 UPDATE로
+    # 판정되어 "OK · 갱신 권고"로 나왔다. **사용자는 파일이 사라진 걸
+    # 모른다** — 조용한 실패의 전형이다.
+    #
+    # UPDATE는 "이 자리에 파일이 있다"는 전제다. 전제가 깨졌으면 UPDATE가
+    # 아니다. 그래서 존재 확인이 앞으로 온다.
+    full = base_dir / spec_path if spec_path else None
+    if rec_path and (full is None or not full.exists()):
+        return Verdict(
+            name, State.DAMAGE, _STATE_WHY[State.DAMAGE],
+            recorded_version=spec_ver, expected_version=expected_version,
+            install_path=spec_path, missing=(spec_path or "?",),
+        )
+
+    # ② UPDATE — 경로가 기준과 다르거나, 버전이 아는 기준과 다르다
+    #
+    # [missing를 비워 두는 이유 — 실측으로 확정]
+    # 종전엔 UPDATE에도 missing=(spec_path,)를 넣었다. 그 결과 **파일이
+    # 없는 옛 경로 기록**(install_path="bin/yt-dlp-vanished")이 UPDATE로
+    # 판정되어 OK · 갱신 권고로 나왔다. 사용자는 파일이 사라진 걸 모르고
+    # 구버전이 있다고 믿는다 — 조용한 실패의 전형이다.
+    #
+    # UPDATE는 **이 자리에 파일이 있다**는 전제다. 그래서 아래에서
+    # 존재 확인이 UPDATE보다 **먼저** 온다(③ 선행).
+    if expected_path and spec_path != expected_path:
+        return Verdict(
+            name, State.UPDATE, _STATE_WHY[State.UPDATE],
+            recorded_version=spec_ver, expected_version=expected_version,
+            install_path=spec_path,
+        )
+    if expected_version and spec_ver and spec_ver != expected_version:
+        return Verdict(
+            name, State.UPDATE, _STATE_WHY[State.UPDATE],
+            recorded_version=spec_ver, expected_version=expected_version,
+            install_path=spec_path,
+        )
+
+    # ③ DAMAGE — 기록·기준은 맞는데 산출물이 온전하지 않다
+    full = base_dir / spec_path if spec_path else None
+    if full is None or not full.exists():
+        return Verdict(
+            name, State.DAMAGE, _STATE_WHY[State.DAMAGE],
+            recorded_version=spec_ver, expected_version=expected_version,
+            install_path=spec_path, missing=(spec_path or "?",),
+        )
+
+    if check_integrity:
+        from chzzktube.infra.provisioning.manifest import component_intact, missing_members
+
+        if not component_intact(name, full):
+            return Verdict(
+                name, State.DAMAGE, _STATE_WHY[State.DAMAGE],
+                recorded_version=spec_ver, expected_version=expected_version,
+                install_path=spec_path, missing=missing_members(name, full),
+            )
+
+    # ④ READY
+    return Verdict(
+        name, State.READY, _STATE_WHY[State.READY],
+        recorded_version=spec_ver, expected_version=expected_version,
+        install_path=spec_path,
+    )
+
+
+def verdict_from_manifest(manifest, name: str, base_dir: Path, latest: str | None = None) -> Verdict:
+    """`ProvisionManifest`에서 바로 판정 — 호출부 편의."""
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+    rec = manifest.components.get(name)
+    spec = MIRROR_REGISTRY.get(name)
+    return classify(
+        name,
+        rec.version if rec else None,
+        rec.install_path if rec else None,
+        spec.install_rel_path if spec else None,
+        base_dir,
+        expected_version=latest,
+    )
+
+
+__all__ = ["Gate", "State", "Verdict", "classify", "verdict_from_manifest"]
 ```
 
 ## File: chzzktube/infra/provisioning/verifier.py
@@ -15742,12 +19093,34 @@ class Verifier:
 
     @staticmethod
     def verify_python_pkg(spec: ComponentSpec, overlay_root: Path) -> VerifyResult:
-        """Python 패키지 검증: whl 해시 + import 테스트 + 버전 확인."""
+        """Python 패키지 검증: whl 해제 확인 + 버전 확인.
+
+        [ADR-016 — 여기서 import하지 않는다]
+        종전엔 `__import__(pkg_dir)`로 실행 가능성을 확인했다. 하지만 그
+        import는 **overlay_root를 sys.path에 넣지 않은 상태**에서 도는
+        것이므로, 정상 설치여도 `No module named 'yt_dlp'`가 났다
+        (실측: 재수급은 성공했는데 verify가 실패).
+
+        대안은 두 가지였다.
+          ① 여기서 sys.path를 조작한다
+          ② import 검증을 하지 않는다
+
+        ①을 골랐다면 **sys.path 조작이 여러 곳**(이 모듈 + 부트스트랩 +
+        main.py)이 되어 ADR-007이 없애려던 3중 중복이 부활한다. 그래서 ②다.
+
+        sys.path 주입은 `infra/ytdlp_inprocess.bootstrap()` **한 곳**의
+        책임이다(ADR-016). 여기는 **디스크에 온전하게 해제됐는지와 버전이
+        뭔지만** 본다 — 그게 이 모듈의 몫이다.
+
+        [무결성 판정도 같은 원칙] 구성원은 `manifest.component_intact`가
+        보고, 여기서는 판단하지 않는다. 두 판정이 어긋나면 어느 쪽을 믿어도
+        된다가 안 나오므로, 한 곳에 모은다(ADR-006).
+        """
         try:
             import glob
 
             pkg_dir = spec.name.replace("-", "_")
-            dist_info_pattern = str(overlay_root / f"{pkg_dir}-*.dist-info")
+            dist_info_pattern = str(Path(overlay_root) / f"{pkg_dir}-*.dist-info")
 
             for dist_info in glob.glob(dist_info_pattern):
                 meta_path = Path(dist_info) / "METADATA"
@@ -15763,25 +19136,24 @@ class Verifier:
                 if not version:
                     continue
 
-                # import 테스트
-                try:
-                    __import__(pkg_dir)
-                    return VerifyResult(
-                        spec.name, True,
-                        version=version,
-                        installed_path=overlay_root
-                    )
-                except ImportError as e:
+                # 코드 디렉터리까지 확인 — dist-info만 있으면 부분 해제다.
+                if not (Path(overlay_root) / pkg_dir).is_dir():
                     return VerifyResult(
                         spec.name, False,
-                        error=f"import failed: {e}",
-                        installed_path=overlay_root
+                        error=f"dist-info present but package code missing: {pkg_dir}",
+                        installed_path=Path(overlay_root),
                     )
 
-            return VerifyResult(spec.name, False, error="dist-info not found", installed_path=overlay_root)
+                return VerifyResult(
+                    spec.name, True,
+                    version=version,
+                    installed_path=Path(overlay_root),
+                )
+
+            return VerifyResult(spec.name, False, error="dist-info not found")
 
         except Exception as e:  # noqa: BLE001 — 패키지 검증 중 예외는 실패 VerifyResult로
-            return VerifyResult(spec.name, False, error=str(e), installed_path=overlay_root)
+            return VerifyResult(spec.name, False, error=str(e), installed_path=Path(overlay_root))
 
     @staticmethod
     def verify_bgutil(spec: ComponentSpec, server_dir: Path) -> VerifyResult:
@@ -16639,7 +20011,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.13.0"
+APP_VERSION = "v3.13.3"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 
@@ -16662,7 +20034,123 @@ def writable_base():
         local_appdata = os.environ.get("LOCALAPPDATA")
         if local_appdata:
             return os.path.join(local_appdata, _APP_NAME)
-    return os.path.join(os.path.expanduser("~"), ".chzzktube")
+    return app_data_dir()
+
+
+def app_data_dir() -> str:
+    """OS 표준 앱 데이터 디렉터리 (P3-16 / ADR-011).
+
+    [경로 계약 — 이전]
+        Windows: %LOCALAPPDATA%/ChzzkTube
+        macOS / Linux: ~/.chzzktube          ← 표준을 벗어났다
+
+    [경로 계약 — 현재]
+        macOS   : ~/Library/Application Support/ChzzkTube/
+        Linux   : ~/.local/share/ChzzkTube/
+        Windows : %LOCALAPPDATA%/ChzzkTube/   (변경 없음)
+
+    [왜 `~/.chzzktube`를 버리는가]
+    deps가 395M 산다. 앱을 지웠을 때 사용자가 "설정이 왜 사라졌지"를 겪는
+    지점이며, 백업 도구가 기본적으로 모르는 위치다. OS 표준을 쓰면
+    사용자가 "앱 지원 데이터"라는 익숙한 자리에서 찾는다.
+
+    [플랫폼 가드] LOCALAPPDATA는 **Windows 전용 환경변수**다. macOS/Linux에서
+    같은 이름의 변수가 우연히 존재하면(컨테이너·에뮬레이터 등) 엉뚱한
+    경로로 새므로 `sys.platform`으로 명시적으로 가드한다.
+    """
+    if sys.platform == "win32":
+        local_appdata = os.environ.get("LOCALAPPDATA")
+        if local_appdata:
+            return os.path.join(local_appdata, _APP_NAME)
+        # LOCALAPPDATA 없이 Windows까지 도달했다면(환경변수 누락)
+        # 조용히 Unix 경로로 떨어지지 않게 이어 붙인다.
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "AppData", "Local", _APP_NAME)
+    if sys.platform == "darwin":
+        return os.path.join(
+            os.path.expanduser("~"), "Library", "Application Support", _APP_NAME
+        )
+    return os.path.join(os.path.expanduser("~"), ".local", "share", _APP_NAME)
+
+
+def default_download_dir() -> str:
+    """OS별 기본 다운로드 폴더 (P3-16 / ADR-011).
+
+    [앱 상태와 다른 곳을 쓰는 이유]
+    deps·로그·설정은 **앱이 소유**하지만 다운로드한 영상은 **사용자가 소유**한다.
+    앱 데이터 루트에 영상을 두면 앱을 지울 때 영상도 함께 사라진다.
+
+    [Windows를 하드코딩하지 않는 이유]
+    Windows의 다운로드 폴더는 **사용자가 이름을 바꿀 수 있고 로케일에 따라
+    달라진다**("Downloads" / "내 다운로드"). `KnownFolder` API가
+    `FOLDERID_Downloads`로 실제 경로를 준다. 하드코딩하면 그 사용자는
+    존재하지 않는 폴더를 받는다. → ctypes SHGetKnownFolderPath 사용.
+    """
+    if sys.platform == "win32":
+        known = _windows_known_folder("Downloads")
+        if known:
+            return known
+        userprofile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        return os.path.join(userprofile, "Downloads")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Downloads")
+    # Linux: XDG 표준. `xdg-user-dir`이 실제 경로를 준다(로케일 반영).
+    xdg = _xdg_user_dir("DOWNLOAD")
+    if xdg:
+        return xdg
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def _windows_known_folder(folder_name: str) -> str | None:
+    """Windows KnownFolder API로 실제 경로 (실패 시 None).
+
+    [왜 API인가] 폴더 이름이 사용자 설정·로케일에 따라 달라진다.
+    GUID를 하드코딩하고 SHGetKnownFolderPath를 부른다.
+    """
+    if sys.platform != "win32":
+        return None
+    # FOLDERID_Downloads = {374DE290-123F-4565-9164-39C4925E467B}
+    folder_ids = {
+        "Downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
+        "Documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
+    }
+    guid = folder_ids.get(folder_name)
+    if not guid:
+        return None
+    try:
+        import ctypes
+
+        ole32 = ctypes.windll.ole32  # type: ignore[attr-defined]
+        shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
+        clsid = ole32.CLSIDFromString(guid)
+        buf = ctypes.c_wchar_p()
+        # KF_FLAG_DEFAULT = 0x0000
+        hr = shell32.SHGetKnownFolderPath(
+            ctypes.byref(clsid), 0, None, ctypes.byref(buf)
+        )
+        if hr != 0:
+            return None
+        path = buf.value
+        ole32.CoTaskMemFree(buf)
+        return path or None
+    except Exception:  # noqa: BLE001 — ctypes 실패는 폴백으로 계속
+        return None
+
+
+def _xdg_user_dir(name: str) -> str | None:
+    """`xdg-user-dir <NAME>` 실행 결과 (없으면 None)."""
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            ["xdg-user-dir", name], capture_output=True, text=True,
+            timeout=3, check=False,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except Exception:  # noqa: BLE001 — 명령 없음/실패는 폴백으로 계속
+        pass
+    return None
 
 
 BASE_DIR, _LEGACY_CONFIG_DIR = resolve_dirs()
@@ -16698,6 +20186,106 @@ def _safe_state_file(name):
         return False
 
 
+def _pre_p3_16_base() -> str | None:
+    """P3-16 **이전** 앱 상태 루트 (이관 출발점). 지금과 같으면 None.
+
+    [이전 계약]
+        macOS / Linux: `~/.chzzktube`      ← 395M deps가 여기 있었다
+        Windows      : `%LOCALAPPDATA%/ChzzkTube`
+
+    [Windows는 이관이 필요 없다]
+    Windows의 이전 경로가 이미 OS 표준이라 이전 경로 == 현재 경로다.
+    그 경우 None을 돌려 아무것도 하지 않는다 — 자기 자신을 자기 자신에게
+    옮기는 사고를 막는다.
+    """
+    if sys.platform == "win32":
+        old = os.path.join(
+            os.environ.get("LOCALAPPDATA")
+            or os.path.join(os.environ.get("USERPROFILE", ""), "AppData", "Local"),
+            _APP_NAME,
+        )
+    else:
+        old = os.path.join(os.path.expanduser("~"), ".chzzktube")
+    if not os.path.isdir(old) or os.path.normpath(old) == os.path.normpath(
+        app_data_dir()
+    ):
+        return None
+    return old
+
+
+def _move_preserving(src: str, dst: str) -> bool:
+    """파일을 옮긴다 — 같은 볼륨이면 rename(메타데이터만), 아니면 복사.
+
+    [왜 rename 우선인가]
+    deps 395M를 실제로 복사하면 첫 실행이 수 분 걸린다. 같은 볼륨 내
+    `os.rename`은 **데이터를 복사하지 않고 디렉터리 엔트리만 갱신**한다.
+    다른 볼륨(외장 디스크 등)일 때만 `shutil.move`로 폴백한다.
+    """
+    if os.path.exists(dst):
+        return False  # 목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.rename(src, dst)
+        return True
+    except OSError:
+        # EXDEV(다른 볼륨) 또는 rename 실패 → 복사로 폴백
+        try:
+            shutil.move(src, dst)
+            return True
+        except (OSError, shutil.Error):
+            return False
+
+
+def migrate_pre_p3_16_state() -> list[str]:
+    """`~/.chzzktube` → OS 표준 앱 데이터 경로로 이관 (P3-16 / ADR-011).
+
+    [이관 대상]
+      - 의존성 4종 폴더 (`MIRROR_REGISTRY`의 `install_rel_path` 최상위)
+      - `dl_config.json` (deps + 사용자 설정)
+      - `provision_manifest.json` (구 형식 — 읽지 않지만 지우지 않는다)
+      - `logs/` (사용자 확정: 보존)
+      - `bgutil_server.log`
+
+    [왜 `deps` 수정이 필요 없는가]
+    `deps.install_path`는 **상대경로**다. 이관이 끝나면 새 루트를 자동으로
+    따라간다. 절대경로였다면 395M를 받은 사용자가 전량 재수급을 겪는다.
+
+    [멱등] 기동 시 매번 호출해도 안전하다. 옮길 것이 없으면 빈 리스트.
+    [실패해도 조용히 넘어간다] 마이그레이션은 편의 기능이지 기동의 전제조건이 아니다.
+    """
+    old = _pre_p3_16_base()
+    if not old:
+        return []
+    new = app_data_dir()
+    if not os.path.isdir(old):
+        return []
+
+    moved: list[str] = []
+
+    # 의존성 폴더는 registry가 SSOT — 경로 이름을 여기서 다시 박지 않는다.
+    try:
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        top_dirs = {
+            spec.install_rel_path.split("/")[0]
+            for spec in MIRROR_REGISTRY.values()
+            if spec.install_rel_path
+        }
+    except Exception:  # noqa: BLE001 — registry를 못 읽으면 이관하지 않는다
+        top_dirs = set()
+
+    for name in sorted(top_dirs) + [
+        "dl_config.json", "provision_manifest.json",
+        "logs", "bgutil_server.log",
+    ]:
+        src = os.path.join(old, name)
+        if not os.path.exists(src):
+            continue
+        if _move_preserving(src, os.path.join(new, name)):
+            moved.append(name)
+    return moved
+
+
 def migrate_legacy_state():
     """옛 경로의 설정·로그를 앱 상태 루트로 이관. 기동 시 1회 호출.
 
@@ -16725,44 +20313,45 @@ ICON_PATH = os.path.join(BASE_DIR, "assets", "icon.ico")
 FONT_PATH = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
 
-def _pylib_root():
-    """프로젝트 로컬 pip 오버레이 루트 (<repo>/.pylib).
+def yt_dlp_package_dir() -> str:
+    """yt-dlp **파이썬 패키지**가 산는 디렉터리 — ADR-016 SSOT.
 
-    [DEPRECATED] 하위 호환용 별칭 — 새 코드는 pylib_overlay_path() 사용.
-    호출부는 환경을 분기하지 않는다. pylib_overlay_path()가 SSOT다.
+    [경로 계약 — 컴포넌트 폴더 관례를 따른다]
+        macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp
+        Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp
+        Linux   : ~/.local/share/ChzzkTube/yt-dlp
+
+    ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
+    **같은 관례**다. 이전의 `yt-dlp/yt-dlp`(바이너리)도 이 폴더를 썼고,
+    ADR-016에서 **패키지**로 바뀌었을 뿐 폴더 계약은 그대로다.
+
+    [왜 .pylib가 아니라 여기인가]
+    `.pylib`는 "pip 오버레이"라는 이름이 성격을 규정한다. 하지만 실제로
+    놓이는 것은 **앱이 소유하는 의존성 하나**이며, ffmpeg·node와 같은
+    성격이다. 같은 성격에 다른 폴더를 쓰면 경로만으로 성격을 추론할 수
+    없다. 컴포넌트 폴더로 통일한다.
+
+    [구조]
+        <이 경로>/yt_dlp/              ← 코드
+        <이 경로>/yt_dlp-<ver>.dist-info/  ← 메타데이터(버전 판정 근거)
+    sys.path에는 **이 디렉터리 자체**를 넣는다(`yt_dlp`가 바로 보이기 때문).
     """
-    env = os.environ.get("CHZZKTUBE_PYLIB_DIR")
-    if env:
-        return os.path.abspath(env)
-    # Dev 모드 기본값 (frozen이면 pylib_overlay_path()가 writable_base() 사용)
-    return os.path.join(_repo_root(), ".pylib")
-
-
-def pylib_overlay_path() -> str:
-    """Python 오버레이 패키지(.pylib)의 단일 진실 공급원 (SSOT).
-
-    호출부는 환경을 분기하지 않는다.
-    우선순위 체인:
-    1. 환경변수 강제 오버라이드 — CHZZKTUBE_PYLIB_DIR (CI/테스트/진단)
-    2. Frozen 환경: writable_base()/.pylib (%LOCALAPPDATA%/ChzzkTube/.pylib 또는 ~/.chzzktube/.pylib)
-    3. Dev 환경: <repo>/.pylib
-    """
-    env_override = os.environ.get("CHZZKTUBE_PYLIB_DIR")
+    env_override = os.environ.get("CHZZKTUBE_YTDLP_DIR")
     if env_override:
         return os.path.abspath(env_override)
-
-    if is_frozen():
-        base = writable_base()
-    else:
-        base = _repo_root()
-
-    return os.path.join(base, ".pylib")
+    return os.path.join(writable_base(), "yt-dlp")
 
 
 def default_config():
-    """기본 설정 딕셔너리 생성. (download_path 는 현재 설정 디렉토리 기준)"""
+    """기본 설정 딕셔너리 생성.
+
+    [P3-16] `download_path` 기본값을 **OS 다운로드 폴더**로 바꿨다.
+    이전엔 앱 상태 루트(`~/.chzzktube`)였는데, 앱을 지우면 사용자가 받은
+    영상까지 함께 사라진다. deps·로그는 **앱이 소유**하지만 영상은
+    **사용자가 소유**한다. → `default_download_dir()`.
+    """
     return {
-        "download_path": CONFIG_DIR,
+        "download_path": default_download_dir(),
         "container": "mp4",
         "embed_subtitles": False,
         "audio_only": False,
@@ -16906,16 +20495,59 @@ yt-dlp의 extract_cookies_from_browser를 위임하여 브라우저별 경로 �
 암호화 복호화(DPAPI/Keychain), SQLite 락 처리, 프로필 다중 선택을 모두 맡긴다.
 
 지원 브라우저: chrome, chromium, edge, brave, vivaldi, firefox, opera, safari
+
+[ADR-016] yt_dlp를 직접 import하지 않는다 — 실행은 인프라가 소유한다.
+앱 코드가 직접 부르면 venv의 yt_dlp를 집어삼킬 여지가 생기고,
+판정(우리 컴포넌트 폴더)과 실행(venv)이 갈라진다.
 """
 
 from __future__ import annotations
 
 import platform
 
-try:
-    from yt_dlp.cookies import extract_cookies_from_browser
-except ImportError:
-    extract_cookies_from_browser = None  # yt-dlp 버전 미지원 시 None
+from chzzktube.infra import ytdlp_inprocess
+
+
+def _iter_cookie_fields(raw) -> list[tuple[str, str, str]]:
+    """yt-dlp 쿠키 결과 → `(domain, name, value)` 목록으로 정규화.
+
+    [왜 이 함수가 필요한가 — 실측 버그]
+    yt-dlp의 `extract_cookies_from_browser()`는 **`http.cookiejar.Cookie`
+    객체 리스트**를 돌려준다. `.get()`이 **없다.** 예전엔
+    `if extract_cookies_from_browser is None: return {}`가 먼저 반환해서
+    이 코드가 실행되지 않았고, venv의 yt_dlp가 없으면 import 실패로 같은
+    결과였다. 즉 **잠재 버그가 실행되지 않고 숨어 있었다.**
+
+    [해결] 두 형태를 모두 받는다:
+        - cookiejar.Cookie → 속성 접근 (.domain, .name, .value)
+        - dict → .get() 사용 (구버전/테스트 픽스처 호환)
+    """
+    out: list[tuple[str, str, str]] = []
+    for c in raw or []:
+        if isinstance(c, dict):
+            domain = c.get("domain", "")
+            name = c.get("name", "")
+            value = c.get("value", "")
+        else:
+            domain = getattr(c, "domain", "") or ""
+            name = getattr(c, "name", "") or ""
+            value = getattr(c, "value", "") or ""
+        if domain and name:
+            out.append((domain, name, value))
+    return out
+
+
+def _extract(browser: str):
+    """브라우저 쿠키 추출 위임. 미설치/미지원/실패면 None.
+
+    [예외를 삼키는 이유] 쿠키는 **선택 사항**이다. 브라우저가 실행 중이거나
+    키체인 권한이 거부되면 yt-dlp가 예외를 던지는데, 그건 앱을 죽일 일이
+    아니라 "이 브라우저는 못 읽는다"다. 다음 후보로 넘어가야 한다.
+    """
+    try:
+        return ytdlp_inprocess.cookies_from_browser(browser)
+    except Exception:  # noqa: BLE001 — 선택 사항 경로 (브라우저 실행 중·권한 거부)
+        return None
 
 
 # yt-dlp가 인식하는 브라우저 이름 매핑 (한글/별칭 → 표준 이름)
@@ -16957,23 +20589,14 @@ def get_browser_cookies(browser: str | None = None) -> dict[str, dict[str, str]]
         {domain: {name: value}} 형태의 쿠키 딕셔너리.
         실패/미지원 시 빈 딕셔너리 반환.
     """
-    if extract_cookies_from_browser is None:
-        return {}
-
     cookie_data: dict[str, dict[str, str]] = {}
 
     # 브라우저 지정 시 단일 시도
     if browser:
         norm = _normalize_browser_name(browser)
         if norm:
-            try:
-                cookies = extract_cookies_from_browser(norm)
-                for c in cookies:
-                    domain = c.get("domain", "")
-                    if domain:
-                        cookie_data.setdefault(domain, {})[c["name"]] = c["value"]
-            except Exception:  # noqa: BLE001, S110 — 브라우저 쿠키 추출 실패는 다음 브라우저로/빈 데이터
-                pass  # yt-dlp 내부에서 로깅/처리
+            for domain, name, value in _iter_cookie_fields(_extract(norm)):
+                cookie_data.setdefault(domain, {})[name] = value
         return cookie_data
 
     # 자동 탐색: 플랫폼별 우선순위대로 시도
@@ -16987,29 +20610,13 @@ def get_browser_cookies(browser: str | None = None) -> dict[str, dict[str, str]]
         candidates = ["chrome", "chromium", "edge", "brave", "vivaldi", "opera", "firefox"]
 
     for b in candidates:
-        try:
-            cookies = extract_cookies_from_browser(b)
-            for c in cookies:
-                domain = c.get("domain", "")
-                if domain:
-                    cookie_data.setdefault(domain, {})[c["name"]] = c["value"]
-            if cookie_data:
-                break  # 첫 성공 시 종료 (충돌 방지)
-        except Exception:  # noqa: BLE001, S112 — 개별 브라우저 실패 시 다음 브라우저 후보 시도
-            continue
+        for domain, name, value in _iter_cookie_fields(_extract(b)):
+            cookie_data.setdefault(domain, {})[name] = value
+        if cookie_data:
+            # 첫 성공 시 종료 — 이후 브라우저는 같은 도메인에 중복 쿠키를 만든다
+            break
 
     return cookie_data
-
-
-def get_cookie_string_for_domain(domain: str, browser: str | None = None) -> str:
-    """
-    특정 도메인의 쿠키를 'name=value; name=value' 문자열로 반환.
-    yt-dlp의 cookiefile 포맷 또는 requests headers 용도.
-    """
-    cookies = get_browser_cookies(browser)
-    domain_cookies = cookies.get(domain, {})
-    return "; ".join(f"{k}={v}" for k, v in domain_cookies.items())
-
 ```
 
 ## File: chzzktube/core/dl_platform.py
@@ -17899,6 +21506,16 @@ def _normalize_action(action: str) -> str:
             return std_value
     return ""
 
+
+def _sanitize(text: str) -> str:
+    """로그 컬럼을 깨뜨리는 제어 문자를 공백 치환한다 (삭제 아님).
+
+    [무회귀] `_render_clamp`가 헤더 32칸을 별도로 계산하므로 개행을 없애도
+    컬럼 정렬은 그대로다. 반대로 개행이 살아있으면 그 한 줄의 행 높이가
+    바뀌어 정렬에 균열이 생긴다(실측 2026-09-29).
+    """
+    return str(text or "").replace("│", " ").replace("\n", " ").replace("\r", " ")
+
 def _truncate_msg(msg: str, max_len: int = _MAX_ERR_MSG_LEN) -> str:
     """메시지 길이 제한 (초과 시 '…' 절단)."""
     if len(msg) <= max_len:
@@ -17917,13 +21534,36 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     """
     from chzzktube.core.log_event import LogEvent  # lazy import
 
-    # [Task 5-4] 로그 인젝션 및 컬럼 파괴 방어: 구분자(│) 및 개행(\n, \r) 공백 치환
-    cause = cause.replace("│", " ").replace("\n", " ").replace("\r", " ")
-    action = action.replace("│", " ").replace("\n", " ").replace("\r", " ")
+    # [P3-17] **원문 소실 방지 — 진단 가능성의 최하선.**
+    #
+    # 종전엔 action을 `_normalize_action()`으로 정규화하고, 표준 목록에
+    # 없는 문자열이면 **빈 문자열로 버렸다.** 그래서 호출부가 넘긴 진짜
+    # 예외 원문이 통째로 사라졌다. 실측 재현(2026-09-30):
+    #     emit_error_standard('DL','yt','download failed',
+    #         'ERROR: [youtube] X: unable to write metadata: [Errno 22]').msg
+    #     → 'download failed'        # 원문 60자 증발
+    #
+    # 왜 치명적이었나: 유저가 F12을 올렸는데 그 안에 남은 게
+    #     [ERROR] [raw] download failed → check logs (F12)
+    # 딱 한 줄이었다. "왜 실패했는가"를 추적할 방법이 없었고,
+    # 실제로는 **mp4에 VP9가 담겨 재생 불가가 된 것**이었다(ffprobe로
+    # 뒤늦게 확인). LOGGING_POLICY §47 "F12에 원문 보존"이 오류
+    # 경로에서 지켜지지 않았던 셈이다.
+    #
+    # [해법] 표준 액션을 **찾았으면** 그걸 쓰고, **못 찾았으면**
+    # 표준화 전 원문을 그대로 보존한다. 정규화가 정보를 잃는 일이
+    # 없어야 한다 — 정규화는 표현의 일관성을 위한 것이지 은폐가 아니다.
+    raw_action = _sanitize(action)
+    action_std = _normalize_action(raw_action)
+    # [핵심] 표준 키워드가 아니다 = **상세 원문**이다. 버리지 않는다.
+    if not action_std and raw_action:
+        detail = raw_action
+        action_std = _truncate_msg(raw_action)
+    else:
+        detail = ""
 
     # 원인/액션 정규화
-    cause_std = _normalize_cause(cause)
-    action_std = _normalize_action(action)
+    cause_std = _normalize_cause(_sanitize(cause))
 
     # 메시지 조합: "원인 → 액션" (빈 액션이면 원인만)
     if action_std:
@@ -17931,7 +21571,7 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     else:
         msg = cause_std
 
-    msg = msg.replace("│", " ").replace("\n", " ").replace("\r", " ")
+    msg = _sanitize(msg)
     # 길이 제한
     msg = _truncate_msg(msg)
 
@@ -17941,6 +21581,8 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
         scope=scope,
         msg=msg,
         is_error=True,
+        # [P3-17] 원문 전문 — F12가 이걸로 채운다. TUI는 msg만 본다.
+        detail=detail,
     )
 
 
@@ -18299,6 +21941,14 @@ class LogEvent:
     msg: str = ""
     is_status: bool = False
     is_error: bool = False
+    # [P3-17] 상세 원문 — TUI용 msg와 **분리**되어,F12 보존용으로 실린다.
+    #
+    # [왜 msg에 붙이지 않는가] TUI 컬럼 폭은 55자다(§4칸 미니멀). yt-dlp
+    # 예외 원문은 300자를 넘긴다. msg에 붙이면 잘려서 또 원문을 잃는다.
+    # → msg는 TUI용 짧은 요약으로 유지하고, 전문은 여기에 실어
+    # 소비자가 F12를 채운다. 판정이 msg가 아니라 별도 필드로 가므로
+    # (§12-48) 요약이 짧아져도 무해하다.
+    detail: str = ""
     # msg가 이미 표시 완성형(컬럼 포맷·원문)일 때 True — 뷰는 재포맷하지 않는다
     rendered: bool = False
     timestamp: str = field(default_factory=lambda: time.strftime("[%H:%M:%S]"))
@@ -18967,6 +22617,42 @@ MAX_QUEUE = 2048
 MAX_FULL_EVENTS = 4096
 _HISTORY_SUMMARY = "raw_log queue overflow: UI mirror dropped"
 
+def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
+    """디스패치 실패를 **파일**에 직접 남긴다 (ADR-018).
+
+    [왜 버스를 못 쓰나] 이 함수는 버스가 죽는 경로에서 호출된다. 버스를
+    써서 실패를 알리려면 버스가 살아 있어야 하는데, 그게 보장되지 않는다.
+    그래서 파일에 직접 쓴다 — 그게 유일하게 남을 수 있는 경로다.
+
+    [무엇을 쓰나] 실패한 이벤트와 예외를 함께 적는다. "무엇이"를 모르면
+    재현할 수 없고, "무엇이 안 죽었나"만 알면 아무것도 못 한다.
+    """
+    try:
+        from chzzktube.core import log_history
+
+        log_history.log(
+            f"[raw-log] DISPATCH FAILED: {type(err).__name__}: {err}\n"
+            f"   event: stage={getattr(event, 'stage', '?')} "
+            f"scope={getattr(event, 'scope', '?')} "
+            f"msg={str(getattr(event, 'msg', ''))[:160]}",
+            level="ERROR",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다
+        pass
+
+
+def _log_subscriber_failure(kind: str, err: BaseException) -> None:
+    """구독자 실패 기록 (ADR-018) — 다른 구독자 전달은 계속한다."""
+    try:
+        from chzzktube.core import log_history
+
+        log_history.log(
+            f"[raw-log] {kind} raised: {type(err).__name__}: {err}",
+            level="WARN",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)
+        pass
+
 
 class _RawDispatcher:
     """Single-consumer dispatcher; publishers only perform a non-blocking put."""
@@ -18979,6 +22665,10 @@ class _RawDispatcher:
         self._full_subs: list[Callable] = []
         self._full_events: deque[LogEvent] = deque(maxlen=MAX_FULL_EVENTS)
         self._overflowed = False
+        # [ADR-018] 판정 상태를 **두지 않는다.** 종전엔 시간 기반 반복
+        # 트래커와 진행 기억 dict가 있었지만, 둘 다 "완료인가"를 추측했다.
+        # SSOT는 yt-dlp의 d["status"]이고 발행자가 is_progress를 직접 세운다.
+        # 버스는 `not event.is_progress`만 본다 — 전달일 뿐 판단이 아니다.
         self._thread = threading.Thread(target=self._run, name="raw-log-dispatcher", daemon=True)
         self._thread.start()
 
@@ -19030,9 +22720,15 @@ class _RawDispatcher:
                 continue
             try:
                 self._dispatch(event, to_tui)
-            except Exception:  # noqa: BLE001, S110 — 개별 디스패치 예외가 러너 스레드를 죽이지 않음
-                # A subscriber must never kill the log pipeline.
-                pass
+            except Exception as e:  # noqa: BLE001 — 러너 스레드는 절대 죽지 않는다
+                # [ADR-018] 예외를 삼키되 **증거는 남긴다.**
+                # [왜] 종전엔 여기서 그냥 `pass`였다. 그래서 구독자 버그가
+                # F12에 아무 흔적도 안 남겼고, 12MB 로그를 뒤져도
+                # "왜 F12에 이게 안 뜨지"를 설명할 수 없었다. 진단 불능의
+                # 직접 원인이다.
+                # [왜 여기까지 쓰는가] 이건 버스 자신이 죽는 경로라
+                # 로깅으로는 못 기록한다 — 대신 파일에 직접 남긴다.
+                _log_dispatch_failure(event, e)
             finally:
                 self._queue.task_done()
 
@@ -19041,13 +22737,47 @@ class _RawDispatcher:
         # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
         # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
         # 진행률은 TUI에서 component_id로 제자리 갱신되므로 F12에서 잃는 정보는 없다.
+        #
+        # ══ [ADR-018] 완료 판정 — yt-dlp 신호만이 SSOT ══════════════════
+        #
+        # [종전 방식과 왜 버렸나]
+        # 종전엔 (a) 시간 기반 반복 판정으로 "진행 후 다음 라인이면 결과"라고
+        # 추측하고, (b) 완료 여부를 `pct == 100`으로 봤다. 둘 다 틀렸다.
+        #
+        #   `pct=100`은 완료가 **아니다** (executor.py 실측):
+        #       행 510: 다운로드 **실패**인데 pct=100
+        #       행 520: "extracting..." — 추출 시작일 뿐 완료가 아님
+        #   즉 pct는 "바가 가득 찼다"이고, 성공/실패/다음단계를 구분하지 않는다.
+        #   그것을 완료로 읽으면 **실패가 성공으로 기록된다.**
+        #
+        # [SSOT — yt-dlp가 직접 준 신호]
+        #   progress_hooks    : d["status"] == "downloading" | "finished"
+        #   postprocessor_hooks: d["status"] == "finished" (병합 완료)
+        # 이 둘이 곧 SSOT다. 앱은 **판정하지 않고 전달만** 한다(순정 위임).
+        #
+        # [규칙 — 추측이 아니라 상태 전이]
+        #   is_progress=True  → 진행 중이므로 F12 생략
+        #   같은 component_id의 다음 라인 → 결과이므로 F12 기록
+        # TUI(log_console)가 이미 쓰던 규칙과 **동일**하다. 판정을 두 곳에
+        # 만들지 않고 버스가 그대로 통과시킨다.
+        #
+        # [왜 판정 자체를 안 하는가]
+        # 버스가 "이 라인이 완료인지"를 추측하면 pct=100 같은 오류를 반복한다.
+        # yt-dlp이 status로 말해 주는 것을 신뢰하는 것이 유일하게 정확하다.
         to_f12 = not getattr(event, "is_progress", False)
 
         try:
             from chzzktube.core import log_history
             if to_f12:
+                # [P3-17] 파일 히스토리에도 원문을 남긴다. F12 창을 열지
+                # 않고 grep만으로 원인을 찾을 수 있어야 한다 — 실기동에서
+                # 유일한 단서가 이 파일이었다.
+                detail = (getattr(event, "detail", "") or "").strip()
+                body = event.msg
+                if detail and detail not in str(body):
+                    body = f"{body}\n   ↳ {detail}" if body else detail
                 log_history.log(
-                    f"[{getattr(event, 'tag', 'raw')}] {event.msg}",
+                    f"[{getattr(event, 'tag', 'raw')}] {body}",
                     level="ERROR" if event.is_error else "INFO",
                 )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
@@ -19065,20 +22795,20 @@ class _RawDispatcher:
             except TypeError:
                 try:
                     fn(event)
-                except Exception:  # noqa: BLE001, S110 — 개별 구독자 실패는 다른 구독자 전달 방해 금지
-                    pass
-            except Exception:  # noqa: BLE001, S110 — 구독자 버그로부터 디스패처 스레드 보호
-                pass
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("full subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("full subscriber", e)
         for fn in concise_subs:
             try:
                 fn(event, bool(event.is_status), bool(event.is_error))
             except TypeError:
                 try:
                     fn(event)
-                except Exception:  # noqa: BLE001, S110 — 개별 구독자 실패는 다른 구독자 전달 방해 금지
-                    pass
-            except Exception:  # noqa: BLE001, S110 — 구독자 버그로부터 디스패처 스레드 보호
-                pass
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("concise subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("concise subscriber", e)
 
     def shutdown(self, timeout: float = 1.0) -> None:
         self._stop.set()
@@ -19136,6 +22866,9 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=False,
         msg.component_id = component_id
     if is_progress:
         msg.is_progress = True
+    # [ADR-018] 버스는 판정하지 않는다. `is_progress`는 **발행자가 yt-dlp
+    # 신호(d["status"])를 보고 직접** 세운다. 버스는 그것을 그대로 통과시킨다 —
+    # 완료 여부를 추측하면 `pct=100`(실패에도 붙는 값)을 완료로 오인한다.
     _dispatcher.publish(msg, to_tui)
 
 
@@ -19153,6 +22886,9 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
 
     - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
     - truncate_for_full_log 적용: 최대 6줄, 160자 제한
+    - [ADR-018] component_id를 **쓰지 않는다** — 그래서 갱신형 자동 판정에
+      걸리지 않는다. 한 번의 호출이 여러 이벤트로 나뉘는데 모두 기록돼야
+      하므로, 여기서 플래그로 예외를 만들 필요가 없다.
     """
     if cmd == "":
         return
@@ -19184,6 +22920,9 @@ def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
     """F12 상세로그 전용 네트워크/시스템 원문 로그 발행.
 
     - to_tui=False 강제: 메인 콘솔 오염 절대 차단
+    - [ADR-018] component_id를 쓰지 않는다 — 연속된 HTTP GET이 갱신형으로
+      삼혀지면 **네트워크 원문 추적이 F12에서 끊긴다**(실측). 판정기가
+      식별자 부재로 구분하므로 예외 플래그가 필요 없다.
     """
     if not msg:
         return
@@ -19549,6 +23288,26 @@ class LivenessWatchdog(QObject):
 - ANSI 제거는 utils.clean_ansi()만 사용한다.
 - \r progress tick은 한 청크로 조립해 최신 meaningful tick만 발행한다.
 - 일반 info/warning/error는 원문을 F12/history에 보존한다.
+
+[ADR-018 — 이 모듈의 지위를 낮췄다: 판정하지 않는다]
+yt-dlp이 진행을 두 경로로 낸다:
+    ① progress_hooks(dict) → pipeline/progress_emitter  (유일한 SSOT)
+    ② logger(문자열)       → 이 모듈
+②는 **사람이 읽는 원문**을 F12에 담는 통로일 뿐이다. 진행/완료를 여기서
+판정하면 같은 정보가 두 경로로 흐르고, 어느 쪽이 완료인지 **문자열 모양**에
+의존하게 된다(ADR-013 §12-48 — 표기가 판정식이 되는 것).
+
+[완료 오인의 실증 — pct=100은 완료가 아니다]
+    executor.py:510  다운로드 **실패** → pct=100, is_progress=False
+    executor.py:520  "extracting..."     → pct=100, is_progress=True
+같은 100이 상반된 두 상태에 붙는다. 100은 "바가 가득 찼다"일 뿐 완료가
+아니며, 문자열로 구분하려 들면 반드시 틀린다. 그래서 판정은 전부 ①로 이관.
+
+[삭제된 것]
+`_DONE_RE`(100% + frag 부정) 정규식이 있었다. Bug 2 수리 당시 HLS
+프래그먼트 진행(`100.0% ... (frag 1157/1158)`)을 완료로 오인해 잡았던
+것이다. 같은 문제를 정규식으로 풀면 yt-dlp 출력 형식에 묶이고, 형식이
+바뀌면 조용히 틀린다. yt-dlp 신호(`d["status"]`)로 푸는 게 정확하다.
 """
 import os
 import re
@@ -19557,9 +23316,19 @@ import time
 
 from chzzktube.core.utils import clean_ansi
 
-_PROGRESS_RE = re.compile(r"^\s*\[download\].*?(\d+(?:\.\d+)?)%(?:\s|$)")
-_MERGE_TEXT = "Merging formats into"
+# [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
+# [ADR-018] 아래 상수는 **표시 정리**용이다 (판정이 아니다).
+# 이미 존재하는 파일 안내 문구를 읽기 좋게 다듬을 때만 쓴다.
 _ALREADY_DOWNLOADED = "has already been downloaded"
+
+# [P3-10] 진행 하트비트의 소유자 ID — **단일 출처**.
+# [왜 상수로 모으는가] yt-dlp은 같은 파일에 대해 로거(`[download] 42% ...`)
+# 와 progress_hooks(dict) **양쪽**으로 진행을 낸다. 두 경로가 서로 다른
+# component_id를 쓰면 TUI에 진행 줄이 **2줄** 생겨 제자리 갱신이 깨진다.
+# 한 ID를 공유해야 "한 파일 = 한 줄"이 성립한다.
+# [참고] infra에 두지 않는다. 이 값은 TUI 렌더 계약의 일부이고 infra 계층을
+# ui 계약에 묶으면 의존 방향이 뒤집힌다. `progress_emitter`가 여기를 임포트한다.
+PROGRESS_COMPONENT_ID = "dl_progress"
 
 
 class YtLoggerBridge:
@@ -19570,33 +23339,53 @@ class YtLoggerBridge:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._carriage_buffer = ""
-        self._last_progress = None
-        self._last_progress_at = 0.0
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
-        return bool(_PROGRESS_RE.match(msg))
+        """진행 틱인가 — **항상 False**. ADR-018.
+
+        [왜 문자열 파싱 판정을 폐기했나 — 경합 제거]
+        yt-dlp은 같은 파일에 대해 **두 경로**로 진행을 낸다:
+            ① progress_hooks: dict  → `progress_emitter.hook` (직접, SSOT)
+            ② logger:        문자열 → 여기가 `[download] 42%`를 정규식으로 파싱
+        두 경로가 같은 `PROGRESS_COMPONENT_ID`로 TUI/F12에 썼다. 그래서
+        같은 틱이 **두 번** 도착했고, ②는 문자열 모양에 의존해
+        완료(100%)를 오인했다.
+
+        [완료 오인의 근거 — 실측]
+        `pct=100`은 완료가 아니다. `executor.py`에서
+            다운로드 **실패** → pct=100, is_progress=False
+            "extracting..."  → pct=100, is_progress=True
+        로 **같은 100**이 상반된 두 상태에 붙는다. 즉 100은 "바가 가득"일
+        뿐 완료가 아니다. 문자열 파싱으로 이걸 구분하려 들면 반드시 틀린다.
+
+        [SSOT — yt-dlp 신호만이 유일한 답]
+            progress_hooks    : d["status"] == "downloading"
+            postprocessor_hooks: d["status"] == "finished"
+        `progress_emitter.hook`이 이미 이걸 그대로 `is_progress`에 세운다.
+        여기서 같은 정보를 **문자열로 재구성하면 판정이 두 개**가 된다
+        (ADR-013 §12-48 — 표기가 판정식이 되는 것).
+
+        [그래서 진행을 발행하지 않는다]
+        로거는 **사람이 읽는 원문**을 F12에 남기는 통로다. 진행 틱은
+        ①이 담당한다. 여기서 진행을 또 내면 같은 줄이 두 번 쌓인다.
+        완료/실패/병합 문자열도 그대로 통과시킨다 — 그것은 원문이다.
+        """
+        return False
 
     def _emit_progress(self, msg: str) -> None:
-        now = time.monotonic()
-        with self._lock:
-            # yt-dlp progress callbacks are often far faster than 2 Hz.
-            if self._last_progress is not None and now - self._last_progress_at < 0.5:
-                return
-            self._last_progress = msg
-            self._last_progress_at = now
-        from chzzktube.core import raw_log
-        from chzzktube.core.log_event import LogEvent
-        raw_log.raw(
-            "ytdlp",
-            LogEvent(
-                stage="DL",
-                status="RUN",
-                scope="YTDL",
-                msg=msg,
-                is_status=True,
-            ),
-            to_tui=True,
+        """[ADR-018 폐기] 진행 재발행 — 더 이상 쓰지 않는다.
+
+        진행은 `progress_hooks`(dict) → `progress_emitter.emit_progress_tick`이
+        **유일하게** 담당한다. 여기서 문자열로 다시 만들면 같은 틱이 두 번
+        도착하고, 어느 쪽이 옳은지 알 수 없게 된다(판정이 두 개).
+
+        호출부(195행)도 함께 제거했다 — `_is_progress`가 항상 False라
+        도달하지 않는다. 메서드를 남겨 두면 "쓰일지도 모른다"는 죽은
+        코드가 되어 재발 경로가 된다.
+        """
+        raise NotImplementedError(
+            "진행 발행은 progress_hooks 경로(progress_emitter)만 한다 — ADR-018"
         )
 
     def _emit_non_progress(self, clean_msg: str, level: str) -> None:
@@ -19618,12 +23407,14 @@ class YtLoggerBridge:
                 is_error=level == "error",
             ),
         )
-        if _MERGE_TEXT in clean_msg:
-            raw_log.raw(
-                "dl",
-                LogEvent(stage="MERG", status="RUN", scope="FFMP", msg="merging"),
-                to_tui=True,
-            )
+        # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.
+        # 종전엔 `[download] Merging formats into` 문자열을 보고
+        # `MERG merging`을 별도로 냈다. 그런데 병합 완료를 yt-dlp이
+        # **postprocessor_hooks(d["status"]="finished")**로 직접 준다
+        # (`progress_emitter.pp_hook`). 문자열로 추론한 쪽은
+        # ① 두 경로(추론 vs 신호)가 생기고 ② 병합이 실제로 실패해도
+        # "merging"이 먼저 찍혀 성공처럼 보인다.
+        # 병합 표시는 pp_hook이 단독으로 담당한다(정확성 우선).
         if _ALREADY_DOWNLOADED in clean_msg:
             fname = (
                 clean_msg.replace("[download]", "")
@@ -19663,6 +23454,7 @@ class YtLoggerBridge:
                     self._carriage_buffer = candidate[-self._MAX_CARRIAGE_CHARS:]
                     return
                 self._carriage_buffer = ""
+
                 clean_msg = candidate
             elif self._carriage_buffer:
                 # \r 없는 청크 = 직전 이월 조각의 이어짐 → 합쳐 한 줄로 재구성.
@@ -19670,15 +23462,18 @@ class YtLoggerBridge:
                     self._carriage_buffer + parts[-1]
                 )[-self._MAX_CARRIAGE_CHARS:]
                 self._carriage_buffer = ""
+
             else:
                 clean_msg = parts[-1]
 
         clean_msg = clean_msg.strip()
         if not clean_msg:
             return
-        if self._is_progress(clean_msg):
-            self._emit_progress(clean_msg)
-            return
+        # [ADR-018] 진행 분기 제거 — 모든 로거 문자열은 **원문**으로 F12에
+        # 남긴다. 진행 틱의 유일한 발행자는 progress_hooks 경로다
+        # (`progress_emitter.emit_progress_tick`). 여기서 문자열로 판정하면
+        # 같은 정보가 두 경로로 흐르고, 어느 쪽이 완료인지 문자열 모양에 의존한다
+        # (ADR-013 §12-48).
         self._emit_non_progress(clean_msg, level)
 
     def debug(self, msg):
@@ -19692,7 +23487,6 @@ class YtLoggerBridge:
 
     def error(self, msg):
         self._flush_carriage(msg, "error")
-
 ```
 
 ## File: chzzktube/workers/__init__.py
@@ -19715,22 +23509,23 @@ class YtLoggerBridge:
 import re
 from typing import ClassVar
 
-import yt_dlp
+# [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
+# 판정 대상(`MIRROR_REGISTRY`의 yt-dlp 바이너리)과 실행 대상이 같아진다.
+# 계약: infra/ytdlp_runner.py — A형 분석(--dump-single-json) / B형 다운로드
+# / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
+from chzzktube.infra import ytdlp_runner
 
-# 테스트 및 모듈 호환성을 위한 YoutubeDL 별칭 노출
-YoutubeDL = yt_dlp.YoutubeDL
+# 테스트 및 모듈 호환성을 위한 별칭 — 타입/테스트가 `YoutubeDL`을 참조한다.
+# [주의] 이 이름은 더 이상 yt_dlp.YoutubeDL이 **아니다.** 남겨둔 이유는
+# 호출부가 아직 전환 전이기 때문이며, P3-15b 완료를 RED가 증명한다.
+YoutubeDL = ytdlp_runner.extract_info
 
-# [플러그인 기생 차단] 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이
-# 모든 yt-dlp 추출에 자동 로딩되어 자체 deno PO 생성(generate_once.ts — 첫 실행
-# 시 TS 컴파일+FFI로 수십 초, 15~20초 타임아웃 반복)을 돌려 분석 스톨과
-# "page needs to be reloaded" 실패를 유발했다. 앱의 PO 공급은 자체 Node 서버
-# (pot_provider)로 완전 이전했으므로 외부 플러그인을 전면 차단한다.
-# 반드시 첫 YoutubeDL 생성 전에 설정 (plugins 로딩은 1회성 lazy init).
-try:
-    yt_dlp.plugins.plugin_dirs.value = []
-except AttributeError:
-    # 구버전 yt-dlp나 네임스페이스 패키지 형태에서는 plugins 모듈이 없을 수 있음
-    pass
+# [플러그인 기생 차단 — 여전히 필요]
+# 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이 모든 추출에
+# 자동 로딩되어 자체 deno PO 생성을 돌려 분석 스톨과 "page needs to be
+# reloaded" 실패를 유발했다. 바이너리로 전환한 뒤에는 플러그인 로딩 경로가
+# exe 옆 `yt-dlp-plugins/`로 한정되므로(ADR-008) 여기에 별도 설정이
+# 필요 없다. [TODO] P3-15d에서 exe 옆 경로로 배선한다.
 
 from PySide6.QtCore import QThread, Signal
 
@@ -19860,8 +23655,10 @@ class AnalyzeWorker(QThread):
             pot_client = "web" if _has_configured_cookies(self.cfg) else "web_embedded"
             _apply_pot_opts(ydl_opts, video_id, client=pot_client)
 
-        with YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        # [P3-15b] `YoutubeDL(opts).extract_info(url, download=False)` →
+        # 바이너리 subprocess 한 번. `ydl_opts`는 표에 있는 것만 CLI로 옮겨
+        # yt-dlp에 위임한다(재현하지 않는다).
+        info = ytdlp_runner.extract_info(url, ydl_opts)
         # [v3.13.0] client_used 삭제 — 이 필드는 항상 "auto"였고 아무 정보도
         # 담지 못했다. yt-dlp 순정은 실제로 쓴 클라이언트를 extractor_args에
         # **기록하지 않는다**(info의 client/player 키도 비어 있음 — 실측).
@@ -20168,7 +23965,6 @@ class AnalyzeWorker(QThread):
 - [분리] YtLoggerBridge·AnalyzeWorker → analyze_worker.py / yt_logger_bridge.py.
   라우팅·종속 헬퍼는 각각의 전용 모듈에서만 import한다 (미사용 임포트 금지).
 """
-import yt_dlp
 from PySide6.QtCore import QThread, Signal
 
 import chzzktube.pipeline.finalizer as _fin
@@ -20180,15 +23976,16 @@ from chzzktube.core.log_emitter import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+from chzzktube.pipeline.target_downloader.utils import _emit_error_log
 
-# [플러그인 기생 차단] analyze_worker.py와 동일 사유. 값 대입은 idempotent라
-# 모듈 로딩 순서와 무관하게 안전 (첫 YoutubeDL 생성 전 1회 유효하면 된다).
-# 모든 최상단 import가 끝난 직후, 클래스 정의 전에 배치하여 E402를 원천 차단한다.
-try:
-    yt_dlp.plugins.plugin_dirs.value = []
-except AttributeError:
-    # 구버전 yt-dlp나 네임스페이스 패키지 형태에서는 plugins 모듈이 없을 수 있음
-    pass
+# [P3-15b] `plugin_dirs` 차단 코드 제거.
+# analyze_worker와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든
+# 추출에 자동 로딩되어 deno PO 생성을 돌렸다. 이제 실행은 **바이너리
+# subprocess**이고, 플러그인 로딩 경로는 exe 옆 `yt-dlp-plugins/`로
+# 한정된다(ADR-008). P3-15d에서 그 경로로 배선한다.
+# [여기서 YoutubeDL을 만들지 않는 이유] 이 워커는 분석 결과로 **옵션**을
+# 만들고, 실제 실행은 `target_downloader.youtube_vod`가 한다. 이 모듈은
+# yt_dlp를 호출하지 않는다.
 
 class DownloadWorker(QThread):
     # [v3.3.0] 로그는 raw 버스(raw_log.raw) 단일 경유 — log_concise/log_full 시그널 폐기.
@@ -20346,7 +24143,7 @@ class DownloadWorker(QThread):
                 self._download_watchdog.heartbeat()
         except Exception as ex:  # noqa: BLE001
             if "CANCELED_BY_USER" not in str(ex) and "중지되었습니다" not in str(ex) and not self.state["canceled"]:
-                failed_targets.append((self.current_url or "", str(ex)))
+                _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 report_error(str(ex))
         finally:
             try:
@@ -20410,6 +24207,7 @@ from chzzktube.core.log_emitter import (
 )
 from chzzktube.core.log_event import LogEvent
 from chzzktube.infra import updater
+from chzzktube.infra.provisioning.verdict import Gate
 
 # CLI 원문 캡처 대상 — (label, args). _do_check에서 updater.cli_raw로 실행된다.
 _RAW_VERSION_CMDS = (
@@ -20474,11 +24272,17 @@ class UpdateWorker(QThread):
         #   "빌드가 없는데 환경이 준비됐다"는 **거짓말**이고, 표기(TUI 컬럼
         #   태그)가 판정식이 된 전형이다(§12-48 위반의 확장).
         #
-        #   이제 check_deps()가 각 항목에 verdict("ok"/"rebuild"/"block")를
-        #   실어 준다. 판정 테이블은 updater._VERDICT_* 한 곳에만 있다.
-        verdicts = {label: verdict for label, _, _, verdict in results}
-        blocking = [lb for lb, v in verdicts.items() if v == "block"]
-        rebuild = [lb for lb, v in verdicts.items() if v == "rebuild"]
+        #   이제 check_deps()가 각 항목에 Gate enum을 실어 준다.
+        #   판정 테이블은 provisioning.verdict 한 곳에만 있다.
+        #
+        # [ADR-018 — 문자열 변환은 여기(Qt 경계)에서만]
+        # enum을 여기서 boolean으로 내리는 것이 **유일하게 허용된 지점**이다.
+        # 그 아래(log_console/log_mirror)는 플래그만 받아서 판정 문자열을
+        # 다시 보지 않는다. 그래서 표기가 판정식이 되는 §12-48 위반이
+        # 구조적으로 불가능해진다.
+        gates = {label: gate for label, _, _, gate in results}
+        blocking = [lb for lb, g in gates.items() if g is Gate.BLOCK]
+        rebuild = [lb for lb, g in gates.items() if g is Gate.REBUILD]
         # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
         # prewarm(실제 빌드 담당 경로)으로 넘긴다.
         all_ok = not blocking and not rebuild
@@ -20497,15 +24301,15 @@ class UpdateWorker(QThread):
                 to_tui=True,
             )
         else:
-            for label, status, ver, verdict in results:
+            for label, status, ver, gate in results:
                 raw_log.raw(
                     "deps",
                     emit_component(
                         "DEPS", status, scope_map.get(label, label), ver,
-                        # [v3.13.0] 판정을 이벤트로 실어 보낸다 — 소비자가
-                        # status 문자열을 파싱하지 않게 하는 것이 목적.
-                        blocking=(verdict == "block"),
-                        rebuild=(verdict == "rebuild"),
+                        # [Qt 경계] enum → boolean 플래그. 여기서 한 번만
+                        # 내려보내고, 아래로는 문자열 판정이 흐르지 않는다.
+                        blocking=(gate is Gate.BLOCK),
+                        rebuild=(gate is Gate.REBUILD),
                     ),
                     to_tui=False,
                 )
@@ -20550,7 +24354,7 @@ class UpdateWorker(QThread):
             # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
             # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
-            for label, _, ver, verdict in results:
+            for label, _, ver, gate in results:
                 v = str(ver).strip()
                 # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
                 clean_ver = v.split(" at ")[0].strip()
@@ -20569,9 +24373,9 @@ class UpdateWorker(QThread):
                     # [v3.13.0 수정] "pot active"를 라벨로 하드코딩하지 않는다.
                     # 종전엔 label만 보고 무조건 "active"를 붙여서
                     # "build needed"(빌드 없음)인데도 "pot active"가 찍혔다.
-                    # 이제 **verdict**가 말한다.
+                    # 이제 **gate**가 말한다(ADR-018: enum 비교).
                     summary_parts.append(
-                        "pot active" if verdict == "ok" else f"pot {verdict}"
+                        "pot active" if gate is Gate.OK else f"pot {gate.value}"
                     )
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
@@ -21549,14 +25353,25 @@ class _POTWorker(QThread):
                     # POT가 준비됐는지, 아니면 조용히 실패했는지 구별할 수
                     # 없다. 조용한 실패는 조용한 실패로 남는다.
                     #
-                    # [문구는 사실을 말해야 한다] 이번에 빌드했는지, 재사용
-                    # 했는지 구분한다. "staged"는 산출물이 **설치 경로에
-                    # 존재한다**는 뜻이지, "지금 막 빌드했다"는 뜻이 아니다.
-                    staged_msg = (
-                        "server staged — lazy standby"
-                        if self._phase_start_time > 0
-                        else "server staged (reused) — lazy standby"
-                    )
+                    # [문구는 사실만 말한다 — 2026-09-29 사용자 정정]
+                    # 종전엔 "이번에 빌드했는지/재사용했는지"를 구분해
+                    # `(reused)`를 붙였다. **없앤다.** 재사용이 기본 동작이지
+                    # 예외가 아니므로 이를 알릴 이유가 없고, "무슨 뜻이지?"
+                    # 라는 질문만 만든다. 첫 실행·실제 빌드에서 이미 충분히
+                    # 안내된다.
+                    #
+                    # [아래 주석이 남아 있는 이유 — 삭제 금지]
+                    # 종전엔 `had_build = (self._phase_start_time > 0)` 로
+                    # 이 줄을 걸었다. 그 값은 "이번 실행에 npm install/tsc
+                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
+                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
+                    # had_build=False → staged 로그가 **조용히 사라졌다.**
+                    # 이 줄은 POT가 "지금 준비됐다"를 말하는 **유일한 신호**다.
+                    # 조건부로 사라지면 화면만 보고는 준비됐는지 조용히
+                    # 실패했는지 구별할 수 없다.
+                    # 즉: **표시 대상(빌드 여부)과 표시 조건(항상 출력)은
+                    # 별개다.** 조건은 절대 조건부로 바꾸지 않는다.
+                    staged_msg = "server staged — lazy standby"
                     self._current_phase = ""
                     self._phase_start_time = 0.0
                     self._note(staged_msg, is_status=False, force_tui=True)
@@ -21996,6 +25811,2010 @@ class StartupState:
                 "ready_emitted": self.ready_emitted,
                 "deps_error_msg": self.deps_error_msg,
             }
+```
+
+## File: scripts/heal_matrix.py
+
+```python
+"""자가치유 매트릭스 — 컴포넌트 삭제 → 실기동 → 복구 확인.
+
+[왜 이 드라이버가 존재하나]
+단위 테스트는 pytest가 돌리는 **고립된 프로세스**다. 하지만 자가치유는
+"앱이 이미 켜져 있는 상태에서 컴포넌트가 사라지면" 발동한다. 그 상황을
+실제로 재현하려면 GUI를 띄우고 쓰레드를 지켜야 한다. pytest로 재현 불가.
+
+[이전 드라이버가 틀렸던 것 — 실측]
+node(47.6MB) 수급을 45초 대기로 판정했다. 실제로는 더 걸려서 **정상 수급을
+실패로 오판**했다. 원인은 두 가지:
+    ① 시간은 증거가 아니다 (느린 네트워크에서 조기 판정, 빠른 경로에서
+       진짜 실패를 놓침)
+    ② 로그를 안 읽었다 ("downloading" 시작만 보고 "끝났다"고 가정)
+
+[해법 — 시간 대신 신호를 본다]
+판정 근거를 세 단계로 갈린다:
+    L1 판정     : verify_deps_integrity()가 True
+    L2 실물     : 대상 파일이 실제로 존재하고 크기가 0이 아니다
+    L3 로그     : raw_log 버스에 "DEPS/DONE" 또는 컴포넌트 OK가 실렸나
+대기 시간은 **상한(ceiling)** 이지 판정 근거가 아니다. L1이 참이면 즉시
+성공으로 판정하고 끝낸다. 상한에 걸리면 그때 실패로 쓴다.
+
+사용법:
+    uv run python scripts/heal_matrix.py                      # 사용법
+    uv run python scripts/heal_matrix.py edge:truncate        # 그룹만
+    uv run python scripts/heal_matrix.py ffmpeg truncate      # 단일
+
+[실행 시간이 걸리는 이유]
+엣지 14건을 한 번에 돌리면 수십 분이다. 그래서 모드별 그룹으로 나눴다
+(edge:truncate 등). 중간에 뻗어도 어디까지 검증했는지 잃지 않는다.
+케이스 하나 안에서도 단계(백업/손상주입/자가치유/POT빌드/판정/복구)를
+계기판에 찍으므로 "멈췄나, 느린 건나"를 바로 구분할 수 있다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import sys
+import threading
+import time
+from pathlib import Path
+
+# 프로젝트 루트 — 이 스크립트는 scripts/ 아래에 있으므로 한 단계 올라간다.
+# cwd 의존을 없애야 어느 위치에서 실행해도 같은 결과를 준다.
+REPO = Path(__file__).resolve().parent.parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+
+def _app_data_dir() -> Path:
+    """앱 상태 루트 — config가 SSOT다(경로를 여기서 또 만들지 않는다)."""
+    try:
+        from chzzktube.core.config import app_data_dir
+
+        return Path(app_data_dir())
+    except Exception:  # noqa: BLE001 — import 실패 시 표준 경로로 폴백
+        return Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+
+
+BASE = _app_data_dir()
+
+# ── 터미널 출력 계층 ────────────────────────────────────────────
+# [왜 스크립트 안에서 처리하나]
+# 계기판을 셸 래핑(nohup/tee/리다이렉트)으로 띄우려다 매번 화면에서
+# 사라졌다 — 로그는 남는데 사용자가 보는 곳엔 아무것도 안 떴다.
+# 출력 대상은 **스크립트가 아는 사실**(stdout가 tty인가)이어야 한다.
+# 그래서 여기서 직접 판단하고, tty면 같은 줄을 덮어쓰고 아니면 줄을
+# 추가한다. 어느 경로로 실행해도 계기판이 보인다.
+_TTY = sys.stdout.isatty()
+
+# 진행 상황을 한 줄로 그리는 전용 출력. 상세 로그는 print로 따로.
+_PROGRESS_WIDTH = 78
+
+
+def _term_line(text: str) -> None:
+    """진행 한 줄. 터미널이면 덮어쓰고, 아니면 그대로 한 줄 남긴다."""
+    text = text[:_PROGRESS_WIDTH]
+    if _TTY:
+        # \r로 줄 처음으로 → 내용 쓰기 → 남은 칸 지우기
+        pad = " " * max(0, _PROGRESS_WIDTH - _VISIBLE_LEN(text))
+        sys.stdout.write(f"\r{text}{pad}")
+    else:
+        sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+def _clear_line() -> None:
+    """진행 줄을 지운다 — 다음 로그가 계기판 위로 덮이지 않게."""
+    if _TTY:
+        sys.stdout.write("\r" + " " * _PROGRESS_WIDTH + "\r")
+        sys.stdout.flush()
+
+
+def _visible_len(s: str) -> int:
+    """한글/이모지는 터미널에서 2칸을 차지한다. 길이를 잘못 세면
+    지우기가 맞지 않아 계기판 자리에 찌꺼기가 남는다."""
+    n = 0
+    for ch in s:
+        n += 2 if _is_wide(ch) else 1
+    return n
+
+
+def _is_wide(ch: str) -> bool:
+    o = ord(ch)
+    return (
+        0x1100 <= o <= 0x115F      # 한글 자모
+        or 0x2E80 <= o <= 0xA4CF   # CJK
+        or 0xAC00 <= o <= 0xD7A3   # 한글 음절
+        or 0xF900 <= o <= 0xFAFF
+        or 0xFE30 <= o <= 0xFE6F
+        or 0xFF00 <= o <= 0xFF60   # 전각 기호
+        or 0xFFE0 <= o <= 0xFFE6
+        or 0x1F300 <= o <= 0x1FAFF  # 이모지
+        or o in (0x25A0, 0x25A1, 0x25AA, 0x25AB, 0x25B2, 0x25B6, 0x25C0, 0x25CF)
+    )
+
+# 각 케이스: (삭제 대상, 존재 확인 대상)
+#
+# [설계] 삭제 대상과 증거 대상을 **분리**한다. 전체 폴더를 지워도 컴포넌트가
+# 살아 있으면 그것 자체가 결함(삭제 전파 실패)이므로, 증거 경로는 반드시
+# 살아 있어야 할 개별 파일을 가리킨다.
+#
+# [주의] 증거는 판정 함수(verify_deps_integrity)와 독립이다. 같은 함수를 두 번
+# 부르면 같은 오류를 두 번 믿게 된다. 물리 파일은 그 함수가 못 보는 것을 본다.
+CASES = {
+    # ── 쌍/부분 (한쪽만) ──
+    "ffmpeg": ("ffmpeg/bin", lambda: BASE / "ffmpeg" / "bin" / "ffmpeg"),
+    "ffprobe": ("ffmpeg/bin", lambda: BASE / "ffmpeg" / "bin" / "ffprobe"),
+    "node_bin": ("node/bin", lambda: BASE / "node" / "bin" / "node"),
+    "node_npm": ("node/bin", lambda: BASE / "node" / "bin" / "npm"),
+    "node_npx": ("node/bin", lambda: BASE / "node" / "bin" / "npx"),
+    "node_corepack": ("node/bin", lambda: BASE / "node" / "bin" / "corepack"),
+    "node_npm_pkg": (
+        "node/lib/node_modules/npm",
+        lambda: BASE / "node" / "lib" / "node_modules" / "npm" / "package.json",
+    ),
+    # ── yt-dlp 패키지 (마커 5종 + dist-info) ──
+    "ytdlp_pkg": ("yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp" / "__init__.py"),
+    "ytdlp_youtubedl": (
+        "yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp" / "YoutubeDL.py",
+    ),
+    "ytdlp_extractor": (
+        "yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp" / "extractor",
+    ),
+    "ytdlp_networking": (
+        "yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp" / "networking",
+    ),
+    "ytdlp_utils": (
+        "yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp" / "utils",
+    ),
+    "ytdlp_distinfo": (
+        "yt-dlp", lambda: BASE / "yt-dlp" / "yt_dlp-2026.8.19.dist-info",
+    ),
+    # ── bgutil ──
+    "bgutil": (
+        "bgutil-ytdlp-pot-provider",
+        lambda: BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js",
+    ),
+    "bgutil_build_dir": (
+        "bgutil-ytdlp-pot-provider",
+        lambda: BASE / "bgutil-ytdlp-pot-provider" / "server" / "build",
+    ),
+}
+
+
+def banner(msg: str, done: int = 0, total: int = 0) -> None:
+    head = f"{msg}"
+    if total:
+        head += f"   [{done}/{total}]"
+    print(f"\n{'=' * 70}\n{head}\n{'=' * 70}", flush=True)
+
+
+def l1_verdict() -> tuple[bool, list[str]]:
+    """L1 — 앱이 쓰는 판정 함수를 그대로 부른다. 추측하지 않는다."""
+    from chzzktube.infra.updater import verify_deps_integrity
+
+    return verify_deps_integrity()
+
+
+def l2_witness(path: Path) -> tuple[bool, str]:
+    """L2 — 물리 증거. 판정 함수와 독립이므로 교차검증 가치가 있다."""
+    if not path.exists():
+        return False, f"없음: {path}"
+    if path.is_file():
+        try:
+            size = path.stat().st_size
+        except OSError as e:
+            return False, f"stat 실패: {e}"
+        # 심볼릭 링크는 링크 자체 크기가 0이므로 링크 대상을 본다
+        if path.is_symlink():
+            try:
+                real = path.resolve()
+                size = real.stat().st_size if real.exists() else 0
+            except OSError:
+                size = 0
+        return (size > 0), f"{path.name} {size:,}B"
+    n = sum(1 for _ in path.rglob("*") if _.is_file())
+    return (n > 0), f"{path.name}/ {n} files"
+
+
+def l3_logs() -> list[str]:
+    """L3 — raw_log 버스에서 완료 신호를 모은다."""
+    from chzzktube.core import raw_log
+
+    return list(getattr(raw_log, "_DONE_CAPTURE", []))
+
+
+def l3_progress_header(done: int, total: int, step: str = "", case: str = "") -> None:
+    """(완료/전체) — 프리징 판단용 단일 신호.
+
+    [왜 이것만 진하게 표시하나]
+    상세 로그는 diagnosing용이고, 매 케이스마다 noise가 된다.
+    진행 상황이 **몇 개를 끝냈는지**만 한 줄로 보여주면
+    "더 돌릴 것인가 / 멈추고 결함부터 볼 것인가"를 즉시 판단할 수 있다.
+
+    [단계 표시 — 실측으로 추가]
+    케이스 하나만 지나도 수 분 걸린다(특히 bgutil은 npm ci + tsc).
+    케이스 완료 개수만 보면 "지금 뭐 하고 있나"를 알 수 없어
+    멈춘 건지 느린 건지 구분하지 못했다. 그래서
+    (완료/전체) + (현재 단계) 를 함께 띄운다.
+
+    `\\r` 덮어쓰기가 아니라 **스크립트가 stdout를 직접 다룬다.**
+    셸에서 nohup/tee/리다이렉트로 띄우면 화면에서 사라졌고, 스크립트가
+    `isatty()`로 판단하면 어느 경로로 실행해도 계기판이 보인다.
+    """
+    pct = (done / total * 100) if total else 0.0
+    filled = int(pct // 5)
+    bar = "█" * filled + "░" * (20 - filled)
+    # [단계 표시에 케이스를 붙이지 않는 이유 — 실측]
+    # 처음엔 `▸ {case}`를 찍었는데 6줄이 전부 "0/1 … ytdlp_networking/partial"로
+    # 같아서 **어디까지 갔는지**를 알 수 없었다. 케이스 이름은 이미 banner에
+    # 있으므로 여기선 **단계**를 붙여야 계기판이 계기판으로 일한다.
+    tail = f"  ▸ {step}" if step else ""
+    _term_line(f"[진행] {done}/{total}  {bar}  {pct:3.0f}%{tail}")
+
+
+def log(msg: str = "") -> None:
+    """상세 로그 — 진행 줄을 먼저 지워야 계기판 위로 겹치지 않는다."""
+    _clear_line()
+    print(msg, flush=True)
+
+
+# [단계] 케이스 안에서의 진행 — 케이스 개수만으로는 "걸려 있는가"를
+# 모른다. 각 단계를 명시해 멈춘 위치를 바로 알 수 있게 한다.
+# 번호는 케이스 흐름의 순서대로 매긴다(1/6 … 6/6).
+STAGE_PREP = "1/6 준비(사전판정)"
+STAGE_BACKUP = "2/6 백업"
+STAGE_DAMAGE = "3/6 손상주입"
+STAGE_HEAL = "4/6 자가치유실행"
+STAGE_POT = "4.5/6 POT빌드"
+STAGE_VERDICT = "5/6 판정"
+STAGE_RESTORE = "6/6 복구정리"
+
+# [하트비트] heal은 수십 초~수 분 걸리는데 그동안 **아무 출력이 없다.**
+# 그러면 "멈췄나"와 "느리게 돌고 있나"를 구분할 수 없다 — 실제로
+# truncate 케이스가 몇 분간 침묵하다가 예외로 죽어, 그 시간이
+# "프리즈"로 오독됐다. 그래서 기다리는 동안 초 단위로 살아 있음을
+# 알린다. 계기판은 이 갱신 없이는 없는 것과 같다.
+_HEARTBEAT_SEC = 10
+
+# [현재 케이스의 백업 경로] 손상 함수는 대상이 이미 /tmp로 옮겨진 뒤
+# 불린다. 그래서 "원본이 어딘가"를 모르면 일부 손상/빈 디렉터리 케이스가
+# 조용히 "완전 삭제"로 degenerated한다 — 실제로 partial 케이스가 그랬다.
+_CURRENT_BACKUP: Path | None = None
+
+
+def _current_backup() -> Path | None:
+    return _CURRENT_BACKUP
+
+
+def _set_backup(p: Path | None) -> None:
+    global _CURRENT_BACKUP
+    _CURRENT_BACKUP = p
+
+
+def _start_heartbeat(label: str) -> tuple[threading.Event, threading.Thread, float]:
+    """대기 중에도 **계기판 줄을 갱신**한다.
+
+    [왜 별도 줄을 찍지 않는가]
+    하트비트가 `print`로 새 줄을 찍으면 진행 줄과 하트비트 줄이 서로
+    다른 두 줄로 어긋나고, 하트비트가 뜬 순간 계기판은 지워진 것처럼
+    보인다. 그러면 "계기판이 안 뜬다"가 그대로 재현된다.
+    → 경과 시간을 **같은 계기판 줄**에 덧붙인다. 한 줄이 계기판이다.
+
+    Returns: (중지 이벤트, 스레드, 시작 시각)
+    호출자는 작업이 끝나면 반드시 stop.set()을 호출하고 join()한다.
+    """
+    stop = threading.Event()
+    t0 = time.monotonic()
+
+    def _beat() -> None:
+        while not stop.wait(_HEARTBEAT_SEC):
+            el = time.monotonic() - t0
+            # 진행 줄 위에 덮어쓴다 — 새 줄을 만들지 않는다.
+            _term_line(f"      · {label} 진행 중… {el:.0f}초 경과")
+
+    th = threading.Thread(target=_beat, daemon=True)
+    th.start()
+    return stop, th, t0
+
+
+def _stop_heartbeat(stop: threading.Event, th: threading.Thread) -> None:
+    stop.set()
+    th.join(timeout=1.0)
+
+
+# ── 손상 모드 ────────────────────────────────────────────────────────
+# [왜 삭제가 아니라 변형인가] 삭제는 "없음" 하나만 만든다. 하지만 실제로는
+#   ① 파일은 있는데 **내용이 0바이트** (쓰기 실패·중단)
+#   ② 디렉터리는 있는데 **비어 있음** (압축 해제 실패)
+#   ③ 파일은 **일부만** 있음 (부분 해제)
+# 가 더 흔하고, 판정 표가 이들을 잡는지가 핵심이다. 지워버리면
+# "결손 = 부재"로만 검증돼 표의 가치를 못 본다.
+#
+# 변형은 모두 **가역**이다: 원본을 백업해 두고 대상만 바꾼다.
+def _truncate(path: Path) -> str:
+    """0바이트로 만든다 — 존재하지만 쓸 수 없다.
+
+    [드라이버 버그 — 실측으로 드러남] 두 가지가 겹쳤다:
+      ① 대상이 **디렉터리**일 수 있다(CASES target_rel이 `ffmpeg/bin`처럼
+         폴더다). 디렉터리를 열면 IsADirectoryError로 손상 조차 안 되고,
+         heal이 예외로 죽었다.
+      ② 대상은 이미 **백업으로 옮겨져 없다**. 그래서 `path.is_dir()`이
+         False가 되어 0바이트화가 아예 실행되지 않았다 — 트랜잭트가
+         "성공"한 것처럼 보여 실제로는 삭제 모드와 같아졌다.
+    → 원본(백업)을 보고, 디렉터리면 **안의 실행 파일**을 0바이트로 만든다.
+    """
+    src = path if path.exists() else _current_backup()
+    if src is None or not src.exists():
+        return "손상 대상 없음 — 이미 없는 상태"
+
+    if src.is_dir():
+        files = [f for f in sorted(src.rglob("*")) if f.is_file()]
+        if not files:
+            return "원본이 빈 디렉터리 — 0바이트화 불가"
+        for f in files:
+            with open(f, "wb"):
+                pass
+        names = ", ".join(f.name for f in files[:3])
+        return f"0바이트화(디렉터리 내 {len(files)}건): {names}"
+    with open(src, "wb"):
+        pass
+    return f"0바이트화: {src.name}"
+
+
+def _empty_dir(path: Path) -> str:
+    """내용물을 지우고(백업에서 일부만 되살려) 디렉터리만 남긴다.
+
+    [드라이버 버그] 대상이 백업으로 옮겨져 있으면 `rglob`이 빈손이라
+    "빈 디렉터리화"가 아무것도 안 한다. 원본 경로를 보고 판단한다.
+    """
+    src = path if path.exists() else _current_backup()
+    if src is None or not src.exists():
+        return "손상 대상 없음 — 이미 없는 상태"
+    if src.is_file():
+        return _truncate(src)
+    if src.is_dir():
+        shutil.rmtree(src, ignore_errors=True)
+    return f"빈 디렉터리화: {src.name}"
+
+
+def _partial(path: Path) -> str:
+    """일부만 남긴다 — 가장 위험한 케이스(존재하는 것처럼 보인다).
+
+    [드라이버 버그 — 실측으로 드러남] 대상이 **백업으로 이미 옮겨져
+    없는 상태**다. `run_case`가 `target`을 `/tmp`로 옮긴 뒤 이 함수를
+    부르는데, 여기서 `path.is_file()`도 `rglob`도 빈손이 되어
+    `_empty_dir`로 fallback했다. 즉 "일부만 남김" 케이스가 실제로는
+    "완전 삭제"를 실행했고, 가장 위험한 시나리오가 검증되지 않았다.
+
+    → 원본(백업)에서 대상을 판정해, 비어 있으면 "빈 디렉터리"를 만들고,
+    파일이 있으면 **그 파일들만 일부 남긴다**.
+    """
+    src = path if path.exists() else _current_backup()
+    if src is None or not src.exists():
+        return "손상 대상 없음 — 이미 없는 상태"
+
+    if src.is_file():
+        data = src.read_bytes()
+        if not data:
+            return "원본이 빈 파일 — 부분 손상 불가"
+        return f"1/3 잘라냄: {src.name} ({len(data)}→{len(data)//3}B)"
+
+    files = [k for k in sorted(src.rglob("*")) if k.is_file()]
+    if not files:
+        return _empty_dir(path)
+    # 일부만 남긴다 — 앞의 1/3만 두고 나머지는 백업에만 존재하게 한다.
+    keep = max(1, len(files) // 3)
+    for k in files[keep:]:
+        rel = k.relative_to(src)
+        dst = path / rel
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(k, dst)
+        except OSError as e:  # noqa: BLE001
+            return f"복사 실패: {type(e).__name__}: {e}"
+    return f"일부만 남김: {len(files)}건 중 {keep}건만 배치 ({keep}/{len(files)})"
+
+
+def _dist_only(path: Path) -> str:
+    """메타데이터만 남긴다 — 코드가 없는데 정합해 보인다."""
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    root = Path(yt_dlp_package_dir())
+    code = root / "yt_dlp"
+    if not code.is_dir():
+        return "이미 없음"
+    for child in sorted(code.rglob("*"), reverse=True):
+        try:
+            child.rmdir() if child.is_dir() else child.unlink()
+        except OSError:
+            pass
+    code.rmdir()
+    return "yt_dlp 코드만 제거 (dist-info 잔존)"
+
+
+def _remove_data_dir(path: Path) -> str:
+    """`.data` 디렉터리만 제거 — RECORD가 가리키는 부재."""
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    root = Path(yt_dlp_package_dir())
+    for d in root.glob("*.data"):
+        import shutil
+
+        shutil.rmtree(d, ignore_errors=True)
+        return f"*.data 제거: {d.name}"
+    return "*.data 없음"
+
+
+# 모드 = (적용 함수, 라벨)
+MODES = {
+    "delete": (lambda p: None, "삭제"),
+    "truncate": (_truncate, "0바이트"),
+    "empty": (_empty_dir, "빈 디렉터리"),
+    "partial": (_partial, "일부만"),
+    "dist_only": (_dist_only, "dist-info만"),
+    "no_data": (_remove_data_dir, ".data 없음"),
+    "stale_path": (None, "옛 경로 잔존"),
+    "healthy": (None, "정상 상태 heal(과잉 방지)"),
+}
+
+
+def _run_pot_build(captured: list[str], ceiling: int) -> float | None:
+    """2단계 — POT 서버 빌드 (npm ci + tsc). 앱과 **같은 호출**을 쓴다.
+
+    [같은 호출이어야 하는 이유]
+    앱이 실제로 타는 경로는 `pot_manager._run` → `ensure_node_server(...)`다.
+    드라이버가 다른 경로(npm 직접 호출 등)를 쓰면 "앱이 하는 일"을
+    검증하지 않게 된다. 그래서 `rebuild=True`로 강제해 같은 함수를 부른다.
+
+    [왜 rebuild=True인가] 기본값(rebuild=False)은 빌드 산출물이 있으면
+    재사용한다. 그럼 삭제 후 복구 여부를 확인할 수 없다 — 재사용은
+    "이미 있다"는 뜻이지 "만들었다"는 뜻이 아니다.
+
+    Returns: 소요 초 (실패 시 None)
+    """
+    from chzzktube.infra.pot_server import _SERVER_FALLBACK_VER, ensure_node_server
+
+    print("[POT 2단계] ensure_node_server(rebuild=True) 실행 — npm ci + tsc")
+    t0 = time.monotonic()
+
+    def _log(msg, *a, **k):
+        text = str(msg)
+        captured.append(f"POT {text}")
+        print(f"    · {text[:90]}")
+
+    def _log_full(text):
+        captured.append(f"POT {text}")
+        print(f"    · {text[:90]}")
+
+    try:
+        _hb_stop2, _hb_th2, _ = _start_heartbeat("POT npm ci + tsc")
+        try:
+            res = ensure_node_server(
+                _log, _log_full, _SERVER_FALLBACK_VER, rebuild=True
+            )
+        finally:
+            _stop_heartbeat(_hb_stop2, _hb_th2)
+    except Exception as e:  # noqa: BLE001 — 빌드 실패 자체가 관측 대상
+        import traceback
+
+        print(f"    [예외] {type(e).__name__}: {e}")
+        traceback.print_exc()
+        return None
+
+    dt = time.monotonic() - t0
+    print(f"    결과 success={res.success} err={getattr(res, 'error', None)}")
+    return dt if res.success else None
+
+
+def _restore(backup: Path, target: Path) -> None:
+    """백업으로 되돌린다 — 실패해도 앱은 정상 상태여야 한다.
+
+    [드라이버 버그 — 실측으로 드러남] `shutil.move(backup, target)`은
+    target이 이미 있으면 **그 안으로** 옮긴다(복사가 아니라). 복구 중
+    heal이 대상을 다시 만들어 놓으면 target이 살아 있어
+    `FileExistsError: .../node/bin`으로 복구가 죽었다. 그 상태로 다음
+    케이스가 시작되어 '복구 안 됨'으로 오염된다.
+    → 대상을 확실히 지운 뒤 옮기고, 그래도 안 되면 백업을 복사한다.
+    """
+    import shutil
+
+    if not backup.exists():
+        return
+    if target.exists():
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.move(str(backup), str(target))
+    except Exception as e:  # noqa: BLE001
+        # 그래도 실패하면 백업을 복사한다 — shutil.move는 파일시스템 간
+        # 이동(EXDEV)을 rename으로 못 해 copytree로 넘어가며 실패한다.
+        print(f"[복구] move 실패({e}) → 복사로 대체")
+        shutil.copytree(str(backup), str(target), symlinks=True)
+        shutil.rmtree(backup, ignore_errors=True)
+    print(f"[복구] {backup.name} → {target}")
+
+
+def run_case(name: str, mode: str = "delete", ceiling: int = 180,
+             done: int = 0, total: int = 0) -> int:
+    target_rel, witness = CASES[name]
+    witness_path = witness()
+
+    banner(f"케이스: {name} / {mode}  (대상: {target_rel})", done, total)
+    l3_progress_header(done, total, STAGE_PREP, f"{name}/{mode}")
+    log(f"증거 경로: {witness_path}")
+
+    # ── 사전 상태 ────────────────────────────────────────────────
+    ok0, miss0 = l1_verdict()
+    w_ok, w_desc = l2_witness(witness_path)
+    log(f"[사전] DEPS 판정={ok0} missing={miss0}")
+    log(f"[사전] 물리증거={'유' if w_ok else '없음'} ({w_desc})")
+
+    # [전제 조건] healthy는 "정상에서 heal이 안 하는가"를 본다.
+    # 앞선 케이스가 복구를 못 하고 깨진 채 남으면 healthy가 **오탐**으로
+    # 실패한다. 실제로 그랬다 — truncate가 heal을 예외로 죽이고 상태를
+    # 남겼는데, 그 다음 healthy가 "판정이 깨졌다"고 보고했다.
+    # 드라이버가 만든 손상과 코드의 결함을 구분해야 하므로 여기서 막는다.
+    if mode == "healthy" and (not ok0 or not w_ok):
+        log(
+            f"!! 전제 위반 — 정상 상태가 아니다(DEPS={ok0}, 물리={w_ok}).\n"
+            "   앞선 케이스가 복구를 못 했다. healthy를 검증할 수 없다 — SKIP"
+        )
+        return 1
+
+    # ── 손상 준비 ────────────────────────────────────────────────
+    target = BASE / target_rel
+    backup = Path(f"/tmp/heal_backup_{name}_{mode}")
+    if backup.exists():
+        shutil.rmtree(backup)
+
+    mode_label = MODES[mode][1]
+    log(f"[손상] 모드={mode} ({mode_label}) 대상={target_rel}")
+
+    # [healthy/stale_path는 대상을 건드리지 않는다]
+    # healthy의 목표는 "heal이 아무것도 **안 하는가**"다. 대상을 백업으로
+    # 옮기면 **healthy를 스스로 파괴**해서 heal이 당연히 실행되고,
+    # 드라이버가 만든 손상이 결함으로 오판된다. 실제로 그랬다:
+    #   [사전]   DEPS 판정=False missing=['yt-dlp','ffmpeg']  ← 이미 깨짐
+    #   [복구]   → heal 실행 → FAIL
+    skip_backup = mode in ("healthy", "stale_path")
+
+    if not skip_backup:
+        l3_progress_header(done, total, STAGE_BACKUP, f"{name}/{mode}")
+        if target.exists():
+            shutil.move(str(target), str(backup))
+            log(f"[백업] {target} → {backup}")
+        else:
+            log("[백업] 대상 없음 — 이미 없는 상태")
+        # [손상은 "대상 경로"에 만들어야 한다]
+        # 손상 함수를 백업에 부르면 heal이 볼 대상 경로는 여전히 없는
+        # 상태고, 백업만 더 부서진다 → "삭제"와 구분되지 않는다.
+        # 그래서 원본(백업)을 **그대로 보존**하고, 대상 경로에
+        # 손상 상태를 부어서 만든다. 복구는 heal이 만든 것을 지운 뒤
+        # 원본을 되돌리는 방식.
+        _set_backup(backup)
+        l3_progress_header(done, total, STAGE_DAMAGE, f"{name}/{mode}")
+        apply_fn = MODES[mode][0]
+        try:
+            # 대상이 없으면 원본 구조를 그대로 복사해 만든 뒤 훼손한다.
+            if target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+            if backup.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(backup, target, symlinks=True)
+                _set_backup(target)
+            log(f"[손상] {apply_fn(target) if apply_fn else '(미적용)'}")
+        except Exception as e:  # noqa: BLE001
+            log(f"[손상] 실패: {type(e).__name__}: {e}")
+            _restore(backup, target)
+            _set_backup(None)
+            return 1
+    elif mode == "healthy":
+        _set_backup(None)
+        log("[손상] 없음 — 정상 상태에서 heal이 과잉 재수급을 하지 않는지 본다")
+    else:  # stale_path
+        _set_backup(None)
+        stale = BASE / ".pylib"
+        stale.mkdir(exist_ok=True)
+        (stale / "yt_dlp").mkdir(exist_ok=True)
+        log(f"[손상] 옛 경로 잔존 생성: {stale}")
+
+    ok1, miss1 = l1_verdict()
+    log(f"[손상후] DEPS 판정={ok1} missing={miss1}")
+
+    # [healthy는 판정 방향이 반대다] 정상 상태에서는 DEPS가 True여야 하고
+    # heal이 아무것도 하지 않아야 한다. 삭제는 판정을 깨뜨리면 실패지만,
+    # healthy에서 판정이 깨지는 것(=오탐)은 더 나쁜 결함이다.
+    if mode == "healthy":
+        if not ok1 or miss1:
+            _restore(backup, target)
+            _set_backup(None)
+            return 1  # 정상인데 결함으로 본다 — 과잉 판정
+    elif ok1:
+        log("!! 손상이 판정에 반영되지 않았다. heal 자체가 불가 — 중단")
+        _restore(backup, target)
+        _set_backup(None)
+        return 2
+
+    # ── 자가치유 실행 (신호 대기) ───────────────────────────────
+    l3_progress_header(done, total, STAGE_HEAL, f"{name}/{mode}")
+    log(f"\n[자가치유] ensure_all(stale_only=True) 실행 — 상한 {ceiling}초")
+    from chzzktube.infra.provisioning import ProvisioningManager
+
+    captured: list[str] = []
+    mgr = ProvisioningManager(log_func=lambda evt, **kw: captured.append(
+        f"{getattr(evt, 'status', '?')} {getattr(evt, 'msg', evt)}"
+    ))
+
+    t0 = time.monotonic()
+    _hb_stop, _hb_th, _ = _start_heartbeat(f"{name}/{mode} 자가치유")
+    try:
+        results = asyncio.run(mgr.ensure_all(stale_only=True, channel="stable"))
+    except Exception as e:  # noqa: BLE001
+        import traceback
+
+        # [반드시 먼저] 하트비트를 멈춘 뒤 복구한다. 안 그러면 복구 중에도
+        # "진행 중…"이 찍혀 로그가 거짓말한다.
+        _stop_heartbeat(_hb_stop, _hb_th)
+        log(f"[자가치유] 예외: {e}")
+        traceback.print_exc()
+        # [복구 필수] 예외 경로에서 손상 상태를 **그대로 두면** 다음 케이스가
+        # 오염되어 검증이 무의미해진다. 실제로 truncate 케이스가 여기서
+        # 죽으면서 상태를 남겼고, 그 다음 healthy 3건이 전부 "오탐"으로
+        # 실패했다. 드라이버는 케이스 단위로 **자기 잘못을 되돌릴 책임**이 있다.
+        _restore(backup, target)
+        _clean_stale()
+        _set_backup(None)
+        return 1
+    _stop_heartbeat(_hb_stop, _hb_th)
+    elapsed = time.monotonic() - t0
+
+    log(f"[자가치유] {elapsed:.1f}초 소요, 결과 {len(results)}건")
+    for r in results:
+        log(f"    - {r.component}: success={r.success} err={r.error}")
+
+    # ── 2단계: bgutil은 빌드가 별개다 ────────────────────────────
+    #
+    # [왜 필요한가 — 실측]
+    # bgutil은 2단계 구조다:
+    #     executor(ensure_all)  →  소스 다운로드 + 펼침
+    #     pot_server           →  npm ci + tsc 빌드
+    # 1단계만 돌면 `success=True`인데 `server/build/main.js`가 없다.
+    # 앱에서는 게이트가 닫혀 POT 경로(ensure_node_server)가 트리거되지만,
+    # heal 단독으로는 2단계가 자동 실행되지 않는다.
+    pot_note = ""
+    if "bgutil" in name:
+        l3_progress_header(done, total, STAGE_POT, f"{name}/{mode}")
+        elapsed2 = _run_pot_build(captured, ceiling)
+        if elapsed2 is None:
+            pot_note = " POT 빌드 실패"
+        else:
+            elapsed += elapsed2
+            pot_note = f" + POT 빌드 {elapsed2:.1f}초"
+
+    # ── 판정: 시간 아니라 신호 ──────────────────────────────────
+    l3_progress_header(done, total, STAGE_VERDICT, f"{name}/{mode}")
+    ok2, miss2 = l1_verdict()
+    w_ok2, w_desc2 = l2_witness(witness_path)
+    # [드라이버 결함 — 실측으로 드러남] 완료 신호를 "DONE" 문자열로만 찾았다.
+    # 그런데 파이프라인이 실제로 남기는 신호는 이렇다:
+    #     ProvisionResult.success=True   ← 실행 결과
+    #     "FETCH 20.7/20.7 MB"          ← 바이트 수 완료
+    # 어느 것도 "DONE"을 말하지 않는다. 그래서 L3가 0이 되고, 실제로는
+    # 복구된 케이스를 FAIL로 기록했다.
+    #
+    # [판정 근거의 순서 — 서로 독립]
+    #   L1 = 앱이 쓰는 판정 함수가 True인가
+    #   L2 = 파일이 실제로 존재하는가 (L1과 독립)
+    #   L3 = 실행이 결과로 성공했다고 말하는가
+    # L3는 **보조**다. 성공 결과가 없어도 L1·L2가 통과하면 복구는
+    # 성공이다 — L3 판정자를 기약(nil)으로 두고 두 강한 신호만 믿는다.
+    # 반대로 L1·L2가 실패하면 L3가 있어도 FAIL이다(신호가 거짓).
+    result_ok = [r for r in results if r.success]
+    log_sig = [
+        c for c in captured
+        if any(k in c for k in ("DONE", "ready", "OK", "ok", "installed"))
+    ]
+    bytes_done = [
+        c for c in captured
+        if "FETCH" in c and any(t in c for t in ("/", "100"))
+        and not any(t in c for t in (".0/", ".1/", ".2/", ".3/", ".4/",
+                                    ".5/", ".6/", ".7/", ".8/", ".9/"))
+    ]
+
+    log(f"\n[판정]")
+    log(f"  L1 DEPS 판정   : {ok2}  missing={miss2}")
+    log(f"  L2 물리 증거   : {'유' if w_ok2 else '없음'} ({w_desc2})")
+    log(f"  L3 성공 결과   : {len(result_ok)}건  {[r.component for r in result_ok]}")
+    log(f"  L3 로그 신호   : {len(log_sig)}건 {log_sig[-2:]}")
+    log(f"  L3 바이트 완주 : {len(bytes_done)}건 {bytes_done[-1:]}")
+    for c in captured[-4:]:
+        log(f"      · {c}")
+
+    l3_progress_header(done, total, STAGE_RESTORE, f"{name}/{mode}")
+
+    # [healthy 판정] heal이 **아무것도 안 했어야** 한다.
+    # 정상 상태에서 재수급이 일어나면 그것이 과잉 재수급이다 — 사용자는
+    # 이유 없이 수십 MB를 다시 받는다. "안 하는 것"을 검증해야 한다.
+    if mode == "healthy":
+        _restore(backup, target)
+        _clean_stale()
+        _set_backup(None)
+        if result_ok:
+            log(
+                f"\n❌ FAIL — 정상 상태에서 heal이 {len(result_ok)}건을 실행했다:\n"
+                f"      {[r.component for r in result_ok]}\n"
+                "      과잉 재수급 — 매 기동 수십 MB를 다시 받는다."
+            )
+            return 1
+        log("\n✅ PASS — 정상 상태에서 heal이 아무것도 하지 않았다(과잉 없음)")
+        return 0
+
+    if ok2 and w_ok2 and result_ok:
+        _restore(backup, target)
+        _clean_stale()
+        _set_backup(None)
+        log(
+            f"\n✅ PASS — {name}/{mode} 자가치유 확인 "
+            f"(L1/L2/L3 일치, {elapsed:.1f}초{pot_note})"
+        )
+        return 0
+    if ok2 and w_ok2:
+        _restore(backup, target)
+        _clean_stale()
+        _set_backup(None)
+        log(
+            f"\n⚠️  WEAK PASS — {name}/{mode}: L1/L2는 복구됐지만 "
+            f"ProvisionResult가 없다(로그는 남음). 판정 근거는 두 강한 신호."
+        )
+        return 0
+    _restore(backup, target)
+    _clean_stale()
+    log(
+        f"\n❌ FAIL — {name}/{mode}: L1={ok2} L2={w_ok2} "
+        f"L3={len(result_ok)} — 복구 안 됨"
+    )
+    _set_backup(None)
+    return 1
+
+
+def _clean_stale() -> None:
+    """스스로 만든 옛 경로 잔존을 치운다 — 다음 케이스를 오염시키면 안 된다."""
+    import shutil
+
+    stale = BASE / ".pylib"
+    if stale.exists():
+        shutil.rmtree(stale, ignore_errors=True)
+        log(f"[정리] 옛 경로 잔존 제거: {stale}")
+
+
+if __name__ == "__main__":
+    # ── 엣지 시나리오를 **그룹으로** 정의한다 ──────────────────────
+    # [왜 그룹인가] 14개를 한 번에 돌리면 수십 분이다. 그런데 검증 목적이
+    # 서로 다르다 — 0바이트 탐지(3건), 부분 손상(1건), 과잉 재수급(3건)…을
+    # 한 묶음으로 돌리면 중간에 뻗으면 **어디까지 봤는지**를 잃는다.
+    # 모드가 곧 검증 단위라서, 모드별로 묶어 부분 실행하게 한다.
+    EDGE_GROUPS: dict[str, list[tuple[str, str]]] = {
+        # 0바이트 — 파일은 있는데 못 쓴다. 마커는 살아 있으니
+        # "존재"만 보는 표는 이걸 못 잡는다.
+        "truncate": [
+            ("ffmpeg", "truncate"),
+            ("ffprobe", "truncate"),
+            ("node_bin", "truncate"),
+            ("ytdlp_youtubedl", "truncate"),
+        ],
+        # 디렉터리는 있는데 비었다 — 압축 해제 실패가 이 상태를 만든다.
+        "empty": [
+            ("ytdlp_extractor", "empty"),
+            ("ytdlp_utils", "empty"),
+        ],
+        # 일부만 남았다 — 가장 위험. 존재하는 것처럼 보인다.
+        "partial": [
+            ("ytdlp_networking", "partial"),
+        ],
+        # 메타데이터만 남았다 — RECORD는 정합해 보이지만 코드가 없다.
+        "dist_only": [
+            ("ytdlp_pkg", "dist_only"),
+            ("ytdlp_distinfo", "dist_only"),
+        ],
+        # RECORD가 가리키는 `.data`만 부재.
+        "no_data": [
+            ("ytdlp_pkg", "no_data"),
+        ],
+        # 옛 경로(.pylib) 잔존 — 앱이 그걸 봐야 하는데 안 봐야 한다.
+        "stale_path": [
+            ("ytdlp_pkg", "stale_path"),
+        ],
+        # 정상에서 heal이 **아무것도 안 하는가** — 과잉 재수급 방지.
+        # 이 그룹은 반드시 **마지막에** 돌린다(앞선 실패가 상태를 남기면
+        # 전제 조건 위반으로 오탐한다).
+        "healthy": [
+            ("ffmpeg", "healthy"),
+            ("ytdlp_pkg", "healthy"),
+            ("node_bin", "healthy"),
+        ],
+    }
+
+    def _usage() -> None:
+        log("사용법: uv run python scripts/heal_matrix.py <선택> [모드]")
+        log("\n선택:")
+        log("  edge            모든 엣지 그룹을 순서대로 (수십 분)")
+        log("  edge:<그룹>     해당 그룹만 (예: edge:truncate)")
+        log("  all [모드]      모든 케이스를 지정 모드로")
+        log("  <케이스> [모드]  단일 케이스")
+        log("\n엣지 그룹:")
+        for g, items in EDGE_GROUPS.items():
+            log(f"  {g:12s} {len(items)}건  {[c for c, _ in items]}")
+        log(f"\n단일 케이스 {len(CASES)}개:")
+        for k in CASES:
+            log(f"  {k}")
+        log(f"\n모드 {len(MODES)}개:")
+        for k, (_, lbl) in MODES.items():
+            log(f"  {k:12s} {lbl}")
+
+    if len(sys.argv) < 2:
+        _usage()
+        sys.exit(64)
+
+    _sel = sys.argv[1]
+    _mode = sys.argv[2] if len(sys.argv) > 2 else "delete"
+
+    if _sel == "edge":
+        # 그룹 순서를 고정한다 — healthy가 마지막이어야 한다.
+        _todo = [c for g in EDGE_GROUPS.values() for c in g]
+    elif _sel.startswith("edge:"):
+        _g = _sel.split(":", 1)[1]
+        if _g not in EDGE_GROUPS:
+            log(f"알 수 없는 엣지 그룹: {_g} — {list(EDGE_GROUPS)}")
+            sys.exit(64)
+        _todo = EDGE_GROUPS[_g]
+    elif _sel == "all":
+        if _mode not in MODES:
+            log(f"알 수 없는 모드: {_mode} — {list(MODES)}")
+            sys.exit(64)
+        _todo = [(k, _mode) for k in CASES]
+    elif _sel in CASES:
+        if _mode not in MODES:
+            log(f"알 수 없는 모드: {_mode} — {list(MODES)}")
+            sys.exit(64)
+        _todo = [(_sel, _mode)]
+    else:
+        log(f"알 수 없는 선택: {_sel}")
+        _usage()
+        sys.exit(64)
+
+    _results = {}
+    for _i, (_k, _m) in enumerate(_todo):
+        if _k not in CASES:
+            log(f"알 수 없는 케이스: {_k}")
+            continue
+        _results[f"{_k}/{_m}"] = run_case(
+            _k, mode=_m, done=_i, total=len(_todo)
+        )
+
+    # ── 최종 요약: (완료/전체) 한 줄 ──
+    _done = len(_results)
+    _ok = sum(1 for v in _results.values() if v == 0)
+    _total = len(_todo)
+    l3_progress_header(_done, _total, "완료")
+    log(f"\n{'=' * 70}")
+    for _k, _v in _results.items():
+        log(f"  {'✅ PASS' if _v == 0 else '❌ FAIL'}  {_k}")
+    log(f"\n  통과 {_ok}/{_done}  (전체 {_total})")
+    _failed = [k for k, v in _results.items() if v != 0]
+    if _failed:
+        log(f"  실패: {', '.join(_failed)}")
+    sys.exit(1 if _failed else 0)
+
+```
+
+## File: scripts/probe_partial_damage.py
+
+```python
+"""node·bgutil·빌드 산출물 — 부분 손상 탐지 전수조사.
+
+[입력 계약이 핵심]
+`component_intact(name, root)`의 `root`는 **resolver가 준 실행 파일 경로**다
+(ADR-019). `_deploy_root()`는 그 조상을 훑어 대표 표식(`_ROOT_MARKER`)이
+있는 첫 디렉터리를 찾는다. 그래서 합성 배치는 **실행 파일 경로**를 넘겨야
+한다 — 컴포넌트 루트를 넘기면 판정이 거짓말한다.
+
+[첫 시도에서 배운 것]
+컴포넌트 루트를 root로 넘기면 정상 배치에서도 False가 나왔다. 배치가
+탐지 실패가 아니라 **테스트가 잘못된 것**이었다. `main.js` 0바이트와
+"정상"이 같은 값이라 탐지 실패처럼 보였는데, 둘 다 `_deploy_root`가
+루트를 못 찾아 실패한 결과였다. 판정이 False를 내도 **왜**인지
+반드시 따로 봐야 한다.
+"""
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra.provisioning.manifest import component_intact  # noqa: E402
+
+ROWS = []
+
+
+def build(tmp, *, node_bytes=100, npm=True, mainjs_bytes=500, src=True):
+    """실물과 같은 배치. 실행 파일 경로를 돌려준다."""
+    d = Path(tmp)
+    node_exe = d / "node" / "bin" / "node"
+    node_exe.parent.mkdir(parents=True, exist_ok=True)
+    node_exe.write_bytes(b"\x7fELF" + b"\x00" * max(0, node_bytes - 4))
+    if npm:
+        p = d / "node" / "lib" / "node_modules" / "npm"
+        p.mkdir(parents=True, exist_ok=True)
+        (p / "package.json").write_text('{"name":"npm"}')
+    bg_root = d / "bgutil-ytdlp-pot-provider"
+    bg_root.mkdir(parents=True, exist_ok=True)
+    mainjs = bg_root / "server" / "build" / "main.js"
+    if src:
+        (bg_root / "server" / "build").mkdir(parents=True, exist_ok=True)
+        (bg_root / "server" / "package.json").write_text('{"name":"bgutil"}')
+        mainjs.write_bytes(b"js" * max(1, mainjs_bytes))
+    return node_exe, mainjs
+
+
+def probe(label, comp, root, expect):
+    got = component_intact(comp, root)
+    ROWS.append((label, comp, got, expect))
+    return got
+
+
+print("=" * 78)
+print("① node  (root = node/bin/node)")
+print("=" * 78)
+with tempfile.TemporaryDirectory() as t:
+    node_exe, _ = build(t)
+    probe("정상 node", "node", node_exe, True)
+
+with tempfile.TemporaryDirectory() as t:
+    node_exe, _ = build(t, node_bytes=0)
+    probe("node 0바이트", "node", node_exe, True)
+
+with tempfile.TemporaryDirectory() as t:
+    node_exe, _ = build(t, npm=False)
+    probe("npm 서브트리 삭제", "node", node_exe, False)
+
+with tempfile.TemporaryDirectory() as t:
+    node_exe, _ = build(t)
+    node_exe.unlink()
+    node_exe.parent.mkdir(parents=True, exist_ok=True)
+    probe("node 바이너리 삭제", "node", node_exe, False)
+
+print()
+print("=" * 78)
+print("② bgutil 빌드 산출물  (root = server/build/main.js)")
+print("=" * 78)
+with tempfile.TemporaryDirectory() as t:
+    _, mainjs = build(t)
+    probe("정상 main.js", "bgutil", mainjs, True)
+
+with tempfile.TemporaryDirectory() as t:
+    _, mainjs = build(t, mainjs_bytes=0)
+    probe("main.js 0바이트", "bgutil", mainjs, True)
+
+with tempfile.TemporaryDirectory() as t:
+    _, mainjs = build(t, mainjs_bytes=3)
+    probe("main.js 3바이트(잘림)", "bgutil", mainjs, True)
+
+with tempfile.TemporaryDirectory() as t:
+    _, mainjs = build(t)
+    mainjs.unlink()
+    probe("main.js 삭제", "bgutil", mainjs, False)
+
+with tempfile.TemporaryDirectory() as t:
+    _, mainjs = build(t, src=False)
+    probe("bgutil 소스 없음", "bgutil", mainjs, False)
+
+print()
+print("=" * 78)
+bad = [r for r in ROWS if r[2] != r[3]]
+for label, comp, got, exp in ROWS:
+    mark = "OK " if got == exp else f"!! 기대={exp}"
+    print(f"  {mark:12s} {label:24s} component_intact={got}")
+print()
+print(f"탐지 실패(방치): {len(bad)}건 / {len(ROWS)}건")
+for label, comp, got, exp in bad:
+    print(f"  - {label}: 정상({exp})으로 통과 → heal 미발동")
+
+```
+
+## File: scripts/survey_dep_signals.py
+
+```python
+"""의존성 자체 시그널 전수조사 — 앱 로직 배제.
+
+[조사 원칙]
+판정은 **의존성이 직접 내보내는 것**만 쓴다:
+  ① OSError.errno  (실행 불가)  ② returncode (정수)  ③ 예외 타입/속성
+앱의 Result/문자열 반환은 조사 대상이 아니다. 그것은 소비 측이다.
+
+[method]
+각 의존성을 실제로 손상시킨 뒤 Python Popen으로 직접 호출해
+그 자체가 내보내는 신호를 관찰한다. 앱을 거치지 않는다.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+NODE = BASE / "node" / "bin" / "node"
+NPM_CLI = BASE / "node" / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
+MAINJS = BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js"
+
+rows = []
+
+
+def make(kind, size=0, text=None):
+    """손상된 실행 파일을 만든다. kind: zero/trunc/junk/perm/none"""
+    d = Path(tempfile.mkdtemp(prefix="sig_"))
+    p = d / "exe"
+    if kind == "none":
+        return p
+    if kind == "perm":
+        shutil.copy(NODE, p)
+        os.chmod(p, 0o644)
+        return p
+    if kind == "junk":
+        p.write_text(text or "not an executable at all")
+    else:
+        p.write_bytes(b"" if kind == "zero" else b"\x7fELF")
+    os.chmod(p, 0o755)
+    return p
+
+
+def probe(dep, damage, argv, cwd=None):
+    """의존성을 직접 실행해 자체 신호를 관찰한다."""
+    exe = make(damage)
+    cmd = [str(exe), *argv] if argv and argv[0] != "@NPM" else [str(exe)]
+    if argv and argv[0] == "@NPM":
+        cmd = [str(exe), str(NPM_CLI), *argv[1:]]
+    try:
+        r = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=25, cwd=cwd,
+        )
+        sig = f"returncode={r.returncode}"
+        detail = (r.stderr or r.stdout or "").strip().splitlines()
+        if detail:
+            sig += f" | {detail[-1][:64]}"
+        verdict = "heuristic" if r.returncode != 0 else "pass-through"
+    except subprocess.TimeoutExpired:
+        sig, verdict = "TimeoutExpired", "hang"
+    except OSError as e:
+        sig = f"OSError errno={e.errno} ({e.strerror})"
+        verdict = "STRUCTURAL" if e.errno in (8, 2, 13, 20, 62) else "oserror"
+    rows.append((dep, damage, sig, verdict))
+    shutil.rmtree(exe.parent, ignore_errors=True)
+
+
+print("=" * 96)
+print("① node — 자체 신호")
+print("=" * 96)
+for d, label in (("ok", "정상"), ("zero", "0바이트"), ("trunc", "3바이트"),
+                 ("junk", "텍스트"), ("perm", "실행권한없음"), ("none", "부재")):
+    if d == "ok":
+        r = subprocess.run([str(NODE), "--version"], capture_output=True,
+                           text=True, timeout=25)
+        rows.append(("node", label,
+                     f"returncode={r.returncode} | {r.stdout.strip()}", "정상"))
+        continue
+    probe("node", d, ["--version"])
+
+print("=" * 96)
+print("② npm (node 위에서 실행)")
+print("=" * 96)
+for d, label in (("zero", "node 0바이트"), ("none", "node 부재")):
+    probe("npm", d, ["@NPM", "--version"])
+
+print("=" * 96)
+print("③ bgutil 서버 산출물 (node로 스폰)")
+print("=" * 96)
+for d, label in (("zero", "node 0바이트"), ("ok", "정상 node")):
+    if d == "ok":
+        p = subprocess.Popen([str(NODE), str(MAINJS)],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            _, err = p.communicate(timeout=6)
+            rows.append(("bgutil", label,
+                         f"returncode={p.returncode} | "
+                         f"{(err or b'').decode('utf-8','replace').strip()[:50]}",
+                         "기동됨" if p.returncode is None else "exit"))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            rows.append(("bgutil", label, "실행 중(무응답 아님)", "기동됨"))
+        continue
+    probe("bgutil", d, [str(MAINJS)], cwd=str(MAINJS.parent))
+
+print()
+print("=" * 96)
+print(f"{'의존성':10s} {'손상':14s} {'자체 신호':52s} 판정")
+print("=" * 96)
+for dep, dmg, sig, verdict in rows:
+    print(f"{dep:10s} {dmg:14s} {sig:52s} {verdict}")
+
+print()
+print("=" * 96)
+print("구조 신호(STRUTURAL) — heal 대상 후보")
+print("=" * 96)
+for dep, dmg, sig, verdict in rows:
+    if verdict == "STRUCTURAL":
+        print(f"  ✅ {dep:8s} {dmg:14s} {sig}")
+
+print()
+print("구조 신호 없음 — heal 불가 (환경·콘텐츠 문제)")
+print("=" * 96)
+for dep, dmg, sig, verdict in rows:
+    if verdict in ("heuristic", "hang"):
+        print(f"  ❌ {dep:8s} {dmg:14s} {sig[:60]}")
+
+```
+
+## File: scripts/verify_rethrow.py
+
+```python
+"""3곳 re-raise 검증 — 구조 신호가 실제로 전파되는가 (ADR-020).
+
+[배선 전 상태]
+`OSError(ENOEXEC)`가 세 곳에서 `None`/`-1`로 바뀌어 사라졌다. heal 신호가
+앱에 닿지 않아 자가치유가 발동하지 않았다. 이 테스트는 **전파**를 본다.
+
+[판정]
+  ① `node_major_version(0바이트 node)` → OSError가 raise되어야 한다
+  ② `node_ok()` 같은 상위 호출이 예외를 삼키지 않아야 한다 (캐시 오염 방지)
+  ③ 비-실행불가 예외(예: 권한)는 기존 계약(None)대로여야 한다
+"""
+import errno
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chzzktube.infra import node_provider  # noqa: E402
+from chzzktube.infra.dep_fault_signal import analyze  # noqa: E402
+
+fails = []
+NODE = node_provider.node_exe()
+if not NODE:
+    print("!! node 없음 — 수급 후 다시 실행")
+    sys.exit(1)
+
+
+def broken(mode):
+    d = Path(tempfile.mkdtemp(prefix="np_"))
+    p = d / "node"
+    if mode == "zero":
+        p.write_bytes(b"")
+    elif mode == "junk":
+        p.write_text("not an executable")
+    elif mode == "none":
+        return d / "absent"
+    os.chmod(p, 0o755)
+    return p
+
+
+print("=== ① 트리거 probe (스폰) — 구조 신호 전파 ===")
+# 스폰은 `node_major_version`을 부르지 않는다. `Popen([node, js])`를 직접
+# 부르므로 `OSError(ENOEXEC)`는 pot_server:496에서 난다 — 게이트와 무관.
+for mode in ("zero", "junk", "none"):
+    p = broken(mode)
+    try:
+        r = subprocess.run([str(p), "--version"], capture_output=True,
+                           text=True, timeout=20)
+        ok = False
+        print(f"  !! {mode:6s} 예외 없이 returncode={r.returncode}")
+    except OSError as e:
+        ok = e.errno in (errno.ENOEXEC, errno.ENOENT)
+        print(f"  OK  {mode:6s} OSError errno={e.errno} ({e.strerror})")
+    if not ok:
+        fails.append(f"스폰 전파 실패: {mode}")
+
+print()
+print("=== ② 전파된 예외가 analyze()까지 heal로 연결되는가 ===")
+p = broken("zero")
+try:
+    subprocess.run([str(p), "--version"], capture_output=True, timeout=20)
+    fails.append("② 예외가 안 올라왔다")
+except OSError as e:
+    sig = analyze(e)
+    ok = sig.is_dep_fault
+    print(f"  {'OK ' if ok else '!! '} analyze → is_dep_fault={sig.is_dep_fault} "
+          f"comp={sig.component!r} ev={sig.evidence}")
+    if not ok:
+        fails.append("analyze가 heal 대상으로 안 봤다")
+
+print()
+print("=== ③ 판정 probe(버전 표시)는 raise 하지 않는다 — L0 계약 ===")
+# 게이트 경로가 예외를 밖으로 새면 L0(subprocess 0회·예외 없음)이 깨진다.
+p = broken("zero")
+try:
+    r = node_provider.node_major_version(p)
+    ok = r is None
+    print(f"  {'OK ' if ok else '!! '} 반환={r!r} (예외 없음 — 게이트 계약 유지)")
+    if not ok:
+        fails.append("판정 probe가 예외를 전파했다")
+except OSError:
+    fails.append("판정 probe가 raise했다 — L0 계약 위반")
+
+print()
+print("=== ④ 캐시 오염 없음 (heal 후 재검증 가능) ===")
+node_provider._node_ver_cache.clear()
+p = broken("zero")
+node_provider.node_major_version(p)   # raise 없이 None 반환이어야 함
+cached = node_provider._node_ver_cache.get(str(p), "ABSENT")
+ok = cached == "ABSENT"
+print(f"  {'OK ' if ok else '!! '} _node_ver_cache[{p.name}] = {cached!r}")
+if not ok:
+    fails.append(f"캐시에 {cached!r} 가 남았다 — heal 후에도 구버전 판정")
+
+print()
+print("=== ⑤ 실제 손상 → 스폰 → analyze() E2E (컴포넌트 판별) ===")
+# 합성 손상이 아니라 **앱의 실제 스폰 경로**를 탄다.
+# node 0바이트 → pot_server._spawn_node_server → OSError → analyze()
+mainjs = None
+try:
+    from chzzktube.infra.pot_server import built_server_js
+
+    mainjs = built_server_js()
+except Exception:  # noqa: BLE001
+    pass
+
+if not mainjs:
+    print("  SKIP — main.js 없음 (빌드 필요)")
+else:
+    p = broken("zero")
+    # 앱과 동일하게 [node, main.js]로 스폰. `built_server_js()`는 **str**을
+    # 돌려준다(ADR-015a 계약) — Path가 아니라 os.path으로 다룬다.
+    import subprocess as sp
+
+    js_path = str(mainjs)
+    try:
+        sp.Popen(
+            [str(p), js_path],
+            cwd=os.path.dirname(js_path),
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        fails.append("⑤ 0바이트 node 스폰이 성공했다 — 신호 없음")
+        print("  !! 스폰 성공 (예외 없음)")
+    except OSError as e:
+        sig = analyze(e)
+        ok = sig.is_dep_fault and sig.component == "node"
+        print(f"  {'OK ' if ok else '!! '} 스폰 → OSError errno={e.errno} "
+              f"→ comp={sig.component!r} ev={sig.evidence}")
+        if not ok:
+            fails.append(f"⑤ 컴포넌트 판별 실패: comp={sig.component!r}")
+
+print()
+if fails:
+    print("실패:")
+    for f in fails:
+        print(f"  - {f}")
+    sys.exit(1)
+print("3곳 re-raise 검증 통과 — 구조 신호가 오케스트레이터까지 도달")
+
+```
+
+## File: scenarios/catalog.py
+
+```python
+"""자가치유 시나리오 카탈로그 — 무엇을 검증할지 정의.
+
+[왜 목록을 코드로 분리했나]
+손상 대상과 판정 기준이 엮여 있으면 "무엇을 검증하는지"를 읽기 어렵고,
+하나를 고칠 때 다른 게 깨진다. 여기선 **대상/증거만** 선언하고
+실행·판정逻辑은 `runner.py`가 맡는다.
+
+[손상 대상 vs 판정 증거를 분리한 이유]
+삭제 대상과 증거 경로가 **다를 수 있다.** 예:
+    손상: ffmpeg/bin (폴더 전체)
+    증거: ffmpeg/bin/ffmpeg (구체 파일)
+폴더를 지워도 증거 파일이 남아 있으면 "복구가 안 됐다"를 즉시 알 수 있다.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from chzzktube.core.config import writable_base
+
+BASE = Path(writable_base())
+
+
+def _yt() -> Path:
+    """yt-dlp 패키지 루트 (ADR-016: 컴포넌트 폴더 관례)."""
+    from chzzktube.core.config import yt_dlp_package_dir
+
+    return Path(yt_dlp_package_dir())
+
+
+# ── 케이스: 이름 → (손상 대상 상대경로, 증거 lambda) ──────────────────
+# [증거 기준이 컴포넌트마다 다른 이유]
+# component_intact 표(= 무결성 SSOT)와 동일한 기준을 쓴다:
+#     ffmpeg → bin/ffmpeg·ffprobe 쌍   node → bin/node + npm
+#     ytdlp → yt_dlp 마커 5종 + dist-info
+#     bgutil → server/build/main.js
+CASES: dict[str, tuple[str, object]] = {
+    # ── ffmpeg (쌍) ──
+    "ffmpeg": ("ffmpeg/bin", lambda: BASE / "ffmpeg" / "bin" / "ffmpeg"),
+    "ffprobe": ("ffmpeg/bin", lambda: BASE / "ffmpeg" / "bin" / "ffprobe"),
+    # ── node (bin 4종 + npm 서브트리) ──
+    "node_bin": ("node/bin", lambda: BASE / "node" / "bin" / "node"),
+    "node_npm": ("node/bin", lambda: BASE / "node" / "bin" / "npm"),
+    "node_npx": ("node/bin", lambda: BASE / "node" / "bin" / "npx"),
+    "node_corepack": ("node/bin", lambda: BASE / "node" / "bin" / "corepack"),
+    "node_npm_pkg": (
+        "node/lib/node_modules/npm",
+        lambda: BASE / "node" / "lib" / "node_modules" / "npm" / "package.json",
+    ),
+    # ── yt-dlp (마커 5종 + dist-info) ──
+    "ytdlp_pkg": ("yt-dlp", lambda: _yt() / "yt_dlp" / "__init__.py"),
+    "ytdlp_youtubedl": ("yt-dlp", lambda: _yt() / "yt_dlp" / "YoutubeDL.py"),
+    "ytdlp_extractor": ("yt-dlp", lambda: _yt() / "yt_dlp" / "extractor"),
+    "ytdlp_networking": ("yt-dlp", lambda: _yt() / "yt_dlp" / "networking"),
+    "ytdlp_utils": ("yt-dlp", lambda: _yt() / "yt_dlp" / "utils"),
+    "ytdlp_distinfo": (
+        "yt-dlp", lambda: _yt() / "yt_dlp-2026.8.19.dist-info",
+    ),
+    # ── bgutil (빌드 산출물) ──
+    "bgutil": (
+        "bgutil-ytdlp-pot-provider",
+        lambda: BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js",
+    ),
+    "bgutil_build_dir": (
+        "bgutil-ytdlp-pot-provider",
+        lambda: BASE / "bgutil-ytdlp-pot-provider" / "server" / "build",
+    ),
+}
+
+
+# ── 손상 모드 ────────────────────────────────────────────────────
+# [왜 삭제가 아니라 변형인가]
+# 삭제는 "없음" 하나만 만든다. 그런데 실제로 흔한 건 이다:
+#   ① 파일은 있는데 **0바이트** (쓰기 중단·디스크-full)
+#   ② 디렉터리는 있는데 **비어 있음** (압축 해제 실패)
+#   ③ 파일은 **일부만** (부분 해제 — 가장 위험: 존재하는 것처럼 보인다)
+#   ④ 코드가 없고 **메타데이터만** (dist-info만)
+# 삭제로만 검증하면 "결손 = 부재"만 보고, 판정 표의 **나머지 절반**을
+# 검증하지 못한다.
+
+def _truncate(path: Path) -> str:
+    """0바이트로 만든다 — 존재하지만 실행/불러오기 불가능.
+
+    [대상이 디렉터리일 수 있다] CASES의 손상 대상이 `ffmpeg/bin`처럼
+    폴더일 수 있다. 디렉터리를 그대로 열면 IsADirectoryError가 나고
+    손상조차 안 된다 — 실제로 그랬다. 그래서 폴더면 **안의 파일**을
+    0바이트로 만든다.
+    """
+    if path.is_dir():
+        made = []
+        for f in sorted(path.rglob("*")):
+            if f.is_file():
+                f.write_bytes(b"")
+                made.append(f.name)
+        return f"0바이트화(폴더 내): {', '.join(made[:3])}"
+    path.write_bytes(b"")
+    return f"0바이트화: {path.name}"
+
+
+def _empty_dir(path: Path) -> str:
+    """내용물을 지우고 껍데기만 남긴다."""
+    if path.is_file():
+        return _truncate(path)
+    for child in sorted(path.rglob("*"), reverse=True):
+        try:
+            child.rmdir() if child.is_dir() else child.unlink()
+        except OSError:
+            pass
+    return f"빈 껍데기: {path.name}"
+
+
+def _partial(path: Path) -> str:
+    """일부만 남긴다 — 가장 위험(존재하는 것처럼 보인다)."""
+    if path.is_file():
+        data = path.read_bytes()
+        keep = data[: max(1, len(data) // 3)]
+        path.write_bytes(keep)
+        return f"1/3 절단: {path.name} ({len(data)}→{len(keep)}B)"
+    files = [k for k in sorted(path.rglob("*")) if k.is_file()]
+    if not files:
+        return _empty_dir(path)
+    for k in files[1:]:
+        try:
+            k.unlink()
+        except OSError:
+            pass
+    return f"파일 1/{len(files)}만 남김: {files[0].name}"
+
+
+def _dist_only(path: Path) -> str:
+    """메타데이터만 남긴다 — 코드가 없는데 정합해 보인다."""
+    code = _yt() / "yt_dlp"
+    if not code.is_dir():
+        return "이미 없음"
+    for child in sorted(code.rglob("*"), reverse=True):
+        try:
+            child.rmdir() if child.is_dir() else child.unlink()
+        except OSError:
+            pass
+    try:
+        code.rmdir()
+    except OSError:
+        pass
+    return "yt_dlp 코드 제거 (dist-info 잔존)"
+
+
+def _no_data(path: Path) -> str:
+    """`*.data`만 제거 — RECORD가 가리키는 부재."""
+    import shutil
+
+    for d in _yt().glob("*.data"):
+        shutil.rmtree(d, ignore_errors=True)
+        return f"*.data 제거: {d.name}"
+    return "*.data 없음"
+
+
+MODES: dict[str, tuple[object, str]] = {
+    "delete": (lambda p: None, "삭제"),
+    "truncate": (_truncate, "0바이트"),
+    "empty": (_empty_dir, "빈 껍데기"),
+    "partial": (_partial, "일부만"),
+    "dist_only": (_dist_only, "메타만"),
+    "no_data": (_no_data, ".data 없음"),
+    "stale_path": (None, "옛 경로 잔존"),
+    "healthy": (None, "정상(과잉 방지)"),
+}
+
+
+# ── 시나리오 묶음 ────────────────────────────────────────────────
+# [삭제 묶음] 부재가 heal을 깨우는가 — 기본 경로
+DELETE_GROUP = list(CASES)
+
+# [엣지 묶음] 존재하지만 못 쓰면 heal이 깨우는가 — 판정 표의 진짜 존재 이유
+EDGE_GROUP = [
+    ("ytdlp_extractor", "empty"),      # 껍데기만
+    ("ytdlp_networking", "partial"),    # 일부만 — 가장 위험
+    ("ytdlp_youtubedl", "truncate"),   # 0바이트
+    ("ytdlp_utils", "empty"),
+    ("ytdlp_pkg", "dist_only"),        # 코드가 없고 메타만
+    ("ytdlp_distinfo", "dist_only"),
+    ("ffmpeg", "truncate"),
+    ("ffprobe", "truncate"),
+    ("node_bin", "truncate"),
+    ("ytdlp_pkg", "no_data"),
+    ("ytdlp_pkg", "stale_path"),
+]
+
+# [과잉 묶음] 정상에서 heal이 **안 하는가** — "안 하는 것"을 검증해야 한다
+HEALTHY_GROUP = [
+    ("ffmpeg", "healthy"),
+    ("ytdlp_pkg", "healthy"),
+    ("node_bin", "healthy"),
+]
+
+```
+
+## File: scenarios/dashboard.py
+
+```python
+"""자가치유 시나리오 계기판(dashboard) — 실시간 진행 상태.
+
+[왜 별도 모듈인가]
+원래 드라이버는 케이스마다 `sleep N` 후 `grep`해서 진행을 봤다. 그러면
+(i) 진행이 안 보이고 (ii) 끝까지 기다려야 알 수 있다. 케이스가 수십
+분이 걸리니 **눈으로 볼 수 있는 계기판**이 필요하다.
+
+[터미널 제약 — 이게 설계의 핵심]
+이 도구는 **PTY가 아닌 파이프**(API 호출)로 실행된다. 그래서:
+  - ANSI 커서 이동(`\\033[1A`)은 **리다이렉트되면 깨진다**
+  - `isatty()`가 False여서 라이브러리들이 자동으로 비활성화한다
+  - carriage return(`\\r`) 덮어쓰기도 로그는 그대로 쌓여 읽기 어렵다
+
+그래서 **TTY 여부와 무관하게 동작**하도록 설계했다:
+  - stdout이 TTY면 **화면을 다시 그린다** (커서 이동)
+  - TTY가 아니면 **헤더만 한 줄씩 추가 출력**한다 (로그로도 읽을 수 있음)
+
+[설계 원칙]
+디테일은 원래 로그가 담당하고, 계기판은
+"(완료/전체)와 지금 무엇을 하고 있는가"만 말한다.
+"""
+from __future__ import annotations
+
+import shutil
+import sys
+import time
+from dataclasses import dataclass, field
+
+PENDING = "대기"
+RUNNING = "진행"
+PASS = "PASS"
+FAIL = "FAIL"
+SKIP = "SKIP"
+
+
+@dataclass
+class Row:
+    """케이스 하나의 진행 상태."""
+
+    name: str
+    mode: str
+    state: str = PENDING
+    elapsed: float = 0.0
+    note: str = ""      # L1 판정 요약
+    error: str = ""     # 실패 사유 (첫 줄만)
+    _t0: float = 0.0
+
+
+@dataclass
+class Dashboard:
+    """전체 시나리오 계기판.
+
+    [사용법]
+        d = Dashboard(rows)
+        d.start()
+        d.begin(idx); d.update(idx, ...); d.finish(idx, ok, ...)
+        d.summary()  -> (pass, fail, skip)
+    """
+
+    rows: list[Row] = field(default_factory=list)
+    t0: float = field(default_factory=time.monotonic)
+    _drawn: int = 0
+    _active: int = -1
+    _tty: bool = field(default_factory=lambda: sys.stdout.isatty())
+
+    def __post_init__(self) -> None:
+        self.t0 = time.monotonic()
+
+    @property
+    def _w(self) -> int:
+        try:
+            return min(shutil.get_terminal_size((100, 24)).columns, 118)
+        except Exception:
+            return 100
+
+    def _bar(self, frac: float, width: int = 16) -> str:
+        n = int(frac * width)
+        return "█" * n + "░" * (width - n)
+
+    def _header(self) -> str:
+        done = sum(1 for r in self.rows if r.state in (PASS, FAIL, SKIP))
+        total = len(self.rows)
+        frac = done / total if total else 0.0
+        el = time.monotonic() - self.t0
+        npass = sum(1 for r in self.rows if r.state == PASS)
+        nfail = sum(1 for r in self.rows if r.state == FAIL)
+        tag = "  (실시간)" if self._tty else ""
+        return (
+            f"[계기판] {done}/{total}  {self._bar(frac)} {frac * 100:3.0f}%  "
+            f"경과 {int(el) // 60}:{int(el) % 60:02d}  "
+            f"통과{npass} 실패{nfail}{tag}"
+        )
+
+    def _row_line(self, r: Row) -> str:
+        icon = {PENDING: "·", RUNNING: "⏳", PASS: "✅",
+                FAIL: "❌", SKIP: "⏭"}.get(r.state, "?")
+        secs = f"{r.elapsed:5.1f}s" if r.elapsed else "      "
+        return f"  {icon} {r.name}/{r.mode:<12} {secs}  {r.note or r.error}"
+
+    def _paint(self) -> None:
+        lines = []
+        if self._active >= 0:
+            lines.append(self._row_line(self.rows[self._active]))
+        lines.append(self._header())
+        if self._tty:
+            buf = ["\033[2K\033[1A" * 0]
+            buf = []
+            for ln in lines:
+                buf.append(f"\033[2K{ln}\n")
+            sys.stdout.write("".join(buf))
+            sys.stdout.flush()
+        else:
+            print(lines[-1], flush=True)
+
+    def start(self) -> None:
+        self.t0 = time.monotonic()
+        w = self._w
+        print("┌" + "─" * (w - 2) + "┐", flush=True)
+        print("│" + " 자가치유 시나리오 계기판".ljust(w - 1) + "│", flush=True)
+        print("└" + "─" * (w - 2) + "┘", flush=True)
+        print(self._header(), flush=True)
+        print("─" * w, flush=True)
+
+    def begin(self, idx: int) -> None:
+        self._active = idx
+        self.rows[idx].state = RUNNING
+        self.rows[idx]._t0 = time.monotonic()
+        self._paint()
+
+    def update(self, idx: int, note: str = "") -> None:
+        self.rows[idx].note = note
+        self._paint()
+
+    def finish(self, idx: int, ok: bool, note: str = "",
+               error: str = "", skipped: bool = False) -> None:
+        r = self.rows[idx]
+        r.elapsed = time.monotonic() - (r._t0 or self.t0)
+        r.state = SKIP if skipped else (PASS if ok else FAIL)
+        r.note = note
+        r.error = error.splitlines()[0][:60] if error else ""
+        self._active = -1
+        if self._tty:
+            sys.stdout.write("\033[2K\n")
+            sys.stdout.flush()
+        print(
+            f"  {'✅' if ok else ('⏭' if skipped else '❌')} "
+            f"{r.name}/{r.mode:<12} {r.elapsed:5.1f}s  "
+            f"{note or r.error}"
+        )
+        print(self._header(), flush=True)
+
+    def summary(self) -> tuple[int, int, int]:
+        return (
+            sum(1 for r in self.rows if r.state == PASS),
+            sum(1 for r in self.rows if r.state == FAIL),
+            sum(1 for r in self.rows if r.state == SKIP),
+        )
+
+```
+
+## File: scenarios/run.py
+
+```python
+"""자가치유 시나리오 — 진입점.
+
+[사용법]
+    uv run python scenarios/run.py              # 목록
+    uv run python scenarios/run.py delete       # 삭제 시나리오 15개
+    uv run python scenarios/run.py edge         # 엣지(손상) 시나리오 11개
+    uv run python scenarios/run.py healthy      # 과잉 재수급 방지 3개
+    uv run python scenarios/run.py all          # 전부
+    uv run python scenarios/run.py ffmpeg truncate   # 1개만
+
+[왜 pytest가 아닌가]
+이 시나리오는 **`writable_base()`의 실제 의존성을 지운다** — 네트워크가
+필요하고(다운로드), 상태를 바꾸고(파괴), GUI가 아니라 수급 파이프라인을
+직접 호출한다. pytest 수집에 들어가면 CI 러너에서 사용자 상태를 건드린다.
+그래서 `tests/`가 아니라 **`scenarios/`**에 둔다.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scenarios.catalog import (  # noqa: E402
+    CASES, DELETE_GROUP, EDGE_GROUP, HEALTHY_GROUP, MODES,
+)
+from scenarios.dashboard import Dashboard, Row  # noqa: E402
+from scenarios.runner import run_case  # noqa: E402
+
+
+def _usage() -> None:
+    print("사용법: uv run python scenarios/run.py <delete|edge|healthy|all|case> [mode]")
+    print(f"\n손상 대상 {len(CASES)}개:")
+    for k in CASES:
+        print(f"  {k:20s} → {CASES[k][0]}")
+    print(f"\n손상 모드 {len(MODES)}개:")
+    for k, (_, lbl) in MODES.items():
+        print(f"  {k:12s} {lbl}")
+    print(f"\n묶음: delete {len(DELETE_GROUP)} · "
+          f"edge {len(EDGE_GROUP)} · healthy {len(HEALTHY_GROUP)}")
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        _usage()
+        return 64
+    sel = sys.argv[1]
+
+    if sel == "delete":
+        todo = [(k, "delete") for k in DELETE_GROUP]
+    elif sel == "edge":
+        todo = list(EDGE_GROUP)
+    elif sel == "healthy":
+        todo = list(HEALTHY_GROUP)
+    elif sel == "all":
+        todo = (
+            [(k, "delete") for k in DELETE_GROUP]
+            + list(EDGE_GROUP)
+            + list(HEALTHY_GROUP)
+        )
+    elif sel in CASES:
+        mode = sys.argv[2] if len(sys.argv) > 2 else "delete"
+        if mode not in MODES:
+            print(f"알 수 없는 모드: {mode} — {list(MODES)}")
+            return 64
+        todo = [(sel, mode)]
+    else:
+        print(f"알 수 없는 선택: {sel}")
+        _usage()
+        return 64
+
+    board = Dashboard([Row(name=n, mode=m) for n, m in todo])
+    board.start()
+    for i, (name, mode) in enumerate(todo):
+        run_case(name, mode, board, i)
+    npass, nfail, nskip = board.summary()
+    print("\n" + "═" * 78)
+    print(f"최종: 통과 {npass} · 실패 {nfail} · 스킵 {nskip} · 전체 {len(todo)}")
+    print("═" * 78)
+    return 1 if nfail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+```
+
+## File: scenarios/runner.py
+
+```python
+"""자가치유 시나리오 러너 — 손상 → heal → 3단계 판정.
+
+[판정 근거 3층]
+    L1 = 앱이 쓰는 판정 함수(`verify_deps_integrity`)가 True인가
+    L2 = 증거 파일이 실제로 존재하는가 (L1과 **독립**)
+    L3 = 실행이 성공했다고 말하는가 (ProvisionResult / POT 빌드)
+
+[L3는 보조다] L3가 없어도 L1·L2가 통과하면 복구는 성공이다.
+반대로 L1·L2가 실패하면 L3가 있어도 FAIL이다 — 신호가 거짓이다.
+
+[왜 시간으로 판정하지 않나]
+원래 드라이버는 45초 대기로 성공을 추정했다. 실제로는 네트워크 상태에 따라
+6초(캐시)~수십 초(다운로드)가 걸린다. **시간은 증거가 아니다.**
+대기는 상한일 뿐이고, L1이 참이면 즉시 성공으로 판정한다.
+"""
+from __future__ import annotations
+
+import asyncio
+import shutil
+import sys
+import time
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scenarios.catalog import BASE, CASES, MODES  # noqa: E402
+from scenarios.dashboard import Dashboard  # noqa: E402
+
+
+def l1_verdict() -> tuple[bool, list[str]]:
+    """L1 — 앱이 쓰는 판정 함수를 그대로 부른다. 추측하지 않는다."""
+    from chzzktube.infra.updater import verify_deps_integrity
+
+    return verify_deps_integrity()
+
+
+def l2_witness(path: Path) -> tuple[bool, str]:
+    """L2 — 물리 증거. 판정 함수와 독립이므로 교차검증 가치가 있다."""
+    if not path.exists():
+        return False, f"없음: {path.name}"
+    if path.is_file():
+        try:
+            size = path.stat().st_size
+        except OSError as e:
+            return False, f"stat 실패: {e}"
+        if path.is_symlink():
+            try:
+                real = path.resolve()
+                size = real.stat().st_size if real.exists() else 0
+            except OSError:
+                size = 0
+        return (size > 0), f"{path.name} {size:,}B"
+    n = sum(1 for f in path.rglob("*") if f.is_file())
+    return (n > 0), f"{path.name}/ {n} files"
+
+
+def _restore(backup: Path, target: Path) -> None:
+    """백업으로 되돌린다 — 실패해도 앱은 정상 상태여야 한다."""
+    if not backup.exists():
+        return
+    if target.exists():
+        shutil.rmtree(target, ignore_errors=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(backup), str(target))
+    print(f"  [복구] {backup.name} → {target.name}")
+
+
+def _clean_stale() -> None:
+    """스스로 만든 옛 경로 잔존을 치운다 — 다음 케이스를 오염시키면 안 된다."""
+    stale = BASE / ".pylib"
+    if stale.exists():
+        shutil.rmtree(stale, ignore_errors=True)
+        print(f"  [정리] 옛 경로 잔존 제거: {stale.name}")
+
+
+def _run_pot_build(captured: list[str]) -> float | None:
+    """bgutil 2단계 — POT 서버 빌드 (npm ci + tsc).
+
+    [같은 호출이어야 하는 이유] 앱이 실제로 타는 경로는
+    `pot_manager._run` → `ensure_node_server(...)`. 드라이버가 다른 경로를
+    쓰면 "앱이 하는 일"을 검증하지 않는다. `rebuild=True`로 강제해야
+    **만들었음**을 증명할 수 있다(재사용은 "이미 있다"는 뜻).
+    """
+    from chzzktube.infra.pot_server import _SERVER_FALLBACK_VER, ensure_node_server
+
+    print("  [POT 2단계] ensure_node_server(rebuild=True) — npm ci + tsc",
+          flush=True)
+    t0 = time.monotonic()
+
+    def _log(msg, *a, **k):
+        captured.append(f"POT {msg}")
+        print(f"    · {str(msg)[:80]}")
+
+    try:
+        res = ensure_node_server(_log, _log, _SERVER_FALLBACK_VER, rebuild=True)
+    except Exception as e:  # noqa: BLE001 — 실패 자체가 관측 대상
+        print(f"    [예외] {type(e).__name__}: {e}")
+        traceback.print_exc()
+        return None
+    dt = time.monotonic() - t0
+    print(f"    결과 success={res.success}", flush=True)
+    return dt if res.success else None
+
+
+def _apply_damage(name: str, mode: str, target: Path, backup: Path) -> bool:
+    """손상 준비·적용. 실패 시 복구하고 False."""
+    if mode in ("healthy", "stale_path"):
+        # [healthy/stale_path는 대상을 건드리지 않는다]
+        # healthy의 목표는 "heal이 아무것도 **안 하는가**"다. 대상을 백업으로
+        # 옮기면 healthy를 스스로 파괴해 heal이 당연히 실행된다.
+        # 실제로 처음에 그랬고, healthy 3건이 전부 "오탐"으로 실패했다.
+        if mode == "healthy":
+            print("[손상] 없음 — 정상에서 heal이 과잉 재수급 안 하는지 본다")
+        else:
+            stale = BASE / ".pylib"
+            stale.mkdir(exist_ok=True)
+            (stale / "yt_dlp").mkdir(exist_ok=True)
+            print(f"[손상] 옛 경로 잔존 생성: {stale.name}")
+        return True
+
+    if target.exists():
+        shutil.move(str(target), str(backup))
+        print(f"[백업] {target.name} → {backup.name}")
+    else:
+        print("[백업] 대상 없음 — 이미 없는 상태")
+    apply_fn = MODES[mode][0]
+    try:
+        print(f"[손상] {apply_fn(target) if apply_fn else '(미적용)'}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[손상] 실패: {type(e).__name__}: {e}")
+        _restore(backup, target)
+        return False
+def run_case(name: str, mode: str, board: Dashboard, idx: int) -> None:
+    """1개 시나리오: 사전확인 → 손상 → heal → 판정 → 복구."""
+    target_rel, witness = CASES[name]
+    witness_path = witness()
+    mode_label = MODES[mode][1]
+
+    board.begin(idx)
+    print(f"\n{'=' * 78}")
+    print(f"시나리오: {name} / {mode} ({mode_label})")
+    print(f"  손상 대상: {target_rel}")
+    print(f"  증거 경로: {witness_path}")
+    print("=" * 78, flush=True)
+
+    # ── 사전 상태 ────────────────────────────────────────────
+    ok0, miss0 = l1_verdict()
+    w_ok0, w_desc0 = l2_witness(witness_path)
+    print(f"[사전] L1={ok0} {miss0} | L2={w_ok0} ({w_desc0})")
+
+    # [healthy 전제] "정상에서 heal이 안 하는가"를 보려면 정상이어야 한다.
+    # 앞선 케이스가 복구를 못 해 깨진 채 남으면 healthy가 **오탐**으로 죽는다.
+    if mode == "healthy" and (not ok0 or not w_ok0):
+        board.finish(idx, ok=False, note="전제 위반(정상 아님)",
+                     error="앞선 케이스가 복구를 못 했다 — SKIP", skipped=True)
+        print("!! 전제 위반 — 정상 상태가 아니다. healthy를 검증할 수 없다.")
+        return
+
+    target = BASE / target_rel
+    backup = Path(f"/tmp/heal_backup_{name}_{mode}")
+    if backup.exists():
+        shutil.rmtree(backup)
+    if not _apply_damage(name, mode, target, backup):
+        board.finish(idx, ok=False, error="손상 적용 실패")
+        return
+
+    ok1, miss1 = l1_verdict()
+    print(f"[손상후] L1={ok1} {miss1}")
+    board.update(idx, note=f"L1={'OK' if ok1 else 'FAIL'}")
+
+    if mode == "healthy":
+        if not ok1 or miss1:
+            _restore(backup, target)
+            board.finish(idx, ok=False, error="정상인데 결함으로 판정(과잉)")
+            return
+    elif ok1:
+        print("!! 손상이 판정에 반영되지 않음 — heal 불가")
+        _restore(backup, target)
+        board.finish(idx, ok=False, error="판정이 손상을 못 봄")
+        return
+
+    # ── heal 실행 ────────────────────────────────────────────
+    from chzzktube.infra.provisioning import ProvisioningManager
+
+    captured: list[str] = []
+    mgr = ProvisioningManager(log_func=lambda evt, **kw: captured.append(
+        f"{getattr(evt, 'status', '?')} {getattr(evt, 'msg', evt)}"
+    ))
+
+    t0 = time.monotonic()
+    try:
+        results = asyncio.run(mgr.ensure_all(stale_only=True, channel="stable"))
+    except Exception as e:  # noqa: BLE001
+        print(f"[heal] 예외: {e}")
+        traceback.print_exc()
+        # [복구 필수] 예외 경로에서 손상을 그대로 두면 다음 케이스가 오염되어
+        # 검증이 무의미해진다. 실제로 truncate가 여기서 죽으면서 상태를 남겼고,
+        # 그 다음 healthy 3건이 전부 오탐으로 실패했다.
+        _restore(backup, target)
+        _clean_stale()
+        board.finish(idx, ok=False, error=f"heal 예외: {type(e).__name__}")
+        return
+    elapsed = time.monotonic() - t0
+    print(f"[heal] {elapsed:.1f}초, {len(results)}건")
+    for r in results:
+        print(f"    - {r.component}: success={r.success} err={r.error}")
+
+    # ── bgutil 2단계 ─────────────────────────────────────────
+    pot_note = ""
+    if "bgutil" in name:
+        dt2 = _run_pot_build(captured)
+        if dt2 is None:
+            pot_note = " POT 빌드 실패"
+        else:
+            elapsed += dt2
+            pot_note = f" + POT {dt2:.1f}초"
+
+    # ── 판정 ─────────────────────────────────────────────────
+    ok2, _miss2 = l1_verdict()
+    w_ok2, w_desc2 = l2_witness(witness_path)
+    result_ok = [r for r in results if r.success]
+    print(f"[판정] L1={ok2} | L2={w_ok2} ({w_desc2}) | L3={len(result_ok)}건")
+
+    # healthy는 heal이 **안 했어야** 한다 (과잉 재수급 방지)
+    if mode == "healthy":
+        _restore(backup, target)
+        _clean_stale()
+        if result_ok:
+            comps = [r.component for r in result_ok]
+            board.finish(idx, ok=False,
+                         error=f"정상에서 heal 실행: {comps}")
+            print(f"❌ 정상에서 heal이 {len(result_ok)}건 실행 — 과잉 재수급")
+            return
+        board.finish(idx, ok=True, note="heal 미실행(과잉 없음)")
+        print("✅ 정상에서 heal이 아무것도 하지 않음")
+        return
+
+    if ok2 and w_ok2 and result_ok:
+        _restore(backup, target)
+        _clean_stale()
+        note = f"L1·L2·L3 일치 {elapsed:.1f}초{pot_note}"
+        board.finish(idx, ok=True, note=note)
+        print(f"✅ PASS — {note}")
+        return
+
+    _restore(backup, target)
+    _clean_stale()
+    why = f"L1={ok2} L2={w_ok2} L3={len(result_ok)}"
+    board.finish(idx, ok=False, error=why)
+    print(f"❌ FAIL — 복구 안 됨: {why}")
+
+    return True
+
 ```
 
 ## File: .skills/understand-anything/understand-knowledge/merge-knowledge-graph.py

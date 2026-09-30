@@ -18,6 +18,15 @@
 | [016](ADR-016-ytdlp-inprocess-import.md) | yt-dlp는 파이썬 패키지로 import한다 (in-process) | Accepted | 2026-09-30 |
 | [017](ADR-017-dependency-state-is-four-valued.md) | 의존성 상태는 4가지다 (판정 SSOT) | Accepted | 2026-09-30 |
 | [018](ADR-018-gate-verdict-is-an-enum.md) | 게이트 판정은 enum이다 (표기가 판정식이 되지 않게) | Accepted | 2026-09-30 |
+| [019](ADR-019-ytdlp-signal-is-the-only-truth.md) | yt-dlp 신호만이 유일한 진실이다 (문자열 판정 금지) | Accepted | 2026-09-30 |
+| [020](ADR-020-runtime-fault-structural-signals.md) | 런타임 결함은 의존성이 내보낸 구조 신호로만 판정한다 | Accepted (✅ 935 passed) | 2026-09-30 |
+
+**번호 정리 (2026-09-30)**: `ADR-018`이 두 파일로 갈렸던 것을 정리했다.
+`ADR-018-ytdlp-signal-is-the-only-truth` → **019**로 재번호.
+근거: 코드가 이미 이 문서를 **ADR-019**(무결성 SSOT `component_intact`)로
+인용하고 있어, 018과 겹친 채로는 참조가 모호했다.
+`ADR-018-gate-verdict-is-an-enum`은 **018 유지** — 코드가 이쪽을
+"ADR-018(enum 게이트)"로 인용한다.
 
 **Superseded**: [007](ADR-007-ytdlp-binary-only-no-embedded-package.md)(binary-only)
 → [016](ADR-016-ytdlp-inprocess-import.md)가 대체. ADR-007의 **의도**

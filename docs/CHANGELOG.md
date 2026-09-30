@@ -1,13 +1,97 @@
-### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환(분석 14.4초→2.5초)·판정 4상태 SSOT·게이트 enum화 (minor)
+<!-- markdownlint-disable MD024 -->
+
+# CHANGELOG.md
+
+ChzzkTube 의 버전별 주요 변경사항을 기록한다.
+
+##
+
+추가된 날짜 내림차순으로 작성한다.
+
+### 2026-09-30 — v3.13.3 : 자가치유 배선 (probe는 신호만, 판단은 오케스트레이터) (minor)
 
 #### 배경
+
+"0바이트인데도 무결성 판정이 True다"는 실측에서 시작했습니다. 조사 끝에
+**원인이 두 번 뒤집혔고**, 배선을 마치고 나니 설계 원칙이 뒤집혔습니다.
+
+[ADR-020](decisions/ADR-020-runtime-fault-structural-signals.md) 신규 ·
+[ADR-019](decisions/ADR-019-ytdlp-signal-is-the-only-truth.md) 재번호
+
+- **`OSError(ENOEXEC)`가 유일한 1순위 신호 (실측 9건)**
+  - **문제**: `pot_server`/`node_provider`의 `except Exception`이
+    의존성이 내보낸 `errno`를 `None`/`-1`로 바꿔 버렸다. "node 손상"이
+    "npm ci 실패"와 "tsc timeout"과 구분 불가였고 heal 신호가 사라졌다.
+  - **실측**: node·ffmpeg·npm·bgutil 손상 9건이 **전부 `errno`**를 낸다
+    (0바이트·잘림·텍스트·부재). ffmpeg과 동일하다.
+  - **수정**: 트리거 probe 2곳에서 `_EXEC_BROKEN`만 `raise`.
+    판정 probe(`node_major_version`)는 `None` 계약을 **유지** — heal
+    신호에 기여하지 않고 게이트 L0 계약을 깨뜨리기만 했다(테스트가 실증).
+
+- **probe는 판단하지 않는다 (사용자 설계 채택)**
+  - probe는 **신호만** 올리고, 분류·판정·전파는 상위 오케스트레이터가 한다.
+  - 판정 probe(버전 조회)에 heal 신호를 얹지 않는다 — 실측 근거:
+    `TestPreP316Migration`이 1바이트 픽스처에서 `ENOEXEC`로 죽었다.
+  - heal은 `bridge`에 위임한다(SRP). 직접 `ProvisioningManager`를 부르면
+    heal 경로가 두 벌이 되어 한쪽만 고쳐지는 사고가 난다(실측 있음).
+
+- **컴포넌트 판별 — `OSError.filename` (ADR-020 예외 명시)**
+  - **문제**: node와 ffmpeg이 **둘 다 `ENOEXEC`**. `errno`만으로는 구분이 안 된다.
+  - **해법**: `filename`은 **Python 표준 속성**이므로 문자열 판정 예외다.
+    `MIRROR_REGISTRY` 역조회로 판별 — 실측 8/8(Cellar·Windows·ffprobe 포함).
+  - 미판별 시 빈 문자열 → 호출부가 `heal_all()`로 넓히고 F12에 경로 기록.
+
+- **바이트 동치·최소 크기 필터는 폐기**
+  - 게이트(L0)는 0.4ms 계약이므로 파일 읽기를 넣지 않는다.
+  - `Verifier`(L2, 수급 직후 1회)가 해시를 담당한다.
+  - `manifest.component_intact`는 probe로 대체 **불가** — `ffprobe`가
+    없어도 ffmpeg은 실행되고 서버는 뜬다. 둘은 다른 차원의 사실이다.
+
+- **ADR 번호 중복 해소**
+  - `ADR-018`이 두 파일로 갈렸던 것을 정리. ytdlp-signal 문서를
+    **019**로 재번호했다 — 코드가 이미 이 문서를 ADR-019로 인용하고 있었다.
+
+- **자가치유 매트릭스 드라이버** — `scripts/heal_matrix.py`
+  - 15케이스 삭제 + 7그룹 손상(0바이트·빈 폴더·일부만·dist-info만…).
+  - 스크립트 내 계기판(`isatty` 판별로 덮어쓰기/줄추가 자동 전환),
+    단계 번호 표시, 하트비트 10초.
+
+**검증**: 935 passed, 1 failed (기존 `TestStagedMessageIsPlain`, `f419c0a`
+baseline에서 재현 확인)
+
+### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환(분석 14.4초→2.5초)·yt-dlp 신호 단독 판정·판정 4상태 SSOT (minor)
+
+#### 배경
+
 "분석이 14초 걸린다"는 보고에서 시작했습니다. 조사 끝에 **원인이 세 번
 뒤집혔습니다.** 그리고 그 과정에서 제가 만든 결함도 발견했습니다.
 
 [ADR-015](decisions/ADR-015-ytdlp-onefile-boot-not-signing.md) ·
 [ADR-016](decisions/ADR-016-ytdlp-inprocess-import.md) ·
 [ADR-017](decisions/ADR-017-dependency-state-is-four-valued.md) ·
-[ADR-018](decisions/ADR-018-gate-verdict-is-an-enum.md)
+[ADR-019](decisions/ADR-019-ytdlp-signal-is-the-only-truth.md)
+
+- **진행·완료 판정은 yt-dlp 신호만이 SSOT (ADR-019)**
+  - **문제**: yt-dlp은 같은 파일에 대해 진행을 **두 경로**로 낸다 —
+    ① `progress_hooks`(dict) ② `logger`(문자열). 둘 다 같은
+    `PROGRESS_COMPONENT_ID`로 써서 **같은 틱이 두 번** 도착했고,
+    완료 여부를 **문자열 모양**이 결정했다.
+  - **`pct=100`은 완료가 아니다 (사용자 지적이 정확)**:
+    `executor.py:510`은 다운로드 **실패**에, `:520`은 "extracting..."에
+    100을 붙인다. 100만 보고 완료라 단정하면 **실패를 성공으로 기록한다.**
+  - **해법**: `pipeline/progress_emitter.hook`/`pp_hook`이 이미
+    `d["status"]`("downloading"·"finished")로 직접 판정한다. 그대로 쓴다.
+  - **제거**: `_DONE_RE`·`_PROGRESS_RE` 정규식, 버스의 시간 기반 반복
+    트래커, 진행 기억 dict, `_MERGE_TEXT` 병합 추론, `is_f12_raw` 예외 플래그.
+  - **역참조 없음 (전수 조사)**: `import yt_dlp`는
+    `infra/ytdlp_inprocess.py` **한 곳**에서만 실행된다. yt-dlp 신호를 받는
+    지점이 infra가 아닌 **pipeline**이라 상층→하층 구조가 유지된다.
+    새 시그널 수집 레이어는 만들지 않는다 — 이미 있는 계층을 중복할 뿐.
+  - **ffmpeg**: 병합을 **yt-dlp이 실행**한다. 앱은 `ffmpeg_location`만 넘긴다.
+    bottle 다운로드는 바이트 기반이라 문자열 판정이 아니다.
+  - **계층 결함 1건 수정**: `provisioning/committer`가
+    `ytdlp_inprocess.bootstrap()`을 불러 같은 경로를 두 곳이 계산했다.
+    자기 값(`self.overlay_root`)을 쓰도록 변경.
 
 #### 주요 변경 사항
 
@@ -55,7 +139,7 @@
     결손을 **7/7 통과**시킨다. 마커 5종 + `_ROOT_MARKER`에 ytdlp 항목을 추가해
     5건 추가 포착. 결손 시 **어떤 파일이 없는지**까지 진단한다.
 
-- **게이트 판정을 enum으로 (ADR-018)**
+- **게이트 판정을 enum으로 (ADR-017과 함께)**
   - **사용자 지적이 정확했다**: "이벤트로 드리븐으로 안하고 문자열 판정으로 한건
     아니지?" 배선 자체는 이벤트로 드리븐이었으나, **제가 그 verdict를 문자열
     리터럴로 만들었다.** §12-48 위반의 재현.
@@ -77,7 +161,7 @@
 #### 변경 파일
 
 | 파일 | 내용 |
-|---|---|
+| --- | --- |
 | `infra/ytdlp_inprocess.py` | **신규** — yt-dlp 로더·진단·실행 진입점(3형 전부) |
 | `infra/provisioning/verdict.py` | **신규** — `State`(4상태)·`Gate`(enum)·`Verdict` |
 | `infra/ytdlp_runner.py` | in-process 우선 + 시도 후 실패. `opts_to_args` 유지(2차 경로) |
@@ -92,16 +176,18 @@
 
 #### 테스트
 
-- **877 passed, 1 failed** (기존 결함 `TestStagedMessageIsPlain` — 원본에서도 재현)
-- 신규 계약 테스트 4개: 1차 경로 in-process / `extractor_args` 유실 방지 /
-  게이트 enum 타입 불변식 / 4상태 전이
+- **897 passed, 1 failed** (기존 결함 `TestStagedMessageIsPlain` — 원본에서도 재현)
+- 신규 계약 테스트: 1차 경로 in-process / `extractor_args` 유실 방지 /
+  게이트 enum 타입 불변식 / 4상태 전이 / yt-dlp 신호 단독 판정(ADR-018) /
+  수급 overlay 갱신 계층 분리
 - `test_ytdlp_binary_only.py` 계약 재정의: "임베드 금지" → "단일 출처"
+- `test_bug2_done_re_hls.py` 계약 이관: `_DONE_RE` 정규식 → `d["status"]` 신호
 - 앱 실제 기동 20초 크래시 없음 확인 (pytest가 놓친 경로 검증)
 
 #### 사용자 영향
 
 | 항목 | 이전 | 이후 |
-|---|---|---|
+| --- | --- | --- |
 | YouTube 분석 | 14.4초 | **2.5초** |
 | PO 토큰·매니페스트 스킵 | no-op (버려짐) | **실제로 전달** |
 | 브라우저 쿠키 | 크래시 가능 (잠재) | **동작 확인** |
@@ -115,11 +201,10 @@
   readiness** 판정으로 `Gate`와 별개다. 같은 프로젝트 안의 또 다른 문자열
   판정이지만 이번 범위 밖 — 별도 ADR 대상.
 
-
-
 ### 2026-09-30 — v3.13.1 : 진행 하트비트 제자리 갱신·원문 보존·컨테이너 정합성·드롭다운 통일 (minor)
 
 #### 배경
+
 실기동 캡처(03:37~03:43) 기반 유저 버그 제보 5건. 그중 "다운로드 실패"가
 핵심이었고, 추적 중 **진단이 불가능한 상태**임이 드러났습니다 — F12에 남은 게
 딱 한 줄(`download failed`)이었고 예외 원문 100자는 소실된 상태였습니다.
@@ -183,10 +268,12 @@
   - `Path` 라벨 / `>` 프롬프트가 흰색 하드코딩 → `theme.ACCENT`(청록)
 
 #### 검증
+
 842 passed / 1 skipped (회귀 0). 기존 실패 9건은 P3-15b/15c의 의도적 RED 시그널.
 신규 테스트 46건(`test_progress_inplace_and_terminal.py` 15 + `test_error_detail_and_container.py` 18 + mutate 검증).
 
 #### 남은 작업
+
 - [ ] **ErrorCode 배선 (P3-17 후속)** — `finalizer.py`의 문자열 판정식 8개 제거,
       `failed_targets`를 `(url, AnalysisError)`로. §12-48 위반 잔재
 - [ ] **버그 1 근본 재확인 (P0)** — 파일 2개가 완성됐는데 실패로 떴다.
@@ -198,6 +285,7 @@
 ### 2026-09-28 — v3.13.0 : 로그 규격 재설계(개행 정책·헤더 생략)·오류 분류 계층 신설·성능 최적화 (minor)
 
 #### 배경
+
 TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함이 재발했다. 공통점은 **"출력된 로그 문자열을 읽어 앱이 행동을 정한다"**는 것이었고, 이는 HANDOVER §12-48이 금지한 바였다. 본 변경은 그 판정을 전부 제거하고, 판단이 필요한 사실을 **발행자가 플래그로 선언**하도록 구조를 바꿨다.
 
 #### 주요 변경 사항
@@ -225,14 +313,16 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 - **게이지 규격 단일화 — `GAUGE → PCT → SPEED` (P3-3)**
   - **코드 리뷰가 아니라 파괴 주입 테스트로 발견.** 실제 앱에서 `~/.chzzktube/node/bin/node`(112MB)만 지우고 기동:
-    ```
+
+    ```text
     [02:41:56] DEPS FETCH NODE ━━━━━━━━━━━━━━━━ 100% · 43.2M/s ·  47.6/47.6 MB · extracting...
     [02:41:55] DEPS RUN   BGUT 100% ·  1.9K/s ━━━━━━━━━━━━━━━━ · downloading
     ```
+
     같은 `DEPS` stage인데 **NODE와 BGUT의 게이지 순서가 정반대**였다. 원인은 복제
     하나가 아니라 **규격이 두 개가 된 구조**였다:
-      - `log_emitter.format_log_line` — `PCT → SPEED → GAUGE` (구형)
-      - `executor._fmt_progress`    — `GAUGE → PCT → SPEED` (2026-09-27)
+    - `log_emitter.format_log_line` — `PCT → SPEED → GAUGE` (구형)
+    - `executor._fmt_progress`    — `GAUGE → PCT → SPEED` (2026-09-27)
   - **어느 쪽이 의도인가** — 게이지 선두다. 근거: ① 최초 실행이 executor 경로다
     (`UpdateWorker(upgrade=True)` → `ProvisioningManager` → `executor.provision`)
     = 사용자의 첫인상 ② "Sleek Dash & **Head**" 명명이 게이지가 앞에 오는 전제
@@ -312,10 +402,12 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 - **node·bgutil 원자적 교체 — `_promote_extracted_binaries` (P1-4)**
   - **근본 — 되돌릴 단위가 없었다.** node·bgutil 승격은 항목마다 `rmtree` 후 `move`였다:
-    ```
+
+    ```python
     if dest_item.exists(): shutil.rmtree(dest_item)   # ← 여기서 이전 버전 소실
     shutil.move(item, dest_item)                      # ← 여기까지 죽으면 둘 다 없음
     ```
+
     구멍 3개: ① rmtree 직후 죽으면 이전 버전 **영구 소실** ② node는 `lib/node_modules/npm`을 항목별로 옮겨 창이 길다 — 그동안 죽으면 node가 아예 없는 상태 ③ 부분 교체(node 갱신, bgutil 구버전)가 관측 가능해 다음 기동이 "정상"으로 오판. `ffmpeg`만 이미 `components._atomic_install`의 백업/복원 패턴을 쓰고 있었다 — **동일 작업에 원자 교체 1개와 제자리 교체 2개가 공존.**
   - **해법**: 복사 → 완성 → rename → rename. rename은 같은 파일시스템에서 원자적이고 실패하면 백업에서 되돌린다. **스테이징은 dest의 형제(`<name>_incoming`)다** — 시스템 temp(`/tmp`)에 두면 크로스 디바이스로 rename이 실패한다(EXDEV).
   - **[실측으로 잡힌 별개의 버그 — 루트 판정]**: `entries[0] if len(entries) == 1 else td_path`는 최상위 폴더가 **하나일 때만** 그것을 루트로 본다. 형제 디렉터리가 있으면 `temp_dir`를 통째로 복사해 **진짜 루트와 형제가 나란히 설치된다.** 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 루트를 찾도록 바꾸고, 접두사 매칭을 **"폴더가 하나" 검사보다 먼저** 두게 했다(순서가 뒤집히면 원래 버그가 그대로 남는다). 애매하면 조용히 설치하지 않고 F12에 근거를 남긴다.
@@ -336,8 +428,8 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **배포판 죽은 동봉 제거 — `ChzzkTube.spec` (P1-1)**
   - **배치 확정**: 의존성 4종(ytdlp·ffmpeg·node·bgutil)은 **배포판에 동봉하지 않는다.** 첫 실행 시 `~/.chzzktube`로 네트워크 수급한다.
   - **근본 — 사양과 코드가 정면 충돌**: spec은 node.exe와 bgutil 서버를 `_datas`에 동봉했으나 **읽는 코드가 없었다.**
-    - `node_provider.node_exe()` — "frozen 번들(_MEIPASS, _internal), bundle_root, 시스템 PATH **완전 제거**" (v3.10.0 SSOT)
-    - `pot_server.server_home()` — "frozen 번들(bundle_root), _MEIPASS 경로 탐색 **완전 제거**"
+    - `node_provider.node_exe()` — "frozen 번들(_MEIPASS,_internal), bundle_root, 시스템 PATH **완전 제거**" (v3.10.0 SSOT)
+    - `pot_server.server_home()` — "frozen 번들(bundle_root),_MEIPASS 경로 탐색 **완전 제거**"
   - **손해 3가지**: ① 빌드 산출물 부풀림 (읽히지 않는 node_modules를 복사하는 `_stage_pruned_server` 50줄이 그 근거였고, HANDOVER §7.1의 빌드 크기 축소 기록도 여기에 의존) ② 재현성 결함 (bgutil 동봉 여부가 빌드 머신의 `~/bgutil-ytdlp-pot-provider` 유무에 따라 달라졌다) ③ **"교차 빌드 불가" 제약의 유일한 이유가 죽은 코드였다** (HANDOVER §10.4에서 해제)
   - **역방향 불일치도 함께 제거**: `yt_dlp_binary.yt_dlp_path()`는 `bundle_root()/yt-dlp`을 candidates **맨 앞에** 넣는 분기를 갖고 있었으나, yt-dlp은 애초에 동봉되지 않는다 — 언제나 실패하는 죽은 코드였고 "앱 전용 경로가 SSOT" 원칙과 충돌했다. 배포된 구버전 빌드가 없어 호환성 손실 없음.
   - **유지**: 아이콘·폰트, `yt_dlp_plugins` (PyInstaller의 PEP420 네임스페이스 탐색 한계 우회)
@@ -354,11 +446,13 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 - **작업 큐 경계 개행 — 분석 기동 신호 단독화 (BUG-25)**
   - **근본**: 종료 지점(`on_analyze_success`/`on_analyze_error`/`on_download_finished`)이 개행을 넣고 있어, "아직 살아있는 `analyzing...`을 덮어쓰지 않도록" 판정이 필요했다. separator는 **동기** 실행인데 ANAL 결과는 **비동기**(raw_log → 데몬 디스패처 → QueuedConnection)로 도착한다. 더 결정적인 건 그 판정이 **ANAL 결과 줄 수**에 의존했다는 점이다.
+
     ```text
     [nbuna Playlists (9)]   ← 개행 없음 (재생목록 = 2줄이라 막힘)
     [nbuna Releases (43)]
     [M과함께] + AVAIL       ← 3줄이라 우연히 통과
     ```
+
     → **개행 여부가 "로그가 몇 줄이냐"에 달려 있었다.**
   - **해결**: 개행을 **분석이 실제로 도는 `run_analysis()` 1곳**으로 통합하고 게이트(`if last_log_was_status: return`)를 제거했다. 실패는 그 작업의 일부이므로 개행을 넣지 않고, 다음 분석이 띄운다.
   - 판정 없이 동작하므로 **결과 줄 수(2줄/3줄)에 개행이 의존하지 않는다.** 실측: 재생목록 2회 + 단일 미디어 1회 = 개행 3개.
@@ -431,6 +525,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - §6.2-3 **오류 표준 규격**에 "TUI는 요약, F12는 원문" 분리 명시
 
 #### 검증
+
 - 테스트 **580개 통과** (기존 570 + 신규 10)
 - 프로덕션 경로 계측: 재생목록 2회 + 단일 미디어 1회 → 개행 정확히 3개, `analyzing` 잔존 0건
 - 절단 정책: 헤더 32자 불변 · `…`가 msg 앞쪽 · 오류 라인의 `10.0.0.5:5432 (database down)` 생존
@@ -442,8 +537,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-28 — v3.12.7 : 앱 상태 경로 통합·첫 실행 UX 개선·L0 Fast-Path 최적화·F12 재정규·yt-dlp SHA-256 검증 복원 (patch)
 
 #### 배경 및 주요 변경 사항
+
 - **앱 상태 경로 통합 (설정·로그·의존성 단일 루트)**:
-  - 이전에는 `CONFIG_DIR`만 실행 모드마다 달라 설정이 Dev=<repo>/, frozen=exe옆으로 흩어지고, 의존성은 별도로 `writable_base()`에 위치해 앱 상태가 3곳에 분산됨.
+  - 이전에는 `CONFIG_DIR`만 실행 모드마다 달라 설정이 `Dev=<repo>/`, frozen=exe옆으로 흩어지고, 의존성은 별도로 `writable_base()`에 위치해 앱 상태가 3곳에 분산됨.
   - 설정(`dl_config.json`)·로그(`logs/`)·의존성(ytdlp/ffmpeg/node/bgutil)을 **전부 `writable_base()` 단일 루트**로 통합. Windows `%LOCALAPPDATA%\ChzzkTube`, macOS/Linux `~/.chzzktube` (Dev/Frozen 동일).
   - `writable_base()`에 `sys.platform == "win32"` 가드 추가 — `LOCALAPPDATA`는 Windows 전용 환경변수이므로 macOS에서 같은 이름의 변수가 우연히 있으면 엉뚱한 경로로 생성되던 결함 수리.
   - 기동 시 1회성 마이그레이션(`migrate_legacy_state()`)으로 옛 위치의 `dl_config.json`·`logs/`를 이관. 대상 존재 시 건드리지 않으며(멱등), 실패해도 예외를 전파하지 않음.
@@ -493,7 +589,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - 이전 문서가 실제 구현과 어긋나 있었다 (코드 실측 대조로 확인).
   - `GAUGE` **"고정 10블록" → 16블록**. 예시 글리프 `[██████░░░░]`(제곱 브라켓) →
     실제 `━`(U+2501) · `╸`(U+2578) · `┈`(U+2508) (Sleek Dash & Head 프레임리스).
-  - `PCT` **"3폭" → 숫자 3폭 + `%` = 총 4폭** (`  0%` / ` 65%` / `100%`).
+  - `PCT` **"3폭" → 숫자 3폭 + `%` = 총 4폭** (`0%` / `65%` / `100%`).
   - 각 필드는 값이 없으면 필드와 구분자를 함께 생략하며, 존재할 때만 고정폭을 유지한다.
   - `spec`은 deprecated지만 MSG 선두 `[tag]`로 흡수되어 계속 렌더된다(HANDOVER §3.3) —
     "구문 선행 `[tag]`"는 사라진 게 아니라 MSG 안으로 옮겨졌다.
@@ -501,16 +597,18 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
     폭·글리프·순서가 되돌아가지 않도록 고정한다.
 
 #### 불변식 신규 (HANDOVER §12)
+
 | # | 불변식 |
-|---|---|
+| --- | --- |
 | 44 | POT prewarm 무조건 기동 — 게이트 유일 경로. `pot_status` 조건 분기 금지 (v3.12.7 실측 deadlock) |
 | 45 | first-run 판별은 설정 파일 부재 단독 기준 |
 | 46 | 의존성 판정 status 2중 계약 (`FETCH`/`FAIL`), 게이트는 `FETCH`도 차단 |
 | 47 | F12 = 원문 창고, 진행률 제외 |
 
 #### 회귀 방지 테스트
+
 | 파일 | 케이스 | 검증 대상 |
-|---|---|---|
+| --- | --- | --- |
 | `test_config_state_paths.py` | 20 | 경로 통합·마이그레이션 멱등·deps SSOT |
 | `test_first_run_fetch_ux.py` | 15 | `FETCH` 라벨·흰색 렌더·progress bar 경로 |
 | `test_deps_missing_scenarios.py` | 24 | 5개 부재 시나리오(first run/not first run 분기) |
@@ -527,6 +625,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-27 — v3.12.6 : 연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 연계·TUI 텍스트 전면 화이트 롤백·작업 분리선 확립·No Suitable Extractor 버그 수리·미러 생성기 최신화 (patch)
 
 #### 배경 및 주요 변경 사항
+
 - **연령제한 영상 풀포맷(Full Formats) 분석 및 해상도 수동 선택 복원**:
   - YouTube 연령제한 영상(`age-restricted` / `needs_auth`) 분석 시, yt-dlp 순정 `web_creator` 클라이언트가 요구하는 GVS PO 토큰이 누락되어 360p(포맷 18) 1개로 다운그레이드되던 문제를 해결.
   - `_apply_pot_opts`에서 yt-dlp 권장 규격에 맞춰 `web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`을 동시 주입하고, 온디맨드 서버 스폰을 연계하여 다운로드 전 분석 단계에서도 1080p, 720p 등 21개 풀포맷이 드롭다운과 콘솔에 온전히 노출되도록 개선.
@@ -550,8 +649,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - `yt_dlp_binary.py` 오타 수정, 누락되었던 서브패키지 `__init__` 모듈 전수 등록 및 고유 미러 파일명 매핑 보강.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `core/config.py`, `pyproject.toml`, `README.md` | 버전 `v3.12.6` 갱신 |
 | `core/client_opts.py` | `_apply_pot_opts` 온디맨드 스폰 및 다중 클라이언트(web/web_creator) PO 토큰 공급 |
 | `control/pot_manager.py` | `_POTWorker._cleanup` 서버 프로세스 보존 및 `POTManager` 수명주기 관리 수리 |
@@ -564,6 +664,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_analysis_timeout.py` | `_ArmFake`에 `_first_analysis_after_startup` 플래그 및 `add_concise_task_separator` 스텁 추가 |
 
 #### 검증
+
 - `uv run pytest tests/` -> 400 passed, 3 skipped, 0 failed in 9.96s (100% Green)
 - GUI 실기 검증(`verify_age_gui.py`): 연령제한 영상 21개 풀포맷 수급 및 `[1080p60]...` 정상 로그 확인 (`captures/age_full_format_verified.png`)
 - `uv run python sync_mirrors.py` -> 77개 미러 전체 동기화 완료
@@ -573,6 +674,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-27 — v3.12.5 : TUI 인터랙티브 개편 및 렌더링 최적화(SPEC-2026-UI-002)·Sleek Dash & Head 프로그레스 바·단축키 바 모던화·1줄 성공 뱃지 및 노이즈 격리·DirectWrite 서브픽셀 렌더링 결함 제거·테스트 스위트 전수조사 정비 (patch)
 
 #### 배경 (TUI 인터랙티브 개편 및 렌더링 최적화 SPEC-2026-UI-002)
+
 - **Windows DirectWrite/ClearType 서브픽셀 렌더링 결함 및 텍스트 뭉개짐 원천 해결**:
   - `QApplication` 생성 직전 `setHighDpiScaleFactorRoundingPolicy(PassThrough)` 적용으로 125%/150% 윈도우 배율 픽셀 뭉개짐 방지.
   - 전역 폰트 및 `ConciseLogConsole`에 VSCode 스타일 `QFont` 엔진 설정: `PreferNoHinting`(그리드 스냅 왜곡 해제), `NoSubpixelAntialias | PreferAntialias`(ClearType 무지개색 줄무늬 원천 차단), `Weight.Medium`(맥OS/VSCode Stem Darkening 모사), `AbsoluteSpacing(0.0)`(글리프 1px 틈새 밀착).
@@ -598,6 +700,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - `get_widget_tree`, `capture_ui`, `click_widget` 및 소켓 `resize` 명령을 통해 실시간 화면 캡처, 리사이즈 안정성 및 E2E 기능 검증 완료.
 
 #### 이전 배경 (v3.12.4 → v3.12.5)
+
 - **버전 단일 진실(SSOT) 결함 전면 해소 및 자동 검증망 구축**:
   - `config.APP_VERSION`을 공개 상수로 승격하고, `chzzktube.__version__` 표준 패키지 메타데이터 연동.
   - `bump_version.py`를 개편하여 `config.py`와 `pyproject.toml`의 버전을 원자적으로 동시 갱신하도록 수리 (버전 엇갈림 원천 차단).
@@ -630,8 +733,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - `_normalize_action`에서 미허용 액션 전달 시 빈 문자열 `""`을 반환하도록 정규화.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `core/config.py`, `chzzktube/__init__.py` | `APP_VERSION` 공개 상수 승격, `__version__` 표준 패키지 메타 노출 |
 | `bump_version.py` | `config.py`와 `pyproject.toml` 원자적 동시 버전 갱신 지원 |
 | `tests/test_version_consistency.py` | 버전 SSOT 5대 정합성 검증 테스트 신설 (5 passed) |
@@ -654,6 +758,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `docs/HANDOVER.md` | 버전 SSOT 계약 갱신, test 자산 모듈 리스트 신설, 유지보수 원칙, 불변식 37-39, 하지 말 것 조항 신설 |
 
 #### 검증
+
 - `uv run pytest tests/` -> 392 passed, 3 skipped, 0 failed in 13.5s (100% Green)
 - `uv run python smoke_test.py` -> ALL PASS (1초 내 정상 종료)
 - `uv run python sync_mirrors.py --check` -> 70개 미러 전체 동기화 완료 (0 changed, 0 missing)
@@ -664,6 +769,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-26 — v3.12.4 : pot_server DEFAULT_HOST re-export 누락 회귀 복구·POT 워커 크래시 F12 추적 보강·에러 버스 배선 안정화 (patch)
 
 #### 배경 (v3.12.3 → v3.12.4)
+
 - **`a034557` 커밋 F401 정리 후 `pot_server` re-export 누락 회귀 복구**:
   - `a034557` 커밋에서 미사용 import(F401) 자동 정리 중 `chzzktube/infra/pot_server.py`에서 `DEFAULT_HOST` import가 누락되어, `pot_manager.py` 실행 시 `ImportError: cannot import name 'DEFAULT_HOST' from 'chzzktube.infra.pot_server'`가 발생하며 POT 워커가 기동 0.001초 만에 즉시 사망하던 회귀 결함을 복구.
 - **`_POTWorker` 예외 은폐 방지 및 F12 크래시 트레이스백 발행**:
@@ -674,8 +780,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - `cmd == ""` 입력 시 이벤트를 발행하지 않는 기존 계약을 준수하도록 가드를 복원하여 `test_v38_contracts.py` 회귀 방지.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/pot_server.py` | `DEFAULT_HOST` re-export 복원 (`po_client`로부터 import) |
 | `control/pot_manager.py` | `DEFAULT_HOST, DEFAULT_PORT` 직접 참조 및 `_POTWorker.run()` 크래시 시 F12 traceback 기록 |
 | `control/startup_coordinator.py` | `_on_pot_status("failed")` 표준 에러 단일 발행, `report_pot()` 중복 제거 |
@@ -684,6 +791,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_deps_bgutil_and_pot_fixes.py` | `test_startup_coordinator_no_duplicate_pot_failed` 검증 동기화 |
 
 #### 검증
+
 - `pytest tests/test_deps_bgutil_and_pot_fixes.py tests/test_coordinator.py tests/test_pot_manager.py tests/test_po_client.py tests/test_provisioning_stdlib.py` → 전체 통과
 - `gate` 모드 실행 시 `pot server bound (127.0.0.1:4416)` 정상 기동 실측 검증 완료
 
@@ -692,6 +800,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-26 — v3.12.3 : bgutil 의존성 다운로드 게이지 동시 노출·POT 컴파일러 creationflags KeyError 해결·TUI 중복 에러 로그 억제 (patch)
 
 #### 배경 (v3.12.2 → v3.12.3)
+
 - **bgutil 다운로드 게이지 4줄 동시 노출 및 실시간 수치 표시 정상화**:
   - `executor.py`의 `provision()` 시작 시점에 모든 컴포넌트(4개)에 대해 0% 초기 진행 라인을 TUI에 즉시 등록 및 발행하여, 기동 순간부터 4개 의존성 줄이 칼같이 동시에 정렬되어 표시되도록 보장.
   - GitHub zipball의 청크 전송 인코딩(`Transfer-Encoding: chunked`)으로 인해 `Content-Length`가 없을 때(`total <= 0`), `executor.py`의 `_on_progress`가 조기 리턴(`if total <= 0: return`)하여 `bgutil`의 다운로드 진행률 이벤트가 통째로 드롭되던 결함을 제거.
@@ -708,8 +817,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - POT 서버 바인딩 대기(`_wait_port`) 실패 시 `bgutil_server.log`의 tail을 F12에 즉시 덤프하도록 개선하여 디버깅 정보 확보.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/platform.py` | `daemon_spawn_kwargs`에서 `kw.get("creationflags", 0)` 적용으로 `use_no_window=False` 시 `KeyError` 방지 |
 | `control/startup_coordinator.py` | `_on_pot_status("failed")` TUI 중복 emit 억제 (단일 에러 표준화) |
 | `infra/provisioning/executor.py` | `provision` 진입 시 전체 플랜 0% 즉시 emit, `total <= 0`에서도 진행률 표시, 완료 시 bytes 기반 nm 보정 |
@@ -721,6 +831,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_deps_bgutil_and_pot_fixes.py` | 6개 신규 검증 단위 테스트 추가 |
 
 #### 검증
+
 - `pytest tests/test_deps_bgutil_and_pot_fixes.py tests/test_deps_windows_loop.py tests/test_pot_manager.py tests/test_po_client.py tests/test_provisioning_stdlib.py tests/test_progress_integration.py` → 62개 테스트 100% 통과
 - `git diff` 디스크 플러시 검증 완료
 
@@ -729,6 +840,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-26 — v3.12.2 : Windows 의존성 정합성 루프 정비·다운로드 진행률 규격 개편·F12 터미널 원문 로깅 체계 구축 (patch)
 
 #### 배경 (v3.12.1 → v3.12.2)
+
 - **Windows 환경 의존성 정합성 루프 및 수급 무결성 전면 정비**: Windows x64 환경에서 linux64/shared/lgpl 자산 오탐 방지, 동반 DLL 자동 수급 및 `STATUS_DLL_NOT_FOUND`(exit code 3221225781) 감지, Git snapshot(`N-xxx`) 빌드 버전 정규식 파싱, `manifest.is_stale()`의 디스크 파일 실존 여부 검증 및 `committer`의 `plan.version` 확정 기록으로 무한 재다운로드 루프 완전 차단.
 - **다운로드 Progress Bar 규격 개편 및 수치 영구 보존**: ETA 항목을 삭제하고 `[bar] pct · speed · n/m · msg` 순으로 칼정렬 포맷팅. 다운로드 중에는 msg 공백, 완료 후 `extracting...`, `installed` / `updated` 상태 메시지로 전환되며, **100% 완료 후에도 bar, pct, speed, n/m 수치가 날아가지 않고 영구 유지**되도록 개편. 신규 설치와 업데이트 분기 명확화.
 - **bgutil 다운로드 지연 원인 해결**: `ParallelDownloader`의 동시 다운로드 세마포어(`max_concurrent`)가 3으로 제한되어 4번째 컴포넌트인 `bgutil`이 대기 상태에 걸리던 병목을 확인하고, `max_concurrent`를 5로 확장하여 4개 의존성(`ytdlp`, `ffmpeg`, `node`, `bgutil`) 동시 병렬 수급 보장.
@@ -736,8 +848,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **의존성 엣지케이스 대응 및 명시적 사용자 안내**: 네트워크 연결 끊김, 소켓 타임아웃, HTTP 404/429/503 미러 오류, Windows `WinError 32`(파일 잠금) 및 `PermissionError` 발생 시 사용자에게 네트워크 확인 및 재시작 액션 가이드를 담은 명시적 안내 메시지 제공.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `core/raw_log.py` | `log_f12_cli`, `log_f12_net`을 명시적 `LogEvent(to_tui=False, rendered=True)` 기반으로 고도화 |
 | `infra/provisioning/downloader.py` | `max_concurrent` 3 → 5 상향, `_format_network_error()` 엣지케이스 헬퍼, HTTP GET/응답/해시 원문 로깅 |
 | `infra/provisioning/executor.py` | ETA 제거 및 `bar, pct, speed, n/m, msg` 포맷 개편, 100% 완료 후에도 수치 보존, 신규/업데이트 분기, Windows 동반 DLL 복사 및 F12 로깅 |
@@ -757,6 +870,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_deps_windows_loop.py` | Windows 루프 정합성, progress bar 규격, 동시성, F12 로깅 11개 단위 테스트 신설 |
 
 #### 검증
+
 - `pytest tests/test_deps_windows_loop.py tests/test_provisioning_stdlib.py tests/test_ffmpeg_resolver_contract.py tests/test_ffmpeg_archive_contract.py tests/test_cleanup.py tests/test_startup_gate_regressions.py tests/test_coordinator.py tests/test_download_pipeline.py` → 전체 85개 테스트 100% 통과
 - `git diff --stat` 디스크 플러시 검증 완료
 
@@ -765,6 +879,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-26 — v3.12.1 : 의존성 통합 프로비저닝 파이프라인 일원화·Cold Boot Ready 게이트 복원·실시간 다운로드 게이지 정상화 (patch)
 
 #### 배경 (v3.12.0 → v3.12.1)
+
 - **yt-dlp 및 4대 의존성 통합 프로비저닝 파이프라인 일원화**: 기존 `UpdateWorker`에서 `ensure_yt_dlp`를 별도로 직렬 호출하여 yt-dlp만 상이한 진행률 바와 수급 라이프사이클을 갖던 결함을 제거하고, `ProvisioningManager.ensure_all()` 단일 파이프라인으로 4개 컴포넌트(`ytdlp`, `ffmpeg`, `node`, `bgutil`) 일괄 병렬 수급 체계로 완전 일원화.
 - **첫 의존성 수급(Cold Boot) 시 Ready 판정 미발산 결함 해결**: 콜드 부팅 시 발생한 `deps_error_msg`가 업그레이드 완료 후에도 클리어되지 않아 영구적으로 입력 잠금이 해제되지 않던 결함 수정. `StartupCoordinator.report_upgrade()`에서 `deps_ok=True` 및 `deps_error_msg=""` 리셋, `MainWindow._on_upgrade_done()` 연결 및 `_deps_failed = []` 리셋, `report_pot()`에서 `staged` 상태도 `pot_ready=True`로 승격.
 - **실시간 프로비저닝 다운로드 진행률 및 TUI 제자리 갱신(In-Place) 정상화**: `downloader.py`에서 다운로드가 끝난 뒤 사후 루프를 돌며 비정상 속도(`28.9 GB/s`)를 찍던 결함을 완전히 제거하고 청크 수신 루프 내부에서 500ms/2% 틱 기반 실시간 경과 시간 속도 및 ETA 계산. `executor.py` 및 `manager.py`의 `_emit()`에서 TUI 이벤트 필터링 정규화 및 완료 마감 시 `is_status=False, is_progress=False, status="OK"`로 마감 확정(Commit)하여 진행 라인을 영구 히스토리 라인으로 승격.
@@ -772,8 +887,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **UI/UX 세부 교정**: `DepsProvisioningDialog` 내 `btn_box.addStretch(1)` 제거로 `[ Stop && Exit ]`과 `[ Continue ]` 50:50 좌우 대칭 균등 정렬. `VerboseLogWindow` 제자리 갱신 라인의 마감 확정 치환 및 창 오픈 시 전체 버퍼 100% 동기화.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `workers/update_worker.py` | 독립 `ensure_yt_dlp` 직렬 호출 제거, `ProvisioningManager.ensure_all()` 단일 파이프라인 일원화 |
 | `infra/provisioning/resolver.py` | `MIRROR_REGISTRY`에 `"ytdlp"` 정식 등록, darwin/win/linux 플랫폼 자산 필터 강화 |
 | `infra/provisioning/planner.py` | GitHub Releases 바이너리 자산 탐색(`archive_type="binary"`) 분기 추가, macOS Homebrew bottle 지원, TUI 이벤트 필터링 정규화 |
@@ -787,6 +903,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `core/config.py`, `pyproject.toml`, `uv.lock` | 버전 `v3.12.1` 범프 및 패키지 메타 동기화 |
 
 #### 검증
+
 - `python sync_mirrors.py --check` → 전체 66개 모듈 미러 변경 0건/누락 0건 100% 일치
 - `python -m compileall chzzktube` → 전 모듈 문법/바이트코드 컴파일 통과
 - Cold Boot(`rm -rf ~/.chzzktube`) 실측 검증: 4개 컴포넌트 병렬 수급 -> 100% 제자리 갱신 마감 -> server staged -> `ready — input unlocked` 발산 완료
@@ -796,6 +913,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-25 — v3.12.0 : GUI 아키텍처 대규모 리팩토링 및 5축 품질 게이트 90+ 달성 (minor)
 
 #### 배경 (v3.11.0 → v3.12.0)
+
 - **GUI 코드 품질 전수 정량 진단 및 5축 90점+ 품질 게이트 통과**: 초기 진단 평균 52.0점에서 대규모 5단계 리팩토링을 통해 전 5개 평가 축에서 평균 **94.2점(A+ 등급)** 달성.
   1. 정적 분석 및 디버깅: 42점 → **95점** (+53점)
   2. GUI 아키텍처 및 상태 관리: 48점 → **94점** (+46점)
@@ -811,8 +929,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **디자인 시스템 토큰화 및 Python 3.12+ 타입 힌트 완비**: `theme.py` 중복 정의를 제거하고 시맨틱 토큰 정립. 인라인 하드코딩 색상 문자열 일괄 치환 및 전수 Type Hinting 적용.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `ui/components/header_bar.py` (신규) | MainWindow Layer 1 독립 컴포넌트(`HeaderBarWidget`). 경로 제어, F1/F2 폴더 변경/열기, F12 로그 토글, F3 설정 시그널 전담 |
 | `ui/components/action_bar.py` (신규) | MainWindow Layer 2 독립 컴포넌트(`ActionBarWidget`). URL 입력, 정규식 실시간 검증, 디바운스 타이머, TXT 로드, ENTER/ESC 액션 캡슐화 |
 | `ui/components/__init__.py` (신규) | UI 컴포넌트 패키지 진입점 |
@@ -829,6 +948,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `sync_mirrors.py` | `MIRROR_MODULES`에 신규 모듈 5개(`header_bar`, `action_bar`, `planner`, `executor`, `committer`) 등록 |
 
 #### 검증
+
 - `python -m pytest -q` → **361 passed, 1 warning** (100% 그린 유지)
 - `python -m compileall chzzktube` → 전 모듈 문법/바이트코드 컴파일 통과
 - `python sync_mirrors.py` → 전체 66개 모듈 미러 및 `chzzktube_codebase.md` 동기화 100% 완료
@@ -839,6 +959,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-25 — v3.11.0 : yt-dlp 독립 실행형 바이너리·Silent Fallback 제거·진행률 바 재구성·프로비저닝 아키텍처 리팩토링 (minor)
 
 #### 배경 (v3.10.0 → v3.11.0)
+
 - **yt-dlp 배포 방식 통일**: `.pylib` Python 패키지(whl) 경로 완전 제거 → GitHub Release 독립 실행형 바이너리 단일 경로로 통합 (dev/frozen 공통). Nightly 채널(`yt-dlp-nightly`) 별도 다운로드 경로 추가.
 - **Silent Fallback 전면 제거**: 전체 코드베이스에서 `except Exception: pass` / bare `except:` 패턴 0개 달성. 모든 예외는 `log_f12_net()`/`log_f12_cli()`로 명시적 F12 에러 로깅 후 기본값 반환 (LOG + FAIL 패턴).
 - **진행률 바 최소 영문화**: TUI MSG를 `downloading` | `completed` | `failed` | `verifying` 단일 단어로 축소, MB/ETA/speed는 구조화 필드(`pct`, `speed`, `bar_frac`)로 분리. 필드 순서 `PCT → SPEED → BAR → MSG` 칼정렬.
@@ -847,11 +968,12 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **재프로비저닝 가드**: `stale_only=True` 시 planner에서 non-stale 컴포넌트 제외, manifest `is_stale()`으로 멱등성 검증, 이미 최신 컴포넌트는 plans에 미포함으로 진행률 바 미표시.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/yt_dlp_binary.py` | Nightly 채널 플랫폼별 asset 이름 규칙(`_platform_asset_name` 재사용), `_latest_stable_version` silent fallback 제거 → `log_f12_net` 명시적 에러 로깅 |
 | `infra/updater.py` | `installed_version` yt-dlp 분기 바이너리 전용 명시, `upgrade_packages` `.pylib 미사용` 명시, 주요 `except Exception` 패턴 F12 로깅 추가 |
-| `infra/pot_server.py` | `ensure_node_server` 7개 헬퍼 분리(`_ensure_node_runtime`, `_resolve_npm_command`, `_ensure_source_fetched`, `_run_npm_install`, `_run_tsc_compile`, `_verify_build_output`, `_ensure_source_fetched`), `env` 변수 스코프 버그 수정, `acquire/release_prewarm_lock` `Result` 타입 표준화 (하위 호환 `int|None` 반환 유지) |
+| `infra/pot_server.py` | `ensure_node_server` 7개 헬퍼 분리(`_ensure_node_runtime`, `_resolve_npm_command`, `_ensure_source_fetched`, `_run_npm_install`, `_run_tsc_compile`, `_verify_build_output`, `_ensure_source_fetched`), `env` 변수 스코프 버그 수정, `acquire/release_prewarm_lock` `Result` 타입 표준화 (하위 호환 `int | None` 반환 유지) |
 | `infra/provisioning/planner.py` (신규) | `resolve()` 전담 플래너 클래스. 미러 체인에서 최신 버전/URL/sha256 조회 → `ProvisionPlan` 리스트 생성. `stale_only` 체크로 멱등성 보장 |
 | `infra/provisioning/executor.py` (신규) | `provision()` 전담 실행기. 다운로드 → 추출/설치 → 검증 파이프라인. 진행률 `_fmt_progress` PCT/SPEED/BAR 칼정렬. WHL/서버/바이너리 아카이브별 추출 로직 분리 |
 | `infra/provisioning/committer.py` (신규) | `commit()` 전담. manifest 갱신 + overlay 리로드 + PATH 갱신 + downloads 폴더 정리 |
@@ -862,6 +984,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `ui/progress_bar.py` | 진행률 MSG 최소 영문화(`downloading`/`completed`/`failed`/`verifying`), MB/ETA 제거, 구조화 필드 분리 |
 
 #### 검증
+
 - `python -m pytest -m "not integration" -q` → **361 passed, 1 warning** (기준 360 → +1)
 - `python -m py_compile` 전 모듈 통과
 - `python sync_mirrors.py --check` → changed 0 / missing 0
@@ -870,6 +993,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - 프로비저닝 계약 테스트 8건 통과
 
 #### 완료
+
 - Phase 1: yt-dlp 독립 실행형 바이너리 마이그레이션
 - Phase 2: Silent Fallback 완전 제거
 - Phase 3: 진행률 바 재구성 + TUI/F12 채널 격리
@@ -878,6 +1002,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ---
 
 #### 배경 (v3.8.5 → v3.9.0)
+
 - **5축 코드 리뷰 P0 결함**: `controller.py`에 세션 상태 머신 5종 메서드가 2회 정의
   (앞쪽은 frozen `SessionState`에 없는 `state.update()`, 없는 `_abandon_analyzer()` 참조
   데드코드). 뒤쪽 정의가 항상 덮어쓰던 구조적 혼란 종결.
@@ -892,7 +1017,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `control/controller.py` | 중복 정의된 세션 상태 머신 5종(`begin/end_download`, `on_download_finished`, `request_cancel/skip`) 앞쪽 데드 정의 삭제 — `_set_*`+시그널 경로 단일 진실화. |
 | `control/gate_state.py` (신규) | 게이트/분석 워치독 무장·해제·POT 재시도 상태 컨테이너(`GateState`) + 무장/해제/재시도 함수. MainWindow 7종 위임 메서드는 게이트 함수로 단일화. |
 | `infra/components.py` | `_write_bottle_payload` 신규 — `_http_get` 다운로드 + SHA-256 강제 검증 복원. 중복 `_FFMPEG_BREW_API` 제거. 호스트 승격(§5-32)·명시적 FAIL 유지, evermeet 폴백은 계속 부재. 타임아웃 상수화(`chzzktube.core` 상수) + tmp 파일 0o600 권한 고정. |
@@ -910,7 +1035,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 테스트
 
 | 테스트 | 변경 |
-|--------|------|
+| -------- | ------ |
 | `tests/test_controller_no_duplicates.py` (신규) | 5개 메서드 1회 정의 + 데드 참조 0 계약 (RED→GREEN). |
 | `tests/test_chzzk_auth.py` (신규) | 401/403→`ChzzkAuthError`, 500 통과, 워커 쿠키 만료 매핑 단언. |
 | `tests/test_ffmpeg_archive_contract.py` | mock `_verify_ffmpeg` `env_extra` 시그니처 정합, 중복 테스트 제거, SHA부재 테스트의 호스트 승격 격리. |
@@ -922,6 +1047,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_gate_integration.py` | `gate_state` 함수 위임 계약 검증. |
 
 #### 검증
+
 - `python -m pytest tests/ -q` → **356 passed, 0 failed** (기준 341 → +15)
 - `python -m compileall chzzktube` → OK
 - `QT_QPA_PLATFORM=offscreen python smoke_test.py` → PASS
@@ -930,6 +1056,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - `uv sync` → uv.lock 갱신 완료
 
 #### 완료
+
 - Task 4-2 gate_state 추출 / 4-3 파이프라인 분기 분리 / 4-4 LogEvent deprecated 정리
 - Task 5-3 타임아웃·권한 / 5-4 로그 인젝션
 - Task 6-2 v3.9.0 버전 일괄 일치 완료
@@ -941,6 +1068,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-23 — v3.8.5 : 수급 계층 런타임 구조 보존·TUI 마감 이벤트 복구·TUI 칼정렬 rstrip 적용·macOS 호스트 승격 구출·TUI/F12 로깅 이원화 정립 (patch)
 
 #### 배경 (v3.8.4 → v3.8.5)
+
 - **로깅 계약 혼선 해소**: "F12/히스토리 전량 기록"과 "진행률 제자리 갱신"의 개념 충돌로 인해 F12 창 오픈 시 수천 줄의 진행률 틱이 덤프되거나, 반대로 저수준 CLI/네트워크 원문이 유실되던 구조적 결함 종결.
 - **Node.js NPM 런타임 참수**: 중첩 바이너리 평탄화 로직이 Node.js에 무차별 적용되어 `lib/node_modules/npm` 엔진이 누락, `npm --version` 실행 시 `Cannot find module '../lib/cli.js'` 크래시 유발.
 - **불필요한 전수 재수급 폭주**: `UpdateWorker`가 `stale_only=False`로 실행되어 정상 상태의 의존성까지 무차별 덮어쓰기 다운로드 수행.
@@ -951,7 +1079,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `ui/main_window.py` | `_mirror_full_log`: `is_status` 및 `component_id` 진행 틱은 `_full_log_buf`의 직전 상태 줄을 스냅샷 치환하여 F12 재오픈 시 게이지 폭포수 덤프 차단. `toggle_verbose_log`: 지연 동기화 시 직전 상태 플래그를 정직하게 전달. |
 | `infra/provisioning/manager.py` | `_extract_and_install`: `ffmpeg`만 바이너리 승격을 거치고, `node`는 `lib/node_modules` 계층을 통째로 보존하도록 분기. `_fmt_progress`: ASCII 스페이스(`f"{pct:3d}%"`, `f"{speed:>10}"`) 칼정렬 복원 및 마감 메시지 중복 `failed` 말더듬이 제거. |
 | `workers/update_worker.py` | `_do_upgrade`: `mgr.ensure_all(stale_only=True)` 강제로 불필요한 재다운로드 차단. `_provision_cb`: TUI 노출 조건에 `event.status in ("OK", "DONE")` 추가하여 완료 라인 확정 보장. `_do_check`: CLI 원문 발행 시 `to_tui=False` 명시. |
@@ -959,6 +1087,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `infra/components.py` | `_ensure_ffmpeg_macos`: Bottle 내부 `lib/` 경로를 `DYLD_FALLBACK_LIBRARY_PATH`로 주입해 1차 검증, 전멸 시 `/opt/homebrew/bin/ffmpeg` 등 로컬 호스트 검증 바이너리를 앱 격리 저장소로 원자적 승격 복사. 규격 외 에러 문구를 `binary incompatible` 표준 키워드로 교정. |
 
 #### 검증
+
 - `python -m py_compile` 전 모듈 통과
 - `python sync_mirrors.py --check` 변경 0건 / 누락 0건
 - macOS 실기기 런타임: `node/bin/npm --version` 정상 작동, Homebrew Bottle dyld 실패 시 호스트 승격으로 `ffmpeg 9.0.2` 정상 안착 확인
@@ -969,6 +1098,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-23 — v3.8.4 : FFmpeg 동적 수급(BtbN)·아키텍처 매핑·검증 필수화·실행 판정 위임 Bottle (patch)
 
 #### 배경 (v3.8.3 → v3.8.4)
+
 - **버전 하드코딩**: Windows는 FFmpeg 7.1 직링크, Linux는 `ffmpeg-release-amd64-static.tar.xz` 고정 — 동적 모듈인데도 생명주기 갱신이 불가능했다.
 - **아키텍처 무시**: Linux ARM64에서도 amd64 바이너리를 내려받아 실행 즉시 실패.
 - **무검증 수급**: 대부분 경로가 SHA-256 없이 캐시에 진입. `evermeet.cx` 폴백은 Apple Silicon 네이티브 빌드를 제공하지 않는데도 universal2로 위장되어 Rosetta2/dyld 실패를 양산.
@@ -978,24 +1108,27 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/components.py` | 하드코딩 URL 전면 폐기. `_normalize_arch`(amd64/arm64 정규화), `_select_btbn_asset`(static GPL만, shared/debug/7z 배제), `_parse_btbn_checksums`(정확한 basename 매칭 + 64자리 hex 검증), `_resolve_btbn_ffmpeg`(API latest + checksums 단일 트랜잭션) 신설. `_safe_extract`(ZIP 경로 정규화 검사, tar `filter="data"`, `TarError`→`ValueError` 정규화), `_locate_binaries`(중첩 Cellar/bin 탐색), `_atomic_install`(incoming→backup→rename rollback) 추가. macOS는 formulae `cellar`가 `:any` 계열일 때만 채택하고 SHA-256 필수화. `_ensure_ffmpeg_macos_static`·`_FFMPEG_EVERMEET_URLS`·`FFMPEG_RELEASE_URL` 삭제. |
 | `infra/provisioning/resolver.py` | ffmpeg 미러에서 `github_gyan`/`evermeet` 제거 → `github_btb`(priority 0) + `homebrew`(priority 1). `ARCHIVE_UNSUPPORTED_EXT`에서 `.xz` 제거(BtbN Linux 자산이 `.tar.xz`), `ARCHIVE_PREFERRED_EXT`에 `.tar.xz`/`.tar.gz` 추가. |
 | `core/log_emitter.py` | `emit_component`에 `component_id`/`is_progress` 파라미터 추가 — §3.7-5 갱신형 계약이 브리지까지 도달하도록 페이로드 관통. |
 | `infra/provisioning/manifest.py` (기존 API 사용) | 수급 결과를 `ProvisionManifest.load/save` + `ComponentRecord` + `update_component`로 감사 기록(`_record_provision_plan`). |
 
 #### 신규 테스트
+
 | 파일 | 내용 |
-|------|------|
+| ------ | ------ |
 | `tests/test_ffmpeg_resolver_contract.py` (신규) | 4건: Windows static GPL 선택 및 GitHub `digest` 무시, Linux ARM64 → `linuxarm64` 매핑, checksum 파서 정확 매칭·형식 거부, 미지원 아키텍처 ValueError. |
 | `tests/test_ffmpeg_archive_contract.py` (신규) | 7건: ZIP/tar path traversal 차단, 중첩 `Cellar/.../bin` 보존, fixed cellar은 스킵이 아니라 프로브, 실행 검증 실패 시 명시적 FAIL, evermeet 폴백 부재(심볼 미존재), SHA-256 부재 bottle 거부, PATH 원복 누수 격리. |
 | `tests/test_v38_contracts.py` (보수) | bottle 계약 테스트를 subprocess tar → stdlib tarfile + SHA-256 + 실행 판정 계약으로 재작성. 소진형 응답 스텁으로 다운로드 루프 종료 보장. |
 
 #### 거버넌스 정합
+
 - HANDOVER §5-27 "수급 무결성 및 무검증 레거시 폴백 절대 금지 (v3.8.5)" 및 §6의 evermeet/미검증 폴백 금지 조항과 구현을 일치시켰다.
 - 실패는 은폐하지 않고 표준 `DEPS │ FAIL │ FFMP │ <원인> → <액션>` 으로 닫고 F12에 격리한다.
 
 #### 검증
+
 - 전체 pytest **340 passed**
 - `python -m py_compile` 통과 (`components.py`, `log_emitter.py`, `resolver.py`)
 - `python sync_mirrors.py --check` 변경 0건/누락 0건
@@ -1007,6 +1140,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-22 — v3.8.3 : 수급 계층 stdlib-only 완성·1줄 1정보 로그 규격·TUI/F12 갱신형 진행률 (patch)
 
 #### 배경 (v3.8.2 → v3.8.3)
+
 - **부트스트랩 패러독스 잔재**: `ParallelDownloader`·PyPI/GitHub/nodejs 메타 패처에 `httpx`가 남아 있고 의존성에는 미선언 — 프로비저닝 실행 시 `No module named 'httpx'` 크래시 가능.
 - **아카이브 오선택**: 구 `filter_assets`가 GyanD 릴리즈 목록 순서(`assets[0]`)를 그대로 사용해 `.7z`를 낚아채 `zipfile.BadZipFile`로 귀결. FFmpeg 7.1 직링크도 실존하지 않는 파일명(`ffmpeg-7.1-essentials.zip`)을 가리킴.
 - **로그 넘침**: stale 요약을 콤마로 나열, 집계 progress bar를 한 줄에 직렬 나열 — 1타임스탬프 1정보 규격 위반. TUI/F12에 진행 틱이 그대로 누적돼 바 넘침 발생.
@@ -1014,7 +1148,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/provisioning/downloader.py` | `httpx.AsyncClient` 제거 → `urllib.request`+`asyncio.to_thread` 전환. 64KB 청크 스트리밍·per-read 30s 타임아웃·2s/5% 콜백 레이트리밋·SHA-256 검증·`.part` 원자 교체·지수 백오프 유지. |
 | `infra/provisioning/manager.py` | `httpx` 동적 import 3건 제거 → `_fetch_json_sync`+`asyncio.to_thread` 공통 헬퍼. `_archive_type_from` 확장자 판정 + 미지원 형식 화이트리스트 가드. `_on_progress`를 `_fmt_progress` 단일 포맷터(`PCT · SPEED [GAUGE] · msg`)로 통일, TUI 컴포넌트별 갱신형·F12 갱신형 분리. |
 | `infra/provisioning/resolver.py` | `filter_assets`에 아카이브 확장자 선호 정렬 추가 — `.zip` 최우선, `.7z`/`.rar`/`.xz` 등 stdlib 해제 불가 형식은 후보에서 완전 배제. |
@@ -1028,6 +1162,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_provisioning_stdlib.py` (신규) | 7건: stdlib 다운로드 성공/병렬/진행 콜백/HTTP 오류/네트워크 오류/SHA-256 성공·불일치·`.part` 정리·메타 패처 성공/실패. |
 
 #### 검증
+
 - 전체 pytest **317 passed**
 - `python -m compileall -q chzzktube` 통과
 - `python sync_mirrors.py --check` 변경 0건/누락 0건
@@ -1038,6 +1173,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-22 — v3.8.2 : Path Strategy Pattern으로 .pylib SSOT 완성 — Frozen/Dev 환경 분리 캡슐화 (patch)
 
 #### 배경 (v3.8.1 → v3.8.2)
+
 - **호출부 환경 분기 철폐**: `if is_frozen()` 조건문이 `updater.py`, `provisioning/manager.py` 등 호출부 곳곳에 산재 — 결합도 상승, 테스트 복잡도 증가.
 - **단일 경로 리졸버(SSOT) 부재**: Python 오버레이(`.pylib`) 경로가 Dev(`<repo>/.pylib`)와 Frozen(`writable_base()/.pylib`)로 분기돼 있으나, 이를 캡슐화한 단일 진실 공급원(`config.pylib_overlay_path()`)이 없어 호출부가 환경을 알아야 했다.
 - **frozen 빌드에서 .pylib 경로 불일치**: frozen 시 `%LOCALAPPDATA%/ChzzkTube/.pylib` 또는 `~/.chzzktube/.pylib`를 사용해야 하나, 기존 코드는 `<repo>/.pylib`를 고정 참조해 동일 코드 경로로 테스트 불가.
@@ -1045,7 +1181,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `core/config.py` | `is_frozen()` 단일 진실 함수 추가. **`pylib_overlay_path()` SSOT 구현** — 우선순위: 1) `CHZZKTUBE_PYLIB_DIR` 환경변수, 2) Frozen: `writable_base()/.pylib`, 3) Dev: `<repo>/.pylib`. `_pylib_root()`는 하위 호환 별칭으로 유지. |
 | `infra/provisioning/manager.py` | `ProvisioningManager.__init__`: `config._pylib_root()` → `config.pylib_overlay_path()` 한 줄로 단순화 (환경 분기 제거). |
 | `infra/updater.py` | `_overlay_root()`: 경로 리졸버 위임으로 단순화 (frozen 분기 완전 제거). `installed_version()`: `config.pylib_overlay_path()` 사용. |
@@ -1053,6 +1189,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `docs/HANDOVER.md` | §1.2 경로 계약 테이블에 `.pylib` frozen 경로 추가, `CHZZKTUBE_PYLIB_DIR` 문서화. |
 
 #### 설계 원칙 보강
+
 1. **단일 경로 리졸버(SSOT)**: 호출부는 환경을 모른다 — 오직 `config.pylib_overlay_path()`만 부른다. 환경 분기(if is_frozen)는 경로 리졸버 내부에만 존재.
 2. **단일 격리(Single Isolated Runtime)**: 실행체 해석은 `writable_base()` 및 `.pylib` 오버레이만 — 시스템 PATH/패키지 매니저 참조 0건.
 3. **순정 우선, POT 승격**: Layer 1~2는 yt-dlp 순정 위임(EJS 솔버 포함), 실패·1080p 미달 시에만 Layer 3 POT 승격. 720p `tv` 타협 폐기.
@@ -1062,6 +1199,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 7. **폴백 완전 제거**: 15초 강제 언락(`force_unlock`) 제거 — deps 수급 실패 시 영구 잠금, 사용자 재시도(ENTER) 대기. 프리웜 중 `defer_fallback_timer` 제거, `_on_pot_activity` 연결 해제.
 
 #### 검증
+
 - 전체 pytest **310 passed** (신규 frozen 모드 테스트 2개 포함)
 - `python -m compileall -q chzzktube` 통과
 - `sync_mirrors.py --check` 0 변경
@@ -1073,6 +1211,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-22 — v3.8.1 : 폴백 완전 제거·URL 검증 게이트·표준 에러 헬퍼·POT 상태 수정 (patch)
 
 #### 배경 (v3.8.0 → v3.8.1)
+
 - **폴백 타이머 완전 제거**: 15초 강제 언락(`force_unlock`) 제거 — deps 수급 실패 시 영구 잠금, 사용자 재시도(ENTER) 대기. 프리웜 중 `defer_fallback_timer()` 제거, `_on_pot_activity()` 연결 해제, `force_unlock()` 완전 삭제.
 - **URL 검증 게이트 2중 방어**: `MediaController._is_valid_url()` 순수 게이트 신설(스킴 + 도메인 + `_DOMAIN_EXTRACTORS` SSOT suffix 매치). `MediaController.parse_targets`가 비URL 항목 발견 시 `ValueError("Invalid URL format: …")`로 배치 전체 차단. `toggle_download` 1차 게이트 + `_start_download` 2차 방어선.
 - **표준 에러 헬퍼 전면 적용**: `emit_error_standard` / `emit_error_warn` 전면 도입 — 포맷 `원인: <기술적 원인> → 해결: <시도 중인 해결책>` 통일. `fallback`/`timeout` 등 내부 용어 노출 금지, dyld/URLError/traceback 등 저수준 예외 TUI 노출 금지.
@@ -1082,7 +1221,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `ui/main_window.py` | 폴백 타이머·유예·강제언락 완전 제거. `deps` 실패 시 `[ ENTER: Retry Setup ]` 버튼으로 재시도. `deps` 에러 시 `ENTER`로 재시도. |
 | `control/startup_coordinator.py` | `force_unlock()` 완전 삭제. `report_upgrade`/`report_pot` 실패 시 `emit_error_standard` 사용. `staged` ≠ `ready` 구분 적용. `deps_error_msg` 영구 보관으로 재시도 전까지 READY 차단. |
 | `control/startup_state.py` | `deps_error_msg` 필드 추가 — 폴백 제거로 에러 상태 영구 보관. `can_emit_ready()`에 `deps_error_msg` 체크 추가. |
@@ -1105,14 +1244,16 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `control/pot_manager.py` | ffmpeg/binding 실패 시 표준 에러 헬퍼(`emit_error_standard`/`emit_error_warn`) 사용. bind fail 시 표준 에러 헬퍼. |
 
 #### 설계 원칙 보강
+
 1. **단일 격리(Single Isolated Runtime)**: 실행체 해석은 `writable_base()` 및 `.pylib` 오버레이만 — 시스템 PATH/패키지 매니저 참조 0건.
 2. **순정 우선, POT 승격**: Layer 1~2는 yt-dlp 순정 위임(EJS 솔버 포함), 실패·1080p 미달 시에만 Layer 3 POT 승격. 720p `tv` 타협 폐기.
 3. **워커 스레드 경계**: 워커는 뷰 소유 QObject(POTManager)에 접근하지 않고, L0/L1 순수 인프라만 호출.
-3. **입력 게이트 2중 방어**: 파싱 단계(배치 전체 차단) + 워커 구동 직전 재검증.
-4. **로그 단일 발행**: FAIL은 finalizer 1회, ANAL 마감은 명세 4행, DL 중간 스트림은 은닉.
-5. **폴백 완전 제거**: 15초 강제 언락(`force_unlock`) 제거 — deps 수급 실패 시 영구 잠금, 사용자 재시도(ENTER) 대기. 프리웜 중 `defer_fallback_timer` 제거, `_on_pot_activity` 연결 해제.
+4. **입력 게이트 2중 방어**: 파싱 단계(배치 전체 차단) + 워커 구동 직전 재검증.
+5. **로그 단일 발행**: FAIL은 finalizer 1회, ANAL 마감은 명세 4행, DL 중간 스트림은 은닉.
+6. **폴백 완전 제거**: 15초 강제 언락(`force_unlock`) 제거 — deps 수급 실패 시 영구 잠금, 사용자 재시도(ENTER) 대기. 프리웜 중 `defer_fallback_timer` 제거, `_on_pot_activity` 연결 해제.
 
 #### 검증
+
 - 전체 pytest **304 passed**
 - `python -m compileall -q chzzktube` 통과
 - 실측: `afqweqasd` 게이트 차단(`Invalid URL format: afqweqasd`) / `https://youtu.be/...` 통과 / 앱 코드 `shutil.which(` 호출 0건 / 격리 캐시 부재 시 `ffmpeg_exe() → None`(시스템 ffmpeg 무시)
@@ -1123,6 +1264,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-20 — v3.8.0 : 단독 환경 격리·입력 게이트·Layer 3 POT 수리·TUI 정제 (minor)
 
 #### 배경 (v3.7.2 → v3.8.0)
+
 - **CLI vs App 동작 불일치**: CLI는 `--cookies`만으로 멤버십·1080p+ 수급되지만 앱은 실패. 근본 원인은 쿠키 감지 시 `player_client`를 `web`으로 강제 고정하던 구 로직(→ PO 토큰 없는 `web` 요청은 이미지 포맷만 반환)이었다. v3.7.2에서 순정 위임은 완료됐으나 잔재가 남아 있었다.
 - **시스템 환경 간섭**: `shutil.which`·`brew install`·`apt-get`이 사용자 PC의 구버전 바이너리/오염 플러그인을 참조할 위험.
 - **무검증 억지 다운로드**: `afqweqasd` 같은 임의 문자열 입력 시 분석 검증 없이 DownloadWorker가 실행되어 `[generic] Extracting URL` → `DL FAIL` 3~4줄 중복 발행.
@@ -1131,7 +1273,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `infra/node_provider.py` | `node_exe()`·`ensure_node_runtime()`에서 시스템 PATH/`shutil.which("node"\|"npm")` 전면 제거 — 오직 `writable_base()/node` 포터블 + frozen 번들만 판정·수급 |
 | `infra/components.py` | `ensure_ffmpeg`의 시스템 ffmpeg 최우선 로직 제거 → 격리 캐시 선검(파손 캐시 제거) 후 정적 바이너리 수급. `brew install`·`apt-get/dnf/pacman` 서브프로세스 철폐(Homebrew bottle은 HTTP 직접 다운로드 유지). `ffmpeg_exe()`의 `shutil.which` 폴백 제거. `_wire_ffmpeg_path` 디버그 로깅 정리 |
 | `infra/updater.py` | `_cli_base()`를 실행체 단일 격리로 재작성 — ytdlp/streamlink는 앱 인터프리터 `-m` 실행(오버레이 우선), ffmpeg/node/npm은 격리 캐시 리졸버 단일 참조. `check_deps`도 `components.ffmpeg_exe()`/`pot_provider.node_exe()` 경유로 판정 |
@@ -1145,6 +1287,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `core/log_emitter.py` | `analysis_done_msg()` 상수 신설 — ANAL 마감 문구 단일 출처 |
 
 #### 설계 원칙
+
 1. **단일 격리(Single Isolated Runtime)**: 실행체 해석은 `writable_base()` 및 `.pylib` 오버레이만 — 시스템 PATH/패키지 매니저 참조 0건.
 2. **순정 우선, POT 승격**: Layer 1~2는 yt-dlp 순정 위임(EJS 솔버 포함), 실패·1080p 미달 시에만 Layer 3 POT 승격. 720p `tv` 타협 폐기.
 3. **워커 스레드 경계**: 워커는 뷰 소유 QObject(POTManager)에 접근하지 않고, L0/L1 순수 인프라만 호출.
@@ -1152,12 +1295,14 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 5. **로그 단일 발행**: FAIL은 finalizer 1회, ANAL 마감은 명세 4행, DL 중간 스트림은 은닉.
 
 #### 검증
+
 - 전체 pytest **297 passed** (신규 `test_url_gate.py` 19건 + `test_v38_contracts.py` 27건 포함)
 - `python -m compileall -q chzzktube` 통과
 - 실측: `afqweqasd` 게이트 차단(`Invalid URL format: afqweqasd`) / `https://youtu.be/...` 통과 / 앱 코드 `shutil.which(` 호출 0건 / 격리 캐시 부재 시 `ffmpeg_exe() → None`(시스템 ffmpeg 무시)
 - 회귀 계약 테스트 개정: `test_analysis_retry.py`(순정 단일 호출 계약), `test_gate_integration.py`·`test_pipeline_regressions.py`(TUI 포맷·`subscriber_only` 게이트)
 
 ### 2026-09-19 — v3.7.2 : yt-dlp 순정 클라이언트 로테이션 완전 위임 (minor)
+
 - **핵심 변경**: 앱 레벨 수동 클라이언트 로테이션(`_RETRY_CLIENTS`, `client_chain`) 완전 제거 → **yt-dlp 순정 단일 `auto` 호출로 위임**
   - yt-dlp 내부 `_DEFAULT_CLIENTS`(`web_embedded` → `tv_downgraded` → `web_safari` → `mweb` → `tv`...) + EJS 솔버(deno/node) 자동 작동
   - CLI와 100% 동일 동작: `web_embedded` → `tv_downgraded` → JS 챌린지 해결 → 1080p+Opus 확보 검증 완료
@@ -1172,9 +1317,11 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **수정된 파일**: `client_opts.py`, `analyze_worker.py`, `target_downloader.py`, `live_recorder.py`, `main_window.py`, `classifier.py`
 
 ### 2026-09-19 — v3.7.1 : 5대 구조적 결함 수정 (patch)
+
 ...
 
 ### 2026-09-18 — v3.7.0 : download pipeline contract overhaul (minor)
+
 - **배경**: 다운로드 파이프라인 계약 분산·불일치 누적 — 반환 타입 혼재(str/dict/ClassifiedTarget), VOD 폴백 `tv→web_safari→web`(360p 고착), PO 토큰 `web_embedded` vs `player_client` 불일치(0% stall), terminal failure까지 봇 차단으로 오판(4단계 헛돌기), `skip_targets` 연결 누락, 분석 워커 Mock 잔재, 쿠키 정책 판정 이중화
 - **핵심 변경**:
   - `pipeline/classifier.py` 신규: `ContentKind`(LIVE_YOUTUBE/LIVE_CHZZK 분리), `StreamCapability`(TriState None + `could_have_*` 방어 메서드), `CookiePolicyContext`, `ClassifiedTarget`, `ItemClassifier` 순수 분류 엔진
@@ -1189,6 +1336,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ---
 
 ### 2026-09-18 — v3.6.4 : analysis dead-end fix — EJS JS runtime + cookie-aware rotation + TUI notice dialog
+
 - **근본 원인**: yt-dlp의 기본 JS 런타임은 `deno`(PATH 탐색)뿐이고 앱이 PATH 밖(`~/.chzzktube/node`)에 자체 수급한 포터블 Node.js를 탐색하지 못해 n-challenge(EJS) 해결이 불가능 → "No video formats found" 회전 실패로 이어졌다.
 - `client_opts._apply_ejs_opts` — `node_provider.node_exe()`로 탐색한 포터블 node를 `js_runtimes={'node': {'path': ...}}`로 명시 주입(분석/라이브/다운로드 4 경로 커버). node 없으면 기본(deno) 유지.
 - `analyze_worker` — 회전 후보 `ios`(쿠키 미지원 → yt-dlp 스킵 즉사) → `["tv", "web_safari"]`(쿠키 호환)로 교체; bot-block 판정에 "no video formats found"/"requested format is not available" 포함해 회전 완주.
@@ -1201,6 +1349,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ---
 
 ### 2026-09-17 — v3.6.3 : architecture contract restoration (P0–P2 audit)
+
 - **워치독 단일 진실**: gate QTimer 폐지(`_gate_watchdog_active` 플래그), fallback `_fallback_timer` 단일 판정(`_fallback_watchdog` 삭제), analysis watchdog 3 spawn-site arm/disarm(§5-21: 성공/실패/타임아웃/Esc/클리어 disarm; polling은 disarmed 워치독 skip).
 - `DownloadContext` — `_last_tick_t/_live_proc/_meta_logged` 필드 선언.
 - `DownloadWorker.run` finally → `_fin.finalize(ctx, …, notify=False)` → `finished_all.emit` 정확히 한 번(분석/충전/다운로드/파이널라이즈/로그/예외 전부 생존).
@@ -1211,8 +1360,6 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - URL sweep(16 URLs) 분석/라우팅 레벨 검증(Chzzk clip/VOD API OK; YouTube VOD/live/shorts/playlist/watch+list/channel tabs OK; 멤버십 전용은 쿠키 필요 — 기대 동작).
 - 검증: pytest **227 passed**, `test_coordinator.py` 20× 반복 무실패, py_compile·`git diff --check` clean.
 - 커밋: `ab03548`(중간 체크포인트·31파일) `d8b0ad4`(chzzk live 브랜치 + Context 동기화) `1c7d9f8`(POT gate 단일 워치독) `6bc49d1`(fallback timer single authority) `4dd88b3`(analysis watchdog arm/disarm) `6f3cad7`(chzzk v2 live-detail path) `59cf630`(채널 탭 정규화 + 라우팅 경계)
-
-
 
 - `infra/platform.py` 신설 — 크로스플랫폼 HAL 단일 격리 계층
   - `is_windows()` / `is_macos()` — `sys.platform` 단일 판정 출처
@@ -1233,6 +1380,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
   - 기존 `heartbeat`/`work_tick`/`pot_work_tick` 시그널명 유지 (§5-13 교통정리 준수)
 
 #### 검증
+
 - 전체 pytest **176 passed 0 failed** · smoke PASS · `sync_mirrors.py --check` 0건 · py_compile OK
 - 버전 3중 정합: `config._APP_VERSION="v3.6.2"` / `pyproject.toml version="3.6.2"` / `uv.lock chzzktube==3.6.2`
 
@@ -1249,6 +1397,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-16 — v3.6.0 : 게이트 하드닝 — POT 트리 종료·2차 워치독·유예·deps FAIL·PO 재시도 (minor 업)
 
 #### 후속 과제 전량 해소 (v3.5.2 §8.3 잔여 6건)
+
 - **#1 POT 빌드 내부 하트비트**: `_communicate_with_ticks` — `communicate()` 무출력 대기를 tick_interval 주기로 반복 대기해 빌드 진행 하트비트 발화. 배선 `ensure_node_server` → `_POTWorker._tick` → `POTManager.pot_work_tick` → `defer_fallback_timer`. npm ci 장기 실행이 더 이상 "멈춤"으로 오인되지 않는다.
 - **#2 POT 서브프로세스 트리 종료**: `kill_tree()` 신설 — Windows Job Object(`TerminateJobObject` + 핸들 부착·반납) / POSIX 프로세스 그룹(`start_new_session` 리더). `_POTWorker.request_interruption`·`_cleanup`의 자식 정리 사각지대를 트리 종료로 교정(`_child_procs` 레지스트리 실체화).
 - **#3 gate hang 2차 워치독**: `_gate_watchdog`(120s) — READY 이후 `_pending_download` 대기 중 만기 시 `cancel()`(트리 킬) + `SYS │ WARN │ POT` + 큐 해제.
@@ -1257,6 +1406,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **#6 PO 서버 실패 시 재시도**: 분석 실패가 봇 체크/PO 토큰 마커(`_BOT_CHECK_MARKERS`)면 `ensure_ready("gate")` 후 URL당 1회 재분석 자동 큐잉 — `_pot_retry_done` 집합으로 무한 루프 차단, `textChanged` 디바운스로 재진입.
 
 #### 검증
+
 - 신규 회귀 9건: `test_pot_manager` 2건(하트비트·레지스트리) · `test_startup_gate_regressions` 7건(게이트 워치독 2·유예 2·deps 승격 1·재시도 판별 1·1회 한계 1)
 - 전체 pytest **176 passed 0 failed** · smoke PASS · `sync_mirrors.py --check` 0건 · py_compile OK · 버전 3중 정합(`v3.6.0` / `3.6.0` / `3.6.0`)
 
@@ -1265,6 +1415,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-16 — v3.5.2 : READY 폴백 결함 3건 수리 — deps 게이트 의미 분리·크래시 시그널 분기·POT 프리웜 보존
 
 #### 문제 (관측: 평범한 기동에서 "ready — input unlocked (fallback timeout)"이 출력)
+
 - **P1 deps 게이트 의미 오용**: `_on_update_check_done`이 `report_deps(not bool(stale), …)`로 보고 → 업데이트가 감지된 **모든 기동**에서 `deps_ok=False` 고정 → `can_emit_ready()`가 사실상 영구 False → 정상 READY 대신 15초 폴백 문구로만 입력이 열리고, 그 15초 동안 입력이 잠겼다.
 - **P2 upgrade 크래시 시 시그널 오발행**: `UpdateWorker.run()`의 except가 모드와 무관하게 `check_done`을 발화 → upgrade 워커의 `check_done`은 구독자 0(연결 지점은 `upgrade_done`) → `upgrade_done` 영구 미발화 → READY 게이트가 잠김.
 - **P3 폴백이 프리웜을 종료**: `force_unlock()`이 `POTManager.cancel()`을 호출 → `_POTWorker._child_procs`는 append 0건이라 npm/tsc 자식을 죽이지 못한 채 QThread만 terminate → 고아 프로세스 잔존 + `prewarm-lock` 점유로 다음 기동 프리웜이 "prewarm skipped — build busy" 실패.
@@ -1273,8 +1424,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **P5 15초 단발 타이머의 맹점**: `QTimer.singleShot(15000, …)`는 대규모 수급(ffmpeg·node·pip 다운로드)이 진행 중인지 멈춘 것인지 구분하지 못했다 — 정상 진행 중에도 폴백이 발화해 문구가 오표기됐다.
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `main_window.py` | `report_deps(True, …)` — deps 게이트를 "검사 단계 완료"로 의미 정정(P1). `get_current_app_state()`에서 `is_busy()` 제거 — 입력 잠금은 `_startup_completed`만 판정(P3b), POT 대기 분기 부활 |
 | `update_worker.py` | 크래시 종료 시그널을 모드별로 분기(`upgrade` → `upgrade_done(False, "worker crash")`, check → `check_done([])`) + 중복 `import traceback` 제거(P2) |
 | `startup_coordinator.py` | `force_unlock()`에서 `_pot.cancel()` 제거 — 폴백은 READY 발산만 담당, 프리웜은 백그라운드 존속(P3) |
@@ -1282,6 +1434,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `main_window.py`·`update_worker.py` | [P5] 15초 폴백을 인스턴스 타이머(`_fallback_timer`)로 승격 + `defer_fallback_timer()` 동적 워치독. `UpdateWorker.work_tick`(문자열 없는 하트비트) → pip·ffmpeg·node 수급 진행 중 카운트다운 되감기, POT `prewarm`/`starting`은 `_on_pot_activity` 경유 연장 |
 
 #### 검증
+
 - 신규 회귀 테스트 18건: `test_coordinator.py` 3건(deps 게이트 의미 1·폴백 프리웜 보존 2) · `test_startup_gate_regressions.py` 11건(신규) · `test_pot_server_timeout.py` 4건(신규)
 - stale 테스트 정정: `test_download_pipeline.py::test_truncate_for_full_log` — HEAD `e156623` worktree 실측으로 **기존 실패**를 분리 확인한 뒤, 소스 정본(`configuration:` 블록 제거)에 맞춰 기대값을 재작성
 - 전체 pytest **167 passed 0 failed**
@@ -1291,21 +1444,23 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 ### 2026-09-15 - v3.5.1 : UI/다이얼로그 전면 규격 교정 및 모던 TUI 개편
 
-  - `ExitConfirmDialog`: 폭 축소(360×130 → 280×125) 및 경고 텍스트 중앙 정렬(`AlignCenter`) 적용으로 비례 안정화.
-  - `SettingsDialog`: 구형 프레임(`QGroupBox`) 전면 철거, 1px TUI 라인(`_tui_sep`)과 아스키 섹션 헤더(`// SECTION`) 기반 하이퍼미니멀 스타일로 재구축.
-  - `SettingsDialog`: 윈도우 크기 최적화(660×680 fixed) 및 2열 체크박스 그리드 여백 확보로 텍스트 잘림 현상 방지.
-  - `SettingsDialog`: 하단 풋터 액션 바(`[ Close: Esc ]`)를 스크롤 영역 외부로 격리 분리하여 하단 패딩 및 조형미 확보.
-  - `SettingsDialog`: `save_cfg` 및 `update_ui_state` 자체 위임 메서드를 추가하여 부모 창 의존성 완화(독립 실행 및 테스트 안전성 확보).
-  - 코드 클린업: `dialogs.py` 내 미사용 레거시 임포트(`QGroupBox`, `QThread`, `Signal`, `updater`) 영구 제거.
+- `ExitConfirmDialog`: 폭 축소(360×130 → 280×125) 및 경고 텍스트 중앙 정렬(`AlignCenter`) 적용으로 비례 안정화.
+- `SettingsDialog`: 구형 프레임(`QGroupBox`) 전면 철거, 1px TUI 라인(`_tui_sep`)과 아스키 섹션 헤더(`// SECTION`) 기반 하이퍼미니멀 스타일로 재구축.
+- `SettingsDialog`: 윈도우 크기 최적화(660×680 fixed) 및 2열 체크박스 그리드 여백 확보로 텍스트 잘림 현상 방지.
+- `SettingsDialog`: 하단 풋터 액션 바(`[ Close: Esc ]`)를 스크롤 영역 외부로 격리 분리하여 하단 패딩 및 조형미 확보.
+- `SettingsDialog`: `save_cfg` 및 `update_ui_state` 자체 위임 메서드를 추가하여 부모 창 의존성 완화(독립 실행 및 테스트 안전성 확보).
+- 코드 클린업: `dialogs.py` 내 미사용 레거시 임포트(`QGroupBox`, `QThread`, `Signal`, `updater`) 영구 제거.
 
 ### 2026-09-15 — v3.5.0 : 레이아웃 리팩터링·pip 오버레이·크래시 수리·표준 준수·검증 강화 (minor 업)
 
 #### 레이아웃 리팩터링 (B2 아키텍처)
+
 - **chzzktube 단일 패키지 + 계층 분리**: 루트 39개 평탄 모듈 → `chzzktube/{ui,control,workers,pipeline,core,infra}` 6계층 구조로 재편
 - **main.py 씬 런처**: 루트 `main.py`(씬 런처, ~30줄) → `chzzktube.ui.main_window.main()` 호출. `python main.py` / PyInstaller `Analysis(['main.py'])` 계약 유지
 - **자원 이동**: `icon.ico`·`CascadiaMono*.ttf` → `assets/`, 문서 → `docs/`, 미러 → `mirrors/`, `src/` 잔재 제거
 
 #### pip 업데이트 모델 전면 개편 (v3.4.1 핵심)
+
 - **프로젝트 로컬 오버레이 `.pylib/`**: 인앱 업데이터가 `venv/site-packages`(uv 소유)를 절대 수정하지 않고 `<repo>/.pylib/`에 whl 해제
 - **부트스트랩**: `chzzktube.infra.pylib_bootstrap.bootstrap()`이 `sys.path` 선두에 `.pylib/` 삽입, `main.py` 최상단 + `main()` 내부에서 `python -m` 직행도 커버
 - **오버레이 우선순위**: `sys.path` 선두 → 오버레이 복사가 venv(락핀)보다 항상 우선. `importlib.metadata` 판독도 오버레이가 이김
@@ -1313,6 +1468,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **가시성**: 기동 시 `DEPS │ OK │ PYLIB │ overlay: <path> [dist-info…]` 1줄로 어느 복사본이 이겼는지 표기
 
 #### 크래시·버그 수리
+
 - **_POTWorker SIGABRT**: `finished_signal` 큐잉이 `run()` 반환 전 도착 → `_on_worker_finished`가 즉시 `self._worker=None`으로 참조 해제 → 워커 스레드가 자기 파괴(SIGABRT). **수리**: `_retire/_retiring` 수명 보증 도입 — `finished`(run() 완전 반환 후 발화)까지 참조 보관 후 `deleteLater` 정리. 3개 경로(일반·pending-gate 조기 반환·cancel) 모두 적용
 - **Sans Serif 폰트 별칭 탐색 제거**: `QApplication` 폰트 미지정 시 Qt 제네릭 `Sans Serif` 별칭 탐색(~100ms). `app.setFont(QFont("Cascadia Mono", 11))`로 고정
 - **streamlink 무한 업데이트 루프**: `_frozen_upgrade_streamlink`가 whl을 `site-packages/streamlink/`(코드 안)에 풀어 `importlib.metadata`가 구 `dist-info` 읽음 → 매 기동 stale 판정. whl을 site-packages 루트에 풀고 구 dist-info 정리·캐시 무효화로 해결
@@ -1321,11 +1477,13 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **stage 대문자 통일**: `pot_manager.py` stage 태그 `"pot"`→`"POT"`, `"pot-DEBUG"`→`"POT-DEBUG"` (4컬럼 표준 준수)
 
 #### 표준·테스트 강화
+
 - **빈 scope 제거 + stage 대문자**: LogEvent 4필드(STAGE/STATUS/SCOPE/MSG) 표준 완전 준수
 - **회귀 테스트 추가**: `test_pylib_overlay.py`(경로 계약·bootstrap·dist-info 정리·손상 whl) · `test_pot_manager.py`(토큰 정합 2건) · `test_coordinator.py`(raw 버스 배선 2건)
 - **`pot_status_changed` 시그널 배선**: Coordinator가 토글 메시지를 raw 버스에 태워 TUI/F12/history 기록
 
 #### 검증
+
 - 전체 pytest **149 passed** (신규 12건) · smoke PASS · sync_mirrors 42 모듈 `changed 0/missing 0` · cocoa 실기동 EXIT_CODE=0 · 오버레이 우선순위 실증(overlay 99.0.0 > venv 8.6.0)
 
 ---
@@ -1369,7 +1527,6 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **기타 수리**: pot_provider `_spawn_existing` 이중 호출 원자화(서버 2회 기동 방지), main `_emit_format_logs` 복원(분석 성공 V-FMT/A-FMT 코덱 로그), startup_coordinator 죽은 `_stage_complete` 제거, raw_log 죽은 `MAX_LINE_CHARS` 제거
 - **검증**: py_compile 전체 + pytest **111 passed** (test_live_recorder 신규 5건, overflow 타이밍 레이스 제거) + 브리지 스레드 경계 프로브(슬롯 전부 MainThread 실증)
 
-
 ### 2026-09-12 — v3.3.0 : 로그 버스 단일화 — raw 단일 경로·플래그 라우팅·레거시 제거
 
 - **버스 단일화**: `raw_log.raw(tag, msg, to_tui)` 단일 진입 확정 — `log_bus.py` 삭제, `log_history.log` 직접 호출 10곳 버스 reroute(`to_tui=False`), 워커 로그 시그널 0건 실측
@@ -1377,7 +1534,6 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **근원 라벨링**: 분석 성공 등 발행점에서 LogEvent 동봉 — `_render_concise`가 컬럼화, `append_concise_log`는 bus shim(호출부 20곳 무수정), `append_full_log` 제거
 - **기동 게이트 문서화**: DEPS→upgrade→prewarm→READY 체인, POT prewarm/gate `_pending_gate` 승격, `can_emit_ready()` 멱등식 — HANDOVER §5 불변식 11~15 편입, §3 아키텍처 40개 모듈 실측 최신화
 - **검증**: py_compile 전체 + pytest 86 passed (신규 `TestFlowLinesNoWrapFlag` 6건 + v3.3.0 계약 불일치 7건 수리)
-
 
 ### 2026-09-10 — v3.2.0 : F12 중복 제거·raw 로그 버스·POT stale 감지 + 프리웜 자동 리프레시
 
@@ -1421,14 +1577,16 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 > v3.12.0(2026-09-25) — GUI 아키텍처 대규모 리팩토링 및 5축 품질 게이트 90+ 달성: MainWindow SRP 분해(HeaderBarWidget, ActionBarWidget 분리) · AppState Enum 단일화 · 콘솔 O(1) 인플레이스 블록 치환(Targeted Mutation) 및 20Hz 쓰로틀링 · Dialog HiDPI 반응형 전환 및 SettingsDialog 5대 섹션 빌더 분할 · 실시간 URL 사전 검증 Soft Warning 피드백 · theme.py 시맨틱 디자인 토큰화 · 엄격한 전수 Type Hints 완비 (361 tests 100% pass).
 
 #### 문제 (전수조사·사용자 검증 실측)
+
 - **P0 3건**: finalizer/downloader `_dl_platform` import 누락(배치 마감·SKIP에서 NameError → `finished_all` 미발화 → UI 락업), target_downloader `_chzzk_filename` 정의 부재(치지직 다운로드 전멸). 126건 테스트가 놓친 이유는 finalizer/downloader/치지직 경로 테스트 0건(커버리지 갭)
 - **A3**: 프리웜 `rebuild=have_build` — 빌드 존재 시 매 기동 npm ci+tsc 강제("디스크 스테이징만" 위반)
 - **A4**: 라이브 proc는 DownloadContext에 부착되는데 worker/`kill_live_process`가 이를 보지 못함
 - **C1**: `_note/_dbg` 발행 시 `[:120]` 절단 — LOGGING_POLICY §3/§4 위반
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `finalizer.py`/`downloader.py` | `from dl_platform import _dl_platform` 복원(P0-1/3) |
 | `target_downloader.py` | `_chzzk_filename(ch_info, fmt, cfg)` 신설 — 치지직 메타를 filename prefix/suffix 계약으로 치환, .mp4 고정(P0-2) |
 | `pot_manager.py` | prewarm rebuild을 스테일 감지 기반으로 교정(A3)·`_note/_dbg` 절단 제거(C1)·`POTProviderWorker` 별칭 제거(B3) |
@@ -1444,6 +1602,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `smoke_test.py`/`controller.py`/`README.md`/`.github/workflows/ci.yml` | smoke `ctrl.state` 갱신(E2)·MVC docstring 정리·README CI 문구 교체(D3)·CI paths-ignore 오탈자 수리(D4) |
 
 #### 검증
+
 - 전체 pytest 137 passed / smoke_test PASS / `sync_mirrors.py --check` 0건 / py_compile OK
 
 ---
@@ -1451,7 +1610,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-18 — v3.7.0 : download pipeline contract overhaul (minor)
 
 #### 배경 (v3.6.4 → v3.7.0)
+
 다운로드 파이프라인의 핵심 계약들이 분산·불일치 상태로 누적되어 있었다:
+
 - `_flatten`/`expand_targets` 반환 타입이 `List[str]` / `List[dict]` / `List[ClassifiedTarget]`로 섞임
 - `_download_vod` 클라이언트 폴백이 `tv→web_safari→web`(저화질 우선)으로 동작 → 360p 고착
 - PO 토큰 `web_embedded`와 실제 `player_client`(`web`/`tv` 등) 불일치 → 0% stall
@@ -1463,7 +1624,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 #### 모듈 변경
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `pipeline/classifier.py` | **신규** — `ContentKind(VOD/CLIP/LIVE_YOUTUBE/LIVE_CHZZK/PLAYLIST/UNKNOWN)`, `StreamCapability(has_video\|audio: bool\|None + could_have_* 방어 메서드)`, `CookiePolicyContext`, `ClassifiedTarget`, `ItemClassifier` 순수 분류 엔진 |
 | `pipeline/target_downloader.py` | `_make_ytdl_opts(forced_client=)`, `_download_vod` 품질 우선 체인 `web→web_safari→ios→tv`, terminal fail-fast, PO 토큰 1:1 바인딩(web/web_safari만, ios/tv 미주입), `_classify_item(dict/str/ClassifiedTarget)` 정규화, `_flatten`·`_normalize_single_item`·`expand_targets` 모두 `List[ClassifiedTarget]` 반환, `download_target` 반환값 `True/"skip"/False` 명시 |
 | `pipeline/finalizer.py` | `skip_targets` 파라미터 추가, `DONE/WARN/FAIL/ABORT` 상태 세분화, `batch finished (success: N, fail: M, skip: K)` 포맷 |
@@ -1473,14 +1634,16 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_window_initialization.py` | 서브프로세스 `PYTHONPATH=.pylib` 주입 |
 
 #### 설계 원칙
+
 1. **단일 계약(SSOT)**: 파이프라인 전체가 `ClassifiedTarget` 하나만 공유 — `has_video/has_audio=None`(미정) 상태를 거짓말 없이 보존, 하류에서 `could_have_video()` 등으로 안전 질의
 2. **품질 우선 폴백**: `auto` 모드일 때 `web(최고화질) → web_safari → ios → tv(최후 안전망)` 순으로만 회전, 명시적 client 설정은 단일 시도
 3. **PO 토큰 정합성**: `player_client`와 `po_token=<client>.gvs+TOKEN`을 매 시도에서 동일하게 바인딩, `auto`면 `web_embedded`로 토큰 요청
 4. **에러 분류**: terminal failure(`private`/`unavailable`/`terminated`/`copyright`/`members-only`) 즉시 중단, 봇 차단/챌린지/403만 다음 client로
-3. **Skip 집계**: 이미지 전용(`image-only`), 인증 필요하지만 쿠키 없음(`age/member gated`), 사용자 skip을 `skip_targets`에 수집 → 최종 요약에 `skip: K` 표시
-4. **쿠키 정책 SSOT**: `_apply_cookie_opts`(실제 주입)와 `_has_configured_cookies`(사전 판정)가 **동일한 조건 분기** 공유 — `cookie_file` 모드에서 파일 없으면 양쪽 다 False
+5. **Skip 집계**: 이미지 전용(`image-only`), 인증 필요하지만 쿠키 없음(`age/member gated`), 사용자 skip을 `skip_targets`에 수집 → 최종 요약에 `skip: K` 표시
+6. **쿠키 정책 SSOT**: `_apply_cookie_opts`(실제 주입)와 `_has_configured_cookies`(사전 판정)가 **동일한 조건 분기** 공유 — `cookie_file` 모드에서 파일 없으면 양쪽 다 False
 
 #### 검증
+
 - 전체 pytest **239 passed**
 - `python -m compileall -q chzzktube` 통과
 - `git diff --check` clean
@@ -1488,22 +1651,25 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 
 ---
 
-### 2026-09-18 — v3.6.4 : analysis dead-end fix: EJS JS 런타임(앱 포터블 Node 주입)·쿠키 호환 회전(tv/web_safari, ios 배제)·analysis error 60자 절약·TuiNoticeDialog + 쿠키 흐름 영어 문자열.
+### 2026-09-18 — v3.6.4 : analysis dead-end fix: EJS JS 런타임(앱 포터블 Node 주입)·쿠키 호환 회전(tv/web_safari, ios 배제)·analysis error 60자 절약·TuiNoticeDialog + 쿠키 흐름 영어 문자열
 
 ### 2026-09-13 — v3.4.0 패치 : 분석 상태 머신 회귀 수리 — ENTER 잠금·URL 클리어 크래시
 
 #### 문제 (파이프라인 전수조사 실측)
+
 - **ENTER 잠금**: `controller.spawn_analyzer`가 `state["analyzing"]=True`를 세팅한 뒤 성공/실패 어디에서도 `False`로 되돌리지 않았다(`_abandon_analyzer` 유기 경로에만 존재). `a18639b`(State-Button Matrix)부터 `get_current_app_state`가 `ANALYZING`을 하드 차단하고 `toggle_download`가 `state != "IDLE"`에서 조기 반환 → 분석 완료 직후 입력·ENTER 영구 잠금. `_is_stale_analyze_signal` docstring("분석 상태가 아니면(유기·완료) 모든 큐잉된 시그널 폐기")과도 모순된 누락
 - **URL 클리어 크래시**: `on_url_changed`의 클리어 분기가 MVC 이관(94f1ee4)에서 사라진 `_abandon_analyze_worker()`를 호출 — AttributeError로 뒤의 `clear_status_line`/`_discard_analysis_result` 로직 미실행
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `main.py` | `on_analyze_success`/`on_analyze_error`에 `ctrl.state["analyzing"]=False`(stale 검사 통과 직후) / `on_url_changed` 클리어 → `ctrl._abandon_analyzer()` |
 | `tests/test_analyze_state.py` | 신규 회귀 테스트 5건 (ENTER 재개·IDLE 복귀·PICKING 비가림·유령 시그널 폐기·URL 클리어) |
 | `mirrors/` | main.py 변경 반영 재생성 |
 
 #### 검증
+
 - 전체 pytest 126 passed (신규 5건 포함)
 - `python sync_mirrors.py --check` — 변경 0건
 - `py_compile` OK · 재현 스크립트로 수정 전 ANALYZING 고정 → 수정 후 IDLE + 다운로드 시작 확인
@@ -1511,14 +1677,16 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-13 — v3.4.0 4컬럼 로그 규격 — SPEC/PLATFORM 폐지·SCOPE 통합·메타데이터 태그화
 
 #### 변경
+
 - **TUI 계약**: 메인 로그를 `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG`로 단일화. `PLATFORM`과 `SPEC` 컬럼을 폐지하고 발생지/대상은 `SCOPE`, 해상도·코덱·버전은 MSG 앞 태그로 보존
 - **렌더링**: STAGE/STATUS/SCOPE 5자 고정, 진행률은 `PCT → SPEED → GAUGE → MSG`, 빈 MSG에는 말단 구분자를 붙이지 않음
 - **구조화 로그**: `LogEvent.scope`를 정식 필드로 고정. `platform`은 하위 호환 별칭, `spec` 전달값은 렌더러에서 MSG 태그로 흡수
 - **문서화**: HANDOVER·LOGGING_POLICY·README의 v3.4.0 규격을 현행 소스와 맞추고, §1.1 버전 관리 절차와 §1.2 경로 계약을 추가하며 Python 미러를 재생성
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `log_event.py` | `scope` 정식화·`platform` 호환 별칭·`spec` MSG 태그 계약 |
 | `log_console.py` | 4컬럼 고정 폭·진행률 지터 방지·빈 MSG 구분자 제거 |
 | `main.py`/`downloader.py`/`media.py` | 5컬럼 포맷·중복 SPEC/SPEED 제거·4컬럼 렌더러 호출 |
@@ -1528,6 +1696,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `mirrors/` | 변경 Python 소스와 전체 코드 합본 재생성 |
 
 #### 검증
+
 - 전체 Python `compileall` 통과
 - `python sync_mirrors.py --check` — 모든 지정 미러 최신 상태
 - 관련 로그/파이프라인 회귀 테스트 및 전체 pytest 스위트 통과
@@ -1536,6 +1705,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-12 — v3.3.1 계층 모숭 정리 — L0 순수화·좀비 제거·Qt 스레드 경계 분리
 
 #### 문제 (5계층 전수조사 실측)
+
 - **L0 계층 사칭**: po_client가 "stdlib only L0" 주장과 달리 `server_ping`에서 pot_server lazy import(락 파일 PID 염탐) — pot_server는 최상단에서 po_client 역참조하는 상호 순환. 게다가 `import os` 누락으로 PID 검증이 `except Exception: pass`에 삼켜져 NameError로 무력화
 - **L1 이중 계약**: `WorkerContext(worker_context.py)` — DownloadContext와 동일 목적, 런타임 사용 0건 죽은 코드
 - **L2 시한폭탄**: live_recorder에 `prepare_live_paths` 부재(`_lr.prepare_live_paths` AttributeError), `worker.handle_stream_finish`/`worker.log_success_info` 인스턴스 메서드 착각 호출 — 라이브 진입·종료 즉시 크래시
@@ -1544,6 +1714,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **기동 게이트**: `pot_finished` msg에 사람용 상세("prewarm staged")를 담아 `report_pot` 정확 일치와 불일치 → **런타임에서 READY가 절대 열리지 않음**. 기존 서버 응답 시 `_pending_download` 영구 큐잉
 
 #### 해결
+
 - **L0**: po_client — 역참조 완전 철거, 순수 HTTP /ping만 판정(TCP 성공+200=이벤트 루프 생존 증거). 좀비 락 회수는 pot_server 기동 시 본연 책임
 - **L1**: worker_context.py 삭제 + sync_mirrors 대상 제거
 - **L2**: `prepare_live_paths` 모듈 함수 구현, `handle_stream_finish(worker,…)`/`log_success_info(worker,…)` 모듈 함수 계약 교정, `_lr` 자기 참조 별칭 제거, target_downloader `ctx.log_success_info` → `_pe.log_success_info(ctx, real)`
@@ -1552,8 +1723,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - **게이트**: `pot_finished` msg를 상태 토큰("staged"/"ready"/"failed")으로, `StartupState.pot_ready` 플래그, `use_existing()` 신설, `_on_pot_finished`의 `is_ready()` 재확인 후 `_pending_download` 회수
 
 #### 모듈 변경
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `po_client.py` | server_ping 순수 HTTP화(91행) — 역참조 0·import os 제거·상수 보존 |
 | `live_recorder.py` | prepare_live_paths 신설 + 모듈 함수 계약 3곳 수리 + `_lr` 별칭 제거 (229행) |
 | `target_downloader.py` | `ctx.log_success_info` → `_pe.log_success_info(ctx, real)` 1곳 |
@@ -1568,6 +1740,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/` | test_live_recorder 신규 5건, overflow 타이밍 레이스 제거, 좀비 테스트 정리 |
 
 #### 검증
+
 - py_compile 전체 + **pytest 111 passed** (전체 스위트) + `git diff --check` 클린
 - 브리지 스레드 경계 프로브: 워커 emit → pre processEvents 0 / post 2 / 슬롯 전부 MainThread
 - facade 재수출 무결성 실측(node_exe/pot_readiness/_spawn_existing/ensure_node_server 등), `POTProviderWorker` 부재 확인
@@ -1575,7 +1748,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-12 — v3.3.0 로그 버스 단일화 — raw 단일 경로·플래그 라우팅·레거시 제거
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `config.py` | `_APP_VERSION` v3.2.1 → v3.3.0 (minor 점프 — 아키텍처 재편. semver-lite `y` 릴리즈) |
 | `raw_log.py` | `raw(tag, msg, is_status, is_error, to_tui)` 단일 진입 확정 — 문자열→LogEvent 정규화(`rendered=True`), history 내부 1회 적재(`level=ERROR↔INFO`) |
 | `main.py` | 버스 구독 2점(`subscribe_concise/full`) · `_render_concise` 컬럼화+`no_wrap=True` · `append_concise_log`=bus shim(호출부 20곳 무수정) · `append_full_log` 제거 · 분석 성공 `format_log_line` 직접 호출→`raw("anal", LogEvent)` · 직접 `log_history.log` 3곳 bus reroute |
@@ -1590,6 +1763,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `tests/test_coordinator.py` | 죽은 `append_full_log` Mock 제거 |
 
 #### 검증
+
 - ✅ py_compile 전체 OK
 - ✅ pytest 86 passed (전체) — v3.3.0 계약 불일치 테스트 7건 수리 포함:
   `TestEmitDl`/`TestEmitErr`/`test_context_passed_to_pipeline`은 `emit_dl`/`emit_err`가 `str`이 아닌 `LogEvent`를 반환하므로 `_rendered()`(`format_log_line_for_event`) 경유로 전환,
@@ -1600,7 +1774,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-09 — pot_provider SRP 3-웨이 분리 + dataclass 컨텍스트 추출 + 통합 테스트 + CI
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `po_client.py` | **신규 L0 leaf** — PO Token HTTP 클라이언트 (`fetch_po_token`/`extract_video_id`/`probe_server`) |
 | `node_provider.py` | **신규 L0 leaf** — Node.js 런타임 수급 (`ensure_node_runtime`/`node_exe`/`npm_exe`) |
 | `pot_server.py` | **신규** — bgutil 서버 빌드/기동 (`ensure_node_server`/`built_server_js`/`_spawn_node_server`) |
@@ -1619,6 +1793,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `.github/workflows/ci.yml` | **신규 CI** — push/PR 시 pytest 자동 실행 |
 
 #### 검증
+
 - ✅ py_compile 34개 모듈 OK
 - ✅ pytest 68 passed (56 기존 + 12 신규)
 - ✅ 런타임 READY 1건 유지 (3회 연속)
@@ -1629,10 +1804,10 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | 모듈 | 변경 |
 |------|------|
 | `dialogs.py` | UpdateWorker 시그널 계약 정리 — line=(msg,is_status,is_error), **full=(raw,is_status)**. _do_check F12 재편: deps[] 요약 제거, 실제 CLI 원문($ yt-dlp --version → 2026.08.19)만 적재. _provision_cb TUI 미러 제거 → 마지막 메시지부 raw(is_status 전달). **VerboseLogWindow.append is_status — F12 갱신형(마지막 줄 덮어쓰기)**. channel/check_updates 파라미터 신설 |
-| `main.py` | full 수신 append_full_log/is_status → _mirror_full_log(진행률은 버퍼 미적재, F12 열려있으면 마지막 줄 갱신). UpdateWorker 생성에 channel=cfg[update_channel], check_updates=cfg[auto_update_check] 전달. **_on_auto_upgrade_done에서 _startup_completed=True** — 기존엔 POT 종료시에만 세팅돼 자동갱신 후 15초 폴백까지 입력 잠금 |
+| `main.py` | full 수신 append_full_log/is_status →_mirror_full_log(진행률은 버퍼 미적재, F12 열려있으면 마지막 줄 갱신). UpdateWorker 생성에 channel=cfg[update_channel], check_updates=cfg[auto_update_check] 전달. **_on_auto_upgrade_done에서 _startup_completed=True** — 기존엔 POT 종료시에만 세팅돼 자동갱신 후 15초 폴백까지 입력 잠금 |
 
-| `updater.py` | **check_deps nightly 인지** — yt-dlp-nightly 는 dist 명이 달라 im.version(yt-dlp) 실패 → nightly 설치물 폴백 표기(2026.9.x (nightly)). outdated_packages(channel) **다운그레이드 감지** — stable 채널+nightly 잔존 → 강제 stale, stale 튜플 pypi_name 고정으로 upgrade_packages None 언팩 방지. cli_raw/_cli_base/_cli_env/npm_exe 신설 — 셸에서 친 것과 동일한 CLI 원문 캡처. _ffmpeg_version Windows creationflags |
-| `pot_provider.py` | _note 의 tui_to_raw F12 미러 2곳 제거 — F12 는 pot 실제 CLI 원문(tsc/npm)만. npm_exe 신설(node 런타임 옆 npm 스크립트) |
+| `updater.py` | **check_deps nightly 인지** — yt-dlp-nightly 는 dist 명이 달라 im.version(yt-dlp) 실패 → nightly 설치물 폴백 표기(2026.9.x (nightly)). outdated_packages(channel) **다운그레이드 감지** — stable 채널+nightly 잔존 → 강제 stale, stale 튜플 pypi_name 고정으로 upgrade_packages None 언팩 방지. cli_raw/_cli_base/_cli_env/npm_exe 신설 — 셸에서 친 것과 동일한 CLI 원문 캡처._ffmpeg_version Windows creationflags |
+| `pot_provider.py` |_note 의 tui_to_raw F12 미러 2곳 제거 — F12 는 pot 실제 CLI 원문(tsc/npm)만. npm_exe 신설(node 런타임 옆 npm 스크립트) |
 | `log_console.py` | tui_to_raw 제거(미사용 정리). append 진행률 갱신형 계약 주석 명시(한 행=한 정보) |
 | `progress_emitter.py` / `live_recorder.py` | DL/LIVE 틱 is_status=True — 매 틱 새 줄 위반 수리(§6 In-Place) |
 | `components.py` | **bundled_npm_ok 크로스플랫폼** — macOS/Linux tarball(bin/../lib/node_modules/npm) 검사 추가. Windows 전용 경로만 봐서 정상 npm을 broken 오판 → **매 시작 재다운로드 루프**였던 근본 원인 수리 |
@@ -1640,13 +1815,10 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `HANDOVER.md` | §8.4 빌드 시 해야 할 일(OS별 체크리스트) 신설, §8.2 버전 확인 2분기 구조 반영 |
 | 검증 | py_compile 6모듈 · smoke PASS · UpdateWorker 시뮬(stale 없음→간결 침묵) · F12 갱신형 실측(40%→80% 한 줄) · outdated_packages 4시나리오(nightly 설치 판정/stable 다운그레이드/nightly 업그레이드/최신 무표기) · mirrors sync |
 
-
-
-
 ### 2026-09-07 — DEPS 자동 수급 완전 통합 + 비표준 status 일괄 제거
 
 | 항목 | 변경 |
-|------|------|
+| ------ | ------ |
 | `§5 0번` | **표준 status 규칙 신설**: `OK / READY / RUN / DONE / ABORT / FAIL / END / SKIP / WARN` 허용, `MISSING` / `?` 금지. msg falsy 시 세로줄 누락 경고. DEPS 실패 → `FAIL` + msg 명시. |
 | `§8.2` | **Dev/Frozen 완전 통합**: frozen 분기 제거. `UpdateWorker`가 모든 deps(PyPI + ffmpeg + node) 처리. Dev = Frozen 디버깅 가능. |
 | `updater.py` | `check_deps()`: `"MISSING"` → `FAIL`, `"?"` → `FAIL`, `None` → `"not found"`. docstring에서 비표준 status 표기 제거. `outdated_packages()`: `"?"` → `"unknown"`. |
@@ -1658,7 +1830,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-06 — HANDOVER 최신화 (아키텍처·환경·데이터 구조 실측 반영)
 
 | 항목 | 변경 |
-|------|------|
+| ------ | ------ |
 | §1 개요 | macOS/Windows/Linux 정정, 스택에 Node.js(PO Token) 추가 |
 | §2 실행환경 | bgutil-ytdlp-pot-provider 행 제거(의존성 퇴출 반영), 콘솔 폰트 D2Coding→CascadiaMono 정정(레거시 잔재 명기), pyinstaller build 그룹·log_history·smoke_test 행 추가 |
 | §3 아키텍처 | 모듈 라인 수 실측 갱신(main 1042 · downloader 451 등), 인프라 모듈 표 추가(pot_provider/components/log_history/smoke_test/sync_mirrors) |
@@ -1668,7 +1840,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-06 — URL 분석 스톨 해소(경량 분석) + emit 키워드 TypeError 광역 수리 + 분석 요약 표시
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `client_opts.py` | `_apply_light_analysis_opts()` 신설 — `youtube:skip=[hls,dash]`로 매니페스트 열거 생략. "Downloading m3u8 information" 단계(googlevideo 셔드 스로틀에서 영구 멈춤)를 원천 차단 |
 | `downloader.py` | `AnalyzeWorker._extract_youtube`에 경량 분석 적용 — 분석은 플레이어 응답의 직접 URL 포맷(v/a 개수·메타)만 취하고 무거운 우회(클라이언트 폴백·PO 토큰·매니페스트 재열거)는 다운로드 전용으로 분리 |
 | `target_downloader.py` | `_flatten`/`_is_youtube_live_url`에도 경량 분석 적용 (라이브 감지는 `is_live` 플래그 기반이라 영향 없음). `expand_targets` emit 키워드 인자 TypeError 수리 |
@@ -1680,7 +1852,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-06 — PACKAGES 언패킹 불일치 치명적 버그 수리
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `dialogs.py` | `UpdateWorker._do_check()`의 `for label, pypi_name in updater.PACKAGES` → `for label, pypi_name, _ in updater.PACKAGES` 수리. **원인: `updater.PACKAGES`가 3튜플(label, pypi_name, pypi_nightly)로 변경되었으나 언패킹 코드가 2튜플 그대로였음 → `ValueError: too many values to unpack`으로 앱 시작 시 UpdateWorker 크래시 → "Error calling Python override of QThread::run()"** |
 | `dialogs.md` | 문서 동기화 |
 | 검증 | thread_error.log 미생성 확인, ast.parse 구문 검사 통과 |
@@ -1688,7 +1860,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-06 — DEPS 체크 누락 3건 수리 (ffmpeg/node/potserver) + Dev/포터블 통합
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `updater.py` | `check_deps()` 신설 — yt-dlp/streamlink(PyPI) + ffmpeg/node(`shutil.which`) + pot(`server_ping`)를 단일 리스트로 반환. `upgrade_packages()` Dev/Frozen 통합 — Dev에서도 `pip` 대신 직접 다운로드 경로 사용 (디버깅 일관성, 포터블 빌드와 동일 코드 경로) |
 | `pot_provider.py` | `server_ping()` 신설 — `http://127.0.0.1:4416/ping` HTTP 핑 체크 |
 | `dialogs.py` | `UpdateWorker._do_check()` 단순화 — `updater.check_deps()` 결과만 emit, outdated 검출은 `outdated_packages()` 위임 |
@@ -1698,7 +1870,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-07 — DEPS 로그 표시 지연 수리 (체크 시간 9~15초 → 3~5초)
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `updater.py` | `latest_version()` 타임아웃 2초→1.5초, ThreadPoolExecutor 버퍼 1초→0.5초로 단축. PyPI JSON API는 충분히 빠르므로 1.5초면 충분. DNS hang 방어(레벨)는 유지. |
 | `pot_provider.py` | `server_ping()` 타임아웃 3초→1초로 단축. PO 서버는 로컬(127.0.0.1)이므로 1초면 충분. |
 | 효과 | DEPS 로그 5개 항목 (ytdlp, streamlink, ffmpeg, node, pot) emit 시간 단축: 기존 직렬 합산 9~15초 → 수정 후 3~5초. 사용자가 보고한 "ready 후 10초 지연" 원인. |
@@ -1715,7 +1887,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-06 — DEPS/POT/분석 스톨 3연쇄 수리 + 구 getpot 플러그인 퇴출
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `components.py` | 누락된 `_exe_suffix()` 정의 복구 — ffmpeg 검색 NameError 수리 |
 | `pot_provider.py` | tsc 실행 전 산출물(build/main.js) 부재 + `tsconfig.tsbuildinfo` 잔존 시 캐시 삭제 — incremental emit 스킵(exit 0 무산출) 함정 수리 |
 | `downloader.py` | **yt-dlp 외부 플러그인 전면 차단**(`yt_dlp.plugins.plugin_dirs.value = []`) — 구 getpot bgutil 플러그인 기생 제거. DownloadWorker 예외 emit 키워드 인자 TypeError 수리 |
@@ -1728,7 +1900,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-05 — 퍼사드 + 전략 패턴 리팩토링
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `components.py` | `ensure_ffmpeg()` 퍼사드 + `_exe_suffix()`/`_ensure_ffmpeg_by_platform()` 전략 패턴 |
 | `downloader.py` | Thin Wrapper 15개 삭제 → `run()`에서 직접 모듈 함수 호출. `_reset_loop_state()` 통합 |
 | `target_downloader.py` | 예외 처리 5개 유형 세분화. `_emit_error_log()` 헬퍼 추가 |
@@ -1741,6 +1913,7 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 ### 2026-09-08 — PyQt6/PySide6 정리 + StartupCoordinator + 로깅 표준화
 
 #### 문제
+
 - PyQt6가 함께 설치되어 있어 Qt 심볼 충돌 발생 (`/objc[...]: Symbol not found: __ZN14QObjectPrivateC2E...`)
 - READY 로그가 콘솔에 표시되지 않음 — 근본 원인 3중 버그:
   1. `UpdateWorker.check_done = Signal(list)`를 Coordinator `report_deps(ok, msg)`에 직결 → **시그니처 불일치로 stale→upgrade 기동 체인 사망** → `upgrade` 단계가 영원히 미완료 → READY 게이트 통과 불가
@@ -1749,8 +1922,9 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 - 로깅 포맷 불일치 → 8칼럼 → 5칼럼 통합 필요
 
 #### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | **의존성** | PyQt6/PyQt6-Qt6/PyQt6_sip 제거 → PySide6 단일화 |
 | `startup_coordinator.py` | **신규 생성** — 시작 시퀀스 완료 추적 전용 조정자. `report_deps/report_upgrade/report_pot/report_ready` 게이트 + `_ready_emitted` 1회 발산 + `RLock` 재진입. DEPS 5줄·결론 라인은 기존 경로(`_component_line`/`_on_update_check_done`)가 담당하므로 **이중 출력 금지** (플래그만 세팅), 히스토리는 `append_concise_log` 위임 |
 | `main.py` | `check_done` → `_on_update_check_done` 복원(결론 라인 출력 + upgrade 워커 기동 + `report_deps` 보고). `upgrade_done` → `report_upgrade`. `_force_unlock_input` → `report_ready` 위임. 죽은 코드 `_on_auto_upgrade_done`/`_on_pot_provider_finished` 제거 |
@@ -1760,7 +1934,8 @@ TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함�
 | `HANDOVER.md` | 당시 로그 표준 문서화 (STAGE·STATUS·PLATFORM·SPEC·MSG 5컬럼; v3.4.0에서 4컬럼으로 개정) |
 
 #### 시그널 교통 정리 (최종 계약)
-```
+
+```text
 UpdateWorker.check_done(list) ──> _on_update_check_done  (결론 라인 + upgrade 기동 + report_deps)
 UpdateWorker.upgrade_done(bool,str) ──> Coordinator.report_upgrade (변화 시 결론 1줄)
 POTProviderWorker.finished ──> Coordinator.report_pot (플래그만)
@@ -1769,6 +1944,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ```
 
 #### 검증
+
 - ✅ 단위 시퀀스 3종 (변화없음/변화있음/중복방지) ALL PASS
 - ✅ Smoke test PASS
 - ✅ 런타임 실측: DEPS 5줄 → `deps ok` 결론 → `SYS │ READY │ SYS │ - │ ready` **정확히 1건**
@@ -1777,6 +1953,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-09 — 구조적 트레이드오프 5건 수술 + 모듈 분리
 
 #### 문제
+
 - 계층 역전: `client_opts`(L0)·`updater`(L0)가 `pot_provider`(L1 worker)를 역참조
 - 다운로더 팩토리: `downloader.py`가 3개 클래스(YtLoggerBridge/AnalyzeWorker/DownloadWorker)를 500줄에 담음
 - dialogs.py 응집도 낮음: UpdateWorker(QThread) + 대화상자 3종 동거
@@ -1784,8 +1961,9 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - MSG 규격 위반: target_downloader 오류 사유가 한국어 서술형
 
 #### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `po_client.py` | **신규 생성** — PO Token 서버 HTTP 클라이언트 L0 leaf. `server_ping/probe_server/fetch_po_token/extract_video_id/DEFAULT_HOST/POT` 이동. pot_provider는 재수출(내부호환), `client_opts/updater/target_downloader`는 po_client 직접 참조 |
 | `analyze_worker.py` | **신규 생성** — AnalyzeWorker 분리. controller 배선 변경 |
 | `yt_logger_bridge.py` | **신규 생성** — YtLoggerBridge 공용 어댑터 분리 (Analyze/Download 공유) |
@@ -1796,11 +1974,13 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 | `sync_mirrors.py` | 신규 4모듈 MIRROR_MODULES 추가 (총 34개) |
 
 #### 검증
+
 - ✅ py_compile 전체 OK, smoke PASS, 런타임 READY 1건 유지
 - ✅ 계층 역전 해소: client_opts/updater/target_downloader → po_client(L0) 직접 참조
 - ✅ 다운로더 팩토리 분리: 3-way 독립 모듈
 
 #### 남은 트레이드오프
+
 - **worker grab-bag (D)**: ✅ dataclass 컨텍스트 추출 완료 — `dl_context.py`의 `DownloadContext` dataclass로 파이프라인 계약 명시화. `DownloadWorker.extract()`에서 컨텍스트 생성, 파이프라인 모듈(`target_downloader`, `progress_emitter`, `finalizer`)은 `ctx`만 받음. 타입 힌트로 IDE 지원·정적 검증 가능.
 
 - **pot_provider SRP 분리**: ✅ 3-웨이 분리 완료
@@ -1819,6 +1999,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-09 — 구조적 트레이드오프 5건 수술 + 모듈 분리 + dataclass 컨텍스트 추출
 
 #### 문제
+
 - 계층 역전: `client_opts`(L0)·`updater`(L0)가 `pot_provider`(L1 worker)를 역참조
 - 다운로더 팩토리: `downloader.py`가 3개 클래스(YtLoggerBridge/AnalyzeWorker/DownloadWorker)를 500줄에 담음
 - dialogs.py 응집도 낮음: UpdateWorker(QThread) + 대화상자 3종 동거
@@ -1826,8 +2007,9 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - MSG 규격 위반: target_downloader 오류 사유가 한국어 서술형
 
 #### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `dl_context.py` | **신규 생성** — `DownloadContext` dataclass로 파이프라인 계약 명시화. `DownloadWorker.extract()`에서 컨텍스트 생성, 파이프라인 모듈은 `ctx`만 받음. |
 | `po_client.py` | **신규 생성** — PO Token 서버 HTTP 클라이언트 L0 leaf. `server_ping/probe_server/fetch_po_token/extract_video_id/DEFAULT_HOST/PORT` 이동. pot_provider는 재수출(내부호환), `client_opts/updater/target_downloader`는 po_client 직접 참조 |
 | `analyze_worker.py` | **신규 생성** — AnalyzeWorker 분리. controller 배선 변경 |
@@ -1839,6 +2021,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 | `sync_mirrors.py` | 신규 4모듈 MIRROR_MODULES 추가 (총 34개) |
 
 #### 검증
+
 - ✅ py_compile 34개 모듈 OK, smoke PASS, 런타임 READY 1건 유지
 - ✅ 계층 역전 해소: client_opts/updater/target_downloader → po_client(L0) 직접 참조
 - ✅ 다운로더 팩토리 분리: 3-way 독립 모듈
@@ -1855,7 +2038,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-04 — MVC 4계층 완성 + Node.js 외부 참조
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `controller.py` | `DownloadController` → `MediaController(QObject)`. `spawn_analyzer()` 추가 |
 | `main.py` | AnalyzeWorker 직접 관리 제거 → Controller 시그널 포워딩 |
 | `pot_provider.py` | Node.js 22 번들 → 외부 참조 전환 |
@@ -1864,7 +2047,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-03 — TUI 레이아웃 + 로그 미니멀화 + 유령 로그 수리
 
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `theme.py` | Cascadia Mono 11px 통일, Flat 레이아웃 |
 | `progress_emitter.py` | MSG 영어 1-3단어로 축소 |
 | `main.py` | `_is_stale_analyze_signal()` 신설. 디바운스 500ms→900ms |
@@ -1880,14 +2063,16 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-10 — F12 중복 제거·raw 로그 버스·POT stale 감지 + 자동 리프레시
 
 #### 문제
+
 - F12 raw 로그에 POT readiness 로그 2중 출력 — `check_deps` 내 자체 판정 + 프리웜 별도 `pot_readiness(log_func)` 중복 호출
 - `pot_provider._note/_dbg`가 `self.log_full.emit` 직접 호출 → raw 버스 구독과 이중 적재. "모든 동작은 raw 스택에 쌓여야 한다"는 원칙이 흐트러짐
 - POT DEPS가 liveness(`server_ping`)만 판정 → 미기공 정상(lazy standby)이 `FAIL not running`으로 오해석
 - 프리웜이 stale 빌드를 감지해도 자동 리프레시 없이 방치 → lazy가 "언제든 작동 가능한 준비 상태"를 유지하지 못함
 
 #### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `raw_log.py` | **신규 생성** — raw(tag, msg) 단일 진입 → concise(메인 TUI)/full(F12)/history 3채널 팬아웃. 구독 전 호출도 history 적재(유실 방지). TUI 컬럼 라인은 화면에도, 나머지는 F12/history 전용 |
 | `pot_server.py(🤖 touched)` | `pot_readiness(log_func, check_stale=False, want_refresh=False)` 확장 — `latest_server_ver(timeout=3)` GitHub API로 로컬 `.version` vs 최신 태그 비교, stale 시 `False/stale` 표기. `want_refresh=True`면 "작동 가능한 준비됨"으로 간주 (reason에 `(refresh pending)` 표기) |
 | `pot_provider.py(🤖 touched)` | `POTProviderWorker.__init__(prewarm=False)` 모드 유지하되, prewarm 분기 `acquire/release_prewarm_lock(log_func)` 콜백 + detect stale 시 `rebuild=True`로 `ensure_node_server` 재실행 (자동 리프레시). `_note/_dbg` 직접 `log_full.emit` 제거 → raw 단일 경유 |
@@ -1900,12 +2085,14 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 | `sync_mirrors.py(🤖 touched)` | MIRROR_MODULES에 `raw_log` 추가, 6개 `.md` 갱신 |
 
 #### 검증
+
 - py_compile raw_log/pot_server/pot_provider/main/update_worker/updater/analyze_worker/tests: OK
 - pytest 전체: 80 passed (pipeline 24건 포함)
 - smoke_test: PASS (MainWindow + SettingsDialog)
 - 런타임: `raw_log` 구독 정상, log_full 직접호출 없어져 F12 중복 해소, F12 `configuration:` 줄 160자+털 절단
 
 #### 남은 과제
+
 - stale 감지 시 네트워크 3초 — preflight timeout 예산. 실패 시 판정 유지(stale 미확인≠FAIL)는 유지
 - 프리웜 자동 리프레시는 "잠긴 사이 사전 제거 기능"에 대해 게이트/다운로드 시점 실패 처리와 별개 — 프리웜은 최신 빌드 확보 우선 (📖 HANDOVER §1.3)
 
@@ -1914,6 +2101,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ### 2026-09-11 — F12 크래시 근절·raw 로그 버스 시그널 브리지·pot 서버 스폰 최적화·버튼 동작 검토
 
 #### 문제
+
 - F12 로그창 열자마자 렉/크래시 — `raw_log.raw()`가 **Qt 시그널이 아닌 직접 함수 호출**로 워커 스레드에서 UI 위젯(QTextEdit) 직접 조작 → GUI 스레드와 동시 접근으로 레이스→크래시
 - READY 이후에도 DEPS 로그 계속 출력(prewarm 단계 로그가 메인 콘솔로 유입) — prewarm 로그가 F12 전용(full_only)로 격리되지 않음
 - `pot_provider._note/_dbg`가 `self.line.emit` + `raw_log.raw()` 이중 전송 → 메인에 2회, F12에도 TUI 컬럼 유출
@@ -1923,8 +2111,9 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - `DownloadContext`에 `log_concise` 속성 없음 → 다운로드 실패 (`'DownloadContext' object has no attribute 'log_concise'`)
 
 #### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `raw_log.py` | **시그널 브리지 전면 재작성** — `_RawHub(QObject)`에 `concise/full` 시그널, `subscribe_*`가 `_hub.*.connect(fn)`로 연결. `raw()`는 `log_history.log()` + `Signal.emit`만 수행 → QueuedConnection으로 GUI 스레드 안전 보장. `full_only` 파라미터 추가(TUI→concise 전용, non-TUI→full 전용, `full_only=True`→F12 전용) |
 | `pot_provider.py` | `_note`/`_dbg` **raw 단일 경유**로 통합. prewarm 모드 `full_only=True` + TUI 래핑 벗겨서 F12에 순수 메시지만. ffmpeg ensure prewarm에서 스킵(DEPS 단계에서 이미 확보). `_spawn_existing` 인자 `self.log_full.emit` → `self._dbg`로 통일. prewarm에서 ffmpeg ensure 스킵. `_spawn_existing` 인자 `log_full.emit` → `_dbg`로 교체 |
 | `pot_server.py` | `pot_readiness`에 `check_stale`/`want_refresh` 확장. `latest_server_ver(timeout=3)` 3초 타임아웃으로 GitHub API 호출. stale+want_refresh 시 ready=True로 자동 리프레시 유도 |
@@ -1949,6 +2138,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 | `downloader.py(🤖 touched)` | `_live_proc`, `terminate()/kill_live_process()` 추가 |
 
 #### 검증
+
 - py_compile raw_log/pot_server/pot_provider/main/update_worker/updater/analyze_worker/tests: OK
 - pytest 전체: 80 passed
 - smoke_test: PASS (MainWindow + SettingsDialog)
@@ -1956,6 +2146,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - `dl_context.py` / `downloader.py` / `target_downloader.py` / `main.py` / `pot_provider.py` / `pot_server.py` / `po_client.py` / `live_recorder.py` py_compile OK, pytest 80 passed
 
 #### 남은 과제
+
 - pot 서버 스폰 대기 시간 단축(45초 → 기존 빌드 재사용 시 즉시 바인딩 가능하도록)
 - 분석/다운로드 중 pot 서버 가동 시 버튼(F1~F4/ESC/ENTER) 동작 정의 및 큐 꼬임 방지
 
@@ -1964,11 +2155,13 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ## 2026-09-10 — POT 서버 시동 raw_log 전수 기록 + 좀비 프로세스 식별 가능하게 보강
 
 ### 문제
+
 `[prewarm] skip — server already running` 한 줄만 출력되고 **서버 시동/재사용 관련 모든 정보가 raw_log로 누출되지 않음** → 좀비 프로세스 여부 판별 불가
 
 ### 해결
+
 | 모듈 | 변경 |
-|------|------|
+| ------ | ------ |
 | `main.py` | `_maybe_prewarm_pot`: server_ping True 시 PID 정보(raw_log에 포함) 기록 |
 | `main.py` | `_start_pot_provider`: 시동 시작/완료/실패 전부 raw_log 기록 |
 | `main.py` | `_on_pot_finished`: outcome 메시지 raw_log 기록 |
@@ -1981,7 +2174,8 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 | `main.py` | `closeEvent`에서 POT/라이브 워커의 프로세스 정리 추가 |
 
 ### raw_log 기록 예시 (시동 성공 시)
-```
+
+```text
 [HH:MM:SS] [pot] starting POT server provider...
 [HH:MM:SS] [pot] POT server worker started
 [HH:MM:SS] [pot] gate finished ok=ok outcome=ok
@@ -1990,9 +2184,11 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ```
 
 ### raw_log 기록 예시 (prewarm skip 시 — 정상 재사용)
-```
+
+```text
 [HH:MM:SS] [prewarm] skip — server already running (pid=12345)
 ```
+
 → PID가 실제 프로세스인지 `ps`/터미널로 확인 가능
 
 ---
@@ -2008,6 +2204,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 ## 2026-09-12 — 로그 버스 단일화 v3.3.0 (raw_log 단일 경로·플래그 라우팅·레거시 제거)
 
 ### 이번 작업 변경분 (검증: py_compile 전체 + pytest 32 passed)
+
 - `raw_log.py` — `raw(tag, msg, is_status, is_error, to_tui)` 단일 진입 확정. 문자열은 LogEvent로 정규화(`rendered=True`), history는 raw 내부에서 정확히 1회 적재(`level=ERROR↔INFO`), `_hub.full.emit`(F12 전량) + `to_tui` 시 `_hub.concise.emit`(TUI 선택).
 - `main.py` — 버스 구독 2점(`subscribe_concise(_render_concise)` / `subscribe_full(_mirror_event_full)`). `_render_concise`가 LogEvent→컬럼 문자열 변환 + `no_wrap=True` 동봉 후 `console.append`. `append_concise_log`는 bus shim으로 전환(호출부 20곳 무수정). `append_full_log` 제거(호출부 0). 분석 성공 경로는 `format_log_line` 직접 호출 → `raw("anal", LogEvent(ANAL/OK…), to_tui=True)` 근원 라벨링. `chzzk_api/cookies/media/shutdown`의 직접 `log_history.log` 10곳 → bus reroute(`to_tui=False`, F12+history 전용).
 - `log_console.py` — `append(…, no_wrap)` → `_buffer{…, no_wrap}` → `_insert_clamped` → `_flow_lines(raw, no_wrap)` 플래그 체인. `_flow_lines`에서 콘텐츠 판정(`is_tui_line`) 퇴출, `is_tui_line`은 호환 shim으로 강등(호출부 0).
@@ -2016,6 +2213,7 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - 행위 변화 1건: 미리 포맷된 LogEvent 문자열(pick 메뉴 등)은 wrap 대신 한 줄 유지 + `_render_clamp` `…` 절단. bare 문자열(yt-dlp 원본 등)은 기존대로 wrap.
 
 ### DEPS (POT server 포함) 시그널 계약·호출 구조 (2026-09-12 실측)
+
 - 기동 시퀀스: `Main._start_update_check` → `UpdateWorker(check)` → `check_done(list)` → `Main._on_update_check_done`(결론 1줄 + `report_deps` + upgrade 워커 기동 + `ensure_ready("prewarm")`) → `UpdateWorker(upgrade)` → `upgrade_done(bool,str)` → `Coord.report_upgrade` → READY 게이트.
 - `check_done(list)`는 시그니처가 `(bool,str)`이 아니므로 Coordinator 직결 금지 — Main이 중계한다(교통 정리 불변식).
 - POT 수명주기: `POTManager.ensure_ready(mode)` 단일 스폰 가드. `prewarm`(staging, to_tui=False) 실행 중 `gate` 요청 → `_pending_gate=True`, prewarm 완료 후 gate 자동 재기동. Signal 2종: `pot_status_changed(starting/staging/staged/failed)` + `pot_finished(bool,str)` → Coordinator `_on_pot_finished` → `report_pot` → READY 게이트 입력.
@@ -2023,15 +2221,17 @@ Coordinator: deps+upgrade(+pot if started) 완료 → READY 1회 + separator + �
 - READY 게이트: `StartupState.can_emit_ready() = deps_ok ∧ upgrade_done ∧ pot_status∈{running,standby,staged} ∧ ¬ready_emitted` (멱등 1회). 15초 폴백 `force_unlock → report_ready("ready — input unlocked (fallback timeout)")` — POT 프리웜 취소 금지(폴백은 READY 발산만), 입력 개방은 `_startup_completed`만 판정(v3.5.2).
 
 ### 회귀 방지 불변식 (v3.3.0 — §5에 11~15로 본편입, 아래는 초안)
-- 11. **로그 단일 진입**: 모든 로그는 `raw_log.raw()` 경유. `log_history.log` 직접 호출·`log_bus` 부활·워커 로그 시그널(`line/full/log_concise/log_full`) 신설 금지. history 적재는 raw 내부 1회가 유일.
-- 12. **플래그 라우팅**: TUI 노출은 `to_tui` 비트, 줄바꿈은 `no_wrap` 플래그로만 결정. 렌더 레이어에서 문자열 콘텐츠 판정(정규식·`is_tui_line`·`startswith` 분기) 부활 금지.
 
-- 13. **신호-보고 분리**: `check_done(list)` 등 결과 Signal은 Main이 중계 후 `report_*` 호출. Worker→Coordinator 직결 금지(시그널 교통 정리).
-- 14. **READY 멱등**: READY 발산은 `StartupState.can_emit_ready()` 게이트 경유 1회. 우회 직접 `ready_emitted.emit` 금지.
-- 15. **잔재 정리**: `media/chzzk_api/cookies`의 `import log_history`는 미사용 잔재 — 직접 호출로 회귀 금지, 정리 시 import 행 삭제. `log_console.import re` 미사용 확인 후 제거 후보.
+- 1. **로그 단일 진입**: 모든 로그는 `raw_log.raw()` 경유. `log_history.log` 직접 호출·`log_bus` 부활·워커 로그 시그널(`line/full/log_concise/log_full`) 신설 금지. history 적재는 raw 내부 1회가 유일.
+- 1. **플래그 라우팅**: TUI 노출은 `to_tui` 비트, 줄바꿈은 `no_wrap` 플래그로만 결정. 렌더 레이어에서 문자열 콘텐츠 판정(정규식·`is_tui_line`·`startswith` 분기) 부활 금지.
+
+- 1. **신호-보고 분리**: `check_done(list)` 등 결과 Signal은 Main이 중계 후 `report_*` 호출. Worker→Coordinator 직결 금지(시그널 교통 정리).
+- 1. **READY 멱등**: READY 발산은 `StartupState.can_emit_ready()` 게이트 경유 1회. 우회 직접 `ready_emitted.emit` 금지.
+- 1. **잔재 정리**: `media/chzzk_api/cookies`의 `import log_history`는 미사용 잔재 — 직접 호출로 회귀 금지, 정리 시 import 행 삭제. `log_console.import re` 미사용 확인 후 제거 후보.
 
 ### 프로젝트 전체 아키텍처 트리 (2026-09-25 v3.12.0 실측)
-```
+
+```text
 L4 View (Qt 위젯 보유)
 ├── main_window.py ......... MainWindow — 루트 오케스트레이터 및 하위 컴포넌트 합성
 ├── components/ ............ UI 모듈 컴포넌트 패키지 (신규)
@@ -2090,7 +2290,8 @@ L0 Leaf (진입점·도구·테스트)
 ```
 
 ### 시그널 방향 트리 (로그 시그널 0 — 결과/게이트 시그널만 잔존)
-```
+
+```text
 워커(QThread) — 결과 전달 전용 Signal
 ├── UpdateWorker: check_done(list)→Main._on_update_check_done / upgrade_done(bool,str)→Coord.report_upgrade
 ├── AnalyzeWorker: result_ready(dict)/error_occurred(str)→Controller 중계→Main 슬롯

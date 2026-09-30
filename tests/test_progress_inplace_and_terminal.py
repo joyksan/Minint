@@ -116,30 +116,42 @@ class TestProgressTickUpdatesInPlace:
     화면 계약: "한 행 = 한 정보". 진행 틱이 append되면 스크롤을 삼킨다.
     """
 
-    def test_yt_bridge_tick_carries_component_id(self, monkeypatch):
-        """[결함 A] yt-dlp 로거 진행 틱이 component_id 없이 나간다."""
+    def test_yt_bridge_does_not_emit_progress(self):
+        """[ADR-018] yt-dlp 로거는 진행을 **발행하지 않는다** — 경합 제거.
+
+        [왜 이게 계약인가]
+        yt-dlp은 진행을 두 경로로 낸다:
+            ① progress_hooks(dict)  → `emit_progress_tick` (유일한 SSOT)
+            ② logger(문자열)        → `YtLoggerBridge`
+        둘 다 같은 `component_id`로 진행을 내면 같은 틱이 두 번 도착하고
+        어느 쪽이 완료인지 **문자열 모양**에 의존하게 된다.
+
+        [pct=100이 완료가 아닌 실증]
+            executor.py:510  다운로드 **실패** → pct=100
+            executor.py:520  "extracting..."     → pct=100
+        문자열의 100%만 보고 완료라 단정하면 실패를 성공으로 기록한다.
+        그래서 진행·완료 판정은 전부 ①로 이관했다.
+        """
         from chzzktube.core.yt_logger_bridge import YtLoggerBridge
 
-        seen = []
-        monkeypatch.setattr(raw_log, "raw", lambda tag, ev, **kw: seen.append((ev, kw)))
-        b = YtLoggerBridge()
-        b._last_progress = None
-        b._last_progress_at = 0.0
-        b._emit_progress("[download]  42.0% of 10.00MiB at 1.00MiB/s ETA 00:05")
+        bridge = YtLoggerBridge()
+        for line in (
+            "[download]  42.0% of 10.00MiB at 1.00MiB/s ETA 00:05",
+            "[download] 100% of    10.00MiB in 00:00:10 at 1.00MiB/s",
+            "[download] 100.0% of ~ 10.00MiB ETA 00:01 (frag 9/10)",
+        ):
+            assert bridge._is_progress(line) is False, (
+                f"로거가 진행을 분류했다: {line!r} — 판정이 두 개가 된다"
+            )
 
-        assert seen, "진행 틱이 발행되지 않았다"
-        ev, kw = seen[0]
-        # [여기서 kw를 보는 이유] `raw()`는 component_id kwarg를 받아 LogEvent에
-        # **주입**한다. raw를 대역하면 그 로직이 실행되지 않아 ev.component_id는
-        # None이다. 그래서 "전달했는가"를 kw로 본다 — 발행 계약이 그 지점이다.
-        cid = getattr(ev, "component_id", None) or kw.get("component_id")
-        assert cid, (
-            "component_id가 없다 — log_console의 제자리 갱신 분기"
-            "(component_id and is_progress)를 타지 못해 진행 틱이 append된다"
-        )
-        assert getattr(ev, "is_progress", False) or kw.get("is_progress"), (
-            "is_progress가 없다 — F12 필터가 동작하지 않는다"
-        )
+    def test_bridge_progress_emitter_is_dead(self):
+        """진행 재발행 경로는 죽었다 — 있으면 경합이 되살아난다."""
+        import pytest
+
+        from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+
+        with pytest.raises(NotImplementedError):
+            YtLoggerBridge()._emit_progress("[download] 42%")
 
     def test_progress_hook_tick_carries_component_id(self, monkeypatch):
         """[결함 A] progress_hooks 경로도 같은 결함을 가진다."""

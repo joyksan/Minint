@@ -17,6 +17,9 @@ from chzzktube.infra.ytdlp_inprocess import (
 )
 from chzzktube.core import raw_log
 from chzzktube.core.log_emitter import emit_event
+# [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
+# 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
+from chzzktube.core.raw_log import log_f12_net
 from chzzktube.pipeline.target_downloader.options import (
     _format_selector,
     _make_ytdl_opts,
@@ -146,6 +149,173 @@ def _needs_pot_promotion(ctx, info: dict) -> bool:
     return not has_high
 
 
+def _provision_log_func():
+    """`ProvisioningManager` 이벤트를 버스로 통과시키는 어댑터.
+
+    [왜 래퍼가 필요한가]
+    `ProvisioningManager`는 `LogEvent` **객체**를 준다. 그대로
+    `raw_log.raw()`에 넘겨야 `is_progress`/`component_id`가 보존되어
+    TUI 브리지가 제자리 덮어쓰기를 한다. 문자열로 뭉개면 진행률 바가
+    사라진다 — `update_worker._do_upgrade`가 이미 쓰는 패턴과 같다.
+    """
+    def _emit(evt, **kwargs):
+        raw_log.raw(
+            evt,
+            to_tui=True,
+            is_status=kwargs.get("is_status", getattr(evt, "is_status", False)),
+            is_error=kwargs.get("is_error", getattr(evt, "is_error", False)),
+            component_id=kwargs.get(
+                "component_id", getattr(evt, "component_id", None)
+            ),
+            is_progress=kwargs.get(
+                "is_progress", getattr(evt, "is_progress", False)
+            ),
+        )
+    return _emit
+
+
+def _provision_sync(label: str, component: str | None) -> bool:
+    """`bridge`의 동기 수급 헬퍼를 호출하고 heal 성공 여부를 판정.
+
+    [왜 `bridge`를 쓰는가 — 이미 있는 경로를 재사용한다]
+    이벤트 루프 중첩(`RuntimeError`)과 전역 `provisioning_lock`을
+    처리하는 책임은 `bridge`에 있다. 여기서 `asyncio.run`을 직접 부르면
+    `UpdateWorker`의 수급과 **경합**해 `downloads/<component>`를 서로
+    덮어쓴다(실측 기록이 `manager.ensure_all` 주석에 있다).
+
+    [None을 성공으로 보는 이유]
+    `provision_component_sync`는 "수급 대상 없음( 이미 최신)"일 때
+    `None`을 돌려준다. 결함은 이미 사라졌다는 뜻이므로 heal **성공**이다.
+    0바이트 ffmpeg은 manifest상 설치됨으로 보여 resolve가 스킵할 수
+    있는데, 그래도 결함은 없는 상태이므로 성공으로 친다.
+
+    Returns: heal이 성공적으로 끝났으면 True.
+    """
+    try:
+        if component:
+            from chzzktube.infra.provisioning.bridge import provision_component_sync
+
+            result = provision_component_sync(
+                component=component, log_func=_provision_log_func(), force=True
+            )
+        else:
+            from chzzktube.infra.provisioning.bridge import provision_all_sync
+
+            result = provision_all_sync(
+                log_func=_provision_log_func(), stale_only=True
+            )
+    except Exception as e:  # noqa: BLE001 — heal 실패는 진단만 남기고 계속
+        log_f12_net(
+            f"[heal] {label} provisioning raised: {type(e).__name__}: {e}",
+            is_error=True,
+        )
+        raw_log.raw(
+            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            to_tui=True,
+        )
+        return False
+
+    # 단일 컴포넌트: None = 이미 최신 = 복구됨
+    if result is None:
+        raw_log.raw(
+            emit_event("DL", "OK", "HEAL", f"{label} 이미 정상"),
+            to_tui=True,
+        )
+        return True
+    # 전체 수급: 결과 리스트
+    if isinstance(result, list):
+        ok = [r for r in result if getattr(r, "success", False)]
+        for r in result:
+            log_f12_net(
+                f"[heal] {getattr(r, 'component', '?')}: "
+                f"success={getattr(r, 'success', None)} err={getattr(r, 'error', None)}"
+            )
+        if not ok:
+            log_f12_net("[heal] all provisioning returned no success", is_error=True)
+            raw_log.raw(
+                emit_event("DL", "FAIL", "HEAL", "전체 자가치유 실패", is_error=True),
+                to_tui=True,
+            )
+            return False
+        raw_log.raw(
+            emit_event("DL", "OK", "HEAL", f"전체 자가치유 완료 ({len(ok)}건)"),
+            to_tui=True,
+        )
+        return True
+    # 단일 ProvisionResult
+    if not getattr(result, "success", False):
+        log_f12_net(
+            f"[heal] {label} failed: {getattr(result, 'error', '?')}", is_error=True
+        )
+        raw_log.raw(
+            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            to_tui=True,
+        )
+        return False
+    raw_log.raw(
+        emit_event("DL", "OK", "HEAL", f"{label} 자가치유 완료"),
+        to_tui=True,
+    )
+    return True
+
+
+def _heal_dependency(ex: BaseException) -> bool:
+    """의존성 결함이 **확인**되면 자가치유를 실행한다 (ADR-020).
+
+    [왜 여기서 판단하지 않는가]
+    heal 여부는 예외 **메시지**로 판단할 수 없다. "이 영상에 ffmpeg
+    워터마크가 있다" 같은 사용자 메시지에도 `ffmpeg`이 들어가고,
+    heal이 오탐하면 사용자는 이유 없이 수십 MB를 다시 받는다.
+    그래서 `dep_fault_signal.analyze()`의 **구조 신호**만 믿는다
+    (예외 타입·errno·사슬). 문자열은 읽지 않는다.
+
+    [ heal을 직접 구현하지 않는 이유 — SRP]
+    이벤트 루프 중첩, 전역 `provisioning_lock`, 결과 해석은 이미
+    `bridge.provision_component_sync()`가 한다. 여기서 다시 만들면
+    heal 경로가 두 벌이 되고, 한쪽만 고쳐지는 사고가 실제로 있었다
+    (잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로
+    덮어씀 — `manager.ensure_all` 주석의 실측 기록). 이 함수는
+    **판정 → 위임**만 한다.
+
+    [상황 로깅 — HANDOVER §5-21 단일 경로]
+    `log_func`로 `ProvisioningManager`의 `LogEvent`를 그대로 버스에
+    흘린다. 그래서 heal 중 진행률 바가 TUI에 뜬다 — `emit_component`의
+    `is_progress`/`component_id`를 보존해야 제자리 덮어쓰기가 된다.
+
+    Returns: heal이 성공적으로 끝났으면 True.
+    """
+    try:
+        from chzzktube.infra.dep_fault_signal import analyze
+    except Exception as e:  # noqa: BLE001 — 분석기 부재는 heal 불가로
+        log_f12_net(f"[heal] analyzer unavailable: {type(e).__name__}", is_error=True)
+        return False
+
+    sig = analyze(ex)
+    if not sig.is_dep_fault:
+        # 일반 비즈니스 에러 — heal하지 않는다. 여기가 오탐 방지의 핵심.
+        return False
+
+    log_f12_net(
+        f"[heal] dependency fault confirmed: {sig.component} — {sig.reason} "
+        f"(evidence: {sig.evidence})",
+        is_error=True,
+    )
+    raw_log.raw(
+        emit_event("DL", "WARN", "HEAL", f"{sig.component} 자가치유 시작"),
+        to_tui=True,
+    )
+
+    if not sig.component:
+        # 결함이 컴포넌트를 특정 못 하면 전체를 한 번 돌린다 — heal은
+        # idempotent이므로 남은 결함을 고치는 편이 일부만 고치는 편보다 낫다.
+        return _provision_sync("전체", None)
+
+    # [force=True인 이유] 결함이 **확인된** 상황이므로 무조건 다시 받는다.
+    # 0바이트 ffmpeg은 manifest상 "설치됨"이라 resolve가 스킵할 수
+    # 있는데, 그건 복구가 아니라 결함 방치다.
+    return _provision_sync(sig.component, sig.component)
+
+
 def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
     """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
 
@@ -158,15 +328,36 @@ def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
     forced 분기).
 
     그래서 호출은 1회, 클라 지정 없이 순정에 맡긴다.
+
+    [자가치유 + 1회 재시도 — ADR-020]
+    의존성 결함(0바이트 ffmpeg 등)으로 실패하면 heal을 1회 거친 뒤
+    **딱 한 번만** 다시 시도한다. 두 번 이상 돌지 않는 이유는:
+    heal이 실패한 상태에서 재시도는 같은 실패를 반복할 뿐이고, 그 동안
+    사용자는 다운로드가 진행되는 줄 알고 기다린다. 재시도 1회가 실패하면
+    원래 예외를 그대로 올려 상위(안내/스킵)가 원인을 보여준다.
     """
     opts = _make_ytdl_opts(ctx, {}, url, inject_pot=inject_pot)
 
     try:
         return True, _yt_download(url, opts)
-    except _download_error_class() as ex:
-        return False, ex
     except Exception as ex:  # noqa: BLE001
-        return False, ex
+        # [DownloadError도 이 한 갈래로 온다]
+        # 종전엔 `except _download_error_class()`와 `except Exception` 두
+        # 갈래를 뒀다. 그런데 heal+재시도 로직이 **정확히 복제**되어
+        # 0바이트 ffmpeg 경로가 어느 갈래에 들어가는지 판단할 수 없었다.
+        # `DownloadError`는 `Exception`의 부분집합이므로 한 갈래로 충분하고,
+        # 0바이트 ffmpeg은 yt-dlp이 감싸기 **전에** OSError로 새어 나온다.
+        if not _heal_dependency(ex):
+            return False, ex
+        log_f12_net("[heal] retrying download once after dependency heal")
+        try:
+            return True, _yt_download(url, opts)
+        except Exception as retry_ex:  # noqa: BLE001 — 1회 한계
+            log_f12_net(
+                f"[heal] retry failed: {type(retry_ex).__name__}: {retry_ex}",
+                is_error=True,
+            )
+            return False, retry_ex
 
 
 def _download_vod(ctx, url: str) -> bool | str:

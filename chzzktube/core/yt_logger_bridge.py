@@ -4,6 +4,26 @@
 - ANSI 제거는 utils.clean_ansi()만 사용한다.
 - \r progress tick은 한 청크로 조립해 최신 meaningful tick만 발행한다.
 - 일반 info/warning/error는 원문을 F12/history에 보존한다.
+
+[ADR-018 — 이 모듈의 지위를 낮췄다: 판정하지 않는다]
+yt-dlp이 진행을 두 경로로 낸다:
+    ① progress_hooks(dict) → pipeline/progress_emitter  (유일한 SSOT)
+    ② logger(문자열)       → 이 모듈
+②는 **사람이 읽는 원문**을 F12에 담는 통로일 뿐이다. 진행/완료를 여기서
+판정하면 같은 정보가 두 경로로 흐르고, 어느 쪽이 완료인지 **문자열 모양**에
+의존하게 된다(ADR-013 §12-48 — 표기가 판정식이 되는 것).
+
+[완료 오인의 실증 — pct=100은 완료가 아니다]
+    executor.py:510  다운로드 **실패** → pct=100, is_progress=False
+    executor.py:520  "extracting..."     → pct=100, is_progress=True
+같은 100이 상반된 두 상태에 붙는다. 100은 "바가 가득 찼다"일 뿐 완료가
+아니며, 문자열로 구분하려 들면 반드시 틀린다. 그래서 판정은 전부 ①로 이관.
+
+[삭제된 것]
+`_DONE_RE`(100% + frag 부정) 정규식이 있었다. Bug 2 수리 당시 HLS
+프래그먼트 진행(`100.0% ... (frag 1157/1158)`)을 완료로 오인해 잡았던
+것이다. 같은 문제를 정규식으로 풀면 yt-dlp 출력 형식에 묶이고, 형식이
+바뀌면 조용히 틀린다. yt-dlp 신호(`d["status"]`)로 푸는 게 정확하다.
 """
 import os
 import re
@@ -12,14 +32,9 @@ import time
 
 from chzzktube.core.utils import clean_ansi
 
-_PROGRESS_RE = re.compile(r"^\s*\[download\].*?(\d+(?:\.\d+)?)%(?:\s|$)")
 # [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
-# 종료 라인을 진행으로 오인하면 ① 완료 순간 F12에서 사라지고
-# ② TUI 게이지가 100%로 굳어버린다(사용자 지적 3: FAIL인데 100% 바가 나감).
-# [Bug 2 수리] HLS 프래그먼트 진행(100.0% of ~ ... (frag N/M))은 완료가 아니다.
-# 'frag' 패턴이 있는 라인은 제외하기 위해 negative lookahead 사용.
-_DONE_RE = re.compile(r"^\s*\[download\]\s+100(?:\.0)?%\s+of\s+(?!.*\(frag\s)")
-_MERGE_TEXT = "Merging formats into"
+# [ADR-018] 아래 상수는 **표시 정리**용이다 (판정이 아니다).
+# 이미 존재하는 파일 안내 문구를 읽기 좋게 다듬을 때만 쓴다.
 _ALREADY_DOWNLOADED = "has already been downloaded"
 
 # [P3-10] 진행 하트비트의 소유자 ID — **단일 출처**.
@@ -40,59 +55,53 @@ class YtLoggerBridge:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._carriage_buffer = ""
-        self._last_progress = None
-        self._last_progress_at = 0.0
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
-        """진행 틱인가 — **완료(100%)는 제외**한다 (P3-10).
+        """진행 틱인가 — **항상 False**. ADR-018.
 
-        [왜 제외하는가]
-        100%는 "끝났다"는 **이벤트**다. 진행 틱으로 취급하면:
-          - TUI: 게이지가 100%로 굳는다 (FAIL인데 100% 바가 보이는 결함)
-          - F12: 완료 사실이 사라진다
-        마감을 히스토리로 남겨야 다음 라인이 그 위에 쌓인다.
+        [왜 문자열 파싱 판정을 폐기했나 — 경합 제거]
+        yt-dlp은 같은 파일에 대해 **두 경로**로 진행을 낸다:
+            ① progress_hooks: dict  → `progress_emitter.hook` (직접, SSOT)
+            ② logger:        문자열 → 여기가 `[download] 42%`를 정규식으로 파싱
+        두 경로가 같은 `PROGRESS_COMPONENT_ID`로 TUI/F12에 썼다. 그래서
+        같은 틱이 **두 번** 도착했고, ②는 문자열 모양에 의존해
+        완료(100%)를 오인했다.
+
+        [완료 오인의 근거 — 실측]
+        `pct=100`은 완료가 아니다. `executor.py`에서
+            다운로드 **실패** → pct=100, is_progress=False
+            "extracting..."  → pct=100, is_progress=True
+        로 **같은 100**이 상반된 두 상태에 붙는다. 즉 100은 "바가 가득"일
+        뿐 완료가 아니다. 문자열 파싱으로 이걸 구분하려 들면 반드시 틀린다.
+
+        [SSOT — yt-dlp 신호만이 유일한 답]
+            progress_hooks    : d["status"] == "downloading"
+            postprocessor_hooks: d["status"] == "finished"
+        `progress_emitter.hook`이 이미 이걸 그대로 `is_progress`에 세운다.
+        여기서 같은 정보를 **문자열로 재구성하면 판정이 두 개**가 된다
+        (ADR-013 §12-48 — 표기가 판정식이 되는 것).
+
+        [그래서 진행을 발행하지 않는다]
+        로거는 **사람이 읽는 원문**을 F12에 남기는 통로다. 진행 틱은
+        ①이 담당한다. 여기서 진행을 또 내면 같은 줄이 두 번 쌓인다.
+        완료/실패/병합 문자열도 그대로 통과시킨다 — 그것은 원문이다.
         """
-        if _DONE_RE.match(msg):
-            return False
-        return bool(_PROGRESS_RE.match(msg))
+        return False
 
     def _emit_progress(self, msg: str) -> None:
-        now = time.monotonic()
-        with self._lock:
-            # yt-dlp progress callbacks are often far faster than 2 Hz.
-            if self._last_progress is not None and now - self._last_progress_at < 0.5:
-                return
-            self._last_progress = msg
-            self._last_progress_at = now
-        from chzzktube.core import raw_log
-        from chzzktube.core.log_event import LogEvent
-        raw_log.raw(
-            "ytdlp",
-            LogEvent(
-                stage="DL",
-                status="RUN",
-                scope="YTDL",
-                msg=msg,
-                is_status=True,
-                # [P3-10] 진행 틱은 **F12에 남기지 않는다.**
-                # `raw_log._dispatch`는 `is_progress`를 보고 `to_f12`을 끈다
-                # (HANDOVER:940 — "F12는 CLI/Network 원문 창고"). 그런데 여기는
-                # `is_status`만 세웠고 `is_progress`를 세우지 않아, 필터가
-                # 동작하지 않고 매 0.5초마다 F12에 append됐다.
-                # 실측: 30초간 진행 ~600줄이 F12를 범람시켰다.
-                is_progress=True,
-            ),
-            to_tui=True,
-            # [P3-10 결함 A] **`is_progress`만으로는 제자리 갱신이 안 된다.**
-            # `log_console.append`의 갱신 분기는 `component_id and is_progress`
-            # 이다. component_id 없이 보내면 `is_status=True`의 덮어쓰기 경로만
-            # 타는데, 그 사이에 다른 로그(MERG/OK)가 끼면 `last_log_was_status`
-            # 가 False가 되어 진행 틱이 **새 줄로 append된다.** 실기동 캡처:
-            #     [03:03:29] DL RUN YTDL [download] 0.0% of 3.35MiB ... ← 히스토리에 박힘
-            # `progress_emitter`의 progress_hooks 틱과 **같은 ID**를 써야
-            # 두 경로가 하나의 줄을 공유한다(둘 다 같은 파일을 본다).
-            component_id=PROGRESS_COMPONENT_ID,
+        """[ADR-018 폐기] 진행 재발행 — 더 이상 쓰지 않는다.
+
+        진행은 `progress_hooks`(dict) → `progress_emitter.emit_progress_tick`이
+        **유일하게** 담당한다. 여기서 문자열로 다시 만들면 같은 틱이 두 번
+        도착하고, 어느 쪽이 옳은지 알 수 없게 된다(판정이 두 개).
+
+        호출부(195행)도 함께 제거했다 — `_is_progress`가 항상 False라
+        도달하지 않는다. 메서드를 남겨 두면 "쓰일지도 모른다"는 죽은
+        코드가 되어 재발 경로가 된다.
+        """
+        raise NotImplementedError(
+            "진행 발행은 progress_hooks 경로(progress_emitter)만 한다 — ADR-018"
         )
 
     def _emit_non_progress(self, clean_msg: str, level: str) -> None:
@@ -114,12 +123,14 @@ class YtLoggerBridge:
                 is_error=level == "error",
             ),
         )
-        if _MERGE_TEXT in clean_msg:
-            raw_log.raw(
-                "dl",
-                LogEvent(stage="MERG", status="RUN", scope="FFMP", msg="merging"),
-                to_tui=True,
-            )
+        # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.
+        # 종전엔 `[download] Merging formats into` 문자열을 보고
+        # `MERG merging`을 별도로 냈다. 그런데 병합 완료를 yt-dlp이
+        # **postprocessor_hooks(d["status"]="finished")**로 직접 준다
+        # (`progress_emitter.pp_hook`). 문자열로 추론한 쪽은
+        # ① 두 경로(추론 vs 신호)가 생기고 ② 병합이 실제로 실패해도
+        # "merging"이 먼저 찍혀 성공처럼 보인다.
+        # 병합 표시는 pp_hook이 단독으로 담당한다(정확성 우선).
         if _ALREADY_DOWNLOADED in clean_msg:
             fname = (
                 clean_msg.replace("[download]", "")
@@ -159,6 +170,7 @@ class YtLoggerBridge:
                     self._carriage_buffer = candidate[-self._MAX_CARRIAGE_CHARS:]
                     return
                 self._carriage_buffer = ""
+
                 clean_msg = candidate
             elif self._carriage_buffer:
                 # \r 없는 청크 = 직전 이월 조각의 이어짐 → 합쳐 한 줄로 재구성.
@@ -166,15 +178,18 @@ class YtLoggerBridge:
                     self._carriage_buffer + parts[-1]
                 )[-self._MAX_CARRIAGE_CHARS:]
                 self._carriage_buffer = ""
+
             else:
                 clean_msg = parts[-1]
 
         clean_msg = clean_msg.strip()
         if not clean_msg:
             return
-        if self._is_progress(clean_msg):
-            self._emit_progress(clean_msg)
-            return
+        # [ADR-018] 진행 분기 제거 — 모든 로거 문자열은 **원문**으로 F12에
+        # 남긴다. 진행 틱의 유일한 발행자는 progress_hooks 경로다
+        # (`progress_emitter.emit_progress_tick`). 여기서 문자열로 판정하면
+        # 같은 정보가 두 경로로 흐르고, 어느 쪽이 완료인지 문자열 모양에 의존한다
+        # (ADR-013 §12-48).
         self._emit_non_progress(clean_msg, level)
 
     def debug(self, msg):

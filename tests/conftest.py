@@ -17,11 +17,15 @@ removes the ordering dependency: widget tests reuse it, and Qt-only tests
 that call ``QCoreApplication.instance() or QCoreApplication([])`` receive
 it as well. Headless runs stay headless through QT_QPA_PLATFORM=offscreen.
 
-.pylib overlay bootstrap
+yt-dlp package bootstrap
 ------------------------
-Ensures the project-local .pylib/ overlay (yt-dlp, streamlink, etc.) is
-inserted at sys.path[0] before any test imports yt_dlp. This mirrors the
-production bootstrap in main.py and eliminates namespace-package mocks.
+Ensures the yt-dlp package dir (config.yt_dlp_package_dir()) is inserted at
+sys.path[0] before any test imports yt_dlp. This mirrors the production
+bootstrap in main.py and eliminates namespace-package mocks.
+
+[ADR-016] 이전의 `.pylib` 오버레이를 대체한다. 같은 목적(sys.path 선두 주입)이
+하나의 컴포넌트 폴더(`yt-dlp/`)로 옮겨졌고, 부트스트랩 책임도
+`infra/ytdlp_inprocess`로 이전했다.
 """
 import importlib
 import os
@@ -29,11 +33,12 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-# 1) Bootstrap .pylib overlay BEFORE any yt_dlp import
+# 1) Bootstrap yt-dlp package overlay BEFORE any yt_dlp import
 # This runs at module load time, before pytest collects tests
-from chzzktube.infra.pylib_bootstrap import bootstrap as _bootstrap_pylib
+from chzzktube.infra import ytdlp_inprocess
 
-_BOOTSTRAPPED = _bootstrap_pylib()
+_BOOTSTRAPPED = ytdlp_inprocess.bootstrap()
+
 if _BOOTSTRAPPED:
     sys.path.insert(0, _BOOTSTRAPPED)
     # Force namespace package re-scan if yt_dlp already loaded

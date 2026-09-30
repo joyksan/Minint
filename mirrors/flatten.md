@@ -1,8 +1,9 @@
 ##### target_downloader/flatten.py - 재생목록/채널 평탄화
 """재생목록/채널 URL을 개별 동영상 ClassifiedTarget 리스트로 평탄화."""
-import yt_dlp
-
+# [P3-15b] `import yt_dlp` 제거 — `infra.ytdlp_runner.extract_info`로 전환.
+# `extract_flat=True` → `--flat-playlist` (opts_to_args가 번역).
 from chzzktube.core.playlist import normalize_youtube_channel_url
+from chzzktube.infra import ytdlp_runner
 from chzzktube.pipeline.classifier import ClassifiedTarget, ItemClassifier
 from chzzktube.pipeline.target_downloader.utils import _has_configured_cookies
 
@@ -27,28 +28,32 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
     _apply_light_analysis_opts(opts)
     _apply_ejs_opts(opts)
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-        entries = (info or {}).get("entries") or []
-        targets: list[ClassifiedTarget] = []
+    # [P3-15b] `with YoutubeDL(opts) as ydl: ydl.extract_info(url, download=False)`
+    # → 바이너리 subprocess 한 번. `with`는 yt_dlp 리소스 정리뿐이었는데
+    # subprocess는 프로세스가 끝나면 스스로 정리된다. 평탄화 로직(아래)은
+    # 손대지 않는다 — `extract_flat=True` → `--flat-playlist`로 번역된다.
+    info = ytdlp_runner.extract_info(url, opts)
+    entries = (info or {}).get("entries") or []
 
-        for e in entries:
-            if not e:
-                continue
-            # yt-dlp flat 추출 시 url 또는 webpage_url 필드 참조
-            target_url = e.get("url") or e.get("webpage_url")
-            if not target_url:
-                continue
+    targets: list[ClassifiedTarget] = []
 
-            # YouTube ID만 떨어진 경우 정규 URL로 복원
-            if not target_url.startswith("http"):
-                target_url = f"https://www.youtube.com/watch?v={target_url}"
+    for e in entries:
+        if not e:
+            continue
+        # yt-dlp flat 추출 시 url 또는 webpage_url 필드 참조
+        target_url = e.get("url") or e.get("webpage_url")
+        if not target_url:
+            continue
 
-            # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
-            classified = ItemClassifier.classify(target_url, raw_info=e)
-            targets.append(classified)
+        # YouTube ID만 떨어진 경우 정규 URL로 복원
+        if not target_url.startswith("http"):
+            target_url = f"https://www.youtube.com/watch?v={target_url}"
 
-        return targets
+        # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
+        classified = ItemClassifier.classify(target_url, raw_info=e)
+        targets.append(classified)
+
+    return targets
 
 
 def _classify_item(ctx, raw_target: ClassifiedTarget | str | dict) -> ClassifiedTarget:

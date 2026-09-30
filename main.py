@@ -8,12 +8,9 @@
 """
 import sys
 
-# Qt보다 먼저: 프로젝트 로컬 pip 오버레이(.pylib)를 sys.path 선두에.
-# (venv는 uv 소유 → 앱이 직접 수정 금지. 상세: pylib_bootstrap.docstring)
+# Qt보다 먼저: 이전 세션 잔재 정리 + yt-dlp 패키지 경로 주입.
+# (venv는 uv 소유 → 앱이 직접 수정 금지)
 import chzzktube.infra.cleanup as _cleanup
-import chzzktube.infra.pylib_bootstrap as _pylib_bootstrap
-
-_PYLIB_PATH = _pylib_bootstrap.bootstrap()
 
 # [ADR-016] yt-dlp 파이썬 패키지를 sys.path 선두에 올린다.
 #

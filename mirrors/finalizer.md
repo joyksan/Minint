@@ -12,6 +12,7 @@ import os
 from chzzktube.core import raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import emit_error_standard
+from chzzktube.core.log_error import AnalysisError
 from chzzktube.pipeline.progress_emitter import emit_dl
 
 
@@ -42,40 +43,35 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             ff_path = os.path.join(ctx.cfg["download_path"], "failed_urls.txt")
             try:
                 with open(ff_path, "w", encoding="utf-8") as f:
+                    # failed_targets는 (url, AnalysisError) 튜플 — url만 추출
                     f.writelines(u + "\n" for u, _ in failed_targets)
             except OSError:  # 실패 URL 목록 기록 실패는 최종 마감 로그가 대체
                 pass
-        # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄 (v3.8.0 규격: cause → action)
+        # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄
+        # [DL 경로 ErrorCode 배선] AnalysisError.code로 분기, summary()로 TUI 포맷
         for u, reason in failed_targets:
-            # 원인 분류: reason 문자열에서 원인 키워드 추출
-            reason_lower = reason.lower()
-            if "bot" in reason_lower or "bot check" in reason_lower:
-                cause = "bot check"
-                action = "check network (F12)"
-            elif "network" in reason_lower or "timeout" in reason_lower or "connection" in reason_lower:
-                cause = "network error"
-                action = "check network (F12)"
-            elif "permission" in reason_lower or "denied" in reason_lower:
-                cause = "permission denied"
-                action = "check folder permissions"
-            elif "checksum" in reason_lower or "hash" in reason_lower:
-                cause = "checksum mismatch"
-                action = "retry mirror (1/3)"
-            elif "not found" in reason_lower or "404" in reason_lower:
-                cause = "not found"
-                action = "check network (F12)"
-            elif "private" in reason_lower or "member" in reason_lower or "unavailable" in reason_lower:
-                cause = "private"
-                action = "check network (F12)"
+            if isinstance(reason, AnalysisError):
+                # ErrorCode 기반 분기 — 문자열 파싱 제거
+                summary = reason.summary()  # "<원인> → <액션>" 형식
+                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), summary, ""), to_tui=True)
             else:
-                cause = "download failed"
-                action = "check logs (F12)"
-
-            # [v3.13.0 BUG-20] extractor_key(플래그)로 플랫폼을 정한다.
-            # 이전엔 _dl_platform(u)로 URL만 넘겨 도메인 테이블에 의존했다.
-            # ctx.current_item.metadata에 yt-dlp가 준 extractor_key가 있으므로
-            # 그 값을 쓴다. 현재 항목이 없으면 URL 폴백은 helper가 처리한다.
-            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
+                # 레거시 문자열 호환 (전환 기간용) — 기존 파싱 로직 유지
+                reason_lower = str(reason).lower()
+                if "bot" in reason_lower or "bot check" in reason_lower:
+                    cause, action = "bot check", "check network (F12)"
+                elif "network" in reason_lower or "timeout" in reason_lower or "connection" in reason_lower:
+                    cause, action = "network error", "check network (F12)"
+                elif "permission" in reason_lower or "denied" in reason_lower:
+                    cause, action = "permission denied", "check folder permissions"
+                elif "checksum" in reason_lower or "hash" in reason_lower:
+                    cause, action = "checksum mismatch", "retry mirror (1/3)"
+                elif "not found" in reason_lower or "404" in reason_lower:
+                    cause, action = "not found", "check network (F12)"
+                elif "private" in reason_lower or "member" in reason_lower or "unavailable" in reason_lower:
+                    cause, action = "private", "check network (F12)"
+                else:
+                    cause, action = "download failed", "check logs (F12)"
+                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
@@ -98,13 +94,24 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         msg_parts.append(f"skip: {skip_count}")
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
 
+    # [P3-10] **100% 게이지는 "끝까지 성공했다"의 증거다.** 실패·중단 행에
+    # 붙으면 사용자는 이 줄을 성공으로 읽는다(사용자 지적 3, 실기동 캡처):
+    #     [03:03:30] DL FAIL YT ______ · 100% · batch finished (success: 0, fail: 1)
+    # 게이지가 전부 빈칸인데 100%만 찍혀 있으니 모순이다. DONE일 때만 100%를
+    # 주고 나머지는 pct/bar를 비워 카운트 요약만 남긴다.
+    # [무회귀] DONE 경로는 pct=100/bar_frac=1.0 그대로 — 정보다.
+    if status == "DONE":
+        final_pct, final_frac = 100, 1.0
+    else:
+        final_pct, final_frac = None, None
+
     raw_log.raw(
         "dl",
         emit_dl(
             status=status,
             scope=platform_of_ctx(ctx),
-            pct=100,
-            bar_frac=1.0,
+            pct=final_pct,
+            bar_frac=final_frac,
             msg=msg,
             is_error=fail_count > 0,
         ),

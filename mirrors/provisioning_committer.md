@@ -1,6 +1,6 @@
 """Committer — 프로비저닝 결과 커밋 (manifest 저장, overlay/PATH 갱신).
 
-Executor가 완료한 결과를 받아 manifest 업데이트, .pylib overlay 리로드, PATH 추가 수행.
+Executor가 완료한 결과를 받아 manifest 업데이트, yt-dlp 패키지 오버레이 리로드, PATH 추가 수행.
 """
 import os
 import shutil
@@ -20,7 +20,8 @@ class Committer:
         self.base_dir = base_dir
         self.log = log_func
         self.manifest = ProvisionManifest.load(base_dir)
-        self.overlay_root = Path(config.pylib_overlay_path())
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False):
@@ -114,16 +115,43 @@ class Committer:
                 pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
-        """.pylib overlay 리로드 (존재 시에만)."""
+        """수급 직후 **자기 경로를** sys.path 선두에 다시 올린다.
+
+        [ADR-018 — 계층 역참조 제거]
+        종전엔 `ytdlp_inprocess.bootstrap()`을 불렀다. 그 함수는
+        `yt_dlp_package_dir()`로 **같은 경로를 다시 계산**해서 sys.path에 넣는다.
+        즉 수급 계층(committer)이 실행 계층(ytdlp_inprocess)을 아는 결합이
+        생기고, 경로 진실이 두 곳에 놓였다 — 어느 하나가 바뀌면
+        갱신만 옛 경로로 가는 조용한 실패가 된다(실측으로 한 번 겪었다).
+
+        [해법 — 경로 진실은 이 클래스가 이미 갖고 있다]
+        `self.overlay_root`는 `__init__`에서 `config.yt_dlp_package_dir()`로
+        계산했다. 같은 계층의 값이므로 **자기 것을 쓴다.** 실행 계층을 몰라도
+        경로는 정확하다.
+
+        [왜 이 지점에서 갱신하는가 — 실측]
+        앱이 이미 켜져 있으면 `sys.path`는 기동 시점의 값이다. 수급이 끝나
+        새 whl이 풀렸더라도 **import 캐시가 그 옛 상태를 들고 있다.**
+        그래서 갱신이 필요하다. 갱신 책임을 가진 자는 수급을 실행한
+        이 클래스다 — 로더를 아는 것이 아니라 자기 결과를 반영하는 것이다.
+        """
         try:
-            from chzzktube.infra.pylib_bootstrap import bootstrap
-            path = bootstrap(clear_caches=True)
-            if path:
-                self._emit(
-                    "DEPS", "OK", "PY", f"overlay refreshed: {path}",
-                    component_id="deps_PY", is_progress=False,
-                )
-        except Exception as e:  # noqa: BLE001 — overlay 리로드 실패는 WARN 발행
+            import importlib
+            import sys
+
+            path = self.overlay_root
+            if not path.is_dir():
+                return
+            key = str(path)
+            if key in sys.path:
+                sys.path.remove(key)
+            sys.path.insert(0, key)
+            importlib.invalidate_caches()
+            self._emit(
+                "DEPS", "OK", "PY", f"overlay refreshed: {key}",
+                component_id="deps_PY", is_progress=False,
+            )
+        except Exception as e:  # noqa: BLE001 — 갱신 실패는 WARN 발행 (헬이 메운다)
             self._emit(
                 "DEPS", "WARN", "PY", f"overlay refresh failed: {e}",
                 component_id="deps_PY", is_progress=False,

@@ -99,7 +99,7 @@ class HeaderBarWidget(QGroupBox):
         """다운로드 경로 라벨 업데이트."""
         normalized = os.path.normpath(path) if path else ""
         self.path_label.setText(
-            f"<span style='color:#ffffff; font-weight:bold;'>Path</span> {normalized}"
+            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {normalized}"
         )
         self.path_label.setToolTip(normalized)
 
