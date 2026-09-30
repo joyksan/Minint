@@ -191,6 +191,50 @@ def _chmod_node_bins(node_root: Path) -> None:
             strip_macos_quarantine(str(bp))
 
 
+# macOS 호스트 ffmpeg 후보 경로 — HANDOVER §32 승격 대상.
+#
+# [왜 상수로 꺼냈나 — v3.13.4]
+# 종전엔 `_promote_extracted_binaries` 안에 리터럴로 박혀 있었다. 그 결과
+# 테스트가 실제 `/opt/homebrew/bin/ffmpeg`(= 이 개발 머신에는 **존재한다**)
+# 을 조작할 수밖에 없었고, 그래서 "검증을 안 하는" 동작이 957 passed 동안
+# 조용히 통과했다 — 격리된 임시 경로를 주입할 방법이 없었기 때문이다.
+# 상수로 빼면 테스트가 자기 규칙 안에 갇히지 않는다.
+_HOST_FFMPEG_CANDIDATES = (Path("/opt/homebrew/bin/ffmpeg"), Path("/usr/local/bin/ffmpeg"))
+
+
+def _verify_host_ffmpeg(host_bin: Path) -> bool:
+    """호스트 ffmpeg 바이너리의 **실행 가능 여부**를 확인한다 (HANDOVER §32).
+
+    [왜 이 함수가 필요한가 — 실측 결함]
+    `components._ensure_ffmpeg_macos`는 호스트 승격 전에 `_verify_ffmpeg`을
+    돌린다. 그런데 **같은 승격 로직이 이 모듈에 두 번째로 복제**돼 있었고
+    거기선 `is_file()`만 보고 복사했다. 같은 이름의 규칙이 두 지점에서
+    서로 다른 강도로 구현돼 있었다 — "어느 쪽이 규칙인지" 알 수 없는 상태.
+
+    [재사용 원칙]
+    판정 로직을 **새로 쓰지 않는다.** `components._verify_ffmpeg`이
+    SSOT다(dyld 오류 원인 보존 + 실행 프로브). 여기서 두 번째 실행 프로브를
+    만들면 같은 판정이 두 곳에 생기고, 어느 쪽이 느리게 진화한지 추적이
+    안 된다. 그래서 **위임**한다.
+
+    [왜 실패해도 조용히 넘어가지 않는가]
+    규칙 27: "Primary 공급자와 `_verify_ffmpeg` 실행 검증에 실패할 경우,
+    **어떻게든 실행되게 만든다**는 명목의 무검증 우회는 악성 퇴행".
+    실행 불가한 바이너리를 격리 캐시에 심는 것이 그 우회의 한 형태다.
+    검증 실패면 **승격하지 않는다** → 아카이브 산출물 경로로 내려간다.
+    """
+    from chzzktube.infra import components
+
+    try:
+        return bool(components._verify_ffmpeg(str(host_bin)))
+    except Exception as e:  # noqa: BLE001 — 프로브 자체가 죽어도 '승격 불가'로 수렴
+        log_f12_net(
+            f"host ffmpeg verification error ({host_bin}): {type(e).__name__}: {e}",
+            is_error=True,
+        )
+        return False
+
+
 def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name: str) -> Path:
     """아카이브 추출 산출물을 target_dest로 배치 (node 레이아웃 보존, ffmpeg 검증/호스트 폴백, bgutil 서버 전개).
 
@@ -234,21 +278,45 @@ def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name
     target_bin_dir = target_dest / "bin"
     target_bin_dir.mkdir(parents=True, exist_ok=True)
 
-    # macOS: 아카이브 내 미서명 바이너리의 AMFI 커널 트랩 방지를 위해 호스트 ffmpeg 우선 승격
+    # macOS: 아카이브 내 미서명 바이너리의 AMFI 커널 트랩 방지를 위해 호스트 ffmpeg 승격.
+    #
+    # [v3.13.4 — 규칙 32 준수 교정]
+    # 종전 코드는 `host_bin.is_file()`만 보고 승격했다. 그 결과:
+    #   - dyld 실패하는 호스트 바이너리가 격리 캐시에 **성공으로** 심어진다
+    #   - heal은 `FfmpegErr.OK`를 받고 "성공"을 보고하는데 런타임은 죽는다
+    # `components._ensure_ffmpeg_macos`는 같은 승격에 `_verify_ffmpeg`을
+    # 요구한다(HANDOVER §32: "**정상 실행 검증된** 바이너리"). 두 지점이
+    # 같은 이름의 규칙을 서로 다른 강도로 구현하던 상태였다.
+    # → 검증 추가. 실패하면 승격하지 않고 아카이브 산출물 경로로 내려간다.
+    #
+    # [F12 기록] 승격은 "격리 캐시 ffmpeg = 사용자의 brew ffmpeg"를 뜻한다.
+    # 기록이 없으면 heal 후 버전이 같은 이유를 추적할 수 없다.
     if sys.platform == "darwin":
-        for host_bin in (Path("/opt/homebrew/bin/ffmpeg"), Path("/usr/local/bin/ffmpeg")):
-            if host_bin.is_file():
-                dest_ffmpeg = target_bin_dir / "ffmpeg"
-                shutil.copy2(host_bin, dest_ffmpeg)
-                dest_ffmpeg.chmod(0o755)
-                strip_macos_quarantine(str(dest_ffmpeg))
-                host_probe = host_bin.parent / "ffprobe"
-                if host_probe.is_file():
-                    dest_probe = target_bin_dir / "ffprobe"
-                    shutil.copy2(host_probe, dest_probe)
-                    dest_probe.chmod(0o755)
-                    strip_macos_quarantine(str(dest_probe))
-                return target_dest
+        for host_bin in _HOST_FFMPEG_CANDIDATES:
+            if not host_bin.is_file():
+                continue
+            if not _verify_host_ffmpeg(host_bin):
+                log_f12_net(
+                    f"host ffmpeg found but execution verification FAILED "
+                    f"({host_bin}) — not promoting, falling back to archive payload",
+                    is_error=True,
+                )
+                continue
+            dest_ffmpeg = target_bin_dir / "ffmpeg"
+            shutil.copy2(host_bin, dest_ffmpeg)
+            dest_ffmpeg.chmod(0o755)
+            strip_macos_quarantine(str(dest_ffmpeg))
+            host_probe = host_bin.parent / "ffprobe"
+            if host_probe.is_file():
+                dest_probe = target_bin_dir / "ffprobe"
+                shutil.copy2(host_probe, dest_probe)
+                dest_probe.chmod(0o755)
+                strip_macos_quarantine(str(dest_probe))
+            log_f12_net(
+                f"host promotion (verified): {host_bin} -> {dest_ffmpeg} "
+                f"(ffprobe={'copied' if host_probe.is_file() else 'absent'})"
+            )
+            return target_dest
 
     targets = ("ffmpeg", "ffprobe")
     found_bins = {}
