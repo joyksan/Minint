@@ -572,7 +572,8 @@ def _truncate_msg(msg: str, max_len: int = _MAX_ERR_MSG_LEN) -> str:
     return msg[:max_len - 1] + "…"
 
 def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
-                        status: str = "FAIL", is_error: bool = True) -> "LogEvent":
+                        status: str = "FAIL", is_error: bool = True,
+                        component_id: str | None = None) -> "LogEvent":
     """
     [v3.8.0] 오류 로그 표준 헬퍼 — 규격 포맷 준수.
     
@@ -624,18 +625,32 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     # 길이 제한
     msg = _truncate_msg(msg)
     
+    # [진행 속성 전파 — 2026-10-01]
+    # `component_id`를 받는 이유: 누락 고지는 표기가 아니라 **진행 신호**다.
+    # `_note`의 TUI 게이트는 `component_id`/`is_progress` presence로 통과를
+    # 재는데, 표준 에러 헬퍼가 이걸 받을 수 없어서 의존성 누락 WARN이
+    # F12에만 남고 TUI에서 사라졌다(실측 회귀). 여기서 한 번에 이어받는다.
     return LogEvent(
         stage=stage,
         status=status,
         scope=scope,
         msg=msg,
-        is_error=True,
+        is_error=is_error,
+        component_id=component_id,
         # [P3-17] 원문 전문 — F12가 이걸로 채운다. TUI는 msg만 본다.
         detail=detail,
     )
 
 
 def emit_error_warn(stage: str, scope: str, cause: str, action: str = "",
-                    status: str = "WARN") -> "LogEvent":
-    """WARN 레벨 표준 에러 (is_error=False)."""
-    return emit_error_standard(stage, scope, cause, action, status=status, is_error=False)
+                    status: str = "WARN",
+                    component_id: str | None = None) -> "LogEvent":
+    """WARN 레벨 표준 에러 (is_error=False).
+
+    [component_id] 누락 고지 주황 WARN이 TUI에 오려면 진행 속성이 필요하다
+    (위 `emit_error_standard` 참고). 주황색은 `status="WARN"`이 책임지고,
+    `component_id`는 **어느 의존성 행인지**를 알려 heal 진행 바와 같은 행을
+    이어 쓰게 한다(TUI 제자리 갱신).
+    """
+    return emit_error_standard(stage, scope, cause, action, status=status,
+                               is_error=False, component_id=component_id)

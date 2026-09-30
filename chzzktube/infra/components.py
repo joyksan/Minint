@@ -28,6 +28,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from enum import Enum
 from pathlib import Path
 
 from chzzktube.core import (
@@ -441,7 +442,12 @@ def ensure_ffmpeg(log=None, force=False):
     """ffmpeg 자동 수급 — 앱 전용 격리 캐시 단일 경로 (v3.8.0).
 
     [퍼사드 함수] 외부(pot_provider 등)에서 호출하는 단일 진입점.
-    성공 시 None, 실패 시 오류 문자열.
+    **성공 시 `FfmpegErr.OK`, 실패 시 `FfmpegErr` 코드**(문자열 아님).
+
+    [계약 — 2026-10-01 확정]
+    반환값은 항상 `FfmpegErr`다. 종전엔 성공이 `None`이었는데 그 falsy 값을
+    두 호출부가 반대로 읽어 성공을 실패로 보고했다(상단 FfmpegErr docstring).
+    이제 소비자는 `if ff_err is FfmpegErr.OK:` 로만 명시 비교한다.
 
     OS별 처리 (시스템 PATH/패키지 매니저 참조 없음):
     - Windows: 캐시 → BtbN GitHub latest (win64/winarm64 static gpl zip)
@@ -457,7 +463,7 @@ def ensure_ffmpeg(log=None, force=False):
             if _verify_ffmpeg(cached):
                 _wire_ffmpeg_path(os.path.dirname(cached))
                 log(emit_component("DEPS", "OK", "FFMP", "ok"))
-                return None
+                return FfmpegErr.OK
             log(emit_component("DEPS", "WARN", "FFMP", f"cached not working ({cached})"))
             # 파손된 캐시는 제거 후 재수급
             dest = str(_ffmpeg_root())
@@ -465,8 +471,11 @@ def ensure_ffmpeg(log=None, force=False):
 
         # 2. OS별 정적 바이너리 수급
         return _ensure_ffmpeg_by_platform(log, force)
-    except Exception as e:  # noqa: BLE001 — 플랫폼별 수급 전체 실패는 오류 문자열 반환
-        return f"{type(e).__name__}: {e}"
+    except Exception as e:  # noqa: BLE001 — 플랫폼별 수급 전체 실패도 **코드**로
+        # [ADR-020] 예외 문구를 그대로 돌리지 않는다. 원인은 코드(SETUP_FAILED)로
+        # 고정하고, 상세는 F12로만 남긴다 — 소비자는 msg 파싱을 하지 않는다.
+        log_f12_net(f"ensure_ffmpeg failed: {type(e).__name__}: {e}", is_error=True)
+        return FfmpegErr.SETUP_FAILED
 
 def _record_provision_plan(plan, install_path):
     """수급 결과를 provisioning manifest에 기록 (감사 가능성 확보).
@@ -595,39 +604,119 @@ def _normalize_bottle_binaries(extracted_dir, cache_dir):
     return bin_dir / "ffmpeg"
 
 
-def _ffmpeg_progress_event(text):
-    """Bottle 진행 틱 → 진행형 LogEvent (component_id=ffmpeg, is_progress=True).
+class FfmpegErr(str, Enum):
+    """ffmpeg 수급 실패 원인 — **구조 신호**(문자열 파싱 금지, ADR-020).
 
-    TUI/F12 브리지가 동일 라인 제자리 갱신을 수행하도록 진행 메타데이터를
-    반드시 실어 보낸다 (§3.7-5 다중 컴포넌트 갱신형).
+    [왜 enum인가]
+    종전엔 실패 원인을 **영문 문자열**로 반환하고 호출부가
+    `if "binary incompatible" in err.lower()`로 파싱했다. 문제는:
+      ① 사람이 쓴 문구에 판정이 달려 있다 — 문구 수정 한 번으로 조용히 깨진다
+      ② 호출부가 모르는 원인은 전부 `else: cause = "setup failed"`로 뭉개진다
+    → 원인을 코드로 고정하고, **표시 문구는 소비자가 고른다.**
+    `str` 상속이라 기존 `None` 계약과 로그 표기는 그대로 살아 있다.
+
+    [왜 OK까지 enum인가 — 실측 결함 2026-10-01]
+    종전엔 성공 시 `None`을 반환했다. 그러면 **성공/실패 계약이 한 함수 안에서
+    뒤집힌다**:
+        성공 → None  (falsy)   실패 → "code" (truthy)
+    호출부마다 관례가 갈렸다:
+        pot_manager:193  `ff_err = ensure_ffmpeg(); if ff_err:`   ← 올바름
+        pot_manager:150  `if not ensure_ffmpeg():`               ← **반대**
+    150행은 성공(None)일 때 `not None` == True가 되어 **성공을 실패로** 보고
+    `ffmpeg missing → check network (F12)`를 띄웠다. 실측 로그:
+        bootstrapped from host (/opt/homebrew/bin)   ← heal 성공
+        ffmpeg missing → check network (F12)        ← 그 직후 실패로 오판
+    → 성공도 `OK` 코드로 돌려 **두 값을 같은 종류로** 만든다. 이제
+      `if ff_err is FfmpegErr.OK:` 같은 명시 비교만 가능하다.
+
+    [주의: `__str__`가 필수 — 실측]
+    `class X(str, Enum)`은 `str()`이 **값이 아니라 멤버 이름**을 돌려준다
+    (`str(FfmpegErr.NETWORK)` == `'FfmpegErr.NETWORK'`). 그러면 소비자가
+    `FfmpegErr(문구)`로 되돌릴 수 없다. 아래 `__str__`가 그걸 막는다.
     """
-    return emit_component(
-        "DEPS", "RUN", "FFMP", text, component_id="ffmpeg", is_progress=True
-    )
+
+    __str__ = str.__str__
+
+    # [성공 코드] 실패만 코드면 성공은 `None`이고, 그 `None`을 두 호출부가
+    # 서로 반대로 읽었다(위 doc). 성공도 코드로 통일해 판정을 명시한다.
+    OK = "ok"
+
+    BINARY_INCOMPATIBLE = "binary incompatible"
+    ALL_MIRRORS_EXHAUSTED = "all mirrors exhausted"
+    CHECKSUM_MISMATCH = "checksum mismatch"
+    NETWORK = "network"
+    SETUP_FAILED = "setup failed"
 
 
-def _ffmpeg_done_event(text):
-    """Bottle 진행 종료 → 히스토리 확정 로그 (is_progress=False)."""
-    return emit_component(
-        "DEPS", "OK", "FFMP", text, component_id="ffmpeg", is_progress=False
-    )
+# [이벤트 배선 — ADR-020]
+# 판정은 **여기서** 끝난다. 소비자(pot_manager)는 `code`로 분기하고
+# 표시 문구는 자기 책임으로 고른다. 우리 코드는 신호만 받는다.
+_FFMPEG_ERR_EVENT = {
+    FfmpegErr.BINARY_INCOMPATIBLE: "retry mirror (1/3)",
+    FfmpegErr.ALL_MIRRORS_EXHAUSTED: "check network (F12)",
+    FfmpegErr.CHECKSUM_MISMATCH: "retry mirror (1/3)",
+    FfmpegErr.NETWORK: "check network (F12)",
+    FfmpegErr.SETUP_FAILED: "check logs (F12)",
+}
 
 
-def _write_bottle_payload(url, dest_path, expected_sha256):
+def _ffmpeg_err_event(err) -> tuple:
+    """실패 코드 → (TUI용 cause, action). 소비자는 이 쌍을 그대로 쓴다."""
+    try:
+        code = FfmpegErr(err)
+    except ValueError:
+        code = FfmpegErr.SETUP_FAILED
+    return str(code), _FFMPEG_ERR_EVENT[code]
+
+
+def _write_bottle_payload(url, dest_path, expected_sha256, on_progress=None):
     """Homebrew bottle 페이로드 기록 + SHA-256 강제 검증.
 
     [v3.9.0] 기존 생략 주석 구간의 누락된 다운로드 단계를 복원.
     ghcr.io 토큰 인증이 필요하므로 _http_get 경유. SHA 없으면 채택 금지
     (무검증 수급 차단, §5-28). 해시 불일치는 ValueError로 호출자에게 전달.
+
+    [진행 보고 — 2026-10-01]
+    ffmpeg bottle은 수십 MB라 다운로드가 **10초 이상** 걸린다. 그 동안 TUI에
+    아무것도 없으면 앱이 멈춘 것으로 보인다(실측: heal은 성공했는데 진행
+    바가 0건 — "재수급 progress bar 가 배선이 안된거같은데").
+
+    [통일 규격 — 최초 수급을 정본으로]
+    → `on_progress( downloaded, total )`를 받아 호출자가 **`ProgressBar`**
+      (`ui/progress_bar.py` — 최초 수급과 동일한 정본)로 넘긴다.
+      TUI 바는 `pct`/`bar_frac`/`speed` **필드**가 그리고, msg는
+      `starting`/`downloading`/`verifying`/`completed`/`failed`
+      **토큰**이다. heal이 별도 규격("downloading X — 42% (3MB/7MB)")을
+      쓰면 수급과 heal이 화면에서 달라 보이고, 어느 쪽이 표준인지 모른다.
+
+    **진행 판정은 발생지(호출자)가 한다** — 여기서는 바이트 수만 세어 넘긴다.
+    총 크기를 모르면 total=0 으로 알린다.
     """
     hasher = hashlib.sha256()
+    downloaded = 0
+    total = 0
+    last_reported = -1  # throttle: 매 청크마다 발행하면 버스를 태운다
     with _http_get(url, timeout=DOWNLOAD_TIMEOUT) as resp, open(dest_path, "wb") as f:
+        try:
+            total = int(resp.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            total = 0
         while True:
             chunk = resp.read(1024 * 512)
             if not chunk:
                 break
             f.write(chunk)
             hasher.update(chunk)
+            downloaded += len(chunk)
+            # 5% 단위로만 보고 — 같은 component_id 라인은 제자리 갱신되므로
+            # 빈도가 높으면 이득 없이 버스만 채운다.
+            if on_progress is not None:
+                pct = (downloaded * 100 // total) if total else 0
+                if pct != last_reported:
+                    last_reported = pct
+                    on_progress(downloaded, total)
+    if on_progress is not None:
+        on_progress(downloaded, total)  # 마지막 확정 (100%)
     if hasher.hexdigest() != (expected_sha256 or "").lower():
         raise ValueError(f"SHA256 mismatch for bottle: {url}")
 
@@ -657,13 +746,30 @@ def _ensure_ffmpeg_macos(log, force):
             log_f12_net(f"resolved bottle: {key} (sha256: {sha256})")
             log_f12_net(f"HTTP GET {url}")
 
+            def _tick(downloaded, total, _key=key):
+                """다운로드 진행 틱 → TUI 진행 바(최초 수급과 동일 규격).
+
+                [실측 결함 2026-10-01] heal 구간에 진행 바가 0건이었다.
+                종전엔 `emit_component`로 **텍스트**만 냈는데, TUI 바는
+                `pct`/`bar_frac` 필드가 그린다(`ui/progress_bar.py`가 정본).
+                → 최초 수급과 **똑같은** `ProgressBar`를 재사용한다.
+                  별도 규격(문구에 %를 박아넣기)을 만들지 않는다.
+                """
+                _bar.update(downloaded, total)
+
+            _bar = ProgressBar(component="ffmpeg", log_func=lambda ev: log(ev))
+            _bar.start()
             try:
                 with tempfile.TemporaryDirectory(prefix="cz_ffmpeg_") as td:
                     tar_path = os.path.join(td, "ffmpeg.tar.gz")
-                    _write_bottle_payload(url, tar_path, sha256)
+                    _write_bottle_payload(url, tar_path, sha256, on_progress=_tick)
 
                     staging = _safe_extract(tar_path, "tar.gz", Path(td) / "x")
                     log_f12_net(f"tar -xzf ffmpeg.tar.gz -C {td}/x")
+                    # [단계 표기 2026-10-01] 추출·검증은 수 초 걸린다. 바가
+                    # 100%에서 멈춘 채 지나가면 "끝났다"고 오해하므로 **같은 바의
+                    # 상태 토큰**으로 바꾼다(최초 수급의 `verifying` 규격과 동일).
+                    _bar.phase("verifying")
                     binaries = _locate_binaries(staging)
                     if "ffmpeg" not in binaries or "ffprobe" not in binaries:
                         continue
@@ -692,8 +798,9 @@ def _ensure_ffmpeg_macos(log, force):
                     bin_dir = _atomic_install(binaries, Path(dest))
                     _wire_ffmpeg_path(str(bin_dir))
                     log_f12_net(f"verified ffmpeg binary -> {bin_dir}/ffmpeg")
-                    log(_ffmpeg_done_event(f"bottle [{key}] verified"))
-                    return None
+                    # [바 종료] 최초 수급과 동일 — 완료는 100% + is_status=False(히스토리)
+                    _bar.finish("completed")
+                    return FfmpegErr.OK
 
             except Exception as e:  # noqa: BLE001 — 개별 Bottle 다운로드/검증 실패는 다음 Bottle로 폴백
                 last_err = str(e)
@@ -718,14 +825,23 @@ def _ensure_ffmpeg_macos(log, force):
                     (bin_dir / "ffprobe").chmod(0o755)
 
                 _wire_ffmpeg_path(str(bin_dir))
-                log(_ffmpeg_done_event(f"bootstrapped from host ({host_bin.parent})"))
-                return None
+                # [F12 격리 — 2026-10-01] 종전엔 `_ffmpeg_done_event`(TUI
+                # 컴포넌트 이벤트)로 냈으나, "bootstrapped from host (/opt/
+                # homebrew/bin)"는 **수급 경로 상세**다. TUI는 사용자 관점의
+                # 한 줄("ffmpeg restored")만 보여야 하고 절대경로는 디버깅
+                # 정보다 — 의존성 헬스체크/절대경로는 F12 전용 격리 계약.
+                # (사용자 지적: "이 두 로그도 TUI말고 F12 가야하는 로그임")
+                log_f12_net(f"bootstrapped from host ({host_bin.parent})")
+                return FfmpegErr.OK
 
         log(emit_error_standard("DEPS", "FFMP", "binary incompatible", "check logs (F12)"))
-        return last_err or "no runnable bottle found"
+        # [구조 신호] 문구가 아니라 **코드**로 돌려준다 — 호출부가
+        # `in err.lower()`로 파싱하지 않게 하기 위함(ADR-020).
+        return str(FfmpegErr.BINARY_INCOMPATIBLE)
 
-    except Exception as e:  # noqa: BLE001 — Homebrew API 조회 실패는 오류 문자열 반환
-        return f"Homebrew formula resolve failed: {e}"
+    except Exception as e:  # noqa: BLE001 — Homebrew API 실패는 오류 **코드** 반환
+        log_f12_net(f"Homebrew formula resolve failed: {type(e).__name__}: {e}")
+        return str(FfmpegErr.NETWORK)
 
 
 def _fetch_url(url, dest_path, timeout=60):

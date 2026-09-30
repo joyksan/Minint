@@ -1306,14 +1306,17 @@ class MainWindow(QMainWindow):
         self._stale_updates = False
         self._retire_qthread(self.update_worker)
 
-        # [Followup-5] 실제 FAIL(미설치/미발견)만 게이트 차단 사유로 승격한다.
-        # stale(업데이트 대상) 존재는 게이트 사유가 아니다 — READY를 막으면 안 된다.
+        # [READY 승격 2026-10-01] deps 검사는 heal **이전**이다. 여기서 READY를
+        # 내면 "준비됐다"가 "복구 중"보다 앞서므로, 요약(근거)만 넘기고
+        # 결론은 StartupCoordinator가 deps+pot 신호를 모두 본 뒤 낸다.
+        env_summary = getattr(self.update_worker, "env_summary", "") or ""
         if getattr(self, "_deps_failed", []):
             self._startup_coord.report_deps(
-                False, "deps fail: " + ", ".join(self._deps_failed)
+                False, "deps fail: " + ", ".join(self._deps_failed),
+                summary=env_summary,
             )
         else:
-            self._startup_coord.report_deps(True, "deps ok")
+            self._startup_coord.report_deps(True, "deps ok", summary=env_summary)
 
         self._startup_coord.report_upgrade(True, "")  # 즉시 upgrade_done = True
 

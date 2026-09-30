@@ -36,21 +36,70 @@ class StartupCoordinator(QObject):
         self._pot = pot_manager
         self._state = StartupState()
         self._lock = threading.RLock()
+        # deps 검사 근거(버전 요약). UpdateWorker가 **보고**하고 READY는
+        # 여기서 낸다 — 하위 워커는 결론을 내리지 않는다(§READY 승격).
+        self._env_summary: str = ""
 
         # POTManager 시그널 연결
         self._pot.pot_status_changed.connect(self._on_pot_status)
         self._pot.pot_finished.connect(self._on_pot_finished)
+        # [누락 WARN — 기동 표기의 단일 지점 2026-10-01]
+        # 워커는 **이름만** 알린다. 여기서 표준 WARN 문구를 만든다.
+        # deps 판정(`report_deps`)·READY(`_try_emit_ready`)·pot 상태와
+        # **같은 계층**이므로 기동 신호의 표기가 한 곳에 모인다.
+        self._pot.missing_detected.connect(self._on_missing_detected)
+
+    # [누락 WARN — 표기 SSOT 2026-10-01]
+    # 의존성 이름 → (scope, 누락 사유). 감지 지점은 이름을 알기만 하고
+    # 문구를 만들지 않는다. 여기서만 만들어야 ① 주황 WARN 색이 일관되고
+    # ② heal 진행 바보다 **먼저** 나가며 ③ 의존성이 늘어도 문구가 갈리지 않는다.
+    _MISSING_LABEL = {
+        "ffmpeg": ("FFMP", "ffmpeg missing"),
+        "node": ("NODE", "node incomplete (npm missing)"),
+        "ytdlp": ("YTDL", "ytdlp missing"),
+        "bgutil": ("BGUT", "bgutil build missing"),
+    }
+
+    def _on_missing_detected(self, names) -> None:
+        """감지된 의존성마다 **표준 WARN 한 줄**을 낸다 (주황색).
+
+        [사용자 계약 2026-10-01]
+            버전 헤드로그
+            → 의존성 누락 WARN 한 줄 (주황색, 의존성 이름 포함)
+            → heal 진행 바
+            → READY
+
+        [실측 회귀 — 무엇이 깨졌나]
+        종전엔 감지 지점(워커)이 `_note("ffmpeg missing — restoring", True)`로
+        직접 냈는데, ① `status="OK"`(stage=POT)라 주황색이 아니었고
+        ② `component_id`가 없어 TUI 게이트에 막혀 **TUI에 아예 안 떴다**
+        (캡처 실측: 헤드로그 다음이 곧 진행 바, 누락 줄 없음).
+
+        [왜 상위인가] 감지와 표기를 분리하면 순서 계약을 지킬 수 있다 —
+        워커는 `missing_detected`로 이름만 올린 **뒤에** heal(진행 바)을 시작한다.
+        """
+        from chzzktube.core.log_emitter import emit_error_warn
+        for name in names or ():
+            scope, cause = self._MISSING_LABEL.get(
+                name, ("-", f"{name} missing")
+            )
+            raw_log.raw(
+                "startup",
+                emit_error_warn("DEPS", scope, cause, "restoring...",
+                                component_id=name),
+                to_tui=True,  # [TUI] 누락 고지는 사용자 몫 — 숨기지 않는다
+            )
 
     # ── 버스 발행 (근원 라벨링 단일 경유) ─────────────────────
 
-    def _emit(self, stage, status, msg, is_status=False, is_error=False):
+    def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False):
         """READY/READY 경고 등 기동 라인을 LogEvent로 동봉해 버스로 발행."""
         from chzzktube.core import raw_log
         from chzzktube.core.log_event import LogEvent
         raw_log.raw(
             "startup",
             LogEvent(stage=stage, status=status, scope="MAIN", msg=msg,
-                     is_status=is_status, is_error=is_error),
+                     is_status=is_status, is_error=is_error, ready=ready),
             to_tui=True,
         )
 
@@ -58,8 +107,10 @@ class StartupCoordinator(QObject):
 
     # ── Worker → Coordinator 보고 ────────────────────────────
 
-    def report_deps(self, ok: bool, msg: str = ""):
+    def report_deps(self, ok: bool, msg: str = "", summary: str = ""):
         with self._lock:
+            if summary:
+                self._env_summary = summary
             # [v3.8.1] deps 실패 시 영구 실패 고정 — 한 번 실패면 끝 (최소값 원칙)
             if not ok and not self._state.deps_error_msg:
                 self._state.deps_error_msg = msg
@@ -89,15 +140,30 @@ class StartupCoordinator(QObject):
                 )
             self._try_emit_ready()
 
-    def report_pot(self, ok: bool, msg: str):
+    def report_pot(self, ok: bool, msg: str, env_summary: str = ""):
         with self._lock:
             status = msg if ok else "failed"
             # [HANDOVER §9.4] prewarm 완료(staged) 및 gate 완료(ready) 시 pot_ready=True 승격
             ready = ok and status in ("ready", "staged")
+            # [근거 갱신 — 2026-10-01]
+            # deps 첫 검사는 heal **이전**에 끝난다. 그 결과는 손상 당시 상태다
+            # ("ffmpeg not installed"). heal이 성공한 뒤에도 옛 근거가 남으면
+            # READY가 준비 완료를 알리면서 미복구 항목을 고백하는 자기모순이 된다.
+            #
+            # [누가, 어디서 재검사했나] 재검사는 GUI 스레드가 아니라 **heal을 실제로
+            # 수행한 백그라운드 POTWorker**가 했다(`_POTWorker._collect_env_summary`).
+            # deps 검사는 subprocess를 쓰므로 시그널 슬롯(즉 이 스레드)에서 돌리면
+            # **창이 멈춘다** — 수 초 지연보다 프리즈가 나쁘다. 사용자가 지불한
+            # 대가는 지연이 아니라 프리즈였다. 그래서 비용은 워커가 치르고
+            # GUI는 신호로 받은 문자열만 쓴다.
+            # 판정은 여전히 여기 단독이다 — 워커는 deps 상태를 **읽어 요약만** 만든다.
+            if env_summary:
+                self._env_summary = env_summary
             self._state.set_pot(status, ready=ready)
             # _on_pot_status("failed")에서 이미 표준 실패 에러를 TUI에 발행하므로
             # report_pot에서 중복 발행하지 않는다.
             self._try_emit_ready()
+
 
     def report_ready(self, ok: bool = True, msg: str = "ready — input unlocked"):
         with self._lock:
@@ -131,17 +197,52 @@ class StartupCoordinator(QObject):
             to_tui=(st == "FAIL"),
         )
 
-    def _on_pot_finished(self, ok: bool, msg: str):
-        self.report_pot(ok, msg)
+    def _on_pot_finished(self, ok: bool, msg: str, env_summary: str = ""):
+        self.report_pot(ok, msg, env_summary)
 
     # ── READY 발산 게이트 ────────────────────────────────────
 
     def _try_emit_ready(self):
+        """READY 단일 발산점 — deps와 heal(prewarm/gate)을 **둘 다** 본다.
+
+        [READY 승격 — 2026-10-01 구조 결함 교정]
+        종전엔 UpdateWorker가 deps 검사 직후 `Environment ready`를 직접
+        TUI에 냈다. 그러나 deps 검사는 **heal 이전**이다:
+
+            00:49:01  Environment ready          ← 검사 결과만 보고 통과
+            00:49:0x  ffmpeg missing — restoring ← heal이 아직 시작
+            00:49:0x  ffmpeg restored            ← 복구 완료
+
+        즉 "준비됐다"가 "복구 중"보다 앞에 있었다. 게다가 `all_ok`은 heal
+        이전 판정이라 ffmpeg FAIL을 못 봤고, F12 요약에
+        `ffmpeg not installed`가 붙은 채 `Environment ready`가 나갔다
+        (요약은 실패를 고백하는데 표시는 준비 완료를 알림 — 자기모순).
+
+        [해법 — 상위 단일 발산]
+        판정권을 한 곳에 모은다. 이 좌표는 deps 시그널과 pot 시그널을
+        모두 받으며, `can_emit_ready()`가 둘 다 참일 때만 READY를 낸다.
+        하위 워커는 사실을 **보고**할 뿐 결론을 내리지 않는다.
+        """
         with self._lock:
             if self._state.can_emit_ready():
                 self._state.mark_ready_emitted()
-                self._emit("SYS", "READY", "ready — input unlocked")
-                self.ready_emitted.emit("SYS", False, "ready — input unlocked")
+                # [표기 계약 — v3.13.0] TUI에는 `Environment ready` **한 줄만**.
+                # 버전 요약은 정보 밀도를 해쳐 표 한 줄을 길게 먹고, 요약은
+                # F12 전용이다(디버깅에 필요한 유일한 출처).
+                #
+                # [2026-10-01 정정] heal 직후 deps를 재검사해 요약을 READY에
+                # 동봉했으나, 이는 **표기 회귀**였다 — 사용자가 그대로 지적했다:
+                #   "괄호 안 모듈 설명 들어간거 회귀임. Environment ready 만
+                #    출력되야함."
+                # 재검사 자체는 값(근거 갱신)에만 쓰고 표시는 고정한다.
+                # 의도적으로 `_env_summary`를 여기서 읽지 않는다.
+                self._emit("SYS", "READY", "Environment ready", ready=True)
+                # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
+                # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
+                if self._env_summary:
+                    from chzzktube.core.raw_log import log_f12_net
+                    log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
+                self.ready_emitted.emit("SYS", False, "Environment ready")
                 self.ui_unlocked.emit()
 
     # ── 테스트 호환 프로퍼티 ──────────────────────────────────

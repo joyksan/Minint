@@ -1,0 +1,348 @@
+# 이벤트 배전반 — READY 판정 전까지
+
+> 2026-10-01 소스 대조. `docs/architecture.md`가 **계층과 책임**을 다루는 것과
+> 별개로, 이 문서는 **이벤트(시그널·버스)의 발행점과 구독점**만 다룬다.
+> 계층도의 import 관계는 여기 그리지 않는다.
+
+## 실측 스냅샷
+
+`chzzktube/` 전수 grep 기준 (`__pycache__` 제외).
+
+| 대상 | 명령 | 개수 |
+|---|---|---:|
+| 시그널 정의 | `grep -rn '= Signal('` | **37** |
+| 시그널 발행 | `grep -rn '\.emit('` | **41** |
+| 시그널 구독 | `grep -rn '\.connect('` | **81** |
+
+`UpdateWorker.work_tick`는 2026-10-01에 제거했다(§8.3). 제거 전에는 38 / 42 였다.
+
+Qt 자체 시그널(`clicked`, `timeout`, `textChanged`)과 `raw_log` 버스 발행은
+Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
+
+## 1) 배전반 지도 — 계층 × 신호 계열
+
+**계열 정의**
+
+| 계열 | 뜻 | 선종 |
+|---|---|---|
+| **의존성(기동/수급)** | 앱 기동 게이트로 수렴하는 신호. deps·heal·READY·pot 상태 | 굵은 점선 `==>` |
+| **일반(비즈니스)** | 사용자 액션에서 시작하는 신호. 분석·다운로드·UI 입력 | 실선 `-->` |
+| **버스** | `raw_log` 버스 → Qt 시그널 변환(스레드 경계) | 실선 + 별도 표 |
+
+```text
+┌───────────────────────────────────────────────────────────┐
+│                     [ L4 · View · ui ]                    │
+│                                                           │
+│ ┌───────────────┐   ┌───────────────┐   ┌───────────────┐ │
+│ │  action_bar   │   │  header_bar   │   │  main_window  │ │
+│ │ (입력→시그널).   │   │ (경로/설정등) │   │(워치독/구독)  │ │
+│ └───────┬───────┘   └───────┬───────┘   └───────▲───────┘ │
+└─────────┼───────────────────┼───────────────────│─────────┘
+          │ URL/다운/ESC      │ 경로/폴더/설정    │ 상태 갱신
+          ▼                   ▼                   │ (ready 등)
+┌─────────┴───────────────────┴───────────────────┴─────────┐
+│                       [ L0 · Entry ]                      │
+│ ┌───────────────────────────────────────────────────────┐ │
+│ │ main.py (장면 실행 / QTimer 500ms, 15s / SC 소유)     │ │
+│ └───────┬───────────────────────────────────────▲───────┘ │
+└─────────┼───────────────────────────────────────│─────────┘
+          │ 명령 하달 (ensure/report)             │ 상태 콜백
+          ▼                                       │ (done/fail)
+┌─────────┴───────────────────────────────────────┴─────────┐
+│                 [ L3 · Control & Workers ]                │
+│                                                           │
+│ [ Control (상태 제어) ]     [ Workers (백그라운드 작업) ] │
+│ ├─ startup_coordinator      ├─ update_worker              │
+│ │  (READY 게이트/SSOT)      │  (deps 검사/일괄 수급)      │
+│ ├─ startup_state            ├─ pot_manager (POTWorker)    │
+│ │  (deps_ok & pot_ready)    │  (감지 → heal → 재검사)     │
+│ ├─ pot_manager              ├─ analyze_worker             │
+│ │  (POT 수명주기/누락 중계) │  (yt-dlp URL 분석)          │
+│ └─ controller               └─ downloader                 │
+│    (다운로드 세션 머신)        (배치 다운로드)            │
+└─────────┬───────────────────────────────────────┬─────────┘
+          │ 인프라 제어                           │ 실행/검사
+          ▼                                       ▼
+┌─────────┴───────────────────────────────────────┴─────────┐
+│                 [ L2 · Pipeline / Infra ]                 │
+│                                                           │
+│ ├─ provisioning/* (plan → executor → verifier)            │
+│ ├─ components.py  (ensure_ffmpeg / ProgressBar heal)      │
+│ ├─ updater.py     (check_deps 판정, verdict enum)         │
+│ └─ pot_server.py / node_provider (POT 서버 및 런타임)     │
+└─────────┬─────────────────────────────────────────────────┘
+          │ 시스템 로깅 및 상태 통지
+          ▼
+┌─────────┴─────────────────────────────────────────────────┐
+│                       [ L1 · Core ]                       │
+│                                                           │
+│ ├─ log_emitter.py (emit_component / emit_warn / progress) │
+│ ├─ raw_log.py     (history ⊇ F12 ⊇ TUI)                  │
+│ └─ log_event.py   (ready / blocking / component_id)       │
+└───────────────────────────────────────────────────────────┘
+```
+
+```mermaid
+flowchart TD
+    %% --- 스타일 정의 ---
+    classDef L0 fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#0f172a,font-weight:bold
+    classDef L4 fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+    classDef L3 fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef L2 fill:#fef08a,stroke:#ca8a04,stroke-width:2px,color:#713f12
+    classDef L1 fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#4c1d95
+
+    subgraph Layer4 ["L4 · View · ui"]
+        ACT["components/action_bar.py<br/>(입력 → 시그널)"]:::L4
+        HDR["components/header_bar.py<br/>(경로/폴더/F12/설정)"]:::L4
+        MW["main_window.py<br/>(버스 구독/워치독/폴백)"]:::L4
+    end
+
+    subgraph Layer0 ["L0 · Entry"]
+        MAIN["main.py<br/>(장면 실행 / QTimer 500ms, 15s / SC 소유)"]:::L0
+    end
+
+    subgraph Layer3 ["L3 · Control & Workers"]
+        SC["control/startup_coordinator<br/>(READY 게이트/기동 표기 SSOT)"]:::L3
+        SS["control/startup_state<br/>(deps_ok & pot_ready)"]:::L3
+        PM["control/pot_manager<br/>(POT 수명주기/누락 중계)"]:::L3
+        MC["control/controller<br/>(다운로드 세션 상태 머신)"]:::L3
+        
+        UW["workers/update_worker<br/>(deps 검사/일괄 수급)"]:::L3
+        PW["workers/pot_manager (POTWorker)<br/>(감지 → heal → 재검사)"]:::L3
+        AW["workers/analyze_worker<br/>(yt-dlp URL 분석)"]:::L3
+        DW["workers/downloader<br/>(배치 다운로드)"]:::L3
+    end
+
+    subgraph Layer2 ["L2 · Pipeline / Infra"]
+        PROV["infra/provisioning/*<br/>(plan → executor → verifier)"]:::L2
+        COMP["infra/components.py<br/>(ensure_ffmpeg / PB heal)"]:::L2
+        UPD["infra/updater.py<br/>(check_deps 판정)"]:::L2
+        PSRV["infra/pot_server.py<br/>(POT 서버 / node 런타임)"]:::L2
+    end
+
+    subgraph Layer1 ["L1 · Core"]
+        EMI["core/log_emitter.py<br/>(emit_warn / progress)"]:::L1
+        RAW["core/raw_log.py<br/>(history ⊇ F12 ⊇ TUI)"]:::L1
+        EVT["core/log_event.py<br/>(ready / blocking)"]:::L1
+    end
+
+    %% --- 1. Top-Down 흐름 (실선: 레이어를 아래로 밀어냄) ---
+    ACT -->|"URL/다운/ESC"| MAIN
+    HDR -->|"경로/설정/로그"| MAIN
+
+    MAIN ==>|"ensure_ready(prewarm)"| PM
+    MAIN ==>|"report_deps/upgrade"| SC
+
+    PW -->|"missing_detected"| PM
+    PM -->|"missing/status_changed"| SC
+    SS -->|"can_emit_ready"| SC
+    AW -->|"result/error"| MC
+    DW -->|"finished_all"| MC
+    
+    MAIN --> UPD
+    MAIN -->|"raw_log 구독"| RAW
+    PW --> PROV
+    PM --> COMP
+    COMP --> EMI
+    EMI --> RAW
+    RAW --> EVT
+
+    %% --- 2. Bottom-Up 콜백 (점선: 레이어 팽창 및 가로 배치 방지) ---
+    UW -.->|"check_done/stale/upgrade"| MAIN
+    PW -.->|"heartbeat → pot_work_tick"| MAIN
+    PM -.->|"pot_finished"| MAIN
+    MC -.->|"analyze_result_ready"| MAIN
+    PSRV -.->|"probe/spawn"| PM
+
+    %% --- 3. View 업데이트 신호 ---
+    SC -.->|"ready_emitted/ui_unlocked"| MW
+    MC -.->|"canceled/skip"| MW
+```
+
+## 2) 읽는 법 — 이 배선이 지키는 계약
+
+**READY는 `StartupCoordinator` 단독 권한이다.** `UpdateWorker`와 `POTManager`는
+사실(버전 요약·상태 토큰·의존성 이름)만 올리고, 문구는 상위가 만든다. 판정이
+두 곳에 있으면 뒤처진 쪽이 승자처럼 내보낸다 — 2026-10-01 실측 결함이 정확히
+그것이었다(`Environment ready`가 heal보다 먼저 나감).
+
+**두 계열은 교차하지 않는다.** 의존성 신호는 기동 게이트로 수렴하고, 일반
+신호는 사용자 액션에서 시작한다. 의존성 신호가 뷰로 직접 내려가면 게이트를
+우회한다.
+
+**deps 검사는 heal 이전, READY는 heal 이후다.** 그래서 deps 근거는
+`_POTWorker._collect_env_summary()`가 heal **후** 재검사해 `env_summary`로
+실어 보낸다. deps 검사는 subprocess를 쓰므로 GUI 스레드(시그널 슬롯)에서 돌리면
+창이 멈춘다 — 수 초 지연은 워커 스레드가 치른다.
+
+## 3) 시그널 인벤토리 — 발행점 → 구독점 (전수)
+
+열의 `파일:라인`은 모두 소스 대조값이다. `릴레이`는 `.emit`가 아니라
+signal-to-signal `.connect`로 통과시키는 지점이다.
+
+| # | 시그널 | 발행 지점 | 구독 지점 | 계열 |
+|---|---|---|---|---|
+| 1 | `UpdateWorker.check_done(list)` | `update_worker.py:72,243` | `main_window.py:1284` | deps |
+| 2 | `UpdateWorker.deps_failed(list)` | `update_worker.py:242` | `main_window.py:1288` | deps |
+| 3 | `UpdateWorker.stale_found(list)` | `update_worker.py:253` | `main_window.py:1286` | deps |
+| 4 | `UpdateWorker.upgrade_done(bool,str)` | `update_worker.py:70,322,336` | `main_window.py:1361,1392` | deps |
+| 5 | ~~`UpdateWorker.work_tick()`~~ | **제거(2026-10-01)** | — | (폐기) |
+| 6 | `_POTWorker.finished_signal(bool,str,str)` | `pot_manager.py:98` | `pot_manager.py:558` | deps |
+| 7 | `_POTWorker.heartbeat()` | `pot_manager.py:54` | `pot_manager.py:563` → `pot_work_tick` | deps |
+| 8 | `_POTWorker.missing_detected(list)` | `pot_manager.py:69` | `pot_manager.py:561` | deps |
+| 9 | `POTManager.missing_detected(list)` | `pot_manager.py:561` (릴레이) | `startup_coordinator.py:50` | deps |
+| 10 | `POTManager.pot_status_changed(str)` | `pot_manager.py:567,601` | `startup_coordinator.py:44`, `main_window.py:194` | deps |
+| 11 | `POTManager.pot_finished(bool,str,str)` | `pot_manager.py:607` | `startup_coordinator.py:45`, `main_window.py:194` | deps |
+| 12 | `POTManager.pot_work_tick()` | `pot_manager.py:563` | `main_window.py:197` | deps |
+| 13 | `StartupCoordinator.ready_emitted(str,bool,str)` | `startup_coordinator.py:174,245` | 뷰 소비 | deps |
+| 14 | `StartupCoordinator.ui_unlocked()` | `startup_coordinator.py:175,246` | `main_window.py:198` | deps |
+| 15 | `StartupCoordinator.pot_status_changed(str)` | `startup_coordinator.py:183` (포워드) | 뷰 | deps |
+| 16 | `MediaController.analyze_result_ready(dict)` | `controller.py:132` (릴레이) | `main_window.py:208` | 일반 |
+| 17 | `MediaController.analyze_error_occurred(object)` | `controller.py:133` (릴레이) | `main_window.py:209` | 일반 |
+| 18 | `MediaController.analyze_activity()` | `controller.py:134` (릴레이) | `main_window.py:222` | 일반 |
+| 19a | `MediaController.canceled_changed(bool)` | `controller.py:108` | 버튼 enable/disable | 일반 |
+| 19b | `MediaController.skip_changed(bool)` | `controller.py:113` | 버튼 enable/disable | 일반 |
+| 19c | `MediaController.analyzing_changed(bool)` | `controller.py:118` | 버튼 enable/disable | 일반 |
+| 20 | `AnalyzeWorker.result_ready(dict)` | `analyze_worker.py:260,335,423` | `controller.py:132` | 일반 |
+| 21 | `AnalyzeWorker.error_occurred(object)` | `analyze_worker.py:252,256,432,452` | `controller.py:133` | 일반 |
+| 22 | `AnalyzeWorker.activity()` | `analyze_worker.py:107,140,176` | `controller.py:134` | 일반 |
+| 23 | `DownloadWorker.finished_all(int,int)` | `downloader.py:196`, `finalizer.py:122` | `controller.py:245` | 일반 |
+| 24a | `ActionBar.url_changed(str)` | `action_bar.py:192` | `main_window.py:744` | 일반 |
+| 24b | `ActionBar.analyze_triggered(str,bool)` | `action_bar.py:221` | `main_window.py:745` | 일반 |
+| 24c | `ActionBar.download_requested()` | `action_bar.py:110` (`returnPressed`) | `main_window.py:746` | 일반 |
+| 24d | `ActionBar.esc_requested()` | `action_bar.py:146` | `main_window.py:747` | 일반 |
+| 24e | `ActionBar.load_txt_requested(str)` | `action_bar.py:233,243` | `main_window.py:748` | 일반 |
+| 25a | `HeaderBar.path_changed(str)` | `header_bar.py:116` | 경로 반영 | 일반 |
+| 25b | `HeaderBar.change_folder_requested()` | `header_bar.py:117` | 폴더 변경 | 일반 |
+| 25c | `HeaderBar.open_folder_requested()` | `header_bar.py:124` | 폴더 열기 | 일반 |
+| 25d | `HeaderBar.toggle_log_requested()` | `header_bar.py:88` (버튼 직결) | F12 열기 | 일반 |
+| 25e | `HeaderBar.open_settings_requested()` | `header_bar.py:93` (버튼 직결) | 설정창 | 일반 |
+| 26a | `GuiLogBridge.tui_signal(object,bool,bool)` | `main_window.py:136` (버스 구독) | `main_window.py:788` `QueuedConnection` | 버스 |
+| 26b | `GuiLogBridge.full_signal(object,bool)` | `main_window.py:137` (버스 구독) | `main_window.py:789` `QueuedConnection` | 버스 |
+
+### 이중 정의 시그널
+
+`missing_detected`와 `pot_status_changed`는 **워커와 매니저에 같은 이름으로 두 번**
+정의된다(워커 내부 신호 → 매니저 릴레이 신호). 배전반에서 층을 구분해야 하는 이유다.
+
+| 이름 | 워커 계층 | 매니저 계층 |
+|---|---|---|
+| `missing_detected(list)` | `pot_manager.py:26` | `pot_manager.py:499` |
+| `pot_status_changed(str)` | `_POTWorker` 내부 상태 | `pot_manager.py:489` |
+
+## 4) 로그 버스 — 시그널이 아닌 통로
+
+`raw_log`는 Qt 시그널이 아니다. bounded queue + 포함관계 버스이며, 모든 계층의
+워커 스레드 로그가 여기를 지나 GUI 스레드로 넘어온다.
+
+| 발행 함수 | 위치 | 역할 |
+|---|---|---|
+| `raw(tag,msg,to_tui,...)` | `core/raw_log.py:253` | 단일 진입. history=전량, F12=전량, TUI=`to_tui=True`만 |
+| `log_f12_net(msg,...)` | `core/raw_log.py:325` | 네트워크·수급 원문 (TUI 차단) |
+| `log_f12_cli(cmd,out,...)` | `core/raw_log.py:289` | CLI 원문 (TUI 차단) |
+
+포함관계 계약: **"F12가 안 받는 로그"는 존재하지 않는다.** 진행 이벤트
+(`is_progress=True`)만 F12 적재에서 제외된다 — 같은 틱이 초마다 쌓이면
+진단 가치가 무의미해지기 때문.
+
+## 5) 모듈 책임과 관심사
+
+| 모듈 | 계층 | 책임 | 알리는 방식 |
+|---|---|---|---|
+| `main.py` | L0 | 장면 실행, 타이머(500ms 검사·15s 폴백), `StartupCoordinator` 소유 | `ensure_ready`·`report_*` |
+| `control/startup_coordinator.py` | L3 | READY 게이트 + 기동 표기 SSOT | `ready_emitted`·`ui_unlocked`·`raw_log` |
+| `control/startup_state.py` | L3 | 기동 상태 단일 공급원(RLock, 플래그 조합) | `can_emit_ready()` 등 |
+| `control/gate_state.py` | L3 | 게이트·워치독 무장/해제·POT 재시도 상태(Qt 무의존 컨테이너) | 반환값만(시그널 없음) |
+| `control/pot_manager.py` | L3 | POT 수명주기, 누락 감지 중계, heal 워커 스폰·회수 | `pot_*`·`missing_detected` |
+| `control/controller.py` | L3 | 다운로드 세션 상태 머신, URL 검증 게이트, 워커 생명주기 | `analyze_*`·`canceled/skip/analyzing` |
+| `workers/update_worker.py` | L3 | deps 검사·일괄 수급, 판정 플래그(`blocking`/`rebuild`) | 4종 시그널 |
+| `pot_manager.py` `_POTWorker` | L3 | heal 감지 → 진행바 수급 → probe, heal 후 deps 재검사 | 3종 시그널 |
+| `workers/analyze_worker.py` | L3 | yt-dlp URL 분석(경량/딥), 추출 우회 | 3종 시그널 |
+| `workers/downloader.py` | L3 | 배치 다운로드 오케스트레이션(평탄화·분기·마감) | `finished_all` |
+| `infra/provisioning/*` (11) | L2 | 수급 파이프라인(plan→resolver→executor→verifier→committer) | `raw_log`·진행 콜백 |
+| `infra/components.py` | L2 | ffmpeg/node 개별 수급, `ProgressBar` heal 진행 | `ProgressBar`→`raw_log` |
+| `infra/updater.py` | L2 | `check_deps()` 판정(verdict enum) | 반환값·`raw_log` |
+| `infra/pot_server.py`·`node_provider.py` | L2 | POT 서버 수명주기, node 런타임 요구 충족 | `raw_log`·프로브 결과 |
+| `ui/main_window.py` | L4 | 버스 구독, 워치독, 폴백 타이머, 모든 슬롯 | 시그널 구독 → UI 갱신 |
+| `ui/progress_bar.py` | L4 | **진행 바 정본**(`pct`/`bar_frac`/`speed`, msg는 상태 토큰) | `emit_progress`→`raw_log` |
+| `ui/components/action_bar.py`·`header_bar.py` | L4 | 사용자 입력 → 시그널 | 10종 시그널 |
+| `core/raw_log.py` | L1 | 단일 진실 버스(history⊇F12⊇TUI) | 자체 구독(큐) |
+| `core/log_event.py` | L1 | `LogEvent` DTO(판정 플래그 포함) | 데이터만 |
+| `core/log_emitter.py` | L1 | `emit_component`/`emit_warn`/`emit_progress` 라벨링 SSOT | `LogEvent` 반환 |
+| `pipeline/*` (13) | L2 | 대상 분류·평탄화·다운로드 진행 틱·마감 | `raw_log`·콜백 |
+
+## 6) 표기 SSOT — 누락 WARN이 상위에서 나오는 이유
+
+2026-10-01 교정. 감지 지점이 표기를 직접 만들면 의존성이 늘 때마다 문구가
+갈린다. 실제로 그렇게 되었고, 그 결과 주황 WARN이 아니었고 TUI에서 아예 사라졌다.
+
+| 단계 | 계층 | 책임 |
+|---|---|---|
+| ① 감지 | `_POTWorker._detect_missing()` | `self.missing`에 **이름만** (`ffmpeg`/`node`/`ytdlp`/`bgutil`) |
+| ② 중계 | `POTManager.missing_detected` | 신호 전달만 — 문구 없음 |
+| ③ 발산 | `StartupCoordinator._on_missing_detected()` | `_MISSING_LABEL` 표로 **표준 WARN 1줄**(주황), `to_tui=True` |
+| ④ heal | `_POTWorker._heal_missing()` | `ProgressBar` 진행 바로 실제 수급 |
+| ⑤ 완료 | `ffmpeg restored`(동일 `component_id` → 제자리 갱신) → READY | |
+
+**감지와 heal이 분리된 이유.** 한 함수면 WARN이 진행 바 **뒤**에 와서
+"무엇이 손상됐는지"가 먼저 보이지 않는다. 계약은 이 순서다:
+
+```
+헤드로그 → 의존성 누락 WARN(주황) → heal 진행 바 → READY
+```
+
+**`emit_error_standard`/`emit_error_warn`이 `component_id`를 받는 이유.**
+`_note`의 TUI 게이트는 `component_id`/`is_progress` presence로 통과를 다시는데,
+표준 에러 헬퍼가 이걸 받을 수 없어서 누락 WARN이 F12에만 남고 TUI에서
+사라졌다(실측). 헬퍼가 진행 속성을 받아야 게이트를 통과한다.
+
+## 7) 진행 표기 규격
+
+진행 바의 정본은 `ui/progress_bar.py` 하나다. 최초 수급·heal·update가 모두
+같은 정본을 쓴다 — 별도 형식을 만들면 수급과 heal이 화면에서 달라지고
+어느 쪽이 표준인지 모른다.
+
+| 항목 | 규격 |
+|---|---|
+| `msg` | 상태 토큰만: `starting` / `downloading` / `verifying` / `completed` / `failed` |
+| 수치(%) | `pct` 필드 |
+| 바 길이 | `bar_frac` 필드 (0.0~1.0) |
+| 속도 | `speed` 필드 |
+| 동일 행 갱신 | `component_id` 동일 |
+| 단계 전환 | `ProgressBar.phase(msg)` — 바 하나, 토큰만 교체 |
+
+수치를 `msg`에 박아넣으면 소비자가 표기로 추측하게 된다(§12-48). 그래서
+`"downloading X — 42% (3MB/7MB)"` 같은 형식은 금지된다.
+
+## 8) 리뷰 기록
+
+작성 후 소스 대조로 실제 오류 2건을 잡아 바로잡았다. 같은 실수를 반복하지
+않기 위해 남긴다.
+
+| 발견 | 오류 | 정정 |
+|---|---|---|
+| 1차 | `MediaController.analyze_*` 3종을 `.emit`로 적었으나 실제로는 **릴레이 `.connect`**(`controller.py:132-134`) | 표에 `(릴레이)` 표기 |
+| 2차 | `ActionBar.*`·`HeaderBar.*` 와일드카드로 뭉뚱그려 13개 개별 신호가 드러나지 않음. 3개는 누락 | 19a~26b로 행 분할, 전수 대조 무누락 |
+| 3차 | `work_tick` 구독처를 "폴백 타이머 연장 경로"라고 **추측**했으나 실제 구독자 0건 | 의도 추적 후 **제거**(§8.3) |
+| 3차 | `control/gate_state.py`를 모듈 책임 표에서 누락 | 행 추가(Qt 무의존, 시그널 없음) |
+
+### 8.3 `UpdateWorker.work_tick` 제거 (의도 추적 결과)
+
+**의도.** 폴백 타이머(`_fallback_timer`) 연장이 목적이었다. 폴백 타이머는
+v3.8.1에서 완전히 제거됐다(`main_window.py:261-266` 주석). 그때 **슬롯만**
+지우고 Signal 정의와 `_tick()` 발행 호출을 남겨뒀다.
+
+**후계 회로.** 만료 판정은 `gate_watchdog.check_timeout()`을
+`_poll_watchdogs()`(1초 폴링)가 보고, 만료 시 `_on_gate_timeout()`이 POT
+작업을 정리한다. `pot_work_tick`(POT)만 이 회로에 연결돼 있었고
+`work_tick`(UpdateWorker)만 빠져 있었다 — 그래서 구독자 0건이었다.
+
+**판단.** 폴백 타이머 연장이 목적이고 그 회로가 사라졌으므로 **제거가 맞다.**
+정의(`work_tick`)·발행(`_tick` 호출)·계약 테스트를 함께 걷어냈다. 구독자 없는
+하트비트는 다음 사람이 "폴백 타이머 연장 신호인가?" 하고 되살릴 미끼가 된다.
+
+**남긴 것.** `_had_action()`은 `_tick`이 유일한 호출부였지만 판정 로직 자체는
+유효하다(`_provision_cb`의 "요약 결론" 축약에 쓰임). 그래서 **함수는 유지**하고
+docstring에 용도를 명시했다.
+
+

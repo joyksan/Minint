@@ -52,8 +52,42 @@ class ProgressBar:
         self._start_time = time.monotonic()
         self._last_update = 0
         self._last_downloaded = 0
+        self._last_pct = 0
         self._finished = False
         self._emit(0, 0.0, "starting", speed="")
+
+    def phase(self, msg: str) -> None:
+        """같은 바를 **다른 단계 토큰**으로 넘긴다 (진행률은 유지).
+
+        [왜 필요한가 — 2026-10-01]
+        heal은 바가 있는 채로 여러 단계를 거친다:
+            downloading → verifying → completed
+        종전엔 각 단계를 별도 `emit_component` 텍스트로 냈는데,
+        ① 바가 안 그려졌고(`pct`/`bar_frac`가 없음)
+        ② 단계가 TUI에 새 줄로 쌓였다
+        → 바는 하나, **토큰만** 바꾼다. 그러면 사용자는
+        "같은 작업이 다음 단계로 넘어가는 중"으로 읽는다.
+
+        [msg 규격 — 여기 정의가 있다]
+            starting / downloading / verifying / completed / failed
+        수치(%·MB·속도)는 msg에 넣지 않는다. `pct`/`bar_frac`/`speed`
+        필드가 그린다 — 소비자가 표기로 추측하지 않게(§12-48).
+        """
+        if self._finished:
+            return
+        # [bar_frac] pct로부터 되살리지 않고 **마지막 실측 비율**을 쓴다.
+        # (pct는 정수라 0~100 사이 어느 값으로도 되돌릴 수 없다 — pct/100을
+        #  쓰면 1.0이 아니라 잘못된 미소수를 만들어 바가 튄다)
+        bar_frac = 0.0
+        if self.total and self._last_downloaded:
+            bar_frac = min(self._last_downloaded / self.total, 1.0)
+        pct = self._last_pct or 0
+        speed_bps = 0.0
+        if self._start_time:
+            elapsed = time.monotonic() - self._start_time
+            if elapsed > 0 and self._last_downloaded:
+                speed_bps = self._last_downloaded / elapsed
+        self._emit(pct, bar_frac, msg, speed=self._format_speed(speed_bps))
 
     def update(self, downloaded: int, total: int):
         if self._finished:
@@ -62,6 +96,7 @@ class ProgressBar:
         now = time.monotonic()
         if self.total is None or total != self.total:
             self.total = total
+        self._last_downloaded = downloaded
 
         # Rate limit: minimum time interval OR minimum percentage delta
         pct = 0

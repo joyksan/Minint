@@ -210,7 +210,10 @@ class TestEnvironmentIsolation:
         log = []
         result = components._ensure_ffmpeg_macos(log.append, force=True)
 
-        assert result is None, f"_ensure_ffmpeg_macos failed: {result}; log={log}"
+        # [ADR-020 계약] 성공은 `FfmpegErr.OK` 코드 — 문자열도 None도 아니다.
+        assert result is components.FfmpegErr.OK, (
+            f"_ensure_ffmpeg_macos failed: {result}; log={log}"
+        )
         ffmpeg_bin_dir = tmp_path / "ffmpeg" / "bin"
         assert (ffmpeg_bin_dir / "ffmpeg").is_file(), list(tmp_path.iterdir())
         assert (ffmpeg_bin_dir / "ffprobe").is_file(), list(ffmpeg_bin_dir.iterdir())

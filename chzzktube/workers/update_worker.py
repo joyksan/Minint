@@ -39,7 +39,6 @@ class UpdateWorker(QThread):
     # 게이트는 deps_ok(검사 완료)만 필요하므로 네트워크가 게이트를 막지 않는다.
     stale_found = Signal(list)
     upgrade_done = Signal(bool, str)
-    work_tick = Signal()
     deps_failed = Signal(list)
 
     def __init__(self, parent=None, upgrade=False, stale_updates=None, channel='stable', check_updates=True):
@@ -49,6 +48,9 @@ class UpdateWorker(QThread):
         self.channel = channel
         self.check_updates = check_updates
         self._cancelled = False
+        # [READY 승격 2026-10-01] deps 검사 근거(version summary). 판정하지 않고
+        # 상위(StartupCoordinator)에 넘길 **데이터**다 — 이 워커는 heal을 모른다.
+        self.env_summary: str = ""
 
     def cancel(self):
         self._cancelled = True
@@ -100,7 +102,9 @@ class UpdateWorker(QThread):
         rebuild = [lb for lb, g in gates.items() if g is Gate.REBUILD]
         # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
         # prewarm(실제 빌드 담당 경로)으로 넘긴다.
-        all_ok = not blocking and not rebuild
+        # [판정 권한 제거] 종전 여기서 `all_ok`을 만들어 READY를 냈다. 이 워커는
+        # heal을 모르므로 그 판정은 항상 **heal 이전**이다 — 즉 늦었다.
+        # 판정은 상위(StartupCoordinator) 단독. 여기서는 사실만 모은다.
         first_run = updater._first_run_cached()
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         # 첫 실행: 무엇을 준비 중인지 1줄로 선언하고, 검사 결과는 띄우지 않는다.
@@ -159,15 +163,19 @@ class UpdateWorker(QThread):
                     to_tui=True,
                 )
 
-        if all_ok:
-            # [v3.13.0] 환경 준비 줄을 TUI / F12로 분리 발행한다.
-            #   TUI: "Environment ready" 만 — 버전 요약은 정보 밀도를 해쳐
-            #        표 한 줄을 길게 먹고, 이미 SYS OK 레벨이 준비 완료를
-            #        말한다(요약은 중복 정보).
-            #   F12: 버전 요약까지 — 디버깅에 필요한 유일한 출처.
-            # '✔' 이모지는 v3.13.0에서 제거했다. Apple Color Emoji 폴백
-            # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
-            # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
+        # [READY 판정 제거 — 2026-10-01]
+        # 종전엔 여기서 `all_ok = not blocking and not rebuild`를 계산해
+        # READY를 발행했다. 이 워커는 deps 검사만 하고 **heal을 모른다.**
+        # 그래서 ffmpeg 삭제 기동 시 heal이 시작하기도 전에 READY가 나갔다
+        # (실측: 00:49:01 Environment ready → 1초 뒤 ffmpeg missing — restoring).
+        #
+        # → 이 워커는 **사실만 보고**한다. 검사 결과(version summary)와
+        #   게이트 실패 목록(deps_failed)을 그대로 올리고, "준비됐는가"는
+        #   상위 StartupCoordinator가 deps + heal 신호를 모두 본 뒤 낸다.
+        #   판정 권한이 두 곳에 있으면 (§12-48) 어느 한쪽이 뒤처진 판정을
+        #   승자처럼 내보내게 된다 — 그것이 실측된 결함 그 자체다.
+        gate_failures = list(dict.fromkeys(blocking + rebuild))
+        if not gate_failures:
             summary_parts = []
             for label, _, ver, gate in results:
                 v = str(ver).strip()
@@ -194,19 +202,26 @@ class UpdateWorker(QThread):
                     )
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)
-            # TUI — 준비 완료만 알린다 (버전 요약 없음)
+            # [READY 승격 — 2026-10-01]
+            # 종전엔 여기서 `Environment ready`를 직접 발행했다. 그러나 이
+            # 워커는 deps 검사만 하고 **heal을 모른다.** POTWorker prewarm이
+            # 별도 스레드에서 ffmpeg/node/bgutil을 복구하는 동안 이 줄이
+            # 먼저 TUI에 떴다(실측: ffmpeg 삭제 → 00:49:01 `Environment ready`
+            # → 1초 뒤 `ffmpeg missing — restoring` → heal 성공). 즉
+            # "준비됐다"가 "복구 중"보다 앞에 놓이는 거짓말이었다.
+            #
+            # → 발행 권한을 **상위 계층**으로 올린다. StartupCoordinator는
+            #   deps 시그널과 pot(prewarm/heal) 시그널을 **둘 다** 받은 뒤에야
+            #   READY를 내린다. 여기서는 판정에 쓰인 근거(version summary)를
+            #   넘길 뿐, 판정하지 않는다.
+            self.env_summary = summary_str
             raw_log.raw(
                 "deps",
-                LogEvent(stage="SYS", status="OK", scope="MAIN", msg="Environment ready", is_status=False),
-                to_tui=True,
+                LogEvent(stage="SYS", status="OK", scope="MAIN",
+                         msg=f"deps verified{f'  ({summary_str})' if summary_str else ''}",
+                         is_status=False),
+                to_tui=False,  # [TUI] 준비 완료 표기는 READY가 단독으로 낸다
             )
-            # F12 — 버전 요약까지 (디버깅 출처 보존)
-            if summary_str:
-                raw_log.raw(
-                    "deps",
-                    LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"Environment ready  ({summary_str})", is_status=False),
-                    to_tui=False,
-                )
         # [Perf] CLI raw 수집 제거 — 버전은 check_deps()가 manifest로 이미 확보했다.
         # 기동 시 4회 subprocess(~500ms)는 F12 전용 정보에 기도를 대가로 지불할 값이 없다.
         # 필요 시 F12 열람 시점에 지연 수집한다.
@@ -223,7 +238,6 @@ class UpdateWorker(QThread):
         #   찍고 입력을 풀었다. 결함을 용인하는 설계였다.
         #   prewarm(=실제 빌드 담당 경로)이 deps_ok를 본 뒤 켜지므로,
         #   여기서 막아도 빌드는 진행된다 — 그저 "준비됐다"고 속이지 않는다.
-        gate_failures = list(dict.fromkeys(blocking + rebuild))
         self.deps_failed.emit(gate_failures)
         self.check_done.emit([])
 
@@ -266,7 +280,15 @@ class UpdateWorker(QThread):
         # 한 곳이 다른 곳과 어긋나 TUI 게이지가 굳는 버그가 났다
         # (CHANGELOG: "OK/DONE 마감 이벤트 차단"). 판정 로직은 한 곳에만 둔다.
         show = visibility_of(event)
-        self._tick(event)
+        # [work_tick 제거 — v3.8.1 폴백 타이머 후속 정리, 2026-10-01]
+        # `_tick()`이 여기서 work_tick를 발행했으나 **구독자가 0건**이었다.
+        # v3.8.1에 폴백 타이머를 완전히 제거하면서 슬롯만 지우고 Signal 정의와
+        # 발행 호출을 남겨둔 잔재다(문서 `docs/event_bus_map.md` §8).
+        # 만료 판정은 이후 회로가 맡는다: `gate_watchdog` + `_poll_watchdogs()`
+        # (1초 폴링) → `_on_gate_timeout()`. POT 쪽 `pot_work_tick`만 그 회로에
+        # 연결되어 있고, UpdateWorker 쪽만 빠져 있었다.
+        # 폴백 타이머 연장이 목적이었고 그 회로가 사라졌으므로 정의·발행을 함께
+        # 걷어낸다 — 죽은 배선은 다음 사람이 되살릴 미끼가 된다.
         raw_log.raw(
             "deps", event, to_tui=show,
             component_id=component_id, is_progress=is_progress,
@@ -274,15 +296,17 @@ class UpdateWorker(QThread):
 
     @staticmethod
     def _had_action(tui_line):
+        """수급 진행 로그인지 판별 — 모듈 docstring의 '요약 결론' 축약용.
+
+        [사용처] `_provision_cb`가 이 판정으로 진행 로그를 세어 '요약 결론'
+        1줄만 남긴다. `work_tick` 발행은 2026-10-01에 제거되었고(구독자 0건),
+        이 판정 자체는 요약 축약에 계속 쓰인다.
+        """
         from chzzktube.core.log_event import safe_log_msg
         text = safe_log_msg(tui_line)
         verb = ("downloading", "fetching", "installing", "extracting",
                 "reinstalling", "reconfiguring", "brew install")
         return any(v in text.lower() for v in verb)
-
-    def _tick(self, tui_line):
-        if self._had_action(tui_line):
-            self.work_tick.emit()
 
     def _do_upgrade(self):
         import asyncio

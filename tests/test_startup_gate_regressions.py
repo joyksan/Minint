@@ -410,15 +410,30 @@ def test_no_fallback_defer():
     assert not hasattr(fake, "defer_fallback_timer")
 
 
-def test_work_tick_fires_only_on_real_provisioning():
-    """하트비트는 실제 다운로드/설치 동사에서만 발화한다(로그 신호 아님)."""
-    _app()
+def test_work_tick_removed_with_fallback_circuit():
+    """[v3.8.1 후속 정리 2026-10-01] `work_tick`는 폴백 타이머의 잔재다.
+
+    [왜 제거했나] 폴백 타이머(`_fallback_timer`)는 v3.8.1에서 완전히 제거됐다
+    (`main_window.py` 261~266행 주석). 그때 **슬롯만** 지우고 Signal 정의와
+    `_tick()` 발행 호출을 남겨뒀다. 그런데 구독자는 어디에도 없었다 —
+    `pot_work_tick`만 후계 회로(`gate_watchdog` + `_poll_watchdogs`)에 연결돼 있고
+    UpdateWorker 쪽만 빠져 있었다.
+
+    [만료는 누가 판정하나] `gate_watchdog.check_timeout()`을 `_poll_watchdogs()`
+    (1초 폴링)가 재고, 만료 시 `_on_gate_timeout()`이 POT 작업을 정리한다.
+    폴백 타이머 연장이 목적이었고 그 회로가 사라졌으므로 발행을 함께 걷어낸다.
+
+    [이 테스트의 계약] 되살아나면 안 된다 — 구독자 없는 하트비트는 다음 사람이
+    "폴백 타이머 연장 신호인가?" 하고 되살릴 미끼가 된다.
+    """
     worker = UpdateWorker(upgrade=True)
-    ticks = []
-    worker.work_tick.connect(lambda: ticks.append(1))
-    worker._tick("Downloading yt_dlp-2026.8.19-py3-none-any.whl (3.1 MB)")
-    worker._tick("Requirement already satisfied: streamlink")
-    assert len(ticks) == 1
+    assert not hasattr(worker, "work_tick"), (
+        "work_tick가 되살아났다 — 폴백 타이머는 v3.8.1에 제거됐다. "
+        "만료는 gate_watchdog + _poll_watchdogs가 판정한다"
+    )
+    assert not hasattr(worker, "_tick"), (
+        "_tick()은 work_tick 발행용이었다. 없으면 없어야 한다"
+    )
 
 
 # ── Followup-2/3/4/5/6: 게이트 하드닝 회귀 ──────────────────────────

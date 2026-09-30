@@ -8,6 +8,97 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-01 — v3.13.3 : READY 게이트 상위 승격 · heal 진행 바 · 누락 WARN 전파 (minor)
+
+#### 배경
+
+의존성 손상 후 단일 재기동에서 heal은 성공하는데도 화면은 실패처럼 보이던
+문제에서 시작했습니다. 조사 끝에 **원인이 4개**로 나뉘었고, 그중 하나는
+**테스트가 통과하는데 실기동에서만 드러나는 구조적 결함**이었습니다.
+
+[ADR-020](decisions/ADR-020-runtime-fault-structural-signals.md) ·
+[tasks/[v3.13.3]deps_arch_review.md](../tasks/[v3.13.3]deps_arch_review.md) ·
+[docs/event_bus_map.md](event_bus_map.md) 신규
+
+- **READY가 heal보다 먼저 났다 (판정 권한 역전)**
+  - **문제**: `UpdateWorker`가 deps 검사(heal **전**) 직후 `Environment ready`를
+    직접 냈다. 실측 순서: `00:49:01 Environment ready` → 1초 뒤
+    `ffmpeg missing — restoring` → heal 성공. "준비됐다"가 "복구 중"보다 앞섰다.
+    더 나쁜 건 F12 요약이 `ffmpeg not installed`를 고백하는데 TUI는 준비 완료를
+    알렸다는 자기모순.
+  - **수정**: READY 권한을 `StartupCoordinator` 단독으로 승격. 하위 워커는
+    근거(버전 요약·상태 토큰·의존성 이름)만 보고하고, deps+pot 신호를 **모두**
+    받은 뒤 `_try_emit_ready()`가 낸다. `main_window`는 `report_deps(..., summary=)`
+    로 근거만 넘긴다.
+
+- **`ensure_ffmpeg` 성공/실패 계약이 뒤집혀 있었다**
+  - **문제**: 성공이 `None`(falsy), 실패가 문자열(truthy)인데 두 heal 경로의 판정이
+    **정반대**였다. prewarm의 `if not ensure_ffmpeg(...)`는 `not None == True`가 되어
+    **성공을 실패로** 보고, heal 성공 직후에 `ffmpeg missing → check network (F12)`를
+    띄웠다.
+  - **수정**: `FfmpegErr.OK` 도입으로 성공도 truthy 코드가 됐다. 양쪽 호출부가
+    `is not components.FfmpegErr.OK` 명시 비교로 통일.
+
+- **heal 진행 바가 배선돼 있지 않았다**
+  - **문제**: `_ffmpeg_progress_event`는 **호출부가 없는 죽은 코드**였고, TUI 바는
+    `pct`/`bar_frac` 필드가 그리는데 heal은 `emit_component`(텍스트)만 냈다.
+    bottle 다운로드가 10초 넘게 걸리는데 TUI에 아무것도 안 보였다.
+  - **수정**: 최초 수급의 정본인 `ProgressBar`를 그대로 재사용. `_write_bottle_payload`
+    에 `on_progress` 콜백을 추가해 `Content-Length` 기준으로 %를 계산한다.
+    `phase(msg)`를 신설해 **바 하나, 상태 토큰만 교체**한다
+    (`starting`/`downloading`/`verifying`/`completed`/`failed`).
+  - **주의**: 수치를 `msg`에 박아넣지 않는다 — 필드가 그린다(§12-48).
+
+- **누락 WARN이 TUI에서 사라졌다 (회귀)**
+  - **문제**: `_note("ffmpeg missing — restoring", True)`가 `status="OK"`(stage=POT)
+    라 주황색이 아니었고, `component_id`가 없어 `_note`의 TUI 게이트에 막혀 **F12에만**
+    남았다. 캡처 실측: 헤드로그 다음이 곧 진행 바, 누락 줄 없음.
+  - **근본**: `emit_error_standard`/`emit_error_warn`이 **`component_id`를 받지
+    못했다.** 게이트가 요구하는 진행 속성을 헬퍼가 표현할 수 없어서 WARN이 TUI를
+    통과하지 못했다. 헬퍼에 파라미터를 추가해 해결.
+  - **수정(책임 이동)**: 감지 지점은 **이름만** 알린다(`_detect_missing`) → 상위
+    `StartupCoordinator._on_missing_detected`가 `_MISSING_LABEL` 표로 **표준 WARN
+    1줄**을 만든다. 감지와 heal을 분리(`_heal_missing`)해 WARN이 진행 바보다
+    **먼저** 나오게 했다. 계약: 헤드로그 → 누락 WARN → heal 진행 바 → READY.
+
+- **TUI/F12 노이즈 격리 복원 (사용자 지적)**
+  - `Environment ready`는 **단독 한 줄**. heal 후 deps 근거는 F12로만
+    (`env ready (...)`) — 요약을 READY 줄에 동봉했다가 표기 회귀로 지적받아 되돌림.
+  - `bootstrapped from host (/opt/homebrew/bin)`은 절대경로이므로 F12 전용.
+  - `ffmpeg restored`는 `component_id="ffmpeg"` 동일 행 갱신으로 앞서 난 실패 행을
+    **덮어쓰되**, 문구는 F12로만 보낸다(고양 + 노이즈 격리).
+
+- **`UpdateWorker.work_tick` 제거 (죽은 신호)**
+  - v3.8.1에 폴백 타이머를 완전히 제거하면서 **슬롯만** 지우고 Signal 정의와 `_tick()`
+    발행 호출을 남겨뒀다. 구독자 0건. 정의·발행·계약 테스트를 함께 제거하고
+    되살아나면 실패하는 부재 확인 테스트로 교체.
+
+- **미해결 (리뷰에서 발견, 미수정)**
+  - **B4 — macOS ffmpeg bottle heal이 구조적으로 항상 실패한다**: bottle의
+    `@@HOMEBREW_PREFIX@` placeholder를 치환하지 않고, `libvmaf`(선택 의존성) dylib이
+    bottle에 없어 **세 bottle 전부 dyld 실패**한다. 항상 `bootstrapped from host`로
+    넘어가며, homebrew ffmpeg가 없는 머신에서는 heal 전체가 실패한다. 공식 bottle
+    키는 `arm64_golden_gate`/`arm64_tahoe`/`arm64_sequoia` 3종뿐이다.
+  - **B1** — `_POTWorker._tick` 호출부 0건(POT 게이트 워치독 발신사 부재)
+  - **B2** — `main_window.py` 메서드 중복 정의 9개(죽은 코드)
+  - **B3** — `_on_analysis_timeout`에 무관한 코드
+  - 상세와 후보안은 `tasks/[v3.13.3]deps_arch_review.md` 참조.
+
+#### 검증
+
+- `pytest` 957 passed (신규 계약 테스트 22개: READY 단독 권한, `FfmpegErr` 대칭성,
+  진행 바 규격, 누락 WARN 상위 전파, 워치독 스레드 배선, F12 격리, READY 표기)
+- 실기동 5줄 계약 캡처(ffmpeg 삭제 → 단일 재기동):
+  ```
+  SYS   OK     MAIN   ChzzkTube v3.13.3
+  DEPS  WARN   FFMP   ffmpeg missing → restoring...
+  DEPS  RUN    FFMP   ▓▓▓▓▓▓▓▓▓▓ · 100% · 7.5 MB/s · verifying
+  DEPS  OK     FFMP   ffmpeg restored
+  SYS   READY  MAIN   Environment ready
+  ```
+- 이벤트 배전반 전수 문서화: `docs/event_bus_map.md`
+  (시그널 37 / 발행 41 / 구독 81, 계층×계열 mermaid + 인벤토리 + 모듈 책임)
+
 ### 2026-09-30 — v3.13.3 : 자가치유 배선 (probe는 신호만, 판단은 오케스트레이터) (minor)
 
 #### 배경
