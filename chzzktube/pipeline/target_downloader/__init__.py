@@ -24,6 +24,7 @@
 # 라이브 레코더 (기존 td._lr 호환용)
 import chzzktube.pipeline.live_recorder as _lr
 from chzzktube.core import raw_log
+from chzzktube.infra.ytdlp_inprocess import download_error_class as _download_error_class
 
 # 치지직
 from .chzzk import _download_chzzk, _download_chzzk_live, _http_download
@@ -55,13 +56,17 @@ from .youtube_live import _download_youtube_live
 
 # 유튜브 VOD
 from .youtube_vod import (
-    YtDownloadError,
     _download_vod,
     _emit_vod_success,
     _ensure_pot_server_ready,
     _max_requested_height,
     _needs_pot_promotion,
 )
+
+# [ADR-016] 예외 클래스도 인프라가 소유한다. 앱 코드가 `import yt_dlp`를 하지
+# 않도록 `youtube_vod`가 직접 참조하지 않고 여기서 한 번만 노출한다.
+# (테스트와 하위 모듈이 `td.YtDownloadError`로 참조하므로 이름은 유지한다.)
+YtDownloadError = _download_error_class()
 
 # ── 공개 API (기존 import 호환) ────────────────────────────────────────────
 __all__ = [

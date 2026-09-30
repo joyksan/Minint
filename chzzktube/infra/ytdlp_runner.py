@@ -1,4 +1,4 @@
-"""yt-dlp 바이너리 실행 계약 (P3-15b / ADR-007).
+"""yt-dlp 실행 계약 (P3-15b / ADR-007 → ADR-016).
 
 [왜 이 모듈이 있는가]
 이전에는 `YoutubeDL()` 객체를 직접 임포트해 썼다. 그러면 **판정 대상과
@@ -6,13 +6,16 @@
 (`MIRROR_REGISTRY`), 실행은 `.venv/site-packages/yt_dlp`를 본다.
 버전이 갈라도 아무도 알지 못한다.
 
-[설계 원칙 — 순정 위임]
-이 모듈은 yt-dlp를 **재현하지 않는다.** 옵션을 번역하지 않고,
-명령줄 인자로 그대로 넘기고 만들어진 결과만 받는다.
-재현하려 하면 yt-dlp와 판이 갈라 또 재발한다.
+ADR-016에서 이 결함을 **근본에서** 없앴다: 판정과 실행이 **둘 다
+`.pylib`의 같은 whl**을 본다. 갈라질 수가 없다.
+
+[실행 모델 — ADR-016]
+onefile 바이너리는 매 실행마다 72MB를 풀어 쓰며 **기동에 11.7초**(ADR-015)가
+든다. 그래서 1차 경로는 **in-process import**(기동 0.14초)다.
+subprocess는 `.pylib`이 비었을 때의 마이그레이션 안전망으로만 남는다.
 
 [3가지 호출 형태 — 실측 2026-09-29]
-    A형 분석  `--dump-single-json` + `--no-playlist` 등 → dict
+    A형 분석  in-process `extract_info` / (fallback) `--dump-single-json`
     B형 다운로드  진행 출력을 스트리밍하며 실행
     C형 쿠키  `--cookies-from-browser` 위임
 
@@ -28,12 +31,22 @@ import re
 import subprocess
 
 from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.infra import ytdlp_inprocess
 from chzzktube.infra.yt_dlp_binary import yt_dlp_path
 
 # ── 시간outs ────────────────────────────────────────────────────────
-# [실측 2026-09-29] 이 기계에서 `yt-dlp --version` 하나만 **11.5초** 걸린다
-# (macOS provenance xattr + PlugInKit 로드 지연). 분석은 네트워크가 얹혀
-# 더 길어진다. 30초는 "느린 기기"가 아니라 **정상 범위**의 하한이다.
+# [실측 2026-09-29] 이 기계에서 `yt-dlp --version` 하나만 **11.5초** 걸린다.
+# 분석은 네트워크가 얹혀 더 길어진다. 30초는 "느린 기기"가 아니라
+# **정상 범위**의 하한이다.
+#
+# [ADR-015 정정 2026-09-30] 위 지연의 원인은 서명이 아니라
+# **PyInstaller onefile 부팅**이다. 서명 검증은 0.1초, provenance xattr
+# 제거·ad-hoc 재서명·TMPDIR 변경 모두 무변화(±0.2초)로 반증됐다.
+# real 11.60 / user 0.70 / sys 0.30 — 10.6초는 I/O 대기(CPU 1.0초).
+# 매 실행마다 TMPDIR에 72MB(파일 128개, 실행권한 103개)를 풀어 쓴다.
+# 같은 버전(2026.08.19) 순수 Python 실행은 0.48초다 — 24배.
+# **사용자 확정에 따라 timeout 30초는 유지한다** (binary-only 계약이므로
+# onefile 대체는 별도 설계. 대안 C는 ADR-015 참조).
 TIMEOUT_EXTRACT = 120
 TIMEOUT_DOWNLOAD = 3600
 
@@ -191,7 +204,7 @@ def opts_to_args(opts: dict) -> list[str]:
 
     # [extract_flat 예외 처리] ydl_opts는 3값(불리언/"in_playlist"/문자열)이고
     # CLI는 2값(`--flat-playlist` 없음/있음)이다. "in_playlist"만 true로
-    # 보��아서 플래그를 붙인다 — 실측 근거는 analyze_worker 주석 참조
+    # 보아서 플래그를 붙인다 — 실측 근거는 analyze_worker 주석 참조
     # (extract_flat=True 로는 watch&list URL이 강등된다).
     flat = opts.get("extract_flat")
     if flat:
@@ -199,24 +212,115 @@ def opts_to_args(opts: dict) -> list[str]:
     return args
 
 
-def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
-    """A형 — 메타데이터 추출. `YoutubeDL.extract_info(url, download=False)`의 등가.
+def _normalize_ydl_opts(ydl_opts: dict | None) -> dict:
+    """`ydl_opts` → in-process `YoutubeDL`에 그대로 넘길 정규화본.
 
-    [옵션 처리]
-    `ydl_opts`는 `opts_to_args()`로 **표에 있는 것만** CLI로 옮긴다.
-    나머지(로거·훅 등)는 앱 전용이라 yt-dlp에 의미가 없다. 재현하지 않는다.
+    [왜 정규화가 필요한가] 호출부는 **앱 전용 키**(`logger`,
+    `progress_hooks`, `postprocessors`…)를 함께 넣는다. 이는 CLI였다면
+    `opts_to_args`가 버리던 키들이고, in-process에서는 **그대로 해석된다.**
+    그대로 넘기면 `logger=None`이 yt-dlp 내부 규약과 충돌하거나 앱 전용
+    postprocessor가 실행되어 이중 처리가 된다.
 
-    [progress_hook은 전달하지 않는다]
-    분석 단계에서 진행률은 의미가 없다(`download=False`). 파이썬 콜백은
-    CLI로 옮길 방법이 없고, 억지로 만들면 순수 위임이 깨진다.
-    (진행 하트비트는 호출부가 별도로 `activity.emit()`한다)
-
-    [extract_flat이ifecycle에 영향이 있다]
-    `--flat-playlist`가 없으면 `watch?v=…&list=…`가 **단일 영상으로 강등**된다
-    (analyze_worker 주석의 실측 근거). 옵션을 잃으면 재생목록이 0개가 된다.
+    [핵심 — 유실 문제의 해법]
+    `extractor_args`(PO 토큰·매니페스트 스킵)·`js_runtimes`(EJS)·
+    `ffmpeg_location`은 CLI 경로에서 **조용히 버려졌다.**(`_APP_ONLY`/`_SCALAR`
+    양쪽에 없음) in-process 경로는 이들을 **그대로 전달**하므로 ADR-015의
+    부수 발견이 동시에 해소된다.
     """
+    opts = dict(ydl_opts or {})
+    # 앱 전용 키만 걷어낸다. yt-dlp가 아는 키는 절대 손대지 않는다.
+    for key in _APP_ONLY_INPROCESS:
+        opts.pop(key, None)
+    return opts
+
+
+# [앱 전용 — yt-dlp `YoutubeDL`이 해석하지 않는 키]
+# CLI 경로의 `_APP_ONLY`와 **다르다.** 그쪽은 "CLI에 대응이 없다"는 이유로
+# 버렸지만, in-process에서는 대응이 있어도 앱이 넘기지 않기로 한 키다.
+# 예: `logger`는 앱의 YtLoggerBridge 객체라 yt-dlp 로그 형식을 깨뜨린다.
+_APP_ONLY_INPROCESS = frozenset({
+    "logger", "progress_hooks", "postprocessor_hooks", "match_filter",
+    "download_archive", "cachedir", "paths", "outtmpl_dir",
+    "restrictfilenames", "quiet", "no_warnings", "noprogress",
+    "verbose", "consoletitle", "ignoreconfig", "sleep_interval_requests",
+    "retries", "extractor_retries", "playlist_items",
+})
+
+
+def _run_inprocess(url: str, ydl_opts: dict) -> dict:
+    """`YoutubeDL().extract_info()` 직접 호출 — 서브프로세스 없음.
+
+    [성능] onefile 부팅 11.7초가 사라진다. 실측(동일 영상):
+        subprocess : 14.4초
+        in-process :  3.9초
+    """
+    cls = ytdlp_inprocess.youtube_dl_class()
+    if cls is None:
+        raise YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
+
+    try:
+        with cls(_normalize_ydl_opts(ydl_opts)) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:  # noqa: BLE001 — yt-dlp 예외를 ErrorCode로 정규화
+        raise _wrap_exception(e) from e
+
+    if not isinstance(info, dict):
+        raise YtdlpError("yt-dlp returned non-dict", code="BAD_OUTPUT")
+    return info
+
+
+def _wrap_exception(ex: BaseException) -> YtdlpError:
+    """yt-dlp 예외 → `YtdlpError(code=...)` 정규화 (문자열 추측 금지 원칙 유지).
+
+    [왜 문자열 분류를 유지하나 — ADR-007이 ssl로 버린 그 규칙]
+    in-process로 바꿔도 yt-dlp는 여전히 예외 **클래스**로 분류해 주지
+    않는다(stderr 텍스트만 준다). 그래서 기존 `classify()`를 재사용한다.
+    겉보기 실행 경로만 바뀌고, 오류 정규화 계약은 그대로다.
+    """
+    name = type(ex).__name__
+    if name in ("DownloadError", "ExtractorError"):
+        return YtdlpError(str(ex), code=classify(str(ex)))
+    return YtdlpError(f"{name}: {ex}", code=classify(str(ex)))
+
+
+def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
+    """A형 — 메타데이터 추출. **in-process 우선** (ADR-016/017).
+
+    [실행 모델 — 시도 후 실패(fail-after-attempt), 사전 판정 없음]
+    1차: yt_dlp 패키지를 import해 직접 호출 (기동 0.14초)
+    2차: 그것도 안 되면 subprocess 바이너리 (마이그레이션 안전망)
+
+    [왜 사전 판정(probe)을 제거했나 — ADR-017]
+    종전엔 `probe().ok`를 **사전 판정**으로 써서 분기했다. 측량 결과
+    probe는 두 가지 잘못을 한다:
+      - 중복: `component_intact`와 deps가 이미 같은 걸 묻는다
+      - 부족: `__init__.py`가 없으면 namespace 패키지로 **import가 성공**해
+        "쓸 수 있다"고 잘못 말한다(실측: import=True, 실제 사용=False)
+    사전 판정이 틀리면 그 잘못이 실행까지 전파된다. 그래서 **시도해 보고
+    실패하면 그때 다음 경로로 가는** 구조로 바꿨다. 이러면 판정이 틀려도
+    결과가 틀리지 않는다 — 진짜 실패가 관측되어야 heal이 움직인다.
+
+    [2차 경로의 대가 — 정직하게]
+    subprocess로 떨어지면 PO 토큰·EJS·매니페스트 스킵이 전달되지 않는다
+    (`opts_to_args` 경유). 그래서 F12에 근거를 남긴다. 조용히 느려지는
+    것이 보이는 것보다 낫다.
+    """
+    ydl_opts = ydl_opts or {}
+
+    try:
+        return _run_inprocess(url, ydl_opts)
+    except YtdlpError as e:
+        if e.code != "NOT_INSTALLED":
+            raise
+        # 미설치/손상만이 fallback 사유다. 그 외 오류는 재시도해도 같다.
+        log_f12_net(
+            f"[ytdlp] in-process unavailable ({e}) -> subprocess fallback "
+            "(PO token & EJS opts NOT forwarded)",
+            is_error=True,
+        )
+
     cmd = [_exe(), "--dump-single-json", "--no-warnings"]
-    cmd.extend(opts_to_args(ydl_opts or {}))
+    cmd.extend(opts_to_args(ydl_opts))
     cmd.append(url)
     out = _run(cmd, TIMEOUT_EXTRACT)
     try:

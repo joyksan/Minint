@@ -269,42 +269,34 @@ class TestSingleLocationNoPriority:
             assert MIRROR_REGISTRY[name].install_rel_path, f"{name} 경로 미지정"
 
     def test_ytdlp_lives_in_its_own_folder_like_the_others(self):
-        """[구조 일관성] 4개 의존성 모두 컴포넌트 폴더에 산다.
+        """[구조 일관성] yt-dlp는 컴포넌트 폴더에 산다 (ADR-016).
 
-        [실측 2026-09-29] `~/.chzzktube/`에 ffmpeg/·node/·bgutil-ytdlp-pot-provider/는
-        있는데 **yt-dlp만 `bin/`에 홀로** 있었다. 매니페스트 실측값:
-            ytdlp  -> bin/yt-dlp      ← 예외
-            ffmpeg -> ffmpeg
-            node   -> node
-            bgutil -> bgutil-ytdlp-pot-provider
-        `bin/`은 공용 스크래치다. 의존성 산출물을 거기 두면
-        "누가 이 파일을 지웠지?"가 답이 없다 — ffmpeg/node도 `bin/`을 쓴다.
+        [배치]
+            macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp/
+            Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp/
+
+        ADR-016에서 **바이너리**에서 **패키지**로 바뀌었지만 폴더는 그대로다.
+        ffmpeg/node/bgutil과 같은 깊이라는 관례가 유지된다.
         """
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
         assert not rel.startswith("bin/"), (
-            f"yt-dlp이 공용 bin/에 있다 ({rel}) — ffmpeg/node와 경로가 꼬인다. "
-            "P3-11 최종 구조: .chzzktube/yt-dlp/yt-dlp"
+            f"yt-dlp이 공용 bin/에 있다 ({rel}) — ffmpeg/node와 경로가 꼬인다."
         )
-        assert rel.startswith("yt-dlp/"), f"기대: yt-dlp/..., 실제: {rel}"
+        assert rel == "yt-dlp", (
+            f"ADR-016 계약: yt-dlp는 컴포넌트 폴더(yt-dlp/)에 있어야 한다. 실제: {rel}"
+        )
 
-    @pytest.mark.parametrize(
-        "platform, expect_exe",
-        [("win32", True), ("linux", False), ("darwin", False)],
-    )
-    def test_extension_matches_platform(self, platform, expect_exe):
-        """`.exe`는 **Windows에서만** 붙는다 — 3개 플랫폼 전수.
+    @pytest.mark.parametrize("platform", ["win32", "linux", "darwin"])
+    def test_install_path_is_platform_independent(self, platform):
+        """설치 상대경로는 **플랫폼과 무관**해야 한다 — ADR-016.
 
-        [왜 이게 중요한가]
-        `MIRROR_REGISTRY`가 `sys.platform`으로 분기하므로, 이 표는
-        import 시점에 현재 플랫폼에 **구축**된다. macOS 개발 환경에서는
-        `sys.platform == "darwin"`이라 **Windows 분기는 아무도 안 본다.**
-        계약이 "Mac/Win 둘 다"이면서 Win 쪽을 검증하지 않으면
-        Win 사용자 첫 기동에서야 터진다.
-
-        그래서 분기를 다시 **실행**해본다 — import된 값이 아니라
-        해당 플랫폼이라고 가정하고 만든 결과와 비교한다.
+        [왜 이게 핵심인가]
+        이전 계약은 `.exe` 분기(W3-OS 전수)를 검증했다. whl은
+        `py3-none-any`(ABI 무관)라 **플랫폼 분기가 아예 없어야** 한다.
+        `sys.platform`으로 갈라지는 순간, 그건 whl이 아니라 바이너리를
+        설치한다는 뜻이고 ADR-016이 깨진 것이다.
         """
         import importlib
         import sys as _sys
@@ -320,10 +312,10 @@ class TestSingleLocationNoPriority:
             _sys.platform = real
             importlib.reload(resolver)  # 원상 복구
 
-        assert rel.endswith(".exe") is expect_exe, (
-            f"{platform}: 기대 exe={expect_exe}, 실제 {rel}"
+        assert rel == "yt-dlp", (
+            f"{platform}: 컴포넌트 폴더는 플랫폼 무관해야 하는데 {rel}로 갈렸다 — "
+            "whl(py3-none-any)인데도 exe 분기가 있다."
         )
-        assert rel.startswith("yt-dlp/"), f"폴더 관례 위반: {rel}"
 
     def test_no_fallback_chain_in_yt_dlp_path(self):
         """[구조] `yt_dlp_path()`에 폴백 분기가 없어야 한다.
@@ -455,10 +447,11 @@ class TestYtdlpVersionProbeTimeout:
     [기계 — sample로 확인]
     부모는 `__wait4` 100%(자식 대기), 자식은 `PyImport_ImportModuleLevelObject`
     → `import_find_and_load`에서 **CPU 0.9초 / 벽시계 11.5초**.
-    로드된 프레임워크에 `com.apple.pluginkit.framework`가 보인다.
-    파일에는 `com.apple.provenance` xattr가 붙어 있다
-    (`Identifier=yt-dlp_macos-...`, adhoc 서명).
-    dyld/코드서명 검증 경로에서 10초를 넘기는 대기다.
+
+    [ADR-015 정정 2026-09-30] 원인은 서명/PlugInKit가 **아니다**
+    (codesign --verify 0.10초, spctl 0.27초, xattr 제거·재서명 무변화).
+    진짜 원인은 **PyInstaller onefile 부팅** — 매 실행마다 TMPDIR에
+    72MB(128파일)를 풀어 쓴다. CPU 1초/대기 10.6초가 이 I/O다.
 
     [왜 조용한가]
     `yt_dlp_version()`은 실패를 예외로 삼키고 `None`을 돌려준다
@@ -498,8 +491,8 @@ class TestYtdlpVersionProbeTimeout:
                 f"`yt-dlp --version`이 코드 timeout"
                 f"({yt_dlp_binary._VERSION_PROBE_TIMEOUT}s)을 넘겼다 — "
                 "yt_dlp_version()이 항상 None을 돌려줘 yt-dlp이 없는 것으로 "
-                "판정된다. (P3-15a 실측 11.5초. 원인: macOS provenance xattr "
-                "+ PlugInKit 로드 지연)"
+                "판정된다. (P3-15a 실측 11.5초. ADR-015: 원인은 서명이 아닌 "
+                "PyInstaller onefile 부팅 — 같은 버전 순수 Python은 0.48초)"
             )
         elapsed = time.monotonic() - t0
 
@@ -551,8 +544,8 @@ class TestCheckDepsFallbackDoesNotProbe:
 
     [실측 — 2026-09-29]
     이 기계에서 `yt-dlp --version` = **11.5초** (3회 측정: 11.58/11.56/11.93).
-    셸 직접 실행도 동일 → Python 문제가 아니다 (macOS provenance xattr +
-    PlugInKit 로드 지연 추정, `sample`로 `__wait4` 스택 확인).
+    셸 직접 실행도 동일 → Python 문제가 아니다 (ADR-015: 원인은 서명이 아닌
+    PyInstaller onefile 부팅. `sample`로 부모 `__wait4` 스택 확인).
 
     [fallback의 원래 의도]
     `ef2c99f`(첫 실행 UX): deps는 비었는데 파일은 있는 **창(window)** —
@@ -698,6 +691,82 @@ class TestAppDataDirPerPlatform:
         )
 
 
+class TestGateIsNeverAString:
+    """ADR-018 — 게이트 판정은 **enum**이다. 문자열로 내려가지 않는다.
+
+    [왜 이 테스트가 필요한가 — 실측된 사고]
+    Gate enum을 도입하고 `update_worker`를 고쳤지만 **bgutil·pot 항목은
+    문자열 리터럴을 그대로 반환하고 있었다.** pytest는 전부 통과했는데
+    `uv run main.py`가 즉시 죽었다:
+
+        File "chzzktube/workers/update_worker.py", line 193
+          "pot active" if gate is Gate.OK else f"pot {gate.value}"
+        AttributeError: 'str' object has no attribute 'value'
+
+    **테스트가 이 경로를 돌리지 않았다.** 그래서 테스트는 "모든 게이트가
+    enum"이라는 불변식을 자체적으로 지킬 수 없다. 여기서 지킨다.
+
+    [성격] 반환값 계약이 아니라 **타입 불변식**을 지킨다. `results`의 4번째
+    원소가 Gate이면 통과. 추가된 항목이 문자열을 넣으면 즉시 걸린다.
+    """
+
+    def test_every_gate_is_a_gate_enum(self):
+        from chzzktube.infra.provisioning.verdict import Gate
+        import chzzktube.infra.updater as updater
+
+        results = updater._check_deps_uncached()
+        offenders = [
+            (label, type(gate).__name__, gate)
+            for label, _st, _msg, gate in results
+            if not isinstance(gate, Gate)
+        ]
+        assert not offenders, (
+            f"게이트가 문자열이다: {offenders} — "
+            "update_worker가 gate.value로 죽는다(실측). Gate enum을 써라."
+        )
+
+    def test_pot_and_bgutil_are_covered(self):
+        """pot·bgutil이 실제 판정에 포함되는지 — 위 테스트의 공백 방지."""
+        import chzzktube.infra.updater as updater
+
+        labels = {label for label, _s, _m, _g in updater._check_deps_uncached()}
+        assert "pot" in labels, "pot이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
+        assert "bgutil" in labels, "bgutil이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
+
+    def test_gate_is_derived_from_state(self):
+        """gate는 **계산**이다 — 저장된 값이 아니다.
+
+        둘을 따로 저장하면 READY인데 BLOCK 같은 어긋난 상태가 생긴다.
+        """
+        from chzzktube.infra.provisioning.verdict import Gate, State, Verdict
+
+        cases = {
+            State.READY: Gate.OK,
+            State.UPDATE: Gate.OK,
+            State.FIRST_RUN: Gate.REBUILD,
+            State.DAMAGE: Gate.BLOCK,
+        }
+        for state, expected in cases.items():
+            v = Verdict("x", state, "test")
+            assert v.gate is expected, f"{state.value}의 gate가 {v.gate}"
+
+    def test_update_is_usable_but_flagged_outdated(self):
+        """UPDATE는 실행 가능하면서 갱신 권고 대상이다.
+
+        [왜 둘 다 필요한가] usable이 False면 수백 MB 재수급이 되고,
+        is_outdated가 False면 사용자가 구버전을 모른다. ADR-017 배선은
+        이 정보를 경계에서 잃어버렸다.
+        """
+        from chzzktube.infra.provisioning.verdict import Gate, State, Verdict
+
+        v = Verdict("x", State.UPDATE, "test", expected_version="9.9.9")
+        assert v.usable is True, "UPDATE는 실행 가능하다"
+        assert v.gate is Gate.OK, "UPDATE는 게이트를 닫지 않는다"
+        assert v.is_outdated is True, "UPDATE는 갱신 권고 대상이다"
+        assert v.needs_provision is True, "UPDATE는 재수급 대상이다"
+        assert Verdict("x", State.READY, "test").is_outdated is False
+
+
 class TestStagedMessageIsPlain:
     """`staged` 문구는 사실만 말한다 — `(reused)` 같은 부가 정보를 싣지 않는다 (P3-16).
 
@@ -795,9 +864,34 @@ class TestPreP316Migration:
         (old / "ffmpeg" / "bin").mkdir(parents=True)
         (old / "ffmpeg" / "bin" / "ffmpeg").write_text("f")
         (old / "ffmpeg" / "bin" / "ffprobe").write_text("p")
+        # [ADR-016] `install_rel_path`가 컴포넌트 폴더(`yt-dlp`)이므로 **디렉터리**다.
+        # 이전엔 `yt-dlp/yt-dlp`(파일)이라 `ytd.parent.mkdir()` + write_text를
+        # 썼다. 그대로 두면 부모 폴더를 다시 만들려다 FileExistsError(17)로
+        # 죽는다 — 결함이 아니라 fixture의 시대 잔재다.
+        #
+        # [중요] deps 기록의 install_path는 **registry와 같은 값**이어야 한다.
+        # 다르면 `is_stale`이 옛 경로로 판정해 재수급이 트리거된다(자가치유).
+        # 옛 경로(`yt-dlp/yt-dlp`)로 기록하면 "마이그레이션 전 사용자"를
+        # 흉내내게 되어 heal 경로를 검증하지 못하고 정답도 못 검증한다.
         ytd = old / MIRROR_REGISTRY["ytdlp"].install_rel_path
-        ytd.parent.mkdir(parents=True)
-        ytd.write_text("y")
+        ytd.mkdir(parents=True, exist_ok=True)
+        (ytd / "yt_dlp").mkdir(exist_ok=True)
+        (ytd / "yt_dlp-1.0.dist-info").mkdir(exist_ok=True)
+        (ytd / "yt_dlp-1.0.dist-info" / "METADATA").write_text(
+            "Metadata-Version: 2.1\nVersion: 1.0\n"
+        )
+        # [ADR-017] `component_intact`가 보는 마커를 **registry 표에서** 만든다.
+        # 하드코딩하면 기준이 조여질 때 fixture가 조용히 어긋나 "설치가 정상인데
+        # FAIL" 같은 무의미한 실패를 낸다(실측으로 확인함).
+        from chzzktube.infra.provisioning import manifest as _mf
+
+        for marker in _mf._MULTI_MARKER_PACKAGE.get("ytdlp", ()):
+            p = ytd / marker
+            if p.suffix:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("x")
+            else:
+                p.mkdir(parents=True, exist_ok=True)
         bg = old / MIRROR_REGISTRY["bgutil"].install_rel_path
         (bg / "server" / "build").mkdir(parents=True)
         (bg / "server" / "build" / "main.js").write_text("js")
@@ -822,7 +916,13 @@ class TestPreP316Migration:
 
         moved = config.migrate_pre_p3_16_state()
 
-        for folder in ("node", "ffmpeg", "yt-dlp", "bgutil-ytdlp-pot-provider"):
+        # [ADR-016] 폴더명을 하드코딩하지 않는다. `install_rel_path`의 최상위
+        # 요소를 읽어야 경로가 바뀌어도(yt-dlp/ → .pylib) 테스트가 살아 있다.
+        # 하드코딩은 "경로가 바뀌면 조용히 실패하는" 이 테스트의 원래 결함이다.
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+
+        ytd_folder = MIRROR_REGISTRY["ytdlp"].install_rel_path.split("/")[0]
+        for folder in ("node", "ffmpeg", ytd_folder, "bgutil-ytdlp-pot-provider"):
             assert (new / folder).exists(), f"{folder} 이관 실패 (moved={moved})"
         assert (new / "dl_config.json").exists(), "설정 파일 이관 실패"
         assert (new / "logs" / "a.log").exists(), "로그 이관 실패"
@@ -848,7 +948,21 @@ class TestPreP316Migration:
         config.migrate_pre_p3_16_state()
 
         # 이관 후: 새 루트를 보도록 강제하고 판정
+        # [ADR-016 수정] deps SSOT까지 격리해야 판정이 tmp를 본다.
+        #
+        # [왜 이게 빠졌나] 판정 사슬이 세 겹이다:
+        #   1. `paths.get_writable_base()`      → monkeypatch로 OK
+        #   2. `config.writable_base()`          → `_is_state_root`가 이걸 본다
+        #   3. `config.CONFIG_FILE`              → **import 시점 상수**이라
+        #      1·2를 고쳐도 여기서 멈춘다. deps를 못 읽으면 조용히
+        #      provision_manifest.json으로 fallback하고, 그건 **사용자의
+        #      실제 파일**이다. 그래서 fixture가 멀쩡한데 ytdlp/ffmpeg이 FAIL.
+        # 세 겹을 모두 맞춰야 deps SSOT(ADR-009)와 격리 계약이 함께 지켜진다.
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(new))
+        monkeypatch.setattr(config, "writable_base", lambda: str(new))
+        monkeypatch.setattr(
+            config, "CONFIG_FILE", str(new / "dl_config.json")
+        )
         results = updater._check_deps_uncached()
         status = {label: st for label, st, _, _ in results}
         assert status.get("ytdlp") == "OK", (
@@ -1301,12 +1415,23 @@ class TestYtdlpBinaryRunnerContract:
         assert hasattr(runner, "extract_cookies"), "extract_cookies 계약이 없다"
 
     def test_extract_info_runs_the_binary(self, runner, monkeypatch, tmp_path):
-        """A형: `--dump-single-json`으로 바이너리를 실행한다.
+        """A형: in-process가 불가하면 subprocess 바이너리 경로가 동작한다.
 
-        [왜 `--dump-single-json`인가]
-        `YoutubeDL.extract_info(download=False)`의 등가물이다.
-        `extract_flat`이 아니므로 `info` 딕셔너리 하나가 그대로 나온다.
+        [ADR-017 — 사전 판정 제거]
+        종전엔 `probe().ok == False`를 강제해 fallback을 고정했다. 그
+        사전 판정을 **제거**했다(사전 판정이 틀리면 실행까지 오염되므로).
+        이제 분기는 **시도 후 실패**다. 그래서 이 테스트도 그 계약에 맞춰
+        `youtube_dl_class()`를 실패시키면 된다.
+
+        [이걸 안 하면] 1차 경로가 살아 있어 mock을 무시하고 **실제
+        네트워크 호출**이 일어난다 — 느리고 flaky해진다.
         """
+        from chzzktube.infra import ytdlp_inprocess
+
+        monkeypatch.setattr(
+            ytdlp_inprocess, "youtube_dl_class", lambda: None,
+        )
+
         fake = tmp_path / "yt-dlp"
         fake.write_text("#!/bin/sh\n")
         fake.chmod(0o755)
@@ -1326,6 +1451,94 @@ class TestYtdlpBinaryRunnerContract:
         assert info == {"id": "x", "title": "T"}, "JSON 파싱이 안 됐다"
         assert "--dump-single-json" in seen["cmd"], "분석 플래그가 없다"
         assert str(fake) == seen["cmd"][0], "앱 고유 바이너리를 실행해야 한다"
+
+    def test_extract_info_prefers_inprocess(self, runner, monkeypatch):
+        """[ADR-016 핵심] `.pylib`이 있으면 subprocess를 **쓰지 않는다**.
+
+        [왜 이게 가장 중요한 계약인가]
+        onefile 부팅 11.7초(ADR-015)는 subprocess를 고를 때마다 지불된다.
+        1차 경로가 in-process라는 사실이 performance 규약의 전부다.
+        """
+        from chzzktube.infra import ytdlp_inprocess
+
+        class _FakeYDL:
+            def __init__(self, opts):
+                self.opts = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {"id": "inproc", "url": url, "opts": self.opts}
+
+        monkeypatch.setattr(
+            ytdlp_inprocess, "probe",
+            lambda: ytdlp_inprocess.ProbeResult(True, version="2026.8.19"),
+        )
+        monkeypatch.setattr(ytdlp_inprocess, "youtube_dl_class", lambda: _FakeYDL)
+
+        def _boom(*a, **kw):
+            raise AssertionError("subprocess를 탔다 — 1차 경로가 in-process다")
+
+        monkeypatch.setattr(runner.subprocess, "run", _boom)
+
+        info = runner.extract_info("https://x/y", {"quiet": True})
+        assert info["id"] == "inproc", "in-process 결과가 아니다"
+        assert info["url"] == "https://x/y"
+
+    def test_inprocess_keeps_extractor_args(self, runner, monkeypatch):
+        """[ADR-016 부수 수리] `extractor_args`가 **사라지지 않는다**.
+
+        [왜 이게 계약인가]
+        CLI 경로는 `opts_to_args()`의 `_SCALAR`/`_FLAGS` 표에 없는 키를
+        **조용히 버린다.** 그래서 PO 토큰·매니페스트 스킵(HLS/DASH)·
+        EJS 런타임이 전달되지 않아 전부 no-op이었다(ADR-015 부수 발견).
+        in-process 경로는 이들을 **그대로** 전달한다. 이게 사라지면
+        분석이 느려지는 것이 아니라 **틀린 결과**를 준다.
+        """
+        from chzzktube.infra import ytdlp_inprocess
+
+        captured: dict = {}
+
+        class _FakeYDL:
+            def __init__(self, opts):
+                captured["opts"] = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {"id": "x"}
+
+        monkeypatch.setattr(
+            ytdlp_inprocess, "probe",
+            lambda: ytdlp_inprocess.ProbeResult(True, version="2026.8.19"),
+        )
+        monkeypatch.setattr(ytdlp_inprocess, "youtube_dl_class", lambda: _FakeYDL)
+
+        supplied = {
+            "extractor_args": {"youtube": {"po_token": ["web.gvs+TOK"]}},
+            "js_runtimes": {"node": {"path": "/opt/node"}},
+            "logger": None,  # 앱 전용 — 걷어내야 한다
+        }
+        runner.extract_info("https://x/y", supplied)
+
+        opts = captured["opts"]
+        assert opts.get("extractor_args") == supplied["extractor_args"], (
+            "extractor_args가 유실됐다 — PO 토큰·매니페스트 스킵이 무효."
+        )
+        assert opts.get("js_runtimes") == supplied["js_runtimes"], (
+            "js_runtimes가 유실됐다 — EJS 챌린지 솔버가 못 돈다."
+        )
+        assert "logger" not in opts, (
+            "앱 전용 키(logger)를 yt-dlp에 넘겼다 — 로그 규약이 깨진다."
+        )
 
     def test_never_inherits_the_embedded_package(self, runner, monkeypatch, tmp_path):
         """**핵심 계약** `import yt_dlp`가 다시 살아나면 안 된다.
@@ -1751,14 +1964,14 @@ class TestNoEmbeddedImportRemains:
     그러면 "잘못된 실패"로 못 믿게 되거나, 주석을 지워 통과시킨다.
     AST는 **실제 실행되는 코드**의 import만 본다.
 
-    [상태 — RED, P3-15b/c 미완료]
-    아래 테스트는 **의도적으로 지금 실패한다.** 2026-09-29 실측:
-        yt_dlp 임포트 7개 파일 (analyze_worker, downloader, youtube_vod,
-        flatten, target_downloader/__init__, live_recorder, ui/dialogs)
-        pyproject.toml 의존 1건 (`yt-dlp==2026.8.19`)
-    이 실패가 P3-15b(임베드 → subprocess)와 P3-15c(의존 제거)의
-    **완료 신호**다. 통과해 버리면(테스트를 느슨하게 고쳐서) 계약 위반이
-    영영 드러나지 않으므로, **xfail로 바꾸지 않는다** — 진짜 실패로 둔다.
+    [ADR-007 → ADR-016]
+    yt_dlp를 **쓰지 못하게** 하는 게 아니라, **인프라 한 곳에서만 쓰게** 한다.
+    직접 import하면 그 지점마다 판정·실행 분기가 생긴다.
+
+    [왜 AST인가]
+    grep은 주석·docstring·로그 문자열까지 걸어서 남았다고 한다.
+    그러면 잘못된 실패로 못 믿게 되거나, 주석을 지워 통과시킨다.
+    AST는 **실제 실행되는 코드**의 import만 본다.
     """
 
     @pytest.mark.parametrize("rel", EMBED_SITES)
@@ -1768,38 +1981,81 @@ class TestNoEmbeddedImportRemains:
             pytest.skip(f"{rel} 없음")
         offenders = _yt_dlp_imports(path)
         assert not offenders, (
-            f"{rel}: yt_dlp 임포트가 남아 있다 {offenders} — "
-            "바이너리(subprocess)가 아니라 빌드에 동봉된 패키지를 실행한다. "
-            "판정 대상 ≠ 실행 대상 (P3-15b 미완료)"
+            f"{rel}: yt_dlp를 직접 import하고 있다 {offenders} — "
+            "판정과 실행이 갈라지는 지점이 앱 코드에 생긴다. "
+            "인프라(ytdlp_runner.extract_info)만 거쳐야 한다."
         )
 
-    def test_source_tree_has_no_yt_dlp_import_anywhere(self):
-        """[전수] 목록이 아니라 트리 전체 — 새 임포트를 즉시 잡는다.
+class TestSingleSourceOfTruth:
+    """`import yt_dlp`는 **인프라 한 곳에서만** — ADR-016으로 계약 변경.
 
-        [왜 이것이 진짜 안전망인가]
-        P3-15b에서 subprocess로 바꿀 때 **새로 작성하는 파일**에
-        `import yt_dlp`가 다시 들어갈 수 있다. 목록은 그걸 못 본다.
-        """
+    [ADR-007 → ADR-016 계약 교체 — 2026-09-30]
+    이전 계약은 "`import yt_dlp`가 트리 어디에도 없어야 한다"였다. 실행 모델이
+    onefile subprocess였으므로 임베드는 곧 3중 중복이었다.
+
+    새 계약은 **금지**가 아니라 **단일화**다: yt_dlp는 import되되
+    **인프라 한 곳(`infra/ytdlp_inprocess.py`)에서만** import된다. 앱 코드
+    (워커·파이프라인·UI)가 직접 import하면 그 지점마다 판정·실행 분기가
+    생기고 ADR-007이 없애려던 결함이 그대로 돌아온다.
+
+    [왜 AST인가 — 유지]
+    grep은 주석·docstring·로그 문자열까지 걸어 "남았다"고 한다. 그러면
+    "잘못된 실패"로 못 믿게 되거나, 주석을 지워 통과시킨다.
+    AST는 **실제 실행되는 코드**의 import만 본다.
+
+    [왜 이 테스트가 여전히 안전한가]
+    허용 지점을 **하드코딩 목록**으로 두지 않고, 실제 로더 모듈의
+    `__file__`에서 **역으로** 얻는다. 로더가 바뀌어도 테스트는 자동으로
+    따라가므로, 목록이 뒤처지는 일이 없다.
+    """
+
+    def test_only_the_infra_loader_may_import(self):
+        """트리 전체를 훑어 '직접 import'는 인프라 로더에만 허용된다."""
+        from chzzktube.infra import ytdlp_inprocess
+
+        allowed = Path(ytdlp_inprocess.__file__).resolve()
         offenders: dict[str, list[str]] = {}
         for path in SRC.rglob("*.py"):
             if "__pycache__" in path.parts:
+                continue
+            if path.resolve() == allowed:
                 continue
             found = _yt_dlp_imports(path)
             if found:
                 offenders[str(path.relative_to(REPO))] = found
         assert not offenders, (
             f"yt_dlp 패키지 임포트가 {len(offenders)}개 파일에 남아 있다: "
-            f"{offenders} — ①(패키지)이 실행된다. 계약 위반."
+            f"{offenders} — 직접 import 지점이 늘면 판정/실행 분기가 산다. "
+            f"허용 지점은 infra/ytdlp_inprocess.py 하나뿐이다."
         )
 
+    def test_loader_actually_imports(self):
+        """허용 지점이 **실제로** 로더로 일해야 한다 — 빈틈 방지.
+
+        로더가 `importlib.import_module`를 쓰면 AST가 못 잡는다. 그럼
+        위 테스트는 통과하는데 규약이 안 지켜진다. 이 테스트가 그 구멍을
+        막는다.
+        """
+        from chzzktube.infra import ytdlp_inprocess
+
+        src = inspect.getsource(ytdlp_inprocess)
+        assert "import_module" in src or "import yt_dlp" in src, (
+            "로더가 yt_dlp를 import하지 않는다 — 허용 지점이 빈 껍데기다."
+        )
 
     def test_project_must_not_depend_on_ytdlp_package(self):
-        """pyproject에서 yt-dlp 패키지 의존 제거 (P3-15c)."""
+        """pyproject의 yt-dlp 의존은 제거 — **배포판 동봉 금지** 계약.
+
+        [왜 여기도 여전히 유효한가] ADR-016은 실행 모델을 바꿨지만
+        "빌드에 동봉하지 않는다"는 계약은 그대로다. pyproject에 있으면
+        `uv sync`가 venv에 설치하고, 그 사본이 sys.path에 남아
+        **단일 출처가 깨진다**(ADR-007이 없애려던 3중 중복 부활).
+        """
         text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
         assert not any(
             line.strip().startswith("yt-dlp") or line.strip().startswith('"yt-dlp')
             for line in text.splitlines()
         ), (
-            "pyproject.toml에 yt-dlp 패키지 의존이 있다 — `.venv`의 yt_dlp가 "
-            "살아 있어 ①(패키지)이 계속 실행된다. 계약 위반(빌드 동봉 금지)."
+            "pyproject.toml에 yt-dlp 패키지 의존이 있다 — venv의 yt_dlp가 "
+            "살아 있어 실행 대상이 갈라진다. 계약 위반(빌드 동봉 금지)."
         )

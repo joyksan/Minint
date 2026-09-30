@@ -118,12 +118,22 @@ LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지
   - **수정**: `yt_logger_bridge.py` `_DONE_RE`에 negative lookahead `(?!.*\(frag\s)` 추가
   - **테스트**: `test_bug2_done_re_hls.py` (7개) 추가
 
-**조사 완료 (코드 버그 아님 — 플랫폼 제약)**
-- **버그 3: 분석 14초** — macOS에서 ad-hoc 서명된 yt-dlp 바이너리 실행 시 PlugInKit 로드 지연으로 매 실행마다 ~11.5초 소요
-  - **원인**: `codesign --sign -`로 ad-hoc 서명된 바이너리는 macOS가 매 subprocess 실행마다 PlugInKit 검증을 수행
-  - **정상 범위**: yt-dlp_runner.py 주석에 문서화됨 ("이 기계에서 yt-dlp --version 하나만 11.5초 걸린다")
-  - **해결 요건**: 정식 Apple Developer 인증서로 서명 필요 (유료 계정 필요, 현재 환경 불가)
-  - **완화 방안**: 문서화된 제약사항으로 수용, 향후 인증서 확보 시 서명 자동화 추가
+**조사 완료 (원인 규명 — [ADR-015](ADR-015-ytdlp-onefile-boot-not-signing.md))**
+- **버그 3: 분석 14초** — yt-dlp 서브프로세스 1회 = **11.7초** (기동 11.6 + 분석 3)
+  - **원인 규명은 ADR-015에서 기각되었다.** 처음에 macOS ad-hoc 서명과
+    PlugInKit 로드 지연으로 정리했으나 **틀렸다.**
+  - **진짜 원인: PyInstaller onefile 부팅.** 서명 검증 자체는 0.1초다
+    (codesign --verify 0.10초 / spctl 0.27초). com.apple.provenance xattr
+    제거(11.66초)와 ad-hoc 재서명(11.77초) 모두 **무변화(±0.2초)**로 반증.
+  - **결정적 단서**: real 11.60 / user 0.70 / sys 0.30 — CPU 1.0초에
+    10.6초는 I/O 대기. 서명 검증(37MB 해싱)이 원인이면 user/sys가 11초여야 한다.
+  - 매 실행마다 TMPDIR에 **72MB(파일 128개, 실행권한 103개)**를 풀어 쓴다.
+  - 같은 버전(2026.08.19) 순수 Python 실행 = **0.48초**. 24배 차이.
+  - **정식 Apple Developer 인증서 필요라는 결론 철회** — 유료 계정 구매가
+    이 지연에 0초라도 기여하지 않는다.
+  - **대안(onefile → zipapp)은 미채택** — binary-only 사용자 계약과 부딪혀
+    보류. 계약의 진짜 의도(판정 대상 = 실행 대상)를 지키면서 달성 가능한지는
+    별도 설계로 남긴다.
 
 **다음 작업 (별도 ADR/작업으로 진행)**
 - **버그 4: 분석 중 Start 큐잉 → 잔존 진행 라인 마감** — 분석 중 Enter 시 `start queued` + 이전 진행 라인 부활
@@ -152,11 +162,11 @@ format=mp4 | video=vp9 | audio=opus
 **주의 (yt-dlp 판단이 옳았음)**: 같은 영상에 1080p `avc1`(tbr 1430, ext=mp4)과
 1080p `av01`(tbr 531)이 있었고 yt-dlp가 616(vp9, tbr 4039)을 골랐다.
 **이건 틀린 판정이 아니다** — 4039kbps는 1430kbps의 2.8배다. 해법은
-"포맷 선택을 깎아서 mp4에 맞추라"가 아니라 "컨테이너를 코덱에 맞추라"였다.
+"포맷 선택을 깎아서 mp4에 맞추라"가 아니라 "컨테이너에 맞추라"였다.
 
 ## Related
-
 - §12-48: 출력된 로그로 판정식 세우기 금지
 - HANDOVER §47: F12 = 원문 창고, 진행률 하트비트 제외
 - LOGGING_POLICY: TUI는 요약, F12에 원문 보존
 - ADR-012: TUI 문구는 사실만 말한다
+- ADR-015: 버그 3 원인 규명 (onefile 부팅)

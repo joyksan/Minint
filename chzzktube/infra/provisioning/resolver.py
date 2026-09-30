@@ -43,18 +43,25 @@ class ComponentSpec:
 MIRROR_REGISTRY: dict[str, ComponentSpec] = {
     "ytdlp": ComponentSpec(
         name="yt-dlp",
-        type=ComponentType.BINARY,
+        # [ADR-016] BINARY → PYTHON_PKG. onefile 바이너리는 기동 11.7초
+        # (ADR-015). `.pylib` whl을 import하면 0.14초다. 순수 Python이라
+        # ABI·플랫폼 무관(`py3-none-any`)해 어느 환경에서나 성립한다.
+        type=ComponentType.PYTHON_PKG,
         version_strategy="latest_stable",
         mirrors=(
-            Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=0),
+            # pypi 우선 — whl + sha256이 함께 온다(GitHub 릴리스 에셋은 없음).
+            Mirror("pypi", "https://pypi.org/pypi/yt-dlp/json", priority=0),
+            # [마이그레이션 안전망] 기존 설치분을 그대로 쓸 수 있게 남겨둔다.
+            Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=1),
         ),
         verify_cmd=("yt-dlp", "--version"),
-        # [P3-15a] `bin/`에서 컴포넌트 폴더로 이동.
-        # ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
-        # 같은 관례다. yt-dlp만 `bin/`에 있어서 "이 파일 누가 지웠지?"가
-        # 답이 없었다(ffmpeg/node도 내부 bin/을 쓴다).
-        install_rel_path="yt-dlp/yt-dlp.exe" if sys.platform == "win32" else "yt-dlp/yt-dlp",
-        asset_filters=("yt-dlp",),
+        # [ADR-016] 컴포넌트 폴더에 whl을 해제한다 (macOS:
+        # ~/Library/Application Support/ChzzkTube/yt-dlp,
+        # Windows: %LOCALAPPDATA%/ChzzkTube/yt-dlp).
+        # 판정(`infra/ytdlp_inprocess.probe`)과 실행(import)이 **같은 폴더의
+        # 같은 whl**을 보므로 판정은 A·실행은 B의 3중 중복이 원천 제거된다.
+        install_rel_path="yt-dlp",
+        asset_filters=("yt_dlp",),
     ),
     "ffmpeg": ComponentSpec(
         name="ffmpeg",

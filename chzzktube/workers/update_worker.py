@@ -22,6 +22,7 @@ from chzzktube.core.log_emitter import (
 )
 from chzzktube.core.log_event import LogEvent
 from chzzktube.infra import updater
+from chzzktube.infra.provisioning.verdict import Gate
 
 # CLI 원문 캡처 대상 — (label, args). _do_check에서 updater.cli_raw로 실행된다.
 _RAW_VERSION_CMDS = (
@@ -86,11 +87,17 @@ class UpdateWorker(QThread):
         #   "빌드가 없는데 환경이 준비됐다"는 **거짓말**이고, 표기(TUI 컬럼
         #   태그)가 판정식이 된 전형이다(§12-48 위반의 확장).
         #
-        #   이제 check_deps()가 각 항목에 verdict("ok"/"rebuild"/"block")를
-        #   실어 준다. 판정 테이블은 updater._VERDICT_* 한 곳에만 있다.
-        verdicts = {label: verdict for label, _, _, verdict in results}
-        blocking = [lb for lb, v in verdicts.items() if v == "block"]
-        rebuild = [lb for lb, v in verdicts.items() if v == "rebuild"]
+        #   이제 check_deps()가 각 항목에 Gate enum을 실어 준다.
+        #   판정 테이블은 provisioning.verdict 한 곳에만 있다.
+        #
+        # [ADR-018 — 문자열 변환은 여기(Qt 경계)에서만]
+        # enum을 여기서 boolean으로 내리는 것이 **유일하게 허용된 지점**이다.
+        # 그 아래(log_console/log_mirror)는 플래그만 받아서 판정 문자열을
+        # 다시 보지 않는다. 그래서 표기가 판정식이 되는 §12-48 위반이
+        # 구조적으로 불가능해진다.
+        gates = {label: gate for label, _, _, gate in results}
+        blocking = [lb for lb, g in gates.items() if g is Gate.BLOCK]
+        rebuild = [lb for lb, g in gates.items() if g is Gate.REBUILD]
         # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
         # prewarm(실제 빌드 담당 경로)으로 넘긴다.
         all_ok = not blocking and not rebuild
@@ -109,15 +116,15 @@ class UpdateWorker(QThread):
                 to_tui=True,
             )
         else:
-            for label, status, ver, verdict in results:
+            for label, status, ver, gate in results:
                 raw_log.raw(
                     "deps",
                     emit_component(
                         "DEPS", status, scope_map.get(label, label), ver,
-                        # [v3.13.0] 판정을 이벤트로 실어 보낸다 — 소비자가
-                        # status 문자열을 파싱하지 않게 하는 것이 목적.
-                        blocking=(verdict == "block"),
-                        rebuild=(verdict == "rebuild"),
+                        # [Qt 경계] enum → boolean 플래그. 여기서 한 번만
+                        # 내려보내고, 아래로는 문자열 판정이 흐르지 않는다.
+                        blocking=(gate is Gate.BLOCK),
+                        rebuild=(gate is Gate.REBUILD),
                     ),
                     to_tui=False,
                 )
@@ -162,7 +169,7 @@ class UpdateWorker(QThread):
             # ascent가 커서 12px TUI 폰트에서 검정으로 뭉개져 보였고,
             # 이모지가 유발하는 행 높이 부풀림(BUG-7)의 원인이기도 했다.
             summary_parts = []
-            for label, _, ver, verdict in results:
+            for label, _, ver, gate in results:
                 v = str(ver).strip()
                 # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
                 clean_ver = v.split(" at ")[0].strip()
@@ -181,9 +188,9 @@ class UpdateWorker(QThread):
                     # [v3.13.0 수정] "pot active"를 라벨로 하드코딩하지 않는다.
                     # 종전엔 label만 보고 무조건 "active"를 붙여서
                     # "build needed"(빌드 없음)인데도 "pot active"가 찍혔다.
-                    # 이제 **verdict**가 말한다.
+                    # 이제 **gate**가 말한다(ADR-018: enum 비교).
                     summary_parts.append(
-                        "pot active" if verdict == "ok" else f"pot {verdict}"
+                        "pot active" if gate is Gate.OK else f"pot {gate.value}"
                     )
             dedup_parts = list(dict.fromkeys(summary_parts))
             summary_str = " · ".join(dedup_parts)

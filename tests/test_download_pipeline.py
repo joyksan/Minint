@@ -124,21 +124,23 @@ class TestPotProviderFacade:
             for label, status, msg, verdict in updater.check_deps()
         }
         assert "pot" in results
-        status, msg, verdict = results["pot"]
+        status, msg, gate = results["pot"]
         assert status in ("OK", "SKIP"), f"POT DEPS must not FAIL on idle: {status} {msg}"
-        # [v3.13.0] verdict가 status 파싱 없이 같은 결론을 준다 —
-        # 소비자는 문자열이 아니라 이 플래그를 읽어야 한다.
-        assert verdict in ("ok", "rebuild"), f"pot verdict 이상: {verdict!r}"
+        # [ADR-018] verdict가 status 파싱 없이 같은 결론을 준다 —
+        # 소비자는 문자열이 아니라 **enum**을 읽어야 한다.
+        from chzzktube.infra.provisioning.verdict import Gate
+
+        assert gate in (Gate.OK, Gate.REBUILD), f"pot gate 이상: {gate!r}"
         if status == "OK":
             assert msg == "running"
-            assert verdict == "ok", "running인데 verdict가 rebuild다"
+            assert gate is Gate.OK, "running인데 gate가 REBUILD다"
         else:
             assert msg in ("standby", "no build", "node missing", "unknown")
             if msg == "standby":
-                assert verdict == "ok", "standby는 준비됨이므로 verdict=ok"
+                assert gate is Gate.OK, "standby는 준비됨이므로 gate=OK"
             else:
-                assert verdict == "rebuild", (
-                    f"{msg}는 재구성 대상인데 verdict={verdict!r}"
+                assert gate is Gate.REBUILD, (
+                    f"{msg}는 재구성 대상인데 gate={gate!r}"
                 )
 
     def test_prewarm_lock_mutual_exclusion(self):
@@ -216,8 +218,10 @@ class TestPotProviderFacade:
                 )
             }
         assert results["pot"][0] == "SKIP"
-        assert results["pot"][2] == "ok", (
-            f"pot verdict가 'ok'가 아니다: {results['pot'][2]!r} — "
+        from chzzktube.infra.provisioning.verdict import Gate
+
+        assert results["pot"][2] is Gate.OK, (
+            f"pot gate가 OK가 아니다: {results['pot'][2]!r} — "
             "빌드까지 있으면 준비 완료여야 한다"
         )
         assert len(notes) == 1, f"readiness log must fire once, got {len(notes)}"

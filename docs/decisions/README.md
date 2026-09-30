@@ -12,6 +12,16 @@
 | [010](ADR-010-contract-tests-by-destruction-injection.md) | 계약 테스트는 파괴 주입으로 증명한다 (문자열 grep 금지) | Accepted | 2026-09-29 |
 | [011](ADR-011-os-standard-path-and-startup-hash-verification.md) | 앱 상태 루트를 OS 표준 경로로 이전한다 + 기동 시 해시 검증 | Accepted (경로 이전 완료) | 2026-09-29 |
 | [012](ADR-012-tui-messages-state-facts-not-defaults.md) | TUI 문구는 기본값을 알리지 않는다 (사실만 말한다) | Accepted | 2026-09-29 |
+| [013](ADR-013-download-verdict-by-code-not-string.md) | 다운로드 판정은 코드로 한다 (문자열 판정식 제거) | Accepted | 2026-09-30 |
+| [014](ADR-014-qt-widgets-rewire-last.md) | Qt 위젯은 마지막에 배선한다 | Accepted | 2026-09-30 |
+| [015](ADR-015-ytdlp-onefile-boot-not-signing.md) | yt-dlp 11.7초는 서명이 아니라 Onefile 부팅이다 | Accepted | 2026-09-30 |
+| [016](ADR-016-ytdlp-inprocess-import.md) | yt-dlp는 파이썬 패키지로 import한다 (in-process) | Accepted | 2026-09-30 |
+| [017](ADR-017-dependency-state-is-four-valued.md) | 의존성 상태는 4가지다 (판정 SSOT) | Accepted | 2026-09-30 |
+| [018](ADR-018-gate-verdict-is-an-enum.md) | 게이트 판정은 enum이다 (표기가 판정식이 되지 않게) | Accepted | 2026-09-30 |
+
+**Superseded**: [007](ADR-007-ytdlp-binary-only-no-embedded-package.md)(binary-only)
+→ [016](ADR-016-ytdlp-inprocess-import.md)가 대체. ADR-007의 **의도**
+(판정 = 실행, 빌드 동봉 금지)는 유지되고 **실행 모델만** 바뀌었다.
 
 **[OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)** — 아직 결정하지 않은 것 + 내가 틀렸던 것
 

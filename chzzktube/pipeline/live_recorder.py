@@ -16,8 +16,6 @@ import threading
 import time
 from contextlib import suppress
 
-import yt_dlp
-
 from chzzktube.core import raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.media import (
@@ -25,6 +23,7 @@ from chzzktube.core.media import (
     format_bytes,
 )
 from chzzktube.core.utils import get_filename_template
+from chzzktube.infra import ytdlp_inprocess
 from chzzktube.pipeline.progress_emitter import (
     emit_dl,
     emit_live_final_stats,
@@ -66,8 +65,8 @@ def download_youtube_live(ctx, url):
     _apply_ejs_opts(opts)
     _apply_ffmpeg_opts(opts)
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    # [ADR-016] 실행은 인프라가 소유한다 — 직접 `import yt_dlp` 금지.
+    info = ytdlp_inprocess.extract_info(url, opts)
 
     if not info:
         raise RuntimeError("live info fail")

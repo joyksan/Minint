@@ -36,7 +36,7 @@ def is_frozen() -> bool:
 
 _APP_NAME = "ChzzkTube"
 APP_NAME = _APP_NAME
-APP_VERSION = "v3.13.0"
+APP_VERSION = "v3.13.2"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 
 
@@ -370,6 +370,35 @@ def pylib_overlay_path() -> str:
         base = _repo_root()
 
     return os.path.join(base, ".pylib")
+
+
+def yt_dlp_package_dir() -> str:
+    """yt-dlp **파이썬 패키지**가 산는 디렉터리 — ADR-016 SSOT.
+
+    [경로 계약 — 컴포넌트 폴더 관례를 따른다]
+        macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp
+        Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp
+        Linux   : ~/.local/share/ChzzkTube/yt-dlp
+
+    ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
+    **같은 관례**다. 이전의 `yt-dlp/yt-dlp`(바이너리)도 이 폴더를 썼고,
+    ADR-016에서 **패키지**로 바뀌었을 뿐 폴더 계약은 그대로다.
+
+    [왜 .pylib가 아니라 여기인가]
+    `.pylib`는 "pip 오버레이"라는 이름이 성격을 규정한다. 하지만 실제로
+    놓이는 것은 **앱이 소유하는 의존성 하나**이며, ffmpeg·node와 같은
+    성격이다. 같은 성격에 다른 폴더를 쓰면 경로만으로 성격을 추론할 수
+    없다. 컴포넌트 폴더로 통일한다.
+
+    [구조]
+        <이 경로>/yt_dlp/              ← 코드
+        <이 경로>/yt_dlp-<ver>.dist-info/  ← 메타데이터(버전 판정 근거)
+    sys.path에는 **이 디렉터리 자체**를 넣는다(`yt_dlp`가 바로 보이기 때문).
+    """
+    env_override = os.environ.get("CHZZKTUBE_YTDLP_DIR")
+    if env_override:
+        return os.path.abspath(env_override)
+    return os.path.join(writable_base(), "yt-dlp")
 
 
 def default_config():

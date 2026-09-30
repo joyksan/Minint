@@ -1,3 +1,122 @@
+### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환(분석 14.4초→2.5초)·판정 4상태 SSOT·게이트 enum화 (minor)
+
+#### 배경
+"분석이 14초 걸린다"는 보고에서 시작했습니다. 조사 끝에 **원인이 세 번
+뒤집혔습니다.** 그리고 그 과정에서 제가 만든 결함도 발견했습니다.
+
+[ADR-015](decisions/ADR-015-ytdlp-onefile-boot-not-signing.md) ·
+[ADR-016](decisions/ADR-016-ytdlp-inprocess-import.md) ·
+[ADR-017](decisions/ADR-017-dependency-state-is-four-valued.md) ·
+[ADR-018](decisions/ADR-018-gate-verdict-is-an-enum.md)
+
+#### 주요 변경 사항
+
+- **원인 규명: 서명이 아니라 Onefile 부팅 (ADR-015)**
+  - **기존 결론이 틀렸다.** "macOS ad-hoc 서명 + PlugInKit 검증 지연"으로
+    기록돼 있었으나 **반증**됐다. 통제 실험 4종(원본 11.86초 대비):
+    `codesign --verify` 0.10초 / `spctl` 0.27초 /
+    provenance xattr 제거 11.66초 / ad-hoc 재서명 11.77초 — **전부 무변화**.
+  - **결정적 단서**: `real 11.60 / user 0.70 / sys 0.30` — CPU 1.0초에
+    10.6초는 I/O 대기. 서명 검증(37MB 해싱)이 원인이라면 user/sys가 11초여야 한다.
+  - **진짜 원인**: PyInstaller onefile이 매 실행마다 TMPDIR에 72MB(파일 128개,
+    실행권한 103개)를 풀어 쓴다. `sample`로 부모 `__wait4`·자식
+    `PyImport_ImportModuleLevelObject` 확인.
+  - **철회**: "정식 Apple Developer 인증서 필요" — 유료 계정 구매가 이 지연에
+    **0초라도 기여하지 않는다.**
+
+- **yt-dlp in-process 전환 — 분석 14.4초 → 2.5초 (ADR-016)**
+  - 히토미 다운로더 방식을 도입. `writable_base()/yt-dlp/`에 whl을 해제해
+    import하고 `YoutubeDL`을 직접 호출한다(히토미 = 사용자 제안).
+  - **성립 조건 3가지**: ① 순수 Python(네이티브 확장 0개, `py3-none-any`라
+    ABI 무관) ② 기존 인프라 재사용(`PYTHON_PKG`·`verify_python_pkg`가 이미
+    존재했으나 비활성) ③ 판정 = 실행(같은 whl).
+  - **ffmpeg·node·bgutil은 subprocess 유지** — 이미 0.00~0.02초다.
+  - **계약 위반 제거**: `import yt_dlp`가 4개 파일(youtube_vod·live_recorder·
+    dialogs·core/cookies)에 그대로 살아 있었다. venv 사본을 집어삼켜
+    **판정과 실행이 갈라지는 구조**였으므로 전부 인프라로 라우팅.
+    계약 테스트를 "금지"에서 "단일 출처"로 재정의.
+  - **부수 수리**: `opts_to_args()`가 `extractor_args`·`po_token`·
+    `visitor_data`·`js_runtimes`를 **조용히 버리고 있었다.** PO 토큰 주입과
+    매니페스트 스킵이 전부 no-op이었다. in-process 경로가 복구.
+
+- **의존성 판정 4상태 SSOT (ADR-017)**
+  - **사용자 질문이 설계의 빈틈을 드러냈다**: "probe가 상위 판정 아닌가?
+    논리곱으로 엮어야 하지 않나?" → **논리곱은 틀렸다**(probe는 yt-dlp에만
+    존재해 AND를 걸면 정상 상태가 실패한다). 그리고 probe 자체가 불필요했다.
+  - **probe 폐기 — 실측 근거**: 결손 시나리오 7종에서
+    `__init__.py`가 없으면 Python이 namespace 패키지로 받아 **import가 성공**한다.
+    그런데 실제로는 `YoutubeDL`을 못 쓴다(import=True / 실사용=False).
+    게다가 사전 판정이 틀리면 그 오염이 실행까지 전파됐다.
+  - **4상태**: READY / FIRST_RUN / UPDATE / DAMAGE (배타적, 순서가 우선순위).
+    **UPDATE는 `usable`** — 구버전이어도 실행된다. BLOCK로 내리면 사용자가
+    수백 MB 재수급을 겪는다.
+  - **probe 대신 "시도 후 실패"**: 사전 판정이 틀려도 결과가 틀리지 않는다.
+  - **yt-dlp 무결성 기준 강화**: `yt_dlp/` 폴더 하나만 봤다면 3,000개 파일의
+    결손을 **7/7 통과**시킨다. 마커 5종 + `_ROOT_MARKER`에 ytdlp 항목을 추가해
+    5건 추가 포착. 결손 시 **어떤 파일이 없는지**까지 진단한다.
+
+- **게이트 판정을 enum으로 (ADR-018)**
+  - **사용자 지적이 정확했다**: "이벤트로 드리븐으로 안하고 문자열 판정으로 한건
+    아니지?" 배선 자체는 이벤트로 드리븐이었으나, **제가 그 verdict를 문자열
+    리터럴로 만들었다.** §12-48 위반의 재현.
+  - `Gate` enum 도입. `gate`는 저장하지 않고 `state`에서 **계산**한다
+    (따로 저장하면 `READY인데 BLOCK` 같은 어긋난 상태가 생긴다).
+  - **문자열 변환은 Qt 경계에서만.** 그 아래는 boolean 플래그만 받아서
+    판정 문자열을 다시 보지 않는다.
+  - **실측으로 잡은 사고**: pytest는 전부 통과했는데 `uv run main.py`가 죽었다
+    (`'str' object has no attribute 'value'`). bgutil·pot 항목이 문자열을
+    그대로 반환하고 있었다 — **테스트가 이 경로를 돌리지 않았다.**
+    `TestGateIsNeverAString`로 **타입 불변식**을 지킨다.
+
+- **잠재 버그 노출 — 쿠키 정규화**
+  - `core/cookies.py`가 `c.get("domain")`을 호출하는데 yt-dlp는
+    `http.cookiejar.Cookie` 객체를 반환해 **`.get()`이 없다.** 예전엔
+    import 실패로 실행되지 않아 숨어 있었고 in-process 전환으로 드러났다.
+    두 형태(cookiejar.Cookie / dict)를 모두 받는 정규화 헬퍼로 수리.
+
+#### 변경 파일
+
+| 파일 | 내용 |
+|---|---|
+| `infra/ytdlp_inprocess.py` | **신규** — yt-dlp 로더·진단·실행 진입점(3형 전부) |
+| `infra/provisioning/verdict.py` | **신규** — `State`(4상태)·`Gate`(enum)·`Verdict` |
+| `infra/ytdlp_runner.py` | in-process 우선 + 시도 후 실패. `opts_to_args` 유지(2차 경로) |
+| `infra/updater.py` | Verdict 배선. 게이트 enum화. 2진 경로로 통합 |
+| `infra/provisioning/manifest.py` | `_MULTI_MARKER_PACKAGE`·`missing_members` 신설 |
+| `infra/provisioning/resolver.py` | ytdlp를 `PYTHON_PKG`로 전환, `.pylib`→`yt-dlp/` |
+| `core/config.py` | `yt_dlp_package_dir()` 신설 (컴포넌트 폴더 SSOT) |
+| `core/cookies.py` | `import yt_dlp` 제거 → 인프라 위임. 쿠키 정규화 |
+| `workers/update_worker.py` | `Gate` enum 소비 (Qt 경계에서 boolean 변환) |
+| `main.py` | 진입점에서 yt-dlp 패키지 경로 `sys.path` 주입 |
+| `pyproject.toml` | yt-dlp 의존 제거 (빌드 동봉 금지 계약 유지) |
+
+#### 테스트
+
+- **877 passed, 1 failed** (기존 결함 `TestStagedMessageIsPlain` — 원본에서도 재현)
+- 신규 계약 테스트 4개: 1차 경로 in-process / `extractor_args` 유실 방지 /
+  게이트 enum 타입 불변식 / 4상태 전이
+- `test_ytdlp_binary_only.py` 계약 재정의: "임베드 금지" → "단일 출처"
+- 앱 실제 기동 20초 크래시 없음 확인 (pytest가 놓친 경로 검증)
+
+#### 사용자 영향
+
+| 항목 | 이전 | 이후 |
+|---|---|---|
+| YouTube 분석 | 14.4초 | **2.5초** |
+| PO 토큰·매니페스트 스킵 | no-op (버려짐) | **실제로 전달** |
+| 브라우저 쿠키 | 크래시 가능 (잠재) | **동작 확인** |
+| 구버전 yt-dlp | "설치 안 됨"으로 오표기 | **"갱신 권고"로 구분** |
+
+#### 남은 것
+
+- `.venv`에 yt_dlp 사본이 남아 있으면 단일 출처가 깨질 수 있다.
+  `uv sync`로 정리 필요 (pyproject 의존은 제거됨).
+- `pot_server.probe_server()`·`pot_manager`의 `state == "ok"`는 **POT 서버
+  readiness** 판정으로 `Gate`와 별개다. 같은 프로젝트 안의 또 다른 문자열
+  판정이지만 이번 범위 밖 — 별도 ADR 대상.
+
+
+
 ### 2026-09-30 — v3.13.1 : 진행 하트비트 제자리 갱신·원문 보존·컨테이너 정합성·드롭다운 통일 (minor)
 
 #### 배경

@@ -90,12 +90,49 @@ _COMPONENT_INTEGRITY = {
     # bgutil: 빌드 산출물. 소스가 아니라 **빌드**가 있어야 POT가 뜬다.
     "bgutil-ytdlp-pot-provider": "server/build/main.js",
     "bgutil": "server/build/main.js",
+    # [ADR-016] yt-dlp는 더 이상 실행 파일이 아니라 **import되는 패키지**다.
+    # 단일 기준(`yt_dlp`)은 [ADR-017]에서 `_MULTI_MARKER_PACKAGE`로 옮겼다.
+    # 폴더 하나만으로는 3,000개 파일의 결손을 잡지 못한다(실측 7/7 통과).
+    # 여기선 두 기준 사이의 어긋남만 막는다(중복 판정 방지).
+    "ytdlp": "yt_dlp",
 }
 
 # ffmpeg/ffprobe는 **형제 파일** 관계다 — 같은 디렉터리에 나란히 있다.
 # 경로가 아니라 이름으로 묶어야 bin/이든 Cellar든 동일하게 판정된다.
 _SIBLING_PACKAGE = {
     "ffmpeg": ("ffmpeg", "ffprobe"),
+}
+
+
+# [ADR-017] 여러 표식을 **전부** 봐야 하는 컴포넌트.
+#
+# [왜 yt-dlp만 이 표를 쓰는가 — 실측]
+# yt_dlp는 파일 3,000개가 넘는데, 종전 기준은 `yt_dlp/` **폴더 하나**뿐
+#이었다. 그래서 아래 7개 결손 시나리오에서 **전부 True**를 반환했다
+# (폴더가 살아 있으면 통과). 게다가 그 폴더에 import를 걸어도
+# __init__.py가 없으면 namespace 패키지로 통과해버린다(실측).
+#
+#   ② __init__.py 삭제  → 폴더만 보면 통과 / import도 통과 / 실제 사용 불가
+#   ⑥ __init__.py 빈 파일 → 폴더만 보면 통과 / import도 통과 / 실제 사용 불가
+#   ③ extractor/ 삭제   → 폴더만 보면 통과
+#   ⑤ utils/ 삭제       → 폴더만 보면 통과
+#   ⑦ networking/ 삭제  → 폴더만 보면 통과
+#   ⑧ YoutubeDL.py 삭제 → 폴더만 보면 통과
+#
+# [이 표가 잡는 것 / 못 잡는 것 — 정직하게]
+#   잡음: ② ③ ⑤ ⑦ ⑧ (5건) — 전부 파일 1ms 스캔으로 판정
+#   못 잡음: ⑥ (빈 파일) — 존재하기만 하면 통과. **import가 필요하다.**
+#   ⑥은 heal 시점의 2단계 판정이 잡는다. 매 기동 판정에 import를 넣으면
+#   0.14초 + 게이트가 무거워져 L0 계약(subprocess 0회, ~1ms)을 깬다.
+#   이 한계를 남긴 채 두는 게 맞다 — 없는 것을 "있다"고 하지 않는 편이 낫다.
+_MULTI_MARKER_PACKAGE = {
+    "ytdlp": (
+        "yt_dlp/__init__.py",   # ② — namespace 패키지 함정
+        "yt_dlp/YoutubeDL.py",  # ⑧ — 실행 진입점
+        "yt_dlp/extractor",    # ③ — 추출기
+        "yt_dlp/networking",   # ⑦ — 요청 계층
+        "yt_dlp/utils",        # ⑤ — 공용 유틸
+    ),
 }
 
 # 배포물 루트를 찾을 때 쓰는 **대표 표식** — 실행 파일이 사는 디렉터리.
@@ -113,6 +150,17 @@ _ROOT_MARKER = {
     "ffmpeg": ("bin",),
     "bgutil-ytdlp-pot-provider": ("server",),
     "bgutil": ("server",),
+    # [ADR-017] yt-dlp 표식을 **갱신**(추가가 아니라 교체) — 실측으로 확정.
+    #
+    # [왜 교체인가] 이전엔 이 컴포넌트에 표식이 **아예 없었다.** 그래서
+    # `_deploy_root`가 None을 반환했고, `component_intact`는
+    # "기준이 없는 컴포넌트 — 존재만으로 통과"로 넘어가 **모든 결손을
+    # 통과**시켰다. 표식 없는 컴포넌트를 관용하면 심판이 없는 경기로 된다.
+    #
+    # [제거로 확정된 사실 — 실측] 폴더 하나(`yt_dlp`)만으로는 부족하다.
+    # extractor/ 를 통째로 지워도 통과했다. 그래서 파일 2개까지 본다.
+    # (`_MULTI_MARKER_PACKAGE`가 나머지 3종을 맡는다)
+    "ytdlp": ("yt_dlp/__init__.py",),
 }
 
 
@@ -213,7 +261,46 @@ def component_intact(name: str, root: Path) -> bool:
     required = _COMPONENT_INTEGRITY.get(name)
     if required and not (base / required).exists():
         return False
+    # ③ [ADR-017] yt-dlp의 **구성원 전체** — 디렉터리 하나로는 부족하다
+    marks = _MULTI_MARKER_PACKAGE.get(name)
+    if marks:
+        for m in marks:
+            if not (base / m).exists():
+                return False
     return True
+
+
+def missing_members(name: str, root: Path) -> tuple[str, ...]:
+    """없는 구성원 목록 — `component_intact`와 **같은 표**를 쓴다.
+
+    [왜 별도 함수인가] 판정(bool)만으로는 진단할 수 없다. F12에
+    "어떤 파일이 없었나"를 남겨야 사람이 원인을 안다. 판정과 진단이
+    다른 표를 쓰면 둘이 어긋나므로 **반드시 같은 표를 쓴다.**
+    """
+    root = Path(root)
+    base = _deploy_root(name, root)
+    if base is None:
+        return ()
+    missing: list[str] = []
+
+    members = _SIBLING_PACKAGE.get(name)
+    if members:
+        exe = _exe_suffix()
+        for member in members:
+            if not ((base / f"{member}{exe}").is_file()
+                    or (base / member).is_file()
+                    or (base / "bin" / f"{member}{exe}").is_file()
+                    or (base / "bin" / member).is_file()):
+                missing.append(member)
+
+    required = _COMPONENT_INTEGRITY.get(name)
+    if required and not (base / required).exists():
+        missing.append(required)
+
+    for m in _MULTI_MARKER_PACKAGE.get(name, ()):
+        if not (base / m).exists():
+            missing.append(m)
+    return tuple(missing)
 
 
 def _deploy_root(name: str, root: Path) -> Path:
@@ -412,36 +499,54 @@ class ProvisionManifest:
         여기서까지 무결성을 보면 Cellar 배치(깊은 경로)에서 매 기동
         20MB를 다시 받는 **무한 재수급**이 생긴다.
         """
-        from chzzktube.infra.updater import is_version_equal
+        # [ADR-017] 판정 로직을 `verdict.classify`로 옮겼다.
+        #
+        # [느슨함 계약 — 절대 깨면 안 된다]
+        # 이 함수는 **"받을 필요가 있는가"만** 답한다. 패키지 구성원
+        # (ffprobe·extractor/)까지 보면 Cellar 배치에서 매 기동 20MB를
+        # 다시 받는 **무한 재수급**이 된다 (test_dependency_verdict_ssot가
+        # 이 계약을 지킨다). 그래서 여기서는 **루트 디렉터리 존재와
+        # deps/registry 대조만** 본다.
+        #
+        # 구성원 판정은 `component_intact()`가 한다. 그리고 그 실패가
+        # heal을 움직이는 경로는 따로 있다:
+        #     _check_deps → DAMAGE → deps FAIL → heal → 재수급
+        # 즉 **느슨함은 heal이 메운다.** 여기가 조여지면 heal이 메울
+        # 자리가 사라져 무한 재수급이 된다.
+        #
+        # [UPDATE는 여기서 True다] 구버전은 "받을 필요가 있다"가 맞다.
+        # 다만 DAMAGE와 **사유가 다르다** — 그 구분은 Verdict가 담는다.
+        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from chzzktube.infra.provisioning.verdict import classify
 
         rec = self.components.get(name)
-        if not rec:
-            return True
-        if not is_version_equal(rec.version, latest_version):
-            return True
+        spec = MIRROR_REGISTRY.get(name)
+        expected_path = spec.install_rel_path if spec else None
 
-        # [P3-15a] manifest에 기록된 경로가 **지금의 정답과 같은지** 본다.
-        # 이 검사가 없으면 경로를 옮긴 뒤 갇힌다:
-        #   manifest : "bin/yt-dlp" (옛 경로, 파일 그대로 존재)
-        #   registry : "yt-dlp/yt-dlp" (새 정답)
-        #   실행     : 새 경로 → 없음 → None (FAIL)
-        #   여기     : 옛 파일 존재 → "최신" → heal이 아무것도 안 함
-        # 화면엔 멀쩡한데 yt-dlp 없이 기동한다. 조용한 실패.
-        # 경로가 다르면 재수급으로 **옮겨 심는다**(옛 파일은 그대로 둔다).
-        if base_dir is not None and rec.install_path:
-            from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        if base_dir is None:
+            # 경로가 없으면 산출물 대조가 불가능하다. 버전만 본다.
+            if not rec:
+                return True
+            from chzzktube.infra.updater import is_version_equal
 
-            spec = MIRROR_REGISTRY.get(name)
-            if spec is not None and rec.install_path != spec.install_rel_path:
-                return True
-            full_path = base_dir / rec.install_path
-            if not full_path.exists():
-                return True
-            # [P3-8] 여기서는 내부 실체를 보지 않는다 — "셋을까?"만 답한다.
-            # 무결성 판정은 `component_intact()`가 resolver의 실제 파일
-            # 경로에서 한다(위 docstring 참조). 여기서도 보면 Cellar
-            # 배치에서 매 기동 20MB를 다시 받는 무한 재수급이 생긴다.
-        return False
+            return not is_version_equal(rec.version, latest_version)
+
+        # [느슨함 — check_integrity는 여기서 **무조건 False**다]
+        # 루트 디렉터리 존재는 `classify`가 DAMAGE(③)로 처리한다.
+        # 구성원은 보지 않는다. 보이면 Cellar 배치에서 매 기동 20MB를
+        # 다시 받는 무한 재수급이 된다(test_dependency_verdict_ssot 계약).
+        # 구성원 판정은 `_check_deps`의 `component_intact`가 하고,
+        # 그 실패가 heal을 움직인다. **느슨함은 heal이 메운다.**
+        v = classify(
+            name,
+            rec.version if rec else None,
+            rec.install_path if rec else None,
+            expected_path,
+            Path(base_dir),
+            expected_version=latest_version,
+            check_integrity=False,
+        )
+        return v.needs_provision
 
     def get_record(self, name: str) -> ComponentRecord | None:
         return self.components.get(name)

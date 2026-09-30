@@ -56,10 +56,21 @@ class TestL0FastPathLogging:
 
         base = tmp_path / "state"
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
-        exe = base / rel
-        exe.parent.mkdir(parents=True, exist_ok=True)
-        exe.write_text("x")
-        exe.chmod(0o755)
+        # [ADR-017] 산출물을 **registry 판정 표에서** 만든다.
+        # 종전엔 `install_rel_path`를 파일로 만들어 파일 하나만 남겼다.
+        # yt-dlp는 이제 디렉터리(패키지)라서, 옛 모양으로는
+        # 정상인데 FAIL이 났다 — 배선 회귀가 아니라 fixture의 시대 잔재다.
+        from chzzktube.infra.provisioning import manifest as _mf
+
+        root = base / rel
+        (root / "yt_dlp").mkdir(parents=True, exist_ok=True)
+        for marker in _mf._MULTI_MARKER_PACKAGE.get("ytdlp", ()):
+            p = root / marker
+            if p.suffix:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("x")
+            else:
+                p.mkdir(parents=True, exist_ok=True)
 
         rec = ComponentRecord(
             name="ytdlp", version="2026.08.19", source="github",

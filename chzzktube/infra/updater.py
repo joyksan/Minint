@@ -107,10 +107,17 @@ def installed_version(pypi_name):
         # [왜 — 실측 2026-09-29]
         # 아래 fallback은 `yt_dlp_version()`을 호출하는데, 이 기계에서
         # `--version`이 **11.5초** 걸린다(3회: 11.58/11.56/11.93, 셸 직접 실행도
-        # 동일 → Python 문제 아님). 원인은 macOS `com.apple.provenance` xattr +
-        # `com.apple.pluginkit.framework` 로드 지연으로 추정된다.
+        # 동일 → Python 문제 아님).
         # `sample`로 확인: 부모 `__wait4` 100%, 자식 `import_find_and_load`에서
         # CPU 0.9초 / 벽시계 11.5초.
+        #
+        # [ADR-015 정정 2026-09-30] 원인은 macOS `com.apple.provenance` xattr +
+        # PlugInKit가 **아니다** — 서명 검증은 0.1초다. xattr 제거·ad-hoc 재서명
+        # 모두 무변화(±0.2초)로 반증. 진짜 원인은 **PyInstaller onefile 부팅**
+        # (매 실행마다 TMPDIR에 72MB/128파일/실행권한 103개를 풀어 쓴다).
+        # 같은 버전 순수 Python 실행은 0.48초 — 24배.
+        # **그래서 probe 생략은 여전히 정답이다.** 원인이 규명돼도 fallback에서
+        # 12초를 쓸 이유는 없다. onefile 대체는 ADR-015 대안 C(보류).
         #
         # [왜 probe가 정답이 아닌가]
         # 위 분기를 통과하지 못했다면 두 경우뿐이다:
@@ -268,73 +275,114 @@ def _check_deps_uncached(log_func=None):
     """
     from pathlib import Path
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.provisioning.manifest import component_intact
+    from chzzktube.infra.provisioning.verdict import Gate, State
     from chzzktube.infra.paths import get_writable_base
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())
     manifest = ProvisionManifest.load(base_path)
 
+    # ── [ADR-018] Verdict → (status, msg, Gate) — 배선 지점 하나 ──────────
+    #
+    # [왜 이 함수를 두는가]
+    # 종전엔 `_check_binary`(ytdlp)와 `_resolve_component`(ffmpeg/node/bgutil)이
+    # **각자 다른 문자열**을 만들어 같은 질문에 답했다. 그래서 UPDATE(구버전)가
+    # "not installed"로 뭉개졌다 — 사용자는 "설치 안 됨"을 보며 재설치를
+    # 기대하지만 실제로는 돌아가고 있다.
+    #
+    # 이제 둘 다 Verdict를 읽고 **이 함수 하나**를 거쳐 상태를 만든다.
+    # 판정 종류가 늘어나도 배선은 여기로만 온다.
+    #
+    # [Gate는 enum이다 — ADR-018] 여기서 문자열을 만들지 않는다. 반환은
+    # `Gate` enum이고, 문자열 변환은 `emit_component` 경계에서만 한다.
+    def _verdict_to_status(v) -> tuple[str, str, object]:
+        """Verdict → `(status, msg, Gate)`.
+
+        [status 매핑 — 사용자가 보는 사실]
+            READY      → "OK"                      구동 준비
+            UPDATE     → "OK" + " (update avail)"  구동 가능, 갱신 권고
+            DAMAGE     → "FAIL" + 결손 목록        게이트 차단
+            FIRST_RUN  → _missing_status()         곧 수급 (설계된 상태)
+
+        [UPDATE를 OK로 두는 이유]
+        구버전이어도 **실행된다.** "not installed"로 내리면 사용자가 수백 MB의
+        재수급을 겪는다. 실행 가능성과 갱신 필요성을 **다른 신호**로 분리한다.
+
+        [UPDATE 표기를 msg에 넣는 이유 — 정직한 선택]
+        상태 문자는 TUI용이고 enum을 싣지 못한다. UPDATE만 `(update avail)`
+        을 붙인다. **판정은 Gate가 담당**하므로 이 문자열은 표시용일 뿐이고,
+        소비자가 이를 파싱해서는 안 된다(ADR-018 §경계 원칙).
+
+        [DAMAGE의 msg — 무엇이 없는지]
+        결손 파일명을 그대로 실린다. "설치 안 됨"만으로는 원인을 알 수 없고,
+        진단할 사람이 없다(ADR-013 §47).
+        """
+        if v.state is State.READY:
+            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate
+
+        if v.state is State.UPDATE:
+            note = "update available" if v.expected_version else "path changed"
+            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate
+
+        if v.state is State.DAMAGE:
+            if v.missing:
+                detail = ", ".join(v.missing[:3])
+                if len(v.missing) > 3:
+                    detail += f" (+{len(v.missing) - 3})"
+                msg = f"incomplete install: {detail}"
+            else:
+                msg = "incomplete install"
+            # [문구 계약 — 유지] file gone은 **루트가 사라졌다**는 뜻이다.
+            # 구성원만 없는 결손(incomplete)과 구분해야 소비자가 알 수 있다.
+            # 둘을 같은 문자열로 뭉개면 "재다운로드"와 "파일 복구"가 같은
+            # 행동으로 보인다.
+            if v.missing == (v.install_path or "?",):
+                log_f12_net(
+                    f"[{v.component}] file gone ({v.install_path})", is_error=True
+                )
+            else:
+                log_f12_net(
+                    f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
+                )
+            return "FAIL", msg, v.gate
+
+        # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
+        # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
+        # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
+        log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
+        return _missing_status(), "not installed", v.gate
+
+    def _verdict_of(name: str) -> object:
+        """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
+        from chzzktube.infra.provisioning.verdict import verdict_from_manifest
+
+        return verdict_from_manifest(manifest, name, base_path)
+
     # 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
     def _check_binary(name: str) -> tuple:
-        """바이너리 존재 여부 + 버전 확인 (L0 Fast-Path).
+        """의존성 하나를 Verdict로 판정 (L0 Fast-Path, subprocess 0회).
 
-        Returns: (status, msg) — 미설치 시 status는 _missing_status()가 정한다.
-        [엣지케이스] manifest 미등록 / 파일 소실만 F12에 기록 (정상 경로는 조용).
+        Returns: (status, msg) — 판정은 `_verdict_to_status`가 변환한다.
         """
-        rec = manifest.components.get(name)
-        if not rec or not rec.install_path:
-            log_f12_net(f"[{name}] no manifest record -> fallback")
-            return _missing_status(), "not installed"
-        full = base_path / rec.install_path
-        if not full.exists():
-            log_f12_net(f"[{name}] file gone ({full}) -> fallback", is_error=True)
-            return _missing_status(), "not installed"
-        # [SSOT v3.13.0 P3-8] yt-dlp도 같은 표를 탄다. 판정 기준표에
-        # ytdlp가 없으므로 통과하되, **표가 커지면 두 판정이 갈린다.**
-        # 표를 부르는 한 지점으로 통일해 두 판정이 갈라질 여지를 없앤다.
-        if full.is_dir() and not component_intact(name, full):
-            log_f12_net(f"[{name}] partial install", is_error=True)
-            return "FAIL", "incomplete install"
-        return "OK", f"{rec.version} at {rec.install_path}"
+        v = _verdict_of(name)
+        status, msg, _gate = _verdict_to_status(v)
+        return status, msg
 
     results = []
 
-    # 1. yt-dlp (독립 실행형 바이너리) - 앱 전용 경로 확인
-    # L0 Fast-Path: deps 기록 + 파일 실존 확인만 (subprocess 0회)
+    # 1. yt-dlp (ADR-017: Verdict 단일 경로)
+    # L0 Fast-Path: deps + registry + 산출물만 본다 (subprocess 0회).
+    #
+    # [ADR-017으로 줄어든 것] 종전엔 status가 3갈래로 갈렸다
+    # (OK / FAIL / not installed) 각각 다른 문자열을 직접 만들었다.
+    # 지금은 Verdict 하나를 읽고 `_verdict_to_status`가 변환한다.
+    # 그래서 UPDATE(구버전)가 not installed로 뭉개지지 않는다.
+    #
+    # [P3-15a 계약 유지] 여기서 `--version` probe를 하지 않는다.
+    # 게다가 이 기기에서 그 probe는 11.7초다(ADR-015). 12초를 써서
+    # None을 돌려주는 게 전부였고, ADR-017에서 probe 자체를 폐기했다.
     label = "ytdlp"
-    status, msg = _check_binary("ytdlp")
-    if status == "OK":
-        results.append((label, "OK", msg, "ok"))
-    elif status == "FAIL":
-        # 부분 설치 (component_intact 실패) — probe할 것 없이 그대로 보고한다.
-        # **이 분기가 중요하다**: probe로 넘기면 부분 설치를 "OK"로 덮어쓸 수 있다.
-        results.append((label, "FAIL", msg, "block"))
-    else:
-        # [P3-15a] 여기서 probe하지 않는다.
-        #
-        # [원래 의도 — ef2c99f]
-        # deps는 비었는데 파일은 있는 창(window)을 확인하려 했다:
-        # 수급은 파일을 받지만 deps 기록은 커밋 트랜잭션이 뒤이어야 채워진다.
-        #
-        # [왜 probe가 답이 아닌가]
-        # 그 창에 답하는 정직한 방법은 **probe가 아니라 기록**이다.
-        # registry 위치는 `MIRROR_REGISTRY`가 이미 알고 있고, 거기 파일이
-        # 있든 없든 답은 정해져 있다:
-        #   파일 없음       → 재수급 대상 (probe해도 답이 안 나온다)
-        #   기록 없음       → 미설치 (probe는 "설치돼 있는가"만 답한다)
-        # 게다가 이 기계에서 `--version`이 **11.5초** 걸린다(실측 3회).
-        # 12초를 쓰고 None을 돌려주는 게 전부였다.
-        #
-        # [고아 바이너리]
-        # 기록 없이 파일만 있는 상태는 **미설치로 보고**한다 —
-        # 재수급이 덮어쓰면서 기록까지 남긴다. 그게 self-healing의 정상 동작이다.
-        log_f12_net(
-            f"[{label}] no deps record or file gone -> not installed "
-            "(probe 생략: 11.5s/timeout, 답을 주지 않음)",
-            is_error=True,
-        )
-        results.append((label, _missing_status(), "not installed", "block"))
+    results.append((label,) + _verdict_to_status(_verdict_of(label)))
 
     def _resolve_component(label, resolve, version_of, probe):
         """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
@@ -348,17 +396,27 @@ def _check_deps_uncached(log_func=None):
         [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
         실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
 
+        [ADR-017 배선 — 이 함수는 더 이상 판정하지 않는다]
+        종전엔 여기서 status 문자열을 직접 만들었고, 같은 질문에 ytdlp 쪽과
+        **다른 답**을 냈다. 이제 Verdict를 읽고 `_verdict_to_status`로
+        변환한다. 판정 로직은 `provisioning/verdict.py` **한 곳**에만 있다.
+
+        [이 함수가 남는 역할 — 두 가지뿐]
+          1. `resolve()` 로 **실제 파일 경로**를 얻는다 (deps의 상대경로가
+             아니라 resolver가 아는 실제 위치 — Cellar처럼 깊이 파인 경우)
+          2. deps에 버전이 **없을 때만** 실행해 버전을 확보한다 (fallback)
+
+        [무결성은 여기서 보지 않는다] `verdict.classify`가 본다. 이중 판정이
+        두 판정의 갈라짐(ADR-013 §48)을 부른다.
+
         [intact 인자 제거 — v3.13.0 P3-8]
         종전엔 `intact=` 인자로 컴포넌트마다 다른 기준을 넘겼다. 그 결과
         **판정 단위가 두 개**가 됐다:
             manifest.is_stale (SSOT)  : ffmpeg bin/ffmpeg + bin/ffprobe
             updater (intact=None)     : 디렉터리 존재만
-        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 "재수급", 다른 쪽은 "정상"
-        이었다(실측).
-        `intact=None`을 넘긴 근거 — "ffmpeg은 정적 링크라 companion
-        라이브러리가 없다" — 는 **틀렸다**. ffmpeg/ffprobe는 짝이다.
-        이제 기준은 `manifest.component_intact` **한 곳**이고, 인자는 없다.
-        인자가 남아 있으면 또 다른 기준이 끼어들 수 있으므로 없앤다.
+        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 재수급, 다른 쪽은 정상이었다(실측).
+        `intact=None`을 넘긴 근거 — ffmpeg은 정적 링크라 companion
+        라이브러리가 없다 — 는 틀렸다. ffmpeg/ffprobe는 짝이다.
         """
         try:
             path = resolve()
@@ -369,23 +427,19 @@ def _check_deps_uncached(log_func=None):
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
             return _missing_status(), "not installed", "block"
 
-        # [SSOT] 정합성 판정은 manifest 한 곳에서 — existence로 갈리지 않는다.
-        if not component_intact(label, Path(path)):
-            log_f12_net(
-                f"[{label}] present but incomplete (partial install)", is_error=True
-            )
-            return "FAIL", "incomplete install", "block"
-
         rec = manifest.components.get(label)
         if rec and rec.version:
-            return "OK", f"{version_of(rec.version)} at {path}", "ok"
+            # deps에 버전이 있다 — Verdict가 deps 기준으로 판정한다.
+            return _verdict_to_status(_verdict_of(label))
 
-        # 파일은 있으나 manifest 미기록 — 실행해 실제 버전을 확보 (fallback)
-        log_f12_net(f"[{label}] manifest version missing -> probe binary")
+        # 파일은 있으나 deps 미기록 — 상태는 FIRST_RUN이지만 **실제로는
+        # 돌 수 있다.** 여기서 실행해 버전을 확보해 기록을 채운다.
+        # (이 fallback이 없으면 고아 바이너리가 영영 "미설치"로 남는다)
+        log_f12_net(f"[{label}] manifest record missing -> probe for version")
         ver = probe(path)
         if not ver:
             return _missing_status(), "not installed", "block"
-        return "OK", f"{ver} at {path}", "ok"
+        return "OK", f"{version_of(ver)} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from chzzktube.infra.components import ffmpeg_exe
@@ -432,31 +486,31 @@ def _check_deps_uncached(log_func=None):
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing", "block"))
+            results.append(("bgutil", _missing_status(), "node missing", Gate.BLOCK))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}", "ok"))
+                results.append(("bgutil", "OK", f"built at {js}", Gate.OK))
             else:
                 # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
-                results.append(("bgutil", "WARN", "build needed", "rebuild"))
+                results.append(("bgutil", "WARN", "build needed", Gate.REBUILD))
     except Exception:
-        results.append(("bgutil", "WARN", "check error", "rebuild"))
+        results.append(("bgutil", "WARN", "check error", Gate.REBUILD))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
         from chzzktube.infra.pot_server import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running", "ok"))
+            results.append(("pot", "OK", "running", Gate.OK))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby", "ok"))
+                results.append(("pot", "SKIP", "standby", Gate.OK))
             else:
-                results.append(("pot", "SKIP", reason or "not ready", "rebuild"))
+                results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD))
     except Exception:
-        results.append(("pot", "SKIP", "unknown", "rebuild"))
+        results.append(("pot", "SKIP", "unknown", Gate.REBUILD))
 
     return results
 

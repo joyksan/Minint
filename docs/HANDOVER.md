@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-28 - v3.13.0 — 로그 규격 재설계(개행 정책 = 분석 기동 신호 단독·다중 줄 헤더 생략)·오류 분류 계층 신설(`core/log_error.py`, TUI는 요약·F12는 원문)·성능 최적화(reflow 28.1→23.2ms)
+> 마지막 갱신: 2026-09-30 - v3.13.2 — yt-dlp in-process 전환(분석 14.4초→2.5초, ADR-016)·원인 규명 정정(onefile 부팅이지 서명이 아님, ADR-015)·의존성 판정 4상태 SSOT(ADR-017)·게이트 판정 enum화(ADR-018)
 ---
 ## 목차
 
@@ -73,7 +73,7 @@
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.13.0` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.13.0"` (최신: 2026-09-28 로그 규격 재설계·오류 분류 계층 신설·성능 최적화)
+- **버전**: `v3.13.2` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.13.2"` (최신: 2026-09-30 yt-dlp in-process 전환·판정 4상태 SSOT·게이트 enum화)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -218,6 +218,13 @@
 - [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.
 - [v3.13.0] **배포판 자가 증명** — 빌드가 끝나면 `payload.manifest.json`(경로·크기·SHA-256)을 `dist/ChzzkTube/`에 발행하고, 앱은 기동 700ms 뒤 검증한다(1단계 크기 0.03ms, 2단계 네이티브 해시 ~19ms, 실측 end-to-end 22.99ms). **복구는 하지 않는다** — 매니페스트는 진단 + 안전장치이며, 앱 본체를 스스로 되살리는 것은 순환이다. 손상이면 배포판을 다시 받아야 한다. `verify_deployment`는 dev에서 자동으로 `unverified`(조용히 통과) — 개발 중 매 기동 경고를 만들지 않는다. 안내 문구는 영문(`payload corrupt → reinstall (F12)`, §6.2-3 55자 예산)이고 `control/integrity_notice.py`가 단일 출처다. 구현 `infra/payload_manifest.py`·`control/integrity_notice.py`, 계약 테스트 `tests/test_payload_manifest.py`·`tests/test_spec_manifest_emission.py`·`tests/test_integrity_notice.py`.
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
+- [v3.13.2] **yt-dlp는 바이너리 subprocess가 아니라 파이썬 패키지로 import한다** (ADR-016, ADR-007 supersede). `writable_base()/yt-dlp/`(`config.yt_dlp_package_dir()`가 SSOT)에 whl을 해제하고 `sys.path`에 올린다. 근거: PyInstaller onefile은 기동 11.7초(ADR-015). 판정(`dist-info/METADATA`)과 실행(`import yt_dlp`)이 **같은 whl**을 본다 — 갈라질 수 없다. `ffmpeg`·`node`·`bgutil`은 순수 네이티브라 subprocess 유지(0.00~0.02초).
+- [v3.13.2] **`import yt_dlp`는 `infra/ytdlp_inprocess.py` 한 곳에서만** (ADR-016). 앱 코드가 직접 import하면 그 지점마다 판정·실행 분기가 생기고 venv 사본을 집어삼킬 여지가 생긴다. 계약 테스트: `TestSingleSourceOfTruth`(허용 지점을 로더 `__file__`에서 역으로 얻어 목록이 뒤처지지 않게 한다).
+- [v3.13.2] **의존성 상태는 4가지다** (ADR-017, `infra/provisioning/verdict.py` SSOT). READY / FIRST_RUN / UPDATE / DAMAGE — 배타적이고 판정 순서가 우선순위다. **UPDATE는 `usable`** — 구버전이어도 실행되므로 BLOCK로 내리지 않는다(내리면 사용자가 수백 MB 재수급을 겪는다). UPDATE와 DAMAGE는 **사유가 다르므로** TUI가 구분할 수 있어야 한다.
+- [v3.13.2] **`is_stale`은 느슨해야 한다 — 구성원을 보지 않는다** (ADR-017). Cellar 배치에서 매 기동 20MB를 다시 받는 무한 재수급을 막기 위한 의도다. 구성원 판정은 `_check_deps`의 `component_intact`가 하고 그 실패가 heal을 움직인다. **느슨함은 heal이 메운다.** 계약 테스트: `tests/test_dependency_verdict_ssot.py`.
+- [v3.13.2] **게이트 판정은 `Gate` enum이다** (ADR-018). 판정값을 문자열 리터럴로 만들지 않는다 — §12-48(표기가 판정식이 되는 것) 위반이다. `gate`는 저장하지 않고 `state`에서 **계산**한다(따로 저장하면 어긋난 상태가 생긴다). **문자열 변환은 Qt 경계(`update_worker`)에서만** 한다. 계약 테스트: `TestGateIsNeverAString`(타입 불변식).
+- [v3.13.2] **yt-dlp 무결성 판정은 마커 5종을 본다** (ADR-017). `yt_dlp/` 폴더 하나만 보면 3,000개 파일의 결손을 7/7 통과시킨다(실측). `_MULTI_MARKER_PACKAGE`가 기준이고, 결손 시 **어떤 파일이 없는지** `missing`로 진단한다. `missing_members()`는 판정과 **같은 표**를 쓴다(진단이 판정과 어긋나면 안 된다).
+- [v3.13.2] **yt-dlp 실행 가능성은 "시도 후 실패"로 판정한다** (ADR-017). 사전 판정(`probe`)은 **사용하지 않는다** — namespace 패키지 때문에 `__init__.py`가 없어도 import가 성공해 "쓸 수 있다"고 잘못 말한다(실측: import=True / 실사용=False). 사전 판정이 틀리면 그 오염이 실행까지 전파된다. `probe()`는 F12 진단용으로만 남았다.
 
 ### 4.3 경로 관련 불변식
 
@@ -981,6 +988,11 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 - [ ] ❌ `.emit(..., is_status=..., is_error=...)` 키워드 인자 시그니처로 되돌리는 것 (커밋 전 `grep -n 'is_status=' '*.py'` 스팟체크)
 - [ ] ❌ 분석(경량) 결과의 v_list/a_list를 '실제 다운로드 가능 포맷'으로 간주해 다운로드 포맷 선택에 그대로 쓰는 것
 - [ ] ❌ **무검증·레거시 수급처(evermeet, SHA-256 미제공 소스 등)로의 폴백 체인 신설**: "실패 시 기존 정적 빌드 시도" 따위의 안일한 타협으로 검증되지 않은 바이너리나 Rosetta2 의존 바이너리를 앱 캐시에 유입시키는 행위 전면 금지. 실패는 숨겨야 할 흉측한 결함이 아니라, 격리하고 보고해야 할 시스템 계약임.
+- [ ] ❌ **판정값을 문자열 리터럴로 만드는 것** (ADR-018). `"ok"`/`"block"`을 직접 반환하면 §12-48 위반(표기가 판정식이 된다)이 된다. `Gate` enum을 쓰고, 문자열 변환은 Qt 경계에서만 한다. 게이트를 새 항목을 추가할 때 **테스트가 그 경로를 안 돌 수 있다** — 실제로 pytest는 전부 통과했는데 앱이 죽었다. `TestGateIsNeverAString`로 타입 불변식을 지킨다.
+- [ ] ❌ **`is_stale`에서 구성원(`component_intact`)을 보는 것** (ADR-017). Cellar 배치에서 매 기동 20MB를 다시 받는 **무한 재수급**이 된다. 느슨함은 heal이 메운다 — 구성원 판정은 `_check_deps`가 한다.
+- [ ] ❌ **UPDATE를 BLOCK로 내리는 것** (ADR-017). 구버전이어도 **실행된다.** BLOCK가 되면 사용자가 수백 MB의 불필요한 재수급을 겪는다. `usable`과 `needs_provision`은 다른 질문이다.
+- [ ] ❌ **`probe()` 같은 사전 판정을 실행 분기에 다시 넣는 것** (ADR-017). namespace 패키지 때문에 `__init__.py`가 없어도 import가 성공해 "쓸 수 있다"고 잘못 말한다. 사전 판정이 틀리면 그 오염이 실행까지 전파된다. **시도 후 실패**로 판정한다.
+- [ ] ❌ **yt-dlp 실행 경로를 "macOS 서명 문제"로 설명하기** (ADR-015). 반증됐다 — xattr 제거·재서명·TMPDIR 변경이 전부 무변화(±0.2초)였다. 진짜 원인은 PyInstaller onefile 부팅이며, 서명 인증서는 이 지연에 0초 기여하지 않는다.
 - [ ] ❌ **Homebrew Bottle 검증 실패 시 미검증 아카이브로 도피하는 것**: Bottle 실행 실패(dylib 불일치 등)가 발생했을 때 레거시 정적 빌드로 땜질하지 말고, 즉시 표준 에러 규격으로 실패 원인을 명시하고 프로세스를 중단할 것.
 - [ ] ❌ **Node.js 압축 해제 시 `lib/` 폴더를 유기하는 행위**: Node.js 아카이브를 `ffmpeg`와 동일하게 취급하여 `bin/`만 쏙 빼오고 `lib/node_modules/`를 소각해 `Cannot find module '../lib/cli.js'`를 유발하는 행위 전면 금지.
 - [ ] ❌ **의존성 정상 판정 후 전수 재다운로드 폭주(`stale_only=False`)**: 앞단 DEPS 검사가 통과했음에도 무조건 전체를 다시 받아 디스크와 대역폭을 낭비하는 게으른 호출 금지.

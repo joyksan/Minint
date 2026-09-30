@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.13.0` — 로그 규격 재설계(개행 정책 = 분석 기동 신호 단독·다중 줄 헤더 생략)·오류 분류 계층 신설(`core/log_error.py`, TUI는 요약·F12는 원문)·성능 최적화(reflow 28.1→23.2ms)
+**버전**: `v3.13.2` — yt-dlp in-process 전환(분석 14.4초→2.5초)·원인 규명 정정(onefile 부팅이지 서명이 아님)·의존성 판정 4상태 SSOT·게이트 판정 enum화
 
 ### 스택
 

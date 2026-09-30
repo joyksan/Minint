@@ -143,17 +143,15 @@ class TestDownloadVodTerminalFailFast:
             platform_tag="youtube",
         )
 
-        class FakeYDL:
-            def __init__(self, opts):
-                self.opts = opts
-            def __enter__(self):
-                return self
-            def __exit__(self, *a):
-                return False
-            def extract_info(self, url, download=True):
-                raise td.YtDownloadError("ERROR: [youtube] Private video")
+        def _fail(url, opts):
+            raise td.YtDownloadError("ERROR: [youtube] Private video")
 
-        monkeypatch.setattr("chzzktube.pipeline.target_downloader.youtube_vod.yt_dlp.YoutubeDL", FakeYDL)
+        # [ADR-016] 실행은 인프라 진입점(`_yt_download`)이 소유한다.
+        # 예전처럼 `youtube_vod.yt_dlp.YoutubeDL`을 patch하면 모듈이 없어서
+        # AttributeError/ImportError로 새 테스트가 조용히 실패한다.
+        monkeypatch.setattr(
+            "chzzktube.pipeline.target_downloader.youtube_vod._yt_download", _fail
+        )
         # POT 서버 체크 건너뛰기 (터미널 에러는 POT 재시도 전에 즉시 전파되어야 함)
         monkeypatch.setattr("chzzktube.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready", lambda ctx, timeout=60.0: False)
 

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from chzzktube.core import config
 from chzzktube.core.cookies import get_browser_cookies
+from chzzktube.infra import ytdlp_inprocess
 from chzzktube.ui import theme
 
 if TYPE_CHECKING:
@@ -730,9 +731,9 @@ class CookieSelectDialog(QDialog):
         else:
             if b_type in ["chrome", "edge", "whale", "chromium", "brave", "vivaldi"]:
                 try:
-                    import yt_dlp.cookies
-
-                    yt_dlp.cookies.extract_cookies_from_browser(b_type)
+                    # [ADR-016] 브라우저 탐지·프로필 경로·암호화 형식은
+                    # yt-dlp의 책임이다. 앱이 재현하면 판이 갈라진다.
+                    ytdlp_inprocess.extract_cookies_from_browser(b_type)
                 except Exception as ex:  # noqa: BLE001
                     show_info_message(
                         self,

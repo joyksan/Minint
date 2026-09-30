@@ -115,14 +115,18 @@ P3-15a (전수·단일경로) ✅
 
 ## G. 성능 (이번 세션에 발견)
 
-- [ ] **`yt_dlp_version`이 12초 걸린다** — timeout은 30으로 고쳤지만 근본은
-      아니다. `macOS provenance xattr` + `PlugInKit` 로드 지연으로 추정.
-      **1회 실행당 12초는 감당이 안 된다**
-- [ ] **probe는 기동 경로에서 반복 호출된다** — manifest L0 fast-path가 잘
-      작성되어 있어 정상 경로는 1ms지만, fallback 경로(레코드 없음 / 파일 소실)
-      는 12초를 쓴다
-- [ ] **캐시 도입** — 버전 probe 결과를 프로세스 수명 동안 캐시할지,
-      deps에 이미 있으므로 probe 자체를 없애는 게 낫는지
+- [x] **`yt_dlp_version`이 12초 걸린다** — **ADR-015로 해소.** 원인은 macOS
+      provenance xattr나 PlugInKit가 **아니라 PyInstaller onefile 부팅**이었다
+      (서명 검증 0.1초, xattr 제거·재서명 모두 무변화 ±0.2초로 반증).
+      real 11.60 / user 0.70 / sys 0.30 = 10.6초는 I/O 대기. 같은 버전 순수
+      Python은 0.48초. **정식 인증서 구매는 이 지연에 기여하지 않는다.**
+- [x] **probe는 기동 경로에서 반복 호출된다** — ADR-009에서 probe 제거로 이미
+      해소(L0 fast-path + fallback 미probe)
+- [ ] **onefile 대체 (11.7초 → 0.5초)** — ADR-015 대안 C. binary-only 사용자
+      계약과 부딪혀 보류. 계약 의도("판정=실행")를 지키는지가 설계 핵심.
+- [ ] **opts_to_args() 유실** — extractor_args(PO 토큰·매니페스트 스킵)·
+      po_token·visitor_data·js_runtimes가 CLI로 전달되지 않는다(조용히 증발).
+      `_APP_ONLY` 폐기가 아니라 **유실**이라 F12에도 안 남음. 정합성 결함.
 
 ---
 

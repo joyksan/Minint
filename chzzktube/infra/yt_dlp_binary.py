@@ -173,8 +173,14 @@ def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
         yt_dlp_version() → None
         yt_dlp_ok()      → False
         ensure_yt_dlp()  → "설치돼 있는데" 재다운로드 경로
-    느린 기기/첫 실행/AV 스캔叠加 시 더 나빠진다. 판정이 조용히 틀어지는
-    것이 가장 나쁜 종류의 버그라 여유를 두었다.
+    판정이 조용히 틀어지는 것이 가장 나쁜 종류의 버그라 여유를 두었다.
+
+    [ADR-015 정정 2026-09-30] 지연의 원인은 **PyInstaller onefile 부팅**이다
+    (서명/xattr/AV가 아니다 — 서명 검증 0.1초, xattr 제거·재서명 무변화).
+    real 11.60 / user 0.70 / sys 0.30 = 10.6초는 I/O 대기. 매 실행마다
+    TMPDIR에 72MB를 풀어 쓴다. 같은 버전 순수 Python은 0.48초.
+    **binary-only 사용자 계약 때문에 timeout 30초는 그대로 둔다** —
+    onefile 대체는 ADR-015 대안 C로 보류한다.
 
     [timeout을 예외로 구분 — 조용한 실패 금지]
     timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 구분하지 않으면 heal이
