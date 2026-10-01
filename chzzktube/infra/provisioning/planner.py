@@ -113,8 +113,14 @@ class Planner:
         """미러 체인에서 최신 버전/URL/sha256/미러명/arch타입 조회."""
         for mirror in sorted(spec.mirrors, key=lambda m: m.priority):
             try:
-                # macOS에서 BtbN mirror는 darwin 바이너리가 없으므로 skip
-                if sys.platform == "darwin" and mirror.name == "github_btb":
+                # [v3.13.4] darwin 미지원 미러는 **속성**으로 건너뛴다.
+                # 종전엔 `mirror.name == "github_btb"` 문자열 비교였다 —
+                # 미러 하나를 건너뛰는 규칙을 그 미러의 *이름*으로 구현한
+                # 것이어서, 새 미러를 추가할 때 이름을 또 하나 적어야 했다.
+                # 이름이 바뀐 미러(typo·개명)는 조용히 skip이 풀려
+                # darwin에 없는 자산을 받으려 한다.
+                if sys.platform == "darwin" and mirror.no_darwin:
+                    log_f12_net(f"skip mirror on darwin (no macOS asset): {mirror.name}")
                     continue
 
                 if mirror.name == "pypi":

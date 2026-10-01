@@ -24,6 +24,16 @@ class Mirror:
     url_template: str              # "https://pypi.org/pypi/{pkg}/json"
     auth_required: bool = False
     priority: int = 0              # 낮을수록 우선
+    # [v3.13.4] 이 미러가 **macOS 자산을 배포하지 않는가**.
+    #
+    # [왜 필드인가 — 실측 결함]
+    # 종전엔 `planner._fetch_latest`에 `mirror.name == "github_btb"` 문자열
+    # 비교가 있었다. "BtbN은 darwin 자산을 없다"는 **속성**을 미러의
+    # **이름**으로 구현한 것이다. 그래서:
+    #   - 새 macOS 정적 미러를 추가하려면 이름을 또 하나 하드코딩해야 했고
+    #   - 이름을 오타내면 skip이 조용히 풀려 darwin에 없는 자산을 받는다
+    # 규칙은 미러의 성질이지 이름이 아니다. 이름을 쓰면 규칙이 문자열이 된다.
+    no_darwin: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,10 +79,23 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         type=ComponentType.BINARY,
         version_strategy="latest_stable",
         mirrors=(
-            # macOS는 Homebrew formulae bottle(SHA-256 + 실행 검증) 또는 호스트 부트스트랩,
-            # Windows/Linux는 BtbN 정적 GPL 아카이브
-            Mirror("github_btb", "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest", priority=0),
-            Mirror("homebrew", "https://formulae.brew.sh/api/formula/ffmpeg.json", priority=1),
+            # [v3.13.4 Phase 2] macOS 정적 단일 바이너리 — **1순위**.
+            # BtbN은 Windows/Linux 전용이다(win64/winarm64/linux64/linuxarm64만
+            # 배포). darwin에서 priority=0 자리를 비워둔 채 homebrew bottle로
+            # 떨어지면, bottle은 `@@HOMEBREW_PREFIX@` placeholder 미치환 +
+            # `libvmaf` dylib 부재로 **구조적으로 실행 불가**하다(B4).
+            #   dyld: Library not loaded: @@HOMEBREW_PREFIX@'opt/libvmaf/lib/libvmaf.3.dylib'
+            # 정적 빌드는 dylib 링크 자체가 없으므로 이 문제가 원천 없다.
+            # 규칙 27 준수: 단일 출처(프로젝트 릴리스) + `SHASUMS256.txt`
+            # SHA-256 단일 진실 — 단계적 폴백 체인이 아니다.
+            Mirror("github_chzzktube_ffmpeg", "https://api.github.com/repos/joyksan/ChzzkTube/releases/latest", priority=0),
+            # Windows/Linux 정적 공급원 — 검증된 기존 경로(변경 없음).
+            # `no_darwin=True`: BtbN 릴리스에는 win64/winarm64/linux64/
+            # linuxarm64만 있고 macOS 자산이 없다. 속성으로 표시한다.
+            Mirror("github_btb", "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest", priority=1, no_darwin=True),
+            # macOS 정적 폴백 실패 시 마지막 안전망. bottle은 비재배치
+            # 문제로 dyld 실패할 수 있으므로 **실행 검증 후에만** 채택된다.
+            Mirror("homebrew", "https://formulae.brew.sh/api/formula/ffmpeg.json", priority=2),
         ),
         verify_cmd=("ffmpeg", "-version"),
         install_rel_path="ffmpeg",
@@ -209,11 +232,13 @@ def filter_assets(assets: list[dict], spec: ComponentSpec) -> list[dict]:
         # SERVER 타입은 크로스플랫폼 순수 JS/TS이므로 플랫폼 필터 적용 생략
         if getattr(spec, "type", None) != ComponentType.SERVER:
             # 타 OS 키워드 명시적 차단 (크로스 플랫폼 유출 방지)
+            # [주의] "win-" 같은 접미사 단편은 쓰지 않는다 — "darwin-arm64"의
+            # 부분 문자열 "win-"에 오매칭되어 darwin 에셋이 전멸한다(실측).
             if cur_platform == "win32" and any(p in name for p in ("linux", "darwin", "macos", "osx")):
                 continue
-            if cur_platform == "darwin" and any(p in name for p in ("windows", "win32", "win64", "win-", "linux")):
+            if cur_platform == "darwin" and any(p in name for p in ("windows", "win32", "win64", "linux")):
                 continue
-            if cur_platform.startswith("linux") and any(p in name for p in ("windows", "win32", "win64", "win-", "darwin", "macos", "osx")):
+            if cur_platform.startswith("linux") and any(p in name for p in ("windows", "win32", "win64", "darwin", "macos", "osx")):
                 continue
 
             if platform_filters and not any(p in name for p in platform_filters):
