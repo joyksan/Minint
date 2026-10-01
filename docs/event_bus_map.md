@@ -3,6 +3,16 @@
 > 2026-10-01 소스 대조. `docs/architecture.md`가 **계층과 책임**을 다루는 것과
 > 별개로, 이 문서는 **이벤트(시그널·버스)의 발행점과 구독점**만 다룬다.
 > 계층도의 import 관계는 여기 그리지 않는다.
+>
+> [v4.0.0 Task 0.2 정정 — 2026-10-01 실측]
+> 루트 `main.py`(66줄)는 부트스트랩 전용이며 시그널 중계 코드를 갖지 않는다.
+> 500ms/700ms 타이머와 `StartupCoordinator` 소유자는 `MainWindow`다.
+> 아래 배선도의 `main.py` 박스는 역사적 표기이며, 실제 배선 중심은
+> `chzzktube/ui/main_window.py`(2,183줄, `.connect()` 25건)다.
+> v4에서 이 지도를 실측 기준으로 다시 그리기 전까지 본 주석을 정정문으로 둔다.
+> `_POTWorker`는 `workers/` 소속이 아니라 `chzzktube/control/pot_manager.py`
+> 내부 클래스다. `workers/` 디렉터리에는 `pot_manager.py`가 존재하지 않는다.
+> 도표의 `pot_manager (POTWorker)` 행은 `control/pot_manager.py`로 읽는다.
 
 ## 실측 스냅샷
 
@@ -35,31 +45,31 @@ Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
 │                                                           │
 │ ┌───────────────┐   ┌───────────────┐   ┌───────────────┐ │
 │ │  action_bar   │   │  header_bar   │   │  main_window  │ │
-│ │ (입력→시그널).   │   │ (경로/설정등) │   │(워치독/구독)  │ │
+│ │ (입력→시그널). │   │ (경로/설정등)   │   │  (워치독/구독) │ │
 │ └───────┬───────┘   └───────┬───────┘   └───────▲───────┘ │
 └─────────┼───────────────────┼───────────────────│─────────┘
-          │ URL/다운/ESC      │ 경로/폴더/설정    │ 상태 갱신
+          │ URL/다운/ESC      │ 경로/폴더/설정      │ 상태 갱신
           ▼                   ▼                   │ (ready 등)
 ┌─────────┴───────────────────┴───────────────────┴─────────┐
 │                       [ L0 · Entry ]                      │
 │ ┌───────────────────────────────────────────────────────┐ │
-│ │ main.py (장면 실행 / QTimer 500ms, 15s / SC 소유)     │ │
+│ │ main.py (장면 실행 / QTimer 500ms, 15s / SC 소유)       │ │
 │ └───────┬───────────────────────────────────────▲───────┘ │
 └─────────┼───────────────────────────────────────│─────────┘
-          │ 명령 하달 (ensure/report)             │ 상태 콜백
+          │ 명령 하달 (ensure/report)              │ 상태 콜백
           ▼                                       │ (done/fail)
 ┌─────────┴───────────────────────────────────────┴─────────┐
 │                 [ L3 · Control & Workers ]                │
 │                                                           │
-│ [ Control (상태 제어) ]     [ Workers (백그라운드 작업) ] │
+│ [ Control (상태 제어) ]     [ Workers (백그라운드 작업) ]    │
 │ ├─ startup_coordinator      ├─ update_worker              │
-│ │  (READY 게이트/SSOT)      │  (deps 검사/일괄 수급)      │
+│ │  (READY 게이트/SSOT)      │  (deps 검사/일괄 수급)         │
 │ ├─ startup_state            ├─ pot_manager (POTWorker)    │
-│ │  (deps_ok & pot_ready)    │  (감지 → heal → 재검사)     │
+│ │  (deps_ok & pot_ready)    │  (감지 → heal → 재검사)       │
 │ ├─ pot_manager              ├─ analyze_worker             │
-│ │  (POT 수명주기/누락 중계) │  (yt-dlp URL 분석)          │
+│ │  (POT 수명주기/누락 중계) │  (yt-dlp URL 분석)             │
 │ └─ controller               └─ downloader                 │
-│    (다운로드 세션 머신)        (배치 다운로드)            │
+│    (다운로드 세션 머신)        (배치 다운로드)                │
 └─────────┬───────────────────────────────────────┬─────────┘
           │ 인프라 제어                           │ 실행/검사
           ▼                                       ▼
@@ -68,8 +78,8 @@ Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
 │                                                           │
 │ ├─ provisioning/* (plan → executor → verifier)            │
 │ ├─ components.py  (ensure_ffmpeg / ProgressBar heal)      │
-│ ├─ updater.py     (check_deps 판정, verdict enum)         │
-│ └─ pot_server.py / node_provider (POT 서버 및 런타임)     │
+│ ├─ updater.py     (check_deps 판정, verdict enum)          │
+│ └─ pot_server.py / node_provider (POT 서버 및 런타임)       │
 └─────────┬─────────────────────────────────────────────────┘
           │ 시스템 로깅 및 상태 통지
           ▼
@@ -77,7 +87,7 @@ Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
 │                       [ L1 · Core ]                       │
 │                                                           │
 │ ├─ log_emitter.py (emit_component / emit_warn / progress) │
-│ ├─ raw_log.py     (history ⊇ F12 ⊇ TUI)                  │
+│ ├─ raw_log.py     (history ⊇ F12 ⊇ TUI)                   │
 │ └─ log_event.py   (ready / blocking / component_id)       │
 └───────────────────────────────────────────────────────────┘
 ```
