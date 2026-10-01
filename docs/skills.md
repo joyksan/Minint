@@ -4,7 +4,15 @@
 
 ---
 
-### 1. 코드베이스 아키텍처 및 지식 그래프 (Understand-Anything)
+## 사용 가이드라인
+
+* **단일 실행 우선:** 아키텍처 분석은 `/understand` 단독 호출로 충분합니다.
+* **동시 조합 권장 한도:** 한 턴에 최대 2개 스킬까지만 조합하는 것이 안전합니다. (`/context /plan`, `/review /security`, `/build /tdd`)
+* **단계적 파이프라인 권장:** 설계(`/spec`) -> 구현(`/build`) -> 검증(`/review`) 단계는 한 프롬프트에 몰아서 쓰지 않고 턴을 나누어 순차 실행합니다.
+
+---
+
+## 1. 코드베이스 아키텍처 및 지식 그래프 (Understand-Anything)
 
 * **`/understand` (핵심)**
   * 경로: `.skills/understand-anything/understand/SKILL.md`
@@ -175,11 +183,3 @@
 * **`/sources` (출처 검증)**
   * 경로: `.skills/source-driven-development/SKILL.md`
   * 역할: 공식 문서 원본 및 오픈소스 코드를 교차 검증하여 AI 환각 차단
-
----
-
-### 사용 가이드라인
-
-* **단일 실행 우선:** 아키텍처 분석은 `/understand` 단독 호출로 충분합니다.
-* **동시 조합 권장 한도:** 한 턴에 최대 2개 스킬까지만 조합하는 것이 안전합니다. (`/context /plan`, `/review /security`, `/build /tdd`)
-* **단계적 파이프라인 권장:** 설계(`/spec`) -> 구현(`/build`) -> 검증(`/review`) 단계는 한 프롬프트에 몰아서 쓰지 않고 턴을 나누어 순차 실행합니다.
