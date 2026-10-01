@@ -1,6 +1,6 @@
 """infra 패키지 — 공통 인프라 모듈 (re-export)."""
 from chzzktube.infra import (
-    cleanup,
+    cleanup_util as cleanup,
     components_registry as components,
     node_provider_service as node_provider,
     paths,

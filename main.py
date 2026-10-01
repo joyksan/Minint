@@ -10,7 +10,7 @@ import sys
 
 # Qt보다 먼저: 이전 세션 잔재 정리 + yt-dlp 패키지 경로 주입.
 # (venv는 uv 소유 → 앱이 직접 수정 금지)
-import chzzktube.infra.cleanup as _cleanup
+import chzzktube.infra.cleanup_util as _cleanup
 
 # [ADR-016] yt-dlp 파이썬 패키지를 sys.path 선두에 올린다.
 #

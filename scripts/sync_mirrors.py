@@ -82,7 +82,7 @@ MIRROR_MODULES = [
     "chzzktube.core.watchdog",
     "chzzktube.core.yt_logger_bridge",
     # chzzktube.infra
-    "chzzktube.infra.cleanup",
+    "chzzktube.infra.cleanup_util",
     "chzzktube.infra.components",
     # [v3.13.3] ADR-020 런타임 결함 신호 분석기 — heal 트리거의 유일한
     # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.

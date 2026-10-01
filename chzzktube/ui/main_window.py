@@ -588,7 +588,7 @@ class MainWindow(QMainWindow):
                     pass
 
             # 프로비저닝 아티팩트 정리 (종료 시)
-            import chzzktube.infra.cleanup as _cleanup
+            import chzzktube.infra.cleanup_util as _cleanup
             _cleanup.cleanup_on_shutdown()
 
             log_history.session_end()

@@ -249,7 +249,9 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #1: speed_window.py → speed_window_util.py (5 refs) ✅ | Cline |
 | 2026-10-01 | Rename #2: tool_log.py → tool_log_util.py (2 refs, sed word boundary 문제 → editor 직접 수정) ✅ | Cline |
 | 2026-10-01 | Rename #3: safe_archive.py → safe_archive_util.py (6 refs, test 파일명 검사 코드 수정) ✅ | Cline |
+| 2026-10-01 | Rename #4: client_opts.py → client_opts_model.py (20 refs, 테스트 파일명 문자열 경로 수정) ✅ | Cline |
 | 2026-10-01 | Phase 2 renames #1-#3 커밋 완료 (commit: rename: Phase 2 low-risk renames #1-#3) — 17 files changed | Cline |
+| 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
 

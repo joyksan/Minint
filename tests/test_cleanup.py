@@ -1,6 +1,6 @@
 """cleanup 모듈 테스트."""
 from chzzktube.core import config
-from chzzktube.infra import cleanup, components
+from chzzktube.infra import cleanup_util as cleanup, components_registry as components
 
 
 def test_cleanup_provisioning_artifacts(monkeypatch, tmp_path):

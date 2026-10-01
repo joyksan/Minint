@@ -2,7 +2,7 @@
 import sys
 from unittest.mock import MagicMock, patch
 
-from chzzktube.infra.cleanup import cleanup_provisioning_artifacts
+from chzzktube.infra.cleanup_util import cleanup_provisioning_artifacts
 from chzzktube.infra.node_provider_service import node_exe
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
 from chzzktube.infra.provisioning.committer import Committer
