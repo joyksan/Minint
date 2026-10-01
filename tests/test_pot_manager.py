@@ -62,16 +62,6 @@ def test_use_existing_marks_ready():
     assert m.is_ready() is True
 
 
-def test_pot_worker_tick_emits_heartbeat():
-    """[Followup-1] 빌드 수급 하트비트는 무페이로드 신호로 릴레이된다."""
-    _app()
-    w = _POTWorker(mode="prewarm")
-    got = []
-    w.heartbeat.connect(lambda: got.append(1))
-    w._tick()
-    assert got == [1]
-
-
 def test_worker_registry_feeds_kill_tree():
     """[Followup-2] _POTWorker가 자식 프로세스를 레지스트리에 등록해 취소 시 정리한다."""
     _app()

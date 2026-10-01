@@ -1,6 +1,5 @@
 # POTManager
 import threading
-import time
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
@@ -34,8 +33,6 @@ class _POTWorker(QThread):
         self.outcome = (False, "")
         # heal 후 deps 근거. `run()` finally에서 채워 신호로 실려간다.
         self.env_summary = ""
-        self._current_phase = ""
-        self._phase_start_time = 0.0
         # [누락 감지 — 상위 단일 발산 2026-10-01]
         # heal 대상 의존성 이름. 감지 지점은 **이름만** 쌓고, 표준 WARN 문구는
         # 상위 POTManager가 한 곳에서 만든다(표기 전담). 빈 목록 = 누락 없음.
@@ -49,15 +46,6 @@ class _POTWorker(QThread):
         for proc in list(self._child_procs):
             kill_tree(proc)
     
-    def _tick(self):
-        """[Followup-1] 빌드 수급 진행 하트비트 — 폴백 타이머 연장 및 사용자 피드백."""
-        self.heartbeat.emit()
-        if self._current_phase and self._phase_start_time:
-            elapsed = int(time.time() - self._phase_start_time)
-            if elapsed >= 3:
-                msg = f"{self._current_phase} ({elapsed}s)"
-                self._note(msg, is_status=True, force_tui=True)
-
     def run(self):
         try:
             # [순서 계약 — 2026-10-01] 헤드로그 → 누락 WARN(주황) → heal 진행 바.
@@ -149,13 +137,6 @@ class _POTWorker(QThread):
             event.component_id = component_id
         if is_progress:
             event.is_progress = True
-
-        msg_str = str(event.msg)
-        if any(k in msg_str.lower() for k in ("npm install", "tsc compiling", "building", "source fetching")):
-            self._current_phase = msg_str.split("(")[0].strip()
-            self._phase_start_time = time.time()
-            event.is_status = True
-            force_tui = True
 
         # [결함 교정 2026-10-01] heal 진행 로그가 TUI에 안 떴다.
         #
@@ -407,7 +388,7 @@ class _POTWorker(QThread):
                 stale = bool(remote and local and remote != local)
                 res = ensure_node_server(
                     self._note, self._dbg, ver, rebuild=stale,
-                    tick_func=self._tick, proc_registry=self._child_procs,
+                    proc_registry=self._child_procs,
                 )
                 err = res.error if not res.success else None
                 if err is None and built_server_js():
@@ -443,12 +424,9 @@ class _POTWorker(QThread):
                     # 즉: **표시 대상(빌드 여부)과 표시 조건(항상 출력)은
                     # 별개다.** 조건은 절대 조건부로 바꾸지 않는다.
                     staged_msg = "server staged — lazy standby"
-                    self._current_phase = ""
-                    self._phase_start_time = 0.0
                     self._note(staged_msg, is_status=False, force_tui=True)
                     self.outcome = (True, "prewarm staged")
                 else:
-                    self._current_phase = ""
                     # [ADR-020] 문자열 파싱 제거.
                     # `err`는 `ensure_node_server()`의 `Result.error`이고
                     # 이제 `Result.code`가 **구조 신호**다. 문구를 읽지 않는다.
