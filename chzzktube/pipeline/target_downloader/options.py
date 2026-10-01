@@ -3,7 +3,7 @@
 import functools
 import os
 
-import chzzktube.pipeline.progress_emitter as _pe
+import chzzktube.pipeline.progress_emitter_service as _pe
 from chzzktube.core.client_opts_model import (
     # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
     # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서

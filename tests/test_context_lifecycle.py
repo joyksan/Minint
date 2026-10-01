@@ -1,7 +1,7 @@
 """대상 확장과 전환 시 DownloadContext 상태의 일관성."""
 from unittest.mock import Mock
 
-import chzzktube.pipeline.progress_emitter as progress
+import chzzktube.pipeline.progress_emitter_service as progress
 from chzzktube.core.speed_window_util import SpeedWindow
 from chzzktube.pipeline.dl_context_model import DownloadContext
 from chzzktube.workers import downloader

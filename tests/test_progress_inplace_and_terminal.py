@@ -53,7 +53,7 @@ import pytest
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_event import LogEvent
 from chzzktube.pipeline import finalizer_handler as finalizer
-from chzzktube.pipeline import progress_emitter as pe
+from chzzktube.pipeline import progress_emitter_service as pe
 
 
 def _dl_ctx(**kw):

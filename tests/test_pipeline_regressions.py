@@ -72,7 +72,7 @@ def test_dl_and_finalizer_share_dl_platform():
     우선)로 바뀌었지만, "두 모듈이 같은 함수를 쓴다"는 계약은 그대로여야 한다.
     import 실수로 한쪽만 빠지면 런타임 NameError(배치 마감 락업, P0-1)가 난다.
     """
-    from chzzktube.pipeline.progress_emitter import platform_of_ctx as _pof_prog
+    from chzzktube.pipeline.progress_emitter_service import platform_of_ctx as _pof_prog
     from chzzktube.pipeline.finalizer_handler import platform_of_ctx as _pof_fin2
 
     assert _pof_prog is _pof_fin2 is _pof_fin
@@ -191,7 +191,7 @@ def test_mirror_full_log_index_advances_only_when_visible():
 # ── B5/B1/B2: 죽은 코드 제거 가드 ────────────────────────────────────
 
 def test_removed_dead_symbols():
-    assert not hasattr(chzzktube.pipeline.progress_emitter, "emit_live_header")
-    assert not hasattr(chzzktube.pipeline.progress_emitter, "_apply_client_opts")
+    assert not hasattr(chzzktube.pipeline.progress_emitter_service, "emit_live_header")
+    assert not hasattr(chzzktube.pipeline.progress_emitter_service, "_apply_client_opts")
     assert not hasattr(chzzktube.control.pot_manager, "POTProviderWorker")
     assert _chzzk_filename({}, {}, {}) == "chzzk.mp4"

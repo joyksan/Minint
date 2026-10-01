@@ -83,7 +83,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     import os
 
     import chzzktube.pipeline.live_recorder_handler as _lr
-    import chzzktube.pipeline.progress_emitter as _pe
+    import chzzktube.pipeline.progress_emitter_service as _pe
 
     info = chzzk_api.analyze_chzzk_live_api(url)
     if info.get("live_status") != "PROGRESS":

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-import chzzktube.pipeline.progress_emitter as _pe
+import chzzktube.pipeline.progress_emitter_service as _pe
 import chzzktube.pipeline.target_downloader as _td
 from chzzktube.core import client_opts_model as client_opts
 from chzzktube.infra import components_registry as components, node_provider, updater

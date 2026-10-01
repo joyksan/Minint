@@ -50,7 +50,7 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
         True  : 서버가 /ping에 응답 (PO 토큰 패칭 가능)
         False : 미준비/타임아웃 — 호출부는 PO 없이 진행 여부를 판단한다
     """
-    import chzzktube.pipeline.progress_emitter as _pe
+    import chzzktube.pipeline.progress_emitter_service as _pe
     from chzzktube.infra.po_client import server_ping
 
     def _alive():

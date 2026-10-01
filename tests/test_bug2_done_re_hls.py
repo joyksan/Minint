@@ -18,7 +18,7 @@ Bug 2의 진짜 문제는 **"100%인데 완료가 아닌 라인이 존재한다"
 HLS 프래그먼트 라인은 yt-dlp가 `downloading`으로 준다. 문자열이 100%여도
 상관없다. **문자열과 무관하게 정확하다** — 이것이 이 테스트가 지금 지키는 것.
 """
-from chzzktube.pipeline.progress_emitter import hook
+from chzzktube.pipeline.progress_emitter_service import hook
 
 
 class _Ctx:

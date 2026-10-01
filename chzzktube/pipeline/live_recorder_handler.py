@@ -24,7 +24,7 @@ from chzzktube.core.media_model import (
 )
 from chzzktube.core.utils import get_filename_template
 from chzzktube.infra import ytdlp_inprocess
-from chzzktube.pipeline.progress_emitter import (
+from chzzktube.pipeline.progress_emitter_service import (
     emit_dl,
     emit_live_final_stats,
     log_success_info,
