@@ -243,4 +243,8 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | 컨텍스트 복원 완료 (context.md 4628줄) | Cline |
 | 2026-10-01 | 테스트 검증: 962 passed, 2 skipped | Cline |
 | 2026-10-01 | 잔여 과제 수정: 임포트 정리 완료 표시, 예정된 리네임 38건 추가, 통계 갱신 | Cline |
+| 2026-10-01 | plan_plus.md → rename.md로 이름 변경 | Cline |
+| 2026-10-01 | 모든 변경사항 커밋 완료 (commit 99f2614) — 159 files changed | Cline |
+| 2026-10-01 | 커밋 후 테스트 재검증: 962 passed, 2 skipped | Cline |
+
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
