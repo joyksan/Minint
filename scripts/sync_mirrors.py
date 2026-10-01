@@ -74,7 +74,7 @@ MIRROR_MODULES = [
     "chzzktube.core.log_event",
     "chzzktube.core.log_history_model",
     "chzzktube.core.media",
-    "chzzktube.core.playlist",
+    "chzzktube.core.playlist_model",
     "chzzktube.core.raw_log_handler",
     "chzzktube.core.speed_window",
     "chzzktube.core.tool_log",
