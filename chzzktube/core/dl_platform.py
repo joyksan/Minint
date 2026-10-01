@@ -119,7 +119,7 @@ def _short_platform(p):
     if not p or p == "-":
         return "-"
     try:
-        from chzzktube.core.media import platform_short
+        from chzzktube.core.media_model import platform_short
         return platform_short(p)
     except ImportError:
         return str(p)[:8]

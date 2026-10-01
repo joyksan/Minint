@@ -37,7 +37,7 @@ from .flatten import _classify_item, _flatten, _normalize_single_item, expand_ta
 
 # yt-dlp 옵션
 from .options import _format_selector, _make_ytdl_opts
-from .utils import (
+from ._utils import (
     _RETRYABLE_BOT_MARKERS,
     _TERMINAL_FAIL_MARKERS,
     _WATCHDOG_HEARTBEAT_INTERVAL,

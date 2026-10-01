@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from chzzktube.infra.node_provider import _platform_node_url
+from chzzktube.infra.node_provider_service import _platform_node_url
 from chzzktube.infra.provisioning.resolver import (
     ComponentSpec,
     ComponentType,

@@ -1,11 +1,11 @@
 ##### target_downloader/dispatch.py - 다운로드 디스패처 (메인 엔트리포인트)
 """개별 항목 다운로드 — 사전 분류 스킵 및 정적 디스패치 테이블 실행."""
-from chzzktube.pipeline.classifier import ContentKind
+from chzzktube.pipeline.classifier_service import ContentKind
 from chzzktube.pipeline.target_downloader.chzzk import (
     _download_chzzk,
     _download_chzzk_live,
 )
-from chzzktube.pipeline.target_downloader.utils import _emit_error_log
+from chzzktube.pipeline.target_downloader._utils import _emit_error_log
 from chzzktube.pipeline.target_downloader.youtube_live import _download_youtube_live
 from chzzktube.pipeline.target_downloader.youtube_vod import _download_vod
 
@@ -34,7 +34,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         False - 다운로드 실패 (에러 로그는 이미 기록됨)
     """
     from chzzktube.pipeline.target_downloader.flatten import _classify_item
-    from chzzktube.pipeline.target_downloader.utils import _emit_skip_log
+    from chzzktube.pipeline.target_downloader._utils import _emit_skip_log
 
     # 1. ClassifiedTarget으로 승격 (이미 승격된 경우 통과)
     item = _classify_item(ctx, item)

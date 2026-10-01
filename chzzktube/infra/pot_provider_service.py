@@ -16,7 +16,7 @@ POTManager 단독이다. 서버 수명주기 계약은 POTManager를 본다.
 """
 
 # ── 재수출 (내부 호출 + 외부 역참조 모두 1경로) ──────────────────────────
-from chzzktube.infra.node_provider import (  # SRP: Node.js 런타임만 담당
+from chzzktube.infra.node_provider_service import (  # SRP: Node.js 런타임만 담당
     _NO_WINDOW,  # noqa: F401 — 하위 호환 별칭 — 실체는 platform.spawn_kwargs()
     NODE_MIN_MAJOR,
     _node_ver_cache,  # noqa: F401 — 내부 캐시 참조용

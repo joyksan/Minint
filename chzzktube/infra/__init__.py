@@ -1,11 +1,11 @@
 """infra 패키지 — 공통 인프라 모듈 (re-export)."""
 from chzzktube.infra import (
     cleanup,
-    components,
-    node_provider,
+    components_registry as components,
+    node_provider_service as node_provider,
     paths,
     po_client,
-    pot_provider,
+    pot_provider_service as pot_provider,
     pot_server,
     provisioning,
     yt_dlp_binary,

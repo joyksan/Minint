@@ -41,7 +41,7 @@ def test_expanded_count_reaches_each_target(monkeypatch, tmp_path):
     )
     urls = ["https://example.com/one", "https://example.com/two"]
     # Create ClassifiedTarget objects for the mock
-    from chzzktube.pipeline.classifier import ItemClassifier
+    from chzzktube.pipeline.classifier_service import ItemClassifier
     classified_urls = [ItemClassifier.classify(u) for u in urls]
     observed = []
     finished = []

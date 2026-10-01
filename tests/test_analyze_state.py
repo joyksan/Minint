@@ -180,7 +180,7 @@ def test_analyzing_cleared_on_error():
     m = _FakeMain()
     m.ctrl._set_analyzing(True)
 
-    m.on_analyze_error("chzzktube.core.media info fail")
+    m.on_analyze_error("chzzktube.core.media_model info fail")
 
     assert m.ctrl.state.analyzing is False
     assert m.get_current_app_state() == "IDLE"

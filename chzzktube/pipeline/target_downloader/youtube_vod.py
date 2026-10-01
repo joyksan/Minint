@@ -24,7 +24,7 @@ from chzzktube.pipeline.target_downloader.options import (
     _format_selector,
     _make_ytdl_opts,
 )
-from chzzktube.pipeline.target_downloader.utils import (
+from chzzktube.pipeline.target_downloader._utils import (
     _emit_error_log,
     _emit_skip_log,
     _FormatQualityLoss,

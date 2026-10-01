@@ -29,7 +29,7 @@ YoutubeDL = ytdlp_runner.extract_info
 
 from PySide6.QtCore import QThread, Signal
 
-from chzzktube.core.chzzk_api import (
+from chzzktube.core.chzzk_client import (
     ChzzkAuthError,
     analyze_chzzk_clip_api,
     analyze_chzzk_live_api,
@@ -45,14 +45,14 @@ from chzzktube.core.client_opts import (
 )
 from chzzktube.core import log_error
 from chzzktube.core.dl_platform import detect_content_type
-from chzzktube.core.media import (
+from chzzktube.core.media_model import (
     format_dropdown_label,
     get_audio_codec_rank,
     get_video_codec_rank,
 )
 from chzzktube.core.playlist import normalize_youtube_channel_url
 from chzzktube.core.utils import clean_ansi
-from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
 from chzzktube.infra.po_client import extract_video_id
 
 

@@ -12,7 +12,7 @@ import re
 from chzzktube.core import raw_log
 from chzzktube.core.dl_platform import _dl_platform
 from chzzktube.core.log_emitter import emit_event
-from chzzktube.pipeline.classifier import ClassifiedTarget
+from chzzktube.pipeline.classifier_service import ClassifiedTarget
 
 # ── 봇 차단 재시도 가능 마커 vs 터미널 에러 판별 (SSOT) ───────────────────────
 _RETRYABLE_BOT_MARKERS = frozenset({

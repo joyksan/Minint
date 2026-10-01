@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import chzzktube.core.chzzk_api as api
+import chzzktube.core.chzzk_client as api
 import chzzktube.pipeline.target_downloader as td
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.pipeline.dl_context import DownloadContext

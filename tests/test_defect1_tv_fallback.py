@@ -123,7 +123,7 @@ class TestDownloadVodTerminalFailFast:
 
     def test_private_video_not_retried(self, monkeypatch):
         """비공개 영상은 재시도 없이 즉시 에러."""
-        from chzzktube.pipeline.classifier import (
+        from chzzktube.pipeline.classifier_service import (
             ClassifiedTarget,
             ContentKind,
             StreamCapability,
@@ -167,7 +167,7 @@ class TestHttpDownloadWatchdogHeartbeat:
         import time
 
         import chzzktube.pipeline.target_downloader as td
-        import chzzktube.pipeline.target_downloader.utils as td_utils
+        import chzzktube.pipeline.target_downloader._utils as td_utils
 
         # [테스트용] 모듈 내 상수 단축 (5초 → 0.5초)
         td_utils._WATCHDOG_HEARTBEAT_INTERVAL = 0.5

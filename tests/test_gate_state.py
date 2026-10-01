@@ -4,7 +4,7 @@ MainWindow의 게이트/분석 워치독 플래그 + POT 재시도 상태를 gat
 통합 이전한 뒤 검증한다 — Thin Wrapper 금지(§6): 무장/해제 판정 로직 실체가
 gate_state 모듈에 존재해야 한다.
 """
-from chzzktube.control.gate_state import (
+from chzzktube.control.gate_state_model import (
     GateState,
     arm_analysis,
     consume_retry,

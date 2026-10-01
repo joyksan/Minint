@@ -27,7 +27,7 @@ from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 # 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
 from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import safe_archive
-from chzzktube.infra.node_provider import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
+from chzzktube.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,
@@ -454,7 +454,7 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
     "lazy는 언제든지 작동 가능한 데에서 의의가 있다"는 원칙에 따라,
     stale 빌드도 "준비 완료(staged/refresh pending)"로 간주.
     """
-    from chzzktube.infra.node_provider import node_exe
+    from chzzktube.infra.node_provider_service import node_exe
     try:
         # [v3.13.0 수정] probe_version=False — 이 함수의 docstring이 말하는
         #   "node_ok()의 subprocess 기동(수백ms)을 피한다"가 실제로 지켜져야
@@ -530,7 +530,7 @@ def _spawn_node_server(log_full_func=None):
     20초 폴링 뒤에야 "포트 안 열림"이라는 **원인 없는 사실**만 남는다.
     → `Popen` **전에** 크기를 본다. stat 1회(0.03ms)면 끝난다.
     """
-    from chzzktube.infra.node_provider import node_exe
+    from chzzktube.infra.node_provider_service import node_exe
 
     # ── 스폰 전 검사: 0바이트는 실행해도 신호가 없다 ──────────
     intact, why = build_artifact_intact()
@@ -977,7 +977,7 @@ def _prune_outdated_node_dirs(node_dir):
 
 def _ensure_node_runtime(log) -> Result:
     """Node.js 런타임 가용성 확인."""
-    from chzzktube.infra.node_provider import ensure_node_runtime, node_exe
+    from chzzktube.infra.node_provider_service import ensure_node_runtime, node_exe
     if not ensure_node_runtime(log):
         return Result(success=False, code="NODE_MISSING",
                       error=f"Node.js runtime unavailable (>= {NODE_MIN_MAJOR} required)")
@@ -1004,7 +1004,7 @@ def _resolve_npm_command(curr_node) -> Result:
             break
     if npm_cli:
         return Result(success=True, value=[curr_node, npm_cli], code="OK")
-    from chzzktube.infra.node_provider import npm_exe
+    from chzzktube.infra.node_provider_service import npm_exe
     npm_path = npm_exe()
     if not npm_path:
         return Result(success=False, code="NPM_MISSING",
@@ -1119,7 +1119,7 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
 
     반환: Result(success=True, value=server_dir) 또는 Result(success=False, error=str)
     """
-    from chzzktube.infra.node_provider import (
+    from chzzktube.infra.node_provider_service import (
         ensure_node_runtime,
         node_ok,
     )

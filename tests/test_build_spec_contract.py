@@ -183,7 +183,7 @@ class TestSpecEmitsManifest:
         spec을 아무리 고쳐도, 런타임이 bundle_root를 본다면 그건 spec 문제가
         아니라 코드 문제다. 이 테스트는 그 경계를 고정한다.
         """
-        from chzzktube.infra import node_provider, pot_server
+        from chzzktube.infra import node_provider_service as node_provider, pot_server
 
         assert "bundle_root" not in _code_only(node_provider.node_exe)
         assert "bundle_root" not in _code_only(pot_server.server_home)
@@ -212,7 +212,7 @@ class TestYtDlpNoBundlePriority:
 @pytest.mark.parametrize(
     "module,func_name",
     [
-        ("chzzktube.infra.node_provider", "node_exe"),
+        ("chzzktube.infra.node_provider_service", "node_exe"),
         ("chzzktube.infra.pot_server", "server_home"),
     ],
 )

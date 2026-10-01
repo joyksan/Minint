@@ -443,7 +443,7 @@ def _check_deps_uncached(log_func=None):
         return "OK", f"{version_of(ver)} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
-    from chzzktube.infra.components import ffmpeg_exe
+    from chzzktube.infra.components_registry import ffmpeg_exe
 
     def _probe_ffmpeg(path):
         return _ffmpeg_version(path)
@@ -454,7 +454,7 @@ def _check_deps_uncached(log_func=None):
 
     # 3. node — 포터블 런타임. probe_version=False로 subprocess 없이 경로만 해석하고
     #    버전은 manifest에서 읽는다. probe는 manifest 미기록 시에만 쓰인다.
-    from chzzktube.infra import pot_provider
+    from chzzktube.infra import pot_provider_service as pot_provider
 
     def _probe_node(path):
         return pot_provider.node_major_version(path)
@@ -483,7 +483,7 @@ def _check_deps_uncached(log_func=None):
     # "build needed" 다음 줄에 "Environment ready"가 찍혔다.
     try:
         from chzzktube.infra.pot_server import built_server_js
-        from chzzktube.infra.node_provider import node_exe
+        from chzzktube.infra.node_provider_service import node_exe
 
         exe = node_exe(probe_version=False)
         if not exe:
@@ -536,7 +536,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         missing_members,
     )
     from chzzktube.infra.yt_dlp_binary import yt_dlp_path
-    from chzzktube.infra import components, pot_provider
+    from chzzktube.infra import components_registry as components, pot_provider_service as pot_provider
 
     missing = []
 
@@ -672,7 +672,7 @@ def _cli_base(label):
         return [p] if p else None
     if label == "ffmpeg":
         try:
-            from chzzktube.infra.components import ffmpeg_exe
+            from chzzktube.infra.components_registry import ffmpeg_exe
             p = ffmpeg_exe()
         except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"ffmpeg exe resolve failed: {type(e).__name__}", is_error=True)
@@ -680,7 +680,7 @@ def _cli_base(label):
         return [p] if p else None
     if label == "node":
         try:
-            from chzzktube.infra import pot_provider
+            from chzzktube.infra import pot_provider_service as pot_provider
             p = pot_provider.node_exe()
         except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"node exe resolve failed: {type(e).__name__}", is_error=True)
@@ -688,7 +688,7 @@ def _cli_base(label):
         return [p] if p else None
     if label == "npm":
         try:
-            from chzzktube.infra import pot_provider
+            from chzzktube.infra import pot_provider_service as pot_provider
             p = pot_provider.npm_exe()
         except Exception as e:  # noqa: BLE001 — 해석기 실패는 None (도구 없음으로 간주)
             log_f12_net(f"npm exe resolve failed: {type(e).__name__}", is_error=True)
@@ -702,7 +702,7 @@ def _cli_env(label):
     if label != "npm":
         return None
     try:
-        from chzzktube.infra import pot_provider
+        from chzzktube.infra import pot_provider_service as pot_provider
         node = pot_provider.node_exe()
     except Exception as e:  # noqa: BLE001 — node 해석 실패는 PATH 미보강 (npm 미사용 경로)
         log_f12_net(f"npm PATH resolve failed: {type(e).__name__}", is_error=True)

@@ -150,7 +150,7 @@ class TestAllExtractionSitesConverged:
         ),
         ("chzzktube.infra.updater", "_extract_from_whl"),
         ("chzzktube.infra.pot_server", "download_and_install_source"),
-        ("chzzktube.infra.components", "_safe_extract"),
+        ("chzzktube.infra.components_registry", "_safe_extract"),
     ]
 
     @pytest.mark.parametrize("module,attr_path", SITES)
@@ -208,7 +208,7 @@ class TestAllExtractionSitesConverged:
         이 함수는 방어선이 없는데도 살아 있었다. 호출자 0명이므로
         제거해도 동작 변화가 없고, 방어선 없는 우회로가 하나 줄어든다.
         """
-        mod = importlib.import_module("chzzktube.infra.components")
+        mod = importlib.import_module("chzzktube.infra.components_registry")
         assert not hasattr(mod, "_extract_zip"), (
             "components._extract_zip이 남아 있다 — 방어선 없는 죽은 코드"
         )

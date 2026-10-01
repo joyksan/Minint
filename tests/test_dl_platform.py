@@ -54,14 +54,14 @@ class TestLiveStateFromExtractorFlags:
     """
 
     def test_live_status_active_is_live(self):
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state(
             {"is_live": True, "live_status": "is_live"}
         ) == "live"
 
     def test_live_status_over_states(self):
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         for s in ("was_live", "post_live", "not_live", "ended"):
             assert IC.resolve_live_state(
@@ -70,7 +70,7 @@ class TestLiveStateFromExtractorFlags:
 
     def test_chzzk_vocabulary_normalized(self):
         """커스텀 치지직 API 어휘도 같은 SSOT 경로로 정규화된다."""
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state({"live_status": "PROGRESS"}) == "live"
         assert IC.resolve_live_state({"live_status": "CLOSE"}) == "over"
@@ -78,7 +78,7 @@ class TestLiveStateFromExtractorFlags:
 
     def test_missing_flags_is_unknown_not_guessed(self):
         """플래그가 없으면 unknown — 지어내지 않는다(폴백 없음 원칙)."""
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state({}) == "unknown"
         assert IC.resolve_live_state(None) == "unknown"
@@ -89,7 +89,7 @@ class TestLiveStateFromExtractorFlags:
         yt-dlp 실측: 이 링크는 is_live=false, live_status="is_live"이 아니라
         "was_live"/"not_live"다. URL에 /live/가 있어도 플래그가 우선한다.
         """
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         t = IC.classify(
             "https://www.youtube.com/watch?v=ENDED_ID",
@@ -105,7 +105,7 @@ class TestLiveStateFromExtractorFlags:
         분류하면 "시도 → 항상 실패"가 되어 사용자를 헷갈린다. 종료는
         live 종류로 유지하고 WARN로 알린다.
         """
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         t = IC.classify(
             "https://chzzk.naver.com/live/75cbf189b3bb8f9f687d2aca0d0a382b",
@@ -379,17 +379,17 @@ class TestChzzkFlagRouting:
 
     @staticmethod
     def _k(url, info):
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
         return IC.classify(url, info).kind
 
     @staticmethod
     def classify(url, info):
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
         return IC.classify(url, info)
 
     def test_clip_id_flag(self):
         """[실측] clip API는 clip_id를 뱉는다 → URL과 무관하게 CLIP."""
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         # /video/ 경로여도 clip_id가 있으면 clip이다
         assert self._k(
@@ -399,7 +399,7 @@ class TestChzzkFlagRouting:
 
     def test_live_status_flag(self):
         """[실측] live API는 live_status를 뱉는다 (PROGRESS/CLOSE)."""
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         for st in ("PROGRESS", "CLOSE", "UNKNOWN"):
             assert self._k(
@@ -409,7 +409,7 @@ class TestChzzkFlagRouting:
 
     def test_ended_live_stays_live_kind(self):
         """[기존 계약 유지] 종료(live_status=CLOSE)도 LIVE_CHZZK로 유지."""
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/live/xyz",
@@ -422,7 +422,7 @@ class TestChzzkFlagRouting:
         URL이 아니라 플래그가 진실이다 — YouTube에서 검증한 것과 동일한
         원칙을 치지직에도 적용한다.
         """
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/video/123456",
@@ -431,7 +431,7 @@ class TestChzzkFlagRouting:
 
     def test_vod_without_flags_is_vod(self):
         """[실측] vod API는 live_status를 뱉지 않는다 → VOD."""
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/video/123456",
@@ -440,7 +440,7 @@ class TestChzzkFlagRouting:
 
     def test_clip_url_fallback_without_api_result(self):
         """[폴백] API 호출 전에는 clip 경로로 판별한다 (호출 경로 결정용)."""
-        from chzzktube.pipeline.classifier import ContentKind
+        from chzzktube.pipeline.classifier_service import ContentKind
 
         assert self._k("https://chzzk.naver.com/clips/abc", {}) is ContentKind.CLIP
 
@@ -561,7 +561,7 @@ class TestPlatformExtractorKeySSOT:
         yt-dlp는 "음악 전용" 정보를 주지 않는다. URL로 has_video=False 를
         선언하면 없는 정보를 지어내는 것이다. 포맷 실사가 정답을 계산한다.
         """
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         music_info = {
             "extractor_key": "Youtube",
@@ -578,7 +578,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_extractor_key_overrides_domain_for_platform(self):
         """[BUG-22] 플랫폼 판정은 extractor_key가 도메인 문자열보다 우선한다."""
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         # URL은 chzzk인데 extractor_key는 Youtube → YouTube로 판정되어야 한다
         t = IC.classify(
@@ -623,7 +623,7 @@ class TestPlatformExtractorKeySSOT:
         커스텀 라이브 경로(다운로드 불가 처리)로 흘러 DOWNLOAD가 실패한다.
         판별은 extractor_key로 한다 — 정규식 없이.
         """
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         vod_info = {
             "extractor_key": "CHZZKVideo",
@@ -660,7 +660,7 @@ class TestPlatformExtractorKeySSOT:
           채널   : id == channel_id,  uploader_id='@nbuna'
           재생목록: id != channel_id,  uploader_id=None
         """
-        from chzzktube.pipeline.classifier import ContentKind, ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         ch = {
             "_type": "playlist",
@@ -698,7 +698,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_no_extractor_key_falls_back_to_domain(self):
         """[폴백] extractor_key가 없으면(추출 전) 도메인으로 판정한다."""
-        from chzzktube.pipeline.classifier import ItemClassifier as IC
+        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
 
         t = IC.classify("https://chzzk.naver.com/live/x", {})
         assert t.platform_tag == "CHZ"

@@ -198,8 +198,8 @@ class _POTWorker(QThread):
             → heal 진행 바
             → READY
         """
-        from chzzktube.infra import components
-        from chzzktube.infra.node_provider import bundled_npm_ok, node_exe
+        from chzzktube.infra import components_registry as components
+        from chzzktube.infra.node_provider_service import bundled_npm_ok, node_exe
 
         # node — 바이너리는 있으나 npm이 없는 '부분 손상'
         node = node_exe(probe_version=False)
@@ -214,9 +214,9 @@ class _POTWorker(QThread):
 
     def _heal_missing(self) -> None:
         """`self.missing`에 적힌 의존성만 실제로 받는다 (진행 바 포함)."""
-        from chzzktube.infra import components
-        from chzzktube.infra import pot_provider
-        from chzzktube.infra.node_provider import bundled_npm_ok, node_exe
+        from chzzktube.infra import components_registry as components
+        from chzzktube.infra import pot_provider_service as pot_provider
+        from chzzktube.infra.node_provider_service import bundled_npm_ok, node_exe
 
         if "node" in self.missing:
             if pot_provider.ensure_node_runtime(self._note):
@@ -293,7 +293,7 @@ class _POTWorker(QThread):
 
         if self.mode == "gate":
             try:
-                from chzzktube.infra import components
+                from chzzktube.infra import components_registry as components
                 self._dbg("entering ffmpeg ensure phase")
                 ff_err = components.ensure_ffmpeg(self._note)
                 # [ADR-020 — 명시 비교] 종전 `if ff_err:`였으나 이제 성공도

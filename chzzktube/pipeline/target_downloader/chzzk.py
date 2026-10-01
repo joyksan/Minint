@@ -4,10 +4,10 @@ import os
 import time
 import urllib.request
 
-from chzzktube.core import chzzk_api, raw_log
-from chzzktube.core.chzzk_api import analyze_chzzk_clip_api, analyze_chzzk_vod_api
+from chzzktube.core import chzzk_client as chzzk_api, raw_log
+from chzzktube.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from chzzktube.core.log_emitter import emit_event
-from chzzktube.pipeline.target_downloader import utils as td_utils
+from chzzktube.pipeline.target_downloader import _utils as td_utils
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:

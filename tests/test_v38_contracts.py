@@ -22,7 +22,7 @@ import pytest
 import chzzktube.pipeline.progress_emitter as _pe
 import chzzktube.pipeline.target_downloader as _td
 from chzzktube.core import client_opts
-from chzzktube.infra import components, node_provider, updater
+from chzzktube.infra import components_registry as components, node_provider, updater
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,14 +37,14 @@ class TestEnvironmentIsolation:
 
     def test_node_provider_has_no_path_probe(self):
         # 호출 형태('shutil.which(')만 금지 — 주석/독스트링의 격리 정책 서술은 허용.
-        assert "shutil.which(" not in _read("chzzktube/infra/node_provider.py")
+        assert "shutil.which(" not in _read("chzzktube/infra/node_provider_service.py")
 
     def test_node_exe_callable_without_name_error(self, monkeypatch, tmp_path):
         # [Critical-1 회귀] 빈 캐시에서 node_exe() 실호출이 NameError 없이
         # None을 반환해야 한다 — 사문 코드가 처음 실행되는 경로.
         # node_provider 모듈에서 실제 사용되는 get_writable_base를 패치해야 함.
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider.get_writable_base", 
+            "chzzktube.infra.node_provider_service.get_writable_base", 
             lambda: str(tmp_path / "empty")
         )
         node_provider._node_ver_cache.clear()
@@ -52,7 +52,7 @@ class TestEnvironmentIsolation:
 
     def test_facade_exports_resolve_to_real_symbols(self):
         # [Critical-1 2차 감염] pot_provider.__all__ 이름이 실체와 일치해야 한다.
-        import chzzktube.infra.pot_provider as _pp
+        import chzzktube.infra.pot_provider_service as _pp
 
         for name in _pp.__all__:
             assert hasattr(_pp, name), f"pot_provider.{name} missing"
@@ -60,7 +60,7 @@ class TestEnvironmentIsolation:
         assert _pp.is_portable is _real
 
     def test_components_has_no_path_probe_or_pkg_manager(self):
-        src = _read("chzzktube/infra/components.py")
+        src = _read("chzzktube/infra/components_registry.py")
         assert "shutil.which(" not in src
         # OS 패키지 매니저 '실행 인자' 철폐 (서술 문구는 허용)
         assert '"brew", "install"' not in src

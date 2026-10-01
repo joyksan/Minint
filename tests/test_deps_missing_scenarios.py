@@ -39,7 +39,7 @@ def _clear_caches():
     updater._FIRST_RUN = None
     updater._DEPS_INTEGRITY_CACHE["result"] = None
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
-    import chzzktube.infra.node_provider as nodep
+    import chzzktube.infra.node_provider_service as nodep
 
     nodep._node_ver_cache.clear()
 
@@ -81,17 +81,17 @@ def _kill_all_binaries(monkeypatch):
         "chzzktube.infra.ytdlp_inprocess.package_entry", lambda: None
     )
     monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
     # 파사드 + 원본 양쪽 (updater는 pot_provider를 통해 호출한다)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)
     monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
     # POT 서버도 기동하지 않는다 — 살아있는 서버가 있으면 SKIP이 아니라 OK가 된다
-    monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
     monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
     monkeypatch.setattr(
-        "chzzktube.infra.pot_provider.pot_readiness",
+        "chzzktube.infra.pot_provider_service.pot_readiness",
         lambda *a, **k: (False, "not installed"),
     )
     monkeypatch.setattr(
@@ -106,11 +106,11 @@ def _kill_pot_only(monkeypatch):
     서버가 기동되지 않고 빌드 산출물도 없는 상태.
     """
     monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
     monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
     monkeypatch.setattr(
-        "chzzktube.infra.pot_provider.pot_readiness",
+        "chzzktube.infra.pot_provider_service.pot_readiness",
         lambda *a, **k: (False, "not built"),
     )
     monkeypatch.setattr(
@@ -196,14 +196,14 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     # 루트 판별(`_ROOT_MARKER`)이 잡지 못해 ffmpeg이 영영 불완전이 된다.
     f = base / "ffmpeg" / "bin" / "ffmpeg"
     n = base / "node" / "bin" / "node"
-    monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)
-    monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: n)
+    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: f)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: n)
+    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: n)
     monkeypatch.setattr(
-        "chzzktube.infra.node_provider.get_writable_base", lambda: str(base)
+        "chzzktube.infra.node_provider_service.get_writable_base", lambda: str(base)
     )
     monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
 
 
 def _drop_manifest_record(monkeypatch, base, name):
@@ -344,13 +344,13 @@ class TestS2PartialMissing:
         node_bin = tmp_path / "node"
         node_bin.write_text("x")
         monkeypatch.setattr(
-            "chzzktube.infra.pot_provider.node_exe", lambda *a, **k: node_bin
+            "chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: node_bin
         )
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider.node_exe", lambda *a, **k: node_bin
+            "chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: node_bin
         )
         monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.built_server_js", lambda: None)
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
 
         results = _run()
         msg = {lbl: m for lbl, _, m, _ in results}
@@ -387,11 +387,11 @@ class TestS3PotServerOnlyMissing:
         f = base / "ffmpeg" / "bin" / "ffmpeg"   # [P3-8] 현실 경로
         n = base / "node" / "bin" / "node"       # [P3-8] 현실 경로
         monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
-        monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: f)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: n)
-        monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: n)
+        monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: f)
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: n)
+        monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: n)
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider.get_writable_base", lambda: str(base)
+            "chzzktube.infra.node_provider_service.get_writable_base", lambda: str(base)
         )
 
     def test_pot_missing_does_not_fail_binaries(self, monkeypatch, tmp_path):
@@ -437,7 +437,7 @@ class TestS3PotServerOnlyMissing:
         def _boom(*a, **k):
             raise RuntimeError("po_client unavailable")
 
-        monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", _boom)
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", _boom)
         status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["pot"] == "SKIP", "pot 예외는 SKIP이어야 한다"
 
@@ -479,8 +479,8 @@ class TestS4YtdlpOnlyMissing:
         _drop_manifest_record(monkeypatch, base, "ytdlp")
         _wire_all_but_ytdlp(monkeypatch, base)
         monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", lambda *a, **k: False)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.pot_readiness",
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
                             lambda *a, **k: (False, "not built"))
 
         results = _run()
@@ -533,8 +533,8 @@ class TestS4YtdlpOnlyMissing:
         """기록 있고 파일도 있으면 OK — 소실 오탐이 없어야 한다."""
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", lambda *a, **k: False)
-        monkeypatch.setattr("chzzktube.infra.pot_provider.pot_readiness",
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+        monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
                             lambda *a, **k: (False, "not built"))
 
         status = {lbl: st for lbl, st, _, _ in _run()}
@@ -613,7 +613,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         def _boom(*a, **k):
             raise OSError("disk failure")
 
-        monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", _boom)
+        monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", _boom)
         _clear_caches()
         # 예외가 전파되면 여기서 테스트가 실패한다
         ok, missing = updater.verify_deps_integrity()

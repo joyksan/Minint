@@ -23,7 +23,7 @@ from chzzktube.pipeline.target_downloader.container import (
     FALLBACK_CONTAINER,
     container_supports,
 )
-from chzzktube.pipeline.target_downloader.utils import _extract_yt_id
+from chzzktube.pipeline.target_downloader._utils import _extract_yt_id
 
 
 def _format_selector(ctx):

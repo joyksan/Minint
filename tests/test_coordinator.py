@@ -6,7 +6,7 @@ import pytest
 from chzzktube.control.startup_coordinator import StartupCoordinator
 from chzzktube.ui.progress_bar import ProgressBar
 from chzzktube.control.pot_manager import POTManager, _POTWorker
-from chzzktube.infra.components import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
+from chzzktube.infra.components_registry import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
 from chzzktube.infra.provisioning.bridge import provision_component_sync
 
 
@@ -131,7 +131,7 @@ class TestProgressBarMsgStandard:
         """heal(ffmpeg 수급)은 `ProgressBar`를 써야 한다 — 별도 규격 금지."""
         # 실행 기반 검증: ProgressBar가 ffmpeg 수급에 사용되는지 확인
         from pathlib import Path
-        from chzzktube.infra import components
+        from chzzktube.infra import components_registry as components
         comp_src = Path(components.__file__).read_text(encoding="utf-8")
         assert "ProgressBar(component=\"ffmpeg\""
         # 죽어 있던 전용 헬퍼가 다시 생기면 안 된다
@@ -143,7 +143,7 @@ class TestProgressBarMsgStandard:
         """다운로드는 바이트 진행을 호출자에게 알린다 (무음 10초 금지)."""
         # 실행 기반 검증: _download 함수에 on_progress와 Content-Length 처리 로직이 있는지 확인
         from pathlib import Path
-        from chzzktube.infra import components
+        from chzzktube.infra import components_registry as components
         src = Path(components.__file__).read_text(encoding="utf-8")
 
         # _download 함수 존재 및 on_progress 파라미터
@@ -252,7 +252,7 @@ class TestMissingWarnPropagation:
     """
 
     def test_success_is_a_code_not_none(self):
-        from chzzktube.infra.components import FfmpegErr
+        from chzzktube.infra.components_registry import FfmpegErr
         assert FfmpegErr.OK is not None
         assert isinstance(FfmpegErr.OK, FfmpegErr)
         # OK는 truthy다 — falsy 판정(`if err:`)이 성공을 실패로 바꾸는 이유.
@@ -430,7 +430,7 @@ class TestReadyElevationOwnership:
         """
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        comp = (root / "chzzktube" / "infra" / "components.py").read_text(encoding="utf-8")
+        comp = (root / "chzzktube" / "infra" / "components_registry.py").read_text(encoding="utf-8")
         pot = (root / "chzzktube" / "control" / "pot_manager.py").read_text(encoding="utf-8")
 
         # ① 호스트 승격(절대경로 포함)은 F12 경로로만

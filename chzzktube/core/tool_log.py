@@ -46,7 +46,7 @@ def make_ytdlp_logger():
     새 기능에서 yt-dlp logger 파라미터가 필요하면 이 팩토리만 호출할 것.
     YtLoggerBridge 클래스 직접 import·인스턴스화의 산발을 금지한다.
     """
-    from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+    from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
 
     return YtLoggerBridge()
 

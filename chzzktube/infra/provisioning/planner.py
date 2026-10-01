@@ -325,7 +325,7 @@ class Planner:
         if not ver:
             ver = entries[0]["version"]
 
-        from chzzktube.infra.node_provider import _platform_node_url
+        from chzzktube.infra.node_provider_service import _platform_node_url
         url = _platform_node_url(ver)
         archive_type = "tar.gz" if "darwin" in url else "zip"
 
@@ -451,16 +451,16 @@ class Planner:
 
             return ytdlp_inprocess.package_entry(), True
         if name == "ffmpeg":
-            from chzzktube.infra.components import ffmpeg_exe
+            from chzzktube.infra.components_registry import ffmpeg_exe
 
             return ffmpeg_exe(), True
         if name == "node":
-            from chzzktube.infra.pot_provider import node_exe
+            from chzzktube.infra.pot_provider_service import node_exe
 
             return node_exe(probe_version=False), True
         if name == "bgutil":
             # 빌드 산출물이 곧 사용 가능성의 기준이다 (POT 서버가 실행하는 것)
-            from chzzktube.infra.pot_provider import built_server_js
+            from chzzktube.infra.pot_provider_service import built_server_js
 
             return built_server_js(), True
         # 이 표에 없는 컴포넌트는 기준을 모른다

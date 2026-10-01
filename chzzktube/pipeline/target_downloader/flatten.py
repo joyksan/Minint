@@ -4,8 +4,8 @@
 # `extract_flat=True` → `--flat-playlist` (opts_to_args가 번역).
 from chzzktube.core.playlist import normalize_youtube_channel_url
 from chzzktube.infra import ytdlp_runner
-from chzzktube.pipeline.classifier import ClassifiedTarget, ItemClassifier
-from chzzktube.pipeline.target_downloader.utils import _has_configured_cookies
+from chzzktube.pipeline.classifier_service import ClassifiedTarget, ItemClassifier
+from chzzktube.pipeline.target_downloader._utils import _has_configured_cookies
 
 
 def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
@@ -100,7 +100,7 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
     반환: List[ClassifiedTarget] - 파이프라인 전체가 공유하는 단일 계약
     """
     from chzzktube.core.dl_platform import detect_content_type
-    from chzzktube.pipeline.target_downloader.utils import _emit_error_log
+    from chzzktube.pipeline.target_downloader._utils import _emit_error_log
 
     expanded: list[ClassifiedTarget] = []
     for url in ctx.targets:

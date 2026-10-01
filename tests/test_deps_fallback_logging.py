@@ -171,7 +171,7 @@ class TestResolverReturnContract:
         assert exe.exists()
 
     def test_ffmpeg_exe_returns_path(self):
-        from chzzktube.infra.components import ffmpeg_exe
+        from chzzktube.infra.components_registry import ffmpeg_exe
 
         exe = ffmpeg_exe()
         if exe is None:
@@ -180,7 +180,7 @@ class TestResolverReturnContract:
         assert exe.exists()
 
     def test_node_exe_returns_path(self):
-        from chzzktube.infra.node_provider import node_exe
+        from chzzktube.infra.node_provider_service import node_exe
 
         exe = node_exe()
         if exe is None:
@@ -199,7 +199,7 @@ class TestCheckDepsNoSubprocessOnHit:
     def test_check_deps_spawns_no_subprocess_on_valid_manifest(self):
         """정상 manifest에서 check_deps()가 어떤 컴포넌트도 subprocess를 띄우지 않는다."""
         import chzzktube.infra.updater as updater
-        import chzzktube.infra.node_provider as nodep
+        import chzzktube.infra.node_provider_service as nodep
 
         # [v3.12.7] 60초 캐시는 제거되었다. first-run 고정값만 리셋한다.
         updater._FIRST_RUN = None
@@ -225,7 +225,7 @@ class TestCheckDepsNoSubprocessOnHit:
 
     def test_node_exe_l0_path_avoids_probe(self):
         """node_exe(probe_version=False)는 node --version을 띄우지 않는다."""
-        import chzzktube.infra.node_provider as nodep
+        import chzzktube.infra.node_provider_service as nodep
 
         nodep._node_ver_cache.clear()
         calls: list = []

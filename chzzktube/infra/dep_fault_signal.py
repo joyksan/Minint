@@ -302,7 +302,7 @@ def _probe_root_for(comp: str) -> Path:
         entry = package_entry()
         return entry if entry else Path(os.devnull)
     if comp == "ffmpeg":
-        from chzzktube.infra.components import ffmpeg_exe
+        from chzzktube.infra.components_registry import ffmpeg_exe
 
         exe = ffmpeg_exe()
         return Path(exe) if exe else Path(os.devnull)

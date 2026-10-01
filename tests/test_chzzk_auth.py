@@ -7,7 +7,7 @@ import urllib.error
 
 import pytest
 
-from chzzktube.core.chzzk_api import ChzzkAuthError, _get_json_with_auth_check
+from chzzktube.core.chzzk_client import ChzzkAuthError, _get_json_with_auth_check
 
 
 def _http_error(code):
@@ -22,7 +22,7 @@ def _http_error(code):
 
 @pytest.mark.parametrize("code", [401, 403])
 def test_auth_check_raises_chzzk_auth_error(monkeypatch, code):
-    import chzzktube.core.chzzk_api as api
+    import chzzktube.core.chzzk_client as api
 
     def _boom(req, timeout=15):
         raise _http_error(code)
@@ -34,7 +34,7 @@ def test_auth_check_raises_chzzk_auth_error(monkeypatch, code):
 
 
 def test_auth_check_passes_through_other_http_errors(monkeypatch):
-    import chzzktube.core.chzzk_api as api
+    import chzzktube.core.chzzk_client as api
 
     def _boom(req, timeout=15):
         raise _http_error(500)

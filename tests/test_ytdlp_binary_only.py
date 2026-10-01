@@ -1201,7 +1201,7 @@ class TestNoPathDuplication:
 
     def test_ffmpeg_dirname_matches_registry(self):
         """ffmpeg 폴더명은 resolver가 SSOT — components가 따로 박지 않는다."""
-        from chzzktube.infra import components
+        from chzzktube.infra import components_registry as components
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
@@ -1222,7 +1222,7 @@ class TestNoPathDuplication:
         셋 중 셋째만 잡아야 한다. 그래서 `ast.BinOp`로 만들어지는
         **경로 조립만** 검사한다.
         """
-        from chzzktube.infra import node_provider
+        from chzzktube.infra import node_provider_service as node_provider
 
         for fn in (node_provider.node_exe, node_provider.bundled_npm_ok):
             for node in ast.walk(_code_ast(fn)):
@@ -1239,7 +1239,7 @@ class TestNoPathDuplication:
 
     def test_ffmpeg_exe_reads_the_same_root_as_provisioning(self, _isolated, monkeypatch):
         """`ffmpeg_exe()`가 보는 루트 == 수급이 설치한 루트."""
-        from chzzktube.infra import components
+        from chzzktube.infra import components_registry as components
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
@@ -1374,7 +1374,7 @@ class TestAllFourHaveOneLocation:
     """
 
     def test_ffmpeg_has_no_recursive_walk(self):
-        from chzzktube.infra import components
+        from chzzktube.infra import components_registry as components
 
         assert not _code_calls(components.ffmpeg_exe, "walk"), (
             "ffmpeg_exe()가 os.walk 재귀 탐색을 한다 — '정해진 한 곳'이 아니다. "
@@ -1382,7 +1382,7 @@ class TestAllFourHaveOneLocation:
         )
 
     def test_node_has_no_recursive_walk(self):
-        from chzzktube.infra import node_provider
+        from chzzktube.infra import node_provider_service as node_provider
 
         assert not _code_calls(node_provider.node_exe, "walk"), (
             "node_exe()가 os.walk 재귀 탐색을 한다 — 임시 추출 디렉터리에 "
@@ -1390,7 +1390,7 @@ class TestAllFourHaveOneLocation:
         )
 
     def test_npm_has_one_candidate(self):
-        from chzzktube.infra import node_provider
+        from chzzktube.infra import node_provider_service as node_provider
 
         assert not _code_calls(node_provider.bundled_npm_ok, "candidates"), (
             "bundled_npm_ok()에 후보 목록이 있다 — npm 위치가 둘 이상이다. "
@@ -1406,7 +1406,7 @@ class TestAllFourHaveOneLocation:
         "이게 경로인지 문자열인지" 매번 확인해야 한다. `component_intact`가
         `Path`를 기대하는 것과 어긋난다. 둘 다 `Path`로 통일한다.
         """
-        from chzzktube.infra import node_provider
+        from chzzktube.infra import node_provider_service as node_provider
 
         base = _isolated / "node"
         (base / "bin").mkdir(parents=True)
@@ -1943,7 +1943,7 @@ class TestProgressDoesNotFloodF12:
 
     def test_state_transitions_still_reach_f12(self):
         """[균형] 막으면서 **상태 전환은** 남긴다 — 모두 지우면 안 된다."""
-        from chzzktube.core.yt_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
 
         keep = (
             "[download] Destination: /Users/jskim/Downloads/x.f401.mp4",

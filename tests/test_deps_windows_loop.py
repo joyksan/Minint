@@ -3,7 +3,7 @@ import sys
 from unittest.mock import MagicMock, patch
 
 from chzzktube.infra.cleanup import cleanup_provisioning_artifacts
-from chzzktube.infra.node_provider import node_exe
+from chzzktube.infra.node_provider_service import node_exe
 from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
 from chzzktube.infra.provisioning.committer import Committer
 from chzzktube.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
@@ -179,7 +179,7 @@ def test_node_provider_ignores_cz_directories(tmp_path):
     새는 이름이 생긴다. "정해진 한 곳"으로 바꾸면 필터가 **아예 필요 없고**
     빠뜨릴 수 없다 — 목록에 없는 임시 디렉터리는 보지도 않으니까.
     """
-    with patch("chzzktube.infra.node_provider.get_writable_base", return_value=str(tmp_path)):
+    with patch("chzzktube.infra.node_provider_service.get_writable_base", return_value=str(tmp_path)):
         node_dir = tmp_path / "node"
         (node_dir / "bin").mkdir(parents=True)
         # 이름 모르는 임시 디렉터리 (예전 필터는 이걸 통과시켰다)
@@ -193,7 +193,7 @@ def test_node_provider_ignores_cz_directories(tmp_path):
         real_node.write_text("real")
         real_node.chmod(0o755)
 
-        with patch("chzzktube.infra.node_provider.node_major_version", return_value=22):
+        with patch("chzzktube.infra.node_provider_service.node_major_version", return_value=22):
             exe = node_exe()
             # [계약] node_exe()는 Path | None 반환 (호출부가 .exists() 사용)
             assert exe == real_node

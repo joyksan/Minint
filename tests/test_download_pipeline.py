@@ -3,7 +3,7 @@
 [커버리지]
 - DownloadContext: 속도 창·메타 로깅 플래그 상태 변화
 - emit_dl / emit_err: 포맷 규격 (stage/status/platform/spec/speed/pct/bar)
-- chzzktube.infra.pot_provider facade: chzzktube.infra.node_provider/chzzktube.infra.pot_server 함수 재수출 확인
+- chzzktube.infra.pot_provider_service facade: chzzktube.infra.node_provider_service/chzzktube.infra.pot_server 함수 재수출 확인
 """
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
@@ -90,14 +90,14 @@ class TestEmitErr:
 
 
 class TestPotProviderFacade:
-    """chzzktube.infra.pot_provider facade: chzzktube.infra.node_provider/chzzktube.infra.pot_server 함수 재수출 검증."""
+    """chzzktube.infra.pot_provider_service facade: chzzktube.infra.node_provider_service/chzzktube.infra.pot_server 함수 재수출 검증."""
 
     def test_reexports_from_node_provider(self):
-        """facade가 chzzktube.infra.node_provider 함수들을 올바르게 재수출하는지 확인."""
+        """facade가 chzzktube.infra.node_provider_service 함수들을 올바르게 재수출하는지 확인."""
         for name in ["node_exe", "node_major_version", "npm_exe", "node_ok",
                       "ensure_node_runtime", "bundled_npm_ok"]:
-            assert hasattr(chzzktube.infra.pot_provider, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider, name) is getattr(chzzktube.infra.node_provider, name), \
+            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.node_provider_service, name), \
                 f"pot_provider.{name} is not node_provider.{name}"
 
     def test_reexports_from_pot_server(self):
@@ -105,8 +105,8 @@ class TestPotProviderFacade:
         for name in ["server_home", "latest_server_ver", "server_installed_ver",
                       "built_server_js", "pot_readiness", "_spawn_existing", "ensure_node_server",
                       "download_and_install_source"]:
-            assert hasattr(chzzktube.infra.pot_provider, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider, name) is getattr(chzzktube.infra.pot_server, name), \
+            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.pot_server, name), \
                 f"pot_provider.{name} is not pot_server.{name}"
 
     def test_pot_readiness_contract(self):
@@ -187,7 +187,7 @@ class TestPotProviderFacade:
 
         from chzzktube.infra import pot_server
         with patch.object(chzzktube.infra.pot_server, "built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider.node_exe", return_value="/tmp/node"), \
+             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
              patch.object(chzzktube.infra.pot_server, "server_installed_ver", return_value="1.3.1"), \
              patch.object(chzzktube.infra.pot_server, "latest_server_ver", return_value="1.3.2"):
             ready, reason = pot_server.pot_readiness(check_stale=True)
@@ -195,7 +195,7 @@ class TestPotProviderFacade:
             assert "stale" in reason
         # 네트워크 실패(None) 시 판정 유지
         with patch.object(chzzktube.infra.pot_server, "built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider.node_exe", return_value="/tmp/node"), \
+             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
              patch.object(chzzktube.infra.pot_server, "server_installed_ver", return_value="1.3.1"), \
              patch.object(chzzktube.infra.pot_server, "latest_server_ver", return_value=None):
             ready, reason = pot_server.pot_readiness(check_stale=True)
@@ -209,7 +209,7 @@ class TestPotProviderFacade:
         from chzzktube.infra import updater
         notes = []
         with patch("chzzktube.infra.pot_server.built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider.node_exe", return_value="/tmp/node"), \
+             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
              patch("chzzktube.infra.po_client.server_ping", return_value=False):
             results = {
                 label: (status, msg, verdict)
@@ -335,8 +335,8 @@ class TestPotProviderFacade:
     def test_reexports_from_po_client(self):
         """facade가 chzzktube.infra.po_client 함수들을 올리바르게 재수출하는지 확인."""
         for name in ["DEFAULT_HOST", "DEFAULT_PORT", "probe_server", "fetch_po_token"]:
-            assert hasattr(chzzktube.infra.pot_provider, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider, name) is getattr(chzzktube.infra.po_client, name), \
+            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.po_client, name), \
                 f"pot_provider.{name} is not po_client.{name}"
 
 

@@ -21,7 +21,7 @@ def _apply_ffmpeg_opts(opts):
     if "ffmpeg_location" in opts:
         return opts
     try:
-        from chzzktube.infra.components import ffmpeg_exe
+        from chzzktube.infra.components_registry import ffmpeg_exe
         ffmpeg_path = ffmpeg_exe()
     except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
         from chzzktube.core import raw_log
@@ -120,7 +120,7 @@ def _apply_ejs_opts(opts):
        자동 수급(yt-dlp-ejs PyPI 패키지 미설치 환경에서 필수).
     """
     try:
-        from chzzktube.infra.node_provider import node_exe
+        from chzzktube.infra.node_provider_service import node_exe
         node = node_exe()
         if node:
             opts.setdefault("js_runtimes", {})

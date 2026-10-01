@@ -34,12 +34,12 @@ def _fresh(monkeypatch, tmp_path, first_run: bool):
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
 
     monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.components.ffmpeg_exe", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.node_provider.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
     monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
-    monkeypatch.setattr("chzzktube.infra.pot_provider.pot_readiness",
+    monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
                         lambda *a, **k: (False, "not built"))
     monkeypatch.setattr("chzzktube.infra.pot_server.pot_readiness",
                         lambda *a, **k: (False, "not built"))
