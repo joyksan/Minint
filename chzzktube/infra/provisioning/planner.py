@@ -12,9 +12,9 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from chzzktube.core import config, raw_log
+from chzzktube.core import config, raw_log_handler as raw_log
 from chzzktube.core.log_emitter import emit_component, visibility_of
-from chzzktube.core.raw_log import log_f12_net
+from chzzktube.core.raw_log_handler import log_f12_net
 from chzzktube.infra.provisioning.manifest import ProvisionManifest
 from chzzktube.infra.provisioning.resolver import (
     MIRROR_REGISTRY,
@@ -141,7 +141,7 @@ class Planner:
                     )
                     return result
             except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
-                from chzzktube.core import raw_log
+                from chzzktube.core import raw_log_handler as raw_log
                 raw_log.raw("DEPS", f"_fetch_latest mirror {mirror.name} error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
                 log_f12_net(f"mirror {mirror.name} query error for {spec.name}: {e}", is_error=True)
         return None, None, None, None, None
@@ -353,7 +353,7 @@ class Planner:
                 if len(parts) >= 2 and parts[1] == filename:
                     return parts[0]
         except Exception as e:  # noqa: BLE001 — SHASUMS 조회 실패는 None (무검증 채택 금지)
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None
 

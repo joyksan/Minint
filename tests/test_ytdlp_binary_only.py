@@ -1874,7 +1874,7 @@ class TestProgressDoesNotFloodF12:
         하는데, 거기까지 파고들지 않으면 필터가 죽어도 통과한다.
         그래서 `_dispatch`를 직접 구동해 **F12 구독자에 뭐가 도달하는지**를 본다.
         """
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         from chzzktube.core.log_event import LogEvent
 
         seen: list = []
@@ -1912,7 +1912,7 @@ class TestProgressDoesNotFloodF12:
         `is_progress=False`로 같은 라인을 흘리면 **F12에 도달해야 한다.**
         그렇지 않으면 위 테스트는 "아무것도 안 왔네"로 통과하는 **무효 테스트**다.
         """
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         from chzzktube.core.log_event import LogEvent
 
         line = self.PROGRESS_NOISE[0]

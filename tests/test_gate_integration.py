@@ -99,7 +99,7 @@ def test_emit_format_logs_uses_bus():
     ]
     a_list = [{"acodec": "opus"}, {"acodec": "opus"}, {"acodec": "aac"}]
     sent = []
-    with patch.object(chzzktube.core.raw_log, "raw") as raw:
+    with patch.object(chzzktube.core.raw_log_handler, "raw") as raw:
         main_module.MainWindow._emit_format_logs(m, v_list, a_list, "YT")
         for call in raw.call_args_list:
             sent.append(call.args[1])

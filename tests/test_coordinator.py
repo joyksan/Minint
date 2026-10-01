@@ -490,7 +490,7 @@ class TestPotStatusBusWiring:
     def test_pot_status_wired_to_raw_bus(self):
         import time
 
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(
@@ -514,7 +514,7 @@ class TestPotStatusBusWiring:
     def test_pot_failed_maps_to_fail_status(self):
         import time
 
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(

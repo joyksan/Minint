@@ -35,7 +35,7 @@ from chzzktube.control.controller import MediaController, _is_valid_url
 from chzzktube.control.gate_state_model import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core import config, log_emitter, log_handler as log_error, log_history_model as log_history, raw_log
+from chzzktube.core import config, log_emitter, log_handler as log_error, log_history_model as log_history, raw_log_handler as raw_log
 from chzzktube.core.dl_platform import (
     _dl_platform,
     _short_platform,
@@ -447,7 +447,7 @@ class MainWindow(QMainWindow):
         """
         try:
             from chzzktube.infra.pot_server import ensure_pot_server_terminated
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
 
             ensure_pot_server_terminated(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)

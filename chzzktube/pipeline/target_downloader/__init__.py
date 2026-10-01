@@ -23,7 +23,7 @@
 
 # 라이브 레코더 (기존 td._lr 호환용)
 import chzzktube.pipeline.live_recorder as _lr
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.infra.ytdlp_inprocess import download_error_class as _download_error_class
 
 # 치지직

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import chzzktube
 from chzzktube.core import log_history_model as log_history
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_event import LogEvent
 
 

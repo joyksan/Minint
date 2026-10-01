@@ -23,7 +23,7 @@ import os
 import re
 import time
 
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
 from chzzktube.core.log_emitter import (
     emit_dl,

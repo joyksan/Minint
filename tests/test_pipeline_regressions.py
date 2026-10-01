@@ -43,7 +43,7 @@ def _ctx(canceled=False):
 
 def test_finalizer_finalize_success_no_nameerror(monkeypatch):
     """성공 배치 마감 — 구 NameError 지점(scope 계산) 통과 후 finished_all 발화."""
-    monkeypatch.setattr(chzzktube.core.raw_log, "raw", lambda *a, **k: None)
+    monkeypatch.setattr(chzzktube.core.raw_log_handler, "raw", lambda *a, **k: None)
     ctx = _ctx()
     ok = finalize(ctx, 1, [], 1)
     assert ok is True
@@ -54,7 +54,7 @@ def test_finalizer_finalize_cancel_emits_abort(monkeypatch):
     """취소 마감 — ABORT scope 계산(구 NameError 지점) 통과 + 실패 카운트 발화."""
     events = []
     monkeypatch.setattr(
-        chzzktube.core.raw_log, "raw", lambda *a, **k: events.append(a[1] if len(a) > 1 else None))
+        chzzktube.core.raw_log_handler, "raw", lambda *a, **k: events.append(a[1] if len(a) > 1 else None))
     ctx = _ctx(canceled=True)
     ok = finalize(ctx, 1, [("https://x", "boom")], 0)
     assert ok is False
@@ -123,7 +123,7 @@ def test_needs_pot_contract():
 def test_pot_note_preserves_full_msg(monkeypatch):
     from chzzktube.core.log_event import LogEvent
     captured = []
-    monkeypatch.setattr(chzzktube.core.raw_log, "raw", lambda *a, **k: captured.append(a))
+    monkeypatch.setattr(chzzktube.core.raw_log_handler, "raw", lambda *a, **k: captured.append(a))
     worker = _POTWorker(mode="gate")
     long = "x" * 300
     worker._note(long)
@@ -144,7 +144,7 @@ class _Proc:
 
 
 def test_kill_live_process_handles_ctx_proc(monkeypatch):
-    monkeypatch.setattr(chzzktube.core.raw_log, "raw", lambda *a, **k: None)
+    monkeypatch.setattr(chzzktube.core.raw_log_handler, "raw", lambda *a, **k: None)
     worker = DownloadWorker(["https://youtu.be/abcDEFghijk"], {},
                             {"canceled": False, "skip": False}, "auto", "auto")
     p_worker, p_ctx = _Proc(), _Proc()

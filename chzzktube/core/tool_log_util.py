@@ -64,7 +64,7 @@ def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
     반환: (proc, stderr_thread) — 호출부는 stdout 처리 후 proc.wait() +
     stderr_thread.join()으로 마감할 것.
     """
-    from chzzktube.core import raw_log
+    from chzzktube.core import raw_log_handler as raw_log
     from chzzktube.core.log_event import LogEvent
     from chzzktube.infra.platform import spawn_kwargs
 

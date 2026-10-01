@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
 from chzzktube.core.log_emitter import emit_component
-from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 # [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
 # 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은
 # 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
@@ -121,7 +121,7 @@ def assign_to_job_object(proc):
         if proc is not None:
             proc._ct_job = bool(assigned)
     except Exception as e:  # noqa: BLE001 — 표식 부착 실패는 무시 (raw 버스 진단 유지)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"assign_to_job_object error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -144,7 +144,7 @@ def read_server_log_tail(n=10):
                 lines = f.readlines()
             return "".join(lines[-n:])
         except Exception as e:  # noqa: BLE001 — 로그 꼬리 읽기 실패는 빈 문자열 폴백
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw("POT", f"read_server_log_tail error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
     return ""
 
@@ -168,7 +168,7 @@ def latest_server_ver(timeout=3):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return (json.load(resp).get("tag_name") or "").strip() or None
     except Exception as e:  # noqa: BLE001 — GitHub API 실패는 None 폴백 (판정 유지)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"latest_server_ver error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None
 
@@ -242,7 +242,7 @@ def ensure_pot_server_terminated(log_func=None):
         if kill_process_on_port(log_func=log_func):
             killed = True
     except Exception as e:  # noqa: BLE001 — 좀비 정리는 best-effort, 실패해도 기동 계속
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"zombie reap failed: {type(e).__name__}: {e}",
                     is_error=True, to_tui=False)
 
@@ -254,7 +254,7 @@ def ensure_pot_server_terminated(log_func=None):
         if still == "ok":
             if log_func:
                 log_func(f"[pot-lifecycle] WARN 포트 점유가 계속됨 ({detail})")
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw(
                 "POT",
                 "좀비 종료 후에도 포트 응답 — 산출물 없이 실행 중인 프로세스",
@@ -308,7 +308,7 @@ def _kill(proc):
     try:
         proc.kill()
     except Exception as e:  # noqa: BLE001 — 강제 종료 자체가 best-effort
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"_kill error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -319,7 +319,7 @@ def kill_tree(proc):
         if getattr(proc, "_ct_job", None):
             proc._ct_job = None
     except Exception as e:  # noqa: BLE001 — 표식 해제 실패는 무시 (종료 경로)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"kill_tree error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -353,7 +353,7 @@ def kill_process_on_port(port=DEFAULT_PORT, log_func=None):
                                     log_func(f"[pot:zombie] killed windows pid={pid} on port {port}")
                                 killed = True
             except Exception as e:  # noqa: BLE001 — netstat/taskkill 실패는 로그 후 계속
-                from chzzktube.core import raw_log
+                from chzzktube.core import raw_log_handler as raw_log
                 raw_log.raw("POT", f"kill_process_on_port windows error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         else:
             # macOS/Linux: lsof로 PID 찾기 → kill
@@ -370,10 +370,10 @@ def kill_process_on_port(port=DEFAULT_PORT, log_func=None):
                             log_func(f"[pot:zombie] killed posix pid={pid} on port {port}")
                         killed = True
             except Exception as e:  # noqa: BLE001 — lsof/kill 실패는 로그 후 계속
-                from chzzktube.core import raw_log
+                from chzzktube.core import raw_log_handler as raw_log
                 raw_log.raw("POT", f"kill_process_on_port posix error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
     except Exception as e:  # noqa: BLE001 — 포트 정리 실패해도 killed 플래그 반환
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"kill_process_on_port error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
     return killed
 
@@ -467,11 +467,11 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
                 try:
                     log_func("[pot-readiness] not ready: node missing")
                 except Exception as e:  # noqa: BLE001 — log_func 실패는 raw 버스 진단으로 흡수
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
             return False, "node missing"
     except Exception as e:  # noqa: BLE001 — node 판별 실패는 "node missing" 폴백
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"node check error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return False, "node missing"
     try:
@@ -481,11 +481,11 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
                 try:
                     log_func("[pot-readiness] not ready: no build")
                 except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
             return False, "no build"
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"built_server_js error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return False, "no build"
     if check_stale:
@@ -504,19 +504,19 @@ def pot_readiness(log_func=None, check_stale=False, want_refresh=False):
                     try:
                         log_func(f"[pot-readiness] stale build (local {local} → remote {remote})")
                     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                        from chzzktube.core import raw_log
+                        from chzzktube.core import raw_log_handler as raw_log
                         raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
                 if want_refresh:
                     return True, f"stale {local}→{remote} (refresh pending)"
                 return False, f"stale {local}→{remote}"
         except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw("POT", f"stale check error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
     if log_func:
         try:
             log_func(f"[pot-readiness] standby (node ok, build {js})")
         except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
     return True, "standby"
 
@@ -563,7 +563,7 @@ def _spawn_node_server(log_full_func=None):
     try:
         log_file = open(log_file_path, "a", encoding="utf-8", errors="replace")  # noqa: SIM115
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"open server log error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         log_file = subprocess.DEVNULL
 
@@ -660,7 +660,7 @@ def _download_with_progress(url, dest_path, log_func=None, desc="downloading", t
                 try:
                     os.remove(temp_dest)
                 except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"temp file cleanup error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -702,7 +702,7 @@ def _pid_alive(pid):
                 finally:
                     _k32.CloseHandle(h)
             except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                from chzzktube.core import raw_log
+                from chzzktube.core import raw_log_handler as raw_log
                 raw_log.raw("POT", f"_pid_alive windows error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
                 return True  # 판별 자체 실패 → 보수적 유지
         else:
@@ -713,12 +713,12 @@ def _pid_alive(pid):
             except PermissionError:
                 return True  # 존재하나 권한 없음 → 살아있음
             except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                from chzzktube.core import raw_log
+                from chzzktube.core import raw_log_handler as raw_log
                 raw_log.raw("POT", f"_pid_alive posix error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
                 return True
             return True
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"_pid_alive error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return True
 
@@ -732,7 +732,7 @@ def _read_lock_info(path):
         epoch = float(parts[1]) if len(parts) > 1 else None
         return pid, epoch
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"_read_lock_info error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None, None
 
@@ -767,7 +767,7 @@ def acquire_prewarm_lock(timeout=0, log_func=None):
                 try:
                     log_func("[prewarm-lock] acquired")
                 except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
             return fd
         except FileExistsError:
@@ -782,7 +782,7 @@ def acquire_prewarm_lock(timeout=0, log_func=None):
                     try:
                         log_func(f"[prewarm-lock] stale reclaimed (pid={pid} dead, age={int(age)}s)")
                     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                        from chzzktube.core import raw_log
+                        from chzzktube.core import raw_log_handler as raw_log
                         raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
                 try:
                     os.remove(path)
@@ -794,7 +794,7 @@ def acquire_prewarm_lock(timeout=0, log_func=None):
                 try:
                     log_func(f"[prewarm-lock] waiting (holder pid={pid}, alive={alive})")
                 except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         except OSError:
             return None
@@ -803,7 +803,7 @@ def acquire_prewarm_lock(timeout=0, log_func=None):
                 try:
                     log_func("[prewarm-lock] busy — acquire timeout")
                 except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-                    from chzzktube.core import raw_log
+                    from chzzktube.core import raw_log_handler as raw_log
                     raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
             return None
         _time.sleep(0.2)
@@ -823,7 +823,7 @@ def release_prewarm_lock(fd, log_func=None):
         try:
             log_func("[prewarm-lock] released")
         except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-            from chzzktube.core import raw_log
+            from chzzktube.core import raw_log_handler as raw_log
             raw_log.raw("POT", f"log_func error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -971,7 +971,7 @@ def _prune_outdated_node_dirs(node_dir):
             if m and int(m.group(1)) < NODE_MIN_MAJOR:
                 shutil.rmtree(os.path.join(node_dir, name), ignore_errors=True)
     except Exception as e:  # noqa: BLE001 — raw 버스 진단 유지 (동작 불변)
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("POT", f"_prune_outdated_node_dirs error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
 
@@ -1020,7 +1020,7 @@ def _ensure_source_fetched(ver, log, log_full) -> bool:
     재수급으로 해결되므로 heal 대상(`SOURCE_MISSING`)이다 — 결과를
     **구조로** 알려야 판단할 수 있다.
     """
-    from chzzktube.core import raw_log
+    from chzzktube.core import raw_log_handler as raw_log
 
     server_src_dir = os.path.join(server_home(), "server")
     if os.path.isfile(os.path.join(server_src_dir, "package.json")):

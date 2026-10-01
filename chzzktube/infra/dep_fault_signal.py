@@ -33,7 +33,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from chzzktube.core.raw_log import log_f12_net
+from chzzktube.core.raw_log_handler import log_f12_net
 
 
 @dataclass(frozen=True)

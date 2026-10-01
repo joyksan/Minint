@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_state import StartupState
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_emitter import emit_error_standard
 
 # [v4.0.0 Phase 2] 기동 타이머 상수 — MainWindow에서 이관.
@@ -145,7 +145,7 @@ class StartupCoordinator(QObject):
 
     def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False):
         """READY/READY 경고 등 기동 라인을 LogEvent로 동봉해 버스로 발행."""
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         from chzzktube.core.log_event import LogEvent
         raw_log.raw(
             "startup",
@@ -291,7 +291,7 @@ class StartupCoordinator(QObject):
         # (앱 동작 전량 기록 원칙 — HANDOVER §9).
         self.pot_status_changed.emit(status)
         from chzzktube.core.log_emitter import emit_event
-        from chzzktube.core.raw_log import raw
+        from chzzktube.core.raw_log_handler import raw
         _POT_TOGGLE = {
             "prewarm":  ("RUN",  "server staging..."),
             "starting": ("RUN",  "server starting..."),
@@ -349,7 +349,7 @@ class StartupCoordinator(QObject):
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
                 if self._env_summary:
-                    from chzzktube.core.raw_log import log_f12_net
+                    from chzzktube.core.raw_log_handler import log_f12_net
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
                 self.ready_emitted.emit("SYS", False, "Environment ready")
                 self.ui_unlocked.emit()

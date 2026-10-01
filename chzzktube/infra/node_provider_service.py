@@ -20,7 +20,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 # [ADR-020] "실행 불가" errno 목록 SSOT 재사용 — 여기서 다시 정의하면 두 개의
 # 진실이 생긴다(ADR-006과 같은 원리). 순환 없음: `dep_fault_signal`은
 # `node_provider`를 import하지 않는다.

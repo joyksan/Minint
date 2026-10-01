@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from chzzktube.core.log_emitter import emit_component
-from chzzktube.core.raw_log import log_f12_cli, log_f12_net
+from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 from chzzktube.infra.paths_util import get_writable_base
 
 # ── 상수 ──────────────────────────────────────────────────────────────

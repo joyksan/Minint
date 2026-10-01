@@ -11,7 +11,7 @@ from PySide6.QtCore import QThread, Signal
 import chzzktube.pipeline.finalizer as _fin
 import chzzktube.pipeline.progress_emitter as _pe
 import chzzktube.pipeline.target_downloader as _td
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.dl_platform import _dl_platform
 from chzzktube.core.log_emitter import emit_error_warn
 from chzzktube.core.speed_window_util import SpeedWindow

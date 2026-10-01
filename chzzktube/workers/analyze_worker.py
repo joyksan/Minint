@@ -170,7 +170,7 @@ class AnalyzeWorker(QThread):
         return info
 
     def run(self):
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("analyze", f"--- [format analysis start] {self.target_url} ---")
         # 분석 시작 통보 — 뷰 워치독 수명 연장
         self.activity.emit()

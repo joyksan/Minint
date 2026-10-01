@@ -48,7 +48,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                         "speed": lambda s: 0.0})()
 
-        import chzzktube.core.raw_log as raw_log
+        import chzzktube.core.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -74,7 +74,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                         "speed": lambda s: 0.0})()
 
-        import chzzktube.core.raw_log as raw_log
+        import chzzktube.core.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -103,7 +103,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
             ctx = _Ctx()
             ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                             "speed": lambda s: 0.0})()
-            import chzzktube.core.raw_log as raw_log
+            import chzzktube.core.raw_log_handler as raw_log
 
             orig = raw_log.raw
             raw_log.raw = lambda *a, **k: captured.append(k)

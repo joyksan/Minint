@@ -9,7 +9,7 @@
 """
 import re
 
-from chzzktube.core import raw_log
+from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.dl_platform import _dl_platform
 from chzzktube.core.log_emitter import emit_event
 from chzzktube.pipeline.classifier_service import ClassifiedTarget

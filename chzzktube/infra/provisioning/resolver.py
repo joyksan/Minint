@@ -194,7 +194,7 @@ def get_platform_asset_filters() -> tuple[str, ...]:
         import platform as _platform
         machine = _platform.machine().lower()
     except Exception as e:  # noqa: BLE001 — arch 조회 실패는 raw 버스 로깅 후 빈 값 유지
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         raw_log.raw("DEPS", f"get_platform_asset_filters error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
 
     if platform == "darwin":

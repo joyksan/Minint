@@ -255,6 +255,7 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #6: payload_manifest.py → payload_manifest_model.py ✅ + 커밋 — 교훈 2: .spec 파일 grep 필수 | Cline |
 | 2026-10-01 | Rename #7: log_error.py → log_handler.py ✅ + 커밋 (alias 90+ 참조 방어, 13 files changed) | Cline |
 | 2026-10-01 | Rename #8: log_history.py → log_history_model.py ✅ + 커밋 (patch.object 접근 수정) | Cline |
+| 2026-10-01 | Rename #9: paths.py → paths_util.py ✅ + 커밋 (17 files, monkeypatch 문자열 포함) | Cline |
 | 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
@@ -313,8 +314,8 @@ $ uv run pytest tests/ -q
 | 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 4+ | ✅ 완료 (spec 파일 import 교훈 2) |
 | 7 | `core/log_error.py` | `core/log_handler.py` | 90+ | ✅ 완료 (as log_error alias로 소비자 코드 불변) |
 | 8 | `core/log_history.py` | `core/log_history_model.py` | 10 | ✅ 완료 (alias + patch.object 접근 수정) |
-| 9 | `infra/paths.py` | `infra/paths_util.py` | 12 | ⏳ 다음 예정 |
-| 10 | `core/raw_log.py` | `core/raw_log_handler.py` | 98 | ⏳ 예정 (high-risk) |
+| 9 | `infra/paths.py` | `infra/paths_util.py` | 12+ | ✅ 완료 (__init__ alias + monkeypatch 문자열) |
+| 10 | `core/raw_log.py` | `core/raw_log_handler.py` | 98 | ⏳ 다음 (high-risk, alias 방어 필요) |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행

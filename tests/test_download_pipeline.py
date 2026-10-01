@@ -315,7 +315,7 @@ class TestPotProviderFacade:
 
         구 병렬-분리 계약(full_only 존재)은 v3.3.0에서 폐기 — 채널은 to_tui 1비트.
         """
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         concise_got, full_got = [], []
         raw_log.subscribe_concise(lambda m, is_status=False, is_error=False: concise_got.append(m))
         raw_log.subscribe_full(lambda m, t=None: full_got.append(m))

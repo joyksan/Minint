@@ -406,7 +406,7 @@ def remux_live_to_container(ts_path, container_setting="mp4"):
     except Exception as e:  # noqa: BLE001 — remux 실패는 raw 버스 로깅
         # [증거 남김] windowed 빌드에선 print가 소멸하므로 히스토리에 기록 —
         # 임시 ts는 실패 시 보존되므로 사용자가 재시도할 수 있다.
-        from chzzktube.core import raw_log
+        from chzzktube.core import raw_log_handler as raw_log
         from chzzktube.core.log_event import LogEvent
         raw_log.raw(
             "media",
