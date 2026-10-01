@@ -298,29 +298,30 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
     - [x] Tests: `19 failed / 937 passed / 8 skipped` — Windows 기준선 유지
     - [x] FAILED 집합 비교: 신규 실패 0건
 
-- [ ] Task 2-2: `core/playlist_model.py` → `core/playlist.py`
+- [x] Task 2-2: `core/playlist_model.py` → `core/playlist.py`
   - **Files**: playlist.py + 참조 3곳 (flatten · analyze_worker · sync_mirrors)
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `playlist_model` 0건
-    - [ ] `compileall` exit 0
+    - [x] 잔여 grep `playlist_model` 0건
+    - [x] `compileall` exit 0
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건 (FAILED 집합 비교)
+    - [x] Tests: 신규 실패 0건 (FAILED 집합 비교)
 
-- [ ] Task 2-3: `core/client_opts_model.py` → `core/client_opts.py`
+- [x] Task 2-3: `core/client_opts_model.py` → `core/client_opts.py`
   - **Files**: client_opts.py + 참조 7곳
   - **Description**: import 20건 — Stage A 중 최대 참조. monkeypatch 문자열 포함 확인.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `client_opts_model` 0건
-    - [ ] monkeypatch 문자열 `"...client_opts_model..."` 0건
+    - [x] 잔여 grep `client_opts_model` 0건
+    - [x] 자기 별칭 `client_opts_model as client_opts` 제거
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건
 
-- [ ] Task 2-4: `core/log_history_model.py` → `core/log_history.py`
+- [x] Task 2-4: `core/log_history_model.py` → `core/log_history.py`
   - **Files**: log_history.py + 참조 5곳 (raw_log_handler · main_window · sync_mirrors · test_log_regressions · test_raw_log_pipeline)
+  - **Description**: 자기 별칭 `as log_history` 11곳 제거 (교훈 9 spirit).
   - **Acceptance criteria:**
-    - [ ] 잔여 grep 0건 · `patch.object` 경로 문자열 확인
+    - [x] 잔여 grep 0건 · `patch.object` 경로 문자열 확인
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건
 
 - [ ] Task 2-5: `pipeline/dl_context_model.py` → `pipeline/dl_context.py`
   - **Files**: dl_context.py + 참조 8곳 (downloader_worker · sync_mirrors · conftest · test 5종)
@@ -926,6 +927,9 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Step 1 완료** — `main.spec` 삭제 (`cea9d4f`) | Cline |
 | 2026-10-02 | **Stage A #1 완료** — `media_model` → `media` (`4ae254b`). 신규 실패 0건 | Cline |
 | 2026-10-02 | **원자적 Slice 체크박스 부활** — 원본 `Implementation Plan+.md` 양식(`Phase → Slice → Task → Files/Description/Acceptance/Verification` + `Checkpoint`) 적용. 잔여 18건(Task 2-2~7-1)을 원자 단위로 분할 | Cline |
+| 2026-10-02 | **Stage A #2** `playlist_model` → `playlist` (`9d0f231`) 신규 실패 0건 | Cline |
+| 2026-10-02 | **Stage A #3** `client_opts_model` → `client_opts` (`3d8719e`) 참조 12곳, 자기 별칭 제거 | Cline |
+| 2026-10-02 | **Stage A #4** `log_history_model` → `log_history` (`5d9e66d`) 자기 별칭 11곳 제거 | Cline |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
