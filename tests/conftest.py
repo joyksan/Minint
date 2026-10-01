@@ -110,7 +110,7 @@ def live(monkeypatch, tmp_path):
 
     import chzzktube.core.chzzk_client as api
     import chzzktube.pipeline.target_downloader as td
-    from chzzktube.pipeline.dl_context import DownloadContext
+    from chzzktube.pipeline.dl_context_model import DownloadContext
 
     formats = [
         {"id": "1080", "height": 1080, "url": "https://media.example/1080.m3u8"},

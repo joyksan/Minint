@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 import chzzktube
 from chzzktube.core.log_emitter import emit_dl, emit_err, format_log_line_for_event
-from chzzktube.pipeline.dl_context import DownloadContext
+from chzzktube.pipeline.dl_context_model import DownloadContext
 
 
 def _rendered(event):

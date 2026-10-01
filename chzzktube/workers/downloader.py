@@ -94,7 +94,7 @@ class DownloadWorker(QThread):
 
     def extract(self):
         """파이프라인 모듈에 넘길 DownloadContext를 생성한다 (D: 명시적 계약)."""
-        from chzzktube.pipeline.dl_context import DownloadContext
+        from chzzktube.pipeline.dl_context_model import DownloadContext
 
         return DownloadContext(
             cfg=self.cfg,

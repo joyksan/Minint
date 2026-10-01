@@ -257,6 +257,7 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #8: log_history.py → log_history_model.py ✅ + 커밋 (patch.object 접근 수정) | Cline |
 | 2026-10-01 | Rename #9: paths.py → paths_util.py ✅ + 커밋 (17 files, monkeypatch 문자열 포함) | Cline |
 | 2026-10-01 | Rename #10: raw_log.py → raw_log_handler.py ✅ + 커밋 (high-risk 98 refs, 60 files changed) | Cline |
+| 2026-10-01 | Rename #11-13: playlist_model, live_recorder_handler, finalizer_handler ✅ + 커밋 — 교훈 3: __import__() 문자열 | Cline |
 | 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
@@ -317,6 +318,10 @@ $ uv run pytest tests/ -q
 | 8 | `core/log_history.py` | `core/log_history_model.py` | 10 | ✅ 완료 (alias + patch.object 접근 수정) |
 | 9 | `infra/paths.py` | `infra/paths_util.py` | 12+ | ✅ 완료 (__init__ alias + monkeypatch 문자열) |
 | 10 | `core/raw_log.py` | `core/raw_log_handler.py` | 98 | ✅ 완료 (50 files, 패턴 분류 sed, monkeypatch 수정) |
+| 11 | `core/playlist.py` | `core/playlist_model.py` | 2 | ✅ 완료 (단순 from import) |
+| 12 | `pipeline/live_recorder.py` | `pipeline/live_recorder_handler.py` | 3 | ✅ 완료 (동적 __import__ 문자열 교훈 3) |
+| 13 | `pipeline/finalizer.py` | `pipeline/finalizer_handler.py` | 6 | ✅ 완료 (테스트 파일 경로 문자열 수정) |
+| 14 | `pipeline/dl_context.py` | `pipeline/dl_context_model.py` | 7 | ⏳ 다음 예정 |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행

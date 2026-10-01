@@ -50,7 +50,7 @@ MIRROR_MODULES = [
     "chzzktube.workers.update_worker",
     # chzzktube.pipeline
     "chzzktube.pipeline.classifier",
-    "chzzktube.pipeline.dl_context",
+    "chzzktube.pipeline.dl_context_model",
     "chzzktube.pipeline.finalizer_handler",
     "chzzktube.pipeline.live_recorder_handler",
     "chzzktube.pipeline.progress_emitter",
