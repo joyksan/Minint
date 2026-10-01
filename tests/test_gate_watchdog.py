@@ -1,79 +1,51 @@
-"""POT 게이트의 만료 기준은 View의 LivenessWatchdog 하나다."""
-from types import SimpleNamespace
-from unittest.mock import Mock
+"""[v4.0.0 Phase 2 / Task 2.3] 게이트 워치독 회로 제거 계약.
 
-from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
-from chzzktube.ui.main_window import MainWindow
+[v3.13.3] B1은 "`_POTWorker._tick` 호출부 0건"이었다. 그런데 실측에서
+더 근본적인 사실이 확정됐다 — `_POTWorker.run()`은 `finally`에서
+`finished_signal`을 **무조건 1회** 발행한다. 즉 `pot_finished`가 반드시 온다.
 
+그러면 `GATE_TIMEOUT_SEC`(900초) 워치독이 잡으려던 "신호가 안 오는 경우"가
+존재하지 않는다. 남은 효과는 오탐뿐이다(느린 빌드 → "gate timeout — pot
+abandoned"로 정상 작업을 취소).
 
-def gate_view():
-    now = [0.0]
-    view = SimpleNamespace(
-        _startup_completed=True,
-        _gate_watchdog_active=False,
-        _gate_watchdog=LivenessWatchdog(GATE_TIMEOUT_SEC, clock=lambda: now[0]),
-        _analysis_watchdog_active=False,
-        _analysis_watchdog=Mock(check_timeout=Mock(return_value=False)),
-        _pot_manager=Mock(),
-        _pending_download=(['url'], 'auto', 'auto'),
-        append_concise_log=Mock(),
-        update_ui_state=Mock(),
-        defer_fallback_timer=Mock(),
-    )
-    view._pot_manager.is_busy.return_value = True
-    for name in ('_start_gate_watchdog', '_stop_gate_watchdog', '_on_gate_timeout',
-                 '_poll_watchdogs', '_on_pot_work_tick', '_ensure_gate_state',
-                 '_arm_analysis_watchdog', '_disarm_analysis_watchdog',
-                 '_on_analysis_timeout', '_maybe_retry_analysis', '_run_pending_retry'):
-        method = getattr(MainWindow, name, None)
-        if method is not None:
-            setattr(view, name, method.__get__(view))
-    # Initialize GateState first, then set retry state directly on GateState
-    # to avoid property shadowing issues with SimpleNamespace test double.
-    view._ensure_gate_state()
-    view._gate_state.pot_retry_pending = True
-    view._gate_state.pot_retry_url = 'url'
-    view._pot_manager.is_busy.return_value = True
-    return view, now
+그래서 (a) 발신점 복구가 아니라 (b) 회로 제거를 골랐다. 판정의 진실은
+이벤트이고, 타이머는 그 사본이었다 — 계층 원칙에도 이쪽이 맞다.
+"""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = ROOT / "chzzktube" / "ui" / "main_window.py"
 
 
-def test_gate_progress_extends_single_deadline():
-    view, now = gate_view()
-    view._start_gate_watchdog()
-    now[0] = GATE_TIMEOUT_SEC - 1
-    view._on_pot_work_tick()
-    now[0] = GATE_TIMEOUT_SEC + 1
-    view._poll_watchdogs()
-    view._pot_manager.cancel.assert_not_called()
-    now[0] += GATE_TIMEOUT_SEC
-    view._poll_watchdogs()
-    view._pot_manager.cancel.assert_called_once()
-    assert not view._gate_watchdog_active
-    assert view._pending_download is None
-    # Access retry state through gate_state since it's stored there
-    assert not view._gate_state.pot_retry_pending
-    assert view._gate_state.pot_retry_url is None
+def _code_without_comments(path: Path) -> str:
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        lines.append(line.split("#", 1)[0])
+    return "\n".join(lines)
 
 
-def test_late_progress_does_not_restart_stopped_gate():
-    view, now = gate_view()
-    view._start_gate_watchdog()
-    view._stop_gate_watchdog()
-    now[0] = 1000
-    view._on_pot_work_tick()
-    view._poll_watchdogs()
-    assert not view._gate_watchdog_active
-    view._pot_manager.cancel.assert_not_called()
-    assert view._gate_watchdog.elapsed() == 1000
+def test_gate_watchdog_methods_are_removed():
+    """게이트 워치독 진입점 3종이 코드에 남아 있지 않다."""
+    code = _code_without_comments(MAIN)
+    for name in ("_start_gate_watchdog", "_stop_gate_watchdog", "_on_gate_timeout"):
+        assert f"def {name}" not in code, (
+            f"{name}이 남아 있다 — B1/Q1 결정(b)에 따라 게이트 워치독은 제거 대상이다"
+        )
 
 
-def test_gate_clears_pending_retry_before_cancel_callback():
-    view, now = gate_view()
-    view._start_gate_watchdog()
-    observed = []
-    view._pot_manager.cancel.side_effect = lambda: observed.append(
-        (view._gate_watchdog_active, view._gate_state.pot_retry_pending, view._pending_download)
-    )
-    now[0] = GATE_TIMEOUT_SEC + 1
-    view._poll_watchdogs()
-    assert observed == [(False, False, None)]
+def test_gate_item_removed_from_polling():
+    """_poll_watchdogs가 더 이상 게이트 만료를 판정하지 않는다."""
+    code = _code_without_comments(MAIN)
+    start = code.index("def _poll_watchdogs")
+    end = code.index("def ", start + 10)
+    body = code[start:end]
+    assert "gate_watchdog" not in body, "게이트 항목이 폴링에 남아 있다"
+    assert "analysis_watchdog" in body, "분석 워치독은 유지되어야 한다"
+
+
+def test_pot_finished_is_the_completion_truth():
+    """POT 완료 판정은 pot_finished 이벤트 경로에만 있다."""
+    code = _code_without_comments(MAIN)
+    assert "pot_finished.connect" in code, "pot_finished 구독이 사라졌다"
+    assert "gate timeout" not in code, "게이트 타임아웃 발화 문구가 남아 있다"
+

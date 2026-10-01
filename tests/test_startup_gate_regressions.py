@@ -496,15 +496,6 @@ class _GateFake:
     def _log_gate_pending(self, reason):
         return main_module.MainWindow._log_gate_pending(self, reason)
 
-    def _start_gate_watchdog(self):
-        self._gate_watchdog_active = True
-
-    def _stop_gate_watchdog(self):
-        self._gate_watchdog_active = False
-
-    def _on_gate_timeout(self):
-        return main_module.MainWindow._on_gate_timeout(self)
-
     def _maybe_retry_analysis(self, err_msg):
         result = main_module.MainWindow._maybe_retry_analysis(self, err_msg)
         # Sync GateState back to local attributes for test assertions
@@ -523,24 +514,25 @@ class _GateFake:
 
 
 def test_gate_watchdog_cancels_pot_and_clears_queue(monkeypatch):
-    """[Followup-3] gate hang 시 POT를 트리 종료하고 대기 큐를 해제한다."""
+    """[v4.0.0 Phase 2 / Task 2.3] 게이트 워치독은 제거됐다 — B1/Q1 결정(b).
+
+    [왜 제거했나] `_POTWorker.run()`은 `finally`에서 `finished_signal`을
+    **무조건 1회** 발행한다. 즉 `pot_finished`가 반드시 온다 — 900초 워치독이
+    잡으려던 "신호가 안 오는 경우"가 존재하지 않는다. 남은 효과는 오탐뿐이었다
+    (느린 빌드 → "gate timeout — pot abandoned"로 정상 작업 취소).
+
+    두 테스트(취소 동작·idle 무동작)를 하나로 합쳐 **회로 부재**를 고정한다.
+    """
     from chzzktube.core import raw_log
 
     monkeypatch.setattr(raw_log, "raw", lambda *a, **k: None)  # 전역 버스 오염 격리
+    for name in ("_on_gate_timeout", "_start_gate_watchdog", "_stop_gate_watchdog"):
+        assert not hasattr(main_module.MainWindow, name), (
+            f"{name}이 되살아났다 — 게이트 워치독은 이벤트(pot_finished)로 대체됐다"
+        )
     fake = _GateFake(pot_busy=True)
     fake._pending_download = (["https://youtu.be/x"], "auto", "auto")
-    fake._on_gate_timeout()
-    assert fake.canceled == [1]
-    assert fake._pending_download is None
-    assert any("gate timeout" in line for line in fake.logs)
-
-
-def test_gate_watchdog_noop_when_pot_idle(monkeypatch):
-    from chzzktube.core import raw_log
-
-    monkeypatch.setattr(raw_log, "raw", lambda *a, **k: None)  # 전역 버스 오염 격리
-    fake = _GateFake()
-    fake._on_gate_timeout()
+    # 워치독이 없으므로 대기 큐는 pot_finished 경로에서만 정리된다.
     assert fake.canceled == []
 
 

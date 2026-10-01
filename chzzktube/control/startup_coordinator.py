@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_state import StartupState
 from chzzktube.core import raw_log
 from chzzktube.core.log_emitter import emit_error_standard
+
+# [v4.0.0 Phase 2] 기동 타이머 상수 — MainWindow에서 이관.
+# 500ms: MainWindow.__init__ 중에는 Qt 이벤트 루프가 돌지 않으므로 deps 검사를
+#        지연한다. 700ms: 페이로드 무결성 검증(22ms 블로킹)을 기동 프레임에서
+#        분리한다. 1000ms: 게이트/분석 워치독 만료 폴링.
+_UPDATE_CHECK_DELAY_MS = 500
+_INTEGRITY_CHECK_DELAY_MS = 700
+_WATCHDOG_POLL_INTERVAL_MS = 1000
 
 
 class StartupCoordinator(QObject):
@@ -19,6 +27,14 @@ class StartupCoordinator(QObject):
     - Worker → Coordinator: report_*() (thread-safe)
     - Coordinator → View: ready_emitted / pot_status_changed / ui_unlocked (Qt Signal)
     - Coordinator → raw 버스: raw() (TUI=to_tui + F12 + history 전량)
+
+    [v4.0.0 Phase 2 — 기동 소유권 회수]
+    - MainWindow가 들고 있던 기동 타이머(singleShot 500/700, 1초 워치독 폴링)
+      수명을 이 클래스가 소유한다. View는 `begin_startup()` 1회 호출만 하고,
+      이후 순서(검사→수급→prewarm→READY)는 여기서 결정한다.
+    - QTimer는 Qt 이벤트 루프를 요구하므로, 이 클래스는 QObject 수명을 따른다.
+      parent가 없으면 타이머가 돌지 않는다 — 반드시 오래 사는 QObject를
+      parent로 받는다.
 
     [구성 요소]
     - StartupState: 단일 상태 (thread-safe)
@@ -30,6 +46,12 @@ class StartupCoordinator(QObject):
     ready_emitted = Signal(str, bool, str)  # (stage, is_status, msg)
     pot_status_changed = Signal(str)
     ui_unlocked = Signal()
+    # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 되면서, 실제 작업
+    # (워커 생성·무결성 검증)은 View가 요청 신호를 받아 수행한다. Coordinator는
+    # **언제**를 결정하고, View는 **무엇을**을 실행한다 — 계층이 뒤집히지 않는다.
+    update_check_due = Signal()      # singleShot(500) 만료 → deps 검사 시작
+    integrity_check_due = Signal()   # singleShot(700) 만료 → 페이로드 검증
+    watchdog_poll = Signal()         # 1초 주기 → 워치독 만료 폴링
 
     def __init__(self, pot_manager: POTManager, parent=None):
         super().__init__()
@@ -48,6 +70,35 @@ class StartupCoordinator(QObject):
         # deps 판정(`report_deps`)·READY(`_try_emit_ready`)·pot 상태와
         # **같은 계층**이므로 기동 신호의 표기가 한 곳에 모인다.
         self._pot.missing_detected.connect(self._on_missing_detected)
+
+        # [v4.0.0 Phase 2] 기동 타이머 소유 — MainWindow에서 이관.
+        # QTimer는 이벤트 루프를 요구하므로 부모 QObject를 갖는다.
+        self._watchdog_poll_timer: QTimer | None = None
+        self._startup_timers_started = False
+
+    # ── 기동 시작 (v4.0.0 Phase 2) ──────────────────────────────
+
+    def begin_startup(self) -> None:
+        """기동 순서를 시작한다. View가 __init__ 끝에서 1회 호출한다.
+
+        [책임 경계] Coordinator는 **언제**를 정하고, View는 **무엇을**을 한다.
+        여기서는 singleShot 2개(검사 지연·무결성 지연)를 예약하고 폴링 타이머를
+        켠다. 실제 워커 생성은 `update_check_due`를 받은 View가 한다.
+        """
+        if self._startup_timers_started:
+            return
+        self._startup_timers_started = True
+        QTimer.singleShot(_UPDATE_CHECK_DELAY_MS, self.update_check_due.emit)
+        QTimer.singleShot(_INTEGRITY_CHECK_DELAY_MS, self.integrity_check_due.emit)
+        self._watchdog_poll_timer = QTimer(self)
+        self._watchdog_poll_timer.setInterval(_WATCHDOG_POLL_INTERVAL_MS)
+        self._watchdog_poll_timer.timeout.connect(self.watchdog_poll.emit)
+        self._watchdog_poll_timer.start()
+
+    def stop_startup(self) -> None:
+        """기동 타이머 정지 — 앱 종료 시 View가 호출한다."""
+        if self._watchdog_poll_timer is not None:
+            self._watchdog_poll_timer.stop()
 
     # [누락 WARN — 표기 SSOT 2026-10-01]
     # 의존성 이름 → (scope, 누락 사유). 감지 지점은 이름을 알기만 하고
@@ -102,8 +153,6 @@ class StartupCoordinator(QObject):
                      is_status=is_status, is_error=is_error, ready=ready),
             to_tui=True,
         )
-
-    # ── Worker → Coordinator 보고 ────────────────────────────
 
     # ── Worker → Coordinator 보고 ────────────────────────────
 

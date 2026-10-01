@@ -200,6 +200,10 @@ class MainWindow(QMainWindow):
         # 던지면 MainWindow를 거치지 않고 Coordinator에 닿는다. 기존 Qt Signal
         # 직결은 Phase 1 기간 병렬 유지 — View 쪽 버스 이관(Task 1.2/1.3) 후 제거.
         self._startup_coord.subscribe_bus()
+        # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
+        # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
+        self._startup_coord.update_check_due.connect(self._start_update_check)
+        self._startup_coord.integrity_check_due.connect(self._verify_payload_integrity)
 
         self.settings_dlg = None
         self.verbose_win = None
@@ -225,10 +229,11 @@ class MainWindow(QMainWindow):
         # 뷰(_on_analysis_timeout)가 단독 수행한다(만료의 영속 재판정 금지).
         self.ctrl.analyze_activity.connect(self._analysis_watchdog.heartbeat)
 
-        # 워치독 폴링용 타이머 (1초 주기)
-        self._watchdog_poll_timer = QTimer(self)
-        self._watchdog_poll_timer.setInterval(1000)
-        self._watchdog_poll_timer.timeout.connect(self._poll_watchdogs)
+        # 워치독 폴링 타이머 (1초 주기)
+        # [v4.0.0 Phase 2] 폴링 타이머 소유권은 StartupCoordinator로 이관됐다.
+        # MainWindow는 판정(_poll_watchdogs)만 수행하고, 주기는 Coordinator가 쥔다.
+        # Coordinator의 폴링은 여기 신호로 연결된다.
+        self._startup_coord.watchdog_poll.connect(self._poll_watchdogs)
 
         # [작업 구분] 큐 경계는 판정식 대신 'URL 입력 횟수'로 센다(run_analysis).
         # 여기서는 그 상태 변수를 두지 않는다 — 단일 진입점 원칙.
@@ -242,19 +247,9 @@ class MainWindow(QMainWindow):
             to_tui=True,
         )
 
-        # 구성요소(yt-dlp/ffmpeg/node) 자동 업데이트 확인 — 기동 직후 비동기 1회
-        QTimer.singleShot(500, self._start_update_check)
-
-        # [v3.13.0 P3-2] 배포판 자가 증명 검증 — 기동 직후 1회.
-        # [왜 500ms 타이머인가] MainWindow.__init__ 중에는 Qt 이벤트 루프가
-        # 안 돈다. 동기 호출하면 무결성 검사(22ms)가 **기동 프레임**을
-        # 블로킹한다. UI가 뜬 뒤에 검사하고, 손상이면 그때 안내창을 띄운다.
-        #
-        # [왜 앱을 죽이지 않는가] 복구가 없다 — 손상 상태로 앱을 닫으면
-        # 사용자는 아무것도 못 한다(설정·로그·수동 정리조차). 경고 1줄 +
-        # 안내창 1회로 알리고 앱은 계속 돌린다. 이 결정은
-        # integrity_notice의 docstring에 남겨 둔다.
-        QTimer.singleShot(700, self._verify_payload_integrity)
+        # [v4.0.0 Phase 2] 기동 타이머 예약·기동은 Coordinator가 소유한다.
+        # View는 "무엇을"만 준비하고, "언제"는 위에서 연결한 신호가 알려준다.
+        # — 500ms deps 검사 / 700ms 무결성 검증 / 1초 워치독 폴링.
 
         # POT prewarm은 check_deps 결과의 pot 상태를 보고 조건부 시작
         # pot="OK"(최신 빌드 존재)일 때만 즉시 prewarm 시작
@@ -276,7 +271,10 @@ class MainWindow(QMainWindow):
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
-        self._watchdog_poll_timer.start()
+
+        # [v4.0.0 Phase 2] 기동 타이머를 Coordinator 소유로 시작한다.
+        # 500ms deps 검사 / 700ms 무결성 / 1초 워치독 폴링이 여기서 예약된다.
+        self._startup_coord.begin_startup()
 
     # ── GateState 호환 property ──────────────────────────────────────────
     # 판정 로직 실체는 gate_state 모듈 함수. 여기는 데이터 위임 층만 담당.
@@ -388,40 +386,30 @@ class MainWindow(QMainWindow):
             self._analysis_watchdog_fallback = val
 
     # ── 게이트·분석 워치독·재시도 메서드 (Thin Wrapper 금지: 실체는 gate_state) ──
-    def _start_gate_watchdog(self):
-        """[Followup-3] POT gate 대기 2차 워치독 기동."""
-        gate_state.start_gate(self._ensure_gate_state())
-
-    def _stop_gate_watchdog(self):
-        gate_state.stop_gate(self._ensure_gate_state())
-
-    def _on_pot_work_tick(self):
-        """실제 POT 진행만 활성 게이트를 연장한다. 완료 후에는 재무장하지 않는다."""
-        gate_state.on_pot_work_tick(self._ensure_gate_state())
-
-    def _on_gate_timeout(self):
-        """[Followup-3] gate hang — POT 작업을 트리 종료하고 대기 큐를 해제한다."""
-        gs = self._ensure_gate_state()
-        if not gs.gate_active:
-            return
-        self._stop_gate_watchdog()
-        if not self._pot_manager.is_busy():
-            return
-        # cancel()에서 pot_finished가 즉시 발행되어도 보류 요청은 재실행되지 않는다.
-        self._pending_download = None
-        gate_state.clear_retry(gs)
-        self._pot_manager.cancel()
-        self.append_concise_log(
-            log_emitter.emit_event("SYS", "WARN", "POT", "gate timeout — pot abandoned"),
-            is_status=False,
-            is_error=False,
-        )
-        self.update_ui_state()
+    # [v4.0.0 Phase 2 / Task 2.3] 게이트 워치독 회로 제거 — B1/Q1 종결.
+    #
+    # [왜 제거했나] `_POTWorker.run()`은 `finally`에서 `finished_signal`을
+    # **무조건 1회** 발행한다. 도달 가능한 실행 경로에서 `pot_finished`가
+    # 반드시 나오므로, "신호가 안 올 때"를 잡는 `GATE_TIMEOUT_SEC`(900초)
+    # 워치독은 오탐만 만들었다(느린 빌드 → "gate timeout — pot abandoned").
+    # 판정의 진실은 이벤트(`pot_finished`)이고 타이머는 그 사본이었다.
+    #
+    # [남긴 것] `_arm/_disarm_analysis_watchdog`과 `_on_analysis_timeout`은
+    # 무관하므로 유지. `_on_pot_work_tick`도 두 번째 정의(하단부)에서 유지된다.
 
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
         gs = self._ensure_gate_state()
         gate_state.arm_analysis(gs)
+
+    def _on_pot_work_tick(self):
+        """POT 빌드 진행 피드백 — 게이트 판정이 아니다.
+
+        [v4.0.0 Phase 2] 게이트 워치독이 제거되었으므로 watchdog 연장은 하지
+        않는다. 이 훅은 진행 상황 훅 자리로만 남는다 — 등록 자체는 유지해야
+        `POTManager.pot_work_tick` 구독이 끊기지 않는다.
+        """
+        return None
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
@@ -429,27 +417,18 @@ class MainWindow(QMainWindow):
         gate_state.disarm_analysis(gs)
 
     def _poll_watchdogs(self):
-        """1초마다 워치독 타임아웃을 폴링해 발화 조건 충족 시 처리.
+        """1초마다 분석 워치독 타임아웃을 폴링해 발화 조건 충족 시 처리.
 
-        기동 폴백은 여기서 판정하지 않는다 — 만료의 단일 기준은 _fallback_timer며,
-        이중 판정은 Followup-4 유예(재무장 직후 폴링이 유예를 끊는 결함)를 낳았다.
+        [v4.0.0 Phase 2] 게이트 항목 제거 — B1/Q1 종결. POT 완료는
+        `pot_finished` 이벤트가 단독으로 알린다.
+        [호출] 주기 소유는 StartupCoordinator다 — `watchdog_poll` 신호가 부른다.
         """
         gs = self._ensure_gate_state()
-        # 1) 게이트 워치독
-        if gs.gate_active and gs.gate_watchdog.check_timeout():
-            self._on_gate_timeout()
-            return
-
-        # 2) 분석 워치독 — 워커의 activity 신호가 수명을 연장하고,
-        #    만료 시 여기서 복구(워커 유기 + FAIL 마감)를 단독 수행한다.
+        # 분석 워치독 — 워커의 activity 신호가 수명을 연장하고,
+        # 만료 시 여기서 복구(워커 유기 + FAIL 마감)를 단독 수행한다.
         if gs.analysis_active and gs.analysis_watchdog.check_timeout():
             self._on_analysis_timeout()
             return
-
-    def _on_analysis_timeout(self):
-            """[결함 수리] stop_analysis_anim 호출 대비 URL 플랫폼 축약 기호 추출."""
-            url = self.action_bar.url_input.text().strip()
-            return _short_platform(_dl_platform(url))
 
     def _terminate_pot_server(self):
         """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
@@ -969,7 +948,6 @@ class MainWindow(QMainWindow):
                 is_error=False,
             )
             self._pot_manager.ensure_ready("gate")
-            self._start_gate_watchdog()
 
     def _preflight_deps_check(self) -> bool:
         """런타임 deps 무결성 사전 체크 — 실패 시 사용자 알림 후 False 반환."""
@@ -1419,7 +1397,7 @@ class MainWindow(QMainWindow):
             )
 
     def _on_pot_finished(self, ok: bool, msg: str):
-        self._stop_gate_watchdog()
+        # [v4.0.0 Phase 2] gate 워치독 해제 제거 — 회로 자체가 사라졌다.
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
         if ok and self._ensure_gate_state().pot_retry_pending:
             self._run_pending_retry()
@@ -1481,35 +1459,17 @@ class MainWindow(QMainWindow):
             return "PICKING"
         return "IDLE"
 
-    def _start_gate_watchdog(self):
-        """[Followup-3] POT gate 대기 2차 워치독 기동."""
-        gate_state.start_gate(self._ensure_gate_state())
-
-    def _stop_gate_watchdog(self):
-        gate_state.stop_gate(self._ensure_gate_state())
-
-    def _on_pot_work_tick(self):
-        """실제 POT 진행만 활성 게이트를 연장한다. 완료 후에는 재무장하지 않는다."""
-        gate_state.on_pot_work_tick(self._ensure_gate_state())
-
-    def _on_gate_timeout(self):
-        """[Followup-3] gate hang — POT 작업을 트리 종료하고 대기 큐를 해제한다."""
-        gs = self._ensure_gate_state()
-        if not gs.gate_active:
-            return
-        self._stop_gate_watchdog()
-        if not self._pot_manager.is_busy():
-            return
-        # cancel()에서 pot_finished가 즉시 발행되어도 보류 요청은 재실행되지 않는다.
-        self._pending_download = None
-        gate_state.clear_retry(gs)
-        self._pot_manager.cancel()
-        self.append_concise_log(
-            log_emitter.emit_event("SYS", "WARN", "POT", "gate timeout — pot abandoned"),
-            is_status=False,
-            is_error=False,
-        )
-        self.update_ui_state()
+    # ── 게이트·분석 워치독·재시도 메서드 ─────────────────────────
+    # [v4.0.0 Phase 2 / Task 2.3] gate 워치독 회로 제거 — B1/Q1 종결.
+    #
+    # [왜 제거했나] `_POTWorker.run()`은 `finally`에서 `finished_signal`을
+    # **무조건 1회** 발행한다. 도달 가능한 실행 경로에서 `pot_finished`가
+    # 반드시 나오므로, "신호가 안 올 때"를 잡는 `GATE_TIMEOUT_SEC`(900초)
+    # 워치독은 오탐만 만들었다(느린 빌드 → "gate timeout — pot abandoned").
+    # 판정의 진실은 이벤트(`pot_finished`)이고 타이머는 그 사본이었다.
+    #
+    # [남긴 것] `_arm/_disarm_analysis_watchdog`과 `_on_analysis_timeout`은
+    # 무관하므로 유지한다. POT 진행 피드백(`pot_work_tick`)도 남긴다.
 
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
@@ -1569,7 +1529,6 @@ class MainWindow(QMainWindow):
             self._run_pending_retry()
         else:
             self._pot_manager.ensure_ready("gate")
-            self._start_gate_watchdog()
         return True
 
     def _run_pending_retry(self):
@@ -2001,7 +1960,6 @@ class MainWindow(QMainWindow):
             is_error=False,
         )
         self._pot_manager.ensure_ready("gate")
-        self._start_gate_watchdog()
 
     def _start_pick_flow(self, url):
         self._pick_targets = [url]

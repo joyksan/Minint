@@ -149,16 +149,23 @@ class TestStartupWiring:
         )
 
     def test_check_is_deferred_off_init_path(self):
-        """검증은 __init__가 아니라 타이머로 — 기동 프레임을 블로킹하지 않는다.
+        """검증은 __init__ 동기 호출이 아니라 타이머로 — 기동 프레임을 막지 않는다.
 
         [이유] 동기 호출하면 22ms 검사가 기동 프레임을 막는다. Qt 이벤트
         루프가 __init__ 중에는 안 도는 것도 고려해, 타이머로 미룬다.
+        [v4.0.0 Phase 2] 타이머 소유가 StartupCoordinator로 이관됐다.
+        MainWindow는 `integrity_check_due` 신호를 받아 검증한다.
         """
+        from chzzktube.control import startup_coordinator
         from chzzktube.ui import main_window
 
-        src = Path(main_window.__file__).read_text(encoding="utf-8")
-        assert "QTimer.singleShot(700, self._verify_payload_integrity)" in src, (
+        coord_src = Path(startup_coordinator.__file__).read_text(encoding="utf-8")
+        assert "QTimer.singleShot(_INTEGRITY_CHECK_DELAY_MS" in coord_src, (
             "검증을 비동기로 미루지 않았다 — 기동 프레임 블로킹"
+        )
+        src = Path(main_window.__file__).read_text(encoding="utf-8")
+        assert "integrity_check_due.connect(self._verify_payload_integrity)" in src, (
+            "View가 무결성 검증 신호를 구독하지 않는다"
         )
 
     def test_integrity_failure_does_not_kill_app(self):

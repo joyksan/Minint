@@ -42,7 +42,9 @@ window = ProbeWindow()
 window._pot_manager.ensure_ready = lambda *a, **k: None
 
 assert ProbeWindow.init_calls == 1, ProbeWindow.init_calls
-assert window._watchdog_poll_timer.isActive()
+# [v4.0.0 Phase 2] 폴링 타이머 소유는 StartupCoordinator다.
+assert window._startup_coord._watchdog_poll_timer.isActive()
+assert not hasattr(window, "_watchdog_poll_timer")
 assert not hasattr(window, "_fallback_timer")
 assert not window._gate_watchdog_active
 assert not hasattr(window, "_gate_watchdog_timer")
@@ -67,22 +69,14 @@ QTimer.singleShot(700, app.quit)
 app.exec()
 assert ProbeWindow.update_calls == 1, ProbeWindow.update_calls
 
-# 실제 POT 시그널 배선도 확인한다(네트워크/워커 실행 없이 주입 시계 사용).
-from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
-now = [0.0]
-window._gate_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, clock=lambda: now[0])
-window._start_gate_watchdog()
-now[0] = 119.0
-window._pot_manager.pot_work_tick.emit()
-assert window._gate_watchdog.elapsed() == 0.0
-window._stop_gate_watchdog()
-now[0] = 120.0
-window._pot_manager.pot_work_tick.emit()
-assert window._gate_watchdog.elapsed() == 1.0
-assert not window._gate_watchdog_active
+# [v4.0.0 Phase 2] 게이트 워치독 회로는 제거됐다 — B1/Q1 결정(b).
+# 잔재가 남으면 다음 사람이 되살린다. 코드에 정의가 없어야 한다.
+assert not hasattr(MainWindow, "_start_gate_watchdog")
+assert not hasattr(MainWindow, "_stop_gate_watchdog")
+assert not hasattr(MainWindow, "_on_gate_timeout")
 
 for timer in (
-    window._watchdog_poll_timer,
+    window._startup_coord._watchdog_poll_timer,
 
 ):
     timer.stop()
