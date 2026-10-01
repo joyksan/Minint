@@ -101,7 +101,7 @@ def installed_version(pypi_name):
     L0 Fast-Path: manifest에서 버전 읽기 (subprocess 생략).
     """
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.paths_util import get_writable_base
     from pathlib import Path
 
     base = Path(get_writable_base())
@@ -277,7 +277,7 @@ def _check_deps_uncached(log_func=None):
     from pathlib import Path
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
     from chzzktube.infra.provisioning.verdict import Gate, State
-    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.paths_util import get_writable_base
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())

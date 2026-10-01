@@ -29,7 +29,7 @@ from chzzktube.infra.node_provider_service import (  # SRP: Node.js 런타임만
     node_ok,
     npm_exe,
 )
-from chzzktube.infra.paths import (  # 공통 경로 헬퍼
+from chzzktube.infra.paths_util import (  # 공통 경로 헬퍼
     bundle_root,  # noqa: F401 — 외부 재수출용
     get_writable_base,
     is_portable,

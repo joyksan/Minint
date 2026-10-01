@@ -56,7 +56,7 @@ class TestEnvironmentIsolation:
 
         for name in _pp.__all__:
             assert hasattr(_pp, name), f"pot_provider.{name} missing"
-        from chzzktube.infra.paths import is_portable as _real
+        from chzzktube.infra.paths_util import is_portable as _real
         assert _pp.is_portable is _real
 
     def test_components_has_no_path_probe_or_pkg_manager(self):

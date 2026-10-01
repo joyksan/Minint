@@ -52,7 +52,7 @@ def _as_not_first_run(monkeypatch):
 
 def _empty_manifest(monkeypatch, tmp_path):
     """manifest가 비어 있는 base_dir — 전 컴포넌트가 '미기록' 상태."""
-    import chzzktube.infra.paths as paths
+    import chzzktube.infra.paths_util as paths
 
     base = tmp_path / "cz_empty"
     base.mkdir()
@@ -127,7 +127,7 @@ def _manifest_with_all(monkeypatch, tmp_path):
     '바이너리는 정상인데 POT만 없다' 를 검증하므로, 정상 기록을 심어야 한다.
     그래야 POT 부재가 다른 컴포넌트를 오염시키지 않는지 관찰할 수 있다.
     """
-    import chzzktube.infra.paths as paths
+    import chzzktube.infra.paths_util as paths
     from chzzktube.infra.provisioning.manifest import (
         ComponentRecord,
         ProvisionManifest,
@@ -212,7 +212,7 @@ def _drop_manifest_record(monkeypatch, base, name):
     [_manifest_with_all과의 차이] 파일은 그대로 두고 기록만 지운다.
     L0 판정이 실패해 fallback probe로 내려가는 경로를 관찰하기 위한 설정.
     """
-    import chzzktube.infra.paths as paths
+    import chzzktube.infra.paths_util as paths
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
 
     mf = ProvisionManifest.load(base)
@@ -496,7 +496,7 @@ class TestS4YtdlpOnlyMissing:
         [실제 사고 시나리오] 사용자가 캐시를 수동 정리했거나, 정리 로직이
         바이너리만 지운 경우. manifest는 남았으므로 재수급이 필요하다.
         """
-        import chzzktube.infra.paths as paths
+        import chzzktube.infra.paths_util as paths
         from chzzktube.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,

@@ -25,7 +25,7 @@ from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 # 진실이 생긴다(ADR-006과 같은 원리). 순환 없음: `dep_fault_signal`은
 # `node_provider`를 import하지 않는다.
 from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
-from chzzktube.infra.paths import get_writable_base
+from chzzktube.infra.paths_util import get_writable_base
 
 # ── 상수 (node_provider 전용) ──────────────────────────────────────
 NODE_MIN_MAJOR = 22  # bgutil 서버의 Node 요구사항 (require(esm) 기본 지원선)

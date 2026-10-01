@@ -422,7 +422,7 @@ def migrate_manifest_to_state() -> bool:
     [멱등] config에 이미 deps가 있으면 아무 것도 하지 않는다.
     실패해도 조용히 넘어간다 — 마이그레이션은 편의 기능이다.
     """
-    from chzzktube.infra.paths import get_writable_base
+    from chzzktube.infra.paths_util import get_writable_base
     from chzzktube.infra.provisioning.manifest import ProvisionManifest
     from dataclasses import asdict
     from pathlib import Path
