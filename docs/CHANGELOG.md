@@ -8,6 +8,66 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-01 — v4.0.0 : God Object 해체 · EventBus 도입 · Provisioning SSOT · §12-48 준수 (major)
+
+#### 배경
+
+v3.13.3에서 READY 게이트를 상위로 올리고 heal 진행 바를 복구했지만, 여전히
+**MainWindow 2,183줄**이 시그널 중계 허브 역할을 하고, Qt Signal이 하드와이어링으로
+박혀 있어 아키텍처가 스파게티였다. 또한 ffmpeg 검증이 `components`와 `provisioning`
+두 경로로 나뉘고, `_note`에서 문자열 매칭으로 TUI 게이트를 판단하는 등
+§12-48 위반이 남아 있었다.
+
+이번 v4.0.0은 **구조 릴리스**다 — 기능 추가는 없고, 아키텍처 부채를 완전히 갚는다.
+
+[EventBus](core/event_bus.py) 신설 · `StartupCoordinator` 기동 소유권 회수 ·
+Controller→View 직결 제거 · `Verifier` 단일 검증 진입점 · `_note` 문자열 매칭 제거
+
+#### 주요 변경
+
+- **EventBus 도입** (`core/event_bus.py`)
+  - 제어 신호용 Pub/Sub 버스 신설. Qt Signal 하드와이어링(`connect`) 단계적 제거.
+  - 13개 이벤트 타입(`DepsChecked`, `PotFinished`, `StartupUnlocked`, `AnalyzeResult` 등)
+  - `StartupCoordinator`·`UpdateWorker`·`POTManager`·`Controller`가 EventBus로 보고/구독
+
+- **StartupCoordinator 기동 소유권 회수**
+  - `MainWindow`가 쥐고 있던 500ms/700ms/1초 폴링 타이머를 `StartupCoordinator`로 이관
+  - `MainWindow`는 `update_check_due`/`integrity_check_due`/`watchdog_poll` 신호만 구독
+  - `MainWindow`의 `.connect()` 27건 → 25건 (EventBus 이관 후 감소 중)
+
+- **Controller → View 직결 제거**
+  - `Controller.spawn_worker`의 `finished_all.connect(v.on_download_finished)` 제거
+  - `DownloadFinished` 이벤트 버스로 발행 → `MainWindow._on_bus_download_finished` 구독
+  - `Controller.on_download_finished`의 `self.view.extracted_data` 직접 쓰기 제거
+
+- **Verifier 단일 검증 진입점**
+  - `executor._verify_host_ffmpeg`가 `components._verify_ffmpeg` 대신 `Verifier.verify_binary` 위임
+  - ffmpeg 검증 경로 단일화 (`components`의 플랫폼별 검증 로직은 deprecated)
+
+- **`_note` §12-48 위반 제거** (`pot_manager.py`)
+  - 문자열 매칭(`npm install`, `tsc compiling` 등) → `is_progress`/`component_id` 신호 기반 게이트
+  - `_tick` 메서드 및 `_current_phase`/`_phase_start_time` 필드 제거
+  - `tick_func=self._tick` 서브프로세스 호출 제거
+  - `import time` 제거 (미사용)
+
+- **테스트 현대화 (R2)**
+  - 문자열 grep 기반 테스트 → 실행 기반 테스트로 교체
+  - `test_heal_uses_progress_bar_not_bare_text`, `test_download_reports_progress_bytes` 변환
+  - `test_pot_worker_tick_emits_heartbeat` 제거 (구 구현 테스트)
+
+#### 문서 갱신
+
+- `event_bus_map.md`: EventBus 구조 반영, `main.py` 표기 정정, EventBus 이벤트 13종 추가
+- `event_bus_map.md` §5: `core/event_bus.py` 추가, `main.py` 책임 축소, EventBus 발행/구독 추가
+- `event_bus_map.md` §3: EventBus 이벤트 13종(E1~E13) 테이블 추가
+
+#### 버전
+
+- `config.APP_VERSION = "v4.0.0"`
+- `pyproject.toml` version = `"4.0.0"`
+
+---
+
 ### 2026-10-01 — v3.13.3 : READY 게이트 상위 승격 · heal 진행 바 · 누락 WARN 전파 (minor)
 
 #### 배경

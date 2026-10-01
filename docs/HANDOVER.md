@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-30 - v3.13.3 — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)·매트릭스 29/29(delete 15·edge 14)·ADR 번호 중복 해소(018→019)
+> 마지막 갱신: 2026-09-30 - v4.0.0 — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)·매트릭스 29/29(delete 15·edge 14)·ADR 번호 중복 해소(018→019)
 ---
 
 ## 목차
@@ -73,7 +73,7 @@
 ## 1. 프로젝트 개요
 
 - **ChzzkTube**: YouTube/치지직(Chzzk) 영상 다운로드 Hyper-Minimalist Modern TUI 앱 (macOS / Windows / Linux 호환)
-- **버전**: `v3.13.3` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.13.3"` (최신: 2026-09-30 자가치유 배선·probe/판정 분리·ADR 번호 정리)
+- **버전**: `v4.0.0` — 정의 위치 `config.APP_VERSION`; 메타 참고값은 `pyproject.toml` `version = "3.13.3"` (최신: 2026-09-30 자가치유 배선·probe/판정 분리·ADR 번호 정리)
 - **버전 정책 (비공개 개발, semver-lite)**:
   - `x` major: 공개/외부 인터페이스·빌드 산출물 계약·진입점 손상 시
   - `y` minor: 기능 추가·대형 리팩토링·아키텍처 재편 등 사용자/호출부 관점의 기능 지평 변화 시
@@ -215,10 +215,10 @@
 - Node 런타임 다운로드 아카이브는 일시적으로 `writable_base()/node_portable.zip` 또는 `node_portable.tar.gz`에 저장한 뒤 전개함.
 - PO 서버 소스 갱신은 `tempfile.mkdtemp(prefix="chzzktube_bgutil_")`의 임시 디렉터리에서 수행하고, 완료 후 `server_home()`으로 원자적으로 반영함.
 - ffmpeg 수급은 `*.part`/임시 디렉터리를 사용하고 성공 시 최종 경로로 교체함. 실패한 기존 캐시는 경고 후 재수급함.
-- [v3.13.3] **probe는 판단하지 않는다 — 신호만 올리고 오케스트레이터가 판단한다 (ADR-020).** 의존성 결함 신호는 `OSError(ENOEXEC/ENOENT/ENOTDIR/ELOOP)`가 유일한 1순위다(실측 9건: node·ffmpeg·npm·bgutil의 0바이트·잘림·부재). 게이트(L0)의 `exists()`/`is_file()`는 **0바이트를 통과**시킨다(`detect_exe_version('')`의 `unrecognized='present'`) — 손상은 실제 실행에서만 드러난다. 트리거 probe(`pot_server._spawn_node_server`·`_run_and_stream_log`)는 `_EXEC_BROKEN`만 `raise`하고, 그 외는 기존 `None`/`-1` 계약을 유지한다. **판정 probe(`node_major_version`)는 raise 하지 않는다** — 게이트 L0 계약(subprocess 0회·예외 없음)을 깨뜨리기만 한다(실증: 1바이트 픽스처에서 `TestPreP316Migration`이 `ENOEXEC`로 죽었다). 캐시 오염만 막는다(`_node_ver_cache`에 `None`을 남기지 않는다).
-- [v3.13.3] **heal 대상 컴포넌트는 `OSError.filename`(표준 속성)으로 판별한다 (ADR-020).** `errno`만으로는 불가능하다 — node와 ffmpeg이 **둘 다 `ENOEXEC`**을 낸다(실측). `resolver.component_for_exec_path()`가 `MIRROR_REGISTRY`를 역조회한다(SSOT 재사용, 매칭 규칙 중복 금지). 실측 8/8 — Cellar·Windows `.exe`·ffprobe·npm-cli.js 포함. 미판별 시 빈 문자열을 돌려 호출부가 `heal_all()`로 넓히고 F12에 경로를 남긴다(오탐보다 안전).
-- [v3.13.3] **문자열 판정 금지에 표준 속성 예외가 있다 (ADR-020).** `OSError.filename`은 앱이 만든 문자열이 아니라 **OS가 채워넣은 Python 표준 속성**이라 ADR-013/018/019의 "사람이 쓴 메시지" 금지와 근본이 다르다. 반면 `Result.error`(`"tsc failed (exit code N)"`)는 **문자열이므로 heal 근거가 아니다** — tsc 실패는 의존성 결함이 아니라 소스 결함이라 heal이 고칠 수 없다.
-- [v3.13.3] **heal 경로는 `bridge`에 위임한다 (SRP).** `youtube_vod._heal_dependency`는 **판정과 위임만** 한다. 직접 `ProvisioningManager`를 부르면 heal 경로가 두 벌이 되고 한쪽만 고쳐지는 사고가 난다 — 잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로 덮어쓴 기록이 `manager.ensure_all` 주석에 있다. 재시도는 **1회뿐** — heal 실패 후 재시도는 같은 실패를 반복할 뿐이다.
+- [v4.0.0] **probe는 판단하지 않는다 — 신호만 올리고 오케스트레이터가 판단한다 (ADR-020).** 의존성 결함 신호는 `OSError(ENOEXEC/ENOENT/ENOTDIR/ELOOP)`가 유일한 1순위다(실측 9건: node·ffmpeg·npm·bgutil의 0바이트·잘림·부재). 게이트(L0)의 `exists()`/`is_file()`는 **0바이트를 통과**시킨다(`detect_exe_version('')`의 `unrecognized='present'`) — 손상은 실제 실행에서만 드러난다. 트리거 probe(`pot_server._spawn_node_server`·`_run_and_stream_log`)는 `_EXEC_BROKEN`만 `raise`하고, 그 외는 기존 `None`/`-1` 계약을 유지한다. **판정 probe(`node_major_version`)는 raise 하지 않는다** — 게이트 L0 계약(subprocess 0회·예외 없음)을 깨뜨리기만 한다(실증: 1바이트 픽스처에서 `TestPreP316Migration`이 `ENOEXEC`로 죽었다). 캐시 오염만 막는다(`_node_ver_cache`에 `None`을 남기지 않는다).
+- [v4.0.0] **heal 대상 컴포넌트는 `OSError.filename`(표준 속성)으로 판별한다 (ADR-020).** `errno`만으로는 불가능하다 — node와 ffmpeg이 **둘 다 `ENOEXEC`**을 낸다(실측). `resolver.component_for_exec_path()`가 `MIRROR_REGISTRY`를 역조회한다(SSOT 재사용, 매칭 규칙 중복 금지). 실측 8/8 — Cellar·Windows `.exe`·ffprobe·npm-cli.js 포함. 미판별 시 빈 문자열을 돌려 호출부가 `heal_all()`로 넓히고 F12에 경로를 남긴다(오탐보다 안전).
+- [v4.0.0] **문자열 판정 금지에 표준 속성 예외가 있다 (ADR-020).** `OSError.filename`은 앱이 만든 문자열이 아니라 **OS가 채워넣은 Python 표준 속성**이라 ADR-013/018/019의 "사람이 쓴 메시지" 금지와 근본이 다르다. 반면 `Result.error`(`"tsc failed (exit code N)"`)는 **문자열이므로 heal 근거가 아니다** — tsc 실패는 의존성 결함이 아니라 소스 결함이라 heal이 고칠 수 없다.
+- [v4.0.0] **heal 경로는 `bridge`에 위임한다 (SRP).** `youtube_vod._heal_dependency`는 **판정과 위임만** 한다. 직접 `ProvisioningManager`를 부르면 heal 경로가 두 벌이 되고 한쪽만 고쳐지는 사고가 난다 — 잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로 덮어쓴 기록이 `manager.ensure_all` 주석에 있다. 재시도는 **1회뿐** — heal 실패 후 재시도는 같은 실패를 반복할 뿐이다.
 - [v3.13.0] **node·bgutil 교체는 원자적이다** — `executor._promote_extracted_binaries`가 복사 → rename → rename 순으로 처리하고 실패 시 백업에서 되돌린다. 종전 `rmtree` + `move`는 중간에 죽으면 이전 버전과 신규가 **둘 다 없는** 상태를 만들었다. 아카이브 루트는 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 식별하며, 최상위 폴더가 하나라는 형식 조건에 의존하지 않는다. 계약 테스트: `tests/test_atomic_promote.py`.
 - [v3.13.0] **아카이브 해제는 `infra/safe_archive.py` 단일 출처다** — zip은 멤버 단위로 풀어 루트 이탈(`../`·절대경로·Windows 드라이브 문자)을 검사하고, tar는 `filter="data"`를 쓴다. `zipfile`에 `filter` 파라미터가 없어 zip만 직접 검사한다. 예외 `UnsafeArchiveError`는 OSError 하위다. 계약 테스트: `tests/test_safe_archive_single_source.py`.
 - [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.

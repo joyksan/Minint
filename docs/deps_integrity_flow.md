@@ -6,6 +6,7 @@
 > **목적**: 기동 시 의존성 정합성 검증의 전체 분기 구조를 문서화한다.
 > **포함 요구사항**: ① OS별 분기 ② Fetch/Update 분기 ③ 엣지케이스 로깅
 > **v3.12.7 변경 요약**:
+>
 > - **경로 통합** — 설정·로그·의존성이 `~/.chzzktube` 한 곳에 모인다 (dev/frozen 동일)
 > - **SSOT 이동** — 의존성 레지스트리를 `dl_config.json`의 `deps` 키로 통합
 > - **첫 실행 UX** — 의존성 부재를 `FETCH`(흰색)로 표시, 곧바로 progress bar
@@ -14,7 +15,7 @@
 ## 목차
 
 | § | 제목 | 내용 |
-|---|------|------|
+| --- | ------ | ------ |
 | 1 | 진입점 & check_deps 플로우 | 게이트 4종 진입점, L0 판정 분기 |
 | 2 | verify_deps_integrity 플로우 | 다운로드 직전 preflight 판정 |
 | 3 | Provisioning Manager | 미러 체인, OS별 자산 필터 |
@@ -115,7 +116,6 @@ flowchart TD
     C20 -->|NO| C22[MISSING]
 ```
 
-
 ## 3. Provisioning Manager (OS별 분기 · Fetch/Update)
 
 ```mermaid
@@ -161,7 +161,6 @@ flowchart TD
     end
 ```
 
-
 ## 4. UpdateWorker & Preflight — 게이트 순서
 
 READY 게이트는 `check_done`에서 열린다. **PyPI 조회는 그 뒤에 수행된다.**
@@ -194,7 +193,7 @@ flowchart TD
 ### 게이트 분리 전/후
 
 | | 이전 | 현재 |
-|---|------|------|
+| --- | ------ | ------ |
 | `check_done` 인자 | `stale` (PyPI 조회 결과) | `[]` (인자 미사용) |
 | 게이트를 막는 것 | 로컬 판정 **+ 네트워크** | 로컬 판정만 |
 | 갱신 판단 위치 | 게이트 내부 | `_on_stale_found` (게이트 이후) |
@@ -211,7 +210,7 @@ flowchart TD
 ### check_deps가 실제로 남기는 로그 (F12 전용)
 
 | 상황 | 처리 | 로그 채널 |
-|------|------|-----------|
+| ------ | ------ | ----------- |
 | manifest에 컴포넌트 기록 없음 | fallback probe 실행 | `log_f12_net` INFO |
 | manifest 기록 있으나 파일 소실 | fallback probe 실행 | `log_f12_net` **ERROR** |
 | ffmpeg/node resolver 예외 | FAIL 처리 | `log_f12_net` **ERROR** |
@@ -225,7 +224,7 @@ flowchart TD
 ### 프로비저닝 단계
 
 | 상황 | 처리 | 로그 채널 |
-|------|------|-----------|
+| ------ | ------ | ----------- |
 | 미러 실패 | 다음 미러 자동 폴백 | `log_f12_net ERROR` |
 | SHA256 불일치 | 다운로드 폐기, 다음 미러 재시도 | `log_f12_net ERROR` |
 | npm ci / tsc 타임아웃 | `kill_tree` 프로세스 트리 정리 | `log_f12_cli timeout` |
@@ -237,7 +236,7 @@ flowchart TD
 ### TUI 상태 (사용자가 보는 것)
 
 | 상황 | 상태 | 게이트 |
-|------|------|--------|
+| ------ | ------ | -------- |
 | 미설치 컴포넌트 | `FAIL: not installed` | **차단** (`report_deps(False)`) |
 | bgutil 빌드 미완 | `WARN: build needed` | 통과 (lazy standby) |
 | node missing | `bgutil FAIL: node missing` | 통과 (pot만 미기동) |
@@ -247,6 +246,7 @@ flowchart TD
 | check_deps 캐시 HIT | 그대로 반환 | 통과 |
 
 ### 로깅 채널 분리 원칙
+
 - **`log_f12_net`**: HTTP 요청, 미러 체인, L0 분기 근거, 다운로드 실패 → F12 전용
 - **`log_f12_cli`**: CLI 실행 원문(`$ cmd` + stdout/stderr), 타임아웃, 검증 → F12 전용
 - **`emit_component`**: TUI 요약 1줄 (DEPS/OK/FAIL/RUN/DONE/WARN)
@@ -257,14 +257,15 @@ flowchart TD
 ## 6. OS별 분기 상세 (포함 요구사항 ①)
 
 | OS | yt-dlp | ffmpeg | node | bgutil |
-|----|--------|--------|------|--------|
+| ---- | -------- | -------- | ------ | -------- |
 | **macOS (darwin)** | GitHub release universal2 | Homebrew bottle 우선 → 실패 시 BtbN 불가(asset 없음) | Homebrew / GitHub darwin | GitHub zipball |
 | **Windows (win32)** | GitHub release win64 `.exe` | BtbN win64 static GPL `.zip` | GitHub win64 `.zip` | GitHub zipball |
 | **Linux** | GitHub release linux_x64 | BtbN linux64 static GPL `.tar.xz` | GitHub linux64 `.tar.xz` | GitHub zipball |
 
 ### OS 분기가 발생하는 코드 지점
+
 | 위치 | 분기 |
-|------|------|
+| ------ | ------ |
 | `planner._fetch_latest` | darwin → `github_btb` 미러 skip |
 | `resolver.filter_assets` | win32 → `.exe`/`.zip`, linux → `.tar.xz` |
 | `executor._promote_extracted_binaries` | darwin → 호스트 ffmpeg 승격, 그 외 → 아카이브 추출 |
@@ -277,7 +278,7 @@ flowchart TD
 ## 7. Fetch vs Update 분기 (포함 요구사항 ②)
 
 | 모드 | 호출 | 조건 | 동작 |
-|------|------|------|------|
+| ------ | ------ | ------ | ------ |
 | **Fetch** | `ensure_all(stale_only=False)` | 최초 설치 / 강제 재수급 | 모든 컴포넌트 플랜 생성 → 병렬 다운로드 |
 | **Update** | `ensure_all(stale_only=True)` | `_do_upgrade` (stale 감지 기동) | `manifest.is_stale()` 통과분만 플랜 생성 |
 | **No-op** | `check_deps()` 캐시 HIT | TTL 60초 내 재호출 | subprocess 0회, 캐시 반환 |
@@ -293,7 +294,7 @@ flowchart TD
 설정·로그·의존성이 **하나의 루트**에 모인다. dev/frozen 동일.
 
 | 대상 | 경로 (macOS / Linux) | 경로 (Windows) |
-|------|---------------------|----------------|
+| ------ | --------------------- | ---------------- |
 | 앱 상태 루트 | `~/.chzzktube` | `%LOCALAPPDATA%\ChzzkTube` |
 | 사용자 설정 + **의존성 SSOT** | `<root>/dl_config.json` (`deps` 키) | 동일 |
 | 로그 | `<root>/logs/` | 동일 |
@@ -316,7 +317,7 @@ flowchart TD
 `dl_config.json`의 최상위 `deps` 키가 **의존성의 단일 진실**이다.
 
 | 동작 | 경로 |
-|------|------|
+| ------ | ------ |
 | `ProvisionManifest.load()` | `config.deps` 우선 → 없으면 manifest 파일(구버전 호환) |
 | `ProvisionManifest.save()` | manifest 파일 + `config.deps` **이중 기록** |
 | `updater._check_deps_uncached()` | `ProvisionManifest.load()` 경유 → config deps |
@@ -338,7 +339,7 @@ flowchart TD
 ## 9. 캐시 전략
 
 | 캐시 | 위치 | TTL | 용도 |
-|------|------|-----|------|
+| ------ | ------ | ----- | ------ |
 | `_FIRST_RUN` | `updater` 모듈 전역 | 프로세스 생존 | first-run 판별 (기동 시 1회) |
 | `_DEPS_INTEGRITY_CACHE` | 모듈 전역 | 30초 | `verify_deps_integrity` (preflight) |
 | `_node_ver_cache` | `node_provider` | 프로세스 생존 | `node_major_version` 결과 |
@@ -352,7 +353,7 @@ flowchart TD
 
 ## 10. 핵심: L0 Fast-Path
 
-```
+```text
 ┌────────────────────────────────────────────────────────────────┐
 │  이전: subprocess 실행 → stdout 파싱 → 결과   (수백ms ~ 수초)   │
 │  현재: Manifest.load() + Path.exists() → 판정     (~40ms)      │
@@ -369,7 +370,7 @@ Manifest는 설치/업그레이드 시 `Verifier.verify_binary()`로 **실행 �
 ### 실측 결과 (macOS, 정상 manifest, 2026-09-28)
 
 | 함수 | 이전 | 현재 | subprocess |
-|------|------|------|-----------|
+| ------ | ------ | ------ | ----------- |
 | `check_deps()` cold | 6,000 ms | **40.6 ms** | **0회** |
 | `check_deps()` cached | 6,000 ms | **0.0 ms** | 0회 |
 | `verify_deps_integrity()` cold | 500 ms | **0.4 ms** | **0회** |
@@ -381,7 +382,7 @@ Manifest는 설치/업그레이드 시 `Verifier.verify_binary()`로 **실행 �
 READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네트워크를 쓰지 않는다.**
 
 | 구간 | 지연 | 게이트를 막는가? |
-|------|------|-----------------|
+| ------ | ------ | ----------------- |
 | `check_deps()` (로컬 판정) | ~40 ms | 예 — 이게 게이트 비용 |
 | `outdated_packages()` (PyPI) | 130 ms (정상) ~ 2,000 ms (blackhole) | **아니오 — 게이트 이후** |
 | 수급 워커 (stale 감지 시) | 가변 | 아니오 — 백그라운드 |
@@ -396,7 +397,6 @@ READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네�
 (`ProvisionManifest.load` 0.034ms + `Path.exists()` × N + `os.walk`).
 `server_ping()`은 이미 살아있는 POT 서버를 상대로 하므로 실측 0.7ms다.
 
-
 ---
 
 ## 11. 컴포넌트 부재 시나리오 검증
@@ -409,7 +409,7 @@ READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네�
 `is_first_run()` — 설정 파일(`dl_config.json`) 부재로 판별한다.
 
 | 상황 | first run | not first run | 색상 |
-|------|:---------:|:--------------:|:----:|
+| ------ | :---------: | :--------------: | :----: |
 | 의존성 미설치 | **FETCH** | **FAIL** | 흰색 / 빨강 |
 | bgutil 빌드 미완 | WARN | WARN | 노랑 |
 | pot 미기동 | SKIP | SKIP | 흰색 |
@@ -452,7 +452,7 @@ READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네�
 ### 시나리오 매트릭스 (not first run 기준)
 
 | 시나리오 | ytdlp | ffmpeg | node | bgutil | pot | 게이트 |
-|---------|:-----:|:------:|:----:|:------:|:---:|:------:|
+| --------- | :-----: | :------: | :----: | :------: | :---: | :------: |
 | **S1 전량 제거** | FAIL | FAIL | FAIL | FAIL<br>`node missing` | SKIP | **차단** |
 | **S2 일부 제거**<br>(ffmpeg+node) | OK | FAIL | FAIL | FAIL<br>`node missing` | SKIP | **차단** |
 | **S2b ffmpeg만** | OK | FAIL | OK | WARN<br>`build needed` | SKIP | **차단** |
@@ -483,7 +483,7 @@ S3이 이 앱의 핵심 UX 계약이다. POT(PO Token)는 n-challenge solving에
 쓰이므로 없어도 앱은 뜨고, 일반 채널 분석·다운로드가 가능하다.
 
 | 판정 | 값 | 의미 |
-|------|-----|------|
+| ------ | ----- | ------ |
 | `pot` | `OK` | 서버 살아있음 |
 | `pot` | `SKIP` | 미기동/standby — **통과** |
 | `bgutil` | `WARN: build needed` | 빌드 필요 — **통과** (prewarm이 나중에 수행) |
@@ -528,7 +528,6 @@ from chzzktube.infra.node_provider import node_exe   # 심볼을 복사
 프레임워크 레벨에서 파사드를 참조 투과로 바꾸거나
 `updater.py`가 원본 모듈을 직접 import하도록 정리할 여지가 있다.
 
-
 ---
 
 ## 12. SHA-256 검증 매트릭스 (v3.12.7)
@@ -536,7 +535,7 @@ from chzzktube.infra.node_provider import node_exe   # 심볼을 복사
 `Planner`가 반환하는 `expected_sha256`의 출처와 상태.
 
 | 컴포넌트 | 해시 소스 | 조회 구현 | 상태 |
-|-----------|----------|-----------|:----:|
+| ----------- | ---------- | ----------- | :----: |
 | yt-dlp | 릴리스 `SHA2-256SUMS` 애셋 | `Planner._fetch_release_sha256()` | ✅ 검증 |
 | ffmpeg (macOS) | Homebrew formulae JSON `sha256` | `Planner._fetch_from_homebrew()` | ✅ 검증 |
 | ffmpeg (Win/Linux) | BtbN `checksums.sha256` | `_resolve_btbn_ffmpeg()` | ✅ 검증 |
@@ -545,7 +544,7 @@ from chzzktube.infra.node_provider import node_exe   # 심볼을 복사
 
 ### 12.1 검증 흐름
 
-```
+```text
 Planner._fetch_latest()  →  미러별 (version, url, sha256, mirror, type)
                                     ↓
 Downloader.sync_download()

@@ -4,7 +4,7 @@ Hyper-Minimalist Modern TUI 미디어 추출기 — YouTube / 치지직(Chzzk) �
 
 "fzf · lazygit" 감성의 모노스페이스 Flat TUI로, OS 순정 GUI 위젯 없이 콘솔만으로 모든 작업을 처리한다.
 
-**버전**: `v3.13.3` — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)
+**버전**: `v4.0.0` — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)
 
 ### 스택
 
