@@ -67,7 +67,7 @@ MIRROR_MODULES = [
     "chzzktube.core.chzzk_api",
     "chzzktube.core.client_opts",
     "chzzktube.core.config",
-    "chzzktube.core.cookies",
+    "chzzktube.core.cookies_util",
     "chzzktube.core.dl_platform",
     "chzzktube.core.log_emitter_service",
     "chzzktube.core.log_handler",
@@ -78,7 +78,7 @@ MIRROR_MODULES = [
     "chzzktube.core.raw_log_handler",
     "chzzktube.core.speed_window",
     "chzzktube.core.tool_log",
-    "chzzktube.core.utils",
+    "chzzktube.core.utils_util",
     "chzzktube.core.watchdog",
     "chzzktube.core.yt_logger_bridge",
     # chzzktube.infra

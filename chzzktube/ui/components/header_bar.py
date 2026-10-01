@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chzzktube.core.utils import _open_windows_explorer
+from chzzktube.core.utils_util import _open_windows_explorer
 from chzzktube.ui import theme
 
 

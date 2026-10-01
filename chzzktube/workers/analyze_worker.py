@@ -51,7 +51,7 @@ from chzzktube.core.media_model import (
     get_video_codec_rank,
 )
 from chzzktube.core.playlist_model import normalize_youtube_channel_url
-from chzzktube.core.utils import clean_ansi
+from chzzktube.core.utils_util import clean_ansi
 from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
 from chzzktube.infra.po_client import extract_video_id
 

@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from chzzktube.core import config
-from chzzktube.core.cookies import get_browser_cookies
+from chzzktube.core.cookies_util import get_browser_cookies
 from chzzktube.infra import ytdlp_inprocess
 from chzzktube.ui import theme
 
