@@ -73,7 +73,7 @@ def test_safe_zip_extraction_rejects_path_traversal(tmp_path):
     잡고 있어 **OSError 하위**로 두면 기존 계약이 그대로 유지된다.
     UnsafeArchiveError로 명시해 "무엇을 기대해야 하는지"를 고정한다.
     """
-    from chzzktube.infra.safe_archive import UnsafeArchiveError
+    from chzzktube.infra.safe_archive_util import UnsafeArchiveError
 
     archive = tmp_path / "unsafe.zip"
     with zipfile.ZipFile(archive, "w") as zf:
@@ -87,7 +87,7 @@ def test_safe_zip_extraction_rejects_path_traversal(tmp_path):
 
 def test_safe_tar_extraction_rejects_path_traversal(tmp_path):
     """[v3.13.0] 동일 — tar도 UnsafeArchiveError로 수렴한다."""
-    from chzzktube.infra.safe_archive import UnsafeArchiveError
+    from chzzktube.infra.safe_archive_util import UnsafeArchiveError
 
     archive = tmp_path / "unsafe.tar"
     with tarfile.open(archive, "w") as tf:
@@ -108,7 +108,7 @@ def test_safe_extract_error_is_caught_by_oserror_handlers(tmp_path):
     `tarfile.FilterError`가 OSError가 아니라 워커 스레드로 새어나가
     프로비저닝 루프가 죽었다.
     """
-    from chzzktube.infra.safe_archive import UnsafeArchiveError
+    from chzzktube.infra.safe_archive_util import UnsafeArchiveError
 
     assert issubclass(UnsafeArchiveError, OSError)
 

@@ -117,10 +117,10 @@ def test_streamlink_fully_removed():
 
 
 def test_tool_log_protocols_importable():
-    from chzzktube.core import tool_log
-    assert hasattr(chzzktube.core.tool_log, "ToolLogger")
-    assert hasattr(chzzktube.core.tool_log, "LineRunner")
-    assert hasattr(chzzktube.core.tool_log, "TokenProvider")
+    from chzzktube.core import tool_log_util as tool_log
+    assert hasattr(chzzktube.core.tool_log_util, "ToolLogger")
+    assert hasattr(chzzktube.core.tool_log_util, "LineRunner")
+    assert hasattr(chzzktube.core.tool_log_util, "TokenProvider")
     assert callable(tool_log.make_ytdlp_logger)
     assert callable(tool_log.pump)
     assert callable(tool_log.run_cli)
@@ -128,7 +128,7 @@ def test_tool_log_protocols_importable():
 
 def test_tool_log_pump_absorbs_stderr():
     """pump: 자식 stderr를 LogEvent 원문으로 흡수 → raw 버스."""
-    from chzzktube.core import raw_log, tool_log
+    from chzzktube.core import raw_log, tool_log_util as tool_log
     got = []
     orig_raw = raw_log.raw
     raw_log.raw = lambda tag, msg, **kw: got.append((tag, str(getattr(msg, "msg", msg)), kw))

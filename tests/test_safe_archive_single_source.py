@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra import safe_archive
+from chzzktube.infra import safe_archive_util as safe_archive
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -185,7 +185,7 @@ class TestAllExtractionSitesConverged:
         """
         offenders = []
         for path in (_REPO / "chzzktube").rglob("*.py"):
-            if path.name == "safe_archive.py":
+            if path.name == "safe_archive_util.py":
                 continue  # 방어선 자체 — filter="data"를 태우는 유일한 지점
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):

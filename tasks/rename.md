@@ -246,5 +246,71 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | plan_plus.md → rename.md로 이름 변경 | Cline |
 | 2026-10-01 | 모든 변경사항 커밋 완료 (commit 99f2614) — 159 files changed | Cline |
 | 2026-10-01 | 커밋 후 테스트 재검증: 962 passed, 2 skipped | Cline |
+| 2026-10-01 | Rename #1: speed_window.py → speed_window_util.py (5 refs) ✅ | Cline |
+| 2026-10-01 | Rename #2: tool_log.py → tool_log_util.py (2 refs, sed word boundary 문제 → editor 직접 수정) ✅ | Cline |
+
+> 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
+
+---
+
+## 📖 컨텍스트 분석 (context.md 0-1400열)
+
+### 핵심 원칙 (사용자 의도)
+> "모듈간 import 변경은 리스크가 큰 작업이니까 우선 여기서 커밋하고 가자"
+
+- **0절**: 프로젝트 폴더 대청소 + 모듈명 재작정 요청
+- **실무 네이밍 규칙**: `snake_case`, 계층별 접미사(`*_panel.py`, `*_dialog.py`, `*_model.py`, `*_service.py`, `*_client.py`, `*_util.py`, `*_handler.py`, `*_worker.py` 등)
+- **3대 금기**: (1) 내장 모듈명 선점 금지, (2) 복수형 지양, (3) 폴더명·파일명 중복 금지
+
+### 실행 전략 (context.md에서 추출한 검증된 접근법)
+
+#### Phase A: 쓰레기 파일 정리
+1. `git rm -r --cached mirrors/` — Git 추적 해제 (물리 삭제 별도)
+2. `rm -rf mirrors/ f401.json f401.txt` — 물리 삭제
+3. `.gitignore`에 `mirrors/`, `f401.json`, `f401.txt` 추가
+
+#### Phase B: 스크립트 폴더 정리
+- 루트 스크립트 5종 (`app_pilot_hook.py`, `bump_version.py`, `qt_pilot_server.py`, `smoke_test.py`, `sync_mirrors.py`) → `scripts/` 이동
+- `main.spec`는 중복(`ChzzkTube.spec` 존재) — Git untrack 필요
+
+#### Phase C: 모듈 리네임 + Import 전파 (위험 관리)
+1. **Low-risk 우선**: import count ≤ 2인 파일부터 시작
+2. **`git mv`**로 안전하게 파일 이동 (Git 히스토리 보존)
+3. **`sed`**로 import 경로 일괄 교체 (정적 + 동적 임포트 모두)
+4. **`__init__.py` 재수출**은 `_as` 별칭으로 안전하게 (circular import 방지)
+
+### ⚠️ 발생한 문제와 해결 (context.md 1400-2100열)
+
+| 문제 | 원인 | 해결 |
+|---|---|---|
+| **Circular import** | `infra/__init__.py` 재수출이 모듈 로드 시점 충돌 | `components_registry as components` 형태의 `_as` 별칭 사용 |
+| **27개 테스트 수집 에러** | 동적 임포트(`from X import Y` in function) 미포착 | `pytest` 실행으로 발견 → 1개씩 grep + sed 수정 |
+| `ModuleNotFoundError: gate_state` | `gate_state.py` → `gate_state_model.py` 리네임 후 import 누락 | `gate_state import` → `gate_state_model import` 전체 수정 |
+| `ModuleNotFoundError: chzzk_api` | `chzzk_api.py` → `chzzk_client.py` 리네임 후 import 누락 | `chzzk_api` → `chzzk_client as chzzk_api` 별칭 사용 |
+| `ImportError: cannot import name 'utils'` | `utils.py` → `_utils.py` 리네임 후 `__init__.py` 재수출 누락 | `target_downloader/__init__.py`에서 `_utils as utils` 별칭 추가 |
+
+---
+
+## 🔧 Phase 2: 파일명 재작정 (진행 중)
+
+### 진행 중인 리네임 (Low-risk 우선순위)
+
+| # | 변경 전 | 변경 후 | Import Count | 상태 |
+|---|---|---|---|---|
+| 1 | `core/speed_window.py` | `core/speed_window_util.py` | 5 | ✅ 완료 (962 passed) |
+| 2 | `core/tool_log.py` | `core/tool_log_util.py` | ? | ⏳ 예정 |
+| 3 | `core/client_opts.py` | `core/client_opts_model.py` | 2 | ⏳ 예정 |
+| 4 | `infra/safe_archive.py` | `infra/safe_archive_util.py` | 2 | ⏳ 예정 |
+| 5 | `infra/cleanup.py` | `infra/cleanup_util.py` | 3 | ⏳ 예정 |
+| 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 3 | ⏳ 예정 |
+| 7 | `core/log_error.py` | `core/log_handler.py` | 9 | ⏳ 예정 |
+| 8 | `core/log_history.py` | `core/log_history_model.py` | 10 | ⏳ 예정 |
+| 9 | `infra/paths.py` | `infra/paths_util.py` | 12 | ⏳ 예정 |
+| 10 | `core/raw_log.py` | `core/raw_log_handler.py` | 98 | ⏳ 예정 (high-risk) |
+
+### 진행 전략
+1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행
+2. **매 rename마다**: `git mv` → `sed` import 교체 → `pytest` 검증
+3. **High-risk는 별칭 방어**: `raw_log.py` 같이 import가 98건인 경우, `__init__.py` 재수출에 `_as` 별칭 추가로 점진적 전환
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.

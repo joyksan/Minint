@@ -17,7 +17,7 @@ from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quaran
 from chzzktube.infra.provisioning.downloader import DownloadTask, ParallelDownloader
 from chzzktube.infra.provisioning.planner import ProvisionPlan
 from chzzktube.infra.provisioning.verifier import Verifier
-from chzzktube.infra.safe_archive import safe_extract_tar, safe_extract_zip
+from chzzktube.infra.safe_archive_util import safe_extract_tar, safe_extract_zip
 
 
 # [v3.13.0] 아카이브 해제는 `infra/safe_archive` 단일 출처를 쓴다.

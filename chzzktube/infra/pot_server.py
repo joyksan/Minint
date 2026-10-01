@@ -26,7 +26,7 @@ from chzzktube.core.raw_log import log_f12_cli, log_f12_net
 # 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
 # 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
 from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
-from chzzktube.infra import safe_archive
+from chzzktube.infra import safe_archive_util as safe_archive
 from chzzktube.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
