@@ -105,7 +105,7 @@ MIRROR_MODULES = [
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
     # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
     "chzzktube.infra.ytdlp_inprocess",
-    "chzzktube.infra.ytdlp_runner",
+    "chzzktube.infra.yt_dlp_runner_service",
     # chzzktube.core package init
     "chzzktube.core.__init__",
     # chzzktube.infra package init

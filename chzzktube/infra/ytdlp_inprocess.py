@@ -396,7 +396,7 @@ def cookies_from_browser(browser: str) -> list | None:
 
 
 def _not_installed() -> Exception:
-    from chzzktube.infra.ytdlp_runner import YtdlpError
+    from chzzktube.infra.yt_dlp_runner_service import YtdlpError
 
     return YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
 

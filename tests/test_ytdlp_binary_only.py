@@ -1447,7 +1447,7 @@ class TestYtdlpBinaryRunnerContract:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra import ytdlp_runner
+        from chzzktube.infra import yt_dlp_runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1632,7 +1632,7 @@ class TestOptsToCliArgs:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra import ytdlp_runner
+        from chzzktube.infra import yt_dlp_runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1783,7 +1783,7 @@ class TestNewlineProgressParsing:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra import ytdlp_runner
+        from chzzktube.infra import yt_dlp_runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1977,7 +1977,7 @@ class TestGaugeNeverGoesBackwards:
     """
 
     def test_second_file_does_not_reset_the_gauge(self):
-        from chzzktube.infra import ytdlp_runner as r
+        from chzzktube.infra import yt_dlp_runner_service as r
 
         before = (674, 679.44)   # 99.0% of 679.44MiB
         after = (8.0, 9.73)      # 82.2% of 9.73MiB
@@ -1991,13 +1991,13 @@ class TestGaugeNeverGoesBackwards:
         )
 
     def test_finished_file_accumulates_into_next(self):
-        from chzzktube.infra import ytdlp_runner as r
+        from chzzktube.infra import yt_dlp_runner_service as r
 
         pct = r.batch_percent((9.73, 9.73), prev=(679.44, 679.44))
         assert pct == 100.0, f"두 파일이 모두 끝났는데 100%가 아니다: {pct}"
 
     def test_single_file_is_unaffected(self):
-        from chzzktube.infra import ytdlp_runner as r
+        from chzzktube.infra import yt_dlp_runner_service as r
 
         assert r.batch_percent((50, 100)) == 50.0
 

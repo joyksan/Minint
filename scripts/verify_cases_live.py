@@ -92,7 +92,7 @@ def probe_signal(p: Path):
                     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                     download=False)
                 return None
-            from chzzktube.infra.ytdlp_runner import YtdlpError
+            from chzzktube.infra.yt_dlp_runner_service import YtdlpError
             return YtdlpError("not importable", code="NOT_INSTALLED")
         except BaseException as e:  # noqa: BLE001
             return e

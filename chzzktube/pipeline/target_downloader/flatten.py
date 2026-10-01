@@ -3,7 +3,7 @@
 # [P3-15b] `import yt_dlp` 제거 — `infra.ytdlp_runner.extract_info`로 전환.
 # `extract_flat=True` → `--flat-playlist` (opts_to_args가 번역).
 from chzzktube.core.playlist_model import normalize_youtube_channel_url
-from chzzktube.infra import ytdlp_runner
+from chzzktube.infra import yt_dlp_runner_service as ytdlp_runner
 from chzzktube.pipeline.classifier_service import ClassifiedTarget, ItemClassifier
 from chzzktube.pipeline.target_downloader._utils import _has_configured_cookies
 

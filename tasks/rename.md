@@ -258,6 +258,22 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #9: paths.py → paths_util.py ✅ + 커밋 (17 files, monkeypatch 문자열 포함) | Cline |
 | 2026-10-01 | Rename #10: raw_log.py → raw_log_handler.py ✅ + 커밋 (high-risk 98 refs, 60 files changed) | Cline |
 | 2026-10-01 | Rename #11-13: playlist_model, live_recorder_handler, finalizer_handler ✅ + 커밋 — 교훈 3: __import__() 문자열 | Cline |
+| 2026-10-01 | Rename #14-16: dl_context_model, progress_emitter_service, downloader_worker ✅ + 커밋 — 교훈 4: skip 회귀 은폐 | Cline |
+
+### 🔴 발견된 교훈 (rename 실행 규칙)
+
+| # | 교훈 | 규칙 |
+|---|---|---|
+| 1 | 루트 `main.py` 진입점 import 누락 (cleanup #5에서 발견) | grep 대상에 루트 `.py` 포함 |
+| 2 | PyInstaller `.spec` 파일 import 누락 (payload_manifest #6에서 5테스트 실패) | grep 대상에 `*.spec` 포함 |
+| 3 | `__import__("모듈명")` 동적 로드 문자열 (live_recorder #12에서 발견) | 문자열 동적 import도 grep |
+| 4 | 파일 경로 문자열 검사 테스트가 **skip으로 회귀 은폐** (downloader #16에서 962→960 발견) | rename 후 passed/skipped 수 변화 모니터링 필수 |
+
+### 검증 체크리스트 (매 rename마다)
+
+1. `git mv` → 패턴 분류 sed → 잔여 grep
+2. `uv run pytest tests/ -q` → **962 passed, 2 skipped** 확인 (숫자 변화 = 의심)
+3. 커밋 (변경 파일 단위)
 | 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
@@ -323,7 +339,7 @@ $ uv run pytest tests/ -q
 | 13 | `pipeline/finalizer.py` | `pipeline/finalizer_handler.py` | 6 | ✅ 완료 (테스트 파일 경로 문자열 수정) |
 | 14 | `pipeline/dl_context.py` | `pipeline/dl_context_model.py` | 7 | ✅ 완료 (단순 from import) |
 | 15 | `pipeline/progress_emitter.py` | `pipeline/progress_emitter_service.py` | 11 | ✅ 완료 (hasattr 속성 접근 수정) |
-| 16 | `workers/downloader.py` | `workers/downloader_worker.py` | 9 | ⏳ 다음 예정 |
+| 16 | `workers/downloader.py` | `workers/downloader_worker.py` | 9 | ✅ 완료 (**교훈 4**: skip 회귀 은폐 발견→수정) |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행

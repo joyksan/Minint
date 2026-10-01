@@ -13,7 +13,7 @@ from typing import ClassVar
 # 판정 대상(`MIRROR_REGISTRY`의 yt-dlp 바이너리)과 실행 대상이 같아진다.
 # 계약: infra/ytdlp_runner.py — A형 분석(--dump-single-json) / B형 다운로드
 # / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
-from chzzktube.infra import ytdlp_runner
+from chzzktube.infra import yt_dlp_runner_service as ytdlp_runner
 
 # 테스트 및 모듈 호환성을 위한 별칭 — 타입/테스트가 `YoutubeDL`을 참조한다.
 # [주의] 이 이름은 더 이상 yt_dlp.YoutubeDL이 **아니다.** 남겨둔 이유는
