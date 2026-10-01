@@ -223,10 +223,12 @@ def _verify_host_ffmpeg(host_bin: Path) -> bool:
     실행 불가한 바이너리를 격리 캐시에 심는 것이 그 우회의 한 형태다.
     검증 실패면 **승격하지 않는다** → 아카이브 산출물 경로로 내려간다.
     """
-    from chzzktube.infra import components
+    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+    from chzzktube.infra.provisioning.verifier import Verifier
 
+    spec = MIRROR_REGISTRY["ffmpeg"]
     try:
-        return bool(components._verify_ffmpeg(str(host_bin)))
+        return Verifier.verify_binary(spec, host_bin).success
     except Exception as e:  # noqa: BLE001 — 프로브 자체가 죽어도 '승격 불가'로 수렴
         log_f12_net(
             f"host ffmpeg verification error ({host_bin}): {type(e).__name__}: {e}",
