@@ -129,11 +129,48 @@ class MediaController(QObject):
         self._set_analyzing(True)
         self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
         # View 시그널로 포워딩 (Controller가 중개)
+        # [v4.0.0 Phase 1] Qt Signal 릴레이와 EventBus를 병렬 발행한다.
+        # Task 1.3 계약: 워커 결과를 버스에 던지면 View가 직접 구독한다.
         self.worker_analyze.result_ready.connect(self.analyze_result_ready)
+        self.worker_analyze.result_ready.connect(self._emit_bus_analyze_result)
         self.worker_analyze.error_occurred.connect(self.analyze_error_occurred)
+        self.worker_analyze.error_occurred.connect(self._emit_bus_analyze_error)
         self.worker_analyze.activity.connect(self.analyze_activity)
+        self.worker_analyze.activity.connect(self._emit_bus_analyze_activity)
         self.worker_analyze.finished.connect(self._on_analyzer_finished)
         self.worker_analyze.start()
+
+    # ── EventBus 발행 (v4.0.0 Phase 1 Task 1.3) ──────────────
+    # Qt Signal 릴레이와 병렬 — View가 버스를 구독하면 릴레이를 제거한다.
+
+    @staticmethod
+    def _emit_bus_analyze_result(payload) -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.AnalyzeResult(
+                payload=dict(payload or {})
+            ))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 분석 결과를 막지 않음
+            pass
+
+    @staticmethod
+    def _emit_bus_analyze_error(error) -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.AnalyzeError(error=error))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 오류 보고를 막지 않음
+            pass
+
+    @staticmethod
+    def _emit_bus_analyze_activity() -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.AnalyzeActivity())
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
+            pass
 
     def _terminate_analyzer(self):
         """분석 워커 정상 종료 (quit + wait). QThread 및 mock 모두 대응."""
@@ -243,8 +280,22 @@ class MediaController(QObject):
             skip_signal=self.skip_changed,
         )
         w.finished_all.connect(v.on_download_finished)
+        # [v4.0.0 Phase 1] 완료 신호를 버스에도 태운다. View가 버스를 구독하면
+        # 위 직결을 제거한다 — Worker가 View 메서드를 직접 참조하지 않게.
+        w.finished_all.connect(self._emit_bus_download_finished)
         self.worker_dl = w
         w.start()
+
+    @staticmethod
+    def _emit_bus_download_finished(success_count, fail_count) -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.DownloadFinished(
+                success_count=int(success_count), fail_count=int(fail_count)
+            ))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
+            pass
 
     def begin_download(self):
         self._set_running(True)

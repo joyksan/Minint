@@ -120,6 +120,66 @@ class StartupCoordinator(QObject):
                 self._state.deps_ok = True
             self._try_emit_ready()
 
+    # ── EventBus 구독 (v4.0.0 Phase 1) ──────────────────────────
+    # Qt Signal 직접 연결 없이 버스로 보고를 받는다. MainWindow 같은 중앙
+    # 라우터가 report_*를 호출해 주지 않아도 된다 — 워커가 버스에 던지면
+    # 여기서 받는다.
+
+    def on_bus_deps_checked(self, event) -> None:
+        """UpdateWorker deps 검사 완료 → Coordinator 보고."""
+        from chzzktube.core.event_bus import DepsChecked
+
+        assert isinstance(event, DepsChecked)
+        stale = list(event.stale or ())
+        if stale:
+            self.report_deps(True, "deps ok (stale pending)")
+        else:
+            self.report_deps(True, "deps ok", summary=event.env_summary)
+
+    def on_bus_deps_failed(self, event) -> None:
+        """deps 게이트 실패 목록 → 입력 잠금 유지."""
+        from chzzktube.core.event_bus import DepsFailed
+
+        assert isinstance(event, DepsFailed)
+        labels = list(event.labels or ())
+        if labels:
+            self.report_deps(False, f"components missing — {', '.join(labels)}")
+        else:
+            self.report_deps(True, "deps ok")
+
+    def on_bus_upgrade_done(self, event) -> None:
+        """일괄 수급 완료 → 업그레이드 보고."""
+        from chzzktube.core.event_bus import UpgradeDone
+
+        assert isinstance(event, UpgradeDone)
+        self.report_upgrade(bool(event.ok), event.summary)
+
+    def on_bus_pot_finished(self, event) -> None:
+        """POT 완료 → pot 보고."""
+        from chzzktube.core.event_bus import PotFinished
+
+        assert isinstance(event, PotFinished)
+        self.report_pot(bool(event.ok), event.msg, event.env_summary)
+
+    def on_bus_missing(self, event) -> None:
+        """누락 의존성 이름 목록 → 표준 WARN 발산."""
+        from chzzktube.core.event_bus import DepsMissing
+
+        assert isinstance(event, DepsMissing)
+        self._on_missing_detected(list(event.names or ()))
+
+    def subscribe_bus(self, bus=None) -> None:
+        """EventBus에 Coordinator 핸들러를 등록한다. 중복 등록 방지."""
+        from chzzktube.core import event_bus as _bus_mod
+
+        b = bus or _bus_mod.get_bus()
+        b.on(_bus_mod.DepsChecked, self.on_bus_deps_checked)
+        b.on(_bus_mod.DepsFailed, self.on_bus_deps_failed)
+        b.on(_bus_mod.UpgradeDone, self.on_bus_upgrade_done)
+        b.on(_bus_mod.PotFinished, self.on_bus_pot_finished)
+        b.on(_bus_mod.DepsMissing, self.on_bus_missing)
+        return None
+
     def report_upgrade(self, ok: bool, summary: str):
         with self._lock:
             self._state.set_upgrade(True)
@@ -244,6 +304,14 @@ class StartupCoordinator(QObject):
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
                 self.ready_emitted.emit("SYS", False, "Environment ready")
                 self.ui_unlocked.emit()
+                # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
+                # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.
+                try:
+                    from chzzktube.core import event_bus as _bus_mod
+
+                    _bus_mod.emit(_bus_mod.StartupUnlocked())
+                except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
+                    pass
 
     # ── 테스트 호환 프로퍼티 ──────────────────────────────────
 

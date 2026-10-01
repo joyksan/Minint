@@ -537,6 +537,27 @@ class POTManager(QObject):
         except ValueError:
             pass
 
+    # ── EventBus 발행 (v4.0.0 Phase 1) ──────────────────────────
+    # Qt Signal과 병렬 발행 — Coordinator는 버스를 구독한다.
+
+    @staticmethod
+    def _emit_bus_missing(names) -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.DepsMissing(names=tuple(names or ())))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 누락 보고를 막지 않음
+            pass
+
+    @staticmethod
+    def _emit_bus_progress() -> None:
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.PotProgress())
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
+            pass
+
     def ensure_ready(self, mode="gate"):
         if mode not in {"prewarm", "gate"}:
             raise ValueError(f"unknown POT mode: {mode}")
@@ -559,8 +580,13 @@ class POTManager(QObject):
         # [누락 중계 2026-10-01] 워커는 **이름만** 알린다. 표준 WARN 문구는
         # 상위 StartupCoordinator가 만든다(기동 신호 표기의 단일 지점).
         worker.missing_detected.connect(self.missing_detected)
+        # [v4.0.0 Phase 1] 같은 이름을 EventBus에도 던진다 — Coordinator가
+        # Qt Signal 직결 없이 버스를 구독한다.
+        worker.missing_detected.connect(self._emit_bus_missing)
         # [Followup-1] 빌드 수급 하트비트를 View로 릴레이 — 폴백 타이머 연장에 사용
         worker.heartbeat.connect(self.pot_work_tick)
+        # [v4.0.0 Phase 1] 하트비트도 버스에 태운다.
+        worker.heartbeat.connect(self._emit_bus_progress)
         worker.start()
         # [모드별 토큰] gate="starting" / prewarm="prewarm" — Coordinator가
         # 이 토큰을 raw 버스에 로그로 남긴다 (의미 왜곡 방지).
@@ -607,6 +633,18 @@ class POTManager(QObject):
         self.pot_finished.emit(
             ok, self._mode if ok else "failed", env_summary or self._staged_env_summary
         )
+        # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
+        # Qt Signal은 Phase 1 기간 병렬 유지.
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.PotFinished(
+                ok=bool(ok),
+                msg=self._mode if ok else "failed",
+                env_summary=env_summary or self._staged_env_summary,
+            ))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
+            pass
 
     def _start_pending_gate(self):
         """완료된 prewarm 워커의 Signal 처리 후 gate 워커를 시작한다."""

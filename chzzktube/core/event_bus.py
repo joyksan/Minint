@@ -1,0 +1,215 @@
+"""event_bus — 제어 신호용 애플리케이션 이벤트 버스 (v4.0.0 Phase 1).
+
+[raw_log와 뭐가 다른가]
+- `raw_log`는 **로그 버스**다: LogEvent를 history/F12/TUI로 라우팅한다.
+- 이 버스는 **제어 버스**다: "deps 검사 끝남", "POT 준비됨", "READY 발산" 같은
+  상태 전이 신호를 전달한다. LogEvent를 만들지 않고, 화면에 그리지 않는다.
+- 로그 버스와 제어 버스를 합치면 "표시가 판정이 된다"(§12-48). 그래서 둔다.
+
+[스레드 모델]
+- Qt Signal 기반이라 Qt 스레드 경계를 그대로 탄다. 워커 스레드에서 emit해도
+  구독자 슬롯은 수신 스레드의 이벤트 루프에서 돈다(QueuedConnection 명시).
+- 발행자는 구독자를 모른다. 구독자는 버스만 본다. MainWindow 같은 중앙
+  라우터가 `.connect()`로 1:1 배선하지 않는다.
+
+[사용법]
+    bus.emit(DepsChecked(ok=True, summary="..."))
+    bus.on(DepsChecked, handler)
+
+이벤트는 dataclass 불변 객체다. 문자열 토큰 금지 — 필드 이름이 계약이다.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+from PySide6.QtCore import QObject, Qt, Signal
+
+
+# ── 제어 이벤트 정의 (불변 dataclass) ──────────────────────────────
+
+@dataclass(frozen=True)
+class DepsChecked:
+    """UpdateWorker deps 검사 완료. stale 목록은 후속 upgrade 판단용 데이터다."""
+
+    stale: tuple = ()
+    env_summary: str = ""
+
+
+@dataclass(frozen=True)
+class DepsFailed:
+    """deps 검사 실패. 라벨 목록만 싣는다 — 문구는 Coordinator가 만든다."""
+
+    labels: tuple = ()
+
+
+@dataclass(frozen=True)
+class StaleFound:
+    """PyPI 조회 결과. 게이트와 무관하게 뒤따르는 정보다."""
+
+    stale: tuple = ()
+
+
+@dataclass(frozen=True)
+class UpgradeDone:
+    """일괄 수급 완료."""
+
+    ok: bool = False
+    summary: str = ""
+
+
+@dataclass(frozen=True)
+class PotStatus:
+    """POT 상태 토큰. raw 버스 로그용이 아니라 상태 전이 판단용이다."""
+
+    status: str = ""
+
+
+@dataclass(frozen=True)
+class PotFinished:
+    """POT prewarm/gate 완료. Coordinator가 READY 게이트에 쓴다."""
+
+    ok: bool = False
+    msg: str = ""
+    env_summary: str = ""
+
+
+@dataclass(frozen=True)
+class PotProgress:
+    """POT 빌드 수급 진행 하트비트. 무페이로드 — 게이트 워치독 연장에만 쓴다."""
+
+
+@dataclass(frozen=True)
+class DepsMissing:
+    """누락 의존성 이름 목록. 표준 WARN 문구는 Coordinator가 만든다."""
+
+    names: tuple = ()
+
+
+@dataclass(frozen=True)
+class StartupUnlocked:
+    """READY 발산 — UI 잠금 해제. 발산은 Coordinator 단독 권한이다."""
+
+
+@dataclass(frozen=True)
+class AnalyzeResult:
+    """분석 성공. View 렌더링용 데이터 운반체다."""
+
+    payload: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AnalyzeError:
+    """분석 실패. 분류된 오류 사건 — 문자열 파싱 금지."""
+
+    error: object = None
+
+
+@dataclass(frozen=True)
+class AnalyzeActivity:
+    """분석 진행 하트비트. 무페이로드 — 분석 워치독 연장에만 쓴다."""
+
+
+@dataclass(frozen=True)
+class DownloadFinished:
+    """배치 다운로드 완료."""
+
+    success_count: int = 0
+    fail_count: int = 0
+
+
+# ── 버스 본체 ─────────────────────────────────────────────────────
+
+_EVENT_TYPES: tuple = (
+    DepsChecked,
+    DepsFailed,
+    StaleFound,
+    UpgradeDone,
+    PotStatus,
+    PotFinished,
+    PotProgress,
+    DepsMissing,
+    StartupUnlocked,
+    AnalyzeResult,
+    AnalyzeError,
+    AnalyzeActivity,
+    DownloadFinished,
+)
+
+
+class _BusBridge(QObject):
+    """Qt 스레드 경계를 타기 위한 내부 브리지. 외부에서 직접 쓰지 않는다."""
+
+    _dispatch = Signal(object)
+
+
+class EventBus:
+    """제어 신호용 Pub/Sub 버스. 발행자는 구독자를 모른다."""
+
+    def __init__(self) -> None:
+        self._subs: dict[type, list[Callable]] = {t: [] for t in _EVENT_TYPES}
+        self._bridge = _BusBridge()
+        # 수신 스레드 이벤트 루프에서 구독자를 호출한다. 워커 스레드에서
+        # emit해도 슬롯이 UI 스레드에서 돈다 — 직접 함수 호출과 다르다.
+        self._bridge._dispatch.connect(
+            self._deliver, Qt.ConnectionType.QueuedConnection
+        )
+
+    def on(self, event_type: type, handler: Callable) -> Callable:
+        """구독 등록. 해제용으로 handler를 그대로 돌려준다."""
+        subs = self._subs.get(event_type)
+        if subs is None:
+            raise ValueError(f"unknown event type: {event_type!r}")
+        if handler not in subs:
+            subs.append(handler)
+        return handler
+
+    def off(self, event_type: type, handler: Callable) -> None:
+        """구독 해제. 없으면 조용히 넘긴다."""
+        subs = self._subs.get(event_type)
+        if subs is None:
+            return
+        try:
+            subs.remove(handler)
+        except ValueError:
+            pass
+
+    def emit(self, event: object) -> None:
+        """발행. 타입 미등록 이벤트는 거부한다 — 문자열 토큰 금지의 강제 장치다."""
+        if type(event) not in self._subs:
+            raise ValueError(f"unknown event type: {type(event)!r}")
+        self._bridge._dispatch.emit(event)
+
+    def emit_sync(self, event: object) -> None:
+        """동기 발행. 테스트·동일 스레드 보고용 — 운영 경로는 emit()을 쓴다."""
+        if type(event) not in self._subs:
+            raise ValueError(f"unknown event type: {type(event)!r}")
+        self._deliver(event)
+
+    def _deliver(self, event: object) -> None:
+        for handler in tuple(self._subs.get(type(event), ())):
+            handler(event)
+
+    @property
+    def subscriber_counts(self) -> dict[str, int]:
+        """디버깅용 구독자 수 스냅샷."""
+        return {t.__name__: len(h) for t, h in self._subs.items()}
+
+
+# 프로세스 전역 기본 버스. 테스트는 직접 EventBus()를 만들어 격리한다.
+_default_bus = EventBus()
+
+
+def get_bus() -> EventBus:
+    """기본 버스 반환."""
+    return _default_bus
+
+
+def emit(event: object) -> None:
+    """기본 버스에 발행."""
+    _default_bus.emit(event)
+
+
+def on(event_type: type, handler: Callable) -> Callable:
+    """기본 버스에 구독."""
+    return _default_bus.on(event_type, handler)

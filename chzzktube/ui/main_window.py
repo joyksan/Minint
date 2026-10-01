@@ -196,6 +196,10 @@ class MainWindow(QMainWindow):
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
         self._pot_manager.pot_work_tick.connect(self._on_pot_work_tick)
         self._startup_coord.ui_unlocked.connect(self._on_startup_unlocked)
+        # [v4.0.0 Phase 1] Coordinator가 EventBus를 구독한다. 워커가 버스에
+        # 던지면 MainWindow를 거치지 않고 Coordinator에 닿는다. 기존 Qt Signal
+        # 직결은 Phase 1 기간 병렬 유지 — View 쪽 버스 이관(Task 1.2/1.3) 후 제거.
+        self._startup_coord.subscribe_bus()
 
         self.settings_dlg = None
         self.verbose_win = None

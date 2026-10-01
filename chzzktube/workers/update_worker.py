@@ -240,6 +240,19 @@ class UpdateWorker(QThread):
         #   여기서 막아도 빌드는 진행된다 — 그저 "준비됐다"고 속이지 않는다.
         self.deps_failed.emit(gate_failures)
         self.check_done.emit([])
+        # [v4.0.0 Phase 1] 같은 사실을 EventBus에도 던진다. Coordinator는
+        # 버스를 구독하므로 MainWindow 같은 중앙 라우터 없이 보고가 닿는다.
+        # 기존 Qt Signal은 Phase 1 기간 병렬 유지 — Task 1.2에서 View 쪽을
+        # 버스로 옮긴 뒤 제거한다.
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.DepsFailed(labels=tuple(gate_failures)))
+            _bus_mod.emit(_bus_mod.DepsChecked(
+                stale=(), env_summary=self.env_summary
+            ))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음
+            pass
 
         if self.check_updates:
             for label, pypi_name, cur, latest in updater.outdated_packages(channel=self.channel):
@@ -343,3 +356,10 @@ class UpdateWorker(QThread):
         ok_overall = (len(failed) == 0) and (len(ok) > 0 or len(results) == 0)
         summary = f"{len(ok)} ok, {len(failed)} failed" if failed else f"{len(ok)} components provisioned"
         self.upgrade_done.emit(ok_overall, summary)
+        # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
+        try:
+            from chzzktube.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.UpgradeDone(ok=bool(ok_overall), summary=summary))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
+            pass
