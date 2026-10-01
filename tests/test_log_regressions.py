@@ -10,6 +10,7 @@ from collections import deque
 from unittest.mock import patch
 
 import chzzktube
+from chzzktube.core import log_history_model as log_history
 from chzzktube.core import raw_log
 from chzzktube.core.log_event import LogEvent
 
@@ -32,7 +33,7 @@ def test_raw_bus_overflow_is_bounded_and_summarized_once():
                 False,
             )
 
-        with patch.object(chzzktube.core.log_history, "log") as history_log:
+        with patch.object(log_history, "log") as history_log:
             assert not dispatcher.publish(
                 LogEvent(
                     stage="SYS",
