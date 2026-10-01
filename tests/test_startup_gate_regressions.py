@@ -561,7 +561,7 @@ def test_needs_pot_retry_detection():
     시점에 끝나고(workers/analyze_worker → log_error.classify) 소비자는
     ErrorCode만 읽는다.
     """
-    from chzzktube.core import log_error
+    from chzzktube.core import log_handler as log_error
 
     def is_bot(raw):
         return log_error.classify(raw).code is log_error.ErrorCode.BOT_CHECK
@@ -578,7 +578,7 @@ def test_error_codes_cover_observed_failures():
     [배경] 사진 실측: ANAL FAIL 줄이 111자로 잘리며 404가 문장 속에 묻혔다.
     분류가 되면 TUI는 'not found → check URL (F12)' 한 줄로 끝난다.
     """
-    from chzzktube.core import log_error
+    from chzzktube.core import log_handler as log_error
 
     cases = {
         "Unable to download API page: HTTP Error 404: Not Found":
@@ -606,7 +606,7 @@ def test_classify_keeps_original_for_f12():
     원문(detail)에 남는다. TUI에 404를 직접 찍지 않는 것이 의도다 —
     "무엇을 하고 무엇을 할지"만 말하고 세부는 F12로 보낸다(§12-47).
     """
-    from chzzktube.core import log_error
+    from chzzktube.core import log_handler as log_error
 
     raw = ("ERROR: [youtube] X: HTTP Error 404: Not Found "
            "(caused by Request('https://…')); please report this issue")

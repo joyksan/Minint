@@ -43,7 +43,7 @@ from chzzktube.core.client_opts_model import (
     _apply_pot_opts,
     _dedupe_by_label,
 )
-from chzzktube.core import log_error
+from chzzktube.core import log_handler as log_error
 from chzzktube.core.dl_platform import detect_content_type
 from chzzktube.core.media_model import (
     format_dropdown_label,

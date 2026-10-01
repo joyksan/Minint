@@ -124,7 +124,7 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
     [DL 경로 ErrorCode 배선] 예외 원문을 log_error.classify로 1회 분류해
     AnalysisError(code, detail)를 저장한다. finalizer는 err.code로만 분기한다.
     """
-    from chzzktube.core.log_error import classify, ErrorCode
+    from chzzktube.core.log_handler import classify, ErrorCode
 
     # DL 경로에서는 fallback을 DOWNLOAD_FAILED로 — 분석 계층과 구분
     analyzed = classify(reason, fallback=ErrorCode.DOWNLOAD_FAILED)

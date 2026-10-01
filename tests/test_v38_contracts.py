@@ -231,7 +231,7 @@ class TestFailSingleEmission:
         assert len(failed) == 1
         url, err = failed[0]
         assert url == "https://youtu.be/x"
-        from chzzktube.core.log_error import AnalysisError, ErrorCode
+        from chzzktube.core.log_handler import AnalysisError, ErrorCode
         assert isinstance(err, AnalysisError)
         assert err.code == ErrorCode.DOWNLOAD_FAILED  # fallback
         assert err.detail == "bot block"

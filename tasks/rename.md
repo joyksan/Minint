@@ -252,6 +252,7 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #4: client_opts.py → client_opts_model.py (20 refs, 테스트 파일명 문자열 경로 수정) ✅ | Cline |
 | 2026-10-01 | Rename #5: cleanup.py → cleanup_util.py (3 refs + infra __init__ alias + **main.py 진입점 교훈**) ✅ | Cline |
 | 2026-10-01 | Phase 2 rename #5 커밋 완료 (8 files changed, 100%) — 교훈: 루트 main.py까지 grep 필수 | Cline |
+| 2026-10-01 | Rename #6: payload_manifest.py → payload_manifest_model.py ✅ + 커밋 — 교훈 2: .spec 파일 grep 필수 | Cline |
 | 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
@@ -307,8 +308,8 @@ $ uv run pytest tests/ -q
 | 3 | `infra/safe_archive.py` | `infra/safe_archive_util.py` | 6 | ✅ 완료 (테스트 파일명 검사 수정) |
 | 4 | `core/client_opts.py` | `core/client_opts_model.py` | 20 | ✅ 완료 (테스트 경로 문자열 수정) |
 | 5 | `infra/cleanup.py` | `infra/cleanup_util.py` | 3+ | ✅ 완료 (infra/__init__ alias + main.py 진입점) |
-| 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 3 | ⏳ 다음 예정 |
-| 7 | `core/log_error.py` | `core/log_handler.py` | 9 | ⏳ 예정 |
+| 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 4+ | ✅ 완료 (spec 파일 import 교훈 2) |
+| 7 | `core/log_error.py` | `core/log_handler.py` | 9 | ⏳ 다음 예정 |
 | 8 | `core/log_history.py` | `core/log_history_model.py` | 10 | ⏳ 예정 |
 | 9 | `infra/paths.py` | `infra/paths_util.py` | 12 | ⏳ 예정 |
 | 10 | `core/raw_log.py` | `core/raw_log_handler.py` | 98 | ⏳ 예정 (high-risk) |
