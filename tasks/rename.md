@@ -250,7 +250,8 @@ $ uv run pytest tests/ -q
 | 2026-10-01 | Rename #2: tool_log.py → tool_log_util.py (2 refs, sed word boundary 문제 → editor 직접 수정) ✅ | Cline |
 | 2026-10-01 | Rename #3: safe_archive.py → safe_archive_util.py (6 refs, test 파일명 검사 코드 수정) ✅ | Cline |
 | 2026-10-01 | Rename #4: client_opts.py → client_opts_model.py (20 refs, 테스트 파일명 문자열 경로 수정) ✅ | Cline |
-| 2026-10-01 | Phase 2 renames #1-#3 커밋 완료 (commit: rename: Phase 2 low-risk renames #1-#3) — 17 files changed | Cline |
+| 2026-10-01 | Rename #5: cleanup.py → cleanup_util.py (3 refs + infra __init__ alias + **main.py 진입점 교훈**) ✅ | Cline |
+| 2026-10-01 | Phase 2 rename #5 커밋 완료 (8 files changed, 100%) — 교훈: 루트 main.py까지 grep 필수 | Cline |
 | 2026-10-01 | Phase 2 rename #4 커밋 완료 (9 files changed, 100%) | Cline |
 
 > 이 파일은 작업 진행 중 **실시간으로 갱신**됩니다.
@@ -302,11 +303,11 @@ $ uv run pytest tests/ -q
 | # | 변경 전 | 변경 후 | Import Count | 상태 |
 |---|---|---|---|---|
 | 1 | `core/speed_window.py` | `core/speed_window_util.py` | 5 | ✅ 완료 (962 passed) |
-| 2 | `core/tool_log.py` | `core/tool_log_util.py` | ? | ⏳ 예정 |
-| 3 | `core/client_opts.py` | `core/client_opts_model.py` | 2 | ⏳ 예정 |
-| 4 | `infra/safe_archive.py` | `infra/safe_archive_util.py` | 2 | ⏳ 예정 |
-| 5 | `infra/cleanup.py` | `infra/cleanup_util.py` | 3 | ⏳ 예정 |
-| 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 3 | ⏳ 예정 |
+| 2 | `core/tool_log.py` | `core/tool_log_util.py` | 9 | ✅ 완료 (sed word boundary → editor 수정) |
+| 3 | `infra/safe_archive.py` | `infra/safe_archive_util.py` | 6 | ✅ 완료 (테스트 파일명 검사 수정) |
+| 4 | `core/client_opts.py` | `core/client_opts_model.py` | 20 | ✅ 완료 (테스트 경로 문자열 수정) |
+| 5 | `infra/cleanup.py` | `infra/cleanup_util.py` | 3+ | ✅ 완료 (infra/__init__ alias + main.py 진입점) |
+| 6 | `infra/payload_manifest.py` | `infra/payload_manifest_model.py` | 3 | ⏳ 다음 예정 |
 | 7 | `core/log_error.py` | `core/log_handler.py` | 9 | ⏳ 예정 |
 | 8 | `core/log_history.py` | `core/log_history_model.py` | 10 | ⏳ 예정 |
 | 9 | `infra/paths.py` | `infra/paths_util.py` | 12 | ⏳ 예정 |

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from chzzktube.control import integrity_notice as notice
-from chzzktube.infra import payload_manifest as pm
+from chzzktube.infra import payload_manifest_model as pm
 
 
 def _report(**kw):

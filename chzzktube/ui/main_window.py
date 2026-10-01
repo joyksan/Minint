@@ -1228,7 +1228,7 @@ class MainWindow(QMainWindow):
             report_startup_integrity,
             show_integrity_dialog,
         )
-        from chzzktube.infra.payload_manifest import verify_deployment
+        from chzzktube.infra.payload_manifest_model import verify_deployment
 
         try:
             report = verify_deployment()

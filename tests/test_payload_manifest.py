@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra import payload_manifest as pm
+from chzzktube.infra import payload_manifest_model as pm
 
 
 def _tree(root: Path, files: dict) -> Path:

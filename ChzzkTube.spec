@@ -138,7 +138,7 @@ try:
     import sys as _sys
     _sys.path.insert(0, SPECPATH)
     from chzzktube.core.config import APP_VERSION as _app_version
-    from chzzktube.infra.payload_manifest import build_manifest, save_manifest
+    from chzzktube.infra.payload_manifest_model import build_manifest, save_manifest
     import os.path as _ospath
 
     # coll.name은 실제 빌드에서 문자열이다. 스텁 실행 시 MagicMock이므로
