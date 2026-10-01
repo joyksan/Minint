@@ -35,13 +35,13 @@ from chzzktube.control.controller import MediaController, _is_valid_url
 from chzzktube.control.gate_state_model import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core import config, log_emitter, log_handler as log_error, log_history_model as log_history, raw_log_handler as raw_log
+from chzzktube.core import config, log_emitter_service as log_emitter, log_handler as log_error, log_history_model as log_history, raw_log_handler as raw_log
 from chzzktube.core.dl_platform import (
     _dl_platform,
     _short_platform,
     detect_log_content_kind,
 )
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.media_model import format_stream_summary
 from chzzktube.core.utils import _open_windows_explorer
@@ -1990,7 +1990,7 @@ class MainWindow(QMainWindow):
             )
             self.update_ui_state()
             return
-        from chzzktube.core.log_emitter import format_pick_menu
+        from chzzktube.core.log_emitter_service import format_pick_menu
 
         lines = format_pick_menu(v_list, a_list)
         lines.append("enter: 'N' video  /  'N.M' v+a  /  empty=best")

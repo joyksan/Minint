@@ -14,7 +14,7 @@
 from pathlib import Path
 
 from chzzktube.core import config, raw_log_handler as raw_log
-from chzzktube.core.log_emitter import emit_component, visibility_of
+from chzzktube.core.log_emitter_service import emit_component, visibility_of
 from chzzktube.infra.provisioning.committer import Committer
 from chzzktube.infra.provisioning.executor import Executor, ProvisionResult
 from chzzktube.infra.provisioning.planner import Planner, ProvisionPlan

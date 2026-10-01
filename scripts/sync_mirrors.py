@@ -69,7 +69,7 @@ MIRROR_MODULES = [
     "chzzktube.core.config",
     "chzzktube.core.cookies",
     "chzzktube.core.dl_platform",
-    "chzzktube.core.log_emitter",
+    "chzzktube.core.log_emitter_service",
     "chzzktube.core.log_handler",
     "chzzktube.core.log_event",
     "chzzktube.core.log_history_model",

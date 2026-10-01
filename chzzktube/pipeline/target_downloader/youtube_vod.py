@@ -16,7 +16,7 @@ from chzzktube.infra.ytdlp_inprocess import (
     download_error_class as _download_error_class,
 )
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.log_emitter import emit_event
+from chzzktube.core.log_emitter_service import emit_event
 # [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
 # 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
 from chzzktube.core.raw_log_handler import log_f12_net

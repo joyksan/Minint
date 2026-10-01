@@ -19,7 +19,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from chzzktube.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 # [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
 # 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은

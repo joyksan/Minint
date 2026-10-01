@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chzzktube.core import config, raw_log_handler as raw_log
-from chzzktube.core.log_emitter import emit_component, visibility_of
+from chzzktube.core.log_emitter_service import emit_component, visibility_of
 from chzzktube.core.raw_log_handler import log_f12_net
 from chzzktube.infra.provisioning.manifest import ProvisionManifest
 from chzzktube.infra.provisioning.resolver import (

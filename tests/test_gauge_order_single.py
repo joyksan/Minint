@@ -31,7 +31,7 @@
 """
 import pytest
 
-from chzzktube.core.log_emitter import emit_progress, format_log_line
+from chzzktube.core.log_emitter_service import emit_progress, format_log_line
 from chzzktube.infra.provisioning.executor import Executor
 
 BAR = "━"

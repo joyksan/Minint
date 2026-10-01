@@ -22,7 +22,7 @@
 degrade 한다: 경고 1줄(F12에 근거) + 안내창 1회, 앱은 계속.
 """
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.log_emitter import emit_error_standard
+from chzzktube.core.log_emitter_service import emit_error_standard
 
 # TUI 한 줄 — `<간결 원인> → <진행/액션>` 규격(§6.2-6), 55자 내외(§6.2-3).
 # 조합(`→`)은 emit_error_standard가 만든다 — 내 문자열에는 넣지 않는다.

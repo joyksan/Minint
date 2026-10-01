@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.log_emitter import emit_component
+from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
 
 
@@ -295,7 +295,7 @@ def test_f12_full_history_excludes_progress_ticks():
     원문(CLI/Network)만 담는다.
     """
     from chzzktube.core import raw_log_handler as raw_log
-    from chzzktube.core.log_emitter import emit_component
+    from chzzktube.core.log_emitter_service import emit_component
 
     seen = []
     fn = lambda ev, is_status: seen.append(ev)

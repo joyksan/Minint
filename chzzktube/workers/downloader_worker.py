@@ -13,7 +13,7 @@ import chzzktube.pipeline.progress_emitter_service as _pe
 import chzzktube.pipeline.target_downloader as _td
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.dl_platform import _dl_platform
-from chzzktube.core.log_emitter import emit_error_warn
+from chzzktube.core.log_emitter_service import emit_error_warn
 from chzzktube.core.speed_window_util import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
@@ -134,7 +134,7 @@ class DownloadWorker(QThread):
             # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
             try:
                 # [v3.8.1] 표준 에러 헬퍼로 변환
-                from chzzktube.core.log_emitter import emit_error_standard
+                from chzzktube.core.log_emitter_service import emit_error_standard
                 raw_log.raw("dl", emit_error_standard("DL", _dl_platform(""), "download failed", message), to_tui=True)
             except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
                 pass

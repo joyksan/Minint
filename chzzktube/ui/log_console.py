@@ -15,7 +15,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QTextEdit
 
-from chzzktube.core.log_emitter import (
+from chzzktube.core.log_emitter_service import (
     STEMLESS_CONT_WIDTH,
     TREE_TOTAL_WIDTH,
     _flow_lines,
@@ -957,7 +957,7 @@ def update_tree_budget(text_edit):
     상한(100)을 두지 않는다 — 창을 가로로 늘리면 잘려 보이던 로그가
     유연하게 펼쳐진다. 초과분은 format_log_line의 '…' 절단이 처리한다.
     """
-    from chzzktube.core import log_emitter
+    from chzzktube.core import log_emitter_service as log_emitter
     char_w = text_edit.fontMetrics().horizontalAdvance(" ")
     if char_w > 0:
         # document margin(8px × 2) + QSS 프레임 여백을 제외한 실제 텍스트 폭
