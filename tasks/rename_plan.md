@@ -56,6 +56,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 > `_model` · `_util` · `_worker`(폴더가 `workers`일 때) · `utils` · `common` · `manager` 만 금지 대상이다.
 
 ---
+
 ## 🔄 현재 진행 상황 (Real-time Module List)
 
 ### ✅ **완료 (Committed)** — Phase 1 (소스 9건 + 이동 5건) · Phase 2 (소스 21건)
@@ -137,6 +138,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 > `tests/test_v38_contracts.py`, `docs/event_bus_map.md`
 
 ---
+
 ## 📊 통계
 
 | 구분 | 수량 | 상태 |
@@ -253,7 +255,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 ### 8. ✅ 확정된 작업 순서 (2026-10-02 리드 승인)
 
-```
+```text
 [Step 0]  P0 BLOCKER  core/config.py CLSIDFromString 버그 단독 패치 → ✅ 완료 (b2c2219)
    ↓
 [Step 1]  더미 제거      git rm main.spec
@@ -279,6 +281,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 > (검토서 §4 는 D를 A보다 앞에 배치했으나 리스크가 역전되어 있어 채택하지 않음)
 
 ---
+
 ## 📋 파일명 재작성 계획 (Module Rename Plan)
 
 ### 🔁 Stage A — 원복 (Rollback) 11건
@@ -446,11 +449,12 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 | I15 | `ui/components/header_bar.py` → `header_bar_widget.py` | ❌ **취소** — 동일 사유 |
 
 ---
+
 ## 🧪 검증 결과
 
 ### 기준선 ① — macOS 측정값 (직전 확정 `cc76514` 시점, **현재 유효성 없음**)
 
-```
+```text
 $ uv run pytest tests/ -q
 962 passed, 2 skipped, 1 warning in 20.52s
 ```
@@ -462,7 +466,7 @@ $ uv run pytest tests/ -q
 
 ### 기준선 ② — Windows 확정 기준선 (`b2c2219` 시점, **2026-10-02 승인**)
 
-```
+```text
 $ uv run pytest tests/ -q
 19 failed, 937 passed, 8 skipped, 1 warning in 48.80s
 ```
@@ -475,7 +479,7 @@ $ uv run pytest tests/ -q
 | warning | 1 (pre-existing) |
 | 확정 커밋 | `b2c2219` fix(core): CLSIDFromString 인자 누락으로 인한 메모리 오염 |
 
-**19건 실패 분류 (전건 사전 존재 — 패치와 무관)**
+***19건 실패 분류 (전건 사전 존재 — 패치와 무관)**
 
 | 유형 | 건수 | 예 |
 | --- | --- | --- |
@@ -493,7 +497,7 @@ $ uv run pytest tests/ -q
 > 이전 규칙: `962 passed, 2 skipped` 확인 (숫자 변화 = 회귀) → **폐기**
 > **신규 규칙: `failed == 19` 이고 `passed == 937` 이면 무회귀로 판정한다.**
 
-```
+```text
 1) uv run pytest tests/ -q
 2) FAILED 목록을 rename 전후로 수집해 집합 비교   ← 1순위 판정
 3) 신규 FAILED가 1건이라도 생기면 회귀           ← 즉시 롤백
@@ -521,7 +525,7 @@ $ uv run pytest tests/ -q
 
 ### 🔴 P0 Blocker — `core/config.py` `CLSIDFromString` 인자 누락 (해소 완료)
 
-```
+```text
 $ uv run pytest tests/ -q
 Windows fatal exception: access violation
   chzzktube/core/config.py:153  _windows_known_folder   ← 손상 지점(쓰기 대상)
@@ -598,7 +602,7 @@ return path or None
 
 ### 정적 검증
 
-```
+```text
 $ uv run python -m compileall chzzktube     # 통과 (exit code 0)
 $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py ChzzkTube.spec
   → 결과 0건이어야 함 (잔여 grep)
@@ -705,10 +709,8 @@ Phase 3 원복 작업에서도 그대로 적용한다.
 
 > *"모듈간 import 변경은 리스크가 큰 작업이니까 우선 여기서 커밋하고 가자"*
 > — `[v4.0.0]context.md`
-
 > *"수정 피로도(Git churn, 임포트 변경 비용)를 일체 고려하지 않으며, 오직 '파이썬 표준 생태계와의 정합성', '네임스페이스 순도', '아키텍처 명확성'만을 최우선 기준으로 삼아 전면 재정렬하기로 결정하였습니다."*
 > — `audit_rename_plan.md` §1
-
 > *"import가 많고적음 상관없이. 원자적 단위로 수정해나가면 리스크는 최소화돼"*
 > — 신규 네이밍 규칙 도입 시 리드
 

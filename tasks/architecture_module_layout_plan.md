@@ -40,7 +40,7 @@
 지적의 근거("로깅 모듈 5개가 루트에 노출되어 인지 부하가 크다")는 **타당**하다.
 그러나 제안된 이름 `logging` 은 **내가 확정한 §2 금기 목록에 명시된 stdlib 모듈명**이다.
 
-```
+```text
 §2 표준 라이브러리 섀도잉 방지
   ❌ test.py, string.py, random.py, math.py, json.py, time.py
   ❌ email.py, token.py, types.py, logging.py      ← 여기가 지점이다
@@ -56,7 +56,7 @@
 | --- | --- |
 | `core/log_emitter_service.py` | `core/diagnostics/log_emitter_service.py` |
 | `core/log_event.py` | `core/diagnostics/log_event.py` |
-| `core/log_handler.py` | `core/diagnostics/error_log_classifier.py` ← 2026-10-02 리드 확정 (원안 `log_handler` → `error_log_handler` → 최종 `error_log_classifier`) |
+| `core/log_handler.py` | `core/diagnostics/error_log_handler.py` ← 2026-10-02 리드 확정 (원안 `log_handler` 에서 변경) |
 | `core/log_history.py` | `core/diagnostics/log_history.py` |
 | `core/raw_log_handler.py` | `core/diagnostics/raw_log_handler.py` |
 
@@ -70,7 +70,7 @@
 지적의 근거("엔티티를 그룹화하여 core/ 루트 인지 부하를 줄여야 한다")는 이해한다.
 그러나 §4(Stuttering 제거)와 정면으로 충돌한다.
 
-```
+```text
 현재 (Phase 3 원복 후)   제안        판정
 core/media.py        →  core/models/media.py         ❌ models.media — 폴더명 중복
 core/playlist.py     →  core/models/playlist.py      ❌ 동일
@@ -88,6 +88,7 @@ core/client_opts.py  →  core/models/client_opts.py   ❌ 동일
 > 실제 밀집도가 문제인 지점은 **`core/log_*` 5종(1,317줄)** 이 한곳에 몰린 구조이며, 이는 §3.1 `diagnostics/` 로 해소한다.
 
 ---
+
 ## 4. ② `infra/` 루트 비대 + yt_dlp 4종 분산 — **수용**
 
 ### 4.1 실측
@@ -114,7 +115,7 @@ core/client_opts.py  →  core/models/client_opts.py   ❌ 동일
 > `yt_dlp/` 는 서드파티 패키지명 `yt_dlp` 와 표기가 완전히 동일해 어휘 혼동이 남는다.
 > `ytdlp/` 로 분리하면 **앱 내부 패키지임이 표기상 즉시 구분**된다.
 
-```
+```text
 chzzktube/infra/
 ├── provisioning/          (11) — 외부 바이너리 수급·검증
 ├── ytdlp/                 ( 4) — yt-dlp 실행·수급·로그     ← 신설
@@ -129,6 +130,7 @@ chzzktube/infra/
 ```
 
 > ⚠️ **서드파티 `yt_dlp` 와의 관계 (혼동 방지)**
+>
 > - `chzzktube/` 안에서 `import yt_dlp` / `from yt_dlp` **직접 참조는 0건**이며(실측),
 >   서드파티 로드는 `ytdlp/inprocess.py` 가 `importlib` 로 **동적 수행**한다.
 > - Python 3 절대 import 규칙상 `chzzktube.infra.ytdlp` 가 서드파티 `yt_dlp` 를 가리지 않는다.
@@ -147,35 +149,21 @@ chzzktube/infra/
 
 ---
 
-## 5. ③ 계층 침범 — **1건 채택 · 1건 기각 (2026-10-02 리드 확정)**
+## 5. ③ 계층 침범 — **수용 (기존 계획과 동일)**
 
-| 모듈 | 현재 | 지적 | 확정 |
+| 모듈 | 현재 | 문제 | 확정 |
 | --- | --- | --- | --- |
-| `core/watchdog.py` | L1 core | 생존성 감지기는 실행 제어로 시스템 메커니즘 | ✅ **`infra/watchdog.py`** (Stage I10) |
-| `core/event_bus.py` | L1 core | 제어 신호 Pub/Sub 버스는 시스템 메커니즘 | ❌ **`core/` 잔류 — Stage I9 취소** |
+| `core/event_bus.py` | L1 core | 제어 신호 Pub/Sub 버스는 시스템 메커니즘 | → `infra/event_bus.py` (Stage I9) |
+| `core/watchdog.py` | L1 core | 생존성 감지기는 실행 제어로 시스템 메커니즘 | → `infra/watchdog.py` (Stage I10) |
 
-### 5.1 `event_bus` 를 `core/` 에 잔류시키는 근거 (기각 사유)
+> 두 모듈은 `tasks/[v4.0.0]Implementation Plan+.md` §5에서 이미 **PySide6 의존성 분리** 대상으로
+> 지목되어 있다. 계층 이동은 그 작업의 선행 조건이며, 별도 사이클이 아니라 **동일 사이클에 수반**한다.
 
-감사 지적("Event Bus 는 시스템 통신 메커니즘이므로 infra/·control/ 이 자연스럽다")은 논리적으로 타당하나,
-**아키텍처적으로는 기각**한다.
-
-| 근거 | 내용 |
-| --- | --- |
-| **의존 방향** | `core/` 내부 모듈이 이벤트를 발행하려고 `infra/` 를 import 하면 **`core → infra` 계층 역류**가 발생한다. 계층 규칙상 `core/` 는 `infra/` 를 알 수 없다 |
-| **순환 참조 위험** | `infra/event_bus.py` 가 `core/log_emitter_service.py` 를 필요로 하는 구조에서, `core/` 모듈이 버스를 필요로 하면 **실질 순환**이 성립한다 |
-| **전역 브로커 성질** | 이벤트 버스는 "특정 계층의 서비스"가 아니라 **모든 계층이 공유하는 최하위 기반 장치**다. 기반 계층은 `core/` 가 맞다 |
-| **어휘 충돌 해소** | `infra/` 로 이동 시 `infra/event_bus.py` 와 `diagnostics/error_log_classifier.py` 가 같은 계층에 놓여 "버스가 무엇을 분류하는가" 라는 모호성이 생긴다 (기존 5건 트레이드오프 §1) |
-
-> **수반하는 부채 (명시적 예외로 기록)**
-> `core/event_bus.py` 는 `PySide6.QtCore`(`QObject`·`Signal`) 를 직접 import 한다.
-> 이는 `Implementation Plan+.md` §5가 지목한 **PySide6 의존성 침범**이며, 계층 이동으로 해소되지 않고 **잔존**한다.
-> 본 결정은 **네이밍·배치 범위의 기각**이며, PySide6 추상화 작업은 **Phase 5 기술 부채**로 이관한다(§9).
-
-### 5.2 계층 의존 규칙 (배치 결정의 강제 기준)
+### 5.1 계층 의존 규칙 (배치 결정의 강제 기준)
 
 | 계층 | 허용 의존 | 금지 의존 |
 | --- | --- | --- |
-| `core/` | `core/` 내부만 · stdlib · **PySide6.QtCore 단, `event_bus.py` 한정(§5.1 예외)** | ❌ `infra/` `control/` `pipeline/` `ui/` `workers/` |
+| `core/` | `core/` 내부만 · stdlib | ❌ `infra/` `control/` `pipeline/` `ui/` `workers/` |
 | `infra/` | `core/` `infra/` · stdlib · 외부 패키지 | ❌ `ui/` `workers/` |
 | `control/` | `core/` `infra/` `control/` · PySide6 | ❌ `ui/` |
 | `pipeline/` | `core/` `infra/` `pipeline/` | ❌ `ui/` `workers/` |
@@ -280,27 +268,11 @@ Get-ChildItem -Recurse -Filter *.py -Path chzzktube |
 Get-ChildItem -Recurse -Filter *_model.py -Path chzzktube
 Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
 
-# V5 — 서브패키지 일관성 (ytdlp 4종이 같은 부모를 가져야 함)
-Get-ChildItem chzzktube/infra/ytdlp -Filter *.py
+# V5 — 서브패키지 일관성 (yt_dlp 4종이 같은 부모를 가져야 함)
+Get-ChildItem chzzktube/infra/yt_dlp -Filter *.py
 ```
 
-> **검사 스코프**: `chzzktube/` 패키지로 한정한다. `scripts/` 는 공식 예외(§9.1).
->
-> ⚠️ **쉘 환경 주의 (Step 7 이식 시 필수)**
-> 위 V1~V5 는 모두 **Windows PowerShell 문법**(`Get-ChildItem -Recurse`)이다.
-> 로컬 Windows 개발 환경에 최적화되어 있으나, GitHub Actions(`.github/workflows/test.yml`)
-> 러너는 `ubuntu-latest`(Linux)이므로 **그대로 옮기면 전부 실패**한다.
->
-> | Windows (PowerShell) | Linux (bash, CI 이식용) |
-> | --- | --- |
-> | `Get-ChildItem -Recurse -Filter *.py -Path chzzktube` | `find chzzktube -name '*.py' -not -path '*__pycache__*'` |
-> | `Get-ChildItem chzzktube/infra/ytdlp -Filter *.py` | `ls chzzktube/infra/ytdlp/*.py` |
-> | `git grep -n -E '<pat>' -- <path>` | 동일 (`git grep` 은 셸 무관) |
->
-> **Step 7 착수 시 위 표에 따라 bash/find/grep 구문으로 변환한 버전을 CI 에 넣는다.**
-> 변환 전까지 V1~V5 는 **로컬 전용**이다.
->
-> V1~V5 는 `rename_plan.md` Step 7(CI 스텝)에 그대로 대응된다.
+> V1~V5 는 `rename_plan.md` Step 7(CI 스텝)에 그대로 반영할 수 있는 형태다.
 > Phase 3 완료 시점에 1회 실행해 기준선을 확보한다.
 
 ---
@@ -310,38 +282,13 @@ Get-ChildItem chzzktube/infra/ytdlp -Filter *.py
 | Phase | 범위 | 선행 조건 |
 | --- | --- | --- |
 | Phase 3 | **네이밍만** (Stage A~F). 폴더 구조는 손대지 않는다 | P0 BLOCKER(`config.py`) 해소 + 리드 승인 ✅ |
-| **Phase 4** | 배치: `infra/ytdlp/` 신설 · `core/diagnostics/` 신설 · `watchdog` 이관 · `target_downloader/` 분할 | Phase 3 완료 + pytest 기준선 재확인 |
-| Phase 5 | **기술 부채 마일스톤** (아래 §9.1) | Phase 4 완료 |
+| **Phase 4** | 배치: `infra/yt_dlp/` 신설 · `core/diagnostics/` 신설 · `event_bus`·`watchdog` 이관 · `target_downloader/` 분할 | Phase 3 완료 + pytest 기준선 재확인 |
+| Phase 5 | `infra/` 잔여 그룹핑 · `ui/dialogs.py`(1,321줄) 분리 | Phase 4 완료 |
 
 > **Phase 3에서 배치를 건드리지 않는 이유**
 > ① 네이밍과 배치를 동시에 하면 **원인 추적이 불가능**해진다 (2변수 동시 변경)
 > ② 배치 이동은 `git mv` 와 달리 **import 경로 3단(`a.b.c`) 전체**가 바뀌어 회귀 면적이 크다
-> ③ Phase 3의 검증 루프(1건 1커밋 + Windows 기준선 `failed == 19`)가 먼저 안정화되어야 한다
-
-### 9.1 Phase 5 기술 부채 마일스톤 (2026-10-02 리드 확정)
-
-이번 Phase 범위에서 **명시만 이관**한다. 파일명은 현행 유지.
-
-| # | 대상 | 규모 | 부채 내용 | 근거 |
-| --- | --- | --- | --- | --- |
-| T1 | `ui/main_window.py` | **1,936줄** | God Object. 위젯 조립·렌더링에 워커 생성·시그널 배선·기동 순서 제어가 공존 | `Implementation Plan+.md` §Overview |
-| T2 | `ui/dialogs.py` | **1,321줄** | 단일 파일에 다수 대화상 정의. 리사이즈 가능 분리로 분리 필요 | UI 우선순위 1번 |
-| T3 | `infra/pot_server_service.py` | **1,069줄** | POT 서버 라이프사이클 전량 단일 모듈 | — |
-| T4 | `core/event_bus.py` | 149줄 | **`PySide6.QtCore` 직접 import** — 계층 이동(I9) 취소로 해소되지 않고 잔존하는 Qt 결합 | §5.1 |
-| T5 | `infra/` 잔여 그룹핑 | — | `os_platform` 단독 모듈 등 추가 폴더화 여부 판단 | §4.3 |
-| T6 | `scripts/` 네이밍 | 18개 | 공식 예외 처리됨(§9.2) — 필요 시 별도 정리 | — |
-
-> **이관 근거**: 1,000~2,000줄 규모의 분해는 네이밍·배치 범위를 넘어서는 **대규모 로직 리팩토링**이다.
-> 스코프 크립 방지 및 회귀 위험 차단을 위해 이번 Phase 에서는 파일명만 유지한다.
-
-### 9.2 `scripts/` 공식 예외 (Exempt) 처리
-
-| 항목 | 결정 |
-| --- | --- |
-| 대상 | `scripts/` 18개 (일회성 검증·프로브·개발 도구) |
-| 사유 | **배포 패키지 런타임 코드가 아니다.** `analyze_case_gaps.py` · `heal_matrix.py` · `probe_*.py` 등 검증용 일회 스크립트가 혼재하며 `_` private 규칙도 없다 |
-| 감사 범위 | **제외** — 아키텍처 네이밍 감사 대상이 아님 |
-| CI 검사 스코프 | **향후 `chzzktube/` 패키지로 한정** |
+> ③ Phase 3의 검증 루프(1건 1커밋 + 962 passed)가 먼저 안정화되어야 한다
 
 ---
 
@@ -356,7 +303,7 @@ Get-ChildItem chzzktube/infra/ytdlp -Filter *.py
 | 2026-10-02 | `core/event_bus` · `core/watchdog` infra 이관 **수용** — Stage I9/I10과 동일 | Cline |
 | 2026-10-02 | `workers/` Stuttering **수용** — Stage C를 1건 → 3건으로 확장 | Cline |
 | 2026-10-02 | `_utils.py` 분할 설계(안) 작성 — Phase 4 이관 | Cline |
-| 2026-10-02 | **`error_log_classifier.py` 확정** (경로: `log_handler` → `error_log_handler` → 최종 `error_log_classifier`). 모듈 docstring이 "오류 **분류(판정)** 만 담당한다 — SRP" 를 명시하므로 `classifier` 가 실제 책임과 일치 | 리드 |
+| 2026-10-02 | **`error_log_handler.py` 확정** (원안 `log_handler`/`log_error` → 리드 선택). 15자 모듈명은 PEP 8 위반 아님 | 리드 |
 | 2026-10-02 | **`infra/yt_dlp/` → `infra/ytdlp/` 확정** — 서드파티 `yt_dlp` 와 표기 동일하여 혼동 잔존 | 리드 |
 | 2026-10-02 | **`signal.py` 거부 확정** — stdlib `signal` 명칭 저촉. 대안 3종(`cancel_signal`·`abort_signal`·`download_signal`)도 실제 책임 미서술 → `error.py` + `naming.py` 로 재분할 | Cline |
 | 2026-10-02 | `_utils.py` 책임 **5개 → 7개**로 정정 집계 (에러 로그 누적 발행·쿠키 확인 누락분이 있었음) | Cline |
@@ -367,9 +314,10 @@ Get-ChildItem chzzktube/infra/ytdlp -Filter *.py
 
 > 본 문서는 배치 결정의 **판정 근거**를 보존하기 위한 기록이다.
 > 결정이 뒤집히면 이 문서도 함께 갱신한다(역사 보존 아님 — 현행 판정의 SSOT).
+>
 ## 11. Preview Tree — Phase 3 (네이밍만, 폴더 변경 없음)
 
-```
+```text
 chzzktube/
 ├── __init__.py
 │
@@ -482,16 +430,15 @@ chzzktube/
 
 Phase 3 상태에서 시작한다. `★` = 신규 파일.
 
-```
+```text
 chzzktube/
-├── core/                                       [14]  18 → 14 (6개 이관)
+├── core/                                       [13]  18 → 13 (7개 이관)
 │   ├── __init__.py
 │   ├── chzzk_client.py
 │   ├── client_opts.py
 │   ├── config.py
 │   ├── content_type.py                            ★ D-2b
 │   ├── cookies.py
-│   ├── event_bus.py                              ← Stage I9 취소, core 잔류 (§5.1)
 │   ├── media.py
 │   ├── playlist.py
 │   ├── site_detector.py                          ★ D-2a
@@ -503,16 +450,17 @@ chzzktube/
 │       ├── __init__.py                           ★
 │       ├── log_emitter_service.py
 │       ├── log_event.py
-│       ├── error_log_classifier.py              ← log_handler.py (리드 확정)
+│       ├── error_log_handler.py                  ← log_handler.py (리드 확정)
 │       ├── log_history.py
 │       └── raw_log_handler.py
 │
-├── infra/                                       [14]  17 → 14 (4 이관 · 1 수용)
+├── infra/                                       [15]  17 → 15 (4 이관 · 2 수용)
 │   ├── __init__.py
 │   ├── archiver.py
 │   ├── cleaner.py
 │   ├── components_registry.py
 │   ├── dep_fault_signal.py
+│   ├── event_bus.py                              ★ core/event_bus.py 이관
 │   ├── node_provider_service.py
 │   ├── os_platform.py
 │   ├── paths.py
@@ -557,9 +505,9 @@ chzzktube/
 | --- | --- | --- | --- | --- |
 | `chzzktube/` (root) | 1 | 1 | 1 | 0 |
 | `control/` | 7 | 7 | 7 | 0 |
-| `core/` | 18 | 18 | 14 | 0 |
+| `core/` | 18 | 18 | 13 | 0 |
 | `core/diagnostics/` | — | — | 6 | — |
-| `infra/` (root) | 17 | 17 | 14 | 0 |
+| `infra/` (root) | 17 | 17 | 15 | 0 |
 | `infra/ytdlp/` | — | — | 5 | — |
 | `infra/provisioning/` | 12 | 12 | 12 | 0 |
 | `pipeline/` | 6 | 6 | 6 | 0 |
@@ -590,10 +538,10 @@ chzzktube/
 | 12 | `core/config.py` | 그대로 | 그대로 | — |
 | 13 | `core/cookies_util.py` | `core/cookies.py` | 그대로 | A11 |
 | 14 | `core/dl_platform.py` | `site_detector.py` + `content_type.py` | 그대로 | D-2 |
-| 15 | `core/event_bus.py` | 그대로 | **그대로 (core 잔류)** | I9 **취소** (§5.1) |
+| 15 | `core/event_bus.py` | 그대로 | **`infra/event_bus.py`** | I9 |
 | 16 | `core/log_emitter_service.py` | 그대로 | **`core/diagnostics/log_emitter_service.py`** | 배치 |
 | 17 | `core/log_event.py` | 그대로 | **`core/diagnostics/log_event.py`** | 배치 |
-| 18 | `core/log_handler.py` | 그대로 | **`core/diagnostics/error_log_classifier.py`** | 배치 + 리드 확정 |
+| 18 | `core/log_handler.py` | 그대로 | **`core/diagnostics/error_log_handler.py`** | 배치 + 리드 확정 |
 | 19 | `core/log_history_model.py` | `core/log_history.py` | **`core/diagnostics/log_history.py`** | A4 + 배치 |
 | 20 | `core/media_model.py` | `core/media.py` | 그대로 | A1 |
 | 21 | `core/playlist_model.py` | `core/playlist.py` | 그대로 | A2 |
@@ -621,7 +569,7 @@ chzzktube/
 | 43 | `infra/ytdlp_inprocess.py` | 그대로 | **`infra/ytdlp/inprocess.py`** | 배치 |
 
 ---
----
+
 ### 13.2 개별 모듈 매핑 — 2/2
 
 | # | 현행 경로 | Phase 3 | Phase 4 최종 | 판정 |
@@ -669,7 +617,7 @@ chzzktube/
 | 84 | `workers/downloader_worker.py` | `workers/downloader.py` | 그대로 | C1 |
 | 85 | `workers/update_worker.py` | `workers/updater.py` | 그대로 | C3 |
 
-**신규 파일 8건**
+***신규 파일 8건**
 
 | # | 신규 경로 | Phase | 사유 |
 | --- | --- | --- | --- |
@@ -696,10 +644,10 @@ chzzktube/
 | 안티패턴 해소 | 1 | F1 `installer` |
 | 섀도잉 해소 | 1 | E1 `os_platform` |
 | 책임 분리 (분할) | 3 | D-1 `utils_util` · D-2 `dl_platform` · H3 `_utils` |
-| 계층 이동 | **1** | I10 `watchdog` (I9 `event_bus` **취소** — §5.1) |
+| 계층 이동 | 2 | I9 `event_bus` · I10 `watchdog` |
 | 서브패키지 편입 | 9 | `diagnostics` 5 + `ytdlp` 4 |
 | **Phase 3 파일 연산** | **20** | A11 + B2 + C3 + F1 + E1 + D2 |
-| **Phase 4 파일 연산** | **10** | 이동 8 + 분할 산출 2 |
+| **Phase 4 파일 연산** | **11** | 이동 9 + 분할 산출 2 |
 
 ### 13.4 basename 충돌 (Step 6 처리)
 
@@ -713,7 +661,7 @@ chzzktube/
 
 현재 규칙은 `chzzktube.infra.provisioning.*` 만 접두 처리한다. 아래로 확장한다.
 
-```
+```text
 1) chzzktube.infra.provisioning.<leaf>  →  provisioning_<leaf>.md   (기존, 유지)
 2) chzzktube.infra.ytdlp.<leaf>         →  ytdlp_<leaf>.md          (신규)
 3) chzzktube.workers.<leaf>             →  workers_<leaf>.md        (신규 — infra 와 충돌 회피)
@@ -722,74 +670,4 @@ chzzktube/
        workers/analyzer.py    → workers_analyzer.md
 ```
 
-## 14. 계획 정합성 전수 감사 (2026-10-02)
-
-85개 모듈을 6대 규칙으로 기계 감사하고, **계획서가 이 결과를 모두 해소하는지** 교차 검증한다.
-
-### 14.1 감사 방법
-
-| 항목 | 방법 | 결과 |
-| --- | --- | --- |
-| R1 PEP 8 (snake_case / 하이픈 / 숫자시작) | basename 정규식 `^[a-z_][a-z0-9_]*$` | **85/85 통과** |
-| R2 stdlib 섀도잉 | stdlib 모듈명 130개 대조 | **1건 위반** |
-| R4 Stuttering | **stem-token** 기준 (폴더명과 파일명 토큰 비교) | **3건 위반** |
-| R6 쓰레기통 명칭 | 금지어 12개 대조 | **1건 위반** |
-| R3 단수/복수 | 접미 `s`·`ies` 패턴 | **5건 후보** (수동 판정) |
-| 대소문자 혼용 | `class`/`def` 정의부 검사 | **0건** (전부 `PascalCase`/`snake_case` 준수) |
-| **계획 커버리지** | 85개 basename 이 문서에 등장하는지 | **미등장 0건** |
-
-> ⚠️ 최초 감사에서 **R4 검사를 부분문자열로 구현해 `analyze_worker` 를 놓쳤다.**
-> `workers` 가 `analyze_worker` 의 부분문자열이 아니기 때문이다.
-> stem-token(폴더명 끝 `s` 제거 후 비교) 방식으로 재구현하여 3건을 정확히 검출했다.
-> **근거 없는 "이상 없음" 보고를 막기 위해 감사를 스크립트로 남긴다.**
-
-### 14.2 위반 5건 — 전건 계획 해소 확인
-
-| # | 위반 | 모듈 | 규칙 | 해소 Stage | 해소 형태 |
-| --- | --- | --- | --- | --- | --- |
-| V1 | stdlib 섀도잉 | `infra/platform.py` | R2 | **E1** | `infra/os_platform.py` |
-| V2 | 쓰레기통 | `provisioning/manager.py` | R6 | **F1** | `provisioning/installer.py` |
-| V3 | Stuttering | `workers/analyze_worker.py` | R4 | **C2** | `workers/analyzer.py` |
-| V4 | Stuttering | `workers/downloader_worker.py` | R4 | **C1** | `workers/downloader.py` |
-| V5 | Stuttering | `workers/update_worker.py` | R4 | **C3** | `workers/updater.py` |
-
-> **계획 커버리지 85/85 통과** — 위반 5건이 모두 Stage 표에 존재하고,
-> 13.2 매핑표(#1~#85)에 반영되어 있다. **누락 없음.**
-
-### 14.3 접미사 위반 13건 — 원복으로 해소 확인
-
-| 접미사 | 건수 | 대상 | 해소 |
-| --- | --- | --- | --- |
-| `_model` | 7 | media_model · playlist_model · client_opts_model · log_history_model · dl_context_model · gate_state_model · payload_manifest_model | Stage A 원복 |
-| `_util` | 6 | speed_window_util · tool_log_util · cookies_util · cleanup_util · paths_util · safe_archive_util | Stage A 원복 4 · Stage B 재명명 2 |
-| `_worker` | 3 | analyze_worker · downloader_worker · update_worker | Stage C |
-| `utils`(단독) | 1 | `target_downloader/_utils.py` | Phase 4 (P-1/P-2) |
-| **합계** | **17** | | **전건 해소 계획 보유** |
-
-> ⚠️ `_util` 6건 중 2건(`cleanup_util`·`safe_archive_util`)은 **원복이 아니라 재명명**(`cleaner`·`archiver`)이다.
-> 원복하면 §6 쓰레기통 금지에 걸린다.
-
-### 14.4 R3 복수형 후보 5건 — 수동 판정 결과
-
-| 모듈 | 판정 | 사유 |
-| --- | --- | --- |
-| `core/event_bus.py` | ✅ 허용 | `Event Bus` 는 industry-standard 용어. 단수 `event` 는 다른 의미로 오독됨 |
-| `infra/ytdlp_inprocess.py` | ✅ 허용 | `inprocess` 는 `in`+`process` 의 합성어이며 어미 `s` 가 아님 (오탐) |
-| `target_downloader/options.py` | ✅ 허용 | §3 표에 명시된 복수 관례(`config`·`options`) |
-| `target_downloader/_utils.py` | 🔴 **위반 확정** | `utils` = 금지어. Phase 4 P-1/P-2 로 해소 |
-| `ui/dialogs.py` | 🔵 **Phase 5 이관** | `dialogs` 는 실제 대화상 다발이므로 복수형이 정합적. 1,321줄 God Module 분해와 함께 처리 |
-
-### 14.5 감사 결론
-
-| 검증 항목 | 결과 |
-| --- | --- |
-| 모듈 유실 (85 → 87 → 90) | ✅ **0건** |
-| 6대 규칙 위반 미해소 건 | ✅ **0건** |
-| 계획 커버리지 | ✅ **85/85** |
-| 대소문자 혼용 | ✅ **0건** |
-
-> **남는 위험은 이름이 아니라 코드다.** `main_window.py` 1,936줄 · `dialogs.py` 1,321줄 ·
-> `pot_server_service.py` 1,069줄 God Object 3건이 실질적 부채이며, 이는 네이밍 범위 밖이다.
-
----
 ---
