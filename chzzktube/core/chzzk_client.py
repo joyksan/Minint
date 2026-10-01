@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 
 from chzzktube.core import SHORT_API_TIMEOUT
 from chzzktube.core.cookies_util import get_browser_cookies
-from chzzktube.core.media_model import get_video_codec_rank
+from chzzktube.core.media import get_video_codec_rank
 
 
 class ChzzkAuthError(Exception):

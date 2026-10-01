@@ -45,7 +45,7 @@ from chzzktube.core.client_opts_model import (
 )
 from chzzktube.core import log_handler as log_error
 from chzzktube.core.dl_platform import detect_content_type
-from chzzktube.core.media_model import (
+from chzzktube.core.media import (
     format_dropdown_label,
     get_audio_codec_rank,
     get_video_codec_rank,

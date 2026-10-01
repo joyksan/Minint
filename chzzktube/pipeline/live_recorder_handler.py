@@ -18,7 +18,7 @@ from contextlib import suppress
 
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.dl_platform import platform_of_ctx
-from chzzktube.core.media_model import (
+from chzzktube.core.media import (
     cleanup_temp_files,
     format_bytes,
 )

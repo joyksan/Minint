@@ -43,7 +43,7 @@ from chzzktube.core.dl_platform import (
 )
 from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
-from chzzktube.core.media_model import format_stream_summary
+from chzzktube.core.media import format_stream_summary
 from chzzktube.core.utils_util import _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
