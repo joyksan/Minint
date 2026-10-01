@@ -258,7 +258,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 ```text
 [Step 0]  P0 BLOCKER  core/config.py CLSIDFromString 버그 단독 패치 → ✅ 완료 (b2c2219)
    ↓
-[Step 1]  더미 제거      git rm main.spec
+[Step 1]  더미 제거      git rm main.spec → ✅ 완료 (cea9d4f)
    ↓
 [Step 2]  순수 파일 이동/원복 (코드 본문 무변경 — 파이프라인 검증 루프 안착)
             Stage A (원복 11건)  →  Stage B (재명명 2건)  →  Stage C (Stuttering 3건)
@@ -280,6 +280,271 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 > 코드 내용을 실제로 편집하는 Stage D와 참조 33건의 Stage E에 진입할 수 있다.
 > (검토서 §4 는 D를 A보다 앞에 배치했으나 리스크가 역전되어 있어 채택하지 않음)
 
+## ☑️ 원자적 Slice 실행 목록 (Step 2~7)
+
+> 1 Task = 1 커밋. 각 Task 는 완료 시 체크한다. 실패하면 즉시 롤백하고 원인을 문서화한다.
+
+### Phase 2: 순수 파일 이동/원복 — 코드 본문 무변경
+
+#### Slice 2-1: Stage A 원복 (접미사 제거, 11건)
+
+- [x] Task 2-1: `core/media_model.py` → `core/media.py`
+  - **Files**: media.py + 참조 8곳 (chzzk_client · dl_platform · live_recorder_handler · progress_emitter_service · main_window · analyze_worker · test_analyze_state · test_media)
+  - **Description**: `_model` 접미사를 제거하고 순수 단수 명사로 원복. 코드 본문 무변경.
+  - **Acceptance criteria:**
+    - [x] 잔여 grep `media_model` 0건 (chzzktube·tests·scripts·spec·docs)
+    - [x] `compileall` exit 0
+  - **Verification:**
+    - [x] Tests: `19 failed / 937 passed / 8 skipped` — Windows 기준선 유지
+    - [x] FAILED 집합 비교: 신규 실패 0건
+
+- [ ] Task 2-2: `core/playlist_model.py` → `core/playlist.py`
+  - **Files**: playlist.py + 참조 3곳 (flatten · analyze_worker · sync_mirrors)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `playlist_model` 0건
+    - [ ] `compileall` exit 0
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건 (FAILED 집합 비교)
+
+- [ ] Task 2-3: `core/client_opts_model.py` → `core/client_opts.py`
+  - **Files**: client_opts.py + 참조 7곳
+  - **Description**: import 20건 — Stage A 중 최대 참조. monkeypatch 문자열 포함 확인.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `client_opts_model` 0건
+    - [ ] monkeypatch 문자열 `"...client_opts_model..."` 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-4: `core/log_history_model.py` → `core/log_history.py`
+  - **Files**: log_history.py + 참조 5곳 (raw_log_handler · main_window · sync_mirrors · test_log_regressions · test_raw_log_pipeline)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건 · `patch.object` 경로 문자열 확인
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-5: `pipeline/dl_context_model.py` → `pipeline/dl_context.py`
+  - **Files**: dl_context.py + 참조 8곳 (downloader_worker · sync_mirrors · conftest · test 5종)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건 · `tests/conftest.py` import 확인
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-6: `control/gate_state_model.py` → `control/gate_state.py`
+  - **Files**: gate_state.py + 참조 3곳 (action_bar · main_window · test_gate_state)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-7: `infra/payload_manifest_model.py` → `infra/payload_manifest.py`
+  - **Files**: payload_manifest.py + 참조 6곳 (**ChzzkTube.spec 포함** · main_window · sync_mirrors · test 3종)
+  - **Description**: 교훈 2 — `.spec` 파일 grep 필수 (이 Task가 유일한 spec 참조 대상).
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건 (ChzzkTube.spec 포함)
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-8: `core/speed_window_util.py` → `core/speed_window.py`
+  - **Files**: speed_window.py + 참조 5곳 (downloader_worker · test 4종)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-9: `core/tool_log_util.py` → `core/tool_log.py`
+  - **Files**: tool_log.py + 참조 1곳 (test_tool_log)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-10: `infra/paths_util.py` → `infra/paths.py`
+  - **Files**: paths.py + 참조 15곳 (**Stage A 최대** · `infra/__init__.py` alias 포함 · config · test 6종)
+  - **Description**: `infra/__init__.py` 의 `paths_util as paths` alias — 교훈 9에 따라 원복 시 alias 제거 필수.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+    - [ ] `infra/__init__.py` alias 갱신 (신규칙 위반 잔존 금지)
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-11: `core/cookies_util.py` → `core/cookies.py`
+  - **Files**: cookies.py + 참조 3곳 (chzzk_client · dialogs · sync_mirrors)
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+**Checkpoint: Stage A 원복**
+
+- [ ] Stage A 11건 전건 완료 (원자적 Task 11개)
+- [ ] `_model` 접미사 잔존 0건 · `_util` 접미사 잔존 0건 (Stage A 대상)
+- [ ] rename → pytest 루프 11회 연속 무회귀 (파이프라인 신뢰성 확보)
+
+#### Slice 2-2: Stage B 재명명 (행위 주체자 명사, 2건)
+
+- [ ] Task 2-12: `infra/cleanup_util.py` → `infra/cleaner.py`
+  - **Files**: cleaner.py + 참조 3곳
+  - **Description**: 원복이 아닌 재명명 — `util` 느낌을 탈피해 행위 주체(cleaner)로 전환.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `cleanup_util` 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-13: `infra/safe_archive_util.py` → `infra/archiver.py`
+  - **Files**: archiver.py + 참조 6곳
+  - **Description**: 아카이빙 행위 주체(archiver)로 단순화.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `safe_archive_util` 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+#### Slice 2-3: Stage C Stuttering 교정 (3건)
+
+- [ ] Task 2-14: `workers/downloader_worker.py` → `workers/downloader.py`
+  - **Files**: downloader.py · 클래스 `DownloadWorker` 유지
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `downloader_worker` 0건 · 클래스명 유지 확인
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-15: `workers/analyze_worker.py` → `workers/analyzer.py`
+  - **Files**: analyzer.py · 클래스 `AnalyzeWorker` 유지
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+- [ ] Task 2-16: `workers/update_worker.py` → `workers/updater.py`
+  - **Files**: updater.py · 클래스 `UpdateWorker` 유지
+  - **Description**: ⚠️ **basename 충돌** — `infra/updater.py` 와 이름이 겹친다. Phase 6 Slice 6-2의 `workers_` 접두 규칙으로 처리.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+**Checkpoint: Phase 2 (Step 2)**
+
+- [ ] Stage A+B+C 총 16건 완료
+- [ ] `_model` · `_util` · `_worker`(workers 폴더) 잔존 0건
+- [ ] 코드 본문 무변경 (순수 파일 이동 16회 무회귀)
+
+### Phase 3: Stage F 안티패턴 (1건)
+
+#### Slice 3-1: provisioning/manager → installer
+
+- [ ] Task 3-1: `infra/provisioning/manager.py` → `infra/provisioning/installer.py`
+  - **Files**: installer.py + 참조 · `ProvisioningManager` 클래스명 유지 여부 확인
+  - **Description**: `manager` 금지 명칭 → 구체적 행위(`install`) 명시.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `provisioning.manager` 0건
+    - [ ] 쓰레기통 명칭(`manager`) 잔존 0건
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+**Checkpoint: Phase 3**
+
+- [ ] 쓰레기통 명칭(`utils` · `common` · `manager`) 0건
+
+### Phase 4: Stage D 책임 분리 — 코드 편집 (2건)
+
+#### Slice 4-1: D-1 utils_util 분리
+
+- [ ] Task 4-1: `core/utils_util.py` → `core/text_parser.py` + `core/time_helper.py`
+  - **Files**: text_parser.py(신규) · time_helper.py(신규) · utils_util.py(삭제) + 참조
+  - **Description**: SRP 분리 — 텍스트 파싱(`clean_ansi` · `get_filename_template`) / 시간 파싱(`parse_sec`). 잔여 `_open_windows_explorer`(3행)는 Stage E와 함께 정리.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `utils_util` 0건
+    - [ ] 두 모듈이 단일 책임 보유 (텍스트 / 시간)
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+#### Slice 4-2: D-2 dl_platform 분할
+
+- [ ] Task 4-2: `core/dl_platform.py` → `core/site_detector.py` + `core/content_type.py`
+  - **Files**: site_detector.py · content_type.py(신규) + dl_platform.py(삭제) + 참조
+  - **Description**: 사이트 감별(`_DOMAIN_EXTRACTORS` · `_dl_platform` · `_short_platform`) / 콘텐츠 타입 판정(`detect_content_type`) 책임 분리.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `dl_platform` 0건
+    - [ ] 두 모듈 책임 경계 명확 (`content_type` ↔ `classifier_service` 중복 판정 로직 0건)
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건
+
+**Checkpoint: Phase 4**
+
+- [ ] Stage D 2건 완료
+- [ ] 코드 편집 후에도 무회귀
+
+### Phase 5: Stage E 섀도잉 해소 — 최대 위험 (1건)
+
+#### Slice 5-1: infra/platform → os_platform
+
+- [ ] Task 5-1: `infra/platform.py` → `infra/os_platform.py`
+  - **Files**: os_platform.py + 참조 33건 / 14파일 · `infra/__init__.py` alias
+  - **Description**: stdlib `platform` 충돌 완전 방지. **단독 커밋**, 코드 본문 무변경.
+  - **Acceptance criteria:**
+    - [ ] 잔여 grep `infra.platform` 0건
+    - [ ] `compileall` exit 0 + import 전수 검사 통과
+  - **Verification:**
+    - [ ] Tests: 신규 실패 0건 (33건 참조 규모 감안)
+
+**Checkpoint: Phase 5**
+
+- [ ] stdlib 섀도잉 0건
+
+### Phase 6: 후속 동기화
+
+#### Slice 6-1: sync_mirrors MODULE_LIST 갱신
+
+- [ ] Task 6-1: `scripts/sync_mirrors.py` stale 13건 갱신
+  - **Files**: sync_mirrors.py
+  - **Description**: Phase 1·2 리네임 stale 13건 + Phase 3 원복분 반영.
+  - **Acceptance criteria:**
+    - [ ] MODULE_LIST에 존재하지 않는 모듈 0건
+  - **Verification:**
+    - [ ] 수동 확인
+
+#### Slice 6-2: basename 충돌 규칙 확장
+
+- [ ] Task 6-2: `ytdlp_` · `workers_` 접두 규칙 추가
+  - **Files**: sync_mirrors.py
+  - **Description**: `workers/updater`↔`infra/updater` · `workers/downloader`↔`provisioning/downloader` 충돌 회피.
+  - **Acceptance criteria:**
+    - [ ] 충돌 쌍이 접두로 구분되어 출력
+  - **Verification:**
+    - [ ] 수동 확인
+
+#### Slice 6-3: docs stale 링크 갱신
+
+- [ ] Task 6-3: `docs/` stale 4건 갱신
+  - **Files**: deps_integrity_flow.md · HANDOVER.md · event_bus_map.md · CHANGELOG.md
+  - **Acceptance criteria:**
+    - [ ] 구명칭 참조 0건
+  - **Verification:**
+    - [ ] grep 확인
+
+**Checkpoint: Phase 6**
+
+- [ ] 문서 · 도구 동기화 완료
+
+### Phase 7: CI 규칙 잠금
+
+#### Slice 7-1: GitHub Actions 컨벤션 스텝
+
+- [ ] Task 7-1: `.github/workflows/test.yml` 파일명 컨벤션 검사 스텝 추가
+  - **Files**: test.yml
+  - **Description**: 배치 문서 §8의 V1~V5를 **bash/find/grep** 으로 변환해 `ubuntu-latest` 러너에 이식. 차단 패턴: `*_model` · `*_util` · `utils*` · `common` · `manager` · `_worker`(workers 폴더).
+  - **Acceptance criteria:**
+    - [ ] ubuntu-latest 에서 검사 통과
+    - [ ] 신규 위반 시 CI 실패
+  - **Verification:**
+    - [ ] CI 실행 확인
+
+**Checkpoint: Phase 7 (최종)**
+
+- [ ] 6대 규칙 전수 감사 통과 (미해소 위반 0건)
+- [ ] Phase 2~7 전체 완료
+
+---
 ---
 
 ## 📋 파일명 재작성 계획 (Module Rename Plan)
@@ -658,6 +923,9 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage E 수치 오기 정정** — 교훈 규칙 11 의 `492 refs` → `33 refs / 15파일` (본문 Stage E 와 통일) | Cline |
 | 2026-10-02 | **§8 쉘 환경 명시** — V1~V5 는 PowerShell 문법이며 CI(ubuntu-latest) 이식 시 bash/find/grep 변환 필수 | Cline |
 | 2026-10-02 | **교훈 2건 추가** — #5 플랫폼별 기준선 불일치 · #6 UB는 항상 증명되지 않는다 | Cline |
+| 2026-10-02 | **Step 1 완료** — `main.spec` 삭제 (`cea9d4f`) | Cline |
+| 2026-10-02 | **Stage A #1 완료** — `media_model` → `media` (`4ae254b`). 신규 실패 0건 | Cline |
+| 2026-10-02 | **원자적 Slice 체크박스 부활** — 원본 `Implementation Plan+.md` 양식(`Phase → Slice → Task → Files/Description/Acceptance/Verification` + `Checkpoint`) 적용. 잔여 18건(Task 2-2~7-1)을 원자 단위로 분할 | Cline |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
