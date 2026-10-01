@@ -35,9 +35,11 @@ def test_media_controller_lifecycle_state_transitions():
     assert ctrl.state.skip is True
     assert skip_spies == [True]
 
-    # 4. on_download_finished (종료 및 상태 리셋, view.extracted_data 초기화)
+    # 4. on_download_finished (종료 및 상태 리셋)
+    # [v4.0.0 Phase 3 / Task 3.1] View 직접 쓰기 제거로 extracted_data 초기화는
+    # View가 DownloadFinished 이벤트 수신 시 수행한다. Controller는 내부 상태만 리셋.
     ctrl.on_download_finished(success_count=1, fail_count=0)
     assert ctrl.running is False
     assert ctrl.state.canceled is False
     assert ctrl.state.skip is False
-    assert view_mock.extracted_data == {"info": None, "v_list": [], "a_list": []}
+    # view_mock.extracted_data는 Controller가 더 이상 건드리지 않음

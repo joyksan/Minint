@@ -200,6 +200,10 @@ class MainWindow(QMainWindow):
         # 던지면 MainWindow를 거치지 않고 Coordinator에 닿는다. 기존 Qt Signal
         # 직결은 Phase 1 기간 병렬 유지 — View 쪽 버스 이관(Task 1.2/1.3) 후 제거.
         self._startup_coord.subscribe_bus()
+        # [v4.0.0 Phase 3 / Task 3.1-3.2] DownloadFinished 이벤트 버스 구독.
+        # Controller/View 직결 제거로 MainWindow가 버스를 구독해 UI 상태를 스스로 갱신한다.
+        from chzzktube.core import event_bus as _bus_mod
+        _bus_mod.on(_bus_mod.DownloadFinished, self._on_bus_download_finished)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -2087,6 +2091,27 @@ class MainWindow(QMainWindow):
         # [v3.13.0 BUG-25] 개행을 넣지 않는다 — 큐 경계는 분석 기동 신호가
         # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
         # 연속이므로 같은 큐에 속한다.
+        self.ctrl.on_download_finished(success_count, fail_count)
+        self.update_ui_state()
+
+        if success_count > 0:
+            self.action_bar.url_input.clear()
+            if self.cfg.get("play_sound") and winsound:
+                try:
+                    winsound.MessageBeep(winsound.MB_ICONASTERISK)
+                except OSError:
+                    pass
+            if self.cfg.get("auto_open_folder"):
+                _open_windows_explorer(self.cfg["download_path"])
+
+    # [v4.0.0 Phase 3 / Task 3.1-3.2] EventBus 핸들러 — DownloadFinished 이벤트로
+    # UI 상태를 스스로 갱신한다. 기존 on_download_finished는 Qt Signal 직결용으로
+    # 남아 있으며, 버스 경로와 병렬 유지 — Phase 3 완료 후 Qt Signal 제거 시 함께 정리.
+    def _on_bus_download_finished(self, event) -> None:
+        from chzzktube.core.event_bus import DownloadFinished
+        assert isinstance(event, DownloadFinished)
+        success_count = event.success_count
+        fail_count = event.fail_count
         self.ctrl.on_download_finished(success_count, fail_count)
         self.update_ui_state()
 

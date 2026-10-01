@@ -266,7 +266,9 @@ class MediaController(QObject):
         audio_desc="",
     ):
         """DownloadWorker 생성 + 시그널 연결 + 구동."""
-        v = self.view
+        # [v4.0.0 Phase 3 / Task 3.2] Worker가 View 메서드를 직접 참조하지 않게.
+        # 완료 신호는 EventBus로만 전달한다 (Phase 1에서 이미 구현됨).
+        # MainWindow가 DownloadFinished를 구독해 UI 상태를 스스로 갱신한다.
         w = DownloadWorker(
             targets,
             cfg,
@@ -279,9 +281,7 @@ class MediaController(QObject):
             canceled_signal=self.canceled_changed,
             skip_signal=self.skip_changed,
         )
-        w.finished_all.connect(v.on_download_finished)
-        # [v4.0.0 Phase 1] 완료 신호를 버스에도 태운다. View가 버스를 구독하면
-        # 위 직결을 제거한다 — Worker가 View 메서드를 직접 참조하지 않게.
+        # Qt Signal 직결 제거 — 버스 발행(_emit_bus_download_finished)만 남김
         w.finished_all.connect(self._emit_bus_download_finished)
         self.worker_dl = w
         w.start()
@@ -311,9 +311,9 @@ class MediaController(QObject):
         """다운로드 완료 후 상태 정리 (View → Controller 이관)."""
         self.end_download()
 
-        if success_count > 0:
-            # 분석 데이터 초기화 — 다음 URL 입력 시 깨끗한 상태로 시작
-            self.view.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        # [v4.0.0 Phase 3 / Task 3.1] View 직접 쓰기 제거.
+        # 분석 데이터 초기화는 DownloadFinished 이벤트를 받은 View가 스스로 수행한다.
+        # Controller는 내부 상태만 정리하고 이벤트 발행은 Phase 1에서 이미 구현됨.
 
     def request_cancel(self):
         if self.running:
