@@ -1,6 +1,7 @@
 import json
 import socket
 import time
+from typing import List
 
 from mcp.server.fastmcp import FastMCP
 
@@ -62,6 +63,59 @@ def capture_sequence(count: int = 3, interval: float = 1.0, prefix: str = "start
         if i < count - 1:
             time.sleep(interval)
     return f"Sequence saved: {', '.join(paths)}"
+
+
+# ... 기존 capture_sequence 함수 하단에 이어서 추가 ...
+
+@mcp.tool()
+def launch_app(script_path: str = "", module: str = "", working_dir: str = "") -> str:
+    """Xvfb 가상 디스플레이 환경에서 Qt 애플리케이션을 백그라운드(Headless)로 구동합니다.
+    
+    Args:
+        script_path: 실행할 Python GUI 스크립트의 절대 경로 (예: "/path/to/main.py")
+        module: 실행할 Python 모듈명 (예: "myapp.main")
+        working_dir: 앱을 실행할 작업 디렉토리 경로
+    """
+    payload = {"action": "launch_app"}
+    if script_path:
+        payload["script_path"] = script_path
+    if module:
+        payload["module"] = module
+    if working_dir:
+        payload["working_dir"] = working_dir
+        
+    res = send_ipc(payload, wait_seconds=15.0)  # 앱 초기 구동은 부팅 시간이 걸리므로 대기시간을 길게 잡음
+    return json.dumps(res, indent=2)
+
+
+@mcp.tool()
+def hover_widget(target_object_name: str) -> str:
+    """지정된 objectName을 가진 위젯 위에 마우스 커서를 올리는 호버(Hover) 액션을 시뮬레이션합니다."""
+    res = send_ipc({"action": "hover", "target": target_object_name})
+    return res.get("status", "error")
+
+
+@mcp.tool()
+def press_key(key: str, modifiers: List[str] | None = None) -> str:
+    """엔터('Enter'), 탭('Tab') 및 단축키(modifiers 포함) 등의 키보드 입력을 시뮬레이션합니다.
+    
+    Args:
+        key: 입력할 키 이름 (예: "Enter", "Tab", "S", "A")
+        modifiers: 함께 누를 보조 키 목록 (예: ["Ctrl"], ["Shift"], ["Ctrl", "Alt"])
+    """
+    payload: dict[str, object] = {"action": "press_key", "key": key}
+    if modifiers:
+        payload["modifiers"] = modifiers
+
+    res = send_ipc(payload)
+    return res.get("status", "error")
+
+
+@mcp.tool()
+def get_widget_info(target_object_name: str) -> str:
+    """지정된 objectName을 가진 특정 위젯의 타입, 활성화 여부(Enabled), 체크 여부, 가시성, 좌표 등 상세 데이터 상태를 조회합니다."""
+    res = send_ipc({"action": "widget_info", "target": target_object_name})
+    return json.dumps(res, indent=2)
 
 
 if __name__ == "__main__":

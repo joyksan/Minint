@@ -125,6 +125,9 @@
 
 ## ⚠️ 잔여 과제 (Remaining Tasks)
 
+> Latest task: cc765143febf304e10146407f2a6c05eabca7a8a
+> 다음은 control 계층입니다. `integrity_notice`, `startup_state`, `pot_manager`의 refcount를 확인합니다:
+
 ### 1. `main.spec` 정리
 - 현재 `??` (untracked) 상태로 남아있음
 - `scripts/` 폴더로 이동하거나, 빌드 시스템에 통합할지 결정 필요
@@ -342,7 +345,9 @@ $ uv run pytest tests/ -q
 | 16 | `workers/downloader.py` | `workers/downloader_worker.py` | 9 | ✅ 완료 (**교훈 4**: skip 회귀 은폐 발견→수정) |
 | 17 | `infra/ytdlp_runner.py` | `infra/yt_dlp_runner_service.py` | 13 | ✅ 완료 (alias로 monkeypatch 계약 보존) |
 | 18 | `infra/pot_server.py` | `infra/pot_server_service.py` | 38 | ✅ 완료 (__init__ circular 회피 + 속성 접근 수정) |
-| 19 | `core/log_emitter.py` | `core/log_emitter_service.py` | 60 | ⏳ 다음 (high-risk, alias 전략) |
+| 19 | `core/log_emitter.py` | `core/log_emitter_service.py` | 60 | ✅ 완료 (high-risk, 패턴 3종 alias) |
+| 20 | `core/utils.py` | `core/utils_util.py` | 7 | ✅ 완료 (단순 from import) |
+| 21 | `core/cookies.py` | `core/cookies_util.py` | 2 | ✅ 완료 (단순 from import) |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행
