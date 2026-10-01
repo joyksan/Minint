@@ -21,7 +21,7 @@ import pytest
 
 import chzzktube.pipeline.progress_emitter_service as _pe
 import chzzktube.pipeline.target_downloader as _td
-from chzzktube.core import client_opts_model as client_opts
+from chzzktube.core import client_opts
 from chzzktube.infra import components_registry as components, node_provider, updater
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -79,7 +79,7 @@ class TestEnvironmentIsolation:
         # 핵심: shutil.which 사용하지 않음 (격리 보장)
 
     def test_client_opts_ffmpeg_is_isolated(self):
-        src = _read("chzzktube/core/client_opts_model.py")
+        src = _read("chzzktube/core/client_opts.py")
         assert "shutil.which(" not in src
         assert "ffmpeg_exe" in src
 

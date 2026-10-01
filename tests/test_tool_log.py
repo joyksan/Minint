@@ -39,7 +39,7 @@ def test_f12_raw_msg_no_double_stamp():
 
 
 def test_apply_post_opts_subtitles_thumbnail_chapters():
-    from chzzktube.core.client_opts_model import _apply_post_opts
+    from chzzktube.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": True, "subtitle_langs": "ko,en",
                                  "embed_thumbnail": True, "embed_chapters": True})
     assert opts["writesubtitles"] is True
@@ -52,14 +52,14 @@ def test_apply_post_opts_subtitles_thumbnail_chapters():
 
 
 def test_apply_post_opts_all_langs():
-    from chzzktube.core.client_opts_model import _apply_post_opts
+    from chzzktube.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": True, "subtitle_langs": "all"})
     assert opts.get("allsubtitles") is True
     assert "subtitleslangs" not in opts
 
 
 def test_apply_post_opts_off_is_clean():
-    from chzzktube.core.client_opts_model import _apply_post_opts
+    from chzzktube.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": False, "embed_thumbnail": False,
                                  "embed_chapters": False})
     assert opts.get("postprocessors") == []
@@ -67,7 +67,7 @@ def test_apply_post_opts_off_is_clean():
 
 
 def test_concurrent_fragments_fit():
-    from chzzktube.core.client_opts_model import _concurrent_fragments
+    from chzzktube.core.client_opts import _concurrent_fragments
     assert _concurrent_fragments({"fast_download": True, "concurrent_fragments": 8}) == 8
     assert _concurrent_fragments({"fast_download": False, "concurrent_fragments": 8}) == 1
     assert _concurrent_fragments({"fast_download": True}) == 4
