@@ -4,7 +4,7 @@ import functools
 import os
 
 import chzzktube.pipeline.progress_emitter as _pe
-from chzzktube.core.client_opts import (
+from chzzktube.core.client_opts_model import (
     # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
     # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서
     # 순정이 못 고르는 상황을 앱이 못 고르게 된다. 여기서 지우면

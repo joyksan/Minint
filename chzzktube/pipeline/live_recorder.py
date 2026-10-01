@@ -53,7 +53,7 @@ def download_youtube_live(ctx, url):
         "skip_download": True,
         "extract_flat": False,
     }
-    from chzzktube.core.client_opts import (
+    from chzzktube.core.client_opts_model import (
         _apply_client_opts,
         _apply_cookie_opts,
         _apply_ejs_opts,

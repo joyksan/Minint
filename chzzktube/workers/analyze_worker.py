@@ -35,7 +35,7 @@ from chzzktube.core.chzzk_client import (
     analyze_chzzk_live_api,
     analyze_chzzk_vod_api,
 )
-from chzzktube.core.client_opts import (
+from chzzktube.core.client_opts_model import (
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,

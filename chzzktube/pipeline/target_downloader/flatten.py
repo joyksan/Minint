@@ -129,15 +129,15 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
 
 # 지연 import로 순환 의존성 방지
 def _apply_cookie_opts(opts, cfg):
-    from chzzktube.core.client_opts import _apply_cookie_opts as _aco
+    from chzzktube.core.client_opts_model import _apply_cookie_opts as _aco
     _aco(opts, cfg)
 
 
 def _apply_light_analysis_opts(opts):
-    from chzzktube.core.client_opts import _apply_light_analysis_opts as _ala
+    from chzzktube.core.client_opts_model import _apply_light_analysis_opts as _ala
     _ala(opts)
 
 
 def _apply_ejs_opts(opts):
-    from chzzktube.core.client_opts import _apply_ejs_opts as _ae
+    from chzzktube.core.client_opts_model import _apply_ejs_opts as _ae
     _ae(opts)
