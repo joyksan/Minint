@@ -63,7 +63,7 @@ EMBED_SITES = (
     "chzzktube/pipeline/target_downloader/youtube_vod.py",
     "chzzktube/pipeline/target_downloader/flatten.py",
     "chzzktube/pipeline/target_downloader/__init__.py",
-    "chzzktube/pipeline/live_recorder.py",
+    "chzzktube/pipeline/live_recorder_handler.py",
     "chzzktube/ui/dialogs.py",
 )
 
@@ -1725,7 +1725,7 @@ class TestRunnerNeverHoldsYoutubeDLObject:
         "chzzktube/pipeline/target_downloader/youtube_vod.py",
         "chzzktube/pipeline/target_downloader/flatten.py",
         "chzzktube/pipeline/target_downloader/__init__.py",
-        "chzzktube/pipeline/live_recorder.py",
+        "chzzktube/pipeline/live_recorder_handler.py",
         "chzzktube/ui/dialogs.py",
     )
 

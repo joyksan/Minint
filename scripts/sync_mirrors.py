@@ -51,8 +51,8 @@ MIRROR_MODULES = [
     # chzzktube.pipeline
     "chzzktube.pipeline.classifier",
     "chzzktube.pipeline.dl_context",
-    "chzzktube.pipeline.finalizer",
-    "chzzktube.pipeline.live_recorder",
+    "chzzktube.pipeline.finalizer_handler",
+    "chzzktube.pipeline.live_recorder_handler",
     "chzzktube.pipeline.progress_emitter",
     # chzzktube.pipeline.target_downloader (package)
     "chzzktube.pipeline.target_downloader.__init__",

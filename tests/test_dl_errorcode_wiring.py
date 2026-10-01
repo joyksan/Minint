@@ -2,7 +2,7 @@
 import pytest
 from chzzktube.core.log_handler import ErrorCode, AnalysisError, classify
 from chzzktube.pipeline.target_downloader._utils import _emit_error_log
-from chzzktube.pipeline.finalizer import finalize
+from chzzktube.pipeline.finalizer_handler import finalize
 from types import SimpleNamespace
 
 

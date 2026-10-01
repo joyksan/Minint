@@ -9,7 +9,7 @@
 def _get_lr():
     """live_recorder 모듈 동적 조회 (테스트 패치 지원)."""
     import chzzktube.pipeline.target_downloader as td
-    return getattr(td, "_lr", None) or __import__("chzzktube.pipeline.live_recorder", fromlist=[""])
+    return getattr(td, "_lr", None) or __import__("chzzktube.pipeline.live_recorder_handler", fromlist=[""])
 
 
 def _download_youtube_live(ctx, url: str) -> bool | str:

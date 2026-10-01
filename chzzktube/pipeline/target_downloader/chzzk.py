@@ -82,7 +82,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     """치지직 API의 HLS 포맷을 FFmpeg stdout 릴레이로 녹화한다."""
     import os
 
-    import chzzktube.pipeline.live_recorder as _lr
+    import chzzktube.pipeline.live_recorder_handler as _lr
     import chzzktube.pipeline.progress_emitter as _pe
 
     info = chzzk_api.analyze_chzzk_live_api(url)

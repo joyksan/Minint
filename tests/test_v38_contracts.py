@@ -237,7 +237,7 @@ class TestFailSingleEmission:
         assert err.detail == "bot block"
 
     def test_finalizer_is_the_single_emitter(self):
-        src = _read("chzzktube/pipeline/finalizer.py")
+        src = _read("chzzktube/pipeline/finalizer_handler.py")
         assert "emit_err" in src and "to_tui=True" in src
 
 

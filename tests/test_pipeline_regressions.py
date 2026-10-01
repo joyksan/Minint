@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import chzzktube
 import chzzktube.ui.main_window as main_module
 from chzzktube.control.pot_manager import _POTWorker
-from chzzktube.pipeline.finalizer import finalize
-from chzzktube.pipeline.finalizer import platform_of_ctx as _pof_fin
+from chzzktube.pipeline.finalizer_handler import finalize
+from chzzktube.pipeline.finalizer_handler import platform_of_ctx as _pof_fin
 from chzzktube.pipeline.target_downloader import _chzzk_filename
 from chzzktube.workers.downloader import DownloadWorker
 from chzzktube.workers.downloader import _dl_platform as _dl_platform_dl
@@ -73,7 +73,7 @@ def test_dl_and_finalizer_share_dl_platform():
     import 실수로 한쪽만 빠지면 런타임 NameError(배치 마감 락업, P0-1)가 난다.
     """
     from chzzktube.pipeline.progress_emitter import platform_of_ctx as _pof_prog
-    from chzzktube.pipeline.finalizer import platform_of_ctx as _pof_fin2
+    from chzzktube.pipeline.finalizer_handler import platform_of_ctx as _pof_fin2
 
     assert _pof_prog is _pof_fin2 is _pof_fin
     # downloader는 URL 기반 _dl_platform을 유지한다(워커는 item이 없음)
