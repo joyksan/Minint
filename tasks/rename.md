@@ -321,7 +321,9 @@ $ uv run pytest tests/ -q
 | 11 | `core/playlist.py` | `core/playlist_model.py` | 2 | ✅ 완료 (단순 from import) |
 | 12 | `pipeline/live_recorder.py` | `pipeline/live_recorder_handler.py` | 3 | ✅ 완료 (동적 __import__ 문자열 교훈 3) |
 | 13 | `pipeline/finalizer.py` | `pipeline/finalizer_handler.py` | 6 | ✅ 완료 (테스트 파일 경로 문자열 수정) |
-| 14 | `pipeline/dl_context.py` | `pipeline/dl_context_model.py` | 7 | ⏳ 다음 예정 |
+| 14 | `pipeline/dl_context.py` | `pipeline/dl_context_model.py` | 7 | ✅ 완료 (단순 from import) |
+| 15 | `pipeline/progress_emitter.py` | `pipeline/progress_emitter_service.py` | 11 | ✅ 완료 (hasattr 속성 접근 수정) |
+| 16 | `workers/downloader.py` | `workers/downloader_worker.py` | 9 | ⏳ 다음 예정 |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행

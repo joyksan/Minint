@@ -59,7 +59,7 @@ SRC = REPO / "chzzktube"
 # 목록은 반드시 뒤처진다 → 트리를 훑는다.
 EMBED_SITES = (
     "chzzktube/workers/analyze_worker.py",
-    "chzzktube/workers/downloader.py",
+    "chzzktube/workers/downloader_worker.py",
     "chzzktube/pipeline/target_downloader/youtube_vod.py",
     "chzzktube/pipeline/target_downloader/flatten.py",
     "chzzktube/pipeline/target_downloader/__init__.py",
@@ -1721,7 +1721,7 @@ class TestRunnerNeverHoldsYoutubeDLObject:
     """
 
     EMBED_LEFT = (
-        "chzzktube/workers/downloader.py",
+        "chzzktube/workers/downloader_worker.py",
         "chzzktube/pipeline/target_downloader/youtube_vod.py",
         "chzzktube/pipeline/target_downloader/flatten.py",
         "chzzktube/pipeline/target_downloader/__init__.py",

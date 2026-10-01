@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Signal
 
 from chzzktube.core.dl_platform import _DOMAIN_EXTRACTORS
 from chzzktube.workers.analyze_worker import AnalyzeWorker
-from chzzktube.workers.downloader import DownloadWorker
+from chzzktube.workers.downloader_worker import DownloadWorker
 
 # ── [v3.8.0] URL Validation Gate — 순수 함수 (컨트롤러/뷰 공용) ──────────────
 # 알려진 도메인 추출기 테이블을 단일 진실 공급원으로 재사용
