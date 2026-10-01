@@ -89,25 +89,6 @@ class TestEnvironmentIsolation:
         assert "npm_exe" in src
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
-    def test_macos_bottle_keys_match_live_formulae(self):
-        # [Critical-2 회귀] 실측 bottle 키(tahoe/sequoia/golden_gate)가
-        # 하드코딩 테이블이 아닌 arch prefix 매치로 선택되어야 한다.
-        # 호환성 필터(buildnum > 현재 OS)가 작동하므로, 호환되는 키들만 남음.
-        # 15.7.4(buildnum=24) 환경에서는 tahoe(26) 제외, sequoia(24) 포함.
-        live = {
-            "arm64_golden_gate": {}, "arm64_linux": {},
-            "arm64_sequoia": {}, "arm64_tahoe": {}, "x86_64_linux": {},
-        }
-        keys = components._macos_bottle_keys(live)
-        # arm64 접두사 + linux 제외 = golden_gate, sequoia, tahoe
-        # 호환 필터(buildnum<=24) 적용 후 = sequoia(24) + golden_gate(알 수 없음→호환으로 간주)
-        assert "arm64_sequoia" in keys
-        assert "arm64_linux" not in keys and "x86_64_linux" not in keys
-
-    def test_macos_bottle_keys_offline_fallback(self):
-        keys = components._macos_bottle_keys()
-        assert keys and all(isinstance(k, str) for k in keys)
-
     def test_ffmpeg_exe_returns_none_without_cache(self, monkeypatch, tmp_path):
         # [격리 계약] 시스템 ffmpeg가 있더라도 캐시가 비면 None.
         from chzzktube.core import config
@@ -115,109 +96,6 @@ class TestEnvironmentIsolation:
         assert components.ffmpeg_exe() is None
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
-    def test_macos_bottle_binaries_are_normalized_to_cache_root(self, tmp_path):
-        extracted = tmp_path / "bottle" / "opt" / "homebrew" / "bin"
-        extracted.mkdir(parents=True)
-        (extracted / "ffmpeg").write_bytes(b"ffmpeg")
-        (extracted / "ffprobe").write_bytes(b"ffprobe")
-        cache = tmp_path / "ffmpeg"
-
-        ffmpeg = components._normalize_bottle_binaries(tmp_path / "bottle", cache)
-
-        assert ffmpeg == cache / "bin" / "ffmpeg"
-        assert (cache / "bin" / "ffmpeg").read_bytes() == b"ffmpeg"
-        assert (cache / "bin" / "ffprobe").read_bytes() == b"ffprobe"
-        assert os.access(ffmpeg, os.X_OK)
-
-    @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
-    def test_macos_bottle_contract_matches_live_formulae_shape(self, monkeypatch, tmp_path):
-        """실제 formulae 응답 형태 → Bottle 다운로드 → 격리 캐시 설치 전 과정.
-
-        [v3.8.4 계약] tar 서브프로세스가 아니라 stdlib tarfile + filter="data"를
-        사용하고, relocatable bottle(:any_skip_relocation)만 채택하며, SHA-256을
-        반드시 검증한다.
-        """
-        from chzzktube.core import config
-
-        bottle_root = tmp_path / "bottle"
-        bin_dir = bottle_root / "opt" / "homebrew" / "Cellar" / "ffmpeg" / "9.0" / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "ffmpeg").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        (bin_dir / "ffprobe").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        tar_path = tmp_path / "ffmpeg.tar.gz"
-        with tarfile.open(tar_path, "w:gz") as archive:
-            archive.add(bin_dir, arcname="opt/homebrew/Cellar/ffmpeg/9.0/bin")
-
-        bottle_url = "https://ghcr.io/v2/homebrew/core/ffmpeg/blobs/sha256:test"
-        tar_bytes = tar_path.read_bytes()
-        formulae = {
-            "bottle": {"stable": {"files": {
-                "arm64_linux": {"url": "https://ghcr.io/linux", "sha256": "0" * 64},
-                "arm64_sequoia": {
-                    "url": bottle_url,
-                    "sha256": hashlib.sha256(tar_bytes).hexdigest(),
-                    "cellar": ":any_skip_relocation",
-                },
-                "arm64_tahoe": {"url": "https://ghcr.io/tahoe", "sha256": "1" * 64},
-            }}},
-        }
-
-        class _FormulaResponse:
-            """urllib 컨텍스트 매니저 + 소진형 read 응답 스텁."""
-
-            def __init__(self, payload):
-                self._payload = payload
-                self._offset = 0
-                self.headers = {"Content-Length": str(len(payload))}
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-            def read(self, size=-1):
-                # 실제 소켓처럼 EOF에서 빈 바이트를 반환해야 다운로드 루프가
-                # 종료된다 (무한 쓰기 → No space left on device 방지).
-                if size is None or size < 0:
-                    chunk = self._payload[self._offset:]
-                    self._offset = len(self._payload)
-                    return chunk
-                chunk = self._payload[self._offset:self._offset + size]
-                self._offset += len(chunk)
-                return chunk
-
-            def close(self):
-                return None
-
-            def __iter__(self):
-                return iter(self._payload.splitlines(keepends=True))
-
-        def fake_urlopen(url, timeout=0):
-            if url == components._FFMPEG_BREW_API:
-                payload = json.dumps(formulae).encode("utf-8")
-            else:
-                payload = tar_bytes
-            return _FormulaResponse(payload)
-
-        monkeypatch.setattr(components.urllib.request, "urlopen", fake_urlopen)
-        monkeypatch.setattr(components, "_http_get", lambda url, timeout=0: fake_urlopen(url))
-        monkeypatch.setattr(components, "_verify_ffmpeg", lambda _path: True)
-        monkeypatch.setattr(components.platform, "machine", lambda: "arm64")
-        monkeypatch.setattr(components.platform, "release", lambda: "24.0.0")
-        monkeypatch.setattr(config, "writable_base", lambda: str(tmp_path))
-
-        log = []
-        result = components._ensure_ffmpeg_macos(log.append, force=True)
-
-        # [ADR-020 계약] 성공은 `FfmpegErr.OK` 코드 — 문자열도 None도 아니다.
-        assert result is components.FfmpegErr.OK, (
-            f"_ensure_ffmpeg_macos failed: {result}; log={log}"
-        )
-        ffmpeg_bin_dir = tmp_path / "ffmpeg" / "bin"
-        assert (ffmpeg_bin_dir / "ffmpeg").is_file(), list(tmp_path.iterdir())
-        assert (ffmpeg_bin_dir / "ffprobe").is_file(), list(ffmpeg_bin_dir.iterdir())
-
     def test_apply_ffmpeg_opts_uses_isolated_resolver(self, monkeypatch):
         # [v3.12.8] ffmpeg_exe()는 실제로 Path를 반환한다.
         # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.

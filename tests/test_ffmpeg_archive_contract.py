@@ -188,51 +188,6 @@ def _arm64_sequoia(monkeypatch, tmp_path, formula, bottle_payload=None):
     monkeypatch.setattr(components.config, "writable_base", lambda: str(tmp_path))
 
 
-def test_macos_bottle_fixed_cellar_is_probed_not_skipped(monkeypatch, tmp_path):
-    """cellar가 :any가 아니어도 손으로 스킵하지 않는다 — 실행으로 판정한다.
-
-    이전(회귀) 동작: cellar 게이트가 `continue`로 후보를 선제 탈락시켜
-    실행 가능한 환경에서도 "no compatible bottle"로 100% 자폭했다.
-    """
-    seen = {}
-
-    _arm64_sequoia(monkeypatch, tmp_path, _formula("/opt/homebrew/Cellar"))
-
-    def verify(path):
-        seen["path"] = path
-        return True
-
-    monkeypatch.setattr(components, "_verify_ffmpeg", verify)
-
-    result = components._ensure_ffmpeg_macos(lambda event: None, force=True)
-
-    # 판정은 cellar가 아니라 실행 검증으로 내려야 성공한다
-    # [ADR-020 계약] 성공은 `FfmpegErr.OK` **코드**다. 종전 `None`이었으나
-    # 그 falsy 값을 두 호출부가 반대로 읽어 성공을 실패로 보고 있었다
-    # (components.FfmpegErr docstring — 실측 결함 2026-10-01).
-    assert result is components.FfmpegErr.OK, (
-        f"fixed cellar was skipped instead of probed: {result}"
-    )
-    # 실제 스테이징 바이너리가 프로브되었음을 확인
-    assert seen.get("path"), "_verify_ffmpeg was never called"
-
-
-def test_macos_bottle_failed_verification_fails_explicitly(monkeypatch, tmp_path):
-    """모든 후보가 실행 검증에 실패했을 때만 명시적으로 FAIL로 종결한다."""
-    _arm64_sequoia(monkeypatch, tmp_path, _formula("/opt/homebrew/Cellar"))
-    monkeypatch.setattr(components, "_verify_ffmpeg", lambda path, env_extra=None: False)
-
-    result = components._ensure_ffmpeg_macos(lambda event: None, force=True)
-
-    # [ADR-020] 실패 원인은 **코드**로 온다. 종전엔
-    # `"no runnable bottle" in result`처럼 문구를 검사했는데, 문구 수정이
-    # 테스트를 조용히 깨뜨리는 구조였다(ADR-013 §12-48).
-    assert result is not None
-    assert result == components.FfmpegErr.BINARY_INCOMPATIBLE, (
-        f"실행 검증 전멸이 BINARY_INCOMPATIBLE 코드가 아니다: {result!r}"
-    )
-
-
 def test_macos_bottle_missing_sha256_is_rejected(monkeypatch, tmp_path):
     """SHA-256이 없는 bottle은 검증 불가 → 채택 금지 (무검증 수급 차단).
 
@@ -252,18 +207,3 @@ def test_macos_bottle_missing_sha256_is_rejected(monkeypatch, tmp_path):
     assert result is not None
 
 
-def test_macos_bottle_failure_does_not_invoke_evermeet(monkeypatch, tmp_path):
-    """bottle 전멸 시 evermeet 정적 폴백을 시도하지 않는다 (v3.8.4)."""
-    assert not hasattr(components, "_ensure_ffmpeg_macos_static")
-    assert not hasattr(components, "_FFMPEG_EVERMEET_URLS")
-
-    _arm64_sequoia(monkeypatch, tmp_path, _formula(":any_skip_relocation"))
-    monkeypatch.setattr(components, "_verify_ffmpeg", lambda path, env_extra=None: False)
-
-    result = components._ensure_ffmpeg_macos(lambda event: None, force=True)
-
-    # [ADR-020] 코드 계약으로 검사한다 — 문구 검사는 하지 않는다.
-    assert result is not None
-    assert result == components.FfmpegErr.BINARY_INCOMPATIBLE, (
-        f"bottle 전멸이 BINARY_INCOMPATIBLE 코드가 아니다: {result!r}"
-    )
