@@ -145,17 +145,37 @@ def _windows_known_folder(folder_name: str) -> str | None:
     try:
         import ctypes
 
+        # [왜 구조체가 필요한가]
+        # CLSIDFromString의 시그니처는 HRESULT CLSIDFromString(LPCOLESTR, LPCLSID) —
+        # **인자 2개**다. 두 번째 인자는 결과 수신 out-param 이다.
+        # ctypes는 argtypes 미지정 시 인자 개수를 검증하지 않으므로, 인자를 하나만
+        # 넘기면 쓰레기 포인터가 pclsid 자리로 전달되고 ole32가 그 자리에 16바이트를
+        # 쓴다 → 하드웨어 접근 위반. 파이썬 예외가 아니므로 아래 except로 잡히지 않는다.
+        #   실측: 인자 1개 호출은 "성공"했다가 메모리를 조용히 오염시킬 수 있다(UB).
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", ctypes.c_ulong),
+                ("Data2", ctypes.c_ushort),
+                ("Data3", ctypes.c_ushort),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
         ole32 = ctypes.windll.ole32  # type: ignore[attr-defined]
         shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
-        clsid = ole32.CLSIDFromString(guid)
+        clsid = _GUID()
+        ole32.CLSIDFromString(guid, ctypes.byref(clsid))
         buf = ctypes.c_wchar_p()
         # KF_FLAG_DEFAULT = 0x0000
+        # c_wchar_p는 포인터 래퍼라 byref가 "PWSTR* 자리"가 되고, DLL이 거기에
+        # 쓴 문자열 포인터를 buf.value 가 그대로 읽는다.
         hr = shell32.SHGetKnownFolderPath(
             ctypes.byref(clsid), 0, None, ctypes.byref(buf)
         )
         if hr != 0:
             return None
         path = buf.value
+        # ctypes는 c_wchar_p를 넘길 때 그 값(=문자열 주소)을 그대로 전달하므로
+        # 해제 대상이 올바른 COM 할당 블록이다.
         ole32.CoTaskMemFree(buf)
         return path or None
     except Exception:  # noqa: BLE001 — ctypes 실패는 폴백으로 계속
