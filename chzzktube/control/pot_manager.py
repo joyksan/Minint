@@ -42,7 +42,7 @@ class _POTWorker(QThread):
         self._abort = True
         # [Followup-2] 자식 트리를 통째로 정리한다 — 종전 loop는 _child_procs가
         # 항상 빈 목록이라(append 0건) 아무것도 죽이지 못했다.
-        from chzzktube.infra.pot_server import kill_tree
+        from chzzktube.infra.pot_server_service import kill_tree
         for proc in list(self._child_procs):
             kill_tree(proc)
     
@@ -110,7 +110,7 @@ class _POTWorker(QThread):
     
     def _cleanup(self):
         # [Followup-2] 자식 트리도 kill_tree로 정리 — 고아 프로세스 잔존 방지.
-        from chzzktube.infra.pot_server import kill_tree
+        from chzzktube.infra.pot_server_service import kill_tree
         for proc in list(self._child_procs):
             kill_tree(proc)
         self._child_procs.clear()
@@ -276,7 +276,7 @@ class _POTWorker(QThread):
             DEFAULT_HOST,
             DEFAULT_PORT,
         )
-        from chzzktube.infra.pot_server import (
+        from chzzktube.infra.pot_server_service import (
             built_server_js,
             latest_server_ver,
             probe_server,
@@ -322,7 +322,7 @@ class _POTWorker(QThread):
         else:
             self._dbg("ffmpeg ensure skipped (prewarm)")
         try:
-            from chzzktube.infra.pot_server import clean_stale_plugin
+            from chzzktube.infra.pot_server_service import clean_stale_plugin
             if clean_stale_plugin():
                 self._dbg("stale removed")
         except Exception as cp_ex:  # noqa: BLE001 — 플러그인 정리 실패는 디버그 로그 후 계속
@@ -345,7 +345,7 @@ class _POTWorker(QThread):
         build_js = built_server_js()
         if state == "ok" and not build_js:
             self._dbg("[pot-zombie] probe ok but build MISSING — 좀비로 간주")
-            from chzzktube.infra.pot_server import (
+            from chzzktube.infra.pot_server_service import (
                 ensure_pot_server_terminated,
             )
             ensure_pot_server_terminated(self._dbg)
@@ -367,7 +367,7 @@ class _POTWorker(QThread):
         local = server_installed_ver()
         if self.mode == "prewarm":
             self._dbg("prewarm mode — staging to disk, no spawn")
-            from chzzktube.infra.pot_server import (
+            from chzzktube.infra.pot_server_service import (
                 acquire_prewarm_lock,
                 release_prewarm_lock,
             )
@@ -377,7 +377,7 @@ class _POTWorker(QThread):
                 return
             try:
                 self._note("pot prewarm staging...", True)
-                from chzzktube.infra.pot_server import (
+                from chzzktube.infra.pot_server_service import (
                     _SERVER_FALLBACK_VER,
                     ensure_node_server,
                 )
@@ -448,7 +448,7 @@ class _POTWorker(QThread):
             return
         if built_server_js():
             self._note("pot server starting...", True)
-            from chzzktube.infra.pot_server import _spawn_existing
+            from chzzktube.infra.pot_server_service import _spawn_existing
             proc = _spawn_existing(self._dbg)
             if proc is not None:
                 self._server_proc = proc
@@ -659,7 +659,7 @@ class POTManager(QObject):
             self._worker = None
             self._mode = "idle"
             if getattr(self, "_server_proc", None):
-                from chzzktube.infra.pot_server import kill_tree
+                from chzzktube.infra.pot_server_service import kill_tree
                 kill_tree(self._server_proc)
                 self._server_proc = None
         if worker and worker.isRunning():

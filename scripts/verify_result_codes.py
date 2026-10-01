@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.infra.pot_server import Result, _HEALABLE_CODES  # noqa: E402
+from chzzktube.infra.pot_server_service import Result, _HEALABLE_CODES  # noqa: E402
 
 fails = []
 

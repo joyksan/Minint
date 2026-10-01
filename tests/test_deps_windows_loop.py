@@ -411,7 +411,7 @@ def test_attach_to_parent_lifecycle_false_when_assign_fails():
 
 def test_assign_to_job_object_marks_only_on_real_assignment():
     """[오탐 회귀] _ct_job은 실할당 시에만 True — 핸들 존재만으로 True가 되면 안 된다."""
-    from chzzktube.infra import pot_server
+    from chzzktube.infra import pot_server_service as pot_server
 
     proc = MagicMock()
     proc._handle = 0x5678  # 핸들은 있으나 할당은 실패하는 상황

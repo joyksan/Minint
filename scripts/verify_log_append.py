@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.infra import pot_server as ps  # noqa: E402
+from chzzktube.infra import pot_server_service as ps  # noqa: E402
 
 fails = []
 P = ps.server_log_path()

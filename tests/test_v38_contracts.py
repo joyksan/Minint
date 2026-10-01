@@ -84,7 +84,7 @@ class TestEnvironmentIsolation:
         assert "ffmpeg_exe" in src
 
     def test_pot_server_npm_is_isolated(self):
-        src = _read("chzzktube/infra/pot_server.py")
+        src = _read("chzzktube/infra/pot_server_service.py")
         assert "shutil.which(" not in src
         assert "npm_exe" in src
 
@@ -151,9 +151,9 @@ class TestLayer3PotReadiness:
         monkeypatch.setattr(
             "chzzktube.infra.po_client.server_ping", lambda *a, **k: False
         )
-        monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
+        monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server.acquire_prewarm_lock",
+            "chzzktube.infra.pot_server_service.acquire_prewarm_lock",
             lambda timeout=0, log_func=None: None,  # 빌드 점유 중
         )
         assert _td._ensure_pot_server_ready(ctx) is False

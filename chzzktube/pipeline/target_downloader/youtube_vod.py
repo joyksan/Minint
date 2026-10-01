@@ -75,7 +75,7 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
                 pass
 
     try:
-        from chzzktube.infra.pot_server import (
+        from chzzktube.infra.pot_server_service import (
             _spawn_existing,
             acquire_prewarm_lock,
             built_server_js,

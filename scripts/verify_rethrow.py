@@ -101,7 +101,7 @@ print("=== ⑤ 실제 손상 → 스폰 → analyze() E2E (컴포넌트 판별) 
 # node 0바이트 → pot_server._spawn_node_server → OSError → analyze()
 mainjs = None
 try:
-    from chzzktube.infra.pot_server import built_server_js
+    from chzzktube.infra.pot_server_service import built_server_js
 
     mainjs = built_server_js()
 except Exception:  # noqa: BLE001

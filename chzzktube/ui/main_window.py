@@ -446,7 +446,7 @@ class MainWindow(QMainWindow):
         없으면 어떤 실행 파일로 떴는지 확인할 수 없으므로 곧 좀비다.
         """
         try:
-            from chzzktube.infra.pot_server import ensure_pot_server_terminated
+            from chzzktube.infra.pot_server_service import ensure_pot_server_terminated
             from chzzktube.core import raw_log_handler as raw_log
 
             ensure_pot_server_terminated(

@@ -106,12 +106,12 @@ class TestPotProviderFacade:
                       "built_server_js", "pot_readiness", "_spawn_existing", "ensure_node_server",
                       "download_and_install_source"]:
             assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.pot_server, name), \
+            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.pot_server_service, name), \
                 f"pot_provider.{name} is not pot_server.{name}"
 
     def test_pot_readiness_contract(self):
         """pot_readiness: 네트워크·Popen 없이 (bool, str) 반환."""
-        from chzzktube.infra.pot_server import pot_readiness
+        from chzzktube.infra.pot_server_service import pot_readiness
         ready, reason = pot_readiness()
         assert isinstance(ready, bool)
         assert isinstance(reason, str) and reason != ""
@@ -147,7 +147,7 @@ class TestPotProviderFacade:
         """acquire_prewarm_lock: O_EXCL 원자 생성 상호배제 + 해제 후 재획득."""
         import os
 
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:
@@ -170,7 +170,7 @@ class TestPotProviderFacade:
         import os
         import time
 
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         path = pot_server._prewarm_lock_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -185,19 +185,19 @@ class TestPotProviderFacade:
         """pot_readiness(check_stale): 버전 불일치 시 stale reason."""
         from unittest.mock import patch
 
-        from chzzktube.infra import pot_server
-        with patch.object(chzzktube.infra.pot_server, "built_server_js", return_value="/tmp/main.js"), \
+        from chzzktube.infra import pot_server_service as pot_server
+        with patch.object(chzzktube.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
              patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
-             patch.object(chzzktube.infra.pot_server, "server_installed_ver", return_value="1.3.1"), \
-             patch.object(chzzktube.infra.pot_server, "latest_server_ver", return_value="1.3.2"):
+             patch.object(chzzktube.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
+             patch.object(chzzktube.infra.pot_server_service, "latest_server_ver", return_value="1.3.2"):
             ready, reason = pot_server.pot_readiness(check_stale=True)
             assert ready is False
             assert "stale" in reason
         # 네트워크 실패(None) 시 판정 유지
-        with patch.object(chzzktube.infra.pot_server, "built_server_js", return_value="/tmp/main.js"), \
+        with patch.object(chzzktube.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
              patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
-             patch.object(chzzktube.infra.pot_server, "server_installed_ver", return_value="1.3.1"), \
-             patch.object(chzzktube.infra.pot_server, "latest_server_ver", return_value=None):
+             patch.object(chzzktube.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
+             patch.object(chzzktube.infra.pot_server_service, "latest_server_ver", return_value=None):
             ready, reason = pot_server.pot_readiness(check_stale=True)
             assert ready is True
             assert reason == "standby"
@@ -208,7 +208,7 @@ class TestPotProviderFacade:
 
         from chzzktube.infra import updater
         notes = []
-        with patch("chzzktube.infra.pot_server.built_server_js", return_value="/tmp/main.js"), \
+        with patch("chzzktube.infra.pot_server_service.built_server_js", return_value="/tmp/main.js"), \
              patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
              patch("chzzktube.infra.po_client.server_ping", return_value=False):
             results = {
@@ -267,7 +267,7 @@ class TestPotProviderFacade:
         """_pid_alive: 자기 PID는 살아있음, 존재 불가 PID는 죽음."""
         import os
 
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         assert pot_server._pid_alive(os.getpid()) is True
         assert pot_server._pid_alive(999999) is False
         assert pot_server._pid_alive(None) is False
@@ -278,7 +278,7 @@ class TestPotProviderFacade:
         import os
         import time
 
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:
@@ -298,7 +298,7 @@ class TestPotProviderFacade:
         """log_func 콜백: 획득/해제 경로에서 호출됨."""
         import os
 
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:

@@ -149,7 +149,7 @@ class TestAllExtractionSitesConverged:
             "Executor._extract_and_install",
         ),
         ("chzzktube.infra.updater", "_extract_from_whl"),
-        ("chzzktube.infra.pot_server", "download_and_install_source"),
+        ("chzzktube.infra.pot_server_service", "download_and_install_source"),
         ("chzzktube.infra.components_registry", "_safe_extract"),
     ]
 

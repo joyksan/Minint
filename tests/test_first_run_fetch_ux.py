@@ -41,7 +41,7 @@ def _fresh(monkeypatch, tmp_path, first_run: bool):
     monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
                         lambda *a, **k: (False, "not built"))
-    monkeypatch.setattr("chzzktube.infra.pot_server.pot_readiness",
+    monkeypatch.setattr("chzzktube.infra.pot_server_service.pot_readiness",
                         lambda *a, **k: (False, "not built"))
 
 

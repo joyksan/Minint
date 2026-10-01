@@ -1030,7 +1030,7 @@ def _run_pot_build(captured: list[str], ceiling: int) -> float | None:
 
     Returns: 소요 초 (실패 시 None)
     """
-    from chzzktube.infra.pot_server import _SERVER_FALLBACK_VER, ensure_node_server
+    from chzzktube.infra.pot_server_service import _SERVER_FALLBACK_VER, ensure_node_server
 
     print("[POT 2단계] ensure_node_server(rebuild=True) 실행 — npm ci + tsc")
     t0 = time.monotonic()
@@ -1407,7 +1407,7 @@ def probe_spawn_race() -> int:
     import subprocess as _sp
     import threading
 
-    from chzzktube.infra.pot_server import DEFAULT_PORT, _spawn_existing
+    from chzzktube.infra.pot_server_service import DEFAULT_PORT, _spawn_existing
 
     barrier = threading.Barrier(2)
     results = {}

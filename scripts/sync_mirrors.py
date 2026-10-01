@@ -92,7 +92,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.platform",
     "chzzktube.infra.po_client",
     "chzzktube.infra.pot_provider",
-    "chzzktube.infra.pot_server",
+    "chzzktube.infra.pot_server_service",
     # [v3.13.2] `pylib_bootstrap`을 **제거했다** — `.pylib` 오버레이가
     # yt-dlp in-process 전환(ADR-016)으로 죽었으므로 부트스트랩이 필요 없다.
     # 여기에 남겨두면 sync가 "missing"을 영구 보고하고 `--check`가

@@ -42,7 +42,7 @@ from chzzktube.infra.po_client import (  # L0 leaf — 계층 역전 방지
     probe_server,
     server_ping,
 )
-from chzzktube.infra.pot_server import (  # SRP: bgutil 서버 빌드/기동만 담당
+from chzzktube.infra.pot_server_service import (  # SRP: bgutil 서버 빌드/기동만 담당
     _SERVER_FALLBACK_VER,  # noqa: F401 — 상수 재수출
     _TAG_ZIP,  # noqa: F401 — 상수 재수출
     _kill,  # noqa: F401 — 내부 헬퍼 재수출

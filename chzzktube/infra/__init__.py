@@ -6,7 +6,7 @@ from chzzktube.infra import (
     paths_util as paths,
     po_client,
     pot_provider_service as pot_provider,
-    pot_server,
+    pot_server_service as pot_server,
     provisioning,
     yt_dlp_binary,
 )

@@ -340,6 +340,8 @@ $ uv run pytest tests/ -q
 | 14 | `pipeline/dl_context.py` | `pipeline/dl_context_model.py` | 7 | ✅ 완료 (단순 from import) |
 | 15 | `pipeline/progress_emitter.py` | `pipeline/progress_emitter_service.py` | 11 | ✅ 완료 (hasattr 속성 접근 수정) |
 | 16 | `workers/downloader.py` | `workers/downloader_worker.py` | 9 | ✅ 완료 (**교훈 4**: skip 회귀 은폐 발견→수정) |
+| 17 | `infra/ytdlp_runner.py` | `infra/yt_dlp_runner_service.py` | 13 | ✅ 완료 (alias로 monkeypatch 계약 보존) |
+| 18 | `infra/pot_server.py` | `infra/pot_server_service.py` | 38 | ⏳ 다음 (중간 risk) |
 
 ### 진행 전략
 1. **Low-risk부터**: import count ≤ 5인 파일부터 순차 진행

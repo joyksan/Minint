@@ -85,7 +85,7 @@ def _kill_all_binaries(monkeypatch):
     # 파사드 + 원본 양쪽 (updater는 pot_provider를 통해 호출한다)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
     monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
     # POT 서버도 기동하지 않는다 — 살아있는 서버가 있으면 SKIP이 아니라 OK가 된다
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
@@ -95,7 +95,7 @@ def _kill_all_binaries(monkeypatch):
         lambda *a, **k: (False, "not installed"),
     )
     monkeypatch.setattr(
-        "chzzktube.infra.pot_server.pot_readiness",
+        "chzzktube.infra.pot_server_service.pot_readiness",
         lambda *a, **k: (False, "not installed"),
     )
 
@@ -105,7 +105,7 @@ def _kill_pot_only(monkeypatch):
 
     서버가 기동되지 않고 빌드 산출물도 없는 상태.
     """
-    monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
     monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
@@ -114,7 +114,7 @@ def _kill_pot_only(monkeypatch):
         lambda *a, **k: (False, "not built"),
     )
     monkeypatch.setattr(
-        "chzzktube.infra.pot_server.pot_readiness",
+        "chzzktube.infra.pot_server_service.pot_readiness",
         lambda *a, **k: (False, "not built"),
     )
 
@@ -202,7 +202,7 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     monkeypatch.setattr(
         "chzzktube.infra.node_provider_service.get_writable_base", lambda: str(base)
     )
-    monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
 
 
@@ -349,7 +349,7 @@ class TestS2PartialMissing:
         monkeypatch.setattr(
             "chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: node_bin
         )
-        monkeypatch.setattr("chzzktube.infra.pot_server.built_server_js", lambda: None)
+        monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
         monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
 
         results = _run()
@@ -556,7 +556,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server.server_installed_ver", lambda: None
+            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()
@@ -575,7 +575,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
         # bgutil만 없음 (POT 서버 소실)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server.server_installed_ver", lambda: None
+            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()
@@ -591,7 +591,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server.server_installed_ver", lambda: None
+            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()

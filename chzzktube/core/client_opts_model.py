@@ -179,7 +179,7 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
     state, _ = probe_server()
     if state != "ok":
         try:
-            from chzzktube.infra.pot_server import built_server_js, _spawn_existing
+            from chzzktube.infra.pot_server_service import built_server_js, _spawn_existing
             if built_server_js():
                 _spawn_existing()
         except Exception:

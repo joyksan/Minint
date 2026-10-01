@@ -482,7 +482,7 @@ def _check_deps_uncached(log_func=None):
     # `status in ("OK","SKIP","WARN")`로 통과시켰다 — 그래서 F12에
     # "build needed" 다음 줄에 "Environment ready"가 찍혔다.
     try:
-        from chzzktube.infra.pot_server import built_server_js
+        from chzzktube.infra.pot_server_service import built_server_js
         from chzzktube.infra.node_provider_service import node_exe
 
         exe = node_exe(probe_version=False)
@@ -501,7 +501,7 @@ def _check_deps_uncached(log_func=None):
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from chzzktube.infra.po_client import server_ping
-        from chzzktube.infra.pot_server import pot_readiness
+        from chzzktube.infra.pot_server_service import pot_readiness
         if server_ping():
             results.append(("pot", "OK", "running", Gate.OK))
         else:
@@ -640,7 +640,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
 
     # 4. bgutil 소스코드 무결성 검증
     try:
-        from chzzktube.infra.pot_server import server_installed_ver
+        from chzzktube.infra.pot_server_service import server_installed_ver
         if not server_installed_ver():
             missing.append("bgutil (not installed)")
     except Exception as e:  # noqa: BLE001

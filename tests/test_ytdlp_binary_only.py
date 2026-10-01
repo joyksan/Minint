@@ -1255,7 +1255,7 @@ class TestNoPathDuplication:
 
     def test_bgutil_log_path_is_one_function(self):
         """`bgutil_server.log` 경로가 여러 함수에 박히지 않는다."""
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
 
         hits = [
             name
@@ -1298,7 +1298,7 @@ class TestBgutilHasOneLocation:
     """
 
     def test_server_home_follows_registry(self, _isolated, monkeypatch):
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
@@ -1311,7 +1311,7 @@ class TestBgutilHasOneLocation:
 
     def test_server_home_does_not_hardcode_the_folder_name(self):
         """폴더명 문자열이 `pot_server` 코드에 없어야 한다 (docstring 제외)."""
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
 
         assert not _code_mentions(pot_server.server_home, "bgutil-ytdlp-pot-provider"), (
             "server_home()에 bgutil 폴더명이 박혀 있다 — registry를 따라야 한다."
@@ -1323,7 +1323,7 @@ class TestBgutilHasOneLocation:
         `built_server_js()`가 `dist/`까지 찾으면, manifest는 `build/`만
         볼 때 **"정상인데 기동 실패"**가 된다(또는 그 반대).
         """
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
         from chzzktube.infra.provisioning.manifest import component_artifact
 
         monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
@@ -1341,7 +1341,7 @@ class TestBgutilHasOneLocation:
 
         같은 이유로 `server/build/main.js`도 단일 기준이다.
         """
-        from chzzktube.infra import pot_server
+        from chzzktube.infra import pot_server_service as pot_server
 
         assert not _code_mentions(pot_server.built_server_js, "dist"), (
             "built_server_js()에 dist 폴백이 있다 — 기준이 둘 이상이다."

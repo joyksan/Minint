@@ -36,7 +36,7 @@ _cleanup.cleanup_on_startup()
 #   재현도, 검증도 불가능하다. 다음 세션의 스폰을 막으므로 여기서 죽인다.
 try:
     from chzzktube.core import raw_log_handler as raw_log
-    from chzzktube.infra.pot_server import ensure_pot_server_terminated
+    from chzzktube.infra.pot_server_service import ensure_pot_server_terminated
 
     ensure_pot_server_terminated(
         log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
