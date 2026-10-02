@@ -359,14 +359,14 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
   - **Verification:**
     - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
-- [ ] Task 2-10: `infra/paths_util.py` → `infra/paths.py`
+- [x] Task 2-10: `infra/paths_util.py` → `infra/paths.py`
   - **Files**: paths.py + 참조 15곳 (**Stage A 최대** · `infra/__init__.py` alias 포함 · config · test 6종)
   - **Description**: `infra/__init__.py` 의 `paths_util as paths` alias — 교훈 9에 따라 원복 시 alias 제거 필수.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep 0건
-    - [ ] `infra/__init__.py` alias 갱신 (신규칙 위반 잔존 금지)
+    - [x] 잔여 grep 0건
+    - [x] `infra/__init__.py` alias 갱신 (신규칙 위반 잔존 금지)
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 - [ ] Task 2-11: `core/cookies_util.py` → `core/cookies.py`
   - **Files**: cookies.py + 참조 3곳 (chzzk_client · dialogs · sync_mirrors)
@@ -935,6 +935,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage A #7** `payload_manifest_model` → `payload_manifest` 참조 6곳(ChzzkTube.spec 포함), 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage A #8** `speed_window_util` → `speed_window` 참조 5곳 전파, 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage A #9** `tool_log_util` → `tool_log` 참조 1곳 전파, 자기 별칭 제거, 신규 실패 0건 | Cline |
+| 2026-10-02 | **Stage A #10** `paths_util` → `paths` 참조 15곳 전파, infra/__init__ alias 갱신, 신규 실패 0건 | Cline |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
