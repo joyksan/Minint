@@ -153,7 +153,7 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 | **Stuttering 교정 (Stage C)** | 3건 (기존 1건 + `audit2` 지적 2건 추가) | ✅ 승인 |
 | **책임 분리 (Stage D)** | 2건 → 4파일 (D-1 `utils_util` · D-2 `dl_platform`) | ✅ 승인 |
 | **안티패턴 해소 (Stage F)** | 1건 | ✅ 승인 |
-| **섀도잉 해소 (Stage E)** | 1건 (33건 / 15파일) | ✅ 승인 |
+| **섀도잉 해소 (Stage E)** | 1건 (33건 / 15파일) | ✅ 완료 |
 | **계층 이동 (Stage I10)** | 1건 (`watchdog`) — I9 `event_bus` 취소 | ✅ 확정 |
 | **Phase 3 총 작업** | **19건** (A11 + B2 + C3 + D2 + E1 + F1 = 20 파일 연산) | ✅ 승인 대기 착수 |
 | **미심사 항목** | 3건 → **전건 확정** (H1·H2 유지, H3 Phase 4 이관) | ✅ 종결 |
@@ -479,18 +479,18 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 5-1: infra/platform → os_platform
 
-- [ ] Task 5-1: `infra/platform.py` → `infra/os_platform.py`
+- [x] Task 5-1: `infra/platform.py` → `infra/os_platform.py`
   - **Files**: os_platform.py + 참조 33건 / 14파일 · `infra/__init__.py` alias
   - **Description**: stdlib `platform` 충돌 완전 방지. **단독 커밋**, 코드 본문 무변경.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `infra.platform` 0건
-    - [ ] `compileall` exit 0 + import 전수 검사 통과
+    - [x] 잔여 grep `infra.platform` 0건
+    - [x] `compileall` exit 0 + import 전수 검사 통과
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건 (33건 참조 규모 감안)
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 **Checkpoint: Phase 5**
 
-- [ ] stdlib 섀도잉 0건
+- [x] stdlib 섀도잉 0건
 
 ### Phase 6: 후속 동기화
 
