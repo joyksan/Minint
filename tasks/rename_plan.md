@@ -415,19 +415,19 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
   - **Verification:**
     - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
-- [ ] Task 2-16: `workers/update_worker.py` → `workers/updater.py`
+- [x] Task 2-16: `workers/update_worker.py` → `workers/updater.py`
   - **Files**: updater.py · 클래스 `UpdateWorker` 유지
   - **Description**: ⚠️ **basename 충돌** — `infra/updater.py` 와 이름이 겹친다. Phase 6 Slice 6-2의 `workers_` 접두 규칙으로 처리.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep 0건
+    - [x] 잔여 grep 0건
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 **Checkpoint: Phase 2 (Step 2)**
 
-- [ ] Stage A+B+C 총 16건 완료
-- [ ] `_model` · `_util` · `_worker`(workers 폴더) 잔존 0건
-- [ ] 코드 본문 무변경 (순수 파일 이동 16회 무회귀)
+- [x] Stage A+B+C 총 16건 완료
+- [x] `_model` · `_util` · `_worker`(workers 폴더) 잔존 0건
+- [x] 코드 본문 무변경 (순수 파일 이동 16회 무회귀)
 
 ### Phase 3: Stage F 안티패턴 (1건)
 
@@ -941,6 +941,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage B #2** `safe_archive_util` → `archiver` (`a0bbc79`) 참조 7곳 전파, test_safe_archive 계약 갱신, Stage B 완료 | Antigravity |
 | 2026-10-02 | **Stage C #1** `downloader_worker` → `downloader` (`e380696`) 참조 6곳 전파, test_ytdlp_binary_only 계약 갱신, 신규 실패 0건 | Antigravity |
 | 2026-10-02 | **Stage C #2** `analyze_worker` → `analyzer` (`e9a1d11`) 참조 9곳 전파, test_ytdlp_binary_only 계약 갱신, 신규 실패 0건 | Antigravity |
+| 2026-10-02 | **Stage C #3** `update_worker` → `updater` (`1461a45`) 참조 7곳 전파, test_coordinator 경로 계약 갱신, Stage C 및 Checkpoint Phase 2(16건) 전건 완료 | Antigravity |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
