@@ -359,7 +359,7 @@ def _deploy_root(name: str, root: Path) -> Path:
 
 
 def _exe_suffix() -> str:
-    from chzzktube.infra.platform import exe_suffix
+    from chzzktube.infra.os_platform import exe_suffix
 
     return exe_suffix()
 

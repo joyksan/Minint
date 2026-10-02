@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from chzzktube.infra.platform import spawn_kwargs
+from chzzktube.infra.os_platform import spawn_kwargs
 from chzzktube.infra.provisioning.resolver import ComponentSpec, ComponentType
 
 

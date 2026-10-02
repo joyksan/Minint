@@ -90,8 +90,8 @@ MIRROR_MODULES = [
     # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.
     "chzzktube.infra.dep_fault_signal",
     "chzzktube.infra.node_provider",
+    "chzzktube.infra.os_platform",
     "chzzktube.infra.paths",
-    "chzzktube.infra.platform",
     "chzzktube.infra.po_client",
     "chzzktube.infra.pot_provider",
     "chzzktube.infra.pot_server_service",

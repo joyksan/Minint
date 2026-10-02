@@ -44,7 +44,7 @@ from chzzktube.core.log_emitter_service import (
     emit_error_warn,
 )
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
-from chzzktube.infra.platform import strip_macos_quarantine
+from chzzktube.infra.os_platform import strip_macos_quarantine
 from chzzktube.ui import ProgressBar
 
 _UA = "ChzzkTube-Components/1.0"
@@ -171,7 +171,7 @@ def _ffmpeg_root() -> Path:
 
 def _exe_suffix():
     """현재 OS의 실행 파일 확장자를 반환한다."""
-    from chzzktube.infra.platform import exe_suffix
+    from chzzktube.infra.os_platform import exe_suffix
 
     return exe_suffix()
 
@@ -676,7 +676,7 @@ def ffmpeg_exe() -> Path | None:
 
     [반환 계약] Path | None — 호출부가 .exists()를 사용하므로 Path 객체 반환.
     """
-    from chzzktube.infra.platform import exe_suffix
+    from chzzktube.infra.os_platform import exe_suffix
 
     exe_name = f"ffmpeg{exe_suffix()}"
     dest = _ffmpeg_root()

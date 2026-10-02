@@ -1,4 +1,4 @@
-"""chzzktube/infra/platform.py - 크로스플랫폼 HAL (Hardware Abstraction Layer).
+"""chzzktube/infra/os_platform.py - 크로스플랫폼 HAL (Hardware Abstraction Layer).
 
 OS 종속 코드의 단일 격리 지점. 상위 비즈니스 로직은 이 모듈의 함수만
 호출하고, OS 판정·ctypes·플래그를 직접 다루지 않는다.

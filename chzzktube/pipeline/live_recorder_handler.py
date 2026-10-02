@@ -95,7 +95,7 @@ def prepare_live_paths(ctx, out_file, thumb_url=None):
 
 def _remux_live_output(ctx, out_file):
     """TS를 별도 파일로 변환한 뒤 교체한다. 실패하면 원본을 보존한다."""
-    from chzzktube.infra.platform import spawn_kwargs
+    from chzzktube.infra.os_platform import spawn_kwargs
 
     if not out_file or not os.path.isfile(out_file) or not os.path.getsize(out_file):
         return None
@@ -185,7 +185,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
     - 네트워크 단절 시에도 메인 루프가 1초마다 취소/워치독 체크
     [결함 5 수리] 5초마다 워치독 하트비트 호출
     """
-    from chzzktube.infra.platform import spawn_kwargs
+    from chzzktube.infra.os_platform import spawn_kwargs
 
     proc = subprocess.Popen(
         cmd,

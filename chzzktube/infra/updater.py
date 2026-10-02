@@ -18,7 +18,7 @@ import time
 import urllib.request
 
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
-from chzzktube.infra.platform import spawn_kwargs
+from chzzktube.infra.os_platform import spawn_kwargs
 
 # (log_label, pypi_name, pypi_nightly) — log_label is shown in the DEPS PLATFORM column
 # pypi_nightly: Nightly 채널 사용 시 설치할 PyPI 패키지명 (None이면 Stable only)

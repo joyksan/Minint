@@ -28,7 +28,7 @@ def get_tui_font(size: int = 10, weight: QFont.Weight | None = None) -> QFont:
     macOS: OS 렌더러(Core Text)에 위임 — 힌팅/AA 플래그를 건드리지 않고
     시스템 기본 품질로 그린다. weight 보상도 걸지 않는다.
     """
-    from chzzktube.infra.platform import is_macos
+    from chzzktube.infra.os_platform import is_macos
 
     if is_macos():
         return _get_macos_font(size, weight)

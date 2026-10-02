@@ -66,7 +66,7 @@ def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
     """
     from chzzktube.core import raw_log_handler as raw_log
     from chzzktube.core.log_event import LogEvent
-    from chzzktube.infra.platform import spawn_kwargs
+    from chzzktube.infra.os_platform import spawn_kwargs
 
     proc = subprocess.Popen(
         cmd,

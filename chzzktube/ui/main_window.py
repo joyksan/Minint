@@ -41,7 +41,7 @@ from chzzktube.core.site_detector import _dl_platform, _short_platform
 from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.media import format_stream_summary
-from chzzktube.infra.platform import reveal_in_file_manager as _open_windows_explorer
+from chzzktube.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from chzzktube.core.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
@@ -600,7 +600,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _flash_dialog(dlg, winsound):
         """Windows에서 종료 확인 대화상자에 알림음 발생 + 작업 표시줄 반짝임."""
-        from chzzktube.infra.platform import flash_window, play_beep
+        from chzzktube.infra.os_platform import flash_window, play_beep
 
         play_beep()
         hwnd = int(dlg.winId())
@@ -2126,7 +2126,7 @@ class MainWindow(QMainWindow):
 def main() -> int:
     sys.excepthook = lambda t, v, tb: log_history.exception("미처리 예외", t, v, tb)
 
-    from chzzktube.infra.platform import set_app_user_model_id
+    from chzzktube.infra.os_platform import set_app_user_model_id
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough

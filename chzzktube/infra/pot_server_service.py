@@ -29,12 +29,12 @@ from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import archiver
 from chzzktube.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
-from chzzktube.infra.platform import (
+from chzzktube.infra.os_platform import (
     attach_to_parent_lifecycle,
     daemon_spawn_kwargs,
     is_windows,
 )
-from chzzktube.infra.platform import kill_tree as kill_tree_platform
+from chzzktube.infra.os_platform import kill_tree as kill_tree_platform
 from chzzktube.infra.po_client import DEFAULT_PORT, probe_server
 from chzzktube.ui import ProgressBar
 

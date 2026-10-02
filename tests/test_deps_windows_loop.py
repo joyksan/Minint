@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from chzzktube.infra.cleaner import cleanup_provisioning_artifacts
 from chzzktube.infra.node_provider_service import node_exe
-from chzzktube.infra.platform import astrip_macos_quarantine, strip_macos_quarantine
+from chzzktube.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
 from chzzktube.infra.provisioning.committer import Committer
 from chzzktube.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
 from chzzktube.infra.provisioning.planner import ProvisionPlan
@@ -203,8 +203,8 @@ def test_strip_macos_quarantine_noop_on_non_macos(tmp_path):
     """HAL 헬퍼는 비-macOS에서 외부 프로세스를 스폰하지 않는다 (no-op)."""
     fake = str(tmp_path / "ffmpeg")
     with (
-        patch("chzzktube.infra.platform.is_macos", return_value=False),
-        patch("chzzktube.infra.platform.subprocess.run") as mock_run,
+        patch("chzzktube.infra.os_platform.is_macos", return_value=False),
+        patch("chzzktube.infra.os_platform.subprocess.run") as mock_run,
     ):
         strip_macos_quarantine(fake)
     mock_run.assert_not_called()
@@ -217,15 +217,15 @@ def test_astrip_macos_quarantine_offloads_to_thread_and_skips_on_non_macos(tmp_p
     fake = str(tmp_path / "yt-dlp")
 
     with (
-        patch("chzzktube.infra.platform.is_macos", return_value=False),
-        patch("chzzktube.infra.platform.subprocess.run") as mock_run,
+        patch("chzzktube.infra.os_platform.is_macos", return_value=False),
+        patch("chzzktube.infra.os_platform.subprocess.run") as mock_run,
     ):
         asyncio.run(astrip_macos_quarantine(fake))
     mock_run.assert_not_called()
 
     with (
-        patch("chzzktube.infra.platform.is_macos", return_value=True),
-        patch("chzzktube.infra.platform.strip_macos_quarantine") as mock_sync,
+        patch("chzzktube.infra.os_platform.is_macos", return_value=True),
+        patch("chzzktube.infra.os_platform.strip_macos_quarantine") as mock_sync,
     ):
         asyncio.run(astrip_macos_quarantine(fake))
         mock_sync.assert_called_once_with(fake)
@@ -334,7 +334,7 @@ def test_platform_warn_writes_single_stderr_diagnostic_line(capsys):
 
     stdout/stderr 직접 기록이어야 한다 — 상위 로깅 계층 역참조는 '바보 모듈' 원칙 위반.
     """
-    from chzzktube.infra import platform
+    from chzzktube.infra import os_platform as platform
 
     platform._warn("selftest scope", ValueError("boom"))
 
@@ -346,9 +346,9 @@ def test_platform_warn_writes_single_stderr_diagnostic_line(capsys):
 def test_strip_macos_quarantine_logs_when_xattr_spawn_fails(tmp_path, capsys):
     """xattr 스폰이 예외로 실패해도 전파하지 않고 진단만 남긴다 (S110/BLE001 해소 계약)."""
     with (
-        patch("chzzktube.infra.platform.is_macos", return_value=True),
+        patch("chzzktube.infra.os_platform.is_macos", return_value=True),
         patch(
-            "chzzktube.infra.platform.subprocess.run",
+            "chzzktube.infra.os_platform.subprocess.run",
             side_effect=FileNotFoundError("xattr"),
         ),
     ):
@@ -361,7 +361,7 @@ def test_strip_macos_quarantine_logs_when_xattr_spawn_fails(tmp_path, capsys):
 
 def test_kill_tree_stops_when_poll_signals_already_exited():
     """poll()이 값을 보고하면 종료로 판단해 kill을 시도하지 않는다 (멱등 정리)."""
-    from chzzktube.infra import platform
+    from chzzktube.infra import os_platform as platform
 
     proc = MagicMock()
     proc.poll.return_value = 0
@@ -374,7 +374,7 @@ def test_kill_tree_stops_when_poll_signals_already_exited():
 
 def test_attach_to_parent_lifecycle_returns_false_offsets(monkeypatch):
     """[계약] 할당 실패는 False로 보고된다 — 종전엔 무음 None이라 오탐 여지가 있었다."""
-    from chzzktube.infra import platform
+    from chzzktube.infra import os_platform as platform
 
     # 비-Windows / proc 없음 → False (no-op)
     monkeypatch.setattr(platform, "is_windows", lambda: False)
@@ -385,7 +385,7 @@ def test_attach_to_parent_lifecycle_returns_false_offsets(monkeypatch):
 
 def test_attach_to_parent_lifecycle_false_when_assign_fails():
     """AssignProcessToJobObject 실패 시 False — Job 핸들은 닫고 미할당으로 보고한다."""
-    from chzzktube.infra import platform
+    from chzzktube.infra import os_platform as platform
 
     fake_k32 = MagicMock()
     fake_k32.CreateJobObjectW.return_value = 0x1234  # 유효 핸들
@@ -400,7 +400,7 @@ def test_attach_to_parent_lifecycle_false_when_assign_fails():
     fake_ctypes.c_int64 = fake_ctypes.c_size_t = int
 
     with (
-        patch("chzzktube.infra.platform.is_windows", return_value=True),
+        patch("chzzktube.infra.os_platform.is_windows", return_value=True),
         patch.dict("sys.modules", {"ctypes": fake_ctypes}),
     ):
         result = platform.attach_to_parent_lifecycle(proc)

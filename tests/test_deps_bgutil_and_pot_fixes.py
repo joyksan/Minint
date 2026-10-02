@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from chzzktube.control.startup_coordinator import StartupCoordinator
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.infra import platform
+from chzzktube.infra import os_platform as platform
 from chzzktube.infra.provisioning.executor import Executor
 from chzzktube.infra.provisioning.planner import ProvisionPlan
 from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY

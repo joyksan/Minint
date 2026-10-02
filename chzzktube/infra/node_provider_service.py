@@ -44,7 +44,7 @@ def node_major_version(node_path, timeout=10):
         return _node_ver_cache[node_path]
     major = None
     try:
-        from chzzktube.infra.platform import spawn_kwargs
+        from chzzktube.infra.os_platform import spawn_kwargs
 
         out = subprocess.run(
             [node_path, "--version"],
@@ -118,7 +118,7 @@ def _platform_node_url(ver):
 
     [호환 유지] ProvisioningManager._fetch_from_nodejs에서 재사용.
     """
-    from chzzktube.infra.platform import is_macos, is_windows
+    from chzzktube.infra.os_platform import is_macos, is_windows
 
     if is_windows():
         return f"https://nodejs.org/dist/{ver}/node-{ver}-win-x64.zip"
@@ -143,7 +143,7 @@ def npm_exe() -> Path | None:
     node = node_exe()
     if not node:
         return None
-    from chzzktube.infra.platform import is_windows as _is_win
+    from chzzktube.infra.os_platform import is_windows as _is_win
 
     name = "npm.cmd" if _is_win() else "npm"
     cand = Path(node).parent / name
@@ -182,8 +182,8 @@ def node_exe(probe_version: bool = True) -> Path | None:
     - False (L0)  : 존재하는 첫 후보를 즉시 반환. subprocess 0회.
               check_deps() 등 기동 게이트 경로용 — 버전은 manifest가 SSOT.
     """
-    from chzzktube.infra.platform import exe_suffix
-    from chzzktube.infra.platform import is_windows as _np_is_win
+    from chzzktube.infra.os_platform import exe_suffix
+    from chzzktube.infra.os_platform import is_windows as _np_is_win
 
     exe_name = f"node{exe_suffix()}"
 
