@@ -104,6 +104,17 @@ jobs:
 
           echo "모든 파일명 컨벤션 검사 통과"
 
+      - name: 계층 역참조 검사 (Architecture Layer Check)
+        run: |
+          echo "=== core -> infra 역참조 검사 ==="
+          bad_infra_imports=$(git grep -n 'from chzzktube\.infra' -- chzzktube/core/ || true)
+          if [ -n "$bad_infra_imports" ]; then
+            echo "::error::core 패키지에서 infra 패키지를 직접 역참조하는 위반 발견:"
+            echo "$bad_infra_imports"
+            exit 1
+          fi
+          echo "계층 역참조 검사 통과 (core -> infra 위반 0건)"
+
       - name: py_compile 전체 소스
         run: >
           uv run python -m compileall -q
