@@ -30,9 +30,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chzzktube.control import gate_state_model as gate_state
+from chzzktube.control import gate_state
 from chzzktube.control.controller import MediaController, _is_valid_url
-from chzzktube.control.gate_state_model import GateState
+from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
 from chzzktube.core import config, log_emitter_service as log_emitter, log_handler as log_error, log_history, raw_log_handler as raw_log

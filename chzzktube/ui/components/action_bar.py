@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chzzktube.control.gate_state_model import AppState
+from chzzktube.control.gate_state import AppState
 from chzzktube.ui import theme
 
 _ANALYZE_DEBOUNCE_MS = 300
