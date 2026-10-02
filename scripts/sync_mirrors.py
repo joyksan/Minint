@@ -11,14 +11,16 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 MIRRORS_DIR = ROOT / "mirrors"
+SCRIPTS_DIR = ROOT / "scripts"
 
 # Mirror targets (extension excluded). .py -> mirrors/*.md
 # New .py modules MUST be added here too.
 MIRROR_MODULES = [
     # root
     "main",
+    # scripts (previously in root)
     "app_pilot_hook",
     "bump_version",
     "qt_pilot_server",
@@ -49,7 +51,7 @@ MIRROR_MODULES = [
     "chzzktube.workers.downloader",
     "chzzktube.workers.updater",
     # chzzktube.pipeline
-    "chzzktube.pipeline.classifier",
+    "chzzktube.pipeline.classifier_service",
     "chzzktube.pipeline.dl_context",
     "chzzktube.pipeline.finalizer_handler",
     "chzzktube.pipeline.live_recorder_handler",
@@ -57,18 +59,20 @@ MIRROR_MODULES = [
     # chzzktube.pipeline.target_downloader (package)
     "chzzktube.pipeline.target_downloader.__init__",
     "chzzktube.pipeline.target_downloader.chzzk",
+    "chzzktube.pipeline.target_downloader.container",
     "chzzktube.pipeline.target_downloader.dispatch",
     "chzzktube.pipeline.target_downloader.flatten",
     "chzzktube.pipeline.target_downloader.options",
-    "chzzktube.pipeline.target_downloader.utils",
+    "chzzktube.pipeline.target_downloader._utils",
     "chzzktube.pipeline.target_downloader.youtube_live",
     "chzzktube.pipeline.target_downloader.youtube_vod",
     # chzzktube.core
-    "chzzktube.core.chzzk_api",
+    "chzzktube.core.chzzk_client",
     "chzzktube.core.client_opts",
     "chzzktube.core.config",
     "chzzktube.core.content_type",
     "chzzktube.core.cookies",
+    "chzzktube.core.event_bus",
     "chzzktube.core.log_emitter_service",
     "chzzktube.core.log_handler",
     "chzzktube.core.log_event",
@@ -82,39 +86,35 @@ MIRROR_MODULES = [
     "chzzktube.core.text_parser",
     "chzzktube.core.time_helper",
     "chzzktube.core.watchdog",
-    "chzzktube.core.yt_logger_bridge",
     # chzzktube.infra
+    "chzzktube.infra.archiver",
     "chzzktube.infra.cleaner",
-    "chzzktube.infra.components",
+    "chzzktube.infra.components_registry",
     # [v3.13.3] ADR-020 런타임 결함 신호 분석기 — heal 트리거의 유일한
     # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.
     "chzzktube.infra.dep_fault_signal",
-    "chzzktube.infra.node_provider",
+    "chzzktube.infra.node_provider_service",
     "chzzktube.infra.os_platform",
     "chzzktube.infra.paths",
-    "chzzktube.infra.po_client",
-    "chzzktube.infra.pot_provider",
-    "chzzktube.infra.pot_server_service",
-    # [v3.13.2] `pylib_bootstrap`을 **제거했다** — `.pylib` 오버레이가
-    # yt-dlp in-process 전환(ADR-016)으로 죽었으므로 부트스트랩이 필요 없다.
-    # 여기에 남겨두면 sync가 "missing"을 영구 보고하고 `--check`가
-    # 통과를 거부한다(테스트가 삭제 사실을 검증:
-    # `tests/test_ytdlp_provisioning.py::…pylib_bootstrap…`).
     "chzzktube.infra.payload_manifest",
-    "chzzktube.infra.safe_archive",
+    "chzzktube.infra.po_client",
+    "chzzktube.infra.pot_provider_service",
+    "chzzktube.infra.pot_server_service",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
+    "chzzktube.infra.yt_dlp_logger_bridge",
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
     # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
     "chzzktube.infra.ytdlp_inprocess",
     "chzzktube.infra.yt_dlp_runner_service",
-    # chzzktube.core package init
+    # chzzktube package inits
+    "chzzktube.control.__init__",
     "chzzktube.core.__init__",
-    # chzzktube.infra package init
     "chzzktube.infra.__init__",
-    # chzzktube.ui package init
+    "chzzktube.pipeline.__init__",
     "chzzktube.ui.__init__",
     "chzzktube.ui.components.__init__",
+    "chzzktube.workers.__init__",
     # chzzktube.infra.provisioning (flat basename 충돌 회피: provisioning_<name>.md)
     "chzzktube.infra.provisioning.__init__",
     "chzzktube.infra.provisioning.bridge",
@@ -126,6 +126,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.provisioning.manifest",
     "chzzktube.infra.provisioning.planner",
     "chzzktube.infra.provisioning.resolver",
+    "chzzktube.infra.provisioning.verdict",
     "chzzktube.infra.provisioning.verifier",
 ]
 
@@ -137,9 +138,14 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     # Modules inside the chzzktube package live under chzzktube/<subpkg>/
     if name.startswith("chzzktube."):
         parts = clean_name.split(".")
-        # parts = ["chzzktube", "core", "yt_logger_bridge"]
-        # src = chzzktube/core/yt_logger_bridge.py
+        # parts = ["chzzktube", "core", "yt_dlp_logger_bridge"]
+        # src = chzzktube/core/yt_dlp_logger_bridge.py
         src = ROOT / "chzzktube" / Path(*parts[1:-1]) / f"{parts[-1]}.py"
+    elif name.startswith("scripts."):
+        parts = clean_name.split(".")
+        src = ROOT / "scripts" / Path(*parts[1:-1]) / f"{parts[-1]}.py"
+    elif (SCRIPTS_DIR / f"{clean_name}.py").exists():
+        src = SCRIPTS_DIR / f"{clean_name}.py"
     else:
         src = ROOT / f"{clean_name}.py"
 
