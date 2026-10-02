@@ -101,7 +101,7 @@ def _isolated(monkeypatch, tmp_path):
     나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
     """
-    import chzzktube.infra.paths_util as paths
+    import chzzktube.infra.paths as paths
     from chzzktube.infra import yt_dlp_binary
 
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
@@ -563,7 +563,7 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         deps에 레코드 없음 + registry 경로에 파일 있음 (고아 바이너리).
         """
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         from chzzktube.infra import updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
@@ -604,7 +604,7 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         probe 없이 답을 내야 한다: 재수급이 덮어쓰고 기록한다.
         """
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         from chzzktube.infra import updater
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
@@ -979,7 +979,7 @@ class TestPreP316Migration:
         `deps.install_path`는 **상대경로**다. 그래서 이관이 끝나면 자동으로
         새 루트를 따라간다 — 수정이 필요 없다는 뜻이기도 하다.
         """
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         import chzzktube.infra.updater as updater
         from chzzktube.core import config
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY

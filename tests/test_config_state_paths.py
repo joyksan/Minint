@@ -206,7 +206,7 @@ class TestManifestAbsorption:
         state = tmp_path / "state"
         state.mkdir()
         monkeypatch.setattr(config, "CONFIG_FILE", str(state / "dl_config.json"))
-        monkeypatch.setattr("chzzktube.infra.paths_util.get_writable_base", lambda: str(state))
+        monkeypatch.setattr("chzzktube.infra.paths.get_writable_base", lambda: str(state))
         return state
 
     def _write_manifest(self, state):

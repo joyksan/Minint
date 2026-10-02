@@ -28,7 +28,7 @@ from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
 from chzzktube.infra import safe_archive_util as safe_archive
 from chzzktube.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
-from chzzktube.infra.paths_util import get_writable_base
+from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
     attach_to_parent_lifecycle,
     daemon_spawn_kwargs,

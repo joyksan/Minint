@@ -49,7 +49,7 @@ class TestL0FastPathLogging:
         통과도 실패도 아닌 "자기 컴퓨터에 설치돼 있을 때만 검증" 상태였다.
         → 명시적으로 정상 상태를 만들어 검증한다.
         """
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         import chzzktube.infra.updater as updater
         from chzzktube.infra.provisioning.manifest import ComponentRecord
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
@@ -100,7 +100,7 @@ class TestL0FastPathLogging:
 
     def test_manifest_miss_logs_no_record(self, empty_base, spy_log_f12_net, monkeypatch):
         """manifest 미등록 → 'no manifest record' 로그 (L0 miss)."""
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         import chzzktube.infra.updater as updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: empty_base)
@@ -112,7 +112,7 @@ class TestL0FastPathLogging:
 
     def test_file_gone_logs_as_error(self, tmp_path, spy_log_f12_net, monkeypatch):
         """manifest 레코드는 있으나 파일이 소실 → 'file gone' + is_error=True."""
-        import chzzktube.infra.paths_util as paths
+        import chzzktube.infra.paths as paths
         import chzzktube.infra.updater as updater
         from chzzktube.infra.provisioning.manifest import ProvisionManifest
 

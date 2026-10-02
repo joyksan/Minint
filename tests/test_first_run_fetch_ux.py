@@ -22,7 +22,7 @@ from chzzktube.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN
 
 def _fresh(monkeypatch, tmp_path, first_run: bool):
     """빈 manifest + 미설치 바이너리, first_run 여부 지정."""
-    import chzzktube.infra.paths_util as paths
+    import chzzktube.infra.paths as paths
 
     base = tmp_path / "cz_first"
     # 루프에서 두 번 호출될 수 있다 (first_run True/False 비교) — 재사용 허용

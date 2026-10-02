@@ -250,7 +250,7 @@ def verify_deployment(root=None) -> VerifyReport:
     하는 이유는 "개발 중 매 기동이 경고로 가득 차는 것"을 막기
     위해서다 — 없음은 손상이 아니라 미검증이다.
     """
-    from chzzktube.infra.paths_util import bundle_root, is_portable
+    from chzzktube.infra.paths import bundle_root, is_portable
 
     if not is_portable():
         return VerifyReport(unverified=True)

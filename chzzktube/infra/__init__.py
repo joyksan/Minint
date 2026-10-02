@@ -3,7 +3,7 @@ from chzzktube.infra import (
     cleanup_util as cleanup,
     components_registry as components,
     node_provider_service as node_provider,
-    paths_util as paths,
+    paths,
     po_client,
     pot_provider_service as pot_provider,
     pot_server_service as pot_server,
