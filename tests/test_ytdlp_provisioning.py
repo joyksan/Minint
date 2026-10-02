@@ -32,7 +32,7 @@ def _make_whl(path: Path, code_dir: str = "yt_dlp", version: str = "2026.8.19") 
 
 
 def _extract(whl: Path, dest: Path) -> None:
-    from chzzktube.infra.safe_archive_util import safe_extract_zip
+    from chzzktube.infra.archiver import safe_extract_zip
 
     safe_extract_zip(whl, dest)
 

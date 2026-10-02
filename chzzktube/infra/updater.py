@@ -854,7 +854,7 @@ def _extract_from_whl(whl_path, dest_dir):
     `infra/safe_archive.py` 한 곳에 있고, 예외는 OSError 하위라
     아래 `except Exception`이 그대로 받는다.
     """
-    from chzzktube.infra.safe_archive_util import safe_extract_zip
+    from chzzktube.infra.archiver import safe_extract_zip
 
     try:
         safe_extract_zip(whl_path, dest_dir)

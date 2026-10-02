@@ -26,7 +26,7 @@ from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 # 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
 # 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
 from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN
-from chzzktube.infra import safe_archive_util as safe_archive
+from chzzktube.infra import archiver
 from chzzktube.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
 from chzzktube.infra.paths import get_writable_base
 from chzzktube.infra.platform import (
@@ -840,11 +840,11 @@ def download_and_install_source(want_ver, log_func=None):
         else:
             urllib.request.urlretrieve(url, zpath)
 
-        # [v3.13.0] 무방호 `extractall` → `safe_archive.safe_extract_zip`.
+        # [v3.13.0] 무방호 `extractall` → `archiver.safe_extract_zip`.
         # 이 컴포넌트는 해시 검증이 없다(deps_integrity_flow §12의 공식 예외) —
         # 방어선이 유일한 방어다. 경로 탈출 시 temp 아래가 아니라 그 밖
         # (사용자 홈)에 쓰기가 가능하다.
-        _root = safe_archive.safe_extract_zip(zpath, tmp)
+        _root = archiver.safe_extract_zip(zpath, tmp)
         names = [m.name for m in _root.glob("*")]
         root = (names[0].split("/")[0] if names else "") or f"bgutil-ytdlp-pot-provider-{want_ver}"
 

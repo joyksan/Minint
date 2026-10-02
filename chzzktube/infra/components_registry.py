@@ -314,7 +314,7 @@ def _safe_extract(archive_path, archive_type, dest_dir):
     OSError가 포함된 기존 except 절이 그대로 받는다. **호출부 계약은
     그대로 유지되며, 예외 타입만 좁혀졌다.**
     """
-    from chzzktube.infra.safe_archive_util import safe_extract
+    from chzzktube.infra.archiver import safe_extract
 
     return safe_extract(archive_path, archive_type, dest_dir)
 

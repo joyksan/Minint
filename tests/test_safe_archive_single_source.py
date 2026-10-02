@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra import safe_archive_util as safe_archive
+from chzzktube.infra import archiver as safe_archive
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -178,14 +178,14 @@ class TestAllExtractionSitesConverged:
     def test_no_raw_extractall_anywhere(self):
         """무방호 `extractall`이 남아 있지 않다 — 소스 전체를 ast로 훑는다.
 
-        단일 출처(`infra/safe_archive.py`) 자체의 `extractall`은 **허용**한다.
+        단일 출처(`infra/archiver.py`) 자체의 `extractall`은 **허용**한다.
         거기가 바로 `filter="data"`를 태우는 방어선이기 때문이다. 즉 이
         테스트는 "방어선이 1곳뿐이고 나머지는 0"이라는 상태를 금지한다.
-        `safe_archive.py` 밖의 extractall은 전부 무방호 호출이다.
+        `archiver.py` 밖의 extractall은 전부 무방호 호출이다.
         """
         offenders = []
         for path in (_REPO / "chzzktube").rglob("*.py"):
-            if path.name == "safe_archive_util.py":
+            if path.name == "archiver.py":
                 continue  # 방어선 자체 — filter="data"를 태우는 유일한 지점
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
