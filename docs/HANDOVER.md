@@ -72,7 +72,7 @@
 | `CONFIG_DIR` | `writable_base()` | `writable_base()` | `dl_config.json` 저장 (**동일**) |
 | `CONFIG_FILE` | `<writable_base>/dl_config.json` | 동일 | UTF-8, indent=4 설정 파일 + `deps` 레지스트리 |
 | `LOG_DIR` | `<writable_base>/logs/` | 동일 | 일자별 실행 로그 파일 보관 |
-| `ICON_PATH` | `<BASE_DIR>/icon.ico` | `<BASE_DIR>/icon.ico` | 창 아이콘 |
+| `ICON_PATH` | `<BASE_DIR>/assets/icons/win/icon.ico` (macOS: `mac/icon.icns`) | 동일 (frozen 번들) | 창 아이콘 (플랫폼 자동 판별) |
 | `writable_base()` | `$HOME/.chzzktube` | Windows: `%LOCALAPPDATA%/ChzzkTube`, POSIX: `$HOME/.chzzktube` | **앱 상태 단일 루트** (설정·로그·의존성) |
 
 ### 3.2 런타임 캐시 및 외부 구성요소 (`writable_base()` 하위)

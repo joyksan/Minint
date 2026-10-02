@@ -87,6 +87,6 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 | ffmpeg | 번들하지 않음 | 최초 실행 시 플랫폼별 수급(win=zip, mac=bottle, linux=static) |
 | yt-dlp / streamlink | **독립 exe 아님** — PYZ 내부 모듈 임베드. CLI 실행 불가 | 검사=importlib.metadata 폴백, 업데이트=whl 직접 교체(_frozen_upgrade_*) |
 | bgutil 서버 | **번들하지 않는다** (v3.13.0). `server_home()`는 `writable_base()`만 본다 | 최초 실행 시 GitHub 릴리스에서 수급 |
-| icon | spec 은 icon.ico 고정 — macOS/Linux 빌드 시 아이콘 별도 검토 | 기본 아이콘 |
+| icon | 크로스 플랫폼 지원 — Windows: `win/icon.ico`, macOS: `mac/icon.icns`, 공용: `icon.png` | 플랫폼별 아이콘 자동 적용 |
 
 실행체 해석은 `infra/updater.py` / `infra/provisioning/` / `infra/ytdlp/`로 단일화되어 있으며, dev와 frozen의 차이는 이 계층에만 존재한다 — 검사·갱신·설치·로그 파이프라인은 동일 코드를 탄다.

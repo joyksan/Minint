@@ -120,11 +120,33 @@ class TestKeptBundling:
     """유지해야 하는 동봉 — 실제로 읽힌다."""
 
     def test_plugin_datas_still_declared(self):
-        """플러그인·아이콘·폰트 동봉은 유지된다 — 죽은 코드 제거와 무관."""
+        """플러그인·아이콘(Windows .ico / macOS .icns / 공용 .png)·폰트 동봉은 유지된다."""
         datas = _run_spec()["_datas"]
         sources = [Path(src).name for src, _ in datas]
         assert "icon.ico" in sources
+        assert "icon.icns" in sources
+        assert "icon.png" in sources
         assert any(n.endswith(".ttf") for n in sources)
+
+    def test_exe_icon_cross_platform_contract(self, monkeypatch):
+        """플랫폼에 따라 EXE 아이콘이 적절하게 선택된다 (Windows .ico vs macOS .icns)."""
+        import sys
+
+        # Windows 환경 시뮬레이션
+        monkeypatch.setattr(sys, "platform", "win32")
+        ns_win = _run_spec()
+        exe_call = ns_win["EXE"].call_args
+        assert exe_call is not None
+        win_icons = exe_call.kwargs.get("icon", [])
+        assert any(p.endswith("win/icon.ico") or p.endswith("icon.ico") for p in win_icons)
+
+        # macOS 환경 시뮬레이션
+        monkeypatch.setattr(sys, "platform", "darwin")
+        ns_mac = _run_spec()
+        mac_exe_call = ns_mac["EXE"].call_args
+        assert mac_exe_call is not None
+        mac_icons = mac_exe_call.kwargs.get("icon", [])
+        assert any(p.endswith("mac/icon.icns") for p in mac_icons)
 
 
 class TestSpecEmitsManifest:

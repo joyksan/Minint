@@ -358,7 +358,46 @@ def migrate_legacy_state():
 
 CONFIG_DIR = writable_base()
 CONFIG_FILE = os.path.join(CONFIG_DIR, "dl_config.json")
-ICON_PATH = os.path.join(BASE_DIR, "assets", "icon.ico")
+
+
+def resolve_icon_path() -> str:
+    """플랫폼별 앱 아이콘 경로를 결정한다 (크로스 플랫폼: Windows / macOS / Linux).
+
+    [경로 계약]
+    - Windows: assets/icons/win/icon.ico
+    - macOS  : assets/icons/mac/icon.icns (폴백: assets/icons/icon.png)
+    - Linux  : assets/icons/icon.png (폴백: assets/icons/win/icon.ico)
+    - frozen 환경(_MEIPASS)과 소스 환경(BASE_DIR) 모두 동일 계층 구조를 참조한다.
+    """
+    icons_dir = os.path.join(BASE_DIR, "assets", "icons")
+    if sys.platform == "win32":
+        candidates = [
+            os.path.join(icons_dir, "win", "icon.ico"),
+            os.path.join(icons_dir, "icon.png"),
+            os.path.join(BASE_DIR, "assets", "icon.ico"),
+        ]
+    elif sys.platform == "darwin":
+        candidates = [
+            os.path.join(icons_dir, "mac", "icon.icns"),
+            os.path.join(icons_dir, "icon.png"),
+            os.path.join(icons_dir, "win", "icon.ico"),
+            os.path.join(BASE_DIR, "assets", "icon.ico"),
+        ]
+    else:
+        candidates = [
+            os.path.join(icons_dir, "icon.png"),
+            os.path.join(icons_dir, "win", "icon.ico"),
+            os.path.join(icons_dir, "mac", "icon.icns"),
+            os.path.join(BASE_DIR, "assets", "icon.ico"),
+        ]
+
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return candidates[0]
+
+
+ICON_PATH = resolve_icon_path()
 FONT_PATH = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
 

@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import sys
 
 
 def _plugin_dir():
@@ -51,12 +52,16 @@ def _plugin_dir():
 #        (HANDOVER §10.4에서 함께 해제)
 #
 # [유지하는 동봉] 아래 3종은 실제로 읽힌다:
-#   - 아이콘·폰트 (UI 자산)
+#   - 아이콘·폰트 (UI 자산) — Windows(.ico), macOS(.icns), 공용(.png)
 #   - `yt_dlp_plugins` — PyInstaller에서 PEP420 네임스페이스 패키지를
 #     PYZ 내 find_spec 로 못 찾는 한계의 우회. 폴더째 심어야 로드된다.
 #
 # 계약 테스트: tests/test_build_spec_contract.py — 되살리면 즉시 걸린다.
-_datas = [("assets/icon.ico", ".")]
+_datas = [
+    ("assets/icons/win/icon.ico", "assets/icons/win"),
+    ("assets/icons/mac/icon.icns", "assets/icons/mac"),
+    ("assets/icons/icon.png", "assets/icons"),
+]
 
 _plugin_src = _plugin_dir()
 if _plugin_src and os.path.isdir(_plugin_src):
@@ -74,6 +79,11 @@ _hiddenimports = [
     "yt_dlp_plugins.extractor.getpot_bgutil_script",
 ]
 
+_app_icon = (
+    "assets/icons/mac/icon.icns"
+    if sys.platform == "darwin"
+    else "assets/icons/win/icon.ico"
+)
 
 a = Analysis(
     ['main.py'],
@@ -106,7 +116,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['assets/icon.ico'],
+    icon=[_app_icon],
 )
 coll = COLLECT(
     exe,
