@@ -506,13 +506,13 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 6-2: basename 충돌 규칙 확장
 
-- [ ] Task 6-2: `ytdlp_` · `workers_` 접두 규칙 추가
+- [x] Task 6-2: `ytdlp_` · `workers_` 접두 규칙 추가
   - **Files**: sync_mirrors.py
   - **Description**: `workers/updater`↔`infra/updater` · `workers/downloader`↔`provisioning/downloader` 충돌 회피.
   - **Acceptance criteria:**
-    - [ ] 충돌 쌍이 접두로 구분되어 출력
+    - [x] 충돌 쌍이 접두로 구분되어 출력
   - **Verification:**
-    - [ ] 수동 확인
+    - [x] 수동 확인 (`workers_*.md` 구분 출력 확인)
 
 #### Slice 6-3: docs stale 링크 갱신
 
