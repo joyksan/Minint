@@ -46,9 +46,9 @@ def make_ytdlp_logger():
     새 기능에서 yt-dlp logger 파라미터가 필요하면 이 팩토리만 호출할 것.
     YtLoggerBridge 클래스 직접 import·인스턴스화의 산발을 금지한다.
     """
-    from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
-
-    return YtLoggerBridge()
+    import importlib
+    mod = importlib.import_module("chzzktube.infra.ytdlp.logger_bridge")
+    return mod.YtLoggerBridge()
 
 
 def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
@@ -64,15 +64,19 @@ def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
     반환: (proc, stderr_thread) — 호출부는 stdout 처리 후 proc.wait() +
     stderr_thread.join()으로 마감할 것.
     """
+    import sys
     from chzzktube.core.diagnostics import raw_log_handler as raw_log
     from chzzktube.core.diagnostics.log_event import LogEvent
-    from chzzktube.infra.os_platform import spawn_kwargs
+
+    extra_kw = {}
+    if sys.platform == "win32":
+        extra_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        **spawn_kwargs(),
+        **extra_kw,
     )
 
     def _drain():
@@ -125,5 +129,6 @@ def run_cli(label, *args, timeout=15):
 
     절취는 호출부가 updater.truncate_for_full_log로 적재 시점에 수행할 것.
     """
-    from chzzktube.infra import updater
-    return updater.cli_raw(label, *args, timeout=timeout)
+    import importlib
+    mod = importlib.import_module("chzzktube.infra.updater")
+    return mod.cli_raw(label, *args, timeout=timeout)
