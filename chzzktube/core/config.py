@@ -163,7 +163,8 @@ def _windows_known_folder(folder_name: str) -> str | None:
         ole32 = ctypes.windll.ole32  # type: ignore[attr-defined]
         shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
         clsid = _GUID()
-        ole32.CLSIDFromString(guid, ctypes.byref(clsid))
+        if ole32.CLSIDFromString(guid, ctypes.byref(clsid)) != 0:
+            return None
         buf = ctypes.c_wchar_p()
         # KF_FLAG_DEFAULT = 0x0000
         # c_wchar_p는 포인터 래퍼라 byref가 "PWSTR* 자리"가 되고, DLL이 거기에
