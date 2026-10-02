@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from chzzktube.core import config
 from chzzktube.core.cookies import get_browser_cookies
-from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 from chzzktube.ui import theme
 
 if TYPE_CHECKING:

@@ -23,7 +23,7 @@ import chzzktube.infra.cleaner as _cleanup
 # [주의] 디렉터리가 없으면 조용히 넘어간다 — 첫 실행에는 아직 수급 전이다.
 # 무조건 생성하거나 예외를 던지면 "설치 전"과 "설치 실패"를 구분할 수 없다.
 # 판정과 실제 import는 infra/ytdlp_inprocess.probe()가 맡는다.
-from chzzktube.infra import ytdlp_inprocess as _ytdlp_inprocess
+from chzzktube.infra.ytdlp import inprocess as _ytdlp_inprocess
 
 _YTDLP_PKG_PATH = _ytdlp_inprocess.bootstrap()
 

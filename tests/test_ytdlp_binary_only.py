@@ -1472,7 +1472,7 @@ class TestYtdlpBinaryRunnerContract:
         [이걸 안 하면] 1차 경로가 살아 있어 mock을 무시하고 **실제
         네트워크 호출**이 일어난다 — 느리고 flaky해진다.
         """
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         monkeypatch.setattr(
             ytdlp_inprocess, "youtube_dl_class", lambda: None,
@@ -1505,7 +1505,7 @@ class TestYtdlpBinaryRunnerContract:
         onefile 부팅 11.7초(ADR-015)는 subprocess를 고를 때마다 지불된다.
         1차 경로가 in-process라는 사실이 performance 규약의 전부다.
         """
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         class _FakeYDL:
             def __init__(self, opts):
@@ -1545,7 +1545,7 @@ class TestYtdlpBinaryRunnerContract:
         in-process 경로는 이들을 **그대로** 전달한다. 이게 사라지면
         분석이 느려지는 것이 아니라 **틀린 결과**를 준다.
         """
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         captured: dict = {}
 
@@ -2057,7 +2057,7 @@ class TestSingleSourceOfTruth:
 
     def test_only_the_infra_loader_may_import(self):
         """트리 전체를 훑어 '직접 import'는 인프라 로더에만 허용된다."""
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         allowed = Path(ytdlp_inprocess.__file__).resolve()
         offenders: dict[str, list[str]] = {}
@@ -2082,7 +2082,7 @@ class TestSingleSourceOfTruth:
         위 테스트는 통과하는데 규약이 안 지켜진다. 이 테스트가 그 구멍을
         막는다.
         """
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         src = inspect.getsource(ytdlp_inprocess)
         assert "import_module" in src or "import yt_dlp" in src, (

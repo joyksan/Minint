@@ -560,7 +560,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         #
         # 해석은 `ytdlp_inprocess`에 위임한다(ADR-016 단일 출처). 여기서
         # 경로를 다시 만들면 진실이 두 곳에 놓인다(ADR-018).
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         return ytdlp_inprocess.package_entry()
 

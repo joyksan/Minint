@@ -33,7 +33,7 @@ def real_run():
     sys.path.insert(0, str(PKG))
     for k in [k for k in sys.modules if k.startswith("yt_dlp")]:
         del sys.modules[k]
-    from chzzktube.infra import ytdlp_inprocess
+    from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
     ytdlp_inprocess.reset_cache()
 
     from yt_dlp import YoutubeDL

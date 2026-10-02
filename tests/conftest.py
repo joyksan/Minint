@@ -35,7 +35,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # 1) Bootstrap yt-dlp package overlay BEFORE any yt_dlp import
 # This runs at module load time, before pytest collects tests
-from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
 _BOOTSTRAPPED = ytdlp_inprocess.bootstrap()
 

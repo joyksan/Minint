@@ -447,7 +447,7 @@ class Planner:
         등록돼 있었다. 해석기만 제공하면 끝나는 일이었다.
         """
         if name == "ytdlp":
-            from chzzktube.infra import ytdlp_inprocess
+            from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
             return ytdlp_inprocess.package_entry(), True
         if name == "ffmpeg":

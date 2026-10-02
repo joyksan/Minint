@@ -747,7 +747,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
             # ③ `youtube_dl_class()`   → None → 앱이 YtdlpError(NOT_INSTALLED)
             #                              → ★ 이것이 heal의 실제 트리거
             # ①②는 앱이 쓰지 않는 경로라 재현이 아니라 **드라이버의 착시**다.
-            from chzzktube.infra import ytdlp_inprocess
+            from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
             # [캐시 무효화 — 왜 필수인가 — 실측 2026-09-30]
             # `ytdlp_inprocess.load()`는 `_LOADED/_MODULE`에 import 결과를

@@ -1,4 +1,4 @@
-"""yt-dlp in-process 로더 — 서브프로세스 부팅 비용 제거 (ADR-016).
+"""yt-dlp in-process 로더 — 서드파티 `yt_dlp` 패키지 로더 (ADR-016).
 
 [왜 이 모듈이 있는가]
 `yt-dlp_macos`는 PyInstaller **onefile** 바이너리다. 매 실행마다 TMPDIR에
@@ -396,7 +396,7 @@ def cookies_from_browser(browser: str) -> list | None:
 
 
 def _not_installed() -> Exception:
-    from chzzktube.infra.ytdlp.runner_service import YtdlpError
+    from .runner_service import YtdlpError
 
     return YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
 

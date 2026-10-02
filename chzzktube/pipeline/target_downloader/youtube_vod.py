@@ -10,8 +10,8 @@ import time
 # [ADR-016] yt_dlp를 직접 import하지 않는다. 실행은 인프라가 소유한다 —
 # 앱 코드가 `YoutubeDL`을 직접 부르면 그 지점마다 판정·실행 분기가 생기고,
 # venv의 yt_dlp를 집어삼킬 여지가 생긴다(ADR-007의 3중 중복 부활).
-from chzzktube.infra import ytdlp_inprocess
-from chzzktube.infra.ytdlp_inprocess import (
+from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+from chzzktube.infra.ytdlp.inprocess import (
     download as _yt_download,
     download_error_class as _download_error_class,
 )

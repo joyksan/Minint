@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import platform
 
-from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
 
 def _iter_cookie_fields(raw) -> list[tuple[str, str, str]]:

@@ -31,7 +31,7 @@ import re
 import subprocess
 
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
-from chzzktube.infra import ytdlp_inprocess
+from . import inprocess as ytdlp_inprocess
 from .binary import yt_dlp_path
 
 # ── 시간outs ────────────────────────────────────────────────────────

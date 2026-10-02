@@ -267,7 +267,7 @@ def ffmpeg_probe() -> DepSignal:
         probe_available  → ffprobe 해석 성공 여부
     ```
     """
-    from chzzktube.infra.ytdlp_inprocess import ffmpeg_availability
+    from chzzktube.infra.ytdlp.inprocess import ffmpeg_availability
 
     av = ffmpeg_availability()
     got_ffmpeg = bool(av.get("ffmpeg"))
@@ -297,7 +297,7 @@ def _probe_root_for(comp: str) -> Path:
     놓이고(ADR-018), 직접 import 지점이 늘어난다.
     """
     if comp == "ytdlp":
-        from chzzktube.infra.ytdlp_inprocess import package_entry
+        from chzzktube.infra.ytdlp.inprocess import package_entry
 
         entry = package_entry()
         return entry if entry else Path(os.devnull)

@@ -82,7 +82,7 @@ def probe_signal(p: Path):
         if added:
             sys.path.insert(0, parent)
         try:
-            from chzzktube.infra import ytdlp_inprocess
+            from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
             ytdlp_inprocess.reset_cache()
             cls = ytdlp_inprocess.youtube_dl_class()
             if cls is not None:

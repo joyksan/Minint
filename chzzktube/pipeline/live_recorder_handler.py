@@ -23,7 +23,7 @@ from chzzktube.core.media import (
     format_bytes,
 )
 from chzzktube.core.text_parser import get_filename_template
-from chzzktube.infra import ytdlp_inprocess
+from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 from chzzktube.pipeline.progress_emitter_service import (
     emit_dl,
     emit_live_final_stats,

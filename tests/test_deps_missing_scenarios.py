@@ -78,7 +78,7 @@ def _kill_all_binaries(monkeypatch):
     # 여기를 안 바꾸면 정상 설치 상태가 "yt-dlp 누락"으로 보고된다 —
     # 실제로 ADR-019 수정 중 그렇게 깨졌고 이 테스트가 잡아냈다.
     monkeypatch.setattr(
-        "chzzktube.infra.ytdlp_inprocess.package_entry", lambda: None
+        "chzzktube.infra.ytdlp.inprocess.package_entry", lambda: None
     )
     monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
     monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)

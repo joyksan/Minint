@@ -395,7 +395,7 @@ class TestRefreshOverlayContract:
         """
         import inspect
 
-        from chzzktube.infra import ytdlp_inprocess
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
 
         params = inspect.signature(ytdlp_inprocess.bootstrap).parameters
         assert not params, (
