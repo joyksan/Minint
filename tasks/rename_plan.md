@@ -368,18 +368,18 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
   - **Verification:**
     - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
-- [ ] Task 2-11: `core/cookies_util.py` → `core/cookies.py`
+- [x] Task 2-11: `core/cookies_util.py` → `core/cookies.py`
   - **Files**: cookies.py + 참조 3곳 (chzzk_client · dialogs · sync_mirrors)
   - **Acceptance criteria:**
-    - [ ] 잔여 grep 0건
+    - [x] 잔여 grep 0건
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 **Checkpoint: Stage A 원복**
 
-- [ ] Stage A 11건 전건 완료 (원자적 Task 11개)
-- [ ] `_model` 접미사 잔존 0건 · `_util` 접미사 잔존 0건 (Stage A 대상)
-- [ ] rename → pytest 루프 11회 연속 무회귀 (파이프라인 신뢰성 확보)
+- [x] Stage A 11건 전건 완료 (원자적 Task 11개)
+- [x] `_model` 접미사 잔존 0건 · `_util` 접미사 잔존 0건 (Stage A 대상)
+- [x] rename → pytest 루프 11회 연속 무회귀 (파이프라인 신뢰성 확보)
 
 #### Slice 2-2: Stage B 재명명 (행위 주체자 명사, 2건)
 
@@ -936,6 +936,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage A #8** `speed_window_util` → `speed_window` 참조 5곳 전파, 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage A #9** `tool_log_util` → `tool_log` 참조 1곳 전파, 자기 별칭 제거, 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage A #10** `paths_util` → `paths` 참조 15곳 전파, infra/__init__ alias 갱신, 신규 실패 0건 | Cline |
+| 2026-10-02 | **Stage A #11** `cookies_util` → `cookies` 참조 3곳 전파, Stage A 11건 전건 완료(신규 실패 0건) | Cline |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
