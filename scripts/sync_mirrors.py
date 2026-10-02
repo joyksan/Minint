@@ -110,6 +110,7 @@ MIRROR_MODULES = [
     # chzzktube package inits
     "chzzktube.control.__init__",
     "chzzktube.core.__init__",
+    "chzzktube.core.diagnostics.__init__",
     "chzzktube.infra.__init__",
     "chzzktube.infra.ytdlp.__init__",
     "chzzktube.pipeline.__init__",
@@ -154,6 +155,7 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     # - chzzktube.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
     # - chzzktube.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
     # - chzzktube.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
+    # - chzzktube.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
     # - chzzktube.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
     #   (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
     basename = clean_name.split(".")[-1]
@@ -165,6 +167,10 @@ def sync_module(name: str, dry_run: bool = False) -> int:
         dst = MIRRORS_DIR / "ytdlp_init.md"
     elif clean_name.startswith("chzzktube.infra.ytdlp."):
         dst = MIRRORS_DIR / f"ytdlp_{basename}.md"
+    elif clean_name == "chzzktube.core.diagnostics.__init__":
+        dst = MIRRORS_DIR / "diagnostics_init.md"
+    elif clean_name.startswith("chzzktube.core.diagnostics."):
+        dst = MIRRORS_DIR / f"diagnostics_{basename}.md"
     elif clean_name == "chzzktube.workers.__init__":
         dst = MIRRORS_DIR / "workers_init.md"
     elif clean_name.startswith("chzzktube.workers."):
