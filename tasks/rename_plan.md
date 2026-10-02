@@ -461,19 +461,19 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 4-2: D-2 dl_platform 분할
 
-- [ ] Task 4-2: `core/dl_platform.py` → `core/site_detector.py` + `core/content_type.py`
+- [x] Task 4-2: `core/dl_platform.py` → `core/site_detector.py` + `core/content_type.py`
   - **Files**: site_detector.py · content_type.py(신규) + dl_platform.py(삭제) + 참조
   - **Description**: 사이트 감별(`_DOMAIN_EXTRACTORS` · `_dl_platform` · `_short_platform`) / 콘텐츠 타입 판정(`detect_content_type`) 책임 분리.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `dl_platform` 0건
-    - [ ] 두 모듈 책임 경계 명확 (`content_type` ↔ `classifier_service` 중복 판정 로직 0건)
+    - [x] 잔여 grep `dl_platform` 0건 (모듈 import 경로 기준)
+    - [x] 두 모듈 책임 경계 명확 (`content_type` ↔ `classifier_service` 중복 판정 로직 0건)
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 **Checkpoint: Phase 4**
 
-- [ ] Stage D 2건 완료
-- [ ] 코드 편집 후에도 무회귀
+- [x] Stage D 2건 완료
+- [x] 코드 편집 후에도 무회귀
 
 ### Phase 5: Stage E 섀도잉 해소 — 최대 위험 (1건)
 
@@ -944,6 +944,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage C #3** `update_worker` → `updater` (`1461a45`) 참조 7곳 전파, test_coordinator 경로 계약 갱신, Stage C 및 Checkpoint Phase 2(16건) 전건 완료 | Antigravity |
 | 2026-10-02 | **Stage F #1** `provisioning/manager` → `installer` (`154e728`) 참조 6곳 전파, test_provisioning_stdlib 동적 import 갱신, ProvisioningManager 유지, Phase 3 완료 | Antigravity |
 | 2026-10-02 | **Stage D-1** `utils_util` 분리 → `text_parser` + `time_helper` (`f9e3c55`) 참조 8곳 전파, _open_windows_explorer 위임 정리, 신규 실패 0건 | Antigravity |
+| 2026-10-02 | **Stage D-2** `dl_platform` 분할 → `site_detector` + `content_type` (`f5f8e74`) 참조 15곳 전파, Phase 4(Stage D 2건) 완료, 신규 실패 0건 | Antigravity |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
