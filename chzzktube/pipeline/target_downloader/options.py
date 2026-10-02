@@ -18,7 +18,7 @@ from chzzktube.core.client_opts import (
     _apply_pot_opts,
     _concurrent_fragments,
 )
-from chzzktube.core.utils_util import get_filename_template
+from chzzktube.core.text_parser import get_filename_template
 from chzzktube.pipeline.target_downloader.container import (
     FALLBACK_CONTAINER,
     container_supports,

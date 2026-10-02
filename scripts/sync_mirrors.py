@@ -78,7 +78,8 @@ MIRROR_MODULES = [
     "chzzktube.core.raw_log_handler",
     "chzzktube.core.speed_window",
     "chzzktube.core.tool_log",
-    "chzzktube.core.utils_util",
+    "chzzktube.core.text_parser",
+    "chzzktube.core.time_helper",
     "chzzktube.core.watchdog",
     "chzzktube.core.yt_logger_bridge",
     # chzzktube.infra

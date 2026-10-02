@@ -1,15 +1,15 @@
-### 유틸리티 및 코어 로직
+### text_parser.py - ANSI 제어문자 및 파일명 템플릿 처리
 import re
 
 # Python 3.11+의 FutureWarning (nested set) 방지를 위해 대괄호 이스케이프 정밀화 적용
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\-_]|\[[0-?]*[ -/]*[@-~])")
 
 
-def clean_ansi(text):
+def clean_ansi(text: str) -> str:
     return ANSI_ESCAPE_RE.sub("", text)
 
 
-def get_filename_template(cfg):
+def get_filename_template(cfg: dict) -> str:
     prefix_key = cfg.get("filename_prefix", "none")
     suffix_key = cfg.get("filename_suffix", "id")
 
@@ -30,21 +30,3 @@ def get_filename_template(cfg):
     prefix = prefix_map.get(prefix_key, "")
     suffix = suffix_map.get(suffix_key, "")
     return f"{prefix}%(title)s{suffix}.%(ext)s"
-
-
-def _open_windows_explorer(path):
-    from chzzktube.infra.platform import reveal_in_file_manager
-    reveal_in_file_manager(path)
-
-
-def parse_sec(time_str):
-    """시간 문자열(HH:MM:SS, MM:SS, SS)을 초(초 단위 float)로 변환"""
-    if not time_str or str(time_str).strip().lower() == "inf":
-        return float("inf")
-    try:
-        parts = [float(p) for p in str(time_str).strip().split(":")]
-        multipliers = [3600, 60, 1]
-        return sum(p * m for p, m in zip(parts, multipliers[-len(parts) :]))
-    except (ValueError, TypeError):
-        pass
-    return 0.0

@@ -22,7 +22,7 @@ from chzzktube.core.media import (
     cleanup_temp_files,
     format_bytes,
 )
-from chzzktube.core.utils_util import get_filename_template
+from chzzktube.core.text_parser import get_filename_template
 from chzzktube.infra import ytdlp_inprocess
 from chzzktube.pipeline.progress_emitter_service import (
     emit_dl,

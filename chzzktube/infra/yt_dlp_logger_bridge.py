@@ -30,7 +30,7 @@ import re
 import threading
 import time
 
-from chzzktube.core.utils_util import clean_ansi
+from chzzktube.core.text_parser import clean_ansi
 
 # [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
 # [ADR-018] 아래 상수는 **표시 정리**용이다 (판정이 아니다).
