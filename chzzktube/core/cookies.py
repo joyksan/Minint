@@ -53,7 +53,8 @@ def _extract(browser: str):
     아니라 "이 브라우저는 못 읽는다"다. 다음 후보로 넘어가야 한다.
     """
     try:
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        import importlib
+        ytdlp_inprocess = importlib.import_module("chzzktube.infra.ytdlp.inprocess")
         return ytdlp_inprocess.cookies_from_browser(browser)
     except Exception:  # noqa: BLE001 — 선택 사항 경로 (브라우저 실행 중·권한 거부)
         return None
