@@ -128,7 +128,8 @@ def test_tool_log_protocols_importable():
 
 def test_tool_log_pump_absorbs_stderr():
     """pump: 자식 stderr를 LogEvent 원문으로 흡수 → raw 버스."""
-    from chzzktube.core import raw_log_handler as raw_log, tool_log
+    from chzzktube.core import tool_log
+    from chzzktube.core.diagnostics import raw_log_handler as raw_log
     got = []
     orig_raw = raw_log.raw
     raw_log.raw = lambda tag, msg, **kw: got.append((tag, str(getattr(msg, "msg", msg)), kw))

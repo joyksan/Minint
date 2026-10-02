@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from chzzktube.core.raw_log_handler import log_f12_net
+from chzzktube.core.diagnostics.raw_log_handler import log_f12_net
 
 # import 캐시 — 한 번 성공하면 다시 시도하지 않는다(성공 판정 재실행 방지).
 # 실패는 캐시하지 않는다: 재수급 직후 같은 프로세스에서 복구돼야 한다.

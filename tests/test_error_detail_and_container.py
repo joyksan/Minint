@@ -85,7 +85,7 @@ class TestErrorDetailSurvives:
         LOGGING_POLICY §47: "TUI는 요약, F12에 원문 보존."
         원문 하나를 두 채널이 함께 보면 F12로 진단하러 갈 필요가 없다.
         """
-        from chzzktube.core import raw_log_handler as raw_log
+        from chzzktube.core.diagnostics import raw_log_handler as raw_log
 
         tui, full = [], []
         disp = raw_log._dispatcher

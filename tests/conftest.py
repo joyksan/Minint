@@ -97,7 +97,7 @@ def qapp(qt_application):
 @pytest.fixture(autouse=True)
 def isolate_raw_log() -> None:
     """각 단위 테스트 간 raw_log 버스 잔여 큐 플러시 및 오염 방지."""
-    from chzzktube.core import raw_log_handler as raw_log
+    from chzzktube.core.diagnostics import raw_log_handler as raw_log
 
     yield
     raw_log.flush(timeout=0.2)

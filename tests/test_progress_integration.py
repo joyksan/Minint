@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.diagnostics.log_event import LogEvent
 
@@ -294,7 +294,7 @@ def test_f12_full_history_excludes_progress_ticks():
     [변경 후] 진행 틱은 TUI 전용이므로 ring에도 들어가지 않는다.
     원문(CLI/Network)만 담는다.
     """
-    from chzzktube.core import raw_log_handler as raw_log
+    from chzzktube.core.diagnostics import raw_log_handler as raw_log
     from chzzktube.core.log_emitter_service import emit_component
 
     seen = []

@@ -416,7 +416,7 @@ class ProvisionManifest:
                 }
                 return cls(schema_version=1, components=comps, history=history)
             except Exception as e:  # noqa: BLE001 — 손상 시 manifest fallback
-                from chzzktube.core import raw_log_handler as raw_log
+                from chzzktube.core.diagnostics import raw_log_handler as raw_log
                 raw_log.raw(
                     "DEPS", f"state deps read error: {type(e).__name__}: {e}",
                     is_error=True, to_tui=False,
@@ -440,7 +440,7 @@ class ProvisionManifest:
                     last_full_update=data.get("last_full_update", 0),
                 )
             except Exception as e:  # noqa: BLE001 — 매니페스트 손상 시 raw 버스 로깅 후 기본값
-                from chzzktube.core import raw_log_handler as raw_log
+                from chzzktube.core.diagnostics import raw_log_handler as raw_log
                 raw_log.raw("DEPS", f"manifest load error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return cls()
 

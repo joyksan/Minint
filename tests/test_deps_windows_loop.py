@@ -310,8 +310,8 @@ def test_downloader_max_concurrent_handles_all_components():
 
 def test_log_f12_cli_and_net_isolated_from_tui():
     """log_f12_cli and log_f12_net must emit LogEvent with to_tui=False."""
-    from chzzktube.core import raw_log_handler as raw_log
-    from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
+    from chzzktube.core.diagnostics import raw_log_handler as raw_log
+    from chzzktube.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 
     emitted = []
 

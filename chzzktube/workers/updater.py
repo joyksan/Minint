@@ -14,7 +14,7 @@ import traceback
 
 from PySide6.QtCore import QThread, Signal
 
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import (
     emit_component,
     emit_error_standard,

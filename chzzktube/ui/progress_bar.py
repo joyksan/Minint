@@ -181,7 +181,7 @@ class ProgressBar:
             return f"{int(seconds // 60)}m {int(seconds % 60)}s"
         else:
             return f"{int(seconds // 3600)}h {int((seconds % 3600) // 60)}m"
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_progress
 
 

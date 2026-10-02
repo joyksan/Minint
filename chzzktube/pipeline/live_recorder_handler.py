@@ -16,7 +16,7 @@ import threading
 import time
 from contextlib import suppress
 
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.site_detector import platform_of_ctx
 from chzzktube.core.media import (
     cleanup_temp_files,
@@ -336,6 +336,6 @@ def _try_watchdog_heartbeat(ctx, last_heartbeat_time):
             try:
                 wd.heartbeat()
             except Exception as e:  # noqa: BLE001 — 개별 워치독 하트비트 실패는 raw 버스 기록
-                from chzzktube.core import raw_log_handler as raw_log
+                from chzzktube.core.diagnostics import raw_log_handler as raw_log
                 raw_log.raw("LIVE", f"_try_watchdog_heartbeat error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
             break

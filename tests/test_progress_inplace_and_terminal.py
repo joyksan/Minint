@@ -50,7 +50,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.pipeline import finalizer_handler as finalizer
 from chzzktube.pipeline import progress_emitter_service as pe

@@ -20,7 +20,7 @@
     - CLI/Network 원문은 판정 없이 F12에 남는다 (component_id 없음)
     - 버스/구독자 예외는 **증거를 남긴다** — 삼키되 버리지 않는다
 """
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.diagnostics.log_event import LogEvent
 
 

@@ -636,7 +636,7 @@ class TestF12CliNetHelpers:
         return tui, full
 
     def test_log_f12_cli_emits_prompt_and_truncated_output(self):
-        from chzzktube.core import raw_log_handler as raw_log
+        from chzzktube.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_cli("yt-dlp --version", "2026.8.19\nline2\nline3\nline4\nline5\nline6\nline7")
         raw_log.flush()
@@ -649,7 +649,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_log_f12_net_never_reaches_tui(self):
-        from chzzktube.core import raw_log_handler as raw_log
+        from chzzktube.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_net("GET https://example.invalid/x -> /tmp/x")
         raw_log.flush()
@@ -657,7 +657,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_helpers_ignore_empty_input(self):
-        from chzzktube.core import raw_log_handler as raw_log
+        from chzzktube.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_cli("", "body")
         raw_log.log_f12_net("")

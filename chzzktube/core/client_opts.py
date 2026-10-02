@@ -24,7 +24,7 @@ def _apply_ffmpeg_opts(opts):
         from chzzktube.infra.components_registry import ffmpeg_exe
         ffmpeg_path = ffmpeg_exe()
     except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
-        from chzzktube.core import raw_log_handler as raw_log
+        from chzzktube.core.diagnostics import raw_log_handler as raw_log
         raw_log.raw("opts", f"ffmpeg resolver failed: {type(e).__name__}", is_error=True, to_tui=False)
         ffmpeg_path = None
     if ffmpeg_path:

@@ -21,7 +21,7 @@
 사용자는 아무것도 못 한다(설정·로그·수동 정리조차). 그래서 graceful
 degrade 한다: 경고 1줄(F12에 근거) + 안내창 1회, 앱은 계속.
 """
-from chzzktube.core import raw_log_handler as raw_log
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_error_standard
 
 # TUI 한 줄 — `<간결 원인> → <진행/액션>` 규격(§6.2-6), 55자 내외(§6.2-3).

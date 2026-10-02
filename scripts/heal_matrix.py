@@ -228,7 +228,7 @@ def l2_witness(path: Path) -> tuple[bool, str]:
 
 def l3_logs() -> list[str]:
     """L3 — raw_log 버스에서 완료 신호를 모은다."""
-    from chzzktube.core import raw_log_handler as raw_log
+    from chzzktube.core.diagnostics import raw_log_handler as raw_log
 
     return list(getattr(raw_log, "_DONE_CAPTURE", []))
 
