@@ -4,7 +4,7 @@ HANDOVER §5-33 직교 분리 + §6 Thin Wrapper 금지:
 로직 통째 이전 (위임 껍데기 아님). MainWindow는 이 모듈 함수에
 (fake-self 호환) 바인딩으로 위임한다.
 """
-from chzzktube.core import log_emitter_service as log_emitter
+from chzzktube.core.diagnostics import log_emitter_service as log_emitter
 from chzzktube.core.diagnostics.log_event import LogEvent
 
 

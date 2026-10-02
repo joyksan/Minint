@@ -42,7 +42,7 @@ ffprobe 실측 (2026-09-30):
 → 컨테이너 폴백 체인은 **mkv까지만**이고, 그 다음은 사용자에게
    알리지 자동 확장하지 않는다. 조용히 화질/용량을 깎는 쪽이 나쁘다.
 """
-from chzzktube.core import log_emitter_service as log_emitter
+from chzzktube.core.diagnostics import log_emitter_service as log_emitter
 from chzzktube.pipeline.target_downloader import container as container_mod
 
 

@@ -26,13 +26,13 @@ import pytest
 
 from chzzktube.core.diagnostics import error_log_handler as log_error
 from chzzktube.core.diagnostics.error_log_handler import ErrorCode
-from chzzktube.core.log_emitter_service import emit_error_standard
+from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
 from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 def _tui_text(msg: str) -> str:
     """발행된 이벤트를 TUI 1줄로 렌더링한다."""
-    from chzzktube.core.log_emitter_service import format_log_line
+    from chzzktube.core.diagnostics.log_emitter_service import format_log_line
 
     ev = LogEvent(stage="DEPS", status="FAIL", scope="NODE", msg=msg)
     return format_log_line(

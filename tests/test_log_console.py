@@ -5,7 +5,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from chzzktube.core.log_emitter_service import _flow_lines, format_log_line, is_tui_line
+from chzzktube.core.diagnostics.log_emitter_service import _flow_lines, format_log_line, is_tui_line
 
 
 def _parts(line):
@@ -167,7 +167,7 @@ class TestResizeBudgetPath:
         te.resize(640, 480)
         update_tree_budget(te)
 
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.TREE_TOTAL_WIDTH >= 40
 
     def test_console_on_resize_smoke(self, qapp):

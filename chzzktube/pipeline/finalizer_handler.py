@@ -11,7 +11,7 @@ import os
 
 from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.site_detector import platform_of_ctx
-from chzzktube.core.log_emitter_service import emit_error_standard
+from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
 from chzzktube.core.diagnostics.error_log_handler import AnalysisError
 from chzzktube.pipeline.progress_emitter_service import emit_dl
 

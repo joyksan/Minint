@@ -10,7 +10,7 @@ def test_double_timestamp_absent():
     """이중 ts 금지 — TUI 컬럼 + F12 스탬프가 합쳐져도 ts는 1개."""
     import re
 
-    from chzzktube.core.log_emitter_service import format_log_line
+    from chzzktube.core.diagnostics.log_emitter_service import format_log_line
     line = format_log_line(stage="DL", status="RUN", scope="YT",
                            pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
     ts = re.findall(r"\[\d{2}:\d{2}:\d{2}\]", line)

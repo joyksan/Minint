@@ -303,7 +303,7 @@ class TestAnalTuiSpec:
         (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
         판별 결과는 결과 마감 줄(AVAIL)이 알린다.
         """
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         for kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
             assert log_emitter.analysis_start_msg(kind) == "analyzing...", (
                 f"분석 중 종류를 예측했다: {kind}"
@@ -320,7 +320,7 @@ class TestAnalTuiSpec:
         한 축에 섞었다. 3줄 모두 '그 플랫폼의 메타데이터'이므로 YT/CHZ가
         정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
         """
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         src = _read("chzzktube/ui/main_window.py")
         # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
         # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
@@ -350,7 +350,7 @@ class TestAnalTuiSpec:
         (_status_field()는 v3.13.0에 문자열 폴백과 함께 제거됐다 — 판정은
         verdict 플래그가 실어 온다. STATUS 슬롯 폭 5는 계약을 유지한다.)
         """
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
         head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[채널] · 제목")
@@ -379,7 +379,7 @@ class TestAnalTuiSpec:
         상태가 다르면(OK/RUN/WARN/FAIL) 서로 다른 사건이므로 헤더가 있어야
         읽힌다. 발행자가 플래그를 주지 않음으로써 보장된다.
         """
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
         for status, msg in (
             ("RUN", "analyzing..."),
@@ -413,7 +413,7 @@ class TestAnalTuiSpec:
 
     def test_done_msg_constant_is_legacy(self):
         """analysis_done_msg는 남겨두되 TUI에서 더는 쓰지 않는다."""
-        from chzzktube.core import log_emitter_service as log_emitter
+        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.analysis_done_msg() == "analyzing complete!"
 
     def test_stop_analysis_anim_overwrites_progress_line(self):
@@ -472,7 +472,7 @@ class TestErrorLogFormat:
 
     def test_error_log_format_regex(self):
         """TUI 포맷 검증: [HH:MM:SS] STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
-        from chzzktube.core.log_emitter_service import (
+        from chzzktube.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -501,12 +501,12 @@ class TestErrorLogFormat:
         assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):
-        from chzzktube.core.log_emitter_service import emit_error_standard
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert len(evt.msg) <= 55
 
     def test_forbidden_patterns_absent(self):
-        from chzzktube.core.log_emitter_service import emit_error_standard
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
         forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         msg = str(evt.msg)
@@ -514,7 +514,7 @@ class TestErrorLogFormat:
             assert f not in msg, f"금지 패턴 {f} 발견: {msg}"
 
     def test_cause_action_keywords_standardized(self):
-        from chzzktube.core.log_emitter_service import _normalize_action, _normalize_cause
+        from chzzktube.core.diagnostics.log_emitter_service import _normalize_action, _normalize_cause
         assert _normalize_cause("binary incompatible") == "binary incompatible"
         assert _normalize_cause("BINARY INCOMPATIBLE") == "binary incompatible"
         assert _normalize_cause("Symbol not found: _av_default_item_name") == "not found"
@@ -530,21 +530,21 @@ class TestErrorLogFormat:
         assert _normalize_action("random action") == ""
 
     def test_emit_error_standard_returns_logevent(self):
-        from chzzktube.core.log_emitter_service import emit_error_standard
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
         from chzzktube.core.diagnostics.log_event import LogEvent
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent)
         assert evt.stage == "DEPS" and evt.scope == "FFMP" and evt.status == "FAIL" and evt.is_error is True
 
     def test_emit_error_warn_returns_logevent(self):
-        from chzzktube.core.log_emitter_service import emit_error_warn
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
         from chzzktube.core.diagnostics.log_event import LogEvent
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent) and evt.status == "WARN"
         # Note: 현재 구현은 is_error=True로 고정되어 있음 (emit_error_standard에서 하드코딩)
 
     def test_emit_error_warn_default_status(self):
-        from chzzktube.core.log_emitter_service import emit_error_warn
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert evt.status == "WARN"
 
@@ -558,7 +558,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_delimiter_is_sanitized(self):
         """MSG에 '│'가 포함돼도 컬럼 포맷이 깨지지 않는다."""
-        from chzzktube.core.log_emitter_service import (
+        from chzzktube.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -568,7 +568,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_newline_is_sanitized(self):
         """MSG에 개행 포함 시 단일 라인 유지."""
-        from chzzktube.core.log_emitter_service import (
+        from chzzktube.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -579,7 +579,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_multiple_delimiters(self):
         """MSG에 다중 '│'가 포함돼도 헤더가 보존된다."""
-        from chzzktube.core.log_emitter_service import (
+        from chzzktube.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -589,7 +589,7 @@ class TestErrorLogFormat:
 
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
-        from chzzktube.core.log_emitter_service import format_log_line
+        from chzzktube.core.diagnostics.log_emitter_service import format_log_line
         from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지

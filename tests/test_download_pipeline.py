@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 import chzzktube
-from chzzktube.core.log_emitter_service import emit_dl, emit_err, format_log_line_for_event
+from chzzktube.core.diagnostics.log_emitter_service import emit_dl, emit_err, format_log_line_for_event
 from chzzktube.pipeline.dl_context import DownloadContext
 
 

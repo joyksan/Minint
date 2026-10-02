@@ -38,7 +38,7 @@ from chzzktube.core import (
     TEMP_FILE_MODE,
     config,
 )
-from chzzktube.core.log_emitter_service import (
+from chzzktube.core.diagnostics.log_emitter_service import (
     emit_component,
     emit_error_standard,
     emit_error_warn,

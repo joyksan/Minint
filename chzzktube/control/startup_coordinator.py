@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_state import StartupState
 from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.log_emitter_service import emit_error_standard
+from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
 
 # [v4.0.0 Phase 2] 기동 타이머 상수 — MainWindow에서 이관.
 # 500ms: MainWindow.__init__ 중에는 Qt 이벤트 루프가 돌지 않으므로 deps 검사를
@@ -129,7 +129,7 @@ class StartupCoordinator(QObject):
         [왜 상위인가] 감지와 표기를 분리하면 순서 계약을 지킬 수 있다 —
         워커는 `missing_detected`로 이름만 올린 **뒤에** heal(진행 바)을 시작한다.
         """
-        from chzzktube.core.log_emitter_service import emit_error_warn
+        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
         for name in names or ():
             scope, cause = self._MISSING_LABEL.get(
                 name, ("-", f"{name} missing")
@@ -290,7 +290,7 @@ class StartupCoordinator(QObject):
         # [토글 계약] 시동 → 가동 → lazy 대기 전환이 메인/풀 로그에 모두 기록된다
         # (앱 동작 전량 기록 원칙 — HANDOVER §9).
         self.pot_status_changed.emit(status)
-        from chzzktube.core.log_emitter_service import emit_event
+        from chzzktube.core.diagnostics.log_emitter_service import emit_event
         from chzzktube.core.diagnostics.raw_log_handler import raw
         _POT_TOGGLE = {
             "prewarm":  ("RUN",  "server staging..."),

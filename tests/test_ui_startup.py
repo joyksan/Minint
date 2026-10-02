@@ -4,7 +4,7 @@ from unittest.mock import patch
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from chzzktube.core.log_emitter_service import emit_event
+from chzzktube.core.diagnostics.log_emitter_service import emit_event
 from chzzktube.ui.main_window import MainWindow
 
 

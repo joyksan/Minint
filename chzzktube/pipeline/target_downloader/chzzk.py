@@ -7,7 +7,7 @@ import urllib.request
 from chzzktube.core import chzzk_client as chzzk_api
 from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
-from chzzktube.core.log_emitter_service import emit_event
+from chzzktube.core.diagnostics.log_emitter_service import emit_event
 from chzzktube.pipeline.target_downloader import _utils as td_utils
 
 

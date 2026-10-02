@@ -22,7 +22,7 @@ from PySide6.QtCore import QObject, Signal
 import chzzktube.control.controller as controller_module
 import chzzktube.ui.main_window as main_module
 from chzzktube.control.controller import MediaController
-from chzzktube.core import log_emitter_service as log_emitter
+from chzzktube.core.diagnostics import log_emitter_service as log_emitter
 
 
 class _StubAnalyzer(QObject):

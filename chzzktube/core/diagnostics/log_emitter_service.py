@@ -8,10 +8,10 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from chzzktube.core.site_detector import _short_platform
-from chzzktube.core.diagnostics.log_event import STAGES, STATUSES
+from .log_event import STAGES, STATUSES
 
 if TYPE_CHECKING:  # 타입 힌트 전용 — 런타임 순환 참조 방지
-    from chzzktube.core.diagnostics.log_event import LogEvent
+    from .log_event import LogEvent
 
 
 def display_width(text):
