@@ -1,6 +1,6 @@
 Proprietary Software License
 
-Copyright (c) 2026 JinsanKim. All Rights Reserved.
+Copyright (c) 2026 Miorine. All Rights Reserved.
 
 This software and its source code are the exclusive property of JinsanKim.
 Unauthorized copying, modification, distribution, or use of this software,
@@ -33,8 +33,8 @@ In compliance with LGPL-3.0 §4(d)(1): users may replace the PySide6
 libraries (Qt .dll/.so files located in the application directory) with
 compatible versions of their own choosing without recompiling this software.
 
-PySide6 source code and license: https://code.qt.io/cgit/pyside/pyside-setup.git/
-LGPL-3.0 full text: https://www.gnu.org/licenses/lgpl-3.0.txt
+PySide6 source code and license: <https://code.qt.io/cgit/pyside/pyside-setup.git/>
+LGPL-3.0 full text: <https://www.gnu.org/licenses/lgpl-3.0.txt>
 
 PYINSTALLER (GPL-2.0 + Bootloader Exception)
 This software is packaged using PyInstaller. The PyInstaller bootloader is
@@ -42,7 +42,7 @@ licensed under GPL-2.0 with a special exception that explicitly permits
 bundling closed-source or proprietary applications without imposing GPL
 obligations on the application's source code.
 
-PyInstaller source and license: https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt
+PyInstaller source and license: <https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt>
 
 YT-DLP (Unlicense)
 yt-dlp is NOT bundled with this software. It is provisioned at runtime
