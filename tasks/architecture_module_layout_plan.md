@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | ① | `core/` God Package — 로깅 5종이 루트에 노출, `core/logging/`·`core/models/` 제안 | ⚠️ **부분 수정** | `core/logging/` ❌ 거부(§3.1), `core/diagnostics/` ✅ 채택. `core/models/` ❌ 거부(§3.2) |
 | ② | `infra/` 루트 비대 + yt_dlp 4종 분산, `infra/yt_dlp/` 제안 | ✅ **수용** (`ytdlp/` 로 확정) | 공통 접두 `yt_dlp` cohesion 명확 (§4) |
-| ③ | 계층 침범 — `core/event_bus.py` · `core/watchdog.py` | ✅ **수용** | 이미 `rename_plan.md` Stage I9/I10에 기재됨 (§5) |
+| ③ | 계층 침범 — `core/event_bus.py` (취소), `core/watchdog.py` (수용) | ⚠️ **부분 수용** | `event_bus`는 `core/` 잔류 확정(Stage I9 취소, 순환 참조 방지), `watchdog`만 infra 이관(I10) (§5) |
 | ④ | 작명 철학 파편화 — `provisioning/`(순수 명사) vs `core/`·`infra/`(접미사), `workers/` Stuttering | ✅ **수용** | Stuttering은 Stage C로 확장 반영, 나머지는 Phase 3 완료 시 자연 해소 (§6) |
 
 > **Preview Tree·전수 매핑 검증표는 §11~§13 참조.** Phase 3 최종 87 모듈, Phase 4 최종 90 모듈, 소멸 0건.
@@ -149,15 +149,19 @@ chzzktube/infra/
 
 ---
 
-## 5. ③ 계층 침범 — **수용 (기존 계획과 동일)**
+## 5. ③ 계층 침범 — **부분 수용 (watchdog만 이관, event_bus core 잔류 확정)**
 
 | 모듈 | 현재 | 문제 | 확정 |
 | --- | --- | --- | --- |
-| `core/event_bus.py` | L1 core | 제어 신호 Pub/Sub 버스는 시스템 메커니즘 | → `infra/event_bus.py` (Stage I9) |
-| `core/watchdog.py` | L1 core | 생존성 감지기는 실행 제어로 시스템 메커니즘 | → `infra/watchdog.py` (Stage I10) |
+| `core/event_bus.py` | L1 core | 제어 신호 Pub/Sub 버스는 시스템 메커니즘 | ❌ **취소 (Stage I9 취소 — `core/event_bus.py` 유지)** |
+| `core/watchdog.py` | L1 core | 생존성 감지기는 실행 제어로 시스템 메커니즘 | ✅ → `infra/watchdog.py` (Stage I10) |
 
-> 두 모듈은 `tasks/[v4.0.0]Implementation Plan+.md` §5에서 이미 **PySide6 의존성 분리** 대상으로
-> 지목되어 있다. 계층 이동은 그 작업의 선행 조건이며, 별도 사이클이 아니라 **동일 사이클에 수반**한다.
+> **`core/event_bus.py` 잔류 확정 사유 (A안 확정)**:
+> - core 내부 모듈이 이벤트를 발행할 때 infra를 import하면 `core -> infra` 계층 역류 및 순환 참조가 발생한다.
+> - 전역 이벤트 브로커의 성격을 감안하여 최하위 기반 계층인 `core/`에 잔류시킨다.
+> - Qt 결합 부채 해소는 Phase 5 T4로 이관한다.
+>
+> 반면 `core/watchdog.py`는 생존성 감시 및 실행 제어 메커니즘이므로 `infra/` 계층 이동(Stage I10)을 수용한다.
 
 ### 5.1 계층 의존 규칙 (배치 결정의 강제 기준)
 
@@ -282,7 +286,7 @@ Get-ChildItem chzzktube/infra/yt_dlp -Filter *.py
 | Phase | 범위 | 선행 조건 |
 | --- | --- | --- |
 | Phase 3 | **네이밍만** (Stage A~F). 폴더 구조는 손대지 않는다 | P0 BLOCKER(`config.py`) 해소 + 리드 승인 ✅ |
-| **Phase 4** | 배치: `infra/yt_dlp/` 신설 · `core/diagnostics/` 신설 · `event_bus`·`watchdog` 이관 · `target_downloader/` 분할 | Phase 3 완료 + pytest 기준선 재확인 |
+| **Phase 4** | 배치: `infra/ytdlp/` 신설 · `core/diagnostics/` 신설 · `watchdog` 이관 (`event_bus` core 잔류 확정) · `target_downloader/` 분할 | Phase 3 완료 + pytest 기준선 재확인 |
 | Phase 5 | `infra/` 잔여 그룹핑 · `ui/dialogs.py`(1,321줄) 분리 | Phase 4 완료 |
 
 > **Phase 3에서 배치를 건드리지 않는 이유**
@@ -300,7 +304,7 @@ Get-ChildItem chzzktube/infra/yt_dlp -Filter *.py
 | 2026-10-02 | `core/logging/` **거부** — §2 stdlib 금기 목록 저촉, `core/diagnostics/` 로 대체 | Cline |
 | 2026-10-02 | `core/models/` **거부** — Stuttering 유발, 엔티티 명명은 이미 규칙 적합 | Cline |
 | 2026-10-02 | `infra/yt_dlp/` **수용** — 4중 군집 cohesion. Stage I11/I12(`provisioning/` 이관) 대체 종결 | Cline |
-| 2026-10-02 | `core/event_bus` · `core/watchdog` infra 이관 **수용** — Stage I9/I10과 동일 | Cline |
+| 2026-10-02 | `core/watchdog` infra 이관 **수용**(I10), `core/event_bus` 이동 **취소·core 잔류 확정**(I9 취소, 순환 참조 방지) | 리드 |
 | 2026-10-02 | `workers/` Stuttering **수용** — Stage C를 1건 → 3건으로 확장 | Cline |
 | 2026-10-02 | `_utils.py` 분할 설계(안) 작성 — Phase 4 이관 | Cline |
 | 2026-10-02 | **`error_log_handler.py` 확정** (원안 `log_handler`/`log_error` → 리드 선택). 15자 모듈명은 PEP 8 위반 아님 | 리드 |
@@ -432,13 +436,14 @@ Phase 3 상태에서 시작한다. `★` = 신규 파일.
 
 ```text
 chzzktube/
-├── core/                                       [13]  18 → 13 (7개 이관)
+├── core/                                       [14]  18 → 14 (6개 이관: watchdog 1 · diagnostics 5)
 │   ├── __init__.py
 │   ├── chzzk_client.py
 │   ├── client_opts.py
 │   ├── config.py
 │   ├── content_type.py                            ★ D-2b
 │   ├── cookies.py
+│   ├── event_bus.py                               (A안 잔류 확정)
 │   ├── media.py
 │   ├── playlist.py
 │   ├── site_detector.py                          ★ D-2a
@@ -454,13 +459,12 @@ chzzktube/
 │       ├── log_history.py
 │       └── raw_log_handler.py
 │
-├── infra/                                       [15]  17 → 15 (4 이관 · 2 수용)
+├── infra/                                       [14]  17 → 14 (4 이관 · 1 수용)
 │   ├── __init__.py
 │   ├── archiver.py
 │   ├── cleaner.py
 │   ├── components_registry.py
 │   ├── dep_fault_signal.py
-│   ├── event_bus.py                              ★ core/event_bus.py 이관
 │   ├── node_provider_service.py
 │   ├── os_platform.py
 │   ├── paths.py
@@ -505,9 +509,9 @@ chzzktube/
 | --- | --- | --- | --- | --- |
 | `chzzktube/` (root) | 1 | 1 | 1 | 0 |
 | `control/` | 7 | 7 | 7 | 0 |
-| `core/` | 18 | 18 | 13 | 0 |
+| `core/` | 18 | 18 | 14 | 0 |
 | `core/diagnostics/` | — | — | 6 | — |
-| `infra/` (root) | 17 | 17 | 15 | 0 |
+| `infra/` (root) | 17 | 17 | 14 | 0 |
 | `infra/ytdlp/` | — | — | 5 | — |
 | `infra/provisioning/` | 12 | 12 | 12 | 0 |
 | `pipeline/` | 6 | 6 | 6 | 0 |
@@ -538,7 +542,7 @@ chzzktube/
 | 12 | `core/config.py` | 그대로 | 그대로 | — |
 | 13 | `core/cookies_util.py` | `core/cookies.py` | 그대로 | A11 |
 | 14 | `core/dl_platform.py` | `site_detector.py` + `content_type.py` | 그대로 | D-2 |
-| 15 | `core/event_bus.py` | 그대로 | **`infra/event_bus.py`** | I9 |
+| 15 | `core/event_bus.py` | 그대로 | 그대로 | A안 잔류 확정 (I9 취소) |
 | 16 | `core/log_emitter_service.py` | 그대로 | **`core/diagnostics/log_emitter_service.py`** | 배치 |
 | 17 | `core/log_event.py` | 그대로 | **`core/diagnostics/log_event.py`** | 배치 |
 | 18 | `core/log_handler.py` | 그대로 | **`core/diagnostics/error_log_handler.py`** | 배치 + 리드 확정 |
@@ -644,10 +648,10 @@ chzzktube/
 | 안티패턴 해소 | 1 | F1 `installer` |
 | 섀도잉 해소 | 1 | E1 `os_platform` |
 | 책임 분리 (분할) | 3 | D-1 `utils_util` · D-2 `dl_platform` · H3 `_utils` |
-| 계층 이동 | 2 | I9 `event_bus` · I10 `watchdog` |
+| 계층 이동 | 1 | I10 `watchdog` (I9 `event_bus` 취소) |
 | 서브패키지 편입 | 9 | `diagnostics` 5 + `ytdlp` 4 |
 | **Phase 3 파일 연산** | **20** | A11 + B2 + C3 + F1 + E1 + D2 |
-| **Phase 4 파일 연산** | **11** | 이동 9 + 분할 산출 2 |
+| **Phase 4 파일 연산** | **10** | 이동 10 (watchdog 1 + diagnostics 5 + ytdlp 4) |
 
 ### 13.4 basename 충돌 (Step 6 처리)
 
