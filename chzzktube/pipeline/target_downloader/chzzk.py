@@ -9,6 +9,8 @@ from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from chzzktube.core.diagnostics.log_emitter_service import emit_event
 from chzzktube.pipeline.target_downloader import _utils as td_utils
+from chzzktube.pipeline.target_downloader import error as td_error
+from chzzktube.pipeline.target_downloader.error import _emit_error_log
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:
@@ -30,7 +32,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
 
                 # [결함 5 수리] 워치독 하트비트 5초 주기 — 다중 워치독 속성 순회
                 now = time.monotonic()
-                if now - last_heartbeat >= td_utils._WATCHDOG_HEARTBEAT_INTERVAL:
+                if now - last_heartbeat >= td_error._WATCHDOG_HEARTBEAT_INTERVAL:
                     last_heartbeat = now
                     for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
                         wd = getattr(ctx, attr, None)
@@ -55,7 +57,7 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         else:
             ch_info = analyze_chzzk_vod_api(url)
     except Exception as ex:  # noqa: BLE001
-        td_utils._emit_error_log(ctx, url, f"Chzzk API 분석 실패: {ex}", ctx.failed_targets)
+        _emit_error_log(ctx, url, f"Chzzk API 분석 실패: {ex}", ctx.failed_targets)
         return False
 
     # 2. 스트림 URL이 없으면 스킵
@@ -75,7 +77,7 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         )
         return True
     else:
-        td_utils._emit_error_log(ctx, url, "HTTP 다운로드 실패", ctx.failed_targets)
+        _emit_error_log(ctx, url, "HTTP 다운로드 실패", ctx.failed_targets)
         return False
 
 

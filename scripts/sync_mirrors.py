@@ -61,6 +61,7 @@ MIRROR_MODULES = [
     "chzzktube.pipeline.target_downloader.chzzk",
     "chzzktube.pipeline.target_downloader.container",
     "chzzktube.pipeline.target_downloader.dispatch",
+    "chzzktube.pipeline.target_downloader.error",
     "chzzktube.pipeline.target_downloader.flatten",
     "chzzktube.pipeline.target_downloader.options",
     "chzzktube.pipeline.target_downloader._utils",

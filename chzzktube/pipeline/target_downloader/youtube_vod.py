@@ -24,12 +24,14 @@ from chzzktube.pipeline.target_downloader.options import (
     _format_selector,
     _make_ytdl_opts,
 )
-from chzzktube.pipeline.target_downloader._utils import (
-    _emit_error_log,
-    _emit_skip_log,
+from chzzktube.pipeline.target_downloader.error import (
     _FormatQualityLoss,
-    _has_configured_cookies,
+    _emit_error_log,
     _is_retryable_bot_error,
+)
+from chzzktube.pipeline.target_downloader._utils import (
+    _emit_skip_log,
+    _has_configured_cookies,
 )
 
 

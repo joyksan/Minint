@@ -17,7 +17,7 @@ from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.infra.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
-from chzzktube.pipeline.target_downloader._utils import _emit_error_log
+from chzzktube.pipeline.target_downloader.error import _emit_error_log
 
 # [P3-15b] `plugin_dirs` 차단 코드 제거.
 # analyzer와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든

@@ -5,7 +5,7 @@ from chzzktube.pipeline.target_downloader.chzzk import (
     _download_chzzk,
     _download_chzzk_live,
 )
-from chzzktube.pipeline.target_downloader._utils import _emit_error_log
+from chzzktube.pipeline.target_downloader.error import _emit_error_log
 from chzzktube.pipeline.target_downloader.youtube_live import _download_youtube_live
 from chzzktube.pipeline.target_downloader.youtube_vod import _download_vod
 

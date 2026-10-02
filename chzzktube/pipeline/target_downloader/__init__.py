@@ -37,17 +37,19 @@ from .flatten import _classify_item, _flatten, _normalize_single_item, expand_ta
 
 # yt-dlp 옵션
 from .options import _format_selector, _make_ytdl_opts
-from ._utils import (
+from .error import (
+    _FormatQualityLoss,
     _RETRYABLE_BOT_MARKERS,
     _TERMINAL_FAIL_MARKERS,
     _WATCHDOG_HEARTBEAT_INTERVAL,
-    _chzzk_filename,
     _emit_error_log,
+    _is_retryable_bot_error,
+)
+from ._utils import (
+    _chzzk_filename,
     _emit_skip_log,
     _extract_yt_id,
-    _FormatQualityLoss,
     _has_configured_cookies,
-    _is_retryable_bot_error,
     _is_youtube_live_url,
 )
 
