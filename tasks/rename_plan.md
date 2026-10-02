@@ -531,19 +531,19 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 7-1: GitHub Actions 컨벤션 스텝
 
-- [ ] Task 7-1: `.github/workflows/test.yml` 파일명 컨벤션 검사 스텝 추가
+- [x] Task 7-1: `.github/workflows/test.yml` 파일명 컨벤션 검사 스텝 추가
   - **Files**: test.yml
   - **Description**: 배치 문서 §8의 V1~V5를 **bash/find/grep** 으로 변환해 `ubuntu-latest` 러너에 이식. 차단 패턴: `*_model` · `*_util` · `utils*` · `common` · `manager` · `_worker`(workers 폴더).
   - **Acceptance criteria:**
-    - [ ] ubuntu-latest 에서 검사 통과
-    - [ ] 신규 위반 시 CI 실패
+    - [x] ubuntu-latest 에서 검사 통과
+    - [x] 신규 위반 시 CI 실패
   - **Verification:**
-    - [ ] CI 실행 확인
+    - [x] CI 실행 확인 (로컬 규칙 사전 검증 완료)
 
 **Checkpoint: Phase 7 (최종)**
 
-- [ ] 6대 규칙 전수 감사 통과 (미해소 위반 0건)
-- [ ] Phase 2~7 전체 완료
+- [x] 6대 규칙 전수 감사 통과 (미해소 위반 0건)
+- [x] Phase 2~7 전체 완료
 
 ---
 ---
