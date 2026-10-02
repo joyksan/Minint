@@ -21,6 +21,8 @@
 
 시스템이 존재하는 한 계속 유지 및 갱신되는 문서입니다. 언제 누가 보더라도 직관적이어야 하며 검색과 정렬이 쉬워야 합니다.
 
+* `docs/HANDOVER.md`: 프로젝트 전체 인덱스 및 대문 (Navigation Map)
+
 ### 2.1. `decisions/` (ADR: 아키텍처 결정 기록)
 
 * **규칙**: `[순번]-[행위]-[주제].md` (Kebab-case)
@@ -29,21 +31,21 @@
   * `001-use-ytdlp-for-download.md`
   * `002-extract-event-bus.md`
 
-### 2.2. `guides/` (정책, 가이드라인, 핸드오버)
+### 2.2. `guides/` (정책, 가이드라인, 매뉴얼)
 
 * **규칙**:
   * **핵심 정책/필독 문서**: `UPPER_SNAKE_CASE.md` (대문자로 작성하여 눈에 띄게 강조)
   * **일반 매뉴얼/튜토리얼**: `kebab-case.md`
 * **예시**:
-  * `HANDOVER.md`, `LOGGING_POLICY.md` (핵심 정책)
-  * `local-setup-guide.md`, `release-process.md` (일반 매뉴얼)
+  * `LOGGING_POLICY.md`, `DEVELOPMENT_GUARDRAILS.md`, `TESTING_GUIDE.md` (핵심 정책)
+  * `release-and-cicd.md`, `commit-message-guide.md` (일반 매뉴얼)
 
 ### 2.3. `architecture/` (아키텍처 및 설계도)
 
 * **규칙**: `[주제]_architecture.md` 또는 `[주제]_map.md` (Snake_case)
 * **설명**: 시스템의 전체 구조, 의존성 흐름, 다이어그램 등을 보관합니다.
 * **예시**:
-  * `architecture.md` (메인 구조)
+  * `core_pipeline_architecture.md`, `ui_and_signal_map.md`
   * `event_bus_map.md`, `deps_integrity_flow.md`
 
 ### 2.4. `archive/` (구버전 문서 보관소)

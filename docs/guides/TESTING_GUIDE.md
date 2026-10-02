@@ -1,0 +1,111 @@
+# TESTING_GUIDE.md — 테스트 자산 명세 및 검증 가이드
+
+> **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
+> **관련 문서**: [DEVELOPMENT_GUARDRAILS.md](DEVELOPMENT_GUARDRAILS.md) │ [core_pipeline_architecture.md](../architecture/core_pipeline_architecture.md) │ [release-and-cicd.md](release-and-cicd.md)
+
+---
+
+## 1. 검증 워크플로우
+
+- [ ] 0. **CI 게이트** (v3.13.0 신설): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
+- [ ] 1. **py_compile**: 전체 소스 `uv run python -m compileall -q chzzktube main.py sync_mirrors.py smoke_test.py bump_version.py` 통과 — CI `Compile` job이 수행
+- [ ] 2. **smoke_test**: `uv run python smoke_test.py` 통과 — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
+- [ ] 3. **기능 확인**: 실제 다운로드/분석/라이브 녹화 1회씩 정상 동작
+- [ ] 4. **플랫폼 교차 검증**: 이 앱은 macOS/Windows에서 동작하지만, 개발 머신에서는 **타깃 플랫폼 전용 분기를 직접 실행할 수 없다**.
+  - macOS 개발 시 Windows 전용 분기(`winsound`, `CREATE_NO_WINDOW`, `JobObject`, `AppUserModelID`, Windows 브라우저 쿠키 경로, Gyan ffmpeg 수급)는 **import 가드(`try/except`, `platform.system()`) 검증만 가능**하고 실제 동작 검증 불가.
+  - Windows 개발 시 macOS 전용 분기(Homebrew ffmpeg, POSIX 신호) 역시 검증 불가.
+  - **원칙**: 플랫폼 비의존 코드(분석/다운로드/포맷 로직)는 현재 머신에서 전부 검증. 플랫폼 의존 코드는 반드시 **해당 플랫폼에서 수동 확인** 필요.
+  - **수동 테스트 체크리스트 (배포 전)**:
+    - [ ] Windows: 종료 확인 다이얼로그 알림음 + 작업표시줄 반짝임, 완료 비프, AppUserModelID 아이콘 그룹핑
+    - [ ] Windows: `CREATE_NO_WINDOW` 자식 창 억제, JobObject 프로세스 트리 정리
+    - [ ] macOS: Homebrew ffmpeg 수급 경로
+    - [ ] 양쪽: `python -c "import main, chzzktube"` 임포트 성공
+
+> 핵심: **"돌아간다" ≠ "양쪽 다 돌아간다"**. CI는 **ubuntu-latest + offscreen** 기준이며, Windows 전용 동작은 릴리즈 전 반드시 Windows 머신에서 직접 확인할 것. (macOS 개발자 로컬에서 pytest를 돌려도 CI 통과가 보장되지는 않는다 — 동일하게 통과할 뿐, 역은 성립하지 않는다.)
+
+### 1.1 마무리 체크포인트
+
+- **링크 깨짐 점검**: 모든 내부 링크(`§`, `§§`, `[링크](#anchor)`) 정상 동작. 앵커(`###`, `####`)와 문서 내 참조(`HANDOVER §x.y`, `CHANGELOG 2026-09-15`) 정합. `mirrors/` 미러는 `sync_mirrors.py`로 동기화.
+- **체리피킹 요약**: PySide6 사용 모듈(`QtCore/Widgets/Gui/Core/DBus` 등)만 포함, 미사용 모듈(WebEngine/Multimedia/3D/Charts 등) `--exclude-module`로 제거. 빌드 크기 ~80-100MB → ~50-60MB (30-40%↓). 사용 모듈은 `grep -rn 'PySide6.Qt'`로 확인 후 갱신.
+- **문서 동기화 완료**: `HANDOVER`·`CHANGELOG`·`README`·`mirrors/` 전체 동기화 완료. `sync_mirrors.py --check` 0건.
+
+---
+
+## 2. 테스트 자산 명세
+
+> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 76개 테스트 모듈 운영 중. `smoke_test.py` 1초 무결점 하네스 포함.
+
+### 2.1 주요 도메인별 테스트 자산 목록 (v4.0.0 기준선 — 2026-10-03 실측)
+
+| 도메인 분류 | 모듈 경로 | 성격 | 핵심 검증 대상 및 계약 |
+| --- | --- | --- | --- |
+| **루트 스모크** | `smoke_test.py` | 1 스크립트 | GUI/컴포넌트 인스턴스화, 4종 다이얼로그(`SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `VerboseLogWindow`), 워커 생존(`_startup_coord._state`, `_pot_manager`), 모달 블로킹 방지 논블로킹 회수 |
+| **테스트 공통·정합성** | `tests/conftest.py` | 픽스처 | `qapp`, `mock_config`, `tmp_path`, 격리 환경 설정 |
+| | `tests/test_version_consistency.py` | 계약 검증 | 버전 단일 진실 공급원(SSOT) 정합성(config, pyproject, \_\_init\_\_, README, HANDOVER) 검증 |
+| **다운로드·파이프라인** | `tests/test_download_pipeline.py` | 통합 | 다운로드 3계층 우회 파이프라인 엔드투엔드 흐름 |
+| | `tests/test_download_completion.py` | 상태 머신 | 다운로드 정상 마감, 실패 처리, 후속 콜백 수명주기 |
+| | `tests/test_pipeline_regressions.py` | 회귀 방지 | 파이프라인 회귀 방지, 옵션 주입 무결성 |
+| | `tests/test_defect1_tv_fallback.py` | 단위/계약 | 유튜브 TV 클라이언트 폴백 및 `_make_ytdl_opts` 순정 단일 `auto` 위임 런타임 빌드 |
+| | `tests/test_dl_platform.py` | 단위 | 플랫폼(유튜브/치지직) 도메인 식별 및 URL 판별기 계약 |
+| | `tests/test_progress_integration.py` | 통합 | 다운로드 진행률 동일 라인 제자리 갱신 및 포스트프로세서 훅 |
+| **치지직·라이브 레코더** | `tests/test_chzzk_auth.py` | 단위/계약 | 치지직 인증/쿠키 만료 감지 시 `error_occurred` 시그널 런타임 방출 계약 |
+| | `tests/test_chzzk_live.py` | 단위 | 치지직 라이브 상태 판정 및 HLS 스트림 파싱 |
+| | `tests/test_chzzk_live_integration.py` | 통합 | 치지직 실시간 스트림 FFmpeg 로컬 경로 전달 및 리먹싱 통합 |
+| | `tests/test_live_recorder.py` | 격리 검증 | 라이브 레코더 네임스페이스 격리, 스트림 종료 시 `log_success_info` 런타임 호출 |
+| **분석기·게이트** | `tests/test_analysis_retry.py` | 단위/계약 | 비디오 분석 실패 시 지수 백오프 및 재시도 계약 |
+| | `tests/test_analysis_timeout.py` | 단위 | 분석 단계 무한 대기 방어 및 타임아웃 처리 |
+| | `tests/test_analyze_state.py` | 상태 머신 | `AnalyzeWorker` 상태 머신 및 포맷 선택 분기 |
+| | `tests/test_url_gate.py` | 단위 | 사전 URL 유효성 검증 및 비정상 스킴 배치 차단 |
+| | `tests/test_gate_state.py` | 상태 머신 | `GateState` 전이 및 의존성/POT 준비 완료 판정 |
+| | `tests/test_gate_integration.py` | 통합 | UI 입력 활성화와 게이트 시그널 연동 |
+| | `tests/test_gate_watchdog.py` | 타이머 검증 | 120초 게이트 2차 워치독 및 큐 자동 해제 |
+| **POT·토큰·서버** | `tests/test_po_client.py` | 단위 | L0 순수 표준 라이브러리 기반 HTTP `/ping` 계약 |
+| | `tests/test_pot_manager.py` | 수명주기 | `POTManager` 수명주기, 토큰 캐시, 백그라운드 프리웜 |
+| | `tests/test_pot_server_timeout.py` | 예외 방어 | `npm ci` / `tsc` 빌드 타임아웃 방어 및 자원 회수 |
+| | `tests/test_deps_bgutil_and_pot_fixes.py` | 통합 | bgutil 릴리스 파싱 및 POT 워커 상태 픽스 계약 |
+| **프로비저닝·인프라** | `tests/test_provisioning_stdlib.py` | 통합 | 외부 바이너리(FFmpeg, Node.js) 무결성 검증 및 안전 전개 |
+| | `tests/test_ffmpeg_resolver_contract.py` | 계약 검증 | FFmpeg 동적 릴리스 API 매핑 및 SHA-256 검증 |
+| | `tests/test_ffmpeg_archive_contract.py` | 계약 검증 | FFmpeg 아카이브 압축 해제 무결성 및 바이너리 승격 |
+| | `tests/test_pylib_overlay.py` | 격리 검증 | 포터블 PYZ 내부 모듈 격리 및 importlib 오버레이 |
+| | `tests/test_deps_windows_loop.py` | 회귀 방지 | Windows 환경 의존성 무한 루프 방지 및 경로 정규화 |
+| **제어기·상태 머신** | `tests/test_coordinator.py` | 상태 머신 | `StartupCoordinator` 의존성 검사, POT 보고, `READY` 발산 멱등성 |
+| | `tests/test_fallback_watchdog.py` | 워치독 | `StartupCoordinator` 영구 잠금 계약 및 15초 폴백 워치독 검증 |
+| | `tests/test_controller_no_duplicates.py` | 원자성 | `MediaController` 상태 전이(begin, cancel, skip, finish) 원자성 |
+| | `tests/test_startup_gate_regressions.py` | 회귀 방지 | 기동 게이트 회귀 방어 및 레이스 컨디션 차단 |
+| | `tests/test_context_lifecycle.py` | 수명주기 | 애플리케이션 수명주기 컨텍스트 및 리소스 할당 |
+| | `tests/test_cleanup.py` | 자원 회수 | 워커 스레드 종료 및 좀비 프로세스 트리 정리 |
+| **TUI·로그·UI** | `tests/test_log_console.py` | 렌더링 | 4컬럼 콘솔 조판, 렌더 클램프, ANSI 컬러 및 스트립 규격 |
+| | `tests/test_log_regressions.py` | 회귀 방지 | `raw_log.raw` 단일 진입 및 TUI/F12 라우팅 회귀 방어 |
+| | `tests/test_yt_logger_bridge.py` | 브리지 | yt-dlp 내부 로거와 ChzzkTube 로그 버스 연동 브리지 |
+| | `tests/test_tool_log.py` | 로깅 | 도구 로그 격리 및 무출력 환경 방어 |
+| | `tests/test_dialog_notice.py` | UI 무결성 | 설정/공지 다이얼로그 무결성 |
+| | `tests/test_window_initialization.py` | UI 바인딩 | `MainWindow` UI 요소 배치 및 시그널 슬롯 바인딩 |
+| | `tests/test_ui_startup.py` | 시퀀스 | 기동 이벤트 시퀀스 및 논블로킹 POT 자원 회수 |
+| | `tests/test_media.py` | 제어 | 미디어 제어 및 UI 뷰 연동 |
+| | `tests/test_utils.py` | 단위 | 공용 유틸리티 함수 무결성 |
+| | `tests/test_v38_contracts.py` | 계약 검증 | 로깅 규격, CLI 빈 커맨드 계약, macOS Bottle 검증(플랫폼 가드) |
+
+---
+
+## 3. 테스트 자산 유지보수 5대 원칙
+
+1. **100% Green (무결점) 유지 원칙**:
+   - 모든 커밋과 PR은 `uv run pytest tests/` 및 `uv run python smoke_test.py` (Exit Code 0) 100% 통과를 유지해야 함.
+   - 단 하나의 테스트 실패도 방치하거나 무단 비활성화(`@pytest.mark.skip` 무단 남발)하지 않는다.
+
+2. **런타임 및 시그널 직접 검증 원칙 (눈속임 테스트 영구 금지)**:
+   - 소스코드 텍스트나 주석을 `inspect.getsource()` 또는 `grep`으로 매칭하는 문자열 검사는 테스트가 아니다.
+   - 프로덕션 클래스와 전혀 무관한 자작 가짜 클래스(`class _View`)로 단언을 조작하는 인형극을 금지한다.
+   - 반드시 실제 프로덕션 클래스의 인스턴스를 생성하고, 상태 머신 전이 및 Qt 시그널(`Signal.emit`) 방출을 실측 검증해야 한다.
+
+3. **플랫폼 격리 가드 의무화 원칙**:
+   - macOS 전용(Homebrew Bottle, Apple Silicon 전용 경로 등) 또는 Windows 전용(`CREATE_NO_WINDOW`, `JobObject`, 레지스트리 등) 로직을 테스트할 때는 반드시 `@pytest.mark.skipif(sys.platform != "...", reason="...")`를 명시한다.
+   - 다른 OS에서 실행했을 때 무단 단언 실패(AssertionError)로 빌드가 중단되는 환경 교차 결함을 원천 차단한다.
+
+4. **스모크 하네스 비동기 생존 및 논블로킹 회수 원칙**:
+   - `smoke_test.py`는 단순한 윈도우 인스턴스 생성을 넘어, 비동기 워커(`_startup_coord._state`, `_pot_manager`)가 크래시 없이 살아있는지 바인딩을 확인하고 이벤트 루프를 5회 이상 펌핑(`processEvents()`)해야 한다.
+   - 테스트 종료 시 `MainWindow.close()`를 호출하여 `ExitConfirmDialog.exec()` 모달 창이 떠서 하네스가 영구 블로킹되는 일이 없도록, 워커 `cancel()` + `deleteLater()` + `processEvents()`로 1초 이내에 깨끗하게 리소스를 회수하고 프로세스를 종료한다.
+
+5. **하드 슬립 지양 및 결정론적 동기화 원칙**:
+   - 테스트 코드 내에 임의의 긴 `time.sleep()`(예: 1초 이상)을 배치하여 테스트 러너의 실행 속도를 늦추지 않는다.
+   - Qt 이벤트 루프 펌핑(`QApplication.processEvents()`), `qtbot.waitUntil()` 또는 폴링 루프를 활용하여 비동기 작업 완료를 결정론적으로 대기한다.

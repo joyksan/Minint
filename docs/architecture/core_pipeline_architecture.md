@@ -1,0 +1,213 @@
+# core_pipeline_architecture.md — 핵심 아키텍처 및 파이프라인 명세
+
+> **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
+> **관련 문서**: [ui_and_signal_map.md](ui_and_signal_map.md) │ [DEVELOPMENT_GUARDRAILS.md](../guides/DEVELOPMENT_GUARDRAILS.md) │ [LOGGING_POLICY.md](../guides/LOGGING_POLICY.md)
+
+---
+
+## 1. 6대 계층 구조 (Layered Architecture)
+
+v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 갖는 6대 계층으로 정돈되었습니다.
+
+```text
+[Layer 5: UI Layer] (chzzktube/ui/)
+  └── MainWindow, Dialogs, Theme, LogConsole, Components (HeaderBar, ActionBar, StatusBar)
+       │ (Qt Signals & Direct Call)
+       ▼
+[Layer 4: Control Layer] (chzzktube/control/)
+  └── StartupCoordinator, MediaController, StartupState, POTManager, GateState
+       │ (Worker Thread Spawning & Coordination)
+       ▼
+[Layer 3: Worker Layer] (chzzktube/workers/)
+  └── DownloadWorker, AnalyzeWorker, UpdateWorker
+       │ (Context passing & Pipeline Invocation)
+       ▼
+[Layer 2: Pipeline Layer] (chzzktube/pipeline/)
+  └── target_downloader/ (chzzk, youtube_vod, youtube_live, dispatch, flatten, error, naming, options, container)
+  └── progress_emitter_service, live_recorder_handler, finalizer_handler, dl_context
+       │
+       ▼
+[Layer 1: Core Domain] (chzzktube/core/)
+  └── config, event_bus, media, chzzk_client, cookies, site_detector, content_type, playlist, speed_window, tool_log
+  └── diagnostics/ (log_event, log_history, raw_log_handler, error_log_handler, log_emitter_service, progress_bar)
+       │
+       ▼
+[Layer 0: Infra Layer] (chzzktube/infra/)
+  └── po_client, watchdog, node_provider_service, pot_server_service, pot_provider_service, components_registry, updater, archiver, os_platform, paths
+  └── provisioning/ (planner, executor, committer, bridge, installer, manifest, resolver, verifier, downloader, verdict, lock)
+  └── ytdlp/ (binary, inprocess, logger_bridge, runner_service)
+```
+
+### 1.1 계층별 단방향 의존성 규칙
+
+- **상위 → 하위 단방향 참조**: UI → Control → Workers → Pipeline → Core → Infra 순서로만 의존성이 흘러야 함.
+- **Core 계층의 순수성**: `core/`는 비즈니스 로직의 중심으로, `infra/`나 `ui/` 등 하위/구현 세부 계층을 런타임에 역참조하지 않음.
+- **Infra → UI 역참조 0건**: 시스템 프로비저닝이나 외부 툴 연동 계층이 UI 위젯이나 렌더러를 직접 참조하는 결함은 차단됨 (`core/diagnostics/progress_bar.py`로 뷰 비의존 격리).
+- **Loose Coupling (EventBus)**: 전역 상태 전달 및 모듈 간 통신은 `core/event_bus.py`의 13종 도메인 이벤트를 매개로 수행하여 결합도를 최소화함.
+
+---
+
+## 2. 모듈 전수 명세 (v4.0.0 실측 90개 모듈 기준선 — 2026-10-03)
+
+### 2.1 UI 계층 (`chzzktube/ui/`, 10개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `ui/__init__.py` | 패키지 선언 | UI 서브패키지 노출 |
+| `ui/main_window.py` | `MainWindow` | 메인 윈도우 UI 조립, 이벤트 루프 연결, `_GuiLogBridge` 중계 |
+| `ui/dialogs.py` | `SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `ExitConfirmDialog` | 사용자 설정 및 확인 대화상자 |
+| `ui/theme.py` | `Theme`, `apply_theme` | QSS 스타일시트, 모노스페이스 폰트, 팔레트 단일 진실 |
+| `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
+| `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
+| `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar, StatusBar 재수출 Facade |
+| `ui/components/header_bar.py` | `HeaderBar` | 앱 타이틀, 버전 라벨, 상태 인디케이터 위젯 |
+| `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
+| `ui/components/status_bar.py` | `StatusBar` | 하단 상태 표시줄 위젯 |
+
+### 2.2 제어 계층 (`chzzktube/control/`, 7개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `control/__init__.py` | 제어 패키지 선언 | 제어 모듈 재수출 |
+| `control/controller.py` | `MediaController` | 워커 스레드 스폰, 취소/스킵 제어, 입력 상태 머신 관리 |
+| `control/startup_coordinator.py` | `StartupCoordinator` | 기동 게이트 오케스트레이션, 단계별 상태 보고 취합, READY 발산 |
+| `control/startup_state.py` | `StartupState` | READY 게이트 단일 진실 공급원 (`can_emit_ready` 멱등성 보장) |
+| `control/pot_manager.py` | `POTManager` | PO Token 서버 수명주기, 토큰 캐시, 백그라운드 프리웜 통제 |
+| `control/gate_state.py` | `GateState` | UI 입력 가능 여부 및 의존성/POT 준비 상태 평가 |
+| `control/integrity_notice.py` | `show_integrity_alert` | 배포판 페이로드 무결성 손상 경고 조판 |
+
+### 2.3 워커 계층 (`chzzktube/workers/`, 4개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `workers/__init__.py` | 워커 선언 | 워커 모듈 재수출 Facade |
+| `workers/downloader.py` | `DownloadWorker` | 비동기 다운로드 실행 QThread (로그 시그널 0건, EventBus 경유) |
+| `workers/analyzer.py` | `AnalyzeWorker` | 비동기 메타데이터 분석 QThread (yt-dlp 순정 단일 호출) |
+| `workers/updater.py` | `UpdateWorker` | 의존성 백그라운드 검사 및 프로비저닝 수행 QThread |
+
+### 2.4 파이프라인 계층 (`chzzktube/pipeline/`, 16개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `pipeline/__init__.py` | 파이프라인 선언 | 파이프라인 진입점 재수출 |
+| `pipeline/dl_context.py` | `DownloadContext` | 다운로드 트랜잭션 상태를 담는 불변 Dataclass |
+| `pipeline/live_recorder_handler.py` | `LiveRecorderHandler` | 치지직/외부 실시간 HLS 스트림 FFmpeg 캡처 및 리먹싱 |
+| `pipeline/finalizer_handler.py` | `FinalizerHandler` | 작업 완료/실패 마감 처리 및 단일 TUI 요약 발행 |
+| `pipeline/progress_emitter_service.py` | `ProgressEmitterService` | yt-dlp 훅을 TUI/F12 LogEvent 규격으로 변환/중계 |
+| `pipeline/target_downloader/__init__.py` | 다운로더 패키지 선언 | 타깃별 다운로드 전략 Facade |
+| `pipeline/target_downloader/dispatch.py` | `dispatch_download` | 플랫폼/미디어 타입별 적정 다운로더로 라우팅 |
+| `pipeline/target_downloader/chzzk.py` | `download_chzzk` | 치지직 VOD 및 클립 전용 다운로드 파이프라인 |
+| `pipeline/target_downloader/youtube_vod.py` | `download_youtube_vod` | 유튜브 VOD 3계층 우회 다운로드 파이프라인 |
+| `pipeline/target_downloader/youtube_live.py` | `download_youtube_live` | 유튜브 실시간 스트림 캡처 파이프라인 |
+| `pipeline/target_downloader/options.py` | `build_ytdl_opts` | yt-dlp 실행 옵션(쿠키, 포맷, 병합기) 조립 |
+| `pipeline/target_downloader/naming.py` | `sanitize_filename` | 파일명 새니타이징 및 번호 매기기 정책 |
+| `pipeline/target_downloader/container.py` | `remux_container` | MP4/MKV 컨테이너 변환 및 오디오 추출 |
+| `pipeline/target_downloader/flatten.py` | `flatten_playlist` | 재생목록 및 다중 타깃 평탄화 |
+| `pipeline/target_downloader/error.py` | `handle_dl_error` | 다운로드 예외 정규화 및 분류 |
+
+### 2.5 코어 도메인 계층 (`chzzktube/core/`, 21개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `core/__init__.py` | 코어 선언 | 코어 도메인 진입점 재수출 |
+| `core/config.py` | `default_config`, `APP_VERSION` | 설정 기본값(23개 키), 경로 계약 SSOT |
+| `core/event_bus.py` | `EventBus`, `Event` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
+| `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
+| `core/chzzk_client.py` | `ChzzkClient` | 치지직 공식 API 클라이언트 (인증, 클립, VOD, 라이브 정보) |
+| `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
+| `core/site_detector.py` | `detect_platform` | 입력 URL 도메인 판정 및 플랫폼 코드 식별 |
+| `core/content_type.py` | `detect_content_type` | VOD / 클립 / 라이브 / 재생목록 콘텐츠 종류 식별 |
+| `core/playlist.py` | `normalize_playlist_url` | 유튜브/치지직 채널 및 재생목록 URL 정규화 |
+| `core/speed_window.py` | `SpeedWindow` | 다운로드 속도 측정용 슬라이딩 윈도우 |
+| `core/text_parser.py` | `clean_ansi`, `truncate_tail` | 콘솔 문자열 정제, ANSI 이스케이프 제거, 말줄임표 처리 |
+| `core/time_helper.py` | `format_duration` | 초 단위 시간 문자열(`HH:MM:SS`) 변환 |
+| `core/tool_log.py` | `make_ytdlp_logger`, `pump` | 외부 서브프로세스 표준 입출력 비블로킹 펌프 |
+| `core/diagnostics/__init__.py` | 진단 패키지 선언 | 진단/로깅 Facade (`__all__` 캡슐화) |
+| `core/diagnostics/log_event.py` | `LogEvent`, `STAGE`, `STATUS` | 4컬럼 로그 표준 봉투 데이터클래스 및 규격 상수 SSOT |
+| `core/diagnostics/log_history.py` | `LogHistory` | 메모리 링 버퍼 및 디스크 로그 파일 기록기 |
+| `core/diagnostics/raw_log_handler.py` | `RawLogHandler`, `raw` | 전체 로그 수신 및 TUI/F12 분기 디스패처 단일 진입점 |
+| `core/diagnostics/error_log_handler.py` | `emit_error_standard` | 표준화된 4컬럼 에러 로그 포맷팅 및 발행 |
+| `core/diagnostics/log_emitter_service.py` | `format_log_line` | 16블록 선두 게이지 및 TUI 콘솔 문자열 조판기 |
+| `core/diagnostics/progress_bar.py` | `render_bar` | Sleek Dash & Head 프레임리스 게이지 바 렌더링 헬퍼 |
+
+### 2.6 인프라 계층 (`chzzktube/infra/`, 31개 모듈)
+
+| 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
+| --- | --- | --- |
+| `infra/__init__.py` | 인프라 선언 | 인프라 진입점 재수출 |
+| `infra/po_client.py` | `server_ping` | bgutil PO Token 서버 대상 표준 라이브러리 HTTP 핑 클라이언트 |
+| `infra/watchdog.py` | `ProcessWatchdog` | 장기 실행 프로세스 및 좀비 프로세스 감시/회수 |
+| `infra/node_provider_service.py` | `ensure_node` | 외부 의존성 Node.js 런타임 수급 및 실행 파일 경로 제공 |
+| `infra/pot_server_service.py` | `POTServerService` | bgutil 서버 다운로드, 빌드, 프로세스 스폰, 락 관리 |
+| `infra/pot_provider_service.py` | `POTProviderService` | POT 모듈 재수출 호환 Facade |
+| `infra/components_registry.py` | `ComponentsRegistry` | FFmpeg, Node 등 외부 바이너리 레지스트리 및 경로 해석 |
+| `infra/updater.py` | `check_deps`, `is_first_run` | 의존성 패키지 무결성 및 업데이트 상태 판정 |
+| `infra/archiver.py` | `extract_archive` | ZIP/TAR 아카이브 무결성 검증 기반 안전 전개 |
+| `infra/os_platform.py` | `get_platform_info` | OS/아키텍처 판별 및 플랫폼 전용 플래그(`CREATE_NO_WINDOW` 등) |
+| `infra/paths.py` | `writable_base`, `server_home` | 앱 캐시, 설정, 런타임 자산 경로 단일 출처 |
+| `infra/payload_manifest.py` | `verify_deployment` | 배포판 SHA-256 자가 증명 및 손상 진단 |
+| `infra/provisioning/__init__.py` | 프로비저닝 선언 | 의존성 프로비저닝 Facade |
+| `infra/provisioning/planner.py` | `Planner` | 다운로드 대상 컴포넌트 릴리스 API 조회 및 계획 수립 |
+| `infra/provisioning/executor.py` | `Executor` | 병렬 다운로드 실행 및 실시간 진행률 발행 |
+| `infra/provisioning/committer.py` | `Committer` | 임시 폴더에서 운영 경로로의 원자적 파일 교체 |
+| `infra/provisioning/bridge.py` | `ProvisioningBridge` | 프로비저닝 콜백과 시스템 로그 버스 간의 중계 |
+| `infra/provisioning/installer.py` | `Installer` | 바이너리 퍼미션(chmod) 부여 및 배치 완료 처리 |
+| `infra/provisioning/manifest.py` | `ProvisionManifest` | 설치된 외부 바이너리 버전 및 감사 기록 저장 |
+| `infra/provisioning/resolver.py` | `Resolver` | 플랫폼별 최적 다운로드 URL 및 아키텍처 매핑 |
+| `infra/provisioning/verifier.py` | `Verifier` | SHA-256 해시 대조 및 바이너리 실행 가능성 검증 |
+| `infra/provisioning/downloader.py` | `ParallelDownloader` | 비동기 청크 기반 대역폭 통제 멀티 다운로더 |
+| `infra/provisioning/verdict.py` | `DependencyVerdict` | 의존성 4대 상태(READY/FIRST_RUN/UPDATE/DAMAGE) 판정 |
+| `infra/provisioning/lock.py` | `FileLock` | 동시 수급 방지용 프로세스 파일 락 |
+| `infra/ytdlp/__init__.py` | yt-dlp 패키지 선언 | yt-dlp 서브패키지 노출 Facade |
+| `infra/ytdlp/inprocess.py` | `extract_info`, `download` | `import yt_dlp`를 독점 수행하는 유일한 인프로세스 실행 브리지 |
+| `infra/ytdlp/runner_service.py` | `RunnerService` | yt-dlp 커맨드라인 서브프로세스 격리 실행기 |
+| `infra/ytdlp/binary.py` | `ensure_ytdlp_binary` | 포터블 whl 패키지 배치 및 sys.path 주입 |
+| `infra/ytdlp/logger_bridge.py` | `YTDLPLoggerBridge` | yt-dlp 내부 훅 신호를 시스템 EventBus로 변환 |
+
+---
+
+## 3. 3계층 우회 파이프라인 (Three-Layer Bypass Pipeline)
+
+YouTube 차단 회피는 yt-dlp 순정 로직을 최우선 존중하고, 앱 레벨의 불필요한 수동 클라이언트 로테이션을 완전히 배제합니다. 3계층으로 구성되며 상위 계층은 하위가 **실제로 차단되었을 때만** 가동됩니다.
+
+```text
+[요청 시작]
+   │
+   ▼
+[Layer 1: 순정 네이티브 모드 (기본, 항상 가동)]
+   ├── player_client="auto" 단일 호출 → yt-dlp 순정 체인 완전 위임
+   ├── EJS JS 솔버(node) 자동 실행 + 쿠키 기반 인증 클라이언트 우선
+   └── 공개 영상 & 멤버십: 1080p+Opus 즉시 성공 ✅
+   │
+   ├── (실패 시: 연령제한 또는 봇 체크/포맷 상실 마커 감지)
+   ▼
+[Layer 2: POT 서버 기동 (조건부 가동)]
+   ├── bgutil 서버(Node.js 기반) 가동 및 PO Token / visitorData 획득
+   └── 토큰 캐싱 및 프리웜 상태 확정
+   │
+   ▼
+[Layer 3: PO Token 주입 재시도 (최종 보루, 1회만)]
+   ├── player_client="auto" 호출에 획득한 PO Token 주입
+   └── 연령제한/봇체크 우회 후 1080p+ 분리 포맷(bv*+ba) 확보 ✅
+```
+
+### 3.1 분석 및 다운로드 단계별 동작 상세
+
+| 단계 | Layer 1 (순정) | Layer 2 (POT) | Layer 3 (재시도) |
+| ------ | ---------------- | --------------- | ------------------ |
+| **분석** (`AnalyzeWorker`) | `auto` 단일 호출 → 순정 로테이션 + EJS | `age_limit>0` 시 POT 기동 | 토큰 주입 후 재분석 (1회) |
+| **다운로드** (`download_youtube_vod`) | `auto` 단일 호출 → 순정 로테이션 | 봇체크/포맷상실 시 POT 기동 | 토큰 주입 후 재다운로드 (1회) |
+| **라이브 프리체크** | `auto` 단일 호출 | — | — |
+
+- **순정 위임 원칙**: 앱에서 클라이언트를 임의 강제하지 않음 (`cfg["yt_player_client"]` 및 수동 선택 드롭다운 완전 제거). 임의 지정 시 yt-dlp 내부의 정상 폴백 체인이 훼손됨.
+- **멤버십 영상 처리**: 멤버십 영상은 Layer 1에서 브라우저 쿠키와 EJS 솔버로 즉시 해결되므로 POT 게이트에서 제외됨.
+
+---
+
+## 4. 렌더링 엔진 정책 (Rendering Engine Policy)
+
+ChzzkTube는 **PySide6 (Qt 엔진)**을 기반으로 모노스페이스 Flat TUI를 조판합니다.
+
+- **Qt 엔진 유지 근거**: 모노스페이스 폰트 강제 제어, 유니코드 블록(━, ╸, ┈) 픽셀 단위 칼정렬, OS 레벨 마우스/클립보드 지원을 충족함.
+- **프레임워크 비의존 핵심 로직**: 미디어 포맷 분석(`media.py`), 콘솔 조판기(`log_emitter_service.py`), 다운로드 파이프라인(`target_downloader/`)은 Qt UI 프레임워크와 무관한 순수 Python으로 유지되어 향후 헤드리스 CLI나 웹 대시보드로 손쉽게 확장 가능함.
+- **동일 라인 제자리 갱신 (In-Place Overwrite)**: `DL │ RUN` 및 `LIVE │ RUN` 틱 로그는 매 틱마다 새 줄을 만들지 않고 커서 조작을 통해 마지막 줄을 제자리 갱신함.
