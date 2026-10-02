@@ -31,3 +31,26 @@ def get_filename_template(cfg: dict) -> str:
     suffix = suffix_map.get(suffix_key, "")
     return f"{prefix}%(title)s{suffix}.%(ext)s"
 
+
+def truncate_for_full_log(out, max_lines=6, max_width=160):
+    """F12 적재 시점 절취 — history는 원문 전량을 이미 기록했으므로 뷰만 자른다.
+
+    max_lines>0 → 앞 N줄만 + '… (M lines truncated)' 꼬리.
+    over-long 단일 줄은 max_width로 절단 (ffmpeg configuration: 500자 대책).
+    ffmpeg configuration: 라인 및 이어지는 빌드 설정 줄들은 제거.
+    """
+    text = str(out or "")
+    if not text:
+        return ""
+    # ffmpeg -version의 configuration: 부터 끝까지 제거 (빌드 설정 10+줄 방지)
+    text = re.sub(r"(?m)^configuration:.*\n(?:^ .*\n)*", "", text)
+    lines = text.splitlines()
+    if max_width and max_width > 0:
+        lines = [l if len(l) <= max_width else l[:max_width] + "…" for l in lines]
+    if max_lines and max_lines > 0 and len(lines) > max_lines:
+        kept = lines[:max_lines]
+        kept.append(f"… ({len(lines) - max_lines} lines truncated)")
+        return "\n".join(kept)
+    return "\n".join(lines)
+
+

@@ -305,7 +305,7 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
             to_tui=False,
         )
     if output:
-        from chzzktube.infra.updater import truncate_for_full_log
+        from chzzktube.core.text_parser import truncate_for_full_log
         clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
         for line in clean_out.splitlines():
             raw(
