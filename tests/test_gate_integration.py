@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import chzzktube
 import chzzktube.ui.main_window as main_module
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 class _FakeMain:

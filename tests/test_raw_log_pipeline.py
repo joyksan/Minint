@@ -21,7 +21,7 @@
     - 버스/구독자 예외는 **증거를 남긴다** — 삼키되 버리지 않는다
 """
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 class TestPipelineNeverLosesInfo:

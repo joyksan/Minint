@@ -11,7 +11,7 @@ from pathlib import Path
 
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_component, visibility_of, _log_bar
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 from chzzktube.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
 from chzzktube.infra.provisioning.downloader import DownloadTask, ParallelDownloader

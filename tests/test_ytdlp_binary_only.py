@@ -1875,7 +1875,7 @@ class TestProgressDoesNotFloodF12:
         그래서 `_dispatch`를 직접 구동해 **F12 구독자에 뭐가 도달하는지**를 본다.
         """
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
 
         seen: list = []
         disp = raw_log._dispatcher
@@ -1913,7 +1913,7 @@ class TestProgressDoesNotFloodF12:
         그렇지 않으면 위 테스트는 "아무것도 안 왔네"로 통과하는 **무효 테스트**다.
         """
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
 
         line = self.PROGRESS_NOISE[0]
         seen: list = []

@@ -5,7 +5,7 @@ HANDOVER §5-33 직교 분리 + §6 Thin Wrapper 금지:
 (fake-self 호환) 바인딩으로 위임한다.
 """
 from chzzktube.core import log_emitter_service as log_emitter
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 def finalize_concise_progress(self, line, is_status, is_error, component_id):

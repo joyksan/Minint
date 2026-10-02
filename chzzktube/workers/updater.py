@@ -20,7 +20,7 @@ from chzzktube.core.log_emitter_service import (
     emit_error_standard,
     visibility_of,
 )
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.infra import updater
 from chzzktube.infra.provisioning.verdict import Gate
 
@@ -315,7 +315,7 @@ class UpdateWorker(QThread):
         1줄만 남긴다. `work_tick` 발행은 2026-10-01에 제거되었고(구독자 0건),
         이 판정 자체는 요약 축약에 계속 쓰인다.
         """
-        from chzzktube.core.log_event import safe_log_msg
+        from chzzktube.core.diagnostics.log_event import safe_log_msg
         text = safe_log_msg(tui_line)
         verb = ("downloading", "fetching", "installing", "extracting",
                 "reinstalling", "reconfiguring", "brew install")

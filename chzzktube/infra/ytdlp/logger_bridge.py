@@ -106,7 +106,7 @@ class YtLoggerBridge:
 
     def _emit_non_progress(self, clean_msg: str, level: str) -> None:
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         status = {
             "warning": "WARN",
             "error": "FAIL",

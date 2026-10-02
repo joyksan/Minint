@@ -65,7 +65,7 @@ def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
     stderr_thread.join()으로 마감할 것.
     """
     from chzzktube.core import raw_log_handler as raw_log
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
     from chzzktube.infra.os_platform import spawn_kwargs
 
     proc = subprocess.Popen(

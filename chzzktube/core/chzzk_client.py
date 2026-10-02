@@ -83,7 +83,7 @@ def analyze_chzzk_clip_api(target_url):
     except Exception as e:  # noqa: BLE001 — 세부 정보 폴백(제목=ID)으로 계속 진행
         # [증거 남김] 세부 정보 폴백(제목=ID 표기)으로 계속 진행 — 원인은 히스토리에.
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -144,7 +144,7 @@ def analyze_chzzk_clip_api(target_url):
     except Exception as e:  # noqa: BLE001 — play-info 실패는 raw 버스 로깅
         # [증거 남김] play-info 실패 → formats 비어 상위에서 RuntimeError fail-fast.
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -237,7 +237,7 @@ def analyze_chzzk_vod_api(target_url):
     except Exception as e:  # noqa: BLE001 — VOD API 실패는 raw 버스 로깅
         # [증거 남김] VOD API 실패 → formats 비어 상위에서 RuntimeError fail-fast.
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -453,7 +453,7 @@ def analyze_chzzk_live_api(target_url):
     except Exception as e:  # noqa: BLE001 — live API 전체 실패는 raw 버스 로깅
         # [증거 남김] live API 실패 → formats 비어 상위에서 fail-fast.
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -466,7 +466,7 @@ def analyze_chzzk_live_api(target_url):
 
     if not video_formats and live_status != "PROGRESS":
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         # [v3.13.0 BUG-8] 종료 감지를 TUI에 노출한다.
         #
         # [배경] 감지 로직(_parse_live_status)은 정확히 동작한다 — 실측으로

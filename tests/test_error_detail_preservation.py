@@ -1,7 +1,7 @@
 """emit_error_standard가 예외 원문을 detail 필드에 보존하는지 검증 (TDD)."""
 import pytest
 from chzzktube.core.log_emitter_service import emit_error_standard
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 class TestErrorDetailPreservation:

@@ -8,10 +8,10 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from chzzktube.core.site_detector import _short_platform
-from chzzktube.core.log_event import STAGES, STATUSES
+from chzzktube.core.diagnostics.log_event import STAGES, STATUSES
 
 if TYPE_CHECKING:  # 타입 힌트 전용 — 런타임 순환 참조 방지
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 def display_width(text):
@@ -375,7 +375,7 @@ def format_log_line_for_event(event):
     치환**해 헤더를 비운다(폭 32 유지). 판정은 뷰가 하지 않는다 — 발행자가
     "이 줄은 직전 줄의 연속 facet"이라는 사실을 **선언**한다.
     """
-    from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
     if not isinstance(event, LogEvent):
         return str(event)
     if event.rendered:
@@ -415,7 +415,7 @@ def _blank_header(line: str) -> str:
       - _status_field()의 STATUS 슬롯 [19:24] 판별
       - TuiGridOverlay의 열 경계 (QPainter가 x 좌표로 그린다)
     """
-    from chzzktube.core.log_event import TUI_HEADER_CHARS, TUI_TIMESTAMP_CHARS
+    from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, TUI_TIMESTAMP_CHARS
 
     return (line[:TUI_TIMESTAMP_CHARS]
             + " " * (TUI_HEADER_CHARS - TUI_TIMESTAMP_CHARS)
@@ -448,7 +448,7 @@ def visibility_of(event):
 
 def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):
     """단순 이벤트 1건."""
-    from chzzktube.core.log_event import LogEvent  # lazy import
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         is_status=is_status, is_error=is_error,
@@ -458,7 +458,7 @@ def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False
 def emit_dl(status, scope="", msg="", speed="", pct=None, bar_frac=None,
             stage="DL", is_status=False, is_error=False):
     """DL 진행률/완료 이벤트."""
-    from chzzktube.core.log_event import LogEvent  # lazy import
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         speed=speed, pct=pct, bar_frac=bar_frac,
@@ -468,7 +468,7 @@ def emit_dl(status, scope="", msg="", speed="", pct=None, bar_frac=None,
 
 def emit_err(msg):
     """에러 1건 — FAIL 상태, 스코프 빈칸."""
-    from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
     return LogEvent(stage="DL", status="FAIL", msg=msg, is_error=True)
 
 
@@ -476,7 +476,7 @@ def emit_progress(stage, status, scope="-", msg="", speed="", pct=None,
                   bar_frac=None, is_status=False, is_error=False,
                   component_id: str | None = None, is_progress: bool = False):
     """진행률 표시 이벤트 — ANAL/DL/LIVE 단계."""
-    from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         speed=speed, pct=pct, bar_frac=bar_frac,
@@ -497,7 +497,7 @@ def emit_component(stage, status, scope, msg="", is_status=False, is_error=False
     안다는 사실을 그대로 실어 소비자에게 보낸다 — 소비자가 `status` 문자열을
     파싱해 게이트를 열거나 "준비됐다"고 말하지 않게 하는 것이 목적이다.
     """
-    from chzzktube.core.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         is_status=is_status, is_error=is_error,
@@ -582,7 +582,7 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     - action: 진행 중 액션 또는 사용자 액션 (retry mirror (N/M), check network (F12) 등)
     - 반환: LogEvent (rendered=False로 포맷터가 컬럼화 수행)
     """
-    from chzzktube.core.log_event import LogEvent  # lazy import
+    from chzzktube.core.diagnostics.log_event import LogEvent  # lazy import
 
     # [P3-17] **원문 소실 방지 — 진단 가능성의 최하선.**
     #

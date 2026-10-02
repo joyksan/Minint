@@ -9,7 +9,7 @@ from pathlib import Path
 
 from chzzktube.core import config, raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_component
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
 
 

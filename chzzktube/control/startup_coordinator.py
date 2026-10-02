@@ -146,7 +146,7 @@ class StartupCoordinator(QObject):
     def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False):
         """READY/READY 경고 등 기동 라인을 LogEvent로 동봉해 버스로 발행."""
         from chzzktube.core import raw_log_handler as raw_log
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         raw_log.raw(
             "startup",
             LogEvent(stage=stage, status=status, scope="MAIN", msg=msg,

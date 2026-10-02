@@ -230,7 +230,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
         # `raw_log`가 지역 변수로 바인딩됐다(LOAD_FAST_CHECK) → 아래 235줄 참조 시
         # 매 ffmpeg 로그마다 UnboundLocalError가 나 stderr가 통째로 유실됐다.
         # 모듈 전역 raw_log(21줄)를 그대로 쓰도록 지역 import를 제거한다.
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         for raw in iter(proc.stderr.readline, b""):
             if raw:
                 try:

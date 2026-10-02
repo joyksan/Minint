@@ -14,7 +14,7 @@
 import pytest
 
 import chzzktube.infra.updater as updater
-from chzzktube.core.log_event import STATUSES
+from chzzktube.core.diagnostics.log_event import STATUSES
 from chzzktube.core.log_emitter_service import format_log_line
 from chzzktube.ui.log_console import _log_line_segments
 from chzzktube.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN

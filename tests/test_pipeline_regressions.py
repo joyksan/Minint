@@ -121,7 +121,7 @@ def test_needs_pot_contract():
 # ── C1: POT 발행 원문 보존 ────────────────────────────────────────────
 
 def test_pot_note_preserves_full_msg(monkeypatch):
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
     captured = []
     monkeypatch.setattr(chzzktube.core.raw_log_handler, "raw", lambda *a, **k: captured.append(a))
     worker = _POTWorker(mode="gate")

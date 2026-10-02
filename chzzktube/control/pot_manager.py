@@ -5,7 +5,7 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_component, emit_error_standard
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 class _POTWorker(QThread):
@@ -61,7 +61,7 @@ class _POTWorker(QThread):
             tb = traceback.format_exc()
             self.outcome = (False, f"crash: {e}")
             from chzzktube.core import raw_log_handler as raw_log
-            from chzzktube.core.log_event import LogEvent
+            from chzzktube.core.diagnostics.log_event import LogEvent
             from chzzktube.core.raw_log_handler import log_f12_net
             raw_log.raw("POT", LogEvent(stage="POT", status="FAIL", scope="POT", msg=f"POT worker crashed: {e}", is_error=True), to_tui=False)
             log_f12_net(f"POT worker exception:\n{tb}", is_error=True, stage="POT", tag="pot-net")

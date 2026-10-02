@@ -118,7 +118,7 @@ class TestBothPathsAgree:
         렌더러의 `s[-8:]` 절단에 걸려 `3.2 MB/s`로 숫자가 바뀌었다 —
         실측으로 확인한 거짓 정보). 여기서도 같은 함수를 쓴다.
         """
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
 
         speed = Executor._format_speed(43.2 * 1024 * 1024)
         ev = LogEvent(

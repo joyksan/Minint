@@ -39,7 +39,7 @@ from chzzktube.core import config, log_emitter_service as log_emitter, log_handl
 from chzzktube.core.content_type import detect_log_content_kind
 from chzzktube.core.site_detector import _dl_platform, _short_platform
 from chzzktube.core.log_emitter_service import emit_component
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.core.media import format_stream_summary
 from chzzktube.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from chzzktube.infra.watchdog import (

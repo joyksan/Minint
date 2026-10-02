@@ -20,7 +20,7 @@ def test_double_timestamp_absent():
 def test_f12_raw_msg_no_double_stamp():
     """F12 원문 보존 — 컬럼 문자열이 아닌 msg 원문이 적재된다."""
     import chzzktube.ui.main_window as main_module
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
 
     class _FakeMain:
         def __init__(self):

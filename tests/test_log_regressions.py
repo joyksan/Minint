@@ -12,7 +12,7 @@ from unittest.mock import patch
 import chzzktube
 from chzzktube.core import log_history
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 def test_raw_bus_overflow_is_bounded_and_summarized_once():

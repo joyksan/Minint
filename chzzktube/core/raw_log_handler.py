@@ -17,7 +17,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 MAX_QUEUE = 2048
 MAX_FULL_EVENTS = 4096

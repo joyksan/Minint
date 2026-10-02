@@ -63,7 +63,7 @@ def report_startup_integrity(report, log_func=None) -> bool:
         bool: 손상이 있으면 True (안내창 띄울 조건).
     """
     emit = log_func or _default_emit
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
 
     if report.unverified:
         # dev이거나 매니페스트가 없는 배포판 — 경고도 하지 않는다.

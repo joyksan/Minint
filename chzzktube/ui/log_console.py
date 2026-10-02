@@ -48,7 +48,7 @@ from chzzktube.ui.theme import (
 # [v3.13.0 BUG-26] 값의 **SSOT는 core/log_event.py로 옮겼다.** 헤더를 공백으로
 # 비우는 처리(log_emitter._blank_header)가 core에 있어, 같은 상수가 두 곳에
 # 있으면 어긋난다. 아래는 재export이며 값은 core가 단독 소유한다.
-from chzzktube.core.log_event import (  # noqa: E402
+from chzzktube.core.diagnostics.log_event import (  # noqa: E402
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
     LogEvent,

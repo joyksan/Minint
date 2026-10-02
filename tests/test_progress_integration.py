@@ -5,7 +5,7 @@ import pytest
 
 from chzzktube.core import raw_log_handler as raw_log
 from chzzktube.core.log_emitter_service import emit_component
-from chzzktube.core.log_event import LogEvent
+from chzzktube.core.diagnostics.log_event import LogEvent
 
 
 def _subscribe(collector, kind="concise"):
@@ -240,7 +240,7 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     - 전량 보존은 raw_log history + dispatcher full_events ring의 책임 (별도 테스트).
     - 창 열림 시 win.append(msg, is_status, component_id) 치환 호출은 유지.
     """
-    from chzzktube.core.log_event import LogEvent
+    from chzzktube.core.diagnostics.log_event import LogEvent
     from chzzktube.ui.main_window import MainWindow
 
     class FakeWin:

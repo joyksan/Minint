@@ -351,7 +351,7 @@ class TestAnalTuiSpec:
         verdict 플래그가 실어 온다. STATUS 슬롯 폭 5는 계약을 유지한다.)
         """
         from chzzktube.core import log_emitter_service as log_emitter
-        from chzzktube.core.log_event import TUI_HEADER_CHARS, LogEvent
+        from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
         head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[채널] · 제목")
         c1 = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[shorts] [public]",
@@ -380,7 +380,7 @@ class TestAnalTuiSpec:
         읽힌다. 발행자가 플래그를 주지 않음으로써 보장된다.
         """
         from chzzktube.core import log_emitter_service as log_emitter
-        from chzzktube.core.log_event import TUI_HEADER_CHARS, LogEvent
+        from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
         for status, msg in (
             ("RUN", "analyzing..."),
             ("WARN", "chzzk live offline (CLOSE) - live/21344306"),
@@ -531,14 +531,14 @@ class TestErrorLogFormat:
 
     def test_emit_error_standard_returns_logevent(self):
         from chzzktube.core.log_emitter_service import emit_error_standard
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent)
         assert evt.stage == "DEPS" and evt.scope == "FFMP" and evt.status == "FAIL" and evt.is_error is True
 
     def test_emit_error_warn_returns_logevent(self):
         from chzzktube.core.log_emitter_service import emit_error_warn
-        from chzzktube.core.log_event import LogEvent
+        from chzzktube.core.diagnostics.log_event import LogEvent
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent) and evt.status == "WARN"
         # Note: 현재 구현은 is_error=True로 고정되어 있음 (emit_error_standard에서 하드코딩)
