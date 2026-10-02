@@ -24,6 +24,7 @@
 | **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 76개 모듈 명세, 5대 유지보수 원칙 |
 | **릴리즈 & CI/CD** | [release-and-cicd.md](guides/release-and-cicd.md) | 버전 관리 절차(SSOT, `bump_version.py`), 체리피킹 원칙, 자동 업데이트, OS별 빌드 체크리스트 |
 | **문서 명명 표준** | [document-naming.md](guides/document-naming.md) | `docs/` 및 `tasks/` 파일 명명 규격 및 생명주기 관리 규칙 |
+| **라이선스 & 법적 고지** | [LICENSE](../LICENSE) · [THIRDPARTY.md](../THIRDPARTY.md) | 독점 소프트웨어 라이선스, PySide6 LGPL-3.0 §4(d)(1) 준수 고지, `--onedir` 빌드 정책, 제3자 라이선스 매트릭스 |
 
 ---
 
@@ -46,13 +47,15 @@
 | :--- | :--- |
 | **Python** | 3.12.14 (pyenv, `.python-version` 고정) |
 | **패키지 관리** | `uv` (단일 진실 공급원: `pyproject.toml` / `uv.lock`) |
-| **GUI 프레임워크** | PySide6 (LGPL) |
+| **GUI 프레임워크** | PySide6 6.11.0 (LGPL-3.0, 동적 링크 — 소스 비공개 독점 배포 시 `--onedir` 필수) |
+| **빌드** | PyInstaller `--onedir` 고정 ([LGPL §4(d)(1) 준수 전제조건](../THIRDPARTY.md)) |
 | **FFmpeg** | 런타임 자동 수급 — `writable_base()/ffmpeg` 단일 경로 사용 (macOS Homebrew Bottle, Windows/Linux BtbN) |
 | **Node.js 22+** | PO Token 서버 구동용 — 포터블 다운로드 단독 수급 |
 | **yt-dlp** | `writable_base()/yt-dlp/`에 whl 해제 후 인프로세스 import (ADR-016) |
 | **콘솔 폰트** | `CascadiaMono-VariableFont_wght.ttf` (프로젝트 루트, `theme.py` 단일 출처) |
 | **히스토리 로그** | `<writable_base>/logs/chzzktube_YYYY-MM-DD.log` (날짜별 append, 30일 보존, Thread-safe) |
 | **스모크 하네스** | `smoke_test.py` — `QT_QPA_PLATFORM=offscreen` 지원, 1초 무결점 비동기 검증 |
+| **라이선스** | 독점 소프트웨어 ([LICENSE](../LICENSE) · [THIRDPARTY.md](../THIRDPARTY.md)) |
 
 ---
 

@@ -2,7 +2,8 @@
 
 > **기준선**: v4.0.0 (2026-10-03)  
 > 이 문서는 ChzzkTube가 의존하거나 런타임에 사용하는 오픈소스 컴포넌트의 라이선스를 고지합니다.  
-> LGPL 컴포넌트(PySide6)는 동적 링크 방식으로 사용하며, 수정하지 않습니다.
+> LGPL 컴포넌트(PySide6)는 동적 링크 방식으로 사용하며, 수정하지 않습니다.  
+> **빌드 방식**: PyInstaller `--onedir` 모드 고정 (소스 비공개 독점 배포 LGPL 준수 전제조건)
 
 ---
 
@@ -12,28 +13,34 @@
 
 | 라이선스 선택지 | 가능 여부 | 근거 |
 |:---|:---:|:---|
-| **MIT** (권장) | ✅ 가능 | PySide6 동적 링크 + PyInstaller Bootloader Exception 충족 |
-| Apache-2.0 | ✅ 가능 | MIT와 동일한 조건 충족 |
+| **독점 소프트웨어 (All Rights Reserved)** ← **현재 채택** | ✅ 가능 | `--onedir` 빌드로 LGPL §4(d)(1) 충족 + PyInstaller Bootloader Exception |
+| MIT / Apache-2.0 | ✅ 가능 | 퍼미시브, 모든 의존성과 호환 |
 | GPL-3.0 | ✅ 가능 | 모든 의존성과 호환됨 |
-| 독점 소프트웨어 (All Rights Reserved) | ⚠️ 조건부 | LGPL-3.0 고지 의무 이행 필요; 바이너리 배포 시 사용자가 Qt 교체 가능해야 함 |
-| **완전 독점 (소스 비공개 + 교체 불가)** | ❌ 불가 | PySide6 LGPL-3.0 §4 위반 위험 |
+| **독점 + `--onefile`** | ❌ 불가 | Qt `.dll` 교체 불가 → LGPL §4(d)(1) 위반 위험 |
+| **독점 + 소스 비공개 + `--onefile` + Qt 교체 권리 미부여** | ❌ 불가 | PySide6 LGPL-3.0 §4 명백한 위반 |
+
+> [!IMPORTANT]
+> **`--onefile` 빌드는 이 프로젝트에서 금지된 설계 방향이다.**  
+> 소스 비공개 독점 배포를 유지하려면 `--onedir` 모드를 반드시 고수해야 한다.  
+> `--onefile`로 전환 시 LGPL §4(d)(1) 위반을 피하려면 소스 공개 또는 상업용 Qt 라이선스 구매가 필요하다.
 
 ### 핵심 제약 분석
 
 #### 1. PySide6 (LGPL-3.0)
 - **현재 사용 방식**: 동적 링크 (pip install, PyInstaller 번들 내 `.dll`/`.so` 분리 유지)
-- **LGPL 동적 링크 허용 조항(§4)**: 동적 링크 방식이면 애플리케이션 코드에 GPL이 전파되지 않음
+- **빌드 모드**: `--onedir` — Qt `.dll` 파일이 애플리케이션 디렉터리에 개별 파일로 존재
+- **LGPL §4(d)(1) 이행**: 사용자가 Qt 라이브러리를 직접 교체 가능한 구조 → **의무 충족**
 - **의무사항**:
-  1. LGPL-3.0 라이선스 원문을 배포물에 포함할 것 → 이 문서 § PySide6 섹션이 이를 충족
-  2. 사용자가 PySide6를 자신의 버전으로 교체할 수 있는 방법을 제공할 것 (소스 공개 또는 정적 링크 객체 제공)
-  3. PyInstaller 번들의 경우: `--onedir` 모드에서 Qt `.dll` 파일을 사용자가 교체 가능하므로 충족
-- **결론**: MIT 라이선스 채택 시 LGPL 고지 의무만 지키면 위반 없음
+  1. LGPL-3.0 라이선스 고지문 배포물에 포함 → `LICENSE` 파일의 Third-Party Notices 섹션이 충족
+  2. 사용자의 Qt 라이브러리 교체 권리 보장 → `--onedir`의 개별 `.dll` 구조가 충족
+  3. PySide6 라이브러리 자체를 수정하지 않을 것 → 미수정 확인
+- **결론**: `--onedir` 유지 시 소스 비공개 독점 배포 가능
 
 #### 2. PyInstaller (GPL-2.0 + Bootloader Exception)
 - **Bootloader Exception 원문 핵심**:  
   *"In addition to the permissions in the GNU General Public License, the Free Software Foundation gives you unlimited permission to link or combine this compiled executable with other programs..."*
 - **해석**: PyInstaller 부트로더로 패키징된 애플리케이션은 GPL 전파 없이 독점 소프트웨어로 배포 가능
-- **결론**: MIT 또는 독점 라이선스 모두 가능. 부트로더 소스를 수정하지 않는 한 무제한 허용
+- **결론**: 독점 라이선스 가능. 부트로더 소스를 수정하지 않는 한 `--onedir`/`--onefile` 모두 무제한 허용 (단, `--onefile`은 PySide6 LGPL 문제로 별도 제약)
 
 #### 3. yt-dlp (Unlicense — 사실상 공용 영역)
 - ChzzkTube venv에 **포함되지 않음** (ADR-016: 런타임 외부 수급)
@@ -42,7 +49,7 @@
 - **단, 배포 시 yt-dlp를 함께 번들링한다면**: Unlicense이므로 어떤 라이선스와도 충돌 없음
 
 #### 4. 기타 의존성 (MIT/BSD — 제약 없음)
-모두 퍼미시브 라이선스. MIT와 충돌하지 않으며 의무 고지만 이행하면 됨.
+모두 퍼미시브 라이선스. 독점 라이선스와 충돌하지 않으며 의무 고지만 이행하면 됨.
 
 ---
 
@@ -135,13 +142,18 @@ LGPL-3.0 요약 (비법률적 참고용):
 
 ## 배포 시 의무 체크리스트
 
-배포 바이너리(PyInstaller 번들)를 공개 배포할 때 충족해야 할 의무:
+배포 바이너리(PyInstaller `--onedir` 번들)를 공개 배포할 때 충족해야 할 의무:
 
 - [ ] 이 `THIRDPARTY.md` 파일을 배포물에 포함
-- [ ] `LICENSE` 파일(MIT)을 배포물에 포함
-- [ ] PySide6 LGPL-3.0 원문 고지 (또는 이 문서의 링크 제공)
-- [ ] `--onedir` 모드 사용 시: Qt `.dll`/`.so` 파일이 사용자 교체 가능한 위치에 존재하는지 확인
+- [ ] `LICENSE` 파일(Proprietary + Third-Party Notices)을 배포물에 포함
+- [ ] PySide6 LGPL-3.0 원문 고지 (`LICENSE` 파일의 PYSIDE6 섹션 또는 링크 제공)
+- [x] **`--onedir` 모드 고정**: Qt `.dll`/`.so` 파일이 애플리케이션 디렉터리 내 개별 파일로 존재하는지 확인 (LGPL §4(d)(1) 필수 전제조건)
 - [ ] FFmpeg를 함께 배포하는 경우: 해당 빌드의 라이선스(LGPL/GPL 여부) 별도 고지
+
+> [!CAUTION]
+> **`--onefile` 빌드로 전환하는 순간 이 체크리스트는 무력화된다.**  
+> `--onefile`은 Qt `.dll`을 단일 실행 파일 내부에 압축 내장하므로 사용자의 교체 권리가 기술적으로 박탈된다.  
+> 전환이 필요할 경우 반드시 라이선스 정책 재검토 후 진행할 것.
 
 ---
 

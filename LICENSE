@@ -1,20 +1,18 @@
-MIT License
+Proprietary Software License
 
-Copyright (c) 2026 JinsanKim
+Copyright (c) 2026 JinsanKim. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software and its source code are the exclusive property of JinsanKim.
+Unauthorized copying, modification, distribution, or use of this software,
+in whole or in part, is strictly prohibited without the prior written
+permission of the copyright owner.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+REDISTRIBUTION AND USE IN SOURCE AND BINARY FORMS, WITH OR WITHOUT
+MODIFICATION, ARE NOT PERMITTED.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
@@ -25,17 +23,28 @@ SOFTWARE.
 IMPORTANT NOTICES REGARDING THIRD-PARTY COMPONENTS
 ====================================================
 
-This software links against PySide6, which is licensed under the GNU Lesser
-General Public License v3.0 (LGPL-3.0). In compliance with LGPL-3.0, the
-PySide6 libraries are dynamically linked and are not modified. Users may
-replace the PySide6 libraries with compatible versions of their own choosing.
+PYSIDE6 (LGPL-3.0)
+This software dynamically links against PySide6, which is licensed under
+the GNU Lesser General Public License v3.0 (LGPL-3.0). The PySide6
+libraries are NOT modified and are distributed as separate, replaceable
+files in the application directory (--onedir build mode).
 
-This software is built with PyInstaller. The PyInstaller bootloader is
-licensed under the GNU General Public License v2.0 with a special exception
-that explicitly permits bundling closed-source or differently-licensed
-applications. No GPL obligations are imposed on this software's source code
-as a result of using PyInstaller under its bootloader exception.
+In compliance with LGPL-3.0 §4(d)(1): users may replace the PySide6
+libraries (Qt .dll/.so files located in the application directory) with
+compatible versions of their own choosing without recompiling this software.
 
-yt-dlp is NOT bundled with this software. It is downloaded at runtime by the
-user and is subject to the Unlicense (public domain). See THIRDPARTY.md for
-the complete list of third-party licenses.
+PySide6 source code and license: https://code.qt.io/cgit/pyside/pyside-setup.git/
+LGPL-3.0 full text: https://www.gnu.org/licenses/lgpl-3.0.txt
+
+PYINSTALLER (GPL-2.0 + Bootloader Exception)
+This software is packaged using PyInstaller. The PyInstaller bootloader is
+licensed under GPL-2.0 with a special exception that explicitly permits
+bundling closed-source or proprietary applications without imposing GPL
+obligations on the application's source code.
+
+PyInstaller source and license: https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt
+
+YT-DLP (Unlicense)
+yt-dlp is NOT bundled with this software. It is provisioned at runtime
+into the user's application data directory and is subject to the Unlicense
+(public domain). See THIRDPARTY.md for a complete license matrix.

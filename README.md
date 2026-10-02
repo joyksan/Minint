@@ -14,7 +14,7 @@
 [![yt-dlp](https://img.shields.io/badge/Engine-yt--dlp-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
 [![uv](https://img.shields.io/badge/Packaging-uv-DE5FE9?logo=astral&logoColor=white)](https://github.com/astral-sh/uv)
 [![CI Gate](https://img.shields.io/badge/CI-Passing-brightgreen.svg)](https://github.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
 
 **YouTube와 치지직(Chzzk) 미디어를 가장 빠르고 안정적으로 추출하는 Hyper-Minimalist Modern Flat TUI 다운로더**  
 OS 순정 GUI의 번잡함을 배제하고, `fzf`·`lazygit` 감성의 모노스페이스 콘솔 위에서 3계층 우회 파이프라인으로 고화질 VOD와 실시간 라이브를 완벽하게 수급합니다.
@@ -152,13 +152,17 @@ ChzzkTube는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영�
 
 PySide6 미사용 모듈(WebEngine, 3D 등)을 빌드에서 제외(체리피킹)하여 배포 파일 크기를 35% 이상 절감합니다.
 
+> **⚠️ 빌드 모드 정책**: 이 프로젝트는 **`--onedir` 모드를 고정**으로 사용합니다.  
+> 소스 비공개 독점 배포 시 PySide6 LGPL-3.0 §4(d)(1) 준수를 위해 Qt `.dll` 파일이 개별 파일로 존재해야 합니다.  
+> `--onefile`로의 전환은 라이선스 정책 위반 위험이 있으므로 금지합니다. 자세한 내용은 [THIRDPARTY.md](THIRDPARTY.md)를 참조하십시오.
+
 ```bash
-# Windows / macOS 포터블 빌드 실행
+# Windows / macOS --onedir 포터블 빌드 실행
 uv run pyinstaller ChzzkTube.spec
 
-# 산출물 확인
-# Windows: dist/ChzzkTube/ChzzkTube.exe
-# macOS: dist/ChzzkTube/ChzzkTube.app
+# 산출물 확인 (--onedir 구조)
+# Windows: dist/ChzzkTube/ChzzkTube.exe  (Qt .dll 파일 동일 디렉터리에 공존)
+# macOS:   dist/ChzzkTube/ChzzkTube.app
 ```
 
 </details>
@@ -167,5 +171,8 @@ uv run pyinstaller ChzzkTube.spec
 
 ## 📄 라이선스 (License)
 
-본 프로젝트는 **LGPL-3.0 License**에 따라 자유롭게 사용 및 수정할 수 있습니다.  
-기저 라이브러리인 yt-dlp, FFmpeg, PySide6의 라이선스 조항을 전적으로 준수합니다.
+본 프로젝트의 소스코드는 **비공개 독점 소프트웨어**입니다. 저작권자의 사전 서면 동의 없이 복사, 수정, 배포를 금지합니다.
+
+단, 기저 오픈소스 컴포넌트(PySide6 LGPL-3.0, PyInstaller GPL-2.0+Exception 등)에 관한 제3자 라이선스 고지 의무를 성실히 이행합니다.
+
+➡️ 전체 라이선스 분석 및 제3자 고지: **[LICENSE](LICENSE)** · **[THIRDPARTY.md](THIRDPARTY.md)**
