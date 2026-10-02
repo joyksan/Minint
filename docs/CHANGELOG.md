@@ -8,6 +8,45 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-03 — v4.0.0 Phase 4 : 아키텍처 모듈 배치 개편 (`infra/ytdlp`, `core/diagnostics`, `target_downloader` 3모듈 분할)
+
+#### 배경
+
+v4.0.0의 구조 개편 4단계(`DIR-20261002-ARCH-01`)로서, 단일 디렉터리에 과밀 배치되거나 모듈 명세가 모호했던 진단·인프라·파이프라인 컴포넌트들을 서브패키지로 체계화하고 다목적 유틸리티 모듈(`_utils.py`)을 단일 책임 모듈들로 완전 분할했다.
+
+#### 주요 변경
+
+- **`infra/ytdlp/` 서브패키지 신설 및 yt-dlp 레이어 격리** (Phase 4-A)
+  - `infra/yt_dlp_runner_service.py` → `infra/ytdlp/runner_service.py`
+  - `infra/ytdlp_binary.py` → `infra/ytdlp/binary.py`
+  - `infra/yt_dlp_logger_bridge.py` → `infra/ytdlp/logger_bridge.py`
+  - `infra/ytdlp_inprocess.py` → `infra/ytdlp/inprocess.py`
+  - `infra/ytdlp/__init__.py` Facade를 통해 공개 심볼(`run_ytdlp`, `get_ytdlp_path`, `YtDlpLoggerBridge`, `inprocess_extract_info` 등) 단일 진입점 제공
+  - 하위 호환성을 위해 `infra/ytdlp_binary.py`, `infra/yt_dlp_runner_service.py` 등은 Facade 래퍼로 유지 후 정리
+
+- **`infra/watchdog.py` 인프라 계층 이관** (Phase 4-B)
+  - `control/watchdog.py`를 `infra/watchdog.py`로 이동하여 프로세스 감시 및 생명주기 관리 역할 명확화
+  - `control/watchdog.py`는 하위 호환 re-export 유지
+
+- **`core/diagnostics/` 서브패키지 신설 및 로깅 진단 계층화** (Phase 4-C)
+  - `core/log_event.py` → `core/diagnostics/log_event.py`
+  - `core/log_history.py` → `core/diagnostics/log_history.py`
+  - `core/raw_log_handler.py` → `core/diagnostics/raw_log_handler.py`
+  - `core/log_handler.py` → `core/diagnostics/error_log_handler.py` (명칭 구체화)
+  - `core/log_emitter_service.py` → `core/diagnostics/log_emitter_service.py`
+  - `core/diagnostics/__init__.py` Facade를 통해 진단 심볼 일괄 re-export
+  - `scripts/sync_mirrors.py`에 `diagnostics_` prefix 매핑 규칙 반영
+
+- **`target_downloader/_utils.py` 완전 폐기 및 단일 책임 모듈 분할** (Phase 4-D)
+  - `pipeline/target_downloader/_utils.py` 완전 삭제
+  - `error.py`: `_FormatQualityLoss`, `_RETRYABLE_BOT_MARKERS`, `_TERMINAL_FAIL_MARKERS`, `_WATCHDOG_HEARTBEAT_INTERVAL`, `_emit_error_log`, `_emit_skip_log`, `_is_retryable_bot_error`
+  - `naming.py`: `_chzzk_filename`, `_extract_yt_id`, `_is_youtube_live_url`
+  - `options.py`: `_has_configured_cookies` 편입
+
+- **전체 단위 테스트 및 아키텍처 검증 통과**
+  - pytest 962 passed, 2 skipped 유지
+  - 역참조 0건, stdlib shadowing 0건, sync_mirrors 96개 모듈 완전 동기화 유지
+
 ### 2026-10-01 — v4.0.0 : God Object 해체 · EventBus 도입 · Provisioning SSOT · §12-48 준수 (major)
 
 #### 배경

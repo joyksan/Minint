@@ -93,9 +93,9 @@ Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
 ┌─────────┴─────────────────────────────────────────────────┐
 │                       [ L1 · Core ]                       │
 │                                                           │
-│ ├─ log_emitter_service.py (emit_component/warn/progress)   │
-│ ├─ raw_log_handler.py     (history ⊇ F12 ⊇ TUI)           │
-│ ├─ log_event.py   (ready / blocking / component_id)       │
+│ ├─ diagnostics/log_emitter_service.py (emit_component/..) │
+│ ├─ diagnostics/raw_log_handler.py     (history ⊇ F12 ⊇ TUI)│
+│ ├─ diagnostics/log_event.py   (ready / blocking / ..)     │
 │ └─ event_bus.py   (제어 신호 Pub/Sub 버스)                  │
 └───────────────────────────────────────────────────────────┘
 ```
@@ -139,9 +139,9 @@ flowchart TD
     end
 
     subgraph "L1 · Core"
-        EMI[ "core/log_emitter_service.py<br/>(emit_warn / progress)" ]:::L1
-        RAW[ "core/raw_log_handler.py<br/>(history ⊇ F12 ⊇ TUI)" ]:::L1
-        EVT[ "core/log_event.py<br/>(ready / blocking)" ]:::L1
+        EMI[ "core/diagnostics/log_emitter_service.py<br/>(emit_warn / progress)" ]:::L1
+        RAW[ "core/diagnostics/raw_log_handler.py<br/>(history ⊇ F12 ⊇ TUI)" ]:::L1
+        EVT[ "core/diagnostics/log_event.py<br/>(ready / blocking)" ]:::L1
         BUS[ "core/event_bus.py<br/>(제어 신호 Pub/Sub 버스)" ]:::L1
     end
 
@@ -293,9 +293,9 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 
 | 발행 함수 | 위치 | 역할 |
 | --- | --- | --- |
-| `raw(tag,msg,to_tui,...)` | `core/raw_log_handler.py:253` | 단일 진입. history=전량, F12=전량, TUI=`to_tui=True`만 |
-| `log_f12_net(msg,...)` | `core/raw_log_handler.py:325` | 네트워크·수급 원문 (TUI 차단) |
-| `log_f12_cli(cmd,out,...)` | `core/raw_log_handler.py:289` | CLI 원문 (TUI 차단) |
+| `raw(tag,msg,to_tui,...)` | `core/diagnostics/raw_log_handler.py:253` | 단일 진입. history=전량, F12=전량, TUI=`to_tui=True`만 |
+| `log_f12_net(msg,...)` | `core/diagnostics/raw_log_handler.py:325` | 네트워크·수급 원문 (TUI 차단) |
+| `log_f12_cli(cmd,out,...)` | `core/diagnostics/raw_log_handler.py:289` | CLI 원문 (TUI 차단) |
 
 포함관계 계약: **"F12가 안 받는 로그"는 존재하지 않는다.** 진행 이벤트
 (`is_progress=True`)만 F12 적재에서 제외된다 — 같은 틱이 초마다 쌓이면
@@ -323,9 +323,9 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | `ui/main_window.py` | L4 | 버스 구독(EventBus+raw_log), 워치독 판정(_poll_watchdogs), 분석 타이머 | 시그널 구독 → UI 갱신 |
 | `ui/progress_bar.py` | L4 | **진행 바 정본**(`pct`/`bar_frac`/`speed`, msg는 상태 토큰) | `emit_progress`→`raw_log` |
 | `ui/components/action_bar.py`·`header_bar.py` | L4 | 사용자 입력 → 시그널 | 10종 시그널 |
-| `core/raw_log_handler.py` | L1 | 단일 진실 버스(history⊇F12⊇TUI) | 자체 구독(큐) |
-| `core/log_event.py` | L1 | `LogEvent` DTO(판정 플래그 포함) | 데이터만 |
-| `core/log_emitter_service.py` | L1 | `emit_component`/`emit_warn`/`emit_progress` 라벨링 SSOT | `LogEvent` 반환 |
+| `core/diagnostics/raw_log_handler.py` | L1 | 단일 진실 버스(history⊇F12⊇TUI) | 자체 구독(큐) |
+| `core/diagnostics/log_event.py` | L1 | `LogEvent` DTO(판정 플래그 포함) | 데이터만 |
+| `core/diagnostics/log_emitter_service.py` | L1 | `emit_component`/`emit_warn`/`emit_progress` 라벨링 SSOT | `LogEvent` 반환 |
 | `core/event_bus.py` | L1 | **제어 신호용 EventBus** (Pub/Sub) | `emit`/`on` API |
 | `pipeline/*` (13) | L2 | 대상 분류·평탄화·다운로드 진행 틱·마감 | `raw_log`·콜백 |
 

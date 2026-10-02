@@ -248,7 +248,7 @@
 
 ## 5. 아키텍처 상세 및 모듈 명세
 
-### 5.1 레이어별 구조 (4계층 + L0 Leaf) — v3.4.0 레이아웃 리팩터링(`chzzktube/` 단일 패키지)
+### 5.1 레이어별 구조 (4계층 + L0 Leaf) — v4.0.0 모듈 배치 개편 (`infra/ytdlp`, `core/diagnostics`, `target_downloader` 분할)
 
 ```text
 LAYER 3: View (Qt Widgets) — chzzktube/ui/
@@ -258,56 +258,57 @@ LAYER 2: Orchestrators — chzzktube/control/
 LAYER 1: Worker Threads (QThread) — chzzktube/workers/
   downloader.py · analyzer.py · updater.py
 LAYER 0.5: Pipeline Functions (ctx 기반, 비스레드) — chzzktube/pipeline/
-  target_downloader/ · progress_emitter_service.py · live_recorder_handler.py · finalizer_handler.py · dl_context.py
+  target_downloader/ (chzzk.py, youtube_vod.py, youtube_live.py, dispatch.py, flatten.py, error.py, naming.py, options.py, container.py) · progress_emitter_service.py · live_recorder_handler.py · finalizer_handler.py · dl_context.py
 LAYER 0: Domain / Helpers / Infra (Leaf)
   chzzktube/core/: media.py · chzzk_client.py · cookies.py · config.py · text_parser.py · time_helper.py
-    site_detector.py · content_type.py · speed_window.py · playlist.py
-    log_event.py · log_history.py · raw_log_handler.py · tool_log.py · log_emitter_service.py(Qt-free 순수 조판)
-  chzzktube/infra/: po_client.py(stdlib only) · node_provider_service.py · pot_server_service.py
-    pot_provider_service.py(순수 재수출 facade) · components_registry.py · updater.py · archiver.py · os_platform.py
-    provisioning/: planner.py · executor.py · committer.py · bridge.py · installer.py · manifest.py · resolver.py · verifier.py · downloader.py · verdict.py
+    site_detector.py · content_type.py · speed_window.py · playlist.py · event_bus.py · tool_log.py
+    diagnostics/: error_log_handler.py · log_emitter_service.py · log_event.py · log_history.py · raw_log_handler.py
+  chzzktube/infra/: po_client.py(stdlib only) · node_provider_service.py · pot_server_service.py · watchdog.py
+    pot_provider_service.py(순수 재수출 facade) · components_registry.py · updater.py · archiver.py · os_platform.py · paths.py
+    provisioning/: planner.py · executor.py · committer.py · bridge.py · installer.py · manifest.py · resolver.py · verifier.py · downloader.py · verdict.py · lock.py
+    ytdlp/: binary.py · inprocess.py · logger_bridge.py · runner_service.py
   루트: main.py(씬 런처) / scripts: smoke_test.py · sync_mirrors.py · bump_version.py
 ```
 
-### 5.2 모듈 목록 (95개 루트 .py — 2026-09-25 `find *.py` 실측. `tool_log.py` 포함. [상세 트리](‍#2026-09-12--로그-버스-단일화-v330-raw_log-단일-경로플래그-라우팅레거시-제거) 참조)
+### 5.2 모듈 목록 (v4.0.0 아키텍처 개편 반영 — `infra/ytdlp`, `core/diagnostics`, `target_downloader` 3모듈 분할)
 
 | 분류 | 모듈 | 핵심 책임 |
 | ------ | ------ | ---------- |
-| View | main | 진입점 + MainWindow (1366) — `_GuiLogBridge` QueuedConnection 구독, append_concise_log=bus shim |
-| View | dialogs | 6종 Dialog + ComboBox + UpdateWorker 연동 |
-| View | theme | QSS/컬러 토큰 |
-| View | log_console | ConciseLogConsole 렌더러 (833) — append(no_wrap)→_flow_lines 플래그 체인 |
-| Control | controller | MediaController — spawn_worker/spawn_analyzer + URL 파싱 (217) |
-| Control | startup_coordinator | 기동 게이트 (124) — report_* + View행 Signal 3종 + raw("startup") |
-| Control | startup_state | READY 단일 진실 (69) — `can_emit_ready()` 멱등 가드 + pot_ready |
-| Control | pot_manager | POT 수명주기 (247) — `ensure_ready(prewarm/gate)` + `use_existing` + Signal 2종 |
-| Worker | downloader | DownloadWorker — `finished_all`만 잔존, 로그 시그널 0 (164) |
-| Worker | analyzer | AnalyzeWorker (354) — result_ready/error_occurred + pot-gate 판정, **순정 단일 호출** |
-| Worker | updater | UpdateWorker (201) — check_done/upgrade_done + deps raw 발행 |
-| Infra | pot_provider_service | PO Token 3개 모듈 재수출 facade (75) — 워커 없음(스폰은 POTManager 단독), POTProviderWorker는 v3.3.1 제거 |
-| Pipeline | progress_emitter_service | LogEvent 빌더 단일 출처 (182) — emit_event/emit_dl/emit_err/… |
-| Pipeline | target_downloader | 다운로드 실행부 (318) — `raw("dl"/"ytdlp"/"live")`, **순정 단일 호출 + POT 1회 재시도** |
-| Pipeline | live_recorder_handler | ffmpeg 라이브 녹화 (229) — `prepare_live_paths`/`handle_stream_finish` 모듈 함수 계약, **순정 위임** |
-| Pipeline | finalizer_handler | `_finalize` 분할 — TUI 컬럼 마무리 |
-| Pipeline | dl_context | DownloadContext dataclass (86) — 파이프라인 명시적 계약 |
-| Pipeline | speed_window | 속도 측정 슬라이딩 윈도우 |
-| Shared | yt_dlp_logger_bridge | yt-dlp logger → `raw("ytdlp")` 어댑터 (150) — `\r` 캐리지 조립 + 2Hz 스로틀 |
-| Infra | tool_log | subprocess STDOUT/STDERR 비블로킹 펌프 + 종료·타임아웃·잔여 출력 정리 |
-| Shared | updater | PyPI 조회+pip 업그레이드 (423, 최상단 stdlib only — node/npm·ffmpeg CLI 원문 캡처용 경로는 pot_provider·components lazy import) |
-| Infra | po_client | bgutil HTTP 순수 계층 (91) — 순수 HTTP 핑만, 상위 역참조 0 |
-| Infra | node_provider_service | Node.js 런타임 수급 (314) |
-| Infra | pot_server_service | bgutil 서버 수명주기 (760) — 수급/빌드/기동/락/kill |
-| Domain | media | 코덱랭크/포맷설명/remux/cleanup (348) |
-| Domain | chzzk_client | 치지직 clip/vod/live 분석 (363) |
-| Domain | cookies | 브라우저 쿠키 추출 (85) |
-| Domain | config | `default_config()` 23키 + `_APP_VERSION` + 병합 |
-| Domain | playlist | YT 채널 URL 정규화 |
-| Domain | client_opts | player_client/쿠키/PO Token 옵션 주입 (125) — **`auto` 시 강제 지정 없이 순정 위임** |
-| Domain | site_detector | URL 도메인 판정 + `_short_platform`/`_dl_platform` |
-| Domain | content_type | 콘텐츠 타입 판정 (`detect_content_type`) |
-| Infra | components_registry | ffmpeg 자동 수급/관리 (522) |
-| Infra | log_history | 파일 로그 단일 소유자 (95) — 직접 호출 금지, raw 경유만 |
-| Infra | smoke_test | offscreen 기동 검증 하네스 · tests/*.py 12종 · logs/ 일자 산출물 |
+| View | ui/main_window | 진입점 + MainWindow — `_GuiLogBridge` QueuedConnection 구독, EventBus 구독 |
+| View | ui/dialogs | 6종 Dialog + ComboBox + UpdateWorker 연동 |
+| View | ui/theme | QSS/컬러 토큰 |
+| View | ui/log_console | ConciseLogConsole 렌더러 — append(no_wrap)→_flow_lines 플래그 체인 |
+| Control | control/controller | MediaController — spawn_worker/spawn_analyzer + URL 파싱 + EventBus 발행 |
+| Control | control/startup_coordinator | 기동 게이트 — report_* + View행 Signal 3종 + raw("startup") + 기동 타이머 소유 |
+| Control | control/startup_state | READY 단일 진실 — `can_emit_ready()` 멱등 가드 + pot_ready |
+| Control | control/pot_manager | POT 수명주기 — `ensure_ready(prewarm/gate)` + `use_existing` + EventBus 발행 |
+| Worker | workers/downloader | DownloadWorker — `finished_all`만 잔존, 로그 시그널 0 |
+| Worker | workers/analyzer | AnalyzeWorker — result_ready/error_occurred + pot-gate 판정, **순정 단일 호출** |
+| Worker | workers/updater | UpdateWorker — check_done/upgrade_done + deps raw 발행 |
+| Pipeline | pipeline/target_downloader | 다운로드 실행부 서브패키지 (`chzzk`, `youtube_vod`, `youtube_live`, `dispatch`, `flatten`, `error`, `naming`, `options`, `container`) — `_utils` 폐기 |
+| Pipeline | pipeline/live_recorder_handler | ffmpeg 라이브 녹화 — `prepare_live_paths`/`handle_stream_finish` 모듈 함수 계약, **순정 위임** |
+| Pipeline | pipeline/finalizer_handler | `_finalize` 분할 — TUI 컬럼 마무리 |
+| Pipeline | pipeline/dl_context | DownloadContext dataclass — 파이프라인 명시적 계약 |
+| Pipeline | core/speed_window | 속도 측정 슬라이딩 윈도우 |
+| Core | core/diagnostics | 진단/로깅 서브패키지 (`log_event`, `log_history`, `raw_log_handler`, `error_log_handler`, `log_emitter_service`) — Facade 재수출 |
+| Core | core/event_bus | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
+| Core | core/media | 코덱랭크/포맷설명/remux/cleanup |
+| Core | core/chzzk_client | 치지직 clip/vod/live 분석 |
+| Core | core/cookies | 브라우저 쿠키 추출 |
+| Core | core/config | `default_config()` 23키 + `_APP_VERSION` + 병합 |
+| Core | core/playlist | YT 채널 URL 정규화 |
+| Core | core/site_detector | URL 도메인 판정 + `_short_platform`/`_dl_platform` |
+| Core | core/content_type | 콘텐츠 타입 판정 (`detect_content_type`) |
+| Infra | infra/ytdlp | yt-dlp 인터페이스 서브패키지 (`runner_service`, `binary`, `logger_bridge`, `inprocess`) — Facade 재수출 |
+| Infra | infra/watchdog | 비정상 프로세스/작업 중단 감지 워치독 |
+| Infra | infra/tool_log | subprocess STDOUT/STDERR 비블로킹 펌프 + 종료·타임아웃·잔여 출력 정리 |
+| Infra | infra/po_client | bgutil HTTP 순수 계층 — 순수 HTTP 핑만, 상위 역참조 0 |
+| Infra | infra/node_provider_service | Node.js 런타임 수급 |
+| Infra | infra/pot_server_service | bgutil 서버 수명주기 — 수급/빌드/기동/락/kill |
+| Infra | infra/pot_provider_service | PO Token 모듈 재수출 facade |
+| Infra | infra/components_registry | ffmpeg 자동 수급/관리 |
+| Infra | infra/updater | PyPI 조회+pip 업그레이드 (최상단 stdlib only) |
+| Infra | infra/provisioning | 의존성 프로비저닝 서브패키지 (`planner`, `executor`, `committer`, `bridge`, `installer`, `manifest`, `resolver`, `verifier`, `downloader`, `verdict`, `lock`) |
 
 > 구 분류표의 `cookie.py`(단수)·`pot_manager alivede progress`·`startup_coordinator 시퀀스 스텝 실행기` 서술은 2026-09-12 실측으로 정정 — 실제 파일은 `cookies.py`, POTManager=수명주기 관리자, Coordinator=게이트+보고 중계. 구 34행 분류표는 아래 v3.3.0 실측 시그널 계약으로 대체.
 
