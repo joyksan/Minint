@@ -31,7 +31,7 @@ from chzzktube.core.log_emitter_service import (
 )
 from chzzktube.core.media import cli_format_desc, format_bytes
 from chzzktube.infra.yt_dlp_logger_bridge import PROGRESS_COMPONENT_ID
-from chzzktube.infra.yt_dlp_runner_service import batch_percent
+from chzzktube.infra.ytdlp.runner_service import batch_percent
 
 
 def _dl_spec(ctx):

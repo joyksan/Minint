@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from chzzktube.infra.dep_fault_signal import analyze  # noqa: E402
-from chzzktube.infra.yt_dlp_runner_service import YtdlpError  # noqa: E402
+from chzzktube.infra.ytdlp.runner_service import YtdlpError  # noqa: E402
 
 fails = []
 print("=== code별 판정 (NOT_INSTALLED만 heal) ===")

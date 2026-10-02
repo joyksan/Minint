@@ -795,7 +795,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
                             log(f"[L1-③] OK component={comp!r}")
             else:
                 # 앱과 정확히 같은 예외를 만든다 — 여기서부터 heal이 시작된다.
-                from chzzktube.infra.yt_dlp_runner_service import YtdlpError
+                from chzzktube.infra.ytdlp.runner_service import YtdlpError
 
                 app_ex = YtdlpError(
                     "yt-dlp package not importable", code="NOT_INSTALLED"
