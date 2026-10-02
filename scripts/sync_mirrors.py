@@ -33,7 +33,6 @@ MIRROR_MODULES = [
     "chzzktube.ui.log_console",
     "chzzktube.ui.log_mirror",
     "chzzktube.ui.main_window",
-    "chzzktube.ui.progress_bar",
     "chzzktube.ui.theme",
     "chzzktube.ui.tui_grid",
     # chzzktube.ui.components
@@ -78,6 +77,7 @@ MIRROR_MODULES = [
     "chzzktube.core.diagnostics.error_log_handler",
     "chzzktube.core.diagnostics.log_event",
     "chzzktube.core.diagnostics.log_history",
+    "chzzktube.core.diagnostics.progress_bar",
     "chzzktube.core.media",
     "chzzktube.core.playlist",
     "chzzktube.core.diagnostics.raw_log_handler",

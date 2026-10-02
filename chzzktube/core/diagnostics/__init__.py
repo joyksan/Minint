@@ -4,12 +4,17 @@ from chzzktube.core.diagnostics import (
     log_emitter_service,
     log_event,
     log_history,
+    progress_bar,
     raw_log_handler,
 )
 from chzzktube.core.diagnostics.error_log_handler import (
     AnalysisError,
     ErrorCode,
     classify,
+)
+from chzzktube.core.diagnostics.progress_bar import (
+    ProgressBar,
+    ProgressManager,
 )
 from chzzktube.core.diagnostics.log_emitter_service import (
     emit_component,
@@ -31,7 +36,11 @@ __all__ = [
     "log_emitter_service",
     "log_event",
     "log_history",
+    "progress_bar",
     "raw_log_handler",
+    # Progress bar and manager
+    "ProgressBar",
+    "ProgressManager",
     # Error classification
     "AnalysisError",
     "ErrorCode",

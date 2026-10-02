@@ -35,8 +35,8 @@ from chzzktube.infra.os_platform import (
     is_windows,
 )
 from chzzktube.infra.os_platform import kill_tree as kill_tree_platform
+from chzzktube.core.diagnostics import ProgressBar
 from chzzktube.infra.po_client import DEFAULT_PORT, probe_server
-from chzzktube.ui import ProgressBar
 
 
 @dataclass

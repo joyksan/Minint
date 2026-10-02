@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.ui.progress_bar import ProgressBar
+from chzzktube.core.diagnostics.progress_bar import ProgressBar
 from chzzktube.control.pot_manager import POTManager, _POTWorker
 from chzzktube.infra.components_registry import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
 from chzzktube.infra.provisioning.bridge import provision_component_sync
@@ -79,7 +79,7 @@ class TestProgressBarMsgStandard:
     TOKENS = {"starting", "downloading", "verifying", "completed", "failed"}
 
     def test_progress_tokens_are_the_standard(self):
-        from chzzktube.ui.progress_bar import ProgressBar
+        from chzzktube.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -98,7 +98,7 @@ class TestProgressBarMsgStandard:
 
     def test_phase_keeps_progress_and_bar_geometry(self):
         """`phase()`는 같은 바를 이어받는다 — 새 행이 아니다."""
-        from chzzktube.ui.progress_bar import ProgressBar
+        from chzzktube.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -116,7 +116,7 @@ class TestProgressBarMsgStandard:
 
     def test_finish_is_terminal(self):
         """완료 뒤에는 phase/update가 침묵한다 (100%에서 멈춘 채 흔들리지 않음)."""
-        from chzzktube.ui.progress_bar import ProgressBar
+        from chzzktube.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()

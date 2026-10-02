@@ -43,9 +43,12 @@ from chzzktube.core.diagnostics.log_emitter_service import (
     emit_error_standard,
     emit_error_warn,
 )
-from chzzktube.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from chzzktube.core.diagnostics import (
+    ProgressBar,
+    log_f12_cli,
+    log_f12_net,
+)
 from chzzktube.infra.os_platform import strip_macos_quarantine
-from chzzktube.ui import ProgressBar
 
 _UA = "ChzzkTube-Components/1.0"
 
