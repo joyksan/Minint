@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import platform
 
-from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
-
 
 def _iter_cookie_fields(raw) -> list[tuple[str, str, str]]:
     """yt-dlp 쿠키 결과 → `(domain, name, value)` 목록으로 정규화.
@@ -55,6 +53,7 @@ def _extract(browser: str):
     아니라 "이 브라우저는 못 읽는다"다. 다음 후보로 넘어가야 한다.
     """
     try:
+        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
         return ytdlp_inprocess.cookies_from_browser(browser)
     except Exception:  # noqa: BLE001 — 선택 사항 경로 (브라우저 실행 중·권한 거부)
         return None
