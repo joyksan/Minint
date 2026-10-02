@@ -8,6 +8,32 @@ ChzzkTube 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-03 — v4.0.0 Phase 4.5 & Phase 5 : 테스트 분할 및 계층 역참조 완전 해소 · CI 품질 게이트 안착
+
+#### 배경
+
+v4.0.0 아키텍처 개편(`DIR-20261002-ARCH-01`, `[v4.0.0]architecture_module_layout_plan.md`)의 최종 단계로서, `dl_platform` 분할에 따른 잔여 테스트 분할(`Phase 4.5`)과 `core/` ➔ `infra/` 계층 침범 런타임 역참조 전수 해소 및 CI 아키텍처 게이트 자동화(`Phase 5`)를 완료했다.
+
+#### 주요 변경
+
+- **`test_dl_platform.py` 단일 책임 분할** (Phase 4.5)
+  - `tests/test_site_detector.py` (19개 케이스) 및 `tests/test_content_type.py` (38개 케이스)로 완전 분할 이관
+  - 구 `tests/test_dl_platform.py` 삭제
+  - `tests/test_diagnostics_facade.py` 신설 (7개 케이스: 옵션 B re-export 및 Circular Import 방어선 검증)
+- **`core/` ➔ `infra/` 런타임 역참조 전수 해소 (0건 달성)** (Phase 5-A)
+  - `core/cookies.py`: `infra.ytdlp.inprocess` 정적 임포트 동적 지연 로드로 전환
+  - `core/diagnostics/raw_log_handler.py`: `truncate_for_full_log` 함수를 `core/text_parser.py`로 순수 이관(SSOT) 후 infra 역참조 완전 제거
+  - `core/tool_log.py`: `infra.os_platform.spawn_kwargs` Windows 플래그 인라인화 및 동적 지연 로드 전환
+  - `core/client_opts.py`: `components_registry`, `node_provider`, `po_client`, `pot_server` 4건 의존성 동적 지연 로드 전환
+  - `core/config.py`: `provisioning/resolver`, `paths`, `provisioning/manifest` 3건 의존성 동적 지연 로드 전환
+  - `git grep -n 'from chzzktube.infra' -- chzzktube/core/` ➔ **0건 (클린)** 달성
+- **CI 계층 역참조 자동 차단 및 모듈 LOC 가이드라인 안착** (Phase 5-B)
+  - `.github/workflows/test.yml`에 `core/` ➔ `infra/` 역참조 검증 스텝 추가 (위반 시 빌드 즉시 차단 `exit 1`)
+  - 모듈 800 LOC 가이드라인(`ADR-LOC`) 적용: UI 복합 컨테이너 제외 대상 800 LOC 초과 시 GitHub Actions `::warning::` (Soft Warning) 스텝 구성
+- **전체 무결성 및 기준선 검증 유지**
+  - 전체 단위 테스트 **969 passed, 2 skipped** (Windows 944 passed) 100% 통과
+  - `sync_mirrors.py --check` 변경 0건 / 누락 0건 일치 확인
+
 ### 2026-10-03 — v4.0.0 Phase 4 : 아키텍처 모듈 배치 개편 (`infra/ytdlp`, `core/diagnostics`, `target_downloader` 3모듈 분할)
 
 #### 배경

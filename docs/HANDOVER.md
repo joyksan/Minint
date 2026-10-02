@@ -2,7 +2,7 @@
 
 > 이 문서는 다음 담당자(사람 또는 AI 에이전트)를 위해 작성된 프로젝트 인수 문서다.
 > 코드 수정 전 반드시 **§1.1 버전 관리 절차**, **§1.2 경로 계약**, **§1.1 설계 철학 및 아키텍처 방향성**, **§5 불변식**, **§6 하지 말 것**을 읽을 것.
-> 마지막 갱신: 2026-09-30 - v4.0.0 — 자가치유 배선(ADR-020): probe는 신호만 올리고 판단은 오케스트레이터·`OSError(ENOEXEC)` 유일한 1순위 신호·컴포넌트 판별(`OSError.filename`)·매트릭스 29/29(delete 15·edge 14)·ADR 번호 중복 해소(018→019)
+> 마지막 갱신: 2026-10-03 - v4.0.0 — 모듈 배치 및 계층 정돈 완료 (Phase 1~5 전체 완료): ytdlp/diagnostics 서브패키지화, target_downloader 분할, dl_platform 분할(site_detector/content_type), core ➔ infra 런타임 역참조 전수 해소(0건), CI 계층 차단 및 ADR-LOC 소프트 워닝 활성화, pytest 969 passed/2 skipped 유지.
 ---
 
 ## 목차
@@ -301,7 +301,7 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 | Core | core/content_type | 콘텐츠 타입 판정 (`detect_content_type`) |
 | Infra | infra/ytdlp | yt-dlp 인터페이스 서브패키지 (`runner_service`, `binary`, `logger_bridge`, `inprocess`) — Facade 재수출 |
 | Infra | infra/watchdog | 비정상 프로세스/작업 중단 감지 워치독 |
-| Infra | infra/tool_log | subprocess STDOUT/STDERR 비블로킹 펌프 + 종료·타임아웃·잔여 출력 정리 |
+| Core | core/tool_log | subprocess STDOUT/STDERR 비블로킹 펌프 + 종료·타임아웃·잔여 출력 정리 |
 | Infra | infra/po_client | bgutil HTTP 순수 계층 — 순수 HTTP 핑만, 상위 역참조 0 |
 | Infra | infra/node_provider_service | Node.js 런타임 수급 |
 | Infra | infra/pot_server_service | bgutil 서버 수명주기 — 수급/빌드/기동/락/kill |
