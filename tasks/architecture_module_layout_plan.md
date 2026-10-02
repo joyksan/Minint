@@ -1,11 +1,12 @@
 # Architecture Plan: 모듈 배치 · 계층 경계 · 패키지 작명 철학 재정렬
 
 > 생성일: 2026-10-02
+> 최종 갱신: 2026-10-02 (Phase 3 완료 확인 · Phase 4 원자화 슬라이스 추가)
 > 목적: 패키지 내부 모듈 밀집도(Flat 구조) · 계층 침범 · 패키지별 작명 철학 불일치에 대한 아키텍처 판단 기록
-> 상태: **판정 완료 (Phase 4 설계 확정)** — Phase 3 착수 후 실행
-> 버전: **v4.0.0** (major 버전업 완료 상태 — 버전 변경 없음)
-> 관련 문서: [`rename_plan.md`](rename_plan.md) (Phase 3 네이밍) · [`audit_rename_plan.md`](audit_rename_plan.md) · [`audit2_rename_plan.md`](audit2_rename_plan.md)
-> 코드 수정: **본 문서는 설계 문서다. Phase 3 착수 전에는 어떤 배치 변경도 수행하지 않는다.**
+> 상태: **Phase 3 완료 ✅ → Phase 4 착수 가능** — 서브패키지 배치 이관 단계
+> 버전: **v4.1.0** (Phase 3 완료 반영 + Phase 4 원자화 슬라이스 추가)
+> 관련 문서: [`rename_plan.md`](rename_plan.md) (Phase 3 완료 ✅) · [`audit_rename_plan.md`](audit_rename_plan.md) · [`audit2_rename_plan.md`](audit2_rename_plan.md)
+> 코드 수정: **Phase 3 완료. Phase 4 배치 이관 착수 가능 — 원자화 슬라이스 Task 목록은 §14 참조.**
 
 ---
 
@@ -313,6 +314,8 @@ Get-ChildItem chzzktube/infra/yt_dlp -Filter *.py
 | 2026-10-02 | `_utils.py` 책임 **5개 → 7개**로 정정 집계 (에러 로그 누적 발행·쿠키 확인 누락분이 있었음) | Cline |
 | 2026-10-02 | **Preview Tree(§11·§12) + 전수 매핑 검증표(§13) 추가** — 85개 모듈 1:1 매핑, 유실 0건 확인 | Cline |
 | 2026-10-02 | **`sync_mirrors.py` 치환 규칙 확장 명세** — `ytdlp_`·`workers_` 접두 규칙 추가 (§13.4) | 리드 |
+| 2026-10-02 | **Phase 3 완료 확인** — `rename_plan.md` Phase 2~7 전체 완료. 현재 파일 시스템 실측 87개 모듈 일치 확인 | Cline |
+| 2026-10-02 | **v4.1.0**: Phase 4 원자화 슬라이스 Task 목록(§14) · 플랜 정합성 분석(§15) · 이점 분석(§16) · 추가 방법론 제안(§17) 추가 | Cline |
 
 ---
 
@@ -320,6 +323,9 @@ Get-ChildItem chzzktube/infra/yt_dlp -Filter *.py
 > 결정이 뒤집히면 이 문서도 함께 갱신한다(역사 보존 아님 — 현행 판정의 SSOT).
 >
 ## 11. Preview Tree — Phase 3 (네이밍만, 폴더 변경 없음)
+
+> **✅ Phase 3 완료 (2026-10-02)** — `rename_plan.md` Phase 2~7 전체 완료. 아래 트리가 현재 실측 상태와 일치함.
+> 87개 모듈 전수 확인 완료. 신규 실패 0건 (`19 failed, 937 passed, 8 skipped` 기준선 유지).
 
 ```text
 chzzktube/
@@ -673,5 +679,328 @@ chzzktube/
        workers/downloader.py  → workers_downloader.md  (provisioning_downloader.md 와 구분)
        workers/analyzer.py    → workers_analyzer.md
 ```
+
+---
+
+## 14. Phase 4 — 원자화 슬라이스 Task 체크박스 목록
+
+> **전제 조건**: Phase 3 완료 ✅ (`rename_plan.md` Phase 2~7 전체 완료 확인)
+> **기준선**: `19 failed, 937 passed, 8 skipped` (신규 실패 0건 유지 필수)
+> **원칙**: 1 Task = 1 코드 커밋 + 1 문서 커밋. `uv run python -m compileall chzzktube` exit 0 검증 필수.
+
+### 14.1 Phase 4-A — `infra/ytdlp/` 서브패키지 신설 (yt-dlp 4종 이관)
+
+> `sync_mirrors.py` 치환 규칙 3번(`ytdlp_<leaf>.md`)이 Task 4-A-4 이후 자동 적용됨.
+
+- [ ] **Task 4-A-0** | 준비: 현재 기준선 재확인
+  ```powershell
+  uv run python -m compileall -q chzzktube main.py scripts/
+  uv run pytest tests/ -q --tb=no -q 2>&1 | tail -3
+  ```
+  기준선: `19 failed, 937 passed, 8 skipped` 일치 확인 후 진행.
+
+- [ ] **Task 4-A-1** | `infra/ytdlp/__init__.py` 생성 + `infra/ytdlp/runner_service.py` 이관
+  - `mkdir chzzktube/infra/ytdlp/` + `__init__.py` 생성
+  - `git mv chzzktube/infra/yt_dlp_runner_service.py chzzktube/infra/ytdlp/runner_service.py`
+  - 참조 갱신: `from chzzktube.infra.yt_dlp_runner_service` → `from chzzktube.infra.ytdlp.runner_service`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(infra): move yt_dlp_runner_service → infra/ytdlp/runner_service (Task 4-A-1)`
+  - 문서 커밋: `docs(tasks): Task 4-A-1 완료 상태 반영`
+
+- [ ] **Task 4-A-2** | `infra/ytdlp/binary.py` 이관
+  - `git mv chzzktube/infra/yt_dlp_binary.py chzzktube/infra/ytdlp/binary.py`
+  - 참조 갱신: `from chzzktube.infra.yt_dlp_binary` → `from chzzktube.infra.ytdlp.binary`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(infra): move yt_dlp_binary → infra/ytdlp/binary (Task 4-A-2)`
+  - 문서 커밋: `docs(tasks): Task 4-A-2 완료 상태 반영`
+
+- [ ] **Task 4-A-3** | `infra/ytdlp/logger_bridge.py` 이관
+  - `git mv chzzktube/infra/yt_dlp_logger_bridge.py chzzktube/infra/ytdlp/logger_bridge.py`
+  - 참조 갱신: `from chzzktube.infra.yt_dlp_logger_bridge` → `from chzzktube.infra.ytdlp.logger_bridge`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(infra): move yt_dlp_logger_bridge → infra/ytdlp/logger_bridge (Task 4-A-3)`
+  - 문서 커밋: `docs(tasks): Task 4-A-3 완료 상태 반영`
+
+- [ ] **Task 4-A-4** | `infra/ytdlp/inprocess.py` 이관 + `__init__.py` re-export 확정
+  - `git mv chzzktube/infra/ytdlp_inprocess.py chzzktube/infra/ytdlp/inprocess.py`
+  - `inprocess.py` 상단에 "서드파티 `yt_dlp` 패키지 로더" 주석 명시 (§4.2 설계 요구사항)
+  - 참조 갱신: `from chzzktube.infra.ytdlp_inprocess` → `from chzzktube.infra.ytdlp.inprocess`
+  - `infra/ytdlp/__init__.py` re-export 정책 결정:
+    - 옵션 A (권고): 빈 `__init__.py` 유지 — 하위 모듈 직접 import 강제, 외부 API 변경 최소화
+    - 옵션 B: 핵심 클래스/함수 re-export — 외부 호출 경로 단축
+  - `scripts/sync_mirrors.py` `ytdlp_` prefix 규칙 검증 (`--check`)
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(infra): move ytdlp_inprocess → infra/ytdlp/inprocess (Task 4-A-4)`
+  - 문서 커밋: `docs(tasks): Task 4-A-4 완료 및 infra/ytdlp/ 서브패키지 완성 상태 반영`
+
+### 14.2 Phase 4-B — `core/watchdog.py` → `infra/watchdog.py` 이관 (I10)
+
+> ⚠️ **위험도 높음**: `core/watchdog.py`를 import하는 상위 계층 파일 수 실측 후 진행.
+> `git grep -rn "from chzzktube.core.watchdog\|from chzzktube.core import.*watchdog"` 먼저 실행.
+
+- [ ] **Task 4-B-1** | `core/watchdog.py` → `infra/watchdog.py` 이관 + 참조 갱신
+  - `git mv chzzktube/core/watchdog.py chzzktube/infra/watchdog.py`
+  - 참조 갱신: `from chzzktube.core.watchdog` → `from chzzktube.infra.watchdog`
+  - `core/__init__.py` 에서 watchdog 관련 노출 항목 제거
+  - 계층 역참조 검증 (V1): `git grep -n 'from chzzktube\.infra' -- chzzktube/core/` → 0건
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core→infra): move watchdog to infra layer (Task 4-B-1, I10)`
+  - 문서 커밋: `docs(tasks): Task 4-B-1 완료 상태 반영`
+
+### 14.3 Phase 4-C — `core/diagnostics/` 서브패키지 신설 (log 5종 이관)
+
+> ⚠️ **가장 위험도 높음**: log 5종의 현재 import 경로를 사용하는 파일 전수 파악 필수.
+> `git grep -rn "from chzzktube.core.log_" chzzktube/` 먼저 실행.
+> `log_handler.py` → `error_log_handler.py` 리네임이 이 Phase에 포함됨 (§3.1).
+
+- [ ] **Task 4-C-0** | import 참조 지도 작성 (사전 조사)
+  ```powershell
+  git grep -rn "from chzzktube.core import\|from chzzktube.core.log_\|from chzzktube.core.raw_log" chzzktube/ tests/
+  ```
+  변경 대상 파일 목록 확인 후 Task 4-C-1 진행.
+
+- [ ] **Task 4-C-1** | `core/diagnostics/__init__.py` 생성 + `log_event.py` 이관
+  - `mkdir chzzktube/core/diagnostics/` + `__init__.py` 생성
+  - `git mv chzzktube/core/log_event.py chzzktube/core/diagnostics/log_event.py`
+  - 참조 갱신: `from chzzktube.core.log_event` → `from chzzktube.core.diagnostics.log_event`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core): move log_event → core/diagnostics/log_event (Task 4-C-1)`
+  - 문서 커밋: `docs(tasks): Task 4-C-1 완료 상태 반영`
+
+- [ ] **Task 4-C-2** | `core/log_history.py` 이관
+  - `git mv chzzktube/core/log_history.py chzzktube/core/diagnostics/log_history.py`
+  - 참조 갱신: `from chzzktube.core.log_history` → `from chzzktube.core.diagnostics.log_history`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core): move log_history → core/diagnostics/log_history (Task 4-C-2)`
+  - 문서 커밋: `docs(tasks): Task 4-C-2 완료 상태 반영`
+
+- [ ] **Task 4-C-3** | `core/raw_log_handler.py` 이관
+  - `git mv chzzktube/core/raw_log_handler.py chzzktube/core/diagnostics/raw_log_handler.py`
+  - 참조 갱신: `from chzzktube.core.raw_log_handler` → `from chzzktube.core.diagnostics.raw_log_handler`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core): move raw_log_handler → core/diagnostics/raw_log_handler (Task 4-C-3)`
+  - 문서 커밋: `docs(tasks): Task 4-C-3 완료 상태 반영`
+
+- [ ] **Task 4-C-4** | `core/log_handler.py` → `core/diagnostics/error_log_handler.py` (이관 + 리네임 동시)
+  - `git mv chzzktube/core/log_handler.py chzzktube/core/diagnostics/error_log_handler.py`
+  - 참조 갱신: `from chzzktube.core.log_handler` → `from chzzktube.core.diagnostics.error_log_handler`
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core): move log_handler → diagnostics/error_log_handler (Task 4-C-4)`
+  - 문서 커밋: `docs(tasks): Task 4-C-4 완료 상태 반영`
+
+- [ ] **Task 4-C-5** | `core/log_emitter_service.py` 이관 + `diagnostics/__init__.py` re-export 확정
+  - `git mv chzzktube/core/log_emitter_service.py chzzktube/core/diagnostics/log_emitter_service.py`
+  - 참조 갱신: `from chzzktube.core.log_emitter_service` → `from chzzktube.core.diagnostics.log_emitter_service`
+  - `core/diagnostics/__init__.py` re-export 정책 적용 (리드 결정 대기)
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(core): move log_emitter_service → diagnostics (Task 4-C-5)`
+  - 문서 커밋: `docs(tasks): Task 4-C-5 완료 및 core/diagnostics/ 서브패키지 완성 상태 반영`
+
+### 14.4 Phase 4-D — `pipeline/target_downloader/_utils.py` 분할 (H3)
+
+> **분할 설계**: `_utils.py` 7개 책임 → `error.py`(P-1) + `naming.py`(P-2) + `options.py` 편입(P-3). 상세는 §7 참조.
+
+- [ ] **Task 4-D-1** | `target_downloader/error.py` 신설 + `_utils.py` 책임 ①~⑤ 이관
+  - `error.py` 파일 신설 (에러 마커 SSOT + `_is_retryable_bot_error()` + `_FormatQualityLoss` + `_emit_error_log()` + `_WATCHDOG_HEARTBEAT_INTERVAL`)
+  - `_utils.py` 에서 위 심볼 제거
+  - `chzzk.py`, `youtube_live.py`, `youtube_vod.py`, `container.py` 등 내부 참조 갱신
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(pipeline): split _utils → error.py (Task 4-D-1, P-1)`
+  - 문서 커밋: `docs(tasks): Task 4-D-1 완료 상태 반영`
+
+- [ ] **Task 4-D-2** | `target_downloader/naming.py` 신설 + `_utils.py` 책임 ⑤⑥ 이관 → `_utils.py` 폐기
+  - `naming.py` 파일 신설 (`_chzzk_filename()` + `_extract_yt_id()`)
+  - `options.py` 에 `_has_configured_cookies()` 편입 (P-3)
+  - `_utils.py` 삭제 (`git rm`)
+  - 내부 참조 갱신
+  - `compileall` → pytest 기준선 검증
+  - 코드 커밋: `refactor(pipeline): split _utils → naming.py, expand options.py, remove _utils (Task 4-D-2, P-2/P-3)`
+  - 문서 커밋: `docs(tasks): Task 4-D-2 완료 및 _utils.py 폐기 상태 반영`
+
+### 14.5 Phase 4 완료 체크포인트
+
+- [ ] **Task 4-FIN** | Phase 4 전체 완료 검증
+  ```powershell
+  # V1 — 계층 역참조 (0건이어야 함)
+  git grep -n 'from chzzktube\.infra' -- chzzktube/core/
+  git grep -n 'from chzzktube\.ui'    -- chzzktube/infra/ chzzktube/pipeline/ chzzktube/workers/
+
+  # V3 — stdlib 섀도잉 (0건이어야 함)
+  Get-ChildItem -Recurse -Filter *.py -Path chzzktube |
+    Where-Object { $_.BaseName -in @('logging','platform','config','types','token','email','test','signal') }
+
+  # V4 — 접미사 잔존 (0건이어야 함)
+  Get-ChildItem -Recurse -Filter *_model.py -Path chzzktube
+  Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
+
+  # V5 — ytdlp 서브패키지 일관성 (4종이 같은 부모)
+  Get-ChildItem chzzktube/infra/ytdlp -Filter *.py
+
+  # 최종 컴파일 + 테스트
+  uv run python -m compileall -q chzzktube main.py scripts/
+  uv run pytest tests/ -q --tb=no 2>&1 | tail -3
+  uv run python scripts/sync_mirrors.py --check
+  ```
+  모든 검증 통과 후 문서 커밋: `docs(tasks): Phase 4 전체 완료 상태 반영`
+
+---
+
+## 15. 플랜 정합성 · 결함 분석
+
+### 15.1 내부 모순 및 미반영 사항
+
+| # | 항목 | 내용 | 위험도 |
+| --- | --- | --- | --- |
+| M1 | `log_handler.py` → `error_log_handler.py` 리네임 누락 | §3.1 표에서 리네임 결정이 있으나 §9 Phase 경계표·§13.3 변경 유형 집계에 **별도 Task로 미기재**. Task 4-C-4에서 이관과 동시에 수행하도록 통합함. | 중 |
+| M2 | §8 V5 검증 명령이 구 경로 사용 | `Get-ChildItem chzzktube/infra/yt_dlp` — 실제 확정 경로는 `ytdlp` (언더스코어 없음). CI 스텝 추가 시 수정 필요. | 중 |
+| M3 | `core/` → `infra/` 역참조 5건이 계층 위반이지만 CI V1 체크에서 의도적 제외 | `client_opts.py`, `config.py`, `cookies.py`, `raw_log_handler.py`, `tool_log.py`가 lazy import로 `infra` 사용. Phase 4 후 진단 시 혼동 가능. 문서화만 되고 해소 계획 없음. | 높음 |
+| M4 | Phase 4 실행 순서 미정 | A~D 중 A(ytdlp) 먼저, B(watchdog) 단독, C(diagnostics) 세분화, D(분할) 마지막 순서가 암묵적이나 **문서에 명시 없음**. (§14에서 A→B→C→D 순으로 확정) | 낮음 |
+| M5 | `sync_mirrors.py` — Phase 4 이관 후 `ytdlp_` prefix 규칙은 구현됐으나 `diagnostics_` prefix 규칙 없음 | `core/diagnostics/log_event.py` 는 `diagnostics_log_event.md` 가 돼야 하는데 기존 규칙에 명세 없음. Task 4-A-4 완료 후 추가 필요. | 중 |
+
+### 15.2 전제 조건 누락 / Circular Import 위험
+
+| 구간 | 위험 내용 | 권고 대응 |
+| --- | --- | --- |
+| `core/diagnostics/` 신설 시 | `raw_log_handler.py`가 현재 `from chzzktube.infra.*`를 lazy import함. 이동 후 `core/diagnostics/raw_log_handler.py`도 동일 패턴 유지해야 함. 실수 시 `core → infra` 역참조가 정적 import로 고착될 위험. | 이관 직후 V1 검증 필수 실행 |
+| `infra/watchdog.py` 이관 시 | `watchdog.py`가 `core/` 모듈을 import한다면 이관 후 정상 방향. 반대로 `control/`·`workers/`가 이미 `core/watchdog` 경로를 하드코딩 중일 경우 누락 시 `ImportError`. | 사전 조사(Task 4-B-1) 필수 |
+| `diagnostics/__init__.py` re-export 정책 | 빈 `__init__.py`는 외부 참조를 강제로 3단 경로(`core.diagnostics.log_event`)로 변경시킴. 단기 마찰 크지만 장기 유지보수 ↑. re-export 시 경로 안정화되지만 `__init__.py` 관리 부담. | **리드 결정 대기** — 착수 전 결정 필요 |
+
+### 15.3 실행 위험 매트릭스
+
+| Task | 변경 대상 수 | 예상 테스트 영향 | 롤백 난이도 |
+| --- | --- | --- | --- |
+| 4-A (ytdlp 4종) | ~10~15개 참조 파일 | 낮음 (infra 내부 cohesion) | 쉬움 (git revert) |
+| 4-B (watchdog 이관) | ~5~10개 참조 파일 | 중간 | 보통 |
+| 4-C (diagnostics 5종) | **50+ 참조 가능** (log 모듈 사용 범위 넓음) | **높음** | 어려움 — 단계별 실행 필수 |
+| 4-D (_utils 분할) | ~5개 내부 파일 | 낮음 (내부 패키지) | 쉬움 |
+
+---
+
+## 16. 완료 시 달성 가능한 이점 분석
+
+### 16.1 아키텍처적 우아함
+
+| 항목 | 현재 상태 | Phase 4 완료 후 |
+| --- | --- | --- |
+| **계층 단순성** | `core/`에 진단 로직 5개가 혼재하여 "순수 도메인 + 로깅 인프라"가 뒤섞임 | `diagnostics/` 분리로 `core/` = 순수 도메인 데이터·클라이언트 13개로 응집 |
+| **yt-dlp 경계** | `infra/` 루트에 4개 파일이 평면 배치 — yt-dlp와 무관한 `archiver.py`·`cleaner.py`와 동급으로 노출 | `ytdlp/` 서브패키지 경계로 "yt-dlp 관련 변경은 이 폴더에만" 로컬라이즈 |
+| **계층 계약** | `core/watchdog.py`는 이름과 달리 실행 제어 메커니즘이라 계층 위반 표지 | `infra/watchdog.py`로 계층 계약 서술적으로 명확해짐 |
+| **`_utils.py` 안티패턴 해소** | 7개 책임이 단일 파일 — 변경 시 diff 파악 어려움 | `error.py`·`naming.py`·`options.py` 3분할로 변경 이유가 파일명에서 명시됨 |
+
+### 16.2 실무 가독성 · 유지보수성
+
+| 항목 | 효과 |
+| --- | --- |
+| **onboarding 속도** | 신규 기여자가 `core/` 목록을 볼 때 "로그 관련은 `diagnostics/`에 있다"는 멘탈 맵이 즉시 형성됨 |
+| **변경 충돌 감소** | 로깅 변경·yt-dlp 업그레이드·다운로드 오류 처리가 서로 다른 폴더에 격리되어 PR 충돌 면적 감소 |
+| **테스트 파일 정렬** | Phase 4 완료 후 `tests/test_diagnostics_*.py` 등 테스트 파일명 컨벤션 정렬 가능 |
+| **IDE 탐색** | PyCharm/VSCode에서 `core/`를 열 때 13개 파일이 보이며 "diagnostics" 토글로 5개 분리 — 인지 부하 감소 |
+
+---
+
+## 17. 추가 방법론 · Task 제안 (플랜 미포함)
+
+> 아래 항목들은 현재 플랜에 포함되지 않았으나 아키텍처적 우아함·실무 품질 달성을 위해 권고하는 추가 작업이다.
+> 리드 승인 후 Phase 5 또는 별도 플랜으로 편입을 고려한다.
+
+### 17.1 `__init__.py` Re-export 정책 ADR (즉시 결정 필요)
+
+**문제**: `core/diagnostics/`·`infra/ytdlp/` 신설 후 외부에서 어떤 경로로 import할지 정책이 없음.
+
+**옵션 비교**:
+| 정책 | 외부 import 경로 | 장단점 |
+| --- | --- | --- |
+| A. 빈 `__init__.py` | `from chzzktube.core.diagnostics.log_event import LogEvent` | 경로 명확, 변경 시 전파 범위 즉시 파악 가능. 단: 경로 길어짐 |
+| B. 선택적 re-export | `from chzzktube.core.diagnostics import LogEvent` | 짧은 경로, 단: `__init__.py`가 진실의 단일 소스가 되어 관리 필요 |
+
+> **권고**: **옵션 A** — 이 코드베이스에서 이미 `from chzzktube.infra.provisioning.installer import ...` 패턴이 사용되고 있어 선례가 있음. 일관성 유지.
+
+### 17.2 `core/` ↔ `infra/` Lazy Import 구조화 (`TYPE_CHECKING` 가드)
+
+**문제**: `client_opts.py`, `config.py`, `cookies.py`, `raw_log_handler.py`, `tool_log.py` 5개 파일이 `infra/`를 런타임에 import (계층 역참조). 현재 CI에서 의도적으로 제외 중.
+
+**제안**:
+```python
+# 현재 (런타임 역참조)
+from chzzktube.infra.paths import get_app_dir
+
+# 개선안: TYPE_CHECKING 가드 + 런타임 lazy import 분리
+from __future__ import annotations
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from chzzktube.infra.paths import AppDir
+```
+
+**효과**: CI V1 검증을 역참조 0건으로 달성 가능. 장기적으로 계층 계약이 타입 시스템에서 강제됨.
+
+### 17.3 `tests/` 폴더 구조 정렬 (Phase 4 완료 후 실행)
+
+**문제**: 테스트 파일명이 Phase 3 이전 구명칭을 참조하는 케이스 존재.
+
+```
+tests/test_dl_platform.py   ← 분할된 모듈(site_detector.py, content_type.py) 테스트가 여전히 구명칭 파일에 존재
+```
+
+**제안**:
+- Phase 4 완료 후 `tests/` 파일명 컨벤션 감사 실행
+- `test_dl_platform.py` → `test_site_detector.py` + `test_content_type.py` 분리 고려
+- `test_diagnostics_*.py` 신설 (이관된 log 모듈 테스트 정렬)
+
+### 17.4 모듈 크기 상한선 컨벤션 (ADR 문서화)
+
+**현재 문제**:
+| 모듈 | LOC | 상태 |
+| --- | --- | --- |
+| `ui/main_window.py` | ~2,100 | ⚠️ 분리 검토 필요 |
+| `ui/dialogs.py` | ~1,321 | Phase 5 분리 예정 |
+| `control/controller.py` | 대형 가능 | 실측 필요 |
+
+**제안**: ADR로 "단일 모듈 LOC 상한선 = 600~800줄" 규칙을 문서화. CI에서 경고 스텝 추가:
+```powershell
+Get-ChildItem -Recurse -Filter *.py -Path chzzktube |
+  ForEach-Object { @{ File=$_.Name; LOC=(Get-Content $_.FullName).Count } } |
+  Where-Object { $_.LOC -gt 800 } |
+  ForEach-Object { Write-Warning "LARGE FILE: $($_.File) ($($_.LOC) LOC)" }
+```
+
+### 17.5 `sync_mirrors.py` — `core/diagnostics/` prefix 규칙 추가 (Phase 4-C 완료 후 필수)
+
+**문제**: §13.4에 `ytdlp_`·`workers_` prefix 규칙만 있고, `diagnostics_` prefix 규칙이 없음.
+
+**추가 규칙** (Phase 4-C 완료 후 Task로 실행):
+```text
+4) chzzktube.core.diagnostics.<leaf>  →  diagnostics_<leaf>.md   (신규)
+   예) core/diagnostics/log_event.py  → diagnostics_log_event.md
+       core/diagnostics/log_history.py → diagnostics_log_history.md
+```
+
+### 17.6 `docs/architecture.md` 전면 갱신
+
+현재 `docs/architecture.md`(또는 `HANDOVER.md`)의 패키지 계층도가 Phase 4 완료 후 구조를 반영하지 못하게 됨.
+
+**제안**:
+- Phase 4 완료 직후 `docs/HANDOVER.md` 계층도·Mermaid 다이어그램 갱신
+- `docs/event_bus_map.md` 모듈 경로 갱신 (diagnostics 경로 반영)
+- CI에서 `sync_mirrors.py --check` 외에 문서 staleness 검사 스텝 추가 고려
+
+### 17.7 계층 의존 규칙 자동 검증 확장 (CI 강화)
+
+**현재**: `.github/workflows/test.yml` Task 7-1에서 파일명 컨벤션만 검사.
+
+**제안**: 계층 역참조도 CI에서 자동 검증:
+```yaml
+- name: 계층 역참조 검증 (V1/V2)
+  shell: bash
+  run: |
+    # core → infra 역참조 (0건 필수)
+    COUNT=$(git grep -n 'from chzzktube\.infra' -- chzzktube/core/ | wc -l)
+    if [ "$COUNT" -ne 0 ]; then
+      echo "ERROR: core/ → infra/ 역참조 $COUNT 건 발견"
+      git grep -n 'from chzzktube\.infra' -- chzzktube/core/
+      exit 1
+    fi
+```
+
+> ⚠️ 현재 5건의 의도적 역참조가 CI를 통과하므로, 먼저 §17.2의 TYPE_CHECKING 가드 패턴으로 5건을 해소한 후 CI 체크를 추가해야 함.
 
 ---
