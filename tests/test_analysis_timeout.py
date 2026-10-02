@@ -449,7 +449,7 @@ def test_timeout_polling_stops_until_next_analysis():
     """만료 복구는 1회이며 재분석은 이전 만료와 독립된 기한을 갖는다."""
     from unittest.mock import Mock
 
-    from chzzktube.core.watchdog import ANALYSIS_TIMEOUT_SEC, LivenessWatchdog
+    from chzzktube.infra.watchdog import ANALYSIS_TIMEOUT_SEC, LivenessWatchdog
 
     now = [0.0]
     fake = _TimeoutFake()

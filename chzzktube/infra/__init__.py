@@ -8,6 +8,7 @@ from chzzktube.infra import (
     pot_provider_service as pot_provider,
     pot_server_service as pot_server,
     provisioning,
+    watchdog,
     ytdlp,
 )
 
@@ -20,5 +21,6 @@ __all__ = [
     "pot_provider",
     "pot_server",
     "provisioning",
+    "watchdog",
     "ytdlp",
 ]

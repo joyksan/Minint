@@ -85,7 +85,6 @@ MIRROR_MODULES = [
     "chzzktube.core.tool_log",
     "chzzktube.core.text_parser",
     "chzzktube.core.time_helper",
-    "chzzktube.core.watchdog",
     # chzzktube.infra
     "chzzktube.infra.archiver",
     "chzzktube.infra.cleaner",
@@ -101,6 +100,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.pot_provider_service",
     "chzzktube.infra.pot_server_service",
     "chzzktube.infra.updater",
+    "chzzktube.infra.watchdog",
     "chzzktube.infra.ytdlp.binary",
     "chzzktube.infra.ytdlp.logger_bridge",
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가

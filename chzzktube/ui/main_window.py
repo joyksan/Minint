@@ -42,7 +42,7 @@ from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.media import format_stream_summary
 from chzzktube.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
-from chzzktube.core.watchdog import (
+from chzzktube.infra.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
     GATE_TIMEOUT_SEC,

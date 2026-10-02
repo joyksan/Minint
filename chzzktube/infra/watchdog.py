@@ -1,4 +1,4 @@
-"""chzzktube/core/watchdog.py - 단일 진실 시간(monotonic) 기반 구독형 워치독.
+"""chzzktube/infra/watchdog.py - 단일 진실 시간(monotonic) 기반 구독형 워치독.
 
 모든 타임아웃 상수와 하트비트 판정을 이 모듈로 집중해
 15초 폴백/45초 분석/120초 게이트 등 산재한 매직 넘버를 단일 출처로 관리한다.
