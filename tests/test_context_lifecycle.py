@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import chzzktube.pipeline.progress_emitter_service as progress
 from chzzktube.core.speed_window_util import SpeedWindow
-from chzzktube.pipeline.dl_context_model import DownloadContext
+from chzzktube.pipeline.dl_context import DownloadContext
 from chzzktube.workers import downloader_worker as downloader
 
 

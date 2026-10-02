@@ -8,7 +8,7 @@ import pytest
 
 import chzzktube.pipeline.target_downloader as td
 from chzzktube.core.speed_window_util import SpeedWindow
-from chzzktube.pipeline.dl_context_model import DownloadContext
+from chzzktube.pipeline.dl_context import DownloadContext
 
 
 class TestFormatSelector:
