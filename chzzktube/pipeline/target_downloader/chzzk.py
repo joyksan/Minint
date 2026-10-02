@@ -8,9 +8,9 @@ from chzzktube.core import chzzk_client as chzzk_api
 from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from chzzktube.core.diagnostics.log_emitter_service import emit_event
-from chzzktube.pipeline.target_downloader import _utils as td_utils
 from chzzktube.pipeline.target_downloader import error as td_error
-from chzzktube.pipeline.target_downloader.error import _emit_error_log
+from chzzktube.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
+from chzzktube.pipeline.target_downloader.naming import _chzzk_filename
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:
@@ -62,12 +62,12 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
 
     # 2. 스트림 URL이 없으면 스킵
     if not ch_info.get("stream_url"):
-        td_utils._emit_skip_log(ctx, ctx.current_item, "스트림 URL 없음")
+        _emit_skip_log(ctx, ctx.current_item, "스트림 URL 없음")
         return "skip"
 
     # 3. 출력 경로 생성
     fmt = {"ext": "mp4"}  # 치지직은 기본 mp4
-    out_path = td_utils._chzzk_filename(ch_info, fmt, ctx.cfg)
+    out_path = _chzzk_filename(ch_info, fmt, ctx.cfg)
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, ch_info["stream_url"], out_path):
@@ -104,7 +104,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     fmt = max(formats, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
     if not ctx._meta_logged:
         _pe.emit_chzzk_header(ctx, info, fmt)
-    out_file = os.path.join(ctx.cfg["download_path"], td_utils._chzzk_filename(info, fmt, ctx.cfg))
+    out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
     cmd = ["ffmpeg", "-extension_picky", "0", "-y", "-i", fmt["url"]]
     if ctx.cfg.get("audio_only"):

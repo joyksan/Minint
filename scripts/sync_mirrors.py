@@ -64,7 +64,7 @@ MIRROR_MODULES = [
     "chzzktube.pipeline.target_downloader.error",
     "chzzktube.pipeline.target_downloader.flatten",
     "chzzktube.pipeline.target_downloader.options",
-    "chzzktube.pipeline.target_downloader._utils",
+    "chzzktube.pipeline.target_downloader.naming",
     "chzzktube.pipeline.target_downloader.youtube_live",
     "chzzktube.pipeline.target_downloader.youtube_vod",
     # chzzktube.core
@@ -176,8 +176,6 @@ def sync_module(name: str, dry_run: bool = False) -> int:
         dst = MIRRORS_DIR / "workers_init.md"
     elif clean_name.startswith("chzzktube.workers."):
         dst = MIRRORS_DIR / f"workers_{basename}.md"
-    elif clean_name in ("chzzktube.pipeline.target_downloader.utils", "chzzktube.pipeline.target_downloader._utils"):
-        dst = MIRRORS_DIR / "target_downloader_utils.md"
     elif clean_name == "chzzktube.pipeline.target_downloader.__init__":
         dst = MIRRORS_DIR / "target_downloader_init.md"
     elif clean_name == "chzzktube.__init__":

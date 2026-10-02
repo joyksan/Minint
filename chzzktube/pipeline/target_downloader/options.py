@@ -23,7 +23,7 @@ from chzzktube.pipeline.target_downloader.container import (
     FALLBACK_CONTAINER,
     container_supports,
 )
-from chzzktube.pipeline.target_downloader._utils import _extract_yt_id
+from chzzktube.pipeline.target_downloader.naming import _extract_yt_id
 
 
 def _format_selector(ctx):
@@ -134,3 +134,8 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
             _apply_pot_opts(opts, video_id, client="web")
 
     return opts
+
+
+def _has_configured_cookies(cfg: dict) -> bool:
+    """현재 설정에서 쿠키가 구성되어 있는지 확인."""
+    return bool((cfg or {}).get("cookies") or (cfg or {}).get("cookies_file"))

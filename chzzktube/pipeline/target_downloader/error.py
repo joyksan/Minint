@@ -8,7 +8,15 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from chzzktube.core.diagnostics import raw_log_handler as raw_log
 from chzzktube.core.diagnostics.error_log_handler import ErrorCode, classify
+from chzzktube.core.diagnostics.log_emitter_service import emit_event
+from chzzktube.core.site_detector import _dl_platform
+
+if TYPE_CHECKING:
+    from chzzktube.pipeline.classifier_service import ClassifiedTarget
 
 # ── 봇 차단 재시도 가능 마커 vs 터미널 에러 판별 (SSOT) ───────────────────────
 _RETRYABLE_BOT_MARKERS = frozenset({
@@ -69,3 +77,11 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
     # DL 경로에서는 fallback을 DOWNLOAD_FAILED로 — 분석 계층과 구분
     analyzed = classify(reason, fallback=ErrorCode.DOWNLOAD_FAILED)
     failed_targets.append((url, analyzed))
+
+
+def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
+    """스킵 로그 기록 (to_tui=True — 사용자 알림 필요)."""
+    raw_log.raw(
+        emit_event("DL", "SKIP", _dl_platform(item.url), reason, url=item.url),
+        to_tui=True,
+    )

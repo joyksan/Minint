@@ -1,32 +1,12 @@
-##### target_downloader/utils.py - 공통 유틸리티/상수/분류 헬퍼
-"""target_downloader 패키지 공통 유틸리티.
+"""target_downloader 파일명 및 URL 식별자 도출 헬퍼 (P-2).
 
-- 에러 마커 상수 (봇 재시도 가능 vs 터미널 실패)
-- 워치독 하트비트 간격
-- 쿠키 설정 확인
-- 치지직 파일명 생성
-- YouTube ID 추출
+- 치지직 파일명 생성 (_chzzk_filename)
+- YouTube ID 추출 (_extract_yt_id)
+- YouTube 라이브 URL 판별 (_is_youtube_live_url)
 """
+from __future__ import annotations
+
 import re
-
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.site_detector import _dl_platform
-from chzzktube.core.diagnostics.log_emitter_service import emit_event
-from chzzktube.pipeline.classifier_service import ClassifiedTarget
-
-from .error import (  # noqa: F401 (Task 4-D-1 하위 호환 re-export)
-    _FormatQualityLoss,
-    _RETRYABLE_BOT_MARKERS,
-    _TERMINAL_FAIL_MARKERS,
-    _WATCHDOG_HEARTBEAT_INTERVAL,
-    _emit_error_log,
-    _is_retryable_bot_error,
-)
-
-
-def _has_configured_cookies(cfg: dict) -> bool:
-    """현재 설정에서 쿠키가 구성되어 있는지 확인."""
-    return bool(cfg.get("cookies") or cfg.get("cookies_file"))
 
 
 def _chzzk_filename(ch_info, fmt, cfg):
@@ -78,7 +58,6 @@ def _extract_yt_id(url: str) -> str | None:
     return None
 
 
-
 def _is_youtube_live_url(ctx, url: str) -> bool:
     """현재 항목이 YouTube 라이브 URL인지 확인."""
     try:
@@ -86,11 +65,3 @@ def _is_youtube_live_url(ctx, url: str) -> bool:
     except AttributeError:
         # classifier 미주입 시 폴백
         return "youtube.com/live" in url or "youtu.be/" in url and "live" in url
-
-
-def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
-    """스킵 로그 기록 (to_tui=True — 사용자 알림 필요)."""
-    raw_log.raw(
-        emit_event("DL", "SKIP", _dl_platform(item.url), reason, url=item.url),
-        to_tui=True,
-    )

@@ -168,11 +168,9 @@ class TestHttpDownloadWatchdogHeartbeat:
 
         import chzzktube.pipeline.target_downloader as td
         import chzzktube.pipeline.target_downloader.error as td_error
-        import chzzktube.pipeline.target_downloader._utils as td_utils
 
         # [테스트용] 모듈 내 상수 단축 (5초 → 0.5초)
         td_error._WATCHDOG_HEARTBEAT_INTERVAL = 0.5
-        td_utils._WATCHDOG_HEARTBEAT_INTERVAL = 0.5
 
         # 느린 응답 시뮬레이션 - 0.1초 지연으로 총 1초 이상 소요
         class SlowResponse:

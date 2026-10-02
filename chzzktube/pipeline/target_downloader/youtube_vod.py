@@ -20,18 +20,16 @@ from chzzktube.core.diagnostics.log_emitter_service import emit_event
 # [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
 # 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
 from chzzktube.core.diagnostics.raw_log_handler import log_f12_net
-from chzzktube.pipeline.target_downloader.options import (
-    _format_selector,
-    _make_ytdl_opts,
-)
 from chzzktube.pipeline.target_downloader.error import (
     _FormatQualityLoss,
     _emit_error_log,
+    _emit_skip_log,
     _is_retryable_bot_error,
 )
-from chzzktube.pipeline.target_downloader._utils import (
-    _emit_skip_log,
+from chzzktube.pipeline.target_downloader.options import (
+    _format_selector,
     _has_configured_cookies,
+    _make_ytdl_opts,
 )
 
 

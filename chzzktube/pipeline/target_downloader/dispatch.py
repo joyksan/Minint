@@ -34,7 +34,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         False - 다운로드 실패 (에러 로그는 이미 기록됨)
     """
     from chzzktube.pipeline.target_downloader.flatten import _classify_item
-    from chzzktube.pipeline.target_downloader._utils import _emit_skip_log
+    from chzzktube.pipeline.target_downloader.error import _emit_skip_log
 
     # 1. ClassifiedTarget으로 승격 (이미 승격된 경우 통과)
     item = _classify_item(ctx, item)

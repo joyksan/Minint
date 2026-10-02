@@ -5,7 +5,7 @@
 from chzzktube.core.playlist import normalize_youtube_channel_url
 from chzzktube.infra.ytdlp import runner_service as ytdlp_runner
 from chzzktube.pipeline.classifier_service import ClassifiedTarget, ItemClassifier
-from chzzktube.pipeline.target_downloader._utils import _has_configured_cookies
+from chzzktube.pipeline.target_downloader.options import _has_configured_cookies
 
 
 def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
