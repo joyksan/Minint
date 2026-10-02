@@ -80,7 +80,7 @@ def _kill_all_binaries(monkeypatch):
     monkeypatch.setattr(
         "chzzktube.infra.ytdlp_inprocess.package_entry", lambda: None
     )
-    monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
     monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
     # 파사드 + 원본 양쪽 (updater는 pot_provider를 통해 호출한다)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
@@ -313,7 +313,7 @@ class TestS2PartialMissing:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.yt_dlp_binary.yt_dlp_path",
+            "chzzktube.infra.ytdlp.binary.yt_dlp_path",
             lambda: Path("/nonexistent/yt-dlp"),
         )
         status = {lbl: st for lbl, st, _, _ in _run()}
@@ -386,7 +386,7 @@ class TestS3PotServerOnlyMissing:
         y = base / "bin" / "yt-dlp"
         f = base / "ffmpeg" / "bin" / "ffmpeg"   # [P3-8] 현실 경로
         n = base / "node" / "bin" / "node"       # [P3-8] 현실 경로
-        monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
         monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: f)
         monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: n)
         monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: n)
@@ -478,7 +478,7 @@ class TestS4YtdlpOnlyMissing:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _drop_manifest_record(monkeypatch, base, "ytdlp")
         _wire_all_but_ytdlp(monkeypatch, base)
-        monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
+        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
         monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
         monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
                             lambda *a, **k: (False, "not built"))
@@ -519,7 +519,7 @@ class TestS4YtdlpOnlyMissing:
             updater, "log_f12_net",
             lambda msg, is_error=False, **kw: captured.append((bool(is_error), str(msg))),
         )
-        monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
+        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
 
         results = _run()
         status = {lbl: st for lbl, st, _, _ in results}
@@ -572,7 +572,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
         y = base / "bin" / "yt-dlp"
-        monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
         # bgutil만 없음 (POT 서버 소실)
         monkeypatch.setattr(
             "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
@@ -608,7 +608,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
         y = base / "bin" / "yt-dlp"
-        monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
 
         def _boom(*a, **k):
             raise OSError("disk failure")

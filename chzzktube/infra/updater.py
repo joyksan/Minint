@@ -535,7 +535,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         component_intact,
         missing_members,
     )
-    from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+    from chzzktube.infra.ytdlp.binary import yt_dlp_path
     from chzzktube.infra import components_registry as components, pot_provider_service as pot_provider
 
     missing = []
@@ -667,7 +667,7 @@ def _cli_base(label):
     """
     if label == "ytdlp":
         # dev/frozen 공통: OS 표준 경로에 설치된 yt-dlp 바이너리 직접 실행
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+        from chzzktube.infra.ytdlp.binary import yt_dlp_path
         p = yt_dlp_path()
         return [p] if p else None
     if label == "ffmpeg":
@@ -869,7 +869,7 @@ def _frozen_upgrade_ytdlp(channel="stable"):
     dev/frozen 공통: venv(site-packages, uv 소유)는 절대 건드리지 않는다.
     yt-dlp 바이너리는 OS 표준 경로(%LOCALAPPDATA%/ChzzkTube/bin/ 등)에 직접 교체.
     """
-    from chzzktube.infra.yt_dlp_binary import upgrade_yt_dlp
+    from chzzktube.infra.ytdlp.binary import upgrade_yt_dlp
     return upgrade_yt_dlp(channel)
 
 def _extract_pylib_whl(whl_path, pylib_root, prefix):

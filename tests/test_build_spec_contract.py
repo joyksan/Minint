@@ -200,7 +200,7 @@ class TestYtDlpNoBundlePriority:
         분기를 갖고 있었다 — 언제나 실패하는 죽은 코드였고, 동시에
         "앱 전용 경로가 SSOT"라는 원칙과 충돌했다.
         """
-        from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+        from chzzktube.infra.ytdlp.binary import yt_dlp_path
 
         src = _code_only(yt_dlp_path)
         assert "bundle_root" not in src, (

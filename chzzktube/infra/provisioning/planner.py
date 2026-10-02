@@ -268,7 +268,7 @@ class Planner:
 
         assets = data.get("assets") or []
         if spec.name in ("yt-dlp", "ytdlp"):
-            from chzzktube.infra.yt_dlp_binary import _platform_asset_name
+            from chzzktube.infra.ytdlp.binary import _platform_asset_name
             target_asset_name = _platform_asset_name(version)
             for a in assets:
                 if a.get("name") == target_asset_name:

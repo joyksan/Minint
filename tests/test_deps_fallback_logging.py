@@ -154,7 +154,7 @@ class TestResolverReturnContract:
         이 테스트는 자기 컴퓨터에 yt-dlp이 있을 때만 검증한다.
         그래서 fixture로 경로를 만든 뒤 판정한다.
         """
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(

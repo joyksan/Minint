@@ -102,7 +102,7 @@ def _isolated(monkeypatch, tmp_path):
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
     """
     import chzzktube.infra.paths as paths
-    from chzzktube.infra import yt_dlp_binary
+    from chzzktube.infra.ytdlp import binary as yt_dlp_binary
 
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
     monkeypatch.setattr(yt_dlp_binary, "get_writable_base", lambda: str(tmp_path))
@@ -189,7 +189,7 @@ class TestVerdictTargetIsTheBinary:
         판정은 **바이너리만** 본다. import 가능 여부는 판정 근거가 아니다.
         """
         monkeypatch.setattr(
-            "chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None
+            "chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None
         )
         monkeypatch.setattr(
             "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
@@ -333,7 +333,7 @@ class TestSingleLocationNoPriority:
         import ast as _ast
         import inspect
 
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
 
         tree = _ast.parse(inspect.getsource(yt_dlp_binary.yt_dlp_path))
         # 문자열 리터럴(docstring)을 제외한 코드만 검사
@@ -375,7 +375,7 @@ class TestSingleLocationNoPriority:
         지금은 둘 다 `bin/yt-dlp`이라 **우연히** 같지만, 각각 따로 박혀
         있어서 하나만 고치면 갈라진다. 같은 상수를 뽑게 강제한다.
         """
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
         from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
@@ -472,7 +472,7 @@ class TestYtdlpVersionProbeTimeout:
         import subprocess
         import time
 
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
 
         exe = yt_dlp_binary.yt_dlp_path()
         if exe is None or not exe.is_file():
@@ -513,7 +513,7 @@ class TestYtdlpVersionProbeTimeout:
         """
         import inspect
 
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
 
         src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
         # 실패 경로에서 근거를 남기는지 (log_f12_cli 호출)
@@ -530,7 +530,7 @@ class TestYtdlpVersionProbeTimeout:
         """
         import inspect
 
-        from chzzktube.infra import yt_dlp_binary
+        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
 
         src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
         # TimeoutExpired를 명시적으로 다루는지
@@ -572,7 +572,7 @@ class TestCheckDepsFallbackDoesNotProbe:
             raise AssertionError("version probe가 호출됐다 — 12초 지연")
 
         monkeypatch.setattr(
-            "chzzktube.infra.yt_dlp_binary.yt_dlp_version", _boom
+            "chzzktube.infra.ytdlp.binary.yt_dlp_version", _boom
         )
         monkeypatch.setattr(
             "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",

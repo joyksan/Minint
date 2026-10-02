@@ -33,7 +33,7 @@ def _fresh(monkeypatch, tmp_path, first_run: bool):
     updater._DEPS_INTEGRITY_CACHE["result"] = None
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
 
-    monkeypatch.setattr("chzzktube.infra.yt_dlp_binary.yt_dlp_path", lambda: None)
+    monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
     monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
     monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
     monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)

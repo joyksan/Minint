@@ -32,7 +32,7 @@ import subprocess
 
 from chzzktube.core.raw_log_handler import log_f12_cli, log_f12_net
 from chzzktube.infra import ytdlp_inprocess
-from chzzktube.infra.yt_dlp_binary import yt_dlp_path
+from .binary import yt_dlp_path
 
 # ── 시간outs ────────────────────────────────────────────────────────
 # [실측 2026-09-29] 이 기계에서 `yt-dlp --version` 하나만 **11.5초** 걸린다.
