@@ -132,7 +132,7 @@ class TestProgressTickUpdatesInPlace:
         문자열의 100%만 보고 완료라 단정하면 실패를 성공으로 기록한다.
         그래서 진행·완료 판정은 전부 ①로 이관했다.
         """
-        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         bridge = YtLoggerBridge()
         for line in (
@@ -148,7 +148,7 @@ class TestProgressTickUpdatesInPlace:
         """진행 재발행 경로는 죽었다 — 있으면 경합이 되살아난다."""
         import pytest
 
-        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         with pytest.raises(NotImplementedError):
             YtLoggerBridge()._emit_progress("[download] 42%")

@@ -16,7 +16,7 @@ from chzzktube.core.site_detector import _dl_platform
 from chzzktube.core.log_emitter_service import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
-from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 from chzzktube.pipeline.target_downloader._utils import _emit_error_log
 
 # [P3-15b] `plugin_dirs` 차단 코드 제거.

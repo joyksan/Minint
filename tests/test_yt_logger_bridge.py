@@ -1,4 +1,4 @@
-"""chzzktube.infra.yt_dlp_logger_bridge 캐리지 리턴/\r 청크 처리 회귀 테스트.
+"""chzzktube.infra.ytdlp.logger_bridge 캐리지 리턴/\r 청크 처리 회귀 테스트.
 
 [검증]
 - 한 콜백 안 \r 반복 → 마지막 스냅샷만 발행 (중간 조각 폐기)
@@ -20,7 +20,7 @@
 from unittest.mock import patch
 
 import chzzktube
-from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
 
 def _bridge():

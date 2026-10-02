@@ -1943,7 +1943,7 @@ class TestProgressDoesNotFloodF12:
 
     def test_state_transitions_still_reach_f12(self):
         """[균형] 막으면서 **상태 전환은** 남긴다 — 모두 지우면 안 된다."""
-        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         keep = (
             "[download] Destination: /Users/jskim/Downloads/x.f401.mp4",

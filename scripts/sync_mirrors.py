@@ -102,7 +102,7 @@ MIRROR_MODULES = [
     "chzzktube.infra.pot_server_service",
     "chzzktube.infra.updater",
     "chzzktube.infra.ytdlp.binary",
-    "chzzktube.infra.yt_dlp_logger_bridge",
+    "chzzktube.infra.ytdlp.logger_bridge",
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
     # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
     "chzzktube.infra.ytdlp_inprocess",

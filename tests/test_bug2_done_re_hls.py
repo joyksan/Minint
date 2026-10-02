@@ -127,7 +127,7 @@ class TestLoggerIsNotAVerdictSource:
 
     def test_logger_never_classifies_progress(self):
         """`_is_progress`는 항상 False — 진행 판정을 하지 않는다."""
-        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         for line in (
             "[download]  42.0% of 1.91GiB at 10MiB/s",
@@ -140,7 +140,7 @@ class TestLoggerIsNotAVerdictSource:
 
     def test_emit_progress_is_dead(self):
         """진행 재발행은 죽었다 — progress_hooks만 한다."""
-        from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         bridge = YtLoggerBridge()
         try:

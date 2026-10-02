@@ -30,7 +30,7 @@ from chzzktube.core.log_emitter_service import (
     emit_event,
 )
 from chzzktube.core.media import cli_format_desc, format_bytes
-from chzzktube.infra.yt_dlp_logger_bridge import PROGRESS_COMPONENT_ID
+from chzzktube.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 from chzzktube.infra.ytdlp.runner_service import batch_percent
 
 

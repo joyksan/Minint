@@ -52,7 +52,7 @@ from chzzktube.core.media import (
 )
 from chzzktube.core.playlist import normalize_youtube_channel_url
 from chzzktube.core.text_parser import clean_ansi
-from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
+from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
 from chzzktube.infra.po_client import extract_video_id
 
 
