@@ -17,8 +17,8 @@ from chzzktube.control.pot_manager import _POTWorker
 from chzzktube.pipeline.finalizer_handler import finalize
 from chzzktube.pipeline.finalizer_handler import platform_of_ctx as _pof_fin
 from chzzktube.pipeline.target_downloader import _chzzk_filename
-from chzzktube.workers.downloader_worker import DownloadWorker
-from chzzktube.workers.downloader_worker import _dl_platform as _dl_platform_dl
+from chzzktube.workers.downloader import DownloadWorker
+from chzzktube.workers.downloader import _dl_platform as _dl_platform_dl
 
 # ── P0-1: chzzktube.pipeline.finalizer 배치 마감 NameError ───────────────────────────────
 

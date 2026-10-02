@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import chzzktube.pipeline.progress_emitter_service as progress
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.pipeline.dl_context import DownloadContext
-from chzzktube.workers import downloader_worker as downloader
+from chzzktube.workers import downloader
 
 
 def test_next_target_emits_first_tick(monkeypatch):
