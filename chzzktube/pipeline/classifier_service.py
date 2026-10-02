@@ -320,7 +320,7 @@ class ItemClassifier:
             _chid = str(info.get("channel_id") or "").strip()
             # 채널 여부는 metadata의 플래그(id==channel_id / uploader_id)로
             # 이미 판정 가능하다. 여기서는 Kind만 정하고 세부 판정은
-            # dl_platform._yt_kind_from_info()가 로그 라벨을 담당한다.
+            # content_type._yt_kind_from_info()가 로그 라벨을 담당한다.
             is_channel = bool(_id and _chid and _id == _chid) or bool(
                 str(info.get("uploader_id") or "").strip()
             )

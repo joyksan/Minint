@@ -99,7 +99,7 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
 
     반환: List[ClassifiedTarget] - 파이프라인 전체가 공유하는 단일 계약
     """
-    from chzzktube.core.dl_platform import detect_content_type
+    from chzzktube.core.content_type import detect_content_type
     from chzzktube.pipeline.target_downloader._utils import _emit_error_log
 
     expanded: list[ClassifiedTarget] = []

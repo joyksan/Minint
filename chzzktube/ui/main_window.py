@@ -36,11 +36,8 @@ from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
 from chzzktube.core import config, log_emitter_service as log_emitter, log_handler as log_error, log_history, raw_log_handler as raw_log
-from chzzktube.core.dl_platform import (
-    _dl_platform,
-    _short_platform,
-    detect_log_content_kind,
-)
+from chzzktube.core.content_type import detect_log_content_kind
+from chzzktube.core.site_detector import _dl_platform, _short_platform
 from chzzktube.core.log_emitter_service import emit_component
 from chzzktube.core.log_event import LogEvent
 from chzzktube.core.media import format_stream_summary
@@ -985,7 +982,7 @@ class MainWindow(QMainWindow):
             url = self.action_bar.url_input.text().strip()
         if not url:
             return ""
-        from chzzktube.core.dl_platform import _dl_platform, _short_platform
+        from chzzktube.core.site_detector import _dl_platform, _short_platform
         u = url.split()[0].lower() if url else ""
         if "chzzk.naver.com" in u:
             return "CHZ"

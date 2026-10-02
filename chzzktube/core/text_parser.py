@@ -30,3 +30,4 @@ def get_filename_template(cfg: dict) -> str:
     prefix = prefix_map.get(prefix_key, "")
     suffix = suffix_map.get(suffix_key, "")
     return f"{prefix}%(title)s{suffix}.%(ext)s"
+

@@ -1,0 +1,133 @@
+### content_type.py - 콘텐츠 종류 판정 (VOD/Live/Clip/Shorts/Playlist 등)
+import re
+
+# [v3.13.0 BUG-18] YouTube 라이브 상태 값.
+# [실측] 종료된 라이브 VOD는 live_status='was_live' / was_live=True 로 구분된다.
+#   is_live / is_upcoming → 진행 중, was_live → 끝난 라이브의 다시보기.
+_YT_LIVE_STATUS = {"is_live", "is_upcoming", "was_live"}
+
+# [v3.13.0] YouTube 채널 탭 경로 — yt-dlp는 채널 URL을 탭 단위로 확장해
+# webpage_url에 '/videos' '/streams' '/playlists' 를 붙인다(실측 확인).
+# 플레이리스트 URL은 이 탭 경로가 없다.
+_YT_CHANNEL_TABS = ("/videos", "/streams", "/playlists", "/shorts", "/featured")
+
+
+def detect_content_type(url, info=None):
+    """콘텐츠 종류 판정.
+
+    chzzk      → clip / vod / live / chzzk
+    youtube url → playlist / live / video
+    youtube live/기타 스트림 → live
+    info(dict)에 is_live 가 있으면 live 우선.
+    """
+    if not url:
+        return "video"
+    u = str(url).lower()
+
+    if "chzzk.naver.com" in u:
+        if re.search(r"clips?/", u):
+            return "clip"
+        if re.search(r"video/\d+", u):
+            return "vod"
+        if "/live/" in u:
+            return "live"
+        return "chzzk"
+
+    if (
+        info
+        and isinstance(info, dict)
+        and info.get("is_live")
+        and not info.get("is_playlist")
+    ):
+        return "live"
+
+    if "youtube.com/playlist" in u or "playlist?list=" in u:
+        return "playlist"
+    if (
+        "youtu.be" in u
+        or "youtube.com/watch" in u
+        or "youtube.com/shorts" in u
+        or "youtube.com/live" in u
+    ):
+        if info and isinstance(info, dict) and info.get("is_live"):
+            return "live"
+        return "video"
+
+    if "twitch.tv" in u or "sooplive.co.kr" in u or "afreecatv.com" in u:
+        return "stream"
+
+    return "video"
+
+
+def _yt_is_channel(info: dict) -> bool:
+    """채널 페이지인지 판별한다 (정규식 금지 — yt-dlp 플래그만 사용)."""
+    ident = str(info.get("id") or "").strip()
+    channel_id = str(info.get("channel_id") or "").strip()
+    if ident and channel_id and ident == channel_id:
+        return True
+    # 채널 핸들이 있으면 채널이다(재생목록은 uploader_id가 None이다)
+    if str(info.get("uploader_id") or "").strip():
+        return True
+    return False
+
+
+def _yt_kind_from_info(info: dict) -> str | None:
+    """YouTube 메타데이터에서 콘텐츠 종류를 판정한다 (URL 경로는 무시)."""
+    # 1. 라이브 소거 (가장 강한 플래그)
+    if info.get("is_live"):
+        return "live"
+    if info.get("was_live"):
+        return "live"
+    ls = str(info.get("live_status") or "").strip().lower()
+    if ls in _YT_LIVE_STATUS:
+        return "live"
+
+    # 2. 재생목록/채널 소거 — _type이 playlist로 뭉쳐 있어 탭 경로로 분리
+    itype = str(info.get("_type") or "").strip().lower()
+    if itype == "playlist" or info.get("is_playlist"):
+        if _yt_is_channel(info):
+            return "channel"
+        return "playlist"
+
+    # 3. media_type — yt-dlp가 준 명시적 콘텐츠 종류 (SSOT)
+    media_type = str(info.get("media_type") or "").strip().lower()
+    if media_type:
+        if media_type == "short":
+            return "shorts"
+        if media_type in ("video", "vod", "movie", "music_video"):
+            return "vod"
+        # 알 수 없는 값은 판단 근거로 삼지 않고 폴백에 맡긴다
+
+    # 4. 판정 근거 없음
+    return None
+
+
+def detect_log_content_kind(url: str, info: dict | None = None) -> str:
+    """분석/다운로드 로깅용 콘텐츠 종류 판별 (shorts, clip, vod, live, playlist, channel 등)."""
+    if not url:
+        return "video"
+    u = str(url).lower().strip()
+
+    # 치지직 — 커스텀 경로(chzzk_api)로 직접 처리하므로 메타데이터 불필요
+    if "chzzk.naver.com" in u:
+        if re.search(r"clips?/", u):
+            return "clip"
+        if re.search(r"video/\d+", u):
+            return "vod"
+        if "/live/" in u:
+            return "live"
+        return "chzzk"
+
+    if info and isinstance(info, dict):
+        # [BUG-18] YouTube: 메타데이터 우선 (URL 경로는 무시)
+        if "youtube.com" in u or "youtu.be" in u:
+            kind = _yt_kind_from_info(info)
+            if kind:
+                return kind
+        if info.get("is_live"):
+            return "live"
+
+    if "twitch.tv" in u or "sooplive.co.kr" in u or "afreecatv.com" in u:
+        return "live"
+
+    return "video"

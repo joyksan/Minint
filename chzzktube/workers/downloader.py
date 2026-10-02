@@ -12,7 +12,7 @@ import chzzktube.pipeline.finalizer_handler as _fin
 import chzzktube.pipeline.progress_emitter_service as _pe
 import chzzktube.pipeline.target_downloader as _td
 from chzzktube.core import raw_log_handler as raw_log
-from chzzktube.core.dl_platform import _dl_platform
+from chzzktube.core.site_detector import _dl_platform
 from chzzktube.core.log_emitter_service import emit_error_warn
 from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.core.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog

@@ -12,3 +12,4 @@ def parse_sec(time_str: str) -> float:
     except (ValueError, TypeError):
         pass
     return 0.0
+

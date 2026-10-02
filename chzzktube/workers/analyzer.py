@@ -44,7 +44,7 @@ from chzzktube.core.client_opts import (
     _dedupe_by_label,
 )
 from chzzktube.core import log_handler as log_error
-from chzzktube.core.dl_platform import detect_content_type
+from chzzktube.core.content_type import detect_content_type
 from chzzktube.core.media import (
     format_dropdown_label,
     get_audio_codec_rank,

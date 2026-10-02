@@ -1,10 +1,10 @@
 """chzzktube.core.dl_platform 단위 테스트 — URL 판정/축약 순수 함수."""
 import pytest
 
-from chzzktube.core.dl_platform import (
+from chzzktube.core.content_type import detect_content_type
+from chzzktube.core.site_detector import (
     _dl_platform,
     _short_platform,
-    detect_content_type,
 )
 
 
@@ -164,7 +164,7 @@ class TestYouTubeMetadataSSOT:
 
     def test_shorts_path_but_vod_metadata_is_vod(self):
         """[핵심] /shorts/ 경로 + VOD 메타데이터 → vod (URL 경로 무시)."""
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         assert detect_log_content_kind(
             "https://www.youtube.com/shorts/dQw4w9WgXcQ", self.VOD_INFO
@@ -172,7 +172,7 @@ class TestYouTubeMetadataSSOT:
 
     def test_shorts_path_and_shorts_metadata_is_shorts(self):
         """[핵심] /shorts/ 경로 + Shorts 메타데이터 → shorts."""
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         assert detect_log_content_kind(
             "https://www.youtube.com/shorts/VTeAYp_ZeZ8", self.SHORTS_INFO
@@ -180,7 +180,7 @@ class TestYouTubeMetadataSSOT:
 
     def test_watch_path_but_shorts_metadata_is_shorts(self):
         """[역방향] /watch/ 경로 + Shorts 메타데이터 → shorts."""
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         assert detect_log_content_kind(
             "https://www.youtube.com/watch?v=VTeAYp_ZeZ8", self.SHORTS_INFO
@@ -192,7 +192,7 @@ class TestYouTubeMetadataSSOT:
         종료된 라이브의 VOD 재방송이 media_type='video'로 주어질 수 있어
         media_type만 보면 vod로 빠진다. 라이브 여부가 우선이다.
         """
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         live_info = {
             "id": "abc",
@@ -212,7 +212,7 @@ class TestYouTubeMetadataSSOT:
         180초는 YouTube 정책이지 yt-dlp의 판정 근거가 아니다. 정책 변경이나
         특수 케이스로 깨지며, 실측상 유일하게 다른 플래그는 media_type이다.
         """
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         # 3초짜리 VOD인데 media_type='video' → vod (duration이 짧아도 shorts 아님)
         short_vod = {
@@ -279,7 +279,7 @@ class TestYouTubeMetadataSSOT:
 
     def test_playlist_metadata(self):
         """[실측] 재생목록은 _type='playlist' + 탭 경로 없음 → playlist."""
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         assert detect_log_content_kind(
             "https://www.youtube.com/playlist?list=PLGPghxyurUFI", self.PLAYLIST_INFO
@@ -294,7 +294,7 @@ class TestYouTubeMetadataSSOT:
             /channel/UCRIg…   → 탭 경로가 아예 없어 playlist로 오판
         탭 경로를 전부 적어도 다음 탭에서 깨진다. 판별은 플래그 비교로 끝난다.
         """
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         # 탭 경로가 있는 형태
         assert detect_log_content_kind(
@@ -323,7 +323,7 @@ class TestYouTubeMetadataSSOT:
             /watch?v=VTeAYp_ZeZ8 → 실제 Shorts
         경로로 추정한 라벨은 틀린 정보를 지어내는 것이므로 삭제했다.
         """
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         # info가 전혀 없는 경우(분석 시작 로그) — 추정하지 않는다
         assert detect_log_content_kind(
@@ -361,7 +361,7 @@ class TestYouTubeMetadataSSOT:
         clip만 "API 호출 전이라 식별자가 없다"는 특수성이 있어 경로로
         판별한다. live는 live_status 플래그로 판정한다.
         """
-        from chzzktube.core.dl_platform import detect_log_content_kind
+        from chzzktube.core.content_type import detect_log_content_kind
 
         assert detect_log_content_kind(
             "https://chzzk.naver.com/clips/abc", None
@@ -459,7 +459,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_extractor_key_overrides_url(self):
         """[핵심] URL이 무엇이든 extractor_key가 진실이다."""
-        from chzzktube.core.dl_platform import _dl_platform
+        from chzzktube.core.site_detector import _dl_platform
 
         info = {"extractor_key": "Youtube"}
         for u in (
@@ -473,7 +473,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_chzzk_extractor_key(self):
         """[실측] 치지직은 [chzzk:live]/[chzzk:vod] extractor를 쓴다."""
-        from chzzktube.core.dl_platform import _dl_platform
+        from chzzktube.core.site_detector import _dl_platform
 
         for key in ("chzzk:live", "chzzk:vod", "ChzzkLive"):
             assert _dl_platform(
@@ -482,7 +482,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_no_info_falls_back_to_domain_table(self):
         """[폴백] info가 없으면(추출 전 로그) 도메인 테이블로 추정한다."""
-        from chzzktube.core.dl_platform import _dl_platform
+        from chzzktube.core.site_detector import _dl_platform
 
         assert _dl_platform("https://chzzk.naver.com/live/x", None) == "chzzk"
         assert _dl_platform("https://www.twitch.tv/videos/1", None) == "twitch"
@@ -492,7 +492,7 @@ class TestPlatformExtractorKeySSOT:
         """[BUG-20] ctx.current_item.metadata의 extractor_key를 쓴다."""
         from types import SimpleNamespace
 
-        from chzzktube.core.dl_platform import platform_of_ctx
+        from chzzktube.core.site_detector import platform_of_ctx
 
         ctx = SimpleNamespace(
             current_url="https://chzzk.naver.com/live/x",
@@ -507,7 +507,7 @@ class TestPlatformExtractorKeySSOT:
         """[폴백] current_item이 없으면(분류 전) URL로 판정한다."""
         from types import SimpleNamespace
 
-        from chzzktube.core.dl_platform import platform_of_ctx
+        from chzzktube.core.site_detector import platform_of_ctx
 
         ctx = SimpleNamespace(
             current_url="https://www.twitch.tv/videos/1", current_item=None
