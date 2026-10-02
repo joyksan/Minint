@@ -14,7 +14,7 @@ from io import BytesIO
 from unittest.mock import Mock
 
 import chzzktube
-from chzzktube.core.speed_window_util import SpeedWindow
+from chzzktube.core.speed_window import SpeedWindow
 from chzzktube.pipeline import live_recorder_handler as live_recorder
 from chzzktube.pipeline.dl_context import DownloadContext
 
