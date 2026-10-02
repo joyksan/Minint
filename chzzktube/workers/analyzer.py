@@ -1,4 +1,4 @@
-### analyze_worker.py - URL 분석 백그라운드 스레드
+### analyzer.py - URL 분석 백그라운드 스레드
 """yt-dlp URL 분석 전용 워커 (AnalyzeWorker).
 
 - 경량(매니페스트 미열거)/딥(매니페스트 열거) 분석 모드 지원.

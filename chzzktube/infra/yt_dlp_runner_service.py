@@ -241,7 +241,7 @@ def opts_to_args(opts: dict) -> list[str]:
 
     # [extract_flat 예외 처리] ydl_opts는 3값(불리언/"in_playlist"/문자열)이고
     # CLI는 2값(`--flat-playlist` 없음/있음)이다. "in_playlist"만 true로
-    # 보아서 플래그를 붙인다 — 실측 근거는 analyze_worker 주석 참조
+    # 보아서 플래그를 붙인다 — 실측 근거는 analyzer 주석 참조
     # (extract_flat=True 로는 watch&list URL이 강등된다).
     flat = opts.get("extract_flat")
     if flat:

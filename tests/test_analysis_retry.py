@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-import chzzktube.workers.analyze_worker as aw
+import chzzktube.workers.analyzer as aw
 from chzzktube.core import client_opts, raw_log_handler as raw_log
 
 

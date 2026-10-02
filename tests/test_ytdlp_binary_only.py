@@ -58,7 +58,7 @@ SRC = REPO / "chzzktube"
 # 실측하니 **7곳**이었다 (dialogs·downloader·target_downloader/__init__ 추가).
 # 목록은 반드시 뒤처진다 → 트리를 훑는다.
 EMBED_SITES = (
-    "chzzktube/workers/analyze_worker.py",
+    "chzzktube/workers/analyzer.py",
     "chzzktube/workers/downloader.py",
     "chzzktube/pipeline/target_downloader/youtube_vod.py",
     "chzzktube/pipeline/target_downloader/flatten.py",

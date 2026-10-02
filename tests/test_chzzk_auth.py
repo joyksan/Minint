@@ -45,7 +45,7 @@ def test_auth_check_passes_through_other_http_errors(monkeypatch):
 
 
 def test_analyze_worker_maps_auth_error_to_cookie_message(monkeypatch):
-    import chzzktube.workers.analyze_worker as aw
+    import chzzktube.workers.analyzer as aw
 
     def _raise_auth_error(url, cookies=None):
         raise ChzzkAuthError(401, "Unauthorized")

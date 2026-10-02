@@ -54,7 +54,7 @@ class TestNoManualClientChain:
 
     def test_no_retry_clients_constant(self):
         """AnalyzeWorker._RETRY_CLIENTS는 빈 목록 (순정 위임)."""
-        from chzzktube.workers.analyze_worker import AnalyzeWorker
+        from chzzktube.workers.analyzer import AnalyzeWorker
 
         assert AnalyzeWorker._RETRY_CLIENTS == []
 

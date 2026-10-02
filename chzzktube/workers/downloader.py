@@ -3,7 +3,7 @@
 
 - 대상 평탄화·개별 분기(_td), 진행 틱(_pe), 배치 마감(_fin)을 worker 인자
   방식으로 호출하는 껍데기 오케스트레이션.
-- [분리] YtLoggerBridge·AnalyzeWorker → analyze_worker.py / yt_logger_bridge.py.
+- [분리] YtLoggerBridge·AnalyzeWorker → analyzer.py / yt_logger_bridge.py.
   라우팅·종속 헬퍼는 각각의 전용 모듈에서만 import한다 (미사용 임포트 금지).
 """
 from PySide6.QtCore import QThread, Signal
@@ -20,7 +20,7 @@ from chzzktube.infra.yt_dlp_logger_bridge import YtLoggerBridge
 from chzzktube.pipeline.target_downloader._utils import _emit_error_log
 
 # [P3-15b] `plugin_dirs` 차단 코드 제거.
-# analyze_worker와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든
+# analyzer와 같은 사유였다 — venv의 구 getpot bgutil 플러그인이 모든
 # 추출에 자동 로딩되어 deno PO 생성을 돌렸다. 이제 실행은 **바이너리
 # subprocess**이고, 플러그인 로딩 경로는 exe 옆 `yt-dlp-plugins/`로
 # 한정된다(ADR-008). P3-15d에서 그 경로로 배선한다.

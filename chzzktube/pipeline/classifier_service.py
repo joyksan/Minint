@@ -215,7 +215,7 @@ class ItemClassifier:
             #   live/vod는 API가 이미 호출되어 식별자가 돌아온 상태다.
             #
             #   ※ analyze_chzzk_vod_api()가 /live/ 경로도 받는다는 점이
-            #     vod 판정을 URL로 못 하는 이유다. 워커(analyze_worker)가
+            #     vod 판정을 URL로 못 하는 이유다. 워커(analyzer)가
             #     이미 API 호출을 분기했고, 그 결과 플래그로 구별한다.
             #
             # [SSOT] 치지직 라이브는 yt-dlp가 "The channel is not current"

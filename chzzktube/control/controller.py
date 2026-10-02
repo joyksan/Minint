@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from PySide6.QtCore import QObject, Signal
 
 from chzzktube.core.dl_platform import _DOMAIN_EXTRACTORS
-from chzzktube.workers.analyze_worker import AnalyzeWorker
+from chzzktube.workers.analyzer import AnalyzeWorker
 from chzzktube.workers.downloader import DownloadWorker
 
 # ── [v3.8.0] URL Validation Gate — 순수 함수 (컨트롤러/뷰 공용) ──────────────
