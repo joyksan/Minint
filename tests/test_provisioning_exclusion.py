@@ -108,7 +108,7 @@ class TestEveryEntryPointIsLocked:
     def test_ensure_all_takes_the_lock(self):
         import inspect
 
-        from chzzktube.infra.provisioning.manager import ProvisioningManager
+        from chzzktube.infra.provisioning.installer import ProvisioningManager
 
         src = inspect.getsource(ProvisioningManager.ensure_all)
         assert "provisioning_lock" in src, (
@@ -181,7 +181,7 @@ class TestEveryEntryPointIsLocked:
         """
         import asyncio
 
-        from chzzktube.infra.provisioning.manager import ProvisioningManager
+        from chzzktube.infra.provisioning.installer import ProvisioningManager
 
         inside = []
         real_resolve = ProvisioningManager.resolve

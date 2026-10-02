@@ -150,7 +150,7 @@ _test_node_archive = "tar.gz" if "darwin" in _test_node_url else "zip"
 class TestProvisioningManagerStdlib:
     def test_manager_imports_without_httpx(self):
         manager_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.manager"
+            "chzzktube.infra.provisioning.installer"
         )
         assert hasattr(manager_module, "ProvisioningManager")
 

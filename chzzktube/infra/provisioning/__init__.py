@@ -18,7 +18,7 @@ from chzzktube.infra.provisioning.downloader import (
     DownloadTask,
     ParallelDownloader,
 )
-from chzzktube.infra.provisioning.manager import (
+from chzzktube.infra.provisioning.installer import (
     ProvisioningManager,
     ProvisionPlan,
     ProvisionResult,

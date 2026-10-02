@@ -150,7 +150,7 @@ def test_verbose_log_window_set_content_resets_component_blocks():
 def test_provisioning_manager_emits_component_id_on_progress():
     import asyncio
 
-    from chzzktube.infra.provisioning.manager import ProvisioningManager
+    from chzzktube.infra.provisioning.installer import ProvisioningManager
 
     captured = {}
 

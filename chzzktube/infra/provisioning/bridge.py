@@ -10,7 +10,7 @@ ProvisioningManager(async)를 직접 호출할 수 있게 하는 어댑터.
 """
 import asyncio
 
-from chzzktube.infra.provisioning.manager import ProvisioningManager, ProvisionResult
+from chzzktube.infra.provisioning.installer import ProvisioningManager, ProvisionResult
 
 _created_loops: set[int] = set()
 
