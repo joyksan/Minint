@@ -24,8 +24,8 @@ v3.13.0이 `core/log_error.py`(`ErrorCode` taxonomy · `classify()` ·
 """
 import pytest
 
-from chzzktube.core import log_handler as log_error
-from chzzktube.core.log_handler import ErrorCode
+from chzzktube.core.diagnostics import error_log_handler as log_error
+from chzzktube.core.diagnostics.error_log_handler import ErrorCode
 from chzzktube.core.log_emitter_service import emit_error_standard
 from chzzktube.core.diagnostics.log_event import LogEvent
 

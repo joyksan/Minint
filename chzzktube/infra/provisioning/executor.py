@@ -508,7 +508,7 @@ class Executor:
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
         # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
-        from chzzktube.core import log_handler as log_error
+        from chzzktube.core.diagnostics import error_log_handler as log_error
 
         if not plans:
             return []
@@ -598,7 +598,7 @@ class Executor:
                 # missing ([Errno 2] No such file or directory: '…')"가
                 # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
                 # 판정만 helper에 맡기고 detail은 F12에 남긴다.
-                from chzzktube.core import log_handler as log_error
+                from chzzktube.core.diagnostics import error_log_handler as log_error
 
                 self._emit(
                     "DEPS", "FAIL", scope,
