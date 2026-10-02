@@ -1,13 +1,15 @@
 {
   "mcpServers": {
     "qt-pilot": {
-      "command": "C:/dev/ChzzkTube/.venv/Scripts/python.exe",
+      "command": "uv",
       "args": [
-        "C:/dev/ChzzkTube/qt_pilot_server.py"
-      ],
-      "env": {
-        "PYTHONPATH": "C:/dev/ChzzkTube"
-      }
+        "--directory",
+        "C:/dev/ChzzkTube",
+        "run",
+        "fastmcp",
+        "run",
+        "scripts/qt_pilot_server.py"
+      ]
     }
   }
 }

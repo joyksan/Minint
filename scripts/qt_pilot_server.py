@@ -1,9 +1,8 @@
 import json
 import socket
 import time
-from typing import List
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 mcp = FastMCP("qt-pilot")
 
@@ -96,7 +95,7 @@ def hover_widget(target_object_name: str) -> str:
 
 
 @mcp.tool()
-def press_key(key: str, modifiers: List[str] | None = None) -> str:
+def press_key(key: str, modifiers: list[str] | None = None) -> str:
     """엔터('Enter'), 탭('Tab') 및 단축키(modifiers 포함) 등의 키보드 입력을 시뮬레이션합니다.
     
     Args:
