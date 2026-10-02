@@ -68,10 +68,46 @@ jobs:
 
       - run: uv sync --group dev
 
+      - name: 파일명 컨벤션 검사 (Architecture Rules)
+        run: |
+          echo "=== 1. 금지 접미사 검사 (*_model.py, *_util.py) ==="
+          bad_suffixes=$(find chzzktube -type f \( -name "*_model.py" -o -name "*_util.py" \))
+          if [ -n "$bad_suffixes" ]; then
+            echo "::error::금지된 접미사 발견 (*_model, *_util):"
+            echo "$bad_suffixes"
+            exit 1
+          fi
+
+          echo "=== 2. 쓰레기통 명칭 검사 (utils.py, manager.py, common.py) ==="
+          bad_names=$(find chzzktube -type f \( -name "utils.py" -o -name "manager.py" -o -name "common.py" \))
+          if [ -n "$bad_names" ]; then
+            echo "::error::금지된 쓰레기통 파일명 발견 (utils.py, manager.py, common.py):"
+            echo "$bad_names"
+            exit 1
+          fi
+
+          echo "=== 3. workers 패키지 stuttering 검사 (*_worker.py) ==="
+          bad_workers=$(find chzzktube/workers -type f -name "*_worker.py")
+          if [ -n "$bad_workers" ]; then
+            echo "::error::workers 폴더 내 중복 접미사 발견 (*_worker.py):"
+            echo "$bad_workers"
+            exit 1
+          fi
+
+          echo "=== 4. stdlib 섀도잉 검사 (platform.py, logging.py) ==="
+          bad_shadowing=$(find chzzktube -type f \( -name "platform.py" -o -name "logging.py" \))
+          if [ -n "$bad_shadowing" ]; then
+            echo "::error::stdlib 섀도잉 파일명 발견:"
+            echo "$bad_shadowing"
+            exit 1
+          fi
+
+          echo "모든 파일명 컨벤션 검사 통과"
+
       - name: py_compile 전체 소스
         run: >
           uv run python -m compileall -q
-          chzzktube main.py sync_mirrors.py smoke_test.py bump_version.py
+          chzzktube main.py scripts/
 
   # ── 2. 회귀 게이트 (본체) ─────────────────────────────────────
   pytest:
@@ -133,7 +169,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.2.0
       - run: uv sync --group dev
 
-      # --check는 불일치가 있으면 exit 1로 끝난다(sync_mirrors.py).
-      # 로컬 수리: uv run python sync_mirrors.py
+      # --check는 불일치가 있으면 exit 1로 끝난다(scripts/sync_mirrors.py).
+      # 로컬 수리: uv run python scripts/sync_mirrors.py
       - name: 미러 정합성 검사
-        run: uv run python sync_mirrors.py --check
+        run: uv run python scripts/sync_mirrors.py --check
