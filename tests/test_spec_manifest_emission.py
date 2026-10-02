@@ -85,7 +85,7 @@ class TestSpecEmitsManifest:
         """발행 직후 검증은 깨끗해야 한다 — 아니면 매니페스트가 무의미."""
         app_dir = _exec_spec_like_real_build(tmp_path)
 
-        from chzzktube.infra import payload_manifest_model as pm
+        from chzzktube.infra import payload_manifest as pm
 
         report = pm.verify_manifest(
             pm.load_manifest(pm.manifest_path(app_dir)), app_dir

@@ -98,7 +98,7 @@ MIRROR_MODULES = [
     # 여기에 남겨두면 sync가 "missing"을 영구 보고하고 `--check`가
     # 통과를 거부한다(테스트가 삭제 사실을 검증:
     # `tests/test_ytdlp_provisioning.py::…pylib_bootstrap…`).
-    "chzzktube.infra.payload_manifest_model",
+    "chzzktube.infra.payload_manifest",
     "chzzktube.infra.safe_archive",
     "chzzktube.infra.updater",
     "chzzktube.infra.yt_dlp_binary",
