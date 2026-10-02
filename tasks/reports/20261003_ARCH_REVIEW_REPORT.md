@@ -1,7 +1,7 @@
 # v4.0.0 아키텍처 개편 — 5축 실측 검증 리포트
 
 > 검토일: 2026-10-03  
-> 검토 기준: `[v4.0.0]architecture_module_layout_plan.md` · `[v4.0.0]rename_plan.md`  
+> 검토 기준: [`[v4.0.0]architecture_module_layout_plan.md`](../active/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../active/[v4.0.0]rename_plan.md)  
 > 실측 대상: `chzzktube/` 전체 (90 모듈)  
 > 테스트 기준선: 플랜 완수 선언 기준 `969 passed, 2 skipped` (전체) / Windows `937 passed, 8 skipped, 19 failed`
 
