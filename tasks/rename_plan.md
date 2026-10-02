@@ -401,12 +401,12 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 2-3: Stage C Stuttering 교정 (3건)
 
-- [ ] Task 2-14: `workers/downloader_worker.py` → `workers/downloader.py`
+- [x] Task 2-14: `workers/downloader_worker.py` → `workers/downloader.py`
   - **Files**: downloader.py · 클래스 `DownloadWorker` 유지
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `downloader_worker` 0건 · 클래스명 유지 확인
+    - [x] 잔여 grep `downloader_worker` 0건 · 클래스명 유지 확인
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 - [ ] Task 2-15: `workers/analyze_worker.py` → `workers/analyzer.py`
   - **Files**: analyzer.py · 클래스 `AnalyzeWorker` 유지
@@ -939,6 +939,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage A #11** `cookies_util` → `cookies` 참조 3곳 전파, Stage A 11건 전건 완료(신규 실패 0건) | Cline |
 | 2026-10-02 | **Stage B #1** `cleanup_util` → `cleaner` 참조 6곳 전파(main.py 포함), infra/__init__ 갱신, 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage B #2** `safe_archive_util` → `archiver` (`a0bbc79`) 참조 7곳 전파, test_safe_archive 계약 갱신, Stage B 완료 | Antigravity |
+| 2026-10-02 | **Stage C #1** `downloader_worker` → `downloader` (`e380696`) 참조 6곳 전파, test_ytdlp_binary_only 계약 갱신, 신규 실패 0건 | Antigravity |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
