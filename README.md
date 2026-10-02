@@ -14,7 +14,7 @@
 [![yt-dlp](https://img.shields.io/badge/Engine-yt--dlp-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
 [![uv](https://img.shields.io/badge/Packaging-uv-DE5FE9?logo=astral&logoColor=white)](https://github.com/astral-sh/uv)
 [![CI Gate](https://img.shields.io/badge/CI-Passing-brightgreen.svg)](https://github.com/)
-[![License: LGPL v3](https://img.shields.io/badge/License-LGPL_v3-blue.svg)](https://www.gnu.org/licenses/lgpl-3.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **YouTube와 치지직(Chzzk) 미디어를 가장 빠르고 안정적으로 추출하는 Hyper-Minimalist Modern Flat TUI 다운로더**  
 OS 순정 GUI의 번잡함을 배제하고, `fzf`·`lazygit` 감성의 모노스페이스 콘솔 위에서 3계층 우회 파이프라인으로 고화질 VOD와 실시간 라이브를 완벽하게 수급합니다.
