@@ -330,12 +330,12 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
   - **Verification:**
     - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
-- [ ] Task 2-6: `control/gate_state_model.py` → `control/gate_state.py`
+- [x] Task 2-6: `control/gate_state_model.py` → `control/gate_state.py`
   - **Files**: gate_state.py + 참조 3곳 (action_bar · main_window · test_gate_state)
   - **Acceptance criteria:**
-    - [ ] 잔여 grep 0건
+    - [x] 잔여 grep 0건
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 - [ ] Task 2-7: `infra/payload_manifest_model.py` → `infra/payload_manifest.py`
   - **Files**: payload_manifest.py + 참조 6곳 (**ChzzkTube.spec 포함** · main_window · sync_mirrors · test 3종)
@@ -931,6 +931,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage A #3** `client_opts_model` → `client_opts` (`3d8719e`) 참조 12곳, 자기 별칭 제거 | Cline |
 | 2026-10-02 | **Stage A #4** `log_history_model` → `log_history` (`5d9e66d`) 자기 별칭 11곳 제거 | Cline |
 | 2026-10-02 | **Stage A #5** `dl_context_model` → `dl_context` 참조 8곳 전파, 신규 실패 0건 | Cline |
+| 2026-10-02 | **Stage A #6** `gate_state_model` → `gate_state` 참조 3곳, 자기 별칭 제거, 신규 실패 0건 | Cline |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
