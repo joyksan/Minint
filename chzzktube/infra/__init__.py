@@ -1,6 +1,6 @@
 """infra 패키지 — 공통 인프라 모듈 (re-export)."""
 from chzzktube.infra import (
-    cleanup_util as cleanup,
+    cleaner,
     components_registry as components,
     node_provider_service as node_provider,
     paths,
@@ -12,7 +12,7 @@ from chzzktube.infra import (
 )
 
 __all__ = [
-    "cleanup",
+    "cleaner",
     "components",
     "node_provider",
     "paths",
