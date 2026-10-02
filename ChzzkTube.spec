@@ -59,8 +59,9 @@ def _plugin_dir():
 # 계약 테스트: tests/test_build_spec_contract.py — 되살리면 즉시 걸린다.
 _datas = [
     ("assets/icons/win/icon.ico", "assets/icons/win"),
+    ("assets/icons/win/icon.png", "assets/icons/win"),
     ("assets/icons/mac/icon.icns", "assets/icons/mac"),
-    ("assets/icons/icon.png", "assets/icons"),
+    ("assets/icons/mac/icon.png", "assets/icons/mac"),
 ]
 
 _plugin_src = _plugin_dir()
