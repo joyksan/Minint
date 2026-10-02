@@ -391,13 +391,13 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
   - **Verification:**
     - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
-- [ ] Task 2-13: `infra/safe_archive_util.py` → `infra/archiver.py`
+- [x] Task 2-13: `infra/safe_archive_util.py` → `infra/archiver.py`
   - **Files**: archiver.py + 참조 6곳
   - **Description**: 아카이빙 행위 주체(archiver)로 단순화.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `safe_archive_util` 0건
+    - [x] 잔여 grep `safe_archive_util` 0건
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 #### Slice 2-3: Stage C Stuttering 교정 (3건)
 
@@ -938,6 +938,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage A #10** `paths_util` → `paths` 참조 15곳 전파, infra/__init__ alias 갱신, 신규 실패 0건 | Cline |
 | 2026-10-02 | **Stage A #11** `cookies_util` → `cookies` 참조 3곳 전파, Stage A 11건 전건 완료(신규 실패 0건) | Cline |
 | 2026-10-02 | **Stage B #1** `cleanup_util` → `cleaner` 참조 6곳 전파(main.py 포함), infra/__init__ 갱신, 신규 실패 0건 | Cline |
+| 2026-10-02 | **Stage B #2** `safe_archive_util` → `archiver` (`a0bbc79`) 참조 7곳 전파, test_safe_archive 계약 갱신, Stage B 완료 | Antigravity |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
