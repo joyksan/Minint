@@ -507,16 +507,16 @@ missing 사유는 사용자 대면에 그대로 나가므로 `traceback`이나
 시나리오를 만들다 두 가지 구조를 발견했다. 둘 다 **테스트를 어렵게 만드는
 결함**이며, 모듈 경계에 대한 계약으로 문서화한다.
 
-**(a) `pot_provider`는 값 복사 파사드다**
+**(a) `pot_provider_service`는 값 복사 파사드다**
 
 ```python
-# chzzktube/infra/pot_provider.py
-from chzzktube.infra.node_provider import node_exe   # 심볼을 복사
+# chzzktube/infra/pot_provider_service.py
+from chzzktube.infra.node_provider_service import node_exe   # 심볼을 복사
 ```
 
-`updater.py`가 `pot_provider.node_exe(...)`로 호출하므로
-`node_provider`를 monkeypatch해도 파사드에 반영되지 않는다.
-**실제 호출 지점(pot_provider)을 패치해야 한다.**
+`updater.py`가 `pot_provider_service.node_exe(...)`로 호출하므로
+`node_provider_service`를 monkeypatch해도 파사드에 반영되지 않는다.
+**실제 호출 지점(pot_provider_service)을 패치해야 한다.**
 
 **(b) ytdlp는 L0 우선이라 resolver 부재가 드러나지 않는다**
 

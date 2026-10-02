@@ -218,9 +218,9 @@
 - [v4.0.0] **probe는 판단하지 않는다 — 신호만 올리고 오케스트레이터가 판단한다 (ADR-020).** 의존성 결함 신호는 `OSError(ENOEXEC/ENOENT/ENOTDIR/ELOOP)`가 유일한 1순위다(실측 9건: node·ffmpeg·npm·bgutil의 0바이트·잘림·부재). 게이트(L0)의 `exists()`/`is_file()`는 **0바이트를 통과**시킨다(`detect_exe_version('')`의 `unrecognized='present'`) — 손상은 실제 실행에서만 드러난다. 트리거 probe(`pot_server._spawn_node_server`·`_run_and_stream_log`)는 `_EXEC_BROKEN`만 `raise`하고, 그 외는 기존 `None`/`-1` 계약을 유지한다. **판정 probe(`node_major_version`)는 raise 하지 않는다** — 게이트 L0 계약(subprocess 0회·예외 없음)을 깨뜨리기만 한다(실증: 1바이트 픽스처에서 `TestPreP316Migration`이 `ENOEXEC`로 죽었다). 캐시 오염만 막는다(`_node_ver_cache`에 `None`을 남기지 않는다).
 - [v4.0.0] **heal 대상 컴포넌트는 `OSError.filename`(표준 속성)으로 판별한다 (ADR-020).** `errno`만으로는 불가능하다 — node와 ffmpeg이 **둘 다 `ENOEXEC`**을 낸다(실측). `resolver.component_for_exec_path()`가 `MIRROR_REGISTRY`를 역조회한다(SSOT 재사용, 매칭 규칙 중복 금지). 실측 8/8 — Cellar·Windows `.exe`·ffprobe·npm-cli.js 포함. 미판별 시 빈 문자열을 돌려 호출부가 `heal_all()`로 넓히고 F12에 경로를 남긴다(오탐보다 안전).
 - [v4.0.0] **문자열 판정 금지에 표준 속성 예외가 있다 (ADR-020).** `OSError.filename`은 앱이 만든 문자열이 아니라 **OS가 채워넣은 Python 표준 속성**이라 ADR-013/018/019의 "사람이 쓴 메시지" 금지와 근본이 다르다. 반면 `Result.error`(`"tsc failed (exit code N)"`)는 **문자열이므로 heal 근거가 아니다** — tsc 실패는 의존성 결함이 아니라 소스 결함이라 heal이 고칠 수 없다.
-- [v4.0.0] **heal 경로는 `bridge`에 위임한다 (SRP).** `youtube_vod._heal_dependency`는 **판정과 위임만** 한다. 직접 `ProvisioningManager`를 부르면 heal 경로가 두 벌이 되고 한쪽만 고쳐지는 사고가 난다 — 잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로 덮어쓴 기록이 `manager.ensure_all` 주석에 있다. 재시도는 **1회뿐** — heal 실패 후 재시도는 같은 실패를 반복할 뿐이다.
+- [v4.0.0] **heal 경로는 `bridge`에 위임한다 (SRP).** `youtube_vod._heal_dependency`는 **판정과 위임만** 한다. 직접 `Installer`를 부르면 heal 경로가 두 벌이 되고 한쪽만 고쳐지는 사고가 난다 — 잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로 덮어쓴 기록이 `installer.ensure_all` 주석에 있다. 재시도는 **1회뿐** — heal 실패 후 재시도는 같은 실패를 반복할 뿐이다.
 - [v3.13.0] **node·bgutil 교체는 원자적이다** — `executor._promote_extracted_binaries`가 복사 → rename → rename 순으로 처리하고 실패 시 백업에서 되돌린다. 종전 `rmtree` + `move`는 중간에 죽으면 이전 버전과 신규가 **둘 다 없는** 상태를 만들었다. 아카이브 루트는 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 식별하며, 최상위 폴더가 하나라는 형식 조건에 의존하지 않는다. 계약 테스트: `tests/test_atomic_promote.py`.
-- [v3.13.0] **아카이브 해제는 `infra/safe_archive.py` 단일 출처다** — zip은 멤버 단위로 풀어 루트 이탈(`../`·절대경로·Windows 드라이브 문자)을 검사하고, tar는 `filter="data"`를 쓴다. `zipfile`에 `filter` 파라미터가 없어 zip만 직접 검사한다. 예외 `UnsafeArchiveError`는 OSError 하위다. 계약 테스트: `tests/test_safe_archive_single_source.py`.
+- [v3.13.0] **아카이브 해제는 `infra/archiver.py` 단일 출처다** — zip은 멤버 단위로 풀어 루트 이탈(`../`·절대경로·Windows 드라이브 문자)을 검사하고, tar는 `filter="data"`를 쓴다. `zipfile`에 `filter` 파라미터가 없어 zip만 직접 검사한다. 예외 `UnsafeArchiveError`는 OSError 하위다. 계약 테스트: `tests/test_safe_archive_single_source.py`.
 - [v3.13.0] **의존성 4종(ytdlp·ffmpeg·node·bgutil)은 배포판에 동봉하지 않는다.** 첫 실행 시 `writable_base()`로 네트워크 수급한다. 이전에 spec이 node.exe·bgutil 서버를 동봉했으나 읽는 코드가 없어 제거했다 — `server_home()`·`node_exe()`는 bundle_root를 탐색하지 않는다. 계약 테스트: `tests/test_build_spec_contract.py`.
 - [v3.13.0] **배포판 자가 증명** — 빌드가 끝나면 `payload.manifest.json`(경로·크기·SHA-256)을 `dist/ChzzkTube/`에 발행하고, 앱은 기동 700ms 뒤 검증한다(1단계 크기 0.03ms, 2단계 네이티브 해시 ~19ms, 실측 end-to-end 22.99ms). **복구는 하지 않는다** — 매니페스트는 진단 + 안전장치이며, 앱 본체를 스스로 되살리는 것은 순환이다. 손상이면 배포판을 다시 받아야 한다. `verify_deployment`는 dev에서 자동으로 `unverified`(조용히 통과) — 개발 중 매 기동 경고를 만들지 않는다. 안내 문구는 영문(`payload corrupt → reinstall (F12)`, §6.2-3 55자 예산)이고 `control/integrity_notice.py`가 단일 출처다. 구현 `infra/payload_manifest.py`·`control/integrity_notice.py`, 계약 테스트 `tests/test_payload_manifest.py`·`tests/test_spec_manifest_emission.py`·`tests/test_integrity_notice.py`.
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
@@ -256,17 +256,17 @@ LAYER 3: View (Qt Widgets) — chzzktube/ui/
 LAYER 2: Orchestrators — chzzktube/control/
   startup_coordinator.py · controller.py · startup_state.py · pot_manager.py · gate_state.py
 LAYER 1: Worker Threads (QThread) — chzzktube/workers/
-  downloader.py · analyze_worker.py · update_worker.py
+  downloader.py · analyzer.py · updater.py
 LAYER 0.5: Pipeline Functions (ctx 기반, 비스레드) — chzzktube/pipeline/
-  target_downloader/ · progress_emitter.py · live_recorder.py · finalizer.py · dl_context.py
+  target_downloader/ · progress_emitter_service.py · live_recorder_handler.py · finalizer_handler.py · dl_context.py
 LAYER 0: Domain / Helpers / Infra (Leaf)
-  chzzktube/core/: media.py · chzzk_api.py · cookies.py · config.py · utils.py
-    yt_logger_bridge.py · dl_platform.py · speed_window.py · playlist.py
-    log_event.py · log_history.py · raw_log.py · tool_log.py · log_emitter.py(Qt-free 순수 조판)
-  chzzktube/infra/: po_client.py(stdlib only) · node_provider.py · pot_server.py
-    pot_provider.py(순수 재수출 facade) · components.py · updater.py
-    provisioning/: planner.py · executor.py · committer.py · bridge.py · manager.py · manifest.py · resolver.py · verifier.py · downloader.py
-  루트: main.py(씬 런처) · smoke_test.py · sync_mirrors.py · bump_version.py
+  chzzktube/core/: media.py · chzzk_client.py · cookies.py · config.py · text_parser.py · time_helper.py
+    site_detector.py · content_type.py · speed_window.py · playlist.py
+    log_event.py · log_history.py · raw_log_handler.py · tool_log.py · log_emitter_service.py(Qt-free 순수 조판)
+  chzzktube/infra/: po_client.py(stdlib only) · node_provider_service.py · pot_server_service.py
+    pot_provider_service.py(순수 재수출 facade) · components_registry.py · updater.py · archiver.py · os_platform.py
+    provisioning/: planner.py · executor.py · committer.py · bridge.py · installer.py · manifest.py · resolver.py · verifier.py · downloader.py · verdict.py
+  루트: main.py(씬 런처) / scripts: smoke_test.py · sync_mirrors.py · bump_version.py
 ```
 
 ### 5.2 모듈 목록 (95개 루트 .py — 2026-09-25 `find *.py` 실측. `tool_log.py` 포함. [상세 트리](‍#2026-09-12--로그-버스-단일화-v330-raw_log-단일-경로플래그-라우팅레거시-제거) 참조)
@@ -282,29 +282,30 @@ LAYER 0: Domain / Helpers / Infra (Leaf)
 | Control | startup_state | READY 단일 진실 (69) — `can_emit_ready()` 멱등 가드 + pot_ready |
 | Control | pot_manager | POT 수명주기 (247) — `ensure_ready(prewarm/gate)` + `use_existing` + Signal 2종 |
 | Worker | downloader | DownloadWorker — `finished_all`만 잔존, 로그 시그널 0 (164) |
-| Worker | analyze_worker | AnalyzeWorker (354) — result_ready/error_occurred + pot-gate 판정, **순정 단일 호출** |
-| Worker | update_worker | UpdateWorker (201) — check_done/upgrade_done + deps raw 발행 |
-| Infra | pot_provider | PO Token 3개 모듈 재수출 facade (75) — 워커 없음(스폰은 POTManager 단독), POTProviderWorker는 v3.3.1 제거 |
-| Pipeline | progress_emitter | LogEvent 빌더 단일 출처 (182) — emit_event/emit_dl/emit_err/… |
+| Worker | analyzer | AnalyzeWorker (354) — result_ready/error_occurred + pot-gate 판정, **순정 단일 호출** |
+| Worker | updater | UpdateWorker (201) — check_done/upgrade_done + deps raw 발행 |
+| Infra | pot_provider_service | PO Token 3개 모듈 재수출 facade (75) — 워커 없음(스폰은 POTManager 단독), POTProviderWorker는 v3.3.1 제거 |
+| Pipeline | progress_emitter_service | LogEvent 빌더 단일 출처 (182) — emit_event/emit_dl/emit_err/… |
 | Pipeline | target_downloader | 다운로드 실행부 (318) — `raw("dl"/"ytdlp"/"live")`, **순정 단일 호출 + POT 1회 재시도** |
-| Pipeline | live_recorder | ffmpeg 라이브 녹화 (229) — `prepare_live_paths`/`handle_stream_finish` 모듈 함수 계약, **순정 위임** |
-| Pipeline | finalizer | `_finalize` 분할 — TUI 컬럼 마무리 |
+| Pipeline | live_recorder_handler | ffmpeg 라이브 녹화 (229) — `prepare_live_paths`/`handle_stream_finish` 모듈 함수 계약, **순정 위임** |
+| Pipeline | finalizer_handler | `_finalize` 분할 — TUI 컬럼 마무리 |
 | Pipeline | dl_context | DownloadContext dataclass (86) — 파이프라인 명시적 계약 |
 | Pipeline | speed_window | 속도 측정 슬라이딩 윈도우 |
-| Shared | yt_logger_bridge | yt-dlp logger → `raw("ytdlp")` 어댑터 (150) — `\r` 캐리지 조립 + 2Hz 스로틀 |
+| Shared | yt_dlp_logger_bridge | yt-dlp logger → `raw("ytdlp")` 어댑터 (150) — `\r` 캐리지 조립 + 2Hz 스로틀 |
 | Infra | tool_log | subprocess STDOUT/STDERR 비블로킹 펌프 + 종료·타임아웃·잔여 출력 정리 |
 | Shared | updater | PyPI 조회+pip 업그레이드 (423, 최상단 stdlib only — node/npm·ffmpeg CLI 원문 캡처용 경로는 pot_provider·components lazy import) |
 | Infra | po_client | bgutil HTTP 순수 계층 (91) — 순수 HTTP 핑만, 상위 역참조 0 |
-| Infra | node_provider | Node.js 런타임 수급 (314) |
-| Infra | pot_server | bgutil 서버 수명주기 (760) — 수급/빌드/기동/락/kill |
+| Infra | node_provider_service | Node.js 런타임 수급 (314) |
+| Infra | pot_server_service | bgutil 서버 수명주기 (760) — 수급/빌드/기동/락/kill |
 | Domain | media | 코덱랭크/포맷설명/remux/cleanup (348) |
-| Domain | chzzk_api | 치지직 clip/vod/live 분석 (363) |
+| Domain | chzzk_client | 치지직 clip/vod/live 분석 (363) |
 | Domain | cookies | 브라우저 쿠키 추출 (85) |
 | Domain | config | `default_config()` 23키 + `_APP_VERSION` + 병합 |
 | Domain | playlist | YT 채널 URL 정규화 |
 | Domain | client_opts | player_client/쿠키/PO Token 옵션 주입 (125) — **`auto` 시 강제 지정 없이 순정 위임** |
-| Domain | dl_platform | URL 판정 + `_short_platform`/`_dl_platform` (111) |
-| Infra | components | ffmpeg 자동 수급/관리 (522) |
+| Domain | site_detector | URL 도메인 판정 + `_short_platform`/`_dl_platform` |
+| Domain | content_type | 콘텐츠 타입 판정 (`detect_content_type`) |
+| Infra | components_registry | ffmpeg 자동 수급/관리 (522) |
 | Infra | log_history | 파일 로그 단일 소유자 (95) — 직접 호출 금지, raw 경유만 |
 | Infra | smoke_test | offscreen 기동 검증 하네스 · tests/*.py 12종 · logs/ 일자 산출물 |
 
