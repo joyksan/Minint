@@ -21,8 +21,9 @@ def _apply_ffmpeg_opts(opts):
     if "ffmpeg_location" in opts:
         return opts
     try:
-        from chzzktube.infra.components_registry import ffmpeg_exe
-        ffmpeg_path = ffmpeg_exe()
+        import importlib
+        components_registry = importlib.import_module("chzzktube.infra.components_registry")
+        ffmpeg_path = components_registry.ffmpeg_exe()
     except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
         from chzzktube.core.diagnostics import raw_log_handler as raw_log
         raw_log.raw("opts", f"ffmpeg resolver failed: {type(e).__name__}", is_error=True, to_tui=False)
@@ -120,8 +121,9 @@ def _apply_ejs_opts(opts):
        자동 수급(yt-dlp-ejs PyPI 패키지 미설치 환경에서 필수).
     """
     try:
-        from chzzktube.infra.node_provider_service import node_exe
-        node = node_exe()
+        import importlib
+        node_provider_service = importlib.import_module("chzzktube.infra.node_provider_service")
+        node = node_provider_service.node_exe()
         if node:
             opts.setdefault("js_runtimes", {})
             if "node" not in opts["js_runtimes"]:
@@ -174,18 +176,19 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
     """
     if not video_id:
         return opts
-    from chzzktube.infra.po_client import fetch_po_token, probe_server
+    import importlib
+    po_client = importlib.import_module("chzzktube.infra.po_client")
     # 서버 미기동 시 빌드 산출물이 있으면 온디맨드 스폰
-    state, _ = probe_server()
+    state, _ = po_client.probe_server()
     if state != "ok":
         try:
-            from chzzktube.infra.pot_server_service import built_server_js, _spawn_existing
-            if built_server_js():
-                _spawn_existing()
+            pot_server_service = importlib.import_module("chzzktube.infra.pot_server_service")
+            if pot_server_service.built_server_js():
+                pot_server_service._spawn_existing()
         except Exception:
             pass
 
-    token, visitor_data = fetch_po_token(video_id)
+    token, visitor_data = po_client.fetch_po_token(video_id)
     if not token:
         return opts
     ea = opts.setdefault("extractor_args", {}).setdefault("youtube", {})
