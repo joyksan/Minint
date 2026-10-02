@@ -279,12 +279,124 @@ Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
 
 ---
 
-## 7. 궁극적 개발 방향성
+## 7. 스레딩 및 비동기 동시성 모델 (Threading & Concurrency Isolation)
 
-### 7.1 현재 확인된 미해소 부채 (Phase 5 이후)
+### 7.1 UI 메인 스레드 렌더링 블로킹 0건 원칙
+
+데스크톱 애플리케이션(PySide6)의 GUI 이벤트 루프는 오직 **사용자 입력 응답과 화면 렌더링**에만 전념해야 한다.  
+네트워크 통신, 서브프로세스 호출, 파일 I/O 등 시간이 소요되는 작업은 **단 1라인도 메인 스레드에서 직접 실행하지 않는다.**
+
+- 모든 미디어 분석, 다운로드, 의존성 프로비저닝은 `workers/` 계층의 `QThread` 상에서 비동기 격리 실행된다.
+- 메인 스레드가 차단(ANR / UI 프리징)되는 순간, 타임스탬프와 하트비트 감시가 중단되어 워치독 오작동 및 사용자 경험 붕괴로 직결된다.
+
+### 7.2 단방향 시그널/슬롯 계약 (Direct Reference 금지)
+
+`workers/` 계층은 `ui/` 계층의 위젯 인스턴스를 직접 참조하거나 메서드를 호출하지 않는다.  
+계층 규칙(`workers/` ➔ ❌ `ui/`)에 따라 통신은 **오직 Qt Signal/Slot 메커니즘을 통한 이벤트 방출**로만 이루어진다.
+
+```
+Worker Thread (백그라운드)
+  └─ Signal 방출 (progress_updated, log_emitted, finished)
+        │ (Qt Thread-safe Queued Connection)
+        ▼
+MainWindow / UI Component (메인 스레드 Slot 수신 및 UI 갱신)
+```
+
+이 규칙은 멀티스레드 환경의 메모리 경합과 비정상 세그멘테이션 오류(Crash)를 원천 차단한다.
+
+### 7.3 계단식 프로세스 종료 (Cascading Termination & Anti-Zombie)
+
+앱 종료 시점이나 사용자 취소(`ESC`/`Abort`) 요청 시, 백그라운드에서 구동 중인 외부 서브프로세스(yt-dlp, FFmpeg, Node.js)가 고아(Zombie) 프로세스로 남지 않도록 엄격한 계단식 종료 절차를 준수한다.
+
+1. **1단계 (Graceful)**: 대상 프로세스에 `SIGINT`(또는 Windows `CTRL_C_EVENT`)를 전송하여 정상 마무리 유도.
+2. **2단계 (타임아웃 감시)**: 워치독 타임아웃(기본 3~5초) 동안 생존 여부를 모니터링.
+3. **3단계 (Forced Kill)**: 미종료 시 `SIGTERM` / `taskkill /F /T`를 통해 자식 트리 전체를 원자적으로 강제 수거.
+
+---
+
+## 8. 런타임 불변성 및 자가 치유(Self-Healing) 인프라 철학
+
+### 8.1 단일 상태 루트(`writable_base()`)의 절대성
+
+ChzzkTube는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임**을 지향한다.
+
+- 모든 설정 파일(`dl_config.json`), 실행 로그(`logs/`), 프로비저닝된 바이너리(`ffmpeg/`, `node/`, `yt-dlp/`)는 `writable_base()` 단일 디렉터리 하위로 수렴한다.
+  - Windows: `%LOCALAPPDATA%/ChzzkTube`
+  - POSIX/macOS: `$HOME/.chzzktube`
+- 시스템 글로벌 PATH나 운영체제 레지스트리를 변조하지 않으며, 이 디렉터리 외부로의 쓰기 동작은 엄격히 금지된다.
+
+### 8.2 멱등성(Idempotency)과 무결성 자가 치유
+
+외부 의존성 저장소는 사용자의 임의 조작이나 네트워크 오류로 언제든 손상될 수 있다.  
+시스템은 다음 멱등성 불변식을 유지한다:
+
+> **"언제든 `writable_base()` 내부의 특정 바이너리 폴더를 통째로 삭제하더라도, 다음 앱 기동 시 원상 복구되어 정상 동작해야 한다."**
+
+- `infra/provisioning/` 파이프라인은 기동 시 바이너리 해시와 실행 가능성(`verifier.py`)을 검증한다.
+- 불일치나 손상이 감지되면 조용히 패닉을 일으키지 않고, 해당 아티팩트를 격리/재수급하여 정상 상태로 자가 복구한다.
+
+### 8.3 원자적 파일 교체 (Atomic Write)
+
+설정 파일(`dl_config.json`)을 디스크에 기록할 때 중간 크래시나 전원 차단으로 파일이 0바이트로 깨지는(Corruption) 현상을 방지하기 위해 **원자적 임시 파일 치환**을 강제한다.
+
+```python
+# 원자적 파일 쓰기 불변식
+tmp_file = config_path.with_suffix(".tmp")
+tmp_file.write_text(json_data, encoding="utf-8")
+os.replace(tmp_file, config_path)  # OS 레벨 원자적 교체
+```
+
+---
+
+## 9. 법적 컴플라이언스 및 보안 방어선 (Compliance & Security Boundaries)
+
+> 상세 분석: [`tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md`](../../tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md)
+
+### 9.1 제1방어선: 기본 배포의 완전 중립성 (Default Clean)
+
+- 저장소 및 배포 바이너리 본체에는 특정 플랫폼의 봇가드(Botguard)나 기술적 보호조치(TPM)를 우회하기 위한 스크립트/서버를 기본 번들링하지 않는다.
+- 본 소프트웨어는 **순수한 미디어 백업 및 재생 지원 도구**로서의 법적 지위를 유지하며, DMCA Section 1201 및 국내 저작권법 제104조의2의 '우회 전용 기기·프로그램 유통' 혐의를 원천 차단한다.
+
+### 9.2 제2방어선: BYO (Bring Your Own) 인터페이스 분리
+
+- POT(Proof of Origin Token) 수급 등 회색지대에 위치한 우회 메커니즘은 앱 본체가 직접 오케스트레이션(Fetch & Build)하지 않는다.
+- 앱은 단순히 **지정된 로컬 소켓/HTTP 포트(`127.0.0.1:PORT`)로부터 토큰을 주입받는 범용 어댑터 인터페이스**만 제공하며, 외부 데몬의 라이프사이클 관리는 사용자의 영역으로 격리한다.
+
+### 9.3 제3방어선: 로컬 공격 표면(Attack Surface) 최소화 및 명시적 동의
+
+- 로컬 HTTP 통신 시 DNS Rebinding 및 브라우저 기반 CSRF 위협을 방어하기 위해 외부 도메인의 비인가 접근을 차단한다.
+- 고급 우회 기능은 기본 설정에서 **OFF로 고정**되며, 활성화 시 플랫폼 이용약관(ToS) 관련 면책 고지에 대한 사용자의 명시적 동의(`Opt-in`)를 거쳐야 한다.
+
+---
+
+## 10. 듀얼 채널 관측성 철학 (Dual-Channel Observability)
+
+> 상세 정책: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
+
+### 10.1 사용자 TUI vs 엔지니어링 감사 스트림 분리
+
+로그는 단일 콘솔 화면에 무차별 출력되지 않으며, 독자의 성격에 따라 엄격하게 2개 채널로 격리 조판된다.
+
+| 채널 | 대상 컴포넌트 | 조판 형식 | 성격 및 목적 |
+|:---|:---|:---|:---|
+| **일상용 TUI** | `ConsolePanel` (메인 창) | 4컬럼 고정 조판 (`STAGE │ STATUS │ SCOPE │ MSG`) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공 |
+| **저수준 감사** | `VerboseLogWindow` (`F12` 창) | 타임스탬프 원문, 저수준 CLI 인자, HTTP 헤더, stderr 스트림 | 런타임 장애 원인 규명 및 네트워크 감사 |
+
+### 10.2 `is_progress` 하트비트의 F12 배제 불변식
+
+- 다운로드 중 초당 수십 회 발생하는 미디어 청크 진행률 이벤트(`is_progress == True`)는 메인 TUI의 인라인 프로그레스 게이지만 갱신한다.
+- 이 하트비트 로그는 **F12 저수준 감사 창으로 전달되지 않는다.**
+  - 대량의 이벤트가 GUI 텍스트 위젯에 누적될 경우 메모리 누수와 이벤트 루프 지연을 유발하기 때문이다.
+- F12는 단계 진입(`INIT`), 상태 전이(`EXTRACT`, `DOWNLOAD`), 실패/완료(`DONE`, `ERROR`) 등 **상태 변화의 경계값**만을 영구 기록한다.
+
+---
+
+## 11. 궁극적 개발 방향성
+
+### 11.1 현재 확인된 미해소 부채 (Phase 5 이후)
 
 | 부채 항목 | 위치 | 규모 | 우선도 |
-| :--- | :--- | :--- | :--- |
+|:---|:---|:---|:---|
 | `ui/dialogs.py` God Module 분리 | `ui/` | 1,321줄 | 🔴 높음 |
 | `core/event_bus.py` Qt 결합 해소 | `core/` | Qt Signal 직접 의존 | 🟡 중간 |
 | `control/pot_manager.py` → `pot_coordinator.py` | `control/` | `manager` 금지 명칭 잔존 | 🟡 중간 |
@@ -292,13 +404,13 @@ Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
 | `ui/log_mirror.py` → `infra/log_bridge.py` | `ui/` | 계층 미분리 | 🟢 낮음 |
 | `infra/` 잔여 그룹핑 | `infra/` | 14개 루트 모듈 | 🟢 낮음 |
 
-### 7.2 다음 아키텍처 리팩토링의 전제조건
+### 11.2 다음 아키텍처 리팩토링의 전제조건
 
 1. **현재 `943 passed, 8 skipped` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
 2. **CI 게이트 통과 필수**: 계층 역참조 0건 상태를 깨는 커밋은 병합 불가
 3. **ADR-LOC 워닝 감소**: 현재 워닝 발생 모듈은 리팩토링 전 분리 완료
 
-### 7.3 장기 방향성 — 이 코드베이스가 지향하는 것
+### 11.3 장기 방향성 — 이 코드베이스가 지향하는 것
 
 #### 완전한 테스트 격리
 
@@ -324,13 +436,15 @@ CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.p
 
 ---
 
-## 8. 이 문서를 갱신해야 할 때
+## 12. 이 문서를 갱신해야 할 때
 
 - 새 계층이 추가될 때
 - 기존 허용 의존성 규칙이 변경될 때
 - 새 서브패키지가 신설될 때 (§2.1에 추가)
-- 확인된 부채가 해소될 때 (§7.1 표 업데이트)
+- 확인된 부채가 해소될 때 (§11.1 표 업데이트)
 - 새 OCP 확장 지점이 설계될 때 (§5.3 표 업데이트)
+- 법적 방어선 또는 보안 규격이 개정될 때 (§9 업데이트)
 
 > **이 문서는 역사 보존 문서가 아니다.** 현행 설계 판단의 SSOT다.  
 > 결정이 뒤집히면 이 문서도 함께 갱신한다.
+

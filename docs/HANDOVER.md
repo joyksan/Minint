@@ -18,7 +18,7 @@
 | 도메인 | 대상 문서 | 주요 포함 내용 |
 | :--- | :--- | :--- |
 | **핵심 아키텍처** | [core_pipeline_architecture.md](architecture/core_pipeline_architecture.md) | 6대 계층 구조, 90개 모듈 전수 명세, 3계층 우회 파이프라인, 렌더링 엔진 정책 |
-| **설계 철학 & 방향성** | [design_philosophy.md](architecture/design_philosophy.md) | **필독**: 계층 경계 WHY, 명명 3대 원칙, OCP 구현 패턴, 미해소 부채 로드맵, 궁극적 개발 방향성 |
+| **설계 철학 & 방향성** | [design_philosophy.md](architecture/design_philosophy.md) | **필독**: 계층 경계 WHY, 명명 3대 원칙, OCP 구현, 동시성/자가치유, 법적 방어선, 듀얼채널 관측성, 미해소 부채 로드맵 |
 | **UI 및 시그널** | [ui_and_signal_map.md](architecture/ui_and_signal_map.md) | 모노스페이스 TUI 표준, 컴포넌트 구조, 기동 시퀀스, Worker↔UI 시그널 계약, `cfg`/`state` 데이터 구조 |
 | **로깅 정책** | [LOGGING_POLICY.md](guides/LOGGING_POLICY.md) | 4컬럼 고정 조판, 16블록 선두 게이지, F12 `is_progress` 배제, ANAL 3줄 스펙, 8대 로깅 철칙. SCOPE 정식 집합(`AVAIL`, `SETUP` 등 필수 등록, 미등록 시 `MEDIA` → `MEDI` 절단 방지) 및 POT 게이트 F12 전용 격리 |
 | **개발 가드레일** | [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md) | **필독**: 51개 불변식 전수, 하지 말 것(회귀 방지 사고 사례), 보안/성능 방어선, 파일 규칙 |
