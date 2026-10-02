@@ -152,14 +152,23 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     # 미러 파일명 결정:
     # - chzzktube.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
     # - chzzktube.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
-    #   (e.g. chzzktube.workers.downloader ↔ chzzktube.infra.provisioning.downloader
-    #    같은 basename 충돌을 방지하기 위함)
+    # - chzzktube.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
+    # - chzzktube.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
+    #   (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
     basename = clean_name.split(".")[-1]
     if clean_name == "chzzktube.infra.provisioning.__init__":
         dst = MIRRORS_DIR / "provisioning_init.md"
     elif clean_name.startswith("chzzktube.infra.provisioning."):
         dst = MIRRORS_DIR / f"provisioning_{basename}.md"
-    elif clean_name == "chzzktube.pipeline.target_downloader.utils":
+    elif clean_name == "chzzktube.infra.ytdlp.__init__":
+        dst = MIRRORS_DIR / "ytdlp_init.md"
+    elif clean_name.startswith("chzzktube.infra.ytdlp."):
+        dst = MIRRORS_DIR / f"ytdlp_{basename}.md"
+    elif clean_name == "chzzktube.workers.__init__":
+        dst = MIRRORS_DIR / "workers_init.md"
+    elif clean_name.startswith("chzzktube.workers."):
+        dst = MIRRORS_DIR / f"workers_{basename}.md"
+    elif clean_name in ("chzzktube.pipeline.target_downloader.utils", "chzzktube.pipeline.target_downloader._utils"):
         dst = MIRRORS_DIR / "target_downloader_utils.md"
     elif clean_name == "chzzktube.pipeline.target_downloader.__init__":
         dst = MIRRORS_DIR / "target_downloader_init.md"
@@ -173,6 +182,10 @@ def sync_module(name: str, dry_run: bool = False) -> int:
         dst = MIRRORS_DIR / "ui_init.md"
     elif clean_name == "chzzktube.ui.components.__init__":
         dst = MIRRORS_DIR / "ui_components_init.md"
+    elif clean_name == "chzzktube.control.__init__":
+        dst = MIRRORS_DIR / "control_init.md"
+    elif clean_name == "chzzktube.pipeline.__init__":
+        dst = MIRRORS_DIR / "pipeline_init.md"
     else:
         dst = MIRRORS_DIR / f"{basename}.md"
 
