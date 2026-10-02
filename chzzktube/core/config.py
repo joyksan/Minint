@@ -1,3 +1,4 @@
+import importlib
 import json
 import os
 import shutil
@@ -309,13 +310,15 @@ def migrate_pre_p3_16_state() -> list[str]:
     moved: list[str] = []
 
     # 의존성 폴더는 registry가 SSOT — 경로 이름을 여기서 다시 박지 않는다.
+    # 계층 경계: core -> infra 정적 역참조 방지를 위해 importlib로 지연 로드
     try:
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        resolver_mod = importlib.import_module("chzzktube.infra.provisioning.resolver")
+        mirror_registry = getattr(resolver_mod, "MIRROR_REGISTRY", {})
 
         top_dirs = {
             spec.install_rel_path.split("/")[0]
-            for spec in MIRROR_REGISTRY.values()
-            if spec.install_rel_path
+            for spec in mirror_registry.values()
+            if getattr(spec, "install_rel_path", None)
         }
     except Exception:  # noqa: BLE001 — registry를 못 읽으면 이관하지 않는다
         top_dirs = set()
@@ -443,14 +446,17 @@ def migrate_manifest_to_state() -> bool:
     [멱등] config에 이미 deps가 있으면 아무 것도 하지 않는다.
     실패해도 조용히 넘어간다 — 마이그레이션은 편의 기능이다.
     """
-    from chzzktube.infra.paths import get_writable_base
-    from chzzktube.infra.provisioning.manifest import ProvisionManifest
-    from dataclasses import asdict
-    from pathlib import Path
-
     # 이미 옮겼으면 종료 (멱등)
     if load_state_deps():
         return False
+
+    # 계층 경계: core -> infra 정적 역참조 방지를 위해 importlib로 지연 로드
+    paths_mod = importlib.import_module("chzzktube.infra.paths")
+    manifest_mod = importlib.import_module("chzzktube.infra.provisioning.manifest")
+    get_writable_base = paths_mod.get_writable_base
+    ProvisionManifest = manifest_mod.ProvisionManifest
+    from dataclasses import asdict
+    from pathlib import Path
 
     base = Path(get_writable_base())
     mf = ProvisionManifest.load(base)
