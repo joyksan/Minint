@@ -21,7 +21,7 @@ from PySide6.QtCore import QCoreApplication
 
 import chzzktube.ui.main_window as main_module
 from chzzktube.control.controller import MediaController
-from chzzktube.workers.update_worker import UpdateWorker
+from chzzktube.workers.updater import UpdateWorker
 
 # 게이트 하드닝 상수 — 소스와 값이 어긋나면 테스트가 즉시 잡아낸다.
 _FALLBACK_GRACE_MS = main_module._FALLBACK_GRACE_MS

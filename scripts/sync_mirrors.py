@@ -47,7 +47,7 @@ MIRROR_MODULES = [
     # chzzktube.workers
     "chzzktube.workers.analyzer",
     "chzzktube.workers.downloader",
-    "chzzktube.workers.update_worker",
+    "chzzktube.workers.updater",
     # chzzktube.pipeline
     "chzzktube.pipeline.classifier",
     "chzzktube.pipeline.dl_context",

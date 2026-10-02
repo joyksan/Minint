@@ -169,7 +169,7 @@ def test_update_worker_passes_component_id_is_progress_to_raw_log(concise_collec
     진행률은 TUI 전용이므로 concise 구독자로 검증한다.
     """
     evs = concise_collector
-    from chzzktube.workers.update_worker import UpdateWorker
+    from chzzktube.workers.updater import UpdateWorker
 
     worker = UpdateWorker.__new__(UpdateWorker)
     worker._tick = lambda ev: None

@@ -1,4 +1,4 @@
-### update_worker.py - DEPS 체크/자동 업그레이드 워커
+### updater.py - DEPS 체크/자동 업그레이드 워커
 """시작 시퀀스의 의존성 확인·수급을 담당하는 백그라운드 워커 (UpdateWorker).
 
 - _do_check : updater.check_deps() 결과를 DEPS 이벤트로(TUI 5줄), CLI 원문을

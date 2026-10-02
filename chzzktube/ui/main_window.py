@@ -60,7 +60,7 @@ from chzzktube.ui.dialogs import (
     VerboseLogWindow,
 )
 from chzzktube.ui.components import ActionBarWidget
-from chzzktube.workers.update_worker import UpdateWorker
+from chzzktube.workers.updater import UpdateWorker
 
 try:
     import winsound

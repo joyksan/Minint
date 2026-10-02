@@ -154,7 +154,7 @@ class TestFirstRunProgressBar:
         import inspect
         import textwrap
 
-        from chzzktube.workers.update_worker import UpdateWorker
+        from chzzktube.workers.updater import UpdateWorker
 
         tree = ast.parse(textwrap.dedent(
             inspect.getsource(UpdateWorker._do_check)
@@ -237,7 +237,7 @@ class TestFetchContract:
 
         이제 계약은 "게이트가 verdict(block/rebuild)로 닫힌다"다.
         """
-        from chzzktube.workers import update_worker as uw
+        from chzzktube.workers import updater as uw
 
         src = __import__("inspect").getsource(uw.UpdateWorker._do_check)
         assert 'status in ("FAIL", "FETCH")' not in src, (
@@ -250,7 +250,7 @@ class TestFetchContract:
 
     def test_first_run_header_emitted(self):
         """첫 실행에는 컨텍스트 헤더 1줄이 발행된다."""
-        from chzzktube.workers.update_worker import UpdateWorker
+        from chzzktube.workers.updater import UpdateWorker
 
         src = __import__("inspect").getsource(UpdateWorker._do_check)
         assert "first launch - fetching dependencies" in src, (

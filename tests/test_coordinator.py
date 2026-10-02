@@ -310,7 +310,7 @@ class TestReadyElevationOwnership:
         """하위 워커 소스에 READY 발행이 남아 있으면 안 된다 (권한 역전 회귀)."""
         from pathlib import Path
         src = (Path(__file__).resolve().parents[1]
-               / "chzzktube" / "workers" / "update_worker.py").read_text(encoding="utf-8")
+               / "chzzktube" / "workers" / "updater.py").read_text(encoding="utf-8")
         # to_tui=True 로 붙은 ready 표기가 남아 있으면 하위에서 다시 낸다
         assert 'msg="Environment ready"' not in src, (
             "UpdateWorker가 Environment ready를 직접 발행한다 — "
