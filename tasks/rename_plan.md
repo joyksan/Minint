@@ -496,13 +496,13 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 6-1: sync_mirrors MODULE_LIST 갱신
 
-- [ ] Task 6-1: `scripts/sync_mirrors.py` stale 13건 갱신
+- [x] Task 6-1: `scripts/sync_mirrors.py` stale 13건 갱신
   - **Files**: sync_mirrors.py
   - **Description**: Phase 1·2 리네임 stale 13건 + Phase 3 원복분 반영.
   - **Acceptance criteria:**
-    - [ ] MODULE_LIST에 존재하지 않는 모듈 0건
+    - [x] MODULE_LIST에 존재하지 않는 모듈 0건
   - **Verification:**
-    - [ ] 수동 확인
+    - [x] 수동 확인 (`uv run python scripts/sync_mirrors.py --check` -> missing 0)
 
 #### Slice 6-2: basename 충돌 규칙 확장
 
