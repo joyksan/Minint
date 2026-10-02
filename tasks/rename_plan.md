@@ -450,14 +450,14 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 4-1: D-1 utils_util 분리
 
-- [ ] Task 4-1: `core/utils_util.py` → `core/text_parser.py` + `core/time_helper.py`
+- [x] Task 4-1: `core/utils_util.py` → `core/text_parser.py` + `core/time_helper.py`
   - **Files**: text_parser.py(신규) · time_helper.py(신규) · utils_util.py(삭제) + 참조
   - **Description**: SRP 분리 — 텍스트 파싱(`clean_ansi` · `get_filename_template`) / 시간 파싱(`parse_sec`). 잔여 `_open_windows_explorer`(3행)는 Stage E와 함께 정리.
   - **Acceptance criteria:**
-    - [ ] 잔여 grep `utils_util` 0건
-    - [ ] 두 모듈이 단일 책임 보유 (텍스트 / 시간)
+    - [x] 잔여 grep `utils_util` 0건
+    - [x] 두 모듈이 단일 책임 보유 (텍스트 / 시간)
   - **Verification:**
-    - [ ] Tests: 신규 실패 0건
+    - [x] Tests: 신규 실패 0건 (19 failed, 937 passed — Windows 기준선 유지)
 
 #### Slice 4-2: D-2 dl_platform 분할
 
@@ -943,6 +943,7 @@ $ git grep -n -F "<이전 모듈명>" -- chzzktube/ tests/ scripts/ main.py Chzz
 | 2026-10-02 | **Stage C #2** `analyze_worker` → `analyzer` (`e9a1d11`) 참조 9곳 전파, test_ytdlp_binary_only 계약 갱신, 신규 실패 0건 | Antigravity |
 | 2026-10-02 | **Stage C #3** `update_worker` → `updater` (`1461a45`) 참조 7곳 전파, test_coordinator 경로 계약 갱신, Stage C 및 Checkpoint Phase 2(16건) 전건 완료 | Antigravity |
 | 2026-10-02 | **Stage F #1** `provisioning/manager` → `installer` (`154e728`) 참조 6곳 전파, test_provisioning_stdlib 동적 import 갱신, ProvisioningManager 유지, Phase 3 완료 | Antigravity |
+| 2026-10-02 | **Stage D-1** `utils_util` 분리 → `text_parser` + `time_helper` (`f9e3c55`) 참조 8곳 전파, _open_windows_explorer 위임 정리, 신규 실패 0건 | Antigravity |
 
 ## 🔴 발견된 교훈 (rename 실행 규칙)
 
