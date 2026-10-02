@@ -516,16 +516,16 @@ import 참조 건수와 무관하게 **원자적 단위(Atomic)** 로 하나씩 
 
 #### Slice 6-3: docs stale 링크 갱신
 
-- [ ] Task 6-3: `docs/` stale 4건 갱신
+- [x] Task 6-3: `docs/` stale 4건 갱신
   - **Files**: deps_integrity_flow.md · HANDOVER.md · event_bus_map.md · CHANGELOG.md
   - **Acceptance criteria:**
-    - [ ] 구명칭 참조 0건
+    - [x] 구명칭 참조 0건
   - **Verification:**
-    - [ ] grep 확인
+    - [x] grep 확인
 
 **Checkpoint: Phase 6**
 
-- [ ] 문서 · 도구 동기화 완료
+- [x] 문서 · 도구 동기화 완료
 
 ### Phase 7: CI 규칙 잠금
 
