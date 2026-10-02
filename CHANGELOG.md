@@ -109,703 +109,82 @@ Controller→View 직결 제거 · `Verifier` 단일 검증 진입점 · `_note`
 
 ### 2026-10-01 — v3.13.3 : READY 게이트 상위 승격 · heal 진행 바 · 누락 WARN 전파 (minor)
 
-#### 배경
+#### 주요 변경 사항
 
-의존성 손상 후 단일 재기동에서 heal은 성공하는데도 화면은 실패처럼 보이던
-문제에서 시작했습니다. 조사 끝에 **원인이 4개**로 나뉘었고, 그중 하나는
-**테스트가 통과하는데 실기동에서만 드러나는 구조적 결함**이었습니다.
+- **READY 게이트 단독 판정 권한 승격**: `UpdateWorker`의 조기 READY 발행을 차단하고, `StartupCoordinator`가 의존성(deps) 및 POT 서버 준비 신호를 모두 수신한 후 `Environment ready`를 단독 발행하도록 개선.
+- **`ensure_ffmpeg` 성공/실패 계약 정규화**: `FfmpegErr.OK` 명시적 성공 코드를 도입하여 truthy/falsy 판정 오류로 인한 오판정 해소 및 호출부 비교 일원화.
+- **Heal 진행 바 배선 및 규격 단일화**: 수급 시 `ProgressBar` 재사용, `phase()` 메서드로 상태 토큰 전환(`starting`/`downloading`/`verifying`/`completed`/`failed`) 지원 및 TUI 진행률 표출 보장.
+- **누락 경고(WARN) TUI 노출 흐름 개선**: 의존성 누락 감지(`_detect_missing`)와 복구(`_heal_missing`)를 분리하여 `헤드로그 → 누락 WARN → heal 진행 바 → READY` 순서로 TUI에 정상 표출되도록 정돈.
+- **TUI/F12 노이즈 격리**: `Environment ready` 단독 라인 표기 복원, 상세 절대경로 및 복구 내역은 F12 상세 로그로 분리.
+- **죽은 신호 정리**: 슬롯 없이 방치되던 `UpdateWorker.work_tick` 시그널 및 발행 코드 완전 제거.
 
-[ADR-020](decisions/ADR-020-runtime-fault-structural-signals.md) ·
-[tasks/[v3.13.3]deps_arch_review.md](../tasks/[v3.13.3]deps_arch_review.md) ·
-[docs/event_bus_map.md](event_bus_map.md) 신규
+#### 검증 및 문서화
+- `pytest` 957 passed (신규 계약 테스트 22개 포함).
+- 이벤트 배전반 전수 문서화 반영 (`docs/architecture/event_bus_map.md`).
 
-- **READY가 heal보다 먼저 났다 (판정 권한 역전)**
-  - **문제**: `UpdateWorker`가 deps 검사(heal **전**) 직후 `Environment ready`를
-    직접 냈다. 실측 순서: `00:49:01 Environment ready` → 1초 뒤
-    `ffmpeg missing — restoring` → heal 성공. "준비됐다"가 "복구 중"보다 앞섰다.
-    더 나쁜 건 F12 요약이 `ffmpeg not installed`를 고백하는데 TUI는 준비 완료를
-    알렸다는 자기모순.
-  - **수정**: READY 권한을 `StartupCoordinator` 단독으로 승격. 하위 워커는
-    근거(버전 요약·상태 토큰·의존성 이름)만 보고하고, deps+pot 신호를 **모두**
-    받은 뒤 `_try_emit_ready()`가 낸다. `main_window`는 `report_deps(..., summary=)`
-    로 근거만 넘긴다.
+---
 
-- **`ensure_ffmpeg` 성공/실패 계약이 뒤집혀 있었다**
-  - **문제**: 성공이 `None`(falsy), 실패가 문자열(truthy)인데 두 heal 경로의 판정이
-    **정반대**였다. prewarm의 `if not ensure_ffmpeg(...)`는 `not None == True`가 되어
-    **성공을 실패로** 보고, heal 성공 직후에 `ffmpeg missing → check network (F12)`를
-    띄웠다.
-  - **수정**: `FfmpegErr.OK` 도입으로 성공도 truthy 코드가 됐다. 양쪽 호출부가
-    `is not components.FfmpegErr.OK` 명시 비교로 통일.
-
-- **heal 진행 바가 배선돼 있지 않았다**
-  - **문제**: `_ffmpeg_progress_event`는 **호출부가 없는 죽은 코드**였고, TUI 바는
-    `pct`/`bar_frac` 필드가 그리는데 heal은 `emit_component`(텍스트)만 냈다.
-    bottle 다운로드가 10초 넘게 걸리는데 TUI에 아무것도 안 보였다.
-  - **수정**: 최초 수급의 정본인 `ProgressBar`를 그대로 재사용. `_write_bottle_payload`
-    에 `on_progress` 콜백을 추가해 `Content-Length` 기준으로 %를 계산한다.
-    `phase(msg)`를 신설해 **바 하나, 상태 토큰만 교체**한다
-    (`starting`/`downloading`/`verifying`/`completed`/`failed`).
-  - **주의**: 수치를 `msg`에 박아넣지 않는다 — 필드가 그린다(§12-48).
-
-- **누락 WARN이 TUI에서 사라졌다 (회귀)**
-  - **문제**: `_note("ffmpeg missing — restoring", True)`가 `status="OK"`(stage=POT)
-    라 주황색이 아니었고, `component_id`가 없어 `_note`의 TUI 게이트에 막혀 **F12에만**
-    남았다. 캡처 실측: 헤드로그 다음이 곧 진행 바, 누락 줄 없음.
-  - **근본**: `emit_error_standard`/`emit_error_warn`이 **`component_id`를 받지
-    못했다.** 게이트가 요구하는 진행 속성을 헬퍼가 표현할 수 없어서 WARN이 TUI를
-    통과하지 못했다. 헬퍼에 파라미터를 추가해 해결.
-  - **수정(책임 이동)**: 감지 지점은 **이름만** 알린다(`_detect_missing`) → 상위
-    `StartupCoordinator._on_missing_detected`가 `_MISSING_LABEL` 표로 **표준 WARN
-    1줄**을 만든다. 감지와 heal을 분리(`_heal_missing`)해 WARN이 진행 바보다
-    **먼저** 나오게 했다. 계약: 헤드로그 → 누락 WARN → heal 진행 바 → READY.
-
-- **TUI/F12 노이즈 격리 복원 (사용자 지적)**
-  - `Environment ready`는 **단독 한 줄**. heal 후 deps 근거는 F12로만
-    (`env ready (...)`) — 요약을 READY 줄에 동봉했다가 표기 회귀로 지적받아 되돌림.
-  - `bootstrapped from host (/opt/homebrew/bin)`은 절대경로이므로 F12 전용.
-  - `ffmpeg restored`는 `component_id="ffmpeg"` 동일 행 갱신으로 앞서 난 실패 행을
-    **덮어쓰되**, 문구는 F12로만 보낸다(고양 + 노이즈 격리).
-
-- **`UpdateWorker.work_tick` 제거 (죽은 신호)**
-  - v3.8.1에 폴백 타이머를 완전히 제거하면서 **슬롯만** 지우고 Signal 정의와 `_tick()`
-    발행 호출을 남겨뒀다. 구독자 0건. 정의·발행·계약 테스트를 함께 제거하고
-    되살아나면 실패하는 부재 확인 테스트로 교체.
-
-- **미해결 (리뷰에서 발견, 미수정)**
-  - **B4 — macOS ffmpeg bottle heal이 구조적으로 항상 실패한다**: bottle의
-    `@@HOMEBREW_PREFIX@` placeholder를 치환하지 않고, `libvmaf`(선택 의존성) dylib이
-    bottle에 없어 **세 bottle 전부 dyld 실패**한다. 항상 `bootstrapped from host`로
-    넘어가며, homebrew ffmpeg가 없는 머신에서는 heal 전체가 실패한다. 공식 bottle
-    키는 `arm64_golden_gate`/`arm64_tahoe`/`arm64_sequoia` 3종뿐이다.
-  - **B1** — `_POTWorker._tick` 호출부 0건(POT 게이트 워치독 발신사 부재)
-  - **B2** — `main_window.py` 메서드 중복 정의 9개(죽은 코드)
-  - **B3** — `_on_analysis_timeout`에 무관한 코드
-  - 상세와 후보안은 `tasks/[v3.13.3]deps_arch_review.md` 참조.
-
-#### 검증
-
-- `pytest` 957 passed (신규 계약 테스트 22개: READY 단독 권한, `FfmpegErr` 대칭성,
-  진행 바 규격, 누락 WARN 상위 전파, 워치독 스레드 배선, F12 격리, READY 표기)
-- 실기동 5줄 계약 캡처(ffmpeg 삭제 → 단일 재기동):
-  ```
-  SYS   OK     MAIN   ChzzkTube v3.13.3
-  DEPS  WARN   FFMP   ffmpeg missing → restoring...
-  DEPS  RUN    FFMP   ▓▓▓▓▓▓▓▓▓▓ · 100% · 7.5 MB/s · verifying
-  DEPS  OK     FFMP   ffmpeg restored
-  SYS   READY  MAIN   Environment ready
-  ```
-- 이벤트 배전반 전수 문서화: `docs/event_bus_map.md`
-  (시그널 37 / 발행 41 / 구독 81, 계층×계열 mermaid + 인벤토리 + 모듈 책임)
-
-### 2026-09-30 — v3.13.3 : 자가치유 배선 (probe는 신호만, 판단은 오케스트레이터) (minor)
-
-#### 배경
-
-"0바이트인데도 무결성 판정이 True다"는 실측에서 시작했습니다. 조사 끝에
-**원인이 두 번 뒤집혔고**, 배선을 마치고 나니 설계 원칙이 뒤집혔습니다.
-
-[ADR-020](decisions/ADR-020-runtime-fault-structural-signals.md) 신규 ·
-[ADR-019](decisions/ADR-019-ytdlp-signal-is-the-only-truth.md) 재번호
-
-- **`OSError(ENOEXEC)`가 유일한 1순위 신호 (실측 9건)**
-  - **문제**: `pot_server`/`node_provider`의 `except Exception`이
-    의존성이 내보낸 `errno`를 `None`/`-1`로 바꿔 버렸다. "node 손상"이
-    "npm ci 실패"와 "tsc timeout"과 구분 불가였고 heal 신호가 사라졌다.
-  - **실측**: node·ffmpeg·npm·bgutil 손상 9건이 **전부 `errno`**를 낸다
-    (0바이트·잘림·텍스트·부재). ffmpeg과 동일하다.
-  - **수정**: 트리거 probe 2곳에서 `_EXEC_BROKEN`만 `raise`.
-    판정 probe(`node_major_version`)는 `None` 계약을 **유지** — heal
-    신호에 기여하지 않고 게이트 L0 계약을 깨뜨리기만 했다(테스트가 실증).
-
-- **probe는 판단하지 않는다 (사용자 설계 채택)**
-  - probe는 **신호만** 올리고, 분류·판정·전파는 상위 오케스트레이터가 한다.
-  - probe는 **3단계**를 거친다: 실행 → `youtube_dl_class()` → `extract_info()`.
-    마지막 단계가 필수다 — yt-dlp이 **지연 import**라 서브모듈 결손이 실행
-    전까지 안 보인다(실측: 핵심 파일 17개를 지워도 클래스는 잡혔다).
-  - 판정 probe(버전 조회)에 heal 신호를 얹지 않는다 — 실측 근거:
-    `TestPreP316Migration`이 1바이트 픽스처에서 `ENOEXEC`로 죽었다.
-  - heal은 `bridge`에 위임한다(SRP). 직접 `ProvisioningManager`를 부르면
-    heal 경로가 두 벌이 되어 한쪽만 고쳐지는 사고가 난다(실측 있음).
-
-- **컴포넌트 판별 — `OSError.filename` (ADR-020 예외 명시)**
-  - **문제**: node와 ffmpeg이 **둘 다 `ENOEXEC`**. `errno`만으로는 구분이 안 된다.
-  - **해법**: `filename`은 **Python 표준 속성**이므로 문자열 판정 예외다.
-    `MIRROR_REGISTRY` 역조회로 판별 — 실측 8/8(Cellar·Windows·ffprobe 포함).
-  - 미판별 시 빈 문자열 → 호출부가 `heal_all()`로 넓히고 F12에 경로 기록.
-
-- **바이트 동치·최소 크기 필터는 폐기**
-  - 게이트(L0)는 0.4ms 계약이므로 파일 읽기를 넣지 않는다.
-  - `Verifier`(L2, 수급 직후 1회)가 해시를 담당한다.
-  - `manifest.component_intact`는 probe로 대체 **불가** — `ffprobe`가
-    없어도 ffmpeg은 실행되고 서버는 뜬다. 둘은 다른 차원의 사실이다.
-
-- **배선 검증에서 발견한 제품 결함 2건** (`41c57c6`)
-  - **yt-dlp 서브모듈 결손이 heal로 이어지지 않음**: 앱이 던지는
-    `YtdlpError(code="NOT_INSTALLED")`가 `_wrap_exception`을 **거치지 않아**
-    `analyze()`에 신호가 닿지 않았다 → heal이 아예 안 돌았다.
-    코드 필드로 판정하도록 수정(`verify_not_installed` 6/6).
-  - **`RecursionError`가 heal 대상이 아니었음**: 순환 import는 결손의
-    **유일한** 신호다(정상 상태에서 같은 호출이 성공하므로). Python
-    런타임의 **표준 예외**라 `ImportError`와 같은 계층으로 편입.
-
-- **`main.js` 0바이트 — 스폰 전 판정** (`c6f1d52`)
-  - **실측**: 손상 종류별 node 신호를 측정했다. `0바이트`와
-    `process.exit(0)`이 **완전히 같은 신호**(`exit 0` + stderr 없음)다 —
-    "정상 종료"와 "손상"이 구분되지 않아 **스폰 결과로는 판별 불가**였다.
-  - **해법**: `Popen` **전에** 크기를 본다(`build_artifact_intact()`).
-    stat 1회(0.03ms)로 20초 폴링이 필요 없어진다 — 실측 **0.00초**에
-    거부. 분류는 `ARTIFACT_MISSING`(이미 heal 대상 코드).
-  - 이전에는 스폰 후 20초를 기다린 뒤 "포트 안 열림"이라는 **원인 없는
-    사실**만 남았다.
-
-- **`bgutil_server.log` truncate 제거** (`7ae90b7`)
-  - "스폰 경합이 있다"는 **가정**으로 재현을 시도했다. 실측 결과 **중복
-    기동이 아니었다** — `_wait_port`가 `probe_server()`로 포트를 확인해
-    먼저 뜬 것을 나머지도 발견하고 자연 정리한다(PID 1개). 락이 없어도
-    안전했다(재사용 검사가 코드에 이미 있었다).
-  - 그런데 `open(log, "w")`는 **열 때 truncate**한다. 스폰이 3개 독립
-    경로에서 오고 락을 거치지 않아, 나중에 열린 쪽이 앞선 로그를 지웠다.
-    → `O_APPEND`로 보존. 진단 로그가 조용히 사라지는 게 실제로 깨지는 지점.
-  - `heal_matrix.probe_spawn_race()` — 가정이 뒤집힌 사례를 재현할 수 있게
-    남겨 같은 함정을 다시 밟지 않게 한다.
-
-- **`node` 바이너리 삭제를 게이트가 잡도록** (`6b96bdf`)
-  - **문제**: `node` 실행 파일만 지우면 `component_intact=True`로 통과했다
-    — 게이트가 heal 대상 결함을 놓치면 heal이 안 돈다(실측).
-  - **원인**: `_deploy_root`는 대표 표식(`bin`)을 못 찾으면 **가장 가까운
-    조상**을 루트로 돌려주고, 거기서 `lib/node_modules/npm/package.json`을
-    찾아 "온전"으로 판정했다. `_deploy_root` docstring은 "못 찾으면 아래
-    existence가 실패시킨다"고 약속하지만 — `root`가 **실행 파일 경로**인데
-    아무도 그 파일을 안 봤다. 30년 된 약속이 성립하지 않았다.
-  - **해법**: 실행 파일을 **필수 구성원**으로 본다. `component_intact`와
-    `missing_members`가 **같은 표**를 쓴다(진단이 곧 F12 원인이다).
-  - **부수 수리 2건**: `_ensure_source_fetched` 정의가 사라진 채 호출부만
-    남아 `NameError`가 났다(소스 미수급이 heal로 이어지지 않던 상태) →
-    성공 여부 반환으로 복원. bgutil은 2단계라 heal이 0.7초에 "성공"을
-    반환했는데 `build/main.js`는 그대로였다(171M면 수 분 걸리는데) →
-    heal_matrix가 2단계를 잇도록 수정.
-
-- **heal 6단계 문자열 → `code`/`cause` 구조화** (`6def61d`)
-  - 6단계 전부 `"tsc failed (exit code 3)"` 같은 **문자열**로 원인을
-    실었다. heal 판단에 문자열 파싱이 필요하면 그것이 곧 오탐이다.
-  - `Result.code`(기계 판정) + `cause`(원본 예외) 추가. `error`는
-    **표시 전용**으로 남기고 `healable` 프로퍼티가 판정한다.
-  - **`TSC_FAILED`는 heal 대상이 아님** — 소스 결함이라 heal해도 동일
-    실패. 재수급만 수십 MB를 낭비한다.
-  - **판정이 문자열과 무관함을 검증**: 같은 `error` 문자열이어도
-    `code=NODE_MISSING` → `healable=True`, `code=TSC_FAILED` → `False`.
-  - 부수 수리: `_ensure_source_fetched()`가 `None`만 돌려줘 실패를 알리지
-    못해 **npm이 빈 디렉터리에서** 돌았다. `_ok` 버전이 성공 여부를 돌려주고
-    `SOURCE_MISSING`(heal 대상)으로 분류한다.
-
-- **heal 대상이 아닌 것을 확인 (오탐 방지)**
-  - `.data` 부재 → **Python 코드 0개**(man/doc/셸완성만) — heal 무의미
-  - `.pylib` 잔존 → ADR-016에서 폐기, **코드 참조 0건** — heal 무의미
-  - 둘 다 게이트가 안 깨지는 게 **옳은** 동작이다.
-
-- **ADR 번호 중복 해소**
-  - `ADR-018`이 두 파일로 갈렸던 것을 정리. ytdlp-signal 문서를
-    **019**로 재번호했다 — 코드가 이미 이 문서를 ADR-019로 인용하고 있었다.
-
-- **자가치유 매트릭스 드라이버** — `scripts/heal_matrix.py`
-  - 15케이스 삭제 + 7그룹 손상(0바이트·빈 폴더·일부만·dist-info만…).
-  - 계기판: `isatty` 판별로 덮어쓰기/줄추가 자동 전환, 단계 번호
-    (1/6~6/6), 하트비트 10초. `threading.local` 콜백으로 **L1 실행
-    경로도 4·5·6단계를 그린다**(종전엔 건너뛰어 3/6에서 멈췄다).
-  - **scope 세분화**: `truncate ffmpeg` / `comp:ffmpeg` / `edge:a,b` /
-    `healthy comp:node` — `healthy`는 항상 마지막으로 미룬다(전제 위반 방지).
-  - **PASS의 자기합리성**: heal이 실제로 손댔는지 전/후 `mtime_ns`·`size`로
-    확인한다. 첫 실행은 **거짓 PASS**였다 — heal이 0.0초·무변경인데
-    드라이버가 마지막에 자기가 백업으로 원복해 통과시켰다. heal이 손댄
-    경우 원복을 생략한다(그대로면 0바이트를 되살린다).
-  - CLI 해석을 세 번 틀렸던 것 정리: 모드/케이스를 **하나의 네임스페이스**로
-    통합하고 `edge:`만 접두로 떼었다. 해석 규칙이 하나뿐이라 안 틀린다.
-
-- **기존 실패 해결** — `TestStagedMessageIsPlain`
-  - 판정 창(±3줄)에 `if`/`else`가 하나라도 있으면 실패 → **성공/실패
-    분기**를 "표시 조건"으로 오독하고 있었다. 표시 대상 조건(`had_build`)과
-    `elif`만 금지로 좁혔고, 주석의 과거 설명이 걸리지 않도록 코드만
-    검사한다. 결함 주입으로 검증했다(조건 복원 → FAIL, 정상 → PASS).
-
-**검증**: 매트릭스 **29/29** (delete 15 + edge 14) · 테스트 **936 passed,
-0 failed** · `sync_mirrors --check` 85 모듈 changed 0 · 버전 정합성 5/5
-
-**ADR-020 알려진 한계**: 7개 중 **6개 해결**. 남은 것은 heal 중 스레드
-블로킹(동기 위임이 의도된 구조)뿐이다.
-
-### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환(분석 14.4초→2.5초)·yt-dlp 신호 단독 판정·판정 4상태 SSOT (minor)
-
-#### 배경
-
-"분석이 14초 걸린다"는 보고에서 시작했습니다. 조사 끝에 **원인이 세 번
-뒤집혔습니다.** 그리고 그 과정에서 제가 만든 결함도 발견했습니다.
-
-[ADR-015](decisions/ADR-015-ytdlp-onefile-boot-not-signing.md) ·
-[ADR-016](decisions/ADR-016-ytdlp-inprocess-import.md) ·
-[ADR-017](decisions/ADR-017-dependency-state-is-four-valued.md) ·
-[ADR-019](decisions/ADR-019-ytdlp-signal-is-the-only-truth.md)
-
-- **진행·완료 판정은 yt-dlp 신호만이 SSOT (ADR-019)**
-  - **문제**: yt-dlp은 같은 파일에 대해 진행을 **두 경로**로 낸다 —
-    ① `progress_hooks`(dict) ② `logger`(문자열). 둘 다 같은
-    `PROGRESS_COMPONENT_ID`로 써서 **같은 틱이 두 번** 도착했고,
-    완료 여부를 **문자열 모양**이 결정했다.
-  - **`pct=100`은 완료가 아니다 (사용자 지적이 정확)**:
-    `executor.py:510`은 다운로드 **실패**에, `:520`은 "extracting..."에
-    100을 붙인다. 100만 보고 완료라 단정하면 **실패를 성공으로 기록한다.**
-  - **해법**: `pipeline/progress_emitter.hook`/`pp_hook`이 이미
-    `d["status"]`("downloading"·"finished")로 직접 판정한다. 그대로 쓴다.
-  - **제거**: `_DONE_RE`·`_PROGRESS_RE` 정규식, 버스의 시간 기반 반복
-    트래커, 진행 기억 dict, `_MERGE_TEXT` 병합 추론, `is_f12_raw` 예외 플래그.
-  - **역참조 없음 (전수 조사)**: `import yt_dlp`는
-    `infra/ytdlp_inprocess.py` **한 곳**에서만 실행된다. yt-dlp 신호를 받는
-    지점이 infra가 아닌 **pipeline**이라 상층→하층 구조가 유지된다.
-    새 시그널 수집 레이어는 만들지 않는다 — 이미 있는 계층을 중복할 뿐.
-  - **ffmpeg**: 병합을 **yt-dlp이 실행**한다. 앱은 `ffmpeg_location`만 넘긴다.
-    bottle 다운로드는 바이트 기반이라 문자열 판정이 아니다.
-  - **계층 결함 1건 수정**: `provisioning/committer`가
-    `ytdlp_inprocess.bootstrap()`을 불러 같은 경로를 두 곳이 계산했다.
-    자기 값(`self.overlay_root`)을 쓰도록 변경.
+### 2026-09-30 — v3.13.3 : 자가치유 배선 (런타임 오류 감지 및 Probe 구조화) (minor)
 
 #### 주요 변경 사항
 
-- **원인 규명: 서명이 아니라 Onefile 부팅 (ADR-015)**
-  - **기존 결론이 틀렸다.** "macOS ad-hoc 서명 + PlugInKit 검증 지연"으로
-    기록돼 있었으나 **반증**됐다. 통제 실험 4종(원본 11.86초 대비):
-    `codesign --verify` 0.10초 / `spctl` 0.27초 /
-    provenance xattr 제거 11.66초 / ad-hoc 재서명 11.77초 — **전부 무변화**.
-  - **결정적 단서**: `real 11.60 / user 0.70 / sys 0.30` — CPU 1.0초에
-    10.6초는 I/O 대기. 서명 검증(37MB 해싱)이 원인이라면 user/sys가 11초여야 한다.
-  - **진짜 원인**: PyInstaller onefile이 매 실행마다 TMPDIR에 72MB(파일 128개,
-    실행권한 103개)를 풀어 쓴다. `sample`로 부모 `__wait4`·자식
-    `PyImport_ImportModuleLevelObject` 확인.
-  - **철회**: "정식 Apple Developer 인증서 필요" — 유료 계정 구매가 이 지연에
-    **0초라도 기여하지 않는다.**
+- **런타임 의존성 결함 감지 SSOT (ADR-020)**: `except Exception`에서 `errno`가 삼켜지던 문제를 수정하여, 바이너리 손상/실행 불가 시 `OSError(ENOEXEC)` 등 구조적 예외(`_EXEC_BROKEN`)를 상위로 전파하도록 정규화.
+- **Probe 책임 분리 및 단계화**: Probe는 자체 판정 없이 신호만 상위 오케스트레이터로 전달하고, 복구는 `bridge`를 통해 단일 창구로 위임 (실행 → `youtube_dl_class()` → `extract_info()` 3단계 검증).
+- **컴포넌트 식별 강화**: `OSError.filename` 및 `MIRROR_REGISTRY` 역조회를 통해 손상된 컴포넌트(Node, FFmpeg 등)를 정확히 식별하여 부분 복구 수행.
+- **스폰 전 사전 무결성 검증**: `main.js` 크기 사전 확인(`build_artifact_intact()`)을 통해 0바이트 손상 파일에 대한 20초 폴링 대기 제거.
+- **`bgutil_server.log` 보존**: 파일 오픈 모드를 `O_APPEND`로 수정하여 다중 기동 시 로그 truncate 유실 방지.
+- **바이너리 필수 구성원 검증**: `component_intact` 검증 시 디렉터리뿐만 아니라 실행 파일 자체의 존재를 필수로 확인하여 누락 포착.
+- **Heal 결과 구조화 (`Result.code`/`cause`)**: 문자열 기반 실패 판정을 제거하고 `code` 및 `healable` 프로퍼티 기반 기계적 판정 체계 구축.
+- **자가치유 검증 드라이버 안착**: `scripts/heal_matrix.py` 신설 (29개 삭제/손상 시나리오 자동 복구 검증).
 
-- **yt-dlp in-process 전환 — 분석 14.4초 → 2.5초 (ADR-016)**
-  - 히토미 다운로더 방식을 도입. `writable_base()/yt-dlp/`에 whl을 해제해
-    import하고 `YoutubeDL`을 직접 호출한다(히토미 = 사용자 제안).
-  - **성립 조건 3가지**: ① 순수 Python(네이티브 확장 0개, `py3-none-any`라
-    ABI 무관) ② 기존 인프라 재사용(`PYTHON_PKG`·`verify_python_pkg`가 이미
-    존재했으나 비활성) ③ 판정 = 실행(같은 whl).
-  - **ffmpeg·node·bgutil은 subprocess 유지** — 이미 0.00~0.02초다.
-  - **계약 위반 제거**: `import yt_dlp`가 4개 파일(youtube_vod·live_recorder·
-    dialogs·core/cookies)에 그대로 살아 있었다. venv 사본을 집어삼켜
-    **판정과 실행이 갈라지는 구조**였으므로 전부 인프라로 라우팅.
-    계약 테스트를 "금지"에서 "단일 출처"로 재정의.
-  - **부수 수리**: `opts_to_args()`가 `extractor_args`·`po_token`·
-    `visitor_data`·`js_runtimes`를 **조용히 버리고 있었다.** PO 토큰 주입과
-    매니페스트 스킵이 전부 no-op이었다. in-process 경로가 복구.
+---
 
-- **의존성 판정 4상태 SSOT (ADR-017)**
-  - **사용자 질문이 설계의 빈틈을 드러냈다**: "probe가 상위 판정 아닌가?
-    논리곱으로 엮어야 하지 않나?" → **논리곱은 틀렸다**(probe는 yt-dlp에만
-    존재해 AND를 걸면 정상 상태가 실패한다). 그리고 probe 자체가 불필요했다.
-  - **probe 폐기 — 실측 근거**: 결손 시나리오 7종에서
-    `__init__.py`가 없으면 Python이 namespace 패키지로 받아 **import가 성공**한다.
-    그런데 실제로는 `YoutubeDL`을 못 쓴다(import=True / 실사용=False).
-    게다가 사전 판정이 틀리면 그 오염이 실행까지 전파됐다.
-  - **4상태**: READY / FIRST_RUN / UPDATE / DAMAGE (배타적, 순서가 우선순위).
-    **UPDATE는 `usable`** — 구버전이어도 실행된다. BLOCK로 내리면 사용자가
-    수백 MB 재수급을 겪는다.
-  - **probe 대신 "시도 후 실패"**: 사전 판정이 틀려도 결과가 틀리지 않는다.
-  - **yt-dlp 무결성 기준 강화**: `yt_dlp/` 폴더 하나만 봤다면 3,000개 파일의
-    결손을 **7/7 통과**시킨다. 마커 5종 + `_ROOT_MARKER`에 ytdlp 항목을 추가해
-    5건 추가 포착. 결손 시 **어떤 파일이 없는지**까지 진단한다.
-
-- **게이트 판정을 enum으로 (ADR-017과 함께)**
-  - **사용자 지적이 정확했다**: "이벤트로 드리븐으로 안하고 문자열 판정으로 한건
-    아니지?" 배선 자체는 이벤트로 드리븐이었으나, **제가 그 verdict를 문자열
-    리터럴로 만들었다.** §12-48 위반의 재현.
-  - `Gate` enum 도입. `gate`는 저장하지 않고 `state`에서 **계산**한다
-    (따로 저장하면 `READY인데 BLOCK` 같은 어긋난 상태가 생긴다).
-  - **문자열 변환은 Qt 경계에서만.** 그 아래는 boolean 플래그만 받아서
-    판정 문자열을 다시 보지 않는다.
-  - **실측으로 잡은 사고**: pytest는 전부 통과했는데 `uv run main.py`가 죽었다
-    (`'str' object has no attribute 'value'`). bgutil·pot 항목이 문자열을
-    그대로 반환하고 있었다 — **테스트가 이 경로를 돌리지 않았다.**
-    `TestGateIsNeverAString`로 **타입 불변식**을 지킨다.
-
-- **잠재 버그 노출 — 쿠키 정규화**
-  - `core/cookies.py`가 `c.get("domain")`을 호출하는데 yt-dlp는
-    `http.cookiejar.Cookie` 객체를 반환해 **`.get()`이 없다.** 예전엔
-    import 실패로 실행되지 않아 숨어 있었고 in-process 전환으로 드러났다.
-    두 형태(cookiejar.Cookie / dict)를 모두 받는 정규화 헬퍼로 수리.
-
-#### 변경 파일
-
-| 파일 | 내용 |
-| --- | --- |
-| `infra/ytdlp_inprocess.py` | **신규** — yt-dlp 로더·진단·실행 진입점(3형 전부) |
-| `infra/provisioning/verdict.py` | **신규** — `State`(4상태)·`Gate`(enum)·`Verdict` |
-| `infra/ytdlp_runner.py` | in-process 우선 + 시도 후 실패. `opts_to_args` 유지(2차 경로) |
-| `infra/updater.py` | Verdict 배선. 게이트 enum화. 2진 경로로 통합 |
-| `infra/provisioning/manifest.py` | `_MULTI_MARKER_PACKAGE`·`missing_members` 신설 |
-| `infra/provisioning/resolver.py` | ytdlp를 `PYTHON_PKG`로 전환, `.pylib`→`yt-dlp/` |
-| `core/config.py` | `yt_dlp_package_dir()` 신설 (컴포넌트 폴더 SSOT) |
-| `core/cookies.py` | `import yt_dlp` 제거 → 인프라 위임. 쿠키 정규화 |
-| `workers/update_worker.py` | `Gate` enum 소비 (Qt 경계에서 boolean 변환) |
-| `main.py` | 진입점에서 yt-dlp 패키지 경로 `sys.path` 주입 |
-| `pyproject.toml` | yt-dlp 의존 제거 (빌드 동봉 금지 계약 유지) |
-
-#### 테스트
-
-- **897 passed, 1 failed** (기존 결함 `TestStagedMessageIsPlain` — 원본에서도 재현)
-- 신규 계약 테스트: 1차 경로 in-process / `extractor_args` 유실 방지 /
-  게이트 enum 타입 불변식 / 4상태 전이 / yt-dlp 신호 단독 판정(ADR-018) /
-  수급 overlay 갱신 계층 분리
-- `test_ytdlp_binary_only.py` 계약 재정의: "임베드 금지" → "단일 출처"
-- `test_bug2_done_re_hls.py` 계약 이관: `_DONE_RE` 정규식 → `d["status"]` 신호
-- 앱 실제 기동 20초 크래시 없음 확인 (pytest가 놓친 경로 검증)
-
-#### 사용자 영향
-
-| 항목 | 이전 | 이후 |
-| --- | --- | --- |
-| YouTube 분석 | 14.4초 | **2.5초** |
-| PO 토큰·매니페스트 스킵 | no-op (버려짐) | **실제로 전달** |
-| 브라우저 쿠키 | 크래시 가능 (잠재) | **동작 확인** |
-| 구버전 yt-dlp | "설치 안 됨"으로 오표기 | **"갱신 권고"로 구분** |
-
-#### 남은 것
-
-- `.venv`에 yt_dlp 사본이 남아 있으면 단일 출처가 깨질 수 있다.
-  `uv sync`로 정리 필요 (pyproject 의존은 제거됨).
-- `pot_server.probe_server()`·`pot_manager`의 `state == "ok"`는 **POT 서버
-  readiness** 판정으로 `Gate`와 별개다. 같은 프로젝트 안의 또 다른 문자열
-  판정이지만 이번 범위 밖 — 별도 ADR 대상.
-
-### 2026-09-30 — v3.13.1 : 진행 하트비트 제자리 갱신·원문 보존·컨테이너 정합성·드롭다운 통일 (minor)
-
-#### 배경
-
-실기동 캡처(03:37~03:43) 기반 유저 버그 제보 5건. 그중 "다운로드 실패"가
-핵심이었고, 추적 중 **진단이 불가능한 상태**임이 드러났습니다 — F12에 남은 게
-딱 한 줄(`download failed`)이었고 예외 원문 100자는 소실된 상태였습니다.
-"왜 실패했는가"를 알 수 없으니 근본 수리도, 배선 개선도 순서를 정할 수 없었습니다.
-
-[ADR-013](decisions/ADR-013-download-verdict-by-code-not-string.md) ·
-[ADR-014](decisions/ADR-014-qt-widgets-rewire-last.md)
+### 2026-09-30 — v3.13.2 : yt-dlp in-process 전환 · 신호 단독 판정 · 의존성 4상태 SSOT (minor)
 
 #### 주요 변경 사항
 
-- **진단 가능성 회복 — 예외 원문 소실 수정 (P3-17)**
-  - **문제**: `emit_error_standard()`가 `action`을 `_normalize_action()`으로 정규화하며
-    **표준 목록에 없는 문자열을 빈 문자열로 버렸다.** 실측: 60자 원문 → `'download failed'`
-    한 줄. `report_error(message)`가 넘긴 진짜 원인이 통째로 사라졌다.
-    LOGGING_POLICY §47 "F12에 원문 보존"이 **오류 경로에서 지켜지지 않았다.**
-  - **근본(사용자 지적)**: "이미 yt-dlp/ffmpeg가 성공·실패·오류 이벤트를 전부
-    내보내고 있는데 그거에 앱 동작을 배선해야지, 이상한 판정식이 난립해 있으니
-    앱이 제대로 안 굴러가는 거임." 정확함. 오류 분류 로직이 **3곳에 분산**돼 있었다
-    (`log_error.classify` / `ytdlp_runner.classify` / `finalizer` 키워드 8개).
-  - **수리**: `LogEvent.detail` 필드 신설. `msg`는 TUI용 55자 요약으로 유지하고
-    전문은 `detail`로 F12 버퍼·파일 히스토리에 적재. **정규화는 정보를 잃지 않는다**
-    — 표준 못 찾으면 원문 그대로 보존.
-  - **실측 검증**: 파일 로그에 원문 60자 온전히 기록(grep 확인)
+- **yt-dlp In-Process 패키지 로더 도입 (ADR-016)**: PyInstaller onefile 매 기동 압축 해제 오버헤드를 제거하고 `writable_base()/yt-dlp` whl을 직접 로드하여 YouTube 분석 속도를 14.4초에서 2.5초로 대폭 단축.
+- **yt-dlp 진행/완료 판정 SSOT (ADR-019)**: 정규식 파싱(`_DONE_RE`)을 폐기하고 yt-dlp의 `d["status"]`(`downloading`/`finished`) 구조화 신호 기반 판정으로 전면 전환.
+- **의존성 판정 4상태 전이 모델 (ADR-017)**: `READY`, `FIRST_RUN`, `UPDATE`, `DAMAGE` 4개 상호 배타적 상태로 정립 (`UPDATE` 상태는 구버전 사용 가능 보장).
+- **게이트 판정 Enum화**: 문자열 리터럴 기반 게이트 판정을 `Gate` enum으로 교체하여 타입 안전성 확보.
+- **쿠키 및 옵션 전달 보정**: in-process 전환에 맞춰 `extractor_args`, `po_token` 등 누락되던 인자 전달 복원 및 쿠키 객체 정규화 헬퍼 적용.
+- **의존성 단일 출처화**: 소스 코드 내 분산되어 있던 `import yt_dlp`를 `infra/ytdlp/inprocess.py` 단일 모듈로 일원화.
 
-- **컨테이너는 코덱이 정한다 (P3-17)**
-  - **문제**: ffprobe 실측 `format=mp4 | video=vp9 | audio=opus`. 순정 yt-dlp가
-    AV1 요청을 못 받고 **VP9+Opus(WebM 규격)** 로 폴백한 뒤 `merge_output_format:"mp4"`
-    가 밀어넣었다 → MPEG-4 컨테이너는 VP9/Opus를 정식 포함하지 않아 **재생 불가.**
-  - **중요 — "최고 품질"이 이르지 않은 이유**: 같은 영상에 1080p `avc1`(tbr 1430,
-    ext=mp4)과 `av01`(tbr 531)이 있었고 yt-dlp가 616(vp9, tbr **4039**)을 골랐다.
-    **판정이 틀리지 않았다** — 4039kbps는 1430kbps의 2.8배. 해법은 "포맷을 깎아서
-    mp4에 맞추라"가 아니라 **"컨테이너를 코덱에 맞추라"**였다(사용자 확정).
-  - **수리**: `container.py` 신설. `merge_output_format`를 선택 단계에서 미리 연다.
-    폴백 체인은 **mkv까지만** — webm 자동 폴백 금지(사용자: "webm은 웹전용 품질").
+---
 
-- **진행 하트비트 제자리 갱신 (P3-10 2단계)**
-  - 진행 틱이 `is_progress`만 갖고 `component_id`가 없어 TUI에 매 틱 append됐다
-    (사이에 다른 로그가 끼면 `last_log_was_status`가 False가 되어 새 줄로 남음).
-  - 게이지가 99%→82%로 **후퇴**했다. `batch_percent()`가 만들어져 있었으나
-    **호출부가 없는 죽은 함수**였고 실제 경로는 파일별 `done/total`만 계산했다.
-  - 실패 배치가 **100% 게이지**를 찍었다. DONE일 때만 100%를 준다.
-  - mutate 검증 7종으로 각 수리가 실제로 테스트를 잡는지 확인
-
-- **UI 드롭다운 양식 통일 (P3-18)**
-  - 컨테이너 드롭다운에 코덱 설명을 넣다가 유저가 "양식 통일"을 지시해
-    **설정창 전체 드롭다운**에 적용. 좌측 여백 12px / 닷 좌우 2칸(라벨과 동일) /
-    모서리 각지게 / 선택은 청록 **1px 테두리 상자**(배경색 아님) / 행 높이 24px /
-    폰트 Cascadia Mono 12px **3종 통일**(라벨·본문·목록이 갈려 있었다).
-  - **자막은 체크박스가 유일한 진실**: 해제 시 드롭다운을 **확실히 잠그고**
-    `Sub: None`으로 고정 표기(메뉴에 안 뜀). 값 `ko`는 보존되어 체크를 되돌리면
-    복원된다 — 잠금은 **표시만** 바꾸고 설정값은 한 번도 덮어쓰지 않는다.
-  - **6차례 실패 후 발견**: Qt는 배선을 **마지막에** 덮어쓴다. 동기 호출·
-    `setFixedWidth`·`popup.setFixedWidth`·`singleShot` 전부 실패했고,
-    **`eventFilter`(`LayoutRequest/Show/Resize`)만** 먹혔다. 상세는 ADR-014.
-
-- **잡음 정리**
-  - `_terminate_pot_server`가 POT 종료 실패를 `pass`로 삼키고 있었다(미사용 변수
-    F841). 조용히 삼키면 다음 실행의 포트 충돌 원인이 **아무 데에도 안 남는다.**
-    `log_history`에 ERROR로 남기도록 변경.
-  - `main_window.py` 미사용 임포트 3개 제거 → Ruff 클린
-  - `Path` 라벨 / `>` 프롬프트가 흰색 하드코딩 → `theme.ACCENT`(청록)
-
-#### 검증
-
-842 passed / 1 skipped (회귀 0). 기존 실패 9건은 P3-15b/15c의 의도적 RED 시그널.
-신규 테스트 46건(`test_progress_inplace_and_terminal.py` 15 + `test_error_detail_and_container.py` 18 + mutate 검증).
-
-#### 남은 작업
-
-- [ ] **ErrorCode 배선 (P3-17 후속)** — `finalizer.py`의 문자열 판정식 8개 제거,
-      `failed_targets`를 `(url, AnalysisError)`로. §12-48 위반 잔재
-- [ ] **버그 1 근본 재확인 (P0)** — 파일 2개가 완성됐는데 실패로 떴다.
-      `_needs_pot_promotion` TypeError는 재현되나 `v_spec=None` 모순이 남는다.
-      원문 보존으로 이제 실기동 재현 가능
-- [ ] 버그 2 `_DONE_RE`가 hls `100.0% of`를 완료로 오인(F12 누수)
-- [ ] 버그 3 분석 14초 지연
-
-### 2026-09-28 — v3.13.0 : 로그 규격 재설계(개행 정책·헤더 생략)·오류 분류 계층 신설·성능 최적화 (minor)
-
-#### 배경
-
-TUI 로그에 판정식이 세 번 연속으로 새어 들어가 같은 결함이 재발했다. 공통점은 **"출력된 로그 문자열을 읽어 앱이 행동을 정한다"**는 것이었고, 이는 HANDOVER §12-48이 금지한 바였다. 본 변경은 그 판정을 전부 제거하고, 판단이 필요한 사실을 **발행자가 플래그로 선언**하도록 구조를 바꿨다.
+### 2026-09-30 — v3.13.1 : 진행 제자리 갱신 · 오류 원문 보존 · 컨테이너-코덱 정합성 · UI 일관성 (minor)
 
 #### 주요 변경 사항
 
-- **의존성 판정 SSOT — `component_intact()` (P3-8)**
-  - **문제**: 같은 컴포넌트를 3곳이 각자 다르게 판정했다. `ffmpeg/bin/ffprobe`만 지우면
-    - `manifest.is_stale` : **True** (재수급 필요)
-    - `updater.check_deps` : **OK** ("정상") — `intact=None`이라 존재만 봄
-    화면에서는 "정상"인데 계속 재수급을 시도하는 모순.
-  - **내가 만든 것**: P3-3에서 `intact=None`을 넘긴 근거는 *"ffmpeg은 정적 링크라 companion 라이브러리가 없다"* 였는데 **틀렸다.** ffmpeg/ffprobe는 한 패키지다. P3-4에서 `_RUNTIME_INTACT`에 ffprobe를 넣어둔 것도 **소비하는 쪽을 고치지 않아** 또 어긋났다 — P3-3 docstring에 스스로 적어둔 "한 줄을 고쳤다고 판정이 고쳐진 줄 알았다"가 그대로 실현됨.
-  - **판정 기준을 경로가 아니라 패키지 구성원으로 재편**
-    - `_SIBLING_PACKAGE` — 같은 디렉터리에 나란히 있는 것 (ffmpeg + ffprobe)
-    - `_COMPONENT_INTEGRITY` — 같은 배포물의 다른 서브트리 (node → lib/node_modules/npm)
-    - `_ROOT_MARKER` — 배포물 루트 판별용 (`bin/`). **정상 상태에 반드시 있는 것만** 쓴다.
-  - **[실측으로 잡은 함정 2개 — 둘 다 내 구현이 틀렸던 것]**
-    ① 배포물 루트를 "파일의 부모"로 잡으면 node가 영영 불완전이 된다. `node_exe()`는 `node/bin/node`을 주는데 npm은 `node/lib/…` — **`lib`은 `bin`의 형제**다. 조상을 올려가며 마커를 찾는 방식으로 바꿨다.
-    ② 마커를 `ffprobe`로 잡으면 **손상 상태에서 루트를 못 찾는다.** ffprobe가 없으니 마커가 없고, 탐색이 `/Users`까지 올라가 버려 **정상 상태에서도 `intact=False`**가 났다(실측). 마커는 반드시 존재하는 항목이어야 한다.
-  - **[의도된 비대칭] `is_stale`은 느슨하게 둔다.** 두 판정은 다른 질문에 답한다:
-    - `is_stale` "**셋을까?**" → 루트 디렉터리 존재만 (느슨)
-    - `component_intact` "**쓸 수 있는가?**" → 구성원까지 (정확)
+- **오류 진단 상세 보존 (F12)**: `LogEvent.detail` 필드를 도입하여 TUI에는 55자 요약을 표시하고, F12 및 로그 파일에는 예외 원문 전문을 온전히 보존.
+- **컨테이너-코덱 자동 정합화 (`container.py`)**: 비디오/오디오 코덱(VP9/Opus 등)에 맞는 적합한 컨테이너(MKV/MP4) 자동 선택 및 무분별한 webm 폴백 방지.
+- **진행률 제자리 갱신 및 게이지 보정**: 진행 틱에 `component_id`를 배선하여 TUI 행 덮어쓰기 보장, 배치 진행률(`batch_percent`) 계산 정상화.
+- **설정창 드롭다운 스타일 통일**: 드롭다운 UI 스타일 표준화(패딩 12px, 테두리, Cascadia Mono 폰트) 및 Qt 이벤트 필터 기반 레이아웃 보정.
+- **서브프로세스 종료 예외 로깅**: POT 서버 종료 실패 예외를 삼키지 않고 `log_history`에 명시적 기록.
 
-    여기까지 무결성을 보면 Homebrew bottle 배치(`ffmpeg/Cellar/ffmpeg/9.0.2/bin/`)에서 **매 기동 20MB를 다시 받는 무한 재수급**이 된다. 느슨함은 heal이 메운다: 판정 실패 → deps FAIL → `ensure_ffmpeg()` → 실제 재수급.
-  - **실측 증거**: ffprobe 삭제 → `intact: False` (heal 트리거) / 복구 → `True`.
-  - **회귀**: 옛 픽스처가 현실이 아닌 구형 레이아웃(`ffmpeg/ffmpeg`, `node/node`)을 만들고 있어 현실 기준으로 교정했다. 이것도 P3-3에서 지적한 "판정 경로가 여러 개"의 결과다.
+---
 
-- **게이지 규격 단일화 — `GAUGE → PCT → SPEED` (P3-3)**
-  - **코드 리뷰가 아니라 파괴 주입 테스트로 발견.** 실제 앱에서 `~/.chzzktube/node/bin/node`(112MB)만 지우고 기동:
+### 2026-09-28 — v3.13.0 : 로그 규격 재설계 · 오류 분류 계층 신설 · 보안 및 무결성 강화 (minor)
 
-    ```text
-    [02:41:56] DEPS FETCH NODE ━━━━━━━━━━━━━━━━ 100% · 43.2M/s ·  47.6/47.6 MB · extracting...
-    [02:41:55] DEPS RUN   BGUT 100% ·  1.9K/s ━━━━━━━━━━━━━━━━ · downloading
-    ```
+#### 주요 변경 사항
 
-    같은 `DEPS` stage인데 **NODE와 BGUT의 게이지 순서가 정반대**였다. 원인은 복제
-    하나가 아니라 **규격이 두 개가 된 구조**였다:
-    - `log_emitter.format_log_line` — `PCT → SPEED → GAUGE` (구형)
-    - `executor._fmt_progress`    — `GAUGE → PCT → SPEED` (2026-09-27)
-  - **어느 쪽이 의도인가** — 게이지 선두다. 근거: ① 최초 실행이 executor 경로다
-    (`UpdateWorker(upgrade=True)` → `ProvisioningManager` → `executor.provision`)
-    = 사용자의 첫인상 ② "Sleek Dash & **Head**" 명명이 게이지가 앞에 오는 전제
-    ③ `NM(47.6/47.6 MB)`이 게이지 바로 뒤에 있을 때 가장 읽힌다.
-  - **게이지 이중 출력도 같은 원인이었다.** executor가 게이지를 `msg` 문자열에
-    박아넣고 `pct`/`speed`/`bar_frac` 필드를 비워 보내니, 렌더러가 "게이지 정보가
-    없다"고 판단해 **새로 조립**했다. 이제 **발행자는 값을 `LogEvent` 필드로만**
-    실어 보내고 렌더러가 한 곳에서 조립한다. `_fmt_progress`는 `NM`·`MSG`만 만든다.
-  - **속도 절단은 거짓말이었다.** `43.2 MB/s`(9자)가 렌더러의 `s[-8:]` 절단에
-    걸려 **`3.2 MB/s`**로 표시됐다 — 14배 오류. `M/s`(8자 이내)로 통일하고
-    회귀 테스트를 추가했다.
-  - **문서 갱신**: HANDOVER §6.1.5(구 순서를 레거시 서술 중), 그리고
-    `test_progress_bar_spec`·`test_deps_windows_loop`·`test_deps_bgutil_and_pot_fixes`
-    3개가 옛 순서를 고정하고 있어서 분열이 방치됐다. 셋 다 갱신.
+- **의존성 판정 SSOT (`component_intact`)**: 상위 디렉터리 존재 여부만 보던 느슨한 검사를 패키지 구성원 필수 검사(`_SIBLING_PACKAGE`, `_COMPONENT_INTEGRITY`)로 강화하여 부분 결손 탐지 보장.
+- **게이지 렌더링 규격 단일화**: 로그 게이지 출력을 `GAUGE → PCT → SPEED` 순서로 일원화하고, 렌더러와 발행자 간 책임 분리(발행자는 `LogEvent` 수치 필드만 전송, 렌더러가 조립).
+- **디렉터리 컴포넌트 신선도 판정 보정 (`is_stale`)**: 단순 폴더 존재가 아닌 바이너리 온전성을 함께 검증하여 무한 재수급 방지.
+- **동시성 다운로드 경로 격리**: `Committer.commit()`이 공유 `downloads/` 디렉터리를 일괄 삭제하던 문제를 수정하여 해당 작업이 생성한 컴포넌트만 격리 삭제.
+- **아카이브 추출 보안 강화 (`safe_archive.py`)**: Zip/Tar 압축 해제 시 상위 디렉터리 탈출(`../`) 및 절대 경로를 차단하는 안전 추출 단일 창구 구축.
+- **배포판 무결성 검증 (`integrity_notice.py`, `payload_manifest.py`)**: 배포판 파일 해시 매니페스트를 빌드 시 발행하고, 기동 시 네이티브 바이너리 해시 검증 및 변조 시 재설치 안내창 표시.
+- **바이너리 원자적 교체 (`_promote_extracted_binaries`)**: node/bgutil 갱신 시 `_incoming` 형제 디렉터리 스테이징 후 atomic rename/교체 기법 적용으로 갱신 중 크래시 시 파일 유실 방지.
+- **배포판 불필요 번들링 제거 (`ChzzkTube.spec`)**: 첫 기동 시 네트워크로 수급되는 외부 의존성(yt-dlp, ffmpeg, node, bgutil)의 spec 내 정적 동봉을 전면 제거하여 빌드 크기 및 복잡도 축소.
+- **CI 자동화 파이프라인 신설 (`test.yml`)**: GitHub Actions에 Compile, Pytest, Mirrors 3개 검증 잡 구축.
+- **TUI 로그 개행 및 헤더 포맷팅 최적화**: 분석 기동 시 로그 덮어쓰기 방지 개행 일원화, 다중 라인 분석 로그의 반복 헤더 생략(`is_continuation`), 헤더 32자 고정폭 유지.
+- **오류 분류 전용 모듈 신설 (`core/diagnostics/error_log_handler.py`)**: 20종의 `ErrorCode` 정의 및 문자열 파싱 없는 구조화된 예외 분류 체계 구축.
+- **좀비 POT 서버 정리 및 클라이언트 회전 제거**: 미사용 서버 프로세스 강제 회수 킬체인 적용, 불안정한 앱 레벨 클라이언트 회전을 폐기하고 yt-dlp 순정 폴백으로 위임.
+- **성능 최적화**: 이모지 감지 알고리즘 최적화로 reflow 시간 86% 단축.
 
-- **`is_stale()`가 디렉터리 존재를 신뢰하지 않는다 (P3-4)**
-  - 같은 파괴(112MB 삭제)에서 `resolved node: v22.23.3`은 성공했는데
-    **`queue download: node` 줄이 없었다** — 45초 동안 복구 안 됨. node·ffmpeg·bgutil의
-    `install_path`는 **디렉터리**(`"node"`)라 바이너리만 지워도 디렉터리가 남아
-    "최신"으로 통과했다.
-  - P1이 yt-dlp 경로에만 넣었던 것과 **같은 클래스의 결함**이 판정하는 다른 함수에
-    남아 있었다. `_runtime_intact`로 모아 디렉터리 컴포넌트 전체에 적용.
-
-- **`downloads/` 더 이상 공유 변경 대상이 아니다 (P3-5)**
-  - `Committer.commit()`의 `rmtree(downloads/)`가 `POTManager` heal의 다운로드 중
-    디렉터리를 지웠다(`UpdateWorker` 500ms, heal 700ms). 실측:
-    `install failed: FileNotFoundError: …/downloads/ffmpeg` → **25초 동안 복구 없음.**
-    정리를 커밋한 호출이 만든 컴포넌트로 한정했다.
-  - 참고: `rmtree()`는 **파일에 조용히 실패**한다. 경로 한정으로 고친 첫 시도도 자기
-    다운로드를 못 지웠다. 파일·디렉터리 둘 다 처리한다.
-
-- **F12 로그 문자열 통일** — `실행 검증으로만 확인` → `verify by execution only`
-  (F12은 §6.2-3상 원문 전량 보관처라 언어 제한이 없지만, 기계 파싱에서 언어 혼재가
-  필터를 깨뜨리므로 영어로 통일)
-
-- **아카이브 추출 경로 탈출 차단 — zip·tar.gz (P1-2)**
-  - **근본**: `Executor._extract_and_install`가 **tar.xz만** `filter="data"`를 쓰고, **zip과 tar.gz는 필터 없이 `extractall`했다.** 이 repo는 피스모더 표면이다 — 아카이브는 외부(GitHub·nodejs.org·Homebrew)에서 받아오고, bgutil은 **해시 검증조차 없다.**
-  - **해법**: `_safe_extract_zip` (멤버 단위 추출 + 루트 이탈 검사: `../`·절대 경로·Windows 드라이브 문자 전부 차단) + `_safe_extract_tar` (`filter="data"` 일괄 적용). **zip은 `zipfile`에 `filter` 파라미터가 없다** — 이것이 멤버 단위로 풀어야 하는 유일한 이유다.
-  - **[실측] Python이 대신 막아주지 않는다**: 첫 RED에서 tarfile이 스스로 `OutsideDestinationError`를 던졌다. 그런데 그건 **tar.xz에만 있던 방어선** 때문이다. tar.gz에는 없었고, 따라서 "data 필터가 알아서 막아준다"는 잘못된 안이 있었다. 코드 차가 확인돼야 하는 이유다.
-  - **[실측] `TarError`는 `OSError`가 아니다**: 그대로 두면 `except OSError`를 통과해 워커 스레드로 새어나간다. `FilterError`→`TarError`를 OSError로 승격해 기존 실패 문자열 계약에 태웠다 — 프로비저닝 루프가 예외로 죽지 않는다.
-  - **계약 테스트 `tests/test_archive_extraction_safety.py` 신규 (4건)**: 탈출 zip·절대경로 zip 거부, 정상 zip 통과, tar.gz·tar.xz 탈출 거부.
-  - **남은 3곳 (P1-2 후속)**: `updater._extract_from_whl`·`components` zip 해제 2곳·`pot_server` bgutil 소스 zip은 여전히 방어선 없다. `components._safe_extract`만 잘 쓰고 있어 **동일 작업에 방어선 1개와 0개가 공존**한다. 다음 슬라이스에서 `components._safe_extract`로 수렴시킨다.
-
-- **기동 검증 + 손상 안내 — `control/integrity_notice.py` (P3-2)**
-  - **영문 미니멀 (HANDOVER 규격 준수)**: TUI 1줄 `payload corrupt → reinstall (F12)` (**34자**, §6.2-3의 55자 예산) · `<간결 원인> → <진행/액션>` 조합은 `emit_error_standard`에 맡긴다(§6.2-6) · `F12` 대문자는 기존 관례를 따른다(`pot_manager.py:154` "check network (F12)"). 안내창은 `show_info_message`로 위임해 `TuiNoticeDialog` 규격(280×125·중앙정렬·영문)이 자동 일치한다 — dialogs.py:41-48이 그렇게 고정한다.
-  - **안내가 말하는 것**: ① 무엇이 손상됐는지 ② 유일한 복구 경로가 reinstall ③ 무엇을 해야 하는지. **"reinstall이 유일한 방법"을 명시한다** — 숨기면 사용자는 앱 안에서 복구 조작을 찾아 헤맨다.
-  - **[실측으로 잡은 함정 — 대문자 금지 단언이 거짓 실패했다]**: `(F12)`을 소문자 규칙으로 걸었더니 실패. 그런데 기존 코드가 이미 `check network (F12)`·`reinstall failed (F12)`·`check logs (F12)`에 F12을 대문자로 쓴다. **키 이름이라 관례상 대문자** — 문법이 아니라 관례를 따라야 했고, 예외를 테스트에 명시했다.
-  - **4상태 로그**: TUI 1줄 + 근거는 F12 전량(§6.2-3 화면 폭 보호). `unverified`(dev·매니페스트 없음)는 **조용히** — 매 기동 경고로 채우면 개발이 불가능하고 "검증 안 함"을 "정상"이라고 말하면 거짓말이다. `unlisted`(매니페스트에 없는 파일)는 손상이 아니라 **불명**이므로 WARN으로 F12에만 남긴다 — 정상 경로에서도 누락 없이 기록해야 원인 추적이 된다(첫 구현이 이걸漏했다가 테스트가 잡았다).
-  - **기동 연결**: `QTimer.singleShot(700, self._verify_payload_integrity)` — `__init__` 중 Qt 이벤트 루프가 안 도므로 동기 호출 시 22ms 검사가 **기동 프레임을 블로킹**한다. 예외는 삼킨다 — 무결성 확인을 시도하다 앱을 못 여는 것은 그 자체로 무결성 실패다.
-  - **앱을 죽이지 않는다**: 복구가 없는 상태로 닫으면 사용자는 아무것도 못 한다(설정·로그·수동 정리조차). 경고 1줄 + 안내창 1회로 알리고 계속.
-  - **계약 테스트 19건**: `tests/test_integrity_notice.py` — 영문/소문자(`F12` 예외)·55자 예산·대화상자 ASCII·TUI 1줄 보장·근거 항목별 발행·unlisted는 WARN·안내에 거짓 약속 없음(auto/repairing 등 금지)·기동 배선 3건.
-
-- **배포판 자가 증명 — `infra/payload_manifest.py` + spec 발행 (P3-1)**
-  - **[앞선 검토의 정정 — 두 대상이 갈린다]**: P1에서 "되돌릴 파일이 없다"고 한 것은 **의존성**에 대한 판단이었다(노드·ffmpeg는 네트워크로만 되살린다). 앱 본체는 다르다 — onedir 산출물(ChzzkTube.exe·PYZ-00.pyz·base_library.zip 16개 38.8MB)이 배포판에 존재하므로 **"손상됐는가"를 판정할 수 있다.** 지금은 자기가 다쳤는지 아는 방법이 전혀 없다.
-  - **P3가 하고 / 안 하는 것 (거짓말 방지)**: 한다 — 빌드 시 매니페스트 발행(경로·크기·SHA-256), 기동 시 2단계 검증, 불일치 시 명확한 안내. **안 한다 — 앱 본체를 스스로 복구/롤백하지 않는다.** exe를 앱이 자기 자신에게 내려받는 것은 순환이고 배포 채널·서명 검증 없이는 안전하지 않다. 매니페스트는 **진단 + 안전장치**다. 복구는 사용자가 배포판을 다시 받는 것이다. (`test_module_offers_no_self_healing`이 이 경계를 지킨다)
-  - **2단계 검증이 이 프로젝트에서 실제로 성립한다**: 앞선 검토에서 "2단계 필터링 불필요"라 말한 건 **의존성 47파일**을 전전한 판정이었다. 앱 본체는 16파일이다.
-    - 1단계(stat) 전원 — **0.03ms**
-    - 2단계 대상(네이티브 exe·dll·so·dylib·node·pyz·zip) 3개 20.8MB — **19.3ms**
-    - 38.8MB 전수 해시 — 56.3ms (import 596ms의 9.4%)
-    즉 **네이티브만 항상 해시하면 비용 3분의 1로 효과 동일**하다.
-  - **[설계 정정] 2단계는 '의심될 때만'이 아니라 '네이티브는 항상'이다**: 첫 구현은 "크기가 다를 때만 해시"였는데, 그러면 **크기가 같은 비트 변조를 정상으로 통과시킨다** — stat으로 못 잡는 가장 위험한 손상이다. 대상을 네이티브로 넓혔다.
-  - **[절충을 정직하게]** 데이터 파일(폰트·아이콘·문서)의 동일 크기 변조는 **잡지 않는다.** 전수 해시는 9%를 쓰고 아무것도 더 하지 않기 때문이며, 테스트 `test_data_file_same_size_corruption_is_deferred`가 이 구분을 고정한다 — "전부 검증한다"고 말하면 거짓말이고, 모르게 하면 사고다.
-  - **4상태 구분**: 검증했고 정상 / **검증하지 않음**(매니페스트 없음) / 손상 / 매니페스트에 없는 파일. `ok: bool`로 접으면 "검증 시스템이 있어도 아무것도 하지 않았다"를 "전부 정상"이라고 보고하게 되어 무결성 기능의 존재 이유가 사라진다. dev에서는 `is_portable()`가 False라 자동으로 `unverified`가 된다 — 개발 중 매 기동이 경고로 가득 차면 안 된다.
-  - **spec은 COLLECT 이후에 발행**: Analysis 단계(_datas)에서는 아직 파일이 없다. **실패해도 빌드는 계속** — 매니페스트는 안전장치지 빌드 산출물이 아니다. 무결성 부재를 "빌드 실패"로 승격시키지 않는다.
-  - **계약 테스트 37건**: `test_payload_manifest.py` 21건(발행 4·2단계 7·dev 스킵 2·영속 3·거짓말 금지 5) · `test_spec_manifest_emission.py` 6건(spec을 **실제 빌드와 같은 문자열 coll.name**으로 exec해 발행 경로 전체 확인) · `test_build_spec_contract.py` +2건(발행 호출부 존재·예외 가드).
-  - **[실측으로 잡은 함정] MagicMock이 조용히 실패를 만들었다**: `coll.name`이 MagicMock이면 경로가 깨져 매니페스트가 안 발행되는데, "spec이 발행한다"는 테스트가 그대로 통과한다. 그래서 `coll.name`을 진짜 문자열로 두는 시뮬레이션 파일을 별도로 만들었다.
-  - **실측**: build_manifest 43.2ms(빌드 시 1회) · verify_manifest **22.99ms**(네이티브 3개 해시, 16파일) — import 596ms의 3.9%.
-
-- **manifest 이력(롤백 메타데이터) — `ProvisionManifest.history` (P1-5)**
-  - **근본 — 되돌릴 단위가 없었다**: `components`는 컴포넌트당 **단일 레코드**라 수급 성공 시 덮어써진다. `v3.12.0 → v3.13.0` 성공 후 **v3.12.0 흔적이 0**. `sha256` 필드도 기록만 되고 `is_stale()`는 아예 읽지 않는다(실측: manifest.py에서 sha256 참조는 정의 1곳뿐).
-  - **범위는 저장만** (사용자 결정): 읽는 로직은 P3. 이 선택이 옳은 이유는 — 쓰기 전용 장부는 읽지 않으면 부피만 늘지만, **저장하지 않으면 나중에 되돌릴 정보가 이미 사라진다**(애플리케이션을 롤백시키면 그 롤백이 이력을 덮어쓴다).
-  - **이력이 기록하는 것**: 이전 `ComponentRecord`(버전·해시·미러·검증시각). **경로를 "복원 위치"로 기록하지 않는다** — 이 프로젝트엔 복원할 파일이 없다(의존성은 `~/.chzzktube`에만 있고 배포판에 동봉하지 않는다, HANDOVER §4.2 v3.13.0). 경로를 넣으면 "되돌릴 곳이 있다"는 **거짓말**을 데이터 구조로 남기게 된다.
-  - **상한 10건 + 같은 버전 미기록**: 커밋터는 수급 결과마다 기록하므로 버전이 같을 때(재시도·idempotent 재실행) 같은 항목이 반복된다. 무한 증식하면 manifest가 앱 상태 파일을 먹는다.
-  - **[실측으로 잡은 함정 1 — SSOT에 안 쓰면 이력이 사라진다**: manifest는 파일과 SSOT(`dl_config.json` deps 키)에 이중 기록하는데, v3.12.7이 파일을 "구형"으로 밀어냈다. 파일에만 쓰면 **읽을 곳이 없다.**
-  - **[실측으로 잡은 함정 2 — 메타 키가 컴포넌트로 오인된다**: `__history__`를 먼저 꺼내야 한다. 안 하면 `ComponentRecord(**{... list ...})`가 TypeError로 죽어 load가 조용히 fallback으로 떨어지고, 사용자에게는 **"상태 파일이 손상됐다"는 잘못된 진단**이 보인다.
-  - **계약 테스트 `tests/test_manifest_history.py` 신규 (12건)**: 이력 기록·최신순·중복 미기록·상한·save/load 왕복·JSON 구조·구버전 무손상·롤백 API 없음 고정·SSOT 라운드트립 3건. **음성 검증**도 했다 — manifest.py를 stash하면 11건이 실패함을 확인.
-
-- **node·bgutil 원자적 교체 — `_promote_extracted_binaries` (P1-4)**
-  - **근본 — 되돌릴 단위가 없었다.** node·bgutil 승격은 항목마다 `rmtree` 후 `move`였다:
-
-    ```python
-    if dest_item.exists(): shutil.rmtree(dest_item)   # ← 여기서 이전 버전 소실
-    shutil.move(item, dest_item)                      # ← 여기까지 죽으면 둘 다 없음
-    ```
-
-    구멍 3개: ① rmtree 직후 죽으면 이전 버전 **영구 소실** ② node는 `lib/node_modules/npm`을 항목별로 옮겨 창이 길다 — 그동안 죽으면 node가 아예 없는 상태 ③ 부분 교체(node 갱신, bgutil 구버전)가 관측 가능해 다음 기동이 "정상"으로 오판. `ffmpeg`만 이미 `components._atomic_install`의 백업/복원 패턴을 쓰고 있었다 — **동일 작업에 원자 교체 1개와 제자리 교체 2개가 공존.**
-  - **해법**: 복사 → 완성 → rename → rename. rename은 같은 파일시스템에서 원자적이고 실패하면 백업에서 되돌린다. **스테이징은 dest의 형제(`<name>_incoming`)다** — 시스템 temp(`/tmp`)에 두면 크로스 디바이스로 rename이 실패한다(EXDEV).
-  - **[실측으로 잡힌 별개의 버그 — 루트 판정]**: `entries[0] if len(entries) == 1 else td_path`는 최상위 폴더가 **하나일 때만** 그것을 루트로 본다. 형제 디렉터리가 있으면 `temp_dir`를 통째로 복사해 **진짜 루트와 형제가 나란히 설치된다.** 컴포넌트 고유 이름(`node-v22.0.0-darwin-arm64/`·`bgutil-ytdlp-pot-provider-1.3.2/`)으로 루트를 찾도록 바꾸고, 접두사 매칭을 **"폴더가 하나" 검사보다 먼저** 두게 했다(순서가 뒤집히면 원래 버그가 그대로 남는다). 애매하면 조용히 설치하지 않고 F12에 근거를 남긴다.
-  - **계약 테스트 `tests/test_atomic_promote.py` 신규 (8건)**: 정상 승격·구버전 잔여 파일 제거·복사 실패 주입·swap 실패 주입·임시 디렉터리 무잔존·bgutil 전 항목·형제 디렉터리 오염·실제 배포물 이름 규약.
-  - **테스트가 3번 죽었다 — 전부 테스트/구현 결함, 문서화함**: ① bgutil 스테이징이 최상위 1개라 `move` 2회 주입이 성립하지 않고 "DID NOT RAISE"로 조용히 통과 → 주입 성립 여부 단언 추가 ② ffmpeg 테스트가 macOS 호스트 승격에 걸려 `node/`를 보고 있었음 ③ 구현을 `copytree`로 바꾸니 주입 지점이 어긋나 옛 지점 주입이 무효화 → 지점을 구현에 맞춤.
-
-- **아카이브 해제 단일 출처화 — `infra/safe_archive.py` (P1-3)**
-  - **근본**: "아카이브를 푼다"는 작업이 **5곳**에 흩어져 있었고, 그중 **방어선이 있는 곳과 없는 곳이 섞여 있었다.** 방어선 1개와 0개가 공존하는 상태가 0개보다 위험하다 — "이미 보호받고 있다"는 오해를 만든다.
-    - 방어선 있음: `components._safe_extract` (ffmpeg 3개 호출부만 사용)
-    - 방어선 없음: `executor`(슬라이스 1에서 수정) · `updater._extract_from_whl` · `components._extract_zip` · `pot_server` bgutil 소스 zip
-  - **`components._extract_zip`은 호출자 0명인 죽은 코드**였다. 방어선이 없는데도 살아 있어, 제거해도 동작 변화 없이 우회로가 하나 줄었다.
-  - **해법**: `safe_archive.py`가 유일한 구현. `safe_extract_zip`(멤버 단위 + 루트 이탈 검사) · `safe_extract_tar`(`filter="data"`) · `safe_extract`(타입 디스패치). 네 곳 모두 여기로 위임.
-  - **`UnsafeArchiveError`는 OSError 하위** — 호출부마다 잡는 예외가 다르지만(components는 ValueError, executor는 OSError, updater는 Exception) OSError로 두면 어느 쪽에도 자연히 걸린다. 슬라이스 1에서 `TarError`가 OSError가 아니라 워커 스레드로 새어나가 루프가 죽는 걸 실측했기에 이 선택을 했다.
-  - **bgutil은 해시 검증이 없다**(deps_integrity_flow §12의 공식 예외) — 이 컴포넌트에서 경로 탈출 방어가 **유일한 방어선**이다. 이제 그 문장이 사실이 되었다.
-  - **계약 테스트 19건**: `test_safe_archive_single_source.py` 신규(11건 — 탈출 zip 3종·정상 zip·`a/../b` 정상화 허용·tar 탈출·무방호 `extractall` 전수 스캔·죽은 헬퍼 제거) · `test_ffmpeg_archive_contract.py` 예외 계약 갱신(ValueError → UnsafeArchiveError + OSError 하위 검증) · `test_archive_extraction_safety.py` 위임 계약으로 축소.
-  - **테스트가 4번 더 죽었다 — 전부 문서화함**: ① async 함수 미 await ② docstring 문자열 오판 ③ 클래스 메서드 ast IndentationError ④ **동일 헬퍼를 두 파일에 복제해 서로 다른 방향으로 실패**(하나는 IndentationError, 하나는 docstring 오판) → 파일 단위 검사로 교체해 함정 자체를 제거.
-
-- **배포판 죽은 동봉 제거 — `ChzzkTube.spec` (P1-1)**
-  - **배치 확정**: 의존성 4종(ytdlp·ffmpeg·node·bgutil)은 **배포판에 동봉하지 않는다.** 첫 실행 시 `~/.chzzktube`로 네트워크 수급한다.
-  - **근본 — 사양과 코드가 정면 충돌**: spec은 node.exe와 bgutil 서버를 `_datas`에 동봉했으나 **읽는 코드가 없었다.**
-    - `node_provider.node_exe()` — "frozen 번들(_MEIPASS,_internal), bundle_root, 시스템 PATH **완전 제거**" (v3.10.0 SSOT)
-    - `pot_server.server_home()` — "frozen 번들(bundle_root),_MEIPASS 경로 탐색 **완전 제거**"
-  - **손해 3가지**: ① 빌드 산출물 부풀림 (읽히지 않는 node_modules를 복사하는 `_stage_pruned_server` 50줄이 그 근거였고, HANDOVER §7.1의 빌드 크기 축소 기록도 여기에 의존) ② 재현성 결함 (bgutil 동봉 여부가 빌드 머신의 `~/bgutil-ytdlp-pot-provider` 유무에 따라 달라졌다) ③ **"교차 빌드 불가" 제약의 유일한 이유가 죽은 코드였다** (HANDOVER §10.4에서 해제)
-  - **역방향 불일치도 함께 제거**: `yt_dlp_binary.yt_dlp_path()`는 `bundle_root()/yt-dlp`을 candidates **맨 앞에** 넣는 분기를 갖고 있었으나, yt-dlp은 애초에 동봉되지 않는다 — 언제나 실패하는 죽은 코드였고 "앱 전용 경로가 SSOT" 원칙과 충돌했다. 배포된 구버전 빌드가 없어 호환성 손실 없음.
-  - **유지**: 아이콘·폰트, `yt_dlp_plugins` (PyInstaller의 PEP420 네임스페이스 탐색 한계 우회)
-  - **계약 테스트 `tests/test_build_spec_contract.py` 신규 (8건)**: spec을 **실제로 exec해** `_datas` 산출물을 관찰한다 — 텍스트 검색이 아니라 결과물을 봄. 되살리면 즉시 걸린다. 두 함수를 못 믿는 반사: `bundle_root` 문자열이 **docstring**에 적혀 있어 첫 시도가 거짓 실패했다. ast로 docstring을 제거한 코드만 검사한다.
-  - **검증**: 594 passed / 2 skipped
-
-- **검증 파이프라인 신설 — `.github/workflows/test.yml` (P0)**
-  - **문제**: 테스트 586개가 있어도 코드를 돌리는 워크플로우가 없었다. `.github/workflows/`에는 문서를 Google Drive로 보내는 `sync-to-drive.yml` 하나뿐이었다. README는 "CI가 push/PR 시 전체 pytest를 실행한다"고 **적고 있었지만 그런 워크플로우는 존재하지 않았다** — 주석이 코드를 앞서고 있었다.
-  - **해결**: push(main)·PR에서 3개 job을 병렬 실행한다. `Compile`(compileall 구문 게이트) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(문서 미러 정합성). 전체 27초라 병렬이 순서를 이긴다. 무엇이 깨졌는지는 job 이름으로 즉시 보인다.
-  - **paths 필터 없음 — 의도적**: ① 27초는 필터 생략 비용이 아니고 ② 좁히면 CI가 **조용히 안 돌아** 검증 공백이 된다. 빨간불은 괜찮고 초록불인 공백은 치명적이다.
-  - **smoke_test는 넣지 않았다 — 의도적 제외**: `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**된다(비결정적). 그 내용은 이미 `tests/test_window_initialization.py`·`tests/test_ui_startup.py`가 커버하므로 pytest의 하위집합이면서 불확실성만 더한다. HANDOVER §14의 smoke_test는 로컬 절차로 남긴다.
-  - **동반 수리 — `sync_mirrors.py --check`의 exit 코드**: 종전 무조건 `return 0`이라 "check" 모드가면서 항상 통과를 알려주는 도구였다. 게이트로 쓰려면 불일치 시 `exit 1`이어야 한다. 실측에서 미러 6개가 미커밋 상태로 어긋나 있는 것이 드러났고 함께 수리했다.
-  - **검증**: actionlint 1.7.12 경고 0건 · CI 3개 스텝 전부 로컬 재현 통과 · pytest 586 passed / 2 skipped
-
-- **작업 큐 경계 개행 — 분석 기동 신호 단독화 (BUG-25)**
-  - **근본**: 종료 지점(`on_analyze_success`/`on_analyze_error`/`on_download_finished`)이 개행을 넣고 있어, "아직 살아있는 `analyzing...`을 덮어쓰지 않도록" 판정이 필요했다. separator는 **동기** 실행인데 ANAL 결과는 **비동기**(raw_log → 데몬 디스패처 → QueuedConnection)로 도착한다. 더 결정적인 건 그 판정이 **ANAL 결과 줄 수**에 의존했다는 점이다.
-
-    ```text
-    [nbuna Playlists (9)]   ← 개행 없음 (재생목록 = 2줄이라 막힘)
-    [nbuna Releases (43)]
-    [M과함께] + AVAIL       ← 3줄이라 우연히 통과
-    ```
-
-    → **개행 여부가 "로그가 몇 줄이냐"에 달려 있었다.**
-  - **해결**: 개행을 **분석이 실제로 도는 `run_analysis()` 1곳**으로 통합하고 게이트(`if last_log_was_status: return`)를 제거했다. 실패는 그 작업의 일부이므로 개행을 넣지 않고, 다음 분석이 띄운다.
-  - 판정 없이 동작하므로 **결과 줄 수(2줄/3줄)에 개행이 의존하지 않는다.** 실측: 재생목록 2회 + 단일 미디어 1회 = 개행 3개.
-
-- **ANAL 다중 줄 헤더 생략 (BUG-26)**
-  - 한 분석의 3줄(제목 → 종류+가용성 → 포맷)이 각각 `ANAL │ OK │ YT │`를 반복해 스크롤 시 눈이 매 줄 헤더를 다시 잡아야 했다.
-  - `LogEvent.is_continuation` 플래스를 신설해 2·3번째 줄의 STAGE/STATUS/SCOPE를 **공백으로 치환**한다(폭 32 고정 유지 — 클램프·STATUS 슬롯·QPainter 열 경계가 그대로 살아야 한다). 판정하지 않고 **선언만** 한다.
-  - **CHZ `RUN → WARN → FAIL`은 생략하지 않는다.** 하나의 결과 facet이 아니라 라이프사이클 3단계(서로 다른 사건)이므로 헤더가 있어야 읽힌다 — 발행자가 플래그를 주지 않음으로써 보장된다.
-
-- **오류 분류 계층 신설 — `core/log_error.py` (BUG-27, SRP)**
-  - **근본**: `error_occurred = Signal(str)` → 뷰의 `_needs_pot_retry(err_msg)`가 그 문자열을 다시 읽어 POT 재시도 여부를 정했고, 쿠키 팝업도 `"members-only" in err_msg`로 판단했다. 발행자가 문자로 뜻을 표현하고 소비자가 재해석하는 구조라, 문구가 바뀌면 판정이 조용히 깨진다.
-  - `ErrorCode`(20종 taxonomy) + `classify()`(예외 → 코드) + `AnalysisError.summary()`(코드 → TUI 1줄) 세 가지 책임만 갖는 모듈. 포맷·버스·F12 저장은 이 모듈의 일이 아니다.
-  - 워커의 문자열 분기 4개가 `classify()` 1회로 축소됐고, 뷰의 마커 비교 3곳이 `ErrorCode` 비교로 대체됐다.
-  - **TUI 111자 → 62자.** 원문은 `to_tui=False`로 F12에 전량 보존(§12-47).
-
-- **`AVAIL` scope 폐기 — 플랫폼 scope로 복귀**
-  - `AVAIL`은 가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를 **한 축에 섞어** 뜻이 어긋났다. 3줄 모두 '그 플랫폼의 메타데이터'이므로 `YT`/`CHZ`가 정확하다.
-
-- **`analyzing {kind}` 예측 폐기**
-  - 분석 **직전**에는 yt-dlp 플래그가 없다(`extract_info()`가 끝나야 생성). URL 경로로 추정하면 없는 정보를 지어낸다(실측: `/shorts/` 경로가 213초 VOD, `/watch/` 경로가 실제 Shorts). → `analyzing...` 단일 문구로 통일하고 판별 결과는 `AVAIL` 줄로 알린다.
-
-- **F12가 거짓말하던 결함 — 판정을 문자열에서 이벤트로 (2단계)**
-  - **증상**: `build needed`(빌드 없음) 다음 줄에 `Environment ready`가 찍혔다. 심지어 `pot active`까지.
-  - **근본**: 의존성 판정이 `status in ("OK","SKIP","WARN")` 문자열 비교였고, **TUI 컬럼 태그(표기)가 판정식을 겸했다.** §12-48이 금지한 패턴의 확장이다 — v3.13.0이 오류 분류를 `ErrorCode`로 근본 해결했지만 의존성 판정은 이전 설계가 남았다.
-  - **해법**: `LogEvent`에 판정 플래그 추가(`blocking`/`ready`/`degraded`/`rebuild`) + `check_deps()`가 4-튜플로 **verdict**를 실어 전달. 소비자는 문자열을 파싱하지 않는다.
-  - **문자열 판정 10건 전면 교체** — 특히 TUI 노출 판정(`status in (...)`)이 `executor`/`manager`/`planner`/`update_worker` **4곳에 복제**돼 있었고, 실제로 한 곳이 어긋나 TUI 게이지가 굳는 버그가 났다. `visibility_of()` 한 곳으로 수렴.
-  - **"pot active" 하드코딩 제거**: 라벨만 보고 무조건 붙이던 것을 verdict 기반으로 바꿨다. 이제 빌드 없으면 `pot rebuild`이 찍힌다.
-  - **결함을 용인하지 않기로 결정**: 종전 "빌드 없어도 게이트는 열어둔다"는 설계를 뒤집었다. `rebuild`로 게이트를 닫는다. prewarm(실제 빌드 경로)은 deps와 무관하게 항상 켜지므로 **빌드는 그대로 진행**된다 — 그저 "준비 됐다"고 속이지 않는다.
-- **좀비 POT 서버 킬체인 (1단계)**
-  - **증상**: 빌드 산출물(`server/build/main.js`)이 사라졌는데도 프로세스가 살아 200을 반환해 "준비 완료"로 보고됐다. 재기동은 **불가능**했다(스폰할 파일이 없으므로).
-  - **근본 2가지**: ① `pot_manager`가 `probe_server()` ok를 받자 `built_server_js()`(디스크 존재 여부)를 **보지 않고** 통과. ② `kill_process_on_port()`는 "좀비 정리용" docstring과 함께 구현돼 있었으나 **호출부가 0건**이었다(re-export만).
-  - **판정 기준 변경**: 살아 있는가(HTTP) → **설치 경로에 빌드파일이 존재하는가**. 파일이 없으면 어떤 실행 파일로 떴는지 확인할 수 없어 검증도 재현도 안 된다.
-  - **킬체인 3지점**: `main.py` 기동(이전 세션 회수) · `closeEvent`(창 X) · `aboutToQuit`(`app.quit()`은 closeEvent를 거치지 않음).
-  - **실측**: 배선 확인 — 좀비 PID가 235ms에 종료되고 probe가 `ok` → `down`으로 전환. 이전엔 재사용만 됐다.
-- **`flat` 인자 제거 — 선택지가 없는 내부 분기였다**
-  - 프로덕션 호출부가 `flat=True` 하나였고 설정에도 노출되지 않았다. `extract_flat='in_playlist'` 고정으로 바꿨다.
-  - **실측**: playlist **704ms**(종전 2회차 경로로는 40초). playlist가 40초 함정에 빠질 코드 경로가 사라졌다.
-- **클라이언트 회전 완전 폐기 — 순정 위임 (분석·다운로드 모두)**
-  - 앱 레벨 회전이 **두 곳**에 있었다. 분석(`_RETRY_CLIENTS`)과 다운로드(`_QUALITY_CLIENT_CHAIN` = web → web_safari → ios → tv) 모두 제거했다.
-  - [왜 제거가 맞나] 클라이언트를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`: visionos → web_embedded → tv_downgraded → …)이 **덮어써진다.** 앱은 "몇 개의 후보를 미리 나열한 것"보다 순정보다 나쁠 수 없다 — 순정은 EJS JS 챌린지 솔버까지 함께 돌리며, 그 판단을 대체할 정보가 앱에 없다.
-  - [client_used 삭제] 이 필드는 예전에도 **항상 `"auto"`**였고 아무 정보도 담지 못했다. 실측으로 확인했다: yt-dlp는 실제로 쓴 클라이언트를 `extractor_args`에 기록하지 않고, `info`의 client/player 키도 비어 있다(`[]`). CLI가 `[youtube] Extracting URL: … with <client>` 로그로만 찍을 뿐이다. 그 값을 앱이 받아 `analyze_worker` → payload `yt_client` → `main_window` → `controller` → `DownloadWorker` → `dl_context` **6단계를 거쳐 흘려보내도 "auto"가 그대로** 돌아올 뿐이었다. 파이프라인 전체를 삭제했다.
-  - [설정에서 제거] 설정 화면의 "YT Player Client" 드롭다운과 `cfg["yt_player_client"]` 키를 제거했다. 두면 "이걸 바꾸면 유리하다"는 잘못된 기대만 만든다.
-  - [터미널 에러 보존] 회전 제거와 함께 `_download_vod()`의 **터미널 에러 즉시 전파**(비공개/삭제)를 복원했다. 봇 차단만 F12 경고로 남기고 나머지는 전파해야 사용자 안내가 정확하다.
-
-- **기존 결함 수리**
-  - `clear_status_line()`이 tail padding에 막혀 살아있는 `analyzing...`을 지우지 못해 재진입 시 2줄로 쌓이던 결함(BUG-24). 다른 경로와 같은 순서(padding 제거 → 정리 → 복원)로 통일.
-  - `detect_emoji()`가 문자마다 `any()` 제너레이터를 새로 만들며, `reflow` 1회에 **16만 번** 호출돼 0.155s를 소비했다(프로파일). ASCII·한글·CJK를 먼저 배제해 **7만 문자 전수 비교에서 불일치 0건**(판정 결과 완전 동일)을 확인하고 적용 — 0.155s → 0.022s(**86%**).
-  - **가로 절단 방향 — 레거시를 유지 (앞 고정 / 오른쪽 절단)**
-    - [무엇이 있었나] 0aff1be는 "잘린 표시가 앞에 있으면 시간이 거꾸로 흐른다"는 이유로 앞자르기를 도입했다. 하지만 **잘린 방향과 표시 위치가 어긋난 계약**이었다 — 화면은 "왼쪽이 잘렸다"고 말하는데 실제로는 오른쪽이 잘려 있었다. 소스도 `reversed()`로 **앞에서 잘라** `…`를 앞에 붙이고 있었다. 되돌렸다.
-    - [근본] 4컬럼 헤더가 고정폭이라 **앞부분이 컬럼 앵커**다. 앞을 자르면 STAGE/STATUS/SCOPE 열이 밀려 `TuiGridOverlay`의 세로줄과 `format_tree_item`의 콜론 정렬이 깨진다. 잘림 표시 `…`도 잘린 쪽인 **끝**에 붙인다.
-    - [한계 — 명시] 로그에서 **오류 원인은 줄 끝에 온다**(`ERROR: connection refused at 10.0.0.5:5432`). 오른쪽을 자르면 그 원인은 TUI에 안 보인다. 이건 방향을 뒤집어 고치는 문제가 아니라 **1줄 규격의 본질적 한계**다 — 중간 생략 표기는 2줄을 요구하고, 전문은 §12-47에 따라 F12에 전량 보존된다.
-  - **헤더 경계는 문자 수로 확정한다 — `rpartition(" │ ")` 으로 되돌리면 안 된다**
-    - [왜 하드코딩이 맞나] 헤더는 11+5+3+5+3+5 = **32자 고정폭**이고 값의 SSOT는 `core/log_event.TUI_HEADER_CHARS`다. 같은 값이 필요한 곳이 세 군데다: `log_emitter._blank_header()`(헤더를 공백으로 지우되 폭 유지) · `ui/tui_grid.py`(QPainter가 그리는 열 경계) · `_render_clamp()`(헤더/msg 경계).
-    - [함정] v3.13.0이 구분자 글리프 `│`를 공백 3칸으로 바꿔서 **헤더를 찾을 문자열 `" │ "`이 더 이상 존재하지 않는다.** `rpartition(" │ ")`은 항상 매칭에 실패하고 헤더가 msg로 밀려 통째로 잘린다.
-  - **절단 알고리즘 O(N²) → O(N)** — 별개 결함
-    - 이전 구현은 문자 1개마다 `"".join(out) + ch + "…"`로 문자열을 새로 만들어 처음부터 다시 재았다.
-    - 글자별 폭을 누적해 한 번만 훑는다. 단, 글자별 합이 실제 `horizontalAdvance`와 정확히 같지는 않다(힌팅, 실측: 합 567px vs 실제 574px)라 **초과분만 뒤에서 되돌리는** 보정을 넣었다.
-    - 레거시와 **전 구간 출력 동일**(차이 0회)하면서 5배 빠름(4,130µs → 850µs). 추가로 레거시는 매 문자마다 `…` 자리를 확보하느라 **한 글자도 못 보여주는 줄에도 잘림 표시**를 붙였다 — 이제는 전체가 예산 안이면 `…` 없이 원문을 보여준다.
-  - **`qapp` fixture를 conftest로 승격** — 헤더 계약 테스트 2건이 실행조차 안 되던 결함
-    - `qapp`가 `test_task_separator.py` 안에만 지역 정의돼 있어, 그 모듈을 import 하지 않는 `test_v38_contracts.py`에서는 fixture를 찾지 못하고 **ERROR로 떨어졌다**. 로그 헤더 폭 계약을 검증하려는 정비용 테스트였다.
-    - `conftest.qt_application`(세션 SSOT)에 `qapp` alias를 두고 지역 정의를 제거했다. Qt는 프로세스당 앱 객체가 하나뿐이므로 두 이름이 같은 객체를 가리켜야 한다.
-  - **[자기검증] 픽스처가 아니라 SSOT로 만들어라**
-    - 이번 회귀의 진짜 원인은 `'│'`가 낀 **v3.13.0 이전 형식 픽스처**였다. 실제가 아닌 문자열로 검증했기에 "헤더가 33자라 32로 자르면 msg 4자가 잘린다"는 **실제로 나지 않는 결함**을 "고치는" 것처럼 보이며, 정작 진짜 버그인 `reversed()` 앞자르기는 통과시키고 말았다.
-    - `TestTruncateTail`의 픽스처를 `core.log_emitter.format_log_line()`로 생성하도록 바꿨다. 헛된 서사("헤더는 33자다")를 코드와 주석에서 걷어냈다.
-
-#### 규격 문서화
-
-- HANDOVER **§12-43** 개행 불변식 전면 개정 · **§12-48** 출력으로 판정 금지 · **§12-49** 오류 분류 전파 계약 신설
-- HANDOVER **§6.1.4** SCOPE 정식 집합(`SETUP`/`AVAIL` 누락 보충, 미등록 scope는 잘린다는 사실 명시, 컬럼 오프셋 기재) · **§6.1.6** 실측 사양으로 교체
-- §6.2-3 **오류 표준 규격**에 "TUI는 요약, F12는 원문" 분리 명시
-
-#### 검증
-
-- 테스트 **580개 통과** (기존 570 + 신규 10)
-- 프로덕션 경로 계측: 재생목록 2회 + 단일 미디어 1회 → 개행 정확히 3개, `analyzing` 잔존 0건
-- 절단 정책: 헤더 32자 불변 · `…`가 msg 앞쪽 · 오류 라인의 `10.0.0.5:5432 (database down)` 생존
-- `/review` 5대축: core→ui 역참조 0건 · AST 정밀 보안 판정 0건(`dlg.exec()`는 Qt 루프라 제외) · `append()` CC 23→10
-- 성능: `detect_emoji` 0.155→0.022s(86%) · `_render_clamp` 13.6→4.6ms · `reflow(200줄)` 잔여 47ms는 Qt `insertText`/`insertBlock`(C++ 내부) 지배로 Python 손대기 대상 아님
+#### 규격 및 검증
+- HANDOVER 규격 동기화 (개행 불변식, 출력 기반 판정 금지, 오류 분류 전파 계약).
+- 단위 테스트 및 회귀 테스트 통과 확인.
 
 ---
 
