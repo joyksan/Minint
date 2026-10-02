@@ -115,6 +115,17 @@ jobs:
           fi
           echo "계층 역참조 검사 통과 (core -> infra 위반 0건)"
 
+      - name: 모듈 크기 상한선 검사 (ADR-LOC Soft Warning)
+        run: |
+          echo "=== 모듈 800 LOC 상한선 점검 (UI 복합 컨테이너 제외) ==="
+          find chzzktube -type f -name "*.py" ! -path "chzzktube/ui/*" | while read -r file; do
+            lines=$(wc -l < "$file" | tr -d ' ')
+            if [ "$lines" -gt 800 ]; then
+              echo "::warning file=$file::LARGE FILE (ADR-LOC): $file ($lines LOC > 800 LOC 권고치)"
+            fi
+          done
+          echo "모듈 크기 점검 완료 (정보성 소프트 워닝)"
+
       - name: py_compile 전체 소스
         run: >
           uv run python -m compileall -q
