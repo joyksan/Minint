@@ -35,10 +35,11 @@ from chzzktube.control.controller import MediaController, _is_valid_url
 from chzzktube.control.gate_state import GateState
 from chzzktube.control.pot_manager import POTManager
 from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core import config, log_emitter_service as log_emitter, log_handler as log_error, log_history, raw_log_handler as raw_log
+from chzzktube.core import config, log_emitter_service as log_emitter, log_handler as log_error, raw_log_handler as raw_log
 from chzzktube.core.content_type import detect_log_content_kind
 from chzzktube.core.site_detector import _dl_platform, _short_platform
 from chzzktube.core.log_emitter_service import emit_component
+from chzzktube.core.diagnostics import log_history
 from chzzktube.core.diagnostics.log_event import LogEvent
 from chzzktube.core.media import format_stream_summary
 from chzzktube.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
@@ -454,7 +455,7 @@ class MainWindow(QMainWindow):
             # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
             # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
             try:
-                from chzzktube.core import log_history
+                from chzzktube.core.diagnostics import log_history
 
                 log_history.log(
                     f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",

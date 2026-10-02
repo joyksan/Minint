@@ -34,7 +34,7 @@ def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
     재현할 수 없고, "무엇이 안 죽었나"만 알면 아무것도 못 한다.
     """
     try:
-        from chzzktube.core import log_history
+        from chzzktube.core.diagnostics import log_history
 
         log_history.log(
             f"[raw-log] DISPATCH FAILED: {type(err).__name__}: {err}\n"
@@ -50,7 +50,7 @@ def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
 def _log_subscriber_failure(kind: str, err: BaseException) -> None:
     """구독자 실패 기록 (ADR-018) — 다른 구독자 전달은 계속한다."""
     try:
-        from chzzktube.core import log_history
+        from chzzktube.core.diagnostics import log_history
 
         log_history.log(
             f"[raw-log] {kind} raised: {type(err).__name__}: {err}",
@@ -102,7 +102,7 @@ class _RawDispatcher:
                 return
             self._overflowed = True
         try:
-            from chzzktube.core import log_history
+            from chzzktube.core.diagnostics import log_history
             log_history.log(f"[raw-log] {_HISTORY_SUMMARY}", level="WARN")
         except Exception:  # noqa: BLE001, S110 — 버스 오버플로 기록 중 히스토리 실패는 격리
             pass
@@ -173,7 +173,7 @@ class _RawDispatcher:
         to_f12 = not getattr(event, "is_progress", False)
 
         try:
-            from chzzktube.core import log_history
+            from chzzktube.core.diagnostics import log_history
             if to_f12:
                 # [P3-17] 파일 히스토리에도 원문을 남긴다. F12 창을 열지
                 # 않고 grep만으로 원인을 찾을 수 있어야 한다 — 실기동에서
