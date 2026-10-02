@@ -1,7 +1,7 @@
 # ChzzkTube 설계 철학 및 개발 방향성
 
 > **기준선**: v4.0.0 (2026-10-03)  
-> **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/active/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/active/[v4.0.0]rename_plan.md)  
+> **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)  
 > **관련 문서**: [`core_pipeline_architecture.md`](core_pipeline_architecture.md) · [`DEVELOPMENT_GUARDRAILS.md`](../guides/DEVELOPMENT_GUARDRAILS.md)
 
 이 문서는 **v4.0.0 대규모 아키텍처 개편을 통해 확립된 설계 철학**을 명문화한다.  
@@ -22,7 +22,7 @@ UI (ui/) → Control (control/) → Workers (workers/)
 하위 계층은 상위 계층을 절대 import하지 않는다.
 
 | 계층 | 허용 의존 | 금지 의존 |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | `core/` | `core/` 내부 · stdlib | `infra/` `control/` `pipeline/` `ui/` `workers/` |
 | `infra/` | `core/` `infra/` · stdlib · 외부 패키지 | `ui/` `workers/` |
 | `control/` | `core/` `infra/` `control/` · PySide6 | `ui/` |
@@ -51,7 +51,7 @@ v4.0.0에서 두 개의 서브패키지가 신설되었다: `core/diagnostics/`�
 두 경우 모두 **공통 접두어를 가진 모듈이 N개 군집을 이루었을 때** 서브패키지화가 결정되었다.
 
 | 서브패키지 | 군집 기준 | 이전 상태 |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | `core/diagnostics/` | `log_*` 접두어 5종 (1,317 LOC) | `core/` 루트 노출 — 인지 부하 |
 | `infra/ytdlp/` | `yt_dlp*`/`ytdlp*` 접두어 4종 | `infra/` 루트 분산 — cohesion 결여 |
 
@@ -119,7 +119,7 @@ core/utils_util.py  ❌  →  core/text_parser.py + core/time_helper.py  ✅  (S
 폴더명과 겹치지 않으면서 행위를 구분하는 접미사는 허용된다.
 
 | 허용 역할 표식 | 예시 |
-|:---|:---|
+| :--- | :--- |
 | `_service` | `log_emitter_service.py`, `pot_server_service.py` |
 | `_handler` | `finalizer_handler.py`, `raw_log_handler.py` |
 | `_registry` | `components_registry.py` (ui/components/와 실재 충돌 방지) |
@@ -144,7 +144,7 @@ core/utils_util.py  ❌  →  core/text_parser.py + core/time_helper.py  ✅  (S
 ### 4.1 LOC 한도는 부채의 조기 경보다
 
 | 한도 | 수준 | 대응 |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | 600 LOC | 권고 | 분리 검토 시작 |
 | 800 LOC | ADR-LOC 소프트 워닝 | CI가 경고 출력 |
 | 1,000 LOC | 강제 한도 | 책임 분리 없이 진행 불가 |
@@ -232,7 +232,7 @@ elif platform == "twitch":  # 새 플랫폼
 ### 5.3 미래 확장 경계
 
 | 확장 지점 | 현재 상태 | 확장 방향 |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | 새 미디어 플랫폼 추가 | `site_detector.py` 딕셔너리 엔트리 추가 | `pipeline/target_downloader/` 내 새 핸들러 모듈 추가 |
 | 새 우회 전략 추가 | POT Layer가 조건부 기동 | Layer N+1을 파이프라인에 삽입 |
 | 새 외부 바이너리 수급 | `infra/provisioning/` 플래너 확장 | `resolver.py`에 새 바이너리 규칙 추가 |
@@ -284,7 +284,7 @@ Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
 ### 7.1 현재 확인된 미해소 부채 (Phase 5 이후)
 
 | 부채 항목 | 위치 | 규모 | 우선도 |
-|:---|:---|:---|:---|
+| :--- | :--- | :--- | :--- |
 | `ui/dialogs.py` God Module 분리 | `ui/` | 1,321줄 | 🔴 높음 |
 | `core/event_bus.py` Qt 결합 해소 | `core/` | Qt Signal 직접 의존 | 🟡 중간 |
 | `control/pot_manager.py` → `pot_coordinator.py` | `control/` | `manager` 금지 명칭 잔존 | 🟡 중간 |
