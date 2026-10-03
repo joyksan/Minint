@@ -7,7 +7,7 @@ from typing import ClassVar
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from minint.control.pot_manager import POTManager
+from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_state import StartupState
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_error_standard
@@ -54,9 +54,9 @@ class StartupCoordinator(QObject):
     integrity_check_due = Signal()   # singleShot(700) 만료 → 페이로드 검증
     watchdog_poll = Signal()         # 1초 주기 → 워치독 만료 폴링
 
-    def __init__(self, pot_manager: POTManager, parent=None):
+    def __init__(self, pot_coordinator: POTCoordinator, parent=None):
         super().__init__()
-        self._pot = pot_manager
+        self._pot = pot_coordinator
         self._state = StartupState()
         self._lock = threading.RLock()
         # deps 검사 근거(버전 요약). UpdateWorker가 **보고**하고 READY는

@@ -202,7 +202,7 @@ class TestMissingWarnPropagation:
         """워커는 감지만 한다 — `emit_error_warn`을 직접 부르면 안 된다."""
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
         assert "emit_error_warn" not in pot, (
             "감지 지점(POTManager)이 WARN 문구를 만든다 — 표기는 StartupCoordinator 단독"
         )
@@ -288,7 +288,7 @@ class TestMissingWarnPropagation:
         """
         from pathlib import Path
         src = (Path(__file__).resolve().parents[1]
-               / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+               / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
         code = [ln.split("#", 1)[0] for ln in src.splitlines()]
         code = "\n".join(code)
 
@@ -371,7 +371,7 @@ class TestReadyElevationOwnership:
         """
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
         coord = (root / "minint" / "control"
                  / "startup_coordinator.py").read_text(encoding="utf-8")
 
@@ -451,7 +451,7 @@ class TestReadyElevationOwnership:
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         comp = (root / "minint" / "infra" / "components_registry.py").read_text(encoding="utf-8")
-        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
 
         # ① 호스트 승격(절대경로 포함)은 F12 경로로만
         assert "log_f12_net(f\"bootstrapped from host" in comp, (

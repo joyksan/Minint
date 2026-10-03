@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 from minint.control import gate_state
 from minint.control.controller import MediaController, _is_valid_url
 from minint.control.gate_state import GateState
-from minint.control.pot_manager import POTManager
+from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core import config
 from minint.core.content_type import detect_log_content_kind
@@ -194,8 +194,9 @@ class MainWindow(QMainWindow):
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
         # 단일 인스턴스 원칙 (HANDOVER §7): 시그널 연결 전 최초 1회만 생성
-        self._pot_manager = POTManager()
-        self._startup_coord = StartupCoordinator(self._pot_manager, self)
+        self._pot_coordinator = POTCoordinator()
+        self._pot_manager = self._pot_coordinator
+        self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
