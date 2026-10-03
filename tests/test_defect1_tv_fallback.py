@@ -167,20 +167,20 @@ class TestHttpDownloadWatchdogHeartbeat:
         import minint.pipeline.target_downloader as td
         import minint.pipeline.target_downloader.error as td_error
 
-        # [테스트용] 모듈 내 상수 단축 (5초 → 0.5초)
-        td_error._WATCHDOG_HEARTBEAT_INTERVAL = 0.5
+        # [테스트용] 모듈 내 상수 단축 (5초 → 0.05초로 안전 경화)
+        td_error._WATCHDOG_HEARTBEAT_INTERVAL = 0.05
 
-        # 느린 응답 시뮬레이션 - 0.1초 지연으로 총 1초 이상 소요
+        # 느린 응답 시뮬레이션 - 0.02초 지연으로 하트비트 3회 이상 유발
         class SlowResponse:
             def __init__(self):
-                self.chunks = [b"a" * 1024] * 12
+                self.chunks = [b"a" * 1024] * 8
                 self.idx = 0
             def read(self, n):
                 if self.idx >= len(self.chunks):
                     return b""
                 chunk = self.chunks[self.idx]
                 self.idx += 1
-                time.sleep(0.1)  # 0.1초 지연
+                time.sleep(0.02)  # 0.02초 지연 (총 0.16초)
                 return chunk
             def __enter__(self):
                 return self

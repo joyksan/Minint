@@ -522,7 +522,7 @@ class TestPotStatusBusWiring:
 
         deadline = time.time() + 2.0
         while time.time() < deadline and not events:
-            time.sleep(0.02)
+            time.sleep(0.005)
         assert events, "POT 상태 변경이 raw 버스에 기록되지 않음"
         ev = events[-1]
         assert ev.stage == "POT"
@@ -543,7 +543,7 @@ class TestPotStatusBusWiring:
 
         deadline = time.time() + 2.0
         while time.time() < deadline and not events:
-            time.sleep(0.02)
+            time.sleep(0.005)
         ev = [e for e in events if getattr(e, "stage", "") == "POT"][-1]
         assert ev.status == "FAIL"
         assert ev.is_error is True
