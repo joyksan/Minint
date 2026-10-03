@@ -68,7 +68,6 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 - **HeaderBar**: 경로 제어, 설정, 로그 토글 등 1계층 UI 담당.
 - **ActionBar**: URL 입력창, 실시간 정규식 사전 검증(Soft Warning), 디바운스, 다운로드/분석 액션 트리거 담당.
-- **StatusBar**: 하단 상태 표시줄 담당.
 
 ---
 

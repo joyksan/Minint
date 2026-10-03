@@ -11,7 +11,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 
 ```text
 [Layer 5: UI Layer] (minint/ui/)
-  └── MainWindow, Dialogs, Theme, LogConsole, Components (HeaderBar, ActionBar, StatusBar)
+  └── MainWindow, Dialogs, Theme, LogConsole, Components (HeaderBar, ActionBar)
        │ (Qt Signals & Direct Call)
        ▼
 [Layer 4: Control Layer] (minint/control/)
@@ -59,10 +59,9 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/theme.py` | `Theme`, `apply_theme` | QSS 스타일시트, 모노스페이스 폰트, 팔레트 단일 진실 |
 | `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
 | `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
-| `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar, StatusBar 재수출 Facade |
+| `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar 재수출 Facade |
 | `ui/components/header_bar.py` | `HeaderBar` | 앱 타이틀, 버전 라벨, 상태 인디케이터 위젯 |
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
-| `ui/components/status_bar.py` | `StatusBar` | 하단 상태 표시줄 위젯 |
 
 ### 2.2 제어 계층 (`minint/control/`, 7개 모듈)
 
