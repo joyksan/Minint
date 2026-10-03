@@ -28,6 +28,45 @@ from minint.pipeline.target_downloader.error import _emit_error_log
 # 만들고, 실제 실행은 `target_downloader.youtube_vod`가 한다. 이 모듈은
 # yt_dlp를 호출하지 않는다.
 
+def _commit_to_media_library(ctx, item) -> None:
+    """[v4.0.0 Phase 5] 다운로드 성공 미디어 레코드 라이브러리 원자적 커밋."""
+    import datetime
+    import os
+
+    from minint.core import media_library
+
+    url = getattr(item, "url", None) or (item.get("url") if isinstance(item, dict) else str(item))
+    title = getattr(item, "title", None) or (item.get("title") if isinstance(item, dict) else "") or "video"
+    item_id = getattr(item, "id", None) or (item.get("id") if isinstance(item, dict) else "") or url
+
+    # 최종 파일 경로 추적
+    file_path = (
+        getattr(ctx, "_pp_last_file", None)
+        or getattr(ctx, "current_file", None)
+        or (item.get("file_path") if isinstance(item, dict) else "")
+        or ""
+    )
+    if not file_path or not os.path.exists(file_path):
+        return
+
+    file_size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
+
+    record = media_library.MediaRecord(
+        id=str(item_id),
+        title=str(title),
+        url=str(url),
+        file_path=str(file_path),
+        file_size=file_size,
+        duration=int(getattr(item, "duration", 0) or 0),
+        thumbnail_path=str(getattr(item, "thumbnail", "") or ""),
+        downloaded_at=datetime.datetime.now().astimezone().isoformat(),
+        uploader=str(getattr(item, "uploader", "") or ""),
+        format=str(getattr(item, "format", "") or ""),
+        platform=str(_dl_platform(url)),
+    )
+    media_library.add_record(record)
+
+
 class DownloadWorker(QThread):
     # [v3.3.0] 로그는 raw 버스(raw_log.raw) 단일 경유 — log_concise/log_full 시그널 폐기.
     finished_all = Signal(int, int)
@@ -179,6 +218,10 @@ class DownloadWorker(QThread):
                 result = _td.download_target(ctx, item, failed_targets, skip_targets)
                 if result is True:
                     success_count += 1
+                    try:
+                        _commit_to_media_library(ctx, item)
+                    except Exception:  # noqa: BLE001, S110
+                        pass
                 elif result == "skip":
                     # download_target 내부에서 skip 로그 출력 및 skip_targets 수집 완료
                     pass
