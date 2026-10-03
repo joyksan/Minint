@@ -20,9 +20,12 @@
 | **핵심 아키텍처** | [core_pipeline_architecture.md](architecture/core_pipeline_architecture.md) | 6대 계층 구조, 90개 모듈 전수 명세, 3계층 우회 파이프라인, 렌더링 엔진 정책 |
 | **설계 철학 & 방향성** | [design_philosophy.md](architecture/design_philosophy.md) | **필독**: 계층 경계 WHY, 명명 3대 원칙, OCP 구현, 동시성/자가치유, 법적 방어선, 듀얼채널 관측성, 미해소 부채 로드맵 |
 | **UI 및 시그널** | [ui_and_signal_map.md](architecture/ui_and_signal_map.md) | 모노스페이스 TUI 표준, 컴포넌트 구조, 기동 시퀀스, Worker↔UI 시그널 계약, `cfg`/`state` 데이터 구조 |
+| **이벤트 버스 지도** | [event_bus_map.md](architecture/event_bus_map.md) | 13종 도메인 이벤트 규격, Pub/Sub 이벤트 버스 발행·구독 매핑 및 신호 흐름 |
+| **의존성 수급 아키텍처** | [deps_architecture.md](architecture/deps_architecture.md) | 외부 바이너리(FFmpeg, Node.js, yt-dlp) 4단계 공급 파이프라인 및 플랫폼별 격리 전략 |
+| **의존성 무결성 흐름** | [deps_integrity_flow.md](architecture/deps_integrity_flow.md) | 의존성 무결성 진단, 자가치유 4대 상태 전이(READY/FIRST_RUN/UPDATE/DAMAGE) 시퀀스 |
 | **로깅 정책** | [LOGGING_POLICY.md](guides/LOGGING_POLICY.md) | 4컬럼 고정 조판, 16블록 선두 게이지, F12 `is_progress` 배제, ANAL 3줄 스펙, 8대 로깅 철칙. SCOPE 정식 집합(`AVAIL`, `SETUP` 등 필수 등록, 미등록 시 `MEDIA` → `MEDI` 절단 방지) 및 POT 게이트 F12 전용 격리 |
 | **개발 가드레일** | [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md) | **필독**: 51개 불변식 전수, 하지 말 것(회귀 방지 사고 사례), 보안/성능 방어선, 파일 규칙 |
-| **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 76개 모듈 명세, 5대 유지보수 원칙 |
+| **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 78개 모듈 명세, 5대 유지보수 원칙 |
 | **릴리즈 & CI/CD** | [release-and-cicd.md](guides/release-and-cicd.md) | 버전 관리 절차(SSOT, `bump_version.py`), 체리피킹 원칙, 자동 업데이트, OS별 빌드 체크리스트 |
 | **문서 명명 표준** | [document-naming.md](guides/document-naming.md) | `docs/` 및 `tasks/` 파일 명명 규격 및 생명주기 관리 규칙 |
 | **plan 문서 작성 규격** | [plan_specification_guide.md](guides/plan_specification_guide.md) | `plan` 문서 파일 명명 규격 및 작성 표준 정의 |
