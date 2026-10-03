@@ -59,6 +59,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/theme.py` | `Theme`, `apply_theme` | QSS 스타일시트, 모노스페이스 폰트, 팔레트 단일 진실 |
 | `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
 | `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
+| `ui/tui_grid.py` | `TuiGridOverlay` | TUI 문자열 그리드 조판 및 픽셀/컬럼 매핑 보조 |
 | `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar 재수출 Facade |
 | `ui/components/header_bar.py` | `HeaderBar` | 앱 타이틀, 버전 라벨, 상태 인디케이터 위젯 |
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
@@ -90,6 +91,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | --- | --- | --- |
 | `pipeline/__init__.py` | 파이프라인 선언 | 파이프라인 진입점 재수출 |
 | `pipeline/dl_context.py` | `DownloadContext` | 다운로드 트랜잭션 상태를 담는 불변 Dataclass |
+| `pipeline/classifier_service.py` | `ItemClassifier` | 미디어 항목 사전 분류 및 규격 단일 출처 (OCP) |
 | `pipeline/live_recorder_handler.py` | `LiveRecorderHandler` | 치지직/외부 실시간 HLS 스트림 FFmpeg 캡처 및 리먹싱 |
 | `pipeline/finalizer_handler.py` | `FinalizerHandler` | 작업 완료/실패 마감 처리 및 단일 TUI 요약 발행 |
 | `pipeline/progress_emitter_service.py` | `ProgressEmitterService` | yt-dlp 훅을 TUI/F12 LogEvent 규격으로 변환/중계 |
@@ -110,6 +112,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | --- | --- | --- |
 | `core/__init__.py` | 코어 선언 | 코어 도메인 진입점 재수출 |
 | `core/config.py` | `default_config`, `APP_VERSION` | 설정 기본값(23개 키), 경로 계약 SSOT |
+| `core/client_opts.py` | `apply_client_opts` | yt-dlp 런타임 옵션 빌더 및 병렬 단편화 설정 SSOT |
 | `core/event_bus.py` | `EventBus`, `Event` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
 | `core/chzzk_client.py` | `ChzzkClient` | 치지직 공식 API 클라이언트 (인증, 클립, VOD, 라이브 정보) |
@@ -142,6 +145,8 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `infra/components_registry.py` | `ComponentsRegistry` | FFmpeg, Node 등 외부 바이너리 레지스트리 및 경로 해석 |
 | `infra/updater.py` | `check_deps`, `is_first_run` | 의존성 패키지 무결성 및 업데이트 상태 판정 |
 | `infra/archiver.py` | `extract_archive` | ZIP/TAR 아카이브 무결성 검증 기반 안전 전개 |
+| `infra/cleaner.py` | `cleanup_on_startup` | 기동/종료 시 임시 파일 및 수급 잔여물 정리 |
+| `infra/dep_fault_signal.py` | `DepSignal`, `analyze` | 외부 바이너리 실행 장애 및 결함 상태 진단 판정 |
 | `infra/os_platform.py` | `get_platform_info` | OS/아키텍처 판별 및 플랫폼 전용 플래그(`CREATE_NO_WINDOW` 등) |
 | `infra/paths.py` | `writable_base`, `server_home` | 앱 캐시, 설정, 런타임 자산 경로 단일 출처 |
 | `infra/payload_manifest.py` | `verify_deployment` | 배포판 SHA-256 자가 증명 및 손상 진단 |
