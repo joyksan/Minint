@@ -159,3 +159,70 @@ class TestF12HoldsRawText:
         assert "Errno 22" in written[0], (
             "예외 원문 detail이 F12에서 사라졌다 — 진단 불가"
         )
+
+
+class TestDualProjectionRouting:
+    """[v4.0.0] 단일 발행-이원 투영 및 Zero Redundancy 자동 라우팅 계약 검증."""
+
+    def test_default_to_tui_none_auto_routes_to_both(self):
+        """to_tui=None 시 기본 업무 로그는 TUI와 F12 모두에 자동 투영된다."""
+        d = raw_log._RawDispatcher()
+        got_tui, got_f12 = [], []
+        d.subscribe_concise(lambda e, *_: got_tui.append(e))
+        d.subscribe_full(lambda e, *_: got_f12.append(e))
+
+        ev = LogEvent(stage="DL", status="RUN", scope="YT", msg="starting stream")
+        d._dispatch(ev, to_tui=None)
+
+        assert len(got_tui) == 1, "TUI에 자동 투영되지 않음"
+        assert len(got_f12) == 1, "F12에 자동 투영되지 않음"
+        assert got_tui[0].msg == "starting stream"
+
+    def test_audit_only_excluded_from_tui(self):
+        """audit_only=True는 TUI를 건너뛰고 F12에만 온전히 기록된다 (Zero Redundancy)."""
+        d = raw_log._RawDispatcher()
+        got_tui, got_f12 = [], []
+        d.subscribe_concise(lambda e, *_: got_tui.append(e))
+        d.subscribe_full(lambda e, *_: got_f12.append(e))
+
+        ev = LogEvent(
+            stage="SYS", status="OK", scope="CFG",
+            msg="set resolution=1080p", audit_only=True,
+        )
+        d._dispatch(ev, to_tui=None)
+
+        assert len(got_tui) == 0, "audit_only 로그가 TUI에 잘못 노출됨"
+        assert len(got_f12) == 1, "audit_only 로그가 F12에서 누락됨"
+        assert got_f12[0].msg == "set resolution=1080p"
+
+    def test_debug_level_excluded_from_tui(self):
+        """level='DEBUG' 로그는 TUI에 가지 않고 F12에만 기록된다."""
+        d = raw_log._RawDispatcher()
+        got_tui, got_f12 = [], []
+        d.subscribe_concise(lambda e, *_: got_tui.append(e))
+        d.subscribe_full(lambda e, *_: got_f12.append(e))
+
+        ev = LogEvent(stage="DEPS", status="RUN", scope="CLI", msg="internal trace", level="DEBUG")
+        d._dispatch(ev, to_tui=None)
+
+        assert len(got_tui) == 0, "DEBUG 로그가 TUI에 노출됨"
+        assert len(got_f12) == 1, "DEBUG 로그가 F12에서 누락됨"
+
+    def test_explicit_to_tui_override_respected(self):
+        """명시적 to_tui 인자는 속성 판정보다 우선한다 (하위 호환)."""
+        d = raw_log._RawDispatcher()
+        got_tui, got_f12 = [], []
+        d.subscribe_concise(lambda e, *_: got_tui.append(e))
+        d.subscribe_full(lambda e, *_: got_f12.append(e))
+
+        # to_tui=False 명시 -> TUI 배제
+        ev1 = LogEvent(stage="DL", status="OK", scope="YT", msg="explicit false")
+        d._dispatch(ev1, to_tui=False)
+        assert len(got_tui) == 0
+        assert len(got_f12) == 1
+
+        # to_tui=True 명시 -> audit_only여도 TUI 강제 통과
+        ev2 = LogEvent(stage="DL", status="OK", scope="YT", msg="forced true", audit_only=True)
+        d._dispatch(ev2, to_tui=True)
+        assert len(got_tui) == 1
+        assert got_tui[0].msg == "forced true"

@@ -88,9 +88,9 @@ class _RawDispatcher:
             if fn not in self._full_subs:
                 self._full_subs.append(fn)
 
-    def publish(self, event: LogEvent, to_tui: bool) -> bool:
+    def publish(self, event: LogEvent, to_tui: bool | None = None) -> bool:
         try:
-            self._queue.put_nowait((event, bool(to_tui)))
+            self._queue.put_nowait((event, to_tui))
             return True
         except queue.Full:
             self._record_overflow()
@@ -138,7 +138,7 @@ class _RawDispatcher:
             finally:
                 self._queue.task_done()
 
-    def _dispatch(self, event: LogEvent, to_tui: bool) -> None:
+    def _dispatch(self, event: LogEvent, to_tui: bool | None) -> None:
         # [F12 = 원문 창고 — v3.12.7] 진행률 하트비트는 TUI 전용이다.
         # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
         # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
@@ -172,6 +172,19 @@ class _RawDispatcher:
         # yt-dlp이 status로 말해 주는 것을 신뢰하는 것이 유일하게 정확하다.
         to_f12 = not getattr(event, "is_progress", False)
 
+        # [v4.0.0 단일 발행-이원 투영 / Zero Redundancy TUI 판정]
+        # 1. to_tui가 명시적 bool이면 해당 호출부의 의사를 존중한다 (하위 호환).
+        # 2. to_tui가 None(기본값)이면:
+        #    - audit_only=True (설정/쿠키/경로/임시파일/락/종료 등 화면중복/감사로그) -> TUI 배제
+        #    - level="DEBUG" -> TUI 배제
+        #    - 그 외 업무 진행/결과/경고/에러 로그 -> TUI 자동 투영
+        if to_tui is None:
+            audit_only = bool(getattr(event, "audit_only", False))
+            level = str(getattr(event, "level", "INFO")).upper()
+            to_tui_resolved = (not audit_only) and (level != "DEBUG")
+        else:
+            to_tui_resolved = bool(to_tui)
+
         try:
             from . import log_history
             if to_f12:
@@ -193,7 +206,7 @@ class _RawDispatcher:
             if to_f12:
                 self._full_events.append(event)
             full_subs = tuple(self._full_subs) if to_f12 else ()
-            concise_subs = tuple(self._concise_subs) if to_tui else ()
+            concise_subs = tuple(self._concise_subs) if to_tui_resolved else ()
 
         for fn in full_subs:
             try:
@@ -250,9 +263,14 @@ def subscribe_full(fn):
     _dispatcher.subscribe_full(fn)
 
 
-def raw(tag, msg, is_status=False, is_error=False, to_tui=False,
+def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
         component_id: str | None = None, is_progress: bool = False):
-    """단일 진입점 — 앱의 모든 행동과 갱신형 메타데이터는 여기로 수신된다."""
+    """단일 진입점 — 앱의 모든 행동과 갱신형 메타데이터는 여기로 수신된다.
+
+    [v4.0.0 단일 발행-이원 투영 SSOT]
+    - to_tui=None (기본값): event의 audit_only 및 level 속성을 기반으로 TUI 투영 여부 자동 판정
+    - to_tui=True/False (명시값): 호출부 지정 의사를 존중 (하위 호환)
+    """
     if not isinstance(msg, LogEvent):
         msg = LogEvent(
             stage="SYS",
@@ -288,23 +306,28 @@ def shutdown(timeout: float = 1.0) -> None:
 
 def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: bool = False,
                 tag: str = "deps-cli", stage: str = "DEPS", scope: str = "CLI"):
-    """F12 상세로그 전용 CLI 실행 결과 발행 ($ cmdline + 원문 출력).
+    """CLI 실행 결과 발행 — 단일 발행-이원 투영 ($ cmdline 요약 + 원문 output detail 동봉).
 
-    - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
-    - truncate_for_full_log 적용: 최대 6줄, 160자 제한
-    - [ADR-018] component_id를 **쓰지 않는다** — 그래서 갱신형 자동 판정에
-      걸리지 않는다. 한 번의 호출이 여러 이벤트로 나뉘는데 모두 기록돼야
-      하므로, 여기서 플래그로 예외를 만들 필요가 없다.
+    - TUI: $ cmd 요약 라인 1줄 노출
+    - F12 / 파일: $ cmd + output 실행 전문(detail) 온전 보존
     """
     if cmd == "":
         return
     if cmd:
         raw(
             tag,
-            LogEvent(stage=stage, status="RUN", scope=scope, msg=f"$ {cmd}", is_error=is_error, rendered=True),
-            to_tui=False,
+            LogEvent(
+                stage=stage,
+                status="FAIL" if is_error else "RUN",
+                scope=scope,
+                msg=f"$ {cmd}",
+                detail=(output or "").strip(),
+                is_error=is_error,
+                rendered=True,
+            ),
+            to_tui=None,
         )
-    if output:
+    elif output:
         from minint.core.text_parser import truncate_for_full_log
         clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
         for line in clean_out.splitlines():
@@ -316,20 +339,15 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
                     scope=scope,
                     msg=line,
                     is_error=is_error,
+                    audit_only=True,
                     rendered=True,
                 ),
-                to_tui=False,
+                to_tui=None,
             )
 
 
 def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
-    """F12 상세로그 전용 네트워크/시스템 원문 로그 발행.
-
-    - to_tui=False 강제: 메인 콘솔 오염 절대 차단
-    - [ADR-018] component_id를 쓰지 않는다 — 연속된 HTTP GET이 갱신형으로
-      삼혀지면 **네트워크 원문 추적이 F12에서 끊긴다**(실측). 판정기가
-      식별자 부재로 구분하므로 예외 플래그가 필요 없다.
-    """
+    """네트워크/시스템 로그 발행 — 단일 발행-이원 투영."""
     if not msg:
         return
     raw(
@@ -342,6 +360,6 @@ def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
             is_error=is_error,
             rendered=True,
         ),
-        to_tui=False,
+        to_tui=None,
     )
 
