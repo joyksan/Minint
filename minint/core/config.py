@@ -74,7 +74,7 @@ def app_data_dir() -> str:
         Linux   : ~/.local/share/Minint/
         Windows : %LOCALAPPDATA%/Minint/
 
-    [왜 `~/.chzzktube`를 버리는가]
+    [왜 홈 디렉터리 점폴더를 쓰지 않는가]
     deps가 395M 산다. 앱을 지웠을 때 사용자가 "설정이 왜 사라졌지"를 겪는
     지점이며, 백업 도구가 기본적으로 모르는 위치다. OS 표준을 쓰면
     사용자가 "앱 지원 데이터"라는 익숙한 자리에서 찾는다.
@@ -232,108 +232,6 @@ def _safe_state_file(name):
         return False
 
 
-def _pre_p3_16_base() -> str | None:
-    """P3-16 **이전** 앱 상태 루트 (이관 출발점). 지금과 같으면 None.
-
-    [이전 계약]
-        macOS / Linux: `~/.chzzktube`      ← 395M deps가 여기 있었다
-        Windows      : `%LOCALAPPDATA%/ChzzkTube`
-
-    [Windows는 이관이 필요 없다]
-    Windows의 이전 경로가 이미 OS 표준이라 이전 경로 == 현재 경로다.
-    그 경우 None을 돌려 아무것도 하지 않는다 — 자기 자신을 자기 자신에게
-    옮기는 사고를 막는다.
-    """
-    if sys.platform == "win32":
-        old = os.path.join(
-            os.environ.get("LOCALAPPDATA")
-            or os.path.join(os.environ.get("USERPROFILE", ""), "AppData", "Local"),
-            _APP_NAME,
-        )
-    else:
-        old = os.path.join(os.path.expanduser("~"), ".chzzktube")
-    if not os.path.isdir(old) or os.path.normpath(old) == os.path.normpath(
-        app_data_dir()
-    ):
-        return None
-    return old
-
-
-def _move_preserving(src: str, dst: str) -> bool:
-    """파일을 옮긴다 — 같은 볼륨이면 rename(메타데이터만), 아니면 복사.
-
-    [왜 rename 우선인가]
-    deps 395M를 실제로 복사하면 첫 실행이 수 분 걸린다. 같은 볼륨 내
-    `os.rename`은 **데이터를 복사하지 않고 디렉터리 엔트리만 갱신**한다.
-    다른 볼륨(외장 디스크 등)일 때만 `shutil.move`로 폴백한다.
-    """
-    if os.path.exists(dst):
-        return False  # 목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    try:
-        os.rename(src, dst)
-        return True
-    except OSError:
-        # EXDEV(다른 볼륨) 또는 rename 실패 → 복사로 폴백
-        try:
-            shutil.move(src, dst)
-            return True
-        except (OSError, shutil.Error):
-            return False
-
-
-def migrate_pre_p3_16_state() -> list[str]:
-    """`~/.chzzktube` → OS 표준 앱 데이터 경로로 이관 (P3-16 / ADR-011).
-
-    [이관 대상]
-      - 의존성 4종 폴더 (`MIRROR_REGISTRY`의 `install_rel_path` 최상위)
-      - `dl_config.json` (deps + 사용자 설정)
-      - `provision_manifest.json` (구 형식 — 읽지 않지만 지우지 않는다)
-      - `logs/` (사용자 확정: 보존)
-      - `bgutil_server.log`
-
-    [왜 `deps` 수정이 필요 없는가]
-    `deps.install_path`는 **상대경로**다. 이관이 끝나면 새 루트를 자동으로
-    따라간다. 절대경로였다면 395M를 받은 사용자가 전량 재수급을 겪는다.
-
-    [멱등] 기동 시 매번 호출해도 안전하다. 옮길 것이 없으면 빈 리스트.
-    [실패해도 조용히 넘어간다] 마이그레이션은 편의 기능이지 기동의 전제조건이 아니다.
-    """
-    old = _pre_p3_16_base()
-    if not old:
-        return []
-    new = app_data_dir()
-    if not os.path.isdir(old):
-        return []
-
-    moved: list[str] = []
-
-    # 의존성 폴더는 registry가 SSOT — 경로 이름을 여기서 다시 박지 않는다.
-    # 계층 경계: core -> infra 정적 역참조 방지를 위해 importlib로 지연 로드
-    try:
-        resolver_mod = importlib.import_module("minint.infra.provisioning.resolver")
-        mirror_registry = getattr(resolver_mod, "MIRROR_REGISTRY", {})
-
-        top_dirs = {
-            spec.install_rel_path.split("/")[0]
-            for spec in mirror_registry.values()
-            if getattr(spec, "install_rel_path", None)
-        }
-    except Exception:  # noqa: BLE001 — registry를 못 읽으면 이관하지 않는다
-        top_dirs = set()
-
-    for name in sorted(top_dirs) + [
-        "dl_config.json", "provision_manifest.json",
-        "logs", "bgutil_server.log",
-    ]:
-        src = os.path.join(old, name)
-        if not os.path.exists(src):
-            continue
-        if _move_preserving(src, os.path.join(new, name)):
-            moved.append(name)
-    return moved
-
-
 def migrate_legacy_state():
     """옛 경로의 설정·로그를 앱 상태 루트로 이관. 기동 시 1회 호출.
 
@@ -462,7 +360,7 @@ def default_config():
     """기본 설정 딕셔너리 생성.
 
     [P3-16] `download_path` 기본값을 **OS 다운로드 폴더**로 바꿨다.
-    이전엔 앱 상태 루트(`~/.chzzktube`)였는데, 앱을 지우면 사용자가 받은
+    이전엔 앱 상태 루트였는데, 앱을 지우면 사용자가 받은
     영상까지 함께 사라진다. deps·로그는 **앱이 소유**하지만 영상은
     **사용자가 소유**한다. → `default_download_dir()`.
     """

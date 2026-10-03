@@ -196,7 +196,7 @@ def _wire_all_but_ytdlp(monkeypatch, base):
 
     [v3.13.0] bundled_npm_ok까지 패치해야 한다. node_provider는
     `from minint.infra.paths import get_writable_base`로 **모듈 시점에
-    캡처**하므로 paths 쪽만 바꾸면 정합성 검사가 진짜 ~/.chzzktube를 본다
+    캡처**하므로 paths 쪽만 바꾸면 정합성 검사가 진짜 <앱 상태 루트>를 본다
     (이 테스트가 처음 실패한 이유 — 실제 환경에 npm이 없음). 판정과 탐색이
     **같은 경로**를 보게 해야 "정상 픽스처"가 정말 정상이다.
     """
@@ -391,7 +391,7 @@ class TestS3PotServerOnlyMissing:
 
         [v3.13.0] node_provider.get_writable_base도 묶어야 한다 —
         bundled_npm_ok가 모듈 시점에 캡처한 경로를 쓰기 때문에 paths 쪽만
-        바꾸면 정합성 검사가 진짜 ~/.chzzktube를 본다. 탐색과 판정이
+        바꾸면 정합성 검사가 진짜 <앱 상태 루트>를 본다. 탐색과 판정이
         **같은 경로**를 보게 해야 이 픽스처가 정말 "정상"이다.
         """
         y = base / "bin" / "yt-dlp"

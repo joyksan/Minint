@@ -148,7 +148,7 @@ class TestResolverReturnContract:
     def test_yt_dlp_path_returns_path(self, tmp_path, monkeypatch):
         """`yt_dlp_path()`는 `Path | None`을 반환한다 (.exists() 호출 계약).
 
-        [P3-15a] 격리 없이 실 `~/.chzzktube`를 보고 있었다.
+        [P3-15a] 격리 없이 실 앱 상태 루트를 보고 있었다.
         경로가 `bin/` → `yt-dlp/`로 바뀌자 조용히 **skip**되기 시작했다
         ("yt-dlp 미설치"). 통과가 아니라 **아무것도 안 한 것**이었다 —
         이 테스트는 자기 컴퓨터에 yt-dlp이 있을 때만 검증한다.

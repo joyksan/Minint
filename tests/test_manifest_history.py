@@ -160,7 +160,7 @@ class TestNoReaderYet:
         """이력은 메타데이터다 — 파일 경로가 아니라 레코드다.
 
         [왜 이걸 고정하는가] 이 프로젝트에는 **복원할 파일이 없다**
-        (의존성은 `~/.chzzktube`에만 있고 배포판에 동봉하지 않는다 —
+        (의존성은 앱 상태 루트에만 있고 배포판에 동봉하지 않는다 —
         HANDOVER §4.2 v3.13.0). 그래서 이력에 경로를 넣으면 "되돌릴
         곳이 있다"는 **거짓말**을 데이터 구조로 남기게 된다. 지금은
         순수 메타데이터만 기록한다.
@@ -200,7 +200,7 @@ class TestStateRootRoundTrip:
 
         captured: dict = {}
 
-        # 상태 루트를 고정해 사용자 환경(~/.chzzktube)을 건드리지 않는다
+        # 상태 루트를 고정해 사용자 환경(<앱 상태 루트>)을 건드리지 않는다
         monkeypatch.setattr(manifest_mod, "_is_state_root", lambda base: True)
         monkeypatch.setattr(config, "save_state_deps", lambda deps: captured.update(deps))
         monkeypatch.setattr(config, "load_state_deps", lambda: dict(captured))

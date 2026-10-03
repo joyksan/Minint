@@ -53,9 +53,6 @@ _config.migrate_legacy_state()
 # manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
 _config.migrate_manifest_to_state()
 
-# [경로 이관 P3-16] OS 표준 앱 데이터 경로 이관
-_config.migrate_pre_p3_16_state()
-
 from minint.ui.main_window import main
 
 if __name__ == "__main__":

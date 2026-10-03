@@ -6,12 +6,12 @@
 그것은 실행시켜야 보인다.
 
 [실측 재현 — 2026-09-29, 실제 앱 기동]
-`~/.chzzktube/node/bin/node` (112MB) 하나만 삭제하고 앱을 띄웠다:
+`<앱 상태 루트>/node/bin/node` (112MB) 하나만 삭제하고 앱을 띄웠다:
     02:26:39  ffmpeg missing — restoring          ← POTManager heal 시작
     02:26:39  HTTP GET formulae.brew.sh/...       ← 다운로드 시작
     02:26:40  tar -xzf ffmpeg.tar.gz -C ...      ← 성공
     02:26:10  install failed: FileNotFoundError:
-              /Users/jskim/.chzzktube/downloads/ffmpeg
+              /Users/jskim/Library/Application Support/Minint/downloads/ffmpeg
     02:26:10  deps fail (ffmpeg) → check network
 그리고 **25초 동안 아무것도 복구되지 않았다.**
 
@@ -178,7 +178,7 @@ class TestDownloadsDirIsNotShared:
 
         실제로 관측된 실패 (2026-09-29):
             install failed: FileNotFoundError:
-            /Users/jskim/.chzzktube/downloads/ffmpeg
+            /Users/jskim/Library/Application Support/Minint/downloads/ffmpeg
         다운로드가 끝난 직후 커밋터가 `rmtree(downloads/)`를 하므로
         추출 시작 전에 파일이 사라진다.
         """

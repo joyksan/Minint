@@ -34,7 +34,7 @@ class TestPathUnification:
     def test_writable_base_platform_contract(self, monkeypatch, tmp_path):
         """OS 표준 경로 + Windows만 LOCALAPPDATA를 따른다.
 
-        [P3-16] 이 테스트가 `~/.chzzktube`를 계약으로 고정하고 있었다.
+        [P3-16] 이 테스트가 앱 상태 루트를 계약으로 고정하고 있었다.
         ADR-011에서 OS 표준으로 옮겼으므로 **의도를 유지하고 기대값만**
         바꾼다 — "Windows만 LOCALAPPDATA를 따른다"는 여전히 중요하다.
         """

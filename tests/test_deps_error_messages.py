@@ -48,7 +48,7 @@ class TestDepsTuiStaysShort:
         [
             "install failed: FileNotFoundError: required file missing "
             "([Errno 2] No such file or directory: "
-            "'/Users/jskim/.chzzktube/downloads/node')",
+            "'/Users/jskim/Library/Application Support/Minint/downloads/node')",
             "verification failed: verification timeout",
             "download failed: HTTP Error 503 Service Unavailable",
         ],
@@ -65,7 +65,7 @@ class TestDepsTuiStaysShort:
             log_error.summarize(
                 "install failed: FileNotFoundError: required file missing "
                 "([Errno 2] No such file or directory: "
-                "'/Users/jskim/.chzzktube/downloads/node')",
+                "'/Users/jskim/Library/Application Support/Minint/downloads/node')",
                 fallback=ErrorCode.SETUP_FAILED,
             )
         )

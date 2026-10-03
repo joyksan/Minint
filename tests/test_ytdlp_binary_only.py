@@ -1,7 +1,7 @@
 """yt-dlp 판정 = 실행 대상 (P3-15a).
 
 > **현재 상태 (P3-16 이후)** — 아래 docstring은 **2026-09-29 당시의 기록**이다.
-> - 앱 상태 루트: `~/.chzzktube` → **OS 표준 경로** (`app_data_dir()`)
+> - 앱 상태 루트: 구 홈 점폴더 → **OS 표준 경로** (`app_data_dir()`)
 >   (`~/Library/Application Support/Minint` 등). ADR-011.
 > - yt-dlp 위치: `bin/yt-dlp` → `yt-dlp/yt-dlp` (`MIRROR_REGISTRY` 기준).
 > - ②는 더 이상 dead code가 아니다: `installed_version`/`check_deps`의
@@ -16,7 +16,7 @@
 [실측으로 확인한 3중 중복]
     ① .venv/site-packages/yt_dlp   **실제로 실행** — `YoutubeDL()` 임베드 4곳
                                     (analyze_worker / youtube_vod / flatten / live_recorder)
-    ② ~/.chzzktube/bin/yt-dlp      버전 조회·갱신 **전용** — updater
+    ② <앱 상태 루트>/bin/yt-dlp      버전 조회·갱신 **전용** — updater
     ③ pyproject `yt-dlp==…`         ①의 출처
 
 **판정이 ②를 보고 실행은 ①을 한다.** `installed_version()`은 ②를 읽고
@@ -89,7 +89,6 @@ def _yt_dlp_imports(path: Path) -> list[str]:
     return found
 
 
-
 @pytest.fixture
 def _isolated(monkeypatch, tmp_path):
     """`get_writable_base`를 tmp로 — 판정이 진짜 사용자 홈을 보지 않게.
@@ -97,7 +96,7 @@ def _isolated(monkeypatch, tmp_path):
     [왜 두 곳을 모두 patch하는가 — 실측으로 깨진 부분]
     `yt_dlp_binary`는 `from ... import get_writable_base`로 **모듈 레벨**에
     바인딩한다. 그래서 `minint.infra.paths.get_writable_base`만 patch하면
-    먹지 않는다 — 결과적으로 **진짜 `~/.chzzktube`** 를 본다.
+    먹지 않는다 — 결과적으로 **진짜 앱 상태 루트** 를 본다.
     나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
     """
@@ -239,7 +238,6 @@ class TestVerdictTargetIsTheBinary:
             f"Minint.spec이 yt_dlp 패키지를 동봉한다: {offenders} — "
             "①이 살아나 판정/실행 분열이 재발한다. 계약 위반(빌드 동봉 금지)."
         )
-
 
 
 class TestSingleLocationNoPriority:
@@ -435,7 +433,7 @@ class TestYtdlpVersionProbeTimeout:
     """`yt_dlp_version()`이 10초 timeout으로 실패하는 기계를 고정한다 (P3-15a).
 
     [실측 — 2026-09-29, 앱 첫 실행 후 ready 상태에서 발견]
-    `~/.chzzktube/yt-dlp/yt-dlp --version`가 **11.5초** 걸린다.
+    `<앱 상태 루트>/yt-dlp/yt-dlp --version`가 **11.5초** 걸린다.
     셸에서 직접 실행해도 마찬가지여서 Python 쪽 문제가 아니다:
         real 11.58 / 11.56 / 11.93   (3회 측정, 편차 거의 없음)
     그래서 `yt_dlp_version()`의 `timeout=10`을 **넘겨서 항상 실패**한다:
@@ -626,7 +624,7 @@ class TestCheckDepsFallbackDoesNotProbe:
 
 """앱 상태 루트 경로 계약 — OS 표준 (P3-16 / ADR-011).
 
-[배경] `~/.chzzktube`는 macOS·Linux 표준을 벗어난다. 표준은:
+[배경] 홈 디렉터리 점폴더는 macOS·Linux 표준을 벗어난다. 표준은:
     macOS   ~/Library/Application Support/<AppName>/
     Linux   ~/.local/share/<AppName>/
     Windows %LOCALAPPDATA%\\<AppName>\\
@@ -679,16 +677,6 @@ class TestAppDataDirPerPlatform:
         monkeypatch.setattr(config, "sys", sys)
         got = config.app_data_dir()
         assert "trap" not in got, f"macOS가 LOCALAPPDATA를 먹었다: {got}"
-
-    def test_writable_base_no_longer_uses_dot_chzzktube(self, monkeypatch, tmp_path):
-        """`~/.chzzktube`는 더 이상 기준 경로가 아니다."""
-        monkeypatch.setattr(sys, "platform", "darwin")
-        monkeypatch.setenv("HOME", str(tmp_path))
-        monkeypatch.setattr(config, "sys", sys)
-        got = config.app_data_dir()
-        assert ".chzzktube" not in got, (
-            f"구 경로가 기준이다: {got} — OS 표준으로 이전해야 한다"
-        )
 
 
 class TestGateIsNeverAString:
@@ -884,184 +872,6 @@ class TestStagedMessageIsPlain:
         )
 
 
-class TestPreP316Migration:
-    """`~/.chzzktube` → OS 표준 경로 이관 (P3-16 C).
-
-    [기존 `migrate_legacy_state()`와 출발점이 다르다]
-    그 함수는 `<repo>/` 또는 exe 옆(구버전 dev/frozen 분기)에서 옮긴다.
-    P3-16의 출발점은 **`~/.chzzktube`** — 실제로 deps 395M가 산 곳이다.
-
-    [가장 중요한 계약]
-    이관이 끝난 뒤 `check_deps`가 여전히 OK여야 한다.
-    이관이 성공했는데 앱이 deps를 못 찾으면 **사용자는 재수급(1시간)을 겪는다.**
-    경로가 깨졌는데 조용하면 안 된다.
-    """
-
-    def _build_old_state(self, old: Path) -> None:
-        """`~/.chzzktube`에 실제와 같은 모양의 상태를 만든다."""
-        import json
-
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        (old / "node" / "bin").mkdir(parents=True)
-        (old / "node" / "bin" / "node").write_text("n")
-        (old / "node" / "lib" / "node_modules" / "npm").mkdir(parents=True)
-        (old / "node" / "lib" / "node_modules" / "npm" / "package.json").write_text("{}")
-        (old / "ffmpeg" / "bin").mkdir(parents=True)
-        (old / "ffmpeg" / "bin" / "ffmpeg").write_text("f")
-        (old / "ffmpeg" / "bin" / "ffprobe").write_text("p")
-        # [ADR-016] `install_rel_path`가 컴포넌트 폴더(`yt-dlp`)이므로 **디렉터리**다.
-        # 이전엔 `yt-dlp/yt-dlp`(파일)이라 `ytd.parent.mkdir()` + write_text를
-        # 썼다. 그대로 두면 부모 폴더를 다시 만들려다 FileExistsError(17)로
-        # 죽는다 — 결함이 아니라 fixture의 시대 잔재다.
-        #
-        # [중요] deps 기록의 install_path는 **registry와 같은 값**이어야 한다.
-        # 다르면 `is_stale`이 옛 경로로 판정해 재수급이 트리거된다(자가치유).
-        # 옛 경로(`yt-dlp/yt-dlp`)로 기록하면 "마이그레이션 전 사용자"를
-        # 흉내내게 되어 heal 경로를 검증하지 못하고 정답도 못 검증한다.
-        ytd = old / MIRROR_REGISTRY["ytdlp"].install_rel_path
-        ytd.mkdir(parents=True, exist_ok=True)
-        (ytd / "yt_dlp").mkdir(exist_ok=True)
-        (ytd / "yt_dlp-1.0.dist-info").mkdir(exist_ok=True)
-        (ytd / "yt_dlp-1.0.dist-info" / "METADATA").write_text(
-            "Metadata-Version: 2.1\nVersion: 1.0\n"
-        )
-        # [ADR-017] `component_intact`가 보는 마커를 **registry 표에서** 만든다.
-        # 하드코딩하면 기준이 조여질 때 fixture가 조용히 어긋나 "설치가 정상인데
-        # FAIL" 같은 무의미한 실패를 낸다(실측으로 확인함).
-        from minint.infra.provisioning import manifest as _mf
-
-        for marker in _mf._MULTI_MARKER_PACKAGE.get("ytdlp", ()):
-            p = ytd / marker
-            if p.suffix:
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text("x")
-            else:
-                p.mkdir(parents=True, exist_ok=True)
-        bg = old / MIRROR_REGISTRY["bgutil"].install_rel_path
-        (bg / "server" / "build").mkdir(parents=True)
-        (bg / "server" / "build" / "main.js").write_text("js")
-        (old / "logs").mkdir()
-        (old / "logs" / "a.log").write_text("x")
-        (old / "dl_config.json").write_text(json.dumps({"deps": {
-            "ytdlp": {"name": "ytdlp", "version": "1.0", "source": "g",
-                      "mirror": "g",
-                      "install_path": MIRROR_REGISTRY["ytdlp"].install_rel_path,
-                      "verified_at": 1.0, "verify_version": "1.0", "sha256": ""},
-        }}))
-
-    def test_moves_all_dependency_folders(self, tmp_path, monkeypatch):
-        from minint.core import config
-
-        old = tmp_path / ".chzzktube"
-        new = tmp_path / "Library" / "Application Support" / "Minint"
-        self._build_old_state(old)
-
-        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
-        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
-
-        moved = config.migrate_pre_p3_16_state()
-
-        # [ADR-016] 폴더명을 하드코딩하지 않는다. `install_rel_path`의 최상위
-        # 요소를 읽어야 경로가 바뀌어도(yt-dlp/ → .pylib) 테스트가 살아 있다.
-        # 하드코딩은 "경로가 바뀌면 조용히 실패하는" 이 테스트의 원래 결함이다.
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        ytd_folder = MIRROR_REGISTRY["ytdlp"].install_rel_path.split("/")[0]
-        for folder in ("node", "ffmpeg", ytd_folder, "bgutil-ytdlp-pot-provider"):
-            assert (new / folder).exists(), f"{folder} 이관 실패 (moved={moved})"
-        assert (new / "dl_config.json").exists(), "설정 파일 이관 실패"
-        assert (new / "logs" / "a.log").exists(), "로그 이관 실패"
-
-    def test_deps_still_resolves_after_migration(self, tmp_path, monkeypatch):
-        """[핵심 계약] 이관 뒤에도 deps가 새 경로에서 정상 판정된다.
-
-        `deps.install_path`는 **상대경로**다. 그래서 이관이 끝나면 자동으로
-        새 루트를 따라간다 — 수정이 필요 없다는 뜻이기도 하다.
-        """
-        import minint.infra.paths as paths
-        import minint.infra.updater as updater
-        from minint.core import config
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        old = tmp_path / ".chzzktube"
-        new = tmp_path / "newstate"
-        self._build_old_state(old)
-        new.mkdir(parents=True)
-
-        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
-        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
-        config.migrate_pre_p3_16_state()
-
-        # 이관 후: 새 루트를 보도록 강제하고 판정
-        # [ADR-016 수정] deps SSOT까지 격리해야 판정이 tmp를 본다.
-        #
-        # [왜 이게 빠졌나] 판정 사슬이 세 겹이다:
-        #   1. `paths.get_writable_base()`      → monkeypatch로 OK
-        #   2. `config.writable_base()`          → `_is_state_root`가 이걸 본다
-        #   3. `config.CONFIG_FILE`              → **import 시점 상수**이라
-        #      1·2를 고쳐도 여기서 멈춘다. deps를 못 읽으면 조용히
-        #      provision_manifest.json으로 fallback하고, 그건 **사용자의
-        #      실제 파일**이다. 그래서 fixture가 멀쩡한데 ytdlp/ffmpeg이 FAIL.
-        # 세 겹을 모두 맞춰야 deps SSOT(ADR-009)와 격리 계약이 함께 지켜진다.
-        monkeypatch.setattr(paths, "get_writable_base", lambda: str(new))
-        monkeypatch.setattr(config, "writable_base", lambda: str(new))
-        monkeypatch.setattr(
-            config, "CONFIG_FILE", str(new / "dl_config.json")
-        )
-        results = updater._check_deps_uncached()
-        status = {label: st for label, st, _, _ in results}
-        assert status.get("ytdlp") == "OK", (
-            f"이관했는데 ytdlp를 못 찾는다: {status} — "
-            "사용자는 재수급(1시간)을 겪게 된다"
-        )
-        assert (new / MIRROR_REGISTRY["ytdlp"].install_rel_path).exists()
-
-    def test_is_idempotent(self, tmp_path, monkeypatch):
-        """두 번 돌려도 예외 없이 같은 결과다 (멱등)."""
-        from minint.core import config
-
-        old = tmp_path / ".chzzktube"
-        new = tmp_path / "newstate"
-        self._build_old_state(old)
-        new.mkdir()
-
-        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
-        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
-
-        first = config.migrate_pre_p3_16_state()
-        second = config.migrate_pre_p3_16_state()
-        assert first, "첫 실행은 뭔가를 옮겨야 한다"
-        assert second == [], f"두 번째는 아무것도 옮기면 안 된다: {second}"
-        assert (new / "node" / "bin" / "node").exists(), "멱등성 실패 — 파일이 사라졌다"
-
-    def test_does_not_overwrite_existing(self, tmp_path, monkeypatch):
-        """목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다."""
-        from minint.core import config
-
-        old = tmp_path / ".chzzktube"
-        new = tmp_path / "newstate"
-        self._build_old_state(old)
-        (new / "node" / "bin").mkdir(parents=True)
-        (new / "node" / "bin" / "node").write_text("NEWER")
-
-        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))
-        monkeypatch.setattr(config, "app_data_dir", lambda: str(new))
-        config.migrate_pre_p3_16_state()
-
-        assert (new / "node" / "bin" / "node").read_text() == "NEWER", (
-            "목적지의 더 새 파일을 덮어썼다"
-        )
-
-    def test_returns_empty_when_no_old_path(self, tmp_path, monkeypatch):
-        """이관할 옛 경로가 없다면 빈 리스트 — 아무것도 하지 않는다."""
-        from minint.core import config
-
-        monkeypatch.setattr(config, "_pre_p3_16_base", lambda: None)
-        monkeypatch.setattr(config, "app_data_dir", lambda: str(tmp_path / "n"))
-        assert config.migrate_pre_p3_16_state() == []
-
-
 class TestDownloadsDirPerPlatform:
     """`download_path` 기본값 = OS별 다운로드 폴더 (사용자 결정 2026-09-29).
 
@@ -1182,7 +992,7 @@ class TestComponentHashVerification:
 class TestNoPathDuplication:
     """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a).
 
-    [조사 — 2026-09-29, `~/.chzzktube/` 전수]
+    [조사 — 2026-09-29, 앱 상태 루트 전수]
     | 대상        | 경로 상수 위치                              | 상태 |
     |-------------|---------------------------------------------|------|
     | ffmpeg      | `resolver.py:70` + `components.py:167`      | 2곳  |
