@@ -64,7 +64,7 @@ EMBED_SITES = (
     "minint/pipeline/target_downloader/flatten.py",
     "minint/pipeline/target_downloader/__init__.py",
     "minint/pipeline/live_recorder_handler.py",
-    "minint/ui/dialogs.py",
+    "minint/ui/dialogs/cookie.py",
 )
 
 
@@ -1533,7 +1533,7 @@ class TestRunnerNeverHoldsYoutubeDLObject:
         "minint/pipeline/target_downloader/flatten.py",
         "minint/pipeline/target_downloader/__init__.py",
         "minint/pipeline/live_recorder_handler.py",
-        "minint/ui/dialogs.py",
+        "minint/ui/dialogs/cookie.py",
     )
 
     @pytest.mark.parametrize("rel", EMBED_LEFT)

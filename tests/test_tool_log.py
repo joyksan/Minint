@@ -105,7 +105,7 @@ def test_streamlink_fully_removed():
                 "minint/pipeline/target_downloader/dispatch.py",
                 "minint/pipeline/target_downloader/__init__.py",
                 "minint/core/config.py",
-                "minint/ui/dialogs.py",
+                "minint/ui/dialogs/settings.py",
                 "minint/infra/updater.py"):
         with open(os.path.join(root, rel), encoding="utf-8") as f:
             src = f.read()

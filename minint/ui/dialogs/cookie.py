@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from minint.core import ytdlp_inprocess
+from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 from minint.ui import theme
 from minint.ui.dialogs.notice import show_info_message
 

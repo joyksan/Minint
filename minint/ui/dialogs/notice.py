@@ -1,6 +1,8 @@
 """notice — TUI 규격 통합 알림 및 종료 확인 다이얼로그 모듈."""
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
@@ -32,7 +34,8 @@ def show_info_message(parent, title, text, detail=None, is_error=False):
         msg_box.exec()
         return
     prefix = "▲  " if is_error else "✓  "
-    TuiNoticeDialog(
+    cls = getattr(sys.modules.get("minint.ui.dialogs"), "TuiNoticeDialog", TuiNoticeDialog)
+    cls(
         parent,
         title=title,
         text=prefix + text,
