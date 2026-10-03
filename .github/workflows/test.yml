@@ -71,7 +71,7 @@ jobs:
       - name: 파일명 컨벤션 검사 (Architecture Rules)
         run: |
           echo "=== 1. 금지 접미사 검사 (*_model.py, *_util.py) ==="
-          bad_suffixes=$(find chzzktube -type f \( -name "*_model.py" -o -name "*_util.py" \))
+          bad_suffixes=$(find minint -type f \( -name "*_model.py" -o -name "*_util.py" \))
           if [ -n "$bad_suffixes" ]; then
             echo "::error::금지된 접미사 발견 (*_model, *_util):"
             echo "$bad_suffixes"
@@ -79,7 +79,7 @@ jobs:
           fi
 
           echo "=== 2. 쓰레기통 명칭 검사 (utils.py, manager.py, common.py) ==="
-          bad_names=$(find chzzktube -type f \( -name "utils.py" -o -name "manager.py" -o -name "common.py" \))
+          bad_names=$(find minint -type f \( -name "utils.py" -o -name "manager.py" -o -name "common.py" \))
           if [ -n "$bad_names" ]; then
             echo "::error::금지된 쓰레기통 파일명 발견 (utils.py, manager.py, common.py):"
             echo "$bad_names"
@@ -87,7 +87,7 @@ jobs:
           fi
 
           echo "=== 3. workers 패키지 stuttering 검사 (*_worker.py) ==="
-          bad_workers=$(find chzzktube/workers -type f -name "*_worker.py")
+          bad_workers=$(find minint/workers -type f -name "*_worker.py")
           if [ -n "$bad_workers" ]; then
             echo "::error::workers 폴더 내 중복 접미사 발견 (*_worker.py):"
             echo "$bad_workers"
@@ -95,7 +95,7 @@ jobs:
           fi
 
           echo "=== 4. stdlib 섀도잉 검사 (platform.py, logging.py) ==="
-          bad_shadowing=$(find chzzktube -type f \( -name "platform.py" -o -name "logging.py" \))
+          bad_shadowing=$(find minint -type f \( -name "platform.py" -o -name "logging.py" \))
           if [ -n "$bad_shadowing" ]; then
             echo "::error::stdlib 섀도잉 파일명 발견:"
             echo "$bad_shadowing"
@@ -107,7 +107,7 @@ jobs:
       - name: 계층 역참조 검사 (Architecture Layer Check)
         run: |
           echo "=== core -> infra 역참조 검사 ==="
-          bad_infra_imports=$(git grep -n 'from chzzktube\.infra' -- chzzktube/core/ || true)
+          bad_infra_imports=$(git grep -n 'from minint\.infra' -- minint/core/ || true)
           if [ -n "$bad_infra_imports" ]; then
             echo "::error::core 패키지에서 infra 패키지를 직접 역참조하는 위반 발견:"
             echo "$bad_infra_imports"
@@ -115,7 +115,7 @@ jobs:
           fi
 
           echo "=== infra/pipeline/workers -> ui 역참조 검사 ==="
-          bad_ui_imports=$(git grep -n 'from chzzktube\.ui' -- chzzktube/infra/ chzzktube/pipeline/ chzzktube/workers/ || true)
+          bad_ui_imports=$(git grep -n 'from minint\.ui' -- minint/infra/ minint/pipeline/ minint/workers/ || true)
           if [ -n "$bad_ui_imports" ]; then
             echo "::error::하위 계층에서 ui 패키지를 직접 역참조하는 위반 발견:"
             echo "$bad_ui_imports"
@@ -126,7 +126,7 @@ jobs:
       - name: 모듈 크기 상한선 검사 (ADR-LOC Soft Warning)
         run: |
           echo "=== 모듈 800 LOC 상한선 점검 (UI 복합 컨테이너 제외) ==="
-          find chzzktube -type f -name "*.py" ! -path "chzzktube/ui/*" | while read -r file; do
+          find minint -type f -name "*.py" ! -path "minint/ui/*" | while read -r file; do
             lines=$(wc -l < "$file" | tr -d ' ')
             if [ "$lines" -gt 800 ]; then
               echo "::warning file=$file::LARGE FILE (ADR-LOC): $file ($lines LOC > 800 LOC 권고치)"
@@ -137,7 +137,7 @@ jobs:
       - name: py_compile 전체 소스
         run: >
           uv run python -m compileall -q
-          chzzktube main.py scripts/
+          minint main.py scripts/
 
   # ── 2. 회귀 게이트 (본체) ─────────────────────────────────────
   pytest:
@@ -176,7 +176,7 @@ jobs:
         #
         # [ruff 의존] dev group에 ruff를 고정하지 않는다 — lint 도구
         # 버전이 pytest를 막으면 안 된다. `uvx`로 받아 **고정 버전**을 쓴다.
-        run: uvx ruff@0.14.4 check --select F821 chzzktube/
+        run: uvx ruff@0.14.4 check --select F821 minint/
 
       - name: pytest
         env:
@@ -186,7 +186,7 @@ jobs:
         run: uv run pytest -q
 
   # ── 3. 문서 미러 정합성 게이트 ────────────────────────────────
-  # mirrors/*.md는 chzzktube/**/*.py의 자동 생성 복사본이다(HANDOVER §15
+  # mirrors/*.md는 minint/**/*.py의 자동 생성 복사본이다(HANDOVER §15
   # "손수정 금지"). 원본이 바뀌고 미러를 안 갱신하면 문서 미러가 조용히
   # 낡는다. sync-to-drive가 그 낡은 미러를 그대로 배포하므로,
   # 배포 전에 여기서 막아야 한다.

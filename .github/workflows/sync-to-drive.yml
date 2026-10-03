@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      # mirrors/chzzktube_codebase.md 번들 생성 (sync_mirrors.py 재사용)
+      # mirrors/minint_codebase.md 번들 생성 (sync_mirrors.py 재사용)
       - name: Generate Mirrors & Codebase Bundle
         run: |
           python sync_mirrors.py

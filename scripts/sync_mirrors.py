@@ -232,7 +232,7 @@ def build_codebase_bundle():
     }
 
     MIRRORS_DIR.mkdir(parents=True, exist_ok=True)
-    parts = ["# ChzzkTube Project Full Codebase\n\n"]
+    parts = ["# Minint Project Full Codebase\n\n"]
     for root, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
         for file in sorted(files):
@@ -257,7 +257,7 @@ def build_codebase_bundle():
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="ChzzkTube .py source .md mirror file sync tool."
+        description="Minint .py source .md mirror file sync tool."
     )
     parser.add_argument(
         "modules",
