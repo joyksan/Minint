@@ -33,7 +33,7 @@
 
 ## 2. 테스트 자산 명세
 
-> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 76개 테스트 모듈 운영 중. `scripts/smoke_test.py` 1초 무결점 하네스 포함.
+> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 78개 테스트 모듈 운영 중. `scripts/smoke_test.py` 1초 무결점 하네스 포함.
 
 ### 2.1 주요 도메인별 테스트 자산 목록 (v4.0.0 기준선 — 2026-10-03 실측)
 
@@ -46,7 +46,7 @@
 | | `tests/test_download_completion.py` | 상태 머신 | 다운로드 정상 마감, 실패 처리, 후속 콜백 수명주기 |
 | | `tests/test_pipeline_regressions.py` | 회귀 방지 | 파이프라인 회귀 방지, 옵션 주입 무결성 |
 | | `tests/test_defect1_tv_fallback.py` | 단위/계약 | 유튜브 TV 클라이언트 폴백 및 `_make_ytdl_opts` 순정 단일 `auto` 위임 런타임 빌드 |
-| | `tests/test_dl_platform.py` | 단위 | 플랫폼(유튜브/치지직) 도메인 식별 및 URL 판별기 계약 |
+| | `tests/test_site_detector.py` | 단위 | 플랫폼(유튜브/치지직) 도메인 식별 및 URL 판별기 계약 |
 | | `tests/test_progress_integration.py` | 통합 | 다운로드 진행률 동일 라인 제자리 갱신 및 포스트프로세서 훅 |
 | **치지직·라이브 레코더** | `tests/test_chzzk_auth.py` | 단위/계약 | 치지직 인증/쿠키 만료 감지 시 `error_occurred` 시그널 런타임 방출 계약 |
 | | `tests/test_chzzk_live.py` | 단위 | 치지직 라이브 상태 판정 및 HLS 스트림 파싱 |
@@ -66,7 +66,6 @@
 | **프로비저닝·인프라** | `tests/test_provisioning_stdlib.py` | 통합 | 외부 바이너리(FFmpeg, Node.js) 무결성 검증 및 안전 전개 |
 | | `tests/test_ffmpeg_resolver_contract.py` | 계약 검증 | FFmpeg 동적 릴리스 API 매핑 및 SHA-256 검증 |
 | | `tests/test_ffmpeg_archive_contract.py` | 계약 검증 | FFmpeg 아카이브 압축 해제 무결성 및 바이너리 승격 |
-| | `tests/test_pylib_overlay.py` | 격리 검증 | 포터블 PYZ 내부 모듈 격리 및 importlib 오버레이 |
 | | `tests/test_deps_windows_loop.py` | 회귀 방지 | Windows 환경 의존성 무한 루프 방지 및 경로 정규화 |
 | **제어기·상태 머신** | `tests/test_coordinator.py` | 상태 머신 | `StartupCoordinator` 의존성 검사, POT 보고, `READY` 발산 멱등성 |
 | | `tests/test_fallback_watchdog.py` | 워치독 | `StartupCoordinator` 영구 잠금 계약 및 15초 폴백 워치독 검증 |
@@ -84,6 +83,9 @@
 | | `tests/test_media.py` | 제어 | 미디어 제어 및 UI 뷰 연동 |
 | | `tests/test_utils.py` | 단위 | 공용 유틸리티 함수 무결성 |
 | | `tests/test_v38_contracts.py` | 계약 검증 | 로깅 규격, CLI 빈 커맨드 계약, macOS Bottle 검증(플랫폼 가드) |
+| **리브랜딩·빌드 계약** | `tests/test_build_spec_contract.py` | 계약 검증 | Minint.spec 빌드 명세 및 외부 번들링 배제 계약 검증 |
+| | `tests/test_icon_contract.py` | 계약 검증 | 크로스 플랫폼 앱 아이콘 경로 계약 검증 |
+| | `tests/test_sync_mirrors_orphans.py` | 정합성 | 코드베이스 자동 미러링 및 고아 파일 탐지·정리 계약 검증 |
 
 ---
 
