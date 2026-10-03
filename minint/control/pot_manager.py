@@ -11,6 +11,29 @@ from minint.core.diagnostics.log_emitter_service import (
 from minint.core.diagnostics.log_event import LogEvent
 
 
+def _provision_ffmpeg_sync(log_func):
+    """ffmpeg 수급 — 신규 provisioning bridge 직결 (Task 5.2 / ADR-020)."""
+    from minint.infra import components_registry as components
+    from minint.infra.provisioning import bridge
+
+    try:
+        res = bridge.provision_component_sync("ffmpeg", log_func=log_func)
+        if res is None or res.success:
+            return components.FfmpegErr.OK
+        err_msg = (res.error or "").lower()
+        if "incompatible" in err_msg:
+            return components.FfmpegErr.BINARY_INCOMPATIBLE
+        if "checksum" in err_msg:
+            return components.FfmpegErr.CHECKSUM_MISMATCH
+        if "network" in err_msg:
+            return components.FfmpegErr.NETWORK
+        if "exhausted" in err_msg:
+            return components.FfmpegErr.ALL_MIRRORS_EXHAUSTED
+        return components.FfmpegErr.SETUP_FAILED
+    except Exception:  # noqa: BLE001
+        return components.FfmpegErr.SETUP_FAILED
+
+
 class _POTWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     # [2026-10-01] heal **후** deps 근거(버전 요약)를 세 번째 인자로 실어 보낸다.
@@ -236,7 +259,7 @@ class _POTWorker(QThread):
             #     bootstrapped from host (/opt/homebrew/bin)   ← heal 성공
             #     ffmpeg missing → check network (F12)        ← 그 직후 실패로 오판
             # 이제 양쪽 값이 FfmpegErr 코드라 명시 비교만으로 판정된다.
-            ff_err = components.ensure_ffmpeg(self._note)
+            ff_err = _provision_ffmpeg_sync(self._note)
             if ff_err is not components.FfmpegErr.OK:
                 # [표시는 소비자가 고른다] 코드를 받아 `_ffmpeg_err_event`로
                 # (cause, action)을 정한다 — 우리 코드는 신호만 받는다.
@@ -291,7 +314,7 @@ class _POTWorker(QThread):
             try:
                 from minint.infra import components_registry as components
                 self._dbg("entering ffmpeg ensure phase")
-                ff_err = components.ensure_ffmpeg(self._note)
+                ff_err = _provision_ffmpeg_sync(self._note)
                 # [ADR-020 — 명시 비교] 종전 `if ff_err:`였으나 이제 성공도
                 # truthy 코드(FfmpegErr.OK)를 돌려주므로 falsy 판정은 역전된다.
                 # 두 heal 경로(prewarm/gate)가 같은 계약을 공유하도록 통일한다.
