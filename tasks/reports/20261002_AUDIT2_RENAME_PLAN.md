@@ -1,11 +1,3 @@
-작성된 최종 계획서(`rename_plan.md`)는 이전 감사의 핵심 지적과 검토 의견서의 결정 사항(ADR)을 완벽히 흡수하여 설계된 **매우 뛰어난 수준의 실행 계획서**입니다.
-
-무의미한 접미사 양산(`*_model.py`, `*_util.py`)과 Stuttering(`downloader_worker.py`)의 원복 계획이 명확히 수립되었고, 리스크가 높은 작업(Stage E: `infra/platform.py`)을 단독 격리한 점, 그리고 **원자적(Atomic) 1건 1커밋 원칙**을 세운 점이 매우 훌륭합니다.
-
-다만, 실제 착수 전에 **즉시 실행을 중단시켜야 할 치명적인 선행 블로커 1건**과, 계획서 내에서 미결로 남겨둔 **미심사 6개 항목에 대한 최종 기술 판정**을 정리해 전달합니다.
-
----
-
 ## 1. 🚨 착수 불가 판정 (Critical Blocker)
 
 ### `core/config.py:153` Access Violation 이슈 선행 해결 필수
@@ -94,5 +86,3 @@
 [Step 7] 규칙 잠금: pre-commit 훅에 *_model.py, *_util.py, utils_util 차단 정규식 추가
 
 ```
-
-**Step 0(Access Violation 해결)이 완료되는 즉시 Phase 3 본 작업을 시작해도 좋습니다.** 계획서의 완성도가 매우 높으므로 위 절차대로 안전하게 진행하시면 됩니다.

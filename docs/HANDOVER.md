@@ -25,6 +25,9 @@
 | **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 76개 모듈 명세, 5대 유지보수 원칙 |
 | **릴리즈 & CI/CD** | [release-and-cicd.md](guides/release-and-cicd.md) | 버전 관리 절차(SSOT, `bump_version.py`), 체리피킹 원칙, 자동 업데이트, OS별 빌드 체크리스트 |
 | **문서 명명 표준** | [document-naming.md](guides/document-naming.md) | `docs/` 및 `tasks/` 파일 명명 규격 및 생명주기 관리 규칙 |
+| **plan 문서 작성 규격** | [plan_specification_guide.md](guides/plan_specification_guide.md) | `plan` 문서 파일 명명 규격 및 작성 표준 정의 |
+| **커밋 메시지 작성 표준** | [docs/guides/commit-message-guide.md](guides/commit-message-guide.md) | 프로젝트의 모든 커밋 메시지에 대한 작성 표준 |
+| **report 문서 작성 규쳑** | [docs/guides/report_specification_guide.md](guides/report_specification_guide.md) | Report 문서의 작성 표준 정의 |
 | **라이선스 & 법적 고지** | [LICENSE](../LICENSE) · [THIRDPARTY.md](../THIRDPARTY.md) | 독점 소프트웨어 라이선스, PySide6 LGPL-3.0 §4(d)(1) 준수 고지, `--onedir` 빌드 정책, 제3자 라이선스 매트릭스 |
 
 ---
