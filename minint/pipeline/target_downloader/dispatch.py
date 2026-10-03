@@ -42,7 +42,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
 
     # 2. 다운로드 불가 사전 필터링
     if not item.downloadable:
-        reason = item.skip_reason or "다운로드 불가"
+        reason = item.skip_reason or "undownloadable"
         _emit_skip_log(ctx, item, reason)
         if skip_targets is not None:
             skip_targets.append((item.url, reason))
@@ -51,7 +51,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     # 3. 디스패치 테이블에서 핸들러 조회
     handler = _DISPATCH_TABLE.get(item.kind)
     if not handler:
-        _emit_error_log(ctx, item.url, f"지원하지 않는 콘텐츠 종류: {item.kind}", failed_targets)
+        _emit_error_log(ctx, item.url, f"unsupported content kind: {item.kind}", failed_targets)
         return False
 
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
@@ -72,7 +72,7 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         else:
             return handler(ctx, item.url)
     except Exception as ex:  # noqa: BLE001
-        _emit_error_log(ctx, item.url, f"디스패치 예외: {ex}", failed_targets)
+        _emit_error_log(ctx, item.url, f"dispatch error: {ex}", failed_targets)
         return False
 
 

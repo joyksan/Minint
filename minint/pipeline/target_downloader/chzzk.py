@@ -44,7 +44,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             break
         return True
     except Exception as ex:  # noqa: BLE001 — HTTP 다운로드 실패는 raw 버스 기록
-        raw_log.raw(emit_event("DL", "FAIL", "CHZZK", f"HTTP 다운로드 실패: {ex}"), to_tui=False)
+        raw_log.raw(emit_event("DL", "FAIL", "CHZZK", f"http stream error: {ex}"), to_tui=False)
         return False
 
 
@@ -57,12 +57,12 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         else:
             ch_info = analyze_chzzk_vod_api(url)
     except Exception as ex:  # noqa: BLE001
-        _emit_error_log(ctx, url, f"Chzzk API 분석 실패: {ex}", ctx.failed_targets)
+        _emit_error_log(ctx, url, f"api parse failed: {ex}", ctx.failed_targets)
         return False
 
     # 2. 스트림 URL이 없으면 스킵
     if not ch_info.get("stream_url"):
-        _emit_skip_log(ctx, ctx.current_item, "스트림 URL 없음")
+        _emit_skip_log(ctx, ctx.current_item, "no stream url")
         return "skip"
 
     # 3. 출력 경로 생성
@@ -72,12 +72,12 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, ch_info["stream_url"], out_path):
         raw_log.raw(
-            emit_event("DL", "OK", "CHZZK", f"완료: {os.path.basename(out_path)}", url=url),
+            emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}", url=url),
             to_tui=True,
         )
         return True
     else:
-        _emit_error_log(ctx, url, "HTTP 다운로드 실패", ctx.failed_targets)
+        _emit_error_log(ctx, url, "stream download failed", ctx.failed_targets)
         return False
 
 

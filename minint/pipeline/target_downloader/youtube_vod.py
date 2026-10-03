@@ -208,7 +208,7 @@ def _provision_sync(label: str, component: str | None) -> bool:
             is_error=True,
         )
         raw_log.raw(
-            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            emit_event("DL", "FAIL", "HEAL", f"{label} heal failed", is_error=True),
             to_tui=True,
         )
         return False
@@ -216,7 +216,7 @@ def _provision_sync(label: str, component: str | None) -> bool:
     # 단일 컴포넌트: None = 이미 최신 = 복구됨
     if result is None:
         raw_log.raw(
-            emit_event("DL", "OK", "HEAL", f"{label} 이미 정상"),
+            emit_event("DL", "OK", "HEAL", f"{label} already intact"),
             to_tui=True,
         )
         return True
@@ -231,12 +231,12 @@ def _provision_sync(label: str, component: str | None) -> bool:
         if not ok:
             log_f12_net("[heal] all provisioning returned no success", is_error=True)
             raw_log.raw(
-                emit_event("DL", "FAIL", "HEAL", "전체 자가치유 실패", is_error=True),
+                emit_event("DL", "FAIL", "HEAL", "all provisioning failed", is_error=True),
                 to_tui=True,
             )
             return False
         raw_log.raw(
-            emit_event("DL", "OK", "HEAL", f"전체 자가치유 완료 ({len(ok)}건)"),
+            emit_event("DL", "OK", "HEAL", f"provisioning ready ({len(ok)})"),
             to_tui=True,
         )
         return True
@@ -246,12 +246,12 @@ def _provision_sync(label: str, component: str | None) -> bool:
             f"[heal] {label} failed: {getattr(result, 'error', '?')}", is_error=True
         )
         raw_log.raw(
-            emit_event("DL", "FAIL", "HEAL", f"{label} 자가치유 실패", is_error=True),
+            emit_event("DL", "FAIL", "HEAL", f"{label} heal failed", is_error=True),
             to_tui=True,
         )
         return False
     raw_log.raw(
-        emit_event("DL", "OK", "HEAL", f"{label} 자가치유 완료"),
+        emit_event("DL", "OK", "HEAL", f"{label} ready"),
         to_tui=True,
     )
     return True
@@ -299,7 +299,7 @@ def _heal_dependency(ex: BaseException) -> bool:
         is_error=True,
     )
     raw_log.raw(
-        emit_event("DL", "WARN", "HEAL", f"{sig.component} 자가치유 시작"),
+        emit_event("DL", "WARN", "HEAL", f"healing started: {sig.component}"),
         to_tui=True,
     )
 
@@ -399,8 +399,8 @@ def _download_vod(ctx, url: str) -> bool | str:
     #    순정이 이미 내부 폴백을 시도했고 그것도 실패한 것이다. 여기서 한 번 더
     #    돌면 같은 실패를 반복할 뿐이라, 원인이 상위(POT 승격/안내)에 닿아야 한다.
     raw_log.raw(
-        emit_event("DL", "WARN", "YT", "봇 차단 — 순정 폴백 소진"),
+        emit_event("DL", "WARN", "YT", "bot blocked — fallback exhausted"),
         to_tui=False,
     )
-    _emit_error_log(ctx, url, f"다운로드 실패: {err}", ctx.failed_targets)
+    _emit_error_log(ctx, url, f"download failed: {err}", ctx.failed_targets)
     return False
