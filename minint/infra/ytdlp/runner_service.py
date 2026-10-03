@@ -29,15 +29,11 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from typing import TYPE_CHECKING
 
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 
 from . import inprocess as ytdlp_inprocess
 from .binary import yt_dlp_path
-
-if TYPE_CHECKING:
-    from minint.infra.dep_fault_signal import DepSignal
 
 # ── 시간outs ────────────────────────────────────────────────────────
 # [실측 2026-09-29] 이 기계에서 `yt-dlp --version` 하나만 **11.5초** 걸린다.
