@@ -207,7 +207,7 @@
 - [ ] ❌ **앱 모듈에서 `import yt_dlp` 하기** (ADR-016). `infra/ytdlp/inprocess.py`만 한다. 직접 import하면 그 지점마다 실행 분기가 생기고 venv 사본을 집어삼킬 수 있다.
 - [ ] ❌ **수급 계층에서 실행 계층을 부르기** (ADR-018). `provisioning/*`가 `ytdlp/inprocess.bootstrap()`을 부르면 같은 경로를 두 곳이 계산해 진실이 갈라진다. 자기 값(`self.overlay_root`)을 쓴다.
 - [ ] ❌ **ffmpeg 병합을 앱이 직접 실행하며 진행을 추적하게 만들기** — yt-dlp이 병합을 실행하고 신호를 준다. 앱은 `ffmpeg_location`만 넘긴다.
-- [ ] ❌ `state/cfg` 딕셔너리를 복사해서 워커에 넘기는 것
+- [ ] ❌ `state` 딕셔너리를 복사해서 워커에 넘기는 것 (`state`는 canceled/skip 제어 통신용 참조 공유 필수. 단, `cfg`는 배치 작업 안정성을 위해 시작 시점 deepcopy 스냅샷으로 격리)
 - [ ] ❌ `smoke_test` 통과 없이 리팩토링 커밋하는 것
 - [ ] ❌ `mirrors/*.md` 미러를 손으로 고치는 것 (항상 `.py`가 원본 — `python scripts/sync_mirrors.py`로 재생성)
 - [ ] ❌ GUI 없는 CI 가정으로 Qt 코드를 임포트만으로 검증 끝이라 착각하는 것 — `smoke_test(offscreen)`를 돌릴 것
