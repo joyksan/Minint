@@ -20,7 +20,7 @@ history = 전량 ⊇ F12(full) = 전량 ⊇ TUI(concise) = to_tui=True만
 **`is_progress=True` 이벤트는 F12에 적재하지 않는다.** 구현은 `core/raw_log.py`의 `to_f12 = not event.is_progress` 한 곳에만 있다.
 
 | 구분 | TUI | F12 |
-|---|---|---|
+| --- | --- | --- |
 | 목적 | 지금 진행 상황의 실시간 피드백 | CLI/Network **원문** 보관 |
 | 갱신 방식 | `component_id`로 제자리 덮어쓰기 | append-only 누적 |
 | 판독 | 컴포넌트당 1줄, 어느 것인지 명확 | 4개 바가 섞여 어느 것인지 불명 |
@@ -56,11 +56,13 @@ history = 전량 ⊇ F12(full) = 전량 ⊇ TUI(concise) = to_tui=True만
 - 빈 MSG에는 꼬리 구분자(`│`)를 출력하지 않음
 
 **컬럼 오프셋 (실측 기준)**:
+
 ```text
 [13:49:20] ANAL    OK      AVAIL   [vod] [public]
 0123456789012345678901234567890123456789
           ^STAGE   ^STATUS  ^SCOPE    ^MSG
 ```
+
 `STAGE[11:16]` · `STATUS[19:24]` · `SCOPE[27:32]` · `MSG[35:]`
 
 ### 2.2 STAGE 값 (8종, 5자 규격)

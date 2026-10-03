@@ -4,6 +4,7 @@
 > **작성 일자**: 2026-10-04  
 > **기준선**: v4.0.0 (플랜 [1]~[6] 완결, 986 passed, 린트 0건, 6대 계층 단방향 격리, Zero-Setup 런타임 확립)  
 > **참조 문서**:  
+>
 > - [`docs/architecture/design_philosophy.md`](../../docs/architecture/design_philosophy.md) (설계 철학 및 개발 방향성 SSOT)  
 > - [`tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md`](../reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md) (미디어 파서 법적/기술적 감사 보고서)  
 > - [`docs/guides/LOGGING_POLICY.md`](../../docs/guides/LOGGING_POLICY.md) (듀얼 채널 로깅 정책)  
@@ -14,6 +15,7 @@
 ## 1. 배경 및 기획 의도
 
 v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 부채를 청산하고 다음과 같은 견고한 기반을 다졌다:
+
 1. **네임스페이스 단일화 및 6대 계층 단방향 흐름 확립**: `ui → control → workers → pipeline → core → infra` 단방향 의존성 격리 및 CI 빌드 게이트 통과.
 2. **린터 부채 363건 완전 박멸**: Ruff 0.16.9 기준 `All checks passed!` Zero-Tolerance 유지.
 3. **회귀 방패 자산 100% 경화**: `tests/` 스위트 986건 통과, 고아화되었던 5대 핵심 비즈니스 계약 승격, 일회성 프로브 7종 안전 폐기, 하드 슬립 최적화.
@@ -27,6 +29,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ## 2. 4대 전략적 축에 대한 사용자 정의 및 피드백
 
 ### 2.1 타깃 페르소나: "일반 사용자의 미니멀 편의성"과 "파워 아카이버의 정밀 통제" 하이브리드
+
 - **일반 사용자(Casual User)**:
   - 복잡한 옵션을 몰라도 URL만 넣으면 최고 화질로 0-크래시 안전 다운로드 보장.
   - 직관적인 진행 상태와 오류 없는 완료 경험.
@@ -48,6 +51,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 2.2 성공의 정의: "내부 건전성 완성"이 1순위, "외형 혁신"은 후속, "기존 UX 무결성"은 불변
+
 - **1순위 (Must-have)**: 코드베이스 내부 건전성 완성 $\rightarrow$ 완벽한 OCP 기반 확장성 확보.
   - UI God Module(`ui/dialogs.py` 1,321 LOC, `ui/main_window.py` 100KB)의 물리적 해체 및 컴포넌트화.
   - `core/event_bus.py`의 Qt 커플링 해소 $\rightarrow$ 순수 파이썬 Framework-Agnostic Core 분리.
@@ -60,6 +64,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 2.3 UI/UX 패러다임: "Dynamic TUI HUD"와 "하이퍼미니멀 내장 미디어 탐색기"의 듀얼 존(Dual-Zone) 혁신
+
 - **콘솔 렌더링의 선례와 유연성 (CHANGELOG v3.12.5)**:
   - 과거 순수 ASCII 기호 문자만으로 화면을 억지로 조판하던 방식은 글리프 폭 왜곡과 해상도 한계에 부딪혔음.
   - v3.12.5에서 확립된 선례처럼, `setHighDpiScaleFactorRoundingPolicy(PassThrough)`, `QFont::PreferNoHinting`, `NoSubpixelAntialias`, `WA_OpaquePaintEvent` 제거, 60ms 디바운스 리플로우, `findBlockByNumber()` O(1) 제자리 블록 치환 등 **"콘솔의 단정한 감성을 살리되 직접 픽셀(px) 계산과 서브픽셀 보정을 통해 렌더링하는 현대적 접근"**을 유연하게 수용.
@@ -90,21 +95,27 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 2.4 자가 치유(Self-Healing) 인프라의 가시화: `LOGGING_POLICY.md` §3 준수 "3줄 프로그레스 바" 공식
+
 - **조판 규격 SSOT 준수**:
   - `docs/guides/LOGGING_POLICY.md` 제3장(진행률 바 조판 규격)에 명시된 **"Sleek Dash & Head 프레임리스 16블록"** 표준을 엄격히 준수:
+
     ```text
     <GAUGE> · <PCT>% · <SPEED> · <NM> · <MSG>
     ```
+
   - `GAUGE`: Filled `━` (U+2501, `#E5E5E5`) · Head `╸` (U+2578, `#00D8B4`) · Empty `┈` (U+2508, `#383838`)
   - `PCT`: 4폭 우측 정렬 (`65%`)
   - `NM`: DEPS 수급량 (`47.6/47.6 MB`)
 - **3줄 가시화 공식**:
+
   ```text
-  [1줄] 경고 (Warning)  : ⚠ POT Provider 손상 감지 (0-byte main.js 아티팩트)
+  [1줄] 경고 (Warning)  : //⚠ POT Provider 손상 감지 (0-byte main.js 아티팩트)//
   [2줄] 진행 (Progress) : ━━━━━━━━━━╸━━━━┈ · 65% · 12.4M/s ·  47.6/47.6 MB · bgutil 서버 빌드 중...
-  [3줄] 완료 (Success)  : ✓ 자가 치유 완료 (POT Server 데몬 127.0.0.1:4416 기동 준비됨)
+  [3줄] 완료 (Success)  : //✓ 자가 치유 완료 (POT Server 데몬 127.0.0.1:4416 기동 준비됨)//
   ```
+
 - **스케일링 규칙**:
+  - 사용자 내용 추가 : 경고와 완료 메시지 규격은 이미 코드에 작성되어 있음(영문 미니멀). 새로 작성하지 말고 그대로 사용. 로그 추가가 필요할 경우 관행을 따라 엄격하게 작성할 것
   - 치유 대상이 1개 모듈이면 3줄.
   - 치유 대상이 N개 모듈로 증가 시 진행률 바와 메시지가 N개 라인으로 병렬 증설되어 독립적으로 제자리 갱신(`is_status=True`).
   - 완료 시 단정한 카운트다운 후 메인 HUD 일상 모드로 부드럽게 복귀.
@@ -118,6 +129,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🎯 Variation 1: `ui/dialogs.py` 완전 해체 및 컴포넌트 주도 Presentation 계층 구축
+
 - **배경 및 부채**:
   - `ui/dialogs.py`가 1,321 LOC로 설계 철학 §4.1(1,000줄 강제 한도)을 위반하는 최악의 God Module로 남아 있음.
   - `ui/main_window.py` 역시 100KB에 달하며 UI 이벤트 처리, 비즈니스 호출, 상태 바인딩이 뒤엉켜 있음.
@@ -134,6 +146,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🚀 Variation 2: 다중 타깃 동시 다운로드 큐 & 배치 오케스트레이터
+
 - **배경 및 사용자 니즈**:
   - 현재 Minint는 1회에 1개 URL만 순차 처리할 수 있어, 여러 클립이나 재생목록을 연속 다운로드할 때 병목 발생.
   - 파워 아카이버를 위한 동시 다운로드(Concurreny N) 및 우선순위 큐 필요.
@@ -147,6 +160,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🛡️ Variation 3: Framework-Agnostic 순수 파이썬 Core 분리 & Qt 종속성 격리
+
 - **배경 및 아키텍처 결함**:
   - `minint/core/event_bus.py`가 PySide6 `QtCore.QObject`를 직접 상속받고 있어, 최하위 기반 계층이어야 할 `core/`가 거대한 GUI 프레임워크에 묶여 있음.
   - 설계 철학 §1.1(계층 경계)에 위배되며, CLI나 헤드리스 환경에서의 재사용성을 가로막음.
@@ -158,6 +172,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🌐 Variation 4: 플러그형 멀티 플랫폼 미디어 엔진 (SOOP / Twitch / X)
+
 - **배경 및 확장성**:
   - 현재 `pipeline/target_downloader/`는 치지직(`chzzk.py`)과 유튜브(`youtube_vod.py`, `youtube_live.py`)에 특화되어 있음.
   - 스트리밍 생태계의 판도 변화로 아프리카TV(SOOP) 및 트위치 클립/VOD, X(Twitter) 미디어 수급 요구 증대.
@@ -174,6 +189,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🖥️ Variation 5: 미니멀 TUI + 카드형 미디어 쉘프(Shelf) 하이브리드 UX
+
 - **배경 및 접근성**:
   - 텍스트 콘솔만으로는 일반 사용자가 분석된 방송 정보나 다운로드 결과를 한눈에 체감하기 어려움.
 - **해결 아키텍처**:
@@ -187,6 +203,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🔍 Variation 6: 실시간 인프라 헬스 HUD & 비주얼 자가 치유 인디케이터
+
 - **배경 및 피드백**:
   - 사용자 승인: "치유대상 모듈당 3줄(경고 $\rightarrow$ 프로그레스 바 $\rightarrow$ 완료)로 심플하고 명확하게 가시화."
 - **해결 아키텍처**:
@@ -200,6 +217,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ---
 
 ### 🔐 Variation 7: Chromium v127+ App-Bound 쿠키 암호화 돌파 및 BYO 볼트 (핵심 경쟁력)
+
 - **배경 및 시장 결함**:
   - Chrome 127부터 도입된 Windows App-Bound Encryption은 시스템 DPAPI 키를 SYSTEM 권한 서비스로 보호하여 일반 사용자 프로세스(yt-dlp 등)의 무단 복호화를 원천 차단함.
   - 이로 인해 전 세계 대부분의 다운로더(Hitomi Downloader 등)가 크롬/엣지 쿠키 추출 기능을 상실함.
@@ -217,6 +235,7 @@ v4.0.0 플랜 [1]~[6]을 거치며 Minint(구 ChzzkTube)는 거대한 기술적 
 ## 4. 토론 및 수렴 (Evaluate & Converge 방향성)
 
 사용자 피드백에 따라 마일스톤의 우선순위는 다음과 같이 수렴된다:
+
 1. **최우선 과제 (Phase 1 마일스톤)**: **내부 건전성 완성 및 자가치유 가시화**
    - Variation 1 (`ui/dialogs.py` 해체) + Variation 3 (`core` Qt 결합 해소) + Variation 6 (자가치유 3줄 프로그레스 바 HUD).
 2. **차순위 과제 (Phase 2 마일스톤)**: **도메인 파이프라인 확장 및 킬러 기능 탑재**
