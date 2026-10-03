@@ -219,7 +219,7 @@ def test_record_live_stream_nonblocking_read(monkeypatch, tmp_path):
             return chunk
 
     proc = Mock()
-    proc.stdout = SlowStdout([b"chunk1", b"chunk2"], delay=0.1)
+    proc.stdout = SlowStdout([b"chunk1", b"chunk2"], delay=0.005)
     proc.stderr = BytesIO(b"frame= 1\n")
     proc.poll.return_value = None
     proc.wait.return_value = 0
@@ -261,7 +261,7 @@ def test_record_live_stream_cancel_during_read(monkeypatch, tmp_path):
             if self.read_count == 1:
                 return b"first"
             # 두 번째 읽기부터는 블로킹 시뮬레이션
-            time.sleep(0.05)
+            time.sleep(0.005)
             # 첫 청크 이후 취소 신호를 켜 메인 루프가 kill로 빠져나오는지 검증
             self.ctx.state["canceled"] = True
             if self.read_count > 3:

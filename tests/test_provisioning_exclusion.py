@@ -78,7 +78,7 @@ class TestMutualExclusion:
         t2 = threading.Thread(target=second)
         t1.start()
         t2.start()
-        time.sleep(0.2)
+        time.sleep(0.01)
         release.set()
         t1.join(timeout=5)
         t2.join(timeout=5)
@@ -99,7 +99,18 @@ class TestMutualExclusion:
                     active["n"] += 1
                     if active["n"] > 1:
                         overlaps.append(active["n"])
-                time.sleep(0.05)
+                time.sleep(0.005)
+                with guard:
+                    active["n"] -= 1
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=5)
+
+        assert overlaps == [], f"배타성이 깨져 동시 진입 구간이 감지되었다: {overlaps}"
+        assert active["n"] == 0, f"모든 스레드가 안전하게 종료되지 않았다: {active['n']}"
 
 
 class TestEveryEntryPointIsLocked:
@@ -222,19 +233,21 @@ class TestTimeoutDoesNotBlockForever:
         """
         release = threading.Event()
         entered = threading.Event()
+        holder_entered = threading.Event()
 
         def holder():
             with plock.provisioning_lock():
+                holder_entered.set()
                 release.wait(timeout=3)
 
         def waiter():
-            with plock.provisioning_lock(timeout=0.1):
+            with plock.provisioning_lock(timeout=0.05):
                 entered.set()
 
         t1 = threading.Thread(target=holder)
         t2 = threading.Thread(target=waiter)
         t1.start()
-        time.sleep(0.1)
+        holder_entered.wait(timeout=3)
         t2.start()
         t2.join(timeout=3)
         release.set()
