@@ -35,9 +35,12 @@ def real_run():
     from minint.infra.ytdlp import inprocess as ytdlp_inprocess
     ytdlp_inprocess.reset_cache()
 
+    from typing import Any, cast
+
     from yt_dlp import YoutubeDL
 
-    ydl = YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True})
+    params: dict[str, Any] = {"quiet": True, "no_warnings": True, "skip_download": True}
+    ydl = YoutubeDL(cast(Any, params))
     url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     return ydl.extract_info(url, download=False)
 
@@ -47,8 +50,9 @@ def probe():
 
     try:
         info = real_run()
-        title = (info or {}).get("title", "?")
-        print(f"  실행 성공 — 손상이 드러나지 않음 (title={title[:40]})")
+        raw_title = (info or {}).get("title", "?")
+        title_str = str(raw_title) if raw_title is not None else "?"
+        print(f"  실행 성공 — 손상이 드러나지 않음 (title={title_str[:40]})")
         return None
     except BaseException as e:  # noqa: BLE001 — 임의 모듈 임포트 실패 체인 탐색
         print(f"  ★ {type(e).__name__}: {str(e)[:90]}")

@@ -67,6 +67,7 @@ class _FakeTimer:
 
     def start(self, ms):
         self.starts.append(ms)
+        self.active = True
 
     def isActive(self):
         return self.active
@@ -368,21 +369,6 @@ def test_toggle_download_queues_while_pot_busy():
 
 
 # ── P5: 동적 치독(백 타이머 연장) ───────────────────────────────
-
-
-class _FakeTimer:
-    """QTimer 대역 — start() 호출을 결정적으로 기록한다."""
-
-    def __init__(self, active=True):
-        self.active = active
-        self.starts = []
-
-    def isActive(self):
-        return self.active
-
-    def start(self, ms):
-        self.starts.append(ms)
-        self.active = True
 
 
 class _TimerFake:

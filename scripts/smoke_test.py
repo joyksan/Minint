@@ -2,6 +2,12 @@ import os
 import re
 import sys
 import traceback
+from pathlib import Path
+
+# 단독 실행 시 프로젝트 루트(`minint`) 참조 보장
+_REPO = str(Path(__file__).resolve().parents[1])
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFont, QFontDatabase
@@ -43,7 +49,9 @@ def _setup_app():
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
 
-    app = QApplication.instance() or QApplication(sys.argv)
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        app = QApplication(sys.argv)
 
     # 2. Cascadia Mono 가변 폰트 에셋 로드
     font_path = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")

@@ -49,6 +49,8 @@ if _BOOTSTRAPPED:
             yt_dlp_mod.__path__.insert(0, overlay_pkg)
     importlib.invalidate_caches()
 
+from collections.abc import Generator
+
 import pytest
 
 
@@ -95,7 +97,7 @@ def qapp(qt_application):
 
 
 @pytest.fixture(autouse=True)
-def isolate_raw_log() -> None:
+def isolate_raw_log() -> Generator[None, None, None]:
     """각 단위 테스트 간 raw_log 버스 잔여 큐 플러시 및 오염 방지."""
     from minint.core.diagnostics import raw_log_handler as raw_log
 
