@@ -201,13 +201,19 @@ class MainWindow(QMainWindow):
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
         self._pot_manager.pot_work_tick.connect(self._on_pot_work_tick)
         self._startup_coord.ui_unlocked.connect(self._on_startup_unlocked)
+        # [v4.0.0 Phase 2] QtEventBridge 어댑터 주입으로 백그라운드 워커 emit을 메인 UI 루프로 안전 디스패치
+        from minint.control.event_bridge import QtEventBridge
+        from minint.core import event_bus as _bus_mod
+
+        self._event_bridge = QtEventBridge(self)
+        _bus_mod.get_bus().set_dispatcher(self._event_bridge.dispatch)
+
         # [v4.0.0 Phase 1] Coordinator가 EventBus를 구독한다. 워커가 버스에
         # 던지면 MainWindow를 거치지 않고 Coordinator에 닿는다. 기존 Qt Signal
         # 직결은 Phase 1 기간 병렬 유지 — View 쪽 버스 이관(Task 1.2/1.3) 후 제거.
         self._startup_coord.subscribe_bus()
         # [v4.0.0 Phase 3 / Task 3.1-3.2] DownloadFinished 이벤트 버스 구독.
         # Controller/View 직결 제거로 MainWindow가 버스를 구독해 UI 상태를 스스로 갱신한다.
-        from minint.core import event_bus as _bus_mod
         _bus_mod.on(_bus_mod.DownloadFinished, self._on_bus_download_finished)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
