@@ -1,8 +1,6 @@
 """DL 경로 ErrorCode 배선 테스트 — failed_targets가 AnalysisError를 들고 finalizer가 code로 분기."""
 from types import SimpleNamespace
 
-import pytest
-
 from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode, classify
 from minint.pipeline.finalizer_handler import finalize
 from minint.pipeline.target_downloader.error import _emit_error_log

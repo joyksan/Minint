@@ -17,9 +17,7 @@
 다운로드 **실패**에도 붙는다는 사실이 그 위험을 실증한다.
 진행·완료 판정은 전부 ①로 이관했다.
 """
-from unittest.mock import patch
 
-import minint
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
 

@@ -20,8 +20,6 @@
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from minint.infra import updater
 
 EXPECTED_LABELS = {"ytdlp", "ffmpeg", "node", "bgutil", "pot"}

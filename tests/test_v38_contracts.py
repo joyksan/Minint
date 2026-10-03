@@ -8,12 +8,9 @@
 3. Hyper-Minimalist TUI: 중간 임시 스트림(.fNNN) 은닉 + 최종 결과물 1줄 (Task 5-2).
 4. FAIL 단일 출력: target_downloader는 즉시 TUI 발행하지 않는다 (Task 4-3).
 """
-import hashlib
-import json
 import os
 import re
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
@@ -593,7 +590,7 @@ class TestErrorLogFormat:
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
         from minint.core.diagnostics.log_emitter_service import format_log_line
-        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.ui.log_console import TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
         line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="no delimiter")

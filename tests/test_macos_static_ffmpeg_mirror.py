@@ -36,13 +36,10 @@ Homebrew bottle이 왜 구조적으로 실패하는지:
 3. SHA-256이 없으면 **채택하지 않는다** (§27: 무검증 통과 금지)
 4. Windows/Linux 경로는 BtbN 그대로 유지된다 — 회귀 없음
 """
-import asyncio
 import sys
-from types import SimpleNamespace
 
 import pytest
 
-from minint.infra.provisioning import planner as planner_mod
 from minint.infra.provisioning.planner import Planner
 from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 

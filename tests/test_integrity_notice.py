@@ -1,8 +1,6 @@
 import ast
 from pathlib import Path
 
-import pytest
-
 from minint.control import integrity_notice as notice
 from minint.infra import payload_manifest as pm
 

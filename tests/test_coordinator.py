@@ -1,18 +1,10 @@
 """minint.control.startup_coordinator 단위 테스트 — 기동 시퀀스 게이트 로직."""
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-from minint.control.pot_manager import POTManager, _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core.diagnostics.progress_bar import ProgressBar
-from minint.infra.components_registry import (
-    _atomic_install,
-    _download,
-    _locate_binaries,
-    _verify_ffmpeg,
-)
-from minint.infra.provisioning.bridge import provision_component_sync
 
 
 @pytest.fixture
@@ -84,7 +76,6 @@ class TestProgressBarMsgStandard:
     TOKENS = {"starting", "downloading", "verifying", "completed", "failed"}
 
     def test_progress_tokens_are_the_standard(self):
-        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -103,7 +94,6 @@ class TestProgressBarMsgStandard:
 
     def test_phase_keeps_progress_and_bar_geometry(self):
         """`phase()`는 같은 바를 이어받는다 — 새 행이 아니다."""
-        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -121,7 +111,6 @@ class TestProgressBarMsgStandard:
 
     def test_finish_is_terminal(self):
         """완료 뒤에는 phase/update가 침묵한다 (100%에서 멈춘 채 흔들리지 않음)."""
-        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -219,8 +208,6 @@ class TestMissingWarnPropagation:
         (표준 에러는 라벨링이 이미 끝난 LogEvent이므로 재포장하지 않는다).
         그래서 여기서는 버스 발행 인자를 관찰한다.
         """
-        from unittest.mock import Mock, patch
-
         import minint.control.startup_coordinator as sc
         seen = []
         orig = sc.raw_log.raw
@@ -409,7 +396,6 @@ class TestReadyElevationOwnership:
         v3.13.0 계약은 "버전 요약은 정보 밀도를 해쳐 TUI를 오염시키므로
         F12 전용"이다. deps 요약은 **값으로만** 받고 표기는 고정한다.
         """
-        from unittest.mock import Mock, patch
         coord = StartupCoordinator(Mock())
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
@@ -469,9 +455,6 @@ class TestReadyElevationOwnership:
 
     def test_ready_event_carries_ready_flag(self):
         """LogEvent.ready 계약 — 'Environment ready'는 이 플래그에서만 나온다."""
-        from unittest.mock import Mock, patch
-
-        from minint.control.startup_coordinator import StartupCoordinator
         coord = StartupCoordinator(Mock())
         seen = []
         coord._emit = lambda stage, status, msg, **kw: seen.append(kw)

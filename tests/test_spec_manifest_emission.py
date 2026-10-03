@@ -14,8 +14,6 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
-
 _REPO = Path(__file__).resolve().parent.parent
 _SPEC = _REPO / "Minint.spec"
 

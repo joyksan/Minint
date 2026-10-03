@@ -11,7 +11,6 @@
   4. 5개 라벨 계약은 불변
   5. FETCH는 표준 status에 포함된다 (§12 계약)
 """
-import pytest
 
 from minint.core.diagnostics.log_emitter_service import format_log_line
 from minint.core.diagnostics.log_event import STATUSES

@@ -5,10 +5,7 @@
 - 내부 모듈 상대 임포트 안전성 및 순환 참조 방어 검증
 - 진단/로깅 심볼 단일 진입점 계약 검증
 """
-import ast
 import pathlib
-
-import pytest
 
 import minint.core.diagnostics as diag
 

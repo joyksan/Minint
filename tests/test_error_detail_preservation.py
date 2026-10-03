@@ -1,5 +1,4 @@
 """emit_error_standard가 예외 원문을 detail 필드에 보존하는지 검증 (TDD)."""
-import pytest
 
 from minint.core.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.diagnostics.log_event import LogEvent

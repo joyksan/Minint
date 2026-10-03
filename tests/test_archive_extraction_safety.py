@@ -30,7 +30,6 @@ bgutil은 아예 검증도 없다. `../`로 탈출하면 수급 디렉터리 밖
 `TestSafeExtractTar`로 옮겨졌다(구현과 호출부의 연결은
 `test_site_uses_safe_archive`가 검사한다). 여기선 "연결"만 본다.
 """
-import ast
 import asyncio
 import io
 import tarfile

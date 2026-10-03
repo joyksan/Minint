@@ -29,8 +29,6 @@ base_library.zip …)은 이 프로젝트가 직접 만든 것이라 배포판�
 import json
 from pathlib import Path
 
-import pytest
-
 from minint.infra import payload_manifest as pm
 
 

@@ -25,8 +25,6 @@ P3-3 docstring에 스스로 적어둔 경고가 그대로 실현됐다:
 import json
 from pathlib import Path
 
-import pytest
-
 from minint.infra.provisioning import manifest as mf
 from minint.infra.provisioning.manifest import ProvisionManifest
 

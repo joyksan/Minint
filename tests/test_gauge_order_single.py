@@ -29,7 +29,6 @@
 렌더러 계약이 바뀌므로 이번엔 **게이지만 제거하고 NM은 유지**한다 —
 순서 불일치를 없애면서 정보를 잃지 않는다. NM 필드 추가는 별건이다.
 """
-import pytest
 
 from minint.core.diagnostics.log_emitter_service import emit_progress, format_log_line
 from minint.infra.provisioning.executor import Executor

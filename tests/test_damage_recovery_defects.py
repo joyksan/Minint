@@ -33,8 +33,6 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-import pytest
-
 from minint.infra.provisioning import committer
 from minint.infra.provisioning import manifest as mf
 from minint.infra.provisioning.manifest import ProvisionManifest

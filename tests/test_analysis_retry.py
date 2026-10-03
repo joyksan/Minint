@@ -27,7 +27,6 @@ import pytest
 
 import minint.workers.analyzer as aw
 from minint.core import client_opts
-from minint.core.diagnostics import raw_log_handler as raw_log
 
 
 def _worker():

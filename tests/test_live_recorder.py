@@ -9,11 +9,9 @@
 - handle_stream_finish 내부의 worker.log_success_info 오호출(DownloadContext에
   없는 메서드) → minint.pipeline.progress_emitter 모듈 함수 계약 회귀 방지.
 """
-import inspect
 from io import BytesIO
 from unittest.mock import Mock
 
-import minint
 from minint.core.speed_window import SpeedWindow
 from minint.pipeline import live_recorder_handler as live_recorder
 from minint.pipeline.dl_context import DownloadContext

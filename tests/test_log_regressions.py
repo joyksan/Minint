@@ -9,7 +9,6 @@
 from collections import deque
 from unittest.mock import patch
 
-import minint
 from minint.core.diagnostics import log_history
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_event import LogEvent

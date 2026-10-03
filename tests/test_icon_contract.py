@@ -7,10 +7,8 @@
 4. config.resolve_png_icon_path()는 플랫폼별 최적 PNG 아이콘을 선택한다.
 """
 import os
-import sys
 from pathlib import Path
 
-import pytest
 from PySide6.QtGui import QGuiApplication, QIcon, QImage
 
 from minint.core import config
