@@ -184,3 +184,26 @@ class TestResizeBudgetPath:
         console = ConciseLogConsole(te)
         console.on_resize()  # NameError(_emitter) 회귀 시 이 호출이 실패한다
         assert console._budget_key is not None
+
+
+def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
+    """GridTextEdit의 로그 클릭 딥링크 타깃 경로 추출 계약 검증."""
+    from minint.core import media_library
+    from minint.ui.log_console import GridTextEdit
+
+    lib_path = str(tmp_path / "library.json")
+    monkeypatch.setattr("minint.core.media_library.get_default_library_path", lambda: lib_path)
+
+    record = media_library.MediaRecord(
+        id="vid123",
+        title="Test Video Title",
+        url="https://youtube.com/watch?v=vid123",
+        file_path="C:/Downloads/Test Video Title.mp4",
+    )
+    media_library.add_record(record, lib_path)
+
+    te = GridTextEdit()
+    te.setPlainText("[12:00:00] DL    │ OK    │ YT    │ Test Video Title.mp4 (10.5 MB)\n")
+
+    path = te._extract_target_path("Test Video Title.mp4 (10.5 MB)")
+    assert path == "C:/Downloads/Test Video Title.mp4"

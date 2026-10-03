@@ -1,9 +1,10 @@
 ### log_console.py - 간결 로그 콘솔 렌더러
 """간결 로그 QTextEdit의 렌더링 책임을 MainWindow로부터 분리한 모듈.
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
+import os
 from collections import deque
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -145,9 +146,32 @@ class GridTextEdit(QTextEdit):
     같은 계층에서 그릴 수 있다. 글리프로는 표현할 수 없는 것들이다.
     """
 
+    log_clicked = Signal(str, object)  # (line_text: str, target_path: str | None)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._grid_overlay = None
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            cursor = self.cursorForPosition(event.pos())
+            block = cursor.block()
+            if block.isValid():
+                line_text = block.text()
+                target_path = self._extract_target_path(line_text)
+                self.log_clicked.emit(line_text, target_path)
+
+    def _extract_target_path(self, line_text: str) -> str | None:
+        """로그 라인에서 미디어 파일 경로를 추출한다."""
+        from minint.core import media_library
+
+        for rec in media_library.load_library():
+            if (rec.title and rec.title in line_text) or (
+                rec.file_path and os.path.basename(rec.file_path) in line_text
+            ):
+                return rec.file_path
+        return None
 
     def attach_grid(self, column_count=3, color=None):
         """TUI 격자 오버레이를 부착한다. (main_window에서 1회 호출)"""
