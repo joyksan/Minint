@@ -7,7 +7,7 @@
 
 ## 1. UI 레이아웃 및 TUI 표준
 
-ChzzkTube는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazygit` 감성의 모노스페이스 Flat TUI 레이아웃을 제공합니다.
+Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazygit` 감성의 모노스페이스 Flat TUI 레이아웃을 제공합니다.
 
 ### 1.1 폰트 엔진 보정 및 DPI 최적화 (SPEC-2026-UI-002)
 

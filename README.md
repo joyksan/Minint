@@ -1,11 +1,11 @@
 <!-- PROJECT LOGO & HERO BANNER (향후 에셋 제작 시 아래 주석 해제) -->
 <!--
 <div align="center">
-  <img src="assets/banner.png" alt="ChzzkTube Banner" width="720"/>
+  <img src="assets/banner.png" alt="Minint Banner" width="720"/>
 </div>
 -->
 
-# ChzzkTube
+# Minint
 
 <div align="center">
 
@@ -30,12 +30,12 @@ OS 순정 GUI의 번잡함을 배제하고, `fzf`·`lazygit` 감성의 모노스
 
 ```bash
 # 저장소 복제 및 실행 (uv 환경 자동 동기화)
-git clone https://github.com/your-username/ChzzkTube.git
-cd ChzzkTube
+git clone https://github.com/your-username/Minint.git
+cd Minint
 uv run python main.py
 ```
 
-> **Zero-Setup Runtime**: FFmpeg, Node.js, yt-dlp, PO Token 서버 등 모든 외부 엔진은 앱 첫 실행 시 `~/.chzzktube`에 **자동 격리 수급**되므로 시스템 PATH를 오염시키지 않습니다.
+> **Zero-Setup Runtime**: FFmpeg, Node.js, yt-dlp, PO Token 서버 등 모든 외부 엔진은 앱 첫 실행 시 OS 표준 앱 데이터 경로(macOS `~/Library/Application Support/Minint`, Windows `%LOCALAPPDATA%\Minint`)에 **자동 격리 수급**되므로 시스템 PATH를 오염시키지 않습니다.
 
 ---
 
@@ -44,7 +44,7 @@ uv run python main.py
 - **🎨 Modern Monospace Flat TUI**: OS 순정 창 스타일을 걷어내고 Cascadia Mono 기반의 픽셀 퍼펙트 모노스페이스 조판과 16칸 프레임리스 투톤 게이지(`━╸┈`)를 제공합니다.
 - **🛡️ 3계층 우회 파이프라인 (Three-Layer Bypass)**: yt-dlp 순정 네이티브 모드를 1차로 활용하며, 연령제한이나 봇 체크 감지 시 자체 Node.js 기반 POT 서버를 조건부 기동하여 4K/60fps 풀포맷 분리 스트림을 뚫어냅니다.
 - **⚡ 실시간 스트림 & 클립 무결성 녹화**: 치지직 라이브 및 클립을 FFmpeg 로컬 파이프라인으로 연결하여 스트림 중단 없이 최고 화질로 저장합니다.
-- **🔒 Zero-Trust & Single Source of Truth**: 모든 상태와 설정, 외부 바이너리는 `~/.chzzktube` 단일 루트에서 관리되며, 파일 손상 시 자가치유(Self-Healing) 신호 메커니즘이 작동합니다.
+- **🔒 Zero-Trust & Single Source of Truth**: 모든 상태와 설정, 외부 바이너리는 OS 표준 앱 데이터 경로의 `Minint` 단일 루트에서 관리되며, 파일 손상 시 자가치유(Self-Healing) 신호 메커니즘이 작동합니다.
 - **🎯 TUI & F12 채널 격리**: 일상적인 진행 상황은 미니멀 4컬럼 TUI(`STAGE │ STATUS │ SCOPE │ MSG`)로 간결하게 표시하고, 상세 CLI 명령어와 네트워크 원문은 `F12` 창으로 전량 보존합니다.
 
 ---
@@ -54,7 +54,7 @@ uv run python main.py
 <!-- DEMO GIF / WEBP (추후 녹화 에셋 추가 시 주석 해제) -->
 <!--
 <div align="center">
-  <img src="assets/demo.gif" alt="ChzzkTube Demo" width="700"/>
+  <img src="assets/demo.gif" alt="Minint Demo" width="700"/>
 </div>
 -->
 
@@ -62,7 +62,7 @@ uv run python main.py
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│  /Downloads/ChzzkTube   F1 Change · F2 Open · F12 Log · F3 Settings     │ ← Configuration Bar
+│  /Downloads/Minint      F1 Change · F2 Open · F12 Log · F3 Settings     │ ← Configuration Bar
 ├────────────────────────────────────────────────────────────────────────┤
 │  > https://www.youtube.com/watch?v=...     F4 Load .txt · ↵ Start · ESC │ ← Input & Action Bar
 ├────────────────────────────────────────────────────────────────────────┤
@@ -82,7 +82,7 @@ uv run python main.py
 
 ## 📚 공식 기술 문서 허브 (Documentation Hub)
 
-ChzzkTube는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영됩니다. 시스템의 세부 스펙은 아래 문서에서 확인할 수 있습니다.
+Minint는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영됩니다. 시스템의 세부 스펙은 아래 문서에서 확인할 수 있습니다.
 
 | 도메인 | 문서 링크 | 핵심 내용 |
 | :--- | :--- | :--- |
@@ -101,7 +101,7 @@ ChzzkTube는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영�
 <details>
 <summary><b>⚙️ 설정 파일 (`dl_config.json`) 가이드 펼치기</b></summary>
 
-설정 파일은 앱 상태 루트(`~/.chzzktube/dl_config.json`)에 저장되며, `F3 Settings` 모달 창 또는 직접 수정을 통해 제어할 수 있습니다.
+설정 파일은 앱 상태 루트(macOS `~/Library/Application Support/Minint/dl_config.json`, Windows `%LOCALAPPDATA%\Minint\dl_config.json`)에 저장되며, `F3 Settings` 모달 창 또는 직접 수정을 통해 제어할 수 있습니다.
 
 | 키 이름 | 기본값 | 설명 |
 | :--- | :--- | :--- |
@@ -137,13 +137,13 @@ ChzzkTube는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영�
 <summary><b>🛠️ 문제 해결 (Troubleshooting & FAQ) 펼치기</b></summary>
 
 #### Q. 첫 실행 시 다운로드가 멈춰 있는 것처럼 보입니다.
-- **A**: 첫 실행 시 시스템 격리 저장소(`~/.chzzktube`)로 FFmpeg, Node.js 런타임, yt-dlp 등의 핵심 바이너리를 자동 프로비저닝합니다. 네트워크 환경에 따라 약 10~30초 소요될 수 있으며, `F12`를 누르면 실시간 다운로드 바이트 및 수급 로그를 확인할 수 있습니다.
+- **A**: 첫 실행 시 시스템 격리 저장소(OS 표준 앱 데이터 경로의 `Minint` 폴더)로 FFmpeg, Node.js 런타임, yt-dlp 등의 핵심 바이너리를 자동 프로비저닝합니다. 네트워크 환경에 따라 약 10~30초 소요될 수 있으며, `F12`를 누르면 실시간 다운로드 바이트 및 수급 로그를 확인할 수 있습니다.
 
 #### Q. 1080p 이상의 고화질 스트림이나 멤버십 영상이 다운로드되지 않습니다.
 - **A**: `F3` 설정에서 `browser_cookie`를 사용 중인 브라우저(Chrome, Edge 등)로 지정하십시오. 로그인 세션 쿠키가 연동되어 고화질 및 멤버십 전용 스트림이 정상 수급됩니다.
 
 #### Q. 바이너리가 손상되었거나 강제 재설치가 필요합니다.
-- **A**: `~/.chzzktube/` 폴더 내부의 `ffmpeg/`, `node/`, `yt-dlp/` 폴더를 삭제하고 앱을 다시 실행하면, 앱 기동 시 최신 바이너리로 깨끗하게 자동 재수급됩니다.
+- **A**: 앱 데이터 폴더(macOS `~/Library/Application Support/Minint/`, Windows `%LOCALAPPDATA%\Minint\`) 내부의 `ffmpeg/`, `node/`, `yt-dlp/` 폴더를 삭제하고 앱을 다시 실행하면, 앱 기동 시 최신 바이너리로 깨끗하게 자동 재수급됩니다.
 
 </details>
 
@@ -158,11 +158,11 @@ PySide6 미사용 모듈(WebEngine, 3D 등)을 빌드에서 제외(체리피킹)
 
 ```bash
 # Windows / macOS --onedir 포터블 빌드 실행
-uv run pyinstaller ChzzkTube.spec
+uv run pyinstaller Minint.spec
 
 # 산출물 확인 (--onedir 구조)
-# Windows: dist/ChzzkTube/ChzzkTube.exe  (Qt .dll 파일 동일 디렉터리에 공존)
-# macOS:   dist/ChzzkTube/ChzzkTube.app
+# Windows: dist/Minint/Minint.exe  (Qt .dll 파일 동일 디렉터리에 공존)
+# macOS:   dist/Minint/Minint.app
 ```
 
 </details>

@@ -1,4 +1,4 @@
-# LOGGING_POLICY.md — ChzzkTube 로그 정책 및 작성 가이드
+# LOGGING_POLICY.md — Minint 로그 정책 및 작성 가이드
 
 > **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
 > **관련 문서**: [DEVELOPMENT_GUARDRAILS.md](DEVELOPMENT_GUARDRAILS.md) │ [core_pipeline_architecture.md](../architecture/core_pipeline_architecture.md) │ [ui_and_signal_map.md](../architecture/ui_and_signal_map.md)
@@ -34,7 +34,7 @@ history = 전량 ⊇ F12(full) = 전량 ⊇ TUI(concise) = to_tui=True만
 
 ### 1.2 저장 전량성(Storage)과 뷰 갱신(View)의 분리
 
-- **영구 기록 (File/Storage)**: 모든 CLI 명령어와 결과, 네트워크 트랜잭션은 단 한 줄의 누락 없이 파일(`logs/chzzktube_*.log`)에 순차 append됨.
+- **영구 기록 (File/Storage)**: 모든 CLI 명령어와 결과, 네트워크 트랜잭션은 단 한 줄의 누락 없이 파일(`logs/minint_*.log`)에 순차 append됨.
 - **화면 표시 (GUI View)**: F12 창(`VerboseLogWindow`)과 내부 버퍼(`_full_log_buf`)는 '전량 기록'을 이유로 진행률 틱을 수천 줄의 새 줄로 개행하지 않음. `component_id`가 부여된 진행 틱은 뷰 계층에서 반드시 **동일 라인 제자리 갱신(In-place Overwrite)**으로 처리함.
 
 ---
@@ -164,7 +164,7 @@ history = 전량 ⊇ F12(full) = 전량 ⊇ TUI(concise) = to_tui=True만
    - 포맷: `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ <간결 원인> → <진행/액션>`
    - 저수준 예외 원문은 TUI에서 배제하고 F12/히스토리로 격리.
 7. **워커 스레드 타입 가드 (`safe_log_msg`)**:
-   - `LogEvent` 객체를 안전하게 문자열로 다루기 위해 `chzzktube.core.diagnostics.log_event.safe_log_msg(obj)` 경유.
+   - `LogEvent` 객체를 안전하게 문자열로 다루기 위해 `minint.core.diagnostics.log_event.safe_log_msg(obj)` 경유.
 8. **실패 및 마감 로그 단일 발행 원칙**:
    - 배치 작업 중 루프 내부에서 즉시 TUI 실패를 난사하지 않고, 수집 후 `finalizer.finalize()`에서 단 1회 발행.
 

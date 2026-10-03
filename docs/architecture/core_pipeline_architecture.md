@@ -10,29 +10,29 @@
 v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 갖는 6대 계층으로 정돈되었습니다.
 
 ```text
-[Layer 5: UI Layer] (chzzktube/ui/)
+[Layer 5: UI Layer] (minint/ui/)
   └── MainWindow, Dialogs, Theme, LogConsole, Components (HeaderBar, ActionBar, StatusBar)
        │ (Qt Signals & Direct Call)
        ▼
-[Layer 4: Control Layer] (chzzktube/control/)
+[Layer 4: Control Layer] (minint/control/)
   └── StartupCoordinator, MediaController, StartupState, POTManager, GateState
        │ (Worker Thread Spawning & Coordination)
        ▼
-[Layer 3: Worker Layer] (chzzktube/workers/)
+[Layer 3: Worker Layer] (minint/workers/)
   └── DownloadWorker, AnalyzeWorker, UpdateWorker
        │ (Context passing & Pipeline Invocation)
        ▼
-[Layer 2: Pipeline Layer] (chzzktube/pipeline/)
+[Layer 2: Pipeline Layer] (minint/pipeline/)
   └── target_downloader/ (chzzk, youtube_vod, youtube_live, dispatch, flatten, error, naming, options, container)
   └── progress_emitter_service, live_recorder_handler, finalizer_handler, dl_context
        │
        ▼
-[Layer 1: Core Domain] (chzzktube/core/)
+[Layer 1: Core Domain] (minint/core/)
   └── config, event_bus, media, chzzk_client, cookies, site_detector, content_type, playlist, speed_window, tool_log
   └── diagnostics/ (log_event, log_history, raw_log_handler, error_log_handler, log_emitter_service, progress_bar)
        │
        ▼
-[Layer 0: Infra Layer] (chzzktube/infra/)
+[Layer 0: Infra Layer] (minint/infra/)
   └── po_client, watchdog, node_provider_service, pot_server_service, pot_provider_service, components_registry, updater, archiver, os_platform, paths
   └── provisioning/ (planner, executor, committer, bridge, installer, manifest, resolver, verifier, downloader, verdict, lock)
   └── ytdlp/ (binary, inprocess, logger_bridge, runner_service)
@@ -49,7 +49,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 
 ## 2. 모듈 전수 명세 (v4.0.0 실측 90개 모듈 기준선 — 2026-10-03)
 
-### 2.1 UI 계층 (`chzzktube/ui/`, 10개 모듈)
+### 2.1 UI 계층 (`minint/ui/`, 10개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
 | `ui/components/status_bar.py` | `StatusBar` | 하단 상태 표시줄 위젯 |
 
-### 2.2 제어 계층 (`chzzktube/control/`, 7개 모듈)
+### 2.2 제어 계층 (`minint/control/`, 7개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `control/gate_state.py` | `GateState` | UI 입력 가능 여부 및 의존성/POT 준비 상태 평가 |
 | `control/integrity_notice.py` | `show_integrity_alert` | 배포판 페이로드 무결성 손상 경고 조판 |
 
-### 2.3 워커 계층 (`chzzktube/workers/`, 4개 모듈)
+### 2.3 워커 계층 (`minint/workers/`, 4개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `workers/analyzer.py` | `AnalyzeWorker` | 비동기 메타데이터 분석 QThread (yt-dlp 순정 단일 호출) |
 | `workers/updater.py` | `UpdateWorker` | 의존성 백그라운드 검사 및 프로비저닝 수행 QThread |
 
-### 2.4 파이프라인 계층 (`chzzktube/pipeline/`, 16개 모듈)
+### 2.4 파이프라인 계층 (`minint/pipeline/`, 16개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `pipeline/target_downloader/flatten.py` | `flatten_playlist` | 재생목록 및 다중 타깃 평탄화 |
 | `pipeline/target_downloader/error.py` | `handle_dl_error` | 다운로드 예외 정규화 및 분류 |
 
-### 2.5 코어 도메인 계층 (`chzzktube/core/`, 21개 모듈)
+### 2.5 코어 도메인 계층 (`minint/core/`, 21개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/diagnostics/log_emitter_service.py` | `format_log_line` | 16블록 선두 게이지 및 TUI 콘솔 문자열 조판기 |
 | `core/diagnostics/progress_bar.py` | `render_bar` | Sleek Dash & Head 프레임리스 게이지 바 렌더링 헬퍼 |
 
-### 2.6 인프라 계층 (`chzzktube/infra/`, 31개 모듈)
+### 2.6 인프라 계층 (`minint/infra/`, 31개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ YouTube 차단 회피는 yt-dlp 순정 로직을 최우선 존중하고, 앱 레
 
 ## 4. 렌더링 엔진 정책 (Rendering Engine Policy)
 
-ChzzkTube는 **PySide6 (Qt 엔진)**을 기반으로 모노스페이스 Flat TUI를 조판합니다.
+Minint는 **PySide6 (Qt 엔진)**을 기반으로 모노스페이스 Flat TUI를 조판합니다.
 
 - **Qt 엔진 유지 근거**: 모노스페이스 폰트 강제 제어, 유니코드 블록(━, ╸, ┈) 픽셀 단위 칼정렬, OS 레벨 마우스/클립보드 지원을 충족함.
 - **프레임워크 비의존 핵심 로직**: 미디어 포맷 분석(`media.py`), 콘솔 조판기(`log_emitter_service.py`), 다운로드 파이프라인(`target_downloader/`)은 Qt UI 프레임워크와 무관한 순수 Python으로 유지되어 향후 헤드리스 CLI나 웹 대시보드로 손쉽게 확장 가능함.

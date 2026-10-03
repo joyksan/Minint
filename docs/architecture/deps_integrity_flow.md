@@ -7,7 +7,7 @@
 > **포함 요구사항**: ① OS별 분기 ② Fetch/Update 분기 ③ 엣지케이스 로깅
 > **v3.12.7 변경 요약**:
 >
-> - **경로 통합** — 설정·로그·의존성이 `~/.chzzktube` 한 곳에 모인다 (dev/frozen 동일)
+> - **경로 통합** — 설정·로그·의존성이 `writable_base()`(OS 표준 앱 데이터 경로) 한 곳에 모인다 (dev/frozen 동일)
 > - **SSOT 이동** — 의존성 레지스트리를 `dl_config.json`의 `deps` 키로 통합
 > - **첫 실행 UX** — 의존성 부재를 `FETCH`(흰색)로 표시, 곧바로 progress bar
 > - **성능** — L0 Fast-Path로 `check_deps()` 6,000ms → 40ms, subprocess 0회
@@ -295,7 +295,7 @@ flowchart TD
 
 | 대상 | 경로 (macOS / Linux) | 경로 (Windows) |
 | ------ | --------------------- | ---------------- |
-| 앱 상태 루트 | `~/.chzzktube` | `%LOCALAPPDATA%\ChzzkTube` |
+| 앱 상태 루트 | `~/Library/Application Support/Minint` (macOS), `~/.local/share/Minint` (Linux) | `%LOCALAPPDATA%\Minint` |
 | 사용자 설정 + **의존성 SSOT** | `<root>/dl_config.json` (`deps` 키) | 동일 |
 | 로그 | `<root>/logs/` | 동일 |
 | 의존성 (ytdlp/ffmpeg/node) | `<root>/bin` `ffmpeg/` `node/` | 동일 |
@@ -510,8 +510,8 @@ missing 사유는 사용자 대면에 그대로 나가므로 `traceback`이나
 **(a) `pot_provider_service`는 값 복사 파사드다**
 
 ```python
-# chzzktube/infra/pot_provider_service.py
-from chzzktube.infra.node_provider_service import node_exe   # 심볼을 복사
+# minint/infra/pot_provider_service.py
+from minint.infra.node_provider_service import node_exe   # 심볼을 복사
 ```
 
 `updater.py`가 `pot_provider_service.node_exe(...)`로 호출하므로

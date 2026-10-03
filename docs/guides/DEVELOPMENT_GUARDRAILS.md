@@ -16,9 +16,9 @@
 
 - 설정/로그/외부 구성요소의 기본 경로는 `core/config.py`의 상수와 `writable_base()`를 단일 출처로 사용함.
 - frozen과 Dev의 경로 차이는 `config.resolve_dirs()`와 각 구성요소 헬퍼에서만 해석함. UI/워커가 직접 절대 경로를 조립하지 않음.
-- `CHZZKTUBE_COMPONENTS_DIR`는 배포/테스트 경로 오버라이드용이며, 설정 파일의 `download_path`와는 독립적임.
+- `MININT_COMPONENTS_DIR`는 배포/테스트 경로 오버라이드용이며, 설정 파일의 `download_path`와는 독립적임.
 - 캐시/락/임시 파일은 재시작·실패·stale 판정을 고려해 소유 모듈이 정리함. 수동 삭제는 `server_home()`, `components_root()`, `writable_base()` 계약을 먼저 확인함.
-- 배포판 자가 증명([v3.13.0]): 빌드가 끝나면 `payload.manifest.json`(경로·크기·SHA-256)을 `dist/ChzzkTube/`에 발행하고, 앱은 기동 700ms 뒤 검증한다(1단계 크기 0.03ms, 2단계 네이티브 해시 ~19ms, 실측 end-to-end 22.99ms). **복구는 하지 않는다** — 매니페스트는 진단 + 안전장치이며, 앱 본체를 스스로 되살리는 것은 순환이다. 손상이면 배포판을 다시 받아야 한다. `verify_deployment`는 dev에서 자동으로 `unverified`(조용히 통과) — 개발 중 매 기동 경고를 만들지 않는다. 안내 문구는 영문(`payload corrupt → reinstall (F12)`)이고 `control/integrity_notice.py`가 단일 출처다. 구현 `infra/payload_manifest.py`·`control/integrity_notice.py`, 계약 테스트 `tests/test_payload_manifest.py`·`tests/test_spec_manifest_emission.py`·`tests/test_integrity_notice.py`.
+- 배포판 자가 증명([v3.13.0]): 빌드가 끝나면 `payload.manifest.json`(경로·크기·SHA-256)을 `dist/Minint/`에 발행하고, 앱은 기동 700ms 뒤 검증한다(1단계 크기 0.03ms, 2단계 네이티브 해시 ~19ms, 실측 end-to-end 22.99ms). **복구는 하지 않는다** — 매니페스트는 진단 + 안전장치이며, 앱 본체를 스스로 되살리는 것은 순환이다. 손상이면 배포판을 다시 받아야 한다. `verify_deployment`는 dev에서 자동으로 `unverified`(조용히 통과) — 개발 중 매 기동 경고를 만들지 않는다. 안내 문구는 영문(`payload corrupt → reinstall (F12)`)이고 `control/integrity_notice.py`가 단일 출처다. 구현 `infra/payload_manifest.py`·`control/integrity_notice.py`, 계약 테스트 `tests/test_payload_manifest.py`·`tests/test_spec_manifest_emission.py`·`tests/test_integrity_notice.py`.
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
 - yt-dlp는 바이너리 subprocess가 아니라 파이썬 패키지로 import한다 ([v3.13.2] ADR-016, ADR-007 supersede). `writable_base()/yt-dlp/`(`config.yt_dlp_package_dir()`가 SSOT)에 whl을 해제하고 `sys.path`에 올린다. 근거: PyInstaller onefile은 기동 11.7초(ADR-015). 판정(`dist-info/METADATA`)과 실행(`import yt_dlp`)이 **같은 whl**을 본다 — 갈라질 수 없다. `ffmpeg`·`node`·`bgutil`은 순수 네이티브라 subprocess 유지(0.00~0.02초).
 - `import yt_dlp`는 `infra/ytdlp/inprocess.py` 한 곳에서만 ([v3.13.2] ADR-016). 앱 코드가 직접 import하면 그 지점마다 판정·실행 분기가 생기고 venv 사본을 집어삼킬 여지가 생긴다. 계약 테스트: `TestSingleSourceOfTruth`(허용 지점을 로더 `__file__`에서 역으로 얻어 목록이 뒤처지지 않게 한다).
@@ -273,4 +273,4 @@
 | **JSON** | `dl_config.json` UTF-8 / indent-4 |
 | **Markdown** | `.md` 파일 LF 유지 |
 | **바이너리** | 이미지/폰트/실행 파일은 `.gitattributes`에서 binary 지정 |
-| **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/chzzktube_codebase.md` 합본은 `python sync_mirrors.py` 자동 생성. 손수정 금지 |
+| **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/minint_codebase.md` 합본은 `python sync_mirrors.py` 자동 생성. 손수정 금지 |

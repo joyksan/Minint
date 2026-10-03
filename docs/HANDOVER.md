@@ -1,12 +1,12 @@
-# HANDOVER.md — ChzzkTube 프로젝트 대문 및 내비게이션 인덱스
+# HANDOVER.md — Minint 프로젝트 대문 및 내비게이션 인덱스
 
-> 이 문서는 ChzzkTube 프로젝트의 전체 구조를 조망하고 필요한 공식 문서로 안내하는 **통합 지도(Index Map)**입니다.  
+> 이 문서는 Minint 프로젝트의 전체 구조를 조망하고 필요한 공식 문서로 안내하는 **통합 지도(Index Map)**입니다.  
 > v4.0.0 아키텍처 개편에 따라 각 도메인별 세부 명세와 정책은 단일 책임 원칙(SRP)에 의해 `docs/` 하위 전문 문서로 분할 관리됩니다.
 
 - **버전**: `v4.0.0` (기준선: 2026-10-03)
 - **스택**: Python 3.12.14 (`.python-version` 고정) + PySide6 + yt-dlp + streamlink + FFmpeg + Node.js 22+
 - **진입점**: `main.py` (`uv run python main.py`)
-- **빌드**: PyInstaller (`ChzzkTube.spec`)
+- **빌드**: PyInstaller (`Minint.spec`)
 - **설정 파일**: `dl_config.json` (`writable_base()`에 저장, UTF-8 / indent=4)
 
 ---
@@ -54,7 +54,7 @@
 | **Node.js 22+** | PO Token 서버 구동용 — 포터블 다운로드 단독 수급 |
 | **yt-dlp** | `writable_base()/yt-dlp/`에 whl 해제 후 인프로세스 import (ADR-016) |
 | **콘솔 폰트** | `CascadiaMono-VariableFont_wght.ttf` (프로젝트 루트, `theme.py` 단일 출처) |
-| **히스토리 로그** | `<writable_base>/logs/chzzktube_YYYY-MM-DD.log` (날짜별 append, 30일 보존, Thread-safe) |
+| **히스토리 로그** | `<writable_base>/logs/minint_YYYY-MM-DD.log` (날짜별 append, 30일 보존, Thread-safe) |
 | **스모크 하네스** | `smoke_test.py` — `QT_QPA_PLATFORM=offscreen` 지원, 1초 무결점 비동기 검증 |
 | **라이선스** | 독점 소프트웨어 ([LICENSE](../LICENSE) · [THIRDPARTY.md](../THIRDPARTY.md)) |
 
@@ -73,7 +73,7 @@
 | `CONFIG_FILE` | `<writable_base>/dl_config.json` | 동일 | UTF-8, indent=4 설정 파일 + `deps` 레지스트리 |
 | `LOG_DIR` | `<writable_base>/logs/` | 동일 | 일자별 실행 로그 파일 보관 |
 | `ICON_PATH` | `<BASE_DIR>/assets/icons/win/icon.ico` (macOS: `mac/icon.icns`) | 동일 (frozen 번들) | 창 아이콘 (플랫폼 자동 판별) |
-| `writable_base()` | `$HOME/.chzzktube` | Windows: `%LOCALAPPDATA%/ChzzkTube`, POSIX: `$HOME/.chzzktube` | **앱 상태 단일 루트** (설정·로그·의존성) |
+| `writable_base()` | OS 표준 앱 데이터 경로 (`.../Minint`) | Windows: `%LOCALAPPDATA%/Minint`, macOS: `~/Library/Application Support/Minint`, Linux: `~/.local/share/Minint` | **앱 상태 단일 루트** (설정·로그·의존성) |
 
 ### 3.2 런타임 캐시 및 외부 구성요소 (`writable_base()` 하위)
 

@@ -10,8 +10,8 @@
 > `StartupCoordinator`다(§변경 사항 참조). `MainWindow`는
 > `update_check_due`/`integrity_check_due`/`watchdog_poll` 신호만 구독한다.
 > 아래 배선도의 `main.py` 박스는 역사적 표기이며, 실제 배선 중심은
-> `chzzktube/ui/main_window.py`(2,170줄, `.connect()` 27건)다.
-> `_POTWorker`는 `workers/` 소속이 아니라 `chzzktube/control/pot_manager.py`
+> `minint/ui/main_window.py`(2,170줄, `.connect()` 27건)다.
+> `_POTWorker`는 `workers/` 소속이 아니라 `minint/control/pot_manager.py`
 > 내부 클래스다. `workers/` 디렉터리에는 `pot_manager.py`가 존재하지 않는다.
 > 도표의 `pot_manager (POTWorker)` 행은 `control/pot_manager.py`로 읽는다.
 
@@ -24,7 +24,7 @@
 
 ## 실측 스냅샷 (v4.0.0)
 
-`chzzktube/` 전수 grep 기준 (`__pycache__` 제외).
+`minint/` 전수 grep 기준 (`__pycache__` 제외).
 
 | 대상 | 명령 | 개수 |
 | --- | --- | ---: |

@@ -1,4 +1,4 @@
-# ChzzkTube 설계 철학 및 개발 방향성
+# Minint 설계 철학 및 개발 방향성
 
 > **기준선**: v4.0.0 (2026-10-03)  
 > **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)  
@@ -67,7 +67,7 @@ v4.0.0에서 두 개의 서브패키지가 신설되었다: `core/diagnostics/`�
 ### 2.3 Facade 패턴으로 서브패키지 내부를 캡슐화한다
 
 서브패키지 `__init__.py`는 **Facade re-export** 역할을 수행한다.  
-외부 소비자는 `from chzzktube.infra.ytdlp import YtDlpRunnerService` 형태로 접근하며,  
+외부 소비자는 `from minint.infra.ytdlp import YtDlpRunnerService` 형태로 접근하며,  
 내부 모듈 간 참조는 `__init__.py` 경유 없이 **직접 상대 import**(`from .runner_service import ...`)를 사용한다.
 
 > 이 원칙은 내부 순환을 방지하고, `__init__.py`를 단일 공개 API 계약으로 고정한다.
@@ -270,9 +270,9 @@ Phase 3(네이밍)과 Phase 4(배치)를 분리한 것도 같은 이유다.
 
 ```powershell
 # 잔여 위반 0건이 DoD
-git grep -rn 'from chzzktube.infra' -- chzzktube/core/   # 계층 역참조
-Get-ChildItem -Recurse -Filter *_model.py -Path chzzktube  # 접미사 잔존
-Get-ChildItem -Recurse -Filter *_util.py  -Path chzzktube
+git grep -rn 'from minint.infra' -- minint/core/   # 계층 역참조
+Get-ChildItem -Recurse -Filter *_model.py -Path minint  # 접미사 잔존
+Get-ChildItem -Recurse -Filter *_util.py  -Path minint
 ```
 
 "아마 0건일 것이다"는 DoD가 아니다. grep이 0건을 출력해야 DoD다.
@@ -318,11 +318,12 @@ MainWindow / UI Component (메인 스레드 Slot 수신 및 UI 갱신)
 
 ### 8.1 단일 상태 루트(`writable_base()`)의 절대성
 
-ChzzkTube는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임**을 지향한다.
+Minint는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임**을 지향한다.
 
 - 모든 설정 파일(`dl_config.json`), 실행 로그(`logs/`), 프로비저닝된 바이너리(`ffmpeg/`, `node/`, `yt-dlp/`)는 `writable_base()` 단일 디렉터리 하위로 수렴한다.
-  - Windows: `%LOCALAPPDATA%/ChzzkTube`
-  - POSIX/macOS: `$HOME/.chzzktube`
+  - Windows: `%LOCALAPPDATA%/Minint`
+  - macOS: `~/Library/Application Support/Minint`
+  - Linux: `~/.local/share/Minint`
 - 시스템 글로벌 PATH나 운영체제 레지스트리를 변조하지 않으며, 이 디렉터리 외부로의 쓰기 동작은 엄격히 금지된다.
 
 ### 8.2 멱등성(Idempotency)과 무결성 자가 치유

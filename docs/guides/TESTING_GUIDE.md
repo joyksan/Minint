@@ -8,7 +8,7 @@
 ## 1. 검증 워크플로우
 
 - [ ] 0. **CI 게이트** (v3.13.0 신설): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
-- [ ] 1. **py_compile**: 전체 소스 `uv run python -m compileall -q chzzktube main.py sync_mirrors.py smoke_test.py bump_version.py` 통과 — CI `Compile` job이 수행
+- [ ] 1. **py_compile**: 전체 소스 `uv run python -m compileall -q minint main.py sync_mirrors.py smoke_test.py bump_version.py` 통과 — CI `Compile` job이 수행
 - [ ] 2. **smoke_test**: `uv run python smoke_test.py` 통과 — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
 - [ ] 3. **기능 확인**: 실제 다운로드/분석/라이브 녹화 1회씩 정상 동작
 - [ ] 4. **플랫폼 교차 검증**: 이 앱은 macOS/Windows에서 동작하지만, 개발 머신에서는 **타깃 플랫폼 전용 분기를 직접 실행할 수 없다**.
@@ -19,7 +19,7 @@
     - [ ] Windows: 종료 확인 다이얼로그 알림음 + 작업표시줄 반짝임, 완료 비프, AppUserModelID 아이콘 그룹핑
     - [ ] Windows: `CREATE_NO_WINDOW` 자식 창 억제, JobObject 프로세스 트리 정리
     - [ ] macOS: Homebrew ffmpeg 수급 경로
-    - [ ] 양쪽: `python -c "import main, chzzktube"` 임포트 성공
+    - [ ] 양쪽: `python -c "import main, minint"` 임포트 성공
 
 > 핵심: **"돌아간다" ≠ "양쪽 다 돌아간다"**. CI는 **ubuntu-latest + offscreen** 기준이며, Windows 전용 동작은 릴리즈 전 반드시 Windows 머신에서 직접 확인할 것. (macOS 개발자 로컬에서 pytest를 돌려도 CI 통과가 보장되지는 않는다 — 동일하게 통과할 뿐, 역은 성립하지 않는다.)
 
@@ -76,7 +76,7 @@
 | | `tests/test_cleanup.py` | 자원 회수 | 워커 스레드 종료 및 좀비 프로세스 트리 정리 |
 | **TUI·로그·UI** | `tests/test_log_console.py` | 렌더링 | 4컬럼 콘솔 조판, 렌더 클램프, ANSI 컬러 및 스트립 규격 |
 | | `tests/test_log_regressions.py` | 회귀 방지 | `raw_log.raw` 단일 진입 및 TUI/F12 라우팅 회귀 방어 |
-| | `tests/test_yt_logger_bridge.py` | 브리지 | yt-dlp 내부 로거와 ChzzkTube 로그 버스 연동 브리지 |
+| | `tests/test_yt_logger_bridge.py` | 브리지 | yt-dlp 내부 로거와 Minint 로그 버스 연동 브리지 |
 | | `tests/test_tool_log.py` | 로깅 | 도구 로그 격리 및 무출력 환경 방어 |
 | | `tests/test_dialog_notice.py` | UI 무결성 | 설정/공지 다이얼로그 무결성 |
 | | `tests/test_window_initialization.py` | UI 바인딩 | `MainWindow` UI 요소 배치 및 시그널 슬롯 바인딩 |

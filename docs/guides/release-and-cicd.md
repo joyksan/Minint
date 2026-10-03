@@ -10,9 +10,9 @@
 ### 1.1 버전 진실 공급원과 정책
 
 - 앱이 표시하는 버전의 단일 진실 공급원은 `core/config.py`의 `APP_VERSION` (하위 호환 별칭 `_APP_VERSION`)임.
-- `chzzktube.__version__`은 패키지 메타데이터로서 `config.APP_VERSION.lstrip("v")`를 동적으로 노출함.
+- `minint.__version__`은 패키지 메타데이터로서 `config.APP_VERSION.lstrip("v")`를 동적으로 노출함.
 - `pyproject.toml`의 `version`과 `uv.lock`의 루트 프로젝트 버전은 패키지/빌드 메타이며 `config.APP_VERSION`과 1:1로 항상 일치해야 함.
-- **버전 정합성 계약 강제**: `tests/test_version_consistency.py` 단위 테스트가 `config.APP_VERSION == "v" + pyproject.toml version == "v" + chzzktube.__version__ == README.md == HANDOVER.md` 불일치를 상시 차단함.
+- **버전 정합성 계약 강제**: `tests/test_version_consistency.py` 단위 테스트가 `config.APP_VERSION == "v" + pyproject.toml version == "v" + minint.__version__ == README.md == HANDOVER.md` 불일치를 상시 차단함.
 - 비공개 개발은 semver-lite를 따른다.
   - `major`: 공개/외부 인터페이스, 빌드 산출물 계약, 진입점 호환성이 깨질 때
   - `minor`: 기능 추가, 대형 리팩토링, 아키텍처 재편 등 사용자/호출부 관점의 기능 지평이 바뀔 때
@@ -26,10 +26,10 @@
 2. 패치 버전 증가 시 `uv run python bump_version.py`를 실행함 — `config.py`의 `APP_VERSION`과 `pyproject.toml`의 `version`이 원자적으로 동시 갱신됨.
 3. 마이너/메이저 버전 증가 시에는 `config.py`의 `APP_VERSION` 및 `pyproject.toml`의 `version`을 직접 수동 편집함.
 4. `HANDOVER.md` 머리글/개요/최신 변경 이력, `CHANGELOG.md` 최신 엔트리, `README.md`를 갱신함.
-5. `uv run python sync_mirrors.py`로 `mirrors/config.md`와 `mirrors/chzzktube_codebase.md`를 재생성함.
+5. `uv run python sync_mirrors.py`로 `mirrors/config.md`와 `mirrors/minint_codebase.md`를 재생성함.
 6. `uv run pytest tests/test_version_consistency.py`로 5대 버전 정합성 조건을 확인함.
    - `config.APP_VERSION == "v" + pyproject.toml version`
-   - `chzzktube.__version__ == pyproject.toml version`
+   - `minint.__version__ == pyproject.toml version`
    - `HANDOVER.md`, `CHANGELOG.md`, `README.md`의 현재 버전 표기가 동일
    - `uv run python sync_mirrors.py --check`가 전체 등록 모듈(`MIRROR_MODULES`) 기준으로 변경 0건/누락 0건을 반환
 

@@ -1,7 +1,7 @@
 # THIRDPARTY.md — 제3자 오픈소스 고지문
 
 > **기준선**: v4.0.0 (2026-10-03)  
-> 이 문서는 ChzzkTube가 의존하거나 런타임에 사용하는 오픈소스 컴포넌트의 라이선스를 고지합니다.  
+> 이 문서는 Minint가 의존하거나 런타임에 사용하는 오픈소스 컴포넌트의 라이선스를 고지합니다.  
 > LGPL 컴포넌트(PySide6)는 동적 링크 방식으로 사용하며, 수정하지 않습니다.  
 > **빌드 방식**: PyInstaller `--onedir` 모드 고정 (소스 비공개 독점 배포 LGPL 준수 전제조건)
 
@@ -43,9 +43,9 @@
 - **결론**: 독점 라이선스 가능. 부트로더 소스를 수정하지 않는 한 `--onedir`/`--onefile` 모두 무제한 허용 (단, `--onefile`은 PySide6 LGPL 문제로 별도 제약)
 
 #### 3. yt-dlp (Unlicense — 사실상 공용 영역)
-- ChzzkTube venv에 **포함되지 않음** (ADR-016: 런타임 외부 수급)
+- Minint venv에 **포함되지 않음** (ADR-016: 런타임 외부 수급)
 - 사용자가 직접 다운로드하여 앱 상태 디렉토리에 배치하는 구조
-- **라이선스 영향**: ChzzkTube 코드에 yt-dlp 라이선스가 전파되지 않음 (subprocess/import 분리)
+- **라이선스 영향**: Minint 코드에 yt-dlp 라이선스가 전파되지 않음 (subprocess/import 분리)
 - **단, 배포 시 yt-dlp를 함께 번들링한다면**: Unlicense이므로 어떤 라이선스와도 충돌 없음
 
 #### 4. 기타 의존성 (MIT/BSD — 제약 없음)
@@ -81,7 +81,7 @@
 
 | 컴포넌트 | 라이선스 | 수급 방식 | 비고 |
 |:---|:---|:---|:---|
-| **yt-dlp** | Unlicense (공용 영역) | 사용자 자체 다운로드 | ADR-016: ChzzkTube에 번들링 안 함 |
+| **yt-dlp** | Unlicense (공용 영역) | 사용자 자체 다운로드 | ADR-016: Minint에 번들링 안 함 |
 | **FFmpeg** | LGPL-2.1 / GPL-2.0 | 사용자 자체 설치 또는 앱 자동 수급 | subprocess 호출, 정적 링크 없음 |
 
 ---
@@ -136,7 +136,7 @@ LGPL-3.0 요약 (비법률적 참고용):
 
 - 공식 사이트: https://ffmpeg.org/legal.html
 - **주의**: GPL 코덱(libx264 등)이 포함된 빌드를 사용하는 경우 해당 빌드는 GPL-2.0+를 따름
-- ChzzkTube는 FFmpeg를 subprocess로만 호출하므로 정적 링크로 인한 GPL 전파 없음
+- Minint는 FFmpeg를 subprocess로만 호출하므로 정적 링크로 인한 GPL 전파 없음
 
 ---
 
