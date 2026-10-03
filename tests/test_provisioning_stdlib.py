@@ -290,3 +290,60 @@ class TestProvisioningManagerStdlib:
             "github",
             "zip",
         )
+
+
+class TestResultCodeHealableContract:
+    """pot_server_service.Result의 healable 및 구조화 코드 계약 (ADR-020, verify_result_codes 승격)."""
+
+    @pytest.mark.parametrize(
+        ("code", "want_healable"),
+        [
+            ("NODE_MISSING", True),
+            ("NPM_MISSING", True),
+            ("SOURCE_MISSING", True),
+            ("ARTIFACT_MISSING", True),
+            ("EXEC_BROKEN", True),
+            # heal하면 안 되는 것
+            ("TSC_FAILED", False),  # 소스 결함 — heal해도 동일 실패
+            ("NPM_FAILED", False),  # 환경(네트워크/레지스트리)
+            ("TIMEOUT", False),  # 무응답
+            ("OK", False),
+            ("UNKNOWN_CODE", False),  # 미등록 코드는 보수적으로 heal 안 함
+        ],
+    )
+    def test_healable_property_by_code(self, code: str, want_healable: bool):
+        """[핵심 계약] healable 판정은 허가된 구조적 코드 집합(_HEALABLE_CODES)만 허용한다."""
+        from minint.infra.pot_server_service import Result
+
+        res = Result(success=False, code=code, error="dummy error")
+        assert res.healable is want_healable, (
+            f"Result(code={code}).healable 기대치 불일치: {res.healable} != {want_healable}"
+        )
+
+    def test_healable_is_independent_of_error_string(self):
+        """[ADR-013/020 계약] healable은 error 문자열 내용과 독립적이다 (문자열 파싱 안티패턴 방어)."""
+        from minint.infra.pot_server_service import Result
+
+        same_error_msg = "tsc failed (exit code 3)"
+        res_heal = Result(success=False, code="NODE_MISSING", error=same_error_msg)
+        res_no_heal = Result(success=False, code="TSC_FAILED", error=same_error_msg)
+
+        assert res_heal.healable is True, "NODE_MISSING은 재수급 가능해야 함"
+        assert res_no_heal.healable is False, "TSC_FAILED는 재수급 불가능해야 함"
+
+    def test_backwards_compatibility_without_code(self):
+        """[후위 호환] code 인자 없이 생성된 구형 Result는 예외 없이 healable이 False여야 한다."""
+        from minint.infra.pot_server_service import Result
+
+        legacy = Result(success=False, error="legacy error message without code")
+        assert legacy.healable is False, "code 없는 구형 Result가 heal을 유발해서는 안 됨"
+
+    def test_cause_exception_propagation_and_preservation(self):
+        """[신호 전파] cause 예외 인스턴스가 보존되며 EXEC_BROKEN 시 healable이 True여야 한다."""
+        from minint.infra.pot_server_service import Result
+
+        cause_err = OSError(8, "Exec format error")
+        res = Result(success=False, code="EXEC_BROKEN", error="spawn failed", cause=cause_err)
+
+        assert res.cause is cause_err, "cause 예외 객체가 그대로 보존되어야 함"
+        assert res.healable is True, "EXEC_BROKEN은 healable이어야 함"
