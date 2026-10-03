@@ -974,7 +974,7 @@ class MainWindow(QMainWindow):
                 if isinstance(self, QWidget):
                     TuiNoticeDialog(
                         self,
-                        title="ChzzkTube",
+                        title="Minint",
                         text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
                         ok_label="OK",
                     ).exec()

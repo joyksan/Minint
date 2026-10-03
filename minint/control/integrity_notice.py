@@ -33,8 +33,8 @@ _TUI_ACTION = "reinstall (F12)"
 # F12 성공 줄 — TUI로 가지 않는다(정상 경로는 조용해야 한다, §6.2-3).
 _OK_MSG = "payload verified - {n} hashed"
 
-# 안내창 제목 — 규격: "ChzzkTube" 고정 (dialogs.py 93·131·324와 동일)
-_DLG_TITLE = "ChzzkTube"
+# 안내창 제목 — 규격: "Minint" 고정 (dialogs.py와 동일)
+_DLG_TITLE = "Minint"
 
 # 안내창 본문 — 3줄. 무엇이/왜/뭐를. 한 줄 하나에 사실 하나(§6.2-4).
 _DLG_LINES = (

@@ -60,8 +60,8 @@ class TestEnglishMinimal:
             assert len(line) <= 46, f"대화상자 줄이 너무 길다: {line!r}"
 
     def test_dialog_title_matches_app_convention(self):
-        """제목은 "ChzzkTube" 고정 — dialogs.py의 모든 앱 창과 동일."""
-        assert notice.integrity_dialog_title() == "ChzzkTube"
+        """제목은 "Minint" 고정 — dialogs.py의 모든 앱 창과 동일."""
+        assert notice.integrity_dialog_title() == "Minint"
 
     def test_no_korean_in_any_user_facing_string(self):
         """사용자에게 나가는 모든 문자열에 한글이 없는지 전수 검사."""

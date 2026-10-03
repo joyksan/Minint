@@ -907,7 +907,7 @@ class ConciseLogConsole:
         return b.text().rstrip("\u2028 \t") if b.isValid() else ""
 
     def insert_after_ready(self, text):
-        """기동 인사줄('[ChzzkTube vX.Y.Z] by Miorine') 바로 다음 줄에 로그를 삽입."""
+        """기동 인사줄('[Minint vX.Y.Z] by Miorine') 바로 다음 줄에 로그를 삽입."""
         self._sync_budget()
         b = self.te.document().lastBlock()
         for _ in range(4):

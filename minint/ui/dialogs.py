@@ -598,7 +598,7 @@ class ExitConfirmDialog(QDialog):
     def __init__(self, parent=None, is_running=False):
         super().__init__(parent)
         self.is_running = is_running
-        self.setWindowTitle("ChzzkTube")
+        self.setWindowTitle("Minint")
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
@@ -608,7 +608,7 @@ class ExitConfirmDialog(QDialog):
         vbox.setSpacing(14)
         vbox.setContentsMargins(16, 16, 16, 16)
 
-        msg = "⚠️ A download is in progress.\nStop and exit ChzzkTube?" if self.is_running else "Exit ChzzkTube?"
+        msg = "⚠️ A download is in progress.\nStop and exit Minint?" if self.is_running else "Exit Minint?"
 
         lbl = QLabel(msg)
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -636,7 +636,7 @@ class DepsProvisioningDialog(QDialog):
     """수급 중 종료 확인 다이얼로그 — 280×125, 중앙 정렬, 영문 (HANDOVER §4.1 준수)."""
     def __init__(self, parent=None, is_upgrading=False, is_pot_busy=False):
         super().__init__(parent)
-        self.setWindowTitle("ChzzkTube")
+        self.setWindowTitle("Minint")
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
@@ -829,7 +829,7 @@ class TuiNoticeDialog(QDialog):
 
     def __init__(self, parent=None, title="", text="", ok_label="OK", alt_label=None):
         super().__init__(parent)
-        self.setWindowTitle(title or "ChzzkTube")
+        self.setWindowTitle(title or "Minint")
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
@@ -1352,7 +1352,7 @@ class SettingsDialog(QDialog):
             src_name = names.get(dlg.selected_type, dlg.selected_type)
             notice = TuiNoticeDialog(
                 self,
-                title="ChzzkTube",
+                title="Minint",
                 text=f"\u2713 Cookie configured.\n({src_name})",
                 alt_label="View",
             )
