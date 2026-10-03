@@ -8,6 +8,50 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-04 — v4.0.0 Phase 8 : UI Action Gateway 및 설정 데드락 해소 (ux/robustness)
+
+#### 배경
+
+기동 단계(`STARTUP`) 또는 외부 의존성(FFmpeg, Node, POT) 오류 발생 시 `btn_settings`가 비활성화되어 오류 복구를 위한 설정창 접근이 영구 봉쇄(UX 데드락)되던 결함을 해결하고, 버튼 비활성화 상태에서도 단축키(<kbd>F1</kbd>, <kbd>F4</kbd>)가 실행되던 배선 괴리를 Action Gateway 가드로 일치화했다. 또한 실행 중 설정 변경이 다운로드 파이프라인에 미치는 오염을 방지하기 위해 Zero-Chatter 원칙에 입각한 무소음 스냅샷 불변성(`copy.deepcopy(cfg)`)을 확립했다.
+
+#### 주요 변경
+
+- **F3 Settings 상시 활성화 및 UX 데드락 해소** — `minint/ui/main_window.py`의 `update_ui_state()`에서 `btn_settings.setEnabled(True)`로 상시 개방하여 기동 중 또는 장애 상황에서도 사용자의 탈출구(Escape Hatch) 보장
+- **Action Gateway 단축키-버튼 상태 동기화** — `MainWindow.keyPressEvent`에서 <kbd>F1</kbd>, <kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd> 입력 시 대응 UI 위젯의 `.isEnabled()` 상태를 사전 검사하는 가드를 적용하여 백도어 버그 완전 차단
+- **무소음 작업 스냅샷 불변성 격리 (Zero-Chatter)** — `_start_download()` 진입부 및 `DownloadWorker`/`AnalyzeWorker` 초기화 시 `copy.deepcopy(self.cfg)` 스냅샷을 전달하여 진행 중 작업의 설정 오염과 멀티스레드 Race Condition 차단, 불필요한 안내 팝업이나 수다스러운 콘솔 로깅 일체 배제
+- **가드레일 문서 정합성 교정** — `DEVELOPMENT_GUARDRAILS.md` 라인 210의 레거시 문구를 `state` 참조 공유(취소/스킵 통신 필수)와 `cfg` deepcopy 스냅샷 격리 규칙으로 명문화
+- **단위 테스트 스위트 보강** — `tests/test_ui_button_wiring.py`(4건), `tests/test_settings_unlock_on_startup_error.py`(1건), `tests/test_pipeline_config_isolation.py`(3건) 신설
+
+#### 검증
+
+- **단위 테스트**: 신규 테스트 8건 전수 통과 (`8 passed in 0.72s`)
+- **전체 회귀 테스트**: `19 failed, 995 passed` (기준선 B0 19건 불변 유지, 통과 5건 증가)
+- **정적 분석 및 컴파일**: Ruff 0건 (Zero Tolerance 유지), `compileall` exit 0
+- **스모크 테스트**: `smoke_test.py` ALL PASS (무결점 종료)
+- **문서 미러 정합성**: `sync_mirrors.py --check` changed 0 / missing 0 / orphan 0
+
+### 2026-10-04 — v4.0.0 Phase 7 : 아키텍처 정화 및 자가 치유 HUD 실장 (refactor/ui)
+
+#### 배경
+
+v4.0.0 대규모 비즈니스 로직 리팩토링의 1단계로서, 1,321 LOC의 거대 단일 모듈이었던 `ui/dialogs.py`의 God Module 부채를 해소하고, 기반 계층(`core/event_bus.py`)의 PySide6 결합을 정화하여 Framework-Agnostic 순수 파이썬 구조로 전환했다. 또한 `LOGGING_POLICY.md` §3 규격을 준수하는 자가 치유(Self-Healing) 3줄 HUD를 탑재하고, 독립 미디어 탐색기 연동을 위한 데이터 파이프라인 영속화 기반을 마련했다.
+
+#### 주요 변경
+
+- **`ui/dialogs.py` (1,321 LOC) 완전 해체 및 서브패키지화** — 7개 단일 책임 모듈(`custom_combo.py`, `notice.py`, `countdown.py`, `cookie.py`, `deps_provisioning.py`, `verbose_log.py`, `settings.py`)로 분할 신설 및 `__init__.py` Facade로 100% 하위 호환 re-export 유지
+- **`core/event_bus.py` Framework-Agnostic 순수 파이썬 정화** — `core/` 계층의 PySide6(QObject/Signal) 직접 결합을 제거하고 표준 라이브러리 기반 Pub/Sub 및 DI 인터페이스로 정화, `control/event_bridge.py`(`QtEventBridge`) 어댑터로 메인 UI 스레드 큐잉 위임
+- **네임스페이스 순도 정리 (`pot_manager` → `pot_coordinator`)** — 설계 철학 명명 원칙에 따라 `pot_manager.py`를 `pot_coordinator.py`로 재정의하고 레거시 호환 shim 제공
+- **자가 치유 3줄 HUD 실장 (`HealingHudWidget`)** — `LOGGING_POLICY.md` §3(Sleek Dash & Head 16블록 `━`, `╸`, `┈`) 규격을 100% 충족하는 의존성 모듈별 실시간 진행률 HUD 위젯 실장 및 메인 윈도우 레이아웃 연동
+- **독립 미디어 탐색기 연동 기초 수립** — 다운로드 성공 시 메타데이터를 `writable_base()/library.json`에 원자적(`os.replace`)으로 영속화하는 `core/media_library.py` 신설, `log_console` 내 다운로드 완료 블록 클릭 감지 훅(`on_log_clicked`) 실장
+- **단위 테스트 보강** — `tests/test_event_bus.py`, `tests/test_healing_hud.py`, `tests/test_media_library.py` 등 신설
+
+#### 검증
+
+- **테스트 기준선**: Windows 기준선 `986 passed → 990 passed` (신규 4건 추가 통과, FAILED 19건 B0 불변 유지)
+- **정적 분석 및 컴파일**: Ruff 0건 (Zero Tolerance 유지), `compileall` exit 0
+- **스모크 테스트**: `smoke_test.py` ALL PASS (무결점 종료)
+- **문서 미러 정합성**: `sync_mirrors.py --check` changed 0 / missing 0 / orphan 0
+
 ### 2026-10-03 — v4.0.0 Phase 5 : 린터 부채 363건 전수 복구 및 Zero Tolerance 래칫 게이트 신설 (quality)
 
 #### 배경
