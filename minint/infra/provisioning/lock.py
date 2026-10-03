@@ -68,16 +68,36 @@ def provisioning_lock(timeout: float = MAX_WAIT_SEC):
     start = time.monotonic()
     acquired = _LOCK.acquire(timeout=timeout)
     waited = time.monotonic() - start
+    if waited > 0.5:
+        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_event import LogEvent
+
+        raw_log.raw(
+            "DEPS",
+            LogEvent(
+                stage="DEPS",
+                status="WAIT",
+                scope="LOCK",
+                msg=f"provisioning lock contention waited {waited:.1f}s",
+                audit_only=True,
+            ),
+        )
     if not acquired:
         # timeout 경과 — 그래도 진입한다. 이 지점에서 막으면
         # "수급이 시작조차 안 됐다"는 더 나쁜 상태가 된다.
         from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_event import LogEvent
 
         raw_log.raw(
             "DEPS",
-            f"provisioning lock wait exceeded {timeout:.0f}s — proceeding anyway",
-            is_error=True,
-            to_tui=False,
+            LogEvent(
+                stage="DEPS",
+                status="WARN",
+                scope="LOCK",
+                msg=f"provisioning lock wait exceeded {timeout:.0f}s — proceeding anyway",
+                is_error=True,
+                audit_only=True,
+            ),
         )
     try:
         yield waited

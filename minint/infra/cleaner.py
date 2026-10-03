@@ -15,6 +15,8 @@ def cleanup_provisioning_artifacts():
     if not os.path.isdir(base):
         return
 
+    purged_count = 0
+
     # 1. ffmpeg .part 파일 정리
     ffmpeg_dir = os.path.join(base, "ffmpeg")
     if os.path.isdir(ffmpeg_dir):
@@ -82,8 +84,25 @@ def cleanup_provisioning_artifacts():
         try:
             if os.path.isdir(cz_dir):
                 shutil.rmtree(cz_dir, ignore_errors=True)
+                purged_count += 1
         except OSError:
             pass
+
+    if purged_count > 0:
+        # [v4.0.0 Zero Redundancy] 임시 파일 정리는 백그라운드 작업이므로 TUI 배제, F12/파일에만 기록
+        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_event import LogEvent
+
+        raw_log.raw(
+            "clean",
+            LogEvent(
+                stage="DISK",
+                status="OK",
+                scope="CLEAN",
+                msg=f"purged {purged_count} temporary artifacts",
+                audit_only=True,
+            ),
+        )
 
 
 def cleanup_on_startup():

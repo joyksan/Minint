@@ -607,6 +607,18 @@ class MainWindow(QMainWindow):
             import minint.infra.cleaner as _cleanup
             _cleanup.cleanup_on_shutdown()
 
+            # [v4.0.0 Zero Redundancy] 앱 정상 종료 마커 — 화면 지연(0ms) 없이 파일에 즉시 기록
+            raw_log.raw(
+                "shutdown",
+                LogEvent(
+                    stage="SYS",
+                    status="END",
+                    scope="MAIN",
+                    msg="application shutdown completed",
+                    audit_only=True,
+                ),
+            )
+
             log_history.session_end()
             raw_log.flush()
             raw_log.shutdown()
@@ -819,14 +831,14 @@ class MainWindow(QMainWindow):
                 lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]
             if lines:
                 self.action_bar.url_input.setText("\n".join(lines))
-                self.append_concise_log(
-                    log_emitter.emit_event("SYS", "OK", "MAIN", f"TXT — {len(lines)} URLs"),
-                    is_status=False,
-                    is_error=False,
+                # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
+                raw_log.raw(
+                    "txt",
+                    LogEvent(stage="BATCH", status="OK", scope="TXT", msg=f"loaded {len(lines)} urls from {os.path.basename(path)}", audit_only=True),
                 )
         except OSError:
             self.append_concise_log(
-                log_emitter.emit_event("SYS", "FAIL", "MAIN", "TXT read fail"),
+                log_emitter.emit_event("BATCH", "FAIL", "TXT", "failed to read txt file"),
                 is_status=False,
                 is_error=True,
             )
@@ -878,10 +890,16 @@ class MainWindow(QMainWindow):
             self.cfg["download_path"] = os.path.normpath(folder)
             self._update_path_label()
             self.save_cfg()
-            self.append_concise_log(
-                log_emitter.emit_event("SYS", "OK", "CFG", f"path → {self.cfg['download_path']}"),
-                is_status=False,
-                is_error=False,
+            # [v4.0.0 Zero Redundancy] 다운로드 경로는 상단 헤더에 이미 표시되므로 TUI 배제, F12/파일에만 기록
+            raw_log.raw(
+                "path",
+                LogEvent(
+                    stage="SYS",
+                    status="OK",
+                    scope="PATH",
+                    msg=f"download dir set: {self.cfg['download_path']}",
+                    audit_only=True,
+                ),
             )
 
     def format_target_url(self, url, max_len=50):
@@ -1671,6 +1689,17 @@ class MainWindow(QMainWindow):
             dlg = CookieSelectDialog(self)
             if dlg.exec() == QDialog.DialogCode.Accepted:
                 self.cfg["browser_cookie"] = dlg.selected_type
+                # [v4.0.0 Zero Redundancy] 쿠키 소스 변경은 F12/파일에만 기록
+                raw_log.raw(
+                    "cook",
+                    LogEvent(
+                        stage="AUTH",
+                        status="OK",
+                        scope="COOK",
+                        msg=f"cookie source active: {dlg.selected_type}",
+                        audit_only=True,
+                    ),
+                )
                 # 재분석 트리거
                 if self._preflight_deps_check():
                     self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
