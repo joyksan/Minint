@@ -8,6 +8,31 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-03 — v4.0.0 Phase 5 : 린터 부채 363건 전수 복구 및 Zero Tolerance 래칫 게이트 신설 (quality)
+
+#### 배경
+
+v4.0.0 대규모 리브랜딩 및 모듈 개편 이후 누적된 린터 부채 363건(`minint/`: 105건, `scripts/`: 103건, `tests/`: 155건)을 정밀 복구 플랜(`[v4.0.0][5]`)에 따라 전수 해소하고, 잠복된 런타임 뇌관(`pot_manager`의 삭제된 `ensure_ffmpeg` 호출, `components_registry`의 `_macos_bottle_keys` 미정의, `heal_matrix.py` 블록 탈락 등)을 근원 수리했다. 또한 회귀 방패 자산(`tests/`, `scripts/`)의 IDE Pylance/Pyright 진단 무결성을 확립하고 CI에 독립 Lint job(Zero Tolerance 래칫)을 구축하여 부채 재발을 원천 차단했다.
+
+#### 주요 변경
+
+- **Ruff 설정 공식 핀 및 기준선 고정** — `pyproject.toml`에 ruff 0.16.9 및 37개 고유 룰셋 핀 (`[tool.ruff]`, `[tool.ruff.lint]`, `[tool.ruff.lint.isort]`)
+- **테스트 자산 정돈 (Phase 1, 155건 박멸)** — `tests/` 내 서식/임포트/미사용 변수/스타일 정돈 및 `test_coordinator.py` 상시 참 단언(`PLW0129`)을 실객체 상태/이벤트 단언으로 승격 (Checkpoint 1 달성)
+- **도구군 하네스 복원 (Phase 2, 103건 박멸)** — `scripts/heal_matrix.py`의 오삽입 `probe_spawn_race` 분리 및 54줄 판정 블록 들여쓰기 원상 복구(`F821` 44건 즉시 해소), 서브프로세스 호출 `check=False` 명시 (Checkpoint 2 달성)
+- **회귀 방패 IDE 정적 무결성 확보 (Phase 3)** — `tests/` 및 `scripts/`의 제너레이터 시그니처, 클래스 중복, 타입 가드 수리 및 `pyproject.toml`에 `[tool.pyright]` 공식 편입으로 IDE Pylance/Pyright 빨간 밑줄 186건 → 0건 완전 박멸 (Checkpoint 3 달성)
+- **프로덕션 코드 정돈 (Phase 4, 101건 박멸)** — `minint/` 내 28건 미사용/재정의 임포트 정리, re-export 계약 보존, 임포트 순서(`I001`) 및 `__all__`(`RUF022`) 정렬, 광역 예외 억제 구체화 (Checkpoint 4 달성)
+- **P0 런타임 뇌관 제거 (Phase 5, 4건 박멸)** — `runner_service.py` `DepSignal` TYPE_CHECKING 임포트 보강, `pot_manager.py`의 삭제된 `ensure_ffmpeg`를 신규 `bridge.provision_component_sync` 직결 경로로 수리(TDD 레드→그린, 회귀 방지 테스트 2건 추가), `components_registry.py` 죽은 리눅스 수급 코드 삭제 및 `_macos_bottle_keys` 복구, 진행 바 바인딩 순서 정돈 (Checkpoint 5 달성: 린터 전체 0건)
+- **CI 독립 Lint 게이트 신설 (Phase 6)** — `.github/workflows/test.yml`에 독립 `Lint` job 신설(0건 초과 시 빌드 실패 Zero Tolerance 영구 잠금), `TESTING_GUIDE.md` 동기화
+
+#### 검증
+
+- **린터 위반 총계**: **363건 → 0건 완전 박멸 (Zero Tolerance 달성)**
+- **회귀 방패 IDE 정적 진단**: Pyright / Pylance 오류 **0 errors, 0 warnings**
+- **테스트 기준선**: Windows 기준선 `954 passed, 8 skipped, 19 failed` (신규 2건 추가 통과, FAILED 19건 B0 불변 유지)
+- **스모크 테스트**: `smoke_test.py` ALL PASS (무결점 종료)
+- **전 모듈 import 검증**: 전체 패키지 walk_packages import exit 0
+- **문서 미러 정합성**: `sync_mirrors.py --check` changed 0 / missing 0 / orphan 0
+
 ### 2026-10-03 — v4.0.0 : 프로젝트 리브랜딩 ChzzkTube → Minint 및 패키지 네임스페이스 개편 (major)
 
 #### 배경

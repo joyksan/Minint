@@ -166,31 +166,37 @@
 
 ## 4. 정비 및 정상화 로드맵 (Action Items / Next Steps)
 
-본 리포트는 **실측 조사 및 역사적 추적만 완료**한 상태이며, 코드는 아직 수정하지 않았다. 아래 표는 향후 복구 작업의 실행 로드맵이다 (전 항목 `대기`).
+본 리포트 발행 후 `[v4.0.0][5]` 린터 부채 복구 플랜(`tasks/active/[v4.0.0][5]linter_debt_recovery_plan.md`)을 수립하여 전 항목 복구를 완료함 (전 항목 **`완료`**).
+
+> **역사적 정정 기록 (ADR-LINT-03)**:
+> 초기 리포트 A-1은 `_ensure_ffmpeg_macos`와 `_ensure_ffmpeg_linux`를 둘 다 삭제할 것을 권고했으나, 실측 결과 `_ensure_ffmpeg_macos`는 계약 테스트(`test_ffmpeg_archive_contract.py` 등)가 직접 호출하는 회귀 방패 자산임이 확인되어 **삭제 대신 보존하고 미정의 심볼(`_macos_bottle_keys`)을 복구**하는 방향으로 정정되어 집행되었다.
 
 ### 4.1 조치 로드맵 표
 
 | 우선순위 | 작업 항목 (과제명) | 대상 모듈 | 조치 상태 | 정비 내용 및 회귀 방어선 |
 | :---: | :--- | :--- | :---: | :--- |
-| **P0** | `components_registry` 레거시 함수 정리 및 `pot_manager` 뇌관 해소 | `minint/infra/components_registry.py`, `minint/control/pot_manager.py` | 대기 | `_ensure_ffmpeg_macos/linux` 삭제, `pot_manager`의 수급 호출부를 `bridge`와 동기화 (AttributeError/NameError 차단) |
-| **P0** | `heal_matrix.py` 오삽입 함수 분리 및 판정 블록 들여쓰기 원상 복구 | `scripts/heal_matrix.py` | 대기 | `probe_spawn_race()`를 `run_case()` 밖으로 이동, 54줄 판정 블록 들여쓰기 복원 (44건 F821 즉시 해소) |
-| **P1** | `runner_service.py` 타입 어노테이션 임포트 보강 | `minint/infra/ytdlp/runner_service.py` | 대기 | `if TYPE_CHECKING: from minint.infra.dep_fault_signal import DepSignal` 추가 (순환참조 없는 정적 분석 완결) |
-| **P1** | `test_coordinator.py` 상시 참 단언(`PLW0129`) 교정 | `tests/test_coordinator.py` | 대기 | `assert "...' in comp_src`로 실제 포함 여부 검증하도록 정상화 (가드레일 §3-37 준수) |
-| **P2** | `test_coordinator.py` 중복 mock 임포트 정돈 | `tests/test_coordinator.py` | 대기 | 메서드 내부의 중복 `Mock, patch` 임포트 제거 및 최상단 일원화 (F811 6건, F401 12건 해소) |
-| **P2** | `scripts/` 서브프로세스 호출 및 예외 처리 보강 | `scripts/heal_matrix.py`, `scripts/verify_rethrow.py` 등 | 대기 | `check=False` 명시(`PLW1510` 8건 해소) 및 구체적 예외 처리 적용 |
-| **P3** | `minint/` 미사용 임포트 잔재 25건 안전 제거 | `minint/` 12개 모듈 | 대기 | re-export 무의존 검증 완료된 25개 심볼 안전 삭제 및 `main_window.py` 40행 정리 |
-| **P3** | `tests/` 및 `scripts/` 스타일 컨벤션 일괄 정돈 | `tests/`, `scripts/` 전반 | 대기 | `PLR0402`(21건), `RUF100`(30건), `I001`(75건), `RUF059`(15건), `RUF012`(11건) 일괄 정돈 |
+| **P0** | `components_registry` 레거시 정리 및 `pot_manager` 뇌관 해소 | `minint/infra/components_registry.py`, `minint/control/pot_manager.py` | **완료** | `_ensure_ffmpeg_linux` 삭제 및 `_macos_bottle_keys` 복구(ADR-LINT-03), `_bar` 바인딩 순서 정돈, `pot_manager` 수급부를 `bridge`로 직결 수리 |
+| **P0** | `heal_matrix.py` 오삽입 함수 분리 및 판정 블록 들여쓰기 원상 복구 | `scripts/heal_matrix.py` | **완료** | `probe_spawn_race()`를 `run_case()` 밖으로 이동, 54줄 판정 블록 들여쓰기 복원 (44건 F821 즉시 해소) |
+| **P1** | `runner_service.py` 타입 어노테이션 임포트 보강 | `minint/infra/ytdlp/runner_service.py` | **완료** | `if TYPE_CHECKING: from minint.infra.dep_fault_signal import DepSignal` 추가 (순환참조 없는 정적 분석 완결) |
+| **P1** | `test_coordinator.py` 상시 참 단언(`PLW0129`) 교정 | `tests/test_coordinator.py` | **완료** | 실객체 상태/이벤트 단언으로 승격(옵션 B, 가드레일 §3-37 준수) |
+| **P2** | `test_coordinator.py` 중복 mock 임포트 정돈 | `tests/test_coordinator.py` | **완료** | 메서드 내부의 중복 `Mock, patch` 임포트 제거 및 최상단 일원화 (F811 6건, F401 12건 해소) |
+| **P2** | `scripts/` 서브프로세스 호출 및 예외 처리 보강 | `scripts/heal_matrix.py`, `scripts/verify_rethrow.py` 등 | **완료** | `check=False` 명시(`PLW1510` 8건 해소) 및 구체적 예외 처리 적용 |
+| **P3** | `minint/` 미사용 임포트 잔재 25건 안전 제거 | `minint/` 12개 모듈 | **완료** | re-export 무의존 검증 완료된 25개 심볼 안전 삭제 및 `main_window.py` 40행 정리 |
+| **P3** | `tests/` 및 `scripts/` 스타일 컨벤션 일괄 정돈 | `tests/`, `scripts/` 전반 | **완료** | `PLR0402`(21건), `RUF100`(30건), `I001`(75건), `RUF059`(15건), `RUF012`(11건) 일괄 정돈 |
 
 ---
 
 ## 5. 최종 검증 기준선 (Baseline Verification Status)
 
-본 리포트 작성 시점의 프로젝트 실측 시스템 기준선은 아래와 같으며, 향후 조치 시 이 기준선에 대한 회귀가 0건이어야 한다.
+린터 부채 복구 플랜(`[v4.0.0][5]`) 이행 완료 후 실측 시스템 기준선은 아래와 같으며, 363건 린터 부채가 0건으로 완전 박멸되었다.
 
 | 검증 지표 | 실측값 | 판정 | 비고 |
 | :--- | :--- | :---: | :--- |
-| **전체 테스트 (Windows)** | `952 passed, 8 skipped, 19 failed` (68.47s) | ✅ | 회귀 판정식(`failed <= 20, passed >= 950`) 충족 |
+| **전체 테스트 (Windows)** | `954 passed, 8 skipped, 19 failed` | ✅ | 회귀 판정식 충족, FAILED 19건 B0 불변, 신규 테스트 2건 통과 |
 | **컴파일 정합성** | `compileall -q minint main.py scripts tests` | ✅ | Exit code 0 (오류 0건) |
 | **미러 무결성** | `sync_mirrors.py --check` | ✅ | `changed 0 / missing 0 / orphan 0` |
 | **스모크 하네스** | `smoke_test.py` | ✅ | `ALL PASS (무결점 종료)` |
-| **린터 위반 총계** | **363건** (`minint`: 105, `scripts`: 103, `tests`: 155) | ⚠️ | **본 리포트의 수리 대상** |
+| **린터 위반 총계** | **0건** (`minint`: 0, `scripts`: 0, `tests`: 0) | ✅ | **363건 $\rightarrow$ 0건 완전 박멸 (Zero Tolerance 달성)** |
+| **회귀 방패 IDE 정적 진단** | `npx pyright tests/ scripts/` (0 errors, 0 warnings) | ✅ | Phase 3 편입으로 테스트/스크립트 타입 진단 무결성 확보 |
+| **CI 린트 래칫** | `.github/workflows/test.yml` 독립 `Lint` job | ✅ | 0건 초과 시 빌드 실패 Zero Tolerance 영구 잠금 |
+
