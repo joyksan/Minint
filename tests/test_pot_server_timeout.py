@@ -74,3 +74,53 @@ def test_popen_error_returns_minus_one(monkeypatch):
     logs = []
     assert pot_server._run_and_stream_log(["x"], ".", logs.append) == -1
     assert any("Popen error" in line for line in logs)
+
+
+class TestBuildArtifactStatPreSpawnContract:
+    """main.js 0바이트 손상 및 빌드 산출물 사전 stat 검사 계약 (ADR-020, verify_mainjs_zero 승격)."""
+
+    def test_artifact_missing_when_none(self, monkeypatch):
+        """[C6 방어 가드] built_server_js()가 None일 때 TypeError 없이 False 및 ARTIFACT_MISSING 반환."""
+        monkeypatch.setattr(pot_server, "built_server_js", lambda: None)
+        ok, why = pot_server.build_artifact_intact()
+        assert ok is False
+        assert "ARTIFACT_MISSING" in why
+
+    def test_artifact_intact_with_positive_size(self, tmp_path, monkeypatch):
+        """[정상 상태] main.js 파일이 존재하고 크기가 >0이면 intact True 반환."""
+        dummy_js = tmp_path / "main.js"
+        dummy_js.write_text("console.log('pot server');", encoding="utf-8")
+        monkeypatch.setattr(pot_server, "built_server_js", lambda: str(dummy_js))
+
+        ok, why = pot_server.build_artifact_intact()
+        assert ok is True
+        assert f"{len(dummy_js.read_bytes()):,}B" in why
+
+    def test_zero_byte_artifact_blocked_with_artifact_missing(self, tmp_path, monkeypatch):
+        """[0바이트 조기 차단] main.js가 0바이트이면 stat 1회로 ARTIFACT_MISSING 반환."""
+        zero_js = tmp_path / "main.js"
+        zero_js.write_bytes(b"")
+        monkeypatch.setattr(pot_server, "built_server_js", lambda: str(zero_js))
+
+        ok, why = pot_server.build_artifact_intact()
+        assert ok is False
+        assert "0바이트" in why
+        assert "ARTIFACT_MISSING" in why
+
+    def test_spawn_blocks_immediately_on_zero_byte(self, tmp_path, monkeypatch):
+        """[스폰 즉시 거부] main.js가 0바이트일 때 _spawn_node_server는 Popen/폴링 없이 즉시 None 반환."""
+        import time
+
+        zero_js = tmp_path / "main.js"
+        zero_js.write_bytes(b"")
+        monkeypatch.setattr(pot_server, "built_server_js", lambda: str(zero_js))
+
+        logs = []
+        t0 = time.monotonic()
+        proc = pot_server._spawn_node_server(log_full_func=logs.append)
+        elapsed = time.monotonic() - t0
+
+        assert proc is None, "0바이트 파일에 대해 스폰이 차단되지 않았다"
+        assert elapsed < 1.0, f"스폰 조기 차단이 1초를 초과함: {elapsed:.2f}s"
+        assert any("0바이트" in m and "blocked" in m for m in logs), "차단 로그가 기록되지 않음"
+
