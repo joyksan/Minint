@@ -22,7 +22,10 @@ dependencies = [
 # Windows 빌드(PyInstaller)용 — uv sync --group build
 build = ["pyinstaller"]
 # 개발/테스트 용
-dev = ["pytest>=8.0"]
+dev = [
+    "pytest>=8.0",
+    "ruff==0.16.9",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -31,3 +34,60 @@ python_files = ["test_*.py"]
 [tool.uv]
 # 앱 프로젝트 — 패키지로 빌드/배포하지 않으므로 uv run 때마다 프로젝트를 빌드하지 않는다
 package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+exclude = [
+    ".git",
+    ".venv",
+    "build",
+    "dist",
+    "mirrors",
+    "tasks/archive",
+    "docs/archive",
+]
+
+[tool.ruff.lint]
+# 실측된 37개 고유 규칙 명시적 핀 (기준선 363건 100% 동치 고정)
+select = [
+    "B023",
+    "BLE001",
+    "C408",
+    "F401",
+    "F541",
+    "F811",
+    "F821",
+    "F841",
+    "FURB188",
+    "I001",
+    "ISC004",
+    "PIE808",
+    "PIE810",
+    "PLR0402",
+    "PLR1711",
+    "PLW0129",
+    "PLW0602",
+    "PLW1510",
+    "RET501",
+    "RUF012",
+    "RUF015",
+    "RUF022",
+    "RUF046",
+    "RUF059",
+    "RUF100",
+    "S102",
+    "S110",
+    "SIM102",
+    "SIM103",
+    "SIM114",
+    "SIM115",
+    "SIM210",
+    "SIM401",
+    "TRY004",
+    "TRY203",
+    "UP035",
+    "UP037",
+]
+ignore = []
+
