@@ -91,3 +91,36 @@ select = [
 ]
 ignore = []
 
+[tool.ruff.lint.isort]
+known-first-party = ["minint"]
+
+[tool.pyright]
+include = ["minint", "scripts", "tests", "main.py"]
+exclude = [
+    "**/__pycache__",
+    ".git",
+    ".venv",
+    "build",
+    "dist",
+    "mirrors",
+    "tasks/archive",
+    "docs/archive",
+]
+venvPath = "."
+venv = ".venv"
+extraPaths = [".", "scripts"]
+typeCheckingMode = "basic"
+reportArgumentType = false
+reportAttributeAccessIssue = false
+reportOptionalMemberAccess = false
+reportOptionalSubscript = false
+reportRedeclaration = false
+reportReturnType = false
+reportAssignmentType = false
+reportCallIssue = false
+reportGeneralTypeIssues = false
+reportIndexIssue = false
+reportOperatorIssue = false
+reportSelfClsParameterName = false
+
+
