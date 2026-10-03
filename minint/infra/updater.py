@@ -64,8 +64,9 @@ def is_first_run() -> bool:
     [프로세스 고정] 판별 결과는 기동 시 1회만 읽으면 불변이므로
     모듈 전역에 고정한다. 판정 로직이 매번 디스크를 읽지 않는다.
     """
-    from minint.core import config
     import os
+
+    from minint.core import config
 
     return not os.path.exists(config.CONFIG_FILE)
 
@@ -100,9 +101,10 @@ def installed_version(pypi_name):
     .venv나 시스템 site-packages에 존재하더라도 무시한다.
     L0 Fast-Path: manifest에서 버전 읽기 (subprocess 생략).
     """
-    from minint.infra.provisioning.manifest import ProvisionManifest
-    from minint.infra.paths import get_writable_base
     from pathlib import Path
+
+    from minint.infra.paths import get_writable_base
+    from minint.infra.provisioning.manifest import ProvisionManifest
 
     base = Path(get_writable_base())
     manifest = ProvisionManifest.load(base)
@@ -275,9 +277,10 @@ def _check_deps_uncached(log_func=None):
     정상 경로는 조용하다 — 성공은 기본값이므로 로그할 이유가 없다.
     """
     from pathlib import Path
+
+    from minint.infra.paths import get_writable_base
     from minint.infra.provisioning.manifest import ProvisionManifest
     from minint.infra.provisioning.verdict import Gate, State
-    from minint.infra.paths import get_writable_base
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())
@@ -482,8 +485,8 @@ def _check_deps_uncached(log_func=None):
     # `status in ("OK","SKIP","WARN")`로 통과시켰다 — 그래서 F12에
     # "build needed" 다음 줄에 "Environment ready"가 찍혔다.
     try:
-        from minint.infra.pot_server_service import built_server_js
         from minint.infra.node_provider_service import node_exe
+        from minint.infra.pot_server_service import built_server_js
 
         exe = node_exe(probe_version=False)
         if not exe:
@@ -531,11 +534,13 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         return _DEPS_INTEGRITY_CACHE["result"]
 
     from pathlib import Path
+
+    from minint.infra import components_registry as components
+    from minint.infra import pot_provider_service as pot_provider
     from minint.infra.provisioning.manifest import (
         component_intact,
         missing_members,
     )
-    from minint.infra import components_registry as components, pot_provider_service as pot_provider
 
     missing = []
 
@@ -750,7 +755,7 @@ def cli_raw(label, *args, timeout=15):
 
 
 from minint.core.text_parser import (
-    truncate_for_full_log as truncate_for_full_log,  # noqa: E402 — 외부 계약 re-export
+    truncate_for_full_log as truncate_for_full_log,
 )
 
 

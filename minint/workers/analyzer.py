@@ -43,16 +43,16 @@ from minint.core.client_opts import (
     _apply_pot_opts,
     _dedupe_by_label,
 )
-from minint.core.diagnostics import error_log_handler as log_error
 from minint.core.content_type import detect_content_type
+from minint.core.diagnostics import error_log_handler as log_error
 from minint.core.media import (
     format_dropdown_label,
     get_audio_codec_rank,
     get_video_codec_rank,
 )
 from minint.core.text_parser import clean_ansi
-from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.infra.po_client import extract_video_id
+from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
 
 class AnalyzeWorker(QThread):

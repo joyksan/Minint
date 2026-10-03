@@ -36,15 +36,15 @@ from minint.core import (
     TEMP_FILE_MODE,
     config,
 )
-from minint.core.diagnostics.log_emitter_service import (
-    emit_component,
-    emit_error_standard,
-    emit_error_warn,
-)
 from minint.core.diagnostics import (
     ProgressBar,
     log_f12_cli,
     log_f12_net,
+)
+from minint.core.diagnostics.log_emitter_service import (
+    emit_component,
+    emit_error_standard,
+    emit_error_warn,
 )
 from minint.infra.os_platform import strip_macos_quarantine
 
@@ -534,7 +534,6 @@ def _ensure_ffmpeg_macos(log, force):
         files = bottle.get("files", {})
         keys = _macos_bottle_keys(files)
 
-        last_err = None
         for key in keys:
             entry = files.get(key) or {}
             url = entry.get("url")
@@ -588,7 +587,6 @@ def _ensure_ffmpeg_macos(log, force):
                         verified = _verify_ffmpeg(staged)
 
                     if not verified:
-                        last_err = f"ffmpeg [{key}] execution test failed (dyld incompatible)"
                         log_f12_net(f"ffmpeg [{key}] execution test failed (dyld incompatible)", is_error=True)
                         log(emit_error_warn("DEPS", "FFMP", "binary incompatible", "trying next bottle (F12)"))
                         continue
@@ -602,7 +600,7 @@ def _ensure_ffmpeg_macos(log, force):
                     return FfmpegErr.OK
 
             except Exception as e:  # noqa: BLE001 — 개별 Bottle 다운로드/검증 실패는 다음 Bottle로 폴백
-                last_err = str(e)
+                str(e)
                 continue
 
         # [핵심 교정 2: 호스트 승격 구출책]

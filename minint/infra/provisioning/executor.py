@@ -13,12 +13,11 @@ from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.infra.archiver import safe_extract_tar, safe_extract_zip
 from minint.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
 from minint.infra.provisioning.downloader import DownloadTask, ParallelDownloader
 from minint.infra.provisioning.planner import ProvisionPlan
 from minint.infra.provisioning.verifier import Verifier
-from minint.infra.archiver import safe_extract_tar, safe_extract_zip
-
 
 # [v3.13.0] 아카이브 해제는 `infra/safe_archive` 단일 출처를 쓴다.
 # 이전에 이 모듈에 자체 구현(_safe_extract_zip/_safe_extract_tar)이 있었으나,

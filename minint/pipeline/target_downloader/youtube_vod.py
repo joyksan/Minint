@@ -7,19 +7,21 @@
 """
 import time
 
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_emitter_service import emit_event
+
+# [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
+# 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
+from minint.core.diagnostics.raw_log_handler import log_f12_net
+
 # [ADR-016] yt_dlp를 직접 import하지 않는다. 실행은 인프라가 소유한다 —
 # 앱 코드가 `YoutubeDL`을 직접 부르면 그 지점마다 판정·실행 분기가 생기고,
 # venv의 yt_dlp를 집어삼킬 여지가 생긴다(ADR-007의 3중 중복 부활).
 from minint.infra.ytdlp.inprocess import download as _yt_download
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_event
-# [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
-# 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
-from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.pipeline.target_downloader.error import (
-    _FormatQualityLoss,
     _emit_error_log,
     _emit_skip_log,
+    _FormatQualityLoss,
     _is_retryable_bot_error,
 )
 from minint.pipeline.target_downloader.options import (

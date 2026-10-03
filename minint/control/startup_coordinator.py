@@ -227,7 +227,6 @@ class StartupCoordinator(QObject):
         b.on(_bus_mod.UpgradeDone, self.on_bus_upgrade_done)
         b.on(_bus_mod.PotFinished, self.on_bus_pot_finished)
         b.on(_bus_mod.DepsMissing, self.on_bus_missing)
-        return None
 
     def report_upgrade(self, ok: bool, summary: str):
         with self._lock:

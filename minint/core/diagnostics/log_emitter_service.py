@@ -8,6 +8,7 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from minint.core.site_detector import _short_platform
+
 from .log_event import STAGES, STATUSES
 
 if TYPE_CHECKING:  # 타입 힌트 전용 — 런타임 순환 참조 방지
@@ -248,7 +249,7 @@ def _log_bar(bar_frac, width=16):
         frac = min(max(float(bar_frac), 0.0), 1.0)
     except (TypeError, ValueError):
         return ""
-    fill_count = int(round(frac * width))
+    fill_count = round(frac * width)
     empty_count = width - fill_count
 
     if fill_count <= 0:
@@ -375,7 +376,9 @@ def format_log_line_for_event(event):
     치환**해 헤더를 비운다(폭 32 유지). 판정은 뷰가 하지 않는다 — 발행자가
     "이 줄은 직전 줄의 연속 facet"이라는 사실을 **선언**한다.
     """
-    from minint.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from minint.core.diagnostics.log_event import (
+        LogEvent,  # lazy import (순환 참조 방지)
+    )
     if not isinstance(event, LogEvent):
         return str(event)
     if event.rendered:
@@ -468,7 +471,9 @@ def emit_dl(status, scope="", msg="", speed="", pct=None, bar_frac=None,
 
 def emit_err(msg):
     """에러 1건 — FAIL 상태, 스코프 빈칸."""
-    from minint.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from minint.core.diagnostics.log_event import (
+        LogEvent,  # lazy import (순환 참조 방지)
+    )
     return LogEvent(stage="DL", status="FAIL", msg=msg, is_error=True)
 
 
@@ -476,7 +481,9 @@ def emit_progress(stage, status, scope="-", msg="", speed="", pct=None,
                   bar_frac=None, is_status=False, is_error=False,
                   component_id: str | None = None, is_progress: bool = False):
     """진행률 표시 이벤트 — ANAL/DL/LIVE 단계."""
-    from minint.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from minint.core.diagnostics.log_event import (
+        LogEvent,  # lazy import (순환 참조 방지)
+    )
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         speed=speed, pct=pct, bar_frac=bar_frac,
@@ -497,7 +504,9 @@ def emit_component(stage, status, scope, msg="", is_status=False, is_error=False
     안다는 사실을 그대로 실어 소비자에게 보낸다 — 소비자가 `status` 문자열을
     파싱해 게이트를 열거나 "준비됐다"고 말하지 않게 하는 것이 목적이다.
     """
-    from minint.core.diagnostics.log_event import LogEvent  # lazy import (순환 참조 방지)
+    from minint.core.diagnostics.log_event import (
+        LogEvent,  # lazy import (순환 참조 방지)
+    )
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         is_status=is_status, is_error=is_error,

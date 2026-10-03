@@ -19,23 +19,24 @@ import urllib.request
 from dataclasses import dataclass
 
 from minint.core import DOWNLOAD_TIMEOUT, READ_TIMEOUT
+from minint.core.diagnostics import ProgressBar
 from minint.core.diagnostics.log_emitter_service import emit_component
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.infra import archiver
+
 # [ADR-020] "실행 불가" errno 목록을 재사용한다. 여기서 같은 frozenset을
 # 다시 정의하면 **두 개의 진실**이 생기고, 하나가 고쳐져도 다른 쪽은
 # 조용히 어긋난다(경로 SSOT와 같은 원리 — ADR-006).
 # 순환 없음: `dep_fault_signal`은 `pot_server`를 import하지 않는다.
 from minint.infra.dep_fault_signal import _EXEC_BROKEN
-from minint.infra import archiver
 from minint.infra.node_provider_service import NODE_MIN_MAJOR, bundled_npm_ok, node_exe
-from minint.infra.paths import get_writable_base
 from minint.infra.os_platform import (
     attach_to_parent_lifecycle,
     daemon_spawn_kwargs,
     is_windows,
 )
 from minint.infra.os_platform import kill_tree as kill_tree_platform
-from minint.core.diagnostics import ProgressBar
+from minint.infra.paths import get_writable_base
 from minint.infra.po_client import DEFAULT_PORT, probe_server
 
 
@@ -582,7 +583,7 @@ def _spawn_node_server(log_full_func=None):
             **kwargs,
         )
         assign_to_job_object(proc)
-    except OSError as e:  # noqa: BLE001 — ★ 구조 신호를 오케스트레이터까지 전파 (ADR-020)
+    except OSError as e:
         # [왜 여기서만 OSError인가 — 실측]
         # node가 0바이트/잘림이면 `Popen`이 `OSError(ENOEXEC)`를 낸다:
         #     OSError: [Errno 8] Exec format error
@@ -940,7 +941,7 @@ def _run_and_stream_log(cmd, cwd, log_full_func, env=None, use_no_window=True,
                     if stripped:
                         log_full_func(stripped)
         return proc.returncode
-    except OSError as e:  # noqa: BLE001 — ★ 구조 신호 전파 (ADR-020)
+    except OSError as e:
         # [실측] npm/tsc는 node 위에서 실행되므로 node가 0바이트면
         # 여기서 `OSError(ENOEXEC)`가 난다. `return -1`로 삼키면
         # "node 손상"이 "npm ci 실패(exit 1)"와 "tsc timeout(-1)"과

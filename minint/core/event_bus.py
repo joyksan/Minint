@@ -25,7 +25,6 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Qt, Signal
 
-
 # ── 제어 이벤트 정의 (불변 dataclass) ──────────────────────────────
 
 @dataclass(frozen=True)

@@ -31,6 +31,7 @@ import re
 import subprocess
 
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+
 from . import inprocess as ytdlp_inprocess
 from .binary import yt_dlp_path
 
@@ -69,7 +70,7 @@ class YtdlpError(RuntimeError):
         message: str,
         code: str = "UNKNOWN",
         origin: BaseException | None = None,
-        dep_fault: "DepSignal | None" = None,
+        dep_fault: DepSignal | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -298,7 +299,7 @@ def _run_inprocess(url: str, ydl_opts: dict) -> dict:
     try:
         with cls(_normalize_ydl_opts(ydl_opts)) as ydl:
             info = ydl.extract_info(url, download=False)
-    except Exception as e:  # noqa: BLE001 — yt-dlp 예외를 ErrorCode로 정규화
+    except Exception as e:
         raise _wrap_exception(e) from e
 
     if not isinstance(info, dict):

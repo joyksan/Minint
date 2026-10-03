@@ -194,7 +194,7 @@ def _xdg_user_dir(name: str) -> str | None:
         )
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
-    except Exception:  # noqa: BLE001 — 명령 없음/실패는 폴백으로 계속
+    except Exception:  # noqa: BLE001, S110 — 명령 없음/실패는 폴백으로 계속
         pass
     return None
 
@@ -449,7 +449,7 @@ def load_config():
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
-        except Exception:  # noqa: BLE001, S110 — 설정 파일 손상 시 기본 설정 유지
+        except Exception:  # noqa: BLE001 — 설정 파일 손상 시 기본 설정 유지
             return cfg
 
         # 앱 상태 키는 경로 검증 없이 항상 반영
@@ -479,7 +479,7 @@ def load_state_deps() -> dict:
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except Exception:  # noqa: BLE001, S110 — 손상된 상태 파일은 '없음'으로 취급
+    except Exception:  # noqa: BLE001 — 손상된 상태 파일은 '없음'으로 취급
         return {}
     deps = data.get("deps")
     return deps if isinstance(deps, dict) else {}
@@ -493,7 +493,7 @@ def save_state_deps(deps: dict) -> None:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
                 data = loaded
-        except Exception:  # noqa: BLE001, S110 — 손상 시 새로 시작
+        except Exception:  # noqa: BLE001 — 손상 시 새로 시작
             data = {}
     data["deps"] = deps
     os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)

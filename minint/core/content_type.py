@@ -66,9 +66,7 @@ def _yt_is_channel(info: dict) -> bool:
     if ident and channel_id and ident == channel_id:
         return True
     # 채널 핸들이 있으면 채널이다(재생목록은 uploader_id가 None이다)
-    if str(info.get("uploader_id") or "").strip():
-        return True
-    return False
+    return bool(str(info.get("uploader_id") or "").strip())
 
 
 def _yt_kind_from_info(info: dict) -> str | None:

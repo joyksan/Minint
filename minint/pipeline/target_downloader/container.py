@@ -119,9 +119,7 @@ def container_supports(requested: tuple[str | None, str | None],
     vf, af = _codec_family(vcodec), _codec_family(acodec)
     if vf and vf not in table_v:
         return False
-    if af and af not in table_a:
-        return False
-    return True
+    return not (af and af not in table_a)
 
 
 def resolve_merge_container(requested: tuple[str | None, str | None],

@@ -255,7 +255,7 @@ def extract_info(url: str, ydl_opts: dict) -> dict:
     try:
         with cls(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
-    except Exception as e:  # noqa: BLE001 — 정규화는 ytdlp_runner가 담당
+    except Exception as e:  # noqa: TRY203
         raise
     if not isinstance(info, dict):
         raise ValueError("yt-dlp returned non-dict")

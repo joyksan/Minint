@@ -10,9 +10,9 @@
 import os
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.site_detector import platform_of_ctx
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.diagnostics.error_log_handler import AnalysisError
+from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.core.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import emit_dl
 
 

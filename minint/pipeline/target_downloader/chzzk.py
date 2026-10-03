@@ -5,8 +5,8 @@ import time
 import urllib.request
 
 from minint.core import chzzk_client as chzzk_api
-from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
+from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_event
 from minint.pipeline.target_downloader import error as td_error
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log

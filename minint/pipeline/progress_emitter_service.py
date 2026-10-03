@@ -24,12 +24,12 @@ import re
 import time
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.site_detector import platform_of_ctx
 from minint.core.diagnostics.log_emitter_service import (
     emit_dl,
     emit_event,
 )
 from minint.core.media import cli_format_desc, format_bytes
+from minint.core.site_detector import platform_of_ctx
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 from minint.infra.ytdlp.runner_service import batch_percent
 

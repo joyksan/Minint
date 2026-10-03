@@ -141,9 +141,8 @@ def _is_definitive(evidence: str) -> bool:
     하나로 확정·후보를 갈라 읽을 수 있다. 판단의 근거가 진단 문자열에
     붙어 있으면 사람이 로그만 보고도 재현할 수 있다.
     """
-    return evidence.startswith("oserror:") or evidence.startswith("exc:ImportError") \
-        or evidence.startswith("exc:YtdlpError/") \
-        or evidence.startswith("exc:RecursionError")
+    return evidence.startswith(("oserror:", "exc:ImportError",
+                                "exc:YtdlpError/", "exc:RecursionError"))
 
 
 def _classify_fault_chain(ex: BaseException) -> DepSignal:

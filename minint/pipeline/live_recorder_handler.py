@@ -17,11 +17,11 @@ import time
 from contextlib import suppress
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.site_detector import platform_of_ctx
 from minint.core.media import (
     cleanup_temp_files,
     format_bytes,
 )
+from minint.core.site_detector import platform_of_ctx
 from minint.core.text_parser import get_filename_template
 from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 from minint.pipeline.progress_emitter_service import (

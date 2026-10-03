@@ -161,7 +161,7 @@ def format_stream_summary(v_list: list, a_list: list) -> str:
     height = int(top_v.get("height") or 0) if top_v else 0
     fps = top_v.get("fps") if top_v else 0
     try:
-        fps_val = int(round(float(fps or 0)))
+        fps_val = round(float(fps or 0))
     except (ValueError, TypeError):
         fps_val = 0
 

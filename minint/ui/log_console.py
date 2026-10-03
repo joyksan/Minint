@@ -20,16 +20,6 @@ from minint.core.diagnostics.log_emitter_service import (
     _flow_lines,
     _wrap_by_width,
 )
-from minint.ui.theme import (
-    LOG_COLOR_ERROR,
-    LOG_COLOR_INFO,
-    LOG_COLOR_STRUCT,
-    LOG_COLOR_SUCCESS,
-    LOG_COLOR_VALUE,
-    LOG_COLOR_WARN,
-    TUI_FONT_PX,
-    get_tui_font,
-)
 
 # [v3.13.0 BUG-7] TUI 컬럼 헤더의 고정 문자 폭 — 텍스트/렌더/오버레이가
 # 이 값을 공유한다(SSOT). 여기 정의돼야 클래스보다 먼저 평가된다.
@@ -44,9 +34,19 @@ from minint.ui.theme import (
 # [v3.13.0 BUG-26] 값의 **SSOT는 core/log_event.py로 옮겼다.** 헤더를 공백으로
 # 비우는 처리(log_emitter._blank_header)가 core에 있어, 같은 상수가 두 곳에
 # 있으면 어긋난다. 아래는 재export이며 값은 core가 단독 소유한다.
-from minint.core.diagnostics.log_event import (  # noqa: E402
+from minint.core.diagnostics.log_event import (
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
+)
+from minint.ui.theme import (
+    LOG_COLOR_ERROR,
+    LOG_COLOR_INFO,
+    LOG_COLOR_STRUCT,
+    LOG_COLOR_SUCCESS,
+    LOG_COLOR_VALUE,
+    LOG_COLOR_WARN,
+    TUI_FONT_PX,
+    get_tui_font,
 )
 
 # ══════════════════════════════════════════════════════════════════════

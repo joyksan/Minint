@@ -4,7 +4,10 @@ import threading
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component, emit_error_standard
+from minint.core.diagnostics.log_emitter_service import (
+    emit_component,
+    emit_error_standard,
+)
 from minint.core.diagnostics.log_event import LogEvent
 
 
@@ -161,13 +164,7 @@ class _POTWorker(QThread):
         # **이벤트 필드**에 실려 온다. kwarg만 보면 놓친다 — 양쪽 다 본다.
         is_component_event = bool(component_id or getattr(event, "component_id", None))
         is_progress = bool(is_progress or getattr(event, "is_progress", False))
-        to_tui = True if (
-            self.mode != "prewarm"
-            or force_tui
-            or is_error
-            or is_progress
-            or is_component_event
-        ) else False
+        to_tui = bool(self.mode != "prewarm" or force_tui or is_error or is_progress or is_component_event)
         raw_log.raw("POT", event, to_tui=to_tui)
 
     def _dbg(self, msg):

@@ -165,22 +165,21 @@ def component_for_exec_path(exec_path: str | Path) -> str:
         seg = spec.install_rel_path.rstrip("/")
         if not seg:
             continue
-        if f"/{seg}/" in f"/{norm}/":
-            if len(seg) > len(best):
-                best = key
+        if f"/{seg}/" in f"/{norm}/" and len(seg) > len(best):
+            best = key
     if best:
         return best
 
     # ② 폴더명으로 못 잡으면 실행 파일명으로 판정 (Cellar처럼 깊이 파인 배치)
     base = norm.rsplit("/", 1)[-1].lower()
-    stem = base[:-4] if base.endswith(".exe") else base
+    stem = base.removesuffix(".exe")
     for key, spec in MIRROR_REGISTRY.items():
         # `verify_cmd[0]`이 그 컴포넌트가 실행하는 파일명이다.
         #     ffmpeg → "ffmpeg"    node → "node"    bgutil → "node"
         # verify_cmd는 배치 경로가 아니라 **실행 파일 이름**이므로
         # 어느 OS에서나 이름이 같다(`.exe`는 suffix로 처리).
         cmd0 = spec.verify_cmd[0].lower()
-        cmd_stem = cmd0[:-4] if cmd0.endswith(".exe") else cmd0
+        cmd_stem = cmd0.removesuffix(".exe")
         if stem and stem == cmd_stem:
             return key
     return ""

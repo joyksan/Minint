@@ -65,6 +65,7 @@ def pump(cmd, tag, stage, scope="-", to_tui=False, cancel=None,
     stderr_thread.join()으로 마감할 것.
     """
     import sys
+
     from minint.core.diagnostics import raw_log_handler as raw_log
     from minint.core.diagnostics.log_event import LogEvent
 

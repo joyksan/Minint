@@ -43,9 +43,9 @@ from pathlib import Path
 
 __all__ = [
     "UnsafeArchiveError",
-    "safe_extract_zip",
-    "safe_extract_tar",
     "safe_extract",
+    "safe_extract_tar",
+    "safe_extract_zip",
 ]
 
 
