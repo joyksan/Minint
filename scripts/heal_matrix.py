@@ -38,9 +38,21 @@ import asyncio
 import os
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
+
+# [Windows 콘솔/리다이렉트 대비] stdout/stderr가 CP949로 떨어져
+# 유니코드 기호(✅, ❌, em-dash 등)에서 UnicodeEncodeError가 발생하는 문제 방지
+for _stream in (sys.stdout, sys.stderr):
+    _reconfig = getattr(_stream, "reconfigure", None)
+    if callable(_reconfig):
+        try:
+            _reconfig(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001, S110
+            pass
+
 
 # 프로젝트 루트 — 이 스크립트는 scripts/ 아래에 있으므로 한 단계 올라간다.
 # cwd 의존을 없애야 어느 위치에서 실행해도 같은 결과를 준다.
@@ -1116,7 +1128,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
 
     # ── 손상 준비 ────────────────────────────────────────────────
     target = BASE / target_rel
-    backup = Path(f"/tmp/heal_backup_{name}_{mode}")
+    backup = Path(tempfile.gettempdir()) / f"heal_backup_{name}_{mode}"
     if backup.exists():
         shutil.rmtree(backup)
 
