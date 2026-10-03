@@ -194,7 +194,7 @@ def judge() -> Gate:
 ```
 Layer 1: yt-dlp 순정 네이티브
 Layer 2: POT(PO Token) 서버 조건부 기동
-Layer 3: streamlink / 직접 FFmpeg 파이프
+Layer 3: PO Token 주입 재시도 (최종 보루, 1회만)
 ```
 
 새 플랫폼이나 새 우회 전략이 추가될 때 기존 계층을 수정하지 않고 Layer를 추가하거나 교체한다.  
