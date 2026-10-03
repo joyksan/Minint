@@ -220,6 +220,10 @@ class MainWindow(QMainWindow):
         _bus_mod.on(_bus_mod.DepsMissing, self._on_bus_deps_missing)
         _bus_mod.on(_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked)
         _bus_mod.on(_bus_mod.PotFinished, self._on_bus_pot_finished)
+        # [v4.0.0 Phase 6 / Task 6.1] 분석 도메인 이벤트 버스 구독
+        _bus_mod.on(_bus_mod.AnalyzeResult, self._on_bus_analyze_result)
+        _bus_mod.on(_bus_mod.AnalyzeError, self._on_bus_analyze_error)
+        _bus_mod.on(_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -2248,6 +2252,25 @@ class MainWindow(QMainWindow):
                 self.healing_hud.on_done("pot", "POT", "pot server")
             else:
                 self.healing_hud.clear_slot("pot")
+
+    def _on_bus_analyze_result(self, event) -> None:
+        from minint.core.event_bus import AnalyzeResult
+        if isinstance(event, AnalyzeResult):
+            self.on_analyze_success(event.payload)
+
+    def _on_bus_analyze_error(self, event) -> None:
+        from minint.core.event_bus import AnalyzeError
+        if isinstance(event, AnalyzeError):
+            self.on_analyze_error(event.error)
+
+    def _on_bus_analyze_activity(self, event) -> None:
+        from minint.core.event_bus import AnalyzeActivity
+        if (
+            isinstance(event, AnalyzeActivity)
+            and hasattr(self, "_analysis_watchdog")
+            and hasattr(self._analysis_watchdog, "heartbeat")
+        ):
+            self._analysis_watchdog.heartbeat()
 
 
 def main() -> int:
