@@ -227,16 +227,16 @@ class TestVerdictTargetIsTheBinary:
         다른 패키지이므로 판정에서 **제외**해야 한다.
         접두사만 보고 "동봉 위반"이라 하면 올바른 코드를 놓친다.
         """
-        spec = REPO / "ChzzkTube.spec"
+        spec = REPO / "Minint.spec"
         if not spec.is_file():
-            pytest.skip("ChzzkTube.spec 없음 — 배포판 정의 없음")
+            pytest.skip("Minint.spec 없음 — 배포판 정의 없음")
         # `yt_dlp.` / `yt_dlp"` / `yt_dlp'` 만 금지. `yt_dlp_plugins`는 통과.
         offenders = [
             ln for ln in spec.read_text(encoding="utf-8").splitlines()
             if "yt_dlp." in ln or '"yt_dlp"' in ln or "'yt_dlp'" in ln
         ]
         assert not offenders, (
-            f"ChzzkTube.spec이 yt_dlp 패키지를 동봉한다: {offenders} — "
+            f"Minint.spec이 yt_dlp 패키지를 동봉한다: {offenders} — "
             "①이 살아나 판정/실행 분열이 재발한다. 계약 위반(빌드 동봉 금지)."
         )
 
@@ -954,7 +954,7 @@ class TestPreP316Migration:
         from minint.core import config
 
         old = tmp_path / ".chzzktube"
-        new = tmp_path / "Library" / "Application Support" / "ChzzkTube"
+        new = tmp_path / "Library" / "Application Support" / "Minint"
         self._build_old_state(old)
 
         monkeypatch.setattr(config, "_pre_p3_16_base", lambda: str(old))

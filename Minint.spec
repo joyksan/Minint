@@ -106,7 +106,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='ChzzkTube',
+    name='Minint',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -126,7 +126,7 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='ChzzkTube',
+    name='Minint',
 )
 
 # --- 배포판 자가 증명 매니페스트 발행 (v3.13.0) ---------------------------

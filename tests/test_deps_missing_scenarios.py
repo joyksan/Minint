@@ -40,8 +40,10 @@ def _clear_caches():
     updater._DEPS_INTEGRITY_CACHE["result"] = None
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
     import minint.infra.node_provider_service as nodep
+    from minint.infra.ytdlp import inprocess
 
     nodep._node_ver_cache.clear()
+    inprocess.reset_cache()
 
 
 def _as_not_first_run(monkeypatch):
@@ -162,6 +164,15 @@ def _manifest_with_all(monkeypatch, tmp_path):
     npm_dir = base / "node" / "lib" / "node_modules" / "npm"
     npm_dir.mkdir(parents=True)
     (npm_dir / "package.json").write_text('{"name":"npm","version":"10.9.0"}')
+
+    # [ADR-016/019] yt-dlp 패키지 무결성 마커 생성
+    ytdlp_pkg = base / "yt-dlp" / "yt_dlp"
+    ytdlp_pkg.mkdir(parents=True, exist_ok=True)
+    (ytdlp_pkg / "__init__.py").write_text("")
+    (ytdlp_pkg / "YoutubeDL.py").write_text("")
+    (ytdlp_pkg / "extractor").mkdir(parents=True, exist_ok=True)
+    (ytdlp_pkg / "networking").mkdir(parents=True, exist_ok=True)
+    (ytdlp_pkg / "utils").mkdir(parents=True, exist_ok=True)
 
     mf = ProvisionManifest.load(base)
     for name, ver, rel in (
@@ -572,7 +583,9 @@ class TestS5VerifyIntegrityUnderAbsence:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
         y = base / "bin" / "yt-dlp"
+        y_pkg = base / "yt-dlp" / "yt_dlp" / "__init__.py"
         monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("minint.infra.ytdlp.inprocess.package_entry", lambda: y_pkg)
         # bgutil만 없음 (POT 서버 소실)
         monkeypatch.setattr(
             "minint.infra.pot_server_service.server_installed_ver", lambda: None

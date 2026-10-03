@@ -26,7 +26,7 @@ import inspect
 import pytest
 
 _REPO = Path(__file__).resolve().parent.parent
-_SPEC = _REPO / "ChzzkTube.spec"
+_SPEC = _REPO / "Minint.spec"
 
 
 def _code_only(func) -> str:
@@ -72,7 +72,7 @@ def _run_spec():
         "EXE": MagicMock(),
         "COLLECT": MagicMock(),
     }
-    exec(compile(src, "ChzzkTube.spec", "exec"), ns)  # noqa: S102 — spec 자체가 스크립트
+    exec(compile(src, "Minint.spec", "exec"), ns)  # noqa: S102 — spec 자체가 스크립트
     return ns
 
 

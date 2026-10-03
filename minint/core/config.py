@@ -35,18 +35,21 @@ def is_frozen() -> bool:
     return getattr(sys, "frozen", False)
 
 
-_APP_NAME = "ChzzkTube"
+_APP_NAME = "Minint"
 APP_NAME = _APP_NAME
 APP_VERSION = "v4.0.0"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
+APP_USER_MODEL_ID = "minint.desktop.app"
+SINGLE_INSTANCE_MUTEX = r"Global\Minint_SingleInstanceMutex"
 
 
 def writable_base():
     """쓰기 보장 앱 상태 루트 — 설정·로그·의존성(node/ffmpeg/ytdlp/PO) 공용.
 
-    [경로 계약 v3.12.7]
-    - Windows: %LOCALAPPDATA%/ChzzkTube
-    - macOS / Linux: ~/.chzzktube
+    [경로 계약 v4.0.0]
+    - Windows: %LOCALAPPDATA%/Minint
+    - macOS: ~/Library/Application Support/Minint
+    - Linux: ~/.local/share/Minint
 
     설정(dl_config.json)·로그(logs/)·의존성이 모두 이 한 곳에 모인다.
     분산되면 "앱 상태"의 위치가 실행 모드마다 달라져
@@ -66,14 +69,10 @@ def writable_base():
 def app_data_dir() -> str:
     """OS 표준 앱 데이터 디렉터리 (P3-16 / ADR-011).
 
-    [경로 계약 — 이전]
-        Windows: %LOCALAPPDATA%/ChzzkTube
-        macOS / Linux: ~/.chzzktube          ← 표준을 벗어났다
-
-    [경로 계약 — 현재]
-        macOS   : ~/Library/Application Support/ChzzkTube/
-        Linux   : ~/.local/share/ChzzkTube/
-        Windows : %LOCALAPPDATA%/ChzzkTube/   (변경 없음)
+    [경로 계약 — Minint]
+        macOS   : ~/Library/Application Support/Minint/
+        Linux   : ~/.local/share/Minint/
+        Windows : %LOCALAPPDATA%/Minint/
 
     [왜 `~/.chzzktube`를 버리는가]
     deps가 395M 산다. 앱을 지웠을 때 사용자가 "설정이 왜 사라졌지"를 겪는
@@ -434,9 +433,9 @@ def yt_dlp_package_dir() -> str:
     """yt-dlp **파이썬 패키지**가 산는 디렉터리 — ADR-016 SSOT.
 
     [경로 계약 — 컴포넌트 폴더 관례를 따른다]
-        macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp
-        Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp
-        Linux   : ~/.local/share/ChzzkTube/yt-dlp
+        macOS   : ~/Library/Application Support/Minint/yt-dlp
+        Windows : %LOCALAPPDATA%/Minint/yt-dlp
+        Linux   : ~/.local/share/Minint/yt-dlp
 
     ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
     **같은 관례**다. 이전의 `yt-dlp/yt-dlp`(바이너리)도 이 폴더를 썼고,

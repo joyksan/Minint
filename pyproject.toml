@@ -1,7 +1,7 @@
 [project]
-name = "chzzktube"
+name = "minint"
 version = "4.0.0"
-description = "YouTube/치지직 영상 다운로더 GUI (PySide6 + yt-dlp)"
+description = "Minint — YouTube/치지직 영상 다운로더 GUI (PySide6 + yt-dlp)"
 requires-python = ">=3.12"
 # 앱 버전의 단일 출처는 config._APP_VERSION (bump_version.py 관리) — 이 version은 메타 참고용
 dependencies = [
@@ -12,8 +12,8 @@ dependencies = [
     # [ADR-016] yt-dlp 의존을 제거한다.
     #   이전: "yt-dlp==2026.8.19" — 빌드에 동봉되어 venv에 사본이 남고,
     #         판정(컴포넌트 폴더)과 실행(venv)이 갈라졌다(ADR-007의 3중 중복).
-    #   현재: 앱 상태 루트(~/Library/Application Support/ChzzkTube/yt-dlp 또는
-    #         %LOCALAPPDATA%/ChzzkTube/yt-dlp)에 whl을 해제해 import한다.
+    #   현재: 앱 상태 루트(~/Library/Application Support/Minint/yt-dlp 또는
+    #         %LOCALAPPDATA%/Minint/yt-dlp)에 whl을 해제해 import한다.
     #         네트워크로 수급하므로 빌드에 동봉하지 않는다(사용자 계약).
     "python-dotenv>=1.2.4",
 ]

@@ -17,18 +17,18 @@ from unittest.mock import MagicMock
 import pytest
 
 _REPO = Path(__file__).resolve().parent.parent
-_SPEC = _REPO / "ChzzkTube.spec"
+_SPEC = _REPO / "Minint.spec"
 
 
 def _exec_spec_like_real_build(dist_dir: Path):
     """spec을 실행하되 COLLECT가 실제 산출물 이름을 갖게 한다."""
-    app_dir = dist_dir / "ChzzkTube"
+    app_dir = dist_dir / "Minint"
     (app_dir / "_internal").mkdir(parents=True, exist_ok=True)
-    (app_dir / "ChzzkTube.exe").write_bytes(b"MZ" + b"x" * 2000)
+    (app_dir / "Minint.exe").write_bytes(b"MZ" + b"x" * 2000)
     (app_dir / "_internal" / "base_library.zip").write_bytes(b"PK" + b"y" * 500)
 
     coll = MagicMock()
-    coll.name = "ChzzkTube"  # ← 실제 빌드와 같은 문자열
+    coll.name = "Minint"  # ← 실제 빌드와 같은 문자열
 
     ns = {
         "SPECPATH": str(_REPO),
@@ -39,7 +39,7 @@ def _exec_spec_like_real_build(dist_dir: Path):
         "EXE": MagicMock(),
         "COLLECT": MagicMock(return_value=coll),
     }
-    exec(compile(_SPEC.read_text(encoding="utf-8"), "ChzzkTube.spec", "exec"), ns)
+    exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)
     return app_dir
 
 
@@ -59,10 +59,10 @@ class TestSpecEmitsManifest:
 
         data = json.loads((app_dir / "payload.manifest.json").read_text(encoding="utf-8"))
 
-        assert "ChzzkTube.exe" in data["files"]
+        assert "Minint.exe" in data["files"]
         assert "_internal/base_library.zip" in data["files"]
         # exe는 네이티브 → 2단계 대상
-        assert data["files"]["ChzzkTube.exe"]["size"] == 2002
+        assert data["files"]["Minint.exe"]["size"] == 2002
 
     def test_manifest_is_self_excluded(self, tmp_path):
         """매니페스트 자체는 해시 대상이 아니다 — 자기 검증 순환 방지."""
@@ -103,7 +103,7 @@ class TestSpecEmitsManifest:
         empty = tmp_path / "nodist"
         empty.mkdir()
         coll = MagicMock()
-        coll.name = "ChzzkTube"
+        coll.name = "Minint"
         ns = {
             "SPECPATH": str(_REPO),
             "DISTPATH": str(empty),
@@ -114,6 +114,6 @@ class TestSpecEmitsManifest:
             "COLLECT": MagicMock(return_value=coll),
         }
 
-        exec(compile(_SPEC.read_text(encoding="utf-8"), "ChzzkTube.spec", "exec"), ns)
+        exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)
 
-        assert not (empty / "ChzzkTube" / "payload.manifest.json").exists()
+        assert not (empty / "Minint" / "payload.manifest.json").exists()

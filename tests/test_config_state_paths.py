@@ -45,16 +45,16 @@ class TestPathUnification:
         # 경로는 OS 표준으로 간다.
         monkeypatch.setattr(config.sys, "platform", "linux")
         assert config.writable_base() == str(
-            tmp_path / ".local" / "share" / "ChzzkTube"
+            tmp_path / ".local" / "share" / "Minint"
         ), "linux는 LOCALAPPDATA를 무시하고 XDG 표준을 써야 한다"
 
         monkeypatch.setattr(config.sys, "platform", "darwin")
         assert config.writable_base() == str(
-            tmp_path / "Library" / "Application Support" / "ChzzkTube"
+            tmp_path / "Library" / "Application Support" / "Minint"
         ), "darwin은 LOCALAPPDATA를 무시하고 Application Support를 써야 한다"
 
         monkeypatch.setattr(config.sys, "platform", "win32")
-        assert config.writable_base() == os.path.join("/should/be/ignored", "ChzzkTube")
+        assert config.writable_base() == os.path.join("/should/be/ignored", "Minint")
 
 
 class TestMigration:

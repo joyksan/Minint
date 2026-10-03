@@ -2134,6 +2134,8 @@ def main() -> int:
 
     from minint.infra.os_platform import set_app_user_model_id
 
+    set_app_user_model_id(config.APP_USER_MODEL_ID)
+
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
