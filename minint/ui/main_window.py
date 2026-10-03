@@ -1,4 +1,4 @@
-##### main.py - 메인 윈도우 및 앱 실행 진입점
+import copy
 import os
 import platform
 import re
@@ -1987,9 +1987,10 @@ class MainWindow(QMainWindow):
         live_hint = len(targets) == 1 and bool(
             (self.extracted_data.get("info") or {}).get("is_live")
         )
+        worker_cfg = copy.deepcopy(self.cfg)
         self.ctrl.spawn_worker(
             targets,
-            self.cfg,
+            worker_cfg,
             v_id,
             a_id,
             is_live_hint=live_hint,

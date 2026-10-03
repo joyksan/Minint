@@ -6,6 +6,8 @@
 - [분리] YtLoggerBridge·AnalyzeWorker → analyzer.py / yt_logger_bridge.py.
   라우팅·종속 헬퍼는 각각의 전용 모듈에서만 import한다 (미사용 임포트 금지).
 """
+import copy
+
 from PySide6.QtCore import QThread, Signal
 
 import minint.pipeline.finalizer_handler as _fin
@@ -86,7 +88,7 @@ class DownloadWorker(QThread):
     ):
         super().__init__()
         self.targets = targets
-        self.cfg = cfg
+        self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self._state_dict = state_dict
         self.v_sel = v_sel
         self.a_sel = a_sel

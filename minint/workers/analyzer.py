@@ -6,6 +6,7 @@
 - [계층] L1 Worker Thread — controller에서 직접 생성, log_full 시그널은
   log_console 경유로 View에 전달.
 """
+import copy
 import re
 from typing import ClassVar
 
@@ -70,7 +71,7 @@ class AnalyzeWorker(QThread):
     def __init__(self, target_url, cfg, deep=False):
         super().__init__()
         self.target_url = target_url
-        self.cfg = cfg
+        self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()
 
