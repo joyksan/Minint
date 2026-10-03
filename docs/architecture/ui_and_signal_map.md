@@ -170,7 +170,7 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
 
 ### 5.2 `cfg` (설정 딕셔너리)
 
-- `core/config.py`의 `default_config()` 23개 키가 단일 진실 공급원임.
+- `core/config.py`의 `default_config()` 21개 키가 단일 진실 공급원임.
 - 런타임에는 `default_config()`에 `dl_config.json` 파일의 값을 병합(`cfg.update()`)하여 사용.
 
 **주요 설정 키**:
