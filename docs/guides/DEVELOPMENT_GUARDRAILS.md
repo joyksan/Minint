@@ -189,9 +189,9 @@
     - "이전 줄과 태그가 같으면 묶는다" 류의 **묶음/그룹 추론 규칙**을 새로 만드는 것
     - 판정이 필요하면 그 사실을 **`LogEvent` 필드로 선언**하고 뷰는 표현만 한다
   - [회귀 방지] `test_continuation_blanks_header_but_keeps_width`(헤더 생략이 플래그로만 결정됨)와 `test_queue_boundary_has_single_origin`(개행 호출이 1곳)이 이 불변식을 고정한다.
-- [ ] 49. **오류는 분류된 사건으로 전파 (v3.13.0 BUG-27)**: `AnalyzeWorker.error_occurred`는 `Signal(str)`가 아니라 **`log_error.AnalysisError`(분류코드 + 원문)** 를 실는다. 소비자는 `err.code`만 읽고 문자열을 파싱하지 않는다.
+- [ ] 49. **오류는 분류된 사건으로 전파 (v3.13.0 BUG-27)**: `AnalyzeWorker.error_occurred`는 `Signal(str)`가 아니라 **`error_log_handler.AnalysisError`(분류코드 + 원문)** 를 실는다. 소비자는 `err.code`만 읽고 문자열을 파싱하지 않는다.
   - [왜 — 실측] 종전 구조는 `Signal(str)` → 뷰의 `_needs_pot_retry(err_msg)`가 문자열을 다시 읽어 POT 재시도 여부를 정했다. 쿠키 팝업도 `"members-only" in err_msg`로 판단했다. 즉 **발행자가 문자로 뜻을 표현하고 소비자가 재해석**했고, 문구가 바뀌면 판정이 조용히 깨졌다.
-  - [해결 — SRP] `core/diagnostics/log_error.py` 신설. 그 모듈의 책임은 세 가지뿐이다: ① `ErrorCode` taxonomy ② 예외 원문 → 코드 매핑(`classify`) ③ 코드 → TUI 1줄(`AnalysisError.summary`). 포맷·버스·F12 저장은 그 모듈의 일이 아니다.
+  - [해결 — SRP] `core/diagnostics/error_log_handler.py` 신설. 그 모듈의 책임은 세 가지뿐이다: ① `ErrorCode` taxonomy ② 예외 원문 → 코드 매핑(`classify`) ③ 코드 → TUI 1줄(`AnalysisError.summary`). 포맷·버스·F12 저장은 그 모듈의 일이 아니다.
   - [TUI/F12 분리] TUI는 `'<원인> → <조치>'` 한 줄(≤55자), 원문은 `to_tui=False`로 F12에 전량 보존(§3-47). 실측: HTTP 404 줄이 **111자 → 62자**로 줄었다.
   - [금지] `err_msg`/`ex_str`에 마커를 `in`으로 찾는 판정. `components.py`의 바이너리 판정(`if "gpl" not in low`)처럼 **입력 데이터**를 다루는 것은 범위 밖이나, **로그 출력을 읽어 행동을 정하는 것**은 금지다.
   - [회귀 방지] `test_error_codes_cover_observed_failures` / `test_classify_keeps_original_for_f12` / `test_cookie_popup_covers_membership_and_age`(문자열 마커가 코드에 없음을 단언)가 고정한다.
@@ -234,7 +234,7 @@
 - [ ] ❌ **TUI 이벤트 게이트에서 `OK`/`DONE` 상태 차단**: `_provision_cb` 등 로그 브리지에서 에러/상태 틱만 통과시키고 정작 완료 마감(`OK`) 이벤트를 드롭시켜 TUI에 미완료 게이지 바를 방치하는 것.
 - [ ] ❌ **`format_log_line`에서 무자비한 `.strip()`으로 좌측 패딩 제거**: 메시지 좌측 공백을 파괴하여 자릿수 고정(`0%` vs `100%`)을 무너뜨리는 무신경한 문자열 정리 금지.
 - [ ] ❌ **출력된 TUI 로그 문자열을 읽어 앱의 행동을 결정하는 것** (§3-48): `startswith`/`in line`/슬롯 비교로 '이전 줄이 상태 줄인가', '이 줄이 연속 facet인가'를 판정해 개행을 넣거나 헤더를 지우는 행위 금지. 로그는 **최종 발행물**이며 사람이 읽는 결과다. 판단이 필요하면 **발행자가 `LogEvent` 플래그로 선언**한다(`is_continuation`, `is_status`). 실측 사고 3연속(§3-48) 전부 이 원인이었다.
-- [ ] ❌ **오류 메시지 문자열로 행동을 결정하는 것** (§3-49): `err_msg`/`ex_str`에 마커를 `in`으로 찾아 POT 재시도·쿠키 팝업·분류 등을 정하는 행위 금지. 분류는 **발행 시점**에 끝내고(`log_error.classify`), 소비자는 `ErrorCode`로만 분기한다. TUI는 요약(≤55자), 원문은 F12로.
+- [ ] ❌ **오류 메시지 문자열로 행동을 결정하는 것** (§3-49): `err_msg`/`ex_str`에 마커를 `in`으로 찾아 POT 재시도·쿠키 팝업·분류 등을 정하는 행위 금지. 분류는 **발행 시점**에 끝내고(`error_log_handler.classify`), 소비자는 `ErrorCode`로만 분기한다. TUI는 요약(≤55자), 원문은 F12로.
 - [ ] ❌ **표준 에러 헬퍼에 임의 문자열을 넘겨 `unknown error`로 뭉개는 것**: `emit_error_warn` 등에 정규화 규격에 없는 문장을 던져 TUI를 오염시키지 말고, 허용된 표준 키워드(`binary incompatible` 등)만 엄격히 사용할 것.
 - [ ] ❌ **'전량 기록'을 핑계로 F12 뷰에 수천 줄의 진행 틱을 개행 누적하는 것**: 디스크 파일 기록과 GUI 뷰 렌더링을 혼동하여 F12 창을 쓸모없는 게이지 바 폭포수로 마비시키는 행위 전면 금지.
 - [ ] ❌ **'제자리 갱신'을 핑계로 CLI/네트워크 감사 원문을 파일에서 누락하는 것**: 화면을 정돈하겠답시고 `$ cmd` 실행문이나 HTTP 요청 원문 자체를 발행 단계에서 드롭시키는 행위 금지.
