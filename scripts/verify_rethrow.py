@@ -48,7 +48,7 @@ for mode in ("zero", "junk", "none"):
     p = broken(mode)
     try:
         r = subprocess.run([str(p), "--version"], capture_output=True,
-                           text=True, timeout=20)
+                           text=True, timeout=20, check=False)
         ok = False
         print(f"  !! {mode:6s} 예외 없이 returncode={r.returncode}")
     except OSError as e:
@@ -61,7 +61,7 @@ print()
 print("=== ② 전파된 예외가 analyze()까지 heal로 연결되는가 ===")
 p = broken("zero")
 try:
-    subprocess.run([str(p), "--version"], capture_output=True, timeout=20)
+    subprocess.run([str(p), "--version"], capture_output=True, timeout=20, check=False)
     fails.append("② 예외가 안 올라왔다")
 except OSError as e:
     sig = analyze(e)
@@ -104,7 +104,7 @@ try:
     from minint.infra.pot_server_service import built_server_js
 
     mainjs = built_server_js()
-except Exception:
+except Exception:  # noqa: BLE001, S110 — 서버 js 빌드 예외 무시
     pass
 
 if not mainjs:

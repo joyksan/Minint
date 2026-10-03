@@ -484,9 +484,12 @@ def _critical_victims(src: Path, files: list) -> list:
             continue
         # 하위 패키지의 실제 구현 모듈 — YoutubeDL.py가
         # `from .networking import …`로 읽는다.
-        if len(parts) == 2 and parts[0] in ("networking", "utils", "postprocessor"):
-            if name in ("__init__.py", "common.py", "_helper.py", "exceptions.py"):
-                victims.append(k)
+        if (
+            len(parts) == 2
+            and parts[0] in ("networking", "utils", "postprocessor")
+            and name in ("__init__.py", "common.py", "_helper.py", "exceptions.py")
+        ):
+            victims.append(k)
     if not victims:
         victims = [k for k in files if k.name == "__init__.py"] or files[:1]
     return victims
@@ -560,8 +563,6 @@ def _gauge(done: int, total: int, step: str, case: str) -> None:
 def _heal_and_verify(name, mode, backup: Path, target: Path, exe: Path,
                      comp: str, fails: list, done: int = 0, total: int = 1) -> int:
     """heal 실행 → 실제 손댔는지 확인 → 원복 (④~⑥ 공통)."""
-    import errno as _errno
-
     log(f"[L1-④] heal 실행 (bridge.provision_component_sync, force=True) "
         f"대상={comp or '(미특정 → heal_all)'}")
     _gauge(done, total, STAGE_HEAL, f"{name}/{mode}")
@@ -693,7 +694,6 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
     여기서 실패했다). 실제 결함 신호는 `youtube_dl_class()`가 `None`을
     돌려주는 것이고, 그 원인은 import 실패다.
     """
-    import importlib
     import sys as _sys
 
     from minint.infra.dep_fault_signal import analyze
@@ -929,7 +929,7 @@ def _run_l1_path(name, mode, backup: Path, target: Path,
     log(f"[L1-①] 실행 시도: {' '.join(argv)}")
     t0 = time.monotonic()
     try:
-        r = subprocess.run(argv, capture_output=True, timeout=30)
+        r = subprocess.run(argv, capture_output=True, timeout=30, check=False)
         log(f"[L1-①] returncode={r.returncode} (예외 없음 — 손상이 드러나지 않음)")
         fails.append(
             f"① 0바이트인데 실행이 예외 없이 끝났다 — L1 신호가 안 난다 "
@@ -1367,7 +1367,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
                                     ".5/", ".6/", ".7/", ".8/", ".9/"))
     ]
 
-    log(f"\n[판정]")
+    log("\n[판정]")
     log(f"  L1 DEPS 판정   : {ok2}  missing={miss2}")
     log(f"  L2 물리 증거   : {'유' if w_ok2 else '없음'} ({w_desc2})")
     log(f"  L3 성공 결과   : {len(result_ok)}건  {[r.component for r in result_ok]}")
@@ -1464,8 +1464,13 @@ def probe_spawn_race() -> int:
         t.join(timeout=60)
 
     try:
-        out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
-                       capture_output=True, text=True, timeout=10).stdout
+        out = _sp.run(
+            ["lsof", "-ti", f":{DEFAULT_PORT}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
         pids = [x for x in out.split() if x.strip()]
     except Exception:  # noqa: BLE001
         pids = []

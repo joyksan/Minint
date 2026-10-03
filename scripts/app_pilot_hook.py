@@ -106,7 +106,7 @@ class QtPilotHook(QObject):
                 env = {"win": self.window, "app": QApplication.instance()}
                 res = eval(code, env)
                 response["result"] = str(res)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — 원격 eval 실행 예외 포획
                 response = {"status": "error", "message": str(e)}
 
         elif action == "resize":

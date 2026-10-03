@@ -128,7 +128,7 @@ def test_main():
 
         print("[Smoke Test] ALL PASS (무결점 종료)")
         return 0
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — 스모크 전체 실행 예외 캡처
         print("[Smoke Test] FAIL:", e)
         traceback.print_exc()
         if win is not None:
@@ -137,7 +137,7 @@ def test_main():
                     win._pot_manager.cancel()
                 win.deleteLater()
                 app.processEvents()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 — 창 정리 실패 무시
                 pass
         return 1
 

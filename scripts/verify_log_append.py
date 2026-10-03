@@ -48,7 +48,7 @@ from minint.infra.po_client import DEFAULT_PORT
 
 try:
     out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
-                  capture_output=True, text=True, timeout=10).stdout
+                  capture_output=True, text=True, timeout=10, check=False).stdout
     for pid in [x for x in out.split() if x.strip()]:
         import os as _os
         import signal as _sig
@@ -58,7 +58,7 @@ try:
             pass
     if out.strip():
         print(f"  (기존 서버 {len(out.split())}개 종료)")
-except Exception as e:
+except Exception as e:  # noqa: BLE001 — lsof 실패 무시
     print(f"  (lsof 실패: {e})")
 
 import time as _t

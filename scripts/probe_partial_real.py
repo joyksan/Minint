@@ -50,7 +50,7 @@ def probe():
         title = (info or {}).get("title", "?")
         print(f"  실행 성공 — 손상이 드러나지 않음 (title={title[:40]})")
         return None
-    except BaseException as e:
+    except BaseException as e:  # noqa: BLE001 — 임의 모듈 임포트 실패 체인 탐색
         print(f"  ★ {type(e).__name__}: {str(e)[:90]}")
         chain = list(_exc_chain(e))
         print(f"    사슬 길이 = {len(chain)}")

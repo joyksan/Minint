@@ -49,7 +49,7 @@ def probe(dep, damage, argv, cwd=None):
         cmd = [str(exe), str(NPM_CLI), *argv[1:]]
     try:
         r = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=25, cwd=cwd,
+            cmd, capture_output=True, text=True, timeout=25, cwd=cwd, check=False,
         )
         sig = f"returncode={r.returncode}"
         detail = (r.stderr or r.stdout or "").strip().splitlines()
@@ -72,7 +72,7 @@ for d, label in (("ok", "정상"), ("zero", "0바이트"), ("trunc", "3바이트
                  ("junk", "텍스트"), ("perm", "실행권한없음"), ("none", "부재")):
     if d == "ok":
         r = subprocess.run([str(NODE), "--version"], capture_output=True,
-                           text=True, timeout=25)
+                           text=True, timeout=25, check=False)
         rows.append(("node", label,
                      f"returncode={r.returncode} | {r.stdout.strip()}", "정상"))
         continue

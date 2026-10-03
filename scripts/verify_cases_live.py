@@ -91,7 +91,7 @@ def probe_signal(p: Path):
                 return None
             from minint.infra.ytdlp.runner_service import YtdlpError
             return YtdlpError("not importable", code="NOT_INSTALLED")
-        except BaseException as e:
+        except BaseException as e:  # noqa: BLE001 — 모듈 임포트 예외 포획
             return e
         finally:
             if added:
@@ -103,7 +103,7 @@ def probe_signal(p: Path):
     argv = [str(p)] if p.suffix == ".js" else [
         str(p), "-version" if "ffmpeg" in p.name else "--version"]
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
         return None if r.returncode == 0 else RuntimeError(
             f"exit {r.returncode}: {(r.stderr or '')[:60]}")
     except OSError as e:
