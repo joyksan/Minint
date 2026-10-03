@@ -106,7 +106,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
             import minint.core.diagnostics.raw_log_handler as raw_log
 
             orig = raw_log.raw
-            raw_log.raw = lambda *a, **k: captured.append(k)
+            raw_log.raw = lambda *a, _cap=captured, **k: _cap.append(k)
             try:
                 hook(ctx, {
                     "status": "downloading",

@@ -71,7 +71,7 @@ def _run_spec():
         "EXE": MagicMock(),
         "COLLECT": MagicMock(),
     }
-    exec(compile(src, "Minint.spec", "exec"), ns)
+    exec(compile(src, "Minint.spec", "exec"), ns)  # noqa: S102 — 배포 매니페스트 실행 검증
     return ns
 
 

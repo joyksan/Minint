@@ -37,7 +37,7 @@ def _exec_spec_like_real_build(dist_dir: Path):
         "EXE": MagicMock(),
         "COLLECT": MagicMock(return_value=coll),
     }
-    exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)
+    exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)  # noqa: S102 — 배포 매니페스트 실행 검증
     return app_dir
 
 
@@ -112,6 +112,6 @@ class TestSpecEmitsManifest:
             "COLLECT": MagicMock(return_value=coll),
         }
 
-        exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)
+        exec(compile(_SPEC.read_text(encoding="utf-8"), "Minint.spec", "exec"), ns)  # noqa: S102 — 배포 매니페스트 실행 검증
 
         assert not (empty / "Minint" / "payload.manifest.json").exists()

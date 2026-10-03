@@ -142,9 +142,8 @@ def _code_mentions(func, name: str) -> bool:
     경로 상수는 언제나 **문자열**이므로 문자열 리터럴만 보면 된다.
     """
     for node in ast.walk(_code_ast(func)):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if name in node.value:
-                return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and name in node.value:
+            return True
     return False
 
 

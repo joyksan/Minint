@@ -364,9 +364,8 @@ class TestQueueBoundaryPolicy:
         """
         from minint.ui import main_window as mw
 
-        src = open(
-            mw.__file__, encoding="utf-8"
-        ).read()
+        with open(mw.__file__, encoding="utf-8") as f:
+            src = f.read()
         # run_analysis 1곳에만 남아야 한다
         assert src.count("self.add_concise_task_separator()") == 1, (
             "큐 경계 호출이 여러 곳이다 — 단일 신호 계약 위반"

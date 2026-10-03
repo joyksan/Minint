@@ -200,8 +200,8 @@ class TestEveryEntryPointIsLocked:
                     "ensure_all이 resolve에 도달하지 못했다 — "
                     "생성자 계약이 바뀌었는지 확인"
                 )
-            except Exception:
-                pass  # 네트워크 실패는 대상이 아니다 — 잠금 진입 여부만 본다
+            except Exception:  # noqa: BLE001, S110 — 네트워크 실패는 대상이 아니다 — 잠금 진입 여부만 본다
+                pass
         finally:
             ProvisioningManager.resolve = real_resolve
 
