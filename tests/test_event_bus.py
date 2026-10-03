@@ -118,3 +118,28 @@ def test_download_finished_bus_carries_counts(_qt):
     assert captured[0].success_count == 3
     assert captured[0].fail_count == 1
 
+
+def test_pot_status_and_stale_found_events(_qt):
+    """Task 6.2 계약: PotStatus와 StaleFound가 버스에 정상 실린다."""
+    bus = EventBus()
+    pot_statuses = []
+    stale_found = []
+
+    bus.on(event_bus.PotStatus, pot_statuses.append)
+    bus.on(event_bus.StaleFound, stale_found.append)
+
+    bus.emit_sync(event_bus.PotStatus(status="starting"))
+    bus.emit_sync(event_bus.StaleFound(stale=(("ytdlp", "yt-dlp", "2026.01.01", "2026.02.01"),)))
+
+    assert len(pot_statuses) == 1
+    assert pot_statuses[0].status == "starting"
+
+    assert len(stale_found) == 1
+    assert len(stale_found[0].stale) == 1
+    assert stale_found[0].stale[0][0] == "ytdlp"
+
+
+def test_all_13_events_registered():
+    """13종 도메인 이벤트가 모두 _EVENT_TYPES에 등록되어 있는지 검증."""
+    assert len(event_bus._EVENT_TYPES) == 13
+

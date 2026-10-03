@@ -591,6 +591,12 @@ class POTCoordinator(QObject):
         # [모드별 토큰] gate="starting" / prewarm="prewarm" — Coordinator가
         # 이 토큰을 raw 버스에 로그로 남긴다 (의미 왜곡 방지).
         self.pot_status_changed.emit("starting" if mode == "gate" else "prewarm")
+        try:
+            from minint.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.PotStatus(status="starting" if mode == "gate" else "prewarm"))
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     def _on_worker_finished(self, ok: bool, msg: str, env_summary: str = ""):
         # Qt may deliver this callback after cancel(); ignore stale workers.
@@ -638,6 +644,7 @@ class POTCoordinator(QObject):
         try:
             from minint.core import event_bus as _bus_mod
 
+            _bus_mod.emit(_bus_mod.PotStatus(status=self._mode if ok else "failed"))
             _bus_mod.emit(_bus_mod.PotFinished(
                 ok=bool(ok),
                 msg=self._mode if ok else "failed",

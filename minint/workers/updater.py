@@ -263,6 +263,12 @@ class UpdateWorker(QThread):
 
         # 게이트가 열린 뒤에 갱신 필요를 알린다 — 수급 워커는 여기서야 시작된다.
         self.stale_found.emit(stale)
+        try:
+            from minint.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.StaleFound(stale=tuple(stale)))
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     def _provision_cb(self, msg, is_status=False, is_error=False,
                       component_id=None, is_progress=False):
