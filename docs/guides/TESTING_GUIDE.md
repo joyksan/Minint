@@ -89,25 +89,55 @@
 
 ---
 
-## 3. 테스트 자산 유지보수 5대 원칙
+## 3. 테스트 및 진단 자산 유지보수 8대 원칙
 
-1. **100% Green (무결점) 유지 원칙**:
+1. **100% Green 및 프로세스 종료 코드(Exit Code) 정합성 원칙**:
    - 모든 커밋과 PR은 `uv run pytest tests/` 및 `PYTHONPATH=. uv run python scripts/smoke_test.py` (Exit Code 0) 100% 통과를 유지해야 함.
    - 단 하나의 테스트 실패도 방치하거나 무단 비활성화(`@pytest.mark.skip` 무단 남발)하지 않는다.
+   - **모든 독립 실행 스크립트(`scripts/`)는 단 하나의 결함이라도 탐지되면 반드시 `sys.exit(1)`을 반환**해야 한다. 결함을 화면에 출력하고도 프로세스가 `exit 0`으로 끝나는 무음 성공(Silent False-Green)을 영구 금지한다.
 
 2. **런타임 및 시그널 직접 검증 원칙 (눈속임 테스트 영구 금지)**:
-   - 소스코드 텍스트나 주석을 `inspect.getsource()` 또는 `grep`으로 매칭하는 문자열 검사는 테스트가 아니다.
+   - 소스코드 텍스트나 주석을 `inspect.getsource()` 또는 `read_text()`로 매칭하는 문자열 검사는 테스트가 아니다 (가드레일 §3-37).
    - 프로덕션 클래스와 전혀 무관한 자작 가짜 클래스(`class _View`)로 단언을 조작하는 인형극을 금지한다.
    - 반드시 실제 프로덕션 클래스의 인스턴스를 생성하고, 상태 머신 전이 및 Qt 시그널(`Signal.emit`) 방출을 실측 검증해야 한다.
 
-3. **플랫폼 격리 가드 의무화 원칙**:
+3. **크로스 플랫폼 실행 및 인코딩 무결성 원칙**:
    - macOS 전용(Homebrew Bottle, Apple Silicon 전용 경로 등) 또는 Windows 전용(`CREATE_NO_WINDOW`, `JobObject`, 레지스트리 등) 로직을 테스트할 때는 반드시 `@pytest.mark.skipif(sys.platform != "...", reason="...")`를 명시한다.
-   - 다른 OS에서 실행했을 때 무단 단언 실패(AssertionError)로 빌드가 중단되는 환경 교차 결함을 원천 차단한다.
+   - 스크립트 내에서 타 OS 전용 CLI(예: macOS/Linux의 `lsof`, `kill -9`)를 무단 호출하지 않고, 플랫폼 독립적 추상화나 OS 분기 처리를 갖춘다.
+   - **표준 입출력 인코딩 안전성 보장**: Windows 콘솔(CP949) 환경에서 유니코드(em-dash `—`, 특수 이모지 등) 출력 시 `UnicodeEncodeError`로 크래시되지 않도록 `sys.stdout.reconfigure(encoding="utf-8")`를 명시하거나 ASCII/CP949 호환 출력을 강제한다.
 
 4. **스모크 하네스 비동기 생존 및 논블로킹 회수 원칙**:
    - `scripts/smoke_test.py`는 단순한 윈도우 인스턴스 생성을 넘어, 비동기 워커(`_startup_coord._state`, `_pot_manager`)가 크래시 없이 살아있는지 바인딩을 확인하고 이벤트 루프를 5회 이상 펌핑(`processEvents()`)해야 한다.
-   - 테스트 종료 시 `MainWindow.close()`를 호출하여 `ExitConfirmDialog.exec()` 모달 창이 떠서 하네스가 영구 블로킹되는 일이 없도록, 워커 `cancel()` + `deleteLater()` + `processEvents()`로 1초 이내에 깨끗하게 리소스를 회수하고 프로세스를 종료한다.
+   - 테스트 종료 시 `MainWindow.close()`를 호출하여 `ExitConfirmDialog.exec()` 모달 창이 떠서 하네스가 영구 블로킹되는 일이 없도록, 워커 `cancel()` + `deleteLater()` + `processEvents()`로 1초 이내에 깨끗하게 리소스를 회수하고 프로세스를 종료한다 (가드레일 §3-38).
 
 5. **하드 슬립 지양 및 결정론적 동기화 원칙**:
-   - 테스트 코드 내에 임의의 긴 `time.sleep()`(예: 1초 이상)을 배치하여 테스트 러너의 실행 속도를 늦추지 않는다.
-   - Qt 이벤트 루프 펌핑(`QApplication.processEvents()`), `qtbot.waitUntil()` 또는 폴링 루프를 활용하여 비동기 작업 완료를 결정론적으로 대기한다.
+   - 테스트 코드 및 스크립트 내에 임의의 긴 `time.sleep()`(예: 1초 이상)을 배치하여 러너의 실행 속도를 늦추지 않는다.
+   - Qt 이벤트 루프 펌핑(`QApplication.processEvents()`), `qtbot.waitUntil()`, 또는 명시적 조건 폴링 루프(타임아웃 상한 포함)를 활용하여 비동기 작업 완료를 결정론적으로 대기한다.
+
+6. **비파괴적 프로빙 및 샌드박스 원복(Idempotent Sandboxing) 원칙**:
+   - 프로브 스크립트가 결함 재현이나 heal 검증을 위해 손상 시뮬레이션을 수행할 때 **실제 프로덕션 의존성 자산(설치된 바이너리, 패키지 파일)을 영구 훼손(0바이트 방치 등)해서는 안 된다**.
+   - 반드시 `tempfile.TemporaryDirectory` 격리 샌드박스를 사용하거나, 실제 자산을 조작할 경우 `try...finally` 블록에서 100% 무조건 원상 복구를 보장해야 한다.
+
+7. **방어적 사전조건 및 실행 가능성 가드(Precondition Guard) 원칙**:
+   - 로컬에 빌드 산출물(예: `build/main.js`)이나 바이너리가 부재할 때 `NoneType` 속성 접근 등으로 크래시하지 않아야 한다.
+   - 사전 조건을 확인하여 정돈된 안내와 함께 SKIP(`exit 0`) 또는 FAIL(`exit 1`)로 명확히 마감해야 한다.
+
+8. **구조화된 결과 직접 단언 원칙 (Anti-Log-Parsing Assertion)**:
+   - 가드레일 §3-48(로그 표기 파싱 금지)을 준수하여, 로그 출력 문자열(`"0바이트" in log`, `"[OK]"` 등)을 파싱하여 통과/실패를 판정하지 않는다.
+   - 함수나 컴포넌트가 반환하는 구조화된 객체(`ProvisionResult`, `DepSignal`), 열거형(`Gate`), 에러 코드(`ErrorCode`) 자체를 직접 단언해야 한다.
+
+---
+
+## 4. 스크립트(`scripts/`) 자산 결함 평가 6대 매트릭스
+
+앱 직접 실행 없이 프로브/하네스로 핵심 로직을 점검하는 스크립트 자산 전수 평가 시 아래 6대 축을 기준으로 결함을 채점/분류한다:
+
+| 평가 축 (Axis) | 핵심 검증 기준 | 위반 판정 기준 |
+| :--- | :--- | :--- |
+| **[C1] 실행 및 인코딩 무결성** | `uv run python scripts/<script>.py` 단독 실행 시 크래시 없이 끝까지 실행되는가? | Windows 콘솔 `UnicodeEncodeError`, 문법/타입 에러 즉시 실패 |
+| **[C2] 크로스 플랫폼 이식성** | Windows 및 macOS 양 환경에서 안전하게 동작하는가? | `lsof`, POSIX signal 등 특정 OS 전용 CLI 하드코딩 시 실패 |
+| **[C3] 단언 순수성 (Anti-Sham)** | 실제 런타임 객체와 계약을 검증하는가? | `read_text()`/`inspect.getsource()` 소스코드 검색 또는 가짜 뷰 조작 시 실패 |
+| **[C4] 종료 코드 정합성** | 결함 발견 시 정확한 exit code를 반환하는가? | 결함 탐지에도 `exit 0`으로 종료되는 무음 성공(Silent Pass) 실패 |
+| **[C5] 샌드박스 및 비파괴성** | 실행 후 로컬 환경을 오염시키지 않는가? | 파일 0바이트 방치, 좀비 프로세스 방치, 원복 실패 시 실패 |
+| **[C6] 방어적 사전조건 가드** | 의존 자산 부재 시 우아하게 처리되는가? | 산출물 부재 시 `AttributeError`/`TypeError` 크래시 시 실패 |
+
