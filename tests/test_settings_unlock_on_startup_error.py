@@ -1,0 +1,74 @@
+"""tests/test_settings_unlock_on_startup_error.py.
+
+기동 오류(deps/POT 실패) 상황에서도 설정창(btn_settings / F3)이
+잠기지 않고 정상 열리는지 검증하는 단위 테스트.
+"""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication
+
+from minint.control.startup_coordinator import StartupCoordinator
+from minint.ui.main_window import MainWindow
+
+
+@pytest.fixture
+def qapp():
+    """QApplication 싱글톤 인스턴스 피스처."""
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    yield app
+
+
+def test_settings_accessible_during_startup_error(qapp):
+    """기동 오류(deps_error_msg 발생, _startup_completed=False) 상태에서도
+
+    1. btn_settings.isEnabled() 가 True로 유지되어 마우스 클릭이 가능한지
+    2. btn_settings 클릭 시 open_settings가 호출되는지
+    3. F3 키 입력 시 open_settings가 호출되는지
+    4. 실제 open_settings() 호출 시 SettingsDialog가 정상 생성 및 show() 되는지
+    전수 검증.
+    """
+    with patch.object(MainWindow, "_start_update_check", lambda self: None), \
+         patch.object(StartupCoordinator, "begin_startup", lambda self: None):
+        win = MainWindow()
+        try:
+            # 1. 기동 오류 상태 시뮬레이션
+            win._startup_completed = False
+            win._startup_coord._state.deps_error_msg = "binary incompatible: ffmpeg"
+            win.update_ui_state()
+
+            # 불변식 검증: 앱 상태는 STARTUP이며 설정 버튼은 반드시 열려 있어야 함 (UX 데드락 방지)
+            assert win.get_current_app_state() == "STARTUP"
+            assert win.btn_settings.isEnabled() is True, "기동 오류 시에도 btn_settings는 상시 활성화되어야 함"
+
+            # 2. 마우스 클릭 시그널 배선 검증
+            with patch.object(win, "open_settings") as m_settings:
+                win.btn_settings.clicked.emit()
+                assert m_settings.called, "btn_settings 클릭 시 open_settings가 호출되어야 함"
+
+            # 3. F3 단축키 동작 검증
+            with patch.object(win, "open_settings") as m_settings:
+                event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_F3, Qt.KeyboardModifier.NoModifier)
+                win.keyPressEvent(event)
+                assert m_settings.called, "기동 오류 시에도 F3 단축키로 설정창을 열 수 있어야 함"
+
+            # 4. SettingsDialog 인스턴스화 및 show 호출 검증
+            with patch("minint.ui.main_window.SettingsDialog") as mock_dlg_cls:
+                mock_dlg_inst = MagicMock()
+                mock_dlg_inst.isVisible.return_value = False
+                mock_dlg_cls.return_value = mock_dlg_inst
+
+                win.open_settings()
+                assert mock_dlg_cls.called, "open_settings() 시 SettingsDialog가 인스턴스화되어야 함"
+                assert mock_dlg_inst.show.called, "SettingsDialog.show()가 호출되어야 함"
+
+        finally:
+            if hasattr(win, "_pot_manager") and win._pot_manager:
+                win._pot_manager.cancel()
+            win.deleteLater()
+            qapp.processEvents()
