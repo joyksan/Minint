@@ -100,7 +100,7 @@ def _isolated(monkeypatch, tmp_path):
     나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
     """
-    import minint.infra.paths as paths
+    from minint.infra import paths
     from minint.infra.ytdlp import binary as yt_dlp_binary
 
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
@@ -373,8 +373,8 @@ class TestSingleLocationNoPriority:
         지금은 둘 다 `bin/yt-dlp`이라 **우연히** 같지만, 각각 따로 박혀
         있어서 하나만 고치면 갈라진다. 같은 상수를 뽑게 강제한다.
         """
-        from minint.infra.ytdlp import binary as yt_dlp_binary
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
         expected = _isolated / rel
@@ -561,8 +561,7 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         deps에 레코드 없음 + registry 경로에 파일 있음 (고아 바이너리).
         """
-        import minint.infra.paths as paths
-        from minint.infra import updater
+        from minint.infra import paths, updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
 
@@ -602,8 +601,7 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         probe 없이 답을 내야 한다: 재수급이 덮어쓰고 기록한다.
         """
-        import minint.infra.paths as paths
-        from minint.infra import updater
+        from minint.infra import paths, updater
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
@@ -699,8 +697,8 @@ class TestGateIsNeverAString:
     """
 
     def test_every_gate_is_a_gate_enum(self):
+        from minint.infra import updater
         from minint.infra.provisioning.verdict import Gate
-        import minint.infra.updater as updater
 
         results = updater._check_deps_uncached()
         offenders = [
@@ -715,7 +713,7 @@ class TestGateIsNeverAString:
 
     def test_pot_and_bgutil_are_covered(self):
         """pot·bgutil이 실제 판정에 포함되는지 — 위 테스트의 공백 방지."""
-        import minint.infra.updater as updater
+        from minint.infra import updater
 
         labels = {label for label, _s, _m, _g in updater._check_deps_uncached()}
         assert "pot" in labels, "pot이 판정에 없다 — enum 회귀 테스트가 빈 구멍"

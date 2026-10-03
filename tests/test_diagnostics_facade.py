@@ -7,6 +7,7 @@
 """
 import ast
 import pathlib
+
 import pytest
 
 import minint.core.diagnostics as diag
@@ -40,12 +41,18 @@ class TestDiagnosticsFacadeIntegrity:
         """Facade에서 re-export된 클래스 및 열거형이 하위 모듈의 원본 객체와 동일한지 확인."""
         from minint.core.diagnostics.error_log_handler import (
             AnalysisError as OrigAnalysisError,
+        )
+        from minint.core.diagnostics.error_log_handler import (
             ErrorCode as OrigErrorCode,
         )
         from minint.core.diagnostics.log_event import (
-            LogEvent as OrigLogEvent,
             STAGES as OrigSTAGES,
+        )
+        from minint.core.diagnostics.log_event import (
             STATUSES as OrigSTATUSES,
+        )
+        from minint.core.diagnostics.log_event import (
+            LogEvent as OrigLogEvent,
         )
 
         assert diag.LogEvent is OrigLogEvent
@@ -59,6 +66,8 @@ class TestDiagnosticsFacadeIntegrity:
         from minint.core.diagnostics.error_log_handler import classify as orig_classify
         from minint.core.diagnostics.log_emitter_service import (
             emit_component as orig_emit_component,
+        )
+        from minint.core.diagnostics.log_emitter_service import (
             format_log_line as orig_format_log_line,
         )
         from minint.core.diagnostics.log_history import log as orig_log

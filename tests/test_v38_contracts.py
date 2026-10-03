@@ -14,7 +14,6 @@ import os
 import re
 import sys
 import tarfile
-
 from pathlib import Path
 
 import pytest
@@ -22,7 +21,8 @@ import pytest
 import minint.pipeline.progress_emitter_service as _pe
 import minint.pipeline.target_downloader as _td
 from minint.core import client_opts
-from minint.infra import components_registry as components, node_provider, updater
+from minint.infra import components_registry as components
+from minint.infra import node_provider, updater
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -514,7 +514,10 @@ class TestErrorLogFormat:
             assert f not in msg, f"금지 패턴 {f} 발견: {msg}"
 
     def test_cause_action_keywords_standardized(self):
-        from minint.core.diagnostics.log_emitter_service import _normalize_action, _normalize_cause
+        from minint.core.diagnostics.log_emitter_service import (
+            _normalize_action,
+            _normalize_cause,
+        )
         assert _normalize_cause("binary incompatible") == "binary incompatible"
         assert _normalize_cause("BINARY INCOMPATIBLE") == "binary incompatible"
         assert _normalize_cause("Symbol not found: _av_default_item_name") == "not found"

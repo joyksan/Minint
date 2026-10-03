@@ -1,6 +1,7 @@
 """cleanup 모듈 테스트."""
 from minint.core import config
-from minint.infra import cleaner as cleanup, components_registry as components
+from minint.infra import cleaner as cleanup
+from minint.infra import components_registry as components
 
 
 def test_cleanup_provisioning_artifacts(monkeypatch, tmp_path):

@@ -29,7 +29,7 @@ def spy_log_f12_net(monkeypatch):
     def _spy(msg, is_error=False, **kwargs):
         captured.append((bool(is_error), str(msg)))
 
-    import minint.infra.updater as updater
+    from minint.infra import updater
     monkeypatch.setattr(updater, "log_f12_net", _spy)
     return captured
 
@@ -49,8 +49,7 @@ class TestL0FastPathLogging:
         통과도 실패도 아닌 "자기 컴퓨터에 설치돼 있을 때만 검증" 상태였다.
         → 명시적으로 정상 상태를 만들어 검증한다.
         """
-        import minint.infra.paths as paths
-        import minint.infra.updater as updater
+        from minint.infra import paths, updater
         from minint.infra.provisioning.manifest import ComponentRecord
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
@@ -100,8 +99,7 @@ class TestL0FastPathLogging:
 
     def test_manifest_miss_logs_no_record(self, empty_base, spy_log_f12_net, monkeypatch):
         """manifest 미등록 → 'no manifest record' 로그 (L0 miss)."""
-        import minint.infra.paths as paths
-        import minint.infra.updater as updater
+        from minint.infra import paths, updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: empty_base)
 
@@ -112,8 +110,7 @@ class TestL0FastPathLogging:
 
     def test_file_gone_logs_as_error(self, tmp_path, spy_log_f12_net, monkeypatch):
         """manifest 레코드는 있으나 파일이 소실 → 'file gone' + is_error=True."""
-        import minint.infra.paths as paths
-        import minint.infra.updater as updater
+        from minint.infra import paths, updater
         from minint.infra.provisioning.manifest import ProvisionManifest
 
         base = tmp_path / "cz_gone"
@@ -154,8 +151,8 @@ class TestResolverReturnContract:
         이 테스트는 자기 컴퓨터에 yt-dlp이 있을 때만 검증한다.
         그래서 fixture로 경로를 만든 뒤 판정한다.
         """
-        from minint.infra.ytdlp import binary as yt_dlp_binary
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         monkeypatch.setattr(
             yt_dlp_binary, "get_writable_base", lambda: str(tmp_path)
@@ -198,8 +195,8 @@ class TestCheckDepsNoSubprocessOnHit:
 
     def test_check_deps_spawns_no_subprocess_on_valid_manifest(self):
         """정상 manifest에서 check_deps()가 어떤 컴포넌트도 subprocess를 띄우지 않는다."""
-        import minint.infra.updater as updater
         import minint.infra.node_provider_service as nodep
+        from minint.infra import updater
 
         # [v3.12.7] 60초 캐시는 제거되었다. first-run 고정값만 리셋한다.
         updater._FIRST_RUN = None

@@ -237,7 +237,10 @@ class TestSelfHealCycle:
     """삭제 → 재수급 → 검증 → deps 갱신이 끊기지 않는다 (종단 계약)."""
 
     def _manifest(self, install_path="yt-dlp"):
-        from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+        from minint.infra.provisioning.manifest import (
+            ComponentRecord,
+            ProvisionManifest,
+        )
 
         return ProvisionManifest(schema_version=1, components={
             "ytdlp": ComponentRecord(

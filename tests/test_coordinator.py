@@ -3,10 +3,15 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from minint.control.pot_manager import POTManager, _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core.diagnostics.progress_bar import ProgressBar
-from minint.control.pot_manager import POTManager, _POTWorker
-from minint.infra.components_registry import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
+from minint.infra.components_registry import (
+    _atomic_install,
+    _download,
+    _locate_binaries,
+    _verify_ffmpeg,
+)
 from minint.infra.provisioning.bridge import provision_component_sync
 
 
@@ -131,6 +136,7 @@ class TestProgressBarMsgStandard:
         """heal(ffmpeg 수급)은 `ProgressBar`를 써야 한다 — 별도 규격 금지."""
         # 실행 기반 검증: ProgressBar가 ffmpeg 수급에 사용되는지 확인
         from pathlib import Path
+
         from minint.infra import components_registry as components
         comp_src = Path(components.__file__).read_text(encoding="utf-8")
         assert "ProgressBar(component=\"ffmpeg\""
@@ -143,6 +149,7 @@ class TestProgressBarMsgStandard:
         """다운로드는 바이트 진행을 호출자에게 알린다 (무음 10초 금지)."""
         # 실행 기반 검증: _download 함수에 on_progress와 Content-Length 처리 로직이 있는지 확인
         from pathlib import Path
+
         from minint.infra import components_registry as components
         src = Path(components.__file__).read_text(encoding="utf-8")
 
@@ -213,6 +220,7 @@ class TestMissingWarnPropagation:
         그래서 여기서는 버스 발행 인자를 관찰한다.
         """
         from unittest.mock import Mock, patch
+
         import minint.control.startup_coordinator as sc
         seen = []
         orig = sc.raw_log.raw
@@ -461,8 +469,9 @@ class TestReadyElevationOwnership:
 
     def test_ready_event_carries_ready_flag(self):
         """LogEvent.ready 계약 — 'Environment ready'는 이 플래그에서만 나온다."""
-        from minint.control.startup_coordinator import StartupCoordinator
         from unittest.mock import Mock, patch
+
+        from minint.control.startup_coordinator import StartupCoordinator
         coord = StartupCoordinator(Mock())
         seen = []
         coord._emit = lambda stage, status, msg, **kw: seen.append(kw)

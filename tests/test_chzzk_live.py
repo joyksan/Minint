@@ -6,7 +6,11 @@ import pytest
 
 import minint.core.chzzk_client as api
 import minint.pipeline.target_downloader as td
-from minint.pipeline.classifier_service import ClassifiedTarget, ContentKind, ItemClassifier
+from minint.pipeline.classifier_service import (
+    ClassifiedTarget,
+    ContentKind,
+    ItemClassifier,
+)
 
 
 @pytest.fixture

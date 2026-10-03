@@ -16,12 +16,11 @@
 이 테스트는 spec을 **실제로 실행해** `_datas`에 무엇이 들어가는지 관찰한다.
 텍스트 검색이 아니라 산출물을 봄으로써, 누군가 동봉을 되살려도 즉시 걸린다.
 """
-from pathlib import Path
-from unittest.mock import MagicMock
-
 import ast
 import importlib
 import inspect
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -205,7 +204,8 @@ class TestSpecEmitsManifest:
         spec을 아무리 고쳐도, 런타임이 bundle_root를 본다면 그건 spec 문제가
         아니라 코드 문제다. 이 테스트는 그 경계를 고정한다.
         """
-        from minint.infra import node_provider_service as node_provider, pot_server_service as pot_server
+        from minint.infra import node_provider_service as node_provider
+        from minint.infra import pot_server_service as pot_server
 
         assert "bundle_root" not in _code_only(node_provider.node_exe)
         assert "bundle_root" not in _code_only(pot_server.server_home)

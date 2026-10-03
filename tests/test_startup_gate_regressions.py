@@ -192,7 +192,7 @@ def _not_first_run(monkeypatch):
     여기서는 False로 고정해 게이트 로직만 검증한다.
     (첫 실행 = 수급 즉시 시작 경로는 test_first_run_fetch_ux.py가 담당)
     """
-    import minint.infra.updater as updater
+    from minint.infra import updater
 
     monkeypatch.setattr(updater, "is_first_run", lambda: False)
 

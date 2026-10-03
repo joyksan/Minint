@@ -13,16 +13,16 @@
 """
 import pytest
 
-import minint.infra.updater as updater
-from minint.core.diagnostics.log_event import STATUSES
 from minint.core.diagnostics.log_emitter_service import format_log_line
+from minint.core.diagnostics.log_event import STATUSES
+from minint.infra import updater
 from minint.ui.log_console import _log_line_segments
 from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN
 
 
 def _fresh(monkeypatch, tmp_path, first_run: bool):
     """빈 manifest + 미설치 바이너리, first_run 여부 지정."""
-    import minint.infra.paths as paths
+    from minint.infra import paths
 
     base = tmp_path / "cz_first"
     # 루프에서 두 번 호출될 수 있다 (first_run True/False 비교) — 재사용 허용

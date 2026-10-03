@@ -5,7 +5,11 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from minint.core.diagnostics.log_emitter_service import _flow_lines, format_log_line, is_tui_line
+from minint.core.diagnostics.log_emitter_service import (
+    _flow_lines,
+    format_log_line,
+    is_tui_line,
+)
 
 
 def _parts(line):

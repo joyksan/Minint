@@ -41,7 +41,6 @@ import pytest
 
 from minint.infra.provisioning.executor import Executor
 
-
 # [헬퍼 이동] ast + inspect 헬퍼는 tests/test_build_spec_contract.py 의
 # `_code_only`/`_as_top_level_function` 을 쓴다. 여기서는 **파일 단위** 검사만
 # 하므로 ast만 있으면 되고, `inspect`/`textwrap` 는 불필요하다.

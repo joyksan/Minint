@@ -1,5 +1,6 @@
 """minint.core.site_detector 단위 테스트 — URL 판정/축약 및 extractor_key 위임."""
 from types import SimpleNamespace
+
 import pytest
 
 from minint.core.site_detector import (
@@ -156,7 +157,8 @@ class TestPlatformExtractorKeySSOT:
 
     def test_extractor_key_overrides_domain_for_platform(self):
         """[BUG-22] 플랫폼 판정은 extractor_key가 도메인 문자열보다 우선한다."""
-        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         # URL은 chzzk인데 extractor_key는 Youtube → YouTube로 판정되어야 한다
         t = IC.classify(
@@ -201,7 +203,8 @@ class TestPlatformExtractorKeySSOT:
         커스텀 라이브 경로(다운로드 불가 처리)로 흘러 DOWNLOAD가 실패한다.
         판별은 extractor_key로 한다 — 정규식 없이.
         """
-        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         vod_info = {
             "extractor_key": "CHZZKVideo",
@@ -238,7 +241,8 @@ class TestPlatformExtractorKeySSOT:
           채널   : id == channel_id,  uploader_id='@nbuna'
           재생목록: id != channel_id,  uploader_id=None
         """
-        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         ch = {
             "_type": "playlist",

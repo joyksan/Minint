@@ -57,7 +57,8 @@ class TestLiveStateFromExtractorFlags:
         yt-dlp 실측: 이 링크는 is_live=false, live_status="is_live"이 아니라
         "was_live"/"not_live"다. URL에 /live/가 있어도 플래그가 우선한다.
         """
-        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         t = IC.classify(
             "https://www.youtube.com/watch?v=ENDED_ID",
@@ -69,7 +70,8 @@ class TestLiveStateFromExtractorFlags:
         """[치지직 예외] 종료된 치지직 라이브(live_status=CLOSE)는 라이브 경로로
         유지되어야 한다 (재시도/대기 로직이 live 경로에 묶여 있음).
         """
-        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         t = IC.classify(
             "https://chzzk.naver.com/live/75cbf180290530ff049e7b2f6ef1e411",
