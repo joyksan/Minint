@@ -216,6 +216,10 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Phase 3 / Task 3.1-3.2] DownloadFinished 이벤트 버스 구독.
         # Controller/View 직결 제거로 MainWindow가 버스를 구독해 UI 상태를 스스로 갱신한다.
         _bus_mod.on(_bus_mod.DownloadFinished, self._on_bus_download_finished)
+        # [v4.0.0 Phase 4] 자가 치유 HUD 이벤트 구독
+        _bus_mod.on(_bus_mod.DepsMissing, self._on_bus_deps_missing)
+        _bus_mod.on(_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked)
+        _bus_mod.on(_bus_mod.PotFinished, self._on_bus_pot_finished)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -746,6 +750,11 @@ class MainWindow(QMainWindow):
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
         main_layout.addWidget(self.action_bar)
+
+        # Layer 2.5: Self-Healing HUD (평상시 숨김, 결함 자가 치유 시 3줄 HUD 표시)
+        from minint.ui.components.healing_hud import HealingHudWidget
+        self.healing_hud = HealingHudWidget(self)
+        main_layout.addWidget(self.healing_hud)
 
         # Layer 3: Live Console Monitor
         self.console_group = QGroupBox("")
@@ -1762,6 +1771,27 @@ class MainWindow(QMainWindow):
         return _lm.finalize_concise_progress(self, line, is_status, is_error, component_id)
 
     def _render_concise(self, event, is_status=False, is_error=False):
+        if (
+            getattr(self, "healing_hud", None) is not None
+            and isinstance(event, LogEvent)
+            and event.stage in ("DEPS", "POT")
+        ):
+            module_id = (event.component_id or event.scope or "deps").lower()
+            if event.status == "WARN":
+                self.healing_hud.on_warn(module_id, event.scope, event.msg)
+            elif event.status in ("RUN", "FETCH") and event.is_progress:
+                self.healing_hud.on_progress(
+                    module_id,
+                    event.scope,
+                    pct=event.pct,
+                    speed=event.speed,
+                    nm=event.nm,
+                    bar_frac=event.bar_frac,
+                    msg=event.msg or "downloading...",
+                )
+            elif event.status in ("OK", "DONE") and not is_status:
+                self.healing_hud.on_done(module_id, event.scope, event.scope)
+
         from minint.ui import log_mirror as _lm
 
         return _lm.render_concise(self, event, is_status, is_error)
@@ -2136,6 +2166,23 @@ class MainWindow(QMainWindow):
                     pass
             if self.cfg.get("auto_open_folder"):
                 _open_windows_explorer(self.cfg["download_path"])
+
+    def _on_bus_deps_missing(self, event) -> None:
+        if getattr(self, "healing_hud", None) is not None and hasattr(event, "names"):
+            for name in event.names:
+                scope = "FFMP" if "ffmpeg" in name.lower() else "DEPS"
+                self.healing_hud.on_warn(name, scope, f"{name} missing")
+
+    def _on_bus_startup_unlocked(self, event) -> None:
+        if getattr(self, "healing_hud", None) is not None:
+            QTimer.singleShot(1500, self.healing_hud.clear_all)
+
+    def _on_bus_pot_finished(self, event) -> None:
+        if getattr(self, "healing_hud", None) is not None:
+            if getattr(event, "ok", False):
+                self.healing_hud.on_done("pot", "POT", "pot server")
+            else:
+                self.healing_hud.clear_slot("pot")
 
 
 def main() -> int:
