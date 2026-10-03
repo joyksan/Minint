@@ -71,7 +71,7 @@ def _run_spec():
         "EXE": MagicMock(),
         "COLLECT": MagicMock(),
     }
-    exec(compile(src, "Minint.spec", "exec"), ns)  # noqa: S102 — spec 자체가 스크립트
+    exec(compile(src, "Minint.spec", "exec"), ns)
     return ns
 
 
@@ -137,7 +137,7 @@ class TestKeptBundling:
         exe_call = ns_win["EXE"].call_args
         assert exe_call is not None
         win_icons = exe_call.kwargs.get("icon", [])
-        assert any(p.endswith("win/icon.ico") or p.endswith("icon.ico") for p in win_icons)
+        assert any(p.endswith(("win/icon.ico", "icon.ico")) for p in win_icons)
 
         # macOS 환경 시뮬레이션
         monkeypatch.setattr(sys, "platform", "darwin")

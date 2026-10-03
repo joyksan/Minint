@@ -58,25 +58,25 @@ from minint.pipeline import progress_emitter_service as pe
 
 def _dl_ctx(**kw):
     """DownloadWorker 계약과 같은 최소 인터페이스 (finalizer/progress_emitter 공용)."""
-    base = dict(
-        state={"canceled": False, "skip": False},
-        live_partially_saved=False,
-        cfg={"download_path": "/tmp"},
-        current_url="https://youtu.be/abcDEFghijk",
-        current_item=None,
-        finished_all=SimpleNamespace(emit=lambda *a: None),
-        v_spec={},
-        audio_desc="",
-        current_file=None,
-        total_count=1,
-        current_idx=1,
-        _meta_logged=False,
-        _last_tick_t=0.0,
-        _last_pct=0.0,
-        _prev_bytes=(0.0, 0.0),
-        _prev_file=None,
-        speed_win=SimpleNamespace(add=lambda n: None, speed=lambda: 0.0),
-    )
+    base = {
+        "state": {"canceled": False, "skip": False},
+        "live_partially_saved": False,
+        "cfg": {"download_path": "/tmp"},
+        "current_url": "https://youtu.be/abcDEFghijk",
+        "current_item": None,
+        "finished_all": SimpleNamespace(emit=lambda *a: None),
+        "v_spec": {},
+        "audio_desc": "",
+        "current_file": None,
+        "total_count": 1,
+        "current_idx": 1,
+        "_meta_logged": False,
+        "_last_tick_t": 0.0,
+        "_last_pct": 0.0,
+        "_prev_bytes": (0.0, 0.0),
+        "_prev_file": None,
+        "speed_win": SimpleNamespace(add=lambda n: None, speed=lambda: 0.0),
+    }
     base.update(kw)
     return SimpleNamespace(**base)
 

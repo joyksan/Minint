@@ -72,19 +72,19 @@ def test_resolve_icon_path_by_platform(monkeypatch):
     monkeypatch.setattr(config.sys, "platform", "win32")
     win_path = config.resolve_icon_path()
     assert os.path.exists(win_path)
-    assert win_path.endswith("win\\icon.ico") or win_path.endswith("win/icon.ico")
+    assert win_path.endswith(("win\\icon.ico", "win/icon.ico"))
 
     # 2. macOS 환경
     monkeypatch.setattr(config.sys, "platform", "darwin")
     mac_path = config.resolve_icon_path()
     assert os.path.exists(mac_path)
-    assert mac_path.endswith("mac\\icon.icns") or mac_path.endswith("mac/icon.icns")
+    assert mac_path.endswith(("mac\\icon.icns", "mac/icon.icns"))
 
     # 3. Linux 환경
     monkeypatch.setattr(config.sys, "platform", "linux")
     linux_path = config.resolve_icon_path()
     assert os.path.exists(linux_path)
-    assert linux_path.endswith("win\\icon.png") or linux_path.endswith("win/icon.png")
+    assert linux_path.endswith(("win\\icon.png", "win/icon.png"))
 
 
 def test_resolve_png_icon_path_by_platform(monkeypatch):
@@ -93,10 +93,10 @@ def test_resolve_png_icon_path_by_platform(monkeypatch):
     monkeypatch.setattr(config.sys, "platform", "darwin")
     mac_png = config.resolve_png_icon_path()
     assert os.path.exists(mac_png)
-    assert mac_png.endswith("mac\\icon.png") or mac_png.endswith("mac/icon.png")
+    assert mac_png.endswith(("mac\\icon.png", "mac/icon.png"))
 
     # Windows / Linux: 256x256 우선
     monkeypatch.setattr(config.sys, "platform", "win32")
     win_png = config.resolve_png_icon_path()
     assert os.path.exists(win_png)
-    assert win_png.endswith("win\\icon.png") or win_png.endswith("win/icon.png")
+    assert win_png.endswith(("win\\icon.png", "win/icon.png"))

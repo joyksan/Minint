@@ -76,7 +76,7 @@ def test_raw_log_keeps_non_progress_in_f12(concise_collector, full_collector):
 
     "ytdlp installed" 같은 완료 라인은 F12 원문 이력의 일부다.
     """
-    concise, full = concise_collector, full_collector
+    _concise, full = concise_collector, full_collector
     ev = LogEvent(stage="DEPS", status="OK", scope="ytdlp",
                   msg="ytdlp installed", is_status=False, is_progress=False,
                   component_id="deps_ytdlp")

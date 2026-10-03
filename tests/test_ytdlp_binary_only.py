@@ -587,7 +587,7 @@ class TestCheckDepsFallbackDoesNotProbe:
         results = updater._check_deps_uncached()
         elapsed = __import__("time").monotonic() - t0
 
-        ytdlp = [r for r in results if r[0] == "ytdlp"][0]
+        ytdlp = next(r for r in results if r[0] == "ytdlp")
         assert elapsed < 5.0, f"fallback이 {elapsed:.1f}초 — probe가 살아 있다"
         assert ytdlp[1] != "OK", (
             f"고아 바이너리를 probe 없이 OK로 보고했다: {ytdlp} — "
@@ -615,7 +615,7 @@ class TestCheckDepsFallbackDoesNotProbe:
         exe.chmod(0o755)
 
         results = updater._check_deps_uncached()
-        ytdlp = [r for r in results if r[0] == "ytdlp"][0]
+        ytdlp = next(r for r in results if r[0] == "ytdlp")
         assert ytdlp[1] != "OK", f"고아를 OK로 보고: {ytdlp}"
         assert ytdlp[2] == "not installed", f"메시지가 이상하다: {ytdlp}"
 

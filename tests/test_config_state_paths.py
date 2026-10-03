@@ -89,7 +89,7 @@ class TestMigration:
 
     def test_migration_is_idempotent(self, monkeypatch, tmp_path):
         """두 번 돌려도 두 번째는 아무 것도 하지 않는다."""
-        legacy, new = self._setup(monkeypatch, tmp_path)
+        legacy, _new = self._setup(monkeypatch, tmp_path)
         (legacy / "dl_config.json").write_text('{"v":1}')
 
         first = config.migrate_legacy_state()
@@ -100,19 +100,19 @@ class TestMigration:
 
     def test_does_not_overwrite_existing(self, monkeypatch, tmp_path):
         """신규 경로에 파일이 있으면 옛 파일을 덮어쓰지 않는다."""
-        legacy, new = self._setup(monkeypatch, tmp_path)
+        legacy, _new = self._setup(monkeypatch, tmp_path)
         (legacy / "dl_config.json").write_text('{"old":true}')
-        (new / "dl_config.json").write_text('{"new":true}')
+        (_new / "dl_config.json").write_text('{"new":true}')
 
         moved = config.migrate_legacy_state()
 
         assert moved == [], "기존 파일을 덮어썼다"
-        assert json.loads((new / "dl_config.json").read_text()) == {"new": True}
+        assert json.loads((_new / "dl_config.json").read_text()) == {"new": True}
         assert (legacy / "dl_config.json").exists(), "옛 파일이 사라졌다"
 
     def test_migration_failure_does_not_raise(self, monkeypatch, tmp_path):
         """이관 실패(권한 등)도 예외를 전파하지 않는다 — 기동을 막지 않는다."""
-        legacy, new = self._setup(monkeypatch, tmp_path)
+        legacy, _new = self._setup(monkeypatch, tmp_path)
         (legacy / "dl_config.json").write_text("{}")
 
         def _boom(*a, **k):
@@ -125,7 +125,7 @@ class TestMigration:
 
     def test_no_legacy_files_is_noop(self, monkeypatch, tmp_path):
         """옛 경로가 비어 있으면 아무 것도 하지 않는다 (최초 실행)."""
-        legacy, new = self._setup(monkeypatch, tmp_path)
+        _legacy, _new = self._setup(monkeypatch, tmp_path)
         assert config.migrate_legacy_state() == []
 
     def test_same_dir_skips(self, monkeypatch, tmp_path):
@@ -173,7 +173,7 @@ class TestDepsRegistry:
         )
         config.save_state_deps({"node": {"version": "v22"}})
         data = config.load_config()
-        assert data["node"] if "node" in data else True  # deps 키 존재 확인
+        assert data.get("node", True)  # deps 키 존재 확인
         assert data["download_path"] == "/tmp", "사용자 설정이 사라졌다"
         assert data["auto_update_check"] is False
 

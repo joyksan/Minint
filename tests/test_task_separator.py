@@ -21,9 +21,9 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, '.')
 
-from PySide6.QtWidgets import QTextEdit  # noqa: E402
+from PySide6.QtWidgets import QTextEdit
 
-from minint.ui.log_console import ConciseLogConsole  # noqa: E402
+from minint.ui.log_console import ConciseLogConsole
 
 
 def _sep_count(console):

@@ -604,7 +604,7 @@ class TestS5VerifyIntegrityUnderAbsence:
             "minint.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
-        ok, missing = updater.verify_deps_integrity()
+        _ok, missing = updater.verify_deps_integrity()
         assert missing, "missing 목록이 비었다"
         for item in missing:
             assert isinstance(item, str), f"문자열이 아니다: {type(item)}"

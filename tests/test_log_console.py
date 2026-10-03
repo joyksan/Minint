@@ -128,7 +128,7 @@ class TestDetectEmojiFastPath:
             return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
 
         # ASCII 전부 + 한글/한자 전역 + 이모지 구간 + 특수 블록
-        samples = (list(range(0, 0x3000)) + list(range(0xAC00, 0xD800))
+        samples = (list(range(0x3000)) + list(range(0xAC00, 0xD800))
                    + list(range(0xF900, 0xFB00)) + list(range(0xFF00, 0x10000))
                    + list(range(0x1F000, 0x1FB00))
                    + [0xFE0F, 0x200D, 0x2600, 0x27BF, 0x2B00, 0x2BFF])

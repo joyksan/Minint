@@ -230,7 +230,7 @@ class TestVerifierDoesNotImport:
         [검증법] 정상 해제 경로를 태운 뒤 sys.path가 그대로인지 본다.
         """
 
-        root = tmp_path / "yt-dlp"
+        _root = tmp_path / "yt-dlp"
         _make_whl(tmp_path / "y.whl")
 class TestSelfHealCycle:
     """삭제 → 재수급 → 검증 → deps 갱신이 끊기지 않는다 (종단 계약)."""

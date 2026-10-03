@@ -101,7 +101,7 @@ class TestFailuresLeaveEvidence:
         raw_log._log_dispatch_failure(ev, RuntimeError("kaboom"))
 
         assert recorded, "디스패치 실패가 기록되지 않았다 — 그게 진단 불능"
-        body, level = recorded[0]
+        body, _level = recorded[0]
         assert "DISPATCH FAILED" in body
         assert "kaboom" in body
         assert "boom" in body, "실패한 이벤트가 없다 (무엇이 죽었는지 모름)"

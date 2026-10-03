@@ -84,9 +84,7 @@ class TestNoManualClientChain:
                     names = [node.id]
                 elif isinstance(node, ast.Attribute):
                     names = [node.attr]
-                elif isinstance(node, ast.keyword) and node.arg:
-                    names = [node.arg]
-                elif isinstance(node, ast.arg):
+                elif isinstance(node, ast.keyword) and node.arg or isinstance(node, ast.arg):
                     names = [node.arg]
                 for n in names:
                     assert n not in banned, (

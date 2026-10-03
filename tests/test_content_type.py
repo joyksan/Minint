@@ -1,4 +1,6 @@
 """minint.core.content_type 단위 테스트 — 콘텐츠 종류(VOD/Live/Clip/Shorts/Playlist 등) 판정."""
+from typing import ClassVar
+
 import pytest
 
 from minint.core.content_type import (
@@ -101,7 +103,7 @@ class TestYouTubeMetadataSSOT:
     # [핵심] 양쪽 모두 is_live=False, was_live=False, live_status='not_live',
     #        webpage_url도 /watch?v= 로 같고 _type도 'video'다.
     #        유일하게 달라지는 명시적 플래그는 media_type이다.
-    VOD_INFO = {
+    VOD_INFO: ClassVar[dict] = {
         "id": "dQw4w9WgXcQ",
         "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "original_url": "https://www.youtube.com/shorts/dQw4w9WgXcQ",
@@ -114,7 +116,7 @@ class TestYouTubeMetadataSSOT:
         "_type": "video",
         "availability": "public",
     }
-    SHORTS_INFO = {
+    SHORTS_INFO: ClassVar[dict] = {
         "id": "VTeAYp_ZeZ8",
         "webpage_url": "https://www.youtube.com/watch?v=VTeAYp_ZeZ8",
         "original_url": "https://www.youtube.com/shorts/VTeAYp_ZeZ8",
@@ -200,7 +202,7 @@ class TestYouTubeMetadataSSOT:
     #                            channel_id='UCRIgIJQWuBJ0Cv_VlU3USNA'
     #                            uploader_id=None
     # 판정에 URL 문자열은 전혀 쓰지 않는다.
-    PLAYLIST_INFO = {
+    PLAYLIST_INFO: ClassVar[dict] = {
         "_type": "playlist",
         "id": "PLUQKJP1sVuNPMJad6pUdbjp2vvU2hGIAp",
         "channel_id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
@@ -208,7 +210,7 @@ class TestYouTubeMetadataSSOT:
         "playlist_count": 11,
         "webpage_url": "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPMJad6pUdbjp2vvU2hGIAp",
     }
-    CHANNEL_INFO = {
+    CHANNEL_INFO: ClassVar[dict] = {
         "_type": "playlist",
         "id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
         "channel_id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
@@ -217,7 +219,7 @@ class TestYouTubeMetadataSSOT:
         "webpage_url": "https://www.youtube.com/@nbuna/featured",
     }
     # 탭 경로가 아예 없는 /channel/ 형태도 채널이다 (정규식으로 못 잡음)
-    CHANNEL_C_INFO = {
+    CHANNEL_C_INFO: ClassVar[dict] = {
         "_type": "playlist",
         "id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
         "channel_id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
@@ -225,7 +227,7 @@ class TestYouTubeMetadataSSOT:
         "webpage_url": "https://www.youtube.com/channel/UCRIgIJQWuBJ0Cv_VlU3USNA",
     }
     # 탭 목록에 없던 /releases — 정규식 접근으로는 판별 불가 was
-    CHANNEL_RELEASES_INFO = {
+    CHANNEL_RELEASES_INFO: ClassVar[dict] = {
         "_type": "playlist",
         "id": "UCRIgIJQWuBJ0Cv_VlU3USNA",
         "channel_id": "UCRIgIJQWuBJ0Cv_VlU3USNA",

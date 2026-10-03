@@ -14,7 +14,7 @@ import sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, '.')
 
-from minint.core.diagnostics.log_emitter_service import (  # noqa: E402
+from minint.core.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
     _log_speed,

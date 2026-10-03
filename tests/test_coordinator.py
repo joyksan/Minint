@@ -1,4 +1,5 @@
 """minint.control.startup_coordinator 단위 테스트 — 기동 시퀀스 게이트 로직."""
+from typing import ClassVar
 from unittest.mock import Mock
 
 import pytest
@@ -73,7 +74,7 @@ class TestProgressBarMsgStandard:
     """
 
     # 최초 수급이 이미 쓰던 토큰 — 여기가 표준이다
-    TOKENS = {"starting", "downloading", "verifying", "completed", "failed"}
+    TOKENS: ClassVar[set[str]] = {"starting", "downloading", "verifying", "completed", "failed"}
 
     def test_progress_tokens_are_the_standard(self):
         seen = []
@@ -170,7 +171,7 @@ class TestMissingWarnPropagation:
         그래서 감지와 heal이 **분리**되어야 한다(같은 함수면 WARN이 바 뒤에 온다).
     """
 
-    ORDER = ["header", "missing_warn", "heal_bar", "ready"]
+    ORDER: ClassVar[list[str]] = ["header", "missing_warn", "heal_bar", "ready"]
 
     def test_worker_detects_but_does_not_warn(self, ):
         """워커는 감지만 한다 — `emit_error_warn`을 직접 부르면 안 된다."""

@@ -185,7 +185,7 @@ def test_host_promotion_verified_is_recorded_to_f12(monkeypatch, tmp_path, ffmpe
 
     host_dir = tmp_path / "host"
     host_dir.mkdir(parents=True, exist_ok=True)
-    host_ffmpeg, host_probe = _install_host_stub(monkeypatch, host_dir)
+    host_ffmpeg, _host_probe = _install_host_stub(monkeypatch, host_dir)
     host_ffmpeg.write_bytes(b"#!/bin/sh\necho host\n")
     host_ffmpeg.chmod(0o755)
 

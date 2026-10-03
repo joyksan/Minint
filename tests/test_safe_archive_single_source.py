@@ -31,6 +31,7 @@ import io
 import tarfile
 import zipfile
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -143,7 +144,7 @@ class TestAllExtractionSitesConverged:
     """모든 아카이브 해제 지점이 단일 출처를 쓴다 — 실행 가능한 코드만 검사."""
 
     # (모듈, 도달할 속성 경로) — 메서드는 "모듈.클래스.메서드"로 적는다.
-    SITES = [
+    SITES: ClassVar[list[tuple[str, str]]] = [
         (
             "minint.infra.provisioning.executor",
             "Executor._extract_and_install",

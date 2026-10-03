@@ -10,6 +10,7 @@
 - fallback : yt-dlp 실제 바이너리 탐색 → "fallback" 로그
 """
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
@@ -78,7 +79,7 @@ class TestL0FastPathLogging:
         )
 
         class _M:
-            components = {"ytdlp": rec}
+            components: ClassVar[dict] = {"ytdlp": rec}
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(base))
         from minint.infra.provisioning import manifest as mf_mod

@@ -87,7 +87,7 @@ class TestHistoryIsRecorded:
         for i in range(30):
             m.update_component(_rec("ytdlp", f"{i}.0"))
 
-        hist = m.get_history("ytdlp")
+        m.get_history("ytdlp")
 
 
 class TestHistoryPersistence:
