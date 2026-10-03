@@ -344,23 +344,23 @@ __all__ = ["ActionBarWidget", "HeaderBarWidget"]
 
 ## 5. 정비 및 정상화 로드맵 (Action Items / Next Steps)
 
-본 리포트는 **조사만 수행**했으며 문서·코드는 수정하지 않았다. 아래 표는 향후 조치의 실행계획이며, 전 항목 `대기` 상태다.
+본 리포트는 조사 이후 수립된 [기준선 정합성 복구 플랜](../active/[v4.0.0][4]docs_consistency_recovery_plan.md)에 따라 순차적 정비 작업이 수행되었으며, 전 항목 `완료` 상태로 동기화되었다.
 
 ### 5.1 조치 항목
 
 | 우선순위 | 작업 항목 | 대상 모듈 | 조치 상태 | 정비 내용 및 기대 결과 |
 |:---:|:---|:---|:---:|:---|
-| **P1** | Layer 3 정의 3자 정합화 | [`design_philosophy.md`](../../docs/architecture/design_philosophy.md) §5.1① · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) §3 | 대기 | streamlink 표현 제거, PO Token 재시도로 통일. 코드와 문서의 3자 일치 |
-| **P1** | `streamlink` 잔존 표기 제거 | [`release-and-cicd.md`](../../docs/guides/release-and-cicd.md) 78·88행 | 대기 | "완료" 표기 및 빌드 체크리스트 행 삭제 |
-| **P1** | 실행 명령 경로 교정 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) · [`release-and-cicd.md`](../../docs/guides/release-and-cicd.md) · [`DEVELOPMENT_GUARDRAILS.md`](../../docs/guides/DEVELOPMENT_GUARDRAILS.md) 6곳 | 대기 | `scripts/` 경로로 일괄 교정 + 스모크 선행 조건(`PYTHONPATH`) 명시 |
-| **P2** | 허구 모듈 기재 삭제 | [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 14·62·65행 · [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) 71행 | 대기 | `StatusBar` 4곳 삭제 (신규 모듈 생성 아님) |
-| **P2** | 명세 표 누락 5건 보완 | [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) §2.4~§2.6 | 대기 | `client_opts`·`classifier_service`·`cleaner`·`dep_fault_signal`·`tui_grid` 행 추가 → 표 90개로 일치 |
-| **P2** | 모듈명 오기 정정 | [`DEVELOPMENT_GUARDRAILS.md`](../../docs/guides/DEVELOPMENT_GUARDRAILS.md) §3-49·§4 · [`error_log_handler.py:1`](../../minint/core/diagnostics/error_log_handler.py#L1) | 대기 | `log_error.py` → `error_log_handler.py` |
-| **P2** | 설정 키·심볼 기재 정정 | [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) §5.2 · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 112~113행 | 대기 | 23 → 21 키, `Event` → `EventBus` |
-| **P2** | 테스트 자산 서술 갱신 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) §2·§2.1 | 대기 | 총계 76 → 78, 부재 2건 제거, 신규 3건 포함 미기재 반영 |
-| **P3** | 미연결 문서 편입 | [`HANDOVER.md`](../../docs/HANDOVER.md) 내비게이션 표 | 대기 | `event_bus_map`·`deps_architecture`·`deps_integrity_flow`(1,283줄) 등록 |
-| **P3** | CI/문서 compileall 통일 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) §1 ↔ [`test.yml:139`](../../.github/workflows/test.yml#L139) | 대기 | 문서 기재를 실제 CI 대상(`minint main.py scripts/`)으로 교정 |
-| **P3** | Clean-up 기준 문구 정정 | [리브랜딩 플랜](../archive/[v4.0.0]rebrand_minint_plan.md) Task 5.4 | 대기 | "0건" → "활성 제품 코드 및 운영 문서 기준 0건"(테스트 픽스처 2건 명시적 예외) |
+| **P1** | Layer 3 정의 3자 정합화 | [`design_philosophy.md`](../../docs/architecture/design_philosophy.md) §5.1① · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) §3 | 완료 | streamlink 표현 제거, PO Token 재시도로 통일. 코드와 문서의 3자 일치 |
+| **P1** | `streamlink` 잔존 표기 제거 | [`release-and-cicd.md`](../../docs/guides/release-and-cicd.md) 78·88행 | 완료 | "완료" 표기 및 빌드 체크리스트 행 삭제 |
+| **P1** | 실행 명령 경로 교정 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) · [`release-and-cicd.md`](../../docs/guides/release-and-cicd.md) · [`DEVELOPMENT_GUARDRAILS.md`](../../docs/guides/DEVELOPMENT_GUARDRAILS.md) 6곳 | 완료 | `scripts/` 경로로 일괄 교정 + 스모크 선행 조건(`PYTHONPATH`) 명시 |
+| **P2** | 허구 모듈 기재 삭제 | [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 14·62·65행 · [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) 71행 | 완료 | `StatusBar` 4곳 삭제 (신규 모듈 생성 아님) |
+| **P2** | 명세 표 누락 5건 보완 | [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) §2.4~§2.6 | 완료 | `client_opts`·`classifier_service`·`cleaner`·`dep_fault_signal`·`tui_grid` 행 추가 → 표 90개로 일치 |
+| **P2** | 모듈명 오기 정정 | [`DEVELOPMENT_GUARDRAILS.md`](../../docs/guides/DEVELOPMENT_GUARDRAILS.md) §3-49·§4 · [`error_log_handler.py:1`](../../minint/core/diagnostics/error_log_handler.py#L1) | 완료 | `log_error.py` → `error_log_handler.py` |
+| **P2** | 설정 키·심볼 기재 정정 | [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) §5.2 · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 112~113행 | 완료 | 23 → 21 키, `Event` → `EventBus` |
+| **P2** | 테스트 자산 서술 갱신 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) §2·§2.1 | 완료 | 총계 76 → 78, 부재 2건 제거, 신규 3건 포함 미기재 반영 |
+| **P3** | 미연결 문서 편입 | [`HANDOVER.md`](../../docs/HANDOVER.md) 내비게이션 표 | 완료 | `event_bus_map`·`deps_architecture`·`deps_integrity_flow`(1,283줄) 등록 |
+| **P3** | CI/문서 compileall 통일 | [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) §1 ↔ [`test.yml:139`](../../.github/workflows/test.yml#L139) | 완료 | 문서 기재를 실제 CI 대상(`minint main.py scripts/`)으로 교정 |
+| **P3** | Clean-up 기준 문구 정정 | [리브랜딩 플랜](../archive/[v4.0.0]rebrand_minint_plan.md) Task 5.4 | 완료 | "0건" → "활성 제품 코드 및 운영 문서 기준 0건"(테스트 픽스처 2건 명시적 예외 규정) |
 
 ### 5.2 권장 처리 순서 및 주의사항
 
