@@ -23,19 +23,19 @@
 ### 1.2 버전 증가 절차
 
 1. 변경 성격에 따라 `major`/`minor`/`patch` 증가를 결정함.
-2. 패치 버전 증가 시 `uv run python bump_version.py`를 실행함 — `config.py`의 `APP_VERSION`과 `pyproject.toml`의 `version`이 원자적으로 동시 갱신됨.
+2. 패치 버전 증가 시 `uv run python scripts/bump_version.py`를 실행함 — `config.py`의 `APP_VERSION`과 `pyproject.toml`의 `version`이 원자적으로 동시 갱신됨.
 3. 마이너/메이저 버전 증가 시에는 `config.py`의 `APP_VERSION` 및 `pyproject.toml`의 `version`을 직접 수동 편집함.
 4. `HANDOVER.md` 머리글/개요/최신 변경 이력, `CHANGELOG.md` 최신 엔트리, `README.md`를 갱신함.
-5. `uv run python sync_mirrors.py`로 `mirrors/config.md`와 `mirrors/minint_codebase.md`를 재생성함.
+5. `uv run python scripts/sync_mirrors.py`로 `mirrors/config.md`와 `mirrors/minint_codebase.md`를 재생성함.
 6. `uv run pytest tests/test_version_consistency.py`로 5대 버전 정합성 조건을 확인함.
    - `config.APP_VERSION == "v" + pyproject.toml version`
    - `minint.__version__ == pyproject.toml version`
    - `HANDOVER.md`, `CHANGELOG.md`, `README.md`의 현재 버전 표기가 동일
-   - `uv run python sync_mirrors.py --check`가 전체 등록 모듈(`MIRROR_MODULES`) 기준으로 변경 0건/누락 0건을 반환
+   - `uv run python scripts/sync_mirrors.py --check`가 전체 등록 모듈(`MIRROR_MODULES`) 기준으로 변경 0건/누락 0건을 반환
 
-### 1.3 `bump_version.py` 동작 계약
+### 1.3 `scripts/bump_version.py` 동작 계약
 
-- `bump_version.py`는 `config.py`의 `APP_VERSION`과 `pyproject.toml`의 `version`에서 patch 숫자만 `+1`하여 동시 갱신하는 원자적 동기화 스크립트다.
+- `scripts/bump_version.py`는 `config.py`의 `APP_VERSION`과 `pyproject.toml`의 `version`에서 patch 숫자만 `+1`하여 동시 갱신하는 원자적 동기화 스크립트다.
 - 단일 파일만 수정되어 발생하던 버전 불일치 결함을 원천 차단함. 마이너/메이저 버전 점프 시에는 수동 편집 후 `test_version_consistency.py`로 검증할 것.
 
 ---

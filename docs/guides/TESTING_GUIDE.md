@@ -7,9 +7,9 @@
 
 ## 1. 검증 워크플로우
 
-- [ ] 0. **CI 게이트** (v3.13.0 신설): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
+- [ ] 0. **CI 게이트** (v3.13.0 신설): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`scripts/sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
 - [ ] 1. **py_compile**: 전체 소스 `uv run python -m compileall -q minint main.py sync_mirrors.py smoke_test.py bump_version.py` 통과 — CI `Compile` job이 수행
-- [ ] 2. **smoke_test**: `uv run python smoke_test.py` 통과 — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
+- [ ] 2. **smoke_test**: `PYTHONPATH=. uv run python scripts/smoke_test.py` 통과 (Windows PowerShell: `$env:PYTHONPATH="."; uv run python scripts/smoke_test.py`) — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외, 패키지 루트 인식을 위해 `PYTHONPATH` 필수). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
 - [ ] 3. **기능 확인**: 실제 다운로드/분석/라이브 녹화 1회씩 정상 동작
 - [ ] 4. **플랫폼 교차 검증**: 이 앱은 macOS/Windows에서 동작하지만, 개발 머신에서는 **타깃 플랫폼 전용 분기를 직접 실행할 수 없다**.
   - macOS 개발 시 Windows 전용 분기(`winsound`, `CREATE_NO_WINDOW`, `JobObject`, `AppUserModelID`, Windows 브라우저 쿠키 경로, Gyan ffmpeg 수급)는 **import 가드(`try/except`, `platform.system()`) 검증만 가능**하고 실제 동작 검증 불가.
@@ -25,21 +25,21 @@
 
 ### 1.1 마무리 체크포인트
 
-- **링크 깨짐 점검**: 모든 내부 링크(`§`, `§§`, `[링크](#anchor)`) 정상 동작. 앵커(`###`, `####`)와 문서 내 참조(`HANDOVER §x.y`, `CHANGELOG 2026-09-15`) 정합. `mirrors/` 미러는 `sync_mirrors.py`로 동기화.
+- **링크 깨짐 점검**: 모든 내부 링크(`§`, `§§`, `[링크](#anchor)`) 정상 동작. 앵커(`###`, `####`)와 문서 내 참조(`HANDOVER §x.y`, `CHANGELOG 2026-09-15`) 정합. `mirrors/` 미러는 `scripts/sync_mirrors.py`로 동기화.
 - **체리피킹 요약**: PySide6 사용 모듈(`QtCore/Widgets/Gui/Core/DBus` 등)만 포함, 미사용 모듈(WebEngine/Multimedia/3D/Charts 등) `--exclude-module`로 제거. 빌드 크기 ~80-100MB → ~50-60MB (30-40%↓). 사용 모듈은 `grep -rn 'PySide6.Qt'`로 확인 후 갱신.
-- **문서 동기화 완료**: `HANDOVER`·`CHANGELOG`·`README`·`mirrors/` 전체 동기화 완료. `sync_mirrors.py --check` 0건.
+- **문서 동기화 완료**: `HANDOVER`·`CHANGELOG`·`README`·`mirrors/` 전체 동기화 완료. `scripts/sync_mirrors.py --check` 0건.
 
 ---
 
 ## 2. 테스트 자산 명세
 
-> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 76개 테스트 모듈 운영 중. `smoke_test.py` 1초 무결점 하네스 포함.
+> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 76개 테스트 모듈 운영 중. `scripts/smoke_test.py` 1초 무결점 하네스 포함.
 
 ### 2.1 주요 도메인별 테스트 자산 목록 (v4.0.0 기준선 — 2026-10-03 실측)
 
 | 도메인 분류 | 모듈 경로 | 성격 | 핵심 검증 대상 및 계약 |
 | --- | --- | --- | --- |
-| **루트 스모크** | `smoke_test.py` | 1 스크립트 | GUI/컴포넌트 인스턴스화, 4종 다이얼로그(`SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `VerboseLogWindow`), 워커 생존(`_startup_coord._state`, `_pot_manager`), 모달 블로킹 방지 논블로킹 회수 |
+| **스모크 하네스** | `scripts/smoke_test.py` | 1 스크립트 | GUI/컴포넌트 인스턴스화, 4종 다이얼로그(`SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `VerboseLogWindow`), 워커 생존(`_startup_coord._state`, `_pot_manager`), 모달 블로킹 방지 논블로킹 회수 |
 | **테스트 공통·정합성** | `tests/conftest.py` | 픽스처 | `qapp`, `mock_config`, `tmp_path`, 격리 환경 설정 |
 | | `tests/test_version_consistency.py` | 계약 검증 | 버전 단일 진실 공급원(SSOT) 정합성(config, pyproject, \_\_init\_\_, README, HANDOVER) 검증 |
 | **다운로드·파이프라인** | `tests/test_download_pipeline.py` | 통합 | 다운로드 3계층 우회 파이프라인 엔드투엔드 흐름 |
@@ -90,7 +90,7 @@
 ## 3. 테스트 자산 유지보수 5대 원칙
 
 1. **100% Green (무결점) 유지 원칙**:
-   - 모든 커밋과 PR은 `uv run pytest tests/` 및 `uv run python smoke_test.py` (Exit Code 0) 100% 통과를 유지해야 함.
+   - 모든 커밋과 PR은 `uv run pytest tests/` 및 `PYTHONPATH=. uv run python scripts/smoke_test.py` (Exit Code 0) 100% 통과를 유지해야 함.
    - 단 하나의 테스트 실패도 방치하거나 무단 비활성화(`@pytest.mark.skip` 무단 남발)하지 않는다.
 
 2. **런타임 및 시그널 직접 검증 원칙 (눈속임 테스트 영구 금지)**:
@@ -103,7 +103,7 @@
    - 다른 OS에서 실행했을 때 무단 단언 실패(AssertionError)로 빌드가 중단되는 환경 교차 결함을 원천 차단한다.
 
 4. **스모크 하네스 비동기 생존 및 논블로킹 회수 원칙**:
-   - `smoke_test.py`는 단순한 윈도우 인스턴스 생성을 넘어, 비동기 워커(`_startup_coord._state`, `_pot_manager`)가 크래시 없이 살아있는지 바인딩을 확인하고 이벤트 루프를 5회 이상 펌핑(`processEvents()`)해야 한다.
+   - `scripts/smoke_test.py`는 단순한 윈도우 인스턴스 생성을 넘어, 비동기 워커(`_startup_coord._state`, `_pot_manager`)가 크래시 없이 살아있는지 바인딩을 확인하고 이벤트 루프를 5회 이상 펌핑(`processEvents()`)해야 한다.
    - 테스트 종료 시 `MainWindow.close()`를 호출하여 `ExitConfirmDialog.exec()` 모달 창이 떠서 하네스가 영구 블로킹되는 일이 없도록, 워커 `cancel()` + `deleteLater()` + `processEvents()`로 1초 이내에 깨끗하게 리소스를 회수하고 프로세스를 종료한다.
 
 5. **하드 슬립 지양 및 결정론적 동기화 원칙**:

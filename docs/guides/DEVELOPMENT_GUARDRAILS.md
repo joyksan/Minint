@@ -148,7 +148,7 @@
 - [ ] 35. **워커 스레드 예외의 F12 Traceback 강제 발행 (v3.12.4)**: `_POTWorker` 등 QThread의 `run()` 최상위 예외 블록(`except Exception`)에서 예외 문자열만 `outcome`에 격리하고 버스에 남기지 않는 은폐 패턴 절대 금지. 반드시 F12 전용 채널(`log_f12_cli`, `raw_log.raw` 등)로 전체 Traceback을 물리적으로 발행해 진단성 유지.
 - [ ] 36. **스폰 인자 딕셔너리 방어적 초기화 (v3.12.4)**: `daemon_spawn_kwargs` 등 플랫폼 HAL에서 옵션(`use_no_window=False`)에 따라 빈 dict가 반환될 수 있으므로, OS 종속 키 조작 시 `kw["creationflags"] |= ...`가 아닌 `kw["creationflags"] = kw.get("creationflags", 0) | ...` 방어적 패턴을 강제하여 `KeyError` 방지.
 - [ ] 37. **테스트 하네스의 실제 런타임/시그널 검증 의무 (v3.12.5)**: `inspect.getsource()` 문자열 grep 및 가짜 자작 클래스(`_View`)를 통한 단언 날조(Sham Test) 영구 금지. 프로덕션 객체의 상태 머신과 시그널을 직접 검증해야 함.
-- [ ] 38. **스모크 테스트의 비동기 워커 생존 및 논블로킹 해제 계약 (v3.12.5)**: `smoke_test.py`는 `_startup_coord._state`, `_pot_manager` 바인딩 및 이벤트 펌핑을 통해 백그라운드 크래시를 감지해야 하며, `win.close()`(모달 블로킹) 호출 절대 금지, `cancel()` + `deleteLater()` + `processEvents()`로 1초 내 안전 회수 보장.
+- [ ] 38. **스모크 테스트의 비동기 워커 생존 및 논블로킹 해제 계약 (v3.12.5)**: `scripts/smoke_test.py`는 `_startup_coord._state`, `_pot_manager` 바인딩 및 이벤트 펌핑을 통해 백그라운드 크래시를 감지해야 하며, `win.close()`(모달 블로킹) 호출 절대 금지, `cancel()` + `deleteLater()` + `processEvents()`로 1초 내 안전 회수 보장.
 - [ ] 39. **오류 로그 새니타이징 및 TUI 컬럼 파괴 방어 (v3.12.5)**: `emit_error_standard` 등 오류 발행 계층은 메시지 내 구분자(`│`) 및 개행(`\r`, `\n`)을 공백(`" "`)으로 치환하여 TUI 4컬럼 조판 규격과 단일 라인 불변식을 절대 훼손하지 않아야 함.
 - [ ] 40. **연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 보장 (v3.12.6)**: `_apply_pot_opts`는 yt-dlp 순정 권장 규격에 따라 `web`, `web_creator`, `web_embedded` 다중 클라이언트 및 gvs/일반 접두사(`web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`)를 모두 공급해야 함. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 360p(포맷 18) 단일 포맷으로 다운그레이드되는 결함을 영구 차단하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함.
 - [ ] 41. **POT 서버 프로세스 수명 보존 (v3.12.6)**: `_POTWorker._cleanup`에서 정상 바인딩 성공(`outcome[0] == True` 및 abort 아님) 시에는 `self._server_proc`를 종료하지 않고 `POTManager`로 핸들을 이관하여 상시 유지해야 함. 워커 스레드가 정상 종료될 때 자기가 띄운 서버를 즉시 `kill_tree`하여 토큰 수급 통로를 파괴하는 회귀 절대 금지.
@@ -209,7 +209,7 @@
 - [ ] ❌ **ffmpeg 병합을 앱이 직접 실행하며 진행을 추적하게 만들기** — yt-dlp이 병합을 실행하고 신호를 준다. 앱은 `ffmpeg_location`만 넘긴다.
 - [ ] ❌ `state/cfg` 딕셔너리를 복사해서 워커에 넘기는 것
 - [ ] ❌ `smoke_test` 통과 없이 리팩토링 커밋하는 것
-- [ ] ❌ `mirrors/*.md` 미러를 손으로 고치는 것 (항상 `.py`가 원본 — `python sync_mirrors.py`로 재생성)
+- [ ] ❌ `mirrors/*.md` 미러를 손으로 고치는 것 (항상 `.py`가 원본 — `python scripts/sync_mirrors.py`로 재생성)
 - [ ] ❌ GUI 없는 CI 가정으로 Qt 코드를 임포트만으로 검증 끝이라 착각하는 것 — `smoke_test(offscreen)`를 돌릴 것
 - [ ] ❌ 로그 채널을 각 호출점이 수동으로 흩뿌리기 — raw 버스(`raw_log.py`) 단일 진입만 유지. F12/메인/역사 팬아웃은 버스, 필터링은 각 모듈
 - [ ] ❌ POT 워커가 포그라운드/히스토리를 직접 import 하는 것 — L0 `log_func` 콜백으로 연결 (계층 역전 방지)
@@ -273,4 +273,4 @@
 | **JSON** | `dl_config.json` UTF-8 / indent-4 |
 | **Markdown** | `.md` 파일 LF 유지 |
 | **바이너리** | 이미지/폰트/실행 파일은 `.gitattributes`에서 binary 지정 |
-| **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/minint_codebase.md` 합본은 `python sync_mirrors.py` 자동 생성. 손수정 금지 |
+| **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/minint_codebase.md` 합본은 `python scripts/sync_mirrors.py` 자동 생성. 손수정 금지 |
