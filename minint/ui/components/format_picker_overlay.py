@@ -165,7 +165,7 @@ class FormatPickerOverlay(QDialog):
                 br_str = f"{tbr / 1000:.1f}M" if tbr >= 1000 else (f"{tbr}k" if tbr > 0 else "-")
                 vcodec = short_codec(f.get("vcodec"))
                 ext = str(f.get("ext") or "mp4")
-                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if "h264" in str(f.get("vcodec", "")).lower() else "")
+                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if vcodec == "H264" else "")
 
                 row_text = f"{fid:<4} {res:<8} {fps_str:<4} {br_str:<9} {vcodec:<10} {ext:<4}{tag}"
                 item = QListWidgetItem(row_text)
@@ -187,7 +187,7 @@ class FormatPickerOverlay(QDialog):
                 br_str = f"{abr}k" if 0 < abr < 1000 else (f"{round(abr / 1000)}k" if abr >= 1000 else "-")
                 acodec = short_codec(f.get("acodec"))
                 ext = str(f.get("ext") or "m4a")
-                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if "aac" in str(f.get("acodec", "")).lower() else "")
+                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if "AAC" in acodec or "aac" in str(f.get("acodec", "")).lower() else "")
 
                 row_text = f"{fid:<4} {br_str:<8} {acodec:<11} {ext:<4}{tag}"
                 item = QListWidgetItem(row_text)
@@ -201,13 +201,14 @@ class FormatPickerOverlay(QDialog):
             self.list_audio.addItem(item)
             self.list_audio.setCurrentRow(0)
 
+        self._current_focus = "video"
         self.list_video.setFocus()
         self._update_focus_indicators()
         self._on_selection_changed()
 
     def _update_focus_indicators(self) -> None:
         """현재 포커스에 따라 컬럼 헤더 하이라이트 갱신."""
-        if self.list_video.hasFocus():
+        if getattr(self, "_current_focus", "video") == "video":
             self.lbl_v_header.setText("▶ VIDEO FORMATS (Focus)")
             self.lbl_v_header.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 11px;")
             self.lbl_a_header.setText("  AUDIO FORMATS")
@@ -259,9 +260,11 @@ class FormatPickerOverlay(QDialog):
         """키보드 내비게이션 및 단축키 핸들링."""
         key = event.key()
         if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-            if self.list_video.hasFocus():
+            if getattr(self, "_current_focus", "video") == "video":
+                self._current_focus = "audio"
                 self.list_audio.setFocus()
             else:
+                self._current_focus = "video"
                 self.list_video.setFocus()
             self._update_focus_indicators()
             event.accept()
