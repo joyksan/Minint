@@ -124,17 +124,42 @@ class TestProgressBarMsgStandard:
 
     def test_heal_uses_progress_bar_not_bare_text(self):
         """heal(ffmpeg 수급)은 `ProgressBar`를 써야 한다 — 별도 규격 금지."""
-        # 실행 기반 검증: ProgressBar가 ffmpeg 수급에 사용되는지 확인
-        from pathlib import Path
-
         from minint.infra import components_registry as components
-        comp_src = Path(components.__file__).read_text(encoding="utf-8")
-        assert "ProgressBar(component=\"ffmpeg\""
-        # 죽어 있던 전용 헬퍼가 다시 생기면 안 된다
-        assert "def _ffmpeg_progress_event" not in comp_src, (
+
+        # 1. components_registry가 정본 ProgressBar를 사용하는지 런타임 객체 검증
+        assert components.ProgressBar is ProgressBar
+
+        # 2. 레거시 단독 진행 헬퍼가 모듈에 존재하지 않는지 런타임 속성 검증
+        assert not hasattr(components, "_ffmpeg_progress_event"), (
             "heal 전용 진행 헬퍼가 다시 생겼다 — ProgressBar가 유일한 정본이다"
         )
-        assert "def _ffmpeg_done_event" not in comp_src
+        assert not hasattr(components, "_ffmpeg_done_event")
+
+        # 3. ffmpeg 컴포넌트 실객체 생성 및 이벤트 규격 실질 검증 (§3-37)
+        seen = []
+        bar = ProgressBar(component="ffmpeg", log_func=seen.append)
+        bar.start()
+        bar.update(500, 1000)
+        bar.phase("verifying")
+        bar.finish("completed")
+
+        assert len(seen) >= 3
+        # 모든 이벤트의 컴포넌트/스코프가 FFMPEG 표준 준수
+        for ev in seen:
+            assert ev.scope == "FFMPEG"
+            assert ev.stage == "DEPS"
+            assert str(ev.msg) in self.TOKENS
+
+        # 단계별 토큰 및 기하구조 검증
+        tokens = [str(ev.msg) for ev in seen]
+        assert "starting" in tokens
+        assert "verifying" in tokens
+        assert "completed" in tokens
+
+        terminal_ev = seen[-1]
+        assert terminal_ev.pct == 100
+        assert terminal_ev.bar_frac == 1.0
+        assert terminal_ev.is_status is False  # 완료 시 TUI 상태줄 덮어쓰기 방지 계약
     def test_download_reports_progress_bytes(self):
         """다운로드는 바이트 진행을 호출자에게 알린다 (무음 10초 금지)."""
         # 실행 기반 검증: _download 함수에 on_progress와 Content-Length 처리 로직이 있는지 확인
