@@ -102,9 +102,8 @@ def analyze_chzzk_clip_api(target_url):
         if not channel_name:
             owner = cnt.get("ownerChannel") or {}
             channel_name = owner.get("channelName") or cnt.get("channelName")
-        if not clip_title or clip_title == clip_id:
-            if cnt.get("contentTitle"):
-                clip_title = cnt.get("contentTitle")
+        if (not clip_title or clip_title == clip_id) and cnt.get("contentTitle"):
+            clip_title = cnt.get("contentTitle")
         in_key, video_id = cnt.get("inKey"), cnt.get("videoId")
 
         if in_key and video_id:
