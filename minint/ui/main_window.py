@@ -1844,19 +1844,25 @@ class MainWindow(QMainWindow):
             event.accept()
             return
         if key == Qt.Key.Key_F1:
-            self.change_folder()
+            if getattr(self, "btn_change", None) and self.btn_change.isEnabled():
+                self.change_folder()
             event.accept()
             return
         if key == Qt.Key.Key_F2:
-            _open_windows_explorer(self.cfg["download_path"])
+            if getattr(self, "btn_open", None) and self.btn_open.isEnabled():
+                _open_windows_explorer(self.cfg["download_path"])
             event.accept()
             return
         if key == Qt.Key.Key_F3:
-            self.open_settings()
+            if getattr(self, "btn_settings", None) and self.btn_settings.isEnabled():
+                self.open_settings()
             event.accept()
             return
         if key == Qt.Key.Key_F4:
-            self.pick_txt()
+            action_bar = getattr(self, "action_bar", None)
+            btn_txt = getattr(action_bar, "btn_txt", None) if action_bar else None
+            if btn_txt and btn_txt.isEnabled():
+                self.pick_txt()
             event.accept()
             return
         if key == Qt.Key.Key_Escape:
