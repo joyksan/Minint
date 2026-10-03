@@ -268,10 +268,14 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
     """단일 진입점 — 앱의 모든 행동과 갱신형 메타데이터는 여기로 수신된다.
 
     [v4.0.0 단일 발행-이원 투영 SSOT]
-    - to_tui=None (기본값): event의 audit_only 및 level 속성을 기반으로 TUI 투영 여부 자동 판정
+    - to_tui=None (기본값):
+      - LogEvent 객체: audit_only 및 level 속성을 기반으로 TUI 투영 여부 자동 판정
+      - 일반 문자열(str): 디버그/상세 레거시 호출이므로 F12 전용(to_tui=False)으로 안전 격리
     - to_tui=True/False (명시값): 호출부 지정 의사를 존중 (하위 호환)
     """
     if not isinstance(msg, LogEvent):
+        if to_tui is None:
+            to_tui = False
         msg = LogEvent(
             stage="SYS",
             status="FAIL" if is_error else "OK",
@@ -279,6 +283,7 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
             msg=str(msg),
             is_status=is_status,
             is_error=is_error,
+            audit_only=(to_tui is False),
             rendered=True,
         )
     else:
@@ -304,12 +309,13 @@ def flush(timeout: float = 1.0) -> None:
 def shutdown(timeout: float = 1.0) -> None:
     _dispatcher.shutdown(timeout)
 
+
 def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: bool = False,
                 tag: str = "deps-cli", stage: str = "DEPS", scope: str = "CLI"):
-    """CLI 실행 결과 발행 — 단일 발행-이원 투영 ($ cmdline 요약 + 원문 output detail 동봉).
+    """F12 상세로그 전용 CLI 실행 결과 발행 ($ cmdline + 원문 출력).
 
-    - TUI: $ cmd 요약 라인 1줄 노출
-    - F12 / 파일: $ cmd + output 실행 전문(detail) 온전 보존
+    - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
+    - truncate_for_full_log 적용: 최대 6줄, 160자 제한
     """
     if cmd == "":
         return
@@ -323,11 +329,12 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
                 msg=f"$ {cmd}",
                 detail=(output or "").strip(),
                 is_error=is_error,
+                audit_only=True,
                 rendered=True,
             ),
-            to_tui=None,
+            to_tui=False,
         )
-    elif output:
+    if output:
         from minint.core.text_parser import truncate_for_full_log
         clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
         for line in clean_out.splitlines():
@@ -342,12 +349,12 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
                     audit_only=True,
                     rendered=True,
                 ),
-                to_tui=None,
+                to_tui=False,
             )
 
 
 def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
-    """네트워크/시스템 로그 발행 — 단일 발행-이원 투영."""
+    """F12 상세로그 전용 네트워크/시스템 원문 로그 발행."""
     if not msg:
         return
     raw(
@@ -358,8 +365,9 @@ def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
             scope="NET",
             msg=str(msg),
             is_error=is_error,
+            audit_only=True,
             rendered=True,
         ),
-        to_tui=None,
+        to_tui=False,
     )
 

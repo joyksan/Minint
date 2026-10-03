@@ -59,3 +59,4 @@ def test_log_event_slots_contract():
     ev = LogEvent()
     with pytest.raises(AttributeError):
         ev.undefined_field = 123
+

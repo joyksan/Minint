@@ -1,7 +1,7 @@
+import contextlib
 import copy
 import os
 import platform
-import re
 import sys
 from collections import deque
 
@@ -2033,10 +2033,17 @@ class MainWindow(QMainWindow):
     def _start_pick_flow(self, url):
         self._pick_targets = [url]
         self._pick_pending = True
-        self.append_concise_log(
-            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing formats..."),
-            is_status=True,
-            is_error=False,
+        platform_tag = self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT"
+        raw_log.raw(
+            "anal",
+            LogEvent(
+                stage="ANAL",
+                status="RUN",
+                scope=platform_tag,
+                msg="analyzing formats...",
+                is_status=True,
+            ),
+            to_tui=True,
         )
         self._arm_analysis_watchdog()
         if not self._preflight_deps_check():
@@ -2047,70 +2054,105 @@ class MainWindow(QMainWindow):
     def _show_pick_menu(self, data):
         v_list = data.get("v_list", [])
         a_list = data.get("a_list", [])
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
         if not v_list and not a_list:
-            self.append_concise_log(
-                log_emitter.emit_event("ANAL", "FAIL", "YT", "no formats for pick"),
-                False,
-                True,
+            raw_log.raw(
+                "anal",
+                LogEvent(
+                    stage="ANAL",
+                    status="FAIL",
+                    scope=platform_tag,
+                    msg="no formats for pick",
+                    is_error=True,
+                ),
+                to_tui=True,
             )
             self.update_ui_state()
             return
-        from minint.core.diagnostics.log_emitter_service import format_pick_menu
 
-        lines = format_pick_menu(v_list, a_list)
-        lines.append("enter: 'N' video  /  'N.M' v+a  /  empty=best")
-        self.append_concise_log("\n".join(lines), False, False)
+        from minint.ui.components.format_picker_overlay import FormatPickerOverlay
+
         self.ctrl._set_picking(True)
-        self.action_bar.url_input.setFocus()
         self.update_ui_state()
 
-    def _submit_pick(self):
-        targets = getattr(self, "_pick_targets", None)
-        if not targets:
-            self.ctrl._set_picking(False)
-            return
-        text = self.action_bar.url_input.text().strip()
-        v_list = self.extracted_data.get("v_list", [])
-        a_list = self.extracted_data.get("a_list", [])
-        v_id, a_id = "auto", "auto"
-        if text:
-            parts = re.split(r"[.,\s]+", text)
-            try:
-                if parts[0]:
-                    idx = int(parts[0])
-                    if not (1 <= idx <= len(v_list)):
-                        raise ValueError
-                    v_id = v_list[idx - 1]["id"]
-                if len(parts) > 1 and parts[1].strip():
-                    idx = int(parts[1])
-                    if not (1 <= idx <= len(a_list)):
-                        raise ValueError
-                    a_id = a_list[idx - 1]["id"]
-            except (ValueError, IndexError):
-                self.append_concise_log(
-                    log_emitter.emit_event("ANAL", "FAIL", "YT", "pick fail — retry"),
-                    False,
-                    True,
-                )
-                return
-        self.ctrl._set_picking(False)
-        self.append_concise_log(
-            log_emitter.emit_event("DL", "OK", "YT", f"picked {v_id} · {a_id}"),
-            False,
-            False,
-        )
-        self._start_download(list(targets), v_id, a_id)
+        is_real_widget = isinstance(self, QWidget)
+        if is_real_widget:
+            overlay = FormatPickerOverlay(v_list, a_list, parent=self)
+            self._format_picker_overlay = overlay
+            cb_confirm = getattr(self, "_on_format_confirmed", None)
+            if cb_confirm:
+                overlay.format_confirmed.connect(cb_confirm)
+            cb_cancel = getattr(self, "_on_format_cancelled", None)
+            if cb_cancel:
+                overlay.format_cancelled.connect(cb_cancel)
 
-    def _cancel_pick(self):
+            if getattr(self, "isVisible", lambda: False)():
+                if hasattr(self, "geometry") and self.geometry().isValid():
+                    geo = self.geometry()
+                    x = geo.x() + (geo.width() - overlay.width()) // 2
+                    y = geo.y() + (geo.height() - overlay.height()) // 2
+                    overlay.move(max(0, x), max(0, y))
+                overlay.exec()
+
+    def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
+        self._format_picker_overlay = None
+        self.ctrl._set_picking(False)
+        targets = getattr(self, "_pick_targets", None)
+        if not targets and hasattr(self, "action_bar"):
+            url = self.action_bar.url_input.text().strip()
+            if url:
+                targets = [url]
+        self._pick_targets = []
+
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        raw_log.raw(
+            "dl",
+            LogEvent(
+                stage="DL",
+                status="OK",
+                scope=platform_tag,
+                msg=f"picked {v_id} · {a_id}",
+            ),
+            to_tui=True,
+        )
+        self.update_ui_state()
+        if targets:
+            self._start_download(list(targets), v_id, a_id)
+
+    def _on_format_cancelled(self) -> None:
+        self._format_picker_overlay = None
         self.ctrl._set_picking(False)
         self._pick_pending = False
         self._pick_targets = []
-        self.append_concise_log(
-            log_emitter.emit_event("DL", "ABORT", "YT", "format pick canceled"),
-            False,
-            True,
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        raw_log.raw(
+            "dl",
+            LogEvent(
+                stage="DL",
+                status="ABORT",
+                scope=platform_tag,
+                msg="format pick canceled",
+                is_error=True,
+            ),
+            to_tui=True,
         )
         self.update_ui_state()
+
+    def _submit_pick(self):
+        overlay = getattr(self, "_format_picker_overlay", None)
+        if overlay is not None and hasattr(overlay, "_confirm_selection"):
+            with contextlib.suppress(RuntimeError, AttributeError):
+                overlay._confirm_selection()
+                return
+        self.ctrl._set_picking(False)
+
+    def _cancel_pick(self):
+        overlay = getattr(self, "_format_picker_overlay", None)
+        if overlay is not None and hasattr(overlay, "_cancel_selection"):
+            with contextlib.suppress(RuntimeError, AttributeError):
+                overlay._cancel_selection()
+                return
+        self._on_format_cancelled()
 
     def skip_current(self):
         if self.ctrl.running:

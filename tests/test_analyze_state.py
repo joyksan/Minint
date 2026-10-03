@@ -148,6 +148,12 @@ class _FakeMain:
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
 
+    def _on_format_confirmed(self, v_id, a_id):
+        main_module.MainWindow._on_format_confirmed(self, v_id, a_id)
+
+    def _on_format_cancelled(self):
+        main_module.MainWindow._on_format_cancelled(self)
+
     def _discard_analysis_result(self):
         pass
 

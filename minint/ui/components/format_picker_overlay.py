@@ -276,3 +276,4 @@ class FormatPickerOverlay(QDialog):
             return
         super().keyPressEvent(event)
         self._update_focus_indicators()
+
