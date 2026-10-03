@@ -37,32 +37,34 @@ from minint.control.pot_manager import POTManager
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core import config
 from minint.core.content_type import detect_log_content_kind
-from minint.core.site_detector import _dl_platform, _short_platform
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics.log_emitter_service import emit_component
 from minint.core.diagnostics import (
     error_log_handler as log_error,
+)
+from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.core.diagnostics import (
     log_history,
+)
+from minint.core.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.media import format_stream_summary
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
+from minint.infra.po_client import server_ping
 from minint.infra.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
     GATE_TIMEOUT_SEC,
     LivenessWatchdog,
 )
-from minint.infra.po_client import server_ping
 from minint.ui import log_console, theme
+from minint.ui.components import ActionBarWidget
 from minint.ui.dialogs import (
     DepsProvisioningDialog,
     ExitConfirmDialog,
     SettingsDialog,
     VerboseLogWindow,
 )
-from minint.ui.components import ActionBarWidget
 from minint.workers.updater import UpdateWorker
 
 try:
@@ -416,7 +418,7 @@ class MainWindow(QMainWindow):
         않는다. 이 훅은 진행 상황 훅 자리로만 남는다 — 등록 자체는 유지해야
         `POTManager.pot_work_tick` 구독이 끊기지 않는다.
         """
-        return None
+        return
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
@@ -449,8 +451,8 @@ class MainWindow(QMainWindow):
         없으면 어떤 실행 파일로 떴는지 확인할 수 없으므로 곧 좀비다.
         """
         try:
-            from minint.infra.pot_server_service import ensure_pot_server_terminated
             from minint.core.diagnostics import raw_log_handler as raw_log
+            from minint.infra.pot_server_service import ensure_pot_server_terminated
 
             ensure_pot_server_terminated(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)

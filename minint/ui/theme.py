@@ -3,7 +3,6 @@
 
 from PySide6.QtGui import QFont
 
-
 # ── TUI 폰트 SSOT 상수 ──
 # Windows: DirectWrite 보정 필요 — px 단일화 + 힌팅 해제 + 회색조 AA + DemiBold 보상.
 # macOS: Core Text에 위임 — 힌팅/AA를 손대지 않고 시스템이 그리게 둔다.

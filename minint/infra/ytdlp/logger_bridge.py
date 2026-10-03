@@ -26,9 +26,7 @@ yt-dlp이 진행을 두 경로로 낸다:
 바뀌면 조용히 틀린다. yt-dlp 신호(`d["status"]`)로 푸는 게 정확하다.
 """
 import os
-import re
 import threading
-import time
 
 from minint.core.text_parser import clean_ansi
 

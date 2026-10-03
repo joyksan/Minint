@@ -50,7 +50,6 @@ from minint.core.media import (
     get_audio_codec_rank,
     get_video_codec_rank,
 )
-from minint.core.playlist import normalize_youtube_channel_url
 from minint.core.text_parser import clean_ansi
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.infra.po_client import extract_video_id

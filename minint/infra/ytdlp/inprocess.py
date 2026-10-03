@@ -45,7 +45,6 @@ SSOT다. probe는 F12 진단용으로만 남겼다 — **판정에 쓰지 않는
 from __future__ import annotations
 
 import importlib
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any

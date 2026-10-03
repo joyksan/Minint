@@ -8,12 +8,11 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
-    QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
     QTextDocument,
 )
-from PySide6.QtWidgets import QApplication, QTextEdit
+from PySide6.QtWidgets import QTextEdit
 
 from minint.core.diagnostics.log_emitter_service import (
     STEMLESS_CONT_WIDTH,
@@ -22,11 +21,8 @@ from minint.core.diagnostics.log_emitter_service import (
     _wrap_by_width,
 )
 from minint.ui.theme import (
-    LOG_COLOR_ACCENT,
-    LOG_COLOR_DIM,
     LOG_COLOR_ERROR,
     LOG_COLOR_INFO,
-    LOG_COLOR_QUEUE,
     LOG_COLOR_STRUCT,
     LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
@@ -51,7 +47,6 @@ from minint.ui.theme import (
 from minint.core.diagnostics.log_event import (  # noqa: E402
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
-    LogEvent,
 )
 
 # ══════════════════════════════════════════════════════════════════════

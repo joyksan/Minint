@@ -17,7 +17,7 @@ import sys
 import time
 import urllib.request
 
-from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.os_platform import spawn_kwargs
 
 # (log_label, pypi_name, pypi_nightly) — log_label is shown in the DEPS PLATFORM column
@@ -535,7 +535,6 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         component_intact,
         missing_members,
     )
-    from minint.infra.ytdlp.binary import yt_dlp_path
     from minint.infra import components_registry as components, pot_provider_service as pot_provider
 
     missing = []
@@ -750,7 +749,9 @@ def cli_raw(label, *args, timeout=15):
     return " ".join(full_cmd), out
 
 
-from minint.core.text_parser import truncate_for_full_log  # noqa: E402
+from minint.core.text_parser import (
+    truncate_for_full_log as truncate_for_full_log,  # noqa: E402 — 외부 계약 re-export
+)
 
 
 def _parse_ffmpeg_version_text(text: str):

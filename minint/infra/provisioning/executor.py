@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of, _log_bar
+from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 from minint.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine

@@ -31,11 +31,7 @@ QPainter.drawLine()은 폰트·DPI·폴백과 무관하게 정수 픽셀 선을 
 트랙도 같은 계층에서 그릴 수 있다(글리프 한계가 없는 유일한 경로).
 """
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QTextCursor
-
-# 헤더 폭 SSOT를 log_console에서 가져온다 — 텍스트 생성(공백 3칸 치환)과
-# 오버레이(그릴 x 좌표)가 어긋나면 안 되므로 반드시 같은 값을 쓴다.
-from minint.ui.log_console import TUI_COLUMN_GAP
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 
 class TuiGridOverlay:

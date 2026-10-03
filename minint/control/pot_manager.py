@@ -216,7 +216,6 @@ class _POTWorker(QThread):
         """`self.missing`에 적힌 의존성만 실제로 받는다 (진행 바 포함)."""
         from minint.infra import components_registry as components
         from minint.infra import pot_provider_service as pot_provider
-        from minint.infra.node_provider_service import bundled_npm_ok, node_exe
 
         if "node" in self.missing:
             if pot_provider.ensure_node_runtime(self._note):
