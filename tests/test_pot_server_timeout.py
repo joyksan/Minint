@@ -124,3 +124,65 @@ class TestBuildArtifactStatPreSpawnContract:
         assert elapsed < 1.0, f"스폰 조기 차단이 1초를 초과함: {elapsed:.2f}s"
         assert any("0바이트" in m and "blocked" in m for m in logs), "차단 로그가 기록되지 않음"
 
+
+class TestPotServerLogAppendModeContract:
+    """bgutil_server.log O_APPEND 보존 및 비파괴 로깅 계약 (ADR-020, verify_log_append 승격)."""
+
+    def test_spawn_opens_log_in_append_mode_preserving_existing_content(self, tmp_path, monkeypatch):
+        """[ADR-020 계약] _spawn_node_server는 로그 파일을 'a'(append)로 열어 기존 로그를 truncate하지 않는다."""
+        log_file = tmp_path / "bgutil_server.log"
+        initial_content = "=== 2026-10-04 00:00:00 PREEXISTING SERVER LOG LINE ===\n"
+        log_file.write_text(initial_content, encoding="utf-8")
+
+        monkeypatch.setattr(pot_server, "server_log_path", lambda: str(log_file))
+        monkeypatch.setattr(pot_server, "build_artifact_intact", lambda: (True, "intact"))
+        monkeypatch.setattr(pot_server, "built_server_js", lambda: str(tmp_path / "main.js"))
+        monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda: str(tmp_path / "node"))
+
+        captured_handles = []
+
+        class _MockProc:
+            pid = 12345
+
+        def _mock_popen(*args, **kwargs):
+            # stdout/stderr로 전달된 파일 핸들을 캡처
+            stdout_handle = kwargs.get("stdout")
+            if stdout_handle and hasattr(stdout_handle, "mode"):
+                captured_handles.append(stdout_handle)
+                # 시뮬레이션: 자식 프로세스가 로그를 쓴다
+                stdout_handle.write("Child process output line 1\n")
+                stdout_handle.flush()
+            return _MockProc()
+
+        monkeypatch.setattr(pot_server.subprocess, "Popen", _mock_popen)
+        monkeypatch.setattr(pot_server, "assign_to_job_object", lambda p: None)
+        monkeypatch.setattr(pot_server, "_wait_port", lambda *a, **k: True)
+
+        proc = pot_server._spawn_node_server()
+        assert proc is not None, "스폰이 성공해야 함"
+        assert len(captured_handles) == 1, "로그 파일 핸들이 Popen에 전달되어야 함"
+
+        handle = captured_handles[0]
+        try:
+            assert "a" in handle.mode, f"로그 파일이 append 모드로 열리지 않음: {handle.mode}"
+        finally:
+            handle.close()
+
+        # 실제 파일 I/O로 기존 로그 내용이 지워지지 않고 보존되었는지 검증 (Anti-Sham)
+        current_content = log_file.read_text(encoding="utf-8")
+        assert initial_content in current_content, "스폰 시 기존 로그 라인이 truncate되어 소실됨"
+        assert "Child process output line 1\n" in current_content, "신규 로그 라인이 정상 덧붙여지지 않음"
+
+    def test_read_server_log_tail_preserves_appended_history(self, tmp_path, monkeypatch):
+        """[꼬리 읽기 계약] read_server_log_tail이 누적된 append 로그의 마지막 라인들을 올바르게 읽는다."""
+        log_file = tmp_path / "bgutil_server.log"
+        lines = [f"log line {i}\n" for i in range(20)]
+        log_file.write_text("".join(lines), encoding="utf-8")
+
+        monkeypatch.setattr(pot_server, "server_log_path", lambda: str(log_file))
+
+        tail = pot_server.read_server_log_tail(n=5)
+        expected_tail = "".join(lines[-5:])
+        assert tail == expected_tail, f"로그 꼬리 읽기 불일치: {tail!r} != {expected_tail!r}"
+
+
