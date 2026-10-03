@@ -171,9 +171,6 @@ $ QT_QPA_PLATFORM=offscreen PYTHONPATH=$PWD uv run python scripts/smoke_test.py
 > [!NOTE]
 > 현재 [`TESTING_GUIDE.md`](../../docs/guides/TESTING_GUIDE.md) §1의 `compileall` 기재는 `minint main.py sync_mirrors.py smoke_test.py bump_version.py`로, 실제 CI의 `minint main.py scripts/`와 다르다. 문서가 CI의 reality보다 과거를 서술하고 있는 셈이다.
 
-- **P0 (High/치명적)**: 즉시 수리 대상 — *본 조사에서 0건.* 런타임 실패·상시 FAIL·크래시 유발 소지가 발견되지 않았다. 계층 불변식(`core→infra`, `infra/pipeline/workers→ui`)이 **모두 0건**으로 실측 확인되어 이 등급의 발생 요인이 배제되었다.
-- **P1 (High/심각)**: 다음 패치에서 수리 권장 — **2건.** (1) 설계 SSOT 두 문서의 Layer 3 상호 모순, (2) 릴리즈·테스트 절차 문서의 실행 불가 명령.
-- **P2 (Medium/중간)**: 정리 대상 — **6건.** 죽은 코드 서술, 문서-코드 어긋남, 계약 위반.
 ---
 
 ### [유형 B] 허구 모듈 및 명세 표 불일치 — **P2**
@@ -256,6 +253,29 @@ __all__ = ["ActionBarWidget", "HeaderBarWidget"]
 
 - **원인 / 회귀 지점**: `error_log_handler.py`로 개명·병합될 때 docstring과 가이드레일 문서가 함께 갱신되지 않음.
 - **조치 / 수리 방향**: 가이드레일 §3-49·§4의 `log_error.py` 참조를 `error_log_handler.py`로 교정하고, `error_log_handler.py` 1행 docstring도 정정.
+
+#### B-4. 설정 키 수 및 심볼 기재 오류
+
+- **대상 파일 및 심각도**: [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) §5.2(174행) · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 112~113행 — **P2**
+- **증상 1 — 설정 키 수**:
+
+  ```console
+  $ uv run python -c "from minint.core.config import default_config; print(len(default_config()))"
+  21
+  ```
+
+  문서는 "23개 키"라고 기재하나 실측은 **21개**다. §5.2가 나열하는 주요 키 목록은 13개로 축약 서술이므로 검증 수단으로는 쓰이지 못한다.
+
+  **증상 2 — 심볼명**: [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 113행이 [`core/event_bus.py`](../../minint/core/event_bus.py)의 심볼을 "`EventBus`, `Event`"로 기재하나, **`Event` 클래스는 존재하지 않는다.**
+
+  ```console
+  $ uv run python -c "from minint.core.event_bus import Event"
+  ImportError: cannot import name 'Event' from 'minint.core.event_bus'
+  ```
+
+  실측 이벤트 정의는 dataclass 13종(`DepsChecked`·`DepsFailed`·`StaleFound`·`UpgradeDone`·`PotStatus`·`PotFinished`·`PotProgress`·`DepsMissing`·`StartupUnlocked`·`AnalyzeResult`·`AnalyzeError`·`AnalyzeActivity`·`DownloadFinished`)이다. 본문의 "13종 이벤트" 서술은 **정확**하며, 표의 `Event` 심볼명만 잘못이다.
+- **원인 / 회귀 지점**: 설정 키 분리/정리 과정 및 EventBus 리팩토링 시 문서가 함께 갱신되지 않음.
+- **조치 / 수리 방향**: 키 수 23 → 21 정정, `Event` → `EventBus` 정정(이벤트 13종 목록 기재로 대체). 이벤트 개수 서술은 현행이므로 유지.
 
 ---
 
@@ -396,31 +416,3 @@ __all__ = ["ActionBarWidget", "HeaderBarWidget"]
 - 신규 계층·서브패키지가 생길 때 (HANDOVER 내비게이션 재확인)
 
 > **본 리포트는 역사 보존 문서가 아니다.** §1~§3은 현행 기준선의 실측 기록이며, §4는 수리 대상 목록이다. 수리가 완료되면 §5 표를 갱신하고 §4에서 해당 항목을 제거한다.
-  ```
-
-  §3-49가 지시하는 3대 책임(`ErrorCode` taxonomy·`classify()`·`AnalysisError.summary`)은 **모두 이 파일에 실제로 존재**하며, `ErrorCode(str, Enum)`은 33행, `AnalysisError`은 `diagnostics/__init__.py:11`에서 재수출된다. **기능은 온전하고 파일명만 불일치**하다. 파일 내부 docstring이 옛 이름을 유지해 혼선을 유발한다.
-- **원인 / 회귀 지점**: `error_log_handler.py`로 개명·병합될 때 docstring과 가이드레일 문서가 함께 갱신되지 않음.
-- **조치 / 수리 방향**: 가이드레일 §3-49·§4의 `log_error.py` 참조를 `error_log_handler.py`로 교정하고, `error_log_handler.py` 1행 docstring도 정정.
-
-#### B-4. 설정 키 수 및 심볼 기재 오류
-
-- **대상 파일 및 심각도**: [`ui_and_signal_map.md`](../../docs/architecture/ui_and_signal_map.md) §5.2(174행) · [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 112~113행 — **P2**
-- **증상 1 — 설정 키 수**:
-
-  ```console
-  $ uv run python -c "from minint.core.config import default_config; print(len(default_config()))"
-  21
-  ```
-
-  문서는 "23개 키"라고 기재하나 실측은 **21개**다. §5.2가 나열하는 주요 키 목록은 13개로 축약 서술이므로 검증 수단으로는 쓰이지 못한다.
-
-  **증상 2 — 심볼명**: [`core_pipeline_architecture.md`](../../docs/architecture/core_pipeline_architecture.md) 113행이 [`core/event_bus.py`](../../minint/core/event_bus.py)의 심볼을 "`EventBus`, `Event`"로 기재하나, **`Event` 클래스는 존재하지 않는다.**
-
-  ```console
-  $ uv run python -c "from minint.core.event_bus import Event"
-  ImportError: cannot import name 'Event' from 'minint.core.event_bus'
-  ```
-
-  실측 이벤트 정의는 dataclass 13종(`DepsChecked`·`DepsFailed`·`StaleFound`·`UpgradeDone`·`PotStatus`·`PotFinished`·`PotProgress`·`DepsMissing`·`StartupUnlocked`·`AnalyzeResult`·`AnalyzeError`·`AnalyzeActivity`·`DownloadFinished`)이다. 본문의 "13종 이벤트" 서술은 **정확**하며, 표의 `Event` 심볼명만 잘못이다.
-- **조치 / 수리 방향**: 키 수 23 → 21 정정, `Event` → `EventBus` 정정(이벤트 13종 목록 기재로 대체). 이벤트 개수 서술은 현행이므로 유지.
-- **P3 (Low/개선)**: 개선 후보 — **2건.** 리팩터링 및 방향성 조율 대상.
