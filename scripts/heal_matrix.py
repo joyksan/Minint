@@ -56,7 +56,7 @@ def _app_data_dir() -> Path:
 
         return Path(app_data_dir())
     except Exception:  # noqa: BLE001 — import 실패 시 표준 경로로 폴백
-        return Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+        return Path(os.path.expanduser("~/Library/Application Support/Minint"))
 
 
 BASE = _app_data_dir()

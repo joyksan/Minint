@@ -1,4 +1,4 @@
-"""chzzktube.core.diagnostics 서브패키지 Facade 및 인터페이스 정합화 테스트.
+"""minint.core.diagnostics 서브패키지 Facade 및 인터페이스 정합화 테스트.
 
 [DIR-20261002-ARCH-01 §2.1 & §2.3 준수]
 - Facade(__init__.py) 선택적 Re-export(옵션 B) 및 __all__ 목록 완전성 검증

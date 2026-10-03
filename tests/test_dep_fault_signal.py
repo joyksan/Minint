@@ -155,7 +155,7 @@ class TestExecBrokenIsDefinitive:
             "/base/ffmpeg/bin/ffmpeg": "ffmpeg",
             "/base/ffmpeg/bin/ffprobe": "ffmpeg",
             "/base/bgutil-ytdlp-pot-provider/server/build/main.js": "bgutil",
-            r"C:\Users\x\ChzzkTube\node\bin\node.exe": "node",
+            r"C:\Users\x\Minint\node\bin\node.exe": "node",
         }
         for path, want in cases.items():
             ex = OSError(errno.ENOEXEC, "Exec format error")

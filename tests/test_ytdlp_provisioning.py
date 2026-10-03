@@ -86,7 +86,7 @@ class TestInstallPathContract:
         """진단/CI용 환경변수 오버라이드 — 수급을 안 건드리고 시험할 수 있어야 한다."""
         from minint.core import config
 
-        monkeypatch.setenv("CHZZKTUBE_YTDLP_DIR", str(tmp_path / "custom"))
+        monkeypatch.setenv("MININT_YTDLP_DIR", str(tmp_path / "custom"))
         assert config.yt_dlp_package_dir() == str(tmp_path / "custom")
 
 

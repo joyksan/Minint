@@ -11,7 +11,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+BASE = Path(os.path.expanduser("~/Library/Application Support/Minint"))
 PKG = BASE / "yt-dlp"
 # [주의] 아래에서 sys.path를 다시 쓰므로 **프로젝트 경로를 먼저** 넣는다.
 # (안 넣으면 `from minint...` 가 ModuleNotFoundError가 된다 — 실측)

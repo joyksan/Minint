@@ -13,7 +13,7 @@ TUI가 55자를 **3배 넘게** 초과했고, 예외 클래스·errno·절대경
 [근본 — DEPS 계층이 log_error를 우회한다]
 v3.13.0이 `core/log_error.py`(`ErrorCode` taxonomy · `classify()` ·
 `summary()`)를 신설했지만 **분석 계층만** 쓰고 있다:
-    grep classify( chzzktube/infra/ chzzktube/workers/
+    grep classify( minint/infra/ minint/workers/
     → analyze_worker.py:447  1건뿐
 즉 `ErrorCode.SETUP_FAILED` / `BUILD_FAILED` / `CHECKSUM_MISMATCH`는
 **taxonomy에 있는데 DEPS 발행자가 consult하지 않는다.** 원문 예외

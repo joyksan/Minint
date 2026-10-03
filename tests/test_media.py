@@ -1,4 +1,4 @@
-"""chzzktube.core.media 단위 테스트 — 순수 헬퍼 함수."""
+"""minint.core.media 단위 테스트 — 순수 헬퍼 함수."""
 import pytest
 
 from minint.core.media import (

@@ -452,7 +452,7 @@ def yt_dlp_package_dir() -> str:
         <이 경로>/yt_dlp-<ver>.dist-info/  ← 메타데이터(버전 판정 근거)
     sys.path에는 **이 디렉터리 자체**를 넣는다(`yt_dlp`가 바로 보이기 때문).
     """
-    env_override = os.environ.get("CHZZKTUBE_YTDLP_DIR")
+    env_override = os.environ.get("MININT_YTDLP_DIR")
     if env_override:
         return os.path.abspath(env_override)
     return os.path.join(writable_base(), "yt-dlp")

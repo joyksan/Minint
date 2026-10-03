@@ -3,7 +3,7 @@
 날짜별 파일로 남겨 문제 재현·디버깅의 1차 증거로 삼는다.
 
 *  위치 : config.LOG_DIR (frozen: <exe>/logs, source: <repo>/logs)
-*  파일 : chzzktube_YYYY-MM-DD.log (하루 1파일, UTF-8, append)
+*  파일 : minint_YYYY-MM-DD.log (하루 1파일, UTF-8, append)
 *  세션 : session_begin / session_end 로 시작·종료 마커 기록
 *  정리 : KEEP_DAYS 초과된 오래된 히스토리 파일은 세션 시작 시 자동 삭제
 *  의존 : config(leaf)만 사용·비Qt — 워커 스레드에서 호출해도 안전(threading.Lock).
@@ -24,7 +24,7 @@ def _now():
 
 def _log_path(now):
     from minint.core import config
-    return os.path.join(config.LOG_DIR, f"chzzktube_{now:%Y-%m-%d}.log")
+    return os.path.join(config.LOG_DIR, f"minint_{now:%Y-%m-%d}.log")
 
 def log(msg, level="INFO", **kwargs):
     """한 건(다중 줄 허용)을 오늘 히스토리 파일에 타임스탬프로 기록."""
@@ -83,7 +83,7 @@ def _prune():
             if not os.path.isdir(d):
                 return
             for name in os.listdir(d):
-                if not (name.startswith("chzzktube_") and name.endswith(".log")):
+                if not (name.startswith("minint_") and name.endswith(".log")):
                     continue
                 p = os.path.join(d, name)
                 try:

@@ -18,7 +18,7 @@ import pytest
 @pytest.fixture
 def empty_base(tmp_path):
     """manifest가 비어 있는 writable_base (L0 miss 시나리오)."""
-    return str(tmp_path / "chzzktube_empty")
+    return str(tmp_path / "minint_empty")
 
 
 @pytest.fixture

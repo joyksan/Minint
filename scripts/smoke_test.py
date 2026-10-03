@@ -149,7 +149,7 @@ def debug_show_all_dialogs():
 
     # 1. 배경 캔버스 (메인 윈도우 먼저 전면에 전개)
     win = MainWindow()
-    win.setWindowTitle("ChzzkTube [배경 캔버스]")
+    win.setWindowTitle("Minint [배경 캔버스]")
     win.resize(1000, 600)
     win.move(30, 420)
     win.show()

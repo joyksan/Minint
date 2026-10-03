@@ -477,7 +477,7 @@ class TestDetectContentType:
             # [실측] watch+list는 단일 영상(URL 타입) — 자동 재생목록 전개 대상 아님.
             ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&index=1", "video"),
             ("https://www.youtube.com/watch?v=jn4SrymuA7U&list=PLGPghxyurUFI&index=3", "video"),
-            ("/Users/jskim/Documents/ChzzkTube/main.py", "video"),
+            ("/Users/jskim/Documents/Minint/main.py", "video"),
         ],
     )
     def test_youtube_routing_boundaries(self, url, expected):

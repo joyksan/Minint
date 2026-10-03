@@ -1,4 +1,4 @@
-"""chzzktube.core.site_detector 단위 테스트 — URL 판정/축약 및 extractor_key 위임."""
+"""minint.core.site_detector 단위 테스트 — URL 판정/축약 및 extractor_key 위임."""
 from types import SimpleNamespace
 import pytest
 

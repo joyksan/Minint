@@ -2,7 +2,7 @@
 
 > **현재 상태 (P3-16 이후)** — 아래 docstring은 **2026-09-29 당시의 기록**이다.
 > - 앱 상태 루트: `~/.chzzktube` → **OS 표준 경로** (`app_data_dir()`)
->   (`~/Library/Application Support/ChzzkTube` 등). ADR-011.
+>   (`~/Library/Application Support/Minint` 등). ADR-011.
 > - yt-dlp 위치: `bin/yt-dlp` → `yt-dlp/yt-dlp` (`MIRROR_REGISTRY` 기준).
 > - ②는 더 이상 dead code가 아니다: `installed_version`/`check_deps`의
 >   `--version` probe fallback을 제거했다(11.5초 지연, ADR-009).
@@ -96,7 +96,7 @@ def _isolated(monkeypatch, tmp_path):
 
     [왜 두 곳을 모두 patch하는가 — 실측으로 깨진 부분]
     `yt_dlp_binary`는 `from ... import get_writable_base`로 **모듈 레벨**에
-    바인딩한다. 그래서 `chzzktube.infra.paths.get_writable_base`만 patch하면
+    바인딩한다. 그래서 `minint.infra.paths.get_writable_base`만 patch하면
     먹지 않는다 — 결과적으로 **진짜 `~/.chzzktube`** 를 본다.
     나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
@@ -272,8 +272,8 @@ class TestSingleLocationNoPriority:
         """[구조 일관성] yt-dlp는 컴포넌트 폴더에 산다 (ADR-016).
 
         [배치]
-            macOS   : ~/Library/Application Support/ChzzkTube/yt-dlp/
-            Windows : %LOCALAPPDATA%/ChzzkTube/yt-dlp/
+            macOS   : ~/Library/Application Support/Minint/yt-dlp/
+            Windows : %LOCALAPPDATA%/Minint/yt-dlp/
 
         ADR-016에서 **바이너리**에서 **패키지**로 바뀌었지만 폴더는 그대로다.
         ffmpeg/node/bgutil과 같은 깊이라는 관례가 유지된다.
@@ -699,7 +699,7 @@ class TestGateIsNeverAString:
     문자열 리터럴을 그대로 반환하고 있었다.** pytest는 전부 통과했는데
     `uv run main.py`가 즉시 죽었다:
 
-        File "chzzktube/workers/update_worker.py", line 193
+        File "minint/workers/update_worker.py", line 193
           "pot active" if gate is Gate.OK else f"pot {gate.value}"
         AttributeError: 'str' object has no attribute 'value'
 

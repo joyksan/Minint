@@ -1,7 +1,7 @@
-"""배포판(ChzzkTube.spec) 계약 — 무엇을 동봉해야 하고 무엇을 동봉하지 말아야 하는가.
+"""배포판(Minint.spec) 계약 — 무엇을 동봉해야 하고 무엇을 동봉하지 말아야 하는가.
 
 [왜 이 테스트가 필요한가 — 실측 2026-09-28]
-`ChzzkTube.spec`는 node.exe와 bgutil 서버를 `_datas`에 동봉하고 있었다.
+`Minint.spec`는 node.exe와 bgutil 서버를 `_datas`에 동봉하고 있었다.
 그런데 런타임 탐색 코드는 그 동봉물을 **읽지 않는다**:
 
   - `node_provider.node_exe()`  — "frozen 번들(_MEIPASS, _internal), bundle_root
@@ -55,7 +55,7 @@ def _code_only(func) -> str:
 
 
 def _run_spec():
-    """ChzzkTube.spec을 스텁과 함께 실행하고 모듈 네임스페이스를 반환.
+    """Minint.spec을 스텁과 함께 실행하고 모듈 네임스페이스를 반환.
 
     PyInstaller는 spec을 `exec`할 때 SPECPATH/Analysis/PYZ/EXE/COLLECT를
     전역으로 주입한다. 여기서도 동일하게 준비하면 spec의 최상위 로직

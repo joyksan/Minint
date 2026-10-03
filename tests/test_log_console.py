@@ -1,4 +1,4 @@
-"""chzzktube.ui.log_console 단위 테스트 — format_log_line 포맷 규격."""
+"""minint.ui.log_console 단위 테스트 — format_log_line 포맷 규격."""
 import os
 
 import pytest

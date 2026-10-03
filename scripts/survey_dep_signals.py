@@ -16,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
+BASE = Path(os.path.expanduser("~/Library/Application Support/Minint"))
 NODE = BASE / "node" / "bin" / "node"
 NPM_CLI = BASE / "node" / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
 MAINJS = BASE / "bgutil-ytdlp-pot-provider" / "server" / "build" / "main.js"

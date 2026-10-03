@@ -1,7 +1,7 @@
 """spec 매니페스트 발행 시뮬레이션 — 실제 빌드 없이 경로를 확인한다.
 
 [왜 이 파일이 필요한가]
-`ChzzkTube.spec`는 PyInstaller가 `exec`하는 스크립트라 직접 호출할 수
+`Minint.spec`는 PyInstaller가 `exec`하는 스크립트라 직접 호출할 수
 없다. 그래서 스텁으로 실행하는 테스트가 필요한데, 거기서 `COLLECT`를
 MagicMock으로 두면 `coll.name`이 MagicMock이 되어 **매니페스트 발행이
 조용히 건너뛴다.** 그 상태로 "spec이 발행한다"는 테스트가 통과하면
