@@ -245,3 +245,36 @@ class TestNoStringParsing:
         sig = _classify_fault_chain(ImportError("x", name="yt_dlp"))
         assert sig.evidence, "근거 문자열이 비었다 — 진단 불가능"
         assert sig.is_dep_fault is True
+
+
+class TestYtdlpErrorCodeClassification:
+    """YtdlpError 6개 코드별 heal 대상 분류 계약 (ADR-020, verify_not_installed 승격)."""
+
+    @pytest.mark.parametrize(
+        ("code", "want_heal"),
+        [
+            ("NOT_INSTALLED", True),
+            ("UNAVAILABLE", False),
+            ("NETWORK", False),
+            ("EXTRACTOR_FAIL", False),
+            ("TIMEOUT", False),
+            ("UNKNOWN", False),
+        ],
+    )
+    def test_only_not_installed_triggers_heal(self, code: str, want_heal: bool):
+        """[핵심 계약] YtdlpError는 오직 NOT_INSTALLED만 heal을 유발한다."""
+        from minint.infra.dep_fault_signal import analyze
+        from minint.infra.ytdlp.runner_service import YtdlpError
+
+        err = YtdlpError(f"sample error for {code}", code=code)
+        sig = analyze(err)
+
+        assert err.is_dep_fault is want_heal, (
+            f"YtdlpError({code}).is_dep_fault 기대치 불일치: {err.is_dep_fault} != {want_heal}"
+        )
+        assert sig.is_dep_fault is want_heal, (
+            f"analyze(YtdlpError({code})).is_dep_fault 기대치 불일치: {sig.is_dep_fault} != {want_heal}"
+        )
+        if want_heal:
+            assert sig.component == "ytdlp", f"컴포넌트 식별 오류: {sig.component}"
+
