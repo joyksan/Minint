@@ -2,11 +2,40 @@
 
 # CHANGELOG.md
 
-ChzzkTube 의 버전별 주요 변경사항을 기록한다.
+Minint 의 버전별 주요 변경사항을 기록한다.
 
 ##
 
 추가된 날짜 내림차순으로 작성한다.
+
+### 2026-10-03 — v4.0.0 : 프로젝트 리브랜딩 ChzzkTube → Minint 및 패키지 네임스페이스 개편 (major)
+
+#### 배경
+
+프로젝트 명칭을 독자 브랜드 `Minint`로 전환하고 최상위 패키지 네임스페이스를 `chzzktube`에서 `minint`로 변경했다(`DIR-20261003-REBRAND-01`). 정적·동적 import, OS 경로 계약, 빌드 명세서, 자동화 스크립트, CI 워크플로우까지 일관되게 정렬했다.
+
+#### 주요 변경
+
+- **패키지 루트 이관** — `chzzktube/` → `minint/` (63개 파일, `git mv`), import 네임스페이스 전수 치환
+- **OS 경로 계약** — `writable_base()`을 `%LOCALAPPDATA%\Minint`, `~/Library/Application Support/Minint`, `~/.local/share/Minint`로 갱신
+- **Windows 계약** — Mutex `Global\Minint_SingleInstanceMutex`, AppUserModelID `minint.desktop.app`
+- **빌드** — `ChzzkTube.spec` → `Minint.spec`, 산출물 `Minint.exe`
+- **표기 정렬** — 로그 접두사 `minint_`, 환경변수 `MININT_YTDLP_DIR`, UI 타이틀·대화상자 `Minint`
+- **자동화·CI** — `scripts/sync_mirrors.py` 헤더 및 미러 77개 재생성, `.github/workflows/test.yml` 8개 지점 갱신
+- **레거시 상태 이관 코드 제거** — `migrate_pre_p3_16_state()` 및 `_pre_p3_16_base()` 삭제. 구경로의 설정·의존성은 자동 이관되지 않으며, 기존 사용자는 첫 실행 시 의존성을 재수급한다
+- **미러 검사기 고아 탐지 보강** — `sync_mirrors.py`에 `find_orphan_mirrors()` 추가, `--check` 게이트에 편입. 서브패키지 이관으로 생긴 옛 미러 10개 삭제
+- **치지직 도메인 보존** — `target_downloader/chzzk.py` 등 치지직 연동 로직 원자 유지
+
+#### 문서 갱신
+
+- `LICENSE` · `THIRDPARTY.md` · `README.md` 제품명 정렬
+- `docs/HANDOVER.md`, `docs/guides/*`, `docs/architecture/*` 패키지·경로 갱신
+
+#### 검증
+
+- pytest 977 passed, 2 skipped (macOS) — 이관 테스트 6개 제거, 고아 판정 계약 테스트 9개 추가
+- 활성 영역 `git grep -i chzzktube` 0건
+- sync_mirrors 96개 모듈 동기화 (changed 0 / missing 0 / orphan 0)
 
 ### 2026-10-03 — v4.0.0 Phase 4 : 아키텍처 모듈 배치 개편 (`infra/ytdlp`, `core/diagnostics`, `target_downloader` 3모듈 분할)
 
