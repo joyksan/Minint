@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning import lock as plock
+from minint.infra.provisioning import lock as plock
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -108,7 +108,7 @@ class TestEveryEntryPointIsLocked:
     def test_ensure_all_takes_the_lock(self):
         import inspect
 
-        from chzzktube.infra.provisioning.installer import ProvisioningManager
+        from minint.infra.provisioning.installer import ProvisioningManager
 
         src = inspect.getsource(ProvisioningManager.ensure_all)
         assert "provisioning_lock" in src, (
@@ -118,7 +118,7 @@ class TestEveryEntryPointIsLocked:
     def test_single_component_bridge_takes_the_lock(self):
         import inspect
 
-        from chzzktube.infra.provisioning import bridge
+        from minint.infra.provisioning import bridge
 
         src = inspect.getsource(bridge.provision_component_sync)
         assert "provisioning_lock" in src, (
@@ -136,7 +136,7 @@ class TestEveryEntryPointIsLocked:
         """
         import inspect
 
-        from chzzktube.infra.provisioning import bridge
+        from minint.infra.provisioning import bridge
 
         src = inspect.getsource(bridge.provision_all_sync)
         assert "ensure_all" in src, (
@@ -154,7 +154,7 @@ class TestEveryEntryPointIsLocked:
         """
         import inspect
 
-        from chzzktube.infra.provisioning import bridge
+        from minint.infra.provisioning import bridge
 
         src = inspect.getsource(bridge.resolve_all_sync)
         assert "provisioning_lock" in src, (
@@ -181,7 +181,7 @@ class TestEveryEntryPointIsLocked:
         """
         import asyncio
 
-        from chzzktube.infra.provisioning.installer import ProvisioningManager
+        from minint.infra.provisioning.installer import ProvisioningManager
 
         inside = []
         real_resolve = ProvisioningManager.resolve

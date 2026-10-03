@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.control import integrity_notice as notice
-from chzzktube.infra import payload_manifest as pm
+from minint.control import integrity_notice as notice
+from minint.infra import payload_manifest as pm
 
 
 def _report(**kw):
@@ -141,7 +141,7 @@ class TestStartupWiring:
 
     def test_main_window_calls_integrity_check(self):
         """MainWindow이 검증 훅을 등록한다."""
-        from chzzktube.ui import main_window
+        from minint.ui import main_window
 
         src = Path(main_window.__file__).read_text(encoding="utf-8")
         assert "_verify_payload_integrity" in src, (
@@ -156,8 +156,8 @@ class TestStartupWiring:
         [v4.0.0 Phase 2] 타이머 소유가 StartupCoordinator로 이관됐다.
         MainWindow는 `integrity_check_due` 신호를 받아 검증한다.
         """
-        from chzzktube.control import startup_coordinator
-        from chzzktube.ui import main_window
+        from minint.control import startup_coordinator
+        from minint.ui import main_window
 
         coord_src = Path(startup_coordinator.__file__).read_text(encoding="utf-8")
         assert "QTimer.singleShot(_INTEGRITY_CHECK_DELAY_MS" in coord_src, (
@@ -170,7 +170,7 @@ class TestStartupWiring:
 
     def test_integrity_failure_does_not_kill_app(self):
         """검증기 예외가 앱을 죽이지 않는다 — 무결성 확인으로 못 뜨면 더 큰 실패다."""
-        from chzzktube.ui import main_window
+        from minint.ui import main_window
 
         tree = ast.parse(Path(main_window.__file__).read_text(encoding="utf-8"))
         fn = next(

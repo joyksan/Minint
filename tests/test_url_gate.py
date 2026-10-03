@@ -8,7 +8,7 @@
 """
 import pytest
 
-from chzzktube.control.controller import MediaController, _is_valid_url
+from minint.control.controller import MediaController, _is_valid_url
 
 
 class TestIsValidUrl:

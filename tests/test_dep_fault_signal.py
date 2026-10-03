@@ -46,7 +46,7 @@ class TestBusinessErrorsNeverHeal:
         이 테스트가 문자열 파싱의 유혹을 막는다. `_classify_fault_chain`은
         예외 **타입**만 본다 — `_FakeError`는 아무 예외 타입이 아니다.
         """
-        from chzzktube.infra.dep_fault_signal import analyze
+        from minint.infra.dep_fault_signal import analyze
 
         r = analyze(_FakeError(msg))
         assert r.is_dep_fault is False, (
@@ -54,7 +54,7 @@ class TestBusinessErrorsNeverHeal:
         )
 
     def test_none_is_not_a_fault(self):
-        from chzzktube.infra.dep_fault_signal import analyze
+        from minint.infra.dep_fault_signal import analyze
 
         assert analyze(None).is_dep_fault is False
 
@@ -64,7 +64,7 @@ class TestDependencyFaultsAreDetected:
 
     def test_import_error_in_chain(self):
         """`ImportError`는 파이썬 패키지 결함의 직접 신호다."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         e = ImportError("No module named 'yt_dlp'", name="yt_dlp")
         sig = _classify_fault_chain(e)
@@ -77,7 +77,7 @@ class TestDependencyFaultsAreDetected:
         yt-dlp이 `DownloadError(msg, exc_info=...)`로 감싸는 실제 형태를
         흉내낸다. 문자열을 못 읽어도 `exc_info` **연결**은 남는다.
         """
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         class _Wrapper(Exception):
             def __init__(self, msg, exc_info=None):
@@ -94,7 +94,7 @@ class TestDependencyFaultsAreDetected:
 
     def test_cause_chain_is_followed(self):
         """`raise ... from e` 연결도 따라간다."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         inner = ImportError("boom", name="yt_dlp")
         try:
@@ -108,7 +108,7 @@ class TestDependencyFaultsAreDetected:
 
     def test_business_error_chain_stays_business(self):
         """사슬 어디에도 결함이 없으면 heal하지 않는다."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         try:
             try:
@@ -131,7 +131,7 @@ class TestExecBrokenIsDefinitive:
     """
 
     def test_enoexec_triggers_without_probe(self):
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         # `OSError`에 filename이 없으면 컴포넌트를 못 정한다 → 빈 문자열
         # (호출부가 heal_all로 넓힌다). 예전엔 "ffmpeg"으로 하드코딩했지만
@@ -148,7 +148,7 @@ class TestExecBrokenIsDefinitive:
         실측 근거: node와 ffmpeg이 **둘 다 ENOEXEC**을 낸다. errno만으로는
         구분이 안 되고, 경로만 알 수 있다. 표준 바이너리라 경로는 고정이다.
         """
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         cases = {
             "/base/node/bin/node": "node",
@@ -165,7 +165,7 @@ class TestExecBrokenIsDefinitive:
 
     @pytest.mark.parametrize("e", [errno.ENOENT, errno.ENOTDIR, errno.ELOOP])
     def test_other_exec_errno_also_qualifies(self, e):
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         sig = _classify_fault_chain(OSError(e, "broken"))
         assert sig.is_dep_fault is True, f"errno {e} 를 결함으로 못 봤다"
@@ -175,14 +175,14 @@ class TestExecBrokenIsDefinitive:
     )
     def test_non_exec_errno_never_heals(self, e):
         """디스크 부족·권한은 재수급으로 고쳐지지 않는다 — heal은 낭비다."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         sig = _classify_fault_chain(OSError(e, "unrelated"))
         assert sig.is_dep_fault is False, f"errno {e} 가 heal을 유발했다"
 
     def test_enoexec_found_through_wrapped_chain(self):
         """DownloadError로 감싸져도 사슬을 따라 찾는다."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         class _DL(Exception):
             pass
@@ -199,7 +199,7 @@ class TestExecBrokenIsDefinitive:
 
     def test_definitive_signals_skip_probe(self):
         """확정 신호는 probe 없이 heal한다 — 261ms를 낭비하지 않는다."""
-        from chzzktube.infra import dep_fault_signal as m
+        from minint.infra import dep_fault_signal as m
 
         calls = {"n": 0}
         real = m.ffmpeg_probe
@@ -225,7 +225,7 @@ class TestNoStringParsing:
         `in str(ex)` 류의 비교를正则/포함연산으로 쓰면 사람이 쓴 문장을
         판정에 끌어들이게 된다. 소스에서 형태를 검사해 못 쓰게 막는다.
         """
-        src = Path(__file__).resolve().parents[1] / "chzzktube/infra/dep_fault_signal.py"
+        src = Path(__file__).resolve().parents[1] / "minint/infra/dep_fault_signal.py"
         text = src.read_text(encoding="utf-8")
         # 허용: reason/evidence에 남긴다는 설명용 주석
         body = "\n".join(
@@ -240,7 +240,7 @@ class TestNoStringParsing:
 
     def test_evidence_is_populated_for_faults(self):
         """결함 신호에는 근거가 남아야 한다 — '그냥 heal' 금지."""
-        from chzzktube.infra.dep_fault_signal import _classify_fault_chain
+        from minint.infra.dep_fault_signal import _classify_fault_chain
 
         sig = _classify_fault_chain(ImportError("x", name="yt_dlp"))
         assert sig.evidence, "근거 문자열이 비었다 — 진단 불가능"

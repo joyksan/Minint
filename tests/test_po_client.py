@@ -1,10 +1,10 @@
-"""chzzktube.infra.po_client 단위 테스트 — 순수 HTTP 클라이언트 계층."""
+"""minint.infra.po_client 단위 테스트 — 순수 HTTP 클라이언트 계층."""
 import json
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from chzzktube.infra.po_client import (
+from minint.infra.po_client import (
     DEFAULT_HOST,
     DEFAULT_PORT,
     extract_video_id,
@@ -14,7 +14,7 @@ from chzzktube.infra.po_client import (
 
 
 class TestServerPing:
-    @patch("chzzktube.infra.po_client.urllib.request.urlopen")
+    @patch("minint.infra.po_client.urllib.request.urlopen")
     def test_ping_success(self, mock_urlopen):
         resp = MagicMock()
         resp.status = 200
@@ -22,7 +22,7 @@ class TestServerPing:
         mock_urlopen.return_value.__exit__ = MagicMock(return_value=False)
         assert server_ping() is True
 
-    @patch("chzzktube.infra.po_client.urllib.request.urlopen")
+    @patch("minint.infra.po_client.urllib.request.urlopen")
     def test_ping_failure(self, mock_urlopen):
         mock_urlopen.side_effect = Exception("connection refused")
         assert server_ping() is False
@@ -45,7 +45,7 @@ class TestExtractVideoId:
 
 
 class TestFetchPoToken:
-    @patch("chzzktube.infra.po_client.urllib.request.urlopen")
+    @patch("minint.infra.po_client.urllib.request.urlopen")
     def test_fetch_success(self, mock_urlopen):
         resp = MagicMock()
         resp.read.return_value = json.dumps({"poToken": "test_token_123", "visitorData": "visitor_456"}).encode()
@@ -55,7 +55,7 @@ class TestFetchPoToken:
         assert token == "test_token_123"
         assert visitor == "visitor_456"
 
-    @patch("chzzktube.infra.po_client.urllib.request.urlopen")
+    @patch("minint.infra.po_client.urllib.request.urlopen")
     def test_fetch_no_token(self, mock_urlopen):
         resp = MagicMock()
         resp.read.return_value = json.dumps({"poToken": ""}).encode()
@@ -63,7 +63,7 @@ class TestFetchPoToken:
         mock_urlopen.return_value.__exit__ = MagicMock(return_value=False)
         assert fetch_po_token("imTeMjjlHUs") == (None, None)
 
-    @patch("chzzktube.infra.po_client.urllib.request.urlopen")
+    @patch("minint.infra.po_client.urllib.request.urlopen")
     def test_fetch_error(self, mock_urlopen):
         mock_urlopen.side_effect = Exception("server down")
         assert fetch_po_token("imTeMjjlHUs") == (None, None)

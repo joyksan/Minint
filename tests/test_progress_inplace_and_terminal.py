@@ -50,10 +50,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.diagnostics.log_event import LogEvent
-from chzzktube.pipeline import finalizer_handler as finalizer
-from chzzktube.pipeline import progress_emitter_service as pe
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_event import LogEvent
+from minint.pipeline import finalizer_handler as finalizer
+from minint.pipeline import progress_emitter_service as pe
 
 
 def _dl_ctx(**kw):
@@ -132,7 +132,7 @@ class TestProgressTickUpdatesInPlace:
         문자열의 100%만 보고 완료라 단정하면 실패를 성공으로 기록한다.
         그래서 진행·완료 판정은 전부 ①로 이관했다.
         """
-        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         bridge = YtLoggerBridge()
         for line in (
@@ -148,7 +148,7 @@ class TestProgressTickUpdatesInPlace:
         """진행 재발행 경로는 죽었다 — 있으면 경합이 되살아난다."""
         import pytest
 
-        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         with pytest.raises(NotImplementedError):
             YtLoggerBridge()._emit_progress("[download] 42%")
@@ -182,7 +182,7 @@ class TestProgressTickUpdatesInPlace:
         """[결함 A] 틱 4개 → TUI 버퍼에 진행 라인 1줄만 남는다."""
         from PySide6.QtWidgets import QTextEdit
 
-        from chzzktube.ui.log_console import ConciseLogConsole
+        from minint.ui.log_console import ConciseLogConsole
 
         console = ConciseLogConsole(QTextEdit())
         for pct in (10, 40, 70, 99):

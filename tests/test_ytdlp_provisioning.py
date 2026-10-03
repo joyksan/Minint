@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.core.config import yt_dlp_package_dir
-from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY, ComponentType
+from minint.core.config import yt_dlp_package_dir
+from minint.infra.provisioning.resolver import MIRROR_REGISTRY, ComponentType
 
 
 def _make_whl(path: Path, code_dir: str = "yt_dlp", version: str = "2026.8.19") -> Path:
@@ -32,13 +32,13 @@ def _make_whl(path: Path, code_dir: str = "yt_dlp", version: str = "2026.8.19") 
 
 
 def _extract(whl: Path, dest: Path) -> None:
-    from chzzktube.infra.archiver import safe_extract_zip
+    from minint.infra.archiver import safe_extract_zip
 
     safe_extract_zip(whl, dest)
 
 
 def _spec():
-    from chzzktube.infra.provisioning.resolver import ComponentSpec
+    from minint.infra.provisioning.resolver import ComponentSpec
 
     return ComponentSpec(
         name="yt-dlp", type=ComponentType.PYTHON_PKG, mirrors=(),
@@ -76,7 +76,7 @@ class TestInstallPathContract:
         설치 위치와 달라진다. 그 차이를 개발 중에 못 보면 **사용자 첫 기동에서만**
         터진다(ADR-011이 실제로 겪은 일).
         """
-        from chzzktube.core import config
+        from minint.core import config
 
         monkeypatch.setattr(config, "is_frozen", lambda: True)
         monkeypatch.setattr(config, "writable_base", lambda: "/tmp/cz-state")
@@ -84,7 +84,7 @@ class TestInstallPathContract:
 
     def test_env_override_works(self, monkeypatch, tmp_path):
         """진단/CI용 환경변수 오버라이드 — 수급을 안 건드리고 시험할 수 있어야 한다."""
-        from chzzktube.core import config
+        from minint.core import config
 
         monkeypatch.setenv("CHZZKTUBE_YTDLP_DIR", str(tmp_path / "custom"))
         assert config.yt_dlp_package_dir() == str(tmp_path / "custom")
@@ -106,8 +106,8 @@ class TestSingleExtractionPath:
         """
         import asyncio
 
-        from chzzktube.infra.provisioning import executor as ex_mod
-        from chzzktube.infra.provisioning.executor import Executor
+        from minint.infra.provisioning import executor as ex_mod
+        from minint.infra.provisioning.executor import Executor
 
         calls: list[Path] = []
         monkeypatch.setattr(
@@ -115,11 +115,11 @@ class TestSingleExtractionPath:
             lambda archive, dest, *a, **k: calls.append(Path(dest)),
         )
         monkeypatch.setattr(
-            "chzzktube.infra.updater._extract_pylib_whl",
+            "minint.infra.updater._extract_pylib_whl",
             lambda whl, root, prefix: (calls.append(Path(root)), True)[1],
         )
         monkeypatch.setattr(
-            "chzzktube.core.config.yt_dlp_package_dir",
+            "minint.core.config.yt_dlp_package_dir",
             lambda: str(tmp_path / "yt-dlp"),
         )
 
@@ -144,14 +144,14 @@ class TestSingleExtractionPath:
         """해제 실패를 조용히 넘기지 않는다 — 실패한 채 '설치됨'이 된다."""
         import asyncio
 
-        from chzzktube.infra.provisioning.executor import Executor
+        from minint.infra.provisioning.executor import Executor
 
         monkeypatch.setattr(
-            "chzzktube.infra.updater._extract_pylib_whl",
+            "minint.infra.updater._extract_pylib_whl",
             lambda whl, root, prefix: False,
         )
         monkeypatch.setattr(
-            "chzzktube.core.config.yt_dlp_package_dir",
+            "minint.core.config.yt_dlp_package_dir",
             lambda: str(tmp_path / "yt-dlp"),
         )
         plan = type("P", (), {
@@ -178,7 +178,7 @@ class TestVerifierDoesNotImport:
             `import failed: No module named 'yt_dlp'`로 실패했다.
         원인은 verifier가 **sys.path에 없는 경로**를 import했기 때문이다.
         """
-        from chzzktube.infra.provisioning.verifier import Verifier
+        from minint.infra.provisioning.verifier import Verifier
 
         root = tmp_path / "yt-dlp"
         _make_whl(tmp_path / "y.whl")
@@ -198,7 +198,7 @@ class TestVerifierDoesNotImport:
         느슨해진다. 그대로 두면 `yt_dlp/` 디렉터리 하나만 있으면 통과한다.
         코드 디렉터리까지 봐야 부분 해제를 잡는다.
         """
-        from chzzktube.infra.provisioning.verifier import Verifier
+        from minint.infra.provisioning.verifier import Verifier
 
         root = tmp_path / "yt-dlp"
         (root / "yt_dlp-2026.8.19.dist-info").mkdir(parents=True)
@@ -213,7 +213,7 @@ class TestVerifierDoesNotImport:
 
     def test_verifier_reports_missing_dist_info(self, tmp_path):
         """아무것도 없으면 실패 — 사유가 말해야 한다."""
-        from chzzktube.infra.provisioning.verifier import Verifier
+        from minint.infra.provisioning.verifier import Verifier
 
         r = Verifier.verify_python_pkg(_spec(), tmp_path / "yt-dlp")
         assert r.success is False
@@ -229,7 +229,7 @@ class TestVerifierDoesNotImport:
 
         [검증법] 정상 해제 경로를 태운 뒤 sys.path가 그대로인지 본다.
         """
-        from chzzktube.infra.provisioning.verifier import Verifier
+        from minint.infra.provisioning.verifier import Verifier
 
         root = tmp_path / "yt-dlp"
         _make_whl(tmp_path / "y.whl")
@@ -237,7 +237,7 @@ class TestSelfHealCycle:
     """삭제 → 재수급 → 검증 → deps 갱신이 끊기지 않는다 (종단 계약)."""
 
     def _manifest(self, install_path="yt-dlp"):
-        from chzzktube.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+        from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
 
         return ProvisionManifest(schema_version=1, components={
             "ytdlp": ComponentRecord(
@@ -289,13 +289,13 @@ class TestPylibIsGone:
         """부트스트랩 모듈이 다시 생기면 안 된다."""
         import importlib.util
 
-        assert importlib.util.find_spec("chzzktube.infra.pylib_bootstrap") is None, (
+        assert importlib.util.find_spec("minint.infra.pylib_bootstrap") is None, (
             "pylib_bootstrap이 살아있다 — `.pylib` 경로가 되살아난다"
         )
 
     def test_config_has_no_pylib_paths(self):
         """경로 SSOT에 `.pylib` 함수가 남아있으면 안 된다."""
-        from chzzktube.core import config
+        from minint.core import config
 
         for name in ("pylib_overlay_path", "_pylib_root"):
             assert not hasattr(config, name), (
@@ -345,8 +345,8 @@ class TestRefreshOverlayContract:
         """
         import sys as _sys
 
-        from chzzktube.infra.provisioning import committer as c_mod
-        from chzzktube.infra.provisioning.committer import Committer
+        from minint.infra.provisioning import committer as c_mod
+        from minint.infra.provisioning.committer import Committer
 
         pkg = tmp_path / "yt-dlp"
         (pkg / "yt_dlp").mkdir(parents=True)
@@ -359,7 +359,7 @@ class TestRefreshOverlayContract:
         # str을 돌려주는 이유는 monkeypatch 계약(경로 함수는 str을 준다)이며,
         # Committer.__init__가 Path()로 감싼다 — 그 계약을 함께 검증한다.
         monkeypatch.setattr(
-            "chzzktube.core.config.yt_dlp_package_dir", lambda: str(pkg)
+            "minint.core.config.yt_dlp_package_dir", lambda: str(pkg)
         )
 
         seen: list[str] = []
@@ -395,7 +395,7 @@ class TestRefreshOverlayContract:
         """
         import inspect
 
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         params = inspect.signature(ytdlp_inprocess.bootstrap).parameters
         assert not params, (

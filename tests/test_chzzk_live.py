@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-import chzzktube.core.chzzk_client as api
-import chzzktube.pipeline.target_downloader as td
-from chzzktube.pipeline.classifier_service import ClassifiedTarget, ContentKind, ItemClassifier
+import minint.core.chzzk_client as api
+import minint.pipeline.target_downloader as td
+from minint.pipeline.classifier_service import ClassifiedTarget, ContentKind, ItemClassifier
 
 
 @pytest.fixture

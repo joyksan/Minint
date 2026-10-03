@@ -13,16 +13,16 @@
 """
 import pytest
 
-import chzzktube.infra.updater as updater
-from chzzktube.core.diagnostics.log_event import STATUSES
-from chzzktube.core.diagnostics.log_emitter_service import format_log_line
-from chzzktube.ui.log_console import _log_line_segments
-from chzzktube.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN
+import minint.infra.updater as updater
+from minint.core.diagnostics.log_event import STATUSES
+from minint.core.diagnostics.log_emitter_service import format_log_line
+from minint.ui.log_console import _log_line_segments
+from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN
 
 
 def _fresh(monkeypatch, tmp_path, first_run: bool):
     """빈 manifest + 미설치 바이너리, first_run 여부 지정."""
-    import chzzktube.infra.paths as paths
+    import minint.infra.paths as paths
 
     base = tmp_path / "cz_first"
     # 루프에서 두 번 호출될 수 있다 (first_run True/False 비교) — 재사용 허용
@@ -33,15 +33,15 @@ def _fresh(monkeypatch, tmp_path, first_run: bool):
     updater._DEPS_INTEGRITY_CACHE["result"] = None
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
 
-    monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
-    monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
+    monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: None)
+    monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.po_client.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.pot_provider_service.pot_readiness",
                         lambda *a, **k: (False, "not built"))
-    monkeypatch.setattr("chzzktube.infra.pot_server_service.pot_readiness",
+    monkeypatch.setattr("minint.infra.pot_server_service.pot_readiness",
                         lambda *a, **k: (False, "not built"))
 
 
@@ -154,7 +154,7 @@ class TestFirstRunProgressBar:
         import inspect
         import textwrap
 
-        from chzzktube.workers.updater import UpdateWorker
+        from minint.workers.updater import UpdateWorker
 
         tree = ast.parse(textwrap.dedent(
             inspect.getsource(UpdateWorker._do_check)
@@ -186,7 +186,7 @@ class TestFirstRunProgressBar:
     def test_first_run_starts_provisioning(self):
         """첫 실행은 _start_first_run_provisioning으로 분기한다."""
         src = __import__("inspect").getsource(
-            __import__("chzzktube.ui.main_window", fromlist=["x"]).MainWindow
+            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
             ._on_update_check_done
         )
         assert "is_first_run()" in src, "is_first_run 분기가 없다"
@@ -197,7 +197,7 @@ class TestFirstRunProgressBar:
     def test_first_run_keeps_gate_closed(self):
         """수급이 끝나기 전까지 게이트는 닫혀 있다 (입력 잠금 유지)."""
         src = __import__("inspect").getsource(
-            __import__("chzzktube.ui.main_window", fromlist=["x"]).MainWindow
+            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
             ._start_first_run_provisioning
         )
         assert 'report_deps(False' in src, (
@@ -211,7 +211,7 @@ class TestFirstRunProgressBar:
     def test_first_run_connects_upgrade_done(self):
         """수급 완료 시 _on_upgrade_done이 연결돼야 게이트가 열린다."""
         src = __import__("inspect").getsource(
-            __import__("chzzktube.ui.main_window", fromlist=["x"]).MainWindow
+            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
             ._start_first_run_provisioning
         )
         assert "upgrade_done.connect(self._on_upgrade_done)" in src, (
@@ -237,7 +237,7 @@ class TestFetchContract:
 
         이제 계약은 "게이트가 verdict(block/rebuild)로 닫힌다"다.
         """
-        from chzzktube.workers import updater as uw
+        from minint.workers import updater as uw
 
         src = __import__("inspect").getsource(uw.UpdateWorker._do_check)
         assert 'status in ("FAIL", "FETCH")' not in src, (
@@ -250,7 +250,7 @@ class TestFetchContract:
 
     def test_first_run_header_emitted(self):
         """첫 실행에는 컨텍스트 헤더 1줄이 발행된다."""
-        from chzzktube.workers.updater import UpdateWorker
+        from minint.workers.updater import UpdateWorker
 
         src = __import__("inspect").getsource(UpdateWorker._do_check)
         assert "first launch - fetching dependencies" in src, (

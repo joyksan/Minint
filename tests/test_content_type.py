@@ -1,7 +1,7 @@
-"""chzzktube.core.content_type 단위 테스트 — 콘텐츠 종류(VOD/Live/Clip/Shorts/Playlist 등) 판정."""
+"""minint.core.content_type 단위 테스트 — 콘텐츠 종류(VOD/Live/Clip/Shorts/Playlist 등) 판정."""
 import pytest
 
-from chzzktube.core.content_type import (
+from minint.core.content_type import (
     detect_content_type,
     detect_log_content_kind,
 )
@@ -22,14 +22,14 @@ class TestLiveStateFromExtractorFlags:
     """
 
     def test_live_status_active_is_live(self):
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state(
             {"is_live": True, "live_status": "is_live"}
         ) == "live"
 
     def test_live_status_over_states(self):
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         for s in ("was_live", "post_live", "not_live", "ended"):
             assert IC.resolve_live_state(
@@ -38,7 +38,7 @@ class TestLiveStateFromExtractorFlags:
 
     def test_chzzk_vocabulary_normalized(self):
         """커스텀 치지직 API 어휘도 같은 SSOT 경로로 정규화된다."""
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state({"live_status": "PROGRESS"}) == "live"
         assert IC.resolve_live_state({"live_status": "CLOSE"}) == "over"
@@ -46,7 +46,7 @@ class TestLiveStateFromExtractorFlags:
 
     def test_missing_flags_is_unknown_not_guessed(self):
         """플래그가 없으면 unknown — 지어내지 않는다(폴백 없음 원칙)."""
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         assert IC.resolve_live_state({}) == "unknown"
         assert IC.resolve_live_state(None) == "unknown"
@@ -57,7 +57,7 @@ class TestLiveStateFromExtractorFlags:
         yt-dlp 실측: 이 링크는 is_live=false, live_status="is_live"이 아니라
         "was_live"/"not_live"다. URL에 /live/가 있어도 플래그가 우선한다.
         """
-        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         t = IC.classify(
             "https://www.youtube.com/watch?v=ENDED_ID",
@@ -69,7 +69,7 @@ class TestLiveStateFromExtractorFlags:
         """[치지직 예외] 종료된 치지직 라이브(live_status=CLOSE)는 라이브 경로로
         유지되어야 한다 (재시도/대기 로직이 live 경로에 묶여 있음).
         """
-        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         t = IC.classify(
             "https://chzzk.naver.com/live/75cbf180290530ff049e7b2f6ef1e411",
@@ -325,17 +325,17 @@ class TestChzzkFlagRouting:
 
     @staticmethod
     def _k(url, info):
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
         return IC.classify(url, info).kind
 
     @staticmethod
     def classify(url, info):
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
         return IC.classify(url, info)
 
     def test_clip_id_flag(self):
         """[실측] clip API는 clip_id를 뱉는다 → URL과 무관하게 CLIP."""
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         # /video/ 경로여도 clip_id가 있으면 clip이다
         assert self._k(
@@ -345,7 +345,7 @@ class TestChzzkFlagRouting:
 
     def test_live_status_flag(self):
         """[실측] live API는 live_status를 뱉는다 (PROGRESS/CLOSE)."""
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         for st in ("PROGRESS", "CLOSE", "UNKNOWN"):
             assert self._k(
@@ -355,7 +355,7 @@ class TestChzzkFlagRouting:
 
     def test_ended_live_stays_live_kind(self):
         """[기존 계약 유지] 종료(live_status=CLOSE)도 LIVE_CHZZK로 유지."""
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/live/xyz",
@@ -368,7 +368,7 @@ class TestChzzkFlagRouting:
         URL이 아니라 플래그가 진실이다 — YouTube에서 검증한 것과 동일한
         원칙을 치지직에도 적용한다.
         """
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/video/123456",
@@ -377,7 +377,7 @@ class TestChzzkFlagRouting:
 
     def test_vod_without_flags_is_vod(self):
         """[실측] vod API는 live_status를 뱉지 않는다 → VOD."""
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/video/123456",
@@ -386,7 +386,7 @@ class TestChzzkFlagRouting:
 
     def test_clip_url_fallback_without_api_result(self):
         """[폴백] API 호출 전에는 clip 경로로 판별한다 (호출 경로 결정용)."""
-        from chzzktube.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind
 
         assert self._k("https://chzzk.naver.com/clips/abc", {}) is ContentKind.CLIP
 
@@ -446,7 +446,7 @@ class TestPlaylistCountUnit:
         """[계선] UI가 count_unit을 하드코딩 'videos'로 덮어쓰지 않는다."""
         import inspect
 
-        from chzzktube.ui.main_window import MainWindow
+        from minint.ui.main_window import MainWindow
 
         src = inspect.getsource(MainWindow.stop_analysis_anim)
         assert "count_unit" in src, "UI가 count_unit을 읽지 않는다"

@@ -2,14 +2,14 @@
 
 - config.APP_VERSION은 유일한 런타임 진실 공급원이다.
 - pyproject.toml의 version은 config.APP_VERSION의 숫자 부분과 정확히 일치해야 한다.
-- chzzktube.__version__은 pyproject.toml의 version과 일치해야 한다.
+- minint.__version__은 pyproject.toml의 version과 일치해야 한다.
 - README.md 및 docs/HANDOVER.md의 버전 선언이 config.APP_VERSION과 일치해야 한다.
 """
 import re
 from pathlib import Path
 
-import chzzktube
-from chzzktube.core import config
+import minint
+from minint.core import config
 
 
 def _repo_root() -> Path:
@@ -23,10 +23,10 @@ def test_config_version_and_alias():
 
 
 def test_package_metadata_version_matches_config():
-    """chzzktube.__version__이 config.APP_VERSION 숫자와 일치해야 함."""
+    """minint.__version__이 config.APP_VERSION 숫자와 일치해야 함."""
     clean_ver = config.APP_VERSION.lstrip("v")
-    assert chzzktube.__version__ == clean_ver
-    assert chzzktube.APP_VERSION == config.APP_VERSION
+    assert minint.__version__ == clean_ver
+    assert minint.APP_VERSION == config.APP_VERSION
 
 
 def test_pyproject_version_matches_config():

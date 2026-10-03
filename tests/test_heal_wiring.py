@@ -22,7 +22,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.pipeline.target_downloader import youtube_vod as yv
+from minint.pipeline.target_downloader import youtube_vod as yv
 
 
 def _ctx():
@@ -93,7 +93,7 @@ class TestProvisionSyncContract:
             return types.SimpleNamespace(success=True, component=component, error=None)
 
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.bridge.provision_component_sync", _fake
+            "minint.infra.provisioning.bridge.provision_component_sync", _fake
         )
         assert yv._provision_sync("ffmpeg", "ffmpeg") is True
         # force=True가 아니면 0바이트 ffmpeg은 "설치됨"으로 보고 스킵된다.
@@ -103,7 +103,7 @@ class TestProvisionSyncContract:
     def test_none_result_means_recovered(self, monkeypatch, captured):
         """`None`(이미 최신)은 결함이 사라졌다는 뜻이므로 heal 성공이다."""
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.bridge.provision_component_sync",
+            "minint.infra.provisioning.bridge.provision_component_sync",
             lambda component, log_func=None, channel="stable", force=False: None,
         )
         assert yv._provision_sync("ffmpeg", "ffmpeg") is True
@@ -111,7 +111,7 @@ class TestProvisionSyncContract:
 
     def test_failure_result_returns_false(self, monkeypatch, captured):
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.bridge.provision_component_sync",
+            "minint.infra.provisioning.bridge.provision_component_sync",
             lambda component, log_func=None, channel="stable", force=False:
                 types.SimpleNamespace(success=False, component=component, error="boom"),
         )
@@ -124,7 +124,7 @@ class TestProvisionSyncContract:
             raise RuntimeError("network down")
 
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.bridge.provision_component_sync", _raise
+            "minint.infra.provisioning.bridge.provision_component_sync", _raise
         )
         assert yv._provision_sync("ffmpeg", "ffmpeg") is False
         assert any(e[0] == "FAIL" for e in captured)
@@ -140,7 +140,7 @@ class TestProvisionSyncContract:
             ]
 
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.bridge.provision_all_sync", _fake_all
+            "minint.infra.provisioning.bridge.provision_all_sync", _fake_all
         )
         assert yv._provision_sync("전체", None) is True
         assert calls["stale_only"] is True, "전체 heal이 정상 컴포넌트까지 재수급한다"
@@ -264,6 +264,6 @@ class TestBusinessErrorNeverHeals:
 
 
 def _real_analyze(ex):
-    from chzzktube.infra.dep_fault_signal import analyze
+    from minint.infra.dep_fault_signal import analyze
 
     return analyze(ex)

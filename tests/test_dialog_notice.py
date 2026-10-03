@@ -13,8 +13,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QPushButton
 
-from chzzktube.ui import theme
-from chzzktube.ui.dialogs import TuiNoticeDialog, show_info_message
+from minint.ui import theme
+from minint.ui.dialogs import TuiNoticeDialog, show_info_message
 
 
 def _labels(dlg):
@@ -54,7 +54,7 @@ def test_show_info_message_delegates_to_notice(monkeypatch):
         def exec(self):
             seen["exec_called"] = True
 
-    monkeypatch.setattr("chzzktube.ui.dialogs.TuiNoticeDialog", _Spy)
+    monkeypatch.setattr("minint.ui.dialogs.TuiNoticeDialog", _Spy)
     show_info_message(None, "초기화", "쿠키가 초기화되었습니다.")
     assert seen.get("exec_called") is True
     assert seen.get("ok_label") == "OK"

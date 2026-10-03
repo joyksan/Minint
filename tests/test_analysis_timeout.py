@@ -19,10 +19,10 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, Signal
 
-import chzzktube.control.controller as controller_module
-import chzzktube.ui.main_window as main_module
-from chzzktube.control.controller import MediaController
-from chzzktube.core.diagnostics import log_emitter_service as log_emitter
+import minint.control.controller as controller_module
+import minint.ui.main_window as main_module
+from minint.control.controller import MediaController
+from minint.core.diagnostics import log_emitter_service as log_emitter
 
 
 class _StubAnalyzer(QObject):
@@ -66,7 +66,7 @@ class _TimeoutFake:
         self.abandoned = 0
         self.logs = []
         self.ui_updates = 0
-        from chzzktube.control.controller import SessionState
+        from minint.control.controller import SessionState
         self._state = SessionState(analyzing=analyzing, picking=True)
         ctrl = SimpleNamespace(
             analyzing=analyzing,
@@ -283,7 +283,7 @@ class _EndFake:
     def __init__(self):
         from dataclasses import replace
 
-        from chzzktube.control.controller import SessionState
+        from minint.control.controller import SessionState
         self._state = SessionState(analyzing=True)
         ctrl = SimpleNamespace(
             state=self._state,
@@ -449,7 +449,7 @@ def test_timeout_polling_stops_until_next_analysis():
     """만료 복구는 1회이며 재분석은 이전 만료와 독립된 기한을 갖는다."""
     from unittest.mock import Mock
 
-    from chzzktube.infra.watchdog import ANALYSIS_TIMEOUT_SEC, LivenessWatchdog
+    from minint.infra.watchdog import ANALYSIS_TIMEOUT_SEC, LivenessWatchdog
 
     now = [0.0]
     fake = _TimeoutFake()

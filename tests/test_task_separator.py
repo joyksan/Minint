@@ -23,7 +23,7 @@ sys.path.insert(0, '.')
 
 from PySide6.QtWidgets import QTextEdit  # noqa: E402
 
-from chzzktube.ui.log_console import ConciseLogConsole  # noqa: E402
+from minint.ui.log_console import ConciseLogConsole  # noqa: E402
 
 
 def _sep_count(console):
@@ -326,7 +326,7 @@ class TestQueueBoundaryPolicy:
         넣으면 '진행 중인가' 판정이 필요하고(동기 separator vs 비동기 결과),
         그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다.
         """
-        from chzzktube.ui import main_window as mw
+        from minint.ui import main_window as mw
 
         src = inspect.getsource(mw.MainWindow.on_analyze_error)
         assert "add_concise_task_separator()" not in src, (
@@ -340,7 +340,7 @@ class TestQueueBoundaryPolicy:
         구분할 필요없지. URL 분석 때만 한 줄 띄우면, 그 전 작업이 뭐든간에
         사용자 의도가 들어간 가장 순수한 판정이다."
         """
-        from chzzktube.ui import main_window as mw
+        from minint.ui import main_window as mw
 
         src = inspect.getsource(mw.MainWindow.on_analyze_success)
         assert "add_concise_task_separator()" not in src, (
@@ -362,7 +362,7 @@ class TestQueueBoundaryPolicy:
         결과 뒤에는 개행이 사라졌다(실측 2026-09-28, 사용자 스크린샷).
         개행을 '분석 기동'으로 옮기면 판정이 필요 없어진다.
         """
-        from chzzktube.ui import main_window as mw
+        from minint.ui import main_window as mw
 
         src = open(
             mw.__file__, encoding="utf-8"
@@ -432,7 +432,7 @@ class TestRowHeightInvariant:
     def _block_heights(self, qapp, lines):
         from PySide6.QtWidgets import QTextEdit
 
-        from chzzktube.ui.log_console import ConciseLogConsole
+        from minint.ui.log_console import ConciseLogConsole
 
         c = ConciseLogConsole(QTextEdit())
         c.te.resize(1600, 400)
@@ -477,7 +477,7 @@ class TestRowHeightInvariant:
 
         글리프를 삭제해 정보를 잃는 방법이 아님을 고정한다.
         """
-        from chzzktube.ui.log_console import _split_runs, detect_emoji
+        from minint.ui.log_console import _split_runs, detect_emoji
 
         assert detect_emoji("\U0001F3AE") is True
         assert detect_emoji("a") is False
@@ -503,7 +503,7 @@ class TestConsoleFrameRemoved:
         """
         from PySide6.QtWidgets import QFrame
 
-        from chzzktube.ui import main_window as mw
+        from minint.ui import main_window as mw
 
         win = mw.MainWindow()
         try:
@@ -531,12 +531,12 @@ class TestTruncateTail:
            "10.0.0.5:5432 (database down)")
 
     def _line(self, stage="ANAL", status="OK", scope="YT", msg=None):
-        from chzzktube.core.diagnostics.log_emitter_service import format_log_line
+        from minint.core.diagnostics.log_emitter_service import format_log_line
         return format_log_line(stage=stage, status=status, scope=scope,
                                msg=self.TITLE if msg is None else msg)
 
     def _render(self, qapp, line, width=1000):
-        from chzzktube.ui.log_console import ConciseLogConsole
+        from minint.ui.log_console import ConciseLogConsole
         c = ConciseLogConsole(QTextEdit())
         c.te.resize(width, 400)
         qapp.processEvents()
@@ -545,7 +545,7 @@ class TestTruncateTail:
     def _fm(self):
         from PySide6.QtGui import QFontMetrics
 
-        from chzzktube.ui.theme import get_tui_font
+        from minint.ui.theme import get_tui_font
         return QFontMetrics(get_tui_font(10))
 
     def test_header_is_never_cut_even_when_msg_is_huge(self, qapp):
@@ -554,7 +554,7 @@ class TestTruncateTail:
         [BUG-7 회귀] 헤더 경계를 ' │ '로 찾으면 헤더가 msg로 밀려 통째로
         잘린다. 헤더는 4컬럼의 앵커이므로 어떤 경우에도 잘리지 않아야 한다.
         """
-        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
         line = self._line(msg=self.TITLE * 20)
         for width in (120, 300, 600, 1000):
             out = self._render(qapp, line, width=width)
@@ -572,7 +572,7 @@ class TestTruncateTail:
         [0aff1be 회귀] 그 버전은 `reversed()`로 앞에서 잘라 `…`를 앞에
         붙였다. 잘린 방향과 표시 위치가 어긋난 계약이다.
         """
-        from chzzktube.ui import log_console as LC
+        from minint.ui import log_console as LC
         fm = self._fm()
         msg = self.TITLE
         out = LC._truncate_tail(msg, 200, fm)
@@ -585,7 +585,7 @@ class TestTruncateTail:
 
     def test_wide_budget_shows_original_without_ellipsis(self, qapp):
         """전체가 예산 안이면 `…` 없이 원문 그대로 — '잘림'이 아니라 정직."""
-        from chzzktube.ui import log_console as LC
+        from minint.ui import log_console as LC
         fm = self._fm()
         out = LC._truncate_tail(self.TITLE, 4000, fm)
         assert out == self.TITLE, f"충분한 예산인데 변했다: {out!r}"
@@ -598,7 +598,7 @@ class TestTruncateTail:
         본질적 한계다. 중간 생략 표기는 2줄을 요구하고, F12(§12-47)가
         전문 창고다. TUI가 없는 정보를 만들어내지 않는 게 우선이다.
         """
-        from chzzktube.ui import log_console as LC
+        from minint.ui import log_console as LC
         fm = self._fm()
         out = LC._truncate_tail(self.ERR, 200, fm)
         assert out.startswith("analysis failed"), f"왼쪽이 잘렸다: {out!r}"
@@ -608,7 +608,7 @@ class TestTruncateTail:
 
     def test_degenerate_budgets(self, qapp):
         """예산이 0 이하거나 '…' 한 글자도 못 담으면 안전하게 물러난다."""
-        from chzzktube.ui import log_console as LC
+        from minint.ui import log_console as LC
         fm = self._fm()
         assert LC._truncate_tail(self.TITLE, 0, fm) == ""
         assert LC._truncate_tail(self.TITLE, -5, fm) == ""
@@ -632,7 +632,7 @@ class TestTruncateTail:
         """
         import time
 
-        from chzzktube.ui.log_console import ConciseLogConsole
+        from minint.ui.log_console import ConciseLogConsole
         c = ConciseLogConsole(QTextEdit())
         c.te.resize(1200, 400)
         qapp.processEvents()

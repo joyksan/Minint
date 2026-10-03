@@ -6,9 +6,9 @@ yt-dlp 순정 단일 auto 호출 위임. 빈 스텁 테스트를 실제 계약 �
 """
 import pytest
 
-import chzzktube.pipeline.target_downloader as td
-from chzzktube.core.speed_window import SpeedWindow
-from chzzktube.pipeline.dl_context import DownloadContext
+import minint.pipeline.target_downloader as td
+from minint.core.speed_window import SpeedWindow
+from minint.pipeline.dl_context import DownloadContext
 
 
 class TestFormatSelector:
@@ -54,7 +54,7 @@ class TestNoManualClientChain:
 
     def test_no_retry_clients_constant(self):
         """AnalyzeWorker._RETRY_CLIENTS는 빈 목록 (순정 위임)."""
-        from chzzktube.workers.analyzer import AnalyzeWorker
+        from minint.workers.analyzer import AnalyzeWorker
 
         assert AnalyzeWorker._RETRY_CLIENTS == []
 
@@ -72,7 +72,7 @@ class TestNoManualClientChain:
         import ast
         import pathlib
 
-        pkg_dir = pathlib.Path("chzzktube/pipeline/target_downloader")
+        pkg_dir = pathlib.Path("minint/pipeline/target_downloader")
         banned = {"_QUALITY_CLIENT_CHAIN", "_POT_CLIENTS", "_RETRY_CLIENTS",
                   "forced_client", "client_chain"}
 
@@ -96,7 +96,7 @@ class TestNoManualClientChain:
 
     def test_pure_delegation_runtime_options(self):
         """yt-dlp 옵션 빌더가 클라이언트를 지정하지 않고 순정 위임하는지."""
-        from chzzktube.pipeline.target_downloader.options import _make_ytdl_opts
+        from minint.pipeline.target_downloader.options import _make_ytdl_opts
 
         ctx = DownloadContext(
             cfg={"download_path": "/tmp"},
@@ -123,7 +123,7 @@ class TestDownloadVodTerminalFailFast:
 
     def test_private_video_not_retried(self, monkeypatch):
         """비공개 영상은 재시도 없이 즉시 에러."""
-        from chzzktube.pipeline.classifier_service import (
+        from minint.pipeline.classifier_service import (
             ClassifiedTarget,
             ContentKind,
             StreamCapability,
@@ -150,10 +150,10 @@ class TestDownloadVodTerminalFailFast:
         # 예전처럼 `youtube_vod.yt_dlp.YoutubeDL`을 patch하면 모듈이 없어서
         # AttributeError/ImportError로 새 테스트가 조용히 실패한다.
         monkeypatch.setattr(
-            "chzzktube.pipeline.target_downloader.youtube_vod._yt_download", _fail
+            "minint.pipeline.target_downloader.youtube_vod._yt_download", _fail
         )
         # POT 서버 체크 건너뛰기 (터미널 에러는 POT 재시도 전에 즉시 전파되어야 함)
-        monkeypatch.setattr("chzzktube.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready", lambda ctx, timeout=60.0: False)
+        monkeypatch.setattr("minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready", lambda ctx, timeout=60.0: False)
 
         with pytest.raises(td.YtDownloadError, match="Private video"):
             td._download_vod(ctx, "https://youtu.be/private")
@@ -166,8 +166,8 @@ class TestHttpDownloadWatchdogHeartbeat:
         """5초마다 워치독 하트비트 호출 — 테스트용 0.5초 간격으로 단축."""
         import time
 
-        import chzzktube.pipeline.target_downloader as td
-        import chzzktube.pipeline.target_downloader.error as td_error
+        import minint.pipeline.target_downloader as td
+        import minint.pipeline.target_downloader.error as td_error
 
         # [테스트용] 모듈 내 상수 단축 (5초 → 0.5초)
         td_error._WATCHDOG_HEARTBEAT_INTERVAL = 0.5
@@ -202,7 +202,7 @@ class TestHttpDownloadWatchdogHeartbeat:
                 heartbeats.append(time.monotonic())
         ctx._download_watchdog = FakeWatchdog()
 
-        monkeypatch.setattr("chzzktube.pipeline.target_downloader.chzzk.urllib.request.urlopen", lambda req, timeout=None: SlowResponse())
+        monkeypatch.setattr("minint.pipeline.target_downloader.chzzk.urllib.request.urlopen", lambda req, timeout=None: SlowResponse())
 
         out_path = tmp_path / "test.mp4"
         td._http_download(ctx, "https://example.com/video.mp4", str(out_path))

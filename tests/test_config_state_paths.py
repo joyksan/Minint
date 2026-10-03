@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.core import config
+from minint.core import config
 
 
 class TestPathUnification:
@@ -206,11 +206,11 @@ class TestManifestAbsorption:
         state = tmp_path / "state"
         state.mkdir()
         monkeypatch.setattr(config, "CONFIG_FILE", str(state / "dl_config.json"))
-        monkeypatch.setattr("chzzktube.infra.paths.get_writable_base", lambda: str(state))
+        monkeypatch.setattr("minint.infra.paths.get_writable_base", lambda: str(state))
         return state
 
     def _write_manifest(self, state):
-        from chzzktube.infra.provisioning.manifest import (
+        from minint.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,
         )
@@ -282,7 +282,7 @@ class TestManifestSSOT:
 
     def test_load_prefers_config_deps(self, monkeypatch, tmp_path):
         """config에 deps가 있으면 그것이 SSOT다."""
-        from chzzktube.infra.provisioning.manifest import ProvisionManifest
+        from minint.infra.provisioning.manifest import ProvisionManifest
 
         state = self._state(monkeypatch, tmp_path)
         # manifest 파일에는 구버전 값, config에는 신 값
@@ -304,7 +304,7 @@ class TestManifestSSOT:
 
     def test_load_falls_back_to_manifest_file(self, monkeypatch, tmp_path):
         """config에 deps가 없으면 manifest 파일에서 읽는다 (구버전 호환)."""
-        from chzzktube.infra.provisioning.manifest import ProvisionManifest
+        from minint.infra.provisioning.manifest import ProvisionManifest
 
         state = self._state(monkeypatch, tmp_path)
         state.joinpath("provision_manifest.json").write_text(
@@ -318,7 +318,7 @@ class TestManifestSSOT:
 
     def test_save_syncs_to_config(self, monkeypatch, tmp_path):
         """save()는 manifest 파일 + config deps 양쪽에 쓴다."""
-        from chzzktube.infra.provisioning.manifest import (
+        from minint.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,
         )
@@ -340,7 +340,7 @@ class TestManifestSSOT:
 
     def test_save_outside_state_root_does_not_touch_config(self, monkeypatch, tmp_path):
         """[격리 계약] tmp_path 저장은 사용자 설정을 건드리지 않는다."""
-        from chzzktube.infra.provisioning.manifest import (
+        from minint.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,
         )

@@ -40,8 +40,8 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning import executor as executor_mod
-from chzzktube.infra.provisioning.executor import Executor
+from minint.infra.provisioning import executor as executor_mod
+from minint.infra.provisioning.executor import Executor
 
 
 @pytest.fixture
@@ -54,8 +54,8 @@ def ffmpeg_plan(tmp_path):
     `TypeError`로 즉시 알린다 — 이 덕분에 계획이 틀렸다는 걸 RED 단계에서
     잡았다(무검증 승격 결함과 무관한 실패였음).
     """
-    from chzzktube.infra.provisioning.planner import ProvisionPlan
-    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+    from minint.infra.provisioning.planner import ProvisionPlan
+    from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
     return ProvisionPlan(
         component="ffmpeg",

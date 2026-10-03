@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.infra import node_provider  # noqa: E402
-from chzzktube.infra.dep_fault_signal import analyze  # noqa: E402
+from minint.infra import node_provider  # noqa: E402
+from minint.infra.dep_fault_signal import analyze  # noqa: E402
 
 fails = []
 NODE = node_provider.node_exe()
@@ -101,7 +101,7 @@ print("=== ⑤ 실제 손상 → 스폰 → analyze() E2E (컴포넌트 판별) 
 # node 0바이트 → pot_server._spawn_node_server → OSError → analyze()
 mainjs = None
 try:
-    from chzzktube.infra.pot_server_service import built_server_js
+    from minint.infra.pot_server_service import built_server_js
 
     mainjs = built_server_js()
 except Exception:  # noqa: BLE001

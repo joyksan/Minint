@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning import executor
+from minint.infra.provisioning import executor
 
 
 def _make_tree(root: Path, files: dict) -> Path:

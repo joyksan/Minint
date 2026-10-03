@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtGui import QGuiApplication, QIcon, QImage
 
-from chzzktube.core import config
+from minint.core import config
 
 _REPO = Path(__file__).resolve().parent.parent
 

@@ -14,7 +14,7 @@ abandoned"로 정상 작업을 취소).
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "chzzktube" / "ui" / "main_window.py"
+MAIN = ROOT / "minint" / "ui" / "main_window.py"
 
 
 def _code_without_comments(path: Path) -> str:

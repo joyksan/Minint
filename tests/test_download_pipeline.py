@@ -3,14 +3,14 @@
 [커버리지]
 - DownloadContext: 속도 창·메타 로깅 플래그 상태 변화
 - emit_dl / emit_err: 포맷 규격 (stage/status/platform/spec/speed/pct/bar)
-- chzzktube.infra.pot_provider_service facade: chzzktube.infra.node_provider_service/chzzktube.infra.pot_server 함수 재수출 확인
+- minint.infra.pot_provider_service facade: minint.infra.node_provider_service/minint.infra.pot_server 함수 재수출 확인
 """
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
-import chzzktube
-from chzzktube.core.diagnostics.log_emitter_service import emit_dl, emit_err, format_log_line_for_event
-from chzzktube.pipeline.dl_context import DownloadContext
+import minint
+from minint.core.diagnostics.log_emitter_service import emit_dl, emit_err, format_log_line_for_event
+from minint.pipeline.dl_context import DownloadContext
 
 
 def _rendered(event):
@@ -26,7 +26,7 @@ def patch_cli_raw_output(fake_out):
     fake_proc.stdout = fake_out
     fake_proc.stderr = ""
     with patch.object(subprocess, "run", return_value=fake_proc), \
-         patch.object(chzzktube.infra.updater, "_cli_base", return_value=["ffmpeg"]):
+         patch.object(minint.infra.updater, "_cli_base", return_value=["ffmpeg"]):
         yield
 
 
@@ -90,35 +90,35 @@ class TestEmitErr:
 
 
 class TestPotProviderFacade:
-    """chzzktube.infra.pot_provider_service facade: chzzktube.infra.node_provider_service/chzzktube.infra.pot_server 함수 재수출 검증."""
+    """minint.infra.pot_provider_service facade: minint.infra.node_provider_service/minint.infra.pot_server 함수 재수출 검증."""
 
     def test_reexports_from_node_provider(self):
-        """facade가 chzzktube.infra.node_provider_service 함수들을 올바르게 재수출하는지 확인."""
+        """facade가 minint.infra.node_provider_service 함수들을 올바르게 재수출하는지 확인."""
         for name in ["node_exe", "node_major_version", "npm_exe", "node_ok",
                       "ensure_node_runtime", "bundled_npm_ok"]:
-            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.node_provider_service, name), \
+            assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.node_provider_service, name), \
                 f"pot_provider.{name} is not node_provider.{name}"
 
     def test_reexports_from_pot_server(self):
-        """facade가 chzzktube.infra.pot_server 함수들을 올바르게 재수출하는지 확인."""
+        """facade가 minint.infra.pot_server 함수들을 올바르게 재수출하는지 확인."""
         for name in ["server_home", "latest_server_ver", "server_installed_ver",
                       "built_server_js", "pot_readiness", "_spawn_existing", "ensure_node_server",
                       "download_and_install_source"]:
-            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.pot_server_service, name), \
+            assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.pot_server_service, name), \
                 f"pot_provider.{name} is not pot_server.{name}"
 
     def test_pot_readiness_contract(self):
         """pot_readiness: 네트워크·Popen 없이 (bool, str) 반환."""
-        from chzzktube.infra.pot_server_service import pot_readiness
+        from minint.infra.pot_server_service import pot_readiness
         ready, reason = pot_readiness()
         assert isinstance(ready, bool)
         assert isinstance(reason, str) and reason != ""
 
     def test_deps_pot_readiness_labels(self):
         """check_deps POT 분기: FAIL 오경보 금지 — OK running / SKIP *."""
-        from chzzktube.infra import updater
+        from minint.infra import updater
         results = {
             label: (status, msg, verdict)
             for label, status, msg, verdict in updater.check_deps()
@@ -128,7 +128,7 @@ class TestPotProviderFacade:
         assert status in ("OK", "SKIP"), f"POT DEPS must not FAIL on idle: {status} {msg}"
         # [ADR-018] verdict가 status 파싱 없이 같은 결론을 준다 —
         # 소비자는 문자열이 아니라 **enum**을 읽어야 한다.
-        from chzzktube.infra.provisioning.verdict import Gate
+        from minint.infra.provisioning.verdict import Gate
 
         assert gate in (Gate.OK, Gate.REBUILD), f"pot gate 이상: {gate!r}"
         if status == "OK":
@@ -147,7 +147,7 @@ class TestPotProviderFacade:
         """acquire_prewarm_lock: O_EXCL 원자 생성 상호배제 + 해제 후 재획득."""
         import os
 
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:
@@ -170,7 +170,7 @@ class TestPotProviderFacade:
         import os
         import time
 
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
         path = pot_server._prewarm_lock_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -185,19 +185,19 @@ class TestPotProviderFacade:
         """pot_readiness(check_stale): 버전 불일치 시 stale reason."""
         from unittest.mock import patch
 
-        from chzzktube.infra import pot_server_service as pot_server
-        with patch.object(chzzktube.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
-             patch.object(chzzktube.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
-             patch.object(chzzktube.infra.pot_server_service, "latest_server_ver", return_value="1.3.2"):
+        from minint.infra import pot_server_service as pot_server
+        with patch.object(minint.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
+             patch("minint.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
+             patch.object(minint.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
+             patch.object(minint.infra.pot_server_service, "latest_server_ver", return_value="1.3.2"):
             ready, reason = pot_server.pot_readiness(check_stale=True)
             assert ready is False
             assert "stale" in reason
         # 네트워크 실패(None) 시 판정 유지
-        with patch.object(chzzktube.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
-             patch.object(chzzktube.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
-             patch.object(chzzktube.infra.pot_server_service, "latest_server_ver", return_value=None):
+        with patch.object(minint.infra.pot_server_service, "built_server_js", return_value="/tmp/main.js"), \
+             patch("minint.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
+             patch.object(minint.infra.pot_server_service, "server_installed_ver", return_value="1.3.1"), \
+             patch.object(minint.infra.pot_server_service, "latest_server_ver", return_value=None):
             ready, reason = pot_server.pot_readiness(check_stale=True)
             assert ready is True
             assert reason == "standby"
@@ -206,11 +206,11 @@ class TestPotProviderFacade:
         """check_deps(log_func): POT 판정+로그 단일 호출 (중복 standby 금지)."""
         from unittest.mock import patch
 
-        from chzzktube.infra import updater
+        from minint.infra import updater
         notes = []
-        with patch("chzzktube.infra.pot_server_service.built_server_js", return_value="/tmp/main.js"), \
-             patch("chzzktube.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
-             patch("chzzktube.infra.po_client.server_ping", return_value=False):
+        with patch("minint.infra.pot_server_service.built_server_js", return_value="/tmp/main.js"), \
+             patch("minint.infra.node_provider_service.node_exe", return_value="/tmp/node"), \
+             patch("minint.infra.po_client.server_ping", return_value=False):
             results = {
                 label: (status, msg, verdict)
                 for label, status, msg, verdict in updater.check_deps(
@@ -218,7 +218,7 @@ class TestPotProviderFacade:
                 )
             }
         assert results["pot"][0] == "SKIP"
-        from chzzktube.infra.provisioning.verdict import Gate
+        from minint.infra.provisioning.verdict import Gate
 
         assert results["pot"][2] is Gate.OK, (
             f"pot gate가 OK가 아니다: {results['pot'][2]!r} — "
@@ -228,7 +228,7 @@ class TestPotProviderFacade:
 
     def test_cli_raw_returns_full_output(self):
         """cli_raw: 수집층은 원문 전량 반환 (절취는 truncate_for_full_log가 담당)."""
-        from chzzktube.infra import updater
+        from minint.infra import updater
         long_line = "configuration: " + "x" * 500
         with patch_cli_raw_output(long_line + "\nline2\nline3"):
             cmdline, out = updater.cli_raw("ffmpeg", "-version")
@@ -239,7 +239,7 @@ class TestPotProviderFacade:
 
     def test_truncate_for_full_log(self):
         """truncate_for_full_log: configuration 블록 제거 + max_lines 초과 시 절단 꼬리."""
-        from chzzktube.infra import updater
+        from minint.infra import updater
 
         # 1. configuration: 및 하위 빌드 설정 줄이 완벽히 제거되는지 검증
         ffmpeg_sample = (
@@ -267,7 +267,7 @@ class TestPotProviderFacade:
         """_pid_alive: 자기 PID는 살아있음, 존재 불가 PID는 죽음."""
         import os
 
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
         assert pot_server._pid_alive(os.getpid()) is True
         assert pot_server._pid_alive(999999) is False
         assert pot_server._pid_alive(None) is False
@@ -278,7 +278,7 @@ class TestPotProviderFacade:
         import os
         import time
 
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:
@@ -298,7 +298,7 @@ class TestPotProviderFacade:
         """log_func 콜백: 획득/해제 경로에서 호출됨."""
         import os
 
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
         try:
             os.remove(pot_server._prewarm_lock_path())
         except OSError:
@@ -315,7 +315,7 @@ class TestPotProviderFacade:
 
         구 병렬-분리 계약(full_only 존재)은 v3.3.0에서 폐기 — 채널은 to_tui 1비트.
         """
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
         concise_got, full_got = [], []
         raw_log.subscribe_concise(lambda m, is_status=False, is_error=False: concise_got.append(m))
         raw_log.subscribe_full(lambda m, t=None: full_got.append(m))
@@ -333,10 +333,10 @@ class TestPotProviderFacade:
         assert full_got and "plain detail message" in full_got[-1].msg
 
     def test_reexports_from_po_client(self):
-        """facade가 chzzktube.infra.po_client 함수들을 올리바르게 재수출하는지 확인."""
+        """facade가 minint.infra.po_client 함수들을 올리바르게 재수출하는지 확인."""
         for name in ["DEFAULT_HOST", "DEFAULT_PORT", "probe_server", "fetch_po_token"]:
-            assert hasattr(chzzktube.infra.pot_provider_service, name), f"pot_provider.{name} missing"
-            assert getattr(chzzktube.infra.pot_provider_service, name) is getattr(chzzktube.infra.po_client, name), \
+            assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
+            assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.po_client, name), \
                 f"pot_provider.{name} is not po_client.{name}"
 
 

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QCoreApplication
 
-from chzzktube.control.pot_manager import POTManager, _POTWorker
+from minint.control.pot_manager import POTManager, _POTWorker
 
 
 def _app():
@@ -89,7 +89,7 @@ def test_worker_finished_keeps_reference_until_finished():
     SIGABRT 크래시가 발생했다(2026-09-15 _POTWorker 실측). _retire가
     run() 완전 반환까지 참조를 보관하는지 검증한다.
     """
-    from chzzktube.control.pot_manager import _POTWorker
+    from minint.control.pot_manager import _POTWorker
 
     _app()
     m = POTManager()

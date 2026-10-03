@@ -1,7 +1,7 @@
-"""chzzktube.core.tool_log 래퍼 + 외부툴 설정 fit 회귀 테스트."""
+"""minint.core.tool_log 래퍼 + 외부툴 설정 fit 회귀 테스트."""
 import os
 
-import chzzktube
+import minint
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -10,7 +10,7 @@ def test_double_timestamp_absent():
     """이중 ts 금지 — TUI 컬럼 + F12 스탬프가 합쳐져도 ts는 1개."""
     import re
 
-    from chzzktube.core.diagnostics.log_emitter_service import format_log_line
+    from minint.core.diagnostics.log_emitter_service import format_log_line
     line = format_log_line(stage="DL", status="RUN", scope="YT",
                            pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
     ts = re.findall(r"\[\d{2}:\d{2}:\d{2}\]", line)
@@ -19,8 +19,8 @@ def test_double_timestamp_absent():
 
 def test_f12_raw_msg_no_double_stamp():
     """F12 원문 보존 — 컬럼 문자열이 아닌 msg 원문이 적재된다."""
-    import chzzktube.ui.main_window as main_module
-    from chzzktube.core.diagnostics.log_event import LogEvent
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics.log_event import LogEvent
 
     class _FakeMain:
         def __init__(self):
@@ -39,7 +39,7 @@ def test_f12_raw_msg_no_double_stamp():
 
 
 def test_apply_post_opts_subtitles_thumbnail_chapters():
-    from chzzktube.core.client_opts import _apply_post_opts
+    from minint.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": True, "subtitle_langs": "ko,en",
                                  "embed_thumbnail": True, "embed_chapters": True})
     assert opts["writesubtitles"] is True
@@ -52,14 +52,14 @@ def test_apply_post_opts_subtitles_thumbnail_chapters():
 
 
 def test_apply_post_opts_all_langs():
-    from chzzktube.core.client_opts import _apply_post_opts
+    from minint.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": True, "subtitle_langs": "all"})
     assert opts.get("allsubtitles") is True
     assert "subtitleslangs" not in opts
 
 
 def test_apply_post_opts_off_is_clean():
-    from chzzktube.core.client_opts import _apply_post_opts
+    from minint.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": False, "embed_thumbnail": False,
                                  "embed_chapters": False})
     assert opts.get("postprocessors") == []
@@ -67,7 +67,7 @@ def test_apply_post_opts_off_is_clean():
 
 
 def test_concurrent_fragments_fit():
-    from chzzktube.core.client_opts import _concurrent_fragments
+    from minint.core.client_opts import _concurrent_fragments
     assert _concurrent_fragments({"fast_download": True, "concurrent_fragments": 8}) == 8
     assert _concurrent_fragments({"fast_download": False, "concurrent_fragments": 8}) == 1
     assert _concurrent_fragments({"fast_download": True}) == 4
@@ -76,15 +76,15 @@ def test_concurrent_fragments_fit():
 
 def test_streamlink_fully_removed():
     """[v3.10.0] Streamlink 완전 제거 — 실행 인자/설정 키/재수출/의존성 부재."""
-    import chzzktube.pipeline.target_downloader as td
-    from chzzktube.core import config
+    import minint.pipeline.target_downloader as td
+    from minint.core import config
 
     # 1. target_downloader 재수출 및 실체 제거
     assert not hasattr(td, "_download_streamlink")
     # 2. 설정 키 제거
     assert "streamlink_quality" not in config.default_config()
     # 3. updater의 streamlink 업그레이드 경로 제거
-    from chzzktube.infra import updater
+    from minint.infra import updater
     assert not hasattr(updater, "_frozen_upgrade_streamlink")
     assert not hasattr(updater, "_extract_streamlink_whl")
     assert all(label != "streamlink" for label, _, _ in updater.PACKAGES)
@@ -101,12 +101,12 @@ def test_streamlink_fully_removed():
         r"streamlink_quality",    # 설정 키
         r"cmd\s*=\s*\[\s*[\"']streamlink",
     )
-    for rel in ("chzzktube/pipeline/target_downloader/youtube_live.py",
-                "chzzktube/pipeline/target_downloader/dispatch.py",
-                "chzzktube/pipeline/target_downloader/__init__.py",
-                "chzzktube/core/config.py",
-                "chzzktube/ui/dialogs.py",
-                "chzzktube/infra/updater.py"):
+    for rel in ("minint/pipeline/target_downloader/youtube_live.py",
+                "minint/pipeline/target_downloader/dispatch.py",
+                "minint/pipeline/target_downloader/__init__.py",
+                "minint/core/config.py",
+                "minint/ui/dialogs.py",
+                "minint/infra/updater.py"):
         with open(os.path.join(root, rel), encoding="utf-8") as f:
             src = f.read()
         for pattern in violations:
@@ -117,10 +117,10 @@ def test_streamlink_fully_removed():
 
 
 def test_tool_log_protocols_importable():
-    from chzzktube.core import tool_log
-    assert hasattr(chzzktube.core.tool_log, "ToolLogger")
-    assert hasattr(chzzktube.core.tool_log, "LineRunner")
-    assert hasattr(chzzktube.core.tool_log, "TokenProvider")
+    from minint.core import tool_log
+    assert hasattr(minint.core.tool_log, "ToolLogger")
+    assert hasattr(minint.core.tool_log, "LineRunner")
+    assert hasattr(minint.core.tool_log, "TokenProvider")
     assert callable(tool_log.make_ytdlp_logger)
     assert callable(tool_log.pump)
     assert callable(tool_log.run_cli)
@@ -128,8 +128,8 @@ def test_tool_log_protocols_importable():
 
 def test_tool_log_pump_absorbs_stderr():
     """pump: 자식 stderr를 LogEvent 원문으로 흡수 → raw 버스."""
-    from chzzktube.core import tool_log
-    from chzzktube.core.diagnostics import raw_log_handler as raw_log
+    from minint.core import tool_log
+    from minint.core.diagnostics import raw_log_handler as raw_log
     got = []
     orig_raw = raw_log.raw
     raw_log.raw = lambda tag, msg, **kw: got.append((tag, str(getattr(msg, "msg", msg)), kw))

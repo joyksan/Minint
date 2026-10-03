@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.infra import pot_server_service as ps  # noqa: E402
+from minint.infra import pot_server_service as ps  # noqa: E402
 
 fails = []
 JS = ps.built_server_js()

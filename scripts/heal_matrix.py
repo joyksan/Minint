@@ -52,7 +52,7 @@ if str(REPO) not in sys.path:
 def _app_data_dir() -> Path:
     """앱 상태 루트 — config가 SSOT다(경로를 여기서 또 만들지 않는다)."""
     try:
-        from chzzktube.core.config import app_data_dir
+        from minint.core.config import app_data_dir
 
         return Path(app_data_dir())
     except Exception:  # noqa: BLE001 — import 실패 시 표준 경로로 폴백
@@ -200,7 +200,7 @@ def banner(msg: str, done: int = 0, total: int = 0) -> None:
 
 def l1_verdict() -> tuple[bool, list[str]]:
     """L1 — 앱이 쓰는 판정 함수를 그대로 부른다. 추측하지 않는다."""
-    from chzzktube.infra.updater import verify_deps_integrity
+    from minint.infra.updater import verify_deps_integrity
 
     return verify_deps_integrity()
 
@@ -228,7 +228,7 @@ def l2_witness(path: Path) -> tuple[bool, str]:
 
 def l3_logs() -> list[str]:
     """L3 — raw_log 버스에서 완료 신호를 모은다."""
-    from chzzktube.core.diagnostics import raw_log_handler as raw_log
+    from minint.core.diagnostics import raw_log_handler as raw_log
 
     return list(getattr(raw_log, "_DONE_CAPTURE", []))
 
@@ -500,7 +500,7 @@ def _dist_only(path: Path) -> str:
     `dist_only`/`no_data` 케이스가 "손상은 적용됐는데 판정이 그대로"로
     나와 0/4 실패했다. 본문 없이 메시지만 반환한다.
     """
-    from chzzktube.core.config import yt_dlp_package_dir
+    from minint.core.config import yt_dlp_package_dir
 
     src = _source_for(path)
     if src is None:
@@ -573,7 +573,7 @@ def _heal_and_verify(name, mode, backup: Path, target: Path, exe: Path,
 
     t_heal0 = time.monotonic()
     try:
-        from chzzktube.infra.provisioning.bridge import (
+        from minint.infra.provisioning.bridge import (
             provision_all_sync,
             provision_component_sync,
         )
@@ -696,7 +696,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
     import importlib
     import sys as _sys
 
-    from chzzktube.infra.dep_fault_signal import analyze
+    from minint.infra.dep_fault_signal import analyze
 
     fails = []
     comp = ""
@@ -747,7 +747,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
             # ③ `youtube_dl_class()`   → None → 앱이 YtdlpError(NOT_INSTALLED)
             #                              → ★ 이것이 heal의 실제 트리거
             # ①②는 앱이 쓰지 않는 경로라 재현이 아니라 **드라이버의 착시**다.
-            from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+            from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
             # [캐시 무효화 — 왜 필수인가 — 실측 2026-09-30]
             # `ytdlp_inprocess.load()`는 `_LOADED/_MODULE`에 import 결과를
@@ -774,7 +774,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
                     )
                     comp = ""
                 else:
-                    from chzzktube.infra.dep_fault_signal import _exc_chain
+                    from minint.infra.dep_fault_signal import _exc_chain
 
                     real = next(_exc_chain(run_ex), run_ex)
                     log(f"[L1-①] OK 실행 실패: {type(real).__name__}: "
@@ -795,7 +795,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
                             log(f"[L1-③] OK component={comp!r}")
             else:
                 # 앱과 정확히 같은 예외를 만든다 — 여기서부터 heal이 시작된다.
-                from chzzktube.infra.ytdlp.runner_service import YtdlpError
+                from minint.infra.ytdlp.runner_service import YtdlpError
 
                 app_ex = YtdlpError(
                     "yt-dlp package not importable", code="NOT_INSTALLED"
@@ -816,7 +816,7 @@ def _run_l1_import_path(name, mode, backup: Path, target: Path, exe: Path,
                     else:
                         log(f"[L1-③] OK component={comp!r}")
         except BaseException as ie:  # noqa: BLE001 — import 자체가 죽은 경우
-            from chzzktube.infra.dep_fault_signal import _exc_chain
+            from minint.infra.dep_fault_signal import _exc_chain
 
             real = next(_exc_chain(ie), ie)
             log(f"[L1-①] OK import 실패 {type(real).__name__}: {str(real)[:60]}")
@@ -874,7 +874,7 @@ def _run_l1_path(name, mode, backup: Path, target: Path,
     import errno as _errno
     import subprocess
 
-    from chzzktube.infra.dep_fault_signal import analyze
+    from minint.infra.dep_fault_signal import analyze
 
     fails = []
     comp = ""
@@ -992,7 +992,7 @@ def _run_l1_path(name, mode, backup: Path, target: Path,
 
 def _remove_data_dir(path: Path) -> str:
     """`.data` 디렉터리만 제거 — RECORD가 가리키는 부재."""
-    from chzzktube.core.config import yt_dlp_package_dir
+    from minint.core.config import yt_dlp_package_dir
 
     root = Path(yt_dlp_package_dir())
     for d in root.glob("*.data"):
@@ -1030,7 +1030,7 @@ def _run_pot_build(captured: list[str], ceiling: int) -> float | None:
 
     Returns: 소요 초 (실패 시 None)
     """
-    from chzzktube.infra.pot_server_service import _SERVER_FALLBACK_VER, ensure_node_server
+    from minint.infra.pot_server_service import _SERVER_FALLBACK_VER, ensure_node_server
 
     print("[POT 2단계] ensure_node_server(rebuild=True) 실행 — npm ci + tsc")
     t0 = time.monotonic()
@@ -1235,7 +1235,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
         # `alt.exists()`는 False다. 존재 여부가 아니라 **경로**로 판정한다 —
         # 없는 파일이 정확한 증거다(그게 "코드가 없다"는 뜻이니까).
         if "dist-info" in str(witness_path):
-            from chzzktube.core.config import yt_dlp_package_dir as _ydp2
+            from minint.core.config import yt_dlp_package_dir as _ydp2
 
             alt = Path(_ydp2()) / "yt_dlp" / "__init__.py"
             log(f"[증거 보정] dist-info → 패키지 코드: {alt.name} "
@@ -1253,7 +1253,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
         # 낭비한다. 게이트가 안 깨지는 게 **옳은** 동작이므로, 이 케이스는
         # "heal 대상 아님"을 검증한다.
         log("[전제] no_data는 heal 대상이 아님을 검증 (문서 전용 .data)")
-        from chzzktube.core.config import yt_dlp_package_dir as _ydp
+        from minint.core.config import yt_dlp_package_dir as _ydp
 
         _remove_data_dir(target)
         # [검사 순서 — 실측 결함]
@@ -1297,7 +1297,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
     # ── 자가치유 실행 (신호 대기) ───────────────────────────────
     l3_progress_header(done, total, STAGE_HEAL, f"{name}/{mode}")
     log(f"\n[자가치유] ensure_all(stale_only=True) 실행 — 상한 {ceiling}초")
-    from chzzktube.infra.provisioning import ProvisioningManager
+    from minint.infra.provisioning import ProvisioningManager
 
     captured: list[str] = []
     mgr = ProvisioningManager(log_func=lambda evt, **kw: captured.append(
@@ -1407,7 +1407,7 @@ def probe_spawn_race() -> int:
     import subprocess as _sp
     import threading
 
-    from chzzktube.infra.pot_server_service import DEFAULT_PORT, _spawn_existing
+    from minint.infra.pot_server_service import DEFAULT_PORT, _spawn_existing
 
     barrier = threading.Barrier(2)
     results = {}

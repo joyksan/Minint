@@ -1,0 +1,26 @@
+"""infra 패키지 — 공통 인프라 모듈 (re-export)."""
+from minint.infra import (
+    cleaner,
+    components_registry as components,
+    node_provider_service as node_provider,
+    paths,
+    po_client,
+    pot_provider_service as pot_provider,
+    pot_server_service as pot_server,
+    provisioning,
+    watchdog,
+    ytdlp,
+)
+
+__all__ = [
+    "cleaner",
+    "components",
+    "node_provider",
+    "paths",
+    "po_client",
+    "pot_provider",
+    "pot_server",
+    "provisioning",
+    "watchdog",
+    "ytdlp",
+]

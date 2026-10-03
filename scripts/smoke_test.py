@@ -7,8 +7,8 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from chzzktube.core.config import BASE_DIR
-from chzzktube.ui.dialogs import (
+from minint.core.config import BASE_DIR
+from minint.ui.dialogs import (
     ActionCountdownDialog,
     CookieSelectDialog,
     CookieViewerDialog,
@@ -16,7 +16,7 @@ from chzzktube.ui.dialogs import (
     SettingsDialog,
     VerboseLogWindow,
 )
-from chzzktube.ui.main_window import MainWindow
+from minint.ui.main_window import MainWindow
 
 # [Debug Dialogs] --debug-dialogs 감지 시 offscreen 미설정 → 네이티브 macOS 창으로 렌더링
 if "--debug-dialogs" not in sys.argv:

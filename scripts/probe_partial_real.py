@@ -14,7 +14,7 @@ from pathlib import Path
 BASE = Path(os.path.expanduser("~/Library/Application Support/ChzzkTube"))
 PKG = BASE / "yt-dlp"
 # [주의] 아래에서 sys.path를 다시 쓰므로 **프로젝트 경로를 먼저** 넣는다.
-# (안 넣으면 `from chzzktube...` 가 ModuleNotFoundError가 된다 — 실측)
+# (안 넣으면 `from minint...` 가 ModuleNotFoundError가 된다 — 실측)
 _REPO = str(Path(__file__).resolve().parents[1])
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
@@ -33,7 +33,7 @@ def real_run():
     sys.path.insert(0, str(PKG))
     for k in [k for k in sys.modules if k.startswith("yt_dlp")]:
         del sys.modules[k]
-    from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+    from minint.infra.ytdlp import inprocess as ytdlp_inprocess
     ytdlp_inprocess.reset_cache()
 
     from yt_dlp import YoutubeDL
@@ -44,7 +44,7 @@ def real_run():
 
 
 def probe():
-    from chzzktube.infra.dep_fault_signal import analyze, _exc_chain
+    from minint.infra.dep_fault_signal import analyze, _exc_chain
 
     try:
         info = real_run()

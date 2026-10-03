@@ -4,8 +4,8 @@ from unittest.mock import patch
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from chzzktube.core.diagnostics.log_emitter_service import emit_event
-from chzzktube.ui.main_window import MainWindow
+from minint.core.diagnostics.log_emitter_service import emit_event
+from minint.ui.main_window import MainWindow
 
 
 def test_window_opens_and_renders_log():

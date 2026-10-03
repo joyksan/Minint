@@ -1,8 +1,8 @@
 """DL 경로 ErrorCode 배선 테스트 — failed_targets가 AnalysisError를 들고 finalizer가 code로 분기."""
 import pytest
-from chzzktube.core.diagnostics.error_log_handler import ErrorCode, AnalysisError, classify
-from chzzktube.pipeline.target_downloader.error import _emit_error_log
-from chzzktube.pipeline.finalizer_handler import finalize
+from minint.core.diagnostics.error_log_handler import ErrorCode, AnalysisError, classify
+from minint.pipeline.target_downloader.error import _emit_error_log
+from minint.pipeline.finalizer_handler import finalize
 from types import SimpleNamespace
 
 

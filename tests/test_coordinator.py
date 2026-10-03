@@ -1,13 +1,13 @@
-"""chzzktube.control.startup_coordinator 단위 테스트 — 기동 시퀀스 게이트 로직."""
+"""minint.control.startup_coordinator 단위 테스트 — 기동 시퀀스 게이트 로직."""
 from unittest.mock import Mock, patch
 
 import pytest
 
-from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core.diagnostics.progress_bar import ProgressBar
-from chzzktube.control.pot_manager import POTManager, _POTWorker
-from chzzktube.infra.components_registry import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
-from chzzktube.infra.provisioning.bridge import provision_component_sync
+from minint.control.startup_coordinator import StartupCoordinator
+from minint.core.diagnostics.progress_bar import ProgressBar
+from minint.control.pot_manager import POTManager, _POTWorker
+from minint.infra.components_registry import _download, _verify_ffmpeg, _locate_binaries, _atomic_install
+from minint.infra.provisioning.bridge import provision_component_sync
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ class TestProgressBarMsgStandard:
     TOKENS = {"starting", "downloading", "verifying", "completed", "failed"}
 
     def test_progress_tokens_are_the_standard(self):
-        from chzzktube.core.diagnostics.progress_bar import ProgressBar
+        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -98,7 +98,7 @@ class TestProgressBarMsgStandard:
 
     def test_phase_keeps_progress_and_bar_geometry(self):
         """`phase()`는 같은 바를 이어받는다 — 새 행이 아니다."""
-        from chzzktube.core.diagnostics.progress_bar import ProgressBar
+        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -116,7 +116,7 @@ class TestProgressBarMsgStandard:
 
     def test_finish_is_terminal(self):
         """완료 뒤에는 phase/update가 침묵한다 (100%에서 멈춘 채 흔들리지 않음)."""
-        from chzzktube.core.diagnostics.progress_bar import ProgressBar
+        from minint.core.diagnostics.progress_bar import ProgressBar
         seen = []
         bar = ProgressBar(component="probe", log_func=seen.append)
         bar.start()
@@ -131,7 +131,7 @@ class TestProgressBarMsgStandard:
         """heal(ffmpeg 수급)은 `ProgressBar`를 써야 한다 — 별도 규격 금지."""
         # 실행 기반 검증: ProgressBar가 ffmpeg 수급에 사용되는지 확인
         from pathlib import Path
-        from chzzktube.infra import components_registry as components
+        from minint.infra import components_registry as components
         comp_src = Path(components.__file__).read_text(encoding="utf-8")
         assert "ProgressBar(component=\"ffmpeg\""
         # 죽어 있던 전용 헬퍼가 다시 생기면 안 된다
@@ -143,7 +143,7 @@ class TestProgressBarMsgStandard:
         """다운로드는 바이트 진행을 호출자에게 알린다 (무음 10초 금지)."""
         # 실행 기반 검증: _download 함수에 on_progress와 Content-Length 처리 로직이 있는지 확인
         from pathlib import Path
-        from chzzktube.infra import components_registry as components
+        from minint.infra import components_registry as components
         src = Path(components.__file__).read_text(encoding="utf-8")
 
         # _download 함수 존재 및 on_progress 파라미터
@@ -180,7 +180,7 @@ class TestMissingWarnPropagation:
         """워커는 감지만 한다 — `emit_error_warn`을 직접 부르면 안 된다."""
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        pot = (root / "chzzktube" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
         assert "emit_error_warn" not in pot, (
             "감지 지점(POTManager)이 WARN 문구를 만든다 — 표기는 StartupCoordinator 단독"
         )
@@ -194,7 +194,7 @@ class TestMissingWarnPropagation:
         """표준 WARN 문구 SSOT는 StartupCoordinator다."""
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        coord = (root / "chzzktube" / "control"
+        coord = (root / "minint" / "control"
                  / "startup_coordinator.py").read_text(encoding="utf-8")
         assert "_MISSING_LABEL" in coord, "누락 문구 표가 없다"
         assert "_on_missing_detected" in coord
@@ -213,7 +213,7 @@ class TestMissingWarnPropagation:
         그래서 여기서는 버스 발행 인자를 관찰한다.
         """
         from unittest.mock import Mock, patch
-        import chzzktube.control.startup_coordinator as sc
+        import minint.control.startup_coordinator as sc
         seen = []
         orig = sc.raw_log.raw
         sc.raw_log.raw = lambda tag, ev, **kw: seen.append((tag, ev, kw))
@@ -252,7 +252,7 @@ class TestMissingWarnPropagation:
     """
 
     def test_success_is_a_code_not_none(self):
-        from chzzktube.infra.components_registry import FfmpegErr
+        from minint.infra.components_registry import FfmpegErr
         assert FfmpegErr.OK is not None
         assert isinstance(FfmpegErr.OK, FfmpegErr)
         # OK는 truthy다 — falsy 판정(`if err:`)이 성공을 실패로 바꾸는 이유.
@@ -267,7 +267,7 @@ class TestMissingWarnPropagation:
         """
         from pathlib import Path
         src = (Path(__file__).resolve().parents[1]
-               / "chzzktube" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+               / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
         code = [ln.split("#", 1)[0] for ln in src.splitlines()]
         code = "\n".join(code)
 
@@ -310,7 +310,7 @@ class TestReadyElevationOwnership:
         """하위 워커 소스에 READY 발행이 남아 있으면 안 된다 (권한 역전 회귀)."""
         from pathlib import Path
         src = (Path(__file__).resolve().parents[1]
-               / "chzzktube" / "workers" / "updater.py").read_text(encoding="utf-8")
+               / "minint" / "workers" / "updater.py").read_text(encoding="utf-8")
         # to_tui=True 로 붙은 ready 표기가 남아 있으면 하위에서 다시 낸다
         assert 'msg="Environment ready"' not in src, (
             "UpdateWorker가 Environment ready를 직접 발행한다 — "
@@ -350,8 +350,8 @@ class TestReadyElevationOwnership:
         """
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        pot = (root / "chzzktube" / "control" / "pot_manager.py").read_text(encoding="utf-8")
-        coord = (root / "chzzktube" / "control"
+        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        coord = (root / "minint" / "control"
                  / "startup_coordinator.py").read_text(encoding="utf-8")
 
         # 재검사 함수는 워커(QThread)에 있고, run() 안에서만 호출된다
@@ -430,8 +430,8 @@ class TestReadyElevationOwnership:
         """
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        comp = (root / "chzzktube" / "infra" / "components_registry.py").read_text(encoding="utf-8")
-        pot = (root / "chzzktube" / "control" / "pot_manager.py").read_text(encoding="utf-8")
+        comp = (root / "minint" / "infra" / "components_registry.py").read_text(encoding="utf-8")
+        pot = (root / "minint" / "control" / "pot_manager.py").read_text(encoding="utf-8")
 
         # ① 호스트 승격(절대경로 포함)은 F12 경로로만
         assert "log_f12_net(f\"bootstrapped from host" in comp, (
@@ -461,7 +461,7 @@ class TestReadyElevationOwnership:
 
     def test_ready_event_carries_ready_flag(self):
         """LogEvent.ready 계약 — 'Environment ready'는 이 플래그에서만 나온다."""
-        from chzzktube.control.startup_coordinator import StartupCoordinator
+        from minint.control.startup_coordinator import StartupCoordinator
         from unittest.mock import Mock, patch
         coord = StartupCoordinator(Mock())
         seen = []
@@ -490,7 +490,7 @@ class TestPotStatusBusWiring:
     def test_pot_status_wired_to_raw_bus(self):
         import time
 
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(
@@ -514,7 +514,7 @@ class TestPotStatusBusWiring:
     def test_pot_failed_maps_to_fail_status(self):
         import time
 
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(

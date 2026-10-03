@@ -1,5 +1,5 @@
 
-"""chzzktube.pipeline.live_recorder 파이프라인 계약 회귀 테스트.
+"""minint.pipeline.live_recorder 파이프라인 계약 회귀 테스트.
 
 [배경]
 - prepare_live_paths가 모듈 함수로 존재하지 않아 라이브 경로 진입 시
@@ -7,16 +7,16 @@
 - record_live_stream이 handle_stream_finish를 인스턴스 메서드인 양
   호출하던 착각(worker.handle_stream_finish) 회귀 방지.
 - handle_stream_finish 내부의 worker.log_success_info 오호출(DownloadContext에
-  없는 메서드) → chzzktube.pipeline.progress_emitter 모듈 함수 계약 회귀 방지.
+  없는 메서드) → minint.pipeline.progress_emitter 모듈 함수 계약 회귀 방지.
 """
 import inspect
 from io import BytesIO
 from unittest.mock import Mock
 
-import chzzktube
-from chzzktube.core.speed_window import SpeedWindow
-from chzzktube.pipeline import live_recorder_handler as live_recorder
-from chzzktube.pipeline.dl_context import DownloadContext
+import minint
+from minint.core.speed_window import SpeedWindow
+from minint.pipeline import live_recorder_handler as live_recorder
+from minint.pipeline.dl_context import DownloadContext
 
 
 def test_prepare_live_paths_derives_temp_and_thumb():

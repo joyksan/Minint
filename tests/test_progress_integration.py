@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.diagnostics.log_emitter_service import emit_component
-from chzzktube.core.diagnostics.log_event import LogEvent
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.core.diagnostics.log_event import LogEvent
 
 
 def _subscribe(collector, kind="concise"):
@@ -98,7 +98,7 @@ def test_raw_log_normal_event_has_no_component(concise_collector):
 def test_log_console_updates_progress_line_by_component_id():
     from PySide6.QtWidgets import QTextEdit
 
-    from chzzktube.ui.log_console import ConciseLogConsole
+    from minint.ui.log_console import ConciseLogConsole
     console = ConciseLogConsole(QTextEdit())
     console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
     console.append("ffmpeg 50%", component_id="deps_ffmpeg", is_progress=True)
@@ -113,7 +113,7 @@ def test_log_console_finalizes_progress_line():
     """완료(is_progress=False) 시 진행 라인은 히스토리로 남고 중복되지 않는다."""
     from PySide6.QtWidgets import QTextEdit
 
-    from chzzktube.ui.log_console import ConciseLogConsole
+    from minint.ui.log_console import ConciseLogConsole
     console = ConciseLogConsole(QTextEdit())
     console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
     console.append("ffmpeg 50%", component_id="deps_ffmpeg", is_progress=True)
@@ -129,7 +129,7 @@ def test_log_console_finalizes_progress_line():
     # 펜싱: 아직 is_progress=True 라인은 남아 있으면 안 된다.
     assert [e for e in console._buffer if e["is_progress"] and e["component_id"] == "deps_ffmpeg"] == []
 def test_verbose_log_window_f12_updates_by_component_id():
-    from chzzktube.ui.dialogs import VerboseLogWindow
+    from minint.ui.dialogs import VerboseLogWindow
     win = VerboseLogWindow()
     win.append("ffmpeg 10%", is_status=True, component_id="deps_ffmpeg")
     win.append("ffmpeg 50%", is_status=True, component_id="deps_ffmpeg")
@@ -138,7 +138,7 @@ def test_verbose_log_window_f12_updates_by_component_id():
 
 
 def test_verbose_log_window_set_content_resets_component_blocks():
-    from chzzktube.ui.dialogs import VerboseLogWindow
+    from minint.ui.dialogs import VerboseLogWindow
     win = VerboseLogWindow()
     win.append("ffmpeg 10%", is_status=True, component_id="deps_ffmpeg")
     win.set_content("plain history")
@@ -150,7 +150,7 @@ def test_verbose_log_window_set_content_resets_component_blocks():
 def test_provisioning_manager_emits_component_id_on_progress():
     import asyncio
 
-    from chzzktube.infra.provisioning.installer import ProvisioningManager
+    from minint.infra.provisioning.installer import ProvisioningManager
 
     captured = {}
 
@@ -169,7 +169,7 @@ def test_update_worker_passes_component_id_is_progress_to_raw_log(concise_collec
     진행률은 TUI 전용이므로 concise 구독자로 검증한다.
     """
     evs = concise_collector
-    from chzzktube.workers.updater import UpdateWorker
+    from minint.workers.updater import UpdateWorker
 
     worker = UpdateWorker.__new__(UpdateWorker)
     worker._tick = lambda ev: None
@@ -184,7 +184,7 @@ def test_update_worker_passes_component_id_is_progress_to_raw_log(concise_collec
 
 
 def test_main_window_render_concise_finalizes_progress_line():
-    from chzzktube.ui.main_window import MainWindow
+    from minint.ui.main_window import MainWindow
 
     w = MainWindow.__new__(MainWindow)
     buffer = [{"msg": "ffmpeg 10%", "is_status": True, "is_error": False,
@@ -240,8 +240,8 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     - 전량 보존은 raw_log history + dispatcher full_events ring의 책임 (별도 테스트).
     - 창 열림 시 win.append(msg, is_status, component_id) 치환 호출은 유지.
     """
-    from chzzktube.core.diagnostics.log_event import LogEvent
-    from chzzktube.ui.main_window import MainWindow
+    from minint.core.diagnostics.log_event import LogEvent
+    from minint.ui.main_window import MainWindow
 
     class FakeWin:
         def __init__(self):
@@ -294,8 +294,8 @@ def test_f12_full_history_excludes_progress_ticks():
     [변경 후] 진행 틱은 TUI 전용이므로 ring에도 들어가지 않는다.
     원문(CLI/Network)만 담는다.
     """
-    from chzzktube.core.diagnostics import raw_log_handler as raw_log
-    from chzzktube.core.diagnostics.log_emitter_service import emit_component
+    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.core.diagnostics.log_emitter_service import emit_component
 
     seen = []
     fn = lambda ev, is_status: seen.append(ev)

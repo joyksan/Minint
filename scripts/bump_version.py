@@ -2,7 +2,7 @@
 import re
 import sys
 
-CONFIG_PATH = "chzzktube/core/config.py"
+CONFIG_PATH = "minint/core/config.py"
 PYPROJECT_PATH = "pyproject.toml"
 
 try:

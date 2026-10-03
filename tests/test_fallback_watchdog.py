@@ -4,9 +4,9 @@
 """
 from unittest.mock import Mock
 
-from chzzktube.control.pot_manager import POTManager
-from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.ui.main_window import MainWindow
+from minint.control.pot_manager import POTManager
+from minint.control.startup_coordinator import StartupCoordinator
+from minint.ui.main_window import MainWindow
 
 
 def test_deps_error_keeps_input_locked():

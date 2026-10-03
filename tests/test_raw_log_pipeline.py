@@ -20,8 +20,8 @@
     - CLI/Network 원문은 판정 없이 F12에 남는다 (component_id 없음)
     - 버스/구독자 예외는 **증거를 남긴다** — 삼키되 버리지 않는다
 """
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.diagnostics.log_event import LogEvent
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_event import LogEvent
 
 
 class TestPipelineNeverLosesInfo:
@@ -89,7 +89,7 @@ class TestFailuresLeaveEvidence:
 
     def test_dispatch_failure_is_recorded(self, tmp_path, monkeypatch):
         """디스패치가 죽으면 파일에 남는다 (ADR-018의 핵심)."""
-        from chzzktube.core.diagnostics import log_history
+        from minint.core.diagnostics import log_history
 
         recorded = []
         monkeypatch.setattr(
@@ -108,7 +108,7 @@ class TestFailuresLeaveEvidence:
 
     def test_subscriber_failure_is_recorded(self, tmp_path, monkeypatch):
         """구독자 버그도 기록된다."""
-        from chzzktube.core.diagnostics import log_history
+        from minint.core.diagnostics import log_history
 
         recorded = []
         monkeypatch.setattr(
@@ -122,7 +122,7 @@ class TestFailuresLeaveEvidence:
 
     def test_one_bad_subscriber_does_not_block_others(self, tmp_path, monkeypatch):
         """구독자 하나가 죽어도 나머지는 받는다 (파이프라인 사양)."""
-        from chzzktube.core.diagnostics import log_history
+        from minint.core.diagnostics import log_history
 
         monkeypatch.setattr(log_history, "log", lambda *a, **k: None)
         d = raw_log._RawDispatcher()
@@ -143,7 +143,7 @@ class TestF12HoldsRawText:
 
     def test_detail_is_appended_to_file_log(self, tmp_path, monkeypatch):
         """detail(예외 원문)이 F12 파일에 붙는다 (P3-17 계약)."""
-        from chzzktube.core.diagnostics import log_history
+        from minint.core.diagnostics import log_history
 
         written = []
         monkeypatch.setattr(

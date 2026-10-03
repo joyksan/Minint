@@ -39,7 +39,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning.executor import Executor
+from minint.infra.provisioning.executor import Executor
 
 
 # [헬퍼 이동] ast + inspect 헬퍼는 tests/test_build_spec_contract.py 의
@@ -139,7 +139,7 @@ class TestExecutorDelegatesToSingleSource:
         import ast as _ast
         from pathlib import Path as _Path
 
-        from chzzktube.infra.provisioning import executor
+        from minint.infra.provisioning import executor
 
         src = _Path(executor.__file__).read_text(encoding="utf-8")
         body = _ast.unparse(_ast.parse(src))
@@ -147,7 +147,7 @@ class TestExecutorDelegatesToSingleSource:
 
     def test_executor_has_no_own_safety_helpers(self):
         """자체 방어선 헬퍼가 남아 있지 않다 — 단일 출처 원칙."""
-        from chzzktube.infra.provisioning import executor
+        from minint.infra.provisioning import executor
 
         assert not hasattr(executor, "_safe_extract_zip")
         assert not hasattr(executor, "_safe_extract_tar")

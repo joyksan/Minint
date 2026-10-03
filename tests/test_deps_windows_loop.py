@@ -2,19 +2,19 @@
 import sys
 from unittest.mock import MagicMock, patch
 
-from chzzktube.infra.cleaner import cleanup_provisioning_artifacts
-from chzzktube.infra.node_provider_service import node_exe
-from chzzktube.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
-from chzzktube.infra.provisioning.committer import Committer
-from chzzktube.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
-from chzzktube.infra.provisioning.planner import ProvisionPlan
-from chzzktube.infra.provisioning.resolver import (
+from minint.infra.cleaner import cleanup_provisioning_artifacts
+from minint.infra.node_provider_service import node_exe
+from minint.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
+from minint.infra.provisioning.committer import Committer
+from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+from minint.infra.provisioning.planner import ProvisionPlan
+from minint.infra.provisioning.resolver import (
     MIRROR_REGISTRY,
     filter_assets,
     get_platform_asset_filters,
 )
-from chzzktube.infra.provisioning.verifier import Verifier, VerifyResult
-from chzzktube.infra.updater import _ffmpeg_version
+from minint.infra.provisioning.verifier import Verifier, VerifyResult
+from minint.infra.updater import _ffmpeg_version
 
 
 def test_windows_platform_asset_filters_prevent_linux64():
@@ -91,7 +91,7 @@ def test_manifest_is_stale_with_base_dir_detects_missing_file(tmp_path):
     경로를 옮길 때마다 **의도와 무관한** 곳이 깨진다 (이 테스트가 그랬다).
     테스트의 의도는 "파일 소실 감지"이고, 경로는 중립이다.
     """
-    from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+    from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
     rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
     manifest = ProvisionManifest()
@@ -151,7 +151,7 @@ def test_committer_commits_plan_version(tmp_path):
 
 def test_cleanup_removes_cz_temp_directories(tmp_path):
     """cleanup_provisioning_artifacts removes cz_* folders."""
-    with patch("chzzktube.core.config.writable_base", return_value=str(tmp_path)):
+    with patch("minint.core.config.writable_base", return_value=str(tmp_path)):
         cz_dir1 = tmp_path / "cz_node_1234"
         cz_dir1.mkdir()
         (cz_dir1 / "test.txt").write_text("data")
@@ -179,7 +179,7 @@ def test_node_provider_ignores_cz_directories(tmp_path):
     새는 이름이 생긴다. "정해진 한 곳"으로 바꾸면 필터가 **아예 필요 없고**
     빠뜨릴 수 없다 — 목록에 없는 임시 디렉터리는 보지도 않으니까.
     """
-    with patch("chzzktube.infra.node_provider_service.get_writable_base", return_value=str(tmp_path)):
+    with patch("minint.infra.node_provider_service.get_writable_base", return_value=str(tmp_path)):
         node_dir = tmp_path / "node"
         (node_dir / "bin").mkdir(parents=True)
         # 이름 모르는 임시 디렉터리 (예전 필터는 이걸 통과시켰다)
@@ -193,7 +193,7 @@ def test_node_provider_ignores_cz_directories(tmp_path):
         real_node.write_text("real")
         real_node.chmod(0o755)
 
-        with patch("chzzktube.infra.node_provider_service.node_major_version", return_value=22):
+        with patch("minint.infra.node_provider_service.node_major_version", return_value=22):
             exe = node_exe()
             # [계약] node_exe()는 Path | None 반환 (호출부가 .exists() 사용)
             assert exe == real_node
@@ -203,8 +203,8 @@ def test_strip_macos_quarantine_noop_on_non_macos(tmp_path):
     """HAL 헬퍼는 비-macOS에서 외부 프로세스를 스폰하지 않는다 (no-op)."""
     fake = str(tmp_path / "ffmpeg")
     with (
-        patch("chzzktube.infra.os_platform.is_macos", return_value=False),
-        patch("chzzktube.infra.os_platform.subprocess.run") as mock_run,
+        patch("minint.infra.os_platform.is_macos", return_value=False),
+        patch("minint.infra.os_platform.subprocess.run") as mock_run,
     ):
         strip_macos_quarantine(fake)
     mock_run.assert_not_called()
@@ -217,15 +217,15 @@ def test_astrip_macos_quarantine_offloads_to_thread_and_skips_on_non_macos(tmp_p
     fake = str(tmp_path / "yt-dlp")
 
     with (
-        patch("chzzktube.infra.os_platform.is_macos", return_value=False),
-        patch("chzzktube.infra.os_platform.subprocess.run") as mock_run,
+        patch("minint.infra.os_platform.is_macos", return_value=False),
+        patch("minint.infra.os_platform.subprocess.run") as mock_run,
     ):
         asyncio.run(astrip_macos_quarantine(fake))
     mock_run.assert_not_called()
 
     with (
-        patch("chzzktube.infra.os_platform.is_macos", return_value=True),
-        patch("chzzktube.infra.os_platform.strip_macos_quarantine") as mock_sync,
+        patch("minint.infra.os_platform.is_macos", return_value=True),
+        patch("minint.infra.os_platform.strip_macos_quarantine") as mock_sync,
     ):
         asyncio.run(astrip_macos_quarantine(fake))
         mock_sync.assert_called_once_with(fake)
@@ -236,7 +236,7 @@ def test_executor_binary_install_strips_quarantine_without_blocking(tmp_path):
     import asyncio
     from types import SimpleNamespace
 
-    from chzzktube.infra.provisioning.executor import Executor
+    from minint.infra.provisioning.executor import Executor
 
     archive = tmp_path / "yt-dlp.bin"
     archive.write_bytes(b"binary payload")
@@ -250,7 +250,7 @@ def test_executor_binary_install_strips_quarantine_without_blocking(tmp_path):
 
     executor = Executor.__new__(Executor)
 
-    with patch("chzzktube.infra.provisioning.executor.astrip_macos_quarantine") as mock_strip:
+    with patch("minint.infra.provisioning.executor.astrip_macos_quarantine") as mock_strip:
         installed = asyncio.run(executor._extract_and_install(plan, archive))
 
     assert installed == dest
@@ -274,7 +274,7 @@ def test_executor_progress_format_and_persistence():
     `LogEvent` 필드로 실어 보낸다 — 렌더러가 한 곳에서 조립한다.
     이 테스트는 그 **책임 분리**를 고정한다.
     """
-    from chzzktube.infra.provisioning.executor import Executor
+    from minint.infra.provisioning.executor import Executor
 
     # 1. 다운로드 중 (ETA 없음, Sleek Dash & Head 글리프는 렌더러 소관)
     download_line = Executor._fmt_progress(45, "4.8M/s", "15.2/33.9 MB", msg="")
@@ -302,7 +302,7 @@ def test_executor_progress_format_and_persistence():
 
 def test_downloader_max_concurrent_handles_all_components():
     """ParallelDownloader max_concurrent must be at least 4 to prevent bgutil stall."""
-    from chzzktube.infra.provisioning.downloader import ParallelDownloader
+    from minint.infra.provisioning.downloader import ParallelDownloader
 
     downloader = ParallelDownloader()
     assert downloader.semaphore._value >= 4
@@ -310,8 +310,8 @@ def test_downloader_max_concurrent_handles_all_components():
 
 def test_log_f12_cli_and_net_isolated_from_tui():
     """log_f12_cli and log_f12_net must emit LogEvent with to_tui=False."""
-    from chzzktube.core.diagnostics import raw_log_handler as raw_log
-    from chzzktube.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 
     emitted = []
 
@@ -334,7 +334,7 @@ def test_platform_warn_writes_single_stderr_diagnostic_line(capsys):
 
     stdout/stderr 직접 기록이어야 한다 — 상위 로깅 계층 역참조는 '바보 모듈' 원칙 위반.
     """
-    from chzzktube.infra import os_platform as platform
+    from minint.infra import os_platform as platform
 
     platform._warn("selftest scope", ValueError("boom"))
 
@@ -346,9 +346,9 @@ def test_platform_warn_writes_single_stderr_diagnostic_line(capsys):
 def test_strip_macos_quarantine_logs_when_xattr_spawn_fails(tmp_path, capsys):
     """xattr 스폰이 예외로 실패해도 전파하지 않고 진단만 남긴다 (S110/BLE001 해소 계약)."""
     with (
-        patch("chzzktube.infra.os_platform.is_macos", return_value=True),
+        patch("minint.infra.os_platform.is_macos", return_value=True),
         patch(
-            "chzzktube.infra.os_platform.subprocess.run",
+            "minint.infra.os_platform.subprocess.run",
             side_effect=FileNotFoundError("xattr"),
         ),
     ):
@@ -361,7 +361,7 @@ def test_strip_macos_quarantine_logs_when_xattr_spawn_fails(tmp_path, capsys):
 
 def test_kill_tree_stops_when_poll_signals_already_exited():
     """poll()이 값을 보고하면 종료로 판단해 kill을 시도하지 않는다 (멱등 정리)."""
-    from chzzktube.infra import os_platform as platform
+    from minint.infra import os_platform as platform
 
     proc = MagicMock()
     proc.poll.return_value = 0
@@ -374,7 +374,7 @@ def test_kill_tree_stops_when_poll_signals_already_exited():
 
 def test_attach_to_parent_lifecycle_returns_false_offsets(monkeypatch):
     """[계약] 할당 실패는 False로 보고된다 — 종전엔 무음 None이라 오탐 여지가 있었다."""
-    from chzzktube.infra import os_platform as platform
+    from minint.infra import os_platform as platform
 
     # 비-Windows / proc 없음 → False (no-op)
     monkeypatch.setattr(platform, "is_windows", lambda: False)
@@ -385,7 +385,7 @@ def test_attach_to_parent_lifecycle_returns_false_offsets(monkeypatch):
 
 def test_attach_to_parent_lifecycle_false_when_assign_fails():
     """AssignProcessToJobObject 실패 시 False — Job 핸들은 닫고 미할당으로 보고한다."""
-    from chzzktube.infra import os_platform as platform
+    from minint.infra import os_platform as platform
 
     fake_k32 = MagicMock()
     fake_k32.CreateJobObjectW.return_value = 0x1234  # 유효 핸들
@@ -400,7 +400,7 @@ def test_attach_to_parent_lifecycle_false_when_assign_fails():
     fake_ctypes.c_int64 = fake_ctypes.c_size_t = int
 
     with (
-        patch("chzzktube.infra.os_platform.is_windows", return_value=True),
+        patch("minint.infra.os_platform.is_windows", return_value=True),
         patch.dict("sys.modules", {"ctypes": fake_ctypes}),
     ):
         result = platform.attach_to_parent_lifecycle(proc)
@@ -411,7 +411,7 @@ def test_attach_to_parent_lifecycle_false_when_assign_fails():
 
 def test_assign_to_job_object_marks_only_on_real_assignment():
     """[오탐 회귀] _ct_job은 실할당 시에만 True — 핸들 존재만으로 True가 되면 안 된다."""
-    from chzzktube.infra import pot_server_service as pot_server
+    from minint.infra import pot_server_service as pot_server
 
     proc = MagicMock()
     proc._handle = 0x5678  # 핸들은 있으나 할당은 실패하는 상황

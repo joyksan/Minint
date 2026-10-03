@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from chzzktube.workers import downloader
+from minint.workers import downloader
 
 
 @pytest.mark.parametrize("failure", ["extract", "expand", "download", "finalize", "logging", None])

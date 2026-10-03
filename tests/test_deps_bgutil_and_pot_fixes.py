@@ -4,12 +4,12 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from chzzktube.control.startup_coordinator import StartupCoordinator
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.infra import os_platform as platform
-from chzzktube.infra.provisioning.executor import Executor
-from chzzktube.infra.provisioning.planner import ProvisionPlan
-from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+from minint.control.startup_coordinator import StartupCoordinator
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.infra import os_platform as platform
+from minint.infra.provisioning.executor import Executor
+from minint.infra.provisioning.planner import ProvisionPlan
+from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
 
 def test_daemon_spawn_kwargs_use_no_window_false():
@@ -92,7 +92,7 @@ def test_executor_provision_emits_initial_zero_progress(tmp_path):
         # [v3.13.0 P3-3] pct는 LogEvent **필드**다 — msg 문자열이 아니다.
         # 발행을 필드로 옮긴 이유는 게이지 이중 렌더링을 막기 위함이다.
         assert len([e for e in emitted if e.pct == 0]) == 2
-        from chzzktube.infra.provisioning.downloader import DownloadResult
+        from minint.infra.provisioning.downloader import DownloadResult
         return [
             DownloadResult(tasks[0], True, bytes_downloaded=1024 * 1024),
             DownloadResult(tasks[1], True, bytes_downloaded=2 * 1024 * 1024),
@@ -101,7 +101,7 @@ def test_executor_provision_emits_initial_zero_progress(tmp_path):
     executor._downloader.download_all = fake_download_all
     with (
         patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
-        patch("chzzktube.infra.provisioning.verifier.Verifier.verify") as mock_v,
+        patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
     ):
         mock_v.return_value = MagicMock(success=True, version="1.0")
         results = asyncio.run(executor.provision(plans))
@@ -119,7 +119,7 @@ def test_log_f12_cli_two_phase_no_cmd_duplication():
         # declaring unused named parameters (avoids Pylance "not accessed" hints).
         emitted.append((tag, event))
 
-    with patch("chzzktube.core.diagnostics.raw_log_handler.raw", side_effect=mock_raw):
+    with patch("minint.core.diagnostics.raw_log_handler.raw", side_effect=mock_raw):
         raw_log.log_f12_cli("node compile.js", None, stage="POT", tag="pot-cli")
         raw_log.log_f12_cli(None, "compiled successfully", stage="POT", tag="pot-cli")
 

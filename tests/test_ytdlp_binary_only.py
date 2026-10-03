@@ -40,11 +40,11 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.core import config
-from chzzktube.infra import updater
+from minint.core import config
+from minint.infra import updater
 
 REPO = Path(__file__).resolve().parent.parent
-SRC = REPO / "chzzktube"
+SRC = REPO / "minint"
 
 # yt_dlp **패키지**(①)를 임포트하는 모듈 — P3-15b에서 전부 subprocess로 사라져야 한다.
 #
@@ -58,13 +58,13 @@ SRC = REPO / "chzzktube"
 # 실측하니 **7곳**이었다 (dialogs·downloader·target_downloader/__init__ 추가).
 # 목록은 반드시 뒤처진다 → 트리를 훑는다.
 EMBED_SITES = (
-    "chzzktube/workers/analyzer.py",
-    "chzzktube/workers/downloader.py",
-    "chzzktube/pipeline/target_downloader/youtube_vod.py",
-    "chzzktube/pipeline/target_downloader/flatten.py",
-    "chzzktube/pipeline/target_downloader/__init__.py",
-    "chzzktube/pipeline/live_recorder_handler.py",
-    "chzzktube/ui/dialogs.py",
+    "minint/workers/analyzer.py",
+    "minint/workers/downloader.py",
+    "minint/pipeline/target_downloader/youtube_vod.py",
+    "minint/pipeline/target_downloader/flatten.py",
+    "minint/pipeline/target_downloader/__init__.py",
+    "minint/pipeline/live_recorder_handler.py",
+    "minint/ui/dialogs.py",
 )
 
 
@@ -101,8 +101,8 @@ def _isolated(monkeypatch, tmp_path):
     나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
     양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
     """
-    import chzzktube.infra.paths as paths
-    from chzzktube.infra.ytdlp import binary as yt_dlp_binary
+    import minint.infra.paths as paths
+    from minint.infra.ytdlp import binary as yt_dlp_binary
 
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
     monkeypatch.setattr(yt_dlp_binary, "get_writable_base", lambda: str(tmp_path))
@@ -189,10 +189,10 @@ class TestVerdictTargetIsTheBinary:
         판정은 **바이너리만** 본다. import 가능 여부는 판정 근거가 아니다.
         """
         monkeypatch.setattr(
-            "chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None
+            "minint.infra.ytdlp.binary.yt_dlp_path", lambda: None
         )
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            "minint.infra.provisioning.manifest.ProvisionManifest.load",
             _empty_manifest,
         )
 
@@ -207,7 +207,7 @@ class TestVerdictTargetIsTheBinary:
             "R", (), {"install_path": "yt-dlp/yt-dlp", "version": "2026.08.19"}
         )()
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            "minint.infra.provisioning.manifest.ProvisionManifest.load",
             lambda base: type("M", (), {"components": {"ytdlp": rec}})(),
         )
         (_isolated / "yt-dlp").mkdir(parents=True)
@@ -262,7 +262,7 @@ class TestSingleLocationNoPriority:
 
     def test_registry_is_the_single_source_of_truth(self):
         """`MIRROR_REGISTRY`가 4개 의존성의 설치 경로 SSOT다."""
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
             assert name in MIRROR_REGISTRY, f"{name} 미등록"
@@ -278,7 +278,7 @@ class TestSingleLocationNoPriority:
         ADR-016에서 **바이너리**에서 **패키지**로 바뀌었지만 폴더는 그대로다.
         ffmpeg/node/bgutil과 같은 깊이라는 관례가 유지된다.
         """
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
         assert not rel.startswith("bin/"), (
@@ -301,7 +301,7 @@ class TestSingleLocationNoPriority:
         import importlib
         import sys as _sys
 
-        from chzzktube.infra.provisioning import resolver
+        from minint.infra.provisioning import resolver
 
         real = _sys.platform
         try:
@@ -333,7 +333,7 @@ class TestSingleLocationNoPriority:
         import ast as _ast
         import inspect
 
-        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         tree = _ast.parse(inspect.getsource(yt_dlp_binary.yt_dlp_path))
         # 문자열 리터럴(docstring)을 제외한 코드만 검사
@@ -375,8 +375,8 @@ class TestSingleLocationNoPriority:
         지금은 둘 다 `bin/yt-dlp`이라 **우연히** 같지만, 각각 따로 박혀
         있어서 하나만 고치면 갈라진다. 같은 상수를 뽑게 강제한다.
         """
-        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.ytdlp import binary as yt_dlp_binary
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
         expected = _isolated / rel
@@ -407,11 +407,11 @@ class TestSingleLocationNoPriority:
         [해법] is_stale은 registry의 정답 경로와 대조해야 한다.
         manifest가 옛 경로를 가지고 있으면 → **무조건** 재수급(옮겨 심는다).
         """
-        from chzzktube.infra.provisioning.manifest import (
+        from minint.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,
         )
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         # 실사용자 상태 재현: 옛 경로에 바이너리가 있고 manifest도 옛 경로
         old = _isolated / "bin" / "yt-dlp"
@@ -472,7 +472,7 @@ class TestYtdlpVersionProbeTimeout:
         import subprocess
         import time
 
-        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         exe = yt_dlp_binary.yt_dlp_path()
         if exe is None or not exe.is_file():
@@ -513,7 +513,7 @@ class TestYtdlpVersionProbeTimeout:
         """
         import inspect
 
-        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
         # 실패 경로에서 근거를 남기는지 (log_f12_cli 호출)
@@ -530,7 +530,7 @@ class TestYtdlpVersionProbeTimeout:
         """
         import inspect
 
-        from chzzktube.infra.ytdlp import binary as yt_dlp_binary
+        from minint.infra.ytdlp import binary as yt_dlp_binary
 
         src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
         # TimeoutExpired를 명시적으로 다루는지
@@ -563,8 +563,8 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         deps에 레코드 없음 + registry 경로에 파일 있음 (고아 바이너리).
         """
-        import chzzktube.infra.paths as paths
-        from chzzktube.infra import updater
+        import minint.infra.paths as paths
+        from minint.infra import updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
 
@@ -572,14 +572,14 @@ class TestCheckDepsFallbackDoesNotProbe:
             raise AssertionError("version probe가 호출됐다 — 12초 지연")
 
         monkeypatch.setattr(
-            "chzzktube.infra.ytdlp.binary.yt_dlp_version", _boom
+            "minint.infra.ytdlp.binary.yt_dlp_version", _boom
         )
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            "minint.infra.provisioning.manifest.ProvisionManifest.load",
             lambda base: type("M", (), {"components": {}})(),
         )
         # registry 경로에 실행 파일이 있다 (고아)
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         exe = tmp_path / MIRROR_REGISTRY["ytdlp"].install_rel_path
         exe.parent.mkdir(parents=True, exist_ok=True)
@@ -604,13 +604,13 @@ class TestCheckDepsFallbackDoesNotProbe:
 
         probe 없이 답을 내야 한다: 재수급이 덮어쓰고 기록한다.
         """
-        import chzzktube.infra.paths as paths
-        from chzzktube.infra import updater
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        import minint.infra.paths as paths
+        from minint.infra import updater
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
         monkeypatch.setattr(
-            "chzzktube.infra.provisioning.manifest.ProvisionManifest.load",
+            "minint.infra.provisioning.manifest.ProvisionManifest.load",
             lambda base: type("M", (), {"components": {}})(),
         )
         exe = tmp_path / MIRROR_REGISTRY["ytdlp"].install_rel_path
@@ -711,8 +711,8 @@ class TestGateIsNeverAString:
     """
 
     def test_every_gate_is_a_gate_enum(self):
-        from chzzktube.infra.provisioning.verdict import Gate
-        import chzzktube.infra.updater as updater
+        from minint.infra.provisioning.verdict import Gate
+        import minint.infra.updater as updater
 
         results = updater._check_deps_uncached()
         offenders = [
@@ -727,7 +727,7 @@ class TestGateIsNeverAString:
 
     def test_pot_and_bgutil_are_covered(self):
         """pot·bgutil이 실제 판정에 포함되는지 — 위 테스트의 공백 방지."""
-        import chzzktube.infra.updater as updater
+        import minint.infra.updater as updater
 
         labels = {label for label, _s, _m, _g in updater._check_deps_uncached()}
         assert "pot" in labels, "pot이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
@@ -738,7 +738,7 @@ class TestGateIsNeverAString:
 
         둘을 따로 저장하면 READY인데 BLOCK 같은 어긋난 상태가 생긴다.
         """
-        from chzzktube.infra.provisioning.verdict import Gate, State, Verdict
+        from minint.infra.provisioning.verdict import Gate, State, Verdict
 
         cases = {
             State.READY: Gate.OK,
@@ -757,7 +757,7 @@ class TestGateIsNeverAString:
         is_outdated가 False면 사용자가 구버전을 모른다. ADR-017 배선은
         이 정보를 경계에서 잃어버렸다.
         """
-        from chzzktube.infra.provisioning.verdict import Gate, State, Verdict
+        from minint.infra.provisioning.verdict import Gate, State, Verdict
 
         v = Verdict("x", State.UPDATE, "test", expected_version="9.9.9")
         assert v.usable is True, "UPDATE는 실행 가능하다"
@@ -786,7 +786,7 @@ class TestStagedMessageIsPlain:
     """
 
     def test_no_variant_suffix_on_staged_message(self):
-        from chzzktube.control import pot_manager
+        from minint.control import pot_manager
 
         src = inspect.getsource(pot_manager)
         offenders = [
@@ -801,7 +801,7 @@ class TestStagedMessageIsPlain:
 
     def test_staged_message_is_single_literal(self):
         """`staged` 문구는 하나의 리터럴로 고정된다 (조건 분기 없음)."""
-        from chzzktube.control import pot_manager
+        from minint.control import pot_manager
 
         # 분기 유무는 소스에 직접 확인한다 — 조건식이 남아 있으면 실패.
         src = inspect.getsource(pot_manager)
@@ -835,7 +835,7 @@ class TestStagedMessageIsPlain:
         금지할 것은 **표시 대상 조건**(`had_build = self._phase_start_time > 0`
         처럼 "이번에 빌드했나")이지 성공/실패 분기가 아니다.
         """
-        from chzzktube.control import pot_manager
+        from minint.control import pot_manager
 
         src = inspect.getsource(pot_manager)
         idx = src.find('staged_msg = "server staged — lazy standby"')
@@ -901,7 +901,7 @@ class TestPreP316Migration:
         """`~/.chzzktube`에 실제와 같은 모양의 상태를 만든다."""
         import json
 
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         (old / "node" / "bin").mkdir(parents=True)
         (old / "node" / "bin" / "node").write_text("n")
@@ -929,7 +929,7 @@ class TestPreP316Migration:
         # [ADR-017] `component_intact`가 보는 마커를 **registry 표에서** 만든다.
         # 하드코딩하면 기준이 조여질 때 fixture가 조용히 어긋나 "설치가 정상인데
         # FAIL" 같은 무의미한 실패를 낸다(실측으로 확인함).
-        from chzzktube.infra.provisioning import manifest as _mf
+        from minint.infra.provisioning import manifest as _mf
 
         for marker in _mf._MULTI_MARKER_PACKAGE.get("ytdlp", ()):
             p = ytd / marker
@@ -951,7 +951,7 @@ class TestPreP316Migration:
         }}))
 
     def test_moves_all_dependency_folders(self, tmp_path, monkeypatch):
-        from chzzktube.core import config
+        from minint.core import config
 
         old = tmp_path / ".chzzktube"
         new = tmp_path / "Library" / "Application Support" / "ChzzkTube"
@@ -965,7 +965,7 @@ class TestPreP316Migration:
         # [ADR-016] 폴더명을 하드코딩하지 않는다. `install_rel_path`의 최상위
         # 요소를 읽어야 경로가 바뀌어도(yt-dlp/ → .pylib) 테스트가 살아 있다.
         # 하드코딩은 "경로가 바뀌면 조용히 실패하는" 이 테스트의 원래 결함이다.
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         ytd_folder = MIRROR_REGISTRY["ytdlp"].install_rel_path.split("/")[0]
         for folder in ("node", "ffmpeg", ytd_folder, "bgutil-ytdlp-pot-provider"):
@@ -979,10 +979,10 @@ class TestPreP316Migration:
         `deps.install_path`는 **상대경로**다. 그래서 이관이 끝나면 자동으로
         새 루트를 따라간다 — 수정이 필요 없다는 뜻이기도 하다.
         """
-        import chzzktube.infra.paths as paths
-        import chzzktube.infra.updater as updater
-        from chzzktube.core import config
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        import minint.infra.paths as paths
+        import minint.infra.updater as updater
+        from minint.core import config
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         old = tmp_path / ".chzzktube"
         new = tmp_path / "newstate"
@@ -1019,7 +1019,7 @@ class TestPreP316Migration:
 
     def test_is_idempotent(self, tmp_path, monkeypatch):
         """두 번 돌려도 예외 없이 같은 결과다 (멱등)."""
-        from chzzktube.core import config
+        from minint.core import config
 
         old = tmp_path / ".chzzktube"
         new = tmp_path / "newstate"
@@ -1037,7 +1037,7 @@ class TestPreP316Migration:
 
     def test_does_not_overwrite_existing(self, tmp_path, monkeypatch):
         """목적지에 있으면 손대지 않는다 — 새 데이터를 지우지 않는다."""
-        from chzzktube.core import config
+        from minint.core import config
 
         old = tmp_path / ".chzzktube"
         new = tmp_path / "newstate"
@@ -1055,7 +1055,7 @@ class TestPreP316Migration:
 
     def test_returns_empty_when_no_old_path(self, tmp_path, monkeypatch):
         """이관할 옛 경로가 없다면 빈 리스트 — 아무것도 하지 않는다."""
-        from chzzktube.core import config
+        from minint.core import config
 
         monkeypatch.setattr(config, "_pre_p3_16_base", lambda: None)
         monkeypatch.setattr(config, "app_data_dir", lambda: str(tmp_path / "n"))
@@ -1136,7 +1136,7 @@ class TestComponentHashVerification:
         확정해 두는 것이다. 나중에 아카이브 해시 재사용을 시도하는 사람이
         3종 FAIL을 만나게 되는 걸 막는다.
         """
-        from chzzktube.infra.provisioning.manifest import ComponentRecord
+        from minint.infra.provisioning.manifest import ComponentRecord
 
         rec = ComponentRecord(
             name="ffmpeg", version="9.0.2", source="t", mirror="m",
@@ -1162,7 +1162,7 @@ class TestComponentHashVerification:
         기록 해시가 아카이브 것이므로, 그대로 대조하면
         ffmpeg·node·bgutil이 영영 재수급 루프에 빠진다.
         """
-        from chzzktube.infra.provisioning.manifest import ComponentRecord
+        from minint.infra.provisioning.manifest import ComponentRecord
 
         base = _isolated
         (base / "ffmpeg" / "bin").mkdir(parents=True, exist_ok=True)
@@ -1201,8 +1201,8 @@ class TestNoPathDuplication:
 
     def test_ffmpeg_dirname_matches_registry(self):
         """ffmpeg 폴더명은 resolver가 SSOT — components가 따로 박지 않는다."""
-        from chzzktube.infra import components_registry as components
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra import components_registry as components
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
         assert rel, "resolver에 ffmpeg 경로가 없다"
@@ -1222,7 +1222,7 @@ class TestNoPathDuplication:
         셋 중 셋째만 잡아야 한다. 그래서 `ast.BinOp`로 만들어지는
         **경로 조립만** 검사한다.
         """
-        from chzzktube.infra import node_provider_service as node_provider
+        from minint.infra import node_provider_service as node_provider
 
         for fn in (node_provider.node_exe, node_provider.bundled_npm_ok):
             for node in ast.walk(_code_ast(fn)):
@@ -1239,8 +1239,8 @@ class TestNoPathDuplication:
 
     def test_ffmpeg_exe_reads_the_same_root_as_provisioning(self, _isolated, monkeypatch):
         """`ffmpeg_exe()`가 보는 루트 == 수급이 설치한 루트."""
-        from chzzktube.infra import components_registry as components
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra import components_registry as components
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
         target = _isolated / rel / "bin" / "ffmpeg"
@@ -1255,7 +1255,7 @@ class TestNoPathDuplication:
 
     def test_bgutil_log_path_is_one_function(self):
         """`bgutil_server.log` 경로가 여러 함수에 박히지 않는다."""
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
 
         hits = [
             name
@@ -1271,7 +1271,7 @@ class TestNoPathDuplication:
 
     def test_four_dependencies_all_have_registry_entries(self):
         """4개 의존성 모두 resolver에 경로가 있다 (경로 출처 SSOT)."""
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
             spec = MIRROR_REGISTRY.get(name)
@@ -1298,8 +1298,8 @@ class TestBgutilHasOneLocation:
     """
 
     def test_server_home_follows_registry(self, _isolated, monkeypatch):
-        from chzzktube.infra import pot_server_service as pot_server
-        from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+        from minint.infra import pot_server_service as pot_server
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
         expected = _isolated / MIRROR_REGISTRY["bgutil"].install_rel_path
@@ -1311,7 +1311,7 @@ class TestBgutilHasOneLocation:
 
     def test_server_home_does_not_hardcode_the_folder_name(self):
         """폴더명 문자열이 `pot_server` 코드에 없어야 한다 (docstring 제외)."""
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
 
         assert not _code_mentions(pot_server.server_home, "bgutil-ytdlp-pot-provider"), (
             "server_home()에 bgutil 폴더명이 박혀 있다 — registry를 따라야 한다."
@@ -1323,8 +1323,8 @@ class TestBgutilHasOneLocation:
         `built_server_js()`가 `dist/`까지 찾으면, manifest는 `build/`만
         볼 때 **"정상인데 기동 실패"**가 된다(또는 그 반대).
         """
-        from chzzktube.infra import pot_server_service as pot_server
-        from chzzktube.infra.provisioning.manifest import component_artifact
+        from minint.infra import pot_server_service as pot_server
+        from minint.infra.provisioning.manifest import component_artifact
 
         monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
         rel = component_artifact("bgutil")
@@ -1341,7 +1341,7 @@ class TestBgutilHasOneLocation:
 
         같은 이유로 `server/build/main.js`도 단일 기준이다.
         """
-        from chzzktube.infra import pot_server_service as pot_server
+        from minint.infra import pot_server_service as pot_server
 
         assert not _code_mentions(pot_server.built_server_js, "dist"), (
             "built_server_js()에 dist 폴백이 있다 — 기준이 둘 이상이다."
@@ -1374,7 +1374,7 @@ class TestAllFourHaveOneLocation:
     """
 
     def test_ffmpeg_has_no_recursive_walk(self):
-        from chzzktube.infra import components_registry as components
+        from minint.infra import components_registry as components
 
         assert not _code_calls(components.ffmpeg_exe, "walk"), (
             "ffmpeg_exe()가 os.walk 재귀 탐색을 한다 — '정해진 한 곳'이 아니다. "
@@ -1382,7 +1382,7 @@ class TestAllFourHaveOneLocation:
         )
 
     def test_node_has_no_recursive_walk(self):
-        from chzzktube.infra import node_provider_service as node_provider
+        from minint.infra import node_provider_service as node_provider
 
         assert not _code_calls(node_provider.node_exe, "walk"), (
             "node_exe()가 os.walk 재귀 탐색을 한다 — 임시 추출 디렉터리에 "
@@ -1390,7 +1390,7 @@ class TestAllFourHaveOneLocation:
         )
 
     def test_npm_has_one_candidate(self):
-        from chzzktube.infra import node_provider_service as node_provider
+        from minint.infra import node_provider_service as node_provider
 
         assert not _code_calls(node_provider.bundled_npm_ok, "candidates"), (
             "bundled_npm_ok()에 후보 목록이 있다 — npm 위치가 둘 이상이다. "
@@ -1406,7 +1406,7 @@ class TestAllFourHaveOneLocation:
         "이게 경로인지 문자열인지" 매번 확인해야 한다. `component_intact`가
         `Path`를 기대하는 것과 어긋난다. 둘 다 `Path`로 통일한다.
         """
-        from chzzktube.infra import node_provider_service as node_provider
+        from minint.infra import node_provider_service as node_provider
 
         base = _isolated / "node"
         (base / "bin").mkdir(parents=True)
@@ -1447,7 +1447,7 @@ class TestYtdlpBinaryRunnerContract:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra.ytdlp import runner_service as ytdlp_runner
+        from minint.infra.ytdlp import runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1472,7 +1472,7 @@ class TestYtdlpBinaryRunnerContract:
         [이걸 안 하면] 1차 경로가 살아 있어 mock을 무시하고 **실제
         네트워크 호출**이 일어난다 — 느리고 flaky해진다.
         """
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         monkeypatch.setattr(
             ytdlp_inprocess, "youtube_dl_class", lambda: None,
@@ -1505,7 +1505,7 @@ class TestYtdlpBinaryRunnerContract:
         onefile 부팅 11.7초(ADR-015)는 subprocess를 고를 때마다 지불된다.
         1차 경로가 in-process라는 사실이 performance 규약의 전부다.
         """
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         class _FakeYDL:
             def __init__(self, opts):
@@ -1545,7 +1545,7 @@ class TestYtdlpBinaryRunnerContract:
         in-process 경로는 이들을 **그대로** 전달한다. 이게 사라지면
         분석이 느려지는 것이 아니라 **틀린 결과**를 준다.
         """
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         captured: dict = {}
 
@@ -1632,7 +1632,7 @@ class TestOptsToCliArgs:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra.ytdlp import runner_service as ytdlp_runner
+        from minint.infra.ytdlp import runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1721,12 +1721,12 @@ class TestRunnerNeverHoldsYoutubeDLObject:
     """
 
     EMBED_LEFT = (
-        "chzzktube/workers/downloader.py",
-        "chzzktube/pipeline/target_downloader/youtube_vod.py",
-        "chzzktube/pipeline/target_downloader/flatten.py",
-        "chzzktube/pipeline/target_downloader/__init__.py",
-        "chzzktube/pipeline/live_recorder_handler.py",
-        "chzzktube/ui/dialogs.py",
+        "minint/workers/downloader.py",
+        "minint/pipeline/target_downloader/youtube_vod.py",
+        "minint/pipeline/target_downloader/flatten.py",
+        "minint/pipeline/target_downloader/__init__.py",
+        "minint/pipeline/live_recorder_handler.py",
+        "minint/ui/dialogs.py",
     )
 
     @pytest.mark.parametrize("rel", EMBED_LEFT)
@@ -1783,7 +1783,7 @@ class TestNewlineProgressParsing:
 
     @pytest.fixture
     def runner(self):
-        from chzzktube.infra.ytdlp import runner_service as ytdlp_runner
+        from minint.infra.ytdlp import runner_service as ytdlp_runner
 
         return ytdlp_runner
 
@@ -1874,8 +1874,8 @@ class TestProgressDoesNotFloodF12:
         하는데, 거기까지 파고들지 않으면 필터가 죽어도 통과한다.
         그래서 `_dispatch`를 직접 구동해 **F12 구독자에 뭐가 도달하는지**를 본다.
         """
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
-        from chzzktube.core.diagnostics.log_event import LogEvent
+        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_event import LogEvent
 
         seen: list = []
         disp = raw_log._dispatcher
@@ -1912,8 +1912,8 @@ class TestProgressDoesNotFloodF12:
         `is_progress=False`로 같은 라인을 흘리면 **F12에 도달해야 한다.**
         그렇지 않으면 위 테스트는 "아무것도 안 왔네"로 통과하는 **무효 테스트**다.
         """
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
-        from chzzktube.core.diagnostics.log_event import LogEvent
+        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_event import LogEvent
 
         line = self.PROGRESS_NOISE[0]
         seen: list = []
@@ -1943,7 +1943,7 @@ class TestProgressDoesNotFloodF12:
 
     def test_state_transitions_still_reach_f12(self):
         """[균형] 막으면서 **상태 전환은** 남긴다 — 모두 지우면 안 된다."""
-        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         keep = (
             "[download] Destination: /Users/jskim/Downloads/x.f401.mp4",
@@ -1977,7 +1977,7 @@ class TestGaugeNeverGoesBackwards:
     """
 
     def test_second_file_does_not_reset_the_gauge(self):
-        from chzzktube.infra.ytdlp import runner_service as r
+        from minint.infra.ytdlp import runner_service as r
 
         before = (674, 679.44)   # 99.0% of 679.44MiB
         after = (8.0, 9.73)      # 82.2% of 9.73MiB
@@ -1991,13 +1991,13 @@ class TestGaugeNeverGoesBackwards:
         )
 
     def test_finished_file_accumulates_into_next(self):
-        from chzzktube.infra.ytdlp import runner_service as r
+        from minint.infra.ytdlp import runner_service as r
 
         pct = r.batch_percent((9.73, 9.73), prev=(679.44, 679.44))
         assert pct == 100.0, f"두 파일이 모두 끝났는데 100%가 아니다: {pct}"
 
     def test_single_file_is_unaffected(self):
-        from chzzktube.infra.ytdlp import runner_service as r
+        from minint.infra.ytdlp import runner_service as r
 
         assert r.batch_percent((50, 100)) == 50.0
 
@@ -2057,7 +2057,7 @@ class TestSingleSourceOfTruth:
 
     def test_only_the_infra_loader_may_import(self):
         """트리 전체를 훑어 '직접 import'는 인프라 로더에만 허용된다."""
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         allowed = Path(ytdlp_inprocess.__file__).resolve()
         offenders: dict[str, list[str]] = {}
@@ -2082,7 +2082,7 @@ class TestSingleSourceOfTruth:
         위 테스트는 통과하는데 규약이 안 지켜진다. 이 테스트가 그 구멍을
         막는다.
         """
-        from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         src = inspect.getsource(ytdlp_inprocess)
         assert "import_module" in src or "import yt_dlp" in src, (

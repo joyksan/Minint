@@ -1,7 +1,7 @@
 """Task 1-1: MediaController 상태 머신 전이 및 수명주기 런타임 검증."""
 from unittest.mock import Mock
 
-from chzzktube.control.controller import MediaController
+from minint.control.controller import MediaController
 
 
 def test_media_controller_lifecycle_state_transitions():

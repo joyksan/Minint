@@ -13,8 +13,8 @@
 """
 from types import SimpleNamespace
 
-import chzzktube.ui.main_window as main_module
-from chzzktube.control.controller import MediaController
+import minint.ui.main_window as main_module
+from minint.control.controller import MediaController
 
 
 class _FakeInput:
@@ -180,7 +180,7 @@ def test_analyzing_cleared_on_error():
     m = _FakeMain()
     m.ctrl._set_analyzing(True)
 
-    m.on_analyze_error("chzzktube.core.media info fail")
+    m.on_analyze_error("minint.core.media info fail")
 
     assert m.ctrl.state.analyzing is False
     assert m.get_current_app_state() == "IDLE"
@@ -227,7 +227,7 @@ def test_duplicate_result_after_completion_is_dropped():
 
 
 def test_on_url_changed_clear_uses_controller_abandon():
-    """URL 클리어 시 죽은 _abandon_analyze_worker 호출이 아니라 chzzktube.control.controller 유기로 동작.
+    """URL 클리어 시 죽은 _abandon_analyze_worker 호출이 아니라 minint.control.controller 유기로 동작.
 
     - 이전: self._abandon_analyze_worker() → 정의 없음 → AttributeError
       → console.clear_status_line() 이후 로직이 실행되지 않았다.

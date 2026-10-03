@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from chzzktube.infra.dep_fault_signal import analyze  # noqa: E402
+from minint.infra.dep_fault_signal import analyze  # noqa: E402
 
 import heal_matrix as hm  # noqa: E402
 
@@ -82,7 +82,7 @@ def probe_signal(p: Path):
         if added:
             sys.path.insert(0, parent)
         try:
-            from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+            from minint.infra.ytdlp import inprocess as ytdlp_inprocess
             ytdlp_inprocess.reset_cache()
             cls = ytdlp_inprocess.youtube_dl_class()
             if cls is not None:
@@ -92,7 +92,7 @@ def probe_signal(p: Path):
                     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                     download=False)
                 return None
-            from chzzktube.infra.ytdlp.runner_service import YtdlpError
+            from minint.infra.ytdlp.runner_service import YtdlpError
             return YtdlpError("not importable", code="NOT_INSTALLED")
         except BaseException as e:  # noqa: BLE001
             return e

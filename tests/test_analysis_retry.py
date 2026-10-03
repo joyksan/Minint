@@ -26,9 +26,9 @@ from pathlib import Path
 
 import pytest
 
-import chzzktube.workers.analyzer as aw
-from chzzktube.core import client_opts
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
+import minint.workers.analyzer as aw
+from minint.core import client_opts
+from minint.core.diagnostics import raw_log_handler as raw_log
 
 
 def _worker():
@@ -41,7 +41,7 @@ def test_ejs_opts_injects_node_runtime(monkeypatch):
     # [v3.12.8] node_exe()는 실제로 Path를 반환한다.
     # yt-dlp opts는 str 계약이라 경계에서 정규화되어야 한다.
     monkeypatch.setattr(
-        "chzzktube.infra.node_provider_service.node_exe", lambda: Path("/fake/bin/node")
+        "minint.infra.node_provider_service.node_exe", lambda: Path("/fake/bin/node")
     )
     opts = client_opts._apply_ejs_opts({})
     node_path = opts["js_runtimes"]["node"]["path"]
@@ -53,7 +53,7 @@ def test_ejs_opts_injects_node_runtime(monkeypatch):
 
 
 def test_ejs_opts_without_node_keeps_defaults(monkeypatch):
-    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda: None)
+    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda: None)
     opts = client_opts._apply_ejs_opts({})
     assert "js_runtimes" not in opts
     assert opts["remote_components"] == ["ejs:github"]

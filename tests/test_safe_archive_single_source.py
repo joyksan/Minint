@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra import archiver as safe_archive
+from minint.infra import archiver as safe_archive
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -145,12 +145,12 @@ class TestAllExtractionSitesConverged:
     # (모듈, 도달할 속성 경로) — 메서드는 "모듈.클래스.메서드"로 적는다.
     SITES = [
         (
-            "chzzktube.infra.provisioning.executor",
+            "minint.infra.provisioning.executor",
             "Executor._extract_and_install",
         ),
-        ("chzzktube.infra.updater", "_extract_from_whl"),
-        ("chzzktube.infra.pot_server_service", "download_and_install_source"),
-        ("chzzktube.infra.components_registry", "_safe_extract"),
+        ("minint.infra.updater", "_extract_from_whl"),
+        ("minint.infra.pot_server_service", "download_and_install_source"),
+        ("minint.infra.components_registry", "_safe_extract"),
     ]
 
     @pytest.mark.parametrize("module,attr_path", SITES)
@@ -184,7 +184,7 @@ class TestAllExtractionSitesConverged:
         `archiver.py` 밖의 extractall은 전부 무방호 호출이다.
         """
         offenders = []
-        for path in (_REPO / "chzzktube").rglob("*.py"):
+        for path in (_REPO / "minint").rglob("*.py"):
             if path.name == "archiver.py":
                 continue  # 방어선 자체 — filter="data"를 태우는 유일한 지점
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -208,7 +208,7 @@ class TestAllExtractionSitesConverged:
         이 함수는 방어선이 없는데도 살아 있었다. 호출자 0명이므로
         제거해도 동작 변화가 없고, 방어선 없는 우회로가 하나 줄어든다.
         """
-        mod = importlib.import_module("chzzktube.infra.components_registry")
+        mod = importlib.import_module("minint.infra.components_registry")
         assert not hasattr(mod, "_extract_zip"), (
             "components._extract_zip이 남아 있다 — 방어선 없는 죽은 코드"
         )

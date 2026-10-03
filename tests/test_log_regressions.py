@@ -1,7 +1,7 @@
 """로그 버스 및 F12 버퍼 회귀 테스트 (Qt 의존 없음).
 
 [목적]
-- chzzktube.core.raw_log dispatcher가 bounded queue를 유지하고, 포화 시 UI mirror를 드롭하며
+- minint.core.raw_log dispatcher가 bounded queue를 유지하고, 포화 시 UI mirror를 드롭하며
   overflow 요약을 한 번만 기록하는지 검증한다.
 - F12 전체 로그 버퍼가 deque(maxlen=4096)로 동작해 4,096건을 초과하면
   오래된 이벤트를 제거하는지 검증한다.
@@ -9,10 +9,10 @@
 from collections import deque
 from unittest.mock import patch
 
-import chzzktube
-from chzzktube.core.diagnostics import log_history
-from chzzktube.core.diagnostics import raw_log_handler as raw_log
-from chzzktube.core.diagnostics.log_event import LogEvent
+import minint
+from minint.core.diagnostics import log_history
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_event import LogEvent
 
 
 def test_raw_bus_overflow_is_bounded_and_summarized_once():
@@ -61,7 +61,7 @@ def test_full_log_buffer_is_bounded():
     # 초기화해야 한다 (무제한 list/str 누수 방지 회귀). MainWindow 인스턴스
     # 생성은 Qt 이벤트 루프에 의존하므로 소스 계약으로 검증한다.
     main_src = pathlib.Path(
-        os.path.join(os.path.dirname(__file__), "..", "chzzktube", "ui", "main_window.py")
+        os.path.join(os.path.dirname(__file__), "..", "minint", "ui", "main_window.py")
     ).read_text(encoding="utf-8")
     assert "self._full_log_buf: deque[str] = deque(maxlen=4096)" in main_src
 

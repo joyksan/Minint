@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from chzzktube.infra import components_registry as components
+from minint.infra import components_registry as components
 
 
 class _FakeResponse:

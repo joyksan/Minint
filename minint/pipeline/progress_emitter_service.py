@@ -1,0 +1,277 @@
+##### progress_emitter.py - DownloadWorker 진행률/헤더 emit 파이프라인
+"""다운로드 진행률·완료·헤더 로그의 단일 출처.
+
+- VOD 진행 틱: yt-dlp hook → `ctx.speed_win`(10초 이동평균) → 0.5초 스로틀 컬럼 라인
+- 라이브 틱·마감: 릴레이 파이프 계수 → 동일 컬럼 규격 (용량 rjust(9) / 속도 rjust(11))
+- 헤더(다운로드/라이브/치지직): 제목·포맷 트리 조판, 통합 포맷은 오디오 가지 미표기
+- media.cli_format_desc 가 포맷 표기의 단일 출처.
+
+── Worker Contract ──────────────────────────────────────────────
+본 모듈의 함수들이 요구하는 worker 객체의 인터페이스:
+  worker.logger           : YtLoggerBridge — raw 버스 직행 (log_full/log_concise 시그널 폐기)
+  worker.cfg              : dict  — download_path, container 등 설정
+  worker.v_spec           : dict  — height, fps 등 비디오 스펙
+  worker.audio_desc       : str   — 오디오 설명
+  worker.current_url       : str   — 현재 처리 중인 URL
+  worker.current_file      : str|None — 현재 다운로드 파일 경로
+  ctx.speed_win        : SpeedWindow — 이동평균 속도 (hook 내부에서 add)
+  worker.total_count / current_idx : int — 배치 진행 현황
+  worker.live_partially_saved : bool — 라이브 부분 저장 플래그
+──────────────────────────────────────────────────────────────────
+"""
+import os
+import re
+import time
+
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.site_detector import platform_of_ctx
+from minint.core.diagnostics.log_emitter_service import (
+    emit_dl,
+    emit_event,
+)
+from minint.core.media import cli_format_desc, format_bytes
+from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
+from minint.infra.ytdlp.runner_service import batch_percent
+
+
+def _dl_spec(ctx):
+    """컨텍스트에서 사양 문자열 추출 (해상도·fps, 오디오 폴백)."""
+    v = ctx.v_spec or {}
+    h = v.get("height") or 0
+    fps = v.get("fps") or 0
+    if h:
+        return f"{h}p{fps}" if fps else f"{h}p"
+    a_desc = ctx.audio_desc or ""
+    if a_desc and ("(" in a_desc or "AAC" in a_desc or "OPUS" in a_desc):
+        return a_desc
+    return ""
+
+
+def hook(ctx, d):
+    """yt-dlp progress_hook 콜백 — downloading→틱, finished→완료 메타."""
+    status = d.get("status")
+    if status == "downloading":
+        return emit_progress_tick(ctx, d)
+    if status == "finished":
+        fpath = d.get("filename") or ctx.current_file or ""
+        return log_success_info(ctx, fpath)
+    return None
+
+
+_TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
+
+# [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
+# F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
+# [왜 이게 반드시 필요한가 — 결함 A]
+# `log_console.append`의 제자리 갱신 분기는 `component_id and is_progress`다.
+# `is_progress`만 세우면 그 분기를 **타지 못한다.** `is_status=True`라
+# `_remove_status_blocks()`로 직전 줄을 지우긴 하는데, 그 사이에 다른
+# 로그(MERG/OK)가 끼면 `last_log_was_status`가 False가 되어 진행 틱이
+# **새 줄로 append된다.** 그래서 화면에 `[download] 0.0%`가 히스토리로 박혔다.
+# [단일 출처] `yt_logger_bridge`의 로거 틱과 같은 ID여야 두 경로가 한 줄을
+# 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
+_DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
+
+
+def _normalized_pct(ctx, done, total, filename):
+    """배치 전체 기준 진행률 — **단조 증가**를 보장한다 (P3-10).
+
+    [결함 B — 실측 2026-09-30]
+    yt-dlp은 `401`(영상) + `251`(오디오)을 **순차**로 받는다. 파일마다
+    total이 달라(679.44MiB vs 9.73MiB) 파일별 `done/total`은 두 번째
+    파일에서 0부터 다시 시작해 **99% → 82%로 후퇴**한다. 실제로 줄지
+    않았는데 표현이 틀린 것이다.
+
+    [해법 1 — 파일 전환 정규화]
+    `ytdlp_runner.batch_percent()`를 **호출한다.** (1단계에서 만들어 놓고
+    호출부가 없던 죽은 함수였다.) 이전 파일이 있다는 건 그 파일이 끝났다는
+    증거이므로 prev_done을 prev_total로 정규화한다.
+
+    [해법 2 — 마지막 값 클램프]
+    정규화만으로 전부 막히진 않는다. yt-dlp이 `total_bytes` →
+    `total_bytes_estimate`로 넘어가면 분모가 갑자기 바뀌고 %가 급락한다.
+    그래서 **직전 표시값보다 낮아지지 않도록** 마지막으로 한 번 더 걸어 준다.
+    게이지가 되돌아가는 것보다 멈춰 있는 편이 정직하다.
+
+    [경계] 파일이 **같으면** prev를 쓰지 않는다. 같은 파일에서 done은
+    단조 증가하는데 prev를 넣으면 이중 계상된다. 파일이 바뀐 경우에만
+    직전 파일을 누적 분모에 넣는다.
+    """
+    prev = getattr(ctx, "_prev_bytes", None)
+    prev_file = getattr(ctx, "_prev_file", None)
+    switched = bool(prev and filename and prev_file and filename != prev_file)
+    pct = batch_percent((done, total), prev=prev if switched else None)
+    # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
+    return max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+
+
+def emit_progress_tick(ctx, d):
+    """VOD 진행 틱 — 0.5초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
+    [Watchdog] 다운로드 진행 시 게이트/분석 워치독 하트비트 연장."""
+    # [Watchdog] 진행 이벤트 발생 시 메인 워치독 하트비트 (ctx에서 메인 윈도우 접근 불가하므로 raw_log 이벤트로 전달)
+    # 실제 하트비트는 DownloadWorker.run()에서 _gate_watchdog/_analysis_watchdog에 직접 연결 권장
+    # 여기서는 진행 중임을 알리는 이벤트만 로깅
+    #
+    # [P3-10 결함 D] `is_progress=True`를 **반드시** 세운다. `to_tui=False`는
+    # TUI만 막고 F12(`to_f12`)은 열어둔다. `_dispatch`의 필터는
+    # `not event.is_progress`이므로 이 플래그가 없으면 하트비트가 그대로
+    # F12 구독자·`_full_events` 링·`log_history`에 쌓였다 (HANDOVER §47 위반).
+    raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
+    # 실제 워치독 하트비트는 DownloadWorker가 대상 진입 직전/직후에 호출한다.
+    # 이 모듈은 UI/워커 역참조 없이 진행 데이터만 처리한다.
+
+    now = time.monotonic()
+    last = ctx._last_tick_t or 0
+    if last and now - last < _TICK_INTERVAL:
+        return
+    ctx._last_tick_t = now
+
+    done = float(d.get("downloaded_bytes") or 0)
+    total = float(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+    filename = d.get("filename") or ""
+
+    ctx.speed_win.add(done)
+    rate = ctx.speed_win.speed()
+    speed_s = f"{format_bytes(rate)}/s" if rate else "-"
+
+    # [P3-10 결함 B] 파일별 done/total이 아니라 배치 기준으로 정규화한다.
+    pct = _normalized_pct(ctx, done, total, filename)
+
+    # [다음 틱을 위한 파일 상태 기록] prev는 "직전 파일이 끝났다"의 근거다.
+    # 파일이 바뀌었을 때만 prev로 넘기고, 새 파일 기준으로 덮어쓴다.
+    if filename and filename != getattr(ctx, "_prev_file", None):
+        ctx._prev_file = filename
+        ctx._prev_bytes = (done, total)
+    else:
+        ctx._prev_bytes = (done, total)
+    ctx._last_pct = pct
+
+    raw_log.raw(
+        "dl",
+        emit_dl(
+            status="RUN",
+            scope=platform_of_ctx(ctx),
+            msg="",
+            speed=speed_s,
+            pct=pct,
+            bar_frac=min(pct / 100.0, 1.0),
+            is_status=True,
+        ),
+        to_tui=True,
+        # [P3-10 결함 A] component_id가 있어야 TUI가 제자리 갱신한다.
+        component_id=_DL_PROGRESS_ID,
+        is_progress=True,
+    )
+
+
+def log_success_info(ctx, file_path):
+    """개별 파일 수급 완료 — 용량 포함 한 줄.
+
+    [v3.8.0 Hyper-Minimalist TUI] 중간 임시 스트림(.f399/.f251 등)은 TUI에서
+    은닉한다(to_tui=False). 병합 완료 후 최종 결과물 1줄은 yt-dlp
+    postprocessor 훅(`pp_hook`)이 발행한다 — 지시서 §3 Task 5-2.
+    """
+    size = 0
+    if file_path and os.path.exists(file_path):
+        size = os.path.getsize(file_path)
+    # [채널명 포함] DL 완료 Msg에 채널명 추가
+    channel = platform_of_ctx(ctx)
+    fname = os.path.basename(file_path) if file_path else "done"
+    msg = f"{fname} ({format_bytes(size)})" if file_path else "done"
+    raw_log.raw(
+        "dl",
+        emit_event("DL", "OK", channel, msg),
+        to_tui=not _is_intermediate_stream(fname),
+    )
+
+
+### [v3.8.0] yt-dlp 분리 포맷 스트림 조각 식별 — '.f399.mp4' / '.f251.webm'
+_INTERMEDIATE_RE = re.compile(r"\.f\d+\.")
+# 병합/후처리 단계에서 최종 결과물만 TUI 노출 (모든 소스 스트림 은닉)
+_PP_FINAL_STATUS = "finished"
+
+
+def _is_intermediate_stream(fname):
+    """분리 포맷 중간 조각(.fNNN) 여부 — TUI 은닉 판정."""
+    return bool(_INTERMEDIATE_RE.search(str(fname or "")))
+
+
+def pp_hook(ctx, d):
+    """yt-dlp postprocessor 훅 — 병합/후처리 완료 시 최종 결과물 1줄만 발행.
+
+    MergeVideo 등 후처리 finished 시 info_dict.filename이 최종 산출물이다.
+    중복 방지: 이미 발행한 경로는 재발행하지 않는다 (ctx._pp_last_file).
+    """
+    if not isinstance(d, dict) or d.get("status") != _PP_FINAL_STATUS:
+        return
+    info = d.get("info_dict") or {}
+    final = info.get("filepath") or info.get("_filename") or ""
+    if not final or _is_intermediate_stream(os.path.basename(final)):
+        return
+    if getattr(ctx, "_pp_last_file", None) == final:
+        return
+    ctx._pp_last_file = final
+    size = os.path.getsize(final) if os.path.exists(final) else 0
+    raw_log.raw(
+        "dl",
+        emit_dl(
+            status="OK",
+            scope=platform_of_ctx(ctx),
+            msg=f"{os.path.basename(final)} ({format_bytes(size)})",
+        ),
+        to_tui=True,
+    )
+
+
+# ── 헤더 ───────────────────────────────────────────────────────────────────
+
+
+def _title_of(info):
+    return str(info.get("title") or info.get("videoTitle") or "video")
+
+
+def emit_download_header(ctx, info):
+    """VOD 다운로드 시작 헤더 — 컬럼 포맷 통일."""
+    title = _title_of(info)
+    fmt = info.get("format") or {}
+    fmt_desc = cli_format_desc(fmt) if fmt and isinstance(fmt, dict) else ""
+    msg = f"{title}"
+    if fmt_desc:
+        msg += f" ({fmt_desc})"
+    raw_log.raw(
+        "dl",
+        emit_event("DL", "RUN", platform_of_ctx(ctx), msg),
+        to_tui=True,
+    )
+    ctx._meta_logged = True
+
+
+def emit_chzzk_header(ctx, ch_info, fmt):
+    """치지직(클립/VOD) 헤더 — 컬럼 포맷 통일."""
+    title = ch_info.get("videoTitle") or ch_info.get("title") or "untitled"
+    fmt_desc = cli_format_desc(fmt) if fmt else ""
+    msg = f"chzzk - {title}"
+    if fmt_desc:
+        msg += f" ({fmt_desc})"
+    raw_log.raw("dl", emit_event("DL", "RUN", "CHZ", msg), to_tui=True)
+    ctx._meta_logged = True
+
+
+def emit_live_final_stats(ctx, total_bytes, start_time):
+    """라이브 종료 통계 — LIVE 스테이지, 용량은 MSG·평균 속도는 SPEED."""
+    dur = (time.monotonic() - start_time) if start_time else 0.0
+    rate = (total_bytes / dur) if dur > 0 else 0.0
+    raw_log.raw(
+        "dl",
+        emit_dl(
+            status="DONE",
+            scope=platform_of_ctx(ctx),
+            speed=f"{format_bytes(rate)}/s",
+            pct=100,
+            bar_frac=1.0,
+            stage="LIVE",
+            msg=f"live done ({format_bytes(total_bytes)})",
+        ),
+        to_tui=True,
+    )
+    ctx.live_partially_saved = False

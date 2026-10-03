@@ -1,0 +1,507 @@
+"""Planner — 프로비저닝 플랜 생성 (resolve 단계만 담당).
+
+ProvisioningManager에서 resolve 로직을 분리한 순수 플래너.
+미러 체인에서 최신 버전/URL/sha256 조회 → ProvisionPlan 리스트 생성.
+"""
+import asyncio
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from minint.core import config
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
+from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.infra.provisioning.manifest import ProvisionManifest
+from minint.infra.provisioning.resolver import (
+    MIRROR_REGISTRY,
+    ComponentSpec,
+    ComponentType,
+    filter_assets,
+)
+
+
+@dataclass
+class ProvisionPlan:
+    component: str
+    spec: ComponentSpec
+    mirror_name: str
+    version: str
+    download_url: str
+    expected_sha256: str | None
+    install_path: Path
+    is_update: bool
+    archive_type: str  # "whl", "zip", "tar.gz", "tar.xz", "server"
+
+
+def _with_v_prefix(version: str) -> str:
+    """버전 문자열에 'v' 접두를 정확히 하나만 붙인다.
+
+    [배경] 미러마다 버전 형식이 다르다.
+      - GitHub API / Homebrew: "2026.08.19" → "v2026.08.19"
+      - nodejs.org:            "v22.23.3"  → "v22.23.3"  (이미 'v'가 붙어 있음)
+
+    예전에는 f"v{version}" 하드코딩이라 node가 "vv22.23.3"로 로그와
+    manifest에 오염됐다. 여기로 정규화한다.
+    """
+    v = str(version or "").strip()
+    if not v:
+        return ""
+    return v if v.startswith("v") else f"v{v}"
+
+
+class Planner:
+    """resolve 단계만 담당 — 플랜 생성."""
+
+    def __init__(self, base_dir: Path, log_func=None):
+        self.base_dir = base_dir
+        self.manifest = ProvisionManifest.load(base_dir)
+        self.log = log_func
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
+
+    def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
+              component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
+        """raw_log 버스 단일 경유."""
+        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
+        evt.component_id = component_id
+        evt.is_progress = is_progress
+        if to_tui is None:
+            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
+            to_tui = visibility_of(evt)
+        raw_log.raw(
+            "provisioning", evt, to_tui=to_tui, is_error=is_error,
+            component_id=component_id, is_progress=is_progress,
+        )
+
+    async def _fetch_json(self, url: str, *, headers: dict[str, str] | None = None):
+        """Worker thread에서 동기 urllib JSON 요청을 수행한다."""
+        return await asyncio.to_thread(self._fetch_json_sync, url, headers)
+
+    @staticmethod
+    def _fetch_json_sync(
+        url: str, headers: dict[str, str] | None = None
+    ) -> dict | list | None:
+        log_f12_net(f"HTTP GET {url}")
+        request = urllib.request.Request(url, headers=headers or {})
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, urllib.error.HTTPError) as e:
+            log_f12_net(f"HTTP GET failed ({url}): {e}", is_error=True)
+            return None
+
+    async def _fetch_text(self, url: str) -> str | None:
+        """Worker thread에서 동기 urllib 텍스트 요청을 수행한다."""
+        return await asyncio.to_thread(self._fetch_text_sync, url)
+
+    @staticmethod
+    def _fetch_text_sync(url: str) -> str | None:
+        log_f12_net(f"HTTP GET {url}")
+        request = urllib.request.Request(url, headers={"User-Agent": "Minint-Provisioner/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.read().decode("utf-8")
+        except (OSError, UnicodeDecodeError, urllib.error.HTTPError) as e:
+            log_f12_net(f"HTTP GET failed ({url}): {e}", is_error=True)
+            return None
+
+    async def _fetch_latest(self, spec: ComponentSpec):
+        """미러 체인에서 최신 버전/URL/sha256/미러명/arch타입 조회."""
+        for mirror in sorted(spec.mirrors, key=lambda m: m.priority):
+            try:
+                # [v3.13.4] darwin 미지원 미러는 **속성**으로 건너뛴다.
+                # 종전엔 `mirror.name == "github_btb"` 문자열 비교였다 —
+                # 미러 하나를 건너뛰는 규칙을 그 미러의 *이름*으로 구현한
+                # 것이어서, 새 미러를 추가할 때 이름을 또 하나 적어야 했다.
+                # 이름이 바뀐 미러(typo·개명)는 조용히 skip이 풀려
+                # darwin에 없는 자산을 받으려 한다.
+                if sys.platform == "darwin" and mirror.no_darwin:
+                    log_f12_net(f"skip mirror on darwin (no macOS asset): {mirror.name}")
+                    continue
+
+                if mirror.name == "pypi":
+                    result = await self._fetch_from_pypi(spec, mirror)
+                elif mirror.name == "homebrew":
+                    result = await self._fetch_from_homebrew(spec, mirror)
+                elif "github" in mirror.name:
+                    result = await self._fetch_from_github(spec, mirror)
+                elif mirror.name == "nodejs.org":
+                    result = await self._fetch_from_nodejs(spec, mirror)
+                else:
+                    result = None
+
+                if result and result[0] and result[1]:
+                    log_f12_net(
+                        f"resolved {spec.name}: {_with_v_prefix(result[0])} "
+                        f"via {result[3]} -> {result[1]}"
+                    )
+                    return result
+            except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
+                from minint.core.diagnostics import raw_log_handler as raw_log
+                raw_log.raw("DEPS", f"_fetch_latest mirror {mirror.name} error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+                log_f12_net(f"mirror {mirror.name} query error for {spec.name}: {e}", is_error=True)
+        return None, None, None, None, None
+
+    async def _fetch_from_homebrew(self, spec, mirror):
+        """Homebrew formulae API에서 최신 버전 + bottle URL 조회 (macOS 전용)."""
+        import platform as _platform
+        if sys.platform != "darwin":
+            return None, None, None, None, None
+
+        data = await self._fetch_json(mirror.url_template)
+        if not data:
+            return None, None, None, None, None
+
+        version = data.get("versions", {}).get("stable")
+        if not version:
+            return None, None, None, None, None
+
+        files = data.get("bottle", {}).get("stable", {}).get("files", {})
+        arch = _platform.machine().lower()
+        prefix = "arm64_" if arch in ("arm64", "aarch64") else "x86_64_"
+        candidates = [k for k in files if k.startswith(prefix) and "linux" not in k]
+
+        try:
+            darwin_major = int(_platform.release().split(".")[0])
+        except (ValueError, IndexError):  # 빌드 번호 판정 실패 시 기본값(sequoia=24)
+            darwin_major = 24
+
+        _BUILD_ORDERS = (
+            ("sequoia", 24),
+            ("sonoma", 23),
+            ("ventura", 22),
+            ("monterey", 21),
+            ("big_sur", 20),
+            ("catalina", 19),
+        )
+        chosen_key = None
+        for name, bnum in _BUILD_ORDERS:
+            k = prefix + name
+            if k in files and bnum <= darwin_major:
+                chosen_key = k
+                break
+        if not chosen_key and candidates:
+            chosen_key = candidates[0]
+        if not chosen_key:
+            return None, None, None, None, None
+
+        entry = files[chosen_key]
+        url = entry.get("url")
+        sha256 = entry.get("sha256")
+        return version, url, sha256, mirror.name, "tar.gz"
+
+    @staticmethod
+    def _archive_type_from(filename: str, spec: ComponentSpec) -> str:
+        """아카이브 파일명 확장자로 해제 방법 판정 (하드코딩 금지).
+
+        bgutil 서버는 npm 소스 구조이므로 항상 server로 간주하고(해제 후 npm 빌드),
+        그 외는 .zip / .tar.gz / .tar.xz 확장자를 그대로 반환한다.
+        """
+        if spec.name == "bgutil-ytdlp-pot-provider":
+            return "server"
+
+        fn = filename.lower()
+        if fn.endswith(".whl"):
+            return "whl"
+        if fn.endswith(".tar.xz"):
+            return "tar.xz"
+        if fn.endswith(".tar.gz"):
+            return "tar.gz"
+        if fn.endswith(".zip"):
+            return "zip"
+        return "binary"
+
+    async def _fetch_from_pypi(self, spec, mirror):
+        """PyPI JSON API에서 최신 버전 + whl URL."""
+        data = await self._fetch_json(
+            mirror.url_template.format(pkg=spec.name)
+        )
+        if not data:
+            return None, None, None, None, None
+        version = data.get("info", {}).get("version")
+        sha256 = None
+
+        for f in data.get("releases", {}).get(version, []):
+            fn = f["filename"].lower()
+            if "py3-none-any" in fn and "whl" in fn:
+                sha256 = f.get("digests", {}).get("sha256")
+                return version, f["url"], sha256, "pypi", "whl"
+
+        for f in data.get("releases", {}).get(version, []):
+            if "whl" in f["filename"].lower():
+                sha256 = f.get("digests", {}).get("sha256")
+                return version, f["url"], sha256, "pypi", "whl"
+
+        return None, None, None, None, None
+
+    async def _fetch_from_github(self, spec, mirror):
+        """GitHub Releases API에서 최신 버전 + asset URL + SHA-256.
+
+        [SHA-256 — v3.12.7] yt-dlp는 릴리스에 `SHA2-256SUMS` 애셋을 배포한다.
+        이전에는 여기서 None을 반환해 무검증 수급이 조용히 통과했으나
+        (HANDOVER §27 위반), 소스가 존재하므로 반드시 조회한다.
+        `digest` 필드는 신뢰하지 않고 공식 체크섬 파일만 사용한다.
+        """
+        data = await self._fetch_json(mirror.url_template)
+        if not data:
+            return None, None, None, None, None
+        version = (data.get("tag_name") or "").lstrip("v")
+        if not version:
+            return None, None, None, None, None
+
+        if getattr(spec, "type", None) == ComponentType.SERVER:
+            # [B-2] bgutil은 소스 체크섬을 배포하지 않는다 (GitHub zipball은
+            # 자동 생성 아카이브라 해시 소스가 없음). 무검증임을 명시하고
+            # downloader가 F12에 UNVERIFIED로 남기게 한다. 검증은 후행 단계
+            # (execute verify + is_stale) 에 의존한다.
+            tag = data.get("tag_name") or version
+            url = data.get("zipball_url") or f"https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{tag}.zip"
+            log_f12_net(
+                f"[{spec.name}] UNVERIFIED: no upstream checksum published "
+                f"(GitHub auto-generated zipball) — verify by execution only"
+            )
+            return version, url, None, mirror.name, "server"
+
+        assets = data.get("assets") or []
+        if spec.name in ("yt-dlp", "ytdlp"):
+            from minint.infra.ytdlp.binary import _platform_asset_name
+            target_asset_name = _platform_asset_name(version)
+            for a in assets:
+                if a.get("name") == target_asset_name:
+                    url = a.get("browser_download_url")
+                    sha256 = await self._fetch_release_sha256(
+                        assets, target_asset_name
+                    )
+                    return version, url, sha256, mirror.name, "binary"
+
+        candidates = filter_assets(assets, spec)
+        if not candidates:
+            return None, None, None, None, None
+
+        asset = candidates[0]
+        archive_type = self._archive_type_from(asset["name"], spec)
+        # 일반 GitHub 바이너리도 같은 체크섬 파일이 있으면 사용한다.
+        sha256 = await self._fetch_release_sha256(assets, asset["name"])
+        return version, asset["browser_download_url"], sha256, mirror.name, archive_type
+
+    async def _fetch_release_sha256(self, assets: list, asset_name: str) -> str | None:
+        """릴리스의 체크섬 파일(SHA2-256SUMS 등)에서 특정 애셋의 해시를 찾는다.
+
+        [형식] GitHub 표준 checksums 파일은 `hash␣␣filename` (node의 SHASUMS256.txt와 동일).
+        파일을 찾지 못하거나 항목이 없으면 None — downloader가 F12에 UNVERIFIED로 남긴다.
+        """
+        sums_url = None
+        for a in assets:
+            name = str(a.get("name") or "")
+            if name.upper() in ("SHA2-256SUMS", "SHA2-256SUMS.TXT", "CHECKSUMS.TXT"):
+                sums_url = a.get("browser_download_url")
+                break
+        if not sums_url:
+            return None
+
+        text = await self._fetch_text(sums_url)
+        if not text:
+            return None
+        for line in text.splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[1].lstrip("*") == asset_name:
+                return parts[0]
+        return None
+
+    async def _fetch_from_nodejs(self, spec, mirror):
+        """nodejs.org dist index에서 latest LTS + SHA256 체크섬 조회."""
+        data = await self._fetch_json(mirror.url_template)
+        if not data:
+            return None, None, None, None, None
+        entries = data
+        ver = next(
+            (e.get("version") for e in entries if str(e.get("version", "")).startswith("v22.")),
+            None,
+        )
+        if not ver:
+            ver = entries[0]["version"]
+
+        from minint.infra.node_provider_service import _platform_node_url
+        url = _platform_node_url(ver)
+        archive_type = "tar.gz" if "darwin" in url else "zip"
+
+        # SHA256 체크섬 조회 (SHASUMS256.txt에서 해당 파일 해시 추출)
+        sha256 = await self._fetch_nodejs_sha256(ver, url)
+        return ver, url, sha256, "nodejs.org", archive_type
+
+    async def _fetch_nodejs_sha256(self, version: str, download_url: str) -> str | None:
+        """nodejs.org SHASUMS256.txt에서 특정 버전/플랫폼 파일의 SHA256 조회."""
+        # SHASUMS256.txt URL 구성
+        shasums_url = f"https://nodejs.org/dist/{version}/SHASUMS256.txt"
+        try:
+            shasums_text = await self._fetch_text(shasums_url)
+            if not shasums_text:
+                return None
+            # 파일명 추출 (URL에서)
+            filename = download_url.split("/")[-1]
+            # SHASUMS256.txt에서 해당 파일명 찾기
+            for line in shasums_text.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                # 형식: "sha256_hash  filename"
+                parts = line.split()
+                if len(parts) >= 2 and parts[1] == filename:
+                    return parts[0]
+        except Exception as e:  # noqa: BLE001 — SHASUMS 조회 실패는 None (무검증 채택 금지)
+            from minint.core.diagnostics import raw_log_handler as raw_log
+            raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+        return None
+
+    def _needs_provision(self, name: str, latest_ver: str) -> bool:
+        """지금 받을 필요가 있는가 — **온전함 또는 최신성** 중 하나.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `manifest.is_stale()`만 봤다. 그 함수는 버전 + 설치
+        **디렉터리** 존재만 확인하므로, `ffmpeg/bin/`(실행 파일)을 통째로
+        지워도 "최신"으로 통과했다. 실측:
+            [삭제]   ffmpeg/bin 통째 삭제
+            [heal]   0.5초 / 플랜 0건 / SKIP   ← 복구를 하지 않고 통과
+        게이트(verify_deps_integrity)는 ffmpeg 부재를 잡는데, 플랜은
+        안 만들어지므로 **수급이 일어나지 않는다.** 두 판정이 어긋난 채로
+        앱은 실행 파일 없는 ffmpeg으로 돈다.
+
+        [왜 두 판정을 함께 봐야 하는가]
+        `is_stale`의 "느슨함은 heal이 메운다"는 전제 — 즉
+        무결성 판정이 깨지면 deps가 FAIL을 내고 그게 heal을 부른다 — 는
+        **가정이었다. 코드로 확인되지 않았다.** 지금 이 함수가 그 다리를
+        직접 놓는다. heal이 heal을 기다리는 구조는 순환이었고,
+        실제로 heal이 아무것도 하지 않았다.
+
+        [왜 무한 재수급은 생기지 않는가]
+        온전한 컴포넌트는 `component_intact`가 True를 주므로
+        `is_stale`의 판정으로 넘어간다. Cellar 배치(깊은 경로)에서
+        매 기동 20MB를 다시 받는 문제도 그대로 없다 — 무결성 판정이
+        **resolver의 실제 실행 파일 경로**에서 수행되기 때문이다.
+        """
+        if not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            # 최신이거나 설치 전 — 무결성만 확인한다.
+            # 결손이면(is_stale가 느슨해서 놓쳤어도) 여기서 잡는다.
+            return not self._is_intact(name)
+        return True
+
+    def _is_intact(self, name: str) -> bool:
+        """컴포넌트가 온전한가 — `component_intact`에 위임 (ADR-019).
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        종전엔 `_entry_path()`가 None(해석 실패)을 **"판정 기준을 모른다"**는
+        뜻으로 보고 True를 돌려주었다. 그래서 결함이 "모름"으로 승격됐다:
+            [삭제]   ffmpeg/bin 삭제 → ffmpeg_exe() = None
+            [판정]   _is_intact = True  ← 실제론 결함
+            [heal]   플랜 0건, SKIP
+        방향이 정반대다. 해석기가 None이라는 것은 **"없다"**는 가장 강한
+        신호지, 판단할 수 없다는 뜻이 아니다. 알 수 없는 채로 통과시키는
+        것이 실측으로 heal을 죽였다.
+
+        [이제]
+            해석기 None  → 결함 (무조건 받는다)
+            경로가 None  → 기준을 모르는 컴포넌트만 True (예: bgutil)
+        구분자는 **컴포넌트의 해석기가 있는지**이지 경로 값이다.
+        """
+        entry, known = self._entry_path(name)
+        if not known:
+            # 이 컴포넌트에 대한 해석기가 없다 = 판정 기준을 모른다.
+            # (bgutil 등. 무한 재수급보다 무효화가 나쁘지 않지만,
+            #  모르는 것을 "정상"이라 부르지는 않는다.)
+            return True
+        if entry is None:
+            # 해석기가 있는데 경로가 없다 = **결함**. 가장 강한 신호.
+            return False
+        try:
+            from minint.infra.provisioning.manifest import component_intact
+
+            return component_intact(name, entry)
+        except Exception as e:  # noqa: BLE001 — 판정 실패는 '받아야 한다'로
+            self._emit(
+                "DEPS", "WARN", name.upper(),
+                f"intact check failed: {type(e).__name__} — provisioning",
+                component_id=f"deps_{name}", is_progress=False,
+            )
+            return False
+
+    def _entry_path(self, name: str) -> tuple[Path | None, bool]:
+        """컴포넌트 → (대표 경로, 해석기를 아는가).
+
+        [두 값을 돌려주는 이유] `None`이 "경로 없음(결함)"과
+        "해석기 없음(모름)"으로 겹치면 구분할 수 없다. 두 경우를
+        갈라야 `_is_intact`가 올바른 방향을 고른다.
+
+        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+        bgutil 분기를 처음엔 적어 **않았다.** 그래서 삭제된 bgutil이
+        "판정 기준을 모른다"로 통과했고 heal이 아무것도 하지 않았다:
+            [삭제]   bgutil-ytdlp-pot-provider 통째 삭제
+            [판정]   _is_intact = True (해석기 없음)
+            [heal]   플랜 0건
+            [확인]   stale_only=False로 강제하니 4개 전부 success=True
+        즉 강제 경로는 멀쩡했다 — **느슨한 판정만 heal을 막았다.**
+        `component_intact`의 표에는 이미 `bgutil → server/build/main.js`가
+        등록돼 있었다. 해석기만 제공하면 끝나는 일이었다.
+        """
+        if name == "ytdlp":
+            from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+
+            return ytdlp_inprocess.package_entry(), True
+        if name == "ffmpeg":
+            from minint.infra.components_registry import ffmpeg_exe
+
+            return ffmpeg_exe(), True
+        if name == "node":
+            from minint.infra.pot_provider_service import node_exe
+
+            return node_exe(probe_version=False), True
+        if name == "bgutil":
+            # 빌드 산출물이 곧 사용 가능성의 기준이다 (POT 서버가 실행하는 것)
+            from minint.infra.pot_provider_service import built_server_js
+
+            return built_server_js(), True
+        # 이 표에 없는 컴포넌트는 기준을 모른다
+        return None, False
+
+    async def resolve(self, stale_only: bool = False, channel: str = "stable") -> list[ProvisionPlan]:
+        """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성."""
+        self.manifest.last_check = time.time()
+        plans = []
+
+        for name, spec in MIRROR_REGISTRY.items():
+            if spec.channel != channel:
+                continue
+
+            latest_ver, latest_url, sha256, mirror_name, archive_type = await self._fetch_latest(spec)
+            if not latest_ver or not latest_url:
+                self._emit(
+                    "DEPS", "WARN", name.upper(), "no mirror resolved",
+                    component_id=f"deps_{name}", is_progress=False,
+                )
+                continue
+
+            if stale_only and not self._needs_provision(name, latest_ver):
+                continue
+
+            if spec.type == ComponentType.PYTHON_PKG:
+                install_path = self.overlay_root
+            else:
+                install_path = self.base_dir / spec.install_rel_path
+
+            plans.append(ProvisionPlan(
+                component=name,
+                spec=spec,
+                mirror_name=mirror_name,
+                version=latest_ver,
+                download_url=latest_url,
+                expected_sha256=sha256,
+                install_path=install_path,
+                is_update=name in self.manifest.components,
+                archive_type=archive_type,
+            ))
+
+        return plans

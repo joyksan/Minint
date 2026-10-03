@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from chzzktube.infra.node_provider_service import _platform_node_url
-from chzzktube.infra.provisioning.resolver import (
+from minint.infra.node_provider_service import _platform_node_url
+from minint.infra.provisioning.resolver import (
     ComponentSpec,
     ComponentType,
     Mirror,
@@ -45,7 +45,7 @@ def _response(body, *, status=200, headers=None):
 class TestParallelDownloaderStdlib:
     def test_imports_and_downloads_without_httpx(self, tmp_path):
         downloader_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.downloader"
+            "minint.infra.provisioning.downloader"
         )
         payload = b"bootstrap payload"
         destination = tmp_path / "package.whl"
@@ -66,7 +66,7 @@ class TestParallelDownloaderStdlib:
                 progress_cb=record_progress,
             )
             with patch(
-                "chzzktube.infra.provisioning.downloader.urllib.request.urlopen",
+                "minint.infra.provisioning.downloader.urllib.request.urlopen",
                 return_value=_response(
                     payload, headers={"Content-Length": str(len(payload))}
                 ),
@@ -85,7 +85,7 @@ class TestParallelDownloaderStdlib:
 
     def test_hash_mismatch_is_failure_and_removes_part_file(self, tmp_path):
         downloader_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.downloader"
+            "minint.infra.provisioning.downloader"
         )
         destination = tmp_path / "package.whl"
         task = downloader_module.DownloadTask(
@@ -98,7 +98,7 @@ class TestParallelDownloaderStdlib:
         async def run_download():
             downloader = downloader_module.ParallelDownloader(max_retries=1)
             with patch(
-                "chzzktube.infra.provisioning.downloader.urllib.request.urlopen",
+                "minint.infra.provisioning.downloader.urllib.request.urlopen",
                 return_value=_response(b"tampered"),
             ):
                 return await downloader.download_all([task])
@@ -113,7 +113,7 @@ class TestParallelDownloaderStdlib:
 
     def test_http_and_network_failures_are_results_and_clean_part_file(self, tmp_path):
         downloader_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.downloader"
+            "minint.infra.provisioning.downloader"
         )
         destination = tmp_path / "package.whl"
         task = downloader_module.DownloadTask(
@@ -125,7 +125,7 @@ class TestParallelDownloaderStdlib:
         async def run_download(side_effect):
             downloader = downloader_module.ParallelDownloader(max_retries=1)
             with patch(
-                "chzzktube.infra.provisioning.downloader.urllib.request.urlopen",
+                "minint.infra.provisioning.downloader.urllib.request.urlopen",
                 side_effect=side_effect,
             ):
                 return await downloader.download_all([task])
@@ -150,7 +150,7 @@ _test_node_archive = "tar.gz" if "darwin" in _test_node_url else "zip"
 class TestProvisioningManagerStdlib:
     def test_manager_imports_without_httpx(self):
         manager_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.installer"
+            "minint.infra.provisioning.installer"
         )
         assert hasattr(manager_module, "ProvisioningManager")
 
@@ -209,12 +209,12 @@ class TestProvisioningManagerStdlib:
     ):
         # 이제 Planner 클래스에서 테스트 (리팩토링 후)
         planner_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.planner"
+            "minint.infra.provisioning.planner"
         )
         planner = planner_module.Planner.__new__(planner_module.Planner)
         from pathlib import Path
         planner.base_dir = Path("/tmp")
-        from chzzktube.infra.provisioning.manifest import ProvisionManifest
+        from minint.infra.provisioning.manifest import ProvisionManifest
         planner.manifest = ProvisionManifest()
         planner.overlay_root = Path("/tmp/.pylib")
         method = getattr(planner, method_name)
@@ -236,12 +236,12 @@ class TestProvisioningManagerStdlib:
     def test_fetch_latest_falls_back_to_next_mirror(self):
         # Planner.resolve() 메서드 테스트 (리팩토링 후)
         planner_module = _import_without_httpx(
-            "chzzktube.infra.provisioning.planner"
+            "minint.infra.provisioning.planner"
         )
         planner = planner_module.Planner.__new__(planner_module.Planner)
         from pathlib import Path
         planner.base_dir = Path("/tmp")
-        from chzzktube.infra.provisioning.manifest import ProvisionManifest
+        from minint.infra.provisioning.manifest import ProvisionManifest
         planner.manifest = ProvisionManifest()
         planner.overlay_root = Path("/tmp/.pylib")
         mirrors = (

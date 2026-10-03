@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 import pytest
 
-import chzzktube.infra.updater as updater
+import minint.infra.updater as updater
 
 
 EXPECTED_LABELS = {"ytdlp", "ffmpeg", "node", "bgutil", "pot"}
@@ -39,7 +39,7 @@ def _clear_caches():
     updater._FIRST_RUN = None
     updater._DEPS_INTEGRITY_CACHE["result"] = None
     updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
-    import chzzktube.infra.node_provider_service as nodep
+    import minint.infra.node_provider_service as nodep
 
     nodep._node_ver_cache.clear()
 
@@ -52,7 +52,7 @@ def _as_not_first_run(monkeypatch):
 
 def _empty_manifest(monkeypatch, tmp_path):
     """manifest가 비어 있는 base_dir — 전 컴포넌트가 '미기록' 상태."""
-    import chzzktube.infra.paths as paths
+    import minint.infra.paths as paths
 
     base = tmp_path / "cz_empty"
     base.mkdir()
@@ -78,24 +78,24 @@ def _kill_all_binaries(monkeypatch):
     # 여기를 안 바꾸면 정상 설치 상태가 "yt-dlp 누락"으로 보고된다 —
     # 실제로 ADR-019 수정 중 그렇게 깨졌고 이 테스트가 잡아냈다.
     monkeypatch.setattr(
-        "chzzktube.infra.ytdlp.inprocess.package_entry", lambda: None
+        "minint.infra.ytdlp.inprocess.package_entry", lambda: None
     )
-    monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: None)
+    monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: None)
+    monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: None)
     # 파사드 + 원본 양쪽 (updater는 pot_provider를 통해 호출한다)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: None)
-    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.built_server_js", lambda: None)
     # POT 서버도 기동하지 않는다 — 살아있는 서버가 있으면 SKIP이 아니라 OK가 된다
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
-    monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.po_client.server_ping", lambda *a, **k: False)
     monkeypatch.setattr(
-        "chzzktube.infra.pot_provider_service.pot_readiness",
+        "minint.infra.pot_provider_service.pot_readiness",
         lambda *a, **k: (False, "not installed"),
     )
     monkeypatch.setattr(
-        "chzzktube.infra.pot_server_service.pot_readiness",
+        "minint.infra.pot_server_service.pot_readiness",
         lambda *a, **k: (False, "not installed"),
     )
 
@@ -105,16 +105,16 @@ def _kill_pot_only(monkeypatch):
 
     서버가 기동되지 않고 빌드 산출물도 없는 상태.
     """
-    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
-    monkeypatch.setattr("chzzktube.infra.po_client.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+    monkeypatch.setattr("minint.infra.po_client.server_ping", lambda *a, **k: False)
     monkeypatch.setattr(
-        "chzzktube.infra.pot_provider_service.pot_readiness",
+        "minint.infra.pot_provider_service.pot_readiness",
         lambda *a, **k: (False, "not built"),
     )
     monkeypatch.setattr(
-        "chzzktube.infra.pot_server_service.pot_readiness",
+        "minint.infra.pot_server_service.pot_readiness",
         lambda *a, **k: (False, "not built"),
     )
 
@@ -127,8 +127,8 @@ def _manifest_with_all(monkeypatch, tmp_path):
     '바이너리는 정상인데 POT만 없다' 를 검증하므로, 정상 기록을 심어야 한다.
     그래야 POT 부재가 다른 컴포넌트를 오염시키지 않는지 관찰할 수 있다.
     """
-    import chzzktube.infra.paths as paths
-    from chzzktube.infra.provisioning.manifest import (
+    import minint.infra.paths as paths
+    from minint.infra.provisioning.manifest import (
         ComponentRecord,
         ProvisionManifest,
     )
@@ -184,7 +184,7 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     ytdlp는 호출자가 원하는 상태(부재 등)로 두기 위해 건드리지 않는다.
 
     [v3.13.0] bundled_npm_ok까지 패치해야 한다. node_provider는
-    `from chzzktube.infra.paths import get_writable_base`로 **모듈 시점에
+    `from minint.infra.paths import get_writable_base`로 **모듈 시점에
     캡처**하므로 paths 쪽만 바꾸면 정합성 검사가 진짜 ~/.chzzktube를 본다
     (이 테스트가 처음 실패한 이유 — 실제 환경에 npm이 없음). 판정과 탐색이
     **같은 경로**를 보게 해야 "정상 픽스처"가 정말 정상이다.
@@ -196,14 +196,14 @@ def _wire_all_but_ytdlp(monkeypatch, base):
     # 루트 판별(`_ROOT_MARKER`)이 잡지 못해 ffmpeg이 영영 불완전이 된다.
     f = base / "ffmpeg" / "bin" / "ffmpeg"
     n = base / "node" / "bin" / "node"
-    monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: f)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: n)
-    monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: n)
+    monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: f)
+    monkeypatch.setattr("minint.infra.pot_provider_service.node_exe", lambda *a, **k: n)
+    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda *a, **k: n)
     monkeypatch.setattr(
-        "chzzktube.infra.node_provider_service.get_writable_base", lambda: str(base)
+        "minint.infra.node_provider_service.get_writable_base", lambda: str(base)
     )
-    monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
-    monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: None)
+    monkeypatch.setattr("minint.infra.pot_provider_service.built_server_js", lambda: None)
 
 
 def _drop_manifest_record(monkeypatch, base, name):
@@ -212,8 +212,8 @@ def _drop_manifest_record(monkeypatch, base, name):
     [_manifest_with_all과의 차이] 파일은 그대로 두고 기록만 지운다.
     L0 판정이 실패해 fallback probe로 내려가는 경로를 관찰하기 위한 설정.
     """
-    import chzzktube.infra.paths as paths
-    from chzzktube.infra.provisioning.manifest import ProvisionManifest
+    import minint.infra.paths as paths
+    from minint.infra.provisioning.manifest import ProvisionManifest
 
     mf = ProvisionManifest.load(base)
     mf.components.pop(name, None)
@@ -313,7 +313,7 @@ class TestS2PartialMissing:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.ytdlp.binary.yt_dlp_path",
+            "minint.infra.ytdlp.binary.yt_dlp_path",
             lambda: Path("/nonexistent/yt-dlp"),
         )
         status = {lbl: st for lbl, st, _, _ in _run()}
@@ -344,13 +344,13 @@ class TestS2PartialMissing:
         node_bin = tmp_path / "node"
         node_bin.write_text("x")
         monkeypatch.setattr(
-            "chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: node_bin
+            "minint.infra.pot_provider_service.node_exe", lambda *a, **k: node_bin
         )
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: node_bin
+            "minint.infra.node_provider_service.node_exe", lambda *a, **k: node_bin
         )
-        monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.built_server_js", lambda: None)
+        monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: None)
+        monkeypatch.setattr("minint.infra.pot_provider_service.built_server_js", lambda: None)
 
         results = _run()
         msg = {lbl: m for lbl, _, m, _ in results}
@@ -386,12 +386,12 @@ class TestS3PotServerOnlyMissing:
         y = base / "bin" / "yt-dlp"
         f = base / "ffmpeg" / "bin" / "ffmpeg"   # [P3-8] 현실 경로
         n = base / "node" / "bin" / "node"       # [P3-8] 현실 경로
-        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
-        monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", lambda: f)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.node_exe", lambda *a, **k: n)
-        monkeypatch.setattr("chzzktube.infra.node_provider_service.node_exe", lambda *a, **k: n)
+        monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: f)
+        monkeypatch.setattr("minint.infra.pot_provider_service.node_exe", lambda *a, **k: n)
+        monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda *a, **k: n)
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider_service.get_writable_base", lambda: str(base)
+            "minint.infra.node_provider_service.get_writable_base", lambda: str(base)
         )
 
     def test_pot_missing_does_not_fail_binaries(self, monkeypatch, tmp_path):
@@ -437,7 +437,7 @@ class TestS3PotServerOnlyMissing:
         def _boom(*a, **k):
             raise RuntimeError("po_client unavailable")
 
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", _boom)
+        monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", _boom)
         status = {lbl: st for lbl, st, _, _ in _run()}
         assert status["pot"] == "SKIP", "pot 예외는 SKIP이어야 한다"
 
@@ -478,9 +478,9 @@ class TestS4YtdlpOnlyMissing:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _drop_manifest_record(monkeypatch, base, "ytdlp")
         _wire_all_but_ytdlp(monkeypatch, base)
-        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
+        monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: None)
+        monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+        monkeypatch.setattr("minint.infra.pot_provider_service.pot_readiness",
                             lambda *a, **k: (False, "not built"))
 
         results = _run()
@@ -496,8 +496,8 @@ class TestS4YtdlpOnlyMissing:
         [실제 사고 시나리오] 사용자가 캐시를 수동 정리했거나, 정리 로직이
         바이너리만 지운 경우. manifest는 남았으므로 재수급이 필요하다.
         """
-        import chzzktube.infra.paths as paths
-        from chzzktube.infra.provisioning.manifest import (
+        import minint.infra.paths as paths
+        from minint.infra.provisioning.manifest import (
             ComponentRecord,
             ProvisionManifest,
         )
@@ -519,7 +519,7 @@ class TestS4YtdlpOnlyMissing:
             updater, "log_f12_net",
             lambda msg, is_error=False, **kw: captured.append((bool(is_error), str(msg))),
         )
-        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: None)
+        monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: None)
 
         results = _run()
         status = {lbl: st for lbl, st, _, _ in results}
@@ -533,8 +533,8 @@ class TestS4YtdlpOnlyMissing:
         """기록 있고 파일도 있으면 OK — 소실 오탐이 없어야 한다."""
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.server_ping", lambda *a, **k: False)
-        monkeypatch.setattr("chzzktube.infra.pot_provider_service.pot_readiness",
+        monkeypatch.setattr("minint.infra.pot_provider_service.server_ping", lambda *a, **k: False)
+        monkeypatch.setattr("minint.infra.pot_provider_service.pot_readiness",
                             lambda *a, **k: (False, "not built"))
 
         status = {lbl: st for lbl, st, _, _ in _run()}
@@ -556,7 +556,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
+            "minint.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()
@@ -572,10 +572,10 @@ class TestS5VerifyIntegrityUnderAbsence:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
         y = base / "bin" / "yt-dlp"
-        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: y)
         # bgutil만 없음 (POT 서버 소실)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
+            "minint.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()
@@ -591,7 +591,7 @@ class TestS5VerifyIntegrityUnderAbsence:
         _empty_manifest(monkeypatch, tmp_path)
         _kill_all_binaries(monkeypatch)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server_service.server_installed_ver", lambda: None
+            "minint.infra.pot_server_service.server_installed_ver", lambda: None
         )
         _clear_caches()
         ok, missing = updater.verify_deps_integrity()
@@ -608,12 +608,12 @@ class TestS5VerifyIntegrityUnderAbsence:
         base = _manifest_with_all(monkeypatch, tmp_path)
         _wire_all_but_ytdlp(monkeypatch, base)
         y = base / "bin" / "yt-dlp"
-        monkeypatch.setattr("chzzktube.infra.ytdlp.binary.yt_dlp_path", lambda: y)
+        monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: y)
 
         def _boom(*a, **k):
             raise OSError("disk failure")
 
-        monkeypatch.setattr("chzzktube.infra.components_registry.ffmpeg_exe", _boom)
+        monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", _boom)
         _clear_caches()
         # 예외가 전파되면 여기서 테스트가 실패한다
         ok, missing = updater.verify_deps_integrity()

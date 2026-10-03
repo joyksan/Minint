@@ -77,7 +77,7 @@ class TestSpecEmitsManifest:
 
         data = json.loads((app_dir / "payload.manifest.json").read_text(encoding="utf-8"))
 
-        from chzzktube.core.config import APP_VERSION
+        from minint.core.config import APP_VERSION
 
         assert data["app_version"] == APP_VERSION
 
@@ -85,7 +85,7 @@ class TestSpecEmitsManifest:
         """발행 직후 검증은 깨끗해야 한다 — 아니면 매니페스트가 무의미."""
         app_dir = _exec_spec_like_real_build(tmp_path)
 
-        from chzzktube.infra import payload_manifest as pm
+        from minint.infra import payload_manifest as pm
 
         report = pm.verify_manifest(
             pm.load_manifest(pm.manifest_path(app_dir)), app_dir

@@ -8,9 +8,9 @@ MainWindow 인스턴스 생성은 헤드리스 스모크 범위라, 여기서는
 """
 from types import SimpleNamespace
 
-import chzzktube
-import chzzktube.ui.main_window as main_module
-from chzzktube.core.diagnostics.log_event import LogEvent
+import minint
+import minint.ui.main_window as main_module
+from minint.core.diagnostics.log_event import LogEvent
 
 
 class _FakeMain:
@@ -99,7 +99,7 @@ def test_emit_format_logs_uses_bus():
     ]
     a_list = [{"acodec": "opus"}, {"acodec": "opus"}, {"acodec": "aac"}]
     sent = []
-    with patch.object(chzzktube.core.diagnostics.raw_log_handler, "raw") as raw:
+    with patch.object(minint.core.diagnostics.raw_log_handler, "raw") as raw:
         main_module.MainWindow._emit_format_logs(m, v_list, a_list, "YT")
         for call in raw.call_args_list:
             sent.append(call.args[1])

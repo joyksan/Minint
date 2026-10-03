@@ -27,8 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning import manifest as mf
-from chzzktube.infra.provisioning.manifest import ProvisionManifest
+from minint.infra.provisioning import manifest as mf
+from minint.infra.provisioning.manifest import ProvisionManifest
 
 
 def _state(tmp_path: Path, component: str, install_path: str, version: str, files: dict) -> Path:
@@ -218,7 +218,7 @@ class TestNoSecondTable:
         """
         import ast
 
-        from chzzktube.infra import updater
+        from minint.infra import updater
 
         tree = ast.parse(Path(updater.__file__).read_text(encoding="utf-8"))
         offenders = [
@@ -236,7 +236,7 @@ class TestNoSecondTable:
         """인자 자체를 없앤다 — 다른 기준이 끼어들 수 없게."""
         import inspect
 
-        from chzzktube.infra import updater
+        from minint.infra import updater
 
         # 중첩 함수라 직접 접근이 안 된다 — 소스로 확인
         src = inspect.getsource(updater._check_deps_uncached)

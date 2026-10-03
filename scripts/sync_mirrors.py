@@ -1,7 +1,7 @@
 # sync_mirrors.py - .py source -> mirrors/*.md mirror auto-sync script
 """
 Usage:
-    python sync_mirrors.py              # sync all changed mirror files and chzzktube_codebase.md bundle
+    python sync_mirrors.py              # sync all changed mirror files and minint_codebase.md bundle
     python sync_mirrors.py --check      # check only (no writes)
     python sync_mirrors.py main utils   # target specific modules (by file name)
 """
@@ -27,110 +27,110 @@ MIRROR_MODULES = [
     "smoke_test",
     "sync_mirrors",
     # package root
-    "chzzktube.__init__",
-    # chzzktube.ui
-    "chzzktube.ui.dialogs",
-    "chzzktube.ui.log_console",
-    "chzzktube.ui.log_mirror",
-    "chzzktube.ui.main_window",
-    "chzzktube.ui.theme",
-    "chzzktube.ui.tui_grid",
-    # chzzktube.ui.components
-    "chzzktube.ui.components.action_bar",
-    "chzzktube.ui.components.header_bar",
-    # chzzktube.control
-    "chzzktube.control.controller",
-    "chzzktube.control.gate_state",
-    "chzzktube.control.integrity_notice",
-    "chzzktube.control.pot_manager",
-    "chzzktube.control.startup_coordinator",
-    "chzzktube.control.startup_state",
-    # chzzktube.workers
-    "chzzktube.workers.analyzer",
-    "chzzktube.workers.downloader",
-    "chzzktube.workers.updater",
-    # chzzktube.pipeline
-    "chzzktube.pipeline.classifier_service",
-    "chzzktube.pipeline.dl_context",
-    "chzzktube.pipeline.finalizer_handler",
-    "chzzktube.pipeline.live_recorder_handler",
-    "chzzktube.pipeline.progress_emitter_service",
-    # chzzktube.pipeline.target_downloader (package)
-    "chzzktube.pipeline.target_downloader.__init__",
-    "chzzktube.pipeline.target_downloader.chzzk",
-    "chzzktube.pipeline.target_downloader.container",
-    "chzzktube.pipeline.target_downloader.dispatch",
-    "chzzktube.pipeline.target_downloader.error",
-    "chzzktube.pipeline.target_downloader.flatten",
-    "chzzktube.pipeline.target_downloader.options",
-    "chzzktube.pipeline.target_downloader.naming",
-    "chzzktube.pipeline.target_downloader.youtube_live",
-    "chzzktube.pipeline.target_downloader.youtube_vod",
-    # chzzktube.core
-    "chzzktube.core.chzzk_client",
-    "chzzktube.core.client_opts",
-    "chzzktube.core.config",
-    "chzzktube.core.content_type",
-    "chzzktube.core.cookies",
-    "chzzktube.core.event_bus",
-    "chzzktube.core.diagnostics.log_emitter_service",
-    "chzzktube.core.diagnostics.error_log_handler",
-    "chzzktube.core.diagnostics.log_event",
-    "chzzktube.core.diagnostics.log_history",
-    "chzzktube.core.diagnostics.progress_bar",
-    "chzzktube.core.media",
-    "chzzktube.core.playlist",
-    "chzzktube.core.diagnostics.raw_log_handler",
-    "chzzktube.core.site_detector",
-    "chzzktube.core.speed_window",
-    "chzzktube.core.tool_log",
-    "chzzktube.core.text_parser",
-    "chzzktube.core.time_helper",
-    # chzzktube.infra
-    "chzzktube.infra.archiver",
-    "chzzktube.infra.cleaner",
-    "chzzktube.infra.components_registry",
+    "minint.__init__",
+    # minint.ui
+    "minint.ui.dialogs",
+    "minint.ui.log_console",
+    "minint.ui.log_mirror",
+    "minint.ui.main_window",
+    "minint.ui.theme",
+    "minint.ui.tui_grid",
+    # minint.ui.components
+    "minint.ui.components.action_bar",
+    "minint.ui.components.header_bar",
+    # minint.control
+    "minint.control.controller",
+    "minint.control.gate_state",
+    "minint.control.integrity_notice",
+    "minint.control.pot_manager",
+    "minint.control.startup_coordinator",
+    "minint.control.startup_state",
+    # minint.workers
+    "minint.workers.analyzer",
+    "minint.workers.downloader",
+    "minint.workers.updater",
+    # minint.pipeline
+    "minint.pipeline.classifier_service",
+    "minint.pipeline.dl_context",
+    "minint.pipeline.finalizer_handler",
+    "minint.pipeline.live_recorder_handler",
+    "minint.pipeline.progress_emitter_service",
+    # minint.pipeline.target_downloader (package)
+    "minint.pipeline.target_downloader.__init__",
+    "minint.pipeline.target_downloader.chzzk",
+    "minint.pipeline.target_downloader.container",
+    "minint.pipeline.target_downloader.dispatch",
+    "minint.pipeline.target_downloader.error",
+    "minint.pipeline.target_downloader.flatten",
+    "minint.pipeline.target_downloader.options",
+    "minint.pipeline.target_downloader.naming",
+    "minint.pipeline.target_downloader.youtube_live",
+    "minint.pipeline.target_downloader.youtube_vod",
+    # minint.core
+    "minint.core.chzzk_client",
+    "minint.core.client_opts",
+    "minint.core.config",
+    "minint.core.content_type",
+    "minint.core.cookies",
+    "minint.core.event_bus",
+    "minint.core.diagnostics.log_emitter_service",
+    "minint.core.diagnostics.error_log_handler",
+    "minint.core.diagnostics.log_event",
+    "minint.core.diagnostics.log_history",
+    "minint.core.diagnostics.progress_bar",
+    "minint.core.media",
+    "minint.core.playlist",
+    "minint.core.diagnostics.raw_log_handler",
+    "minint.core.site_detector",
+    "minint.core.speed_window",
+    "minint.core.tool_log",
+    "minint.core.text_parser",
+    "minint.core.time_helper",
+    # minint.infra
+    "minint.infra.archiver",
+    "minint.infra.cleaner",
+    "minint.infra.components_registry",
     # [v3.13.3] ADR-020 런타임 결함 신호 분석기 — heal 트리거의 유일한
     # 판단 지점. 미등록이면 코드가 바뀌어도 거울이 조용히 낡는다.
-    "chzzktube.infra.dep_fault_signal",
-    "chzzktube.infra.node_provider_service",
-    "chzzktube.infra.os_platform",
-    "chzzktube.infra.paths",
-    "chzzktube.infra.payload_manifest",
-    "chzzktube.infra.po_client",
-    "chzzktube.infra.pot_provider_service",
-    "chzzktube.infra.pot_server_service",
-    "chzzktube.infra.updater",
-    "chzzktube.infra.watchdog",
-    "chzzktube.infra.ytdlp.binary",
-    "chzzktube.infra.ytdlp.logger_bridge",
+    "minint.infra.dep_fault_signal",
+    "minint.infra.node_provider_service",
+    "minint.infra.os_platform",
+    "minint.infra.paths",
+    "minint.infra.payload_manifest",
+    "minint.infra.po_client",
+    "minint.infra.pot_provider_service",
+    "minint.infra.pot_server_service",
+    "minint.infra.updater",
+    "minint.infra.watchdog",
+    "minint.infra.ytdlp.binary",
+    "minint.infra.ytdlp.logger_bridge",
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
     # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.
-    "chzzktube.infra.ytdlp.inprocess",
-    "chzzktube.infra.ytdlp.runner_service",
-    # chzzktube package inits
-    "chzzktube.control.__init__",
-    "chzzktube.core.__init__",
-    "chzzktube.core.diagnostics.__init__",
-    "chzzktube.infra.__init__",
-    "chzzktube.infra.ytdlp.__init__",
-    "chzzktube.pipeline.__init__",
-    "chzzktube.ui.__init__",
-    "chzzktube.ui.components.__init__",
-    "chzzktube.workers.__init__",
-    # chzzktube.infra.provisioning (flat basename 충돌 회피: provisioning_<name>.md)
-    "chzzktube.infra.provisioning.__init__",
-    "chzzktube.infra.provisioning.bridge",
-    "chzzktube.infra.provisioning.committer",
-    "chzzktube.infra.provisioning.downloader",
-    "chzzktube.infra.provisioning.executor",
-    "chzzktube.infra.provisioning.lock",
-    "chzzktube.infra.provisioning.installer",
-    "chzzktube.infra.provisioning.manifest",
-    "chzzktube.infra.provisioning.planner",
-    "chzzktube.infra.provisioning.resolver",
-    "chzzktube.infra.provisioning.verdict",
-    "chzzktube.infra.provisioning.verifier",
+    "minint.infra.ytdlp.inprocess",
+    "minint.infra.ytdlp.runner_service",
+    # minint package inits
+    "minint.control.__init__",
+    "minint.core.__init__",
+    "minint.core.diagnostics.__init__",
+    "minint.infra.__init__",
+    "minint.infra.ytdlp.__init__",
+    "minint.pipeline.__init__",
+    "minint.ui.__init__",
+    "minint.ui.components.__init__",
+    "minint.workers.__init__",
+    # minint.infra.provisioning (flat basename 충돌 회피: provisioning_<name>.md)
+    "minint.infra.provisioning.__init__",
+    "minint.infra.provisioning.bridge",
+    "minint.infra.provisioning.committer",
+    "minint.infra.provisioning.downloader",
+    "minint.infra.provisioning.executor",
+    "minint.infra.provisioning.lock",
+    "minint.infra.provisioning.installer",
+    "minint.infra.provisioning.manifest",
+    "minint.infra.provisioning.planner",
+    "minint.infra.provisioning.resolver",
+    "minint.infra.provisioning.verdict",
+    "minint.infra.provisioning.verifier",
 ]
 
 
@@ -138,12 +138,12 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     """Sync one module .py -> mirrors/*.md. (1=changed, 0=same, 2=missing)"""
     clean_name = name.removesuffix(".py")
 
-    # Modules inside the chzzktube package live under chzzktube/<subpkg>/
-    if name.startswith("chzzktube."):
+    # Modules inside the minint package live under minint/<subpkg>/
+    if name.startswith("minint."):
         parts = clean_name.split(".")
-        # parts = ["chzzktube", "core", "yt_dlp_logger_bridge"]
-        # src = chzzktube/core/yt_dlp_logger_bridge.py
-        src = ROOT / "chzzktube" / Path(*parts[1:-1]) / f"{parts[-1]}.py"
+        # parts = ["minint", "core", "yt_dlp_logger_bridge"]
+        # src = minint/core/yt_dlp_logger_bridge.py
+        src = ROOT / "minint" / Path(*parts[1:-1]) / f"{parts[-1]}.py"
     elif name.startswith("scripts."):
         parts = clean_name.split(".")
         src = ROOT / "scripts" / Path(*parts[1:-1]) / f"{parts[-1]}.py"
@@ -153,44 +153,44 @@ def sync_module(name: str, dry_run: bool = False) -> int:
         src = ROOT / f"{clean_name}.py"
 
     # 미러 파일명 결정:
-    # - chzzktube.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
-    # - chzzktube.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
-    # - chzzktube.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
-    # - chzzktube.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
-    # - chzzktube.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
+    # - minint.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
+    # - minint.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
+    # - minint.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
+    # - minint.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
+    # - minint.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
     #   (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
     basename = clean_name.split(".")[-1]
-    if clean_name == "chzzktube.infra.provisioning.__init__":
+    if clean_name == "minint.infra.provisioning.__init__":
         dst = MIRRORS_DIR / "provisioning_init.md"
-    elif clean_name.startswith("chzzktube.infra.provisioning."):
+    elif clean_name.startswith("minint.infra.provisioning."):
         dst = MIRRORS_DIR / f"provisioning_{basename}.md"
-    elif clean_name == "chzzktube.infra.ytdlp.__init__":
+    elif clean_name == "minint.infra.ytdlp.__init__":
         dst = MIRRORS_DIR / "ytdlp_init.md"
-    elif clean_name.startswith("chzzktube.infra.ytdlp."):
+    elif clean_name.startswith("minint.infra.ytdlp."):
         dst = MIRRORS_DIR / f"ytdlp_{basename}.md"
-    elif clean_name == "chzzktube.core.diagnostics.__init__":
+    elif clean_name == "minint.core.diagnostics.__init__":
         dst = MIRRORS_DIR / "diagnostics_init.md"
-    elif clean_name.startswith("chzzktube.core.diagnostics."):
+    elif clean_name.startswith("minint.core.diagnostics."):
         dst = MIRRORS_DIR / f"diagnostics_{basename}.md"
-    elif clean_name == "chzzktube.workers.__init__":
+    elif clean_name == "minint.workers.__init__":
         dst = MIRRORS_DIR / "workers_init.md"
-    elif clean_name.startswith("chzzktube.workers."):
+    elif clean_name.startswith("minint.workers."):
         dst = MIRRORS_DIR / f"workers_{basename}.md"
-    elif clean_name == "chzzktube.pipeline.target_downloader.__init__":
+    elif clean_name == "minint.pipeline.target_downloader.__init__":
         dst = MIRRORS_DIR / "target_downloader_init.md"
-    elif clean_name == "chzzktube.__init__":
+    elif clean_name == "minint.__init__":
         dst = MIRRORS_DIR / "pkg_init.md"
-    elif clean_name == "chzzktube.core.__init__":
+    elif clean_name == "minint.core.__init__":
         dst = MIRRORS_DIR / "core_init.md"
-    elif clean_name == "chzzktube.infra.__init__":
+    elif clean_name == "minint.infra.__init__":
         dst = MIRRORS_DIR / "infra_init.md"
-    elif clean_name == "chzzktube.ui.__init__":
+    elif clean_name == "minint.ui.__init__":
         dst = MIRRORS_DIR / "ui_init.md"
-    elif clean_name == "chzzktube.ui.components.__init__":
+    elif clean_name == "minint.ui.components.__init__":
         dst = MIRRORS_DIR / "ui_components_init.md"
-    elif clean_name == "chzzktube.control.__init__":
+    elif clean_name == "minint.control.__init__":
         dst = MIRRORS_DIR / "control_init.md"
-    elif clean_name == "chzzktube.pipeline.__init__":
+    elif clean_name == "minint.pipeline.__init__":
         dst = MIRRORS_DIR / "pipeline_init.md"
     else:
         dst = MIRRORS_DIR / f"{basename}.md"
@@ -215,8 +215,8 @@ def sync_module(name: str, dry_run: bool = False) -> int:
 
 
 def build_codebase_bundle():
-    """Bundle all .py sources into mirrors/chzzktube_codebase.md single file."""
-    bundle_path = MIRRORS_DIR / "chzzktube_codebase.md"
+    """Bundle all .py sources into mirrors/minint_codebase.md single file."""
+    bundle_path = MIRRORS_DIR / "minint_codebase.md"
     exclude_dirs = {
         ".git",
         ".github",

@@ -1,0 +1,179 @@
+"""Committer — 프로비저닝 결과 커밋 (manifest 저장, overlay/PATH 갱신).
+
+Executor가 완료한 결과를 받아 manifest 업데이트, yt-dlp 패키지 오버레이 리로드, PATH 추가 수행.
+"""
+import os
+import shutil
+import time
+from pathlib import Path
+
+from minint.core import config
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.core.diagnostics.log_event import LogEvent
+from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+
+
+class Committer:
+    """commit 단계만 담당 — manifest 저장 + overlay/PATH 갱신."""
+
+    def __init__(self, base_dir: Path, log_func=None):
+        self.base_dir = base_dir
+        self.log = log_func
+        self.manifest = ProvisionManifest.load(base_dir)
+        # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
+        self.overlay_root = Path(config.yt_dlp_package_dir())
+
+    def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
+              component_id: str | None = None, is_progress: bool = False):
+        """raw_log 버스 단일 경유."""
+        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
+        evt.component_id = component_id
+        evt.is_progress = is_progress
+        raw_log.raw(
+            "provisioning", evt, to_tui=is_status, is_error=is_error,
+            component_id=component_id, is_progress=is_progress,
+        )
+
+    def _emit_via_log(self, event: LogEvent) -> bool:
+        """Progress event를 기존 log_func 계약으로 한 번만 중계한다."""
+        if self.log is None:
+            return False
+        try:
+            self.log(
+                event,
+                is_status=event.is_status,
+                is_error=event.is_error,
+                component_id=event.component_id,
+                is_progress=event.is_progress,
+            )
+        except TypeError:
+            self.log(event)
+        return True
+
+    def commit(self, plans: list, results: list) -> None:
+        """manifest 갱신 + 오버레이/환경변수 리로드."""
+        now = time.time()
+
+        for plan, result in zip(plans, results):
+            if result.success:
+                self.manifest.update_component(ComponentRecord(
+                    name=plan.component,
+                    version=plan.version,
+                    source=plan.mirror_name,
+                    mirror=plan.mirror_name,
+                    install_path=plan.spec.install_rel_path,
+                    verified_at=now,
+                    verify_version=result.version or plan.version,
+                    sha256=getattr(result, "sha256", "") or (plan.expected_sha256 or ""),
+                ))
+
+        self.manifest.last_full_update = now
+        self.manifest.save(self.base_dir)
+
+        self._refresh_overlay()
+        self._refresh_path()
+
+        downloads_dir = self.base_dir / "downloads"
+        if downloads_dir.exists():
+            # [v3.13.0 P3-3] **자기 호출이 만든 것만** 지운다.
+            #
+            # [실측으로 발견한 결함 — 2026-09-29]
+            # 종전엔 `rmtree(downloads/)`로 **디렉터리 전체**를 지웠다.
+            # 그런데 `downloads/`는 공유 자원이다:
+            #     UpdateWorker(500ms)  ensure_all → commit()  ← 여기서 지움
+            #     POTManager(700ms)    _repair_broken_runtimes → ensure_ffmpeg()
+            #                            └─ 이 경로가 downloads/ffmpeg에 다운로드 중
+            # 두 타이머는 200ms 간격으로 시작하므로, heal이 받은 파일이
+            # 추출되기 **전에** 지워졌다. 실제 실패:
+            #     install failed: FileNotFoundError:
+            #     /Users/jskim/.config/minint/downloads/ffmpeg
+            # 그리고 25초 동안 아무것도 복구되지 않았다.
+            #
+            # [왜 이 버그가 안 드러났나] 정상 경로에서는 `ensure_ffmpeg()`가
+            # `ffmpeg_exe()`를 찾으면 즉시 반환해 heal이 실행되지 않는다.
+            # **정말로 손상된 사용자만** 만나는 버그이며, 테스트는 tmp
+            # 디렉터리에서 한 경로만 실행하므로 재현하지 못했다.
+            #
+            # [이름이 아니라 경로로 판정한다]
+            # 첫 시도는 `rmtree(downloads/<component>)`로 지웠는데
+            # **작동하지 않았다** — executor가 만드는 건 디렉터리가 아니라
+            # **파일**이고(실측: `dest = base_dir/"downloads"/component`),
+            # `shutil.rmtree(파일)`은 조용히 실패한다(ignore_errors=True).
+            # 즉 자기 파일을 못 지우는 문제가 남았다. 그래서 파일·디렉터리
+            # 양쪽을 모두 처리한다.
+            for plan in plans:
+                comp_path = downloads_dir / plan.component
+                if comp_path.is_dir():
+                    shutil.rmtree(comp_path, ignore_errors=True)
+                elif comp_path.is_file():
+                    comp_path.unlink(missing_ok=True)
+            # 빈 껍데기만 남으면 치운다 — "이 세션이 아무것도 안 남겼다"
+            try:
+                if downloads_dir.is_dir() and not any(downloads_dir.iterdir()):
+                    downloads_dir.rmdir()
+            except OSError:
+                pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
+
+    def _refresh_overlay(self):
+        """수급 직후 **자기 경로를** sys.path 선두에 다시 올린다.
+
+        [ADR-018 — 계층 역참조 제거]
+        종전엔 `ytdlp_inprocess.bootstrap()`을 불렀다. 그 함수는
+        `yt_dlp_package_dir()`로 **같은 경로를 다시 계산**해서 sys.path에 넣는다.
+        즉 수급 계층(committer)이 실행 계층(ytdlp_inprocess)을 아는 결합이
+        생기고, 경로 진실이 두 곳에 놓였다 — 어느 하나가 바뀌면
+        갱신만 옛 경로로 가는 조용한 실패가 된다(실측으로 한 번 겪었다).
+
+        [해법 — 경로 진실은 이 클래스가 이미 갖고 있다]
+        `self.overlay_root`는 `__init__`에서 `config.yt_dlp_package_dir()`로
+        계산했다. 같은 계층의 값이므로 **자기 것을 쓴다.** 실행 계층을 몰라도
+        경로는 정확하다.
+
+        [왜 이 지점에서 갱신하는가 — 실측]
+        앱이 이미 켜져 있으면 `sys.path`는 기동 시점의 값이다. 수급이 끝나
+        새 whl이 풀렸더라도 **import 캐시가 그 옛 상태를 들고 있다.**
+        그래서 갱신이 필요하다. 갱신 책임을 가진 자는 수급을 실행한
+        이 클래스다 — 로더를 아는 것이 아니라 자기 결과를 반영하는 것이다.
+        """
+        try:
+            import importlib
+            import sys
+
+            path = self.overlay_root
+            if not path.is_dir():
+                return
+            key = str(path)
+            if key in sys.path:
+                sys.path.remove(key)
+            sys.path.insert(0, key)
+            importlib.invalidate_caches()
+            self._emit(
+                "DEPS", "OK", "PY", f"overlay refreshed: {key}",
+                component_id="deps_PY", is_progress=False,
+            )
+        except Exception as e:  # noqa: BLE001 — 갱신 실패는 WARN 발행 (헬이 메운다)
+            self._emit(
+                "DEPS", "WARN", "PY", f"overlay refresh failed: {e}",
+                component_id="deps_PY", is_progress=False,
+            )
+
+    def _refresh_path(self):
+        """PATH에 검증된 binary 디렉토리 추가 (SSOT)."""
+        try:
+            for name, rec in self.manifest.components.items():
+                if name in ("ffmpeg", "node"):
+                    target_path = self.base_dir / rec.install_path
+                    bin_dir = target_path.parent if target_path.suffix or target_path.name in ("ffmpeg", "node") else target_path
+
+                    if bin_dir.is_dir():
+                        path_env = os.environ.get("PATH", "")
+                        parts = path_env.split(os.pathsep) if path_env else []
+                        bin_str = str(bin_dir)
+                        if bin_str not in parts:
+                            os.environ["PATH"] = os.pathsep.join([bin_str] + parts)
+        except Exception as e:  # noqa: BLE001 — PATH 갱신 실패는 WARN 발행
+            self._emit(
+                "DEPS", "WARN", "PATH", f"PATH refresh failed: {e}",
+                component_id="deps_PATH", is_progress=False,
+            )

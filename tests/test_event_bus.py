@@ -7,8 +7,8 @@ Qt 스레드 경계(QueuedConnection) 전달은 운영 경로 검증으로 미�
 import pytest
 from PySide6.QtCore import QCoreApplication
 
-from chzzktube.core import event_bus
-from chzzktube.core.event_bus import (
+from minint.core import event_bus
+from minint.core.event_bus import (
     DepsChecked,
     EventBus,
     PotFinished,
@@ -72,8 +72,8 @@ def test_events_are_immutable(_qt):
 
 def test_coordinator_receives_bus_reports_without_mainwindow(_qt):
     """Task 1.2 계약: MainWindow를 거치지 않고 워커 보고가 Coordinator에 닿는다."""
-    from chzzktube.control.pot_manager import POTManager
-    from chzzktube.control.startup_coordinator import StartupCoordinator
+    from minint.control.pot_manager import POTManager
+    from minint.control.startup_coordinator import StartupCoordinator
 
     bus = EventBus()
     coord = StartupCoordinator(POTManager(), None)
@@ -93,8 +93,8 @@ def test_coordinator_receives_bus_reports_without_mainwindow(_qt):
 
 def test_coordinator_bus_upgrade_done_opens_gate(_qt):
     """Task 1.2 계약: UpgradeDone 보고가 upgrade_done 플래그를 연다."""
-    from chzzktube.control.pot_manager import POTManager
-    from chzzktube.control.startup_coordinator import StartupCoordinator
+    from minint.control.pot_manager import POTManager
+    from minint.control.startup_coordinator import StartupCoordinator
 
     bus = EventBus()
     coord = StartupCoordinator(POTManager(), None)
@@ -105,7 +105,7 @@ def test_coordinator_bus_upgrade_done_opens_gate(_qt):
 
 def test_download_finished_bus_carries_counts(_qt):
     """Task 1.3 계약: 다운로드 완료 카운트가 버스에 실린다."""
-    from chzzktube.control.controller import MediaController
+    from minint.control.controller import MediaController
 
     captured = []
     real_emit = event_bus.get_bus().emit

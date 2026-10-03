@@ -1,0 +1,347 @@
+"""raw_log — 앱 전체 동작의 단일 진실 공급원 (raw 버스).
+
+[계약 v3.3.0 — 포함관계 모델]
+- 진입: raw(tag, msg) — msg는 LogEvent(문자열은 즉시 LogEvent로 정규화).
+- 포함관계: history=전량, F12(full)=전량(⊇TUI), TUI(concise)=to_tui=True일 때만.
+  → "F12가 안 받는 로그"는 존재하지 않는다.
+- 라우팅: 채널은 발행자(raw() 호출점)가 결정한다 — 콘텐츠 정규식 판정 제로.
+- 구독 전 호출도 history에 적재되므로 유실 없다.
+
+[계층] 발행 스레드에서는 bounded queue 적재만 수행한다.
+파일 I/O와 구독자 호출은 단일 dispatcher 스레드에서 순차 처리하며,
+구독자 콜백은 dispatcher lock을 잡지 않은 상태에서 호출한다.
+"""
+import queue
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+
+from .log_event import LogEvent
+
+MAX_QUEUE = 2048
+MAX_FULL_EVENTS = 4096
+_HISTORY_SUMMARY = "raw_log queue overflow: UI mirror dropped"
+
+def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
+    """디스패치 실패를 **파일**에 직접 남긴다 (ADR-018).
+
+    [왜 버스를 못 쓰나] 이 함수는 버스가 죽는 경로에서 호출된다. 버스를
+    써서 실패를 알리려면 버스가 살아 있어야 하는데, 그게 보장되지 않는다.
+    그래서 파일에 직접 쓴다 — 그게 유일하게 남을 수 있는 경로다.
+
+    [무엇을 쓰나] 실패한 이벤트와 예외를 함께 적는다. "무엇이"를 모르면
+    재현할 수 없고, "무엇이 안 죽었나"만 알면 아무것도 못 한다.
+    """
+    try:
+        from . import log_history
+
+        log_history.log(
+            f"[raw-log] DISPATCH FAILED: {type(err).__name__}: {err}\n"
+            f"   event: stage={getattr(event, 'stage', '?')} "
+            f"scope={getattr(event, 'scope', '?')} "
+            f"msg={str(getattr(event, 'msg', ''))[:160]}",
+            level="ERROR",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다
+        pass
+
+
+def _log_subscriber_failure(kind: str, err: BaseException) -> None:
+    """구독자 실패 기록 (ADR-018) — 다른 구독자 전달은 계속한다."""
+    try:
+        from . import log_history
+
+        log_history.log(
+            f"[raw-log] {kind} raised: {type(err).__name__}: {err}",
+            level="WARN",
+        )
+    except Exception:  # noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)
+        pass
+
+
+class _RawDispatcher:
+    """Single-consumer dispatcher; publishers only perform a non-blocking put."""
+
+    def __init__(self) -> None:
+        self._queue: queue.Queue[tuple] = queue.Queue(maxsize=MAX_QUEUE)
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._concise_subs: list[Callable] = []
+        self._full_subs: list[Callable] = []
+        self._full_events: deque[LogEvent] = deque(maxlen=MAX_FULL_EVENTS)
+        self._overflowed = False
+        # [ADR-018] 판정 상태를 **두지 않는다.** 종전엔 시간 기반 반복
+        # 트래커와 진행 기억 dict가 있었지만, 둘 다 "완료인가"를 추측했다.
+        # SSOT는 yt-dlp의 d["status"]이고 발행자가 is_progress를 직접 세운다.
+        # 버스는 `not event.is_progress`만 본다 — 전달일 뿐 판단이 아니다.
+        self._thread = threading.Thread(target=self._run, name="raw-log-dispatcher", daemon=True)
+        self._thread.start()
+
+    def subscribe_concise(self, fn: Callable) -> None:
+        with self._lock:
+            if fn not in self._concise_subs:
+                self._concise_subs.append(fn)
+
+    def subscribe_full(self, fn: Callable) -> None:
+        with self._lock:
+            if fn not in self._full_subs:
+                self._full_subs.append(fn)
+
+    def publish(self, event: LogEvent, to_tui: bool) -> bool:
+        try:
+            self._queue.put_nowait((event, bool(to_tui)))
+            return True
+        except queue.Full:
+            self._record_overflow()
+            return False
+
+    def _record_overflow(self) -> None:
+        with self._lock:
+            if self._overflowed:
+                return
+            self._overflowed = True
+        try:
+            from . import log_history
+            log_history.log(f"[raw-log] {_HISTORY_SUMMARY}", level="WARN")
+        except Exception:  # noqa: BLE001, S110 — 버스 오버플로 기록 중 히스토리 실패는 격리
+            pass
+        event = LogEvent(
+            stage="SYS",
+            status="WARN",
+            scope="RAW",
+            msg=_HISTORY_SUMMARY,
+            is_error=True,
+        )
+        try:
+            self._queue.put_nowait((event, True))
+        except queue.Full:
+            pass
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                event, to_tui = self._queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                self._dispatch(event, to_tui)
+            except Exception as e:  # noqa: BLE001 — 러너 스레드는 절대 죽지 않는다
+                # [ADR-018] 예외를 삼키되 **증거는 남긴다.**
+                # [왜] 종전엔 여기서 그냥 `pass`였다. 그래서 구독자 버그가
+                # F12에 아무 흔적도 안 남겼고, 12MB 로그를 뒤져도
+                # "왜 F12에 이게 안 뜨지"를 설명할 수 없었다. 진단 불능의
+                # 직접 원인이다.
+                # [왜 여기까지 쓰는가] 이건 버스 자신이 죽는 경로라
+                # 로깅으로는 못 기록한다 — 대신 파일에 직접 남긴다.
+                _log_dispatch_failure(event, e)
+            finally:
+                self._queue.task_done()
+
+    def _dispatch(self, event: LogEvent, to_tui: bool) -> None:
+        # [F12 = 원문 창고 — v3.12.7] 진행률 하트비트는 TUI 전용이다.
+        # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
+        # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
+        # 진행률은 TUI에서 component_id로 제자리 갱신되므로 F12에서 잃는 정보는 없다.
+        #
+        # ══ [ADR-018] 완료 판정 — yt-dlp 신호만이 SSOT ══════════════════
+        #
+        # [종전 방식과 왜 버렸나]
+        # 종전엔 (a) 시간 기반 반복 판정으로 "진행 후 다음 라인이면 결과"라고
+        # 추측하고, (b) 완료 여부를 `pct == 100`으로 봤다. 둘 다 틀렸다.
+        #
+        #   `pct=100`은 완료가 **아니다** (executor.py 실측):
+        #       행 510: 다운로드 **실패**인데 pct=100
+        #       행 520: "extracting..." — 추출 시작일 뿐 완료가 아님
+        #   즉 pct는 "바가 가득 찼다"이고, 성공/실패/다음단계를 구분하지 않는다.
+        #   그것을 완료로 읽으면 **실패가 성공으로 기록된다.**
+        #
+        # [SSOT — yt-dlp가 직접 준 신호]
+        #   progress_hooks    : d["status"] == "downloading" | "finished"
+        #   postprocessor_hooks: d["status"] == "finished" (병합 완료)
+        # 이 둘이 곧 SSOT다. 앱은 **판정하지 않고 전달만** 한다(순정 위임).
+        #
+        # [규칙 — 추측이 아니라 상태 전이]
+        #   is_progress=True  → 진행 중이므로 F12 생략
+        #   같은 component_id의 다음 라인 → 결과이므로 F12 기록
+        # TUI(log_console)가 이미 쓰던 규칙과 **동일**하다. 판정을 두 곳에
+        # 만들지 않고 버스가 그대로 통과시킨다.
+        #
+        # [왜 판정 자체를 안 하는가]
+        # 버스가 "이 라인이 완료인지"를 추측하면 pct=100 같은 오류를 반복한다.
+        # yt-dlp이 status로 말해 주는 것을 신뢰하는 것이 유일하게 정확하다.
+        to_f12 = not getattr(event, "is_progress", False)
+
+        try:
+            from . import log_history
+            if to_f12:
+                # [P3-17] 파일 히스토리에도 원문을 남긴다. F12 창을 열지
+                # 않고 grep만으로 원인을 찾을 수 있어야 한다 — 실기동에서
+                # 유일한 단서가 이 파일이었다.
+                detail = (getattr(event, "detail", "") or "").strip()
+                body = event.msg
+                if detail and detail not in str(body):
+                    body = f"{body}\n   ↳ {detail}" if body else detail
+                log_history.log(
+                    f"[{getattr(event, 'tag', 'raw')}] {body}",
+                    level="ERROR" if event.is_error else "INFO",
+                )
+        except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
+            pass
+
+        with self._lock:
+            if to_f12:
+                self._full_events.append(event)
+            full_subs = tuple(self._full_subs) if to_f12 else ()
+            concise_subs = tuple(self._concise_subs) if to_tui else ()
+
+        for fn in full_subs:
+            try:
+                fn(event, bool(event.is_status))
+            except TypeError:
+                try:
+                    fn(event)
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("full subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("full subscriber", e)
+        for fn in concise_subs:
+            try:
+                fn(event, bool(event.is_status), bool(event.is_error))
+            except TypeError:
+                try:
+                    fn(event)
+                except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                    _log_subscriber_failure("concise subscriber (1-arg)", e)
+            except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
+                _log_subscriber_failure("concise subscriber", e)
+
+    def shutdown(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        self._thread.join(timeout=timeout)
+
+    def flush(self, timeout: float = 1.0) -> None:
+        """현재 queue와 dispatcher가 처리 중인 이벤트를 순서대로 기다린다."""
+        self._queue.join()
+        deadline = time.monotonic() + timeout
+        while self.pending and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    @property
+    def pending(self) -> int:
+        return self._queue.qsize()
+
+    @property
+    def overflowed(self) -> bool:
+        with self._lock:
+            return self._overflowed
+
+
+_dispatcher = _RawDispatcher()
+
+
+def subscribe_concise(fn):
+    """메인로그(TUI) 구독 등록 (중복 방지)."""
+    _dispatcher.subscribe_concise(fn)
+
+
+def subscribe_full(fn):
+    """F12 상세로그 구독 등록 (중복 방지)."""
+    _dispatcher.subscribe_full(fn)
+
+
+def raw(tag, msg, is_status=False, is_error=False, to_tui=False,
+        component_id: str | None = None, is_progress: bool = False):
+    """단일 진입점 — 앱의 모든 행동과 갱신형 메타데이터는 여기로 수신된다."""
+    if not isinstance(msg, LogEvent):
+        msg = LogEvent(
+            stage="SYS",
+            status="FAIL" if is_error else "OK",
+            scope="-",
+            msg=str(msg),
+            is_status=is_status,
+            is_error=is_error,
+            rendered=True,
+        )
+    else:
+        if is_status:
+            msg.is_status = True
+        if is_error:
+            msg.is_error = True
+    if component_id is not None:
+        msg.component_id = component_id
+    if is_progress:
+        msg.is_progress = True
+    # [ADR-018] 버스는 판정하지 않는다. `is_progress`는 **발행자가 yt-dlp
+    # 신호(d["status"])를 보고 직접** 세운다. 버스는 그것을 그대로 통과시킨다 —
+    # 완료 여부를 추측하면 `pct=100`(실패에도 붙는 값)을 완료로 오인한다.
+    _dispatcher.publish(msg, to_tui)
+
+
+def flush(timeout: float = 1.0) -> None:
+    """테스트/종료용: 현재 queue가 처리될 때까지 기다린다."""
+    _dispatcher.flush(timeout)
+
+
+def shutdown(timeout: float = 1.0) -> None:
+    _dispatcher.shutdown(timeout)
+
+def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: bool = False,
+                tag: str = "deps-cli", stage: str = "DEPS", scope: str = "CLI"):
+    """F12 상세로그 전용 CLI 실행 결과 발행 ($ cmdline + 원문 출력).
+
+    - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
+    - truncate_for_full_log 적용: 최대 6줄, 160자 제한
+    - [ADR-018] component_id를 **쓰지 않는다** — 그래서 갱신형 자동 판정에
+      걸리지 않는다. 한 번의 호출이 여러 이벤트로 나뉘는데 모두 기록돼야
+      하므로, 여기서 플래그로 예외를 만들 필요가 없다.
+    """
+    if cmd == "":
+        return
+    if cmd:
+        raw(
+            tag,
+            LogEvent(stage=stage, status="RUN", scope=scope, msg=f"$ {cmd}", is_error=is_error, rendered=True),
+            to_tui=False,
+        )
+    if output:
+        from minint.core.text_parser import truncate_for_full_log
+        clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
+        for line in clean_out.splitlines():
+            raw(
+                tag,
+                LogEvent(
+                    stage=stage,
+                    status="FAIL" if is_error else "OK",
+                    scope=scope,
+                    msg=line,
+                    is_error=is_error,
+                    rendered=True,
+                ),
+                to_tui=False,
+            )
+
+
+def log_f12_net(msg: str, is_error: bool = False, tag: str = "deps-net"):
+    """F12 상세로그 전용 네트워크/시스템 원문 로그 발행.
+
+    - to_tui=False 강제: 메인 콘솔 오염 절대 차단
+    - [ADR-018] component_id를 쓰지 않는다 — 연속된 HTTP GET이 갱신형으로
+      삼혀지면 **네트워크 원문 추적이 F12에서 끊긴다**(실측). 판정기가
+      식별자 부재로 구분하므로 예외 플래그가 필요 없다.
+    """
+    if not msg:
+        return
+    raw(
+        tag,
+        LogEvent(
+            stage="DEPS",
+            status="FAIL" if is_error else "RUN",
+            scope="NET",
+            msg=str(msg),
+            is_error=is_error,
+            rendered=True,
+        ),
+        to_tui=False,
+    )
+

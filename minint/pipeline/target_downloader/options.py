@@ -1,0 +1,141 @@
+##### target_downloader/options.py - yt-dlp 옵션 빌더
+"""yt-dlp 다운로드 옵션 생성 — 포맷 선택/병합/쿠키/PO 토큰 주입."""
+import functools
+import os
+
+import minint.pipeline.progress_emitter_service as _pe
+from minint.core.client_opts import (
+    # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
+    # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서
+    # 순정이 못 고르는 상황을 앱이 못 고르게 된다. 여기서 지우면
+    # "클라이언트를 지정해도 되나"를 다음 사람이 다시 판단한다.
+    # 계약 테스트(test_v38_contracts)가 호출 0건을 단언한다.
+    _apply_client_opts,  # noqa: F401 — 계약 보존용(호출 금지)
+    _apply_cookie_opts,
+    _apply_ejs_opts,
+    _apply_ffmpeg_opts,
+    _apply_post_opts,
+    _apply_pot_opts,
+    _concurrent_fragments,
+)
+from minint.core.text_parser import get_filename_template
+from minint.pipeline.target_downloader.container import (
+    FALLBACK_CONTAINER,
+    container_supports,
+)
+from minint.pipeline.target_downloader.naming import _extract_yt_id
+
+
+def _format_selector(ctx):
+    """yt-dlp format 선택 문자열 — 자동(해상도 제한 내 최고)/포맷 직접 고르기 대응.
+
+    [결함 1 수리] tv 클라이언트 대비: 비디오+오디오 분리 포맷이 없을 때
+    단일 포맷(b)으로 폴백하지 않고 명시적 에러 유도 → 상위에서 폴백 체인 계속.
+    """
+    if ctx.cfg.get("audio_only"):
+        return "bestaudio/best"
+
+    v_id = str(ctx.v_sel or "").strip()
+    a_id = str(ctx.a_sel or "").strip()
+    if v_id and v_id != "auto":
+        if a_id and a_id != "auto":
+            return f"{v_id}+{a_id}"
+        return f"{v_id}+bestaudio"
+
+    res = str(ctx.cfg.get("max_video_res") or "none").strip()
+    if res.isdigit():
+        return f"bv*[height<={res}]+ba"
+    # [결함 1 수리] "bv*+ba/b" → "bv*+ba" (단일 포맷 폴백 제거)
+    return "bv*+ba"
+
+
+# ── 병합 컨테이너 결정 (P3-17) ────────────────────────────────────────────
+# [왜 여기서 결정하는가 — 실기동 2026-09-30]
+# 순정 yt-dlp가 616(vp9, tbr 4039) + 251-2(opus, ext=webm)를 골랐는데,
+# `merge_output_format: "mp4"`가 **한쪽의 ext=mp4만 보고** mp4로 병합했다.
+# 결과: format=mp4 | video=vp9 | audio=opus → 대다수 플레이어 재생 불가.
+# (ffprobe 실측. 파일 크기는 정상이라 "실패"로 보이지도 않았다.)
+#
+# [왜 사전 결정인가] 컨테이너는 병합 **직전**에 정해지는데, 그때는 이미
+# 파일을 다 받았다. 사후에 "아 이건 mp4에 못 담는다"를 알면 다시 받아야 한다.
+# → 선택 단계에서 "이 컨테이너가 못 담을 조합을 고를 수 있는가"를 먼저
+# 보고, 위험하면 애초에 **mkv를 지시**한다. 포맷 선택은 여전히 순정에게
+# 맡긴다(bv*+ba). 앱은 컨테이너만 맞춘다.
+#
+# [사용자 확정] "vp9면 mkv병합해. webm 은 웹전용 품질이니까 별도로 두고.
+# (그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고)"
+_VP9_POSSIBLE_SELECTORS = ("bv", "best", "bv*[height")
+
+
+def _merge_container_for(ctx) -> str:
+    """사용자 설정 컨테이너 — **비호환 조합이 가능하면 mkv로 열어둔다.**
+
+    [판정이 아니라 규칙이다] 여기서 yt-dlp가 무엇을 고를지는 아직 모른다
+    (다운로드 전). 그래서 "이 컨테이너가 못 담을 조합이 **올 수 있는가**"
+    를 묻는다. `bv*+ba`는 VP9/AV1/Opus를 고를 수 있으므로 mp4·webm
+    요청이면 미리 mkv를 지시한다. 순정 위임을 깨지 않으면서 산출물을
+    재생 가능한 것으로 만든다.
+    """
+    pref = str(ctx.cfg.get("container") or "mp4").strip().lower()
+    if pref == FALLBACK_CONTAINER:
+        return pref  # mkv는 전 코덱을 담는다. 열 필요가 없다.
+    if ctx.cfg.get("audio_only"):
+        # 오디오 전용은 컨테이너 제약이 사실상 없다(audio_only 경로는
+        # bestaudio/best만 고른다). 여기서 막으면 필요 이상으로 깎인다.
+        return pref
+    sel = _format_selector(ctx)
+    vp9_may_appear = any(s in sel for s in _VP9_POSSIBLE_SELECTORS)
+    if vp9_may_appear and not container_supports(("vp9", "opus"), pref):
+        return FALLBACK_CONTAINER
+    return pref
+
+
+def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
+    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
+
+    [v3.13.0 순정 위임] 클라이언트 강제 인자를 제거했다. 클라이언트를
+    지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이 덮어써져
+    순정이 못 고르는 상황을 앱이 못 고르게 된다. 지정하지 않으면 순정이
+    visionos → web_embedded → tv_downgraded → … 순으로 스스로 폴백한다.
+
+    Args:
+        inject_pot: True면 PO token 주입 (POT 서버 기동 후 재시도용).
+    """
+    opts = {
+        "logger": ctx.logger,
+        "noplaylist": True,
+        "progress_hooks": [functools.partial(_pe.hook, ctx)],
+        "postprocessor_hooks": [functools.partial(_pe.pp_hook, ctx)],
+        "outtmpl": os.path.join(
+            ctx.cfg.get("download_path", ""),
+            get_filename_template(cfg=ctx.cfg),
+        ),
+        "format": _format_selector(ctx),
+        # [P3-17] 컨테이너는 "코덱이 따라가는 것"이다 — 병합 직전에
+        # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
+        "merge_output_format": _merge_container_for(ctx),
+        "socket_timeout": 30,
+        "retries": ctx.cfg.get("retries", 10),
+        "fragment_retries": ctx.cfg.get("fragment_retries", 10),
+        "concurrent_fragment_downloads": _concurrent_fragments(ctx.cfg),
+    }
+
+    _apply_cookie_opts(opts, ctx.cfg)
+    # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다(_apply_client_opts는
+    # no-op이므로 호출하지 않는다).
+    _apply_ffmpeg_opts(opts)
+    _apply_post_opts(opts, ctx.cfg)
+    _apply_ejs_opts(opts)
+
+    # PO 토큰 주입 (POT 서버 재시도 시)
+    if inject_pot:
+        video_id = _extract_yt_id(url)
+        if video_id:
+            _apply_pot_opts(opts, video_id, client="web")
+
+    return opts
+
+
+def _has_configured_cookies(cfg: dict) -> bool:
+    """현재 설정에서 쿠키가 구성되어 있는지 확인."""
+    return bool((cfg or {}).get("cookies") or (cfg or {}).get("cookies_file"))

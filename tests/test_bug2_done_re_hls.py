@@ -18,7 +18,7 @@ Bug 2의 진짜 문제는 **"100%인데 완료가 아닌 라인이 존재한다"
 HLS 프래그먼트 라인은 yt-dlp가 `downloading`으로 준다. 문자열이 100%여도
 상관없다. **문자열과 무관하게 정확하다** — 이것이 이 테스트가 지금 지키는 것.
 """
-from chzzktube.pipeline.progress_emitter_service import hook
+from minint.pipeline.progress_emitter_service import hook
 
 
 class _Ctx:
@@ -48,7 +48,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                         "speed": lambda s: 0.0})()
 
-        import chzzktube.core.diagnostics.raw_log_handler as raw_log
+        import minint.core.diagnostics.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -74,7 +74,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                         "speed": lambda s: 0.0})()
 
-        import chzzktube.core.diagnostics.raw_log_handler as raw_log
+        import minint.core.diagnostics.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -103,7 +103,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
             ctx = _Ctx()
             ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                             "speed": lambda s: 0.0})()
-            import chzzktube.core.diagnostics.raw_log_handler as raw_log
+            import minint.core.diagnostics.raw_log_handler as raw_log
 
             orig = raw_log.raw
             raw_log.raw = lambda *a, **k: captured.append(k)
@@ -127,7 +127,7 @@ class TestLoggerIsNotAVerdictSource:
 
     def test_logger_never_classifies_progress(self):
         """`_is_progress`는 항상 False — 진행 판정을 하지 않는다."""
-        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         for line in (
             "[download]  42.0% of 1.91GiB at 10MiB/s",
@@ -140,7 +140,7 @@ class TestLoggerIsNotAVerdictSource:
 
     def test_emit_progress_is_dead(self):
         """진행 재발행은 죽었다 — progress_hooks만 한다."""
-        from chzzktube.infra.ytdlp.logger_bridge import YtLoggerBridge
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
         bridge = YtLoggerBridge()
         try:

@@ -25,7 +25,7 @@
 import json
 from dataclasses import asdict
 
-from chzzktube.infra.provisioning.manifest import (
+from minint.infra.provisioning.manifest import (
     ComponentRecord,
     ProvisionManifest,
 )
@@ -195,8 +195,8 @@ class TestStateRootRoundTrip:
     """
 
     def test_history_written_to_state_file(self, tmp_path, monkeypatch):
-        from chzzktube.core import config
-        from chzzktube.infra.provisioning import manifest as manifest_mod
+        from minint.core import config
+        from minint.infra.provisioning import manifest as manifest_mod
 
         captured: dict = {}
 
@@ -222,8 +222,8 @@ class TestStateRootRoundTrip:
         list 값을 받아 TypeError가 나고, load()가 조용히 fallback으로 떨어진다 —
         **사용자에게는 "상태 파일이 손상됐다"는 잘못된 진단**이 보인다.
         """
-        from chzzktube.core import config
-        from chzzktube.infra.provisioning import manifest as manifest_mod
+        from minint.core import config
+        from minint.infra.provisioning import manifest as manifest_mod
 
         state = {
             "ytdlp": asdict(_rec("ytdlp", "2.0", "sha2")),
@@ -241,8 +241,8 @@ class TestStateRootRoundTrip:
 
     def test_legacy_state_file_without_history_loads(self, tmp_path, monkeypatch):
         """구버전 SSOT(__history__ 없음)도 정상 로드된다."""
-        from chzzktube.core import config
-        from chzzktube.infra.provisioning import manifest as manifest_mod
+        from minint.core import config
+        from minint.infra.provisioning import manifest as manifest_mod
 
         state = {"ytdlp": asdict(_rec("ytdlp", "2.0", "sha2"))}
         monkeypatch.setattr(manifest_mod, "_is_state_root", lambda base: True)

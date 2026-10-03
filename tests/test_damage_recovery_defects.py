@@ -35,13 +35,13 @@ from pathlib import Path
 
 import pytest
 
-from chzzktube.infra.provisioning import committer
-from chzzktube.infra.provisioning import manifest as mf
-from chzzktube.infra.provisioning.manifest import ProvisionManifest
+from minint.infra.provisioning import committer
+from minint.infra.provisioning import manifest as mf
+from minint.infra.provisioning.manifest import ProvisionManifest
 
 
 def _rec(name, version, install_path="bin/x", sha="") -> "object":
-    from chzzktube.infra.provisioning.manifest import ComponentRecord
+    from minint.infra.provisioning.manifest import ComponentRecord
 
     return ComponentRecord(
         name=name,
@@ -226,7 +226,7 @@ class TestManualRetryPathExists:
     """
 
     def test_retry_setup_path_exists_in_ui(self):
-        from chzzktube.ui.components import action_bar
+        from minint.ui.components import action_bar
 
         src = Path(action_bar.__file__).read_text(encoding="utf-8")
         assert "Retry Setup" in src, (

@@ -21,8 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from chzzktube.infra.provisioning.manifest import component_intact  # noqa: E402
-from chzzktube.infra.updater import verify_deps_integrity  # noqa: E402
+from minint.infra.provisioning.manifest import component_intact  # noqa: E402
+from minint.infra.updater import verify_deps_integrity  # noqa: E402
 
 import heal_matrix as hm  # noqa: E402
 

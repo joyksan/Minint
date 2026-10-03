@@ -35,7 +35,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # 1) Bootstrap yt-dlp package overlay BEFORE any yt_dlp import
 # This runs at module load time, before pytest collects tests
-from chzzktube.infra.ytdlp import inprocess as ytdlp_inprocess
+from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
 _BOOTSTRAPPED = ytdlp_inprocess.bootstrap()
 
@@ -97,7 +97,7 @@ def qapp(qt_application):
 @pytest.fixture(autouse=True)
 def isolate_raw_log() -> None:
     """각 단위 테스트 간 raw_log 버스 잔여 큐 플러시 및 오염 방지."""
-    from chzzktube.core.diagnostics import raw_log_handler as raw_log
+    from minint.core.diagnostics import raw_log_handler as raw_log
 
     yield
     raw_log.flush(timeout=0.2)
@@ -108,9 +108,9 @@ def live(monkeypatch, tmp_path):
     """치지직 라이브 테스트용 전체 모킹 픽스처."""
     from unittest.mock import Mock, create_autospec
 
-    import chzzktube.core.chzzk_client as api
-    import chzzktube.pipeline.target_downloader as td
-    from chzzktube.pipeline.dl_context import DownloadContext
+    import minint.core.chzzk_client as api
+    import minint.pipeline.target_downloader as td
+    from minint.pipeline.dl_context import DownloadContext
 
     formats = [
         {"id": "1080", "height": 1080, "url": "https://media.example/1080.m3u8"},

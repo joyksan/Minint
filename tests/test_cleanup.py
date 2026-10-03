@@ -1,12 +1,12 @@
 """cleanup 모듈 테스트."""
-from chzzktube.core import config
-from chzzktube.infra import cleaner as cleanup, components_registry as components
+from minint.core import config
+from minint.infra import cleaner as cleanup, components_registry as components
 
 
 def test_cleanup_provisioning_artifacts(monkeypatch, tmp_path):
     """프로비저닝 아티팩트 정리 테스트."""
     # 임시 디렉터리를 writable_base로 설정
-    test_base = tmp_path / "chzzktube_test"
+    test_base = tmp_path / "minint_test"
     test_base.mkdir()
     
     # ffmpeg .part 및 아카이브 파일 생성
@@ -46,7 +46,7 @@ def test_cleanup_provisioning_artifacts(monkeypatch, tmp_path):
 
 def test_cleanup_on_startup(monkeypatch, tmp_path):
     """기동 시 정리 테스트."""
-    test_base = tmp_path / "chzzktube_test"
+    test_base = tmp_path / "minint_test"
     test_base.mkdir()
     (test_base / "test.part").write_text("temp")
     
@@ -59,7 +59,7 @@ def test_cleanup_on_startup(monkeypatch, tmp_path):
 
 def test_cleanup_on_shutdown(monkeypatch, tmp_path):
     """종료 시 정리 테스트."""
-    test_base = tmp_path / "chzzktube_test"
+    test_base = tmp_path / "minint_test"
     test_base.mkdir()
     (test_base / "test.part").write_text("temp")
     

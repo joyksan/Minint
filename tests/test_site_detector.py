@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 
-from chzzktube.core.site_detector import (
+from minint.core.site_detector import (
     _dl_platform,
     _short_platform,
     platform_of_ctx,
@@ -101,7 +101,7 @@ class TestPlatformExtractorKeySSOT:
         약어("CHZ")는 URL 도메인 테이블에서 유래해 경로에 의존했다.
         extractor_key는 yt-dlp가 직접 판별한 결과다.
         """
-        from chzzktube.pipeline.target_downloader.dispatch import _is_chzzk
+        from minint.pipeline.target_downloader.dispatch import _is_chzzk
 
         # 약어는 YT지만 extractor_key가 chzzk면 치지직이다
         item = SimpleNamespace(
@@ -139,7 +139,7 @@ class TestPlatformExtractorKeySSOT:
         yt-dlp는 "음악 전용" 정보를 주지 않는다. URL로 has_video=False 를
         선언하면 없는 정보를 지어내는 것이다. 포맷 실사가 정답을 계산한다.
         """
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         music_info = {
             "extractor_key": "Youtube",
@@ -156,7 +156,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_extractor_key_overrides_domain_for_platform(self):
         """[BUG-22] 플랫폼 판정은 extractor_key가 도메인 문자열보다 우선한다."""
-        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         # URL은 chzzk인데 extractor_key는 Youtube → YouTube로 판정되어야 한다
         t = IC.classify(
@@ -201,7 +201,7 @@ class TestPlatformExtractorKeySSOT:
         커스텀 라이브 경로(다운로드 불가 처리)로 흘러 DOWNLOAD가 실패한다.
         판별은 extractor_key로 한다 — 정규식 없이.
         """
-        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         vod_info = {
             "extractor_key": "CHZZKVideo",
@@ -238,7 +238,7 @@ class TestPlatformExtractorKeySSOT:
           채널   : id == channel_id,  uploader_id='@nbuna'
           재생목록: id != channel_id,  uploader_id=None
         """
-        from chzzktube.pipeline.classifier_service import ContentKind, ItemClassifier as IC
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier as IC
 
         ch = {
             "_type": "playlist",
@@ -276,7 +276,7 @@ class TestPlatformExtractorKeySSOT:
 
     def test_no_extractor_key_falls_back_to_domain(self):
         """[폴백] extractor_key가 없으면(추출 전) 도메인으로 판정한다."""
-        from chzzktube.pipeline.classifier_service import ItemClassifier as IC
+        from minint.pipeline.classifier_service import ItemClassifier as IC
 
         t = IC.classify("https://chzzk.naver.com/live/x", {})
         assert t.platform_tag == "CHZ"

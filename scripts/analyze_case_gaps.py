@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chzzktube.infra.dep_fault_signal import _EXEC_BROKEN, analyze  # noqa: E402
+from minint.infra.dep_fault_signal import _EXEC_BROKEN, analyze  # noqa: E402
 
 print("=" * 74)
 print("① PermissionError(EACCES) — heal 대상이 아닌 이유")

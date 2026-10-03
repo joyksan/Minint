@@ -18,7 +18,7 @@ _PROBE = '''
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from chzzktube.ui.main_window import MainWindow
+from minint.ui.main_window import MainWindow
 
 
 class ProbeWindow(MainWindow):

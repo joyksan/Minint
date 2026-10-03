@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-import chzzktube.pipeline.progress_emitter_service as _pe
-import chzzktube.pipeline.target_downloader as _td
-from chzzktube.core import client_opts
-from chzzktube.infra import components_registry as components, node_provider, updater
+import minint.pipeline.progress_emitter_service as _pe
+import minint.pipeline.target_downloader as _td
+from minint.core import client_opts
+from minint.infra import components_registry as components, node_provider, updater
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,14 +37,14 @@ class TestEnvironmentIsolation:
 
     def test_node_provider_has_no_path_probe(self):
         # 호출 형태('shutil.which(')만 금지 — 주석/독스트링의 격리 정책 서술은 허용.
-        assert "shutil.which(" not in _read("chzzktube/infra/node_provider_service.py")
+        assert "shutil.which(" not in _read("minint/infra/node_provider_service.py")
 
     def test_node_exe_callable_without_name_error(self, monkeypatch, tmp_path):
         # [Critical-1 회귀] 빈 캐시에서 node_exe() 실호출이 NameError 없이
         # None을 반환해야 한다 — 사문 코드가 처음 실행되는 경로.
         # node_provider 모듈에서 실제 사용되는 get_writable_base를 패치해야 함.
         monkeypatch.setattr(
-            "chzzktube.infra.node_provider_service.get_writable_base", 
+            "minint.infra.node_provider_service.get_writable_base", 
             lambda: str(tmp_path / "empty")
         )
         node_provider._node_ver_cache.clear()
@@ -52,15 +52,15 @@ class TestEnvironmentIsolation:
 
     def test_facade_exports_resolve_to_real_symbols(self):
         # [Critical-1 2차 감염] pot_provider.__all__ 이름이 실체와 일치해야 한다.
-        import chzzktube.infra.pot_provider_service as _pp
+        import minint.infra.pot_provider_service as _pp
 
         for name in _pp.__all__:
             assert hasattr(_pp, name), f"pot_provider.{name} missing"
-        from chzzktube.infra.paths import is_portable as _real
+        from minint.infra.paths import is_portable as _real
         assert _pp.is_portable is _real
 
     def test_components_has_no_path_probe_or_pkg_manager(self):
-        src = _read("chzzktube/infra/components_registry.py")
+        src = _read("minint/infra/components_registry.py")
         assert "shutil.which(" not in src
         # OS 패키지 매니저 '실행 인자' 철폐 (서술 문구는 허용)
         assert '"brew", "install"' not in src
@@ -68,7 +68,7 @@ class TestEnvironmentIsolation:
         assert '"pacman"' not in src
 
     def test_updater_cli_base_is_isolated(self):
-        assert "shutil.which(" not in _read("chzzktube/infra/updater.py")
+        assert "shutil.which(" not in _read("minint/infra/updater.py")
         # ytdlp 해석은 앱 전용 바이너리 경로 단일 경로
         cli = updater._cli_base("ytdlp")
         # binary가 설치되어 있으면 경로 반환, 없으면 None (정상 동작)
@@ -79,19 +79,19 @@ class TestEnvironmentIsolation:
         # 핵심: shutil.which 사용하지 않음 (격리 보장)
 
     def test_client_opts_ffmpeg_is_isolated(self):
-        src = _read("chzzktube/core/client_opts.py")
+        src = _read("minint/core/client_opts.py")
         assert "shutil.which(" not in src
         assert "ffmpeg_exe" in src
 
     def test_pot_server_npm_is_isolated(self):
-        src = _read("chzzktube/infra/pot_server_service.py")
+        src = _read("minint/infra/pot_server_service.py")
         assert "shutil.which(" not in src
         assert "npm_exe" in src
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
     def test_ffmpeg_exe_returns_none_without_cache(self, monkeypatch, tmp_path):
         # [격리 계약] 시스템 ffmpeg가 있더라도 캐시가 비면 None.
-        from chzzktube.core import config
+        from minint.core import config
         monkeypatch.setattr(config, "writable_base", lambda: str(tmp_path / "empty"))
         assert components.ffmpeg_exe() is None
 
@@ -131,29 +131,29 @@ class TestLayer3PotReadiness:
 
     def test_no_pot_manager_instance_dependency(self):
         import pathlib
-        pkg_dir = pathlib.Path("chzzktube/pipeline/target_downloader")
+        pkg_dir = pathlib.Path("minint/pipeline/target_downloader")
         for py_file in pkg_dir.glob("*.py"):
             src = py_file.read_text(encoding="utf-8")
             # 존재하지 않는 API '호출문' 및 뷰 소유 QObject import 금지
             # (독스트링의 이력 서술은 허용 — 실제 호출 형태만 차단)
             assert "= POTManager.instance()" not in src, f"Found in {py_file}"
-            assert "from chzzktube.control.pot_manager import" not in src, f"Found in {py_file}"
+            assert "from minint.control.pot_manager import" not in src, f"Found in {py_file}"
 
     def test_ensure_pot_ready_short_circuits_on_live_server(self, monkeypatch):
         ctx = _FakeCtx()
         monkeypatch.setattr(
-            "chzzktube.infra.po_client.server_ping", lambda *a, **k: True
+            "minint.infra.po_client.server_ping", lambda *a, **k: True
         )
         assert _td._ensure_pot_server_ready(ctx) is True
 
     def test_ensure_pot_ready_returns_false_when_build_busy(self, monkeypatch):
         ctx = _FakeCtx()
         monkeypatch.setattr(
-            "chzzktube.infra.po_client.server_ping", lambda *a, **k: False
+            "minint.infra.po_client.server_ping", lambda *a, **k: False
         )
-        monkeypatch.setattr("chzzktube.infra.pot_server_service.built_server_js", lambda: None)
+        monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: None)
         monkeypatch.setattr(
-            "chzzktube.infra.pot_server_service.acquire_prewarm_lock",
+            "minint.infra.pot_server_service.acquire_prewarm_lock",
             lambda timeout=0, log_func=None: None,  # 빌드 점유 중
         )
         assert _td._ensure_pot_server_ready(ctx) is False
@@ -231,13 +231,13 @@ class TestFailSingleEmission:
         assert len(failed) == 1
         url, err = failed[0]
         assert url == "https://youtu.be/x"
-        from chzzktube.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
         assert isinstance(err, AnalysisError)
         assert err.code == ErrorCode.DOWNLOAD_FAILED  # fallback
         assert err.detail == "bot block"
 
     def test_finalizer_is_the_single_emitter(self):
-        src = _read("chzzktube/pipeline/finalizer_handler.py")
+        src = _read("minint/pipeline/finalizer_handler.py")
         assert "emit_err" in src and "to_tui=True" in src
 
 
@@ -245,7 +245,7 @@ class TestAnalyzeErrorResetAndCookiePopup:
     """Task 4-2/4-4 — 잔여 데이터 초기화 + 멤버십/연령 쿠키 팝업 인터락."""
 
     def _body(self):
-        src = _read("chzzktube/ui/main_window.py")
+        src = _read("minint/ui/main_window.py")
         m = re.search(r"def on_analyze_error.*?(?=\n    def )", src, re.DOTALL)
         assert m, "on_analyze_error not found"
         return m.group(0)
@@ -275,12 +275,12 @@ class TestUrlGateWiring:
     """Task 4-1 — 게이트가 파이프라인 진입 2중 방어선으로 배선됨."""
 
     def test_toggle_download_uses_gate(self):
-        src = _read("chzzktube/ui/main_window.py")
+        src = _read("minint/ui/main_window.py")
         assert "MediaController.parse_targets" in src
         assert "Invalid URL format" in src
 
     def test_start_download_has_second_defense(self):
-        src = _read("chzzktube/ui/main_window.py")
+        src = _read("minint/ui/main_window.py")
         m = re.search(r"def _start_download.*?(?=\n    def )", src, re.DOTALL)
         assert m and "_is_valid_url" in m.group(0)
 
@@ -303,7 +303,7 @@ class TestAnalTuiSpec:
         (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
         판별 결과는 결과 마감 줄(AVAIL)이 알린다.
         """
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import log_emitter_service as log_emitter
         for kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
             assert log_emitter.analysis_start_msg(kind) == "analyzing...", (
                 f"분석 중 종류를 예측했다: {kind}"
@@ -320,8 +320,8 @@ class TestAnalTuiSpec:
         한 축에 섞었다. 3줄 모두 '그 플랫폼의 메타데이터'이므로 YT/CHZ가
         정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
         """
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
-        src = _read("chzzktube/ui/main_window.py")
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        src = _read("minint/ui/main_window.py")
         # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
         # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
         code = "\n".join(
@@ -350,8 +350,8 @@ class TestAnalTuiSpec:
         (_status_field()는 v3.13.0에 문자열 폴백과 함께 제거됐다 — 판정은
         verdict 플래그가 실어 온다. STATUS 슬롯 폭 5는 계약을 유지한다.)
         """
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
-        from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
         head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[채널] · 제목")
         c1 = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[shorts] [public]",
@@ -379,8 +379,8 @@ class TestAnalTuiSpec:
         상태가 다르면(OK/RUN/WARN/FAIL) 서로 다른 사건이므로 헤더가 있어야
         읽힌다. 발행자가 플래그를 주지 않음으로써 보장된다.
         """
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
-        from chzzktube.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
         for status, msg in (
             ("RUN", "analyzing..."),
             ("WARN", "chzzk live offline (CLOSE) - live/21344306"),
@@ -413,12 +413,12 @@ class TestAnalTuiSpec:
 
     def test_done_msg_constant_is_legacy(self):
         """analysis_done_msg는 남겨두되 TUI에서 더는 쓰지 않는다."""
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.analysis_done_msg() == "analyzing complete!"
 
     def test_stop_analysis_anim_overwrites_progress_line(self):
         """결과 줄(meta_msg)이 is_status=True — 진행 줄을 덮어쓴다."""
-        src = _read("chzzktube/ui/main_window.py")
+        src = _read("minint/ui/main_window.py")
         m = re.search(r"def stop_analysis_anim.*?(?=\n    def )", src, re.DOTALL)
         body = m.group(0)
         # [주의] 정정 주석에 'scope="AVAIL"'이 남아 있어 코드만 검사한다(실측 오탐).
@@ -472,11 +472,11 @@ class TestErrorLogFormat:
 
     def test_error_log_format_regex(self):
         """TUI 포맷 검증: [HH:MM:SS] STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
-        from chzzktube.core.diagnostics.log_emitter_service import (
+        from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
-        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         line = format_log_line_for_event(evt)
@@ -501,12 +501,12 @@ class TestErrorLogFormat:
         assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.core.diagnostics.log_emitter_service import emit_error_standard
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert len(evt.msg) <= 55
 
     def test_forbidden_patterns_absent(self):
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.core.diagnostics.log_emitter_service import emit_error_standard
         forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         msg = str(evt.msg)
@@ -514,7 +514,7 @@ class TestErrorLogFormat:
             assert f not in msg, f"금지 패턴 {f} 발견: {msg}"
 
     def test_cause_action_keywords_standardized(self):
-        from chzzktube.core.diagnostics.log_emitter_service import _normalize_action, _normalize_cause
+        from minint.core.diagnostics.log_emitter_service import _normalize_action, _normalize_cause
         assert _normalize_cause("binary incompatible") == "binary incompatible"
         assert _normalize_cause("BINARY INCOMPATIBLE") == "binary incompatible"
         assert _normalize_cause("Symbol not found: _av_default_item_name") == "not found"
@@ -530,21 +530,21 @@ class TestErrorLogFormat:
         assert _normalize_action("random action") == ""
 
     def test_emit_error_standard_returns_logevent(self):
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
-        from chzzktube.core.diagnostics.log_event import LogEvent
+        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.core.diagnostics.log_event import LogEvent
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent)
         assert evt.stage == "DEPS" and evt.scope == "FFMP" and evt.status == "FAIL" and evt.is_error is True
 
     def test_emit_error_warn_returns_logevent(self):
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
-        from chzzktube.core.diagnostics.log_event import LogEvent
+        from minint.core.diagnostics.log_emitter_service import emit_error_warn
+        from minint.core.diagnostics.log_event import LogEvent
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent) and evt.status == "WARN"
         # Note: 현재 구현은 is_error=True로 고정되어 있음 (emit_error_standard에서 하드코딩)
 
     def test_emit_error_warn_default_status(self):
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
+        from minint.core.diagnostics.log_emitter_service import emit_error_warn
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert evt.status == "WARN"
 
@@ -558,7 +558,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_delimiter_is_sanitized(self):
         """MSG에 '│'가 포함돼도 컬럼 포맷이 깨지지 않는다."""
-        from chzzktube.core.diagnostics.log_emitter_service import (
+        from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -568,7 +568,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_newline_is_sanitized(self):
         """MSG에 개행 포함 시 단일 라인 유지."""
-        from chzzktube.core.diagnostics.log_emitter_service import (
+        from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -579,7 +579,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_multiple_delimiters(self):
         """MSG에 다중 '│'가 포함돼도 헤더가 보존된다."""
-        from chzzktube.core.diagnostics.log_emitter_service import (
+        from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -589,8 +589,8 @@ class TestErrorLogFormat:
 
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
-        from chzzktube.core.diagnostics.log_emitter_service import format_log_line
-        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.core.diagnostics.log_emitter_service import format_log_line
+        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
         line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="no delimiter")
@@ -606,7 +606,7 @@ class TestErrorLogFormat:
         """헤더 고정폭 + MSG 시작 위치 불변을 단언한다 (인젝션 방어)."""
         import re
 
-        from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
         # 1) 헤더 32자 안에 구분자/공백 외 문자가 새어들면 안 된다
         header = line[:TUI_HEADER_CHARS]
@@ -636,7 +636,7 @@ class TestF12CliNetHelpers:
         return tui, full
 
     def test_log_f12_cli_emits_prompt_and_truncated_output(self):
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_cli("yt-dlp --version", "2026.8.19\nline2\nline3\nline4\nline5\nline6\nline7")
         raw_log.flush()
@@ -649,7 +649,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_log_f12_net_never_reaches_tui(self):
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_net("GET https://example.invalid/x -> /tmp/x")
         raw_log.flush()
@@ -657,7 +657,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_helpers_ignore_empty_input(self):
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_cli("", "body")
         raw_log.log_f12_net("")
@@ -666,7 +666,7 @@ class TestF12CliNetHelpers:
 
     def test_cli_helper_applies_ffmpeg_configuration_trim(self):
         """`configuration:` 블록은 제거되고, 장문 단일 줄은 160자로 절단된다."""
-        from chzzktube.infra.updater import truncate_for_full_log
+        from minint.infra.updater import truncate_for_full_log
         long_line = "x" * 400
         # configuration: 블록은 뒤에 개행이 이어질 때 통째로 제거된다 (실제 ffmpeg 출력 형태).
         out = truncate_for_full_log(

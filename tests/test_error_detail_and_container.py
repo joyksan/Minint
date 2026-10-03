@@ -42,8 +42,8 @@ ffprobe 실측 (2026-09-30):
 → 컨테이너 폴백 체인은 **mkv까지만**이고, 그 다음은 사용자에게
    알리지 자동 확장하지 않는다. 조용히 화질/용량을 깎는 쪽이 나쁘다.
 """
-from chzzktube.core.diagnostics import log_emitter_service as log_emitter
-from chzzktube.pipeline.target_downloader import container as container_mod
+from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.pipeline.target_downloader import container as container_mod
 
 
 class TestErrorDetailSurvives:
@@ -85,7 +85,7 @@ class TestErrorDetailSurvives:
         LOGGING_POLICY §47: "TUI는 요약, F12에 원문 보존."
         원문 하나를 두 채널이 함께 보면 F12로 진단하러 갈 필요가 없다.
         """
-        from chzzktube.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics import raw_log_handler as raw_log
 
         tui, full = [], []
         disp = raw_log._dispatcher
@@ -136,7 +136,7 @@ class TestContainerCodecCompatibility:
 
     def test_vp9_never_merges_into_mp4(self):
         """[핵심] VP9 + Opus는 mp4에 담기지 않는다 → mkv로 병합해야 한다."""
-        from chzzktube.pipeline.target_downloader.container import resolve_merge_container
+        from minint.pipeline.target_downloader.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("mp4", "mp4"),
@@ -148,7 +148,7 @@ class TestContainerCodecCompatibility:
 
     def test_h264_av1_mp4_is_kept(self):
         """[무회귀] mp4 네이티브 조합은 mp4를 유지한다 (폴백 발동 금지)."""
-        from chzzktube.pipeline.target_downloader.container import resolve_merge_container
+        from minint.pipeline.target_downloader.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("avc1.640028", "mp4a.40.2"),
@@ -158,7 +158,7 @@ class TestContainerCodecCompatibility:
 
     def test_av1_in_mp4_is_kept(self):
         """[무회귀] AV1은 mp4 규격에 정식 포함된다(av01). 유지해야 한다."""
-        from chzzktube.pipeline.target_downloader.container import resolve_merge_container
+        from minint.pipeline.target_downloader.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("av01.0.08M.08", "mp4a.40.2"),
@@ -168,7 +168,7 @@ class TestContainerCodecCompatibility:
 
     def test_mkv_preference_is_respected(self):
         """[무회귀] 사용자가 mkv를 골랐으면 그대로 간다."""
-        from chzzktube.pipeline.target_downloader.container import resolve_merge_container
+        from minint.pipeline.target_downloader.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("vp09.00.40.08", "opus"),
@@ -182,7 +182,7 @@ class TestContainerCodecCompatibility:
         "그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고"
         → 컨테이너 폴백 체인은 **mkv까지만**이다. 조용히 확장하지 않는다.
         """
-        from chzzktube.pipeline.target_downloader.container import resolve_merge_container
+        from minint.pipeline.target_downloader.container import resolve_merge_container
 
         for pref in ("mp4", "mkv"):
             for codec in ("vp09.00.40.08", "av01.0.12M.08", "weird_unknown"):
@@ -206,7 +206,7 @@ class TestContainerOptionIsHonest:
     """
 
     def test_mp4_option_advertises_limitation(self):
-        from chzzktube.ui.dialogs import CONTAINER_OPTIONS
+        from minint.ui.dialogs import CONTAINER_OPTIONS
 
         label = dict(CONTAINER_OPTIONS)["mp4"]
         assert "vp9" in label.lower() or "av1" in label.lower(), (
@@ -216,7 +216,7 @@ class TestContainerOptionIsHonest:
 
     def test_every_option_documents_codecs(self):
         """[무회귀] 세 옵션 모두 지원 코덱을 밝힌다."""
-        from chzzktube.ui.dialogs import CONTAINER_OPTIONS
+        from minint.ui.dialogs import CONTAINER_OPTIONS
 
         assert len(CONTAINER_OPTIONS) == 3, (
             f"컨테이너 옵션 수 변경됨: {len(CONTAINER_OPTIONS)}"
@@ -232,7 +232,7 @@ class TestContainerOptionIsHonest:
         설정창 드롭다운은 mkv를 첫 항목으로 노출하지만 실제 기본값은 mp4다.
         이 불일치는 이번 작업 범위 밖이므로 **기존 계약을 고정**만 한다.
         """
-        from chzzktube.core import config
+        from minint.core import config
 
         assert config.default_config()["container"] == "mp4"
 
@@ -264,7 +264,7 @@ class TestMergeContainerIsWiredIntoOpts:
         병합되어 재생 불가가 됐다. 앱이 mkv를 미리 지시하면 그 자체로
         재발을 막는다.
         """
-        from chzzktube.pipeline.target_downloader.options import _make_ytdl_opts
+        from minint.pipeline.target_downloader.options import _make_ytdl_opts
 
         opts = _make_ytdl_opts(self._ctx(container="mp4"), None, "https://youtu.be/x")
         assert opts["merge_output_format"] == "mkv", (
@@ -273,14 +273,14 @@ class TestMergeContainerIsWiredIntoOpts:
         )
 
     def test_mkv_pref_is_untouched(self):
-        from chzzktube.pipeline.target_downloader.options import _make_ytdl_opts
+        from minint.pipeline.target_downloader.options import _make_ytdl_opts
 
         opts = _make_ytdl_opts(self._ctx(container="mkv"), None, "https://youtu.be/x")
         assert opts["merge_output_format"] == "mkv"
 
     def test_audio_only_is_untouched(self):
         """[무회귀] 오디오 전용은 컨테이너 제약을 받지 않는다."""
-        from chzzktube.pipeline.target_downloader.options import _make_ytdl_opts
+        from minint.pipeline.target_downloader.options import _make_ytdl_opts
 
         opts = _make_ytdl_opts(
             self._ctx(container="mp4", audio_only=True), None, "https://youtu.be/x"

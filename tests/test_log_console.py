@@ -5,7 +5,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from chzzktube.core.diagnostics.log_emitter_service import _flow_lines, format_log_line, is_tui_line
+from minint.core.diagnostics.log_emitter_service import _flow_lines, format_log_line, is_tui_line
 
 
 def _parts(line):
@@ -21,7 +21,7 @@ def _parts(line):
       [32:35] 슬롯   [35:]   MSG
     MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
     """
-    from chzzktube.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+    from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
     stage = line[11:16].strip()
     status = line[19:24].strip()
@@ -117,7 +117,7 @@ class TestDetectEmojiFastPath:
 
     def test_matches_reference_implementation(self):
         """원본 로직(any over ranges)과 전 문자 비교 — 불일치 0건이어야 한다."""
-        from chzzktube.ui.log_console import _EMOJI_RANGES, detect_emoji
+        from minint.ui.log_console import _EMOJI_RANGES, detect_emoji
 
         def reference(ch):
             cp = ord(ch)
@@ -133,7 +133,7 @@ class TestDetectEmojiFastPath:
 
     def test_known_samples(self):
         """사용자가 실제로 만나는 문자만 확인 — 이모지·화살표·한글."""
-        from chzzktube.ui.log_console import detect_emoji
+        from minint.ui.log_console import detect_emoji
         for ch in ("🎮", "☕", "✅", "⚠"):
             assert detect_emoji(ch) is True, f"{ch} 이모지로 인식되어야 한다"
         for ch in ("A", "한", "글", "→", "│", "·"):
@@ -161,19 +161,19 @@ class TestResizeBudgetPath:
     def test_update_tree_budget_sets_total_width(self, qapp):
         from PySide6.QtWidgets import QTextEdit
 
-        from chzzktube.ui.log_console import update_tree_budget
+        from minint.ui.log_console import update_tree_budget
 
         te = QTextEdit()
         te.resize(640, 480)
         update_tree_budget(te)
 
-        from chzzktube.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.TREE_TOTAL_WIDTH >= 40
 
     def test_console_on_resize_smoke(self, qapp):
         from PySide6.QtWidgets import QTextEdit
 
-        from chzzktube.ui.log_console import ConciseLogConsole
+        from minint.ui.log_console import ConciseLogConsole
 
         te = QTextEdit()
         te.resize(640, 480)

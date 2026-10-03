@@ -1,7 +1,7 @@
 """emit_error_standard가 예외 원문을 detail 필드에 보존하는지 검증 (TDD)."""
 import pytest
-from chzzktube.core.diagnostics.log_emitter_service import emit_error_standard
-from chzzktube.core.diagnostics.log_event import LogEvent
+from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.core.diagnostics.log_event import LogEvent
 
 
 class TestErrorDetailPreservation:
@@ -30,7 +30,7 @@ class TestErrorDetailPreservation:
 
     def test_emit_error_warn_also_preserves_detail(self):
         """emit_error_warn도 동일하게 detail 보존."""
-        from chzzktube.core.diagnostics.log_emitter_service import emit_error_warn
+        from minint.core.diagnostics.log_emitter_service import emit_error_warn
         real_error = "Permission denied: /path/to/file"
         ev = emit_error_warn("DL", "ffmpeg", "permission denied", real_error)
 

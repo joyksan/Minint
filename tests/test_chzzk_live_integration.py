@@ -5,10 +5,10 @@ from unittest.mock import Mock
 
 import pytest
 
-import chzzktube.core.chzzk_client as api
-import chzzktube.pipeline.target_downloader as td
-from chzzktube.core.speed_window import SpeedWindow
-from chzzktube.pipeline.dl_context import DownloadContext
+import minint.core.chzzk_client as api
+import minint.pipeline.target_downloader as td
+from minint.core.speed_window import SpeedWindow
+from minint.pipeline.dl_context import DownloadContext
 
 
 def test_chzzk_live_real_hls_pipeline(monkeypatch, tmp_path):

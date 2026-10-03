@@ -42,9 +42,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from chzzktube.infra.provisioning import planner as planner_mod
-from chzzktube.infra.provisioning.planner import Planner
-from chzzktube.infra.provisioning.resolver import MIRROR_REGISTRY
+from minint.infra.provisioning import planner as planner_mod
+from minint.infra.provisioning.planner import Planner
+from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
 
 def _ffmpeg_mirror_names():
@@ -61,7 +61,7 @@ def test_macos_static_mirror_takes_the_primary_slot():
     그나마 성공한다. **1순위여야 이 순서가 없다.**
     """
     names = _ffmpeg_mirror_names()
-    assert "github_chzzktube_ffmpeg" in names, (
+    assert "github_minint_ffmpeg" in names, (
         f"macOS 정적 미러 미등록: {names}"
     )
 
@@ -129,7 +129,7 @@ def test_macos_static_mirror_resolves_arm64_asset():
     """
     spec = MIRROR_REGISTRY["ffmpeg"]
     mirror = next(
-        (m for m in spec.mirrors if m.name == "github_chzzktube_ffmpeg"), None,
+        (m for m in spec.mirrors if m.name == "github_minint_ffmpeg"), None,
     )
     assert mirror is not None, "정적 미러가 registry에 없다"
 
@@ -138,7 +138,7 @@ def test_macos_static_mirror_resolves_arm64_asset():
     planner.overlay_root = None
 
     # 실제 애셋 선별만 검증한다(네트워크 없음).
-    from chzzktube.infra.provisioning.resolver import filter_assets
+    from minint.infra.provisioning.resolver import filter_assets
 
     # [실측으로 고친 함정 — 애셋명 규약]
     # 처음엔 `ffmpeg-static-darwin-arm64.tar.gz`로 지었다. 선별 결과가 0건이
