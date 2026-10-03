@@ -24,7 +24,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-import time
 import urllib.request
 from enum import Enum
 from pathlib import Path
@@ -520,6 +519,41 @@ def _write_bottle_payload(url, dest_path, expected_sha256, on_progress=None):
         raise ValueError(f"SHA256 mismatch for bottle: {url}")
 
 
+def _macos_bottle_keys(files=None):
+    """현재 아키텍처에 맞는 Homebrew bottle 키 목록 (우선순위순).
+
+    formulae.brew.sh 응답의 실제 bottle 키에서 arch prefix로 매치한다 —
+    OS 버전→키 하드코딩 테이블을 쓰지 않으므로 신형 macOS에도 내성.
+    `files=None`이면 이 머신의 arch prefix 단일 키로 폴백(오프라인 안전).
+    """
+    arch = platform.machine()  # 'arm64' or 'x86_64'
+    prefix = _MAC_BOTTLE_ARCH_PREFIX.get(arch, "arm64_")
+    if not files:
+        return [prefix + "sonoma", prefix.rstrip("_")]
+    candidates = [k for k in files if k.startswith(prefix) and "linux" not in k]
+    # [호환성] 실행 중 OS(Darwin major)보다 새 SDK로 빌드된 bottle은 dyld
+    # 심볼 에러로 실행 불가 → 호환 키만 남기고, 그 중 최신 세대부터 시도.
+    buildnum = _macos_buildnum()
+
+    def _gen_buildnum(key):
+        low = key.lower()
+        for gen, num in _MAC_BOTTLE_BUILDNUM_ORDER:
+            if gen in low:
+                return num
+        return None
+
+    if buildnum is not None:
+        compat = [k for k in candidates if (_gen_buildnum(k) or 0) <= buildnum]
+        if compat:
+            candidates = compat
+    # 최신 세대부터 (번호 내림차순), 미지의 키(golden_gate 등)는 번호 미상이므로
+    # 실제 실행 검증(_verify_ffmpeg) 이후 순위로 — 호환 목록 뒤에 배치.
+    known = [k for k in candidates if _gen_buildnum(k) is not None]
+    unknown = [k for k in candidates if _gen_buildnum(k) is None]
+    known.sort(key=lambda k: _gen_buildnum(k), reverse=True)
+    return known + unknown
+
+
 def _ensure_ffmpeg_macos(log, force):
     """맥용 ffmpeg 자동 수급 — Bottle 내부 라이브러리 경로 바인딩 및 호스트 승격 안전망."""
     dest = str(_ffmpeg_root())
@@ -544,7 +578,10 @@ def _ensure_ffmpeg_macos(log, force):
             log_f12_net(f"resolved bottle: {key} (sha256: {sha256})")
             log_f12_net(f"HTTP GET {url}")
 
-            def _tick(downloaded, total, _key=key):
+            _bar = ProgressBar(component="ffmpeg", log_func=lambda ev: log(ev))
+            _bar.start()
+
+            def _tick(downloaded, total, _bar=_bar):
                 """다운로드 진행 틱 → TUI 진행 바(최초 수급과 동일 규격).
 
                 [실측 결함 2026-10-01] heal 구간에 진행 바가 0건이었다.
@@ -554,9 +591,6 @@ def _ensure_ffmpeg_macos(log, force):
                   별도 규격(문구에 %를 박아넣기)을 만들지 않는다.
                 """
                 _bar.update(downloaded, total)
-
-            _bar = ProgressBar(component="ffmpeg", log_func=lambda ev: log(ev))
-            _bar.start()
             try:
                 with tempfile.TemporaryDirectory(prefix="cz_ffmpeg_") as td:
                     tar_path = os.path.join(td, "ffmpeg.tar.gz")
@@ -683,59 +717,6 @@ def ffmpeg_exe() -> Path | None:
     if local.is_file() and os.access(local, os.X_OK):
         return local
     return None
-
-
-def _ensure_ffmpeg_linux(log, force):
-    """리눅스용 ffmpeg 자동 수급 — BtbN 최신 릴리스 동적 해석 (v3.8.4).
-
-    [동적 버전] johnvansickle 고정 amd64 URL을 폐기. GitHub API latest +
-    checksums.sha256으로 linux64/linuxarm64 static GPL tar.xz를 해석한다.
-
-    [격리] 시스템 패키지 매니저(apt/dnf/pacman) 서브프로세스 철폐 유지.
-    """
-    dest = _ffmpeg_root()
-
-    max_retries = 3
-    last_err = None
-    for attempt in range(max_retries):
-        if attempt > 0:
-            log(emit_component("DEPS", "WARN", "FFMP", f"retry {attempt}/{max_retries}"))
-            time.sleep(2 ** attempt)
-
-        try:
-            log(emit_component("DEPS", "RUN", "FFMP", "resolving latest (github)..."))
-            plan = _resolve_btbn_ffmpeg()
-            log(emit_component("DEPS", "RUN", "FFMP", f"downloading {plan['version']}..."))
-
-            os.makedirs(dest, exist_ok=True)
-            with tempfile.TemporaryDirectory(prefix="cz_ffmpeg_") as td:
-                archive = _download(
-                    plan["url"], os.path.join(td, plan["asset_name"]),
-                    log, "ffmpeg", expected_sha256=plan["sha256"],
-                )
-                staging = _safe_extract(archive, plan["archive_type"], Path(td) / "x")
-                binaries = _locate_binaries(staging)
-
-            if "ffmpeg" not in binaries:
-                last_err = f"ffmpeg binary not found in {plan['asset_name']}"
-                log(emit_error_warn("DEPS", "FFMP", "binary missing", "retry mirror (1/3)"))
-                continue
-
-            bin_dir = _atomic_install(binaries, dest)
-            exe_path = bin_dir / "ffmpeg"
-            if not exe_path.is_file() or not _verify_ffmpeg(str(exe_path)):
-                last_err = "ffmpeg install verification failed"
-                continue
-
-            _wire_ffmpeg_path(str(bin_dir))
-            log(emit_component("DEPS", "OK", "FFMP", f"ok ({plan['version']})"))
-            _record_provision_plan(plan, str(exe_path))
-            return None
-        except Exception as e:  # noqa: BLE001 — Linux BtbN 설치 루프 단일 시도 실패는 재시도
-            last_err = f"{type(e).__name__}: {e}"
-            log(emit_error_warn("DEPS", "FFMP", "download failed", f"{type(e).__name__} (F12)"))
-
-    return f"linux ffmpeg install failed after {max_retries} attempts: {last_err}"
 
 
 def _wire_ffmpeg_path(bin_dir):
