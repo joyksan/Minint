@@ -202,6 +202,76 @@ def format_stream_summary(v_list: list, a_list: list) -> str:
 
     return " · ".join(parts)
 
+
+def format_clean_stream_spec(
+    v_list: list,
+    a_list: list,
+    media_kind: str = "",
+    availability: str = "",
+) -> str:
+    """Clean 2-Line 규격의 2번째 줄 고정폭 조판 포매터.
+
+    형태:
+    1080p60 · 13.0M │ AV1 (1080p60)   │ OPUS (160k)     │ VOD (public)
+    """
+    top_v = v_list[0] if v_list else None
+    top_a = a_list[0] if a_list else None
+
+    # 1. 해상도 및 FPS
+    height = int(top_v.get("height") or 0) if top_v else 0
+    fps = top_v.get("fps") if top_v else 0
+    try:
+        fps_val = round(float(fps or 0))
+    except (ValueError, TypeError):
+        fps_val = 0
+
+    if height:
+        res_fps = f"{height}p{fps_val}" if fps_val > 0 else f"{height}p"
+    else:
+        res_fps = "Audio"
+
+    # 2. 비트레이트
+    v_br = int(top_v.get("tbr") or top_v.get("bitrate") or 0) if top_v else 0
+    a_br = int(top_a.get("abr") or top_a.get("tbr") or top_a.get("bitrate") or 0) if top_a else 0
+    total_br = v_br + a_br
+    br_str = _format_bitrate(total_br) if total_br > 0 else ""
+
+    col1 = f"{res_fps} · {br_str}" if br_str else res_fps
+
+    # 3. 비디오 코덱
+    if top_v:
+        v_short = short_codec(top_v.get("vcodec"))
+        v_spec = f"{v_short} ({res_fps})" if height else v_short
+    else:
+        v_spec = "-"
+
+    # 4. 오디오 코덱
+    acodec = None
+    if top_a and str(top_a.get("acodec") or "").lower() not in ("none", ""):
+        acodec = top_a.get("acodec")
+    elif top_v and str(top_v.get("acodec") or "").lower() not in ("none", ""):
+        acodec = top_v.get("acodec")
+
+    if acodec:
+        a_short = short_codec(acodec)
+        # abr가 bps 단위인지 kbps 단위인지 안전 정규화
+        if 0 < a_br < 1000:
+            a_br_str = f"{a_br}k"
+        elif a_br >= 1000:
+            a_br_str = f"{round(a_br / 1000)}k"
+        else:
+            a_br_str = ""
+        a_spec = f"{a_short} ({a_br_str})" if a_br_str else a_short
+    else:
+        a_spec = "-"
+
+    # 5. 미디어 종류 및 가용성
+    kind = str(media_kind or "VOD").upper()
+    avail = f" ({availability})" if availability and availability != "-" else ""
+    meta_spec = f"{kind}{avail}"
+
+    return f"{col1:<15} │ {v_spec:<17} │ {a_spec:<15} │ {meta_spec}"
+
 def short_codec(codec):
     raw = str(codec or "")
     c = raw.strip().lower()

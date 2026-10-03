@@ -1169,40 +1169,27 @@ class MainWindow(QMainWindow):
             ),
             to_tui=True,
         )
-        # [v3.13.0] 두 번째 줄: 미디어 종류 + 가용성.
-        # [scope] 플랫폼(YT/CHZ)을 그대로 쓴다 — 3줄 모두 '그 플랫폼의
-        #         메타데이터'이므로 하나의 scope가 정확하다. 이전의 scope="AVAIL"은
-        #         가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를
-        #         한 축에 섞어 뜻이 어긋났다(사용자 지적). 헤더를 생략하므로
-        #         scope가 화면에 보이지 않지만, F12/데이터로는 플랫폼이 옳다.
-        # [URL 소스] 분석한 URL은 base_anim_url에 있다(run_analysis가 설정).
-        # 입력창을 다시 읽으면 사용자가 편집했을 때 다른 URL이 된다.
+        # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
+        # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
         media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-        if media_kind or availability not in ("", "-"):
-            parts = [p for p in (media_kind, availability) if p and p != "-"]
+        from minint.core.media import format_clean_stream_spec
+
+        summary_2nd_line = format_clean_stream_spec(
+            v_list, a_list, media_kind=media_kind, availability=availability
+        )
+        if summary_2nd_line.strip():
             raw_log.raw(
                 "anal",
                 LogEvent(
-                    stage="ANAL", status="OK", scope=platform_tag,
+                    stage="ANAL",
+                    status="OK",
+                    scope=platform_tag,
                     is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
-                    msg=" ".join(f"[{p}]" for p in parts),
+                    msg=summary_2nd_line,
                     is_error=False,
                 ),
                 to_tui=True,
             )
-
-        # [v3.13.0 BUG-17] 철회 대상은 "마지막 append의 블록 수"가 아니라
-        # **이번 분석이 찍은 전체 결과 블록**이다.
-        #
-        # [근본]
-        #   이전: self.console.last_status_block_count
-        #         → 마지막 raw_log.raw(포맷 요약)의 삽입 블록 수(=1)만 기록.
-        #           제목·[public]·포맷 3줄이 화면에 남아 있는데 1줄만 철회되어
-        #           2줄이 잔존했다(사용자 화면: Rick Astley 결과 중복).
-        #
-        # [순서] 기준 라인은 **포맷 줄이 버퍼에 들어가기 뒤**에 읽어야 한다.
-        # 그래야 _count_blocks_back_to()가 결과 전체(제목→[public]→포맷)를 센다.
-        self._emit_format_logs(v_list, a_list, platform_tag)
         # [작업 구분] 개행(큐 경계)은 on_analyze_success()가 stop_analysis_anim()
         # 직후에 1회 삽입한다. 여기 넣으면 stop_analysis_anim 소스와 뒤섞여
         # 호출 지점을 잃는다(실제로 v3.13.0 개발 중 잘못 배치된 이력이 있다).
