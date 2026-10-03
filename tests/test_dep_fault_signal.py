@@ -278,3 +278,53 @@ class TestYtdlpErrorCodeClassification:
         if want_heal:
             assert sig.component == "ytdlp", f"컴포넌트 식별 오류: {sig.component}"
 
+
+class TestExecBrokenReRaiseContract:
+    """바이너리 파괴 시 OSError 구조 신호 재발생 및 게이트/분석기 연계 계약 (ADR-020, verify_rethrow 승격)."""
+
+    def test_gate_probe_never_raises_on_broken_binary(self, tmp_path):
+        """[L0 계약] node_major_version은 0바이트/손상 파일에 대해 raise하지 않고 None을 반환한다."""
+        from minint.infra import node_provider_service as node_provider
+
+        zero_node = tmp_path / "node_zero"
+        zero_node.write_bytes(b"")
+
+        # 게이트 probe는 subprocess 0회 또는 예외 밖으로 전파 없이 None 반환
+        res = node_provider.node_major_version(zero_node)
+        assert res is None, f"손상된 바이너리에 대해 None이 아닌 값 반환: {res}"
+
+    def test_cache_is_not_polluted_on_broken_binary(self, tmp_path):
+        """[캐시 무오염] 손상 바이너리 probe 후 캐시에 잘못된 버전 정보가 남지 않아 heal 후 재검증이 가능하다."""
+        from minint.infra import node_provider_service as node_provider
+
+        zero_node = tmp_path / "node_broken"
+        zero_node.write_bytes(b"")
+
+        node_provider._node_ver_cache.clear()
+        node_provider.node_major_version(zero_node)
+
+        cached = node_provider._node_ver_cache.get(str(zero_node), "ABSENT")
+        assert cached in ("ABSENT", None), f"오염된 버전 값이 캐시에 남음: {cached}"
+
+    @pytest.mark.parametrize("err_no", [errno.ENOEXEC, errno.ENOENT])
+    def test_broken_exec_signal_analyzed_as_dep_fault(self, err_no: int):
+        """[구조 신호 analyze] ENOEXEC/ENOENT OSError는 analyze()에서 heal 대상으로 판정된다."""
+        from minint.infra.dep_fault_signal import analyze
+
+        err = OSError(err_no, "Exec error", "/mock/path/node")
+        sig = analyze(err)
+
+        assert sig.is_dep_fault is True, f"errno {err_no}가 heal 대상으로 판정되지 않음"
+        assert sig.component in ("node", ""), f"컴포넌트 판별 오류: {sig.component}"
+
+    @pytest.mark.parametrize("err_no", [errno.EACCES, errno.ENOSPC, errno.EPERM])
+    def test_non_broken_oserrors_never_trigger_heal(self, err_no: int):
+        """[비-손상 OSError 제외] 권한(EACCES, EPERM)이나 용량(ENOSPC)은 heal로 해결되지 않으므로 heal 제외."""
+        from minint.infra.dep_fault_signal import analyze
+
+        err = OSError(err_no, "Permission or space error", "/mock/path/node")
+        sig = analyze(err)
+
+        assert sig.is_dep_fault is False, f"errno {err_no}가 불필요하게 heal을 유발함"
+
+
