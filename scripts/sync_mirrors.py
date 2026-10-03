@@ -1,8 +1,8 @@
 # sync_mirrors.py - .py source -> mirrors/*.md mirror auto-sync script
 """
 Usage:
-    python sync_mirrors.py              # sync all changed mirror files and minint_codebase.md bundle
-    python sync_mirrors.py --check      # check only (no writes)
+    python sync_mirrors.py              # sync changed mirrors, drop orphans, rebuild bundle
+    python sync_mirrors.py --check      # check only (no writes); orphans also fail
     python sync_mirrors.py main utils   # target specific modules (by file name)
 """
 
@@ -134,6 +134,81 @@ MIRROR_MODULES = [
 ]
 
 
+def resolve_mirror_path(clean_name: str) -> Path:
+    """모듈 경로(확장자 제외) → 미러 파일 경로 결정 (순수 함수).
+
+    미러 파일명 결정:
+    - minint.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
+    - minint.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
+    - minint.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
+    - minint.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
+    - minint.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
+      (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
+
+    [분리 이유] 고아 미러 탐지(`find_orphan_mirrors`)도 같은 규칙을 써야 한다.
+    규칙이 `sync_module` 안에 박혀 있으면 "생성되는 파일"과 "있어야 할 파일"의
+    판정이 따로 놀게 되어, 서브패키지 이관 뒤 옛 이름 미러가 방치된다.
+    """
+    basename = clean_name.split(".")[-1]
+    if clean_name == "minint.infra.provisioning.__init__":
+        return MIRRORS_DIR / "provisioning_init.md"
+    if clean_name.startswith("minint.infra.provisioning."):
+        return MIRRORS_DIR / f"provisioning_{basename}.md"
+    if clean_name == "minint.infra.ytdlp.__init__":
+        return MIRRORS_DIR / "ytdlp_init.md"
+    if clean_name.startswith("minint.infra.ytdlp."):
+        return MIRRORS_DIR / f"ytdlp_{basename}.md"
+    if clean_name == "minint.core.diagnostics.__init__":
+        return MIRRORS_DIR / "diagnostics_init.md"
+    if clean_name.startswith("minint.core.diagnostics."):
+        return MIRRORS_DIR / f"diagnostics_{basename}.md"
+    if clean_name == "minint.workers.__init__":
+        return MIRRORS_DIR / "workers_init.md"
+    if clean_name.startswith("minint.workers."):
+        return MIRRORS_DIR / f"workers_{basename}.md"
+    if clean_name == "minint.pipeline.target_downloader.__init__":
+        return MIRRORS_DIR / "target_downloader_init.md"
+    if clean_name == "minint.__init__":
+        return MIRRORS_DIR / "pkg_init.md"
+    if clean_name == "minint.core.__init__":
+        return MIRRORS_DIR / "core_init.md"
+    if clean_name == "minint.infra.__init__":
+        return MIRRORS_DIR / "infra_init.md"
+    if clean_name == "minint.ui.__init__":
+        return MIRRORS_DIR / "ui_init.md"
+    if clean_name == "minint.ui.components.__init__":
+        return MIRRORS_DIR / "ui_components_init.md"
+    if clean_name == "minint.control.__init__":
+        return MIRRORS_DIR / "control_init.md"
+    if clean_name == "minint.pipeline.__init__":
+        return MIRRORS_DIR / "pipeline_init.md"
+    return MIRRORS_DIR / f"{basename}.md"
+
+
+# 번들 파일은 개별 모듈 미러가 아니라 소스 전체를 묶은 산출물이다.
+BUNDLE_NAME = "minint_codebase.md"
+
+
+def find_orphan_mirrors() -> list[Path]:
+    """`MIRROR_MODULES`가 더 이상 생성하지 않는 방치된 미러 파일 목록.
+
+    [왜 필요한가] 모듈이 서브패키지로 이동하면 미러 파일명도 바뀐다
+    (`core/log_history.py` → `core/diagnostics/log_history.py`는
+    `log_history.md` → `diagnostics_log_history.md`). 옛 파일은 자동으로 지워지지
+    않고, 더 이상 동기화 대상이 아니므로 `--check`도 조용히 통과시킨다.
+    결과로 옛 패키지명이 담긴 미러가 리포지토리에 남는다.
+    """
+    if not MIRRORS_DIR.is_dir():
+        return []
+    expected = {resolve_mirror_path(m).name for m in MIRROR_MODULES}
+    expected.add(BUNDLE_NAME)
+    return sorted(
+        p
+        for p in MIRRORS_DIR.glob("*.md")
+        if p.name not in expected
+    )
+
+
 def sync_module(name: str, dry_run: bool = False) -> int:
     """Sync one module .py -> mirrors/*.md. (1=changed, 0=same, 2=missing)"""
     clean_name = name.removesuffix(".py")
@@ -152,48 +227,8 @@ def sync_module(name: str, dry_run: bool = False) -> int:
     else:
         src = ROOT / f"{clean_name}.py"
 
-    # 미러 파일명 결정:
-    # - minint.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
-    # - minint.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
-    # - minint.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
-    # - minint.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
-    # - minint.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
-    #   (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
-    basename = clean_name.split(".")[-1]
-    if clean_name == "minint.infra.provisioning.__init__":
-        dst = MIRRORS_DIR / "provisioning_init.md"
-    elif clean_name.startswith("minint.infra.provisioning."):
-        dst = MIRRORS_DIR / f"provisioning_{basename}.md"
-    elif clean_name == "minint.infra.ytdlp.__init__":
-        dst = MIRRORS_DIR / "ytdlp_init.md"
-    elif clean_name.startswith("minint.infra.ytdlp."):
-        dst = MIRRORS_DIR / f"ytdlp_{basename}.md"
-    elif clean_name == "minint.core.diagnostics.__init__":
-        dst = MIRRORS_DIR / "diagnostics_init.md"
-    elif clean_name.startswith("minint.core.diagnostics."):
-        dst = MIRRORS_DIR / f"diagnostics_{basename}.md"
-    elif clean_name == "minint.workers.__init__":
-        dst = MIRRORS_DIR / "workers_init.md"
-    elif clean_name.startswith("minint.workers."):
-        dst = MIRRORS_DIR / f"workers_{basename}.md"
-    elif clean_name == "minint.pipeline.target_downloader.__init__":
-        dst = MIRRORS_DIR / "target_downloader_init.md"
-    elif clean_name == "minint.__init__":
-        dst = MIRRORS_DIR / "pkg_init.md"
-    elif clean_name == "minint.core.__init__":
-        dst = MIRRORS_DIR / "core_init.md"
-    elif clean_name == "minint.infra.__init__":
-        dst = MIRRORS_DIR / "infra_init.md"
-    elif clean_name == "minint.ui.__init__":
-        dst = MIRRORS_DIR / "ui_init.md"
-    elif clean_name == "minint.ui.components.__init__":
-        dst = MIRRORS_DIR / "ui_components_init.md"
-    elif clean_name == "minint.control.__init__":
-        dst = MIRRORS_DIR / "control_init.md"
-    elif clean_name == "minint.pipeline.__init__":
-        dst = MIRRORS_DIR / "pipeline_init.md"
-    else:
-        dst = MIRRORS_DIR / f"{basename}.md"
+    # 미러 파일명 결정은 resolve_mirror_path()가 단일 출처다 (고아 탐지와 공유).
+    dst = resolve_mirror_path(clean_name)
 
     if not src.exists():
         print(f"[skip] {src.name} missing - target mirror not found")
@@ -216,7 +251,7 @@ def sync_module(name: str, dry_run: bool = False) -> int:
 
 def build_codebase_bundle():
     """Bundle all .py sources into mirrors/minint_codebase.md single file."""
-    bundle_path = MIRRORS_DIR / "minint_codebase.md"
+    bundle_path = MIRRORS_DIR / BUNDLE_NAME
     exclude_dirs = {
         ".git",
         ".github",
@@ -277,8 +312,33 @@ def main() -> int:
     changed = sum(1 for r in results if r == 1)
     missing = sum(1 for r in results if r == 2)
 
+    # [고아 미러 정리 — v4.0.0] 모듈 이관으로 생긴 옛 미러를 회수한다.
+    # [왜 --check에 묶었나] 고아 파일은 동기화 대상이 아니므로 아무도 지우지
+    # 않는다. 그대로면 옛 패키지명이 담긴 미러가 계속 남고, 정합성 검사가
+    # "통과"를 유지한다 — 사라진 파일을 아무도 모르는 상태가 가장 위험하다.
+    #
+    # [부분 지정 가드] `sync_mirrors.py config`처럼 모듈 몇 개만 지정하면
+    # 그 모듈의 미러가 전부 "고아"로 오인될 수 있다. 삭제는 되돌릴 수 없는
+    # 방향의 실수이므로 판정을 건너뛴다.
+    orphans: list[Path] = []
+    if args.modules:
+        print("[skip] orphan scan (partial module selection)")
+    else:
+        orphans = find_orphan_mirrors()
+        if orphans:
+            if args.check:
+                for p in orphans:
+                    print(f"[orphan] mirrors/{p.name} (no longer generated)")
+            else:
+                for p in orphans:
+                    p.unlink()
+                    print(f"[removed] mirrors/{p.name} (orphan)")
+
     print("-" * 40)
-    print(f"total {len(targets)}: changed {changed} / missing {missing}")
+    print(
+        f"total {len(targets)}: changed {changed} / missing {missing}"
+        f" / orphan {len(orphans)}"
+    )
 
     # When not in --check mode, also generate/refresh the single bundle file
     if not args.check:
@@ -295,11 +355,12 @@ def main() -> int:
     # [사용처] .github/workflows/test.yml 의 mirrors job이 이 반환값으로
     # PR을 막는다. 로컬에서 먼저 고친 뒤 커밋:
     #     uv run python sync_mirrors.py
-    if changed or missing:
+    if changed or missing or orphans:
         print(
             f"[FAIL] mirrors out of sync: {changed} changed / {missing} missing"
+            f" / {len(orphans)} orphan"
         )
-        print("       fix: uv run python sync_mirrors.py")
+        print("       fix: uv run python scripts/sync_mirrors.py")
         return 1
     return 0
 
