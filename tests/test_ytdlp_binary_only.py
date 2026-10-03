@@ -771,7 +771,7 @@ class TestStagedMessageIsPlain:
     """
 
     def test_no_variant_suffix_on_staged_message(self):
-        from minint.control import pot_manager
+        from minint.control import pot_coordinator as pot_manager
 
         src = inspect.getsource(pot_manager)
         offenders = [
@@ -786,7 +786,7 @@ class TestStagedMessageIsPlain:
 
     def test_staged_message_is_single_literal(self):
         """`staged` 문구는 하나의 리터럴로 고정된다 (조건 분기 없음)."""
-        from minint.control import pot_manager
+        from minint.control import pot_coordinator as pot_manager
 
         # 분기 유무는 소스에 직접 확인한다 — 조건식이 남아 있으면 실패.
         src = inspect.getsource(pot_manager)
@@ -820,7 +820,7 @@ class TestStagedMessageIsPlain:
         금지할 것은 **표시 대상 조건**(`had_build = self._phase_start_time > 0`
         처럼 "이번에 빌드했나")이지 성공/실패 분기가 아니다.
         """
-        from minint.control import pot_manager
+        from minint.control import pot_coordinator as pot_manager
 
         src = inspect.getsource(pot_manager)
         idx = src.find('staged_msg = "server staged — lazy standby"')

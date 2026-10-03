@@ -54,9 +54,18 @@ class StartupCoordinator(QObject):
     integrity_check_due = Signal()   # singleShot(700) 만료 → 페이로드 검증
     watchdog_poll = Signal()         # 1초 주기 → 워치독 만료 폴링
 
-    def __init__(self, pot_coordinator: POTCoordinator, parent=None):
-        super().__init__()
-        self._pot = pot_coordinator
+    def __init__(
+        self,
+        pot_coordinator: POTCoordinator | None = None,
+        parent=None,
+        *,
+        pot_manager: POTCoordinator | None = None,
+    ):
+        super().__init__(parent)
+        pot = pot_coordinator or pot_manager
+        if pot is None:
+            raise TypeError("StartupCoordinator requires pot_coordinator or pot_manager")
+        self._pot = pot
         self._state = StartupState()
         self._lock = threading.RLock()
         # deps 검사 근거(버전 요약). UpdateWorker가 **보고**하고 READY는

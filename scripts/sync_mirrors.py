@@ -29,7 +29,15 @@ MIRROR_MODULES = [
     # package root
     "minint.__init__",
     # minint.ui
-    "minint.ui.dialogs",
+    # minint.ui.dialogs (subpackage)
+    "minint.ui.dialogs.__init__",
+    "minint.ui.dialogs.custom_combo",
+    "minint.ui.dialogs.notice",
+    "minint.ui.dialogs.countdown",
+    "minint.ui.dialogs.cookie",
+    "minint.ui.dialogs.deps_provisioning",
+    "minint.ui.dialogs.verbose_log",
+    "minint.ui.dialogs.settings",
     "minint.ui.log_console",
     "minint.ui.log_mirror",
     "minint.ui.main_window",
@@ -38,10 +46,13 @@ MIRROR_MODULES = [
     # minint.ui.components
     "minint.ui.components.action_bar",
     "minint.ui.components.header_bar",
+    "minint.ui.components.healing_hud",
     # minint.control
     "minint.control.controller",
+    "minint.control.event_bridge",
     "minint.control.gate_state",
     "minint.control.integrity_notice",
+    "minint.control.pot_coordinator",
     "minint.control.pot_manager",
     "minint.control.startup_coordinator",
     "minint.control.startup_state",
@@ -73,6 +84,7 @@ MIRROR_MODULES = [
     "minint.core.content_type",
     "minint.core.cookies",
     "minint.core.event_bus",
+    "minint.core.media_library",
     "minint.core.diagnostics.log_emitter_service",
     "minint.core.diagnostics.error_log_handler",
     "minint.core.diagnostics.log_event",
@@ -150,6 +162,10 @@ def resolve_mirror_path(clean_name: str) -> Path:
     판정이 따로 놀게 되어, 서브패키지 이관 뒤 옛 이름 미러가 방치된다.
     """
     basename = clean_name.split(".")[-1]
+    if clean_name == "minint.ui.dialogs.__init__":
+        return MIRRORS_DIR / "dialogs_init.md"
+    if clean_name.startswith("minint.ui.dialogs."):
+        return MIRRORS_DIR / f"dialogs_{basename}.md"
     if clean_name == "minint.infra.provisioning.__init__":
         return MIRRORS_DIR / "provisioning_init.md"
     if clean_name.startswith("minint.infra.provisioning."):
