@@ -185,7 +185,7 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
             pot_server_service = importlib.import_module("minint.infra.pot_server_service")
             if pot_server_service.built_server_js():
                 pot_server_service._spawn_existing()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — 온디맨드 스폰 실패 시 토큰 조회 계속 진행 (best-effort)
             pass
 
     token, visitor_data = po_client.fetch_po_token(video_id)

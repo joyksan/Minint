@@ -255,10 +255,10 @@ def extract_info(url: str, ydl_opts: dict) -> dict:
     try:
         with cls(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
-    except Exception as e:  # noqa: TRY203
+    except Exception:  # noqa: TRY203
         raise
     if not isinstance(info, dict):
-        raise ValueError("yt-dlp returned non-dict")
+        raise ValueError("yt-dlp returned non-dict")  # noqa: TRY004 — yt-dlp 반환 타입 불일치 시 기존 ValueError 계약 보존
     return info
 
 

@@ -498,7 +498,7 @@ def _check_deps_uncached(log_func=None):
             else:
                 # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
                 results.append(("bgutil", "WARN", "build needed", Gate.REBUILD))
-    except Exception:
+    except Exception:  # noqa: BLE001 — bgutil 검사 예외 시 REBUILD 게이트 처리
         results.append(("bgutil", "WARN", "check error", Gate.REBUILD))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
@@ -513,7 +513,7 @@ def _check_deps_uncached(log_func=None):
                 results.append(("pot", "SKIP", "standby", Gate.OK))
             else:
                 results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD))
-    except Exception:
+    except Exception:  # noqa: BLE001 — POT 서버 준비도 검사 예외 시 REBUILD 게이트 처리
         results.append(("pot", "SKIP", "unknown", Gate.REBUILD))
 
     return results
@@ -528,7 +528,6 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
     여기서 매 기동마다 하면 ffmpeg 21MB + node 113MB 읽기로 190ms 이상 든다.
     """
     # 캐시 확인 — TTL 내면 캐시된 결과 반환 (중복 검증 방지)
-    global _DEPS_INTEGRITY_CACHE
     now = time.time()
     if _DEPS_INTEGRITY_CACHE["result"] is not None and (now - _DEPS_INTEGRITY_CACHE["timestamp"]) < _DEPS_INTEGRITY_TTL:
         return _DEPS_INTEGRITY_CACHE["result"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from typing import ClassVar
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -104,7 +105,7 @@ class StartupCoordinator(QObject):
     # 의존성 이름 → (scope, 누락 사유). 감지 지점은 이름을 알기만 하고
     # 문구를 만들지 않는다. 여기서만 만들어야 ① 주황 WARN 색이 일관되고
     # ② heal 진행 바보다 **먼저** 나가며 ③ 의존성이 늘어도 문구가 갈리지 않는다.
-    _MISSING_LABEL = {
+    _MISSING_LABEL: ClassVar[dict[str, tuple[str, str]]] = {
         "ffmpeg": ("FFMP", "ffmpeg missing"),
         "node": ("NODE", "node incomplete (npm missing)"),
         "ytdlp": ("YTDL", "ytdlp missing"),
