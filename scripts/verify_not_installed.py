@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra.dep_fault_signal import analyze  # noqa: E402
-from minint.infra.ytdlp.runner_service import YtdlpError  # noqa: E402
+from minint.infra.dep_fault_signal import analyze
+from minint.infra.ytdlp.runner_service import YtdlpError
 
 fails = []
 print("=== code별 판정 (NOT_INSTALLED만 heal) ===")

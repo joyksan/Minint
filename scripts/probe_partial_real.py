@@ -8,7 +8,6 @@ networking .py 10개만 남겨도 클래스 획득·인스턴스 생성 성공).
 """
 import os
 import sys
-import urllib.request
 from pathlib import Path
 
 BASE = Path(os.path.expanduser("~/Library/Application Support/Minint"))
@@ -44,14 +43,14 @@ def real_run():
 
 
 def probe():
-    from minint.infra.dep_fault_signal import analyze, _exc_chain
+    from minint.infra.dep_fault_signal import _exc_chain, analyze
 
     try:
         info = real_run()
         title = (info or {}).get("title", "?")
         print(f"  실행 성공 — 손상이 드러나지 않음 (title={title[:40]})")
         return None
-    except BaseException as e:  # noqa: BLE001
+    except BaseException as e:
         print(f"  ★ {type(e).__name__}: {str(e)[:90]}")
         chain = list(_exc_chain(e))
         print(f"    사슬 길이 = {len(chain)}")

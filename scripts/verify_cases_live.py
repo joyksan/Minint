@@ -12,9 +12,6 @@
   3. 그 예외가 `analyze()`에서 heal 대상인가 본다
 원본은 반드시 복구한다.
 """
-import errno
-import importlib
-import os
 import subprocess
 import sys
 import tempfile
@@ -23,9 +20,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from minint.infra.dep_fault_signal import analyze  # noqa: E402
+import heal_matrix as hm
 
-import heal_matrix as hm  # noqa: E402
+from minint.infra.dep_fault_signal import analyze
 
 # 손상 → 예상 heal 여부. heal 안 되는 게 **정답**인 케이스도 있다.
 EXPECT_NO_HEAL = {
@@ -94,7 +91,7 @@ def probe_signal(p: Path):
                 return None
             from minint.infra.ytdlp.runner_service import YtdlpError
             return YtdlpError("not importable", code="NOT_INSTALLED")
-        except BaseException as e:  # noqa: BLE001
+        except BaseException as e:
             return e
         finally:
             if added:

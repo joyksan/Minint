@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra import pot_server_service as ps  # noqa: E402
+from minint.infra import pot_server_service as ps
 
 fails = []
 P = ps.server_log_path()
@@ -42,9 +42,9 @@ print("=== 3. 서버를 죽인 뒤 스폰하면 로그가 덧붙는다 ===")
 # [기대 정정] 서버가 떠 있으면 `_wait_port`가 즉시 성공해 **재기동하지 않는다**
 # → 자식 프로세스가 새 로그를 안 쓴다. 신규 기록 0B는 정상이다.
 # 추가 기록을 보려면 서버를 죽이고 새로 띄워야 한다.
-from minint.infra.po_client import DEFAULT_PORT  # noqa: E402
+import subprocess as _sp
 
-import subprocess as _sp  # noqa: E402
+from minint.infra.po_client import DEFAULT_PORT
 
 try:
     out = _sp.run(["lsof", "-ti", f":{DEFAULT_PORT}"],
@@ -58,10 +58,10 @@ try:
             pass
     if out.strip():
         print(f"  (기존 서버 {len(out.split())}개 종료)")
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     print(f"  (lsof 실패: {e})")
 
-import time as _t  # noqa: E402
+import time as _t
 
 _t.sleep(1.5)
 base2 = os.path.getsize(P)

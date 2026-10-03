@@ -5,15 +5,13 @@
 루트로 돌려주고, 거기서 `lib/node_modules/npm/package.json`을 찾아
 "온전"으로 판정한다.
 """
-import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra.provisioning.manifest import (  # noqa: E402
+from minint.infra.provisioning.manifest import (
     _deploy_root,
     component_intact,
     missing_members,

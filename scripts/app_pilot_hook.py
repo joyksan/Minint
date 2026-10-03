@@ -1,8 +1,10 @@
 import json
+
 from PySide6.QtCore import QObject, Qt
-from PySide6.QtNetwork import QTcpServer, QHostAddress
+from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
+
 
 class QtPilotHook(QObject):
     def __init__(self, main_window: QWidget, port: int = 49152):

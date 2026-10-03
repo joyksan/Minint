@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra import node_provider  # noqa: E402
-from minint.infra.dep_fault_signal import analyze  # noqa: E402
+from minint.infra import node_provider
+from minint.infra.dep_fault_signal import analyze
 
 fails = []
 NODE = node_provider.node_exe()
@@ -104,7 +104,7 @@ try:
     from minint.infra.pot_server_service import built_server_js
 
     mainjs = built_server_js()
-except Exception:  # noqa: BLE001
+except Exception:
     pass
 
 if not mainjs:

@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra.provisioning.manifest import component_intact  # noqa: E402
+from minint.infra.provisioning.manifest import component_intact
 
 ROWS = []
 

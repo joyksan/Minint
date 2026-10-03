@@ -9,13 +9,12 @@
 즉 **스폰 결과로는 0바이트를 판별할 수 없다.** 그래서 스폰 전에 본다.
 """
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.infra import pot_server_service as ps  # noqa: E402
+from minint.infra import pot_server_service as ps
 
 fails = []
 JS = ps.built_server_js()

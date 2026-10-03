@@ -12,7 +12,6 @@
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -95,8 +94,8 @@ for d, label in (("zero", "node 0바이트"), ("ok", "정상 node")):
         try:
             _, err = p.communicate(timeout=6)
             rows.append(("bgutil", label,
-                         f"returncode={p.returncode} | "
-                         f"{(err or b'').decode('utf-8','replace').strip()[:50]}",
+                         (f"returncode={p.returncode} | "
+                          f"{(err or b'').decode('utf-8','replace').strip()[:50]}"),
                          "기동됨" if p.returncode is None else "exit"))
         except subprocess.TimeoutExpired:
             p.kill()

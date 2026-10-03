@@ -14,17 +14,16 @@
 `is_file()`/`exists()`는 0바이트를 True로 본다(ADR-020). 0바이트인
 증거 경로가 있으면 그 케이스는 **아무것도 검증하지 못한다.**
 """
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from minint.infra.provisioning.manifest import component_intact  # noqa: E402
-from minint.infra.updater import verify_deps_integrity  # noqa: E402
+import heal_matrix as hm
 
-import heal_matrix as hm  # noqa: E402
+from minint.infra.provisioning.manifest import component_intact
+from minint.infra.updater import verify_deps_integrity
 
 fails = []
 zero = []
