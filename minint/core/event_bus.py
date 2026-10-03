@@ -1,4 +1,4 @@
-"""event_bus — 제어 신호용 애플리케이션 이벤트 버스 (v4.0.0 Phase 1).
+"""event_bus — 제어 신호용 애플리케이션 이벤트 버스 (v4.0.0 Phase 1 & Phase 2 정화).
 
 [raw_log와 뭐가 다른가]
 - `raw_log`는 **로그 버스**다: LogEvent를 history/F12/TUI로 라우팅한다.
@@ -6,9 +6,11 @@
   상태 전이 신호를 전달한다. LogEvent를 만들지 않고, 화면에 그리지 않는다.
 - 로그 버스와 제어 버스를 합치면 "표시가 판정이 된다"(§12-48). 그래서 둔다.
 
-[스레드 모델]
-- Qt Signal 기반이라 Qt 스레드 경계를 그대로 탄다. 워커 스레드에서 emit해도
-  구독자 슬롯은 수신 스레드의 이벤트 루프에서 돈다(QueuedConnection 명시).
+[스레드 및 디스패처 모델]
+- 본 모듈은 Framework-Agnostic(순수 Python 표준 라이브러리)으로 유지된다.
+- Qt GUI 환경에서는 `control.event_bridge.QtEventBridge` 어댑터를 `set_dispatcher()`로
+  주입하여 Qt의 `QueuedConnection`을 통해 메인 UI 스레드 이벤트 루프에서 안전하게 실행된다.
+- 헤드리스 환경 또는 디스패처 미주입 시에는 즉시 동기 방식으로 안전하게 전달된다.
 - 발행자는 구독자를 모른다. 구독자는 버스만 본다. MainWindow 같은 중앙
   라우터가 `.connect()`로 1:1 배선하지 않는다.
 
@@ -23,9 +25,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QObject, Qt, Signal
-
 # ── 제어 이벤트 정의 (불변 dataclass) ──────────────────────────────
+
 
 @dataclass(frozen=True)
 class DepsChecked:
@@ -136,23 +137,20 @@ _EVENT_TYPES: tuple = (
 )
 
 
-class _BusBridge(QObject):
-    """Qt 스레드 경계를 타기 위한 내부 브리지. 외부에서 직접 쓰지 않는다."""
-
-    _dispatch = Signal(object)
-
-
 class EventBus:
     """제어 신호용 Pub/Sub 버스. 발행자는 구독자를 모른다."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, dispatcher: Callable[[Callable, object], None] | None = None
+    ) -> None:
         self._subs: dict[type, list[Callable]] = {t: [] for t in _EVENT_TYPES}
-        self._bridge = _BusBridge()
-        # 수신 스레드 이벤트 루프에서 구독자를 호출한다. 워커 스레드에서
-        # emit해도 슬롯이 UI 스레드에서 돈다 — 직접 함수 호출과 다르다.
-        self._bridge._dispatch.connect(
-            self._deliver, Qt.ConnectionType.QueuedConnection
-        )
+        self._dispatcher: Callable[[Callable, object], None] | None = dispatcher
+
+    def set_dispatcher(
+        self, dispatcher: Callable[[Callable, object], None] | None
+    ) -> None:
+        """외부 이벤트 디스패처 어댑터(예: QtEventBridge.dispatch)를 주입한다."""
+        self._dispatcher = dispatcher
 
     def on(self, event_type: type, handler: Callable) -> Callable:
         """구독 등록. 해제용으로 handler를 그대로 돌려준다."""
@@ -174,10 +172,13 @@ class EventBus:
             pass
 
     def emit(self, event: object) -> None:
-        """발행. 타입 미등록 이벤트는 거부한다 — 문자열 토큰 금지의 강제 장치다."""
+        """발행. 디스패처가 설정되어 있으면 디스패처에 위임하고, 없으면 동기 전달한다."""
         if type(event) not in self._subs:
             raise ValueError(f"unknown event type: {type(event)!r}")
-        self._bridge._dispatch.emit(event)
+        if self._dispatcher is not None:
+            self._dispatcher(self._deliver, event)
+        else:
+            self._deliver(event)
 
     def emit_sync(self, event: object) -> None:
         """동기 발행. 테스트·동일 스레드 보고용 — 운영 경로는 emit()을 쓴다."""
