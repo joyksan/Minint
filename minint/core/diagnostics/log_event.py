@@ -65,6 +65,11 @@ class LogEvent:
     # 소비자가 F12를 채운다. 판정이 msg가 아니라 별도 필드로 가므로
     # (§12-48) 요약이 짧아져도 무해하다.
     detail: str = ""
+    # [v4.0.0] 로그 심각도 레벨 — DEBUG / INFO / WARN / ERROR (기본 INFO)
+    level: str = "INFO"
+    # [v4.0.0 Zero Redundancy] GUI 위젯에 이미 표시되는 감사 로그 (설정 저장, 쿠키 소스,
+    # 폴더 변경, TXT 로드, 임시파일 정리, 락 경합, 앱 종료) — TUI 발행 배제, F12/파일 전용
+    audit_only: bool = False
     # msg가 이미 표시 완성형(컬럼 포맷·원문)일 때 True — 뷰는 재포맷하지 않는다
     rendered: bool = False
     timestamp: str = field(default_factory=lambda: time.strftime("[%H:%M:%S]"))
