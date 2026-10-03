@@ -1713,7 +1713,7 @@ class MainWindow(QMainWindow):
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == "IDLE")
-        self.btn_settings.setEnabled(state != "STARTUP")
+        self.btn_settings.setEnabled(True)
 
         # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
         # 상태 줄 덮어쓰기는 ConciseLogConsole.append()가 단독 소유한다.
