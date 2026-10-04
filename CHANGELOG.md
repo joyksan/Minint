@@ -8,6 +8,21 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : stale dependency version fallback 제거 (infra)
+
+#### 주요 변경
+
+- yt-dlp, Node.js, bgutil POT server의 오래된 하드코딩 버전 fallback 제거
+- 최신 버전 조회 실패 시 허위 구버전 다운로드 URL을 만들지 않고 명시적 실패로 종료
+- v4 provisioning의 동적 mirror resolver를 버전 결정 경로로 유지하고, `manifest.json`과 중복되는 version catalog 파일은 도입하지 않음
+
+#### 검증
+
+- 동적 버전 및 provisioning 회귀: `127 passed, 1 skipped`
+- 전체 테스트: `1079 passed, 19 skipped`
+- `minint/` 내 `_FALLBACK_VER` 검색: 0건
+- Ruff 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : 전역 runtime dependency fault interception (pipeline)
 
 #### 주요 변경

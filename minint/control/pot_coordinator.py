@@ -410,12 +410,12 @@ class _POTWorker(QThread):
                 return
             try:
                 self._note("pot prewarm staging...", True)
-                from minint.infra.pot_server_service import (
-                    _SERVER_FALLBACK_VER,
-                    server_home,
-                )
+                from minint.infra.pot_server_service import server_home
                 from minint.infra.provisioning.pot_provisioner import POTProvisioner
-                ver = remote or local or _SERVER_FALLBACK_VER
+                ver = remote or local
+                if not ver:
+                    self.outcome = (False, "latest pot server version unresolved")
+                    return
                 provisioner = POTProvisioner(Path(server_home()) / "server")
                 res = provisioner.ensure(
                     self._note, self._dbg, ver,

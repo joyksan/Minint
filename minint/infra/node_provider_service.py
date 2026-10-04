@@ -30,7 +30,6 @@ from minint.infra.paths import get_writable_base
 
 # ── 상수 (node_provider 전용) ──────────────────────────────────────
 NODE_MIN_MAJOR = 22  # bgutil 서버의 Node 요구사항 (require(esm) 기본 지원선)
-_NODE_FALLBACK_VER = "v22.23.2"  # nodejs.org index 조회 실패 시 폴백 (v22 LTS)
 # [HAL 이관] _NO_WINDOW는 하위 호환 별칭 — 실체는 platform.spawn_kwargs().
 # pot_provider가 `from node_provider import _NO_WINDOW`로 재수출하므로 유지.
 _NO_WINDOW = 0
@@ -90,7 +89,7 @@ def node_major_version(node_path, timeout=10):
 
 
 def latest_lts_node_url(major=NODE_MIN_MAJOR):
-    """nodejs.org dist index에서 지정 major의 최신 플랫뷸 URL (조회 실패 시 폴백).
+    """nodejs.org dist index에서 지정 major의 최신 플랫뷸 URL.
 
     [호환 유지] ProvisioningManager._fetch_from_nodejs가 사용.
     """
@@ -109,9 +108,9 @@ def latest_lts_node_url(major=NODE_MIN_MAJOR):
         )
         if ver:
             return _platform_node_url(ver)
-    except Exception as e:  # noqa: BLE001 — nodejs.org dist 조회 실패는 폴백 URL 사용
+    except Exception as e:  # noqa: BLE001 — 호출부가 명시적 실패로 처리
         log_f12_net(f"nodejs.org dist fetch failed: {type(e).__name__}", is_error=True)
-    return _platform_node_url(_NODE_FALLBACK_VER)
+    return None
 
 
 def _platform_node_url(ver):

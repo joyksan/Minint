@@ -21,7 +21,6 @@ from minint.infra.paths import get_writable_base
 
 # ── 상수 ──────────────────────────────────────────────────────────────
 YTDLP_MIN_VERSION = (2024, 1, 1)  # 최소 요구 버전
-_YTDLP_FALLBACK_VER = "2024.12.19"  # GitHub API 조회 실패 시 폴백
 
 # `--version` probe timeout (초).
 # [P3-15a 실측 2026-09-29] 이 기계에서 11.5초 걸렸다(3회 측정 편차 <0.4초).
@@ -73,8 +72,8 @@ def _platform_asset_url(ver: str) -> str:
     return f"https://github.com/yt-dlp/yt-dlp/releases/download/{ver}/{asset}"
 
 
-def _latest_stable_version() -> str:
-    """GitHub API에서 최신 안정 버전 조회 (실패 시 폴백)."""
+def _latest_stable_version() -> str | None:
+    """GitHub API에서 최신 안정 버전을 조회한다."""
     try:
         req = urllib.request.Request(
             _YTDLP_RELEASE_API,
@@ -85,9 +84,9 @@ def _latest_stable_version() -> str:
             tag = data.get("tag_name", "").lstrip("v")
             if tag:
                 return tag
-    except Exception as e:  # noqa: BLE001 — GitHub API 실패는 폴백 버전 사용
+    except Exception as e:  # noqa: BLE001 — 호출부가 명시적 실패로 처리
         log_f12_net(f"GitHub API failed for latest yt-dlp version: {e}")
-    return _YTDLP_FALLBACK_VER
+    return None
 
 
 def _download_with_progress(url: str, dest: Path, log_func=None, label: str = "") -> bool:
@@ -249,6 +248,14 @@ def ensure_yt_dlp(log_func=None, channel: str = "stable") -> bool:
         url = f"{_YTDLP_NIGHTLY_BASE}/{asset}"
     else:
         ver = _latest_stable_version()
+        if not ver:
+            if log_func:
+                log_func(emit_component(
+                    "DEPS", "FAIL", "YTDL",
+                    "latest yt-dlp version could not be resolved",
+                    is_error=True,
+                ))
+            return False
         url = _platform_asset_url(ver)
 
     try:
@@ -293,6 +300,8 @@ def upgrade_yt_dlp(channel: str = "stable", log_func=None) -> tuple[int, str]:
         return 0, "updated to nightly"
     else:
         latest = _latest_stable_version()
+        if not latest:
+            return 1, "latest yt-dlp version could not be resolved"
         if current:
             cur_ver = ".".join(map(str, current))
             if cur_ver == latest:

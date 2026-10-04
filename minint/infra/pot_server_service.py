@@ -74,7 +74,6 @@ _HEALABLE_CODES = frozenset({
 _TAG_ZIP = (
     "https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{ver}.zip"
 )
-_SERVER_FALLBACK_VER = "1.3.2"
 
 # [P3c] 빌드 단계 상한 (초) — npm ci/tsc가 무응답이면 프리웜 워커가 영구 점유되어
 # is_busy()가 고정되고 POT 게이트 다운로드가 큐에서 풀리지 않는다.
@@ -151,8 +150,7 @@ def read_server_log_tail(n=10):
 
 
 # ── 서버 버전·소스 관리 ─────────────────────────────────────────────
-# [B4 정리] _TAG_ZIP·_SERVER_FALLBACK_VER는 상단(32~35행) 단일 정의만 유지 —
-# 병합 잔재로 두 번 선언돼 있던 중복 상수는 제거했다.
+# [B4 정리] `_TAG_ZIP`은 이 모듈의 단일 source archive URL template이다.
 
 
 def latest_server_ver(timeout=3):
@@ -1130,7 +1128,13 @@ def ensure_node_server(log, log_full, want_ver, rebuild=False,
 
     # [rebuild 모드] npm ci + tsc 강제 재실행
     if js is None or rebuild:
-        ver = want_ver or latest_server_ver() or _SERVER_FALLBACK_VER
+        ver = want_ver or latest_server_ver()
+        if not ver:
+            return Result(
+                success=False,
+                code="VERSION_UNRESOLVED",
+                error="latest bgutil server version could not be resolved",
+            )
         # ── 1단계: 소스 확보 ──────────────────────────────────────
         # [ADR-020] 소스 미수급은 **재수급으로 해결되므로 heal 대상**이다.
         # 종전엔 `_ensure_source_fetched()`가 `None`만 돌려줘서 실패해도
