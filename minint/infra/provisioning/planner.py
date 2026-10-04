@@ -36,6 +36,7 @@ class ProvisionPlan:
     install_path: Path
     is_update: bool
     archive_type: str  # "whl", "zip", "tar.gz", "tar.xz", "server"
+    channel: str = "stable"
 
 
 def _with_v_prefix(version: str) -> str:
@@ -502,6 +503,7 @@ class Planner:
                 install_path=install_path,
                 is_update=name in self.manifest.components,
                 archive_type=archive_type,
+                channel=channel,
             ))
 
         return plans

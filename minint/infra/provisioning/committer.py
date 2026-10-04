@@ -66,6 +66,7 @@ class Committer:
                     verified_at=now,
                     verify_version=result.version or plan.version,
                     sha256=getattr(result, "sha256", "") or (plan.expected_sha256 or ""),
+                    channel=getattr(plan, "channel", "stable"),
                 ))
 
         self.manifest.last_full_update = now
