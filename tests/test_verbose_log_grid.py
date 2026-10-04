@@ -41,6 +41,66 @@ def test_verbose_grid_overlay_column_positions(qapp):
     assert xs[1] == expected_line2
 
 
+class TestF12GridMatchesTuiColors:
+    """[v4.0.0][13] F12 격자·텍스트 색상이 **TUI와 동일**해야 한다.
+
+    [왜 이 계약인가] TUI 선은 `LOG_COLOR_VALUE`(#e8eaed)로 그리는데 F12 선만
+    `LOG_COLOR_STRUCT`(#5f6a72) 딤 그레이였다. 명도가 234 대 104로 **2.24배**
+    차이 나니 1px 선이 "얇다"고 보였다 — 실제로는 두께가 아니라 대비 문제였다.
+
+    같은 화면에 나란히 놓인 두 표의 격자가 같은 톤이어야 읽힌다. 색은
+    리터럴로 박지 않고 theme 상수를 참조해 한쪽만 바뀌는 재발을 막는다.
+    """
+
+    def test_f12_grid_line_color_equals_tui(self, qapp):
+        from minint.ui.log_console import GridTextEdit
+        from minint.ui.tui_grid import TuiGridOverlay
+
+        tui_view = GridTextEdit()
+        f12_view = _VerboseLogView()
+
+        tui_grid = TuiGridOverlay(tui_view, column_count=3)
+        f12_grid = VerboseGridOverlay(f12_view)
+
+        assert f12_grid.color.name().lower() == tui_grid.color.name().lower(), (
+            f"F12 선 {f12_grid.color.name()} != TUI 선 {tui_grid.color.name()}"
+        )
+
+    def test_grid_colors_come_from_theme_constants(self, qapp):
+        """하드코딩 리터럴이 아니라 theme 상수를 참조해야 한다."""
+        from minint.ui import theme
+        from minint.ui.log_console import GridTextEdit
+        from minint.ui.tui_grid import TuiGridOverlay
+
+        tui_grid = TuiGridOverlay(GridTextEdit(), column_count=3)
+        f12_grid = VerboseGridOverlay(_VerboseLogView())
+
+        assert tui_grid.color.name().lower() == theme.LOG_COLOR_VALUE.lower()
+        assert f12_grid.color.name().lower() == theme.LOG_COLOR_VALUE.lower()
+
+    def test_f12_default_color_is_not_dim_gray(self, qapp):
+        """구형 딤 그레이로 되돌아가지 않게 한다 (회귀 가드)."""
+        from minint.ui import theme
+
+        grid = VerboseGridOverlay(_VerboseLogView())
+        assert grid.color.name().lower() != theme.LOG_COLOR_STRUCT.lower(), (
+            "F12 선이 구형 딤 그레이로 돌아왔다 — 사용자가 '얇다'고 보고한 값"
+        )
+
+    def test_f12_text_color_matches_tui_value(self, qapp):
+        """F12 텍스트도 TUI 값색(#e8eaed)을 쓴다 — 구형 #cccccc이 아니다."""
+        from minint.ui import theme
+        from minint.ui.dialogs.verbose_log import VerboseLogWindow
+
+        win = VerboseLogWindow()
+        color = win.te.palette().color(win.te.foregroundRole()).name().lower()
+        assert color == theme.LOG_COLOR_VALUE.lower(), (
+            f"F12 텍스트 {color} != TUI {theme.LOG_COLOR_VALUE} — "
+            "QSS 기본색에 기대고 있다"
+        )
+        assert color != theme.FG_TEXT.lower(), "F12이 QSS 기본색(#cccccc)에 의존한다"
+
+
 def test_verbose_log_window_grid_attachment(qapp):
     """VerboseLogWindow 초기화 시 _VerboseLogView와 VerboseGridOverlay가 정상 부착되는지 검증."""
     win = VerboseLogWindow()

@@ -89,7 +89,10 @@ class VerboseLogWindow(QDialog):
 
         self.te = _VerboseLogView(self)
         self.te.setReadOnly(True)
-        self.te.setStyleSheet(theme.TE_CONTENT_QSS)
+        # [v4.0.0][13] F12_CONTENT_QSS — TUI와 같은 값색으로 맞춘 전용 스타일.
+        # 종전 TE_CONTENT_QSS는 QSS 기본색(#cccccc)에 기대 F12 텍스트가 TUI
+        # 값색(#e8eaed)과 달랐고, 격자 선도 TUI보다 어두워 "얇다"고 보였다.
+        self.te.setStyleSheet(theme.F12_CONTENT_QSS)
         self.te.setFont(theme.get_tui_font(10))
         self.te.attach_grid()
 

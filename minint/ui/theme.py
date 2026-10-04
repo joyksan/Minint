@@ -258,6 +258,16 @@ QPushButton:hover {{
 """
 
 DIALOG_BG_QSS = f"background-color: {BG_WINDOW}; color: {FG_TEXT}; font-size: {TUI_FONT_QSS_PX};"
+# [v4.0.0][13] F12 상세 로그 전용. TUI와 같은 값색(LOG_COLOR_VALUE)을 쓴다.
+#
+# [왜 TE_CONTENT_QSS를 고치지 않았나] TE_CONTENT_QSS는 쿠키 다이얼로그가
+# 함께 쓰는 공유 상수라 색을 바꾸면 저쪽까지 영향을 준다. F12만 TUI 톤에
+# 맞추자는 이번 요구의 범위는 F12이므로 전용 상수를 둔다.
+#
+# [참고 — 기존 결함] TE_CONTENT_QSS는 이 파일에 **두 번 정의**돼 있다
+# (148행 `= CONSOLE_LOG_QSS`, 261행). 파이썬은 후정이 이기므로 261행이
+# 148행을 조용히 덮어쓴다. 중복 정리는 별건으로 다룬다.
+F12_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {LOG_COLOR_VALUE}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
 TE_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
 DLG_SECTION_TITLE_QSS = f"font-weight: bold; border: none; background: transparent; color: {ACCENT};"
 DLG_STATUS_QSS = f"color: {FG_DIM}; border: none; background: transparent;"

@@ -33,6 +33,8 @@ QPainter.drawLine()은 폰트·DPI·폴백과 무관하게 정수 픽셀 선을 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
+from minint.ui import theme
+
 
 class TuiGridOverlay:
     """QTextEdit 위에 TUI 격자를 덧그리는 오버레이.
@@ -52,9 +54,16 @@ class TuiGridOverlay:
     def __init__(self, text_edit, column_count=3, color=None):
         self.te = text_edit
         self.column_count = column_count
-        # 격자 색 — LOG_COLOR_VALUE(#e8eaed)와 동일 톤. 어두운 딤 그레이
-        # (#5f6a72)는 검은 배경에서 흐려 잘 보이지 않았다(사용자 피드백).
-        self.color = color or QColor("#e8eaed")
+        # [v4.0.0][13] 격자 색은 theme 상수를 따른다 (리터럴 금지).
+        #
+        # [왜 상수 참조인가] 종전 여기와 VerboseGridOverlay에 각각 리터럴이
+        # 박혀 있어 **한쪽만 고쳐지는 결함**이 실제로 발생했다. TUI는 밝은
+        # #e8eaed인데 F12만 어두운 #5f6a72로 남아 "선이 얇다"는 보고가 왔다.
+        # 두 곳이 같은 상수를 보게 하면 한쪽만 빠지는 일이 구조적으로 막힌다.
+        #
+        # [왜 이 값인가] 어두운 딤 그레이는 검은 배경에서 흐려 잘 보이지
+        # 않았다(사용자 피드백). 명도 234 대 104로 2.24배 차이가 난다.
+        self.color = color or QColor(theme.LOG_COLOR_VALUE)
         self._buffer = None
 
     def compute_column_x(self):
@@ -246,7 +255,10 @@ class VerboseGridOverlay(TuiGridOverlay):
     """
 
     def __init__(self, text_edit, color=None):
-        super().__init__(text_edit, column_count=2, color=color or QColor("#5f6a72"))
+        # [v4.0.0][13] 색을 넘기지 않는다 — 부모가 theme.LOG_COLOR_VALUE를 쓴다.
+        # 종전 여기서 #5f6a72(딤 그레이)를 기본값으로 박아 TUI와 2.24배 밝기
+        # 차이가 났고, 그 결과 F12 선이 "얇다"고 보였다. 두 표는 같은 톤이어야 한다.
+        super().__init__(text_edit, column_count=2, color=color)
 
     def compute_column_x(self):
         fm = self.te.fontMetrics()
