@@ -3,7 +3,14 @@
 
 Clean 2-Line 콘솔 텍스트를 오염시키지 않고, yt-dlp의 비디오/오디오 스트림 스펙을
 좌우 2열 모노스페이스 박스로 픽셀 단위 렌더링하여 마우스/키보드로 직관적으로 선택할 수 있는 다이얼로그.
+
+[v4.0.0][12] 설계 계약:
+- 행 데이터(`FormatRow`)와 좌표 산출(geometry)은 **순수 Python**이 소유한다.
+- Qt는 `QPainter` 출력 백엔드와 이벤트 전달 계층으로만 사용한다.
+- 따라서 아래 `FormatRow` / `normalize_*_formats()` 는 QWidget 인스턴스를 만들지 않는다.
 """
+
+from dataclasses import dataclass
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -18,6 +25,130 @@ from PySide6.QtWidgets import (
 
 from minint.core.media import short_codec
 from minint.ui import theme
+
+# ── 표시 태그 SSOT ────────────────────────────────────────────────
+TAG_BEST = "[BEST]"
+TAG_COMPAT = "[COMPAT]"
+
+
+@dataclass(frozen=True)
+class FormatRow:
+    """포맷 한 행의 순수 데이터 (조판 소유).
+
+    Qt 위젯을 알지 않는다. `id` 는 확정 시 MainWindow로 방출되는 값이며,
+    나머지 필드는 모두 **표시용으로 정규화된 문자열**이다.
+    """
+
+    id: str
+    res: str = "-"
+    fps: str = "-"
+    codec: str = "-"
+    ext: str = "-"
+    bitrate: str = "-"
+    tag: str = ""
+    is_fallback: bool = False
+
+    def video_cells(self) -> tuple:
+        """비디오 컬럼 셀 (ID, RES, FPS, BITRATE, CODEC, EXT)."""
+        return (self.id, self.res, self.fps, self.bitrate, self.codec, self.ext)
+
+    def audio_cells(self) -> tuple:
+        """오디오 컬럼 셀 (ID, BITRATE, CODEC, EXT)."""
+        return (self.id, self.bitrate, self.codec, self.ext)
+
+
+def _bitrate_text(value) -> str:
+    """비트레이트를 표시 문자열로 정규화 (기존 `_populate_data` 규칙 이관)."""
+    try:
+        br = int(value or 0)
+    except (TypeError, ValueError):
+        return "-"
+    if br <= 0:
+        return "-"
+    if br >= 1000:
+        return f"{br / 1000:.1f}M"
+    return f"{br}k"
+
+
+def _audio_bitrate_text(value) -> str:
+    """오디오 비트레이트 표시 문자열 (k 단위 유지 규칙 이관)."""
+    try:
+        br = int(value or 0)
+    except (TypeError, ValueError):
+        return "-"
+    if br <= 0:
+        return "-"
+    if br >= 1000:
+        return f"{round(br / 1000)}k"
+    return f"{br}k"
+
+
+def normalize_video_formats(v_list) -> list:
+    """yt-dlp 비디오 포맷 dict → `FormatRow` 리스트.
+
+    빈 입력 시 `id == "none"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
+    """
+    rows = []
+    for idx, f in enumerate(v_list or []):
+        f = f or {}
+        fid = str(f.get("format_id") or f.get("id") or "?")
+        height = int(f.get("height") or 0)
+        fps = f.get("fps") or 0
+        try:
+            fps_str = str(round(float(fps))) if fps else "-"
+        except (TypeError, ValueError):
+            fps_str = "-"
+        vcodec = short_codec(f.get("vcodec"))
+        ext = str(f.get("ext") or "mp4")
+        tag = TAG_BEST if idx == 0 else (TAG_COMPAT if vcodec == "H264" else "")
+        rows.append(
+            FormatRow(
+                id=fid,
+                res=f"{height}p" if height else "audio",
+                fps=fps_str,
+                codec=vcodec,
+                ext=ext,
+                bitrate=_bitrate_text(f.get("tbr") or f.get("bitrate") or 0),
+                tag=tag,
+            )
+        )
+    if not rows:
+        rows.append(FormatRow(id="none", res="-", fps="-", codec="-", ext="-",
+                              bitrate="-", tag="", is_fallback=True))
+    return rows
+
+
+def normalize_audio_formats(a_list) -> list:
+    """yt-dlp 오디오 포맷 dict → `FormatRow` 리스트.
+
+    빈 입력 시 `id == "auto"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
+    """
+    rows = []
+    for idx, f in enumerate(a_list or []):
+        f = f or {}
+        fid = str(f.get("format_id") or f.get("id") or "?")
+        raw_acodec = str(f.get("acodec") or "")
+        acodec = short_codec(raw_acodec)
+        ext = str(f.get("ext") or "m4a")
+        is_aac = "AAC" in acodec or "aac" in raw_acodec.lower()
+        tag = TAG_BEST if idx == 0 else (TAG_COMPAT if is_aac else "")
+        rows.append(
+            FormatRow(
+                id=fid,
+                res="-",
+                fps="-",
+                codec=acodec,
+                ext=ext,
+                bitrate=_audio_bitrate_text(
+                    f.get("abr") or f.get("tbr") or f.get("bitrate") or 0
+                ),
+                tag=tag,
+            )
+        )
+    if not rows:
+        rows.append(FormatRow(id="auto", res="-", fps="-", codec="-", ext="-",
+                              bitrate="-", tag="", is_fallback=True))
+    return rows
 
 
 class FormatPickerOverlay(QWidget):
