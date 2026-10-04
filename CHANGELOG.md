@@ -8,6 +8,25 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 레거시 자가 치유 HUD 제거 (ui/cleanup)
+
+#### 배경
+
+정상적인 POT 서버 사전 준비(`prewarm`/`lazy standby`) 완료 시에도 레거시 `HealingHudWidget`이 `DEPS │ OK │ POT │ pot server ready`를 기동 직후 잠시 표시하여, 실제 의존성 결함 복구가 없는데도 자가 치유 완료 알림이 노출되는 UI 오발행을 제거했다. POT 및 의존성 상태는 기존 TUI/F12 단일 발행·이원 투영 로그 경로로 계속 관측한다.
+
+#### 주요 변경
+
+- **독립 HUD 전면 제거** — `minint/ui/components/healing_hud.py`와 전용 테스트를 삭제하고 `main_window.py`의 HUD 레이아웃·로그 렌더링·EventBus 핸들러 및 구독을 제거
+- **레거시 공개 표면 정리** — UI 컴포넌트 패키지 export와 `sync_mirrors.py` 미러 대상에서 `HealingHudWidget` 제거
+- **과거 기록 보존** — 구현 배경과 역사적 결정은 CHANGELOG 및 archive 계획 문서에 남기고, 현재 실행 경로만 TUI/F12 관측성으로 일원화
+
+#### 검증
+
+- 전체 테스트: `1050 passed, 2 skipped`
+- Ruff 검사: 통과
+- 문서 미러 정합성: `changed 0 / missing 0 / orphan 0`
+- `minint/` 내 `HealingHudWidget` 및 `healing_hud` 실행 참조: 0건
+
 ### 2026-10-04 — v4.0.0 Phase 11 : F12 상세 로그 2선 3칼럼 픽셀 그리드 및 발원지 계층/모듈 관측성 구현 (logging/observability)
 
 #### 배경
@@ -262,6 +281,7 @@ Controller→View 직결 제거 · `Verifier` 단일 검증 진입점 · `_note`
 - **죽은 신호 정리**: 슬롯 없이 방치되던 `UpdateWorker.work_tick` 시그널 및 발행 코드 완전 제거.
 
 #### 검증 및 문서화
+
 - `pytest` 957 passed (신규 계약 테스트 22개 포함).
 - 이벤트 배전반 전수 문서화 반영 (`docs/architecture/event_bus_map.md`).
 
@@ -326,6 +346,7 @@ Controller→View 직결 제거 · `Verifier` 단일 검증 진입점 · `_note`
 - **성능 최적화**: 이모지 감지 알고리즘 최적화로 reflow 시간 86% 단축.
 
 #### 규격 및 검증
+
 - HANDOVER 규격 동기화 (개행 불변식, 출력 기반 판정 금지, 오류 분류 전파 계약).
 - 단위 테스트 및 회귀 테스트 통과 확인.
 
