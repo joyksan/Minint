@@ -27,6 +27,47 @@ STAGES = ("SYS", "DEPS", "ANAL", "DL", "LIVE", "MERG", "BATCH", "POT")
 STATUSES = (
     "READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END", "FETCH",
 )
+# [v4.0.0 Plan 11] F12 3칼럼 관측성 표준 6대 계층 + 외부 스트림
+LAYERS = ("CORE", "INFRA", "PIPE", "UI", "CTRL", "WORK", "EXT")
+
+# [v4.0.0 Plan 11] 모듈 접미사 1회 안전 제거 및 표준 실무 축약어 치환 규칙
+SUFFIX_STRIP: tuple[str, ...] = ("_service", "_handler", "_overlay")
+WORD_ABBREVIATIONS: tuple[tuple[str, str], ...] = (
+    ("_coordinator", "_coord"),
+    ("_manager", "_mgr"),
+    ("_provisioning", "_prov"),
+    ("_registry", "_reg"),
+    ("signal", "sig"),
+    ("library", "lib"),
+    ("window", "win"),
+    ("emitter", "emit"),
+    ("provider", "prov"),
+    ("recorder", "rec"),
+    ("detector", "det"),
+    ("integrity", "integ"),
+    ("manifest", "mnfst"),
+    ("format", "fmt"),
+)
+
+
+def sanitize_module_name(name: str, max_len: int = 13) -> str:
+    """모듈명에서 역할 접미사를 제거하고 표준 축약어를 적용하여 13자 고정폭 내로 안착시킨다."""
+    if not name:
+        return "-"
+    # 단계 1: 역할 접미사 1회 안전 제거 (이름 자체가 접미사인 경우 방어)
+    for suffix in SUFFIX_STRIP:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            name = name.removesuffix(suffix)
+            break
+    # 단계 2: 표준 실무 축약어 치환
+    for old, new in WORD_ABBREVIATIONS:
+        if old in name:
+            name = name.replace(old, new)
+    # 단계 3: 최대 길이(13자) 초과 방어 클램프
+    if len(name) > max_len:
+        return name[: max_len - 1] + "…"
+    return name
+
 
 # [v3.13.0 BUG-26] TUI 헤더 고정폭 — SSOT는 core에 있다.
 #
@@ -65,6 +106,9 @@ class LogEvent:
     # 소비자가 F12를 채운다. 판정이 msg가 아니라 별도 필드로 가므로
     # (§12-48) 요약이 짧아져도 무해하다.
     detail: str = ""
+    # [v4.0.0 Plan 11] F12 3칼럼 관측성 — 계층(LAYER) 및 SRP 모듈(MODULE)
+    layer: str = ""
+    module: str = ""
     # [v4.0.0] 로그 심각도 레벨 — DEBUG / INFO / WARN / ERROR (기본 INFO)
     level: str = "INFO"
     # [v4.0.0 Zero Redundancy] GUI 위젯에 이미 표시되는 감사 로그 (설정 저장, 쿠키 소스,

@@ -60,3 +60,29 @@ def test_log_event_slots_contract():
     with pytest.raises(AttributeError):
         ev.undefined_field = 123
 
+
+def test_log_event_layer_module_fields():
+    """[v4.0.0 Plan 11] F12 3칼럼 관측성 layer, module 필드 계약 검증."""
+    ev = LogEvent(layer="PIPE", module="youtube_vod")
+    assert ev.layer == "PIPE"
+    assert ev.module == "youtube_vod"
+
+
+def test_sanitize_module_name_abbreviations():
+    """[v4.0.0 Plan 11] 역할 접미사 제거 및 표준 축약어 치환 검증."""
+    from minint.core.diagnostics.log_event import sanitize_module_name
+
+    assert sanitize_module_name("progress_emitter_service") == "progress_emit"
+    assert sanitize_module_name("media_library") == "media_lib"
+    assert sanitize_module_name("dep_fault_signal") == "dep_fault_sig"
+    assert sanitize_module_name("pot_coordinator") == "pot_coord"
+    assert sanitize_module_name("pot_manager") == "pot_mgr"
+    assert sanitize_module_name("payload_manifest") == "payload_mnfst"
+    assert sanitize_module_name("format_picker_overlay") == "fmt_picker"
+    assert sanitize_module_name("main_window") == "main_win"
+    assert sanitize_module_name("speed_window") == "speed_win"
+    assert sanitize_module_name("live_recorder_handler") == "live_rec"
+    assert sanitize_module_name("") == "-"
+    assert len(sanitize_module_name("progress_emitter_service")) <= 13
+
+
