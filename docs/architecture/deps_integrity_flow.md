@@ -5,10 +5,11 @@
 
 > **목적**: 기동 시 의존성 정합성 검증의 전체 분기 구조를 문서화한다.
 > **포함 요구사항**: ① OS별 분기 ② Fetch/Update 분기 ③ 엣지케이스 로깅
-> **v3.12.7 변경 요약**:
+> **v3.12.7 역사적 요약 / v4.0.0 목표 기준**:
 >
 > - **경로 통합** — 설정·로그·의존성이 `writable_base()`(OS 표준 앱 데이터 경로) 한 곳에 모인다 (dev/frozen 동일)
-> - **SSOT 이동** — 의존성 레지스트리를 `dl_config.json`의 `deps` 키로 통합
+> - **현재 구현(v3.12.7)** — 의존성 레지스트리를 `dl_config.json`의 `deps` 키로 통합
+> - **v4.0.0 목표** — 사용자 설정과 의존성 상태를 분리하고 `manifest.json`을 단일 SSOT로 사용
 > - **첫 실행 UX** — 의존성 부재를 `FETCH`(흰색)로 표시, 곧바로 progress bar
 > - **성능** — L0 Fast-Path로 `check_deps()` 6,000ms → 40ms, subprocess 0회
 
@@ -289,20 +290,21 @@ flowchart TD
 
 ---
 
-## 8. 앱 상태 경로 (v3.12.7 통합)
+## 8. 앱 상태 경로 (v3.12.7 현재 구현 / v4.0.0 목표)
 
 설정·로그·의존성이 **하나의 루트**에 모인다. dev/frozen 동일.
 
 | 대상 | 경로 (macOS / Linux) | 경로 (Windows) |
 | ------ | --------------------- | ---------------- |
 | 앱 상태 루트 | `~/Library/Application Support/Minint` (macOS), `~/.local/share/Minint` (Linux) | `%LOCALAPPDATA%\Minint` |
-| 사용자 설정 + **의존성 SSOT** | `<root>/dl_config.json` (`deps` 키) | 동일 |
+| 사용자 설정 | `<root>/dl_config.json` | 동일 |
+| 의존성 상태 SSOT (v4.0.0 목표) | `<root>/manifest.json` | 동일 |
 | 로그 | `<root>/logs/` | 동일 |
 | 의존성 (ytdlp/ffmpeg/node) | `<root>/bin` `ffmpeg/` `node/` | 동일 |
 | bgutil 서버 | `<root>/bgutil-ytdlp-pot-provider/` | 동일 |
-| 수급 manifest (구형, 이중 기록) | `<root>/provision_manifest.json` | 동일 |
+| 수급 manifest (현재 레거시) | `<root>/provision_manifest.json` | 구현 전환 시 제거 |
 
-### 마이그레이션 (기동 시 1회, 멱등)
+### 현재 구현의 마이그레이션 (기동 시 1회, 멱등)
 
 | 함수 | 하는 일 |
 |------|---------|
@@ -312,9 +314,10 @@ flowchart TD
 두 마이그레이션 모두 **대상 파일이 이미 있으면 건드리지 않는다**(멱등).
 실패해도 예외를 전파하지 않는다 — 기동을 막지 않는다.
 
-### deps 레지스트리 — SSOT
+### 현재 구현의 deps 레지스트리 — 역사적 SSOT
 
-`dl_config.json`의 최상위 `deps` 키가 **의존성의 단일 진실**이다.
+현재 코드에서는 `dl_config.json`의 최상위 `deps` 키가 **의존성의 단일 진실**이다.
+이는 v4.0.0 목표인 `manifest.json` clean break로 대체될 레거시 계약이다.
 
 | 동작 | 경로 |
 | ------ | ------ |
@@ -322,8 +325,8 @@ flowchart TD
 | `ProvisionManifest.save()` | manifest 파일 + `config.deps` **이중 기록** |
 | `updater._check_deps_uncached()` | `ProvisionManifest.load()` 경유 → config deps |
 
-**이중 기록인 이유**: manifest를 곧 지우되, 지금 쓰고 있는 쪽이 즉시 손상되지
-않도록 두 곳에 함께 쓴다. 지운 뒤에도 `load()`가 config만 보면 된다.
+**이중 기록인 이유**: 현재 구현은 구 manifest와 config를 함께 다루는 과도기 계약이다.
+v4.0.0 구현에서는 migration/fallback 없이 `manifest.json`만 읽고 쓴다.
 
 **격리 계약**: `save()`는 `base_dir`가 실제 앱 상태 루트일 때만 config를 건드린다.
 테스트가 `tmp_path`로 저장하면 manifest 파일에만 쓰이므로 사용자 설정이 오염되지 않는다.
@@ -331,7 +334,8 @@ flowchart TD
 ### 사용자 설정 로드 규칙
 
 `load_config()`의 경로 유효성 검사(`download_path`)는 **사용자 설정에만** 적용된다.
-`deps`는 기계 기록이므로 경로와 무관하게 항상 로드된다.
+현재 구현에서는 `deps`가 기계 기록이므로 경로와 무관하게 항상 로드된다.
+v4.0.0에서는 동일 책임을 `manifest.json`이 가진다.
 (기존 동작으로는 `download_path`가 무효할 때 파일 전체를 버려 `deps`도 사라졌다)
 
 ---
@@ -343,7 +347,8 @@ flowchart TD
 | `_FIRST_RUN` | `updater` 모듈 전역 | 프로세스 생존 | first-run 판별 (기동 시 1회) |
 | `_DEPS_INTEGRITY_CACHE` | 모듈 전역 | 30초 | `verify_deps_integrity` (preflight) |
 | `_node_ver_cache` | `node_provider` | 프로세스 생존 | `node_major_version` 결과 |
-| `deps` 키 | `<root>/dl_config.json` | 디스크 영구 | 설치 버전/경로 SSOT |
+| `deps` 키 (현재 레거시) | `<root>/dl_config.json` | 디스크 영구 | v4.0.0에서 `manifest.json`으로 대체 |
+| `manifest.json` (v4.0.0 목표) | `<root>/manifest.json` | 디스크 영구 | 설치 버전/채널/경로/무결성 SSOT |
 
 > `check_deps`의 60초 캐시(`_CHECK_DEPS_CACHE`)는 **제거되었다.**
 > 목적이던 "중복 subprocess 방지"는 L0 최적화로 이미 불필요해졌고(0회),
@@ -406,7 +411,10 @@ READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네�
 
 ### first run 여부에 따른 status 분기
 
-`is_first_run()` — 설정 파일(`dl_config.json`) 부재로 판별한다.
+v4.0.0에서는 `is_first_run()`을 폐기한다. `HealthAuditor`가 디스크 사실을
+수집하고 `StartupStateResolver`가 manifest·HealthReport·설정 상태를 조합해
+FIRST_RUN/READY/UPDATE/DAMAGE를 결정한다. `dl_config.json`만 삭제되고
+manifest와 의존성이 정상이면 FIRST_RUN이 아니다.
 
 | 상황 | first run | not first run | 색상 |
 | ------ | :---------: | :--------------: | :----: |

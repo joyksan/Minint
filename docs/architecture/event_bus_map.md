@@ -196,10 +196,16 @@ flowchart TD
 신호는 사용자 액션에서 시작한다. 의존성 신호가 뷰로 직접 내려가면 게이트를
 우회한다.
 
-**deps 검사는 heal 이전, READY는 heal 이후다.** 그래서 deps 근거는
-`_POTWorker._collect_env_summary()`가 heal **후** 재검사해 `env_summary`로
-실어 보낸다. deps 검사는 subprocess를 쓰므로 GUI 스레드(시그널 슬롯)에서 돌리면
-창이 멈춘다 — 수 초 지연은 워커 스레드가 치른다.
+**deps 검사는 heal 이전, READY는 heal 이후다.** v4.0.0에서는
+`HealthAuditor`가 subprocess 없이 디스크 사실을 수집하고,
+`StartupStateResolver`가 상태를 결정하며, `DependencyOrchestrator`가 복구를
+조율한다. `POTProvisioner`는 source/node_modules/build fingerprint가 바뀐
+경우에만 `npm ci --omit=dev && tsc`를 수행하고, `POTManager`는 서버 lifecycle만
+소유한다.
+
+self-healing 진행은 독립 HUD가 아니라 raw `LogEvent`의 TUI/F12 이원 투영으로
+표시한다. 복구 대상이 n개이면 aggregate 2줄과 컴포넌트 n줄의 n+2 슬롯을
+사용하고, 정상 POT prewarm은 `HEAL` 완료 이벤트를 발행하지 않는다.
 
 ## 3) 시그널 인벤토리 — 발행점 → 구독점 (전수, v4.0.0)
 

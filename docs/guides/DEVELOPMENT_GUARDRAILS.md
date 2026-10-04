@@ -22,7 +22,7 @@
 - frozen과 Dev의 의존성 경로는 **동일**하다. `_MEIPASS` 아래 번들을 참조하지 않는다.
 - yt-dlp는 바이너리 subprocess가 아니라 파이썬 패키지로 import한다 ([v3.13.2] ADR-016, ADR-007 supersede). `writable_base()/yt-dlp/`(`config.yt_dlp_package_dir()`가 SSOT)에 whl을 해제하고 `sys.path`에 올린다. 근거: PyInstaller onefile은 기동 11.7초(ADR-015). 판정(`dist-info/METADATA`)과 실행(`import yt_dlp`)이 **같은 whl**을 본다 — 갈라질 수 없다. `ffmpeg`·`node`·`bgutil`은 순수 네이티브라 subprocess 유지(0.00~0.02초).
 - `import yt_dlp`는 `infra/ytdlp/inprocess.py` 한 곳에서만 ([v3.13.2] ADR-016). 앱 코드가 직접 import하면 그 지점마다 판정·실행 분기가 생기고 venv 사본을 집어삼킬 여지가 생긴다. 계약 테스트: `TestSingleSourceOfTruth`(허용 지점을 로더 `__file__`에서 역으로 얻어 목록이 뒤처지지 않게 한다).
-- 의존성 상태는 4가지다 ([v3.13.2] ADR-017, `infra/provisioning/verdict.py` SSOT). READY / FIRST_RUN / UPDATE / DAMAGE — 배타적이고 판정 순서가 우선순위다. **UPDATE는 `usable`** — 구버전이어도 실행되므로 BLOCK로 내리지 않는다(내리면 사용자가 수백 MB 재수급을 겪는다). UPDATE와 DAMAGE는 **사유가 다르므로** TUI가 구분할 수 있어야 한다.
+- 의존성 상태는 4가지다 ([v3.13.2] ADR-017, 현재 `infra/provisioning/verdict.py` SSOT). READY / FIRST_RUN / UPDATE / DAMAGE — 배타적이고 판정 순서가 우선순위다. **UPDATE는 `usable`** — 구버전이어도 실행되므로 BLOCK로 내리지 않는다(내리면 사용자가 수백 MB 재수급을 겪는다). UPDATE와 DAMAGE는 **사유가 다르므로** TUI가 구분할 수 있어야 한다. v4.0.0에서는 `manifest.json`을 dependency state SSOT로 삼고 `StartupStateResolver`가 이 외부 상태를 결정한다.
 - `is_stale`은 느슨해야 한다 — 구성원을 보지 않는다 ([v3.13.2] ADR-017). Cellar 배치에서 매 기동 20MB를 다시 받는 무한 재수급을 막기 위한 의도다. 구성원 판정은 `_check_deps`의 `component_intact`가 하고 그 실패가 heal을 움직인다. **느슨함은 heal이 메운다.** 계약 테스트: `tests/test_dependency_verdict_ssot.py`.
 - 게이트 판정은 `Gate` enum이다 ([v3.13.2] ADR-018). 판정값을 문자열 리터럴로 만들지 않는다 — §3-48(표기가 판정식이 되는 것) 위반이다. `gate`는 저장하지 않고 `state`에서 **계산**한다(따로 저장하면 어긋난 상태가 생긴다). **문자열 변환은 Qt 경계(`update_worker`)에서만** 한다. 계약 테스트: `TestGateIsNeverAString`(타입 불변식).
 - yt-dlp 무결성 판정은 마커 5종을 본다 ([v3.13.2] ADR-017). `yt_dlp/` 폴더 하나만 보면 3,000개 파일의 결손을 7/7 통과시킨다(실측). `_MULTI_MARKER_PACKAGE`가 기준이고, 결손 시 **어떤 파일이 없는지** `missing`로 진단한다. `missing_members()`는 판정과 **같은 표**를 쓴다(진단이 판정과 어긋나면 안 된다).
@@ -167,9 +167,10 @@
   - [왜] READY 게이트 조건 `can_emit_ready()`는 `deps_ok and pot_ready`이고, `pot_ready`를 세우는 **유일한** 경로가 prewarm → `report_pot("staged")`다.
   - [실측 사고] v3.12.7에서 `if pot_status == "OK"` 조건을 넣어 bgutil 빌드 필요(`WARN: build needed`) 상태에서 prewarm을 건너뛰었고, 그 결과 `pot_ready`가 영영 False가 되어 **READY 게이트가 영구히 닫혔다**(deadlock). 빌드 그 자체를 prewarm이 수행하므로 "빌드가 필요하니 보류"는 논리적으로 모순이다.
   - [회귀 방지] `test_pot_prewarm_starts_regardless_of_bgutil_status` / `test_pot_prewarm_not_started_twice`가 이 불변식을 고정한다.
-- [ ] 45. **first-run 판별은 설정 파일 부재 단독 기준 (v3.12.7)**: `updater.is_first_run()`은 `config.CONFIG_FILE` 존재 여부만 본다. deps 레지스트리(`deps` 키)나 바이너리 유무로 판별 금지.
-  - [왜] deps가 비어 있는 상태는 '설치 실패'와 '미실행'을 구분하지 못한다. 파일 존재는 그 둘을 확실히 갈라준다.
-  - 판별 결과는 프로세스 수명 동안 `_FIRST_RUN`에 고정한다(1회만 디스크 읽음).
+- [ ] 45. **first-run 판별은 dependency state와 분리된 정책 계층이 소유한다 (v4.0.0 목표)**: `is_first_run()`의 설정 파일 존재 단독 판정을 폐기한다. `HealthAuditor`는 디스크 사실만 수집하고 `StartupStateResolver`가 `manifest.json` 존재·스키마·HealthReport·사용자 설정 상태를 조합한다.
+  - `dl_config.json`만 삭제되고 manifest와 의존성이 정상이면 FIRST_RUN이 아니다.
+  - manifest와 필수 의존성이 모두 없으면 FIRST_RUN이다.
+  - manifest가 있어도 의존성이 누락·손상되면 DAMAGE 또는 UPDATE다.
 - [ ] 46. **의존성 판정 status 2중 계약 (v3.12.7)**: `check_deps()`가 미설치를 보고할 때 status는 `_missing_status()`가 결정한다 — first run이면 `FETCH`(흰색, 곧 수급함), 아니면 `FAIL`(빨강, 장애). 판정 결과 자체를 "조용히 OK"로 바꾸지 않는다.
   - 게이트는 `FETCH`도 차단 사유로 삼는다(`deps_failed.emit`의 `("FAIL", "FETCH")`).
   - 표기만 중립이고 **동작은 `FAIL`과 동일**하다 — 첫 실행에 입력을 열어선 안 된다.
@@ -243,7 +244,7 @@
 
 - [ ] ❌ **`_on_update_check_done`에 `pot_status`/`bgutil` 상태로 prewarm 조건 분기**: "빌드 필요(WARN)니까 prewarm 보류"는 논리적으로 모순이다. **prewarm이 바로 그 빌드를 수행하는 경로**이므로, 조건을 걸면 `pot_ready`가 영영 False가 되어 READY 게이트가 영구히 닫힌다(deadlock). deps가 정상 판정되면 prewarm은 **무조건** 시작한다. 게이트를 여는 유일한 경로를 조건으로 막지 말 것.
 - [ ] ❌ **first run에서 deps 검사 라인(`not installed`)을 TUI에 발행**: 첫 실행은 의존성이 없는 것이 **설계 의도**(곧 수급함)다. `FAIL`+빨강은 "고장났다"는 오해를 만들고, `FETCH` 라벨로도 판독되지 않으므로 **곧바로 progress bar(수급 진행)로 대체**한다.
-- [ ] ❌ **first run 판별을 deps 레지스트리나 바이너리 유무로**: `deps`가 빈 상태는 '설치 실패'와 '미실행'을 구분하지 못한다. **설정 파일(`dl_config.json`) 부재**만이 '한 번도 실행하지 않았다'는 확실한 신호다.
+- [ ] ❌ **first run 판별을 사용자 설정 파일만으로**: 사용자가 `dl_config.json`만 초기화해도 dependency state가 보존되어야 한다. v4.0.0에서는 `manifest.json`과 HealthReport를 함께 해석하는 `StartupStateResolver`가 유일한 정책 진입점이다.
 - [ ] ❌ **`CONFIG_DIR`를 저장소 루트/exe 옆에 다시 분리**: v3.12.7 이전에는 실행 모드마다 설정 경로가 달랐다(Dev=저장소 루트, frozen=exe 옆). 설정·로그·의존성은 모두 `writable_base()` **단일 루트**로 통합되었다. 분리하면 "내 설정이 어디 갔지"가 모드마다 달라진다.
 - [ ] ❌ **`log_f12_net`을 정상 경로마다 남기는 것**: F12 로그는 diagnosing 용도이므로 **비정상 경로만** 기록한다. 성공이 기본값인 경로에 로그를 남기면 TTL(60초)마다 잡음만 늘어난다.
 - [ ] ❌ **버전 문자열에 `f"v{version}"` 하드코딩**: 미러마다 형식이 다르다(nodejs.org은 이미 `v` 포함 → `vv22.23.3`). `_with_v_prefix()`로 정규화할 것.

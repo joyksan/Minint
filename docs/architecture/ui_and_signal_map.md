@@ -76,7 +76,7 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 ```text
 [기동 시퀀스 — DEPS → upgrade → prewarm → READY]
 main.py (MainWindow)
- └─ _start_update_check → UpdateWorker(check)
+ └─ _start_update_check → DependencyOrchestrator.evaluate()
       └─ check_done(list) ──→ Main._on_update_check_done 중계 (Coordinator 직결 금지)
            ├─ DEPS 결론 1줄 raw("deps", emit_component) + Coord.report_deps(ok)
            ├─ UpdateWorker(upgrade) 기동 ─→ upgrade_done(bool,str) → Coord.report_upgrade(ok)
@@ -103,7 +103,7 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
  ├─ server_ping()==True  → use_existing() → 즉시 진행
  ├─ is_ready()==False    → _pending_download 큐잉 → pot_finished(ok, "ready") 시 Main._on_pot_finished가
  │                         is_ready() 재확인 후 회수 → _start_download 재개
- └─ PO 토큰: client_opts._apply_pot_opts → po_client.fetch_po_token (게이트 완료 보장 후 워커에서 실행)
+ └─ PO 토큰: yt-dlp POT plugin이 획득 (게이트 완료 보장 후 워커에서 실행)
 ```
 
 ---
@@ -127,6 +127,7 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
 - **`POTManager`**:
   - `pot_status_changed(str)`: `starting` / `staging` / `staged` / `failed` → Coordinator passthrough → View
   - `pot_finished(bool, str)`: `(ok, 상태 토큰)` — 상태 토큰(`"staged"`, `"ready"`, `"failed"`)만 사용 (사람용 문구 발행 금지)
+  - 서버 process lifecycle과 readiness만 소유한다. 소스 수급·`npm ci`·`tsc`는 `POTProvisioner`가 담당한다.
 - **`StartupCoordinator`**:
   - `ready_emitted(str, bool, str)`: `(stage, is_status, msg)` — READY 1회 발산
   - `pot_status_changed(str)`: View 행 중계

@@ -7,7 +7,8 @@
 - **스택**: Python 3.12.14 (`.python-version` 고정) + PySide6 + yt-dlp + streamlink + FFmpeg + Node.js 22+
 - **진입점**: `main.py` (`uv run python main.py`)
 - **빌드**: PyInstaller (`Minint.spec`)
-- **설정 파일**: `dl_config.json` (`writable_base()`에 저장, UTF-8 / indent=4)
+- **사용자 설정 파일**: `dl_config.json` (`writable_base()`에 저장, UTF-8 / indent=4)
+- **의존성 상태 SSOT**: 구현 전환 목표는 `manifest.json`이며, 현재 코드의 `dl_config.json["deps"]`/`provision_manifest.json`은 레거시 기준점이다.
 
 ---
 
@@ -22,7 +23,7 @@
 | **UI 및 시그널** | [ui_and_signal_map.md](architecture/ui_and_signal_map.md) | 모노스페이스 TUI 표준, 컴포넌트 구조, 기동 시퀀스, Worker↔UI 시그널 계약, `cfg`/`state` 데이터 구조 |
 | **이벤트 버스 지도** | [event_bus_map.md](architecture/event_bus_map.md) | 13종 도메인 이벤트 규격, Pub/Sub 이벤트 버스 발행·구독 매핑 및 신호 흐름 |
 | **의존성 수급 아키텍처** | [deps_architecture.md](architecture/deps_architecture.md) | 외부 바이너리(FFmpeg, Node.js, yt-dlp) 4단계 공급 파이프라인 및 플랫폼별 격리 전략 |
-| **의존성 무결성 흐름** | [deps_integrity_flow.md](architecture/deps_integrity_flow.md) | 의존성 무결성 진단, 자가치유 4대 상태 전이(READY/FIRST_RUN/UPDATE/DAMAGE) 시퀀스 |
+| **의존성 무결성 흐름** | [deps_integrity_flow.md](architecture/deps_integrity_flow.md) | manifest 기반 의존성 무결성 진단, 자가치유 4대 상태 전이(READY/FIRST_RUN/UPDATE/DAMAGE) 시퀀스 |
 | **로깅 정책** | [LOGGING_POLICY.md](guides/LOGGING_POLICY.md) | 4컬럼 고정 조판, 16블록 선두 게이지, F12 `is_progress` 배제, ANAL 3줄 스펙, 8대 로깅 철칙, 223개 호출 지점 전수 실측 기준선 SSOT. SCOPE 정식 집합(`AVAIL`, `SETUP` 등 필수 등록, 미등록 시 `MEDIA` → `MEDI` 절단 방지) 및 POT 게이트 F12 전용 격리 |
 | **개발 가드레일** | [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md) | **필독**: 51개 불변식 전수, 하지 말 것(회귀 방지 사고 사례), 보안/성능 방어선, 파일 규칙 |
 | **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 78개 모듈 명세, 5대 유지보수 원칙 |
@@ -76,7 +77,7 @@
 | :--- | :--- | :--- | :--- |
 | `BASE_DIR` | 프로젝트 루트 | `sys._MEIPASS` | 번들 리소스·모듈 탐색 |
 | `CONFIG_DIR` | `writable_base()` | `writable_base()` | `dl_config.json` 저장 (**동일**) |
-| `CONFIG_FILE` | `<writable_base>/dl_config.json` | 동일 | UTF-8, indent=4 설정 파일 + `deps` 레지스트리 |
+| `CONFIG_FILE` | `<writable_base>/dl_config.json` | 동일 | UTF-8, indent=4 사용자 설정 파일 |
 | `LOG_DIR` | `<writable_base>/logs/` | 동일 | 일자별 실행 로그 파일 보관 |
 | `ICON_PATH` | `<BASE_DIR>/assets/icons/win/icon.ico` (macOS: `mac/icon.icns`) | 동일 (frozen 번들) | 창 아이콘 (플랫폼 자동 판별) |
 | `writable_base()` | OS 표준 앱 데이터 경로 (`.../Minint`) | Windows: `%LOCALAPPDATA%/Minint`, macOS: `~/Library/Application Support/Minint`, Linux: `~/.local/share/Minint` | **앱 상태 단일 루트** (설정·로그·의존성) |
@@ -89,7 +90,8 @@
 | `node/` | Node.js 22+ 포터블 런타임 및 npm 무결성 디렉터리 |
 | `bgutil-ytdlp-pot-provider/` | PO Token 서버 소스 및 빌드 아티팩트 |
 | `yt-dlp/` | yt-dlp whl 패키지 전개 디렉터리 (인프로세스 import 대상) |
-| `dl_config.json` | 사용자 설정 및 의존성 설치 상태(`deps` 키) SSOT |
+| `dl_config.json` | 사용자 설정 SSOT. 의존성 상태는 향후 `manifest.json`으로 분리 |
+| `manifest.json` | 의존성 설치 상태·버전·채널·무결성 SSOT (구현 예정) |
 | `logs/` | 회귀 진단 및 디버깅을 위한 영구 로그 파일 |
 
 > 상세한 경로 불변식과 원자적 파일 교체 정책은 [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md)를 참조하십시오.

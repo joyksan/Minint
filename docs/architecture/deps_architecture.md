@@ -8,7 +8,8 @@
 > 이 문서는 "어느 계층이 무슨 답을 냐는가", 저 문서는 "그 답을 어떻게 분기하는가".
 >
 > **관련**: ADR-006(경로 SSOT) · ADR-016(in-process) · ADR-017(4상태) ·
-> ADR-018(enum 게이트) · ADR-020(런타임 결함 분석기)
+> ADR-018(enum 게이트) · ADR-020(런타임 결함 분석기) ·
+> v4.0.0 dependency manifest clean break (구현 예정)
 
 ---
 
@@ -27,15 +28,16 @@
                 │                              │
       ┌─────────▼──────────────────────────────▼─────────┐
       │  판정 계층 (답만 낸다)                                │
-      │   verdict.State  4상태 · Gate enum                 │
-      │   manifest.component_intact()  패키지 정합성          │
+      │   HealthAuditor  디스크 사실 수집                    │
+      │   StartupStateResolver  4상태 · Gate 정책            │
       │   dep_fault_signal.analyze()  예외 → 결함 여부        │
       └─────────┬──────────────────────────────────────────┘
                 │
       ┌─────────▼──────────────────────────────────────────┐
       │ 실행 계층 (안다·고친다)                              │
-      │   ProvisioningManager → Planner/Executor/Committer  │
-      │   bridge  동기 어댑터 (이벤트 루프·전역 잠금)        │
+      │   DependencyOrchestrator → Provisioner/ManifestRepo │
+      │   POTProvisioner → npm ci/tsc (fingerprint 변경 시) │
+      │   POTManager → 서버 process lifecycle               │
       └─────────┬──────────────────────────────────────────┘
                 │
       ┌─────────▼──────────────────────────────────────────┐
@@ -59,15 +61,18 @@
 세 판정은 **질문이 다르다**. 그래서 합치지 않고 계층으로 나눴다.
 (한 함수로 합치면 ADR-017 실측 재현: "설치됨"이 "구버전"과 "손상"이 뭉개진다.)
 
-### L0 — 기동 게이트 (매 기동, 0.4ms)
+### L0 — 기동 감사 및 게이트 (v4.0.0 목표)
 
 ```
-verdict.State        FIRST_RUN → UPDATE → DAMAGE → READY   (순서가 우선순위)
+HealthAuditor        디스크 존재·크기·플랫폼 형식 수집
+StartupStateResolver  FIRST_RUN → UPDATE → DAMAGE → READY
 verdict.Gate         enum — "ok"/"block" 문자열 금지 (ADR-018)
-manifest.component_intact()   패키지 구성원 정합성 (ADR-019 SSOT)
+manifest.json        의존성 상태 SSOT (구현 예정)
 ```
 
-- **비용 계약**: subprocess 0회, import 0회.
+- **비용 계약**: subprocess 0회, 무거운 import 0회.
+- `HealthAuditor`는 상태 의미나 복구를 결정하지 않는다. 그 책임은
+  `StartupStateResolver`와 `DependencyOrchestrator`에 있다.
 - **비용을 지불하지 않는 방법**: `is_file()`은 0바이트를 True로 본다(실측).
   그래서 게이트는 **"쓸 수 있는가"**만 답하고, **"내용이 온전한가"**는
   heal 시점의 `Verifier`에 미룬다. 이 분리가 L0 계약을 지켜준다.

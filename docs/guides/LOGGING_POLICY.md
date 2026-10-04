@@ -121,6 +121,17 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 
 - 미등록 scope는 `_short_platform()`에 의해 임의 축약되어 컬럼이 훼손되므로, 신규 scope는 반드시 위 표에 등록 후 사용해야 한다.
 
+### 2.5 의존성 self-healing 투영 계약 (v4.0.0 목표)
+
+- 정상 POT prewarm은 `POT │ OK │ POT │ server staged` 의미를 유지한다. `HEAL`
+  scope는 실제 손상 복구에만 사용한다.
+- 복구 대상이 `n`개이면 TUI는 aggregate 시작/진행 1줄, 컴포넌트별 `n`줄,
+  aggregate 완료 1줄의 `n+2` 슬롯을 사용한다.
+- 같은 컴포넌트의 progress 이벤트는 새 로그 줄을 무한 생성하지 않고
+  `component_id` 기준 기존 슬롯을 제자리 갱신한다.
+- TUI에는 `msg` 요약만, F12/영구 로그에는 `detail` 원문을 보낸다.
+- 독립적인 Healing HUD/팝업 위젯은 사용하지 않는다.
+
 ---
 
 ## 3. 진행률 바 조판 규격
