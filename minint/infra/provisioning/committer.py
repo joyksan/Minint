@@ -11,7 +11,11 @@ from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component
 from minint.core.diagnostics.log_event import LogEvent
-from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+from minint.infra.provisioning.manifest import (
+    AcquisitionProvenance,
+    ComponentRecord,
+    ProvisionManifest,
+)
 
 
 class Committer:
@@ -57,6 +61,8 @@ class Committer:
 
         for plan, result in zip(plans, results):
             if result.success:
+                succeeded_at = time.time()
+                trigger = getattr(plan, "trigger", "update")
                 self.manifest.update_component(ComponentRecord(
                     name=plan.component,
                     version=plan.version,
@@ -67,6 +73,19 @@ class Committer:
                     verify_version=result.version or plan.version,
                     sha256=getattr(result, "sha256", "") or (plan.expected_sha256 or ""),
                     channel=getattr(plan, "channel", "stable"),
+                    provenance=AcquisitionProvenance(
+                        attempted_at=succeeded_at,
+                        succeeded_at=succeeded_at,
+                        trigger=trigger,
+                        action="REPAIR" if trigger == "heal" else "PROVISION",
+                        source=plan.mirror_name,
+                        mirror=plan.mirror_name,
+                        channel=getattr(plan, "channel", "stable"),
+                        requested_version=plan.version,
+                        installed_version=result.version or plan.version,
+                        sha256=getattr(result, "sha256", "")
+                        or (plan.expected_sha256 or ""),
+                    ),
                 ))
 
         self.manifest.last_full_update = now

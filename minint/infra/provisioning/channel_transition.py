@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
 from minint.infra.provisioning.auditor import ComponentHealth, HealthReport
-from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
+from minint.infra.provisioning.manifest import (
+    AcquisitionProvenance,
+    ComponentRecord,
+    ProvisionManifest,
+)
 from minint.infra.updater import is_version_equal
 
 
@@ -64,6 +69,24 @@ def record_stable_channel(
         return decision
 
     assert record is not None
-    manifest.update_component(replace(record, channel="stable"))
+    now = time.time()
+    manifest.update_component(
+        replace(
+            record,
+            channel="stable",
+            provenance=AcquisitionProvenance(
+                attempted_at=now,
+                succeeded_at=now,
+                trigger="channel_transition",
+                action="RECORD_CHANNEL_SWITCH",
+                source=record.source,
+                mirror=record.mirror,
+                channel="stable",
+                requested_version=stable_version,
+                installed_version=record.version,
+                sha256=record.sha256,
+            ),
+        )
+    )
     manifest.save(base_dir)
     return decision

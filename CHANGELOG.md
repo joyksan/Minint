@@ -8,6 +8,21 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : dependency acquisition provenance 영속화 (provisioning)
+
+#### 주요 변경
+
+- `manifest.json`의 컴포넌트 레코드에 마지막 성공 수급 provenance를 원자적으로 함께 저장
+- `first_run`, `update`, `heal`, `channel_transition` trigger와 `PROVISION`, `REPAIR`, `RECORD_CHANNEL_SWITCH` action을 구조화
+- provisioning 성공 및 nightly→stable channel-only 전환의 source, mirror, channel, 요청/설치 버전, SHA-256과 시각을 기록
+- 기존 manifest의 provenance 누락 레코드는 빈 값으로 안전하게 로드하며, 실패 수급은 이전 성공 상태를 덮어쓰지 않음
+
+#### 검증
+
+- 집중 테스트: `20 passed, 3 skipped`
+- 전체 테스트: `1072 passed, 19 skipped`
+- Ruff 및 `compileall` 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : dependency manifest provenance 계약 보강 (plan)
 
 #### 주요 변경

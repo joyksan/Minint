@@ -37,6 +37,7 @@ class ProvisionPlan:
     is_update: bool
     archive_type: str  # "whl", "zip", "tar.gz", "tar.xz", "server"
     channel: str = "stable"
+    trigger: str = "update"
 
 
 def _with_v_prefix(version: str) -> str:
@@ -504,6 +505,7 @@ class Planner:
                 is_update=name in self.manifest.components,
                 archive_type=archive_type,
                 channel=channel,
+                trigger="update" if name in self.manifest.components else "first_run",
             ))
 
         return plans

@@ -70,6 +70,8 @@ def test_channel_switch_persists_without_replacing_version(tmp_path):
     assert decision.action is ChannelTransitionAction.RECORD_CHANNEL_SWITCH
     assert loaded.get_record("ytdlp").channel == "stable"
     assert loaded.get_record("ytdlp").version == "2026.10.04"
+    assert loaded.get_record("ytdlp").provenance.trigger == "channel_transition"
+    assert loaded.get_record("ytdlp").provenance.action == "RECORD_CHANNEL_SWITCH"
 
 
 def test_failed_transition_preserves_nightly_manifest(tmp_path):

@@ -10,6 +10,22 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
+class AcquisitionProvenance:
+    """Context of the most recent successful dependency acquisition."""
+
+    attempted_at: float
+    succeeded_at: float
+    trigger: str
+    action: str
+    source: str
+    mirror: str
+    channel: str
+    requested_version: str
+    installed_version: str
+    sha256: str = ""
+
+
+@dataclass(frozen=True)
 class ComponentRecord:
     name: str
     version: str
@@ -20,6 +36,7 @@ class ComponentRecord:
     verify_version: str      # 검증 시 추출된 버전 문자열
     sha256: str = ""         # 다운로드 파일 해시
     channel: str = "stable"  # "stable" | "nightly"
+    provenance: AcquisitionProvenance | None = None
 
 
 def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:
@@ -381,7 +398,17 @@ class ProvisionManifest:
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 comps = {
-                    k: ComponentRecord(**v) for k, v in data.get("components", {}).items()
+                    k: ComponentRecord(
+                        **{
+                            **v,
+                            "provenance": (
+                                AcquisitionProvenance(**v["provenance"])
+                                if v.get("provenance")
+                                else None
+                            ),
+                        }
+                    )
+                    for k, v in data.get("components", {}).items()
                 }
                 return cls(
                     schema_version=data.get("schema_version", 1),
