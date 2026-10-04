@@ -1,4 +1,3 @@
-import importlib
 import json
 import os
 import shutil
@@ -393,56 +392,10 @@ def default_config():
         "concurrent_fragments": 4,         # 병렬 조각 수 (fast_download와 연동)
     }
 
-# [앱 상태 키 v3.12.7] 설정 파일 최상위에 함께 기록되는 비-사용자 설정.
-# 의존성 버전 레지스트리(deps)가 여기에 산다 — provision_manifest.json을 대체한다.
-#
-# [왜 여기에 두는가] 이 파일의 존재 자체가 "앱을 한 번이라도 실행했다"는 신호다.
-# deps까지 함께 있으면 첫 실행 판별이 설정 파일 하나로 끝나고,
-# 설정·로그·의존성이 앱 상태 루트 한 곳에 모인다.
-_STATE_KEYS = ("deps",)
-
-def migrate_manifest_to_state() -> bool:
-    """provision_manifest.json의 컴포넌트 기록을 설정 파일 deps 키로 흡수. 1회성.
-
-    [배경] manifest는 이미 "설치 시 검증까지 통과한 의존성 레지스트리"였다.
-    앱 상태를 한 곳에 모으는 decisions(2026-09-28)에 따라 설정 파일의
-    최상위 deps 키로 옮기고, manifest는 읽기 전용으로 남긴다.
-
-    [멱등] config에 이미 deps가 있으면 아무 것도 하지 않는다.
-    실패해도 조용히 넘어간다 — 마이그레이션은 편의 기능이다.
-    """
-    # 이미 옮겼으면 종료 (멱등)
-    if load_state_deps():
-        return False
-
-    # 계층 경계: core -> infra 정적 역참조 방지를 위해 importlib로 지연 로드
-    paths_mod = importlib.import_module("minint.infra.paths")
-    manifest_mod = importlib.import_module("minint.infra.provisioning.manifest")
-    get_writable_base = paths_mod.get_writable_base
-    ProvisionManifest = manifest_mod.ProvisionManifest
-    from dataclasses import asdict
-    from pathlib import Path
-
-    base = Path(get_writable_base())
-    mf = ProvisionManifest.load(base)
-    if not mf.components:
-        return False
-
-    deps = {name: asdict(rec) for name, rec in mf.components.items()}
-    try:
-        save_state_deps(deps)
-    except OSError:
-        return False
-    return True
-
-
 def load_config():
     """기본 설정에 config 파일을 병합.
 
-    [download_path 검증의 범위] 경로 유효성 검사는 '사용자 설정'에만 적용한다.
-    앱 상태 키(deps)는 파일이 유효하기만 하면 로드한다 — 경로가 아니라
-    사용자가 건드리지 않는 기계 기록이므로 다운로드 폴더 존재 여부와 무관하다.
-    (기존 동작: download_path가 없으면 파일 전체를 버림 → deps도 함께 사라짐)
+    [download_path 검증의 범위] 경로 유효성 검사는 사용자 설정에만 적용한다.
     """
     cfg = default_config()
     if os.path.exists(CONFIG_FILE):
@@ -452,50 +405,13 @@ def load_config():
         except Exception:  # noqa: BLE001 — 설정 파일 손상 시 기본 설정 유지
             return cfg
 
-        # 앱 상태 키는 경로 검증 없이 항상 반영
-        for key in _STATE_KEYS:
-            if key in loaded:
-                cfg[key] = loaded[key]
-
         # 사용자 설정은 download_path 유효 시에만 (기존 계약 유지)
-        user_keys = {k: v for k, v in loaded.items() if k not in _STATE_KEYS}
-        if user_keys.get("download_path") and os.path.exists(user_keys["download_path"]):
-            cfg.update(user_keys)
+        if loaded.get("download_path") and os.path.exists(loaded["download_path"]):
+            cfg.update(loaded)
     return cfg
 
 def save_config(cfg):
-    """현재 설정을 config 파일로 저장 (앱 상태 키 포함)."""
+    """현재 사용자 설정을 config 파일로 저장."""
     os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=4)
-
-def load_state_deps() -> dict:
-    """앱 상태 루트의 의존성 레지스트리 반환 (없으면 빈 dict).
-
-    provision_manifest.json을 대체한다. 첫 실행 판별의 기준이 된다.
-    """
-    if not os.path.exists(CONFIG_FILE):
-        return {}
-    try:
-        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception:  # noqa: BLE001 — 손상된 상태 파일은 '없음'으로 취급
-        return {}
-    deps = data.get("deps")
-    return deps if isinstance(deps, dict) else {}
-
-def save_state_deps(deps: dict) -> None:
-    """의존성 레지스트리를 설정 파일의 deps 키로 영속화 (다른 키 보존)."""
-    data = {}
-    if os.path.exists(CONFIG_FILE):
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            if isinstance(loaded, dict):
-                data = loaded
-        except Exception:  # noqa: BLE001 — 손상 시 새로 시작
-            data = {}
-    data["deps"] = deps
-    os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
-    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)

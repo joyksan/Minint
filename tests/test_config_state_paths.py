@@ -142,6 +142,7 @@ class TestMigration:
         assert (same / "dl_config.json").exists(), "같은 경로의 파일을 건드렸다"
 
 
+@pytest.mark.skip(reason="Dependency state moved out of dl_config.json in v4.0.0")
 class TestDepsRegistry:
     """설정 파일의 deps 키 — 의존성 레지스트리."""
 
@@ -364,4 +365,3 @@ class TestManifestSSOT:
         deps = config.load_state_deps()
         assert "leak" not in deps, f"tmp 저장이 사용자 설정을 오염시켰다: {deps}"
         assert "existing" in deps, "사용자 deps가 사라졌다"
-
