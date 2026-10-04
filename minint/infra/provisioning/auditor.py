@@ -1,0 +1,53 @@
+"""Dependency disk health facts without subprocesses."""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+
+class ComponentHealth(Enum):
+    MISSING = "missing"
+    CORRUPTED = "corrupted"
+    HEALTHY = "healthy"
+
+
+@dataclass(frozen=True)
+class HealthReport:
+    component: str
+    health: ComponentHealth
+    path: Path
+    reason: str = ""
+
+
+class HealthAuditor:
+    """Collect local artifact facts; policy and repair stay outside."""
+
+    def audit(self, component: str, path: Path) -> HealthReport:
+        path = Path(path)
+        if not path.exists():
+            return HealthReport(component, ComponentHealth.MISSING, path, "path missing")
+
+        if path.is_file():
+            try:
+                size = path.stat().st_size
+            except OSError as exc:
+                return HealthReport(
+                    component, ComponentHealth.CORRUPTED, path, f"stat failed: {exc}"
+                )
+            if size == 0:
+                return HealthReport(component, ComponentHealth.CORRUPTED, path, "zero-byte file")
+            if sys.platform == "win32" and path.suffix.lower() == ".exe":
+                try:
+                    if path.read_bytes()[:2] != b"MZ":
+                        return HealthReport(
+                            component, ComponentHealth.CORRUPTED, path, "invalid PE header"
+                        )
+                except OSError as exc:
+                    return HealthReport(
+                        component, ComponentHealth.CORRUPTED, path, f"read failed: {exc}"
+                    )
+
+        return HealthReport(component, ComponentHealth.HEALTHY, path)

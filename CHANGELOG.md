@@ -16,6 +16,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - `dl_config.json`에서 dependency `deps` 상태와 migration/fallback 경로를 제거하여 사용자 설정 전용으로 분리
 - startup에서 retired dependency migration 호출을 제거하고 manifest 단일 저장 경로에 맞춰 테스트 fixture와 계약을 정렬
 - provisioning plan과 manifest 기록 사이에 stable/nightly channel 메타데이터를 보존
+- subprocess 없이 의존성 산출물의 부재·0바이트·Windows PE 헤더를 수집하는 초경량 HealthAuditor 추가
 
 #### 검증
 
