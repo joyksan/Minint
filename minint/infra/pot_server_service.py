@@ -396,7 +396,7 @@ def built_server_js():
     from minint.infra.provisioning.manifest import component_artifact
 
     js_path = os.path.join(server_home(), component_artifact("bgutil"))
-    return js_path if os.path.isfile(js_path) else None
+    return os.path.normpath(js_path) if os.path.isfile(js_path) else None
 
 
 def build_artifact_intact() -> tuple[bool, str]:
