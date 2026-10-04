@@ -11,6 +11,7 @@ Clean 2-Line 콘솔 텍스트를 오염시키지 않고, yt-dlp의 비디오/오
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -149,6 +150,163 @@ def normalize_audio_formats(a_list) -> list:
         rows.append(FormatRow(id="auto", res="-", fps="-", codec="-", ext="-",
                               bitrate="-", tag="", is_fallback=True))
     return rows
+
+
+# ── geometry SSOT (Task 2) ─────────────────────────────────────────
+# 좌표는 모두 정수 픽셀이며, paint와 hit-test가 이 값들을 공유한다.
+
+#: 좌/우 컬럼의 셀 문자 폭 (모노스페이스 기준 슬롯 수)
+VIDEO_COL_WIDTHS = (5, 9, 5, 10, 11, 6)   # ID RES FPS BITRATE CODEC EXT
+AUDIO_COL_WIDTHS = (5, 10, 12, 6)         # ID BITRATE CODEC EXT
+#: 두 컬럼(비디오/오디오) 사이의 세로 구분선 슬롯 간격
+COLUMN_GAP_SLOTS = 3
+#: 행 높이(px)
+ROW_HEIGHT = 18
+#: 상단 여백/섹션 간격(px)
+PAD_X = 12
+PAD_TOP = 10
+SECTION_GAP = 10
+HEADER_ROW_HEIGHT = 16
+TITLE_HEIGHT = 22
+ACTIVE_HEIGHT = 24
+FOOTER_HEIGHT = 22
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    """컬럼 하나가 차지하는 칸 목록과 픽셀 구간."""
+
+    title: str
+    headers: tuple
+    widths: tuple          # 셀 문자 폭
+    x: int                 # 첫 셀 x (px)
+    char_w: int            # 한 칸 픽셀 폭
+
+    @property
+    def cell_count(self) -> int:
+        return len(self.widths)
+
+    def cell_x(self, cell: int) -> int:
+        """특정 셀의 시작 x 좌표 (px)."""
+        return self.x + char_slots_to_px(sum(self.widths[:cell]), self.char_w)
+
+    @property
+    def width_px(self) -> int:
+        """컬럼 전체 픽셀 폭."""
+        return char_slots_to_px(sum(self.widths), self.char_w)
+
+    @property
+    def header_text(self) -> str:
+        """헤더 행 문자열 (셀 폭에 맞춰 정렬)."""
+        return " ".join(
+            h.ljust(w) for h, w in zip(self.headers, self.widths)
+        )
+
+
+def char_slots_to_px(slots: int, char_w: int) -> int:
+    """문자 슬롯 수를 정수 픽셀로 환산."""
+    return int(slots) * int(char_w)
+
+
+def compute_column_x(video_slots: int, char_w: int) -> tuple:
+    """좌(VIDEO) / 우(AUDIO) 컬럼의 시작 x 좌표를 반환한다.
+
+    반환값은 항상 정수 픽셀 2개이며, 입력 순서와 무관하게 결정적이다.
+    `char_w` 가 0 이하이면 최소 1px 로 클램프되어 두 컬럼이 겹치지 않는다.
+    """
+    char_w = max(int(char_w), 1)
+    video_x = int(PAD_X)
+    audio_x = (
+        video_x
+        + char_slots_to_px(video_slots, char_w)
+        + int(COLUMN_GAP_SLOTS * char_w)
+    )
+    return (int(video_x), int(audio_x))
+
+
+def compute_section_specs(char_w: int) -> tuple:
+    """비디오/오디오 `ColumnSpec` 쌍을 산출한다.
+
+    헤더와 데이터 행이 **동일한** `ColumnSpec` 를 공유하므로 열 정렬이 보장된다.
+    """
+    char_w = max(int(char_w), 1)
+    video_x, audio_x = compute_column_x(sum(VIDEO_COL_WIDTHS), char_w)
+    video = ColumnSpec(
+        title="VIDEO FORMATS",
+        headers=("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"),
+        widths=VIDEO_COL_WIDTHS,
+        x=video_x,
+        char_w=char_w,
+    )
+    audio = ColumnSpec(
+        title="AUDIO FORMATS",
+        headers=("ID", "BITRATE", "CODEC", "EXT"),
+        widths=AUDIO_COL_WIDTHS,
+        x=audio_x,
+        char_w=char_w,
+    )
+    return (video, audio)
+
+
+def compute_row_y(index: int, char_w: int, n_rows: int) -> int:
+    """데이터 `index` 행의 y 좌표(px)를 반환한다.
+
+    `index` 가 범위를 벗어나면 마지막 행으로 클램프된다.
+    """
+    char_w = max(int(char_w), 1)
+    first_row_y = (
+        PAD_TOP
+        + TITLE_HEIGHT
+        + ACTIVE_HEIGHT
+        + SECTION_GAP
+        + HEADER_ROW_HEIGHT
+        + SECTION_GAP
+    )
+    idx = max(int(index), 0)
+    n_rows = max(int(n_rows), 1)
+    if idx >= n_rows:
+        idx = n_rows - 1
+    return int(first_row_y + idx * ROW_HEIGHT)
+
+
+def compute_body_top(char_w: int) -> int:
+    """데이터 행 영역 시작 y(px)."""
+    char_w = max(int(char_w), 1)
+    return compute_row_y(0, char_w, 1)
+
+
+def get_row_rect(spec: ColumnSpec, index: int, char_w: int) -> tuple:
+    """행 사각형을 `(x, y, w, h)` 정수 튜플로 반환한다."""
+    y = compute_row_y(index, char_w, 10**6)
+    width = spec.width_px
+    if spec.cell_count == len(AUDIO_COL_WIDTHS):
+        # 오디오 컬럼은 TAG 를 본문 뒤에 덧붙인다.
+        width += char_slots_to_px(1 + len(TAG_BEST), spec.char_w)
+    return (int(spec.x), int(y), int(width), int(ROW_HEIGHT))
+
+
+def hit_test(x: int, y: int, specs: tuple, char_w: int, n_rows: int) -> Optional:
+    """마우스 좌표 → `(column, index)` 또는 `None`.
+
+    `column` 은 `"video"` / `"audio"` 문자열이다. 어느 행 사각형에도
+    속하지 않으면 `None` 을 반환한다.
+    """
+    x = int(x)
+    y = int(y)
+    n_rows = max(int(n_rows), 1)
+    top = compute_body_top(char_w)
+    if y < top:
+        return None
+    index = (y - top) // ROW_HEIGHT
+    if index >= n_rows:
+        return None
+    for key, spec in zip(("video", "audio"), specs):
+        rx, ry, rw, _rh = get_row_rect(spec, index, char_w)
+        if ry != compute_row_y(index, char_w, n_rows):
+            continue
+        if rx <= x < rx + rw:
+            return (key, int(index))
+    return None
 
 
 class FormatPickerOverlay(QWidget):
