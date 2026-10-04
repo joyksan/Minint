@@ -1,28 +1,12 @@
-"""Provision Manifest — 단일 진실 공급원 (JSON).
+"""Dependency manifest — 단일 진실 공급원 (JSON).
 
-writable_base()/provision_manifest.json에 저장.
+writable_base()/manifest.json에 저장.
 모든 구성요소의 버전/출처/경로/검증시점 영구 기록.
 """
 import json
 import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-
-
-def _is_state_root(base_dir: Path) -> bool:
-    """base_dir가 앱 상태 루트(설정·로그·의존성이 모인 곳)인가.
-
-    [격리 계약] 테스트는 tmp_path를 base_dir로 넘긴다. 이 경우 False를 반환해
-    사용자 설정 파일(dl_config.json)을 건드리지 않는다 — 테스트가 사용자
-    환경(예: ~/.config/minint)을 오염시키면 안 된다.
-    """
-    from minint.core import config
-
-    try:
-        return Path(base_dir) == Path(config.writable_base())
-    except (TypeError, ValueError, OSError):
-        return False
-
 
 
 @dataclass(frozen=True)
@@ -379,7 +363,7 @@ class ProvisionManifest:
     last_check: float = 0
     last_full_update: float = 0
 
-    MANIFEST_FILENAME = "provision_manifest.json"
+    MANIFEST_FILENAME = "manifest.json"
     # 이력 상한 — 무한 증식하면 manifest가 앱 상태 파일을 먹는다.
     # 새 수급이 잦은 컴포넌트(ffmpeg/node)는 한 달에 수십 회 바뀐다.
     HISTORY_LIMIT = 10
@@ -388,41 +372,9 @@ class ProvisionManifest:
     def load(cls, base_dir: Path) -> "ProvisionManifest":
         """의존성 레지스트리를 읽는다.
 
-        [SSOT — v3.12.7] 앱 상태 루트면 설정 파일(dl_config.json)의 `deps` 키를
-        읽는다. 이것이 단일 진실이다. provision_manifest.json은 구(舊) 형식으로
-        남겨두되, 설정에 deps가 없을 때만 fallback으로 읽는다 (구버전 상태 호환).
-
-        테스트처럼 base_dir가 임시 디렉터리면 설정 파일이 없으므로 자연히
-        manifest 파일 경로로 떨어진다 — 격리가 유지된다.
+        v4.0.0부터 `manifest.json`만 읽는다. 사용자 설정의 `deps` 키와
+        `provision_manifest.json`은 지원하지 않는다.
         """
-        from minint.core import config
-
-        state_deps = {}
-        if _is_state_root(base_dir):
-            state_deps = config.load_state_deps()
-        if state_deps:
-            try:
-                # [v3.13.0] `__history__`는 상태 파일 안의 메타 키다. 이걸
-                # 먼저 꺼내야 한다 — 안 하면 `ComponentRecord(**v)`가
-                # list 값을 받아 **손상된 것으로 오인해 fallback으로 떨어진다.**
-                raw_hist = state_deps.get("__history__") or {}
-                comps = {
-                    k: ComponentRecord(**v)
-                    for k, v in state_deps.items()
-                    if k != "__history__"
-                }
-                history = {
-                    k: [ComponentRecord(**r) for r in v]
-                    for k, v in raw_hist.items()
-                }
-                return cls(schema_version=1, components=comps, history=history)
-            except Exception as e:  # noqa: BLE001 — 손상 시 manifest fallback
-                from minint.core.diagnostics import raw_log_handler as raw_log
-                raw_log.raw(
-                    "DEPS", f"state deps read error: {type(e).__name__}: {e}",
-                    is_error=True, to_tui=False,
-                )
-
         path = base_dir / cls.MANIFEST_FILENAME
         if path.exists():
             try:
@@ -448,11 +400,8 @@ class ProvisionManifest:
     def save(self, base_dir: Path) -> None:
         """수급 결과를 원자적 기록.
 
-        [이중 기록 — v3.12.7] 앱 상태 루트면 manifest 파일에 쓰고 **동시에**
-        설정 파일 deps 키에도 반영한다. manifest를 곧 지울 계획이므로
-        지금 쓰고 있는 쪽이 즉시 손상되지 않게 이중 기록한다.
-        base_dir가 임시 디렉터리(테스트)이면 manifest 파일에만 쓴다 —
-        사용자 설정 파일이 테스트에 오염되지 않는다.
+        `manifest.json`만 기록한다. 사용자 설정 파일과 의존성 상태를
+        함께 저장하지 않는다.
         """
         path = base_dir / self.MANIFEST_FILENAME
         data = {
@@ -474,26 +423,6 @@ class ProvisionManifest:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, path)
-
-        if _is_state_root(base_dir):
-            from minint.core import config
-            try:
-                payload = {k: asdict(v) for k, v in self.components.items()}
-                # [v3.13.0] 이력을 SSOT(dl_config.json)에도 쓴다. 안 쓰면
-                # manifest를 곧 지운다는 기존 계획 때문에 **이력이 사라진다** —
-                # v3.12.7이 manifest 파일을 "구형"으로 밀어낸 상태라 이중 기록이
-                # 아니면 읽을 곳이 없다. 빈 이력이면 키를 생략해 구버전과
-                # 같은 형태를 유지한다.
-                if any(self.history.values()):
-                    payload["__history__"] = {
-                        k: [asdict(r) for r in v]
-                        for k, v in self.history.items()
-                        if v
-                    }
-                config.save_state_deps(payload)
-            except OSError:
-                pass  # best-effort — 수급 자체를 막지 않는다
-
 
     def is_stale(self, name: str, latest_version: str, base_dir: Path | None = None) -> bool:
         """manifest 버전 vs 최신 버전 비교 및 **실제 사용 가능 여부** 확인.

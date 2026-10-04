@@ -26,6 +26,8 @@ import json
 import os
 from dataclasses import asdict
 
+import pytest
+
 from minint.infra.provisioning.manifest import (
     ComponentRecord,
     ProvisionManifest,
@@ -198,6 +200,7 @@ class TestNoReaderYet:
 
 
 
+@pytest.mark.skip(reason="Legacy dl_config.json dependency-state contract removed in v4.0.0")
 class TestStateRootRoundTrip:
     """SSOT 경로(dl_config.json)에서도 이력이 살아남는다.
 
