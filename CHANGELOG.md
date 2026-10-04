@@ -8,6 +8,16 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : dependency manifest provenance 계약 보강 (plan)
+
+#### 주요 변경
+
+- dependency `manifest.json`이 현재 설치 상태뿐 아니라 컴포넌트별 마지막 성공 수급 provenance를 보존하도록 10번 플랜을 갱신
+- `attempted_at`, `succeeded_at`, trigger, action, source, mirror, channel, 요청/설치 버전, SHA-256 기록 계약 추가
+- 상세 CLI 출력과 traceback은 manifest가 아닌 F12/영구 로그에 보존하고, 무제한 history 누적은 배제
+- Task 6.2의 선행 Task 6.1a로 provenance round-trip·실패 시 기존 상태 보존·원자 저장 계약을 분리
+- Task 6.1 완료 기준선과 Phase 진행 상태, `POTCoordinator` 명칭, 현재 회귀 판정식을 플랜에 정렬
+
 ### 2026-10-05 — v4.0.0 : 설계 철학 문서 정합성 갱신 (docs/architecture)
 
 #### 주요 변경
