@@ -8,6 +8,19 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 Phase 1 : dependency manifest clean break (provisioning)
+
+#### 주요 변경
+
+- `ProvisionManifest`의 dependency state SSOT를 `manifest.json`으로 확정하고 원자 저장 시 flush/fsync 후 `os.replace()`를 수행
+- `dl_config.json`에서 dependency `deps` 상태와 migration/fallback 경로를 제거하여 사용자 설정 전용으로 분리
+- startup에서 retired dependency migration 호출을 제거하고 manifest 단일 저장 경로에 맞춰 테스트 fixture와 계약을 정렬
+
+#### 검증
+
+- 전체 테스트: `1034 passed, 19 skipped`
+- Ruff 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : 레거시 자가 치유 HUD 제거 (ui/cleanup)
 
 #### 배경
