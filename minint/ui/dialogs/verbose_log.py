@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter, QTextCursor
+from PySide6.QtGui import QPainter, QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -14,14 +14,13 @@ from minint.ui.tui_grid import VerboseGridOverlay
 
 
 class _VerboseLogView(QTextEdit):
-    """[v4.0.0 Plan 11] VerboseGridOverlay 2선 픽셀 오버레이를 렌더링하는 전용 텍스트 뷰."""
+    """[v4.0.0 Plan 11] VerboseGridOverlay 2선 픽셀 오버레이 및 3열 Hanging Indent 전용 텍스트 뷰."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._grid_overlay: VerboseGridOverlay | None = None
-        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.horizontalScrollBar().valueChanged.connect(self.viewport().update)
+        self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def attach_grid(self, color=None) -> VerboseGridOverlay:
         self._grid_overlay = VerboseGridOverlay(self, color=color)
@@ -35,6 +34,45 @@ class _VerboseLogView(QTextEdit):
                 self._grid_overlay.paint(p)
             finally:
                 p.end()
+
+    def get_hanging_formats(self) -> tuple[QTextBlockFormat, QTextBlockFormat]:
+        """메인 라인(내어쓰기) 및 서브 라인(들여쓰기) 블록 포맷을 생성한다.
+
+        - bf_main: 첫 줄 0px 시작, 소프트 랩된 줄은 정확히 35자(Col 3)에서 시작
+        - bf_sub: 첫 줄 및 소프트 랩된 줄 모두 정확히 35자(Col 3)에서 시작
+        """
+        fm = self.fontMetrics()
+        char_w = fm.horizontalAdvance(" ")
+        indent_px = 35 * char_w
+
+        bf_main = QTextBlockFormat()
+        bf_main.setLeftMargin(indent_px)
+        bf_main.setTextIndent(-indent_px)
+
+        bf_sub = QTextBlockFormat()
+        bf_sub.setLeftMargin(indent_px)
+        bf_sub.setTextIndent(0)
+        return bf_main, bf_sub
+
+    def insert_log_entry(self, cursor: QTextCursor, text: str, is_new_block: bool = True):
+        """텍스트의 각 행을 3열 Hanging Indent 포맷으로 안전하게 삽입한다."""
+        bf_main, bf_sub = self.get_hanging_formats()
+        lines = str(text).split("\n")
+        first_line = True
+        for line in lines:
+            if line.startswith(" " * 35):
+                bf = bf_sub
+                content = line[35:]
+            else:
+                bf = bf_main
+                content = line
+
+            if not first_line or is_new_block:
+                cursor.insertBlock(bf)
+            else:
+                cursor.setBlockFormat(bf)
+            cursor.insertText(content)
+            first_line = False
 
 
 class VerboseLogWindow(QDialog):
@@ -82,13 +120,12 @@ class VerboseLogWindow(QDialog):
     def append(self, msg, is_status=False, component_id: str | None = None):
         if not msg:
             return
+        doc = self.te.document()
+        cursor = self.te.textCursor()
+
         if is_status and component_id:
             # 갱신형: component_id로 기존 라인 찾기/생성
-            doc = self.te.document()
-            cursor = self.te.textCursor()
-
             if component_id in self._status_lines:
-                # 기존 블록 찾아서 내용 교체
                 block_num = self._status_lines[component_id]
                 block = doc.findBlockByNumber(block_num)
                 if block.isValid():
@@ -97,35 +134,35 @@ class VerboseLogWindow(QDialog):
                         QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
                     )
                     cursor.removeSelectedText()
-                    cursor.insertText(str(msg))
+                    self.te.insert_log_entry(cursor, str(msg), is_new_block=False)
                 else:
-                    # 블록이 없으면 새로 추가
                     cursor.movePosition(QTextCursor.MoveOperation.End)
-                    cursor.insertBlock()
-                    cursor.insertText(str(msg))
+                    self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
                     self._status_lines[component_id] = doc.blockCount() - 1
             else:
-                # 새로 추가
                 cursor.movePosition(QTextCursor.MoveOperation.End)
-                cursor.insertBlock()
-                cursor.insertText(str(msg))
+                self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
                 self._status_lines[component_id] = doc.blockCount() - 1
         elif is_status and not component_id:
             # 기존 방식: 마지막 줄만 갱신 (하위 호환)
-            cursor = self.te.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
             cursor.movePosition(
                 QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor
             )
             cursor.removeSelectedText()
-            cursor.insertText(str(msg))
+            self.te.insert_log_entry(cursor, str(msg), is_new_block=False)
         else:
-            self.te.append(msg)
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
+
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
         self.lbl_info.setText(f"mirroring — {self.te.document().blockCount()} lines")
 
     def set_content(self, text):
-        self.te.setPlainText(text)
+        self.te.clear()
         self._status_lines.clear()
+        cursor = self.te.textCursor()
+        for idx, line in enumerate(str(text).split("\n")):
+            self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0))
         self.lbl_info.setText(f"buffer — {self.te.document().blockCount()} lines")

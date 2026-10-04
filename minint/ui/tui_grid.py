@@ -216,7 +216,7 @@ class TuiGridOverlay:
             or self._buffer.height() != vh
         ):
             self._buffer = QImage(vw, vh, QImage.Format.Format_ARGB32_Premultiplied)
-            self._buffer.fill(Qt.GlobalColor.transparent)
+        self._buffer.fill(Qt.GlobalColor.transparent)
 
         p = QPainter(self._buffer)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)

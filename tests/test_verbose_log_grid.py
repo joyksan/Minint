@@ -114,7 +114,7 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
 
     # 서브라인: 11자 타임스탬프 공백 + 24자 헤더 공백 = 총 35자 공백 인덴트
     assert sub_line.startswith(" " * 35)
-    assert sub_line[35:] == "↳ HTTP 500 Internal Error"
+    assert sub_line[35:] == "HTTP 500 Internal Error"
 
 
 def test_mirror_event_full_multiline_body_preserves_35_char_column_gap(qapp):
@@ -155,42 +155,44 @@ def test_mirror_event_full_multiline_body_preserves_35_char_column_gap(qapp):
     assert lines[2][35:] == "chunk 2 payload: done"
 
 
-def test_verbose_log_view_nowrap_and_scroll_policy(qapp):
-    """[v4.0.0 Plan 11 Phase 5] _VerboseLogView가 NoWrap 모드 및 가로 스크롤바 정책을 갖추었는지 검증."""
+def test_verbose_log_view_hanging_indent_and_no_horizontal_scroll(qapp):
+    """[v4.0.0 Plan 11 Phase 5] _VerboseLogView가 가로 스크롤 없이 WidgetWidth 및 Hanging Indent를 갖추었는지 검증."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QTextEdit
 
     from minint.ui.dialogs.verbose_log import VerboseLogWindow
 
     win = VerboseLogWindow()
-    assert win.te.lineWrapMode() == QTextEdit.LineWrapMode.NoWrap
-    assert win.te.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+    assert win.te.lineWrapMode() == QTextEdit.LineWrapMode.WidgetWidth
+    assert win.te.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
     win.close()
 
 
-def test_verbose_grid_overlay_accounts_for_horizontal_scroll(qapp):
-    """[v4.0.0 Plan 11 Phase 5] 가로 스크롤 발생 시 VerboseGridOverlay가 scroll_x 오프셋을 정확히 반영하는지 검증."""
+def test_verbose_log_view_hanging_indent_layout_positions(qapp):
+    """[v4.0.0 Plan 11 Phase 5] 소프트 랩 발생 시 2번째 줄 이후가 정확히 35자(Col 3) 위치에서 시작되는지 검증."""
     from minint.ui.dialogs.verbose_log import VerboseLogWindow
 
     win = VerboseLogWindow()
-    win.resize(800, 600)
+    win.resize(500, 400)
     win.show()
 
-    overlay = win.te._grid_overlay
-    assert overlay is not None
+    char_w = win.te.fontMetrics().horizontalAdvance(" ")
+    expected_indent = 35 * char_w
 
-    xs_initial = overlay.compute_column_x()
-    assert len(xs_initial) == 2
+    long_msg = "[00:07:53] WORK   updater       " + "very long argument payload to force soft wrap across screen " * 3
+    win.append(long_msg)
 
-    # 가로 스크롤바 값을 인위적으로 20px 이동
-    hsb = win.te.horizontalScrollBar()
-    hsb.setMaximum(500)
-    hsb.setValue(20)
+    doc = win.te.document()
+    blk = doc.lastBlock()
+    lay = blk.layout()
+    assert lay.lineCount() >= 2, "메시지가 2줄 이상으로 소프트 랩되어야 함"
 
-    xs_scrolled = overlay.compute_column_x()
-    # 스크롤된 x좌표는 초기 x좌표에서 정확히 20px 차감되어야 함
-    assert xs_scrolled[0] == xs_initial[0] - 20
-    assert xs_scrolled[1] == xs_initial[1] - 20
+    # line 0: 첫 줄은 0.0에서 시작 (헤더 영역 포함)
+    assert lay.lineAt(0).position().x() == 0.0
+
+    # line 1 이후: 줄바꿈된 모든 줄은 정확히 35자 폭(Col 3 시작선)에서 시작
+    for i in range(1, lay.lineCount()):
+        assert lay.lineAt(i).position().x() == expected_indent
     win.close()
 
 

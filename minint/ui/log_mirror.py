@@ -106,7 +106,7 @@ def mirror_event_full(self, event, is_status=False):
 
         if detail and detail not in str(body):
             for dl in detail.split("\n"):
-                lines.append(f"{indent}↳ {dl}")
+                lines.append(f"{indent}{dl}")
 
         line = "\n".join(lines)
         self._last_full_event = event
