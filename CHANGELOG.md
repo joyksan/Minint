@@ -8,6 +8,19 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 종합 self-healing E2E 보호막 추가 (test)
+
+#### 주요 변경
+
+- 0바이트 dependency artifact가 startup damage로 판정되고 복구 후 `READY`로 종료되는 통합 시나리오 추가
+- `dl_config.json`이 삭제되어도 `manifest.json`과 설치 artifact가 dependency state를 보존하는 계약 검증
+- runtime dependency fault가 중앙 repair budget을 거쳐 성공 시 재시도를 허용하고, 두 번째 fault는 차단되는 계약 검증
+
+#### 검증
+
+- 전체 테스트: `1082 passed, 19 skipped, 1 warning`
+- Ruff 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : stale dependency version fallback 제거 (infra)
 
 #### 주요 변경
