@@ -50,8 +50,6 @@ except Exception:  # noqa: BLE001, S110 — 회수 실패는 기동을 막지 �
 from minint.core import config as _config
 
 _config.migrate_legacy_state()
-# manifest의 의존성 레지스트리를 설정 파일 deps 키로 흡수 (멱등)
-_config.migrate_manifest_to_state()
 
 from minint.ui.main_window import main
 
