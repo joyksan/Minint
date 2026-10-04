@@ -19,6 +19,7 @@ class ComponentRecord:
     verified_at: float       # unix timestamp
     verify_version: str      # 검증 시 추출된 버전 문자열
     sha256: str = ""         # 다운로드 파일 해시
+    channel: str = "stable"  # "stable" | "nightly"
 
 
 def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:

@@ -47,6 +47,19 @@ def _rec(name: str, version: str, sha: str = "", install_path: str = "bin/x") ->
     )
 
 
+def _nightly_rec(name: str = "ytdlp") -> ComponentRecord:
+    return ComponentRecord(
+        name=name,
+        version="2026.10.04",
+        source="github",
+        mirror="github",
+        install_path="yt-dlp",
+        verified_at=1.0,
+        verify_version="2026.10.04",
+        channel="nightly",
+    )
+
+
 class TestHistoryIsRecorded:
     def test_update_pushes_previous_version_to_history(self, tmp_path):
         """v2로 갱신하면 v1이 이력에 남는다 — 덮어쓰지 않는다."""
@@ -136,6 +149,18 @@ class TestHistoryPersistence:
 
         assert fsync_calls, "manifest 저장은 atomic replace 전에 fsync해야 한다"
         assert (tmp_path / ProvisionManifest.MANIFEST_FILENAME).exists()
+
+    def test_channel_round_trip_defaults_stable(self, tmp_path):
+        manifest = ProvisionManifest.load(tmp_path)
+        manifest.update_component(_rec("ytdlp", "1.0"))
+        manifest.save(tmp_path)
+
+        loaded = ProvisionManifest.load(tmp_path)
+        assert loaded.get_record("ytdlp").channel == "stable"
+
+        loaded.update_component(_nightly_rec())
+        loaded.save(tmp_path)
+        assert ProvisionManifest.load(tmp_path).get_record("ytdlp").channel == "nightly"
 
     def test_missing_history_key_loads_empty(self, tmp_path):
         """구버전 manifest(히스토리 없음)도 빈 이력으로 열린다.
