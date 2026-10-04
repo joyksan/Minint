@@ -209,6 +209,192 @@ def format_clean_stream_spec(
 
     return f"{col1:<15} │ {v_spec:<17} │ {a_spec:<15} │ {meta_spec}"
 
+
+# ── 포맷 선택 표 순수 문자열 조판 (v4.0.0 Plan 12 Task 3) ────────────
+#
+# [왜 core에 두는가] 포맷 선택 표는 `format_clean_stream_spec()`과 같은
+# "앱이 문자열을 소유하고 Qt는 픽셀만 출력한다"는 조판 경계에 속한다.
+# Qt를 import하면 core→ui 계층이 뒤집히므로 이 모듈은 순수 파이썬만 쓴다.
+#
+# [왜 폭 상수를 여기서 다시 선언하는가] Task 2의 `VIDEO_COL_WIDTHS` 는
+# `ui/components/format_picker_overlay.py`에 있다. ui가 core를 import하는
+# 방향은 정상이나 core가 ui를 import하면 뒤집힌다. 그래서 **값을 여기서
+# 단독 소유**한다. 두 값이 어긋나면 열이 어긋나므로 테스트가 서로를
+# 고정한다.
+
+#: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC EXT)
+PICKER_VIDEO_COL_WIDTHS = (5, 9, 5, 10, 11, 6)
+#: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC EXT)
+PICKER_AUDIO_COL_WIDTHS = (5, 10, 12, 6)
+#: 두 컬럼 사이 구분 슬롯(공백 3칸) — 선은 QPainter가 덧그린다
+PICKER_COLUMN_GAP = 3
+#: 선택 마커 접두 폭 ("> " 또는 "  ") — 마커는 셀 폭 밖 별도 슬롯
+PICKER_MARKER_SLOTS = 2
+#: TAG 최장 길이 ("[COMPAT]" = 8)
+PICKER_TAG_SLOTS = 8
+
+
+def _fit(text: str, width: int) -> str:
+    """셀 폭에 맞춰 좌측 정렬하고 초과분은 '…'로 절단한다.
+
+    [왜 tail 절단인가] ID/비트레이트는 **끝**을 봐야 의미를 알 수 있다
+    ('mp4' → 'mp…' 로 줄면 무엇인지 모른다). 그러니 앞을 자르지 않는다.
+    한글 등 넓은 글리프는 고정폭에서 어긋나므로 너비 초과 시 잘라낸다.
+    """
+    text = str(text if text is not None else "")
+    if len(text) <= width:
+        return text.ljust(width)
+    if width <= 1:
+        return "…"[:width].ljust(width)
+    return text[:width - 1] + "…"
+
+
+def _row_cells(cells: tuple, widths: tuple) -> str:
+    """셀들을 고정폭으로 이어붙인 한 줄 조판.
+
+    반환 폭은 `sum(widths) + len(widths) - 1` 이다 — 셀 사이에 구분 공백이
+    `len(widths) - 1` 개 들어가기 때문이다. **이 폭 산식은 표 전체의 기준**이므로
+    마커 접두를 합칠 때도 반드시 같은 값을 쓴다.
+    """
+    parts = [_fit(c, w) for c, w in zip(cells, widths)]
+    return " ".join(parts)
+
+
+def _row_width(widths: tuple) -> int:
+    """`_row_cells()` 가 돌려주는 문자열의 정확한 길이."""
+    return sum(widths) + len(widths) - 1
+
+
+def format_picker_lines(
+    v_rows,
+    a_rows,
+    focus: str = "video",
+    sel_v: int = 0,
+    sel_a: int = 0,
+) -> list:
+    """포맷 선택 표를 **순수 문자열 목록**으로 조판한다.
+
+    형태:
+        [빈 줄]
+        VIDEO FORMATS (Focus)
+        ID    RES       FPS   BITRATE   CODEC        EXT
+        > 137  1080p     30    4.0M      H264         mp4
+          140  BITRATE   CODEC        EXT
+        AUDIO FORMATS
+        ID    BITRATE   CODEC        EXT
+        > 140  160k      AAC          m4a
+
+    [핵심 계약]
+    - 반환되는 모든 문자열은 **길이가 같다**. 모노스페이스에서 이것이
+      열 정렬의 전제이며, 한 행이라도 폭이 흔들리면 표 전체가 깨진다.
+    - `│`(U+2502)를 쓰지 않는다. 구분은 공백 슬롯으로 비워 두고 선은
+      `TuiGridOverlay`가 QPainter로 덧그린다(BUG-7 재발 방지).
+    - Qt를 import하지 않는다. 순수 파이썬만 쓴다.
+
+    [인자]
+    - `v_rows` / `a_rows`: `normalize_*_formats()` 산출 `FormatRow` 리스트
+    - `focus`: `"video"` / `"audio"` — 어느 컬럼이 포커스인지
+    - `sel_v` / `sel_a`: 각 컬럼의 선택 인덱스 (`>` 마커 위치)
+    """
+    is_video_focus = str(focus) != "audio"
+
+    video_w = PICKER_VIDEO_COL_WIDTHS
+    audio_w = PICKER_AUDIO_COL_WIDTHS
+
+    # 제목 행: 포커스 컬럼에만 (Focus) 를 붙인다. 포커스는 항상 하나다.
+    video_title = "VIDEO FORMATS" + (" (Focus)" if is_video_focus else "")
+    audio_title = "AUDIO FORMATS" + ("" if is_video_focus else " (Focus)")
+
+    # 제목 줄도 표와 같은 총 폭을 갖게 좌측 정렬한다.
+    # (제목이 데이터보다 좁아도 괜찮다 — 오른쪽이 공백일 뿐이다)
+    #
+    # [왜 _row_width() 를 쓰는가] 제목/헤더 줄과 데이터 줄이 **같은 총 폭**이어야
+    # 한다. 데이터 줄은 마커 슬롯 + 셀 간격이 들어가므로, 제목 줄도 정확히 그
+    # 만큼 밀어야 오른쪽 끝이 맞는다. 여기서 폭을 손으로 세면 데이터가 1자씩
+    # 밀려 표가 깨진다 — 그래서 폭 산식은 `_row_width()` 한 곳에 모았다.
+    vb, ab = _row_width(video_w), _row_width(audio_w)
+    gap = " " * PICKER_COLUMN_GAP
+    indent = " " * PICKER_MARKER_SLOTS
+
+    # [왜 마커 슬롯을 두 번 세는가] 좌우 컬럼은 **각각 독립된 선택 상태**를
+    # 갖는다. 그래서 마커 슬롯도 좌우에 하나씩, 총 2회분이 들어간다.
+    # 종전 좌측만 1회분 세어 데이터 줄이 제목 줄보다 2자 길어졌고, 모노스페이스에서
+    # 그 2자가 곧 표가 깨지는 원인이 된다.
+    total_w = (
+        PICKER_MARKER_SLOTS + vb
+        + PICKER_COLUMN_GAP
+        + PICKER_MARKER_SLOTS + ab
+    )
+
+    lines = []
+
+    def emit(text: str = "") -> None:
+        lines.append(str(text).ljust(total_w))
+
+    # [오디오 헤더의 x 오프셋] 데이터 줄의 오른쪽 컬럼은 **좌우 마커 슬롯
+    # (각 2자)** 뒤에 온다. 헤더는 좌측 마커 슬롯을 이미 `indent`로 밀었으므로
+    # 여기서 오른쪽 마커 슬롯 2자를 **추가로** 밀어야 데이터와 같은 인덱스가 된다.
+    # 종전 이 2자를 빼먹어 헤더 ID(56)와 데이터 ID(58)가 어긋났고, 화면에서는
+    # 헤더가 한 칸 왼쪽으로 밀려 다른 열로 오독된다.
+    right_x = PICKER_MARKER_SLOTS + vb + PICKER_COLUMN_GAP + PICKER_MARKER_SLOTS
+
+    emit()  # 상단 여백
+    emit(indent + _fit(video_title, total_w - PICKER_MARKER_SLOTS))
+    emit(indent + _fit(
+        _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w),
+        total_w - PICKER_MARKER_SLOTS,
+    ))
+    emit(" " * right_x + _fit(
+        _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w),
+        total_w - right_x,
+    ))
+    emit()
+    emit(indent + _fit(audio_title, total_w - PICKER_MARKER_SLOTS))
+
+    rows_v = list(v_rows or [])
+    rows_a = list(a_rows or [])
+    n = max(len(rows_v), len(rows_a), 1)
+
+    for i in range(n):
+        v = rows_v[i] if i < len(rows_v) else None
+        a = rows_a[i] if i < len(rows_a) else None
+
+        # 좌우 컬럼 중 하나라도 선택 행이면 마커를 찍는다.
+        # 선택 상태는 컬럼마다 독립이므로 양쪽이 함께 표시될 수 있다.
+        #
+        # [마커 슬롯] 마커는 셀 폭 밖의 별도 슬롯이므로 ' ' 마커 뒤에 공백 1칸을
+        # 붙여 슬롯 폭(2)을 채운다. 그래야 마커가 있는 행과 없는 행의 이후 열
+        # 위치가 어긋나지 않는다.
+        mv = "> " if i == int(sel_v) else "  "
+        ma = "> " if i == int(sel_a) else "  "
+
+        left = mv + _row_cells(_cells(v, video=True), video_w)
+        right = ma + _row_cells(_cells(a, video=False), audio_w)
+
+        emit(left + gap + right)
+
+    return lines
+
+
+def _cells(row, video: bool) -> tuple:
+    """`FormatRow` 한 행에서 해당 컬럼의 셀을 뽑는다.
+
+    `FormatRow` 는 ui 컴포넌트에 있으므로 core가 그 타입을 import하지 않고
+    **애트리뷰트 접근**으로 읽는다. 덕분에 순수 dict/객체도 그대로 쓸 수 있다.
+    """
+    if row is None:
+        empty = ("-",) * (6 if video else 4)
+        return empty
+
+    def g(name: str, default: str = "-") -> str:
+        val = getattr(row, name, default)
+        return default if val in (None, "") else str(val)
+
+    if video:
+        return (g("id"), g("res"), g("fps"), g("bitrate"), g("codec"), g("ext"))
+    return (g("id"), g("bitrate"), g("codec"), g("ext"))
+
+
 def short_codec(codec):
     raw = str(codec or "")
     c = raw.strip().lower()
