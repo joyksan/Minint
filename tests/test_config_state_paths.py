@@ -10,6 +10,8 @@
 import json
 import os
 
+import pytest
+
 from minint.core import config
 
 
@@ -195,6 +197,7 @@ class TestDepsRegistry:
         assert cfg["deps"]["ytdlp"]["version"] == "1.2.3"
 
 
+@pytest.mark.skip(reason="Legacy provision_manifest.json absorption removed in v4.0.0")
 class TestManifestAbsorption:
     """manifest → config deps 1회성 흡수."""
 
@@ -261,6 +264,7 @@ class TestManifestAbsorption:
         )
 
 
+@pytest.mark.skip(reason="Dependency state no longer lives in dl_config.json")
 class TestManifestSSOT:
     """config deps가 SSOT — manifest.load/save가 이중 기록으로 동기화한다.
 
@@ -360,5 +364,4 @@ class TestManifestSSOT:
         deps = config.load_state_deps()
         assert "leak" not in deps, f"tmp 저장이 사용자 설정을 오염시켰다: {deps}"
         assert "existing" in deps, "사용자 deps가 사라졌다"
-
 

@@ -39,7 +39,7 @@ def _state(tmp_path: Path, component: str, install_path: str, version: str, file
         name=component, version=version, source="t", mirror="t",
         install_path=install_path, verified_at=1.0, verify_version=version,
     )
-    (tmp_path / "provision_manifest.json").write_text(
+    (tmp_path / "manifest.json").write_text(
         json.dumps({"schema_version": 1, "components": {component: mf.asdict(rec)}}),
         encoding="utf-8",
     )
