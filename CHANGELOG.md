@@ -8,6 +8,19 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : POT 서버 TypeScript 빌드 자가 수급 수정 (fix)
+
+#### 수정
+
+- bgutil POT 서버 빌드 전 `npm ci --omit=dev`를 실행해 TypeScript compiler가 제거되던 문제 수정
+- `npm ci --include=dev`로 build dependency를 설치한 뒤 `tsc`를 실행하도록 변경
+- npm의 production omit 설정이 있어도 컴파일러 수급 정책이 명시적으로 유지되도록 회귀 테스트 추가
+
+#### 검증
+
+- POT/provisioning 회귀: `72 passed`
+- 전체 테스트: `1083 passed, 19 skipped, 1 warning`
+
 ### 2026-10-05 — v4.0.0 : 종합 self-healing E2E 보호막 추가 (test)
 
 #### 주요 변경

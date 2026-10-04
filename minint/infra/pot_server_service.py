@@ -1044,13 +1044,13 @@ def _ensure_source_fetched(ver, log, log_full) -> bool:
 
 
 def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry) -> Result:
-    """npm ci 실행."""
+    """Build dependencies를 포함해 npm ci를 실행한다."""
     log(emit_component("POT", "RUN", "POT", "npm install... (first run may take minutes)", is_status=True))
     env = os.environ.copy()
     node_dir = os.path.dirname(os.path.abspath(curr_node))
     env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
     ret = _run_and_stream_log(
-        npm_cmd + ["ci", "--omit=dev", "--no-audit", "--no-fund"],
+        npm_cmd + ["ci", "--include=dev", "--no-audit", "--no-fund"],
         server_dir, log_full, env=env,
         timeout=_NPM_CI_TIMEOUT, tick_func=tick_func, proc_registry=proc_registry,
     )
