@@ -23,6 +23,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - 의존성 게이트의 문자열 `"block"` 반환을 `Gate.BLOCK` enum으로 교체하고, 수급 결과 판정을 구조화된 `ComponentUpdateResult`로 전환
 - 기동 시 dependency DAMAGE를 감지하면 기존 수급 진행률 경로로 자동 복구를 한 번 시도하고, 실패 시 `FAILED_LOCK`으로 고정
 - POT prewarm 누락 감지가 Node 자체 부재, yt-dlp 패키지, bgutil 빌드 산출물까지 포함하도록 보강
+- POT 빌드를 source/package-lock/node_modules/build fingerprint로 판정하고, 변경 시에만 `npm ci --omit=dev`와 `tsc`를 실행하도록 분리
 
 #### 검증
 

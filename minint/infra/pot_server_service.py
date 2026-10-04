@@ -1052,7 +1052,8 @@ def _run_npm_install(server_dir, npm_cmd, curr_node, log, log_full, tick_func, p
     node_dir = os.path.dirname(os.path.abspath(curr_node))
     env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
     ret = _run_and_stream_log(
-        npm_cmd + ["ci", "--no-audit", "--no-fund"], server_dir, log_full, env=env,
+        npm_cmd + ["ci", "--omit=dev", "--no-audit", "--no-fund"],
+        server_dir, log_full, env=env,
         timeout=_NPM_CI_TIMEOUT, tick_func=tick_func, proc_registry=proc_registry,
     )
     if ret != 0:

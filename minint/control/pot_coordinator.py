@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
@@ -411,15 +412,13 @@ class _POTWorker(QThread):
                 self._note("pot prewarm staging...", True)
                 from minint.infra.pot_server_service import (
                     _SERVER_FALLBACK_VER,
-                    ensure_node_server,
+                    server_home,
                 )
+                from minint.infra.provisioning.pot_provisioner import POTProvisioner
                 ver = remote or local or _SERVER_FALLBACK_VER
-                # [A3 수리] "빌드 존재=재빌드" 반전 로직 교정 — 기존 rebuild=have_build는
-                # 매 기동마다 npm ci+tsc를 강제했다(HANDOVER §1.3 경량 prewarm 위반).
-                # remote·local 버전이 실제 어긋난 스테일일 때만 재빌드한다.
-                stale = bool(remote and local and remote != local)
-                res = ensure_node_server(
-                    self._note, self._dbg, ver, rebuild=stale,
+                provisioner = POTProvisioner(Path(server_home()) / "server")
+                res = provisioner.ensure(
+                    self._note, self._dbg, ver,
                     proc_registry=self._child_procs,
                 )
                 err = res.error if not res.success else None
