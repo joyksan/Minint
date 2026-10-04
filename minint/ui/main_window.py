@@ -1188,6 +1188,7 @@ class MainWindow(QMainWindow):
                     scope=platform_tag,
                     is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
                     msg=summary_2nd_line,
+                    component_id="analysis-stream-spec",
                     is_error=False,
                 ),
                 to_tui=True,
@@ -2084,7 +2085,9 @@ class MainWindow(QMainWindow):
 
         is_real_widget = isinstance(self, QWidget)
         if is_real_widget:
-            overlay = FormatPickerOverlay(v_list, a_list, parent=self)
+            overlay = FormatPickerOverlay(
+                v_list, a_list, parent=self.te_concise.viewport()
+            )
             self._format_picker_overlay = overlay
             cb_confirm = getattr(self, "_on_format_confirmed", None)
             if cb_confirm:
@@ -2093,13 +2096,12 @@ class MainWindow(QMainWindow):
             if cb_cancel:
                 overlay.format_cancelled.connect(cb_cancel)
 
-            if getattr(self, "isVisible", lambda: False)():
-                if hasattr(self, "geometry") and self.geometry().isValid():
-                    geo = self.geometry()
-                    x = geo.x() + (geo.width() - overlay.width()) // 2
-                    y = geo.y() + (geo.height() - overlay.height()) // 2
-                    overlay.move(max(0, x), max(0, y))
-                overlay.exec()
+            viewport = self.te_concise.viewport()
+            width = max(720, viewport.width() - 16)
+            height = min(440, max(320, viewport.height() - 16))
+            overlay.setGeometry(8, max(8, viewport.height() - height - 8), width, height)
+            overlay.show()
+            overlay.raise_()
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
         self._format_picker_overlay = None
@@ -2112,6 +2114,7 @@ class MainWindow(QMainWindow):
         self._pick_targets = []
 
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
         raw_log.raw(
             "dl",
             LogEvent(
@@ -2120,7 +2123,7 @@ class MainWindow(QMainWindow):
                 scope=platform_tag,
                 msg=f"picked {v_id} · {a_id}",
             ),
-            to_tui=True,
+            to_tui=False,
         )
         self.update_ui_state()
         if targets:
@@ -2141,9 +2144,46 @@ class MainWindow(QMainWindow):
                 msg="format pick canceled",
                 is_error=True,
             ),
-            to_tui=True,
+            to_tui=False,
         )
         self.update_ui_state()
+
+    def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
+        data = self.extracted_data or {}
+        info = data.get("info") or {}
+        v_list = [
+            item for item in data.get("v_list", [])
+            if str(item.get("format_id") or item.get("id")) == v_id
+        ]
+        a_list = [
+            item for item in data.get("a_list", [])
+            if str(item.get("format_id") or item.get("id")) == a_id
+        ]
+        if not v_list and not a_list:
+            return
+        from minint.core.media import format_clean_stream_spec
+
+        summary = format_clean_stream_spec(
+            v_list,
+            a_list,
+            media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
+            availability=str(info.get("availability") or "").strip(),
+        )
+        replace_component = getattr(self.console, "replace_component", None)
+        if callable(replace_component) and replace_component("analysis-stream-spec", summary):
+            return
+        raw_log.raw(
+            "anal",
+            LogEvent(
+                stage="ANAL",
+                status="OK",
+                scope=platform_tag,
+                is_continuation=True,
+                msg=summary,
+                component_id="analysis-stream-spec",
+            ),
+            to_tui=True,
+        )
 
     def _submit_pick(self):
         overlay = getattr(self, "_format_picker_overlay", None)

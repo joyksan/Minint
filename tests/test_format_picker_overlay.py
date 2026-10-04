@@ -101,8 +101,8 @@ def test_format_picker_overlay_init_and_populate():
     assert "AAC" in item_a1.text()
     assert "[COMPAT]" in item_a1.text()
 
-    # 상단 ACTIVE 프리뷰 확인
-    assert "ACTIVE:" in dlg.lbl_active.text()
+    # 선택 프리뷰 확인
+    assert "ACTIVE:" not in dlg.lbl_active.text()
     assert "#616" in dlg.lbl_active.text()
     assert "#251" in dlg.lbl_active.text()
 
@@ -118,7 +118,7 @@ def test_format_picker_overlay_empty_fallbacks():
     assert dlg.list_audio.count() == 1
     assert dlg.list_audio.item(0).data(Qt.ItemDataRole.UserRole) == "auto"
 
-    assert "ACTIVE:" in dlg.lbl_active.text()
+    assert "ACTIVE:" not in dlg.lbl_active.text()
 
 
 def test_format_picker_overlay_selection_and_signals():
@@ -194,3 +194,11 @@ def test_format_pick_menu_legacy_shim():
     assert "audio formats" in lines
     assert any("616" in line for line in lines)
     assert any("251" in line for line in lines)
+
+
+def test_format_picker_is_embedded_widget_not_modal_dialog():
+    _ensure_qapp()
+    picker = FormatPickerOverlay(*_sample_formats())
+
+    assert picker.windowModality() == Qt.WindowModality.NonModal
+    assert picker.parent() is None

@@ -405,6 +405,14 @@ os.replace(tmp_file, target_path)  # OS 레벨 원자적 교체
 
 ## 10. 듀얼 채널 관측성 철학 (Dual-Channel Observability)
 
+### 10.1 포맷 선택은 콘솔 내부 상태다
+
+수동 포맷 선택은 별도 모달 팝업으로 화면을 탈출하지 않는다. 선택기는
+`GridTextEdit` 콘솔의 자식 위젯으로 렌더링되어 기존 TUI의 컬럼·포커스·키보드
+흐름 안에 머문다. 선택이 확정되면 선택 박스는 닫히고, 분석 결과의 두 번째
+스트림 명세 행만 제자리에서 선택 결과로 교체된다. 취소·확정 같은 선택
+라이프사이클 원문은 F12에만 보존하며, TUI에는 분석 두 줄과 실제 오류만 남긴다.
+
 > 상세 정책: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
 
 ### 10.1 사용자 TUI vs 엔지니어링 감사 스트림 분리

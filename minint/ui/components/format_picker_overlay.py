@@ -7,21 +7,21 @@ Clean 2-Line 콘솔 텍스트를 오염시키지 않고, yt-dlp의 비디오/오
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from minint.core.media import short_codec
 from minint.ui import theme
 
 
-class FormatPickerOverlay(QDialog):
-    """yt-dlp 스트림 포맷 선택을 위한 네이티브 픽셀 렌더링 오버레이 다이얼로그."""
+class FormatPickerOverlay(QWidget):
+    """콘솔 내부에 렌더링되는 yt-dlp 스트림 포맷 선택 박스."""
 
     # (video_format_id, audio_format_id) 확정 방출
     format_confirmed = Signal(str, str)
@@ -34,13 +34,11 @@ class FormatPickerOverlay(QDialog):
         self._selected_v_id = "auto"
         self._selected_a_id = "auto"
 
-        self.setWindowFlags(
-            Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
-        )
-        self.setModal(True)
-        self.resize(860, 440)
+        self.setWindowFlags(Qt.WindowType.Widget)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setMinimumSize(720, 320)
         self.setStyleSheet("""
-            QDialog {
+            QWidget {
                 background-color: #0e1117;
                 border: 1px solid #30363d;
                 border-radius: 6px;
@@ -90,7 +88,7 @@ class FormatPickerOverlay(QDialog):
         header_box.addStretch()
         layout.addLayout(header_box)
 
-        self.lbl_active = QLabel("ACTIVE: Loading...")
+        self.lbl_active = QLabel("Loading...")
         self.lbl_active.setStyleSheet("""
             background-color: #161b22;
             border: 1px solid #30363d;
@@ -111,7 +109,9 @@ class FormatPickerOverlay(QDialog):
         v_col.setSpacing(4)
         self.lbl_v_header = QLabel("▶ VIDEO FORMATS (Focus)")
         self.lbl_v_header.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 11px;")
-        v_sub_header = QLabel("ID   RES      FPS  BITRATE   CODEC      EXT")
+        v_sub_header = QLabel(
+            f"{'ID':<4} {'RES':<8} {'FPS':<4} {'BITRATE':<9} {'CODEC':<10} {'EXT':<4}"
+        )
         v_sub_header.setStyleSheet("color: #8b949e; font-size: 10px; padding-left: 6px;")
         self.list_video = QListWidget()
         self.list_video.setFont(theme.get_tui_font(10))
@@ -127,7 +127,9 @@ class FormatPickerOverlay(QDialog):
         a_col.setSpacing(4)
         self.lbl_a_header = QLabel("  AUDIO FORMATS")
         self.lbl_a_header.setStyleSheet("color: #8b949e; font-weight: bold; font-size: 11px;")
-        a_sub_header = QLabel("ID   BITRATE  CODEC       EXT")
+        a_sub_header = QLabel(
+            f"{'ID':<4} {'BITRATE':<8} {'CODEC':<11} {'EXT':<4}"
+        )
         a_sub_header.setStyleSheet("color: #8b949e; font-size: 10px; padding-left: 6px;")
         self.list_audio = QListWidget()
         self.list_audio.setFont(theme.get_tui_font(10))
@@ -244,17 +246,17 @@ class FormatPickerOverlay(QDialog):
             acodec = short_codec(f.get("acodec"))
             a_desc = f"#{self._selected_a_id} {acodec} {abr_str}".strip()
 
-        self.lbl_active.setText(f"ACTIVE: [Video: {v_desc}]  +  [Audio: {a_desc}]")
+        self.lbl_active.setText(f"[Video: {v_desc}]  +  [Audio: {a_desc}]")
 
     def _confirm_selection(self) -> None:
         """선택 확정 후 다이얼로그 닫기."""
         self.format_confirmed.emit(str(self._selected_v_id), str(self._selected_a_id))
-        self.accept()
+        self.close()
 
     def _cancel_selection(self) -> None:
         """선택 취소 후 다이얼로그 닫기."""
         self.format_cancelled.emit()
-        self.reject()
+        self.close()
 
     def keyPressEvent(self, event) -> None:
         """키보드 내비게이션 및 단축키 핸들링."""
@@ -279,4 +281,3 @@ class FormatPickerOverlay(QDialog):
             return
         super().keyPressEvent(event)
         self._update_focus_indicators()
-

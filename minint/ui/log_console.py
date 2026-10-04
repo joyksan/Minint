@@ -384,6 +384,16 @@ class ConciseLogConsole:
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
 
+    def replace_component(self, component_id: str, msg: str, *, is_error: bool = False) -> bool:
+        """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
+        for entry in self._buffer:
+            if entry.get("component_id") == component_id:
+                entry["msg"] = str(msg)
+                entry["is_error"] = is_error
+                self.reflow()
+                return True
+        return False
+
     def _update_progress_line(self, component_id: str, msg: str, is_error: bool, fg_color: str, no_wrap: bool):
         """특정 컴포넌트의 진행률 라인을 갱신 (buffer 교체 + reflow)."""
         idx = self._progress_lines.get(component_id)
@@ -1143,4 +1153,3 @@ def _log_line_segments(line, verdict=None):
     if any(g in line for g in ("━", "╸", "┈")):
         return _parse_progress_bar_segments(line, LOG_COLOR_VALUE)
     return [(line, LOG_COLOR_VALUE)]
-
