@@ -50,6 +50,29 @@ _DEPS_INTEGRITY_CACHE = {"timestamp": 0.0, "result": None}
 _DEPS_INTEGRITY_TTL = 0.0  # seconds — 무효화됨(과거 값의 잔재, 판정에 미사용)
 
 
+def startup_state():
+    """Resolve startup meaning from manifest and local artifact facts."""
+    from pathlib import Path
+
+    from minint.core import config
+    from minint.infra.provisioning.auditor import HealthAuditor
+    from minint.infra.provisioning.manifest import ProvisionManifest
+    from minint.infra.provisioning.state_resolver import StartupStateResolver
+
+    base = Path(config.writable_base())
+    manifest_path = base / ProvisionManifest.MANIFEST_FILENAME
+    manifest = ProvisionManifest.load(base)
+    reports = tuple(
+        HealthAuditor().audit(name, base / record.install_path)
+        for name, record in manifest.components.items()
+    )
+    return StartupStateResolver().resolve(
+        manifest_exists=manifest_path.exists(),
+        component_count=len(manifest.components),
+        reports=reports,
+    )
+
+
 def is_first_run() -> bool:
     """첫 실행인가 — 설정 파일(dl_config.json)의 존재로 판별.
 
@@ -64,26 +87,14 @@ def is_first_run() -> bool:
     [프로세스 고정] 판별 결과는 기동 시 1회만 읽으면 불변이므로
     모듈 전역에 고정한다. 판정 로직이 매번 디스크를 읽지 않는다.
     """
-    import os
+    from minint.infra.provisioning.verdict import State
 
-    from minint.core import config
-
-    return not os.path.exists(config.CONFIG_FILE)
-
-
-# check_deps의 60초 캐시는 L0 최적화(2026-09-28) 이전에 남은 유산이었다.
-# 목적은 "중복 subprocess 방지"였으나 현재 subprocess는 0회이고,
-# 기동 경로(UpdateWorker)는 log_func을 넘겨 캐시를 우회한다.
-# 실효 이점이 없어 제거했다 — 판정 로직 단순화가 목적.
-_FIRST_RUN = None
+    return startup_state() is State.FIRST_RUN
 
 
 def _first_run_cached() -> bool:
-    """first-run 판별을 프로세스 수명 동안 1회만 수행."""
-    global _FIRST_RUN
-    if _FIRST_RUN is None:
-        _FIRST_RUN = is_first_run()
-    return _FIRST_RUN
+    """Compatibility wrapper that always reflects current manifest facts."""
+    return is_first_run()
 
 
 def _missing_status() -> str:
