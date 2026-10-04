@@ -223,17 +223,27 @@ class _POTWorker(QThread):
         """
         from minint.infra import components_registry as components
         from minint.infra.node_provider_service import bundled_npm_ok, node_exe
+        from minint.infra.pot_server_service import built_server_js
+        from minint.infra.ytdlp.inprocess import package_entry
 
-        # node — 바이너리는 있으나 npm이 없는 '부분 손상'
+        # node — 바이너리 자체가 없거나 npm이 없는 '부분 손상'
         node = node_exe(probe_version=False)
-        if node and not bundled_npm_ok(node):
+        if not node or not bundled_npm_ok(node):
             self.missing.append("node")
+
+        # yt-dlp — 대표 패키지 파일이 없으면 POT 실행 전 복구해야 한다.
+        if not package_entry():
+            self.missing.append("ytdlp")
 
         # ffmpeg — deps가 파일 없음으로 보고했으면 여기서 받는다.
         # (prewarm은 원래 ffmpeg을 건너뛰었는데, 손상 상태로 POT를 시작하면
         #  어차피 bgutil 빌드가 ffmpeg 없이 진행되지 않는다)
         if not components.ffmpeg_exe():
             self.missing.append("ffmpeg")
+
+        # bgutil — 소스/빌드 산출물이 없으면 서버 heal 대상이다.
+        if not built_server_js():
+            self.missing.append("bgutil")
 
     def _heal_missing(self) -> None:
         """`self.missing`에 적힌 의존성만 실제로 받는다 (진행 바 포함)."""

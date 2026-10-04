@@ -229,6 +229,62 @@ def _drop_manifest_record(monkeypatch, base, name):
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(base))
 
 
+class TestPotWorkerMissingDetection:
+    def test_detect_missing_marks_node_when_runtime_is_absent(self, monkeypatch):
+        from minint.control.pot_coordinator import _POTWorker
+
+        worker = _POTWorker()
+        monkeypatch.setattr(
+            "minint.infra.node_provider_service.node_exe",
+            lambda probe_version=False: None,
+        )
+        monkeypatch.setattr(
+            "minint.infra.components_registry.ffmpeg_exe",
+            lambda: object(),
+        )
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.built_server_js",
+            lambda: object(),
+        )
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.inprocess.package_entry",
+            lambda: object(),
+        )
+
+        worker._detect_missing()
+
+        assert worker.missing == ["node"]
+
+    def test_detect_missing_marks_ytdlp_and_bgutil_artifacts(self, monkeypatch):
+        from minint.control.pot_coordinator import _POTWorker
+
+        worker = _POTWorker()
+        monkeypatch.setattr(
+            "minint.infra.node_provider_service.node_exe",
+            lambda probe_version=False: object(),
+        )
+        monkeypatch.setattr(
+            "minint.infra.node_provider_service.bundled_npm_ok",
+            lambda node: True,
+        )
+        monkeypatch.setattr(
+            "minint.infra.components_registry.ffmpeg_exe",
+            lambda: object(),
+        )
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.built_server_js",
+            lambda: None,
+        )
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.inprocess.package_entry",
+            lambda: None,
+        )
+
+        worker._detect_missing()
+
+        assert worker.missing == ["ytdlp", "bgutil"]
+
+
 class TestS1AllModulesMissing:
     """S1: 네 개 컴포넌트 + POT 서버가 전부 없는 첫 실행."""
 
@@ -629,4 +685,3 @@ class TestS5VerifyIntegrityUnderAbsence:
         ok, missing = updater.verify_deps_integrity()
         assert isinstance(ok, bool)
         assert isinstance(missing, list)
-
