@@ -30,6 +30,42 @@ class DependencyOrchestrator:
     repair_attempted: bool = False
     history: list[LifecycleState] = field(default_factory=list)
 
+    def begin_repair(self, startup_state: State) -> bool:
+        """Reserve the single startup repair attempt and expose its lifecycle."""
+        if self.state is LifecycleState.FAILED_LOCK or self.repair_attempted:
+            self._transition(
+                LifecycleState.FAILED_LOCK,
+                "repair already attempted this startup",
+            )
+            return False
+        if startup_state is State.READY:
+            self._transition(LifecycleState.HEALTHY, "dependencies are healthy")
+            self._transition(LifecycleState.READY, "dependencies ready")
+            return False
+
+        self.repair_attempted = True
+        repair_state = (
+            LifecycleState.PROVISIONING
+            if startup_state is State.FIRST_RUN
+            else LifecycleState.REPAIRING
+        )
+        self._transition(repair_state, "provisioning dependencies")
+        return True
+
+    def complete_repair(self, success: bool) -> LifecycleState:
+        """Close an in-flight startup repair without starting a second one."""
+        if self.state not in {
+            LifecycleState.PROVISIONING,
+            LifecycleState.REPAIRING,
+        }:
+            return self.state
+        if success:
+            self._transition(LifecycleState.HEALTHY, "dependency repair completed")
+            self._transition(LifecycleState.READY, "dependencies ready")
+        else:
+            self._transition(LifecycleState.FAILED_LOCK, "dependency repair failed")
+        return self.state
+
     def run(self, startup_state: State, repair: Callable[[], bool]) -> LifecycleState:
         if self.state is LifecycleState.FAILED_LOCK:
             return self.state
@@ -40,23 +76,8 @@ class DependencyOrchestrator:
             self._transition(LifecycleState.READY, "dependencies ready")
             return self.state
 
-        if self.repair_attempted:
-            self._transition(LifecycleState.FAILED_LOCK, "repair already attempted this startup")
-            return self.state
-
-        self.repair_attempted = True
-        repair_state = (
-            LifecycleState.PROVISIONING
-            if startup_state is State.FIRST_RUN
-            else LifecycleState.REPAIRING
-        )
-        self._transition(repair_state, "provisioning dependencies")
-        repaired = repair()
-        if repaired:
-            self._transition(LifecycleState.HEALTHY, "dependency repair completed")
-            self._transition(LifecycleState.READY, "dependencies ready")
-        else:
-            self._transition(LifecycleState.FAILED_LOCK, "dependency repair failed")
+        if self.begin_repair(startup_state):
+            self.complete_repair(repair())
         return self.state
 
     def _transition(self, state: LifecycleState, message: str) -> None:

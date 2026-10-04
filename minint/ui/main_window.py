@@ -51,6 +51,11 @@ from minint.core.diagnostics.log_event import LogEvent
 from minint.core.media import format_stream_summary
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
+from minint.infra.provisioning.orchestrator import (
+    DependencyOrchestrator,
+    LifecycleState,
+)
+from minint.infra.provisioning.verdict import State
 from minint.infra.watchdog import (
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
@@ -291,6 +296,7 @@ class MainWindow(QMainWindow):
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
+        self._dependency_orchestrator = DependencyOrchestrator()
 
         # [v4.0.0 Phase 2] 기동 타이머를 Coordinator 소유로 시작한다.
         # 500ms deps 검사 / 700ms 무결성 / 1초 워치독 폴링이 여기서 예약된다.
@@ -1302,13 +1308,19 @@ class MainWindow(QMainWindow):
         [Perf] 게이트는 "검사를 끝냈는가"만 요구하므로 PyPI 조회 결과를 기다리지 않는다.
         네트워크 조회는 UpdateWorker가 stale_found로 별도 발행한다.
         """
-        from minint.infra.updater import is_first_run
+        from minint.infra.updater import is_first_run, startup_state
 
         # [First run] 첫 실행은 검사 결과(not installed 등)를 띄우지 않고
         # 곧바로 수급(progress bar)을 시작한다. 의존성 라인 대신 진행률이
         # 바로 보이는 것이 정직하고, "고장났다"는 오해를 만들지 않는다.
         if is_first_run():
             self._start_first_run_provisioning()
+            return
+
+        if startup_state() is State.DAMAGE:
+            self._startup_coord.report_deps(False, "deps damage: repairing")
+            if self._dependency_orchestrator.begin_repair(State.DAMAGE):
+                self._start_repair_provisioning()
             return
 
         self._stale_updates = False
@@ -1355,10 +1367,25 @@ class MainWindow(QMainWindow):
         """
         self._stale_updates = False
         self._retire_qthread(self.update_worker)
+        self._dependency_orchestrator.begin_repair(State.FIRST_RUN)
 
         # 게이트는 닫힌 채로 — 수급 완료 시 _on_upgrade_done이 연다
         self._startup_coord.report_deps(False, "first run: provisioning")
 
+        self.update_worker = UpdateWorker(
+            self,
+            upgrade=True,
+            stale_updates=[],
+            channel=self.cfg.get("update_channel", "stable"),
+            check_updates=self.cfg.get("auto_update_check", True),
+        )
+        self.update_worker.upgrade_done.connect(self._on_upgrade_done)
+        self.update_worker.start()
+
+    def _start_repair_provisioning(self):
+        """Repair startup dependencies through the existing progress pipeline."""
+        self._stale_updates = False
+        self._retire_qthread(self.update_worker)
         self.update_worker = UpdateWorker(
             self,
             upgrade=True,
@@ -1403,6 +1430,11 @@ class MainWindow(QMainWindow):
 
     def _on_upgrade_done(self, ok: bool, summary: str):
         """업그레이드 완료 수신 — 실패 목록 리셋 및 prewarm 순차 실행."""
+        if self._dependency_orchestrator.state in {
+            LifecycleState.PROVISIONING,
+            LifecycleState.REPAIRING,
+        }:
+            self._dependency_orchestrator.complete_repair(ok)
         if ok:
             self._deps_failed = []
         self._startup_coord.report_upgrade(ok, summary)

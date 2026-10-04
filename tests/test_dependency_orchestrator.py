@@ -48,3 +48,11 @@ def test_first_run_uses_provisioning_lifecycle():
 
     assert orchestrator.run(State.FIRST_RUN, lambda: True) is LifecycleState.READY
     assert LifecycleState.PROVISIONING in orchestrator.history
+
+
+def test_repair_can_be_completed_by_async_worker():
+    orchestrator = DependencyOrchestrator()
+
+    assert orchestrator.begin_repair(State.DAMAGE) is True
+    assert orchestrator.complete_repair(False) is LifecycleState.FAILED_LOCK
+    assert orchestrator.begin_repair(State.DAMAGE) is False
