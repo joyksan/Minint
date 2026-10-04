@@ -16,6 +16,10 @@ from pathlib import Path
 from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
+from minint.infra.provisioning.channel_transition import (
+    ChannelTransitionDecision,
+    record_stable_channel,
+)
 from minint.infra.provisioning.committer import Committer
 from minint.infra.provisioning.executor import Executor, ProvisionResult
 from minint.infra.provisioning.planner import Planner, ProvisionPlan
@@ -61,6 +65,20 @@ class ProvisioningManager:
 
         with provisioning_lock():
             return await self._ensure_all_locked(stale_only=stale_only, channel=channel)
+
+    def transition_ytdlp_to_stable(
+        self, stable_version: str, artifact_path: Path
+    ) -> ChannelTransitionDecision:
+        """Record a validated channel-only switch without invoking a downloader."""
+        from minint.infra.provisioning.auditor import HealthAuditor
+
+        report = HealthAuditor().audit("ytdlp", artifact_path)
+        return record_stable_channel(
+            self.committer.manifest,
+            self.base_dir,
+            stable_version,
+            report,
+        )
 
     async def _ensure_all_locked(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
         """잠금 구간 내부 — `ensure_all`의 실제 구현."""

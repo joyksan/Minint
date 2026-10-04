@@ -17,6 +17,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - startup에서 retired dependency migration 호출을 제거하고 manifest 단일 저장 경로에 맞춰 테스트 fixture와 계약을 정렬
 - provisioning plan과 manifest 기록 사이에 stable/nightly channel 메타데이터를 보존
 - subprocess 없이 의존성 산출물의 부재·0바이트·Windows PE 헤더를 수집하는 초경량 HealthAuditor 추가
+- yt-dlp nightly→stable 전환을 다운로드 없는 `RECORD_CHANNEL_SWITCH`와 실제 `PROVISION_STABLE` action으로 분리
 
 #### 검증
 
