@@ -188,6 +188,27 @@ LOG_COLOR_ACCENT_ALT = ACCENT_ALT
 LOG_COLOR_FETCH = SUCCESS      # #00D8B4 (민트/시안 — SPEC-2026-UI-002)
 LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 
+### 포맷 ID 강조색 (v4.0.0[13])
+#
+# [왜 전용 상수인가] 종전 스펙 줄 ID 는 `LOG_COLOR_FETCH` 를 썼다. 그런데 그
+# 상수는 `SUCCESS` 의 재사용 별칭이고 이름은 "수집 중" 이다. 즉 **의미가 다른
+# 두 용도가 한 색을 공유**하고 있었다. 다른 코드가 FETCH 를 손보면 ID 색까지
+# 함께 바뀌어, 어느 쪽이 바뀌는지 알 수 없는 재발 구조가 된다.
+#
+# [색을 바꾼 이유 — 사용자 판단 (2026-10-05)]
+# 민트(#00D8B4) 는 값색(#e8eaed) 대비 1.52:1 이라 노랗게 튀었다. 사용자는
+# "명확한 분리로 튀는 것보다 흰색에 가깝되 ID 는 식별되는 색" 을 원했다.
+#
+#   후보        배경 대비   값색 대비   값색 ΔE   팔레트 최소ΔE
+#   민트 00D8B4   10.6:1      1.52:1       240         0
+#   라벤더 b4a7ff  9.2:1      1.76:1        87       131  ← 채택
+#   리프   a8e6a3  13.4:1      1.20:1        98        82
+#
+# 라벤더는 파스텔 후보 중 값색 대비가 가장 높고(값에 덜 묻힘), 기존 팔레트
+# (청록·주황·옐로·레드)와는 가장 멀다(ΔE 131). 민트보다 튀지 않으면서
+# 식별은 유지되는 지점이 여기다.
+LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
+
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #2a3a35; }}

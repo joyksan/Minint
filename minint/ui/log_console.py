@@ -42,7 +42,7 @@ from minint.core.diagnostics.log_event import (
 )
 from minint.ui.theme import (
     LOG_COLOR_ERROR,
-    LOG_COLOR_FETCH,
+    LOG_COLOR_FORMAT_ID,
     LOG_COLOR_INFO,
     LOG_COLOR_STRUCT,
     LOG_COLOR_SUCCESS,
@@ -1133,8 +1133,8 @@ def _spec_id_segments(line):
         # 태그 앞의 일반 텍스트
         if start > cursor:
             segments.append((line[cursor:start], LOG_COLOR_VALUE))
-        # 공백 + ID(청록색) + 나머지
-        segments.append((line[start:id_end], LOG_COLOR_FETCH))
+        # 공백 + ID(라벤더) + 나머지
+        segments.append((line[start:id_end], LOG_COLOR_FORMAT_ID))
         if end > id_end:
             segments.append((line[id_end:end], LOG_COLOR_VALUE))
         cursor = end
