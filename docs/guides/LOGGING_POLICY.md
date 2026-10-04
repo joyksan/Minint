@@ -2,7 +2,7 @@
 
 > **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
 > **관련 문서**: [DEVELOPMENT_GUARDRAILS.md](DEVELOPMENT_GUARDRAILS.md) │ [core_pipeline_architecture.md](../architecture/core_pipeline_architecture.md) │ [ui_and_signal_map.md](../architecture/ui_and_signal_map.md)  
-> **관련 플랜**: [`[v4.0.0][9]single_emit_dual_projection_logging_plan.md`](../../tasks/active/[v4.0.0][9]single_emit_dual_projection_logging_plan.md)  
+> **관련 플랜**: [`[v4.0.0][9]single_emit_dual_projection_logging_plan.md`](../../tasks/archive/[v4.0.0][9]single_emit_dual_projection_logging_plan.md) (완료·archive) · [`[v4.0.0][12]pixel_rendered_format_picker_plan.md`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md) (후속 UI 계획)
 > **근거 리포트**: [`20261004_APP_LOGGING_SYSTEM_AUDIT_REPORT.md`](../../tasks/reports/20261004_APP_LOGGING_SYSTEM_AUDIT_REPORT.md)
 
 ---
@@ -56,6 +56,17 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 
 - **영구 기록 (File/Storage)**: 모든 CLI 명령어, 표준 출력/에러, 네트워크 트랜잭션, 트레이스백은 단 한 줄의 누락 없이 파일(`logs/minint_*.log`)에 순차 append된다.
 - **화면 표시 (GUI View)**: F12 창(`VerboseLogWindow`)과 내부 버퍼는 진행률 틱을 수천 줄의 새 줄로 개행하지 않는다. `component_id`가 부여된 진행 틱은 뷰 계층에서 반드시 제자리 갱신으로 처리된다.
+
+### 1.4 포맷 선택기 라이프사이클의 채널 분리
+
+- 포맷 선택기는 메인 TUI 콘솔 viewport 내부에서만 표시되며, 별도 모달 창을
+  생성하지 않는다.
+- 사용자가 선택을 확정하거나 취소했다는 라이프사이클 원문은 F12와 파일 로그에
+  남기고, 메인 TUI에는 별도의 성공/취소 로그를 추가하지 않는다.
+- 확정 결과는 `analysis-stream-spec` component를 제자리 갱신해 분석 카드의
+  두 번째 줄에 표시한다. 새 로그 행을 추가해 분석 카드를 세 줄로 늘리지 않는다.
+- 후속 픽셀 캔버스 전환에서도 이 채널 계약은 유지하며, 렌더링 방식 변경이
+  로그 라우팅 판정을 바꾸지 않는다.
 
 ---
 

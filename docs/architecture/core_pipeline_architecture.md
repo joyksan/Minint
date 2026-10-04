@@ -47,9 +47,13 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 
 ---
 
-## 2. 모듈 전수 명세 (v4.0.0 실측 90개 모듈 기준선 — 2026-10-03)
+## 2. 계층별 모듈 현황 (v4.0.0 실측 107개 계층 모듈 기준선 — 2026-10-05)
 
-### 2.1 UI 계층 (`minint/ui/`, 10개 모듈)
+> 모듈 수는 `minint/{ui,control,workers,pipeline,core,infra}` 아래의 Python 파일을
+> `__init__.py` 포함으로 집계한 현재 소스 기준이다. `minint/__init__.py`는 계층
+> 외 루트 패키지 파일이므로 107개에 포함하지 않는다.
+
+### 2.1 UI 계층 (`minint/ui/`, 18개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -63,8 +67,9 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar 재수출 Facade |
 | `ui/components/header_bar.py` | `HeaderBar` | 앱 타이틀, 버전 라벨, 상태 인디케이터 위젯 |
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
+| `ui/components/format_picker_overlay.py` | `FormatPickerOverlay` | 콘솔 viewport 내부 포맷 선택 lifecycle, 선택 ID signal, 분석 stream spec 제자리 갱신 연결 |
 
-### 2.2 제어 계층 (`minint/control/`, 7개 모듈)
+### 2.2 제어 계층 (`minint/control/`, 9개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -85,7 +90,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `workers/analyzer.py` | `AnalyzeWorker` | 비동기 메타데이터 분석 QThread (yt-dlp 순정 단일 호출) |
 | `workers/updater.py` | `UpdateWorker` | 의존성 백그라운드 검사 및 프로비저닝 수행 QThread |
 
-### 2.4 파이프라인 계층 (`minint/pipeline/`, 16개 모듈)
+### 2.4 파이프라인 계층 (`minint/pipeline/`, 17개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -106,7 +111,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `pipeline/target_downloader/flatten.py` | `flatten_playlist` | 재생목록 및 다중 타깃 평탄화 |
 | `pipeline/target_downloader/error.py` | `handle_dl_error` | 다운로드 예외 정규화 및 분류 |
 
-### 2.5 코어 도메인 계층 (`minint/core/`, 21개 모듈)
+### 2.5 코어 도메인 계층 (`minint/core/`, 22개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -132,7 +137,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/diagnostics/log_emitter_service.py` | `format_log_line` | 16블록 선두 게이지 및 TUI 콘솔 문자열 조판기 |
 | `core/diagnostics/progress_bar.py` | `render_bar` | Sleek Dash & Head 프레임리스 게이지 바 렌더링 헬퍼 |
 
-### 2.6 인프라 계층 (`minint/infra/`, 31개 모듈)
+### 2.6 인프라 계층 (`minint/infra/`, 37개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |

@@ -57,6 +57,17 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
   - **절단 방향은 오른쪽(tail)**: 헤더 32자 고정폭이 컬럼 앵커이므로 앞은 절대 자르지 않으며, 잘림 표시 `…`도 끝에 붙음.
   - 헤더/msg 경계는 `TUI_HEADER_CHARS`(32) + `TUI_COLUMN_GAP`(3) = **문자 위치**로 확정.
 
+### 2.1-a `ui/components/format_picker_overlay.py` (`FormatPickerOverlay`)
+
+- **현재 책임**: 콘솔 viewport 내부에서 비디오·오디오 포맷 선택 lifecycle과
+  `format_confirmed`/`format_cancelled` signal 계약을 제공한다.
+- **현재 표시 방식**: child widget 내부에 선택 목록을 표시하고, 확정 결과는
+  `analysis-stream-spec` component를 제자리 갱신한다. 선택 lifecycle 로그는
+  F12 전용이다.
+- **목표 표시 방식**: [`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md)에 따라
+  Qt layout/list item 조판을 제거하고 앱 소유 geometry + 단일 `QPainter`
+  캔버스로 전환한다. 기존 분석 카드의 4컬럼 포매터는 변경하지 않는다.
+
 ### 2.2 `ui/dialogs.py`
 
 - **책임**: 앱 내에서 발생하는 모든 독립된 팝업 대화상자(Dialog) 컬렉션.

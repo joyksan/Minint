@@ -1,6 +1,7 @@
 # TESTING_GUIDE.md — 테스트 자산 명세 및 검증 가이드
 
 > **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
+> **현재 기준선**: 2026-10-05 · macOS · `1084 passed, 19 skipped, 1 warning`
 > **관련 문서**: [DEVELOPMENT_GUARDRAILS.md](DEVELOPMENT_GUARDRAILS.md) │ [core_pipeline_architecture.md](../architecture/core_pipeline_architecture.md) │ [release-and-cicd.md](release-and-cicd.md)
 
 ---
@@ -33,9 +34,9 @@
 
 ## 2. 테스트 자산 명세
 
-> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 총 78개 테스트 모듈 운영 중. `scripts/smoke_test.py` 1초 무결점 하네스 포함.
+> **v4.0.0 실측 현황**: `tests/` 디렉터리 내 Python 테스트 모듈 98개 운영 중. `scripts/smoke_test.py` 1초 무결점 하네스 포함.
 
-### 2.1 주요 도메인별 테스트 자산 목록 (v4.0.0 기준선 — 2026-10-03 실측)
+### 2.1 주요 도메인별 테스트 자산 목록 (v4.0.0 기준선 — 2026-10-05 실측)
 
 | 도메인 분류 | 모듈 경로 | 성격 | 핵심 검증 대상 및 계약 |
 | --- | --- | --- | --- |
@@ -140,4 +141,3 @@
 | **[C4] 종료 코드 정합성** | 결함 발견 시 정확한 exit code를 반환하는가? | 결함 탐지에도 `exit 0`으로 종료되는 무음 성공(Silent Pass) 실패 |
 | **[C5] 샌드박스 및 비파괴성** | 실행 후 로컬 환경을 오염시키지 않는가? | 파일 0바이트 방치, 좀비 프로세스 방치, 원복 실패 시 실패 |
 | **[C6] 방어적 사전조건 가드** | 의존 자산 부재 시 우아하게 처리되는가? | 산출물 부재 시 `AttributeError`/`TypeError` 크래시 시 실패 |
-
