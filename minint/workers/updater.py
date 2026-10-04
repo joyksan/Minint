@@ -313,24 +313,11 @@ class UpdateWorker(QThread):
             component_id=component_id, is_progress=is_progress,
         )
 
-    @staticmethod
-    def _had_action(tui_line):
-        """수급 진행 로그인지 판별 — 모듈 docstring의 '요약 결론' 축약용.
-
-        [사용처] `_provision_cb`가 이 판정으로 진행 로그를 세어 '요약 결론'
-        1줄만 남긴다. `work_tick` 발행은 2026-10-01에 제거되었고(구독자 0건),
-        이 판정 자체는 요약 축약에 계속 쓰인다.
-        """
-        from minint.core.diagnostics.log_event import safe_log_msg
-        text = safe_log_msg(tui_line)
-        verb = ("downloading", "fetching", "installing", "extracting",
-                "reinstalling", "reconfiguring", "brew install")
-        return any(v in text.lower() for v in verb)
-
     def _do_upgrade(self):
         import asyncio
 
         from minint.infra.provisioning import ProvisioningManager
+        from minint.infra.provisioning.models import ComponentUpdateResult
 
         # ProvisioningManager 단일 파이프라인으로 ytdlp, ffmpeg, node, bgutil 4개 컴포넌트 일괄 병렬 수급
         mgr = ProvisioningManager(log_func=lambda evt, **kwargs: self._provision_cb(
@@ -350,17 +337,28 @@ class UpdateWorker(QThread):
             self.upgrade_done.emit(False, f"provisioning error: {e}")
             return
 
-        ok = [r for r in results if r.success]
-        failed = [r for r in results if not r.success]
+        outcomes = [ComponentUpdateResult.from_provision(r) for r in results]
+        ok = [r for r in outcomes if r.success]
+        failed = [r for r in outcomes if not r.success]
 
         if ok:
-            raw_log.raw("deps", f"{len(ok)} provisioned components ready", to_tui=False)
+            changed = sum(1 for result in ok if result.changed)
+            raw_log.raw(
+                "deps",
+                f"{len(ok)} provisioned components ready"
+                f"{f' ({changed} changed)' if changed else ''}",
+                to_tui=False,
+            )
         if failed:
             for r in failed:
                 raw_log.raw("deps", emit_error_standard("DEPS", r.component.upper(), r.error or "unknown", "check logs (F12)"), to_tui=True)
 
         ok_overall = (len(failed) == 0) and (len(ok) > 0 or len(results) == 0)
-        summary = f"{len(ok)} ok, {len(failed)} failed" if failed else f"{len(ok)} components provisioned"
+        summary = (
+            f"{len(ok)} ok, {len(failed)} failed"
+            if failed
+            else f"{len(ok)} components provisioned"
+        )
         self.upgrade_done.emit(ok_overall, summary)
         # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
         try:

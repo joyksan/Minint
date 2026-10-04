@@ -20,6 +20,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - yt-dlp nightly→stable 전환을 다운로드 없는 `RECORD_CHANNEL_SWITCH`와 실제 `PROVISION_STABLE` action으로 분리
 - `is_first_run()` 판정을 `dl_config.json` 존재 여부에서 manifest·artifact 사실 기반 `StartupStateResolver`로 전환
 - `DependencyOrchestrator` 상태 머신과 기동당 1회 repair 상한, `FAILED_LOCK` 종단 상태 추가
+- 의존성 게이트의 문자열 `"block"` 반환을 `Gate.BLOCK` enum으로 교체하고, 수급 결과 판정을 구조화된 `ComponentUpdateResult`로 전환
 
 #### 검증
 
