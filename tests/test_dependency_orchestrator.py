@@ -1,0 +1,50 @@
+import pytest
+
+from minint.infra.provisioning.orchestrator import (
+    DependencyOrchestrator,
+    LifecycleState,
+)
+from minint.infra.provisioning.verdict import State
+
+
+def test_healthy_dependencies_close_ready_loop():
+    orchestrator = DependencyOrchestrator()
+
+    result = orchestrator.run(State.READY, lambda: pytest.fail("repair must not run"))
+
+    assert result is LifecycleState.READY
+    assert orchestrator.history == [
+        LifecycleState.EVALUATING,
+        LifecycleState.HEALTHY,
+        LifecycleState.READY,
+    ]
+
+
+def test_failed_repair_enters_terminal_lock_and_does_not_retry():
+    attempts = 0
+    orchestrator = DependencyOrchestrator()
+
+    def repair():
+        nonlocal attempts
+        attempts += 1
+        return False
+
+    assert orchestrator.run(State.DAMAGE, repair) is LifecycleState.FAILED_LOCK
+    assert orchestrator.run(State.DAMAGE, repair) is LifecycleState.FAILED_LOCK
+    assert attempts == 1
+
+
+def test_successful_repair_returns_ready():
+    emitted = []
+    orchestrator = DependencyOrchestrator(emit=lambda state, message: emitted.append((state, message)))
+
+    assert orchestrator.run(State.UPDATE, lambda: True) is LifecycleState.READY
+    assert LifecycleState.REPAIRING in orchestrator.history
+    assert emitted[-1][0] is LifecycleState.READY
+
+
+def test_first_run_uses_provisioning_lifecycle():
+    orchestrator = DependencyOrchestrator()
+
+    assert orchestrator.run(State.FIRST_RUN, lambda: True) is LifecycleState.READY
+    assert LifecycleState.PROVISIONING in orchestrator.history

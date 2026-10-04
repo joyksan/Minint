@@ -54,6 +54,7 @@ class State(Enum):
     FIRST_RUN = "first_run"
     UPDATE = "update"
     DAMAGE = "damage"
+    FAILED_LOCK = "failed_lock"
 
 
 class Gate(Enum):
