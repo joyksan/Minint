@@ -4,6 +4,7 @@ writable_base()/provision_manifest.json에 저장.
 모든 구성요소의 버전/출처/경로/검증시점 영구 기록.
 """
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -468,8 +469,11 @@ class ProvisionManifest:
             "last_full_update": self.last_full_update,
         }
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        with tmp.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data, indent=2, ensure_ascii=False))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
 
         if _is_state_root(base_dir):
             from minint.core import config

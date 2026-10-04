@@ -23,6 +23,7 @@
 읽기가 필요해지면 그 요구와 함께 테스트를 추가한다.
 """
 import json
+import os
 from dataclasses import asdict
 
 from minint.infra.provisioning.manifest import (
@@ -117,6 +118,22 @@ class TestHistoryPersistence:
 
         assert "ytdlp" in data.get("history", {})
         assert data["history"]["ytdlp"][0]["version"] == "1.0"
+
+    def test_save_flushes_and_syncs_before_replace(self, tmp_path, monkeypatch):
+        m = ProvisionManifest.load(tmp_path)
+        m.update_component(_rec("ytdlp", "1.0"))
+        fsync_calls = []
+        original_fsync = os.fsync
+
+        def record_fsync(fd):
+            fsync_calls.append(fd)
+            return original_fsync(fd)
+
+        monkeypatch.setattr(os, "fsync", record_fsync)
+        m.save(tmp_path)
+
+        assert fsync_calls, "manifest 저장은 atomic replace 전에 fsync해야 한다"
+        assert (tmp_path / ProvisionManifest.MANIFEST_FILENAME).exists()
 
     def test_missing_history_key_loads_empty(self, tmp_path):
         """구버전 manifest(히스토리 없음)도 빈 이력으로 열린다.
