@@ -34,8 +34,12 @@ def test_f12_raw_msg_no_double_stamp():
     ev = LogEvent(stage="DL", status="RUN", scope="YT",
                   pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="raw line")
     main_module.MainWindow._mirror_event_full(m, ev, False)
-    # 컬럼화 없이 원문만 — 스탬프는 _mirror_full_log 1곳에서만 찍힌다.
-    assert m.rendered == [("raw line", False)]
+    # [v4.0.0 Plan 11] F12 3칼럼 규격: LAYER(5) + 슬롯(3) + MODULE(13) + 슬롯(3) + msg
+    # 스탬프는 _mirror_full_log 1곳에서만 찍히므로 line 자체에 타임스탬프가 없어야 하고 원문이 보존되어야 함.
+    assert len(m.rendered) == 1
+    assert m.rendered[0][0].endswith("raw line")
+    assert m.rendered[0][1] is False
+    assert "[" not in m.rendered[0][0]
 
 
 def test_apply_post_opts_subtitles_thumbnail_chapters():
