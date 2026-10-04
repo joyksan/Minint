@@ -20,7 +20,9 @@ bot-block 판정에 없어 마지막 폴백까지 도달하지도 못했다.
    후속한다.
 """
 import copy
+import errno
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -132,6 +134,47 @@ def test_stainless_call_success(monkeypatch):
         "client_used가 되살아났다 — 순정 위임 시대에 강제 클라이언트가 "
         "폴백 체인을 덮어쓴다"
     )
+
+
+def test_dependency_fault_repairs_and_retries_once(monkeypatch):
+    w = _worker()
+    calls = 0
+
+    def extract(_url):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError(errno.ENOEXEC, "Exec format error")
+        return {"formats": [{"id": "f1"}]}
+
+    monkeypatch.setattr(w, "_extract_youtube", extract)
+    monkeypatch.setattr(
+        "minint.infra.provisioning.bridge.provision_component_sync",
+        lambda *args, **kwargs: SimpleNamespace(success=True),
+    )
+    monkeypatch.setattr(
+        "minint.infra.provisioning.bridge.provision_all_sync",
+        lambda *args, **kwargs: [SimpleNamespace(success=True)],
+    )
+
+    assert w._extract_with_repair("u")["formats"] == [{"id": "f1"}]
+    assert calls == 2
+
+
+def test_business_error_is_not_retried(monkeypatch):
+    w = _worker()
+    calls = 0
+
+    def extract(_url):
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("Video unavailable for legal reasons")
+
+    monkeypatch.setattr(w, "_extract_youtube", extract)
+
+    with pytest.raises(RuntimeError, match="Video unavailable"):
+        w._extract_with_repair("u")
+    assert calls == 1
 
 
 # ── [PERF v3.13.0] 단일 영상 분석은 extract_info 1회로 끝난다 ──────────

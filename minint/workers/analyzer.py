@@ -53,7 +53,9 @@ from minint.core.media import (
 )
 from minint.core.text_parser import clean_ansi
 from minint.infra.po_client import extract_video_id
+from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 
 
 class AnalyzeWorker(QThread):
@@ -74,6 +76,7 @@ class AnalyzeWorker(QThread):
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()
+        self._dependency_orchestrator = DependencyOrchestrator()
 
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
     # 앱 레벨 수동 로테이션 제거 — 단일 auto 호출로 순정이 알아서 최적 클라 선택 + EJS 솔버 작동
@@ -168,6 +171,38 @@ class AnalyzeWorker(QThread):
         # 해가 된다.
         # (예외를 삼키지 않고 그대로 상승 — 호출자 run()의 원인 분류가 처리)
         return info
+
+    def _extract_with_repair(self, url):
+        """Retry extraction once after a centrally approved dependency repair."""
+        try:
+            return self._extract_youtube(url)
+        except Exception as error:
+            def _repair(fault: RuntimeFault) -> bool:
+                from minint.infra.provisioning.bridge import (
+                    provision_all_sync,
+                    provision_component_sync,
+                )
+
+                if fault.component:
+                    result = provision_component_sync(
+                        fault.component,
+                        log_func=None,
+                        force=True,
+                    )
+                    return result is None or bool(getattr(result, "success", False))
+                results = provision_all_sync(log_func=None, stale_only=True)
+                return bool(results) and all(
+                    bool(getattr(result, "success", False)) for result in results
+                )
+
+            interceptor = RuntimeFaultInterceptor(
+                lambda fault: self._dependency_orchestrator.handle_runtime_fault(
+                    fault, _repair
+                )
+            )
+            if not interceptor.intercept(error):
+                raise
+            return self._extract_youtube(url)
 
     def run(self):
         from minint.core.diagnostics import raw_log_handler as raw_log
@@ -310,7 +345,7 @@ class AnalyzeWorker(QThread):
                 #   불리언 flat는 playlist 파서를 통째로 건너뛰고, 그래서
                 #   40초가 나온다. 2회차가 `flat=False`을 쓰던 것은 이
                 #   탐색 비용을 **playlist가 아닐 때만** 지불하기 위해서였다.
-                info = self._extract_youtube(self.target_url)
+                info = self._extract_with_repair(self.target_url)
                 _t = str(info.get("_type") or "")
 
                 if _t == "playlist":
@@ -450,4 +485,3 @@ class AnalyzeWorker(QThread):
                 err = log_error.classify(clean_ansi(str(ex)))
             # [F12] 원문은 보존한다(§12-47 F12 = 원문 창고). TUI는 요약만.
             self.error_occurred.emit(err)
-
