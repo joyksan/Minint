@@ -437,10 +437,10 @@ def _check_deps_uncached(log_func=None):
             path = resolve()
         except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
             log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
-            return _missing_status(), "not installed", "block"
+            return _missing_status(), "not installed", Gate.BLOCK
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
-            return _missing_status(), "not installed", "block"
+            return _missing_status(), "not installed", Gate.BLOCK
 
         rec = manifest.components.get(label)
         if rec and rec.version:
@@ -453,7 +453,7 @@ def _check_deps_uncached(log_func=None):
         log_f12_net(f"[{label}] manifest record missing -> probe for version")
         ver = probe(path)
         if not ver:
-            return _missing_status(), "not installed", "block"
+            return _missing_status(), "not installed", Gate.BLOCK
         return "OK", f"{version_of(ver)} at {path}", "ok"
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
