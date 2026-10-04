@@ -69,21 +69,32 @@ def sanitize_module_name(name: str, max_len: int = 13) -> str:
     return name
 
 
-# [v3.13.0 BUG-26] TUI 헤더 고정폭 — SSOT는 core에 있다.
+# [v4.0.0][13] TUI 헤더 고정폭 — SSOT는 core에 있다.
 #
-#   [HH:MM:SS](11) + STAGE(5) + gap(3) + STATUS(5) + gap(3) + SCOPE(5) = 32
+#   STAGE(5) + gap(3) + STATUS(5) + gap(3) + SCOPE(5) = 21
+#
+# [v4.0.0][13 타임스탬프 제거] 종전에는 앞에 `[HH:MM:SS] `(11자)가 붙어
+# 헤더가 32자였다. TUI는 **지금 이 순간 무슨 일이 일어나는지**를 보여주는
+# 화면이라 절대시각 정보가 애초에 불필요했고, progress 틱마다 시각이 바뀌어
+# 컬럼 앵커를 흔들었다. 그래서 TUI 헤더에서 시각을 뺀다.
+#
+# [F12은 유지 — 완전히 다른 조판 경로다] 타임스탬프는 상세 로그(F12)와 로그
+# 파일에 그대로 남는다. F12은 `log_mirror.mirror_full_log()` 이 `time.strftime`를
+# **직접 호출해** 시각을 찍고, `mirror_event_full()`은 LAYER/MODULE만 조판한다.
+# 즉 TUI 포매터(`log_emitter_service`)를 공유하지 않으므로, 여기서 시각을 빼도
+# F12은 무사하다. 그래서 `TUI_TIMESTAMP_CHARS` 는 이제 **0**이다.
 #
 # ui/log_console.py가 이 값을 import한다(core가 ui를 참조하면 계층이 뒤집힌다).
 # 헤더를 공백으로 비울 때도 **길이는 그대로**여야 _render_clamp()의
-# line[:32] 분리·_status_field()의 STATUS 슬롯[19:24]·TuiGridOverlay의 열 경계가
-# 모두 살아 있다. content를 지우되 width는 지우지 않는 이유다.
-TUI_TIMESTAMP_CHARS = 11
+# line[:21] 분리·TuiGridOverlay의 열 경계가 모두 살아 있다.
+# content를 지우되 width는 지우지 않는 이유다.
+TUI_TIMESTAMP_CHARS = 0
 TUI_COLUMN_WIDTH = 5
 TUI_COLUMN_GAP = 3
 TUI_HEADER_CHARS = (
     TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP
     + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP + TUI_COLUMN_WIDTH
-)  # = 32
+)  # = 21
 
 
 @dataclass(slots=True)
@@ -121,7 +132,10 @@ class LogEvent:
     component_id: str | None = None
     is_progress: bool = False
     # [v3.13.0 BUG-26] 직전 줄의 연속 facet인가 — TUI 헤더(STAGE/STATUS/SCOPE)를
-    # 공백으로 비운다. 타임스탬프는 남는다.
+    # 공백으로 비운다.
+    #
+    # [v4.0.0][13] 종전에는 "타임스탬프는 남는다"는 예외가 있었으나 TUI에서
+    # 시각이 제거되며 사라졌다. 남길 앵커가 없으므로 헤더 21자를 통째로 비운다.
     #
     # [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
     # 플래그로 판정해" — 뷰는 이 플래그를 **표현만** 하고 판단하지 않는다.

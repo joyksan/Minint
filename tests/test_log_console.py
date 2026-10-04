@@ -13,41 +13,46 @@ from minint.core.diagnostics.log_emitter_service import (
 
 
 def _parts(line):
-    """TUI 컬럼 라인을 (헤더, STATUS, SCOPE, MSG)로 분리.
+    """TUI 컬럼 라인을 (STAGE, STATUS, SCOPE, MSG)로 분리.
 
     [v3.13.0 BUG-7] 예전엔 '│'(U+2502)로 split했다. 이제 구분자는 **공백
     3칸**이고 세로줄은 QPainter가 직접 그린다(글리프는 폰트 폴백에 종속되어
     이모지 줄에서만 행이 부풀어 표가 깨졌다).
-    대신 헤더가 **문자 위치로 고정**되어 있으므로 슬롯 위치로 잘라낸다:
-      [0:11]  "[HH:MM:SS] "      [11:16] STAGE
-      [16:19] 슬롯   [19:24] STATUS
-      [24:27] 슬롯   [27:32] SCOPE
-      [32:35] 슬롯   [35:]   MSG
+    대신 헤더가 **문자 위치로 고정**되어 있으므로 슬롯 위치로 잘라낸다.
+    [v4.0.0][13] 타임스탬프 제거로 모든 인덱스가 11씩 앞당겨졌다:
+      [0:5]  STAGE    [5:8]   슬롯
+      [8:13] STATUS   [13:16] 슬롯
+      [16:21] SCOPE   [21:24] 슬롯
+      [24:]   MSG
     MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
     """
     from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
-    stage = line[11:16].strip()
-    status = line[19:24].strip()
-    scope = line[27:32].strip()
+    stage = line[0:5].strip()
+    status = line[8:13].strip()
+    scope = line[16:21].strip()
     tail = line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:]
-    return [f"[ts] {stage}", status, scope, tail]
+    return [stage, status, scope, tail]
 
 
 class TestFormatLogLine:
     def test_basic_structure(self):
         line = format_log_line(stage="DL", status="OK", scope="YT", msg="done")
         parts = _parts(line)
-        # 고정 4칸: parts[0]="[ts] DL", [1]=STATUS, [2]=SCOPE, [3]=MSG
+        # 고정 4칸: [0]=STAGE, [1]=STATUS, [2]=SCOPE, [3]=MSG
         assert len(parts) == 4
+        assert parts[0] == "DL"
         assert parts[1] == "OK"
         assert parts[2] == "YT"
         assert parts[-1] == "done"
 
-    def test_timestamp_present(self):
+    def test_timestamp_absent(self):
+        """[v4.0.0][13] TUI 라인에 타임스탬프가 없다 — STAGE가 첫 칸이다."""
         line = format_log_line(stage="SYS", status="READY")
-        assert line.startswith("[")
-        assert "]" in line
+        assert not line.startswith("["), f"타임스탬프가 첫 칸이다: {line!r}"
+        assert line.startswith("SYS"), f"STAGE가 첫 칸이 아니다: {line!r}"
+        # 시각 패턴이 라인 어디에도 없다
+        assert "]" not in line.split("   ")[0], f"시각 잔존: {line!r}"
 
     def test_scope_5width(self):
         line = format_log_line(stage="DEPS", status="OK", scope="YTDL")

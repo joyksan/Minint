@@ -54,8 +54,9 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 - **책임**: TUI 규격에 맞춘 메인 콘솔의 **순수 렌더링 엔진**.
 - **Single-Line In-Place Status**: `findBlockByNumber()`와 `QTextCursor` 기반으로 $O(1)$ 타깃형 제자리 블록 치환 수행 (기존 `reflow()` O(N) 전면 폐기). 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
 - **NoWrap과 Pixel-perfect Clamp**: `QTextEdit`의 자체 자동 줄바꿈을 끄고(`NoWrap`), `fontMetrics().horizontalAdvance()`를 사용해 실제 픽셀 폭 단위로 예산 측정 후 초과 시 `…`으로 정밀 절단함.
-  - **절단 방향은 오른쪽(tail)**: 헤더 32자 고정폭이 컬럼 앵커이므로 앞은 절대 자르지 않으며, 잘림 표시 `…`도 끝에 붙음.
-  - 헤더/msg 경계는 `TUI_HEADER_CHARS`(32) + `TUI_COLUMN_GAP`(3) = **문자 위치**로 확정.
+  - **절단 방향은 오른쪽(tail)**: 헤더 21자 고정폭이 컬럼 앵커이므로 앞은 절대 자르지 않으며, 잘림 표시 `…`도 끝에 붙음.
+  - 헤더/msg 경계는 `TUI_HEADER_CHARS`(21) + `TUI_COLUMN_GAP`(3) = **문자 위치**로 확정.
+  - **[v4.0.0][13]** 타임스탬프는 TUI에서 제거되었다(`TUI_TIMESTAMP_CHARS = 0`). TUI는 지금 이 순간을 보여주는 화면이고, 시각은 F12/로그 파일이 담당한다.
 
 ### 2.1-a `ui/components/format_picker_overlay.py` (`FormatPickerOverlay`)
 

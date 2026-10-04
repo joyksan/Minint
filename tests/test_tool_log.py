@@ -7,14 +7,62 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 def test_double_timestamp_absent():
-    """이중 ts 금지 — TUI 컬럼 + F12 스탬프가 합쳐져도 ts는 1개."""
+    """이중 ts 금지 — [v4.0.0][13] TUI에서 ts는 **0개**다.
+
+    종전 계약은 "TUI 컬럼 라인과 F12 스탬프가 합쳐져도 ts는 1개"였다.
+    TUI 타임스탬프를 제거하면서 이 테스트의 **진짜 목적(시각 중복 금지)**은
+    그대로 살아 있고, 기대값만 1 → 0으로 낮아진다. 시각이 필요한 곳은 F12과
+    로그 파일이고, 그쪽은 `log_mirror.mirror_full_log()`이 독자적으로 찍는다.
+    """
     import re
 
     from minint.core.diagnostics.log_emitter_service import format_log_line
     line = format_log_line(stage="DL", status="RUN", scope="YT",
                            pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
     ts = re.findall(r"\[\d{2}:\d{2}:\d{2}\]", line)
-    assert len(ts) == 1  # 컬럼 라인 내 타임스탬프 1회
+    assert len(ts) == 0, f"TUI 라인에 시각이 남았다: {line!r}"
+
+
+def test_f12_keeps_timestamp_while_tui_drops_it():
+    """[v4.0.0][13] TUI에서 시각을 빼도 **F12 시각은 반드시 남는다.**
+
+    [왜 이 대칭이 계약인가] 사용자는 "TUI는 초 단절, 상세 로그는 시각 유지"를
+    요구했다. 두 조판 경로는 완전히 분리되어 있다 —
+      TUI: log_emitter_service.format_log_line()   (시각 없음)
+      F12: log_mirror.mirror_full_log()            (time.strftime 직접 호출)
+    그래서 TUI만 고쳐도 F12은 멀쩡하다. 이 테스트는 그 사실을 고정한다 —
+    누군가 나중에 두 경로를 합치거나 F12 스탬프를 지우면 여기서 깨진다.
+
+    [주의] 대역은 `_full_log_buf` deque를 **반드시** 갖고 있어야 한다.
+    없으면 `mirror_full_log()`이 다이얼로그 폴백으로 빠져 시각이 사라져
+    "계약 파손"처럼 보이는데, 실제로는 경로 차이일 뿐이다(실측 함정).
+    """
+    import re
+    from collections import deque
+
+    from minint.core.diagnostics.log_event import LogEvent
+    from minint.ui import log_mirror
+
+    class _FakeMain:
+        def __init__(self):
+            self._last_status_line = ""
+            self._full_log_buf = deque(maxlen=4096)
+
+    m = _FakeMain()
+    log_mirror.mirror_event_full(
+        m,
+        LogEvent(stage="DL", status="RUN", scope="YT", msg="downloading",
+                 layer="PIPE", module="youtube_vod"),
+        False,
+    )
+
+    buf = list(m._full_log_buf)
+    assert len(buf) == 1, f"F12 버퍼가 1건이어야 한다: {buf!r}"
+    assert re.search(r"\[\d{2}:\d{2}:\d{2}\]", buf[0]), (
+        f"F12 시각이 사라졌다: {buf[0]!r}"
+    )
+    # LAYER/MODULE 3칼럼 규격도 함께 살아 있어야 한다
+    assert "PIPE" in buf[0] and "youtube_vod" in buf[0], buf[0]
 
 
 def test_f12_raw_msg_no_double_stamp():

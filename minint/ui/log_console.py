@@ -607,11 +607,12 @@ class ConciseLogConsole:
             # 위젯이 아직 실측되지 않은 시점(초기화 직후) — 보수적으로 원본 유지
             return line
         # [헤더 경계는 문자 수로 확정한다 — 여기서 하드코딩이 맞다]
-        # 헤더는 11+5+3+5+3+5 = **32자 고정폭**이고 그 값은 core가 단독 소유한다
+        # 헤더는 5+3+5+3+5 = **21자 고정폭**이고 그 값은 core가 단독 소유한다
         # (core/log_event.TUI_HEADER_CHARS). 같은 값이 필요한 곳이 세 군데다:
         #   - core/log_emitter._blank_header() : 헤더를 공백으로 지우되 폭은 유지
         #   - ui/tui_grid.py                  : QPainter가 그리는 세로 열 경계
         #   - 여기                            : 헤더/msg 경계
+        # [v4.0.0][13] 타임스탬프 제거 — 종전 11+5+3+5+3+5 = 32자였다.
         # v3.13.0이 구분자 글리프 '│'를 공백 TUI_COLUMN_GAP(3)으로 바꿔서
         # **헤더를 찾을 문자열(" │ ")이 더 이상 존재하지 않는다.** 그래서
         # rpartition(" │ ")은 매칭에 실패하고, 헤더가 msg로 밀려 통째로 잘린다.
@@ -1101,7 +1102,7 @@ def _line_segments(line, is_error, is_status=False, verdict=None):
         return [(line, LOG_COLOR_ERROR)]
     # [v3.13.0] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다(BUG-7).
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
-    # TUI_HEADER_CHARS(32) 폭이라 길이만으로 판정할 수 있다.
+    # TUI_HEADER_CHARS(21) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
         return _log_line_segments(line, verdict)
     if is_status or " | 용량:" in line:
@@ -1134,9 +1135,9 @@ def _log_line_segments(line, verdict=None):
     그건 완성된 출력 문자열에서 판정을 되읽는 것이라 §12-48이 금지한
     패턴이다 — 표기를 조금만 바꿔도 색이 조용히 틀어진다.
 
-    [_status_field() 삭제] STATUS 슬롯([19:24])을 잘라 태그를 읽던 함수가
+    [_status_field() 삭제] STATUS 슬롯([8:13])을 잘라 태그를 읽던 함수가
     함께 제거됐다. 그 슬롯 자체는 계약이다 — TuiGridOverlay가 그 x좌표에
-    세로줄을 그리고 _render_clamp()가 32자로 헤더를 자른다. **위치 계약은
+    세로줄을 그리고 _render_clamp()가 21자로 헤더를 자른다. **위치 계약은
     남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
 
     [verdict가 None인 경우] 판정 정보가 이 지점에 오기 전(경량 문자열 경로)

@@ -338,34 +338,84 @@ class TestAnalTuiSpec:
         line = log_emitter.format_log_line("ANAL", "OK", "AVAIL", "x")
         assert "AVAIL" in line, "AVAIL이 5자 절단 없이 통과한다 (하위 호환)"
 
-    def test_continuation_blanks_header_but_keeps_width(self, qapp):
-        """[BUG-26] 연속 facet은 헤더가 공백이고 **폭은 32 그대로**다.
+    def test_tui_header_has_no_timestamp(self, qapp):
+        """[v4.0.0][13] TUI 헤더에 타임스탬프가 없다 — 헤더는 21자다.
 
-        [왜 폭이 중요하가] _render_clamp()이 line[:32]로 헤더/메시지를 나누고,
-        TuiGridOverlay가 x좌표로 열을 그린다. 길이가 흔들리면 둘 다 깨진다.
-        (_status_field()는 v3.13.0에 문자열 폴백과 함께 제거됐다 — 판정은
-        verdict 플래그가 실어 온다. STATUS 슬롯 폭 5는 계약을 유지한다.)
+        [사용자 요구] TUI는 화면에 갓 생긴 이벤트만 보여实时 하므로
+        '몇 시 몇 분에 났나'는 정보가 없다. 게다가 타임스탬프는
+        progress 틱마다 바뀌어 컬럼 앵커가 흔들리는 원인이었다.
+
+        [F12은 유지] 타임스탬프는 F12(상세 로그)와 로그 파일에 남는다.
+        F12은 `log_mirror.mirror_event_full()` 이라는 **별도 조판 경로**라
+        TUI 포매터를 공유하지 않는다 — 그래서 TUI에서 빼도 안전하다.
         """
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
-        head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[채널] · 제목")
-        c1 = LogEvent(stage="ANAL", status="OK", scope="YT", msg="[shorts] [public]",
-                      is_continuation=True)
-        l_head = log_emitter.format_log_line_for_event(head)
-        l_cont = log_emitter.format_log_line_for_event(c1)
+        e = LogEvent(stage="ANAL", status="OK", scope="YT", msg="hello")
+        line = log_emitter.format_log_line_for_event(e)
 
-        # 1줄은 헤더가 살아 있다
-        assert l_head[11:TUI_HEADER_CHARS].strip() != "", "1줄 헤더가 비었다"
-        # 2줄은 STAGE/STATUS/SCOPE가 공백이다
-        assert l_cont[11:TUI_HEADER_CHARS].strip() == "", (
-            f"연속 줄 헤더가 남았다: {l_cont[11:TUI_HEADER_CHARS]!r}"
+        assert TUI_HEADER_CHARS == 21, f"헤더 폭이 21이 아니다: {TUI_HEADER_CHARS}"
+        # 타임스탬프 패턴 [HH:MM:SS] 이 TUI 라인에 있으면 안 된다
+        assert not re.match(r"^\[\d\d:\d\d:\d\d\]", line), f"타임스탬프 생존: {line!r}"
+        # 첫 21자 안에는 알파벳/공백만 (헤더 오염 없음)
+        assert re.fullmatch(r"[A-Za-z ]+", line[:TUI_HEADER_CHARS]), (
+            f"헤더 오염: {line[:TUI_HEADER_CHARS]!r}"
         )
-        # 타임스탬프는 유지된다 (행마다 다른 값이라 생략 대상이 아니다)
-        assert l_cont[:11] == l_head[:11], "타임스탬프가 지워졌다"
-        # MSG 시작 오프셋이 같아야 클램프가 안전하다
-        assert l_cont.index("[", TUI_HEADER_CHARS) == \
-            l_head.index("[", TUI_HEADER_CHARS), "MSG 시작점이 어긋났다"
+        # STAGE가 맨 앞에 온다 — 시각이 자리를 내줘야 한다
+        assert line.startswith("ANAL "), f"STAGE가 첫 칸이 아니다: {line!r}"
+
+    def test_tui_header_is_21_chars_every_line(self, qapp):
+        """[v4.0.0][13] 헤더/MSG 경계가 21자에서 확정된다 — 이전 32자와 다르다."""
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics.log_event import (
+            TUI_COLUMN_GAP,
+            TUI_COLUMN_WIDTH,
+            TUI_HEADER_CHARS,
+            LogEvent,
+        )
+
+        # STAGE(5)+gap(3)+STATUS(5)+gap(3)+SCOPE(5) = 21, MSG는 +3에서 시작
+        msg_start = TUI_HEADER_CHARS + TUI_COLUMN_GAP
+        for stage, status, scope in (
+            ("DEPS", "FETCH", "NODE"),
+            ("DL", "RUN", "YT"),
+            ("ANAL", "FAIL", "CHZ"),
+        ):
+            line = log_emitter.format_log_line_for_event(
+                LogEvent(stage=stage, status=status, scope=scope, msg="payload")
+            )
+            assert line[:TUI_COLUMN_WIDTH].strip() == stage, f"STAGE {stage}"
+            # 구분 슬롯 3칸은 공백이어야 한다 (BUG-7: '│' 금지)
+            assert line[TUI_HEADER_CHARS:msg_start] == " " * TUI_COLUMN_GAP, (
+                f"구분 슬롯 파괴: {line!r}"
+            )
+            assert line[msg_start:].strip() == "payload", f"MSG 밀림: {line!r}"
+            assert "│" not in line, f"구분자 글리프 생존: {line!r}"
+
+    def test_continuation_header_is_all_blank_21(self, qapp):
+        """[v4.0.0][13] 연속 facet은 헤더 21자 전체가 공백이다.
+
+        타임스탬프가 사라졌으므로 '타임스탬프는 남긴다'는 예외도 함께
+        삭제된다. 남길 앵커가 더는 없다 — 헤더 전체를 비운다.
+        """
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+
+        head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="title")
+        cont = LogEvent(stage="ANAL", status="OK", scope="YT", msg="spec",
+                        is_continuation=True)
+        l_head = log_emitter.format_log_line_for_event(head)
+        l_cont = log_emitter.format_log_line_for_event(cont)
+
+        assert l_head[:TUI_HEADER_CHARS].strip() != "", "1줄 헤더가 비었다"
+        assert l_cont[:TUI_HEADER_CHARS].strip() == "", (
+            f"연속 줄 헤더가 남았다: {l_cont[:TUI_HEADER_CHARS]!r}"
+        )
+        # 폭은 21자 그대로 — 클램프·격자 열 경계가 이 값에 앵커된다
+        assert len(l_cont[:TUI_HEADER_CHARS]) == TUI_HEADER_CHARS == 21
+        # MSG 시작점이 두 줄에서 같다 (클램프 안전성)
+        assert l_cont.index("spec") == l_head.index("title"), "MSG 시작점이 어긋났다"
 
     def test_lifecycle_lines_keep_header(self, qapp):
         """[BUG-26] CHZ `RUN → WARN → FAIL`은 헤더가 모두 살아 있다.
@@ -387,7 +437,7 @@ class TestAnalTuiSpec:
                 f"라이프사이클 줄에 연속 플래그가 붙었다: {status}"
             )
             line = log_emitter.format_log_line_for_event(e)
-            assert line[11:TUI_HEADER_CHARS].strip() != "", (
+            assert line[:TUI_HEADER_CHARS].strip() != "", (
                 f"라이프사이클 헤더가 생략됐다: {status} → {line!r}"
             )
             assert status in line, f"STATUS가 화면에서 사라졌다: {status}"
@@ -467,7 +517,7 @@ class TestErrorLogFormat:
     """
 
     def test_error_log_format_regex(self):
-        """TUI 포맷 검증: [HH:MM:SS] STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
+        """TUI 포맷 검증: STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
         from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
@@ -477,17 +527,18 @@ class TestErrorLogFormat:
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         line = format_log_line_for_event(evt)
         # v3.13.0: 구분자는 공백 3칸이고 헤더는 **문자 위치로 고정**되어 있다.
-        #   [11:16] STAGE   [16:19] 슬롯
-        #   [19:24] STATUS  [24:27] 슬롯
-        #   [27:32] SCOPE   [32:35] 슬롯   [35:] MSG
+        # [v4.0.0][13] 타임스탬프 제거로 모든 인덱스가 11씩 앞당겨졌다.
+        #   [0:5]  STAGE   [5:8]   슬롯
+        #   [8:13] STATUS  [13:16] 슬롯
+        #   [16:21] SCOPE  [21:24] 슬롯   [24:] MSG
         # 정규식 대신 슬라이스로 검증한다 — 필드가 ljust(5)로 공백 패딩된
         # 고정폭이라 문자 인덱스가 곧 계약이고, 정규식보다 정확·간결하다.
         # (정규식은 ' *? ' 패턴이 슬롯과 필드 패딩을 헷갈려 오탐한다)
-        assert line[11:16].strip() == "DEPS", f"STAGE 위치 오류: {line!r}"
-        assert line[19:24].strip() == "FAIL", f"STATUS 위치 오류: {line!r}"
-        assert line[27:32].strip() == "FFMP", f"SCOPE 위치 오류: {line!r}"
+        assert line[0:5].strip() == "DEPS", f"STAGE 위치 오류: {line!r}"
+        assert line[8:13].strip() == "FAIL", f"STATUS 위치 오류: {line!r}"
+        assert line[16:21].strip() == "FFMP", f"SCOPE 위치 오류: {line!r}"
         slot = " " * TUI_COLUMN_GAP
-        for start in (16, 24, 32):
+        for start in (5, 13, 21):
             assert line[start:start + TUI_COLUMN_GAP] == slot, (
                 f"구분 슬롯 파괴 @{start}: {line!r}"
             )
@@ -607,11 +658,12 @@ class TestErrorLogFormat:
 
         from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
-        # 1) 헤더 32자 안에 구분자/공백 외 문자가 새어들면 안 된다
+        # 1) 헤더 21자 안에 구분자/공백 외 문자가 새어들면 안 된다
         header = line[:TUI_HEADER_CHARS]
         assert len(line) > TUI_HEADER_CHARS, f"{why}: {line!r}"
-        # 헤더는 "[HH:MM:SS] STAGE   STATUS   SCOPE " 형태 — 알파벳/공백만
-        assert re.fullmatch(r"[\[\d:\]A-Za-z ]+", header), f"{why}: 헤더 오염 {header!r}"
+        # [v4.0.0][13] 타임스탬프 제거 — 헤더는 "STAGE   STATUS  SCOPE " 형태로
+        # 알파벳/공백만 온다(시각의 숫자·콜론·대괄호가 사라졌다).
+        assert re.fullmatch(r"[A-Za-z ]+", header), f"{why}: 헤더 오염 {header!r}"
         # 2) MSG는 헤더 뒤 구분 슬롯(TUI_COLUMN_GAP 공백) 다음에서 시작
         assert line[TUI_HEADER_CHARS:TUI_HEADER_CHARS + TUI_COLUMN_GAP] == " " * TUI_COLUMN_GAP, (
             f"{why}: MSG 앞 구분 슬롯 파괴 {line!r}"

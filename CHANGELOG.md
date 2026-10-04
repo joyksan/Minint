@@ -8,6 +8,27 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : TUI 타임스탬프 제거 및 스펙 줄 단일화 (ui/refactor)
+
+#### 변경
+
+- **TUI 헤더에서 타임스탬프 제거** — `[HH:MM:SS] `를 빼고 `STAGE`가 첫 칸에서 시작한다. 헤더 고정폭 32자 → **21자**(`TUI_TIMESTAMP_CHARS = 0`, `TUI_HEADER_CHARS = 21`). 격자 열 경계도 시작 인덱스 11 → 0으로 함께 갱신했다.
+- **F12·로그 파일의 시각은 유지** — 두 조판 경로가 분리되어 있다. TUI는 `log_emitter_service.format_log_line()`, F12는 `log_mirror.mirror_full_log()`이 `time.strftime`를 직접 호출한다.
+- 연속 facet(`is_continuation`)은 예외 없이 헤더 21자 전체를 공백으로 비운다. 종전의 "타임스탬프는 남는다" 예외는 시각 제거와 함께 삭제.
+- **스펙 줄 SSOT 단일화** — 호출부 0건으로 죽은 `MainWindow._emit_format_logs()`와 그 전용 포매터 `format_stream_summary()` / `format_codec_spec()`를 삭제했다. 자동 분석·수동 선택·셀렉터 실시간 프리뷰가 모두 `format_clean_stream_spec()` 하나를 쓴다.
+
+#### 이유
+
+- TUI는 지금 이 순간을 보여주는 화면이라 절대시각이 불필요했고, progress 틱마다 시각이 바뀌어 컬럼 앵커를 흔들었다.
+- 스펙 줄이 3갈래로 갈라져 `format_stream_summary()`가 `[1080p60] · [H264]` 식으로, `format_clean_stream_spec()`이 `1080p60 · 50.1M │ AV1` 식으로 **다르게 출력**되고 있었다.
+
+#### 검증
+
+- TUI 라인 시각 패턴 0건(stage 8 × status 5 = 40개 조합 실측), MSG 시작점 24 고정
+- F12 시각 유지 실측: `[07:34:26] PIPE    youtube_vod     downloading`
+- 전체 테스트: `1125 passed, 19 skipped, 1 warning` (신규 계약 테스트 4건 추가)
+- Ruff 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : 포맷 선택기 콘솔 내장 렌더링 (ui)
 
 #### 변경

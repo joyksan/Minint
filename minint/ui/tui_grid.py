@@ -45,10 +45,10 @@ class TuiGridOverlay:
     """
 
     # 세로줄은 텍스트의 '│'가 있을 열에만 그린다. 열 인덱스는
-    # "[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG" 포맷에서 고정이다.
-    #   0        1         2        3
-    #   [12:34:56] STAGE  │ STATUS │ SCOPE │ MSG
-    # 타임스탬프가 항상 동일 폭(10자)이므로 이후 열 위치가 문자 수로 결정된다.
+    # "STAGE │ STATUS │ SCOPE │ MSG" 포맷에서 고정이다.
+    #   0        1        2        3
+    #   STAGE    │ STATUS │ SCOPE  │ MSG
+    # [v4.0.0][13] 타임스탬프가 제거되어 첫 컬럼이 0번 문자에서 시작한다.
     def __init__(self, text_edit, column_count=3, color=None):
         self.te = text_edit
         self.column_count = column_count
@@ -78,18 +78,17 @@ class TuiGridOverlay:
 
         # [v3.13.0 BUG-7] 열 위치 = 구분 슬롯('   ' 3칸)의 **가운데**.
         #
-        #   idx 0-9   "[05:28:34]"   (타임스탬프 10)
-        #   idx 10    " "            (구분 공백)
-        #   idx 11-15 STAGE (5)
-        #   idx 16-18 "   "  ← 슬롯 1, 선은 idx 17
-        #   idx 19-23 STATUS (5)
-        #   idx 24-26 "   "  ← 슬롯 2, 선은 idx 25
-        #   idx 27-31 SCOPE  (5)
-        #   idx 32-34 "   "  ← 슬롯 3, 선은 idx 33
-        #   idx 35+   MSG
+        #   idx 0-4   STAGE  (5)
+        #   idx 5-7   "   "  ← 슬롯 1, 선은 idx 6
+        #   idx 8-12  STATUS (5)
+        #   idx 13-15 "   "  ← 슬롯 2, 선은 idx 14
+        #   idx 16-20 SCOPE  (5)
+        #   idx 21-23 "   "  ← 슬롯 3, 선은 idx 22
+        #   idx 24+   MSG
         # 헤더가 전부 ASCII라 뒤에 어떤 글리프가 오든 이 경계는 고정이다.
+        # [v4.0.0][13] 타임스탬프 제거 — 시작 인덱스가 11 → 0 이다.
         xs = []
-        idx = 11  # 타임스탬프(10) + 구분 공백(1)
+        idx = 0
         for _ in range(self.column_count):
             idx += 5          # STAGE / STATUS / SCOPE 5폭
             idx += 1          # 슬롯 가운데 글자로 이동 (3칸 슬롯의 2번째)

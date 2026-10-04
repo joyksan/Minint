@@ -3,7 +3,6 @@
 pipeline/workers가 백그라운드·테스트 환경에서도 GUI 컨텍스트 없이
 가져갈 수 있는 순수 함수만 둔다. Qt 위젯 렌더링은 ui/log_console 담당.
 """
-import time
 import unicodedata
 from typing import TYPE_CHECKING
 
@@ -180,18 +179,20 @@ def format_pick_menu(v_list, a_list, max_rows=40):
     return lines
 
 ### ──────────────────────────────────────────────────────────────
-### 컬럼 로그 라인 — TUI 스타일 고정 칼럼 포맷 (v3.4.0 4칸 미니멀)
+### 컬럼 로그 라인 — TUI 스타일 고정 칼럼 포맷 (v4.0.0 3칸 미니멀)
 ### ──────────────────────────────────────────────────────────────
-# 포맷: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG
+# 포맷: STAGE │ STATUS │ SCOPE │ MSG     (v4.0.0 — 타임스탬프 제거)
 #   STAGE   : SYS / DEPS / ANAL / DL / LIVE / MERG / BATCH / POT (5폭)
 #   STATUS  : READY / RUN / OK / DONE / SKIP / WARN / FAIL / ABORT / END (5폭)
 #   SCOPE   : 발생지·대상 (엔진 YTDL/FFMP/NODE/POT, 플랫폼 YT/CHZ/TW/TIKT…,
 #             시스템 MAIN — 5폭, media.platform_short 실측값)
 #   MSG     : [tag] 전두 + 진행률 고정형(PCT 3폭우측 · SPEED 8폭우측 + GAUGE 10블록)
-
-def _log_ts():
-    """현재 시각 — [HH:MM:SS] 형식."""
-    return time.strftime("[%H:%M:%S]")
+#
+# [v4.0.0][13 타임스탬프 제거] 종전 `head = _log_ts() + " " + stage_s`로 앞에
+# `[HH:MM:SS] `(11자)를 붙였다. TUI는 지금 이 순간을 보여주는 화면이므로
+# 절대시각이 불필요했고, progress 틱마다 시각이 바뀌어 컬럼 앵커를 흔들었다.
+# 시각이 필요한 상세 로그는 F12이 **독자 경로로**(`log_mirror.mirror_full_log`)
+# 찍으므로 여기서 제거해도 그쪽은 그대로다. `_log_ts()`도 함께 폐기했다.
 
 def is_tui_line(msg):
     """[호환 shim] 구버전 콘텐츠 판정 — 렌더 레이어에서는 더 이상 사용하지 않는다.
@@ -345,7 +346,9 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
 
     msg_clean = str(msg or "").rstrip("\r\n ")
     head_parts = [p for p in (tag, gauge, msg_clean) if p]
-    head = _log_ts() + " " + stage_s
+    # [v4.0.0][13] 타임스탬프 제거 — 종전 `_log_ts() + " " + stage_s`였다.
+    # TUI에 절대시각을 두지 않는다(상세 로그는 F12/로그 파일이 담당).
+    head = stage_s
 
     # [v3.13.0 BUG-7] 열 구분자 '│'를 **공백으로 치환**한다(삭제 아님).
     #
@@ -400,29 +403,26 @@ def format_log_line_for_event(event):
 
 
 def _blank_header(line: str) -> str:
-    """컬럼 라인의 STAGE/STATUS/SCOPE를 공백으로 치환한다 (타임스탬프는 유지).
+    """컬럼 라인의 STAGE/STATUS/SCOPE를 공백으로 치환한다.
 
     [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
     플래그로 판정해" — 여기가 그 플래그(is_continuation)을 **표현만** 하는
     곳이다. 판정은 하지 않는다. 선을 긋는 책임은 발행자(main_window)다.
 
-    [왜 타임스탬프는 남기는가]
-    STAGE/STATUS/SCOPE는 **행마다 같은 라벨**이라 반복이 노이즈다.
-    타임스탬프는 **행마다 다른 값**(시각)이라 반복이 아니다. 더구나
-    '진행 중 → 결과' 전환(DL 65% → DONE)의 시각적 신호이며, 개행(큐 경계)
-    다음 첫 줄에 시각이 없으면 어느 큐인지 읽을 수 없다.
+    [왜 헤더를 통째로 비우는가]
+    종전에는 타임스탬프는 남기고 STAGE/STATUS/SCOPE만 비웠다. 시각이
+    행마다 다른 값이라 반복이 아니라는 판단이었다. 그러나 v4.0.0에서
+    TUI 타임스탬프가 사라지면서 **남길 이유가 없어졌다.** 기준선
+    (STAGE/STATUS/SCOPE)만 비우면 되므로 헤더 21자를 전부 공백으로 만든다.
 
-    [폭 불변식] 헤더는 TUI_HEADER_CHARS 고정폭(32)이다. **길이를 바꾸지 않고
+    [폭 불변식] 헤더는 TUI_HEADER_CHARS 고정폭(21)이다. **길이를 바꾸지 않고
     내용만 공백으로** 바꿔야 아래가 그대로 살아 있다:
-      - _render_clamp()의 line[:32] 헤더/메시지 분리
-      - _status_field()의 STATUS 슬롯 [19:24] 판별
+      - _render_clamp()의 line[:21] 헤더/메시지 분리
       - TuiGridOverlay의 열 경계 (QPainter가 x 좌표로 그린다)
     """
-    from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, TUI_TIMESTAMP_CHARS
+    from minint.core.diagnostics.log_event import TUI_HEADER_CHARS
 
-    return (line[:TUI_TIMESTAMP_CHARS]
-            + " " * (TUI_HEADER_CHARS - TUI_TIMESTAMP_CHARS)
-            + line[TUI_HEADER_CHARS:])
+    return " " * TUI_HEADER_CHARS + line[TUI_HEADER_CHARS:]
 
 
 def visibility_of(event):
@@ -568,7 +568,7 @@ def _normalize_action(action: str) -> str:
 def _sanitize(text: str) -> str:
     """로그 컬럼을 깨뜨리는 제어 문자를 공백 치환한다 (삭제 아님).
 
-    [무회귀] `_render_clamp`가 헤더 32칸을 별도로 계산하므로 개행을 없애도
+    [무회귀] `_render_clamp`가 헤더 21칸을 별도로 계산하므로 개행을 없애도
     컬럼 정렬은 그대로다. 반대로 개행이 살아있으면 그 한 줄의 행 높이가
     바뀌어 정렬에 균열이 생긴다(실측 2026-09-29).
     """
