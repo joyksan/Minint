@@ -39,8 +39,8 @@ class RuntimeFaultInterceptor:
             evidence=signal.evidence,
             detail=self._detail(exception, signal),
         )
-        self._handle_runtime_fault(fault)
-        return True
+        result = self._handle_runtime_fault(fault)
+        return result is not False
 
     @staticmethod
     def _detail(exception: BaseException, signal: DepSignal) -> str:

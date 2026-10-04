@@ -17,6 +17,7 @@ from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_error_warn
 from minint.core.site_detector import _dl_platform
 from minint.core.speed_window import SpeedWindow
+from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.target_downloader.error import _emit_error_log
@@ -110,6 +111,7 @@ class DownloadWorker(QThread):
         self._ctx = None  # [A4] DownloadContext 참조 — 라이브 proc는 ctx에 부착된다
         # [Watchdog] 다운로드 진행용 워치독 — 게이트/분석 타임아웃 연장
         self._download_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
+        self._dependency_orchestrator = DependencyOrchestrator()
         
         # 신호 기반 상태 수신 (SessionState 패턴)
         self._canceled = False
@@ -158,6 +160,7 @@ class DownloadWorker(QThread):
             _gate_watchdog=self._download_watchdog,
             _live_watchdog=self._download_watchdog,
             _analysis_watchdog=self._download_watchdog,
+            dependency_orchestrator=self._dependency_orchestrator,
         )
 
     def _reset_loop_state(self):
@@ -264,4 +267,3 @@ class DownloadWorker(QThread):
         """스레드 강제 종료 시 라이브 녹화 프로세스도 함께 정리."""
         self.kill_live_process()
         super().terminate()
-

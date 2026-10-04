@@ -73,6 +73,9 @@ class DownloadContext:
     _live_watchdog: Any = None
     _analysis_watchdog: Any = None
 
+    # Runtime dependency repair coordinator shared by all pipeline calls in this worker.
+    dependency_orchestrator: Any = None
+
     # 대상 목록 (expand_targets에서 참조)
     targets: list = field(default_factory=list)
 

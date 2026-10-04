@@ -52,8 +52,12 @@ class DependencyOrchestrator:
         self._transition(repair_state, "provisioning dependencies")
         return True
 
-    def handle_runtime_fault(self, fault: object) -> bool:
-        """Reserve runtime-fault repair through the central lifecycle."""
+    def handle_runtime_fault(
+        self,
+        fault: object,
+        repair: Callable[[object], bool] | None = None,
+    ) -> bool:
+        """Reserve and execute one runtime-fault repair through the lifecycle."""
         if self.state is LifecycleState.FAILED_LOCK or self.repair_attempted:
             self._transition(
                 LifecycleState.FAILED_LOCK,
@@ -66,7 +70,18 @@ class DependencyOrchestrator:
             LifecycleState.REPAIRING,
             f"runtime fault detected in {component}",
         )
-        return True
+        if repair is None:
+            return True
+        try:
+            success = bool(repair(fault))
+        except Exception as error:  # noqa: BLE001 — repair boundary must close the lifecycle
+            self._transition(
+                LifecycleState.FAILED_LOCK,
+                f"runtime fault repair raised {type(error).__name__}",
+            )
+            return False
+        self.complete_repair(success)
+        return success
 
     def complete_repair(self, success: bool) -> LifecycleState:
         """Close an in-flight startup repair without starting a second one."""

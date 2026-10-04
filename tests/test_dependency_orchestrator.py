@@ -65,3 +65,24 @@ def test_runtime_fault_enters_repairing_once():
     assert orchestrator.handle_runtime_fault(fault) is True
     assert orchestrator.state is LifecycleState.REPAIRING
     assert orchestrator.handle_runtime_fault(fault) is False
+
+
+def test_runtime_fault_repair_callback_closes_successfully():
+    orchestrator = DependencyOrchestrator()
+    fault = type("Fault", (), {"component": "ffmpeg"})()
+    calls = []
+
+    assert orchestrator.handle_runtime_fault(
+        fault,
+        lambda received: calls.append(received) or True,
+    ) is True
+    assert calls == [fault]
+    assert orchestrator.state is LifecycleState.READY
+
+
+def test_runtime_fault_repair_failure_enters_terminal_lock():
+    orchestrator = DependencyOrchestrator()
+    fault = type("Fault", (), {"component": "ffmpeg"})()
+
+    assert orchestrator.handle_runtime_fault(fault, lambda _fault: False) is False
+    assert orchestrator.state is LifecycleState.FAILED_LOCK

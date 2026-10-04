@@ -17,7 +17,9 @@ from minint.core.diagnostics.raw_log_handler import log_f12_net
 # [ADR-016] yt_dlp를 직접 import하지 않는다. 실행은 인프라가 소유한다 —
 # 앱 코드가 `YoutubeDL`을 직접 부르면 그 지점마다 판정·실행 분기가 생기고,
 # venv의 yt_dlp를 집어삼킬 여지가 생긴다(ADR-007의 3중 중복 부활).
+from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.ytdlp.inprocess import download as _yt_download
+from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.target_downloader.error import (
     _emit_error_log,
     _emit_skip_log,
@@ -257,61 +259,28 @@ def _provision_sync(label: str, component: str | None) -> bool:
     return True
 
 
-def _heal_dependency(ex: BaseException) -> bool:
-    """의존성 결함이 **확인**되면 자가치유를 실행한다 (ADR-020).
-
-    [왜 여기서 판단하지 않는가]
-    heal 여부는 예외 **메시지**로 판단할 수 없다. "이 영상에 ffmpeg
-    워터마크가 있다" 같은 사용자 메시지에도 `ffmpeg`이 들어가고,
-    heal이 오탐하면 사용자는 이유 없이 수십 MB를 다시 받는다.
-    그래서 `dep_fault_signal.analyze()`의 **구조 신호**만 믿는다
-    (예외 타입·errno·사슬). 문자열은 읽지 않는다.
-
-    [ heal을 직접 구현하지 않는 이유 — SRP]
-    이벤트 루프 중첩, 전역 `provisioning_lock`, 결과 해석은 이미
-    `bridge.provision_component_sync()`가 한다. 여기서 다시 만들면
-    heal 경로가 두 벌이 되고, 한쪽만 고쳐지는 사고가 실제로 있었다
-    (잠금 지점이 두 곳이라 경합해 `downloads/<component>`를 서로
-    덮어씀 — `manager.ensure_all` 주석의 실측 기록). 이 함수는
-    **판정 → 위임**만 한다.
-
-    [상황 로깅 — HANDOVER §5-21 단일 경로]
-    `log_func`로 `ProvisioningManager`의 `LogEvent`를 그대로 버스에
-    흘린다. 그래서 heal 중 진행률 바가 TUI에 뜬다 — `emit_component`의
-    `is_progress`/`component_id`를 보존해야 제자리 덮어쓰기가 된다.
-
-    Returns: heal이 성공적으로 끝났으면 True.
-    """
-    try:
-        from minint.infra.dep_fault_signal import analyze
-    except Exception as e:  # noqa: BLE001 — 분석기 부재는 heal 불가로
-        log_f12_net(f"[heal] analyzer unavailable: {type(e).__name__}", is_error=True)
-        return False
-
-    sig = analyze(ex)
-    if not sig.is_dep_fault:
-        # 일반 비즈니스 에러 — heal하지 않는다. 여기가 오탐 방지의 핵심.
-        return False
-
-    log_f12_net(
-        f"[heal] dependency fault confirmed: {sig.component} — {sig.reason} "
-        f"(evidence: {sig.evidence})",
-        is_error=True,
-    )
-    raw_log.raw(
-        emit_event("DL", "WARN", "HEAL", f"healing started: {sig.component}"),
-        to_tui=True,
+def _heal_dependency(
+    ex: BaseException,
+    ctx=None,
+    orchestrator: DependencyOrchestrator | None = None,
+) -> bool:
+    """Route a confirmed dependency fault through the central repair lifecycle."""
+    lifecycle = (
+        orchestrator
+        or getattr(ctx, "dependency_orchestrator", None)
+        or DependencyOrchestrator()
     )
 
-    if not sig.component:
-        # 결함이 컴포넌트를 특정 못 하면 전체를 한 번 돌린다 — heal은
-        # idempotent이므로 남은 결함을 고치는 편이 일부만 고치는 편보다 낫다.
-        return _provision_sync("all components", None)
+    def _repair(fault: RuntimeFault) -> bool:
+        return _provision_sync(
+            fault.component or "all components",
+            fault.component or None,
+        )
 
-    # [force=True인 이유] 결함이 **확인된** 상황이므로 무조건 다시 받는다.
-    # 0바이트 ffmpeg은 manifest상 "설치됨"이라 resolve가 스킵할 수
-    # 있는데, 그건 복구가 아니라 결함 방치다.
-    return _provision_sync(sig.component, sig.component)
+    interceptor = RuntimeFaultInterceptor(
+        lambda fault: lifecycle.handle_runtime_fault(fault, _repair)
+    )
+    return interceptor.intercept(ex)
 
 
 def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
@@ -345,7 +314,7 @@ def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
         # 0바이트 ffmpeg 경로가 어느 갈래에 들어가는지 판단할 수 없었다.
         # `DownloadError`는 `Exception`의 부분집합이므로 한 갈래로 충분하고,
         # 0바이트 ffmpeg은 yt-dlp이 감싸기 **전에** OSError로 새어 나온다.
-        if not _heal_dependency(ex):
+        if not _heal_dependency(ex, ctx):
             return False, ex
         log_f12_net("[heal] retrying download once after dependency heal")
         try:

@@ -184,7 +184,7 @@ class TestHealTriggeredOnDependencyFault:
         monkeypatch.setattr(yv, "_yt_download", _dl)
         monkeypatch.setattr(
             yv, "_heal_dependency",
-            lambda ex: healed.append(ex) or True,
+            lambda ex, _ctx=None: healed.append(ex) or True,
         )
 
         ok, _info = wired._try_download(_ctx(), "u", False)
@@ -201,7 +201,7 @@ class TestHealTriggeredOnDependencyFault:
             raise OSError(errno.ENOEXEC, "Exec format error")
 
         monkeypatch.setattr(yv, "_yt_download", _dl)
-        monkeypatch.setattr(yv, "_heal_dependency", lambda ex: False)
+        monkeypatch.setattr(yv, "_heal_dependency", lambda ex, _ctx=None: False)
 
         ok, _err = wired._try_download(_ctx(), "u", False)
         assert ok is False
@@ -216,7 +216,7 @@ class TestHealTriggeredOnDependencyFault:
             raise OSError(errno.ENOEXEC, "still broken")
 
         monkeypatch.setattr(yv, "_yt_download", _dl)
-        monkeypatch.setattr(yv, "_heal_dependency", lambda ex: True)
+        monkeypatch.setattr(yv, "_heal_dependency", lambda ex, _ctx=None: True)
 
         ok, _err = wired._try_download(_ctx(), "u", False)
         assert ok is False
@@ -244,7 +244,7 @@ class TestBusinessErrorNeverHeals:
 
         healed = []
 
-        def _decide(ex):
+        def _decide(ex, _ctx=None):
             # [순서가 중요] 판정을 **먼저** 하고, heal이 실제로 걸릴 때만
             # 기록한다. `healed.append(ex) or analyze(ex).is_dep_fault`로 쓰면
             # 판정 결과와 무관하게 항상 기록돼 "heal이 붙었다"는 단언이
