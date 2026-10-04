@@ -8,6 +8,51 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-04 — v4.0.0 Phase 11 : F12 상세 로그 2선 3칼럼 픽셀 그리드 및 발원지 계층/모듈 관측성 구현 (logging/observability)
+
+#### 배경
+
+F12 상세 로그 창(`VerboseLogWindow`)이 단순 타임스탬프와 메시지 나열(`[HH:MM:SS] msg`)에 머물러 있어 장애 발생 시 코드베이스 내 6대 계층(CORE, INFRA, PIPE, UI, CTRL, WORK, EXT) 중 어느 모듈에서 발행되었는지 즉시 식별하기 어려웠던 관측성 한계를 해소했다. 유니코드 세로선(`│`)의 Qt 폰트 폴백 행 높이 부풀림 균열을 방지하기 위해 Cascadia Mono 기반 QPainter 정수 픽셀 그리드를 F12에도 확장 적용하고, 긴 메시지 및 멀티라인 출력 시에도 세로 구분선과 컬럼을 절대 침범하지 않도록 Qt 표준 내어쓰기(`Hanging Indent`) 조판 아키텍처를 확립했다.
+
+#### 주요 변경
+
+- **무간섭 구조적 메타데이터 자동 주입** — 기존 200여 곳의 비즈니스 로직 수정 없이 `raw_log.raw` 단일 진입점에서 호출자 프레임(`sys._getframe`)의 모듈 경로(`minint.<layer>...`)를 정규 분석하여 `LogEvent.layer`와 `LogEvent.module` 필드를 자동 기입
+- **표준 실무 축약어 및 13자 고정폭 압축** — 실무 표준 축약어(`sig`, `lib`, `win`, `coord`, `mnfst` 등) 및 역할 접미사 제거를 적용하여 전 89개 모듈을 13자 이내로 100% 압축 안착, 우측 메시지 영역 폭 극대화
+- **Cascadia Mono 폰트 메트릭스 기반 2선 3칼럼 픽셀 그리드 (`VerboseGridOverlay`)** — 폰트 메트릭스를 계산하여 고정 슬롯 17(`Col 1 뒤`), 슬롯 33(`Col 2 뒤`)에 정수 픽셀 세로선 2개를 QPainter로 오버레이 렌더링
+- **Qt 표준 내어쓰기 (`QTextBlockFormat` Hanging Indent) 조판** — 위젯 폭 소프트 랩 시 텍스트가 맨 왼쪽(`x=0`)으로 떨어져 세로 그리드를 가로지르던 결함을 근본 해결. 첫 줄은 0px, 줄바꿈되는 모든 후속 줄은 정확히 35자 폭(Col 3 MSG 열 시작선)에서 시작되도록 `leftMargin = 35*w`, `textIndent = -35*w` 블록 포맷 적용
+- **가로 스크롤 제거 및 세로선 렌더 잔상 해결** — 가로 스크롤바를 완전 제거(`ScrollBarAlwaysOff`)하여 직관적 세로 스크롤 및 창 리사이즈 반응형 줄바꿈을 보장하고, 오프스크린 이미지 버퍼의 매 프레임 클리어(`fill(transparent)`) 누락 버그를 수리하여 세로선 중복 잔상 결함 완전 박멸
+- **서브라인 조판 정돈 및 `↳` 기호 제거** — `LogEvent.detail` 출력 시 줄바꿈 엔터 특수문자로 오인되던 유니코드 화살표(`↳`)를 제거하고 35자 공백 들여쓰기 텍스트로 정돈, `mirror_full_log`의 중복 타임스탬프 버그 수리
+- **영구 파일 로그 동기화** — `minint_*.log` 디스크 저장 시에도 `[{layer}/{module}]` 태그를 반영하여 로그 파일 grep 즉시 추적 가능성 확보
+
+#### 검증
+
+- **단위 테스트**: `tests/test_verbose_log_grid.py` 신규 8건 전수 통과 (소프트 랩 픽셀 x좌표 35자 위치 검증, 모듈명 13자 전수 검증 등)
+- **전체 회귀 테스트**: `1053 passed, 2 skipped` (신규 통과 3건 추가, 신규 실패 0건)
+- **정적 분석 및 컴파일**: Ruff 0건 (Zero Tolerance 유지), `smoke_test.py` ALL PASS
+- **문서 미러 정합성**: `sync_mirrors.py` changed 0 / missing 0 / orphan 0
+
+### 2026-10-04 — v4.0.0 Phase 9 : 단일 발행-이원 투영 로깅 아키텍처 및 픽셀 포맷 피커 구현 (logging/ux)
+
+#### 배경
+
+기존 `raw_log_handler.py`의 `to_tui=False` 기본값 편향으로 인해 전체 이벤트 중 27%(81건)가 TUI에서 침묵하던 문제를 해소하고, 상단 헤더·설정창 등 GUI 위젯과 중복되는 정보의 TUI 콘솔 오염을 제거하여 단일 발행-이원 투영 SSOT를 수립했다. 또한 수십 줄의 텍스트 덤프로 콘솔 버퍼를 심각하게 밀어내던 레거시 수동 포맷 선택 방식을 현대적인 Qt 전폭 2열 픽셀 렌더링 오버레이(`FormatPickerOverlay`)로 전환했다.
+
+#### 주요 변경
+
+- **단일 발행-이원 투영 (Single Emit, Dual Projection) 파이프라인** — 발행자는 단일 `LogEvent`만 발행하고, 투영 채널 분기는 이벤트 속성에 따라 버스/디스패처가 자동 판정. F12 및 영구 로그 파일에는 100% 원문(Full Trace, 헤더, 스택 트레이스) 보존
+- **TUI 무중복성 (Zero Redundancy in TUI)** — GUI 위젯에 실시간 반영되는 설정 저장, 쿠키 소스, 다운로드 경로 변경, 일괄 TXT 로드, 임시 파일 정리 등은 TUI 발행을 전면 배제하고 F12/파일 전용 감사 로그로 격리
+- **분석 완료 로그 Clean 2-Line 규격 정규화** — 대괄호 남발(`[1080p60]`, `[H264]`, `[public]`)과 내부 FourCC 코드를 정리하고 미니멀한 2줄 규격으로 일원화
+- **픽셀 렌더링 오버레이 (`FormatPickerOverlay`) 탑재** — TUI 콘솔을 오염시키지 않고 메인 뷰 상단에 전폭 2열 카드 오버레이를 띄워 방향키/엔터/마우스로 직관적인 포맷 선택 UX 제공, 선택 완료 시 닫히며 깔끔한 2줄 요약만 TUI에 남김
+- **TUI 비표준 한글 하드코딩 로그 정규화** — `youtube_vod.py`, `chzzk.py`, `dispatch.py`의 비표준 한글 로그 15건을 영문 표준 규격으로 일괄 치환하여 4컬럼 조판 보존
+- **도메인 이벤트 배선 완결** — `event_bus.py`의 `AnalyzeResult`, `AnalyzeError`, `AnalyzeActivity`, `PotProgress` 이벤트를 UI와 완전 연결
+
+#### 검증
+
+- **테스트 기준선**: Windows 기준선 `1016 passed, 8 skipped, 19 failed` (신규 26건 추가 통과, FAILED 19건 B0 불변 유지)
+- **정적 분석 및 컴파일**: Ruff 0건 (Zero Tolerance 유지), `compileall` exit 0
+- **스모크 테스트**: `smoke_test.py` ALL PASS (무결점 종료)
+- **문서 미러 정합성**: `sync_mirrors.py --check` changed 0 / missing 0 / orphan 0
+
 ### 2026-10-04 — v4.0.0 Phase 8 : UI Action Gateway 및 설정 데드락 해소 (ux/robustness)
 
 #### 배경
