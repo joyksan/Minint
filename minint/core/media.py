@@ -140,6 +140,82 @@ def audio_spec(acodec):
 # format_clean_stream_spec() 단 하나다. 자동 분석(on_analyze_success) ·
 # 수동 선택(_replace_analysis_stream_spec) · 셀렉터 실시간 프리뷰가
 # 모두 이 함수 하나를 쓰므로, 구형 두 함수를 지워 출력 이갈림을 없앤다.
+def _fmt_stream_bitrate(tbr_value) -> str:
+    """비트레이트를 `50k` / `4.0M` 형식으로 정규화한다.
+
+    [단위 — 여기서 한 번 틀렸고 다시 잡았다]
+    yt-dlp 의 `tbr` 은 **kbps** 다(bps 가 아니다). 실측 근거:
+        616  1920x1080  vp09  tbr=4039   → 4039 kbps = 4.0M
+        398  1280x720   av01  tbr=51     → 51 kbps
+    처음에 bps 로 가정해 50000 을 50M 으로 표기했다가 바로잡았다.
+
+    [왜 종전 합산이 틀렸는가]
+    종전 구현은 `tbr`(kbps) 와 `abr`(kbps) 를 더했다. 단위는 같았지만,
+    문제는 **합 자체가 무의미**하다는 점이다. 두 스트림의 합은 어느 하나의
+    화질도 말해주지 않는다. 각자 표기하는 편이 정확하다.
+    """
+    try:
+        br = int(tbr_value or 0)
+    except (TypeError, ValueError):
+        return ""
+    if br <= 0:
+        return ""
+    if br >= 1000:
+        val = br / 1000
+        return f"{val:.1f}M" if val != int(val) else f"{int(val)}M"
+    return f"{br}k"
+
+
+def _fmt_audio_bitrate(kbps_value) -> str:
+    """오디오 비트레이트 표기 (k 단위 유지).
+
+    [입력 단위 주의] `abr` 는 yt-dlp 에서 **kbps** 로 온다(140 → 140kbps).
+    값이 이미 bps 인 dict 도 섞여 있으므로 값의 크기를 보고 정규화한다.
+    """
+    try:
+        br = int(kbps_value or 0)
+    except (TypeError, ValueError):
+        return ""
+    if br <= 0:
+        return ""
+    if br >= 1000:
+        return f"{round(br / 1000)}k"
+    return f"{br}k"
+
+
+def _stream_tag(fmt, codec_text: str, bitrate_text: str) -> str:
+    """`[398 AV1 50k]` 형태의 스트림 태그를 만든다.
+
+    [왜 셀 사이에 공백이 1칸뿐인가]
+    처음엔 2칸 구분자를 썼으나, 모노스페이스에서 괄호 안이 흩어져 읽혔다
+    (사용자 지적: "공백 하나가 맞는듯 … 흩어져 보이는 문제가 있어").
+    1칸이면 `[398 AV1 50k]` 처럼 한 덩어리로 읽히고, 태그끼리는 2칸 구분자로
+    충분히 떨어진다. **괄호 안은 빽빽하게, 괄호 밖은 넉넉히.**
+
+    [왜 ljust 고정폭을 안 쓰는가]
+    고정폭을 맞추려다 값이 짧은 만큼 앞에 공백이 쌓여 `AV1    50k` 처럼
+    보였다(사용자 지적: "비트레이트 앞에 공백 더있음"). 고정폭을 포기하면
+    값이 또렷해진다.
+    """
+    fid = ""
+    if fmt:
+        fid = str(fmt.get("format_id") or fmt.get("id") or "").strip()
+    cells = [fid or "-", codec_text or "-", bitrate_text or "-"]
+    return "[" + " ".join(cells) + "]"
+
+
+def _res_tag(height: int, fps_val: int) -> str:
+    """`[720p 25]` 형태의 해상도 태그.
+
+    [왜 fps 를 비트로 빼는가] `720p25` 로 한 덩어리로 쓰면 짧지만, 해상도
+    자릿수(720p=4, 1080p=5)가 달라 뒤 요소가 어긋난다. 공백 1칸으로 단순히
+    잇고, 30/60 을 구분할 수 있게 fps 를 반드시 남긴다.
+    """
+    if not height:
+        return "[audio]"
+    return f"[{height}p {fps_val}]" if fps_val > 0 else f"[{height}p]"
+
+
 def format_clean_stream_spec(
     v_list: list,
     a_list: list,
@@ -150,6 +226,14 @@ def format_clean_stream_spec(
 
     형태:
     1080p60 · 13.0M │ AV1 (1080p60)   │ OPUS (160k)     │ VOD (public)
+    형태: [ 398  AV1  50k ]  [ 251  OPUS  143k ]  [ 720p 25 ]  VOD  (public)
+
+    [설계 결정 — 사용자 확정 (2026-10-05)]
+    1. **해상도 중복 제거**: 종전 해상도+fps 가 앞뒤로 두 번 나왔다.
+    2. **format_id 노출**: 어떤 포맷이 실제 쓰이는지 알 수 있어야 한다
+       (파일명이 `f398.mp4` 형태다). yt-dlp CLI 도 ID 를 청록색으로 강조한다.
+    3. **fps 보존**: 버리면 720p30 과 720p60 이 구분되지 않는다.
+    4. **비트레이트 개별 표기**: 종전 합산에는 단위 함정이 있었다.
     """
     top_v = v_list[0] if v_list else None
     top_a = a_list[0] if a_list else None
@@ -162,27 +246,20 @@ def format_clean_stream_spec(
     except (ValueError, TypeError):
         fps_val = 0
 
-    if height:
-        res_fps = f"{height}p{fps_val}" if fps_val > 0 else f"{height}p"
-    else:
-        res_fps = "Audio"
+    # 2. 비트레이트 — 각 스트림을 **자기 단위로** 정규화한다(혼합 금지)
+    v_br = _fmt_stream_bitrate(
+        (top_v.get("tbr") or top_v.get("bitrate")) if top_v else 0
+    )
+    a_br = _fmt_audio_bitrate(
+        (top_a.get("abr") or top_a.get("tbr") or top_a.get("bitrate"))
+        if top_a else 0
+    )
 
-    # 2. 비트레이트
-    v_br = int(top_v.get("tbr") or top_v.get("bitrate") or 0) if top_v else 0
-    a_br = int(top_a.get("abr") or top_a.get("tbr") or top_a.get("bitrate") or 0) if top_a else 0
-    total_br = v_br + a_br
-    br_str = _format_bitrate(total_br) if total_br > 0 else ""
+    # 3. 비디오 태그
+    v_short = short_codec(top_v.get("vcodec")) if top_v else "-"
+    v_tag = _stream_tag(top_v, v_short, v_br)
 
-    col1 = f"{res_fps} · {br_str}" if br_str else res_fps
-
-    # 3. 비디오 코덱
-    if top_v:
-        v_short = short_codec(top_v.get("vcodec"))
-        v_spec = f"{v_short} ({res_fps})" if height else v_short
-    else:
-        v_spec = "-"
-
-    # 4. 오디오 코덱
+    # 4. 오디오 태그 — 오디오만 따로 있는 스트림일 때 video dict 의 acodec 를 쓴다
     acodec = None
     if top_a and str(top_a.get("acodec") or "").lower() not in ("none", ""):
         acodec = top_a.get("acodec")
@@ -190,24 +267,18 @@ def format_clean_stream_spec(
         acodec = top_v.get("acodec")
 
     if acodec:
-        a_short = short_codec(acodec)
-        # abr가 bps 단위인지 kbps 단위인지 안전 정규화
-        if 0 < a_br < 1000:
-            a_br_str = f"{a_br}k"
-        elif a_br >= 1000:
-            a_br_str = f"{round(a_br / 1000)}k"
-        else:
-            a_br_str = ""
-        a_spec = f"{a_short} ({a_br_str})" if a_br_str else a_short
+        a_tag = _stream_tag(top_a, short_codec(acodec), a_br)
     else:
-        a_spec = "-"
+        a_tag = _stream_tag(None, "-", "")
 
-    # 5. 미디어 종류 및 가용성
+    # 5. 해상도 태그
+    res_tag = _res_tag(height, fps_val)
+
+    # 6. 미디어 종류 및 가용성
     kind = str(media_kind or "VOD").upper()
-    avail = f" ({availability})" if availability and availability != "-" else ""
-    meta_spec = f"{kind}{avail}"
+    avail = f"  ({availability})" if availability and availability != "-" else ""
 
-    return f"{col1:<15} │ {v_spec:<17} │ {a_spec:<15} │ {meta_spec}"
+    return f"{v_tag}  {a_tag}  {res_tag}  {kind}{avail}"
 
 
 # ── 포맷 선택 표 순수 문자열 조판 (v4.0.0 Plan 12 Task 3) ────────────

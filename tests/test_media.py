@@ -88,27 +88,40 @@ class TestFormatCleanStreamSpecIsSingleSource:
             "호출부 0건인 _emit_format_logs() 가 남아 있다"
         )
 
-    def test_spec_line_is_four_column(self):
+    def test_spec_line_structure(self):
+        """[v4.0.0][13] 스펙 줄 구조 — 구형 파이프 4컬럼 → 태그 3개 + 메타.
+
+        종전 `1080p60 · 13.2M │ AV1 (1080p60) │ OPUS (160k) │ VOD (public)` 는
+        해상도가 두 번 나오고 ID 가 없었다. 신규는 `[ ID  CODEC  BITRATE ]`
+        태그 3개 뒤에 해상도 태그와 메타가 온다.
+        """
         from minint.core.media import format_clean_stream_spec
 
-        v_list = [{"height": 1080, "fps": 60, "tbr": 13000, "vcodec": "av01.0.08m.08"}]
-        a_list = [{"abr": 160, "acodec": "opus"}]
+        v_list = [{"format_id": "616", "height": 1080, "fps": 60,
+                   "tbr": 13000, "vcodec": "av01.0.08m.08"}]
+        a_list = [{"format_id": "251", "abr": 160, "acodec": "opus"}]
         spec = format_clean_stream_spec(v_list, a_list, media_kind="vod",
                                         availability="public")
-        parts = [p.strip() for p in spec.split("│")]
-        assert len(parts) == 4, f"4컬럼이 아니다: {spec!r}"
-        assert parts[0] == "1080p60 · 13.2M"
-        assert parts[1] == "AV1 (1080p60)"
-        assert parts[2] == "OPUS (160k)"
-        assert parts[3] == "VOD (public)"
+        assert spec == (
+            "[616 AV1 13M]  [251 OPUS 160k]"
+            "  [1080p 60]  VOD  (public)"
+        ), spec
 
     def test_spec_line_has_no_bracket_tag_spam(self):
-        """구형 대괄호 표기([720p25])가 남지 않는다."""
+        """해상도는 정확히 한 번만 나와야 한다 (중복 금지).
+
+        종전 `1080p60` 이 맨 앞과 `AV1 (1080p60)` 안에서 두 번 나왔다.
+        """
         from minint.core.media import format_clean_stream_spec
 
-        v_list = [{"height": 720, "fps": 25, "tbr": 50000, "vcodec": "av01.0.05M.08"}]
-        a_list = [{"abr": 143, "acodec": "opus"}]
+        v_list = [{"format_id": "398", "height": 720, "fps": 25,
+                   "tbr": 51, "vcodec": "av01.0.05M.08"}]
+        a_list = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
         spec = format_clean_stream_spec(v_list, a_list, media_kind="VOD",
                                         availability="public")
+        assert spec.count("720p") == 1, f"해상도 중복: {spec!r}"
         assert "[720p25]" not in spec
-        assert spec.startswith("720p25 · 50.1M"), spec
+        assert spec == (
+            "[398 AV1 51k]  [251 OPUS 143k]"
+            "  [720p 25]  VOD  (public)"
+        ), spec

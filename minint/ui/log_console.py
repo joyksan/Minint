@@ -2,6 +2,7 @@
 """간결 로그 QTextEdit의 렌더링 책임을 MainWindow로부터 분리한 모듈.
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
 import os
+import re
 from collections import deque
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -41,6 +42,7 @@ from minint.core.diagnostics.log_event import (
 )
 from minint.ui.theme import (
     LOG_COLOR_ERROR,
+    LOG_COLOR_FETCH,
     LOG_COLOR_INFO,
     LOG_COLOR_STRUCT,
     LOG_COLOR_SUCCESS,
@@ -1096,6 +1098,58 @@ def _parse_progress_bar_segments(line, status_color):
     return segments
 
 
+def _spec_id_segments(line):
+    """스펙 줄의 `[ ID  CODEC  BITRATE ]` 태그에서 ID 만 청록색으로 분리한다.
+
+    [왜 이 함수가 있는가]
+    yt-dlp CLI 는 포맷 ID 를 청록색으로 강조한다. 그 관행을 따라 TUI 스펙
+    줄도 ID 만 청록색으로 칠해 "어떤 포맷이 실제 쓰이는지" 를 한눈에 보여준다.
+
+    [왜 정규식으로 숫자만 잡는가]
+    ID 는 숫자가 아닐 수 있다(`audio`, `sb0`, `hls-1234`). 라벨로 쓰인
+    `audio` 까지 칠하면 값과 라벨의 색 위계가 사라진다. 그래서
+    **태그 구조 안에서 첫 칸만** 후보로 삼고, 그 칸이 숫자일 때만 칠한다.
+
+    [fallback] 태그 구조를 못 찾으면 None 을 돌려 호출측이 원래 단색 처리를
+    그대로 하게 한다. 여기서 임의로 분절하면 다른 줄이 깨진다.
+    """
+    # [ID CODEC BITRATE] — 괄호 안은 공백 1칸 구분(사용자 확정 규격)
+    tag_re = re.compile(r"\[([^\[\]]*)\]")
+    segments = []
+    cursor = 0
+    matched = False
+
+    for m in tag_re.finditer(line):
+        cells = m.group(1).split(" ")
+        fid = cells[0].strip() if cells else ""
+        # 첫 칸이 **숫자로만** 구성될 때만 강조한다.
+        if not fid.isdigit():
+            continue
+
+        start, end = m.start(1), m.end(1)
+        # 첫 칸이 끝나는 지점 — 앞의 공백은 값색, ID 만 청록색으로 칠한다
+        id_end = start + len(cells[0])
+
+        # 태그 앞의 일반 텍스트
+        if start > cursor:
+            segments.append((line[cursor:start], LOG_COLOR_VALUE))
+        # 공백 + ID(청록색) + 나머지
+        segments.append((line[start:id_end], LOG_COLOR_FETCH))
+        if end > id_end:
+            segments.append((line[id_end:end], LOG_COLOR_VALUE))
+        cursor = end
+        matched = True
+
+    if not matched:
+        return None
+
+    if cursor < len(line):
+        segments.append((line[cursor:], LOG_COLOR_VALUE))
+
+    # 빈 세그먼트 제거 — QTextCharFormat 부착 비용이 아깝다
+    return [(t, c) for t, c in segments if t]
+
+
 def _line_segments(line, is_error, is_status=False, verdict=None):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
@@ -1104,6 +1158,12 @@ def _line_segments(line, is_error, is_status=False, verdict=None):
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
     # TUI_HEADER_CHARS(21) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
+        # [v4.0.0][13] 스펙 줄의 format_id 청록색 강조.
+        # 연속 facet이라 헤더가 공백이므로 이 분기로 내려온다. 여기서 ID 를
+        # 청록색으로 뽑아내지 않으면 스펙 줄은 전부 화이트로만 보인다.
+        spec_segs = _spec_id_segments(line)
+        if spec_segs is not None:
+            return spec_segs
         return _log_line_segments(line, verdict)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]

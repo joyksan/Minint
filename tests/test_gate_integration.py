@@ -96,15 +96,20 @@ def test_emit_format_logs_removed_and_spec_is_single_source():
     from minint.core.media import format_clean_stream_spec
 
     m = _FakeMain()
-    v_list = [{"vcodec": "avc1", "height": 1080, "fps": 60, "tbr": 13000}]
-    a_list = [{"acodec": "opus", "abr": 160}]
+    v_list = [{"format_id": "616", "vcodec": "avc1", "height": 1080,
+               "fps": 60, "tbr": 13000}]
+    a_list = [{"format_id": "251", "acodec": "opus", "abr": 160}]
 
     assert not hasattr(main_module.MainWindow, "_emit_format_logs")
 
     spec = format_clean_stream_spec(v_list, a_list, media_kind="VOD",
                                     availability="public")
-    assert spec.startswith("1080p60 · 13.2M")
+    # [v4.0.0][13] 스펙 줄 구조 변경 — 태그 3개 + 해상도 + 메타
+    assert spec == (
+        "[616 H264 13M]  [251 OPUS 160k]"
+        "  [1080p 60]  VOD  (public)"
+    ), spec
     assert "H264" in spec
-    assert "OPUS (160k)" in spec
-    assert spec.endswith("VOD (public)")
+    assert "OPUS" in spec
+    assert spec.endswith("VOD  (public)")
     assert m is not None
