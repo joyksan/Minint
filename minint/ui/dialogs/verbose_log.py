@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QPainter, QTextCursor
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -10,6 +10,28 @@ from PySide6.QtWidgets import (
 )
 
 from minint.ui import theme
+from minint.ui.tui_grid import VerboseGridOverlay
+
+
+class _VerboseLogView(QTextEdit):
+    """[v4.0.0 Plan 11] VerboseGridOverlay 2선 픽셀 오버레이를 렌더링하는 전용 텍스트 뷰."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._grid_overlay: VerboseGridOverlay | None = None
+
+    def attach_grid(self, color=None) -> VerboseGridOverlay:
+        self._grid_overlay = VerboseGridOverlay(self, color=color)
+        return self._grid_overlay
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._grid_overlay is not None:
+            p = QPainter(self.viewport())
+            try:
+                self._grid_overlay.paint(p)
+            finally:
+                p.end()
 
 
 class VerboseLogWindow(QDialog):
@@ -24,10 +46,11 @@ class VerboseLogWindow(QDialog):
         self.setStyleSheet(theme.DIALOG_BG_QSS)
         self.setFont(theme.get_tui_font(10))
 
-        self.te = QTextEdit(self)
+        self.te = _VerboseLogView(self)
         self.te.setReadOnly(True)
         self.te.setStyleSheet(theme.TE_CONTENT_QSS)
         self.te.setFont(theme.get_tui_font(10))
+        self.te.attach_grid()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
