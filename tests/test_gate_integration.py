@@ -8,7 +8,6 @@ MainWindow 인스턴스 생성은 헤드리스 스모크 범위라, 여기서는
 """
 from types import SimpleNamespace
 
-import minint
 import minint.ui.main_window as main_module
 from minint.core.diagnostics.log_event import LogEvent
 
@@ -87,22 +86,25 @@ def test_full_log_mirror_preserves_raw_msg():
     assert m._last_status_line == "video title"
 
 
-def test_emit_format_logs_uses_bus():
-    """분석 성공 포맷 로그: _emit_format_logs가 raw 버스로 [codec] · [codec] 1줄 발행 (v3.8.0 명세)."""
-    from unittest.mock import patch
+def test_emit_format_logs_removed_and_spec_is_single_source():
+    """[v4.0.0][13] 죽은 _emit_format_logs 경로 폐기 — 스펙 줄은 SSOT 단일.
+
+    구형 경로는 `format_stream_summary()` 로 `[codec] · [codec]` 형식을
+    별도 발행했으나 호출부가 없어 죽어 있었다. 스펙 줄은 이제
+    `format_clean_stream_spec()` 하나만 조판한다.
+    """
+    from minint.core.media import format_clean_stream_spec
 
     m = _FakeMain()
-    v_list = [
-        {"vcodec": "avc1", "height": 1080},
-        {"vcodec": "avc1", "height": 720},
-        {"vcodec": "vp9", "height": 1080},
-    ]
-    a_list = [{"acodec": "opus"}, {"acodec": "opus"}, {"acodec": "aac"}]
-    sent = []
-    with patch.object(minint.core.diagnostics.raw_log_handler, "raw") as raw:
-        main_module.MainWindow._emit_format_logs(m, v_list, a_list, "YT")
-        for call in raw.call_args_list:
-            sent.append(call.args[1])
+    v_list = [{"vcodec": "avc1", "height": 1080, "fps": 60, "tbr": 13000}]
+    a_list = [{"acodec": "opus", "abr": 160}]
 
-    assert len(sent) == 1  # v/a 2줄 분리 폐지 → 1줄
-    assert sent[0].msg == "[1080p] · [H264] (avc1) · [OPUS]"
+    assert not hasattr(main_module.MainWindow, "_emit_format_logs")
+
+    spec = format_clean_stream_spec(v_list, a_list, media_kind="VOD",
+                                    availability="public")
+    assert spec.startswith("1080p60 · 13.2M")
+    assert "H264" in spec
+    assert "OPUS (160k)" in spec
+    assert spec.endswith("VOD (public)")
+    assert m is not None

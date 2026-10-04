@@ -48,7 +48,6 @@ from minint.core.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.core.diagnostics.log_event import LogEvent
-from minint.core.media import format_stream_summary
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 from minint.infra.provisioning.orchestrator import (
@@ -1204,28 +1203,6 @@ class MainWindow(QMainWindow):
     def _count_blocks_back_to(self, target_line: str) -> int:
         """[하위 호환] console.count_blocks_back_to 위임."""
         return self.console.count_blocks_back_to(target_line)
-
-    def _emit_format_logs(self, v_list, a_list, platform_tag):
-        # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 실무 표준 포맷 명세:
-        # 해상도, 프레임레이트, 비트레이트, 상세 코덱을 포함한 1줄 발행.
-        # 예: [1080p60] · 6.3M · [H264] (avc1.640028) · [AAC-LC] (mp4a.40.2)
-        summary = format_stream_summary(v_list, a_list)
-        if not summary:
-            return
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL",
-                status="OK",
-                scope=platform_tag,
-                # [v3.13.0 BUG-26] ANAL 결과 3줄의 마지막 facet — 헤더 생략.
-                # 앞의 제목·종류/가용성 두 줄과 **같은 분석 결과**이므로
-                # 반복 라벨을 숨겨 한 덩어리로 읽히게 한다.
-                is_continuation=True,
-                msg=summary,
-            ),
-            to_tui=True,
-        )
 
     def _format_analysis_summary(self):
         data = self.extracted_data or {}

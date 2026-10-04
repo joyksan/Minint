@@ -330,10 +330,9 @@ class TestAnalTuiSpec:
         )
         # 3줄 모두 플랫폼 scope를 쓰고, 2·3번째만 is_continuation이다
         assert "is_continuation=True" in code, "연속 줄 플래그가 없다"
-        # 포맷 줄(_emit_format_logs)도 연속 facet으로 표시되어야 한다
-        m = re.search(r"def _emit_format_logs.*?(?=\n    def )", src, re.DOTALL)
-        assert m and "is_continuation=True" in m.group(0), (
-            "포맷 줄 헤더가 생략되지 않는다 — ANAL 3줄이 한 덩어리로 안 읽힌다"
+        # [v4.0.0][13] 죽은 _emit_format_logs 경로가 되살아나면 이갈림이 재발한다.
+        assert "_emit_format_logs" not in code, (
+            "_emit_format_logs 가 되살아났다 — 스펙 줄 SSOT가 이갈린다"
         )
         # 미등록 scope는 잘리므로, 더 이상 AVAIL을 등록할 필요가 없다
         line = log_emitter.format_log_line("ANAL", "OK", "AVAIL", "x")
