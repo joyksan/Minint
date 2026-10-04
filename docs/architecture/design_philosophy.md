@@ -1,6 +1,6 @@
 # Minint 설계 철학 및 개발 방향성
 
-> **기준선**: v4.0.0 (2026-10-03)  
+> **기준선**: v4.0.0 (2026-10-05)
 > **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)  
 > **관련 문서**: [`core_pipeline_architecture.md`](core_pipeline_architecture.md) · [`DEVELOPMENT_GUARDRAILS.md`](../guides/DEVELOPMENT_GUARDRAILS.md)
 
@@ -47,13 +47,14 @@ Phase 5에서 도입한 CI 게이트는 `core → infra` 역참조를 빌드 파
 
 ### 2.1 서브패키지는 cohesion이 증명된 후에 신설한다
 
-v4.0.0에서 두 개의 서브패키지가 신설되었다: `core/diagnostics/`와 `infra/ytdlp/`.  
-두 경우 모두 **공통 접두어를 가진 모듈이 N개 군집을 이루었을 때** 서브패키지화가 결정되었다.
+v4.0.0에서 다음 서브패키지가 신설되었다.
+각각 **공통 책임을 가진 모듈이 N개 군집을 이루었을 때** 서브패키지화가 결정되었다.
 
 | 서브패키지 | 군집 기준 | 이전 상태 |
 | :--- | :--- | :--- |
 | `core/diagnostics/` | `log_*` 접두어 5종 (1,317 LOC) | `core/` 루트 노출 — 인지 부하 |
 | `infra/ytdlp/` | `yt_dlp*`/`ytdlp*` 접두어 4종 | `infra/` 루트 분산 — cohesion 결여 |
+| `infra/provisioning/` | manifest·audit·상태 해석·수급·검증·commit·orchestration | `infra/` 루트에 책임 혼재 |
 
 **성급한 폴더화는 금지한다.** 단일 모듈을 과포장하는 1-모듈 서브패키지는 깊이만 추가하고 이득이 없다.  
 `infra/os_platform.py` 같은 단일 모듈은 서브패키지 대상이 아니다.
@@ -149,7 +150,9 @@ core/utils_util.py  ❌  →  core/text_parser.py + core/time_helper.py  ✅  (S
 | 800 LOC | ADR-LOC 소프트 워닝 | CI가 경고 출력 |
 | 1,000 LOC | 강제 한도 | 책임 분리 없이 진행 불가 |
 
-`ui/dialogs.py`가 현재 1,321줄로 God Module 상태다. 이것은 해결되지 않은 부채이며 Phase 5 우선 과제다.
+`ui/dialogs/`는 현재 여러 모듈로 분리되어 있으므로, 단일 `ui/dialogs.py`
+God Module 부채로 기록하지 않는다. 이후 파일별 LOC와 책임이 다시 한도를
+초과하면 해당 파일 단위로 분리 ADR을 작성한다.
 
 ### 4.2 God Package는 선제적으로 해체한다
 
@@ -161,9 +164,11 @@ God Package는 IDE 탐색 효율을 떨어뜨리고, 도메인 경계를 흐린�
 
 ### 4.3 `infra/` 잔여 그룹핑 — 확인된 부채
 
-`infra/` 루트에 현재 14개 모듈이 있다. 추가 그룹핑이 유효할 수 있으나,  
-**단일 모듈의 과포장 위험** 때문에 Phase 5로 보류되었다.  
-추가 서브패키지 신설 전에 cohesion 실증을 먼저 수행한다.
+`infra/` 루트의 모듈 수를 줄이는 것 자체를 목표로 삼지 않는다.
+dependency provisioning처럼 manifest, health audit, 상태 해석, 수급, 검증,
+영속화가 하나의 변경 이유로 묶이는 경우에는 `infra/provisioning/`처럼
+cohesion이 증명된 bounded context로 그룹핑한다. 반대로 단일 모듈을
+과포장하는 서브패키지는 계속 금지한다.
 
 ---
 
@@ -204,7 +209,10 @@ Layer 3: PO Token 주입 재시도 (최종 보루, 1회만)
 
 외부 바이너리(FFmpeg, yt-dlp, Node.js) 수급 파이프라인은  
 `planner → resolver → verifier → committer` 단계가 독립적으로 확장된다.  
-새 바이너리가 추가되어도 각 단계의 구현체만 추가하면 된다. 오케스트레이터(`installer.py`)는 수정 불필요.
+새 바이너리가 추가되어도 각 단계의 구현체만 추가하면 된다.
+`installer.py`는 일반 provisioning facade를, `DependencyOrchestrator`는
+startup/runtime self-healing lifecycle을, `POTProvisioner`는 POT source/build
+freshness를 담당하므로 각 책임의 소비자는 서로 분리된다.
 
 ### 5.2 OCP를 위협하는 안티패턴
 
@@ -236,6 +244,8 @@ elif platform == "twitch":  # 새 플랫폼
 | 새 미디어 플랫폼 추가 | `site_detector.py` 딕셔너리 엔트리 추가 | `pipeline/target_downloader/` 내 새 핸들러 모듈 추가 |
 | 새 우회 전략 추가 | POT Layer가 조건부 기동 | Layer N+1을 파이프라인에 삽입 |
 | 새 외부 바이너리 수급 | `infra/provisioning/` 플래너 확장 | `resolver.py`에 새 바이너리 규칙 추가 |
+| 런타임 dependency fault | `pipeline/fault_interceptor.py` | 구조 신호를 공통 `RuntimeFault`로 변환하고 orchestrator로 전달 |
+| 새 repair 전략 | `DependencyOrchestrator` | component별 repair handler 확장 |
 | UI 패널 추가 | `ui/components/` 서브패키지 | 신규 컴포넌트 파일 추가, `main_window.py` 최소 수정 |
 | 로깅 채널 추가 | `raw_log_handler.py` 단일 버스 | SCOPE 집합에 신규 등록 (LOGGING_POLICY.md §3 참조) |
 
@@ -243,7 +253,7 @@ elif platform == "twitch":  # 새 플랫폼
 
 ## 6. 변경 원자성 — 개편의 방법론
 
-v4.0.0 개편이 **969 passed, 2 skipped**(Windows 944 passed)로 완주한 방법:
+v4.0.0 개편이 현재 **1069 passed, 19 skipped**로 검증되는 방법:
 
 ### 6.1 1 Task = 1 커밋, 2변수 동시 변경 금지
 
@@ -314,13 +324,24 @@ MainWindow / UI Component (메인 스레드 Slot 수신 및 UI 갱신)
 
 ---
 
+### 7.4 의존성 복구의 실행 경계
+
+`RuntimeFaultInterceptor`는 예외를 구조적 dependency fault로 분류하고
+`RuntimeFault`를 전달할 뿐, 다운로드·빌드·재시도를 직접 수행하지 않는다.
+`DependencyOrchestrator`는 lifecycle과 repair attempt budget을 소유하고,
+실제 provisioning은 worker/background 경로에서 실행한다. `POTCoordinator`는
+프로세스 lifecycle을, `POTProvisioner`는 source/build freshness와 provisioning을
+각각 담당한다. UI thread에서 이 경계를 우회해 provisioning을 실행하지 않는다.
+
+---
+
 ## 8. 런타임 불변성 및 자가 치유(Self-Healing) 인프라 철학
 
 ### 8.1 단일 상태 루트(`writable_base()`)의 절대성
 
 Minint는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임**을 지향한다.
 
-- 모든 설정 파일(`dl_config.json`), 실행 로그(`logs/`), 프로비저닝된 바이너리(`ffmpeg/`, `node/`, `yt-dlp/`)는 `writable_base()` 단일 디렉터리 하위로 수렴한다.
+- 모든 설정 파일(`dl_config.json`), dependency 상태 장부(`manifest.json`), 실행 로그(`logs/`), 프로비저닝된 바이너리(`ffmpeg/`, `node/`, `yt-dlp/`)는 `writable_base()` 단일 디렉터리 하위로 수렴한다.
   - Windows: `%LOCALAPPDATA%/Minint`
   - macOS: `~/Library/Application Support/Minint`
   - Linux: `~/.local/share/Minint`
@@ -333,18 +354,23 @@ Minint는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임*
 
 > **"언제든 `writable_base()` 내부의 특정 바이너리 폴더를 통째로 삭제하더라도, 다음 앱 기동 시 원상 복구되어 정상 동작해야 한다."**
 
-- `infra/provisioning/` 파이프라인은 기동 시 바이너리 해시와 실행 가능성(`verifier.py`)을 검증한다.
-- 불일치나 손상이 감지되면 조용히 패닉을 일으키지 않고, 해당 아티팩트를 격리/재수급하여 정상 상태로 자가 복구한다.
+- `manifest.json`은 dependency 설치 상태의 유일한 SSOT이며, `dl_config.json`은 사용자 설정만 보유한다. 구 dependency 파일로의 migration/fallback은 지원하지 않는다.
+- `HealthAuditor`는 subprocess 없이 디스크 사실(결손·손상·0바이트·실행 파일 구조)을 수집하고, `StartupStateResolver`가 이를 `FIRST_RUN`·`READY`·`UPDATE`·`DAMAGE`로 해석한다.
+- `Verifier`는 provisioning 결과를 검증하고, `DependencyOrchestrator`는 provisioning/repair lifecycle을 관리한다. POT은 별도의 source/build fingerprint로 freshness를 판정한다.
+- 복구는 무제한 retry가 아니다. 기동당 하나의 repair attempt만 허용하며 실패하면 `FAILED_LOCK`으로 전이해 무한 재수급 루프를 차단한다.
+- 불일치나 손상이 감지되면 조용히 패닉을 일으키지 않고, 해당 아티팩트를 재수급하여 정상 상태로 자가 복구한다.
 
 ### 8.3 원자적 파일 교체 (Atomic Write)
 
-설정 파일(`dl_config.json`)을 디스크에 기록할 때 중간 크래시나 전원 차단으로 파일이 0바이트로 깨지는(Corruption) 현상을 방지하기 위해 **원자적 임시 파일 치환**을 강제한다.
+설정 파일(`dl_config.json`)과 dependency 장부(`manifest.json`)를 디스크에 기록할 때 중간 크래시나 전원 차단으로 파일이 0바이트로 깨지는(Corruption) 현상을 방지하기 위해 **flush + fsync 후 원자적 임시 파일 치환**을 강제한다.
 
 ```python
 # 원자적 파일 쓰기 불변식
-tmp_file = config_path.with_suffix(".tmp")
-tmp_file.write_text(json_data, encoding="utf-8")
-os.replace(tmp_file, config_path)  # OS 레벨 원자적 교체
+with tmp_file.open("w", encoding="utf-8") as stream:
+    stream.write(json_data)
+    stream.flush()
+    os.fsync(stream.fileno())
+os.replace(tmp_file, target_path)  # OS 레벨 원자적 교체
 ```
 
 ---
@@ -358,10 +384,17 @@ os.replace(tmp_file, config_path)  # OS 레벨 원자적 교체
 - 저장소 및 배포 바이너리 본체에는 특정 플랫폼의 봇가드(Botguard)나 기술적 보호조치(TPM)를 우회하기 위한 스크립트/서버를 기본 번들링하지 않는다.
 - 본 소프트웨어는 **순수한 미디어 백업 및 재생 지원 도구**로서의 법적 지위를 유지하며, DMCA Section 1201 및 국내 저작권법 제104조의2의 '우회 전용 기기·프로그램 유통' 혐의를 원천 차단한다.
 
-### 9.2 제2방어선: BYO (Bring Your Own) 인터페이스 분리
+### 9.2 제2방어선: 앱 관리형 로컬 의존성과 외부 프로세스 경계
 
-- POT(Proof of Origin Token) 수급 등 회색지대에 위치한 우회 메커니즘은 앱 본체가 직접 오케스트레이션(Fetch & Build)하지 않는다.
-- 앱은 단순히 **지정된 로컬 소켓/HTTP 포트(`127.0.0.1:PORT`)로부터 토큰을 주입받는 범용 어댑터 인터페이스**만 제공하며, 외부 데몬의 라이프사이클 관리는 사용자의 영역으로 격리한다.
+- POT(Proof of Origin Token) 구성요소는 앱이 source, package-lock, build fingerprint,
+  Node/npm 수급과 build freshness를 관리하는 **앱 관리형 로컬 의존성**이다.
+- 실제 사용 시 bgutil 서버는 `127.0.0.1:PORT`에서 별도 프로세스로 실행되며,
+  yt-dlp 플러그인은 해당 포트로 토큰을 요청한다. 따라서 실행 형태만 보면
+  **로컬 외부 데몬**이지만, 수급·빌드·기동·수명주기는 앱이 소유한다.
+- 앱은 외부 인터넷 데몬을 호스팅하지 않는다. 로컬 프로세스 경계를 통해
+  토큰 획득 클라이언트(yt-dlp plugin)와 서버 lifecycle(POTCoordinator)을 분리한다.
+- 완전한 BYO 외부 데몬은 현재 기본 경로가 아니며, 향후 별도 adapter로 추가할 수
+  있는 확장 지점이다.
 
 ### 9.3 제3방어선: 로컬 공격 표면(Attack Surface) 최소화 및 명시적 동의
 
@@ -398,16 +431,14 @@ os.replace(tmp_file, config_path)  # OS 레벨 원자적 교체
 
 | 부채 항목 | 위치 | 규모 | 우선도 |
 |:---|:---|:---|:---|
-| `ui/dialogs.py` God Module 분리 | `ui/` | 1,321줄 | 🔴 높음 |
+| `ui/dialogs/` 책임 규모 재측정 | `ui/dialogs/` | 실제 파일별 책임과 LOC 재검토 필요 | 🟡 중간 |
 | `core/event_bus.py` Qt 결합 해소 | `core/` | Qt Signal 직접 의존 | 🟡 중간 |
-| `control/pot_manager.py` → `pot_coordinator.py` | `control/` | `manager` 금지 명칭 잔존 | 🟡 중간 |
-| `control/integrity_notice.py` → `integrity_handler.py` | `control/` | `_handler` 역할 표식 누락 | 🟢 낮음 |
-| `ui/log_mirror.py` → `infra/log_bridge.py` | `ui/` | 계층 미분리 | 🟢 낮음 |
-| `infra/` 잔여 그룹핑 | `infra/` | 14개 루트 모듈 | 🟢 낮음 |
+| runtime fault repair 실행 완성 | `pipeline/`·`infra/provisioning/` | interceptor는 연결됐으나 component별 retry 실행은 후속 과제 | 🟡 중간 |
+| POT lifecycle/provisioning 경계 테스트 보강 | `control/`·`infra/` | 앱 관리형 로컬 외부 프로세스 계약 고도화 | 🟢 낮음 |
 
 ### 11.2 다음 아키텍처 리팩토링의 전제조건
 
-1. **현재 `943 passed, 8 skipped` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
+1. **현재 `1069 passed, 19 skipped` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
 2. **CI 게이트 통과 필수**: 계층 역참조 0건 상태를 깨는 커밋은 병합 불가
 3. **ADR-LOC 워닝 감소**: 현재 워닝 발생 모듈은 리팩토링 전 분리 완료
 
@@ -448,4 +479,3 @@ CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.p
 
 > **이 문서는 역사 보존 문서가 아니다.** 현행 설계 판단의 SSOT다.  
 > 결정이 뒤집히면 이 문서도 함께 갱신한다.
-

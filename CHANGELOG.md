@@ -8,6 +8,15 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 설계 철학 문서 정합성 갱신 (docs/architecture)
+
+#### 주요 변경
+
+- `design_philosophy.md`에 `infra/provisioning/`, `DependencyOrchestrator`, `POTProvisioner`, `RuntimeFaultInterceptor`의 책임 경계를 반영
+- `manifest.json` SSOT, HealthAuditor/StartupStateResolver 분리, atomic persistence, `FAILED_LOCK` repair 상한을 현행 자가 치유 불변식으로 명문화
+- POT을 앱 관리형 로컬 의존성이자 필요 시 앱이 기동하는 로컬 외부 프로세스로 정의하고, yt-dlp plugin의 포트 기반 클라이언트 경계를 명시
+- 실제 디렉터리 구조에 맞춰 부채 표와 테스트 기준선(`1069 passed, 19 skipped`)을 갱신
+
 ### 2026-10-05 — v4.0.0 Phase 1 : dependency manifest clean break (provisioning)
 
 #### 주요 변경
