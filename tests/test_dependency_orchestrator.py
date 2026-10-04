@@ -56,3 +56,12 @@ def test_repair_can_be_completed_by_async_worker():
     assert orchestrator.begin_repair(State.DAMAGE) is True
     assert orchestrator.complete_repair(False) is LifecycleState.FAILED_LOCK
     assert orchestrator.begin_repair(State.DAMAGE) is False
+
+
+def test_runtime_fault_enters_repairing_once():
+    orchestrator = DependencyOrchestrator()
+    fault = type("Fault", (), {"component": "ffmpeg"})()
+
+    assert orchestrator.handle_runtime_fault(fault) is True
+    assert orchestrator.state is LifecycleState.REPAIRING
+    assert orchestrator.handle_runtime_fault(fault) is False

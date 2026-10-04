@@ -24,6 +24,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - 기동 시 dependency DAMAGE를 감지하면 기존 수급 진행률 경로로 자동 복구를 한 번 시도하고, 실패 시 `FAILED_LOCK`으로 고정
 - POT prewarm 누락 감지가 Node 자체 부재, yt-dlp 패키지, bgutil 빌드 산출물까지 포함하도록 보강
 - POT 빌드를 source/package-lock/node_modules/build fingerprint로 판정하고, 변경 시에만 `npm ci --omit=dev`와 `tsc`를 실행하도록 분리
+- 런타임 바이너리 결함을 구조적으로 감지하는 `RuntimeFaultInterceptor` 추가 및 중앙 orchestrator 에스컬레이션 연결
 
 #### 검증
 

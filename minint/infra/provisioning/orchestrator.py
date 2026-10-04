@@ -52,6 +52,22 @@ class DependencyOrchestrator:
         self._transition(repair_state, "provisioning dependencies")
         return True
 
+    def handle_runtime_fault(self, fault: object) -> bool:
+        """Reserve runtime-fault repair through the central lifecycle."""
+        if self.state is LifecycleState.FAILED_LOCK or self.repair_attempted:
+            self._transition(
+                LifecycleState.FAILED_LOCK,
+                "runtime fault repair already attempted",
+            )
+            return False
+        self.repair_attempted = True
+        component = getattr(fault, "component", "") or "dependency"
+        self._transition(
+            LifecycleState.REPAIRING,
+            f"runtime fault detected in {component}",
+        )
+        return True
+
     def complete_repair(self, success: bool) -> LifecycleState:
         """Close an in-flight startup repair without starting a second one."""
         if self.state not in {
