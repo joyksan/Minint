@@ -253,8 +253,11 @@ class _RawDispatcher:
                 body = event.msg
                 if detail and detail not in str(body):
                     body = f"{body}\n   ↳ {detail}" if body else detail
+                # [v4.0.0 Plan 11] 영구 로그 파일에도 [LAYER/module] 태그 반영
+                layer = getattr(event, "layer", "") or "SYS"
+                module = getattr(event, "module", "") or "-"
                 log_history.log(
-                    f"[{getattr(event, 'tag', 'raw')}] {body}",
+                    f"[{getattr(event, 'tag', 'raw')}] [{layer}/{module}] {body}",
                     level="ERROR" if event.is_error else "INFO",
                 )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
