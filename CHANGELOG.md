@@ -15,6 +15,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - bgutil POT 서버 빌드 전 `npm ci --omit=dev`를 실행해 TypeScript compiler가 제거되던 문제 수정
 - `npm ci --include=dev`로 build dependency를 설치한 뒤 `tsc`를 실행하도록 변경
 - npm의 production omit 설정이 있어도 컴파일러 수급 정책이 명시적으로 유지되도록 회귀 테스트 추가
+- 해당 build dependency 순서를 `DEVELOPMENT_GUARDRAILS.md` 불변식으로 승격하고, 의존성 자가 치유 플랜을 완료 archive로 이동
 
 #### 검증
 

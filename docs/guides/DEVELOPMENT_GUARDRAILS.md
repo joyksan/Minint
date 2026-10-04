@@ -33,6 +33,7 @@
 - raw 버스는 판정 상태를 갖지 않는다 ([v3.13.2] ADR-018). 시간 기반 반복 트래커·진행 기억 dict 같은 "이게 완료인가" 추측 장치를 두지 않는다. 추측하면 `pct=100`을 완료로 오인해 **실패를 성공으로 기록**한다 — 실측 근거는 `executor.py:510`(다운로드 **실패**인데 pct=100)과 `:520`("extracting..."인데 pct=100)이다.
 - 시그널 수집 레이어는 `pipeline/progress_emitter` 하나다 ([v3.13.2] ADR-018). yt-dlp 신호를 받는 지점이 이미 infra가 아닌 pipeline에 있어 역참조가 없다. 새 레이어를 만들면 같은 판정이 두 곳에 생기고, 그것이 `yt_logger_bridge`(문자열 판정)가 경합이 된 방식이다.
 - 수급 계층은 실행 계층을 모른다 ([v3.13.2] ADR-018). `provisioning/committer`가 `ytdlp/inprocess.bootstrap()`을 부르지 않는다 — 같은 경로를 다시 계산해 호출하는 결합이라 경로 진실이 두 곳에 놓였다. 자기 값인 `self.overlay_root`(`config.yt_dlp_package_dir()`로 계산)를 쓴다.
+- POT 서버는 **빌드 의존성과 런타임 의존성을 분리해 다룬다** ([v4.0.0] Task 7.2). bgutil 소스 빌드 전 `npm ci`는 `--include=dev`를 명시해 TypeScript compiler 같은 build dependency를 보존해야 하며, `--omit=dev` 후 `tsc` 실행으로 빌드를 시작하지 않는다. 컴파일 성공 후에는 `server/build/main.js` 산출물을 검증한다. 이 순서를 어기면 npm 자체는 정상이어도 `This is not the tsc command you are looking for` 안내 패키지가 실행되어 자가 수급이 실패한다.
 
 ---
 
