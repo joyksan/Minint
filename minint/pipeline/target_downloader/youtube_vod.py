@@ -306,7 +306,7 @@ def _heal_dependency(ex: BaseException) -> bool:
     if not sig.component:
         # 결함이 컴포넌트를 특정 못 하면 전체를 한 번 돌린다 — heal은
         # idempotent이므로 남은 결함을 고치는 편이 일부만 고치는 편보다 낫다.
-        return _provision_sync("전체", None)
+        return _provision_sync("all components", None)
 
     # [force=True인 이유] 결함이 **확인된** 상황이므로 무조건 다시 받는다.
     # 0바이트 ffmpeg은 manifest상 "설치됨"이라 resolve가 스킵할 수
