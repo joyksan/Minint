@@ -226,3 +226,33 @@ class TestDualProjectionRouting:
         d._dispatch(ev2, to_tui=True)
         assert len(got_tui) == 1
         assert got_tui[0].msg == "forced true"
+
+
+class TestCallerOriginAutoCapture:
+    """[v4.0.0 Plan 11] 호출 프레임 기반 layer, module 자동 주입 검증."""
+
+    def test_raw_auto_injects_layer_and_module(self):
+        got = []
+        raw_log.subscribe_full(lambda e, *_: got.append(e))
+
+        raw_log.raw("test", LogEvent(msg="auto captured"))
+        raw_log.flush(0.5)
+
+        assert len(got) >= 1
+        ev = got[-1]
+        assert ev.layer != ""
+        assert ev.module != ""
+        assert "test_raw_log" in ev.module or ev.module.startswith("test_")
+
+    def test_explicit_layer_and_module_preserved(self):
+        got = []
+        raw_log.subscribe_full(lambda e, *_: got.append(e))
+
+        raw_log.raw("test", LogEvent(msg="manual", layer="PIPE", module="youtube_vod"))
+        raw_log.flush(0.5)
+
+        assert len(got) >= 1
+        ev = got[-1]
+        assert ev.layer == "PIPE"
+        assert ev.module == "youtube_vod"
+

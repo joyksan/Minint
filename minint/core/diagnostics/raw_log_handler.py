@@ -11,17 +11,75 @@
 파일 I/O와 구독자 호출은 단일 dispatcher 스레드에서 순차 처리하며,
 구독자 콜백은 dispatcher lock을 잡지 않은 상태에서 호출한다.
 """
+import os
 import queue
+import sys
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
 
-from .log_event import LogEvent
+from .log_event import LogEvent, sanitize_module_name
 
 MAX_QUEUE = 2048
 MAX_FULL_EVENTS = 4096
 _HISTORY_SUMMARY = "raw_log queue overflow: UI mirror dropped"
+
+LAYER_PREFIX_MAP: dict[str, str] = {
+    "core": "CORE",
+    "infra": "INFRA",
+    "pipeline": "PIPE",
+    "ui": "UI",
+    "control": "CTRL",
+    "workers": "WORK",
+}
+
+
+def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
+    """[v4.0.0 Plan 11] 호출자 프레임을 역추적하여 (layer, module)을 자동 감지한다."""
+    try:
+        cur_file = os.path.abspath(__file__)
+        for depth in range(1, max_depth):
+            try:
+                frame = sys._getframe(depth)
+            except ValueError:
+                break
+            filename = frame.f_code.co_filename
+            # raw_log_handler.py 내부 호출은 건너뜀
+            if os.path.abspath(filename) == cur_file:
+                continue
+
+            # 1. 패키지 모듈명(__name__) 기반 검사
+            mod_name = frame.f_globals.get("__name__", "")
+            if mod_name.startswith("minint."):
+                parts = mod_name.split(".")
+                layer_key = parts[1] if len(parts) > 1 else "core"
+                layer = LAYER_PREFIX_MAP.get(layer_key, "EXT")
+                raw_mod = parts[-1]
+                module = sanitize_module_name(raw_mod)
+                return layer, module
+
+            # 2. 파일 경로 기반 검사 (직접 실행이나 __main__인 경우)
+            norm_path = os.path.normpath(filename).replace("\\", "/")
+            if "/minint/" in norm_path:
+                idx = norm_path.find("/minint/")
+                sub_path = norm_path[idx + len("/minint/"):]
+                parts = sub_path.split("/")
+                layer_key = parts[0]
+                layer = LAYER_PREFIX_MAP.get(layer_key, "EXT")
+                base_file = os.path.splitext(parts[-1])[0]
+                module = sanitize_module_name(base_file)
+                return layer, module
+
+            # minint 외부(예: main.py, scripts, tests) 호출
+            base_file = os.path.splitext(os.path.basename(filename))[0]
+            if base_file == "main":
+                return "UI", "main"
+            return "EXT", sanitize_module_name(base_file)
+    except Exception:  # noqa: BLE001, S110 — 호출 프레임 역추적 실패 시 안전 폴백
+        pass
+    return "EXT", "-"
+
 
 def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
     """디스패치 실패를 **파일**에 직접 남긴다 (ADR-018).
@@ -295,6 +353,15 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
         msg.component_id = component_id
     if is_progress:
         msg.is_progress = True
+
+    # [v4.0.0 Plan 11] F12 3칼럼 관측성 — 호출 프레임 기반 계층 및 모듈 무간섭 자동 주입
+    if not msg.is_progress and (not msg.layer or not msg.module):
+        auto_layer, auto_module = _resolve_caller_metadata()
+        if not msg.layer:
+            msg.layer = auto_layer
+        if not msg.module:
+            msg.module = auto_module
+
     # [ADR-018] 버스는 판정하지 않는다. `is_progress`는 **발행자가 yt-dlp
     # 신호(d["status"])를 보고 직접** 세운다. 버스는 그것을 그대로 통과시킨다 —
     # 완료 여부를 추측하면 `pct=100`(실패에도 붙는 값)을 완료로 오인한다.
