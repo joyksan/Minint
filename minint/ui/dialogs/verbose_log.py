@@ -19,6 +19,9 @@ class _VerboseLogView(QTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._grid_overlay: VerboseGridOverlay | None = None
+        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.horizontalScrollBar().valueChanged.connect(self.viewport().update)
 
     def attach_grid(self, color=None) -> VerboseGridOverlay:
         self._grid_overlay = VerboseGridOverlay(self, color=color)

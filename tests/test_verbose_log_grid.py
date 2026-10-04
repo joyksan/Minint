@@ -112,8 +112,86 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
     assert "cleaner" in first_line
     assert "connection failed" in first_line
 
-    # 서브라인: 24칸 들여쓰기 후 ↳ HTTP 500...
-    assert "↳ HTTP 500 Internal Error" in sub_line
+    # 서브라인: 11자 타임스탬프 공백 + 24자 헤더 공백 = 총 35자 공백 인덴트
+    assert sub_line.startswith(" " * 35)
+    assert sub_line[35:] == "↳ HTTP 500 Internal Error"
+
+
+def test_mirror_event_full_multiline_body_preserves_35_char_column_gap(qapp):
+    """[v4.0.0 Plan 11 Phase 5] 본문에 개행이 포함된 경우 모든 서브라인이 35자 인덴트로 안착하는지 검증."""
+    class FakeMain:
+        def __init__(self):
+            self._full_log_buf = deque(maxlen=100)
+            self._last_full_was_status = False
+
+    fake = FakeMain()
+    ev = LogEvent(
+        stage="PIPE",
+        status="RUN",
+        scope="YT",
+        msg="fetching manifest\nchunk 1 payload: ok\nchunk 2 payload: done",
+        layer="PIPE",
+        module="youtube_vod",
+    )
+
+    mirror_event_full(fake, ev)
+    logged_line = fake._full_log_buf[0]
+    lines = logged_line.split("\n")
+    assert len(lines) == 3
+
+    # 1행: [HH:MM:SS] PIPE    youtube_vod   fetching manifest
+    assert lines[0][11:16] == "PIPE "
+    assert lines[0][19:32] == "youtube_vod  "
+    assert lines[0][35:] == "fetching manifest"
+
+    # 2행, 3행: 앞 35자는 완전 공백이며 Col 1, Col 2를 절대 침범하지 않음
+    for sub in lines[1:]:
+        assert sub.startswith(" " * 35)
+        # 17번째, 33번째 문자(그리드 세로선 위치)가 순수 공백임을 확인
+        assert sub[17] == " "
+        assert sub[33] == " "
+
+    assert lines[1][35:] == "chunk 1 payload: ok"
+    assert lines[2][35:] == "chunk 2 payload: done"
+
+
+def test_verbose_log_view_nowrap_and_scroll_policy(qapp):
+    """[v4.0.0 Plan 11 Phase 5] _VerboseLogView가 NoWrap 모드 및 가로 스크롤바 정책을 갖추었는지 검증."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.dialogs.verbose_log import VerboseLogWindow
+
+    win = VerboseLogWindow()
+    assert win.te.lineWrapMode() == QTextEdit.LineWrapMode.NoWrap
+    assert win.te.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+    win.close()
+
+
+def test_verbose_grid_overlay_accounts_for_horizontal_scroll(qapp):
+    """[v4.0.0 Plan 11 Phase 5] 가로 스크롤 발생 시 VerboseGridOverlay가 scroll_x 오프셋을 정확히 반영하는지 검증."""
+    from minint.ui.dialogs.verbose_log import VerboseLogWindow
+
+    win = VerboseLogWindow()
+    win.resize(800, 600)
+    win.show()
+
+    overlay = win.te._grid_overlay
+    assert overlay is not None
+
+    xs_initial = overlay.compute_column_x()
+    assert len(xs_initial) == 2
+
+    # 가로 스크롤바 값을 인위적으로 20px 이동
+    hsb = win.te.horizontalScrollBar()
+    hsb.setMaximum(500)
+    hsb.setValue(20)
+
+    xs_scrolled = overlay.compute_column_x()
+    # 스크롤된 x좌표는 초기 x좌표에서 정확히 20px 차감되어야 함
+    assert xs_scrolled[0] == xs_initial[0] - 20
+    assert xs_scrolled[1] == xs_initial[1] - 20
+    win.close()
 
 
 def test_sanitize_module_name_all_codebase_modules_under_13_chars():

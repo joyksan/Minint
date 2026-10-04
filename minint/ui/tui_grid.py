@@ -255,7 +255,8 @@ class VerboseGridOverlay(TuiGridOverlay):
         if viewport_px <= 0:
             return []
 
-        start_x = float(self.te.document().documentMargin())
+        scroll_x = self.te.horizontalScrollBar().value()
+        start_x = float(self.te.document().documentMargin()) - scroll_x
         char_w = fm.horizontalAdvance(" ")
         if char_w <= 0:
             return []

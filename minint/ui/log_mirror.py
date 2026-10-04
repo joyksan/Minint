@@ -138,7 +138,22 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
     if len(msg) > 4096:
         msg = msg[:4096] + "…"
     ts = time.strftime("%H:%M:%S")
-    stamped = "\n".join(f"[{ts}] {line}" if line else f"[{ts}]" for line in msg.split("\n"))
+    raw_lines = msg.split("\n")
+    if raw_lines:
+        first = raw_lines[0]
+        if first.startswith("[") and len(first) >= 10 and first[9] == "]":
+            stamped_lines = [first]
+        else:
+            stamped_lines = [f"[{ts}] {first}" if first else f"[{ts}]"]
+
+        # [v4.0.0 Plan 11 Phase 5] 서브라인은 타임스탬프를 반복하지 않고 11자 공백으로 대체하여
+        # mirror_event_full의 24자 인덴트와 결합 시 총 35자 공백을 완성 (2선 그리드 침범 차단)
+        ts_indent = " " * 11
+        for sub in raw_lines[1:]:
+            stamped_lines.append(f"{ts_indent}{sub}")
+        stamped = "\n".join(stamped_lines)
+    else:
+        stamped = f"[{ts}]"
 
     buf = getattr(self, "_full_log_buf", None)
     if buf is None:
