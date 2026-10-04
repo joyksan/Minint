@@ -8,6 +8,22 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 전역 runtime dependency fault interception (pipeline)
+
+#### 주요 변경
+
+- `DependencyOrchestrator`가 runtime repair callback과 기동당 1회 repair budget, `READY`/`FAILED_LOCK` 종료를 중앙 소유
+- YouTube VOD와 URL Analyzer가 구조적 dependency fault만 repair 후 최대 1회 재시도
+- YouTube/Chzzk Live가 공유하는 FFmpeg recorder에서 spawn 실패·비정상 종료를 같은 인터셉터 경로로 처리
+- 비즈니스 예외는 기존 오류 경로로 전달하고, `RuntimeFaultInterceptor`는 provisioning·process spawn을 직접 수행하지 않음
+- 다운로드 컨텍스트에 worker 수명 동안 공유되는 dependency orchestrator를 추가해 pipeline 간 repair budget 중복을 방지
+
+#### 검증
+
+- Task 6.2 targeted: `126 passed, 970 deselected`
+- 전체 테스트: `1077 passed, 19 skipped`
+- Ruff 검사: 통과
+
 ### 2026-10-05 — v4.0.0 : dependency acquisition provenance 영속화 (provisioning)
 
 #### 주요 변경

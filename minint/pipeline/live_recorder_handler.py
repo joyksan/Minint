@@ -24,6 +24,7 @@ from minint.core.media import (
 from minint.core.site_detector import platform_of_ctx
 from minint.core.text_parser import get_filename_template
 from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
     emit_dl,
     emit_live_final_stats,
@@ -177,7 +178,38 @@ _READ_CHUNK = 256 * 1024
 _TICK_INTERVAL = 1.0
 
 
-def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
+def _repair_runtime_fault(ctx, fault: RuntimeFault) -> bool:
+    from minint.infra.provisioning.bridge import (
+        provision_all_sync,
+        provision_component_sync,
+    )
+    if fault.component:
+        result = provision_component_sync(
+            fault.component,
+            log_func=None,
+            force=True,
+        )
+        return result is None or bool(getattr(result, "success", False))
+    results = provision_all_sync(log_func=None, stale_only=True)
+    return bool(results) and all(
+        bool(getattr(result, "success", False)) for result in results
+    )
+
+
+def _intercept_runtime_fault(ctx, exception: BaseException) -> bool:
+    orchestrator = getattr(ctx, "dependency_orchestrator", None)
+    if orchestrator is None:
+        return False
+    interceptor = RuntimeFaultInterceptor(
+        lambda fault: orchestrator.handle_runtime_fault(
+            fault,
+            lambda received: _repair_runtime_fault(ctx, received),
+        )
+    )
+    return interceptor.intercept(exception)
+
+
+def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     """ffmpeg 자식 프로세스 녹화 — 릴레이 계측 + stderr 로그 + 취소 처리.
 
     [결함 2 수리] reader 스레드 + Queue로 논블로킹 릴레이
@@ -187,13 +219,18 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
     """
     from minint.infra.os_platform import spawn_kwargs
 
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=False,
-        **spawn_kwargs(),
-    )
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=False,
+            **spawn_kwargs(),
+        )
+    except Exception as ex:
+        if not _retried and _intercept_runtime_fault(ctx, ex):
+            return record_live_stream(ctx, cmd, out_file, log_tag, _retried=True)
+        raise
 
     # 컨텍스트에 프로세스 핸들 저장 (앱 종료 시 정리용)
     ctx._live_proc = proc
@@ -307,6 +344,8 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg"):
         if proc.poll() is None:
             with suppress(ProcessLookupError, OSError):
                 proc.kill()
+        if not _retried and _intercept_runtime_fault(ctx, ex):
+            return record_live_stream(ctx, cmd, out_file, log_tag, _retried=True)
         raw_log.raw(
             "dl",
             emit_dl(

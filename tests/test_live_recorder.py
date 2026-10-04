@@ -10,9 +10,11 @@
   없는 메서드) → minint.pipeline.progress_emitter 모듈 함수 계약 회귀 방지.
 """
 from io import BytesIO
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from minint.core.speed_window import SpeedWindow
+from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.pipeline import live_recorder_handler as live_recorder
 from minint.pipeline.dl_context import DownloadContext
 
@@ -99,6 +101,39 @@ def test_record_live_stream_writes_stdout_to_out_file(monkeypatch, tmp_path):
     proc.wait.assert_called_once()
     proc.kill.assert_not_called()
     finish.assert_called_once_with(ctx, True, str(out_file), 0)
+
+
+def test_spawn_dependency_fault_repairs_and_retries_once(monkeypatch, tmp_path):
+    proc = Mock()
+    proc.stdout = BytesIO(b"recovered")
+    proc.stderr = BytesIO(b"")
+    proc.poll.return_value = None
+    proc.wait.return_value = 0
+    calls = 0
+
+    def spawn(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError(8, "Exec format error")
+        return proc
+
+    monkeypatch.setattr(live_recorder.subprocess, "Popen", spawn)
+    monkeypatch.setattr(
+        "minint.infra.provisioning.bridge.provision_all_sync",
+        lambda *args, **kwargs: [SimpleNamespace(success=True)],
+    )
+    monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path)},
+        speed_win=SpeedWindow(),
+        dependency_orchestrator=DependencyOrchestrator(),
+    )
+    out_file = tmp_path / "live.ts"
+
+    assert live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file)) is True
+    assert calls == 2
 
 
 def test_record_live_stream_propagates_nonzero_exit(monkeypatch, tmp_path):
