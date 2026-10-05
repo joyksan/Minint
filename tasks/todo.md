@@ -74,7 +74,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 ---
 
-## 작업 원칙 (사용자 지시, 2026-10-10)
+## 작업 원칙 (사용자 지시, 2026-10-06)
 
 이 원칙은 모든 Task에 적용되며, 리뷰 체크리스트의 1순위다.
 
@@ -109,6 +109,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [ ] Task 22: bgutil 2단계 정합 — SERVER 타입 게이트 제외 + 허위 주석 정정 (AD-8)
 - [ ] Task 23: 중복 수급 제거 — 소스 있으면 bridge 스킵 + ID 통일 (바 진동 해소, AD-8 후속)
 - [ ] Task 24: 서버 빌드 progress bar — 펄스 바 (사용자 최종 설계)
+- [ ] Task 25: sha256 전달 누락 복구 — 전 컴포넌트 해시 검증 우회 (07:14 실측)
 
 #### Checkpoint: 근본 해결
 
@@ -171,6 +172,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] Task 19: `_RULES` 판정표 교정 — 중복·순서·누락 (`integrity` 오분류)
 - [ ] Task 20: 게이지 문자열 부착 제거 — 필드로 실어라
 - [ ] Task 21: 모든 기동 기록 — F12 전수 기록
+- [ ] Task 26: 자식 출력 이중 발행 제거 — `log_f12_cli` + `log_full_func` (07:14 실측)
 
 #### Checkpoint: 로그 증거 보전
 
@@ -192,6 +194,15 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [ ] 전체 스위트 기준선 충족
 - [ ] 문서–코드 정합성 확보
+
+### Phase 5: 파이프라인 성능
+
+- [ ] Task 27: 다운로드–압축 배리어 병렬화 — 완료順 extract (07:14 실측, 12초 대기)
+
+#### Checkpoint: 성능
+
+- [ ] 첫 실행 시간 단축 (실측 대조)
+- [ ] 정확성 계약 불변 (슬롯·마감·실패 격리)
 
 ---
 
@@ -329,6 +340,28 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] executor·verifier·manifest가 동일한 경로를 본다
 - [ ] Task 4 E2E로 최종 검증
 
+#### Task 25: sha256 전달 누락 복구 — 전 컴포넌트 해시 검증 우회
+
+**Description:** 실측(2026-10-06 07:14): planner가 `SHASUMS256.txt`를 GET해 해시를 반환했으나 downloader는 `[node] UNVERIFIED`. 원인은 planner 정규식이 아니라 **executor가 `DownloadTask` 생성 시 `plan.expected_sha256`을 전달하지 않음** (`executor.py:585-596` vs `downloader.py:25,143`). `hasher=None` → 검증 전체 스킵. node뿐 아니라 ytdlp/ffmpeg 포함 **전 컴포넌트 해시 검증이 비활성화** 상태다.
+
+**Acceptance criteria:**
+
+- [ ] `DownloadTask`에 `expected_sha256=plan.expected_sha256` 전달
+- [ ] 해시 보유 시 mismatch가 다운로드 실패로 닫힘 (단언 테스트)
+- [ ] 해시 부재(bgutil 등)는 UNVERIFIED 명시 유지 — 조용한 통과 금지 (현행 유지)
+
+**Verification:**
+
+- [ ] Tests pass: 전달 계약 1건 + mismatch 실패 1건 (신규)
+- [ ] `uv run ruff check` clean
+
+**Dependencies:** Task 2 (verify 게이트)
+**Files likely touched:**
+
+- `minint/infra/provisioning/executor.py` (1줄)
+- `tests/test_downloader_sha256_plumbing.py` (신규)
+**Estimated scope:** Small (2 files)
+
 ---
 
 ### Phase 3: 로그 증거 보전 — 단일 발행 회복
@@ -442,6 +475,28 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Dependencies:** Task 18
 **Files likely touched:** `minint/ui/main_window.py`, `main.py`, `tests/test_raw_log_pipeline.py`
 **Estimated scope:** Medium
+
+#### Task 26: 자식 출력 이중 발행 제거 — `log_f12_cli` + `log_full_func`
+
+**Description:** 실측(2026-10-06 07:14): npm 자식 1줄마다 `INFRA pot_server` + `CTRL pot_coord` 동일 타임스탬프 이중 발행. 원인: `_run_and_stream_log`가 줄마다 `log_f12_cli` **그리고** `log_full_func(stripped)`를 둘 다 부름 (`pot_server_service.py:421-423`). 실행 바이너리(펄스 이전)에선 두 번째 카피가 `_note` → TUI 유출. HEAD에선 `_dbg`라 파일 중복으로 축소됐으나 이중 발행 자체는 생존 — 정책 §1(단일 진입점) 위반.
+
+**Acceptance criteria:**
+
+- [ ] per-line `log_full_func` 전달 삭제 (421-423)
+- [ ] `log_full`은 timeout/`Popen failed` 메타에만 사용
+- [ ] 한 자식 줄 = F12 1회 단언 테스트 (이중 적재 회귀 계약)
+
+**Verification:**
+
+- [ ] Tests pass: 단일발행 계약 1건 (신규)
+- [ ] `uv run ruff check` clean
+
+**Dependencies:** Task 18 (단일 발행)
+**Files likely touched:**
+
+- `minint/infra/pot_server_service.py` (2줄 삭제)
+- `tests/test_pot_server_timeout.py` (계약 1건 추가)
+**Estimated scope:** Small (2 files)
 
 ---
 
@@ -758,6 +813,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 #### Task 23: 중복 수급 제거 — 소스 있으면 bridge 스킵 + ID 통일 (AD-8 후속)
 
 **Description:** updater가 소스를 커밋한 직후 heal이 같은 소스를 재다운로드한다 (실측 2026-10-06 03:44:47→48, 1초 간격 동일 bgutil 0.1MB 2회). 사슬: `planner._needs_provision`(363행) → `_is_intact` → `built_server_js()` 기준 → 빌드 없음 → 재수급 큐잉. 문서 긴장: 빌드 미완은 WARN + prewarm 위임(F3)인데 planner는 소스 재수급을 큐잉한다. 부수 증상 2건이 여기서 파생된다:
+
 - 바 100→0 진동: 두 실행이 동일 `component_id`(`deps_bgutil`)를 순차 사용하고 2차 실행 선두 QUEUE 0%가 슬롯을 리셋 (`executor.provision` 선두 초기화 + `log_console._update_progress_line`). 사이클 1회화로 구조적 해소.
 - `OK BGUT bgutil repaired` 별도 줄 (§2.5 n+2 위반): executor는 `deps_X`, coordinator는 bare 이름(`bgutil`)이라 finalize가 빗나가고 100% 슬롯이 고아로 남는다.
 
@@ -826,7 +882,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **리팩토링 fallout 및 수정 (2026-10-06)**:
 
 | # | 증상 | 근본원인 | 수정 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | R1 | 첫 빌드 `NPM_MISSING`으로 prewarm 실패 | 구 `_resolve_npm_command`의 npm-cli.js 우선 탐색 삭제. `npm_exe()`가 찾는 `bin/npm.cmd`는 정규화 배치에 없음(bin/에 node.exe만) — 실기계 확인. `lib/.../npm-cli.js`는 존재 | `_npm_command()` 복원 (직접 경로 2곳 + `npm_exe` 폴백, walk 없음). node 부재는 `NODE_MISSING`으로 분리 (오분류 방지). 실기계 `[node.exe, npm-cli.js]` 해석 증명 |
 | R2 | 테스트 무한행 (백그라운드 pytest CPU 547초) | `timeout=0`이 falsy → deadline None → readline 루프 무한. 구 코드는 0을 communicate에 그대로 넘겨 즉시 타임아웃 | `is not None` 판정으로 복원. 스피너 PID 특정 후 종료 |
 | R3 | `proc_registry` 전달 끊김 | `ensure_node_server`의 `del` — `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2) | 전달 복원 (3곳). `_run_and_stream_log`의 append/remove는 유지돼 있었음 |
@@ -834,7 +890,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **실측 결함 및 설계 변천 (2026-10-06 로그)**:
 
 | # | 증상 | 근본원인 | 귀결 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | D1 | npm 중 bar 100% 정체 | 1차 의존성 분모 조기 포화 | lock 전체 수로 교체 시도 → 폐기 (아래 최종안으로) |
 | D2 | tsc 시작 100%→0% 리셋 | phase별 분모가 달라 슬롯 공유 시 리셋 | 합집합 시도 → 폐기 (아래 최종안으로) |
 | D3 | 마감줄 msg만 잔존 | OK 마감이 pct/bar 없이 발행 | 마감에 `pct=100`/`bar_frac=1.0` 탑재 — **유지** |
@@ -894,6 +950,30 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 - [ ] 전체 스위트 기준선 충족
 - [ ] 문서–코드 정합성 확보
 
+### Phase 5: 파이프라인 성능
+
+#### Task 27: 다운로드–압축 배리어 병렬화 — 완료順 extract
+
+**Description:** 실측(2026-10-06 07:14): ytdlp/bgutil 07:14:09 완료 → ffmpeg(190MB) 대기 → 07:14:21 일괄 extract. 원인: `executor.py:596` 전체 gather 후 `:599` 순차 extract (`download_all` 자체는 병렬). 소형 파일 12초 대기. 네트워크+디스크 겹침이라 안전, 8~10초 절감 전망. 정확성 작업이 아니므로 Phase 분리.
+
+**Acceptance criteria:**
+
+- [ ] 다운로드 완료 즉시 extract 개시 (`as_completed` 또는 컴포넌트별 체인)
+- [ ] 실패 격리: 한 컴포넌트 실패가他 extract를 막지 않음 (현행 `continue` 유지)
+- [ ] 진행 슬롯 계약 유지 (`deps_X` 슬롯, 마감 확정, 실패 시 FAIL)
+
+**Verification:**
+
+- [ ] Tests pass: 완료 순서 무관 마감 단언 (신규, 네트워크 mock)
+- [ ] Manual check: 첫 실행 시간 단축 실측 대조
+
+**Dependencies:** 없음 (독립 — 정확성 작업 이후 수행 권장)
+**Files likely touched:**
+
+- `minint/infra/provisioning/executor.py`
+- `tests/test_provision_pipeline_overlap.py` (신규)
+**Estimated scope:** Medium (2 files)
+
 ---
 
 ## Risks and Mitigations
@@ -930,6 +1010,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 | Q2 | heal 상한을 몇 회로 할가? | **취소** — 상한은 설계 결함을 시야에서 지운다. Task 3에서 원인 노출로 대체 |
 | Q3 | Windows zip 정규화 후 `node_exe()` 폴백을 즉시 제거할가? | **제거** — 정규화가 정상 동작하면 불필요. Task 1 검증에서 확인 후 결정 |
 | Q4 | 기존 Windows 한정 실패 4건을 이번에 함께 고칠가? | **범위 외** — 사전 존재. 별도 과제로 분리 권장 |
+| Q5 | ffmpeg 버전을 무엇으로 핀할가? (`latest` 리터럴은 상류 신규 빌드 영원히 미감지, 바이너리 문자열(`N-…`) 비교는 무한 재수급) | **미정 — 설계 결정 필요** (후보: 빌드ID/다이제스트 저장. Task 28로 승격 가능) |
 
 ---
 
@@ -938,15 +1019,17 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 ```
 [독립 선행] Task 7 · Task 11 · Task 12 · Task 15   ← 병렬, 즉시 수행 가능
       ↓
-[근본 해결] Task 1 ✅ → 2 ✅ → 22 → 23 → 3 (부분) → 4   ← 22 게이트 범위, 23 중복 수급(바 진동 포함) 해소 후 검증
+[근본 해결] Task 1 ✅ → 2 ✅ → 22 → 23 → 3 (부분) → 4 · Task 25 (sha256, 독립 수행 가능)
       ↓
-[로그 증거] Task 19 → 18 → 20 → 21                 ← 19가 18의 문구를 바로잡음
+[로그 증거] Task 19 → 18 → 20 → 21 · Task 26 (18 이후)
       ↓
 [게이트 복구] Task 5 → 6                            ← 같은 파일, 순차
       ↓
 [정리] Task 8 → 10, Task 9
       ↓
 [미러·문서] Task 16 → 17, Task 13 · 14
+      ↓
+[성능] Task 27 (독립, 정확성 작업 이후)
 ```
 
 **Phase 3 순서 근거**: Task 19(`_RULES` 교정)를 18(발행 단일화)보다 **먼저** 한다.
