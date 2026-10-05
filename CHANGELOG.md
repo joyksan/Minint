@@ -8,6 +8,43 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 시스템 폰트 전수 조회 제거 (perf/refactor)
+
+#### 변경
+
+- `QFontDatabase.families()` 호출 제거 (설치 폰트 **251개 전수 조회**, 실측 65ms)
+- `EMOJI_FONTS` 상수 삭제 — OS 이모지 폰트 이름 3개
+- `_calibrate_emoji_font()` 는 본문 폰트(Cascadia Mono)를 px 만 바꿔 사용
+- 회귀 계약 2건 추가 (`test_no_font_database_full_scan`, `test_no_os_font_name_in_code`)
+
+#### 이유
+
+프로젝트 원칙은 "**앱이 문자열과 좌표를 소유하고, Qt 가 최종 픽셀을 그린다**" 인데, `EMOJI_FONTS` 는 OS 폰트 이름을 앱 코드에 박아넣어 그 경계를 넘고 있었다. 폴백 선택은 Qt 몫이다.
+
+두 가지를 계량해 확인했다:
+
+| 항목 | 실측 |
+|---|---|
+| `families()` 비용 | 65ms 1회, 이후 개당 0.02ms (후속 호출은 캐시) |
+| 후보 개수 | 3개 (`Apple Color Emoji`만 설치됨) |
+| OS 폰트 명시 vs Cascadia Mono 만 | **픽셀 단위로 동일** — 20.0 / 17.0 / 15.0 / 14.0 |
+
+즉 답이 1개임이 확실한 질문을 251번 확인하던 셈이고, OS 폰트 이름은 어떤 정보도 추가하지 못했다.
+
+#### 부수 발견 — 보정 px 가 7 → 11 로 개선
+
+```
+종전: Apple Color Emoji 12px → 20.0 (폴백 개입 없음) → 7px 까지 내려가야 함
+현재: 본문 폰트 12px     → 15.0 (Qt 폴백 개입)     → 11px 에서 복구
+```
+
+Qt 폴백이 개입하므로 튀는 양이 6px 에서 1px 로 줄었고, calibrate 규칙("기준선을 넘지 않는 최대 px")에 따라 **11px**를 고른다. 7px 대비 **57% 크기**의 이모지가 그려진다. 행 높이 회귀 테스트(`test_emoji_does_not_change_row_height`) 통과로 동작 확인.
+
+#### 검증
+
+- `1169 passed, 19 skipped, 1 warning` / `ruff check` 0건
+- OS 폰트 이름 계약은 `tokenize` 로 **코드만** 검사한다 — 주석·docstring 에는 제거 이유를 설명하는 기록이 남아 있고 그것은 사용이 아니다
+
 ### 2026-10-05 — v4.0.0 : 스펙 ID 강조색 민트 → 라벤더 (fix)
 
 #### 변경

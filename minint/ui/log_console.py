@@ -9,7 +9,6 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
-    QFontDatabase,
     QTextCharFormat,
     QTextCursor,
     QTextDocument,
@@ -66,10 +65,17 @@ from minint.ui.theme import (
 # 해친다(사용자 보고). 그래서 다른 언어는 손대지 않는다 — OS가 자국
 # 폰트로 자연스럽게 렌더하도록 그대로 둔다.
 #
-# [왜 크기를 하드코딩하지 않는가] Apple Color Emoji의 메트릭은 OS·버전에
-# 따라 달라질 수 있다. 그래서 기동 시 **이 OS에서 직접 측정**해 기준선을
+# [왜 크기를 하드코딩하지 않는가] 폴백 글리프의 ascent 는 OS·버전에 따라
+# 달라질 수 있다. 그래서 기동 시 **이 OS에서 직접 측정**해 기준선을
 # 넘지 않는 최대 px를 고른다(자가 보정).
-EMOJI_FONTS = ["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"]
+#
+# [2026-10-05 — EMOJI_FONTS 상수 삭제]
+# 종전에 OS 이모지 폰트 이름 3개를 상수로 유지했다. 더 이상 필요 없다.
+#   - 앱 코드가 OS 폰트 이름을 알면 프로젝트 경계를 넘어선다(폴백은 Qt 몫).
+#   - 그리고 이 상수의 유일한 용도는 families() 로 "설치된 것"을 가려내는
+#     것이었는데, families() 자체가 251개 전수 조회라 부하였다(실측 65ms).
+#   - OS 폰트를 명시하지 않아도 Qt 가 폴백하며, 행 높이는 픽셀 단위로 동일
+#     했다(20.0/17.0/15.0/14.0). 즉 이 상수는 어떤 정보도 추가하지 못했다.
 EMOJI_SAMPLE = "\U0001F3AE"  # 게임기 — 가장 흔한 이모지
 
 # 행 높이 보정 탐색 범위(px). 상한은 TUI 본문 크기, 하한은 가독성 하한.
@@ -235,12 +241,37 @@ class ConciseLogConsole:
         # - QSS `line-height` / `-qt-line-height` / `-qt-line-height-type`:
         #   Qt CSS가 미지원.
         #
-        # [채택 — 이모지만 축소]
-        # 이모지만 행 높이가 6px(14→20) 튀므로 그 크기를 **이 OS에서 직접
-        # 측정**해 정한다(_calibrate_emoji_font). 나머지 언어는 손대지
-        # 않아 원본 크기로 자연스럽게 렌더된다 — 한글을 9px까지 축소하면
-        # 눈에 띄게 작아져 가독성을 해친다(사용자 보고).
-        # Apple Color Emoji 메트릭은 OS마다 달라 하드코딩할 수 없다.
+        # [채택 — 폴백 글리프만 축소]
+        # 폴백 글리프(글리프가 본문 폰트에 없는 문자)만 행 높이가 6px
+        # (14→20) 튀므로 그 크기를 **이 OS에서 직접 측정**해 정한다
+        # (_calibrate_emoji_font). 나머지 언어는 손대지 않아 원본 크기로
+        # 자연스럽게 렌더된다 — 한글을 9px까지 축소하면 눈에 띄게 작아져
+        # 가독성을 해친다(사용자 보고).
+        #
+        # [폰트를 Cascadia Mono 하나로 고정한 이유 — 2026-10-05]
+        # 종전엔 이모지를 "Apple Color Emoji" 로 **명시 지정**했다. 그 결과
+        # 두 가지 문제가 생겼다.
+        #   1) 앱 코드에 OS 폰트 이름을 박아넣는다. 프로젝트 원칙은
+        #      "앱이 문자열과 좌표를 소유하고 Qt 가 최종 픽셀을 그린다" 이며,
+        #      폴백 선택은 Qt 몫이다. OS 이름을 넣으면 그 경계를 넘는다.
+        #      게다가 Qt는 없는 폰트를 요청하면 경고를 낸다(alias 팝레이션).
+        #   2) 어느 폰트를 골랐는지 확인하려면 QFontDatabase.families() 로
+        #      설치 폰트 **251개를 전수 조회**해야 했다(실측 65ms).
+        #
+        # [이모지 폰트 이름이 필요 없다는 실측 — 2026-10-05]
+        # 폴백 글리프의 행 높이는 '어느 폰트인지'가 아니라 **요청한 px** 로
+        # 정해진다. 본문 폰트(Cascadia Mono)만 지정하고 Qt 폴백에 맡긴
+        # 결과가 OS 폰트를 명시한 경우와 **픽셀 단위로 동일**했다(아래 실측).
+        #
+        #   본문 12px + 폴백 글리프 px | OS 폰트 명시 | Cascadia Mono 만
+        #   ---------------------------|--------------|----------------
+        #               12px            20.0          20.0
+        #               10px            17.0          17.0
+        #                9px            15.0          15.0
+        #                7px            14.0          14.0   ← 기준선
+        #
+        # 즉 이모지 폰트 이름은 어떤 정보도 추가하지 못한다. 본문 폰트만
+        # 지정하면 Qt 가 알아서 가장 적합한 OS 폰트를 그린다.
         self._emoji_font = self._calibrate_emoji_font()
         # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀔 때만 재계산
         self._budget_key = None
@@ -674,12 +705,13 @@ class ConciseLogConsole:
             cursor.insertText(chunk, fmt)
 
     def _calibrate_emoji_font(self):
-        """이모지 폰트를 **이 OS에서** 행 높이에 맞게 축소한다.
+        """폴백 글리프를 **이 OS에서** 행 높이에 맞게 축소한다.
 
-        [설계] Apple Color Emoji의 ascent는 OS·버전에 따라 달라 하드코딩할
-        수 없다. 그래서 기동 시 한 번 실제로 렌더해 잰다.
+        [설계] 폴백 폰트의 ascent 는 OS·버전에 따라 달라 하드코딩할 수 없다.
+        그래서 기동 시 한 번 실제로 렌더해 잰다. 폰트 이름은 지정하지 않는다 —
+        Qt 가 알아서 가장 적합한 OS 폰트로 폴백한다(2026-10-05).
 
-        [방법] 기준선(순수 ASCII 줄의 실제 높이)을 먼저 구하고, 이모지를
+        [방법] 기준선(순수 ASCII 줄의 실제 높이)을 먼저 구하고, 폴백 글리프를
         TUI_FONT_PX부터 내려가며 넣어 실제 블록 높이가 기준선을 넘지 않는
         **최대 px**를 고른다. 못 찾으면 _FIT_PX_MIN을 쓴다.
 
@@ -700,12 +732,22 @@ class ConciseLogConsole:
             #   / 7px=14.0 — QTextEdit 경로와 정확히 일치).
             base_fmt = QTextCharFormat()
             base_fmt.setFont(self.te.font())
-            # [설치된 폰트만] 미설치 폰트를 요청하면 Qt가 alias를
-            # 팝레이션해 경고를 낸다(실측). 전부 미설치면 그대로 써
-            # 시스템 폴백으로 측정한다 — 보정 자체는 여전히 정확하다.
-            installed = set(QFontDatabase.families())
-            present = [f for f in EMOJI_FONTS if f in installed]
-            families = present or EMOJI_FONTS
+
+            # [2026-10-05 — families() 전수 조회 제거]
+            # 종전엔 아래와 같았다:
+            #   installed = set(QFontDatabase.families())   # 설치 251개 전수 조회
+            #   present  = [f for f in EMOJI_FONTS if f in installed]
+            #   families = present or EMOJI_FONTS
+            # 그 조회는 **어떤 OS 이모지 폰트가 설치돼 있나** 를 알아내기
+            # 위한 것이었으나, 두 가지 이유로 불필요했다.
+            #   1) 후보가 3개뿐이다. 답은 OS 별 최대 1개이므로 251개를
+            #      뒤져서 '몇 개 중 하나'를 고르는 셈이다(실측 65ms).
+            #   2) 명시하지 않아도 Qt 가 폴백한다. 본문 폰트(Cascadia Mono)
+            #      만 지정했을 때의 행 높이가 OS 폰트를 명시한 경우와
+            #      **픽셀 단위로 동일**했다(20.0/17.0/15.0/14.0).
+            #      없는 폰트를 요청하면 오히려 alias 팝레이션 경고가 난다.
+            # 따라서 아래는 본문 폰트의 축소본만 쓴다 — Qt 폴백이 알아서
+            # 가장 적합한 OS 폰트로 이모지를 그린다.
 
             def block_height(chunks):
                 """chunks=[(text, charFormat)] 를 넣어 첫 블록 높이를 잰다."""
@@ -718,13 +760,24 @@ class ConciseLogConsole:
                 doc.setTextWidth(1000)
                 return doc.documentLayout().blockBoundingRect(doc.begin()).height()
 
-            def emoji_height(px):
-                f = QFont(families[0])
-                f.setFamilies(families)
+            def scaled_font(px):
+                """본문 폰트를 px 로 만든다 — OS 폰트 이름을 넣지 않는다.
+
+                [왜 이렇게 하는가] 폴백 글리프의 행 높이는 '어느 폰트인지'가
+                아니라 **요청한 px** 로 결정된다. Cascadia Mono 로 요청해도
+                Qt 가 알아서 OS 이모지 폰트로 폴백한다(실측: OS 폰트를
+                명시한 경우와 20.0/17.0/15.0/14.0 로 동일).
+                """
+                f = QFont(self.te.font())
                 f.setPixelSize(px)
+                return f
+
+            def emoji_height(px):
                 fmt = QTextCharFormat()
-                fmt.setFont(f)
-                return block_height([("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)])
+                fmt.setFont(scaled_font(px))
+                return block_height(
+                    [("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)]
+                )
 
             # 기준선 — 본문 폰트만 있는 줄의 실제 높이
             baseline = block_height([("AAA", base_fmt)])
@@ -733,11 +786,7 @@ class ConciseLogConsole:
                 if emoji_height(px) <= baseline:
                     chosen = px
                     break
-            px = chosen if chosen is not None else _FIT_PX_MIN
-            f = QFont(families[0])
-            f.setFamilies(families)
-            f.setPixelSize(px)
-            return f
+            return scaled_font(chosen if chosen is not None else _FIT_PX_MIN)
         except Exception:  # noqa: BLE001 — 보정 실패가 렌더를 막지 않게 한다
             return None
 

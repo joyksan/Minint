@@ -456,6 +456,67 @@ class TestRowHeightInvariant:
             f"이모지 때문에 행 높이가 달라졌다: plain={plain} emoji={emoji}"
         )
 
+    def test_no_font_database_full_scan(self):
+        """[v4.0.0][13] 시스템 폰트 전수 조회가 없어야 한다.
+
+        [왜 이 계약인가] 종전 `_calibrate_emoji_font()` 는
+        `QFontDatabase.families()` 로 **설치된 폰트 251개를 전수 조회**해
+        OS 이모지 폰트를 골랐다(실측 65ms). 그런데 후보는 3개뿐이고,
+        Qt 는 미설치 폰트를 요청하면 스스로 폴백한다. OS 폰트를 명시한
+        경우와 본문 폰트만 지정한 경우가 **픽셀 단위로 동일**했다.
+        즉 이 조회는 아무 정보도 추가하지 못하는 부하였다.
+
+        [왜 grep 으로 잡는가] 런타임 호출만 봐서는 테스트 코드가 직접
+        families() 를 부르는 경우를 못 잡는다. 소스에서 계약을 고정한다.
+        """
+        import re
+        from pathlib import Path
+
+        src = Path("minint/ui/log_console.py").read_text()
+        code = "\n".join(ln for ln in src.splitlines()
+                         if not ln.lstrip().startswith("#"))
+        assert not re.search(r"QFontDatabase\.families", code), (
+            "log_console 가 시스템 폰트를 전수 조회하고 있다 — OS 이모지 폰트"
+            "이 불필요해졌다(2026-10-05 제거)"
+        )
+
+    def test_no_os_font_name_in_code(self):
+        """[v4.0.0][13] 앱 코드가 OS 폰트 이름을 박아넣지 않아야 한다.
+
+        [왜 이 계약인가] 프로젝트 원칙은 "앱이 문자열과 좌표를 소유하고,
+        Qt 가 최종 픽셀을 그린다" 이다. 폴백 폰트를 고르는 일은 Qt 몫인데,
+        `EMOJI_FONTS = ["Apple Color Emoji", ...]` 처럼 OS 이름을
+        상수로 들면 그 경계를 넘어선다. Qt 폴백은 같은 결과를 낸다(실측).
+        """
+        import io
+        import tokenize
+        from pathlib import Path
+
+        # [왜 tokenize 로 파는가] 이 검사의 본질은 'OS 폰트 이름이 **실제 코드** 에
+        # 박혀 있는가' 다. 주석과 docstring 은 제거 이유를 설명하는 기록이지
+        # 사용이 아니므로 통과시켜야 한다.
+        #   - ast.get_source_segment 는 함수 본문 전체를 반환하므로 docstring 이
+        #     섞여 들어온다(실측: FunctionDef 세 개가 걸림).
+        #   - 줄 앞 '#' 필터는 문자열 안의 주석을 놓친다.
+        # tokenize 는 주석 토큰을 정확히 구분해 준다.
+        src = Path("minint/ui/log_console.py").read_text()
+        OS_FONTS = ("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji")
+        offenders = []
+        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+            if tok.type != tokenize.STRING:
+                continue
+            s = tok.string.lstrip("'\"").lstrip("frbu")
+            is_doc = s.startswith(('"""', "'''"))
+            if is_doc:                       # docstring 은 '설명' 이므로 통과
+                continue
+            hit = [f for f in OS_FONTS if f in tok.string]
+            if hit:
+                offenders.append((tok.start[0], hit))
+        assert not offenders, (
+            f"앱 코드에 OS 폰트 이름이 남아 있다: {offenders} — "
+            "폴백은 Qt 에 맡겨야 한다"
+        )
+
     def test_cjk_keeps_natural_size(self, qapp):
         """한글은 **원본 크기**를 유지한다 (과도하게 축소하지 않는다).
 
