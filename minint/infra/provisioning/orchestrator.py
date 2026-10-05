@@ -117,9 +117,22 @@ class DependencyOrchestrator:
         if self.emit is not None:
             self.emit(state, message)
             return
-        status = "OK" if state in {LifecycleState.HEALTHY, LifecycleState.READY} else "RUN"
+        # [PLAN-20261005-DEPS-13 Task 3.2]
+        # repair 생애주기는 TUI n+2 슬롯의 aggregate 2줄(시작 1 + 완료 1)이다.
+        # 종전 to_tui=False라 heal이 돌아도 화면에 aggregate가 없었다.
+        # REPAIRING/PROVISIONING → WARN 복구중, READY/HEALTHY → OK 완료,
+        # FAILED_LOCK → FAIL 잠금. F12 원문은 동일 이벤트가 자동 투영된다.
+        # LOGGING_POLICY §2.5: HEAL scope는 실제 손상 복구에만 사용한다.
+        if state in {LifecycleState.REPAIRING, LifecycleState.PROVISIONING}:
+            status = "WARN"
+        elif state in {LifecycleState.HEALTHY, LifecycleState.READY}:
+            status = "OK"
+        elif state is LifecycleState.FAILED_LOCK:
+            status = "FAIL"
+        else:
+            status = "RUN"
         raw_log.raw(
             "provisioning",
             emit_component("DEPS", status, "HEAL", message),
-            to_tui=False,
+            to_tui=status in {"WARN", "OK", "FAIL"},
         )
