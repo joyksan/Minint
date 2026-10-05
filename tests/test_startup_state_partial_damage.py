@@ -83,11 +83,11 @@ def test_partial_ytdlp_damage_is_seen_by_both_judges(tmp_path, monkeypatch):
     damaged = verdict_from_manifest(manifest, "ytdlp", tmp_path)
     assert damaged.state is State.DAMAGE, "verdict SSOT는 결손을 봐야 한다"
 
-    # ── 단절 지점: startup_state()는 같은 사실을 DAMAGE로 보지 못한다 ──
-    assert updater.startup_state() is State.READY, (
-        "startup_state가 READY를 돌려주면 MainWindow._on_update_check_done의 "
-        "`if startup_state() is State.DAMAGE` 분기가 거짓이 되어 "
-        "_start_repair_provisioning()이 불린다. heal이 죽는다."
+    # ── [PLAN-20261005-DEPS-13 Task 2.2 역전] Phase 1 판정 정확도 복구로
+    # startup_state()도 같은 사실을 DAMAGE로 본다. 상충 해소.
+    assert updater.startup_state() is State.DAMAGE, (
+        "두 판정기가 같은 상태(DAMAGE)를 내놓아야 한다. "
+        "READY가 나오면 HealthAuditor 위임(Task 1.1)이 깨진 것이다."
     )
 
 

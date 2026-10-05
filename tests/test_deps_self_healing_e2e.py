@@ -69,6 +69,42 @@ def test_missing_user_config_preserves_manifest_dependency_state(tmp_path, monke
     assert artifact.exists()
 
 
+def test_partial_package_damage_is_repaired_before_startup_ready(tmp_path, monkeypatch):
+    """[PLAN-20261005-DEPS-13 Task 2.2] 부분 결손 → DAMAGE → heal → READY.
+
+    0바이트가 아닌 구성원 결손(extractor/ 삭제)에서도 heal 배선이 동작한다.
+    두 번째 시도는 FAILED_LOCK (1회 상한, ADR-026).
+    """
+    import shutil
+
+    from tests.test_startup_state_partial_damage import (
+        _healthy_ytdlp_tree,
+        _ytdlp_manifest,
+    )
+
+    pkg = tmp_path / "yt-dlp"
+    _healthy_ytdlp_tree(pkg)
+    _ytdlp_manifest(tmp_path)
+    monkeypatch.setattr(config, "writable_base", lambda: str(tmp_path))
+
+    shutil.rmtree(pkg / "yt_dlp" / "extractor")
+    assert updater.startup_state() is State.DAMAGE
+
+    orchestrator = DependencyOrchestrator()
+
+    def repair() -> bool:
+        (pkg / "yt_dlp" / "extractor").mkdir(parents=True, exist_ok=True)
+        return updater.startup_state() is State.READY
+
+    assert orchestrator.run(State.DAMAGE, repair) is LifecycleState.READY
+    assert updater.startup_state() is State.READY
+
+    # 1회 상한 — 두 번째 DAMAGE는 FAILED_LOCK
+    shutil.rmtree(pkg / "yt_dlp" / "extractor")
+    assert updater.startup_state() is State.DAMAGE
+    assert orchestrator.run(State.DAMAGE, repair) is LifecycleState.FAILED_LOCK
+
+
 def test_runtime_fault_repairs_dependency_and_allows_one_retry(tmp_path):
     artifact = tmp_path / "bin" / "ffmpeg"
     artifact.parent.mkdir()

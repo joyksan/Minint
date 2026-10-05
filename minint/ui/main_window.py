@@ -1286,7 +1286,12 @@ class MainWindow(QMainWindow):
         [Perf] 게이트는 "검사를 끝냈는가"만 요구하므로 PyPI 조회 결과를 기다리지 않는다.
         네트워크 조회는 UpdateWorker가 stale_found로 별도 발행한다.
         """
-        from minint.infra.updater import is_first_run, startup_state
+        # [PLAN-20261005-DEPS-13 Task 2.1 / ADR-028]
+        # heal 트리거는 판정 결과를 소비한다 — 재판정하지 않는다.
+        # UpdateWorker._do_check가 이미 Gate.BLOCK 사실을 _deps_failed에 실었다.
+        # MainWindow가 startup_state()를 재호출하면 워커 판정과 갈라져
+        # 이중 진실이 된다. FIRST_RUN은 manifest 부재 기준이라 재사용이 타당하다.
+        from minint.infra.updater import is_first_run
 
         # [First run] 첫 실행은 검사 결과(not installed 등)를 띄우지 않고
         # 곧바로 수급(progress bar)을 시작한다. 의존성 라인 대신 진행률이
@@ -1295,7 +1300,7 @@ class MainWindow(QMainWindow):
             self._start_first_run_provisioning()
             return
 
-        if startup_state() is State.DAMAGE:
+        if getattr(self, "_deps_failed", []):
             self._startup_coord.report_deps(False, "deps damage: repairing")
             if self._dependency_orchestrator.begin_repair(State.DAMAGE):
                 self._start_repair_provisioning()
