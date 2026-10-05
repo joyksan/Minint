@@ -447,17 +447,22 @@ class Executor:
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False,
               to_tui: bool | None = None, pct: int | None = None,
-              speed: str = "", nm: str = ""):
+              speed: str = "", nm: str = "", detail: str = ""):
         """raw_log 버스 단일 경유.
 
         [v3.13.0 P3-3] `pct`·`speed`·`nm`을 **LogEvent 필드로** 실어 보낸다.
         종전에는 발행자가 게이지를 문자열로 만들어 `msg`에 넣었는데, 그럼
         렌더러가 "게이지 정보가 없다"고 판단해 게이지를 새로 조립해
         **게이지·pct가 이중으로** 찍혔다(실측 2026-09-29).
+
+        [Task 18] `detail` 파라미터 — 한 사건의 원문을 같은 발행에 실어
+        `log_f12_net` 우회를 없앤다. `msg`=TUI 요약, `detail`=F12 원문.
         """
         evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
         evt.component_id = component_id
         evt.is_progress = is_progress
+        if detail:
+            evt.detail = detail
         if pct is not None:
             evt.pct = float(min(max(pct, 0), 100))
             evt.bar_frac = min(pct / 100.0, 1.0)
@@ -677,6 +682,10 @@ class Executor:
                 )
                 if not v_res.success:
                     # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
+                    # [Task 18] 원문은 `detail` 필드로 같은 발행에 싣는다.
+                    # 종전엔 아래 `log_f12_net`이 같은 사건을 다시 불러
+                    # 3중 발행이었다. 실행 명령 + 결과(`log_f12_cli`)는
+                    # 별도 사건이므로 유지한다.
                     self._emit(
                         "DEPS", "FAIL", scope,
                         log_error.summarize(
@@ -690,8 +699,8 @@ class Executor:
                         ),
                         component_id=comp_id, is_progress=False, is_error=True,
                         pct=100, speed=speed, nm=nm,
+                        detail=v_res.error,
                     )
-                    log_f12_net(f"verification failed for {plan.component}: {v_res.error}", is_error=True)
                     final_results.append(ProvisionResult(
                         plan.component, False, error=f"verification failed: {v_res.error}", action="fail"
                     ))

@@ -1,0 +1,66 @@
+"""Task 18 — verify 실패 단일 발행 (msg=TUI 요약, detail=F12 원문).
+
+하나의 verify 실패가 ① log_f12_cli ② log_f12_net ③ _emit 3회로 발행됐다.
+원문은 `detail` 필드로 같은 발행에 싣고 중복 `log_f12_net`을 제거한다.
+실행 명령 + 결과(`log_f12_cli`)는 별도 사건이므로 유지된다.
+"""
+import asyncio
+from unittest.mock import MagicMock, patch
+
+from minint.infra.provisioning.executor import Executor
+from minint.infra.provisioning.planner import ProvisionPlan
+from minint.infra.provisioning.resolver import MIRROR_REGISTRY
+
+
+def test_verify_failure_emits_once_with_detail(tmp_path):
+    """FAIL 1회 + detail에 원문 + 중복 log_f12_net 없음 + CLI 유지."""
+    emitted = []
+    executor = Executor(base_dir=tmp_path, log_func=lambda ev, **kw: emitted.append(ev))
+    spec = MIRROR_REGISTRY["node"]
+    assert spec.verify_cmd, "실행 검증 분기에 진입해야 한다"
+    plan = ProvisionPlan(
+        "node", spec, "m1", "v99-test", "http://fake/node",
+        None, tmp_path / "node", False, "zip",
+    )
+
+    async def fake_download_all(tasks):
+        from minint.infra.provisioning.downloader import DownloadResult
+        return [DownloadResult(t, True, bytes_downloaded=1024) for t in tasks]
+
+    executor._downloader.download_all = fake_download_all
+    err = "integrity check failed (missing: server/build/main.js)"
+    fails = []
+    clis = []
+    with (
+        patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
+        patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
+        patch("minint.core.diagnostics.raw_log_handler.raw") as mock_raw,
+        patch(
+            "minint.infra.provisioning.executor.log_f12_net",
+            side_effect=lambda *a, **k: fails.append((a, k)),
+        ),
+        patch(
+            "minint.infra.provisioning.executor.log_f12_cli",
+            side_effect=lambda *a, **k: clis.append((a, k)),
+        ),
+    ):
+        mock_v.return_value = MagicMock(
+            success=False, error=err, version=None, installed_path="/fake/exe",
+        )
+        results = asyncio.run(executor.provision([plan]))
+
+    assert len(results) == 1 and not results[0].success
+    # 한 _emit = raw() 1회: FAIL 이벤트가 정확히 1건.
+    fail_events = [
+        c.args[1] for c in mock_raw.call_args_list
+        if getattr(c.args[1], "is_error", False)
+        and getattr(c.args[1], "component_id", "") == "deps_node"
+    ]
+    assert len(fail_events) == 1, f"FAIL 발행 {len(fail_events)}건"
+    assert fail_events[0].detail == err, "원문이 detail에 없음 (F12 손실)"
+    # 중복 log_f12_net 제거: 같은 사건을 다시 부르지 않는다.
+    assert not any("verification failed for" in str(a) for a, _ in fails), (
+        f"중복 발행 잔존: {fails}"
+    )
+    # CLI 계약 유지: 실행 명령 + 결과는 별도 사건으로 남는다.
+    assert clis, "log_f12_cli 호출 소실"

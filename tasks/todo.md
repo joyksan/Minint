@@ -687,16 +687,16 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] verify 실패가 `raw_log.raw()` **1회**만 발행된다
-- [ ] TUI는 `msg`(요약), F12는 `detail`(원문)을 본다
-- [ ] `executor.py:685`의 중복 `log_f12_net` 제거
-- [ ] 실행 명령(`$ …`)과 결과는 **다른 사건**이므로 2회 발행 유지 (CLI는 별도 계약)
-- [ ] 회귀 계약: "한 `_emit` = `raw()` 1회" 단언 추가
+- [x] verify 실패가 `raw_log.raw()` **1회**만 발행된다
+- [x] TUI는 `msg`(요약), F12는 `detail`(원문)을 본다
+- [x] `executor.py:685`의 중복 `log_f12_net` 제거
+- [x] 실행 명령(`$ …`)과 결과는 **다른 사건**이므로 2회 발행 유지 (CLI는 별도 계약)
+- [x] 회귀 계약: "한 `_emit` = `raw()` 1회" 단언 추가 (`test_verify_fail_single_emit.py`)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_verify_integrity_contract.py tests/test_deps_error_messages.py -q`
-- [ ] Manual check: F12에 원문 1회, TUI에 요약 1회 — 중복 없음
+- [x] Tests pass: `uv run pytest tests/test_verify_fail_single_emit.py tests/test_verify_integrity_contract.py -q`
+- [ ] Manual check: F12에 원문 1회, TUI에 요약 1회 — 중복 없음 (verify 실패 실측에서 눈으로 1회)
 
 **Dependencies:** Task 19 (문구가 먼저 교정돼야 단일화가 의미를 갖는다)
 **Files likely touched:** `minint/infra/provisioning/executor.py`, `tests/test_verify_integrity_contract.py`
