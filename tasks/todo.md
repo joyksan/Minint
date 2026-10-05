@@ -497,13 +497,13 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] `ensure_ready("prewarm")`가 deps 판정과 무관하게 호출됨
-- [ ] `not self._pot_prewarm_started` 가드는 유지 (중복 실행 방지)
-- [ ] deps 실패 경로에서도 repair 후 prewarm에 도달함
+- [x] `ensure_ready("prewarm")`가 deps 판정과 무관하게 호출됨 (성공 경로 전부: deps-ok 직접 + 수급/수리 완료 후 `upgrade_done` 경유. 수급·수리 실패 시 미호출은 정상 — 빌드할 런타임이 없음)
+- [x] `not self._pot_prewarm_started` 가드는 유지 (중복 실행 방지 — `upgrade_done`에도 동일 가드 추가, flag 계약 통일)
+- [x] deps 실패 경로에서도 repair 후 prewarm에 도달함 (repair 성공 시 `upgrade_done(ok)` → prewarm)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_analyze_state.py tests/test_first_run_fetch_ux.py -q`
+- [x] Tests pass: `uv run pytest tests/test_mainwindow_prewarm_guard.py -q` → 3 passed (재호출 금지·1회 기동·heal 무보고)
 - [ ] Manual check: deps 손상 상태에서 repair 성공 → prewarm 실행 → READY 개방
 
 **Dependencies:** Phase 1 완료
@@ -520,14 +520,16 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] heal 경로에서 `report_upgrade`이 호출되지 않음
-- [ ] heal 중 `deps_error_msg`가 초기화되지 않음
-- [ ] `_on_upgrade_done`의 판정은 그대로 유지
+**감사 결과 (2026-10-06)**: 결함 서술은 구 코드 모양이다. 현 코드는 heal 분기(첫 실행·deps 실패)가 `return`으로 끝나 `report_upgrade`에 도달하지 않는다 — 결함 자체가 부재하므로 코드 수정 없이 회귀 테스트로 고정한다. 두 번째 deps 실패 분기(1313)는 첫 분기에서 이미 return되므로 도달 불가 dead code — Task 8로 이관.
+
+- [x] heal 경로에서 `report_upgrade`이 호출되지 않음 (조기 return 구조 + 회귀 테스트 고정)
+- [x] heal 중 `deps_error_msg`가 초기화되지 않음 (초기화 지점(`_on_upgrade_done`·`report_upgrade`)에 도달 불가)
+- [x] `_on_upgrade_done`의 판정은 그대로 유지 (미변경)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_startup_state_partial_damage.py tests/test_coordinator.py -q`
-- [ ] Manual check: heal 진행 중 `deps_error_msg` 유지 확인
+- [x] Tests pass: `uv run pytest tests/test_mainwindow_prewarm_guard.py::test_heal_path_does_not_report_upgrade -q`
+- [ ] Manual check: heal 진행 중 `deps_error_msg` 유지 확인 (결손 발생 기동에서 눈으로 1회)
 
 **Dependencies:** Task 5
 **Files likely touched:**

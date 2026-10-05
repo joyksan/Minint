@@ -1408,7 +1408,11 @@ class MainWindow(QMainWindow):
             self._deps_failed = []
         self._startup_coord.report_upgrade(ok, summary)
         # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
-        if ok:
+        # [Task 5] deps-ok 경로(1324)와 동일한 가드 — 이미 시작했으면 재호출 금지.
+        # 종전엔 가드 없이 `ensure_ready`를 직접 불러 이중 기동이 가능했다
+        # (coordinator 내부 가드가 흡수했으나 flag 계약이 어긋나 있었다).
+        if ok and not self._pot_prewarm_started:
+            self._pot_prewarm_started = True
             self._pot_manager.ensure_ready("prewarm")
         self.update_ui_state()
 

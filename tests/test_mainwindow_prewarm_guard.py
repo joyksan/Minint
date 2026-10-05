@@ -1,0 +1,79 @@
+"""Task 5·6 — prewarm 가드 통일 + heal 경로 report_upgrade 차단.
+
+MainWindow 인스턴스 없이 스텁 self로 메서드를 직접 구동한다
+(`inspect.getsource` 문자열 매칭 금지 — 가드레일 §37/Task 15).
+Qt가 필요 없다: 두 메서드 모두 스텁 가능한 속성만 쓴다.
+"""
+from types import SimpleNamespace
+
+from minint.ui.main_window import MainWindow
+
+
+def _pot_recorder():
+    calls = []
+    return SimpleNamespace(
+        calls=calls, ensure_ready=lambda mode: calls.append(mode),
+    )
+
+
+def _stub_self(**over):
+    base = {
+        "_deps_failed": [],
+        "_pot_prewarm_started": False,
+        "_dependency_orchestrator": SimpleNamespace(
+            state="IDLE", complete_repair=lambda ok: None,
+        ),
+        "_startup_coord": SimpleNamespace(
+            report_upgrade=lambda ok, summary: None,
+            report_deps=lambda *a, **k: None,
+        ),
+        "_pot_manager": _pot_recorder(),
+        "update_ui_state": lambda: None,
+    }
+    base.update(over)
+    return SimpleNamespace(**base)
+
+
+def test_upgrade_done_does_not_restart_prewarm():
+    """deps-ok에서 이미 시작했으면 upgrade_done이 prewarm을 재호출하지 않음 (T5)."""
+    pot = _pot_recorder()
+    self_ = _stub_self(_pot_prewarm_started=True, _pot_manager=pot)
+    MainWindow._on_upgrade_done(self_, True, "4 provisioned")
+    assert pot.calls == [], f"prewarm 이중 기동: {pot.calls}"
+
+
+def test_upgrade_done_starts_prewarm_once():
+    """미시작이면 1회만 시작하고 flag를 세운다 (T5)."""
+    pot = _pot_recorder()
+    self_ = _stub_self(_pot_prewarm_started=False, _pot_manager=pot)
+    MainWindow._on_upgrade_done(self_, True, "4 provisioned")
+    assert pot.calls == ["prewarm"]
+    assert self_._pot_prewarm_started is True
+
+
+def test_heal_path_does_not_report_upgrade():
+    """heal 경로(deps 실패)는 report_upgrade를 호출하지 않음 (T6).
+
+    현 코드는 조기 return(1298/1304)으로 막혀 있다 — 이 테스트는
+    그 구조를 고정한다 (회귀 시 heal 중 판정 초기화 방지).
+    """
+    import minint.infra.updater as updater_mod
+
+    calls = []
+    orig_first_run = updater_mod.is_first_run
+    updater_mod.is_first_run = lambda: False
+    try:
+        self_ = _stub_self(
+            _deps_failed=["node"],
+            _startup_coord=SimpleNamespace(
+                report_upgrade=lambda ok, summary: calls.append((ok, summary)),
+                report_deps=lambda *a, **k: None,
+            ),
+            _dependency_orchestrator=SimpleNamespace(
+                begin_repair=lambda state: False,
+            ),
+        )
+        MainWindow._on_update_check_done(self_)
+    finally:
+        updater_mod.is_first_run = orig_first_run
+    assert calls == [], f"heal 중 report_upgrade 호출됨: {calls}"
