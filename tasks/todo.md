@@ -827,13 +827,13 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] `docs/decisions/archive/029-*.md` 생성
-- [ ] 기존 파일명 규칙(`[순번]-[행위]-[주제].md`) 준수
-- [ ] 코드 주석이 정식 문서를 참조
+- [x] `docs/decisions/archive/029-*.md` 생성 (`029-partial-damage-verdict-contract.md`)
+- [x] 기존 파일명 규칙(`[순번]-[행위]-[주제].md`) 준수
+- [x] 코드 주석이 정식 문서를 참조 (`verdict.py` [ADR-029]에 문서 경로 병기)
 
 **Verification:**
 
-- [ ] Manual check: `docs/decisions/archive/` 목록에서 발견됨
+- [x] Manual check: `docs/decisions/archive/` 목록에서 발견됨
 
 **Dependencies:** None (독립)
 **Files likely touched:**

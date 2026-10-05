@@ -41,6 +41,7 @@
     파일 손상은 **heal 시점의 2단계 판정**이 잡는다.
 
 [ADR-029] 부분 결손 판정 계약 (Partial Damage Contract)
+- 정식 문서: `docs/decisions/archive/029-partial-damage-verdict-contract.md`
 - 결정: `HealthReport`는 `MISSING`/`CORRUPTED`/`HEALTHY` 외에, 구성원 결손을
         `CORRUPTED`의 `reason`으로 **동일 분류**한다(신규 enum 없음).
         결손 표식은 `reason`에 `missing_members()` 결과를 실어 보존한다.
