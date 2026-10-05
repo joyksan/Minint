@@ -143,6 +143,10 @@ class Planner:
                         f"via {result[3]} -> {result[1]}"
                     )
                     return result
+                # [Task 3] 예외 없는 빈 결과도 근거를 남긴다.
+                # 종전엔 다음 미러로 조용히 넘어가 "왜 건너뛰었는지"가
+                # F12에 남지 않았다 (시도 순서·근거 공백).
+                log_f12_net(f"mirror {mirror.name} yielded nothing for {spec.name} — trying next")
             except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
                 from minint.core.diagnostics import raw_log_handler as raw_log
                 raw_log.raw("DEPS", f"_fetch_latest mirror {mirror.name} error: {type(e).__name__}: {e}", is_error=True, to_tui=False)

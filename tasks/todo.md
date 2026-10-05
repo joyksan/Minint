@@ -290,17 +290,17 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [x] heal 시도 카운트 상한 **도입하지 않음** (진단 은폐 금지)
 - [x] `executor.py:664`의 하드코딩 로그 문자열 제거 — 실제 실행한 경로 출력
-- [ ] node `sha256: UNVERIFIED` 원인 규명 (SHASUMS256.txt를 이미 받는데 쓰지 않음)
-- [ ] heal 반복 시 F12에 시도 순서·근거가 남음
+- [x] node `sha256: UNVERIFIED` 원인 규명 (SHASUMS256.txt를 이미 받는데 쓰지 않음) — Task 25에서 규명·수정 (원인은 planner가 아니라 executor 누락)
+- [x] heal 반복 시 F12에 시도 순서·근거가 남음 (다운로드 `attempt x/y` + 미러 예외 + 빈 결과 스킵 근거 — `test_planner_mirror_skip_log.py` 고정)
 
 **구현 (부분)**: `executor.py:661-673` — `log_f12_cli`가 `v_res.installed_path`(**실제로 실행한 파일**)를 출력한다. 종전에는 `installed_path`(디렉터리)를 실행 경로처럼 적어 `$ ...\Minint\node --version`처럼 잘못 보였다(실측). Task 2의 무결성 게이트와 같은 값을 쓴다 — 경로가 2곳에서 갈리지 않는다(원칙 2·3).
 
-**남은 것**: `sha256: UNVERIFIED`는 `planner.py`가 `SHASUMS256.txt`를 받아도 `expected_sha256`에 연결하지 않아 발생한다. 손상 캐시는 공식 URL에서 재획득·검증해야 하고, 원인을 가리는 상한은 넣지 않는다.
+**남은 것**: ~~`sha256: UNVERIFIED`는 `planner.py`가 `SHASUMS256.txt`를 받아도 `expected_sha256`에 연결하지 않아 발생한다~~ — 정정 (Task 25): planner는 해시를 반환했고(`planner.py:336,503`), **executor가 `DownloadTask` 생성 시 버렸다**(`executor.py:585-596`). 1줄 전달로 수정됨. 손상 캐시는 공식 URL에서 재획득·검증해야 하고, 원인을 가리는 상한은 넣지 않는다.
 
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_verify_integrity_contract.py -q` → 3 passed
-- [ ] Manual check: 로그에 `provision complete`와 함께 실제 실행 경로가 출력됨
+- [x] Manual check: 로그에 `provision complete`와 함께 실제 실행 경로가 출력됨 (07:14 로그: `$ …\yt-dlp --version` + `verified ytdlp binary` 줄 확인)
 
 **Dependencies:** Task 2 ✅
 **Files likely touched:**
