@@ -70,7 +70,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 | AD-8 | **bgutil 2단계 선언 준수 — 게이트는 위치를, 기준은 유지** | 채택 (2026-10-06) | `deps_architecture.md` §3.3이 1단계 success=True를 전제로 2단계를 호출자 연결로 선언했다. 빌드 산출물 기준은 유지하되 판정 위치는 문서대로(L0 WARN+통과→prewarm, 스폰 전 검사). executor 빌드 편입은 소유권 분리 위반으로 기각 |
 | AD-9 | **Qt 신호는 로그를 배선하지 않는다 — 로깅은 rawlogbus 단일 파이프라인** | 채택 (2026-10-06) | Qt=결과·상태 전이, EventBus=도메인 사실 라우팅, rawlogbus=유일 로그 방출. 한 사실의 로그 방출은 1회 (`ui_and_signal_map.md` §4, `deps_architecture.md` §5, `LOGGING_POLICY.md` §5.2-1). `missing_detected` 이중 수렴(Qt 84행 + Bus)이 위반 사례 — Task 9에서 단일화 |
 | AD-10 | **빌드 %는 완료된 단계 비율이다 — 시간 비율 아님** | 폐기 → AD-11 (2026-10-06) | 마일스톤 고정값(0/50/100)은 값 변화가 희박해 바로 near-가짜가 된다. 디스크 실측 연동이 가능하므로 폐기 |
-| AD-11 | **빌드 진행률은 디스크 실측에 실시간 연동한다** | 채택 (2026-10-06) | npm 분모=`package.json` 1차 의존성 수, 분자=`node_modules/` 설치 수. tsc 분모=`server/**/*.ts`, 분자=`build/**/*.js`. 속도=재귀 바이트 델타/dt. n/m은 제거 — 개수 기반이라 MB 표기는 거짓. 값 전부 측정, 상수 가중치 없음 |
+| AD-11 | **빌드 진행률은 디스크 실측에 실시간 연동한다** | 폐기 → 펄스 바 (2026-10-06) | census로 %를 만들 수 있으나 코드량 대비 거짓 정밀도 논란 끝에, % 원천 자체가 없다는 결론. 수치 날조 대신 바운스 글리프 + 토큰 + 경과초 (전부 실측). 게이지는 마감 1회에만 |
 
 ---
 
@@ -108,7 +108,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [ ] Task 4: heal E2E 회귀 테스트 (실제 파일 시스템)
 - [ ] Task 22: bgutil 2단계 정합 — SERVER 타입 게이트 제외 + 허위 주석 정정 (AD-8)
 - [ ] Task 23: 중복 수급 제거 — 소스 있으면 bridge 스킵 + ID 통일 (바 진동 해소, AD-8 후속)
-- [ ] Task 24: 서버 빌드 progress bar — 디스크 실측 실시간 연동 (AD-11)
+- [ ] Task 24: 서버 빌드 progress bar — 펄스 바 (사용자 최종 설계)
 
 #### Checkpoint: 근본 해결
 
@@ -792,37 +792,35 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 
 ---
 
-#### Task 24: 서버 빌드 progress bar — 출력 라인 배선 (사용자 리팩토링 채택)
+#### Task 24: 서버 빌드 progress bar — 펄스 바 (사용자 최종 설계, d1c43fb)
 
-**Description:** 빌드(npm ci + tsc) 10~20초간 TUI가 빈다. census/스레드/mtime 기계(v1~D4)는 오버엔지니어링으로 폐기 — 사용자가 `pot_server_service.py`를 직접 리팩토링했다 (출력 라인 스트리밍 + 키워드 매칭 배선). 남은 작업은 신호 배선 마무리 + fallout 수리다.
+**최종 설계**: `_PulseBarUpdater` 스레드 (0.1초, 단일 슬롯 `deps_bgutil_build`)가 바운스 글리프 + 페이즈 토큰 + 경과초를 갱신한다. `pct/bar_frac=None`이라 렌더러 자동 게이지가 붙지 않는다. `set_phase()`로 npm→tsc 전환 + 타이머 리셋. 마감 1회만 `build complete` 풀게이지 확정. census/스레드 기계·출력라인 배선안은 전부 폐기.
 
-**최종 설계 (리팩토링 후)**: `_run_and_stream_log`가 자식 출력에서 키워드 라인(`added `·`reified:`·`packages in`·`error`·`warn`)을 골라 `log_func`으로 슬롯 진행 이벤트(`is_progress`, phase별 `slot`)를 낸다. 수치가 없는 msg-only 행 — 게이지는 마감 이벤트(`npm complete`/`build complete`, pct/bar 탑재)가 싣는다.
-
-**Description:** (위 최종 설계가 정본. 구 census/스레드안은 폐기.)
+**판정 근거 (`event_bus_map.md` §7)**: msg는 상태 토큰만 ("수치를 msg에 박아넣으면 소비자가 표기로 추측" 금지). 날조 %보다 수치 없는 정직한 행 + 마감 게이지가 철학에 맞는다.
 
 **Acceptance criteria:**
 
-- [x] `_run_and_stream_log` 출력 배선 — 키워드 라인만 `log_func` 슬롯 진행 이벤트로 (`is_progress`, phase별 `slot`, msg 60자 절단)
-- [x] 마감에 pct/bar 탑재 유지 (`npm complete`/`build complete` — D3)
-- [x] `proc_registry` 전달 복원 — 끊으면 `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2)
-- [x] ruff 3건 (I001 import 정렬, F401 미사용 import, SIM115 자식 stdout 핸들 — with 불가, 사유 명시)
-- [ ] Tests: 구 더블 신규 I/O 형태에 맞춤 + 사망 테스트 9건 삭제 + 스트리밍 배선 계약 신규
-- [ ] Manual check: 실측에서 npm/tsc 행이 출력 라인으로 갱신되는지
+- [x] `_PulseBarUpdater` — 바운스 바 + 페이즈 토큰 + 경과초, 단일 슬롯, 0.1초, daemon, `stop()` join 회수
+- [x] `set_phase()` 전환 시 토큰 교체 + 타이머 리셋 + 즉시 틱
+- [x] 마감에 pct/bar 탑재 (`build complete` 100% 1회 확정 — D3)
+- [x] `proc_registry` 전달 유지 (좀비 회귀 방지 — R3)
+- [x] npm-cli.js 우선 해석 유지 (NPM_MISSING 회귀 방지 — R1)
+- [x] ruff clean (I001/F401/SIM115)
+- [ ] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인
 
 **Verification:**
 
-- [x] Tests pass: 배선 계약 3건 + 기존 계약 (85 passed, 4.6초)
+- [x] Tests pass: 펄스 계약 2건 (날조 수치 없음·페이즈 전환/타이머 리셋) + 스트리밍 격리 1건 + 소켓 락 마이그레이션 3건 (d49cd6d)
 - [x] `uv run ruff check` clean
-- [x] NPM_MISSING 수정 — 실기계 직접 증명 (mock 없음)
-- [ ] Manual check: 실측에서 npm/tsc 행이 출력 라인으로 갱신 + prewarm 빌드 성공되는지
+- [ ] Manual check: 위 TUI 실측
 
 **확인된 계약 (2026-10-06)**: `DEPS FETCH BGUT ... extracting...` = `deps_bgutil` 슬롯 (executor가 `deps_{component}` 발행). downloader에 캐시/스킵 분기 없음 — 슬롯이 뜨면 그 실행에서 HTTP GET 실사용 (F12 `downloaded (0.1 MB)`가 바이트 증명). 다운로드 바 4개(모듈별·수급 때마다) + 빌드 바 1개(로컬) = 첫 실행 5개 바가 정책.
 
 **Dependencies:** Task 23 ✅ (슬롯 ID 통일 — 마감이 같은 슬롯에서 성립)
 **Files likely touched:**
 
-- `minint/infra/pot_server_service.py` (출력 배선 + npm 해석 + registry 전달)
-- `tests/test_pot_server_timeout.py` (배선 계약)
+- `minint/infra/pot_server_service.py` (펄스 바 + npm 해석 + registry 전달)
+- `tests/test_pot_server_timeout.py` (펄스 계약)
 **Estimated scope:** Small (2 files)
 
 **리팩토링 fallout 및 수정 (2026-10-06)**:
@@ -833,15 +831,16 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 | R2 | 테스트 무한행 (백그라운드 pytest CPU 547초) | `timeout=0`이 falsy → deadline None → readline 루프 무한. 구 코드는 0을 communicate에 그대로 넘겨 즉시 타임아웃 | `is not None` 판정으로 복원. 스피너 PID 특정 후 종료 |
 | R3 | `proc_registry` 전달 끊김 | `ensure_node_server`의 `del` — `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2) | 전달 복원 (3곳). `_run_and_stream_log`의 append/remove는 유지돼 있었음 |
 
-**실측 결함 3건 및 수정 (2026-10-06 05:06 로그)**:
+**실측 결함 및 설계 변천 (2026-10-06 로그)**:
 
-| # | 증상 | 근본원인 | 수정 |
+| # | 증상 | 근본원인 | 귀결 |
 |---|---|---|---|
-| D1 | npm 중 bar 100% 정체, 속도만 갱신 | 분모가 1차 의존성 수 — npm이 상위 디렉터리를 먼저 풀어 조기 포화 (F12 `added 317`과 스케일 불일치) | 분모를 lock 전체 패키지 수로 교체 (`_read_lock_packages`, 키당 isdir 1회). 스케일 일치 |
-| D2 | tsc 시작 시 100%→0% 리셋 | phase별 분모(패키지 수 vs 파일 수)가 달라 슬롯 공유 시 리셋 | 합집합 스케일 (lock 수 + ts 수, 둘 다 빌드 전 판독) — 단조 유지, 상수 가중치 없음. 단위 혼합(패키지+파일)은 주석에 명시 |
-| D3 | 마감줄 msg만 잔존 | OK 마감이 pct/bar 없이 발행 (설계만 하고 미구현) | 마감에 `pct=100`/`bar_frac=1.0` 탑재. 속도는 미탑재 — 완료 순간 측정 대상 소멸 (stale 표기는 거짓) |
-| D4 | 바가 0이 아닌 98에서 시작, 다음 85 | presence census가 stale 트리(이전 빌드 잔재, npm resolve 중 intact)를 진행으로 계상. wipe 후 떨어짐 | mtime 증거 게이트 (`_tree_state` 최대 mtime ≥ 빌드 시작): 증거 없으면 0% 고정. 디렉터리 항목 생성·삭제는 부모 mtime을 지금으로 찍으므로 내용물 mtime 복원과 무관. `os.utime` 과거 고정으로 결정적 재현 테스트 |
-| D5 | 한 bar가 npm+tsc 두 phase 감시 + 0% 시작 안 함 | 슬롯·분모 공유(합집합) 설계 + 명시적 0% 틱 부재 — 첫 화면이 기동 2초 후 실측값 그대로 | phase별 슬롯·분모로 분리 (`deps_bgutil_npm`/`deps_bgutil_tsc`, 각자 0→100 마감). sampler 기동 시 명시적 0% 틱으로 행 개설 (증거 없음 = 0%가 사실). 합집합 스케일 폐기 |
+| D1 | npm 중 bar 100% 정체 | 1차 의존성 분모 조기 포화 | lock 전체 수로 교체 시도 → 폐기 (아래 최종안으로) |
+| D2 | tsc 시작 100%→0% 리셋 | phase별 분모가 달라 슬롯 공유 시 리셋 | 합집합 시도 → 폐기 (아래 최종안으로) |
+| D3 | 마감줄 msg만 잔존 | OK 마감이 pct/bar 없이 발행 | 마감에 `pct=100`/`bar_frac=1.0` 탑재 — **유지** |
+| D4 | 98% 시작 → 85% 하락 | stale 트리 presence 계상 | mtime 게이트 시도 → 폐기 (아래 최종안으로) |
+| D5 | 한 bar가 두 phase 감시 | 슬롯·분모 공유 | phase 분리 시도 → 폐기 (아래 최종안으로) |
+| 최종 | — | % 원천 자체가 없음 (npm/tsc 출력에 진행률 없음) | **펄스 바**: 수치 날조 대신 바운스 글리프 + 토큰 + 경과초 (전부 실측). 게이지는 마감 1회에만 |
 
 ---
 
