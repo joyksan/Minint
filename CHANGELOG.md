@@ -28,6 +28,12 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - 단절 증명 테스트 역전 (`test_partial_ytdlp_damage_is_seen_by_both_judges` → DAMAGE 일치)
 - 부분 결손 heal E2E (DAMAGE → heal → READY, 1회 상한 FAILED_LOCK)
 
+#### 후속 정정 (2026-10-05, `b6a77b2`)
+
+- WARN 복구중 줄이 빨강으로 렌더되던 결함 수정 — `blocking`→`degraded` 플래그 전환으로 주황(`#e5c07b`) 확정
+- heal TUI 8줄 → 3줄 압축: orchestrator aggregate 시작/완료를 F12 전용으로 격리, `report_upgrade` 이중 보고(Qt Signal + EventBus) 제거, READY 한 줄에 수급 요약 합성 (heal·update 한정, 정상 기동은 `Environment ready` 유지)
+- `1179 passed, 19 skipped, 1 warning` / `ruff check` 0건
+
 ### 2026-10-05 — v4.0.0 : 시스템 폰트 전수 조회 제거 (perf/refactor)
 
 #### 변경
