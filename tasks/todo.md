@@ -319,16 +319,18 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] 임시 디렉터리에 Windows 구조(루트 `node.exe` + `node_modules/`) 픽스처 생성
-- [ ] heal을 **실제 실행**하여 정규화 배치가 이루어짐을 검증
-- [ ] 배치 후 `component_intact("node", root)`가 True임을 단언
-- [ ] `provision_component_sync`를 monkeypatch로 대체하지 않음 (가드레일 §37)
-- [ ] 네트워크 의존 없음 — 로컬 픽스처만 사용
+- [x] 임시 디렉터리에 Windows 구조(단일 최상위 디렉터리 아래 `node.exe` + `node_modules/`) 픽스처 생성
+- [x] heal을 **실제 실행**하여 정규화 배치가 이루어짐을 검증 (`Executor.provision` 실실행 — file:// URL이라 downloader도 무패치)
+- [x] 배치 후 `component_intact("node", root)`가 True임을 단언 (P0 핵심)
+- [x] `provision_component_sync`를 monkeypatch로 대체하지 않음 (가드레일 §37) — 패치 0건
+- [x] 네트워크 의존 없음 — 로컬 픽스처만 사용 (file:// urllib 실제 경로)
+
+**정직한 한계**: 픽스처 node.exe는 임의 바이트라 실행 검증은 실패한다 (OS 스폰 거부 근거까지 단언). 진짜 node.exe를 심지 않는 한 전체 성공 단언은 sham이므로, 단계별 실측(배치 산출물·판정 일치·실행 시도 근거)을 단언한다.
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_node_provision_e2e.py -q` (신규)
-- [ ] Manual check: 테스트가 실제 배치 결과물에 단언함 (소스 문자열 grep 아님)
+- [x] Tests pass: `uv run pytest tests/test_node_provision_e2e.py -q` → 1 passed (신규)
+- [x] Manual check: 테스트가 실제 배치 결과물에 단언함 (소스 문자열 grep 아님 — 파일 존재·판정·에러 근거 단언)
 
 **Dependencies:** Task 1, Task 2
 **Files likely touched:**
