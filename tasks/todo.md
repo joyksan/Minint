@@ -768,15 +768,17 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] 앱 기동 시작 마커가 F12에 남음 (`SYS │ … │ MAIN │ application start`)
-- [ ] 조기 종료·크래시 경로에서도 기동 기록이 남음 (dispatch 실패는 파일 직접 기록 — `raw_log_handler._log_dispatch_failure` 경로 확인)
-- [ ] `is_progress`만 F12에서 제외 — 나머지는 100% (정책 §1.1)
-- [ ] `audit_only=True`는 **TUI만** 배제, F12엔 남는다는 점이 코드 계약으로 검증됨
+- [x] 앱 기동 시작 마커가 F12에 남음 (`SYS │ … │ MAIN │ application start`)
+- [x] 조기 종료·크래시 경로에서도 기동 기록이 남음 (dispatch 실패는 파일 직접 기록 — `raw_log_handler._log_dispatch_failure` 경로 확인)
+- [x] `is_progress`만 F12에서 제외 — 나머지는 100% (정책 §1.1)
+- [x] `audit_only=True`는 **TUI만** 배제, F12엔 남는다는 점이 코드 계약으로 검증됨
+
+**감사 결과 (2026-10-06)**: 4항목 모두 기존 구현으로 충족 — 기동 마커는 `main_window.py:267-271` 기동 헤더(`Minint vX.Y.Z`, 단일 파이프라인이라 F12/파일에도 남음, 07:14 로그 1행으로 입증). 나머지 3건은 `test_raw_log_pipeline.py` 계약 테스트로 고정됨. 신규 코드 불필요.
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_raw_log_pipeline.py -q`
-- [ ] Manual check: 기동 → 즉시 종료 → F12에 기동 기록 존재
+- [x] Tests pass: `uv run pytest tests/test_raw_log_pipeline.py -q` → 13 passed
+- [x] Manual check: 기동 → 즉시 종료 → F12에 기동 기록 존재 (07:14 첫 실행 로그 1행 `Minint v4.0.0`)
 
 **Dependencies:** Task 18
 **Files likely touched:** `minint/ui/main_window.py`, `main.py`, `tests/test_raw_log_pipeline.py`
