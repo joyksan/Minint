@@ -322,14 +322,23 @@ def ensure_node_runtime(log_func):
         log_func(f"Node.js provisioning failed: {e}", False, True)
         return False
 
-    # 3. 재검증 (수급 후)
+    # 3. 재검증 (수급 후) — 버전 부족과 npm 결손을 구분한다 (Task 9).
+    # 종전엔 둘 다 "still below requirement"라 버전 충족 + npm 결손 때도
+    # 버전 탓으로 돌렸다 (거짓 메시지). 조건을 나눠 사실을 말한다.
     _node_ver_cache.clear()
     new_node = node_exe()
     new_major = node_major_version(new_node) if new_node else None
-    if new_major is not None and new_major >= NODE_MIN_MAJOR and bundled_npm_ok(new_node):
-        log_func(f"portable Node.js v{new_major} ready.")
-        _prune_outdated_node_dirs()
-        return True
+    if new_major is not None and new_major >= NODE_MIN_MAJOR:
+        if bundled_npm_ok(new_node):
+            log_func(f"portable Node.js v{new_major} ready.")
+            _prune_outdated_node_dirs()
+            return True
+        log_func(
+            f"Node.js v{new_major} meets requirement (Node >= {NODE_MIN_MAJOR}) "
+            "but bundled npm is missing or broken",
+            False, True,
+        )
+        return False
     log_func(
         f"Node.js still below requirement (>= {NODE_MIN_MAJOR}) after configure",
         False, True,

@@ -81,7 +81,11 @@ class StartupCoordinator(QObject):
         # 워커는 **이름만** 알린다. 여기서 표준 WARN 문구를 만든다.
         # deps 판정(`report_deps`)·READY(`_try_emit_ready`)·pot 상태와
         # **같은 계층**이므로 기동 신호의 표기가 한 곳에 모인다.
-        self._pot.missing_detected.connect(self._on_missing_detected)
+        # [Task 9 · AD-9] Qt 직결 제거 — 로그 배선에서 Qt를 제외한다.
+        # `missing_detected` Qt 신호는 살려두되(외부 구독자 호환),
+        # WARN 발산은 EventBus(`DepsMissing` → `on_bus_missing`) 단일 경로만 쓴다.
+        # 이중 수렴 시 동일 WARN 2회 발행을 막기 위해 `_on_missing_detected`에
+        # dedup 가드도 둔다 (`report_upgrade` 선례).
 
         # [v4.0.0 Phase 2] 기동 타이머 소유 — MainWindow에서 이관.
         # QTimer는 이벤트 루프를 요구하므로 부모 QObject를 갖는다.
@@ -141,6 +145,14 @@ class StartupCoordinator(QObject):
         [왜 상위인가] 감지와 표기를 분리하면 순서 계약을 지킬 수 있다 —
         워커는 `missing_detected`로 이름만 올린 **뒤에** heal(진행 바)을 시작한다.
         """
+        # [Task 9 · AD-9] 이중 경로(Qt + Bus) 수렴 시 동일 WARN 2회 발행 방지.
+        # `report_upgrade`의 동일 질병·동일 처방: 동일 이름 집합의 재보고는
+        # 판정 유지 + 표기 생략. Qt 직결은 위 __init__에서 제거됐으나
+        # 가드는 남긴다 (재연결돼도 2줄이 안 나온다).
+        nameset = frozenset(names or ())
+        if nameset and nameset == getattr(self, "_missing_warned", None):
+            return
+        self._missing_warned = nameset
         from minint.core.diagnostics.log_emitter_service import emit_error_warn
         for name in names or ():
             scope, cause = self._MISSING_LABEL.get(

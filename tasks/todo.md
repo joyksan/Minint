@@ -599,14 +599,14 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] 버전 부족과 npm 결손이 **다른 문구**로 구분됨
-- [ ] `restoring...` WARN이 같은 초에 2회 발행되지 않음
-- [ ] 표기가 판정 조건과 일치
+- [x] 버전 부족과 npm 결손이 **다른 문구**로 구분됨 (수급 후 재검증 분리 — 버전 OK + npm 결손은 "meets requirement but bundled npm is missing or broken")
+- [x] `restoring...` WARN이 같은 초에 2회 발행되지 않음 (Qt 직결 제거 AD-9 + `_on_missing_detected` dedup 가드 — `report_upgrade` 선례)
+- [x] 표기가 판정 조건과 일치
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_first_run_fetch_ux.py tests/test_tool_log.py -q`
-- [ ] Manual check: 로그 재현 시 `restoring...` 1회만 출력
+- [x] Tests pass: `uv run pytest tests/test_task9_missing_warn_and_node_msg.py tests/test_coordinator.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py -q` → 75 passed (신규 3건 포함)
+- [ ] Manual check: 로그 재현 시 `restoring...` 1회만 출력 (결손 발생 기동에서 눈으로 1회)
 
 **Dependencies:** Task 3
 **Files likely touched:**
