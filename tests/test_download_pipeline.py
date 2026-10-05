@@ -148,14 +148,12 @@ class TestPotProviderFacade:
                 )
 
     def test_prewarm_lock_mutual_exclusion(self):
-        """acquire_prewarm_lock: O_EXCL 원자 생성 상호배제 + 해제 후 재획득."""
-        import os
+        """acquire_prewarm_lock: 루프백 소켓 바인딩 상호배제 + 해제 후 재획득.
 
+        [신 API] 파일 락(O_EXCL + PID + mtime)이 루프백 소켓 바인딩으로 교체됐다.
+        stale 파일 자체가 없으므로 잔재 검사는 없다 — 상호배제만 단언한다.
+        """
         from minint.infra import pot_server_service as pot_server
-        try:
-            os.remove(pot_server._prewarm_lock_path())
-        except OSError:
-            pass
         fd1 = pot_server.acquire_prewarm_lock(timeout=0)
         assert fd1 is not None, "first lock acquire must succeed"
         try:
@@ -166,24 +164,24 @@ class TestPotProviderFacade:
         fd3 = pot_server.acquire_prewarm_lock(timeout=0)
         assert fd3 is not None, "re-acquire after release must succeed"
         pot_server.release_prewarm_lock(fd3)
-        # 락 파일 잔재 없음
-        assert not os.path.exists(pot_server._prewarm_lock_path())
 
-    def test_prewarm_lock_stale_recovery(self):
-        """죽은 PID + mtime 30분 초과 stale 락은 회수되어 획득 가능."""
-        import os
-        import time
+    def test_prewarm_lock_dead_holder_releasable(self):
+        """홀더 사망 시 락이 남지 않는다 — stale 회수 검사가 불필요한 이유.
+
+        [신 API] 소켓 바인딩은 OS가 회수하므로 stale 파일 상태 자체가 없다.
+        close(비정상 종료 시뮬레이션) 후 재획득이 되면 stale 불능이 증명된다.
+        구 `test_prewarm_lock_stale_recovery` + `live_holder_not_reclaimed` 대체.
+        """
+        import socket
 
         from minint.infra import pot_server_service as pot_server
-        path = pot_server._prewarm_lock_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("999999 0")  # 존재 불가 PID + 오래된 epoch
-        old = time.time() - 2000  # 33분 전
-        os.utime(path, (old, old))
-        fd = pot_server.acquire_prewarm_lock(timeout=0)
-        assert fd is not None, "stale lock must be reclaimed"
-        pot_server.release_prewarm_lock(fd)
+        fd1 = pot_server.acquire_prewarm_lock(timeout=0)
+        assert fd1 is not None
+        assert isinstance(fd1, socket.socket)
+        fd1.close()  # release 없이 사망 시뮬레이션
+        fd2 = pot_server.acquire_prewarm_lock(timeout=0)
+        assert fd2 is not None, "dead holder must not block re-acquire"
+        pot_server.release_prewarm_lock(fd2)
 
     def test_pot_readiness_stale(self):
         """pot_readiness(check_stale): 버전 불일치 시 stale reason."""
@@ -267,51 +265,21 @@ class TestPotProviderFacade:
         assert len(lines) == 6  # 상위 5줄 + 절단 꼬리 1줄
         assert lines[-1] == "… (5 lines truncated)"
 
-    def test_pid_alive_self(self):
-        """_pid_alive: 자기 PID는 살아있음, 존재 불가 PID는 죽음."""
-        import os
-
-        from minint.infra import pot_server_service as pot_server
-        assert pot_server._pid_alive(os.getpid()) is True
-        assert pot_server._pid_alive(999999) is False
-        assert pot_server._pid_alive(None) is False
-        assert pot_server._pid_alive("bogus") is False
-
-    def test_prewarm_lock_live_holder_not_reclaimed(self):
-        """살아있는 홀더의 락은 mtime이 오래돼도 회수 금지."""
-        import os
-        import time
-
-        from minint.infra import pot_server_service as pot_server
-        try:
-            os.remove(pot_server._prewarm_lock_path())
-        except OSError:
-            pass
-        fd1 = pot_server.acquire_prewarm_lock(timeout=0)
-        assert fd1 is not None
-        try:
-            path = pot_server._prewarm_lock_path()
-            old = time.time() - 2000  # 33분 전으로 위장
-            os.utime(path, (old, old))
-            fd2 = pot_server.acquire_prewarm_lock(timeout=0)
-            assert fd2 is None, "live holder lock must NOT be reclaimed"
-        finally:
-            pot_server.release_prewarm_lock(fd1)
-
     def test_prewarm_lock_log_callback(self):
-        """log_func 콜백: 획득/해제 경로에서 호출됨."""
-        import os
-
+        """log_func 콜백: 획득/해제/경합 경로에서 호출됨."""
         from minint.infra import pot_server_service as pot_server
-        try:
-            os.remove(pot_server._prewarm_lock_path())
-        except OSError:
-            pass
         notes = []
         fd = pot_server.acquire_prewarm_lock(timeout=0, log_func=notes.append)
         assert fd is not None
         assert any("acquired" in m for m in notes)
-        pot_server.release_prewarm_lock(fd, log_func=notes.append)
+        try:
+            busy_notes = []
+            fd_busy = pot_server.acquire_prewarm_lock(
+                timeout=0, log_func=busy_notes.append)
+            assert fd_busy is None, "held lock must fail fast"
+            assert any("busy" in m for m in busy_notes)
+        finally:
+            pot_server.release_prewarm_lock(fd, log_func=notes.append)
         assert any("released" in m for m in notes)
 
     def test_raw_bus_fanout(self):

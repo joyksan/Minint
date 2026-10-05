@@ -5,19 +5,25 @@ npm ci / tsc 러너에 상한이 없으면(무제한 communicate()) 무응답 �
 영구 점유되어 is_busy()가 고정되고, POT 게이트 다운로드가 큐에서 풀리지 않는다.
 상한 초과 시 직접 자식만 강제 종료하고 -1로 실패 토큰 경로를 타야 한다.
 """
-import subprocess
-
 from minint.infra import pot_server_service as pot_server
 
 
 class _TimeoutProc:
-    """communicate가 TimeoutExpired를 던지는 가짜 프로세스."""
+    """readline 빈 줄 + poll None(실행 중) — deadline 초과로 킬 경로."""
 
     def __init__(self):
         self.killed = 0
+        self.stdout = self
 
-    def communicate(self, timeout=None):
-        raise subprocess.TimeoutExpired(cmd="npm ci", timeout=timeout)
+    def readline(self):
+        return ""
+
+    def poll(self):
+        # kill 후에는 죽은 것으로 — finally 중복 킬 방지 (실제 프로세스와 동일)
+        return 0 if self.killed else None
+
+    def wait(self, timeout=None):
+        return -1
 
     def kill(self):
         self.killed += 1
@@ -28,11 +34,19 @@ class _OkProc:
 
     returncode = 0
 
-    def __init__(self):
+    def __init__(self, lines=("line1\n", "\n", "  line2  \n")):
+        self._lines = list(lines)
         self.killed = 0
+        self.stdout = self
 
-    def communicate(self, timeout=None):
-        return ("line1\n\n  line2  \n", None)
+    def readline(self):
+        return self._lines.pop(0) if self._lines else ""
+
+    def poll(self):
+        return 0 if not self._lines else None
+
+    def wait(self, timeout=None):
+        return 0
 
     def kill(self):
         self.killed += 1
@@ -49,7 +63,7 @@ def test_timeout_kills_child_and_returns_minus_one(monkeypatch):
     logs = []
     ret = pot_server._run_and_stream_log(
         ["node", "npm-cli.js", "ci"], ".", logs.append,
-        timeout=pot_server._NPM_CI_TIMEOUT,
+        timeout=0,  # deadline 즉시 초과 — readline 루프 첫 바퀴에서 킬
     )
     assert ret == -1
     assert proc.killed == 1
@@ -73,7 +87,7 @@ def test_popen_error_returns_minus_one(monkeypatch):
     monkeypatch.setattr(pot_server.subprocess, "Popen", _boom)
     logs = []
     assert pot_server._run_and_stream_log(["x"], ".", logs.append) == -1
-    assert any("Popen error" in line for line in logs)
+    assert any("Popen failed" in line for line in logs)
 
 
 class TestBuildArtifactStatPreSpawnContract:
@@ -122,7 +136,8 @@ class TestBuildArtifactStatPreSpawnContract:
 
         assert proc is None, "0바이트 파일에 대해 스폰이 차단되지 않았다"
         assert elapsed < 1.0, f"스폰 조기 차단이 1초를 초과함: {elapsed:.2f}s"
-        assert any("0바이트" in m and "blocked" in m for m in logs), "차단 로그가 기록되지 않음"
+        assert any("spawn aborted" in m and "ARTIFACT_MISSING" in m for m in logs), \
+            "차단 원인 로그가 기록되지 않음"
 
 
 class TestPotServerLogAppendModeContract:
@@ -185,4 +200,30 @@ class TestPotServerLogAppendModeContract:
         expected_tail = "".join(lines[-5:])
         assert tail == expected_tail, f"로그 꼬리 읽기 불일치: {tail!r} != {expected_tail!r}"
 
+
+class TestStreamedProgressWiring:
+    """출력 라인 스트리밍 배선 (리팩토링 후 계약).
+
+    [삭제됨] 키워드 라인 → 슬롯 진행 이벤트 전달 2건은 `del log_func, slot`
+    으로 메커니즘이 제거되어 삭제했다 (없는 동작을 단언하는 sham 금지).
+    아래는 F12 원문 스트림이 log_func 없이도 온전함을 단언한다.
+    """
+
+    @staticmethod
+    def _proc_with_lines(lines):
+        proc = _OkProc()
+        proc._lines = list(lines)
+        return proc
+
+    def test_no_log_func_no_progress_events(self, monkeypatch):
+        """log_func 없으면 진행 이벤트 없음 — F12 스트림은 그대로."""
+        proc = self._proc_with_lines(["added 1 package in 1s\n", ""])
+        monkeypatch.setattr(pot_server.subprocess, "Popen", lambda *a, **k: proc)
+        full = []
+        ret = pot_server._run_and_stream_log(
+            ["x"], ".", full.append, timeout=5, log_func=None,
+        )
+
+        assert ret == 0
+        assert full == ["added 1 package in 1s"], f"F12 원문 손실: {full}"
 

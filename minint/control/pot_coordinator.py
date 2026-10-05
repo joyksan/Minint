@@ -242,9 +242,15 @@ class _POTWorker(QThread):
         if not components.ffmpeg_exe():
             self.missing.append("ffmpeg")
 
-        # bgutil — 소스/빌드 산출물이 없으면 서버 heal 대상이다.
+        # bgutil — 2단계 구분 (AD-8/Task 23): 소스가 없으면 bridge 수급 대상,
+        # 소스만 있고 빌드만 없으면 prewarm의 POTProvisioner가 빌드하므로
+        # heal에서 제외한다 (deps_integrity_flow.md §11 S3: WARN + 통과).
+        # 소스 판정은 빌드 주인의 조건과 같다 (pot_server.bgutil_source_present).
         if not built_server_js():
-            self.missing.append("bgutil")
+            from minint.infra.pot_server_service import bgutil_source_present
+
+            if not bgutil_source_present():
+                self.missing.append("bgutil")
 
     def _heal_missing(self) -> None:
         """`self.missing`에 적힌 의존성만 실제로 받는다 (진행 바 포함)."""
@@ -254,8 +260,10 @@ class _POTWorker(QThread):
 
         if "node" in self.missing:
             if pot_provider.ensure_node_runtime(self._note):
+                # [Task 23] 진행 슬롯 ID와 통일 — node 수급 진행도 `deps_node`
+                # 슬롯에 찍히므로, 마감도 같은 슬롯에서 확정돼야 한다 (§2.5).
                 self._note(emit_component(
-                    "DEPS", "OK", "NODE", "node repaired", component_id="node",
+                    "DEPS", "OK", "NODE", "node repaired", component_id="deps_node",
                 ), False)
             else:
                 self._note(
@@ -271,9 +279,10 @@ class _POTWorker(QThread):
             # yt-dlp whl은 PYTHON_PKG — provision_component_sync bridge로 수급
             res = provision_component_sync("ytdlp", log_func=self._note)
             if res is not None and res.success:
+                # [Task 23] `deps_ytdlp` 슬롯에서 마감 — executor 진행과 같은 행 (§2.5).
                 self._note(emit_component(
                     "DEPS", "OK", "YTDL", "ytdlp repaired",
-                    component_id="ytdlp",
+                    component_id="deps_ytdlp",
                 ), False)
             else:
                 cause = res.error if res else "provision skipped"
@@ -288,12 +297,15 @@ class _POTWorker(QThread):
                 )
 
         if "bgutil" in self.missing:
-            # bgutil 서버는 SERVER 타입 — provision_component_sync bridge로 빌드
+            # bgutil은 2단계다 — bridge는 1단계(소스 수급)만 담당하고, 빌드(npm ci
+            # + tsc)는 prewarm의 POTProvisioner.ensure()가 수행한다
+            # (deps_architecture.md §3.3, design_philosophy.md §7.4).
             res = provision_component_sync("bgutil", log_func=self._note)
             if res is not None and res.success:
+                # [Task 23] `deps_bgutil` 슬롯에서 마감 — executor 진행과 같은 행 (§2.5).
                 self._note(emit_component(
                     "DEPS", "OK", "BGUT", "bgutil repaired",
-                    component_id="bgutil",
+                    component_id="deps_bgutil",
                 ), False)
             else:
                 cause = res.error if res else "provision skipped"
@@ -307,6 +319,10 @@ class _POTWorker(QThread):
                     False, True,
                 )
 
+        # [Task 23 예외 — ffmpeg ID는 bare 유지] 구 ensure 경로의 진행 틱이
+        # bare `ffmpeg` 슬롯에 찍히므로(_ffmpeg_progress_event), 여기서
+        # `deps_ffmpeg`로 바꾸면 gate 모드 행 공유가 깨진다. 구/신 ffmpeg
+        # 경로 통일이 Task 17 범위 — 그때 함께 옮긴다.
         if "ffmpeg" in self.missing:
             # [ADR-020 — 명시 enum 비교] 종전엔 `if not ensure_ffmpeg(...)`이었다.
             # ensure_ffmpeg가 성공 시 None을 돌려주는데 `not None` == True라
@@ -495,8 +511,12 @@ class _POTWorker(QThread):
                     # 실패했는지 구별할 수 없다.
                     # 즉: **표시 대상(빌드 여부)과 표시 조건(항상 출력)은
                     # 별개다.** 조건은 절대 조건부로 바꾸지 않는다.
+                    #
+                    # [2026-10-06 사용자 정책] staged 신호는 유지하되 TUI에는
+                    # 내지 않는다 — F12/파일 전용. "준비됐다"는 READY 한 줄이
+                    # 말한다. force_tui 제거 (TUI 1줄 감소).
                     staged_msg = "server staged — lazy standby"
-                    self._note(staged_msg, is_status=False, force_tui=True)
+                    self._note(staged_msg, is_status=False)
                     self.outcome = (True, "prewarm staged")
                 else:
                     # [ADR-020] 문자열 파싱 제거.

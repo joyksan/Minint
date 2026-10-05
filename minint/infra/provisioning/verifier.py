@@ -1,11 +1,17 @@
 """Verifier — 다층 검증 (해시/실행 테스트/헬스체크)."""
 import json
+import os
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from minint.infra.os_platform import spawn_kwargs
+from minint.infra.os_platform import (
+    exe_suffix,
+    is_macos,
+    spawn_kwargs,
+    strip_macos_quarantine,
+)
+from minint.infra.provisioning.manifest import component_intact, missing_members
 from minint.infra.provisioning.resolver import ComponentSpec, ComponentType
 
 
@@ -30,16 +36,12 @@ class Verifier:
         
         try:
             # 실행 권한 확인/부여 (Unix)
-            import os
             if not os.access(binary_path, os.X_OK):
                 binary_path.chmod(0o755)
-            
+
             # macOS: quarantine 속성 제거
-            if sys.platform == "darwin":
-                subprocess.run(
-                    ["xattr", "-dr", "com.apple.quarantine", str(binary_path)],
-                    capture_output=True, check=False
-                )
+            if is_macos():
+                strip_macos_quarantine(str(binary_path))
             
             # 실행 테스트 (바이너리 경로를 PATH 및 cwd에 주입하여 companion DLL 탐색 보장)
             env = os.environ.copy()
@@ -171,17 +173,57 @@ class Verifier:
 
     @classmethod
     def verify(cls, spec: ComponentSpec, install_path: Path) -> VerifyResult:
-        """스펙 타입에 따라 적절한 검증 메서드 디스패치."""
+        """스펙 타입에 따라 적절한 검증 메서드 디스패치.
+
+        [무결성 게이트 — 실행과 배치를 하나의 계약으로]
+        실행이 성공해도 패키지가 온전하지 않으면 실패다. 종전엔 실행
+        파일 하나만 살아 있으면 통과해 `provision complete`를 출력했는데,
+        판정(`component_intact`)은 같은 시점에 실패했다. 그 사이가
+        어긋나면 heal이 성공을 보고하고 다음 판정에서 재수급한다.
+        게이트는 **실제 실행한 경로**를 판정에 넘긴다 — 설치 디렉터리
+        가 아니라 실행 파일이 배포물 루트를 찾는 기준이므로(manifest
+        `_deploy_root`), 여기서 경로가 갈리면 판정이 어긋난다.
+
+        [AD-8 — SERVER 타입은 게이트 제외] bgutil은 2단계다: 1단계(소스 전개)는
+        ProvisioningManager, 2단계(npm ci + tsc → server/build/main.js)는
+        prewarm의 POTProvisioner가 수행한다 (deps_architecture.md §3.3).
+        1단계 완료 신호에 2단계 산출물을 요구하면 WARN이어야 할 상태가 FAIL로
+        닫혀 prewarm에 도달하지 못한다 (실측 2026-10-06,
+        deps_integrity_flow.md §11 S3, 가드레일 §3-44). 빌드 산출물 기준은
+        L0 판정(component_intact)·스폰 전 검사에 남는다 — 여기가 아니다.
+        """
+        result = cls._verify_by_type(spec, install_path)
+        if not result.success:
+            return result
+
+        if spec.type is ComponentType.SERVER:
+            return result
+
+        root = result.installed_path or install_path
+        if not component_intact(spec.name, root):
+            missing = missing_members(spec.name, root)
+            detail = ", ".join(missing) if missing else "unknown"
+            return VerifyResult(
+                spec.name,
+                False,
+                error=f"integrity check failed (missing: {detail})",
+                version=result.version,
+                installed_path=result.installed_path,
+            )
+        return result
+
+    @classmethod
+    def _verify_by_type(cls, spec: ComponentSpec, install_path: Path) -> VerifyResult:
         if spec.type == ComponentType.PYTHON_PKG:
             return cls.verify_python_pkg(spec, install_path)
-            
+
         elif spec.type == ComponentType.BINARY:
             # [지능형 리졸버] 단일 수식의 환상을 버리고 실측 다중 후보를 검증
             binary_path = install_path
 
             if install_path.is_dir():
-                target_name = spec.name + (".exe" if sys.platform == "win32" else "")
-                
+                target_name = spec.name + exe_suffix()
+
                 # 1. 우선순위 후보군 구성 (승격된 bin/ 우선, 루트 폴백, 상대경로 조합)
                 candidates = [
                     install_path / "bin" / target_name,

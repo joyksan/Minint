@@ -1,6 +1,7 @@
 # TODO — baseline 이후 오염 정화 및 node heal 근본 해결
 
 > **근거 보고서**
+>
 > - [`reports/20261010_POST_BASELINE_DEFECT_AUDIT_REPORT.md`](reports/20261010_POST_BASELINE_DEFECT_AUDIT_REPORT.md) (P0 6 · P1 7 · P2 5 · P3 3)
 > - [`reports/20261010_LOGGING_EMISSION_CENSUS.md`](reports/20261010_LOGGING_EMISSION_CENSUS.md) (로그 발행 전수조사 — 단일 발행 위반·원인 은폐 실측)
 > **기준선 커밋**: `54e7870` · **오염 커밋**: `0e64ed5` (제목 `test`)
@@ -29,6 +30,30 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 
 따라서 **검증은 통과하고 배치는 틀리며 판정은 실패**한다. heal이 "성공"을 보고하지만 다음 판정에서 실패 → 34MB × 3회 무한 루프.
 
+### 추가 실측 (2026-10-06 02:40) — bgutil 2단계와 Task 2 게이트의 충돌
+
+`%LOCALAPPDATA%\Minint\bgutil-ytdlp-pot-provider\server` 제거 후 기동 실측:
+
+```text
+INFRA executor  extracting bgutil (server) → ...\bgutil-ytdlp-pot-provider   ← 1단계(소스 배치)
+INFRA executor  verification failed: integrity check failed (missing: server/build/main.js)
+INFRA orchestrator  dependency repair failed
+CTRL  startup_coord  update failed → check logs (F12)                         ← POT 단계 미도달
+```
+
+**문서 대조 결과** (코드는 증거, 문서는 선언 — `docs/` 정독):
+
+| # | 문서 선언 | 위치 |
+| :--- | :--- | :--- |
+| F1 | bgutil은 2단계다. 1단계=소스 전개, 2단계=`ensure_node_server` → `npm ci + tsc`. "1단계만 성공하면 `success=True`인데 `main.js`가 없다"가 전제 | `deps_architecture.md` §3.3 |
+| F2 | 2단계 연결은 호출자가 명시적으로 잇는다(`heal_matrix`·`youtube_vod`). executor 내부 연결은 문서에 없음 | 같은 §3.3 |
+| F3 | 빌드 미완의 의미는 `WARN: build needed` + 게이트 **통과** (prewarm이 나중에 수행). S3 게이트 통과 | `deps_integrity_flow.md` §1·§5·§11 |
+| F4 | 빌드를 수행하는 것은 prewarm, **무조건 기동**. 빌드 필요를 이유로 보류는 논리 모순(deadlock) | 가드레일 §3-44 |
+| F5 | 빌드 소유권 = `POTProvisioner`(소스·npm ci·tsc + freshness). lifecycle = POTCoordinator, budget = Orchestrator | `ui_and_signal_map.md` §4.1, `event_bus_map.md` §2, `design_philosophy.md` §5.1/§7.4 |
+| F6 | 산출물 검사의 위치는 **스폰 전**(`build_artifact_intact()`, 0.03ms) | ADR-020 |
+
+**결론**: Task 2 게이트(`verify()` 내 `component_intact` 요구)는 단일 단계 컴포넌트(node/ffmpeg/ytdlp)에는 문서와 합치하나, 2단계인 bgutil(SERVER 타입)에는 1단계 완료 신호에 2단계 산출물을 요구해 F1·F3·F4와 충돌한다. WARN이어야 할 상태가 FAIL로 닫히고, 그 FAIL이 prewarm 도달을 막는다. 기준(빌드 산출물)이 아니라 **게이트의 적용 범위**가 잘못됐다. → Task 22로 정정. executor에 빌드 편입(B안)은 F5 + 불변식 7(heal 경로 단일) 위반이므로 기각.
+
 ---
 
 ## Architecture Decisions
@@ -36,12 +61,16 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 | # | 결정 | 채택 | 근거 |
 | :-- | :--- | :--- | :--- |
 | AD-1 | **배포 형태는 여러 개여도 설치 후 모양은 하나로 정규화** | 채택 | 가드레일 §2 경로 계약 SSOT. Windows zip을 배치 시점에 Unix 레이아웃으로 변환하면 `node_exe()` 폴백 분기가 삭제되어 자기모순이 구조적으로 제거된다 |
-| AD-2 | **verify는 배치 후 `component_intact()` 통과를 요구** | 채택 | heal이 성공을 보고했는데 판정이 실패하는 상태를 구조적으로 불가능하게 만든다 (ADR-006 단일 판정) |
+| AD-2 | **verify는 배치 후 `component_intact()` 통과를 요구 — 단일 단계 컴포넌트에 한정** | 채택(범위 정정 2026-10-06) | heal이 성공을 보고했는데 판정이 실패하는 상태를 구조적으로 불가능하게 만든다 (ADR-006 단일 판정). 단 bgutil(SERVER·2단계)은 제외 — 1단계 완료 신호에 2단계 산출물을 요구하면 문서와 충돌한다 (F1·F3·F4). → AD-8 |
 | AD-3 | **무한 재수급을 카운트로 숨기지 않는다** | 채택 | 상한은 설계 결함을 시야에서 지운다. 원인은 드러나야 고쳐진다 (원칙 4) |
 | AD-4 | **되돌리지 않고 체리픽으로 정적** | 채택 | 문서 작업(CP949 복구)이 섞여 있어 되돌리면 진단과 함께 유효 작업이 사라진다 |
 | AD-5 | **회귀 테스트는 실제 파일 시스템에서 heal 실행** | 채택 | 인형극 monkeypatch 테스트가 P0 결함을 통과시킨 전례(가드레일 §37) |
 | AD-6 | **homebrew 미러 유지 — `cellar == :any` 가드 없음** | 채택 | 실측(2026-10-05) bottle은 `/opt/homebrew/Cellar` 절대경로이며 `:any`는 나오지 않는다. `components_registry.py:613-621`이 이미 정답(`DYLD_FALLBACK_LIBRARY_PATH` 주입 + 실행 검증)을 구현하고 주석도 "cellar 메타데이터로 스킵하지 않고 실측으로 판정"이라고 명시한다. 메타데이터 예측이 아니라 실행이 판정한다 (원칙 2·4) |
 | AD-7 | **OS 분기는 폴백이 아니라 파이썬 내장 모듈로** | 채택 | `os.path`·`pathlib`·`platform.machine()`이 이미 답을 가진다 (원칙 2) |
+| AD-8 | **bgutil 2단계 선언 준수 — 게이트는 위치를, 기준은 유지** | 채택 (2026-10-06) | `deps_architecture.md` §3.3이 1단계 success=True를 전제로 2단계를 호출자 연결로 선언했다. 빌드 산출물 기준은 유지하되 판정 위치는 문서대로(L0 WARN+통과→prewarm, 스폰 전 검사). executor 빌드 편입은 소유권 분리 위반으로 기각 |
+| AD-9 | **Qt 신호는 로그를 배선하지 않는다 — 로깅은 rawlogbus 단일 파이프라인** | 채택 (2026-10-06) | Qt=결과·상태 전이, EventBus=도메인 사실 라우팅, rawlogbus=유일 로그 방출. 한 사실의 로그 방출은 1회 (`ui_and_signal_map.md` §4, `deps_architecture.md` §5, `LOGGING_POLICY.md` §5.2-1). `missing_detected` 이중 수렴(Qt 84행 + Bus)이 위반 사례 — Task 9에서 단일화 |
+| AD-10 | **빌드 %는 완료된 단계 비율이다 — 시간 비율 아님** | 폐기 → AD-11 (2026-10-06) | 마일스톤 고정값(0/50/100)은 값 변화가 희박해 바로 near-가짜가 된다. 디스크 실측 연동이 가능하므로 폐기 |
+| AD-11 | **빌드 진행률은 디스크 실측에 실시간 연동한다** | 채택 (2026-10-06) | npm 분모=`package.json` 1차 의존성 수, 분자=`node_modules/` 설치 수. tsc 분모=`server/**/*.ts`, 분자=`build/**/*.js`. 속도=재귀 바이트 델타/dt. n/m은 제거 — 개수 기반이라 MB 표기는 거짓. 값 전부 측정, 상수 가중치 없음 |
 
 ---
 
@@ -57,11 +86,13 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 | **4** | **조용히 넘어가는 것은 금지** — 인형극·예외처리·명백한 버그 은폐 금지 | 루프 한도 제한으로 무한 재수급을 감추지 않는다. try/except로 실패를 삼키지 않는다. 실패는 원인과 함께 드러난다 |
 
 **원칙 4의 직접 적용 사례**
+
 - ❌ heal 무한 재수급을 카운트 상한으로 차단 (Task 3에서 폐기) — 진짜 버그를 숨긴다
 - ❌ `except Exception: continue` 로 404 미러 실패를 무음 (현재 `_fetch_latest`가 그러함) — F12에 남기는 것은 허용
 - ❌ 인형극 monkeypatch 테스트로 heal "성공" 증명 (Task 4가 금지) — 가드레일 §37
 
 **원칙 2의 직접 적용 사례**
+
 - ✅ Task 1 — Windows/Unix 분기 대신 `_has_bin_node()`로 구조 판별 (완료)
 - ❌ `if sys.platform == "win32"` 연쇄로 경로 3중 분기 (현재 `verifier.verify()` BINARY 분기)
 
@@ -75,11 +106,46 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [x] Task 2: verify를 `component_intact()` 통과 조건으로 강화
 - [x] Task 3: heal 무한 재수급 — 카운트 상한 금지, 원인 노출로 대체 (상한 폐기, 실행 경로 로그)
 - [ ] Task 4: heal E2E 회귀 테스트 (실제 파일 시스템)
+- [ ] Task 22: bgutil 2단계 정합 — SERVER 타입 게이트 제외 + 허위 주석 정정 (AD-8)
+- [ ] Task 23: 중복 수급 제거 — 소스 있으면 bridge 스킵 + ID 통일 (바 진동 해소, AD-8 후속)
+- [ ] Task 24: 서버 빌드 progress bar — 디스크 실측 실시간 연동 (AD-11)
 
 #### Checkpoint: 근본 해결
-- [x] heal이 성공을 보고하면 판정도 통과한다 (verify = 실행 + 무결성)
+
+- [x] heal이 성공을 보고하면 판정도 통과한다 (verify = 실행 + 무결성) — 단일 단계 컴포넌트에 한정 (AD-8)
 - [x] executor·verifier·manifest가 동일한 경로를 본다
+- [ ] bgutil 1단계 성공 → WARN → prewarm 빌드 → READY (Task 22)
+- [ ] 동일 소스 2회 다운로드 없음 + 바 단조 증가 (Task 23)
 - [ ] Task 4 E2E로 최종 검증
+
+---
+
+#### Task 22: bgutil 2단계 정합 — SERVER 타입 게이트 제외 (AD-8)
+
+**Description:** Task 2 게이트가 bgutil(SERVER 타입)의 1단계 완료 신호에 2단계 산출물(`server/build/main.js`)을 요구해 문서와 충돌한다. 실측(2026-10-06 02:40): 소스 배치 성공 → 게이트 FAIL → `repair failed` → `update failed` → prewarm 미도달. 문서 선언은 1단계 success=True 전제(`deps_architecture.md` §3.3), 빌드 미완 WARN+통과(`deps_integrity_flow.md` §11 S3), 빌드는 prewarm 무조건 수행(가드레일 §3-44), 빌드 소유권은 `POTProvisioner`(소유권 3문서). 게이트에서 SERVER 타입을 제외하고, 빌드 판정은 문서상 위치(L0 WARN, `needs_build`, 스폰 전 검사)에 남긴다. executor 빌드 편입은 기각(불변식 7 + 소유권 분리).
+
+**Acceptance criteria:**
+
+- [x] `Verifier.verify()`의 무결성 게이트가 SERVER 타입을 적용 제외 (단일 단계: PYTHON_PKG·BINARY만 게이트)
+- [ ] bgutil 소스 배치 성공 시 `provision complete` + 빌드 미완은 `WARN: build needed`로 보고 (FAIL 아님) — 앱 기동 실측으로 확인
+- [x] `pot_coordinator.py:291` "bridge로 빌드" 허위 주석 정정 (소스만 수급, 빌드는 prewarm — 문서 §3.3·§7.4 인용)
+- [x] `_COMPONENT_INTEGRITY["bgutil"]` 빌드 산출물 기준 **유지** (L0 판정·진단용 — P3-15a, ADR-020, 신규 테스트가 분리 고정)
+- [x] executor에 `npm ci`/`tsc` 호출 **없음** (소유권 분리 — grep으로 확인, 호출 0건)
+
+**Verification:**
+
+- [x] Tests pass: 기존 계약 유지 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py -q` → 54 passed (2026-10-06)
+- [x] 신규 회귀: SERVER 타입 소스 배치 성공 상태에서 `verify()`가 성공함을 단언하는 테스트 1건 (`test_verify_server_type_passes_on_source_layout_without_build`, 실제 디렉터리 레이아웃)
+- [ ] Manual check: `server/` 제거 후 기동 → `WARN build needed` → POT prewarm 빌드 → READY (F12에 POT 단계 등장)
+- [x] `uv run ruff check` → All checks passed
+
+**Dependencies:** Task 2 ✅ (게이트 구현), Task 5 (prewarm 무조건 호출 — 빌드 수행 경로)
+**Files likely touched:**
+
+- `minint/infra/provisioning/verifier.py`
+- `minint/control/pot_coordinator.py` (주석 1줄)
+- `tests/test_verify_integrity_contract.py` (SERVER 케이스 1건 추가)
+**Estimated scope:** Small (3 files)
 
 ### Phase 2: 오염 정화 — cherry-pick
 
@@ -92,6 +158,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] Task 11: 무관 파일 분리 (`.github/agents/Himari.agent.md`)
 
 #### Checkpoint: 오염 정화
+
 - [ ] `ruff check` 0건 (현재 ✅)
 - [x] 신규 테스트 실패 0건 (baseline 5건은 변경 전 동일 실측)
 - [ ] 커밋 메시지 규칙 준수
@@ -106,6 +173,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] Task 21: 모든 기동 기록 — F12 전수 기록
 
 #### Checkpoint: 로그 증거 보전
+
 - [ ] 한 사건 = `raw()` 1회
 - [ ] TUI 문구와 F12 원문이 같은 사실을 말한다
 - [ ] 판정 불가 시 "판정 불가"로 보인다
@@ -121,6 +189,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] Task 17: 신규 경로의 macOS DYLD 주입 확인
 
 #### Checkpoint: Complete
+
 - [ ] 전체 스위트 기준선 충족
 - [ ] 문서–코드 정합성 확보
 
@@ -135,6 +204,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **Description:** `executor._promote_extracted_binaries()`의 Windows 분기가 `copytree` 목적지를 잘못 지정해 npm이 한 단계 깊게 배치된다. Unix 레이아웃으로 정규화하고, 헬퍼 2개(`_has_bin_node`·`_normalize_windows_node`)로 분리했다.
 
 **Acceptance criteria:**
+
 - [x] Windows zip 배치 후 `lib/node_modules/npm/package.json`이 정확한 깊이로 존재
 - [x] 배치 결과가 `_COMPONENT_INTEGRITY["node"]` 요구 경로와 일치
 - [ ] `node_exe()`의 Windows 루트 폴백 제거 — **Task 8로 이관** (테스트 픽스처 확인 필요, Q3)
@@ -142,12 +212,14 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [x] 배치 중계 코드 30줄 → 3줄로 축약 (Windows/Unix 분기 제거)
 
 **Verification:**
+
 - [x] Tests pass: `uv run pytest tests/test_health_auditor.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_self_healing_e2e.py -q` → `31 passed` + `112 passed`
 - [x] Build: `uv run ruff check` → `All checks passed!`
 - [ ] Manual check: 실제 `%LOCALAPPDATA%\Minint\node\lib\node_modules\npm\package.json` 존재 확인 — **Task 4에서 E2E로 대체**
 
 **Dependencies:** None
 **Files likely touched:**
+
 - `minint/infra/provisioning/executor.py` ✅
 - `minint/infra/node_provider_service.py` (Task 8로 이관)
 **Estimated scope:** Medium (2 files)
@@ -161,11 +233,13 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **Description:** 현재 검증은 `binary_path.is_file()`과 실행 성공만 본다. 배치 직후 `component_intact()`를 통과하지 않으면 heal 성공으로 보고하지 못하게 해, "검증 통과 / 배치 오류 / 판정 실패"의 삼중 어긋남을 제거한다.
 
 **Acceptance criteria:**
+
 - [x] 배치 후 `component_intact(name, root)`가 False면 verify 실패로 보고
 - [x] 성공 로그(`provision complete`)는 판정 통과 시에만 출력
 - [x] 실패 시 F12에 **판정 실패 근거**(`missing_members()` 결과)가 남음
 
 **구현** (`minint/infra/provisioning/verifier.py`)
+
 - `verify()`가 `_verify_by_type()` 결과를 받아 **무결성 게이트**를 통과시킨다. 실행 성공 + `component_intact()` 통과가 **둘 다** 있어야 성공.
 - 판정에 넘기는 경로는 `result.installed_path` — **실제로 실행한 파일**. `installed_path`(디렉터리)를 그대로 넘기면 `_deploy_root`가 루트를 못 찾는다.
 - 근거는 `missing_members()` — 판정과 같은 표를 쓴다(어긋나지 않게).
@@ -173,9 +247,12 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 
 **RED 실측**: 변경 전 `npm` 결손 상태에서 `verify()`가 **통과**했다(`error=None`). 이게 heal 루프의 직접 원인이다.
 
+**문서 대조 정정 (2026-10-06)**: 위 게이트는 node(단일 단계)에는 문서와 합치하나, bgutil(SERVER·2단계)에는 과적용이다. `server/` 제거 실측(2026-10-06 02:40)에서 1단계(소스 배치) 성공 후 게이트가 `server/build/main.js` 부재로 FAIL → `repair failed` → `update failed` → POT(prewarm) 미도달. 문서 선언: 1단계 success=True가 전제(`deps_architecture.md` §3.3), 빌드 미완은 WARN+통과(`deps_integrity_flow.md` §11 S3), 빌드는 prewarm이 무조건 수행(가드레일 §3-44). 정정은 Task 22가 담당한다. 본 Task의 완료 기록(node 계약)은 유지한다.
+
 **원칙 2 적용**: `spec.name + (".exe" if sys.platform == "win32")` → `os_platform.exe_suffix()`로 교체. 지역 `import os`와 raw `subprocess.run(["xattr", ...])`도 `strip_macos_quarantine()`로 통일 — 같은 사실(확장자·quarantine·창 억제)을 3곳이 각자 계산하고 있었다.
 
 **Verification:**
+
 - [x] Tests pass: `uv run pytest tests/test_verify_integrity_contract.py tests/test_deps_windows_loop.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_health_auditor.py -q` → 57 passed
 - [x] `uv run ruff check minint tests` → All checks passed
 - [ ] Manual check: npm 결손 상태에서 heal 시 `provision complete`가 나오지 않음
@@ -184,6 +261,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 
 **Dependencies:** Task 1 ✅
 **Files likely touched:**
+
 - `minint/infra/provisioning/executor.py` ✅
 - `minint/infra/provisioning/verifier.py` ✅
 - `tests/test_verify_integrity_contract.py` ✅ (신규)
@@ -196,6 +274,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **Description:** heal 무한 루프를 인위적 카운트로 가리는 대신 **원인이 드러나도록** 고친다. 네트워크 오류는 기존 다운로드 재시도 로직이 이미 처리하므로 상한을 둘 이유가 없다. 그 외 무한 재수급은 설계 결함의 신호이므로 감추면 안 된다.
 
 **Acceptance criteria:**
+
 - [x] heal 시도 카운트 상한 **도입하지 않음** (진단 은폐 금지)
 - [x] `executor.py:664`의 하드코딩 로그 문자열 제거 — 실제 실행한 경로 출력
 - [ ] node `sha256: UNVERIFIED` 원인 규명 (SHASUMS256.txt를 이미 받는데 쓰지 않음)
@@ -206,11 +285,13 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **남은 것**: `sha256: UNVERIFIED`는 `planner.py`가 `SHASUMS256.txt`를 받아도 `expected_sha256`에 연결하지 않아 발생한다. 손상 캐시는 공식 URL에서 재획득·검증해야 하고, 원인을 가리는 상한은 넣지 않는다.
 
 **Verification:**
+
 - [x] Tests pass: `uv run pytest tests/test_verify_integrity_contract.py -q` → 3 passed
 - [ ] Manual check: 로그에 `provision complete`와 함께 실제 실행 경로가 출력됨
 
 **Dependencies:** Task 2 ✅
 **Files likely touched:**
+
 - `minint/infra/provisioning/executor.py`
 - `minint/infra/provisioning/planner.py`
 **Estimated scope:** Medium (2 files)
@@ -224,6 +305,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **Description:** 현재 heal 테스트는 `provision_component_sync`를 monkeypatch로 대체해 **실제 배치 경로를 한 번도 검증하지 않았다**. 이 P0 결함을 통과시킨 원인이다. 임시 디렉터리에 가짜 Windows zip을 놓고 heal을 실제로 돌려 판정 통과를 확인한다.
 
 **Acceptance criteria:**
+
 - [ ] 임시 디렉터리에 Windows 구조(루트 `node.exe` + `node_modules/`) 픽스처 생성
 - [ ] heal을 **실제 실행**하여 정규화 배치가 이루어짐을 검증
 - [ ] 배치 후 `component_intact("node", root)`가 True임을 단언
@@ -231,14 +313,18 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] 네트워크 의존 없음 — 로컬 픽스처만 사용
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_node_provision_e2e.py -q` (신규)
 - [ ] Manual check: 테스트가 실제 배치 결과물에 단언함 (소스 문자열 grep 아님)
 
 **Dependencies:** Task 1, Task 2
 **Files likely touched:**
+
 - `tests/test_node_provision_e2e.py` (신규)
 **Estimated scope:** Small (1 files)
+
 #### Checkpoint: 근본 해결
+
 - [x] heal 1회로 판정 통과 (34MB 1회만 다운로드) — verify = 실행 + 무결성
 - [x] executor·verifier·manifest가 동일한 경로를 본다
 - [ ] Task 4 E2E로 최종 검증
@@ -248,18 +334,20 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 ### Phase 3: 로그 증거 보전 — 단일 발행 회복
 
 > **근거**: [`reports/20261010_LOGGING_EMISSION_CENSUS.md`](reports/20261010_LOGGING_EMISSION_CENSUS.md)
-> **동기**: 사용자 실측(00:37:20)에서 TUI가 `verification timeout`이라 했지만 F12엔 `integrity check failed (missing: server/build/main.js)`로 남았다. **같은 사건을 3회, 서로 다른 문구로, 하나는 틀리게** 발행했다. 로그는 증거다 — 틀린 원인을 남기면 진실이 훼손된다.
+> **동기**: 사용자 실측(00:37:20)에서 TUI가 `verification timeout`이라 했지만 F12엔 `integrity check failed (missing: server/build/main.js)`로 남았다. **같은 사건을 3회, 서로 다른 문구로, 하나는 틀리게** 발행했다. 로그는 증거다 — 틀린 원인을 남기면 진실이 훼손된다. 문구 교정은 Task 19, 게이트 적용 범위 오류(1단계 신호에 2단계 산출물 요구)는 Task 22가 담당한다.
 
 #### Task 18: verify 실패의 3중 발행 해제 — `detail`로 단일화
 
 **Description:** `executor.py`가 하나의 verify 실패를 세 번 발행한다. ① `log_f12_cli`(668행) ② `log_f12_net`(685행) ③ `self._emit`(676행). ①과 ②가 같은 사실을 반복하고, ③은 다른 문구다. 정책 §1(단일 진입점)·§5.2-3(`msg`/`detail` 분리)의 정면 위반이다.
 
 **해법 (신규 필드가 아니라 기존 SSOT 복원)**: `LogEvent.detail`이 설계에 이미 존재하고 `log_mirror.py:98`이 이미 읽는다. 발행자가 이를 쓰지 않아 `log_f12_net`으로 우회했을 뿐이다.
+
 - `_emit()`이 `detail` 파라미터를 받아 한 번만 발행
 - `msg` = `summarize()` 결과(TUI 요약), `detail` = `v_res.error`(F12 원문)
 - `log_f12_net`·`log_f12_cli` 호출부에서 **같은 사건을 다시 부르지 않는다**
 
 **Acceptance criteria:**
+
 - [ ] verify 실패가 `raw_log.raw()` **1회**만 발행된다
 - [ ] TUI는 `msg`(요약), F12는 `detail`(원문)을 본다
 - [ ] `executor.py:685`의 중복 `log_f12_net` 제거
@@ -267,6 +355,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] 회귀 계약: "한 `_emit` = `raw()` 1회" 단언 추가
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_verify_integrity_contract.py tests/test_deps_error_messages.py -q`
 - [ ] Manual check: F12에 원문 1회, TUI에 요약 1회 — 중복 없음
 
@@ -281,13 +370,14 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 **Description:** 사용자 실측에서 `integrity check failed (missing: …)`가 `VERIFICATION_TIMEOUT`으로 오분류됐다. 원인은 `_RULES`가 현실을 모른다.
 
 | 결함 | 위치 | 실측 |
-|:--|:--|:--|
+| :-- | :-- | :-- |
 | `VERIFICATION_TIMEOUT` **중복 정의** | `error_log_handler.py` 174, 204 | 같은 코드가 2번 |
 | **주석-코드 불일치** | 169-173 vs 199-203 | "NETWORK **뒤에** 둔다"는 주석, 코드는 **앞에** |
 | 자기모순 주석 | 169-176 | 같은 근거로 반대 결론 2개 |
 | 판정 누락 | — | `integrity`·`missing members` 규칙 없음 |
 
 **Acceptance criteria:**
+
 - [ ] `VERIFICATION_TIMEOUT` 중복 정의 1곳 제거
 - [ ] 순서 규칙 **하나**로 확정 — 주석과 코드가 일치 (코드 정정, 주석은 근거로 남김)
 - [ ] `integrity check failed` / `missing members` 규칙 추가
@@ -295,6 +385,7 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 - [ ] fallback은 "판정 불가"로 남기고 그 사실을 TUI에 드러냄 (조용히 다른 말로 바꾸지 않음, 원칙 4)
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_error_classification.py -q`
 - [ ] Manual check: `summarize("integrity check failed (missing: server/build/main.js)")` → timeout 아님
 
@@ -315,12 +406,14 @@ Windows node zip은 루트에 `node.exe`·`node_modules/`를 갖지만 Unix tarb
 LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `speed`, `bar_frac`)로만 실어 보내고, 조립은 렌더러가 단일 지점에서 수행한다.**" → 발행자가 조립했다. 게이지가 `msg`에 섞이면서 TUI 요약과 F12 원문이 뒤섞인다.
 
 **Acceptance criteria:**
+
 - [ ] `evt.msg`에 `nm` 문자열 부착 제거
 - [ ] `nm`을 `LogEvent` 필드로 실어 렌더러가 조립 (필드가 없으면 추가)
 - [ ] 진행 하트비트는 `is_progress=True` → F12 제외 (정책 §1.1)
 - [ ] TUI 게이지 표시가 **불변**인지 확인 (레이아웃 회귀 금지)
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_deps_bgutil_and_pot_fixes.py tests/test_log_console.py -q`
 - [ ] Manual check: F12에 게이지 문자열이 남지 않음
 
@@ -335,12 +428,14 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** 사용자 지시 — "**앱의 모든 기동은 기록되어야 한다.** (progress 제외.) 이는 디버깅을 용이하게 하기 위함이기도 함." 정책 §1.3(저장 전량성)의 강제이며, 현재 예외 경로들이 확인됐다.
 
 **Acceptance criteria:**
+
 - [ ] 앱 기동 시작 마커가 F12에 남음 (`SYS │ … │ MAIN │ application start`)
 - [ ] 조기 종료·크래시 경로에서도 기동 기록이 남음 (dispatch 실패는 파일 직접 기록 — `raw_log_handler._log_dispatch_failure` 경로 확인)
 - [ ] `is_progress`만 F12에서 제외 — 나머지는 100% (정책 §1.1)
 - [ ] `audit_only=True`는 **TUI만** 배제, F12엔 남는다는 점이 코드 계약으로 검증됨
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_raw_log_pipeline.py -q`
 - [ ] Manual check: 기동 → 즉시 종료 → F12에 기동 기록 존재
 
@@ -351,6 +446,7 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 ---
 
 #### Checkpoint: 로그 증거 보전
+
 - [ ] 한 사건 = `raw()` 1회 (발행자별 카운트 계약 통과)
 - [ ] TUI 문구와 F12 원문이 **같은 사실**을 말한다
 - [ ] 판정 불가 시 "판정 불가"로 보인다 (다른 말로 바꾸지 않음)
@@ -365,16 +461,19 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** `main_window._on_update_check_done()`의 `else` 분기 안에 갇힌 prewarm 호출을 분기 밖으로 복원한다. `0e64ed5`가 정정 주석과 함께 삭제한 것이 원인이었다.
 
 **Acceptance criteria:**
+
 - [ ] `ensure_ready("prewarm")`가 deps 판정과 무관하게 호출됨
 - [ ] `not self._pot_prewarm_started` 가드는 유지 (중복 실행 방지)
 - [ ] deps 실패 경로에서도 repair 후 prewarm에 도달함
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_analyze_state.py tests/test_first_run_fetch_ux.py -q`
 - [ ] Manual check: deps 손상 상태에서 repair 성공 → prewarm 실행 → READY 개방
 
 **Dependencies:** Phase 1 완료
 **Files likely touched:**
+
 - `minint/ui/main_window.py`
 **Estimated scope:** Small (1 files)
 
@@ -385,16 +484,19 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** deps 실패 분기가 `return`한 뒤 도달하는 `report_upgrade(not _deps_failed, "")`는 항상 `True`가 되어 heal 중 `set_deps(True)` + `deps_error_msg=""`를 수행한다. heal 경로에서 이 호출을 제거해 판정 초기화를 막는다.
 
 **Acceptance criteria:**
+
 - [ ] heal 경로에서 `report_upgrade`이 호출되지 않음
 - [ ] heal 중 `deps_error_msg`가 초기화되지 않음
 - [ ] `_on_upgrade_done`의 판정은 그대로 유지
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_startup_state_partial_damage.py tests/test_coordinator.py -q`
 - [ ] Manual check: heal 진행 중 `deps_error_msg` 유지 확인
 
 **Dependencies:** Task 5
 **Files likely touched:**
+
 - `minint/ui/main_window.py`
 **Estimated scope:** Small (1 files)
 
@@ -405,6 +507,7 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** 미커밋 상태의 `test_v38_contracts.py`·`test_ytdlp_provisioning.py` 변경은 `import os` 누락으로 ruff F821을 발생시키고 Windows 실패를 새로 만든다. 원상 복구한다. 별도로 `0e64ed5`가 `test_archive_extraction_safety.py`에 추가한 `sys.platform` 분기도 `import sys` 누락 상태로 남아 있다.
 
 **Acceptance criteria:**
+
 - [x] `uv run ruff check` 0건
 - [x] `test_v38_contracts.py`·`test_ytdlp_provisioning.py`이 `git diff`에 나타나지 않음
 - [x] `import os` 누락이 제거됨
@@ -412,12 +515,14 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 - [ ] **잔여**: Windows 한정 실패 2건은 사전 존재 문제로 별도 과제 분리 (P3-1)
 
 **Verification:**
+
 - [x] Tests pass: `uv run ruff check` → `All checks passed!`
 - [x] Manual check: `git status --short`에 두 테스트 파일 미표시
 - [ ] Tests pass: `uv run pytest tests/test_archive_extraction_safety.py -q` (skipif 추가로 tar.xz skip 정상)
 
 **Dependencies:** None (독립)
 **Files likely touched:**
+
 - `tests/test_v38_contracts.py` (되돌림)
 - `tests/test_ytdlp_provisioning.py` (되돌림)
 - `tests/test_archive_extraction_safety.py` (`import sys` 보충)
@@ -432,6 +537,7 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** 중복 `return` 분기, 죽은 `pass` 분기, production 미사용 geometry 모델을 정리한다. geometry 모델은 존치 여부를 먼저 결정한다 (Q1).
 
 **Acceptance criteria:**
+
 - [ ] `node_exe()`의 중복 `return`이 단일 `return`으로 축약
 - [ ] `missing_members()`의 `pass` 분기 제거 (판정·진단 하나의 표 유지)
 - [ ] `auditor.py` 끝 개행 복구
@@ -439,11 +545,13 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 - [ ] 제거 대상은 테스트 참조까지 함께 정리
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_ytdlp_binary_only.py tests/test_format_picker_pixel_render.py -q`
 - [ ] Manual check: `git diff --check` 통과
 
 **Dependencies:** Task 1
 **Files likely touched:**
+
 - `minint/infra/node_provider_service.py`
 - `minint/infra/provisioning/manifest.py`
 - `minint/infra/provisioning/auditor.py`
@@ -457,19 +565,24 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** `Node.js still below requirement`은 버전이 충족된 상태에서도 npm 결손으로 실패할 때 출력된다. 조건 분기를 분리하고, `_on_missing_detected`의 Qt/EventBus 이중 경로를 단일화한다.
 
 **Acceptance criteria:**
+
 - [ ] 버전 부족과 npm 결손이 **다른 문구**로 구분됨
 - [ ] `restoring...` WARN이 같은 초에 2회 발행되지 않음
 - [ ] 표기가 판정 조건과 일치
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_first_run_fetch_ux.py tests/test_tool_log.py -q`
 - [ ] Manual check: 로그 재현 시 `restoring...` 1회만 출력
 
 **Dependencies:** Task 3
 **Files likely touched:**
+
 - `minint/infra/node_provider_service.py`
 - `minint/control/startup_coordinator.py`
 **Estimated scope:** Medium (2 files)
+
+**방향 확정 (2026-10-06, AD-9)**: `restoring...` 중복 실측 — 워커 1회 발행이 Qt(`startup_coordinator.py:84`) + Bus(`pot_coordinator.py:637` → `on_bus_missing`) 이중 경로로 `_on_missing_detected`에 2회 수렴해 `raw()` 2회 발행. TUI 2줄, F12 창 1줄(스냅샷 치환 `log_mirror.py:167-172` — 파일 로그에는 2줄). 사용자 결정: Qt 신호는 로그 배선에서 제외, 로그 방출은 rawlogbus 1회. `report_upgrade` dedup 가드(`startup_coordinator.py:245-249`)가 동일 질병의 선례다. 구현 시 둘 중 하나: (a) Qt 연결 제거 후 Bus 단일 경로, (b) 방출점 dedup 가드.
 
 ---
 
@@ -478,15 +591,18 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** `design_philosophy.md` §10.1이 구현 완료된 방향(문자열 조판)과 어긋난 채 옛 설명(단일 QPainter 캔버스)을 유지한다. SSOT 정의를 갱신한다.
 
 **Acceptance criteria:**
+
 - [ ] §10.1이 실제 구현과 일치
 - [ ] `ui_and_signal_map.md`·`DEVELOPMENT_GUARDRAILS` §12-a와 모순되지 않음
 - [ ] CP949 → UTF-8 복구 결과가 보존됨
 
 **Verification:**
+
 - [ ] Manual check: 세 문서의 포맷 선택기 서술 일치 확인
 
 **Dependencies:** Task 8
 **Files likely touched:**
+
 - `docs/architecture/design_philosophy.md`
 **Estimated scope:** Small (1 files)
 
@@ -497,18 +613,22 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Description:** `0e64ed5`에 함께 커밋된 `.github/agents/Himari.agent.md`는 프로젝트와 무관한 캐릭터 Roleplay 프롬프트다. 분리하거나 제거한다.
 
 **Acceptance criteria:**
+
 - [ ] 해당 파일이 정정 커밋에 포함되지 않음
 - [ ] 제거 시 코드베이스 참조가 남아있지 않음
 
 **Verification:**
+
 - [ ] Manual check: `git log --oneline -- .github/agents/Himari.agent.md` 확인
 
 **Dependencies:** None (독립)
 **Files likely touched:**
+
 - `.github/agents/Himari.agent.md`
 **Estimated scope:** Small (1 files)
 
 #### Checkpoint: 오염 정화
+
 - [ ] `ruff check` 0건
 - [ ] 신규 테스트 실패 0건
 - [ ] 커밋 메시지 규칙 준수
@@ -524,6 +644,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 ```
 
 **결함**
+
 - **개인 계정 하드코딩** — fork·협업자가 이 주소를 물려받는다. 다른 5개 미러는 전부 공식·상류 주소다.
 - **공급 구조 모순** — Minint는 ffmpeg를 *소비*하는 앱이지 공급하는 앱이 아니다. 자기 릴리스에 ffmpeg 에셋을 실으려면 그것을 먼저 올려야 하므로 순환이다.
 - **주석이 정반대** — "규칙 27 준수(공식 출처)"라고 cite하면서 개인 계정을 넣고, 실제로는 404 + 폴백 체인이라 규칙을 가장 많이 위반한다.
@@ -532,21 +653,27 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **homebrew는 유지한다** (AD-6). `cellar == :any` 가드는 넣지 않는다 — 실측(2026-10-05) bottle은 `/opt/homebrew/Cellar` 절대경로이고 `:any`는 나오지 않는다. `components_registry.py:613-621`이 이미 `DYLD_FALLBACK_LIBRARY_PATH` 주입 + 실행 검증을 구현하고 있고, 그 주석도 "cellar 메타데이터로 스킵하지 않고 실측으로 판정"이라고 명시한다. 메타데이터 예측이 아니라 실행이 판정한다 (원칙 1·3·4).
 
 **Acceptance criteria:**
-- [ ] `github_minint_ffmpeg` 미러 제거
-- [ ] 거짓 주석("단일 출처"·"폴백 체인이 아니다") 삭제하고 정정
-- [ ] `homebrew` 미러는 **유지** — `:any` 가드 추가 금지
-- [ ] Windows/Linux 동작 불변 (BtbN이 그대로 1순위)
-- [ ] macOS는 BtbN skip → homebrew 1순위 (AD-6에 따라 정상)
+
+- [x] `github_minint_ffmpeg` 미러 제거
+- [x] 거짓 주석("단일 출처"·"폴백 체인이 아니다"·"규칙 27 준수"·"1순위") 삭제하고 정정 (Task 16 주석으로 교체)
+- [x] `homebrew` 미러는 **유지** — `:any` 가드 추가 금지
+- [x] Windows/Linux 동작 불변 (BtbN priority=1 그대로, renumber 없음)
+- [x] macOS는 BtbN skip → homebrew 1순위 (`no_darwin` 속성 유지)
+
+**추가 정정**: 전제가 뒤집힌 `tests/test_macos_static_ffmpeg_mirror.py` → `tests/test_ffmpeg_mirror_chain.py`로 개명. 사망 계약 2건(1순위 차지·darwin 애셋 해석)은 제거 고정 테스트로 교체, `no_darwin` 속성 테스트·BtbN 체인 테스트는 유지.
 
 **Verification:**
-- [ ] Tests pass: `uv run pytest tests/test_dependency_verdict_ssot.py tests/test_health_auditor.py tests/test_ffmpeg_resolver_contract.py -q`
-- [ ] Manual check: `uv run main.py` 기동 시 404 요청이 사라짐
+
+- [x] Tests pass: `uv run pytest tests/test_ffmpeg_mirror_chain.py tests/test_dependency_verdict_ssot.py tests/test_health_auditor.py tests/test_ffmpeg_resolver_contract.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py tests/test_coordinator.py tests/test_verify_integrity_contract.py -q` → 107 passed (2026-10-06)
+- [ ] Manual check: 다음 기동 F12에서 `joyksan/Minint` 404 요청 부재 확인 (04:11 로그는 수정 전 코드에서 생성)
 
 **Dependencies:** None (독립)
 **Files likely touched:**
+
 - `minint/infra/provisioning/resolver.py`
-- `mirrors/provisioning_resolver.md` (자동 생성)
-**Estimated scope:** Small (1 files)
+- `mirrors/provisioning_resolver.md` (자동 생성 — `uv run python scripts/sync_mirrors.py`)
+- `tests/test_ffmpeg_mirror_chain.py` (개명 + 사망 계약 교체)
+**Estimated scope:** Small (1 files) → 실제 3 files
 
 ---
 
@@ -555,17 +682,20 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Description:** 옛 경로(`components_registry`)는 Homebrew bottle을 `DYLD_FALLBACK_LIBRARY_PATH`로 풀어 실행 검증한다. 신규 `provisioning` 경로(`planner` → `executor` → `verifier`)에 같은 처리가 있는지 확인한다. 없다면 macOS에서 bottle이 dyld 실패하고, 그 사실이 "macOS 정적 자산 필요"라는 잘못된 결론으로 이어질 수 있다.
 
 **Acceptance criteria:**
+
 - [ ] 신규 경로가 `DYLD_FALLBACK_LIBRARY_PATH`로 bottle 내 `lib/`를 주입하는지 실측 확인
 - [ ] 부재 시 `verifier`에 주입 추가 — 규칙 32(가드레일 §32) 해법과 일치
 - [ ] 주입 후에도 실패하면 다음 미러로 넘어감 (조용히 삼키지 않음, F12에 사유 기록)
 - [ ] 회귀 테스트가 **실제 bottle tar.gz** 로 실행 경로를 검증 (인형극 금지, 원칙 4)
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_ffmpeg_archive_contract.py -q`
 - [ ] Manual check: macOS에서 bottle 수급 → 실행 검증 통과 확인 (macOS 환경 필요 — Windows는 skipif 명시)
 
 **Dependencies:** Task 16
 **Files likely touched:**
+
 - `minint/infra/provisioning/verifier.py`
 - `minint/infra/provisioning/executor.py`
 - `tests/test_ffmpeg_archive_contract.py`
@@ -574,6 +704,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **배경**: `0e64ed5` 이전에 옛 `components_registry` 경로가 정답을 가지고 있었다. 신규 `provisioning` 계층이 갈라지면서 이 처리가 누락되었을 가능성이 높다 (원칙 2 — 같은 사실을 두 경로가 각자 계산).
 
 ---
+
 ### Phase 4: 문서·정합성
 
 #### Task 12: ADR-029 정식 문서화
@@ -581,15 +712,18 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Description:** `verdict.py` docstring에만 존재하는 ADR-029를 `docs/decisions/archive/`에 정식 파일로 이관한다.
 
 **Acceptance criteria:**
+
 - [ ] `docs/decisions/archive/029-*.md` 생성
 - [ ] 기존 파일명 규칙(`[순번]-[행위]-[주제].md`) 준수
 - [ ] 코드 주석이 정식 문서를 참조
 
 **Verification:**
+
 - [ ] Manual check: `docs/decisions/archive/` 목록에서 발견됨
 
 **Dependencies:** None (독립)
 **Files likely touched:**
+
 - `docs/decisions/archive/029-partial-damage-verdict-contract.md` (신규)
 - `minint/infra/provisioning/verdict.py`
 **Estimated scope:** Small (2 files)
@@ -601,20 +735,113 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Description:** `_first_run_cached()`와 `is_first_run()`이 병존하고 `workers/updater.py`와 `main_window.py`에서 각각 호출된다. 단일 진입점으로 통합한다.
 
 **Acceptance criteria:**
+
 - [ ] 첫 실행 판정 진입점이 하나
 - [ ] 호출부가 모두 그 진입점을 사용
 - [ ] 판정 기준(설정 파일 존재)이 문서와 일치
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_first_run_fetch_ux.py tests/test_config_state_paths.py -q`
 - [ ] Manual check: `git grep -n "is_first_run\|_first_run_cached" minint/` 결과가 단일 정의 + 다수 호출
 
 **Dependencies:** Task 7
 **Files likely touched:**
+
 - `minint/infra/updater.py`
 - `minint/workers/updater.py`
 - `minint/ui/main_window.py`
 **Estimated scope:** Small (3 files)
+
+---
+
+#### Task 23: 중복 수급 제거 — 소스 있으면 bridge 스킵 + ID 통일 (AD-8 후속)
+
+**Description:** updater가 소스를 커밋한 직후 heal이 같은 소스를 재다운로드한다 (실측 2026-10-06 03:44:47→48, 1초 간격 동일 bgutil 0.1MB 2회). 사슬: `planner._needs_provision`(363행) → `_is_intact` → `built_server_js()` 기준 → 빌드 없음 → 재수급 큐잉. 문서 긴장: 빌드 미완은 WARN + prewarm 위임(F3)인데 planner는 소스 재수급을 큐잉한다. 부수 증상 2건이 여기서 파생된다:
+- 바 100→0 진동: 두 실행이 동일 `component_id`(`deps_bgutil`)를 순차 사용하고 2차 실행 선두 QUEUE 0%가 슬롯을 리셋 (`executor.provision` 선두 초기화 + `log_console._update_progress_line`). 사이클 1회화로 구조적 해소.
+- `OK BGUT bgutil repaired` 별도 줄 (§2.5 n+2 위반): executor는 `deps_X`, coordinator는 bare 이름(`bgutil`)이라 finalize가 빗나가고 100% 슬롯이 고아로 남는다.
+
+**Acceptance criteria:**
+
+- [x] `_detect_missing`가 소스 결손/빌드-only 결손 구분 — `server/package.json` 있으면 `missing`에 bgutil 미포함 (빌드는 prewarm 위임, F3)
+- [x] 소스 없을 때만 bridge 수급 (기존 동작 유지 — 기존 탐지 테스트 3건은 소스 부재 패치로 의도 보존)
+- [x] executor ↔ coordinator `component_id` 통일 — bridge 경유 3종(node/ytdlp/bgutil)→`deps_X`. ffmpeg는 bare 유지 (구 ensure 경로 bare 슬롯 공유 — Task 17에서 정리, 코드에 예외 명시)
+- [x] 동일 기동에서 동일 소스 2회 다운로드 없음 (F12 planner→executor bgutil 사이클 1회) — 04:11 실측 확인 (단일 사이클)
+- [x] 바 100→0 리셋 없음 (단일 사이클, 단조 증가) — 04:11 실측 TUI 확인 (WARN 중복도 함께 해소)
+
+**Verification:**
+
+- [x] Tests pass: 기존 5파일 계약 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py tests/test_coordinator.py -q` → 93 passed (2026-10-06)
+- [x] 전체 스위트: 1191 passed + 5 failed — 5건 전부 베이스라인 사전 실패(Windows 경로 구분자, 스태시 상태 동일 재현 확인, Task 23 무관)
+- [x] 신규 회귀: `test_detect_missing_skips_bridge_when_source_present_without_build` (실제 디렉터리 레이아웃 + bridge 미호출 단언)
+- [x] Manual check: `server/` 제거 기동 → bgutil 다운로드 1회 → WARN 중복 없음 → prewarm 빌드 → READY, 바 단조 증가 (04:11 실측)
+- [x] `uv run ruff check` → All checks passed (+ `git diff --check` clean)
+
+**latest 정책 적용 (2026-10-06, 사용자 확정)**: `server staged — lazy standby`는 TUI에 내지 않고 F12/파일 전용으로 한다. "준비됐다"는 READY 한 줄이 말한다. `pot_coordinator.py` prewarm staged 방출의 `force_tui=True` 제거 (신호 자체는 유지 — 무음 실패 방지). 다음 기동 TUI에서 POT staged 줄 부재 확인 필요.
+
+**Dependencies:** Task 22 ✅ (게이트 제외 — 1단계 성공 전제), Task 9 (WARN 단일화와 동시 확인)
+**Files likely touched:**
+
+- `minint/control/pot_coordinator.py` (`_detect_missing` 구분)
+- `minint/infra/provisioning/executor.py` 또는 coordinator (ID 통일 — 구현 시 확정)
+- `tests/test_pot_coordinator_heal_ytdlp_bgutil.py` (신규 케이스)
+**Estimated scope:** Small (3 files)
+
+**남기는 경미 사항** (정직하게 — 이번 범위 밖): zipball `Content-Length: 0` 구간의 `pct=0` 틱은 단일 사이클에서도 0% 정체로 보인다. 바 리셋(100→0)과는 다른 현상이며, `total=0` 표시 정책은 별도 과제.
+**관찰 기록** (재발 방지): F12 창 1줄 표시는 `log_mirror.py:167-172` 스냅샷 치환 때문 — 중복 확인은 파일 로그(`logs/minint_*.log` 전량)로. F12 창 내용만으로 "발행 1회" 단정 금지.
+
+---
+
+#### Task 24: 서버 빌드 progress bar — 출력 라인 배선 (사용자 리팩토링 채택)
+
+**Description:** 빌드(npm ci + tsc) 10~20초간 TUI가 빈다. census/스레드/mtime 기계(v1~D4)는 오버엔지니어링으로 폐기 — 사용자가 `pot_server_service.py`를 직접 리팩토링했다 (출력 라인 스트리밍 + 키워드 매칭 배선). 남은 작업은 신호 배선 마무리 + fallout 수리다.
+
+**최종 설계 (리팩토링 후)**: `_run_and_stream_log`가 자식 출력에서 키워드 라인(`added `·`reified:`·`packages in`·`error`·`warn`)을 골라 `log_func`으로 슬롯 진행 이벤트(`is_progress`, phase별 `slot`)를 낸다. 수치가 없는 msg-only 행 — 게이지는 마감 이벤트(`npm complete`/`build complete`, pct/bar 탑재)가 싣는다.
+
+**Description:** (위 최종 설계가 정본. 구 census/스레드안은 폐기.)
+
+**Acceptance criteria:**
+
+- [x] `_run_and_stream_log` 출력 배선 — 키워드 라인만 `log_func` 슬롯 진행 이벤트로 (`is_progress`, phase별 `slot`, msg 60자 절단)
+- [x] 마감에 pct/bar 탑재 유지 (`npm complete`/`build complete` — D3)
+- [x] `proc_registry` 전달 복원 — 끊으면 `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2)
+- [x] ruff 3건 (I001 import 정렬, F401 미사용 import, SIM115 자식 stdout 핸들 — with 불가, 사유 명시)
+- [ ] Tests: 구 더블 신규 I/O 형태에 맞춤 + 사망 테스트 9건 삭제 + 스트리밍 배선 계약 신규
+- [ ] Manual check: 실측에서 npm/tsc 행이 출력 라인으로 갱신되는지
+
+**Verification:**
+
+- [x] Tests pass: 배선 계약 3건 + 기존 계약 (85 passed, 4.6초)
+- [x] `uv run ruff check` clean
+- [x] NPM_MISSING 수정 — 실기계 직접 증명 (mock 없음)
+- [ ] Manual check: 실측에서 npm/tsc 행이 출력 라인으로 갱신 + prewarm 빌드 성공되는지
+
+**확인된 계약 (2026-10-06)**: `DEPS FETCH BGUT ... extracting...` = `deps_bgutil` 슬롯 (executor가 `deps_{component}` 발행). downloader에 캐시/스킵 분기 없음 — 슬롯이 뜨면 그 실행에서 HTTP GET 실사용 (F12 `downloaded (0.1 MB)`가 바이트 증명). 다운로드 바 4개(모듈별·수급 때마다) + 빌드 바 1개(로컬) = 첫 실행 5개 바가 정책.
+
+**Dependencies:** Task 23 ✅ (슬롯 ID 통일 — 마감이 같은 슬롯에서 성립)
+**Files likely touched:**
+
+- `minint/infra/pot_server_service.py` (출력 배선 + npm 해석 + registry 전달)
+- `tests/test_pot_server_timeout.py` (배선 계약)
+**Estimated scope:** Small (2 files)
+
+**리팩토링 fallout 및 수정 (2026-10-06)**:
+
+| # | 증상 | 근본원인 | 수정 |
+|---|---|---|---|
+| R1 | 첫 빌드 `NPM_MISSING`으로 prewarm 실패 | 구 `_resolve_npm_command`의 npm-cli.js 우선 탐색 삭제. `npm_exe()`가 찾는 `bin/npm.cmd`는 정규화 배치에 없음(bin/에 node.exe만) — 실기계 확인. `lib/.../npm-cli.js`는 존재 | `_npm_command()` 복원 (직접 경로 2곳 + `npm_exe` 폴백, walk 없음). node 부재는 `NODE_MISSING`으로 분리 (오분류 방지). 실기계 `[node.exe, npm-cli.js]` 해석 증명 |
+| R2 | 테스트 무한행 (백그라운드 pytest CPU 547초) | `timeout=0`이 falsy → deadline None → readline 루프 무한. 구 코드는 0을 communicate에 그대로 넘겨 즉시 타임아웃 | `is not None` 판정으로 복원. 스피너 PID 특정 후 종료 |
+| R3 | `proc_registry` 전달 끊김 | `ensure_node_server`의 `del` — `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2) | 전달 복원 (3곳). `_run_and_stream_log`의 append/remove는 유지돼 있었음 |
+
+**실측 결함 3건 및 수정 (2026-10-06 05:06 로그)**:
+
+| # | 증상 | 근본원인 | 수정 |
+|---|---|---|---|
+| D1 | npm 중 bar 100% 정체, 속도만 갱신 | 분모가 1차 의존성 수 — npm이 상위 디렉터리를 먼저 풀어 조기 포화 (F12 `added 317`과 스케일 불일치) | 분모를 lock 전체 패키지 수로 교체 (`_read_lock_packages`, 키당 isdir 1회). 스케일 일치 |
+| D2 | tsc 시작 시 100%→0% 리셋 | phase별 분모(패키지 수 vs 파일 수)가 달라 슬롯 공유 시 리셋 | 합집합 스케일 (lock 수 + ts 수, 둘 다 빌드 전 판독) — 단조 유지, 상수 가중치 없음. 단위 혼합(패키지+파일)은 주석에 명시 |
+| D3 | 마감줄 msg만 잔존 | OK 마감이 pct/bar 없이 발행 (설계만 하고 미구현) | 마감에 `pct=100`/`bar_frac=1.0` 탑재. 속도는 미탑재 — 완료 순간 측정 대상 소멸 (stale 표기는 거짓) |
+| D4 | 바가 0이 아닌 98에서 시작, 다음 85 | presence census가 stale 트리(이전 빌드 잔재, npm resolve 중 intact)를 진행으로 계상. wipe 후 떨어짐 | mtime 증거 게이트 (`_tree_state` 최대 mtime ≥ 빌드 시작): 증거 없으면 0% 고정. 디렉터리 항목 생성·삭제는 부모 mtime을 지금으로 찍으므로 내용물 mtime 복원과 무관. `os.utime` 과거 고정으로 결정적 재현 테스트 |
+| D5 | 한 bar가 npm+tsc 두 phase 감시 + 0% 시작 안 함 | 슬롯·분모 공유(합집합) 설계 + 명시적 0% 틱 부재 — 첫 화면이 기동 2초 후 실측값 그대로 | phase별 슬롯·분모로 분리 (`deps_bgutil_npm`/`deps_bgutil_tsc`, 각자 0→100 마감). sampler 기동 시 명시적 0% 틱으로 행 개설 (증거 없음 = 0%가 사실). 합집합 스케일 폐기 |
 
 ---
 
@@ -623,15 +850,18 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Description:** `[12]`·`[13]` plan의 완료 표기가 실측과 다르다. `1179 passed` 등 기재값을 실측값으로 정정하고, heal 무한 루프 사실을 기록한다.
 
 **Acceptance criteria:**
+
 - [ ] 기재 테스트 수가 실측과 일치
 - [ ] `[13]`의 heal 완료 표기에 무한 루프 사실이 반영됨
 - [ ] status 필드가 실제와 부합
 
 **Verification:**
+
 - [ ] Manual check: `uv run pytest -q` 결과와 문서 수치 대조
 
 **Dependencies:** Task 4
 **Files likely touched:**
+
 - `tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md`
 - `tasks/active/[v4.0.0][13]dependency_self_healing_wiring_repair_plan.md`
 **Estimated scope:** Small (2 files)
@@ -643,21 +873,25 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Description:** `inspect.getsource()` 부분 문자열 매칭 테스트를 실행 기반 검증으로 교체하거나 제거한다. `ast.parse` 기반 테스트는 유지한다.
 
 **Acceptance criteria:**
+
 - [ ] 부분 문자열 매칭 테스트가 제거되거나 실행 검증으로 교체
 - [ ] 주석 문자열 변경에도 통과하는 가짜 테스트 잔존 0건
 - [ ] `ast.parse` 기반 테스트는 온전히 유지
 
 **Verification:**
+
 - [ ] Tests pass: `uv run pytest tests/test_task_separator.py tests/test_ytdlp_binary_only.py -q`
 - [ ] Manual check: `git grep -c "getsource" tests/` 결과 감소
 
 **Dependencies:** None (독립)
 **Files likely touched:**
+
 - `tests/test_task_separator.py`
 - `tests/test_ytdlp_binary_only.py`
 **Estimated scope:** Medium (2 files)
 
 #### Checkpoint: Complete
+
 - [ ] 전체 스위트 기준선 충족
 - [ ] 문서–코드 정합성 확보
 
@@ -666,9 +900,9 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 ## Risks and Mitigations
 
 | 위험 | 영향 | 완화 |
-| :------|--------|------------|
+| :------ | -------- | ------------ |
 | Task 1의 배치 변경이 Unix/macOS 경로를 깨뜨림 | 높음 | Unix 분기 미변경 원칙. Task 1 검증에 회귀 포함 |
-| verify 강화로 기존 정상 수급이 실패로 판정됨 | 높음 | Task 2에서 판정 표를 그대로 사용. 기존 통과 케이스 유지 확인 (57 passed 실측) |
+| verify 강화로 기존 정상 수급이 실패로 판정됨 | 높음 | **현실화됨 (2026-10-06, bgutil)** — 57 passed에 2단계 케이스가 없어 미탐지. Task 2 범위를 단일 단계로 한정하고 Task 22에서 SERVER 타입 제외 |
 | **로그 중복 발행 해소로 관측성 공백 발생** | 중간 | Task 18에서 F12 원문이 **삭제되지 않음**을 계약 테스트로 검증 (`detail` 필드 단언) |
 | `_RULES` 교정으로 기존 분류가 뒤바뀜 | 중간 | Task 19에서 규칙별 단위 테스트 명시 — "이 문자열은 이 코드" |
 | 체리픽 과정에서 문서 작업 유실 | 중간 | CP949 복구는 반드시 보존 (Task 10). 되돌리지 않고 선별 정정 |
@@ -683,7 +917,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 | 구분 | 대상 |
 | :--- | :--- |
 | **안전 병렬** | Task 7(테스트 복구) · Task 11(파일 분리) · Task 12(ADR) · Task 15(sham test) — 상호 무관 |
-| **순수 필수** | Task 1 → 2 → 3 → 4 (근본 해결 사슬) |
+| **순수 필수** | Task 1 → 2 → 22 → 23 → 3 → 4 (근본 해결 사슬) |
 | **조정 필요** | Task 5·6이 같은 `main_window.py`를 만지므로 순차 실행 |
 | **후속 의존** | Task 8→10, Task 3→9, Task 4→14 |
 
@@ -705,7 +939,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 ```
 [독립 선행] Task 7 · Task 11 · Task 12 · Task 15   ← 병렬, 즉시 수행 가능
       ↓
-[근본 해결] Task 1 ✅ → 2 ✅ → 3 (부분) → 4         ← fail fast, 여기서 진짜가 검증됨
+[근본 해결] Task 1 ✅ → 2 ✅ → 22 → 23 → 3 (부분) → 4   ← 22 게이트 범위, 23 중복 수급(바 진동 포함) 해소 후 검증
       ↓
 [로그 증거] Task 19 → 18 → 20 → 21                 ← 19가 18의 문구를 바로잡음
       ↓

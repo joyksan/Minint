@@ -79,16 +79,12 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         type=ComponentType.BINARY,
         version_strategy="latest_stable",
         mirrors=(
-            # [v3.13.4 Phase 2] macOS 정적 단일 바이너리 — **1순위**.
-            # BtbN은 Windows/Linux 전용이다(win64/winarm64/linux64/linuxarm64만
-            # 배포). darwin에서 priority=0 자리를 비워둔 채 homebrew bottle로
-            # 떨어지면, bottle은 `@@HOMEBREW_PREFIX@` placeholder 미치환 +
-            # `libvmaf` dylib 부재로 **구조적으로 실행 불가**하다(B4).
-            #   dyld: Library not loaded: @@HOMEBREW_PREFIX@'opt/libvmaf/lib/libvmaf.3.dylib'
-            # 정적 빌드는 dylib 링크 자체가 없으므로 이 문제가 원천 없다.
-            # 규칙 27 준수: 단일 출처(프로젝트 릴리스) + `SHASUMS256.txt`
-            # SHA-256 단일 진실 — 단계적 폴백 체인이 아니다.
-            Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/releases/latest", priority=0),
+            # [Task 16 — 개인 계정 미러 제거 2026-10-06]
+            # `github_minint_ffmpeg`(joyksan/Minint 릴리스)는 releases 페이지
+            # 자체가 없어 매 기동 404를 냈다. Minint는 ffmpeg를 *소비*하는
+            # 앱이지 공급하는 앱이 아니므로 자기 릴리스를 공급원으로 삼는 것은
+            # 순환이다. 제거 후 1순위는 Windows/Linux BtbN, macOS는 BtbN
+            # skip(no_darwin) → homebrew다. homebrew 유지는 AD-6.
             # Windows/Linux 정적 공급원 — 검증된 기존 경로(변경 없음).
             # `no_darwin=True`: BtbN 릴리스에는 win64/winarm64/linux64/
             # linuxarm64만 있고 macOS 자산이 없다. 속성으로 표시한다.

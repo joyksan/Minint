@@ -276,6 +276,10 @@ class TestPotWorkerMissingDetection:
             lambda: None,
         )
         monkeypatch.setattr(
+            "minint.infra.pot_server_service.bgutil_source_present",
+            lambda: False,  # [Task 23] 소스 자체가 없음 — bridge 수급 대상
+        )
+        monkeypatch.setattr(
             "minint.infra.ytdlp.inprocess.package_entry",
             lambda: None,
         )

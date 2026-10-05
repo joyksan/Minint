@@ -146,10 +146,14 @@ class StartupCoordinator(QObject):
             scope, cause = self._MISSING_LABEL.get(
                 name, ("-", f"{name} missing")
             )
+            # [Task 23] 진행 슬롯 ID와 통일 — WARN이 heal 진행 바와 같은 행을
+            # 이어 쓴다 (`emit_error_warn` component_id 계약, §2.5).
+            # ffmpeg 구경로는 bare 슬롯을 쓰므로(Task 17) 그쪽 행 공유는
+            # Task 17에서 함께 정리한다.
             raw_log.raw(
                 "startup",
                 emit_error_warn("DEPS", scope, cause, "restoring...",
-                                component_id=name),
+                                component_id=f"deps_{name}"),
                 to_tui=True,  # [TUI] 누락 고지는 사용자 몫 — 숨기지 않는다
             )
 

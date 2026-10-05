@@ -247,8 +247,8 @@ class TestMissingWarnPropagation:
         _tag, ev, kw = seen[0]
         assert ev.status == "WARN", f"주황색 WARN이 아니다: status={ev.status}"
         assert "ffmpeg" in str(ev.msg), f"의존성 이름이 표기에 없다: {ev.msg!r}"
-        assert ev.component_id == "ffmpeg", (
-            f"component_id가 없다 — TUI 게이트에 막힌 바로 그 결함: {ev.component_id}"
+        assert ev.component_id == "deps_ffmpeg", (
+            f"WARN이 진행 슬롯과 다른 행이다 — §2.5 위반: {ev.component_id}"
         )
         assert kw.get("to_tui") is True, "누락 고지가 TUI에서 숨겨진다"
 

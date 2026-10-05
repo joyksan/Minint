@@ -8,6 +8,29 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-06 — v4.0.0 : bgutil 2단계 정합·죽은 미러 제거·빌드 진행 배선 (fix)
+
+#### 변경
+
+- `Verifier.verify()` 무결성 게이트에서 SERVER 타입 제외 (Task 22, AD-8) — 1단계(소스 배치) 완료 신호에 2단계 산출물(`server/build/main.js`)을 요구해 heal 실패 → startup 중단 → prewarm 미도달이던 사슬 해소. 빌드 산출물 기준은 L0 판정·스폰 전 검사에 유지
+- `_detect_missing` 소스/빌드 결손 구분 (Task 23) — 소스만 있고 빌드만 없으면 bridge 재수급 스킵, prewarm 위임. 동일 소스 2회 다운로드 + 바 100→0 리셋 해소
+- coordinator ↔ executor `component_id` 통일 (bridge 경유 3종 → `deps_X`) — WARN·마감이 진행 슬롯에서 제자리 확정 (§2.5). ffmpeg 구경로는 bare 유지 (Task 17)
+- 죽은 개인 계정 미러 제거 (Task 16) — `github_minint_ffmpeg` (매 기동 404) 삭제 + 거짓 주석 정정. BtbN/homebrew 순서 불변. `test_macos_static_ffmpeg_mirror.py` → `test_ffmpeg_mirror_chain.py` 개명, 제거 고정 테스트로 교체
+- `server staged — lazy standby` TUI 제외 (latest 정책) — F12/파일 전용, READY가 준비를 말함
+- 서버 빌드 진행 배선 (Task 24) — `_run_and_stream_log`가 자식 출력 키워드 라인을 phase별 슬롯 진행 이벤트로 전달. 마감 2줄(`npm complete`/`build complete`)에 pct/bar 탑재. census/스레드 기계는 오버엔지니어링으로 폐기 (사용자 리팩토링 채택)
+- 리팩토링 fallout 수정: npm-cli.js 우선 해석 복원 (NPM_MISSING 회귀 — `bin/npm.cmd`는 정규화 배치에 없음), `proc_registry` 전달 복원 (좀비 회귀, §7.3/Followup-2), `timeout=0` 무한행 수정 (`is not None`), 소켓 락 테스트 마이그레이션 (stale 파일 상태 소멸 — OS 회수로 대체)
+- `pot_coordinator.py` 허위 주석 정정 ("bridge로 빌드" → 1단계 소스만, 빌드는 prewarm)
+
+#### 이유
+
+Task 2 게이트가 단일 단계 전제로 설계되어 2단계인 bgutil에 과적용됐다. 문서 선언(1단계 success=True 전제, 빌드 미완 WARN+통과, 빌드는 prewarm 수행)과 충돌해 WARN이어야 할 상태가 FAIL로 닫히고 prewarm에 도달하지 못했다. 기준(빌드 산출물)이 아니라 게이트 적용 범위가 잘못됐으므로 SERVER 타입을 제외하고, 빌드 판정은 문서상 위치(L0 WARN, `needs_build`, 스폰 전 검사)에 남겼다.
+
+#### 검증
+
+- `1190 passed` + 5 failed (전부 베이스라인 사전 실패 — Windows 경로 구분자, 스태시 동일 재현) / `ruff check` clean
+- 실측: `server/` 제거 기동 → `provision complete` → prewarm 빌드 → READY 도달 확인
+- NPM_MISSING 수정 — 실기계 직접 증명 (`[node.exe, npm-cli.js]` 해석, mock 없음)
+
 ### 2026-10-05 — v4.0.0 : 포맷 선택기 콘솔 라이프사이클 컨트롤러 전환 (refactor/ui)
 
 #### 변경

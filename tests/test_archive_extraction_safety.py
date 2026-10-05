@@ -32,6 +32,7 @@ bgutil은 아예 검증도 없다. `../`로 탈출하면 수급 디렉터리 밖
 """
 import asyncio
 import io
+import sys
 import tarfile
 import zipfile
 from pathlib import Path

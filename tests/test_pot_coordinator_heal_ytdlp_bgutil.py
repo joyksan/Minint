@@ -45,12 +45,20 @@ def test_pot_worker_detect_missing_ytdlp_partial(monkeypatch):
 
 
 def test_pot_worker_detect_missing_bgutil_absent(monkeypatch):
-    """_detect_missing()이 bgutil 빌드 산출물 부재를 탐지한다."""
+    """_detect_missing()이 bgutil 소스 부재를 탐지한다.
+
+    [Task 23] 빌드 산출물만 없고 소스가 있으면 heal 대상이 아니다
+    (prewarm 위임). 이 테스트는 소스 자체가 없는 경우를 본다.
+    """
     worker = _POTWorker(mode="prewarm")
 
     monkeypatch.setattr(
         "minint.infra.pot_server_service.built_server_js",
         lambda: False,  # 빌드 산출물 없음
+    )
+    monkeypatch.setattr(
+        "minint.infra.pot_server_service.bgutil_source_present",
+        lambda: False,  # 소스도 없음 — bridge 수급 대상
     )
     # 다른 건 정상으로
     monkeypatch.setattr(
@@ -93,10 +101,11 @@ def test_pot_worker_heal_missing_ytdlp_success(monkeypatch):
 
     worker._heal_missing()
 
-    # 성공 시 emit_component("DEPS", "OK", "YTDL", "ytdlp repaired", component_id="ytdlp") 발행 확인
+    # 성공 시 emit_component("DEPS", "OK", "YTDL", "ytdlp repaired", component_id="deps_ytdlp") 발행 확인
+    # — executor 진행 슬롯과 같은 ID에서 마감해야 제자리 확정된다 (§2.5, Task 23)
     assert any(
         getattr(ev, "scope", "") == "YTDL" and getattr(ev, "status", "") == "OK"
-        and getattr(ev, "component_id", "") == "ytdlp"
+        and getattr(ev, "component_id", "") == "deps_ytdlp"
         for ev, to_tui, is_err in notes
     ), f"ytdlp 복구 성공 이벤트 미발행: {notes}"
 
@@ -141,10 +150,11 @@ def test_pot_worker_heal_missing_bgutil_success(monkeypatch):
 
     worker._heal_missing()
 
-    # 성공 시 emit_component("DEPS", "OK", "BGUT", "bgutil repaired", component_id="bgutil") 발행 확인
+    # 성공 시 emit_component("DEPS", "OK", "BGUT", "bgutil repaired", component_id="deps_bgutil") 발행 확인
+    # — executor 진행 슬롯과 같은 ID에서 마감해야 제자리 확정된다 (§2.5, Task 23)
     assert any(
         getattr(ev, "scope", "") == "BGUT" and getattr(ev, "status", "") == "OK"
-        and getattr(ev, "component_id", "") == "bgutil"
+        and getattr(ev, "component_id", "") == "deps_bgutil"
         for ev, to_tui, is_err in notes
     ), f"bgutil 복구 성공 이벤트 미발행: {notes}"
 
@@ -182,6 +192,7 @@ def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
     # ytdlp+bgutil 모두 결손
     monkeypatch.setattr("minint.infra.ytdlp.inprocess.package_entry", lambda: False)
     monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: False)
+    monkeypatch.setattr("minint.infra.pot_server_service.bgutil_source_present", lambda: False)
     monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda probe_version=False: "fake_node")
     monkeypatch.setattr("minint.infra.node_provider_service.bundled_npm_ok", lambda _: True)
     monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg")
@@ -196,3 +207,55 @@ def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
     # 정상은 포함되지 않아야 함
     assert "node" not in missing_list
     assert "ffmpeg" not in missing_list
+
+
+def test_detect_missing_skips_bridge_when_source_present_without_build(
+    monkeypatch, tmp_path
+):
+    """Task 23: 소스만 있고 빌드만 없으면 heal 대상이 아니다 (AD-8/F3).
+
+    실측 2026-10-06: updater가 소스를 커밋한 1초 뒤 heal이 같은 소스를
+    재다운로드해 바가 100→0으로 리셋됐다. 소스 판정·빌드 판정 함수는
+    실물을 쓰고, `server_home`만 tmp로 옮겨 실제 디렉터리 레이아웃으로
+    검증한다 (네트워크 없음).
+    """
+    from minint.infra.provisioning import bridge
+
+    home = tmp_path / "bgutil-ytdlp-pot-provider"
+    server_dir = home / "server"
+    server_dir.mkdir(parents=True)
+    (server_dir / "package.json").write_text('{"version": "2.0.1"}', encoding="utf-8")
+    (server_dir / "package-lock.json").write_text("{}", encoding="utf-8")
+    # build/ 없음 — built_server_js()는 실물 그대로 None이다.
+
+    monkeypatch.setattr(
+        "minint.infra.pot_server_service.server_home", lambda: str(home)
+    )
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.node_exe",
+        lambda probe_version=False: "fake_node",
+    )
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.bundled_npm_ok", lambda _: True
+    )
+    monkeypatch.setattr(
+        "minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg"
+    )
+    monkeypatch.setattr("minint.infra.ytdlp.inprocess.package_entry", lambda: True)
+
+    worker = _POTWorker(mode="prewarm")
+    worker._detect_missing()
+
+    assert "bgutil" not in worker.missing, (
+        f"빌드-only 결손이 heal로 감지됐다 — prewarm 위임이어야 한다: {worker.missing}"
+    )
+
+    calls = []
+    monkeypatch.setattr(
+        bridge,
+        "provision_component_sync",
+        lambda comp, log_func=None: calls.append(comp),
+    )
+    worker._heal_missing()
+
+    assert "bgutil" not in calls, f"소스 재수급 발생: {calls}"
