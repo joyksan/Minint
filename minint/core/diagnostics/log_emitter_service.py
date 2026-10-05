@@ -262,7 +262,7 @@ def _log_bar(bar_frac, width=16):
         return f"{body}╸{'┈' * empty_count}"
 
 def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None,
-                    bar_frac=None):
+                    bar_frac=None, nm=""):
     """TUI 스타일 컬럼 로그 라인 — v3.4.0 4칸 미니멀 고정 정렬.
 
     표준 포맷:
@@ -286,6 +286,9 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         speed    : 네트워크 속도 (예: 12.4M/s) — MSG 고정형으로 통합
         pct      : 진행률 (0~100, None 가능) — MSG 고정형으로 통합
         bar_frac : 진행 바 (0.0~1.0, None 가능) — MSG 고정형으로 통합
+        nm       : 다운로드량 (예: 47.6/47.6 MB) — MSG 고정형으로 통합.
+                   [Task 20] 발행자의 msg 부착을 렌더러 조립으로 이관.
+                   구 조립식과 바이트 동일 (nm 단독=폭 14 우측, msg 있으면 " · " 연결).
     """
     stage_s = str(stage).upper()[:5].ljust(5)
     status_s = str(status).upper()[:5].ljust(5)
@@ -345,7 +348,12 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     gauge = " · ".join(gauge_parts)
 
     msg_clean = str(msg or "").rstrip("\r\n ")
-    head_parts = [p for p in (tag, gauge, msg_clean) if p]
+    nm_clean = str(nm or "").strip()
+    if nm_clean:
+        text = f"{nm_clean:>14}" + (f" · {msg_clean}" if msg_clean else "")
+    else:
+        text = msg_clean
+    head_parts = [p for p in (tag, gauge, text) if p]
     # [v4.0.0][13] 타임스탬프 제거 — 종전 `_log_ts() + " " + stage_s`였다.
     # TUI에 절대시각을 두지 않는다(상세 로그는 F12/로그 파일이 담당).
     head = stage_s
@@ -396,6 +404,7 @@ def format_log_line_for_event(event):
         speed=event.speed,
         pct=event.pct,
         bar_frac=event.bar_frac,
+        nm=getattr(event, "nm", ""),
     )
     if getattr(event, "is_continuation", False):
         line = _blank_header(line)

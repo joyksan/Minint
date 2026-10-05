@@ -106,6 +106,10 @@ class LogEvent:
     speed: str = "-"
     pct: float = None
     bar_frac: float = None
+    # [Task 20] 다운로드량(NM) — msg 문자열 부착 금지, 렌더러가 조립한다.
+    # 종전엔 발행자가 `f"{nm:>14} · {msg}"`로 msg에 박아넣어 TUI 요약과
+    # F12 원문이 뒤섞였다. 값은 필드로만 전달한다 (pct/speed/bar_frac와 동일).
+    nm: str = ""
     msg: str = ""
     is_status: bool = False
     is_error: bool = False

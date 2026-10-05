@@ -24,10 +24,9 @@
     이 정보를 보여준다. GAUGE 선두면 이 정보가 자연스럽게 살아남는다.
 따라서 **새 규격 = GAUGE → PCT → SPEED → MSG**로 통일한다.
 
-[남은 판단 — NM]
-`nm`은 LogEvent에 필드가 없어서 문자열로만 실릴 수 있다. 필드를 추가하면
-렌더러 계약이 바뀌므로 이번엔 **게이지만 제거하고 NM은 유지**한다 —
-순서 불일치를 없애면서 정보를 잃지 않는다. NM 필드 추가는 별건이다.
+[남은 판단 — NM → Task 20에서 해결]
+`nm` 필드를 추가했다 (`LogEvent.nm`). 발행자는 msg에 박아넣지 않고
+필드로 실어 보내며, 렌더러(`format_log_line`)가 조립한다 — 출력은 바이트 동일.
 """
 
 from minint.core.diagnostics.log_emitter_service import emit_progress, format_log_line
@@ -45,6 +44,7 @@ def _rendered(event) -> str:
         speed=event.speed,
         pct=event.pct,
         bar_frac=event.bar_frac,
+        nm=getattr(event, "nm", ""),
     )
 
 
@@ -83,23 +83,29 @@ class TestExecutorNoLongerFormatsGauge:
     """executor는 게이지를 만들지 않는다 — 필드로 값을 보낸다."""
 
     def test_fmt_progress_returns_text_only(self):
-        """`_fmt_progress` 결과에 게이지 글리프가 없다.
+        """`_fmt_progress` 결과에 게이지 글리프·pct·NM이 없다 (Task 20).
 
-        게이지를 여기서 만들면 렌더러 규격이 두 개가 된다(현재 상태).
+        게이지·NM을 여기서 만들면 렌더러 규격이 두 개가 된다.
+        값은 LogEvent 필드로 가고 조립은 렌더러가 맡는다.
         """
-        line = Executor._fmt_progress(100, "43.2 MB/s", "47.6/47.6 MB", "extracting...")
+        line = Executor._fmt_progress(100, "43.2 MB/s", "extracting...")
         assert BAR not in line, f"게이지를 직접 만들고 있다: {line!r}"
         assert "%" not in line, f"pct도 직접 만들고 있다: {line!r}"
+        assert "47.6" not in line, f"NM을 msg에 박고 있다: {line!r}"
 
-    def test_fmt_progress_keeps_download_amount(self):
-        """NM(다운로드량)은 유지된다 — 실측 캡처에서 node만 보여주는 정보다."""
-        line = Executor._fmt_progress(100, "43.2 MB/s", "47.6/47.6 MB", "extracting...")
+    def test_nm_travels_in_field_not_msg(self):
+        """NM은 필드로 간다 — 렌더 결과에는 있고 msg에는 없다 (Task 20)."""
+        from minint.core.diagnostics.log_event import LogEvent
+        ev = LogEvent(stage="DEPS", status="FETCH", scope="NODE",
+                      msg="extracting...", nm="47.6/47.6 MB")
+        assert "47.6" not in ev.msg
+        line = _rendered(ev)
         assert "47.6/47.6 MB" in line, f"다운로드량을 잃었다: {line!r}"
         assert "extracting..." in line
 
     def test_waiting_state_is_bare_word(self):
         """대기 상태는 'waiting' 한 단어 — 게이지 없이."""
-        assert Executor._fmt_progress(0, "", "", msg="waiting") == "waiting"
+        assert Executor._fmt_progress(0, "", msg="waiting") == "waiting"
 
 
 class TestBothPathsAgree:
@@ -122,8 +128,9 @@ class TestBothPathsAgree:
         speed = Executor._format_speed(43.2 * 1024 * 1024)
         ev = LogEvent(
             stage="DEPS", status="FETCH", scope="NODE",
-            msg=Executor._fmt_progress(100, speed, "47.6/47.6 MB", "extracting..."),
+            msg=Executor._fmt_progress(100, speed, "extracting..."),
             speed=speed, pct=100, bar_frac=1.0, is_status=True,
+            nm="47.6/47.6 MB",
         )
         rendered = _rendered(ev)
 

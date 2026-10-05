@@ -65,13 +65,14 @@ def test_executor_on_progress_handles_zero_or_negative_total():
     assert len(emitted) == 1
     ev = emitted[0]
     assert ev.component_id == "deps_bgutil"
-    # [v3.13.0 P3-3] pct는 msg 문자열이 아니라 **LogEvent 필드**다.
-    # 종전엔 `_fmt_progress`가 게이지·pct를 문자열에 박아넣었는데, 그럼
+    # [v3.13.0 P3-3 + Task 20] pct·NM은 msg 문자열이 아니라 **LogEvent 필드**다.
+    # 종전엔 `_fmt_progress`가 게이지·NM을 문자열에 박아넣었는데, 그럼
     # 렌더러가 "게이지 정보가 없다"고 판단해 게이지를 새로 조립해
     # **게이지가 이중으로** 찍혔다(실측). 값은 필드로만 전달한다.
     assert ev.pct == 0, f"pct가 필드로 오지 않았다: {ev!r}"
     assert "0%" not in ev.msg, f"pct가 문자열에 박혀 있다(중복 렌더링): {ev.msg!r}"
-    assert "1.0 MB" in ev.msg
+    assert "MB" not in ev.msg, f"NM이 문자열에 박혀 있다(T20 위반): {ev.msg!r}"
+    assert ev.nm == "1.0 MB", f"NM이 필드로 오지 않았다: {ev!r}"
     assert executor._active_progress["bgutil"]["downloaded_mb"] == 1.0
 
 

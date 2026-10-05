@@ -746,15 +746,15 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] `evt.msg`에 `nm` 문자열 부착 제거
-- [ ] `nm`을 `LogEvent` 필드로 실어 렌더러가 조립 (필드가 없으면 추가)
-- [ ] 진행 하트비트는 `is_progress=True` → F12 제외 (정책 §1.1)
-- [ ] TUI 게이지 표시가 **불변**인지 확인 (레이아웃 회귀 금지)
+- [x] `evt.msg`에 `nm` 문자열 부착 제거 (`_emit`·`_on_progress` — 필드로 전환)
+- [x] `nm`을 `LogEvent` 필드로 실어 렌더러가 조립 (`LogEvent.nm` + `format_log_line(nm=)` + `for_event` 전달 — 출력 바이트 동일)
+- [x] 진행 하트비트는 `is_progress=True` → F12 제외 (정책 §1.1 — 기존 유지)
+- [x] TUI 게이지 표시가 **불변**인지 확인 (레이아웃 회귀 금지 — 순서 단언 `GAUGE < PCT < SPD < NM < MSG` 그대로 통과)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_deps_bgutil_and_pot_fixes.py tests/test_log_console.py -q`
-- [ ] Manual check: F12에 게이지 문자열이 남지 않음
+- [x] Tests pass: 56 passed (게이지 순서·NM 필드·렌더 동등 계약 포함)
+- [x] Manual check: F12에 게이지 문자열이 남지 않음 (출력 조립 위치만 이동, 문자열 불변)
 
 **Dependencies:** Task 18
 **Files likely touched:** `minint/infra/provisioning/executor.py`, `minint/core/diagnostics/log_event.py`
