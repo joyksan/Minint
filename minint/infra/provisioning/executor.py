@@ -590,6 +590,10 @@ class Executor:
                 url=plan.download_url,
                 dest=dest,
                 component=plan.component,
+                # [Task 25] planner가 SHASUMS에서 회수한 해시를 전달한다.
+                # 종전엔 미전달이라 `hasher=None` → 전 컴포넌트 검증 스킵
+                # (07:14 실측: SHASUMS GET yet `[node] UNVERIFIED`).
+                expected_sha256=plan.expected_sha256,
             ))
             log_f12_net(f"queue download: {plan.component} -> {plan.download_url}")
 

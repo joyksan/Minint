@@ -189,7 +189,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [ ] Task 13: `first_run` 판정 단일화
 - [ ] Task 14: plan 문서 상태 실측 정정
 - [ ] Task 15: sham test 정리
-- [ ] Task 16: 죽은 개인 계정 미러 제거 (homebrew 유지 — AD-6)
+- [x] Task 16: 죽은 개인 계정 미러 제거 (homebrew 유지 — AD-6)
 - [ ] Task 17: 신규 경로의 macOS DYLD 주입 확인
 
 #### Checkpoint: Complete
@@ -345,7 +345,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **Acceptance criteria:**
 
 - [x] `Verifier.verify()`의 무결성 게이트가 SERVER 타입을 적용 제외 (단일 단계: PYTHON_PKG·BINARY만 게이트)
-- [ ] bgutil 소스 배치 성공 시 `provision complete` + 빌드 미완은 `WARN: build needed`로 보고 (FAIL 아님) — 앱 기동 실측으로 확인
+- [x] bgutil 소스 배치 성공 시 `provision complete` + 빌드 미완은 `WARN: build needed`로 보고 (FAIL 아님) — 앱 기동 실측으로 확인
 - [x] `pot_coordinator.py:291` "bridge로 빌드" 허위 주석 정정 (소스만 수급, 빌드는 prewarm — 문서 §3.3·§7.4 인용)
 - [x] `_COMPONENT_INTEGRITY["bgutil"]` 빌드 산출물 기준 **유지** (L0 판정·진단용 — P3-15a, ADR-020, 신규 테스트가 분리 고정)
 - [x] executor에 `npm ci`/`tsc` 호출 **없음** (소유권 분리 — grep으로 확인, 호출 0건)
@@ -354,7 +354,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [x] Tests pass: 기존 계약 유지 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py -q` → 54 passed (2026-10-06)
 - [x] 신규 회귀: SERVER 타입 소스 배치 성공 상태에서 `verify()`가 성공함을 단언하는 테스트 1건 (`test_verify_server_type_passes_on_source_layout_without_build`, 실제 디렉터리 레이아웃)
-- [ ] Manual check: `server/` 제거 후 기동 → `WARN build needed` → POT prewarm 빌드 → READY (F12에 POT 단계 등장)
+- [x] Manual check: `server/` 제거 후 기동 → `WARN build needed` → POT prewarm 빌드 → READY (F12에 POT 단계 등장)
 - [x] `uv run ruff check` → All checks passed
 
 **Dependencies:** Task 2 ✅ (게이트 구현), Task 5 (prewarm 무조건 호출 — 빌드 수행 경로)
@@ -419,13 +419,13 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] `proc_registry` 전달 유지 (좀비 회귀 방지 — R3)
 - [x] npm-cli.js 우선 해석 유지 (NPM_MISSING 회귀 방지 — R1)
 - [x] ruff clean (I001/F401/SIM115)
-- [ ] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인
+- [x] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인
 
 **Verification:**
 
 - [x] Tests pass: 펄스 계약 2건 (날조 수치 없음·페이즈 전환/타이머 리셋) + 스트리밍 격리 1건 + 소켓 락 마이그레이션 3건 (d49cd6d)
 - [x] `uv run ruff check` clean
-- [ ] Manual check: 위 TUI 실측
+- [x] Manual check: 위 TUI 실측
 
 **확인된 계약 (2026-10-06)**: `DEPS FETCH BGUT ... extracting...` = `deps_bgutil` 슬롯 (executor가 `deps_{component}` 발행). downloader에 캐시/스킵 분기 없음 — 슬롯이 뜨면 그 실행에서 HTTP GET 실사용 (F12 `downloaded (0.1 MB)`가 바이트 증명). 다운로드 바 4개(모듈별·수급 때마다) + 빌드 바 1개(로컬) = 첫 실행 5개 바가 정책.
 
@@ -439,7 +439,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **리팩토링 fallout 및 수정 (2026-10-06)**:
 
 | # | 증상 | 근본원인 | 수정 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | R1 | 첫 빌드 `NPM_MISSING`으로 prewarm 실패 | 구 `_resolve_npm_command`의 npm-cli.js 우선 탐색 삭제. `npm_exe()`가 찾는 `bin/npm.cmd`는 정규화 배치에 없음(bin/에 node.exe만) — 실기계 확인. `lib/.../npm-cli.js`는 존재 | `_npm_command()` 복원 (직접 경로 2곳 + `npm_exe` 폴백, walk 없음). node 부재는 `NODE_MISSING`으로 분리 (오분류 방지). 실기계 `[node.exe, npm-cli.js]` 해석 증명 |
 | R2 | 테스트 무한행 (백그라운드 pytest CPU 547초) | `timeout=0`이 falsy → deadline None → readline 루프 무한. 구 코드는 0을 communicate에 그대로 넘겨 즉시 타임아웃 | `is not None` 판정으로 복원. 스피너 PID 특정 후 종료 |
 | R3 | `proc_registry` 전달 끊김 | `ensure_node_server`의 `del` — `request_interruption`이 npm/tsc 자식을 못 죽임 (좀비 회귀, §7.3/Followup-2) | 전달 복원 (3곳). `_run_and_stream_log`의 append/remove는 유지돼 있었음 |
@@ -447,7 +447,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **실측 결함 및 설계 변천 (2026-10-06 로그)**:
 
 | # | 증상 | 근본원인 | 귀결 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | D1 | npm 중 bar 100% 정체 | 1차 의존성 분모 조기 포화 | lock 전체 수로 교체 시도 → 폐기 (아래 최종안으로) |
 | D2 | tsc 시작 100%→0% 리셋 | phase별 분모가 달라 슬롯 공유 시 리셋 | 합집합 시도 → 폐기 (아래 최종안으로) |
 | D3 | 마감줄 msg만 잔존 | OK 마감이 pct/bar 없이 발행 | 마감에 `pct=100`/`bar_frac=1.0` 탑재 — **유지** |
@@ -469,14 +469,14 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] `DownloadTask`에 `expected_sha256=plan.expected_sha256` 전달
-- [ ] 해시 보유 시 mismatch가 다운로드 실패로 닫힘 (단언 테스트)
-- [ ] 해시 부재(bgutil 등)는 UNVERIFIED 명시 유지 — 조용한 통과 금지 (현행 유지)
+- [x] `DownloadTask`에 `expected_sha256=plan.expected_sha256` 전달
+- [x] 해시 보유 시 mismatch가 다운로드 실패로 닫힘 (단언 테스트)
+- [x] 해시 부재(bgutil 등)는 UNVERIFIED 명시 유지 — 조용한 통과 금지 (현행 유지, 전달 테스트의 `None` 케이스로 고정)
 
 **Verification:**
 
-- [ ] Tests pass: 전달 계약 1건 + mismatch 실패 1건 (신규)
-- [ ] `uv run ruff check` clean
+- [x] Tests pass: 전달 계약 1건 + mismatch 실패 1건 (`test_downloader_sha256_plumbing.py`, 2 passed)
+- [x] `uv run ruff check` clean
 
 **Dependencies:** Task 2 (verify 게이트)
 **Files likely touched:**
@@ -940,7 +940,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_ffmpeg_mirror_chain.py tests/test_dependency_verdict_ssot.py tests/test_health_auditor.py tests/test_ffmpeg_resolver_contract.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py tests/test_coordinator.py tests/test_verify_integrity_contract.py -q` → 107 passed (2026-10-06)
-- [ ] Manual check: 다음 기동 F12에서 `joyksan/Minint` 404 요청 부재 확인 (04:11 로그는 수정 전 코드에서 생성)
+- [x] Manual check: 다음 기동 F12에서 `joyksan/Minint` 404 요청 부재 확인 — 07:14 첫 실행 로그로 충족 (요청 URL: pypi·BtbN·nodejs·Brainicismのみ, `joyksan` 0건)
 
 **Dependencies:** None (독립)
 **Files likely touched:**
