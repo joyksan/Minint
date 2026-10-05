@@ -417,10 +417,11 @@ def _run_and_stream_log(
 
                 stripped = line.strip()
                 if stripped:
-                    # 모든 터미널 출력은 F12 CLI 로그 및 백그라운드 파일로만 격리
+                    # [Task 26] 자식 출력은 F12 1회만 발행한다.
+                    # 종전엔 `log_full_func(stripped)`까지 불러 같은 줄이
+                    # `pot_server` + `pot_coord` 2회 적재됐다(07:14 실측).
+                    # `log_full`은 timeout/Popen-failed 메타 전용이다.
                     log_f12_cli(None, stripped, stage="POT", tag="pot-cli")
-                    if log_full_func:
-                        log_full_func(stripped)
 
                 now = time.monotonic()
                 if tick_func and (now - last_tick >= tick_interval):

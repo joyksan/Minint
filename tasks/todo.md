@@ -788,14 +788,14 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] per-line `log_full_func` 전달 삭제 (421-423)
-- [ ] `log_full`은 timeout/`Popen failed` 메타에만 사용
-- [ ] 한 자식 줄 = F12 1회 단언 테스트 (이중 적재 회귀 계약)
+- [x] per-line `log_full_func` 전달 삭제 (421-423)
+- [x] `log_full`은 timeout/`Popen failed` 메타에만 사용 (timeout 테스트로 유지 확인)
+- [x] 한 자식 줄 = F12 1회 단언 테스트 (이중 적재 회귀 계약 2건 — 구 에코 단언 2건도 신계약으로 교체)
 
 **Verification:**
 
-- [ ] Tests pass: 단일발행 계약 1건 (신규)
-- [ ] `uv run ruff check` clean
+- [x] Tests pass: `uv run pytest tests/test_pot_server_timeout.py -q` → 13 passed
+- [x] `uv run ruff check` clean
 
 **Dependencies:** Task 18 (단일 발행)
 **Files likely touched:**

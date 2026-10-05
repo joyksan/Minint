@@ -71,12 +71,18 @@ def test_timeout_kills_child_and_returns_minus_one(monkeypatch):
 
 
 def test_success_streams_stripped_lines(monkeypatch):
+    """성공 시 자식 줄은 F12로만 간다 — `log_full`에는 내용물이 없다 (T26)."""
     proc = _OkProc()
     monkeypatch.setattr(pot_server.subprocess, "Popen", lambda *a, **k: proc)
+    f12 = []
+    monkeypatch.setattr(
+        pot_server, "log_f12_cli", lambda *a, **k: f12.append((a, k)),
+    )
     logs = []
     ret = pot_server._run_and_stream_log(["x"], ".", logs.append, timeout=5)
     assert ret == 0
-    assert logs == ["line1", "line2"]
+    assert logs == [], f"이중 발행 잔존: {logs}"
+    assert [c[0][1] for c in f12 if c[0][1]] == ["line1", "line2"]
     assert proc.killed == 0
 
 
@@ -215,16 +221,27 @@ class TestStreamedOutputIsolation:
         return proc
 
     def test_child_output_goes_to_f12_only(self, monkeypatch):
-        """자식 출력 전량이 F12 스트림에 보존된다."""
+        """자식 1줄 = F12 1회. `log_full`에는 내용물이 가지 않는다 (T26).
+
+        종전엔 `log_full_func(stripped)`까지 불러 같은 줄이 2회 적재됐다.
+        `log_full`은 timeout/Popen-failed 메타 전용이다.
+        """
         proc = self._proc_with_lines(["added 1 package in 1s\n", ""])
         monkeypatch.setattr(pot_server.subprocess, "Popen", lambda *a, **k: proc)
         full = []
+        f12 = []
+        monkeypatch.setattr(
+            pot_server, "log_f12_cli",
+            lambda *a, **k: f12.append((a, k)),
+        )
         ret = pot_server._run_and_stream_log(
             ["x"], ".", full.append, timeout=5,
         )
 
         assert ret == 0
-        assert full == ["added 1 package in 1s"], f"F12 원문 손실: {full}"
+        assert full == [], f"이중 발행 잔존 (log_full 유출): {full}"
+        content = [c for c in f12 if c[0][1] == "added 1 package in 1s"]
+        assert len(content) == 1, f"F12 발행 {len(content)}건: {f12}"
 
 
 class TestPulseBarUpdater:
