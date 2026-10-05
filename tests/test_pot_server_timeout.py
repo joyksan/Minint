@@ -201,12 +201,11 @@ class TestPotServerLogAppendModeContract:
         assert tail == expected_tail, f"로그 꼬리 읽기 불일치: {tail!r} != {expected_tail!r}"
 
 
-class TestStreamedProgressWiring:
-    """출력 라인 스트리밍 배선 (리팩토링 후 계약).
+class TestStreamedOutputIsolation:
+    """출력 스트리밍 격리 — 자식 출력은 F12 CLI 로그로만 간다.
 
-    [삭제됨] 키워드 라인 → 슬롯 진행 이벤트 전달 2건은 `del log_func, slot`
-    으로 메커니즘이 제거되어 삭제했다 (없는 동작을 단언하는 sham 금지).
-    아래는 F12 원문 스트림이 log_func 없이도 온전함을 단언한다.
+    TUI 진행 표시는 `_PulseBarUpdater`(펄스 바 + 페이즈 타이머) 단일 경로가
+    담당한다. 스트리밍 함수는 원문을 F12/백그라운드로만 흘린다.
     """
 
     @staticmethod
@@ -215,15 +214,64 @@ class TestStreamedProgressWiring:
         proc._lines = list(lines)
         return proc
 
-    def test_no_log_func_no_progress_events(self, monkeypatch):
-        """log_func 없으면 진행 이벤트 없음 — F12 스트림은 그대로."""
+    def test_child_output_goes_to_f12_only(self, monkeypatch):
+        """자식 출력 전량이 F12 스트림에 보존된다."""
         proc = self._proc_with_lines(["added 1 package in 1s\n", ""])
         monkeypatch.setattr(pot_server.subprocess, "Popen", lambda *a, **k: proc)
         full = []
         ret = pot_server._run_and_stream_log(
-            ["x"], ".", full.append, timeout=5, log_func=None,
+            ["x"], ".", full.append, timeout=5,
         )
 
         assert ret == 0
         assert full == ["added 1 package in 1s"], f"F12 원문 손실: {full}"
+
+
+class TestPulseBarUpdater:
+    """펄스 바 계약 — 수치 없는 정직한 진행 표시.
+
+    [설계] npm/tsc 출력에 %가 없으므로 게이지를 날조하지 않는다.
+    대신 바운스 글리프 + 페이즈 토큰 + 경과초를 한 슬롯에 0.1초로 갱신한다.
+    `pct/bar_frac=None`이라 렌더러 자동 게이지가 붙지 않는다.
+    게이지는 마감 이벤트(`npm complete`/`build complete`)가 싣는다.
+    """
+
+    def test_ticks_carry_no_fabricated_numbers(self):
+        import time
+
+        events = []
+        updater = pot_server._PulseBarUpdater(
+            log_func=events.append, slot="deps_bgutil_npm", interval=0.05,
+        )
+        updater.start()
+        updater.set_phase("npm install")
+        try:
+            deadline = time.monotonic() + 5.0
+            while len(events) < 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+        finally:
+            updater.stop()
+
+        assert len(events) >= 2, "펄스 틱 없음"
+        assert not updater.is_alive(), "스레드 미종료"
+        for ev in events:
+            assert ev.is_progress is True, "F12 제외 + 제자리 갱신"
+            assert ev.component_id == "deps_bgutil_npm"
+            assert ev.pct is None and ev.bar_frac is None, "날조 수치 금지"
+            assert "npm install" in ev.msg
+
+    def test_set_phase_switches_token_and_resets_timer(self):
+        events = []
+        updater = pot_server._PulseBarUpdater(
+            log_func=events.append, slot="deps_bgutil_build", interval=60,
+        )
+        updater.start()
+        updater.set_phase("npm install")
+        updater.set_phase("tsc compiling")
+        updater.stop()
+
+        assert len(events) == 2, f"페이즈 전환 틱 수 불일치: {len(events)}"
+        assert "npm install" in events[0].msg
+        assert "tsc compiling" in events[1].msg
+        assert "(0s)" in events[1].msg, "페이즈 전환 시 타이머 리셋"
 
