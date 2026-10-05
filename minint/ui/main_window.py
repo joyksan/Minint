@@ -854,7 +854,6 @@ class MainWindow(QMainWindow):
             )
 
     def _esc_action(self):
-        self._auto_download_after_analyze = False
         state = self.get_current_app_state()
         if state == "RUNNING":
             self.abort_download()
@@ -928,7 +927,6 @@ class MainWindow(QMainWindow):
         text = self.action_bar.url_input.text().strip()
 
         if not text:
-            self._auto_download_after_analyze = False
             self._last_input_len = 0
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
             self._analysis_failed = False
@@ -1636,19 +1634,20 @@ class MainWindow(QMainWindow):
         #   여기서 넣으면 종료 지점 판정이 필요해지고(동기 separator vs 비동기
         #   결과 3줄), 그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다
         #   (재생목록 2줄이면 개행 소실 — 실측 2026-09-28).
-        # [자동 다운로드] 같은 큐 안에서 이어지므로 개행 없이 연속 = 정상.
-        #   DL RUN이 같은 큐의 다음 줄로 붙는다.
-        if getattr(self, "_auto_download_after_analyze", False):
-            self._auto_download_after_analyze = False
-            self.toggle_download()
+        # [자동 다운로드 큐잉 해소 — 2026-10-05]
+        #   분석 중 Start는 잠긴다(사용자 요구). 그래서 이 소비 지점도
+        #   함께 제거했다 — 더 이상 큐잉되지 않으므로 읽을 플래그가 없다.
+        #   분석 완료 후 Start를 다시 누르면 IDLE 분기에서 의도대로 동작한다.
 
     def on_analyze_error(self, err):
         """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
         # [하위 호환] 구 시그널 계약(str)로는 분류가 불가능하다. 워커가
         # 반드시 AnalysisError를 보내므로 방어적으로만 감싼다.
+        # [자동 다운로드 해소] — `_auto_download_after_analyze` 큐잉은
+        # 분석 중 Start 잠금(2026-10-05)으로 폐기했다. 분석 완료 후
+        # Start를 다시 누르면 의도대로 동작한다.
         if not isinstance(err, log_error.AnalysisError):
             err = log_error.classify(str(err))
-        self._auto_download_after_analyze = False
         if self._is_stale_analyze_signal():
             return
         self._disarm_analysis_watchdog()
@@ -1906,13 +1905,14 @@ class MainWindow(QMainWindow):
             self._submit_pick()
             return
         if state == "ANALYZING":
-            self._auto_download_after_analyze = True
+            # [분석 중 Start 잠금 — 2026-10-05]
+            # 분석 중 Start/Enter는 조용히 무반응으로 잠긴다.
+            # 종전엔 이 분기가 큐잉 로그(`start queued`)를 is_status로 냈는데,
+            # 그 줄이 `analyzing...` 상태 줄을 덮어써 진행 표시가 사라졌다
+            # (사용자 보고). Enter 3중 경로(버튼/입력창/전역)가 전부 이 분기를
+            # 통과하므로 진입부에서 한 번만 잠그면 된다.
+            # 분석 완료 후 Start를 다시 누르면 의도대로 동작한다.
             self.update_ui_state()
-            self.append_concise_log(
-                log_emitter.emit_event("DL", "RUN", "MAIN", "start queued — downloading after analysis"),
-                is_status=True,
-                is_error=False,
-            )
             return
         if state != "IDLE":
             return

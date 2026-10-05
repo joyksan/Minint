@@ -272,8 +272,12 @@ class ActionBarWidget(QGroupBox):
             self.btn_enter.setEnabled(True)
             self.btn_enter.setText("↵ Start")
         elif state in (AppState.ANALYZING, "ANALYZING"):
-            has_text = bool(self.url_input.text().strip())
-            self.btn_enter.setEnabled(has_text)
+            # [분석 중 Start 잠금 — 2026-10-05]
+            # 분석 중 Start/Enter는 무반응으로 잠긴다. 큐잉 로그
+            # (`start queued — downloading after analysis`)가 is_status라
+            # `analyzing...` 상태 줄을 덮어써 진행 표시가 사라졌다 (사용자 보고).
+            # 분석 완료 후 Start를 다시 누르면 의도대로 동작한다.
+            self.btn_enter.setEnabled(False)
             self.btn_enter.setText("↵ Start")
         elif state in (AppState.PICKING, "PICKING"):
             self.btn_enter.setEnabled(True)
