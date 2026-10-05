@@ -49,5 +49,21 @@ class HealthAuditor:
                     return HealthReport(
                         component, ComponentHealth.CORRUPTED, path, f"read failed: {exc}"
                     )
+            return HealthReport(component, ComponentHealth.HEALTHY, path)
+
+        # [PLAN-20261005-DEPS-13 Task 1.1 / ADR-027] 디렉터리 경로 구성원 위임.
+        from minint.infra.provisioning.manifest import component_intact, missing_members
+
+        try:
+            if not component_intact(component, path):
+                missing = missing_members(component, path)
+                detail = ", ".join(missing) if missing else "members incomplete"
+                return HealthReport(
+                    component, ComponentHealth.CORRUPTED, path, f"missing: {detail}"
+                )
+        except OSError as exc:
+            return HealthReport(
+                component, ComponentHealth.CORRUPTED, path, f"stat failed: {exc}"
+            )
 
         return HealthReport(component, ComponentHealth.HEALTHY, path)
