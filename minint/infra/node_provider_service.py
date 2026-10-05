@@ -181,6 +181,9 @@ def node_exe(probe_version: bool = True) -> Path | None:
               정확하지만 subprocess 1회/후보 (~15ms) — 수급·검증 경로용.
     - False (L0)  : 존재하는 첫 후보를 즉시 반환. subprocess 0회.
               check_deps() 등 기동 게이트 경로용 — 버전은 manifest가 SSOT.
+
+    [Windows 구조 폴백] Windows용 Node.js zip은 `node.exe`와 `node_modules/`
+    이 아카이브 루트에 위치하므로, 표준 `bin/` 구조가 없을 때 루트도 확인한다.
     """
     from minint.infra.os_platform import exe_suffix
     from minint.infra.os_platform import is_windows as _np_is_win
@@ -202,29 +205,29 @@ def node_exe(probe_version: bool = True) -> Path | None:
     # zip: `node.exe`). P3-11 표에도 "유지 (tarball 구조 — 예외)"로 적혀 있다.
     # 예외를 인정하되 **위치를 정한다** — 추측으로 찾지 않는다.
     exe = _node_root() / "bin" / exe_name
-    if not exe.is_file():
-        return None
-
-    # [macOS] tar.gz 추출 시 실행 비트 누락 방지
-    if not _np_is_win():
-        try:
-            mode = os.stat(exe).st_mode
-            if not (mode & 0o111):
-                os.chmod(exe, mode | 0o755)
-        except OSError:
-            pass
-
-    # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
-    if not probe_version:
+    if exe.is_file():
+        # [macOS] tar.gz 추출 시 실행 비트 누락 방지
+        if not _np_is_win():
+            try:
+                mode = os.stat(exe).st_mode
+                if not (mode & 0o111):
+                    os.chmod(exe, mode | 0o755)
+            except OSError:
+                pass
+        # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
+        if not probe_version:
+            return exe
         return exe
 
-    # [P3-15a] 버전 필터는 여기서 하지 않는다. 예전엔 후보 여러 개 중에서
-    # `NODE_MIN_MAJOR`를 충족하는 걸 골랐지만, 후보가 하나면 필터가
-    # **판정에 아무 영향도 없다** — 만족하든 말든 그 경로만 반환한다.
-    # 버전이 낮으면 "없다"가 정답이지 "옛 경로"가 정답이 아니다.
-    # 요구 버전 판정은 `node_ok()`(NODE_MIN_MAJOR 대조)가 단독으로 한다.
-    # [probe_version] 하위 호환 매개변수 — L0/수급 경로 모두 존재만 확인한다.
-    return exe
+    # [Windows 폴백] Windows용 zip은 node.exe가 루트에 있음
+    if _np_is_win():
+        exe_root = _node_root() / exe_name
+        if exe_root.is_file():
+            if not probe_version:
+                return exe_root
+            return exe_root
+
+    return None
 
 
 def bundled_npm_ok(node_path):
@@ -242,6 +245,9 @@ def bundled_npm_ok(node_path):
 
         <writable_base>/node/lib/node_modules/npm/package.json
 
+    [Windows 폴백] Windows용 zip은 `node_modules/`가 루트에 있으므로,
+    표준 `lib/` 구조가 없을 때 루트의 `node_modules/`도 확인한다.
+
     [왜 `lib/node_modules`가 정답인가]
     Node 공식 tarball 구조가 `node-vX/{bin,lib}`이므로 npm은
     `lib/node_modules/npm`에 있다. Windows zip도 `node_modules/`가
@@ -250,7 +256,19 @@ def bundled_npm_ok(node_path):
     """
     if not node_path:
         return False
-    return (_node_root() / "lib" / "node_modules" / "npm" / "package.json").is_file()
+    # node_path(b인/bin/node)에서 배포 루트 역추적
+    node_root = Path(node_path).parent.parent
+    # 표준 구조 (Unix tarball / 재배치된 경우)
+    standard = node_root / "lib" / "node_modules" / "npm" / "package.json"
+    if standard.is_file():
+        return True
+    # Windows zip 구조 폴백: node.exe와 같은 레벨의 node_modules/
+    from minint.infra.os_platform import is_windows as _np_is_win
+    if _np_is_win():
+        root_npm = node_root / "node_modules" / "npm" / "package.json"
+        if root_npm.is_file():
+            return True
+    return False
 
 
 def ensure_node_runtime(log_func):

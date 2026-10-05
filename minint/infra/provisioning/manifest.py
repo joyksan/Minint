@@ -261,8 +261,14 @@ def component_intact(name: str, root: Path) -> bool:
                 return False
 
     # ② 같은 배포물의 다른 서브트리 (node → lib/node_modules/npm)
+    # Windows용 zip은 node_modules가 루트에 있으므로 lib/ 없을 때 루트도 확인
     required = _COMPONENT_INTEGRITY.get(name)
     if required and not (base / required).exists():
+        # Windows 폴백: 루트에 node_modules가 있는 경우
+        if name == "node" and required == "lib/node_modules/npm/package.json":
+            windows_fallback = "node_modules/npm/package.json"
+            if (base / windows_fallback).exists():
+                return True
         return False
     # ③ [ADR-017] yt-dlp의 **구성원 전체** — 디렉터리 하나로는 부족하다
     marks = _MULTI_MARKER_PACKAGE.get(name)
@@ -282,9 +288,13 @@ def component_intact(name: str, root: Path) -> bool:
     # (ffmpeg는 ①의 형제 표가, bgutil은 ③이 이미 처리한다)
     if name == "node":
         suf = _exe_suffix()
-        if not ((base / "bin" / f"node{suf}").is_file()
-                or (base / f"node{suf}").is_file()
-                or (base / "node").is_file()):
+        # Windows에서 .exe가 없을 때도 허용 (테스트 피처 등이 확장자 없을 수 있음)
+        base_node = f"node{suf}"
+        base_node_no_ext = "node"
+        if not ((base / "bin" / base_node).is_file()
+                or (base / "bin" / base_node_no_ext).is_file()
+                or (base / base_node).is_file()
+                or (base / base_node_no_ext).is_file()):
             return False
     return True
 
@@ -314,7 +324,15 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
 
     required = _COMPONENT_INTEGRITY.get(name)
     if required and not (base / required).exists():
-        missing.append(required)
+        # Windows 폴백: 루트에 node_modules가 있는 경우 missing으로 보고하지 않음
+        if name == "node" and required == "lib/node_modules/npm/package.json":
+            windows_fallback = "node_modules/npm/package.json"
+            if (base / windows_fallback).exists():
+                pass  # fallback exists, don't report missing
+            else:
+                missing.append(required)
+        else:
+            missing.append(required)
 
     for m in _MULTI_MARKER_PACKAGE.get(name, ()):
         if not (base / m).exists():
@@ -325,9 +343,12 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     # 안 봤다. 그래서 실행 파일을 필수 구성원으로 넣는다.
     if name == "node":
         suf = _exe_suffix()
-        if not ((base / "bin" / f"node{suf}").is_file()
-                or (base / f"node{suf}").is_file()
-                or (base / "node").is_file()):
+        base_node = f"node{suf}"
+        base_node_no_ext = "node"
+        if not ((base / "bin" / base_node).is_file()
+                or (base / "bin" / base_node_no_ext).is_file()
+                or (base / base_node).is_file()
+                or (base / base_node_no_ext).is_file()):
             missing.append("bin/node")
     return tuple(missing)
 

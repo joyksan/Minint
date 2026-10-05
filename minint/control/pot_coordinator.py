@@ -250,6 +250,7 @@ class _POTWorker(QThread):
         """`self.missing`에 적힌 의존성만 실제로 받는다 (진행 바 포함)."""
         from minint.infra import components_registry as components
         from minint.infra import pot_provider_service as pot_provider
+        from minint.infra.provisioning.bridge import provision_component_sync
 
         if "node" in self.missing:
             if pot_provider.ensure_node_runtime(self._note):
@@ -261,6 +262,46 @@ class _POTWorker(QThread):
                     emit_error_standard(
                         "DEPS", "NODE", "node incomplete",
                         "reinstall failed (F12)",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
+        if "ytdlp" in self.missing:
+            # yt-dlp whl은 PYTHON_PKG — provision_component_sync bridge로 수급
+            res = provision_component_sync("ytdlp", log_func=self._note)
+            if res is not None and res.success:
+                self._note(emit_component(
+                    "DEPS", "OK", "YTDL", "ytdlp repaired",
+                    component_id="ytdlp",
+                ), False)
+            else:
+                cause = res.error if res else "provision skipped"
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "YTDL", "ytdlp incomplete",
+                        f"reinstall failed: {cause} (F12)",
+                        component_id="ytdlp",
+                        is_error=True,
+                    ),
+                    False, True,
+                )
+
+        if "bgutil" in self.missing:
+            # bgutil 서버는 SERVER 타입 — provision_component_sync bridge로 빌드
+            res = provision_component_sync("bgutil", log_func=self._note)
+            if res is not None and res.success:
+                self._note(emit_component(
+                    "DEPS", "OK", "BGUT", "bgutil repaired",
+                    component_id="bgutil",
+                ), False)
+            else:
+                cause = res.error if res else "provision skipped"
+                self._note(
+                    emit_error_standard(
+                        "DEPS", "BGUT", "bgutil incomplete",
+                        f"reinstall failed: {cause} (F12)",
+                        component_id="bgutil",
                         is_error=True,
                     ),
                     False, True,

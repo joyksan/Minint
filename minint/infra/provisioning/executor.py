@@ -264,8 +264,48 @@ def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name
 
     # 1. node: npm 실행에 필요한 lib/node_modules/npm 구조 전체 보존
     if component_name == "node":
-        staging = _stage_copy(_single_root(td_path, "node"), target_dest)
-        _chmod_node_bins(staging)
+        src_root = _single_root(td_path, "node")
+        
+        # Windows node.exe zip은 루트에 node.exe, node_modules/가 있음
+        # Unix tarball / 테스트 픽스처는 이미 bin/, lib/ 구조를 가짐
+        # 둘 다 지원: bin/node가 있으면 그대로 사용, 없으면 Windows 구조로 간주해 재구성
+        if sys.platform == "win32":
+            has_bin_node = (src_root / "bin" / "node.exe").is_file() or (src_root / "bin" / "node").is_file()
+            if not has_bin_node:
+                # Windows zip 구조: node.exe, node_modules/가 루트에 있음 -> 재구성 필요
+                staging = target_dest.with_name(target_dest.name + "_incoming")
+                _rmtree(staging)
+                staging.mkdir(parents=True)
+                
+                # bin/node.exe 생성
+                bin_dir = staging / "bin"
+                bin_dir.mkdir(parents=True)
+                node_exe = src_root / "node.exe"
+                if node_exe.is_file():
+                    shutil.copy2(node_exe, bin_dir / "node.exe")
+                
+                # lib/node_modules/ 생성
+                lib_dir = staging / "lib" / "node_modules"
+                lib_dir.mkdir(parents=True)
+                node_modules = src_root / "node_modules"
+                if node_modules.is_dir():
+                    shutil.copytree(node_modules, lib_dir / "node_modules", dirs_exist_ok=True)
+                
+                # DLL 파일들도 bin/로 복사
+                for dll_file in src_root.rglob("*.dll"):
+                    dest_dll = bin_dir / dll_file.name
+                    if not dest_dll.exists():
+                        shutil.copy2(dll_file, dest_dll)
+            else:
+                # 이미 올바른 구조(bin/node.exe 있음) - 그대로 복사
+                staging = _stage_copy(src_root, target_dest)
+            # Windows에서도 실행 비트 보장 (no-op on Windows, but harmless)
+            _chmod_node_bins(staging)
+        else:
+            # Unix/macOS: tarball 구조 그대로 사용 (이미 bin/, lib/ 있음)
+            staging = _stage_copy(src_root, target_dest)
+            _chmod_node_bins(staging)
+        
         _swap_dir(staging, target_dest)
         return target_dest
 

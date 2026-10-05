@@ -472,7 +472,7 @@ class TestRowHeightInvariant:
         import re
         from pathlib import Path
 
-        src = Path("minint/ui/log_console.py").read_text()
+        src = Path("minint/ui/log_console.py").read_text(encoding="utf-8")
         code = "\n".join(ln for ln in src.splitlines()
                          if not ln.lstrip().startswith("#"))
         assert not re.search(r"QFontDatabase\.families", code), (
@@ -499,7 +499,7 @@ class TestRowHeightInvariant:
         #     섞여 들어온다(실측: FunctionDef 세 개가 걸림).
         #   - 줄 앞 '#' 필터는 문자열 안의 주석을 놓친다.
         # tokenize 는 주석 토큰을 정확히 구분해 준다.
-        src = Path("minint/ui/log_console.py").read_text()
+        src = Path("minint/ui/log_console.py").read_text(encoding="utf-8")
         OS_FONTS = ("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji")
         offenders = []
         for tok in tokenize.generate_tokens(io.StringIO(src).readline):

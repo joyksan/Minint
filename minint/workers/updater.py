@@ -235,16 +235,17 @@ class UpdateWorker(QThread):
         # [게이트 순서] deps_failed/check_done을 먼저 발행해 ready를 즉시 열고,
         # 그 다음 PyPI 조회(네트워크)를 수행한다. 게이트는 "검사를 끝냈는가"만
         # 물으므로 네트워크 왕복이 사용자 대기를 늘릴 이유가 없다.
-        # [게이트] FETCH도 deps_failed로 올려 입력 잠금을 유지한다.
-        # 첫 실행이라 "실패"가 아니지만 "준비 안 됨"이므로 막는 게 맞다.
+        #
+        # [첫 실행 예외] first_run=True일 때는 deps_failed를 **전송하지 않는다**.
+        # 첫 실행은 "장애"가 아니라 "예정된 수급"이므로(모든 gate=REBUILD),
+        # "deps fail" 경고가 TUI에 찍히는 것을 방지한다.
+        # MainWindow._on_update_check_done에서 is_first_run() 체크 후
+        # _start_first_run_provisioning()으로 분기하므로, 첫 실행 시
+        # deps_failed 신호 자체가 불필요하다.
         # [v3.13.0] 게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
         #   block(미설치) + rebuild(재구성 필요) 모두 입력을 막는다.
-        #   [왜 rebuild도 막는가] "곧 수급한다"는 준비가 아니다. 종전엔
-        #   WARN을 통과시켜 "build needed"인데도 "Environment ready"를
-        #   찍고 입력을 풀었다. 결함을 용인하는 설계였다.
-        #   prewarm(=실제 빌드 담당 경로)이 deps_ok를 본 뒤 켜지므로,
-        #   여기서 막아도 빌드는 진행된다 — 그저 "준비됐다"고 속이지 않는다.
-        self.deps_failed.emit(gate_failures)
+        if not first_run:
+            self.deps_failed.emit(gate_failures)
         self.check_done.emit([])
         # [v4.0.0 Phase 1] 같은 사실을 EventBus에도 던진다. Coordinator는
         # 버스를 구독하므로 MainWindow 같은 중앙 라우터 없이 보고가 닿는다.

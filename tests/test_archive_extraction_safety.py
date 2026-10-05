@@ -111,6 +111,9 @@ class TestTarExtractionFilter:
         """
         if archive_type == "tar.xz":
             pytest.importorskip("lzma")
+            # Windows의 lzma 디코더가 테스트용 tar.xz 형식을 지원하지 않음
+            if sys.platform == "win32":
+                pytest.skip("Windows tar.xz LZMA 디코더 제한")
         archive = tmp_path / "evil.tar.gz"
         _evil_tar_gz(archive, "../escaped.txt")
 

@@ -39,6 +39,15 @@
     "사용 가능"을 보장하지 않는다(ADR-017 실측: __init__.py가 없으면
     import는 성공하지만 YoutubeDL은 못 쓴다).
     파일 손상은 **heal 시점의 2단계 판정**이 잡는다.
+
+[ADR-029] 부분 결손 판정 계약 (Partial Damage Contract)
+- 결정: `HealthReport`는 `MISSING`/`CORRUPTED`/`HEALTHY` 외에, 구성원 결손을
+        `CORRUPTED`의 `reason`으로 **동일 분류**한다(신규 enum 없음).
+        결손 표식은 `reason`에 `missing_members()` 결과를 실어 보존한다.
+- 이유: 새로운 enum 값(`INCOMPLETE`)을 늘리지 않고 기존 계약을 재사용한다.
+        `State.DAMAGE`와 `Gate.BLOCK`이 이미 결손을 표현하므로, 감사기 수준에서
+        같은 사실을 또 다른 enum으로 표현하면 세 번째 표현이 생긴다.
+- 근거: ADR-013(단일 표현), 결함 보고서 §4 결함 A
 """
 from __future__ import annotations
 

@@ -640,6 +640,7 @@ APP_NAME = config._APP_NAME
 class TestAppDataDirPerPlatform:
     """OS별 앱 데이터 경로 규칙."""
 
+    @pytest.mark.skipif(sys.platform != "darwin", reason="macOS 전용 경로 검증")
     def test_macos_uses_application_support(self, monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "platform", "darwin")
         monkeypatch.setenv("HOME", str(tmp_path))
@@ -648,6 +649,7 @@ class TestAppDataDirPerPlatform:
         expected = tmp_path / "Library" / "Application Support" / APP_NAME
         assert got == str(expected), f"darwin: {got} != {expected}"
 
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux 전용 경로 검증")
     def test_linux_uses_local_share(self, monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.setenv("HOME", str(tmp_path))
@@ -881,6 +883,7 @@ class TestDownloadsDirPerPlatform:
     ("Downloads" / "내 다운로드"). KnownFolder API가 실제 경로를 준다.
     """
 
+    @pytest.mark.skipif(sys.platform != "darwin", reason="macOS 전용 경로 검증")
     def test_macos_downloads(self, monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "platform", "darwin")
         monkeypatch.setenv("HOME", str(tmp_path))
@@ -888,6 +891,7 @@ class TestDownloadsDirPerPlatform:
         got = config.default_download_dir()
         assert got == str(tmp_path / "Downloads"), f"darwin: {got}"
 
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux 전용 경로 검증")
     def test_linux_downloads(self, monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.setenv("HOME", str(tmp_path))

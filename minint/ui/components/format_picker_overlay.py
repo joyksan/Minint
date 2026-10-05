@@ -1,4 +1,4 @@
-﻿# minint/ui/components/format_picker_overlay.py
+# minint/ui/components/format_picker_overlay.py
 """[v4.0.0] 수동 포맷 선택 상태 컨트롤러 (Console Lifecycle Controller).
 
 픽셀 렌더링 오버레이 위젯을 제거하고, 콘솔 버퍼에 포맷 선택 표를

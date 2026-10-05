@@ -1,0 +1,198 @@
+"""POTCoordinator ytdlp/bgutil heal 분기 검증 (P1 후속 Task 4.4).
+
+[ADR-020 / 가드레일 §3-37 준수]
+- _POTWorker 실객체를 생성하고 _detect_missing()/_heal_missing()을 실제 실행한다.
+- inspect.getsource 매칭이나 자작 Mock View를 금지하고, 수급 계층 경계(bridge)만 교체한다.
+- ytdlp/bgutil 부분 결손 시 탐지·복구 경로가 정상 동작하는지 검증한다.
+"""
+from minint.control.pot_coordinator import _POTWorker
+
+
+def test_pot_worker_detect_missing_ytdlp_partial(monkeypatch):
+    """_detect_missing()이 ytdlp 부분 결손(extractor 삭제 등)을 탐지한다."""
+    worker = _POTWorker(mode="prewarm")
+
+    # ytdlp 패키지 엔트리 포인트 부재 모의
+    monkeypatch.setattr(
+        "minint.infra.ytdlp.inprocess.package_entry",
+        lambda: False,
+    )
+    # node/ffmpeg/bgutil은 정상으로 모의
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.node_exe",
+        lambda probe_version=False: "fake_node",
+    )
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.bundled_npm_ok",
+        lambda _: True,
+    )
+    monkeypatch.setattr(
+        "minint.infra.components_registry.ffmpeg_exe",
+        lambda: "fake_ffmpeg",
+    )
+    monkeypatch.setattr(
+        "minint.infra.pot_server_service.built_server_js",
+        lambda: True,
+    )
+
+    worker._detect_missing()
+
+    assert "ytdlp" in worker.missing, f"ytdlp 부분 결손 탐지 실패: {worker.missing}"
+    # 다른 정상 의존성은 missing에 없어야 함
+    assert "node" not in worker.missing
+    assert "ffmpeg" not in worker.missing
+    assert "bgutil" not in worker.missing
+
+
+def test_pot_worker_detect_missing_bgutil_absent(monkeypatch):
+    """_detect_missing()이 bgutil 빌드 산출물 부재를 탐지한다."""
+    worker = _POTWorker(mode="prewarm")
+
+    monkeypatch.setattr(
+        "minint.infra.pot_server_service.built_server_js",
+        lambda: False,  # 빌드 산출물 없음
+    )
+    # 다른 건 정상으로
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.node_exe",
+        lambda probe_version=False: "fake_node",
+    )
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.bundled_npm_ok",
+        lambda _: True,
+    )
+    monkeypatch.setattr(
+        "minint.infra.components_registry.ffmpeg_exe",
+        lambda: "fake_ffmpeg",
+    )
+    monkeypatch.setattr(
+        "minint.infra.ytdlp.inprocess.package_entry",
+        lambda: True,
+    )
+
+    worker._detect_missing()
+
+    assert "bgutil" in worker.missing, f"bgutil 부재 탐지 실패: {worker.missing}"
+    assert "ytdlp" not in worker.missing
+
+
+def test_pot_worker_heal_missing_ytdlp_success(monkeypatch):
+    """_heal_missing() 실행 시 ytdlp 수급 성공 케이스 검증."""
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["ytdlp"]
+
+    notes = []
+    worker._note = lambda ev, to_tui=False, is_err=False: notes.append((ev, to_tui, is_err))
+
+    # bridge.provision_component_sync 모의 — 성공
+    from minint.infra.provisioning.executor import ProvisionResult
+    fake_result = ProvisionResult(component="ytdlp", success=True, version="2026.10.04")
+    
+    from minint.infra.provisioning import bridge
+    monkeypatch.setattr(bridge, "provision_component_sync", lambda comp, log_func=None: fake_result)
+
+    worker._heal_missing()
+
+    # 성공 시 emit_component("DEPS", "OK", "YTDL", "ytdlp repaired", component_id="ytdlp") 발행 확인
+    assert any(
+        getattr(ev, "scope", "") == "YTDL" and getattr(ev, "status", "") == "OK"
+        and getattr(ev, "component_id", "") == "ytdlp"
+        for ev, to_tui, is_err in notes
+    ), f"ytdlp 복구 성공 이벤트 미발행: {notes}"
+
+
+def test_pot_worker_heal_missing_ytdlp_failure(monkeypatch):
+    """_heal_missing() 실행 시 ytdlp 수급 실패 케이스 검증 (표준 에러)."""
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["ytdlp"]
+
+    notes = []
+    worker._note = lambda ev, to_tui=False, is_err=False: notes.append((ev, to_tui, is_err))
+
+    # bridge 실패 모의
+    from minint.infra.provisioning.executor import ProvisionResult
+    fake_result = ProvisionResult(component="ytdlp", success=False, error="pypi timeout")
+    
+    from minint.infra.provisioning import bridge
+    monkeypatch.setattr(bridge, "provision_component_sync", lambda comp, log_func=None: fake_result)
+
+    worker._heal_missing()
+
+    # 실패 시 표준 에러 emit_error_standard("DEPS", "YTDL", ..., is_error=True) 발행 확인
+    assert any(
+        getattr(ev, "scope", "") == "YTDL" and is_err is True
+        for ev, to_tui, is_err in notes
+    ), f"ytdlp 복구 실패 에러 이벤트 미발행: {notes}"
+
+
+def test_pot_worker_heal_missing_bgutil_success(monkeypatch):
+    """_heal_missing() 실행 시 bgutil 수급 성공 케이스 검증."""
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["bgutil"]
+
+    notes = []
+    worker._note = lambda ev, to_tui=False, is_err=False: notes.append((ev, to_tui, is_err))
+
+    from minint.infra.provisioning.executor import ProvisionResult
+    fake_result = ProvisionResult(component="bgutil", success=True, version="1.0.0")
+    
+    from minint.infra.provisioning import bridge
+    monkeypatch.setattr(bridge, "provision_component_sync", lambda comp, log_func=None: fake_result)
+
+    worker._heal_missing()
+
+    # 성공 시 emit_component("DEPS", "OK", "BGUT", "bgutil repaired", component_id="bgutil") 발행 확인
+    assert any(
+        getattr(ev, "scope", "") == "BGUT" and getattr(ev, "status", "") == "OK"
+        and getattr(ev, "component_id", "") == "bgutil"
+        for ev, to_tui, is_err in notes
+    ), f"bgutil 복구 성공 이벤트 미발행: {notes}"
+
+
+def test_pot_worker_heal_missing_bgutil_failure(monkeypatch):
+    """_heal_missing() 실행 시 bgutil 수급 실패 케이스 검증 (표준 에러)."""
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["bgutil"]
+
+    notes = []
+    worker._note = lambda ev, to_tui=False, is_err=False: notes.append((ev, to_tui, is_err))
+
+    from minint.infra.provisioning.executor import ProvisionResult
+    fake_result = ProvisionResult(component="bgutil", success=False, error="build failed")
+    
+    from minint.infra.provisioning import bridge
+    monkeypatch.setattr(bridge, "provision_component_sync", lambda comp, log_func=None: fake_result)
+
+    worker._heal_missing()
+
+    # 실패 시 표준 에러 emit_error_standard("DEPS", "BGUT", ..., is_error=True) 발행 확인
+    assert any(
+        getattr(ev, "scope", "") == "BGUT" and is_err is True
+        for ev, to_tui, is_err in notes
+    ), f"bgutil 복구 실패 에러 이벤트 미발행: {notes}"
+
+
+def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
+    """_detect_missing() 후 missing_detected 신호가 발행되는지 검증."""
+    worker = _POTWorker(mode="prewarm")
+
+    signals = []
+    worker.missing_detected.connect(lambda m: signals.append(m))
+
+    # ytdlp+bgutil 모두 결손
+    monkeypatch.setattr("minint.infra.ytdlp.inprocess.package_entry", lambda: False)
+    monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: False)
+    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda probe_version=False: "fake_node")
+    monkeypatch.setattr("minint.infra.node_provider_service.bundled_npm_ok", lambda _: True)
+    monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg")
+
+    worker._detect_missing()
+    worker.missing_detected.emit(worker.missing)  # run()에서 하는 것 시뮬레이션
+
+    assert len(signals) == 1
+    missing_list = signals[0]
+    assert "ytdlp" in missing_list
+    assert "bgutil" in missing_list
+    # 정상은 포함되지 않아야 함
+    assert "node" not in missing_list
+    assert "ffmpeg" not in missing_list

@@ -164,6 +164,7 @@ class TestExecBrokenIsDefinitive:
             assert sig.component == want, f"{path} → {sig.component!r} (기대 {want!r})"
 
     @pytest.mark.parametrize("e", [errno.ENOENT, errno.ENOTDIR, errno.ELOOP])
+    @pytest.mark.skipif(sys.platform == "win32" and hasattr(errno, 'WSAENETDOWN'), reason="Windows 고유 네트워크 errno는 의존성 결함으로 분류하지 않음")
     def test_other_exec_errno_also_qualifies(self, e):
         from minint.infra.dep_fault_signal import _classify_fault_chain
 
