@@ -215,16 +215,12 @@ def node_exe(probe_version: bool = True) -> Path | None:
             except OSError:
                 pass
         # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
-        if not probe_version:
-            return exe
         return exe
 
     # [Windows 폴백] Windows용 zip은 node.exe가 루트에 있음
     if _np_is_win():
         exe_root = _node_root() / exe_name
         if exe_root.is_file():
-            if not probe_version:
-                return exe_root
             return exe_root
 
     return None

@@ -324,14 +324,14 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
 
     required = _COMPONENT_INTEGRITY.get(name)
     if required and not (base / required).exists():
-        # Windows 폴백: 루트에 node_modules가 있는 경우 missing으로 보고하지 않음
-        if name == "node" and required == "lib/node_modules/npm/package.json":
-            windows_fallback = "node_modules/npm/package.json"
-            if (base / windows_fallback).exists():
-                pass  # fallback exists, don't report missing
-            else:
-                missing.append(required)
-        else:
+        # Windows 폴백: 루트에 node_modules가 있으면 missing으로 보고하지 않음.
+        # (긍정 조건으로 서술 — 빈 `pass` 분기를 두지 않는다.)
+        node_windows_layout = (
+            name == "node"
+            and required == "lib/node_modules/npm/package.json"
+            and (base / "node_modules/npm/package.json").exists()
+        )
+        if not node_windows_layout:
             missing.append(required)
 
     for m in _MULTI_MARKER_PACKAGE.get(name, ()):

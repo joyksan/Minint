@@ -575,11 +575,11 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] `node_exe()`의 중복 `return`이 단일 `return`으로 축약
-- [ ] `missing_members()`의 `pass` 분기 제거 (판정·진단 하나의 표 유지)
-- [ ] `auditor.py` 끝 개행 복구
-- [ ] geometry 모델 존치/제거 결정이 문서에 기록됨
-- [ ] 제거 대상은 테스트 참조까지 함께 정리
+- [x] `node_exe()`의 중복 `return`이 단일 `return`으로 축약 (동작 동일 — 분기별 동일 값 반환이었음)
+- [x] `missing_members()`의 `pass` 분기 제거 (판정·진단 하나의 표 유지 — 긍정 조건 서술로 전환)
+- [x] `auditor.py` 끝 개행 복구
+- [ ] geometry 모델 존치/제거 결정이 문서에 기록됨 → Q1 사용자 결정 대기
+- [ ] 제거 대상은 테스트 참조까지 함께 정리 (Q1 결정 후)
 
 **Verification:**
 
