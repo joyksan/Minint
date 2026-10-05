@@ -55,13 +55,13 @@ def test_npm_install_keeps_typescript_build_dependency(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pot_server_service, "_run_and_stream_log", run)
 
+    # [d1c43fb] `_run_npm_install` 서명 변경 (log_func/slot 제거) — 호출 맞춤.
     result = pot_server_service._run_npm_install(
         str(tmp_path),
         ["/isolated/node", "/isolated/npm-cli.js"],
         "/isolated/node",
         lambda _message: None,
         lambda _message: None,
-        None,
         None,
     )
 

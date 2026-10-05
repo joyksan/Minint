@@ -871,13 +871,13 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] 기재 테스트 수가 실측과 일치
-- [ ] `[13]`의 heal 완료 표기에 무한 루프 사실이 반영됨
-- [ ] status 필드가 실제와 부합
+- [x] 기재 테스트 수가 실측과 일치 ([13] §9·[12] §9에 시점 스냅샷 유지 + 2026-10-06 현재 기준선 `1199 passed, 5 failed(사전 존재), 30 skipped` 병기)
+- [x] `[13]`의 heal 완료 표기에 무한 루프 사실이 반영됨 ([13] §9: 1회 상한은 기동당 단일-shot, 실측 무한 재수급은 배치≠판정 엇갈림 — Task 1·2·22·23·25에서 수정)
+- [x] status 필드가 실제와 부합 (완료 상태 유지 — 당시 기준선 진실이었음)
 
 **Verification:**
 
-- [ ] Manual check: `uv run pytest -q` 결과와 문서 수치 대조
+- [x] Manual check: `uv run pytest -q` 결과와 문서 수치 대조 (`5 failed, 1199 passed, 30 skipped` — 5건 전부 사전 존재 Windows 한정)
 
 **Dependencies:** Task 4
 **Files likely touched:**
