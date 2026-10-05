@@ -179,6 +179,44 @@ def _stage_copy(src: Path, dest: Path) -> Path:
     return staging
 
 
+def _has_bin_node(src_root: Path) -> bool:
+    """아카이브 루트가 이미 Unix 레이아웃(`bin/node[.exe]`)인지 본다."""
+    return any((src_root / "bin" / n).is_file() for n in ("node.exe", "node"))
+
+
+def _normalize_windows_node(src_root: Path, dest: Path) -> Path:
+    """Windows node zip을 Unix 레이아웃으로 정규화해 스테이징 경로를 반환한다.
+
+    입력: <root>/node.exe, <root>/node_modules/   (nodejs.org win-x64.zip)
+    출력: <dest>/bin/node.exe, <dest>/lib/node_modules/   (설치 후 표준 모양)
+
+    목적지에 `node_modules`를 두 번 붙이지 않는다 — 한 번 붙이면 판정이
+    보는 `lib/node_modules/npm/package.json`을 만들지 못해 heal이 무한 재수급한다.
+    """
+    staging = dest.with_name(dest.name + "_incoming")
+    _rmtree(staging)
+    (staging / "bin").mkdir(parents=True)
+    (staging / "lib").mkdir(parents=True)
+
+    exe = src_root / "node.exe"
+    if not exe.is_file():
+        raise FileNotFoundError(f"node archive has no node.exe: {src_root}")
+    shutil.copy2(exe, staging / "bin" / "node.exe")
+
+    # node.exe는 같은 디렉터리의 DLL을 로드한다 (STATUS_DLL_NOT_FOUND 방지)
+    for dll_file in src_root.rglob("*.dll"):
+        target = staging / "bin" / dll_file.name
+        if not target.exists():
+            shutil.copy2(dll_file, target)
+
+    node_modules = src_root / "node_modules"
+    if not node_modules.is_dir():
+        raise FileNotFoundError(f"node archive has no node_modules/: {src_root}")
+    shutil.copytree(node_modules, staging / "lib" / "node_modules")
+
+    return staging
+
+
 def _chmod_node_bins(node_root: Path) -> None:
     """node/npm/npx 실행 비트 보장 + macOS 격리 속성 제거."""
     if sys.platform == "win32":
@@ -262,50 +300,14 @@ def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name
     td_path = Path(temp_dir)
     target_dest.mkdir(parents=True, exist_ok=True)
 
-    # 1. node: npm 실행에 필요한 lib/node_modules/npm 구조 전체 보존
+    # 1. node: 설치 후에는 bin/node.exe + lib/node_modules/ 모양으로 통일한다.
+    #    Unix tarball은 이미 이 모양이고, Windows zip만 루트 배치라 변환한다.
+    #    (DEVELOPMENT_GUARDRAILS §2 — 배포 형태는 여러 개여도 설치물은 하나)
     if component_name == "node":
         src_root = _single_root(td_path, "node")
-        
-        # Windows node.exe zip은 루트에 node.exe, node_modules/가 있음
-        # Unix tarball / 테스트 픽스처는 이미 bin/, lib/ 구조를 가짐
-        # 둘 다 지원: bin/node가 있으면 그대로 사용, 없으면 Windows 구조로 간주해 재구성
-        if sys.platform == "win32":
-            has_bin_node = (src_root / "bin" / "node.exe").is_file() or (src_root / "bin" / "node").is_file()
-            if not has_bin_node:
-                # Windows zip 구조: node.exe, node_modules/가 루트에 있음 -> 재구성 필요
-                staging = target_dest.with_name(target_dest.name + "_incoming")
-                _rmtree(staging)
-                staging.mkdir(parents=True)
-                
-                # bin/node.exe 생성
-                bin_dir = staging / "bin"
-                bin_dir.mkdir(parents=True)
-                node_exe = src_root / "node.exe"
-                if node_exe.is_file():
-                    shutil.copy2(node_exe, bin_dir / "node.exe")
-                
-                # lib/node_modules/ 생성
-                lib_dir = staging / "lib" / "node_modules"
-                lib_dir.mkdir(parents=True)
-                node_modules = src_root / "node_modules"
-                if node_modules.is_dir():
-                    shutil.copytree(node_modules, lib_dir / "node_modules", dirs_exist_ok=True)
-                
-                # DLL 파일들도 bin/로 복사
-                for dll_file in src_root.rglob("*.dll"):
-                    dest_dll = bin_dir / dll_file.name
-                    if not dest_dll.exists():
-                        shutil.copy2(dll_file, dest_dll)
-            else:
-                # 이미 올바른 구조(bin/node.exe 있음) - 그대로 복사
-                staging = _stage_copy(src_root, target_dest)
-            # Windows에서도 실행 비트 보장 (no-op on Windows, but harmless)
-            _chmod_node_bins(staging)
-        else:
-            # Unix/macOS: tarball 구조 그대로 사용 (이미 bin/, lib/ 있음)
-            staging = _stage_copy(src_root, target_dest)
-            _chmod_node_bins(staging)
-        
+        staging = _stage_copy(src_root, target_dest) if _has_bin_node(src_root) \
+            else _normalize_windows_node(src_root, target_dest)
+        _chmod_node_bins(staging)
         _swap_dir(staging, target_dest)
         return target_dest
 
@@ -659,15 +661,28 @@ class Executor:
             # 2. 검증 단계
             if plan.spec.verify_cmd:
                 v_res = Verifier.verify(plan.spec, installed_path)
-                cmd_str = f"{installed_path} {' '.join(plan.spec.verify_cmd[1:])}"
-                log_f12_cli(cmd_str, v_res.version if v_res.success else v_res.error, is_error=not v_res.success)
+                # [Task 3] 실행한 경로를 그대로 남긴다. 종전에는
+                # `installed_path`(디렉터리)를 실행 경로처럼 적어
+                # `$ ...\Minint\node --version`처럼 잘못 보였다(실측) —
+                # 실제 실행 파일은 다른 곳에 있었다.
+                log_f12_cli(
+                    f"{v_res.installed_path or installed_path} "
+                    f"{' '.join(plan.spec.verify_cmd[1:])}",
+                    v_res.version if v_res.success else v_res.error,
+                    is_error=not v_res.success,
+                )
                 if not v_res.success:
                     # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
                     self._emit(
                         "DEPS", "FAIL", scope,
                         log_error.summarize(
                             f"verification failed: {v_res.error}",
-                            fallback=log_error.ErrorCode.VERIFICATION_TIMEOUT,
+                            # [Task 19 교정] 종전엔 VERIFICATION_TIMEOUT이었고,
+                            # 규칙 표가 이 문구를 몰라 그 값이 그대로 TUI에
+                            # 노출됐다(실측: 결손 파일인데 "timeout"으로 표시).
+                            # 이제 표가 판정한다. 여기 남는 값은 **아무것도
+                            # 매칭되지 않았을 때**의 한계선이다.
+                            fallback=log_error.ErrorCode.SETUP_FAILED,
                         ),
                         component_id=comp_id, is_progress=False, is_error=True,
                         pct=100, speed=speed, nm=nm,

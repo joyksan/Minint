@@ -82,7 +82,10 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.ANALYSIS_FAILED: "check logs (F12)",
     ErrorCode.BINARY_INCOMPATIBLE: "retry mirror (1/3)",
     ErrorCode.CHECKSUM_MISMATCH: "retry mirror (1/3)",
-    ErrorCode.MISSING: "check network (F12)",
+    # [Task 19 교정] 종전엔 "check network (F12)"였다. 결손 파일에
+    # 네트워크는 관계없다 — 사용자가 네트워크를 점검해도 아무것도
+    # 바뀌지 않는다. 액션은 **사용자가 실제로 할 수 있는 것**이어야 한다.
+    ErrorCode.MISSING: "check logs (F12)",
     ErrorCode.SETUP_FAILED: "check logs (F12)",
     ErrorCode.BUILD_FAILED: "check logs (F12)",
     ErrorCode.VERIFICATION_TIMEOUT: "retry mirror (1/3)",
@@ -195,16 +198,6 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
     # ([Errno 2] No such file or directory: '…/downloads/node')"가
     # TUI를 3배 넘게 넘쳤다. 아래 매칭이 원문에서 **판정에 필요한
     # 부분만** 뽑고, detail(F12)에는 원문 전체를 남긴다.
-    #
-    # [순서 규칙 — 실측으로 교정] 이 규칙은 `NETWORK`보다 **뒤에** 있어야
-    # 한다. `_RULES`는 먼저 매칭된 것이 이기는데, NETWORK에 "timeout"이
-    # 있어서 앞에 두면 "verification timeout"이 "network error"로 잡혀
-    # 원인이 사라진다(테스트가 잡았다). 네트워크 지연은 URL 단계에서,
-    # 이건 **설치는 끝났는데 구동 검증이** 늦은 것이라 원인이 다르다.
-    (ErrorCode.VERIFICATION_TIMEOUT, (
-        "verification timeout",
-        "verifying .. timed out",
-    )),
     (ErrorCode.SETUP_FAILED, (
         "setup failed",
         "install failed",
@@ -218,6 +211,15 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "tsc failed",
     )),
     (ErrorCode.MISSING, (
+        # [무결성 결손 — Task 19, 실측 2026-10-10]
+        # verify가 **실행은 성공했는데** 패키지가 불완전할 때 낸다. 원문:
+        # "integrity check failed (missing: server/build/main.js)"
+        # 종전엔 이 문구가 어떤 규칙에도 걸리지 않아 호출부의 fallback이
+        # 임의로 골랐고, 그 결과 TUI에 "verification timeout"이 떴다 —
+        # 실제 원인은 결손 파일이었다. 판정표가 이 사실을 모르면 fallback이
+        # **임의로 정한 말**이 TUI에 그대로 노출된다(원칙 4).
+        "integrity check failed",
+        "missing members",
         "filenotfounderror",
         "no such file",
         "required file missing",
