@@ -71,6 +71,8 @@ class StartupCoordinator(QObject):
         # deps 검사 근거(버전 요약). UpdateWorker가 **보고**하고 READY는
         # 여기서 낸다 — 하위 워커는 결론을 내리지 않는다(§READY 승격).
         self._env_summary: str = ""
+        # [이중 보고 방지] Qt Signal + EventBus가 같은 완료를 두 번 보고한다.
+        self._upgrade_summary: str | None = None
 
         # POTManager 시그널 연결
         self._pot.pot_status_changed.connect(self._on_pot_status)
@@ -240,13 +242,20 @@ class StartupCoordinator(QObject):
 
     def report_upgrade(self, ok: bool, summary: str):
         with self._lock:
+            # [이중 보고 방지] Qt Signal(_on_upgrade_done)과 EventBus(UpgradeDone)가
+            # 같은 완료를 두 번 보고한다. TUI `update ... provisioned` 중복 2줄의 원인.
+            # 동일 summary의 재보고는 판정 유지 + 표기 생략한다.
+            if self._state.upgrade_done and summary == self._upgrade_summary:
+                return
             self._state.set_upgrade(True)
+            self._upgrade_summary = summary
             if ok:
                 # 업그레이드 성공 시 초기 미설치로 인한 deps 에러 리셋 및 정상화
                 self._state.set_deps(True)
                 self._state.deps_error_msg = ""
-                if summary and "0 components" not in summary:
-                    self._emit("SYS", "OK", f"update {summary}")
+                # [TUI 3줄] 단독 `update ...` 줄을 내지 않는다 — heal·update 시
+                # 수급 요약은 READY 한 줄에 합성된다. 정상 기동(summary 없음)은
+                # 기존 계약대로 `Environment ready` 한 줄만.
             else:
                 self._state.set_deps(False)
                 if not self._state.deps_error_msg:
@@ -344,23 +353,23 @@ class StartupCoordinator(QObject):
         with self._lock:
             if self._state.can_emit_ready():
                 self._state.mark_ready_emitted()
-                # [표기 계약 — v3.13.0] TUI에는 `Environment ready` **한 줄만**.
-                # 버전 요약은 정보 밀도를 해쳐 표 한 줄을 길게 먹고, 요약은
-                # F12 전용이다(디버깅에 필요한 유일한 출처).
-                #
-                # [2026-10-01 정정] heal 직후 deps를 재검사해 요약을 READY에
-                # 동봉했으나, 이는 **표기 회귀**였다 — 사용자가 그대로 지적했다:
-                #   "괄호 안 모듈 설명 들어간거 회귀임. Environment ready 만
-                #    출력되야함."
-                # 재검사 자체는 값(근거 갱신)에만 쓰고 표시는 고정한다.
-                # 의도적으로 `_env_summary`를 여기서 읽지 않는다.
-                self._emit("SYS", "READY", "Environment ready", ready=True)
+                # [표기 계약 — v3.13.0 + TUI 3줄 합성]
+                # 정상 기동: `Environment ready` 한 줄만 (기존 계약 유지).
+                # heal·update 시(수급 요약 있음): `update {summary} — Environment ready`
+                # 한 줄에 합성한다. 단독 `update ...` 줄 + READY 줄의 2줄 팽창을 막는다.
+                # 버전 요약(env_summary)은 정보 밀도를 해치므로 합성하지 않고 F12 전용.
+                update_summary = (self._upgrade_summary or "").strip()
+                if update_summary and "0 components" not in update_summary:
+                    ready_msg = f"update {update_summary} — Environment ready"
+                else:
+                    ready_msg = "Environment ready"
+                self._emit("SYS", "READY", ready_msg, ready=True)
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
                 if self._env_summary:
                     from minint.core.diagnostics.raw_log_handler import log_f12_net
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
-                self.ready_emitted.emit("SYS", False, "Environment ready")
+                self.ready_emitted.emit("SYS", False, ready_msg)
                 self.ui_unlocked.emit()
                 # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
                 # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.

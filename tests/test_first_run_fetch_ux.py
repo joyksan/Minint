@@ -108,6 +108,16 @@ class TestFetchRendering:
         color = _log_line_segments(line, {"rebuild": True})[0][1]
         assert color == LOG_COLOR_WARN, f"rebuild가 경고가 아니다: {line}"
 
+    def test_heal_restoring_renders_warn_not_error(self):
+        """[PLAN-20261005-DEPS-13 정정] 복구중 WARN은 주황 — 빨강 아님.
+
+        blocking 플래그는 빨강 렌더이므로 heal 요약에 실으면 안 된다.
+        degraded 플래그가 주황을 탄다.
+        """
+        line = format_log_line("DEPS", "WARN", "SETUP", "restoring components — ytdlp")
+        color = _log_line_segments(line, {"degraded": True})[0][1]
+        assert color == LOG_COLOR_WARN, f"복구중이 주황이 아니다: {line}"
+
     def test_no_verdict_means_neutral_not_guessed(self):
         """[v3.13.0 회귀] verdict 없으면 **중립** — 태그로 색을 추정하지 않는다.
 

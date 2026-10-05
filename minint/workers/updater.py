@@ -141,19 +141,19 @@ class UpdateWorker(QThread):
             # [한 줄만] 항목별로 다 찍으면 화면이 지저분해진다(요구사항).
             # 무엇이 막혔는지만 한 줄로 요약한다. 상세는 F12가 원본 창고다.
             if blocking:
-                # [PLAN-20261005-DEPS-13 Task 3.1]
-                # Gate.BLOCK은 heal이 복구하는 상태다. 적색 FAIL 대신 주황 WARN
-                # 복구중 표기로 통일한다 (사용자 기대: WARN 1줄 → progress n줄
-                # → ready 1줄). 게이트 차단 사실은 blocking=True 플래그가
-                # 그대로 싣는다 — 판정은 플래그, 표기는 WARN이다. LOGGING_POLICY
-                # §2 FAIL 차단어 예외: 이 줄은 "장애"가 아니라 "복구중"이다.
-                # 컴포넌트 상세행(check_deps)과 F12 원문은 그대로 보존한다.
+                # [PLAN-20261005-DEPS-13 Task 3.1 정정]
+                # Gate.BLOCK은 heal이 복구하는 상태다. 주황 WARN 복구중 표기.
+                # 색상 계약: _log_line_segments는 blocking 플래그를 빨강으로
+                # 렌더하므로 blocking=True를 실으면 WARN 문자와 어긋난다.
+                # degraded=True를 싣는다 — 주황 + "저하됐으나 복구 중" 의미 일치.
+                # 게이트 차단 사실은 _deps_failed + report_deps(False)가 별도 보유.
+                # LOGGING_POLICY §2 FAIL 차단어 예외: "장애"가 아닌 "복구중".
                 raw_log.raw(
                     "deps",
                     emit_component(
                         "DEPS", "WARN", "SETUP",
                         f"restoring components — {', '.join(blocking)}",
-                        blocking=True,
+                        degraded=True,
                     ),
                     to_tui=True,
                 )

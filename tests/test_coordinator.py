@@ -575,6 +575,32 @@ class TestDepsGateSemantics:
         coord.report_pot(True, "staged")
         assert coord._ready_emitted is True
 
+    def test_upgrade_double_report_emits_once(self):
+        """[이중 보고 방지] Qt Signal + EventBus 중복 보고는 TUI 1줄만."""
+        from unittest.mock import Mock
+
+        coord = StartupCoordinator(Mock())
+        captured = []
+        coord._emit = lambda stage, status, msg, **kw: captured.append((stage, status, msg))
+        coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "1 components provisioned")
+        coord.report_upgrade(True, "1 components provisioned")  # EventBus 재보고
+        coord.report_pot(True, "staged")
+        assert captured == [("SYS", "READY", "update 1 components provisioned — Environment ready")], (
+            f"중복 보고가 TUI를 늘렸다: {captured}"
+        )
+
+    def test_ready_synthesizes_update_summary_only_for_heal_or_update(self):
+        """[TUI 3줄] READY 합성은 heal·update 한정. 정상 기동은 기존 계약 유지."""
+        from unittest.mock import Mock
+
+        coord = StartupCoordinator(Mock())
+        captured = []
+        coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
+        coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
+        coord.report_pot(True, "staged")
+        assert captured == ["Environment ready"], f"정상 기동 합성 금지: {captured}"
+
 
 class TestForceUnlockRemoved:
     """[v3.8.1] force_unlock 제거 검증 — 폴백 제거로 READY는 deps 성공 시에만."""

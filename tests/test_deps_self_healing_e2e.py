@@ -72,17 +72,17 @@ def test_blocking_summary_is_recovery_warn_not_hard_fail(monkeypatch):
     assert summary.status == "WARN", f"복구중은 WARN이어야 한다: {summary.status!r}"
     assert summary.scope == "SETUP"
     assert "ytdlp" in summary.msg
-    assert getattr(summary, "blocking", False) is True
+    # [정정] 색상 계약: blocking 플래그는 빨강 렌더. degraded가 주황.
+    assert getattr(summary, "degraded", False) is True
+    assert not getattr(summary, "blocking", False)
 
 
-def test_orchestrator_repair_lifecycle_emits_tui_aggregate_slots(monkeypatch):
-    """[PLAN-20261005-DEPS-13 Task 3.2] repair 생애주기는 TUI aggregate 2줄.
+def test_orchestrator_repair_lifecycle_is_f12_only(monkeypatch):
+    """[PLAN-20261005-DEPS-13 Task 3.2 정정] repair 생애주기는 F12 전용 감사.
 
-    LOGGING_POLICY §2.5 n+2 슬롯: aggregate 시작 1 + 컴포넌트 n + 완료 1.
-    여기서 aggregate 2줄(시작 WARN + 완료 OK)을 고정한다. 컴포넌트 n줄은
-    ProvisioningManager 진행률 경로가 담당한다.
-    정상 POT prewarm에는 HEAL 이벤트를 발행하지 않는다 (과잉 표기 방지) —
-    prewarm은 빌드 경로이지 손상 복구가 아니다.
+    TUI 3줄 목표(WARN 1 + progress n + READY 1)에 aggregate 시작/완료를
+    올리면 8줄 팽창이 된다. Zero Redundancy — F12 원문으로 격리한다.
+    n+2 슬롯 중 aggregate 2줄은 F12에서, 컴포넌트 n줄은 progress 경로에서.
     """
     from minint.core.diagnostics import raw_log_handler as raw_log
     from minint.infra.provisioning.orchestrator import DependencyOrchestrator
@@ -99,13 +99,13 @@ def test_orchestrator_repair_lifecycle_emits_tui_aggregate_slots(monkeypatch):
     assert orchestrator.begin_repair(State.DAMAGE) is True
     orchestrator.complete_repair(True)
 
-    tui_events = [ev for ev, kw in captured if kw.get("to_tui") is True]
-    heal_events = [ev for ev in tui_events if ev.scope == "HEAL"]
+    heal_events = [ev for ev, kw in captured if ev.scope == "HEAL"]
     assert len(heal_events) >= 2, f"aggregate 시작+완료 2줄이 필요하다: {len(heal_events)}"
     assert heal_events[0].status == "WARN", "시작은 복구중 WARN"
     assert heal_events[-1].status == "OK", "완료는 OK"
-    # EVALUATING(RUN)은 TUI 잡음이므로 제외된다
-    assert all(ev.status != "RUN" for ev in heal_events)
+    # TUI에는 올라가지 않는다 — F12 전용
+    tui_heal = [ev for ev, kw in captured if kw.get("to_tui") is True and ev.scope == "HEAL"]
+    assert tui_heal == [], f"aggregate가 TUI를 오염시켰다: {tui_heal}"
 
 
 def test_zero_byte_binary_is_repaired_before_startup_ready(tmp_path):

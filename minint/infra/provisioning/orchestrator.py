@@ -117,11 +117,11 @@ class DependencyOrchestrator:
         if self.emit is not None:
             self.emit(state, message)
             return
-        # [PLAN-20261005-DEPS-13 Task 3.2]
-        # repair 생애주기는 TUI n+2 슬롯의 aggregate 2줄(시작 1 + 완료 1)이다.
-        # 종전 to_tui=False라 heal이 돌아도 화면에 aggregate가 없었다.
-        # REPAIRING/PROVISIONING → WARN 복구중, READY/HEALTHY → OK 완료,
-        # FAILED_LOCK → FAIL 잠금. F12 원문은 동일 이벤트가 자동 투영된다.
+        # [PLAN-20261005-DEPS-13 Task 3.2 정정]
+        # repair 생애주기는 F12 전용 감사로 격리한다 (Zero Redundancy).
+        # TUI 3줄 목표: WARN 1줄(worker 요약) + progress n줄 + READY 1줄.
+        # aggregate 시작/완료를 TUI에 올리면 8줄 팽창의 주범이 된다.
+        # F12 원문은 동일 이벤트가 자동 투영된다.
         # LOGGING_POLICY §2.5: HEAL scope는 실제 손상 복구에만 사용한다.
         if state in {LifecycleState.REPAIRING, LifecycleState.PROVISIONING}:
             status = "WARN"
@@ -134,5 +134,5 @@ class DependencyOrchestrator:
         raw_log.raw(
             "provisioning",
             emit_component("DEPS", status, "HEAL", message),
-            to_tui=status in {"WARN", "OK", "FAIL"},
+            to_tui=False,
         )
