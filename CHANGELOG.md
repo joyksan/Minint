@@ -8,6 +8,26 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 의존성 자가치유 heal 배선 단절 복구 (fix)
+
+#### 변경
+
+- `HealthAuditor` 디렉터리 구성원 무결성을 `manifest` SSOT에 위임 (ADR-027) — yt-dlp 부분 결손이 `HEALTHY`로 통과하던 과소 감지 해소
+- `MainWindow` heal 트리거를 `startup_state()` 재판정에서 `Gate.BLOCK` 소비(`_deps_failed`)로 전환 (ADR-028) — 이중 진실 해소
+- Gate.BLOCK TUI 1줄 요약을 적색 `FAIL`에서 주황 `WARN restoring components`로 전환 — 복구중 표기
+- `DependencyOrchestrator` repair 생애주기를 TUI 가시화 (aggregate 시작 WARN + 완료 OK, n+2 슬롯)
+- `manifest.json` "구현 예정" 표기 정정 (`HANDOVER.md`, `deps_architecture.md`) — 실물은 이미 SSOT 동작 중
+
+#### 이유
+
+선행 플랜 [10]은 상태 머신과 복구 워커를 완성했으나, 둘을 잇는 배선 단 하나가 약한 판정기(`install_path` 하나만 보는 `HealthAuditor`)에 물려 있었다. `yt_dlp/extractor` 삭제 시 DAMAGE는 정확히 감지됐으나 재수급이 일어나지 않고 `DEPS FAIL`만 남았다. 판정 SSOT 단일화 + heal 트리거 소비 전환으로 복구 배선을 이었다.
+
+#### 검증
+
+- `1176 passed, 19 skipped, 1 warning` (기준 1169 + 신규 7, 신규 실패 0건) / `ruff check` 0건
+- 단절 증명 테스트 역전 (`test_partial_ytdlp_damage_is_seen_by_both_judges` → DAMAGE 일치)
+- 부분 결손 heal E2E (DAMAGE → heal → READY, 1회 상한 FAILED_LOCK)
+
 ### 2026-10-05 — v4.0.0 : 시스템 폰트 전수 조회 제거 (perf/refactor)
 
 #### 변경
