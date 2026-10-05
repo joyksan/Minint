@@ -285,7 +285,7 @@ def get_row_rect(spec: ColumnSpec, index: int, char_w: int) -> tuple:
     return (int(spec.x), int(y), int(width), int(ROW_HEIGHT))
 
 
-def hit_test(x: int, y: int, specs: tuple, char_w: int, n_rows: int) -> Optional:
+def hit_test(x: int, y: int, specs: tuple, char_w: int, n_rows: int) -> Optional[tuple]:
     """마우스 좌표 → `(column, index)` 또는 `None`.
 
     `column` 은 `"video"` / `"audio"` 문자열이다. 어느 행 사각형에도
