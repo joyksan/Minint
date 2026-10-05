@@ -1,8 +1,9 @@
-# tests/test_format_picker_overlay.py
-"""FormatPickerOverlay 및 수동 포맷 선택 라이프사이클 단위 테스트."""
+﻿# tests/test_format_picker_overlay.py
+"""FormatPickerController 및 수동 포맷 선택 라이프사이클 단위 테스트.
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+[v4.0.0][12] Task 4 이후: 위젯 API 대신 상태 모델·문자열 계약·시그널을 검증한다.
+"""
+
 from PySide6.QtWidgets import QApplication
 
 from minint.core.diagnostics.log_emitter_service import format_pick_menu
@@ -62,126 +63,150 @@ def _sample_formats():
     return v_list, a_list
 
 
-def test_format_picker_overlay_init_and_populate():
-    """오버레이 위젯 초기화 및 비디오/오디오 목록 조판 검증."""
+def test_format_picker_controller_init_and_format_lines():
+    """컨트롤러 초기화 및 포맷 선택 표 문자열 생성 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    dlg = FormatPickerOverlay(v_list, a_list)
+    ctrl = FormatPickerOverlay(v_list, a_list)
 
-    assert dlg.list_video.count() == 3
-    assert dlg.list_audio.count() == 2
+    # 행 모델 검증
+    assert len(ctrl.video_rows) == 3
+    assert len(ctrl.audio_rows) == 2
 
-    # 첫 번째 비디오 (BEST)
-    item_v0 = dlg.list_video.item(0)
-    assert item_v0.data(Qt.ItemDataRole.UserRole) == "616"
-    assert "1080p" in item_v0.text()
-    assert "AV1" in item_v0.text()
-    assert "[BEST]" in item_v0.text()
+    # 비디오 행 검증
+    assert ctrl.video_rows[0].id == "616"
+    assert ctrl.video_rows[0].res == "1080p"
+    assert "AV1" in ctrl.video_rows[0].codec
+    assert ctrl.video_rows[0].tag == "[BEST]"
 
-    # 두 번째 비디오 (VP9)
-    item_v1 = dlg.list_video.item(1)
-    assert item_v1.data(Qt.ItemDataRole.UserRole) == "303"
-    assert "VP9" in item_v1.text()
+    assert ctrl.video_rows[1].id == "303"
+    assert "VP9" in ctrl.video_rows[1].codec
+    assert ctrl.video_rows[1].tag == ""
 
-    # 세 번째 비디오 (H264 COMPAT)
-    item_v2 = dlg.list_video.item(2)
-    assert item_v2.data(Qt.ItemDataRole.UserRole) == "137"
-    assert "H264" in item_v2.text()
-    assert "[COMPAT]" in item_v2.text()
+    assert ctrl.video_rows[2].id == "137"
+    assert "H264" in ctrl.video_rows[2].codec
+    assert ctrl.video_rows[2].tag == "[COMPAT]"
 
-    # 첫 번째 오디오 (OPUS BEST)
-    item_a0 = dlg.list_audio.item(0)
-    assert item_a0.data(Qt.ItemDataRole.UserRole) == "251"
-    assert "OPUS" in item_a0.text()
-    assert "[BEST]" in item_a0.text()
+    # 오디오 행 검증
+    assert ctrl.audio_rows[0].id == "251"
+    assert "OPUS" in ctrl.audio_rows[0].codec
+    assert ctrl.audio_rows[0].tag == "[BEST]"
 
-    # 두 번째 오디오 (AAC COMPAT)
-    item_a1 = dlg.list_audio.item(1)
-    assert item_a1.data(Qt.ItemDataRole.UserRole) == "140"
-    assert "AAC" in item_a1.text()
-    assert "[COMPAT]" in item_a1.text()
+    assert ctrl.audio_rows[1].id == "140"
+    assert "AAC" in ctrl.audio_rows[1].codec
+    assert ctrl.audio_rows[1].tag == "[COMPAT]"
 
-    # 선택 프리뷰 확인
-    assert "ACTIVE:" not in dlg.lbl_active.text()
-    assert "#616" in dlg.lbl_active.text()
-    assert "#251" in dlg.lbl_active.text()
+    # 포맷 선택 표 문자열 생성 검증
+    lines = ctrl.build_format_picker_lines()
+    assert isinstance(lines, list)
+    assert len(lines) > 0
+    # 모든 행이 같은 폭
+    widths = {len(line) for line in lines}
+    assert len(widths) == 1, f"행마다 폭이 다름: {widths}"
+    # 구분선 글리프 없음
+    assert not any("│" in line for line in lines)
+    # 선택 마커 존재
+    assert any(line.lstrip().startswith(">") for line in lines)
+    # 포커스 표시
+    assert any("(Focus)" in line for line in lines)
 
 
-def test_format_picker_overlay_empty_fallbacks():
-    """빈 목록 입력 시 fallback (none/auto) 조판 검증."""
+def test_format_picker_controller_empty_fallbacks():
+    """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()
-    dlg = FormatPickerOverlay([], [])
+    ctrl = FormatPickerOverlay([], [])
 
-    assert dlg.list_video.count() == 1
-    assert dlg.list_video.item(0).data(Qt.ItemDataRole.UserRole) == "none"
+    assert len(ctrl.video_rows) == 1
+    assert ctrl.video_rows[0].id == "none"
+    assert ctrl.video_rows[0].is_fallback is True
 
-    assert dlg.list_audio.count() == 1
-    assert dlg.list_audio.item(0).data(Qt.ItemDataRole.UserRole) == "auto"
+    assert len(ctrl.audio_rows) == 1
+    assert ctrl.audio_rows[0].id == "auto"
+    assert ctrl.audio_rows[0].is_fallback is True
 
-    assert "ACTIVE:" not in dlg.lbl_active.text()
+    # 문자열 생성에도 fallback 반영
+    lines = ctrl.build_format_picker_lines()
+    assert any("none" in line for line in lines)
+    assert any("auto" in line for line in lines)
 
 
-def test_format_picker_overlay_selection_and_signals():
-    """선택 변경 시 ACTIVE 갱신 및 confirm/cancel 시그널 방출 검증."""
+def test_format_picker_controller_selection_and_signals():
+    """선택 상태 변경 및 confirm/cancel 시그널 방출 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    dlg = FormatPickerOverlay(v_list, a_list)
+    ctrl = FormatPickerOverlay(v_list, a_list)
 
     confirmed = []
     cancelled = []
-    dlg.format_confirmed.connect(lambda v, a: confirmed.append((v, a)))
-    dlg.format_cancelled.connect(lambda: cancelled.append(True))
+    ctrl.format_confirmed.connect(lambda v, a: confirmed.append((v, a)))
+    ctrl.format_cancelled.connect(lambda: cancelled.append(True))
+
+    # 초기 선택 상태
+    assert ctrl.selected_video_id == "616"
+    assert ctrl.selected_audio_id == "251"
 
     # 비디오 2번째 행(303), 오디오 2번째 행(140) 선택
-    dlg.list_video.setCurrentRow(1)
-    dlg.list_audio.setCurrentRow(1)
+    ctrl.video_index = 1
+    ctrl.audio_index = 1
 
-    assert "#303" in dlg.lbl_active.text()
-    assert "#140" in dlg.lbl_active.text()
+    assert ctrl.selected_video_id == "303"
+    assert ctrl.selected_audio_id == "140"
 
     # 확정 호출
-    dlg._confirm_selection()
+    ctrl.on_enter()
     assert confirmed == [("303", "140")]
 
     # 취소 호출
-    dlg._cancel_selection()
+    ctrl.on_escape()
     assert cancelled == [True]
 
 
-def test_format_picker_overlay_keyboard_navigation():
-    """키보드 Tab 포커스 전환 및 Return/Esc 키 이벤트 처리 검증."""
+def test_format_picker_controller_keyboard_navigation():
+    """키보드 액션 메서드( Tab/Up/Down/Enter/Esc ) 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    dlg = FormatPickerOverlay(v_list, a_list)
+    ctrl = FormatPickerOverlay(v_list, a_list)
 
     confirmed = []
     cancelled = []
-    dlg.format_confirmed.connect(lambda v, a: confirmed.append((v, a)))
-    dlg.format_cancelled.connect(lambda: cancelled.append(True))
+    ctrl.format_confirmed.connect(lambda v, a: confirmed.append((v, a)))
+    ctrl.format_cancelled.connect(lambda: cancelled.append(True))
 
-    # 초기 상태: video 포커스
-    assert dlg._current_focus == "video"
-    assert "Focus" in dlg.lbl_v_header.text()
+    # 초기 상태: video 포커스, 인덱스 0
+    assert ctrl.focus_column == "video"
+    assert ctrl.video_index == 0
+    assert ctrl.audio_index == 0
 
-    # Tab 입력 -> audio 포커스로 전환
-    tab_event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier)
-    dlg.keyPressEvent(tab_event)
-    assert dlg._current_focus == "audio"
-    assert "Focus" in dlg.lbl_a_header.text()
+    # Tab -> audio 포커스로 전환
+    ctrl.on_tab()
+    assert ctrl.focus_column == "audio"
 
-    # Tab 다시 입력 -> video 포커스로 복귀
-    dlg.keyPressEvent(tab_event)
-    assert dlg._current_focus == "video"
-    assert "Focus" in dlg.lbl_v_header.text()
+    # Tab 다시 -> video 포커스로 복귀
+    ctrl.on_tab()
+    assert ctrl.focus_column == "video"
 
-    # Return 키 -> confirm 시그널 방출
-    enter_event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
-    dlg.keyPressEvent(enter_event)
-    assert confirmed == [("616", "251")]
+    # Down -> video 인덱스 증가
+    ctrl.on_down()
+    assert ctrl.video_index == 1
 
-    # Escape 키 -> cancel 시그널 방출
-    esc_event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
-    dlg.keyPressEvent(esc_event)
+    # Down -> video 인덱스 증가 (마지막)
+    ctrl.on_down()
+    assert ctrl.video_index == 2
+
+    # Down -> 경계에서 더 이상 증가 안 함
+    ctrl.on_down()
+    assert ctrl.video_index == 2
+
+    # Up -> video 인덱스 감소
+    ctrl.on_up()
+    assert ctrl.video_index == 1
+
+    # Enter -> confirm
+    ctrl.on_enter()
+    assert confirmed == [("303", "251")]
+
+    # Escape -> cancel
+    ctrl.on_escape()
     assert cancelled == [True]
 
 
@@ -196,9 +221,18 @@ def test_format_pick_menu_legacy_shim():
     assert any("251" in line for line in lines)
 
 
-def test_format_picker_is_embedded_widget_not_modal_dialog():
+def test_format_picker_is_not_qwidget():
+    """FormatPickerController는 QWidget이 아니다 (windowModality 등 없음)."""
     _ensure_qapp()
-    picker = FormatPickerOverlay(*_sample_formats())
+    ctrl = FormatPickerOverlay(*_sample_formats())
 
-    assert picker.windowModality() == Qt.WindowModality.NonModal
-    assert picker.parent() is None
+    # QWidget 메서드/속성이 없어야 함
+    assert not hasattr(ctrl, "windowModality")
+    assert not hasattr(ctrl, "setGeometry")
+    assert not hasattr(ctrl, "raise_")
+    assert not hasattr(ctrl, "show")
+    assert not hasattr(ctrl, "paintEvent")
+    assert not hasattr(ctrl, "list_video")
+    assert not hasattr(ctrl, "list_audio")
+    assert not hasattr(ctrl, "lbl_active")
+    assert not hasattr(ctrl, "_current_focus")

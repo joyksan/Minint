@@ -8,6 +8,34 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-05 — v4.0.0 : 포맷 선택기 콘솔 라이프사이클 컨트롤러 전환 (refactor/ui)
+
+#### 변경
+
+- `FormatPickerOverlay(QWidget)` → `FormatPickerController(QObject)` 완전 전환: `QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout` 위젯 트리 제거, `paintEvent`, `setGeometry`, `raise_`, `show` 렌더링 경로 0건
+- 포맷 선택 표를 `minint.core.media.format_picker_lines()` 순수 문자열 포매터로 생성: 모노스페이스 고정폭, 구분선 글리프(`│`) 0건, 선택 마커(`>`), 포커스 표시(`(Focus)`) 모두 문자열 계약
+- 콘솔 버퍼에 `component_id="format-picker-table"`로 제자리 치환: `ConciseLogConsole.replace_component()` 호출, append가 아닌 in-place 교체
+- 키보드 내비게이션(Tab/Shift+Tab/Up/Down/Enter/Escape) → `MainWindow.keyPressEvent`에서 PICKING 상태 시 컨트롤러 라우팅
+- geometry 모듈(`ColumnSpec`, `compute_column_x`, `compute_row_y`, `hit_test`)과 정규화 함수(`normalize_video_formats`, `normalize_audio_formats`)는 순수 Python으로 보존 (headless 검증 가능)
+- `format_confirmed(str, str)` / `format_cancelled()` 시그널 시그니처 100% 유지, MainWindow 배선(`_show_pick_menu`, `_on_format_confirmed`, `_on_format_cancelled`, `_cancel_pick`, `_submit_pick`) 교체
+
+#### 이유
+
+기존 `FormatPickerOverlay`는 `QListWidget` + QSS + `setGeometry/raise_` 덮어쓰기 구조로, TUI 정설("텍스트는 콘솔 버퍼, 선만 QPainter")과 위배됐다. 위젯이 컬럼 폭·행 높이·선택 배경을 결정해 조판 소유권이 Qt에 있었고, 테스트 6건이 위젯 API(`list_video`, `lbl_active`)에 결합돼 위반을 감지 못 했다. 문자열 조판으로 전환해 앱이 좌표와 내용을 소유하고, Qt는 입력만 전달하도록 경계를 복원했다.
+
+#### 검증
+
+- `tests/test_format_picker_pixel_render.py`: **53 passed** (행 모델, geometry, hit-test, 문자열 계약)
+- `tests/test_format_picker_overlay.py`: **6 passed** (상태 모델, 시그널, 키보드 액션, 위젯 속성 없음 검증)
+- `tests/test_analyze_state.py`: **10 passed** (분석→선택→확정/취소 흐름)
+- `tests/test_gate_integration.py`: **5 passed** (게이트 연동)
+- 전체 회귀: **기준선 대비 신규 실패 0건**, `ruff check` 0건
+- 위젯 잔여 grep: `QListWidget|QLabel|QFrame|paintEvent|setGeometry|raise_` → 코드 0건 (주석만)
+
+#### 참조 플랜
+
+[`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md) — Task 1~6 완료, Task 7(문서 동기화) 진행 중
+
 ### 2026-10-05 — v4.0.0 : 의존성 자가치유 heal 배선 단절 복구 (fix)
 
 #### 변경

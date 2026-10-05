@@ -1,4 +1,3 @@
-import contextlib
 import copy
 import os
 import platform
@@ -1870,6 +1869,37 @@ class MainWindow(QMainWindow):
                 self.pick_txt()
             event.accept()
             return
+
+        # PICKING 상태에서 포맷 선택 컨트롤러로 키 라우팅
+        state = self.get_current_app_state()
+        if state == "PICKING":
+            ctrl = getattr(self, "_format_picker_controller", None)
+            if ctrl is not None:
+                if key == Qt.Key.Key_Tab:
+                    # Shift+Tab은 Backtab으로 처리
+                    if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                        ctrl.on_backtab()
+                    else:
+                        ctrl.on_tab()
+                    event.accept()
+                    return
+                if key == Qt.Key.Key_Up:
+                    ctrl.on_up()
+                    event.accept()
+                    return
+                if key == Qt.Key.Key_Down:
+                    ctrl.on_down()
+                    event.accept()
+                    return
+                if key == Qt.Key.Key_Return or key == Qt.Key.Key_Enter:
+                    ctrl.on_enter()
+                    event.accept()
+                    return
+                if key == Qt.Key.Key_Escape:
+                    ctrl.on_escape()
+                    event.accept()
+                    return
+
         if key == Qt.Key.Key_Escape:
             self._esc_action()
             event.accept()
@@ -2060,33 +2090,28 @@ class MainWindow(QMainWindow):
             self.update_ui_state()
             return
 
-        from minint.ui.components.format_picker_overlay import FormatPickerOverlay
+        from minint.ui.components.format_picker_overlay import FormatPickerController
 
         self.ctrl._set_picking(True)
         self.update_ui_state()
 
-        is_real_widget = isinstance(self, QWidget)
-        if is_real_widget:
-            overlay = FormatPickerOverlay(
-                v_list, a_list, parent=self.te_concise.viewport()
-            )
-            self._format_picker_overlay = overlay
-            cb_confirm = getattr(self, "_on_format_confirmed", None)
-            if cb_confirm:
-                overlay.format_confirmed.connect(cb_confirm)
-            cb_cancel = getattr(self, "_on_format_cancelled", None)
-            if cb_cancel:
-                overlay.format_cancelled.connect(cb_cancel)
+        # 포맷 선택 컨트롤러 생성 및 콘솔에 렌더링
+        ctrl = FormatPickerController(v_list, a_list)
+        ctrl.set_console(self.console)
+        ctrl.format_confirmed.connect(self._on_format_confirmed)
+        ctrl.format_cancelled.connect(self._on_format_cancelled)
+        self._format_picker_controller = ctrl
 
-            viewport = self.te_concise.viewport()
-            width = max(720, viewport.width() - 16)
-            height = min(440, max(320, viewport.height() - 16))
-            overlay.setGeometry(8, max(8, viewport.height() - height - 8), width, height)
-            overlay.show()
-            overlay.raise_()
+        # 초기 렌더링
+        ctrl.render_to_console()
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
-        self._format_picker_overlay = None
+        # 포맷 선택 컨트롤러 정리
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl:
+            ctrl.remove_from_console()
+            self._format_picker_controller = None
+
         self.ctrl._set_picking(False)
         targets = getattr(self, "_pick_targets", None)
         if not targets and hasattr(self, "action_bar"):
@@ -2112,7 +2137,12 @@ class MainWindow(QMainWindow):
             self._start_download(list(targets), v_id, a_id)
 
     def _on_format_cancelled(self) -> None:
-        self._format_picker_overlay = None
+        # 포맷 선택 컨트롤러 정리
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl:
+            ctrl.remove_from_console()
+            self._format_picker_controller = None
+
         self.ctrl._set_picking(False)
         self._pick_pending = False
         self._pick_targets = []
@@ -2168,19 +2198,17 @@ class MainWindow(QMainWindow):
         )
 
     def _submit_pick(self):
-        overlay = getattr(self, "_format_picker_overlay", None)
-        if overlay is not None and hasattr(overlay, "_confirm_selection"):
-            with contextlib.suppress(RuntimeError, AttributeError):
-                overlay._confirm_selection()
-                return
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is not None:
+            ctrl.on_enter()
+            return
         self.ctrl._set_picking(False)
 
     def _cancel_pick(self):
-        overlay = getattr(self, "_format_picker_overlay", None)
-        if overlay is not None and hasattr(overlay, "_cancel_selection"):
-            with contextlib.suppress(RuntimeError, AttributeError):
-                overlay._cancel_selection()
-                return
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is not None:
+            ctrl.on_escape()
+            return
         self._on_format_cancelled()
 
     def skip_current(self):

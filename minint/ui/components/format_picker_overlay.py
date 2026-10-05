@@ -1,33 +1,25 @@
-# minint/ui/components/format_picker_overlay.py
-"""[v4.0.0] 수동 포맷 선택 픽셀 렌더링 오버레이 (Pixel-rendered Format Picker).
+﻿# minint/ui/components/format_picker_overlay.py
+"""[v4.0.0] 수동 포맷 선택 상태 컨트롤러 (Console Lifecycle Controller).
 
-Clean 2-Line 콘솔 텍스트를 오염시키지 않고, yt-dlp의 비디오/오디오 스트림 스펙을
-좌우 2열 모노스페이스 박스로 픽셀 단위 렌더링하여 마우스/키보드로 직관적으로 선택할 수 있는 다이얼로그.
+픽셀 렌더링 오버레이 위젯을 제거하고, 콘솔 버퍼에 포맷 선택 표를
+문자열로 적재/갱신하는 컨트롤러로 축소한다.
 
-[v4.0.0][12] 설계 계약:
-- 행 데이터(`FormatRow`)와 좌표 산출(geometry)은 **순수 Python**이 소유한다.
-- Qt는 `QPainter` 출력 백엔드와 이벤트 전달 계층으로만 사용한다.
-- 따라서 아래 `FormatRow` / `normalize_*_formats()` 는 QWidget 인스턴스를 만들지 않는다.
+[v4.0.0][12] Task 4 설계 계약:
+- QWidget 상속 제거 -> QObject 기반 상태 머신
+- `format_picker_lines()`로 생성된 문자열 블록을 콘솔에 `component_id`로 제자리 치환
+- 위젯 트리(`QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout`) 완전 제거
+- `setGeometry()`, `raise_()`, `show()`, `paintEvent()` 등 렌더링 경로 0건
+- `format_confirmed(str, str)` / `format_cancelled()` 시그니처 100% 유지
 """
 
 from dataclasses import dataclass
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QObject, Signal
 
-from minint.core.media import short_codec
-from minint.ui import theme
+from minint.core.media import format_picker_lines
 
-# ── 표시 태그 SSOT ────────────────────────────────────────────────
+# 표식 태그 SSOT
 TAG_BEST = "[BEST]"
 TAG_COMPAT = "[COMPAT]"
 
@@ -85,7 +77,7 @@ def _audio_bitrate_text(value) -> str:
 
 
 def normalize_video_formats(v_list) -> list:
-    """yt-dlp 비디오 포맷 dict → `FormatRow` 리스트.
+    """yt-dlp 비디오 포맷 dict -> `FormatRow` 리스트.
 
     빈 입력 시 `id == "none"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
     """
@@ -99,7 +91,7 @@ def normalize_video_formats(v_list) -> list:
             fps_str = str(round(float(fps))) if fps else "-"
         except (TypeError, ValueError):
             fps_str = "-"
-        vcodec = short_codec(f.get("vcodec"))
+        vcodec = normalize_video_codec(f.get("vcodec"))
         ext = str(f.get("ext") or "mp4")
         tag = TAG_BEST if idx == 0 else (TAG_COMPAT if vcodec == "H264" else "")
         rows.append(
@@ -120,7 +112,7 @@ def normalize_video_formats(v_list) -> list:
 
 
 def normalize_audio_formats(a_list) -> list:
-    """yt-dlp 오디오 포맷 dict → `FormatRow` 리스트.
+    """yt-dlp 오디오 포맷 dict -> `FormatRow` 리스트.
 
     빈 입력 시 `id == "auto"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
     """
@@ -129,7 +121,7 @@ def normalize_audio_formats(a_list) -> list:
         f = f or {}
         fid = str(f.get("format_id") or f.get("id") or "?")
         raw_acodec = str(f.get("acodec") or "")
-        acodec = short_codec(raw_acodec)
+        acodec = normalize_audio_codec(raw_acodec)
         ext = str(f.get("ext") or "m4a")
         is_aac = "AAC" in acodec or "aac" in raw_acodec.lower()
         tag = TAG_BEST if idx == 0 else (TAG_COMPAT if is_aac else "")
@@ -152,7 +144,41 @@ def normalize_audio_formats(a_list) -> list:
     return rows
 
 
-# ── geometry SSOT (Task 2) ─────────────────────────────────────────
+def normalize_video_codec(vcodec: str) -> str:
+    """비디오 코덱 정규화 (core.media.short_codec와 동일 로직)."""
+    if not vcodec or vcodec.lower() == "none":
+        return "-"
+    v = vcodec.lower()
+    if "av01" in v or "av1" in v:
+        return "AV1"
+    if "vp09" in v or "vp9" in v:
+        return "VP9"
+    if "avc" in v or "h264" in v or "h.264" in v:
+        return "H264"
+    if "hevc" in v or "h265" in v:
+        return "H265"
+    return vcodec.upper()[:10]
+
+
+def normalize_audio_codec(acodec: str) -> str:
+    """오디오 코덱 정규화 (core.media.short_codec와 동일 로직)."""
+    if not acodec or acodec.lower() == "none":
+        return "-"
+    a = acodec.lower()
+    if "opus" in a:
+        return "OPUS"
+    if "mp4a" in a or "aac" in a or "m4a" in a:
+        return "AAC"
+    if "vorbis" in a:
+        return "VORBIS"
+    if "flac" in a:
+        return "FLAC"
+    if "mp3" in a:
+        return "MP3"
+    return acodec.upper()[:10]
+
+
+# geometry SSOT (Task 2)
 # 좌표는 모두 정수 픽셀이며, paint와 hit-test가 이 값들을 공유한다.
 
 #: 좌/우 컬럼의 셀 문자 폭 (모노스페이스 기준 슬롯 수)
@@ -277,7 +303,7 @@ def compute_body_top(char_w: int) -> int:
 
 def get_row_rect(spec: ColumnSpec, index: int, char_w: int) -> tuple:
     """행 사각형을 `(x, y, w, h)` 정수 튜플로 반환한다."""
-    y = compute_row_y(index, char_w, 10**6)
+    y = compute_row_y(index, char_w, 1000000)
     width = spec.width_px
     if spec.cell_count == len(AUDIO_COL_WIDTHS):
         # 오디오 컬럼은 TAG 를 본문 뒤에 덧붙인다.
@@ -286,7 +312,7 @@ def get_row_rect(spec: ColumnSpec, index: int, char_w: int) -> tuple:
 
 
 def hit_test(x: int, y: int, specs: tuple, char_w: int, n_rows: int) -> Optional[tuple]:
-    """마우스 좌표 → `(column, index)` 또는 `None`.
+    """마우스 좌표 -> `(column, index)` 또는 `None`.
 
     `column` 은 `"video"` / `"audio"` 문자열이다. 어느 행 사각형에도
     속하지 않으면 `None` 을 반환한다.
@@ -309,264 +335,147 @@ def hit_test(x: int, y: int, specs: tuple, char_w: int, n_rows: int) -> Optional
     return None
 
 
-class FormatPickerOverlay(QWidget):
-    """콘솔 내부에 렌더링되는 yt-dlp 스트림 포맷 선택 박스."""
+class FormatPickerController(QObject):
+    """포맷 선택 상태 머신 (콘솔 라이프사이클 컨트롤러).
 
-    # (video_format_id, audio_format_id) 확정 방출
+    - 더 이상 QWidget이 아니다
+    - 위젯 렌더링 코드 0건
+    - `format_picker_lines()`로 문자열 블록 생성
+    - selection state: video_index, audio_index, focus_column
+    - 키보드/마우스 입력은 MainWindow가 처리, 컨트롤러는 상태만 관리
+    """
+
     format_confirmed = Signal(str, str)
     format_cancelled = Signal()
 
+    COMPONENT_ID = "format-picker-table"
+
     def __init__(self, v_list: list, a_list: list, parent=None) -> None:
         super().__init__(parent)
-        self.v_list = list(v_list or [])
-        self.a_list = list(a_list or [])
-        self._selected_v_id = "auto"
-        self._selected_a_id = "auto"
+        self._v_rows = normalize_video_formats(v_list)
+        self._a_rows = normalize_audio_formats(a_list)
+        self._video_index = 0
+        self._audio_index = 0
+        self._focus_column = "video"  # "video" or "audio"
+        self._console = None
+        self._parent_widget = None
 
-        self.setWindowFlags(Qt.WindowType.Widget)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setMinimumSize(720, 320)
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #0e1117;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-            }
-            QLabel {
-                font-family: 'Cascadia Mono', monospace;
-                color: #c9d1d9;
-            }
-            QListWidget {
-                background-color: #161b22;
-                border: 1px solid #21262d;
-                border-radius: 4px;
-                color: #c9d1d9;
-                font-family: 'Cascadia Mono', monospace;
-                font-size: 11px;
-                outline: none;
-                padding: 4px;
-            }
-            QListWidget::item {
-                padding: 4px 6px;
-                border-radius: 3px;
-            }
-            QListWidget::item:hover {
-                background-color: #21262d;
-                color: #58a6ff;
-            }
-            QListWidget::item:selected {
-                background-color: #1f6feb;
-                color: #ffffff;
-                font-weight: bold;
-            }
-        """)
+    # --- 상태 접근자 ---
+    @property
+    def video_rows(self) -> list:
+        return self._v_rows
 
-        self._init_ui()
-        self._populate_data()
+    @property
+    def audio_rows(self) -> list:
+        return self._a_rows
 
-    def _init_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
+    @property
+    def video_index(self) -> int:
+        return self._video_index
 
-        # ── 상단 헤더 & ACTIVE 프리뷰 ──
-        header_box = QHBoxLayout()
-        title_lbl = QLabel("┌─ [ MANUAL FORMAT SELECT ]")
-        title_lbl.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 12px;")
-        header_box.addWidget(title_lbl)
-        header_box.addStretch()
-        layout.addLayout(header_box)
+    @video_index.setter
+    def video_index(self, value: int):
+        self._video_index = max(0, min(value, len(self._v_rows) - 1))
 
-        self.lbl_active = QLabel("Loading...")
-        self.lbl_active.setStyleSheet("""
-            background-color: #161b22;
-            border: 1px solid #30363d;
-            border-radius: 4px;
-            padding: 6px 10px;
-            color: #7ee787;
-            font-weight: bold;
-            font-size: 11px;
-        """)
-        layout.addWidget(self.lbl_active)
+    @property
+    def audio_index(self) -> int:
+        return self._audio_index
 
-        # ── 중앙 2열 분할 레이아웃 ──
-        body_box = QHBoxLayout()
-        body_box.setSpacing(12)
+    @audio_index.setter
+    def audio_index(self, value: int):
+        self._audio_index = max(0, min(value, len(self._a_rows) - 1))
 
-        # 1) 좌측: 비디오 열
-        v_col = QVBoxLayout()
-        v_col.setSpacing(4)
-        self.lbl_v_header = QLabel("▶ VIDEO FORMATS (Focus)")
-        self.lbl_v_header.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 11px;")
-        v_sub_header = QLabel(
-            f"{'ID':<4} {'RES':<8} {'FPS':<4} {'BITRATE':<9} {'CODEC':<10} {'EXT':<4}"
+    @property
+    def focus_column(self) -> str:
+        return self._focus_column
+
+    @focus_column.setter
+    def focus_column(self, value: str):
+        if value in ("video", "audio"):
+            self._focus_column = value
+
+    @property
+    def selected_video_id(self) -> str:
+        return self._v_rows[self._video_index].id if self._v_rows else "none"
+
+    @property
+    def selected_audio_id(self) -> str:
+        return self._a_rows[self._audio_index].id if self._a_rows else "auto"
+
+    def set_console(self, console):
+        """콘솔 레퍼런스 설정 (제자리 치환용)."""
+        self._console = console
+
+    def set_parent_widget(self, widget):
+        """부모 위젯 레퍼런스 (시그럴 연결용)."""
+        self._parent_widget = widget
+
+    # --- 문자열 조판 ---
+    def build_format_picker_lines(self) -> list:
+        """포맷 선택 표 문자열 리스트 생성."""
+        return format_picker_lines(
+            self._v_rows,
+            self._a_rows,
+            focus=self._focus_column,
+            sel_v=self._video_index,
+            sel_a=self._audio_index,
         )
-        v_sub_header.setStyleSheet("color: #8b949e; font-size: 10px; padding-left: 6px;")
-        self.list_video = QListWidget()
-        self.list_video.setFont(theme.get_tui_font(10))
-        self.list_video.itemSelectionChanged.connect(self._on_selection_changed)
-        self.list_video.itemDoubleClicked.connect(lambda _: self._confirm_selection())
-        v_col.addWidget(self.lbl_v_header)
-        v_col.addWidget(v_sub_header)
-        v_col.addWidget(self.list_video)
-        body_box.addLayout(v_col, stretch=5)
 
-        # 2) 우측: 오디오 열
-        a_col = QVBoxLayout()
-        a_col.setSpacing(4)
-        self.lbl_a_header = QLabel("  AUDIO FORMATS")
-        self.lbl_a_header.setStyleSheet("color: #8b949e; font-weight: bold; font-size: 11px;")
-        a_sub_header = QLabel(
-            f"{'ID':<4} {'BITRATE':<8} {'CODEC':<11} {'EXT':<4}"
-        )
-        a_sub_header.setStyleSheet("color: #8b949e; font-size: 10px; padding-left: 6px;")
-        self.list_audio = QListWidget()
-        self.list_audio.setFont(theme.get_tui_font(10))
-        self.list_audio.itemSelectionChanged.connect(self._on_selection_changed)
-        self.list_audio.itemDoubleClicked.connect(lambda _: self._confirm_selection())
-        a_col.addWidget(self.lbl_a_header)
-        a_col.addWidget(a_sub_header)
-        a_col.addWidget(self.list_audio)
-        body_box.addLayout(a_col, stretch=4)
+    def render_to_console(self):
+        """콘솔에 포맷 선택 표 블록 적재 (component_id로 제자리 치환)."""
+        if self._console is None:
+            return
+        lines = self.build_format_picker_lines()
+        # 전체 블록을 단일 component_id로 관리
+        # 기존 블록 제거 후 새로 추가
+        self._console.replace_component(self.COMPONENT_ID, "\n".join(lines))
 
-        layout.addLayout(body_box)
+    def remove_from_console(self):
+        """콘솔에서 포맷 선택 표 블록 제거."""
+        if self._console is None:
+            return
+        # 빈 문자열로 치환하여 제거 효과
+        self._console.replace_component(self.COMPONENT_ID, "")
 
-        # ── 하단 단축키 가이드 바 ──
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet("background-color: #21262d; max-height: 1px;")
-        layout.addWidget(sep)
+    # --- 선택 상태 동기화 ---
+    def sync_selection(self):
+        """선택 상태 변경 시 콘솔 갱신."""
+        self.render_to_console()
 
-        hint_lbl = QLabel("[↑/↓] Navigate  │  [Tab] Switch Video/Audio  │  [Enter] Confirm & Download  │  [Esc] Cancel")
-        hint_lbl.setStyleSheet("color: #8b949e; font-size: 10px; padding-top: 2px;")
-        hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(hint_lbl)
+    # --- 키보드 액션 ---
+    def on_tab(self):
+        """Tab: 포커스 컬럼 전환."""
+        self._focus_column = "audio" if self._focus_column == "video" else "video"
+        self.sync_selection()
 
-    def _populate_data(self) -> None:
-        """비디오 및 오디오 포맷 리스트 위젯 채우기."""
-        # 비디오 채우기
-        if self.v_list:
-            for idx, f in enumerate(self.v_list):
-                fid = str(f.get("format_id") or f.get("id") or "?")
-                height = int(f.get("height") or 0)
-                fps = f.get("fps") or 0
-                res = f"{height}p" if height else "audio"
-                fps_str = str(round(float(fps))) if fps else "-"
-                tbr = int(f.get("tbr") or f.get("bitrate") or 0)
-                br_str = f"{tbr / 1000:.1f}M" if tbr >= 1000 else (f"{tbr}k" if tbr > 0 else "-")
-                vcodec = short_codec(f.get("vcodec"))
-                ext = str(f.get("ext") or "mp4")
-                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if vcodec == "H264" else "")
+    def on_backtab(self):
+        """Shift+Tab: 포커스 컬럼 역전환."""
+        self.on_tab()
 
-                row_text = f"{fid:<4} {res:<8} {fps_str:<4} {br_str:<9} {vcodec:<10} {ext:<4}{tag}"
-                item = QListWidgetItem(row_text)
-                item.setData(Qt.ItemDataRole.UserRole, fid)
-                item.setData(Qt.ItemDataRole.UserRole + 1, f)
-                self.list_video.addItem(item)
-            self.list_video.setCurrentRow(0)
+    def on_up(self):
+        """Up: 현재 포커스 컬럼 인덱스 감소."""
+        if self._focus_column == "video":
+            self._video_index = max(0, self._video_index - 1)
         else:
-            item = QListWidgetItem("none (audio only)")
-            item.setData(Qt.ItemDataRole.UserRole, "none")
-            self.list_video.addItem(item)
-            self.list_video.setCurrentRow(0)
+            self._audio_index = max(0, self._audio_index - 1)
+        self.sync_selection()
 
-        # 오디오 채우기
-        if self.a_list:
-            for idx, f in enumerate(self.a_list):
-                fid = str(f.get("format_id") or f.get("id") or "?")
-                abr = int(f.get("abr") or f.get("tbr") or f.get("bitrate") or 0)
-                br_str = f"{abr}k" if 0 < abr < 1000 else (f"{round(abr / 1000)}k" if abr >= 1000 else "-")
-                acodec = short_codec(f.get("acodec"))
-                ext = str(f.get("ext") or "m4a")
-                tag = " [BEST]" if idx == 0 else (" [COMPAT]" if "AAC" in acodec or "aac" in str(f.get("acodec", "")).lower() else "")
-
-                row_text = f"{fid:<4} {br_str:<8} {acodec:<11} {ext:<4}{tag}"
-                item = QListWidgetItem(row_text)
-                item.setData(Qt.ItemDataRole.UserRole, fid)
-                item.setData(Qt.ItemDataRole.UserRole + 1, f)
-                self.list_audio.addItem(item)
-            self.list_audio.setCurrentRow(0)
+    def on_down(self):
+        """Down: 현재 포커스 컬럼 인덱스 증가."""
+        if self._focus_column == "video":
+            self._video_index = min(len(self._v_rows) - 1, self._video_index + 1)
         else:
-            item = QListWidgetItem("auto (default audio)")
-            item.setData(Qt.ItemDataRole.UserRole, "auto")
-            self.list_audio.addItem(item)
-            self.list_audio.setCurrentRow(0)
+            self._audio_index = min(len(self._a_rows) - 1, self._audio_index + 1)
+        self.sync_selection()
 
-        self._current_focus = "video"
-        self.list_video.setFocus()
-        self._update_focus_indicators()
-        self._on_selection_changed()
+    def on_enter(self):
+        """Enter: 선택 확정."""
+        self.format_confirmed.emit(self.selected_video_id, self.selected_audio_id)
 
-    def _update_focus_indicators(self) -> None:
-        """현재 포커스에 따라 컬럼 헤더 하이라이트 갱신."""
-        if getattr(self, "_current_focus", "video") == "video":
-            self.lbl_v_header.setText("▶ VIDEO FORMATS (Focus)")
-            self.lbl_v_header.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 11px;")
-            self.lbl_a_header.setText("  AUDIO FORMATS")
-            self.lbl_a_header.setStyleSheet("color: #8b949e; font-weight: bold; font-size: 11px;")
-        else:
-            self.lbl_v_header.setText("  VIDEO FORMATS")
-            self.lbl_v_header.setStyleSheet("color: #8b949e; font-weight: bold; font-size: 11px;")
-            self.lbl_a_header.setText("▶ AUDIO FORMATS (Focus)")
-            self.lbl_a_header.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 11px;")
-
-    def _on_selection_changed(self) -> None:
-        """선택 행 변경 시 상단 ACTIVE 프리뷰 라벨 업데이트."""
-        v_item = self.list_video.currentItem()
-        a_item = self.list_audio.currentItem()
-
-        v_desc = "-"
-        if v_item:
-            self._selected_v_id = v_item.data(Qt.ItemDataRole.UserRole)
-            f = v_item.data(Qt.ItemDataRole.UserRole + 1) or {}
-            height = f.get("height")
-            fps = f.get("fps")
-            fps_str = f"p{round(float(fps))}" if fps else "p"
-            res = f"{height}{fps_str}" if height else "audio"
-            vcodec = short_codec(f.get("vcodec"))
-            v_desc = f"#{self._selected_v_id} {res} {vcodec}"
-
-        a_desc = "-"
-        if a_item:
-            self._selected_a_id = a_item.data(Qt.ItemDataRole.UserRole)
-            f = a_item.data(Qt.ItemDataRole.UserRole + 1) or {}
-            abr = f.get("abr") or f.get("tbr") or ""
-            abr_str = f"{abr}k" if abr else ""
-            acodec = short_codec(f.get("acodec"))
-            a_desc = f"#{self._selected_a_id} {acodec} {abr_str}".strip()
-
-        self.lbl_active.setText(f"[Video: {v_desc}]  +  [Audio: {a_desc}]")
-
-    def _confirm_selection(self) -> None:
-        """선택 확정 후 다이얼로그 닫기."""
-        self.format_confirmed.emit(str(self._selected_v_id), str(self._selected_a_id))
-        self.close()
-
-    def _cancel_selection(self) -> None:
-        """선택 취소 후 다이얼로그 닫기."""
+    def on_escape(self):
+        """Escape: 선택 취소."""
         self.format_cancelled.emit()
-        self.close()
 
-    def keyPressEvent(self, event) -> None:
-        """키보드 내비게이션 및 단축키 핸들링."""
-        key = event.key()
-        if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-            if getattr(self, "_current_focus", "video") == "video":
-                self._current_focus = "audio"
-                self.list_audio.setFocus()
-            else:
-                self._current_focus = "video"
-                self.list_video.setFocus()
-            self._update_focus_indicators()
-            event.accept()
-            return
-        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self._confirm_selection()
-            event.accept()
-            return
-        if key == Qt.Key.Key_Escape:
-            self._cancel_selection()
-            event.accept()
-            return
-        super().keyPressEvent(event)
-        self._update_focus_indicators()
+
+# 백워드 호환성을 위한 별칭 (기존 코드가 FormatPickerOverlay를 import하는 경우)
+FormatPickerOverlay = FormatPickerController

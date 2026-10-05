@@ -38,12 +38,16 @@ class _FakeInput:
 class _FakeConsole:
     def __init__(self):
         self.cleared = 0
+        self._components = {}
 
     def clear_status_line(self):
         self.cleared += 1
 
     def add_task_separator(self):
         pass
+
+    def replace_component(self, component_id: str, msg: str):
+        self._components[component_id] = msg
 
 
 class _FakeMain:

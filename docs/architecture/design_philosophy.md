@@ -1,494 +1,454 @@
-# Minint 설계 철학 및 개발 방향성
+﻿# Minint ?ㅺ퀎 泥좏븰 諛?媛쒕컻 諛⑺뼢??
+> **湲곗???*: v4.0.0 (2026-10-05)
+> **李몄“ plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) 쨌 [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)
+> **愿??臾몄꽌**: [`core_pipeline_architecture.md`](core_pipeline_architecture.md) 쨌 [`DEVELOPMENT_GUARDRAILS.md`](../guides/DEVELOPMENT_GUARDRAILS.md)
 
-> **기준선**: v4.0.0 (2026-10-05)
-> **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)  
-> **관련 문서**: [`core_pipeline_architecture.md`](core_pipeline_architecture.md) · [`DEVELOPMENT_GUARDRAILS.md`](../guides/DEVELOPMENT_GUARDRAILS.md)
-
-이 문서는 **v4.0.0 대규모 아키텍처 개편을 통해 확립된 설계 철학**을 명문화한다.ㅎ  
-단순 규칙 목록이 아니라, 각 결정에 이른 **이유(WHY)**를 보존하여 미래의 결정이 같은 맥락 위에서 내려지도록 한다.
+??臾몄꽌??**v4.0.0 ?洹쒕え ?꾪궎?띿쿂 媛쒗렪???듯빐 ?뺣┰???ㅺ퀎 泥좏븰**??紐낅Ц?뷀븳????
+?⑥닚 洹쒖튃 紐⑸줉???꾨땲?? 媛?寃곗젙???대Ⅸ **?댁쑀(WHY)**瑜?蹂댁〈?섏뿬 誘몃옒??寃곗젙??媛숈? 留λ씫 ?꾩뿉???대젮吏?꾨줉 ?쒕떎.
 
 ---
 
-## 1. 계층 경계 및 의존성 격리
+## 1. 怨꾩링 寃쎄퀎 諛??섏〈??寃⑸━
 
-### 1.1 6대 계층 단방향 흐름
+### 1.1 6? 怨꾩링 ?⑤갑???먮쫫
 
 ```
-UI (ui/) → Control (control/) → Workers (workers/)
-         → Pipeline (pipeline/) → Core (core/) → Infra (infra/)
+UI (ui/) ??Control (control/) ??Workers (workers/)
+         ??Pipeline (pipeline/) ??Core (core/) ??Infra (infra/)
 ```
 
-이 흐름은 **데이터 흐름이 아니라 허용 의존성 방향**이다.  
-하위 계층은 상위 계층을 절대 import하지 않는다.
+???먮쫫? **?곗씠???먮쫫???꾨땲???덉슜 ?섏〈??諛⑺뼢**?대떎.
+?섏쐞 怨꾩링? ?곸쐞 怨꾩링???덈? import?섏? ?딅뒗??
 
-| 계층 | 허용 의존 | 금지 의존 |
+| 怨꾩링 | ?덉슜 ?섏〈 | 湲덉? ?섏〈 |
 | :--- | :--- | :--- |
-| `core/` | `core/` 내부 · stdlib | `infra/` `control/` `pipeline/` `ui/` `workers/` |
-| `infra/` | `core/` `infra/` · stdlib · 외부 패키지 | `ui/` `workers/` |
-| `control/` | `core/` `infra/` `control/` · PySide6 | `ui/` |
+| `core/` | `core/` ?대? 쨌 stdlib | `infra/` `control/` `pipeline/` `ui/` `workers/` |
+| `infra/` | `core/` `infra/` 쨌 stdlib 쨌 ?몃? ?⑦궎吏 | `ui/` `workers/` |
+| `control/` | `core/` `infra/` `control/` 쨌 PySide6 | `ui/` |
 | `pipeline/` | `core/` `infra/` `pipeline/` | `ui/` `workers/` |
-| `workers/` | `core/` `infra/` `pipeline/` · PySide6(Qt) | `ui/` 위젯 직접 접근 |
-| `ui/` | 전 계층 | — (최상위) |
+| `workers/` | `core/` `infra/` `pipeline/` 쨌 PySide6(Qt) | `ui/` ?꾩젽 吏곸젒 ?묎렐 |
+| `ui/` | ??怨꾩링 | ??(理쒖긽?? |
 
-### 1.2 계층 위반은 CI가 종료코드 1로 차단한다
+### 1.2 怨꾩링 ?꾨컲? CI媛 醫낅즺肄붾뱶 1濡?李⑤떒?쒕떎
 
-Phase 5에서 도입한 CI 게이트는 `core → infra` 역참조를 빌드 파이프라인에서 자동 차단한다.  
-이 게이트는 타협 없이 유지된다. **계층 위반을 허용하는 예외 케이스는 존재하지 않는다.**
+Phase 5?먯꽌 ?꾩엯??CI 寃뚯씠?몃뒗 `core ??infra` ??갭議곕? 鍮뚮뱶 ?뚯씠?꾨씪?몄뿉???먮룞 李⑤떒?쒕떎.
+??寃뚯씠?몃뒗 ????놁씠 ?좎??쒕떎. **怨꾩링 ?꾨컲???덉슜?섎뒗 ?덉쇅 耳?댁뒪??議댁옱?섏? ?딅뒗??**
 
-> **ADR**: `core/event_bus.py`의 `infra/` 이관 요청(Stage I9)이 있었으나, `core` 내부 모듈이 이벤트를 발행할 때 `infra`를 import하면 `core → infra` 계층 역류 및 순환 참조가 발생한다는 이유로 **취소**되었다. 전역 이벤트 브로커는 최하위 기반 계층(`core/`)에 잔류한다. 이 결정은 되돌리지 않는다.
+> **ADR**: `core/event_bus.py`??`infra/` ?닿? ?붿껌(Stage I9)???덉뿀?쇰굹, `core` ?대? 紐⑤뱢???대깽?몃? 諛쒗뻾????`infra`瑜?import?섎㈃ `core ??infra` 怨꾩링 ??쪟 諛??쒗솚 李몄“媛 諛쒖깮?쒕떎???댁쑀濡?**痍⑥냼**?섏뿀?? ?꾩뿭 ?대깽??釉뚮줈而ㅻ뒗 理쒗븯??湲곕컲 怨꾩링(`core/`)???붾쪟?쒕떎. ??寃곗젙? ?섎룎由ъ? ?딅뒗??
 
-### 1.3 단방향 흐름이 깨지는 순간의 비용
+### 1.3 ?⑤갑???먮쫫??源⑥????쒓컙??鍮꾩슜
 
-순환 참조는 테스트 격리를 불가능하게 만들고, Mock 대체 범위를 폭발적으로 확장시키며, CI에서 재현 불가능한 임포트 순서 의존성을 만든다. v4.0.0 이전 `core → infra` 역참조 5건이 이 비용을 실증했다.
+?쒗솚 李몄“???뚯뒪??寃⑸━瑜?遺덇??ν븯寃?留뚮뱾怨? Mock ?泥?踰붿쐞瑜???컻?곸쑝濡??뺤옣?쒗궎硫? CI?먯꽌 ?ы쁽 遺덇??ν븳 ?꾪룷???쒖꽌 ?섏〈?깆쓣 留뚮뱺?? v4.0.0 ?댁쟾 `core ??infra` ??갭議?5嫄댁씠 ??鍮꾩슜???ㅼ쬆?덈떎.
 
 ---
 
-## 2. 폴더 응집도 및 캡슐화
+## 2. ?대뜑 ?묒쭛??諛?罹≪뒓??
+### 2.1 ?쒕툕?⑦궎吏??cohesion??利앸챸???꾩뿉 ?좎꽕?쒕떎
 
-### 2.1 서브패키지는 cohesion이 증명된 후에 신설한다
+v4.0.0?먯꽌 ?ㅼ쓬 ?쒕툕?⑦궎吏媛 ?좎꽕?섏뿀??
+媛곴컖 **怨듯넻 梨낆엫??媛吏?紐⑤뱢??N媛?援곗쭛???대（?덉쓣 ??* ?쒕툕?⑦궎吏?붽? 寃곗젙?섏뿀??
 
-v4.0.0에서 다음 서브패키지가 신설되었다.
-각각 **공통 책임을 가진 모듈이 N개 군집을 이루었을 때** 서브패키지화가 결정되었다.
-
-| 서브패키지 | 군집 기준 | 이전 상태 |
+| ?쒕툕?⑦궎吏 | 援곗쭛 湲곗? | ?댁쟾 ?곹깭 |
 | :--- | :--- | :--- |
-| `core/diagnostics/` | `log_*` 접두어 5종 (1,317 LOC) | `core/` 루트 노출 — 인지 부하 |
-| `infra/ytdlp/` | `yt_dlp*`/`ytdlp*` 접두어 4종 | `infra/` 루트 분산 — cohesion 결여 |
-| `infra/provisioning/` | manifest·audit·상태 해석·수급·검증·commit·orchestration | `infra/` 루트에 책임 혼재 |
+| `core/diagnostics/` | `log_*` ?묐몢??5醫?(1,317 LOC) | `core/` 猷⑦듃 ?몄텧 ???몄? 遺??|
+| `infra/ytdlp/` | `yt_dlp*`/`ytdlp*` ?묐몢??4醫?| `infra/` 猷⑦듃 遺꾩궛 ??cohesion 寃곗뿬 |
+| `infra/provisioning/` | manifest쨌audit쨌?곹깭 ?댁꽍쨌?섍툒쨌寃利씲톍ommit쨌orchestration | `infra/` 猷⑦듃??梨낆엫 ?쇱옱 |
 
-**성급한 폴더화는 금지한다.** 단일 모듈을 과포장하는 1-모듈 서브패키지는 깊이만 추가하고 이득이 없다.  
-`infra/os_platform.py` 같은 단일 모듈은 서브패키지 대상이 아니다.
+**?깃툒???대뜑?붾뒗 湲덉??쒕떎.** ?⑥씪 紐⑤뱢??怨쇳룷?ν븯??1-紐⑤뱢 ?쒕툕?⑦궎吏??源딆씠留?異붽??섍퀬 ?대뱷???녿떎.
+`infra/os_platform.py` 媛숈? ?⑥씪 紐⑤뱢? ?쒕툕?⑦궎吏 ??곸씠 ?꾨땲??
 
-### 2.2 `core/models/` 패턴은 이 코드베이스에서 금지한다
+### 2.2 `core/models/` ?⑦꽩? ??肄붾뱶踰좎씠?ㅼ뿉??湲덉??쒕떎
 
-순수 엔티티(데이터 클래스·스키마)는 `core/` 루트에 두는 것이 이 코드베이스의 정합적 선택이다.  
-`core/models/media.py`로 이동하면 `models.media` — **폴더명 단어 중복(Stuttering)**이 발생한다.  
-엔티티 명명(`media`, `playlist`, `client_opts`)은 이미 SRP를 만족하며, 폴더 추가는 import 경로만 길어진다.
+?쒖닔 ?뷀떚???곗씠???대옒?ㅒ룹뒪?ㅻ쭏)??`core/` 猷⑦듃???먮뒗 寃껋씠 ??肄붾뱶踰좎씠?ㅼ쓽 ?뺥빀???좏깮?대떎.
+`core/models/media.py`濡??대룞?섎㈃ `models.media` ??**?대뜑紐??⑥뼱 以묐났(Stuttering)**??諛쒖깮?쒕떎.
+?뷀떚??紐낅챸(`media`, `playlist`, `client_opts`)? ?대? SRP瑜?留뚯”?섎ŉ, ?대뜑 異붽???import 寃쎈줈留?湲몄뼱吏꾨떎.
 
-### 2.3 Facade 패턴으로 서브패키지 내부를 캡슐화한다
+### 2.3 Facade ?⑦꽩?쇰줈 ?쒕툕?⑦궎吏 ?대?瑜?罹≪뒓?뷀븳??
+?쒕툕?⑦궎吏 `__init__.py`??**Facade re-export** ??븷???섑뻾?쒕떎.
+?몃? ?뚮퉬?먮뒗 `from minint.infra.ytdlp import YtDlpRunnerService` ?뺥깭濡??묎렐?섎ŉ,
+?대? 紐⑤뱢 媛?李몄“??`__init__.py` 寃쎌쑀 ?놁씠 **吏곸젒 ?곷? import**(`from .runner_service import ...`)瑜??ъ슜?쒕떎.
 
-서브패키지 `__init__.py`는 **Facade re-export** 역할을 수행한다.  
-외부 소비자는 `from minint.infra.ytdlp import YtDlpRunnerService` 형태로 접근하며,  
-내부 모듈 간 참조는 `__init__.py` 경유 없이 **직접 상대 import**(`from .runner_service import ...`)를 사용한다.
-
-> 이 원칙은 내부 순환을 방지하고, `__init__.py`를 단일 공개 API 계약으로 고정한다.
+> ???먯튃? ?대? ?쒗솚??諛⑹??섍퀬, `__init__.py`瑜??⑥씪 怨듦컻 API 怨꾩빟?쇰줈 怨좎젙?쒕떎.
 
 ---
 
-## 3. 네임스페이스 순도 — 명명 3대 원칙
+## 3. ?ㅼ엫?ㅽ럹?댁뒪 ?쒕룄 ??紐낅챸 3? ?먯튃
 
-### 원칙 1: 도메인 엔티티는 단수 순수 명사
+### ?먯튃 1: ?꾨찓???뷀떚?곕뒗 ?⑥닔 ?쒖닔 紐낆궗
 
-데이터 클래스·스키마·모델에 기계적인 `_model` 접미사를 **금지**한다.
-
-```
-core/media_model.py  ❌  →  core/media.py  ✅
-core/playlist_model.py  ❌  →  core/playlist.py  ✅
-```
-
-엔티티의 본질은 이름이 말해야 한다. `_model`은 이름이 아니라 불필요한 분류 표식이다.
-
-### 원칙 2: Stuttering 철저 제거
-
-상위 폴더가 역할을 설명하면 파일명에서 그 단어를 배제한다.
+?곗씠???대옒?ㅒ룹뒪?ㅻ쭏쨌紐⑤뜽??湲곌퀎?곸씤 `_model` ?묐??щ? **湲덉?**?쒕떎.
 
 ```
-workers/downloader_worker.py  ❌  →  workers/downloader.py  ✅
-workers/analyze_worker.py  ❌  →  workers/analyzer.py  ✅
-```
+core/media_model.py  ?? ?? core/media.py  ??core/playlist_model.py  ?? ?? core/playlist.py  ??```
 
-클래스명(`DownloadWorker`)은 예외다. Qt `QThread` 계층을 명시하는 더 정확한 이름이기 때문이다.  
-**금지 대상은 모듈 파일명이며, 클래스명이 아니다.**
+?뷀떚?곗쓽 蹂몄쭏? ?대쫫??留먰빐???쒕떎. `_model`? ?대쫫???꾨땲??遺덊븘?뷀븳 遺꾨쪟 ?쒖떇?대떎.
 
-### 원칙 3: 쓰레기통 명칭 엄단 및 유틸리티의 도메인화
+### ?먯튃 2: Stuttering 泥좎? ?쒓굅
 
-`utils`, `common`, `manager`, `helper` 단독 파일 생성을 금지한다.  
-유틸리티는 다루는 도메인을 명시해야 한다.
+?곸쐞 ?대뜑媛 ??븷???ㅻ챸?섎㈃ ?뚯씪紐낆뿉??洹??⑥뼱瑜?諛곗젣?쒕떎.
 
 ```
-infra/cleanup_util.py  ❌  →  infra/cleaner.py  ✅  (행위 주체자 명사)
-infra/safe_archive_util.py  ❌  →  infra/archiver.py  ✅
-core/utils_util.py  ❌  →  core/text_parser.py + core/time_helper.py  ✅  (SRP 분리)
+workers/downloader_worker.py  ?? ?? workers/downloader.py  ??workers/analyze_worker.py  ?? ?? workers/analyzer.py  ??```
+
+?대옒?ㅻ챸(`DownloadWorker`)? ?덉쇅?? Qt `QThread` 怨꾩링??紐낆떆?섎뒗 ???뺥솗???대쫫?닿린 ?뚮Ц?대떎.
+**湲덉? ??곸? 紐⑤뱢 ?뚯씪紐낆씠硫? ?대옒?ㅻ챸???꾨땲??**
+
+### ?먯튃 3: ?곕젅湲고넻 紐낆묶 ?꾨떒 諛??좏떥由ы떚???꾨찓?명솕
+
+`utils`, `common`, `manager`, `helper` ?⑤룆 ?뚯씪 ?앹꽦??湲덉??쒕떎.
+?좏떥由ы떚???ㅻ（???꾨찓?몄쓣 紐낆떆?댁빞 ?쒕떎.
+
+```
+infra/cleanup_util.py  ?? ?? infra/cleaner.py  ?? (?됱쐞 二쇱껜??紐낆궗)
+infra/safe_archive_util.py  ?? ?? infra/archiver.py  ??core/utils_util.py  ?? ?? core/text_parser.py + core/time_helper.py  ?? (SRP 遺꾨━)
 ```
 
-> **`_utils.py` 사례**: `pipeline/target_downloader/_utils.py` 121 LOC 내부에 7개 책임이 혼재했다.  
-> 단순 리네임이 불가능하여 `error.py` + `naming.py` + `options.py`(증설)로 **책임 분리 후 제거**했다.  
-> **`helper`는 `utils`와 동일한 쓰레기통이다.** 이름을 바꿔도 같은 문제다.
+> **`_utils.py` ?щ?**: `pipeline/target_downloader/_utils.py` 121 LOC ?대???7媛?梨낆엫???쇱옱?덈떎.
+> ?⑥닚 由щ꽕?꾩씠 遺덇??ν븯??`error.py` + `naming.py` + `options.py`(利앹꽕)濡?**梨낆엫 遺꾨━ ???쒓굅**?덈떎.
+> **`helper`??`utils`? ?숈씪???곕젅湲고넻?대떎.** ?대쫫??諛붽퓭??媛숈? 臾몄젣??
 
-### 역할 표식(Role Marker)은 허용한다
+### ??븷 ?쒖떇(Role Marker)? ?덉슜?쒕떎
 
-폴더명과 겹치지 않으면서 행위를 구분하는 접미사는 허용된다.
+?대뜑紐낃낵 寃뱀튂吏 ?딆쑝硫댁꽌 ?됱쐞瑜?援щ텇?섎뒗 ?묐??щ뒗 ?덉슜?쒕떎.
 
-| 허용 역할 표식 | 예시 |
+| ?덉슜 ??븷 ?쒖떇 | ?덉떆 |
 | :--- | :--- |
 | `_service` | `log_emitter_service.py`, `pot_server_service.py` |
 | `_handler` | `finalizer_handler.py`, `raw_log_handler.py` |
-| `_registry` | `components_registry.py` (ui/components/와 실재 충돌 방지) |
+| `_registry` | `components_registry.py` (ui/components/? ?ㅼ옱 異⑸룎 諛⑹?) |
 | `_bridge` | `yt_dlp_logger_bridge.py` |
-| `_client` | `chzzk_client.py` (통신 주체 명시) |
+| `_client` | `chzzk_client.py` (?듭떊 二쇱껜 紐낆떆) |
 | `_coordinator` | `startup_coordinator.py` |
 
-### stdlib 섀도잉 절대 금지
+### stdlib ??꾩엵 ?덈? 湲덉?
 
 ```
-❌ logging.py, platform.py, signal.py, token.py, types.py, email.py
+??logging.py, platform.py, signal.py, token.py, types.py, email.py
 ```
 
-> **`signal.py` 거부 사례**: `pipeline/target_downloader/` 내부에 `signal.py`를 두는 안이 제안되었으나,  
-> stdlib `signal`(프로세스 인터럽트·SIGINT/SIGTERM)과 이름이 동일하고,  
-> 이 패키지가 yt-dlp **프로세스 제어**를 실제로 다루므로 오독 위험이 다른 패키지보다 크다는 이유로 거부되었다.
+> **`signal.py` 嫄곕? ?щ?**: `pipeline/target_downloader/` ?대???`signal.py`瑜??먮뒗 ?덉씠 ?쒖븞?섏뿀?쇰굹,
+> stdlib `signal`(?꾨줈?몄뒪 ?명꽣?쏀듃쨌SIGINT/SIGTERM)怨??대쫫???숈씪?섍퀬,
+> ???⑦궎吏媛 yt-dlp **?꾨줈?몄뒪 ?쒖뼱**瑜??ㅼ젣濡??ㅻ（誘濡??ㅻ룆 ?꾪뿕???ㅻⅨ ?⑦궎吏蹂대떎 ?щ떎???댁쑀濡?嫄곕??섏뿀??
 
 ---
 
-## 4. 확장성 및 부채 관리
-
-### 4.1 LOC 한도는 부채의 조기 경보다
-
-| 한도 | 수준 | 대응 |
+## 4. ?뺤옣??諛?遺梨?愿由?
+### 4.1 LOC ?쒕룄??遺梨꾩쓽 議곌린 寃쎈낫??
+| ?쒕룄 | ?섏? | ???|
 | :--- | :--- | :--- |
-| 600 LOC | 권고 | 분리 검토 시작 |
-| 800 LOC | ADR-LOC 소프트 워닝 | CI가 경고 출력 |
-| 1,000 LOC | 강제 한도 | 책임 분리 없이 진행 불가 |
+| 600 LOC | 沅뚭퀬 | 遺꾨━ 寃???쒖옉 |
+| 800 LOC | ADR-LOC ?뚰봽???뚮떇 | CI媛 寃쎄퀬 異쒕젰 |
+| 1,000 LOC | 媛뺤젣 ?쒕룄 | 梨낆엫 遺꾨━ ?놁씠 吏꾪뻾 遺덇? |
 
-`ui/dialogs/`는 현재 여러 모듈로 분리되어 있으므로, 단일 `ui/dialogs.py`
-God Module 부채로 기록하지 않는다. 이후 파일별 LOC와 책임이 다시 한도를
-초과하면 해당 파일 단위로 분리 ADR을 작성한다.
+`ui/dialogs/`???꾩옱 ?щ윭 紐⑤뱢濡?遺꾨━?섏뼱 ?덉쑝誘濡? ?⑥씪 `ui/dialogs.py`
+God Module 遺梨꾨줈 湲곕줉?섏? ?딅뒗?? ?댄썑 ?뚯씪蹂?LOC? 梨낆엫???ㅼ떆 ?쒕룄瑜?珥덇낵?섎㈃ ?대떦 ?뚯씪 ?⑥쐞濡?遺꾨━ ADR???묒꽦?쒕떎.
 
-### 4.2 God Package는 선제적으로 해체한다
+### 4.2 God Package???좎젣?곸쑝濡??댁껜?쒕떎
 
-`core/`가 로깅 모듈 5종(1,317 LOC)을 루트에 노출하고 있었다.  
-이것이 `core/diagnostics/` 서브패키지 신설의 직접적 동기였다.  
-God Package는 IDE 탐색 효율을 떨어뜨리고, 도메인 경계를 흐린다.
+`core/`媛 濡쒓퉭 紐⑤뱢 5醫?1,317 LOC)??猷⑦듃???몄텧?섍퀬 ?덉뿀??
+?닿쾬??`core/diagnostics/` ?쒕툕?⑦궎吏 ?좎꽕??吏곸젒???숆린???
+God Package??IDE ?먯깋 ?⑥쑉???⑥뼱?⑤━怨? ?꾨찓??寃쎄퀎瑜??먮┛??
 
-**징후 감지 기준**: 공통 접두어를 가진 모듈이 같은 폴더에 3개 이상 군집할 때.
+**吏뺥썑 媛먯? 湲곗?**: 怨듯넻 ?묐몢?대? 媛吏?紐⑤뱢??媛숈? ?대뜑??3媛??댁긽 援곗쭛????
 
-### 4.3 `infra/` 잔여 그룹핑 — 확인된 부채
-
-`infra/` 루트의 모듈 수를 줄이는 것 자체를 목표로 삼지 않는다.
-dependency provisioning처럼 manifest, health audit, 상태 해석, 수급, 검증,
-영속화가 하나의 변경 이유로 묶이는 경우에는 `infra/provisioning/`처럼
-cohesion이 증명된 bounded context로 그룹핑한다. 반대로 단일 모듈을
-과포장하는 서브패키지는 계속 금지한다.
+### 4.3 `infra/` ?붿뿬 洹몃９?????뺤씤??遺梨?
+`infra/` 猷⑦듃??紐⑤뱢 ?섎? 以꾩씠??寃??먯껜瑜?紐⑺몴濡??쇱? ?딅뒗??
+dependency provisioning泥섎읆 manifest, health audit, ?곹깭 ?댁꽍, ?섍툒, 寃利?
+?곸냽?붽? ?섎굹??蹂寃??댁쑀濡?臾띠씠??寃쎌슦?먮뒗 `infra/provisioning/`泥섎읆
+cohesion??利앸챸??bounded context濡?洹몃９?묓븳?? 諛섎?濡??⑥씪 紐⑤뱢??怨쇳룷?ν븯???쒕툕?⑦궎吏??怨꾩냽 湲덉??쒕떎.
 
 ---
 
-## 5. 개방-폐쇄 원칙(OCP) 및 시스템 확장성
+## 5. 媛쒕갑-?먯뇙 ?먯튃(OCP) 諛??쒖뒪???뺤옣??
+### 5.1 ?듭떖 OCP ?ㅺ퀎 ?⑦꽩
 
-### 5.1 핵심 OCP 설계 패턴
+??肄붾뱶踰좎씠?ㅻ뒗 ??媛吏 諛⑹떇?쇰줈 OCP瑜?援ы쁽?쒕떎.
 
-이 코드베이스는 세 가지 방식으로 OCP를 구현한다.
+#### ??Gate enum ??臾몄옄??由ы꽣??諛섑솚 湲덉? (ADR-018)
 
-#### ① Gate enum — 문자열 리터럴 반환 금지 (ADR-018)
-
-게이트 판정은 `Gate` enum으로 반환한다.  
-문자열 리터럴(`"ok"`, `"fail"`)을 반환하면 게이트 값 추가 시마다 소비자 코드를 수정해야 한다.  
-`Gate` enum은 새 상태를 추가해도 소비자의 `isinstance` 분기는 닫혀 있다.
+寃뚯씠???먯젙? `Gate` enum?쇰줈 諛섑솚?쒕떎.
+臾몄옄??由ы꽣??`"ok"`, `"fail"`)??諛섑솚?섎㈃ 寃뚯씠??媛?異붽? ?쒕쭏???뚮퉬??肄붾뱶瑜??섏젙?댁빞 ?쒕떎.
+`Gate` enum? ???곹깭瑜?異붽??대룄 ?뚮퉬?먯쓽 `isinstance` 遺꾧린???ロ? ?덈떎.
 
 ```python
-# ❌ 수정 열림 — 새 상태 추가 시 소비자 전수 수정
+# ???섏젙 ?대┝ ?????곹깭 異붽? ???뚮퉬???꾩닔 ?섏젙
 def judge() -> str:
     return "ok"  # or "fail", "pending"...
 
-# ✅ 확장 열림, 수정 닫힘
+# ???뺤옣 ?대┝, ?섏젙 ?ロ옒
 def judge() -> Gate:
     return Gate.OK
 ```
 
-#### ② 3계층 우회 파이프라인 — 폴백 체인
+#### ??3怨꾩링 ?고쉶 ?뚯씠?꾨씪?????대갚 泥댁씤
 
 ```
-Layer 1: yt-dlp 순정 네이티브
-Layer 2: POT(PO Token) 서버 조건부 기동
-Layer 3: PO Token 주입 재시도 (최종 보루, 1회만)
+Layer 1: yt-dlp ?쒖젙 ?ㅼ씠?곕툕
+Layer 2: POT(PO Token) ?쒕쾭 議곌굔遺 湲곕룞
+Layer 3: PO Token 二쇱엯 ?ъ떆??(理쒖쥌 蹂대（, 1?뚮쭔)
 ```
 
-새 플랫폼이나 새 우회 전략이 추가될 때 기존 계층을 수정하지 않고 Layer를 추가하거나 교체한다.  
-`pipeline/classifier_service.py`가 소비자를 모르는 채로 `dl_context`를 생성하는 구조가 이를 가능하게 한다.
+???뚮옯?쇱씠?????고쉶 ?꾨왂??異붽?????湲곗〈 怨꾩링???섏젙?섏? ?딄퀬 Layer瑜?異붽??섍굅??援먯껜?쒕떎.
+`pipeline/classifier_service.py`媛 ?뚮퉬?먮? 紐⑤Ⅴ??梨꾨줈 `dl_context`瑜??앹꽦?섎뒗 援ъ“媛 ?대? 媛?ν븯寃??쒕떎.
 
-#### ③ provisioning 계층 — Planner/Resolver/Verifier 분리
+#### ??provisioning 怨꾩링 ??Planner/Resolver/Verifier 遺꾨━
 
-외부 바이너리(FFmpeg, yt-dlp, Node.js) 수급 파이프라인은  
-`planner → resolver → verifier → committer` 단계가 독립적으로 확장된다.  
-새 바이너리가 추가되어도 각 단계의 구현체만 추가하면 된다.
-`installer.py`는 일반 provisioning facade를, `DependencyOrchestrator`는
-startup/runtime self-healing lifecycle을, `POTProvisioner`는 POT source/build
-freshness를 담당하므로 각 책임의 소비자는 서로 분리된다.
+?몃? 諛붿씠?덈━(FFmpeg, yt-dlp, Node.js) ?섍툒 ?뚯씠?꾨씪?몄?
+`planner ??resolver ??verifier ??committer` ?④퀎媛 ?낅┰?곸쑝濡??뺤옣?쒕떎.
+??諛붿씠?덈━媛 異붽??섏뼱??媛??④퀎??援ы쁽泥대쭔 異붽??섎㈃ ?쒕떎.
+`installer.py`???쇰컲 provisioning facade瑜? `DependencyOrchestrator`??startup/runtime self-healing lifecycle?? `POTProvisioner`??POT source/build
+freshness瑜??대떦?섎?濡?媛?梨낆엫???뚮퉬?먮뒗 ?쒕줈 遺꾨━?쒕떎.
 
-### 5.2 OCP를 위협하는 안티패턴
+### 5.2 OCP瑜??꾪삊?섎뒗 ?덊떚?⑦꽩
 
-#### ① 조건 분기로 기능 추가
+#### ??議곌굔 遺꾧린濡?湲곕뒫 異붽?
 
 ```python
-# ❌ 새 플랫폼마다 if 블록 추가
+# ?????뚮옯?쇰쭏??if 釉붾줉 異붽?
 if platform == "youtube":
     ...
 elif platform == "chzzk":
     ...
-elif platform == "twitch":  # 새 플랫폼
-    ...
+elif platform == "twitch":  # ???뚮옯??    ...
 ```
 
-`site_detector.py`의 `_DOMAIN_EXTRACTORS` 딕셔너리는 이 패턴을 해소한다.  
-새 플랫폼은 딕셔너리에 엔트리만 추가하면 된다. 판정 로직은 수정 불필요.
+`site_detector.py`??`_DOMAIN_EXTRACTORS` ?뺤뀛?덈━?????⑦꽩???댁냼?쒕떎.
+???뚮옯?쇱? ?뺤뀛?덈━???뷀듃由щ쭔 異붽??섎㈃ ?쒕떎. ?먯젙 濡쒖쭅? ?섏젙 遺덊븘??
 
-#### ② 상수를 하드코딩하지 않는다
+#### ???곸닔瑜??섎뱶肄붾뵫?섏? ?딅뒗??
+?먮윭 留덉빱(`_RETRYABLE_BOT_MARKERS`, `_TERMINAL_FAIL_MARKERS`)??
+`pipeline/target_downloader/error.py`??SSOT濡?愿由щ맂??
+遊?李⑤떒 ?⑦꽩??異붽????????뚯씪留??섏젙?섎㈃ ?먯젙 濡쒖쭅 ?꾩껜???먮룞 ?꾪뙆?쒕떎.
 
-에러 마커(`_RETRYABLE_BOT_MARKERS`, `_TERMINAL_FAIL_MARKERS`)는  
-`pipeline/target_downloader/error.py`에 SSOT로 관리된다.  
-봇 차단 패턴이 추가될 때 이 파일만 수정하면 판정 로직 전체에 자동 전파된다.
+### 5.3 誘몃옒 ?뺤옣 寃쎄퀎
 
-### 5.3 미래 확장 경계
-
-| 확장 지점 | 현재 상태 | 확장 방향 |
+| ?뺤옣 吏??| ?꾩옱 ?곹깭 | ?뺤옣 諛⑺뼢 |
 | :--- | :--- | :--- |
-| 새 미디어 플랫폼 추가 | `site_detector.py` 딕셔너리 엔트리 추가 | `pipeline/target_downloader/` 내 새 핸들러 모듈 추가 |
-| 새 우회 전략 추가 | POT Layer가 조건부 기동 | Layer N+1을 파이프라인에 삽입 |
-| 새 외부 바이너리 수급 | `infra/provisioning/` 플래너 확장 | `resolver.py`에 새 바이너리 규칙 추가 |
-| 런타임 dependency fault | `pipeline/fault_interceptor.py` | 구조 신호를 공통 `RuntimeFault`로 변환하고 orchestrator로 전달 |
-| 새 repair 전략 | `DependencyOrchestrator` | component별 repair handler 확장 |
-| UI 패널 추가 | `ui/components/` 서브패키지 | 신규 컴포넌트 파일 추가, `main_window.py` 최소 수정 |
-| 로깅 채널 추가 | `raw_log_handler.py` 단일 버스 | SCOPE 집합에 신규 등록 (LOGGING_POLICY.md §3 참조) |
+| ??誘몃뵒???뚮옯??異붽? | `site_detector.py` ?뺤뀛?덈━ ?뷀듃由?異붽? | `pipeline/target_downloader/` ?????몃뱾??紐⑤뱢 異붽? |
+| ???고쉶 ?꾨왂 異붽? | POT Layer媛 議곌굔遺 湲곕룞 | Layer N+1???뚯씠?꾨씪?몄뿉 ?쎌엯 |
+| ???몃? 諛붿씠?덈━ ?섍툒 | `infra/provisioning/` ?뚮옒???뺤옣 | `resolver.py`????諛붿씠?덈━ 洹쒖튃 異붽? |
+| ?고???dependency fault | `pipeline/fault_interceptor.py` | 援ъ“ ?좏샇瑜?怨듯넻 `RuntimeFault`濡?蹂?섑븯怨?orchestrator濡??꾨떖 |
+| ??repair ?꾨왂 | `DependencyOrchestrator` | component蹂?repair handler ?뺤옣 |
+| UI ?⑤꼸 異붽? | `ui/components/` ?쒕툕?⑦궎吏 | ?좉퇋 而댄룷?뚰듃 ?뚯씪 異붽?, `main_window.py` 理쒖냼 ?섏젙 |
+| 濡쒓퉭 梨꾨꼸 異붽? | `raw_log_handler.py` ?⑥씪 踰꾩뒪 | SCOPE 吏묓빀???좉퇋 ?깅줉 (LOGGING_POLICY.md 짠3 李몄“) |
 
 ---
 
-## 6. 변경 원자성 — 개편의 방법론
+## 6. 蹂寃??먯옄????媛쒗렪??諛⑸쾿濡?
+v4.0.0 媛쒗렪???꾩옱 **1084 passed, 19 skipped, 1 warning**?쇰줈 寃利앸릺??諛⑸쾿:
 
-v4.0.0 개편이 현재 **1084 passed, 19 skipped, 1 warning**으로 검증되는 방법:
-
-### 6.1 1 Task = 1 커밋, 2변수 동시 변경 금지
-
-```
-네이밍 변경과 폴더 이동을 같은 커밋에 담지 않는다.
-코드 편집과 파일 이동을 같은 커밋에 담지 않는다.
-```
-
-원인 추적이 불가능해지기 때문이다.  
-Phase 3(네이밍)과 Phase 4(배치)를 분리한 것도 같은 이유다.
-
-### 6.2 위험도 오름차순 순서
+### 6.1 1 Task = 1 而ㅻ컠, 2蹂???숈떆 蹂寃?湲덉?
 
 ```
-순수 파일 이동(코드 본문 무변경)
-  → 코드 편집(SRP 분리)
-    → stdlib 섀도잉 해소(최대 참조 규모)
-      → 서브패키지 신설(import 경로 3단 변경)
+?ㅼ씠諛?蹂寃쎄낵 ?대뜑 ?대룞??媛숈? 而ㅻ컠???댁? ?딅뒗??
+肄붾뱶 ?몄쭛怨??뚯씪 ?대룞??媛숈? 而ㅻ컠???댁? ?딅뒗??
 ```
 
-각 단계에서 pytest 기준선이 유지되어야 다음 단계로 진입한다.
+?먯씤 異붿쟻??遺덇??ν빐吏湲??뚮Ц?대떎.
+Phase 3(?ㅼ씠諛?怨?Phase 4(諛곗튂)瑜?遺꾨━??寃껊룄 媛숈? ?댁쑀??
 
-### 6.3 grep 검증을 작업 완료의 정의(DoD)로 삼는다
+### 6.2 ?꾪뿕???ㅻ쫫李⑥닚 ?쒖꽌
 
+```
+?쒖닔 ?뚯씪 ?대룞(肄붾뱶 蹂몃Ц 臾대?寃?
+  ??肄붾뱶 ?몄쭛(SRP 遺꾨━)
+    ??stdlib ??꾩엵 ?댁냼(理쒕? 李몄“ 洹쒕え)
+      ???쒕툕?⑦궎吏 ?좎꽕(import 寃쎈줈 3??蹂寃?
+```
+
+媛??④퀎?먯꽌 pytest 湲곗??좎씠 ?좎??섏뼱???ㅼ쓬 ?④퀎濡?吏꾩엯?쒕떎.
+
+### 6.3 grep 寃利앹쓣 ?묒뾽 ?꾨즺???뺤쓽(DoD)濡??쇰뒗??
 ```powershell
-# 잔여 위반 0건이 DoD
-git grep -rn 'from minint.infra' -- minint/core/   # 계층 역참조
-Get-ChildItem -Recurse -Filter *_model.py -Path minint  # 접미사 잔존
+# ?붿뿬 ?꾨컲 0嫄댁씠 DoD
+git grep -rn 'from minint.infra' -- minint/core/   # 怨꾩링 ??갭議?Get-ChildItem -Recurse -Filter *_model.py -Path minint  # ?묐????붿〈
 Get-ChildItem -Recurse -Filter *_util.py  -Path minint
 ```
 
-"아마 0건일 것이다"는 DoD가 아니다. grep이 0건을 출력해야 DoD다.
+"?꾨쭏 0嫄댁씪 寃껋씠????DoD媛 ?꾨땲?? grep??0嫄댁쓣 異쒕젰?댁빞 DoD??
 
 ---
 
-## 7. 스레딩 및 비동기 동시성 모델 (Threading & Concurrency Isolation)
+## 7. ?ㅻ젅??諛?鍮꾨룞湲??숈떆??紐⑤뜽 (Threading & Concurrency Isolation)
 
-### 7.1 UI 메인 스레드 렌더링 블로킹 0건 원칙
+### 7.1 UI 硫붿씤 ?ㅻ젅???뚮뜑留?釉붾줈??0嫄??먯튃
 
-데스크톱 애플리케이션(PySide6)의 GUI 이벤트 루프는 오직 **사용자 입력 응답과 화면 렌더링**에만 전념해야 한다.  
-네트워크 통신, 서브프로세스 호출, 파일 I/O 등 시간이 소요되는 작업은 **단 1라인도 메인 스레드에서 직접 실행하지 않는다.**
+?곗뒪?ы넲 ?좏뵆由ъ??댁뀡(PySide6)??GUI ?대깽??猷⑦봽???ㅼ쭅 **?ъ슜???낅젰 ?묐떟怨??붾㈃ ?뚮뜑留?*?먮쭔 ?꾨뀗?댁빞 ?쒕떎.
+?ㅽ듃?뚰겕 ?듭떊, ?쒕툕?꾨줈?몄뒪 ?몄텧, ?뚯씪 I/O ???쒓컙???뚯슂?섎뒗 ?묒뾽? **??1?쇱씤??硫붿씤 ?ㅻ젅?쒖뿉??吏곸젒 ?ㅽ뻾?섏? ?딅뒗??**
 
-- 모든 미디어 분석, 다운로드, 의존성 프로비저닝은 `workers/` 계층의 `QThread` 상에서 비동기 격리 실행된다.
-- 메인 스레드가 차단(ANR / UI 프리징)되는 순간, 타임스탬프와 하트비트 감시가 중단되어 워치독 오작동 및 사용자 경험 붕괴로 직결된다.
+- 紐⑤뱺 誘몃뵒??遺꾩꽍, ?ㅼ슫濡쒕뱶, ?섏〈???꾨줈鍮꾩??앹? `workers/` 怨꾩링??`QThread` ?곸뿉??鍮꾨룞湲?寃⑸━ ?ㅽ뻾?쒕떎.
+- 硫붿씤 ?ㅻ젅?쒓? 李⑤떒(ANR / UI ?꾨━吏??섎뒗 ?쒓컙, ??꾩뒪?ы봽? ?섑듃鍮꾪듃 媛먯떆媛 以묐떒?섏뼱 ?뚯튂???ㅼ옉??諛??ъ슜??寃쏀뿕 遺뺢눼濡?吏곴껐?쒕떎.
 
-### 7.2 단방향 시그널/슬롯 계약 (Direct Reference 금지)
+### 7.2 ?⑤갑???쒓렇???щ’ 怨꾩빟 (Direct Reference 湲덉?)
 
-`workers/` 계층은 `ui/` 계층의 위젯 인스턴스를 직접 참조하거나 메서드를 호출하지 않는다.  
-계층 규칙(`workers/` ➔ ❌ `ui/`)에 따라 통신은 **오직 Qt Signal/Slot 메커니즘을 통한 이벤트 방출**로만 이루어진다.
+`workers/` 怨꾩링? `ui/` 怨꾩링???꾩젽 ?몄뒪?댁뒪瑜?吏곸젒 李몄“?섍굅??硫붿꽌?쒕? ?몄텧?섏? ?딅뒗??
+怨꾩링 洹쒖튃(`workers/` ????`ui/`)???곕씪 ?듭떊? **?ㅼ쭅 Qt Signal/Slot 硫붿빱?덉쬁???듯븳 ?대깽??諛⑹텧**濡쒕쭔 ?대（?댁쭊??
 
 ```
-Worker Thread (백그라운드)
-  └─ Signal 방출 (progress_updated, log_emitted, finished)
-        │ (Qt Thread-safe Queued Connection)
-        ▼
-MainWindow / UI Component (메인 스레드 Slot 수신 및 UI 갱신)
+Worker Thread (諛깃렇?쇱슫??
+  ?붴? Signal 諛⑹텧 (progress_updated, log_emitted, finished)
+        ??(Qt Thread-safe Queued Connection)
+        ??MainWindow / UI Component (硫붿씤 ?ㅻ젅??Slot ?섏떊 諛?UI 媛깆떊)
 ```
 
-이 규칙은 멀티스레드 환경의 메모리 경합과 비정상 세그멘테이션 오류(Crash)를 원천 차단한다.
+??洹쒖튃? 硫?곗뒪?덈뱶 ?섍꼍??硫붾え由?寃쏀빀怨?鍮꾩젙???멸렇硫섑뀒?댁뀡 ?ㅻ쪟(Crash)瑜??먯쿇 李⑤떒?쒕떎.
 
-### 7.3 계단식 프로세스 종료 (Cascading Termination & Anti-Zombie)
+### 7.3 怨꾨떒???꾨줈?몄뒪 醫낅즺 (Cascading Termination & Anti-Zombie)
 
-앱 종료 시점이나 사용자 취소(`ESC`/`Abort`) 요청 시, 백그라운드에서 구동 중인 외부 서브프로세스(yt-dlp, FFmpeg, Node.js)가 고아(Zombie) 프로세스로 남지 않도록 엄격한 계단식 종료 절차를 준수한다.
+??醫낅즺 ?쒖젏?대굹 ?ъ슜??痍⑥냼(`ESC`/`Abort`) ?붿껌 ?? 諛깃렇?쇱슫?쒖뿉??援щ룞 以묒씤 ?몃? ?쒕툕?꾨줈?몄뒪(yt-dlp, FFmpeg, Node.js)媛 怨좎븘(Zombie) ?꾨줈?몄뒪濡??⑥? ?딅룄濡??꾧꺽??怨꾨떒??醫낅즺 ?덉감瑜?以?섑븳??
 
-1. **1단계 (Graceful)**: 대상 프로세스에 `SIGINT`(또는 Windows `CTRL_C_EVENT`)를 전송하여 정상 마무리 유도.
-2. **2단계 (타임아웃 감시)**: 워치독 타임아웃(기본 3~5초) 동안 생존 여부를 모니터링.
-3. **3단계 (Forced Kill)**: 미종료 시 `SIGTERM` / `taskkill /F /T`를 통해 자식 트리 전체를 원자적으로 강제 수거.
-
----
-
-### 7.4 의존성 복구의 실행 경계
-
-`RuntimeFaultInterceptor`는 예외를 구조적 dependency fault로 분류하고
-`RuntimeFault`를 전달할 뿐, 다운로드·빌드·재시도를 직접 수행하지 않는다.
-`DependencyOrchestrator`는 lifecycle과 repair attempt budget을 소유하고,
-실제 provisioning은 worker/background 경로에서 실행한다. `POTCoordinator`는
-프로세스 lifecycle을, `POTProvisioner`는 source/build freshness와 provisioning을
-각각 담당한다. UI thread에서 이 경계를 우회해 provisioning을 실행하지 않는다.
+1. **1?④퀎 (Graceful)**: ????꾨줈?몄뒪??`SIGINT`(?먮뒗 Windows `CTRL_C_EVENT`)瑜??꾩넚?섏뿬 ?뺤긽 留덈Т由??좊룄.
+2. **2?④퀎 (??꾩븘??媛먯떆)**: ?뚯튂????꾩븘??湲곕낯 3~5珥? ?숈븞 ?앹〈 ?щ?瑜?紐⑤땲?곕쭅.
+3. **3?④퀎 (Forced Kill)**: 誘몄쥌猷???`SIGTERM` / `taskkill /F /T`瑜??듯빐 ?먯떇 ?몃━ ?꾩껜瑜??먯옄?곸쑝濡?媛뺤젣 ?섍굅.
 
 ---
 
-## 8. 런타임 불변성 및 자가 치유(Self-Healing) 인프라 철학
+### 7.4 ?섏〈??蹂듦뎄???ㅽ뻾 寃쎄퀎
 
-### 8.1 단일 상태 루트(`writable_base()`)의 절대성
+`RuntimeFaultInterceptor`???덉쇅瑜?援ъ“??dependency fault濡?遺꾨쪟?섍퀬
+`RuntimeFault`瑜??꾨떖??肉? ?ㅼ슫濡쒕뱶쨌鍮뚮뱶쨌?ъ떆?꾨? 吏곸젒 ?섑뻾?섏? ?딅뒗??
+`DependencyOrchestrator`??lifecycle怨?repair attempt budget???뚯쑀?섍퀬,
+?ㅼ젣 provisioning? worker/background 寃쎈줈?먯꽌 ?ㅽ뻾?쒕떎. `POTCoordinator`???꾨줈?몄뒪 lifecycle?? `POTProvisioner`??source/build freshness? provisioning??媛곴컖 ?대떦?쒕떎. UI thread?먯꽌 ??寃쎄퀎瑜??고쉶??provisioning???ㅽ뻾?섏? ?딅뒗??
 
-Minint는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임**을 지향한다.
+---
 
-- 모든 설정 파일(`dl_config.json`), dependency 상태 장부(`manifest.json`), 실행 로그(`logs/`), 프로비저닝된 바이너리(`ffmpeg/`, `node/`, `yt-dlp/`)는 `writable_base()` 단일 디렉터리 하위로 수렴한다.
+## 8. ?고???遺덈???諛??먭? 移섏쑀(Self-Healing) ?명봽??泥좏븰
+
+### 8.1 ?⑥씪 ?곹깭 猷⑦듃(`writable_base()`)???덈???
+Minint???ㅽ뻾 ?섍꼍???ㅼ뿼?쒗궎吏 ?딅뒗 **Zero-Setup 寃⑸━ ?고???*??吏?ν븳??
+
+- 紐⑤뱺 ?ㅼ젙 ?뚯씪(`dl_config.json`), dependency ?곹깭 ?λ?(`manifest.json`), ?ㅽ뻾 濡쒓렇(`logs/`), ?꾨줈鍮꾩??앸맂 諛붿씠?덈━(`ffmpeg/`, `node/`, `yt-dlp/`)??`writable_base()` ?⑥씪 ?붾젆?곕━ ?섏쐞濡??섎졃?쒕떎.
   - Windows: `%LOCALAPPDATA%/Minint`
   - macOS: `~/Library/Application Support/Minint`
   - Linux: `~/.local/share/Minint`
-- 시스템 글로벌 PATH나 운영체제 레지스트리를 변조하지 않으며, 이 디렉터리 외부로의 쓰기 동작은 엄격히 금지된다.
+- ?쒖뒪??湲濡쒕쾶 PATH???댁쁺泥댁젣 ?덉??ㅽ듃由щ? 蹂議고븯吏 ?딆쑝硫? ???붾젆?곕━ ?몃?濡쒖쓽 ?곌린 ?숈옉? ?꾧꺽??湲덉??쒕떎.
 
-### 8.2 멱등성(Idempotency)과 무결성 자가 치유
+### 8.2 硫깅벑??Idempotency)怨?臾닿껐???먭? 移섏쑀
 
-외부 의존성 저장소는 사용자의 임의 조작이나 네트워크 오류로 언제든 손상될 수 있다.  
-시스템은 다음 멱등성 불변식을 유지한다:
+?몃? ?섏〈????μ냼???ъ슜?먯쓽 ?꾩쓽 議곗옉?대굹 ?ㅽ듃?뚰겕 ?ㅻ쪟濡??몄젣???먯긽?????덈떎.
+?쒖뒪?쒖? ?ㅼ쓬 硫깅벑??遺덈??앹쓣 ?좎??쒕떎:
 
-> **"언제든 `writable_base()` 내부의 특정 바이너리 폴더를 통째로 삭제하더라도, 다음 앱 기동 시 원상 복구되어 정상 동작해야 한다."**
+> **"?몄젣??`writable_base()` ?대????뱀젙 諛붿씠?덈━ ?대뜑瑜??듭㎏濡???젣?섎뜑?쇰룄, ?ㅼ쓬 ??湲곕룞 ???먯긽 蹂듦뎄?섏뼱 ?뺤긽 ?숈옉?댁빞 ?쒕떎."**
 
-- `manifest.json`은 dependency 설치 상태의 유일한 SSOT이며, `dl_config.json`은 사용자 설정만 보유한다. 구 dependency 파일로의 migration/fallback은 지원하지 않는다.
-- `HealthAuditor`는 subprocess 없이 디스크 사실(결손·손상·0바이트·실행 파일 구조)을 수집하고, `StartupStateResolver`가 이를 `FIRST_RUN`·`READY`·`UPDATE`·`DAMAGE`로 해석한다.
-- `Verifier`는 provisioning 결과를 검증하고, `DependencyOrchestrator`는 provisioning/repair lifecycle을 관리한다. POT은 별도의 source/build fingerprint로 freshness를 판정한다.
-- 복구는 무제한 retry가 아니다. 기동당 하나의 repair attempt만 허용하며 실패하면 `FAILED_LOCK`으로 전이해 무한 재수급 루프를 차단한다.
-- 불일치나 손상이 감지되면 조용히 패닉을 일으키지 않고, 해당 아티팩트를 재수급하여 정상 상태로 자가 복구한다.
+- `manifest.json`? dependency ?ㅼ튂 ?곹깭???좎씪??SSOT?대ŉ, `dl_config.json`? ?ъ슜???ㅼ젙留?蹂댁쑀?쒕떎. 援?dependency ?뚯씪濡쒖쓽 migration/fallback? 吏?먰븯吏 ?딅뒗??
+- `HealthAuditor`??subprocess ?놁씠 ?붿뒪???ъ떎(寃곗넀쨌?먯긽쨌0諛붿씠?맞룹떎???뚯씪 援ъ“)???섏쭛?섍퀬, `StartupStateResolver`媛 ?대? `FIRST_RUN`쨌`READY`쨌`UPDATE`쨌`DAMAGE`濡??댁꽍?쒕떎.
+- `Verifier`??provisioning 寃곌낵瑜?寃利앺븯怨? `DependencyOrchestrator`??provisioning/repair lifecycle??愿由ы븳?? POT? 蹂꾨룄??source/build fingerprint濡?freshness瑜??먯젙?쒕떎.
+- 蹂듦뎄??臾댁젣??retry媛 ?꾨땲?? 湲곕룞???섎굹??repair attempt留??덉슜?섎ŉ ?ㅽ뙣?섎㈃ `FAILED_LOCK`?쇰줈 ?꾩씠??臾댄븳 ?ъ닔湲?猷⑦봽瑜?李⑤떒?쒕떎.
+- 遺덉씪移섎굹 ?먯긽??媛먯??섎㈃ 議곗슜???⑤땳???쇱쑝?ㅼ? ?딄퀬, ?대떦 ?꾪떚?⑺듃瑜??ъ닔湲됲븯???뺤긽 ?곹깭濡??먭? 蹂듦뎄?쒕떎.
 
-### 8.3 원자적 파일 교체 (Atomic Write)
+### 8.3 ?먯옄???뚯씪 援먯껜 (Atomic Write)
 
-설정 파일(`dl_config.json`)과 dependency 장부(`manifest.json`)를 디스크에 기록할 때 중간 크래시나 전원 차단으로 파일이 0바이트로 깨지는(Corruption) 현상을 방지하기 위해 **flush + fsync 후 원자적 임시 파일 치환**을 강제한다.
+?ㅼ젙 ?뚯씪(`dl_config.json`)怨?dependency ?λ?(`manifest.json`)瑜??붿뒪?ъ뿉 湲곕줉????以묎컙 ?щ옒?쒕굹 ?꾩썝 李⑤떒?쇰줈 ?뚯씪??0諛붿씠?몃줈 源⑥???Corruption) ?꾩긽??諛⑹??섍린 ?꾪빐 **flush + fsync ???먯옄???꾩떆 ?뚯씪 移섑솚**??媛뺤젣?쒕떎.
 
 ```python
-# 원자적 파일 쓰기 불변식
-with tmp_file.open("w", encoding="utf-8") as stream:
+# ?먯옄???뚯씪 ?곌린 遺덈???with tmp_file.open("w", encoding="utf-8") as stream:
     stream.write(json_data)
     stream.flush()
     os.fsync(stream.fileno())
-os.replace(tmp_file, target_path)  # OS 레벨 원자적 교체
+os.replace(tmp_file, target_path)  # OS ?덈꺼 ?먯옄??援먯껜
 ```
 
 ---
 
-## 9. 법적 컴플라이언스 및 보안 방어선 (Compliance & Security Boundaries)
+## 9. 踰뺤쟻 而댄뵆?쇱씠?몄뒪 諛?蹂댁븞 諛⑹뼱??(Compliance & Security Boundaries)
 
-> 상세 분석: [`tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md`](../../tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md)
+> ?곸꽭 遺꾩꽍: [`tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md`](../../tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md)
 
-### 9.1 제1방어선: 기본 배포의 완전 중립성 (Default Clean)
+### 9.1 ??諛⑹뼱?? 湲곕낯 諛고룷???꾩쟾 以묐┰??(Default Clean)
 
-- 저장소 및 배포 바이너리 본체에는 특정 플랫폼의 봇가드(Botguard)나 기술적 보호조치(TPM)를 우회하기 위한 스크립트/서버를 기본 번들링하지 않는다.
-- 본 소프트웨어는 **순수한 미디어 백업 및 재생 지원 도구**로서의 법적 지위를 유지하며, DMCA Section 1201 및 국내 저작권법 제104조의2의 '우회 전용 기기·프로그램 유통' 혐의를 원천 차단한다.
+- ??μ냼 諛?諛고룷 諛붿씠?덈━ 蹂몄껜?먮뒗 ?뱀젙 ?뚮옯?쇱쓽 遊뉕???Botguard)??湲곗닠??蹂댄샇議곗튂(TPM)瑜??고쉶?섍린 ?꾪븳 ?ㅽ겕由쏀듃/?쒕쾭瑜?湲곕낯 踰덈뱾留곹븯吏 ?딅뒗??
+- 蹂??뚰봽?몄썾?대뒗 **?쒖닔??誘몃뵒??諛깆뾽 諛??ъ깮 吏???꾧뎄**濡쒖꽌??踰뺤쟻 吏?꾨? ?좎??섎ŉ, DMCA Section 1201 諛?援?궡 ??묎텒踰???04議곗쓽2??'?고쉶 ?꾩슜 湲곌린쨌?꾨줈洹몃옩 ?좏넻' ?먯쓽瑜??먯쿇 李⑤떒?쒕떎.
 
-### 9.2 제2방어선: 앱 관리형 로컬 의존성과 외부 프로세스 경계
+### 9.2 ??諛⑹뼱?? ??愿由ы삎 濡쒖뺄 ?섏〈?깃낵 ?몃? ?꾨줈?몄뒪 寃쎄퀎
 
-- POT(Proof of Origin Token) 구성요소는 앱이 source, package-lock, build fingerprint,
-  Node/npm 수급과 build freshness를 관리하는 **앱 관리형 로컬 의존성**이다.
-- 실제 사용 시 bgutil 서버는 `127.0.0.1:PORT`에서 별도 프로세스로 실행되며,
-  yt-dlp 플러그인은 해당 포트로 토큰을 요청한다. 따라서 실행 형태만 보면
-  **로컬 외부 데몬**이지만, 수급·빌드·기동·수명주기는 앱이 소유한다.
-- 앱은 외부 인터넷 데몬을 호스팅하지 않는다. 로컬 프로세스 경계를 통해
-  토큰 획득 클라이언트(yt-dlp plugin)와 서버 lifecycle(POTCoordinator)을 분리한다.
-- 완전한 BYO 외부 데몬은 현재 기본 경로가 아니며, 향후 별도 adapter로 추가할 수
-  있는 확장 지점이다.
+- POT(Proof of Origin Token) 援ъ꽦?붿냼???깆씠 source, package-lock, build fingerprint,
+  Node/npm ?섍툒怨?build freshness瑜?愿由ы븯??**??愿由ы삎 濡쒖뺄 ?섏〈??*?대떎.
+- ?ㅼ젣 ?ъ슜 ??bgutil ?쒕쾭??`127.0.0.1:PORT`?먯꽌 蹂꾨룄 ?꾨줈?몄뒪濡??ㅽ뻾?섎ŉ,
+  yt-dlp ?뚮윭洹몄씤? ?대떦 ?ы듃濡??좏겙???붿껌?쒕떎. ?곕씪???ㅽ뻾 ?뺥깭留?蹂대㈃
+  **濡쒖뺄 ?몃? ?곕が**?댁?留? ?섍툒쨌鍮뚮뱶쨌湲곕룞쨌?섎챸二쇨린???깆씠 ?뚯쑀?쒕떎.
+- ?깆? ?몃? ?명꽣???곕が???몄뒪?낇븯吏 ?딅뒗?? 濡쒖뺄 ?꾨줈?몄뒪 寃쎄퀎瑜??듯빐
+  ?좏겙 ?띾뱷 ?대씪?댁뼵??yt-dlp plugin)? ?쒕쾭 lifecycle(POTCoordinator)??遺꾨━?쒕떎.
+- ?꾩쟾??BYO ?몃? ?곕が? ?꾩옱 湲곕낯 寃쎈줈媛 ?꾨땲硫? ?ν썑 蹂꾨룄 adapter濡?異붽?????  ?덈뒗 ?뺤옣 吏?먯씠??
 
-### 9.3 제3방어선: 로컬 공격 표면(Attack Surface) 최소화 및 명시적 동의
+### 9.3 ??諛⑹뼱?? 濡쒖뺄 怨듦꺽 ?쒕㈃(Attack Surface) 理쒖냼??諛?紐낆떆???숈쓽
 
-- 로컬 HTTP 통신 시 DNS Rebinding 및 브라우저 기반 CSRF 위협을 방어하기 위해 외부 도메인의 비인가 접근을 차단한다.
-- 고급 우회 기능은 기본 설정에서 **OFF로 고정**되며, 활성화 시 플랫폼 이용약관(ToS) 관련 면책 고지에 대한 사용자의 명시적 동의(`Opt-in`)를 거쳐야 한다.
+- 濡쒖뺄 HTTP ?듭떊 ??DNS Rebinding 諛?釉뚮씪?곗? 湲곕컲 CSRF ?꾪삊??諛⑹뼱?섍린 ?꾪빐 ?몃? ?꾨찓?몄쓽 鍮꾩씤媛 ?묎렐??李⑤떒?쒕떎.
+- 怨좉툒 ?고쉶 湲곕뒫? 湲곕낯 ?ㅼ젙?먯꽌 **OFF濡?怨좎젙**?섎ŉ, ?쒖꽦?????뚮옯???댁슜?쎄?(ToS) 愿??硫댁콉 怨좎???????ъ슜?먯쓽 紐낆떆???숈쓽(`Opt-in`)瑜?嫄곗퀜???쒕떎.
 
 ---
 
-## 10. 듀얼 채널 관측성 철학 (Dual-Channel Observability)
+## 10. ???梨꾨꼸 愿痢≪꽦 泥좏븰 (Dual-Channel Observability)
 
-### 10.1 포맷 선택은 콘솔 내부 상태다
+### 10.1 ?щ㎎ ?좏깮? 肄섏넄 ?대? ?곹깭??
+?섎룞 ?щ㎎ ?좏깮? 蹂꾨룄 紐⑤떖 ?앹뾽?쇰줈 ?붾㈃???덉텧?섏? ?딅뒗?? **援ы쁽 ?꾨즺 (v4.0.0)**:
+`FormatPickerController(QObject)`媛 肄섏넄 踰꾪띁???쒖닔 臾몄옄??釉붾줉(`component_id="format-picker-table"`)?쇰줈 ?뚮뜑留곹븯硫? ?좏깮 寃곌낵??遺꾩꽍 寃곌낵????踰덉㎏ ?ㅽ듃由?紐낆꽭 ?됰쭔 ?쒖옄由ъ뿉??援먯껜?쒕떎. 痍⑥냼쨌?뺤젙 媛숈? ?좏깮 ?쇱씠?꾩궗?댄겢 ?먮Ц? F12?먮쭔 蹂댁〈?섎ŉ, TUI?먮뒗 遺꾩꽍 ??以꾧낵 ?ㅼ젣 ?ㅻ쪟留??④릿??
 
-수동 포맷 선택은 별도 모달 팝업으로 화면을 탈출하지 않는다. 현재 구현은
-`GridTextEdit` 콘솔 viewport의 자식 위젯으로 수명주기를 격리하며, 선택 결과는
-분석 결과의 두 번째 스트림 명세 행만 제자리에서 교체한다. 취소·확정 같은 선택
-라이프사이클 원문은 F12에만 보존하며, TUI에는 분석 두 줄과 실제 오류만 남긴다.
+**援ы쁽 諛⑹떇**: ?꾩젽(`QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout`)怨??쎌? ?뚮뜑留?`paintEvent`, `QPainter`, `setGeometry`, `raise_`)???꾩쟾???쒓굅?덈떎. ???`minint.core.media.format_picker_lines()`媛 紐⑤끂?ㅽ럹?댁뒪 怨좎젙??臾몄옄???쒕? ?앹꽦?섍퀬, `ConciseLogConsole.replace_component()`濡??쒖옄由?移섑솚?쒕떎. 而щ읆 ??룻뻾 ?믪씠쨌padding쨌援щ텇???꾩튂??`format_picker_slice.py` ?щℓ?곗? `format_picker_overlay.py` geometry 紐⑤뱢???쒖닔 Python?쇰줈 ?곗텧?섎ŉ, Qt???낅젰 ?대깽???꾨떖留??대떦?쒕떎. ??諛⑹떇? `core.media.format_clean_stream_spec()` ?쒖닔 臾몄옄??4而щ읆 議고뙋怨?媛숈? TUI ?뺤꽕???곕Ⅸ??
 
-다음 구현 단계에서는 이 자식 위젯을 Qt layout/list item 조판이 없는 단일
-`QPainter` 캔버스로 전환한다. 컬럼 폭·행 높이·padding·선택 행·hit-test
-사각형은 앱의 geometry 모델이 소유하고, Qt는 계산된 픽셀의 출력과 입력
-이벤트 전달만 담당한다. 이 전환은 기존 분석 카드의
-`core.media.format_clean_stream_spec()` 순수 문자열 4컬럼 조판을 대체하지 않는다.
+> ?곸꽭 ?뺤콉: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
 
-> 상세 정책: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
+### 10.1 ?ъ슜??TUI vs ?붿??덉뼱留?媛먯궗 ?ㅽ듃由?遺꾨━
 
-### 10.1 사용자 TUI vs 엔지니어링 감사 스트림 분리
+濡쒓렇???⑥씪 肄섏넄 ?붾㈃??臾댁감蹂?異쒕젰?섏? ?딆쑝硫? ?낆옄???깃꺽???곕씪 ?꾧꺽?섍쾶 2媛?梨꾨꼸濡?寃⑸━ 議고뙋?쒕떎.
 
-로그는 단일 콘솔 화면에 무차별 출력되지 않으며, 독자의 성격에 따라 엄격하게 2개 채널로 격리 조판된다.
-
-| 채널 | 대상 컴포넌트 | 조판 형식 | 성격 및 목적 |
+| 梨꾨꼸 | ???而댄룷?뚰듃 | 議고뙋 ?뺤떇 | ?깃꺽 諛?紐⑹쟻 |
 |:---|:---|:---|:---|
-| **일상용 TUI** | `ConsolePanel` (메인 창) | 4컬럼 고정 조판 (`STAGE │ STATUS │ SCOPE │ MSG`) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공 |
-| **저수준 감사** | `VerboseLogWindow` (`F12` 창) | 타임스탬프 원문, 저수준 CLI 인자, HTTP 헤더, stderr 스트림 | 런타임 장애 원인 규명 및 네트워크 감사 |
+| **?쇱긽??TUI** | `ConsolePanel` (硫붿씤 李? | 4而щ읆 怨좎젙 議고뙋 (`STAGE ??STATUS ??SCOPE ??MSG`) + 16移??꾨젅?꾨━??寃뚯씠吏 | ?몄? 遺???녿뒗 誘몃땲硫 ?ъ슜??寃쏀뿕 ?쒓났 |
+| **??섏? 媛먯궗** | `VerboseLogWindow` (`F12` 李? | ??꾩뒪?ы봽 ?먮Ц, ??섏? CLI ?몄옄, HTTP ?ㅻ뜑, stderr ?ㅽ듃由?| ?고????μ븷 ?먯씤 洹쒕챸 諛??ㅽ듃?뚰겕 媛먯궗 |
 
-### 10.2 `is_progress` 하트비트의 F12 배제 불변식
-
-- 다운로드 중 초당 수십 회 발생하는 미디어 청크 진행률 이벤트(`is_progress == True`)는 메인 TUI의 인라인 프로그레스 게이지만 갱신한다.
-- 이 하트비트 로그는 **F12 저수준 감사 창으로 전달되지 않는다.**
-  - 대량의 이벤트가 GUI 텍스트 위젯에 누적될 경우 메모리 누수와 이벤트 루프 지연을 유발하기 때문이다.
-- F12는 단계 진입(`INIT`), 상태 전이(`EXTRACT`, `DOWNLOAD`), 실패/완료(`DONE`, `ERROR`) 등 **상태 변화의 경계값**만을 영구 기록한다.
+### 10.2 `is_progress` ?섑듃鍮꾪듃??F12 諛곗젣 遺덈???
+- ?ㅼ슫濡쒕뱶 以?珥덈떦 ?섏떗 ??諛쒖깮?섎뒗 誘몃뵒??泥?겕 吏꾪뻾瑜??대깽??`is_progress == True`)??硫붿씤 TUI???몃씪???꾨줈洹몃젅??寃뚯씠吏留?媛깆떊?쒕떎.
+- ???섑듃鍮꾪듃 濡쒓렇??**F12 ??섏? 媛먯궗 李쎌쑝濡??꾨떖?섏? ?딅뒗??**
+  - ??됱쓽 ?대깽?멸? GUI ?띿뒪???꾩젽???꾩쟻??寃쎌슦 硫붾え由??꾩닔? ?대깽??猷⑦봽 吏?곗쓣 ?좊컻?섍린 ?뚮Ц?대떎.
+- F12???④퀎 吏꾩엯(`INIT`), ?곹깭 ?꾩씠(`EXTRACT`, `DOWNLOAD`), ?ㅽ뙣/?꾨즺(`DONE`, `ERROR`) ??**?곹깭 蹂?붿쓽 寃쎄퀎媛?*留뚯쓣 ?곴뎄 湲곕줉?쒕떎.
 
 ---
 
-## 11. 궁극적 개발 방향성
+## 11. 沅곴레??媛쒕컻 諛⑺뼢??
+### 11.1 ?꾩옱 ?뺤씤??誘명빐??遺梨?(Phase 5 ?댄썑)
 
-### 11.1 현재 확인된 미해소 부채 (Phase 5 이후)
-
-| 부채 항목 | 위치 | 규모 | 우선도 |
+| 遺梨???ぉ | ?꾩튂 | 洹쒕え | ?곗꽑??|
 |:---|:---|:---|:---|
-| `ui/dialogs/` 책임 규모 재측정 | `ui/dialogs/` | 실제 파일별 책임과 LOC 재검토 필요 | 🟡 중간 |
-| `core/event_bus.py` Qt 결합 해소 | `core/` | Qt Signal 직접 의존 | 🟡 중간 |
-| runtime fault repair 실행 완성 | `pipeline/`·`infra/provisioning/` | interceptor는 연결됐으나 component별 retry 실행은 후속 과제 | 🟡 중간 |
-| POT lifecycle/provisioning 경계 테스트 보강 | `control/`·`infra/` | 앱 관리형 로컬 외부 프로세스 계약 고도화 | 🟢 낮음 |
+| `ui/dialogs/` 梨낆엫 洹쒕え ?ъ륫??| `ui/dialogs/` | ?ㅼ젣 ?뚯씪蹂?梨낆엫怨?LOC ?ш????꾩슂 | ?윞 以묎컙 |
+| `core/event_bus.py` Qt 寃고빀 ?댁냼 | `core/` | Qt Signal 吏곸젒 ?섏〈 | ?윞 以묎컙 |
+| runtime fault repair ?ㅽ뻾 ?꾩꽦 | `pipeline/`쨌`infra/provisioning/` | interceptor???곌껐?먯쑝??component蹂?retry ?ㅽ뻾? ?꾩냽 怨쇱젣 | ?윞 以묎컙 |
+| POT lifecycle/provisioning 寃쎄퀎 ?뚯뒪??蹂닿컯 | `control/`쨌`infra/` | ??愿由ы삎 濡쒖뺄 ?몃? ?꾨줈?몄뒪 怨꾩빟 怨좊룄??| ?윟 ??쓬 |
 
-### 11.2 다음 아키텍처 리팩토링의 전제조건
+### 11.2 ?ㅼ쓬 ?꾪궎?띿쿂 由ы뙥?좊쭅???꾩젣議곌굔
 
-1. **현재 `1084 passed, 19 skipped, 1 warning` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
-2. **CI 게이트 통과 필수**: 계층 역참조 0건 상태를 깨는 커밋은 병합 불가
-3. **ADR-LOC 워닝 감소**: 현재 워닝 발생 모듈은 리팩토링 전 분리 완료
+1. **?꾩옱 `1084 passed, 19 skipped, 1 warning` 湲곗????좎?**: ??由ы뙥?좊쭅? ??湲곗????꾩뿉?쒕쭔 李⑹닔
+2. **CI 寃뚯씠???듦낵 ?꾩닔**: 怨꾩링 ??갭議?0嫄??곹깭瑜?源⑤뒗 而ㅻ컠? 蹂묓빀 遺덇?
+3. **ADR-LOC ?뚮떇 媛먯냼**: ?꾩옱 ?뚮떇 諛쒖깮 紐⑤뱢? 由ы뙥?좊쭅 ??遺꾨━ ?꾨즺
 
-### 11.3 장기 방향성 — 이 코드베이스가 지향하는 것
+### 11.3 ?κ린 諛⑺뼢??????肄붾뱶踰좎씠?ㅺ? 吏?ν븯??寃?
+#### ?꾩쟾???뚯뒪??寃⑸━
 
-#### 완전한 테스트 격리
+媛?怨꾩링? Mock ?놁씠 ?⑥쐞 ?뚯뒪??媛?ν빐???쒕떎.
+?꾩옱 `core/` 5媛?紐⑤뱢??`infra/` 寃쎈줈瑜?吏곸젒 李몄“?쒕떎. ?닿쾬???댁냼????Mock 踰붿쐞媛 ???媛먯냼?쒕떎.
 
-각 계층은 Mock 없이 단위 테스트 가능해야 한다.  
-현재 `core/` 5개 모듈이 `infra/` 경로를 직접 참조한다. 이것이 해소될 때 Mock 범위가 대폭 감소한다.
+#### ?대쫫留뚯쑝濡?梨낆엫???쎌쓣 ???덈뒗 肄붾뱶踰좎씠??
+?뚯씪 ?대쫫, ?대뜑 ?대쫫, ?대옒???대쫫??3??怨꾩링??紐⑤몢 ?쇱튂?섏뿬,
+`core/diagnostics/log_emitter_service.py`瑜?蹂대뒗 ?쒓컙
+"?듭떖 怨꾩링??吏꾨떒 ?쒕툕?꾨찓?몄뿉 ?랁븯?? 濡쒓렇 諛쒗뻾???대떦?섎뒗 ?쒕퉬??紐⑤뱢"?꾩쓣 利됱떆 ?????덈뒗 ?곹깭.
 
-#### 이름만으로 책임을 읽을 수 있는 코드베이스
+#### 紐⑤뱢 異붽? ??湲곗〈 肄붾뱶瑜??섏젙?섏? ?딅뒗 援ъ“
 
-파일 이름, 폴더 이름, 클래스 이름의 3단 계층이 모두 일치하여,  
-`core/diagnostics/log_emitter_service.py`를 보는 순간  
-"핵심 계층의 진단 서브도메인에 속하는, 로그 발행을 담당하는 서비스 모듈"임을 즉시 알 수 있는 상태.
+???뚮옯?? ???고쉶 ?꾨왂, ???몃? 諛붿씠?덈━媛 異붽?????
+?ㅼ??ㅽ듃?덉씠?곗? ?먯젙 濡쒖쭅? ?ロ? ?덇퀬, 援ы쁽 紐⑤뱢留??대젮 ?덈뒗 ?곹깭.
+?닿쾬????肄붾뱶踰좎씠?ㅼ쓽 OCP ?꾩꽦 紐⑺몴??
 
-#### 모듈 추가 시 기존 코드를 수정하지 않는 구조
+#### ?곸냽?곸씤 ?ㅼ엫?ㅽ럹?댁뒪 ?쒕룄
 
-새 플랫폼, 새 우회 전략, 새 외부 바이너리가 추가될 때  
-오케스트레이터와 판정 로직은 닫혀 있고, 구현 모듈만 열려 있는 상태.  
-이것이 이 코드베이스의 OCP 완성 목표다.
-
-#### 영속적인 네임스페이스 순도
-
-CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.py`(workers 폴더)를  
-자동 차단하므로, 새 코드가 추가되어도 현재의 네임스페이스 순도가 **회귀하지 않는다**.
+CI媛 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.py`(workers ?대뜑)瑜?
+?먮룞 李⑤떒?섎?濡? ??肄붾뱶媛 異붽??섏뼱???꾩옱???ㅼ엫?ㅽ럹?댁뒪 ?쒕룄媛 **?뚭??섏? ?딅뒗??*.
 
 ---
 
-## 12. 이 문서를 갱신해야 할 때
+## 12. ??臾몄꽌瑜?媛깆떊?댁빞 ????
+- ??怨꾩링??異붽?????- 湲곗〈 ?덉슜 ?섏〈??洹쒖튃??蹂寃쎈맆 ??- ???쒕툕?⑦궎吏媛 ?좎꽕????(짠2.1??異붽?)
+- ?뺤씤??遺梨꾧? ?댁냼????(짠11.1 ???낅뜲?댄듃)
+- ??OCP ?뺤옣 吏?먯씠 ?ㅺ퀎????(짠5.3 ???낅뜲?댄듃)
+- 踰뺤쟻 諛⑹뼱???먮뒗 蹂댁븞 洹쒓꺽??媛쒖젙????(짠9 ?낅뜲?댄듃)
 
-- 새 계층이 추가될 때
-- 기존 허용 의존성 규칙이 변경될 때
-- 새 서브패키지가 신설될 때 (§2.1에 추가)
-- 확인된 부채가 해소될 때 (§11.1 표 업데이트)
-- 새 OCP 확장 지점이 설계될 때 (§5.3 표 업데이트)
-- 법적 방어선 또는 보안 규격이 개정될 때 (§9 업데이트)
-
-> **이 문서는 역사 보존 문서가 아니다.** 현행 설계 판단의 SSOT다.  
-> 결정이 뒤집히면 이 문서도 함께 갱신한다.
+> **??臾몄꽌????궗 蹂댁〈 臾몄꽌媛 ?꾨땲??** ?꾪뻾 ?ㅺ퀎 ?먮떒??SSOT??
+> 寃곗젙???ㅼ쭛?덈㈃ ??臾몄꽌???④퍡 媛깆떊?쒕떎.
