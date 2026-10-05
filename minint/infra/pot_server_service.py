@@ -1,7 +1,7 @@
 """bgutil PO Token 서버 수명 주기 전용 모듈.
 
-- 재귀 I/O 탐색 샘플러 제거 및 라인 스트리밍 기반 진행률/상태 보고
-- 로컬 루프백 소켓 바인딩 기반 상호배제 락
+- 단일 슬롯(deps_bgutil_build) 바운스 펄스 바 기반 서버 빌드 진행률 통합
+- 불필요한 줄 복제 및 build complete 중복 발행 원천 차단 (첫 실행 총 5개 바 유지)
 - pot_provider_service 요구 심볼 18종 100% 호환 제공
 """
 
@@ -314,97 +314,59 @@ def release_prewarm_lock(sock: socket.socket | None, log_func=None) -> None:
             log_func("[prewarm-lock] released")
 
 
-# ── 경량 진행률 샘플러 ───────────────────────────────────────────
-def _read_lock_packages(server_dir: str) -> tuple[str, ...]:
-    """package-lock.json에서 node_modules 패키지 키 목록 판독."""
-    try:
-        lock_file = os.path.join(server_dir, "package-lock.json")
-        if not os.path.isfile(lock_file):
-            return ()
-        with open(lock_file, encoding="utf-8") as f:
-            data = json.load(f)
-        packages = data.get("packages") or {}
-        return tuple(sorted(k for k in packages if k.startswith("node_modules/")))
-    except (OSError, ValueError):
-        return ()
+# ── 바운스 펄스 바 인디케이터 (단일 슬롯 통합) ────────────────────────
+def _make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
+    """16칸 트랙 위를 왕복하는 바운스 펄스 바 유니코드 문자열."""
+    span = width - block_size
+    pos = step % (span * 2)
+    if pos >= span:
+        pos = span * 2 - pos
+    return "─" * pos + "━" * block_size + "─" * (span - pos)
 
 
-def _count_present_packages(server_dir: str, keys: tuple[str, ...]) -> int:
-    """디스크에 생성된 패키지 폴더 수 확인 (키당 isdir 1회, 재귀 없음)."""
-    count = 0
-    for key in keys:
-        try:
-            if os.path.isdir(os.path.join(server_dir, key)):
-                count += 1
-        except OSError:
-            continue
-    return count
-
-
-class _BuildProgressUpdater(threading.Thread):
-    """빌드 중 TUI 게이지를 부드럽게 갱신하는 경량 백그라운드 스레드."""
+class _PulseBarUpdater(threading.Thread):
+    """서버 빌드 단일 슬롯에서 바운스 바와 타이머를 갱신하는 경량 스레드."""
 
     daemon = True
 
     def __init__(
-        self,
-        *,
-        kind: str,
-        server_dir: str,
-        log_func,
-        msg: str,
-        slot: str,
-        interval: float = 0.25,
+        self, log_func, slot: str = "deps_bgutil_build", interval: float = 0.1
     ) -> None:
-        super().__init__(daemon=True, name=f"build-progress-{kind}")
-        self._kind = kind
-        self._server_dir = server_dir
+        super().__init__(daemon=True, name="pulse-bar-updater")
         self._log_func = log_func
-        self._msg = msg
         self._slot = slot
         self._interval = interval
         self._stop_event = threading.Event()
+        self._phase_desc = "building"
         self._t0 = time.monotonic()
+        self._step = 0
 
-        if kind == "npm":
-            self._lock_keys = _read_lock_packages(server_dir)
-            self._total_pkgs = len(self._lock_keys)
-        else:
-            self._lock_keys = ()
-            self._total_pkgs = 0
+    def set_phase(self, desc: str) -> None:
+        """빌드 단계 전환 및 타이머 리셋."""
+        self._phase_desc = desc
+        self._t0 = time.monotonic()
+        self._tick()
 
     def run(self) -> None:
         while not self._stop_event.wait(self._interval):
+            self._step += 1
             self._tick()
 
     def _tick(self) -> None:
-        elapsed = time.monotonic() - self._t0
-        if self._kind == "npm":
-            installed = 0
-            if self._total_pkgs > 0:
-                installed = _count_present_packages(self._server_dir, self._lock_keys)
-
-            if installed == 0:
-                # 초기 준비 및 다운로드 단계: 1% -> 15% 자연스러운 선형 상승
-                pct = min(15.0, 1.0 + (elapsed / 3.0) * 14.0)
-            else:
-                # 실제 디렉터리 생성 반영: 15% -> 99% 매끄러운 진행
-                ratio = installed / self._total_pkgs
-                pct = min(99.0, 15.0 + ratio * 84.0)
-        else:
-            # tsc 컴파일: 10% -> 95% 점근적 곡선 갱신
-            pct = min(95.0, 10.0 + 85.0 * (1.0 - (0.5 ** (elapsed / 2.0))))
-
+        elapsed = int(time.monotonic() - self._t0)
+        bar = _make_bouncing_bar(self._step)
+        # pct=None으로 두어 TUI의 자동 바 렌더링 대신 커스텀 펄스바를 정확한 위치에 투영
+        msg = f"{bar} · {self._phase_desc}... ({elapsed}s)"
         event = emit_component(
-            "DEPS", "RUN", "BGUT", self._msg, is_progress=True, component_id=self._slot
+            "DEPS", "RUN", "BGUT", msg, is_progress=True, component_id=self._slot
         )
-        event.pct = round(pct, 1)
-        event.bar_frac = pct / 100.0
+        event.pct = None
+        event.bar_frac = None
         self._log_func(event)
 
     def stop(self) -> None:
         self._stop_event.set()
-        self.join(timeout=2.0)
+        self.join(timeout=1.0)
 
 
 def _run_and_stream_log(
@@ -417,10 +379,7 @@ def _run_and_stream_log(
     tick_func=None,
     tick_interval: float = 5.0,
     proc_registry: list | None = None,
-    log_func=None,
-    slot: str = "deps_bgutil_build",
 ) -> int:
-    del log_func, slot
     cmd_str = " ".join(map(str, cmd))
     log_f12_cli(cmd_str, None, stage="POT", tag="pot-cli")
 
@@ -506,55 +465,28 @@ def _run_npm_install(
     server_dir: str,
     npm_cmd: list[str],
     curr_node: str,
-    log,
     log_full,
     tick_func,
     proc_registry=None,
 ) -> Result:
-    init_event = emit_component(
-        "DEPS", "RUN", "BGUT", "npm install...", is_progress=True, component_id="deps_bgutil_npm"
-    )
-    init_event.pct = 1.0
-    init_event.bar_frac = 0.01
-    log(init_event)
-
     env = os.environ.copy()
     env["PATH"] = (
         os.path.dirname(os.path.abspath(curr_node)) + os.pathsep + env.get("PATH", "")
     )
 
-    updater = _BuildProgressUpdater(
-        kind="npm",
-        server_dir=server_dir,
-        log_func=log,
-        msg="npm install...",
-        slot="deps_bgutil_npm",
+    ret = _run_and_stream_log(
+        [*npm_cmd, "ci", "--include=dev", "--no-audit", "--no-fund"],
+        server_dir,
+        log_full_func=log_full,
+        env=env,
+        timeout=_NPM_CI_TIMEOUT,
+        tick_func=tick_func,
+        proc_registry=proc_registry,
     )
-    updater.start()
-    try:
-        ret = _run_and_stream_log(
-            [*npm_cmd, "ci", "--include=dev", "--no-audit", "--no-fund"],
-            server_dir,
-            log_full_func=log_full,
-            env=env,
-            timeout=_NPM_CI_TIMEOUT,
-            tick_func=tick_func,
-            proc_registry=proc_registry,
-        )
-    finally:
-        updater.stop()
-
     if ret != 0:
         return Result(
             success=False, code="NPM_FAILED", error=f"npm install failed (exit {ret})"
         )
-
-    npm_done = emit_component(
-        "DEPS", "OK", "BGUT", "npm complete", component_id="deps_bgutil_npm"
-    )
-    npm_done.pct = 100.0
-    npm_done.bar_frac = 1.0
-    log(npm_done)
     return Result(success=True, code="OK")
 
 
@@ -562,18 +494,10 @@ def _run_tsc_compile(
     server_dir: str,
     curr_node: str,
     npm_cmd: list[str],
-    log,
     log_full,
     tick_func,
     proc_registry=None,
 ) -> Result:
-    init_event = emit_component(
-        "DEPS", "RUN", "BGUT", "tsc compiling...", is_progress=True, component_id="deps_bgutil_tsc"
-    )
-    init_event.pct = 5.0
-    init_event.bar_frac = 0.05
-    log(init_event)
-
     local_tsc = os.path.join(server_dir, "node_modules", "typescript", "bin", "tsc")
     cmd = (
         [curr_node, local_tsc]
@@ -586,38 +510,19 @@ def _run_tsc_compile(
         os.path.dirname(os.path.abspath(curr_node)) + os.pathsep + env.get("PATH", "")
     )
 
-    updater = _BuildProgressUpdater(
-        kind="tsc",
-        server_dir=server_dir,
-        log_func=log,
-        msg="tsc compiling...",
-        slot="deps_bgutil_tsc",
+    ret = _run_and_stream_log(
+        cmd,
+        server_dir,
+        log_full_func=log_full,
+        env=env,
+        timeout=_TSC_TIMEOUT,
+        tick_func=tick_func,
+        proc_registry=proc_registry,
     )
-    updater.start()
-    try:
-        ret = _run_and_stream_log(
-            cmd,
-            server_dir,
-            log_full_func=log_full,
-            env=env,
-            timeout=_TSC_TIMEOUT,
-            tick_func=tick_func,
-            proc_registry=proc_registry,
-        )
-    finally:
-        updater.stop()
-
     if ret != 0:
         return Result(
             success=False, code="TSC_FAILED", error=f"tsc compile failed (exit {ret})"
         )
-
-    tsc_done = emit_component(
-        "DEPS", "OK", "BGUT", "build complete", component_id="deps_bgutil_tsc"
-    )
-    tsc_done.pct = 100.0
-    tsc_done.bar_frac = 1.0
-    log(tsc_done)
     return Result(success=True, code="OK")
 
 
@@ -701,24 +606,34 @@ def ensure_node_server(
     if not npm_cmd:
         return Result(success=False, code="NPM_MISSING", error="npm binary missing")
 
-    npm_res = _run_npm_install(
-        server_dir, npm_cmd, curr_node, log, log_full, tick_func, proc_registry
-    )
-    if not npm_res.success:
-        return npm_res
+    # ── 빌드 단계: 단일 슬롯(deps_bgutil_build)에서 펄스바로 연속 실행 ──
+    slot_id = "deps_bgutil_build"
+    updater = _PulseBarUpdater(log_func=log, slot=slot_id)
+    updater.start()
+    try:
+        updater.set_phase("npm install")
+        npm_res = _run_npm_install(
+            server_dir, npm_cmd, curr_node, log_full, tick_func, proc_registry
+        )
+        if not npm_res.success:
+            return npm_res
 
-    tsc_res = _run_tsc_compile(
-        server_dir, curr_node, npm_cmd, log, log_full, tick_func, proc_registry
-    )
-    if not tsc_res.success:
-        return tsc_res
+        updater.set_phase("tsc compiling")
+        tsc_res = _run_tsc_compile(
+            server_dir, curr_node, npm_cmd, log_full, tick_func, proc_registry
+        )
+        if not tsc_res.success:
+            return tsc_res
+    finally:
+        updater.stop()
 
     intact, why = build_artifact_intact()
     if not intact:
         return Result(success=False, code="ARTIFACT_MISSING", error=why)
 
+    # 최종 100% 솔리드 바 마감 (딱 1회만 확정 발행)
     done_event = emit_component(
-        "DEPS", "OK", "BGUT", "build complete", component_id="deps_bgutil_tsc"
+        "DEPS", "OK", "BGUT", "build complete", component_id=slot_id
     )
     done_event.pct = 100.0
     done_event.bar_frac = 1.0
