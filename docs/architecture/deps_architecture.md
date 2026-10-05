@@ -61,13 +61,13 @@
 세 판정은 **질문이 다르다**. 그래서 합치지 않고 계층으로 나눴다.
 (한 함수로 합치면 ADR-017 실측 재현: "설치됨"이 "구버전"과 "손상"이 뭉개진다.)
 
-### L0 — 기동 감사 및 게이트 (v4.0.0 목표)
+### L0 — 기동 감사 및 게이트 (v4.0.0)
 
 ```
-HealthAuditor        디스크 존재·크기·플랫폼 형식 수집
+HealthAuditor        디스크 존재·크기·플랫폼 형식 + 구성원 무결성 위임 (ADR-027)
 StartupStateResolver  FIRST_RUN → UPDATE → DAMAGE → READY
 verdict.Gate         enum — "ok"/"block" 문자열 금지 (ADR-018)
-manifest.json        의존성 상태 SSOT (구현 예정)
+manifest.json        의존성 상태 SSOT
 ```
 
 - **비용 계약**: subprocess 0회, 무거운 import 0회.

@@ -90,8 +90,8 @@
 | `node/` | Node.js 22+ 포터블 런타임 및 npm 무결성 디렉터리 |
 | `bgutil-ytdlp-pot-provider/` | PO Token 서버 소스 및 빌드 아티팩트 |
 | `yt-dlp/` | yt-dlp whl 패키지 전개 디렉터리 (인프로세스 import 대상) |
-| `dl_config.json` | 사용자 설정 SSOT. 의존성 상태는 향후 `manifest.json`으로 분리 |
-| `manifest.json` | 의존성 설치 상태·버전·채널·무결성 SSOT (구현 예정) |
+| `dl_config.json` | 사용자 설정 SSOT. 의존성 상태는 `manifest.json`으로 분리 |
+| `manifest.json` | 의존성 설치 상태·버전·채널·무결성 SSOT |
 | `logs/` | 회귀 진단 및 디버깅을 위한 영구 로그 파일 |
 
 > 상세한 경로 불변식과 원자적 파일 교체 정책은 [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md)를 참조하십시오.
