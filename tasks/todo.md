@@ -391,7 +391,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] Tests pass: 기존 5파일 계약 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py tests/test_coordinator.py -q` → 93 passed (2026-10-06)
 - [x] 전체 스위트: 1191 passed + 5 failed — 5건 전부 베이스라인 사전 실패(Windows 경로 구분자, 스태시 상태 동일 재현 확인, Task 23 무관)
 - [x] 신규 회귀: `test_detect_missing_skips_bridge_when_source_present_without_build` (실제 디렉터리 레이아웃 + bridge 미호출 단언)
-- [x] Manual check: `server/` 제거 기동 → bgutil 다운로드 1회 → WARN 중복 없음 → prewarm 빌드 → READY, 바 단조 증가 (04:11 실측. darwin M1에서 `downloaded bgutil` 기동당 1회 재확인. TUI 바 육안은 offscreen 한계로 미확인 — 단일 사이클이 구조적 보장)
+- [x] Manual check: `server/` 제거 기동 → bgutil 다운로드 1회 → WARN 중복 없음 → prewarm 빌드 → READY, 바 단조 증가 (04:11 실측. darwin M1에서 `downloaded bgutil` 기동당 1회 재확인. TUI POT staged 줄 부재 사용자 육안 확정)
 - [x] `uv run ruff check` → All checks passed (+ `git diff --check` clean)
 
 **latest 정책 적용 (2026-10-06, 사용자 확정)**: `server staged — lazy standby`는 TUI에 내지 않고 F12/파일 전용으로 한다. "준비됐다"는 READY 한 줄이 말한다. `pot_coordinator.py` prewarm staged 방출의 `force_tui=True` 제거 (신호 자체는 유지 — 무음 실패 방지). 다음 기동 TUI에서 POT staged 줄 부재 확인 필요.
@@ -423,7 +423,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] `proc_registry` 전달 유지 (좀비 회귀 방지 — R3)
 - [x] npm-cli.js 우선 해석 유지 (NPM_MISSING 회귀 방지 — R1)
 - [x] ruff clean (I001/F401/SIM115)
-- [x] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인 (darwin M1: npm→tsc 페이즈 전이 + `build complete` 마감 1회 확인. 바운스 글리프 TUI 육안은 offscreen 한계로 미확인)
+- [x] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인 (darwin M1: npm→tsc 페이즈 전이 + `build complete` 마감 1회. 바운스 글리프 + 바 단조(펄스 대체) 사용자 육안 확정 — 타 에이전트 동영상 대조 ok)
 
 **Verification:**
 
