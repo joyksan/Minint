@@ -75,3 +75,23 @@ def test_reflow_preserves_verbatim_marks():
     lm.render_concise(fake, e, False)
     console.reflow()
     assert _marks(te)[:2] == [True, True]
+
+
+def test_close_slot_removes_progress_without_line():
+    """슬롯 닫기 — 줄 없이 사라진다. 추적 중이 아니어도 stray 줄 없음."""
+    _te, console = _console()
+    fake = SimpleNamespace(console=console)
+    tick = LogEvent(
+        stage="DL", status="RUN", scope="YT", msg="50%",
+        component_id="dl_progress", is_progress=True,
+    )
+    lm.render_concise(fake, tick, False)
+    assert len(console._buffer) == 1
+    closer = LogEvent(stage="DL", status="OK", scope="YT", msg="")
+    closer.close_slot = True
+    closer.component_id = "dl_progress"
+    lm.render_concise(fake, closer, False)
+    assert console._buffer == []
+    # 미추적 슬롯 닫기도 조용함
+    lm.render_concise(fake, closer, False)
+    assert console._buffer == []

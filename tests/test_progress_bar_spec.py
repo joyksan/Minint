@@ -52,6 +52,11 @@ class TestProgressBarSpec:
         assert _log_speed(None) == ""
         assert _log_speed("-") == ""
 
+    def test_long_speed_keeps_leading_zero(self):
+        """8자 초과분은 앞에서 자르지 않는다 — "0.10 MB/s"가 ".10 MB/s"로 mangling되던 결함."""
+        assert _log_speed("0.10 MB/s") == "0.10 MB/s"
+        assert _log_speed("12.40 MB/s") == "12.40 MB/s"
+
     def test_gauge_is_sixteen_blocks(self):
         """[핵심] GAUGE는 고정 16블록 (문서 '10블록'은 레거시)."""
         for frac in (0.0, 0.1, 0.5, 0.65, 0.99, 1.0):

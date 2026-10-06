@@ -71,6 +71,12 @@ def render_concise(self, event, is_status=False, is_error=False):
     if isinstance(event, LogEvent):
         # [verbatim 블록] 발행자가 조판을 끝낸 텍스트 — 헤더도 붙이지 않는다.
         verbatim = bool(getattr(event, "verbatim", False))
+        # [슬롯 닫기] 줄 없이 슬롯만 제거 — 추적 중이 아니어도 stray 줄 없음.
+        if bool(getattr(event, "close_slot", False)):
+            component_id = getattr(event, "component_id", None)
+            if component_id:
+                clear_concise_progress(self, component_id)
+            return
         line = event.msg if verbatim else log_emitter.format_log_line_for_event(event)
         no_wrap = True
         component_id = getattr(event, "component_id", None)

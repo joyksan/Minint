@@ -109,6 +109,13 @@ class DownloadWorker(QThread):
         self.current_url = None
         self._live_proc = None  # 라이브 녹화 프로세스 핸들 (앱 종료 시 정리용)
         self._ctx = None  # [A4] DownloadContext 참조 — 라이브 proc는 ctx에 부착된다
+        # [live 상태 dict] 취소/스킵 플래그의 단일 진실 — property가 매번 새 dict를
+        # 만들면 ctx가 옛 스냅샷을 들고 hook 틱이 취소를 못 본다 (실측: ESC 무반응).
+        # _on_canceled/_on_skip이 이 dict를 직접 갱신하고, property·ctx가 공유한다.
+        self._live_state = {
+            "canceled": False, "skip": False,
+            "running": True, "analyzing": False, "picking": False,
+        }
         # [Watchdog] 다운로드 진행용 워치독 — 게이트/분석 타임아웃 연장
         self._download_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
         self._dependency_orchestrator = DependencyOrchestrator()
@@ -126,14 +133,22 @@ class DownloadWorker(QThread):
         """하위 호환: state_dict 또는 SessionState 모두 지원."""
         if self._state_dict is not None:
             return self._state_dict
-        # SessionState 호환 dict 반환
-        return {"canceled": self._canceled, "skip": self._skip, "running": True, "analyzing": False, "picking": False}
+        # live dict 공유 — 스냅샷 반환 금지 (위 참조).
+        return self._live_state
 
     def _on_canceled(self, val: bool):
         self._canceled = val
+        try:
+            self._live_state["canceled"] = bool(val)
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+            pass
 
     def _on_skip(self, val: bool):
         self._skip = val
+        try:
+            self._live_state["skip"] = bool(val)
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+            pass
 
     def extract(self):
         """파이프라인 모듈에 넘길 DownloadContext를 생성한다 (D: 명시적 계약)."""

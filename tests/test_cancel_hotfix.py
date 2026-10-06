@@ -110,3 +110,19 @@ def test_abort_logs_once_on_repeat_press():
     main_module.MainWindow.abort_download(fake)
     main_module.MainWindow.abort_download(fake)
     assert len(logs) == 1, f"중복 취소줄: {len(logs)}"
+
+
+def test_worker_state_dict_is_live_shared_object(tmp_path):
+    """스냅샷 반환 금지 — ctx가 든 dict와 워커가 같은 객체를 본다."""
+    from minint.workers import downloader
+
+    worker = downloader.DownloadWorker(
+        ["https://youtu.be/abcDEFghijk"], {"download_path": str(tmp_path)},
+        None, "auto", "auto",
+    )
+    seen = worker.state
+    worker._on_canceled(True)
+    assert seen["canceled"] is True
+    assert worker.state is seen
+    worker._on_skip(True)
+    assert seen["skip"] is True

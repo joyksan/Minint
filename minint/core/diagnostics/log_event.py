@@ -192,6 +192,9 @@ class LogEvent:
     # 색·구조를 추론하지 않고 중립색으로 그대로 찍고, 그리드 오버레이는
     # 이 행을 건너뛴다. 포맷 선택 표 같은 완성 블록용 (제9원칙).
     verbatim: bool = False
+    # [슬롯 닫기] 진행 슬롯 제거 전용 — 줄을 남기지 않고 사라진다.
+    # finalize가 결론 전에 쏜다. 성공 슬롯 잔류(99% 동결) 방지.
+    close_slot: bool = False
 
 
 def safe_log_msg(obj) -> str:

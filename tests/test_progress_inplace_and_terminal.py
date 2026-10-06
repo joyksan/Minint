@@ -279,6 +279,30 @@ class TestGaugeNeverGoesBackwards:
             f"같은 파일에 prev가 누적됐다: {pct:.1f}% (99.2% 기대) — 이중 계상"
         )
 
+    def test_denominator_accumulates_across_ticks(self):
+        """[2026-10-07] 스위치 틱 1회가 아니라 이후 틱도 합산 분모를 쓴다.
+
+        종전엔 스위치 직후 `_prev_file`이 덮여 이후 틱이 per-file로 돌아가
+        클램프에 98~99%로 굳었다. `_done_base` 누적 후에는 매 틱 합산이다.
+        """
+        ctx = _dl_ctx()
+        got = []
+        for done, total, fn in [
+            (50.0, 100.0, "/tmp/a.f401.mp4"),
+            (100.0, 100.0, "/tmp/a.f401.mp4"),
+            (0.0, 200.0, "/tmp/a.f251.webm"),
+            (100.0, 200.0, "/tmp/a.f251.webm"),
+            (200.0, 200.0, "/tmp/a.f251.webm"),
+        ]:
+            got.append(pe._normalized_pct(ctx, done, total, fn))
+            ctx._last_pct = got[-1]
+        assert got[0] == 50.0
+        assert got[1] == 100.0
+        # B 시작 합산 33.3 → 클램프 100 동결 (후퇴 금지 설계 유지)
+        assert got[2] == 100.0
+        assert got[4] == 100.0
+        assert all(b >= a for a, b in zip(got, got[1:]))
+
     def test_never_decreases_even_with_inconsistent_totals(self, monkeypatch):
         """[방어] total이 흔들려도 마지막 값보다 낮아지지 않는다.
 

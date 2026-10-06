@@ -13,7 +13,7 @@ from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
 from minint.core.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.site_detector import platform_of_ctx
-from minint.pipeline.progress_emitter_service import emit_dl
+from minint.pipeline.progress_emitter_service import _DL_PROGRESS_ID, emit_dl
 
 
 def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, notify=True):
@@ -97,6 +97,15 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # [P3-10 수정 — 결론 줄에 게이지 없음] DONE 포함 모든 마감 요약은
     # 카운트만 남긴다. 진행 바는 진행 슬롯(TUI HUD)의 것이지 결론 행의 것이 아니다.
     final_pct, final_frac = None, None
+
+    # [슬롯 닫기] 결론 전에 진행 바 슬롯을 조용히 제거한다 — 성공 99% 동결 잔류 방지.
+    # close_slot 이벤트는 TUI 줄 없이 슬롯만 지우고 F12에도 안 쌓인다(is_progress).
+    close_ev = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
+    close_ev.close_slot = True
+    raw_log.raw(
+        "dl", close_ev, to_tui=True,
+        component_id=_DL_PROGRESS_ID, is_progress=True,
+    )
 
     raw_log.raw(
         "dl",

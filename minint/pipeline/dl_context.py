@@ -89,6 +89,9 @@ class DownloadContext:
     # dispatch가 항목마다 False로 리셋. 스킵된 파일에는 hook 이벤트가 없다.
     _downloaded_any: bool = False
 
+    # [배치 분모] 완료 파일 분량 누적합 — 매 틱 합산 분모용 (2026-10-07).
+    _done_base: float = 0.0
+
     def add_error(self, msg: str) -> None:
         """오류 메시지를 수집한다. finalizer가 배치 마감에서 참조한다."""
         self._errors.append(msg)

@@ -31,7 +31,6 @@ from minint.core.diagnostics.log_emitter_service import (
 from minint.core.media import cli_format_desc, format_bytes
 from minint.core.site_detector import platform_of_ctx
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
-from minint.infra.ytdlp.runner_service import batch_percent
 
 
 def _dl_spec(ctx):
@@ -120,11 +119,31 @@ def _normalized_pct(ctx, done, total, filename):
     [경계] 파일이 **같으면** prev를 쓰지 않는다. 같은 파일에서 done은
     단조 증가하는데 prev를 넣으면 이중 계상된다. 파일이 바뀐 경우에만
     직전 파일을 누적 분모에 넣는다.
+
+    [2026-10-07 누적합 버그] 종전엔 스위치 틱 1회에만 prev를 쓰고 이후 틱은
+    per-file로 돌아가 클램프에 98~99%로 굳었다. `_done_base`에 완료 파일
+    분량을 누적해 매 틱 합산 분모를 쓴다.
     """
     prev = getattr(ctx, "_prev_bytes", None)
     prev_file = getattr(ctx, "_prev_file", None)
-    switched = bool(prev and filename and prev_file and filename != prev_file)
-    pct = batch_percent((done, total), prev=prev if switched else None)
+    if filename and filename != prev_file:
+        if prev:
+            base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
+            try:
+                ctx._done_base = base + float(prev[1] or 0.0)
+            except Exception:  # noqa: BLE001, S110 — 누적 실패 시 per-file로
+                pass
+        try:
+            ctx._prev_file = filename
+            ctx._prev_bytes = (done, total)
+        except Exception:  # noqa: BLE001, S110 — 상동
+            pass
+    base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
+    if not (total or 0):
+        # 분모 불명 — 0으로 두면 합산식이 100을 넘긴다. 직전값 동결(구 동작).
+        return max(0.0, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+    denom = base + total
+    pct = round((base + done) / denom * 100.0, 1) if denom > 0 else 0.0
     # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
     return max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
 

@@ -225,14 +225,16 @@ def _log_pct(pct):
 
 
 def _log_speed(speed):
-    """속도 — '-'·빈 값이면 빈 문자열, 아니면 8폭 우측 정렬 (' 12.4M/s').
+    """속도 — '-'·빈 값이면 빈 문자열, 아니면 우측 정렬 (기본 ' 12.4M/s').
 
-    지터링 방지: '9.1M/s'와 '12.4M/s'가 같은 폭을 차지해 게이지가 흔들리지 않는다.
+    지터링 방지: 짧은 값은 8폭으로 맞춘다. 긴 값은 **자르지 않고 그대로**
+    둔다 — 앞자리 절단(`s[-8:]`)은 "0.10 MB/s"를 ".10 MB/s"로 mangling했다.
+    값이 정확해야지 폭이 먼저가 아니다.
     """
     s = str(speed or "").strip()
     if not s or s == "-":
         return ""
-    return s[-8:].rjust(8)
+    return s.rjust(8) if len(s) <= 8 else s
 
 
 def _log_bar(bar_frac, width=16):
