@@ -14,7 +14,7 @@ from pathlib import Path
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
 from minint.core.diagnostics.log_event import LogEvent
-from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.archiver import safe_extract_tar, safe_extract_zip
 from minint.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
 from minint.infra.provisioning.downloader import DownloadTask, ParallelDownloader
@@ -724,16 +724,10 @@ class Executor:
         # 2. 검증 단계
         if plan.spec.verify_cmd:
             v_res = Verifier.verify(plan.spec, installed_path)
-            # [Task 3] 실행한 경로를 그대로 남긴다. 종전에는
-            # `installed_path`(디렉터리)를 실행 경로처럼 적어
-            # `$ ...\Minint\node --version`처럼 잘못 보였다(실측) —
-            # 실제 실행 파일은 다른 곳에 있었다.
-            log_f12_cli(
-                f"{v_res.installed_path or installed_path} "
-                f"{' '.join(plan.spec.verify_cmd[1:])}",
-                v_res.version if v_res.success else v_res.error,
-                is_error=not v_res.success,
-            )
+            # [실실행 로그의 주인 — 12:01 첫실행 실측] `$` 실행문은 스폰한
+            # `verify_binary`가 남긴다. 여기서 찍으면 스폰하지 않은
+            # whl/서버 검증까지 `$ <디렉터리> --version`처럼 거짓말한다
+            # (F12의 ytdlp `$ .../yt-dlp --version`이 그 사례).
             if not v_res.success:
                 # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
                 # [Task 18] 원문은 `detail` 필드로 같은 발행에 싣는다.

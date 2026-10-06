@@ -41,7 +41,7 @@ def test_verify_failure_emits_once_with_detail(tmp_path):
             side_effect=lambda *a, **k: fails.append((a, k)),
         ),
         patch(
-            "minint.infra.provisioning.executor.log_f12_cli",
+            "minint.infra.provisioning.verifier.log_f12_cli",
             side_effect=lambda *a, **k: clis.append((a, k)),
         ),
     ):
@@ -63,5 +63,45 @@ def test_verify_failure_emits_once_with_detail(tmp_path):
     assert not any("verification failed for" in str(a) for a, _ in fails), (
         f"중복 발행 잔존: {fails}"
     )
-    # CLI 계약 유지: 실행 명령 + 결과는 별도 사건으로 남는다.
-    assert clis, "log_f12_cli 호출 소실"
+    # CLI는 스폰한 verifier의 몫이다 — executor가 찍으면 미실행 `$`가
+    # 생긴다(12:01 ytdlp `$ .../yt-dlp --version` 실측). 여기선 verify를
+    # mock했으므로 CLI가 없어야 한다 (아래 실실행 테스트가 계약을 잡는다).
+    assert not clis, f"executor가 CLI를 찍었다 — 이중 출처 회귀: {clis}"
+
+
+def test_verifier_logs_only_real_spawns(tmp_path):
+    """`$` 실행문은 실제 스폰에만 붙는다 (12:01 첫실행 실측).
+
+    종전엔 executor가 verify_cmd 유무로 찍어, 스폰하지 않는 whl/서버
+    검증까지 `$ <디렉터리> --version`처럼 거짓말했다. 스폰 주체가
+    직접 남기면 미실행은 기록이 없다 — 진짜 바이너리로 검증한다.
+    """
+    import sys
+    from pathlib import Path
+
+    from minint.infra.provisioning.resolver import ComponentSpec, ComponentType
+    from minint.infra.provisioning.verifier import Verifier
+
+    spec = ComponentSpec(
+        name="t", type=ComponentType.BINARY, mirrors=(),
+        verify_cmd=("t", "--version"), install_rel_path="x",
+    )
+    clis = []
+    with patch(
+        "minint.infra.provisioning.verifier.log_f12_cli",
+        side_effect=lambda *a, **k: clis.append((a, k)),
+    ):
+        ok_res = Verifier.verify_binary(spec, Path(sys.executable))
+    assert ok_res.success, f"실행 실패: {ok_res.error!r}"
+    assert len(clis) == 1, f"스폰 1회에 CLI 1건이어야 한다: {clis}"
+    assert clis[0][0][0].startswith("$ ") is False  # cmd는 `$ ` 없이 전달
+    assert str(sys.executable) in clis[0][0][0], f"실행 경로 아님: {clis}"
+
+    clis.clear()
+    with patch(
+        "minint.infra.provisioning.verifier.log_f12_cli",
+        side_effect=lambda *a, **k: clis.append((a, k)),
+    ):
+        miss_res = Verifier.verify_binary(spec, tmp_path / "no-such-bin")
+    assert not miss_res.success
+    assert clis == [], f"미실행에 로그가 남았다 — 거짓 `$`: {clis}"

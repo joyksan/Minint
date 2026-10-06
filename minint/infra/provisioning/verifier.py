@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from minint.core.diagnostics.raw_log_handler import log_f12_cli
 from minint.infra.os_platform import (
     bundled_lib_dirs,
     exe_suffix,
@@ -68,6 +69,13 @@ class Verifier:
                 check=False,  # PLW1510: returncode로 VerifyResult 판정
                 **spawn_kwargs()
             )
+            # [실실행만 기록 — 12:01 첫실행 실측] `$` 로그는 스폰한 주체가
+            # 남긴다. 호출부(executor)가 verify_cmd 유무로 찍으면 스폰하지
+            # 않은 whl/서버 검증까지 `$ <디렉터리> --version`처럼 거짓말한다.
+            # 스폰 전 early return(binary 없음)은 기록 없다 — 안 돌렸으니까.
+            cmd_str = f"{binary_path} {' '.join(spec.verify_cmd[1:])}"
+            cmd_out = (result.stdout or result.stderr or "").strip()
+            log_f12_cli(cmd_str, cmd_out, is_error=result.returncode != 0)
             
             if result.returncode != 0:
                 err_detail = (result.stderr or result.stdout or "").strip()
@@ -98,8 +106,16 @@ class Verifier:
             )
             
         except subprocess.TimeoutExpired:
+            log_f12_cli(
+                f"{binary_path} {' '.join(spec.verify_cmd[1:])}",
+                "verification timeout", is_error=True,
+            )
             return VerifyResult(spec.name, False, error="verification timeout", installed_path=binary_path)
         except Exception as e:  # noqa: BLE001 — 검증 실행 예외(권한/경로)는 실패 VerifyResult로
+            log_f12_cli(
+                f"{binary_path} {' '.join(spec.verify_cmd[1:])}",
+                str(e), is_error=True,
+            )
             return VerifyResult(spec.name, False, error=str(e), installed_path=binary_path)
 
     @staticmethod
