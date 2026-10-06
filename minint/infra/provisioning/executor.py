@@ -761,10 +761,14 @@ class Executor:
             log_f12_net(f"verified {plan.component} binary -> {v_res.version or plan.version}")
 
         # 3. 마감 확정 (Commit): bar, pct, speed, n/m 유지 + msg='{component} installed' / '{component} updated'
+        # [is_status=True — 화석 슬롯 방지] 성공 마감은 TUI 슬롯을 제자리
+        # 확정한다. False면 visibility가 F12-only로 닫혀 TUI에
+        # `extracting...` 100%가 화석처럼 남는다(가드레일 §30, 12:01 첫실행
+        # 실측). 실패 마감(is_error)은 이미 보인다 — 성공만 빠져 있었다.
         action_desc = "updated" if plan.is_update else "installed"
         status_text = f"{plan.component} {action_desc}"
         self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
-                   is_progress=False, is_status=False,
+                   is_progress=False, is_status=True,
                    pct=100, speed=speed, nm=nm)
         log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
         return ProvisionResult(

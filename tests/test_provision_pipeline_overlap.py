@@ -97,6 +97,16 @@ def test_slow_first_plan_still_settles_fast_first_in_plan_order(tmp_path):
     ]
     assert {getattr(e, "component_id", "") for e in oks} == {"deps_comp_a", "deps_comp_b"}
     assert all(getattr(e, "pct", 0) == 100 for e in oks), "마감 확정 계약 위반"
+    # [화석 슬롯 방지 — 12:01 첫실행 실측] 성공 마감은 TUI에 닿아야
+    # 슬롯이 제자리 확정된다. F12-only면 `extracting...`이 굳는다(§30).
+    ok_calls = [
+        c for c in mock_raw.call_args_list
+        if getattr(c.args[1], "status", "") == "OK"
+        and str(getattr(c.args[1], "component_id", "")).startswith("deps_")
+    ]
+    assert ok_calls and all(c.kwargs.get("to_tui") is True for c in ok_calls), (
+        "성공 마감이 TUI에 닿지 않는다 — 슬롯 화석화 회귀"
+    )
 
 
 def test_one_failure_does_not_block_the_other(tmp_path):
