@@ -61,6 +61,14 @@ bgutil은 버전 판정).
 - [x] **A11**: 진행 중 취소 배선 — hook 틱에서 `UserCanceledDownload`로 중단 (heal·재시도·에러기록
   우회, ABORT 마감). 취소줄 중복 1회로. suite 그린.
 - [x] **A12**: F12 tick 차단 — logger `%` 진행 chat에 `is_progress` (TUI 바가 주인). suite 그린.
+- [x] **A13**: 취소 live-state (근본) — worker `state` 스냅샷 반환이 ctx를 옛 dict에 고정해
+  hook이 취소를 못 봤다. live dict 공유로 수정. suite 그린.
+- [x] **A14**: 합산 분모 누적 — 스위치 1틱만 합산되던 `_done_base` 버그 수정 (매 틱 합산).
+  분모는 설계대로 합산이 맞았고, 굳음은 per-file 회귀+최종틱 부재였다. suite 그린.
+- [x] **A15**: 슬롯 닫기 — finalize가 결론 전 `close_slot`으로 바 슬롯 제거 (99% 동결 해소).
+  `close_slot` 미추적 시 stray 줄 없음 보장. suite 그린.
+- [x] **A16**: 속도 앞자리 절단 — `_log_speed`의 `s[-8:]`가 "0.10 MB/s"를 ".10 MB/s"로 mangling.
+  8자 초과분은 그대로 둔다. suite 그린.
 
 ## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
 
