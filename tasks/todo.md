@@ -86,8 +86,14 @@ bgutil은 버전 판정).
   AC를 "신규 실패 0"으로 해석, 기준선 실패는 별도 처리 필요.
   2026-10-07 코드 `404072b`: 기존 테스트 1건(`test_heal_wiring` 168행)이 강제 자체를
   계약으로 고정해 충돌 → "강제 없음"으로 수정, 삭제·skip 아님. 전체 1268 passed + 기준선 5 실패.)
-- [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
+- [x] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
   F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
+  (2026-10-07 범위 확정: `check logs (F12)` 20건 중 헬퍼 경유 18건은 `emit_error_standard`
+  1곳에서 분리, 직합성 2건(`executor.py:647`, `startup_coordinator.py:343`)은 spans 배선 확장.
+  매핑표·`_ERROR_ACTIONS` 정의는 손대지 않음. 설계: msg=cause만(F12/파일) + spans에 action(TUI).)
+  (2026-10-07 코드 `e404202`: `format_log_line_for_event`도 spans 합 사용(TUI 전용이므로).
+  기존 테스트 4건이 msg 합성 고정 → spans 단언으로 갱신, 삭제·skip 없음.
+  전체 1270 passed + 기준선 5 실패, ruff clean.)
 - [x] **A11**: 진행 중 취소 배선 — hook 틱에서 `UserCanceledDownload`로 중단 (heal·재시도·에러기록
   우회, ABORT 마감). 취소줄 중복 1회로. suite 그린.
 - [x] **A12**: F12 tick 차단 — logger `%` 진행 chat에 `is_progress` (TUI 바가 주인). suite 그린.
