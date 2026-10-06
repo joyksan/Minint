@@ -24,6 +24,13 @@ bgutil은 버전 판정).
 
 ---
 
+## 확정 원칙 (2026-10-07, 사용자 결정)
+
+- TUI = HUD (상태 한 줄), 원인은 F12 (`detail`). 에러도 마찬가지.
+- yt-dlp logger 채널: **(a) progress/finished/error만 TUI**, 나머지(`[info]` 작업 내역 등)는 F12.
+- F12의 layer/module 컬럼은 디버그 한정 — 최종 단계에 제거. F12 내용은 절단 없이 전부.
+- 상태머신은 thin 신호 번역기 (추측 없음). 자가치유→다운로드 루프는 흐름별 머신, 동일 규율.
+
 ## 목록 A — 발행 census 기반 (최우선, §번호는 `20261006_LOGGING_EMISSION_CENSUS.md`)
 
 > **원칙**: 1 Task = 1 커밋, 위에서 아래로. 착수 전 각 항의 현행 행번호 재확인 (리포트 행번호는 stale).
@@ -50,6 +57,17 @@ bgutil은 버전 판정).
   AC: V2표 대조 + suite 그린.
 - [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
   F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
+
+## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
+
+- [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — `_emit_non_progress`에서 TUI로 가는 것을
+  progress/finished(skip-exists 포함)/error·warning으로 한정. `[info]` 작업 내역
+  (`Writing…to:`, `Testing`, `Available…`, `Destination:` 등)은 F12 전용으로.
+  AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 + suite 그린.
+- [ ] **C2 (최종 단계, 연기)**: F12 layer/module 컬럼 제거 — 디버그 용도 종료 후 3컬럼을 최종형으로.
+  AC: F12 창·파일 로그에서 layer/module 태그 0건 + suite 그린. (착수 조건: 사용자 "최종" 선언)
+- [ ] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
+  (55자 절단은 TUI 렌더 한정). AC: 절단 지점 있으면 A-list로 편입, 없으면 "없음" 마감.
 
 ## 목록 B — 역파싱 census 기반 (`20261006_REVERSE_PARSING_CENSUS.md`, 확정 35건)
 
