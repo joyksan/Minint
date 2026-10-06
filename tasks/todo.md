@@ -62,17 +62,29 @@ bgutil은 버전 판정).
 ## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
 
 - [x] **D1**: pick flow deep 폐기 + 표 렌더 5건 (사용자 실측 5문제) —
-  deep 제거·picker 첫 렌더 버스 폴백·카드 2행 들여쓰기·결론줄 바 제거·skip 판정·결과 1줄 병합.
-  상세는 아래 D1-2~D1-6 (전체 suite 그린).
+  상세 D1-1~D1-8 + E0/E0b (전체 suite 그린).
 
 - [x] **D1-1**: pick flow deep 폐기 — `_start_pick_flow`의 `deep=True` 제거,
   `extracted_data` v_list/a_list 재사용. `sb0` 등 비다운로드 행 제외. AC: pick 표 2초 내 렌더 + suite 그린.
+  - [x] D1-2 picker 첫 렌더 버스 폴백 · D1-3 카드 2행 들여쓰기 · D1-4 결론줄 바 제거 ·
+    D1-5 skip 판정 · D1-6 결과 1줄 병합 (이상 suite 그린).
 - [ ] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
   AC: 스톨 시 45초+α 내 FAIL 마감 테스트.
 - [ ] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
   AC: 재수급 경로 F12 추적 가능 + suite 그린.
 - [ ] **D4**: 사용 yt-dlp 실체 확정 — [x] 증거 기록 완료 (writable-base 2026.08.19, 선점 없음,
   bootstrap 정상 — 4차 프로브 로그). 영구 가드 테스트는 선택 (필요시 추가).
+
+## 목록 E — 포맷 선택기 UI 6문제 (`20261007_FORMAT_PICKER_UI6_REPORT.md`)
+
+- [x] **E0**: 강제 렌더링 수정 (verbatim 블록) — UI6-3의 렌더 절반. suite 그린.
+- [x] **E0b**: 헤더 공용줄 + ID 8폭 (UI6-4·UI6-5) — suite 그린.
+- [ ] **E1 (UI6-1)**: 마우스 선택 — 콘솔 클릭 → `hit_test` → 행 매핑 → 선택+재렌더.
+  AC: 클릭으로 행 선택 실측 + suite 그린.
+- [ ] **E2 (UI6-2)**: 좌우키 포커스 전환 — Left/Right 라우팅 추가 (Tab은 Qt 선점이라 미사용).
+  AC: 키 실측 + suite 그린.
+- [ ] **E3 (UI6-6)**: UX 개편 — `F4 .txt` 단축 + Format 버튼 신설, `pick_format` 체크박스·자동 분기 폐지,
+  Enter=다운로드만. AC: 버튼 실측 + 관련 테스트 정리 + suite 그린.
 
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 

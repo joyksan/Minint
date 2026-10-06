@@ -8,6 +8,30 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-07 — v4.0.0 : 다운로드 판정·포맷 선택기 수정 (fix)
+
+#### 변경
+
+- 성공 다운로드 FAIL 오기록 수정 (A0) — `_emit_vod_success` 등 5곳의 `raw(EVENT)` 1인자 호출이
+  `TypeError`로 죽으면서 성공이 실패로 집계되던 경로. `raw("dl", evt)` 형태 + `url=` kwarg 제거 + 회귀 3건
+- yt-dlp logger TUI 게이트 (C1) — warning/error만 TUI, `[info]` 작업 내역은 F12 전용
+- pick flow deep 폐기 (D1) — `deep=True` 재분석 삭제, light 결과 재사용. m3u8 간헐 hang + heartbeat 연장
+  구조 제거 (6연속 프로브로 추출 경로 무죄 확인 후). `sb0` 표 제외
+- picker 첫 렌더 버스 폴백 (유령 표) · 분석 카드 2행 들여쓰기 · 결론줄 바 제거 (DONE 포함)
+- skip 판정 — `nooverwrites` + 스킵 목격/바이트 계약 + dispatch 집계. 기존 파일은 `skip: 1`
+- 결과 1줄 병합 — pp 완료줄 F12로, `title [fmt] (size)` 단독. `downloading...`은 바 슬롯 seed로
+- verbatim 블록 — 발행 완료 텍스트는 파싱·그리드 제외 (`LogEvent.verbatim`)
+- 표 헤더 공용줄 + ID 8폭 (`250-drc` 절단 해소)
+
+#### 이유
+
+실측 5문제: 성공인데 `fail: 1`, tick 40줄 범람, 유령 셀렉터, 0열 침범, 결론줄 바, skip 미판정, 결과 4줄.
+
+#### 검증
+
+- `1244 passed, 21 skipped, 1 warning` / `ruff check` clean
+- pick 표 즉시 표시·`skip: 1`·`success: 1`은 사용자 실측 대기
+
 ### 2026-10-07 — v4.0.0 : 로그 정책 선언 완성·발행점 전수조사·문서 정합 복구 (docs)
 
 #### 변경
