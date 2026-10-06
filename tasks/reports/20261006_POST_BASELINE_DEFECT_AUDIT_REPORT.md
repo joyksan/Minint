@@ -1,7 +1,7 @@
-# 20261010_POST_BASELINE_DEFECT_AUDIT_REPORT.md — baseline 이후 결함 전수조사 보고서
+# 20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md — baseline 이후 결함 전수조사 보고서
 
 > **문서 상태**: 조사 완료 (수정 착수 전 보고)
-> **작성 일자**: 2026-10-10
+> **작성 일자**: 2026-10-06
 > **조사 대상**: `54e7870`(`docs: baseline 2026-10-05 updates`) 이후 22커밋 / 53파일 (+4559 / -985)
 > **조사 원칙**: **코드는 증거로만 취급하고, `docs/` 하위 문서(설계 철학·가드레일·아키텍처 SSOT)를 판정 기준으로 삼는다.**
 > **실측 환경**: Windows / PowerShell / `uv run`
@@ -84,6 +84,7 @@ baseline 코드에는 이 문제가 없었고, 거기에 이런 **정정 주석*
 즉 **repair 1회 실패 → 이후 어떤 경로도 bgutil 빌드를 수행하지 않음 → READY 게이트 영구 닫힘.** 이는 `DEVELOPMENT_GUARDRAILS` §v3.12.7이 실측 사고로 기록한 바로 그 패턴("READY 게이트가 영구히 닫힌다(deadlock)")의 재현입니다.
 
 **문서 위반**
+
 - `DEVELOPMENT_GUARDRAILS` §v3.12.7 — `_on_update_check_done`에 prewarm 조건 분기 금지 (실측 사고 기반 금지 항목)
 - `[v4.0.0][13]` plan §6.3 — "사용자 기대 표기도 계약이다"
 
@@ -126,6 +127,7 @@ assert os.path.normpath(config.yt_dlp_package_dir()) == os.path.normpath(expecte
 3. `test_v38_contracts.py`도 동일 패턴으로 `as_posix()` 비교를 추가해 **Windows에서 깨지는 원래 계약을 우회**했습니다.
 
 **문서 위반**
+
 - `DEVELOPMENT_GUARDRAILS` §37 — 실제 런타임/신호 검증 의무
 - 가드레일 §v3.12.7 — "F401 린트 자동 수정 후 런타임 import 테스트 없이 커밋" 계열 사고 방지 원칙
 
@@ -151,6 +153,7 @@ assert os.path.normpath(config.yt_dlp_package_dir()) == os.path.normpath(expecte
 **`.github/agents/Himari.agent.md`의 정체**: 첫 줄이 `# tools: ['vscode', 'execute', 'read', ...]`이며 본문은 캐릭터 Roleplay 프롬프트입니다. **프로젝트 코드베이스와 무관한 외부 산출물**이며, 함께 커밋되어 되돌리기 어렵게 만든 또 하나의 오염 요소입니다.
 
 **문서 위반**
+
 - `commit-message-guide.md` — 커밋 메시지 작성 표준
 - 스킬 Red Flags — "Batching many simplifications into one large, hard-to-review commit"
 - 스킬 Verification — "The diff is clean — no unrelated changes mixed in"
@@ -320,6 +323,7 @@ SSOT가 다른 문서와 어긋나면, 문서를 믿는 작업자는 잘못된 �
 `0e64ed5`는 `workers/updater.py`에서 `deps_failed.emit()`을 `if not first_run:`으로 감쌌습니다. 주석은 "MainWindow에서 `is_first_run()` 체크 후 분기하므로 deps_failed 신호 자체가 불필요하다"고 justification합니다.
 
 그러나:
+
 - `_first_run_cached()`(workers)와 `is_first_run()`(infra)이 **둘 다 존재**하며, 전자는 후자에 위임만 합니다.
 - MainWindow line 1291은 infra의 `is_first_run`을 직접 import합니다.
 
@@ -334,6 +338,7 @@ SSOT가 다른 문서와 어긋나면, 문서를 믿는 작업자는 잘못된 �
 **위치**: `minint/infra/provisioning/verdict.py:42-52`
 
 `0e64ed5`가 모듈 docstring에 `[ADR-029] 부분 결손 판정 계약`을 신설했습니다. 그러나:
+
 - `docs/decisions/` 하위에 ADR-029 파일이 **없습니다** (`020-runtime-fault-structural-signals.md`가 최신).
 - `design_philosophy.md` §12는 새 설계 판단이 생길 때 갱신하라고 규정합니다.
 
@@ -541,6 +546,7 @@ uv run pytest -q
 즉 ADR-12-3("geometry 산출물을 paint와 hit-test가 공유")은 더 이상 적용할 대상이 없습니다(캔버스가 롤백됨). 남은 것은 **speculative abstraction**입니다.
 
 **문서 위반**
+
 - 스킬 Common Rationalizations — "Don't preserve speculative abstractions. If it's not used now, it's complexity without value."
 - `DEVELOPMENT_GUARDRAILS` §12-a는 "앱 geometry 모델이 컬럼·행·hit-test 좌표를 계산하고"라고 기술하나, **실제로는 계산되지 않습니다.** 문서가 코드를 지향합니다.
 

@@ -1,4 +1,4 @@
-# 로그 발행 전수조사 — 단일 발행·이원 투영 SSOT 실측 (2026-10-10)
+# 로그 발행 전수조사 — 단일 발행·이원 투영 SSOT 실측 (2026-10-06)
 
 > **기준 문서**: [`docs/guides/LOGGING_POLICY.md`](../../docs/guides/LOGGING_POLICY.md) §1 단일 발행-이원 투영 · §5.2 8대 철칙
 > **기준 코드**: `minint/core/diagnostics/raw_log_handler.py` (단일 버스 SSOT)
@@ -17,7 +17,7 @@
 ## 1. 정책이 요구하는 것 (SSOT 원문)
 
 | 조항 | 원문 요구 |
-|:--|:--|
+| :-- | :-- |
 | §1 | "모든 발행자는 오직 `raw_log.raw(LogEvent)` 1회만 호출한다" |
 | §1 | "콘텐츠 정규식이나 문자열 판정 기반의 뷰 라우팅은 엄격히 금지한다" |
 | §5.1 | `LogEvent.detail` — "F12/파일 전용 원문 트레이스/CLI출력/HTTP헤더 보관" |
@@ -37,7 +37,7 @@
 `detail=` 검색 결과 7건 중 **`LogEvent`에 실리는 건 1건뿐**:
 
 | 파일:행 | 대상 | 판정 |
-|:--|:--|:--|
+| :-- | :-- | :-- |
 | `log_mirror.py:98` | `event.detail` 읽기 | ✅ 유일한 **소비자** (정상) |
 | `fault_interceptor.py:40` | `detail=…` | ✅ LogEvent 발행 |
 | `updater.py:344` | `detail = ", ".join(...)` | ❌ 지역변수 |
@@ -50,7 +50,7 @@
 ### 2.2 발행자 수의 역전 — `to_tui=` 하드코딩 110건 vs `audit_only=True` 5건
 
 | 메커니즘 | 건수 | 정책 방향 |
-|:--|:--:|:--|
+| :-- | :--: | :-- |
 | `audit_only=True` (권장·자동 판정) | **5** | ✅ §1 |
 | `to_tui=True/False` (수동 분기) | **110** | ❌ §1이 폐기한 방식 |
 
@@ -62,12 +62,13 @@
 사용자 실측 1건의 사건이 **3회** 발행됨:
 
 | # | 채널 | 문구 | 판정 |
-|:--:|:--|:--|:--|
+| :--: | :-- | :-- | :-- |
 | 1 | F12 | `executor  integrity check failed (missing: server/build/main.js)` | 원문 ✅ |
 | 2 | F12 | `executor  verification failed for bgutil: integrity check failed (missing: …)` | **중복** ❌ |
 | 3 | TUI | `executor  verification failed: integrity check failed (missing: …` | **중복 + 잘림 + 틀림** ❌ |
 
 코드 근거:
+
 - `executor.py:685` — `log_f12_net(f"verification failed for …: {v_res.error}")` ← 1번과 **같은 사실을 다시**
 - `executor.py:668` — `log_f12_cli(...)` ← 실행 명령 + 결과
 - `executor.py:676` — `self._emit("DEPS","FAIL", …)` ← TUI
@@ -89,7 +90,7 @@ F12: `integrity check failed (missing: server/build/main.js)`
 `error_log_handler.py` `_RULES` 배열:
 
 | 결함 | 위치 | 내용 |
-|:--|:--|:--|
+| :-- | :-- | :-- |
 | **중복 항목** | 174줄, 204줄 | `VERIFICATION_TIMEOUT`이 **2번** 정의됨 |
 | **주석-코드 불일치** | 169-173 / 199-203 | "NETWORK **뒤에** 둬야 한다"는 주석과 달리 실제로는 **앞에** 있음 |
 | **자기모순 주석** | 169-176 | 같은 근거("테스트가 잡았다")로 두 규칙이 서로 반대 결론을 주장 |
@@ -104,6 +105,7 @@ F12: `integrity check failed (missing: server/build/main.js)`
 ```
 
 `executor.py:467`:
+
 ```python
 evt.msg = (f"{nm:>14} · {evt.msg}" …)
 ```
@@ -116,7 +118,7 @@ evt.msg = (f"{nm:>14} · {evt.msg}" …)
 ## 3. 판정 — 무엇이 단일 진실인가
 
 | 사실 | SSOT | 현재 상태 |
-|:--|:--|:--|
+| :-- | :-- | :-- |
 | TUI 표시 여부 | `visibility_of()` (`log_emitter_service.py:428`) | ✅ 정상 |
 | F12 저장 여부 | `not event.is_progress` (`raw_log_handler.py:361`) | ✅ 정상 |
 | 원문 보관 | `LogEvent.detail` | ❌ **발행자가 안 씀** |
@@ -130,21 +132,25 @@ evt.msg = (f"{nm:>14} · {evt.msg}" …)
 ## 4. 치유 방향 (제안 — 미구현)
 
 ### 4.1 `detail`을 실제로 쓴다
+
 `log_f12_net(msg, detail=원문)` 으로 확장하거나, 더 좋은 해는:
 **`log_f12_net` 호출부를 없애고 `_emit` 1회로 통일** — `msg`는 요약, `detail`은 원문.
 
 > 단발적 해법이 아니라 구조 해법. §1이 요구한 그 형태 그대로.
 
 ### 4.2 판정표를 사실 기준으로 고친다
+
 - 중복 `VERIFICATION_TIMEOUT` 제거 (1곳만)
 - 순서 역전 주석 정정 또는 코드 정정 — **둘 중 하나를 정확히 고른다**
 - `integrity check failed` / `missing members` 규칙 추가
 - fallback은 **"판정 불가"**로 남기고, 그 사실 자체를 TUI에 드러낸다
 
 ### 4.3 게이지는 필드로
+
 `executor.py:467`의 `evt.msg` 문자열 부착 제거. `nm`을 필드로 실어 렌더러가 조립.
 
 ### 4.4 회귀 계약 (원칙 4)
+
 - "한 사건은 `raw()` **1회**만 호출된다" — 발행자별 카운트 계약
 - "TUI 문구는 `summarize()` 결과를 **변형하지 않고** 그대로 쓴다"
 - "F12 원문에는 `detail`이 온전히 있다" — 55자 절단 없음
@@ -161,5 +167,5 @@ evt.msg = (f"{nm:>14} · {evt.msg}" …)
 
 ---
 
-> **작성**: 2026-10-10 · 사용자 실측 로그(00:37:17~00:37:20) 기반
+> **작성**: 2026-10-06 · 사용자 실측 로그(00:37:17~00:37:20) 기반
 > **상태**: 조사 완료, 치유 미착수 — Task 18~21로 분할 제안
