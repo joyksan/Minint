@@ -294,9 +294,10 @@ def format_clean_stream_spec(
 # 고정한다.
 
 #: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC EXT)
-PICKER_VIDEO_COL_WIDTHS = (5, 9, 5, 10, 11, 6)
+#: ID는 8 — DRC ID 7자(`250-drc`)·`hls-1234` 절단 금지 (ID는 선택 식별자).
+PICKER_VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11, 6)
 #: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC EXT)
-PICKER_AUDIO_COL_WIDTHS = (5, 10, 12, 6)
+PICKER_AUDIO_COL_WIDTHS = (8, 10, 12, 6)
 #: 두 컬럼 사이 구분 슬롯(공백 3칸) — 선은 QPainter가 덧그린다
 PICKER_COLUMN_GAP = 3
 #: 선택 마커 접두 폭 ("> " 또는 "  ") — 마커는 셀 폭 밖 별도 슬롯
@@ -347,13 +348,9 @@ def format_picker_lines(
 
     형태:
         [빈 줄]
-        VIDEO FORMATS (Focus)
-        ID    RES       FPS   BITRATE   CODEC        EXT
-        > 137  1080p     30    4.0M      H264         mp4
-          140  BITRATE   CODEC        EXT
-        AUDIO FORMATS
-        ID    BITRATE   CODEC        EXT
-        > 140  160k      AAC          m4a
+        VIDEO FORMATS (Focus)          AUDIO FORMATS
+        ID    RES       FPS   BITRATE   CODEC        EXT    ID ...
+        > 137  1080p     30    4.0M      H264         mp4    ...
 
     [핵심 계약]
     - 반환되는 모든 문자열은 **길이가 같다**. 모노스페이스에서 이것이
@@ -402,25 +399,14 @@ def format_picker_lines(
     def emit(text: str = "") -> None:
         lines.append(str(text).ljust(total_w))
 
-    # [오디오 헤더의 x 오프셋] 데이터 줄의 오른쪽 컬럼은 **좌우 마커 슬롯
-    # (각 2자)** 뒤에 온다. 헤더는 좌측 마커 슬롯을 이미 `indent`로 밀었으므로
-    # 여기서 오른쪽 마커 슬롯 2자를 **추가로** 밀어야 데이터와 같은 인덱스가 된다.
-    # 종전 이 2자를 빼먹어 헤더 ID(56)와 데이터 ID(58)가 어긋났고, 화면에서는
-    # 헤더가 한 칸 왼쪽으로 밀려 다른 열로 오독된다.
-    right_x = PICKER_MARKER_SLOTS + vb + PICKER_COLUMN_GAP + PICKER_MARKER_SLOTS
-
     emit()  # 상단 여백
-    emit(indent + _fit(video_title, total_w - PICKER_MARKER_SLOTS))
-    emit(indent + _fit(
-        _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w),
-        total_w - PICKER_MARKER_SLOTS,
-    ))
-    emit(" " * right_x + _fit(
-        _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w),
-        total_w - right_x,
-    ))
-    emit()
-    emit(indent + _fit(audio_title, total_w - PICKER_MARKER_SLOTS))
+    # [좌우 헤더 공용줄] 제목·컬럼 헤더는 좌우가 같은 줄에 있어야 높이가 어긋나지 않는다.
+    # 좌 필드 = 마커 슬롯 + vb, 우 필드 = 마커 슬롯 + ab — 데이터 줄과 동일 배치.
+    emit(indent + _fit(video_title, vb) + gap + "  " + _fit(audio_title, ab))
+    emit(
+        indent + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
+        + gap + "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
+    )
 
     rows_v = list(v_rows or [])
     rows_a = list(a_rows or [])

@@ -189,16 +189,18 @@ class TestFormatPickerLinesContract:
         """
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
-        v_header = next(x for x in lines if "BITRATE" in x and "CODEC" in x and "RES" in x)
-        a_header = next(x for x in lines if "BITRATE" in x and "CODEC" in x and "RES" not in x)
+        # [2026-10-07] 좌우 헤더는 같은 줄을 공유한다 (높이 어긋남 구조 제거).
+        headers = [x for x in lines if "BITRATE" in x and "CODEC" in x]
+        assert len(headers) == 1
+        header = headers[0]
         data = lines[-1]
 
         # RES 헤더의 'R' 과 데이터의 res 값('1080p')이 같은 인덱스
-        assert v_header.index("RES") == data.index("1080p")
+        assert header.index("RES") == data.index("1080p")
         # ID 헤더가 마커 슬롯 직후에서 시작
-        assert v_header.index("ID") == 2
-        # 오디오 헤더 ID 와 데이터 오디오 ID 가 같은 인덱스
-        assert a_header.index("ID") == data.index("140")
+        assert header.index("ID") == 2
+        # 오디오 ID와 데이터 오디오 ID가 같은 인덱스 (두 번째 ID 출현)
+        assert header.index("ID", 3) == data.index("140")
 
 
 
