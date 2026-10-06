@@ -165,7 +165,10 @@ class TestProvisionSyncContract:
         yv._provision_log_func()(evt)
         assert seen["is_progress"] is True, "is_progress가 버려졌다"
         assert seen["component_id"] == "ffmpeg", "component_id가 버려졌다"
-        assert seen["to_tui"] is True, "TUI에 안 뜬다"
+        # [A9] to_tui 강제 금지 — dispatcher 자동 판정에 맡긴다.
+        # 종전 `is True` 단언은 강제 자체를 계약으로 고정해 원칙과 충돌했다.
+        # TUI 표시는 dispatcher가 evt 속성으로 판정한다 (mock 단위 아님).
+        assert seen.get("to_tui", None) is None, "to_tui 강제 잔류"
 
 
 class TestHealTriggeredOnDependencyFault:

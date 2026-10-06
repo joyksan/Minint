@@ -165,10 +165,12 @@ def _provision_log_func():
     사라진다 — `update_worker._do_upgrade`가 이미 쓰는 패턴과 같다.
     """
     def _emit(evt, **kwargs):
+        # [A9] to_tui 강제 금지 — evt 속성대로 dispatcher가 자동 판정한다.
+        # 종전 `to_tui=True`는 audit_only evt까지 TUI에 강제했다 (V2 "과노출 소지").
+        # 현 evt는 전부 TUI 의도라 결과는 동일하고, 판정 단일화가 이득이다.
         raw_log.raw(
             "provisioning",
             evt,
-            to_tui=True,
             is_status=kwargs.get("is_status", getattr(evt, "is_status", False)),
             is_error=kwargs.get("is_error", getattr(evt, "is_error", False)),
             component_id=kwargs.get(
