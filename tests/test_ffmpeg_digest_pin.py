@@ -65,3 +65,45 @@ def test_unknown_asset_yields_none_not_a_guess():
             return await planner._fetch_release_sha256(_assets(), "nope.zip")
 
     assert asyncio.run(run()) is None
+
+
+def _planner_with_record(tmp_path, monkeypatch, sha256):
+    from minint.infra.provisioning.manifest import ComponentRecord
+    from minint.infra.provisioning.planner import Planner
+
+    planner = Planner(tmp_path, log_func=lambda *a, **k: None)
+    planner.manifest.components["ffmpeg"] = ComponentRecord(
+        name="ffmpeg", version="9.0.2", source="m", mirror="m",
+        install_path="ffmpeg", verified_at=0.0, verify_version="9.0.2",
+        sha256=sha256,
+    )
+    monkeypatch.setattr(planner.manifest, "is_stale", lambda *a, **k: False)
+    monkeypatch.setattr(planner, "_is_intact", lambda name: True)
+    return planner
+
+
+def test_same_digest_needs_nothing(tmp_path, monkeypatch):
+    """다이제스트 일치 → 수급 불필요 (루프 없음, Task 28b)."""
+    planner = _planner_with_record(tmp_path, monkeypatch, "ab" * 32)
+    assert planner._needs_provision("ffmpeg", "9.0.2", "ab" * 32) is False
+
+
+def test_changed_digest_triggers_update(tmp_path, monkeypatch):
+    """버전은 같아도 산출물이 바뀌면 받는다 (Task 28b)."""
+    planner = _planner_with_record(tmp_path, monkeypatch, "ab" * 32)
+    emitted = []
+    monkeypatch.setattr(
+        planner, "_emit", lambda *a, **k: emitted.append((a, k))
+    )
+    assert planner._needs_provision("ffmpeg", "9.0.2", "cd" * 32) is True
+    assert any("digest changed" in str(a) for a, _ in emitted), (
+        f"대조 근거 없음: {emitted}"
+    )
+
+
+def test_missing_digest_falls_back_to_version(tmp_path, monkeypatch):
+    """양쪽 해시 없으면 버전 판정 그대로 (오탐 방지, Task 28b)."""
+    full = _planner_with_record(tmp_path, monkeypatch, "ab" * 32)
+    assert full._needs_provision("ffmpeg", "9.0.2", None) is False
+    empty = _planner_with_record(tmp_path, monkeypatch, "")
+    assert empty._needs_provision("ffmpeg", "9.0.2", "cd" * 32) is False

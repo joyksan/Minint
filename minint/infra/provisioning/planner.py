@@ -368,8 +368,17 @@ class Planner:
             raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
         return None
 
-    def _needs_provision(self, name: str, latest_ver: str) -> bool:
+    def _needs_provision(self, name: str, latest_ver: str,
+                           latest_sha256: str | None = None) -> bool:
         """지금 받을 필요가 있는가 — **온전함 또는 최신성** 중 하나.
+
+        [Task 28b · Q5 다이제스트 핀] 버전이 같아도 상류 산출물이 바뀌면
+        받는다. `latest` 리터럴은 신규 빌드를 영원히 못 보고, 바이너리
+        문자열(`N-…`) 비교는 무한 재수급이다. 다이제스트는 안정적이다:
+        같은 바이트면 같은 값이라 한 번 받으면 record가 따라잡고 루프가
+        닫힌다. 양쪽 해시가 있을 때만 대조한다 — 없으면 버전 판정 그대로
+        (bgutil 무해시·구 record의 오탐 방지). is_stale의 느슨함 계약은
+        건드리지 않는다 (여기는 planner의 수급 필요성, 게이트가 아니다).
 
         [결함 — 실측 2026-09-30, 자가치유 매트릭스]
         종전엔 `manifest.is_stale()`만 봤다. 그 함수는 버전 + 설치
@@ -397,6 +406,16 @@ class Planner:
         if not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
             # 최신이거나 설치 전 — 무결성만 확인한다.
             # 결손이면(is_stale가 느슨해서 놓쳤어도) 여기서 잡는다.
+            if latest_sha256:
+                recorded = self.manifest.components.get(name)
+                recorded_sha = (getattr(recorded, "sha256", "") or "").lower()
+                if recorded_sha and recorded_sha != latest_sha256.lower():
+                    self._emit(
+                        "DEPS", "WARN", name.upper(),
+                        "digest changed — updating",
+                        component_id=f"deps_{name}", is_progress=False,
+                    )
+                    return True
             return not self._is_intact(name)
         return True
 
@@ -494,7 +513,7 @@ class Planner:
                 )
                 continue
 
-            if stale_only and not self._needs_provision(name, latest_ver):
+            if stale_only and not self._needs_provision(name, latest_ver, sha256):
                 continue
 
             if spec.type == ComponentType.PYTHON_PKG:
