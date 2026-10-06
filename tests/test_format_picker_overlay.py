@@ -276,6 +276,37 @@ def test_pick_click_ignores_non_data_and_overflow():
     assert main_module.MainWindow._on_pick_click(fake, object()) is False
 
 
+def test_app_wide_filter_routes_keys_regardless_of_focus():
+    """포커스 위치 무관 가로채기 — 버튼·콘솔에 있어도 컨트롤러에 닿는다."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    v_list, a_list = _sample_formats()
+    ctrl = FormatPickerOverlay(v_list, a_list)
+    refreshed = []
+    fake = SimpleNamespace(
+        _format_picker_controller=ctrl,
+        action_bar=SimpleNamespace(url_input=SimpleNamespace()),
+        _platform_of_url=lambda *a: "YT",
+        _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
+        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
+        _on_pick_key=lambda k, m: main_module.MainWindow._on_pick_key(fake, k, m),
+        _pick_active=lambda: main_module.MainWindow._pick_active(fake),
+    )
+    other_widget = SimpleNamespace()
+    ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    assert main_module.MainWindow.eventFilter(fake, other_widget, ev) is True
+    assert ctrl.focus_column == "audio"
+    fake._format_picker_controller = None
+    ev2 = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    assert main_module.MainWindow.eventFilter(fake, other_widget, ev2) is False
+
+
 def test_format_picker_controller_empty_fallbacks():
     """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()

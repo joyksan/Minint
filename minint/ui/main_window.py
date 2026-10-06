@@ -84,6 +84,13 @@ def qt_message_handler(mode, context, message):
 
 qInstallMessageHandler(qt_message_handler)
 
+# [pick 전역 가로채기] 표 표시 중 내비게이션 키 집합 — 포커스 위치 무관.
+_PICK_NAV_KEYS = frozenset({
+    Qt.Key.Key_Left, Qt.Key.Key_Right,
+    Qt.Key.Key_Up, Qt.Key.Key_Down,
+    Qt.Key.Key_Return, Qt.Key.Key_Enter,
+    Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
+})
 # [URL 인식 디바운스] 키 입력(타이핑) 침묵 기준 지연 — "타이핑 끝남"은 미래 입력
 # 부재를 감지해야만 알 수 있어 키 입력 경로에선 구조상 필수다.
 _ANALYZE_DEBOUNCE_MS = 900
@@ -873,7 +880,22 @@ class MainWindow(QMainWindow):
         ):
             self._esc_action()
             return True
-        return super().eventFilter(obj, event)
+        # [pick 전역 가로채기] pick 표가 떠 있는 동안 포커스 위치와 무관하게
+        # 내비게이션 키를 컨트롤러로 보낸다. url_input·버튼·콘솔 어디에 포커스가
+        # 있어도 (QLineEdit 커서 이동, 버튼 포커스 이동이 선점하므로) 도달한다.
+        # 모달 다이얼로그가 떠 있으면 양보한다.
+        if event.type() == QEvent.Type.KeyPress and self._pick_active():
+            from PySide6.QtWidgets import QApplication
+
+            if QApplication.activeModalWidget() is None and event.key() in _PICK_NAV_KEYS:
+                self._on_pick_key(event.key(), event.modifiers())
+                return True
+        # QObject 기본값 False — 대역(SimpleNamespace) 테스트 호환을 위해
+        # super() 호출 대신 직접 반환한다 (기본 구현도 False다).
+        return False
+
+    def _pick_active(self) -> bool:
+        return getattr(self, "_format_picker_controller", None) is not None
 
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
@@ -2136,6 +2158,14 @@ class MainWindow(QMainWindow):
         # url_input 포커스가 화살표·Tab·Enter를 삼키므로 pick 중에는 가로챈다.
         if getattr(self, "action_bar", None) is not None:
             self.action_bar.pick_key_handler = self._on_pick_key
+        # [전역 필터] 포커스가 버튼·콘솔 등에 있어도 키가 닿게 앱 단위로 설치.
+        # 해제는 _clear_pick_key_handler. 중복 설치 방지 플래그.
+        try:
+            if not getattr(self, "_pick_filter_installed", False):
+                QApplication.instance().installEventFilter(self)
+                self._pick_filter_installed = True
+        except Exception:  # noqa: BLE001, S110 — 설치 실패 시 기존 경로로
+            pass
         # [pick 포커스 탈취] Tab을 누르기 전에는 url_input이 키를 삼킨다.
         # 표가 뜨면 URL을 잠그고(편집 불가) 포커스를 본체로 가져온다.
         # 해제(확정/취소/타임아웃)는 _clear_pick_key_handler가 담당한다.
@@ -2236,6 +2266,16 @@ class MainWindow(QMainWindow):
                 self.action_bar.url_input.setFocus()
             except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
                 pass
+        try:
+            app = QApplication.instance()
+            if app is not None:
+                app.removeEventFilter(self)
+        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            pass
+        try:
+            self._pick_filter_installed = False
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
         te = getattr(getattr(self, "console", None), "te", None)
         if te is not None:
             try:
