@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QTextBlockUserData,
     QTextCharFormat,
     QTextCursor,
     QTextDocument,
@@ -50,6 +51,16 @@ from minint.ui.theme import (
     TUI_FONT_PX,
     get_tui_font,
 )
+
+
+class _VerbatimMark(QTextBlockUserData):
+    """완성 조판 블록 표시 — 그리드 오버레이가 덕타이핑으로 읽는다.
+
+    log_console → tui_grid 직접 import를 만들지 않기 위해 속성 규약만 공유한다:
+    `getattr(block.userData(), "verbatim", False)`.
+    """
+
+    verbatim = True
 
 # ══════════════════════════════════════════════════════════════════════
 # [v3.13.0 BUG-7] 이모지 축소 — 유일하게 필요한 폰트 조정
@@ -318,7 +329,7 @@ class ConciseLogConsole:
 
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
                component_id: str | None = None, is_progress: bool = False,
-               verdict: dict | None = None):
+               verdict: dict | None = None, verbatim: bool = False):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
 
         [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
@@ -390,7 +401,9 @@ class ConciseLogConsole:
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
              "component_id": component_id, "is_progress": is_progress,
              # [v3.13.0] 판정 사실 보관 — reflow 때 색 판정에 쓰인다.
-             "verdict": dict(verdict) if verdict else None}
+             "verdict": dict(verdict) if verdict else None,
+             # [verbatim 블록] 완성 조판 — reflow 때도 파싱하지 않는다.
+             "verbatim": bool(verbatim)}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -401,7 +414,8 @@ class ConciseLogConsole:
         #    NoWrap 콘솔에서 화면 초과분이 가로로 흘러버리는 것을 방지.
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
-            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict
+            cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
+            bool(verbatim),
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -678,12 +692,14 @@ class ConciseLogConsole:
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None):
+                        verdict=None, verbatim=False):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
         no_wrap 플래그를 _flow_lines에 그대로 전달한다.
         [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
+        [verbatim] 완성 조판 블록이면 색·구조 추론을 건너뛰고 중립색으로 찍으며,
+        삽입 블록에 표시를 남겨 그리드 오버레이가 건너뛰게 한다.
         """
         inserted = 0
         lines = msg.split("\n")
@@ -693,14 +709,31 @@ class ConciseLogConsole:
                     cursor.insertBlock()
                 inserted += 1
                 line = self._render_clamp(line)
-                if fg_color is not None:
+                if verbatim:
+                    self._insert_split_emoji(cursor, line, LOG_COLOR_VALUE)
+                elif fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
                     for seg, color in _line_segments(
                         line, is_error, is_status, verdict
                     ):
                         self._insert_split_emoji(cursor, seg, color)
+        if verbatim:
+            self._mark_verbatim_blocks(cursor, inserted)
         return inserted
+
+    @staticmethod
+    def _mark_verbatim_blocks(cursor, count):
+        """최근 삽입된 블록에 verbatim 표시 — 오버레이가 덕타이핑으로 읽는다."""
+        try:
+            blk = cursor.block()
+            for _ in range(max(0, int(count))):
+                if not blk.isValid():
+                    break
+                blk.setUserData(_VerbatimMark())
+                blk = blk.previous()
+        except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
+            pass
 
     def _insert_split_emoji(self, cursor, text, color):
         """텍스트를 이모지/일반 구간으로 나눠 삽입한다 (BUG-7 행 높이).
@@ -836,7 +869,7 @@ class ConciseLogConsole:
                 continue
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
-                e.get("no_wrap", False), e.get("verdict"),
+                e.get("no_wrap", False), e.get("verdict"), bool(e.get("verbatim", False)),
             )
 
         # 바닥 여백 상시 유지

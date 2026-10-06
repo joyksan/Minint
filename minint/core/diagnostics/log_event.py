@@ -188,6 +188,10 @@ class LogEvent:
     #   버전 stale 등). "닫힌 게 아니라 되살릴 대상"이라는 사실을
     #   소비자에게 알린다 — 종전엔 WARN 문자열로 뭉뚱그렸다.
     rebuild: bool = False
+    # [2026-10-07 verbatim 블록] 발행자가 조판을 끝낸 텍스트 — 렌더러는
+    # 색·구조를 추론하지 않고 중립색으로 그대로 찍고, 그리드 오버레이는
+    # 이 행을 건너뛴다. 포맷 선택 표 같은 완성 블록용 (제9원칙).
+    verbatim: bool = False
 
 
 def safe_log_msg(obj) -> str:

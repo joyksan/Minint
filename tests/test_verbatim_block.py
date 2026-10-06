@@ -1,0 +1,77 @@
+"""verbatim 블록 회귀 — 강제 렌더링 금지 (제9원칙).
+
+발행자가 조판을 끝낸 텍스트(포맷 선택 표)는 렌더러가 색·구조를 추론하지 않고,
+그리드 오버레이도 선을 덧그리지 않는다. 규약은 덕타이핑 한 줄이다:
+`getattr(block.userData(), "verbatim", False)`.
+"""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from types import SimpleNamespace
+
+from PySide6.QtWidgets import QApplication
+
+from minint.core.diagnostics.log_event import LogEvent
+from minint.ui import log_mirror as lm
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+_app = None
+
+
+def _ensure_qapp():
+    global _app
+    if _app is None:
+        _app = QApplication.instance() or QApplication([])
+
+
+def _console():
+    _ensure_qapp()
+    te = GridTextEdit()
+    return te, ConciseLogConsole(te)
+
+
+def _marks(te):
+    blk = te.document().begin()
+    out = []
+    while blk.isValid():
+        out.append(bool(getattr(blk.userData(), "verbatim", False)))
+        blk = blk.next()
+    return out
+
+
+def test_verbatim_event_skips_parsing_and_marks_blocks():
+    te, console = _console()
+    fake = SimpleNamespace(console=console)
+    e = LogEvent(
+        stage="DL", status="RUN", scope="YT",
+        msg="ID RES\n> 399 1080p", component_id="format-picker-table",
+    )
+    e.verbatim = True
+    lm.render_concise(fake, e, False)
+    assert console._buffer[-1].get("verbatim") is True
+    # 표 2행이 표시되고, 빈 블록(여백)에는 표시가 없다
+    assert _marks(te)[:2] == [True, True]
+
+
+def test_plain_event_has_no_verbatim_mark():
+    te, console = _console()
+    fake = SimpleNamespace(console=console)
+    e = LogEvent(stage="DL", status="OK", scope="YT", msg="done")
+    lm.render_concise(fake, e, False)
+    assert console._buffer[-1].get("verbatim") is False
+    assert not any(_marks(te))
+
+
+def test_reflow_preserves_verbatim_marks():
+    te, console = _console()
+    fake = SimpleNamespace(console=console)
+    e = LogEvent(
+        stage="DL", status="RUN", scope="YT",
+        msg="ID RES\n> 399 1080p", component_id="format-picker-table",
+    )
+    e.verbatim = True
+    lm.render_concise(fake, e, False)
+    console.reflow()
+    assert _marks(te)[:2] == [True, True]

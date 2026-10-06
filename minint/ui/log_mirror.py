@@ -69,7 +69,9 @@ def render_concise(self, event, is_status=False, is_error=False):
     판정용 — 둘을 분리해 한쪽이 다른 쪽을 대신하지 못하게 한다.
     """
     if isinstance(event, LogEvent):
-        line = log_emitter.format_log_line_for_event(event)
+        # [verbatim 블록] 발행자가 조판을 끝낸 텍스트 — 헤더도 붙이지 않는다.
+        verbatim = bool(getattr(event, "verbatim", False))
+        line = event.msg if verbatim else log_emitter.format_log_line_for_event(event)
         no_wrap = True
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
@@ -87,6 +89,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         component_id = None
         is_progress = False
         verdict = None
+        verbatim = False
     if len(line) > 4096:
         line = line[:4096] + "…"
     if component_id and not is_progress:
@@ -103,7 +106,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
-            verdict=verdict,
+            verdict=verdict, verbatim=verbatim,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)

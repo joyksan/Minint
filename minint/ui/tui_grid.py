@@ -159,10 +159,12 @@ class TuiGridOverlay:
             return []
 
         # 텍스트가 있는 블록만 선을 그린다 — 개행/빈 블록은 제외.
+        # [verbatim 블록 제외] 완성 조판(포맷 선택 표 등)에는 선을 덧그리지 않는다.
+        # 발행자가 조판을 끝낸 텍스트를 렌더러가 다시 해석하는 것을 금지 (제9원칙).
         ranges = []
         cur = block
         for i, (top, bottom) in enumerate(rects):
-            if cur.text().strip():
+            if cur.text().strip() and not getattr(cur.userData(), "verbatim", False):
                 # 다음 블록의 top을 현재 블록의 bottom으로 써서 구멍을 없앤다.
                 end = rects[i + 1][0] if i + 1 < len(rects) else bottom
                 lo = max(top, viewport_top)

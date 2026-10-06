@@ -437,9 +437,11 @@ class FormatPickerController(QObject):
         from minint.core.diagnostics import raw_log_handler as raw_log
         from minint.core.diagnostics.log_emitter_service import emit_event
 
+        evt = emit_event("DL", "RUN", "YT", "\n".join(lines))
+        evt.verbatim = True
         raw_log.raw(
             "dl",
-            emit_event("DL", "RUN", "YT", "\n".join(lines)),
+            evt,
             to_tui=True,
             component_id=self.COMPONENT_ID,
         )
