@@ -1884,22 +1884,27 @@ class MainWindow(QMainWindow):
                     else:
                         ctrl.on_tab()
                     event.accept()
+                    self._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Up:
                     ctrl.on_up()
                     event.accept()
+                    self._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Down:
                     ctrl.on_down()
                     event.accept()
+                    self._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Left:
                     ctrl.on_left()
                     event.accept()
+                    self._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Right:
                     ctrl.on_right()
                     event.accept()
+                    self._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Return or key == Qt.Key.Key_Enter:
                     ctrl.on_enter()
@@ -2155,6 +2160,22 @@ class MainWindow(QMainWindow):
             ctrl.on_down()
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             ctrl.on_enter()
+            return
+        # [선택-메타 실시간 연동] 이동마다 분석 카드 2행을 현재 선택으로 갱신.
+        self._refresh_pick_spec()
+
+    def _refresh_pick_spec(self) -> None:
+        """pick 표 선택을 분석 카드 2행에 실시간 반영한다."""
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is None:
+            return
+        try:
+            platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+            self._replace_analysis_stream_spec(
+                ctrl.selected_video_id, ctrl.selected_audio_id, platform_tag
+            )
+        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
+            pass
 
     def _clear_pick_key_handler(self) -> None:
         if getattr(self, "action_bar", None) is not None:

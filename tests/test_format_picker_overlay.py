@@ -137,7 +137,7 @@ def test_render_to_console_appends_directly_when_no_slot():
         ctrl.render_to_console()
         raw_fn.assert_not_called()
     assert len(console.appended) == 1
-    msg, kwargs = console.appended[0]
+    _msg, kwargs = console.appended[0]
     assert kwargs.get("component_id") == ctrl.COMPONENT_ID
     assert kwargs.get("verbatim") is True
 
@@ -300,3 +300,39 @@ def test_format_picker_is_not_qwidget():
     assert not hasattr(ctrl, "list_audio")
     assert not hasattr(ctrl, "lbl_active")
     assert not hasattr(ctrl, "_current_focus")
+
+
+def test_pick_key_left_right_switch_focus_and_refresh_spec():
+    """url_input 가로채기: 좌우키가 포커스를 바꾸고 카드 2행을 갱신한다."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import Qt
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    v_list, a_list = _sample_formats()
+    ctrl = FormatPickerOverlay(v_list, a_list)
+    refreshed = []
+    fake = SimpleNamespace(
+        _format_picker_controller=ctrl,
+        _platform_of_url=lambda *a: "YT",
+        _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a, p)),
+        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
+    )
+    assert ctrl.focus_column == "video"
+    main_module.MainWindow._on_pick_key(fake, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.focus_column == "audio"
+    assert refreshed and refreshed[-1][0] == ctrl.selected_video_id
+    main_module.MainWindow._on_pick_key(fake, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.focus_column == "video"
+
+
+def test_refresh_pick_spec_noops_without_controller():
+    """컨트롤러 없으면 카드 갱신도 조용히 스킵."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(_format_picker_controller=None)
+    main_module.MainWindow._refresh_pick_spec(fake)
