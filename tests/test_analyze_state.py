@@ -76,6 +76,8 @@ class _FakeMain:
         self._pending_download = None
         self._pick_pending = False
         self._pick_targets = []
+        self._analysis_seq = 0
+        self._extracted_seq = 0
         self._last_input_len = 0
         self.analyze_timer = SimpleNamespace(stop=lambda: None)
         # [Followup-3/5/6] gate 워치독·deps FAIL·봇 체크 재시도 계약 대역
@@ -106,6 +108,9 @@ class _FakeMain:
     def _disarm_analysis_watchdog(self):
         main_module.MainWindow._disarm_analysis_watchdog(self)
         self._analysis_watchdog_active = False
+
+    def _arm_analysis_watchdog(self):
+        main_module.MainWindow._arm_analysis_watchdog(self)
 
 
     # ── 실제 MainWindow 메서드 바인딩 ─────────────────────────────
@@ -326,3 +331,63 @@ def test_escape_disarms_analysis_watchdog():
     assert m._analysis_watchdog_active is False
     assert m.ctrl.worker_analyze is None
     assert m.ctrl.analyzing is False
+
+
+def test_refresh_skips_foreign_generation():
+    """세대 혼합 방지 — 표 세대와 카드 세대가 다르면 카드 갱신 스킵."""
+    m = _FakeMain()
+    m._pick_pending = True
+    m.ctrl._set_analyzing(True)
+    m.on_analyze_success(_pick_data())
+    ctrl = m._format_picker_controller
+    assert ctrl is not None
+    old_seq = getattr(ctrl, "_data_seq", 0)
+
+    replaced = []
+    orig = m.console.replace_component
+    m.console.replace_component = lambda cid, msg: replaced.append(cid) or True
+    try:
+        # 새 세대 분석 도착 (카드만 갱신, 표는 rebuild 경로가 따로 담당)
+        m._extracted_seq = old_seq + 1
+        main_module.MainWindow._refresh_pick_spec(m)
+    finally:
+        m.console.replace_component = orig
+    assert replaced == [], f"외래 세대가 카드를 덮었다: {replaced}"
+
+
+def test_open_table_rebuilds_on_newer_generation():
+    """표가 떠 있는 채 새 분석이 오면 표 데이터를 새 세대로 갈아끼운다."""
+    m = _FakeMain()
+    m._pick_pending = True
+    m.ctrl._set_analyzing(True)
+    m.on_analyze_success(_pick_data())
+    ctrl = m._format_picker_controller
+    assert [r.id for r in ctrl.video_rows] == ["137"]
+
+    m.ctrl._set_analyzing(True)
+    data2 = _pick_data()
+    data2["v_list"] = [
+        {"id": "399", "height": 1080, "fps": 30, "tbr": 740,
+         "vcodec": "av01", "acodec": "none", "proto": "https",
+         "ext": "mp4", "label": "1080p AV1"},
+    ]
+    m.on_analyze_success(data2)
+    assert [r.id for r in ctrl.video_rows] == ["399"]
+    assert getattr(ctrl, "_data_seq", None) == m._extracted_seq
+
+
+def test_cache_hit_skipped_while_new_analysis_running(monkeypatch):
+    """D1 세대 가드 — 새 분석 진행 중엔 옛 캐시로 표를 내지 않는다."""
+    m = _FakeMain()
+    m.extracted_data = _pick_data()
+    m.base_anim_url = "https://youtu.be/abcDEFghijk"
+    m.ctrl._set_analyzing(True)
+    m._arm_analysis_watchdog = lambda: None
+    spawns = []
+    monkeypatch.setattr(
+        m.ctrl, "spawn_analyzer", lambda *a, **k: spawns.append((a, k))
+    )
+    main_module.MainWindow._start_pick_flow(m, "https://youtu.be/abcDEFghijk")
+    assert getattr(m, "_format_picker_controller", None) is None
+    assert len(spawns) == 1
+    assert spawns[0][1].get("deep", False) is False

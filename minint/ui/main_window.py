@@ -195,6 +195,11 @@ class MainWindow(QMainWindow):
         # 다운로드 + 분석 세션 상태/워커는 컨트롤러가 소유 (ctrl.state 단일 참조)
         self.ctrl = MediaController(self)
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        # [세대 가드] 분석 기동마다 +1, 성공 시 extracted에 각인. pick 표·카드는
+        # 같은 세대끼리만 섞는다 — 다른 분석 결과를 뒤섞으면 144p 카드에 1080p
+        # 선택이 붙는 식의 교차 오염이 난다 (2026-10-07 실측).
+        self._analysis_seq = 0
+        self._extracted_seq = 0
         # [v3.12.8 BUG-3] 마지막 분석이 실패했는가.
         # extracted_data를 비우는 것만으로는 "분석 실패"와 "분석 전"을 구분할 수 없어
         # Enter가 그대로 통과해 실패한 URL로 다운로드가 시작된다.
@@ -1120,6 +1125,7 @@ class MainWindow(QMainWindow):
         )
         self.base_anim_url = url
         self._arm_analysis_watchdog()
+        self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
@@ -1607,6 +1613,7 @@ class MainWindow(QMainWindow):
         self._arm_analysis_watchdog()
         if not self._preflight_deps_check():
             return
+        self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
@@ -1624,6 +1631,7 @@ class MainWindow(QMainWindow):
         # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
         self._analysis_failed = False
         self.extracted_data = data
+        self._extracted_seq = getattr(self, "_analysis_seq", 0)
         # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
         #
         # [근본] POT 게이트 진단(is_status=True)이 analyzing 자리를 선점해
@@ -1646,6 +1654,15 @@ class MainWindow(QMainWindow):
             self._show_pick_menu(data)
             self.update_ui_state()
             return
+        # [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
+        # 새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is not None:
+            try:
+                ctrl.update_data(data.get("v_list", []), data.get("a_list", []))
+                ctrl._data_seq = getattr(self, "_extracted_seq", 0)
+            except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
+                pass
         self.stop_analysis_anim()
         self._ensure_pot_for_info(data.get("info"))
         self.update_ui_state()
@@ -1680,6 +1697,7 @@ class MainWindow(QMainWindow):
         # [v3.8.0] 분석 실패 시 잔여 분석 데이터 즉시 초기화 —
         # 이전 URL의 info로 억지 다운로드가 실행되는 것을 원천 차단.
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self._extracted_seq = getattr(self, "_analysis_seq", 0)
         pick_pending = getattr(self, "_pick_pending", False)
         self._pick_pending = False
         if pick_pending:
@@ -1722,6 +1740,7 @@ class MainWindow(QMainWindow):
                 )
                 # 재분석 트리거
                 if self._preflight_deps_check():
+                    self._analysis_seq += 1
                     self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
             return
         # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
@@ -2099,8 +2118,13 @@ class MainWindow(QMainWindow):
         # deep 재분석은 m3u8 간헐 hang + heartbeat 연장으로 "analyzing formats..."
         # 영구 정지를 만들었다(20261007 리포트). HLS 변형은 표에서 빠진다.
         data = getattr(self, "extracted_data", None) or {}
-        if getattr(self, "base_anim_url", "") == url and (
-            data.get("v_list") or data.get("a_list")
+        # [세대 가드] 새 분석이 진행 중이면 옛 캐시로 표를 내지 않는다 —
+        # 결과 도착 시 _pick_pending 경로로 새 세대가 표가 된다.
+        analyzing = bool(getattr(getattr(self, "ctrl", None), "analyzing", False))
+        if (
+            getattr(self, "base_anim_url", "") == url
+            and (data.get("v_list") or data.get("a_list"))
+            and not analyzing
         ):
             self._pick_targets = [url]
             self._show_pick_menu(data)
@@ -2122,6 +2146,7 @@ class MainWindow(QMainWindow):
         self._arm_analysis_watchdog()
         if not self._preflight_deps_check():
             return
+        self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
@@ -2155,6 +2180,11 @@ class MainWindow(QMainWindow):
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
         self._format_picker_controller = ctrl
+        # [세대 각인] 이 표가 어느 분석 세대 것인지 기록 — 카드·선택 혼합 방지.
+        try:
+            ctrl._data_seq = getattr(self, "_extracted_seq", 0)
+        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
+            pass
         # url_input 포커스가 화살표·Tab·Enter를 삼키므로 pick 중에는 가로챈다.
         if getattr(self, "action_bar", None) is not None:
             self.action_bar.pick_key_handler = self._on_pick_key
@@ -2245,9 +2275,11 @@ class MainWindow(QMainWindow):
         self._refresh_pick_spec()
 
     def _refresh_pick_spec(self) -> None:
-        """pick 표 선택을 분석 카드 2행에 실시간 반영한다."""
+        """pick 표 선택을 분석 카드 2행에 실시간 반영한다 (동일 세대만)."""
         ctrl = getattr(self, "_format_picker_controller", None)
         if ctrl is None:
+            return
+        if getattr(ctrl, "_data_seq", None) != getattr(self, "_extracted_seq", None):
             return
         try:
             platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"

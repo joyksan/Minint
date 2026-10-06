@@ -405,6 +405,19 @@ class FormatPickerController(QObject):
     def selected_audio_id(self) -> str:
         return self._a_rows[self._audio_index].id if self._a_rows else "auto"
 
+    def update_data(self, v_list: list, a_list: list) -> None:
+        """새 분석 세대로 표 데이터를 갈아끼운다 — 선택은 처음으로.
+
+        on_analyze_success가 pick 표가 떠 있는 채로 도착했을 때 호출한다.
+        옛 표+새 카드의 교차 오염 방지.
+        """
+        self._v_rows = normalize_video_formats(v_list)
+        self._a_rows = normalize_audio_formats(a_list)
+        self._video_index = 0
+        self._audio_index = 0
+        self._focus_column = "video"
+        self.sync_selection()
+
     def set_console(self, console):
         """콘솔 레퍼런스 설정 (제자리 치환용)."""
         self._console = console

@@ -197,6 +197,8 @@ class _ArmFake:
         self.base_anim_url = ""
         self._pick_pending = False
         self._pick_targets = []
+        self._analysis_seq = 0
+        self._extracted_seq = 0
         # [Task 4-2] GateState 마이그레이션이 읽을 수 있도록
         # property shadow 없이 원본 watchdog 인스턴스 먼저 저장한다.
         class _W:
