@@ -3,7 +3,26 @@
 > **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, baseline 오염 정화 전체 기록)
 > **근거 보고서**: `tasks/reports/20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261006_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` · `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`
 > **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙 (커밋 `5102411`)
-> **기준선 커밋**: `54e7870` · **현재 스위트**: 1235 passed, 0 failed · **완료 판정자**: 사용자
+> **기준선 커밋**: `1db8494` · **현재 스위트**: 1273 passed, 21 skipped · **완료 판정자**: 사용자
+> **베이스라인 상태 (2026-10-07)**: HEAD clean, ruff clean, Task 28/C1/C2/D4는 대기·연기 (코드 완료 또는 조건 대기)
+
+## 의존성 그래프
+
+```
+B5 ─┬─→ A9 ─→ A10
+    └─→ E4 (asr 선행) · B8(B-F6 picker spans)
+A1 ─→ A2 ─→ A3 ─→ A8
+C2 ─→ blocked (사용자 "최종" 선언)
+28/C1/D4 ─→ watch (상류·사용자·선택)
+무종속: A4 A5 A6 A7 C3 B1 B2 B3 B4 B6 B7 D2 D3 E3
+```
+
+## 작업 순서 (결정)
+
+1. A1→A2→A3 (executor 단일발행 체인) 2. B5 (A9·A10·E4·B8 언블록)
+3. A9→A10 4. A4→A5→A7→C3 5. A6→A8
+6. B1→B2→B3→B4→B6→B7→B8 7. D2→D3→E3→E4
+8. watch: 28·C1·C2·D4 (조건 충족 시)
 
 ---
 
