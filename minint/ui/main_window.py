@@ -2136,9 +2136,59 @@ class MainWindow(QMainWindow):
         # url_input 포커스가 화살표·Tab·Enter를 삼키므로 pick 중에는 가로챈다.
         if getattr(self, "action_bar", None) is not None:
             self.action_bar.pick_key_handler = self._on_pick_key
+        # [pick 포커스 탈취] Tab을 누르기 전에는 url_input이 키를 삼킨다.
+        # 표가 뜨면 URL을 잠그고(편집 불가) 포커스를 본체로 가져온다.
+        # 해제(확정/취소/타임아웃)는 _clear_pick_key_handler가 담당한다.
+        try:
+            self.action_bar.url_input.setReadOnly(True)
+            from PySide6.QtCore import Qt as _Qt
+
+            self.setFocusPolicy(_Qt.FocusPolicy.StrongFocus)
+            self.setFocus()
+        except Exception:  # noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음
+            pass
+        te = getattr(getattr(self, "console", None), "te", None)
+        if te is not None:
+            te.pick_click_handler = self._on_pick_click
 
         # 초기 렌더링
         ctrl.render_to_console()
+
+    def _on_pick_click(self, pos) -> bool:
+        """pick 표 클릭 — 행+좌우를 선택에 반영한다."""
+        ctrl = getattr(self, "_format_picker_controller", None)
+        te = getattr(getattr(self, "console", None), "te", None)
+        if ctrl is None or te is None:
+            return False
+        try:
+            block = te.cursorForPosition(pos).block()
+            if not block.isValid():
+                return False
+            ri = getattr(block.userData(), "row_index", None)
+            if ri is None:
+                return False
+            from minint.core.media import PICKER_VIDEO_COL_WIDTHS
+
+            vb = sum(PICKER_VIDEO_COL_WIDTHS) + len(PICKER_VIDEO_COL_WIDTHS) - 1
+            audio_start = 2 + vb + 3 + 2
+            cursor = te.cursorForPosition(pos)
+            if cursor.positionInBlock() >= audio_start:
+                rows = ctrl.audio_rows
+                if ri >= len(rows):
+                    return False
+                ctrl.focus_column = "audio"
+                ctrl.audio_index = ri
+            else:
+                rows = ctrl.video_rows
+                if ri >= len(rows):
+                    return False
+                ctrl.focus_column = "video"
+                ctrl.video_index = ri
+            ctrl.sync_selection()
+            self._refresh_pick_spec()
+            return True
+        except Exception:  # noqa: BLE001 — 클릭 실패는 기본 동작으로
+            return False
 
     def _on_pick_key(self, key, modifiers) -> None:
         """pick 표 표시 중 url_input 키 가로채기 — 컨트롤러로 라우팅."""
@@ -2178,8 +2228,20 @@ class MainWindow(QMainWindow):
             pass
 
     def _clear_pick_key_handler(self) -> None:
+        """pick 입력 장치 해제 — 키 가로채기 + 클릭 + URL 잠금 + 포커스 복원."""
         if getattr(self, "action_bar", None) is not None:
             self.action_bar.pick_key_handler = None
+            try:
+                self.action_bar.url_input.setReadOnly(False)
+                self.action_bar.url_input.setFocus()
+            except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
+                pass
+        te = getattr(getattr(self, "console", None), "te", None)
+        if te is not None:
+            try:
+                te.pick_click_handler = None
+            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                pass
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
         # 포맷 선택 컨트롤러 정리

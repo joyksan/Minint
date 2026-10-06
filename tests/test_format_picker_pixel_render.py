@@ -124,6 +124,18 @@ class TestFormatPickerLinesContract:
         lines = format_picker_lines(v, a, "video", 0, 0)
         assert not any(" - " in x or x.rstrip().endswith(" -") for x in lines)
 
+    def test_block_row_map_aligns_with_lines(self):
+        """줄별 행 번호 — 클릭 매핑용. 데이터 행만 인덱스, 나머지는 None."""
+        from minint.core.media import format_picker_block
+
+        v, a = _sample()
+        lines, row_ids = format_picker_block(v, a, "video", 0, 0)
+        assert len(lines) == len(row_ids)
+        data_rows = [r for r in row_ids if r is not None]
+        assert data_rows == list(range(max(len(v), len(a))))
+        assert row_ids[0] is None  # 여백
+        assert any("Enter: pick" in x for x in lines)
+
     def test_blank_between_headers_and_first_row(self):
         """컬럼 헤더와 첫 데이터 행 사이에 빈 줄 — 구분감용 한 줄."""
         v, a = _sample()

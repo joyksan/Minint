@@ -428,11 +428,20 @@ class FormatPickerController(QObject):
         """콘솔에 포맷 선택 표 블록 적재 (component_id로 제자리 치환).
 
         [TUI 전용] 표는 버스로 발행하지 않는다 — F12에 표 덤프가 쌓이지 않는다.
-        첫 표시도 직접 삽입한다 (replace-or-append).
+        첫 표시도 직접 삽입한다 (replace-or-append). 줄별 행 번호를 함께 실어
+        클릭 매핑에 쓴다.
         """
         if self._console is None:
             return
-        lines = self.build_format_picker_lines()
+        from minint.core.media import format_picker_block
+
+        lines, row_ids = format_picker_block(
+            self._v_rows,
+            self._a_rows,
+            focus=self._focus_column,
+            sel_v=self._video_index,
+            sel_a=self._audio_index,
+        )
         # 전체 블록을 단일 component_id로 관리
         if self._console.replace_component(self.COMPONENT_ID, "\n".join(lines)):
             return
@@ -442,6 +451,7 @@ class FormatPickerController(QObject):
                 append(
                     "\n".join(lines), False, False, None, True,
                     component_id=self.COMPONENT_ID, verbatim=True,
+                    row_ids=row_ids,
                 )
             except TypeError:
                 # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.

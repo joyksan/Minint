@@ -175,6 +175,107 @@ def test_pick_key_handler_forwards_arrows_to_callback():
     assert bar.eventFilter(bar.url_input, ev2) is False
 
 
+def test_pick_click_selects_row_and_side():
+    """클릭 매핑 — 행 번호+좌우로 선택+포커스, 카드 갱신까지."""
+    from types import SimpleNamespace
+
+    _ensure_qapp()
+    v_list, a_list = _sample_formats()
+    ctrl = FormatPickerOverlay(v_list, a_list)
+
+    clicked = {}
+
+    class _FakeBlock:
+        def __init__(self, ri):
+            self._ud = SimpleNamespace(row_index=ri, verbatim=True)
+
+        def isValid(self):
+            return True
+
+        def userData(self):
+            return self._ud
+
+    class _FakeCursor:
+        def __init__(self, block, pos):
+            self._block = block
+            self._pos = pos
+
+        def block(self):
+            return self._block
+
+        def positionInBlock(self):
+            return self._pos
+
+    class _FakeTe:
+        def cursorForPosition(self, pos):
+            return _FakeCursor(_FakeBlock(clicked["ri"]), clicked["x"])
+
+    import minint.ui.main_window as main_module
+
+    refreshed = []
+    fake = SimpleNamespace(
+        _format_picker_controller=ctrl,
+        console=SimpleNamespace(te=_FakeTe()),
+        _platform_of_url=lambda *a: "YT",
+        _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
+        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
+    )
+    clicked.update(ri=2, x=5)
+    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    assert (ctrl.focus_column, ctrl.video_index) == ("video", 2)
+    assert refreshed
+
+
+def test_pick_click_ignores_non_data_and_overflow():
+    """데이터행 아니면 클릭 통과, 범위 밖이면 무시."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    v_list, a_list = _sample_formats()
+    ctrl = FormatPickerOverlay(v_list, a_list)
+
+    class _FakeBlock:
+        def __init__(self, ri):
+            self._ud = SimpleNamespace(row_index=ri, verbatim=True)
+
+        def isValid(self):
+            return True
+
+        def userData(self):
+            return self._ud
+
+    class _FakeCursor:
+        def __init__(self, block, pos):
+            self._block = block
+            self._pos = pos
+
+        def block(self):
+            return self._block
+
+        def positionInBlock(self):
+            return self._pos
+
+    state = {"ri": None, "x": 0}
+
+    class _FakeTe:
+        def cursorForPosition(self, pos):
+            return _FakeCursor(_FakeBlock(state["ri"]), state["x"])
+
+    fake = SimpleNamespace(
+        _format_picker_controller=ctrl,
+        console=SimpleNamespace(te=_FakeTe()),
+        _platform_of_url=lambda *a: "YT",
+        _replace_analysis_stream_spec=lambda v, a, p: None,
+        _refresh_pick_spec=lambda: None,
+    )
+    state.update(ri=None, x=5)
+    assert main_module.MainWindow._on_pick_click(fake, object()) is False
+    state.update(ri=9999, x=5)
+    assert main_module.MainWindow._on_pick_click(fake, object()) is False
+
+
 def test_format_picker_controller_empty_fallbacks():
     """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()

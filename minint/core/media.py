@@ -441,6 +441,24 @@ def format_picker_lines(
     return lines
 
 
+def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0):
+    """표 + 줄별 행 번호 — 클릭 매핑용.
+
+    returns: (lines, row_ids). row_ids는 lines와 1:1, 데이터 행은 루프 인덱스,
+    그 외(구분선·제목·헤더·여백·가이드)는 None.
+    """
+    lines = format_picker_lines(v_rows, a_rows, focus=focus, sel_v=sel_v, sel_a=sel_a)
+    n_v = len(list(v_rows or []))
+    n_a = len(list(a_rows or []))
+    n = max(n_v, n_a, 1)
+    # 블록 구조: blank, sep, titles, blank, headers, blank, rows×n, blank, guide
+    head = 6
+    row_ids = [None] * head + list(range(n)) + [None, None]
+    if len(row_ids) != len(lines):
+        return lines, None
+    return lines, row_ids
+
+
 def _cells(row, video: bool) -> tuple:
     """`FormatRow` 한 행에서 해당 컬럼의 셀을 뽑는다.
 
