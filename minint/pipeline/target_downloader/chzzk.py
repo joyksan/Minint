@@ -44,7 +44,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             break
         return True
     except Exception as ex:  # noqa: BLE001 — HTTP 다운로드 실패는 raw 버스 기록
-        raw_log.raw(emit_event("DL", "FAIL", "CHZZK", f"http stream error: {ex}"), to_tui=False)
+        raw_log.raw("dl", emit_event("DL", "FAIL", "CHZZK", f"http stream error: {ex}"), to_tui=False)
         return False
 
 
@@ -72,7 +72,8 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, ch_info["stream_url"], out_path):
         raw_log.raw(
-            emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}", url=url),
+            "dl",
+            emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}"),
             to_tui=True,
         )
         return True

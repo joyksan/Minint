@@ -123,7 +123,8 @@ def _emit_vod_success(ctx, info: dict) -> None:
     title = info.get("title", "unknown")
     fmt = _format_selector(ctx) if hasattr(ctx, "v_spec") else "best"
     raw_log.raw(
-        emit_event("DL", "OK", "YT", f"{title} [{fmt}]", url=ctx.current_url),
+        "dl",
+        emit_event("DL", "OK", "YT", f"{title} [{fmt}]"),
         to_tui=True,
     )
 
@@ -160,6 +161,7 @@ def _provision_log_func():
     """
     def _emit(evt, **kwargs):
         raw_log.raw(
+            "provisioning",
             evt,
             to_tui=True,
             is_status=kwargs.get("is_status", getattr(evt, "is_status", False)),

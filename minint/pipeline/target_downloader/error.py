@@ -82,6 +82,7 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
 def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
     """스킵 로그 기록 (to_tui=True — 사용자 알림 필요)."""
     raw_log.raw(
-        emit_event("DL", "SKIP", _dl_platform(item.url), reason, url=item.url),
+        "dl",
+        emit_event("DL", "SKIP", _dl_platform(item.url), reason),
         to_tui=True,
     )
