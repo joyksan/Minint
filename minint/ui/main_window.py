@@ -2193,8 +2193,17 @@ class MainWindow(QMainWindow):
             availability=str(info.get("availability") or "").strip(),
         )
         replace_component = getattr(self.console, "replace_component", None)
-        if callable(replace_component) and replace_component("analysis-stream-spec", summary):
-            return
+        if callable(replace_component):
+            # [컬럼 침범 방지] replace는 문자열을 그대로 덮으므로, continuation
+            # 공백 헤더를 여기서 입혀 넘긴다. 생 summary를 넘기면 0열 침범.
+            display = log_emitter.format_log_line_for_event(
+                LogEvent(
+                    stage="ANAL", status="OK", scope=platform_tag,
+                    is_continuation=True, msg=summary,
+                )
+            )
+            if replace_component("analysis-stream-spec", display):
+                return
         raw_log.raw(
             "anal",
             LogEvent(
