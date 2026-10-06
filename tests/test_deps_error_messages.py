@@ -124,7 +124,9 @@ class TestDepsEmissionContract:
 
     def test_deps_emits_standard_helper_format(self):
         ev = emit_error_standard("DEPS", "NODE", "setup failed", "check logs (F12)")
-        assert ev.msg == "setup failed → check logs (F12)"
+        # [A10] msg=cause만(F12/파일), action은 spans로 TUI에만.
+        assert ev.msg == "setup failed"
+        assert "".join(t for t, _r in ev.spans) == "setup failed → check logs (F12)"
         assert "FileNotFoundError" not in ev.msg
 
     def test_raw_exception_string_is_not_tui_ready(self):

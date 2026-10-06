@@ -71,12 +71,15 @@ class TestErrorDetailSurvives:
         )
 
     def test_standard_action_is_still_normalized(self):
-        """[무회귀] 표준 액션은 정규화되어 '원인 → 액션' 형식을 유지한다."""
+        """[무회귀] 표준 액션은 정규화되어 spans 합이 '원인 → 액션' 형식을 유지한다."""
         ev = log_emitter.emit_error_standard(
             "DL", "yt", "network error", "check network (F12)"
         )
-        assert ev.msg == "network error → check network (F12)", (
-            f"표준 액션 정규화가 깨졌다: {ev.msg!r}"
+        assert ev.msg == "network error", (
+            f"F12/파일 msg에 액션이 남았다: {ev.msg!r}"
+        )
+        assert "".join(t for t, _r in ev.spans) == "network error → check network (F12)", (
+            f"표준 액션 정규화가 깨졌다: {ev.spans!r}"
         )
 
     def test_detail_goes_to_tui_and_full(self):

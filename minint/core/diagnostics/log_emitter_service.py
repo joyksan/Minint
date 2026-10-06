@@ -397,11 +397,19 @@ def format_log_line_for_event(event):
     if event.rendered:
         return event.msg
     scope = event.scope
+    # [A10] TUI 텍스트는 spans 합으로 — action이 TUI에만 보인다.
+    # F12/파일 경로는 msg를 직접 쓰므로 action이 없다(자기지시문 분리).
+    msg = event.msg
+    spans = getattr(event, "spans", None)
+    if spans:
+        spans_text = "".join(t for t, _r in spans)
+        if spans_text:
+            msg = spans_text
     line = format_log_line(
         stage=event.stage,
         status=event.status,
         scope=scope,
-        msg=event.msg,
+        msg=msg,
         spec="",
         speed=event.speed,
         pct=event.pct,
@@ -460,12 +468,13 @@ def visibility_of(event):
     )
 
 
-def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False):
+def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False,
+               spans: tuple[tuple[str, str], ...] | None = None):
     """단순 이벤트 1건."""
     from minint.core.diagnostics.log_event import LogEvent  # lazy import
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
-        is_status=is_status, is_error=is_error,
+        is_status=is_status, is_error=is_error, spans=spans,
     )
 
 
@@ -505,7 +514,8 @@ def emit_progress(stage, status, scope="-", msg="", speed="", pct=None,
 
 def emit_component(stage, status, scope, msg="", is_status=False, is_error=False,
                    component_id=None, is_progress=False,
-                   blocking=False, ready=False, degraded=False, rebuild=False):
+                   blocking=False, ready=False, degraded=False, rebuild=False,
+                   spans: tuple[tuple[str, str], ...] | None = None):
     """컴포넌트/워커 결과 — DEPS / POT / READY 등.
 
     component_id/is_progress는 갱신형 진행 로그(§3.7-5)의 필수 페이로드다.
@@ -523,6 +533,7 @@ def emit_component(stage, status, scope, msg="", is_status=False, is_error=False
         is_status=is_status, is_error=is_error,
         component_id=component_id, is_progress=is_progress,
         blocking=blocking, ready=ready, degraded=degraded, rebuild=rebuild,
+        spans=spans,
     )
 
 
@@ -635,15 +646,19 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     # 원인/액션 정규화
     cause_std = _normalize_cause(_sanitize(cause))
 
-    # 메시지 조합: "원인 → 액션" (빈 액션이면 원인만)
-    if action_std:
-        msg = f"{cause_std} → {action_std}"
-    else:
-        msg = cause_std
-
-    msg = _sanitize(msg)
+    # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
+    # 종전 `msg = f"{cause} → {action}"`은 F12에 "F12를 확인하라"는 자기지시문을
+    # 남겼다 (LOGGING_POLICY §5.2-7). TUI 표시 문자열(spans 합)은 종전과 동일하고,
+    # F12/파일(msg+detail)에서 action만 사라진다.
+    msg = _sanitize(cause_std)
     # 길이 제한
     msg = _truncate_msg(msg)
+    if action_std:
+        spans: tuple[tuple[str, str], ...] | None = (
+            (msg, "value"), (f" → {action_std}", "action"),
+        )
+    else:
+        spans = None
     
     # [진행 속성 전파 — 2026-10-01]
     # `component_id`를 받는 이유: 누락 고지는 표기가 아니라 **진행 신호**다.
@@ -659,6 +674,8 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
         component_id=component_id,
         # [P3-17] 원문 전문 — F12가 이걸로 채운다. TUI는 msg만 본다.
         detail=detail,
+        # [A10] TUI 전용 액션 — F12/파일(msg+detail)에는 action이 없다.
+        spans=spans,
     )
 
 

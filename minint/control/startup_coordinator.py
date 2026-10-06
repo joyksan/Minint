@@ -340,12 +340,16 @@ class StartupCoordinator(QObject):
             "starting": ("RUN",  "server starting..."),
             "staged":   ("OK",   "server staged — lazy standby"),
             "ready":    ("OK",   "server running"),
-            "failed":   ("FAIL", "server failed → check logs (F12)"),
+            # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
+            "failed":   ("FAIL", "server failed",
+                         (("server failed", "value"), (" → check logs (F12)", "action"))),
         }
-        st, msg = _POT_TOGGLE.get(status, ("RUN", str(status)))
+        entry = _POT_TOGGLE.get(status, ("RUN", str(status)))
+        st, msg = entry[0], entry[1]
+        spans = entry[2] if len(entry) > 2 else None
         raw(
             "startup",
-            emit_event("POT", st, "POT", msg, is_error=(st == "FAIL")),
+            emit_event("POT", st, "POT", msg, is_error=(st == "FAIL"), spans=spans),
             to_tui=(st == "FAIL"),
         )
 

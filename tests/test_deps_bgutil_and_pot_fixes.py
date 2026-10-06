@@ -48,7 +48,9 @@ def test_startup_coordinator_no_duplicate_pot_failed(qt_application):
         coord._on_pot_status("failed")
         assert len(tui_events) == 1, "pot_status_changed('failed') should emit standard error once"
         assert "server failed" in tui_events[0].msg
-        assert "F12" in tui_events[0].msg
+        # [A10] 액션은 spans로 TUI에만 — msg(F12/파일)에는 없다.
+        assert "F12" not in tui_events[0].msg
+        assert "F12" in "".join(t for t, _r in tui_events[0].spans)
 
         # 2. report_pot(False, ...) should not emit duplicate error
         coord.report_pot(False, "server failed")

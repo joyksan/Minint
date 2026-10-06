@@ -474,7 +474,8 @@ class Executor:
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False,
               to_tui: bool | None = None, pct: int | None = None,
-              speed: str = "", nm: str = "", detail: str = ""):
+              speed: str = "", nm: str = "", detail: str = "",
+              spans: tuple[tuple[str, str], ...] | None = None):
         """raw_log 버스 단일 경유.
 
         [v3.13.0 P3-3] `pct`·`speed`·`nm`을 **LogEvent 필드로** 실어 보낸다.
@@ -485,7 +486,8 @@ class Executor:
         [Task 18] `detail` 파라미터 — 한 사건의 원문을 같은 발행에 실어
         `log_f12_net` 우회를 없앤다. `msg`=TUI 요약, `detail`=F12 원문.
         """
-        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
+        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error,
+                             spans=spans)
         evt.component_id = component_id
         evt.is_progress = is_progress
         if detail:
@@ -644,9 +646,12 @@ class Executor:
                 scope = _to_scope(comp)
                 # [A3] 동일 사건 이중 발행 제거 — 원문(traceback 포함)은 같은 발행의 detail로 싣는다.
                 crash_detail = f"{type(e).__name__}: {e}\n{traceback.format_exc()}"
-                self._emit("DEPS", "FAIL", scope, "provisioning crashed → check logs (F12)",
+                # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
+                self._emit("DEPS", "FAIL", scope, "provisioning crashed",
                            component_id=comp_id, is_progress=False, is_error=True,
-                           detail=crash_detail)
+                           detail=crash_detail,
+                           spans=(("provisioning crashed", "value"),
+                                  (" → check logs (F12)", "action")))
                 settled[comp] = ProvisionResult(
                     comp, False, error=f"settle crashed: {e}", action="fail"
                 )

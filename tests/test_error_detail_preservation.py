@@ -25,7 +25,9 @@ class TestErrorDetailPreservation:
         ev = emit_error_standard("DL", "youtube", "network error", "retry mirror (1/3)")
 
         assert "network error" in ev.msg
-        assert "retry mirror (1/3)" in ev.msg
+        # [A10] 액션은 spans로 TUI에만 — msg(F12/파일)에는 없다.
+        assert "retry mirror (1/3)" not in ev.msg
+        assert "retry mirror (1/3)" in "".join(t for t, _r in ev.spans)
         assert ev.detail == "", "표준 액션이면 detail 비워야 함"
 
     def test_emit_error_warn_also_preserves_detail(self):

@@ -37,3 +37,51 @@ def test_provision_bridge_preserves_progress_flags(monkeypatch):
     emit(evt, is_progress=True, component_id="deps_ffmpeg")
     assert calls[0][1].is_progress is True
     assert calls[0][1].component_id == "deps_ffmpeg"
+
+
+class _FakeConsole:
+    def __init__(self):
+        self.lines = []
+
+    def append(self, line, *a, **k):
+        self.lines.append(line)
+
+
+class _FakeMirrorTarget:
+    def __init__(self):
+        from collections import deque
+        self.console = _FakeConsole()
+        self._full_log_buf = deque(maxlen=4096)
+        self.verbose_win = None
+        self._full_log_win_n = 0
+        self._last_full_was_status = False
+
+
+def _error_event():
+    from minint.core.diagnostics.log_emitter_service import emit_error_standard
+    return emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)")
+
+
+def test_a10_action_absent_from_f12():
+    """F12/파일(msg+detail)에는 자기지시문이 없다."""
+    from minint.ui import log_mirror as lm
+
+    t = _FakeMirrorTarget()
+    lm.mirror_event_full(t, _error_event())
+    assert len(t._full_log_buf) == 1
+    assert "check logs (F12)" not in str(t._full_log_buf[0]), (
+        f"F12 자기지시문 잔류: {t._full_log_buf[0]}"
+    )
+
+
+def test_a10_action_present_in_tui():
+    """TUI에는 액션이 그대로 보인다 (표시 동일)."""
+    from minint.ui import log_mirror as lm
+
+    t = _FakeMirrorTarget()
+    lm.render_concise(t, _error_event())
+    assert len(t.console.lines) == 1
+    assert "check logs (F12)" in t.console.lines[0], (
+        f"TUI 액션 소실: {t.console.lines[0]}"
+    )
+    assert "update failed" in t.console.lines[0]
