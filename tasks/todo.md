@@ -900,14 +900,14 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] 부분 문자열 매칭 테스트가 제거되거나 실행 검증으로 교체
-- [ ] 주석 문자열 변경에도 통과하는 가짜 테스트 잔존 0건
-- [ ] `ast.parse` 기반 테스트는 온전히 유지
+- [x] 부분 문자열 매칭 테스트가 제거되거나 실행 검증으로 교체 (separator `not in` 2건 제거 — single_origin 핀 + 실행 테스트로 커버. version 2건 실행 검증 교체. loader·staged 4건 AST 정밀화)
+- [x] 주석 문자열 변경에도 통과하는 가짜 테스트 잔존 0건 (docstring의 `"import yt_dlp"`로 통과하던 loader 가짜·`or "timeout"` 항등식 제거. 잔여 문자열 검사는 설정파일 계약·주석필터 구조핀 — 코드행위 sham 아님)
+- [x] `ast.parse` 기반 테스트는 온전히 유지 (기존 AST 4건 무변경 + 신규 AST 4건)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_task_separator.py tests/test_ytdlp_binary_only.py -q`
-- [ ] Manual check: `git grep -c "getsource" tests/` 결과 감소
+- [x] Tests pass: `uv run pytest tests/test_task_separator.py tests/test_ytdlp_binary_only.py -q` → 118 passed, 3 skipped
+- [x] Manual check: `git grep -c "getsource" tests/` 결과 감소 (두 파일 14건 → 8건)
 
 **Dependencies:** None (독립)
 **Files likely touched:**

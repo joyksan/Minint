@@ -501,38 +501,65 @@ class TestYtdlpVersionProbeTimeout:
             "느린 기기에서 판정이 조용히 틀어진다."
         )
 
-    def test_version_probe_failure_is_not_silent(self):
-        """버전 조회 실패가 조용히 삼켜지지 않아야 한다.
+    def test_version_probe_timeout_leaves_error_evidence(self, monkeypatch):
+        """timeout은 None을 돌려주되 F12에 오류 근거를 남긴다 (실행 검증).
 
-        지금은 `except Exception: return None`이라 **경고 없이** None이
-        나온다. 호출부는 이를 "설치 안 됨"으로 읽고 재다운로드한다.
-        적어도 F12에 근거를 남겨야 원인을 추적할 수 있다.
+        [Task 15] 종전엔 소스에 `"log_f12_cli"` 문자열이 있는지만 봤다 —
+        주석에 이름만 적어도 통과하는 가짜 검증이었다. 이제 실제로
+        `TimeoutExpired`를 던져 반환값(None)과 근거 기록(is_error=True)을
+        함께 단언한다. 진짜 바이너리 없이 검증한다.
         """
-        import inspect
+        import subprocess
 
         from minint.infra.ytdlp import binary as yt_dlp_binary
 
-        src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
-        # 실패 경로에서 근거를 남기는지 (log_f12_cli 호출)
-        assert "log_f12_cli" in src, (
-            "yt_dlp_version()이 실패를 조용히 삼킨다 — timeout이어도 "
-            "F12에 근거가 없다. 원인을 추적할 수 없다."
+        calls = []
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.binary.log_f12_cli",
+            lambda *a, **k: calls.append((a, k)),
         )
 
-    def test_timeout_failure_is_reported_as_error(self):
-        """timeout은 예외가 아니라 **오류**로 보고돼야 한다.
+        def _boom(*a, **k):
+            raise subprocess.TimeoutExpired(cmd="yt-dlp --version", timeout=30)
 
-        timeout은 "설치 안 됨"이 아니라 **판정 실패**다. 둘을 구분해야
-        heal이 재수급을 결정할 수 있다.
+        # 전역 subprocess가 아니라 binary 모듈의 참조만 교체한다.
+        # except 절이 보는 TimeoutExpired는 보존해야 한다.
+        monkeypatch.setattr(
+            yt_dlp_binary,
+            "subprocess",
+            __import__("types").SimpleNamespace(
+                run=_boom, TimeoutExpired=subprocess.TimeoutExpired
+            ),
+        )
+
+        assert yt_dlp_binary.yt_dlp_version("/nonexistent/yt-dlp") is None
+        assert calls, "timeout이 F12에 근거 없이 삼켜졌다"
+        assert any(k.get("is_error") for _, k in calls), (
+            f"timeout 근거가 오류로 표시되지 않았다: {calls}"
+        )
+
+    def test_version_probe_timeout_is_not_misread_as_missing(self, monkeypatch):
+        """timeout(판정 실패)과 미설치를 구분한다 (실행 검증).
+
+        [Task 15] 종전엔 `"TimeoutExpired" in src or "timeout" in src` —
+        `or "timeout"` 때문에 주석 한 줄로도 통과하는 항등식이었다.
+        이제 두 경로를 실제로 실행해 구분을 단언한다: 미설치는 조용히
+        None(기록할 파일 자체가 없음), timeout은 오류 근거와 함께 None.
         """
-        import inspect
-
         from minint.infra.ytdlp import binary as yt_dlp_binary
 
-        src = inspect.getsource(yt_dlp_binary.yt_dlp_version)
-        # TimeoutExpired를 명시적으로 다루는지
-        assert "TimeoutExpired" in src or "timeout" in src, (
-            "timeout을 명시적으로 다루지 않는다 — '설치 안 됨'으로 오인될 수 있다."
+        calls = []
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.binary.log_f12_cli",
+            lambda *a, **k: calls.append((a, k)),
+        )
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.binary.yt_dlp_path", lambda: None
+        )
+
+        assert yt_dlp_binary.yt_dlp_version() is None
+        assert calls == [], (
+            f"미설치 경로에서 로그를 냈다: {calls} — 없을을 없는 대로 둔다"
         )
 
 
@@ -772,14 +799,52 @@ class TestStagedMessageIsPlain:
     진행 로그(`npm ci`, `tsc` 등)는 다른 경로에 있고 그대로 나온다.
     """
 
+    @staticmethod
+    def _staged_code_ctx():
+        """staged_msg 리터럴 대입의 코드 컨텍스트 (AST — 주석 불감).
+
+        [Task 15] 종전엔 모듈 소스 문자열을 훑었다. 그런데 결함 기록
+        주석에 `had_build`·조건식이 그대로 남아 있어 문자열 검사는
+        주석 필터에 의존해야 했다. AST는 코드 노드만 본다.
+        반환: [(함수 노드, 감싸는 If 목록, 대입 노드)].
+        """
+        from minint.control import pot_coordinator as pot_manager
+
+        tree = ast.parse(inspect.getsource(pot_manager))
+        hits = []
+
+        def _walk(node, func, ifs):
+            if isinstance(node, ast.FunctionDef):
+                func = node
+            if isinstance(node, ast.If):
+                ifs = ifs + [node]
+            if (
+                isinstance(node, ast.Assign)
+                and any(
+                    isinstance(t, ast.Name) and t.id == "staged_msg"
+                    for t in node.targets
+                )
+                and isinstance(node.value, ast.Constant)
+                and node.value.value == "server staged — lazy standby"
+            ):
+                hits.append((func, list(ifs), node))
+            for child in ast.iter_child_nodes(node):
+                _walk(child, func, ifs)
+
+        _walk(tree, None, [])
+        return hits
+
     def test_no_variant_suffix_on_staged_message(self):
         from minint.control import pot_coordinator as pot_manager
 
-        src = inspect.getsource(pot_manager)
+        tree = ast.parse(inspect.getsource(pot_manager))
         offenders = [
-            ln.strip()
-            for ln in src.splitlines()
-            if "staged" in ln and ("(reused)" in ln or "(built)" in ln)
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "staged" in node.value
+            and ("(reused)" in node.value or "(built)" in node.value)
         ]
         assert not offenders, (
             f"staged 문구에 부가 정보를 붙인다: {offenders} — 기본 동작을 "
@@ -788,16 +853,8 @@ class TestStagedMessageIsPlain:
 
     def test_staged_message_is_single_literal(self):
         """`staged` 문구는 하나의 리터럴로 고정된다 (조건 분기 없음)."""
-        from minint.control import pot_coordinator as pot_manager
-
-        # 분기 유무는 소스에 직접 확인한다 — 조건식이 남아 있으면 실패.
-        src = inspect.getsource(pot_manager)
-        assert (
-            src.count('staged_msg = "server staged — lazy standby"') == 1
-        ), "staged_msg는 하나의 리터럴이어야 한다"
-        assert "if self._phase_start_time > 0" not in src.split("staged_msg")[0][-200:], (
-            "staged_msg 앞에 조건 분기가 남아 있다 — 부가 정보를 다시 넣는 길"
-        )
+        hits = self._staged_code_ctx()
+        assert len(hits) == 1, "staged_msg는 하나의 리터럴이어야 한다"
 
     def test_always_emits_staged_even_on_reuse(self):
         """[과거 결함의 재발 방지] 재사용 경로에서도 staged는 **항상** 나온다.
@@ -822,53 +879,41 @@ class TestStagedMessageIsPlain:
         금지할 것은 **표시 대상 조건**(`had_build = self._phase_start_time > 0`
         처럼 "이번에 빌드했나")이지 성공/실패 분기가 아니다.
         """
-        from minint.control import pot_coordinator as pot_manager
+        hits = self._staged_code_ctx()
+        assert len(hits) == 1, "staged_msg 리터럴이 없다"
+        func, ifs, assign = hits[0]
 
-        src = inspect.getsource(pot_manager)
-        idx = src.find('staged_msg = "server staged — lazy standby"')
-        assert idx != -1, "staged_msg 리터럴이 없다"
-        tail = src[idx: idx + 400]
-        assert "self._note(staged_msg" in tail, "staged_msg를 TUI에 내보내는 호출이 없다"
-
-        # [창을 넓힌 이유] 주석이 30줄이라 좁은 창으로는 코드가 잘려나간다.
-        # 실제 결함 주입으로 확인했다 — `had_build`를 staged **직후**에 넣어도
-        # 앞쪽 창만 보면 통과해 버린다(테스트가 결함을 놓쳤다).
-        # 판정 대상은 staged **앞뒤** 코드 전체다.
-        region = src[max(0, idx - 1500): idx + 400]
-        code_region = "\n".join(
-            ln for ln in region.splitlines() if not ln.lstrip().startswith("#")
+        # 표시 대상 조건(had_build)이 함수 코드에 남아 있으면 실패.
+        # 주석은 AST에 없으므로 결함 기록 주석과 혼동하지 않는다.
+        banned = [
+            node.id
+            for node in ast.walk(func)
+            if isinstance(node, ast.Name) and node.id == "had_build"
+        ]
+        assert not banned, (
+            "표시 대상 조건('had_build')이 staged 주변에 남아 있다 — "
+            "재사용 경로에서 조용히 사라진다"
         )
-        for banned in (
-            "had_build",
-            "if self._phase_start_time > 0",
-        ):
-            assert banned not in code_region, (
-                f"표시 대상 조건({banned!r})이 staged 주변에 남아 있다 — "
-                "재사용 경로에서 조용히 사라진다"
-            )
-
-        # [elif 금지] staged 바로 앞줄이 `elif`면 조건 분기 안이다.
-        # `else`/`if`는 허용한다 — 성공/실패 분기는 staged를 **반드시 포함**하며,
-        # 그 안에 들어 있다는 사실이 "실패할 때는 안 나온다"를 보장한다.
-        lines = src.splitlines()
-        line_no = src[:idx].count("\n")
-        prev = lines[line_no - 1].strip() if line_no >= 1 else ""
-        assert not prev.startswith("elif"), (
-            f"staged가 elif 분기 안에 있다: {prev!r}"
+        # staged는 성공 조건(if err is None and built_server_js()) 쪽에
+        # 있어야 한다 — 실패 경로(else)에 있으면 "실패해도 준비됐다"가 된다.
+        assert ifs, "staged_msg가 어떤 조건 안에 있지 않다"
+        assert ast.unparse(ifs[-1].test) == "err is None and built_server_js()", (
+            f"staged의 감싸는 조건이 성공 분기가 아니다: "
+            f"{ast.unparse(ifs[-1].test)}"
         )
-        # staged는 `if err is None and built_server_js():` 쪽에 있어야 한다 —
-        # 실패 경로(else)에 있으면 "실패해도 준비됐다"고 말하는 셈이다.
-        # [창을 넓힌 이유] 주석이 30줄이라 12줄 창으로는 그 조건까지 안 닿는다.
-        guard = "\n".join(lines[max(0, line_no - 40): line_no])
-        assert "built_server_js()" in guard, (
-            "staged가 성공 조건(if err is None and built_server_js())과 무관하다 — "
-            "준비 신호와 준비 판정이 어긋난다"
-        )
-        # 그리고 그 조건은 **if**여야 한다(else면 실패 경로다).
-        assert "if err is None and built_server_js():" in guard, (
-            "staged의 감싸는 조건이 'if err is None and built_server_js():'이 아니다 — "
-            "실패 경로에서 준비 신호를 낼 수 있다"
-        )
+        # staged 직후 _note 방출이 같은 분기에 있어야 한다.
+        body = ifs[-1].body
+        tail = body[body.index(assign):]
+        assert any(
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Attribute)
+            and stmt.value.func.attr == "_note"
+            and stmt.value.args
+            and isinstance(stmt.value.args[0], ast.Name)
+            and stmt.value.args[0].id == "staged_msg"
+            for stmt in tail
+        ), "staged_msg를 내보내는 호출이 없다"
 
 
 class TestDownloadsDirPerPlatform:
@@ -1889,15 +1934,26 @@ class TestSingleSourceOfTruth:
     def test_loader_actually_imports(self):
         """허용 지점이 **실제로** 로더로 일해야 한다 — 빈틈 방지.
 
-        로더가 `importlib.import_module`를 쓰면 AST가 못 잡는다. 그럼
-        위 테스트는 통과하는데 규약이 안 지켜진다. 이 테스트가 그 구멍을
-        막는다.
+        [Task 15] 종전엔 `"import_module" in src or "import yt_dlp" in src` —
+        모듈 docstring(용법 설명)에 `"import yt_dlp"`가 적혀 있어 코드를
+        지워도 통과하는 가짜 검증이었다. 이제 AST로 `import_module`
+        **호출**과 `"yt_dlp"` **인자**를 함께 단언한다 (주석·문자열 불감).
         """
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
-        src = inspect.getsource(ytdlp_inprocess)
-        assert "import_module" in src or "import yt_dlp" in src, (
-            "로더가 yt_dlp를 import하지 않는다 — 허용 지점이 빈 껍데기다."
+        tree = ast.parse(inspect.getsource(ytdlp_inprocess))
+        found = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "import_module"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "yt_dlp"
+            for node in ast.walk(tree)
+        )
+        assert found, (
+            "로더가 import_module('yt_dlp')를 호출하지 않는다 — "
+            "허용 지점이 빈 껍데기다."
         )
 
     def test_project_must_not_depend_on_ytdlp_package(self):

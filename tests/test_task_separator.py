@@ -314,44 +314,6 @@ class TestQueueBoundaryPolicy:
     단, 같은 큐 내부(RUN → POT → OK)는 개행 없이 연속한다.
     """
 
-    def test_analyze_error_does_not_insert_separator(self, qapp):
-        """[BUG-25] 분석 실패는 개행을 넣지 않는다 — 그 작업의 일부다.
-
-        [사용자 확정] "실패는 그 작업 블록의 일부니까 개행안하는게 맞음.
-        물론 다음 작업은 오류로 끝난 이전 작업의 로그에서 띄워져야겠지.
-        이또한 방금 구현한 로직에서 우아하게 작동함. url 분석 자체가 새
-        작업 시작을 뜻하니까."
-
-        실패 뒤의 개행은 **다음 분석 기동 신호**가 넣는다. 종료 지점에서
-        넣으면 '진행 중인가' 판정이 필요하고(동기 separator vs 비동기 결과),
-        그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다.
-        """
-        from minint.ui import main_window as mw
-
-        src = inspect.getsource(mw.MainWindow.on_analyze_error)
-        assert "add_concise_task_separator()" not in src, (
-            "실패 종료에서 개행을 넣었다 — 큐 경계는 분석 기동 신호 단독"
-        )
-
-    def test_analyze_success_does_not_insert_separator(self, qapp):
-        """[BUG-25] 분석 성공도 개행을 넣지 않는다 — 큐 경계는 '시작'에만.
-
-        [사용자 확정] "작업 블록의 처음과 끝을 구분하는 거니까. 끝은 어차피
-        구분할 필요없지. URL 분석 때만 한 줄 띄우면, 그 전 작업이 뭐든간에
-        사용자 의도가 들어간 가장 순수한 판정이다."
-        """
-        from minint.ui import main_window as mw
-
-        src = inspect.getsource(mw.MainWindow.on_analyze_success)
-        assert "add_concise_task_separator()" not in src, (
-            "성공 종료에서 개행을 넣었다 — 큐 경계는 분석 기동 신호 단독"
-        )
-        # [download_finished도 동일] 다운로드 종료는 분석의 연속이다.
-        dl_src = inspect.getsource(mw.MainWindow.on_download_finished)
-        assert "add_concise_task_separator()" not in dl_src, (
-            "다운로드 종료에서 개행을 넣었다 — 같은 큐다"
-        )
-
     def test_queue_boundary_has_single_origin(self, qapp):
         """[BUG-25] 개행 호출은 run_analysis **한 곳**뿐이다.
 
