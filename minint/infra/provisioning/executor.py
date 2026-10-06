@@ -642,13 +642,11 @@ class Executor:
             except Exception as e:  # noqa: BLE001 — 한 컴포넌트 파열이他 수급을 막지 않는다
                 comp_id = f"deps_{comp}"
                 scope = _to_scope(comp)
-                log_f12_net(
-                    f"settle crashed for {comp}: {type(e).__name__}: {e}\n"
-                    f"{traceback.format_exc()}",
-                    is_error=True,
-                )
+                # [A3] 동일 사건 이중 발행 제거 — 원문(traceback 포함)은 같은 발행의 detail로 싣는다.
+                crash_detail = f"{type(e).__name__}: {e}\n{traceback.format_exc()}"
                 self._emit("DEPS", "FAIL", scope, "provisioning crashed → check logs (F12)",
-                           component_id=comp_id, is_progress=False, is_error=True)
+                           component_id=comp_id, is_progress=False, is_error=True,
+                           detail=crash_detail)
                 settled[comp] = ProvisionResult(
                     comp, False, error=f"settle crashed: {e}", action="fail"
                 )
