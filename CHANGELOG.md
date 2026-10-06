@@ -8,6 +8,28 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-07 — v4.0.0 : 로그 정책 선언 완성·발행점 전수조사·문서 정합 복구 (docs)
+
+#### 변경
+
+- `LOGGING_POLICY.md` — §1에 생산 시점 세그먼트 발행 방법론 (`(text, style_role)` spans, 파일/F12는 text만, TUI는 역할 매핑) + "TUI는 로그가 아니라 HUD다" (에러도 상태 한 줄, 원인은 `detail`/F12). §5.1 `LogEvent` 스키마에 `spans` 추가, §5.2 8대→9대 철칙 (제9원칙: 렌더러 역추론 금지 — `[251-0 OPUS 129k]` `isdigit()` 탈락 실측 반례), §4 Clean 2-Line 토큰 발행 규칙, §5.2-7 TUI 액션 문구(`check logs (F12)`) 분리
+- `LogEvent.spans` 필드 실장 (`core/diagnostics/log_event.py` — `tuple[tuple[str, str], ...] | None`, 위치기반 생성 0건이라 스키마 위치 그대로)
+- `design_philosophy.md` — §10 TUI 행에 HUD 규정, 중복 `### 10.1`을 `### 10.2`로 renumber
+- `planner.py` digest WARN에 `is_status` 부여 — 재수급 사유(`digest changed — updating`)가 TUI에 닿지 않던 숨김 회귀 수정 + visibility 테스트
+- 발행점 원값 3분류 전수표 (`tasks/reports/20261006_EMISSION_POINT_CENSUS_V2.md`) — 244행 발행 + 버스 우회 직접기록 4건 별도 목차 (`main_window` 세션 경계·종료 정리 실패·excepthook). 스크립트 생성, 케이스 버그(`none`/`None`) 1건 실행 추적으로 수정
+- 역파싱 전수조사 (`tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`) — 확정 35건 (UI 9 · core 6 · pipeline/workers/control 12 · infra 8), 위치·스니펫·취약점·spans 개선안
+- 활성 플랜 정리 — `[12]` Task 7 실측 검증 후 체크+아카이브 (console pivot 확정), `[13]` 7건 정정 후 아카이브 (테스트 파일명·T23 ID·verdict 추기·비대칭 해소·스냅샷 원칙·T22/23 확장). `tasks/active/` 빈 상태. `todo.md`는 T28 1건 + T29–T33 계획 스택
+- 아키텍처 5문서 drift 정정 (150+/111-) — `POTCoordinator` 승격 반영, `evaluate()`·15초 폴백·`ui/progress_bar.py` 소멸 서술 제거, EventBus E3/E5/E10-12 발행·구독 뒤집힘 반영, `Gate` 3값·`State` 5값, 모듈표 현행화
+
+#### 이유
+
+F12에서 TUI 냄새 로그 목격 (사용자 실측) — 단일 발행 통일 후 남은 레거시 관행 전수조사. 렌더러가 완성 문자열을 정규식으로 되읽어 `[251-0]` 강조가 깨지는 것을 실측 확인했으므로, 방법론을 문서에 선언하고 위반 35건을 목록화했다. 문서는 코드 진화(orchestrator API, coordinator 승격, EventBus 구독)를 따라가지 못하고 있었다.
+
+#### 검증
+
+- `1235 passed, 21 skipped, 1 warning` / `ruff check` clean
+- 포맷피커 59건·로그 진단 23건 targeted 통과, EventBus·POT 심볼 grep 재대조 0건 잔재
+
 ### 2026-10-06 — v4.0.0 : bgutil 2단계 정합·죽은 미러 제거·빌드 진행 배선 (fix)
 
 #### 변경
