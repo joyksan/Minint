@@ -65,6 +65,10 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
         pass
     try:
+        ctx._last_tmpfile = None
+    except Exception:  # noqa: BLE001, S110 — 상동
+        pass
+    try:
         # VOD는 플랫폼으로 분기 (치지직 vs 그 외)
         #
         # [v3.13.0 BUG-20] 판정 근거를 extractor_key(추출기 플래그)로 바꾼다.
@@ -86,14 +90,36 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         # skip:0으로 유실됐다. skip 줄 자체는 핸들러가 이미 발행함.
         if result == "skip" and skip_targets is not None:
             skip_targets.append((item.url, "skipped"))
+        if result == "canceled":
+            _cleanup_canceled_tmp(ctx)
         return result
     except _pe.UserCanceledDownload:
         # [취소 배선] hook 틱에서 올라온 중단은 실패가 아니다 — 조용히 전파.
         # 실패 누적·재시도 없이 워커 루프가 ABORT로 마감한다.
+        _cleanup_canceled_tmp(ctx)
         return "canceled"
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"dispatch error: {ex}", failed_targets)
         return False
+
+
+def _cleanup_canceled_tmp(ctx) -> None:
+    """취소 시 VOD 임시 파일(.part·조각) 삭제.
+
+    라이브는 중단 시점까지 병합 저장 정책이므로 손대지 않는다 (is_live_hint).
+    레거시에도 없던 배선 — VOD 취소가 .part를 남기던 결함 수정.
+    """
+    if getattr(ctx, "is_live_hint", False):
+        return
+    tmp = getattr(ctx, "_last_tmpfile", None)
+    if not tmp:
+        return
+    try:
+        from minint.core.media import cleanup_temp_files
+
+        cleanup_temp_files(tmp)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 
 def _is_chzzk(item) -> bool:

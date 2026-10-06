@@ -65,6 +65,13 @@ def hook(ctx, d):
             ctx._downloaded_any = True
         except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
             pass
+    # [취소 정리] 현재 기록 중인 임시 파일 — 취소 시 cleanup 대상.
+    tmp = d.get("tmpfilename") or d.get("filename")
+    if tmp:
+        try:
+            ctx._last_tmpfile = tmp
+        except Exception:  # noqa: BLE001, S110 — 상동
+            pass
     if status == "downloading":
         return emit_progress_tick(ctx, d)
     if status == "finished":

@@ -28,15 +28,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     fail_count = len(failed_targets)
     skip_count = len(skip_targets) if skip_targets else 0
 
-    if ctx.state["canceled"]:
-        if ctx.live_partially_saved:
-            ctx.live_partially_saved = False
-        else:
-            raw_log.raw(
-                "dl",
-                emit_dl("ABORT", scope=platform_of_ctx(ctx), msg="download canceled by user"),
-                to_tui=True,
-            )
+    if ctx.state["canceled"] and ctx.live_partially_saved:
+        ctx.live_partially_saved = False
+    # [중복 취소줄 제거] 즉시 피드백 줄은 abort_download가 이미 냈다.
+    # 여기는 플래그 정리 + 아래 batch 결론만 남긴다.
 
     if failed_targets:
         if total > 1:

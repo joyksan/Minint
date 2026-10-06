@@ -126,3 +126,95 @@ def test_worker_state_dict_is_live_shared_object(tmp_path):
     assert worker.state is seen
     worker._on_skip(True)
     assert seen["skip"] is True
+
+
+def _canceled_ctx(tmp_path, live=False):
+    from minint.pipeline.target_downloader import dispatch as disp
+
+    part = tmp_path / "title.f394.mp4.part"
+    part.write_bytes(b"x" * 16)
+    return disp, SimpleNamespace(
+        current_item=None,
+        logger=SimpleNamespace(reset_skip_flag=lambda: None),
+        _downloaded_any=False,
+        _last_tmpfile=None,
+        is_live_hint=live,
+        cfg={},
+    ), part
+
+
+def _raise_after_tick(ctx, part):
+    from minint.pipeline import progress_emitter_service as pe
+
+    ctx._last_tmpfile = str(part)  # hook 틱 시뮬레이션
+    raise pe.UserCanceledDownload("x")
+
+
+def test_cancel_cleans_part_files(monkeypatch, tmp_path):
+    """취소 시 VOD 임시 파일 삭제 — live는 제외."""
+    from minint.pipeline.target_downloader import dispatch as disp
+
+    def _raising(ctx, url, _part=tmp_path / "title.f394.mp4.part"):
+        _raise_after_tick(ctx, _part)
+
+    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.pipeline.target_downloader.flatten._classify_item",
+        lambda ctx, item: item,
+    )
+    from minint.pipeline.classifier_service import ContentKind
+
+    item = SimpleNamespace(
+        url="https://youtu.be/abcDEFghijk", kind=ContentKind.VOD,
+        metadata={"extractor_key": "youtube"}, downloadable=True,
+        capability=SimpleNamespace(requires_auth=False),
+    )
+    disp_mod, ctx, _part = _canceled_ctx(tmp_path)
+    assert disp_mod.download_target(ctx, item, [], skip_targets=[]) == "canceled"
+    assert list(tmp_path.iterdir()) == [], "part 파일 잔류"
+
+
+def test_cancel_keeps_live_partials(monkeypatch, tmp_path):
+    """라이브는 중단 시점 병합 저장 정책 — 정리 대상 아님."""
+    from minint.pipeline.target_downloader import dispatch as disp
+
+    def _raising(ctx, url):
+        raise pe.UserCanceledDownload("x")
+
+    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.pipeline.target_downloader.flatten._classify_item",
+        lambda ctx, item: item,
+    )
+    from minint.pipeline.classifier_service import ContentKind
+
+    item = SimpleNamespace(
+        url="https://youtu.be/abcDEFghijk", kind=ContentKind.VOD,
+        metadata={"extractor_key": "youtube"}, downloadable=True,
+        capability=SimpleNamespace(requires_auth=False),
+    )
+    disp_mod, ctx, _part = _canceled_ctx(tmp_path, live=True)
+    assert disp_mod.download_target(ctx, item, [], skip_targets=[]) == "canceled"
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_finalize_cancel_emits_no_abort_line():
+    """취소줄은 abort_download 1건만 — finalizer는 결론만."""
+    from unittest.mock import patch
+
+    import minint.pipeline.finalizer_handler as fin_mod
+    seen = []
+    ctx = SimpleNamespace(
+        state={"canceled": True, "skip": False},
+        live_partially_saved=False,
+        cfg={"download_path": "/tmp"},
+        current_url="https://youtu.be/abcDEFghijk",
+        finished_all=SimpleNamespace(emit=lambda *a: None),
+    )
+
+    with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+        raw_mock.side_effect = lambda tag, ev, **k: seen.append(ev)
+        fin_mod.finalize(ctx, 1, [], 0, skip_targets=[], notify=False)
+    msgs = [getattr(e, "msg", "") for e in seen]
+    assert not any("canceled by user" in m for m in msgs), msgs
+    assert any("batch finished" in m for m in msgs)
