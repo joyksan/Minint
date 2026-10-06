@@ -721,16 +721,16 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] `VERIFICATION_TIMEOUT` 중복 정의 1곳 제거
-- [ ] 순서 규칙 **하나**로 확정 — 주석과 코드가 일치 (코드 정정, 주석은 근거로 남김)
-- [ ] `integrity check failed` / `missing members` 규칙 추가
-- [ ] 규칙 표에 **단위 테스트** — "이 문자열은 이 코드" 를 명시
-- [ ] fallback은 "판정 불가"로 남기고 그 사실을 TUI에 드러냄 (조용히 다른 말로 바꾸지 않음, 원칙 4)
+- [x] `VERIFICATION_TIMEOUT` 중복 정의 1곳 제거 (`647130a` — `_RULES`에 1건만 잔류, 중복 단언 테스트로 고정)
+- [x] 순서 규칙 **하나**로 확정 — 주석과 코드가 일치 (TIMEOUT이 NETWORK 앞에 — 주석 근거 + 코드 순서 일치)
+- [x] `integrity check failed` / `missing members` 규칙 추가 (MISSING 코드로 분류)
+- [x] 규칙 표에 **단위 테스트** — "이 문자열은 이 코드" 를 명시 (`test_error_classification.py` 13건)
+- [x] fallback은 "판정 불가"로 남기고 그 사실을 TUI에 드러냄 (규칙 우선·fallback 투과 단언 + `UNKNOWN → check logs (F12)`)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_error_classification.py -q`
-- [ ] Manual check: `summarize("integrity check failed (missing: server/build/main.js)")` → timeout 아님
+- [x] Tests pass: `uv run pytest tests/test_error_classification.py -q` → 13 passed
+- [x] Manual check: `summarize("integrity check failed (missing: server/build/main.js)")` → `missing → check logs (F12)` (timeout 아님)
 
 **Dependencies:** None
 **Files likely touched:** `minint/core/diagnostics/error_log_handler.py`, `tests/test_error_classification.py`
