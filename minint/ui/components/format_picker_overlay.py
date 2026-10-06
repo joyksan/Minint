@@ -80,10 +80,13 @@ def normalize_video_formats(v_list) -> list:
     """yt-dlp 비디오 포맷 dict -> `FormatRow` 리스트.
 
     빈 입력 시 `id == "none"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
+    스토리보드(`sb0`, mhtml — 다운로드 불가)는 표에서 제외한다 (D1).
     """
     rows = []
     for idx, f in enumerate(v_list or []):
         f = f or {}
+        if str(f.get("format_note") or "") == "storyboard" or str(f.get("ext") or "") == "mhtml":
+            continue
         fid = str(f.get("format_id") or f.get("id") or "?")
         height = int(f.get("height") or 0)
         fps = f.get("fps") or 0

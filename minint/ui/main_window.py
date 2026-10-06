@@ -2052,6 +2052,16 @@ class MainWindow(QMainWindow):
         self._pot_manager.ensure_ready("gate")
 
     def _start_pick_flow(self, url):
+        # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
+        # deep 재분석은 m3u8 간헐 hang + heartbeat 연장으로 "analyzing formats..."
+        # 영구 정지를 만들었다(20261007 리포트). HLS 변형은 표에서 빠진다.
+        data = getattr(self, "extracted_data", None) or {}
+        if getattr(self, "base_anim_url", "") == url and (
+            data.get("v_list") or data.get("a_list")
+        ):
+            self._pick_targets = [url]
+            self._show_pick_menu(data)
+            return
         self._pick_targets = [url]
         self._pick_pending = True
         platform_tag = self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT"
@@ -2069,7 +2079,7 @@ class MainWindow(QMainWindow):
         self._arm_analysis_watchdog()
         if not self._preflight_deps_check():
             return
-        self.ctrl.spawn_analyzer(url, self.cfg, deep=True)
+        self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
     def _show_pick_menu(self, data):

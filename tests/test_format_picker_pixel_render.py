@@ -332,6 +332,13 @@ class TestNormalizeVideoFormats:
         normalize_video_formats(v_list)
         assert v_list == before
 
+    def test_storyboard_and_mhtml_excluded(self):
+        rows = normalize_video_formats([
+            {"format_id": "sb0", "ext": "mhtml", "format_note": "storyboard"},
+            {"format_id": "399", "height": 1080, "vcodec": "av01"},
+        ])
+        assert [r.id for r in rows] == ["399"]
+
 
 class TestGeometryModel:
     """Task 2 — 좌표 산출 및 hit-test 계약."""

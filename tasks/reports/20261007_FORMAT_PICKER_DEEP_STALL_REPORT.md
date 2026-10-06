@@ -99,6 +99,15 @@ PROBE DONE, exit=0
 
 ### 5.5 최종 결론: m3u8 간헐 hang + 무방비 deep 경로
 
+### 5.6 5차 프로브: QThread + 실설정도 1.83초 (스레드 가설 기각)
+
+```
+[0.18s] worker.start() (QThread, 실앱 동일, pick_format=True)
+[1.83s] result_ready v=29 a=7, worker finished
+```
+
+### 5.7 6차 프로브: 컨트롤러 spawn 경로 전체 (실행 중)
+
 - 동일 터미널 `yt-dlp -F`가 한 번은 즉시 전량, 한 번은 `Downloading m3u8 information`에서 정지.
   m3u8 수집 자체가 간헐 hang (googlevideo 스로틀) — 재현성 없음이 증거.
 - 앱 deep 경로는 그 간헐 구간에 방어 없음: stage 타임아웃 사용자에게 안 보임 + trickle heartbeat가
