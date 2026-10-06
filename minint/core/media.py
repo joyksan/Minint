@@ -183,27 +183,6 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
-def _stream_tag(fmt, codec_text: str, bitrate_text: str) -> str:
-    """`[398 AV1 50k]` 형태의 스트림 태그를 만든다.
-
-    [왜 셀 사이에 공백이 1칸뿐인가]
-    처음엔 2칸 구분자를 썼으나, 모노스페이스에서 괄호 안이 흩어져 읽혔다
-    (사용자 지적: "공백 하나가 맞는듯 … 흩어져 보이는 문제가 있어").
-    1칸이면 `[398 AV1 50k]` 처럼 한 덩어리로 읽히고, 태그끼리는 2칸 구분자로
-    충분히 떨어진다. **괄호 안은 빽빽하게, 괄호 밖은 넉넉히.**
-
-    [왜 ljust 고정폭을 안 쓰는가]
-    고정폭을 맞추려다 값이 짧은 만큼 앞에 공백이 쌓여 `AV1    50k` 처럼
-    보였다(사용자 지적: "비트레이트 앞에 공백 더있음"). 고정폭을 포기하면
-    값이 또렷해진다.
-    """
-    fid = ""
-    if fmt:
-        fid = str(fmt.get("format_id") or fmt.get("id") or "").strip()
-    cells = [fid or "-", codec_text or "-", bitrate_text or "-"]
-    return "[" + " ".join(cells) + "]"
-
-
 def _res_tag(height: int, fps_val: int) -> str:
     """`[720p 25]` 형태의 해상도 태그.
 
@@ -216,29 +195,45 @@ def _res_tag(height: int, fps_val: int) -> str:
     return f"[{height}p {fps_val}]" if fps_val > 0 else f"[{height}p]"
 
 
-def format_clean_stream_spec(
+def _stream_tag_spans(fmt, codec_text: str, bitrate_text: str) -> list[tuple[str, str]]:
+    """`[398 AV1 50k]` 태그의 토큰 분해 — 렌더 역파싱 제거용 (B5).
+
+    [왜 토큰으로 나누는가] 종전 렌더러(`log_console._spec_id_segments`)가
+    완성 문자열을 정규식+`isdigit()`으로 다시 쪼개 ID를 찾았다. `251-0`
+    (하이픈)은 탈락하고 `audio`·`sb0` 실ID는 누락됐다. 발행자가 아는
+    format_id를 토큰 역할(`format_id`)로 확정해 보내면 렌더는 매핑만 한다.
+    (`-` 플레이스홀더는 값이 아니라 `value` — 라벤더를 칠하지 않는다.)
+
+    [조판 규격 — 사용자 확정] 괄호 안 셀 사이는 공백 1칸(빽빽하게),
+    태그끼리는 2칸(넉넉히). 고정폭 ljust 금지.
+    """
+    fid = ""
+    has_fmt = False
+    if fmt:
+        fid = str(fmt.get("format_id") or fmt.get("id") or "").strip()
+        has_fmt = bool(fid)
+    cells = [(fid or "-"), codec_text or "-", bitrate_text or "-"]
+    rest = " ".join(cells[1:])
+    if has_fmt:
+        return [("[", "value"), (fid, "format_id"), (f" {rest}]", "value")]
+    return [(f"[{cells[0]} {rest}]", "value")]
+
+
+def format_clean_stream_spec_spans(
     v_list: list,
     a_list: list,
     media_kind: str = "",
     availability: str = "",
-) -> str:
-    """Clean 2-Line 규격의 2번째 줄 고정폭 조판 포매터.
+) -> list[tuple[str, str]]:
+    """스펙 줄 토큰 분해 — `format_clean_stream_spec()`의 spans 쌍둥이 (B5).
 
-    형태:
-    1080p60 · 13.0M │ AV1 (1080p60)   │ OPUS (160k)     │ VOD (public)
-    형태: [ 398  AV1  50k ]  [ 251  OPUS  143k ]  [ 720p 25 ]  VOD  (public)
-
-    [설계 결정 — 사용자 확정 (2026-10-05)]
-    1. **해상도 중복 제거**: 종전 해상도+fps 가 앞뒤로 두 번 나왔다.
-    2. **format_id 노출**: 어떤 포맷이 실제 쓰이는지 알 수 있어야 한다
-       (파일명이 `f398.mp4` 형태다). yt-dlp CLI 도 ID 를 청록색으로 강조한다.
-    3. **fps 보존**: 버리면 720p30 과 720p60 이 구분되지 않는다.
-    4. **비트레이트 개별 표기**: 종전 합산에는 단위 함정이 있었다.
+    반환: `[(text, role)]` — role은 `format_id` | `value`.
+    파일/F12은 text만 이어 붙이고, TUI는 role → 테마색 매핑으로 투영한다.
+    (LOGGING_POLICY §1 방법론). 텍스트 이어붙이기는 str 쌍둥이와 동일이다.
     """
     top_v = v_list[0] if v_list else None
     top_a = a_list[0] if a_list else None
 
-    # 1. 해상도 및 FPS
     height = int(top_v.get("height") or 0) if top_v else 0
     fps = top_v.get("fps") if top_v else 0
     try:
@@ -246,7 +241,6 @@ def format_clean_stream_spec(
     except (ValueError, TypeError):
         fps_val = 0
 
-    # 2. 비트레이트 — 각 스트림을 **자기 단위로** 정규화한다(혼합 금지)
     v_br = _fmt_stream_bitrate(
         (top_v.get("tbr") or top_v.get("bitrate")) if top_v else 0
     )
@@ -255,30 +249,48 @@ def format_clean_stream_spec(
         if top_a else 0
     )
 
-    # 3. 비디오 태그
     v_short = short_codec(top_v.get("vcodec")) if top_v else "-"
-    v_tag = _stream_tag(top_v, v_short, v_br)
 
-    # 4. 오디오 태그 — 오디오만 따로 있는 스트림일 때 video dict 의 acodec 를 쓴다
     acodec = None
     if top_a and str(top_a.get("acodec") or "").lower() not in ("none", ""):
         acodec = top_a.get("acodec")
     elif top_v and str(top_v.get("acodec") or "").lower() not in ("none", ""):
         acodec = top_v.get("acodec")
 
+    spans: list[tuple[str, str]] = []
+    spans.extend(_stream_tag_spans(top_v, v_short, v_br))
+    spans.append(("  ", "value"))
     if acodec:
-        a_tag = _stream_tag(top_a, short_codec(acodec), a_br)
+        spans.extend(_stream_tag_spans(top_a, short_codec(acodec), a_br))
     else:
-        a_tag = _stream_tag(None, "-", "")
+        spans.extend(_stream_tag_spans(None, "-", ""))
+    spans.append(("  ", "value"))
+    spans.append((_res_tag(height, fps_val), "value"))
+    spans.append(("  ", "value"))
 
-    # 5. 해상도 태그
-    res_tag = _res_tag(height, fps_val)
-
-    # 6. 미디어 종류 및 가용성
     kind = str(media_kind or "VOD").upper()
     avail = f"  ({availability})" if availability and availability != "-" else ""
+    spans.append((f"{kind}{avail}", "value"))
+    return spans
 
-    return f"{v_tag}  {a_tag}  {res_tag}  {kind}{avail}"
+
+def format_clean_stream_spec(
+    v_list: list,
+    a_list: list,
+    media_kind: str = "",
+    availability: str = "",
+) -> str:
+    """Clean 2-Line 규격의 2번째 줄 고정폭 조판 포매터.
+
+    [B5] spans 쌍둥이의 join 래퍼 — 출력 동일 보장. 조판 변경은
+    `format_clean_stream_spec_spans()` 한 곳에서만 한다.
+    """
+    return "".join(
+        text
+        for text, _role in format_clean_stream_spec_spans(
+            v_list, a_list, media_kind=media_kind, availability=availability
+        )
+    )
 
 
 # ── 포맷 선택 표 순수 문자열 조판 (v4.0.0 Plan 12 Task 3) ────────────

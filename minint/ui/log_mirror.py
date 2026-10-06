@@ -89,6 +89,17 @@ def render_concise(self, event, is_status=False, is_error=False):
             "degraded": bool(getattr(event, "degraded", False)),
             "rebuild": bool(getattr(event, "rebuild", False)),
         }
+        # [B5] spans 정합 — line은 헤더+msg이므로 헤더부를 value 토큰으로
+        # 앞에 붙인다. 접미사 불일치면 spans를 버리고 중립 렌더로 폴백한다.
+        spans = getattr(event, "spans", None)
+        if spans is not None and not verbatim:
+            msg_text = "".join(t for t, _r in spans)
+            if msg_text and line.endswith(msg_text):
+                spans = (
+                    [(line[:len(line) - len(msg_text)], "value")] + list(spans)
+                )
+            else:
+                spans = None
     else:
         line = str(event)
         no_wrap = False
@@ -96,6 +107,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         is_progress = False
         verdict = None
         verbatim = False
+        spans = None
     if len(line) > 4096:
         line = line[:4096] + "…"
     if component_id and not is_progress:
@@ -112,7 +124,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
-            verdict=verdict, verbatim=verbatim,
+            verdict=verdict, verbatim=verbatim, spans=spans,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)

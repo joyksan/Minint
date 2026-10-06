@@ -1,5 +1,5 @@
 # tests/test_spec_id_accent.py
-"""[v4.0.0][13] 스펙 줄 format_id 라벤더 강조.
+"""[v4.0.0][13] 스펙 줄 format_id 라벤더 강조 → [B5] spans 매핑 전환.
 
 [사용자 판단 (2026-10-05)] 첫 구현은 yt-dlp CLI 관행대로 청록(SUCCESS 민트,
 #00D8B4)을 썼으나 화면에서 노랗게 튀었다. 사용자 원문: "명확한 분리로 튀는거보다는
@@ -7,50 +7,76 @@
 (#b4a7ff)로 바꿨다 — 값색(#e8eaed) 대비 1.76:1 로 흰색에 가깝게 붙으면서도
 파스텔 후보 중 가장 잘 분리된다.
 
-[위험] ID 는 **순수 숫자**가 아니라 `audio`, `sb0`, `hls-1234` 처럼 문자열도
-온다. 따라서 정규식으로 아무 숫자나 칠하면 안 되고, 반드시
-`[ID CODEC BITRATE]` 태그 구조 안에서만 잡아야 한다.
+[B5] ID 판정은 렌더의 정규식+isdigit이 아니라 발행자 토큰(`format_id` 역할)이
+소유한다. `251-0`(하이픈)·`audio`·`sb0`·`hls-1234` 실ID는 전부 강조된다 —
+구 파서가 탈락·누락시키던 것들이다. `-` 플레이스홀더는 값이 아니라 미강조.
 """
 
 from minint.core.diagnostics.log_event import TUI_HEADER_CHARS
+from minint.core.media import format_clean_stream_spec_spans
 from minint.ui.log_console import _line_segments
 from minint.ui.theme import LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE
 
-# 스펙 줄 본문 (헤더 제외) — 괄호 안은 공백 1칸(사용자 확정 규격)
-SPEC_BODY = "[398 AV1 51k]  [251 OPUS 143k]  [720p 25]  VOD  (public)"
-# [중요] 실제 TUI 는 스펙 줄을 연속 facet 으로 발행한다(is_continuation=True).
-# 그래서 헤더 21자가 공백으로 오고, 총 길이가 TUI_HEADER_CHARS 를 넘어
-# `_line_segments()` 의 긴 줄 분기로 내려간다. 이 접두가 없으면 분기를
-# 타지 않아 색 분리가 일어나지 않는다 — 픽스처는 실제 경로를 그대로
-# 재현해야 한다.
-SPEC = " " * TUI_HEADER_CHARS + SPEC_BODY
+
+def _spec_flat(v_id, a_id, v_extra=None, a_extra=None):
+    """spans 생산 → line 조립 → 실제 렌더 매핑 (생산-소비 연결 계약)."""
+    v = {"format_id": v_id, "height": 720, "fps": 25, "tbr": 1000,
+         "vcodec": "avc1.64001f", "acodec": "none"}
+    a = {"format_id": a_id, "abr": 140, "acodec": "opus"}
+    if v_extra:
+        v.update(v_extra)
+    if a_extra:
+        a.update(a_extra)
+    spans = format_clean_stream_spec_spans([v], [a])
+    header = " " * TUI_HEADER_CHARS
+    line = header + "".join(t for t, _r in spans)
+    return _line_segments(line, False, False, None, [(header, "value")] + spans)
 
 
 def _flat(line):
-    """세그먼트 목록을 (문자열, 색) 로 펴서 색 위치를 찾기 쉽게 한다."""
+    """spans 없는 줄 — 중립 단색 경로 (회귀 방지용)."""
     return _line_segments(line, False)
 
 
 class TestSpecIdAccent:
     def test_id_numbers_are_accented(self):
         """398 과 251 이 강조색으로 나와야 한다."""
-        segs = _flat(SPEC)
+        segs = _spec_flat("398", "251")
         accent_texts = [t for t, c in segs if c == LOG_COLOR_FORMAT_ID]
         joined = "".join(accent_texts)
         assert "398" in joined, f"비디오 ID 가 강조색이 아님: {segs}"
         assert "251" in joined, f"오디오 ID 가 강조색이 아님: {segs}"
 
+    def test_hyphen_id_is_accented(self):
+        """`251-0`이 통째로 강조색 — 구 isdigit 탈락의 실측 반례 (B5)."""
+        segs = _spec_flat("398", "251-0")
+        joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
+        assert "251-0" in joined, f"하이픈 ID 미강조: {segs}"
+
+    def test_non_numeric_real_ids_are_accented(self):
+        """`sb0`·`hls-1234` 실ID도 강조 — 구 isdigit 누락 해소 (B5)."""
+        segs = _spec_flat("sb0", "hls-1234")
+        joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
+        assert "sb0" in joined and "hls-1234" in joined, f"실ID 미강조: {segs}"
+
     def test_codecs_stay_value_color(self):
         """코덱/비트레이트는 화이트여야 한다 — 청록색이 번지면 안 된다."""
-        segs = _flat(SPEC)
+        segs = _spec_flat("398", "251")
         joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
         assert "AV1" not in joined, f"코덱이 청록색으로 칠해짐: {segs}"
         assert "OPUS" not in joined, f"코덱이 청록색으로 칠해짐: {segs}"
 
     def test_reconstruction_preserves_line(self):
         """세그먼트를 이어붙이면 원문 그대로여야 한다 (색칠이 값을 바꾸면 안 된다)."""
-        segs = _flat(SPEC)
-        assert "".join(t for t, _ in segs) == SPEC, (
+        v = {"format_id": "398", "height": 720, "fps": 25, "tbr": 1000,
+             "vcodec": "avc1.64001f", "acodec": "none"}
+        a = {"format_id": "251", "abr": 140, "acodec": "opus"}
+        spans = format_clean_stream_spec_spans([v], [a])
+        header = " " * TUI_HEADER_CHARS
+        line = header + "".join(t for t, _r in spans)
+        full = [(header, "value")] + spans
+        segs = _line_segments(line, False, False, None, full)
+        assert "".join(t for t, _ in segs) == line, (
             "세그먼트 재구성이 원문과 다르다 — 색칠이 문자열을 망가뜨림"
         )
 
@@ -63,22 +89,17 @@ class TestSpecIdAccent:
 
 class TestSpecIdEdgeCases:
     def test_audio_only_line(self):
-        """비디오 ID 가 없는 오디오 전용 줄도 ID 만 청록색이어야 한다."""
-        body = "[- - -]  [140 AAC-LC 128k]  [audio]  AUDIO"
-        segs = _flat(" " * TUI_HEADER_CHARS + body)
+        """비디오 ID 가 없는 오디오 전용 줄도 ID 만 라벤더여야 한다."""
+        v = {"format_id": "", "height": 0, "fps": 0, "tbr": 0,
+             "vcodec": "none", "acodec": "none"}
+        a = {"format_id": "140", "abr": 128, "acodec": "mp4a.40.2"}
+        spans = format_clean_stream_spec_spans([v], [a])
+        header = " " * TUI_HEADER_CHARS
+        line = header + "".join(t for t, _r in spans)
+        full = [(header, "value")] + spans
+        segs = _line_segments(line, False, False, None, full)
         joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
         assert "140" in joined, f"오디오 ID 미강조: {segs}"
-
-    def test_non_numeric_id_is_not_highlighted(self):
-        """`audio` 같은 비숫자 ID 는 강조색으로 칠하지 않는다.
-
-        [왜] 태그 구조는 잡되 숫자만 강조한다. 그래야 오디오 전용 스트림의
-        `audio` 라는 라벨이 값색으로 남아 의미가 유지된다.
-        """
-        body = "[     audio    128k]  [audio]  VOD  (public)"
-        segs = _flat(" " * TUI_HEADER_CHARS + body)
-        joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
-        assert "audio" not in joined, f"비숫자 ID 가 강조색으로 칠해짐: {segs}"
 
 
 class TestIdAccentColorContract:

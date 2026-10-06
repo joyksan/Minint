@@ -46,7 +46,7 @@ class _FakeConsole:
     def add_task_separator(self):
         pass
 
-    def replace_component(self, component_id: str, msg: str):
+    def replace_component(self, component_id: str, msg: str, **kw):
         self._components[component_id] = msg
 
 
@@ -295,7 +295,7 @@ def test_replace_targets_current_generation_only():
     m.extracted_data = _pick_data()
     m._extracted_seq = 2
     calls = []
-    m.console.replace_component = lambda cid, msg: calls.append(cid) or True
+    m.console.replace_component = lambda cid, msg, **kw: calls.append(cid) or True
     main_module.MainWindow._replace_analysis_stream_spec(m, "137", "", "YT")
     assert calls == ["analysis-stream-spec-2"], calls
 
@@ -360,7 +360,7 @@ def test_refresh_skips_foreign_generation():
 
     replaced = []
     orig = m.console.replace_component
-    m.console.replace_component = lambda cid, msg: replaced.append(cid) or True
+    m.console.replace_component = lambda cid, msg, **kw: replaced.append(cid) or True
     try:
         # 새 세대 분석 도착 (카드만 갱신, 표는 rebuild 경로가 따로 담당)
         m._extracted_seq = old_seq + 1

@@ -1201,11 +1201,12 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
         # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
         media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-        from minint.core.media import format_clean_stream_spec
+        from minint.core.media import format_clean_stream_spec_spans
 
-        summary_2nd_line = format_clean_stream_spec(
+        summary_spans = format_clean_stream_spec_spans(
             v_list, a_list, media_kind=media_kind, availability=availability
         )
+        summary_2nd_line = "".join(text for text, _role in summary_spans)
         if summary_2nd_line.strip():
             raw_log.raw(
                 "anal",
@@ -1215,6 +1216,7 @@ class MainWindow(QMainWindow):
                     scope=platform_tag,
                     is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
                     msg=summary_2nd_line,
+                    spans=tuple(summary_spans),
                     component_id=self._spec_component_id(),
                     is_error=False,
                 ),
@@ -2396,14 +2398,15 @@ class MainWindow(QMainWindow):
         ]
         if not v_list and not a_list:
             return
-        from minint.core.media import format_clean_stream_spec
+        from minint.core.media import format_clean_stream_spec_spans
 
-        summary = format_clean_stream_spec(
+        summary_spans = format_clean_stream_spec_spans(
             v_list,
             a_list,
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
             availability=str(info.get("availability") or "").strip(),
         )
+        summary = "".join(text for text, _role in summary_spans)
         replace_component = getattr(self.console, "replace_component", None)
         if callable(replace_component):
             # [컬럼 침범 방지] replace는 문자열을 그대로 덮으므로, continuation
@@ -2414,7 +2417,17 @@ class MainWindow(QMainWindow):
                     is_continuation=True, msg=summary,
                 )
             )
-            if replace_component(self._spec_component_id(), display):
+            # [B5] spans 정합 — display는 헤더+msg이므로 헤더부를 value
+            # 토큰으로 앞에 붙인다. 접미사 불일치(절단 등)면 spans를 버리고
+            # 중립 렌더로 폴백한다 (어긋난 색보다 무색이 낫다).
+            if summary and display.endswith(summary):
+                full_spans = (
+                    [(display[:len(display) - len(summary)], "value")]
+                    + summary_spans
+                )
+            else:
+                full_spans = None
+            if replace_component(self._spec_component_id(), display, spans=full_spans):
                 return
         raw_log.raw(
             "anal",
@@ -2424,6 +2437,7 @@ class MainWindow(QMainWindow):
                 scope=platform_tag,
                 is_continuation=True,
                 msg=summary,
+                spans=tuple(summary_spans),
                 component_id=self._spec_component_id(),
             ),
             to_tui=True,

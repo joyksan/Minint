@@ -2,7 +2,6 @@
 """간결 로그 QTextEdit의 렌더링 책임을 MainWindow로부터 분리한 모듈.
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
 import os
-import re
 from collections import deque
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -345,7 +344,7 @@ class ConciseLogConsole:
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
                component_id: str | None = None, is_progress: bool = False,
                verdict: dict | None = None, verbatim: bool = False,
-               row_ids: list | None = None):
+               row_ids: list | None = None, spans=None):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
 
         [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
@@ -421,7 +420,9 @@ class ConciseLogConsole:
              # [verbatim 블록] 완성 조판 — reflow 때도 파싱하지 않는다.
              "verbatim": bool(verbatim),
              # [행 매핑] 삽입 줄과 1:1인 행 번호 (pick 표 클릭용).
-             "row_ids": list(row_ids) if row_ids is not None else None}
+             "row_ids": list(row_ids) if row_ids is not None else None,
+             # [B5] 발행 시점 확정 토큰 — reflow 때도 문자열을 뜯지 않는다.
+             "spans": list(spans) if spans is not None else None}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -433,7 +434,7 @@ class ConciseLogConsole:
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
-            bool(verbatim), row_ids,
+            bool(verbatim), row_ids, spans,
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -449,12 +450,14 @@ class ConciseLogConsole:
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
 
-    def replace_component(self, component_id: str, msg: str, *, is_error: bool = False) -> bool:
+    def replace_component(self, component_id: str, msg: str, *, is_error: bool = False, spans=None) -> bool:
         """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
         for entry in self._buffer:
             if entry.get("component_id") == component_id:
                 entry["msg"] = str(msg)
                 entry["is_error"] = is_error
+                if spans is not None:
+                    entry["spans"] = list(spans)
                 self.reflow()
                 return True
         return False
@@ -727,7 +730,7 @@ class ConciseLogConsole:
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None, verbatim=False, row_ids=None):
+                        verdict=None, verbatim=False, row_ids=None, spans=None):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
@@ -752,7 +755,7 @@ class ConciseLogConsole:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
                     for seg, color in _line_segments(
-                        line, is_error, is_status, verdict
+                        line, is_error, is_status, verdict, spans
                     ):
                         self._insert_split_emoji(cursor, seg, color)
         if verbatim:
@@ -913,7 +916,7 @@ class ConciseLogConsole:
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
                 e.get("no_wrap", False), e.get("verdict"), bool(e.get("verbatim", False)),
-                e.get("row_ids"),
+                e.get("row_ids"), e.get("spans"),
             )
 
         # 바닥 여백 상시 유지
@@ -1239,72 +1242,34 @@ def _parse_progress_bar_segments(line, status_color):
     return segments
 
 
-def _spec_id_segments(line):
-    """스펙 줄의 `[ ID  CODEC  BITRATE ]` 태그에서 ID 만 청록색으로 분리한다.
+def _spans_to_segments(spans):
+    """발행 시점 확정 토큰 → 색 매핑 (B5).
 
-    [왜 이 함수가 있는가]
-    yt-dlp CLI 는 포맷 ID 를 청록색으로 강조한다. 그 관행을 따라 TUI 스펙
-    줄도 ID 만 청록색으로 칠해 "어떤 포맷이 실제 쓰이는지" 를 한눈에 보여준다.
-
-    [왜 정규식으로 숫자만 잡는가]
-    ID 는 숫자가 아닐 수 있다(`audio`, `sb0`, `hls-1234`). 라벨로 쓰인
-    `audio` 까지 칠하면 값과 라벨의 색 위계가 사라진다. 그래서
-    **태그 구조 안에서 첫 칸만** 후보로 삼고, 그 칸이 숫자일 때만 칠한다.
-
-    [fallback] 태그 구조를 못 찾으면 None 을 돌려 호출측이 원래 단색 처리를
-    그대로 하게 한다. 여기서 임의로 분절하면 다른 줄이 깨진다.
+    렌더는 의미를 추론하지 않는다 — `format_id` 역할만 라벤더로 투영하고
+    나머지는 값(화이트)으로 둔다. 구형 `_spec_id_segments()` (정규식 +
+    공백분할 + `isdigit()` 3단 역추론, B5에서 삭제)는 `251-0` (하이픈)을
+    탈락시키고 `audio`·`sb0` 실ID를 누락시켰다. 발행자(`media.py`)가 아는
+    ID를 토큰으로 확정하므로 그 취약점이 구조적으로 사라진다.
     """
-    # [ID CODEC BITRATE] — 괄호 안은 공백 1칸 구분(사용자 확정 규격)
-    tag_re = re.compile(r"\[([^\[\]]*)\]")
-    segments = []
-    cursor = 0
-    matched = False
-
-    for m in tag_re.finditer(line):
-        cells = m.group(1).split(" ")
-        fid = cells[0].strip() if cells else ""
-        # 첫 칸이 **숫자로만** 구성될 때만 강조한다.
-        if not fid.isdigit():
-            continue
-
-        start, end = m.start(1), m.end(1)
-        # 첫 칸이 끝나는 지점 — 앞의 공백은 값색, ID 만 청록색으로 칠한다
-        id_end = start + len(cells[0])
-
-        # 태그 앞의 일반 텍스트
-        if start > cursor:
-            segments.append((line[cursor:start], LOG_COLOR_VALUE))
-        # 공백 + ID(라벤더) + 나머지
-        segments.append((line[start:id_end], LOG_COLOR_FORMAT_ID))
-        if end > id_end:
-            segments.append((line[id_end:end], LOG_COLOR_VALUE))
-        cursor = end
-        matched = True
-
-    if not matched:
-        return None
-
-    if cursor < len(line):
-        segments.append((line[cursor:], LOG_COLOR_VALUE))
-
-    # 빈 세그먼트 제거 — QTextCharFormat 부착 비용이 아깝다
-    return [(t, c) for t, c in segments if t]
+    return [
+        (text, LOG_COLOR_FORMAT_ID if role == "format_id" else LOG_COLOR_VALUE)
+        for text, role in spans if text
+    ]
 
 
-def _line_segments(line, is_error, is_status=False, verdict=None):
+def _line_segments(line, is_error, is_status=False, verdict=None, spans=None):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트."""
     if is_error:
         return [(line, LOG_COLOR_ERROR)]
+    # [B5] spans가 있으면 문자열을 뜯지 않고 역할 매핑만 한다.
+    if spans is not None:
+        return _spans_to_segments(spans)
     # [v3.13.0] 컬럼 라인 판정을 " │ " → 헤더 고정폭으로 바꿨다(BUG-7).
     # '│'를 공백으로 치환하면서 그 문자열이 사라졌기 때문이다. 헤더는
     # TUI_HEADER_CHARS(21) 폭이라 길이만으로 판정할 수 있다.
     if len(line) > TUI_HEADER_CHARS:
-        # [v4.0.0][13] 스펙 줄의 format_id 청록색 강조.
-        # 연속 facet이라 헤더가 공백이므로 이 분기로 내려온다. 여기서 ID 를
-        # 청록색으로 뽑아내지 않으면 스펙 줄은 전부 화이트로만 보인다.
-        spec_segs = _spec_id_segments(line)
-        if spec_segs is not None:
-            return spec_segs
+        # [B5] 스펙 줄 ID 강조는 spans 매핑(위 분기)이 소유한다. spans 없이
+        # 여기 오면 문자열을 뜯지 않고 중립색으로 둔다(§12-48).
         return _log_line_segments(line, verdict)
     if is_status or " | 용량:" in line:
         return [(line, LOG_COLOR_INFO)]
