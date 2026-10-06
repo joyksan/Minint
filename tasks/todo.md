@@ -35,9 +35,8 @@ bgutil은 버전 판정).
 - Acceptance: 해당 6 경로 직접 호출 실측 (TypeError 0) + suite 그린.
 
 #### T30: 발행점 원값 3분류 census 확정본 저장
-- 상태: 311곳 4영역 재전수 세션 완료 (집계: 리터럴 True 약 32 · False 약 25 · None 자동 ·
-  `log_f12_*` 약 80 · N/A 약 100 · 래퍼 변환 30곳 전후). 파일화만 남음.
-- 다음: `tasks/reports/20261006_EMISSION_POINT_CENSUS_V2.md`로 저장 후 본 항목 체크.
+- [x] `tasks/reports/20261006_EMISSION_POINT_CENSUS_V2.md` 저장 (420행: false 41 · true 49 ·
+  none 143 · 식 11 · N/A 176. 스크립트 생성+스팟 검증. 케이스 버그 1건 수정 실측 포함).
 
 #### T31 (Epic): 역파싱 제거 — spans 구현
 - 근거: `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md` (확정 35건) + LOGGING_POLICY 제9원칙.
