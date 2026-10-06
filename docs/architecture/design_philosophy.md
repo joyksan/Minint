@@ -432,7 +432,7 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 
 | 채널 | 대상 컴포넌트 | 조판 형식 | 성격 및 목적 |
 | :--- | :--- | :--- | :--- |
-| **일상용 TUI** | `ConsolePanel` (메인 창) | 4컬럼 고정 조판 (`STAGE │ STATUS │ SCOPE │ MSG`) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공 |
+| **일상용 TUI** | `ConsolePanel` (메인 창) | 4컬럼 고정 조판 (`STAGE │ STATUS │ SCOPE │ MSG`) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공. TUI는 로그 뷰어가 아니라 **HUD**다 — 에러도 상태 한 줄만, 원인은 F12가 말한다 |
 | **저수준 감사** | `VerboseLogWindow` (`F12` 창) | 타임스탬프 원문, 저수준 CLI 인자, HTTP 헤더, stderr 스트림 | 런타임 장애 원인 규명 및 네트워크 감사 |
 
 ### 10.2 `is_progress` 하트비트의 F12 배제 불변식
