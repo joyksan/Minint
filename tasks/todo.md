@@ -86,6 +86,10 @@ bgutil은 버전 판정).
 - [x] **E1 (UI6-1)**: 마우스 선택 — 블록 행번호 표시 + 클릭→행/좌우 매핑 + 카드 연동. suite 그린.
 - [ ] **E3 (UI6-6)**: UX 개편 — `F4 .txt` 단축 + Format 버튼 신설, `pick_format` 체크박스·자동 분기 폐지,
   Enter=다운로드만. AC: 버튼 실측 + 관련 테스트 정리 + suite 그린.
+- [ ] **E4**: 분석 카드 재설계 — `▪ res codec br · codec br (#v/#a) KIND (avail)` 2행.
+  선행: analyzer 오디오 asr 담기 → spans(B5) 첫 적용처 → `▪` 폭 실측 → 55자 예산 조정.
+  색은 기존 상수 재사용 (`SUCCESS`·`LOG_COLOR_FORMAT_ID`, `#7AA2F7`만 추가 검토).
+  AC: 카드 실측 + suite 그린.
 
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 
