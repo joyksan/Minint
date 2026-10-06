@@ -1399,6 +1399,14 @@ class MainWindow(QMainWindow):
 
     def _on_upgrade_done(self, ok: bool, summary: str):
         """업그레이드 완료 수신 — 실패 목록 리셋 및 prewarm 순차 실행."""
+        # [수급 동사] orchestrator 상태 기계가 무엇을 돌렸는지 안다 —
+        # PROVISIONING=첫수급(fetch), REPAIRING=복구(heal), 그 외=갱신(update).
+        # complete_repair()가 상태를 되돌리기 전에 읽는다.
+        orch_state = getattr(self._dependency_orchestrator, "state", None)
+        kind = {
+            LifecycleState.PROVISIONING: "fetch",
+            LifecycleState.REPAIRING: "heal",
+        }.get(orch_state, "update")
         if self._dependency_orchestrator.state in {
             LifecycleState.PROVISIONING,
             LifecycleState.REPAIRING,
@@ -1406,7 +1414,7 @@ class MainWindow(QMainWindow):
             self._dependency_orchestrator.complete_repair(ok)
         if ok:
             self._deps_failed = []
-        self._startup_coord.report_upgrade(ok, summary)
+        self._startup_coord.report_upgrade(ok, summary, kind=kind)
         # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
         # [Task 5] deps-ok 경로(1324)와 동일한 가드 — 이미 시작했으면 재호출 금지.
         # 종전엔 가드 없이 `ensure_ready`를 직접 불러 이중 기동이 가능했다

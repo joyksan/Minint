@@ -24,7 +24,7 @@ def _stub_self(**over):
             state="IDLE", complete_repair=lambda ok: None,
         ),
         "_startup_coord": SimpleNamespace(
-            report_upgrade=lambda ok, summary: None,
+            report_upgrade=lambda ok, summary, kind=None: None,
             report_deps=lambda *a, **k: None,
         ),
         "_pot_manager": _pot_recorder(),
@@ -66,7 +66,7 @@ def test_heal_path_does_not_report_upgrade():
         self_ = _stub_self(
             _deps_failed=["node"],
             _startup_coord=SimpleNamespace(
-                report_upgrade=lambda ok, summary: calls.append((ok, summary)),
+                report_upgrade=lambda ok, summary, kind=None: calls.append((ok, summary)),
                 report_deps=lambda *a, **k: None,
             ),
             _dependency_orchestrator=SimpleNamespace(
@@ -77,3 +77,31 @@ def test_heal_path_does_not_report_upgrade():
     finally:
         updater_mod.is_first_run = orig_first_run
     assert calls == [], f"heal 중 report_upgrade 호출됨: {calls}"
+
+
+def test_upgrade_done_reports_state_machine_kind():
+    """완료 보고의 동사는 orchestrator 상태 기계가 정한다 (fetch/heal/update).
+
+    첫실행 수급을 "update"라 부르면 거짓말이다. complete_repair()가
+    상태를 되돌리기 전에 읽는다 — 문자열을 읽지 않는다(§48).
+    """
+    from minint.infra.provisioning.orchestrator import LifecycleState
+
+    kinds = []
+    for state, _want in (
+        (LifecycleState.PROVISIONING, "fetch"),
+        (LifecycleState.REPAIRING, "heal"),
+        (LifecycleState.IDLE, "update"),
+    ):
+        self_ = _stub_self(
+            _pot_prewarm_started=True,
+            _dependency_orchestrator=SimpleNamespace(
+                state=state, complete_repair=lambda ok: None,
+            ),
+            _startup_coord=SimpleNamespace(
+                report_upgrade=lambda ok, summary, kind=None: kinds.append(kind),
+                report_deps=lambda *a, **k: None,
+            ),
+        )
+        MainWindow._on_upgrade_done(self_, True, "4 components provisioned")
+    assert kinds == ["fetch", "heal", "update"], f"동사가 상태를 말하지 않는다: {kinds}"

@@ -73,6 +73,11 @@ class StartupCoordinator(QObject):
         self._env_summary: str = ""
         # [이중 보고 방지] Qt Signal + EventBus가 같은 완료를 두 번 보고한다.
         self._upgrade_summary: str | None = None
+        # [수급 동사 — fetch/heal/update] 첫실행 수급을 "update"라 부르면
+        # 거짓말이다. 동사는 수급을 시작한 쪽(MainWindow)이 상태 기계로
+        # 정한다 — 로그 문자열을 읽지 않는다(§48). EventBus 경로는 동사
+        # 없이 보고하므로 기본값 "update"를 유지한다.
+        self._upgrade_kind: str = "update"
 
         # POTManager 시그널 연결
         self._pot.pot_status_changed.connect(self._on_pot_status)
@@ -256,8 +261,12 @@ class StartupCoordinator(QObject):
         b.on(_bus_mod.PotFinished, self.on_bus_pot_finished)
         b.on(_bus_mod.DepsMissing, self.on_bus_missing)
 
-    def report_upgrade(self, ok: bool, summary: str):
+    def report_upgrade(self, ok: bool, summary: str, kind: str | None = None):
         with self._lock:
+            # 동사는 멱등 메타데이터다 — 중복 보고를 버려도 동사 정정은 살린다.
+            # (Qt가 늦게 와도 READY 발산 전에 동사가 바로선다.)
+            if kind in ("fetch", "heal", "update"):
+                self._upgrade_kind = kind
             # [이중 보고 방지] Qt Signal(_on_upgrade_done)과 EventBus(UpgradeDone)가
             # 같은 완료를 두 번 보고한다. TUI `update ... provisioned` 중복 2줄의 원인.
             # 동일 summary의 재보고는 판정 유지 + 표기 생략한다.
@@ -371,12 +380,12 @@ class StartupCoordinator(QObject):
                 self._state.mark_ready_emitted()
                 # [표기 계약 — v3.13.0 + TUI 3줄 합성]
                 # 정상 기동: `Environment ready` 한 줄만 (기존 계약 유지).
-                # heal·update 시(수급 요약 있음): `update {summary} — Environment ready`
+                # heal·update·fetch 시(수급 요약 있음): `{동사} {summary} — Environment ready`
                 # 한 줄에 합성한다. 단독 `update ...` 줄 + READY 줄의 2줄 팽창을 막는다.
                 # 버전 요약(env_summary)은 정보 밀도를 해치므로 합성하지 않고 F12 전용.
                 update_summary = (self._upgrade_summary or "").strip()
                 if update_summary and "0 components" not in update_summary:
-                    ready_msg = f"update {update_summary} — Environment ready"
+                    ready_msg = f"{self._upgrade_kind} {update_summary} — Environment ready"
                 else:
                     ready_msg = "Environment ready"
                 self._emit("SYS", "READY", ready_msg, ready=True)

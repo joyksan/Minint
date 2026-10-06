@@ -619,3 +619,21 @@ class TestForceUnlockRemoved:
         # READY 발산 시도 시 차단되어야 함
         coord._try_emit_ready()
         assert coord._ready_emitted is False
+
+    @pytest.mark.parametrize(
+        ("kind", "verb"),
+        [("fetch", "fetch"), ("heal", "heal"), ("update", "update"), (None, "update")],
+    )
+    def test_ready_names_the_provision_kind(self, coord, kind, verb):
+        """READY 한 줄이 무엇을 했는지 말한다 — 첫수급을 update라 부르지 않는다."""
+        captured = []
+        coord._emit = lambda stage, status, msg, **kw: captured.append((stage, status, msg))
+        coord.report_deps(True, "deps ok")
+        if kind is None:
+            coord.report_upgrade(True, "4 components provisioned")
+        else:
+            coord.report_upgrade(True, "4 components provisioned", kind=kind)
+        coord.report_pot(True, "staged")
+        assert captured == [("SYS", "READY", f"{verb} 4 components provisioned — Environment ready")], (
+            f"동사가 틀렸다: {captured}"
+        )
