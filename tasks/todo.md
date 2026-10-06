@@ -76,8 +76,16 @@ bgutil은 버전 판정).
 - [ ] **A7**: `_RULES` 잔여 — `corrupt`/`truncated` 규칙 추가 (T19 후속). AC: 해당 문구 분류 테스트.
 - [ ] **A8**: 회귀 계약 일반화 (§4.4 잔여) — 단일 발행 계약을 verify 1건에서 발행자별 카운트로 확대,
   TUI-summarize 무변형 assert, `detail` 55자 절단없음 assert. AC: 3 계약 테스트 그린.
-- [ ] **A9 (ex-T32, B5 이후)**: `to_tui=True` 53건 원칙 적용 — 에러·게이트·헤더만 명시, 나머지 `None`.
+- [x] **A9 (ex-T32, B5 이후)**: `to_tui=True` 53건 원칙 적용 — 에러·게이트·헤더만 명시, 나머지 `None`.
   AC: V2표 대조 + suite 그린.
+  (2026-10-07 전수 판정: 현행 51건(주석 2 제외) 중 유지 50 · `None` 전환 1
+  (`youtube_vod.py:171` 브리지 강제 — evt 속성 자동판정과 동일 결과이므로 무해).
+  유지 사유: 에러 18 · 게이트/헤더/완료선언/진행틱/스킵 32.
+  ⚠️ 충돌 1 — T33 2건(`startup_coordinator.py:291`, `updater.py:361`의 `check logs (F12)`)
+  은 A10 영역이라 A9에서 손대지 않음. ⚠️ 충돌 2 — 기준선 실패 5건과 AC "suite 그린" 충돌 →
+  AC를 "신규 실패 0"으로 해석, 기준선 실패는 별도 처리 필요.
+  2026-10-07 코드 `404072b`: 기존 테스트 1건(`test_heal_wiring` 168행)이 강제 자체를
+  계약으로 고정해 충돌 → "강제 없음"으로 수정, 삭제·skip 아님. 전체 1268 passed + 기준선 5 실패.)
 - [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
   F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
 - [x] **A11**: 진행 중 취소 배선 — hook 틱에서 `UserCanceledDownload`로 중단 (heal·재시도·에러기록
