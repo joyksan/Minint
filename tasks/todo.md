@@ -58,6 +58,9 @@ bgutil은 버전 판정).
   AC: V2표 대조 + suite 그린.
 - [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
   F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
+- [x] **A11**: 진행 중 취소 배선 — hook 틱에서 `UserCanceledDownload`로 중단 (heal·재시도·에러기록
+  우회, ABORT 마감). 취소줄 중복 1회로. suite 그린.
+- [x] **A12**: F12 tick 차단 — logger `%` 진행 chat에 `is_progress` (TUI 바가 주인). suite 그린.
 
 ## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
 
