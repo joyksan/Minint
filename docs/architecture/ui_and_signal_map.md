@@ -64,12 +64,12 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 - **현재 표시 방식**: 위젯(`QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout`)과 픽셀 렌더링(`paintEvent`, `setGeometry`, `raise_`, `show`)을 완전히 제거. `minint.core.media.format_picker_lines()`가 모노스페이스 고정폭 문자열 표를 생성하고, `ConciseLogConsole.replace_component()`로 제자리 치환한다. 선택 lifecycle 로그(F12 전용)는 `raw_log.raw()`로 발행하며 TUI에는 분석 두 줄만 남긴다.
 - **구현 완료**: [`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md)에 따라 Qt layout/list item 조판을 제거하고 앱 소유 문자열 조판(`format_picker_lines()`) + 콘솔 버퍼 생명주기로 전환. 기존 분석 카드의 4컬럼 포매터(`format_clean_stream_spec()`)는 변경하지 않는다.
 
-### 2.2 `ui/dialogs.py`
+### 2.2 `ui/dialogs/` (패키지)
 
-- **책임**: 앱 내에서 발생하는 모든 독립된 팝업 대화상자(Dialog) 컬렉션.
+- **책임**: 앱 내에서 발생하는 모든 독립된 팝업 대화상자(Dialog) 컬렉션 — 단일 파일이 아닌 패키지(`__init__.py`, `cookie.py`, `countdown.py`, `custom_combo.py`, `deps_provisioning.py`, `notice.py`, `settings.py`, `verbose_log.py`).
 - 7개 모달 창의 `setFixedSize` 철폐 후 `setMinimumSize()` 기반 반응형 스케일링 허용.
-- `SettingsDialog`는 5대 기능 영역 모듈 빌더로 분할하여 단일 함수 비대화 방지.
-- **SSOT 규격**: 안내창은 `TuiNoticeDialog` 규격 준수.
+- `SettingsDialog`(`settings.py`)는 5대 기능 영역 모듈 빌더로 분할하여 단일 함수 비대화 방지.
+- **SSOT 규격**: 안내창은 `TuiNoticeDialog`(`notice.py`) 규격 준수.
 
 ### 2.3 `ui/components/`
 
@@ -81,34 +81,49 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 ## 3. 기동 시퀀스 및 상태 머신 흐름
 
 ```text
-[기동 시퀀스 — DEPS → upgrade → prewarm → READY]
-main.py (MainWindow)
- └─ _start_update_check → DependencyOrchestrator.evaluate()
-      └─ check_done(list) ──→ Main._on_update_check_done 중계 (Coordinator 직결 금지)
-           ├─ DEPS 결론 1줄 raw("deps", emit_component) + Coord.report_deps(ok)
-           ├─ UpdateWorker(upgrade) 기동 ─→ upgrade_done(bool,str) → Coord.report_upgrade(ok)
-           └─ POTManager.ensure_ready("prewarm")   # 기동 즉시 — 디스크 스테이징, 스폰 없음
+[기동 시퀀스 — DEPS → (수리) → prewarm → READY]
+MainWindow._start_update_check (Coordinator update_check_due 신호 수신)
+ └─ UpdateWorker(upgrade=False) 기동 ─→ check_done ──→ Main._on_update_check_done
+      ├─ DEPS 결론 1줄 raw("deps", emit_component) + Coord.report_deps(ok, ..., summary=env_summary)
+      ├─ deps 손상 시: DependencyOrchestrator.begin_repair() → 수리 프로비저닝
+      │    → UpdateWorker(upgrade).upgrade_done → Main._on_upgrade_done
+      │       → DependencyOrchestrator.complete_repair(ok) + Coord.report_upgrade(ok, summary, kind)
+      │       (EventBus UpgradeDone → Coordinator.on_bus_upgrade_done 병행 구독)
+      └─ deps 정상 시: POTCoordinator.ensure_ready("prewarm") 조건부 즉시 기동
+           (수리 경로에서는 upgrade 완료 후 _on_upgrade_done에서 순차 기동)
+      ※ stale_found → Main._on_stale_found가 백그라운드 갱신 워커 별도 기동(PyPI 조회 분리)
 
-[POT 서버 수명주기 — POTManager 단일 진실 (_POTWorker 유일 스폰)]
-POTManager.ensure_ready(mode)                 # 스폰 가드: 실행 중 워커 있으면 중복 스폰 없음
- ├─ "prewarm" (기동 직후): 빌드 스테이징만 — Popen 없음, RAM 0MB·포트 미점유
- │    └─ ok → _mode="staged" → pot_finished(True, "staged") ─→ report_pot → pot_ready=True
- ├─ "gate" (분석/다운로드 게이트): 연령제한·프라이빗만 서버 기동
- │    ├─ prewarm 실행 중 요청 → _pending_gate=True → 완료 후 QTimer singleShot gate 자동 재기동
- │    ├─ probe_server()=="ok" → 기존 서버 바인드 → pot_finished(True, "ready")
+[DependencyOrchestrator 실 API — evaluate() 없음]
+run(startup_state, repair) / begin_repair(startup_state) /
+handle_runtime_fault(fault, repair) / complete_repair(success)
+(infra/provisioning/orchestrator.py:33,55,86,100 — EVALUATING→PROVISIONING/REPAIRING→HEALTHY→READY/FAILED_LOCK)
+
+[POT 서버 수명주기 — POTCoordinator 단일 진실 (_POTWorker 유일 스폰)]
+POTCoordinator.ensure_ready(mode="gate")    # 기본값 "gate"; _POTWorker(mode="prewarm") 기본값 "prewarm"
+ ├─ "prewarm" (deps 정상 직후 조건부, main_window :1326 / 수리 완료 후 :1424): 빌드 스테이징만 — Popen 없음
+ │    └─ ok → _mode="staged" → pot_finished(True, "staged", env_summary) ─→ report_pot → pot_ready=True
+ │         (staged도 ready 승격 — HANDOVER §9.4, startup_coordinator.py:295)
+ ├─ "gate" (다운로드 게이트, main_window :991/:1570/:2052): 연령제한·프라이빗만 서버 기동
+ │    ├─ prewarm 실행 중 요청 → _pending_gate=True → 완료 후 QTimer.singleShot(0, _start_pending_gate) 자동 재기동
+ │    ├─ 기존 서버 응답 시: server_ping()==True → use_existing() → 스폰 없이 즉시 ready 승격
+ │    │    (probe 원형: po_client.probe_server(host, port, timeout) → (state, detail) 튜플,
+ │    │     state ∈ {"ok","conflict","down"} — 문자열 동등 비교 아님)
  │    └─ 실패 → _mode="failed" → pot_finished(False, "failed")
- └─ use_existing()  # server_ping()==True(기존 서버 응답) → 스폰 없이 즉시 ready 승격
+ └─ gate 성공 시 _mode="ready" (prewarm의 "staged"와 구분 — 토큰 정합)
 
 [READY 게이트 — StartupState 멱등 1회]
-can_emit_ready() = deps_ok ∧ upgrade_done ∧ pot_ready ∧ ¬ready_emitted
- ├─ 충족 시: raw("startup", READY, to_tui=True) 1건 + ui_unlocked() → 입력 잠금 해제
- └─ 15초 폴백: Main._force_unlock_input → force_unlock() → report_ready()
+can_emit_ready() = deps_ok ∧ pot_ready ∧ ¬ready_emitted ∧ ¬deps_error_msg
+(startup_state.py:49 — [v3.12.7] upgrade_done은 게이트에서 제외, 업그레이드는 백그라운드 비동기)
+  ├─ 충족 시: raw("startup", READY, to_tui=True) 1건 + ui_unlocked() → 입력 잠금 해제
+  └─ 폴백 없음 [v3.8.1]: 15초 강제 언락 회로(Main._force_unlock_input/force_unlock/report_ready 강제 경로)
+      완전 제거 — main_window.py:283-286 타이머 예약 코드 주석 처리. deps 수급 실패 시
+      영구 잠금 유지, 사용자 재시도(ENTER) 대기. is_ready()는 ready_emitted 조회 전용(:64).
 
 [다운로드 게이트 — PO 필요 영상 (연령제한·프라이빗)]
-toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_only,subscriber_only,private}
- ├─ POTManager.is_busy() → _pending_download 큐잉 + "queued — waiting for POT server"
+toggle_download: needs_pot = _needs_pot(info) (age_limit>0 ∨ availability∈{needs_auth,premium_only,...})
+ ├─ POTCoordinator.is_busy() → _pending_download 큐잉 + "queued — waiting for POT server"
  ├─ server_ping()==True  → use_existing() → 즉시 진행
- ├─ is_ready()==False    → _pending_download 큐잉 → pot_finished(ok, "ready") 시 Main._on_pot_finished가
+ ├─ is_ready()==False    → _pending_download 큐잉 → pot_finished(ok, ...) 시 Main._on_pot_finished가
  │                         is_ready() 재확인 후 회수 → _start_download 재개
  └─ PO 토큰: yt-dlp POT plugin이 획득 (게이트 완료 보장 후 워커에서 실행)
 ```
@@ -130,10 +145,14 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
   - 로그: `progress_emitter_service` 및 `finalizer_handler`를 거쳐 `raw_log.raw()` 버스 직행
 - **`UpdateWorker(parent, upgrade, ...)`**:
   - `check_done(list)`: `[stale ...]` — `MainWindow._on_update_check_done`이 중계
-  - `upgrade_done(bool, str)`: `(ok, summary)` — `StartupCoordinator.report_upgrade`로 직결
-- **`POTManager`**:
-  - `pot_status_changed(str)`: `starting` / `staging` / `staged` / `failed` → Coordinator passthrough → View
-  - `pot_finished(bool, str)`: `(ok, 상태 토큰)` — 상태 토큰(`"staged"`, `"ready"`, `"failed"`)만 사용 (사람용 문구 발행 금지)
+  - `stale_found(list)`: PyPI 조회 분리 발행 — `MainWindow._on_stale_found`가 백그라운드 갱신 워커 기동
+  - `deps_failed(list)`: DEPS 검사 FAIL 목록 — `MainWindow._on_deps_failed`가 게이트 판정 반영
+  - `upgrade_done(bool, str)`: `(ok, summary)` — `MainWindow._on_upgrade_done` 경유
+    (`DependencyOrchestrator.complete_repair` + `StartupCoordinator.report_upgrade(ok, summary, kind)` 호출;
+    EventBus `UpgradeDone` → Coordinator 직접 구독 병행 — Coordinator 직결 아님)
+- **`POTCoordinator`** (`control/pot_coordinator.py:557` — View의 `_pot_manager`가 보유):
+  - `pot_status_changed(str)`: `starting` / `prewarm` / `staged` / `ready` / `failed` → Coordinator passthrough → View
+  - `pot_finished(bool, str, str)`: `(ok, 상태 토큰, env_summary)` — 상태 토큰(`"staged"`, `"ready"`, `"failed"`)만 사용 (사람용 문구 발행 금지)
   - 서버 process lifecycle과 readiness만 소유한다. 소스 수급·`npm ci`·`tsc`는 `POTProvisioner`가 담당한다.
 - **`StartupCoordinator`**:
   - `ready_emitted(str, bool, str)`: `(stage, is_status, msg)` — READY 1회 발산
@@ -149,7 +168,7 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
                       [Dispatcher 데몬 스레드]
                              │  (File I/O + Ring Buffer 적재)
                              ▼ Signal.emit
-                      [main._GuiLogBridge (QObject)]
+                      [ui/main_window._GuiLogBridge (QObject)]
                              │
             ┌────────────────┴────────────────┐
             ▼ QueuedConnection                ▼ QueuedConnection
@@ -161,7 +180,8 @@ toggle_download: needs_pot = age_limit>0 ∨ availability∈{needs_auth,premium_
 ```
 
 - `raw_log`는 표준 라이브러리만 사용하여 Qt에 비의존적입니다.
-- 스레드 경계 책임은 수신층(`main.py`의 `_GuiLogBridge`)이 전담합니다.
+- 스레드 경계 책임은 수신층(`minint/ui/main_window.py:134`의 `_GuiLogBridge`, 마운트 :807)이 전담합니다.
+  루트 `main.py`는 씬 런처(진입점 + `ytdlp.inprocess.bootstrap()` 경로 주입)이며 브리지를 소유하지 않습니다.
 
 ---
 

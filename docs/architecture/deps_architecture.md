@@ -29,7 +29,7 @@
       ┌─────────▼──────────────────────────────▼─────────┐
       │  판정 계층 (답만 낸다)                                │
       │   HealthAuditor  디스크 사실 수집                    │
-      │   StartupStateResolver  4상태 · Gate 정책            │
+      │   StartupStateResolver  5상태(State) · 3값 Gate 정책  │
       │   dep_fault_signal.analyze()  예외 → 결함 여부        │
       └─────────┬──────────────────────────────────────────┘
                 │
@@ -65,8 +65,8 @@
 
 ```
 HealthAuditor        디스크 존재·크기·플랫폼 형식 + 구성원 무결성 위임 (ADR-027)
-StartupStateResolver  FIRST_RUN → UPDATE → DAMAGE → READY
-verdict.Gate         enum — "ok"/"block" 문자열 금지 (ADR-018)
+StartupStateResolver  FIRST_RUN → UPDATE → DAMAGE → READY (+ FAILED_LOCK) — State 5값 (verdict.py:60-68)
+verdict.Gate         OK/REBUILD/BLOCK 3값 enum — 문자열 금지 (ADR-018, verdict.py:94-96)
 manifest.json        의존성 상태 SSOT
 ```
 
@@ -127,11 +127,11 @@ ytdlp_inprocess  ← **유일한 import 지점** (ADR-016)
   ├─ download_error_class()          DownloadError 클래스 반환형
   └─ ffmpeg_availability()           ffmpeg/ffprobe 해석을 yt-dlp에 위임
 
-ytdlp_runner       실행 경계 (A형 분석 / B형 다운로드)
-  └─ _wrap_exception()
-       ├─ classify(str(ex))          ← 사람이 읽을 분류 (로그·UI용)
-       └─ analyze(ex)                ← heal 판단의 유일한 근거
-            → YtdlpError(origin=ex, dep_fault=DepSignal)
+runner_service (minint/infra/ytdlp/runner_service.py)  실행 경계 — in-process 우선 (A형 분석 / B형 다운로드)
+  └─ _wrap_exception() (:314)
+       ├─ classify(stderr) (:122)            ← 사람이 읽을 분류 (로그·UI용)
+       └─ dep_fault_signal.analyze(ex) (:311) ← heal 판단의 유일한 근거
+            → YtdlpError(str(ex), code=..., origin=ex, dep_fault=sig)
 ```
 
 **단일 출처 계약**: 앱 코드는 `import yt_dlp`를 하지 않는다.
@@ -162,8 +162,8 @@ updater.verify_deps_integrity()  게이트 — 해석기 + component_intact
 ### 3.3 pot server (bgutil) — 2단계 구조
 
 ```
-단계 1  source:  ProvisioningManager → bgutil-ytdlp-pot-provider/  (소스)
-단계 2  build:   pot_server.ensure_node_server(rebuild=stale)
+단계 1  source:  bridge provision_component_sync → bgutil-ytdlp-pot-provider/  (소스 수급만)
+단계 2  build:   prewarm POTProvisioner.ensure() (infra/provisioning/pot_provisioner.py)
                  └─ npm ci + tsc  →  server/build/main.js
 ```
 
@@ -179,8 +179,8 @@ updater.verify_deps_integrity()  게이트 — 해석기 + component_intact
 yt-dlp 실행
   └─ OSError(ENOEXEC)                    ← 0바이트 ffmpeg의 유일한 신호
      └─ DownloadError(exc_info=원본)     ← yt-dlp이 구조적으로 보존
-        └─ ytdlp_runner._wrap_exception
-           └─ YtdlpError(dep_fault=DepSignal)
+        └─ runner_service._wrap_exception
+           └─ YtdlpError(dep_fault=sig — dep_fault_signal.analyze 결과)
               └─ youtube_vod._try_download
                  └─ _heal_dependency(ex)
                     ├─ analyze(ex).is_dep_fault == False → heal 안 함
@@ -201,8 +201,8 @@ $ ffmpeg  -y -i …    (0바이트)  →  OSError: [Errno 8] Exec format error
 `detect_exe_version('')`의 `unrecognized='present'`(default) 때문이다.
 게이트는 손상을 못 잡고, 손상은 **실제 실행에서만** 드러난다.
 
-`real_run_ffmpeg:356`의 `Popen.run`은 이 예외를
-`FFmpegPostProcessorError`로 **변환하지 않는다.** 그래서 `OSError`는
+`subprocess.Popen`은 이 예외를 `FFmpegPostProcessorError`로
+**변환하지 않는다** (dep_fault_signal.py:84). 그래서 `OSError`는
 유일하게 손상에 특화된 구조 신호다.
 
 ### 오탐 방지 (heal은 수십 MB를 다시 받는다)
@@ -261,7 +261,7 @@ heal 경로가 둘 생기면 한쪽만 고쳐지는 사고가 난다 — 실제�
 |---|---|---|
 | 1 | 앱 코드가 `import yt_dlp`를 하지 않는다 | `ytdlp_inprocess` 단일 출처 |
 | 2 | 판정과 실행이 **같은 whl**을 본다 | ADR-016 (갈라질 수 없다) |
-| 3 | 경로 SSOT는 `config.writable_base()` | ADR-006 |
+| 3 | 경로 SSOT는 `config.writable_base()` (core/config.py:45; `infra/paths.get_writable_base()`는 makedirs 래퍼) | ADR-006 |
 | 4 | 게이트는 문자열이 아니라 enum | ADR-018 |
 | 5 | heal 판단은 문자열이 아니라 `DepSignal` | ADR-020 |
 | 6 | L0은 subprocess·import를 하지 않는다 | `deps_integrity_flow.md` §10 |

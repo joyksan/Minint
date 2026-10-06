@@ -40,17 +40,16 @@ HANDOVER §12 불변식 44~47 · §13 하지 말 것
 ```mermaid
 flowchart TD
     %% Entry points
-    A[앱 시작] --> B{check_deps 캐시확인 TTL60s}
+    A[앱 시작] --> B{check_deps 풀 판정 - 캐시 없음}
     A --> C{verify_deps_integrity 캐시확인 TTL30s}
     A --> D[UpdateWorker._do_check 시작시1회]
     A --> E[UpdateWorker._do_upgrade stale감지시]
     A --> F[_preflight_deps_check 다운로드전마다]
 
     %% check_deps flow
-    B -->|Cache HIT| B1[캐시 결과 즉시 반환]
-    B -->|Cache MISS| B2[_check_deps_uncached]
+    B --> B2[_check_deps_uncached - 매번 풀 판정]
 
-    B2 --> B3[Manifest 로드 get_writable_base]
+    B2 --> B3[Manifest 로드 paths.get_writable_base]
     B3 --> B4{컴포넌트별 검증}
 
     B4 -->|ytdlp| B5[L0 manifest ytdlp 레코드 install_path 존재?]
@@ -308,10 +307,9 @@ flowchart TD
 
 | 함수 | 하는 일 |
 |------|---------|
-| `migrate_legacy_state()` | dev=<repo>·frozen=exe옆 → 앱 상태 루트로 `dl_config.json`·`logs/` 이관 |
-| `migrate_manifest_to_state()` | `provision_manifest.json`의 컴포넌트를 `dl_config.json`의 `deps` 키로 흡수 |
+| `migrate_legacy_state()` | dev=<repo>·frozen=exe옆 → 앱 상태 루트로 `dl_config.json`·`logs/` 이관 (core/config.py:234) |
 
-두 마이그레이션 모두 **대상 파일이 이미 있으면 건드리지 않는다**(멱등).
+마이그레이션은 **대상 파일이 이미 있으면 건드리지 않는다**(멱등).
 실패해도 예외를 전파하지 않는다 — 기동을 막지 않는다.
 
 ### 현재 구현의 deps 레지스트리 — 역사적 SSOT
@@ -344,7 +342,7 @@ v4.0.0에서는 동일 책임을 `manifest.json`이 가진다.
 
 | 캐시 | 위치 | TTL | 용도 |
 | ------ | ------ | ----- | ------ |
-| `_FIRST_RUN` | `updater` 모듈 전역 | 프로세스 생존 | first-run 판별 (기동 시 1회) |
+| `is_first_run()` | `updater.is_first_run()` (updater.py:76, deprecated) — `StartupStateResolver` verdict `State.FIRST_RUN` 래퍼 |
 | `_DEPS_INTEGRITY_CACHE` | 모듈 전역 | 30초 | `verify_deps_integrity` (preflight) |
 | `_node_ver_cache` | `node_provider` | 프로세스 생존 | `node_major_version` 결과 |
 | `deps` 키 (현재 레거시) | `<root>/dl_config.json` | 디스크 영구 | v4.0.0에서 `manifest.json`으로 대체 |
@@ -411,9 +409,9 @@ READY 게이트는 `check_done` 시점에 열린다. 그 시점까지는 **네�
 
 ### first run 여부에 따른 status 분기
 
-v4.0.0에서는 `is_first_run()`을 폐기한다. `HealthAuditor`가 디스크 사실을
-수집하고 `StartupStateResolver`가 manifest·HealthReport·설정 상태를 조합해
-FIRST_RUN/READY/UPDATE/DAMAGE를 결정한다. `dl_config.json`만 삭제되고
+`is_first_run()`은 폐기 예정이었으나 아직 제거되지 않았다 (updater.py:76, deprecated).
+`HealthAuditor`가 디스크 사실을 수집하고 `StartupStateResolver`가 manifest·HealthReport·설정 상태를 조합해
+FIRST_RUN/READY/UPDATE/DAMAGE/FAILED_LOCK을 결정한다. `dl_config.json`만 삭제되고
 manifest와 의존성이 정상이면 FIRST_RUN이 아니다.
 
 | 상황 | first run | not first run | 색상 |

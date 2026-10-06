@@ -33,8 +33,8 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
        │
        ▼
 [Layer 0: Infra Layer] (minint/infra/)
-  └── po_client, watchdog, node_provider_service, pot_server_service, pot_provider_service, components_registry, updater, archiver, os_platform, paths
-  └── provisioning/ (planner, executor, committer, bridge, installer, manifest, resolver, verifier, downloader, verdict, lock)
+  └── po_client, watchdog, node_provider_service, pot_server_service, pot_provider_service, components_registry, updater, archiver, cleaner, os_platform, paths
+  └── provisioning/ (planner, executor, committer, bridge, installer, manifest, resolver, verifier, downloader, verdict, lock, orchestrator, state_resolver, auditor, pot_provisioner, models, channel_transition)
   └── ytdlp/ (binary, inprocess, logger_bridge, runner_service)
 ```
 
@@ -59,7 +59,14 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | --- | --- | --- |
 | `ui/__init__.py` | 패키지 선언 | UI 서브패키지 노출 |
 | `ui/main_window.py` | `MainWindow` | 메인 윈도우 UI 조립, 이벤트 루프 연결, `_GuiLogBridge` 중계 |
-| `ui/dialogs.py` | `SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `ExitConfirmDialog` | 사용자 설정 및 확인 대화상자 |
+| `ui/dialogs/` | 패키지 Facade (`__init__.py` 재수출) | 단일 모듈→8파일 패키지, 구 임포트 경로 100% 호환 |
+| `ui/dialogs/settings.py` | `SettingsDialog` | 사용자 설정 대화상자 |
+| `ui/dialogs/cookie.py` | `CookieSelectDialog`, `CookieViewerDialog` | 쿠키 선택·조회 대화상자 |
+| `ui/dialogs/countdown.py` | `ActionCountdownDialog` | 동작 카운트다운 확인 대화상자 |
+| `ui/dialogs/notice.py` | `ExitConfirmDialog`, `TuiNoticeDialog` | 종료 확인·알림 대화상자 |
+| `ui/dialogs/deps_provisioning.py` | `DepsProvisioningDialog` | 의존성 수급 진행 대화상자 |
+| `ui/dialogs/verbose_log.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창 |
+| `ui/dialogs/custom_combo.py` | `CustomComboBox` | 고정폭 콤보박스 위젯 |
 | `ui/theme.py` | `Theme`, `apply_theme` | QSS 스타일시트, 모노스페이스 폰트, 팔레트 단일 진실 |
 | `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
 | `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
@@ -77,7 +84,9 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `control/controller.py` | `MediaController` | 워커 스레드 스폰, 취소/스킵 제어, 입력 상태 머신 관리 |
 | `control/startup_coordinator.py` | `StartupCoordinator` | 기동 게이트 오케스트레이션, 단계별 상태 보고 취합, READY 발산 |
 | `control/startup_state.py` | `StartupState` | READY 게이트 단일 진실 공급원 (`can_emit_ready` 멱등성 보장) |
-| `control/pot_manager.py` | `POTManager` | PO Token 서버 수명주기, 토큰 캐시, 백그라운드 프리웜 통제 |
+| `control/pot_manager.py` | `POTManager` (re-export shim, 실체는 `POTCoordinator`) | 구 임포트 경로 호환용 재수출 (pot_coordinator.py:1-22) |
+| `control/pot_coordinator.py` | `POTCoordinator` | PO Token 서버 수명주기, 토큰 캐시, 백그라운드 프리웜 통제 |
+| `control/event_bridge.py` | `QtEventBridge` | EventBus→Qt QueuedConnection 스레드 안전 디스패치 (`_dispatch_signal`) |
 | `control/gate_state.py` | `GateState` | UI 입력 가능 여부 및 의존성/POT 준비 상태 평가 |
 | `control/integrity_notice.py` | `show_integrity_alert` | 배포판 페이로드 무결성 손상 경고 조판 |
 
@@ -97,6 +106,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `pipeline/__init__.py` | 파이프라인 선언 | 파이프라인 진입점 재수출 |
 | `pipeline/dl_context.py` | `DownloadContext` | 다운로드 트랜잭션 상태를 담는 불변 Dataclass |
 | `pipeline/classifier_service.py` | `ItemClassifier` | 미디어 항목 사전 분류 및 규격 단일 출처 (OCP) |
+| `pipeline/fault_interceptor.py` | `RuntimeFaultInterceptor` | 런타임 예외 중 의존성 결함만 선별해 복구 오케스트레이터로 에스컬레이션 |
 | `pipeline/live_recorder_handler.py` | `LiveRecorderHandler` | 치지직/외부 실시간 HLS 스트림 FFmpeg 캡처 및 리먹싱 |
 | `pipeline/finalizer_handler.py` | `FinalizerHandler` | 작업 완료/실패 마감 처리 및 단일 TUI 요약 발행 |
 | `pipeline/progress_emitter_service.py` | `ProgressEmitterService` | yt-dlp 훅을 TUI/F12 LogEvent 규격으로 변환/중계 |
@@ -120,6 +130,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/client_opts.py` | `apply_client_opts` | yt-dlp 런타임 옵션 빌더 및 병렬 단편화 설정 SSOT |
 | `core/event_bus.py` | `EventBus` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
+| `core/media_library.py` | `MediaRecord`, `load_library` | 다운로드 아카이브 라이브러리 스키마 및 원자적 영속화 (`library.json` SSOT) |
 | `core/chzzk_client.py` | `ChzzkClient` | 치지직 공식 API 클라이언트 (인증, 클립, VOD, 라이브 정보) |
 | `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
 | `core/site_detector.py` | `detect_platform` | 입력 URL 도메인 판정 및 플랫폼 코드 식별 |
@@ -165,11 +176,17 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `infra/provisioning/resolver.py` | `Resolver` | 플랫폼별 최적 다운로드 URL 및 아키텍처 매핑 |
 | `infra/provisioning/verifier.py` | `Verifier` | SHA-256 해시 대조 및 바이너리 실행 가능성 검증 |
 | `infra/provisioning/downloader.py` | `ParallelDownloader` | 비동기 청크 기반 대역폭 통제 멀티 다운로더 |
-| `infra/provisioning/verdict.py` | `DependencyVerdict` | 의존성 4대 상태(READY/FIRST_RUN/UPDATE/DAMAGE) 판정 |
+| `infra/provisioning/verdict.py` | `Verdict`, `State` (5값), `Gate` (3값) | 의존성 상태·게이트 판정 (READY/FIRST_RUN/UPDATE/DAMAGE/FAILED_LOCK · OK/REBUILD/BLOCK) |
+| `infra/provisioning/orchestrator.py` | `DependencyOrchestrator` | 수급 생애주기 오케스트레이션 (resolve→download→verify→commit) |
+| `infra/provisioning/state_resolver.py` | `StartupStateResolver` | 기동 상태 판정 (manifest·HealthReport·설정 조합) |
+| `infra/provisioning/auditor.py` | `HealthAuditor` | 디스크 존재·크기·플랫폼 형식 감사 (판정 없이 사실 수집) |
+| `infra/provisioning/pot_provisioner.py` | `POTProvisioner` | POT 소스→빌드 2단계 중 빌드 소유 (`ensure()` — npm ci/tsc) |
+| `infra/provisioning/models.py` | `ComponentUpdateResult` | 프로비저닝 결과 데이터 모델 |
+| `infra/provisioning/channel_transition.py` | `ChannelTransitionDecision` | 안정 채널 전이 판정·기록 |
 | `infra/provisioning/lock.py` | `FileLock` | 동시 수급 방지용 프로세스 파일 락 |
 | `infra/ytdlp/__init__.py` | yt-dlp 패키지 선언 | yt-dlp 서브패키지 노출 Facade |
 | `infra/ytdlp/inprocess.py` | `extract_info`, `download` | `import yt_dlp`를 독점 수행하는 유일한 인프로세스 실행 브리지 |
-| `infra/ytdlp/runner_service.py` | `RunnerService` | yt-dlp 커맨드라인 서브프로세스 격리 실행기 |
+| `infra/ytdlp/runner_service.py` | `RunnerService` | yt-dlp in-process 우선 실행기 (inprocess import 1차, CLI 폴백) |
 | `infra/ytdlp/binary.py` | `ensure_ytdlp_binary` | 포터블 whl 패키지 배치 및 sys.path 주입 |
 | `infra/ytdlp/logger_bridge.py` | `YTDLPLoggerBridge` | yt-dlp 내부 훅 신호를 시스템 EventBus로 변환 |
 
