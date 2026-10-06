@@ -232,13 +232,18 @@ class Verifier:
             binary_path = install_path
 
             if install_path.is_dir():
-                target_name = spec.name + exe_suffix()
+                # [Task 4 E2E · 확장자 불문 후보] Windows 레이아웃(node.exe)을
+                # posix에서 검증해도 찾는다. 순서는 플랫폼 기본이 먼저라
+                # 실동작은 불변이다. 존재 자체가 사실이지 확장자가 아니다.
+                target_names = tuple(dict.fromkeys(
+                    (spec.name + exe_suffix(), spec.name, spec.name + ".exe")
+                ))
 
                 # 1. 우선순위 후보군 구성 (승격된 bin/ 우선, 루트 폴백, 상대경로 조합)
-                candidates = [
-                    install_path / "bin" / target_name,
-                    install_path / target_name,
-                ]
+                candidates = (
+                    [install_path / "bin" / n for n in target_names]
+                    + [install_path / n for n in target_names]
+                )
                 if spec.install_rel_path:
                     candidates.append(install_path.parent / spec.install_rel_path)
                     candidates.append(install_path / spec.install_rel_path)
@@ -252,12 +257,15 @@ class Verifier:
 
                 # 2. 최후의 보루: 디렉터리 내부 재귀 탐색 (Homebrew Bottle 심층 격리 대응)
                 if not found:
-                    for p in install_path.rglob(target_name):
-                        if p.is_file():
-                            found = p
+                    for n in target_names:
+                        for p in install_path.rglob(n):
+                            if p.is_file():
+                                found = p
+                                break
+                        if found:
                             break
 
-                binary_path = found if found else (install_path / "bin" / target_name)
+                binary_path = found if found else (install_path / "bin" / (spec.name + exe_suffix()))
 
             return cls.verify_binary(spec, binary_path)
 

@@ -148,7 +148,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] executor·verifier·manifest가 동일한 경로를 본다
 - [ ] bgutil 1단계 성공 → WARN → prewarm 빌드 → READY (Task 22)
 - [ ] 동일 소스 2회 다운로드 없음 + 바 단조 증가 (Task 23)
-- [ ] Task 4 E2E로 최종 검증
+- [x] Task 4 E2E로 최종 검증 (darwin 크로스플랫폼 픽스처 수정 — manifest ④ + verifier 후보 확장자 불문. 전체 1221 passed)
 
 ### Phase 2: 오염 정화 — cherry-pick
 
@@ -331,6 +331,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [x] Tests pass: `uv run pytest tests/test_node_provision_e2e.py -q` → 1 passed (신규)
 - [x] Manual check: 테스트가 실제 배치 결과물에 단언함 (소스 문자열 grep 아님 — 파일 존재·판정·에러 근거 단언)
+- [x] darwin 크로스플랫폼 회귀 수정 (Task 4 커밋 이후 darwin에서 실패 — Windows 픽스처 `node.exe`를 posix 검사가 못 찾음. manifest ④ + verifier 후보 확장자 불문으로 수정, 판정·진단 같은 표 유지)
 
 **Dependencies:** Task 1, Task 2
 **Files likely touched:**
@@ -463,7 +464,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [x] heal 1회로 판정 통과 (34MB 1회만 다운로드) — verify = 실행 + 무결성
 - [x] executor·verifier·manifest가 동일한 경로를 본다
-- [ ] Task 4 E2E로 최종 검증
+- [x] Task 4 E2E로 최종 검증 (darwin 크로스플랫폼 픽스처 수정 — manifest ④ + verifier 후보 확장자 불문. 전체 1221 passed)
 
 #### Task 25: sha256 전달 누락 복구 — 전 컴포넌트 해시 검증 우회
 
@@ -1009,7 +1010,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_provision_pipeline_overlap.py` → 3 passed (완료순 추출·플랜순 반환·실패격리, 네트워크 mock) + seam fake 3건 교체 (`single_emit`·`sha256`·`bgutil_fixes`)
-- [x] 전체 스위트: 1217 passed + 1 failed — `test_node_provision_e2e`는 사전 존재 실패 (clean stash·Task 4 커밋 `359bbaa`에서도 동일 실패 — darwin 환경. T8 범위에서 다룬다)
+- [x] 전체 스위트: 1221 passed + 0 failed (darwin E2E 크로스플랫폼 수정 후 전체 그린. baseline 5건도 해소)
 - [ ] Manual check: 첫 실행 시간 단축 실측 대조 (다음 실기동에서 F12 타임스탬프 대조)
 
 **Dependencies:** 없음 (독립 — 정확성 작업 이후 수행 권장)

@@ -286,17 +286,15 @@ def component_intact(name: str, root: Path) -> bool:
     # 약속하지만, `root`가 **실행 파일 경로**로 주어졌는데 아무도 그
     # 파일을 보지 않았다. 실행 파일을 **필수 구성원**으로 여기서 본다.
     # (ffmpeg는 ①의 형제 표가, bgutil은 ③이 이미 처리한다)
-    if name == "node":
-        suf = _exe_suffix()
-        # Windows에서 .exe가 없을 때도 허용 (테스트 피처 등이 확장자 없을 수 있음)
-        base_node = f"node{suf}"
-        base_node_no_ext = "node"
-        if not ((base / "bin" / base_node).is_file()
-                or (base / "bin" / base_node_no_ext).is_file()
-                or (base / base_node).is_file()
-                or (base / base_node_no_ext).is_file()):
-            return False
-    return True
+    # ④ node 실행 파일 (ADR-020) — 존재 자체가 사실이지 확장자가 아니다.
+    # Windows 레이아웃 픽스처를 posix에서 돌려도 허용 (Task 4 E2E).
+    if name != "node":
+        return True
+    return any(
+        (base / loc / n).is_file()
+        for loc in ("bin", "")
+        for n in ("node", "node.exe")
+    )
 
 
 def missing_members(name: str, root: Path) -> tuple[str, ...]:
@@ -341,15 +339,13 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     # [_deploy_root docstring] "못 찾으면 아래 existence가 실패시킨다"는 약속이
     # 실제로 성립하지 않았다 — root가 실행 파일 경로인데 아무도 그 파일을
     # 안 봤다. 그래서 실행 파일을 필수 구성원으로 넣는다.
-    if name == "node":
-        suf = _exe_suffix()
-        base_node = f"node{suf}"
-        base_node_no_ext = "node"
-        if not ((base / "bin" / base_node).is_file()
-                or (base / "bin" / base_node_no_ext).is_file()
-                or (base / base_node).is_file()
-                or (base / base_node_no_ext).is_file()):
-            missing.append("bin/node")
+    # ④ node 실행 파일 (ADR-020) — 판정과 **같은 표**를 쓴다.
+    if name == "node" and not any(
+        (base / loc / n).is_file()
+        for loc in ("bin", "")
+        for n in ("node", "node.exe")
+    ):
+        missing.append("bin/node")
     return tuple(missing)
 
 
