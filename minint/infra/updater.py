@@ -636,7 +636,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
                 # 구성원은 있는데 판정이 False면 기준 불일치 — 원인을 남긴다
                 missing.append(f"{_label} (integrity check failed)")
                 log_f12_net(
-                    f"{_label} component_intact=False at {_exe} — 기준표 불일치",
+                    f"{_label} component_intact=False at {_exe} — spec mismatch",
                     is_error=True,
                 )
         except Exception as e:  # noqa: BLE001

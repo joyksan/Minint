@@ -209,7 +209,7 @@ def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
         log_f12_cli(
             cmd_str,
             f"version probe timeout after {_VERSION_PROBE_TIMEOUT}s "
-            "(판정 실패 — 미설치가 아님)",
+            "(verdict failed — not uninstalled)",
             is_error=True,
         )
     except Exception as e:  # noqa: BLE001 — 실행 실패는 None (미확인)이되 근거는 남긴다

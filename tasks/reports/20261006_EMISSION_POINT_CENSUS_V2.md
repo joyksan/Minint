@@ -14,11 +14,11 @@
 > 래퍼 경유(`append_concise_log`→True 강제, `_note` 공식, `_emit` visibility/is_status, `_provision_cb` show)은
 > 호출부 리터럴만 본표에 기록하고 변환은 V1 보고서 래퍼 규격 참조.
 
-## 집계 (총 236행 발행 + 우회 4건)
+## 집계 (총 235행 발행 + 우회 4건)
 
 | false 리터럴 | true 리터럴 | none (인자 없음) | 식 (동적) |
 | :---: | :---: | :---: | :---: |
-| 41 | 49 | 135 | 11 |
+| 41 | 49 | 134 | 11 |
 
 ## 버스 우회 직접기록 (최우선 문제)
 
@@ -43,7 +43,6 @@
 | minint/control/startup_coordinator.py:183 |  | ● |  | msg | msg | 에러 강제 — 정당 |
 | minint/control/startup_coordinator.py:288 |  | ● |  | emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)") | emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)") | 자기지시문 포함 — T33 분리 대상 |
 | minint/core/chzzk_client.py:480 |  | ● |  | f"chzzk live offline ({live_status}) - live/{live_id_out}" | f"chzzk live offline ({live_status}) - live/{live_id_out}" | 에러 강제 — 정당 |
-| minint/infra/provisioning/installer.py:129 |  |  | ● | """raw_log 버스 단일 경유 — 발행자만 raw_log.raw() 호출 (이중 적재 방지).""" | """raw_log 버스 단일 경유 — 발행자만 raw_log.raw() 호출 (이중 적재 방지).""" | 문자열 자동 — F12 격리중 |
 | minint/infra/ytdlp/logger_bridge.py:114 |  |  | ● | clean_msg | clean_msg | 자동(관대) — TUI 노출중 |
 | minint/infra/ytdlp/logger_bridge.py:138 |  | ● |  | f"skip - exists ({os.path.basename(fname)})" | f"skip - exists ({os.path.basename(fname)})" | 강제 표시 — T32 건별 심사 |
 | minint/pipeline/finalizer_handler.py:35 |  | ● |  | "download canceled by user") | "download canceled by user") | 강제 표시 — T32 건별 심사 |
@@ -210,7 +209,7 @@
 | minint/infra/updater.py:432 |  |  | ● | (미표시 · F12전용) | f"[{label}] not found in app cache" | F12 전용 — 정의내부 고정 |
 | minint/infra/updater.py:443 |  |  | ● | (미표시 · F12전용) | f"[{label}] manifest record missing -> probe for version" | F12 전용 — 정의내부 고정 |
 | minint/infra/updater.py:604 |  |  | ● | (미표시 · F12전용) | f"{name} resolve failed: {type(e).__name__}: {e}" | F12 전용 — 정의내부 고정 |
-| minint/infra/updater.py:638 |  |  | ● | (미표시 · F12전용) | f"{_label} component_intact=False at {_exe} — 기준표 불일치" | F12 전용 — 정의내부 고정 |
+| minint/infra/updater.py:638 |  |  | ● | (미표시 · F12전용) | f"{_label} component_intact=False at {_exe} — spec mismatch" | F12 전용 — 정의내부 고정 |
 | minint/infra/updater.py:682 |  |  | ● | (미표시 · F12전용) | f"ffmpeg exe resolve failed: {type(e).__name__}" | F12 전용 — 정의내부 고정 |
 | minint/infra/updater.py:690 |  |  | ● | (미표시 · F12전용) | f"node exe resolve failed: {type(e).__name__}" | F12 전용 — 정의내부 고정 |
 | minint/infra/updater.py:698 |  |  | ● | (미표시 · F12전용) | f"npm exe resolve failed: {type(e).__name__}" | F12 전용 — 정의내부 고정 |
