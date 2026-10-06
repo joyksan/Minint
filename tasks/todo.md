@@ -653,12 +653,12 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] 해당 파일이 정정 커밋에 포함되지 않음
-- [ ] 제거 시 코드베이스 참조가 남아있지 않음
+- [x] 해당 파일이 정정 커밋에 포함되지 않음 (별도 제거 커밋으로 분리 — `git log`에 제거 기록)
+- [x] 제거 시 코드베이스 참조가 남아있지 않음 (`minint/`·`tests/`·`scripts/`·`docs/` grep 0건 실측)
 
 **Verification:**
 
-- [ ] Manual check: `git log --oneline -- .github/agents/Himari.agent.md` 확인
+- [x] Manual check: `git log --oneline -- .github/agents/Himari.agent.md` 확인
 
 **Dependencies:** None (독립)
 **Files likely touched:**
