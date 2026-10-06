@@ -36,8 +36,9 @@ bgutil은 버전 판정).
 > **원칙**: 1 Task = 1 커밋, 위에서 아래로. 착수 전 각 항의 현행 행번호 재확인 (리포트 행번호는 stale).
 > 해소 확인済 (§2.1 역전·§2.3 verify 3중·§2.4/2.5/4.2 _RULES·§2.6 게이지·§2.7 한글)는 목록에 없음.
 
-- [ ] **A0 (P0, ex-T29)**: CRASH 6건 — `error.py:84` · `youtube_vod.py:126/162` · `chzzk.py:47/76`
+- [x] **A0 (P0, ex-T29)**: CRASH 6건 — `error.py:84` · `youtube_vod.py:126/162` · `chzzk.py:47/76`
   (`raw(EVENT)` 1인자 + `emit_event(url=)`). AC: 6 경로 직접 호출 TypeError 0 + suite 그린.
+  (2026-10-07 실측: 성공 다운로드가 `_emit_vod_success` 크래시로 FAIL 오기록되던 경로 — 수정됨)
 - [ ] **A1**: executor 다운로드 실패 단일 발행 — `_emit(:682)` + `log_f12_net(:689)` 병행을
   `_emit(detail=error_msg)` 1회로. AC: 해당 경로 실패 시 FAIL 1건 + `detail` 원문 + suite 그린.
 - [ ] **A2**: executor 설치 실패 단일 발행 — `_emit(:708)` + `log_f12_net(:716)` 병행을 A1과 동형으로.
@@ -71,10 +72,8 @@ bgutil은 버전 판정).
 
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 
-- [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — `_emit_non_progress`에서 TUI로 가는 것을
-  progress/finished(skip-exists 포함)/error·warning으로 한정. `[info]` 작업 내역
-  (`Writing…to:`, `Testing`, `Available…`, `Destination:` 등)은 F12 전용으로.
-  AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 + suite 그린.
+- [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — 코드 완료 (suite 그린).
+  남은 AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 (사용자 실측 대기).
 - [ ] **C2 (최종 단계, 연기)**: F12 layer/module 컬럼 제거 — 디버그 용도 종료 후 3컬럼을 최종형으로.
   AC: F12 창·파일 로그에서 layer/module 태그 0건 + suite 그린. (착수 조건: 사용자 "최종" 선언)
 - [ ] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
