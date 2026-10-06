@@ -24,40 +24,59 @@ bgutil은 버전 판정).
 
 ---
 
-## 계획 스택 (선언만 — 구현 미착수)
+## 목록 A — 발행 census 기반 (최우선, §번호는 `20261006_LOGGING_EMISSION_CENSUS.md`)
 
-> **원칙**: 한 번에 하나씩, 1 Task = 1 커밋. 순서는 권장 순서이며 사용자 확정 전 착수 금지.
+> **원칙**: 1 Task = 1 커밋, 위에서 아래로. 착수 전 각 항의 현행 행번호 재확인 (리포트 행번호는 stale).
+> 해소 확인済 (§2.1 역전·§2.3 verify 3중·§2.4/2.5/4.2 _RULES·§2.6 게이지·§2.7 한글)는 목록에 없음.
 
-#### T29 (P0 선행 핫픽스): CRASH 6건 — `raw(EVENT)` 1인자 + `emit_event(url=)`
-- 대상: `error.py:84` 스킵줄 · `youtube_vod.py:126` VOD 성공줄 · `chzzk.py:47/76` ·
-  `youtube_vod.py:162` heal 브리지. 호출 즉시 `TypeError`, suite가 못 잡는 경로.
-- 수정: `raw("dl", evt, …)` 형태 + `emit_event`의 `url` kwarg 정리. 본 보고서 범위 밖으로 적출됨.
-- Acceptance: 해당 6 경로 직접 호출 실측 (TypeError 0) + suite 그린.
+- [ ] **A0 (P0, ex-T29)**: CRASH 6건 — `error.py:84` · `youtube_vod.py:126/162` · `chzzk.py:47/76`
+  (`raw(EVENT)` 1인자 + `emit_event(url=)`). AC: 6 경로 직접 호출 TypeError 0 + suite 그린.
+- [ ] **A1**: executor 다운로드 실패 단일 발행 — `_emit(:682)` + `log_f12_net(:689)` 병행을
+  `_emit(detail=error_msg)` 1회로. AC: 해당 경로 실패 시 FAIL 1건 + `detail` 원문 + suite 그린.
+- [ ] **A2**: executor 설치 실패 단일 발행 — `_emit(:708)` + `log_f12_net(:716)` 병행을 A1과 동형으로.
+  AC: A1과 동일.
+- [ ] **A3**: executor `_emit` detail 커버리지 — `detail` 없이 호출되는 `_emit` 전수 감사 후 원문 있는 곳에 부여
+  (verify `:750` 선례). AC: 근거 없는 `_emit` 0건 (없으면 "없음"으로 마감).
+- [ ] **A4**: excepthook 버스 병행 — `main_window.py:2314` 미처리 예외를 `raw()` is_error로도 발행
+  (excepthook 내 버스 호출 안전성 검증 포함). AC: 고의 예외 기동 시 F12에 traceback + suite 그린.
+- [ ] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:178/626` (세션 시작/종료),
+  `:482` (종료 정리 실패). `raw()` audit_only 병행 또는 파일전용 사유 명문화. AC: F12에서 기동~종료 추적 가능.
+- [ ] **A6**: 숨김 에러 26건 triage — V2표 "은폐 의심" 전수 심사. 사용자 행동 필요분만 TUI 상태 한 줄
+  (+F12 원인, HUD 철학), 나머지는 F12전용 사유 기록. AC: 26건 전수 판정표 + suite 그린.
+- [ ] **A7**: `_RULES` 잔여 — `corrupt`/`truncated` 규칙 추가 (T19 후속). AC: 해당 문구 분류 테스트.
+- [ ] **A8**: 회귀 계약 일반화 (§4.4 잔여) — 단일 발행 계약을 verify 1건에서 발행자별 카운트로 확대,
+  TUI-summarize 무변형 assert, `detail` 55자 절단없음 assert. AC: 3 계약 테스트 그린.
+- [ ] **A9 (ex-T32, B5 이후)**: `to_tui=True` 53건 원칙 적용 — 에러·게이트·헤더만 명시, 나머지 `None`.
+  AC: V2표 대조 + suite 그린.
+- [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
+  F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
 
-#### T30: 발행점 원값 3분류 census 확정본 저장
-- [x] `tasks/reports/20261006_EMISSION_POINT_CENSUS_V2.md` 저장 (420행: false 41 · true 49 ·
-  none 143 · 식 11 · N/A 176. 스크립트 생성+스팟 검증. 케이스 버그 1건 수정 실측 포함).
+## 목록 B — 역파싱 census 기반 (`20261006_REVERSE_PARSING_CENSUS.md`, 확정 35건)
 
-#### T31 (Epic): 역파싱 제거 — spans 구현
-- 근거: `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md` (확정 35건) + LOGGING_POLICY 제9원칙.
-- Slice (순서대로, 각 1커밋):
-  1. `LogEvent.spans` 필드 추가 + 렌더 매핑 (`Result.code` enum화 D-F8 포함 가능).
-  2. D-F1 프로브 구조화 (`ProbeResult`) — 소비자 4곳.
-  3. A-F6 35공백 토큰화 (데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
-  4. C-F2 finalizer 7-way → `classify()` + C-F1/C-F5 봇 마커 단일화 + D-F4 전용 예외.
-  5. A-F1+B-F1 spans 발행 (`format_clean_stream_spec_spans`) + `_spec_id_segments` 매핑 전환.
-  6. 나머지 소규모 (C-F3/F4/F6/F7/F8/F10/F11/F12 · D-F2/F3/F5/F6 · B-F2–F6 · A-F2/F4/F5/F7/F8/F9).
-- Acceptance (Epic 완료 조건): `re.finditer/isdigit/line[:N]/"…" in line` 렌더 판정 0건 (ingest 제외) + suite 그린.
+> F번호 = 보고서 finding ID. Epic 완료 조건: 렌더 판정 정규식/isdigit/고정슬라이스/`in line` 0건 (ingest 제외).
 
-#### T32: `to_tui=True` 53건 원칙 적용
-- 원칙 (미확정 — 사용자 결정 필요): 에러·게이트·헤더만 명시 허용, 나머지 `None`+자동.
-  `_provision_log_func` True 강제는 진행틱/에러요약 분리.
-- 전제: T30 census 파일 + T31 spans 기반 (순서 준수).
+- [ ] **B1**: D-F1 프로브 구조화 — `ProbeResult(reachable, state, detail)`, 소비자 4곳.
+  AC: `== "ok"` 문자열 게이트 0건 + suite 그린.
+- [ ] **B2**: A-F6 35공백 토큰화 (`line[35:]` 절삭 삭제, 데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
+  AC: 공백 개수 판정 0건 + 클릭 원자 테스트.
+- [ ] **B3**: C-F2 finalizer 7-way → `classify()` — `failed_targets`를 `(url, AnalysisError)` 강제,
+  `str` 유입 시 fail 계약 테스트. AC: `"bot" in s` 분기 0건 (T31→다운로드 머신의 전제).
+- [ ] **B4**: C-F1+C-F5 봇 마커 단일화 (`classify_bot_block` 1곳) + D-F4 `ChecksumMismatchError` 전용 예외.
+  AC: 중복 마커 0건 + except 체인 테스트.
+- [ ] **B5**: A-F1+B-F1 spans 첫 구현 — `format_clean_stream_spec_spans()` + `_spec_id_segments` 매핑 전환
+  (정규식·isdigit 삭제). AC: `[251-0]` 라벤더 점등 실측 + suite 그린. (A9·A10의 전제)
+- [ ] **B6**: 소규모 1 — C-F3 `Result.code`, C-F4 `UserCanceled`, C-F6 `changed: int`, C-F7 `PotStatus` enum.
+  AC: 문자열 역추론 4건 제거 + suite 그린.
+- [ ] **B7**: 소규모 2 — D-F2 `definitive` 플래그, D-F3 `missing_runtime`, D-F5 skip hook 이관,
+  D-F6 함수 분리, D-F8 `ResultCode` enum. AC: 동형 5건 제거 + suite 그린.
+- [ ] **B8**: 소규모 3 — B-F2 트리 토큰, B-F4 spans 헤더, B-F3 `is_tui_line` 삭제, B-F5 dedupe 키,
+  B-F6 picker spans, C-F8 `a_spec`, C-F9 pp 구조, C-F10 요약 헬퍼, C-F11 3치 content-type,
+  C-F12 live kind, A-F2 토큰 색, A-F4 앵커, A-F5 바 구조, A-F7 stamped 플래그, A-F8 원문 보관, A-F9 HintRole.
+  AC: 잔여 역파싱 0건 + suite 그린.
 
-#### T33: F12 자기지시문 분리
-- 대상: `emit_error_standard(…, "check logs (F12)")` 계열이 TUI+F12 양쪽에 투영됨.
-- 방향: 액션 문구는 TUI 스팬/전용 발행으로, F12/파일엔 원문·근거만 (LOGGING_POLICY §5.2-7 추기済).
-- 전제: T31 spans 이후.
+## 구 스택 대장 (T29–T33 → 상기로 흡수)
+
+T29→A0 · T30 완료(V2표) · T31→목록 B · T32→A9 · T33→A10.
 
 ---
 
