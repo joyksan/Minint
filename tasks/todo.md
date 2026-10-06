@@ -579,14 +579,14 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] `missing_members()`의 `pass` 분기 제거 (판정·진단 하나의 표 유지 — 긍정 조건 서술로 전환)
 - [x] `auditor.py` 끝 개행 복구
 - [x] geometry 모델 존치/제거 결정이 문서에 기록됨 → Q1 **유지** 판정 (가드레일 §12-a + §10.1 캔버스 자산)
-- [ ] 제거 대상은 테스트 참조까지 함께 정리 (Q1 유지 판정으로 **해당 없음** — 아래 T10 정정으로 대체)
+- [x] 제거 대상은 테스트 참조까지 함께 정리 (Q1 유지 판정으로 **해당 없음** — 아래 T10 정정으로 대체)
 
 **Q1 판정 반영 (2026-10-06)**: geometry 블록 삭제 안 함. 대신 T10에서 §10.1을 현재 구현(문자열 조판 + keyboard 컨트롤러, geometry는 좌표 계산 담당)에 맞게 정정한다.
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_ytdlp_binary_only.py tests/test_format_picker_pixel_render.py -q`
-- [ ] Manual check: `git diff --check` 통과
+- [x] Tests pass: `uv run pytest tests/test_ytdlp_binary_only.py tests/test_format_picker_pixel_render.py -q` → 132 passed, 3 skipped
+- [x] Manual check: `git diff --check` 통과
 
 **Dependencies:** Task 1
 **Files likely touched:**
