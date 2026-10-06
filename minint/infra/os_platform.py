@@ -14,6 +14,7 @@ OS 종속 코드의 단일 격리 지점. 상위 비즈니스 로직은 이 모�
 import asyncio
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 
@@ -67,6 +68,24 @@ def daemon_spawn_kwargs(use_no_window: bool = True) -> dict[str, Any]:
     else:
         kw["start_new_session"] = True
     return kw
+
+
+def bundled_lib_dirs(binary_path: str | Path) -> list[str]:
+    """실행 파일 옆에 동봉된 `lib/` 탐색 (가드레일 §32 1차 — Task 17).
+
+    Homebrew bottle은 dylib를 절대 Cellar 경로로 적재한다. brew 없는
+    기계에선 그 경로가 dangling이라 dyld가 죽는다. 이때 dyld는
+    `DYLD_FALLBACK_LIBRARY_PATH`에서 leaf 이름으로 재탐색하므로,
+    아카이브가 데려온 `lib/`를 가리키면 살아난다. 구 경로
+    (`components_registry` bottle 검증)가 하던 일을 신규 경로의
+    단일 지점(`verifier`)으로 옮겼다 — 같은 사실을 두 곳이 계산하지
+    않는다(원칙 2). 비-macOS·부재 시 빈 목록(no-op).
+    """
+    if not is_macos() or not binary_path:
+        return []
+    parent = Path(binary_path).parent
+    cands = (parent / "lib", parent.parent / "lib")
+    return [str(p) for p in cands if p.is_dir()]
 
 
 def strip_macos_quarantine(path: str) -> None:

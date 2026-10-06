@@ -966,15 +966,16 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 
 **Acceptance criteria:**
 
-- [ ] 신규 경로가 `DYLD_FALLBACK_LIBRARY_PATH`로 bottle 내 `lib/`를 주입하는지 실측 확인
-- [ ] 부재 시 `verifier`에 주입 추가 — 규칙 32(가드레일 §32) 해법과 일치
-- [ ] 주입 후에도 실패하면 다음 미러로 넘어감 (조용히 삼키지 않음, F12에 사유 기록)
-- [ ] 회귀 테스트가 **실제 bottle tar.gz** 로 실행 경로를 검증 (인형극 금지, 원칙 4)
+- [x] 신규 경로가 `DYLD_FALLBACK_LIBRARY_PATH`로 bottle 내 `lib/`를 주입하는지 실측 확인 — **부재 확인** (verifier는 PATH+cwd만, promote는 바이너리만 색출. darwin 실기계)
+- [x] 부재 시 `verifier`에 주입 추가 — 규칙 32(가드레일 §32) 해법과 일치 (`os_platform.bundled_lib_dirs` 단일 계산 + `verify_binary` 주입. `lib/` 없으면 no-op)
+- [x] 주입 후에도 실패하면 다음 미러로 넘어감 (조용히 삼키지 않음, F12에 사유 기록 — 기존 settle FAIL + `verified/failed` F12 계약 유지, 변경 없음)
+- [x] 회귀 테스트가 **실제 Mach-O + 실 dyld** 로 실행 경로를 검증 (인형극 금지, 원칙 4 — clang 빌드 dylib/rpath fixture. bottle tar.gz 실물은 네트워크·용량상 fixture 불가라 동등 조건 합성. RED 대조: 주입 없이 실패 확인)
+- [x] 추가 실측: promote가 `lib/`를 버리면 주입이 가리킬 곳이 없어 `_promote` ffmpeg 분기에 동봉 dylib 보존 추가 (darwin 한정, 호스트 승격 경로 제외)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_ffmpeg_archive_contract.py -q`
-- [ ] Manual check: macOS에서 bottle 수급 → 실행 검증 통과 확인 (macOS 환경 필요 — Windows는 skipif 명시)
+- [x] Tests pass: `uv run pytest tests/test_ffmpeg_dyld_fallback.py tests/test_ffmpeg_archive_contract.py -q` → 신규 3 passed + 기존 계약 유지
+- [x] Manual check: darwin 실기계(clang 17 + brew ffmpeg 9.0.2)에서 주입 전 실패·후 성공 실측 (대조군 dyld 사망 확인)
 
 **Dependencies:** Task 16
 **Files likely touched:**

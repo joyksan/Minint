@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from minint.infra.os_platform import (
+    bundled_lib_dirs,
     exe_suffix,
     is_macos,
     spawn_kwargs,
@@ -47,6 +48,15 @@ class Verifier:
             env = os.environ.copy()
             bin_dir = str(binary_path.parent)
             env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+            # [Task 17 · 가드레일 §32 1차] bottle 동봉 lib/를 dyld fallback으로
+            # 주입한다. 절대 Cellar 경로가 dangling인 기계에서 leaf 이름으로
+            # 재탐색해 살아난다. lib/ 없으면 no-op(기존 동작 불변).
+            lib_dirs = bundled_lib_dirs(binary_path)
+            if lib_dirs:
+                prior = env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+                env["DYLD_FALLBACK_LIBRARY_PATH"] = os.pathsep.join(
+                    lib_dirs + ([prior] if prior else [])
+                )
 
             result = subprocess.run(
                 [str(binary_path), *spec.verify_cmd[1:]],

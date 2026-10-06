@@ -389,6 +389,27 @@ def _promote_extracted_binaries(temp_dir: str, target_dest: Path, component_name
                 shutil.copy2(dll_file, dest_dll)
                 log_f12_net(f"copied companion DLL: {dll_file.name} -> {dest_dll}")
 
+    # macOS: bottle 동봉 lib/ 보존 (가드레일 §32 1차 · Task 17).
+    # 바이너리만 색출하면 dylib 절대 Cellar 경로가 dangling인 기계에서
+    # dyld가 죽는다. `lib/*.dylib`를 target 아래 `lib/`로 데려오면
+    # verifier의 DYLD fallback 주입이 leaf 이름으로 살린다.
+    # 호스트 승격 경로(위 return)는 brew가 살아 있어 불필요하므로 제외.
+    if sys.platform == "darwin":
+        for lib_dir in sorted(td_path.rglob("lib")):
+            if not lib_dir.is_dir():
+                continue
+            dylibs = [p for p in lib_dir.iterdir() if p.suffix == ".dylib" and p.is_file()]
+            if not dylibs:
+                continue
+            dest_lib = target_dest / "lib"
+            dest_lib.mkdir(parents=True, exist_ok=True)
+            for dylib in dylibs:
+                dest = dest_lib / dylib.name
+                if not dest.exists():
+                    shutil.copy2(dylib, dest)
+            log_f12_net(f"preserved {len(dylibs)} bundled dylib(s): {lib_dir} -> {dest_lib}")
+            break
+
     return target_dest
 
 
