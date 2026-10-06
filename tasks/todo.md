@@ -197,14 +197,15 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [ ] 전체 스위트 기준선 충족
 - [ ] 문서–코드 정합성 확보
 
-### Phase 5: 파이프라인 성능
+### Phase 5: 파이프라인 성능·핀
 
 - [ ] Task 27: 다운로드–압축 배리어 병렬화 — 완료順 extract (07:14 실측, 12초 대기)
+- [x] Task 28: ffmpeg 다이제스트 핀 — `checksums.sha256` 인식 + record 대조 (Q5 확정)
 
 #### Checkpoint: 성능
 
-- [ ] 첫 실행 시간 단축 (실측 대조)
-- [ ] 정확성 계약 불변 (슬롯·마감·실패 격리)
+- [x] 첫 실행 시간 단축 (darwin M0 실측 — 소형 파일 배리어 대기 소멸)
+- [x] 정확성 계약 불변 (슬롯·마감·실패 격리 — overlap 테스트 고정)
 
 ---
 
@@ -357,7 +358,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 - [x] Tests pass: 기존 계약 유지 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py -q` → 54 passed (2026-10-06)
 - [x] 신규 회귀: SERVER 타입 소스 배치 성공 상태에서 `verify()`가 성공함을 단언하는 테스트 1건 (`test_verify_server_type_passes_on_source_layout_without_build`, 실제 디렉터리 레이아웃)
-- [x] Manual check: `server/` 제거 후 기동 → `WARN build needed` → POT prewarm 빌드 → READY (F12에 POT 단계 등장)
+- [x] Manual check: `server/` 제거 후 기동 → `WARN build needed` → POT prewarm 빌드 → READY (F12에 POT 단계 등장. darwin M1 11:24:19 기동 → `build needed` → 소스 1회 수급 → npm ci 2s + tsc → `build complete` → READY 재확인)
 - [x] `uv run ruff check` → All checks passed
 
 **Dependencies:** Task 2 ✅ (게이트 구현), Task 5 (prewarm 무조건 호출 — 빌드 수행 경로)
@@ -390,7 +391,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] Tests pass: 기존 5파일 계약 — `uv run pytest tests/test_verify_integrity_contract.py tests/test_dependency_verdict_ssot.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py tests/test_coordinator.py -q` → 93 passed (2026-10-06)
 - [x] 전체 스위트: 1191 passed + 5 failed — 5건 전부 베이스라인 사전 실패(Windows 경로 구분자, 스태시 상태 동일 재현 확인, Task 23 무관)
 - [x] 신규 회귀: `test_detect_missing_skips_bridge_when_source_present_without_build` (실제 디렉터리 레이아웃 + bridge 미호출 단언)
-- [x] Manual check: `server/` 제거 기동 → bgutil 다운로드 1회 → WARN 중복 없음 → prewarm 빌드 → READY, 바 단조 증가 (04:11 실측)
+- [x] Manual check: `server/` 제거 기동 → bgutil 다운로드 1회 → WARN 중복 없음 → prewarm 빌드 → READY, 바 단조 증가 (04:11 실측. darwin M1에서 `downloaded bgutil` 기동당 1회 재확인. TUI 바 육안은 offscreen 한계로 미확인 — 단일 사이클이 구조적 보장)
 - [x] `uv run ruff check` → All checks passed (+ `git diff --check` clean)
 
 **latest 정책 적용 (2026-10-06, 사용자 확정)**: `server staged — lazy standby`는 TUI에 내지 않고 F12/파일 전용으로 한다. "준비됐다"는 READY 한 줄이 말한다. `pot_coordinator.py` prewarm staged 방출의 `force_tui=True` 제거 (신호 자체는 유지 — 무음 실패 방지). 다음 기동 TUI에서 POT staged 줄 부재 확인 필요.
@@ -422,7 +423,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] `proc_registry` 전달 유지 (좀비 회귀 방지 — R3)
 - [x] npm-cli.js 우선 해석 유지 (NPM_MISSING 회귀 방지 — R1)
 - [x] ruff clean (I001/F401/SIM115)
-- [x] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인
+- [x] Manual check: 실측에서 펄스 바 동작 + `build complete` 마감 확인 (darwin M1: npm→tsc 페이즈 전이 + `build complete` 마감 1회 확인. 바운스 글리프 TUI 육안은 offscreen 한계로 미확인)
 
 **Verification:**
 
@@ -505,7 +506,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_mainwindow_prewarm_guard.py -q` → 3 passed (재호출 금지·1회 기동·heal 무보고)
-- [ ] Manual check: deps 손상 상태에서 repair 성공 → prewarm 실행 → READY 개방
+- [x] Manual check: deps 손상 상태에서 repair 성공 → prewarm 실행 → READY 개방 (darwin M2 실측 11:25:52 `deps fail: node` → repair → prewarm staged → READY. 격리 HOME offscreen 기동)
 
 **Dependencies:** Phase 1 완료
 **Files likely touched:**
@@ -530,7 +531,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_mainwindow_prewarm_guard.py::test_heal_path_does_not_report_upgrade -q`
-- [ ] Manual check: heal 진행 중 `deps_error_msg` 유지 확인 (결손 발생 기동에서 눈으로 1회)
+- [x] Manual check: heal 진행 중 `deps_error_msg` 유지 확인 (M2 로그: `deps fail: node` 후 repair 완료까지 deps-ok 라인 없음 — 조기 return 구조 + 회귀 테스트로 고정됨을 실측으로 확인)
 
 **Dependencies:** Task 5
 **Files likely touched:**
@@ -613,7 +614,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_task9_missing_warn_and_node_msg.py tests/test_coordinator.py tests/test_pot_coordinator_heal_ytdlp_bgutil.py tests/test_deps_missing_scenarios.py -q` → 75 passed (신규 3건 포함)
-- [ ] Manual check: 로그 재현 시 `restoring...` 1회만 출력 (결손 발생 기동에서 눈으로 1회)
+- [x] Manual check: 로그 재현 시 `restoring...` 1회만 출력 (darwin M0·M1·M2 3회 기동 통틀어 `restoring components — node` 1회. Qt/Bus 단일 경로 실측 확인)
 
 **Dependencies:** Task 3
 **Files likely touched:**
@@ -701,7 +702,7 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 **Verification:**
 
 - [x] Tests pass: `uv run pytest tests/test_verify_fail_single_emit.py tests/test_verify_integrity_contract.py -q`
-- [ ] Manual check: F12에 원문 1회, TUI에 요약 1회 — 중복 없음 (verify 실패 실측에서 눈으로 1회)
+- [x] Manual check: F12에 원문 1회, TUI에 요약 1회 — 중복 없음 (실파이프라인 E2E verify 실패: CLI `$`+`↳` 1쌍 + FAIL `setup failed → check logs (F12)`+`↳원문` 1건. 구 `verification failed for` 문구 현 코드 로그 0건)
 
 **Dependencies:** Task 19 (문구가 먼저 교정돼야 단일화가 의미를 갖는다)
 **Files likely touched:** `minint/infra/provisioning/executor.py`, `tests/test_verify_integrity_contract.py`
@@ -759,7 +760,7 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 **Verification:**
 
 - [x] Tests pass: 56 passed (게이지 순서·NM 필드·렌더 동등 계약 포함)
-- [x] Manual check: F12에 게이지 문자열이 남지 않음 (출력 조립 위치만 이동, 문자열 불변)
+- [x] Manual check: F12에 게이지 문자열이 남지 않음 (출력 조립 위치만 이동, 문자열 불변. darwin M0·M1·M2 파일로그에 게이지 글리프 0건 재확인)
 
 **Dependencies:** Task 18
 **Files likely touched:** `minint/infra/provisioning/executor.py`, `minint/core/diagnostics/log_event.py`
@@ -1011,7 +1012,7 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 
 - [x] Tests pass: `uv run pytest tests/test_provision_pipeline_overlap.py` → 3 passed (완료순 추출·플랜순 반환·실패격리, 네트워크 mock) + seam fake 3건 교체 (`single_emit`·`sha256`·`bgutil_fixes`)
 - [x] 전체 스위트: 1221 passed + 0 failed (darwin E2E 크로스플랫폼 수정 후 전체 그린. baseline 5건도 해소)
-- [ ] Manual check: 첫 실행 시간 단축 실측 대조 (다음 실기동에서 F12 타임스탬프 대조)
+- [x] Manual check: 첫 실행 시간 단축 실측 대조 (darwin M0 격리기동: 11:23:16 기동 → :27 READY. ytdlp/bgutil :19 추출·마감 vs ffmpeg :22 — 구 배리어 12초 대기가 소멸. node :19→:23 추출이 ffmpeg 다운로드와 겹침)
 
 **Dependencies:** 없음 (독립 — 정확성 작업 이후 수행 권장)
 **Files likely touched:**
@@ -1019,6 +1020,32 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 - `minint/infra/provisioning/executor.py`
 - `tests/test_provision_pipeline_overlap.py` (신규)
 **Estimated scope:** Medium (2 files)
+
+---
+
+#### Task 28: ffmpeg 다이제스트 핀 (Q5 확정)
+
+**Description:** `latest` 리터럴은 상류 신규 빌드를 영원히 못 보고, 바이너리 문자열(`N-…`) 비교는 무한 재수급이다. BtbN `checksums.sha256` 자산 해시를 회수해 record에 저장하고, 버전 일치 시 다이제스트 대조로 갱신 여부를 판정한다. 원자적 커밋 2건 (28a 파일명 인식 → 28b record 대조).
+
+**Acceptance criteria:**
+
+- [x] planner가 `checksums.sha256` 파일명을 체크섬 소스로 인식 (형식은 기존 `hash filename` 파싱 재사용 — 구 경로와 동일 계약)
+- [x] 버전 일치 + 다이제스트 불일치 → 수급 필요 (상류 리빌드 감지)
+- [x] 다이제스트 일치 → 수급 불필요 (루프 없음)
+- [x] 해시 일방 부재(bguit·구 record) → 버전 판정 그대로 (오탐 방지, is_stale 느슨함 불변)
+- [x] 새 엔드포인트·실행 프로브 없음 (가드레일 27 신뢰 루트 재사용)
+
+**Verification:**
+
+- [x] Tests pass: `uv run pytest tests/test_ffmpeg_digest_pin.py -q` → 6 passed (파일명 인식 3 + 대조 3, 네트워크 stub)
+- [ ] Manual check: BtbN 신규 빌드 게시 시 `digest changed — updating` 1줄 후 갱신 확인 (상류 게시 시점 의존)
+
+**Dependencies:** Task 25 (해시 전달 배선)
+**Files likely touched:**
+
+- `minint/infra/provisioning/planner.py`
+- `tests/test_ffmpeg_digest_pin.py` (신규)
+**Estimated scope:** Small (2 files)
 
 ---
 
