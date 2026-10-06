@@ -75,14 +75,24 @@ class ParallelDownloader:
         self.base_timeout = base_timeout
         self.progress_cb = progress_cb
 
+    async def _download_one(self, task: DownloadTask) -> DownloadResult:
+        async with self.semaphore:
+            return await self._download_with_retry(task)
+
     async def download_all(self, tasks: list[DownloadTask]) -> list[DownloadResult]:
-        """모든 태스크를 세마포어 제한 아래 병렬 다운로드한다."""
+        """모든 태스크를 세마포어 제한 아래 병렬 다운로드한다 (요청 순서 반환)."""
+        return await asyncio.gather(*[self._download_one(task) for task in tasks])
 
-        async def _download_one(task: DownloadTask) -> DownloadResult:
-            async with self.semaphore:
-                return await self._download_with_retry(task)
+    async def download_as_completed(self, tasks: list[DownloadTask]):
+        """완료順 스트리밍 — 먼저 끝난 것부터 extract에 넘긴다 (Task 27).
 
-        return await asyncio.gather(*[_download_one(task) for task in tasks])
+        `download_all`은 전체 gather 배리어를 세워 소형 파일이 대형 파일
+        (ffmpeg 190MB)을 12초 기다렸다(07:14 실측). 완료 즉시 처리해
+        네트워크+디스크를 겹친다. 순서만 다르고 재시도·세마포어 계약은
+        `download_all`과 동일하다.
+        """
+        for coro in asyncio.as_completed([self._download_one(task) for task in tasks]):
+            yield await coro
 
     async def _download_with_retry(self, task: DownloadTask) -> DownloadResult:
         last_error: BaseException | None = None

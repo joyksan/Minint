@@ -2,10 +2,12 @@
 
 Planner가 생성한 플랜을 받아 다운로드, 추출/설치, 검증을 수행.
 """
+import asyncio
 import os
 import shutil
 import sys
 import tempfile
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -554,8 +556,6 @@ class Executor:
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
         """플랜 실행: 다운로드 → 추출/설치 → 검증."""
-        # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
-        from minint.core.diagnostics import error_log_handler as log_error
 
         if not plans:
             return []
@@ -603,123 +603,152 @@ class Executor:
             ))
             log_f12_net(f"queue download: {plan.component} -> {plan.download_url}")
 
-        dl_results = await self._downloader.download_all(tasks)
+        # [Task 27] 완료順 처리 — 전체 gather 배리어를 세우지 않는다.
+        # 종전엔 `download_all`이 전부 끝나야 추출 루프에 들어갔다. 그래서
+        # ytdlp/bgutil 완료(07:14:09)가 ffmpeg(190MB) 완료(07:14:21)까지
+        # 12초 대기했다. 먼저 끝난 것부터 settle해 네트워크+디스크를 겹친다.
+        # 반환 순서는 플랜 순서로 유지한다 (호출부 계약 불변).
+        plan_by_component = {plan.component: plan for plan in plans}
+        settled: dict[str, ProvisionResult] = {}
+        async for dl_result in self._downloader.download_as_completed(tasks):
+            comp = dl_result.task.component
+            try:
+                settled[comp] = await self._settle_download(
+                    plan_by_component[comp], dl_result
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 — 한 컴포넌트 파열이他 수급을 막지 않는다
+                comp_id = f"deps_{comp}"
+                scope = _to_scope(comp)
+                log_f12_net(
+                    f"settle crashed for {comp}: {type(e).__name__}: {e}\n"
+                    f"{traceback.format_exc()}",
+                    is_error=True,
+                )
+                self._emit("DEPS", "FAIL", scope, "provisioning crashed → check logs (F12)",
+                           component_id=comp_id, is_progress=False, is_error=True)
+                settled[comp] = ProvisionResult(
+                    comp, False, error=f"settle crashed: {e}", action="fail"
+                )
+        return [settled[plan.component] for plan in plans]
 
-        final_results = []
-        for plan in plans:
-            comp_id = f"deps_{plan.component}"
-            scope = _to_scope(plan.component)
-            dl_result = next((r for r in dl_results if r.task.component == plan.component), None)
+    async def _settle_download(
+        self, plan: ProvisionPlan, dl_result,
+    ) -> ProvisionResult:
+        """다운로드 1건의 추출→검증→마감 (Task 27: 완료 즉시 처리 단위).
 
-            prog = self._active_progress.get(plan.component, {})
-            pct = 100 if (dl_result and dl_result.success) else prog.get("pct", 0)
-            speed = prog.get("speed", "")
-            nm = prog.get("nm", "")
-            if dl_result and dl_result.bytes_downloaded > 0:
-                mb = dl_result.bytes_downloaded / (1024 * 1024)
-                nm = f"{mb:.1f}/{mb:.1f} MB"
+        종전 `provision()`의 순차 루프 본문을 그대로 옮겼다. `continue`는
+        `return`으로 바뀌었을 뿐 분기·발행·계약은 동일하다.
+        """
+        # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
+        from minint.core.diagnostics import error_log_handler as log_error
 
-            if not dl_result or not dl_result.success:
-                error_msg = dl_result.error if dl_result else "download task vanished"
-                # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
-                self._emit("DEPS", "FAIL", scope,
-                           log_error.summarize(
-                               f"download failed: {error_msg}",
-                               fallback=log_error.ErrorCode.DOWNLOAD_FAILED,
-                           ),
-                           component_id=comp_id, is_progress=False, is_error=True,
-                           pct=pct, speed=speed, nm=nm)
-                log_f12_net(f"download failed for {plan.component}: {error_msg}", is_error=True)
-                final_results.append(ProvisionResult(
-                    plan.component, False, error=error_msg, action="fail"
-                ))
-                continue
+        comp_id = f"deps_{plan.component}"
+        scope = _to_scope(plan.component)
 
-            # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
-            self._emit("DEPS", "FETCH", scope, "extracting...",
-                       component_id=comp_id, is_progress=True, is_status=True,
-                       pct=100, speed=speed, nm=nm)
-            log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
+        prog = self._active_progress.get(plan.component, {})
+        pct = 100 if (dl_result and dl_result.success) else prog.get("pct", 0)
+        speed = prog.get("speed", "")
+        nm = prog.get("nm", "")
+        if dl_result and dl_result.bytes_downloaded > 0:
+            mb = dl_result.bytes_downloaded / (1024 * 1024)
+            nm = f"{mb:.1f}/{mb:.1f} MB"
 
-            installed_path = await self._extract_and_install(plan, dl_result.task.dest)
-            
-            if isinstance(installed_path, str):  # str means error message
-                # [v3.13.0 P3-6] 원문 예외를 TUI에 그대로 실지 않는다.
-                # 종전에는 "install failed: FileNotFoundError: required file
-                # missing ([Errno 2] No such file or directory: '…')"가
-                # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
-                # 판정만 helper에 맡기고 detail은 F12에 남긴다.
-                from minint.core.diagnostics import error_log_handler as log_error
+        if not dl_result or not dl_result.success:
+            error_msg = dl_result.error if dl_result else "download task vanished"
+            # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
+            self._emit("DEPS", "FAIL", scope,
+                       log_error.summarize(
+                           f"download failed: {error_msg}",
+                           fallback=log_error.ErrorCode.DOWNLOAD_FAILED,
+                       ),
+                       component_id=comp_id, is_progress=False, is_error=True,
+                       pct=pct, speed=speed, nm=nm)
+            log_f12_net(f"download failed for {plan.component}: {error_msg}", is_error=True)
+            return ProvisionResult(
+                plan.component, False, error=error_msg, action="fail"
+            )
 
+        # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
+        self._emit("DEPS", "FETCH", scope, "extracting...",
+                   component_id=comp_id, is_progress=True, is_status=True,
+                   pct=100, speed=speed, nm=nm)
+        log_f12_net(f"extracting {plan.component} ({plan.archive_type}) -> {plan.install_path}")
+
+        installed_path = await self._extract_and_install(plan, dl_result.task.dest)
+
+        if isinstance(installed_path, str):  # str means error message
+            # [v3.13.0 P3-6] 원문 예외를 TUI에 그대로 실지 않는다.
+            # 종전에는 "install failed: FileNotFoundError: required file
+            # missing ([Errno 2] No such file or directory: '…')"가
+            # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
+            # 판정만 helper에 맡기고 detail은 F12에 남긴다.
+            self._emit(
+                "DEPS", "FAIL", scope,
+                log_error.summarize(
+                    installed_path, fallback=log_error.ErrorCode.SETUP_FAILED
+                ),
+                component_id=comp_id, is_progress=False, is_error=True,
+                pct=100, speed=speed, nm=nm,
+            )
+            log_f12_net(
+                f"install failed for {plan.component}: {installed_path}",
+                is_error=True,
+            )
+            return ProvisionResult(
+                plan.component, False, error=f"install failed: {installed_path}", action="fail"
+            )
+
+        # 2. 검증 단계
+        if plan.spec.verify_cmd:
+            v_res = Verifier.verify(plan.spec, installed_path)
+            # [Task 3] 실행한 경로를 그대로 남긴다. 종전에는
+            # `installed_path`(디렉터리)를 실행 경로처럼 적어
+            # `$ ...\Minint\node --version`처럼 잘못 보였다(실측) —
+            # 실제 실행 파일은 다른 곳에 있었다.
+            log_f12_cli(
+                f"{v_res.installed_path or installed_path} "
+                f"{' '.join(plan.spec.verify_cmd[1:])}",
+                v_res.version if v_res.success else v_res.error,
+                is_error=not v_res.success,
+            )
+            if not v_res.success:
+                # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
+                # [Task 18] 원문은 `detail` 필드로 같은 발행에 싣는다.
+                # 종전엔 아래 `log_f12_net`이 같은 사건을 다시 불러
+                # 3중 발행이었다. 실행 명령 + 결과(`log_f12_cli`)는
+                # 별도 사건이므로 유지한다.
                 self._emit(
                     "DEPS", "FAIL", scope,
                     log_error.summarize(
-                        installed_path, fallback=log_error.ErrorCode.SETUP_FAILED
+                        f"verification failed: {v_res.error}",
+                        # [Task 19 교정] 종전엔 VERIFICATION_TIMEOUT이었고,
+                        # 규칙 표가 이 문구를 몰라 그 값이 그대로 TUI에
+                        # 노출됐다(실측: 결손 파일인데 "timeout"으로 표시).
+                        # 이제 표가 판정한다. 여기 남는 값은 **아무것도
+                        # 매칭되지 않았을 때**의 한계선이다.
+                        fallback=log_error.ErrorCode.SETUP_FAILED,
                     ),
                     component_id=comp_id, is_progress=False, is_error=True,
                     pct=100, speed=speed, nm=nm,
+                    detail=v_res.error,
                 )
-                log_f12_net(
-                    f"install failed for {plan.component}: {installed_path}",
-                    is_error=True,
+                return ProvisionResult(
+                    plan.component, False, error=f"verification failed: {v_res.error}", action="fail"
                 )
-                final_results.append(ProvisionResult(
-                    plan.component, False, error=f"install failed: {installed_path}", action="fail"
-                ))
-                continue
+            log_f12_net(f"verified {plan.component} binary -> {v_res.version or plan.version}")
 
-            # 2. 검증 단계
-            if plan.spec.verify_cmd:
-                v_res = Verifier.verify(plan.spec, installed_path)
-                # [Task 3] 실행한 경로를 그대로 남긴다. 종전에는
-                # `installed_path`(디렉터리)를 실행 경로처럼 적어
-                # `$ ...\Minint\node --version`처럼 잘못 보였다(실측) —
-                # 실제 실행 파일은 다른 곳에 있었다.
-                log_f12_cli(
-                    f"{v_res.installed_path or installed_path} "
-                    f"{' '.join(plan.spec.verify_cmd[1:])}",
-                    v_res.version if v_res.success else v_res.error,
-                    is_error=not v_res.success,
-                )
-                if not v_res.success:
-                    # [v3.13.0 P3-6] 원문 예외 문자열 대신 분류 요약.
-                    # [Task 18] 원문은 `detail` 필드로 같은 발행에 싣는다.
-                    # 종전엔 아래 `log_f12_net`이 같은 사건을 다시 불러
-                    # 3중 발행이었다. 실행 명령 + 결과(`log_f12_cli`)는
-                    # 별도 사건이므로 유지한다.
-                    self._emit(
-                        "DEPS", "FAIL", scope,
-                        log_error.summarize(
-                            f"verification failed: {v_res.error}",
-                            # [Task 19 교정] 종전엔 VERIFICATION_TIMEOUT이었고,
-                            # 규칙 표가 이 문구를 몰라 그 값이 그대로 TUI에
-                            # 노출됐다(실측: 결손 파일인데 "timeout"으로 표시).
-                            # 이제 표가 판정한다. 여기 남는 값은 **아무것도
-                            # 매칭되지 않았을 때**의 한계선이다.
-                            fallback=log_error.ErrorCode.SETUP_FAILED,
-                        ),
-                        component_id=comp_id, is_progress=False, is_error=True,
-                        pct=100, speed=speed, nm=nm,
-                        detail=v_res.error,
-                    )
-                    final_results.append(ProvisionResult(
-                        plan.component, False, error=f"verification failed: {v_res.error}", action="fail"
-                    ))
-                    continue
-                log_f12_net(f"verified {plan.component} binary -> {v_res.version or plan.version}")
-
-            # 3. 마감 확정 (Commit): bar, pct, speed, n/m 유지 + msg='{component} installed' / '{component} updated'
-            action_desc = "updated" if plan.is_update else "installed"
-            status_text = f"{plan.component} {action_desc}"
-            self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
-                       is_progress=False, is_status=False,
-                       pct=100, speed=speed, nm=nm)
-            log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
-            final_results.append(ProvisionResult(
-                plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install"
-            ))
-
-        return final_results
+        # 3. 마감 확정 (Commit): bar, pct, speed, n/m 유지 + msg='{component} installed' / '{component} updated'
+        action_desc = "updated" if plan.is_update else "installed"
+        status_text = f"{plan.component} {action_desc}"
+        self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
+                   is_progress=False, is_status=False,
+                   pct=100, speed=speed, nm=nm)
+        log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
+        return ProvisionResult(
+            plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install"
+        )
 
     async def _extract_and_install(self, plan: ProvisionPlan, archive: Path) -> Path | str:
         """아카이브 추출/설치 수행."""

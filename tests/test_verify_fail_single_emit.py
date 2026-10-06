@@ -23,11 +23,12 @@ def test_verify_failure_emits_once_with_detail(tmp_path):
         None, tmp_path / "node", False, "zip",
     )
 
-    async def fake_download_all(tasks):
+    async def fake_download_stream(tasks):
         from minint.infra.provisioning.downloader import DownloadResult
-        return [DownloadResult(t, True, bytes_downloaded=1024) for t in tasks]
+        for t in tasks:
+            yield DownloadResult(t, True, bytes_downloaded=1024)
 
-    executor._downloader.download_all = fake_download_all
+    executor._downloader.download_as_completed = fake_download_stream
     err = "integrity check failed (missing: server/build/main.js)"
     fails = []
     clis = []

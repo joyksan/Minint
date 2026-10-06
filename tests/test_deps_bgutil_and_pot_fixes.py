@@ -88,18 +88,17 @@ def test_executor_provision_emits_initial_zero_progress(tmp_path):
         ProvisionPlan("bgutil", spec_bgutil, "m1", "1.0", "http://fake/bgutil", None, tmp_path / "bgutil", False, "zip"),
     ]
 
-    async def fake_download_all(tasks):
-        # When download_all starts, initial 0% progress events should already be emitted.
+    async def fake_download_stream(tasks):
+        # When streaming starts, initial 0% progress events should already be emitted.
         # [v3.13.0 P3-3] pct는 LogEvent **필드**다 — msg 문자열이 아니다.
         # 발행을 필드로 옮긴 이유는 게이지 이중 렌더링을 막기 위함이다.
         assert len([e for e in emitted if e.pct == 0]) == 2
         from minint.infra.provisioning.downloader import DownloadResult
-        return [
-            DownloadResult(tasks[0], True, bytes_downloaded=1024 * 1024),
-            DownloadResult(tasks[1], True, bytes_downloaded=2 * 1024 * 1024),
-        ]
+        sizes = {tasks[0].component: 1024 * 1024, tasks[1].component: 2 * 1024 * 1024}
+        for t in tasks:
+            yield DownloadResult(t, True, bytes_downloaded=sizes[t.component])
 
-    executor._downloader.download_all = fake_download_all
+    executor._downloader.download_as_completed = fake_download_stream
     with (
         patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
         patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,

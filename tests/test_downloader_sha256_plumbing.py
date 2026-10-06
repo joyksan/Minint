@@ -31,12 +31,13 @@ def test_executor_forwards_plan_sha256_to_download_task(tmp_path):
 
     captured = []
 
-    async def fake_download_all(tasks):
+    async def fake_download_stream(tasks):
         captured.extend(tasks)
         from minint.infra.provisioning.downloader import DownloadResult
-        return [DownloadResult(t, True, bytes_downloaded=1024) for t in tasks]
+        for t in tasks:
+            yield DownloadResult(t, True, bytes_downloaded=1024)
 
-    executor._downloader.download_all = fake_download_all
+    executor._downloader.download_as_completed = fake_download_stream
     with (
         patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
         patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,

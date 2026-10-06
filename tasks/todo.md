@@ -1001,14 +1001,15 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 
 **Acceptance criteria:**
 
-- [ ] 다운로드 완료 즉시 extract 개시 (`as_completed` 또는 컴포넌트별 체인)
-- [ ] 실패 격리: 한 컴포넌트 실패가他 extract를 막지 않음 (현행 `continue` 유지)
-- [ ] 진행 슬롯 계약 유지 (`deps_X` 슬롯, 마감 확정, 실패 시 FAIL)
+- [x] 다운로드 완료 즉시 extract 개시 (컴포넌트별 체인 — `download_as_completed` 스트림 + `_settle_download`. `download_all` 요청순서 계약 유지)
+- [x] 실패 격리: 한 컴포넌트 실패가他 extract를 막지 않음 (기대 실패 `return` + 예기외 예외 안전망 — FAIL 발행 + F12 traceback + 해당 컴포넌트만 fail. `CancelledError`는 재발생)
+- [x] 진행 슬롯 계약 유지 (`deps_X` 슬롯, 마감 확정 pct=100, 실패 시 FAIL — overlap 테스트에서 단언)
 
 **Verification:**
 
-- [ ] Tests pass: 완료 순서 무관 마감 단언 (신규, 네트워크 mock)
-- [ ] Manual check: 첫 실행 시간 단축 실측 대조
+- [x] Tests pass: `uv run pytest tests/test_provision_pipeline_overlap.py` → 3 passed (완료순 추출·플랜순 반환·실패격리, 네트워크 mock) + seam fake 3건 교체 (`single_emit`·`sha256`·`bgutil_fixes`)
+- [x] 전체 스위트: 1217 passed + 1 failed — `test_node_provision_e2e`는 사전 존재 실패 (clean stash·Task 4 커밋 `359bbaa`에서도 동일 실패 — darwin 환경. T8 범위에서 다룬다)
+- [ ] Manual check: 첫 실행 시간 단축 실측 대조 (다음 실기동에서 F12 타임스탬프 대조)
 
 **Dependencies:** 없음 (독립 — 정확성 작업 이후 수행 권장)
 **Files likely touched:**
