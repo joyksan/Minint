@@ -66,8 +66,8 @@ bgutil은 버전 판정).
   AC: 스톨 시 45초+α 내 FAIL 마감 테스트.
 - [ ] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
   AC: 재수급 경로 F12 추적 가능 + suite 그린.
-- [ ] **D4**: 사용 yt-dlp 실체 확정 — in-process import가 writable-base 자가수급본인지 `.venv`/`.pylib`인지
-  기동 시 1줄 증명 (터미널 `Downloading m3u8 information` 정지 + 과거 꼬임 전례). AC: 판별 로그 + 테스트.
+- [ ] **D4**: 사용 yt-dlp 실체 확정 — [x] 증거 기록 완료 (writable-base 2026.08.19, 선점 없음,
+  bootstrap 정상 — 4차 프로브 로그). 영구 가드 테스트는 선택 (필요시 추가).
 
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 

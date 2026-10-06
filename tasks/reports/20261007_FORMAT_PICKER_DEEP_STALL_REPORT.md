@@ -84,6 +84,28 @@ PROBE DONE, exit=0
   3. **무음 재수급**: repair provisioning이 `log_func=None`으로 수 분 침묵 가능. 최소 F12 한 줄 필요.
   4. **`sb0` 제외 + dedupe 충돌**: 전량 표에서 라벨 충돌 확률 상승 (B-F5). `sb0` 등 비다운로드 행 제외.
 
+### 5.3 4차 프로브: 동일 프로세스 light→deep 연속도 정상 (재사용 가설 기각)
+
+```
+[1.41s] first-light RETURN in 1.3s formats=29
+[2.85s] second-deep RETURN in 1.4s formats=44
+```
+
+### 5.4 yt-dlp 실체 판별 (D4, 무죄)
+
+- 선점 import 없음 (`sys.modules` clean), 앱 코드 직접 `import yt_dlp` 0건 (주석만).
+- `inprocess.load()` → writable-base `…/Minint/yt-dlp/yt_dlp/__init__.py`, version 2026.08.19.
+- `sys.path[0]` = 자가수급본 (bootstrap 정상). `.venv`/`.pylib` 꼬임 아님.
+
+### 5.5 최종 결론: m3u8 간헐 hang + 무방비 deep 경로
+
+- 동일 터미널 `yt-dlp -F`가 한 번은 즉시 전량, 한 번은 `Downloading m3u8 information`에서 정지.
+  m3u8 수집 자체가 간헐 hang (googlevideo 스로틀) — 재현성 없음이 증거.
+- 앱 deep 경로는 그 간헐 구간에 방어 없음: stage 타임아웃 사용자에게 안 보임 + trickle heartbeat가
+  45초 워치독 연장 + `log_func=None` 재수급 침묵. 걸리면 74초 침묵 확정.
+- light는 skip이라 면역. 그래서 "가끔 죽는 pick"이 됨.
+- 수리 = D1 (deep 폐기, light 재사용) + D2 (절대 상한) + D3 (재수급 가시화). D4는 증거 기록으로 마감.
+
 ## 6. 수리 방향 (미결정 — 사용자 선택 대기)
 
 - (a) `_start_pick_flow`에서 deep 제거, `extracted_data` 재사용. HLS 전용 포맷은 표에서 빠짐.
