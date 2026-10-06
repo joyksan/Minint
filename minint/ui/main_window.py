@@ -1215,7 +1215,7 @@ class MainWindow(QMainWindow):
                     scope=platform_tag,
                     is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
                     msg=summary_2nd_line,
-                    component_id="analysis-stream-spec",
+                    component_id=self._spec_component_id(),
                     is_error=False,
                 ),
                 to_tui=True,
@@ -2375,6 +2375,14 @@ class MainWindow(QMainWindow):
         )
         self.update_ui_state()
 
+    def _spec_component_id(self) -> str:
+        """분석 카드 2행의 component_id — 세대별 분리.
+
+        카드가 분석마다 새 엔트리로 쌓이는데 ID가 고정이라 replace가
+        첫 번째(옛 세대) 카드를 덮었다. 세대 접미사로 현 세대만 갱신된다.
+        """
+        return f"analysis-stream-spec-{getattr(self, '_extracted_seq', 0) or 0}"
+
     def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
         data = self.extracted_data or {}
         info = data.get("info") or {}
@@ -2406,7 +2414,7 @@ class MainWindow(QMainWindow):
                     is_continuation=True, msg=summary,
                 )
             )
-            if replace_component("analysis-stream-spec", display):
+            if replace_component(self._spec_component_id(), display):
                 return
         raw_log.raw(
             "anal",
@@ -2416,7 +2424,7 @@ class MainWindow(QMainWindow):
                 scope=platform_tag,
                 is_continuation=True,
                 msg=summary,
-                component_id="analysis-stream-spec",
+                component_id=self._spec_component_id(),
             ),
             to_tui=True,
         )

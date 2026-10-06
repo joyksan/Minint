@@ -56,6 +56,7 @@ class _FakeMain:
     def __init__(self, url="https://youtu.be/abcDEFghijk"):
         self.ctrl = MediaController(self)
         self._startup_completed = True
+        self.base_anim_url = url
         self._pot_manager = SimpleNamespace(
             is_busy=lambda: False,
             is_ready=lambda: True,
@@ -156,6 +157,9 @@ class _FakeMain:
 
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
+
+    def _spec_component_id(self):
+        return main_module.MainWindow._spec_component_id(self)
 
     def _on_pick_key(self, key, modifiers):
         main_module.MainWindow._on_pick_key(self, key, modifiers)
@@ -283,6 +287,17 @@ def test_pick_flow_not_shadowed_by_analyzing():
     assert m.ctrl.state.analyzing is False
     assert m.ctrl.state.picking is True
     assert m.get_current_app_state() == "PICKING"
+
+
+def test_replace_targets_current_generation_only():
+    """세대별 ID — replace가 옛 세대 카드를 덮지 않는다."""
+    m = _FakeMain()
+    m.extracted_data = _pick_data()
+    m._extracted_seq = 2
+    calls = []
+    m.console.replace_component = lambda cid, msg: calls.append(cid) or True
+    main_module.MainWindow._replace_analysis_stream_spec(m, "137", "", "YT")
+    assert calls == ["analysis-stream-spec-2"], calls
 
 
 def test_duplicate_result_after_completion_is_dropped():
