@@ -408,15 +408,21 @@ os.replace(tmp_file, target_path)  # OS 레벨 원자적 교체
 ### 10.1 포맷 선택은 콘솔 내부 상태다
 
 수동 포맷 선택은 별도 모달 팝업으로 화면을 탈출하지 않는다. 현재 구현은
-`GridTextEdit` 콘솔 viewport의 자식 위젯으로 수명주기를 격리하며, 선택 결과는
-분석 결과의 두 번째 스트림 명세 행만 제자리에서 교체한다. 취소·확정 같은 선택
+`FormatPickerController(QObject)`가 선택 상태(`video_index`, `audio_index`,
+`focus_column`)를 쥐고, `minint.core.media.format_picker_lines()` 순수
+문자열 포매터가 모노스페이스 고정폭 표를 만들며, `ConciseLogConsole`
+버퍼에 `component_id="format-picker-table"`로 제자리 치환한다. 선택 결과는
+분석 결과의 두 번째 스트림 명세 행만 교체한다. 취소·확정 같은 선택
 라이프사이클 원문은 F12에만 보존하며, TUI에는 분석 두 줄과 실제 오류만 남긴다.
+Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은 제거됐다.
+앱 geometry 모델(`ColumnSpec`, `compute_*`, `hit_test`)이 컬럼·행·hit-test
+좌표 계산을 소유하고, Qt는 입력 이벤트 전달만 담당한다.
 
-다음 구현 단계에서는 이 자식 위젯을 Qt layout/list item 조판이 없는 단일
-`QPainter` 캔버스로 전환한다. 컬럼 폭·행 높이·padding·선택 행·hit-test
-사각형은 앱의 geometry 모델이 소유하고, Qt는 계산된 픽셀의 출력과 입력
-이벤트 전달만 담당한다. 이 전환은 기존 분석 카드의
+이 전환은 기존 분석 카드의
 `core.media.format_clean_stream_spec()` 순수 문자열 4컬럼 조판을 대체하지 않는다.
+장래에 문자열 조판이 아닌 단일 `QPainter` 캔버스가 필요해지면 같은 geometry
+모델이 픽셀 출력을 계산하고 Qt는 출력·입력 전달만 맡는다 — 좌표 소유권은
+이미 앱에 있으므로 렌더링 방식 교체가 판정·로그 계약을 바꾸지 않는다.
 
 > 상세 정책: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
 

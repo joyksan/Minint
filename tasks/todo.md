@@ -631,13 +631,13 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 
 **Acceptance criteria:**
 
-- [ ] §10.1이 실제 구현과 일치
-- [ ] `ui_and_signal_map.md`·`DEVELOPMENT_GUARDRAILS` §12-a와 모순되지 않음
-- [ ] CP949 → UTF-8 복구 결과가 보존됨
+- [x] §10.1이 실제 구현과 일치 (문자열 조판 + controller production 사용 + geometry 좌표 소유 — `GridTextEdit` 자식위젯 stale 서술 제거, 캔버스는 장래 방향으로)
+- [x] `ui_and_signal_map.md`·`DEVELOPMENT_GUARDRAILS` §12-a와 모순되지 않음 (세 문서 모두 문자열 조판 + geometry 소유로 일치)
+- [x] CP949 → UTF-8 복구 결과가 보존됨 (diff 12+/6- 로 §10.1에 한정, 인코딩 손상 없음)
 
 **Verification:**
 
-- [ ] Manual check: 세 문서의 포맷 선택기 서술 일치 확인
+- [x] Manual check: 세 문서의 포맷 선택기 서술 일치 확인 (문자열 조판 + controller + geometry 소유 — 3문서 일치)
 
 **Dependencies:** Task 8
 **Files likely touched:**
