@@ -58,6 +58,17 @@ bgutil은 버전 판정).
 - [ ] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
   F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
 
+## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
+
+- [ ] **D1**: pick flow deep 폐기 — `_start_pick_flow` (`main_window.py:2072`)의 `deep=True` 제거,
+  `extracted_data` v_list/a_list 재사용. `sb0` 등 비다운로드 행 제외. AC: pick 표 2초 내 렌더 + suite 그린.
+- [ ] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
+  AC: 스톨 시 45초+α 내 FAIL 마감 테스트.
+- [ ] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
+  AC: 재수급 경로 F12 추적 가능 + suite 그린.
+- [ ] **D4**: 사용 yt-dlp 실체 확정 — in-process import가 writable-base 자가수급본인지 `.venv`/`.pylib`인지
+  기동 시 1줄 증명 (터미널 `Downloading m3u8 information` 정지 + 과거 꼬임 전례). AC: 판별 로그 + 테스트.
+
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 
 - [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — `_emit_non_progress`에서 TUI로 가는 것을
