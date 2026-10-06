@@ -198,6 +198,12 @@
   - [TUI/F12 분리] TUI는 `'<원인> → <조치>'` 한 줄(≤55자), 원문은 `to_tui=False`로 F12에 전량 보존(§3-47). 실측: HTTP 404 줄이 **111자 → 62자**로 줄었다.
   - [금지] `err_msg`/`ex_str`에 마커를 `in`으로 찾는 판정. `components.py`의 바이너리 판정(`if "gpl" not in low`)처럼 **입력 데이터**를 다루는 것은 범위 밖이나, **로그 출력을 읽어 행동을 정하는 것**은 금지다.
   - [회귀 방지] `test_error_codes_cover_observed_failures` / `test_classify_keeps_original_for_f12` / `test_cookie_popup_covers_membership_and_age`(문자열 마커가 코드에 없음을 단언)가 고정한다.
+- [ ] 50. **취소 상태 live 공유 (2026-10-07 실측)**: `DownloadWorker.state` property는 매번 새 dict를 반환하지 않는다. `_live_state` 단일 객체를 공유하고 `_on_canceled`/`_on_skip`이 그 객체를 직접 갱신한다. ctx는 그 참조를 든다 — 스냅샷이면 hook 틱이 취소를 영원히 못 본다 (ESC 무반응 실측).
+- [ ] 51. **배치 분모 누적합 (2026-10-07 실측)**: `_done_base`에 완료 파일 total을 누적하고 매 틱 `(base+done)/(base+total)`로 합산한다. total 미상 시 직전값 동결, 결과는 `max(pct, _last_pct)` 클램프. 스위치 1틱만 합산하고 이후 per-file로 돌아가는 회귀 금지 (98~99% 동결 실측).
+- [ ] 52. **진행 슬롯 닫기 (2026-10-07 실측)**: finalize는 결론 전에 `close_slot`(`is_progress=True`, 줄 없음, F12 미적재)으로 바 슬롯을 제거한다. 성공 바 잔류(99% 동결) 금지. 미추적 슬롯 닫기도 stray 줄 없이 조용해야 한다.
+- [ ] 53. **수치 문자열 절단 금지 (2026-10-07 실측)**: 폭 맞추기 위한 앞자리 슬라이스(`s[-8:]`) 금지. 짧으면 `rjust`, 길면 그대로 둔다 — `"0.10 MB/s"`가 `".10 MB/s"`로 mangling되던 결함. 값 정확성이 폭보다 우선한다.
+- [ ] 54. **취소 정리 배선 (2026-10-07 실측)**: hook 틱에서 `tmpfilename`/`filename`을 `ctx._last_tmpfile`에 기록하고 항목 시작 시 리셋한다. dispatch 취소 양 경로(`"canceled"` 반환 + `UserCanceledDownload` raise)에서 `_cleanup_canceled_tmp`를 호출한다. VOD만 삭제하고 live(`is_live_hint`) 부분저장은 보존한다. 레거시에도 없던 배선이었음 (단절이 아니라 미구현).
+- [ ] 55. **취소줄 단일 소유 (2026-10-07 실측)**: 즉시 피드백 줄은 `abort_download` 1건이 소유하고, finalizer는 `ABORT` 재발행 없이 `batch finished` 결론만 남긴다. 중복 취소줄 금지.
 
 ---
 
@@ -265,6 +271,14 @@
 - [ ] ❌ **`pylib_bootstrap` 등에서 `del sys.modules`로 캐시를 날려 `No suitable extractor` 오류를 내는 것**: 모듈 딕셔너리를 임의 삭제하여 yt-dlp 추출기 레지스트리를 0개로 증발시키는 행위 금지.
 - [ ] ❌ **치지직 등 불필요한 플랫폼에 `POT [-]` 로그를 남발하거나 단일 작업 내 빈 줄을 남발하는 것**: 미디어 전환 시에만 1줄 분리(`add_concise_task_separator`)하고, PO 토큰이 불필요한 플랫폼은 POT 로깅을 전면 생략할 것.
 - [ ] ❌ **TUI 로그 콘솔 텍스트에 청록색 등 유색 텍스트를 무단 사용하여 가독성을 훼손하는 것**: 순수 화이트(#ffffff) 기본 조판 원칙을 위배하고 시스템 심각 오류(레드), 경고(옐로) 외의 본문 텍스트에 임의의 색상을 입히는 행위 금지.
+- [ ] ❌ **렌더러가 `│` 개수·위치를 세어 컬럼을 강제 복원 렌더링하는 것** (2026-10-07): 깨진 줄을 렌더러가 정규식·슬라이스로 재조립하면 판정이 두 곳에 생긴다. 깨진 입력은 발행측에서 고치고, 렌더러는 `LogEvent` 필드·`spans`만 투영한다. 기능 확장 시 텍스트 인식으로 세로줄 맞추던 관행의 종결.
+- [ ] ❌ **`state` property가 매번 새 dict 스냅샷을 반환하는 것** (2026-10-07): ctx가 옛 dict에 고정돼 hook이 취소를 못 본다 (ESC 무반응 실측). live dict 단일 객체 공유만 허용.
+- [ ] ❌ **스위치 1틱만 합산하고 이후 per-file로 돌아가는 것** (2026-10-07): 클램프에 98~99%로 굳는다. `_done_base` 매 틱 합산만 허용.
+- [ ] ❌ **슬롯 닫기 없이 finalize 결론을 내는 것** (2026-10-07): 성공 바가 99% 동결 잔류한다. 결론 전 `close_slot` 필수.
+- [ ] ❌ **수치 문자열 앞자리를 슬라이스로 자르는 것** (2026-10-07): `s[-8:]`가 `"0.10 MB/s"`를 `".10 MB/s"`로 mangling. 짧으면 `rjust`, 길면 그대로.
+- [ ] ❌ **tmp 추적 없이 취소 정리를 기대하는 것** (2026-10-07): hook 틱 `tmpfilename` 기록·항목 리셋·양 경로 cleanup 없이 `.part` 잔류를 방치 금지. live 부분저장 삭제도 금지.
+- [ ] ❌ **abort와 finalizer에서 취소줄을 이중 발행하는 것** (2026-10-07): `abort_download` 1건만, finalizer는 결론만.
+- [ ] ❌ **logger `%` 진행 tick을 F12에 적재하는 것** (2026-10-07): TUI 바가 주인. `%` tick에 `is_progress` 필수 (§3-47).
 
 ---
 
