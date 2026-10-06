@@ -1,0 +1,30 @@
+"""A1: executor 다운로드 실패 단일 발행 — FAIL 1건 + detail 원문."""
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+from minint.infra.provisioning import executor as ex_mod
+
+
+def test_settle_download_failure_single_emit(tmp_path, monkeypatch):
+    raw_calls = []
+    f12_calls = []
+    monkeypatch.setattr(
+        ex_mod.raw_log, "raw",
+        lambda tag, ev, **kw: raw_calls.append((tag, ev, kw)),
+    )
+    monkeypatch.setattr(
+        ex_mod, "log_f12_net", lambda *a, **k: f12_calls.append((a, k)),
+    )
+    ex = ex_mod.Executor(base_dir=Path(str(tmp_path)))
+    plan = SimpleNamespace(component="ffmpeg")
+    dl_result = SimpleNamespace(success=False, error="boom-403", bytes_downloaded=0)
+    res = asyncio.run(ex._settle_download(plan, dl_result))
+    assert res.success is False
+    fails = [c for c in raw_calls if getattr(c[1], "status", "") == "FAIL"]
+    assert len(fails) == 1, f"FAIL 발행 {len(fails)}건"
+    assert getattr(fails[0][1], "detail", "") == "boom-403"
+    assert not any(
+        "download failed for ffmpeg" in str(a[0][0]) for a in f12_calls
+    ), "동일 사건 log_f12_net 병행 잔류"

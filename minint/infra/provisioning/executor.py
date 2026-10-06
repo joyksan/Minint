@@ -679,14 +679,14 @@ class Executor:
         if not dl_result or not dl_result.success:
             error_msg = dl_result.error if dl_result else "download task vanished"
             # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
+            # [A1] 동일 사건 이중 발행 제거 — 원문은 같은 발행의 detail로 싣는다.
             self._emit("DEPS", "FAIL", scope,
                        log_error.summarize(
                            f"download failed: {error_msg}",
                            fallback=log_error.ErrorCode.DOWNLOAD_FAILED,
                        ),
                        component_id=comp_id, is_progress=False, is_error=True,
-                       pct=pct, speed=speed, nm=nm)
-            log_f12_net(f"download failed for {plan.component}: {error_msg}", is_error=True)
+                       pct=pct, speed=speed, nm=nm, detail=error_msg)
             return ProvisionResult(
                 plan.component, False, error=error_msg, action="fail"
             )
