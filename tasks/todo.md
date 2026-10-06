@@ -578,8 +578,10 @@ CTRL  startup_coord  update failed → check logs (F12)                         
 - [x] `node_exe()`의 중복 `return`이 단일 `return`으로 축약 (동작 동일 — 분기별 동일 값 반환이었음)
 - [x] `missing_members()`의 `pass` 분기 제거 (판정·진단 하나의 표 유지 — 긍정 조건 서술로 전환)
 - [x] `auditor.py` 끝 개행 복구
-- [ ] geometry 모델 존치/제거 결정이 문서에 기록됨 → Q1 사용자 결정 대기
-- [ ] 제거 대상은 테스트 참조까지 함께 정리 (Q1 결정 후)
+- [x] geometry 모델 존치/제거 결정이 문서에 기록됨 → Q1 **유지** 판정 (가드레일 §12-a + §10.1 캔버스 자산)
+- [ ] 제거 대상은 테스트 참조까지 함께 정리 (Q1 유지 판정으로 **해당 없음** — 아래 T10 정정으로 대체)
+
+**Q1 판정 반영 (2026-10-06)**: geometry 블록 삭제 안 함. 대신 T10에서 §10.1을 현재 구현(문자열 조판 + keyboard 컨트롤러, geometry는 좌표 계산 담당)에 맞게 정정한다.
 
 **Verification:**
 
@@ -1047,11 +1049,11 @@ Mirror("github_minint_ffmpeg", "https://api.github.com/repos/joyksan/Minint/rele
 
 | # | 질문 | 기본 가정 |
 | --- | :--- | :--- |
-| Q1 | geometry 모델(`hit_test`·`compute_*`)을 제거할가, 유지할가? | **제거** — production 미사용. 유지 시 문서 정정으로 끝내야 함 |
+| Q1 | geometry 모델(`hit_test`·`compute_*`)을 제거할가, 유지할가? | **유지 (2026-10-06 문서 대조 판정)** — 가드레일 §12-a[x]가 모델을 좌표 계산 소유자로 못박았고, `design_philosophy.md` §10.1이 캔버스 전환 자산으로 선언. T8의 "production 미사용" 전제는 오판 (`FormatPickerController`가 production 사용 중, `main_window.py:2086`). `hit_test` 무호출은 맞으나 테스트 20건이 모델을 고정. T10에서 §10.1 stale 서술("현재 자식 위젯")을 정정한다 |
 | Q2 | heal 상한을 몇 회로 할가? | **취소** — 상한은 설계 결함을 시야에서 지운다. Task 3에서 원인 노출로 대체 |
 | Q3 | Windows zip 정규화 후 `node_exe()` 폴백을 즉시 제거할가? | **제거** — 정규화가 정상 동작하면 불필요. Task 1 검증에서 확인 후 결정 |
 | Q4 | 기존 Windows 한정 실패 4건을 이번에 함께 고칠가? | **범위 외** — 사전 존재. 별도 과제로 분리 권장 |
-| Q5 | ffmpeg 버전을 무엇으로 핀할가? (`latest` 리터럴은 상류 신규 빌드 영원히 미감지, 바이너리 문자열(`N-…`) 비교는 무한 재수급) | **미정 — 설계 결정 필요** (후보: 빌드ID/다이제스트 저장. Task 28로 승격 가능) |
+| Q5 | ffmpeg 버전을 무엇으로 핀할가? (`latest` 리터럴은 상류 신규 빌드 영원히 미감지, 바이너리 문자열(`N-…`) 비교는 무한 재수급) | **다이제스트 저장 (2026-10-06 문서 대조 판정)** — BtbN `checksums.sha256` 자산 해시를 record에 저장, stale 판정 시 대조 (v3.8.4 plan + 가드레일 27 신뢰 루트 재사용, 새 엔드포인트·실행 프로브 없음). 빌드ID 비교안은 기각 (상류 기준점 없음 — 에셋명·태그 고정). 선행 결함: 현 planner가 `checksums.sha256` 파일명을 인식 못해 ffmpeg은 T25 후에도 UNVERIFIED (Task 28 범위) |
 
 ---
 
