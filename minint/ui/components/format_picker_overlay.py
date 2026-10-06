@@ -430,8 +430,19 @@ class FormatPickerController(QObject):
             return
         lines = self.build_format_picker_lines()
         # 전체 블록을 단일 component_id로 관리
-        # 기존 블록 제거 후 새로 추가
-        self._console.replace_component(self.COMPONENT_ID, "\n".join(lines))
+        # replace는 교체만 하고 삽입하지 않으므로, 첫 표시는 버스로 발행해
+        # 엔트리를 만든다 (없으면 표가 뜨지 않고 키만 먹는 유령 상태가 된다).
+        if self._console.replace_component(self.COMPONENT_ID, "\n".join(lines)):
+            return
+        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.core.diagnostics.log_emitter_service import emit_event
+
+        raw_log.raw(
+            "dl",
+            emit_event("DL", "RUN", "YT", "\n".join(lines)),
+            to_tui=True,
+            component_id=self.COMPONENT_ID,
+        )
 
     def remove_from_console(self):
         """콘솔에서 포맷 선택 표 블록 제거."""

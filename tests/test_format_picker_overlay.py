@@ -111,6 +111,31 @@ def test_format_picker_controller_init_and_format_lines():
     assert any("(Focus)" in line for line in lines)
 
 
+def test_render_to_console_falls_back_to_bus_when_no_slot():
+    """replace 실패(첫 표시) 시 버스로 발행해 엔트리를 만든다 — 유령 표 방지."""
+    from unittest.mock import patch
+
+    _ensure_qapp()
+    v_list, a_list = _sample_formats()
+    ctrl = FormatPickerOverlay(v_list, a_list)
+
+    class _NoSlotConsole:
+        def replace_component(self, component_id, msg):
+            return False
+
+    ctrl.set_console(_NoSlotConsole())
+    emitted = []
+    with patch(
+        "minint.core.diagnostics.raw_log_handler.raw", autospec=True
+    ) as raw_fn:
+        raw_fn.side_effect = lambda *a, **k: emitted.append((a, k))
+        ctrl.render_to_console()
+    assert len(emitted) == 1
+    args, kwargs = emitted[0]
+    assert args[0] == "dl"
+    assert kwargs.get("component_id") == ctrl.COMPONENT_ID
+
+
 def test_format_picker_controller_empty_fallbacks():
     """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()
