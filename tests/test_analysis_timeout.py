@@ -82,6 +82,9 @@ class _TimeoutFake:
         self.abandoned += 1
         self._state = replace(self._state, analyzing=False)
 
+    def _clear_pick_key_handler(self):
+        main_module.MainWindow._clear_pick_key_handler(self)
+
     def update_ui_state(self):
         self.ui_updates += 1
 

@@ -142,6 +142,39 @@ def test_render_to_console_appends_directly_when_no_slot():
     assert kwargs.get("verbatim") is True
 
 
+def test_remove_component_deletes_entry_for_dynamic_position():
+    """husk 제거 — 다음 표가 옛 자리에 튀어나오지 않고 끝에서 새로 난다."""
+    _ensure_qapp()
+    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+    console = ConciseLogConsole(GridTextEdit())
+    console.append("old line", False, False, None, True, component_id="format-picker-table")
+    assert console.remove_component("format-picker-table") is True
+    assert all(
+        e.get("component_id") != "format-picker-table" for e in console._buffer
+    )
+    assert console.remove_component("format-picker-table") is False
+
+
+def test_pick_key_handler_forwards_arrows_to_callback():
+    """url_input 포커스가 화살표를 삼켜도 핸들러로 간다."""
+    _ensure_qapp()
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    from minint.ui.components.action_bar import ActionBarWidget
+
+    bar = ActionBarWidget()
+    seen = []
+    bar.pick_key_handler = lambda key, mods: seen.append(key)
+    ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    assert bar.eventFilter(bar.url_input, ev) is True
+    assert seen == [Qt.Key.Key_Left]
+    bar.pick_key_handler = None
+    ev2 = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    assert bar.eventFilter(bar.url_input, ev2) is False
+
+
 def test_format_picker_controller_empty_fallbacks():
     """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()

@@ -411,6 +411,7 @@ def format_picker_lines(
         indent + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
         + gap + "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
     )
+    emit()  # 헤더-데이터 구분 여백 (구분감용 한 줄)
 
     rows_v = list(v_rows or [])
     rows_a = list(a_rows or [])

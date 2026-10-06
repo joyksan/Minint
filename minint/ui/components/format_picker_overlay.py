@@ -448,10 +448,15 @@ class FormatPickerController(QObject):
                 pass
 
     def remove_from_console(self):
-        """콘솔에서 포맷 선택 표 블록 제거."""
+        """콘솔에서 포맷 선택 표 블록 제거 — 엔트리ごと 삭제한다."""
         if self._console is None:
             return
-        # 빈 문자열로 치환하여 제거 효과
+        remove = getattr(self._console, "remove_component", None)
+        if callable(remove):
+            # husk를 남기면 다음 표가 옛 자리에 튀어나온다 (위치 고정 버그).
+            remove(self.COMPONENT_ID)
+            return
+        # 구 콘솔 API — 빈 문자열 치환으로 숨긴다.
         self._console.replace_component(self.COMPONENT_ID, "")
 
     # --- 선택 상태 동기화 ---

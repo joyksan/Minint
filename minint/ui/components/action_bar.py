@@ -78,6 +78,9 @@ class ActionBarWidget(QGroupBox):
         self._analyze_timer = QTimer(self)
         self._analyze_timer.setSingleShot(True)
         self._analyze_timer.timeout.connect(self._on_debounce_timeout)
+        # pick 표 표시 중 url_input 키 가로채기 콜백 — MainWindow가 설정/해제.
+        # None이면 가로채지 않는다. (key, modifiers) -> None.
+        self.pick_key_handler = None
 
         self._setup_ui()
         self.setFont(theme.get_tui_font(10))
@@ -144,6 +147,25 @@ class ActionBarWidget(QGroupBox):
             and event.key() == Qt.Key.Key_Escape
         ):
             self.esc_requested.emit()
+            return True
+        # [pick 키 가로채기] pick 표가 떠 있는 동안 url_input 포커스가
+        # 화살표·Tab·Enter를 삼켜 컨트롤러에 닿지 않는다. 핸들러가 있으면
+        # 내비게이션 키를 그리로 보내고 소비한다 (Escape는 기존 경로 유지).
+        if (
+            obj is self.url_input
+            and event.type() == QEvent.Type.KeyPress
+            and self.pick_key_handler is not None
+            and event.key() in (
+                Qt.Key.Key_Left, Qt.Key.Key_Right,
+                Qt.Key.Key_Up, Qt.Key.Key_Down,
+                Qt.Key.Key_Return, Qt.Key.Key_Enter,
+                Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
+            )
+        ):
+            try:
+                self.pick_key_handler(event.key(), event.modifiers())
+            except Exception:  # noqa: BLE001, S110 — 키 처리가 입력을 막지 않음
+                pass
             return True
         return super().eventFilter(obj, event)
 

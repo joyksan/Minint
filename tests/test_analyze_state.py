@@ -152,6 +152,12 @@ class _FakeMain:
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
 
+    def _on_pick_key(self, key, modifiers):
+        main_module.MainWindow._on_pick_key(self, key, modifiers)
+
+    def _clear_pick_key_handler(self):
+        main_module.MainWindow._clear_pick_key_handler(self)
+
     def _on_format_confirmed(self, v_id, a_id):
         main_module.MainWindow._on_format_confirmed(self, v_id, a_id)
 

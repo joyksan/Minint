@@ -124,6 +124,14 @@ class TestFormatPickerLinesContract:
         lines = format_picker_lines(v, a, "video", 0, 0)
         assert not any(" - " in x or x.rstrip().endswith(" -") for x in lines)
 
+    def test_blank_between_headers_and_first_row(self):
+        """컬럼 헤더와 첫 데이터 행 사이에 빈 줄 — 구분감용 한 줄."""
+        v, a = _sample()
+        lines = format_picker_lines(v, a, "video", 0, 0)
+        hi = next(i for i, x in enumerate(lines) if "BITRATE" in x and "RES" in x)
+        assert lines[hi + 1].strip() == ""
+        assert "1080p" in lines[hi + 2]
+
     def test_empty_input_yields_fallback_rows(self):
         """빈 입력에도 none/auto fallback 행이 문자열로 조판된다."""
         v = normalize_video_formats([])

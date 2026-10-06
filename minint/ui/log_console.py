@@ -441,6 +441,23 @@ class ConciseLogConsole:
                 return True
         return False
 
+    def remove_component(self, component_id: str) -> bool:
+        """component_id 엔트리 제거 (버퍼+화면) — 다음 표시는 끝에서 새로 난다.
+
+        [위치 고정 버그] remove가 빈 문자열 치환이면 husk 엔트리가 옛 자리에
+        남아, 다음 pick 표가 이전 작업 분석줄 다음에 튀어나온다.
+        clear_component(진행 슬롯 전용)와 달리 추적 여부와 무관하게 제거한다.
+        """
+        if not component_id:
+            return False
+        before = len(self._buffer)
+        self._buffer = [e for e in self._buffer if e.get("component_id") != component_id]
+        if len(self._buffer) == before:
+            return False
+        self._progress_lines.pop(component_id, None)
+        self.reflow()
+        return True
+
     def clear_component(self, component_id: str) -> bool:
         """추적 중인 진행 슬롯을 화면·버퍼에서 제거한다.
 

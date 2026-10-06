@@ -1531,6 +1531,7 @@ class MainWindow(QMainWindow):
         self._pick_pending = False
         self._pick_targets = []
         self.ctrl._set_picking(False)
+        self._clear_pick_key_handler()
         self.update_ui_state()
         self.append_concise_log(
             log_emitter.emit_event(
@@ -2127,9 +2128,37 @@ class MainWindow(QMainWindow):
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
         self._format_picker_controller = ctrl
+        # url_input 포커스가 화살표·Tab·Enter를 삼키므로 pick 중에는 가로챈다.
+        if getattr(self, "action_bar", None) is not None:
+            self.action_bar.pick_key_handler = self._on_pick_key
 
         # 초기 렌더링
         ctrl.render_to_console()
+
+    def _on_pick_key(self, key, modifiers) -> None:
+        """pick 표 표시 중 url_input 키 가로채기 — 컨트롤러로 라우팅."""
+        from PySide6.QtCore import Qt
+
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is None:
+            return
+        shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        if key == Qt.Key.Key_Tab:
+            ctrl.on_backtab() if shift else ctrl.on_tab()
+        elif key == Qt.Key.Key_Left:
+            ctrl.on_left()
+        elif key == Qt.Key.Key_Right:
+            ctrl.on_right()
+        elif key == Qt.Key.Key_Up:
+            ctrl.on_up()
+        elif key == Qt.Key.Key_Down:
+            ctrl.on_down()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            ctrl.on_enter()
+
+    def _clear_pick_key_handler(self) -> None:
+        if getattr(self, "action_bar", None) is not None:
+            self.action_bar.pick_key_handler = None
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
         # 포맷 선택 컨트롤러 정리
@@ -2137,6 +2166,7 @@ class MainWindow(QMainWindow):
         if ctrl:
             ctrl.remove_from_console()
             self._format_picker_controller = None
+        self._clear_pick_key_handler()
 
         self.ctrl._set_picking(False)
         targets = getattr(self, "_pick_targets", None)
@@ -2168,6 +2198,7 @@ class MainWindow(QMainWindow):
         if ctrl:
             ctrl.remove_from_console()
             self._format_picker_controller = None
+        self._clear_pick_key_handler()
 
         self.ctrl._set_picking(False)
         self._pick_pending = False
