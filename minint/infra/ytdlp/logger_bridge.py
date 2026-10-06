@@ -26,6 +26,7 @@ yt-dlp이 진행을 두 경로로 낸다:
 바뀌면 조용히 틀린다. yt-dlp 신호(`d["status"]`)로 푸는 게 정확하다.
 """
 import os
+import re
 import threading
 
 from minint.core.text_parser import clean_ansi
@@ -42,7 +43,13 @@ _ALREADY_DOWNLOADED = "has already been downloaded"
 # 한 ID를 공유해야 "한 파일 = 한 줄"이 성립한다.
 # [참고] infra에 두지 않는다. 이 값은 TUI 렌더 계약의 일부이고 infra 계층을
 # ui 계약에 묶으면 의존 방향이 뒤집힌다. `progress_emitter`가 여기를 임포트한다.
+# [P3-10] 진행 하트비트의 **소유자 ID**. **단일 출처**.
 PROGRESS_COMPONENT_ID = "dl_progress"
+
+# [F12 tick 차단] `[download] 42.1% ...` 진행 chat은 F12에도 쌓지 않는다.
+# 문자열로 완료를 판정하는 게 아니라(ADR-018 준수), 고빈도 갱신물의 채널
+# 제외다 — 완료·실패는 hooks/finalizer 구조 신호가 담당한다.
+_PROGRESS_TICK_RE = re.compile(r"\[\s*download\s*\]\s*[\d.]+%")
 
 
 class YtLoggerBridge:
@@ -122,6 +129,7 @@ class YtLoggerBridge:
         # [C1/결정 a] TUI에는 finished/error 계열만. info/debug 작업 내역
         # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
         # "로거는 원문을 F12에 담는 통로" 선언과 일치시킨다. 진행 틱은 hooks 전담.
+        # [tick F12 제외] `%` 진행 chat은 F12·파일에도 쌓지 않는다 (TUI 바가 주인).
         raw_log.raw(
             "ytdlp",
             LogEvent(
@@ -132,6 +140,7 @@ class YtLoggerBridge:
                 is_error=level == "error",
             ),
             to_tui=(level in ("warning", "error")),
+            is_progress=bool(_PROGRESS_TICK_RE.search(clean_msg)),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.
         # 종전엔 `[download] Merging formats into` 문자열을 보고

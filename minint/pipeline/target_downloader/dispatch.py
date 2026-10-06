@@ -1,5 +1,6 @@
 ##### target_downloader/dispatch.py - 다운로드 디스패처 (메인 엔트리포인트)
 """개별 항목 다운로드 — 사전 분류 스킵 및 정적 디스패치 테이블 실행."""
+from minint.pipeline import progress_emitter_service as _pe
 from minint.pipeline.classifier_service import ContentKind
 from minint.pipeline.target_downloader.chzzk import (
     _download_chzzk,
@@ -86,6 +87,10 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         if result == "skip" and skip_targets is not None:
             skip_targets.append((item.url, "skipped"))
         return result
+    except _pe.UserCanceledDownload:
+        # [취소 배선] hook 틱에서 올라온 중단은 실패가 아니다 — 조용히 전파.
+        # 실패 누적·재시도 없이 워커 루프가 ABORT로 마감한다.
+        return "canceled"
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"dispatch error: {ex}", failed_targets)
         return False

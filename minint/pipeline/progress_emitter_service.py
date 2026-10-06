@@ -49,6 +49,16 @@ def _dl_spec(ctx):
 
 def hook(ctx, d):
     """yt-dlp progress_hook 콜백 — downloading→틱, finished→완료 메타."""
+    # [취소 배선] 진행 중 ESC는 여기서 멈춘다. 워커 루프의 항목 경계 검사는
+    # 수 GB 단일 다운로드에 닿지 않아, 틱을 타는 이 지점이 유일한 중단점이다.
+    # yt-dlp은 hook 예외를 위로 올리며 다운로드를 중단한다 (.part 잔류).
+    try:
+        state = getattr(ctx, "state", None)
+        canceled = state.get("canceled") if isinstance(state, dict) else getattr(state, "canceled", False)
+    except Exception:  # noqa: BLE001 — 상태 확인 실패는 진행 계속
+        canceled = False
+    if canceled:
+        raise UserCanceledDownload("canceled by user")
     status = d.get("status")
     # [skip 계약] 실제 바이트가 흐른 증거. 스킵된 파일에는 hook 이벤트가 없다.
     if d.get("downloaded_bytes"):
@@ -77,6 +87,14 @@ _TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
 # [단일 출처] `yt_logger_bridge`의 로거 틱과 같은 ID여야 두 경로가 한 줄을
 # 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
 _DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
+
+
+class UserCanceledDownload(Exception):
+    """진행 중 사용자 취소 — hook이 틱에서 올린다.
+
+    heal·재시도·에러 기록을 전부 우회한다. 호출자는 잡아서 조용히
+    "canceled"로 마감한다 (실패 아님).
+    """
 
 
 def _normalized_pct(ctx, done, total, filename):

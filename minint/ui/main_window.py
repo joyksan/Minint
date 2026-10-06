@@ -857,6 +857,9 @@ class MainWindow(QMainWindow):
 
     def abort_download(self):
         if self.ctrl.running:
+            # [중복 취소줄 방지] 이미 취소됐으면 조용히 — ESC 연타가 ABORT를 쌓던 결함.
+            if self.ctrl.state.canceled:
+                return
             self.ctrl.request_cancel()
             self.append_concise_log(
                 log_emitter.emit_event("DL", "ABORT", "-", "download canceled by user"),

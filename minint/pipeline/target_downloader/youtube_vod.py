@@ -19,6 +19,7 @@ from minint.core.diagnostics.raw_log_handler import log_f12_net
 # venv의 yt_dlp를 집어삼킬 여지가 생긴다(ADR-007의 3중 중복 부활).
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.ytdlp.inprocess import download as _yt_download
+from minint.pipeline import progress_emitter_service as _pe
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.target_downloader.error import (
     _emit_error_log,
@@ -313,6 +314,8 @@ def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
 
     try:
         return True, _yt_download(url, opts)
+    except _pe.UserCanceledDownload:
+        raise
     except Exception as ex:  # noqa: BLE001
         # [DownloadError도 이 한 갈래로 온다]
         # 종전엔 `except _download_error_class()`와 `except Exception` 두
