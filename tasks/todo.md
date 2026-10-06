@@ -852,14 +852,14 @@ LOGGING_POLICY §3 원문: "**발행자는 수치를 `LogEvent` 필드(`pct`, `s
 
 **Acceptance criteria:**
 
-- [ ] 첫 실행 판정 진입점이 하나
-- [ ] 호출부가 모두 그 진입점을 사용
-- [ ] 판정 기준(설정 파일 존재)이 문서와 일치
+- [x] 첫 실행 판정 진입점이 하나 (`is_first_run()` — `_first_run_cached` 래퍼 삭제)
+- [x] 호출부가 모두 그 진입점을 사용 (`workers/updater`·`main_window`·`_missing_status` + 테스트 패치 6건 전부 `is_first_run`)
+- [x] 판정 기준이 문서와 일치 (§45 verdict 기준으로 docstring 정정 — todo의 "설정 파일 존재" 서술은 §45 이전 기준의 잔재. 코드는 이미 verdict였고 문서만 뒤처져 있었다)
 
 **Verification:**
 
-- [ ] Tests pass: `uv run pytest tests/test_first_run_fetch_ux.py tests/test_config_state_paths.py -q`
-- [ ] Manual check: `git grep -n "is_first_run\|_first_run_cached" minint/` 결과가 단일 정의 + 다수 호출
+- [x] Tests pass: `uv run pytest tests/test_first_run_fetch_ux.py tests/test_config_state_paths.py tests/test_deps_self_healing_e2e.py tests/test_deps_missing_scenarios.py -q` → 60 passed, 14 skipped
+- [x] Manual check: `git grep -n "is_first_run\|_first_run_cached" minint/` 결과가 단일 정의 + 다수 호출 (`_first_run_cached` 0건)
 
 **Dependencies:** Task 7
 **Files likely touched:**

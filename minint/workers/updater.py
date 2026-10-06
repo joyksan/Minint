@@ -105,7 +105,7 @@ class UpdateWorker(QThread):
         # [판정 권한 제거] 종전 여기서 `all_ok`을 만들어 READY를 냈다. 이 워커는
         # heal을 모르므로 그 판정은 항상 **heal 이전**이다 — 즉 늦었다.
         # 판정은 상위(StartupCoordinator) 단독. 여기서는 사실만 모은다.
-        first_run = updater._first_run_cached()
+        first_run = updater.is_first_run()
         scope_map = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "pot": "POT", "bgutil": "BGUT"}
         # 첫 실행: 무엇을 준비 중인지 1줄로 선언하고, 검사 결과는 띄우지 않는다.
         # 의존성 라인(not installed 등)이 곧바로 progress bar(수급 진행)로

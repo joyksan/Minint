@@ -54,7 +54,7 @@ def test_blocking_summary_is_recovery_warn_not_hard_fail(monkeypatch):
         ],
     )
     monkeypatch.setattr(
-        "minint.infra.updater._first_run_cached", lambda: False
+        "minint.infra.updater.is_first_run", lambda: False
     )
 
     from PySide6.QtCore import QCoreApplication

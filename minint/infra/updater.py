@@ -74,27 +74,17 @@ def startup_state():
 
 
 def is_first_run() -> bool:
-    """첫 실행인가 — 설정 파일(dl_config.json)의 존재로 판별.
+    """첫 실행인가 — `startup_state()` 판정으로 (단일 진입점, Task 13).
 
-    [판별 기준] 설정 파일이 없다 = 앱을 한 번도 실행한 적 없다.
-    설정·로그·의존성이 모두 앱 상태 루트(~/.config/minint)에 있으므로
-    이 파일은 "앱 상태가 생성되었다"는 사실 그 자체다.
-
-    [왜 deps 레지스트리가 아니라 파일 존재로 보나]
-    deps가 비어 있는 상태는 '설치 실패'와 '미실행'이 구분되지 않는다.
-    파일 존재는 그 둘을 확실히 갈라준다.
-
-    [프로세스 고정] 판별 결과는 기동 시 1회만 읽으면 불변이므로
-    모듈 전역에 고정한다. 판정 로직이 매번 디스크를 읽지 않는다.
+    [판별 기준] `StartupStateResolver` verdict `State.FIRST_RUN`
+    (manifest·HealthReport·설정 조합 — 가드레일 §45). 설정 파일 존재
+    단독 판정은 폐기됐다: `dl_config.json`만 지워도 의존성이 멀쩡하면
+    FIRST_RUN이 아니다. 종전 docstring의 "설정 파일 존재" 서술은 그
+    이전 기준의 잔재라 정정한다.
     """
     from minint.infra.provisioning.verdict import State
 
     return startup_state() is State.FIRST_RUN
-
-
-def _first_run_cached() -> bool:
-    """Compatibility wrapper that always reflects current manifest facts."""
-    return is_first_run()
 
 
 def _missing_status() -> str:
@@ -103,7 +93,7 @@ def _missing_status() -> str:
     첫 실행 = 의존성 부재가 설계 의도(곧 수급한다) → FETCH (흰색)
     그 외   = 받아야 했는데 없다(장애)           → FAIL (빨강)
     """
-    return "FETCH" if _first_run_cached() else "FAIL"
+    return "FETCH" if is_first_run() else "FAIL"
 
 def installed_version(pypi_name):
     """Installed version string from binary (yt-dlp) or yt-dlp/ 패키지 (others).
