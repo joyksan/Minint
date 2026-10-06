@@ -58,12 +58,15 @@ bgutil은 버전 판정).
 - [x] **A0 (P0, ex-T29)**: CRASH 6건 — `error.py:84` · `youtube_vod.py:126/162` · `chzzk.py:47/76`
   (`raw(EVENT)` 1인자 + `emit_event(url=)`). AC: 6 경로 직접 호출 TypeError 0 + suite 그린.
   (2026-10-07 실측: 성공 다운로드가 `_emit_vod_success` 크래시로 FAIL 오기록되던 경로 — 수정됨)
-- [ ] **A1**: executor 다운로드 실패 단일 발행 — `_emit(:682)` + `log_f12_net(:689)` 병행을
+- [x] **A1**: executor 다운로드 실패 단일 발행 — `_emit(:682)` + `log_f12_net(:689)` 병행을
   `_emit(detail=error_msg)` 1회로. AC: 해당 경로 실패 시 FAIL 1건 + `detail` 원문 + suite 그린.
-- [ ] **A2**: executor 설치 실패 단일 발행 — `_emit(:708)` + `log_f12_net(:716)` 병행을 A1과 동형으로.
-  AC: A1과 동일.
-- [ ] **A3**: executor `_emit` detail 커버리지 — `detail` 없이 호출되는 `_emit` 전수 감사 후 원문 있는 곳에 부여
+  (2026-10-07 커밋 `6ee26a5`, 테스트 `test_executor_single_emit.py`)
+- [x] **A2**: executor 설치 실패 단일 발행 — `_emit(:708)` + `log_f12_net(:716)` 병행을 A1과 동형으로.
+  AC: A1과 동일. (2026-10-07 커밋 `1e6476e`)
+- [x] **A3**: executor `_emit` detail 커버리지 — `detail` 없이 호출되는 `_emit` 전수 감사 후 원문 있는 곳에 부여
   (verify `:750` 선례). AC: 근거 없는 `_emit` 0건 (없으면 "없음"으로 마감).
+  (2026-10-07 감사: `:650` settle 크래시에만 원문 있어 `detail` 부여+병행 제거 — 커밋 `dc4ab77`.
+  `:695` extracting 진행틱·`:761` OK 마감은 원문 없어 "없음" 마감)
 - [ ] **A4**: excepthook 버스 병행 — `main_window.py:2314` 미처리 예외를 `raw()` is_error로도 발행
   (excepthook 내 버스 호출 안전성 검증 포함). AC: 고의 예외 기동 시 F12에 traceback + suite 그린.
 - [ ] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:178/626` (세션 시작/종료),
