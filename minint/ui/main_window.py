@@ -1892,6 +1892,14 @@ class MainWindow(QMainWindow):
                     ctrl.on_down()
                     event.accept()
                     return
+                if key == Qt.Key.Key_Left:
+                    ctrl.on_left()
+                    event.accept()
+                    return
+                if key == Qt.Key.Key_Right:
+                    ctrl.on_right()
+                    event.accept()
+                    return
                 if key == Qt.Key.Key_Return or key == Qt.Key.Key_Enter:
                     ctrl.on_enter()
                     event.accept()

@@ -425,26 +425,27 @@ class FormatPickerController(QObject):
         )
 
     def render_to_console(self):
-        """콘솔에 포맷 선택 표 블록 적재 (component_id로 제자리 치환)."""
+        """콘솔에 포맷 선택 표 블록 적재 (component_id로 제자리 치환).
+
+        [TUI 전용] 표는 버스로 발행하지 않는다 — F12에 표 덤프가 쌓이지 않는다.
+        첫 표시도 직접 삽입한다 (replace-or-append).
+        """
         if self._console is None:
             return
         lines = self.build_format_picker_lines()
         # 전체 블록을 단일 component_id로 관리
-        # replace는 교체만 하고 삽입하지 않으므로, 첫 표시는 버스로 발행해
-        # 엔트리를 만든다 (없으면 표가 뜨지 않고 키만 먹는 유령 상태가 된다).
         if self._console.replace_component(self.COMPONENT_ID, "\n".join(lines)):
             return
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_event
-
-        evt = emit_event("DL", "RUN", "YT", "\n".join(lines))
-        evt.verbatim = True
-        raw_log.raw(
-            "dl",
-            evt,
-            to_tui=True,
-            component_id=self.COMPONENT_ID,
-        )
+        append = getattr(self._console, "append", None)
+        if callable(append):
+            try:
+                append(
+                    "\n".join(lines), False, False, None, True,
+                    component_id=self.COMPONENT_ID, verbatim=True,
+                )
+            except TypeError:
+                # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
+                pass
 
     def remove_from_console(self):
         """콘솔에서 포맷 선택 표 블록 제거."""
@@ -460,8 +461,18 @@ class FormatPickerController(QObject):
 
     # --- 키보드 액션 ---
     def on_tab(self):
-        """Tab: 포커스 컬럼 전환."""
+        """Tab: 포커스 컬럼 전환 (Qt 선점 시 동작 안 함 — Left/Right 권장)."""
         self._focus_column = "audio" if self._focus_column == "video" else "video"
+        self.sync_selection()
+
+    def on_left(self):
+        """Left: 비디오 컬럼으로 포커스."""
+        self._focus_column = "video"
+        self.sync_selection()
+
+    def on_right(self):
+        """Right: 오디오 컬럼으로 포커스."""
+        self._focus_column = "audio"
         self.sync_selection()
 
     def on_backtab(self):

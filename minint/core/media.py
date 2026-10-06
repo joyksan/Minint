@@ -369,9 +369,9 @@ def format_picker_lines(
     video_w = PICKER_VIDEO_COL_WIDTHS
     audio_w = PICKER_AUDIO_COL_WIDTHS
 
-    # 제목 행: 포커스 컬럼에만 (Focus) 를 붙인다. 포커스는 항상 하나다.
-    video_title = "VIDEO FORMATS" + (" (Focus)" if is_video_focus else "")
-    audio_title = "AUDIO FORMATS" + ("" if is_video_focus else " (Focus)")
+    # 제목: (Focus) 표기 폐지 — 포커스는 색(spans 후속)으로만. 양쪽 같은 줄.
+    video_title = "VIDEO FORMATS"
+    audio_title = "AUDIO FORMATS"
 
     # 제목 줄도 표와 같은 총 폭을 갖게 좌측 정렬한다.
     # (제목이 데이터보다 좁아도 괜찮다 — 오른쪽이 공백일 뿐이다)
@@ -400,9 +400,13 @@ def format_picker_lines(
         lines.append(str(text).ljust(total_w))
 
     emit()  # 상단 여백
+    # [로그 경계] 표 위 구분선 — 로그 덤프와 인터랙션 창을 떼어놓는다.
+    # QPainter 박스 대신 순수 텍스트 (verbatim-safe, 오버레이 불필요).
+    emit("─" * total_w)
     # [좌우 헤더 공용줄] 제목·컬럼 헤더는 좌우가 같은 줄에 있어야 높이가 어긋나지 않는다.
     # 좌 필드 = 마커 슬롯 + vb, 우 필드 = 마커 슬롯 + ab — 데이터 줄과 동일 배치.
     emit(indent + _fit(video_title, vb) + gap + "  " + _fit(audio_title, ab))
+    emit()
     emit(
         indent + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
         + gap + "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
@@ -416,19 +420,22 @@ def format_picker_lines(
         v = rows_v[i] if i < len(rows_v) else None
         a = rows_a[i] if i < len(rows_a) else None
 
-        # 좌우 컬럼 중 하나라도 선택 행이면 마커를 찍는다.
-        # 선택 상태는 컬럼마다 독립이므로 양쪽이 함께 표시될 수 있다.
+        # [단일 쐐기] `>`는 포커스 컬럼의 선택 행에만. 양쪽 표시는 혼란이 된다.
+        # 포커스는 색(spans 후속)으로만 구분하므로 텍스트 표기는 쐐기 하나다.
         #
         # [마커 슬롯] 마커는 셀 폭 밖의 별도 슬롯이므로 ' ' 마커 뒤에 공백 1칸을
         # 붙여 슬롯 폭(2)을 채운다. 그래야 마커가 있는 행과 없는 행의 이후 열
         # 위치가 어긋나지 않는다.
-        mv = "> " if i == int(sel_v) else "  "
-        ma = "> " if i == int(sel_a) else "  "
+        mv = "> " if (is_video_focus and i == int(sel_v)) else "  "
+        ma = "> " if ((not is_video_focus) and i == int(sel_a)) else "  "
 
         left = mv + _row_cells(_cells(v, video=True), video_w)
         right = ma + _row_cells(_cells(a, video=False), audio_w)
 
         emit(left + gap + right)
+
+    emit()
+    emit(_fit("Up/Down: move   Left/Right: side   Enter: pick   Esc: cancel", total_w))
 
     return lines
 
@@ -440,8 +447,9 @@ def _cells(row, video: bool) -> tuple:
     **애트리뷰트 접근**으로 읽는다. 덕분에 순수 dict/객체도 그대로 쓸 수 있다.
     """
     if row is None:
-        empty = ("-",) * (6 if video else 4)
-        return empty
+        # [빈 여백] 짧은 쪽 패딩 행은 `-`가 아니라 공백. 대시 나열은
+        # "데이터 누락/에러"로 오독되는 시각적 노이즈가 된다.
+        return ("",) * (6 if video else 4)
 
     def g(name: str, default: str = "-") -> str:
         val = getattr(row, name, default)

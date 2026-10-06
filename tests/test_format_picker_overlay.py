@@ -105,14 +105,14 @@ def test_format_picker_controller_init_and_format_lines():
     assert len(widths) == 1, f"행마다 폭이 다름: {widths}"
     # 구분선 글리프 없음
     assert not any("│" in line for line in lines)
-    # 선택 마커 존재
-    assert any(line.lstrip().startswith(">") for line in lines)
-    # 포커스 표시
-    assert any("(Focus)" in line for line in lines)
+    # 선택 마커는 포커스 측에만 하나
+    assert sum(1 for line in lines if line.lstrip().startswith(">")) == 1
+    # 포커스 텍스트 표기 폐지
+    assert not any("(Focus)" in line for line in lines)
 
 
-def test_render_to_console_falls_back_to_bus_when_no_slot():
-    """replace 실패(첫 표시) 시 버스로 발행해 엔트리를 만든다 — 유령 표 방지."""
+def test_render_to_console_appends_directly_when_no_slot():
+    """replace 실패(첫 표시) 시 콘솔에 직접 삽입 — 버스로 발행하지 않는다 (TUI 전용)."""
     from unittest.mock import patch
 
     _ensure_qapp()
@@ -120,20 +120,26 @@ def test_render_to_console_falls_back_to_bus_when_no_slot():
     ctrl = FormatPickerOverlay(v_list, a_list)
 
     class _NoSlotConsole:
+        def __init__(self):
+            self.appended = []
+
         def replace_component(self, component_id, msg):
             return False
 
-    ctrl.set_console(_NoSlotConsole())
-    emitted = []
+        def append(self, msg, *a, **k):
+            self.appended.append((msg, k))
+
+    console = _NoSlotConsole()
+    ctrl.set_console(console)
     with patch(
         "minint.core.diagnostics.raw_log_handler.raw", autospec=True
     ) as raw_fn:
-        raw_fn.side_effect = lambda *a, **k: emitted.append((a, k))
         ctrl.render_to_console()
-    assert len(emitted) == 1
-    args, kwargs = emitted[0]
-    assert args[0] == "dl"
+        raw_fn.assert_not_called()
+    assert len(console.appended) == 1
+    msg, kwargs = console.appended[0]
     assert kwargs.get("component_id") == ctrl.COMPONENT_ID
+    assert kwargs.get("verbatim") is True
 
 
 def test_format_picker_controller_empty_fallbacks():

@@ -80,7 +80,7 @@ class TestFormatPickerLinesContract:
 
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
-        row = lines[-1]
+        row = next(x for x in lines if "1080p" in x)
 
         vb = sum(PICKER_VIDEO_COL_WIDTHS) + len(PICKER_VIDEO_COL_WIDTHS) - 1
         lo = PICKER_MARKER_SLOTS + vb
@@ -95,13 +95,34 @@ class TestFormatPickerLinesContract:
         marked = format_picker_lines(v, a, "video", 0, 0)
         assert any(x.lstrip().startswith(">") for x in marked)
 
-    def test_focus_column_title_carries_focus_word(self):
-        """포커스 컬럼 제목에 (Focus) 가 실려야 한다."""
+    def test_focus_word_removed_color_takes_over(self):
+        """(Focus) 텍스트 폐지 — 포커스는 색(spans 후속)으로만 구분한다."""
         v, a = _sample()
         vf = format_picker_lines(v, a, "video", 0, 0)
         af = format_picker_lines(v, a, "audio", 0, 0)
-        assert any("(Focus)" in x for x in vf)
-        assert sum(1 for x in af if "(Focus)" in x) == 1, "포커스는 하나뿐"
+        assert not any("(Focus)" in x for x in vf)
+        assert not any("(Focus)" in x for x in af)
+
+    def test_single_wedge_on_focused_side_only(self):
+        """쐐기는 포커스 컬럼에만 하나 — 양쪽 표시는 혼란이 된다."""
+        v, a = _sample()
+        vf = format_picker_lines(v, a, "video", 0, 0)
+        assert sum(x.count(">") for x in vf) == 1
+        af = format_picker_lines(v, a, "audio", 0, 0)
+        assert sum(x.count(">") for x in af) == 1
+
+    def test_separator_and_key_guide_present(self):
+        """로그 경계 구분선 + 키 가이드가 블록에 포함된다."""
+        v, a = _sample()
+        lines = format_picker_lines(v, a, "video", 0, 0)
+        assert any(set(x.strip()) == {"─"} for x in lines)
+        assert any("Enter: pick" in x for x in lines)
+
+    def test_short_side_has_no_dash_fillers(self):
+        """짧은 쪽 패딩은 빈 여백 — 대시 나열은 누락으로 오독된다."""
+        v, a = _sample()
+        lines = format_picker_lines(v, a, "video", 0, 0)
+        assert not any(" - " in x or x.rstrip().endswith(" -") for x in lines)
 
     def test_empty_input_yields_fallback_rows(self):
         """빈 입력에도 none/auto fallback 행이 문자열로 조판된다."""
@@ -193,7 +214,7 @@ class TestFormatPickerLinesContract:
         headers = [x for x in lines if "BITRATE" in x and "CODEC" in x]
         assert len(headers) == 1
         header = headers[0]
-        data = lines[-1]
+        data = next(x for x in lines if "1080p" in x)
 
         # RES 헤더의 'R' 과 데이터의 res 값('1080p')이 같은 인덱스
         assert header.index("RES") == data.index("1080p")
