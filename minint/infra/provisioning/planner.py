@@ -304,7 +304,11 @@ class Planner:
         sums_url = None
         for a in assets:
             name = str(a.get("name") or "")
-            if name.upper() in ("SHA2-256SUMS", "SHA2-256SUMS.TXT", "CHECKSUMS.TXT"):
+            # [Task 28a] BtbN은 소문자 `checksums.sha256`을 게시한다.
+            # 종전 허용 목록에 없어 ffmpeg 해시를 영원히 못 읽었다 (Q5 실측:
+            # SHASUMS GET yet UNVERIFIED). 형식은 같은 `hash␣filename`이라
+            # 파싱은 재사용한다 (구 경로 `_parse_btbn_checksums`와 동일 계약).
+            if name.upper() in ("SHA2-256SUMS", "SHA2-256SUMS.TXT", "CHECKSUMS.TXT", "CHECKSUMS.SHA256"):
                 sums_url = a.get("browser_download_url")
                 break
         if not sums_url:
