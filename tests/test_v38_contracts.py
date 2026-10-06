@@ -195,7 +195,10 @@ class TestIntermediateStreamHiding:
         _pe.pp_hook(ctx, d)
         _pe.pp_hook(ctx, d)  # 중복 발행 금지
         assert len(sent) == 1
-        assert sent[0][1] is True
+        # [2026-10-07 결과 1줄 계약] 최종 산출물 TUI 줄은 _emit_vod_success 단독.
+        # pp_hook은 F12 기록 + 크기 stash만 남긴다.
+        assert sent[0][1] is False
+        assert getattr(ctx, "_pp_final_size", None) == 0
 
     def test_pp_hook_ignores_intermediate_and_processing(self, monkeypatch):
         sent = []

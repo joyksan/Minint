@@ -85,6 +85,10 @@ class DownloadContext:
     # 오류 수집 (다운로드 실패 시 메시지 누적)
     _errors: list[str] = field(default_factory=list, repr=False)
 
+    # [skip 계약] 이번 항목에서 실제 바이트 수신 여부. hook이 세운다.
+    # dispatch가 항목마다 False로 리셋. 스킵된 파일에는 hook 이벤트가 없다.
+    _downloaded_any: bool = False
+
     def add_error(self, msg: str) -> None:
         """오류 메시지를 수집한다. finalizer가 배치 마감에서 참조한다."""
         self._errors.append(msg)

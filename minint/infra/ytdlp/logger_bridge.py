@@ -53,6 +53,14 @@ class YtLoggerBridge:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._carriage_buffer = ""
+        # [skip 계약] "has already been downloaded" 목격 플래그.
+        # dispatch가 항목마다 리셋하고, _download_vod가 바이트 수신 여부와
+        # 함께 읽어 전체 스킵을 판정한다 (부분 수신은 성공).
+        self._already_downloaded = False
+
+    def reset_skip_flag(self) -> None:
+        with self._lock:
+            self._already_downloaded = False
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
@@ -134,6 +142,8 @@ class YtLoggerBridge:
         # "merging"이 먼저 찍혀 성공처럼 보인다.
         # 병합 표시는 pp_hook이 단독으로 담당한다(정확성 우선).
         if _ALREADY_DOWNLOADED in clean_msg:
+            with self._lock:
+                self._already_downloaded = True
             fname = (
                 clean_msg.replace("[download]", "")
                 .replace(_ALREADY_DOWNLOADED, "")

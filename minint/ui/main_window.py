@@ -2010,14 +2010,21 @@ class MainWindow(QMainWindow):
             return
         self.ctrl.begin_download()
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
-        self.append_concise_log(
+        # [결과 1줄 계약] "downloading..."은 텍스트 줄이 아니라 진행 슬롯의 첫 상태다.
+        # 틱이 같은 슬롯을 제자리 갱신하므로 영구 텍스트 줄이 남지 않는다.
+        # F12 기록은 yt-dlp logger 줄이 담당한다.
+        from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
+
+        raw_log.raw(
+            "dl",
             log_emitter.emit_event(
                 "DL", "RUN",
                 self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
                 "downloading...",
             ),
-            is_status=True,
-            is_error=False,
+            to_tui=True,
+            component_id=PROGRESS_COMPONENT_ID,
+            is_progress=True,
         )
         self.update_ui_state()
 

@@ -115,6 +115,11 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
         # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
         "merge_output_format": _merge_container_for(ctx),
         "socket_timeout": 30,
+        # [skip 계약] 완성 파일이 있으면 내려받지 않는다 — yt-dlp이
+        # "has already been downloaded"를 내면 브리지가 skip 줄을 발행하고,
+        # _download_vod가 바이트 수신 없음을 확인해 "skip"으로 마감한다.
+        # 부분(.part) 재개·재시도에는 영향 없다.
+        "nooverwrites": True,
         "retries": ctx.cfg.get("retries", 10),
         "fragment_retries": ctx.cfg.get("fragment_retries", 10),
         "concurrent_fragment_downloads": _concurrent_fragments(ctx.cfg),

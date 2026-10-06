@@ -50,6 +50,12 @@ def _dl_spec(ctx):
 def hook(ctx, d):
     """yt-dlp progress_hook 콜백 — downloading→틱, finished→완료 메타."""
     status = d.get("status")
+    # [skip 계약] 실제 바이트가 흐른 증거. 스킵된 파일에는 hook 이벤트가 없다.
+    if d.get("downloaded_bytes"):
+        try:
+            ctx._downloaded_any = True
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+            pass
     if status == "downloading":
         return emit_progress_tick(ctx, d)
     if status == "finished":
@@ -212,6 +218,12 @@ def pp_hook(ctx, d):
         return
     ctx._pp_last_file = final
     size = os.path.getsize(final) if os.path.exists(final) else 0
+    # [결과 1줄 계약] 최종 산출물 줄은 _emit_vod_success가 단독 발행한다.
+    # 여기는 F12 기록 + 크기 stash만. TUI에 두 줄(파일줄+제목줄)이 나오던 중복 제거.
+    try:
+        ctx._pp_final_size = size
+    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        pass
     raw_log.raw(
         "dl",
         emit_dl(
@@ -219,7 +231,7 @@ def pp_hook(ctx, d):
             scope=platform_of_ctx(ctx),
             msg=f"{os.path.basename(final)} ({format_bytes(size)})",
         ),
-        to_tui=True,
+        to_tui=False,
     )
 
 

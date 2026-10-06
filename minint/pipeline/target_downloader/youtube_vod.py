@@ -119,12 +119,16 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
 
 
 def _emit_vod_success(ctx, info: dict) -> None:
-    """VOD 다운로드 성공 로그 — 제목/포맷/파일 크기."""
+    """VOD 다운로드 성공 로그 — 제목/포맷/파일 크기 (결과 1줄, 단독)."""
+    from minint.core.media import format_bytes
+
     title = info.get("title", "unknown")
     fmt = _format_selector(ctx) if hasattr(ctx, "v_spec") else "best"
+    size = getattr(ctx, "_pp_final_size", 0) or 0
+    size_txt = f" ({format_bytes(size)})" if size else ""
     raw_log.raw(
         "dl",
-        emit_event("DL", "OK", "YT", f"{title} [{fmt}]"),
+        emit_event("DL", "OK", "YT", f"{title} [{fmt}]{size_txt}"),
         to_tui=True,
     )
 
@@ -351,6 +355,13 @@ def _download_vod(ctx, url: str) -> bool | str:
 
     if success:
         info = result
+        # [skip 계약] 스킵 목격 + 바이트 수신 없음 = 전체 스킵. 성공 줄 없이 "skip".
+        # 부분 수신(일부만 스킵)은 성공이다.
+        skipped = bool(
+            getattr(getattr(ctx, "logger", None), "_already_downloaded", False)
+        )
+        if skipped and not getattr(ctx, "_downloaded_any", False):
+            return "skip"
         # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.
         # 여기서 '품질 부족'을 봇 차단으로 오인하지 않고 다른 신호로 올린다.
         if _needs_pot_promotion(ctx, info):

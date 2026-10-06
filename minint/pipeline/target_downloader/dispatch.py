@@ -55,6 +55,14 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         return False
 
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
+    # [skip 계약] 항목마다 플래그 리셋 — 브리지 skip 목격 + hook 바이트 수신.
+    reset_skip = getattr(getattr(ctx, "logger", None), "reset_skip_flag", None)
+    if callable(reset_skip):
+        reset_skip()
+    try:
+        ctx._downloaded_any = False
+    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        pass
     try:
         # VOD는 플랫폼으로 분기 (치지직 vs 그 외)
         #
@@ -65,12 +73,19 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         # platform_tag는 info에 없을 때(추출 전) URL 폴백으로만 쓴다.
         if item.kind == ContentKind.VOD:
             if _is_chzzk(item):
-                return _download_chzzk(ctx, item.url, "vod")
-            return _download_vod(ctx, item.url)
+                result = _download_chzzk(ctx, item.url, "vod")
+            else:
+                result = _download_vod(ctx, item.url)
         elif item.kind == ContentKind.CLIP:
-            return _download_chzzk(ctx, item.url, "clip")
+            result = _download_chzzk(ctx, item.url, "clip")
         else:
-            return handler(ctx, item.url)
+            result = handler(ctx, item.url)
+        # [skip 계약] 핸들러가 "skip"을 반환하면 여기서 집계한다.
+        # 기존엔 사전 필터 스킵만 집계돼 연령게이트·스트림없음 스킵이
+        # skip:0으로 유실됐다. skip 줄 자체는 핸들러가 이미 발행함.
+        if result == "skip" and skip_targets is not None:
+            skip_targets.append((item.url, "skipped"))
+        return result
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"dispatch error: {ex}", failed_targets)
         return False
