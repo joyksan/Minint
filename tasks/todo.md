@@ -148,8 +148,10 @@ bgutil은 버전 판정).
   `str` 유입 시 fail 계약 테스트. AC: `"bot" in s` 분기 0건 (T31→다운로드 머신의 전제).
 - [ ] **B4**: C-F1+C-F5 봇 마커 단일화 (`classify_bot_block` 1곳) + D-F4 `ChecksumMismatchError` 전용 예외.
   AC: 중복 마커 0건 + except 체인 테스트.
-- [ ] **B5**: A-F1+B-F1 spans 첫 구현 — `format_clean_stream_spec_spans()` + `_spec_id_segments` 매핑 전환
+- [x] **B5**: A-F1+B-F1 spans 첫 구현 — `format_clean_stream_spec_spans()` + `_spec_id_segments` 매핑 전환
   (정규식·isdigit 삭제). AC: `[251-0]` 라벤더 점등 실측 + suite 그린. (A9·A10의 전제)
+  (2026-10-07 커밋 `ae278fe`: 생산 토큰+str join 래퍼, mirror 정합·console buffer/reflow/replace
+  배선, 발행 2곳 spans, 구 파서·`import re` 삭제. 기준선 실패 5건은 B5 무관 — 별도 기록 필요)
 - [ ] **B6**: 소규모 1 — C-F3 `Result.code`, C-F4 `UserCanceled`, C-F6 `changed: int`, C-F7 `PotStatus` enum.
   AC: 문자열 역추론 4건 제거 + suite 그린.
 - [ ] **B7**: 소규모 2 — D-F2 `definitive` 플래그, D-F3 `missing_runtime`, D-F5 skip hook 이관,
