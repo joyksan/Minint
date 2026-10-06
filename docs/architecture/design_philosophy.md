@@ -426,7 +426,7 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 
 > 상세 정책: [`docs/guides/LOGGING_POLICY.md`](../guides/LOGGING_POLICY.md)
 
-### 10.1 사용자 TUI vs 엔지니어링 감사 스트림 분리
+### 10.2 사용자 TUI vs 엔지니어링 감사 스트림 분리
 
 로그는 단일 콘솔 화면에 무차별 출력되지 않으며, 독자의 성격에 따라 엄격하게 2개 채널로 격리 조판된다.
 

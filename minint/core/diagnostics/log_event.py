@@ -121,6 +121,10 @@ class LogEvent:
     # 소비자가 F12를 채운다. 판정이 msg가 아니라 별도 필드로 가므로
     # (§12-48) 요약이 짧아져도 무해하다.
     detail: str = ""
+    # [2026-10-06] TUI 인라인 토큰 하이라이트용 구조화 세그먼트 (문자열 역파싱 방지).
+    # 형식: ((text, style_role), ...) — 파일/F12은 text만 이어 붙이고,
+    # TUI는 style_role → 테마 색상 매핑으로 단순 투영한다 (LOGGING_POLICY §1 방법론).
+    spans: tuple[tuple[str, str], ...] | None = None
     # [v4.0.0 Plan 11] F12 3칼럼 관측성 — 계층(LAYER) 및 SRP 모듈(MODULE)
     layer: str = ""
     module: str = ""
