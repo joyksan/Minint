@@ -60,7 +60,7 @@ bgutil은 버전 판정).
 
 ## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
 
-- [ ] **D1**: pick flow deep 폐기 — `_start_pick_flow` (`main_window.py:2072`)의 `deep=True` 제거,
+- [x] **D1**: pick flow deep 폐기 — `_start_pick_flow` (`main_window.py:2072`)의 `deep=True` 제거,
   `extracted_data` v_list/a_list 재사용. `sb0` 등 비다운로드 행 제외. AC: pick 표 2초 내 렌더 + suite 그린.
 - [ ] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
   AC: 스톨 시 45초+α 내 FAIL 마감 테스트.
