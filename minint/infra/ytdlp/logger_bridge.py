@@ -111,6 +111,9 @@ class YtLoggerBridge:
             "info": "OK",
             "debug": "OK",
         }.get(level, "OK")
+        # [C1/결정 a] TUI에는 finished/error 계열만. info/debug 작업 내역
+        # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
+        # "로거는 원문을 F12에 담는 통로" 선언과 일치시킨다. 진행 틱은 hooks 전담.
         raw_log.raw(
             "ytdlp",
             LogEvent(
@@ -120,6 +123,7 @@ class YtLoggerBridge:
                 msg=clean_msg,
                 is_error=level == "error",
             ),
+            to_tui=(level in ("warning", "error")),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.
         # 종전엔 `[download] Merging formats into` 문자열을 보고
