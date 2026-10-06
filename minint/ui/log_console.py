@@ -427,6 +427,21 @@ class ConciseLogConsole:
                 return True
         return False
 
+    def clear_component(self, component_id: str) -> bool:
+        """추적 중인 진행 슬롯을 화면·버퍼에서 제거한다.
+
+        [사용자 결정] 설치가 끝나면 슬롯은 사라진다 — 성공 마감 줄을
+        남기지 않는다. 실패는 남긴다(증거, finalize 경로). F12·파일에는
+        전량 남으므로 잃는 정보가 없다. 추적 중이 아니면 False를 돌려
+        호출부가 기존 경로(append/finalize)로 폴백한다.
+        """
+        if not component_id or component_id not in self._progress_lines:
+            return False
+        self._progress_lines.pop(component_id, None)
+        self._buffer = [e for e in self._buffer if e.get("component_id") != component_id]
+        self.reflow()
+        return True
+
     def _update_progress_line(self, component_id: str, msg: str, is_error: bool, fg_color: str, no_wrap: bool):
         """특정 컴포넌트의 진행률 라인을 갱신 (buffer 교체 + reflow)."""
         idx = self._progress_lines.get(component_id)

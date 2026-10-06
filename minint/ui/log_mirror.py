@@ -8,6 +8,24 @@ from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.diagnostics.log_event import LogEvent
 
 
+def clear_concise_progress(self, component_id):
+    """추적 중인 TUI 진행 슬롯을 제거한다 (성공 마감 후 잔류 금지).
+
+    실패 마감은 남긴다 — 화면에 남은 빨강이 증거다. 성공 마감 줄은
+    F12·파일에 전량 남고 TUI에서만 사라진다.
+    """
+    if not component_id:
+        return False
+    console = getattr(self, "console", None)
+    clear = getattr(console, "clear_component", None)
+    if not callable(clear):
+        return False
+    try:
+        return bool(clear(component_id))
+    except Exception:  # noqa: BLE001 — 제거 실패는 잔류로 (관측성 손실 금지)
+        return False
+
+
 def finalize_concise_progress(self, line, is_status, is_error, component_id):
     """component_id로 추적 중인 TUI 진행 라인을 마감 이벤트로 확정한다."""
     if not component_id:
@@ -71,10 +89,16 @@ def render_concise(self, event, is_status=False, is_error=False):
         verdict = None
     if len(line) > 4096:
         line = line[:4096] + "…"
-    if component_id and not is_progress and finalize_concise_progress(
-        self, line, is_status, is_error, component_id
-    ):
-        return
+    if component_id and not is_progress:
+        # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
+        # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면
+        # 기존 경로로 폴백한다.
+        if not is_error and clear_concise_progress(self, component_id):
+            return
+        if finalize_concise_progress(
+            self, line, is_status, is_error, component_id
+        ):
+            return
     try:
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,

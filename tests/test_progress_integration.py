@@ -208,6 +208,49 @@ def test_main_window_render_concise_finalizes_progress_line():
     assert appended == []
 
 
+def test_console_clear_component_removes_tracked_slot():
+    """성공 마감 후 슬롯은 화면·버퍼에서 사라진다 (잔류 금지)."""
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+    console = ConciseLogConsole(QTextEdit())
+    console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
+    assert "deps_ffmpeg" in console._progress_lines
+    assert console.clear_component("deps_ffmpeg") is True
+    assert "deps_ffmpeg" not in console._progress_lines
+    assert [e for e in console._buffer if e.get("component_id") == "deps_ffmpeg"] == []
+    assert console.clear_component("deps_ffmpeg") is False
+    assert console.clear_component("never-tracked") is False
+
+
+def test_render_concise_clears_ok_close_but_finalizes_fail():
+    """OK 마감은 제거, FAIL 마감은 확정(화면에 남김)."""
+    from types import SimpleNamespace as _NS
+
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui import log_mirror
+    from minint.ui.log_console import ConciseLogConsole
+
+    view = _NS(console=ConciseLogConsole(QTextEdit()))
+    view.console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
+    ok_ev = LogEvent(stage="DEPS", status="OK", scope="ffmpeg",
+                     msg="ffmpeg installed", is_status=True, is_progress=False,
+                     component_id="deps_ffmpeg")
+    log_mirror.render_concise(view, ok_ev, is_status=True, is_error=False)
+    assert [e for e in view.console._buffer
+            if e.get("component_id") == "deps_ffmpeg"] == [], "성공 슬롯 잔류"
+
+    view.console.append("node 10%", component_id="deps_node", is_progress=True)
+    fail_ev = LogEvent(stage="DEPS", status="FAIL", scope="node",
+                       msg="download failed", is_status=False, is_error=True,
+                       component_id="deps_node")
+    log_mirror.render_concise(view, fail_ev, is_status=False, is_error=True)
+    kept = [e for e in view.console._buffer
+            if e.get("component_id") == "deps_node"]
+    assert len(kept) == 1 and kept[0]["is_error"] is True, "실패 줄이 사라졌다"
+
+
 def test_no_progress_lines_in_f12_at_all():
     """[v3.12.7 계약 변경] 진행 틱은 F12에 전혀 쌓이지 않는다.
 
