@@ -705,17 +705,14 @@ class Executor:
             # missing ([Errno 2] No such file or directory: '…')"가
             # TUI를 그대로 넘겼고 예산(55자)의 3배를 넘겼다(실측).
             # 판정만 helper에 맡기고 detail은 F12에 남긴다.
+            # [A2] A1과 동형 — 동일 사건 이중 발행 제거.
             self._emit(
                 "DEPS", "FAIL", scope,
                 log_error.summarize(
                     installed_path, fallback=log_error.ErrorCode.SETUP_FAILED
                 ),
                 component_id=comp_id, is_progress=False, is_error=True,
-                pct=100, speed=speed, nm=nm,
-            )
-            log_f12_net(
-                f"install failed for {plan.component}: {installed_path}",
-                is_error=True,
+                pct=100, speed=speed, nm=nm, detail=installed_path,
             )
             return ProvisionResult(
                 plan.component, False, error=f"install failed: {installed_path}", action="fail"

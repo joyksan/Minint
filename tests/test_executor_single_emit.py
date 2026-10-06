@@ -28,3 +28,36 @@ def test_settle_download_failure_single_emit(tmp_path, monkeypatch):
     assert not any(
         "download failed for ffmpeg" in str(a[0][0]) for a in f12_calls
     ), "동일 사건 log_f12_net 병행 잔류"
+
+
+def test_settle_install_failure_single_emit(tmp_path, monkeypatch):
+    raw_calls = []
+    f12_calls = []
+    monkeypatch.setattr(
+        ex_mod.raw_log, "raw",
+        lambda tag, ev, **kw: raw_calls.append((tag, ev, kw)),
+    )
+    monkeypatch.setattr(
+        ex_mod, "log_f12_net", lambda *a, **k: f12_calls.append((a, k)),
+    )
+    ex = ex_mod.Executor(base_dir=Path(str(tmp_path)))
+    plan = SimpleNamespace(
+        component="ffmpeg", archive_type="zip",
+        install_path="/tmp/x", spec=SimpleNamespace(verify_cmd=""),
+    )
+    dl_result = SimpleNamespace(
+        success=True, error="", bytes_downloaded=10,
+        task=SimpleNamespace(dest="/tmp/x.zip"),
+    )
+    monkeypatch.setattr(
+        ex, "_extract_and_install",
+        lambda plan, dest: asyncio.sleep(0, result="no-disk-space"),
+    )
+    res = asyncio.run(ex._settle_download(plan, dl_result))
+    assert res.success is False
+    fails = [c for c in raw_calls if getattr(c[1], "status", "") == "FAIL"]
+    assert len(fails) == 1, f"FAIL 발행 {len(fails)}건"
+    assert getattr(fails[0][1], "detail", "") == "no-disk-space"
+    assert not any(
+        "install failed for ffmpeg" in str(a[0][0]) for a in f12_calls
+    ), "동일 사건 log_f12_net 병행 잔류"
