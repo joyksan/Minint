@@ -21,6 +21,11 @@ history = 파일 전량 ⊇ F12(full) = (is_progress=False 전량) ⊇ TUI(conci
   - **TUI 콘솔 (`to_tui_resolved`)**: `to_tui is None`일 때 `(not event.audit_only) and (event.level != "DEBUG")`.
   - 명시적 `to_tui=True/False`는 하위 호환 및 강제 오버라이드용으로만 지원한다.
 - 콘텐츠 정규식이나 문자열 판정 기반의 뷰 라우팅은 엄격히 금지한다.
+- **방법론 (생산 시점 세그먼트 발행)**: 인라인 하이라이트가 필요하면 발행 시점에
+  `(text, style_role)` 세그먼트(`LogEvent.spans`)로 텍스트와 역할을 확정해 넘긴다.
+  파일/F12 채널은 `text`만 이어 붙여 순수 텍스트로 기록하고, TUI는 `style_role`을
+  보고 테마 색상을 입힌다. 렌더러는 완성된 `msg` 문자열을 정규식·슬라이싱·`isdigit()`
+  등으로 다시 쪼개어 의미를 추론하지 않는다.
 
 ### 1.1 진행률 하트비트는 TUI 전용 (v3.12.7)
 
@@ -179,11 +184,14 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 | **2행** | (공백) | (공백) | (공백) | `is_continuation=True` 적용하여 앞단 헤더 공백 처리.<br>`{해상도·비트레이트} │ {비디오코덱} │ {오디오코덱} │ {미디어성격 (가용성)}`<br>• FourCC 코드(`avc1...`, `mp4a...`) 생략하고 표준 약어(`AV1`, `VP9`, `H264`, `OPUS`, `AAC`) 표기<br>• 대괄호 남발 배제 |
 
 - 분석 진행 중 1행: `ANAL │ RUN │ <PLAT> │ analyzing...` 단일 문구 유지.
+- 2행 스펙 줄 조판 원칙: 비디오/오디오 스트림 태그(`[399 AV1 311k]`, `[251-0 OPUS 129k]`)는
+  UI 렌더러가 정규식으로 코덱 번호를 판별하지 않으며, `format_clean_stream_spec()` 단계에서
+  포맷 ID와 일반 텍스트가 분리된 토큰 튜플(`spans`)로 발행된다. 렌더러는 역할 매핑만 수행한다.
 - 수동 포맷 선택 모드(`pick_format=True`) 활성화 시에도 TUI 콘솔 버퍼에 텍스트를 덤프하지 않으며, **Qt 네이티브 픽셀 오버레이(`FormatPickerOverlay`)**가 독립 위젯으로 렌더링된다. 선택 확정 시 2행의 스펙만 실시간 갱신되어 콘솔 텍스트 오염을 0%로 유지한다.
 
 ---
 
-## 5. 구조화된 `LogEvent` 스키마 및 작성 8대 철칙
+## 5. 구조화된 `LogEvent` 스키마 및 작성 9대 철칙
 
 ### 5.1 `LogEvent` 스키마 SSOT (`minint/core/diagnostics/log_event.py`)
 
@@ -195,6 +203,10 @@ class LogEvent:
     scope: str = "-"
     msg: str = ""
     detail: str = ""           # [v4.0.0] F12/파일 전용 원문 트레이스/CLI출력/HTTP헤더 보관
+    # [2026-10-06] TUI 인라인 토큰 하이라이트용 구조화 세그먼트 (문자열 역파싱 방지).
+    # 형식: ((text, style_role), ...) — 예: (("[", "struct"), ("399", "format_id"), (" AV1 311k]", "value")).
+    # 파일/F12은 text만 이어 붙이고, TUI는 style_role → 테마 색상 매핑으로 단순 투영한다.
+    spans: tuple[tuple[str, str], ...] | None = None
     level: str = "INFO"        # [v4.0.0] 로그 심각도: DEBUG / INFO / WARN / ERROR
     audit_only: bool = False   # [v4.0.0] TUI 배제, F12 및 영구 파일 전용 감사 로그 플래그
     rendered: bool = False     # 표시 완성형 문자열 플래그
@@ -206,7 +218,7 @@ class LogEvent:
     is_error: bool = False
 ```
 
-### 5.2 신규 기능 개발 시 로그 작성 8대 철칙
+### 5.2 신규 기능 개발 시 로그 작성 9대 철칙
 
 1. **로그 발행 단일 진입점 (Single Entry Point)**:
    - 모든 로그는 반드시 `raw_log.raw(LogEvent)` 단일 버스를 통해서만 발행한다.
@@ -226,8 +238,20 @@ class LogEvent:
 7. **에러 로그 표준 규격 (`<간결 원인> → <진행/액션>`)**:
    - 포맷: `[HH:MM:SS] STAGE │ STATUS │ SCOPE │ <간결 원인> → <진행/액션>`
    - 저수준 예외 원문은 TUI에서 배제하고 `detail` 필드로 격리한다.
+   - TUI 전용 액션 문구(`check logs (F12)` 등)는 F12/파일 문구와 분리한다.
+     같은 `msg`를 양 채널에 그대로 투영하면 F12에서 "F12를 확인하라"는 자기지시문이
+     튀어나오는 잔재가 된다. 액션 문구는 TUI 스팬(`spans`) 또는 TUI 전용 발행으로 싣고,
+     F12/파일에는 원문·근거를 남긴다.
 8. **앱 종료 시 무지연 마커 (Zero Delay Exit Marker)**:
    - 앱 종료 시 화면 지연(sleep) 없이 `raw_log.raw(LogEvent(stage="SYS", status="END", scope="MAIN", msg="application shutdown completed", audit_only=True))`를 0ms 즉시 flush 기록한다.
+9. **렌더러 역추론 금지 및 세그먼트 발행 원칙 (No Reverse-Parsing in View)**:
+   - 렌더링 계층(`ConciseLogConsole` 등)에서 완성된 `msg` 문자열을 정규식, 슬라이싱,
+     `isdigit()` 등으로 다시 쪼개어 서식을 추론하는 행위를 엄금한다.
+     실측 반례: 스펙 줄 `[251-0 OPUS 129k]` — `fid.isdigit()` 판정이 하이픈 포함 ID를
+     탈락시켜 라벤더 강조가 동작하지 않았다 (`minint/ui/log_console.py` `_spec_id_segments`).
+   - 포맷 ID, 지표값, 구조 기호 등 인라인 하이라이트가 필요하면 발행 계층(예: `media.py`)에서
+     `spans: tuple[tuple[str, str], ...]` 형태로 텍스트와 역할(Role)을 확정하여 `LogEvent`에 실어 보낸다.
+   - 디스패처/렌더러는 전달받은 세그먼트의 의미를 재검증하지 않고 매핑된 테마 색상으로 단순 투영만 수행한다.
 
 ---
 
