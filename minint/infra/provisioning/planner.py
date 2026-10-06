@@ -414,6 +414,7 @@ class Planner:
                         "DEPS", "WARN", name.upper(),
                         "digest changed — updating",
                         component_id=f"deps_{name}", is_progress=False,
+                        is_status=True,
                     )
                     return True
             return not self._is_intact(name)

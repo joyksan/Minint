@@ -99,6 +99,9 @@ def test_changed_digest_triggers_update(tmp_path, monkeypatch):
     assert any("digest changed" in str(a) for a, _ in emitted), (
         f"대조 근거 없음: {emitted}"
     )
+    assert any(k.get("is_status") is True for _, k in emitted), (
+        "재수급 사유가 TUI에 닿지 않는다 — visibility False 회귀"
+    )
 
 
 def test_missing_digest_falls_back_to_version(tmp_path, monkeypatch):
