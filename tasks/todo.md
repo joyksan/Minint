@@ -1,7 +1,8 @@
 # TODO — 잔류 1건 (Task 28 manual watch)
 
-> **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, 2026-10-10 baseline 오염 정화 전체 기록)
-> **근거 보고서**: `tasks/reports/20261010_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261010_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md`
+> **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, baseline 오염 정화 전체 기록)
+> **근거 보고서**: `tasks/reports/20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261006_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` · `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`
+> **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙 (커밋 `5102411`)
 > **기준선 커밋**: `54e7870` · **현재 스위트**: 1235 passed, 0 failed · **완료 판정자**: 사용자
 
 ---
@@ -20,6 +21,44 @@ bgutil은 버전 판정).
 **Acceptance criteria:**
 
 - [ ] Manual check: BtbN 신규 빌드 게시 시 `digest changed — updating` 1줄 후 갱신 확인 (상류 게시 시점 의존)
+
+---
+
+## 계획 스택 (선언만 — 구현 미착수)
+
+> **원칙**: 한 번에 하나씩, 1 Task = 1 커밋. 순서는 권장 순서이며 사용자 확정 전 착수 금지.
+
+#### T29 (P0 선행 핫픽스): CRASH 6건 — `raw(EVENT)` 1인자 + `emit_event(url=)`
+- 대상: `error.py:84` 스킵줄 · `youtube_vod.py:126` VOD 성공줄 · `chzzk.py:47/76` ·
+  `youtube_vod.py:162` heal 브리지. 호출 즉시 `TypeError`, suite가 못 잡는 경로.
+- 수정: `raw("dl", evt, …)` 형태 + `emit_event`의 `url` kwarg 정리. 본 보고서 범위 밖으로 적출됨.
+- Acceptance: 해당 6 경로 직접 호출 실측 (TypeError 0) + suite 그린.
+
+#### T30: 발행점 원값 3분류 census 확정본 저장
+- 상태: 311곳 4영역 재전수 세션 완료 (집계: 리터럴 True 약 32 · False 약 25 · None 자동 ·
+  `log_f12_*` 약 80 · N/A 약 100 · 래퍼 변환 30곳 전후). 파일화만 남음.
+- 다음: `tasks/reports/20261006_EMISSION_POINT_CENSUS_V2.md`로 저장 후 본 항목 체크.
+
+#### T31 (Epic): 역파싱 제거 — spans 구현
+- 근거: `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md` (확정 35건) + LOGGING_POLICY 제9원칙.
+- Slice (순서대로, 각 1커밋):
+  1. `LogEvent.spans` 필드 추가 + 렌더 매핑 (`Result.code` enum화 D-F8 포함 가능).
+  2. D-F1 프로브 구조화 (`ProbeResult`) — 소비자 4곳.
+  3. A-F6 35공백 토큰화 (데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
+  4. C-F2 finalizer 7-way → `classify()` + C-F1/C-F5 봇 마커 단일화 + D-F4 전용 예외.
+  5. A-F1+B-F1 spans 발행 (`format_clean_stream_spec_spans`) + `_spec_id_segments` 매핑 전환.
+  6. 나머지 소규모 (C-F3/F4/F6/F7/F8/F10/F11/F12 · D-F2/F3/F5/F6 · B-F2–F6 · A-F2/F4/F5/F7/F8/F9).
+- Acceptance (Epic 완료 조건): `re.finditer/isdigit/line[:N]/"…" in line` 렌더 판정 0건 (ingest 제외) + suite 그린.
+
+#### T32: `to_tui=True` 53건 원칙 적용
+- 원칙 (미확정 — 사용자 결정 필요): 에러·게이트·헤더만 명시 허용, 나머지 `None`+자동.
+  `_provision_log_func` True 강제는 진행틱/에러요약 분리.
+- 전제: T30 census 파일 + T31 spans 기반 (순서 준수).
+
+#### T33: F12 자기지시문 분리
+- 대상: `emit_error_standard(…, "check logs (F12)")` 계열이 TUI+F12 양쪽에 투영됨.
+- 방향: 액션 문구는 TUI 스팬/전용 발행으로, F12/파일엔 원문·근거만 (LOGGING_POLICY §5.2-7 추기済).
+- 전제: T31 spans 이후.
 
 ---
 
