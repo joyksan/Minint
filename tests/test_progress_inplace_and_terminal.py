@@ -44,7 +44,7 @@ status가 FAIL/ABORT인데 게이지는 100%다. "다 끝났다"는 뜻이 아�
   있다는 건 그 파일이 끝났다는 증거이므로 done을 total로 정규화한다.
   여기에 마지막 값 클램프를 덧대 어떤 회로에서도 후퇴를 막는다.
 - **실패 시 게이지 없음**: FAIL/ABORT/WARN 결론은 `pct=None, bar_frac=None`.
-  DONE일 때만 100%를 찍는다. 100%는 "배치가 끝까지 성공했다"의 증거여야 한다.
+  [2026-10-07 사용자 결정] DONE 결론도 게이지 없음 — 결론 줄은 카운트 요약만.
 """
 from types import SimpleNamespace
 
@@ -356,8 +356,9 @@ class TestFailedBatchHasNoGauge:
             f"{kind} 배치가 bar_frac={line.bar_frac}을 찍었다 — 실패인데 바가 채워진다"
         )
 
-    def test_successful_batch_still_shows_full_gauge(self, monkeypatch):
-        """[무회귀] 전부 성공이면 100%는 그대로 남는다 — 이게 정信息来源이다."""
+    def test_successful_batch_has_no_gauge(self, monkeypatch):
+        """[2026-10-07 사용자 결정] 결론 줄은 카운트만 — DONE도 게이지 없음.
+        진행 바는 진행 슬롯(HUD)의 것이지 결론 행의 것이 아니다."""
         seen = []
         monkeypatch.setattr(raw_log, "raw", lambda tag, ev, **kw: seen.append(ev))
         ctx = _dl_ctx()
@@ -366,8 +367,8 @@ class TestFailedBatchHasNoGauge:
 
         line = [e for e in seen if "batch finished" in (e.msg or "")][-1]
         assert line.status == "DONE"
-        assert line.pct == 100
-        assert line.bar_frac == 1.0
+        assert line.pct is None
+        assert line.bar_frac is None
 
     def test_failure_keeps_summary_text(self, monkeypatch):
         """게이지를 지워도 카운트 요약은 남는다 — 정보 손실이 아니다."""

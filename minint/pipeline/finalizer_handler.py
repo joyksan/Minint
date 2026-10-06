@@ -94,16 +94,9 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         msg_parts.append(f"skip: {skip_count}")
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
 
-    # [P3-10] **100% 게이지는 "끝까지 성공했다"의 증거다.** 실패·중단 행에
-    # 붙으면 사용자는 이 줄을 성공으로 읽는다(사용자 지적 3, 실기동 캡처):
-    #     [03:03:30] DL FAIL YT ______ · 100% · batch finished (success: 0, fail: 1)
-    # 게이지가 전부 빈칸인데 100%만 찍혀 있으니 모순이다. DONE일 때만 100%를
-    # 주고 나머지는 pct/bar를 비워 카운트 요약만 남긴다.
-    # [무회귀] DONE 경로는 pct=100/bar_frac=1.0 그대로 — 정보다.
-    if status == "DONE":
-        final_pct, final_frac = 100, 1.0
-    else:
-        final_pct, final_frac = None, None
+    # [P3-10 수정 — 결론 줄에 게이지 없음] DONE 포함 모든 마감 요약은
+    # 카운트만 남긴다. 진행 바는 진행 슬롯(TUI HUD)의 것이지 결론 행의 것이 아니다.
+    final_pct, final_frac = None, None
 
     raw_log.raw(
         "dl",
