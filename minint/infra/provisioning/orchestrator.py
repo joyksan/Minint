@@ -70,6 +70,9 @@ class DependencyOrchestrator:
             LifecycleState.REPAIRING,
             f"runtime fault detected in {component}",
         )
+        # [F12] 실행 실패 시 내용 대조 1회 — 존재는 intact가 봤으므로 변조만
+        # 묻는다. 기록이 없으면 조용히 정상 복구로 진행한다. heal 흐름 불변.
+        self._log_content_verdict(component)
         if repair is None:
             return True
         try:
@@ -82,6 +85,49 @@ class DependencyOrchestrator:
             return False
         self.complete_repair(success)
         return success
+
+    @staticmethod
+    def _log_content_verdict(component: str) -> None:
+        """실행 실패 1회성 내용 대조 — F12 진단용, heal 흐름 불변.
+
+        기록된 해시가 있으면 변조/결손을, 없으면 조용히 넘어간다.
+        어떤 경우에도 예외를 밖으로 내지 않는다 (복구를 막지 않는다).
+        """
+        try:
+            from pathlib import Path
+
+            from minint.core.config import writable_base
+            from minint.infra.provisioning.manifest import (
+                ProvisionManifest,
+                verify_content,
+            )
+
+            base = Path(writable_base())
+            manifest = ProvisionManifest.load(base)
+            record = manifest.components.get(component)
+            if record is None or not record.file_sha256:
+                return
+            mismatched, missing = verify_content(manifest, component, base)
+            if mismatched:
+                raw_log.raw(
+                    "DEPS",
+                    f"content mismatch for {component}: {', '.join(mismatched)}",
+                    is_error=True, to_tui=False,
+                )
+            elif missing:
+                raw_log.raw(
+                    "DEPS",
+                    f"content missing for {component}: {', '.join(missing)}",
+                    is_error=True, to_tui=False,
+                )
+            else:
+                raw_log.raw(
+                    "DEPS",
+                    f"content intact for {component} — failure is elsewhere",
+                    to_tui=False,
+                )
+        except Exception:  # noqa: BLE001, S110 — 대조 실패는 heal을 막지 않음
+            pass
 
     def complete_repair(self, success: bool) -> LifecycleState:
         """Close an in-flight startup repair without starting a second one."""

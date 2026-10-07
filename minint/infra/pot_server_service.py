@@ -649,6 +649,34 @@ def ensure_node_server(
     done_event.bar_frac = 1.0
     log(done_event)
 
+    # [F12-b] 빌드 산출물 내용 기준점 기록 — 재빌드 때마다 갱신된다.
+    # 빌드는 소스에서 매번 새로 나오므로 수급 시점 해시가 무의미하다.
+    # 해시 루트는 설치 루트(server_home) — 표식이 상대 경로이기 때문.
+    # 실패해도 빌드 성공을 막지 않는다 (F12 진단 기록만).
+    try:
+        from minint.core.config import writable_base
+        from minint.infra.provisioning.manifest import (
+            ProvisionManifest,
+            hash_content_markers,
+        )
+
+        _base = Path(writable_base())
+        _man = ProvisionManifest.load(_base)
+        _rec = _man.components.get("bgutil")
+        if _rec is not None:
+            import dataclasses as _dc
+
+            _man.update_component(_dc.replace(
+                _rec,
+                file_sha256=hash_content_markers(
+                    "bgutil", os.path.dirname(server_dir)
+                ),
+            ))
+            _man.save(_base)
+    except Exception as _e:  # noqa: BLE001 — 기준점 기록 실패는 빌드 성공과 무관
+        if log_full:
+            log_full(f"build hash record failed: {type(_e).__name__}")
+
     return Result(success=True, value=server_dir, code=ResultCode.OK)
 
 

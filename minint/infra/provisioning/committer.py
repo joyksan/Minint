@@ -135,6 +135,8 @@ class Committer:
                     verify_version=result.version or plan.version,
                     sha256=getattr(result, "sha256", "") or (plan.expected_sha256 or ""),
                     channel=getattr(plan, "channel", "stable"),
+                    # [F12] 설치 직후 내용 기준점 — 없으면 빈 dict (구 레코드 호환).
+                    file_sha256=dict(getattr(result, "file_sha256", None) or {}),
                     provenance=AcquisitionProvenance(
                         attempted_at=succeeded_at,
                         succeeded_at=succeeded_at,

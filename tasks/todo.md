@@ -311,7 +311,14 @@ bgutil은 버전 판정).
   확인: 기본 바인딩 `::1`+`127.0.0.1` 전용, 앱 스폰은 host 인자 없음.
   계약 테스트 `tests/test_f11_bgutil_binding.py` 4건(스폰 2·루프백 2).
   전수 1384 passed + skip 21, ruff clean.)
-- [ ] **F12** (ex-P16): 해시·안내 잔여 — `executor` 추출 직후 설치 파일 해시 `file_sha256` 별도 기록 (현행 0건) → `component_intact` 대조 + bgutil 범위 결정 + macOS `~/Library` 숨김 안내. AC: 3건 + suite 그린.
+- [x] **F12** (ex-P16): 해시·안내 잔여 — `executor` 추출 직후 설치 파일 해시 `file_sha256` 별도 기록 (현행 0건) → `component_intact` 대조 + bgutil 범위 결정 + macOS `~/Library` 숨김 안내. AC: 3건 + suite 그린.
+  (2026-10-07 코드: (a) 2층 — 기동 존재+0바이트 stat(바이너리 한정, 빈 `__init__`
+  합법 유지), 수급 직후 1회 기록(`ComponentRecord.file_sha256`), 실행 실패 시
+  `verify_content` 대조(heal 진입 F12 1줄). (b) bgutil 빌드 산출물 빌드 직후
+  기록·재빌드 갱신. (c) 경로 필요 시점 조사 리포트
+  `tasks/reports/20261007_RW_PATH_GUIDANCE_SURVEY.md` — 공백 2곳(P1 로그 파일
+  경로·P2 서버 로그) 확인, 배치는 후속 결정. 계약 테스트 11건.
+  전수 1395 passed + skip 21, ruff clean.)
 
 ## 구 스택 대장 (T29–T33 → 상기로 흡수)
 

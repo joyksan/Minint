@@ -36,6 +36,10 @@ class ProvisionResult:
     error: str | None = None
     action: str = ""
     sha256: str = ""
+    # [F12] 설치 직후 마커 파일 해시 {상대경로: sha256} — 내용 판정 근거.
+    # 기동 intact는 이것을 읽지 않고(stat만), `verify_content()`가
+    # 실행 실패 시 대조한다.
+    file_sha256: dict | None = None
     # [B6/C-F3] 구조 실패 코드 — 있으면 호출부가 문자열을 읽지 않는다.
     # None이면 레거시 문자열 분기가 받는다 (잔여, 제거 예정).
     code: object = None
@@ -785,8 +789,17 @@ class Executor:
                    is_progress=False, is_status=True,
                    pct=100, speed=speed, nm=nm)
         log_f12_net(f"provision complete: {plan.component} ({action_desc}) -> {plan.version}")
+        # [F12] 설치 직후 1회 내용 기록 — 이후 대조의 기준점. 실패해도
+        # 설치 자체는 성공이므로 F12에만 남기고 결과는 바꾸지 않는다.
+        try:
+            from minint.infra.provisioning.manifest import hash_content_markers
+
+            content_hashes = hash_content_markers(plan.component, installed_path)
+        except Exception:  # noqa: BLE001 — 해시 기록 실패는 수급 성공을 막지 않음
+            content_hashes = {}
         return ProvisionResult(
-            plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install"
+            plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install",
+            file_sha256=content_hashes,
         )
 
     async def _extract_and_install(self, plan: ProvisionPlan, archive: Path) -> Path | str:

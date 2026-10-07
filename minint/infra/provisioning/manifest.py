@@ -37,6 +37,11 @@ class ComponentRecord:
     sha256: str = ""         # 다운로드 파일 해시
     channel: str = "stable"  # "stable" | "nightly"
     provenance: AcquisitionProvenance | None = None
+    # [F12] 설치 시점 마커 파일 해시 {상대경로: sha256} — 존재 판정을
+    # 내용 판정으로 격상한다. 기동 시에는 재해시하지 않고
+    # `component_intact`의 존재+크기(stat)만 보며, 전체 대조는
+    # `verify_content()`가 수급 직후·실행 실패 시에만 수행한다.
+    file_sha256: dict[str, str] = field(default_factory=dict)
 
 
 def _same_version(a: ComponentRecord, b: ComponentRecord) -> bool:
@@ -242,10 +247,12 @@ def component_intact(name: str, root: Path) -> bool:
     여기서까지 무결성을 보면 Cellar 배치에서 무한 재수급이 생긴다.
 
     [판정에 넣지 않은 것 — 이유]
-    해시·실행 검증은 여기 없다. 이 판정은 **기동마다 전 컴포넌트**에 대해
+    전체 해시·실행 검증은 여기 없다. 이 판정은 **기동마다 전 컴포넌트**에 대해
     돌아가므로 파일 읽기까지 하면 비용이 크다(ffmpeg 21MB + node 113MB =
-    해시만 190ms 이상). 해시는 `Verifier`가 **수급 직후** 1회 수행한다.
-    두 판정의 대상이 다르다 — 하나가 다른 것을 대체하는 게 아니다.
+    해시만 190ms 이상). 대신 존재 + 0바이트 여부(`stat` 1회)까지만 본다.
+    전체 해시는 `Verifier`가 **수급 직후** 1회 수행하고 `verify_content()`가
+    실행 실패 시 대조한다 (F12 2층). 두 판정의 대상이 다르다 — 하나가 다른
+    것을 대체하는 게 아니다.
 
     Returns:
         bool: 기준이 없는 컴포넌트는 True. 기준이 있으면 전부 있어야 한다.
@@ -256,31 +263,32 @@ def component_intact(name: str, root: Path) -> bool:
         return True  # 기준이 없는 컴포넌트 — 존재만으로 통과
 
     # ① 형제 패키지 구성원 (ffmpeg + ffprobe) — 같은 디렉터리에 나란히
+    # [F12] 존재 + 0바이트 여부까지 본다 (stat 1회, 해시 없음).
     members = _SIBLING_PACKAGE.get(name)
     if members:
         exe = _exe_suffix()
         for member in members:
-            if not ((base / f"{member}{exe}").is_file()
-                    or (base / member).is_file()
-                    or (base / "bin" / f"{member}{exe}").is_file()
-                    or (base / "bin" / member).is_file()):
+            if not (_nonempty(base / f"{member}{exe}")
+                    or _nonempty(base / member)
+                    or _nonempty(base / "bin" / f"{member}{exe}")
+                    or _nonempty(base / "bin" / member)):
                 return False
 
     # ② 같은 배포물의 다른 서브트리 (node → lib/node_modules/npm)
     # Windows용 zip은 node_modules가 루트에 있으므로 lib/ 없을 때 루트도 확인
     required = _COMPONENT_INTEGRITY.get(name)
-    if required and not (base / required).exists():
+    if required and not _nonempty(base / required):
         # Windows 폴백: 루트에 node_modules가 있는 경우
         if name == "node" and required == "lib/node_modules/npm/package.json":
             windows_fallback = "node_modules/npm/package.json"
-            if (base / windows_fallback).exists():
+            if _nonempty(base / windows_fallback):
                 return True
         return False
     # ③ [ADR-017] yt-dlp의 **구성원 전체** — 디렉터리 하나로는 부족하다
     marks = _MULTI_MARKER_PACKAGE.get(name)
     if marks:
         for m in marks:
-            if not (base / m).exists():
+            if not _nonempty(base / m):
                 return False
     # ④ [L0 공백 수리 — 실측 2026-09-30]
     # `_deploy_root`는 대표 표식(`bin`)을 못 찾으면 **가장 가까운 조상**을
@@ -297,7 +305,7 @@ def component_intact(name: str, root: Path) -> bool:
     if name != "node":
         return True
     return any(
-        (base / loc / n).is_file()
+        _nonempty(base / loc / n)
         for loc in ("bin", "")
         for n in ("node", "node.exe")
     )
@@ -320,26 +328,26 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     if members:
         exe = _exe_suffix()
         for member in members:
-            if not ((base / f"{member}{exe}").is_file()
-                    or (base / member).is_file()
-                    or (base / "bin" / f"{member}{exe}").is_file()
-                    or (base / "bin" / member).is_file()):
+            if not (_nonempty(base / f"{member}{exe}")
+                    or _nonempty(base / member)
+                    or _nonempty(base / "bin" / f"{member}{exe}")
+                    or _nonempty(base / "bin" / member)):
                 missing.append(member)
 
     required = _COMPONENT_INTEGRITY.get(name)
-    if required and not (base / required).exists():
+    if required and not _nonempty(base / required):
         # Windows 폴백: 루트에 node_modules가 있으면 missing으로 보고하지 않음.
         # (긍정 조건으로 서술 — 빈 `pass` 분기를 두지 않는다.)
         node_windows_layout = (
             name == "node"
             and required == "lib/node_modules/npm/package.json"
-            and (base / "node_modules/npm/package.json").exists()
+            and _nonempty(base / "node_modules/npm/package.json")
         )
         if not node_windows_layout:
             missing.append(required)
 
     for m in _MULTI_MARKER_PACKAGE.get(name, ()):
-        if not (base / m).exists():
+        if not _nonempty(base / m):
             missing.append(m)
     # ④ node 실행 파일 (ADR-020) — 판정과 **같은 표**를 쓴다.
     # [_deploy_root docstring] "못 찾으면 아래 existence가 실패시킨다"는 약속이
@@ -347,12 +355,104 @@ def missing_members(name: str, root: Path) -> tuple[str, ...]:
     # 안 봤다. 그래서 실행 파일을 필수 구성원으로 넣는다.
     # ④ node 실행 파일 (ADR-020) — 판정과 **같은 표**를 쓴다.
     if name == "node" and not any(
-        (base / loc / n).is_file()
+        _nonempty(base / loc / n)
         for loc in ("bin", "")
         for n in ("node", "node.exe")
     ):
         missing.append("bin/node")
     return tuple(missing)
+
+
+def _nonempty(p: Path) -> bool:
+    """stat-only 존재+내용 판정 — 0바이트 바이너리를 잡는다.
+
+    [F12 1층] 기동 시 intact는 이 함수만 쓴다. `stat` 1회라 비용은 0ms급.
+    크기 판정은 **실행 파일**(무확장·`.exe`)에만 적용한다: 빈
+    `__init__.py`는 합법이라 존재 판정이어야 한다(ADR-017 ⑥ — 빈 파일은
+    import 판정에 맡기고 여기서 잡지 않는다). 0바이트 ffmpeg/node 같은
+    실행 불능 바이너리는 여기서 FAIL로 heal을 움직인다.
+    """
+    try:
+        if p.is_dir():
+            return True
+        if not p.is_file():
+            return False
+        return not (p.suffix in ("", ".exe") and p.stat().st_size == 0)
+    except OSError:
+        return False
+
+
+def _content_marker_rels(name: str, root: Path) -> list[str]:
+    """내용 해시 대상 — intact 표가 보는 파일만 (디렉터리 제외).
+
+    [단일 출처] intact 판정 표(`_COMPONENT_INTEGRITY`·`_SIBLING_PACKAGE`·
+    `_MULTI_MARKER_PACKAGE`·node 바이너리)와 같은 집합에서 파일만 추린다.
+    표가 바뀌면 해시 대상도 함께 바뀌므로 둘이 어긋나지 않는다.
+    """
+    root = Path(root)
+    cands: list[str] = []
+    single = _COMPONENT_INTEGRITY.get(name)
+    if single:
+        cands.append(single)
+    cands.extend(_MULTI_MARKER_PACKAGE.get(name, ()))
+    for member in _SIBLING_PACKAGE.get(name, ()):
+        for loc in ("bin", ""):
+            for suffix in ("", _exe_suffix(), ".exe"):
+                cands.append(str(Path(loc) / f"{member}{suffix}"))
+    if name == "node":
+        for loc in ("bin", ""):
+            for n in ("node", "node.exe"):
+                cands.append(str(Path(loc) / n))
+    seen: list[str] = []
+    for rel in cands:
+        if rel not in seen and (root / rel).is_file():
+            seen.append(rel)
+    return seen
+
+
+def _sha256_file(path: Path) -> str:
+    """파일 내용 해시 — 설치 직후·실행 실패 시에만 호출한다 (기동 경로 아님)."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def hash_content_markers(name: str, root: Path | str) -> dict[str, str]:
+    """설치 직후 1회: 마커 파일 해시 기록용 {상대경로: sha256}."""
+    root = Path(root)
+    return {rel: _sha256_file(root / rel) for rel in _content_marker_rels(name, root)}
+
+
+def verify_content(
+    manifest: "ProvisionManifest", name: str, base_dir: Path | str
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """기록 해시와 현재 파일 대조 — (변조 목록, 결손 목록).
+
+    [호출 시점] 실행 실패 시 1회 (heal 진입 전). 기동 intact는 부르지
+    않는다 — 여기는 해시를 읽으므로 느리다. 기록이 없으면 ((), ())로
+    "판단 불가"를 반환하고 호출부가 정상 복구로 진행한다.
+    """
+    rec = manifest.components.get(name)
+    if rec is None or not rec.file_sha256:
+        return (), ()
+    base = Path(base_dir) / rec.install_path
+    mismatched: list[str] = []
+    missing: list[str] = []
+    for rel, recorded in rec.file_sha256.items():
+        target = base / rel
+        if not target.is_file():
+            missing.append(rel)
+            continue
+        try:
+            if _sha256_file(target) != recorded:
+                mismatched.append(rel)
+        except OSError:
+            missing.append(rel)
+    return tuple(mismatched), tuple(missing)
 
 
 def _deploy_root(name: str, root: Path) -> Path:
