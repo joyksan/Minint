@@ -27,7 +27,6 @@ class SpeedWindow:
         self._samples.clear()
         self._last_total = 0
         self._last_t = 0.0
-
     def add(self, total_bytes, t=None):
         """누적 바이트를 샘플로 추가 (t는 monotonic 초, 기본 now)."""
         now = t if t is not None else time.monotonic()
@@ -56,3 +55,21 @@ class SpeedWindow:
         if delta <= 0:
             return 0.0
         return delta / dt
+
+
+def format_speed(bps: float) -> str:
+    """초당 바이트 → 짧은 속도 문자열. 속도 표기의 단일 진실 (U-SPEED).
+
+    GB/s 승격으로 자릿수 폭주를 원천 차단. 단위 표기는 **`M/s`로 통일**
+    (공백 없음) — 렌더러 8폭 절단(`s[-8:]`)이 `"43.2 MB/s"`를 `"3.2 MB/s"`로
+    바꾸던 실측 때문. `M/s`는 8자 이내라 절단되지 않는다.
+    """
+    if bps >= 1024 * 1024 * 1024:
+        return f"{bps / (1024 * 1024 * 1024):.1f}G/s"
+    if bps >= 1024 * 1024:
+        return f"{bps / (1024 * 1024):.1f}M/s"
+    if bps >= 1024:
+        return f"{bps / 1024:.1f}K/s"
+    if bps > 0:
+        return f"{bps:.0f}B/s"
+    return ""

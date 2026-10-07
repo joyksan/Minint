@@ -87,7 +87,7 @@ class ProgressBar:
             elapsed = time.monotonic() - self._start_time
             if elapsed > 0 and self._last_downloaded:
                 speed_bps = self._last_downloaded / elapsed
-        self._emit(pct, bar_frac, msg, speed=self._format_speed(speed_bps))
+        self._emit(pct, bar_frac, msg, speed=format_speed(speed_bps))
 
     def update(self, downloaded: int, total: int):
         if self._finished:
@@ -113,7 +113,7 @@ class ProgressBar:
 
         elapsed = now - self._start_time if self._start_time else 1.0
         speed_bps = downloaded / elapsed if elapsed > 0 else 0.0
-        speed_str = self._format_speed(speed_bps)
+        speed_str = format_speed(speed_bps)
 
         if self.total and self.total > 0:
             pct = int(downloaded * 100 / self.total)
@@ -140,7 +140,7 @@ class ProgressBar:
 
         elapsed = time.monotonic() - (self._start_time or time.monotonic())
         speed_bps = self.total / elapsed if self.total and elapsed > 0 else 0
-        speed_str = self._format_speed(speed_bps)
+        speed_str = format_speed(speed_bps)
 
         # Minimal MSG for TUI
         msg = status  # "completed" | "failed" | "verifying"
@@ -162,15 +162,7 @@ class ProgressBar:
         raw_log.raw("provisioning", event, to_tui=is_status, is_error=False)
         if self.log_func:
             self.log_func(event)
+from minint.core.speed_window import format_speed
 
-    @staticmethod
-    def _format_speed(bps: float) -> str:
-        if bps >= 1024 * 1024:
-            return f"{bps / (1024 * 1024):.1f} MB/s"
-        elif bps >= 1024:
-            return f"{bps / 1024:.1f} KB/s"
-        elif bps > 0:
-            return f"{bps:.0f} B/s"
-        return ""
 from . import raw_log_handler as raw_log
 from .log_emitter_service import emit_progress

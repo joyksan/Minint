@@ -537,25 +537,10 @@ class Executor:
 
     @staticmethod
     def _format_speed(bps: float) -> str:
-        """GB/s 승격으로 자릿수 폭주를 원천 차단.
+        """속도 표기는 `core.speed_window.format_speed`가 단일 진실 (U-SPEED)."""
+        from minint.core.speed_window import format_speed
 
-        [v3.13.0 P3-3] 단위 표기를 **`M/s`로 통일**한다 — 렌더러
-        (`log_emitter._log_speed`)가 8폭 고정으로 `s[-8:]` 절단하기 때문.
-        종전엔 여기서 `"43.2 MB/s"`(9자)를 내보내고 렌더러가 8자만 잘라
-        **`3.2 MB/s`로 숫자를 바꿔 버렸다** — 실측:
-            ━━━ 100% · 3.2 MB/s · 47.6/47.6 MB
-        사용자에게 43.2 MB/s가 3.2 MB/s로 보이는 **거짓 정보**였다.
-        `M/s`는 8자 이내라 절단되지 않는다.
-        """
-        if bps >= 1024 * 1024 * 1024:
-            return f"{bps / (1024 * 1024 * 1024):.1f}G/s"
-        if bps >= 1024 * 1024:
-            return f"{bps / (1024 * 1024):.1f}M/s"
-        if bps >= 1024:
-            return f"{bps / 1024:.1f}K/s"
-        if bps > 0:
-            return f"{bps:.0f}B/s"
-        return ""
+        return format_speed(bps)
 
     @staticmethod
     def _fmt_progress(pct: int, speed: str = "", msg: str = "") -> str:

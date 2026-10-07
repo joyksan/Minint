@@ -142,8 +142,8 @@ flowchart TD
 ## Phase 2 — 단일 영역 단일화 (층 내부)
 
 - [x] **U-EMIT** (D-5): 죽은 포맷터 2종 (`format_kv_line`·`format_analysis_counts`) 삭제. 제외: `emit_err`·`format_pick_menu` (tested), O-2 (gauge/english 테스트가 빌더 직접 호출), O-5 (전원 repo-wide 다호출 + §3-53 계약 docstring — 인라인 이득 0).
-- [ ] **U-HASH** (W-6 + X-2 + F-11): 단일 헬퍼 → file_digest.
-- [ ] **U-SPEED** (W-12 + D-6 + X-8 + G): executor 의미로 통일. §3-56 `speed_win.reset()` 호출 + 99.9 클램프 포함 (포맷 통일만으론 미완).
+- [x] **U-HASH** (W-6 + X-2 + F-11): `manifest._sha256_file` 단일화 (`file_digest`) → payload가 import. 스트리밍 해시 제외.
+- [x] **U-SPEED** (W-12 + D-6 + X-8 + G): `core.speed_window.format_speed` 단일화 (executor 의미 `M/s`). reset·99.9 클램프·음수 방어는 실측済 (이미 구현됨).
 - [ ] **U-ERR** (D-2 + G-4): 오류 어휘·sha 파서·host 승격 단일화.
 - [ ] **U-PROV-CHAIN** (G-1/G-3/G-13 + F-2/F-7): 1줄 위임·`_emit` 4벌·파사드·래퍼·1호출자 체인 정리. F-2 파사드분은 F-MIGRATE-PROV로.
 - [ ] **U-CTRL-TABLE** (C-1/C-2): heal 4지선·버스 접착제 5개 표 단일화. heal 발화 순서 계약 (WARN→바→READY, event_bus_map §6) 유지.
