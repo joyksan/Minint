@@ -358,6 +358,11 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
   보고서가 "운영 호출 0"이라 삭제 지정했으나 전부 tested 계약이었음 (C-DEAD-CORE·C-DEAD-PROV·C-DEAD-YT).
 - 승격안 (불변식): "삭제 전 `tests/` 호출자를 포함해 전수 grep한다. 테스트가 직접
   단언하면 삭제가 아니라 계약 유지다. 기대값 변경은 TESTING_GUIDE 원칙 9로만."
+- [선례 — 존재 단언을 부재 단언으로 뒤집기] `_RETRY_CLIENTS == []` 핀이 삭제를
+  막으면서 "폐기"를 주장하는 모순 → `not hasattr` 단언으로 뒤집고 상수 삭제
+  (be60ebe). 부활 방지는 강화됨 (이름 금기 + `test_no_client_chain_symbol` 코드 스캔).
+  원칙: "폐기를 기록할 때는 존재가 아니라 부재를 단언한다. 빈 껍데기 상수를
+  테스트 핑계로 남기지 않는다."
 
 ### G2. Qt+버스 이중 발행은 쌍별 원자 스왑으로만 제거 (후보, D-QT-SAFETY와 동일)
 
@@ -411,3 +416,13 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
   Drive 동기화는 파일시스템 읽기라 무관.
 - 승격안 (정책): "`mirrors/` 커밋 금지. 로컬 산출물은 `sync_mirrors.py` 재생성."
 - 회귀 테스트: `test_sync_mirrors_orphans.py` (tmp 격리 + 미생성 스킵).
+
+### G9. Phase 2-4 충돌 예정 테스트 감시 목록 (후보)
+
+- 건전한 핀이지만 향후 단일화와 충돌 예정 — 착수 시 기대값 갱신 대상 (삭제·스킵 금지):
+  - `test_module_exists` (hasattr download/extract_cookies) ↔ X-RUN 진입 단일화
+  - emit 계약군 (emit-once·`test_single_emit_contracts`) ↔ U-EMIT 팩토리 (F-EMIT-FACTORY)
+  - `summarize_env_versions` 5-tuple ↔ U-ERR 어휘 통일
+  - 게이지 순서군 (`test_gauge_order_single`·bar spans) ↔ X-RND 렌더 단일화
+- 원칙: "충돌 시 테스트를 우회하지 않고 새 계약에 맞게 갱신한다 (TESTING_GUIDE 원칙 9).
+  목록에 없는 테스트가 깨지면 스위프 가정 오류 — 중단하고 실측한다."
