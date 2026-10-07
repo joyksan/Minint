@@ -89,7 +89,7 @@ flowchart TD
 ## Phase 0 — 결정 6건 (코드 손대기 전)
 
 - [x] **D-ORPHAN**: 고아 3종 배선 or 삭제 결정 → **결정: 배선** (X-BUS에서 쌍별 원자 스왑으로 실행. Qt+버스 동일 사건 이중 발행 실측済 — 단순 구독 추가는 중복 발화, Qt 구독 제거 동시 필수. `report_ready` 폴백 경로는 버스 발행 없음 — 스왑 시 발행 추가 필요).
-- [ ] **D-COOKIE-KEY**: `browser_cookie/cookie_file_path` vs `cookies/cookies_file` 중 하나 선택.
+- [x] **D-COOKIE-KEY**: `browser_cookie/cookie_file_path` vs `cookies/cookies_file` 중 하나 선택. → **결정: 본가** (8abb4ab). 게이트가 `_apply_cookie_opts` 조건을 그대로 읽음.
 - [x] **D-FMT**: `/b` 폴백 유지 or 제거 결정. → **결정: (b) VOD `/b` 복원** (`options.py:47` → `"bv*+ba/b"`). PO 실패 360p SABR 등 결합-전용 수신용. 실패는 PO 채널 명시 발행이라 은폐 아님. 치지직은 셀렉터 미사용이라 무관.
 - [ ] **D-APPSTATE**: Enum 단일 (결정됨, 기록만).
 - [x] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. → **결정: §6 삭제** (240bc58 후속). `C-DEAD-CORE` tool_log 삭제 게이트 해제.
