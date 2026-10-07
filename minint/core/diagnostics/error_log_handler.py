@@ -104,6 +104,24 @@ _TUI_ACTION: dict[ErrorCode, str] = {
 _TUI_MAX_LEN = 55
 
 
+# ── 봇블록 마커 단일 출처 (B4 — C-F1/C-F5 중복 해소) ──────────────
+# analyzer `_is_bot_block` 5문구와 DL `_RETRYABLE_BOT_MARKERS`가 같은 문구를
+# 두 파일에 하드코딩해 한쪽만 갱신되면 엇갈렸다. 판정은 이 함수 1곳이 소유한다.
+_BOT_BLOCK_MARKERS = (
+    "the page needs to be reloaded",
+    "n challenge solving failed",
+    "challenge solving failed",
+    "no video formats found",
+    "requested format is not available",
+)
+
+
+def classify_bot_block(ex: BaseException | str) -> bool:
+    """봇블록 여부 — 문자열을 보는 유일한 지점 (B4)."""
+    s = str(ex).lower()
+    return any(m in s for m in _BOT_BLOCK_MARKERS)
+
+
 @dataclass(frozen=True, slots=True)
 class AnalysisError:
     """분류된 오류 사건 — **시그널이 실을 유일한 페이로드**.

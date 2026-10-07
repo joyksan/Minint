@@ -93,15 +93,11 @@ class AnalyzeWorker(QThread):
         "No video formats found" / "Requested format is not available"도
         bot-block에서 파생된 것이므로 회전을 계속해야 한다. 이를 포함하지
         않으면 회전이 중간에 끊겨 마지막 폴백이 시도조차 되지 않는다.
+
+        [B4] 마커는 `log_error.classify_bot_block` 단일 출처에 위임한다.
         """
-        s = str(ex).lower()
-        return (
-            "the page needs to be reloaded" in s
-            or "n challenge solving failed" in s
-            or "challenge solving failed" in s
-            or "no video formats found" in s
-            or "requested format is not available" in s
-        )
+        from minint.core.diagnostics.error_log_handler import classify_bot_block
+        return classify_bot_block(ex)
 
     def _extract_youtube(self, url):
         # yt-dlp progress_hook → 무페이로드 하트비트 (뷰 워치독 수명 연장)

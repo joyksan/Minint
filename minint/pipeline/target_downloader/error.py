@@ -11,7 +11,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.error_log_handler import ErrorCode, classify
+from minint.core.diagnostics.error_log_handler import (
+    ErrorCode,
+    classify,
+    classify_bot_block,
+)
 from minint.core.diagnostics.log_emitter_service import emit_event
 from minint.core.site_detector import _dl_platform
 
@@ -19,19 +23,15 @@ if TYPE_CHECKING:
     from minint.pipeline.classifier_service import ClassifiedTarget
 
 # ── 봇 차단 재시도 가능 마커 vs 터미널 에러 판별 (SSOT) ───────────────────────
+# [B4] 봇블록 5문구는 `classify_bot_block` 단일 출처로 — 여기 중복 정의 금지.
 _RETRYABLE_BOT_MARKERS = frozenset({
     "confirm you're not a bot",
     "not a bot",
     "sign in to confirm",
-    "the page needs to be reloaded",
-    "n challenge solving failed",
-    "challenge solving failed",
     "po token",
     "failed to extract any player response",
     "http error 403",
-    "requested format is not available",
     "only images are available",
-    "no video formats found",
 })
 
 _TERMINAL_FAIL_MARKERS = frozenset({
@@ -62,6 +62,9 @@ def _is_retryable_bot_error(err: Exception) -> bool:
     msg = str(err).lower()
     if any(term in msg for term in _TERMINAL_FAIL_MARKERS):
         return False
+    # [B4] 봇블록 5문구는 단일 출처 — 나머지는 여기 마커 집합.
+    if classify_bot_block(err):
+        return True
     return any(bot in msg for bot in _RETRYABLE_BOT_MARKERS)
 
 

@@ -130,7 +130,13 @@ def _download(url, dest, log=None, label="", expected_sha256=None):
             if hasher is not None:
                 computed_sha256 = hasher.hexdigest()
                 if computed_sha256 != expected_sha256:
-                    raise ValueError(f"SHA256 mismatch: {computed_sha256} != {expected_sha256}")
+                    # [B4] 전용 예외 — 문구 판별 금지, except 체인이 판정한다.
+                    from minint.infra.provisioning.downloader import (
+                        ChecksumMismatchError,
+                    )
+                    raise ChecksumMismatchError(
+                        "ffmpeg", expected_sha256 or "", computed_sha256,
+                    )
 
             os.replace(tmp, dest)
             bar.finish("completed")
@@ -516,7 +522,11 @@ def _write_bottle_payload(url, dest_path, expected_sha256, on_progress=None):
     if on_progress is not None:
         on_progress(downloaded, total)  # 마지막 확정 (100%)
     if hasher.hexdigest() != (expected_sha256 or "").lower():
-        raise ValueError(f"SHA256 mismatch for bottle: {url}")
+        # [B4] 전용 예외 — `"SHA256 mismatch for bottle:"` 불일치 문구 통일.
+        from minint.infra.provisioning.downloader import ChecksumMismatchError
+        raise ChecksumMismatchError(
+            "ffmpeg-bottle", expected_sha256 or "", hasher.hexdigest(), url,
+        )
 
 
 def _macos_bottle_keys(files=None):

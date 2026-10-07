@@ -38,6 +38,25 @@ class DownloadResult:
 ProgressCallback = Callable[[str, int, int, float, float], Awaitable[None]]
 
 
+class ChecksumMismatchError(ValueError):
+    """SHA-256 불일치 전용 예외 (B4/D-F4).
+
+    [왜 타입인가] 종전엔 `"SHA256 mismatch" in str(exc)`로 판별해 문구 수정 시
+    분기가 조용히 소실됐다 (raise 3곳 문구 불일치 실측). 타입이면 except 체인이
+    판정하고, expected/computed는 필드로 읽는다 — 문구는 진단용으로 격하.
+    """
+
+    def __init__(self, component: str = "", expected: str = "",
+                 computed: str = "", url: str = ""):
+        self.component = component
+        self.expected = expected
+        self.computed = computed
+        self.url = url
+        super().__init__(
+            f"SHA256 mismatch for {component}: {computed} != {expected}"
+        )
+
+
 def _format_network_error(exc: BaseException) -> str:
     """네트워크/수급 에러를 사용자가 쉽게 파악할 수 있는 안내 문구로 변환."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -55,7 +74,7 @@ def _format_network_error(exc: BaseException) -> str:
         return f"network connection failed ({reason}) — check internet connection and restart app"
     if isinstance(exc, ConnectionError):
         return f"connection dropped ({exc}) — check network stability and restart app"
-    if isinstance(exc, ValueError) and "SHA256 mismatch" in str(exc):
+    if isinstance(exc, ChecksumMismatchError):
         return f"{exc} — corrupted download file removed, retry recommended"
     return f"{type(exc).__name__}: {exc}"
 
@@ -211,8 +230,9 @@ class ParallelDownloader:
                         f"SHA256 mismatch for {task.component}: got {computed_sha256}, expected {task.expected_sha256}",
                         is_error=True,
                     )
-                    raise ValueError(
-                        f"SHA256 mismatch: {computed_sha256} != {task.expected_sha256}"
+                    raise ChecksumMismatchError(
+                        task.component, task.expected_sha256 or "",
+                        computed_sha256 or "",
                     )
                 part_path.replace(task.dest)
                 if computed_sha256 is None:
