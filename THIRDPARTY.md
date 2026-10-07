@@ -60,10 +60,6 @@
 | 패키지 | 버전 | 라이선스 | 링크 방식 | 소스 |
 |:---|:---|:---|:---|:---|
 | **PySide6** | 6.11.0 | LGPL-3.0 | 동적 링크 | https://pypi.org/project/PySide6/ |
-| **fastmcp** | ≥4.0.10 | MIT | 동적 링크 | https://pypi.org/project/fastmcp/ |
-| **mcp[cli]** | ≥2.2.0 | MIT | 동적 링크 | https://pypi.org/project/mcp/ |
-| **httpx** | ≥0.28.1 | BSD-3-Clause | 동적 링크 | https://pypi.org/project/httpx/ |
-| **python-dotenv** | ≥1.2.4 | BSD-3-Clause | 동적 링크 | https://pypi.org/project/python-dotenv/ |
 
 ### 🟡 빌드 전용 (배포 바이너리에 부분 포함)
 
@@ -76,6 +72,8 @@
 | 패키지 | 버전 | 라이선스 | 비고 |
 |:---|:---|:---|:---|
 | **pytest** | ≥8.0 | MIT | 테스트 러너, 배포 제외 |
+| **fastmcp** | ≥4.0.10 | MIT | MCP GUI 자동화 파일럿, 배포 제외 |
+| **mcp[cli]** | ≥2.2.0 | MIT | MCP CLI, 배포 제외 |
 
 ### ⚫ 런타임 외부 수급 (venv 미포함)
 
@@ -115,16 +113,6 @@ LGPL-3.0 요약 (비법률적 참고용):
 
 - 공식 저장소: https://github.com/modelcontextprotocol/python-sdk
 - 라이선스: https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE
-
-### httpx — BSD-3-Clause
-
-- 공식 저장소: https://github.com/encode/httpx
-- 라이선스: https://github.com/encode/httpx/blob/master/LICENSE.md
-
-### python-dotenv — BSD-3-Clause
-
-- 공식 저장소: https://github.com/theskumar/python-dotenv
-- 라이선스: https://github.com/theskumar/python-dotenv/blob/main/LICENSE
 
 ### yt-dlp — Unlicense
 
