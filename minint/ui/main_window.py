@@ -55,6 +55,7 @@ from minint.infra.provisioning.orchestrator import (
 )
 from minint.infra.provisioning.verdict import State
 from minint.infra.watchdog import (
+    ANALYSIS_DEADLINE_SEC,
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
     GATE_TIMEOUT_SEC,
@@ -274,7 +275,10 @@ class MainWindow(QMainWindow):
         # [워치독] 단일 진실 시간(monotonic) 기반 워치독 인스턴스들.
         # 기동 폴백은 워치독으로 감시하지 않는다 — 만료의 단일 기준은 아래 _fallback_timer.
         self._gate_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
-        self._analysis_watchdog = LivenessWatchdog(ANALYSIS_TIMEOUT_SEC, 0.0)
+        # [D2] 절대 상한 — trickle heartbeat가 45초를 영원히 리셋해도 90초에 마감.
+        self._analysis_watchdog = LivenessWatchdog(
+            ANALYSIS_TIMEOUT_SEC, 0.0, deadline_sec=ANALYSIS_DEADLINE_SEC,
+        )
         # [Watchdog] 워커의 무페이로드 진행 신호가 분석 워치독 수명을 연장한다.
         # 수명은 스폰 3곳의 명시적 무장에서만 시작되고, 만료 판정·복구·해제는
         # 뷰(_on_analysis_timeout)가 단독 수행한다(만료의 영속 재판정 금지).

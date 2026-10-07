@@ -21,6 +21,9 @@ FALLBACK_TIMEOUT_SEC = 15.0   # 기동 폴백 (READY 강제 개방)
 FALLBACK_GRACE_SEC = 3.0      # 폴백 유예 1회 (Followup-4)
 GATE_TIMEOUT_SEC = 900.0      # [결함 4 수리] POT 빌드 최대 15분(900초) 고려 상향
 ANALYSIS_TIMEOUT_SEC = 45.0   # AnalyzeWorker 타임아웃
+# [D2] 분석 절대 상한 — trickle heartbeat 무한 연장 차단. heartbeat와 무관하게
+# 무장 후 이 시간이 지나면 만료된다 (grace도 무시 — 절대이므로).
+ANALYSIS_DEADLINE_SEC = 90.0
 
 
 class LivenessWatchdog(QObject):
@@ -30,7 +33,8 @@ class LivenessWatchdog(QObject):
     스레드 안전: Lock으로 _last_heartbeat / _grace_used 보호.
     """
 
-    __slots__ = ("_clock", "_grace_used", "_last_heartbeat", "_lock", "grace_sec", "timeout_sec")
+    __slots__ = ("_born", "_clock", "_grace_used", "_last_heartbeat", "_lock",
+                 "deadline_sec", "grace_sec", "timeout_sec")
 
     def __init__(
         self,
@@ -38,13 +42,16 @@ class LivenessWatchdog(QObject):
         grace_sec: float = 0.0,
         clock: Callable[[], float] | None = None,
         parent: QObject | None = None,
+        deadline_sec: float | None = None,
     ):
         super().__init__(parent)
         self.timeout_sec = float(timeout_sec)
         self.grace_sec = float(grace_sec)
+        self.deadline_sec = float(deadline_sec) if deadline_sec else 0.0
         self._clock = clock or time.monotonic
         self._lock = threading.Lock()
         self._last_heartbeat = self._clock()
+        self._born = self._last_heartbeat
         self._grace_used = False
 
     @Slot()
@@ -58,9 +65,15 @@ class LivenessWatchdog(QObject):
             self._grace_used = False
 
     def check_timeout(self) -> bool:
-        """타임아웃 만료 여부 판정. Grace 1회 적용 시 False 반환 후 grace 소진."""
+        """타임아웃 만료 여부 판정. Grace 1회 적용 시 False 반환 후 grace 소진.
+
+        [D2] 절대 상한(deadline)이 있으면 heartbeat와 무관하게 만료된다.
+        trickle progress가 45초를 영원히 리셋하던 결함 차단.
+        """
         now = self._clock()
         with self._lock:
+            if self.deadline_sec > 0 and now - self._born >= self.deadline_sec:
+                return True
             elapsed = now - self._last_heartbeat
             if elapsed <= self.timeout_sec:
                 return False
@@ -82,5 +95,8 @@ class LivenessWatchdog(QObject):
             return self.timeout_sec - (self._clock() - self._last_heartbeat)
 
     def reset(self) -> None:
-        """하트비트와 동일 — last_heartbeat=now, grace 복구."""
-        self.heartbeat()
+        """하트비트와 동일 — last_heartbeat=now, grace 복구 + 절대 상한 재무장."""
+        with self._lock:
+            self._last_heartbeat = self._clock()
+            self._born = self._last_heartbeat
+            self._grace_used = False
