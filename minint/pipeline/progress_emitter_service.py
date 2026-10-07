@@ -302,22 +302,6 @@ def _title_of(info):
     return str(info.get("title") or info.get("videoTitle") or "video")
 
 
-def emit_download_header(ctx, info):
-    """VOD 다운로드 시작 헤더 — 컬럼 포맷 통일."""
-    title = _title_of(info)
-    fmt = info.get("format") or {}
-    fmt_desc = cli_format_desc(fmt) if fmt and isinstance(fmt, dict) else ""
-    msg = f"{title}"
-    if fmt_desc:
-        msg += f" ({fmt_desc})"
-    raw_log.raw(
-        "dl",
-        emit_event("DL", "RUN", platform_of_ctx(ctx), msg),
-        to_tui=True,
-    )
-    ctx._meta_logged = True
-
-
 def emit_chzzk_header(ctx, ch_info, fmt):
     """치지직(클립/VOD) 헤더 — 컬럼 포맷 통일."""
     title = ch_info.get("videoTitle") or ch_info.get("title") or "untitled"

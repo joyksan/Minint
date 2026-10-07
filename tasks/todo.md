@@ -103,7 +103,7 @@ flowchart TD
 - [x] **C-DEAD-CTRL** (C-8/C-9/C-10/C-11/C-12): 심·별칭 2개·kwarg·getter·snapshot 삭제 (C-11 `show_integrity_dialog` 제외 — control→view 경계라 유지. `_default_emit`만 인라인). 테스트 5파일 `pot_coordinator`로 이전.
 - [x] **C-DEAD-PROV** (F-1/F-9/G-2/G-5): 업그레이드 사슬·레지스트리 죽음 4건·`_emit_via_log` 중복본·브리지 죽음 4건 삭제. 제외: F-8 cli_raw·F-9 `_resolve_btbn_ffmpeg`·`_ensure_ffmpeg_macos`·F-13 (`watchdog` accessor만 삭제)·G-6 UPDATE 분기 (유일 운영 호출자 versions 미전달이나 테스트가 분기 직접 커버 — tested 계약 유지)·G-7 (전량 tested — installer `_on_progress` 위임 1줄만 삭제 후 테스트 호출 실측으로 복원).
 - [x] **C-DEAD-YT** (Y-2): probe 사슬 삭제 (docstring·가드레일 §1-29·테스트 mock 2곳 동시). Y-7 팩토리는 tool_log 삭제로 완료. 제외: Y-1 전량 (`download`·`extract_cookies`·`is_dep_fault` 전부 tested — 삭제 후 8건 실패로 복원), Y-10 (`_is_progress` 5종 테스트 계약).
-- [ ] **C-DEAD-PIPE** (P-7/T-5): 죽음 9+2건 + `youtube_live` 패스스루. 단, P-7 중 `StreamCapability.indeterminate` 제외 — `flatten.py:16` 실사용 (Track B 실측). P-7 나머지 건도 심볼별 재확인 (일괄 삭제 금지).
+- [x] **C-DEAD-PIPE** (P-7/T-5): StreamCapability 헬퍼 5종·양 `is_live`·`_extract_yt_id`·`emit_download_header` 삭제. 제외: `add_error/errors`·`resolve_merge_container` (tested), `youtube_live` (conftest `td._lr` 패치 심 — 삭제 시 테스트 인프라 붕괴).
 - [ ] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-3/V-5/V-6/V-7): 그림자 정의·레거시 메서드·테스트 전용·header 통째·래퍼·상수·countdown.
 - [ ] **C-DEAD-WORK** (R-7/R-8): 미호출 3건·잔재 3건.
 - [ ] **C-DEAD-X** (O-1/O-3-del/O-4/X-3): 래퍼·(삭제 선택 시) 고아·필드·PotProgress. O-3 배선 선택 시 해당 삭제 제외.

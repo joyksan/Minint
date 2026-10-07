@@ -13,8 +13,6 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
 
     [원칙 준수]
     - 어설픈 하드코딩 dict 날조 금지: entries의 원시 메타를 ItemClassifier에 그대로 위임.
-    - extract_flat 환경에서는 StreamCapability.indeterminate()가 자동 적용되어
-      has_video/has_audio=None (미정) 상태가 거짓말 없이 정직하게 보존된다.
     """
     opts = {
         "logger": ctx.logger,

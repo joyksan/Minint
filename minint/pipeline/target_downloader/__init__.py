@@ -42,7 +42,6 @@ from .error import (
 from .flatten import _classify_item, _flatten, _normalize_single_item, expand_targets
 from .naming import (
     _chzzk_filename,
-    _extract_yt_id,
 )
 
 # yt-dlp 옵션
@@ -84,7 +83,6 @@ __all__ = [
     "_emit_skip_log",
     "_emit_vod_success",
     "_ensure_pot_server_ready",
-    "_extract_yt_id",
     # 평탄화
     "_flatten",
     "_format_selector",

@@ -22,10 +22,6 @@ class ContentKind(Enum):
     PLAYLIST = auto()
     UNKNOWN = auto()
 
-    @property
-    def is_live(self) -> bool:
-        return self in (ContentKind.LIVE_YOUTUBE, ContentKind.LIVE_CHZZK)
-
 
 @dataclass(frozen=True, slots=True)
 class StreamCapability:
@@ -33,27 +29,6 @@ class StreamCapability:
     has_video: bool | None
     has_audio: bool | None
     requires_auth: bool = False
-
-    @classmethod
-    def indeterminate(cls, requires_auth: bool = False) -> StreamCapability:
-        """extract_flat 등 메타데이터가 미비한 경우 사용하는 안전 팩토리."""
-        return cls(has_video=None, has_audio=None, requires_auth=requires_auth)
-
-    def is_video_confirmed(self) -> bool:
-        """확정적으로 비디오가 존재하는지 여부 (None은 False 처리하여 보수적 접근)."""
-        return self.has_video is True
-
-    def is_audio_confirmed(self) -> bool:
-        """확정적으로 오디오가 존재하는지 여부."""
-        return self.has_audio is True
-
-    def could_have_video(self) -> bool:
-        """비디오가 존재할 가능성이 열려 있는지 (True 또는 None일 때 참)."""
-        return self.has_video is not False
-
-    def could_have_audio(self) -> bool:
-        """오디오가 존재할 가능성이 열려 있는지 (True 또는 None일 때 참)."""
-        return self.has_audio is not False
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,10 +50,6 @@ class ClassifiedTarget:
     needs_pot: bool = False
     skip_reason: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def is_live(self) -> bool:
-        return self.kind.is_live
 
 
 class ItemClassifier:
