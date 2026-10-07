@@ -8,6 +8,33 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-07 — v4.0.0 : 목록 A·B 완수 + 역파싱 잔여 구조화 (fix)
+
+#### 변경
+
+- 목록 A 완수 (A1–A16): executor 단일발행 체인 (A1·A2·A3) · excepthook 버스 병행 (A4) ·
+  세션 경계 F12 병행 (A5) · 은폐 의심 26건 전수 정당 (A6, 변경 0) · CORRUPT 분류 (A7) ·
+  단일발행 3계약 (A8) · to_tui 원칙 (A9) · F12 자기지시문 분리 (A10)
+- 목록 B 완수 (B1–B8): ProbeResult (B1) · 클릭 userData+35공백 토큰 (B2) ·
+  finalizer 분류 강제 (B3) · 봇 단일화+ChecksumMismatchError (B4) ·
+  spans 첫 구현 (B5) · 구조 취소/카운트/enum (B6) · definitive/hook skip/분리/enum (B7) ·
+  죽은 파서 삭제+구조 키 (B8)
+- 재조사 (RECENSUS): 기존 35건 해소 확인 + 신규 9건 → R1–R8 백로그
+- 잔여 부채: R2 네트워크 코드 · R3 버전 구조 · R5 터미널/봇 코드화 · R6 selector 구조 ·
+  R7 YtdlpCode · A-F5 바 spans (유지: R1·R4·R8 + B-F4·B-F6·A-F2)
+- D2 watchdog 절대 상한 (90s) · D3 repair 가시화 · E3 Format 버튼+pick 폐지 ·
+  E4 A안 고정폭 카드 (▪ + 역할 4색)
+
+#### 이유
+
+- TUI=HUD, F12=원문 창고 분리 확정 (사용자 결정 2026-10-07)
+- 완성 문자열 역추론 제거 — 발행 시점 구조 확정으로
+
+#### 검증
+
+- `1319+ passed, 33 skipped` / `ruff check` clean (기준선 실패 5건 별도)
+- VOD 1건 실측·카드 육안은 사용자 확인 대기
+
 ### 2026-10-07 — v4.0.0 : 포맷 선택기 입력·세대·표 렌더 수정 (fix)
 
 #### 변경

@@ -1,5 +1,12 @@
-# TODO — 잔류 1건 (Task 28 manual watch)
+# TODO — 잔류: Task 28/C1/C2/D4 watch + R1 부채
 
+> **인수인계 (2026-10-07 세션 종료 시점)**:
+> HEAD `33011fd`, suite 1335 passed + 기준선 실패 5건 (신규 0), ruff clean.
+> 목록 A·B·D2·D3·E3·E4·R2·R3·R5·R6·R7·A-F5 완료. 남은 코드 작업: C3 (F12 무절단 감사).
+> watch: 28 (BtbN 게시 대기) · C1 (VOD 실측 대기) · C2 (사용자 "최종" 선언 대기) ·
+> D4 (선택). 잔여 부채: R1 (pp dict 실측 불가로 유지) · R4 (외부 출력 전용 유지) ·
+> R8 (표시용 유지). B8 유지 5건 중 A-F5 해소됨.
+> 재개: `tasks/todo.md` 목록 C3부터. 가드레일·정책은 `docs/guides/` 참조.
 > **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, baseline 오염 정화 전체 기록)
 > **근거 보고서**: `tasks/reports/20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261006_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` · `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`
 > **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙 (커밋 `5102411`)
@@ -195,7 +202,8 @@ bgutil은 버전 판정).
 - [x] **B8**: 소규모 3 — 삭제 4 (B-F3·C-F8·C-F12·A-F4) · 구조화 10 (B-F2·B-F5·C-F10·C-F11·
   A-F7·A-F8·A-F9·D-F2/D-F3/D-F5/D-F6/D-F8은 B7) · 유지 3 (B-F4 위치계약·B-F6 파싱없음·
   C-F9 ingest·A-F2 외부출력·A-F5 자기출력). AC: 잔여 역파싱 0건 + suite 그린.
-  (2026-10-07 코드 `499d734`. ⚠️ 유지 5건은 Epic 조건과 충돌 가능 — 판단 요청.)
+  (2026-10-07 코드 `499d734` + A-F5 `33011fd`: 바 spans 합성으로 글리프 스캔 삭제.
+  유지 4건으로 축소 (B-F4·B-F6·A-F2 + R1).)
   (2026-10-07 감사 반영: C-F9 "ingest" 분류 기각 → 구조 필드 미활용 부채로 정정,
   아래 잔여 부채 등록. A-F5 "표현" 논리 기각·유지 인정. B-F4 SCOPE 불변식 확인 —
   `platform_short` 영문 대문자 2–4자 + 고정 집합, CJK 유입 경로 없음.)
