@@ -115,7 +115,9 @@ high/index.m3u8
         "https://media.example/live/high/index.m3u8", "https://media.example/low/index.m3u8",
     ]
     # 분석 때 노출한 id를 다운로드 때도 그대로 선택할 수 있어야 한다.
-    assert [f["id"] for f in formats] == ["high/index.m3u8", "/low/index.m3u8"]
+    # [U11 개정] id는 변형 URI 통째가 아니라 `hls-{height}p` 단축 식별자.
+    # 일치성(같은 함수가 양쪽에 ID를 준다)은 그대로 검증한다.
+    assert [f["id"] for f in formats] == ["hls-1080p", "hls-720p"]
 
 
 def test_live_detail_parses_hls_and_progress():

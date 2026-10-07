@@ -1,5 +1,27 @@
 # TODO — 잔류: Task 28/C1/D4 watch + R1 부채
 
+## 실측 수정 4차 (2026-10-07 치지직 포맷표 — 라이브·클립·VOD)
+
+- [x] **U11**: 포맷 데이터 — m3u8이 CODECS/FRAME-RATE를 버리고 fps=0·
+  H264/AAC 하드코딩 + 변형 URI 통째 ID. 파싱 실측 반영, live `hls-{height}p`,
+  클립 인코딩명 ID(URL 통째 폐기, 중복은 `-2`), VOD ext/proto 보강.
+  기존 `test_chzzk_live.py` ID 기대값은 새 규약으로 개정(일치성 의도 유지).
+  테스트 `tests/test_chzzk_formats.py` 4건.
+- [x] **U12**: 포맷 행 V+A+proto 기억 — `FormatRow.acodec/proto`,
+  analyzer ext/protocol 통과. `tests/test_chzzk_formats.py` 2건.
+- [x] **U13**: 결합 단일표 + 동적 열폭 — V+A 한 행이면 `yt-dlp -F`식
+  단일표(ID EXT RES FPS TBR PROTO VCODEC ACODEC), 열폭은 행 최장 기준
+  (상수는 하한, `PD_…` 통째 표시). 클릭 좌우 판정도 동적 오프셋으로
+  동기화, 단일표 클릭은 행 선택. 판정은 행 데이터로(URL 추측 금지).
+  테스트 4건.
+- [x] **U14**: 선택행 민트 — verbatim 유일 생산자가 pick 표이므로
+  `> ` 접두 줄만 민트(`LOG_COLOR_ACCENT`). 재조판 시 추적이라
+  키보드·마우스 이동이 그대로 반영. `tests/test_pick_highlight.py` 1건.
+- 답변 메모: VOD `PD_1080P_1920_8000_192`는 neonplayer 표현식별자이지
+  코덱 번호가 아님 — 그대로 두는 게 맞음. yt-dlp식 `hls-N` 인덱스는
+  yt-dlp 내부 명명이라 커스텀 스캔에서 재현 불가, `hls-{height}p`로
+  동등 역할(짧고 유일하고 매칭 불변). yt-dlp 위임은 hang 리스크 있어 보류.
+
 ## 실측 수정 3차 (2026-10-07 치지직 전수 SKIP + 라이브 펄스 + 장문 ID)
 
 - [x] **U7**: 치지직 다운로드 전수 SKIP — `_download_chzzk`가 존재하지 않는
