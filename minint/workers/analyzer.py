@@ -173,6 +173,11 @@ class AnalyzeWorker(QThread):
         try:
             return self._extract_youtube(url)
         except Exception as error:
+            from minint.core.diagnostics.raw_log_handler import log_f12_net
+
+            # [D3] 재수급 무음 해소 — 개시/마감 F12 1줄씩. log_func=None이라
+            # 수급 자체는 조용하고, 여기 개시·마감만 추적 가능하게 남긴다.
+            log_f12_net(f"[repair] heal before retry: {type(error).__name__}")
             def _repair(fault: RuntimeFault) -> bool:
                 from minint.infra.provisioning.bridge import (
                     provision_all_sync,
@@ -198,6 +203,7 @@ class AnalyzeWorker(QThread):
             )
             if not interceptor.intercept(error):
                 raise
+            log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 
     def run(self):
