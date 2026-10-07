@@ -102,6 +102,42 @@ def test_clip_duplicate_heights_stay_unique(monkeypatch):
     assert [f["id"] for f in info["formats"]] == ["1080p", "1080p-2"]
 
 
+def test_row_keeps_acodec_and_proto_for_combined():
+    """결합형 행은 V+A+proto를 함께 기억한다 — 분리 표시 때 버림 금지."""
+    from minint.ui.components.format_picker_overlay import (
+        normalize_video_formats,
+    )
+
+    rows = normalize_video_formats([{
+        "format_id": "hls-1080p", "height": 1080, "fps": 60,
+        "tbr": 8384, "vcodec": "avc1.64002A", "acodec": "mp4a.40.2",
+        "ext": "mp4", "protocol": "m3u8",
+    }])
+    (row,) = rows
+    assert row.codec == "H264"
+    assert row.acodec == "AAC"
+    assert row.fps == "60"
+    assert row.proto == "m3u8"
+    assert row.combined_cells() == (
+        "hls-1080p", "mp4", "1080p", "60", "8.4M", "m3u8", "H264", "AAC")
+
+
+def test_plain_video_row_leaves_acodec_blank():
+    """일반 영상(acodec none)은 결합 셀이 `-` — 기존 분리 표시 불변."""
+    from minint.ui.components.format_picker_overlay import (
+        normalize_video_formats,
+    )
+
+    (row,) = normalize_video_formats([{
+        "format_id": "137", "height": 1080, "fps": 30,
+        "tbr": 4200, "vcodec": "avc1.640028", "acodec": "none",
+        "ext": "mp4",
+    }])
+    assert row.acodec == "-"
+    assert row.video_cells() == (
+        "137", "1080p", "30", "4.2M", "H264", "mp4")
+
+
 def test_vod_rep_id_kept_with_ext_proto(monkeypatch):
     """VOD `PD_…`는 표현식별자(코덱 아님) — 그대로 두고 ext/proto를 덧댄다."""
     def _fake(url, headers):

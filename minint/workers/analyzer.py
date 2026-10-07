@@ -236,17 +236,20 @@ class AnalyzeWorker(QThread):
                         "tbr": fmt["bitrate"],
                         # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
                         "asr": int(fmt.get("asr") or 0),
+                        # [U12] 결합표 열 입력 — API가 주는 ext/proto 통과.
+                        "ext": fmt.get("ext") or "mp4",
+                        "protocol": fmt.get("protocol") or "https",
                     }
                     if has_v:
                         v_list.append({
                             **base,
                             "label": format_dropdown_label(
                                 {
-                                    "ext": "mp4",
+                                    "ext": base["ext"],
                                     "height": fmt.get("height"),
                                     "fps": fmt.get("fps") or None,
                                     "tbr": fmt.get("bitrate"),
-                                    "protocol": "https",
+                                    "protocol": base["protocol"],
                                     "vcodec": vcodec,
                                     "acodec": "",
                                 },

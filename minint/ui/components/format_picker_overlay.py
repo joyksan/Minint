@@ -40,6 +40,11 @@ class FormatRow:
     bitrate: str = "-"
     tag: str = ""
     is_fallback: bool = False
+    # [U12] 결합형(V+A) 포맷용 — 일반 영상은 vcodec만 있고 acodec이
+    # "none"이지만, 치지직 HLS/MP4는 한 행에 둘 다 있다. 분리 표시를
+    # 하면 오디오열이 `auto` 빈 껍데기가 되므로, 행이 둘 다 기억한다.
+    acodec: str = "-"
+    proto: str = "-"
 
     def video_cells(self) -> tuple:
         """비디오 컬럼 셀 (ID, RES, FPS, BITRATE, CODEC, EXT)."""
@@ -48,6 +53,14 @@ class FormatRow:
     def audio_cells(self) -> tuple:
         """오디오 컬럼 셀 (ID, BITRATE, CODEC, EXT)."""
         return (self.id, self.bitrate, self.codec, self.ext)
+
+    def combined_cells(self) -> tuple:
+        """결합형 단일표 셀 (ID, EXT, RES, FPS, TBR, PROTO, VCODEC, ACODEC).
+
+        열 순서는 `yt-dlp -F`와 같다 — 사용자가 CLI와 대조할 수 있게.
+        """
+        return (self.id, self.ext, self.res, self.fps,
+                self.bitrate, self.proto, self.codec, self.acodec)
 
 
 def _bitrate_text(value) -> str:
@@ -106,6 +119,10 @@ def normalize_video_formats(v_list) -> list:
                 ext=ext,
                 bitrate=_bitrate_text(f.get("tbr") or f.get("bitrate") or 0),
                 tag=tag,
+                # [U12] 결합형이면 오디오·프로토도 함께 — 분리 표시 때와 달리
+                # 버리지 않는다. 일반 영상(acodec none)은 "-"로 남는다.
+                acodec=normalize_audio_codec(f.get("acodec") or ""),
+                proto=str(f.get("protocol") or f.get("proto") or "-"),
             )
         )
     if not rows:
