@@ -321,11 +321,12 @@ class Planner:
         text = await self._fetch_text(sums_url)
         if not text:
             return None
-        for line in text.splitlines():
-            parts = line.strip().split()
-            if len(parts) >= 2 and parts[1].lstrip("*") == asset_name:
-                return parts[0]
-        return None
+        from minint.infra.components_registry import _parse_btbn_checksums
+
+        try:
+            return _parse_btbn_checksums(text, asset_name)
+        except ValueError:
+            return None
 
     async def _fetch_from_nodejs(self, spec, mirror):
         """nodejs.org dist index에서 latest LTS + SHA256 체크섬 조회."""
@@ -359,14 +360,12 @@ class Planner:
             # 파일명 추출 (URL에서)
             filename = download_url.split("/")[-1]
             # SHASUMS256.txt에서 해당 파일명 찾기
-            for line in shasums_text.splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                # 형식: "sha256_hash  filename"
-                parts = line.split()
-                if len(parts) >= 2 and parts[1] == filename:
-                    return parts[0]
+            from minint.infra.components_registry import _parse_btbn_checksums
+
+            try:
+                return _parse_btbn_checksums(shasums_text, filename)
+            except ValueError:
+                return None
         except Exception as e:  # noqa: BLE001 — SHASUMS 조회 실패는 None (무검증 채택 금지)
             from minint.core.diagnostics import raw_log_handler as raw_log
             raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
