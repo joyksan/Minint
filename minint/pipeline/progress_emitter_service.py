@@ -110,8 +110,8 @@ def _normalized_pct(ctx, done, total, filename):
     않았는데 표현이 틀린 것이다.
 
     [해법 1 — 파일 전환 정규화]
-    `ytdlp_runner.batch_percent()`를 **호출한다.** (1단계에서 만들어 놓고
-    호출부가 없던 죽은 함수였다.) 이전 파일이 있다는 건 그 파일이 끝났다는
+    아래에 인라인 구현한다 (원형 spec: tests/helpers/progress_parse.batch_percent).
+    이전 파일이 있다는 건 그 파일이 끝났다는
     증거이므로 prev_done을 prev_total로 정규화한다.
 
     [해법 2 — 마지막 값 클램프]

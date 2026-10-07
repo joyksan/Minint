@@ -19,7 +19,6 @@ from minint.infra.ytdlp.inprocess import (
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID, YtLoggerBridge
 from minint.infra.ytdlp.runner_service import (
     YtdlpError,
-    batch_percent,
     download,
     extract_cookies,
     extract_info,
@@ -33,7 +32,6 @@ __all__ = [
     "YtLoggerBridge",
     # Runner & Exceptions
     "YtdlpError",
-    "batch_percent",
     # Submodules
     "binary",
     "bootstrap",
