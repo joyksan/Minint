@@ -190,6 +190,14 @@ bgutil은 버전 판정).
   detail=reason.detail)` 단일 발행으로 수정 + `emit_error_standard` 긴 원인 detail 보존
   하드닝. 테스트 `tests/test_c3_f12_no_truncation.py` 2건. 4096 안전캡·`truncate_for_full_log`
   6줄/160자(view)·`sanitize_module_name` 13자는 의도된 TUI/view 계약으로 유지, A-list 편입 없음.)
+  (커밋 `bd080f6` 마감.)
+- [ ] **C4**: 레거시 고정 테스트 정리 — 의도된 동작 변경 뒤에도 구 동작을 고정하는 테스트 전수 정리.
+  대상: `tests/test_v38_contracts.py::test_log_f12_cli_emits_prompt_and_truncated_output`
+  ("전부 적재되지는 않는다" → 라인 뷰 트림 + `detail` 전량 분리 단언) ·
+  `test_cli_helper_applies_ffmpeg_configuration_trim` (160자 절단의 view 한정 명시) ·
+  `msg <= 55` 단독 단언 지점의 `detail` 전량 짝 단언 보강.
+  AC: 구 동작 고정 서술 0건 + suite 그린. 원칙: `docs/guides/TESTING_GUIDE.md` §3-9
+  (삭제·스킵 금지, 기대값 갱신).
 
 ## 목록 B — 역파싱 census 기반 (`20261006_REVERSE_PARSING_CENSUS.md`, 확정 35건)
 
