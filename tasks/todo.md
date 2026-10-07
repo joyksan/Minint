@@ -1,5 +1,31 @@
 # TODO — 잔류: Task 28/C1/D4 watch + R1 부채
 
+## 실측 수정 5차 (2026-10-07 VOD·클립·라이브 실측 후속)
+
+- [x] **U15**: VOD·클립 출력이 CWD(프로젝트 폴더) 낙하 — `_download_chzzk`만
+  `download_path` 합류 누락 (라이브는 됨). join + makedirs. 테스트 1건.
+- [x] **U16**: VOD 취소 무시 런어웨이 — `_http_download`가 취소 플래그를
+  안 봐서 ESC 후에도 백그라운드 수신 지속(400MB+). 매 청크 취소 확인 +
+  %/펄스 틱(DL 슬롯) + 취소 시 부분 삭제(`UserCanceledDownload`→dispatch
+  ABORT). 테스트 2건. VOD 이슈 4(ESC/URL잠금)는 이 hang의 연쇄 — 해소 전망.
+- [x] **U17**: 카드 — KIND를 해상도 뒤로(`▪ 1080p60 VOD …`), 빈 abr/asr
+  패딩 붕괴(`AAC-LC` 뒤 14칸 공백 제거), v쪽 acodec 폭 반영, IDs 꼬리공백
+  삭제(꼬리공백이 `endswith` spans 검증을 깨서 카드 무색되던 회귀 수정).
+  구 레이아웃 기대값 7건 개정.
+- [x] **U18**: 분할표 좌우 독립 민트 — 줄별 spans로 열 구간만 칠함
+  (선택=민트 고정, `>`=포커스). 클램프 맞춤 절단, reflow 복원.
+  `tests/test_pick_highlight.py` 1건 + 판독기 수정.
+- [x] **U19**: 포맷표 ACODEC 카드와 통일 — `normalize_audio_codec`을
+  `short_codec`에 위임 (`AAC`→`AAC-LC`). 테스트 1건 개정.
+- [x] **U20**: 라이브 FFMP 홍수 차단 + 취소분 리먹스 — `frame=`/`Opening`/
+  MOOV 버스 제외(TUI는 펄스만, F12도 폭발 해소), 취소 시 temp.ts를
+  mp4/mkv로 copy 리먹스(실패 시에만 temp 유지). 테스트 2건.
+- [x] **U21**: Select는 저장, 다운로드는 Start — 확정 자동시작 폐지,
+  `_picked_format` + Start 적용(URL 불일치 시 auto). 대역 2건. 테스트 2건.
+- 답변 메모: 클립 FPS는 API(`encodingOption.fps`)가 안 줘서 `-`가 맞음 —
+  코드는 이미 읽는다. VOD `PD_…` 꼬리공백은 U17로 소멸(KIND 전진으로
+  정렬 대상 자체가 사라짐).
+
 ## 실측 수정 4차 (2026-10-07 치지직 포맷표 — 라이브·클립·VOD)
 
 - [x] **U11**: 포맷 데이터 — m3u8이 CODECS/FRAME-RATE를 버리고 fps=0·
