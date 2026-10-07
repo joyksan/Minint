@@ -240,3 +240,27 @@ def test_keyboard_selection_scrolls_into_view():
     top = rect.top() - sb.value()
     vh = console.te.viewport().height()
     assert 0 <= top <= vh, f"선택행이 뷰포트 밖: top={top} vh={vh}"
+
+
+def test_append_sticks_only_at_bottom():
+    """밑에 붙어 있을 때만 따라가고, 올라가 있으면 가만히 (U26)."""
+    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+    te = GridTextEdit()
+    te.resize(1200, 300)
+    te.show()
+    console = ConciseLogConsole(te)
+    sb = console.te.verticalScrollBar()
+    for i in range(150):
+        console.append(f"filler line {i:03d}", False, False, None, True)
+    assert sb.value() == sb.maximum()
+
+    sb.setValue(sb.maximum() // 2)
+    mid = sb.value()
+    assert 0 < mid < sb.maximum()
+    console.append("background log while reading", False, False, None, True)
+    assert sb.value() == mid
+
+    sb.setValue(sb.maximum())
+    console.append("fresh log at bottom", False, False, None, True)
+    assert sb.value() == sb.maximum()

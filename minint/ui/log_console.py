@@ -390,6 +390,13 @@ class ConciseLogConsole:
         self._sync_budget()  # 현재 뷰포트/폰트 기준 예산 보장 — 자동랩 침범 방지
         clean_msg = str(msg)     # 인자로 들어온 msg를 함수 진입 즉시 안전한 문자열로 바인딩
 
+        # [U26] 스티키 바텀 — 바닥에 붙어 있을 때만 새 로그를 따라간다.
+        # 위를 보고 있는데 백그라운드 로그가 오면 끌려 내려가던 전도를 막는다.
+        # 허용 오차 2px (최대값 반올림·폰트 경계 흔들림 흡수).
+        _sb0 = self.te.verticalScrollBar()
+        _stick = _sb0.value() + 2 >= _sb0.maximum()
+        _saved0 = _sb0.value()
+
         # 진행률 갱신형: 기존 라인 갱신
         if component_id and is_progress:
             self._update_progress_line(component_id, clean_msg, is_error, fg_color, no_wrap)
@@ -471,7 +478,8 @@ class ConciseLogConsole:
 
         self.te.moveCursor(QTextCursor.MoveOperation.End)
         sb = self.te.verticalScrollBar()
-        sb.setValue(sb.maximum())
+        # [U26] 스티키 — 붙어 있었으면 바닥으로, 올라가 있었으면 제자리.
+        sb.setValue(sb.maximum() if _stick else min(_saved0, sb.maximum()))
 
     def replace_component(self, component_id: str, msg: str, *, is_error: bool = False,
                             spans=None, line_spans=None) -> bool:
