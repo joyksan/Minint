@@ -385,3 +385,46 @@ def test_live_tick_updates_slot_and_skips_f12(monkeypatch, tmp_path):
     assert all(kw.get("to_tui") is True for kw in tick_kw)
     tick_msgs = [a[1].msg for (a, k) in sent if k.get("is_progress") is True]
     assert all("━" in m and "recording" in m for m in tick_msgs)
+
+
+def test_ffmpeg_routine_lines_dropped_from_bus():
+    """frame=/Opening/MOOV는 펄스가 대신 말하므로 버스 제외."""
+    from minint.pipeline import live_recorder_handler as live_recorder
+
+    assert live_recorder._ffmpeg_stderr_kept("frame= 120 fps=119 q=-1.0") is False
+    assert live_recorder._ffmpeg_stderr_kept(
+        "[https @ 0x1] Opening 'https://x/y.m4v' for reading") is False
+    assert live_recorder._ffmpeg_stderr_kept(
+        "[mov @ 0x1] Found duplicated MOOV Atom. Skipped it") is False
+    assert live_recorder._ffmpeg_stderr_kept(
+        "[hls @ 0x1] Failed to open segment 3 of playlist 0") is True
+    assert live_recorder._ffmpeg_stderr_kept("Press [q] to stop") is True
+
+
+def test_cancel_remuxes_partial_to_container(monkeypatch, tmp_path):
+    """취소분도 mp4로 — temp.ts 잔재 없이, 반환은 여전히 False(취소)."""
+    import shutil
+    from unittest.mock import Mock
+
+    from minint.pipeline import live_recorder_handler as live_recorder
+    from minint.pipeline.dl_context import DownloadContext
+
+    def _fake_run(cmd, **kw):
+        shutil.copy(cmd[cmd.index("-i") + 1], cmd[-1])
+        return Mock(returncode=0)
+
+    monkeypatch.setattr(live_recorder.subprocess, "run", _fake_run)
+    monkeypatch.setattr(live_recorder, "raw_log", Mock())
+
+    temp = tmp_path / "live_temp.ts"
+    temp.write_bytes(b"0" * 4096)
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://chzzk.naver.com/live/abc",
+    )
+    ctx.state["canceled"] = True
+    assert live_recorder.handle_stream_finish(
+        ctx, True, str(temp), 0) is False
+    assert ctx.live_partially_saved is True
+    assert (tmp_path / "live.mp4").is_file()
+    assert not temp.exists()

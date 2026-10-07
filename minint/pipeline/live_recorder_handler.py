@@ -140,8 +140,17 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     if ctx.state.get("canceled"):
         ctx.live_partially_saved = has_data
         if has_data:
-            raw_log.raw("dl", emit_dl(status="ABORT", stage="LIVE",
-                        msg=f"partial recording retained: {temp_file}"), to_tui=True)
+            # [U20] 취소분도 mp4/mkv로 묶는다 — temp.ts 잔재 금지.
+            # `-c copy`라 빠르고, 실패하면 기존대로 temp를 남긴다.
+            saved = _remux_live_output(ctx, temp_file)
+            if saved:
+                evt = emit_dl(status="ABORT", stage="LIVE",
+                              msg=f"partial recording saved: {saved}")
+                evt.media_ref = str(saved)
+                raw_log.raw("dl", evt, to_tui=True)
+            else:
+                raw_log.raw("dl", emit_dl(status="ABORT", stage="LIVE",
+                            msg=f"partial recording retained: {temp_file}"), to_tui=True)
         return False
     if not has_data:
         raw_log.raw("dl", emit_dl(status="FAIL", stage="LIVE",
@@ -234,6 +243,22 @@ def _live_tick_event(ctx, fname: str, rate: float, step: int):
     )
 
 
+def _ffmpeg_stderr_kept(line: str) -> bool:
+    """ffmpeg stderr 행의 버스 통과 여부.
+
+    [U20] `frame=` 진행 줄·세그먼트 `Opening`·MOOV 알림은 정상 동작의
+    숨소리다. 1초 1틱 펄스가 이미 같은 정보를 말하므로 버스에 올리면
+    TUI·F12가 초당 수 줄씩 폭발한다 (실측: 수만 줄 frame= 홍수 + 펄스
+    매몰). 진짜 이상(에러·경고·종료 사유)만 F12/파일에 남긴다.
+    """
+    s = str(line or "").strip()
+    return not (
+        s.startswith("frame=")
+        or "Opening '" in s
+        or "duplicated MOOV" in s
+    )
+
+
 def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     """ffmpeg 자식 프로세스 녹화 — 릴레이 계측 + stderr 로그 + 취소 처리.
 
@@ -292,15 +317,20 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
         # `raw_log`가 지역 변수로 바인딩됐다(LOAD_FAST_CHECK) → 아래 235줄 참조 시
         # 매 ffmpeg 로그마다 UnboundLocalError가 나 stderr가 통째로 유실됐다.
         # 모듈 전역 raw_log(21줄)를 그대로 쓰도록 지역 import를 제거한다.
+        # [U20] TUI 홍수 차단 — stderr는 F12/파일에만. TUI는 펄스 슬롯 한 줄.
         from minint.core.diagnostics.log_event import LogEvent
         for raw in iter(proc.stderr.readline, b""):
             if raw:
                 try:
+                    text = raw.decode("utf-8", "replace").strip()
+                    if not _ffmpeg_stderr_kept(text):
+                        continue
                     raw_log.raw("ffmpeg",
                                 LogEvent(stage="LIVE", status="RUN",
                                          scope="FFMP",
-                                         msg=raw.decode("utf-8", "replace").strip(),
+                                         msg=text,
                                       ),
+                                to_tui=False,
                                 )
                 except Exception as e:  # noqa: BLE001 — stderr 드레인 예외는 raw 버스 기록
                     raw_log.raw("LIVE", f"_drain_stderr error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
