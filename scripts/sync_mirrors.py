@@ -87,7 +87,6 @@ MIRROR_MODULES = [
     "minint.core.diagnostics.log_history",
     "minint.core.diagnostics.progress_bar",
     "minint.core.media",
-    "minint.core.playlist",
     "minint.core.diagnostics.raw_log_handler",
     "minint.core.site_detector",
     "minint.core.speed_window",

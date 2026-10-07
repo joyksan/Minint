@@ -134,7 +134,6 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
 | `core/site_detector.py` | `detect_platform` | 입력 URL 도메인 판정 및 플랫폼 코드 식별 |
 | `core/content_type.py` | `detect_content_type` | VOD / 클립 / 라이브 / 재생목록 콘텐츠 종류 식별 |
-| `core/playlist.py` | `normalize_playlist_url` | 유튜브/치지직 채널 및 재생목록 URL 정규화 |
 | `core/speed_window.py` | `SpeedWindow` | 다운로드 속도 측정용 슬라이딩 윈도우 |
 | `core/text_parser.py` | `clean_ansi`, `truncate_tail` | 콘솔 문자열 정제, ANSI 이스케이프 제거, 말줄임표 처리 |
 | `core/diagnostics/__init__.py` | 진단 패키지 선언 | 진단/로깅 Facade (`__all__` 캡슐화) |

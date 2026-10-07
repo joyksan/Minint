@@ -146,10 +146,10 @@ flowchart TD
 - [x] **U-SPEED** (W-12 + D-6 + X-8 + G): `core.speed_window.format_speed` 단일화 (executor 의미 `M/s`). reset·99.9 클램프·음수 방어는 실측済 (이미 구현됨).
 - [x] **U-ERR** (G-4): sha 파서 3벌 → `_parse_btbn_checksums` 단일화 (lstrip 공백 해소). 제외: D-2 전량 (38 문자열 호출처 + action allowlist 필터링이 살아있음 — 이중 아님), host 승격 2벌 (provisioning 파이프라인 vs bottle 폴백, 양쪽 live·tested).
 - [x] **U-PROV-CHAIN** (F-7): `updater._exe_suffix` 중복본 삭제 (registry 본은 `os_platform` 위임). 제외: G-1 퍼사드 (bridge 4호출 + lock 소유 — 제거 시 결합 증가), `_emit` 4벌 (committer 최소·installer/planner 동일·executor 확장 — 병합 시 drift 위험, e2e 커버), `_safe_extract` (단일출처 위임 계약), pot_server `_kill` (파사드 재수출 — F-MIGRATE-PROV로) · `assign_to_job_object` (tested) · sync 쌍생 (live 패턴).
-- [ ] **U-CTRL-TABLE** (C-1/C-2): heal 4지선·버스 접착제 5개 표 단일화. heal 발화 순서 계약 (WARN→바→READY, event_bus_map §6) 유지.
-- [ ] **U-NOTE-GATE** (C-4/C-6): `_note` 행렬 1줄 규칙·gate 함수 7개 메서드화.
-- [ ] **U-CLIENT** (K-17/K-18/K-19/K-20): 위임 3종·파서 2벌·1함수 파일·위임 5건 정리. §3-9 `setdefault` 병합 의미 보존.
-- [ ] **U-HIST** (D-7): history 우회 제거·`raw()` 단일 진입.
+- [x] **U-CTRL-TABLE** (C-1/C-2): 제외 — C-1 4지선은 컴포넌트별 상이 로직 (순서 계약 포함, 표 강제 시 추상화 부채), C-2 핸들러 5종 본문 상이 (등록 5줄 표 순회는 이득 0). 살릴 것 없음.
+- [x] **U-NOTE-GATE** (C-4/C-6): 제외 — C-4는 2026-10-01 수정으로 이미 단일식 (`mode`·`force_tui` 항은 prewarm 게이팅이라 삭제 불가. 보고서 1줄안은 회귀), C-6 함수→메서드는 스타일 churn (Qt-무의존 설계 의도와 반대, 테스트 10곳 수정).
+- [x] **U-CLIENT** (K-19): 1함수 파일 `playlist.py` → flatten 인라인. 제외: K-17 `_apply_client_opts` (의도적 tombstone + 0호출 테스트), K-18 (계약 상이), K-20 (특정 불가 + SSOT 영역).
+- [x] **U-HIST** (D-7): 제외 — main shutdown 직접 기록 + dispatcher 실패 기록은 의도적 우회 (버스 사망 시 기록 경로). 단일 진입 강제 시 종료 로그 상실.
 - [ ] **U-RESOLVE** (F-3/F-4/F-5): exe 리졸버·프로브 4벌·다운로드 4경로 단일화.
 - [ ] **U-PROBE-G** (G-8/G-10/G-11): 플랫폼 분기·쿼리 조립·지연 import 정리. Windows 분기는 Windows 실기 확인 전까지 유보 (macOS 검증만으로 닫기 금지).
 - [ ] **U-YT-VERSION** (Y-6): 버전 3중 판독 SSOT.
@@ -163,7 +163,7 @@ flowchart TD
 - [ ] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 → 상태 3벌·문자열·튜플 정리. 승자 = `_display_id` (§3-57, base 접미사 제거 금지).
 - [ ] **X-RETIRE** (C-5/U-4): 회수 3벌 단일 헬퍼.
 - [ ] **X-CALLBACK** (R-3/P-2): 프로비전 콜백·폴트 어댑터 단일화.
-- [ ] **F-MIGRATE-PROV** (F-2): `pot_provider_service` 파사드 → 리프 직접 import. caller 8곳 (`updater.py` 5곳, `planner.py:493,498`, `pot_coordinator.py:258`) 이전이 본체. 삭제 아님. 순서 무관.
+- [ ] **F-MIGRATE-PROV** (F-2): `pot_provider_service` 파사드 → 리프 직접 import. caller 8곳 (`updater.py` 5곳, `planner.py:493,498`, `pot_coordinator.py:258`) 이전이 본체. 삭제 아님. 순서 무관. (+ `_kill` 재수출 정리 — 사용처 0)
 - [ ] **X-CTX** (P-1/R-4/R-5): 컨텍스트 선언·리셋·완료 단일화.
 - [ ] **X-PATH-WD** (F-12/K-8/P-3): 경로 SSOT·워치독 단일화.
 - [ ] **X-COOKIE** (D-COOKIE-KEY → T-3/R-6/Y-4): 키 결정 → 주입 단일화.
