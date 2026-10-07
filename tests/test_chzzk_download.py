@@ -111,3 +111,27 @@ def test_ended_live_skips_not_fails(monkeypatch, tmp_path):
 
     assert chzzk_mod._download_chzzk(
         _ctx(tmp_path), "https://chzzk.naver.com/live/abc123", "vod") == "skip"
+
+
+def test_output_lands_in_download_path(monkeypatch, tmp_path):
+    """출력은 download_path 안 — CWD 낙하 금지 (실측: 프로젝트 폴더행)."""
+    import os
+
+    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+    monkeypatch.setattr(
+        chzzk_mod, "analyze_chzzk_vod_api",
+        lambda url: {"title": "t", "video_no": "1", "channel_name": "c",
+                     "formats": [{"id": "PD_720P", "height": 720,
+                                  "bitrate": 1000,
+                                  "url": "https://cdn.example/v.mp4"}]})
+    got = {}
+    monkeypatch.setattr(
+        chzzk_mod, "_http_download",
+        lambda ctx, url, out: got.setdefault("out", out) or True)
+
+    sub = tmp_path / "Downloads"
+    ctx = _ctx(tmp_path)
+    ctx.cfg = {"download_path": str(sub)}
+    assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+    assert os.path.dirname(got["out"]) == str(sub)

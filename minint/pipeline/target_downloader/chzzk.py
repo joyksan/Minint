@@ -94,9 +94,13 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         _emit_skip_log(ctx, ctx.current_item, "no stream url")
         return "skip"
 
-    # 3. 출력 경로 생성
+    # 3. 출력 경로 생성 — download_path 합류 (CWD 낙하 금지).
+    # [실측] 라이브 쪽은 join돼 있는데 VOD/클립만 빠져 프로젝트 폴더에
+    # 파일이 떨어졌다. "completed인데 Downloads에 없음"의 범인.
+    dl_dir = str((ctx.cfg or {}).get("download_path") or ".")
+    os.makedirs(dl_dir, exist_ok=True)
     fmt_ext = {"ext": "mp4"}  # 치지직은 기본 mp4
-    out_path = _chzzk_filename(ch_info, fmt_ext, ctx.cfg)
+    out_path = os.path.join(dl_dir, _chzzk_filename(ch_info, fmt_ext, ctx.cfg))
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, fmt["url"], out_path):
