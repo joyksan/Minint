@@ -8,6 +8,30 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-07 — v4.0.0 : 잔여 부채 해소 — R1·R4·R8 (fix)
+
+#### 변경
+
+- `classify()` CLI ingest 전용화 (R8) — `classify_cli_stderr` 개명,
+  `_wrap_exception`은 타입 코드만 (`DownloadError`/`ExtractorError`→
+  `EXTRACTOR_FAIL`, 그 외 `UNKNOWN`). heal은 `dep_fault` 담당 (ADR-020)
+- `.fNNN` 파일명 정규식 폐지 (R1) — 병합 결정 지점 명시 (`_merge_expected`,
+  입력 구조 `audio_only` 부정, R6 selector 재매칭 금지 준수).
+  PP 후크는 결합 info 전용이라 선별 불필요. yt-dlp 2026.8.19 본체 대조
+  (`process_info` requested_formats 분기 + `common.py run_wrapper`)
+- 사망 문자열 색분기 2건 삭제 (R4) — `[v]`·`| 용량:|` 발행자 0건.
+  잔여 외부 분기(`[+]/[~]`, 트리)는 유지 (삭제 시 외부 출력 무색 변경)
+
+#### 이유
+
+감사 잔여 3건. R1은 `.f1080.` 포함 제목 오은닉 위험 제거가 실익.
+R8은 문자열 heal 오탐 구조 차단. R4 잔여는 외부 passthrough 전용으로 확정.
+
+#### 검증
+
+- `1447 passed, 21 skipped, 1 warning` / `ruff check` clean
+- 가드레일 §52–§54 고정
+
 ### 2026-10-07 — v4.0.0 : 실측 6차 — 오디오 정렬·원본·표기·스크롤 (fix)
 
 #### 변경
