@@ -75,3 +75,42 @@ def test_close_is_idempotent(qapp):
     win._close_pick()
     assert getattr(win, "_format_picker_controller", None) is None
     assert win.get_current_app_state() == "IDLE"
+
+
+def test_confirm_stores_pick_without_downloading():
+    """Select 확정은 저장만 — 다운로드는 Start가 한다 (U21)."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(
+        _pick_targets=["https://chzzk.naver.com/video/1"],
+        _close_pick=Mock(),
+        _platform_of_url=lambda: "CHZ",
+        _replace_analysis_stream_spec=Mock(),
+        update_ui_state=Mock(),
+        _start_download=Mock(),
+    )
+    main_module.MainWindow._on_format_confirmed(fake, "PD_720P", "auto")
+    fake._close_pick.assert_called_once()
+    fake._start_download.assert_not_called()
+    assert fake._picked_format == {
+        "url": "https://chzzk.naver.com/video/1", "v": "PD_720P", "a": "auto"}
+
+
+def test_start_ids_prefers_stored_pick_for_same_url():
+    """같은 URL이면 저장 선택, 바뀌면 auto."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(_picked_format={
+        "url": "https://chzzk.naver.com/video/1",
+        "v": "PD_720P", "a": "auto"})
+    assert main_module.MainWindow._start_ids_for(
+        fake, ["https://chzzk.naver.com/video/1"]) == ("PD_720P", "auto")
+    assert main_module.MainWindow._start_ids_for(
+        fake, ["https://youtu.be/other"]) == ("auto", "auto")
+    assert main_module.MainWindow._start_ids_for(
+        SimpleNamespace(), ["https://youtu.be/x"]) == ("auto", "auto")

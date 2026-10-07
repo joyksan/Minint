@@ -2077,7 +2077,8 @@ class MainWindow(QMainWindow):
         info = (self.extracted_data or {}).get("info") or {}
         needs_pot = _needs_pot(info)
         if needs_pot and self._pot_manager.is_busy():
-            self._pending_download = (targets, "auto", "auto")
+            # [U21] Select 저장 선택을 갖고 간다.
+            self._pending_download = (targets, *self._start_ids_for(targets))
             self.append_concise_log(
                 log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
                 is_status=True,
@@ -2087,7 +2088,7 @@ class MainWindow(QMainWindow):
         if needs_pot:
             self._wait_pot_if_needed()
             if not self._pot_manager.is_ready():
-                self._pending_download = (targets, "auto", "auto")
+                self._pending_download = (targets, *self._start_ids_for(targets))
                 self.append_concise_log(
                     log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
                     is_status=True,
@@ -2095,7 +2096,7 @@ class MainWindow(QMainWindow):
                 )
                 return
 
-        self._start_download(targets, "auto", "auto")
+        self._start_download(targets, *self._start_ids_for(targets))
 
     def _on_format_button(self):
         """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
@@ -2417,6 +2418,21 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
                 pass
 
+    def _start_ids_for(self, targets):
+        """Start 시 포맷 ID — Select 저장 선택이 같은 URL이면 그것을 쓴다.
+
+        [U21] Select는 선택일 뿐 다운로드가 아니다. 확정은 여기서
+        읽을 수 있게 보관만 하고, Start를 눌러야 내려받는다.
+        URL이 바뀌면 저장은 무시하고 auto (엉뚱한 ID 매칭 금지).
+        """
+        pick = getattr(self, "_picked_format", None) or {}
+        if not pick:
+            return ("auto", "auto")
+        first = getattr(targets[0], "url", targets[0]) if targets else ""
+        if pick.get("url") and first and pick["url"] != first:
+            return ("auto", "auto")
+        return (pick.get("v") or "auto", pick.get("a") or "auto")
+
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
         targets = getattr(self, "_pick_targets", None)
         if not targets and hasattr(self, "action_bar"):
@@ -2438,9 +2454,15 @@ class MainWindow(QMainWindow):
             ),
             to_tui=False,
         )
+        # [U21] 확정은 저장만 — 다운로드는 Start가 담당한다.
+        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
+        if first_url:
+            try:
+                self._picked_format = {
+                    "url": first_url, "v": v_id, "a": a_id}
+            except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
+                pass
         self.update_ui_state()
-        if targets:
-            self._start_download(list(targets), v_id, a_id)
 
     def _on_format_cancelled(self) -> None:
         # [실측 수정 3] 뒷정리는 단일 종료점.

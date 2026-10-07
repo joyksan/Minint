@@ -170,6 +170,9 @@ class _DlFake:
     def toggle_download(self):
         main_module.MainWindow.toggle_download(self)
 
+    def _start_ids_for(self, targets):
+        return main_module.MainWindow._start_ids_for(self, targets)
+
     def _preflight_deps_check(self) -> bool:
         """테스트용 — 항상 True 반환하여 deps 체크 통과."""
         return True

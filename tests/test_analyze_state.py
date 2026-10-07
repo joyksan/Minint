@@ -110,6 +110,9 @@ class _FakeMain:
         main_module.MainWindow._disarm_analysis_watchdog(self)
         self._analysis_watchdog_active = False
 
+    def _start_ids_for(self, targets):
+        return main_module.MainWindow._start_ids_for(self, targets)
+
     def _arm_analysis_watchdog(self):
         main_module.MainWindow._arm_analysis_watchdog(self)
 
