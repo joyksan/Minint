@@ -257,12 +257,8 @@ class LogEvent:
 
 ---
 
-## 6. 외부툴 래퍼 및 설정 규칙
+## 6. 외부툴 설정 규칙
 
-- **외부툴 래퍼 강제 (`tool_log.py`)**:
-  - yt-dlp Python API → `tool_log.make_ytdlp_logger()`
-  - subprocess(stderr) → `tool_log.pump()`
-  - CLI 일괄 → `tool_log.run_cli()` + `truncate_for_full_log`
 - **설정 fit 규칙 (`client_opts`)**:
   - 모든 외부툴 가변 설정은 `config.default_config()` 키가 유일한 스위치임.
   - 새 키 추가 시: (1) `default_config` 기본값 (2) `_apply_*` 헬퍼 (3) `dialogs/settings.py` UI 3점 세트 동시 반영.

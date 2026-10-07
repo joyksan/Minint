@@ -92,7 +92,7 @@ flowchart TD
 - [ ] **D-COOKIE-KEY**: `browser_cookie/cookie_file_path` vs `cookies/cookies_file` 중 하나 선택.
 - [ ] **D-FMT**: `/b` 폴백 유지 or 제거 결정.
 - [ ] **D-APPSTATE**: Enum 단일 (결정됨, 기록만).
-- [ ] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. `C-DEAD-CORE` tool_log 삭제의 선행 게이트. (경위: 09-13 도입 후 호출자 0 — `downloader.py:106`·`analyzer.py:77` 직접 인스턴스화로 우회 사망. 코드는 죽었고 문서만 살아있음)
+- [x] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. → **결정: §6 삭제** (240bc58 후속). `C-DEAD-CORE` tool_log 삭제 게이트 해제.
 - [ ] **D-QT-SAFETY**: X-BUS 쌍별 스레드 안전 판정 (묶음 금지). Qt 구독자 전원 버스 커버 확인 → Qt만 제거. `event_bus_map.md` §3 같은 커밋에 갱신.
 
 ## Phase 1 — 무의존 삭제 (순서 무관, 테스트 수정 포함)
