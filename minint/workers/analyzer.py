@@ -49,6 +49,7 @@ from minint.core.media import (
     audio_quality_key,
     format_dropdown_label,
     get_video_codec_rank,
+    keep_original_audio_only,
 )
 from minint.core.text_parser import clean_ansi
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
@@ -453,6 +454,8 @@ class AnalyzeWorker(QThread):
                     # 140 129k AAC가 251 128k opus를 이기던 전도). yt-dlp
                     # -F도 251을 최상단에 둔다. DRC 패널티는 랭크 안에 있다.
                     a_list.sort(key=audio_quality_key, reverse=True)
+                    # [U23] 원본 오디오만 — itag별 최대 접미사 생존.
+                    a_list = keep_original_audio_only(a_list)
 
                     v_list = _dedupe_by_label(v_list)
                     a_list = _dedupe_by_label(a_list)

@@ -108,6 +108,38 @@ def audio_quality_key(item: dict) -> tuple:
         abr = 0
     return (get_audio_codec_rank(item.get("acodec"), item.get("id")), abr)
 
+
+def keep_original_audio_only(a_list: list) -> list:
+    """오디오 트랙 원본만 — itag별 최대 접미사 생존.
+
+    [U23] yt-dlp은 원본 태그를 주지 않는다. 대신 구조가 있다: 더빙을
+    먼저 열거하고 원본을 마지막에 붙인다 (`233-0` dubbed … `233-20`
+    original, 2트랙이면 `-1`). MORE INFO 문자열은 읽지 않는다 (§12-48).
+    대시 없는 구형 ID·비숫자 접미사(`251-drc`)는 단일 취급 — 그대로 둔다.
+    입력 순서를 유지한다 (정렬 결과 보존).
+    """
+    items = list(a_list or [])
+    winners: dict = {}
+    for item in items:
+        fid = str((item or {}).get("format_id")
+                  or (item or {}).get("id") or "")
+        m = re.match(r"^(\d+)-(\d+)$", fid)
+        if not m:
+            continue
+        base, num = m.group(1), int(m.group(2))
+        if base not in winners or num > winners[base][0]:
+            winners[base] = (num, item)
+
+    def _keep(item) -> bool:
+        fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
+        m = re.match(r"^(\d+)-(\d+)$", fid)
+        if not m:
+            return True
+        win = winners.get(m.group(1))
+        return win is not None and win[1] is item
+
+    return [x for x in items if _keep(x)]
+
 ### 코덱 전체명 → 짧은 표기 매핑 (로그/배지용)
 _CODEC_SHORT_NAMES = [
     (("av01", "av1"), "AV1"),

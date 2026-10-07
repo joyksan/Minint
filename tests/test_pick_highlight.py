@@ -145,3 +145,17 @@ def test_audio_sorted_by_codec_rank_before_bitrate():
     assert [r["id"] for r in sorted(
         rows, key=audio_quality_key, reverse=True)] == [
         "251-0", "250-1", "140-0"]
+
+
+def test_original_audio_only_keeps_max_suffix():
+    """2트랙이면 -1, 21트랙이면 -20 — 원본은 맨 끝 (U23)."""
+    from minint.core.media import keep_original_audio_only as keep
+
+    rows = [
+        {"id": "251-0", "abr": 128}, {"id": "251-1", "abr": 109},
+        {"id": "140-0", "abr": 129}, {"id": "140-20", "abr": 129},
+        {"id": "251", "abr": 128}, {"id": "251-drc", "abr": 100},
+    ]
+    assert [r["id"] for r in keep(rows)] == [
+        "251-1", "140-20", "251", "251-drc"]
+    assert keep([]) == []
