@@ -67,8 +67,11 @@ bgutil은 버전 판정).
   (verify `:750` 선례). AC: 근거 없는 `_emit` 0건 (없으면 "없음"으로 마감).
   (2026-10-07 감사: `:650` settle 크래시에만 원문 있어 `detail` 부여+병행 제거 — 커밋 `dc4ab77`.
   `:695` extracting 진행틱·`:761` OK 마감은 원문 없어 "없음" 마감)
-- [ ] **A4**: excepthook 버스 병행 — `main_window.py:2314` 미처리 예외를 `raw()` is_error로도 발행
+- [x] **A4**: excepthook 버스 병행 — `main_window.py:2559` 미처리 예외를 `raw()` is_error로도 발행
   (excepthook 내 버스 호출 안전성 검증 포함). AC: 고의 예외 기동 시 F12에 traceback + suite 그린.
+  (2026-10-07 코드 `6dec2bb`: `_excepthook_with_bus` — 파일 기록 유지 + 단일 발행
+  (msg/spans TUI, detail traceback F12/파일) + 3단계 격리 + `__excepthook__` 폴백.
+  sham(getsource) 테스트 자제, 실제 호출 3건. 전체 1273 passed + 기준선 5 실패.)
 - [ ] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:178/626` (세션 시작/종료),
   `:482` (종료 정리 실패). `raw()` audit_only 병행 또는 파일전용 사유 명문화. AC: F12에서 기동~종료 추적 가능.
 - [ ] **A6**: 숨김 에러 26건 triage — V2표 "은폐 의심" 전수 심사. 사용자 행동 필요분만 TUI 상태 한 줄
