@@ -138,8 +138,13 @@ _PATTERNS: tuple[tuple[str, YtdlpCode], ...] = (
 )
 
 
-def classify(stderr: str) -> YtdlpCode:
-    """stderr 텍스트 → YtdlpCode. **추측이 아니라 매핑**이다."""
+def classify_cli_stderr(stderr: str) -> YtdlpCode:
+    """CLI stderr 텍스트 → YtdlpCode. **추측이 아니라 매핑이다.**
+
+    [R8 — CLI ingest 전용] subprocess는 stderr 문자열이 유일한 근거라
+    여기서만 쓴다. in-process 경로(`_wrap_exception`)는 예외 객체·타입을
+    보므로 이 함수를 부르지 않는다.
+    """
     low = (stderr or "").lower()
     for needle, code in _PATTERNS:
         if needle in low:
@@ -174,7 +179,7 @@ def _run(cmd: list[str], timeout: int) -> str:
         raise YtdlpError(f"yt-dlp timed out after {timeout}s", code=YtdlpCode.TIMEOUT) from e
 
     if r.returncode != 0:
-        code = classify(r.stderr)
+        code = classify_cli_stderr(r.stderr)
         log_f12_net(f"[ytdlp] exit={r.returncode} code={code}", is_error=True)
         raise YtdlpError((r.stderr or "").strip()[-500:], code=code)
     return r.stdout
@@ -350,9 +355,13 @@ def _wrap_exception(ex: BaseException) -> YtdlpError:
     from minint.infra.dep_fault_signal import analyze
 
     name = type(ex).__name__
-    # 문자열 코드는 **사람이 읽는 분류**로 남긴다(로그·UI용).
-    # heal 판단은 아래 dep_fault가 담당하고, 이 코드를 믿지 않는다.
-    code = classify(str(ex))
+    # [R8] 문자열 코드는 매기지 않는다 — CLI stderr 전용 `classify()`와 달리
+    # 여기서 메시지를 읽으면 "이 영상에 ffmpeg 워터마크가 있다"가 heal을
+    # 발동시키는 사고가 난다(ADR-020). 사람이 볼 분류가 필요하면 타입만으로
+    # 말하고, heal 판단은 아래 dep_fault가 담당한다.
+    code = (YtdlpCode.EXTRACTOR_FAIL
+            if name in ("DownloadError", "ExtractorError")
+            else YtdlpCode.UNKNOWN)
     sig = analyze(ex)
     if sig.is_dep_fault:
         log_f12_net(
@@ -585,7 +594,7 @@ def extract_cookies(browser: str, profile: str | None = None) -> str | None:
 _DUMMY_URL = "https://www.youtube.com/"
 __all__ = [
     "YtdlpError",
-    "classify",
+    "classify_cli_stderr",
     "download",
     "extract_cookies",
     "extract_info",
