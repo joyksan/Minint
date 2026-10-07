@@ -62,6 +62,28 @@ class TestIntegrityFailureIsNotTimeout:
         assert summary.startswith(str(ErrorCode.MISSING.value)), summary
 
 
+class TestCorruptArchiveIsNotMissing:
+    """[A7 — T19 후속] 아카이브 손상은 결손과 원인이 다르다."""
+
+    def test_classify_finds_corrupt(self):
+        cases = {
+            "zipfile.BadZipFile: File is not a zip file": ErrorCode.CORRUPT,
+            "downloaded file truncated at 12MB": ErrorCode.CORRUPT,
+            "CRC check failed for ffmpeg.tar.gz": ErrorCode.CORRUPT,
+            "tar: Unexpected EOF in archive": ErrorCode.CORRUPT,
+        }
+        for raw, expected in cases.items():
+            got = classify(raw, fallback=ErrorCode.SETUP_FAILED).code
+            assert got is expected, f"{raw[:40]!r} → {got} (기대 {expected})"
+
+    def test_corrupt_summary_offers_retry(self):
+        """손상은 재수급으로 복구 — TUI 액션이 retry다."""
+        summary = summarize("archive corrupt: bad CRC", fallback=ErrorCode.SETUP_FAILED)
+        assert summary.startswith(str(ErrorCode.CORRUPT.value)), summary
+        assert "retry mirror" in summary, f"재수급 액션 누락: {summary!r}"
+        assert len(summary) <= 55
+
+
 class TestUnclassifiableStaysUnclassifiable:
     """판정 표에 없는 원문은 '판정 불가'로 남는다 (원칙 4)."""
 

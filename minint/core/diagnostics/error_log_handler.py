@@ -52,6 +52,8 @@ class ErrorCode(str, Enum):
     BINARY_INCOMPATIBLE = "binary incompatible"
     CHECKSUM_MISMATCH = "checksum mismatch"
     MISSING = "missing"
+    # [A7] 아카이브 손상 — 결손(없음)과 원인이 다르다(깨짐, 재수급으로 복구).
+    CORRUPT = "corrupt"
     SETUP_FAILED = "setup failed"
     BUILD_FAILED = "build failed"
     # [v3.13.0 P3-6] 실행 검증이 시간 초과된 경우 — "설치 실패"와 원인이
@@ -86,6 +88,8 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     # 네트워크는 관계없다 — 사용자가 네트워크를 점검해도 아무것도
     # 바뀌지 않는다. 액션은 **사용자가 실제로 할 수 있는 것**이어야 한다.
     ErrorCode.MISSING: "check logs (F12)",
+    # [A7] 손상은 재수급으로 복구된다 — 미러 재시도가 실제 액션이다.
+    ErrorCode.CORRUPT: "retry mirror (1/3)",
     ErrorCode.SETUP_FAILED: "check logs (F12)",
     ErrorCode.BUILD_FAILED: "check logs (F12)",
     ErrorCode.VERIFICATION_TIMEOUT: "retry mirror (1/3)",
@@ -228,6 +232,19 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
     )),
     (ErrorCode.BINARY_INCOMPATIBLE, (
         "binary incompatible",
+    )),
+    # [A7 — T19 후속] 아카이브 손상 규칙. 실측 문구: "BadZipFile",
+    # "truncated file", "CRC check failed", "Unexpected end of archive".
+    # 결손(MISSING)과 순서 무관 — 마커가 겹치지 않는다.
+    (ErrorCode.CORRUPT, (
+        "corrupt",
+        "truncated",
+        "badzip",
+        "bad zip",
+        "crc check failed",
+        "crc error",
+        "unexpected end of",
+        "unexpected eof",
     )),
     (ErrorCode.PERMISSION_DENIED, (
         "permission denied",
