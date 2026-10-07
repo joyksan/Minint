@@ -191,6 +191,26 @@ bgutil은 버전 판정).
   A-F7·A-F8·A-F9·D-F2/D-F3/D-F5/D-F6/D-F8은 B7) · 유지 3 (B-F4 위치계약·B-F6 파싱없음·
   C-F9 ingest·A-F2 외부출력·A-F5 자기출력). AC: 잔여 역파싱 0건 + suite 그린.
   (2026-10-07 코드 `499d734`. ⚠️ 유지 5건은 Epic 조건과 충돌 가능 — 판단 요청.)
+  (2026-10-07 감사 반영: C-F9 "ingest" 분류 기각 → 구조 필드 미활용 부채로 정정,
+  아래 잔여 부채 등록. A-F5 "표현" 논리 기각·유지 인정. B-F4 SCOPE 불변식 확인 —
+  `platform_short` 영문 대문자 2–4자 + 고정 집합, CJK 유입 경로 없음.)
+
+## 잔여 부채 (2026-10-07 감사·B6/B8 잔여)
+
+- [ ] **R1**: C-F9 `.fNNN` 구조화 — hook dict (`requested_formats` 등)로 조각 판정,
+  파일명 정규식 폐지. 제목에 `.f1080.` 포함 시 TUI 누락 위험. AC: 정규식 0건 + suite 그린.
+- [ ] **R2**: C-F3 문자열 폴백 제거 — executor 실패 분류 체계 (download/install/verify/crash
+  → `FfmpegErr` 매핑) 완성 후 `_provision_ffmpeg_sync` 문자열 분기 삭제. AC: `in err_msg` 0건.
+- [ ] **R3**: C-F10 버전/경로 분리 — `check_deps` 반환에 버전·경로 분리 (Verdict 구조 활용),
+  `summarize_env_versions` 내 split 제거. AC: `split(" at ")` 0건.
+- [ ] **R4**: U1+U2 — `_line_segments` 문자열 색 분기 구조화 (재조사 2026-10-07).
+  AC: bare 내부 문자열의 색 판정 0건.
+- [ ] **R5**: P1+P2 — 터미널/봇 잔여 마커 단일화 (`_RULES` 흡수). AC: `error.py` 문자열 판정 0건.
+- [ ] **R6**: P3 — selector 구조 판정 (`cfg`/`v_sel`/`a_sel`). AC: 재매칭 0건.
+- [ ] **R7**: I1 — `YtdlpCode` enum (str 상속). AC: 리터럴 분산 0건.
+- [ ] **R8**: I2 — `classify()` CLI ingest 전용화, 내부 예외는 타입/코드 경로. AC: 내부 호출 0건.
+- **재조사 보고서**: `tasks/reports/20261007_REVERSE_PARSING_RECENSUS_REPORT.md`
+  (기존 35건 해소 확인 + 신규 9건, 2026-10-07).
 
 ## 구 스택 대장 (T29–T33 → 상기로 흡수)
 
