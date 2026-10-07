@@ -87,13 +87,13 @@ def test_full_log_mirror_preserves_raw_msg():
 
 
 def test_emit_format_logs_removed_and_spec_is_single_source():
-    """[v4.0.0][13] 죽은 _emit_format_logs 경로 폐기 — 스펙 줄은 SSOT 단일.
+    """[E4] 죽은 _emit_format_logs 경로 폐기 — 카드는 SSOT 단일.
 
     구형 경로는 `format_stream_summary()` 로 `[codec] · [codec]` 형식을
-    별도 발행했으나 호출부가 없어 죽어 있었다. 스펙 줄은 이제
-    `format_clean_stream_spec()` 하나만 조판한다.
+    별도 발행했으나 호출부가 없어 죽어 있었다. 카드는 이제
+    `format_analysis_card()` 하나만 조판한다.
     """
-    from minint.core.media import format_clean_stream_spec
+    from minint.core.media import format_analysis_card
 
     m = _FakeMain()
     v_list = [{"format_id": "616", "vcodec": "avc1", "height": 1080,
@@ -102,14 +102,13 @@ def test_emit_format_logs_removed_and_spec_is_single_source():
 
     assert not hasattr(main_module.MainWindow, "_emit_format_logs")
 
-    spec = format_clean_stream_spec(v_list, a_list, media_kind="VOD",
-                                    availability="public")
-    # [v4.0.0][13] 스펙 줄 구조 변경 — 태그 3개 + 해상도 + 메타
+    spec = format_analysis_card(v_list, a_list, media_kind="VOD",
+                                availability="public")
+    # [E4] 카드 구조 — 쐐기 + 고정폭 + ID 쌍 + 상태
     assert spec == (
-        "[616 H264 13M]  [251 OPUS 160k]"
-        "  [1080p 60]  VOD  (public)"
+        "▪ 1080p60  H264 13M   · OPUS 160k         (616·251)  VOD (public)"
     ), spec
     assert "H264" in spec
     assert "OPUS" in spec
-    assert spec.endswith("VOD  (public)")
+    assert spec.endswith("VOD (public)")
     assert m is not None

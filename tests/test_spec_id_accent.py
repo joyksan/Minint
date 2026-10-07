@@ -13,7 +13,7 @@
 """
 
 from minint.core.diagnostics.log_event import TUI_HEADER_CHARS
-from minint.core.media import format_clean_stream_spec_spans
+from minint.core.media import format_analysis_card_spans
 from minint.ui.log_console import _line_segments
 from minint.ui.theme import LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE
 
@@ -27,7 +27,7 @@ def _spec_flat(v_id, a_id, v_extra=None, a_extra=None):
         v.update(v_extra)
     if a_extra:
         a.update(a_extra)
-    spans = format_clean_stream_spec_spans([v], [a])
+    spans = format_analysis_card_spans([v], [a])
     header = " " * TUI_HEADER_CHARS
     line = header + "".join(t for t, _r in spans)
     return _line_segments(line, False, False, None, [(header, "value")] + spans)
@@ -71,7 +71,7 @@ class TestSpecIdAccent:
         v = {"format_id": "398", "height": 720, "fps": 25, "tbr": 1000,
              "vcodec": "avc1.64001f", "acodec": "none"}
         a = {"format_id": "251", "abr": 140, "acodec": "opus"}
-        spans = format_clean_stream_spec_spans([v], [a])
+        spans = format_analysis_card_spans([v], [a])
         header = " " * TUI_HEADER_CHARS
         line = header + "".join(t for t, _r in spans)
         full = [(header, "value")] + spans
@@ -93,7 +93,7 @@ class TestSpecIdEdgeCases:
         v = {"format_id": "", "height": 0, "fps": 0, "tbr": 0,
              "vcodec": "none", "acodec": "none"}
         a = {"format_id": "140", "abr": 128, "acodec": "mp4a.40.2"}
-        spans = format_clean_stream_spec_spans([v], [a])
+        spans = format_analysis_card_spans([v], [a])
         header = " " * TUI_HEADER_CHARS
         line = header + "".join(t for t, _r in spans)
         full = [(header, "value")] + spans

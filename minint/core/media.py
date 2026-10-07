@@ -137,9 +137,10 @@ def audio_spec(acodec):
 #
 # 두 함수는 구형 ANAL 마감 경로(`MainWindow._emit_format_logs()`) 전용이었다.
 # 그 경로는 호출부 0건으로 죽어 있고, 스펙 줄 SSOT는 아래
-# format_clean_stream_spec() 단 하나다. 자동 분석(on_analyze_success) ·
-# 수동 선택(_replace_analysis_stream_spec) · 셀렉터 실시간 프리뷰가
-# 모두 이 함수 하나를 쓰므로, 구형 두 함수를 지워 출력 이갈림을 없앤다.
+# format_analysis_card() 단 하나다 (E4에서 format_clean_stream_spec 계승).
+# 자동 분석(on_analyze_success) · 수동 선택(_replace_analysis_stream_spec) ·
+# 셀렉터 실시간 프리뷰가 모두 이 함수 하나를 쓰므로, 구형 두 함수를 지워
+# 출력 이갈림을 없앤다.
 def _fmt_stream_bitrate(tbr_value) -> str:
     """비트레이트를 `50k` / `4.0M` 형식으로 정규화한다.
 
@@ -183,53 +184,21 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
-def _res_tag(height: int, fps_val: int) -> str:
-    """`[720p 25]` 형태의 해상도 태그.
-
-    [왜 fps 를 비트로 빼는가] `720p25` 로 한 덩어리로 쓰면 짧지만, 해상도
-    자릿수(720p=4, 1080p=5)가 달라 뒤 요소가 어긋난다. 공백 1칸으로 단순히
-    잇고, 30/60 을 구분할 수 있게 fps 를 반드시 남긴다.
-    """
-    if not height:
-        return "[audio]"
-    return f"[{height}p {fps_val}]" if fps_val > 0 else f"[{height}p]"
-
-
-def _stream_tag_spans(fmt, codec_text: str, bitrate_text: str) -> list[tuple[str, str]]:
-    """`[398 AV1 50k]` 태그의 토큰 분해 — 렌더 역파싱 제거용 (B5).
-
-    [왜 토큰으로 나누는가] 종전 렌더러(`log_console._spec_id_segments`)가
-    완성 문자열을 정규식+`isdigit()`으로 다시 쪼개 ID를 찾았다. `251-0`
-    (하이픈)은 탈락하고 `audio`·`sb0` 실ID는 누락됐다. 발행자가 아는
-    format_id를 토큰 역할(`format_id`)로 확정해 보내면 렌더는 매핑만 한다.
-    (`-` 플레이스홀더는 값이 아니라 `value` — 라벤더를 칠하지 않는다.)
-
-    [조판 규격 — 사용자 확정] 괄호 안 셀 사이는 공백 1칸(빽빽하게),
-    태그끼리는 2칸(넉넉히). 고정폭 ljust 금지.
-    """
-    fid = ""
-    has_fmt = False
-    if fmt:
-        fid = str(fmt.get("format_id") or fmt.get("id") or "").strip()
-        has_fmt = bool(fid)
-    cells = [(fid or "-"), codec_text or "-", bitrate_text or "-"]
-    rest = " ".join(cells[1:])
-    if has_fmt:
-        return [("[", "value"), (fid, "format_id"), (f" {rest}]", "value")]
-    return [(f"[{cells[0]} {rest}]", "value")]
-
-
-def format_clean_stream_spec_spans(
+def format_analysis_card_spans(
     v_list: list,
     a_list: list,
     media_kind: str = "",
     availability: str = "",
 ) -> list[tuple[str, str]]:
-    """스펙 줄 토큰 분해 — `format_clean_stream_spec()`의 spans 쌍둥이 (B5).
+    """분석 카드 2행 — E4 A안 고정폭 조판 (B5 spans 계승).
 
-    반환: `[(text, role)]` — role은 `format_id` | `value`.
-    파일/F12은 text만 이어 붙이고, TUI는 role → 테마색 매핑으로 투영한다.
-    (LOGGING_POLICY §1 방법론). 텍스트 이어붙이기는 str 쌍둥이와 동일이다.
+    형태: `▪ 1080p30  AV1  3.2M · OPUS 135k          (399·251)  VOD (public)`
+    고정 구간: `▪`+res7+2칸 · codec4+1칸+br5+1칸 · `·`+acodec4+1칸+abr5 · asr 8칸.
+    가변 구간: IDs · KIND (avail). 선택이 바뀌어도 고정 구간 열이 어긋나지 않는다.
+    asr 없으면 8칸 공백 (A안 폭 고정). ID는 실제 ID만 — 단독 `(251)`, 쌍 `(399·251)`.
+
+    반환 role: `accent`(불릿·해상도) · `dim`(코덱·BR·asr) · `format_id` ·
+    `subtle`(상태) · `value`(구조 공백·구분자·IDs).
     """
     top_v = v_list[0] if v_list else None
     top_a = a_list[0] if a_list else None
@@ -250,44 +219,73 @@ def format_clean_stream_spec_spans(
     )
 
     v_short = short_codec(top_v.get("vcodec")) if top_v else "-"
-
     acodec = None
     if top_a and str(top_a.get("acodec") or "").lower() not in ("none", ""):
         acodec = top_a.get("acodec")
     elif top_v and str(top_v.get("acodec") or "").lower() not in ("none", ""):
         acodec = top_v.get("acodec")
 
-    spans: list[tuple[str, str]] = []
-    spans.extend(_stream_tag_spans(top_v, v_short, v_br))
-    spans.append(("  ", "value"))
-    if acodec:
-        spans.extend(_stream_tag_spans(top_a, short_codec(acodec), a_br))
+    if height:
+        res = f"{height}p{fps_val}" if fps_val > 0 else f"{height}p"
     else:
-        spans.extend(_stream_tag_spans(None, "-", ""))
-    spans.append(("  ", "value"))
-    spans.append((_res_tag(height, fps_val), "value"))
-    spans.append(("  ", "value"))
+        res = "AUDIO"
+
+    spans: list[tuple[str, str]] = []
+    spans.append(("▪ ", "accent"))
+    spans.append((f"{res:7}  ", "accent"))
+    if top_v:
+        spans.append((f"{v_short:4} ", "dim"))
+        spans.append((f"{v_br:5} ", "dim"))
+    else:
+        # 오디오 전용 — v 슬롯은 공백으로 (열 맞춤, A안 폭 고정).
+        spans.append((" " * 11, "value"))
+    spans.append(("· ", "value"))
+    spans.append((f"{short_codec(acodec) if acodec else '-':4} ", "dim"))
+    spans.append((f"{a_br:5}", "dim"))
+    asr = 0
+    for src in (top_a, top_v):
+        try:
+            asr = int((src or {}).get("asr") or 0)
+        except (TypeError, ValueError):
+            asr = 0
+        if asr:
+            break
+    if asr >= 1000:
+        asr_txt = f"· {asr / 1000:g}kHz "
+    elif asr > 0:
+        asr_txt = f"· {asr}Hz "
+    else:
+        asr_txt = ""
+    spans.append((f"{asr_txt:8}", "dim"))
+
+    v_fid = str((top_v or {}).get("format_id") or (top_v or {}).get("id") or "").strip()
+    a_fid = str((top_a or {}).get("format_id") or (top_a or {}).get("id") or "").strip()
+    # ID는 실제 ID만 토큰 분리 — 라벤더 식별 유지 (B5 계승).
+    ids = [x for x in (v_fid, a_fid) if x]
+    if ids:
+        spans.append(("(", "value"))
+        for i, fid in enumerate(ids):
+            if i:
+                spans.append(("·", "value"))
+            spans.append((fid, "format_id"))
+        spans.append((")  ", "value"))
 
     kind = str(media_kind or "VOD").upper()
-    avail = f"  ({availability})" if availability and availability != "-" else ""
-    spans.append((f"{kind}{avail}", "value"))
+    avail = f" ({availability})" if availability and availability != "-" else ""
+    spans.append((f"{kind}{avail}", "subtle"))
     return spans
 
 
-def format_clean_stream_spec(
+def format_analysis_card(
     v_list: list,
     a_list: list,
     media_kind: str = "",
     availability: str = "",
 ) -> str:
-    """Clean 2-Line 규격의 2번째 줄 고정폭 조판 포매터.
-
-    [B5] spans 쌍둥이의 join 래퍼 — 출력 동일 보장. 조판 변경은
-    `format_clean_stream_spec_spans()` 한 곳에서만 한다.
-    """
+    """E4 카드 str 래퍼 — spans 합과 동일 보장."""
     return "".join(
         text
-        for text, _role in format_clean_stream_spec_spans(
+        for text, _role in format_analysis_card_spans(
             v_list, a_list, media_kind=media_kind, availability=availability
         )
     )

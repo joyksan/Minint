@@ -1235,9 +1235,9 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
         # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
         media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-        from minint.core.media import format_clean_stream_spec_spans
+        from minint.core.media import format_analysis_card_spans
 
-        summary_spans = format_clean_stream_spec_spans(
+        summary_spans = format_analysis_card_spans(
             v_list, a_list, media_kind=media_kind, availability=availability
         )
         summary_2nd_line = "".join(text for text, _role in summary_spans)
@@ -2440,9 +2440,9 @@ class MainWindow(QMainWindow):
         ]
         if not v_list and not a_list:
             return
-        from minint.core.media import format_clean_stream_spec_spans
+        from minint.core.media import format_analysis_card_spans
 
-        summary_spans = format_clean_stream_spec_spans(
+        summary_spans = format_analysis_card_spans(
             v_list,
             a_list,
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),

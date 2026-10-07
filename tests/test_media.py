@@ -89,22 +89,20 @@ class TestFormatCleanStreamSpecIsSingleSource:
         )
 
     def test_spec_line_structure(self):
-        """[v4.0.0][13] 스펙 줄 구조 — 구형 파이프 4컬럼 → 태그 3개 + 메타.
+        """[E4] 분석 카드 구조 — 쐐기 + 고정폭 + ID 쌍 + 상태.
 
-        종전 `1080p60 · 13.2M │ AV1 (1080p60) │ OPUS (160k) │ VOD (public)` 는
-        해상도가 두 번 나오고 ID 가 없었다. 신규는 `[ ID  CODEC  BITRATE ]`
-        태그 3개 뒤에 해상도 태그와 메타가 온다.
+        자동 분석 · 수동 선택 · 셀렉터 실시간 프리뷰가 모두
+        `format_analysis_card()` 하나를 쓴다.
         """
-        from minint.core.media import format_clean_stream_spec
+        from minint.core.media import format_analysis_card
 
         v_list = [{"format_id": "616", "height": 1080, "fps": 60,
                    "tbr": 13000, "vcodec": "av01.0.08m.08"}]
         a_list = [{"format_id": "251", "abr": 160, "acodec": "opus"}]
-        spec = format_clean_stream_spec(v_list, a_list, media_kind="vod",
-                                        availability="public")
+        spec = format_analysis_card(v_list, a_list, media_kind="vod",
+                                    availability="public")
         assert spec == (
-            "[616 AV1 13M]  [251 OPUS 160k]"
-            "  [1080p 60]  VOD  (public)"
+            "▪ 1080p60  AV1  13M   · OPUS 160k         (616·251)  VOD (public)"
         ), spec
 
     def test_spec_line_has_no_bracket_tag_spam(self):
@@ -112,16 +110,15 @@ class TestFormatCleanStreamSpecIsSingleSource:
 
         종전 `1080p60` 이 맨 앞과 `AV1 (1080p60)` 안에서 두 번 나왔다.
         """
-        from minint.core.media import format_clean_stream_spec
+        from minint.core.media import format_analysis_card
 
         v_list = [{"format_id": "398", "height": 720, "fps": 25,
                    "tbr": 51, "vcodec": "av01.0.05M.08"}]
         a_list = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
-        spec = format_clean_stream_spec(v_list, a_list, media_kind="VOD",
-                                        availability="public")
+        spec = format_analysis_card(v_list, a_list, media_kind="VOD",
+                                    availability="public")
         assert spec.count("720p") == 1, f"해상도 중복: {spec!r}"
         assert "[720p25]" not in spec
         assert spec == (
-            "[398 AV1 51k]  [251 OPUS 143k]"
-            "  [720p 25]  VOD  (public)"
+            "▪ 720p25   AV1  51k   · OPUS 143k         (398·251)  VOD (public)"
         ), spec

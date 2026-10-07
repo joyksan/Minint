@@ -36,6 +36,9 @@ from minint.core.diagnostics.log_event import (
     TUI_HEADER_CHARS,
 )
 from minint.ui.theme import (
+    LOG_COLOR_CARD_ACCENT,
+    LOG_COLOR_CARD_DIM,
+    LOG_COLOR_CARD_SUBTLE,
     LOG_COLOR_ERROR,
     LOG_COLOR_FORMAT_ID,
     LOG_COLOR_INFO,
@@ -1225,16 +1228,19 @@ def _parse_progress_bar_segments(line, status_color):
 
 
 def _spans_to_segments(spans):
-    """발행 시점 확정 토큰 → 색 매핑 (B5).
+    """발행 시점 확정 토큰 → 색 매핑 (B5, E4 확장).
 
-    렌더는 의미를 추론하지 않는다 — `format_id` 역할만 라벤더로 투영하고
-    나머지는 값(화이트)으로 둔다. 구형 `_spec_id_segments()` (정규식 +
-    공백분할 + `isdigit()` 3단 역추론, B5에서 삭제)는 `251-0` (하이픈)을
-    탈락시키고 `audio`·`sb0` 실ID를 누락시켰다. 발행자(`media.py`)가 아는
-    ID를 토큰으로 확정하므로 그 취약점이 구조적으로 사라진다.
+    렌더는 의미를 추론하지 않는다 — 역할별 매핑만 투영한다.
+    E4 카드 역할: `accent`(불릿·해상도) · `dim`(코덱·BR) · `subtle`(상태).
     """
+    _ROLE_COLORS = {
+        "format_id": LOG_COLOR_FORMAT_ID,
+        "accent": LOG_COLOR_CARD_ACCENT,
+        "dim": LOG_COLOR_CARD_DIM,
+        "subtle": LOG_COLOR_CARD_SUBTLE,
+    }
     return [
-        (text, LOG_COLOR_FORMAT_ID if role == "format_id" else LOG_COLOR_VALUE)
+        (text, _ROLE_COLORS.get(role, LOG_COLOR_VALUE))
         for text, role in spans if text
     ]
 

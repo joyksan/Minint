@@ -209,6 +209,15 @@ LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 # 식별은 유지되는 지점이 여기다.
 LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
 
+### 분석 카드 강조색 (E4 — A안)
+#
+# [색 결정 — 사용자 확정 (2026-10-07)]
+# 불릿+해상도는 스카이블루(게이지 헤드 민트와 겹치지 않게), 코덱·BR은 서브 그레이,
+# 상태는 어두운 슬레이트. ID는 기존 라벤더 유지(계량 계약 고정).
+LOG_COLOR_CARD_ACCENT = "#7AA2F7"  # 불릿(▪)·해상도
+LOG_COLOR_CARD_DIM = "#808592"  # 코덱·비트레이트
+LOG_COLOR_CARD_SUBTLE = "#565F89"  # 상태(KIND·avail)
+
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #2a3a35; }}
