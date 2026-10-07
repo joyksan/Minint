@@ -90,17 +90,6 @@ def analysis_done_msg(kind: str | None = None) -> str:
     return _ANALYSIS_DONE_MSG
 
 
-def format_analysis_counts(v_count, a_count):
-    """분석 완료 로그의 포맷 개수 요약 문자열."""
-    if v_count and a_count:
-        return f" (v:{v_count}, a:{a_count})"
-    if v_count:
-        return f" (v:{v_count})"
-    if a_count:
-        return f" (a:{a_count})"
-    return ""
-
-
 def _flow_lines(line, no_wrap=False):
     """라인 분할 규칙 — Single-Line TUI는 wrap하지 않는다.
 
@@ -134,16 +123,6 @@ def format_tree_item(label, value, branch="├─", indent=" "):
         out += "\n" + cont_prefix + chunk
     return out
 
-def format_kv_line(symbol, label, value):
-    """'[!] 건너뜀   : 값' — 트리 가지와 같은 콜론 열에 정렬된 단일 kv 라인."""
-    padded = _pad_label(label, TREE_LABEL_WIDTH)
-    prefix = f"{symbol} {padded}: "
-    chunks = _wrap_by_width(value, max(10, TREE_TOTAL_WIDTH - display_width(prefix)))
-    out = prefix + (chunks[0] if chunks else "")
-    cont = " " * display_width(prefix)
-    for chunk in chunks[1:]:
-        out += "\n" + cont + chunk
-    return out
 
 def format_target_url(url, max_len=50):
     """URL을 트리 가지 형태로 출력. 길면 '│' 세로줄로 이어지는 정렬된 줄바꿈."""

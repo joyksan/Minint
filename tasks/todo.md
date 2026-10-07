@@ -74,7 +74,7 @@ flowchart TD
 | C-3/R-1 이중발행 제거 | O-3 결정 + D-QT-SAFETY | 버스 미배선 상태에서 Qt를 지우면 신호 소실. 디스패처 미주입 시 동기 호출이라 워커 스레드 UI 접근 위험 — 쌍별 판정, 묶음 금지 |
 | C-DEAD-CORE (tool_log 부분) | D-POLICY-TOOLLOG | LOGGING_POLICY §6 개정 없으면 삭제는 정책 위반 |
 | C-DEAD-YT (Y-2) | 없음 (조건 내장) | `inprocess.py:34-36` 독스트링 수정 동시. `reset_cache`는 스크립트로 이동 |
-| O-2/O-5 인라인 | 없음 (U-EMIT 내) | 각 단일 호출처로 직접 인라인. D-1 팩토리 작업은 F-EMIT-FACTORY (Phase 4)로 이동 |
+| O-2/O-5 | 제외 (U-EMIT) — 빌더 직접 호출 테스트 + 다호출 계약 |
 | U-6/U-7/V-8 | AppState 방향 확정 (Enum, 결정됨) | 생산자·소비자·테스트 동시 수정 |
 | F-11 | W-6/X-2 | 단일 헬퍼가 있어야 file_digest 적용처가 1곳 |
 | W-12/D-6/X-8 | executor 의미 (GB+M/s) 확정 (결정됨) | 절단 버그 회귀 방지 |
@@ -141,7 +141,7 @@ flowchart TD
 
 ## Phase 2 — 단일 영역 단일화 (층 내부)
 
-- [ ] **U-EMIT** (D-5 + O-2 + O-5): 죽은 포맷터 4종 (`emit_err`·`format_kv_line`·`format_pick_menu`·`format_analysis_counts`) 삭제 → 인라인 2건. D-1/W-5 팩토리 단일화는 제외 → F-EMIT-FACTORY (Phase 4). (第5종·`format_tree_item`은 착수 시 재확인 — 내부 1곳 사용 실측)
+- [x] **U-EMIT** (D-5): 죽은 포맷터 2종 (`format_kv_line`·`format_analysis_counts`) 삭제. 제외: `emit_err`·`format_pick_menu` (tested), O-2 (gauge/english 테스트가 빌더 직접 호출), O-5 (전원 repo-wide 다호출 + §3-53 계약 docstring — 인라인 이득 0).
 - [ ] **U-HASH** (W-6 + X-2 + F-11): 단일 헬퍼 → file_digest.
 - [ ] **U-SPEED** (W-12 + D-6 + X-8 + G): executor 의미로 통일. §3-56 `speed_win.reset()` 호출 + 99.9 클램프 포함 (포맷 통일만으론 미완).
 - [ ] **U-ERR** (D-2 + G-4): 오류 어휘·sha 파서·host 승격 단일화.
@@ -333,8 +333,8 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
 
 | # | todo | # | todo |
 |---|---|---|---|
-| O-1 | C-DEAD-X | O-5 | U-EMIT |
-| O-2 | U-EMIT | O-6 | X-RND |
+| O-1 | C-DEAD-X | O-5 | 제외 (U-EMIT) |
+| O-2 | 제외 (U-EMIT) | O-6 | X-RND |
 | O-3 | X-BUS | O-7 | X-RND |
 | O-4 | C-DEAD-X | | |
 
