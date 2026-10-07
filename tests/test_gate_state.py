@@ -4,15 +4,7 @@ MainWindow의 게이트/분석 워치독 플래그 + POT 재시도 상태를 gat
 통합 이전한 뒤 검증한다 — Thin Wrapper 금지(§6): 무장/해제 판정 로직 실체가
 gate_state 모듈에 존재해야 한다.
 """
-from minint.control.gate_state import (
-    GateState,
-    arm_analysis,
-    consume_retry,
-    disarm_analysis,
-    schedule_retry,
-    start_gate,
-    stop_gate,
-)
+from minint.control.gate_state import GateState
 
 
 class _FakeWatchdog:
@@ -34,37 +26,37 @@ def _state():
 def test_start_gate_resets_and_activates():
     gs = _state()
     assert not gs.gate_active
-    start_gate(gs)
+    gs.start_gate()
     assert gs.gate_active
     assert gs.gate_watchdog.resets == 1
 
 
 def test_stop_gate_deactivates_without_reset():
     gs = _state()
-    start_gate(gs)
+    gs.start_gate()
     before = gs.gate_watchdog.resets
-    stop_gate(gs)
+    gs.stop_gate()
     assert not gs.gate_active
     assert gs.gate_watchdog.resets == before  # watchdog 인스턴스 보존
 
 
 def test_arm_disarm_analysis():
     gs = _state()
-    arm_analysis(gs)
+    gs.arm_analysis()
     assert gs.analysis_active
     assert gs.analysis_watchdog.resets == 1
-    disarm_analysis(gs)
+    gs.disarm_analysis()
     assert not gs.analysis_active
 
 
 def test_schedule_retry_once_per_url():
     gs = _state()
-    assert schedule_retry(gs, "https://youtu.be/abc")
+    assert gs.schedule_retry("https://youtu.be/abc")
     assert gs.pot_retry_pending
-    assert not schedule_retry(gs, "https://youtu.be/abc")  # 중복 스케줄 거부
-    assert not schedule_retry(gs, "https://youtu.be/abc")  # pending 중 거부
-    url = consume_retry(gs)
+    assert not gs.schedule_retry("https://youtu.be/abc")  # 중복 스케줄 거부
+    assert not gs.schedule_retry("https://youtu.be/abc")  # pending 중 거부
+    url = gs.consume_retry()
     assert url == "https://youtu.be/abc"
     assert not gs.pot_retry_pending
     assert gs.pot_retry_url is None
-    assert not schedule_retry(gs, "https://youtu.be/abc")  # done 셋에 추가됐으므로 거부
+    assert not gs.schedule_retry("https://youtu.be/abc")  # done 셋에 추가됐으므로 거부

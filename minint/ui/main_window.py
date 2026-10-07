@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from minint.control import gate_state
 from minint.control.controller import MediaController, _is_valid_url
 from minint.control.gate_state import GateState
 from minint.control.pot_coordinator import POTCoordinator
@@ -338,7 +337,7 @@ class MainWindow(QMainWindow):
         self._startup_coord.begin_startup()
 
     # ── GateState 호환 property ──────────────────────────────────────────
-    # 판정 로직 실체는 gate_state 모듈 함수. 여기는 데이터 위임 층만 담당.
+    # 판정 로직 실체는 GateState 메서드. 여기는 데이터 위임 층만 담당.
     @property
     def _gate_watchdog_active(self) -> bool:
         gs = getattr(self, "_gate_state", None)
@@ -1562,11 +1561,11 @@ class MainWindow(QMainWindow):
 
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
-        gate_state.arm_analysis(self._ensure_gate_state())
+        self._ensure_gate_state().arm_analysis()
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
-        gate_state.disarm_analysis(self._ensure_gate_state())
+        self._ensure_gate_state().disarm_analysis()
 
     def _on_analysis_timeout(self):
         """[Watchdog] 분석 무응답 — 워커를 유기하고 FAIL로 마감한다.
@@ -1607,7 +1606,7 @@ class MainWindow(QMainWindow):
         if gs.pot_retry_pending:
             return False
         url = self.action_bar.url_input.text().strip()
-        if not gate_state.schedule_retry(gs, url):
+        if not gs.schedule_retry(url):
             return False
         self.append_concise_log(
             log_emitter.emit_event("POT", "RUN", "POT",
@@ -1623,7 +1622,7 @@ class MainWindow(QMainWindow):
 
     def _run_pending_retry(self):
         """[Followup-6] POT 준비 완료 후 보류 URL을 명시적으로 재분석한다."""
-        url = gate_state.consume_retry(self._ensure_gate_state())
+        url = self._ensure_gate_state().consume_retry()
         if not url:
             return
         self.action_bar.url_input.setText(url)

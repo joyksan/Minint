@@ -335,19 +335,15 @@ class _EndFake:
     def _ensure_pot_for_info(self, info):
         pass
 
-    def _get_gate_state(self):
-        """Provide GateState fallback for test mocks (alias for _ensure_gate_state)."""
-        return SimpleNamespace(
-            pot_retry_pending=self._pot_retry_pending,
-            pot_retry_url=self._pot_retry_url,
-            pot_retry_done=self._pot_retry_done,
-            gate_active=False,  # 게이트 비활성화
-            analysis_active=False,  # 분석 비활성화 (초기 상태)
-        )
-
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks (alias for _get_gate_state)."""
-        return self._get_gate_state()
+        """Provide GateState fallback for test mocks (real container)."""
+        from minint.control.gate_state import GateState
+
+        gs = GateState(None, None)
+        gs.pot_retry_pending = bool(self._pot_retry_pending)
+        gs.pot_retry_url = self._pot_retry_url
+        gs.pot_retry_done = set(self._pot_retry_done)
+        return gs
 
     def _maybe_retry_analysis(self, err_msg):
         return False

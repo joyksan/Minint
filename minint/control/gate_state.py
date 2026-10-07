@@ -26,7 +26,11 @@ class AppState(str, Enum):
 
 
 class GateState:
-    """POT 게이트 + 분석 워치독 무장/해제 + POT 재시도 상태 컨테이너."""
+    """POT 게이트 + 분석 워치독 무장/해제 + POT 재시도 상태 컨테이너.
+
+    무장/해제 동작은 메서드다 — 모듈 함수에 컨테이너를 넘기던 형태에서
+    접기 (U-NOTE-GATE/C-6). Qt 무의존은 유지 (순수 컨테이너 + watchdog 추상).
+    """
 
     def __init__(self, gate_watchdog: Any, analysis_watchdog: Any):
         # 게이트 워치독 — POT gate 대기 시간 초과 판정
@@ -40,62 +44,48 @@ class GateState:
         self.pot_retry_url: str | None = None
         self.pot_retry_done: set[str] = set()
 
+    def start_gate(self) -> None:
+        """게이트 워치독 무장 — reset + active 플래그 설정."""
+        self.gate_watchdog.reset()
+        self.gate_active = True
 
-# ── 게이트 무장/해제 ──────────────────────────────────────────────────
+    def stop_gate(self) -> None:
+        """게이트 워치독 해제 — active 플래그 해제 (watchdog 인스턴스는 보존)."""
+        self.gate_active = False
 
-def start_gate(gate_state: GateState) -> None:
-    """게이트 워치독 무장 — reset + active 플래그 설정."""
-    gate_state.gate_watchdog.reset()
-    gate_state.gate_active = True
+    def on_pot_work_tick(self) -> None:
+        """실제 POT 진행만 활성 게이트를 연장한다. 완료 후에는 재무장하지 않는다."""
+        if self.gate_active:
+            self.gate_watchdog.heartbeat()
 
+    def arm_analysis(self) -> None:
+        """분석 워치독 무장 — reset + active 플래그 설정."""
+        self.analysis_watchdog.reset()
+        self.analysis_active = True
 
-def stop_gate(gate_state: GateState) -> None:
-    """게이트 워치독 해제 — active 플래그 해제 (watchdog 인스턴스는 보존)."""
-    gate_state.gate_active = False
+    def disarm_analysis(self) -> None:
+        """분석 워치독 해제 — active 플래그 해제 (성공·실패·취소·만료 시)."""
+        self.analysis_active = False
 
+    def clear_retry(self) -> None:
+        """POT 재시도 상태 초기화 — gate timeout/cancel 시 호출."""
+        self.pot_retry_pending = False
+        self.pot_retry_url = None
 
-def on_pot_work_tick(gate_state: GateState) -> None:
-    """실제 POT 진행만 활성 게이트를 연장한다. 완료 후에는 재무장하지 않는다."""
-    if gate_state.gate_active:
-        gate_state.gate_watchdog.heartbeat()
+    def schedule_retry(self, url: str) -> bool:
+        """봇 체크 재시도 스케줄 — URL당 1회 계약. 이미 스케줄됐으면 False."""
+        if self.pot_retry_pending:
+            return False
+        if not url or url in self.pot_retry_done:
+            return False
+        self.pot_retry_done.add(url)
+        self.pot_retry_url = url
+        self.pot_retry_pending = True
+        return True
 
-
-# ── 분석 워치독 무장/해제 ────────────────────────────────────────────
-
-def arm_analysis(gate_state: GateState) -> None:
-    """분석 워치독 무장 — reset + active 플래그 설정."""
-    gate_state.analysis_watchdog.reset()
-    gate_state.analysis_active = True
-
-
-def disarm_analysis(gate_state: GateState) -> None:
-    """분석 워치독 해제 — active 플래그 해제 (성공·실패·취소·만료 시)."""
-    gate_state.analysis_active = False
-
-
-# ── POT 재시도 상태 ─────────────────────────────────────────────────
-
-def clear_retry(gate_state: GateState) -> None:
-    """POT 재시도 상태 초기화 — gate timeout/cancel 시 호출."""
-    gate_state.pot_retry_pending = False
-    gate_state.pot_retry_url = None
-
-
-def schedule_retry(gate_state: GateState, url: str) -> bool:
-    """봇 체크 재시도 스케줄 — URL당 1회 계약. 이미 스케줄됐으면 False."""
-    if gate_state.pot_retry_pending:
-        return False
-    if not url or url in gate_state.pot_retry_done:
-        return False
-    gate_state.pot_retry_done.add(url)
-    gate_state.pot_retry_url = url
-    gate_state.pot_retry_pending = True
-    return True
-
-
-def consume_retry(gate_state: GateState) -> str | None:
-    """재시도 대기 URL 회수 — pending 해제 후 URL 반환, 없으면 None."""
-    url = gate_state.pot_retry_url
-    gate_state.pot_retry_pending = False
-    gate_state.pot_retry_url = None
-    return url
+    def consume_retry(self) -> str | None:
+        """재시도 대기 URL 회수 — pending 해제 후 URL 반환, 없으면 None."""
+        url = self.pot_retry_url
+        self.pot_retry_pending = False
+        self.pot_retry_url = None
+        return url

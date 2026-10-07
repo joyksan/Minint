@@ -465,17 +465,13 @@ class _GateFake:
     _pot_retry_done: set = field(default_factory=set)
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks — cached local impl."""
+        """Provide GateState fallback for test mocks (real container, cached)."""
         if not hasattr(self, "_gate_state"):
-            from types import SimpleNamespace
-            self._gate_state = SimpleNamespace(
-                gate_watchdog=getattr(self, "_gate_watchdog", None),
-                analysis_watchdog=getattr(self, "_analysis_watchdog", None),
-                gate_active=bool(getattr(self, "_gate_watchdog_active", False)),
-                analysis_active=bool(getattr(self, "_analysis_watchdog_active", False)),
-                pot_retry_pending=bool(getattr(self, "_pot_retry_pending", False)),
-                pot_retry_url=getattr(self, "_pot_retry_url", None),
-                pot_retry_done=getattr(self, "_pot_retry_done", set()),
+            from minint.control.gate_state import GateState
+
+            self._gate_state = GateState(
+                getattr(self, "_gate_watchdog", None),
+                getattr(self, "_analysis_watchdog", None),
             )
         return self._gate_state
 
