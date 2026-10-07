@@ -276,7 +276,12 @@ bgutil은 버전 판정).
   `pot_retry_pending` 그대로 재활용(신규 상태 변수 0). 계약 테스트 `tests/test_f3_pot_delegation.py`
   6건(AST 부재 4 + 행위 무주입 2). 구 `_extract_yt_id`·`extract_video_id`는 테스트 잔존 유틸로 유지.
   가드레일 §40·❌ 항목 위임 서술로 갱신. 전수 1364 passed + 기존 Qt 오염 플레이키 2건(신규 0).)
-- [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
+- [x] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
+  (2026-10-07 코드: `tests/test_f5_env_and_version_contracts.py` 2건.
+  부수 실측: `uv run pytest`는 base 인터프리터로 suite를 돌리고
+  `.venv/bin/pytest` shebang은 구 `ChzzkTube` 경로라 repo 기준 스캔으로
+  결정화. base 공용 사본은 범위 밖(오버레이 선두 + 직접 읽기로 무력화).
+  전수 1374 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
 - [x] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
   (2026-10-07 코드: install_rel_path 개명 1곳(상류·아카이브명은 불변).
   표식은 상대 경로라 루트 변경과 무관 — 유지. trash는 `purge_legacy_trash`
