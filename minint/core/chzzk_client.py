@@ -110,6 +110,7 @@ def analyze_chzzk_clip_api(target_url):
             rmc_url = f"https://apis.naver.com/rmcnmv/rmcnmv/vod/play/v2.0/{video_id}?key={in_key}"
             rmc_data = _get_json_with_auth_check(rmc_url, headers)
             videos = rmc_data.get("videos", {}).get("list", [])
+            seen_ids: set = set()
             for idx, v in enumerate(videos):
                 enc = v.get("encodingOption", {}) or {}
                 encoding_opt = enc.get("name", f"Stream_{idx}")
@@ -127,15 +128,27 @@ def analyze_chzzk_clip_api(target_url):
                 source_url = v.get("source", "")
                 v_codec = enc.get("vcodec", "H.264")
                 a_codec = enc.get("acodec", "AAC")
+                # [실측] id는 다운로드 URL 통째가 아니라 짧은 안정 식별자.
+                # 인코딩명(`1080p` 등)이 짧으면 그대로, 아니면 화질 기반.
+                # 분석·다운로드가 같은 함수를 쓰므로 매칭이 깨지지 않는다.
+                base_id = str(encoding_opt or "").strip()
+                if not base_id or len(base_id) > 16 or "/" in base_id or "://" in base_id:
+                    base_id = f"{height}p" if height else f"clip-{idx}"
+                cand, n = base_id, 2
+                while cand in seen_ids:
+                    cand, n = f"{base_id}-{n}", n + 1
+                seen_ids.add(cand)
 
                 video_formats.append(
                     {
-                        "id": source_url if source_url else f"chzzk_{idx}",
+                        "id": cand,
                         "res": encoding_opt,
                         "height": height,
                         "fps": int(float(enc.get("fps") or 0)),
                         "bitrate": bitrate_kbps,
                         "url": source_url,
+                        "ext": "mp4",
+                        "protocol": "https",
                         "vcodec": v_codec,
                         "acodec": a_codec,
                     }
@@ -229,6 +242,8 @@ def analyze_chzzk_vod_api(target_url):
                                 "fps": int(float(rep.get("frameRate") or 0)),
                                 "bitrate": int(rep.get("bandwidth") or 0) // 1000,
                                 "url": url,
+                                "ext": "mp4",
+                                "protocol": "https",
                                 "vcodec": codecs[0] if codecs else "H.264",
                                 "acodec": codecs[1] if len(codecs) > 1 else "AAC",
                             }
@@ -276,6 +291,8 @@ def _fetch_m3u8_streams(m3u8_url, headers, timeout=SHORT_API_TIMEOUT):
     fmt_by_res = {}
     cur_bw = 0
     cur_res = ""
+    cur_codecs: list = []
+    cur_fps = 0
     for line in content.splitlines():
         line = line.strip()
         if line.startswith("#EXT-X-STREAM-INF"):
@@ -287,6 +304,17 @@ def _fetch_m3u8_streams(m3u8_url, headers, timeout=SHORT_API_TIMEOUT):
             }
             cur_bw = int(float(attrs.get("BANDWIDTH", 0) or 0)) // 1000
             cur_res = attrs.get("RESOLUTION", "")
+            # [실측] CODECS/FRAME-RATE는 매니페스트에 있다 — 하드코딩 금지.
+            # 예: CODECS="avc1.4D000C,mp4a.40.2", FRAME-RATE=60.000
+            cur_codecs = [
+                c.strip()
+                for c in str(attrs.get("CODECS") or "").split(",")
+                if c.strip()
+            ]
+            try:
+                cur_fps = int(float(attrs.get("FRAME-RATE") or 0))
+            except (TypeError, ValueError):
+                cur_fps = 0
         elif line and not line.startswith("#"):
             height = 0
             h_match = re.search(r"(\d+)x(\d+)", cur_res)
@@ -297,15 +325,22 @@ def _fetch_m3u8_streams(m3u8_url, headers, timeout=SHORT_API_TIMEOUT):
                 if h_match:
                     height = int(h_match.group(1))
             if height and height not in fmt_by_res:
+                # [실측] id는 변형 URI 통째가 아니라 짧은 안정 식별자.
+                # yt-dlp식 `hls-N` 인덱스는 yt-dlp 내부 명명이라 여기서
+                # 재현 불가 — 화질 기반 `hls-{height}p`으로 같은 역할을 한다
+                # (짧고, 행 안에서 유일하고, 분석·다운로드가 같은 함수에서
+                # 나와 매칭이 깨지지 않는다).
                 fmt_by_res[height] = {
-                    "id": line,
+                    "id": f"hls-{height}p",
                     "res": cur_res,
                     "height": height,
-                    "fps": 0,
+                    "fps": cur_fps,
                     "bitrate": cur_bw,
                     "url": urljoin(m3u8_url, line),
-                    "vcodec": "H.264",
-                    "acodec": "AAC",
+                    "ext": "mp4",
+                    "protocol": "m3u8",
+                    "vcodec": cur_codecs[0] if cur_codecs else "H.264",
+                    "acodec": cur_codecs[1] if len(cur_codecs) > 1 else "AAC",
                 }
     return sorted(fmt_by_res.values(), key=lambda x: x["height"], reverse=True)
 
