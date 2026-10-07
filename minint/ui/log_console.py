@@ -36,6 +36,7 @@ from minint.core.diagnostics.log_event import (
     TUI_HEADER_CHARS,
 )
 from minint.ui.theme import (
+    LOG_COLOR_ACCENT,
     LOG_COLOR_BAR_EMPTY,
     LOG_COLOR_BAR_FILLED,
     LOG_COLOR_BAR_HEAD,
@@ -777,7 +778,14 @@ class ConciseLogConsole:
                 inserted += 1
                 line = self._render_clamp(line)
                 if verbatim:
-                    self._insert_split_emoji(cursor, line, LOG_COLOR_VALUE)
+                    # [U14] 선택행 민트 — verbatim 유일 생산자가 pick 표이고
+                    # `> `는 선택행에만 찍히므로, 접두로 색을 가른다.
+                    # 키보드·마우스 이동은 표 전체를 재조판하므로(replace→
+                    # reflow) 하이라이트가 선택을 따라간다. spans 배선 없이
+                    # 된다 — 줄 단위 색이라 토큰 분해가 필요 없다.
+                    color = (LOG_COLOR_ACCENT if line.startswith("> ")
+                             else LOG_COLOR_VALUE)
+                    self._insert_split_emoji(cursor, line, color)
                 elif fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
