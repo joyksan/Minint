@@ -810,6 +810,7 @@ class MainWindow(QMainWindow):
         self.action_bar.download_requested.connect(self.toggle_download)
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
+        self.action_bar.format_requested.connect(self._on_format_button)
         main_layout.addWidget(self.action_bar)
 
 
@@ -2061,10 +2062,7 @@ class MainWindow(QMainWindow):
         if not targets:
             return
 
-        if self.cfg.get("pick_format") and len(targets) == 1:
-            self._start_pick_flow(targets[0])
-            return
-
+        # [E3] Enter=다운로드만 — pick 자동 분기 폐지. Format 버튼이 pick flow 담당.
         info = (self.extracted_data or {}).get("info") or {}
         needs_pot = _needs_pot(info)
         if needs_pot and self._pot_manager.is_busy():
@@ -2087,6 +2085,16 @@ class MainWindow(QMainWindow):
                 return
 
         self._start_download(targets, "auto", "auto")
+
+    def _on_format_button(self):
+        """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 무시."""
+        url = getattr(self, "base_anim_url", "") or ""
+        data = getattr(self, "extracted_data", None) or {}
+        if not url or not (data.get("v_list") or data.get("a_list")):
+            return
+        if self.get_current_app_state() != "IDLE":
+            return
+        self._start_pick_flow(url)
 
     def _start_download(self, targets, v_id, a_id):
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증 — 잔여 데이터/직접 호출

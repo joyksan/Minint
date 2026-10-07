@@ -374,7 +374,7 @@ def default_config():
         "completion_action": "none",
         "play_sound": True,
         "max_video_res": "none",
-        "pick_format": False,
+        # [E3] "pick_format" 키 삭제 — 체크박스·자동 분기 폐지. Format 버튼이 담당.
         "filename_prefix": "none",
         "filename_suffix": "id",
         "browser_cookie": "auto",

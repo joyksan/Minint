@@ -66,6 +66,7 @@ class ActionBarWidget(QGroupBox):
     download_requested = Signal()
     esc_requested = Signal()
     load_txt_requested = Signal(str)
+    format_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("", parent)
@@ -115,12 +116,22 @@ class ActionBarWidget(QGroupBox):
 
         # 버튼들
         self.btn_txt = _create_tui_tag(
-            "[ F4: Load .txt ]",
+            "F4 .txt",
             "Load URL list from TXT (F4)",
             self._on_pick_txt,
             "btn_txt",
         )
         ilay.addWidget(self.btn_txt)
+        ilay.addWidget(_create_tui_sep())
+
+        # [E3] Format 버튼 — 현 분석에 pick flow. Enter는 다운로드만.
+        self.btn_format = _create_tui_tag(
+            "Format",
+            "Pick format for current analysis",
+            self.format_requested.emit,
+            "btn_format",
+        )
+        ilay.addWidget(self.btn_format)
         ilay.addWidget(_create_tui_sep())
 
         self.btn_esc = _create_tui_tag(
@@ -274,6 +285,8 @@ class ActionBarWidget(QGroupBox):
         is_idle_or_picking = state in (AppState.IDLE, AppState.PICKING, "IDLE", "PICKING")
         self.url_input.setEnabled(is_idle_or_picking)
         self.btn_txt.setEnabled(state in (AppState.IDLE, "IDLE"))
+        # [E3] Format 버튼 — 분석 결과 있을 때만 (IDLE + extracted).
+        self.btn_format.setEnabled(state in (AppState.IDLE, "IDLE"))
 
         # ESC 버튼 상태
         if state in (AppState.STARTUP, "STARTUP"):

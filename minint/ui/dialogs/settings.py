@@ -181,11 +181,7 @@ class SettingsDialog(QDialog):
             lambda: self._apply_change("max_video_res", self.cb_max_res.currentData())
         )
         r_res.addWidget(self.cb_max_res, 1)
-
-        self.chk_pick = QCheckBox("Manual Select")
-        self.chk_pick.setStyleSheet("color: #d4d4d4; font-size: 11px;")
-        self.chk_pick.toggled.connect(lambda on: self._apply_change("pick_format", on))
-        r_res.addWidget(self.chk_pick)
+        # [E3] pick_format 체크박스 폐지 — Format 버튼이 pick flow 담당.
         layout.addLayout(r_res)
 
         r_sl = QHBoxLayout()
@@ -423,7 +419,7 @@ class SettingsDialog(QDialog):
         set_combo(self.cb_max_res, self.cfg.get("max_video_res", "none"))
         set_combo(self.cb_sublangs, self.cfg.get("subtitle_langs", "all"))
         set_combo(self.cb_frags, self.cfg.get("concurrent_fragments", 4))
-        self.chk_pick.setChecked(self.cfg.get("pick_format", False))
+        # [E3] pick_format 체크박스 폐지 — 로드 불필요.
 
         self.chk_sub.setChecked(self.cfg.get("embed_subtitles", False))
         # [P3-18] 체크 로드 직후 잠금 상태를 맞춘다.
