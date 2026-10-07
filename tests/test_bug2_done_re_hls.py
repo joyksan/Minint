@@ -46,7 +46,8 @@ class TestYtdlpSignalIsTheOnlyJudge:
         captured = []
         ctx = _Ctx()
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
-                                        "speed": lambda s: 0.0})()
+                                        "speed": lambda s: 0.0,
+                                        "reset": lambda s: None})()
 
         import minint.core.diagnostics.raw_log_handler as raw_log
 
@@ -72,7 +73,8 @@ class TestYtdlpSignalIsTheOnlyJudge:
         captured = []
         ctx = _Ctx()
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
-                                        "speed": lambda s: 0.0})()
+                                        "speed": lambda s: 0.0,
+                                        "reset": lambda s: None})()
 
         import minint.core.diagnostics.raw_log_handler as raw_log
 
@@ -102,7 +104,8 @@ class TestYtdlpSignalIsTheOnlyJudge:
             captured = []
             ctx = _Ctx()
             ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
-                                            "speed": lambda s: 0.0})()
+                                            "speed": lambda s: 0.0,
+                                            "reset": lambda s: None})()
             import minint.core.diagnostics.raw_log_handler as raw_log
 
             orig = raw_log.raw

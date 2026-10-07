@@ -48,4 +48,11 @@ class SpeedWindow:
         dt = t1 - t0
         if dt <= 0:
             return 0.0
-        return (b1 - b0) / dt
+        delta = b1 - b0
+        # [A — 실측 2026-10-08] 표본은 **스트림별** 누적바이트다. yt-dlp이
+        # 399(2GB) → 251(18MB)로 넘어가면 `downloaded_bytes`가 0으로 돌아가서
+        # `delta`가 -2GB급이 되고, 카드에 `-178412114.77 B/s`가 찍혔다.
+        # 속도는 음수가 될 수 없다 — 후퇴는 0으로 본다(호출부가 reset()).
+        if delta <= 0:
+            return 0.0
+        return delta / dt

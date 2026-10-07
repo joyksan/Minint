@@ -76,7 +76,10 @@ def _dl_ctx(**kw):
         "_last_pct": 0.0,
         "_prev_bytes": (0.0, 0.0),
         "_prev_file": None,
-        "speed_win": SimpleNamespace(add=lambda n: None, speed=lambda: 0.0),
+        # 실제 SpeedWindow 계약: add(bytes)·speed()·reset(). 스트림 전환에
+        # reset()가 호출되므로 스텁에도 존재해야 한다 (2026-10-08 A).
+        "speed_win": SimpleNamespace(
+            add=lambda n: None, speed=lambda: 0.0, reset=lambda: None),
     }
     base.update(kw)
     return SimpleNamespace(**base)

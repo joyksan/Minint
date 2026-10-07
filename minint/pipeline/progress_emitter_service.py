@@ -144,8 +144,13 @@ def _normalized_pct(ctx, done, total, filename):
             pass
     base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
     if not (total or 0):
-        # 분모 불명 — 0으로 두면 합산식이 100을 넘긴다. 직전값 동결(구 동작).
-        return max(0.0, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+        # [B — 실측 2026-10-08] 분모 불명일 때 직전값을 그대로 동결하면
+        # **100% 고착**이 된다. 오디오(18MB)가 먼저 100%를 찍은 뒤 2GB
+        # 비디오 스트림에서 `total_bytes`가 안 올라와(총 크기 미상) 100초간
+        # "100%"를 가리켰다 — 게이지는 다 받았다는데 2GB가 아직 오고 있었다.
+        # → 동결은 하되 '완료'인 100은 남기지 않는다. 완료 표시는 완료 줄의 몫.
+        frozen = max(0.0, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+        return min(frozen, 99.9)
     denom = base + total
     pct = round((base + done) / denom * 100.0, 1) if denom > 0 else 0.0
     # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
@@ -177,6 +182,12 @@ def emit_progress_tick(ctx, d):
     total = float(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
     filename = d.get("filename") or ""
 
+    # [A — 실측 2026-10-08] 스트림 전환 시 속도 윈도우 비우기. `speed_win`
+    # docstring이 약속한 reset()의 **실제 호출부**가 없어서, 오디오 스트림
+    # 진입 순간 Video 2GB 표본과 Audio 0B 표본이 같은 10초 창에共存하며
+    # 음수 속도가 나갔다. `speed()`의 클램프가 최후방어지만 원인은 여기다.
+    if filename and filename != getattr(ctx, "_prev_file", None):
+        ctx.speed_win.reset()
     ctx.speed_win.add(done)
     rate = ctx.speed_win.speed()
     speed_s = f"{format_bytes(rate)}/s" if rate else "-"
