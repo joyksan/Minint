@@ -8,6 +8,107 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-07 — v4.0.0 : 실측 4·5차 — 포맷표·카드·취소 (fix)
+
+#### 변경
+
+- 치지직 포맷 데이터 (U11) — m3u8 `CODECS`/`FRAME-RATE` 실측 파싱 (fps=0·H264/AAC
+  하드코딩 폐기), live `hls-{height}p`·클립 인코딩명 단축 ID, VOD ext/proto 보강
+- 포맷 행 V+A+proto 기억 (U12) — `FormatRow.acodec/proto`, analyzer ext/protocol 통과
+- 결합 단일표 + 동적 열폭 (U13) — V+A 한 행이면 `yt-dlp -F`식 단일표
+  (ID EXT RES FPS TBR PROTO VCODEC ACODEC), 열폭 행 최장 기준, 클릭 매핑 동기화
+- 선택행 민트 (U14) → 좌우 독립 민트 (U18) — 줄별 spans로 열 구간만 칠함
+  (선택=민트 고정, `>`=포커스), 클램프 맞춤 절단, reflow 복원
+- 카드 KIND 전진 + 빈열 붕괴 (U17) — `▪ 1080p60 VOD … (PD_…)`, 빈 abr/asr 패딩 제거,
+  IDs 꼬리공백 삭제 (꼬리공백이 `endswith` spans 검증을 깨서 카드 무색되던 회귀 수정)
+- 포맷표 ACODEC 카드 통일 (U19) — `normalize_audio_codec`을 `short_codec`에 위임
+- VOD·클립 출력 경로 (U15) — `download_path` 합류 누락 수정 (CWD 낙하)
+- `_http_download` 취소·진행·부분삭제 (U16) — 매 청크 취소 확인 (ESC 런어웨이 수정),
+  %/펄스 틱 (DL 슬롯), 취소 시 부분 삭제 후 `UserCanceledDownload`→ABORT
+- 라이브 FFMP 홍수 차단 + 취소분 리먹스 (U20) — `frame=`/`Opening`/MOOV 버스 제외,
+  취소 시 temp.ts를 mp4/mkv로 copy 리먹스
+- Select는 저장, 다운로드는 Start (U21) — 확정 자동시작 폐지, `_picked_format` +
+  Start 적용 (URL 불일치 시 auto)
+
+#### 이유
+
+사용자 실측 (치지직 live/clip/VOD 3종 + 유튜브 분할표): FPS·ACODEC 공란, 장문 ID,
+`auto` 빈 오디오열, `downloading...` 정지·CWD 낙하·취소 무시 런어웨이,
+TUI·F12 frame= 홍수 + 펄스 매몰, 취소 temp.ts 잔재, KIND 밀려남, 선택 전염,
+Select 자동 다운로드.
+
+#### 검증
+
+- `1439 passed, 21 skipped, 1 warning` / `ruff check` clean
+- VOD `PD_…`는 neonplayer 표현식별자 (코덱 아님) — 유지가 정답. 클립 FPS는
+  API 미제공이라 `-` 유지. `hls-N` 인덱스는 yt-dlp 내부 명명이라 `hls-{height}p`로
+  동등 역할 (짧고 유일하고 매칭 불변)
+
+### 2026-10-07 — v4.0.0 : 실측 2·3차 — 선택기·치지직 다운로드 (fix)
+
+#### 변경
+
+- 선택기 무음·버튼 요동·메타 요동 (U1–U3) — preflight 힌트, Start 고정 +
+  Format↔Select 6자 상태머신, 분석별 최대폭 (`card_field_widths`)
+- 스폰 규약·버튼 잠금·선택기 상태머신·F12 컬럼 제거 (U4–U6, C2 개정) —
+  `_spawn_existing(log_func=)` 정렬, `_open/_close_pick` 단일 전이, F12 창
+  layer/module 삭제 (파일 유지)
+- 치지직 전수 SKIP 수정 (U7) — 존재하지 않는 최상위 `stream_url` 요구를
+  포맷별 `url` 선택으로, `/live/`는 라이브 핸들러 확인 후 위임
+- 라이브 펄스바 (U8) — 바운스 헬퍼 core 승격 (`make_bouncing_bar`), 녹화 틱
+  DL 슬롯 제자리 갱신 + F12 제외
+- 장문 ID 표시 단축 (U9) + F12 들여쓰기 실측 (U10) — 버퍼 11공백 + 뷰 행잉 정상
+
+#### 이유
+
+사용자 실측: Format 무음 무시, 버튼 6자 요동, 메타 요동, 전 다운로드 실패
+(스폰 시그니처), 치지직 3종 전수 `no stream url` SKIP.
+
+#### 검증
+
+- `1420 passed, 21 skipped` / `ruff check` clean
+
+### 2026-10-07 — v4.0.0 : 목록 F — PO·bgutil·빌드 계약 (fix)
+
+#### 변경
+
+- 루트 TODO P1–P16 → 목록 F 편입, 원본 archive화 (F 편입)
+- PO 토큰 플러그인 수급 등록 (F2) + 직접 주입 삭제 (F3, ADR-008)
+- 플러그인 부재 빌드 경고 1줄 (F1) · 환경 불변식·버전 단일성 계약 (F5)
+- bgutil 폴더 개명 + 레거시 trash 정리 (F6, 재수급 일원화 — F7 결정)
+- npm 판정 manifest 위임 (F8) · CI 4 job frozen+locked (F9)
+- 구명칭 정리 (F10) · 루프백 바인딩 계약 (F11)
+- 설치 파일 해시 2층 대조 + 안내 조사 (F12) — boot stat-only, full은
+  provision 후 + exec 실패 시. bgutil 산출물 포함, build마다 재기록
+
+#### 이유
+
+POT/의존성 discovered work — 플러그인 기생 차단, 빌드 재현성, 스폰 규약.
+
+#### 검증
+
+- suite green / `ruff check` clean (per-commit)
+
+### 2026-10-07 — v4.0.0 : 목록 C·D·E·R 잔여 (fix)
+
+#### 변경
+
+- F12 무절단 감사 (C3) — finalizer detail 단일 발행 보존
+- 레거시 고정 테스트 정리 원칙 + C4 — 뷰 트림과 detail 보존 분리
+- watchdog 절대 상한 90s (D2) · repair 가시화 (D3)
+- Format 버튼 + pick 자동분기 폐지 (E3) · 고정폭 분석 카드 + 역할 4색 (E4,
+  오디오 샘플레이트 포함)
+- 네트워크 실패 타입 코드 (R2) · 버전 동행 검사 (R3) · 코드 흡수 마커·enum·
+  구조 입력 (R5–R7) · 바 spans 글리프 재파싱 제거 (A-F5)
+
+#### 이유
+
+census 잔여 구조화 — watch (28·C1·D4) 와 부채 (R1·R4·R8) 는 유지.
+
+#### 검증
+
+- suite green / `ruff check` clean (per-commit)
+
 ### 2026-10-07 — v4.0.0 : 목록 A·B 완수 + 역파싱 잔여 구조화 (fix)
 
 #### 변경
