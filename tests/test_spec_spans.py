@@ -39,11 +39,20 @@ def test_spans_join_equals_str_across_id_shapes():
 
 
 def test_hyphen_id_is_single_format_id_token():
-    """`251-0`은 표시 `251` 단일 토큰 — 매칭은 원본 ID로 (U24)."""
+    """`251-0`은 **통째로** format_id 토큰 — 매칭은 원본 ID로 (C 정정).
+
+    [U24 계약의 정정 — §3-9 근거 기록]
+    U24는 카드가 `251-0`→`251`로 접미사를 벗겨 한 토큰으로 보이게 했다.
+    실측(2026-10-07 23:22 화면기록)에서 이게 틀렸음이 드러났다 — 포맷 표는
+    `251-21`을 그대로 보여준다. 카드는 표에 없는 ID를 제시했고, 완료줄은
+    원본(`244+251-21`)을 낸다. SAME 포맷이 세 갈래로 인 화면이다.
+    표가 곧 매칭 기준이므로 카드가 따라야 한다 → 접미사 보존.
+
+    살아있는 계약: ID가 **한 토큰**이고 `format_id` 역할을 갖는다(라벤더).
+    """
     spans = format_analysis_card_spans([_v("398")], [_a("251-0")])
     ids = [t for t, r in spans if r == "format_id"]
-    assert "251" in ids, f"하이픈 ID 토큰 누락: {spans}"
-    assert "251-0" not in ids
+    assert "251-0" in ids, f"하이픈 ID 토큰 누락: {spans}"
     assert "398" in ids
 
 
@@ -90,7 +99,7 @@ def test_card_role_colors():
 
 
 def test_render_mapping_lavenders_hyphen_id():
-    """실제 렌더 매핑이 `251-0`을 라벤더로 — 문자열 역파싱 없이."""
+    """실제 렌더 매핑이 `251-0`을 라벤더로 — 문자열 역파싱 없이 (C 정정)."""
     from minint.ui.log_console import _spans_to_segments
     from minint.ui.theme import LOG_COLOR_FORMAT_ID
 
@@ -100,7 +109,7 @@ def test_render_mapping_lavenders_hyphen_id():
         [_v("398")], [_a("251-0")]
     )
     lav = [t for t, c in segs if c == LOG_COLOR_FORMAT_ID]
-    assert "251" in lav and "398" in lav, f"라벤더 누락: {segs}"
+    assert "251-0" in lav and "398" in lav, f"라벤더 누락: {segs}"
 
 
 def test_line_segments_prefers_spans_over_text():
@@ -113,5 +122,5 @@ def test_line_segments_prefers_spans_over_text():
     line = format_analysis_card(v, a)
     segs = _line_segments(line, False, False, None, spans)
     assert any(
-        t == "251" and c == LOG_COLOR_FORMAT_ID for t, c in segs
+        t == "251-0" and c == LOG_COLOR_FORMAT_ID for t, c in segs
     ), f"spans 매핑 미적용: {segs}"

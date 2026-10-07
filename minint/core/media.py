@@ -230,33 +230,57 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
-def short_display_id(fid: str) -> str:
-    """포맷 ID 표시용 단축 — 식별 값 자체는 손대지 않는다.
+def _display_id(src) -> str:
+    """표시 ID **단일 출처** — 카드와 표가 함께 부른다.
 
-    [왜 필요한가] 치지직 라이브 ID는 스트림 URL 쿼리 통째
-    (`1080p/hdntl=exp=…&mac=…`, 100자+)라 카드·F12가 밀린다.
-    다운로드는 원본 ID로 매칭하므로(행 데이터·선택 경로 불변),
-    여기서 자르는 건 **표시 문자열뿐**이다.
-    - `1080p/hdntl=…` → `1080p` (슬래시 앞 라벨)
-    - `https://…` → 앞 16자 + `…` (URL 통째 ID)
-    - `251-1` → `251` (오디오 트랙 접미사 — 원본 필터 후 itag당 1행)
-    - 그 외 → 그대로
+    [C — 실측 2026-10-08] 종전엔 카드만 `base_format_id`로 접미사를 벗기고
+    표는 원본(`251-21`)을 보여, SAME 포맷이 갈라졌다. 유효 ID를 고르는 유일한
+    기준은 **표에 보이는 문자열**이어야 한다 — 카드가 그 기준을 깎으면 안 된다.
+    → 접미사 제거를 접는다. URL만 줄인다(`1080p/hdntl=…` → `1080p`).
+
+    [열폭 파생도 이 출처를 따른다 — 실측에서 발견한 2차 결함]
+    `_dual_audio_cells`가 `base_format_id`로 **폭을 잰 뒤** 렌더는 원본
+    (`251-21`)을 쓰면, 폭 3자 어긋나 오디오 열이 깨진다. 그래서 세 곳이
+    같은 함수를 부른다.
+
+    `FormatRow`·문자열·dict를 모두 받는다 — core가 ui 타입을 import하지 않으므로.
     """
-    text = str(fid or "").strip()
+    if isinstance(src, str):
+        fid = src
+    else:
+        fid = str(getattr(src, "id", "") or "")
+    text = fid.strip()
     if "/" not in text:
-        return base_format_id(text)
+        return text
     if "://" in text:
         return text[:16] + "…"
     head = text.split("/", 1)[0]
     return head if head else text[:16] + "…"
 
 
-def base_format_id(fid: str) -> str:
-    """숫자 오디오 트랙 접미사 제거 (`251-1` → `251`).
+def short_display_id(fid: str) -> str:
+    """포맷 ID 표시용 단축 — `_display_id`의 문자열 버전.
 
-    [U24] 원본 필터 후 itag당 1행이라 접미사는 소음이다. 다운로드는
-    원본 ID로 매칭하므로 표시만 짧게. `251-drc`·`PD_…`·`hls-…`는
-    숫자 접미사가 아니라 그대로 둔다.
+    치지직 라이브 ID는 스트림 URL 쿼리 통째(`1080p/hdntl=exp=…&mac=…`,
+    100자+)라 카드·F12가 밀린다. 다운로드는 원본 ID로 매칭하므로
+    여기서 자르는 건 **표시 문자열뿐**이다.
+
+    [C — 실측 2026-10-08] 종전엔 여기서 숫자 접미사까지 벗겼다
+    (`251-21` → `251`). 유튜브 표는 `251-21`을 그대로 보여줘서 같은 포맷이
+    갈라졌고, 카드는 표에 없는 ID를 가리켰다. 접미사 제거는 폐기.
+    """
+    return _display_id(fid)
+
+
+def base_format_id(fid: str) -> str:
+    """숫자 오디오 트랙 접미사 제거 (`251-1` → `251`) — **표시 전용·미사용**.
+
+    [C — 실측 2026-10-08] U24에서 카드에 붙였다가 접었다. 근거("원본 필터 후
+    itag당 1행이라 접미사가 소음")가 유튜브에는 성립하지 않았다 — 표의 행은
+    하나인데 **표가 접미사를 붙여 표시**해서, 카드가 유일하게 잘못 말한 셈이다.
+    치지직도 슬래시 분기가 URL을 자르므로 이 정규식이 필요했던 적 없다.
+
+    호출부 0건(카드·표 모두 `_display_id`). 치지직 ID 정리에 쓰려면 되살린다.
     """
     text = str(fid or "").strip()
     m = re.match(r"^(\d+)-(\d+)$", text)
@@ -620,7 +644,8 @@ def _dual_audio_cells(row) -> tuple:
     if row is None:
         return ("",) * 4
     return (
-        base_format_id(_row_attr(row, "id")), _row_attr(row, "bitrate"),
+        # [C] 표시 ID는 `_display_id` 단일 출처 — 폭과 렌더가 같은 문자열을 쓴다.
+        _display_id(_row_attr(row, "id")), _row_attr(row, "bitrate"),
         _row_attr(row, "codec"), _row_attr(row, "ext"),
     )
 
@@ -631,10 +656,10 @@ def _combined_cells(row) -> tuple:
     combined = getattr(row, "combined_cells", None)
     if callable(combined):
         cells = tuple(combined())
-        # [U24] 결합표 ID도 표시 단축 — 매칭은 행 원본 ID로.
-        return (base_format_id(cells[0]),) + cells[1:]
+        # [C] 결합표 ID도 `_display_id` 단일 출처 — 매칭은 행 원본 ID로.
+        return (_display_id(cells[0]),) + cells[1:]
     return (
-        base_format_id(_row_attr(row, "id")), _row_attr(row, "ext"), _row_attr(row, "res"),
+        _display_id(_row_attr(row, "id")), _row_attr(row, "ext"), _row_attr(row, "res"),
         _row_attr(row, "fps"), _row_attr(row, "bitrate"),
         _row_attr(row, "proto"), _row_attr(row, "codec"),
         _row_attr(row, "acodec"),
@@ -873,9 +898,12 @@ def _cells(row, video: bool) -> tuple:
         val = getattr(row, name, default)
         return default if val in (None, "") else str(val)
 
+    # [C] ID는 `_display_id` 단일 출처 — `picker_*_widths`가 이 함수로 폭을
+    # 재므로, 여기서 다르게 쓰면 오디오 열이 3자 어긋난다(실측 결함).
     if video:
-        return (g("id"), g("res"), g("fps"), g("bitrate"), g("codec"), g("ext"))
-    return (g("id"), g("bitrate"), g("codec"), g("ext"))
+        return (_display_id(row), g("res"), g("fps"), g("bitrate"), g("codec"),
+                g("ext"))
+    return (_display_id(row), g("bitrate"), g("codec"), g("ext"))
 
 
 def short_codec(codec):

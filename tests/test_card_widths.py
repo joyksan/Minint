@@ -87,8 +87,22 @@ def test_chzzk_long_id_card_stays_compact():
     assert "(1080p)" in line
 
 
-def test_base_format_id_strips_numeric_track_suffix():
-    """`251-1`→`251` 표시 — 매칭용 풀 ID는 손대지 않는다 (U24)."""
+def test_base_format_id_retained_but_not_used_for_display():
+    """[C] 접미사 제거 함수는 남기되 **표시에서 제외**한다 (실측 2026-10-08).
+
+    [U24 계약의 정정 — §3-9 근거 기록]
+    U24는 카드에 `251-1`→`251` 단축을 붙였다. 근거는 "원본 필터 후 itag당
+    1행이라 접미사가 소음"이었다. 실측(2026-10-07 23:22 화면기록)에서 이
+    근거가 유튜브에는 **성립하지 않음**이 드러났다 — 표의 행은 하나인데
+    **표가 접미사를 붙여 표시**한다(`251-21`). 결과는 카드 `(401·251)` ·
+    표 `251-21` · 완료줄 `[244+251-21]`로 SAME 포맷이 세 갈래.
+
+    카드와 표 중 하나는 반드시 틀린다. 카드가 틀렸고(표에 없는 ID를 제시),
+    표가 옳았다 — 표가 곧 매칭 기준(완료줄은 원본 ID가 나간다).
+    → 표시에서 접미사 제거를 접는다. 함수는 치지직 ID 정리에 쓰려면 되돌린다.
+
+    살아있는 계약: 카드·표·완료줄이 **같은 문자열**을 본다.
+    """
     from minint.core.media import base_format_id, short_display_id
 
     assert base_format_id("251-1") == "251"
@@ -97,4 +111,57 @@ def test_base_format_id_strips_numeric_track_suffix():
     assert base_format_id("251") == "251"
     assert base_format_id("PD_1080P_1920_8000_192") == "PD_1080P_1920_8000_192"
     assert base_format_id("hls-1080p") == "hls-1080p"
-    assert short_display_id("251-0") == "251"
+    # 표시 단축은 **URL만** 한다 — 접미사는 매칭 기준이므로 보존.
+    assert short_display_id("251-0") == "251-0"
+    assert short_display_id("251-21") == "251-21"
+
+
+def test_picker_column_width_matches_rendered_id():
+    """[C 2차 결함] 오디오 열 폭이 렌더 문자열과 일치해야 한다.
+
+    `_dual_audio_cells`가 `251`로 폭을 재고 렌더는 `251-21`을 쓰면
+    ID 열이 3자 넘쳐 다음 열이 밀린다. 폭 산출과 렌더가 같은 출처를 쓴다.
+    """
+    from minint.core.media import _dual_audio_cells, picker_dual_widths
+    from minint.ui.components.format_picker_overlay import FormatRow
+
+    a_rows = [FormatRow(id="251-21", bitrate="123k", codec="OPUS", ext="webm")]
+    _vw, aw = picker_dual_widths([], a_rows)
+    assert aw[0] >= len("251-21")
+    assert _dual_audio_cells(a_rows[0])[0] == "251-21"
+
+
+def test_card_and_picker_show_same_id_for_youtube_audio():
+    """[C — 실측 2026-10-08] 표시 ID가 카드↔표↔완료줄 사이에서 갈라진다.
+
+    [실측] 화면기록 2026-10-07 23:22 — 카드 `(401·251)` · 표 `251-21` ·
+    완료줄 `[244+251-21]`. 같은 포맷이 세 갈래로 보인다.
+
+    [근본] `base_format_id`가 숫자 접미사를 **무조건** 벗긴다. U24의 근거는
+    "치지직은 원본 필터 후 itag당 1행이라 접미사가 소음"이었는데, 유튜브는
+    표에 `251-21` 행 하나뿐이고 **표는 접미사를 붙여 표시한다**. 그러니
+    카드가 표에 없는 ID(`251`)를 보여준다 — §12-48(표시 ID ≠ 매칭 ID)의
+    반대 방향. 카드가 유일하게 잘못 말하고 있다.
+
+    [해법] 벗김이 아니라 **표도 같은 ID를 쓰게** 맞춘다. 표시 단일 출처를
+    `_display_id()` 하나로 두고 카드·표가 함께 부른다. 어느 쪽이 옳은 표기
+    이든 일관성이 확보되고(핵심), 매칭은 계속 원본 ID로 한다.
+    """
+    from minint.core.media import _display_id
+    from minint.ui.components.format_picker_overlay import FormatRow
+
+    row = FormatRow(id="251-21", bitrate="123k", codec="OPUS", ext="webm")
+    assert _display_id(row) == "251-21"
+    assert _display_id("251-21") == "251-21"
+    # 치지직 슬래시 ID는 URL 분기가 소유한다 (기존 계약 유지).
+    assert _display_id("1080p/hdntl=exp=1&mac=2") == "1080p"
+    assert _display_id("PD_1080P_1920_8000_192") == "PD_1080P_1920_8000_192"
+
+
+def test_display_id_matches_download_selector():
+    """[C] 표시 ID가 매칭 ID다 — 카드의 ID로 그 포맷이 선택돼야 한다."""
+    from minint.core.media import _display_id
+
+    # 표에 보이는 ID = 완료줄에 나오는 ID = yt-dlp이 받는 ID
+    shown = _display_id("251-21")
+    assert "251-21" in f"244+{shown}"
