@@ -343,6 +343,14 @@ class StartupCoordinator(QObject):
             self._emit("SYS", "READY" if ok else "WARN", msg)
             self.ready_emitted.emit("SYS", False, msg)
             self.ui_unlocked.emit()
+            # [D-ORPHAN] 폴백 경로도 버스로 알린다 — View가 Qt 직결 없이
+            # StartupUnlocked만 구독한다 (READY 경로 :421과 동일).
+            try:
+                from minint.core import event_bus as _bus_mod
+
+                _bus_mod.emit(_bus_mod.StartupUnlocked())
+            except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
+                pass
 
     # ── POTManager 시그널 핸들러 ──────────────────────────────
 

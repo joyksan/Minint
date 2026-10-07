@@ -233,7 +233,7 @@ class MainWindow(QMainWindow):
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
         self._pot_manager.pot_work_tick.connect(self._on_pot_work_tick)
-        self._startup_coord.ui_unlocked.connect(self._on_startup_unlocked)
+        # Qt ui_unlocked 직결은 D-ORPHAN에서 버스 구독으로 이관 (READY·폴백 양 경로 버스 발행済).
         # [v4.0.0 Phase 2] QtEventBridge 어댑터 주입으로 백그라운드 워커 emit을 메인 UI 루프로 안전 디스패치
         from minint.control.event_bridge import QtEventBridge
         from minint.core import event_bus as _bus_mod
@@ -255,6 +255,8 @@ class MainWindow(QMainWindow):
         # [D-ORPHAN] StaleFound 버스 구독 — Qt stale_found 직결과 원자 스왑.
         # 동일 사건에 Qt+버스가 둘 다 나가므로 버스만 남기고 Qt 쪽을 끊는다.
         _bus_mod.on(_bus_mod.StaleFound, self._on_bus_stale_found)
+        # [D-ORPHAN] StartupUnlocked 버스 구독 — Qt ui_unlocked 직결과 원자 스왑.
+        _bus_mod.on(_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -2628,6 +2630,11 @@ class MainWindow(QMainWindow):
     # [v4.0.0 Phase 3 / Task 3.1-3.2] EventBus 핸들러 — DownloadFinished 이벤트로
     # UI 상태를 스스로 갱신한다. 기존 on_download_finished는 Qt Signal 직결용으로
     # 남아 있으며, 버스 경로와 병렬 유지 — Phase 3 완료 후 Qt Signal 제거 시 함께 정리.
+    def _on_bus_startup_unlocked(self, event) -> None:
+        from minint.core.event_bus import StartupUnlocked
+        assert isinstance(event, StartupUnlocked)
+        self._on_startup_unlocked()
+
     def _on_bus_stale_found(self, event) -> None:
         from minint.core.event_bus import StaleFound
         assert isinstance(event, StaleFound)
