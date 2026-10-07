@@ -687,13 +687,20 @@ class Executor:
             # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
             # [A1] 동일 사건 이중 발행 제거 — 원문은 같은 발행의 detail로 싣는다.
             # [B6/C-F3] 원인 예외가 있으면 구조 코드 동봉 — 호출부가 문자열을 읽지 않는다.
+            # [R2] 네트워크 계열도 타입으로 — 문자열 추측 금지.
+            import socket as _socket
+            import urllib.error as _urlerr
+
             from minint.infra.provisioning.downloader import ChecksumMismatchError
             code = None
-            if dl_result is not None and isinstance(
-                getattr(dl_result, "exc", None), ChecksumMismatchError
-            ):
+            exc = getattr(dl_result, "exc", None) if dl_result is not None else None
+            if isinstance(exc, ChecksumMismatchError):
                 from minint.infra.components_registry import FfmpegErr
                 code = FfmpegErr.CHECKSUM_MISMATCH
+            elif isinstance(exc, (_urlerr.URLError, _urlerr.HTTPError,
+                                  _socket.timeout, TimeoutError, ConnectionError)):
+                from minint.infra.components_registry import FfmpegErr
+                code = FfmpegErr.NETWORK
             self._emit("DEPS", "FAIL", scope,
                        log_error.summarize(
                            f"download failed: {error_msg}",
