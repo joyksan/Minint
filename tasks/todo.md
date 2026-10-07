@@ -7,6 +7,9 @@
 > D4 (선택). 잔여 부채: R1 (pp dict 실측 불가로 유지) · R4 (외부 출력 전용 유지) ·
 > R8 (표시용 유지). B8 유지 5건 중 A-F5 해소됨.
 > 재개: `tasks/todo.md` 목록 C3부터. 가드레일·정책은 `docs/guides/` 참조.
+> **병합 (2026-10-07)**: 루트 `TODO.md` P1–P16 → 목록 F로 편입 완료, 원본은
+> `tasks/archive/[v4.0.0]todo_root_p3.md`로 archive화 (폐기 선언, 부록 A/B 스냅샷 유지).
+> 신규 12건(F1–F12). P1·P2·P6·P11·P15는 A·B 완료분으로 흡수 (매핑은 "구 스택 대장" 참조).
 > **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, baseline 오염 정화 전체 기록)
 > **근거 보고서**: `tasks/reports/20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261006_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` · `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`
 > **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙 (커밋 `5102411`)
@@ -22,6 +25,9 @@ A1 ─→ A2 ─→ A3 ─→ A8
 C2 ─→ blocked (사용자 "최종" 선언)
 28/C1/D4 ─→ watch (상류·사용자·선택)
 무종속: A4 A5 A6 A7 C3 B1 B2 B3 B4 B6 B7 D2 D3 E3
+F7 ─→ F6 (정책결정 선행)
+F2 ─→ F3 ─→ F6 (플러그인 등록→직접주입 삭제→폴더 구조)
+무종속F: F1 F5 F8 F9 F10 F11 F12 (C3와 동렬)
 ```
 
 ## 작업 순서 (결정)
@@ -30,6 +36,11 @@ C2 ─→ blocked (사용자 "최종" 선언)
 2. A9→A10 4. A4→A5→A7→C3 5. A6→A8
 3. B1→B2→B3→B4→B6→B7→B8 7. D2→D3→E3→E4
 4. watch: 28·C1·C2·D4 (조건 충족 시)
+
+## 작업 순서 F (P3 레거시, 별도 목차 — 위 순서와 무종속)
+
+1. F7 (정책결정) 2. F2→F3→F6 (플러그인→삭제→폴더)
+2. 무종속: F1·F5·F8·F9·F10·F11·F12 (C3와 동렬, 순서 자유)
 
 ---
 
@@ -232,9 +243,35 @@ bgutil은 버전 판정).
 - **재조사 보고서**: `tasks/reports/20261007_REVERSE_PARSING_RECENSUS_REPORT.md`
   (기존 35건 해소 확인 + 신규 9건, 2026-10-07).
 
+## 목록 F — P3 레거시 (`[v4.0.0]todo_root_p3.md` P1–P16 병합, 2026-10-07 실측)
+
+> F번호 = 루트 TODO P번호 매핑. P1·P2·P6·P11·P15는 A·B 완료분 흡수 (아래 "구 스택 대장" 참조).
+> 착수 전 각 항의 현행 행번호 재확인.
+
+- [ ] **F1** (ex-P3): spec 조용한 실패 제거 — `Minint.spec:7-80` `_plugin_dir()` None이면 스킵(경고 없음). None일 때 경고 1줄. AC: 플러그인 부재 빌드 시 경고 + suite 그린.
+- [ ] **F2** (ex-P4): bgutil 플러그인 수급 등록 — `ComponentSpec` 항목 추가 (`install_rel_path="yt-dlp/yt-dlp-plugins"`). AC: 수급 경로 동작 + suite 그린. (F3의 전제)
+- [ ] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
+- [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
+- [ ] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
+- [ ] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
+- [ ] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.
+- [ ] **F9** (ex-P12): CI 락 — 3개 job 전부 `uv sync --frozen --group dev` (현행 `test.yml:69,150,180,201`은 `--frozen` 없음). AC: 불일치 시 CI 실패 확인.
+- [ ] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
+- [ ] **F11** (ex-P14): bgutil 2.0.0 (보안) — 상향 + `0.0.0.0` 바인딩 금지 확인. AC: 버전 + 바인딩 테스트.
+- [ ] **F12** (ex-P16): 해시·안내 잔여 — `executor` 추출 직후 설치 파일 해시 `file_sha256` 별도 기록 (현행 0건) → `component_intact` 대조 + bgutil 범위 결정 + macOS `~/Library` 숨김 안내. AC: 3건 + suite 그린.
+
 ## 구 스택 대장 (T29–T33 → 상기로 흡수)
 
 T29→A0 · T30 완료(V2표) · T31→목록 B · T32→A9 · T33→A10.
+
+## 구 스택 대장 P (루트 TODO → 목록 F/A·B 흡수)
+
+P1 (live runner 확인) → 해소 (`live_recorder_handler.py:69` 금지 주석, 직접 import 0건) ·
+P2 (dialogs 쿠키 위임) → 해소 (`dialogs/cookie.py:74` inprocess 경유) ·
+P6 (venv 정리) → 해소 (venv 내 yt_dlp 0건) ·
+P11 (P3-10 TUI) → A9·A10·C3 흡수 · P15 (에러코드 배선) → B3·B4·R2·R5 흡수
+(`finalizer_handler.py:41-52` AnalysisError 강제, `error.py:42,70`·`analyzer.py:493` classify 배선済).
+P3→F1 · P4→F2 · P5→F3 · P7→F5 · P8→F6 · P9→F7 · P10→F8 · P12→F9 · P13→F10 · P14→F11 · P16→F12.
 
 ---
 
