@@ -450,7 +450,7 @@ def _check_deps_uncached(log_func=None):
     from minint.infra.components_registry import ffmpeg_exe
 
     def _probe_ffmpeg(path):
-        return _ffmpeg_version(path)
+        return _ffmpeg_version_of(path)
 
     results.append(("ffmpeg",) + _resolve_component(
         "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
@@ -777,17 +777,18 @@ def _parse_ffmpeg_version_text(text: str):
     return m.group(1) if m else None
 
 
-def _ffmpeg_version(path, timeout=3):
-    """`ffmpeg -version`에서 버전 추출. 실패 시 None."""
-    if not path:
-        return None
-    path_str = str(path)
-    if "\n" in path_str or path_str.startswith("ffmpeg version"):
-        return _parse_ffmpeg_version_text(path_str)
+def _ffmpeg_version_from_text(text: str):
+    """ffmpeg 출력 원문에서 버전 추출 (B7/D-F6 — 경로/원문 혼동 금지)."""
+    return _parse_ffmpeg_version_text(text)
 
+
+def _ffmpeg_version_of(exe, timeout=3):
+    """실행 파일 경로에서 `ffmpeg -version` 실행 후 버전 추출 (B7/D-F6)."""
+    if not exe:
+        return None
     try:
         out = subprocess.run(
-            [path, "-version"],
+            [exe, "-version"],
             capture_output=True,
             text=True,
             encoding="utf-8",

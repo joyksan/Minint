@@ -44,6 +44,8 @@ class DepSignal:
     component: str = ""      # "ffmpeg" | "ytdlp" | ""
     reason: str = ""         # 진단 문자열 (F12용 — 판정에는 쓰지 않는다)
     evidence: str = ""       # 어느 신호가 근거였나
+    # [B7/D-F2] 확정 여부 — 발행 시점에 세팅한다. evidence 접두사 재파싱 금지.
+    definitive: bool = False
 
 
 def _exc_chain(ex: BaseException, depth: int = 6):
@@ -131,18 +133,13 @@ def _component_of(exec_path: str | None) -> str:
     return comp
 
 
-def _is_definitive(evidence: str) -> bool:
-    """이 신호는 probe 없이도 결함인가 — 확정 신호인가?
+def _is_definitive(signal: DepSignal) -> bool:
+    """이 신호는 probe 없이도 결함인가 — 발행 시점 플래그만 본다 (B7/D-F2).
 
-    [판정 근거를 evidence 접두사로 표현한 이유]
-    `DepSignal`에 별도 플래그를 넣는 게 더 깔끔해 보이지만, 그러면
-    "이 신호가 왜 확정인지"가 **테스트에서 보이지 않는다.** evidence는
-    이미 F12 로그와 테스트에 노출되어 있어, 접두사(`oserror:`/`exc:ImportError`)
-    하나로 확정·후보를 갈라 읽을 수 있다. 판단의 근거가 진단 문자열에
-    붙어 있으면 사람이 로그만 보고도 재현할 수 있다.
+    [왜 접두사가 아닌가] 종전엔 evidence 문자열 접두사를 재파싱했다. F12 표시
+    수정이 판정을 깰 수 있는 결합이었다. 확정 여부는 발행자가 안다.
     """
-    return evidence.startswith(("oserror:", "exc:ImportError",
-                                "exc:YtdlpError/", "exc:RecursionError"))
+    return bool(signal.definitive)
 
 
 def _classify_fault_chain(ex: BaseException) -> DepSignal:
@@ -186,7 +183,7 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
         if code == "NOT_INSTALLED":
             return DepSignal(
                 True, "ytdlp", "yt-dlp package not importable",
-                "exc:YtdlpError/NOT_INSTALLED",
+                "exc:YtdlpError/NOT_INSTALLED", True,
             )
 
         # ── 1. 실행 불가 — 유일한 확정 신호 ──
@@ -204,7 +201,7 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
             comp = _component_of(getattr(e, "filename", None))
             return DepSignal(
                 True, comp, f"executable not runnable: {name}",
-                f"oserror:{name}(errno={e.errno})",
+                f"oserror:{name}(errno={e.errno})", True,
             )
 
         # ── 2. 파이썬 패키지 결손 ──
@@ -213,7 +210,7 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
             comp = "ytdlp" if ("yt_dlp" in mod or "ytdlp" in mod) else ""
             return DepSignal(
                 True, comp or "ytdlp", f"import fault: {mod}",
-                f"exc:ImportError/{mod}",
+                f"exc:ImportError/{mod}", True,
             )
 
         # ── 2.5 순환 import (RecursionError) — 같은 계층의 결함 ──
@@ -232,7 +229,7 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
         if isinstance(e, RecursionError):
             return DepSignal(
                 True, "ytdlp", "circular import — package incomplete",
-                "exc:RecursionError",
+                "exc:RecursionError", True,
             )
 
         # ── 3. ffmpeg 계층 실패 — 후보 (probe 필요) ──
@@ -277,8 +274,10 @@ def ffmpeg_probe() -> DepSignal:
     err = av.get("error") or ""
     if err:
         evidence += f"/error={err}"
-        # yt-dlp 자체가 없으면 ytdlp 결함, 있으면 ffmpeg 결함
-        return DepSignal(True, "ytdlp" if "importable" in err else "ffmpeg", err, f"probe:{evidence}")
+        # [B7/D-F3] `"importable" in err` 부분문자열 판정 폐지 — 구조 필드로.
+        # yt-dlp 자체가 없으면 ytdlp 결함, 있으면 ffmpeg 결함.
+        missing = av.get("missing_runtime")
+        return DepSignal(True, "ytdlp" if missing == "ytdlp" else "ffmpeg", err, f"probe:{evidence}")
     if got_ffmpeg and got_ffprobe:
         return DepSignal(False, evidence=evidence)
     missing = [n for n, ok in (("ffmpeg", got_ffmpeg), ("ffprobe", got_ffprobe)) if not ok]
@@ -339,7 +338,7 @@ def analyze(ex: BaseException | None) -> DepSignal:
 
     # ── 확정 신호: probe 없이 곧바로 heal ──
     # (probe는 후보 신호에만 쓴다 — 여기선 비용만 나고 답은 같다)
-    if _is_definitive(cand.evidence):
+    if _is_definitive(cand):
         log_f12_net(
             f"dep fault (definitive): {cand.component} — {cand.reason} "
             f"(evidence: {cand.evidence})",

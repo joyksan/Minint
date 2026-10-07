@@ -76,6 +76,13 @@ def hook(ctx, d):
         return emit_progress_tick(ctx, d)
     if status == "finished":
         fpath = d.get("filename") or ctx.current_file or ""
+        # [B7/D-F5] skip 감지 — finished + 바이트 0. 로거 문자열 목격 불필요.
+        # 파일 실존 확인은 소비(_download_vod)가 한다. 로거는 원문 통과만.
+        if not d.get("downloaded_bytes") and not getattr(ctx, "_downloaded_any", False):
+            try:
+                ctx._hook_skip_file = fpath
+            except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+                pass
         return log_success_info(ctx, fpath)
     return None
 

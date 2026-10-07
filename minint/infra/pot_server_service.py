@@ -16,6 +16,7 @@ import time
 import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from minint.core.diagnostics import ProgressBar
@@ -39,6 +40,23 @@ from minint.infra.paths import get_writable_base
 from minint.infra.po_client import DEFAULT_PORT, probe_server
 
 
+class ResultCode(str, Enum):
+    """Result 코드 열거 (B7/D-F8) — 리터럴 분산 생성 금지.
+
+    str 상속이라 기존 문자열 비교·로그 표기가 그대로 살아 있다.
+    """
+
+    OK = "OK"
+    NPM_FAILED = "NPM_FAILED"
+    TSC_FAILED = "TSC_FAILED"
+    NODE_MISSING = "NODE_MISSING"
+    NPM_MISSING = "NPM_MISSING"
+    SOURCE_MISSING = "SOURCE_MISSING"
+    ARTIFACT_MISSING = "ARTIFACT_MISSING"
+    EXEC_BROKEN = "EXEC_BROKEN"
+    VERSION_UNRESOLVED = "VERSION_UNRESOLVED"
+
+
 @dataclass
 class Result:
     """표준화된 성공/실패 결과."""
@@ -46,7 +64,7 @@ class Result:
     success: bool
     value: object | None = None
     error: str | None = None
-    code: str = ""
+    code: ResultCode = ResultCode.OK
     cause: BaseException | None = None
 
     @property
@@ -56,11 +74,11 @@ class Result:
 
 _HEALABLE_CODES = frozenset(
     {
-        "NODE_MISSING",
-        "NPM_MISSING",
-        "SOURCE_MISSING",
-        "ARTIFACT_MISSING",
-        "EXEC_BROKEN",
+        ResultCode.NODE_MISSING,
+        ResultCode.NPM_MISSING,
+        ResultCode.SOURCE_MISSING,
+        ResultCode.ARTIFACT_MISSING,
+        ResultCode.EXEC_BROKEN,
     }
 )
 
@@ -486,9 +504,9 @@ def _run_npm_install(
     )
     if ret != 0:
         return Result(
-            success=False, code="NPM_FAILED", error=f"npm install failed (exit {ret})"
+            success=False, code=ResultCode.NPM_FAILED, error=f"npm install failed (exit {ret})"
         )
-    return Result(success=True, code="OK")
+    return Result(success=True, code=ResultCode.OK)
 
 
 def _run_tsc_compile(
@@ -522,9 +540,9 @@ def _run_tsc_compile(
     )
     if ret != 0:
         return Result(
-            success=False, code="TSC_FAILED", error=f"tsc compile failed (exit {ret})"
+            success=False, code=ResultCode.TSC_FAILED, error=f"tsc compile failed (exit {ret})"
         )
-    return Result(success=True, code="OK")
+    return Result(success=True, code=ResultCode.OK)
 
 
 def download_and_install_source(want_ver: str, log_func=None) -> None:
@@ -573,16 +591,16 @@ def ensure_node_server(
         ):
             return Result(
                 success=False,
-                code="NODE_MISSING",
+                code=ResultCode.NODE_MISSING,
                 error="Node.js/npm runtime corrupted",
             )
-        return Result(success=True, value=os.path.dirname(server_home()), code="OK")
+        return Result(success=True, value=os.path.dirname(server_home()), code=ResultCode.OK)
 
     ver = want_ver or latest_server_ver()
     if not ver:
         return Result(
             success=False,
-            code="VERSION_UNRESOLVED",
+            code=ResultCode.VERSION_UNRESOLVED,
             error="cannot resolve server version",
         )
 
@@ -591,21 +609,21 @@ def ensure_node_server(
         try:
             download_and_install_source(ver, log)
         except (OSError, RuntimeError) as e:
-            return Result(success=False, code="SOURCE_MISSING", error=str(e), cause=e)
+            return Result(success=False, code=ResultCode.SOURCE_MISSING, error=str(e), cause=e)
 
     if not ensure_node_runtime(log):
         return Result(
-            success=False, code="NODE_MISSING", error="Node.js runtime missing"
+            success=False, code=ResultCode.NODE_MISSING, error="Node.js runtime missing"
         )
 
     curr_node = node_exe()
     if not curr_node:
         return Result(
-            success=False, code="NODE_MISSING", error="Node.js executable missing"
+            success=False, code=ResultCode.NODE_MISSING, error="Node.js executable missing"
         )
     npm_cmd = _npm_command(curr_node)
     if not npm_cmd:
-        return Result(success=False, code="NPM_MISSING", error="npm binary missing")
+        return Result(success=False, code=ResultCode.NPM_MISSING, error="npm binary missing")
 
     # ── 빌드 단계: 단일 슬롯(deps_bgutil_build)에서 펄스바로 연속 실행 ──
     slot_id = "deps_bgutil_build"
@@ -630,7 +648,7 @@ def ensure_node_server(
 
     intact, why = build_artifact_intact()
     if not intact:
-        return Result(success=False, code="ARTIFACT_MISSING", error=why)
+        return Result(success=False, code=ResultCode.ARTIFACT_MISSING, error=why)
 
     # 최종 100% 솔리드 바 마감 (딱 1회만 확정 발행)
     done_event = emit_component(
@@ -640,7 +658,7 @@ def ensure_node_server(
     done_event.bar_frac = 1.0
     log(done_event)
 
-    return Result(success=True, value=server_dir, code="OK")
+    return Result(success=True, value=server_dir, code=ResultCode.OK)
 
 
 def _spawn_node_server(log_full_func=None) -> subprocess.Popen | None:

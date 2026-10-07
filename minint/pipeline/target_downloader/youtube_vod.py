@@ -360,13 +360,22 @@ def _download_vod(ctx, url: str) -> bool | str:
 
     if success:
         info = result
-        # [skip 계약] 스킵 목격 + 바이트 수신 없음 = 전체 스킵. 성공 줄 없이 "skip".
-        # 부분 수신(일부만 스킵)은 성공이다.
-        skipped = bool(
-            getattr(getattr(ctx, "logger", None), "_already_downloaded", False)
-        )
-        if skipped and not getattr(ctx, "_downloaded_any", False):
-            return "skip"
+        # [skip 계약] hook finished + 바이트 수신 없음 + 파일 실존 = 전체 스킵.
+        # 성공 줄 없이 "skip". 부분 수신(일부만 스킵)은 성공이다.
+        # [B7/D-F5] 로거 문자열 목격 대신 hook dict 신호로 판정한다.
+        skip_file = getattr(ctx, "_hook_skip_file", "") or ""
+        skipped = bool(skip_file) and not getattr(ctx, "_downloaded_any", False)
+        if skipped:
+            import os as _os
+
+            if _os.path.isfile(skip_file):
+                raw_log.raw(
+                    "dl",
+                    emit_event("DL", "OK", "YT",
+                               f"skip - exists ({_os.path.basename(skip_file)})"),
+                    to_tui=True,
+                )
+                return "skip"
         # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.
         # 여기서 '품질 부족'을 봇 차단으로 오인하지 않고 다른 신호로 올린다.
         if _needs_pot_promotion(ctx, info):

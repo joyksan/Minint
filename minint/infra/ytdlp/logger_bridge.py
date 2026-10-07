@@ -25,17 +25,12 @@ yt-dlp이 진행을 두 경로로 낸다:
 것이다. 같은 문제를 정규식으로 풀면 yt-dlp 출력 형식에 묶이고, 형식이
 바뀌면 조용히 틀린다. yt-dlp 신호(`d["status"]`)로 푸는 게 정확하다.
 """
-import os
 import re
 import threading
 
 from minint.core.text_parser import clean_ansi
 
 # [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
-# [ADR-018] 아래 상수는 **표시 정리**용이다 (판정이 아니다).
-# 이미 존재하는 파일 안내 문구를 읽기 좋게 다듬을 때만 쓴다.
-_ALREADY_DOWNLOADED = "has already been downloaded"
-
 # [P3-10] 진행 하트비트의 소유자 ID — **단일 출처**.
 # [왜 상수로 모으는가] yt-dlp은 같은 파일에 대해 로거(`[download] 42% ...`)
 # 와 progress_hooks(dict) **양쪽**으로 진행을 낸다. 두 경로가 서로 다른
@@ -60,14 +55,6 @@ class YtLoggerBridge:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._carriage_buffer = ""
-        # [skip 계약] "has already been downloaded" 목격 플래그.
-        # dispatch가 항목마다 리셋하고, _download_vod가 바이트 수신 여부와
-        # 함께 읽어 전체 스킵을 판정한다 (부분 수신은 성공).
-        self._already_downloaded = False
-
-    def reset_skip_flag(self) -> None:
-        with self._lock:
-            self._already_downloaded = False
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
@@ -150,24 +137,9 @@ class YtLoggerBridge:
         # ① 두 경로(추론 vs 신호)가 생기고 ② 병합이 실제로 실패해도
         # "merging"이 먼저 찍혀 성공처럼 보인다.
         # 병합 표시는 pp_hook이 단독으로 담당한다(정확성 우선).
-        if _ALREADY_DOWNLOADED in clean_msg:
-            with self._lock:
-                self._already_downloaded = True
-            fname = (
-                clean_msg.replace("[download]", "")
-                .replace(_ALREADY_DOWNLOADED, "")
-                .strip()
-            )
-            raw_log.raw(
-                "dl",
-                LogEvent(
-                    stage="DL",
-                    status="OK",
-                    scope="YTDL",
-                    msg=f"skip - exists ({os.path.basename(fname)})",
-                ),
-                to_tui=True,
-            )
+        # [B7/D-F5] skip 줄 발행 삭제 — 판정은 hook dict 신호가 소유한다
+        # (`progress_emitter.hook` finished + `_download_vod` 파일 실존).
+        # 로거는 원문 통과만 한다 (ADR-018). replace-strip 파일명 추출 폐지.
 
     def _flush_carriage(self, msg: str, level: str) -> None:
         clean_msg = clean_ansi(msg)

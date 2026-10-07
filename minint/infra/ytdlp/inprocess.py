@@ -312,14 +312,16 @@ def ffmpeg_availability() -> dict[str, bool]:
     ADR-013 §12-48이 금지하는 문자열 매칭이 구조적으로 불가능하다.
 
     Returns:
-        {"ffmpeg": bool, "ffprobe": bool, "error": str}
-        패키지가 없으면 둘 다 False + error에 사유.
+        {"ffmpeg": bool, "ffprobe": bool, "error": str, "missing_runtime": "ytdlp" | None}
+        패키지가 없으면 둘 다 False + error에 사유 + missing_runtime에 구조 신호.
+        error는 진단 전용 — 판정은 missing_runtime으로 (B7/D-F3).
     """
     module = load()
     if module is None:
         return {
             "ffmpeg": False, "ffprobe": False,
             "error": "yt_dlp not importable",
+            "missing_runtime": "ytdlp",
         }
     try:
         post = getattr(module, "postprocessor", None)
@@ -329,16 +331,19 @@ def ffmpeg_availability() -> dict[str, bool]:
             return {
                 "ffmpeg": False, "ffprobe": False,
                 "error": "FFmpegPostProcessor not found",
+                "missing_runtime": "ytdlp",
             }
         return {
             "ffmpeg": bool(getattr(fp, "available", False)),
             "ffprobe": bool(getattr(fp, "probe_available", False)),
             "error": "",
+            "missing_runtime": None,
         }
     except Exception as e:  # noqa: BLE001 — 실패를 값으로 돌려준다(추측 금지)
         return {
             "ffmpeg": False, "ffprobe": False,
             "error": f"{type(e).__name__}: {e}",
+            "missing_runtime": None,
         }
 
 
