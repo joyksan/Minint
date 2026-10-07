@@ -184,6 +184,26 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
+def short_display_id(fid: str) -> str:
+    """포맷 ID 표시용 단축 — 식별 값 자체는 손대지 않는다.
+
+    [왜 필요한가] 치지직 라이브 ID는 스트림 URL 쿼리 통째
+    (`1080p/hdntl=exp=…&mac=…`, 100자+)라 카드·F12가 밀린다.
+    다운로드는 원본 ID로 매칭하므로(행 데이터·선택 경로 불변),
+    여기서 자르는 건 **표시 문자열뿐**이다.
+    - `1080p/hdntl=…` → `1080p` (슬래시 앞 라벨)
+    - `https://…` → 앞 16자 + `…` (URL 통째 ID)
+    - 그 외 → 그대로
+    """
+    text = str(fid or "").strip()
+    if "/" not in text:
+        return text
+    if "://" in text:
+        return text[:16] + "…"
+    head = text.split("/", 1)[0]
+    return head if head else text[:16] + "…"
+
+
 def _display_width(text) -> int:
     """표시 폭 — 전각(CJK)은 2칸. 코덱 문자열은 ASCII지만 asr·ID 혼용 대비."""
     import unicodedata
@@ -263,11 +283,12 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
          "acodec": ac_w, "abr": ab_w, "asr": asr_w}
     )
     # ID 구간 — 최장 (v·a) 쌍 + 괄호. 단독도 같은 자릿수로 맞춘다.
+    # [표시 단축] 폭은 화면에 나가는 짧은 ID 기준 — 원본은 행 데이터에 산다.
     max_v = max(
-        [_display_width(str(i.get("format_id") or i.get("id") or "").strip()) for i in v_list or []] or [0]
+        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in v_list or []] or [0]
     )
     max_a = max(
-        [_display_width(str(i.get("format_id") or i.get("id") or "").strip()) for i in a_list or []] or [0]
+        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in a_list or []] or [0]
     )
     widths["ids"] = max_v + (1 if max_v and max_a else 0) + max_a + 2
     return widths
@@ -349,16 +370,18 @@ def format_analysis_card_spans(
     v_fid = str((top_v or {}).get("format_id") or (top_v or {}).get("id") or "").strip()
     a_fid = str((top_a or {}).get("format_id") or (top_a or {}).get("id") or "").strip()
     # ID는 실제 ID만 토큰 분리 — 라벤더 식별 유지 (B5 계승).
+    # [표시 단축] 화면에는 짧은 ID — 매칭은 원본 ID로 행 데이터에서 한다.
     ids = [x for x in (v_fid, a_fid) if x]
-    if ids:
+    disp = [short_display_id(x) for x in ids]
+    if disp:
         spans.append(("(", "value"))
-        for i, fid in enumerate(ids):
+        for i, fid in enumerate(disp):
             if i:
                 spans.append(("·", "value"))
             spans.append((fid, "format_id"))
         # [실측 수정 3b] ID 쌍 뒤 패딩 — 최장 쌍 기준이라 KIND 열이 안 흔들린다.
-        inner = _display_width("·".join(ids))
-        spans.append((")" + " " * max(2, w["ids"] - inner - 2 + 2), "value"))
+        inner = _display_width("·".join(disp))
+        spans.append((")" + " " * max(2, w["ids"] - inner), "value"))
 
     kind = str(media_kind or "VOD").upper()
     avail = f" ({availability})" if availability and availability != "-" else ""

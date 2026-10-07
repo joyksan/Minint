@@ -323,8 +323,65 @@ def test_record_live_stream_cancel_during_read(monkeypatch, tmp_path):
     monkeypatch.setattr(live_recorder, "raw_log", Mock())
 
     ok = live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file))
-    
+
     # 취소되었으므로 False 반환 또는 부분 저장
     assert ok is False or ctx.live_partially_saved is True
     # kill이 호출되었어야 함
     proc.kill.assert_called()
+
+
+def test_live_tick_carries_bounce_bar_not_percent():
+    """분모 없는 라이브 진행은 바운스 바 + 속도 + 파일명이다 (% 없음)."""
+    from minint.pipeline import live_recorder_handler as live_recorder
+
+    ctx = SimpleNamespace(cfg={})
+    evt = live_recorder._live_tick_event(ctx, "live.ts", 1024.0, 3)
+    assert "━" in evt.msg and "─" in evt.msg
+    assert "recording · live.ts" in evt.msg
+    assert evt.pct is None and evt.bar_frac is None
+
+
+def test_live_tick_updates_slot_and_skips_f12(monkeypatch, tmp_path):
+    """틱은 DL 슬롯 제자리 갱신 + F12 제외 — 줄이 늘지 않는다."""
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    from minint.core.speed_window import SpeedWindow
+    from minint.pipeline import live_recorder_handler as live_recorder
+    from minint.pipeline.dl_context import DownloadContext
+    from minint.pipeline.progress_emitter_service import _DL_PROGRESS_ID
+
+    proc = Mock()
+    proc.stdout = BytesIO(b"y" * 300000)
+    proc.stderr = BytesIO(b"")
+    proc.poll.return_value = None
+    proc.wait.return_value = 0
+    monkeypatch.setattr(live_recorder.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
+
+    sent = []
+    monkeypatch.setattr(
+        live_recorder.raw_log, "raw", lambda *a, **k: sent.append((a, k)))
+    # 시간을 점프시켜 틱을 강제한다.
+    ticks = {"t": 1000.0}
+
+    def _jump():
+        ticks["t"] += 2.0
+        return ticks["t"]
+
+    monkeypatch.setattr(live_recorder.time, "monotonic", _jump)
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://chzzk.naver.com/live/abc",
+        speed_win=SpeedWindow(),
+    )
+    out_file = tmp_path / "live.ts"
+    assert live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file)) is True
+
+    tick_kw = [k for (a, k) in sent if k.get("is_progress") is True]
+    assert tick_kw, "is_progress 틱이 없다"
+    assert all(kw.get("component_id") == _DL_PROGRESS_ID for kw in tick_kw)
+    assert all(kw.get("to_tui") is True for kw in tick_kw)
+    tick_msgs = [a[1].msg for (a, k) in sent if k.get("is_progress") is True]
+    assert all("━" in m and "recording" in m for m in tick_msgs)

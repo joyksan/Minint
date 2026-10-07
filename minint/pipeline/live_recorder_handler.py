@@ -26,6 +26,7 @@ from minint.core.text_parser import get_filename_template
 from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
+    _DL_PROGRESS_ID,
     emit_dl,
     emit_live_final_stats,
     log_success_info,
@@ -212,6 +213,27 @@ def _intercept_runtime_fault(ctx, exception: BaseException) -> bool:
     return interceptor.intercept(exception)
 
 
+def _live_tick_event(ctx, fname: str, rate: float, step: int):
+    """라이브 녹화 틱 — 분모 없는 진행은 바운스 바로 말한다.
+
+    [왜 백분율이 아닌가] 라이브는 전체량이 없어 %가 거짓말이 된다.
+    node 빌드 펄스바와 같은 바운스(`make_bouncing_bar`, core 단일 출처).
+    `component_id`+`is_progress`로 TUI 제자리 갱신 + F12 제외 —
+    1초 틱이 수천 줄 쌓이던 구 경로와 달리 줄이 늘지 않는다.
+    """
+    from minint.core.diagnostics.log_emitter_service import make_bouncing_bar
+
+    bar = make_bouncing_bar(step)
+    speed = f"{format_bytes(rate)}/s" if rate else "-"
+    return emit_dl(
+        status="RUN",
+        scope=platform_of_ctx(ctx),
+        speed=speed,
+        stage="LIVE",
+        msg=f"{bar} · {speed} · recording · {fname}",
+    )
+
+
 def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     """ffmpeg 자식 프로세스 녹화 — 릴레이 계측 + stderr 로그 + 취소 처리.
 
@@ -319,17 +341,13 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                     last_tick = now
                     rate = ctx.speed_win.speed()
                     fname = os.path.basename(out_file)
+                    ctx._live_tick_step = int(getattr(ctx, "_live_tick_step", 0) or 0) + 1
                     raw_log.raw(
                         "dl",
-                        emit_dl(
-                            status="RUN",
-                            scope=platform_of_ctx(ctx),
-                            speed=f"{format_bytes(rate)}/s" if rate else "-",
-                            stage="LIVE",
-                            msg=f"recording · {fname}",
-                            is_status=True,
-                        ),
+                        _live_tick_event(ctx, fname, rate, ctx._live_tick_step),
                         to_tui=True,
+                        component_id=_DL_PROGRESS_ID,
+                        is_progress=True,
                     )
 
                 # [결함 2 수리] 취소 요청 즉시 처리

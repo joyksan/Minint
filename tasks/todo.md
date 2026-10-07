@@ -1,14 +1,20 @@
 # TODO — 잔류: Task 28/C1/D4 watch + R1 부채
 
-## 실측 수정 2차 (2026-10-07 사용자 보고 후속, 묶음 처리)
+## 실측 수정 3차 (2026-10-07 치지직 전수 SKIP + 라이브 펄스 + 장문 ID)
 
-- [x] **U4**: POT 스폰 시그니처 불일치 — `_spawn_existing(log_func=)` TypeError로
-  전 다운로드 실패. 호출부 규약 정렬 + `tests/test_pot_spawn_kwargs.py` 2건.
-- [x] **U5**: 버튼 잠금·패딩 — Format은 분석 있을 때만, Start는 선택 중 잠금,
-  PICKING 중 Format 켬(마우스 확정 부활), ESC 문구 10폭 통일.
-- [x] **U6**: 선택기 생명주기 상태머신 — `_open_pick`/`_close_pick` 단일 전이점,
-  에러·새 분석 경로 편입. 테스트 `tests/test_pick_lifecycle.py` 4건.
-- [x] **C2 개정分**: 위 C2 항목 참조.
+- [x] **U7**: 치지직 다운로드 전수 SKIP — `_download_chzzk`가 존재하지 않는
+  최상위 `stream_url`을 요구. 포맷별 `url` 선택(선택 id 우선·최고화질) +
+  `/live/` URL은 VOD API 빈손 시 라이브 핸들러로 확인 후 위임(종료는 스킵).
+  테스트 `tests/test_chzzk_download.py` 5건.
+- [x] **U8**: 라이브 펄스바 — 바운스 헬퍼를 core로 승격(`make_bouncing_bar`),
+  녹화 틱이 DL 슬롯 제자리 갱신 + F12 제외. `tests/test_live_recorder.py` 2건.
+- [x] **U9**: 장문 ID 표시 단축 — `short_display_id` (슬래시 앞 라벨·URL 16자),
+  다운로드는 원본 ID 매칭 불변. 폭 계산도 단축 기준.
+- [x] **U10**: F12 들여쓰기 실측 — 버퍼 11공백 + 뷰 77px 행잉 둘 다 정상 확인.
+  스크린샷 0열 개행은 현행 코드에서 재현 불가(장문 ID가 유발선).
+  U9로 유발 라인 자체가 1행으로 축소. 양 층 테스트 고정済み.
+
+## 실측 수정 2차 (2026-10-07 사용자 보고 후속, 묶음 처리)
 
 ## 실측 수정 (2026-10-07 사용자 보고 3건, 묶음 처리)
 

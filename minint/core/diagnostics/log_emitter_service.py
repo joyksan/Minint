@@ -239,6 +239,21 @@ def bar_spans(bar_frac, width=16) -> tuple:
     return tuple(out)
 
 
+def make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
+    """16칸 트랙 위를 왕복하는 바운스 펄스 바 유니코드 문자열.
+
+    [위치 — core가 소유] 진행률 표시이므로 infra(pot_server)와
+    pipeline(live 녹화)이 함께 쓴다. 계층 역전 없이 양쪽이 본다.
+    `pct`/`bar_frac` 없이 msg에 직접 박아 렌더러 조립을 우회한다 —
+    분모 없는 진행(라이브·빌드)은 백분율이 거짓말이 되기 때문이다.
+    """
+    span = width - block_size
+    pos = step % (span * 2)
+    if pos >= span:
+        pos = span * 2 - pos
+    return "─" * pos + "━" * block_size + "─" * (span - pos)
+
+
 def _log_bar(bar_frac, width=16):
     """텍스트 진행 바 (Sleek Dash & Head 프레임리스 v3.12.5).
 

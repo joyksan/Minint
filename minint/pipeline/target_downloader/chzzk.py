@@ -48,6 +48,23 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
         return False
 
 
+def _pick_chzzk_format(ctx, formats: list) -> dict | None:
+    """VOD/클립 포맷 선택 — 선택 id 우선, 없으면 최고 화질.
+
+    [실측] API는 최상위 `stream_url`을 절대 안 준다. 포맷별 `url`이
+    진짜 스트림이다. 라이브 핸들러(아래)와 같은 선택 규칙을 쓴다.
+    """
+    usable = [f for f in (formats or []) if f.get("url")]
+    if not usable:
+        return None
+    selection = str(getattr(ctx, "v_sel", None) or "auto").strip()
+    if selection and selection != "auto":
+        for fmt in usable:
+            if str(fmt.get("id")) == selection:
+                return fmt
+    return max(usable, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
+
+
 def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
     """치지직 VOD/클립 다운로드 — API 분석 후 HTTP 스트림 직접 수신."""
     # 1. API로 메타데이터 + 스트림 URL 획득
@@ -60,17 +77,29 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         _emit_error_log(ctx, url, f"api parse failed: {ex}", ctx.failed_targets)
         return False
 
-    # 2. 스트림 URL이 없으면 스킵
-    if not ch_info.get("stream_url"):
+    # 2. 포맷 URL이 없으면 스킵 — 단 /live/ URL은 라이브 판정을 한 번 더 본다.
+    # [왜 핸들러에서 폴백하는가] 분류기는 URL 추측 금지 계약이 있다.
+    # 여기서도 URL은 "어느 API를 한 번 더 물어볼지"만 정하고, 다운로드는
+    # 라이브 API의 PROGRESS 판정이 나올 때만 간다 — 추측이 아니라 확인이다.
+    fmt = _pick_chzzk_format(ctx, ch_info.get("formats"))
+    if fmt is None and "/live/" in str(url or "").lower():
+        try:
+            return _download_chzzk_live(ctx, url)
+        except RuntimeError as live_ex:
+            if "offline" in str(live_ex).lower():
+                _emit_skip_log(ctx, ctx.current_item, "broadcast ended")
+                return "skip"
+            raise
+    if fmt is None:
         _emit_skip_log(ctx, ctx.current_item, "no stream url")
         return "skip"
 
     # 3. 출력 경로 생성
-    fmt = {"ext": "mp4"}  # 치지직은 기본 mp4
-    out_path = _chzzk_filename(ch_info, fmt, ctx.cfg)
+    fmt_ext = {"ext": "mp4"}  # 치지직은 기본 mp4
+    out_path = _chzzk_filename(ch_info, fmt_ext, ctx.cfg)
 
     # 4. HTTP 다운로드 실행
-    if _http_download(ctx, ch_info["stream_url"], out_path):
+    if _http_download(ctx, fmt["url"], out_path):
         evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}")
         # [B2] 클릭 원자 참조.
         evt.media_ref = str(out_path)

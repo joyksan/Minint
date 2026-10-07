@@ -57,3 +57,31 @@ def test_default_widths_unchanged():
 
     line = _line(format_analysis_card_spans(V_LIST, A_LIST[:1]))
     assert "OPUS" in line
+
+
+CHZZK_LIST = [
+    {"id": "1080p/hdntl=exp=1791427164~acl=abc%2F*~data=hdntl~hmac=zzz",
+     "format_id": "1080p/hdntl=exp=1791427164~acl=abc%2F*~data=hdntl~hmac=zzz",
+     "height": 1080, "fps": 30, "vcodec": "avc", "tbr": 8400},
+]
+
+
+def test_short_display_id_rules():
+    from minint.core.media import short_display_id
+
+    assert short_display_id("1080p/hdntl=exp=1&mac=2") == "1080p"
+    assert short_display_id("https://b01-x.example/glive/abc") == "https://b01-x.ex…"
+    assert short_display_id("PD_1080P_1920_8000_192") == "PD_1080P_1920_8000_192"
+    assert short_display_id("399") == "399"
+
+
+def test_chzzk_long_id_card_stays_compact():
+    """치지직 장문 ID — 카드에 원문이 통째로 나오지 않는다."""
+    from minint.core.media import card_field_widths, format_analysis_card_spans
+
+    widths = card_field_widths(CHZZK_LIST, [])
+    line = _line(format_analysis_card_spans(
+        CHZZK_LIST, [], media_kind="LIVE", widths=widths,
+    ))
+    assert "hdntl" not in line
+    assert "(1080p)" in line

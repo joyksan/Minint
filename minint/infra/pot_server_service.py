@@ -20,7 +20,12 @@ from enum import Enum
 from pathlib import Path
 
 from minint.core.diagnostics import ProgressBar
-from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.core.diagnostics.log_emitter_service import (
+    emit_component,
+)
+from minint.core.diagnostics.log_emitter_service import (
+    make_bouncing_bar as _make_bouncing_bar,
+)
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 from minint.infra import archiver
 from minint.infra.dep_fault_signal import _EXEC_BROKEN
@@ -318,13 +323,8 @@ def release_prewarm_lock(sock: socket.socket | None, log_func=None) -> None:
 
 
 # ── 바운스 펄스 바 인디케이터 (단일 슬롯 통합) ────────────────────────
-def _make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
-    """16칸 트랙 위를 왕복하는 바운스 펄스 바 유니코드 문자열."""
-    span = width - block_size
-    pos = step % (span * 2)
-    if pos >= span:
-        pos = span * 2 - pos
-    return "─" * pos + "━" * block_size + "─" * (span - pos)
+# [위치] `core.log_emitter_service.make_bouncing_bar`가 단일 출처다.
+# `_make_bouncing_bar` 이름은 위 top-level import 별칭으로 유지된다.
 
 
 class _PulseBarUpdater(threading.Thread):
