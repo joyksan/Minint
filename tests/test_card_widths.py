@@ -85,3 +85,16 @@ def test_chzzk_long_id_card_stays_compact():
     ))
     assert "hdntl" not in line
     assert "(1080p)" in line
+
+
+def test_base_format_id_strips_numeric_track_suffix():
+    """`251-1`→`251` 표시 — 매칭용 풀 ID는 손대지 않는다 (U24)."""
+    from minint.core.media import base_format_id, short_display_id
+
+    assert base_format_id("251-1") == "251"
+    assert base_format_id("251-20") == "251"
+    assert base_format_id("251-drc") == "251-drc"
+    assert base_format_id("251") == "251"
+    assert base_format_id("PD_1080P_1920_8000_192") == "PD_1080P_1920_8000_192"
+    assert base_format_id("hls-1080p") == "hls-1080p"
+    assert short_display_id("251-0") == "251"

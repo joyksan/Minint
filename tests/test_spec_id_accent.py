@@ -48,10 +48,10 @@ class TestSpecIdAccent:
         assert "251" in joined, f"오디오 ID 가 강조색이 아님: {segs}"
 
     def test_hyphen_id_is_accented(self):
-        """`251-0`이 통째로 강조색 — 구 isdigit 탈락의 실측 반례 (B5)."""
+        """`251-0`은 표시 `251`로 강조 — 매칭은 원본 ID로 (U24)."""
         segs = _spec_flat("398", "251-0")
         joined = "".join(t for t, c in segs if c == LOG_COLOR_FORMAT_ID)
-        assert "251-0" in joined, f"하이픈 ID 미강조: {segs}"
+        assert "251" in joined, f"하이픈 ID 미강조: {segs}"
 
     def test_non_numeric_real_ids_are_accented(self):
         """`sb0`·`hls-1234` 실ID도 강조 — 구 isdigit 누락 해소 (B5)."""

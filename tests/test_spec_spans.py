@@ -39,10 +39,11 @@ def test_spans_join_equals_str_across_id_shapes():
 
 
 def test_hyphen_id_is_single_format_id_token():
-    """`251-0`이 단일 format_id 토큰 — 구 isdigit 탈락의 실측 반례 해소."""
+    """`251-0`은 표시 `251` 단일 토큰 — 매칭은 원본 ID로 (U24)."""
     spans = format_analysis_card_spans([_v("398")], [_a("251-0")])
     ids = [t for t, r in spans if r == "format_id"]
-    assert "251-0" in ids, f"하이픈 ID 토큰 누락: {spans}"
+    assert "251" in ids, f"하이픈 ID 토큰 누락: {spans}"
+    assert "251-0" not in ids
     assert "398" in ids
 
 
@@ -99,7 +100,7 @@ def test_render_mapping_lavenders_hyphen_id():
         [_v("398")], [_a("251-0")]
     )
     lav = [t for t, c in segs if c == LOG_COLOR_FORMAT_ID]
-    assert "251-0" in lav and "398" in lav, f"라벤더 누락: {segs}"
+    assert "251" in lav and "398" in lav, f"라벤더 누락: {segs}"
 
 
 def test_line_segments_prefers_spans_over_text():
@@ -112,5 +113,5 @@ def test_line_segments_prefers_spans_over_text():
     line = format_analysis_card(v, a)
     segs = _line_segments(line, False, False, None, spans)
     assert any(
-        t == "251-0" and c == LOG_COLOR_FORMAT_ID for t, c in segs
+        t == "251" and c == LOG_COLOR_FORMAT_ID for t, c in segs
     ), f"spans 매핑 미적용: {segs}"

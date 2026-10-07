@@ -118,7 +118,9 @@ def test_dual_mints_each_side_without_bleed():
     _text, frags = rows[0]
     mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
     plain = "".join(t for (t, c) in frags if c != LOG_COLOR_ACCENT)
-    assert "298" in mint and "251-0" in plain
+    # [U24] 표기는 베이스 ID — 매칭용 풀 ID(`251-0`)는 행 데이터에 산다.
+    assert "298" in mint and "251-0" not in mint
+    assert "251" in plain
 
     # 오디오로 넘어가도 비디오 민트는 꺼지지 않는다 (선택≠포커스).
     ctrl.on_right()
@@ -126,11 +128,12 @@ def test_dual_mints_each_side_without_bleed():
     rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t]
     _text, frags = rows[0]
     mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
-    assert "298" in mint and "251-0" in mint
-    rows_a = [(t, f) for (t, f) in _block_fragments(console) if "250-1" in t]
+    assert "298" in mint and "251" in mint
+    rows_a = [(t, f) for (t, f) in _block_fragments(console) if "250" in t]
+    assert len(rows_a) == 1
     _text_a, frags_a = rows_a[0]
     mint_a = "".join(t for (t, c) in frags_a if c == LOG_COLOR_ACCENT)
-    assert "250-1" not in mint_a
+    assert "250" not in mint_a
 
 
 def test_audio_sorted_by_codec_rank_before_bitrate():

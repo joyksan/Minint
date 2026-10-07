@@ -239,15 +239,28 @@ def short_display_id(fid: str) -> str:
     여기서 자르는 건 **표시 문자열뿐**이다.
     - `1080p/hdntl=…` → `1080p` (슬래시 앞 라벨)
     - `https://…` → 앞 16자 + `…` (URL 통째 ID)
+    - `251-1` → `251` (오디오 트랙 접미사 — 원본 필터 후 itag당 1행)
     - 그 외 → 그대로
     """
     text = str(fid or "").strip()
     if "/" not in text:
-        return text
+        return base_format_id(text)
     if "://" in text:
         return text[:16] + "…"
     head = text.split("/", 1)[0]
     return head if head else text[:16] + "…"
+
+
+def base_format_id(fid: str) -> str:
+    """숫자 오디오 트랙 접미사 제거 (`251-1` → `251`).
+
+    [U24] 원본 필터 후 itag당 1행이라 접미사는 소음이다. 다운로드는
+    원본 ID로 매칭하므로 표시만 짧게. `251-drc`·`PD_…`·`hls-…`는
+    숫자 접미사가 아니라 그대로 둔다.
+    """
+    text = str(fid or "").strip()
+    m = re.match(r"^(\d+)-(\d+)$", text)
+    return m.group(1) if m else text
 
 
 def _display_width(text) -> int:
@@ -607,7 +620,7 @@ def _dual_audio_cells(row) -> tuple:
     if row is None:
         return ("",) * 4
     return (
-        _row_attr(row, "id"), _row_attr(row, "bitrate"),
+        base_format_id(_row_attr(row, "id")), _row_attr(row, "bitrate"),
         _row_attr(row, "codec"), _row_attr(row, "ext"),
     )
 
@@ -617,9 +630,11 @@ def _combined_cells(row) -> tuple:
         return ("",) * 8
     combined = getattr(row, "combined_cells", None)
     if callable(combined):
-        return tuple(combined())
+        cells = tuple(combined())
+        # [U24] 결합표 ID도 표시 단축 — 매칭은 행 원본 ID로.
+        return (base_format_id(cells[0]),) + cells[1:]
     return (
-        _row_attr(row, "id"), _row_attr(row, "ext"), _row_attr(row, "res"),
+        base_format_id(_row_attr(row, "id")), _row_attr(row, "ext"), _row_attr(row, "res"),
         _row_attr(row, "fps"), _row_attr(row, "bitrate"),
         _row_attr(row, "proto"), _row_attr(row, "codec"),
         _row_attr(row, "acodec"),
