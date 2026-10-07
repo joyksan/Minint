@@ -49,7 +49,7 @@ class TestFetchLabel:
 
     def test_first_run_missing_is_fetch(self, monkeypatch, tmp_path):
         _fresh(monkeypatch, tmp_path, first_run=True)
-        status = {lbl: st for lbl, st, _, _ in updater.check_deps()}
+        status = {lbl: st for lbl, st, _, _, _ in updater.check_deps()}
         for comp in ("ytdlp", "ffmpeg", "node"):
             assert status[comp] == "FETCH", (
                 f"첫 실행 {comp}는 FETCH여야 한다 (실제: {status[comp]})"
@@ -58,7 +58,7 @@ class TestFetchLabel:
     def test_not_first_run_missing_is_fail(self, monkeypatch, tmp_path):
         """[핵심] 장애를 중립화하면 안 된다 — not first run은 FAIL 유지."""
         _fresh(monkeypatch, tmp_path, first_run=False)
-        status = {lbl: st for lbl, st, _, _ in updater.check_deps()}
+        status = {lbl: st for lbl, st, _, _, _ in updater.check_deps()}
         for comp in ("ytdlp", "ffmpeg", "node"):
             assert status[comp] == "FAIL", (
                 f"수급 실패를 FETCH로 덮었다: {comp}={status[comp]}"
@@ -67,7 +67,7 @@ class TestFetchLabel:
     def test_fetch_msg_is_blank(self, monkeypatch, tmp_path):
         """FETCH의 msg는 공백 — 컬럼만으로 의미 전달 (HANDOVER 미니멀)."""
         _fresh(monkeypatch, tmp_path, first_run=True)
-        msg = {lbl: m for lbl, _, m, _ in updater.check_deps()}
+        msg = {lbl: m for lbl, _, m, _, _ in updater.check_deps()}
         assert msg["ytdlp"] == "not installed", "fallback 사유는 유지된다"
 
     def test_five_labels_always_present(self, monkeypatch, tmp_path):

@@ -88,7 +88,7 @@ class TestL0FastPathLogging:
         )
 
         results = updater._check_deps_uncached()
-        status = {label: st for label, st, _, _ in results}
+        status = {label: st for label, st, _, _, _ in results}
 
         assert status.get("ytdlp") == "OK", (
             f"정상 상태인데 OK가 아니다: {status.get('ytdlp')}"
@@ -203,7 +203,7 @@ class TestCheckDepsNoSubprocessOnHit:
         updater._FIRST_RUN = None
         nodep._node_ver_cache.clear()
 
-        base = {lbl: st for lbl, st, _, _ in updater.check_deps()}
+        base = {lbl: st for lbl, st, _, _, _ in updater.check_deps()}
         if base.get("ytdlp") != "OK" or base.get("ffmpeg") != "OK" or base.get("node") != "OK":
             pytest.skip(f"정상 3종 미비 — 검증 불가: {base}")
 

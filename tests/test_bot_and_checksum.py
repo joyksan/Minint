@@ -20,13 +20,13 @@ def test_retryable_uses_single_source():
     assert _is_retryable_bot_error(Exception("random glitch")) is False
 
 
-def test_no_duplicate_bot_markers():
-    """5문구가 두 파일에 중복 정의되지 않는다 (동작 계약)."""
+def test_retryable_covers_bot_block_markers():
+    """단일 출처 5문구가 재시도 판정에 그대로 살아 있다 (동작 계약)."""
     from minint.core.diagnostics import error_log_handler as lh
-    from minint.pipeline.target_downloader import error as de
+    from minint.pipeline.target_downloader.error import _is_retryable_bot_error
 
     for m in lh._BOT_BLOCK_MARKERS:
-        assert m not in de._RETRYABLE_BOT_MARKERS, f"중복 마커: {m}"
+        assert _is_retryable_bot_error(Exception(f"error: {m}")) is True, m
 
 
 def test_checksum_mismatch_except_chain():

@@ -731,7 +731,7 @@ class TestGateIsNeverAString:
         results = updater._check_deps_uncached()
         offenders = [
             (label, type(gate).__name__, gate)
-            for label, _st, _msg, gate in results
+            for label, _st, _msg, gate, _ver in results
             if not isinstance(gate, Gate)
         ]
         assert not offenders, (
@@ -743,7 +743,7 @@ class TestGateIsNeverAString:
         """pot·bgutil이 실제 판정에 포함되는지 — 위 테스트의 공백 방지."""
         from minint.infra import updater
 
-        labels = {label for label, _s, _m, _g in updater._check_deps_uncached()}
+        labels = {label for label, _s, _m, _g, _v in updater._check_deps_uncached()}
         assert "pot" in labels, "pot이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
         assert "bgutil" in labels, "bgutil이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
 

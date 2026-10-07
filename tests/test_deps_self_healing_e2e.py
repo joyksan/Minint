@@ -50,7 +50,8 @@ def test_blocking_summary_is_recovery_warn_not_hard_fail(monkeypatch):
         "minint.infra.updater.check_deps",
         lambda **kwargs: [
             ("ytdlp", "FAIL", "incomplete install: yt_dlp/extractor",
-             __import__("minint.infra.provisioning.verdict", fromlist=["Gate"]).Gate.BLOCK),
+             __import__("minint.infra.provisioning.verdict", fromlist=["Gate"]).Gate.BLOCK,
+             ""),
         ],
     )
     monkeypatch.setattr(

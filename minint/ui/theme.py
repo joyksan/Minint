@@ -209,6 +209,11 @@ LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 # 식별은 유지되는 지점이 여기다.
 LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
 
+### 프로그레스 바 3색 (A-F5 — 기존 값 단일 출처화)
+LOG_COLOR_BAR_FILLED = "#E5E5E5"
+LOG_COLOR_BAR_HEAD = "#00D8B4"
+LOG_COLOR_BAR_EMPTY = "#383838"
+
 ### 분석 카드 강조색 (E4 — A안)
 #
 # [색 결정 — 사용자 확정 (2026-10-07)]

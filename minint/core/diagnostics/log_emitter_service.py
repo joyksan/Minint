@@ -217,6 +217,28 @@ def _log_speed(speed):
     return s.rjust(8) if len(s) <= 8 else s
 
 
+def bar_spans(bar_frac, width=16) -> tuple:
+    """바 구간 토큰 분해 — 조립자가 아는 구성 그대로 (A-F5).
+
+    `_log_bar`와 같은 입력·같은 폭으로 나누므로 문자열을 다시 뜯지 않는다.
+    역할: `bar_filled` · `bar_head` · `bar_empty`.
+    """
+    gauge = _log_bar(bar_frac, width)
+    if not gauge:
+        return ()
+    filled = gauge.count("━")
+    head = gauge.count("╸")
+    empty = gauge.count("┈")
+    out = []
+    if filled:
+        out.append(("━" * filled, "bar_filled"))
+    if head:
+        out.append(("╸" * head, "bar_head"))
+    if empty:
+        out.append(("┈" * empty, "bar_empty"))
+    return tuple(out)
+
+
 def _log_bar(bar_frac, width=16):
     """텍스트 진행 바 (Sleek Dash & Head 프레임리스 v3.12.5).
 
@@ -396,6 +418,18 @@ def format_log_line_for_event(event):
         bar_frac=event.bar_frac,
         nm=getattr(event, "nm", ""),
     )
+    # [A-F5] 바 spans 합성 — 조립자가 아는 게이지 구간을 토큰으로.
+    # ui 렌더는 문자열을 스캔하지 않고 매핑만 한다. 기존 spans 있으면 유지.
+    if not getattr(event, "spans", None) and event.bar_frac is not None:
+        gauge = _log_bar(event.bar_frac)
+        if gauge:
+            idx = line.find(gauge)
+            if idx >= 0:
+                event.spans = (
+                    ((line[:idx], "value"),)
+                    + bar_spans(event.bar_frac)
+                    + ((line[idx + len(gauge):], "value"),)
+                )
     if getattr(event, "is_continuation", False):
         line = _blank_header(line)
     return line

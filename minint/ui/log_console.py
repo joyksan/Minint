@@ -36,6 +36,9 @@ from minint.core.diagnostics.log_event import (
     TUI_HEADER_CHARS,
 )
 from minint.ui.theme import (
+    LOG_COLOR_BAR_EMPTY,
+    LOG_COLOR_BAR_FILLED,
+    LOG_COLOR_BAR_HEAD,
     LOG_COLOR_CARD_ACCENT,
     LOG_COLOR_CARD_DIM,
     LOG_COLOR_CARD_SUBTLE,
@@ -1179,54 +1182,6 @@ def _truncate_tail(text, budget_px, fm):
     return result + "…" if result else "…"
 
 
-def _parse_progress_bar_segments(line, status_color):
-    """프로그레스 바 라인에 대해 Sleek Dash & Head 투톤 세그먼트 생성 (SPEC-2026-UI-002)."""
-    glyphs = set("━╸┈")
-    start_idx = -1
-    for idx, ch in enumerate(line):
-        if ch in glyphs:
-            start_idx = idx
-            break
-    if start_idx == -1:
-        return [(line, status_color)]
-
-    end_idx = start_idx
-    while end_idx < len(line) and line[end_idx] in glyphs:
-        end_idx += 1
-
-    prefix = line[:start_idx]
-    bar_text = line[start_idx:end_idx]
-    suffix = line[end_idx:]
-
-    segments = []
-    if prefix:
-        segments.append((prefix, status_color))
-
-    # bar_text 내부의 각 글리프에 투톤 색상 지정
-    # ━: #E5E5E5, ╸: #00D8B4, ┈: #383838
-    filled = []
-    head = []
-    empty = []
-    for ch in bar_text:
-        if ch == "━":
-            filled.append(ch)
-        elif ch == "╸":
-            head.append(ch)
-        elif ch == "┈":
-            empty.append(ch)
-    if filled:
-        segments.append(("".join(filled), "#E5E5E5"))
-    if head:
-        segments.append(("".join(head), "#00D8B4"))
-    if empty:
-        segments.append(("".join(empty), "#383838"))
-
-    if suffix:
-        segments.append((suffix, LOG_COLOR_VALUE))
-
-    return segments
-
-
 def _spans_to_segments(spans):
     """발행 시점 확정 토큰 → 색 매핑 (B5, E4 확장).
 
@@ -1238,6 +1193,9 @@ def _spans_to_segments(spans):
         "accent": LOG_COLOR_CARD_ACCENT,
         "dim": LOG_COLOR_CARD_DIM,
         "subtle": LOG_COLOR_CARD_SUBTLE,
+        "bar_filled": LOG_COLOR_BAR_FILLED,
+        "bar_head": LOG_COLOR_BAR_HEAD,
+        "bar_empty": LOG_COLOR_BAR_EMPTY,
     }
     return [
         (text, _ROLE_COLORS.get(role, LOG_COLOR_VALUE))
@@ -1305,6 +1263,6 @@ def _log_line_segments(line, verdict=None):
     if v.get("degraded") or v.get("rebuild"):
         return [(line, LOG_COLOR_WARN)]
 
-    if any(g in line for g in ("━", "╸", "┈")):
-        return _parse_progress_bar_segments(line, LOG_COLOR_VALUE)
+    # [A-F5] 바 글리프 스캔 폐지 — 바 줄은 spans(bar_*)로 온다.
+    # spans 없으면 중립색 (파일명 글리프 오착색 원천 차단).
     return [(line, LOG_COLOR_VALUE)]

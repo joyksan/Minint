@@ -125,7 +125,7 @@ class TestPotProviderFacade:
         from minint.infra import updater
         results = {
             label: (status, msg, verdict)
-            for label, status, msg, verdict in updater.check_deps()
+            for label, status, msg, verdict, _version in updater.check_deps()
         }
         assert "pot" in results
         status, msg, gate = results["pot"]
@@ -215,7 +215,7 @@ class TestPotProviderFacade:
              patch("minint.infra.po_client.server_ping", return_value=False):
             results = {
                 label: (status, msg, verdict)
-                for label, status, msg, verdict in updater.check_deps(
+                for label, status, msg, verdict, _version in updater.check_deps(
                     log_func=notes.append
                 )
             }

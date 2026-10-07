@@ -89,9 +89,9 @@ def render_concise(self, event, is_status=False, is_error=False):
             "degraded": bool(getattr(event, "degraded", False)),
             "rebuild": bool(getattr(event, "rebuild", False)),
         }
-        # [B5/A10] spans 정합 — TUI 텍스트는 spans 합으로, 헤더부는 value로 prefix.
-        # B5형(spans 합 == msg): line 불변. A10형(spans 합 == msg+action): line에
-        # action을 덧붙인다. F12/파일은 msg 기준이라 action이 없다(자기지시문 분리).
+        # [B5/A10/A-F5] spans 정합 — TUI 텍스트는 spans 합으로.
+        # B5형(spans 합 == msg): line 불변. A10형(msg+action): action 덧붙임.
+        # A-F5형(spans 합 == line 전체): 그대로. F12/파일은 msg 기준.
         # 접미사 불일치면 spans를 버리고 중립 렌더로 폴백한다.
         spans = getattr(event, "spans", None)
         # [B2] 클릭 원자 참조 — 블록 userData로 운반한다.
@@ -99,7 +99,9 @@ def render_concise(self, event, is_status=False, is_error=False):
         if spans is not None and not verbatim:
             msg_text = event.msg or ""
             spans_text = "".join(t for t, _r in spans)
-            if msg_text and spans_text and line.endswith(msg_text):
+            if spans_text and spans_text == line:
+                spans = list(spans)
+            elif msg_text and spans_text and line.endswith(msg_text):
                 header = line[:len(line) - len(msg_text)]
                 line = header + spans_text
                 spans = [(header, "value")] + list(spans)
