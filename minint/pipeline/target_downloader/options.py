@@ -27,8 +27,10 @@ from minint.pipeline.target_downloader.container import (
 def _format_selector(ctx):
     """yt-dlp format 선택 문자열 — 자동(해상도 제한 내 최고)/포맷 직접 고르기 대응.
 
-    [결함 1 수리] tv 클라이언트 대비: 비디오+오디오 분리 포맷이 없을 때
-    단일 포맷(b)으로 폴백하지 않고 명시적 에러 유도 → 상위에서 폴백 체인 계속.
+    [D-FMT 결정 (b)] VOD 기본 경로는 "bv*+ba/b" — 결합 단일 포맷으로 폴백한다.
+    PO 토큰 주입 실패 시 360p SABR 강제전환처럼 분리 스트림이 없는 경우가
+    실재하고, 그 실패는 PO 채널에서 이미 명시 발행되므로 /b 수신은 은폐가
+    아니다. 못 받는 것보다 고지된 degraded 수신이 낫다.
     """
     if ctx.cfg.get("audio_only"):
         return "bestaudio/best"
@@ -43,8 +45,8 @@ def _format_selector(ctx):
     res = str(ctx.cfg.get("max_video_res") or "none").strip()
     if res.isdigit():
         return f"bv*[height<={res}]+ba"
-    # [결함 1 수리] "bv*+ba/b" → "bv*+ba" (단일 포맷 폴백 제거)
-    return "bv*+ba"
+    # [D-FMT (b)] 결합 단일 포맷 폴백 복원 — PO 실패 360p SABR 등 수신용
+    return "bv*+ba/b"
 
 
 # ── 병합 컨테이너 결정 (P3-17) ────────────────────────────────────────────

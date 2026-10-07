@@ -90,7 +90,7 @@ flowchart TD
 
 - [ ] **D-ORPHAN**: 고아 3종 배선 or 삭제 결정 (StaleFound→`_on_stale_found`, PotStatus→`_on_pot_status`, StartupUnlocked→`_on_startup_unlocked`). 권장: 배선 (어댑터 3+`on()` 3줄).
 - [ ] **D-COOKIE-KEY**: `browser_cookie/cookie_file_path` vs `cookies/cookies_file` 중 하나 선택.
-- [ ] **D-FMT**: `/b` 폴백 유지 or 제거 결정.
+- [x] **D-FMT**: `/b` 폴백 유지 or 제거 결정. → **결정: (b) VOD `/b` 복원** (`options.py:47` → `"bv*+ba/b"`). PO 실패 360p SABR 등 결합-전용 수신용. 실패는 PO 채널 명시 발행이라 은폐 아님. 치지직은 셀렉터 미사용이라 무관.
 - [ ] **D-APPSTATE**: Enum 단일 (결정됨, 기록만).
 - [x] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. → **결정: §6 삭제** (240bc58 후속). `C-DEAD-CORE` tool_log 삭제 게이트 해제.
 - [ ] **D-QT-SAFETY**: X-BUS 쌍별 스레드 안전 판정 (묶음 금지). Qt 구독자 전원 버스 커버 확인 → Qt만 제거. `event_bus_map.md` §3 같은 커밋에 갱신.
@@ -136,7 +136,7 @@ flowchart TD
 - [ ] **X-CTX** (P-1/R-4/R-5): 컨텍스트 선언·리셋·완료 단일화.
 - [ ] **X-PATH-WD** (F-12/K-8/P-3): 경로 SSOT·워치독 단일화.
 - [ ] **X-COOKIE** (D-COOKIE-KEY → T-3/R-6/Y-4): 키 결정 → 주입 단일화.
-- [ ] **X-FMT** (D-FMT → T-4/Y-9/P-5/T-2): 정책 결정 → 포맷·레코더 단일화.
+- [ ] **X-FMT** (D-FMT → T-4/Y-9/P-5/T-2): VOD `/b` 복원 완료 (D-FMT b). 잔여: 경로별 계약 명시화 (VOD `/b` 있음·라이브 `/b` 있음 — 정반대 해소) + 포맷·레코더 중복 제거.
 - [ ] **X-OVL** (Y-5): 오버레이 3벌 단일화.
 - [ ] **X-CLS** (P-4): 분류 2벌 단일화.
 - [ ] **X-RND** (U-10/O-6/D-9/X-9/O-7): 이중 렌더·슬롯·진행바·pulse 흡수. `test_queue_boundary_has_single_origin` DoD 포함 (§3-43/§3-52).

@@ -14,14 +14,12 @@ from minint.pipeline.dl_context import DownloadContext
 class TestFormatSelector:
     """_format_selector 계약 검증."""
 
-    def test_auto_returns_bv_plus_ba_no_b_fallback(self):
-        """자동 모드에서 'bv*+ba' 반환 — 단일 포맷(b) 폴백 금지."""
+    def test_auto_returns_bv_plus_ba_with_b_fallback(self):
+        """자동 모드에서 'bv*+ba/b' 반환 — 결합 단일 포맷 폴백 유지 (D-FMT b)."""
         ctx = DownloadContext(cfg={}, v_sel="auto", a_sel="auto")
         fmt = td._format_selector(ctx)
-        # tv 클라이언트 대비: 분리 포맷이 없으면 예외로 폴백 유도
-        assert fmt == "bv*+ba"
-        # 'b' 단일 포맷 폴백이 없어야 함
-        assert "/b" not in fmt
+        # PO 실패 360p SABR 등 분리 스트림 부재 시 단일 포맷으로 수신
+        assert fmt == "bv*+ba/b"
 
     def test_max_res_returns_height_constrained(self):
         """최대 해상도 제한 시 height 제약 포함."""
