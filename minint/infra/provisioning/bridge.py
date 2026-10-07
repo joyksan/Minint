@@ -12,24 +12,6 @@ import asyncio
 
 from minint.infra.provisioning.installer import ProvisioningManager, ProvisionResult
 
-_created_loops: set[int] = set()
-
-
-def _get_or_create_event_loop() -> asyncio.AbstractEventLoop:
-    """기존 이벤트 루프를 가져오거나 새로 생성.
-
-    asyncio.run()은 매번 새 루프를 만드는데, 중첩 호출 시 RuntimeError 발생.
-    이미 실행 중인 루프가 있으면 그것을 재사용한다. 새로 생성한 루프는
-    추적하여 나중에 정리한다.
-    """
-    try:
-        return asyncio.get_running_loop()
-    except RuntimeError:
-        # 실행 중인 루프가 없음 - 새로 생성
-        loop = asyncio.new_event_loop()
-        _created_loops.add(id(loop))
-        return loop
-
 
 def _run_sync(coro) -> object:
     """코루틴을 동기적으로 실행하며 루프 생명주기 관리.

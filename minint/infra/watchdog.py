@@ -84,15 +84,6 @@ class LivenessWatchdog(QObject):
                 return False
             return True
 
-    def elapsed(self) -> float:
-        """마지막 하트비트 이후 경과 시간 (조회용)."""
-        with self._lock:
-            return self._clock() - self._last_heartbeat
-
-    def remaining(self) -> float:
-        """타임아웃까지 남은 시간 (음수면 이미 만료)."""
-        with self._lock:
-            return self.timeout_sec - (self._clock() - self._last_heartbeat)
 
     def reset(self) -> None:
         """하트비트와 동일 — last_heartbeat=now, grace 복구 + 절대 상한 재무장."""

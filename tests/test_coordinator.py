@@ -160,21 +160,54 @@ class TestProgressBarMsgStandard:
         assert terminal_ev.pct == 100
         assert terminal_ev.bar_frac == 1.0
         assert terminal_ev.is_status is False  # 완료 시 TUI 상태줄 덮어쓰기 방지 계약
-    def test_download_reports_progress_bytes(self):
+    def test_download_reports_progress_bytes(self, tmp_path):
         """다운로드는 바이트 진행을 호출자에게 알린다 (무음 10초 금지)."""
-        # 실행 기반 검증: _download 함수에 on_progress와 Content-Length 처리 로직이 있는지 확인
-        from pathlib import Path
+        # 실행 기반 검증: 살아있는 수급 경로(ParallelDownloader)가
+        # Content-Length를 읽고 progress_cb로 바이트 진행을 알리는지 실측.
+        import asyncio
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
 
-        from minint.infra import components_registry as components
-        src = Path(components.__file__).read_text(encoding="utf-8")
+        from minint.infra.provisioning.downloader import (
+            DownloadTask,
+            ParallelDownloader,
+        )
 
-        # _download 함수 존재 및 on_progress 파라미터
-        assert "def _download" in src
-        assert "on_progress" in src
-        # Content-Length 읽기 로직
-        assert "Content-Length" in src
-        # 진행 콜백 호출 로직 (downloaded, total 전달)
-        assert "on_progress(" in src
+        payload = b"x" * 65536
+
+        class _H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), _H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            seen = []
+            dl = ParallelDownloader(
+                progress_cb=lambda c, d, t, s, e: seen.append((d, t))
+            )
+            res = asyncio.run(
+                dl.download_all([
+                    DownloadTask(
+                        component="t",
+                        url=f"http://127.0.0.1:{srv.server_port}/f",
+                        dest=tmp_path / "f.bin",
+                    )
+                ])
+            )
+        finally:
+            srv.shutdown()
+        assert res[0].success, f"다운로드 실패: {res[0]}"
+        assert seen, "progress_cb가 한 번도 불리지 않았다 (무음 다운로드)"
+        assert seen[-1][0] >= len(payload), f"바이트 미달: {seen[-1]}"
+
+
 class TestMissingWarnPropagation:
     """[누락 고지 — 상위 전파 2026-10-01]
 

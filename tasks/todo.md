@@ -101,7 +101,7 @@ flowchart TD
 - [x] **B-DEPS** (W-2/W-3 수정): httpx·dotenv 삭제 (전수 무사용). fastmcp·mcp는 dev 그룹으로 이동 — MCP 파일럿(`main_window.py:2744` 훅 + `qt_pilot_server.py` 9툴) live dev 인프라라 W-3 철회 ([v4.0.0][6] 영구보존 결정과 일치). `qt_pilot_server.py` 유지, THIRDPARTY 갱신. 검증: `uv lock --check` 통과.
 - [x] **C-DEAD-CORE** (W-4/W-19/W-17/W-16/W-11): tool_log·time_helper·getters·ProgressManager(`_format_eta` 포함)·countdown 삭제 (W-10 cli_raw 제외 — `test_v38_contracts`·pipeline에서 직접 단언하는 tested 계약. W-9 파서는 별도 이동). `tests/test_tool_log.py`는 tool_log 전용 2건만 제거.
 - [x] **C-DEAD-CTRL** (C-8/C-9/C-10/C-11/C-12): 심·별칭 2개·kwarg·getter·snapshot 삭제 (C-11 `show_integrity_dialog` 제외 — control→view 경계라 유지. `_default_emit`만 인라인). 테스트 5파일 `pot_coordinator`로 이전.
-- [ ] **C-DEAD-PROV** (F-1/F-8/F-9/F-13/G-2/G-5/G-7): 업그레이드 사슬·cli_raw·레지스트리 5건·accessor·`_emit_via_log` 중복본·브리지 죽음 4건·UPDATE 분기·테스트 전용 7건. F-2는 제외 → F-MIGRATE-PROV (Phase 3)로 분리.
+- [x] **C-DEAD-PROV** (F-1/F-9/G-2/G-5): 업그레이드 사슬·레지스트리 죽음 4건·`_emit_via_log` 중복본·브리지 죽음 4건 삭제. 제외: F-8 cli_raw·F-9 `_resolve_btbn_ffmpeg`·`_ensure_ffmpeg_macos`·F-13 (`watchdog` accessor만 삭제)·G-6 UPDATE 분기 (유일 운영 호출자 versions 미전달이나 테스트가 분기 직접 커버 — tested 계약 유지)·G-7 (전량 tested — installer `_on_progress` 위임 1줄만 삭제 후 테스트 호출 실측으로 복원).
 - [ ] **C-DEAD-YT** (Y-1/Y-2/Y-7/Y-10): CLI 잔재 6건·probe 사슬·죽은 팩토리·가드 2건. Y-2 조건: `probe()` 본체 삭제 (삭제 승인 — 근거 아래). 동시: `inprocess.py:34-36` 독스트링 정리 + 가드레일 §1-29 "F12 진단용 보존" 문구 개정 + `tests/test_ytdlp_binary_only.py:1387,1429` 수정. `reset_cache`는 스크립트로 이동.
 - [ ] **C-DEAD-PIPE** (P-7/T-5): 죽음 9+2건 + `youtube_live` 패스스루. 단, P-7 중 `StreamCapability.indeterminate` 제외 — `flatten.py:16` 실사용 (Track B 실측). P-7 나머지 건도 심볼별 재확인 (일괄 삭제 금지).
 - [ ] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-3/V-5/V-6/V-7): 그림자 정의·레거시 메서드·테스트 전용·header 통째·래퍼·상수·countdown.
@@ -227,7 +227,8 @@ uv run python scripts/sync_mirrors.py --check  # Phase 1 후
 
 | # | todo | # | todo |
 |---|---|---|---|
-| F-1/F-8/F-9/F-13 | C-DEAD-PROV | F-10 | U-STDLIB |
+| F-1/F-9 | C-DEAD-PROV | F-10 | U-STDLIB |
+| F-8/F-13 | 제외 (tested) | | |
 | F-2 | F-MIGRATE-PROV | F-11 | U-HASH |
 | F-7 | U-PROV-CHAIN | | |
 | F-3/F-4/F-5 | U-RESOLVE | F-12 | X-PATH-WD |
@@ -239,8 +240,9 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
 
 | # | todo | # | todo |
 |---|---|---|---|
-| G-1/G-3/G-13 | U-PROV-CHAIN | G-7 | C-DEAD-PROV |
-| G-2/G-5/G-6 | C-DEAD-PROV | G-8/G-10/G-11 | U-PROBE-G |
+| G-1/G-3/G-13 | U-PROV-CHAIN | G-7 | 제외 (tested) |
+| G-2/G-5 | C-DEAD-PROV | G-8/G-10/G-11 | U-PROBE-G |
+| G-6 | 제외 (tested, UPDATE 분기) | | |
 | G-4 | U-ERR | G-12 | F-ENUM |
 | | | G-9 | U-HASH (file_digest) |
 

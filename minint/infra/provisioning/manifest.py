@@ -688,6 +688,3 @@ class ProvisionManifest:
             entries.insert(0, previous)
             del entries[self.HISTORY_LIMIT:]
         self.components[record.name] = record
-
-    def remove_component(self, name: str) -> None:
-        self.components.pop(name, None)

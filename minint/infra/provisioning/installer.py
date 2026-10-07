@@ -16,10 +16,6 @@ from pathlib import Path
 from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
-from minint.infra.provisioning.channel_transition import (
-    ChannelTransitionDecision,
-    record_stable_channel,
-)
 from minint.infra.provisioning.committer import Committer
 from minint.infra.provisioning.executor import Executor, ProvisionResult
 from minint.infra.provisioning.planner import Planner, ProvisionPlan
@@ -66,19 +62,9 @@ class ProvisioningManager:
         with provisioning_lock():
             return await self._ensure_all_locked(stale_only=stale_only, channel=channel)
 
-    def transition_ytdlp_to_stable(
-        self, stable_version: str, artifact_path: Path
-    ) -> ChannelTransitionDecision:
-        """Record a validated channel-only switch without invoking a downloader."""
-        from minint.infra.provisioning.auditor import HealthAuditor
-
-        report = HealthAuditor().audit("ytdlp", artifact_path)
-        return record_stable_channel(
-            self.committer.manifest,
-            self.base_dir,
-            stable_version,
-            report,
-        )
+    async def _on_progress(self, component: str, downloaded: int, total: int, speed_bps: float = 0.0, eta_sec: float = 0.0):
+        """Executor의 진행률 콜백 위임 — 테스트/브리지 호환용."""
+        self.executor._on_progress(component, downloaded, total, speed_bps, eta_sec)
 
     async def _ensure_all_locked(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
         """잠금 구간 내부 — `ensure_all`의 실제 구현."""
@@ -137,7 +123,3 @@ class ProvisioningManager:
             "provisioning", evt, to_tui=to_tui, is_error=is_error,
             component_id=component_id, is_progress=is_progress,
         )
-
-    async def _on_progress(self, component: str, downloaded: int, total: int, speed_bps: float = 0.0, eta_sec: float = 0.0):
-        """Executor의 진행률 콜백 위임 — 테스트/브리지 호환용."""
-        self.executor._on_progress(component, downloaded, total, speed_bps, eta_sec)

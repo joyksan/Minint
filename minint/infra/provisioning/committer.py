@@ -10,7 +10,6 @@ from pathlib import Path
 from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import emit_component
-from minint.core.diagnostics.log_event import LogEvent
 from minint.infra.provisioning.manifest import (
     AcquisitionProvenance,
     ComponentRecord,
@@ -101,21 +100,6 @@ class Committer:
             component_id=component_id, is_progress=is_progress,
         )
 
-    def _emit_via_log(self, event: LogEvent) -> bool:
-        """Progress event를 기존 log_func 계약으로 한 번만 중계한다."""
-        if self.log is None:
-            return False
-        try:
-            self.log(
-                event,
-                is_status=event.is_status,
-                is_error=event.is_error,
-                component_id=event.component_id,
-                is_progress=event.is_progress,
-            )
-        except TypeError:
-            self.log(event)
-        return True
 
     def commit(self, plans: list, results: list) -> None:
         """manifest 갱신 + 오버레이/환경변수 리로드."""

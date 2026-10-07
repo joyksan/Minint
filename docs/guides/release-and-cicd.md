@@ -84,7 +84,7 @@ PySide6 전체 패키지는 수십 MB이므로, **빌드 시 실제 사용하는
 | --- | --- | --- |
 | node 번들 | **번들하지 않는다** (v3.13.0). `_MEIPASS` 참조 코드 없음 | 첫 실행 시 포터블 캐시(node/) 네트워크 수급 |
 | ffmpeg | 번들하지 않음 | 최초 실행 시 플랫폼별 수급(win=zip, mac=bottle, linux=static) |
-| yt-dlp | **독립 exe 아님** — PYZ 내부 모듈 임베드. CLI 실행 불가 | 검사=importlib.metadata 폴백, 업데이트=whl 직접 교체(_frozen_upgrade_*) |
+| yt-dlp | **독립 exe 아님** — PYZ 내부 모듈 임베드. CLI 실행 불가 | 검사=importlib.metadata 폴백, 업데이트=provisioning 파이프라인 (whl 직접 교체, updater 구 체인 C-DEAD-PROV에서 삭제) |
 | bgutil 서버 | **번들하지 않는다** (v3.13.0). `server_home()`는 `writable_base()`만 본다 | 최초 실행 시 GitHub 릴리스에서 수급 |
 | icon | 크로스 플랫폼 지원 — Windows: `win/icon.ico`, macOS: `mac/icon.icns`, 공용: `icon.png` | 플랫폼별 아이콘 자동 적용 |
 

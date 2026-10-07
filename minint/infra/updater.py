@@ -846,30 +846,6 @@ def _ffmpeg_version_of(exe, timeout=3):
 def _exe_suffix():
     return ".exe" if sys.platform == "win32" else ""
 
-def _download_to(url, dest, timeout=120):
-    """Download url to dest file. Returns True on success."""
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as f:
-            shutil.copyfileobj(resp, f)
-        return True
-    except Exception as e:  # noqa: BLE001 — 다운로드 실패는 False (다음 미러/재시도)
-        log_f12_net(f"download failed: {url} [{type(e).__name__}]", is_error=True)
-        return False
-
-def _get_pypi_whl_url(pypi_name):
-    """PyPI에서 최신 whl 다운로드 URL을 조회. 실패 시 None."""
-    try:
-        with urllib.request.urlopen(_PYPI_API.format(pkg=pypi_name), timeout=10) as resp:
-            data = json.load(resp)
-        urls = data.get("urls") or []
-        # manylinux/macosx/windows whl 우선순호
-        preferred = [f for f in urls if "whl" in f.get("filename", "")]
-        if preferred:
-            return preferred[0].get("url")
-    except Exception as e:  # noqa: BLE001 — whl 메타 조회 실패는 None (업데이트 스킵)
-        log_f12_net(f"pypi whl lookup failed: {pypi_name} [{type(e).__name__}]", is_error=True)
-    return None
-
 def _extract_from_whl(whl_path, dest_dir):
     """whl 파일(zip)을 dest_dir에 안전하게 해제.
 
@@ -887,15 +863,6 @@ def _extract_from_whl(whl_path, dest_dir):
     except Exception as e:  # noqa: BLE001 — whl 해제 실패는 False (업데이트 스킵)
         log_f12_net(f"whl extract failed: {whl_path} [{type(e).__name__}]", is_error=True)
         return False
-
-def _frozen_upgrade_ytdlp(channel="stable"):
-    """yt-dlp 업그레이드: yt_dlp_binary.upgrade_yt_dlp()에 위임.
-
-    dev/frozen 공통: venv(site-packages, uv 소유)는 절대 건드리지 않는다.
-    yt-dlp 바이너리는 OS 표준 경로(%LOCALAPPDATA%/Minint/bin/ 등)에 직접 교체.
-    """
-    from minint.infra.ytdlp.binary import upgrade_yt_dlp
-    return upgrade_yt_dlp(channel)
 
 def _extract_pylib_whl(whl_path, pylib_root, prefix):
     """yt-dlp 컴포넌트 폴더에 whl 해제 + 구 dist-info 정리 (순수·테스트 가능).
@@ -936,54 +903,3 @@ def _extract_pylib_whl(whl_path, pylib_root, prefix):
     except Exception as e:  # noqa: BLE001 — 오버레이 해제 실패는 False (업데이트 스킵)
         log_f12_net(f"overlay extract failed: {whl_path} [{type(e).__name__}]", is_error=True)
         return False
-
-
-def _overlay_root():
-    """인앱 업데이트 해제 대상 — yt-dlp 컴포넌트 폴더.
-
-    [ADR-016] `.pylib` → `yt_dlp_package_dir()`(= `writable_base()/yt-dlp/`).
-    이전의 오버레이 경로 함수를 참조하고 있어서, 여기를 고치지 않으면
-    `ImportError`가 나고 잡혀 **빈 문자열**을 돌려준다 — 해제가 엉뚱한
-    곳(빈 문자열)에 시도되며 조용히 실패한다.
-
-    venv는 uv 소유 → 손대지 않는다. 부트스트랩이 이 경로를 sys.path 선두에
-    두므로 오버레이가 항상 우선 적용된다.
-    """
-    try:
-        from minint.core.config import yt_dlp_package_dir
-
-        return os.path.abspath(yt_dlp_package_dir())
-    except Exception as e:  # noqa: BLE001 — 경로 해석 실패는 "" (sys.path 미삽입)
-        log_f12_net(f"overlay root resolve failed: {type(e).__name__}", is_error=True)
-        return ""
-
-
-def _refresh_overlay_sys_path():
-    try:
-        path = _overlay_root()
-        if not path:
-            return
-        if path not in sys.path:
-            sys.path.insert(0, path)
-        import importlib
-
-        importlib.invalidate_caches()
-    except Exception as e:  # noqa: BLE001 — 캐시 무효화 실패는 무시 (다음 import 시 갱신)
-        log_f12_net(f"overlay sys.path refresh failed: {type(e).__name__}", is_error=True)
-
-
-
-
-def upgrade_packages(packages, channel="stable"):
-    """직접 다운로드 방식으로 패키지 업데이트 (Dev/Frozen 통합).
-
-    [v3.4.0 변경] 해제 대상은 프로젝트 오버레이(.pylib/) -- venv(site-packages,
-    uv 소유)는 절대 건드리지 않는다. 요약 문자열에 "(overlay)" 표기.
-    이유: 포터블 빌드와 Dev에서 동일한 코드 경로를 타야 디버깅이 가능.
-    pip install은 빌드 시에만 사용 (PyInstaller 번들 시점).
-
-    Returns (returncode, output tail). Worker thread only.
-    """
-    # yt-dlp: Dev/Frozen 통합 - 직접 다운로드 (yt_dlp_binary 위임)
-    if "yt-dlp" in packages:
-        return _frozen_upgrade_ytdlp(channel)

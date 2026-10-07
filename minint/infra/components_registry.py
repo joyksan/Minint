@@ -32,7 +32,6 @@ from minint.core import (
     DOWNLOAD_TIMEOUT,
     READ_TIMEOUT,
     SHORT_API_TIMEOUT,
-    TEMP_FILE_MODE,
     config,
 )
 from minint.core.diagnostics import (
@@ -48,14 +47,6 @@ from minint.core.diagnostics.log_emitter_service import (
 from minint.infra.os_platform import strip_macos_quarantine
 
 _UA = "Minint-Components/1.0"
-
-
-
-
-
-
-def _logcb(log):
-    return log if callable(log) else (lambda *a, **k: None)
 
 
 def _http_get(url, timeout=READ_TIMEOUT):
@@ -77,87 +68,6 @@ def _ghcr_token(scope):
     with urllib.request.urlopen(url, timeout=SHORT_API_TIMEOUT) as resp:
         data = json.load(resp)
     return data.get("token")
-
-
-def _download(url, dest, log=None, label="", expected_sha256=None):
-    """파일 다운로드(진행 바 포함). 성공 시 dest 경로 반환.
-
-    ProgressBar를 사용하여 raw_log 히스토리에 진행 바를 기록 (상태 줄 덮어쓰기 방지).
-    """
-    # log 함수가 없으면 기본 raw_log 사용
-    log_func = log if callable(log) else None
-
-    with ProgressBar(component=label or os.path.basename(url), log_func=log_func) as bar:
-        bar.start()
-        tmp = dest + ".part"
-        req = urllib.request.Request(url, headers={"User-Agent": _UA})
-
-        # ghcr.io 토큰 처리
-        if "ghcr.io" in url:
-            try:
-                token = _ghcr_token("repository:homebrew/core/ffmpeg:pull")
-                req.headers["Authorization"] = f"Bearer {token}"
-            except Exception:  # noqa: BLE001, S110 — ghcr 토큰 실패는 무인증 요청으로 계속
-                pass
-
-        hasher = hashlib.sha256() if expected_sha256 else None
-        try:
-            # 임시 파일을 0o600 권한으로 생성 (소유자만 읽기/쓰기)
-            with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp:
-                # Set per-read timeout
-                try:
-                    sock = resp.fp.raw._sock
-                    if sock is not None:
-                        sock.settimeout(READ_TIMEOUT)
-                except AttributeError:
-                    pass
-
-                total = int(resp.headers.get("Content-Length", 0))
-                downloaded = 0
-
-                with open(tmp, "wb", opener=lambda p, f: os.open(p, f, TEMP_FILE_MODE)) as f:
-                    while True:
-                        chunk = resp.read(1024 * 512)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if hasher is not None:
-                            hasher.update(chunk)
-                        bar.update(downloaded, total)
-
-            # SHA-256 검증
-            if hasher is not None:
-                computed_sha256 = hasher.hexdigest()
-                if computed_sha256 != expected_sha256:
-                    # [B4] 전용 예외 — 문구 판별 금지, except 체인이 판정한다.
-                    from minint.infra.provisioning.downloader import (
-                        ChecksumMismatchError,
-                    )
-                    raise ChecksumMismatchError(
-                        "ffmpeg", expected_sha256 or "", computed_sha256,
-                    )
-
-            os.replace(tmp, dest)
-            bar.finish("completed")
-            return dest
-
-        except BaseException:
-            # 정리
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-
-
-
-def _sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _rmtree(p):
@@ -685,22 +595,6 @@ def _ensure_ffmpeg_macos(log, force):
         return str(FfmpegErr.NETWORK)
 
 
-def _fetch_url(url, dest_path, timeout=60):
-    """단일 파일 다운로드 — 302 redirector 추적 지원 (범용 helper).
-
-    _http_get(단일 GET, 리다이렉트 미추적)과 달리 표준 opener로 리다이렉트를
-    따라간다. 현재는 예비 유틸리티이며 수급 경로는 _download를 사용한다.
-    """
-    opener = urllib.request.build_opener(urllib.request.HTTPRedirectHandler())
-    req = urllib.request.Request(url, headers={"User-Agent": _UA})
-    with opener.open(req, timeout=timeout) as resp, open(dest_path, "wb") as f:
-        while True:
-            chunk = resp.read(1024 * 512)
-            if not chunk:
-                break
-            f.write(chunk)
-
-
 def ffmpeg_exe() -> Path | None:
     """ffmpeg 실행 파일 경로 — **정해진 한 곳만** 본다 (v3.8.0 → P3-15a).
 
@@ -773,5 +667,3 @@ def _verify_ffmpeg(ffmpeg_path, env_extra=None):
     except Exception as e:  # noqa: BLE001 — 검증 실행 자체의 예외(권한/경로 오류 등)는 실패 판정
         log_f12_cli(f"{ffmpeg_path} -version", f"[{type(e).__name__}] {e}", is_error=True)
         return False
-
-
