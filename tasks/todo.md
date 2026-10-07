@@ -277,7 +277,13 @@ bgutil은 버전 판정).
   6건(AST 부재 4 + 행위 무주입 2). 구 `_extract_yt_id`·`extract_video_id`는 테스트 잔존 유틸로 유지.
   가드레일 §40·❌ 항목 위임 서술로 갱신. 전수 1364 passed + 기존 Qt 오염 플레이키 2건(신규 0).)
 - [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
-- [ ] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
+- [x] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
+  (2026-10-07 코드: install_rel_path 개명 1곳(상류·아카이브명은 불변).
+  표식은 상대 경로라 루트 변경과 무관 — 유지. trash는 `purge_legacy_trash`
+  (구 bgutil 174M은 새 위치 수급 성공 시에만, 정적 잔재 best-effort, 진행 중
+  파일 보호). 계약 테스트 `tests/test_f6_folder_structure.py` 8건.
+  고정 테스트 2곳 §3-9 갱신(1187 registry 추종·역조회 신 배치).
+  전수 1372 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
 - [x] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
   (2026-10-07 사용자 결정: **재수급 일원화** — 옛 `bgutil-ytdlp-pot-provider/`는 버리고 새 `bgutil/`에 재수급, 마이그레이션 분기 금지.)
 - [ ] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.

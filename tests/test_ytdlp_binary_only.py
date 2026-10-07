@@ -1181,10 +1181,12 @@ class TestBgutilHasOneLocation:
         """
         from minint.infra import pot_server_service as pot_server
         from minint.infra.provisioning.manifest import component_artifact
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
         rel = component_artifact("bgutil")
-        target = _isolated / "bgutil-ytdlp-pot-provider" / rel
+        # [F6] 폴더명은 registry가 말한다 — 하드코딩 금지 (§3-9 기대값 갱신).
+        target = _isolated / MIRROR_REGISTRY["bgutil"].install_rel_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("x")
 

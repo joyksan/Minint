@@ -127,7 +127,7 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
             Mirror("github", "https://api.github.com/repos/Brainicism/bgutil-ytdlp-pot-provider/releases/latest", priority=0),
         ),
         verify_cmd=("node", "server.js", "--health-check"),
-        install_rel_path="bgutil-ytdlp-pot-provider",
+        install_rel_path="bgutil",
     ),
     # [F2] yt-dlp PO 토큰 플러그인 — yt-dlp의 판단에 위임한다.
     #

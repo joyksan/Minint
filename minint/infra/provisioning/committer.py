@@ -17,6 +17,68 @@ from minint.infra.provisioning.manifest import (
     ProvisionManifest,
 )
 
+# [F6] 레거시 잔재 디렉터리 — 현행 레이아웃에서 유효하지 않은 과거 산출물.
+#
+# [왜 목록인가] 이름이 아니라 **알려진 잔재 목록**으로 지운다. 와일드카드로
+# 쓸어내면 사용자가 넣은 파일을 지울 수 있다. 각 항목의 유래:
+#   - "bgutil-ytdlp-pot-provider": F6 개명 전 설치 폴더 (F7 재수급으로 고아됨).
+#     새 위치 수급 성공 시에만 지운다 — stranded 방지. 별도 처리(아래).
+#   - "yt_dlp_plugins": F3 이전 직접 주입 시대의 잔재 (`clean_stale_plugin` 대상).
+#   - "components/yt-dlp/yt_dlp_plugins": 같은 잔재의 구 중첩 레이아웃.
+#   - "bin/yt-dlp": 구 바이너리 잔재 (ADR-016 inprocess 전환).
+#   - "downloads/ffmpeg": 미해제 아카이브 잔재 (P8 실측 21MB).
+#
+# [넓히지 않는 것] `components/` 통째 삭제는 금지 — 빈 껍데기는 무해하고,
+# 와일드카드 확대는 사용자 파일을 물을 수 있다. 아는 잎만 지운다.
+_LEGACY_TRASH_LEAVES = (
+    "yt_dlp_plugins",
+    "components/yt-dlp/yt_dlp_plugins",
+    "bin/yt-dlp",
+    "downloads/ffmpeg",
+)
+
+# F6 개명 전 bgutil 설치 폴더명 — 새 위치(`bgutil/`) 수급 성공 시에만 제거.
+_LEGACY_BGUTIL_DIRNAME = "bgutil-ytdlp-pot-provider"
+
+
+def purge_legacy_trash(base_dir: Path, bgutil_reprovisioned: bool = False) -> list[str]:
+    """레거시 잔재 디렉터리 best-effort 제거 — 제거된 상대 경로 목록 반환.
+
+    [언제 부르는가] Committer가 manifest 저장 후 호출한다. `bgutil` 구
+    폴더는 새 위치 수급 성공 때만 지운다 — 새 것 없이 옛 것을 지우면
+    서버가 증발한다(stranded). 정적 잔재는 무조건 지운다: 현행 레이아웃에
+    유효한 내용이 들어갈 수 없는 자리다.
+
+    [Windows 주의] 실행 중인 서버가 구 폴더를 잡고 있으면 rmtree가
+    부분 실패한다(ignore). 남은 것은 다음 commit에서 재시도된다.
+    반환 목록은 F12 감사 기록용이다.
+    """
+    removed: list[str] = []
+    base = Path(base_dir)
+    for leaf in _LEGACY_TRASH_LEAVES:
+        target = base / leaf
+        try:
+            # [디렉터리만] 파일이면 진행 중 다운로드일 수 있다
+            # (`downloads/<component>`가 내려받는 중인 산출물 — 위 P3-3 참조).
+            # 레거시 잔재는 전부 디렉터리 형태이므로 파일은 건드리지 않는다.
+            if not target.is_dir():
+                continue
+            shutil.rmtree(target, ignore_errors=True)
+            if not target.exists():
+                removed.append(leaf)
+        except OSError:
+            continue  # 잠금·권한 — 다음 기회에 재시도
+    if bgutil_reprovisioned:
+        old = base / _LEGACY_BGUTIL_DIRNAME
+        try:
+            if old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
+                if not old.exists():
+                    removed.append(_LEGACY_BGUTIL_DIRNAME)
+        except OSError:
+            pass
+    return removed
+
 
 class Committer:
     """commit 단계만 담당 — manifest 저장 + overlay/PATH 갱신."""
@@ -90,6 +152,15 @@ class Committer:
 
         self.manifest.last_full_update = now
         self.manifest.save(self.base_dir)
+
+        # [F6] 레거시 잔재 정리 — manifest 저장 후 (장부 정합 우선).
+        # bgutil 구 폴더는 이번 commit에서 새 위치 수급에 성공했을 때만.
+        bgutil_ok = any(
+            getattr(plan, "component", "") == "bgutil" and getattr(result, "success", False)
+            for plan, result in zip(plans, results)
+        )
+        for leaf in purge_legacy_trash(self.base_dir, bgutil_reprovisioned=bgutil_ok):
+            self._emit("DEPS", "OK", "DISK", f"purged legacy {leaf}")
 
         self._refresh_overlay()
         self._refresh_path()

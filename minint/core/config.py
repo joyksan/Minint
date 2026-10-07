@@ -334,7 +334,7 @@ def yt_dlp_package_dir() -> str:
         Windows : %LOCALAPPDATA%/Minint/yt-dlp
         Linux   : ~/.local/share/Minint/yt-dlp
 
-    ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil-ytdlp-pot-provider"와
+    ffmpeg→"ffmpeg", node→"node", bgutil→"bgutil"와
     **같은 관례**다. 이전의 `yt-dlp/yt-dlp`(바이너리)도 이 폴더를 썼고,
     ADR-016에서 **패키지**로 바뀌었을 뿐 폴더 계약은 그대로다.
 

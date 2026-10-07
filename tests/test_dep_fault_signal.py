@@ -154,7 +154,8 @@ class TestExecBrokenIsDefinitive:
             "/base/node/bin/node": "node",
             "/base/ffmpeg/bin/ffmpeg": "ffmpeg",
             "/base/ffmpeg/bin/ffprobe": "ffmpeg",
-            "/base/bgutil-ytdlp-pot-provider/server/build/main.js": "bgutil",
+            # [F6] 설치 폴더 개명 — 역조회는 현행 배치를 본다 (§3-9 갱신).
+            "/base/bgutil/server/build/main.js": "bgutil",
             r"C:\Users\x\Minint\node\bin\node.exe": "node",
         }
         for path, want in cases.items():
