@@ -1,5 +1,14 @@
 # TODO — 잔류: Task 28/C1/D4 watch + R1 부채
 
+## 실측 수정 6차 (2026-10-07 오디오 정렬)
+
+- [x] **U22**: 오디오 정렬 코덱 랭크 우선 — `(abr, rank)`가 `(rank, abr)`로.
+  opus 128k(251)가 AAC 129k(140)를 이긴다. `audio_quality_key` 단일 출처.
+  테스트 1건. 비디오는 `(height, fps, rank, tbr)` 그대로 + sb/mhtml 제외 유지.
+- 답변 메모: 자동더빙(`-0` [id] dubbed-auto)은 일단 선택 자유로 유지.
+  원본만 걸러내려면 language/audio_track 배선이 필요해서 별 조각.
+  단, 기본 선택이 dubbed를 가리킬 수 있으니 다음 실측에서 확인할 것.
+
 ## 실측 수정 5차 (2026-10-07 VOD·클립·라이브 실측 후속)
 
 - [x] **U15**: VOD·클립 출력이 CWD(프로젝트 폴더) 낙하 — `_download_chzzk`만
