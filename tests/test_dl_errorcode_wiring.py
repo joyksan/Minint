@@ -90,6 +90,35 @@ class TestFinalizerUsesErrorCode:
         assert err.summary() == "download failed → retry (F12)"
 
 
+class TestFinalizerRejectsRawStrings:
+    """B3: str 유입은 계약 위반 — 7-way 분기 삭제 후 fallback이 없다."""
+
+    def _ctx(self):
+        return SimpleNamespace(
+            state={"canceled": False},
+            cfg={"download_path": "/tmp"},
+            live_partially_saved=False,
+            current_item=None,
+        )
+
+    def test_str_target_fails_contract(self):
+        """failed_targets에 str이 오면 TypeError (조용히 뭉개지 않는다)."""
+        import pytest
+
+        ctx = self._ctx()
+        with pytest.raises(TypeError):
+            finalize(ctx, total=1,
+                     failed_targets=[("https://youtu.be/x", "bot check")],
+                     success_count=0, notify=False)
+
+    def test_robot_does_not_become_bot_check(self):
+        """`robot`이 옛 `"bot" in s` 분기에 걸리지 않는다 — classify 경유."""
+        err = classify("robot arm calibration failed", fallback=ErrorCode.DOWNLOAD_FAILED)
+        assert err.code is ErrorCode.DOWNLOAD_FAILED, (
+            f"오판: robot → {err.code}"
+        )
+
+
 class TestClassifyDLPathFallback:
     """DL 경로에서 classify 호출 시 fallback=DOWNLOAD_FAILED가 쓰인다."""
 

@@ -44,29 +44,17 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 pass
         # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄
         # [DL 경로 ErrorCode 배선] AnalysisError.code로 분기, summary()로 TUI 포맷
+        # [B3] 레거시 문자열 7-way 분기 삭제 — `"bot" in s`는 `robot`·URL에 오판했다.
+        # failed_targets는 (url, AnalysisError) 강제. str 유입은 계약 위반이다.
         for u, reason in failed_targets:
-            if isinstance(reason, AnalysisError):
-                # ErrorCode 기반 분기 — 문자열 파싱 제거
-                summary = reason.summary()  # "<원인> → <액션>" 형식
-                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), summary, ""), to_tui=True)
-            else:
-                # 레거시 문자열 호환 (전환 기간용) — 기존 파싱 로직 유지
-                reason_lower = str(reason).lower()
-                if "bot" in reason_lower or "bot check" in reason_lower:
-                    cause, action = "bot check", "check network (F12)"
-                elif "network" in reason_lower or "timeout" in reason_lower or "connection" in reason_lower:
-                    cause, action = "network error", "check network (F12)"
-                elif "permission" in reason_lower or "denied" in reason_lower:
-                    cause, action = "permission denied", "check folder permissions"
-                elif "checksum" in reason_lower or "hash" in reason_lower:
-                    cause, action = "checksum mismatch", "retry mirror (1/3)"
-                elif "not found" in reason_lower or "404" in reason_lower:
-                    cause, action = "not found", "check network (F12)"
-                elif "private" in reason_lower or "member" in reason_lower or "unavailable" in reason_lower:
-                    cause, action = "private", "check network (F12)"
-                else:
-                    cause, action = "download failed", "check logs (F12)"
-                raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), cause, action), to_tui=True)
+            if not isinstance(reason, AnalysisError):
+                raise TypeError(
+                    "failed_targets must be (url, AnalysisError), "
+                    f"got {type(reason).__name__}"
+                )
+            # ErrorCode 기반 분기 — 문자열 파싱 제거
+            summary = reason.summary()  # "<원인> → <액션>" 형식
+            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), summary, ""), to_tui=True)
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
