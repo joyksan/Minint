@@ -146,14 +146,12 @@ class ParallelDownloader:
     def _fetch_ghcr_token(url: str) -> str | None:
         """ghcr.io 익명 pull 토큰 조회 (동기 — 반드시 worker thread에서 호출)."""
         try:
-            import json as _json
             repo = "homebrew/core/ffmpeg"
             if "/v2/" in url and "/blobs/" in url:
                 repo = url.split("/v2/")[1].split("/blobs/")[0]
-            tok_url = f"https://ghcr.io/token?scope=repository:{repo}:pull"
-            tok_req = urllib.request.Request(tok_url, headers={"User-Agent": _USER_AGENT})
-            with urllib.request.urlopen(tok_req, timeout=10.0) as tok_resp:
-                return _json.load(tok_resp).get("token")
+            from minint.infra.components_registry import _ghcr_token
+
+            return _ghcr_token(f"repository:{repo}:pull")
         except Exception:  # noqa: BLE001 — ghcr 토큰 조회 실패는 None (무인증 폴백)
             return None
 

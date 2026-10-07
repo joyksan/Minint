@@ -150,8 +150,8 @@ flowchart TD
 - [x] **U-NOTE-GATE** (C-4/C-6): 제외 — C-4는 2026-10-01 수정으로 이미 단일식 (`mode`·`force_tui` 항은 prewarm 게이팅이라 삭제 불가. 보고서 1줄안은 회귀), C-6 함수→메서드는 스타일 churn (Qt-무의존 설계 의도와 반대, 테스트 10곳 수정).
 - [x] **U-CLIENT** (K-19): 1함수 파일 `playlist.py` → flatten 인라인. 제외: K-17 `_apply_client_opts` (의도적 tombstone + 0호출 테스트), K-18 (계약 상이), K-20 (특정 불가 + SSOT 영역).
 - [x] **U-HIST** (D-7): 제외 — main shutdown 직접 기록 + dispatcher 실패 기록은 의도적 우회 (버스 사망 시 기록 경로). 단일 진입 강제 시 종료 로그 상실.
-- [ ] **U-RESOLVE** (F-3/F-4/F-5): exe 리졸버·프로브 4벌·다운로드 4경로 단일화.
-- [ ] **U-PROBE-G** (G-8/G-10/G-11): 플랫폼 분기·쿼리 조립·지연 import 정리. Windows 분기는 Windows 실기 확인 전까지 유보 (macOS 검증만으로 닫기 금지).
+- [x] **U-RESOLVE** (F-3/F-4/F-5): 제외 — F-3은 가드레일 §2 (config SSOT)와 충돌, F-4는 tested verdict 경로, F-5는 live fetcher + live 단일 호출 (urlretrieve 교체 시 진행·재시도 의미 변경).
+- [x] **U-PROBE-G** (G-10): ghcr 토큰 2벌 → registry 단일화. 제외: G-8 (macOS에서 Windows 분기 검증 불가 — 유보), G-11 (stdlib 지연 import 이동은 효과 0).
 - [ ] **U-YT-VERSION** (Y-6): 버전 3중 판독 SSOT.
 - [ ] **U-MEDIA** (K-1~K-7): picker·비트레이트·코덱·표엔진·기술자·ID 단일화.
 - [ ] **U-THEME** (U-8/U-9): QSS 2벌·프록시 14개 정리.
@@ -379,6 +379,8 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
   `test_progress_integration.py:163`이 직접 호출 중이라 2건 실패 후 복원 (C-DEAD-PROV).
 - 승격안 (원칙): "보고서 §5 grep 범위에 `tests/`를 항상 포함한다. 테스트 호출자는
   살아있는 호출자다."
+- [추가 — 모듈 삭제 시] 모듈 파일 삭제 커밋은 `sync_mirrors.py` 실행 후 pytest
+  (고아 미러가 `test_repo_mirrors_are_clean`을 깨뜨린다). 실패 상태 커밋 금지.
 
 ### G4. 죽은 코드의 소스-grep 테스트는 런타임 테스트로 교체 (후보)
 
