@@ -128,10 +128,11 @@ bgutil은 버전 판정).
   `extracted_data` v_list/a_list 재사용. `sb0` 등 비다운로드 행 제외. AC: pick 표 2초 내 렌더 + suite 그린.
   - [x] D1-2 picker 첫 렌더 버스 폴백 · D1-3 카드 2행 들여쓰기 · D1-4 결론줄 바 제거 ·
     D1-5 skip 판정 · D1-6 결과 1줄 병합 (이상 suite 그린).
-- [ ] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
-  AC: 스톨 시 45초+α 내 FAIL 마감 테스트.
-- [ ] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
-  AC: 재수급 경로 F12 추적 가능 + suite 그린.
+- [x] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
+  AC: 스톨 시 45초+α 내 FAIL 마감 테스트. (2026-10-07 코드 `292e231`:
+  `ANALYSIS_DEADLINE_SEC=90`, reset 재무장. 테스트 3건.)
+- [x] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
+  AC: 재수급 경로 F12 추적 가능 + suite 그린. (2026-10-07 코드 `e500203`, 테스트 2건.)
 - [ ] **D4**: 사용 yt-dlp 실체 확정 — [x] 증거 기록 완료 (writable-base 2026.08.19, 선점 없음,
   bootstrap 정상 — 4차 프로브 로그). 영구 가드 테스트는 선택 (필요시 추가).
 - [x] **D5**: 분석 세대 가드 (크리티컬) — 기동마다 seq+1, 성공 시 각인. pick 표·카드·선택은
@@ -147,12 +148,16 @@ bgutil은 버전 판정).
 - [x] **E2 (UI6-2)**: 좌우키 포커스 전환 + url_input 가로채기 + 표 표시 시 포커스 탈취·URL 잠금
   (Tab 전 화살표 사망의 근본 수정 — 포커스를 본체로 가져오고 URL은 읽기전용). suite 그린.
 - [x] **E1 (UI6-1)**: 마우스 선택 — 블록 행번호 표시 + 클릭→행/좌우 매핑 + 카드 연동. suite 그린.
-- [ ] **E3 (UI6-6)**: UX 개편 — `F4 .txt` 단축 + Format 버튼 신설, `pick_format` 체크박스·자동 분기 폐지,
+- [x] **E3 (UI6-6)**: UX 개편 — `F4 .txt` 단축 + Format 버튼 신설, `pick_format` 체크박스·자동 분기 폐지,
   Enter=다운로드만. AC: 버튼 실측 + 관련 테스트 정리 + suite 그린.
-- [ ] **E4**: 분석 카드 재설계 — `▪ res codec br · codec br (#v/#a) KIND (avail)` 2행.
+  (2026-10-07 코드 `1998884`, 테스트 3건.)
+- [x] **E4**: 분석 카드 재설계 — `▪ res codec br · codec br (#v/#a) KIND (avail)` 2행.
   선행: analyzer 오디오 asr 담기 → spans(B5) 첫 적용처 → `▪` 폭 실측 → 55자 예산 조정.
   색은 기존 상수 재사용 (`SUCCESS`·`LOG_COLOR_FORMAT_ID`, `#7AA2F7`만 추가 검토).
   AC: 카드 실측 + suite 그린.
+  (2026-10-07 확정: A안 고정폭 `▪ 1080p30  AV1  3.2M · OPUS 135k  (399·251)  VOD (public)`,
+  asr 슬롯 8칸·ID `(399·251)`/단독 `(251)`. 색 `accent #7AA2F7`·`dim #808592`·
+  `subtle #565F89` 신설, ID 라벤더 유지. 코드 `4500020` asr + `c22eb1c` 카드.)
 
 ## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
 
