@@ -94,6 +94,20 @@ def get_audio_codec_rank(acodec, fid=""):
     )
     return rank - 1 if "drc" in f else rank
 
+
+def audio_quality_key(item: dict) -> tuple:
+    """오디오 화질 정렬 키 — 코덱 랭크 우선, 동급 내 비트레이트.
+
+    [U22] 비트레이트만 보면 압축 효율이 좋은 코덱이 진다 (140 129k AAC가
+    251 128k opus를 이기던 전도). yt-dlp -F도 251을 최상에 둔다.
+    """
+    item = item or {}
+    try:
+        abr = int(item.get("abr") or 0)
+    except (TypeError, ValueError):
+        abr = 0
+    return (get_audio_codec_rank(item.get("acodec"), item.get("id")), abr)
+
 ### 코덱 전체명 → 짧은 표기 매핑 (로그/배지용)
 _CODEC_SHORT_NAMES = [
     (("av01", "av1"), "AV1"),

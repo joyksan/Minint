@@ -131,3 +131,17 @@ def test_dual_mints_each_side_without_bleed():
     _text_a, frags_a = rows_a[0]
     mint_a = "".join(t for (t, c) in frags_a if c == LOG_COLOR_ACCENT)
     assert "250-1" not in mint_a
+
+
+def test_audio_sorted_by_codec_rank_before_bitrate():
+    """opus 128k > AAC 129k — 압축 효율이 비트레이트를 이긴다 (U22)."""
+    from minint.core.media import audio_quality_key
+
+    rows = [
+        {"id": "140-0", "abr": 129, "acodec": "mp4a.40.2"},
+        {"id": "251-0", "abr": 128, "acodec": "opus"},
+        {"id": "250-1", "abr": 61, "acodec": "opus"},
+    ]
+    assert [r["id"] for r in sorted(
+        rows, key=audio_quality_key, reverse=True)] == [
+        "251-0", "250-1", "140-0"]

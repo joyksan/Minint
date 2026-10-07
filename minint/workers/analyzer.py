@@ -46,8 +46,8 @@ from minint.core.client_opts import (
 from minint.core.content_type import detect_content_type
 from minint.core.diagnostics import error_log_handler as log_error
 from minint.core.media import (
+    audio_quality_key,
     format_dropdown_label,
-    get_audio_codec_rank,
     get_video_codec_rank,
 )
 from minint.core.text_parser import clean_ansi
@@ -448,13 +448,11 @@ class AnalyzeWorker(QThread):
                         ),
                         reverse=True,
                     )
-                    a_list.sort(
-                        key=lambda x: (
-                            x["abr"],
-                            get_audio_codec_rank(x["acodec"], x["id"]),
-                        ),
-                        reverse=True,
-                    )
+                    # [U22] 코덱 랭크 우선 — opus 128k가 AAC 129k보다 위다.
+                    # 비트레이트만 보면 압축 효율이 좋은 코덱이 진다 (실측:
+                    # 140 129k AAC가 251 128k opus를 이기던 전도). yt-dlp
+                    # -F도 251을 최상단에 둔다. DRC 패널티는 랭크 안에 있다.
+                    a_list.sort(key=audio_quality_key, reverse=True)
 
                     v_list = _dedupe_by_label(v_list)
                     a_list = _dedupe_by_label(a_list)
