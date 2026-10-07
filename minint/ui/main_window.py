@@ -2555,8 +2555,42 @@ class MainWindow(QMainWindow):
             self._analysis_watchdog.heartbeat()
 
 
+def _excepthook_with_bus(t, v, tb):
+    """미처리 예외 훅 — 파일 기록 + 버스 병행 (A4).
+
+    [왜 bus인가] 종전 lambda는 파일에만 남겨 F12에 크래시 원인이 안 떴다
+    (V2 "가장 아픈 우회"). 버스에 is_error로 실으면 F12에 traceback이 남는다.
+
+    [안전성 — excepthook 내 호출이므로]
+    1. 각 단계 try/except 격리 — 훅 내 예외가 재귀 호출을 만들지 않는다.
+    2. Qt/GUI에 손대지 않는다 — 훅 시점 GUI 상태는 불명이다.
+    3. 마지막에 `sys.__excepthook__`으로 콘솔 기본 출력 유지.
+    """
+    try:
+        log_history.exception("미처리 예외", t, v, tb)
+    except Exception:  # noqa: BLE001, S110 — 파일 기록 실패가 버스 병행을 막지 않음
+        pass
+    try:
+        import traceback as _tb
+
+        detail = "".join(_tb.format_exception(t, v, tb)).strip()
+        cause = f"unhandled {type(v).__name__}" if v is not None else "unhandled error"
+        # [단일 발행] TUI 1줄 + F12 원문을 같은 발행에 — msg/spans는 TUI,
+        # detail(traceback 전량)은 F12/파일로 자동 투영된다(§5.2-3).
+        evt = log_emitter.emit_error_standard("SYS", "MAIN", cause, "check logs (F12)")
+        if detail:
+            evt.detail = detail
+        raw_log.raw("sys", evt, to_tui=True)
+    except Exception:  # noqa: BLE001, S110 — 버스 장애가 훅을 깨뜨리지 않음
+        pass
+    try:
+        sys.__excepthook__(t, v, tb)
+    except Exception:  # noqa: BLE001, S110 — 최후 출력 실패 무시
+        pass
+
+
 def main() -> int:
-    sys.excepthook = lambda t, v, tb: log_history.exception("미처리 예외", t, v, tb)
+    sys.excepthook = _excepthook_with_bus
 
     from minint.infra.os_platform import set_app_user_model_id
 
