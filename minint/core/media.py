@@ -1070,7 +1070,13 @@ def cleanup_temp_files(filepath):
         )
 
         base_path = os.path.join(dir_name, file_name_clean)
-        search_pattern = base_path + "*"
+        # [D — 실측 2026-10-08] glob 패턴에 `[` `]`가 그대로 실리면 문자
+        # 클래스로 해석돼 0건이 나온다. 영상 제목은 `[26.10.01] … [xfjwwR_SNYM]`
+        # 처럼 대괄호를 자주 담고 그래서, 취소 후 241MB `.part`가 남았다.
+        # `escape`는 경로를 **리터럴**로 만든다 — 우리가 원하는 동작이다.
+        # (반대로 `_combined_cells`의 ID 폭 산출은 escape가 아니다 — 거긴
+        #  문자열 폭만 재고 glob을 타지 않는다.)
+        search_pattern = glob.escape(base_path) + "*"
 
         for target in glob.glob(search_pattern):
             if target.endswith(

@@ -174,6 +174,41 @@ def test_cancel_cleans_part_files(monkeypatch, tmp_path):
     assert list(tmp_path.iterdir()) == [], "part 파일 잔류"
 
 
+def test_cancel_cleans_part_with_bracketed_title(monkeypatch, tmp_path):
+    """[D — 실측 2026-10-08] 제목에 대괄호가 있어도 취소가 .part를 지운다.
+
+    `test_cancel_cleans_part_files`는 제목이 `title.f394.mp4.part`여서
+    통과했다. 실측에서 남은 파일은 제목이 `[26.10.01] … [xfjwwR_SNYM]` —
+    glob이 그 `[…]`를 문자 클래스로 읽어 0건이 나왔다. **취소만 실패하고
+    조용했던** 경로라 기존 테스트가 못 잡았다. 같은 배선을 그대로 쓴다.
+    """
+    from minint.pipeline.target_downloader import dispatch as disp
+
+    part = tmp_path / "[26.10.01] 고인물을 이갈게...즈] [xfjwwR_SNYM].f399.mp4.part"
+    part.write_bytes(b"x" * 16)
+
+    def _raising(ctx, url, _part=part):
+        _raise_after_tick(ctx, _part)
+
+    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.pipeline.target_downloader.flatten._classify_item",
+        lambda ctx, item: item,
+    )
+    from minint.pipeline.classifier_service import ContentKind
+
+    item = SimpleNamespace(
+        url="https://youtu.be/abcDEFghijk", kind=ContentKind.VOD,
+        metadata={"extractor_key": "youtube"}, downloadable=True,
+        capability=SimpleNamespace(requires_auth=False),
+    )
+    disp_mod, ctx, _p = _canceled_ctx(tmp_path)
+    assert disp_mod.download_target(ctx, item, [], skip_targets=[]) == "canceled"
+    assert not part.exists(), (
+        f"대괄호 제목에서 part 잔류: {list(tmp_path.iterdir())}"
+    )
+
+
 def test_cancel_keeps_live_partials(monkeypatch, tmp_path):
     """라이브는 중단 시점 병합 저장 정책 — 정리 대상 아님."""
     from minint.pipeline.target_downloader import dispatch as disp

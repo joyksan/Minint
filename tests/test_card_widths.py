@@ -165,3 +165,50 @@ def test_display_id_matches_download_selector():
     # 표에 보이는 ID = 완료줄에 나오는 ID = yt-dlp이 받는 ID
     shown = _display_id("251-21")
     assert "251-21" in f"244+{shown}"
+
+
+def test_cleanup_escapes_glob_metachars_in_title(tmp_path):
+    """[D — 실측 2026-10-08] 제목에 `[` `]`가 있으면 .part가 남는다.
+
+    [실측] 화면기록 2026-10-07 Downloads 폴더에
+    `[26.10.01] 고인물을 이갈게...즈] [xfjwwR_SNYM].f399.mp4.part` 241.2MB가
+    어제로부터 남아 있었다. 어제 그 영상을 **취소**했다 — `cleanup_temp_files`는
+    호출됐는데 못 지웠다.
+
+    [근본] glob 패턴에 `[...]`가 그대로 실린다. glob은 그걸 **문자 클래스**로
+    해석해(`[xfjwwR_SNYM]` = x/f/j/w/R/S/N/Y/M 중 한 글자) 패턴이 실제
+    경로와 영영 안 맞아 0건이 나온다. 취소 = 가장 많이 쓰고 가장 조용히
+    실패하는 경로였다.
+
+    → `glob.escape()`로 패턴을 리터럴화한다.
+    """
+    import os
+
+    from minint.core.media import cleanup_temp_files
+
+    title = "[26.10.01] 고인물을 이갈게...즈] [xfjwwR_SNYM]"
+    frag = tmp_path / f"{title}.f399.mp4.part"
+    final = tmp_path / f"{title}.mp4"
+    frag.write_bytes(b"x" * 10)
+    final.write_bytes(b"y" * 10)
+
+    cleanup_temp_files(str(frag))
+
+    assert not frag.exists(), (
+        f"취소한 조각이 남았다 — glob이 제목의 [ ]를 문자클래스로 해석: {list(tmp_path.iterdir())}"
+    )
+    assert final.exists(), "완성 파일까지 지웠다 — 조각만 지워야 한다"
+    assert os.listdir(tmp_path) == [f"{title}.mp4"]
+
+
+def test_cleanup_still_handles_plain_titles(tmp_path):
+    """[D] 메타문자 없는 제목 — 종전 동작 유지 (회귀 방어)."""
+    from minint.core.media import cleanup_temp_files
+
+    plain = tmp_path / "simple title [x] f251.webm"
+    frag = tmp_path / "simple-title.f399.mp4.part"
+    plain.write_bytes(b"x")
+    frag.write_bytes(b"y")
+    cleanup_temp_files(str(frag))
+    assert not frag.exists()
+    assert plain.exists()
