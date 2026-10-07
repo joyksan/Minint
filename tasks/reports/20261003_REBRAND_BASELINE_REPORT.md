@@ -321,7 +321,7 @@ __all__ = ["ActionBarWidget", "HeaderBarWidget"]
 > -rw-r--r--@ 1 jskim staff 9317 Oct  3 14:22 tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md   # 실존
 >
 > $ cd docs/architecture && realpath ../../tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md
-> /Users/jskim/dev/ChzzkTube/tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md                    # 링크 정상
+> /Users/jskim/dev/Minint/tasks/reports/20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md                    # 링크 정상
 > ```
 >
 > **오판 원인**: 최초 파일 목록을 `ls ... | head -60`으로 수집하면서 **출력이 60행에서 절단(truncation)**되었고, 해당 파일이 절단선 이후에 위치하여 미존재로 오인했다. `git log`상 커밋 `b3b1519`·`996cd9a`로 정상 관리되고 있었다.
@@ -334,7 +334,7 @@ __all__ = ["ActionBarWidget", "HeaderBarWidget"]
 
 ### [유형 D] 의도적 잔존 (수리 대상 아님)
 
-- **`.antigravity/mcp_config.json`의 `C:/dev/ChzzkTube` 1건**: 에디터 MCP 설정의 실제 경로다. 플랜 §5.3에 "실제 경로라 임의 수정하지 않음"으로 명시되어 있으며, 경로를 임의 수정하면 MCP가 동작하지 않으므로 **의도적 잔존**이다.
+- **`.antigravity/mcp_config.json`의 `C:/dev/Minint` 1건**: 에디터 MCP 설정의 실제 경로다. 플랜 §5.3에 "실제 경로라 임의 수정하지 않음"으로 명시되어 있으며, 경로를 임의 수정하면 MCP가 동작하지 않으므로 **의도적 잔존**이다.
 - **`tests/test_sync_mirrors_orphans.py`의 레거시 문자열 2건**: §3.1에서 기술한 대로 미러 고아 판정 픽스처다. **잔재가 아니라 테스트 데이터**이므로 유지한다.
 
 > [!NOTE]

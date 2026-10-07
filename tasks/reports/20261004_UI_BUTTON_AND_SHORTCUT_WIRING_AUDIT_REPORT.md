@@ -118,11 +118,11 @@ QTest.keyClick(win.action_bar.url_input, Qt.Key.Key_Return)
 사용자 피드백을 통해 정밀 코드 감사를 수행한 결과, **기동 시 오류(DEPS FAIL, Node/yt-dlp 미설치, POT 준비 실패 등)가 발생하면 F3 Settings 버튼이 영구적으로 비활성화(잠김)되는 심각한 결함**이 확인되었습니다.
 
 #### 1. 결함 발생 메커니즘
-- [`main_window.py:1716`](file:///c:/dev/ChzzkTube/minint/ui/main_window.py#L1716):
+- [`main_window.py:1716`](file:///c:/dev/Minint/minint/ui/main_window.py#L1716):
   ```python
   self.btn_settings.setEnabled(state != "STARTUP")
   ```
-- [`main_window.py:1477`](file:///c:/dev/ChzzkTube/minint/ui/main_window.py#L1477):
+- [`main_window.py:1477`](file:///c:/dev/Minint/minint/ui/main_window.py#L1477):
   ```python
   def get_current_app_state(self) -> str:
       if not getattr(self, "_startup_completed", False):

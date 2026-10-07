@@ -94,7 +94,7 @@
 
 ### [P0] 결함 1: 기동 시 의존성 손상(`DAMAGE`) 복구 파이프라인의 완전한 단절
 
-- **대상 파일**: [`minint/ui/main_window.py:1318-1336`](file:///c:/dev/ChzzkTube/minint/ui/main_window.py#L1318-L1336)
+- **대상 파일**: [`minint/ui/main_window.py:1318-1336`](file:///c:/dev/Minint/minint/ui/main_window.py#L1318-L1336)
 - **증상**: 첫 실행 이후 앱을 사용하다가 의존성 파일(FFmpeg, Node.js, yt-dlp 등)이 삭제되거나 손상된 상태로 앱을 켜면, `deps fail` 에러가 발생한 뒤 **수급/복구 워커가 전혀 실행되지 않고 앱이 영구적으로 입력 잠금(Lockdown) 상태에 머무름**.
 - **원인 코드 실측**:
   ```python
@@ -126,7 +126,7 @@
 
 ### [P0] 결함 2: `_POTWorker._detect_missing()`의 조건문 버그 및 컴포넌트 누락
 
-- **대상 파일**: [`minint/control/pot_coordinator.py:224-237`](file:///c:/dev/ChzzkTube/minint/control/pot_coordinator.py#L224-L237)
+- **대상 파일**: [`minint/control/pot_coordinator.py:224-237`](file:///c:/dev/Minint/minint/control/pot_coordinator.py#L224-L237)
 - **증상**: `node` 실행 파일 자체가 없거나 0바이트로 깨졌을 때, `_POTWorker`가 이를 누락으로 인식하지 못하고 복구 작업을 건너뜀. 또한 `ytdlp`와 `bgutil`은 아예 검사 대상에서 빠져 있음.
 - **원인 코드 실측**:
   ```python
@@ -148,7 +148,7 @@
 
 ### [P1] 결함 3: 첫 실행 판정(`is_first_run`)의 구조적 모순 (설정 초기화 시 파탄)
 
-- **대상 파일**: [`minint/infra/updater.py:71`](file:///c:/dev/ChzzkTube/minint/infra/updater.py#L71), [`minint/core/config.py:396-402`](file:///c:/dev/ChzzkTube/minint/core/config.py#L396-L402)
+- **대상 파일**: [`minint/infra/updater.py:71`](file:///c:/dev/Minint/minint/infra/updater.py#L71), [`minint/core/config.py:396-402`](file:///c:/dev/Minint/minint/core/config.py#L396-L402)
 - **증상**: 사용자가 설정을 초기화하기 위해 `dl_config.json`을 삭제했을 때, **의존성 장부(`deps`)가 영구 증발**하고, 디스크에 이미 존재하는 수백 MB의 의존성을 무시한 채 **불필요한 첫 실행 프로비저닝(`_start_first_run_provisioning`)이 강제 가동**됨.
 - **원인 코드 실측**:
   ```python
@@ -166,7 +166,7 @@
 
 ### [P1] 결함 4: `updater.py`의 Gate Enum vs 문자열 `"block"` 타입 불일치 버그
 
-- **대상 파일**: [`minint/infra/updater.py:429, 432`](file:///c:/dev/ChzzkTube/minint/infra/updater.py#L429-L432) vs [`minint/workers/updater.py:101`](file:///c:/dev/ChzzkTube/minint/workers/updater.py#L101)
+- **대상 파일**: [`minint/infra/updater.py:429, 432`](file:///c:/dev/Minint/minint/infra/updater.py#L429-L432) vs [`minint/workers/updater.py:101`](file:///c:/dev/Minint/minint/workers/updater.py#L101)
 - **증상**: FFmpeg이나 Node 등이 캐시에 없을 때 `blocking` 리스트 집계에서 누락되어 게이트 판정의 일관성이 파괴됨.
 - **원인 코드 실측**:
   ```python
@@ -186,7 +186,7 @@
 
 ### [P1] 결함 5: 런타임 자가치유(`_heal_dependency`)의 극단적인 협소성 (Narrow Scope)
 
-- **대상 파일**: [`minint/pipeline/target_downloader/youtube_vod.py:260`](file:///c:/dev/ChzzkTube/minint/pipeline/target_downloader/youtube_vod.py#L260), [`minint/infra/dep_fault_signal.py:311`](file:///c:/dev/ChzzkTube/minint/infra/dep_fault_signal.py#L311)
+- **대상 파일**: [`minint/pipeline/target_downloader/youtube_vod.py:260`](file:///c:/dev/Minint/minint/pipeline/target_downloader/youtube_vod.py#L260), [`minint/infra/dep_fault_signal.py:311`](file:///c:/dev/Minint/minint/infra/dep_fault_signal.py#L311)
 - **증상**: 유튜브 VOD 다운로드 중단 외의 모든 상황(치지직 다운로드, 유튜브 라이브 녹화, 초기 URL 분석 단계)에서 의존성 결함 발생 시 자가치유가 전혀 작동하지 않고 즉시 크래시/실패 처리됨.
 - **분석**:
   `_heal_dependency`가 `youtube_vod.py` 단 한 곳에만 존재하며, `dep_fault_signal.py` 역시 `bgutil`이나 `node` 오류(POT 서버 다운으로 인한 403 / Bot Detection 등)를 일반 비즈니스 에러로 간주하여 치유 대상에서 제외하고 있습니다.
@@ -195,7 +195,7 @@
 
 ### [P2] 결함 6: 문서와 구현의 불일치 — POT Server 2단계 치유(컴파일) 누락 (Ghost Spec)
 
-- **대상 파일**: [`minint/pipeline/target_downloader/youtube_vod.py:175-214`](file:///c:/dev/ChzzkTube/minint/pipeline/target_downloader/youtube_vod.py#L175-L214) vs [`docs/architecture/deps_architecture.md:164-168`](file:///c:/dev/ChzzkTube/docs/architecture/deps_architecture.md#L164-L168)
+- **대상 파일**: [`minint/pipeline/target_downloader/youtube_vod.py:175-214`](file:///c:/dev/Minint/minint/pipeline/target_downloader/youtube_vod.py#L175-L214) vs [`docs/architecture/deps_architecture.md:164-168`](file:///c:/dev/Minint/docs/architecture/deps_architecture.md#L164-L168)
 - **증상**: 런타임에 bgutil 결함이 발생하여 heal을 수행해도 소스 zip만 풀리고 `main.js` 컴파일이 돌지 않아 POT 서버가 살아나지 못함.
 - **원인 코드 실측**:
   문서에는 *"heal_matrix와 youtube_vod 모두 2단계(npm ci + tsc)를 명시적으로 잇는다"*라고 선언되어 있으나, 실제 `youtube_vod._provision_sync` 코드에는 `ensure_node_server`를 호출하는 로직이 전무합니다.
@@ -204,7 +204,7 @@
 
 ### [P2] 결함 7: 땜질식 문자열 파싱(`_had_action`) 및 버전 하드코딩
 
-- **대상 파일**: [`minint/workers/updater.py:317-328`](file:///c:/dev/ChzzkTube/minint/workers/updater.py#L317-L328), [`minint/infra/` 전역](file:///c:/dev/ChzzkTube/minint/infra/)
+- **대상 파일**: [`minint/workers/updater.py:317-328`](file:///c:/dev/Minint/minint/workers/updater.py#L317-L328), [`minint/infra/` 전역](file:///c:/dev/Minint/minint/infra/)
 - **증상**: 시스템 작업 여부를 사람이 읽는 로그 텍스트의 특정 단어 매칭으로 눈대중 판정하며, 곳곳에 구버전 하드코딩이 방치됨.
 - **코드 실측**:
   ```python

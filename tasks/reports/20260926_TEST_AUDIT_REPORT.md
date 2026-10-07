@@ -30,7 +30,7 @@
 
 ### [유형 1] `smoke_test.py`의 구조적 결함 (껍데기 스모크)
 
-* **대상 파일**: [`smoke_test.py`](file:///c:/dev/ChzzkTube/smoke_test.py)
+* **대상 파일**: [`smoke_test.py`](file:///c:/dev/Minint/smoke_test.py)
 * **결함 분류**: **눈속임 패스 (Sham Pass) & 비동기 워커 은폐**
 
 #### 🔍 상세 결함 분석
@@ -52,7 +52,7 @@
 실제 프로덕션 코드를 검증하지 않고, 테스트 코드 내에서 자작한 가짜 객체를 검증하거나 소스코드 텍스트의 글자 존재 여부만 검사하여 "통과(Pass)" 숫자만 채우는 가장 질 나쁜 테스트 유형입니다.
 
 #### 1. 자작 인형극 테스트 (100% Puppetry / Self-Assertion)
-* **대상 파일**: [`tests/test_fallback_watchdog.py`](file:///c:/dev/ChzzkTube/tests/test_fallback_watchdog.py)
+* **대상 파일**: [`tests/test_fallback_watchdog.py`](file:///c:/dev/Minint/tests/test_fallback_watchdog.py)
 ```python
 # test_fallback_watchdog.py 라인 8-35 발췌
 class _View:
@@ -81,24 +81,24 @@ def test_no_fallback_timer():
 
 #### 2. 소스 코드 텍스트 / 주석 문자열 매칭 테스트 (Source Text Grep Test)
 * **대상 파일 및 함수**:
-  1. [`tests/test_defect1_tv_fallback.py`](file:///c:/dev/ChzzkTube/tests/test_defect1_tv_fallback.py) -> `test_pure_delegation_comment_present`:
+  1. [`tests/test_defect1_tv_fallback.py`](file:///c:/dev/Minint/tests/test_defect1_tv_fallback.py) -> `test_pure_delegation_comment_present`:
      ```python
      src = pathlib.Path("chzzktube/pipeline/target_downloader/options.py").read_text(encoding="utf-8")
      assert "순정" in src  # 소스코드에 "순정"이라는 한국어 주석 단어가 있는지 검사
      ```
      - 소스 파일에서 주석 한 줄 지우면 기능이 정상이어도 테스트가 깨지고, 반대로 로직이 완전히 파괴되어도 `순정`이라는 단어만 있으면 통과.
-  2. [`tests/test_chzzk_auth.py`](file:///c:/dev/ChzzkTube/tests/test_chzzk_auth.py) -> `test_analyze_worker_maps_auth_error_to_cookie_message`:
+  2. [`tests/test_chzzk_auth.py`](file:///c:/dev/Minint/tests/test_chzzk_auth.py) -> `test_analyze_worker_maps_auth_error_to_cookie_message`:
      ```python
      src = inspect.getsource(aw.AnalyzeWorker.run)
      assert "ChzzkAuthError" in src
      assert "cookie" in src.lower()
      ```
      - `AnalyzeWorker.run`을 실행해 인증 오류 시 쿠키 다이얼로그나 로그가 발생하는지 런타임 검증을 하지 않고, 함수 소스 텍스트 안에 특정 단어가 들어있는지만 확인.
-  3. [`tests/test_live_recorder.py`](file:///c:/dev/ChzzkTube/tests/test_live_recorder.py):
+  3. [`tests/test_live_recorder.py`](file:///c:/dev/Minint/tests/test_live_recorder.py):
      - `test_stream_finish_is_module_function`: `assert "handle_stream_finish(ctx" in src`
      - `test_no_self_import_alias`: `assert "_lr." not in src`
      - `test_stream_finish_uses_module_log_success_info`: `assert "log_success_info(ctx" in src`
-  4. [`tests/test_controller_no_duplicates.py`](file:///c:/dev/ChzzkTube/tests/test_controller_no_duplicates.py) -> `test_media_controller_has_no_duplicate_session_methods`:
+  4. [`tests/test_controller_no_duplicates.py`](file:///c:/dev/Minint/tests/test_controller_no_duplicates.py) -> `test_media_controller_has_no_duplicate_session_methods`:
      - `controller.py` 소스를 읽어 `def begin_download`의 출현 횟수가 1인지 정규식 검사.
 * **결함 내용**:
   - 단위 테스트(Unit Test)의 본질인 "입력값에 대한 출력값 및 부작용(Side-effect) 검증"을 완전히 포기하고, Linter가 해야 할 텍스트 정규식 검사로 둔갑시켜 통과율만 높임.
@@ -110,7 +110,7 @@ def test_no_fallback_timer():
 현재 전체 `pytest tests/` 실행 시 항상 빨간불(FAIL)을 발생시키며 방치된 테스트들입니다.
 
 #### 1. 폐기된 모듈 역참조로 인한 크래시 (Legacy Crash)
-* **대상 파일**: [`tests/test_log_regressions.py`](file:///c:/dev/ChzzkTube/tests/test_log_regressions.py) -> `test_raw_bus_overflow_is_bounded_and_summarized_once`
+* **대상 파일**: [`tests/test_log_regressions.py`](file:///c:/dev/Minint/tests/test_log_regressions.py) -> `test_raw_bus_overflow_is_bounded_and_summarized_once`
 * **에러 로그**:
   ```text
   with patch.object(chzzktube.core.log_history, "log") as history_log:
@@ -121,7 +121,7 @@ def test_no_fallback_timer():
   - 그러나 과거 아키텍처 시절 작성된 테스트가 최신 계약에 맞게 수정되지 않고 수개월간 방치되어 실행 시 즉시 크래시 발생.
 
 #### 2. 프로덕션 구현 없는 가짜 계약 단언 (Phantom Contract Failures)
-* **대상 파일**: [`tests/test_v38_contracts.py`](file:///c:/dev/ChzzkTube/tests/test_v38_contracts.py)
+* **대상 파일**: [`tests/test_v38_contracts.py`](file:///c:/dev/Minint/tests/test_v38_contracts.py)
 * **실패 테스트 4종**:
   1. `test_cause_action_keywords_standardized`:
      - 구현체(`_normalize_action`)는 `retry mirror (\d+/\d+)` 정규식을 지원하도록 확장되었으나, 테스트는 `assert _normalize_action("retry mirror (99/99)") == ""`라는 과거 고정 계약을 고집하여 실패.
@@ -136,12 +136,12 @@ def test_no_fallback_timer():
 
 #### 3. 플랫폼 비호환 무단언 실패 (Platform Incompatible Failures)
 * **대상 파일**:
-  1. [`tests/test_v38_contracts.py`](file:///c:/dev/ChzzkTube/tests/test_v38_contracts.py) (macOS Bottle 테스트 3종):
+  1. [`tests/test_v38_contracts.py`](file:///c:/dev/Minint/tests/test_v38_contracts.py) (macOS Bottle 테스트 3종):
      - `test_macos_bottle_keys_match_live_formulae`
      - `test_macos_bottle_binaries_are_normalized_to_cache_root`
      - `test_macos_bottle_contract_matches_live_formulae_shape`
      - Windows 환경에서 macOS 전용 POSIX 아카이브 및 실행 퍼미션(`os.access(..., os.X_OK)`)을 검증하려다 실패. `@pytest.mark.skipif(sys.platform != "darwin")` 가드가 누락됨.
-  2. [`tests/test_chzzk_live_integration.py`](file:///c:/dev/ChzzkTube/tests/test_chzzk_live_integration.py) -> `test_chzzk_live_real_hls_pipeline`:
+  2. [`tests/test_chzzk_live_integration.py`](file:///c:/dev/Minint/tests/test_chzzk_live_integration.py) -> `test_chzzk_live_real_hls_pipeline`:
      - 시스템 `ffmpeg` 프로세스를 실제 실행하여 임의의 가짜 HLS 스트림을 생성하고 녹화 파이프라인을 돌림.
      - Windows의 프로세스 파이프/경로 차이로 인해 `chzzk live recording failed` 에러를 내며 상시 실패. 외부 종속성이 있는 비격리 테스트.
 
@@ -149,7 +149,7 @@ def test_no_fallback_timer():
 
 ### [유형 4] 아키텍처 불일치 레거시 테스트 (Architectural Mismatch)
 
-* **대상 파일**: [`tests/test_pylib_overlay.py`](file:///c:/dev/ChzzkTube/tests/test_pylib_overlay.py) (6개 테스트)
+* **대상 파일**: [`tests/test_pylib_overlay.py`](file:///c:/dev/Minint/tests/test_pylib_overlay.py) (6개 테스트)
 * **결함 내용**:
   - 과거 앱이 가상환경 없이 동작할 때 런타임에 `.pylib` 폴더를 생성하고 다운로드받은 wheel을 압축 해제해 `sys.path[0]`에 삽입하던 오버레이 메커니즘을 검증함.
   - 현재 프로젝트는 **UV SSOT (`uv run`, `.venv`) 체제로 완전히 전환**되었으며, 런타임 pip 오버레이는 비권장/레거시 상태임. 최신 프로젝트 지침과 상충되는 유물 테스트.
@@ -159,10 +159,10 @@ def test_no_fallback_timer():
 ### [유형 5] 과도한 Mocking 및 비정상 바인딩 (Hollow / Over-mocked Tests)
 
 1. **파이프라인 전면 Mock 치환**:
-   * [`tests/test_download_completion.py`](file:///c:/dev/ChzzkTube/tests/test_download_completion.py) -> `test_completion_once`:
+   * [`tests/test_download_completion.py`](file:///c:/dev/Minint/tests/test_download_completion.py) -> `test_completion_once`:
      - `extract`, `expand_targets`, `download_target`, `finalize`, `raw_log.raw`를 모조리 `Mock`으로 덮어씀. 프로덕션 코드는 사실상 0줄 실행되며 `finished_all` 시그널 콜백 리스트의 길이만 확인하는 빈 껍데기.
 2. **프라이빗 메서드 억지 바인딩 (Monkey-Binding Test Double)**:
-   * [`tests/test_gate_watchdog.py`](file:///c:/dev/ChzzkTube/tests/test_gate_watchdog.py):
+   * [`tests/test_gate_watchdog.py`](file:///c:/dev/Minint/tests/test_gate_watchdog.py):
      - `MainWindow`를 인스턴스화하지 않고 `SimpleNamespace`에 `MainWindow`의 프라이빗 메서드 11개(`_start_gate_watchdog`, `_stop_gate_watchdog`, `_on_gate_timeout` 등)를 강제로 `method.__get__(view)` 바인딩하여 실행.
      - UI 내부 구조가 조금만 바뀌어도 즉시 깨지는 고위험 결합 테스트.
 
@@ -171,10 +171,10 @@ def test_no_fallback_timer():
 ### [유형 6] 실행 지연 및 서브프로세스 격리 파괴 테스트
 
 1. **하드 슬립 (Hard Sleep)**:
-   * [`tests/test_ui_startup.py`](file:///c:/dev/ChzzkTube/tests/test_ui_startup.py):
+   * [`tests/test_ui_startup.py`](file:///c:/dev/Minint/tests/test_ui_startup.py):
      - `QTest.qWait(1100)`으로 무조건 1.1초를 슬립하여 테스트 스위트 전체 속도를 크게 저하시킴.
 2. **인라인 파이썬 서브프로세스 스폰 (Inline Subprocess)**:
-   * [`tests/test_window_initialization.py`](file:///c:/dev/ChzzkTube/tests/test_window_initialization.py):
+   * [`tests/test_window_initialization.py`](file:///c:/dev/Minint/tests/test_window_initialization.py):
      - 80줄짜리 문자열 `_PROBE`를 작성해 `subprocess.run([sys.executable, "-c", _PROBE])`로 실행.
      - 테스트 실패 시 pytest의 트레이스백이 단절되고 타임아웃 30초 위험이 존재하며, pytest 하네스에서 완전히 격리됨.
 
