@@ -8,7 +8,7 @@
 
 ## 1. 검증 워크플로우
 
-- [ ] 0. **CI 게이트** (v4.0.0 갱신): `.github/workflows/test.yml`이 push(main)·PR에서 4개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Lint`(`uv run ruff check` 0건 래칫) · `Pytest`(offscreen 전체 테스트) · `Mirrors`(`scripts/sync_mirrors.py --check`, 불일치 시 exit 1). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `Mirrors`는 원본 `.py`를 고쳤는데 `mirrors/*.md`를 안 고친 경우를 PR에서 막는다 — 안 막으면 `sync-to-drive`가 낡은 미러를 그대로 배포한다.
+- [ ] 0. **CI 게이트** (v4.0.0 갱신, A-MIRRORS에서 Mirrors 제거): `.github/workflows/test.yml`이 push(main)·PR에서 3개 job을 **병렬** 실행한다 — `Compile`(`compileall` 구문) · `Lint`(`uv run ruff check` 0건 래칫) · `Pytest`(offscreen 전체 테스트). 커밋 전 훅이 없으므로 **이 CI가 유일한 게이트**다. `mirrors/`는 추적하지 않는다(`.gitignore`) — 로컬·Drive용 산출물은 `uv run python scripts/sync_mirrors.py`로 재생성한다.
 - [ ] 1. **py_compile**: 전체 소스 `uv run python -m compileall -q minint main.py scripts/` 통과 — CI `Compile` job이 수행
 - [ ] 2. **smoke_test**: `PYTHONPATH=. uv run python scripts/smoke_test.py` 통과 (Windows PowerShell: `$env:PYTHONPATH="."; uv run python scripts/smoke_test.py`) — **로컬 전용, CI에 넣지 않는다**(v3.13.0 의도적 제외, 패키지 루트 인식을 위해 `PYTHONPATH` 필수). `MainWindow()` 안의 `QTimer.singleShot(500, _start_update_check)`가 발화하면 UpdateWorker가 스폰되어 **CI 러너에서 실제 네트워크 프로비저닝이 시작**되며, 발화 여부가 타이밍에 달린 비결정적 동작이 된다. 내용 자체는 `tests/test_window_initialization.py`(MainWindow 실생성 + 기동 부수효과 계수)와 `tests/test_ui_startup.py`가 이미 커버하므로 pytest의 하위집합이면서 불확실성만 더한다.
 - [ ] 3. **기능 확인**: 실제 다운로드/분석/라이브 녹화 1회씩 정상 동작
@@ -28,7 +28,7 @@
 
 - **링크 깨짐 점검**: 모든 내부 링크(`§`, `§§`, `[링크](#anchor)`) 정상 동작. 앵커(`###`, `####`)와 문서 내 참조(`HANDOVER §x.y`, `CHANGELOG 2026-09-15`) 정합. `mirrors/` 미러는 `scripts/sync_mirrors.py`로 동기화.
 - **체리피킹 요약**: PySide6 사용 모듈(`QtCore/Widgets/Gui/Core/DBus` 등)만 포함, 미사용 모듈(WebEngine/Multimedia/3D/Charts 등) `--exclude-module`로 제거. 빌드 크기 ~80-100MB → ~50-60MB (30-40%↓). 사용 모듈은 `grep -rn 'PySide6.Qt'`로 확인 후 갱신.
-- **문서 동기화 완료**: `HANDOVER`·`CHANGELOG`·`README`·`mirrors/` 전체 동기화 완료. `scripts/sync_mirrors.py --check` 0건.
+- **문서 동기화 완료**: `HANDOVER`·`CHANGELOG`·`README` 전체 동기화 완료. `mirrors/`는 추적하지 않으므로 `--check` 대상이 아니다 (로컬 재생성: `uv run python scripts/sync_mirrors.py`).
 
 ---
 

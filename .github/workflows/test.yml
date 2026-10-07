@@ -4,8 +4,8 @@
 # "CI가 push/PR 시 전체 pytest를 실행한다"고 적고 있었다 — **거짓말**.
 # 이 파일이 그 다름을 없앤다. 문서보다 코드가 먼저다.
 #
-# [job을 4개로 나눈 이유]
-#   네 검증(Compile, Lint, Pytest, Mirrors)은 서로 독립이고, 전체가 약 27초다.
+# [job을 3개로 나눈 이유 — A-MIRRORS에서 Mirrors 제거]
+#   세 검증(Compile, Lint, Pytest)은 서로 독립이고, 전체가 약 27초다.
 #   병렬로 돌리면 총 시간이 가장 느린 job 하나로 결정되고, 무엇이 깨졌는지는
 #   GitHub의 job 이름으로 즉시 보인다. 단일 job이었다면 첫 실패 이후 단계가
 #   전부 스킵되어 원인 하나만 남고 나머지는 미확인이 된다.
@@ -189,22 +189,3 @@ jobs:
           # 이 값이 틀어지면 GUI 테스트가 전부 X 서버를 찾다 죽는다.
           QT_QPA_PLATFORM: offscreen
         run: uv run pytest -q
-
-  # ── 4. 문서 미러 정합성 게이트 ────────────────────────────────
-  # mirrors/*.md는 minint/**/*.py의 자동 생성 복사본이다(HANDOVER §15
-  # "손수정 금지"). 원본이 바뀌고 미러를 안 갱신하면 문서 미러가 조용히
-  # 낡는다. sync-to-drive가 그 낡은 미러를 그대로 배포하므로,
-  # 배포 전에 여기서 막아야 한다.
-  mirrors:
-    name: Mirrors
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5.1.0
-      - uses: astral-sh/setup-uv@v10.2.0
-      - run: uv sync --frozen --locked --group dev
-
-      # --check는 불일치가 있으면 exit 1로 끝난다(scripts/sync_mirrors.py).
-      # 로컬 수리: uv run python scripts/sync_mirrors.py
-      - name: 미러 정합성 검사
-        run: uv run python scripts/sync_mirrors.py --check
