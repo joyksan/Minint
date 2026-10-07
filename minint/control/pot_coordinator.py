@@ -409,12 +409,8 @@ class _POTWorker(QThread):
                 self._note(emit_error_standard("DEPS", "FFMP", "setup failed", "check logs (F12)", is_error=True), False, True)
         else:
             self._dbg("ffmpeg ensure skipped (prewarm)")
-        try:
-            from minint.infra.pot_server_service import clean_stale_plugin
-            if clean_stale_plugin():
-                self._dbg("stale removed")
-        except Exception as cp_ex:  # noqa: BLE001 — 플러그인 정리 실패는 디버그 로그 후 계속
-            self._dbg(f"cleanup failed: {cp_ex}")
+        # [F3] 구 플러그인 디렉터리 정리는 폐지 — 자기 자신을 지우게 된다
+        # (ADR-008). 레거시 잔재는 F6 trash 단계에서 처리한다.
         self._note("probing server...", True)
         probe = probe_server()
         self._dbg(f"probe: state={probe.state.value!r}")

@@ -42,7 +42,7 @@ def test_try_download_reraises_cancel_without_heal(monkeypatch):
     )
     ctx = SimpleNamespace(cfg={}, logger=None, current_item=None)
     try:
-        vod._try_download(ctx, "https://youtu.be/abcDEFghijk", False)
+        vod._try_download(ctx, "https://youtu.be/abcDEFghijk")
     except pe.UserCanceledDownload:
         pass
     else:

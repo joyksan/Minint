@@ -41,7 +41,6 @@ from minint.core.client_opts import (
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
     _apply_light_analysis_opts,
-    _apply_pot_opts,
     _dedupe_by_label,
 )
 from minint.core.content_type import detect_content_type
@@ -52,7 +51,6 @@ from minint.core.media import (
     get_video_codec_rank,
 )
 from minint.core.text_parser import clean_ansi
-from minint.infra.po_client import extract_video_id
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
@@ -145,14 +143,9 @@ class AnalyzeWorker(QThread):
         _apply_ffmpeg_opts(ydl_opts)
         _apply_ejs_opts(ydl_opts)
 
-        # PO token 주입 (age-gate/봇체크용) — 순정 호출에 token만 추가
-        video_id = extract_video_id(url)
-        if video_id:
-            # client="auto" 시 순정이 최종 선택할 클라와 일치하도록 web_embedded 기준 주입
-            # (순정은 쿠키 있으면 web/web_embedded 우선, 없으면 visionos→web_embedded)
-            from minint.pipeline.target_downloader import _has_configured_cookies
-            pot_client = "web" if _has_configured_cookies(self.cfg) else "web_embedded"
-            _apply_pot_opts(ydl_opts, video_id, client=pot_client)
+        # [F3] PO 토큰 직접 주입 폐지 — 필요 시점은 yt-dlp의 POT 프레임워크가
+        # 판단해 수급 플러그인에 요청한다(ADR-008). 앱의 클라이언트 추측
+        # (`web` vs `web_embedded`)이 순정 폴백을 덮어쓰던 결함 해소.
 
         # [P3-15b] `YoutubeDL(opts).extract_info(url, download=False)` →
         # 바이너리 subprocess 한 번. `ydl_opts`는 표에 있는 것만 CLI로 옮겨

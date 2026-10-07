@@ -270,7 +270,12 @@ bgutil은 버전 판정).
   필드 + `config.ytdlp_plugins_dir()` + planner/verifier/executor/manifest/bootstrap/committer
   배선. SCOPE 집합 변경 없음(YTDL 재사용). 계약 테스트 `tests/test_f2_plugin_supply.py`
   7건. 전수 1361 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
-- [ ] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
+- [x] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
+  (2026-10-07 코드: 3 함수 + facade 재수출 + `inject_pot` 배선 삭제. 서버 기동(`_ensure_pot_server_ready`)
+  은 유지 — 플러그인은 GET/POST만 하고 띄우지 않는다(ADR-008). 재시도 배선은 기존
+  `pot_retry_pending` 그대로 재활용(신규 상태 변수 0). 계약 테스트 `tests/test_f3_pot_delegation.py`
+  6건(AST 부재 4 + 행위 무주입 2). 구 `_extract_yt_id`·`extract_video_id`는 테스트 잔존 유틸로 유지.
+  가드레일 §40·❌ 항목 위임 서술로 갱신. 전수 1364 passed + 기존 Qt 오염 플레이키 2건(신규 0).)
 - [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
 - [ ] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
 - [x] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.

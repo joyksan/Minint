@@ -152,7 +152,7 @@
 - [ ] 37. **테스트 하네스의 실제 런타임/시그널 검증 의무 (v3.12.5)**: `inspect.getsource()` 문자열 grep 및 가짜 자작 클래스(`_View`)를 통한 단언 날조(Sham Test) 영구 금지. 프로덕션 객체의 상태 머신과 시그널을 직접 검증해야 함.
 - [ ] 38. **스모크 테스트의 비동기 워커 생존 및 논블로킹 해제 계약 (v3.12.5)**: `scripts/smoke_test.py`는 `_startup_coord._state`, `_pot_manager` 바인딩 및 이벤트 펌핑을 통해 백그라운드 크래시를 감지해야 하며, `win.close()`(모달 블로킹) 호출 절대 금지, `cancel()` + `deleteLater()` + `processEvents()`로 1초 내 안전 회수 보장.
 - [ ] 39. **오류 로그 새니타이징 및 TUI 컬럼 파괴 방어 (v3.12.5)**: `emit_error_standard` 등 오류 발행 계층은 메시지 내 구분자(`│`) 및 개행(`\r`, `\n`)을 공백(`" "`)으로 치환하여 TUI 4컬럼 조판 규격과 단일 라인 불변식을 절대 훼손하지 않아야 함.
-- [ ] 40. **연령제한 풀포맷 분석 및 다중 클라이언트 PO 토큰 보장 (v3.12.6)**: `_apply_pot_opts`는 yt-dlp 순정 권장 규격에 따라 `web`, `web_creator`, `web_embedded` 다중 클라이언트 및 gvs/일반 접두사(`web.gvs+TOKEN`, `web_creator.gvs+TOKEN`, `web+TOKEN`, `web_creator+TOKEN`)를 모두 공급해야 함. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 360p(포맷 18) 단일 포맷으로 다운그레이드되는 결함을 영구 차단하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함.
+- [ ] 40. **연령제한 풀포맷 분석 및 PO 토큰 위임 보장 (v3.12.6 → F3 개정)**: PO 토큰이 필요할 때 토큰을 공급하는 주체는 **수급 플러그인**이다(ADR-008). 앱은 `extractor_args`에 `po_token`·`visitor_data`를 직접 주입하지 않는다 — 클라이언트 추측이 순정 폴백을 덮어써 연령제한 영상이 360p(포맷 18)로 다운그레이드되던 결함을 구조적으로 차단한다. 연령제한 영상에서 `web_creator` 클라이언트가 GVS PO Token 부재로 다운그레이드되지 않으려면 플러그인 수급(F2)이 살아 있어야 하며, 다운로드 전 분석 단계에서도 실제 1080p, 720p 등 풀포맷(`v_list`)을 확보하여 UI 콤보박스와 로그에 정상 표출해야 함. 구 `_apply_pot_opts` 직접 주입은 F3에서 삭제됨.
 - [ ] 41. **POT 서버 프로세스 수명 보존 (v3.12.6)**: `_POTWorker._cleanup`에서 정상 바인딩 성공(`outcome[0] == True` 및 abort 아님) 시에는 `self._server_proc`를 종료하지 않고 `POTManager`로 핸들을 이관하여 상시 유지해야 함. 워커 스레드가 정상 종료될 때 자기가 띄운 서버를 즉시 `kill_tree`하여 토큰 수급 통로를 파괴하는 회귀 절대 금지.
 - [ ] 42. **pylib_bootstrap 모듈 캐시 불변식 (v3.12.6)**: `pylib_bootstrap.py`에서 `del sys.modules[mod_name]`을 절대 호출하지 않는다. 런타임에 모듈 캐시가 파괴되면 `YoutubeDL._ies`가 빈 목록(`[]`)으로 초기화되어 `No suitable extractor found for URL` 치명적 결함이 발생함.
 - [ ] 43. **작업 큐 경계 개행 불변식 (v3.13.0 BUG-25 전면 개정)**:
@@ -266,7 +266,7 @@
 - [ ] ❌ **스모크/자동화 테스트에서 `MainWindow.close()`를 직접 호출하는 것**: `ExitConfirmDialog`의 `.exec()` 모달 루프가 발동하여 CI/테스트 하네스가 영구 블로킹(타임아웃)되는 참사 방지.
 - [ ] ❌ **플랫폼 분기 가드(`@pytest.mark.skipif`) 없이 타깃 OS 전용 코드를 무단 단언하는 것**: macOS 전용 Bottle, Windows 전용 레지스트리/소리 등을 교차 환경에서 가드 없이 돌려 빌드를 깨뜨리는 행위 금지.
 - [ ] ❌ **로그 메시지에 구분자(`│`)나 개행(`\n`, `\r`)을 방치하여 TUI 컬럼을 폭파하는 것**: 에러 메시지 원문을 그대로 밀어넣어 4컬럼 조판 구조를 깨뜨리는 부주의한 로깅 금지.
-- [ ] ❌ **`_apply_pot_opts`에서 `web.gvs` 단일 토큰만 넘겨 연령제한 영상을 360p로 다운그레이드시키는 것**: yt-dlp의 `web_creator` 클라이언트는 전용 GVS PO Token(`web_creator.gvs+...`)을 요구하므로 단일 토큰 주입으로 포맷 누락을 유발하는 행위 전면 금지.
+- [ ] ❌ **앱이 `extractor_args`에 `po_token`을 직접 주입하는 것** (F3 개정 — 구 `_apply_pot_opts` 단일 토큰 항목): yt-dlp의 `web_creator` 클라이언트는 전용 GVS PO Token을 요구하므로, 앱의 추측 주입은 포맷 누락을 유발하고 순정 폴백을 덮어쓴다. 토큰 공급은 수급 플러그인에 위임한다(ADR-008).
 - [ ] ❌ **`_POTWorker._cleanup`에서 정상 가동된 `_server_proc`를 즉시 사살하는 것**: 서버 바인딩 성공 후 스레드가 종료될 때 프로세스를 함께 죽여 토큰 패칭을 영구 불능으로 만드는 회귀 금지.
 - [ ] ❌ **`pylib_bootstrap` 등에서 `del sys.modules`로 캐시를 날려 `No suitable extractor` 오류를 내는 것**: 모듈 딕셔너리를 임의 삭제하여 yt-dlp 추출기 레지스트리를 0개로 증발시키는 행위 금지.
 - [ ] ❌ **치지직 등 불필요한 플랫폼에 `POT [-]` 로그를 남발하거나 단일 작업 내 빈 줄을 남발하는 것**: 미디어 전환 시에만 1줄 분리(`add_concise_task_separator`)하고, PO 토큰이 불필요한 플랫폼은 POT 로깅을 전면 생략할 것.

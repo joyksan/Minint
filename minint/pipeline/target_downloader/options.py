@@ -15,7 +15,6 @@ from minint.core.client_opts import (
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
     _apply_post_opts,
-    _apply_pot_opts,
     _concurrent_fragments,
 )
 from minint.core.text_parser import get_filename_template
@@ -23,7 +22,6 @@ from minint.pipeline.target_downloader.container import (
     FALLBACK_CONTAINER,
     container_supports,
 )
-from minint.pipeline.target_downloader.naming import _extract_yt_id
 
 
 def _format_selector(ctx):
@@ -97,16 +95,16 @@ def _merge_container_for(ctx) -> str:
     return pref
 
 
-def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
-    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키/PO 토큰 주입.
+def _make_ytdl_opts(ctx, fmt, url):
+    """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키.
 
     [v3.13.0 순정 위임] 클라이언트 강제 인자를 제거했다. 클라이언트를
     지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이 덮어써져
     순정이 못 고르는 상황을 앱이 못 고르게 된다. 지정하지 않으면 순정이
     visionos → web_embedded → tv_downgraded → … 순으로 스스로 폴백한다.
 
-    Args:
-        inject_pot: True면 PO token 주입 (POT 서버 기동 후 재시도용).
+    [F3] PO 토큰 직접 주입 폐지 — 필요 시점은 yt-dlp의 POT 프레임워크가
+    판단해 수급 플러그인에 요청한다(ADR-008). `inject_pot` 파라미터 삭제.
     """
     opts = {
         "logger": ctx.logger,
@@ -138,12 +136,6 @@ def _make_ytdl_opts(ctx, fmt, url, inject_pot=False):
     _apply_ffmpeg_opts(opts)
     _apply_post_opts(opts, ctx.cfg)
     _apply_ejs_opts(opts)
-
-    # PO 토큰 주입 (POT 서버 재시도 시)
-    if inject_pot:
-        video_id = _extract_yt_id(url)
-        if video_id:
-            _apply_pot_opts(opts, video_id, client="web")
 
     return opts
 

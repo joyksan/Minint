@@ -306,10 +306,14 @@ class TestPotProviderFacade:
 
     def test_reexports_from_po_client(self):
         """facade가 minint.infra.po_client 함수들을 올리바르게 재수출하는지 확인."""
-        for name in ["DEFAULT_HOST", "DEFAULT_PORT", "probe_server", "fetch_po_token"]:
+        # [F3] fetch_po_token은 삭제됨 — 직접 주입 폐지(ADR-008). 목록에
+        # 다시 넣으면 위임이 깨진 것이므로 이 단언이 방벽이다.
+        for name in ["DEFAULT_HOST", "DEFAULT_PORT", "probe_server"]:
             assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
             assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.po_client, name), \
                 f"pot_provider.{name} is not po_client.{name}"
+        assert not hasattr(minint.infra.pot_provider_service, "fetch_po_token")
+        assert not hasattr(minint.infra.pot_provider_service, "clean_stale_plugin")
 
 
 class TestContextPipelineFlow:

@@ -229,20 +229,6 @@ def kill_tree(proc: subprocess.Popen | None) -> None:
         kill_tree_platform(proc)
 
 
-def clean_stale_plugin() -> bool:
-    """구버전 yt-dlp 플러그인 디렉터리 정리."""
-    roots = [
-        os.path.join(get_writable_base(), "yt_dlp_plugins"),
-        os.path.join(get_writable_base(), "components", "yt-dlp", "yt_dlp_plugins"),
-    ]
-    removed = False
-    for d in roots:
-        if os.path.isdir(d):
-            shutil.rmtree(d, ignore_errors=True)
-            removed = True
-    return removed
-
-
 def _wait_port(seconds: float, log_full_func=None) -> bool:
     """포트가 열릴 때까지 폴링."""
     deadline = time.monotonic() + seconds

@@ -292,7 +292,7 @@ def _heal_dependency(
     return interceptor.intercept(ex)
 
 
-def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
+def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
     """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
 
     [v3.13.0 순정 위임] 예전엔 `_QUALITY_CLIENT_CHAIN`("web" → "web_safari"
@@ -312,7 +312,7 @@ def _try_download(ctx, url: str, inject_pot: bool) -> tuple[bool, dict | None]:
     사용자는 다운로드가 진행되는 줄 알고 기다린다. 재시도 1회가 실패하면
     원래 예외를 그대로 올려 상위(안내/스킵)가 원인을 보여준다.
     """
-    opts = _make_ytdl_opts(ctx, {}, url, inject_pot=inject_pot)
+    opts = _make_ytdl_opts(ctx, {}, url)
 
     try:
         return True, _yt_download(url, opts)
@@ -353,10 +353,11 @@ def _download_vod(ctx, url: str) -> bool | str:
         return "skip"
 
     # 2. 단일 호출 (클라이언트 지정 없음 — 순정 체인이 스스로 폴백한다)
-    #    POT 토큰은 web 계열에서만 의미가 있으므로 순정 호출 **앞단**에
-    #    서버를 준비시켜 주되, 클라이언트를 강제하지는 않는다.
-    inject_pot = _ensure_pot_server_ready(ctx)
-    success, result = _try_download(ctx, url, inject_pot)
+    #    [F3] 주입은 플러그인이 하지만 서버는 앱이 미리 준비한다 —
+    #    플러그인은 GET/POST만 하고 띄우지 않는다(ADR-008). 반환값은
+    #    주입 여부였으므로 버리고, 기동 부수효과만 취한다.
+    _ensure_pot_server_ready(ctx)
+    success, result = _try_download(ctx, url)
 
     if success:
         info = result

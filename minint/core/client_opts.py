@@ -163,45 +163,6 @@ def _apply_light_analysis_opts(opts):
     return opts
 
 
-def _apply_pot_opts(opts, video_id, client="web_embedded"):
-    """bgutil 독립 서버에서 PO 토큰을 직접 패칭해 extractor_args로 주입.
-
-    [변경] 기존 Python 플러그인(yt_dlp_plugins/getpot_bgutil) 자동 주입을
-    제거하고, 앱이 bgutil HTTP 서버에 POST /get_pot를 직접 호출해
-    `youtube:po_token=CLIENT.gvs+TOKEN` 형태로 명시 전달한다.
-    - 플러그인 제거 → 토큰 생성이 블랙박스가 아니라 앱이 완전히 제어
-    - 서버 미기동 시 기존 빌드가 있으면 즉시 온디맨드 스폰하여 연령제한 풀포맷 확보
-    - 연령제한(web_creator) 및 일반(web/web_embedded) 클라이언트 모두에 GVS 토큰 공급
-    - [결함 2 수리] visitorData 함께 주입 → 세션 바인딩 유지
-    """
-    if not video_id:
-        return opts
-    import importlib
-    po_client = importlib.import_module("minint.infra.po_client")
-    # 서버 미기동 시 빌드 산출물이 있으면 온디맨드 스폰
-    if not po_client.probe_server().reachable:
-        try:
-            pot_server_service = importlib.import_module("minint.infra.pot_server_service")
-            if pot_server_service.built_server_js():
-                pot_server_service._spawn_existing()
-        except Exception:  # noqa: BLE001, S110 — 온디맨드 스폰 실패 시 토큰 조회 계속 진행 (best-effort)
-            pass
-
-    token, visitor_data = po_client.fetch_po_token(video_id)
-    if not token:
-        return opts
-    ea = opts.setdefault("extractor_args", {}).setdefault("youtube", {})
-    # po_token은 list[str] — web, web_creator, web_embedded 다중 클라이언트 지원
-    targets = {client, "web", "web_creator"}
-    for c in targets:
-        ea.setdefault("po_token", []).append(f"{c}.gvs+{token}")
-        ea.setdefault("po_token", []).append(f"{c}+{token}")
-    # [결함 2 수리] visitor_data 주입 — 세션 바인딩으로 403 방지
-    if visitor_data:
-        ea.setdefault("visitor_data", []).append(visitor_data)
-    return opts
-
-
 def _dedupe_by_label(formats):
     """표시 라벨이 동일한 포맷은 대표 1개만 남긴다 (라이브 HLS 중복 제거).
 

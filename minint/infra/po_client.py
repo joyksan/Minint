@@ -9,7 +9,6 @@
   이제 옵션 빌더·버전 체커는 본 leaf만 본다.
 - 의존: 표준 라이브러리만 — Qt/워커 무의존, 어디서 import해도 안전.
 """
-import json
 import re
 import socket
 import urllib.error
@@ -86,35 +85,6 @@ def probe_server(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1.5) -> ProbeResu
             return ProbeResult(False, ProbeState.NO_RESPONSE, "ping no response")
     except OSError:
         return ProbeResult(False, ProbeState.DOWN)
-
-
-def fetch_po_token(video_id, host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=5):
-    """bgutil 독립 서버에서 PO 토큰 직접 패칭 (플러그인 우회).
-
-    POST /get_pot {"content_binding": video_id} → {"poToken": "...", "visitorData": "..."}
-    서버 미기동/오류 시 None 반환 — 호출부는 PO 없이 진행.
-    
-    Returns:
-        tuple: (po_token, visitor_data) 또는 (None, None)
-    """
-    url = f"http://{host}:{port}/get_pot"
-    try:
-        body = json.dumps({"content_binding": video_id}).encode("utf-8")
-        req = urllib.request.Request(
-            url, data=body, method="POST",
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        token = data.get("poToken") or ""
-        visitor_data = data.get("visitorData") or ""
-        if token:
-            return token, visitor_data
-    except Exception as e:  # noqa: BLE001 — 토큰 패칭 실패는 (None, None) 폴백
-        # [Silent fallback 제거] 예외를 삼키지 않고 로그
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        raw_log.raw("POT", f"fetch_po_token error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
-    return None, None
 
 
 def extract_video_id(url):

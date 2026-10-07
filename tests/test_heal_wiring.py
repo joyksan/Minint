@@ -44,7 +44,7 @@ def wired(monkeypatch):
     그래서 판정은 **진짜 `analyze()`**에 맡기고, 실행(다운로드)만 막는다.
     """
     monkeypatch.setattr(
-        yv, "_make_ytdl_opts", lambda ctx, a, url, inject_pot=False: {}
+        yv, "_make_ytdl_opts", lambda ctx, a, url: {}
     )
     return yv
 
@@ -190,7 +190,7 @@ class TestHealTriggeredOnDependencyFault:
             lambda ex, _ctx=None: healed.append(ex) or True,
         )
 
-        ok, _info = wired._try_download(_ctx(), "u", False)
+        ok, _info = wired._try_download(_ctx(), "u")
         assert ok is True
         assert c.n == 2, f"다운로드 {c.n}회 — heal 후 재시도 1회가 아니다"
         assert len(healed) == 1, f"heal {len(healed)}회 발동"
@@ -206,7 +206,7 @@ class TestHealTriggeredOnDependencyFault:
         monkeypatch.setattr(yv, "_yt_download", _dl)
         monkeypatch.setattr(yv, "_heal_dependency", lambda ex, _ctx=None: False)
 
-        ok, _err = wired._try_download(_ctx(), "u", False)
+        ok, _err = wired._try_download(_ctx(), "u")
         assert ok is False
         assert c.n == 1, f"heal 실패 후에도 재시도했다 ({c.n}회)"
 
@@ -221,7 +221,7 @@ class TestHealTriggeredOnDependencyFault:
         monkeypatch.setattr(yv, "_yt_download", _dl)
         monkeypatch.setattr(yv, "_heal_dependency", lambda ex, _ctx=None: True)
 
-        ok, _err = wired._try_download(_ctx(), "u", False)
+        ok, _err = wired._try_download(_ctx(), "u")
         assert ok is False
         assert c.n == 2, f"다운로드 {c.n}회 — 상한 1회를 넘었다"
 
@@ -260,7 +260,7 @@ class TestBusinessErrorNeverHeals:
         monkeypatch.setattr(yv, "_yt_download", _dl)
         monkeypatch.setattr(yv, "_heal_dependency", _decide)
 
-        ok, _err = wired._try_download(_ctx(), "u", False)
+        ok, _err = wired._try_download(_ctx(), "u")
         assert ok is False
         assert c.n == 1, f"비즈니스 에러에 재시도했다 ({c.n}회)"
         assert healed == [], f"비즈니스 에러에 heal이 붙었다: {msg}"
