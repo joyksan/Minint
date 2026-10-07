@@ -183,8 +183,13 @@ bgutil은 버전 판정).
   남은 AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 (사용자 실측 대기).
 - [ ] **C2 (최종 단계, 연기)**: F12 layer/module 컬럼 제거 — 디버그 용도 종료 후 3컬럼을 최종형으로.
   AC: F12 창·파일 로그에서 layer/module 태그 0건 + suite 그린. (착수 조건: 사용자 "최종" 선언)
-- [ ] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
+- [x] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
   (55자 절단은 TUI 렌더 한정). AC: 절단 지점 있으면 A-list로 편입, 없으면 "없음" 마감.
+  (2026-10-07 감사: finalizer `reason.detail` 증발 1건 확정 — `emit_error_standard(summary,"")`가
+  cause 정규화로 액션/TUI 변형 + `detail=""`로 F12에 코드만 남김. `LogEvent(msg=summary,
+  detail=reason.detail)` 단일 발행으로 수정 + `emit_error_standard` 긴 원인 detail 보존
+  하드닝. 테스트 `tests/test_c3_f12_no_truncation.py` 2건. 4096 안전캡·`truncate_for_full_log`
+  6줄/160자(view)·`sanitize_module_name` 13자는 의도된 TUI/view 계약으로 유지, A-list 편입 없음.)
 
 ## 목록 B — 역파싱 census 기반 (`20261006_REVERSE_PARSING_CENSUS.md`, 확정 35건)
 

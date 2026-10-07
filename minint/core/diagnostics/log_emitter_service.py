@@ -664,9 +664,15 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     # 종전 `msg = f"{cause} → {action}"`은 F12에 "F12를 확인하라"는 자기지시문을
     # 남겼다 (LOGGING_POLICY §5.2-7). TUI 표시 문자열(spans 합)은 종전과 동일하고,
     # F12/파일(msg+detail)에서 action만 사라진다.
+    cause_full = _sanitize(cause_std)
     msg = _sanitize(cause_std)
     # 길이 제한
     msg = _truncate_msg(msg)
+    # [C3] 긴 원인 보존 — msg 55자 절단 시 원문은 detail로 (F12/파일).
+    # action 원문이 있으면 detail은 이미 그것이고, 없으면 원인이 잘린 것이다.
+    # detail이 비어 있는데 msg가 잘렸으면 F12에서 꼬리를 복원할 수 없다.
+    if not detail and len(cause_full) > len(msg):
+        detail = cause_full
     if action_std:
         spans: tuple[tuple[str, str], ...] | None = (
             (msg, "value"), (f" → {action_std}", "action"),

@@ -11,7 +11,7 @@ import os
 
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.core.diagnostics.log_event import LogEvent
 from minint.core.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import _DL_PROGRESS_ID, emit_dl
 
@@ -53,8 +53,20 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                     f"got {type(reason).__name__}"
                 )
             # ErrorCode 기반 분기 — 문자열 파싱 제거
-            summary = reason.summary()  # "<원인> → <액션>" 형식
-            raw_log.raw("dl", emit_error_standard("DL", platform_of_ctx(ctx), summary, ""), to_tui=True)
+            # [C3] TUI=summary, F12=detail 단일 발행 — summary만 보내면 원문 증발.
+            # emit_error_standard(summary, "")는 cause 정규화로 액션을 버리고
+            # detail=""이라 F12에 코드만 남았다 (실측: 404 원문 58자 소실).
+            summary = reason.summary()  # "<원인> → <액션>" 형식 (TUI, 55자 내)
+            raw_log.raw(
+                "dl",
+                LogEvent(
+                    stage="DL", status="FAIL",
+                    scope=platform_of_ctx(ctx),
+                    msg=summary, detail=reason.detail,
+                    is_error=True,
+                ),
+                to_tui=True,
+            )
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
     if ctx.state["canceled"]:
