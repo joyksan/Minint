@@ -84,7 +84,7 @@ def test_card_role_colors():
     assert len(by_color.get(LOG_COLOR_CARD_ACCENT, [])) >= 2
     assert "398" in by_color.get(LOG_COLOR_FORMAT_ID, [])
     assert "251" in by_color.get(LOG_COLOR_FORMAT_ID, [])
-    assert by_color.get(LOG_COLOR_CARD_SUBTLE) == ["VOD"]
+    assert by_color.get(LOG_COLOR_CARD_SUBTLE) == ["VOD  "]
     assert any("H264" in t for t in by_color.get(LOG_COLOR_CARD_DIM, []))
 
 

@@ -265,6 +265,11 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
         res_w = max(res_w, _display_width(res))
         vc_w = max(vc_w, _display_width(short_codec(item.get("vcodec")) or "-"))
         vb_w = max(vb_w, _display_width(_fmt_stream_bitrate(item.get("tbr") or item.get("bitrate"))))
+        # [U17] 결합형(V+A 한 행)은 오디오열이 비어 acodec이 v쪽에만 있다.
+        # 여기서 안 세면 `AAC-LC`(6자)가 4칸에 넘쳐 뒷열이 밀린다.
+        vac = item.get("acodec")
+        if vac and str(vac).lower() not in ("none", ""):
+            ac_w = max(ac_w, _display_width(short_codec(vac)))
         asr_w = max(asr_w, _display_width(_asr_text(_item_asr(item))))
     for item in a_list or []:
         acodec = item.get("acodec")
@@ -351,6 +356,11 @@ def format_analysis_card_spans(
     spans: list[tuple[str, str]] = []
     spans.append(("▪ ", "accent"))
     spans.append((_pad_to(res, w["res"]) + "  ", "accent"))
+    # [U17] KIND를 해상도 바로 뒤로 — ID가 길어져도 종류가 끝으로
+    # 밀려나지 않는다. 색 역할은 그대로(subtle).
+    kind = str(media_kind or "VOD").upper()
+    avail = f" ({availability})" if availability and availability != "-" else ""
+    spans.append((f"{kind}{avail}  ", "subtle"))
     if top_v:
         spans.append((_pad_to(v_short, w["vcodec"]) + " ", "dim"))
         spans.append((_pad_to(v_br, w["vbr"]) + " ", "dim"))
@@ -359,13 +369,15 @@ def format_analysis_card_spans(
         spans.append((" " * (w["vcodec"] + 1 + w["vbr"] + 1), "value"))
     spans.append(("· ", "value"))
     spans.append((_pad_to(short_codec(acodec) if acodec else "-", w["acodec"]) + " ", "dim"))
-    spans.append((_pad_to(a_br, w["abr"]), "dim"))
     asr = 0
     for src in (top_a, top_v):
         asr = _item_asr(src)
         if asr:
             break
-    spans.append((_pad_to(_asr_text(asr), w["asr"]), "dim"))
+    # [U17] 값 없는 열은 패딩째 버린다 — 빈 abr(5)+asr(8)이 `AAC-LC` 뒤에
+    # 14칸 공백을 만들던 범인. 값 있으면 기존 폭 유지.
+    spans.append((_pad_to(a_br, w["abr"]) if a_br else "", "dim"))
+    spans.append((_pad_to(_asr_text(asr), w["asr"]) if asr else "", "dim"))
 
     v_fid = str((top_v or {}).get("format_id") or (top_v or {}).get("id") or "").strip()
     a_fid = str((top_a or {}).get("format_id") or (top_a or {}).get("id") or "").strip()
@@ -379,13 +391,11 @@ def format_analysis_card_spans(
             if i:
                 spans.append(("·", "value"))
             spans.append((fid, "format_id"))
-        # [실측 수정 3b] ID 쌍 뒤 패딩 — 최장 쌍 기준이라 KIND 열이 안 흔들린다.
-        inner = _display_width("·".join(disp))
-        spans.append((")" + " " * max(2, w["ids"] - inner), "value"))
+        # [U17] IDs 뒤 패딩 삭제 — KIND가 앞으로 오면서 뒤에 정렬할
+        # 대상이 없어졌다. 줄 끝 공백은 `endswith` spans 검증을 깨서
+        # 색 전체를 날린다 (실측: 카드 무색).
+        spans.append((")", "value"))
 
-    kind = str(media_kind or "VOD").upper()
-    avail = f" ({availability})" if availability and availability != "-" else ""
-    spans.append((f"{kind}{avail}", "subtle"))
     return spans
 
 

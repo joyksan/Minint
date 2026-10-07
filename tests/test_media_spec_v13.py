@@ -22,7 +22,7 @@ class TestNewSpecLayout:
         a = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
         spec = _spec(v, a)
         assert spec == (
-            "▪ 720p25   AV1  51k   · OPUS 143k         (398·251)  VOD (public)"
+            "▪ 720p25   VOD (public)  AV1  51k   · OPUS 143k (398·251)"
         ), f"기대 형식 불일치: {spec!r}"
 
     def test_fixed_columns_align_across_resolutions(self):
