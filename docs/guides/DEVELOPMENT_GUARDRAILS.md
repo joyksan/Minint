@@ -291,3 +291,9 @@
 | **Markdown** | `.md` 파일 LF 유지 |
 | **바이너리** | 이미지/폰트/실행 파일은 `.gitattributes`에서 binary 지정 |
 | **문서 미러** | `.py`가 원본, `mirrors/*.md` + `mirrors/minint_codebase.md` 합본은 `python scripts/sync_mirrors.py` 자동 생성. 손수정 금지 |
+- [ ] 46. **오디오 화질 정렬 단일 출처 (v4.0.0 실측 U22)**: 오디오 정렬 키는 `core.media.audio_quality_key` — `(코덱 랭크, abr)` 순서다. 비트레이트 선행(`(abr, rank)`)으로의 회귀 금지 — 압축 효율이 좋은 코덱(opus 128k)이 AAC 129k에 지던 전도 실측. analyzer는 키를 갖다 쓰기만 하고 순서를 재정의하지 않는다. 비디오 `(height, fps, rank, tbr)`는 불변.
+- [ ] 47. **원본 오디오 필터 (v4.0.0 실측 U23)**: yt-dlp은 원본 태그를 주지 않는다. 판정은 구조로만 — `^(\d+)-(\d+)$` itag별 **최대 접미사** 생존(`-1`, `-20`). `MORE INFO` 문자열(`dubbed`/`original`) 판독 금지 (§12-48 렌더 문자열 역추론). 대시 없는 구형 ID·비숫자 접미사(`251-drc`)는 단일 취급. 필터가 빈손이면 원본 목록 유지 (빈 표 금지). 입력 순서 유지 (정렬 결과 보존).
+- [ ] 48. **표시 ID ≠ 매칭 ID (v4.0.0 실측 U24)**: `base_format_id`(`251-1`→`251`)는 **표시 전용**. 다운로드·선택 매칭은 풀 ID(`FormatRow.id`, dict `format_id`)로만 한다. 표시를 짧게 했다고 매칭 키를 자르는 회귀 금지. 카드·표는 같은 헬퍼를 쓴다.
+- [ ] 49. **스크롤 3원칙 (v4.0.0 실측 U25–U26)**: 스크롤의 주인은 사용자다. (가) append는 **스티키 바텀** — 진입 시점 바닥+2px 안에 있을 때만 새 바닥을 따라간다. 위를 보고 있으면 백그라운드 로그가 끌고 내려가는 회귀 금지. (나) reflow는 **위치 보존** — 재조판·창 조절이 스크롤바를 바닥에 박는 회귀 금지 (새 로그 점프는 append 담당). (다) 선택행 **추적** — pick 표 이동 후 행이 뷰포트 밖일 때만 최소 이동. 안에 있으면 no-op. 마우스 클릭(항상 가시행)은 점프 없음.
+- [ ] 50. **Select/Start 분리 (v4.0.0 실측 U21)**: 포맷 확정(`_on_format_confirmed`)은 `_picked_format` 저장만 하고 다운로드를 시작하지 않는다. Start(`toggle_download`)는 저장 선택을 **URL 일치 시에만** 적용하고, 바뀌었으면 `auto`. 확정 시점에 다운로드 호출을 붙이는 회귀 금지.
+- [ ] 51. **치치직 HTTP 다운로드 3원칙 (v4.0.0 실측 U15–U16)**: (가) 출력은 `download_path` 합류 — CWD 낙하 금지. (나) 매 청크 취소 확인 — ESC 무시 런어웨이(400MB+ 실측) 회귀 금지. 취소 시 부분 파일 삭제 후 `UserCanceledDownload`로 dispatch ABORT 마감에 맡긴다. (다) 진행 틱 — Content-Length 있으면 %, 없으면 바운스 펄스, DL 슬롯 제자리(`component_id` + `is_progress`).
