@@ -363,7 +363,8 @@ class ConciseLogConsole:
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
                component_id: str | None = None, is_progress: bool = False,
                verdict: dict | None = None, verbatim: bool = False,
-               row_ids: list | None = None, spans=None, media_ref: str | None = None):
+               row_ids: list | None = None, spans=None, media_ref: str | None = None,
+               line_spans: list | None = None):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
 
         [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
@@ -442,6 +443,7 @@ class ConciseLogConsole:
              "row_ids": list(row_ids) if row_ids is not None else None,
              # [B5] 발행 시점 확정 토큰 — reflow 때도 문자열을 뜯지 않는다.
              "spans": list(spans) if spans is not None else None,
+             "line_spans": list(line_spans) if line_spans is not None else None,
              # [B2] 클릭 원자 참조 — reflow 때도 블록에 복원한다.
              "media_ref": media_ref}
         )
@@ -455,7 +457,7 @@ class ConciseLogConsole:
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
-            bool(verbatim), row_ids, spans, media_ref,
+            bool(verbatim), row_ids, spans, media_ref, line_spans,
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -471,7 +473,8 @@ class ConciseLogConsole:
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
 
-    def replace_component(self, component_id: str, msg: str, *, is_error: bool = False, spans=None) -> bool:
+    def replace_component(self, component_id: str, msg: str, *, is_error: bool = False,
+                            spans=None, line_spans=None) -> bool:
         """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
         for entry in self._buffer:
             if entry.get("component_id") == component_id:
@@ -479,6 +482,8 @@ class ConciseLogConsole:
                 entry["is_error"] = is_error
                 if spans is not None:
                     entry["spans"] = list(spans)
+                if line_spans is not None:
+                    entry["line_spans"] = list(line_spans)
                 self.reflow()
                 return True
         return False
@@ -752,7 +757,7 @@ class ConciseLogConsole:
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
                         verdict=None, verbatim=False, row_ids=None, spans=None,
-                        media_ref: str | None = None):
+                        media_ref: str | None = None, line_spans=None):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
@@ -762,9 +767,12 @@ class ConciseLogConsole:
         삽입 블록에 표시를 남겨 그리드 오버레이가 건너뛰게 한다.
         [row_ids] 삽입 줄과 1:1 대응하는 행 번호 (pick 표 클릭 매핑용).
         wrap 등으로 개수가 어긋나면 무시한다.
+        [line_spans] 줄별 [(텍스트, 역할)] — pick 표 선택 구간 민트용.
+        lines와 1:1. 클램프 절단과 어긋나면 그 줄은 중립으로 둔다.
         """
         inserted = 0
         lines = msg.split("\n")
+        li = 0
         for idx, raw in enumerate(lines):
             for f_idx, line in enumerate(_flow_lines(raw, no_wrap)):
                 if idx > 0 or f_idx > 0:
@@ -777,22 +785,28 @@ class ConciseLogConsole:
                         pass
                 inserted += 1
                 line = self._render_clamp(line)
-                if verbatim:
-                    # [U14] 선택행 민트 — verbatim 유일 생산자가 pick 표이고
-                    # `> `는 선택행에만 찍히므로, 접두로 색을 가른다.
-                    # 키보드·마우스 이동은 표 전체를 재조판하므로(replace→
-                    # reflow) 하이라이트가 선택을 따라간다. spans 배선 없이
-                    # 된다 — 줄 단위 색이라 토큰 분해가 필요 없다.
+                seg = (line_spans[li] if line_spans is not None
+                       and li < len(line_spans) else None)
+                li += 1
+                fitted, ell = _fit_spans(seg, line) if seg is not None else (None, False)
+                if fitted is not None:
+                    # [U18] 줄별 구간 색 — 좌우 선택을 따로 칠한다.
+                    for text, color in _spans_to_segments(fitted):
+                        self._insert_split_emoji(cursor, text, color)
+                    if ell:
+                        self._insert_split_emoji(cursor, "…", LOG_COLOR_VALUE)
+                elif verbatim:
+                    # [U14] 선택행 민트 — line_spans 없는 구 경로 폴백.
                     color = (LOG_COLOR_ACCENT if line.startswith("> ")
                              else LOG_COLOR_VALUE)
                     self._insert_split_emoji(cursor, line, color)
                 elif fg_color is not None:
                     self._insert_split_emoji(cursor, line, fg_color)
                 else:
-                    for seg, color in _line_segments(
+                    for seg_text, color in _line_segments(
                         line, is_error, is_status, verdict, spans
                     ):
-                        self._insert_split_emoji(cursor, seg, color)
+                        self._insert_split_emoji(cursor, seg_text, color)
         if verbatim:
             rows = list(row_ids) if row_ids is not None else []
             self._mark_verbatim_blocks(cursor, inserted, rows or None)
@@ -952,6 +966,7 @@ class ConciseLogConsole:
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
                 e.get("no_wrap", False), e.get("verdict"), bool(e.get("verbatim", False)),
                 e.get("row_ids"), e.get("spans"), e.get("media_ref"),
+                e.get("line_spans"),
             )
 
         # 바닥 여백 상시 유지
@@ -1201,6 +1216,7 @@ def _spans_to_segments(spans):
         "accent": LOG_COLOR_CARD_ACCENT,
         "dim": LOG_COLOR_CARD_DIM,
         "subtle": LOG_COLOR_CARD_SUBTLE,
+        "pick_sel": LOG_COLOR_ACCENT,
         "bar_filled": LOG_COLOR_BAR_FILLED,
         "bar_head": LOG_COLOR_BAR_HEAD,
         "bar_empty": LOG_COLOR_BAR_EMPTY,
@@ -1209,6 +1225,32 @@ def _spans_to_segments(spans):
         (text, _ROLE_COLORS.get(role, LOG_COLOR_VALUE))
         for text, role in spans if text
     ]
+
+
+def _fit_spans(seg, line):
+    """spans를 클램프된 줄에 맞춘다 — returns (spans|None, ellipsis?).
+
+    [왜 필요한가] 줄별 spans는 발행 시점 전체 폭으로 조판되지만,
+    `_render_clamp`가 뷰포트 예산에서 꼬리를 `…`로 자를 수 있다.
+    그대로 두면 줄과 어긋나 색이 통째로 틀어지므로, 보이는 만큼만
+    잘라낸다. 끝내 맞지 않으면 None (중립 폴백).
+    """
+    joined = "".join(t for t, _r in seg)
+    if joined == line:
+        return seg, False
+    if line.endswith("…") and joined.startswith(line[:-1]):
+        keep = len(line) - 1
+        out, n = [], 0
+        for text, role in seg:
+            if n + len(text) <= keep:
+                out.append((text, role))
+                n += len(text)
+            else:
+                if n < keep:
+                    out.append((text[:keep - n], role))
+                break
+        return out, True
+    return None, False
 
 
 def _line_segments(line, is_error, is_status=False, verdict=None, spans=None):

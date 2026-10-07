@@ -51,8 +51,9 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
         if _canceled():
             raise UserCanceledDownload("canceled by user")
         with urllib.request.urlopen(req, timeout=30) as resp, open(out_path, "wb") as f:
+            getheader = getattr(resp, "getheader", None)
             try:
-                total = int(resp.getheader("Content-Length") or 0)
+                total = int(getheader("Content-Length") or 0) if getheader else 0
             except (TypeError, ValueError):
                 total = 0
             received = 0

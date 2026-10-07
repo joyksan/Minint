@@ -6,6 +6,12 @@
 표이므로 `> ` 접두 줄만 민트로 찍는다.
 """
 
+from PySide6.QtWidgets import QApplication
+
+from minint.ui.components.format_picker_overlay import FormatPickerController
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.theme import LOG_COLOR_ACCENT
+
 _VDICTS = [
     {"format_id": "hls-1080p", "height": 1080, "fps": 60, "tbr": 8384,
      "vcodec": "avc1.64002A", "acodec": "mp4a.40.2",
@@ -17,9 +23,6 @@ _VDICTS = [
 
 
 def _mint_texts(console):
-    from PySide6.QtGui import QTextCursor
-
-    from minint.ui.theme import LOG_COLOR_ACCENT
 
     doc = console.te.document()
     blk = doc.begin()
@@ -27,22 +30,23 @@ def _mint_texts(console):
     while blk.isValid():
         text = blk.text()
         if text.strip():
-            cur = QTextCursor(blk)
-            cur.setPosition(blk.position())
-            fg = cur.charFormat().foreground().color().name()
-            if fg == LOG_COLOR_ACCENT:
-                hits.append(text)
+            it = blk.begin()
+            mint_here = []
+            while not it.atEnd():
+                frag = it.fragment()
+                if frag.isValid():
+                    fg = frag.charFormat().foreground().color().name()
+                    if fg == LOG_COLOR_ACCENT:
+                        mint_here.append(frag.text())
+                it += 1
+            if mint_here:
+                hits.append("".join(mint_here))
         blk = blk.next()
     return hits
 
 
 def test_selected_row_is_mint_and_follows_move():
-    from PySide6.QtWidgets import QApplication
 
-    from minint.ui.components.format_picker_overlay import (
-        FormatPickerController,
-    )
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
 
     QApplication.instance() or QApplication([])
     ctrl = FormatPickerController(list(_VDICTS), [])
@@ -59,3 +63,71 @@ def test_selected_row_is_mint_and_follows_move():
     hits = _mint_texts(console)
     assert len(hits) == 1
     assert "hls-144p" in hits[0]
+
+
+_DUAL_V = [
+    {"format_id": "298", "height": 720, "fps": 60, "tbr": 1100,
+     "vcodec": "avc1", "acodec": "none", "ext": "mp4"},
+    {"format_id": "302", "height": 720, "fps": 60, "tbr": 715,
+     "vcodec": "vp09", "acodec": "none", "ext": "webm"},
+]
+_DUAL_A = [
+    {"format_id": "251-0", "abr": 128, "acodec": "opus", "ext": "webm"},
+    {"format_id": "250-1", "abr": 61, "acodec": "opus", "ext": "webm"},
+]
+
+
+def _block_fragments(console):
+    """블록별 [(텍스트, 전경색)] — 좌우 구간 색 판정용."""
+    doc = console.te.document()
+    blk = doc.begin()
+    out = []
+    while blk.isValid():
+        frags = []
+        it = blk.begin()
+        while not it.atEnd():
+            frag = it.fragment()
+            if frag.isValid():
+                fg = frag.charFormat().foreground().color().name()
+                frags.append((frag.text(), fg))
+            it += 1
+        out.append((blk.text(), frags))
+        blk = blk.next()
+    return out
+
+
+def test_dual_mints_each_side_without_bleed():
+    """분할표 — 비디오 선택은 비디오 구간만 민트 (오디오 전염 금지)."""
+
+
+    QApplication.instance() or QApplication([])
+    ctrl = FormatPickerController(list(_DUAL_V), list(_DUAL_A))
+    assert ctrl.is_combined is False
+
+    te = GridTextEdit()
+    te.resize(2000, 800)  # 오프스크린 기본 폭에선 장표가 클램프된다
+    te.show()
+    console = ConciseLogConsole(te)
+    ctrl.set_console(console)
+
+    ctrl.video_index = 0
+    ctrl.audio_index = 1
+    ctrl.render_to_console()
+    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t]
+    assert len(rows) == 1
+    _text, frags = rows[0]
+    mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
+    plain = "".join(t for (t, c) in frags if c != LOG_COLOR_ACCENT)
+    assert "298" in mint and "251-0" in plain
+
+    # 오디오로 넘어가도 비디오 민트는 꺼지지 않는다 (선택≠포커스).
+    ctrl.on_right()
+    ctrl.on_up()
+    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t]
+    _text, frags = rows[0]
+    mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
+    assert "298" in mint and "251-0" in mint
+    rows_a = [(t, f) for (t, f) in _block_fragments(console) if "250-1" in t]
+    _text_a, frags_a = rows_a[0]
+    mint_a = "".join(t for (t, c) in frags_a if c == LOG_COLOR_ACCENT)
+    assert "250-1" not in mint_a

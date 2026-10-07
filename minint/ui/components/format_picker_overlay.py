@@ -470,9 +470,9 @@ class FormatPickerController(QObject):
         """
         if self._console is None:
             return
-        from minint.core.media import format_picker_block
+        from minint.core.media import format_picker_table
 
-        lines, row_ids = format_picker_block(
+        lines, row_ids, line_spans = format_picker_table(
             self._v_rows,
             self._a_rows,
             focus=self._focus_column,
@@ -480,7 +480,14 @@ class FormatPickerController(QObject):
             sel_a=self._audio_index,
         )
         # 전체 블록을 단일 component_id로 관리
-        if self._console.replace_component(self.COMPONENT_ID, "\n".join(lines)):
+        try:
+            replaced = self._console.replace_component(
+                self.COMPONENT_ID, "\n".join(lines), line_spans=line_spans)
+        except TypeError:
+            # 구 콘솔 API — 줄별 spans 없이 교체한다.
+            replaced = self._console.replace_component(
+                self.COMPONENT_ID, "\n".join(lines))
+        if replaced:
             return
         append = getattr(self._console, "append", None)
         if callable(append):
@@ -488,7 +495,7 @@ class FormatPickerController(QObject):
                 append(
                     "\n".join(lines), False, False, None, True,
                     component_id=self.COMPONENT_ID, verbatim=True,
-                    row_ids=row_ids,
+                    row_ids=row_ids, line_spans=line_spans,
                 )
             except TypeError:
                 # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.

@@ -625,15 +625,23 @@ def format_picker_lines(
 
 def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
     """결합형 단일표 — `yt-dlp -F` 열 순서."""
+    lines, _spans = _combined_table(v_rows, sel_v)
+    return lines
+
+
+def _combined_table(v_rows, sel_v: int = 0) -> tuple:
+    """결합표 줄 + 줄별 spans — spans는 lines와 1:1, 비데이터줄은 None."""
     cw = picker_combined_widths(v_rows)
     indent = " " * PICKER_MARKER_SLOTS
     cw_row = _row_width(cw)
     total_w = PICKER_MARKER_SLOTS + cw_row
 
-    lines = []
+    lines: list = []
+    spans: list = []
 
-    def emit(text: str = "") -> None:
+    def emit(text: str = "", seg=None) -> None:
         lines.append(str(text).ljust(total_w))
+        spans.append(seg)
 
     emit()
     emit("─" * total_w)
@@ -645,15 +653,29 @@ def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
     rows_v = list(v_rows or [])
     for i, v in enumerate(rows_v):
         mv = "> " if i == int(sel_v) else "  "
-        emit(mv + _row_cells(_combined_cells(v), cw))
+        role = "pick_sel" if i == int(sel_v) else "value"
+        emit(mv + _row_cells(_combined_cells(v), cw),
+             [(mv + _row_cells(_combined_cells(v), cw), role)])
 
     emit()
     emit(_fit("Up/Down: move   Enter: pick   Esc: cancel", total_w))
-    return lines
+    return lines, spans
 
 
 def _dual_picker_lines(v_rows, a_rows, focus: str = "video",
                        sel_v: int = 0, sel_a: int = 0) -> list:
+    lines, _spans = _dual_table(v_rows, a_rows, focus, sel_v, sel_a)
+    return lines
+
+
+def _dual_table(v_rows, a_rows, focus: str = "video",
+                sel_v: int = 0, sel_a: int = 0) -> tuple:
+    """분할표 줄 + 줄별 spans — spans는 lines와 1:1, 비데이터줄은 None.
+
+    [U18] 민트는 선택, `>`는 포커스. 좌우 선택은 서로 독립이라 비디오를
+    고르고 오디오로 넘어가도 비디오 민트가 꺼지지 않는다. 줄 통째가
+    아니라 좌우 셀 구간만 칠한다 (전염 금지).
+    """
     is_video_focus = str(focus) != "audio"
 
     # [U13] 열폭은 행 최장 기준 동적 — 상수는 하한이다.
@@ -684,10 +706,12 @@ def _dual_picker_lines(v_rows, a_rows, focus: str = "video",
         + PICKER_MARKER_SLOTS + ab
     )
 
-    lines = []
+    lines: list = []
+    spans: list = []
 
-    def emit(text: str = "") -> None:
+    def emit(text: str = "", seg=None) -> None:
         lines.append(str(text).ljust(total_w))
+        spans.append(seg)
 
     emit()  # 상단 여백
     # [로그 경계] 표 위 구분선 — 로그 덤프와 인터랙션 창을 떼어놓는다.
@@ -723,12 +747,16 @@ def _dual_picker_lines(v_rows, a_rows, focus: str = "video",
         left = mv + _row_cells(_cells(v, video=True), video_w)
         right = ma + _row_cells(_cells(a, video=False), audio_w)
 
-        emit(left + gap + right)
+        # [U18] 선택 민트는 포커스와 무관 — 각 열 자기 행만. `>`가 없어도
+        # 민트는 남는다 (선택≠포커스).
+        rv = "pick_sel" if (v is not None and i == int(sel_v)) else "value"
+        ra = "pick_sel" if (a is not None and i == int(sel_a)) else "value"
+        emit(left + gap + right, [(left, rv), (gap, "value"), (right, ra)])
 
     emit()
     emit(_fit("Up/Down: move   Left/Right: side   Enter: pick   Esc: cancel", total_w))
 
-    return lines
+    return lines, spans
 
 
 def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
@@ -738,10 +766,25 @@ def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     returns: (lines, row_ids). row_ids는 lines와 1:1, 데이터 행은 루프 인덱스,
     그 외(구분선·제목·헤더·여백·가이드)는 None.
     """
+    lines, row_ids, _spans = format_picker_table(
+        v_rows, a_rows, focus=focus, sel_v=sel_v, sel_a=sel_a,
+        combined=combined)
+    return lines, row_ids
+
+
+def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
+                        combined: bool | None = None):
+    """표 + 행 번호 + 줄별 spans — 콘솔 렌더용 단일 출처.
+
+    returns: (lines, row_ids, line_spans). line_spans는 lines와 1:1,
+    데이터줄은 [(텍스트, 역할)] 구간, 그 외는 None.
+    """
     if combined is None:
         combined = picker_is_combined(v_rows, a_rows)
-    lines = format_picker_lines(v_rows, a_rows, focus=focus, sel_v=sel_v,
-                                sel_a=sel_a, combined=combined)
+    if combined:
+        lines, line_spans = _combined_table(v_rows, sel_v)
+    else:
+        lines, line_spans = _dual_table(v_rows, a_rows, focus, sel_v, sel_a)
     n_v = len(list(v_rows or []))
     n_a = len(list(a_rows or []))
     # 결합표는 단일열이라 행 수가 비디오 목록 그대로다.
@@ -749,9 +792,9 @@ def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     # 블록 구조: blank, sep, titles, blank, headers, blank, rows×n, blank, guide
     head = 6
     row_ids = [None] * head + list(range(n)) + [None, None]
-    if len(row_ids) != len(lines):
-        return lines, None
-    return lines, row_ids
+    if len(row_ids) != len(lines) or len(line_spans) != len(lines):
+        return lines, None, None
+    return lines, row_ids, line_spans
 
 
 def _cells(row, video: bool) -> tuple:
