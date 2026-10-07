@@ -1,4 +1,4 @@
-"""POTManager 게이트/READY 계약 회귀 테스트.
+"""POTCoordinator 게이트/READY 계약 회귀 테스트.
 
 [배경]
 - pot_finished.msg는 "staged"/"ready"/"failed" 상태 토큰으로만 발행해야 한다
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QCoreApplication
 
-from minint.control.pot_manager import POTManager, _POTWorker
+from minint.control.pot_coordinator import POTCoordinator, _POTWorker
 
 
 def _app():
@@ -19,7 +19,7 @@ def _app():
 
 
 def _manager(mode):
-    m = POTManager()
+    m = POTCoordinator()
     m._mode = mode
     m._worker = SimpleNamespace()
     return m
@@ -57,7 +57,7 @@ def test_failure_emits_failed_token():
 
 def test_use_existing_marks_ready():
     _app()
-    m = POTManager()
+    m = POTCoordinator()
     m.use_existing()
     assert m.is_ready() is True
 
@@ -89,10 +89,10 @@ def test_worker_finished_keeps_reference_until_finished():
     SIGABRT 크래시가 발생했다(2026-09-15 _POTWorker 실측). _retire가
     run() 완전 반환까지 참조를 보관하는지 검증한다.
     """
-    from minint.control.pot_manager import _POTWorker
+    from minint.control.pot_coordinator import _POTWorker
 
     _app()
-    m = POTManager()
+    m = POTCoordinator()
     w = _POTWorker(mode="gate")
     m._worker = w
     m._mode = "gate"
@@ -142,7 +142,7 @@ def test_prewarm_pending_gate_auto_starts_gate():
 
     with patch.object(QTimer, "singleShot", side_effect=_fake_singleshot), \
          patch.object(
-             POTManager, "_start_worker_locked",
+             POTCoordinator, "_start_worker_locked",
              side_effect=lambda mode: started.append(mode),
          ):
         m._on_worker_finished(True, "ignored runtime detail")

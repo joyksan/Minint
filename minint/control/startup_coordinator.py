@@ -58,13 +58,11 @@ class StartupCoordinator(QObject):
         self,
         pot_coordinator: POTCoordinator | None = None,
         parent=None,
-        *,
-        pot_manager: POTCoordinator | None = None,
     ):
         super().__init__(parent)
-        pot = pot_coordinator or pot_manager
+        pot = pot_coordinator
         if pot is None:
-            raise TypeError("StartupCoordinator requires pot_coordinator or pot_manager")
+            raise TypeError("StartupCoordinator requires pot_coordinator")
         self._pot = pot
         self._state = StartupState()
         self._lock = threading.RLock()

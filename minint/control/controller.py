@@ -331,8 +331,4 @@ class MediaController(QObject):
             self._set_canceled(True)
             self.worker_dl.wait(wait_ms)
 
-        # POT 서버 워커 정리는 POTManager.cancel()이 담당 (MainWindow.closeEvent에서 호출)
-
-
-# ── 하위 호환성 유지 (기존 코드에서 DownloadController로 참조 가능) ──
-DownloadController = MediaController
+        # POT 서버 워커 정리는 POTCoordinator.cancel()이 담당 (MainWindow.closeEvent에서 호출)

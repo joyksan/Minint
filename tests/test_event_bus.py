@@ -72,11 +72,11 @@ def test_events_are_immutable(_qt):
 
 def test_coordinator_receives_bus_reports_without_mainwindow(_qt):
     """Task 1.2 계약: MainWindow를 거치지 않고 워커 보고가 Coordinator에 닿는다."""
-    from minint.control.pot_manager import POTManager
+    from minint.control.pot_coordinator import POTCoordinator
     from minint.control.startup_coordinator import StartupCoordinator
 
     bus = EventBus()
-    coord = StartupCoordinator(POTManager(), None)
+    coord = StartupCoordinator(POTCoordinator(), None)
     coord.subscribe_bus(bus)
 
     # UpdateWorker 경로 — stale 있으면 업그레이드 대기 상태로 deps 통과
@@ -93,11 +93,11 @@ def test_coordinator_receives_bus_reports_without_mainwindow(_qt):
 
 def test_coordinator_bus_upgrade_done_opens_gate(_qt):
     """Task 1.2 계약: UpgradeDone 보고가 upgrade_done 플래그를 연다."""
-    from minint.control.pot_manager import POTManager
+    from minint.control.pot_coordinator import POTCoordinator
     from minint.control.startup_coordinator import StartupCoordinator
 
     bus = EventBus()
-    coord = StartupCoordinator(POTManager(), None)
+    coord = StartupCoordinator(POTCoordinator(), None)
     coord.subscribe_bus(bus)
     bus.emit_sync(event_bus.UpgradeDone(ok=True, summary="1 ok"))
     assert coord._state.upgrade_done is True

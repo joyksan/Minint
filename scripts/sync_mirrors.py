@@ -51,7 +51,6 @@ MIRROR_MODULES = [
     "minint.control.gate_state",
     "minint.control.integrity_notice",
     "minint.control.pot_coordinator",
-    "minint.control.pot_manager",
     "minint.control.startup_coordinator",
     "minint.control.startup_state",
     # minint.workers

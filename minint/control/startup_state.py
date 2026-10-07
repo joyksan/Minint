@@ -64,15 +64,3 @@ class StartupState:
     def is_ready(self) -> bool:
         with self._lock:
             return self.ready_emitted
-
-    def snapshot(self) -> dict:
-        """디버깅용 상태 스냅샷."""
-        with self._lock:
-            return {
-                "deps_ok": self.deps_ok,
-                "upgrade_done": self.upgrade_done,
-                "pot_status": self.pot_status,
-                "pot_ready": self.pot_ready,
-                "ready_emitted": self.ready_emitted,
-                "deps_error_msg": self.deps_error_msg,
-            }

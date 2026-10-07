@@ -35,7 +35,7 @@ def test_daemon_spawn_kwargs_use_no_window_true():
 def test_startup_coordinator_no_duplicate_pot_failed(qt_application):
     """_on_pot_status('failed') emits standard error once, report_pot does not duplicate."""
     mock_pot = MagicMock()
-    coord = StartupCoordinator(pot_manager=mock_pot)
+    coord = StartupCoordinator(mock_pot)
     tui_events = []
 
     def mock_publish(event, to_tui):

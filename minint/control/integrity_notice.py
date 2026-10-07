@@ -44,11 +44,6 @@ _DLG_LINES = (
 )
 
 
-def _default_emit(event, to_tui=False):
-    """raw 버스 발행 — 로깅은 무조건 단일 버스로 (§6.2-1)."""
-    raw_log.raw("payload", event, to_tui=to_tui)
-
-
 def report_startup_integrity(report, log_func=None) -> bool:
     """기동 검증 결과를 로그로 보고한다 — True면 손상 있음.
 
@@ -62,7 +57,7 @@ def report_startup_integrity(report, log_func=None) -> bool:
     Returns:
         bool: 손상이 있으면 True (안내창 띄울 조건).
     """
-    emit = log_func or _default_emit
+    emit = log_func or (lambda event, to_tui=False: raw_log.raw("payload", event, to_tui=to_tui))
     from minint.core.diagnostics.log_event import LogEvent
 
     if report.unverified:

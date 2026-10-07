@@ -4,7 +4,7 @@
 - minint.pipeline.finalizer/downloader가 `_dl_platform`을 import 없이 사용 → 배치 완료/취소·
   SKIP 틱에서 NameError → `finished_all` 미발화 → UI 영구 락업 (P0-1/3)
 - target_downloader가 정의 없는 `_chzzk_filename`을 호출 → 치지직 다운로드 전부 실패 (P0-2)
-- minint.control.pot_manager `_note/_dbg`의 발행 시점 `[:120]` 절단 — LOGGING_POLICY §3/§4 위반 (C1)
+- minint.control.pot_coordinator `_note/_dbg`의 발행 시점 `[:120]` 절단 — LOGGING_POLICY §3/§4 위반 (C1)
 - live_recorder가 proc를 DownloadContext에 부착하는데 worker만 보던 정리 계약 (A4)
 - main의 needs_pot 3중 중복 판정식 단일화 (E1)
 """
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import minint
 import minint.ui.main_window as main_module
-from minint.control.pot_manager import _POTWorker
+from minint.control.pot_coordinator import _POTWorker
 from minint.pipeline.finalizer_handler import finalize
 from minint.pipeline.finalizer_handler import platform_of_ctx as _pof_fin
 from minint.pipeline.target_downloader import _chzzk_filename
@@ -195,5 +195,5 @@ def test_mirror_full_log_index_advances_only_when_visible():
 def test_removed_dead_symbols():
     assert not hasattr(minint.pipeline.progress_emitter_service, "emit_live_header")
     assert not hasattr(minint.pipeline.progress_emitter_service, "_apply_client_opts")
-    assert not hasattr(minint.control.pot_manager, "POTProviderWorker")
+    assert not hasattr(minint.control.pot_coordinator, "POTProviderWorker")
     assert _chzzk_filename({}, {}, {}) == "chzzk.mp4"

@@ -1,11 +1,11 @@
-"""POTManager ffmpeg 수급 경로 회귀 방지 테스트 (Task 5.2).
+"""POTCoordinator ffmpeg 수급 경로 회귀 방지 테스트 (Task 5.2).
 
 [ADR-020 / 가드레일 §3-37 준수]
 - _POTWorker 실객체를 생성하고 _heal_missing()을 missing=["ffmpeg"] 상태로 실제 실행한다.
 - inspect.getsource 매칭이나 자작 Mock View를 금지하고, 수급 계층 경계(bridge)만 교체한다.
 - ensure_ffmpeg 삭제 후 신규 bridge.provision_component_sync 경로로 정상 회복되는지 검증한다.
 """
-from minint.control.pot_manager import _POTWorker
+from minint.control.pot_coordinator import _POTWorker
 
 
 def test_pot_worker_heal_missing_ffmpeg_success(monkeypatch):

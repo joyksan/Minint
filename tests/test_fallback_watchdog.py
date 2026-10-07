@@ -4,14 +4,14 @@
 """
 from unittest.mock import Mock
 
-from minint.control.pot_manager import POTManager
+from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.ui.main_window import MainWindow
 
 
 def test_deps_error_keeps_input_locked():
     """[v3.8.1] deps 에러 시 입력 잠금 유지 — 폴백 제거로 영구 잠금."""
-    pot_mock = Mock(spec=POTManager)
+    pot_mock = Mock(spec=POTCoordinator)
     coord = StartupCoordinator(pot_mock)
 
     unlocked_spy = Mock()
