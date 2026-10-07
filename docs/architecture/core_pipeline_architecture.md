@@ -11,7 +11,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 
 ```text
 [Layer 5: UI Layer] (minint/ui/)
-  └── MainWindow, Dialogs, Theme, LogConsole, Components (HeaderBar, ActionBar)
+  └── MainWindow, Dialogs, Theme, LogConsole, Components (ActionBar)
        │ (Qt Signals & Direct Call)
        ▼
 [Layer 4: Control Layer] (minint/control/)
@@ -71,8 +71,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
 | `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
 | `ui/tui_grid.py` | `TuiGridOverlay` | TUI 문자열 그리드 조판 및 픽셀/컬럼 매핑 보조 |
-| `ui/components/__init__.py` | 컴포넌트 선언 | HeaderBar, ActionBar 재수출 Facade |
-| `ui/components/header_bar.py` | `HeaderBar` | 앱 타이틀, 버전 라벨, 상태 인디케이터 위젯 |
+| `ui/components/__init__.py` | 컴포넌트 선언 | ActionBar 재수출 Facade |
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
 | `ui/components/format_picker_overlay.py` | `FormatPickerOverlay` | 콘솔 viewport 내부 포맷 선택 lifecycle, 선택 ID signal, 분석 stream spec 제자리 갱신 연결 |
 

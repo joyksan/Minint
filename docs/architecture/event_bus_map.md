@@ -52,13 +52,13 @@ Qt 시그널이 아니므로 §3·§4에서 별도로 다룬다.
 ┌───────────────────────────────────────────────────────────┐
 │                     [ L4 · View · ui ]                    │
 │                                                           │
-│ ┌───────────────┐   ┌───────────────┐   ┌───────────────┐ │
-│ │  action_bar   │   │  header_bar   │   │  main_window  │ │
-│ │ (입력→시그널). │   │ (경로/설정등)   │   │ (EventBus+raw_log 구독/워치독/타이머) │ │
-│ └───────┬───────┘   └───────┬───────┘   └───────▲───────┘ │
-└─────────┼───────────────────┼───────────────────│─────────┘
-          │ URL/다운/ESC      │ 경로/폴더/설정      │ 이벤트 구독
-          ▼                   ▼                   │ (ready 등)
+│ ┌───────────────┐                   ┌───────────────┐ │
+│ │  action_bar   │                   │  main_window  │ │
+│ │ (입력→시그널). │                   │ (EventBus+raw_log 구독/워치독/타이머) │ │
+│ └───────┬───────┘                   └───────▲───────┘ │
+└─────────┼───────────────────────────────────│─────────┘
+          │ URL/다운/ESC                      │ 이벤트 구독
+          ▼                                   │ (ready 등)
 ┌─────────┴───────────────────┴───────────────────┴─────────┐
 │                       [ L0 · Entry ]                      │
 │ ┌───────────────────────────────────────────────────────┐ │
@@ -113,8 +113,7 @@ flowchart TD
 
     subgraph "L4 · View · ui"
         ACT[ "components/action_bar.py<br/>(입력 → 시그널)" ]:::L4
-        HDR[ "components/header_bar.py<br/>(경로/폴더/F12/설정)" ]:::L4
-        MW[ "main_window.py<br/>(EventBus+raw_log 구독/워치독/타이머)" ]:::L4
+        MW[ "main_window.py<br/>(EventBus+raw_log 구독/워치독/타이머/헤더 인라인)" ]:::L4
     end
 
     subgraph "L0 · Entry"
@@ -149,7 +148,6 @@ flowchart TD
 
     %% --- 1. Top-Down 흐름 (실선: 레이어를 아래로 밀어냄) ---
     ACT -->| "URL/다운/ESC" | MAIN
-    HDR -->| "경로/설정/로그" | MAIN
 
     MAIN ==>| "update_check_due" | SC
     MAIN ==>| "integrity_check_due" | SC
@@ -246,11 +244,7 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | 24c | `ActionBar.download_requested()` | `action_bar.py:110` (`returnPressed`) | `main_window.py:733` | 일반 |
 | 24d | `ActionBar.esc_requested()` | `action_bar.py:146` | `main_window.py:734` | 일반 |
 | 24e | `ActionBar.load_txt_requested(str)` | `action_bar.py:233,243` | `main_window.py:735` | 일반 |
-| 25a | `HeaderBar.path_changed(str)` | `header_bar.py:116` | 경로 반영 | 일반 |
-| 25b | `HeaderBar.change_folder_requested()` | `header_bar.py:117` | 폴더 변경 | 일반 |
-| 25c | `HeaderBar.open_folder_requested()` | `header_bar.py:124` | 폴더 열기 | 일반 |
-| 25d | `HeaderBar.toggle_log_requested()` | `header_bar.py:88` (버튼 직결) | F12 열기 | 일반 |
-| 25e | `HeaderBar.open_settings_requested()` | `header_bar.py:93` (버튼 직결) | 설정창 | 일반 |
+| 25a–e | ~~`HeaderBar.*` 5종~~ — C-DEAD-UI에서 모듈 삭제 (main_window 헤더 인라인) | — | — | (폐기) |
 | 26a | `GuiLogBridge.tui_signal(object,bool,bool)` | `main_window.py:144` (버스 구독) | `main_window.py:808` `QueuedConnection` | 버스 |
 | 26b | `GuiLogBridge.full_signal(object,bool)` | `main_window.py:145` (버스 구독) | `main_window.py:809` `QueuedConnection` | 버스 |
 
@@ -332,7 +326,7 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | `infra/pot_server_service.py`·`node_provider_service.py` | L2 | POT 서버 수명주기, node 런타임 요구 충족 | `raw_log`·프로브 결과 |
 | `ui/main_window.py` | L4 | 버스 구독(EventBus+raw_log), 워치독 판정(_poll_watchdogs), 분석 타이머 | 시그널 구독 → UI 갱신 |
 | `core/diagnostics/progress_bar.py` | L1 | **진행 바 정본**(`pct`/`bar_frac`/`speed`, msg는 상태 토큰) | `emit_progress`→`raw_log` |
-| `ui/components/action_bar.py`·`header_bar.py` | L4 | 사용자 입력 → 시그널 | 10종 시그널 |
+| `ui/components/action_bar.py` | L4 | 사용자 입력 → 시그널 | 5종 시그널 |
 | `core/diagnostics/raw_log_handler.py` | L1 | 단일 진실 버스(history⊇F12⊇TUI) | 자체 구독(큐) |
 | `core/diagnostics/log_event.py` | L1 | `LogEvent` DTO(판정 플래그 포함) | 데이터만 |
 | `core/diagnostics/log_emitter_service.py` | L1 | `emit_component`/`emit_warn`/`emit_progress` 라벨링 SSOT | `LogEvent` 반환 |

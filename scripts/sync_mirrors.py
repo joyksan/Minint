@@ -44,7 +44,6 @@ MIRROR_MODULES = [
     "minint.ui.tui_grid",
     # minint.ui.components
     "minint.ui.components.action_bar",
-    "minint.ui.components.header_bar",
     # minint.control
     "minint.control.controller",
     "minint.control.event_bridge",

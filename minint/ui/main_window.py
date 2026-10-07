@@ -458,10 +458,6 @@ class MainWindow(QMainWindow):
     # [남긴 것] `_arm/_disarm_analysis_watchdog`과 `_on_analysis_timeout`은
     # 무관하므로 유지. `_on_pot_work_tick`도 두 번째 정의(하단부)에서 유지된다.
 
-    def _arm_analysis_watchdog(self):
-        """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
-        gs = self._ensure_gate_state()
-        gate_state.arm_analysis(gs)
 
     def _on_pot_work_tick(self):
         """POT 빌드 진행 피드백 — 게이트 판정이 아니다.
@@ -472,10 +468,6 @@ class MainWindow(QMainWindow):
         """
         return
 
-    def _disarm_analysis_watchdog(self):
-        """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
-        gs = self._ensure_gate_state()
-        gate_state.disarm_analysis(gs)
 
     def _poll_watchdogs(self):
         """1초마다 분석 워치독 타임아웃을 폴링해 발화 조건 충족 시 처리.
@@ -1275,25 +1267,6 @@ class MainWindow(QMainWindow):
         # "몇 블록을 지울지"를 기억할 필요가 없다. 순수한 추가열.
         # (BUG-20 — Irony: 남겨둔 철회 상태가 리사이즈 때 resurrect를 유발)
 
-    def _count_blocks_back_to(self, target_line: str) -> int:
-        """[하위 호환] console.count_blocks_back_to 위임."""
-        return self.console.count_blocks_back_to(target_line)
-
-    def _format_analysis_summary(self):
-        data = self.extracted_data or {}
-        info = data.get("info") or {}
-        uploader = (
-            info.get("uploader")
-            or info.get("channel")
-            or info.get("uploader_id")
-            or info.get("creator")
-            or ""
-        )
-        title = info.get("title") or data.get("title") or ""
-        meta = " · ".join(x for x in (uploader, title) if x)
-        if not meta:
-            return ""
-        return " — " + meta[:80]
 
     def _verify_payload_integrity(self):
         """배포판 무결성 검증 — 손상이면 안내창. 앱은 계속 돈다.
@@ -1858,41 +1831,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "console"):
             self.console.on_resize()
 
-    def _finalize_concise_progress(self, line, is_status, is_error, component_id):
-        """component_id로 추적 중인 TUI 진행 라인을 마감 이벤트로 확정한다."""
-        if not component_id:
-            return False
-        console = getattr(self, "console", None)
-        progress_lines = getattr(console, "_progress_lines", None)
-        buffer = getattr(console, "_buffer", None)
-        if not isinstance(progress_lines, dict) or buffer is None:
-            return False
-
-        index = progress_lines.get(component_id)
-        if not isinstance(index, int) or not (0 <= index < len(buffer)):
-            progress_lines.pop(component_id, None)
-            return False
-
-        entry = dict(buffer[index])
-        entry.update({
-            "msg": line,
-            "is_status": bool(is_status),
-            "is_error": bool(is_error),
-            "component_id": component_id,
-            "is_progress": False,
-        })
-        buffer[index] = entry
-        progress_lines.pop(component_id, None)
-        reflow = getattr(console, "reflow", None)
-        if callable(reflow):
-            reflow()
-        return True
 
     # [v3.9.0] 로그 미러는 ui/log_mirror.py로 이전 — 아래 4종은 호환 바인딩.
-    def _finalize_concise_progress(self, line, is_status, is_error, component_id):
-        from minint.ui import log_mirror as _lm
-
-        return _lm.finalize_concise_progress(self, line, is_status, is_error, component_id)
 
     def _render_concise(self, event, is_status=False, is_error=False):
         from minint.ui import log_mirror as _lm
@@ -2570,14 +2510,6 @@ class MainWindow(QMainWindow):
             return
         self._on_format_cancelled()
 
-    def skip_current(self):
-        if self.ctrl.running:
-            self.ctrl.request_skip()
-            self.append_concise_log(
-                log_emitter.emit_event("DL", "SKIP", "MAIN", "skip requested"),
-                is_status=False,
-                is_error=False,
-            )
 
     def add_concise_task_separator(self):
         """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).

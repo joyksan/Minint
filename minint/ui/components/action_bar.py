@@ -180,15 +180,6 @@ class ActionBarWidget(QGroupBox):
             return True
         return super().eventFilter(obj, event)
 
-    def text(self) -> str:
-        return self.url_input.text()
-
-    def setText(self, text: str) -> None:
-        self.url_input.setText(text)
-
-    def clear(self) -> None:
-        self.url_input.clear()
-
     def _set_validation_style(self, status: str | None) -> None:
         """입력값 유효성에 따른 시각적 피드백 (Soft Warning / Normal).
 

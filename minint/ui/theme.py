@@ -101,28 +101,6 @@ QListWidget::item:selected {{ background-color: #1d3a34; color: {ACCENT}; }}
 QSplitter::handle {{ background-color: {BORDER}; }}
 """
 
-### fzf-style 보더 프레임 (타이틀을 보더 위 중앙 배치)
-def groupbox_qss(title=""):
-    """fzf-style QGroupBox — 타이틀을 보더 위 중앙에 배치."""
-    return f"""
-QGroupBox {{
-    border: 1px solid {BORDER};
-    border-radius: 0px;
-    margin-top: 8px;
-    padding-top: 12px;
-    font-family: 'Cascadia Mono', monospace;
-    font-size: {TUI_FONT_QSS_PX};
-    color: {FG_DIM};
-}}
-QGroupBox::title {{
-    subcontrol-origin: margin;
-    subcontrol-position: top center;
-    padding: 0 6px;
-    background-color: {BG_WINDOW};
-    color: {ACCENT};
-}}
-"""
-
 FRAME_QSS = f"""
 QFrame {{
     border: 1px solid {BORDER};
