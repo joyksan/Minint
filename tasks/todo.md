@@ -300,7 +300,12 @@ bgutil은 버전 판정).
   stale lock에 exit 0(잠긴 버전 설치)이라 경보가 안 된다 — `--locked` 병기로
   불일치 실패를 보장. 현 lock 정합(`uv lock --check` 통과) + 최소 프로젝트
   드리프트 실증(exit 1) + YAML 유효 + 로컬 `--locked` sync exit 0.)
-- [ ] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
+- [x] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
+  (2026-10-07 실측: 살아 있는 식별자 0건(파일·import·속성 전수) —
+  부활 방벽 테스트·heal_matrix stale probe는 의도적 음성 대조라 유지.
+  정리분: 가드레일 §42·❌ 위임 서술 갱신, `.gitignore`·`sync_mirrors` 제외 해제,
+  루트 `.pylib/` 잔재 12MB 제거, 미러 재동기화. 역사 서술·CHANGELOG 불변.
+  전수 1380 passed + skip 21, ruff clean.)
 - [ ] **F11** (ex-P14): bgutil 2.0.0 (보안) — 상향 + `0.0.0.0` 바인딩 금지 확인. AC: 버전 + 바인딩 테스트.
 - [ ] **F12** (ex-P16): 해시·안내 잔여 — `executor` 추출 직후 설치 파일 해시 `file_sha256` 별도 기록 (현행 0건) → `component_intact` 대조 + bgutil 범위 결정 + macOS `~/Library` 숨김 안내. AC: 3건 + suite 그린.
 

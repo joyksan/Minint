@@ -274,7 +274,6 @@ def build_codebase_bundle():
         "venv",
         "__pycache__",
         ".pytest_cache",
-        ".pylib",
         "build",
         "dist",
         "tests",
