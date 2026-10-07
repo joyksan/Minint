@@ -64,7 +64,7 @@ def _format_selector(ctx):
 #
 # [사용자 확정] "vp9면 mkv병합해. webm 은 웹전용 품질이니까 별도로 두고.
 # (그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고)"
-_VP9_POSSIBLE_SELECTORS = ("bv", "best", "bv*[height")
+# [R6] 셀렉터 문자열 재매칭 폐지 — `_merge_container_for`가 입력 구조로 직접 판정한다.
 
 
 def _merge_container_for(ctx) -> str:
@@ -83,8 +83,15 @@ def _merge_container_for(ctx) -> str:
         # 오디오 전용은 컨테이너 제약이 사실상 없다(audio_only 경로는
         # bestaudio/best만 고른다). 여기서 막으면 필요 이상으로 깎인다.
         return pref
-    sel = _format_selector(ctx)
-    vp9_may_appear = any(s in sel for s in _VP9_POSSIBLE_SELECTORS)
+    # [R6] 자신이 만든 selector 문자열 재매칭 금지 — 입력 구조로 직접 판정한다.
+    # `v_id="xbv"` 같은 ID가 `"bv" in sel`에 걸리던 오판을 구조적으로 해소한다.
+    v_id = str(ctx.v_sel or "").strip()
+    res = str(ctx.cfg.get("max_video_res") or "none").strip()
+    vp9_may_appear = (
+        (not v_id) or v_id == "auto"
+        or v_id in ("bv", "best") or v_id.startswith("bv*")
+        or res.isdigit()
+    )
     if vp9_may_appear and not container_supports(("vp9", "opus"), pref):
         return FALLBACK_CONTAINER
     return pref

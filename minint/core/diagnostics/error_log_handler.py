@@ -64,6 +64,8 @@ class ErrorCode(str, Enum):
     DOWNLOAD_FAILED = "download failed"
     PORT_CONFLICT = "port conflict"
     PERMISSION_DENIED = "permission denied"
+    # [R5] 터미널(되돌릴 수 없음) — 재시도해도 바뀌지 않는다.
+    UNAVAILABLE = "unavailable"
 
     ABORTED = "aborted"
     UNKNOWN = "unknown error"
@@ -94,6 +96,8 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.BUILD_FAILED: "check logs (F12)",
     ErrorCode.VERIFICATION_TIMEOUT: "retry mirror (1/3)",
     ErrorCode.DOWNLOAD_FAILED: "retry (F12)",
+    # [R5] 터미널 — 사용자가 바꿀 수 없으므로 F12 근거만 안내한다.
+    ErrorCode.UNAVAILABLE: "check logs (F12)",
     ErrorCode.PORT_CONFLICT: "close port or retry",
     ErrorCode.PERMISSION_DENIED: "check folder permissions",
     ErrorCode.ABORTED: "",
@@ -155,6 +159,17 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "challenge solving failed",
         "the page needs to be reloaded",
         "failed to extract any player response",
+        "http error 403",
+    )),
+    # [R5] 터미널 — 되돌릴 수 없는 요청. 재시도 판정에서 제외한다.
+    (ErrorCode.UNAVAILABLE, (
+        "private video",
+        "this video is private",
+        "video unavailable",
+        "this video is not available",
+        "has been removed",
+        "account has been terminated",
+        "copyright",
     )),
     (ErrorCode.AGE_RESTRICTED, (
         "sign in to confirm your age",

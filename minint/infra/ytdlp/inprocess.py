@@ -400,9 +400,9 @@ def cookies_from_browser(browser: str) -> list | None:
 
 
 def _not_installed() -> Exception:
-    from .runner_service import YtdlpError
+    from .runner_service import YtdlpCode, YtdlpError
 
-    return YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
+    return YtdlpError("yt-dlp package not importable", code=YtdlpCode.NOT_INSTALLED)
 
 
 __all__ = [

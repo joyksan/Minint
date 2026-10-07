@@ -204,16 +204,23 @@ bgutil은 버전 판정).
 
 - [ ] **R1**: C-F9 `.fNNN` 구조화 — hook dict (`requested_formats` 등)로 조각 판정,
   파일명 정규식 폐지. 제목에 `.f1080.` 포함 시 TUI 누락 위험. AC: 정규식 0건 + suite 그린.
-- [ ] **R2**: C-F3 문자열 폴백 제거 — executor 실패 분류 체계 (download/install/verify/crash
-  → `FfmpegErr` 매핑) 완성 후 `_provision_ffmpeg_sync` 문자열 분기 삭제. AC: `in err_msg` 0건.
-- [ ] **R3**: C-F10 버전/경로 분리 — `check_deps` 반환에 버전·경로 분리 (Verdict 구조 활용),
-  `summarize_env_versions` 내 split 제거. AC: `split(" at ")` 0건.
+  (2026-10-07 판단: pp hook dict에 조각 여부 구조 신호 없음 — 실측 없이는 불가, 유지.)
+- [x] **R2**: C-F3 후속 — download 실패 코드 확대 (checksum + 네트워크 계열 타입 매핑).
+  install/verify/crash는 분류 불가로 None 유지 (문자열 추측 금지).
+  (2026-10-07 코드 `e24954f`, 테스트 2건.)
+- [x] **R3**: C-F10 버전/경로 분리 — `check_deps` 5-tuple (version 동봉),
+  `summarize_env_versions` 구조 판독 (구 4-tuple 호환 폴백 1곳).
+  (2026-10-07 코드 `aa8b6e1`, 테스트 2건.)
 - [ ] **R4**: U1+U2 — `_line_segments` 문자열 색 분기 구조화 (재조사 2026-10-07).
-  AC: bare 내부 문자열의 색 판정 0건.
-- [ ] **R5**: P1+P2 — 터미널/봇 잔여 마커 단일화 (`_RULES` 흡수). AC: `error.py` 문자열 판정 0건.
-- [ ] **R6**: P3 — selector 구조 판정 (`cfg`/`v_sel`/`a_sel`). AC: 재매칭 0건.
-- [ ] **R7**: I1 — `YtdlpCode` enum (str 상속). AC: 리터럴 분산 0건.
-- [ ] **R8**: I2 — `classify()` CLI ingest 전용화, 내부 예외는 타입/코드 경로. AC: 내부 호출 0건.
+  (2026-10-07 판단: 내부 발행 prefix 0건 — 분기는 외부 출력 전용.
+  A-F2 확정과 동일 사유로 유지. 삭제 시 외부 출력 무색 변경.)
+- [x] **R5**: P1+P2 — 터미널/봇 잔여 마커 단일화 (`_RULES` 흡수: PRIVATE→UNAVAILABLE,
+  BOT_CHECK에 403). `_is_retryable_bot_error` classify 기반. (테스트 3건.)
+- [x] **R6**: P3 — selector 구조 판정 (`v_sel`/`res` 직접, `xbv` 오판 해소). (테스트 3건.)
+- [x] **R7**: I1 — `YtdlpCode` enum (str 상속, 값·비교 호환). (테스트 3건.)
+- [ ] **R8**: I2 — `classify()` CLI ingest 전용화. (2026-10-07 판단: `_wrap_exception`
+  내 호출은 표시용 분류이며 heal은 `dep_fault` 담당 — 주석 명시済. 타입만으로
+  동등 분류 불가라 유지.)
 - **재조사 보고서**: `tasks/reports/20261007_REVERSE_PARSING_RECENSUS_REPORT.md`
   (기존 35건 해소 확인 + 신규 9건, 2026-10-07).
 

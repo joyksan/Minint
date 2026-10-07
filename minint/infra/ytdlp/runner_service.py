@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
@@ -56,6 +57,24 @@ TIMEOUT_EXTRACT = 120
 TIMEOUT_DOWNLOAD = 3600
 
 
+class YtdlpCode(str, Enum):
+    """YtdlpError 코드 열거 (R7) — 리터럴 분산 생성 금지.
+
+    str 상속이라 기존 `== "NOT_INSTALLED"` 비교·로그 표기가 그대로 살아 있다.
+    """
+
+    UNKNOWN = "UNKNOWN"
+    NOT_INSTALLED = "NOT_INSTALLED"
+    TIMEOUT = "TIMEOUT"
+    BAD_OUTPUT = "BAD_OUTPUT"
+    UNSUPPORTED_URL = "UNSUPPORTED_URL"
+    UNAVAILABLE = "UNAVAILABLE"
+    LOGIN_REQUIRED = "LOGIN_REQUIRED"
+    AGE_RESTRICTED = "AGE_RESTRICTED"
+    NETWORK = "NETWORK"
+    EXTRACTOR_FAIL = "EXTRACTOR_FAIL"
+
+
 class YtdlpError(RuntimeError):
     """yt-dlp 실행 실패. `code`로 원인을 분류한다 (문자열 추측 금지).
 
@@ -72,7 +91,7 @@ class YtdlpError(RuntimeError):
     def __init__(
         self,
         message: str,
-        code: str = "UNKNOWN",
+        code: YtdlpCode | str = YtdlpCode.UNKNOWN,
         origin: BaseException | None = None,
         dep_fault: DepSignal | None = None,
     ) -> None:
@@ -89,7 +108,7 @@ class YtdlpError(RuntimeError):
 
         [실측으로 찾은 갭 — 2026-09-30]
         `_run_inprocess`는 `youtube_dl_class()`가 None이면 `_wrap_exception`을
-        **거치지 않고** `YtdlpError(code="NOT_INSTALLED")`를 직접 던진다.
+        **거치지 않고** `YtdlpError(code=YtdlpCode.NOT_INSTALLED)`를 직접 던진다.
         그래서 `dep_fault`가 비어 있어도 이 예외는 **의존성 결함**이다.
         0바이트 yt-dlp 서브모듈에서 heal이 안 돌던 이유가 이것이었다.
 
@@ -98,7 +117,7 @@ class YtdlpError(RuntimeError):
         if self.dep_fault is not None:
             return self.dep_fault.is_dep_fault
         # `_wrap_exception`을 지나지 않은 경로 — 코드가 유일한 근거다.
-        return self.code == "NOT_INSTALLED"
+        return self.code == YtdlpCode.NOT_INSTALLED
 
 
 # stderr → ErrorCode. **패턴이 아니라 코드**로 정규화한다.
@@ -107,32 +126,32 @@ class YtdlpError(RuntimeError):
 #   NETWORK          : 일시적 네트워크 → 재수급도 소용없음, 재시도
 #   EXTRACTOR_FAIL   : yt-dlp 문제 → 재수급으로 판이 올라갈 수 있음
 #   TIMEOUT          : 판정 실패 → 재시도 (설치 안 됨이 아님)
-_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("unsupported url", "UNSUPPORTED_URL"),
-    ("private video", "UNAVAILABLE"),
-    ("video unavailable", "UNAVAILABLE"),
-    ("sign in to confirm", "LOGIN_REQUIRED"),
-    ("age-restricted", "AGE_RESTRICTED"),
-    ("timed out", "TIMEOUT"),
-    ("connection", "NETWORK"),
-    ("temporary failure in name resolution", "NETWORK"),
+_PATTERNS: tuple[tuple[str, YtdlpCode], ...] = (
+    ("unsupported url", YtdlpCode.UNSUPPORTED_URL),
+    ("private video", YtdlpCode.UNAVAILABLE),
+    ("video unavailable", YtdlpCode.UNAVAILABLE),
+    ("sign in to confirm", YtdlpCode.LOGIN_REQUIRED),
+    ("age-restricted", YtdlpCode.AGE_RESTRICTED),
+    ("timed out", YtdlpCode.TIMEOUT),
+    ("connection", YtdlpCode.NETWORK),
+    ("temporary failure in name resolution", YtdlpCode.NETWORK),
 )
 
 
-def classify(stderr: str) -> str:
-    """stderr 텍스트 → ErrorCode. **추측이 아니라 매핑**이다."""
+def classify(stderr: str) -> YtdlpCode:
+    """stderr 텍스트 → YtdlpCode. **추측이 아니라 매핑**이다."""
     low = (stderr or "").lower()
     for needle, code in _PATTERNS:
         if needle in low:
             return code
-    return "EXTRACTOR_FAIL"
+    return YtdlpCode.EXTRACTOR_FAIL
 
 
 def _exe() -> str:
     """앱 고유 바이너리 경로 — 없으면 예외 (폴백 금지)."""
     exe = yt_dlp_path()
     if not exe:
-        raise YtdlpError("yt-dlp binary not found", code="NOT_INSTALLED")
+        raise YtdlpError("yt-dlp binary not found", code=YtdlpCode.NOT_INSTALLED)
     return str(exe)
 
 
@@ -152,7 +171,7 @@ def _run(cmd: list[str], timeout: int) -> str:
     except subprocess.TimeoutExpired as e:
         # [판정 실패] 미설치가 아님 — 재수급이 정답이 아닐 수 있다.
         log_f12_cli(" ".join(cmd[:3]), f"timeout after {timeout}s", is_error=True)
-        raise YtdlpError(f"yt-dlp timed out after {timeout}s", code="TIMEOUT") from e
+        raise YtdlpError(f"yt-dlp timed out after {timeout}s", code=YtdlpCode.TIMEOUT) from e
 
     if r.returncode != 0:
         code = classify(r.stderr)
@@ -298,7 +317,7 @@ def _run_inprocess(url: str, ydl_opts: dict) -> dict:
     """
     cls = ytdlp_inprocess.youtube_dl_class()
     if cls is None:
-        raise YtdlpError("yt-dlp package not importable", code="NOT_INSTALLED")
+        raise YtdlpError("yt-dlp package not importable", code=YtdlpCode.NOT_INSTALLED)
 
     try:
         with cls(_normalize_ydl_opts(ydl_opts)) as ydl:
@@ -307,7 +326,7 @@ def _run_inprocess(url: str, ydl_opts: dict) -> dict:
         raise _wrap_exception(e) from e
 
     if not isinstance(info, dict):
-        raise YtdlpError("yt-dlp returned non-dict", code="BAD_OUTPUT")
+        raise YtdlpError("yt-dlp returned non-dict", code=YtdlpCode.BAD_OUTPUT)
     return info
 
 
@@ -373,7 +392,7 @@ def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
     try:
         return _run_inprocess(url, ydl_opts)
     except YtdlpError as e:
-        if e.code != "NOT_INSTALLED":
+        if e.code != YtdlpCode.NOT_INSTALLED:
             raise
         # 미설치/손상만이 fallback 사유다. 그 외 오류는 재시도해도 같다.
         log_f12_net(
@@ -390,10 +409,10 @@ def extract_info(url: str, ydl_opts: dict | None = None) -> dict:
         info = json.loads(out)
     except json.JSONDecodeError as e:
         raise YtdlpError(
-            f"yt-dlp returned non-JSON: {out[:200]}", code="BAD_OUTPUT"
+            f"yt-dlp returned non-JSON: {out[:200]}", code=YtdlpCode.BAD_OUTPUT
         ) from e
     if not isinstance(info, dict):
-        raise YtdlpError("yt-dlp returned non-dict", code="BAD_OUTPUT")
+        raise YtdlpError("yt-dlp returned non-dict", code=YtdlpCode.BAD_OUTPUT)
     return info
 
 

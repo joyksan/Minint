@@ -132,3 +132,32 @@ class TestClassifyDLPathFallback:
         """봇 체크 문구가 있으면 BOT_CHECK가 된다."""
         err = classify("ERROR: sign in to confirm you're not a bot", fallback=ErrorCode.DOWNLOAD_FAILED)
         assert err.code == ErrorCode.BOT_CHECK
+
+
+class TestRetryableUsesCodes:
+    """R5: 재시도 판정이 코드 집합으로 — 문자열 마커 0건."""
+
+    def test_terminal_is_not_retryable(self):
+        from minint.pipeline.target_downloader.error import _is_retryable_bot_error
+
+        for raw in (
+            "This video is private",
+            "Video unavailable",
+            "This video has been removed",
+            "Account has been terminated",
+            "copyright claim",
+            "members-only content",
+        ):
+            assert _is_retryable_bot_error(Exception(raw)) is False, raw
+
+    def test_bot_is_retryable(self):
+        from minint.pipeline.target_downloader.error import _is_retryable_bot_error
+
+        assert _is_retryable_bot_error(
+            Exception("sign in to confirm you're not a bot")) is True
+        assert _is_retryable_bot_error(Exception("HTTP Error 403")) is True
+
+    def test_plain_error_is_not_retryable(self):
+        from minint.pipeline.target_downloader.error import _is_retryable_bot_error
+
+        assert _is_retryable_bot_error(Exception("random glitch")) is False

@@ -32,9 +32,6 @@ from .chzzk import _download_chzzk, _download_chzzk_live, _http_download
 # 메인 디스패처
 from .dispatch import download_target
 from .error import (
-    _RETRYABLE_BOT_MARKERS,
-    _TERMINAL_FAIL_MARKERS,
-    _WATCHDOG_HEARTBEAT_INTERVAL,
     _emit_error_log,
     _emit_skip_log,
     _FormatQualityLoss,
@@ -71,8 +68,6 @@ YtDownloadError = _download_error_class()
 # ── 공개 API (기존 import 호환) ────────────────────────────────────────────
 __all__ = [
     # 상수
-    "_RETRYABLE_BOT_MARKERS",
-    "_TERMINAL_FAIL_MARKERS",
     "_WATCHDOG_HEARTBEAT_INTERVAL",
     "YtDownloadError",
     # 예외

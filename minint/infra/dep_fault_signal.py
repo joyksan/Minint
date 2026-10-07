@@ -180,7 +180,8 @@ def _classify_fault_chain(ex: BaseException) -> DepSignal:
         # heal이 아예 돌지 않는다. 문자열이 아니라 **코드 필드**로 판정한다
         # (ADR-013과 같은 계약: 코드가 유일한 근거).
         code = getattr(e, "code", "") or ""
-        if code == "NOT_INSTALLED":
+        from minint.infra.ytdlp.runner_service import YtdlpCode
+        if code == YtdlpCode.NOT_INSTALLED:
             return DepSignal(
                 True, "ytdlp", "yt-dlp package not importable",
                 "exc:YtdlpError/NOT_INSTALLED", True,

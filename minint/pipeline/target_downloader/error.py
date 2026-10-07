@@ -14,7 +14,6 @@ from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import (
     ErrorCode,
     classify,
-    classify_bot_block,
 )
 from minint.core.diagnostics.log_emitter_service import emit_event
 from minint.core.site_detector import _dl_platform
@@ -22,28 +21,29 @@ from minint.core.site_detector import _dl_platform
 if TYPE_CHECKING:
     from minint.pipeline.classifier_service import ClassifiedTarget
 
-# ── 봇 차단 재시도 가능 마커 vs 터미널 에러 판별 (SSOT) ───────────────────────
-# [B4] 봇블록 5문구는 `classify_bot_block` 단일 출처로 — 여기 중복 정의 금지.
-_RETRYABLE_BOT_MARKERS = frozenset({
-    "confirm you're not a bot",
-    "not a bot",
-    "sign in to confirm",
-    "po token",
-    "failed to extract any player response",
-    "http error 403",
-    "only images are available",
+# ── 봇 차단 재시도 판정 코드 집합 (R5 — 마커 집합 대체) ──────────────
+# 재시도 가능: 봇 차단·포맷 없음 (POT 승격·재시도로 복구 가능).
+_RETRYABLE_CODES = frozenset({
+    ErrorCode.BOT_CHECK,
+    ErrorCode.NO_FORMATS,
+})
+# 터미널: 되돌릴 수 없음 (재시도해도 바뀌지 않는다).
+_TERMINAL_CODES = frozenset({
+    ErrorCode.UNAVAILABLE,
+    ErrorCode.AGE_RESTRICTED,
 })
 
-_TERMINAL_FAIL_MARKERS = frozenset({
-    "private video",
-    "this video is private",
-    "video unavailable",
-    "this video is not available",
-    "has been removed",
-    "account has been terminated",
-    "copyright",
-    "members-only",
-})
+
+def _is_retryable_bot_error(err: Exception) -> bool:
+    """봇 차단/JS 챌린지 계열인지 판별 — 터미널 에러는 즉시 상위로 탈출.
+
+    [R5] 문자열 마커 집합 폐지 — `classify()` 1회 후 코드 집합으로 판정한다.
+    """
+    code = classify(str(err), fallback=ErrorCode.DOWNLOAD_FAILED).code
+    if code in _TERMINAL_CODES:
+        return False
+    return code in _RETRYABLE_CODES
+
 
 # [결함 5 수리] 워치독 하트비트 발행 간격 (초)
 _WATCHDOG_HEARTBEAT_INTERVAL = 5.0
@@ -55,17 +55,6 @@ class _FormatQualityLoss(Exception):
     봇 차단과 동일하게 Layer 3(POT 서버) 승격 트리거로 취급하되,
     720p tv 클라이언트로의 타협은 없다 (v3.8.0).
     """
-
-
-def _is_retryable_bot_error(err: Exception) -> bool:
-    """봇 차단/JS 챌린지 계열인지 판별 — 터미널 에러는 즉시 상위로 탈출."""
-    msg = str(err).lower()
-    if any(term in msg for term in _TERMINAL_FAIL_MARKERS):
-        return False
-    # [B4] 봇블록 5문구는 단일 출처 — 나머지는 여기 마커 집합.
-    if classify_bot_block(err):
-        return True
-    return any(bot in msg for bot in _RETRYABLE_BOT_MARKERS)
 
 
 def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
