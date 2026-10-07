@@ -230,7 +230,7 @@ def _wait_port(seconds: float, log_full_func=None) -> bool:
     deadline = time.monotonic() + seconds
     last_log = 0.0
     while time.monotonic() < deadline:
-        if probe_server()[0] == "ok":
+        if probe_server().reachable:
             return True
         now = time.monotonic()
         if log_full_func and (now - last_log >= 5.0):

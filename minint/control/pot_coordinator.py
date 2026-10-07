@@ -418,8 +418,8 @@ class _POTWorker(QThread):
         except Exception as cp_ex:  # noqa: BLE001 — 플러그인 정리 실패는 디버그 로그 후 계속
             self._dbg(f"cleanup failed: {cp_ex}")
         self._note("probing server...", True)
-        state, _detail = probe_server()
-        self._dbg(f"probe: state={state!r}")
+        probe = probe_server()
+        self._dbg(f"probe: state={probe.state.value!r}")
 
         # [v3.13.0 수정] probe가 "ok"를 받아도 **빌드 산출물 없으면 좀비다.**
         #
@@ -433,22 +433,22 @@ class _POTWorker(QThread):
         # [판정 기준] 살아 있는가가 아니라 **산출물 존재 여부**다. 파일이
         #   없으면 어떤 파일로 떴는지 확인할 수 없다 — 검증도 재현도 안 된다.
         build_js = built_server_js()
-        if state == "ok" and not build_js:
+        if probe.reachable and not build_js:
             self._dbg("[pot-zombie] probe ok but build MISSING — 좀비로 간주")
             from minint.infra.pot_server_service import (
                 ensure_pot_server_terminated,
             )
             ensure_pot_server_terminated(self._dbg)
-            state, _detail = probe_server()
-            self._dbg(f"re-probe after reap: state={state!r}")
-            if state == "ok":
+            probe = probe_server()
+            self._dbg(f"re-probe after reap: state={probe.state.value!r}")
+            if probe.reachable:
                 self.outcome = (False, "pot server zombie (no build)")
                 return
 
-        if state == "ok" and build_js:
+        if probe.reachable and build_js:
             self.outcome = (True, f"pot server bound ({DEFAULT_HOST}:{DEFAULT_PORT})")
             return
-        if state == "ok":
+        if probe.reachable:
             # 좀비 회수 후에도 살아 있으면 방치하지 않는다 — 정직하게 실패로
             # 보고해 게이트가 닫히게 한다(빌드 없음은 결함이다).
             self.outcome = (False, "pot server alive without build")

@@ -14,9 +14,33 @@ import re
 import socket
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
+from enum import Enum
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4416
+
+
+class ProbeState(Enum):
+    """프로브 판정 — 문자열 리터럴 금지 (B1, ADR-018)."""
+
+    OK = "ok"
+    NO_RESPONSE = "no_response"
+    DOWN = "down"
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    """`probe_server()` 반환 — 소비자는 `reachable`만 본다 (B1).
+
+    [왜 구조인가] 종전 `"ok"/"conflict"/"down"` 문자열은 호출부마다 다르게
+    해석됐다 (`== "ok"` 5곳). 좀비 판정은 `reachable and build_js is None`
+    조합으로 — 문자열 재해석이 아니라 필드 조합으로.
+    """
+
+    reachable: bool
+    state: ProbeState
+    detail: str = ""
 
 
 def server_ping(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1):
@@ -36,32 +60,32 @@ def server_ping(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1):
         return False
 
 
-def probe_server(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1.5):
+def probe_server(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1.5) -> ProbeResult:
     """서버 상태 모니터링 (HTTP /ping 응답 기준)"""
     url = f"http://{host}:{port}/ping"
     try:
         req = urllib.request.Request(url)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if 200 <= resp.status < 300:
-                return "ok", ""
-            return "conflict", f"HTTP {resp.status}"
+                return ProbeResult(True, ProbeState.OK)
+            return ProbeResult(False, ProbeState.NO_RESPONSE, f"HTTP {resp.status}")
     except urllib.error.HTTPError as e:
-        return "conflict", f"HTTP {e.code}"
+        return ProbeResult(False, ProbeState.NO_RESPONSE, f"HTTP {e.code}")
     except urllib.error.URLError as e:
         if isinstance(getattr(e, "reason", None), ConnectionRefusedError):
-            return "down", ""
+            return ProbeResult(False, ProbeState.DOWN)
     except Exception as e:  # noqa: BLE001 — 그 외 probe 예외는 raw 버스 로깅 후 down
         # [Silent fallback 제거] 예외를 삼키지 않고 로그 후 down 반환
         from minint.core.diagnostics import raw_log_handler as raw_log
         raw_log.raw("POT", f"probe_server error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
-        return "down", f"error: {type(e).__name__}"
+        return ProbeResult(False, ProbeState.DOWN, f"error: {type(e).__name__}")
 
     # [폴백] HTTPError/URLError 외 (예: OS 레벨 연결 거부 랩핑) 소켓 직접 확인
     try:
         with socket.create_connection((host, port), timeout=timeout):
-            return "conflict", "ping no response"
+            return ProbeResult(False, ProbeState.NO_RESPONSE, "ping no response")
     except OSError:
-        return "down", ""
+        return ProbeResult(False, ProbeState.DOWN)
 
 
 def fetch_po_token(video_id, host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=5):

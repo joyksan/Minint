@@ -7,8 +7,11 @@ import pytest
 from minint.infra.po_client import (
     DEFAULT_HOST,
     DEFAULT_PORT,
+    ProbeResult,
+    ProbeState,
     extract_video_id,
     fetch_po_token,
+    probe_server,
     server_ping,
 )
 
@@ -27,6 +30,43 @@ class TestServerPing:
         mock_urlopen.side_effect = Exception("connection refused")
         assert server_ping() is False
 
+
+class TestProbeResult:
+    """B1: probe 구조화 — 문자열 게이트 대신 reachable/state/detail."""
+
+    @patch("minint.infra.po_client.urllib.request.urlopen")
+    def test_ok_is_reachable(self, mock_urlopen):
+        resp = MagicMock()
+        resp.status = 200
+        mock_urlopen.return_value.__enter__ = MagicMock(return_value=resp)
+        mock_urlopen.return_value.__exit__ = MagicMock(return_value=False)
+        got = probe_server()
+        assert isinstance(got, ProbeResult)
+        assert got.reachable is True
+        assert got.state is ProbeState.OK
+
+    @patch("minint.infra.po_client.urllib.request.urlopen")
+    def test_http_error_is_no_response(self, mock_urlopen):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "http://x/ping", 500, "err", {}, None,
+        )
+        got = probe_server()
+        assert got.reachable is False
+        assert got.state is ProbeState.NO_RESPONSE
+        assert "500" in got.detail
+
+    @patch("minint.infra.po_client.urllib.request.urlopen")
+    def test_refused_is_down(self, mock_urlopen):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError(
+            ConnectionRefusedError("refused")
+        )
+        with patch("minint.infra.po_client.socket.create_connection",
+                   side_effect=OSError("down")):
+            got = probe_server()
+        assert got.reachable is False
+        assert got.state is ProbeState.DOWN
 
 class TestExtractVideoId:
     @pytest.mark.parametrize(

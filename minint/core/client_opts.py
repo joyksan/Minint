@@ -179,8 +179,7 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
     import importlib
     po_client = importlib.import_module("minint.infra.po_client")
     # 서버 미기동 시 빌드 산출물이 있으면 온디맨드 스폰
-    state, _ = po_client.probe_server()
-    if state != "ok":
+    if not po_client.probe_server().reachable:
         try:
             pot_server_service = importlib.import_module("minint.infra.pot_server_service")
             if pot_server_service.built_server_js():
