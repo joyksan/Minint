@@ -202,3 +202,13 @@ def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
     assert te._extract_target_path(block) == "C:/Downloads/Test Video Title.mp4"
     # userData 없는 블록은 None — 렌더 텍스트 부분일치 오매칭 폐지.
     assert te._extract_target_path(te.document().lastBlock()) is None
+
+def test_dead_string_branches_render_neutral():
+    """R4: 사망 분기(`[v]`, `| 용량:`) 삭제 — 발행자 0건, 중립 폴백."""
+    from minint.ui.log_console import _line_segments
+    from minint.ui.theme import LOG_COLOR_VALUE
+
+    assert _line_segments("[v] PO Token ok", False) == [
+        ("[v] PO Token ok", LOG_COLOR_VALUE)]
+    assert _line_segments("a | 용량: b", False) == [
+        ("a | 용량: b", LOG_COLOR_VALUE)]

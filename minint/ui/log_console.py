@@ -47,7 +47,6 @@ from minint.ui.theme import (
     LOG_COLOR_FORMAT_ID,
     LOG_COLOR_INFO,
     LOG_COLOR_STRUCT,
-    LOG_COLOR_SUCCESS,
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
     TUI_FONT_PX,
@@ -1319,12 +1318,10 @@ def _line_segments(line, is_error, is_status=False, verdict=None, spans=None):
         # [B5] 스펙 줄 ID 강조는 spans 매핑(위 분기)이 소유한다. spans 없이
         # 여기 오면 문자열을 뜯지 않고 중립색으로 둔다(§12-48).
         return _log_line_segments(line, verdict)
-    if is_status or " | 용량:" in line:
+    if is_status:
         return [(line, LOG_COLOR_INFO)]
-    if line.startswith("[v]"):
-        if "PO Token" in line:
-            return [(line, LOG_COLOR_VALUE)]
-        return [(line, LOG_COLOR_SUCCESS)]
+    # [R4] `[v]` 분기 삭제 — 발행자 0건 (grep 실측). 죽은 색 규칙이
+    # 새 `[v...` 문자열을 잘못 칠하던 여지를 제거한다.
     if line.startswith(("[+]", "[~]")):
         return [(line, LOG_COLOR_INFO)]
     # [v3.13.0] '✔ ' 규칙 제거 — ✔ 이모지는 Apple Color Emoji로 폴백해
