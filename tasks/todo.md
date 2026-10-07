@@ -20,9 +20,9 @@ C2 ─→ blocked (사용자 "최종" 선언)
 ## 작업 순서 (결정)
 
 1. A1→A2→A3 (executor 단일발행 체인) 2. B5 (A9·A10·E4·B8 언블록)
-3. A9→A10 4. A4→A5→A7→C3 5. A6→A8
-6. B1→B2→B3→B4→B6→B7→B8 7. D2→D3→E3→E4
-8. watch: 28·C1·C2·D4 (조건 충족 시)
+2. A9→A10 4. A4→A5→A7→C3 5. A6→A8
+3. B1→B2→B3→B4→B6→B7→B8 7. D2→D3→E3→E4
+4. watch: 28·C1·C2·D4 (조건 충족 시)
 
 ---
 
@@ -72,13 +72,23 @@ bgutil은 버전 판정).
   (2026-10-07 코드 `6dec2bb`: `_excepthook_with_bus` — 파일 기록 유지 + 단일 발행
   (msg/spans TUI, detail traceback F12/파일) + 3단계 격리 + `__excepthook__` 폴백.
   sham(getsource) 테스트 자제, 실제 호출 3건. 전체 1273 passed + 기준선 5 실패.)
-- [ ] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:178/626` (세션 시작/종료),
-  `:482` (종료 정리 실패). `raw()` audit_only 병행 또는 파일전용 사유 명문화. AC: F12에서 기동~종료 추적 가능.
-- [ ] **A6**: 숨김 에러 26건 triage — V2표 "은폐 의심" 전수 심사. 사용자 행동 필요분만 TUI 상태 한 줄
+- [x] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:185/667` (세션 시작/종료),
+  `:491` (종료 정리 실패). `raw()` audit_only 병행 또는 파일전용 사유 명문화. AC: F12에서 기동~종료 추적 가능.
+  (2026-10-07 코드 `1bb5087`: `_mark_session_begin` 파일+F12 병행, 정리 실패 병행,
+  session_end 파일전용 사유 명문화. 테스트 2건. 종료 마커는 기존 audit_only 유지.)
+- [x] **A6**: 숨김 에러 26건 triage — V2표 "은폐 의심" 전수 심사. 사용자 행동 필요분만 TUI 상태 한 줄
   (+F12 원인, HUD 철학), 나머지는 F12전용 사유 기록. AC: 26건 전수 판정표 + suite 그린.
-- [ ] **A7**: `_RULES` 잔여 — `corrupt`/`truncated` 규칙 추가 (T19 후속). AC: 해당 문구 분류 테스트.
-- [ ] **A8**: 회귀 계약 일반화 (§4.4 잔여) — 단일 발행 계약을 verify 1건에서 발행자별 카운트로 확대,
+  (2026-10-07 전수 판정: 26건 전부 F12전용 정당, 코드 변경 0. 사유 — 상위 TUI 보고 7
+  (chzzk fail-fast 3·chzzk stream 1·live remux 1·pot outcome 1·deps 게이트 1, V2 1431행은
+  raw 아님·report_deps 인자) · 폴백 계속 12 (chzzk detail 1·client_opts·media ts보존·po 2·
+  manifest·planner 2·resolver·updater 3) · 내부 스레드 3 (live 252/281/379) · 종료 경로 3
+  (TUI 볼 수 없음) · 정상 흐름 1 (pick canceled, 사용자 인지済). TUI 1줄 추가 0건.)
+- [x] **A7**: `_RULES` 잔여 — `corrupt`/`truncated` 규칙 추가 (T19 후속). AC: 해당 문구 분류 테스트.
+  (2026-10-07 코드 `fab3123`: 새 `ErrorCode.CORRUPT` + 8 마커 + 액션 `retry mirror (1/3)`
+  — 결손과 원인·액션이 다르므로 MISSING 편입 아님. 테스트 2건.)
+- [x] **A8**: 회귀 계약 일반화 (§4.4 잔여) — 단일 발행 계약을 verify 1건에서 발행자별 카운트로 확대,
   TUI-summarize 무변형 assert, `detail` 55자 절단없음 assert. AC: 3 계약 테스트 그린.
+  (2026-10-07 코드 `24e3424`: `tests/test_single_emit_contracts.py` 3건.)
 - [x] **A9 (ex-T32, B5 이후)**: `to_tui=True` 53건 원칙 적용 — 에러·게이트·헤더만 명시, 나머지 `None`.
   AC: V2표 대조 + suite 그린.
   (2026-10-07 전수 판정: 현행 51건(주석 2 제외) 중 유지 50 · `None` 전환 1
