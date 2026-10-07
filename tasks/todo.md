@@ -102,7 +102,7 @@ flowchart TD
 - [x] **C-DEAD-CORE** (W-4/W-19/W-17/W-16/W-11): tool_log·time_helper·getters·ProgressManager(`_format_eta` 포함)·countdown 삭제 (W-10 cli_raw 제외 — `test_v38_contracts`·pipeline에서 직접 단언하는 tested 계약. W-9 파서는 별도 이동). `tests/test_tool_log.py`는 tool_log 전용 2건만 제거.
 - [x] **C-DEAD-CTRL** (C-8/C-9/C-10/C-11/C-12): 심·별칭 2개·kwarg·getter·snapshot 삭제 (C-11 `show_integrity_dialog` 제외 — control→view 경계라 유지. `_default_emit`만 인라인). 테스트 5파일 `pot_coordinator`로 이전.
 - [x] **C-DEAD-PROV** (F-1/F-9/G-2/G-5): 업그레이드 사슬·레지스트리 죽음 4건·`_emit_via_log` 중복본·브리지 죽음 4건 삭제. 제외: F-8 cli_raw·F-9 `_resolve_btbn_ffmpeg`·`_ensure_ffmpeg_macos`·F-13 (`watchdog` accessor만 삭제)·G-6 UPDATE 분기 (유일 운영 호출자 versions 미전달이나 테스트가 분기 직접 커버 — tested 계약 유지)·G-7 (전량 tested — installer `_on_progress` 위임 1줄만 삭제 후 테스트 호출 실측으로 복원).
-- [ ] **C-DEAD-YT** (Y-1/Y-2/Y-7/Y-10): CLI 잔재 6건·probe 사슬·죽은 팩토리·가드 2건. Y-2 조건: `probe()` 본체 삭제 (삭제 승인 — 근거 아래). 동시: `inprocess.py:34-36` 독스트링 정리 + 가드레일 §1-29 "F12 진단용 보존" 문구 개정 + `tests/test_ytdlp_binary_only.py:1387,1429` 수정. `reset_cache`는 스크립트로 이동.
+- [x] **C-DEAD-YT** (Y-2): probe 사슬 삭제 (docstring·가드레일 §1-29·테스트 mock 2곳 동시). Y-7 팩토리는 tool_log 삭제로 완료. 제외: Y-1 전량 (`download`·`extract_cookies`·`is_dep_fault` 전부 tested — 삭제 후 8건 실패로 복원), Y-10 (`_is_progress` 5종 테스트 계약).
 - [ ] **C-DEAD-PIPE** (P-7/T-5): 죽음 9+2건 + `youtube_live` 패스스루. 단, P-7 중 `StreamCapability.indeterminate` 제외 — `flatten.py:16` 실사용 (Track B 실측). P-7 나머지 건도 심볼별 재확인 (일괄 삭제 금지).
 - [ ] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-3/V-5/V-6/V-7): 그림자 정의·레거시 메서드·테스트 전용·header 통째·래퍼·상수·countdown.
 - [ ] **C-DEAD-WORK** (R-7/R-8): 미호출 3건·잔재 3건.
@@ -306,3 +306,77 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
 | O-2 | U-EMIT | O-6 | X-RND |
 | O-3 | X-BUS | O-7 | X-RND |
 | O-4 | C-DEAD-X | | |
+
+---
+
+## 부록. Guardrail 후보 — 스위프 실측에서 발굴 (2026-10-08~)
+
+> 목적: 스위프 중 발견된 회귀 방지 규칙 후보를 모아, 추후 `docs/guides/DEVELOPMENT_GUARDRAILS.md`
+> 불변식 / 하지말것 항목으로 승격한다. 회귀 방지는 **테스트 + 문서화된 계약·정책**으로만 한다.
+> 상태: `후보` (실측됨, 미승격) / `승격` (가드레일에 반영됨).
+> 추가 원칙: 후보 추가는 실측 1건당 1항. 근거 없는 일반론 금지.
+
+### G1. 테스트가 단언하는 심볼은 dead-code 삭제 대상에서 제외 (후보)
+
+- 실측: `cli_raw`·`_cli_base`(test_v38_contracts·test_download_pipeline),
+  `_resolve_btbn_ffmpeg`·`_ensure_ffmpeg_macos`(ffmpeg 계약 3종),
+  `extract_video_id`(test_po_client), `read_server_log_tail`(test_pot_server_timeout),
+  `build/save_manifest`(test_payload_manifest), UPDATE 분기(test_startup_state_resolver),
+  G-7 API군(provisioning exclusion·stdlib·history·e2e),
+  `_is_progress`·`_emit_progress`(logger bridge 5종), `orchestrator.run`(e2e).
+  보고서가 "운영 호출 0"이라 삭제 지정했으나 전부 tested 계약이었음 (C-DEAD-CORE·C-DEAD-PROV·C-DEAD-YT).
+- 승격안 (불변식): "삭제 전 `tests/` 호출자를 포함해 전수 grep한다. 테스트가 직접
+  단언하면 삭제가 아니라 계약 유지다. 기대값 변경은 TESTING_GUIDE 원칙 9로만."
+
+### G2. Qt+버스 이중 발행은 쌍별 원자 스왑으로만 제거 (후보, D-QT-SAFETY와 동일)
+
+- 실측: 고아 3종 전부 Qt+버스 동일 사건 이중 발행 (updater.py:250-254,
+  pot_coordinator.py:663-667/709-717, startup_coordinator.py:415-421).
+  단순 구독 추가는 TUI 중복 2줄. `report_ready` 폴백 경로는 버스 발행 자체가 없었음.
+- 승격안 (하지말것): "버스 구독 추가와 Qt 구독 제거를 다른 커밋에 나누지 않는다.
+  발행 없는 경로에 구독만 붙이지 않는다."
+- 회귀 테스트: `test_event_bus.py` Task 6.2, `test_coordinator.py` TestPotStatusBusWiring.
+
+### G3. 호출자 탐색은 `tests/`를 포함한다 (후보)
+
+- 실측: `installer._on_progress`를 `minint/`에서만 찾아 1줄 위임이라 삭제 →
+  `test_progress_integration.py:163`이 직접 호출 중이라 2건 실패 후 복원 (C-DEAD-PROV).
+- 승격안 (원칙): "보고서 §5 grep 범위에 `tests/`를 항상 포함한다. 테스트 호출자는
+  살아있는 호출자다."
+
+### G4. 죽은 코드의 소스-grep 테스트는 런타임 테스트로 교체 (후보)
+
+- 실측: `test_download_reports_progress_bytes`가 `_download` 존재를 `read_text`로
+  단언 (TESTING_GUIDE 원칙 2 위반 패턴). 삭제 후 실패 → 로컬 HTTP 실측으로 교체.
+- 승격안 (하지말것): "`Path(...).read_text()` 매칭으로 존재를 단언하지 않는다.
+  의도가 '동작 보장'이면 동작을 실행한다."
+
+### G5. 설정 키 가문은 주입자와 판정자가 같은 키를 읽는다 (후보)
+
+- 실측: 쿠키 주입(`_apply_cookie_opts`)은 본가 키, 게이트(`_has_configured_cookies`)는
+  분가 키를 읽어 설정된 쿠키를 "없음"으로 탈락 (D-COOKIE-KEY, 8abb4ab).
+- 승격안 (불변식): "게이트 조건에 쓰는 설정 키는 주입 헬퍼와 동일한 키다.
+  키 추가 시 주입·게이트·기본값·UI를 같은 커밋에."
+- 회귀 테스트: 게이트 단언 테스트 (추가 예정 — 현재 없음, 후보 상태).
+
+### G6. `/b` 폴백 정책은 경로별로 선언한다 (후보, D-FMT와 동일)
+
+- 실측: VOD 제거 vs 라이브 유지가 "정반대"가 아니라 경로별 최적해.
+  치지직은 셀렉터 미사용이라 무관. PO 실패 360p SABR은 고지된 degraded 수신.
+- 승격안 (정책): "VOD 기본 `bv*+ba/b`, 라이브 `bv*+ba/b`. 변경 시 D-FMT 재결정."
+- 회귀 테스트: `test_defect1_tv_fallback.py::TestFormatSelector`.
+
+### G7. MCP 파일럿은 dev 인프라로 보존한다 (후보, B-DEPS와 동일)
+
+- 실측: 앱 훅(`main_window.py:2744`) + FastMCP 서버 9툴. [v4.0.0][6] 영구보존 결정과
+  보고서 W-3 삭제 지정이 충돌 → dev 그룹 이전으로 해결 (dc6f4b8).
+- 승격안 (정책): "`scripts/qt_pilot_server.py` + fastmcp/mcp dev 그룹은 삭제 금지.
+  이유: GUI 자동화 유일 경로."
+- 회귀 테스트: `uv lock --check` + fastmcp import 확인.
+
+### G8. `mirrors/`는 추적하지 않는다 (후보, A-MIRRORS와 동일)
+
+- 실측: 이미 untrack+ignore済. `--check` CI 게이트는 fresh runner에서 항상 실패하므로 제거.
+  Drive 동기화는 파일시스템 읽기라 무관.
+- 승격안 (정책): "`mirrors/` 커밋 금지. 로컬 산출물은 `sync_mirrors.py` 재생성."
+- 회귀 테스트: `test_sync_mirrors_orphans.py` (tmp 격리 + 미생성 스킵).

@@ -31,10 +31,9 @@ ffmpeg·node·bgutil과 **같은 깊이의 컴포넌트 폴더**다. 경로만 �
 같은 whl에서 나오므로 갈라질 수 없다.
 
 [자가치유]
-[ADR-017] 아래 `probe()`는 **판정에서 제외**되었다. 판정은
-`infra/provisioning/verdict.py`의 4상태(READY/FIRST_RUN/UPDATE/DAMAGE)가
-SSOT다. probe는 F12 진단용으로만 남겼다 — **판정에 쓰지 않는다.**
-실행 가능성은 "시도 후 실패"로 판정한다(`youtube_dl_class()`가 None이면
+[ADR-017] `probe()`는 **판정에서 제외**되었고, C-DEAD-YT에서 **삭제**되었다.
+판정은 `infra/provisioning/verdict.py`의 4상태(READY/FIRST_RUN/UPDATE/DAMAGE)가
+SSOT다. 실행 가능성은 "시도 후 실패"로 판정한다(`youtube_dl_class()`가 None이면
 그 자체가 진짜 실패). 사전 판정을 쓰면 그 잘못이 실행까지 전파된다.
 
 [해시]
@@ -45,7 +44,6 @@ SSOT다. probe는 F12 진단용으로만 남겼다 — **판정에 쓰지 않는
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -55,16 +53,6 @@ from minint.core.diagnostics.raw_log_handler import log_f12_net
 # 실패는 캐시하지 않는다: 재수급 직후 같은 프로세스에서 복구돼야 한다.
 _LOADED: bool = False
 _MODULE: Any = None
-
-
-@dataclass(frozen=True)
-class ProbeResult:
-    """수급/판정 상태. `ok`가 False면 `reason`이 재수급을 결정한다."""
-
-    ok: bool
-    version: str | None = None
-    reason: str | None = None
-    source: str | None = None
 
 
 def _overlay_ready() -> bool:
@@ -133,38 +121,6 @@ def bootstrap() -> str:
     return path
 
 
-def _declared_version() -> str | None:
-    """`dist-info/METADATA`에서 버전 읽기 — subprocess 없이 판정.
-
-    [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다.
-    [왜 직접 읽나] `importlib.metadata`는 `sys.path` **전체**를 훑는다. 우리 폴더를
-    못 찾으면 venv/site-packages의 버전을 집어삼켜 설치돼 있다고 속인다 —
-    그것이 ADR-007이 없애려던 3중 중복이다. **경로를 직접** 읽어
-    오염을 원천 차단한다.
-    """
-    import glob
-    import os
-
-    from minint.core.config import yt_dlp_package_dir
-
-    try:
-        path = yt_dlp_package_dir()
-    except Exception:  # noqa: BLE001 — 경로 실패는 판정 불가(None)
-        return None
-    for dist_info in glob.glob(os.path.join(path, "yt_dlp-*.dist-info")):
-        meta = os.path.join(dist_info, "METADATA")
-        if not os.path.isfile(meta):
-            continue
-        try:
-            with open(meta, encoding="utf-8") as f:
-                for line in f:
-                    if line.startswith("Version:"):
-                        return line.split(":", 1)[1].strip()
-        except OSError:
-            continue
-    return None
-
-
 def load() -> Any:
     """`yt_dlp` 모듈을 in-process로 로드한다. 실패 시 None.
 
@@ -205,42 +161,6 @@ def youtube_dl_class() -> Any:
     if module is None:
         return None
     return getattr(module, "YoutubeDL", None)
-
-
-def probe() -> ProbeResult:
-    """설치/무결성 판정 — **ADR-017에서 폐기됨.**
-
-    [왜 폐기했나 — 실측]
-    이 함수는 세 가지 잘못을 하고 있었다:
-
-    ① **중복** — `component_intact()`와 deps가 이미 같은 걸 묻는다.
-    ② **부족** — `__init__.py`가 없으면 Python이 namespace 패키지로
-       받아 **import가 성공한다.** 그래서 "쓸 수 있다"고 잘못 말한다.
-       실측: `import=True / 실제 YoutubeDL 사용=False`.
-    ③ **틀린 판정이 실행까지 전파** — `extract_info`가 이 값으로 분기해서
-       사전 판정이 틀리면 정당한 경로까지 막았다.
-
-    [대신 무엇을 쓰는가]
-    - 기동/ heal 판정: `provisioning.verdict.classify()` (4상태 SSOT)
-    - 실행 가능성: **시도 후 실패** — `youtube_dl_class()`가 None이면 그
-      자체가 진짜 실패다. 별도 판정 단계가 필요 없다.
-
-    [남겨 둔 이유 — 진단]
-    F12에 "왜 in-process를 못 썼는가"를 남기기 위한 용도. 판정에는 **쓰지 않는다.**
-    판정으로 쓰지 않겠다는 계약은 테스트가 지킨다.
-    """
-    if not _overlay_ready():
-        return ProbeResult(False, reason="NOT_INSTALLED")
-
-    version = _declared_version()
-    if not version:
-        return ProbeResult(False, reason="CORRUPT")
-
-    cls = youtube_dl_class()
-    if cls is None:
-        return ProbeResult(False, reason="IMPORT_FAILED")
-
-    return ProbeResult(True, version=version, source="package")
 
 
 def reset_cache() -> None:

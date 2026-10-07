@@ -1383,10 +1383,6 @@ class TestYtdlpBinaryRunnerContract:
             def extract_info(self, url, download=False):
                 return {"id": "inproc", "url": url, "opts": self.opts}
 
-        monkeypatch.setattr(
-            ytdlp_inprocess, "probe",
-            lambda: ytdlp_inprocess.ProbeResult(True, version="2026.8.19"),
-        )
         monkeypatch.setattr(ytdlp_inprocess, "youtube_dl_class", lambda: _FakeYDL)
 
         def _boom(*a, **kw):
@@ -1425,10 +1421,6 @@ class TestYtdlpBinaryRunnerContract:
             def extract_info(self, url, download=False):
                 return {"id": "x"}
 
-        monkeypatch.setattr(
-            ytdlp_inprocess, "probe",
-            lambda: ytdlp_inprocess.ProbeResult(True, version="2026.8.19"),
-        )
         monkeypatch.setattr(ytdlp_inprocess, "youtube_dl_class", lambda: _FakeYDL)
 
         supplied = {
