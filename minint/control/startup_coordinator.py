@@ -82,8 +82,7 @@ class StartupCoordinator(QObject):
         # 없이 보고하므로 기본값 "update"를 유지한다.
         self._upgrade_kind: str = "update"
 
-        # POTManager 시그널 연결
-        self._pot.pot_status_changed.connect(self._on_pot_status)
+        # POTManager 시그널 연결 (pot_status_changed는 D-ORPHAN에서 버스로 이관)
         self._pot.pot_finished.connect(self._on_pot_finished)
         # [누락 WARN — 기동 표기의 단일 지점 2026-10-01]
         # 워커는 **이름만** 알린다. 여기서 표준 WARN 문구를 만든다.
@@ -264,6 +263,14 @@ class StartupCoordinator(QObject):
         b.on(_bus_mod.UpgradeDone, self.on_bus_upgrade_done)
         b.on(_bus_mod.PotFinished, self.on_bus_pot_finished)
         b.on(_bus_mod.DepsMissing, self.on_bus_missing)
+        # [D-ORPHAN] PotStatus 버스 구독 — Qt pot_status_changed 직결과 원자 스왑.
+        b.on(_bus_mod.PotStatus, self.on_bus_pot_status)
+
+    def on_bus_pot_status(self, event) -> None:
+        from minint.core.event_bus import PotStatus
+
+        assert isinstance(event, PotStatus)
+        self._on_pot_status(event.status)
 
     def report_upgrade(self, ok: bool, summary: str, kind: str | None = None,
                        changed: int = 0, failed: int = 0):
