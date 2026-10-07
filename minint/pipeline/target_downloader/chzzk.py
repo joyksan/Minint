@@ -3,6 +3,7 @@
 import os
 import time
 import urllib.request
+from contextlib import suppress
 
 from minint.core import chzzk_client as chzzk_api
 from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
@@ -14,20 +15,65 @@ from minint.pipeline.target_downloader.naming import _chzzk_filename
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:
-    """HTTP 스트림 직접 다운로드 — ffmpeg 없이 순수 urllib로 청크 기록.
+    """HTTP 스트림 직접 다운로드 — 진행 틱 + 취소 + 워치독.
 
-    - ctx.speed_win에 수신 바이트 누적으로 속도 측정
-    - 워치독 하트비트 5초 주기 발행 (원본 로직: 다중 워치독 속성 순회)
+    - Content-Length가 있으면 % 틱, 없으면 바운스 펄스 (DL 슬롯 제자리)
+    - 매 청크 취소 확인 — ESC가 먹는다 (런어웨이 금지, 실측: VOD가
+      취소 후에도 백그라운드로 계속 받아 400MB+로 자람)
+    - 취소 시 부분 파일 삭제 후 UserCanceledDownload (dispatch가 ABORT 마감)
     """
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    from minint.core.diagnostics.log_emitter_service import make_bouncing_bar
+    from minint.core.media import format_bytes
+    from minint.pipeline.progress_emitter_service import (
+        _DL_PROGRESS_ID,
+        UserCanceledDownload,
+    )
+
+    def _canceled() -> bool:
+        try:
+            return bool(ctx.state.get("canceled"))
+        except Exception:  # noqa: BLE001 — 구 ctx 호환
+            return False
+
     try:
+        ctx._last_tmpfile = out_path
+    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        pass
+
+    headers = {
+        "User-Agent": "Mozilla/5.0",
+        "Referer": "https://chzzk.naver.com/",
+    }
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        # [시작 전 취소 부분삭제] 위 pre-check가 던져도 아래 except가 받는다 —
+        # try 안으로 넣으면 urlopen 전 raise가 cleanup 없이 새버린다.
+        if _canceled():
+            raise UserCanceledDownload("canceled by user")
         with urllib.request.urlopen(req, timeout=30) as resp, open(out_path, "wb") as f:
+            try:
+                total = int(resp.getheader("Content-Length") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            received = 0
+            last_tick = 0.0
             last_heartbeat = time.monotonic()
+            fname = os.path.basename(out_path)
+            step = 0
             while True:
-                chunk = resp.read(256 * 1024)
+                if _canceled():
+                    raise UserCanceledDownload("canceled by user")
+                try:
+                    chunk = resp.read(256 * 1024)
+                except TimeoutError:
+                    # 스톨 — 취소만 확인하고 계속 기다린다.
+                    if _canceled():
+                        raise UserCanceledDownload("canceled by user") from None
+                    continue
                 if not chunk:
                     break
                 f.write(chunk)
+                received += len(chunk)
                 ctx.speed_win.add(len(chunk))
 
                 # [결함 5 수리] 워치독 하트비트 5초 주기 — 다중 워치독 속성 순회
@@ -42,7 +88,37 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             except Exception:  # noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속
                                 pass
                             break
-        return True
+                if now - last_tick >= 0.5:
+                    last_tick = now
+                    try:
+                        rate = ctx.speed_win.speed()
+                    except Exception:  # noqa: BLE001 — 속도 실패가 수신을 막지 않음
+                        rate = 0
+                    speed = f"{format_bytes(rate)}/s" if rate else "-"
+                    if total > 0:
+                        pct = min(100.0, received * 100.0 / total)
+                        evt = emit_event("DL", "RUN", "CHZ", fname)
+                        evt.pct = pct
+                        evt.bar_frac = min(pct / 100.0, 1.0)
+                        evt.speed = speed
+                        evt.is_status = True
+                    else:
+                        step += 1
+                        evt = emit_event(
+                            "DL", "RUN", "CHZ",
+                            f"{make_bouncing_bar(step)} · {speed} · {fname}")
+                        evt.speed = speed
+                        evt.is_status = True
+                    raw_log.raw(
+                        "dl", evt, to_tui=True,
+                        component_id=_DL_PROGRESS_ID, is_progress=True)
+            return True
+    except UserCanceledDownload:
+        # [VOD 중단 시 부분 삭제 정책] .mp4 부분은 cleanup_temp_files
+        # 대상이 아니라 여기서 직접 지운다.
+        with suppress(OSError):
+            os.remove(out_path)
+        raise
     except Exception as ex:  # noqa: BLE001 — HTTP 다운로드 실패는 raw 버스 기록
         raw_log.raw("dl", emit_event("DL", "FAIL", "CHZZK", f"http stream error: {ex}"), to_tui=False)
         return False

@@ -135,3 +135,56 @@ def test_output_lands_in_download_path(monkeypatch, tmp_path):
     ctx.cfg = {"download_path": str(sub)}
     assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
     assert os.path.dirname(got["out"]) == str(sub)
+
+
+def test_http_download_canceled_before_start(tmp_path):
+    """시작 전 취소면 네트워크 손도 안 대고 부분도 지운다."""
+    from types import SimpleNamespace
+
+    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    from minint.pipeline.progress_emitter_service import UserCanceledDownload
+
+    out = tmp_path / "partial.mp4"
+    out.write_bytes(b"junk")
+    ctx = SimpleNamespace(state={"canceled": True})
+    try:
+        chzzk_mod._http_download(ctx, "https://cdn.example/v.mp4", str(out))
+    except UserCanceledDownload:
+        pass
+    else:
+        raise AssertionError("cancel must raise")
+    assert not out.exists()
+
+
+def test_http_download_writes_bytes_and_ticks(tmp_path, monkeypatch):
+    """정상 수신은 파일에 실기록 + 속도창에 누적한다."""
+    from types import SimpleNamespace
+
+    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+    payload = [b"ab" * 1000, b"cd" * 1000, b""]
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def getheader(self, name):
+            return "4000" if name == "Content-Length" else None
+
+        def read(self, n=-1):
+            return payload.pop(0)
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda req, timeout=None: _Resp())
+    added = []
+    ctx = SimpleNamespace(
+        state={}, speed_win=SimpleNamespace(
+            add=lambda n: added.append(n), speed=lambda: 1000.0))
+    out = tmp_path / "v.mp4"
+    assert chzzk_mod._http_download(
+        ctx, "https://cdn.example/v.mp4", str(out)) is True
+    assert out.read_bytes() == b"ab" * 1000 + b"cd" * 1000
+    assert sum(added) == 4000
