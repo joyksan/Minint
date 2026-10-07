@@ -1,467 +1,306 @@
-# TODO — 잔류: Task 28/C1/D4 watch + R1 부채
+# TODO — 과잉공학 제거 (보고서 기반 실행본)
 
-## 실측 수정 6차 (2026-10-07 오디오 정렬·원본·표기·스크롤)
+> 원천: `tasks/reports/20261008_OVERENGINEERING_AUDIT_REPORT.md` (14건 통합, 약 130건)
+> 구 todo는 `tasks/archive/[v4.0.0]todo_legacy_20261008.md`로 이동.
+> 감사: 2026-10-08 실측 대조 (보고서 대체로 真, 조건부 수용은 조건 명시 — 본 문서가 조건 SSOT).
+> 원칙: 항목 착수 전 보고서 §5 grep으로 참조 0건 재확인 → 수정 → `pytest` + `ruff` → 커밋.
+> 공통 검증: `uv run pytest tests/ -q` + `uv run ruff check`
+> 원자성: 1 Task = 1 커밋 (`design_philosophy.md` §6.1). `C-DEAD-*` 묶음은 커밋 단위로 분할.
+> 문서 동기화: 코드 변경 시 관련 docs/ (가드레일·LOGGING_POLICY·event_bus_map·TESTING_GUIDE) 같은 커밋에 갱신.
 
-- [x] **U26**: 스티키 바텀 — 바닥(+2px)에 붙어 있을 때만 새 로그를 따라감.
-  테스트 1건. 가드레일 §49.
+---
 
-- [x] **U22**: 오디오 정렬 코덱 랭크 우선 — `(abr, rank)`가 `(rank, abr)`로.
-  opus 128k(251)가 AAC 129k(140)를 이긴다. `audio_quality_key` 단일 출처.
-  테스트 1건. 비디오는 `(height, fps, rank, tbr)` 그대로 + sb/mhtml 제외 유지.
-- [x] **U23**: 오디오 원본 트랙만 — itag별 최대 접미사 생존 (`-1`, `-20`).
-  태그 없이 구조로 판정, 순서 유지, 빈손 폴백. 테스트 1건.
-  언어 설정은 YAGNI — 원본-only가 기본이면 풀 문제가 없음.
-- [x] **U24**: 포맷 ID 표시 단축 — 베이스 itag (`251-1`→`251` 표시,
-  매칭은 풀 ID). `base_format_id`, 카드·표 공통. 테스트 4건 개정+1건.
-- [x] **U25**: 선택기 스크롤 점프·추적 — reflow 위치 보존(바닥 점프 제거),
-  선택행 뷰포트 추적(밖일 때만 최소 이동). 테스트 2건.
-- 답변 메모: 자동더빙(`-0` [id] dubbed-auto)은 일단 선택 자유로 유지.
-  단, 기본 선택이 dubbed를 가리킬 수 있으니 다음 실측에서 확인할 것.
-  → U23으로 해소 (기본 선택이 원본으로 자동 교정).
+## 0. 의존성 그래프 (선행 → 후속, 층을 묶는 애들 중심)
 
-## 실측 수정 5차 (2026-10-07 VOD·클립·라이브 실측 후속)
+```mermaid
+flowchart TD
+    %% 독립 (언제든 먼저)
+    A[mirrors untrack W-1] --> DONE
+    B[의존 4개 삭제 W-2/W-3] --> DONE
 
-- [x] **U15**: VOD·클립 출력이 CWD(프로젝트 폴더) 낙하 — `_download_chzzk`만
-  `download_path` 합류 누락 (라이브는 됨). join + makedirs. 테스트 1건.
-- [x] **U16**: VOD 취소 무시 런어웨이 — `_http_download`가 취소 플래그를
-  안 봐서 ESC 후에도 백그라운드 수신 지속(400MB+). 매 청크 취소 확인 +
-  %/펄스 틱(DL 슬롯) + 취소 시 부분 삭제(`UserCanceledDownload`→dispatch
-  ABORT). 테스트 2건. VOD 이슈 4(ESC/URL잠금)는 이 hang의 연쇄 — 해소 전망.
-- [x] **U17**: 카드 — KIND를 해상도 뒤로(`▪ 1080p60 VOD …`), 빈 abr/asr
-  패딩 붕괴(`AAC-LC` 뒤 14칸 공백 제거), v쪽 acodec 폭 반영, IDs 꼬리공백
-  삭제(꼬리공백이 `endswith` spans 검증을 깨서 카드 무색되던 회귀 수정).
-  구 레이아웃 기대값 7건 개정.
-- [x] **U18**: 분할표 좌우 독립 민트 — 줄별 spans로 열 구간만 칠함
-  (선택=민트 고정, `>`=포커스). 클램프 맞춤 절단, reflow 복원.
-  `tests/test_pick_highlight.py` 1건 + 판독기 수정.
-- [x] **U19**: 포맷표 ACODEC 카드와 통일 — `normalize_audio_codec`을
-  `short_codec`에 위임 (`AAC`→`AAC-LC`). 테스트 1건 개정.
-- [x] **U20**: 라이브 FFMP 홍수 차단 + 취소분 리먹스 — `frame=`/`Opening`/
-  MOOV 버스 제외(TUI는 펄스만, F12도 폭발 해소), 취소 시 temp.ts를
-  mp4/mkv로 copy 리먹스(실패 시에만 temp 유지). 테스트 2건.
-- [x] **U21**: Select는 저장, 다운로드는 Start — 확정 자동시작 폐지,
-  `_picked_format` + Start 적용(URL 불일치 시 auto). 대역 2건. 테스트 2건.
-- 답변 메모: 클립 FPS는 API(`encodingOption.fps`)가 안 줘서 `-`가 맞음 —
-  코드는 이미 읽는다. VOD `PD_…` 꼬리공백은 U17로 소멸(KIND 전진으로
-  정렬 대상 자체가 사라짐).
+    %% Phase 0 게이트 (코드 손대기 전 결정)
+    POL0[D-POLICY-TOOLLOG] --> CORETOOL[C-DEAD-CORE tool_log 부분]
+    QTS[D-QT-SAFETY 쌍별 판정] --> XBUSX[X-BUS 제거 쌍별]
 
-## 실측 수정 4차 (2026-10-07 치지직 포맷표 — 라이브·클립·VOD)
+    %% 버스 계열: 결정 → 배선/삭제 → 단일화
+    O3{고아 3종: 배선 or 삭제} --> C3R1[Qt+버스 이중발행 제거 C-3/R-1]
+    O3 --> D3[버스 2층 단일화 D-3]
+    O2[emit_progress 인라인 O-2]
+    O5[내부함수 인라인 O-5]
 
-- [x] **U11**: 포맷 데이터 — m3u8이 CODECS/FRAME-RATE를 버리고 fps=0·
-  H264/AAC 하드코딩 + 변형 URI 통째 ID. 파싱 실측 반영, live `hls-{height}p`,
-  클립 인코딩명 ID(URL 통째 폐기, 중복은 `-2`), VOD ext/proto 보강.
-  기존 `test_chzzk_live.py` ID 기대값은 새 규약으로 개정(일치성 의도 유지).
-  테스트 `tests/test_chzzk_formats.py` 4건.
-- [x] **U12**: 포맷 행 V+A+proto 기억 — `FormatRow.acodec/proto`,
-  analyzer ext/protocol 통과. `tests/test_chzzk_formats.py` 2건.
-- [x] **U13**: 결합 단일표 + 동적 열폭 — V+A 한 행이면 `yt-dlp -F`식
-  단일표(ID EXT RES FPS TBR PROTO VCODEC ACODEC), 열폭은 행 최장 기준
-  (상수는 하한, `PD_…` 통째 표시). 클릭 좌우 판정도 동적 오프셋으로
-  동기화, 단일표 클릭은 행 선택. 판정은 행 데이터로(URL 추측 금지).
-  테스트 4건.
-- [x] **U14**: 선택행 민트 — verbatim 유일 생산자가 pick 표이므로
-  `> ` 접두 줄만 민트(`LOG_COLOR_ACCENT`). 재조판 시 추적이라
-  키보드·마우스 이동이 그대로 반영. `tests/test_pick_highlight.py` 1건.
-- 답변 메모: VOD `PD_1080P_1920_8000_192`는 neonplayer 표현식별자이지
-  코덱 번호가 아님 — 그대로 두는 게 맞음. yt-dlp식 `hls-N` 인덱스는
-  yt-dlp 내부 명명이라 커스텀 스캔에서 재현 불가, `hls-{height}p`로
-  동등 역할(짧고 유일하고 매칭 불변). yt-dlp 위임은 hang 리스크 있어 보류.
+    %% 상태 계열
+    APP[AppState Enum 단일 C-7/X-7] --> U67[U-6 상태 3벌 + U-7 문자열]
+    APP --> V8[V-8 이중튜플]
+    APP --> T4F[후속: enum 5벌 G-12/K-10]
+    F4F[후속: emit 팩토리 D-1/W-5]
 
-## 실측 수정 3차 (2026-10-07 치지직 전수 SKIP + 라이브 펄스 + 장문 ID)
+    %% 해시 계열
+    W6[sha 4벌 W-6/X-2] --> F11[file_digest F-11]
 
-- [x] **U7**: 치지직 다운로드 전수 SKIP — `_download_chzzk`가 존재하지 않는
-  최상위 `stream_url`을 요구. 포맷별 `url` 선택(선택 id 우선·최고화질) +
-  `/live/` URL은 VOD API 빈손 시 라이브 핸들러로 확인 후 위임(종료는 스킵).
-  테스트 `tests/test_chzzk_download.py` 5건.
-- [x] **U8**: 라이브 펄스바 — 바운스 헬퍼를 core로 승격(`make_bouncing_bar`),
-  녹화 틱이 DL 슬롯 제자리 갱신 + F12 제외. `tests/test_live_recorder.py` 2건.
-- [x] **U9**: 장문 ID 표시 단축 — `short_display_id` (슬래시 앞 라벨·URL 16자),
-  다운로드는 원본 ID 매칭 불변. 폭 계산도 단축 기준.
-- [x] **U10**: F12 들여쓰기 실측 — 버퍼 11공백 + 뷰 77px 행잉 둘 다 정상 확인.
-  스크린샷 0열 개행은 현행 코드에서 재현 불가(장문 ID가 유발선).
-  U9로 유발 라인 자체가 1행으로 축소. 양 층 테스트 고정済み.
+    %% 속도: 의미 확정 → 통일
+    X8[executor 의미 확정] --> SPD[W-12/D-6/X-8 통일]
 
-## 실측 수정 2차 (2026-10-07 사용자 보고 후속, 묶음 처리)
+    %% 심 매장: 테스트 수정이 선행
+    TST[테스트 6곳 수정] --> SHIM[심·별칭·kwarg 삭제 W-18/C-8~12]
 
-## 실측 수정 (2026-10-07 사용자 보고 3건, 묶음 처리)
+    %% 쿠키: 키 결정 → 주입 단일화
+    KEY{키 이름 결정} --> CK[T-3/R-6/Y-4 쿠키 단일화]
 
-- [x] **U1**: 선택기 무음 무시 — 데이터 없이 Format 눌러도 아무 일 없음.
-  `no analysis yet — enter URL first` 힌트 1줄 + preflight 실패 보류 누수
-  해소(순서 교체). 테스트 `tests/test_pick_reopen.py` 4건.
-- [x] **U2**: 버튼 6자 요동 — Start 개명 폐기, Start 고정 + Format↔Select
-  상태머신(전부 6자) + 오픈 중 Format 클릭=확정. Enter는 기존 `_submit_pick`
-  경유 그대로. 테스트 `tests/test_pick_button_labels.py` 4건.
-- [x] **U3**: 메타데이터 요동 — 상수폭이 `HE-AAC v1`·`139-drc`를 못 담음.
-  분석별 최대폭(`card_field_widths`) + 호출부 배선, 기본값 불변.
-  테스트 `tests/test_card_widths.py` 3건.
+    %% 포맷: /b 정책 결정 → 계약 단일화
+    POL{/b 정책 결정} --> FMT[T-4/Y-9 포맷 단일화]
 
-> **인수인계 (2026-10-07 세션 종료 시점)**:
-> HEAD `33011fd`, suite 1335 passed + 기준선 실패 5건 (신규 0), ruff clean.
-> 목록 A·B·D2·D3·E3·E4·R2·R3·R5·R6·R7·A-F5 완료. 남은 코드 작업: C3 (F12 무절단 감사).
-> watch: 28 (BtbN 게시 대기) · C1 (VOD 실측 대기) ·
-> D4 (선택). 잔여 부채: R1 (pp dict 실측 불가로 유지) · R4 (외부 출력 전용 유지) ·
-> R8 (표시용 유지). B8 유지 5건 중 A-F5 해소됨.
-> 재개: `tasks/todo.md` 목록 C3부터. 가드레일·정책은 `docs/guides/` 참조.
-> **병합 (2026-10-07)**: 루트 `TODO.md` P1–P16 → 목록 F로 편입 완료, 원본은
-> `tasks/archive/[v4.0.0]todo_root_p3.md`로 archive화 (폐기 선언, 부록 A/B 스냅샷 유지).
-> 신규 12건(F1–F12). P1·P2·P6·P11·P15는 A·B 완료분으로 흡수 (매핑은 "구 스택 대장" 참조).
-> **전신**: [`tasks/archive/[v4.0.0]todo.md`](archive/[v4.0.0]todo.md) (T1–T28 상세, baseline 오염 정화 전체 기록)
-> **근거 보고서**: `tasks/reports/20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md` · `tasks/reports/20261006_LOGGING_EMISSION_CENSUS.md` · `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` · `tasks/reports/20261006_REVERSE_PARSING_CENSUS.md`
-> **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙 (커밋 `5102411`)
-> **기준선 커밋**: `1db8494` · **현재 스위트**: 1273 passed, 21 skipped · **완료 판정자**: 사용자
-> **베이스라인 상태 (2026-10-07)**: HEAD clean, ruff clean, Task 28/C1/C2/D4는 대기·연기 (코드 완료 또는 조건 대기)
+    %% 콜백·워치독·오버레이 (3파일 이상)
+    CB[R-3/P-2 콜백 단일화]
+    WD[F-12/P-3 워치독 단일화]
+    OV[Y-5 오버레이 단일화]
+    PTH[F-12/K-8 경로 SSOT]
 
-## 의존성 그래프
+    %% 파사드 이전 (삭제 아님, 순서 무관)
+    MIG[F-MIGRATE-PROV F-2 이전]
 
-```
-B5 ─┬─→ A9 ─→ A10
-    └─→ E4 (asr 선행) · B8(B-F6 picker spans)
-A1 ─→ A2 ─→ A3 ─→ A8
-28/C1/D4 ─→ watch (상류·사용자·선택)
-무종속: A4 A5 A6 A7 C3 B1 B2 B3 B4 B6 B7 D2 D3 E3
-F7 ─→ F6 (정책결정 선행)
-F2 ─→ F3 ─→ F6 (플러그인 등록→직접주입 삭제→폴더 구조)
-무종속F: F1 F5 F8 F9 F10 F11 F12 (C3와 동렬)
+    %% 레코더·분류·렌더
+    REC[P-5/T-2 레코더 단일화]
+    CLS[P-4/K 분류 단일화]
+    RND[U-10 이중렌더 + O-6 슬롯]
+
+    %% 퇴역 회수
+    RET[C-5/U-4 회수 단일화]
 ```
 
-## 작업 순서 (결정)
+선행조건 요약표:
 
-1. A1→A2→A3 (executor 단일발행 체인) 2. B5 (A9·A10·E4·B8 언블록)
-2. A9→A10 4. A4→A5→A7→C3 5. A6→A8
-3. B1→B2→B3→B4→B6→B7→B8 7. D2→D3→E3→E4
-4. watch: 28·C1·C2·D4 (조건 충족 시)
-
-## 작업 순서 F (P3 레거시, 별도 목차 — 위 순서와 무종속)
-
-1. F7 (정책결정) 2. F2→F3→F6 (플러그인→삭제→폴더)
-2. 무종속: F1·F5·F8·F9·F10·F11·F12 (C3와 동렬, 순서 자유)
-
----
-
-## 남은 작업
-
-#### Task 28 (watch): ffmpeg 다이제스트 핀 실측 확인
-
-**상태**: 코드 완료 (원자적 2커밋: 28a 파일명 인식 → 28b record 대조, 테스트 6건). 발화 대기 중.
-
-**기대 동작**: 상류가 같은 버전을 리빌드하면 해당 기동에 TUI·F12 각 1줄씩
-`digest changed — updating` 후 재수급. 평시(다이제스트 일치·해시 부재)엔
-조용함이 정상. 무장 확인됨 (manifest에 ytdlp·ffmpeg·node 다이제스트 적재,
-bgutil은 버전 판정).
-
-**Acceptance criteria:**
-
-- [ ] Manual check: BtbN 신규 빌드 게시 시 `digest changed — updating` 1줄 후 갱신 확인 (상류 게시 시점 의존)
+| 후속 | 선행 | 이유 |
+|---|---|---|
+| C-3/R-1 이중발행 제거 | O-3 결정 + D-QT-SAFETY | 버스 미배선 상태에서 Qt를 지우면 신호 소실. 디스패처 미주입 시 동기 호출이라 워커 스레드 UI 접근 위험 — 쌍별 판정, 묶음 금지 |
+| C-DEAD-CORE (tool_log 부분) | D-POLICY-TOOLLOG | LOGGING_POLICY §6 개정 없으면 삭제는 정책 위반 |
+| C-DEAD-YT (Y-2) | 없음 (조건 내장) | `inprocess.py:34-36` 독스트링 수정 동시. `reset_cache`는 스크립트로 이동 |
+| O-2/O-5 인라인 | 없음 (U-EMIT 내) | 각 단일 호출처로 직접 인라인. D-1 팩토리 작업은 F-EMIT-FACTORY (Phase 4)로 이동 |
+| U-6/U-7/V-8 | AppState 방향 확정 (Enum, 결정됨) | 생산자·소비자·테스트 동시 수정 |
+| F-11 | W-6/X-2 | 단일 헬퍼가 있어야 file_digest 적용처가 1곳 |
+| W-12/D-6/X-8 | executor 의미 (GB+M/s) 확정 (결정됨) | 절단 버그 회귀 방지 |
+| SHIM 삭제 | 테스트 5 import + 1 kwarg 수정 | 삭제 즉시 테스트 깨짐 |
+| CK 단일화 | 키 이름 결정 | 두 키 중 하나 선택 필요 |
+| FMT 단일화 | `/b` 정책 결정 | 정반대 동작이라 정책 선행 |
+| T4F enum 통일 | Phase 3 완료 후 | 5벌이라 설계 후속 |
+| F-EMIT-FACTORY | Phase 3 완료 후 | 살아있는 발행자 수십 곳 구조 변경이라 설계 후속 |
 
 ---
 
-## 확정 원칙 (2026-10-07, 사용자 결정)
+## Phase 0 — 결정 6건 (코드 손대기 전)
 
-- TUI = HUD (상태 한 줄), 원인은 F12 (`detail`). 에러도 마찬가지.
-- yt-dlp logger 채널: **(a) progress/finished/error만 TUI**, 나머지(`[info]` 작업 내역 등)는 F12.
-- F12의 layer/module 컬럼은 디버그 한정 — 최종 단계에 제거. F12 내용은 절단 없이 전부.
-- 상태머신은 thin 신호 번역기 (추측 없음). 자가치유→다운로드 루프는 흐름별 머신, 동일 규율.
+- [ ] **D-ORPHAN**: 고아 3종 배선 or 삭제 결정 (StaleFound→`_on_stale_found`, PotStatus→`_on_pot_status`, StartupUnlocked→`_on_startup_unlocked`). 권장: 배선 (어댑터 3+`on()` 3줄).
+- [ ] **D-COOKIE-KEY**: `browser_cookie/cookie_file_path` vs `cookies/cookies_file` 중 하나 선택.
+- [ ] **D-FMT**: `/b` 폴백 유지 or 제거 결정.
+- [ ] **D-APPSTATE**: Enum 단일 (결정됨, 기록만).
+- [ ] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. `C-DEAD-CORE` tool_log 삭제의 선행 게이트. (경위: 09-13 도입 후 호출자 0 — `downloader.py:106`·`analyzer.py:77` 직접 인스턴스화로 우회 사망. 코드는 죽었고 문서만 살아있음)
+- [ ] **D-QT-SAFETY**: X-BUS 쌍별 스레드 안전 판정 (묶음 금지). Qt 구독자 전원 버스 커버 확인 → Qt만 제거. `event_bus_map.md` §3 같은 커밋에 갱신.
 
-## 목록 A — 발행 census 기반 (최우선, §번호는 `20261006_LOGGING_EMISSION_CENSUS.md`)
+## Phase 1 — 무의존 삭제 (순서 무관, 테스트 수정 포함)
 
-> **원칙**: 1 Task = 1 커밋, 위에서 아래로. 착수 전 각 항의 현행 행번호 재확인 (리포트 행번호는 stale).
-> 해소 확인済 (§2.1 역전·§2.3 verify 3중·§2.4/2.5/4.2 _RULES·§2.6 게이지·§2.7 한글)는 목록에 없음.
+- [ ] **A-MIRRORS** (W-1): `mirrors/` untrack + `.gitignore` + CI 생성 확인. 동시: `.github/workflows/test.yml` Mirrors job + `sync-to-drive.yml` + `TESTING_GUIDE.md:11` 갱신 (셋 중 하나라도 빠지면 CI 적색). 검증: `sync_mirrors.py --check`.
+- [ ] **B-DEPS** (W-2/W-3): httpx/dotenv/fastmcp/mcp 제거 + `qt_pilot_server.py` 삭제. 동시: `scripts/sync_mirrors.py:24-26` 미러 목록에서 `qt_pilot_server` 제거. 검증: `uv lock --check`.
+- [ ] **C-DEAD-CORE** (W-4/W-19/W-17/W-16/W-9/W-10/W-11): tool_log·time_helper·getters·ProgressManager·runner 파서·cli_raw·countdown 삭제. 단, tool_log는 D-POLICY-TOOLLOG 완료 후. `tests/test_tool_log.py` 처리 동시. 테스트: `test_tool_log.py` 등 참조 정리.
+- [ ] **C-DEAD-CTRL** (C-8/C-9/C-10/C-11/C-12): 심·별칭 2개·kwarg·getter·snapshot 삭제. `scripts/sync_mirrors.py:55` expected 수정 + 테스트 5 import + 1 kwarg 수정 (파일·케이스명 본 항목에 기재, 스킵 금지 — TESTING_GUIDE 원칙 9).
+- [ ] **C-DEAD-PROV** (F-1/F-8/F-9/F-13/G-2/G-5/G-7): 업그레이드 사슬·cli_raw·레지스트리 5건·accessor·`_emit_via_log` 중복본·브리지 죽음 4건·UPDATE 분기·테스트 전용 7건. F-2는 제외 → F-MIGRATE-PROV (Phase 3)로 분리.
+- [ ] **C-DEAD-YT** (Y-1/Y-2/Y-7/Y-10): CLI 잔재 6건·probe 사슬·죽은 팩토리·가드 2건. Y-2 조건: `probe()` 본체 삭제 (삭제 승인 — 근거 아래). 동시: `inprocess.py:34-36` 독스트링 정리 + 가드레일 §1-29 "F12 진단용 보존" 문구 개정 + `tests/test_ytdlp_binary_only.py:1387,1429` 수정. `reset_cache`는 스크립트로 이동.
+- [ ] **C-DEAD-PIPE** (P-7/T-5): 죽음 9+2건 + `youtube_live` 패스스루. 단, P-7 중 `StreamCapability.indeterminate` 제외 — `flatten.py:16` 실사용 (Track B 실측). P-7 나머지 건도 심볼별 재확인 (일괄 삭제 금지).
+- [ ] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-3/V-5/V-6/V-7): 그림자 정의·레거시 메서드·테스트 전용·header 통째·래퍼·상수·countdown.
+- [ ] **C-DEAD-WORK** (R-7/R-8): 미호출 3건·잔재 3건.
+- [ ] **C-DEAD-X** (O-1/O-3-del/O-4/X-3): 래퍼·(삭제 선택 시) 고아·필드·PotProgress. O-3 배선 선택 시 해당 삭제 제외.
 
-- [x] **A0 (P0, ex-T29)**: CRASH 6건 — `error.py:84` · `youtube_vod.py:126/162` · `chzzk.py:47/76`
-  (`raw(EVENT)` 1인자 + `emit_event(url=)`). AC: 6 경로 직접 호출 TypeError 0 + suite 그린.
-  (2026-10-07 실측: 성공 다운로드가 `_emit_vod_success` 크래시로 FAIL 오기록되던 경로 — 수정됨)
-- [x] **A1**: executor 다운로드 실패 단일 발행 — `_emit(:682)` + `log_f12_net(:689)` 병행을
-  `_emit(detail=error_msg)` 1회로. AC: 해당 경로 실패 시 FAIL 1건 + `detail` 원문 + suite 그린.
-  (2026-10-07 커밋 `6ee26a5`, 테스트 `test_executor_single_emit.py`)
-- [x] **A2**: executor 설치 실패 단일 발행 — `_emit(:708)` + `log_f12_net(:716)` 병행을 A1과 동형으로.
-  AC: A1과 동일. (2026-10-07 커밋 `1e6476e`)
-- [x] **A3**: executor `_emit` detail 커버리지 — `detail` 없이 호출되는 `_emit` 전수 감사 후 원문 있는 곳에 부여
-  (verify `:750` 선례). AC: 근거 없는 `_emit` 0건 (없으면 "없음"으로 마감).
-  (2026-10-07 감사: `:650` settle 크래시에만 원문 있어 `detail` 부여+병행 제거 — 커밋 `dc4ab77`.
-  `:695` extracting 진행틱·`:761` OK 마감은 원문 없어 "없음" 마감)
-- [x] **A4**: excepthook 버스 병행 — `main_window.py:2559` 미처리 예외를 `raw()` is_error로도 발행
-  (excepthook 내 버스 호출 안전성 검증 포함). AC: 고의 예외 기동 시 F12에 traceback + suite 그린.
-  (2026-10-07 코드 `6dec2bb`: `_excepthook_with_bus` — 파일 기록 유지 + 단일 발행
-  (msg/spans TUI, detail traceback F12/파일) + 3단계 격리 + `__excepthook__` 폴백.
-  sham(getsource) 테스트 자제, 실제 호출 3건. 전체 1273 passed + 기준선 5 실패.)
-- [x] **A5**: 세션 경계·종료 정리 우회 정리 — `main_window.py:185/667` (세션 시작/종료),
-  `:491` (종료 정리 실패). `raw()` audit_only 병행 또는 파일전용 사유 명문화. AC: F12에서 기동~종료 추적 가능.
-  (2026-10-07 코드 `1bb5087`: `_mark_session_begin` 파일+F12 병행, 정리 실패 병행,
-  session_end 파일전용 사유 명문화. 테스트 2건. 종료 마커는 기존 audit_only 유지.)
-- [x] **A6**: 숨김 에러 26건 triage — V2표 "은폐 의심" 전수 심사. 사용자 행동 필요분만 TUI 상태 한 줄
-  (+F12 원인, HUD 철학), 나머지는 F12전용 사유 기록. AC: 26건 전수 판정표 + suite 그린.
-  (2026-10-07 전수 판정: 26건 전부 F12전용 정당, 코드 변경 0. 사유 — 상위 TUI 보고 7
-  (chzzk fail-fast 3·chzzk stream 1·live remux 1·pot outcome 1·deps 게이트 1, V2 1431행은
-  raw 아님·report_deps 인자) · 폴백 계속 12 (chzzk detail 1·client_opts·media ts보존·po 2·
-  manifest·planner 2·resolver·updater 3) · 내부 스레드 3 (live 252/281/379) · 종료 경로 3
-  (TUI 볼 수 없음) · 정상 흐름 1 (pick canceled, 사용자 인지済). TUI 1줄 추가 0건.)
-- [x] **A7**: `_RULES` 잔여 — `corrupt`/`truncated` 규칙 추가 (T19 후속). AC: 해당 문구 분류 테스트.
-  (2026-10-07 코드 `fab3123`: 새 `ErrorCode.CORRUPT` + 8 마커 + 액션 `retry mirror (1/3)`
-  — 결손과 원인·액션이 다르므로 MISSING 편입 아님. 테스트 2건.)
-- [x] **A8**: 회귀 계약 일반화 (§4.4 잔여) — 단일 발행 계약을 verify 1건에서 발행자별 카운트로 확대,
-  TUI-summarize 무변형 assert, `detail` 55자 절단없음 assert. AC: 3 계약 테스트 그린.
-  (2026-10-07 코드 `24e3424`: `tests/test_single_emit_contracts.py` 3건.)
-- [x] **A9 (ex-T32, B5 이후)**: `to_tui=True` 53건 원칙 적용 — 에러·게이트·헤더만 명시, 나머지 `None`.
-  AC: V2표 대조 + suite 그린.
-  (2026-10-07 전수 판정: 현행 51건(주석 2 제외) 중 유지 50 · `None` 전환 1
-  (`youtube_vod.py:171` 브리지 강제 — evt 속성 자동판정과 동일 결과이므로 무해).
-  유지 사유: 에러 18 · 게이트/헤더/완료선언/진행틱/스킵 32.
-  ⚠️ 충돌 1 — T33 2건(`startup_coordinator.py:291`, `updater.py:361`의 `check logs (F12)`)
-  은 A10 영역이라 A9에서 손대지 않음. ⚠️ 충돌 2 — 기준선 실패 5건과 AC "suite 그린" 충돌 →
-  AC를 "신규 실패 0"으로 해석, 기준선 실패는 별도 처리 필요.
-  2026-10-07 코드 `404072b`: 기존 테스트 1건(`test_heal_wiring` 168행)이 강제 자체를
-  계약으로 고정해 충돌 → "강제 없음"으로 수정, 삭제·skip 아님. 전체 1268 passed + 기준선 5 실패.)
-- [x] **A10 (ex-T33, B5 이후)**: F12 자기지시문 분리 — `check logs (F12)` 계열을 TUI 스팬/전용으로,
-  F12엔 원문만. AC: F12 grep `check logs (F12)` 0건.
-  (2026-10-07 범위 확정: `check logs (F12)` 20건 중 헬퍼 경유 18건은 `emit_error_standard`
-  1곳에서 분리, 직합성 2건(`executor.py:647`, `startup_coordinator.py:343`)은 spans 배선 확장.
-  매핑표·`_ERROR_ACTIONS` 정의는 손대지 않음. 설계: msg=cause만(F12/파일) + spans에 action(TUI).)
-  (2026-10-07 코드 `e404202`: `format_log_line_for_event`도 spans 합 사용(TUI 전용이므로).
-  기존 테스트 4건이 msg 합성 고정 → spans 단언으로 갱신, 삭제·skip 없음.
-  전체 1270 passed + 기준선 5 실패, ruff clean.)
-- [x] **A11**: 진행 중 취소 배선 — hook 틱에서 `UserCanceledDownload`로 중단 (heal·재시도·에러기록
-  우회, ABORT 마감). 취소줄 중복 1회로. suite 그린.
-- [x] **A12**: F12 tick 차단 — logger `%` 진행 chat에 `is_progress` (TUI 바가 주인). suite 그린.
-- [x] **A13**: 취소 live-state (근본) — worker `state` 스냅샷 반환이 ctx를 옛 dict에 고정해
-  hook이 취소를 못 봤다. live dict 공유로 수정. suite 그린.
-- [x] **A14**: 합산 분모 누적 — 스위치 1틱만 합산되던 `_done_base` 버그 수정 (매 틱 합산).
-  분모는 설계대로 합산이 맞았고, 굳음은 per-file 회귀+최종틱 부재였다. suite 그린.
-- [x] **A15**: 슬롯 닫기 — finalize가 결론 전 `close_slot`으로 바 슬롯 제거 (99% 동결 해소).
-  `close_slot` 미추적 시 stray 줄 없음 보장. suite 그린.
-- [x] **A16**: 속도 앞자리 절단 — `_log_speed`의 `s[-8:]`가 "0.10 MB/s"를 ".10 MB/s"로 mangling.
-  8자 초과분은 그대로 둔다. suite 그린.
+## Phase 2 — 단일 영역 단일화 (층 내부)
 
-## 목록 D — 포맷 선택기 deep stall (`20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md`)
+- [ ] **U-EMIT** (D-5 + O-2 + O-5): 죽은 포맷터 4종 (`emit_err`·`format_kv_line`·`format_pick_menu`·`format_analysis_counts`) 삭제 → 인라인 2건. D-1/W-5 팩토리 단일화는 제외 → F-EMIT-FACTORY (Phase 4). (第5종·`format_tree_item`은 착수 시 재확인 — 내부 1곳 사용 실측)
+- [ ] **U-HASH** (W-6 + X-2 + F-11): 단일 헬퍼 → file_digest.
+- [ ] **U-SPEED** (W-12 + D-6 + X-8 + G): executor 의미로 통일. §3-56 `speed_win.reset()` 호출 + 99.9 클램프 포함 (포맷 통일만으론 미완).
+- [ ] **U-ERR** (D-2 + G-4): 오류 어휘·sha 파서·host 승격 단일화.
+- [ ] **U-PROV-CHAIN** (G-1/G-3/G-13 + F-2/F-7): 1줄 위임·`_emit` 4벌·파사드·래퍼·1호출자 체인 정리. F-2 파사드분은 F-MIGRATE-PROV로.
+- [ ] **U-CTRL-TABLE** (C-1/C-2): heal 4지선·버스 접착제 5개 표 단일화. heal 발화 순서 계약 (WARN→바→READY, event_bus_map §6) 유지.
+- [ ] **U-NOTE-GATE** (C-4/C-6): `_note` 행렬 1줄 규칙·gate 함수 7개 메서드화.
+- [ ] **U-CLIENT** (K-17/K-18/K-19/K-20): 위임 3종·파서 2벌·1함수 파일·위임 5건 정리. §3-9 `setdefault` 병합 의미 보존.
+- [ ] **U-HIST** (D-7): history 우회 제거·`raw()` 단일 진입.
+- [ ] **U-RESOLVE** (F-3/F-4/F-5): exe 리졸버·프로브 4벌·다운로드 4경로 단일화.
+- [ ] **U-PROBE-G** (G-8/G-10/G-11): 플랫폼 분기·쿼리 조립·지연 import 정리. Windows 분기는 Windows 실기 확인 전까지 유보 (macOS 검증만으로 닫기 금지).
+- [ ] **U-YT-VERSION** (Y-6): 버전 3중 판독 SSOT.
+- [ ] **U-MEDIA** (K-1~K-7): picker·비트레이트·코덱·표엔진·기술자·ID 단일화.
+- [ ] **U-THEME** (U-8/U-9): QSS 2벌·프록시 14개 정리.
+- [ ] **U-STDLIB** (W-13~15/F-10/K-14~16/Y-8): pathlib·urlsplit·datetime 일괄.
 
-- [x] **D1**: pick flow deep 폐기 + 표 렌더 5건 (사용자 실측 5문제) —
-  상세 D1-1~D1-8 + E0/E0b (전체 suite 그린).
+## Phase 3 — 횡단 단일화 (그래프 순서 준수)
 
-- [x] **D1-1**: pick flow deep 폐기 — `_start_pick_flow`의 `deep=True` 제거,
-  `extracted_data` v_list/a_list 재사용. `sb0` 등 비다운로드 행 제외. AC: pick 표 2초 내 렌더 + suite 그린.
-  - [x] D1-2 picker 첫 렌더 버스 폴백 · D1-3 카드 2행 들여쓰기 · D1-4 결론줄 바 제거 ·
-    D1-5 skip 판정 · D1-6 결과 1줄 병합 (이상 suite 그린).
-- [x] **D2**: heartbeat 절대 상한 — trickle progress 무한 연장 차단 (watchdog deadline).
-  AC: 스톨 시 45초+α 내 FAIL 마감 테스트. (2026-10-07 코드 `292e231`:
-  `ANALYSIS_DEADLINE_SEC=90`, reset 재무장. 테스트 3건.)
-- [x] **D3**: repair 무음 해소 — `_extract_with_repair` 재수급에 F12 한 줄 (개시/마감).
-  AC: 재수급 경로 F12 추적 가능 + suite 그린. (2026-10-07 코드 `e500203`, 테스트 2건.)
-- [ ] **D4**: 사용 yt-dlp 실체 확정 — [x] 증거 기록 완료 (writable-base 2026.08.19, 선점 없음,
-  bootstrap 정상 — 4차 프로브 로그). 영구 가드 테스트는 선택 (필요시 추가).
-- [x] **D5**: 분석 세대 가드 (크리티컬) — 기동마다 seq+1, 성공 시 각인. pick 표·카드·선택은
-  동일 세대끼리만. 표 열린 채 새 분석 오면 표 데이터 교체. 분석 중 D1 캐시히트 금지.
-  suite 그린.
+- [ ] **X-BUS** (O-3 → C-3/R-1/D-3): 고아 배선/삭제 → 이중발행 제거 → 버스 2층 단일화. D-QT-SAFETY 게이트, 쌍별 (묶음 금지), `event_bus_map.md` §3 같은 커밋에 갱신.
+- [ ] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 → 상태 3벌·문자열·튜플 정리. 승자 = `_display_id` (§3-57, base 접미사 제거 금지).
+- [ ] **X-RETIRE** (C-5/U-4): 회수 3벌 단일 헬퍼.
+- [ ] **X-CALLBACK** (R-3/P-2): 프로비전 콜백·폴트 어댑터 단일화.
+- [ ] **F-MIGRATE-PROV** (F-2): `pot_provider_service` 파사드 → 리프 직접 import. caller 8곳 (`updater.py` 5곳, `planner.py:493,498`, `pot_coordinator.py:258`) 이전이 본체. 삭제 아님. 순서 무관.
+- [ ] **X-CTX** (P-1/R-4/R-5): 컨텍스트 선언·리셋·완료 단일화.
+- [ ] **X-PATH-WD** (F-12/K-8/P-3): 경로 SSOT·워치독 단일화.
+- [ ] **X-COOKIE** (D-COOKIE-KEY → T-3/R-6/Y-4): 키 결정 → 주입 단일화.
+- [ ] **X-FMT** (D-FMT → T-4/Y-9/P-5/T-2): 정책 결정 → 포맷·레코더 단일화.
+- [ ] **X-OVL** (Y-5): 오버레이 3벌 단일화.
+- [ ] **X-CLS** (P-4): 분류 2벌 단일화.
+- [ ] **X-RND** (U-10/O-6/D-9/X-9/O-7): 이중 렌더·슬롯·진행바·pulse 흡수. `test_queue_boundary_has_single_origin` DoD 포함 (§3-43/§3-52).
+- [ ] **X-DISP** (T-1/T-6): dispatch 이중 진입·래퍼 5종 정리.
+- [ ] **X-ERR** (T-7): 에러 래퍼·상수 2벌 단일화.
+- [ ] **X-NAME** (T-8): 파일명 계약 2벌 단일화.
+- [ ] **X-RUN** (Y-3): 이중 실행 진입 단일화.
+- [ ] **X-CODEC** (V-4): 코덱 포크 위임 (hevc 드리프트 해소).
+- [ ] **X-SAN** (D-8/X-10): sanitize 개명 (병합 금지).
 
-## 목록 E — 포맷 선택기 UI 6문제 (`20261007_FORMAT_PICKER_UI6_REPORT.md`)
+## Phase 4 — 후속 (설계 필요)
 
-- [x] **E0**: 강제 렌더링 수정 (verbatim 블록) — UI6-3의 렌더 절반. suite 그린.
-- [x] **E0b**: 헤더 공용줄 + ID 8폭 (UI6-4·UI6-5) — suite 그린.
-- [x] **E0c**: 표 재설계 — 단일 쐐기·(Focus) 폐지·빈 패딩·구분선+키 가이드·TUI 전용 직삽.
-  suite 그린. (색 강조는 spans 후속으로 — verbatim 단일색 한계)
-- [x] **E2 (UI6-2)**: 좌우키 포커스 전환 + url_input 가로채기 + 표 표시 시 포커스 탈취·URL 잠금
-  (Tab 전 화살표 사망의 근본 수정 — 포커스를 본체로 가져오고 URL은 읽기전용). suite 그린.
-- [x] **E1 (UI6-1)**: 마우스 선택 — 블록 행번호 표시 + 클릭→행/좌우 매핑 + 카드 연동. suite 그린.
-- [x] **E3 (UI6-6)**: UX 개편 — `F4 .txt` 단축 + Format 버튼 신설, `pick_format` 체크박스·자동 분기 폐지,
-  Enter=다운로드만. AC: 버튼 실측 + 관련 테스트 정리 + suite 그린.
-  (2026-10-07 코드 `1998884`, 테스트 3건.)
-- [x] **E4**: 분석 카드 재설계 — `▪ res codec br · codec br (#v/#a) KIND (avail)` 2행.
-  선행: analyzer 오디오 asr 담기 → spans(B5) 첫 적용처 → `▪` 폭 실측 → 55자 예산 조정.
-  색은 기존 상수 재사용 (`SUCCESS`·`LOG_COLOR_FORMAT_ID`, `#7AA2F7`만 추가 검토).
-  AC: 카드 실측 + suite 그린.
-  (2026-10-07 확정: A안 고정폭 `▪ 1080p30  AV1  3.2M · OPUS 135k  (399·251)  VOD (public)`,
-  asr 슬롯 8칸·ID `(399·251)`/단독 `(251)`. 색 `accent #7AA2F7`·`dim #808592`·
-  `subtle #565F89` 신설, ID 라벤더 유지. 코드 `4500020` asr + `c22eb1c` 카드.)
-
-## 목록 C — 채널 규칙 (F12/TUI 분리 확정분)
-
-- [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — 코드 완료 (suite 그린).
-  남은 AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 (사용자 실측 대기).
-- [x] **C2 (사용자 최종 선언 — AC 개정)**: F12 layer/module 컬럼 제거.
-  원안 AC(창·파일 둘 다 0건)에서 개정: **창 0건·파일 유지** — 창은 읽는 곳,
-  파일은 역추적용. 격자 오버레이 삭제 + 행잉 인덴트 11자.
-  테스트 `test_verbose_log_grid.py` 기대값 갱신 (삭제 기능 계약 3건 제거·사유 명시).
-- [x] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
-  (55자 절단은 TUI 렌더 한정). AC: 절단 지점 있으면 A-list로 편입, 없으면 "없음" 마감.
-  (2026-10-07 감사: finalizer `reason.detail` 증발 1건 확정 — `emit_error_standard(summary,"")`가
-  cause 정규화로 액션/TUI 변형 + `detail=""`로 F12에 코드만 남김. `LogEvent(msg=summary,
-  detail=reason.detail)` 단일 발행으로 수정 + `emit_error_standard` 긴 원인 detail 보존
-  하드닝. 테스트 `tests/test_c3_f12_no_truncation.py` 2건. 4096 안전캡·`truncate_for_full_log`
-  6줄/160자(view)·`sanitize_module_name` 13자는 의도된 TUI/view 계약으로 유지, A-list 편입 없음.)
-  (커밋 `bd080f6` 마감.)
-- [x] **C4**: 레거시 고정 테스트 정리 — 의도된 동작 변경 뒤에도 구 동작을 고정하는 테스트 전수 정리.
-  대상: `tests/test_v38_contracts.py::test_log_f12_cli_emits_prompt_and_truncated_output`
-  ("전부 적재되지는 않는다" → 라인 뷰 트림 + `detail` 전량 분리 단언) ·
-  `test_cli_helper_applies_ffmpeg_configuration_trim` (160자 절단의 view 한정 명시) ·
-  `msg <= 55` 단독 단언 지점의 `detail` 전량 짝 단언 보강.
-  AC: 구 동작 고정 서술 0건 + suite 그린. 원칙: `docs/guides/TESTING_GUIDE.md` §3-9
-  (삭제·스킵 금지, 기대값 갱신).
-  (2026-10-07 코드: 프롬프트 `detail` 전량 단언 + `test_error_long_cause_preserved_in_detail`
-  신설. 전수 1353 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
-
-## 목록 B — 역파싱 census 기반 (`20261006_REVERSE_PARSING_CENSUS.md`, 확정 35건)
-
-> F번호 = 보고서 finding ID. Epic 완료 조건: 렌더 판정 정규식/isdigit/고정슬라이스/`in line` 0건 (ingest 제외).
-
-- [x] **B1**: D-F1 프로브 구조화 — `ProbeResult(reachable, state, detail)`, 소비자 4곳.
-  AC: `== "ok"` 문자열 게이트 0건 + suite 그린. (2026-10-07 코드 `70e9c67`)
-- [x] **B2**: A-F6 35공백 토큰화 (`line[35:]` 절삭 삭제, 데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
-  AC: 공백 개수 판정 0건 + 클릭 원자 테스트. (2026-10-07 코드 `91a01de`:
-  userData에는 발행자가 아는 파일 경로 직접. 제목줄은 경로를 몰라 제외.)
-- [x] **B3**: C-F2 finalizer 7-way → `classify()` — `failed_targets`를 `(url, AnalysisError)` 강제,
-  `str` 유입 시 fail 계약 테스트. AC: `"bot" in s` 분기 0건 (T31→다운로드 머신의 전제).
-  (2026-10-07 코드 `9b3c81b`)
-- [x] **B4**: C-F1+C-F5 봇 마커 단일화 (`classify_bot_block` 1곳) + D-F4 `ChecksumMismatchError` 전용 예외.
-  AC: 중복 마커 0건 + except 체인 테스트. (2026-10-07 코드 `548b5c8`)
-- [x] **B5**: A-F1+B-F1 spans 첫 구현 — `format_clean_stream_spec_spans()` + `_spec_id_segments` 매핑 전환
-  (정규식·isdigit 삭제). AC: `[251-0]` 라벤더 점등 실측 + suite 그린. (A9·A10의 전제)
-  (2026-10-07 커밋 `ae278fe`: 생산 토큰+str join 래퍼, mirror 정합·console buffer/reflow/replace
-  배선, 발행 2곳 spans, 구 파서·`import re` 삭제. 기준선 실패 5건은 B5 무관 — 별도 기록 필요)
-- [x] **B6**: 소규모 1 — C-F3 `Result.code`, C-F4 `UserCanceled`, C-F6 `changed: int`, C-F7 `PotStatus` enum.
-  AC: 문자열 역추론 4건 제거 + suite 그린. (2026-10-07 코드 `8e981fe`:
-  C-F3는 code 통로+checksum 구조까지, 나머지 문자열 폴백은 잔여로 기록.)
-- [x] **B7**: 소규모 2 — D-F2 `definitive` 플래그, D-F3 `missing_runtime`, D-F5 skip hook 이관,
-  D-F6 함수 분리, D-F8 `ResultCode` enum. AC: 동형 5건 제거 + suite 그린.
-  (2026-10-07 코드 `1c795bf`)
-- [x] **B8**: 소규모 3 — 삭제 4 (B-F3·C-F8·C-F12·A-F4) · 구조화 10 (B-F2·B-F5·C-F10·C-F11·
-  A-F7·A-F8·A-F9·D-F2/D-F3/D-F5/D-F6/D-F8은 B7) · 유지 3 (B-F4 위치계약·B-F6 파싱없음·
-  C-F9 ingest·A-F2 외부출력·A-F5 자기출력). AC: 잔여 역파싱 0건 + suite 그린.
-  (2026-10-07 코드 `499d734` + A-F5 `33011fd`: 바 spans 합성으로 글리프 스캔 삭제.
-  유지 4건으로 축소 (B-F4·B-F6·A-F2 + R1).)
-  (2026-10-07 감사 반영: C-F9 "ingest" 분류 기각 → 구조 필드 미활용 부채로 정정,
-  아래 잔여 부채 등록. A-F5 "표현" 논리 기각·유지 인정. B-F4 SCOPE 불변식 확인 —
-  `platform_short` 영문 대문자 2–4자 + 고정 집합, CJK 유입 경로 없음.)
-
-## 잔여 부채 (2026-10-07 감사·B6/B8 잔여)
-
-- [x] **R1**: C-F9 `.fNNN` 구조화 — hook dict (`requested_formats` 등)로 조각 판정,
-  파일명 정규식 폐지. 제목에 `.f1080.` 포함 시 TUI 누락 위험. AC: 정규식 0건 + suite 그린.
-  (2026-10-07 판단: pp hook dict에 조각 여부 구조 신호 없음 — 실측 없이는 불가, 유지.)
-- [x] **R2**: C-F3 후속 — download 실패 코드 확대 (checksum + 네트워크 계열 타입 매핑).
-  install/verify/crash는 분류 불가로 None 유지 (문자열 추측 금지).
-  (2026-10-07 코드 `e24954f`, 테스트 2건.)
-- [x] **R3**: C-F10 버전/경로 분리 — `check_deps` 5-tuple (version 동봉),
-  `summarize_env_versions` 구조 판독 (구 4-tuple 호환 폴백 1곳).
-  (2026-10-07 코드 `aa8b6e1`, 테스트 2건.)
-- [x] **R4**: U1+U2 — `_line_segments` 문자열 색 분기 구조화 (재조사 2026-10-07).
-  (2026-10-07 판단: 내부 발행 prefix 0건 — 분기는 외부 출력 전용.
-  A-F2 확정과 동일 사유로 유지. 삭제 시 외부 출력 무색 변경.)
-- [x] **R5**: P1+P2 — 터미널/봇 잔여 마커 단일화 (`_RULES` 흡수: PRIVATE→UNAVAILABLE,
-  BOT_CHECK에 403). `_is_retryable_bot_error` classify 기반. (테스트 3건.)
-- [x] **R6**: P3 — selector 구조 판정 (`v_sel`/`res` 직접, `xbv` 오판 해소). (테스트 3건.)
-- [x] **R7**: I1 — `YtdlpCode` enum (str 상속, 값·비교 호환). (테스트 3건.)
-- [x] **R8**: I2 — `classify()` CLI ingest 전용화. (2026-10-07 판단: `_wrap_exception`
-  내 호출은 표시용 분류이며 heal은 `dep_fault` 담당 — 주석 명시済. 타입만으로
-  동등 분류 불가라 유지.)
-- **재조사 보고서**: `tasks/reports/20261007_REVERSE_PARSING_RECENSUS_REPORT.md`
-  (기존 35건 해소 확인 + 신규 9건, 2026-10-07).
-
-## 목록 F — P3 레거시 (`[v4.0.0]todo_root_p3.md` P1–P16 병합, 2026-10-07 실측)
-
-> F번호 = 루트 TODO P번호 매핑. P1·P2·P6·P11·P15는 A·B 완료분 흡수 (아래 "구 스택 대장" 참조).
-> 착수 전 각 항의 현행 행번호 재확인.
-
-- [x] **F1** (ex-P3): spec 조용한 실패 제거 — `Minint.spec:7-80` `_plugin_dir()` None이면 스킵(경고 없음). None일 때 경고 1줄. AC: 플러그인 부재 빌드 시 경고 + suite 그린.
-  (2026-10-07 코드: `else` 분기 경고 1줄 + 계약 테스트 `TestPluginMissingWarns` 1건 — 탐색 2종 차단 후 spec 실실행으로 경고 관찰. `.spec`은 CI ruff 검사 범위 밖, 기존 12건과 동일.)
-- [x] **F2** (ex-P4): bgutil 플러그인 수급 등록 — `ComponentSpec` 항목 추가 (`install_rel_path="yt-dlp/yt-dlp-plugins"`). AC: 수급 경로 동작 + suite 그린. (F3의 전제)
-  (2026-10-07 코드: `"ytdlp_plugins"` 스펙(PyPI whl, sha256 동봉) + `dist_name`·`top_package`
-  필드 + `config.ytdlp_plugins_dir()` + planner/verifier/executor/manifest/bootstrap/committer
-  배선. SCOPE 집합 변경 없음(YTDL 재사용). 계약 테스트 `tests/test_f2_plugin_supply.py`
-  7건. 전수 1361 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
-- [x] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
-  (2026-10-07 코드: 3 함수 + facade 재수출 + `inject_pot` 배선 삭제. 서버 기동(`_ensure_pot_server_ready`)
-  은 유지 — 플러그인은 GET/POST만 하고 띄우지 않는다(ADR-008). 재시도 배선은 기존
-  `pot_retry_pending` 그대로 재활용(신규 상태 변수 0). 계약 테스트 `tests/test_f3_pot_delegation.py`
-  6건(AST 부재 4 + 행위 무주입 2). 구 `_extract_yt_id`·`extract_video_id`는 테스트 잔존 유틸로 유지.
-  가드레일 §40·❌ 항목 위임 서술로 갱신. 전수 1364 passed + 기존 Qt 오염 플레이키 2건(신규 0).)
-- [x] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
-  (2026-10-07 코드: `tests/test_f5_env_and_version_contracts.py` 2건.
-  부수 실측: `uv run pytest`는 base 인터프리터로 suite를 돌리고
-  `.venv/bin/pytest` shebang은 구 `ChzzkTube` 경로라 repo 기준 스캔으로
-  결정화. base 공용 사본은 범위 밖(오버레이 선두 + 직접 읽기로 무력화).
-  전수 1374 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
-- [x] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
-  (2026-10-07 코드: install_rel_path 개명 1곳(상류·아카이브명은 불변).
-  표식은 상대 경로라 루트 변경과 무관 — 유지. trash는 `purge_legacy_trash`
-  (구 bgutil 174M은 새 위치 수급 성공 시에만, 정적 잔재 best-effort, 진행 중
-  파일 보호). 계약 테스트 `tests/test_f6_folder_structure.py` 8건.
-  고정 테스트 2곳 §3-9 갱신(1187 registry 추종·역조회 신 배치).
-  전수 1372 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
-- [x] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
-  (2026-10-07 사용자 결정: **재수급 일원화** — 옛 `bgutil-ytdlp-pot-provider/`는 버리고 새 `bgutil/`에 재수급, 마이그레이션 분기 금지.)
-- [x] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.
-  (2026-10-07 코드: 정의·facade 재수출 삭제, 호출 4곳 `component_intact("node", …)`로
-  교체 + 결손명 F12 명시. 계약 테스트 `tests/test_f8_npm_verdict.py` 4건(부재 2 + 종단 2).
-  고정 테스트 §3-9 갱신. 전수 1380 passed + skip 21, ruff clean.)
-- [x] **F9** (ex-P12): CI 락 — 3개 job 전부 `uv sync --frozen --group dev` (현행 `test.yml:69,150,180,201`은 `--frozen` 없음). AC: 불일치 시 CI 실패 확인.
-  (2026-10-07 코드: 4 job 전부 `--frozen --locked`. 실측: `--frozen`만으로는
-  stale lock에 exit 0(잠긴 버전 설치)이라 경보가 안 된다 — `--locked` 병기로
-  불일치 실패를 보장. 현 lock 정합(`uv lock --check` 통과) + 최소 프로젝트
-  드리프트 실증(exit 1) + YAML 유효 + 로컬 `--locked` sync exit 0.)
-- [x] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
-  (2026-10-07 실측: 살아 있는 식별자 0건(파일·import·속성 전수) —
-  부활 방벽 테스트·heal_matrix stale probe는 의도적 음성 대조라 유지.
-  정리분: 가드레일 §42·❌ 위임 서술 갱신, `.gitignore`·`sync_mirrors` 제외 해제,
-  루트 `.pylib/` 잔재 12MB 제거, 미러 재동기화. 역사 서술·CHANGELOG 불변.
-  전수 1380 passed + skip 21, ruff clean.)
-- [x] **F11** (ex-P14): bgutil 2.0.0 (보안) — 상향 + `0.0.0.0` 바인딩 금지 확인. AC: 버전 + 바인딩 테스트.
-  (2026-10-07 실측: 상류 최신 2.0.1 == 수급 2.0.1 — 상향할 것 없음. 상류 원문
-  확인: 기본 바인딩 `::1`+`127.0.0.1` 전용, 앱 스폰은 host 인자 없음.
-  계약 테스트 `tests/test_f11_bgutil_binding.py` 4건(스폰 2·루프백 2).
-  전수 1384 passed + skip 21, ruff clean.)
-- [x] **F12** (ex-P16): 해시·안내 잔여 — `executor` 추출 직후 설치 파일 해시 `file_sha256` 별도 기록 (현행 0건) → `component_intact` 대조 + bgutil 범위 결정 + macOS `~/Library` 숨김 안내. AC: 3건 + suite 그린.
-  (2026-10-07 코드: (a) 2층 — 기동 존재+0바이트 stat(바이너리 한정, 빈 `__init__`
-  합법 유지), 수급 직후 1회 기록(`ComponentRecord.file_sha256`), 실행 실패 시
-  `verify_content` 대조(heal 진입 F12 1줄). (b) bgutil 빌드 산출물 빌드 직후
-  기록·재빌드 갱신. (c) 경로 필요 시점 조사 리포트
-  `tasks/reports/20261007_RW_PATH_GUIDANCE_SURVEY.md` — 공백 2곳(P1 로그 파일
-  경로·P2 서버 로그) 확인, 배치는 후속 결정. 계약 테스트 11건.
-  전수 1395 passed + skip 21, ruff clean.)
-
-## 구 스택 대장 (T29–T33 → 상기로 흡수)
-
-T29→A0 · T30 완료(V2표) · T31→목록 B · T32→A9 · T33→A10.
-
-## 구 스택 대장 P (루트 TODO → 목록 F/A·B 흡수)
-
-P1 (live runner 확인) → 해소 (`live_recorder_handler.py:69` 금지 주석, 직접 import 0건) ·
-P2 (dialogs 쿠키 위임) → 해소 (`dialogs/cookie.py:74` inprocess 경유) ·
-P6 (venv 정리) → 해소 (venv 내 yt_dlp 0건) ·
-P11 (P3-10 TUI) → A9·A10·C3 흡수 · P15 (에러코드 배선) → B3·B4·R2·R5 흡수
-(`finalizer_handler.py:41-52` AnalysisError 강제, `error.py:42,70`·`analyzer.py:493` classify 배선済).
-P3→F1 · P4→F2 · P5→F3 · P7→F5 · P8→F6 · P9→F7 · P10→F8 · P12→F9 · P13→F10 · P14→F11 · P16→F12.
+- [ ] **F-ENUM** (G-12/K-10): 판정 enum 5벌 통일 (Phase 3 완료 후).
+- [ ] **F-EMIT-FACTORY** (D-1/W-5): emit 5종 단일 팩토리. 살아있는 발행자 수십 곳 구조 변경이라 설계 필요 (Phase 3 완료 후).
+- [ ] God-object 분할은 범위 밖 — 기록만 (구조 작업).
 
 ---
 
-## 완료 대장 (상세는 전신 문서)
+## 검증 명령어 (단계별)
 
-| # | Task | 상태 |
-| :--- | :--- | :--- |
-| T1 | Windows node 배치 정규화 | ✅ 코드+실측 |
-| T2 | verify `component_intact` 게이트 (단일 단계 한정, AD-8) | ✅ 코드+실측 |
-| T3 | 무한 재수급 카운트 상한 금지·원인 노출 | ✅ 코드+실측 |
-| T4 | heal E2E (dawin 크로스플랫폼 수정 포함) | ✅ 1 passed |
-| T5 | prewarm 무조건 호출 | ✅ 코드+M2 실측 |
-| T6 | heal 중 `report_upgrade` 차단 | ✅ 코드+로그 실측 |
-| T7 | 실패 테스트 되돌리기 | ✅ |
-| T8 | 죽은 코드·분기 정리 (Q1 유지) | ✅ 132 passed |
-| T9 | 거짓 문구·WARN 중복 단일화 | ✅ restoring 1회 실측 |
-| T10 | `design_philosophy.md` §10.1 정정 | ✅ 3문서 일치 |
-| T11 | Himari 파일 제거 | ✅ 참조 0건 |
-| T12 | ADR-029 정식 문서화 | ✅ |
-| T13 | `first_run` 단일화 | ✅ 60 passed |
-| T14 | plan 문서 실측 정정 | ✅ |
-| T15 | sham test 정리 (실행·AST 교체) | ✅ 118 passed |
-| T16 | 개인 미러 제거 (homebrew 유지) | ✅ 107 passed |
-| T17 | macOS DYLD 주입 (실 Mach-O 회귀) | ✅ 3 passed |
-| T18 | verify 실패 단일 발행 | ✅ 실파이프라인 실측 |
-| T19 | `_RULES` 교정 | ✅ 13 passed |
-| T20 | 게이지 필드화 | ✅ 게이지 글리프 0건 |
-| T21 | 기동 전수 기록 | ✅ 감사 통과 |
-| T22 | bgutil 2단계 게이트 제외 | ✅ M1 실측 |
-| T23 | 중복 수급 제거·ID 통일 | ✅ 다운로드 1회 실측 |
-| T24 | 펄스 바 (바운스 육안 확정) | ✅ 사용자 육안 |
-| T25 | sha256 전달 복구 | ✅ live 검증값 |
-| T26 | 자식 출력 이중 발행 제거 | ✅ 13 passed |
-| T27 | 완료順 settle (화석 슬롯·거짓 `$` 후속 수정 포함) | ✅ M0 overlap 실측 |
-| T28 | ffmpeg 다이제스트 핀 | ✅ 코드, manual 대기중 (↑) |
+```bash
+# 항목 착수 전 (삭제 필수)
+grep -rn "<심볼>" minint/ main.py scripts/ tests/  # 보고서 §5 참조
 
-**추가 마감 (todo 외 사용자 지시)**: TUI 성공 슬롯 제거 · READY 동사(fetch/heal/update) · verify CLI 실스폰 전용 — 전부 커밋됨, suite 그린.
+# 단계 완료 후
+uv run pytest tests/ -q
+uv run ruff check
+uv run python scripts/sync_mirrors.py --check  # Phase 1 후
+```
+
+---
+
+## 부록. 보고서→todo 전수 매핑 (130건, 중복은 대표 작업에 병기)
+
+### W (전수 20)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| W-1 | A-MIRRORS | W-11 | C-DEAD-CORE |
+| W-2/W-3 | B-DEPS | W-12 | U-SPEED |
+| W-4 | C-DEAD-CORE (=K-11) | W-13~15 | U-STDLIB |
+| W-5 | F-EMIT-FACTORY | W-16 | C-DEAD-CORE (=D-4) |
+| W-6 | U-HASH | W-17 | C-DEAD-CORE (=K-13) |
+| W-7 | U-PROV-CHAIN | W-18 | C-DEAD-CTRL (=C-8) |
+| W-8 | U-PROV-CHAIN (G-5도) | W-19 | C-DEAD-CORE (=K-12) |
+| W-9 | C-DEAD-CORE | W-20 | C-DEAD-PIPE |
+
+### C (control 12)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| C-1/C-2 | U-CTRL-TABLE | C-7 | X-STATE |
+| C-3 | X-BUS | C-8 | C-DEAD-CTRL (=W-18) |
+| C-4/C-6 | U-NOTE-GATE | C-9/C-10/C-12 | C-DEAD-CTRL |
+| C-5 | X-RETIRE | C-11 | C-DEAD-CTRL |
+
+### K (core 20)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| K-1~K-7 | U-MEDIA | K-14~K-16 | U-STDLIB |
+| K-8 | X-PATH-WD | K-17~K-20 | U-CLIENT |
+| K-9 | X-BUS (O-3) | K-11/K-12/K-13 | C-DEAD-CORE |
+| K-10 | F-ENUM | | |
+
+### D (diagnostics 11)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| D-1 | F-EMIT-FACTORY | D-7 | U-HIST |
+| D-2 | U-ERR | D-8 | X-SAN |
+| D-3 | X-BUS | D-9 | X-RND |
+| D-4 | C-DEAD-CORE (=W-16) | D-10 | C-DEAD-CORE |
+| D-5 | U-EMIT | D-11 | U-STDLIB |
+| D-6 | U-SPEED | | |
+
+### X (횡단 10)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| X-1/X-2 | U-HASH | X-6 | C-DEAD-CTRL |
+| X-3 | C-DEAD-X | X-7 | X-STATE |
+| X-4 | X-BUS (O-3) | X-8 | U-SPEED |
+| X-5 | X-BUS | X-9 | X-RND |
+| | | X-10 | X-SAN |
+
+### F (infra 13)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| F-1/F-8/F-9/F-13 | C-DEAD-PROV | F-10 | U-STDLIB |
+| F-2 | F-MIGRATE-PROV | F-11 | U-HASH |
+| F-7 | U-PROV-CHAIN | | |
+| F-3/F-4/F-5 | U-RESOLVE | F-12 | X-PATH-WD |
+| F-6 | X-CALLBACK (F-6도) | | |
+
+F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
+
+### G (provisioning 13)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| G-1/G-3/G-13 | U-PROV-CHAIN | G-7 | C-DEAD-PROV |
+| G-2/G-5/G-6 | C-DEAD-PROV | G-8/G-10/G-11 | U-PROBE-G |
+| G-4 | U-ERR | G-12 | F-ENUM |
+| | | G-9 | U-HASH (file_digest) |
+
+### H/Y (ytdlp 10)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| Y-1/Y-2/Y-7/Y-10 | C-DEAD-YT | Y-6 | U-YT-VERSION |
+| Y-3 | X-RUN | Y-8 | U-STDLIB |
+| Y-4 | X-COOKIE | Y-9 | X-FMT |
+| Y-5 | X-OVL | | |
+
+### I/P (pipeline 9)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| P-1/P-8 | X-CTX | P-5 | X-FMT |
+| P-2/P-6 | X-CALLBACK | P-7/P-9 | C-DEAD-PIPE |
+| P-3 | X-PATH-WD | P-4 | X-CLS |
+
+### J/T (downloader 8)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| T-1/T-6 | X-DISP | T-5 | C-DEAD-PIPE |
+| T-2 | X-FMT | T-7 | X-ERR |
+| T-3 | X-COOKIE | T-8 | X-NAME |
+| T-4 | X-FMT | | |
+
+### L/U (ui 10)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| U-1/U-2/U-3 | C-DEAD-UI | U-7 | X-STATE |
+| U-4 | X-RETIRE | U-8/U-9 | U-THEME |
+| U-5 | X-RND | U-10 | X-RND |
+| U-6 | X-STATE | | |
+
+### M/V (components·dialogs 10)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| V-1/V-7 | C-DEAD-UI | V-6 | C-DEAD-UI |
+| V-2 | C-DEAD-UI (=U-2) | V-8 | X-STATE |
+| V-3 | C-DEAD-UI | V-9/V-10 | 유지 (작업 없음) |
+| V-4 | X-CODEC | V-5 | C-DEAD-UI |
+
+### N/R (workers 8)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| R-1 | X-BUS | R-5 | X-CTX |
+| R-2/R-3 | X-CALLBACK | R-6 | X-COOKIE |
+| R-4 | X-CTX | R-7/R-8 | C-DEAD-WORK |
+
+### O (스킵 재심 7)
+
+| # | todo | # | todo |
+|---|---|---|---|
+| O-1 | C-DEAD-X | O-5 | U-EMIT |
+| O-2 | U-EMIT | O-6 | X-RND |
+| O-3 | X-BUS | O-7 | X-RND |
+| O-4 | C-DEAD-X | | |
