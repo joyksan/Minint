@@ -287,6 +287,13 @@ class ActionBarWidget(QGroupBox):
         self.btn_txt.setEnabled(state in (AppState.IDLE, "IDLE"))
         # [E3] Format 버튼 — 분석 결과 있을 때만 (IDLE + extracted).
         self.btn_format.setEnabled(state in (AppState.IDLE, "IDLE"))
+        # [실측 수정 2] Format 버튼이 상태머신이다: 평시 "Format" → 선택기
+        # 오픈 중 "Select" → 확정/취소 후 "Format". 전부 6자라 Start 버튼을
+        # 흔들지 않는다 (Start 개명 방식 폐기).
+        if state in (AppState.PICKING, "PICKING"):
+            self.btn_format.setText("Select")
+        else:
+            self.btn_format.setText("Format")
 
         # ESC 버튼 상태
         if state in (AppState.STARTUP, "STARTUP"):
@@ -315,8 +322,10 @@ class ActionBarWidget(QGroupBox):
             self.btn_enter.setEnabled(False)
             self.btn_enter.setText("↵ Start")
         elif state in (AppState.PICKING, "PICKING"):
+            # [실측 수정 2] Start 고정 — "↵ Select" 개명이 액션바를 흔든다.
+            # 확정은 Format 버튼("Select")과 Enter(_submit_pick 경유)가 맡는다.
             self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Select")
+            self.btn_enter.setText("↵ Start")
         elif state in (AppState.STARTUP, "STARTUP") and has_deps_error:
             self.btn_enter.setEnabled(True)
             self.btn_enter.setText("↵ Retry Setup")

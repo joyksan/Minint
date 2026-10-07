@@ -1,5 +1,17 @@
 # TODO — 잔류: Task 28/C1/C2/D4 watch + R1 부채
 
+## 실측 수정 (2026-10-07 사용자 보고 3건, 묶음 처리)
+
+- [x] **U1**: 선택기 무음 무시 — 데이터 없이 Format 눌러도 아무 일 없음.
+  `no analysis yet — enter URL first` 힌트 1줄 + preflight 실패 보류 누수
+  해소(순서 교체). 테스트 `tests/test_pick_reopen.py` 4건.
+- [x] **U2**: 버튼 6자 요동 — Start 개명 폐기, Start 고정 + Format↔Select
+  상태머신(전부 6자) + 오픈 중 Format 클릭=확정. Enter는 기존 `_submit_pick`
+  경유 그대로. 테스트 `tests/test_pick_button_labels.py` 4건.
+- [x] **U3**: 메타데이터 요동 — 상수폭이 `HE-AAC v1`·`139-drc`를 못 담음.
+  분석별 최대폭(`card_field_widths`) + 호출부 배선, 기본값 불변.
+  테스트 `tests/test_card_widths.py` 3건.
+
 > **인수인계 (2026-10-07 세션 종료 시점)**:
 > HEAD `33011fd`, suite 1335 passed + 기준선 실패 5건 (신규 0), ruff clean.
 > 목록 A·B·D2·D3·E3·E4·R2·R3·R5·R6·R7·A-F5 완료. 남은 코드 작업: C3 (F12 무절단 감사).

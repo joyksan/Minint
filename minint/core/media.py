@@ -184,11 +184,101 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
+def _display_width(text) -> int:
+    """표시 폭 — 전각(CJK)은 2칸. 코덱 문자열은 ASCII지만 asr·ID 혼용 대비."""
+    import unicodedata
+
+    return sum(
+        2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        for ch in str(text)
+    )
+
+
+def _pad_to(text: str, width: int) -> str:
+    """표시폭 기준 우측 패딩 — 모자라면 그대로(잘라내지 않는다)."""
+    text = str(text)
+    return text + " " * max(0, width - _display_width(text))
+
+
+def _asr_text(asr: int) -> str:
+    """asr 수치 → 카드 표기 (`· 22.05kHz `, 없으면 빈 문자열)."""
+    if asr >= 1000:
+        return f"· {asr / 1000:g}kHz "
+    if asr > 0:
+        return f"· {asr}Hz "
+    return ""
+
+
+def _item_asr(item: dict) -> int:
+    try:
+        return int((item or {}).get("asr") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+# 고정폭 하한 — 기존 상수와 동일 (폭 미지정 호출·기존 테스트 불변).
+_CARD_WIDTH_FLOORS = {
+    "res": 7, "vcodec": 4, "vbr": 5, "acodec": 4, "abr": 5, "asr": 8,
+}
+
+
+def card_field_widths(v_list: list, a_list: list) -> dict:
+    """분석별 카드 열폭 — 목록 전체의 필드별 최대 표시폭 (하한 포함).
+
+    [실측 수정 3b] 상수폭(res7·codec4·…)은 `HE-AAC v1`(8자)·`139-drc`(7자)
+    같은 실측치를 못 담아 카드가 요동쳤다. 폭을 분석마다 목록에서
+    계산하면 같은 분석 내 선택 변경은 열을 흔들지 않는다. 새 분석이면
+    폭을 다시 계산한다 (새 데이터 1회 이동, 허용).
+    """
+    widths = dict(_CARD_WIDTH_FLOORS)
+    res_w, vc_w, vb_w, ac_w, ab_w, asr_w = (7, 4, 5, 4, 5, 8)
+    for item in v_list or []:
+        try:
+            height = int(item.get("height") or 0)
+        except (TypeError, ValueError):
+            height = 0
+        try:
+            fps_val = round(float(item.get("fps") or 0))
+        except (TypeError, ValueError):
+            fps_val = 0
+        res = f"{height}p{fps_val}" if height and fps_val > 0 else (f"{height}p" if height else "AUDIO")
+        res_w = max(res_w, _display_width(res))
+        vc_w = max(vc_w, _display_width(short_codec(item.get("vcodec")) or "-"))
+        vb_w = max(vb_w, _display_width(_fmt_stream_bitrate(item.get("tbr") or item.get("bitrate"))))
+        asr_w = max(asr_w, _display_width(_asr_text(_item_asr(item))))
+    for item in a_list or []:
+        acodec = item.get("acodec")
+        if str(acodec or "").lower() in ("none", ""):
+            acodec = None
+        ac_w = max(ac_w, _display_width(short_codec(acodec) if acodec else "-"))
+        ab_w = max(
+            ab_w,
+            _display_width(_fmt_audio_bitrate(
+                item.get("abr") or item.get("tbr") or item.get("bitrate")
+            )),
+        )
+        asr_w = max(asr_w, _display_width(_asr_text(_item_asr(item))))
+    widths.update(
+        {"res": res_w, "vcodec": vc_w, "vbr": vb_w,
+         "acodec": ac_w, "abr": ab_w, "asr": asr_w}
+    )
+    # ID 구간 — 최장 (v·a) 쌍 + 괄호. 단독도 같은 자릿수로 맞춘다.
+    max_v = max(
+        [_display_width(str(i.get("format_id") or i.get("id") or "").strip()) for i in v_list or []] or [0]
+    )
+    max_a = max(
+        [_display_width(str(i.get("format_id") or i.get("id") or "").strip()) for i in a_list or []] or [0]
+    )
+    widths["ids"] = max_v + (1 if max_v and max_a else 0) + max_a + 2
+    return widths
+
+
 def format_analysis_card_spans(
     v_list: list,
     a_list: list,
     media_kind: str = "",
     availability: str = "",
+    widths: dict | None = None,
 ) -> list[tuple[str, str]]:
     """분석 카드 2행 — E4 A안 고정폭 조판 (B5 spans 계승).
 
@@ -197,9 +287,16 @@ def format_analysis_card_spans(
     가변 구간: IDs · KIND (avail). 선택이 바뀌어도 고정 구간 열이 어긋나지 않는다.
     asr 없으면 8칸 공백 (A안 폭 고정). ID는 실제 ID만 — 단독 `(251)`, 쌍 `(399·251)`.
 
+    [실측 수정 3b] `widths`가 있으면 그 폭을 쓴다 (`card_field_widths`로
+    분석별 계산). 없으면 상수 하한 — 기존 호출·테스트 불변.
+
     반환 role: `accent`(불릿·해상도) · `dim`(코덱·BR·asr) · `format_id` ·
     `subtle`(상태) · `value`(구조 공백·구분자·IDs).
     """
+    w = dict(_CARD_WIDTH_FLOORS)
+    w["ids"] = 0
+    if widths:
+        w.update(widths)
     top_v = v_list[0] if v_list else None
     top_a = a_list[0] if a_list else None
 
@@ -232,31 +329,22 @@ def format_analysis_card_spans(
 
     spans: list[tuple[str, str]] = []
     spans.append(("▪ ", "accent"))
-    spans.append((f"{res:7}  ", "accent"))
+    spans.append((_pad_to(res, w["res"]) + "  ", "accent"))
     if top_v:
-        spans.append((f"{v_short:4} ", "dim"))
-        spans.append((f"{v_br:5} ", "dim"))
+        spans.append((_pad_to(v_short, w["vcodec"]) + " ", "dim"))
+        spans.append((_pad_to(v_br, w["vbr"]) + " ", "dim"))
     else:
         # 오디오 전용 — v 슬롯은 공백으로 (열 맞춤, A안 폭 고정).
-        spans.append((" " * 11, "value"))
+        spans.append((" " * (w["vcodec"] + 1 + w["vbr"] + 1), "value"))
     spans.append(("· ", "value"))
-    spans.append((f"{short_codec(acodec) if acodec else '-':4} ", "dim"))
-    spans.append((f"{a_br:5}", "dim"))
+    spans.append((_pad_to(short_codec(acodec) if acodec else "-", w["acodec"]) + " ", "dim"))
+    spans.append((_pad_to(a_br, w["abr"]), "dim"))
     asr = 0
     for src in (top_a, top_v):
-        try:
-            asr = int((src or {}).get("asr") or 0)
-        except (TypeError, ValueError):
-            asr = 0
+        asr = _item_asr(src)
         if asr:
             break
-    if asr >= 1000:
-        asr_txt = f"· {asr / 1000:g}kHz "
-    elif asr > 0:
-        asr_txt = f"· {asr}Hz "
-    else:
-        asr_txt = ""
-    spans.append((f"{asr_txt:8}", "dim"))
+    spans.append((_pad_to(_asr_text(asr), w["asr"]), "dim"))
 
     v_fid = str((top_v or {}).get("format_id") or (top_v or {}).get("id") or "").strip()
     a_fid = str((top_a or {}).get("format_id") or (top_a or {}).get("id") or "").strip()
@@ -268,7 +356,9 @@ def format_analysis_card_spans(
             if i:
                 spans.append(("·", "value"))
             spans.append((fid, "format_id"))
-        spans.append((")  ", "value"))
+        # [실측 수정 3b] ID 쌍 뒤 패딩 — 최장 쌍 기준이라 KIND 열이 안 흔들린다.
+        inner = _display_width("·".join(ids))
+        spans.append((")" + " " * max(2, w["ids"] - inner - 2 + 2), "value"))
 
     kind = str(media_kind or "VOD").upper()
     avail = f" ({availability})" if availability and availability != "-" else ""

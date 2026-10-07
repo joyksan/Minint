@@ -1235,10 +1235,12 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
         # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
         media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-        from minint.core.media import format_analysis_card_spans
+        from minint.core.media import card_field_widths, format_analysis_card_spans
 
         summary_spans = format_analysis_card_spans(
-            v_list, a_list, media_kind=media_kind, availability=availability
+            v_list, a_list, media_kind=media_kind, availability=availability,
+            # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
+            widths=card_field_widths(v_list, a_list),
         )
         summary_2nd_line = "".join(text for text, _role in summary_spans)
         if summary_2nd_line.strip():
@@ -2087,10 +2089,24 @@ class MainWindow(QMainWindow):
         self._start_download(targets, "auto", "auto")
 
     def _on_format_button(self):
-        """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 무시."""
+        """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
+        if self.get_current_app_state() == "PICKING":
+            # [실측 수정 2] 선택기 오픈 중 Format("Select") 클릭 = 확정.
+            self._submit_pick()
+            return
         url = getattr(self, "base_anim_url", "") or ""
         data = getattr(self, "extracted_data", None) or {}
         if not url or not (data.get("v_list") or data.get("a_list")):
+            # [실측 수정 1] 무음 무시 금지 — 버튼은 켜져 있는데 아무 일도
+            # 없으면 사용자는 고장으로 본다. 분석 없음을 한 줄로 말한다.
+            platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
+            self.append_concise_log(
+                log_emitter.emit_event(
+                    "ANAL", "FAIL", platform_tag, "no analysis yet — enter URL first"
+                ),
+                False,
+                True,
+            )
             return
         if self.get_current_app_state() != "IDLE":
             return
@@ -2177,6 +2193,10 @@ class MainWindow(QMainWindow):
             self._show_pick_menu(data)
             return
         self._pick_targets = [url]
+        # [실측 수정 1] preflight를 먼저 — 실패 시 보류·워치독·RUN줄 없이
+        # 조용히 돌아간다. 종전엔 보류가 남고 워치독이 만료 FAIL을 쐈다.
+        if not self._preflight_deps_check():
+            return
         self._pick_pending = True
         platform_tag = self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT"
         raw_log.raw(
@@ -2191,8 +2211,6 @@ class MainWindow(QMainWindow):
             to_tui=True,
         )
         self._arm_analysis_watchdog()
-        if not self._preflight_deps_check():
-            return
         self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
@@ -2440,13 +2458,17 @@ class MainWindow(QMainWindow):
         ]
         if not v_list and not a_list:
             return
-        from minint.core.media import format_analysis_card_spans
+        from minint.core.media import card_field_widths, format_analysis_card_spans
 
+        # [실측 수정 3b] 폭은 전체 목록에서 — 골라진 1건이 아니라 후보 전체다.
+        full = data.get("v_list", []) or []
+        full_a = data.get("a_list", []) or []
         summary_spans = format_analysis_card_spans(
             v_list,
             a_list,
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
             availability=str(info.get("availability") or "").strip(),
+            widths=card_field_widths(full, full_a),
         )
         summary = "".join(text for text, _role in summary_spans)
         replace_component = getattr(self.console, "replace_component", None)
