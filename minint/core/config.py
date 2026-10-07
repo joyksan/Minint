@@ -355,6 +355,27 @@ def yt_dlp_package_dir() -> str:
     return os.path.join(writable_base(), "yt-dlp")
 
 
+def ytdlp_plugins_dir() -> str:
+    """yt-dlp 플러그인(`yt_dlp_plugins` 네임스페이스) 수급 디렉터리 — F2 SSOT.
+
+    [경로 계약 — 컴포넌트 폴더 관례를 따른다]
+        <writable_base>/yt-dlp/yt-dlp-plugins/
+    whl 해제물은 최상위에 `yt_dlp_plugins/` + `dist-info/`를 둔다. sys.path에
+    이 디렉터리 자체를 넣으면 yt-dlp의 `default` 플러그인 발견이
+    (`default_plugin_paths`의 sys.path 후보) 오버레이와 같은 방식으로
+    플러그인을 찾는다 — YoutubeDL 파라미터 변경 없음.
+
+    [왜 오버레이와 분리하는가]
+    오버레이(`yt-dlp/`)에 함께 풀면 판정·실행 동일 whl 원칙(ADR-016)의
+    yt-dlp 표식과 플러그인 파일이 한 폴더에 섞여 구성원 판정이 어긋난다.
+    분리하면 manifest 표식이 각자 자기 폴더만 본다.
+    """
+    env_override = os.environ.get("MININT_YTDLP_PLUGINS_DIR")
+    if env_override:
+        return os.path.abspath(env_override)
+    return os.path.join(yt_dlp_package_dir(), "yt-dlp-plugins")
+
+
 def default_config():
     """기본 설정 딕셔너리 생성.
 

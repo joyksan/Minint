@@ -208,7 +208,10 @@ class Planner:
         bgutil 서버는 npm 소스 구조이므로 항상 server로 간주하고(해제 후 npm 빌드),
         그 외는 .zip / .tar.gz / .tar.xz 확장자를 그대로 반환한다.
         """
-        if spec.name == "bgutil-ytdlp-pot-provider":
+        # [F2] 이름이 아니라 타입으로 판정한다 — 플러그인 whl의 상류명이
+        # 서버와 같아(`bgutil-ytdlp-pot-provider`) 이름 판정은 whl을
+        # `server`로 오판한다. SERVER 타입은 bgutil 하나뿐이라 동치다.
+        if getattr(spec, "type", None) == ComponentType.SERVER:
             return "server"
 
         fn = filename.lower()
@@ -225,7 +228,8 @@ class Planner:
     async def _fetch_from_pypi(self, spec, mirror):
         """PyPI JSON API에서 최신 버전 + whl URL."""
         data = await self._fetch_json(
-            mirror.url_template.format(pkg=spec.name)
+            # [F2] 상류 조회명은 dist_name (플러그인은 manifest 식별자와 다름).
+            mirror.url_template.format(pkg=getattr(spec, "dist_name", "") or spec.name)
         )
         if not data:
             return None, None, None, None, None
@@ -494,6 +498,11 @@ class Planner:
             from minint.infra.pot_provider_service import built_server_js
 
             return built_server_js(), True
+        if name == "ytdlp_plugins":
+            # [F2] 플러그인 대표 경로 — 수급 폴더 SSOT(config). 없으면 결함.
+            from minint.core.config import ytdlp_plugins_dir
+
+            return Path(ytdlp_plugins_dir()), True
         # 이 표에 없는 컴포넌트는 기준을 모른다
         return None, False
 
@@ -518,7 +527,12 @@ class Planner:
                 continue
 
             if spec.type == ComponentType.PYTHON_PKG:
-                install_path = self.overlay_root
+                # [F2] ytdlp는 오버레이 SSOT, 플러그인은 자기 폴더 SSOT.
+                # 둘 다 config 단일 출처 — base_dir 상대 계산을 두 곳에 두지 않는다.
+                if name == "ytdlp":
+                    install_path = self.overlay_root
+                else:
+                    install_path = Path(config.ytdlp_plugins_dir())
             else:
                 install_path = self.base_dir / spec.install_rel_path
 

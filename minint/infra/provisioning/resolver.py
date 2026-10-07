@@ -48,6 +48,16 @@ class ComponentSpec:
     channel: str = "stable"        # "stable" | "nightly"
     # 플랫폼별 asset 필터 키워드
     asset_filters: tuple[str, ...] = ()
+    # [F2] PYTHON_PKG 상류 배포명(PyPI project/dist-info 조회용).
+    # 비어 있으면 name을 쓴다. 플러그인은 manifest 식별자(`ytdlp_plugins`)와
+    # 상류 프로젝트(`bgutil-ytdlp-pot-provider`)가 다르므로 분리한다 —
+    # 한 이름으로 두 의미를 겸하면 `_archive_type_from`의 서버 판정이
+    # 플러그인 whl을 `server`로 오판한다(실측 전).
+    dist_name: str = ""
+    # [F2] PYTHON_PKG 최상위 코드 패키지 (dist-info 존재 + 코드 실재 이중 확인용).
+    # 비어 있으면 dist명에서 유도한다. 플러그인은 배포(`bgutil_ytdlp_pot_provider`)
+    # 와 코드(`yt_dlp_plugins`)가 다르므로 명시한다.
+    top_package: str = ""
 
 
 # 미러 레지스트리 — 외부 설정 파일로 분리 가능
@@ -118,6 +128,29 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         ),
         verify_cmd=("node", "server.js", "--health-check"),
         install_rel_path="bgutil-ytdlp-pot-provider",
+    ),
+    # [F2] yt-dlp PO 토큰 플러그인 — yt-dlp의 판단에 위임한다.
+    #
+    # [왜 수급하는가 — 실측]
+    # 앱이 실패를 보고 PO 토큰 주입 시점을 판단하던 기존 방식 대신,
+    # yt-dlp의 POT 프레임워크가 필요 시점을 직접 판단해 플러그인에
+    # 토큰을 요청한다(CLI 기동실험 실측). 앱 판단보다 정확하고 우아하다.
+    # 수급은 PyPI whl(PYTHON_PKG, sha256 동봉) — GitHub zipball(무해시)과
+    # 달리 HANDOVER §27 검증을 만족한다. 서버(소스 빌드)와 버전이
+    # 어긋나면 플러그인 자체가 `_check_version`으로 경고한다(F12 가시).
+    "ytdlp_plugins": ComponentSpec(
+        name="ytdlp_plugins",
+        type=ComponentType.PYTHON_PKG,
+        version_strategy="latest_stable",
+        mirrors=(
+            Mirror("pypi", "https://pypi.org/pypi/bgutil-ytdlp-pot-provider/json", priority=0),
+        ),
+        # PYTHON_PKG는 실행하지 않는다 — Verifier 진입 게이트 전용
+        # (ytdlp 선례 `("yt-dlp", "--version")`과 동일).
+        verify_cmd=("yt-dlp-plugins", "--version"),
+        install_rel_path="yt-dlp/yt-dlp-plugins",
+        dist_name="bgutil-ytdlp-pot-provider",
+        top_package="yt_dlp_plugins",
     ),
 }
 

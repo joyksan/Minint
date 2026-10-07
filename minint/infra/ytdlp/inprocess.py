@@ -98,11 +98,16 @@ def bootstrap() -> str:
     전용 부트스트랩이 더 정직하다. 범용 "pip 오버레이 전체" 부트스트랩은
     yt-dlp 하나를 위해 쓰면 다른 패키지를 실수로 끌어올 여지가 생긴다.
     여기서는 **자기 컴포넌트 폴더 하나만** 올린다.
+
+    [F2] 플러그인 폴더(`yt-dlp-plugins/`)도 함께 올린다 — 존재할 때만.
+    whl 해제물은 `yt_dlp_plugins/` + `dist-info/`뿐이라 다른 패키지를
+    끌어올 여지가 없다. yt-dlp의 `default` 플러그인 발견이 sys.path 후보를
+    보므로, 이 한 줄로 YoutubeDL 파라미터 변경 없이 플러그인이 로드된다.
     """
     import os
     import sys
 
-    from minint.core.config import yt_dlp_package_dir
+    from minint.core.config import yt_dlp_package_dir, ytdlp_plugins_dir
 
     try:
         path = os.path.abspath(yt_dlp_package_dir())
@@ -113,6 +118,12 @@ def bootstrap() -> str:
     if path in sys.path:
         sys.path.remove(path)
     sys.path.insert(0, path)
+    try:
+        plugins = os.path.abspath(ytdlp_plugins_dir())
+        if os.path.isdir(plugins) and plugins not in sys.path:
+            sys.path.insert(1, plugins)
+    except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
+        pass
     try:
         import importlib
 

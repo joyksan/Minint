@@ -41,7 +41,9 @@ class ProvisionResult:
     code: object = None
 
 
-_SCOPE_MAP = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "bgutil": "BGUT", "pot": "POT"}
+_SCOPE_MAP = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "bgutil": "BGUT", "pot": "POT",
+              # [F2] 플러그인은 yt-dlp 엔진의 일부로 본다 — SCOPE 집합 변경 없음.
+              "ytdlp_plugins": "YTDL"}
 
 def _to_scope(comp: str) -> str:
     return _SCOPE_MAP.get(str(comp).lower(), str(comp).upper()[:5])
@@ -803,14 +805,18 @@ class Executor:
                 # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
                 # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
                 # 어긋난다(§12-48).
-                from minint.core.config import yt_dlp_package_dir
                 from minint.infra.updater import _extract_pylib_whl
 
-                overlay_root = Path(yt_dlp_package_dir())
-                prefix = "yt_dlp-"
-                if not _extract_pylib_whl(str(archive), str(overlay_root), prefix):
+                # [F2] 해제 대상은 플랜의 설치 경로다. ytdlp는 오버레이와
+                # 같아 기존 동작과 동일하고, 플러그인은 자기 폴더에 풀린다.
+                # dist-info 접두사는 스펙의 배포명에서 유도한다.
+                dist = ((getattr(plan.spec, "dist_name", "") or plan.spec.name)
+                        .replace("-", "_"))
+                if not _extract_pylib_whl(
+                    str(archive), str(plan.install_path), f"{dist}-"
+                ):
                     raise RuntimeError(f"whl extract failed: {archive}")
-                return overlay_root
+                return plan.install_path
 
             elif plan.archive_type in ("zip", "server"):
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:

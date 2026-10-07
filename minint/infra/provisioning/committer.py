@@ -167,6 +167,18 @@ class Committer:
             if key in sys.path:
                 sys.path.remove(key)
             sys.path.insert(0, key)
+            # [F2] 플러그인 폴더도 같은 패턴으로 갱신한다 — config 단일 출처,
+            # 실행 계층 호출 없음(위 오버레이와 같은 방식). 수급 직후 같은
+            # 세션에서 분석해도 플러그인이 보인다. 존재할 때만 얹는다.
+            try:
+                plugins = Path(config.ytdlp_plugins_dir())
+                if plugins.is_dir():
+                    pkey = str(plugins)
+                    if pkey in sys.path:
+                        sys.path.remove(pkey)
+                    sys.path.insert(1, pkey)
+            except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
+                pass
             importlib.invalidate_caches()
             self._emit(
                 "DEPS", "OK", "PY", f"overlay refreshed: {key}",

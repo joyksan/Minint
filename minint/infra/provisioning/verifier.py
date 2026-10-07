@@ -122,6 +122,10 @@ class Verifier:
     def verify_python_pkg(spec: ComponentSpec, overlay_root: Path) -> VerifyResult:
         """Python 패키지 검증: whl 해제 확인 + 버전 확인.
 
+        [F2] `overlay_root` 인자는 "설치 루트"다 (ytdlp 오버레이 한정 아님).
+        조회명은 `dist_name`(비어 있으면 name), 코드 디렉터리는
+        `top_package`(비어 있으면 배포명 유도) — 플러그인은 배포와 코드가 다르다.
+
         [ADR-016 — 여기서 import하지 않는다]
         종전엔 `__import__(pkg_dir)`로 실행 가능성을 확인했다. 하지만 그
         import는 **overlay_root를 sys.path에 넣지 않은 상태**에서 도는
@@ -146,8 +150,9 @@ class Verifier:
         try:
             import glob
 
-            pkg_dir = spec.name.replace("-", "_")
-            dist_info_pattern = str(Path(overlay_root) / f"{pkg_dir}-*.dist-info")
+            dist = (getattr(spec, "dist_name", "") or spec.name).replace("-", "_")
+            top = (getattr(spec, "top_package", "") or dist)
+            dist_info_pattern = str(Path(overlay_root) / f"{dist}-*.dist-info")
 
             for dist_info in glob.glob(dist_info_pattern):
                 meta_path = Path(dist_info) / "METADATA"
@@ -164,10 +169,10 @@ class Verifier:
                     continue
 
                 # 코드 디렉터리까지 확인 — dist-info만 있으면 부분 해제다.
-                if not (Path(overlay_root) / pkg_dir).is_dir():
+                if not (Path(overlay_root) / top).is_dir():
                     return VerifyResult(
                         spec.name, False,
-                        error=f"dist-info present but package code missing: {pkg_dir}",
+                        error=f"dist-info present but package code missing: {top}",
                         installed_path=Path(overlay_root),
                     )
 

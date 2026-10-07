@@ -98,6 +98,10 @@ _COMPONENT_INTEGRITY = {
     # 폴더 하나만으로는 3,000개 파일의 결손을 잡지 못한다(실측 7/7 통과).
     # 여기선 두 기준 사이의 어긋남만 막는다(중복 판정 방지).
     "ytdlp": "yt_dlp",
+    # [F2] 플러그인 산출물 — whl 해제 시 최상위에 놓이는 네임스페이스 패키지.
+    # ytdlp 선례와 같은 수준이다: 폴더 존재 + (아래 ROOT 표식과 함께) 결손 판정.
+    # 파일 단위 표식은 상류 개명에 취약하므로 두지 않는다.
+    "ytdlp_plugins": "yt_dlp_plugins",
 }
 
 # ffmpeg/ffprobe는 **형제 파일** 관계다 — 같은 디렉터리에 나란히 있다.
@@ -153,6 +157,8 @@ _ROOT_MARKER = {
     "ffmpeg": ("bin",),
     "bgutil-ytdlp-pot-provider": ("server",),
     "bgutil": ("server",),
+    # [F2] 플러그인 배포물 루트 — `yt_dlp_plugins`가 사는 디렉터리.
+    "ytdlp_plugins": ("yt_dlp_plugins",),
     # [ADR-017] yt-dlp 표식을 **갱신**(추가가 아니라 교체) — 실측으로 확정.
     #
     # [왜 교체인가] 이전엔 이 컴포넌트에 표식이 **아예 없었다.** 그래서

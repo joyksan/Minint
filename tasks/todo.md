@@ -265,7 +265,11 @@ bgutil은 버전 판정).
 
 - [x] **F1** (ex-P3): spec 조용한 실패 제거 — `Minint.spec:7-80` `_plugin_dir()` None이면 스킵(경고 없음). None일 때 경고 1줄. AC: 플러그인 부재 빌드 시 경고 + suite 그린.
   (2026-10-07 코드: `else` 분기 경고 1줄 + 계약 테스트 `TestPluginMissingWarns` 1건 — 탐색 2종 차단 후 spec 실실행으로 경고 관찰. `.spec`은 CI ruff 검사 범위 밖, 기존 12건과 동일.)
-- [ ] **F2** (ex-P4): bgutil 플러그인 수급 등록 — `ComponentSpec` 항목 추가 (`install_rel_path="yt-dlp/yt-dlp-plugins"`). AC: 수급 경로 동작 + suite 그린. (F3의 전제)
+- [x] **F2** (ex-P4): bgutil 플러그인 수급 등록 — `ComponentSpec` 항목 추가 (`install_rel_path="yt-dlp/yt-dlp-plugins"`). AC: 수급 경로 동작 + suite 그린. (F3의 전제)
+  (2026-10-07 코드: `"ytdlp_plugins"` 스펙(PyPI whl, sha256 동봉) + `dist_name`·`top_package`
+  필드 + `config.ytdlp_plugins_dir()` + planner/verifier/executor/manifest/bootstrap/committer
+  배선. SCOPE 집합 변경 없음(YTDL 재사용). 계약 테스트 `tests/test_f2_plugin_supply.py`
+  7건. 전수 1361 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
 - [ ] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
 - [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
 - [ ] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
