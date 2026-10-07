@@ -81,22 +81,6 @@ def _concurrent_fragments(cfg):
     return max(1, min(n, 16))
 
 
-def _apply_client_opts(opts, cfg):
-    """유튜브 player_client 지정 — **호출하지 않는다**(순정 위임).
-
-    [v3.13.0 폐기] 이 헬퍼는 남아 있어도 아무도 호출해서는 안 된다.
-    client를 지정하면 yt-dlp 순정의 폴백 체인(`_DEFAULT_CLIENTS`)이
-    덮어써져, 순정이 못 고르는 상황을 앱이 못 고르게 된다. 순정은
-    visionos → web_embedded → tv_downgraded → web_safari → mweb 순으로
-    스스로 폴백하고 EJS JS 챌린지 솔버까지 함께 돌린다. 그 판단을 앱이
-    대신할 이유가 없다 — yt-dlp가 YouTube 구조를 더 잘 안다.
-
-    [남겨 두는 이유] 삭제는 호출부 대역이 많아 계약 테스트가 먼저 죽는다.
-    호출이 0건인 상태를 테스트가 단언하게 해, 회귀를 구조적으로 막는다.
-    """
-    return opts
-
-
 def _apply_cookie_opts(opts, cfg):
     """브라우저 쿠키 설정을 ydl_opts에 반영 (4곳 중복 제거 공통 헬퍼)."""
     browser = cfg.get("browser_cookie", "none")

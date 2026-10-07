@@ -300,8 +300,7 @@ def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
     그건 yt-dlp 순정이 이미 하는 일의 모사였다. 순정은 `_DEFAULT_CLIENTS`
     (visionos → web_embedded → tv_downgraded → …)로 스스로 폴백하고 EJS
     JS 챌린지 솔버까지 함께 돌린다. 앱이 클라이언트를 지정하면 그 지정이
-    **순정 폴백을 덮어써** 순정의 능력을 방해한다(`_apply_client_opts`의
-    forced 분기).
+    **순정 폴백을 덮어써** 순정의 능력을 방해한다.
 
     그래서 호출은 1회, 클라 지정 없이 순정에 맡긴다.
 

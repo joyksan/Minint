@@ -56,14 +56,12 @@ def download_youtube_live(ctx, url):
         "extract_flat": False,
     }
     from minint.core.client_opts import (
-        _apply_client_opts,
         _apply_cookie_opts,
         _apply_ejs_opts,
         _apply_ffmpeg_opts,
     )
 
     _apply_cookie_opts(opts, ctx.cfg)
-    _apply_client_opts(opts, ctx.cfg, forced=None)  # 순정 위임
     _apply_ejs_opts(opts)
     _apply_ffmpeg_opts(opts)
 

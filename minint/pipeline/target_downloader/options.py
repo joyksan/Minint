@@ -5,12 +5,6 @@ import os
 
 import minint.pipeline.progress_emitter_service as _pe
 from minint.core.client_opts import (
-    # [순정 위임 계약] `_apply_client_opts`는 **호출 금지**다. client를
-    # 지정하면 yt-dlp 순정의 폴백 체인(_DEFAULT_CLIENTS)을 덮어써서
-    # 순정이 못 고르는 상황을 앱이 못 고르게 된다. 여기서 지우면
-    # "클라이언트를 지정해도 되나"를 다음 사람이 다시 판단한다.
-    # 계약 테스트(test_v38_contracts)가 호출 0건을 단언한다.
-    _apply_client_opts,  # noqa: F401 — 계약 보존용(호출 금지)
     _apply_cookie_opts,
     _apply_ejs_opts,
     _apply_ffmpeg_opts,
@@ -133,8 +127,7 @@ def _make_ytdl_opts(ctx, fmt, url):
     }
 
     _apply_cookie_opts(opts, ctx.cfg)
-    # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다(_apply_client_opts는
-    # no-op이므로 호출하지 않는다).
+    # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다.
     _apply_ffmpeg_opts(opts)
     _apply_post_opts(opts, ctx.cfg)
     _apply_ejs_opts(opts)

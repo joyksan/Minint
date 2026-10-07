@@ -57,7 +57,7 @@ class TestNoManualClientChain:
         assert not hasattr(AnalyzeWorker, "_RETRY_CLIENTS")
 
     def test_no_client_chain_symbol(self):
-        """target_downloader 패키지에 앱 레벨 클라이언트 회전 **코드**가 없다.
+        """target_downloader 패키지에 앱 레벨 클라이언트 회전 **코드**가 없다.downloader 패키지에 앱 레벨 클라이언트 회전 **코드**가 없다.
 
         [v3.13.0] `_QUALITY_CLIENT_CHAIN`(web→web_safari→ios→tv)도
         함께 사라져야 한다. 그 체인은 yt-dlp 순정이 이미 하는 일의 모사였고,
@@ -89,6 +89,38 @@ class TestNoManualClientChain:
                         f"{n}이(가) {py_file}에 코드로 되살아났다 — "
                         "앱 레벨 회전은 yt-dlp 순정 폴백 체인을 덮어쓴다"
                     )
+
+    def test_no_client_guess_repo_wide(self):
+        """저장소 전역에 앱 레벨 클라이언트 지정 코드가 없다 (Q5 구조 보장).
+
+        `_apply_client_opts` tombstone 삭제 후의 대체 장치 — 주석·문자열은
+        허용하고 실행 코드만 검사한다. `player_client` 키가 코드에 있으면
+        순정 폴백이 덮어써진다.
+        """
+        import ast
+        import pathlib
+
+        repo = pathlib.Path("minint")
+        banned = {"player_client", "player_clients", "client_chain",
+                  "_QUALITY_CLIENT_CHAIN", "_POT_CLIENTS", "forced_client",
+                  "_RETRY_CLIENTS", "_apply_client_opts"}
+        offenders = []
+        for py_file in repo.rglob("*.py"):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Name):
+                    names = [node.id]
+                elif isinstance(node, ast.Attribute):
+                    names = [node.attr]
+                elif isinstance(node, ast.keyword) and node.arg or isinstance(node, ast.arg):
+                    names = [node.arg]
+                for n in names:
+                    if n in banned:
+                        offenders.append(f"{py_file}:{node.lineno} {n}")
+        assert not offenders, (
+            "앱 레벨 클라이언트 지정 코드 부활:\n" + "\n".join(offenders)
+        )
 
     def test_pure_delegation_runtime_options(self):
         """yt-dlp 옵션 빌더가 클라이언트를 지정하지 않고 순정 위임하는지."""
