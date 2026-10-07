@@ -13,7 +13,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 import urllib.request
 
@@ -843,8 +842,6 @@ def _ffmpeg_version_of(exe, timeout=3):
         log_f12_net(f"ffmpeg version parse failed: {type(e).__name__}", is_error=True)
         return None
 
-def _exe_suffix():
-    return ".exe" if sys.platform == "win32" else ""
 
 def _extract_from_whl(whl_path, dest_dir):
     """whl 파일(zip)을 dest_dir에 안전하게 해제.

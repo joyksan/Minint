@@ -145,7 +145,7 @@ flowchart TD
 - [x] **U-HASH** (W-6 + X-2 + F-11): `manifest._sha256_file` 단일화 (`file_digest`) → payload가 import. 스트리밍 해시 제외.
 - [x] **U-SPEED** (W-12 + D-6 + X-8 + G): `core.speed_window.format_speed` 단일화 (executor 의미 `M/s`). reset·99.9 클램프·음수 방어는 실측済 (이미 구현됨).
 - [x] **U-ERR** (G-4): sha 파서 3벌 → `_parse_btbn_checksums` 단일화 (lstrip 공백 해소). 제외: D-2 전량 (38 문자열 호출처 + action allowlist 필터링이 살아있음 — 이중 아님), host 승격 2벌 (provisioning 파이프라인 vs bottle 폴백, 양쪽 live·tested).
-- [ ] **U-PROV-CHAIN** (G-1/G-3/G-13 + F-2/F-7): 1줄 위임·`_emit` 4벌·파사드·래퍼·1호출자 체인 정리. F-2 파사드분은 F-MIGRATE-PROV로.
+- [x] **U-PROV-CHAIN** (F-7): `updater._exe_suffix` 중복본 삭제 (registry 본은 `os_platform` 위임). 제외: G-1 퍼사드 (bridge 4호출 + lock 소유 — 제거 시 결합 증가), `_emit` 4벌 (committer 최소·installer/planner 동일·executor 확장 — 병합 시 drift 위험, e2e 커버), `_safe_extract` (단일출처 위임 계약), pot_server `_kill` (파사드 재수출 — F-MIGRATE-PROV로) · `assign_to_job_object` (tested) · sync 쌍생 (live 패턴).
 - [ ] **U-CTRL-TABLE** (C-1/C-2): heal 4지선·버스 접착제 5개 표 단일화. heal 발화 순서 계약 (WARN→바→READY, event_bus_map §6) 유지.
 - [ ] **U-NOTE-GATE** (C-4/C-6): `_note` 행렬 1줄 규칙·gate 함수 7개 메서드화.
 - [ ] **U-CLIENT** (K-17/K-18/K-19/K-20): 위임 3종·파서 2벌·1함수 파일·위임 5건 정리. §3-9 `setdefault` 병합 의미 보존.
