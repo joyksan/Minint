@@ -178,11 +178,27 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     return kind
 
 
+def _mark_session_begin() -> None:
+    """실행 세션 시작 마커 — 파일 경계 + F12 추적 (A5).
+
+    [왜 둘 다인가] `session_begin()`은 파일 로그의 세션 구분선(구조)이라
+    파일전용이 정당하다. 그러나 F12에서는 "언제 시작"이 안 보여 기동~종료
+    추적이 끊겼다. 버스에 audit_only로 1줄 병행하면 TUI 오염 없이 F12에 남는다.
+    """
+    # [히스토리] 실행 세션 시작 마커 — 이후 모든 구성요소/PO 서버/다운로드 로그 기록
+    log_history.session_begin(APP_NAME, APP_VERSION)
+    raw_log.raw(
+        "sys",
+        LogEvent(stage="SYS", status="RUN", scope="MAIN", msg="session begin",
+                 audit_only=True),
+        to_tui=False,
+    )
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        # [히스토리] 실행 세션 시작 마커 — 이후 모든 구성요소/PO 서버/다운로드 로그 기록
-        log_history.session_begin(APP_NAME, APP_VERSION)
+        _mark_session_begin()
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.setMinimumSize(800, 680)
         if os.path.exists(ICON_PATH):
@@ -488,12 +504,23 @@ class MainWindow(QMainWindow):
             # [P3-18] 이전엔 `as e`만 받고 `pass`로 삼켰다(미사용 변수 F841).
             # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
             # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
+            # [A5] 파일 + 버스(audit_only) 병행 — 종료 경로는 버스가 살아있어
+            # (shutdown은 closeEvent 말미) F12 추적이 끊기지 않는다.
             try:
                 from minint.core.diagnostics import log_history
+                from minint.core.diagnostics.log_event import LogEvent
 
                 log_history.log(
                     f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
                     level="ERROR",
+                )
+                raw_log.raw(
+                    "shutdown",
+                    LogEvent(stage="SYS", status="FAIL", scope="POT",
+                             msg=f"shutdown cleanup failed: {type(e).__name__}",
+                             detail=f"{type(e).__name__}: {e}",
+                             is_error=True, audit_only=True),
+                    to_tui=False,
                 )
             except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
                 pass
@@ -635,6 +662,8 @@ class MainWindow(QMainWindow):
                 ),
             )
 
+            # [A5] session_end 파일전용 정당 — 파일 세션 구분선(구조)이며,
+            # F12 추적은 위 audit_only END 마커가 담당한다. 둘의 역할이 다르다.
             log_history.session_end()
             raw_log.flush()
             raw_log.shutdown()
