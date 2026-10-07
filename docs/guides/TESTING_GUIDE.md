@@ -40,7 +40,7 @@
 
 | 도메인 분류 | 모듈 경로 | 성격 | 핵심 검증 대상 및 계약 |
 | --- | --- | --- | --- |
-| **스모크 하네스** | `scripts/smoke_test.py` | 1 스크립트 | GUI/컴포넌트 인스턴스화, 4종 다이얼로그(`SettingsDialog`, `CookieSelectDialog`, `ActionCountdownDialog`, `VerboseLogWindow`), 워커 생존(`_startup_coord._state`, `_pot_manager`), 모달 블로킹 방지 논블로킹 회수 |
+| **스모크 하네스** | `scripts/smoke_test.py` | 1 스크립트 | GUI/컴포넌트 인스턴스화, 3종 다이얼로그(`SettingsDialog`, `CookieSelectDialog`, `VerboseLogWindow`), 워커 생존(`_startup_coord._state`, `_pot_manager`), 모달 블로킹 방지 논블로킹 회수 |
 | **테스트 공통·정합성** | `tests/conftest.py` | 픽스처 | `qapp`, `mock_config`, `tmp_path`, 격리 환경 설정 |
 | | `tests/test_version_consistency.py` | 계약 검증 | 버전 단일 진실 공급원(SSOT) 정합성(config, pyproject, \_\_init\_\_, README, HANDOVER) 검증 |
 | **다운로드·파이프라인** | `tests/test_download_pipeline.py` | 통합 | 다운로드 3계층 우회 파이프라인 엔드투엔드 흐름 |

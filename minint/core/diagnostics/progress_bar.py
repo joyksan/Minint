@@ -172,49 +172,5 @@ class ProgressBar:
         elif bps > 0:
             return f"{bps:.0f} B/s"
         return ""
-
-    @staticmethod
-    def _format_eta(seconds: float) -> str:
-        if seconds < 60:
-            return f"{int(seconds)}s"
-        elif seconds < 3600:
-            return f"{int(seconds // 60)}m {int(seconds % 60)}s"
-        else:
-            return f"{int(seconds // 3600)}h {int((seconds % 3600) // 60)}m"
 from . import raw_log_handler as raw_log
 from .log_emitter_service import emit_progress
-
-
-class ProgressManager:
-    """다중 ProgressBar를 관리하는 컨텍스트 매니저.
-
-    여러 동시 다운로드의 진행 바를 각각 독립적으로 관리한다.
-    """
-
-    def __init__(self, log_func: Callable | None = None):
-        self.log_func = log_func
-        self._bars: dict[str, ProgressBar] = {}
-
-    def create(self, component: str, *, total: int | None = None, label: str = "") -> ProgressBar:
-        bar = ProgressBar(component, log_func=self.log_func, total=total, label=label)
-        self._bars[component] = bar
-        return bar
-
-    def get(self, component: str) -> ProgressBar | None:
-        return self._bars.get(component)
-
-    def remove(self, component: str):
-        self._bars.pop(component, None)
-
-    def finish_all(self, status: str = "completed"):
-        for bar in self._bars.values():
-            if not bar._finished:
-                bar.finish(status)
-        self._bars.clear()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self.finish_all("completed" if exc_type is None else "failed")
-        return False

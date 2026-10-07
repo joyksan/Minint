@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QApplication
 
 from minint.core.config import BASE_DIR
 from minint.ui.dialogs import (
-    ActionCountdownDialog,
     CookieSelectDialog,
     CookieViewerDialog,
     ExitConfirmDialog,
@@ -117,11 +116,6 @@ def test_main():
         d_cookie.deleteLater()
         print("[Smoke Test] CookieSelectDialog 검증 OK")
 
-        d_countdown = ActionCountdownDialog("exit_app", win)
-        d_countdown.timer.stop()
-        d_countdown.deleteLater()
-        print("[Smoke Test] ActionCountdownDialog 검증 OK")
-
         d_log = VerboseLogWindow(win)
         d_log.deleteLater()
         print("[Smoke Test] VerboseLogWindow 검증 OK")
@@ -175,12 +169,6 @@ def debug_show_all_dialogs():
     d2 = ExitConfirmDialog(win, is_running=False)
     d2.move(30, 175)
     dialogs.append(d2)
-
-    d3 = ActionCountdownDialog("exit_app", win)
-    d3.timer.stop()
-    d3.lbl_msg.setText("Download complete.\n<b>60s</b> until [<b>exit</b>] runs. (Preview)")
-    d3.move(30, 320)
-    dialogs.append(d3)
 
     # ── [2열: 쿠키 관리 스택 (x=430)] ──
     d4 = CookieSelectDialog(win)

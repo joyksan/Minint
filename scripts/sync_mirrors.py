@@ -33,7 +33,6 @@ MIRROR_MODULES = [
     "minint.ui.dialogs.__init__",
     "minint.ui.dialogs.custom_combo",
     "minint.ui.dialogs.notice",
-    "minint.ui.dialogs.countdown",
     "minint.ui.dialogs.cookie",
     "minint.ui.dialogs.deps_provisioning",
     "minint.ui.dialogs.verbose_log",
@@ -94,9 +93,7 @@ MIRROR_MODULES = [
     "minint.core.diagnostics.raw_log_handler",
     "minint.core.site_detector",
     "minint.core.speed_window",
-    "minint.core.tool_log",
     "minint.core.text_parser",
-    "minint.core.time_helper",
     # minint.infra
     "minint.infra.archiver",
     "minint.infra.cleaner",

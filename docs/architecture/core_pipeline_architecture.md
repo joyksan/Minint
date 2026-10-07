@@ -28,7 +28,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
        │
        ▼
 [Layer 1: Core Domain] (minint/core/)
-  └── config, event_bus, media, chzzk_client, cookies, site_detector, content_type, playlist, speed_window, tool_log
+  └── config, event_bus, media, chzzk_client, cookies, site_detector, content_type, playlist, speed_window
   └── diagnostics/ (log_event, log_history, raw_log_handler, error_log_handler, log_emitter_service, progress_bar)
        │
        ▼
@@ -138,8 +138,6 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/playlist.py` | `normalize_playlist_url` | 유튜브/치지직 채널 및 재생목록 URL 정규화 |
 | `core/speed_window.py` | `SpeedWindow` | 다운로드 속도 측정용 슬라이딩 윈도우 |
 | `core/text_parser.py` | `clean_ansi`, `truncate_tail` | 콘솔 문자열 정제, ANSI 이스케이프 제거, 말줄임표 처리 |
-| `core/time_helper.py` | `format_duration` | 초 단위 시간 문자열(`HH:MM:SS`) 변환 |
-| `core/tool_log.py` | `make_ytdlp_logger`, `pump` | 외부 서브프로세스 표준 입출력 비블로킹 펌프 |
 | `core/diagnostics/__init__.py` | 진단 패키지 선언 | 진단/로깅 Facade (`__all__` 캡슐화) |
 | `core/diagnostics/log_event.py` | `LogEvent`, `STAGE`, `STATUS` | 4컬럼 로그 표준 봉투 데이터클래스 및 규격 상수 SSOT |
 | `core/diagnostics/log_history.py` | `LogHistory` | 메모리 링 버퍼 및 디스크 로그 파일 기록기 |

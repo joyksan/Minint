@@ -4,7 +4,6 @@
 """
 
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
-from minint.ui.dialogs.countdown import ActionCountdownDialog
 from minint.ui.dialogs.custom_combo import (
     CONTAINER_OPTIONS,
     CustomComboBox,
@@ -22,7 +21,6 @@ from minint.ui.dialogs.verbose_log import VerboseLogWindow
 
 __all__ = [
     "CONTAINER_OPTIONS",
-    "ActionCountdownDialog",
     "CookieSelectDialog",
     "CookieViewerDialog",
     "CustomComboBox",

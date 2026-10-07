@@ -1,7 +1,5 @@
-"""minint.core.tool_log 래퍼 + 외부툴 설정 fit 회귀 테스트."""
+"""외부툴 설정 fit 회귀 테스트 (tool_log 모듈은 C-DEAD-CORE에서 삭제)."""
 import os
-
-import minint
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -167,32 +165,3 @@ def test_streamlink_fully_removed():
     # 5. pyproject 의존성에서도 제거
     with open(os.path.join(root, "pyproject.toml"), encoding="utf-8") as f:
         assert "streamlink" not in f.read().lower()
-
-
-def test_tool_log_protocols_importable():
-    from minint.core import tool_log
-    assert hasattr(minint.core.tool_log, "ToolLogger")
-    assert hasattr(minint.core.tool_log, "LineRunner")
-    assert hasattr(minint.core.tool_log, "TokenProvider")
-    assert callable(tool_log.make_ytdlp_logger)
-    assert callable(tool_log.pump)
-    assert callable(tool_log.run_cli)
-
-
-def test_tool_log_pump_absorbs_stderr():
-    """pump: 자식 stderr를 LogEvent 원문으로 흡수 → raw 버스."""
-    from minint.core import tool_log
-    from minint.core.diagnostics import raw_log_handler as raw_log
-    got = []
-    orig_raw = raw_log.raw
-    raw_log.raw = lambda tag, msg, **kw: got.append((tag, str(getattr(msg, "msg", msg)), kw))
-    try:
-        import sys
-        cmd = [sys.executable, "-c",
-               "import sys; sys.stderr.write('hello-ffmpeg-line\\n'); sys.stderr.flush()"]
-        proc, t = tool_log.pump(cmd, tag="ffmpeg", stage="FFMP")
-        proc.wait(timeout=10)
-        t.join(timeout=5)
-    finally:
-        raw_log.raw = orig_raw
-    assert any("hello-ffmpeg-line" in m for _, m, _ in got)

@@ -25,7 +25,6 @@ from minint.core.diagnostics.log_event import STAGES, STATUSES, LogEvent
 from minint.core.diagnostics.log_history import log
 from minint.core.diagnostics.progress_bar import (
     ProgressBar,
-    ProgressManager,
 )
 from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net, raw
 
@@ -36,7 +35,6 @@ __all__ = [
     "ErrorCode",
     "LogEvent",
     "ProgressBar",
-    "ProgressManager",
     "classify",
     "emit_component",
     "emit_error_standard",

@@ -109,20 +109,3 @@ def add_record(record: MediaRecord, library_path: str | None = None) -> None:
         records.append(record)
 
     save_library(records, library_path)
-
-
-def get_record_by_path(file_path: str, library_path: str | None = None) -> MediaRecord | None:
-    """로컬 파일 경로로 일치하는 미디어 레코드를 조회한다."""
-    norm_target = os.path.normpath(file_path).lower()
-    for r in load_library(library_path):
-        if os.path.normpath(r.file_path).lower() == norm_target:
-            return r
-    return None
-
-
-def get_record_by_id(record_id: str, library_path: str | None = None) -> MediaRecord | None:
-    """ID로 일치하는 미디어 레코드를 조회한다."""
-    for r in load_library(library_path):
-        if r.id == record_id:
-            return r
-    return None

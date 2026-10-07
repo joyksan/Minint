@@ -99,7 +99,7 @@ flowchart TD
 
 - [x] **A-MIRRORS** (W-1): `mirrors/` untrack + `.gitignore` (선행 세션에서 이미 untrack済 — 실측 0 tracked. 당 세션: CI Mirrors job 제거 + TESTING_GUIDE 갱신). 검증: Mirrors job 삭제, orphans 테스트 9 passed.
 - [x] **B-DEPS** (W-2/W-3 수정): httpx·dotenv 삭제 (전수 무사용). fastmcp·mcp는 dev 그룹으로 이동 — MCP 파일럿(`main_window.py:2744` 훅 + `qt_pilot_server.py` 9툴) live dev 인프라라 W-3 철회 ([v4.0.0][6] 영구보존 결정과 일치). `qt_pilot_server.py` 유지, THIRDPARTY 갱신. 검증: `uv lock --check` 통과.
-- [ ] **C-DEAD-CORE** (W-4/W-19/W-17/W-16/W-9/W-10/W-11): tool_log·time_helper·getters·ProgressManager·runner 파서·cli_raw·countdown 삭제. 단, tool_log는 D-POLICY-TOOLLOG 완료 후. `tests/test_tool_log.py` 처리 동시. 테스트: `test_tool_log.py` 등 참조 정리.
+- [x] **C-DEAD-CORE** (W-4/W-19/W-17/W-16/W-11): tool_log·time_helper·getters·ProgressManager(`_format_eta` 포함)·countdown 삭제 (W-10 cli_raw 제외 — `test_v38_contracts`·pipeline에서 직접 단언하는 tested 계약. W-9 파서는 별도 이동). `tests/test_tool_log.py`는 tool_log 전용 2건만 제거.
 - [ ] **C-DEAD-CTRL** (C-8/C-9/C-10/C-11/C-12): 심·별칭 2개·kwarg·getter·snapshot 삭제. `scripts/sync_mirrors.py:55` expected 수정 + 테스트 5 import + 1 kwarg 수정 (파일·케이스명 본 항목에 기재, 스킵 금지 — TESTING_GUIDE 원칙 9).
 - [ ] **C-DEAD-PROV** (F-1/F-8/F-9/F-13/G-2/G-5/G-7): 업그레이드 사슬·cli_raw·레지스트리 5건·accessor·`_emit_via_log` 중복본·브리지 죽음 4건·UPDATE 분기·테스트 전용 7건. F-2는 제외 → F-MIGRATE-PROV (Phase 3)로 분리.
 - [ ] **C-DEAD-YT** (Y-1/Y-2/Y-7/Y-10): CLI 잔재 6건·probe 사슬·죽은 팩토리·가드 2건. Y-2 조건: `probe()` 본체 삭제 (삭제 승인 — 근거 아래). 동시: `inprocess.py:34-36` 독스트링 정리 + 가드레일 §1-29 "F12 진단용 보존" 문구 개정 + `tests/test_ytdlp_binary_only.py:1387,1429` 수정. `reset_cache`는 스크립트로 이동.
