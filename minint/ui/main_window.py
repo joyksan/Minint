@@ -252,6 +252,9 @@ class MainWindow(QMainWindow):
         _bus_mod.on(_bus_mod.AnalyzeResult, self._on_bus_analyze_result)
         _bus_mod.on(_bus_mod.AnalyzeError, self._on_bus_analyze_error)
         _bus_mod.on(_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity)
+        # [D-ORPHAN] StaleFound 버스 구독 — Qt stale_found 직결과 원자 스왑.
+        # 동일 사건에 Qt+버스가 둘 다 나가므로 버스만 남기고 Qt 쪽을 끊는다.
+        _bus_mod.on(_bus_mod.StaleFound, self._on_bus_stale_found)
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -1344,8 +1347,8 @@ class MainWindow(QMainWindow):
             check_updates=self.cfg.get("auto_update_check", True),
         )
         self.update_worker.check_done.connect(self._on_update_check_done)
-        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 stale_found로 뒤따른다.
-        self.update_worker.stale_found.connect(self._on_stale_found)
+        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
+        # Qt stale_found 직결은 D-ORPHAN에서 버스 구독으로 이관 (발행부는 C-3에서 제거).
         # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
         self.update_worker.deps_failed.connect(self._on_deps_failed)
         self.update_worker.start(QThread.Priority.LowPriority)
@@ -2625,6 +2628,11 @@ class MainWindow(QMainWindow):
     # [v4.0.0 Phase 3 / Task 3.1-3.2] EventBus 핸들러 — DownloadFinished 이벤트로
     # UI 상태를 스스로 갱신한다. 기존 on_download_finished는 Qt Signal 직결용으로
     # 남아 있으며, 버스 경로와 병렬 유지 — Phase 3 완료 후 Qt Signal 제거 시 함께 정리.
+    def _on_bus_stale_found(self, event) -> None:
+        from minint.core.event_bus import StaleFound
+        assert isinstance(event, StaleFound)
+        self._on_stale_found(event.stale)
+
     def _on_bus_download_finished(self, event) -> None:
         from minint.core.event_bus import DownloadFinished
         assert isinstance(event, DownloadFinished)
