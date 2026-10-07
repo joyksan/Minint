@@ -66,7 +66,11 @@ jobs:
       # 이득이 비용보다 작다. 측정 없이 붙이는 최적화는 하지 않는다.
       - uses: astral-sh/setup-uv@v10.2.0
 
-      - run: uv sync --group dev
+      # [F9] lock 드리프트는 조용히 넘기지 않는다.
+      # 실측: `--frozen`만으로는 부족하다 — stale lock이어도 exit 0으로
+      # 잠긴 버전을 깔고 넘어간다(실증済). `--locked`가 불일치 시 실패한다.
+      # 둘의 역할이 다르므로 병기한다: frozen=고정 설치, locked=불일치 경보.
+      - run: uv sync --frozen --locked --group dev
 
       - name: 파일명 컨벤션 검사 (Architecture Rules)
         run: |
@@ -147,7 +151,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
       - uses: astral-sh/setup-uv@v10.2.0
-      - run: uv sync --group dev
+      - run: uv sync --frozen --locked --group dev
 
       # [v4.0.0 Zero Tolerance Ratchet — ADR-LINT-07]
       # pyproject.toml에 핀된 ruff(0.16.9) 및 37개 규칙으로 전체 검사한다.
@@ -177,7 +181,7 @@ jobs:
             libdbus-1-3 \
             libxcb-cursor0
 
-      - run: uv sync --group dev
+      - run: uv sync --frozen --locked --group dev
 
       - name: pytest
         env:
@@ -198,7 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
       - uses: astral-sh/setup-uv@v10.2.0
-      - run: uv sync --group dev
+      - run: uv sync --frozen --locked --group dev
 
       # --check는 불일치가 있으면 exit 1로 끝난다(scripts/sync_mirrors.py).
       # 로컬 수리: uv run python scripts/sync_mirrors.py
