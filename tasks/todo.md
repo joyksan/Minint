@@ -268,7 +268,8 @@ bgutil은 버전 판정).
 - [ ] **F3** (ex-P5): 직접 HTTP 주입 삭제 — `client_opts._apply_pot_opts` (`core/client_opts.py:166`) · `po_client.fetch_po_token` (`infra/po_client.py:91`) · `pot_server_service.clean_stale_plugin()` (`infra/pot_server_service.py:232`, 호출 `control/pot_coordinator.py:415`). 이벤트 배선은 `pot_retry_pending` 재활용. + 계약 테스트 (추측 코드 0건). AC: 3 함수 삭제 + suite 그린.
 - [ ] **F5** (ex-P7): 계약 테스트 2건 — 환경 불변식 (Mac/Win × Dev/Frozen 동일 경로) · 버전 단일성 (venv/상태본 2중 존재 불가). AC: 2 테스트 그린.
 - [ ] **F6** (ex-P8): 폴더 구조 잔여 — `resolver.py:120` bgutil `="bgutil-ytdlp-pot-provider"` → `bgutil/` (ffmpeg `resolver.py:97` 평탄화済). + `component_intact` 마커 갱신 + trash 삭제 + 계약 테스트. AC: 4건 + suite 그린. (F7·F3 이후)
-- [ ] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
+- [x] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
+  (2026-10-07 사용자 결정: **재수급 일원화** — 옛 `bgutil-ytdlp-pot-provider/`는 버리고 새 `bgutil/`에 재수급, 마이그레이션 분기 금지.)
 - [ ] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.
 - [ ] **F9** (ex-P12): CI 락 — 3개 job 전부 `uv sync --frozen --group dev` (현행 `test.yml:69,150,180,201`은 `--frozen` 없음). AC: 불일치 시 CI 실패 확인.
 - [ ] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
