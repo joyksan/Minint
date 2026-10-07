@@ -555,6 +555,18 @@ class TestErrorLogFormat:
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert len(evt.msg) <= 55
 
+    def test_error_long_cause_preserved_in_detail(self):
+        """[C4] TUI msg 55자 예산과 F12 detail 전량은 짝이다 (§3-9).
+
+        msg만 단언하면 절단된 꼬리가 F12에서도 증발해도 테스트가 침묵한다.
+        긴 원인은 msg에서 잘리더라도 detail에 전량이 남아야 한다.
+        """
+        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        long_cause = "E" * 200
+        evt = emit_error_standard("DL", "YT", long_cause, "")
+        assert len(evt.msg) <= 55
+        assert evt.detail == long_cause
+
     def test_forbidden_patterns_absent(self):
         from minint.core.diagnostics.log_emitter_service import emit_error_standard
         forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
@@ -678,7 +690,8 @@ class TestF12CliNetHelpers:
 
     [계약]
     - 모든 발행은 to_tui=False 강제 → 메인 콘솔 오염 절대 차단
-    - CLI 원문은 truncate_for_full_log로 절취되어 F12 버퍼에만 적재
+    - CLI 원문 라인 이벤트는 truncate_for_full_log로 절취되어 F12 버퍼에 적재
+      (라인 뷰 트림 — 원문 전량은 프롬프트 이벤트의 `detail`에 보존)
     - TUI 구독자는 어떤 경우에도 CLI 원문을 받지 않는다
     """
 
@@ -692,13 +705,17 @@ class TestF12CliNetHelpers:
     def test_log_f12_cli_emits_prompt_and_truncated_output(self):
         from minint.core.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
-        raw_log.log_f12_cli("yt-dlp --version", "2026.8.19\nline2\nline3\nline4\nline5\nline6\nline7")
+        output = "2026.8.19\nline2\nline3\nline4\nline5\nline6\nline7"
+        raw_log.log_f12_cli("yt-dlp --version", output)
         raw_log.flush()
         msgs = [ev.msg for ev in full]
         assert msgs[0] == "$ yt-dlp --version"
         assert any("2026.8.19" in m for m in msgs)
-        # truncate_for_full_log: 6줄 + 절단 꼬리 → 원문 7줄이 전부 적재되지는 않는다.
+        # truncate_for_full_log: 라인 이벤트는 6줄 + 절단 꼬리로 트림된다 (뷰).
         assert any("lines truncated" in m for m in msgs)
+        # [C4] 원문 전량은 프롬프트 이벤트의 detail에 보존된다 (F12/파일).
+        # 라인 트림과 원문 보존은 직교한다 — 잘리는 건 줄이지 근거가 아니다.
+        assert full[0].detail == output
         # [TUI 격리] to_tui=False 강제 — TUI 구독자 수신 0건.
         assert tui == []
 
@@ -719,7 +736,12 @@ class TestF12CliNetHelpers:
         assert full == [] and tui == []
 
     def test_cli_helper_applies_ffmpeg_configuration_trim(self):
-        """`configuration:` 블록은 제거되고, 장문 단일 줄은 160자로 절단된다."""
+        """라인 뷰 트림: `configuration:` 블록 제거 + 장문 단일 줄 160자 절단.
+
+        [C4] 이 절취는 라인 이벤트 뷰에만 적용된다. 원문 전량은
+        `log_f12_cli` 프롬프트 이벤트의 `detail`에 보존되므로 (§3-9),
+        여기서는 순수 함수 계약만 고정한다.
+        """
         from minint.infra.updater import truncate_for_full_log
         long_line = "x" * 400
         # configuration: 블록은 뒤에 개행이 이어질 때 통째로 제거된다 (실제 ffmpeg 출력 형태).
