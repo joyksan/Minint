@@ -181,21 +181,16 @@ def normalize_video_codec(vcodec: str) -> str:
 
 
 def normalize_audio_codec(acodec: str) -> str:
-    """오디오 코덱 정규화 (core.media.short_codec와 동일 로직)."""
+    """오디오 코덱 정규화 — 카드(`short_codec`)와 동일 표기.
+
+    [U19] 종전 여기만 `mp4a.40.2`→`AAC`로 뭉개 카드(`AAC-LC`)와 어긋났다.
+    단일 출처로 위임한다. 빈값/`none` → `-` 규칙은 유지.
+    """
+    from minint.core.media import short_codec
+
     if not acodec or acodec.lower() == "none":
         return "-"
-    a = acodec.lower()
-    if "opus" in a:
-        return "OPUS"
-    if "mp4a" in a or "aac" in a or "m4a" in a:
-        return "AAC"
-    if "vorbis" in a:
-        return "VORBIS"
-    if "flac" in a:
-        return "FLAC"
-    if "mp3" in a:
-        return "MP3"
-    return acodec.upper()[:10]
+    return short_codec(acodec)
 
 
 # geometry SSOT (Task 2)

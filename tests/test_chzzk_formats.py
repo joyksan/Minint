@@ -115,11 +115,11 @@ def test_row_keeps_acodec_and_proto_for_combined():
     }])
     (row,) = rows
     assert row.codec == "H264"
-    assert row.acodec == "AAC"
+    assert row.acodec == "AAC-LC"
     assert row.fps == "60"
     assert row.proto == "m3u8"
     assert row.combined_cells() == (
-        "hls-1080p", "mp4", "1080p", "60", "8.4M", "m3u8", "H264", "AAC")
+        "hls-1080p", "mp4", "1080p", "60", "8.4M", "m3u8", "H264", "AAC-LC")
 
 
 def test_plain_video_row_leaves_acodec_blank():
