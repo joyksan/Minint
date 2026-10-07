@@ -192,23 +192,18 @@ class TestResizeBudgetPath:
 
 
 def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
-    """GridTextEdit의 로그 클릭 딥링크 타깃 경로 추출 계약 검증."""
-    from minint.core import media_library
-    from minint.ui.log_console import GridTextEdit
+    """클릭은 블록 userData 원자 참조로 경로를 조회한다 (B2)."""
+    from PySide6.QtGui import QTextCursor
 
-    lib_path = str(tmp_path / "library.json")
-    monkeypatch.setattr("minint.core.media_library.get_default_library_path", lambda: lib_path)
-
-    record = media_library.MediaRecord(
-        id="vid123",
-        title="Test Video Title",
-        url="https://youtube.com/watch?v=vid123",
-        file_path="C:/Downloads/Test Video Title.mp4",
-    )
-    media_library.add_record(record, lib_path)
+    from minint.ui.log_console import GridTextEdit, _MediaRef
 
     te = GridTextEdit()
-    te.setPlainText("[12:00:00] DL    │ OK    │ YT    │ Test Video Title.mp4 (10.5 MB)\n")
+    te.setPlainText("Test Video Title.mp4 (10.5 MB)\n")
+    cursor = te.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.Start)
+    cursor.block().setUserData(_MediaRef("C:/Downloads/Test Video Title.mp4"))
 
-    path = te._extract_target_path("Test Video Title.mp4 (10.5 MB)")
-    assert path == "C:/Downloads/Test Video Title.mp4"
+    block = te.document().firstBlock()
+    assert te._extract_target_path(block) == "C:/Downloads/Test Video Title.mp4"
+    # userData 없는 블록은 None — 렌더 텍스트 부분일치 오매칭 폐지.
+    assert te._extract_target_path(te.document().lastBlock()) is None

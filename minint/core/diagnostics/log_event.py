@@ -195,6 +195,10 @@ class LogEvent:
     # [슬롯 닫기] 진행 슬롯 제거 전용 — 줄을 남기지 않고 사라진다.
     # finalize가 결론 전에 쏜다. 성공 슬롯 잔류(99% 동결) 방지.
     close_slot: bool = False
+    # [B2] 클릭 원자 참조 (완료 파일 경로) — 블록 userData에 저장한다.
+    # 종전 클릭은 렌더 텍스트 부분일치로 경로를 역추출해 동명 파일을 오매칭했다.
+    # 발행자가 아는 경로를 그대로 실어 보내면 소비자는 조회만 한다(역파싱 금지).
+    media_ref: str | None = None
 
 
 def safe_log_msg(obj) -> str:

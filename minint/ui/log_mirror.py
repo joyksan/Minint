@@ -94,6 +94,8 @@ def render_concise(self, event, is_status=False, is_error=False):
         # action을 덧붙인다. F12/파일은 msg 기준이라 action이 없다(자기지시문 분리).
         # 접미사 불일치면 spans를 버리고 중립 렌더로 폴백한다.
         spans = getattr(event, "spans", None)
+        # [B2] 클릭 원자 참조 — 블록 userData로 운반한다.
+        media_ref = getattr(event, "media_ref", None)
         if spans is not None and not verbatim:
             msg_text = event.msg or ""
             spans_text = "".join(t for t, _r in spans)
@@ -128,6 +130,7 @@ def render_concise(self, event, is_status=False, is_error=False):
             line, is_status, is_error, no_wrap=no_wrap,
             component_id=component_id, is_progress=is_progress,
             verdict=verdict, verbatim=verbatim, spans=spans,
+            media_ref=media_ref,
         )
     except TypeError:
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)

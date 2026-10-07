@@ -228,9 +228,13 @@ def log_success_info(ctx, file_path):
     channel = platform_of_ctx(ctx)
     fname = os.path.basename(file_path) if file_path else "done"
     msg = f"{fname} ({format_bytes(size)})" if file_path else "done"
+    evt = emit_event("DL", "OK", channel, msg)
+    # [B2] 클릭 원자 참조 — 파일줄 클릭은 부분일치 없이 경로 직접 조회.
+    if file_path:
+        evt.media_ref = str(file_path)
     raw_log.raw(
         "dl",
-        emit_event("DL", "OK", channel, msg),
+        evt,
         to_tui=not _is_intermediate_stream(fname),
     )
 

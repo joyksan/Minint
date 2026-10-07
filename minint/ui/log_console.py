@@ -1,7 +1,6 @@
 ### log_console.py - 간결 로그 콘솔 렌더러
 """간결 로그 QTextEdit의 렌더링 책임을 MainWindow로부터 분리한 모듈.
 상태 줄 덮어쓰기(진행률 갱신), 색상 출력, 작업 구분 여백을 담당하며, MainWindow는 이 모듈에 로그 출력만 위임한다. """
-import os
 from collections import deque
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -65,6 +64,18 @@ class _VerbatimMark(QTextBlockUserData):
     def __init__(self, row_index: int | None = None) -> None:
         super().__init__()
         self.row_index = row_index
+
+
+class _MediaRef(QTextBlockUserData):
+    """완료 줄의 클릭 원자 참조 — 파일 경로를 직접 든다 (B2).
+
+    종전엔 렌더 텍스트 부분일치로 경로를 역추출해 동명 파일을 오매칭했다.
+    발행자가 아는 경로를 블록에 저장하면 클릭은 조회만 한다.
+    """
+
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self.path = path
 
 # ══════════════════════════════════════════════════════════════════════
 # [v3.13.0 BUG-7] 이모지 축소 — 유일하게 필요한 폰트 조정
@@ -192,18 +203,22 @@ class GridTextEdit(QTextEdit):
             block = cursor.block()
             if block.isValid():
                 line_text = block.text()
-                target_path = self._extract_target_path(line_text)
+                target_path = self._extract_target_path(block)
                 self.log_clicked.emit(line_text, target_path)
 
-    def _extract_target_path(self, line_text: str) -> str | None:
-        """로그 라인에서 미디어 파일 경로를 추출한다."""
-        from minint.core import media_library
+    def _extract_target_path(self, block) -> str | None:
+        """클릭 블록의 원자 참조를 조회한다 (B2).
 
-        for rec in media_library.load_library():
-            if (rec.title and rec.title in line_text) or (
-                rec.file_path and os.path.basename(rec.file_path) in line_text
-            ):
-                return rec.file_path
+        [왜 부분일치가 아닌가] 종전엔 렌더 텍스트에 제목·basename이 들어있는지
+        전 라이브러리를 순회해 동명 파일을 오매칭하고, 절단줄은 무응답이었다.
+        블록 userData가 경로를 직접 들고, 없으면 None (표시용 텍스트는 못 믿는다).
+        """
+        try:
+            ref = block.userData()
+        except Exception:  # noqa: BLE001 — userData 접근 실패는 무응답
+            return None
+        if isinstance(ref, _MediaRef) and ref.path:
+            return ref.path
         return None
 
     def attach_grid(self, column_count=3, color=None):
@@ -344,7 +359,7 @@ class ConciseLogConsole:
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
                component_id: str | None = None, is_progress: bool = False,
                verdict: dict | None = None, verbatim: bool = False,
-               row_ids: list | None = None, spans=None):
+               row_ids: list | None = None, spans=None, media_ref: str | None = None):
         """빈 줄 생성 차단 및 정밀 문단 삭제 파이프라인.
 
         [v3.13.0] verdict는 **판정 사실**이다(문자열이 아니다). 버퍼에 그대로
@@ -422,7 +437,9 @@ class ConciseLogConsole:
              # [행 매핑] 삽입 줄과 1:1인 행 번호 (pick 표 클릭용).
              "row_ids": list(row_ids) if row_ids is not None else None,
              # [B5] 발행 시점 확정 토큰 — reflow 때도 문자열을 뜯지 않는다.
-             "spans": list(spans) if spans is not None else None}
+             "spans": list(spans) if spans is not None else None,
+             # [B2] 클릭 원자 참조 — reflow 때도 블록에 복원한다.
+             "media_ref": media_ref}
         )
 
         # 2. 새 줄을 넣을 위치를 정한다 (빈 칸 재사용 · 큐 경계 개행 보존).
@@ -434,7 +451,7 @@ class ConciseLogConsole:
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
-            bool(verbatim), row_ids, spans,
+            bool(verbatim), row_ids, spans, media_ref,
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -730,7 +747,8 @@ class ConciseLogConsole:
         return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None, verbatim=False, row_ids=None, spans=None):
+                        verdict=None, verbatim=False, row_ids=None, spans=None,
+                        media_ref: str | None = None):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
@@ -747,6 +765,12 @@ class ConciseLogConsole:
             for f_idx, line in enumerate(_flow_lines(raw, no_wrap)):
                 if idx > 0 or f_idx > 0:
                     cursor.insertBlock()
+                # [B2] 원자 참조는 첫 블록에만 — 완료 줄은 단일 줄이다.
+                if media_ref and inserted == 0:
+                    try:
+                        cursor.block().setUserData(_MediaRef(media_ref))
+                    except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
+                        pass
                 inserted += 1
                 line = self._render_clamp(line)
                 if verbatim:
@@ -916,7 +940,7 @@ class ConciseLogConsole:
             self._insert_clamped(
                 cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
                 e.get("no_wrap", False), e.get("verdict"), bool(e.get("verbatim", False)),
-                e.get("row_ids"), e.get("spans"),
+                e.get("row_ids"), e.get("spans"), e.get("media_ref"),
             )
 
         # 바닥 여백 상시 유지

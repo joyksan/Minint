@@ -157,16 +157,19 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
         return False
     if out_path and os.path.exists(out_path):
         size = os.path.getsize(out_path)
+        evt = emit_dl(
+            status="DONE",
+            scope=platform_of_ctx(ctx),
+            pct=100,
+            bar_frac=1.0,
+            stage="LIVE",
+            msg=f"saved · {os.path.basename(out_path)} ({format_bytes(size)})",
+        )
+        # [B2] 클릭 원자 참조.
+        evt.media_ref = str(out_path)
         raw_log.raw(
             "dl",
-            emit_dl(
-                status="DONE",
-                scope=platform_of_ctx(ctx),
-                pct=100,
-                bar_frac=1.0,
-                stage="LIVE",
-                msg=f"saved · {os.path.basename(out_path)} ({format_bytes(size)})",
-            ),
+            evt,
             to_tui=True,
         )
         log_success_info(ctx, out_path)

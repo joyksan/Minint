@@ -71,9 +71,12 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, ch_info["stream_url"], out_path):
+        evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}")
+        # [B2] 클릭 원자 참조.
+        evt.media_ref = str(out_path)
         raw_log.raw(
             "dl",
-            emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}"),
+            evt,
             to_tui=True,
         )
         return True

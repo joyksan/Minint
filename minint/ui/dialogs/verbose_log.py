@@ -54,24 +54,26 @@ class _VerboseLogView(QTextEdit):
         bf_sub.setTextIndent(0)
         return bf_main, bf_sub
 
-    def insert_log_entry(self, cursor: QTextCursor, text: str, is_new_block: bool = True):
-        """텍스트의 각 행을 3열 Hanging Indent 포맷으로 안전하게 삽입한다."""
+    def insert_log_entry(self, cursor: QTextCursor, text: str, is_new_block: bool = True,
+                         is_continuation: bool = False):
+        """텍스트의 각 행을 3열 Hanging Indent 포맷으로 안전하게 삽입한다.
+
+        [B2] continuation은 호출자가 플래그로 선언한다 — 35공백 판정·`line[35:]`
+        절삭 폐지. 선행 공백 35개인 실내용이 35자 손실되던 결함 해소.
+        """
         bf_main, bf_sub = self.get_hanging_formats()
         lines = str(text).split("\n")
         first_line = True
-        for line in lines:
-            if line.startswith(" " * 35):
-                bf = bf_sub
-                content = line[35:]
-            else:
-                bf = bf_main
-                content = line
+        for idx, line in enumerate(lines):
+            # 첫 줄이 아니면 호출자가 이미 continuation으로 선언한 것과 같다.
+            cont = bool(is_continuation) or idx > 0
+            bf = bf_sub if cont else bf_main
 
             if not first_line or is_new_block:
                 cursor.insertBlock(bf)
             else:
                 cursor.setBlockFormat(bf)
-            cursor.insertText(content)
+            cursor.insertText(line)
             first_line = False
 
 
@@ -167,5 +169,7 @@ class VerboseLogWindow(QDialog):
         self._status_lines.clear()
         cursor = self.te.textCursor()
         for idx, line in enumerate(str(text).split("\n")):
-            self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0))
+            # [B2] 서브라인은 호출자가 선언 — 35공백 판정 폐지.
+            self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0),
+                                      is_continuation=(idx > 0))
         self.lbl_info.setText(f"buffer — {self.te.document().blockCount()} lines")
