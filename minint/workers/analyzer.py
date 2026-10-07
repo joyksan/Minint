@@ -241,6 +241,8 @@ class AnalyzeWorker(QThread):
                         "acodec": acodec,
                         "bitrate": fmt["bitrate"],
                         "tbr": fmt["bitrate"],
+                        # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
+                        "asr": int(fmt.get("asr") or 0),
                     }
                     if has_v:
                         v_list.append({
@@ -420,6 +422,8 @@ class AnalyzeWorker(QThread):
                                     "acodec": acodec,
                                     "proto": proto,
                                     "ext": ext,
+                                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
+                                    "asr": int(f.get("asr") or 0),
                                     "label": format_dropdown_label(
                                         {**f, "acodec": ""}, content_type
                                     ),
@@ -433,6 +437,8 @@ class AnalyzeWorker(QThread):
                                     "acodec": acodec,
                                     "ext": ext,
                                     "proto": proto,
+                                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
+                                    "asr": int(f.get("asr") or 0),
                                     "label": format_dropdown_label(f, content_type),
                                 }
                             )
