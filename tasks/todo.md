@@ -167,26 +167,30 @@ bgutil은 버전 판정).
 
 > F번호 = 보고서 finding ID. Epic 완료 조건: 렌더 판정 정규식/isdigit/고정슬라이스/`in line` 0건 (ingest 제외).
 
-- [ ] **B1**: D-F1 프로브 구조화 — `ProbeResult(reachable, state, detail)`, 소비자 4곳.
-  AC: `== "ok"` 문자열 게이트 0건 + suite 그린.
-- [ ] **B2**: A-F6 35공백 토큰화 (`line[35:]` 절삭 삭제, 데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
-  AC: 공백 개수 판정 0건 + 클릭 원자 테스트.
-- [ ] **B3**: C-F2 finalizer 7-way → `classify()` — `failed_targets`를 `(url, AnalysisError)` 강제,
+- [x] **B1**: D-F1 프로브 구조화 — `ProbeResult(reachable, state, detail)`, 소비자 4곳.
+  AC: `== "ok"` 문자열 게이트 0건 + suite 그린. (2026-10-07 코드 `70e9c67`)
+- [x] **B2**: A-F6 35공백 토큰화 (`line[35:]` 절삭 삭제, 데이터 손실) + A-F3 클릭 `userData`화 (오매칭).
+  AC: 공백 개수 판정 0건 + 클릭 원자 테스트. (2026-10-07 코드 `91a01de`:
+  userData에는 발행자가 아는 파일 경로 직접. 제목줄은 경로를 몰라 제외.)
+- [x] **B3**: C-F2 finalizer 7-way → `classify()` — `failed_targets`를 `(url, AnalysisError)` 강제,
   `str` 유입 시 fail 계약 테스트. AC: `"bot" in s` 분기 0건 (T31→다운로드 머신의 전제).
-- [ ] **B4**: C-F1+C-F5 봇 마커 단일화 (`classify_bot_block` 1곳) + D-F4 `ChecksumMismatchError` 전용 예외.
-  AC: 중복 마커 0건 + except 체인 테스트.
+  (2026-10-07 코드 `9b3c81b`)
+- [x] **B4**: C-F1+C-F5 봇 마커 단일화 (`classify_bot_block` 1곳) + D-F4 `ChecksumMismatchError` 전용 예외.
+  AC: 중복 마커 0건 + except 체인 테스트. (2026-10-07 코드 `548b5c8`)
 - [x] **B5**: A-F1+B-F1 spans 첫 구현 — `format_clean_stream_spec_spans()` + `_spec_id_segments` 매핑 전환
   (정규식·isdigit 삭제). AC: `[251-0]` 라벤더 점등 실측 + suite 그린. (A9·A10의 전제)
   (2026-10-07 커밋 `ae278fe`: 생산 토큰+str join 래퍼, mirror 정합·console buffer/reflow/replace
   배선, 발행 2곳 spans, 구 파서·`import re` 삭제. 기준선 실패 5건은 B5 무관 — 별도 기록 필요)
-- [ ] **B6**: 소규모 1 — C-F3 `Result.code`, C-F4 `UserCanceled`, C-F6 `changed: int`, C-F7 `PotStatus` enum.
-  AC: 문자열 역추론 4건 제거 + suite 그린.
-- [ ] **B7**: 소규모 2 — D-F2 `definitive` 플래그, D-F3 `missing_runtime`, D-F5 skip hook 이관,
+- [x] **B6**: 소규모 1 — C-F3 `Result.code`, C-F4 `UserCanceled`, C-F6 `changed: int`, C-F7 `PotStatus` enum.
+  AC: 문자열 역추론 4건 제거 + suite 그린. (2026-10-07 코드 `8e981fe`:
+  C-F3는 code 통로+checksum 구조까지, 나머지 문자열 폴백은 잔여로 기록.)
+- [x] **B7**: 소규모 2 — D-F2 `definitive` 플래그, D-F3 `missing_runtime`, D-F5 skip hook 이관,
   D-F6 함수 분리, D-F8 `ResultCode` enum. AC: 동형 5건 제거 + suite 그린.
-- [ ] **B8**: 소규모 3 — B-F2 트리 토큰, B-F4 spans 헤더, B-F3 `is_tui_line` 삭제, B-F5 dedupe 키,
-  B-F6 picker spans, C-F8 `a_spec`, C-F9 pp 구조, C-F10 요약 헬퍼, C-F11 3치 content-type,
-  C-F12 live kind, A-F2 토큰 색, A-F4 앵커, A-F5 바 구조, A-F7 stamped 플래그, A-F8 원문 보관, A-F9 HintRole.
-  AC: 잔여 역파싱 0건 + suite 그린.
+  (2026-10-07 코드 `1c795bf`)
+- [x] **B8**: 소규모 3 — 삭제 4 (B-F3·C-F8·C-F12·A-F4) · 구조화 10 (B-F2·B-F5·C-F10·C-F11·
+  A-F7·A-F8·A-F9·D-F2/D-F3/D-F5/D-F6/D-F8은 B7) · 유지 3 (B-F4 위치계약·B-F6 파싱없음·
+  C-F9 ingest·A-F2 외부출력·A-F5 자기출력). AC: 잔여 역파싱 0건 + suite 그린.
+  (2026-10-07 코드 `499d734`. ⚠️ 유지 5건은 Epic 조건과 충돌 가능 — 판단 요청.)
 
 ## 구 스택 대장 (T29–T33 → 상기로 흡수)
 
