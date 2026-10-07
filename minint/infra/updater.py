@@ -251,15 +251,22 @@ def summarize_env_versions(results) -> str:
     """check_deps 결과 → 버전 요약 1줄 (B8/C-F10 단일 출처).
 
     workers/updater와 pot_coordinator가 같은 로직을 복제해 `" at "` split을
-    두 곳에서 했다. 요약은 여기서만 만든다. 버전/경로 분리는 Verdict 구조로
-    가야 완전하나 (잔여), 최소 중복은 제거한다.
+    두 곳에서 했다. 요약은 여기서만 만든다.
+
+    [R3] 버전은 구조 5번째 요소로 받는다 — `" at "` split 폐지.
+    results 요소: (label, status, msg, gate[, version]).
+    구 4-tuple 호환: version 없으면 msg에서 1회 분리한다 (전이 기간).
     """
     from minint.infra.provisioning.verdict import Gate
 
     parts = []
-    for label, _status, ver, gate in results:
-        # "vX.Y.Z at <path>" 중 경로 이전의 순수 버전만
-        v = str(ver).split(" at ")[0].strip()
+    for row in results:
+        label = row[0]
+        gate = row[3]
+        if len(row) > 4 and row[4]:
+            v = str(row[4]).strip()
+        else:
+            v = str(row[2]).split(" at ")[0].strip()
         if label == "ytdlp":
             parts.append(f"ytdlp {v}")
         elif label == "ffmpeg":
@@ -277,12 +284,13 @@ def summarize_env_versions(results) -> str:
 def check_deps(log_func=None):
     """모든 의존성 체크 결과 리스트 반환.
 
-    각 요소: (label, status, msg)
+    각 요소: (label, status, msg, gate, version)
     label: "ytdlp" | "ffmpeg" | "node" | "bgutil" | "pot"
     status: "OK" | "FETCH" | "WARN" | "SKIP" | "FAIL"
       - FETCH: 첫 실행 — 의존성이 아직 없고 곧 수급한다 (정상 흐름)
       - FAIL : 수급 대상인데 없다 (장애)
     msg: "vX.Y.Z at <path>" | "" (FETCH는 공백) | "not installed" | "<reason>"
+    version: 순수 버전 (R3 — `" at "` split 없이 소비자가 읽는다)
     log_func(msg): POT readiness 판정 근거를 raw 스택으로 반환 (단일 호출).
 
     [캐시 없음 v3.12.7] 60초 캐시를 제거했다. 목적이었던 중복 subprocess는
@@ -327,8 +335,11 @@ def _check_deps_uncached(log_func=None):
     #
     # [Gate는 enum이다 — ADR-018] 여기서 문자열을 만들지 않는다. 반환은
     # `Gate` enum이고, 문자열 변환은 `emit_component` 경계에서만 한다.
-    def _verdict_to_status(v) -> tuple[str, str, object]:
-        """Verdict → `(status, msg, Gate)`.
+    def _verdict_to_status(v) -> tuple[str, str, object, str]:
+        """Verdict → `(status, msg, Gate, version)`.
+
+        [R3] 버전은 구조로 별도 전달 — 소비자가 `" at "` split으로
+        버전을 뜯지 않는다. msg 합성은 표시용으로 유지한다.
 
         [status 매핑 — 사용자가 보는 사실]
             READY      → "OK"                      구동 준비
@@ -350,11 +361,11 @@ def _check_deps_uncached(log_func=None):
         진단할 사람이 없다(ADR-013 §47).
         """
         if v.state is State.READY:
-            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate
+            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate, v.recorded_version or ""
 
         if v.state is State.UPDATE:
             note = "update available" if v.expected_version else "path changed"
-            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate
+            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate, v.recorded_version or ""
 
         if v.state is State.DAMAGE:
             if v.missing:
@@ -376,13 +387,13 @@ def _check_deps_uncached(log_func=None):
                 log_f12_net(
                     f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
                 )
-            return "FAIL", msg, v.gate
+            return "FAIL", msg, v.gate, ""
 
         # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
         # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
         # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
         log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
-        return _missing_status(), "not installed", v.gate
+        return _missing_status(), "not installed", v.gate, ""
 
     def _verdict_of(name: str) -> object:
         """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
@@ -454,10 +465,10 @@ def _check_deps_uncached(log_func=None):
             path = resolve()
         except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
             log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
-            return _missing_status(), "not installed", Gate.BLOCK
+            return _missing_status(), "not installed", Gate.BLOCK, ""
         if not path or not Path(path).exists():
             log_f12_net(f"[{label}] not found in app cache", is_error=True)
-            return _missing_status(), "not installed", Gate.BLOCK
+            return _missing_status(), "not installed", Gate.BLOCK, ""
 
         rec = manifest.components.get(label)
         if rec and rec.version:
@@ -470,8 +481,8 @@ def _check_deps_uncached(log_func=None):
         log_f12_net(f"[{label}] manifest record missing -> probe for version")
         ver = probe(path)
         if not ver:
-            return _missing_status(), "not installed", Gate.BLOCK
-        return "OK", f"{version_of(ver)} at {path}", "ok"
+            return _missing_status(), "not installed", Gate.BLOCK, ""
+        return "OK", f"{version_of(ver)} at {path}", "ok", str(ver)
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from minint.infra.components_registry import ffmpeg_exe
@@ -518,31 +529,31 @@ def _check_deps_uncached(log_func=None):
 
         exe = node_exe(probe_version=False)
         if not exe:
-            results.append(("bgutil", _missing_status(), "node missing", Gate.BLOCK))
+            results.append(("bgutil", _missing_status(), "node missing", Gate.BLOCK, ""))
         else:
             js = built_server_js()
             if js:
-                results.append(("bgutil", "OK", f"built at {js}", Gate.OK))
+                results.append(("bgutil", "OK", f"built at {js}", Gate.OK, ""))
             else:
                 # 빌드 없음 = 결함. 게이트를 닫고 재빌드로 넘긴다.
-                results.append(("bgutil", "WARN", "build needed", Gate.REBUILD))
+                results.append(("bgutil", "WARN", "build needed", Gate.REBUILD, ""))
     except Exception:  # noqa: BLE001 — bgutil 검사 예외 시 REBUILD 게이트 처리
-        results.append(("bgutil", "WARN", "check error", Gate.REBUILD))
+        results.append(("bgutil", "WARN", "check error", Gate.REBUILD, ""))
 
     # 5. PO token 서버 - liveness가 아니라 readiness 판정
     try:
         from minint.infra.po_client import server_ping
         from minint.infra.pot_server_service import pot_readiness
         if server_ping():
-            results.append(("pot", "OK", "running", Gate.OK))
+            results.append(("pot", "OK", "running", Gate.OK, ""))
         else:
             ready, reason = pot_readiness(log_func=log_func)
             if ready:
-                results.append(("pot", "SKIP", "standby", Gate.OK))
+                results.append(("pot", "SKIP", "standby", Gate.OK, ""))
             else:
-                results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD))
+                results.append(("pot", "SKIP", reason or "not ready", Gate.REBUILD, ""))
     except Exception:  # noqa: BLE001 — POT 서버 준비도 검사 예외 시 REBUILD 게이트 처리
-        results.append(("pot", "SKIP", "unknown", Gate.REBUILD))
+        results.append(("pot", "SKIP", "unknown", Gate.REBUILD, ""))
 
     return results
 

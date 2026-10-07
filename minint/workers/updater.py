@@ -97,7 +97,7 @@ class UpdateWorker(QThread):
         # 그 아래(log_console/log_mirror)는 플래그만 받아서 판정 문자열을
         # 다시 보지 않는다. 그래서 표기가 판정식이 되는 §12-48 위반이
         # 구조적으로 불가능해진다.
-        gates = {label: gate for label, _, _, gate in results}
+        gates = {label: gate for label, _, _, gate, _ver in results}
         blocking = [lb for lb, g in gates.items() if g is Gate.BLOCK]
         rebuild = [lb for lb, g in gates.items() if g is Gate.REBUILD]
         # [재빌드는 결함이다] "곧 수급한다"는 준비가 아니다. 게이트를 닫고
@@ -120,7 +120,7 @@ class UpdateWorker(QThread):
                 to_tui=True,
             )
         else:
-            for label, status, ver, gate in results:
+            for label, status, ver, gate, _version in results:
                 raw_log.raw(
                     "deps",
                     emit_component(
