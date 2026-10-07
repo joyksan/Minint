@@ -2320,10 +2320,19 @@ class MainWindow(QMainWindow):
             ri = getattr(block.userData(), "row_index", None)
             if ri is None:
                 return False
-            from minint.core.media import PICKER_VIDEO_COL_WIDTHS
+            from minint.core.media import picker_audio_start, picker_is_combined
 
-            vb = sum(PICKER_VIDEO_COL_WIDTHS) + len(PICKER_VIDEO_COL_WIDTHS) - 1
-            audio_start = 2 + vb + 3 + 2
+            if picker_is_combined(ctrl.video_rows, ctrl.audio_rows):
+                # 단일표 — 좌우 구분 없이 행 선택. 오디오열이 없다.
+                rows = ctrl.video_rows
+                if ri >= len(rows):
+                    return False
+                ctrl.focus_column = "video"
+                ctrl.video_index = ri
+                ctrl.sync_selection()
+                self._refresh_pick_spec()
+                return True
+            audio_start = picker_audio_start(ctrl.video_rows, ctrl.audio_rows)
             cursor = te.cursorForPosition(pos)
             if cursor.positionInBlock() >= audio_start:
                 rows = ctrl.audio_rows

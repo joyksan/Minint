@@ -415,6 +415,13 @@ class FormatPickerController(QObject):
             self._focus_column = value
 
     @property
+    def is_combined(self) -> bool:
+        """결합형 단일표 여부 — 행 데이터로 판정 (core 단일 출처)."""
+        from minint.core.media import picker_is_combined
+
+        return picker_is_combined(self._v_rows, self._a_rows)
+
+    @property
     def selected_video_id(self) -> str:
         return self._v_rows[self._video_index].id if self._v_rows else "none"
 
@@ -507,16 +514,22 @@ class FormatPickerController(QObject):
     # --- 키보드 액션 ---
     def on_tab(self):
         """Tab: 포커스 컬럼 전환 (Qt 선점 시 동작 안 함 — Left/Right 권장)."""
+        if self.is_combined:
+            return  # 단일표에는 옮길 열이 없다.
         self._focus_column = "audio" if self._focus_column == "video" else "video"
         self.sync_selection()
 
     def on_left(self):
         """Left: 비디오 컬럼으로 포커스."""
+        if self.is_combined:
+            return
         self._focus_column = "video"
         self.sync_selection()
 
     def on_right(self):
         """Right: 오디오 컬럼으로 포커스."""
+        if self.is_combined:
+            return
         self._focus_column = "audio"
         self.sync_selection()
 

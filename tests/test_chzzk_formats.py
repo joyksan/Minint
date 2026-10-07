@@ -159,3 +159,103 @@ def test_vod_rep_id_kept_with_ext_proto(monkeypatch):
     assert fmt["fps"] == 60
     assert fmt["vcodec"] == "avc1.64002A" and fmt["acodec"] == "mp4a.40.2"
     assert fmt["ext"] == "mp4" and fmt["protocol"] == "https"
+
+
+def _combined_rows():
+    from minint.ui.components.format_picker_overlay import (
+        normalize_audio_formats,
+        normalize_video_formats,
+    )
+
+    v = normalize_video_formats([{
+        "format_id": "hls-1080p", "height": 1080, "fps": 60,
+        "tbr": 8384, "vcodec": "avc1.64002A", "acodec": "mp4a.40.2",
+        "ext": "mp4", "protocol": "m3u8",
+    }, {
+        "format_id": "hls-144p", "height": 144, "fps": 30,
+        "tbr": 192, "vcodec": "avc1.4D000C", "acodec": "mp4a.40.2",
+        "ext": "mp4", "protocol": "m3u8",
+    }])
+    return v, normalize_audio_formats([])
+
+
+def test_combined_table_auto_detect_and_headers():
+    """V+A 한 행이면 단일표 — yt-dlp -F 열 순서, 오디오는 행 안에."""
+    from minint.core.media import format_picker_block, picker_is_combined
+
+    v, a = _combined_rows()
+    assert picker_is_combined(v, a) is True
+    lines, row_ids = format_picker_block(v, a)
+    assert row_ids is not None and len(row_ids) == len(lines)
+    text = "\n".join(lines)
+    assert "VIDEO FORMATS" not in text and "AUDIO FORMATS" not in text
+    for head in ("ID", "EXT", "RES", "FPS", "TBR", "PROTO", "VCODEC", "ACODEC"):
+        assert head in text
+    data = [ln for ln in lines if "hls-" in ln]
+    assert len(data) == 2
+    assert "60" in data[0] and "AAC" in data[0] and "m3u8" in data[0]
+    assert "H264" in data[0]
+    assert len({len(ln) for ln in lines}) == 1
+
+
+def test_dual_table_kept_for_split_av():
+    """V 따로 A 따로면 기존 좌우 분할 — 회귀 금지."""
+    from minint.core.media import picker_is_combined
+    from minint.ui.components.format_picker_overlay import (
+        normalize_audio_formats,
+        normalize_video_formats,
+    )
+
+    v = normalize_video_formats([{
+        "format_id": "137", "height": 1080, "fps": 30,
+        "tbr": 4200, "vcodec": "avc1.640028", "acodec": "none",
+        "ext": "mp4",
+    }])
+    a = normalize_audio_formats([{
+        "format_id": "140", "abr": 128, "acodec": "mp4a.40.2",
+        "ext": "m4a",
+    }])
+    assert picker_is_combined(v, a) is False
+
+
+def test_long_id_not_truncated_by_dynamic_width():
+    """`PD_…`(21자)는 통째로 — 고정폭 절단 회귀 금지."""
+    from minint.core.media import format_picker_lines
+    from minint.ui.components.format_picker_overlay import (
+        normalize_audio_formats,
+        normalize_video_formats,
+    )
+
+    v = normalize_video_formats([{
+        "format_id": "PD_1080P_1920_8000_192", "height": 1080, "fps": 60,
+        "tbr": 8200, "vcodec": "avc1.64002A", "acodec": "none",
+        "ext": "mp4",
+    }])
+    lines = format_picker_lines(v, normalize_audio_formats([]),
+                                combined=False)
+    assert any("PD_1080P_1920_8000_192" in ln for ln in lines)
+    assert not any("PD_1080…" in ln or "PD_1080P_…" in ln for ln in lines)
+
+
+def test_combined_controller_tab_is_noop():
+    """단일표에는 옮길 열이 없다 — Tab·좌우 무시, 상하는 그대로."""
+    from PySide6.QtWidgets import QApplication
+
+    from minint.ui.components.format_picker_overlay import (
+        FormatPickerController,
+    )
+
+    QApplication.instance() or QApplication([])
+    v, _a = _combined_rows()
+    ctrl = FormatPickerController(
+        [{"format_id": r.id, "height": 1080 if "1080" in r.id else 144,
+          "fps": 60 if "1080" in r.id else 30, "tbr": 100,
+          "vcodec": "avc1", "acodec": "mp4a.40.2",
+          "ext": "mp4", "protocol": "m3u8"} for r in v], [])
+    assert ctrl.is_combined is True
+    ctrl.on_tab()
+    ctrl.on_right()
+    assert ctrl.focus_column == "video"
+    ctrl.on_down()
+    assert ctrl.video_index == 1
+    assert ctrl.selected_video_id == "hls-144p"

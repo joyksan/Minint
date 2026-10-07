@@ -421,6 +421,10 @@ def format_analysis_card(
 PICKER_VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11, 6)
 #: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC EXT)
 PICKER_AUDIO_COL_WIDTHS = (8, 10, 12, 6)
+#: 결합형 단일표 셀 문자 폭 하한 (ID EXT RES FPS TBR PROTO VCODEC ACODEC).
+#: 열 순서는 `yt-dlp -F`와 같다. 값은 하한 — 실제 폭은 행에서 계산한다.
+PICKER_COMBINED_COL_WIDTHS = (10, 5, 9, 5, 8, 7, 8, 8)
+PICKER_COMBINED_HEADERS = ("ID", "EXT", "RES", "FPS", "TBR", "PROTO", "VCODEC", "ACODEC")
 #: 두 컬럼 사이 구분 슬롯(공백 3칸) — 선은 QPainter가 덧그린다
 PICKER_COLUMN_GAP = 3
 #: 선택 마커 접두 폭 ("> " 또는 "  ") — 마커는 셀 폭 밖 별도 슬롯
@@ -460,20 +464,132 @@ def _row_width(widths: tuple) -> int:
     return sum(widths) + len(widths) - 1
 
 
+def _row_attr(row, name: str, default: str = "-") -> str:
+    """행에서 표시 문자열 한 칸 — FormatRow·dict 둘 다 된다."""
+    if row is None:
+        return default
+    val = getattr(row, name, None) if not isinstance(row, dict) else row.get(name)
+    if val is None or val == "":
+        return default
+    return str(val)
+
+
+def _is_fallback_row(row) -> bool:
+    """`none`/`auto` 껍데기 행 — 데이터가 없을 때의 자리 표시자."""
+    if row is None:
+        return True
+    if isinstance(row, dict):
+        fid = str(row.get("format_id") or row.get("id") or "")
+        return fid in ("none", "auto") or not fid
+    return bool(getattr(row, "is_fallback", False))
+
+
+def picker_is_combined(v_rows, a_rows) -> bool:
+    """결합형(V+A 한 행) 단일표 여부.
+
+    치지직 HLS/MP4는 한 포맷에 영상+음성이 함께 있어 오디오열이
+    `auto` 빈 껍데기가 된다. 그때는 좌우 분할 대신 `yt-dlp -F`식
+    단일표(ID EXT RES FPS TBR PROTO VCODEC ACODEC)로 보여준다.
+    판정은 행 데이터로 — URL·플랫폼 추측 금지.
+    """
+    vids = [r for r in (v_rows or []) if not _is_fallback_row(r)]
+    if not vids:
+        return False
+    auds = [r for r in (a_rows or []) if not _is_fallback_row(r)]
+    if auds:
+        return False
+    return any(_row_attr(r, "acodec", "-") not in ("-", "") for r in vids)
+
+
+def _grow_widths(cells_list: list, floors: tuple) -> tuple:
+    """열별 최대 표시폭 — 하한(floors) 아래로는 내려가지 않는다."""
+    widths = list(floors)
+    for cells in cells_list:
+        for i, c in enumerate(cells):
+            if i < len(widths):
+                widths[i] = max(widths[i], _display_width(str(c)))
+    return tuple(widths)
+
+
+def picker_dual_widths(v_rows, a_rows) -> tuple:
+    """좌우 분할표 실제 열폭 — 최장 셀 기준, 상수 하한."""
+    vw = _grow_widths(
+        [_dual_video_cells(r) for r in (v_rows or [])],
+        PICKER_VIDEO_COL_WIDTHS,
+    )
+    aw = _grow_widths(
+        [_dual_audio_cells(r) for r in (a_rows or [])],
+        PICKER_AUDIO_COL_WIDTHS,
+    )
+    return vw, aw
+
+
+def picker_combined_widths(v_rows) -> tuple:
+    """결합 단일표 실제 열폭 — 최장 셀 기준, 상수 하한."""
+    return _grow_widths(
+        [_combined_cells(r) for r in (v_rows or [])],
+        PICKER_COMBINED_COL_WIDTHS,
+    )
+
+
+def picker_audio_start(v_rows, a_rows) -> int:
+    """분할표에서 오디오열 시작 문자 오프셋 — 클릭 좌우 판정용."""
+    vw, _aw = picker_dual_widths(v_rows, a_rows)
+    return PICKER_MARKER_SLOTS + _row_width(vw) + PICKER_COLUMN_GAP + PICKER_MARKER_SLOTS
+
+
+def _dual_video_cells(row) -> tuple:
+    if row is None:
+        return ("",) * 6
+    return (
+        _row_attr(row, "id"), _row_attr(row, "res"), _row_attr(row, "fps"),
+        _row_attr(row, "bitrate"), _row_attr(row, "codec"), _row_attr(row, "ext"),
+    )
+
+
+def _dual_audio_cells(row) -> tuple:
+    if row is None:
+        return ("",) * 4
+    return (
+        _row_attr(row, "id"), _row_attr(row, "bitrate"),
+        _row_attr(row, "codec"), _row_attr(row, "ext"),
+    )
+
+
+def _combined_cells(row) -> tuple:
+    if row is None:
+        return ("",) * 8
+    combined = getattr(row, "combined_cells", None)
+    if callable(combined):
+        return tuple(combined())
+    return (
+        _row_attr(row, "id"), _row_attr(row, "ext"), _row_attr(row, "res"),
+        _row_attr(row, "fps"), _row_attr(row, "bitrate"),
+        _row_attr(row, "proto"), _row_attr(row, "codec"),
+        _row_attr(row, "acodec"),
+    )
+
+
 def format_picker_lines(
     v_rows,
     a_rows,
     focus: str = "video",
     sel_v: int = 0,
     sel_a: int = 0,
+    combined: bool | None = None,
 ) -> list:
     """포맷 선택 표를 **순수 문자열 목록**으로 조판한다.
 
-    형태:
+    형태(분할):
         [빈 줄]
         VIDEO FORMATS (Focus)          AUDIO FORMATS
         ID    RES       FPS   BITRATE   CODEC        EXT    ID ...
         > 137  1080p     30    4.0M      H264         mp4    ...
+
+    형태(결합 — 치지직 등 V+A 한 행):
+        FORMATS
+        ID   EXT   RES   FPS   TBR   PROTO   VCODEC   ACODEC
+        > hls-1080p mp4 ...
 
     [핵심 계약]
     - 반환되는 모든 문자열은 **길이가 같다**. 모노스페이스에서 이것이
@@ -481,16 +597,57 @@ def format_picker_lines(
     - `│`(U+2502)를 쓰지 않는다. 구분은 공백 슬롯으로 비워 두고 선은
       `TuiGridOverlay`가 QPainter로 덧그린다(BUG-7 재발 방지).
     - Qt를 import하지 않는다. 순수 파이썬만 쓴다.
+    - 열폭은 행 최장 기준 동적 — 상수는 하한이다. `…` 절단은 폭이
+      행보다 좁을 때만 일어나므로, 같은 데이터 안에서는 짤림이 없다.
 
     [인자]
     - `v_rows` / `a_rows`: `normalize_*_formats()` 산출 `FormatRow` 리스트
     - `focus`: `"video"` / `"audio"` — 어느 컬럼이 포커스인지
     - `sel_v` / `sel_a`: 각 컬럼의 선택 인덱스 (`>` 마커 위치)
+    - `combined`: `None`이면 행 데이터로 자동 판정 (`picker_is_combined`)
     """
+    if combined is None:
+        combined = picker_is_combined(v_rows, a_rows)
+    if combined:
+        return _combined_picker_lines(v_rows, sel_v)
+    return _dual_picker_lines(v_rows, a_rows, focus, sel_v, sel_a)
+
+
+def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
+    """결합형 단일표 — `yt-dlp -F` 열 순서."""
+    cw = picker_combined_widths(v_rows)
+    indent = " " * PICKER_MARKER_SLOTS
+    cw_row = _row_width(cw)
+    total_w = PICKER_MARKER_SLOTS + cw_row
+
+    lines = []
+
+    def emit(text: str = "") -> None:
+        lines.append(str(text).ljust(total_w))
+
+    emit()
+    emit("─" * total_w)
+    emit(indent + _fit("FORMATS", cw_row))
+    emit()
+    emit(indent + _row_cells(PICKER_COMBINED_HEADERS, cw))
+    emit()
+
+    rows_v = list(v_rows or [])
+    for i, v in enumerate(rows_v):
+        mv = "> " if i == int(sel_v) else "  "
+        emit(mv + _row_cells(_combined_cells(v), cw))
+
+    emit()
+    emit(_fit("Up/Down: move   Enter: pick   Esc: cancel", total_w))
+    return lines
+
+
+def _dual_picker_lines(v_rows, a_rows, focus: str = "video",
+                       sel_v: int = 0, sel_a: int = 0) -> list:
     is_video_focus = str(focus) != "audio"
 
-    video_w = PICKER_VIDEO_COL_WIDTHS
-    audio_w = PICKER_AUDIO_COL_WIDTHS
+    # [U13] 열폭은 행 최장 기준 동적 — 상수는 하한이다.
+    video_w, audio_w = picker_dual_widths(v_rows, a_rows)
 
     # 제목: (Focus) 표기 폐지 — 포커스는 색(spans 후속)으로만. 양쪽 같은 줄.
     video_title = "VIDEO FORMATS"
@@ -564,16 +721,21 @@ def format_picker_lines(
     return lines
 
 
-def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0):
+def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
+                        combined: bool | None = None):
     """표 + 줄별 행 번호 — 클릭 매핑용.
 
     returns: (lines, row_ids). row_ids는 lines와 1:1, 데이터 행은 루프 인덱스,
     그 외(구분선·제목·헤더·여백·가이드)는 None.
     """
-    lines = format_picker_lines(v_rows, a_rows, focus=focus, sel_v=sel_v, sel_a=sel_a)
+    if combined is None:
+        combined = picker_is_combined(v_rows, a_rows)
+    lines = format_picker_lines(v_rows, a_rows, focus=focus, sel_v=sel_v,
+                                sel_a=sel_a, combined=combined)
     n_v = len(list(v_rows or []))
     n_a = len(list(a_rows or []))
-    n = max(n_v, n_a, 1)
+    # 결합표는 단일열이라 행 수가 비디오 목록 그대로다.
+    n = n_v if combined else max(n_v, n_a, 1)
     # 블록 구조: blank, sep, titles, blank, headers, blank, rows×n, blank, guide
     head = 6
     row_ids = [None] * head + list(range(n)) + [None, None]
