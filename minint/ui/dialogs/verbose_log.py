@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter, QTextBlockFormat, QTextCursor
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -10,40 +10,30 @@ from PySide6.QtWidgets import (
 )
 
 from minint.ui import theme
-from minint.ui.tui_grid import VerboseGridOverlay
 
 
 class _VerboseLogView(QTextEdit):
-    """[v4.0.0 Plan 11] VerboseGridOverlay 2선 픽셀 오버레이 및 3열 Hanging Indent 전용 텍스트 뷰."""
+    """[C2 개정] 타임스탬프 + 메시지 전용 텍스트 뷰 — 격자 없음.
+
+    layer/module 열이 삭제돼 나눌 열이 없으므로 오버레이를 붙이지 않는다.
+    """
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._grid_overlay: VerboseGridOverlay | None = None
         self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-    def attach_grid(self, color=None) -> VerboseGridOverlay:
-        self._grid_overlay = VerboseGridOverlay(self, color=color)
-        return self._grid_overlay
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        if self._grid_overlay is not None:
-            p = QPainter(self.viewport())
-            try:
-                self._grid_overlay.paint(p)
-            finally:
-                p.end()
 
     def get_hanging_formats(self) -> tuple[QTextBlockFormat, QTextBlockFormat]:
         """메인 라인(내어쓰기) 및 서브 라인(들여쓰기) 블록 포맷을 생성한다.
 
-        - bf_main: 첫 줄 0px 시작, 소프트 랩된 줄은 정확히 35자(Col 3)에서 시작
-        - bf_sub: 첫 줄 및 소프트 랩된 줄 모두 정확히 35자(Col 3)에서 시작
+        [C2 개정] F12는 타임스탬프 + 메시지만 — 행잉 인덴트는 타임스탬프
+        폭(11자)에 맞춘다. layer/module 열(24자)은 삭제됐다.
+        - bf_main: 첫 줄 0px 시작, 소프트 랩된 줄은 정확히 11자에서 시작
+        - bf_sub: 첫 줄 및 소프트 랩된 줄 모두 정확히 11자에서 시작
         """
         fm = self.fontMetrics()
         char_w = fm.horizontalAdvance(" ")
-        indent_px = 35 * char_w
+        indent_px = 11 * char_w
 
         bf_main = QTextBlockFormat()
         bf_main.setLeftMargin(indent_px)
@@ -96,7 +86,6 @@ class VerboseLogWindow(QDialog):
         # 값색(#e8eaed)과 달랐고, 격자 선도 TUI보다 어두워 "얇다"고 보였다.
         self.te.setStyleSheet(theme.F12_CONTENT_QSS)
         self.te.setFont(theme.get_tui_font(10))
-        self.te.attach_grid()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)

@@ -139,27 +139,20 @@ def render_concise(self, event, is_status=False, is_error=False):
 
 
 def mirror_event_full(self, event, is_status=False):
+    # [C2 개정] F12 창은 타임스탬프 + 메시지만 — layer/module 열 삭제.
+    # 파일 로그(`raw_log._dispatch`)에는 `[LAYER/module]`이 남는다 (역추적용).
     if isinstance(event, LogEvent):
-        # [v4.0.0 Plan 11] F12 3칼럼 2선 그리드 규격 (타임스탬프+LAYER 16자, MODULE 13자, MSG 35자~)
-        layer = (getattr(event, "layer", "") or "SYS").upper()
-        layer_str = f"{layer:<5}"[:5]
-        module = getattr(event, "module", "") or "-"
-        module_str = f"{module:<13}"[:13]
-        header = f"{layer_str}   {module_str}   "  # 5 + 3 + 13 + 3 = 24자
-
         body = event.msg if event.msg else ""
         detail = (getattr(event, "detail", "") or "").strip()
 
-        # 본문 조판 및 서브라인 들여쓰기 정렬
         body_lines = str(body).split("\n")
-        lines = [f"{header}{body_lines[0]}"]
-        indent = " " * len(header)
+        lines = [body_lines[0]]
         for bl in body_lines[1:]:
-            lines.append(f"{indent}{bl}")
+            lines.append(bl)
 
         if detail and detail not in str(body):
             for dl in detail.split("\n"):
-                lines.append(f"{indent}{dl}")
+                lines.append(dl)
 
         line = "\n".join(lines)
         self._last_full_event = event

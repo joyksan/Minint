@@ -27,7 +27,8 @@ def _with_analysis(win):
     }
 
 
-def test_format_press_without_data_hints(qapp, monkeypatch):
+def test_format_press_without_data_is_silent(qapp, monkeypatch):
+    """데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어 정상 경로가 아니다."""
     from minint.core.diagnostics import raw_log_handler as raw_log
 
     win = _window(qapp)
@@ -35,7 +36,7 @@ def test_format_press_without_data_hints(qapp, monkeypatch):
     monkeypatch.setattr(raw_log, "raw", lambda *a, **k: sent.append((a, k)))
     win._on_format_button()
     assert getattr(win, "_format_picker_controller", None) is None
-    assert sent, "무음 무시 — 힌트 1줄이 있어야 한다"
+    assert sent == []
 
 
 def test_reopen_after_cancel(qapp):

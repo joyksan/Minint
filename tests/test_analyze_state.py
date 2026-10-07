@@ -158,6 +158,12 @@ class _FakeMain:
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
 
+    def _open_pick(self, data):
+        main_module.MainWindow._open_pick(self, data)
+
+    def _close_pick(self):
+        main_module.MainWindow._close_pick(self)
+
     def _spec_component_id(self):
         return main_module.MainWindow._spec_component_id(self)
 

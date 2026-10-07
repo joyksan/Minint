@@ -1133,6 +1133,10 @@ class MainWindow(QMainWindow):
         #   한 덩어리로 읽혀 큐 경계가 의미를 잃는다. 판정이 아니라 **제약**이다.
         if not getattr(self.ctrl, "downloading", False):
             self.add_concise_task_separator()
+        # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
+        # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
+        # 닫아야 분석 중 표가 옛 세대로 오인되지 않는다.
+        self._close_pick()
         # [v3.13.0 BUG-17] 분석 결과 블록 철회를 **삭제**했다.
         #
         # [근본 — 판정식 철회가 안 먹은 이유]
@@ -1693,7 +1697,7 @@ class MainWindow(QMainWindow):
             return
         if getattr(self, "_pick_pending", False):
             self._pick_pending = False
-            self._show_pick_menu(data)
+            self._open_pick(data)
             self.update_ui_state()
             return
         # [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
@@ -1740,10 +1744,9 @@ class MainWindow(QMainWindow):
         # 이전 URL의 info로 억지 다운로드가 실행되는 것을 원천 차단.
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
         self._extracted_seq = getattr(self, "_analysis_seq", 0)
-        pick_pending = getattr(self, "_pick_pending", False)
-        self._pick_pending = False
-        if pick_pending:
-            self.ctrl._set_picking(False)
+        # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
+        # 종전엔 플래그만 내리고 표가 유령으로 남았다.
+        self._close_pick()
         self.stop_analysis_anim(ok=False)
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
@@ -1818,7 +1821,13 @@ class MainWindow(QMainWindow):
         state = self.get_current_app_state()
 
         # ActionBarWidget에 상태 위임 (SRP: UI 상태 동기화)
-        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")))
+        # [실측 수정] Format 잠금 — 분석 데이터 있을 때만 켠다.
+        _data = getattr(self, "extracted_data", None) or {}
+        _has_pick = bool(
+            getattr(self, "base_anim_url", "")
+            and (_data.get("v_list") or _data.get("a_list"))
+        )
+        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick)
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
@@ -2097,16 +2106,8 @@ class MainWindow(QMainWindow):
         url = getattr(self, "base_anim_url", "") or ""
         data = getattr(self, "extracted_data", None) or {}
         if not url or not (data.get("v_list") or data.get("a_list")):
-            # [실측 수정 1] 무음 무시 금지 — 버튼은 켜져 있는데 아무 일도
-            # 없으면 사용자는 고장으로 본다. 분석 없음을 한 줄로 말한다.
-            platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
-            self.append_concise_log(
-                log_emitter.emit_event(
-                    "ANAL", "FAIL", platform_tag, "no analysis yet — enter URL first"
-                ),
-                False,
-                True,
-            )
+            # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
+            # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
             return
         if self.get_current_app_state() != "IDLE":
             return
@@ -2190,7 +2191,7 @@ class MainWindow(QMainWindow):
             and not analyzing
         ):
             self._pick_targets = [url]
-            self._show_pick_menu(data)
+            self._open_pick(data)
             return
         self._pick_targets = [url]
         # [실측 수정 1] preflight를 먼저 — 실패 시 보류·워치독·RUN줄 없이
@@ -2214,6 +2215,33 @@ class MainWindow(QMainWindow):
         self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
+
+    def _open_pick(self, data) -> None:
+        """선택기 진입 단일점 — 이미 열려 있으면 닫고 연다 (재진입 안전).
+
+        [실측 수정 3] 열기 경로(캐시 직접·분석 결과 보류)가 둘이라 둘째가
+        첫째 표를 고아로 남겼다. 진입이 하나면 그런 일이 구조적으로 없다.
+        """
+        self._close_pick()
+        self._show_pick_menu(data)
+
+    def _close_pick(self) -> None:
+        """선택기 종료 단일점 — 멱등. 참조·핸들러·플래그 전부 정리.
+
+        [실측 수정 3] 확정·취소·에러·새 분석 어디서 와도 같은 뒷정리다.
+        흩어진 해제가 하나라도 빠지면 표 유령 + 상태 desync가 된다.
+        """
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is not None:
+            try:
+                ctrl.remove_from_console()
+            except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                pass
+            self._format_picker_controller = None
+        self._clear_pick_key_handler()
+        self.ctrl._set_picking(False)
+        self._pick_pending = False
+        self._pick_targets = []
 
     def _show_pick_menu(self, data):
         v_list = data.get("v_list", [])
@@ -2381,20 +2409,13 @@ class MainWindow(QMainWindow):
                 pass
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
-        # 포맷 선택 컨트롤러 정리
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl:
-            ctrl.remove_from_console()
-            self._format_picker_controller = None
-        self._clear_pick_key_handler()
-
-        self.ctrl._set_picking(False)
         targets = getattr(self, "_pick_targets", None)
         if not targets and hasattr(self, "action_bar"):
             url = self.action_bar.url_input.text().strip()
             if url:
                 targets = [url]
-        self._pick_targets = []
+        # [실측 수정 3] 뒷정리는 단일 종료점 — targets를 먼저 읽는다.
+        self._close_pick()
 
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
         self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
@@ -2413,16 +2434,8 @@ class MainWindow(QMainWindow):
             self._start_download(list(targets), v_id, a_id)
 
     def _on_format_cancelled(self) -> None:
-        # 포맷 선택 컨트롤러 정리
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl:
-            ctrl.remove_from_console()
-            self._format_picker_controller = None
-        self._clear_pick_key_handler()
-
-        self.ctrl._set_picking(False)
-        self._pick_pending = False
-        self._pick_targets = []
+        # [실측 수정 3] 뒷정리는 단일 종료점.
+        self._close_pick()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
         raw_log.raw(
             "dl",

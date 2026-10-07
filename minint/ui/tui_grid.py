@@ -244,39 +244,3 @@ class TuiGridOverlay:
         p2.drawImage(0, 0, self._buffer)
         p2.end()
 
-
-class VerboseGridOverlay(TuiGridOverlay):
-    """[v4.0.0 Plan 11] VerboseLogWindow (F12) 3칼럼 2선 정수 픽셀 그리드 오버레이.
-
-    레이아웃 명세 (문자 슬롯 기준):
-      - Col 1: [HH:MM:SS] LAYER (0~15)
-      - Slot 1: '   ' 3칸 (16~18) -> Line 1 x좌표: idx 17
-      - Col 2: MODULE (19~31, 13자 고정)
-      - Slot 2: '   ' 3칸 (32~34) -> Line 2 x좌표: idx 33
-      - Col 3: MSG / Detail (35+)
-    """
-
-    def __init__(self, text_edit, color=None):
-        # [v4.0.0][13] 색을 넘기지 않는다 — 부모가 theme.LOG_COLOR_VALUE를 쓴다.
-        # 종전 여기서 #5f6a72(딤 그레이)를 기본값으로 박아 TUI와 2.24배 밝기
-        # 차이가 났고, 그 결과 F12 선이 "얇다"고 보였다. 두 표는 같은 톤이어야 한다.
-        super().__init__(text_edit, column_count=2, color=color)
-
-    def compute_column_x(self):
-        fm = self.te.fontMetrics()
-        viewport_px = self.te.viewport().width()
-        if viewport_px <= 0:
-            return []
-
-        scroll_x = self.te.horizontalScrollBar().value()
-        start_x = float(self.te.document().documentMargin()) - scroll_x
-        char_w = fm.horizontalAdvance(" ")
-        if char_w <= 0:
-            return []
-
-        # Line 1: Slot 1의 가운데 (idx 17)
-        # Line 2: Slot 2의 가운데 (idx 33)
-        col_slots = [17, 33]
-        xs = [int(start_x + idx * char_w + char_w // 2) for idx in col_slots]
-        return [x for x in xs if 0 <= x < viewport_px]
-

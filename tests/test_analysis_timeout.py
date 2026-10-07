@@ -193,7 +193,8 @@ class _ArmFake:
         self.cfg = {}
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
         self.action_bar = SimpleNamespace(url_input=self.url_input)
-        self.ctrl = SimpleNamespace(spawn_analyzer=lambda *a, **k: self.spawns.append(a))
+        self.ctrl = SimpleNamespace(spawn_analyzer=lambda *a, **k: self.spawns.append(a),
+                                    _set_picking=lambda v: None)
         self.base_anim_url = ""
         self._pick_pending = False
         self._pick_targets = []
@@ -246,6 +247,12 @@ class _ArmFake:
 
     def _start_pick_flow(self, url):
         return main_module.MainWindow._start_pick_flow(self, url)
+
+    def _close_pick(self):
+        return main_module.MainWindow._close_pick(self)
+
+    def _clear_pick_key_handler(self):
+        return main_module.MainWindow._clear_pick_key_handler(self)
 
     def _run_pending_retry(self):
         return main_module.MainWindow._run_pending_retry(self)

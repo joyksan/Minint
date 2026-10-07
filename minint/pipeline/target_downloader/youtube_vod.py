@@ -101,7 +101,7 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
             release_prewarm_lock(fd)
 
     # 스폰 또는 기존 프로세스 재사용
-    proc = _spawn_existing(log_func=_log)
+    proc = _spawn_existing(log_full_func=_log)
     if proc is None:
         _log("pot spawn failed")
         return False

@@ -280,13 +280,24 @@ class ActionBarWidget(QGroupBox):
                 self.url_input.setText(remote)
                 return
 
-    def update_state(self, state: str, has_deps_error: bool = False) -> None:
-        """상태 전이에 따라 버튼 라벨 및 활성화 상태 갱신."""
+    def update_state(self, state: str, has_deps_error: bool = False,
+                       has_pick: bool = True) -> None:
+        """상태 전이에 따라 버튼 라벨 및 활성화 상태 갱신.
+
+        [실측 수정] Format 잠금: 분석 데이터가 없으면 버튼을 잠근다.
+        켜진 버튼이 무반응이면 사용자는 고장으로 본다. 빨간 힌트보다 잠금이
+        예의다. `has_pick` 기본값 True — 기존 호출부 동작 불변.
+        """
         is_idle_or_picking = state in (AppState.IDLE, AppState.PICKING, "IDLE", "PICKING")
         self.url_input.setEnabled(is_idle_or_picking)
         self.btn_txt.setEnabled(state in (AppState.IDLE, "IDLE"))
         # [E3] Format 버튼 — 분석 결과 있을 때만 (IDLE + extracted).
-        self.btn_format.setEnabled(state in (AppState.IDLE, "IDLE"))
+        # [실측 수정] PICKING 중에도 켠다 — "Select" 클릭이 마우스 확정이다.
+        # 꺼진 버튼의 클릭 배선은 도달 불가 코드가 된다.
+        self.btn_format.setEnabled(
+            (state in (AppState.IDLE, "IDLE") and has_pick)
+            or state in (AppState.PICKING, "PICKING")
+        )
         # [실측 수정 2] Format 버튼이 상태머신이다: 평시 "Format" → 선택기
         # 오픈 중 "Select" → 확정/취소 후 "Format". 전부 6자라 Start 버튼을
         # 흔들지 않는다 (Start 개명 방식 폐기).
@@ -295,19 +306,20 @@ class ActionBarWidget(QGroupBox):
         else:
             self.btn_format.setText("Format")
 
-        # ESC 버튼 상태
+        # ESC 버튼 상태 — 문구 전부 10폭 고정 ("Clear "/"Abort " 패딩).
+        # 9자·10자 혼재가 액션바를 흔든다 (실측 수정).
         if state in (AppState.STARTUP, "STARTUP"):
             self.btn_esc.setEnabled(False)
-            self.btn_esc.setText("ESC Clear")
+            self.btn_esc.setText("ESC Clear ")
         elif state in (AppState.RUNNING, "RUNNING"):
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Abort")
+            self.btn_esc.setText("ESC Abort ")
         elif state in (AppState.ANALYZING, AppState.PICKING, "ANALYZING", "PICKING"):
             self.btn_esc.setEnabled(True)
             self.btn_esc.setText("ESC Cancel")
         else:
             self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Clear")
+            self.btn_esc.setText("ESC Clear ")
 
         # ENTER 버튼 상태
         if state in (AppState.IDLE, "IDLE"):
@@ -322,9 +334,10 @@ class ActionBarWidget(QGroupBox):
             self.btn_enter.setEnabled(False)
             self.btn_enter.setText("↵ Start")
         elif state in (AppState.PICKING, "PICKING"):
-            # [실측 수정 2] Start 고정 — "↵ Select" 개명이 액션바를 흔든다.
-            # 확정은 Format 버튼("Select")과 Enter(_submit_pick 경유)가 맡는다.
-            self.btn_enter.setEnabled(True)
+            # [실측 수정 2] Start 고정 + 선택 중 잠금 — "↵ Select" 개명이
+            # 액션바를 흔든다. 확정은 Format 버튼("Select")과 Enter
+            # (_submit_pick 경유)가 맡고, Start 버튼 클릭은 막는다.
+            self.btn_enter.setEnabled(False)
             self.btn_enter.setText("↵ Start")
         elif state in (AppState.STARTUP, "STARTUP") and has_deps_error:
             self.btn_enter.setEnabled(True)

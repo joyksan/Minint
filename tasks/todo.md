@@ -1,4 +1,14 @@
-# TODO — 잔류: Task 28/C1/C2/D4 watch + R1 부채
+# TODO — 잔류: Task 28/C1/D4 watch + R1 부채
+
+## 실측 수정 2차 (2026-10-07 사용자 보고 후속, 묶음 처리)
+
+- [x] **U4**: POT 스폰 시그니처 불일치 — `_spawn_existing(log_func=)` TypeError로
+  전 다운로드 실패. 호출부 규약 정렬 + `tests/test_pot_spawn_kwargs.py` 2건.
+- [x] **U5**: 버튼 잠금·패딩 — Format은 분석 있을 때만, Start는 선택 중 잠금,
+  PICKING 중 Format 켬(마우스 확정 부활), ESC 문구 10폭 통일.
+- [x] **U6**: 선택기 생명주기 상태머신 — `_open_pick`/`_close_pick` 단일 전이점,
+  에러·새 분석 경로 편입. 테스트 `tests/test_pick_lifecycle.py` 4건.
+- [x] **C2 개정分**: 위 C2 항목 참조.
 
 ## 실측 수정 (2026-10-07 사용자 보고 3건, 묶음 처리)
 
@@ -15,7 +25,7 @@
 > **인수인계 (2026-10-07 세션 종료 시점)**:
 > HEAD `33011fd`, suite 1335 passed + 기준선 실패 5건 (신규 0), ruff clean.
 > 목록 A·B·D2·D3·E3·E4·R2·R3·R5·R6·R7·A-F5 완료. 남은 코드 작업: C3 (F12 무절단 감사).
-> watch: 28 (BtbN 게시 대기) · C1 (VOD 실측 대기) · C2 (사용자 "최종" 선언 대기) ·
+> watch: 28 (BtbN 게시 대기) · C1 (VOD 실측 대기) ·
 > D4 (선택). 잔여 부채: R1 (pp dict 실측 불가로 유지) · R4 (외부 출력 전용 유지) ·
 > R8 (표시용 유지). B8 유지 5건 중 A-F5 해소됨.
 > 재개: `tasks/todo.md` 목록 C3부터. 가드레일·정책은 `docs/guides/` 참조.
@@ -34,7 +44,6 @@
 B5 ─┬─→ A9 ─→ A10
     └─→ E4 (asr 선행) · B8(B-F6 picker spans)
 A1 ─→ A2 ─→ A3 ─→ A8
-C2 ─→ blocked (사용자 "최종" 선언)
 28/C1/D4 ─→ watch (상류·사용자·선택)
 무종속: A4 A5 A6 A7 C3 B1 B2 B3 B4 B6 B7 D2 D3 E3
 F7 ─→ F6 (정책결정 선행)
@@ -193,8 +202,10 @@ bgutil은 버전 판정).
 
 - [ ] **C1**: yt-dlp logger TUI 게이트 (결정 a) — 코드 완료 (suite 그린).
   남은 AC: VOD 1건 실측 — TUI에 진행·완료·에러만, F12에 전량 (사용자 실측 대기).
-- [ ] **C2 (최종 단계, 연기)**: F12 layer/module 컬럼 제거 — 디버그 용도 종료 후 3컬럼을 최종형으로.
-  AC: F12 창·파일 로그에서 layer/module 태그 0건 + suite 그린. (착수 조건: 사용자 "최종" 선언)
+- [x] **C2 (사용자 최종 선언 — AC 개정)**: F12 layer/module 컬럼 제거.
+  원안 AC(창·파일 둘 다 0건)에서 개정: **창 0건·파일 유지** — 창은 읽는 곳,
+  파일은 역추적용. 격자 오버레이 삭제 + 행잉 인덴트 11자.
+  테스트 `test_verbose_log_grid.py` 기대값 갱신 (삭제 기능 계약 3건 제거·사유 명시).
 - [x] **C3**: F12 무절단 감사 — `msg`/`detail`이 F12·파일에 절단 없이 들어가는지 전수 확인
   (55자 절단은 TUI 렌더 한정). AC: 절단 지점 있으면 A-list로 편입, 없으면 "없음" 마감.
   (2026-10-07 감사: finalizer `reason.detail` 증발 1건 확정 — `emit_error_standard(summary,"")`가

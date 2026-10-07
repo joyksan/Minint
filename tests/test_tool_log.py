@@ -61,8 +61,9 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
     assert re.search(r"\[\d{2}:\d{2}:\d{2}\]", buf[0]), (
         f"F12 시각이 사라졌다: {buf[0]!r}"
     )
-    # LAYER/MODULE 3칼럼 규격도 함께 살아 있어야 한다
-    assert "PIPE" in buf[0] and "youtube_vod" in buf[0], buf[0]
+    # [C2 개정] LAYER/MODULE 열은 창에서 삭제 — 파일 로그에 남는다.
+    # 창은 타임스탬프 + 메시지만.
+    assert buf[0][11:] == "downloading", buf[0]
 
 
 def test_f12_raw_msg_no_double_stamp():

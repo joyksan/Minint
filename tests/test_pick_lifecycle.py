@@ -1,0 +1,77 @@
+"""선택기 생명주기 상태머신 — 단일 진입·단일 종료 (실측 수정 3).
+
+[계약]
+- 열기·닫기는 `_open_pick`/`_close_pick` 두 전이점으로만 일어난다.
+- 종료는 멱등이다: 확정·취소·에러·새 분석 어디서 와도 참조·핸들러·
+  플래그가 전부 정리된다.
+- 재진입은 안전하다: 열린 채 열면 옛 표를 먼저 치운다.
+"""
+
+
+def _window(qapp):
+    from minint.ui.main_window import MainWindow
+
+    win = MainWindow()
+    win._startup_completed = True
+    win.base_anim_url = "https://youtu.be/abcDEFghijk"
+    win.extracted_data = {
+        "info": {},
+        "v_list": [{"id": "399", "format_id": "399", "height": 1080}],
+        "a_list": [{"id": "251", "format_id": "251"}],
+    }
+    win._extracted_seq = 1
+    return win
+
+
+def _open(win):
+    win._on_format_button()
+    assert getattr(win, "_format_picker_controller", None) is not None
+
+
+def test_error_while_open_closes_table(qapp):
+    """분석 에러가 열려 있는 표를 덮지 않고 치운다."""
+    from minint.core.diagnostics import error_log_handler as log_error
+
+    win = _window(qapp)
+    _open(win)
+    win.ctrl._set_analyzing(True)
+    win.action_bar.url_input.setText("https://youtu.be/abcDEFghijk")
+    win.on_analyze_error(log_error.AnalysisError(
+        log_error.ErrorCode.NOT_FOUND, "HTTP Error 404"))
+    assert getattr(win, "_format_picker_controller", None) is None
+    assert win.get_current_app_state() == "IDLE"
+
+
+def test_reentrant_open_replaces_single_table(qapp):
+    """열린 채 열기 — 옛 표를 치우고 하나만 남긴다."""
+    win = _window(qapp)
+    _open(win)
+    first = win._format_picker_controller
+    removed = []
+    orig_remove = first.remove_from_console
+    first.remove_from_console = lambda: (removed.append(True), orig_remove())
+    win._open_pick(win.extracted_data)
+    assert removed == [True], "옛 표가 콘솔에 잔류했다"
+    assert win._format_picker_controller is not first
+    assert win.get_current_app_state() == "PICKING"
+
+
+def test_new_analysis_closes_table(qapp, monkeypatch):
+    """새 분석 시작은 낡은 표를 치운다."""
+    win = _window(qapp)
+    _open(win)
+    win.action_bar.url_input.setText("https://youtu.be/xyzXYZxyzx1")
+    monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+    monkeypatch.setattr(win.ctrl, "spawn_analyzer", lambda *a, **k: None)
+    win.run_analysis()
+    assert getattr(win, "_format_picker_controller", None) is None
+
+
+def test_close_is_idempotent(qapp):
+    """닫기는 몇 번 불러도 안전하다."""
+    win = _window(qapp)
+    _open(win)
+    win._close_pick()
+    win._close_pick()
+    assert getattr(win, "_format_picker_controller", None) is None
+    assert win.get_current_app_state() == "IDLE"

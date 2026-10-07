@@ -19,6 +19,30 @@ def test_enter_label_fixed_in_picking(qapp):
     bar = _bar(qapp)
     bar.update_state("PICKING")
     assert bar.btn_enter.text() == "↵ Start", bar.btn_enter.text()
+    assert not bar.btn_enter.isEnabled(), "선택 중 Start 클릭은 막는다"
+
+
+def test_format_locked_without_analysis(qapp):
+    bar = _bar(qapp)
+    bar.update_state("IDLE", has_pick=False)
+    assert not bar.btn_format.isEnabled(), "데이터 없이 켜진 버튼은 고장으로 보인다"
+    bar.update_state("IDLE", has_pick=True)
+    assert bar.btn_format.isEnabled()
+
+
+def test_format_enabled_while_picking(qapp):
+    """PICKING 중 Format("Select") 클릭이 마우스 확정이다 — 꺼져 있으면 배선 사망."""
+    bar = _bar(qapp)
+    bar.update_state("PICKING")
+    assert bar.btn_format.isEnabled()
+    assert bar.btn_format.text() == "Select"
+
+
+def test_esc_labels_fixed_width(qapp):
+    bar = _bar(qapp)
+    for state in ("STARTUP", "RUNNING", "ANALYZING", "PICKING", "IDLE"):
+        bar.update_state(state)
+        assert len(bar.btn_esc.text()) == 10, (state, bar.btn_esc.text())
 
 
 def test_enter_label_fixed_in_idle(qapp):
