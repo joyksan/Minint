@@ -23,8 +23,8 @@ class TestEnglishMinimal:
         [실측 근거 — 이 단언이 처음엔 거짓 실패했다]
         대문자를 금지했더니 `reinstall (F12)`가 걸렸다. 그런데 기존 코드가
         이미 `F12`를 대문자로 쓴다:
-            pot_manager.py:154  "check network (F12)"
-            pot_manager.py:139  "reinstall failed (F12)"
+            components_registry.py:370  "check network (F12)"
+            pot_coordinator.py:272  "reinstall failed (F12)"
             update_worker.py    "check logs (F12)"
         `F12`은 **키 이름**이라 관례상 대문자다. 문법이 아니라 관례를
         따라야 하므로 이 예외를 명시한다. 관례가 바뀌면 이 테스트가

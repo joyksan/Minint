@@ -1315,10 +1315,7 @@ class TestYtdlpBinaryRunnerContract:
         return ytdlp_runner
 
     def test_module_exists(self, runner):
-        """P3-15b: subprocess 실행 모듈이 존재해야 한다.
-
-        이 테스트가 RED다 — 모듈이 없으므로 아직 생성하지 않았다.
-        """
+        """P3-15b: subprocess 실행 모듈이 존재해야 한다 (CLI 경로 계약 유지)."""
         assert hasattr(runner, "extract_info"), "extract_info 계약이 없다"
         assert hasattr(runner, "download"), "download 계약이 없다"
         assert hasattr(runner, "extract_cookies"), "extract_cookies 계약이 없다"

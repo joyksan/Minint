@@ -8,7 +8,6 @@
 """
 import copy
 import re
-from typing import ClassVar
 
 # [플러그인 기생 차단 — 여전히 필요]
 # 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이 모든 추출에
@@ -74,9 +73,6 @@ class AnalyzeWorker(QThread):
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
     # 앱 레벨 수동 로테이션 제거 — 단일 auto 호출로 순정이 알아서 최적 클라 선택 + EJS 솔버 작동
     # PO token 필요 시(age-gate/봇체크) 동일 호출에 token만 주입
-    # RUF012: 테스트가 `_RETRY_CLIENTS == []` 계약을 단언하므로 유지 —
-    # 추후 계약 테스트 제거 시 함께 삭제할 것.
-    _RETRY_CLIENTS: ClassVar[list] = []  # 사용 안 함 — 순정 위임
 
     @staticmethod
     def _is_bot_block(ex):

@@ -61,7 +61,8 @@ def test_ejs_opts_without_node_keeps_defaults(monkeypatch):
 
 def test_retry_clients_deprecated_to_stainless_chain():
     # [계약 4 개정] 앱 레벨 회전 체인 폐기 — 순정 위임 (v3.8.0).
-    assert aw.AnalyzeWorker._RETRY_CLIENTS == []
+    # 부활 금지: 빈 상수 존재 단언 대신 부재 단언 — 이름만 남아도 부활 통로다.
+    assert not hasattr(aw.AnalyzeWorker, "_RETRY_CLIENTS")
 
 
 def test_bot_block_covers_no_format_derivatives():

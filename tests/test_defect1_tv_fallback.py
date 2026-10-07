@@ -51,10 +51,10 @@ class TestNoManualClientChain:
     """수동 클라이언트 체인 잔재 금지 — 순정 위임 계약."""
 
     def test_no_retry_clients_constant(self):
-        """AnalyzeWorker._RETRY_CLIENTS는 빈 목록 (순정 위임)."""
+        """AnalyzeWorker._RETRY_CLIENTS는 존재하지 않는다 (순정 위임, 부활 금지)."""
         from minint.workers.analyzer import AnalyzeWorker
 
-        assert AnalyzeWorker._RETRY_CLIENTS == []
+        assert not hasattr(AnalyzeWorker, "_RETRY_CLIENTS")
 
     def test_no_client_chain_symbol(self):
         """target_downloader 패키지에 앱 레벨 클라이언트 회전 **코드**가 없다.
