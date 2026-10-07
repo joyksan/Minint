@@ -356,6 +356,13 @@ def _download_vod(ctx, url: str) -> bool | str:
     #    [F3] 주입은 플러그인이 하지만 서버는 앱이 미리 준비한다 —
     #    플러그인은 GET/POST만 하고 띄우지 않는다(ADR-008). 반환값은
     #    주입 여부였으므로 버리고, 기동 부수효과만 취한다.
+    # [R1] 병합 여부 명시 — hook finished 조각 판정의 유일한 근거.
+    # 입력 구조로 직접 판정한다 (audio_only면 단일, 아니면 병합).
+    # 자신이 만든 selector 문자열 재매칭 금지 (R6).
+    try:
+        ctx._merge_expected = not bool(ctx.cfg.get("audio_only"))
+    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        pass
     _ensure_pot_server_ready(ctx)
     success, result = _try_download(ctx, url)
 

@@ -37,7 +37,7 @@ def test_hook_skip_without_logger_string(tmp_path):
     f.write_bytes(b"x")
     d = {"status": "finished", "filename": str(f), "downloaded_bytes": 0}
     orig = pe.log_success_info
-    pe.log_success_info = lambda c, p: None
+    pe.log_success_info = lambda c, p, **k: None
     try:
         pe.hook(ctx, d)
     finally:

@@ -157,32 +157,59 @@ class TestLayer3PotReadiness:
 
 
 class TestIntermediateStreamHiding:
-    """Task 5-2 — 중간 임시 스트림 은닉 + 최종 결과물 1."""
+    """Task 5-2 — 중간 임시 스트림 은닉 + 최종 결과물 1줄.
 
-    def test_intermediate_detection(self):
-        assert _pe._is_intermediate_stream("제목.f399.mp4") is True
-        assert _pe._is_intermediate_stream("제목.f251.webm") is True
-        assert _pe._is_intermediate_stream("제목.mkv") is False
-        assert _pe._is_intermediate_stream("제목.mp4") is False
-        assert _pe._is_intermediate_stream("") is False
+    [R1] 파일명 정규식 폐지 — 호출부가 병합 여부를 명시한다.
+    yt-dlp 2026.8.19 본체 근거: 조각 파일명은 `process_info`의
+    requested_formats 분기에서 `prepend_extension(..., 'f{id}')`로
+    **구조적으로** 박힌다. 그래서 파일명 읽기는 역추론이다.
+    대신 병합 결정 지점(`_download_vod`)이 안다 — hook이 거기서 듣는다.
+    """
 
-    def test_log_success_info_hides_intermediate(self, monkeypatch):
+    def test_merge_flag_hides_fragment_lines(self, monkeypatch):
         sent = []
         monkeypatch.setattr(
             _pe.raw_log, "raw",
             lambda tag, ev, **k: sent.append((ev, k.get("to_tui"))),
         )
-        _pe.log_success_info(_FakeCtx(), "/tmp/제목.f399.mp4")
+        _pe.log_success_info(_FakeCtx(), "/tmp/제목.f399.mp4",
+                             is_intermediate=True)
         assert sent and sent[-1][1] is False  # TUI 은닉
+        _pe.log_success_info(_FakeCtx(), "/tmp/제목.mp4",
+                             is_intermediate=False)
+        assert sent[-1][1] is True
 
-    def test_log_success_info_shows_final(self, monkeypatch):
+    def test_hook_marks_fragments_from_merge_flag(self, monkeypatch):
+        """hook finished — 병합이면 조각, 아니면 최종."""
         sent = []
         monkeypatch.setattr(
             _pe.raw_log, "raw",
             lambda tag, ev, **k: sent.append((ev, k.get("to_tui"))),
         )
-        _pe.log_success_info(_FakeCtx(), "/tmp/제목.mkv")
-        assert sent and sent[-1][1] is True
+        ctx = _FakeCtx()
+        ctx._merge_expected = True
+        _pe.hook(ctx, {"status": "finished", "filename": "/tmp/a.f399.mp4",
+                       "downloaded_bytes": 10})
+        assert sent and sent[-1][1] is False
+        ctx2 = _FakeCtx()
+        _pe.hook(ctx2, {"status": "finished", "filename": "/tmp/a.mp4",
+                        "downloaded_bytes": 10})
+        assert sent[-1][1] is True
+
+    def test_pp_hook_records_dotted_title_final(self, monkeypatch, tmp_path):
+        """`.f1080.` 포함 최종물은 통과 — 파일명이 운명을 정하지 않는다."""
+        sent = []
+        monkeypatch.setattr(
+            _pe.raw_log, "raw",
+            lambda tag, ev, **k: sent.append((ev, k.get("to_tui"))),
+        )
+        real = tmp_path / "제목.f1080.판.mp4"
+        real.write_bytes(b"x" * 10)
+        ctx = _FakeCtx()
+        _pe.pp_hook(ctx, {"status": "finished",
+                          "info_dict": {"filepath": str(real)}})
+        assert len(sent) == 1
+        assert getattr(ctx, "_pp_final_size", None) == 10
 
     def test_pp_hook_emits_only_final_once(self, monkeypatch):
         sent = []
@@ -200,7 +227,8 @@ class TestIntermediateStreamHiding:
         assert sent[0][1] is False
         assert getattr(ctx, "_pp_final_size", None) == 0
 
-    def test_pp_hook_ignores_intermediate_and_processing(self, monkeypatch):
+    def test_pp_hook_ignores_processing_only(self, monkeypatch):
+        """[R1] PP 후크는 결합 info로만 오므로 파일명 선별이 없다."""
         sent = []
         monkeypatch.setattr(
             _pe.raw_log, "raw",
@@ -208,9 +236,6 @@ class TestIntermediateStreamHiding:
         )
         ctx = _FakeCtx()
         _pe.pp_hook(ctx, {"status": "started", "info_dict": {"filepath": "/tmp/a"}})
-        _pe.pp_hook(
-            ctx, {"status": "finished", "info_dict": {"filepath": "/tmp/a.f137.mp4"}}
-        )
         assert sent == []
 
     def test_download_opts_wire_pp_hook(self):

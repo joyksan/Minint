@@ -20,7 +20,6 @@
 ──────────────────────────────────────────────────────────────────
 """
 import os
-import re
 import time
 
 from minint.core.diagnostics import raw_log_handler as raw_log
@@ -70,7 +69,11 @@ def hook(ctx, d):
                 ctx._hook_skip_file = fpath
             except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
                 pass
-        return log_success_info(ctx, fpath)
+        # [R1] 조각 여부는 파일명이 아니라 병합 결정 지점이 안다.
+        # `_download_vod`가 세운 `_merge_expected`를 읽는다 (없으면 최종 취급).
+        return log_success_info(
+            ctx, fpath,
+            is_intermediate=bool(getattr(ctx, "_merge_expected", False)))
     return None
 
 
@@ -208,12 +211,12 @@ def emit_progress_tick(ctx, d):
     )
 
 
-def log_success_info(ctx, file_path):
+def log_success_info(ctx, file_path, is_intermediate=False):
     """개별 파일 수급 완료 — 용량 포함 한 줄.
 
-    [v3.8.0 Hyper-Minimalist TUI] 중간 임시 스트림(.f399/.f251 등)은 TUI에서
-    은닉한다(to_tui=False). 병합 완료 후 최종 결과물 1줄은 yt-dlp
-    postprocessor 훅(`pp_hook`)이 발행한다 — 지시서 §3 Task 5-2.
+    [R1] 조각 은닉은 호출부가 명시한다 (`_download_vod`의 병합 결정).
+    파일명 정규식 역추론 폐지 — `.f1080.` 포함 제목이 최종물이어도
+    통과한다.
     """
     size = 0
     if file_path and os.path.exists(file_path):
@@ -229,19 +232,20 @@ def log_success_info(ctx, file_path):
     raw_log.raw(
         "dl",
         evt,
-        to_tui=not _is_intermediate_stream(fname),
+        to_tui=not is_intermediate,
     )
 
 
-### [v3.8.0] yt-dlp 분리 포맷 스트림 조각 식별 — '.f399.mp4' / '.f251.webm'
-_INTERMEDIATE_RE = re.compile(r"\.f\d+\.")
-# 병합/후처리 단계에서 최종 결과물만 TUI 노출 (모든 소스 스트림 은닉)
+### [v3.8.0] yt-dlp 분리 포맷 스트림 조각 은닉 — 호출부 명시 (R1)
+# 파일명 정규식(`\.f\d+\.`) 폐지. yt-dlp 2026.8.19 본체 근거:
+# - `process_info`의 requested_formats 분기가 조각명에 `.f<id>`를 박으므로
+#   (YoutubeDL.py), 파일명 읽기는 렌더 결과 역추론이다.
+# - PP 후크(`postprocessor/common.py run_wrapper` → `run_all_pps`)는
+#   결합 info(최종 경로)로만 발화한다 — 조각 경로가 올 수 없어 검사는
+#   죽은 코드 + `.f1080.` 포함 제목 오은닉 위험만 남긴다.
+# 그래서 은닉 판정은 병합 결정 지점(`_download_vod` → `_merge_expected`)과
+# `log_success_info(is_intermediate=)` 명시 인자만 담당한다.
 _PP_FINAL_STATUS = "finished"
-
-
-def _is_intermediate_stream(fname):
-    """분리 포맷 중간 조각(.fNNN) 여부 — TUI 은닉 판정."""
-    return bool(_INTERMEDIATE_RE.search(str(fname or "")))
 
 
 def pp_hook(ctx, d):
@@ -249,12 +253,15 @@ def pp_hook(ctx, d):
 
     MergeVideo 등 후처리 finished 시 info_dict.filename이 최종 산출물이다.
     중복 방지: 이미 발행한 경로는 재발행하지 않는다 (ctx._pp_last_file).
+    [R1] 파일명 검사를 하지 않는다 — PP 후크는 결합 info로만 오므로
+    조각 선별이 필요 없고, `.f1080.` 포함 최종물을 오은닉하던 구 정규식을
+    삭제한다.
     """
     if not isinstance(d, dict) or d.get("status") != _PP_FINAL_STATUS:
         return
     info = d.get("info_dict") or {}
     final = info.get("filepath") or info.get("_filename") or ""
-    if not final or _is_intermediate_stream(os.path.basename(final)):
+    if not final:
         return
     if getattr(ctx, "_pp_last_file", None) == final:
         return
