@@ -22,9 +22,10 @@ def test_pot_worker_detect_missing_ytdlp_partial(monkeypatch):
         "minint.infra.node_provider_service.node_exe",
         lambda probe_version=False: "fake_node",
     )
+    # [F8] npm 판정은 manifest 표 — 같은 표를 패치한다.
     monkeypatch.setattr(
-        "minint.infra.node_provider_service.bundled_npm_ok",
-        lambda _: True,
+        "minint.infra.provisioning.manifest.component_intact",
+        lambda *a, **k: True,
     )
     monkeypatch.setattr(
         "minint.infra.components_registry.ffmpeg_exe",
@@ -65,9 +66,10 @@ def test_pot_worker_detect_missing_bgutil_absent(monkeypatch):
         "minint.infra.node_provider_service.node_exe",
         lambda probe_version=False: "fake_node",
     )
+    # [F8] npm 판정은 manifest 표 — 같은 표를 패치한다.
     monkeypatch.setattr(
-        "minint.infra.node_provider_service.bundled_npm_ok",
-        lambda _: True,
+        "minint.infra.provisioning.manifest.component_intact",
+        lambda *a, **k: True,
     )
     monkeypatch.setattr(
         "minint.infra.components_registry.ffmpeg_exe",
@@ -194,7 +196,8 @@ def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
     monkeypatch.setattr("minint.infra.pot_server_service.built_server_js", lambda: False)
     monkeypatch.setattr("minint.infra.pot_server_service.bgutil_source_present", lambda: False)
     monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda probe_version=False: "fake_node")
-    monkeypatch.setattr("minint.infra.node_provider_service.bundled_npm_ok", lambda _: True)
+    # [F8] npm 판정은 manifest 표 — 같은 표를 패치한다.
+    monkeypatch.setattr("minint.infra.provisioning.manifest.component_intact", lambda *a, **k: True)
     monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg")
 
     worker._detect_missing()
@@ -235,8 +238,9 @@ def test_detect_missing_skips_bridge_when_source_present_without_build(
         "minint.infra.node_provider_service.node_exe",
         lambda probe_version=False: "fake_node",
     )
+    # [F8] npm 판정은 manifest 표 — 같은 표를 패치한다.
     monkeypatch.setattr(
-        "minint.infra.node_provider_service.bundled_npm_ok", lambda _: True
+        "minint.infra.provisioning.manifest.component_intact", lambda *a, **k: True
     )
     monkeypatch.setattr(
         "minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg"

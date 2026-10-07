@@ -221,13 +221,15 @@ class _POTWorker(QThread):
             → READY
         """
         from minint.infra import components_registry as components
-        from minint.infra.node_provider_service import bundled_npm_ok, node_exe
+        from minint.infra.node_provider_service import node_exe
         from minint.infra.pot_server_service import built_server_js
+        from minint.infra.provisioning.manifest import component_intact
         from minint.infra.ytdlp.inprocess import package_entry
 
         # node — 바이너리 자체가 없거나 npm이 없는 '부분 손상'
+        # [F8] npm 판정은 manifest 표에 위임 — 이중 판정 금지.
         node = node_exe(probe_version=False)
-        if not node or not bundled_npm_ok(node):
+        if not node or not component_intact("node", node):
             self.missing.append("node")
 
         # yt-dlp — 대표 패키지 파일이 없으면 POT 실행 전 복구해야 한다.

@@ -98,11 +98,14 @@ class TestPotProviderFacade:
 
     def test_reexports_from_node_provider(self):
         """facade가 minint.infra.node_provider_service 함수들을 올바르게 재수출하는지 확인."""
+        # [F8] bundled_npm_ok은 삭제됨 — 판정은 manifest 표에 위임. 목록에
+        # 다시 넣으면 이중 판정이 부활한 것이므로 이 단언이 방벽이다.
         for name in ["node_exe", "node_major_version", "npm_exe", "node_ok",
-                      "ensure_node_runtime", "bundled_npm_ok"]:
+                      "ensure_node_runtime"]:
             assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
             assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.node_provider_service, name), \
                 f"pot_provider.{name} is not node_provider.{name}"
+        assert not hasattr(minint.infra.pot_provider_service, "bundled_npm_ok")
 
     def test_reexports_from_pot_server(self):
         """facade가 minint.infra.pot_server 함수들을 올바르게 재수출하는지 확인."""

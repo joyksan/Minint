@@ -21,7 +21,6 @@ from minint.infra.node_provider_service import (  # SRP: Node.js 런타임만 �
     NODE_MIN_MAJOR,
     _node_ver_cache,  # noqa: F401 — 내부 캐시 참조용
     _platform_node_url,
-    bundled_npm_ok,
     ensure_node_runtime,
     latest_lts_node_url,
     node_exe,
@@ -70,7 +69,6 @@ __all__ = [
     "acquire_prewarm_lock",
     "assign_to_job_object",
     "built_server_js",
-    "bundled_npm_ok",
     "download_and_install_source",
     "ensure_node_runtime",
     "ensure_node_server",

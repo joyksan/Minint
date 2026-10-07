@@ -1080,7 +1080,7 @@ class TestNoPathDuplication:
         """
         from minint.infra import node_provider_service as node_provider
 
-        for fn in (node_provider.node_exe, node_provider.bundled_npm_ok):
+        for fn in (node_provider.node_exe,):
             for node in ast.walk(_code_ast(fn)):
                 if (
                     isinstance(node, ast.BinOp)
@@ -1214,7 +1214,7 @@ class TestAllFourHaveOneLocation:
     | bgutil | `server_home()` — 경로 상수 1개            | 정상 |
     | ffmpeg | `ffmpeg/bin/ffmpeg` → 없으면 `os.walk` 재귀 | 결함 |
     | node   | `node/node` → `node/bin/node` → `os.walk`    | 결함 |
-    | npm    | 후보 4개 (`bundled_npm_ok`)                 | 결함 |
+    | npm    | manifest 표 (`component_intact`) — F8 위임 완료 | 정상 |
     | yt-dlp | `MIRROR_REGISTRY` 상수 1개                 | 정상(P3-15a) |
 
     [왜 `os.walk` 재귀가 결함인가]
@@ -1248,11 +1248,16 @@ class TestAllFourHaveOneLocation:
         )
 
     def test_npm_has_one_candidate(self):
+        """npm 판정은 manifest 표 하나뿐이다 — 이중 판정 금지 (F8).
+
+        [F8 개정] `bundled_npm_ok()`은 삭제됐다. 이 테스트는 그 잔재 0건과
+        위임(같은 표를 본다)을 단언한다. 함수를 부활시키면 여기서 걸린다.
+        """
         from minint.infra import node_provider_service as node_provider
 
-        assert not _code_calls(node_provider.bundled_npm_ok, "candidates"), (
-            "bundled_npm_ok()에 후보 목록이 있다 — npm 위치가 둘 이상이다. "
-            "node_exe()가 결정한 경로에서 npm을 찾아야 판정이 일치한다."
+        assert not hasattr(node_provider, "bundled_npm_ok"), (
+            "bundled_npm_ok()이 돌아왔다 — npm 판정이 두 곳에 생긴다. "
+            "manifest.component_intact가 단일 기준이다."
         )
 
     def test_node_and_npm_agree_on_directory(self, _isolated, monkeypatch):

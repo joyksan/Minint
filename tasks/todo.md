@@ -291,7 +291,10 @@ bgutil은 버전 판정).
   전수 1372 passed + 기존 Qt 오염 플레이키 2건(신규 0), ruff clean.)
 - [x] **F7** (ex-P9): 이관/재수급 정책결정 — 옛 위치 1회성 마이그레이션 vs `is_stale` 재수급. 철학 §8.2 (구 파일 migration 미지원)상 재수급 일원화가 정합. AC: 사용자 결정 1줄 → F6 반영.
   (2026-10-07 사용자 결정: **재수급 일원화** — 옛 `bgutil-ytdlp-pot-provider/`는 버리고 새 `bgutil/`에 재수급, 마이그레이션 분기 금지.)
-- [ ] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.
+- [x] **F8** (ex-P10): 판정 위임 — `bundled_npm_ok` (`node_provider_service.py:229`, 호출 4곳) → `component_intact` 위임. AC: 중복 판정 0건 + suite 그린.
+  (2026-10-07 코드: 정의·facade 재수출 삭제, 호출 4곳 `component_intact("node", …)`로
+  교체 + 결손명 F12 명시. 계약 테스트 `tests/test_f8_npm_verdict.py` 4건(부재 2 + 종단 2).
+  고정 테스트 §3-9 갱신. 전수 1380 passed + skip 21, ruff clean.)
 - [ ] **F9** (ex-P12): CI 락 — 3개 job 전부 `uv sync --frozen --group dev` (현행 `test.yml:69,150,180,201`은 `--frozen` 없음). AC: 불일치 시 CI 실패 확인.
 - [ ] **F10** (ex-P13): 구명칭 정리 — `PYTHON_PKG`/whl은 ADR-016 현역 인정, `pylib_bootstrap`·`.pylib`·`_pylib_root` 구명칭만 정리 (현역: `yt_dlp_package_dir()`). AC: 구명칭 0건 + suite 그린.
 - [ ] **F11** (ex-P14): bgutil 2.0.0 (보안) — 상향 + `0.0.0.0` 바인딩 금지 확인. AC: 버전 + 바인딩 테스트.

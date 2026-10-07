@@ -191,7 +191,7 @@ def _wire_all_but_ytdlp(monkeypatch, base):
 
     ytdlp는 호출자가 원하는 상태(부재 등)로 두기 위해 건드리지 않는다.
 
-    [v3.13.0] bundled_npm_ok까지 패치해야 한다. node_provider는
+    [v3.13.0 → F8] npm 판정은 manifest 표다. node_provider는
     `from minint.infra.paths import get_writable_base`로 **모듈 시점에
     캡처**하므로 paths 쪽만 바꾸면 정합성 검사가 진짜 <앱 상태 루트>를 본다
     (이 테스트가 처음 실패한 이유 — 실제 환경에 npm이 없음). 판정과 탐색이
@@ -264,8 +264,8 @@ class TestPotWorkerMissingDetection:
             lambda probe_version=False: object(),
         )
         monkeypatch.setattr(
-            "minint.infra.node_provider_service.bundled_npm_ok",
-            lambda node: True,
+            "minint.infra.provisioning.manifest.component_intact",
+            lambda *a, **k: True,
         )
         monkeypatch.setattr(
             "minint.infra.components_registry.ffmpeg_exe",
@@ -446,8 +446,8 @@ class TestS3PotServerOnlyMissing:
     def _healthy_binaries(self, monkeypatch, base):
         """정상 manifest + 실제 파일 경로를 resolver에 연결한다.
 
-        [v3.13.0] node_provider.get_writable_base도 묶어야 한다 —
-        bundled_npm_ok가 모듈 시점에 캡처한 경로를 쓰기 때문에 paths 쪽만
+        [v3.13.0 → F8] node_provider.get_writable_base도 묶어야 한다 —
+        판정이 모듈 시점에 캡처한 경로를 쓰기 때문에 paths 쪽만
         바꾸면 정합성 검사가 진짜 <앱 상태 루트>를 본다. 탐색과 판정이
         **같은 경로**를 보게 해야 이 픽스처가 정말 "정상"이다.
         """

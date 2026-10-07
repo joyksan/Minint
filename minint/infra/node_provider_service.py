@@ -2,7 +2,8 @@
 
 - node_exe / node_major_version / npm_exe : node 실행 파일 탐색
 - node_ok / ensure_node_runtime : bgutil 요구 버전 충족 검증·자동 수급
-- bundled_npm_ok : 포터블 npm 무결성 검사
+- npm 무결성 판정은 manifest 표(`component_intact`)에 위임 (F8) —
+  이중 판정 금지. 이 모듈에 npm 경로 판정을 두지 않는다.
 
 [SSOT 원칙 v3.10.0]
 - 오직 writable_base()/node/ 단일 경로만 읽기/쓰기
@@ -226,52 +227,12 @@ def node_exe(probe_version: bool = True) -> Path | None:
     return None
 
 
-def bundled_npm_ok(node_path):
-    """npm 무결성 — `package.json` 한 곳만 본다.
-
-    [P3-15a] 후보 4개를 순서대로 돌던 것을 하나로 줄였다.
-    원래 후보:
-        <bin>/node_modules/npm/package.json         (Windows zip)
-        <bin>/../lib/node_modules/npm/package.json   (Unix tarball)
-        <base>/node/lib/node_modules/npm/package.json
-        <base>/node/node_modules/npm/package.json
-    "하나라도 있으면 OK"는 **`component_intact`(P3-8)와 정반대**다.
-    P3-8이 "ffprobe 하나 없어도 FAIL"로 확정한 principle을 node/npm에
-    적용하지 않은 것이었다. 지금 하나로 통일한다:
-
-        <writable_base>/node/lib/node_modules/npm/package.json
-
-    [Windows 폴백] Windows용 zip은 `node_modules/`가 루트에 있으므로,
-    표준 `lib/` 구조가 없을 때 루트의 `node_modules/`도 확인한다.
-
-    [왜 `lib/node_modules`가 정답인가]
-    Node 공식 tarball 구조가 `node-vX/{bin,lib}`이므로 npm은
-    `lib/node_modules/npm`에 있다. Windows zip도 `node_modules/`가
-    `lib/` 아래에 오도록 배치되므로 **두 플랫폼이 같은 경로**다
-    (`npm.cmd`는 `bin/`에 있고, require 대상 `package.json`은 `lib/`에 있다).
-    """
-    if not node_path:
-        return False
-    # node_path(b인/bin/node)에서 배포 루트 역추적
-    node_root = Path(node_path).parent.parent
-    # 표준 구조 (Unix tarball / 재배치된 경우)
-    standard = node_root / "lib" / "node_modules" / "npm" / "package.json"
-    if standard.is_file():
-        return True
-    # Windows zip 구조 폴백: node.exe와 같은 레벨의 node_modules/
-    from minint.infra.os_platform import is_windows as _np_is_win
-    if _np_is_win():
-        root_npm = node_root / "node_modules" / "npm" / "package.json"
-        if root_npm.is_file():
-            return True
-    return False
-
-
 def ensure_node_runtime(log_func):
     """bgutil 서버 요구(Node >= 22) 충족 — ProvisioningManager 위임 (v3.8.2).
 
     [SSOT] 수급은 ProvisioningManager → bridge → ProvisioningManager로 위임.
-    이 모듈은 판정(node_ok/bundled_npm_ok)만 담당.
+    npm 무결성 판정은 manifest 표(`component_intact`)에 위임한다 (F8).
+    이 모듈은 경로 탐색(node_exe)만 담당.
 
     Returns:
         True: node 요구 버전 충족 + npm 무결
@@ -280,10 +241,19 @@ def ensure_node_runtime(log_func):
     # 1. 현재 상태 확인 (SSOT: writable_base()/node만)
     cur = node_exe()
     cur_major = node_major_version(cur) if cur else None
-    if cur_major is not None and cur_major >= NODE_MIN_MAJOR and bundled_npm_ok(cur):
+    # [F8] npm 판정은 manifest 표에 위임 — 이중 판정 금지. 결손명은
+    # F12에 남겨 "깨졌다"가 아니라 "무엇이 없는지"를 말한다.
+    from minint.infra.provisioning.manifest import (
+        component_intact,
+        missing_members,
+    )
+
+    cur_intact = bool(cur) and component_intact("node", cur)
+    if cur_major is not None and cur_major >= NODE_MIN_MAJOR and cur_intact:
         return True
-    if cur_major is not None and cur_major >= NODE_MIN_MAJOR and not bundled_npm_ok(cur):
-        log_func("[~] node ok but bundled npm broken — reinstalling runtime.")
+    if cur_major is not None and cur_major >= NODE_MIN_MAJOR and not cur_intact:
+        missing = ", ".join(missing_members("node", cur)) if cur else "node binary"
+        log_func(f"[~] node ok but npm incomplete (missing: {missing}) — reinstalling runtime.")
     elif cur_major is not None:
         log_func(
             f"Node.js v{cur_major} is below bgutil requirement "
@@ -325,13 +295,22 @@ def ensure_node_runtime(log_func):
     new_node = node_exe()
     new_major = node_major_version(new_node) if new_node else None
     if new_major is not None and new_major >= NODE_MIN_MAJOR:
-        if bundled_npm_ok(new_node):
+        # [F8] 수급 후 재검증도 같은 표로 — 판정 주체가 둘로 갈라지지 않는다.
+        from minint.infra.provisioning.manifest import (
+            component_intact,
+            missing_members,
+        )
+
+        if bool(new_node) and component_intact("node", new_node):
             log_func(f"portable Node.js v{new_major} ready.")
             _prune_outdated_node_dirs()
             return True
+        missing = (
+            ", ".join(missing_members("node", new_node)) if new_node else "node binary"
+        )
         log_func(
             f"Node.js v{new_major} meets requirement (Node >= {NODE_MIN_MAJOR}) "
-            "but bundled npm is missing or broken",
+            f"but npm is incomplete (missing: {missing})",
             False, True,
         )
         return False

@@ -37,7 +37,11 @@ def test_node_reverify_distinguishes_npm_damage():
     with (
         patch.object(nps, "node_exe", return_value="C:/fake/node.exe"),
         patch.object(nps, "node_major_version", return_value=22),
-        patch.object(nps, "bundled_npm_ok", return_value=False),
+        # [F8] npm 판정은 manifest 표 — 같은 표를 패치한다.
+        patch(
+            "minint.infra.provisioning.manifest.component_intact",
+            return_value=False,
+        ),
         patch(
             "minint.infra.provisioning.bridge.provision_component_sync",
             return_value=good_result,
@@ -60,7 +64,10 @@ def test_node_reverify_below_requirement_message_kept():
     with (
         patch.object(nps, "node_exe", return_value="C:/fake/node.exe"),
         patch.object(nps, "node_major_version", return_value=18),
-        patch.object(nps, "bundled_npm_ok", return_value=True),
+        patch(
+            "minint.infra.provisioning.manifest.component_intact",
+            return_value=True,
+        ),
         patch(
             "minint.infra.provisioning.bridge.provision_component_sync",
             return_value=good_result,

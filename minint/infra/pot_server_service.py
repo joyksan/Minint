@@ -25,7 +25,6 @@ from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 from minint.infra import archiver
 from minint.infra.dep_fault_signal import _EXEC_BROKEN
 from minint.infra.node_provider_service import (
-    bundled_npm_ok,
     ensure_node_runtime,
     node_exe,
     node_ok,
@@ -570,10 +569,16 @@ def ensure_node_server(
 ) -> Result:
     """Node.js HTTP 서버 및 빌드 구성 메인 진입점."""
     if built_server_js() is not None and not rebuild:
+        # [F8] npm 판정은 manifest 표에 위임 — 이중 판정 금지.
+        # node_ok() 통과 뒤에도 exe 경로가 비면 표가 False를 낸다.
+        from minint.infra.provisioning.manifest import component_intact
+
+        _node_bin = node_exe(probe_version=False)
         if not (
             ensure_node_runtime(log)
             and node_ok()
-            and bundled_npm_ok(node_exe(probe_version=False))
+            and bool(_node_bin)
+            and component_intact("node", _node_bin)
         ):
             return Result(
                 success=False,
