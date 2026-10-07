@@ -93,7 +93,19 @@ flowchart TD
 - [x] **D-FMT**: `/b` 폴백 유지 or 제거 결정. → **결정: (b) VOD `/b` 복원** (`options.py:47` → `"bv*+ba/b"`). PO 실패 360p SABR 등 결합-전용 수신용. 실패는 PO 채널 명시 발행이라 은폐 아님. 치지직은 셀렉터 미사용이라 무관.
 - [ ] **D-APPSTATE**: Enum 단일 (결정됨, 기록만).
 - [x] **D-POLICY-TOOLLOG**: `LOGGING_POLICY.md` §6 (외부툴 래퍼 강제) 개정 or `tool_log` 부활 중 택1. → **결정: §6 삭제** (240bc58 후속). `C-DEAD-CORE` tool_log 삭제 게이트 해제.
-- [ ] **D-QT-SAFETY**: X-BUS 쌍별 스레드 안전 판정 (묶음 금지). Qt 구독자 전원 버스 커버 확인 → Qt만 제거. `event_bus_map.md` §3 같은 커밋에 갱신.
+- [x] **D-QT-SAFETY**: X-BUS 쌍별 스레드 안전 판정 (묶음 금지). Qt 구독자 전원 버스 커버 확인 → Qt만 제거. `event_bus_map.md` §3 같은 커밋에 갱신. → **규칙 확정** (D-ORPHAN 3쌍에 적용済: 디스패처 경유 확인). 쌍별 판정은 X-BUS 실행 시.
+
+### 성과 (Phase 0 — 2026-10-08, 커밋 9개)
+
+| 결정 | 커밋 | 실측 |
+|---|---|---|
+| D-POLICY-TOOLLOG (§6 삭제) | a779469 | +2/−6 |
+| D-FMT (b 복원) | e291dfa | ±12, 테스트 107 passed |
+| D-ORPHAN (배선, 선행 실행) | 2934b2b, c3d3ebc, 7884b45, 426b33b | +35/−5, 중복 발화 0 |
+| D-COOKIE-KEY (본가) | 8abb4ab, defc4b4 | +9/−2, 살아있는 버그 수정 |
+| D-APPSTATE | 기록만 (결정済) | — |
+| 베이스라인 | 240bc58 | pytest 1460 passed 기준선 |
+| 미결 | D-QT-SAFETY 규칙만 (판정은 X-BUS) | — |
 
 ## Phase 1 — 무의존 삭제 (순서 무관, 테스트 수정 포함)
 
@@ -107,6 +119,25 @@ flowchart TD
 - [x] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-5): 그림자 초벌 3건·무호출 메서드 4종·`groupbox_qss`·`header_bar` 통째·래퍼 3종 삭제. 제외: U-3 헬퍼·V-3 (tested), V-6 (alive), V-2 (특정 불가 — components/dialogs에 진성 그림자 0).
 - [x] **C-DEAD-WORK** (R-7/R-8): `_reset_loop_state`·`_RAW_VERSION_CMDS`·`YoutubeDL` 별칭 삭제. 제외: `_is_bot_block`·`_RETRY_CLIENTS` (tested), `terminate` (getattr 강제종료 경유 구조적 오버라이드 — 삭제 시 live 프로세스 누수).
 - [x] **C-DEAD-X** (O-1/O-4/X-3): 래퍼·PotProgress 발행 중단. 제외: O-3 (배선 완료), O-4 필드 (tested — ctor+읽기 단언).
+
+### 성과 (Phase 1 — 2026-10-08, 커밋 10개, 전량 1458 passed)
+
+| 항목 | 커밋 | diff | 비고 |
+|---|---|---|---|
+| A-MIRRORS | 3f046c4 | +5/−24 | untrack済 확인, CI job 제거 |
+| B-DEPS | dc6f4b8 | +11/−68 | W-3 철회 → dev 이전 |
+| C-DEAD-CORE | 08cedfb | +7/−339 | W-10 제외 (충돌) |
+| W-9 파서 이동 | 31031bb | +124/−118 | tests/helpers로 |
+| C-DEAD-CTRL | 70c2c37 | +25/−71 | show_integrity_dialog 유지 |
+| C-DEAD-PROV | 03de410 | +58/−279 | 제외 6건, 테스트 런타임 교체 1건 |
+| C-DEAD-YT | e291fc6 | +80/−101 | Y-1 삭제 후 복원 |
+| C-DEAD-PIPE | 7053b4a | +4/−67 | youtube_live 유지 |
+| C-DEAD-UI | 82e4d2e | +16/−248 | header_bar + 문서 3종 |
+| C-DEAD-WORK/X | 4bc33a6 | +12/−49 | terminate 유지 |
+
+- 코드 순감: 약 −1020줄 (삭제 1364 − 추가 342, git 실측. 추가분은 테스트 이전·개정이 대부분).
+- 제외된 보고서 항목: 15건 (전부 tested 계약 — 부록 G1 참조).
+- 내 실수 3건 자정: `_on_progress`·`__init__` 범위 밖·데코레이터 잔류 (본문에 기록).
 
 ## Phase 2 — 단일 영역 단일화 (층 내부)
 
