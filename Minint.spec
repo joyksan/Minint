@@ -69,6 +69,10 @@ if _plugin_src and os.path.isdir(_plugin_src):
     # yt_dlp_plugins 네임스페이스 플러그인(getpot_bgutil*) — yt-dlp PO Provider Framework
     _datas.append((_plugin_src, "yt_dlp_plugins"))
     print("[spec] 플러그인 번들:", _plugin_src)
+else:
+    # [F1] 조용한 스킵 금지 — 플러그인 없이 빌드되면 PO 토큰 경로가 빠져
+    # 나중에 "왜 봇 차단이 안 풀리지"로 귀결된다. 부재를 빌드 로그에 남긴다.
+    print("[spec] WARNING: yt_dlp_plugins 미발견 — PO 토큰 플러그인 없이 빌드됨")
 
 # 폰트 번들
 _datas.append(("assets/CascadiaMono-VariableFont_wght.ttf", "."))

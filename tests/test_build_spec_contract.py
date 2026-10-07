@@ -148,6 +148,34 @@ class TestKeptBundling:
         assert any(p.endswith("mac/icon.icns") for p in mac_icons)
 
 
+class TestPluginMissingWarns:
+    """F1 — 플러그인 부재는 조용히 스킵하지 않고 빌드 로그에 경고한다.
+
+    [왜 spec을 실제로 실행하는가] `_plugin_dir()` 분기는 빌드 머신 환경에
+    종속된다. 텍스트 존재 검사는 "경고문이 있다"만 보고, 정작 None일 때
+    찍히는지(else 분기 도달)는 보지 못한다. 탐색 2종을 막아 부재를 재현하고
+    spec을 그대로 실행해 경고를 관찰한다 — 이 파일의 기존 철학과 동일.
+    """
+
+    def test_missing_plugin_emits_warning(self, monkeypatch, capsys):
+        import importlib.metadata as im
+        import importlib.util as iu
+
+        def _no_plugin(*a, **k):
+            raise ImportError("no plugin in this env")
+
+        monkeypatch.setattr(iu, "find_spec", _no_plugin)
+        monkeypatch.setattr(im, "distribution", _no_plugin)
+        datas = _run_spec()["_datas"]
+        out = capsys.readouterr().out
+        assert "WARNING" in out and "yt_dlp_plugins" in out, (
+            f"플러그인 부재 경고 없음: {out!r}"
+        )
+        assert not any(dst == "yt_dlp_plugins" for _, dst in datas), (
+            "플러그인이 없는데 동봉됐다 — 탐색 실패와 동봉이 어긋난다"
+        )
+
+
 class TestSpecEmitsManifest:
     """spec이 빌드 후 매니페스트를 발행한다 — 배포판이 자신을 증명한다.
 
