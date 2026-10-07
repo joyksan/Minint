@@ -144,4 +144,11 @@ def _make_ytdl_opts(ctx, fmt, url):
 
 def _has_configured_cookies(cfg: dict) -> bool:
     """현재 설정에서 쿠키가 구성되어 있는지 확인."""
-    return bool((cfg or {}).get("cookies") or (cfg or {}).get("cookies_file"))
+    # [D-COOKIE-KEY] 본가 키가 정본 — 분가 `cookies`/`cookies_file`는
+    # 기본값·UI 기록처가 없어 실제로 동작한 적 없으므로 폐기.
+    browser = (cfg or {}).get("browser_cookie", "none")
+    if browser not in ("none", "auto", "cookie_file"):
+        return True
+    return browser == "cookie_file" and bool(
+        os.path.exists((cfg or {}).get("cookie_file_path", ""))
+    )
