@@ -21,7 +21,7 @@ from minint.core import config
 from minint.core.cookies import get_browser_cookies
 from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
-from minint.ui.dialogs.custom_combo import CONTAINER_OPTIONS, CustomComboBox
+from minint.ui.dialogs.custom_combo import CONTAINER_OPTIONS, CustomComboBox, HintRole
 from minint.ui.dialogs.notice import TuiNoticeDialog, show_info_message
 
 if TYPE_CHECKING:
@@ -119,6 +119,12 @@ class SettingsDialog(QDialog):
         """)
         for k, v in options:
             cb.addItem(v, k)
+        # [B8/A-F9] 힌트를 모델에 1회 보관 — delegate 매번 partition 대신 조회.
+        sep = getattr(cb, "_DIM_HINT_SEP", "  ·  ")
+        for i in range(cb.count()):
+            _head, found, tail = cb.itemText(i).partition(sep)
+            if found:
+                cb.setItemData(i, tail, HintRole)
         return cb
 
     # ── UI 조립 ───────────────────────────────────────────────

@@ -123,7 +123,6 @@ def live(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "analyze_chzzk_live_api", analysis)
     youtube = Mock(return_value=False)
     monkeypatch.setattr(td, "_download_youtube_live", youtube)
-    monkeypatch.setattr(td, "_is_youtube_live_url", Mock(side_effect=AssertionError("YouTube probe")))
     record = create_autospec(td._lr.record_live_stream, return_value=True)
     monkeypatch.setattr(td._lr, "record_live_stream", record)
     monkeypatch.setattr(td.raw_log, "raw", Mock())

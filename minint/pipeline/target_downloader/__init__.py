@@ -46,7 +46,6 @@ from .flatten import _classify_item, _flatten, _normalize_single_item, expand_ta
 from .naming import (
     _chzzk_filename,
     _extract_yt_id,
-    _is_youtube_live_url,
 )
 
 # yt-dlp 옵션
@@ -99,7 +98,6 @@ __all__ = [
     "_http_download",
     # 유틸리티
     "_is_retryable_bot_error",
-    "_is_youtube_live_url",
     "_lr",
     # 옵션
     "_make_ytdl_opts",

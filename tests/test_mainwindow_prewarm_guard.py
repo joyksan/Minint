@@ -24,7 +24,7 @@ def _stub_self(**over):
             state="IDLE", complete_repair=lambda ok: None,
         ),
         "_startup_coord": SimpleNamespace(
-            report_upgrade=lambda ok, summary, kind=None: None,
+            report_upgrade=lambda ok, summary, kind=None, changed=0, failed=0: None,
             report_deps=lambda *a, **k: None,
         ),
         "_pot_manager": _pot_recorder(),
@@ -66,7 +66,7 @@ def test_heal_path_does_not_report_upgrade():
         self_ = _stub_self(
             _deps_failed=["node"],
             _startup_coord=SimpleNamespace(
-                report_upgrade=lambda ok, summary, kind=None: calls.append((ok, summary)),
+                report_upgrade=lambda ok, summary, kind=None, changed=0, failed=0: calls.append((ok, summary)),
                 report_deps=lambda *a, **k: None,
             ),
             _dependency_orchestrator=SimpleNamespace(
@@ -99,7 +99,7 @@ def test_upgrade_done_reports_state_machine_kind():
                 state=state, complete_repair=lambda ok: None,
             ),
             _startup_coord=SimpleNamespace(
-                report_upgrade=lambda ok, summary, kind=None: kinds.append(kind),
+                report_upgrade=lambda ok, summary, kind=None, changed=0, failed=0: kinds.append(kind),
                 report_deps=lambda *a, **k: None,
             ),
         )

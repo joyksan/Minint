@@ -51,6 +51,7 @@ from types import SimpleNamespace
 import pytest
 
 from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
 from minint.core.diagnostics.log_event import LogEvent
 from minint.pipeline import finalizer_handler as finalizer
 from minint.pipeline import progress_emitter_service as pe
@@ -357,9 +358,9 @@ class TestFailedBatchHasNoGauge:
     """
 
     @pytest.mark.parametrize("kind,total,failed,ok,canceled", [
-        ("fail", 1, [("https://x", "boom")], 0, False),
+        ("fail", 1, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0, False),
         ("abort", 1, [], 0, True),
-        ("warn", 2, [("https://x", "boom")], 1, False),
+        ("warn", 2, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 1, False),
     ])
     def test_non_success_terminal_state_has_no_gauge(
         self, monkeypatch, kind, total, failed, ok, canceled,
@@ -400,7 +401,7 @@ class TestFailedBatchHasNoGauge:
         monkeypatch.setattr(raw_log, "raw", lambda tag, ev, **kw: seen.append(ev))
         ctx = _dl_ctx()
 
-        finalizer.finalize(ctx, 1, [("https://x", "boom")], 0)
+        finalizer.finalize(ctx, 1, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
 
         line = [e for e in seen if "batch finished" in (e.msg or "")][-1]
         assert line.msg == "batch finished (success: 0, fail: 1)"

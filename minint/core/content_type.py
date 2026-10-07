@@ -43,6 +43,9 @@ def detect_content_type(url, info=None):
 
     if "youtube.com/playlist" in u or "playlist?list=" in u:
         return "playlist"
+    # [B8/C-F11] 채널 판정을 1차에 통합 — 호출부의 2차 URL 재검사 폐지.
+    if "/@" in u or "/channel/" in u or "/c/" in u or "/user/" in u:
+        return "channel"
     if (
         "youtu.be" in u
         or "youtube.com/watch" in u

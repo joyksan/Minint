@@ -33,19 +33,6 @@ from minint.core.site_detector import platform_of_ctx
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 
 
-def _dl_spec(ctx):
-    """컨텍스트에서 사양 문자열 추출 (해상도·fps, 오디오 폴백)."""
-    v = ctx.v_spec or {}
-    h = v.get("height") or 0
-    fps = v.get("fps") or 0
-    if h:
-        return f"{h}p{fps}" if fps else f"{h}p"
-    a_desc = ctx.audio_desc or ""
-    if a_desc and ("(" in a_desc or "AAC" in a_desc or "OPUS" in a_desc):
-        return a_desc
-    return ""
-
-
 def hook(ctx, d):
     """yt-dlp progress_hook 콜백 — downloading→틱, finished→완료 메타."""
     # [취소 배선] 진행 중 ESC는 여기서 멈춘다. 워커 루프의 항목 경계 검사는

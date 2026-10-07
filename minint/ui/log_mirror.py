@@ -171,12 +171,14 @@ def mirror_event_full(self, event, is_status=False):
     if f12_is_status:
         self._last_status_line = line
     try:
-        mirror_full_log(self, line, f12_is_status, component_id=component_id)
+        mirror_full_log(self, line, f12_is_status, component_id=component_id,
+                        stamped=False)
     except TypeError:
         mirror_full_log(self, line, f12_is_status)
 
 
-def mirror_full_log(self, line, is_status=False, component_id: str | None = None):
+def mirror_full_log(self, line, is_status=False, component_id: str | None = None,
+                    stamped: bool | None = None):
     """F12 전체 로그 버퍼 적재 및 활성 다이얼로그 제자리 갱신 관통 (SSOT).
 
     [v3.9.0 선택지 B] 진행 틱(is_status/component_id)은 버퍼 스냅샷 치환.
@@ -192,7 +194,13 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
     raw_lines = msg.split("\n")
     if raw_lines:
         first = raw_lines[0]
-        if first.startswith("[") and len(first) >= 10 and first[9] == "]":
+        # [B8/A-F7] 스탬프済 여부는 호출자가 플래그로 선언한다.
+        # event 경로(mirror_event_full)는 미스탬프 확정이므로 False를 넘긴다.
+        # None(직접 문자열 호출·레거시 대역)은 기존 판정으로 폴백한다.
+        already = stamped if stamped is not None else (
+            first.startswith("[") and len(first) >= 10 and first[9] == "]"
+        )
+        if already:
             stamped_lines = [first]
         else:
             stamped_lines = [f"[{ts}] {first}" if first else f"[{ts}]"]
@@ -209,7 +217,7 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
     buf = getattr(self, "_full_log_buf", None)
     if buf is None:
         # 테스트 대역 등 버퍼 미보유 호출자: 다이얼로그 미러 경로로 폴백.
-        _mirror_to_window_only(self, stamped, is_status, component_id)
+        _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg=msg)
         return
     if not isinstance(buf, deque):
         buf = deque(buf, maxlen=4096)
@@ -242,16 +250,21 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
         pass  # 위 폴백에서 이미 처리
 
 
-def _mirror_to_window_only(self, stamped, is_status, component_id):
+def _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg: str | None = None):
     """버퍼 없이 다이얼로그 미러만 수행 (테스트 대역 호환).
 
     레거시 _FakeMain._mirror_full_log(line, is_status) 오버라이드가 있으면
     그것을 호출해 rendered 수집을 유지한다.
+
+    [B8/A-F8] 스탬프 전 원문(raw_msg)이 있으면 그것을 넘긴다.
+    없으면 기존 분할로 폴백한다 (호환 — 본문 `"] "` 포함 시 오절단 가능).
     """
     override = getattr(self, "_mirror_full_log", None)
     # 무한 재귀 방지: 바인딩된 메서드가 log_mirror.mirror_full_log 자체면 스킵.
     if callable(override) and getattr(override, "__func__", None) is not mirror_full_log:
         try:
+            if raw_msg is not None:
+                return override(raw_msg, is_status)
             return override(stamped.split("] ", 1)[-1] if "] " in stamped else stamped,
                             is_status)
         except TypeError:

@@ -247,6 +247,33 @@ def outdated_packages(channel="stable"):
     return stale
 
 
+def summarize_env_versions(results) -> str:
+    """check_deps 결과 → 버전 요약 1줄 (B8/C-F10 단일 출처).
+
+    workers/updater와 pot_coordinator가 같은 로직을 복제해 `" at "` split을
+    두 곳에서 했다. 요약은 여기서만 만든다. 버전/경로 분리는 Verdict 구조로
+    가야 완전하나 (잔여), 최소 중복은 제거한다.
+    """
+    from minint.infra.provisioning.verdict import Gate
+
+    parts = []
+    for label, _status, ver, gate in results:
+        # "vX.Y.Z at <path>" 중 경로 이전의 순수 버전만
+        v = str(ver).split(" at ")[0].strip()
+        if label == "ytdlp":
+            parts.append(f"ytdlp {v}")
+        elif label == "ffmpeg":
+            # git 빌드 번호 간결화 (N-126889 → N-126889, 7.1 → 7.1)
+            short_ff = "-".join(v.split("-")[:2]) if v.startswith("N-") else v.split("-")[0]
+            parts.append(f"ffmpeg {short_ff or v}")
+        elif label == "node":
+            parts.append(f"node {v.split('.')[0] if '.' in v else v}")
+        elif label in ("pot", "bgutil"):
+            parts.append("pot active" if gate is Gate.OK
+                         else f"pot {getattr(gate, 'value', gate)}")
+    return " · ".join(dict.fromkeys(parts))
+
+
 def check_deps(log_func=None):
     """모든 의존성 체크 결과 리스트 반환.
 

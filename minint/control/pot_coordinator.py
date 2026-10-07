@@ -125,24 +125,13 @@ class _POTWorker(QThread):
             self.finished_signal.emit(self.outcome[0], self.outcome[1], self.env_summary)
 
     def _collect_env_summary(self) -> str:
-        """heal **후** deps 근거(버전 요약)를 만든다 — 판정하지 않는다."""
+        """heal **후** deps 근거(버전 요약)를 만든다 — 판정하지 않는다.
+
+        [B8/C-F10] 요약 로직 단일 출처 — `summarize_env_versions`로.
+        """
         try:
             from minint.infra import updater
-            parts = []
-            for label, _status, ver, gate in updater.check_deps():
-                v = str(ver).split(" at ")[0].strip()
-                if label == "ytdlp":
-                    parts.append(f"ytdlp {v}")
-                elif label == "ffmpeg":
-                    # git 빌드 번호 간결화 (N-126889 → N-126889, 7.1 → 7.1)
-                    parts.append(f"ffmpeg {v.split('-')[0] or v}")
-                elif label == "node":
-                    parts.append(f"node {v.split('.')[0] if '.' in v else v}")
-                elif label in ("pot", "bgutil"):
-                    from minint.infra.provisioning.verdict import Gate
-                    parts.append("pot active" if gate is Gate.OK
-                                 else f"pot {getattr(gate, 'value', gate)}")
-            return " · ".join(dict.fromkeys(parts))
+            return updater.summarize_env_versions(updater.check_deps())
         except Exception as e:  # noqa: BLE001 — 재검사 실패는 빈 요약(옛 근거 유지)
             self._dbg(f"env summary recheck failed: {type(e).__name__}: {e}")
             return ""

@@ -8,7 +8,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from minint.core.diagnostics.log_emitter_service import (
     _flow_lines,
     format_log_line,
-    is_tui_line,
 )
 
 
@@ -103,18 +102,14 @@ class TestFlowLinesNoWrapFlag:
         branch = " ├─ 라벨     : " + "y" * 400
         assert _flow_lines(branch, True) == [branch]
 
-    def test_no_wrap_false_keeps_tree_branch(self):
-        branch = " ├─ 라벨     : 값"
-        assert _flow_lines(branch, False) == [branch]
+    def test_no_wrap_false_wraps_tree_branch(self):
+        """[B8/B-F2] 트리 유지도 발행자 플래그가 소유 — False면 wrap 경로다."""
+        branch = " ├─ 라벨     : " + "y" * 400
+        assert len(_flow_lines(branch, False)) > 1
 
     def test_no_wrap_false_wraps_long_plain(self):
         plain = "z" * 300
         assert len(_flow_lines(plain, False)) > 1
-
-    def test_legacy_is_tui_line_still_structural(self):
-        column = "[12:00:01] DL    │ RUN   │ YT    │ msg"
-        assert is_tui_line(column) is True
-        assert is_tui_line("[download] Destination: /tmp/foo.mp4") is False
 
     def test_default_is_wrap(self):
         plain = "z" * 300

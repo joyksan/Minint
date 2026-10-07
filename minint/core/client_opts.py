@@ -203,10 +203,21 @@ def _apply_pot_opts(opts, video_id, client="web_embedded"):
 
 
 def _dedupe_by_label(formats):
-    """표시 라벨이 동일한 포맷은 대표 1개만 남긴다 (라이브 HLS 중복 제거)."""
+    """표시 라벨이 동일한 포맷은 대표 1개만 남긴다 (라이브 HLS 중복 제거).
+
+    [B8/B-F5] dedupe 키는 구조 필드 — 표시 문자열(`label`)을 키로 쓰면
+    ID만 다른 variant가 조용히 소실되고, 라벨 포맷 변경이 dedupe를 바꾼다.
+    label은 렌더 전용으로 강등한다.
+    """
     seen, unique = set(), []
     for fmt in formats:
-        if fmt["label"] not in seen:
-            seen.add(fmt["label"])
+        key = (
+            str(fmt.get("id") or ""),
+            fmt.get("height") or 0,
+            fmt.get("tbr") or fmt.get("abr") or 0,
+            str(fmt.get("vcodec") or fmt.get("acodec") or ""),
+        )
+        if key not in seen:
+            seen.add(key)
             unique.append(fmt)
     return unique

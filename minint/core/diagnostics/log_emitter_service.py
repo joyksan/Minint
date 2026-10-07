@@ -114,10 +114,6 @@ def _flow_lines(line, no_wrap=False):
     """
     if no_wrap:
         return [line]
-    if line[:2] in (" ├", " └", " │"):
-        return [line]
-    if line.startswith(" " * STEMLESS_CONT_WIDTH):
-        return [line]
     return _wrap_by_width(line, max(20, TREE_TOTAL_WIDTH))
 
 def _pad_label(label, width):
@@ -193,22 +189,6 @@ def format_pick_menu(v_list, a_list, max_rows=40):
 # 절대시각이 불필요했고, progress 틱마다 시각이 바뀌어 컬럼 앵커를 흔들었다.
 # 시각이 필요한 상세 로그는 F12이 **독자 경로로**(`log_mirror.mirror_full_log`)
 # 찍으므로 여기서 제거해도 그쪽은 그대로다. `_log_ts()`도 함께 폐기했다.
-
-def is_tui_line(msg):
-    """[호환 shim] 구버전 콘텐츠 판정 — 렌더 레이어에서는 더 이상 사용하지 않는다.
-
-    줄바꿈 결정은 발행자(raw → 구독자) 플래그(_flow_lines no_wrap)가 유일한
-    기준이다. 외부 호출부 호환용으로만 남겨두며, 구조적(non-regex) 판정은 유지한다.
-    """
-    s = str(msg).strip()
-    # [HH:MM:SS] : 위치/숫자 구조 검증 (regex 없음)
-    if not (len(s) >= 12 and s[0] == "[" and s[3] == ":"
-            and s[6] == ":" and s[9] == "]" and s[10] == " "
-            and s[1:3].isdigit() and s[4:6].isdigit() and s[7:9].isdigit()):
-        return False
-    # 컬럼 구분자 │ : 타임스탬프 뒤에 1글자 이상, 뒤에 1글자 이상
-    idx = s.find("│", 11)
-    return idx > 11 and idx < len(s) - 1
 
 def _log_pct(pct):
     """진행률 — None이면 빈 문자열, 아니면 숫자 3폭 우측 정렬 + '%' (총 4폭).

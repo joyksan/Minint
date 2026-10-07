@@ -106,12 +106,12 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
     for url in ctx.targets:
         try:
             urls: list[ClassifiedTarget] | None = None
-            if detect_content_type(url) == "playlist":
+            kind = detect_content_type(url)
+            if kind == "playlist":
                 urls = _flatten(ctx, url)
-            else:
-                u = url.lower()
-                if "/@" in u or "/channel/" in u or "/c/" in u or "/user/" in u:
-                    urls = _flatten(ctx, normalize_youtube_channel_url(url))
+            elif kind == "channel":
+                # [B8/C-F11] 1차 판정으로 통합 — URL 재검사 2차 분기 폐지.
+                urls = _flatten(ctx, normalize_youtube_channel_url(url))
 
             if urls:
                 # _flatten이 이미 List[ClassifiedTarget] 반환

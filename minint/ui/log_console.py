@@ -15,10 +15,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QTextEdit
 
 from minint.core.diagnostics.log_emitter_service import (
-    STEMLESS_CONT_WIDTH,
-    TREE_TOTAL_WIDTH,
     _flow_lines,
-    _wrap_by_width,
 )
 
 # [v3.13.0 BUG-7] TUI 컬럼 헤더의 고정 문자 폭 — 텍스트/렌더/오버레이가
@@ -1105,45 +1102,6 @@ class ConciseLogConsole:
         while b.isValid() and not b.text():
             b = b.previous()
         return b.text().rstrip("\u2028 \t") if b.isValid() else ""
-
-    def insert_after_ready(self, text):
-        """기동 인사줄('[Minint vX.Y.Z] by Miorine') 바로 다음 줄에 로그를 삽입."""
-        self._sync_budget()
-        b = self.te.document().lastBlock()
-        for _ in range(4):
-            if not b.isValid():
-                break
-            t = b.text()
-            if "by Miorine" in t:
-                body = t.rstrip("\u2028 \t")
-                cursor = QTextCursor(b)
-                cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
-                cursor.movePosition(
-                    QTextCursor.MoveOperation.Right,
-                    QTextCursor.MoveMode.MoveAnchor,
-                    len(body),
-                )
-                fmt = QTextCharFormat()
-                fmt.setFont(self.te.font())
-                # 심볼별 색 — append 파이프라인의 색 위계와 동일하게
-                if text.startswith("[v]"):
-                    fmt.setForeground(QColor(LOG_COLOR_SUCCESS))
-                elif text.startswith("[!]"):
-                    fmt.setForeground(QColor(LOG_COLOR_ERROR))
-                else:
-                    fmt.setForeground(QColor(LOG_COLOR_INFO))
-                # 인사줄 '다음 줄'에 새 블록으로 삽입한다(같은 줄 병기 아님).
-                # 예산 초과분은 줄기 없는 연속 줄 문법(공백 나열)으로 접지
-                # 않으면 NoWrap 콘솔에서 가로로 침범한다.
-                chunks = _wrap_by_width(text, TREE_TOTAL_WIDTH)
-                joined = "\n" + ("\n" + " " * STEMLESS_CONT_WIDTH).join(chunks)
-                cursor.insertText(joined, fmt)
-                # 삽입 후 커서가 남아 가로 스크롤을 밀지 않게 원점 복귀
-                hsb = self.te.horizontalScrollBar()
-                hsb.setValue(0)
-                return True
-            b = b.previous()
-        return False
 
 TAIL_PADDING_BLOCKS = 2  # 콘솔 바닥에 상시 유지하는 여백 빈 블록 수
 RIGHT_PADDING_PX = 20  # 픽셀 기반 절단 시 viewport 우측에 남기는 가독성 여백 (한글 1자 너비)

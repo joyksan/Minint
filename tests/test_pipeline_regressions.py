@@ -52,11 +52,13 @@ def test_finalizer_finalize_success_no_nameerror(monkeypatch):
 
 def test_finalizer_finalize_cancel_emits_abort(monkeypatch):
     """취소 마감 — ABORT scope 계산(구 NameError 지점) 통과 + 실패 카운트 발화."""
+    from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+
     events = []
     monkeypatch.setattr(
         minint.core.diagnostics.raw_log_handler, "raw", lambda *a, **k: events.append(a[1] if len(a) > 1 else None))
     ctx = _ctx(canceled=True)
-    ok = finalize(ctx, 1, [("https://x", "boom")], 0)
+    ok = finalize(ctx, 1, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
     assert ok is False
     assert ctx.finished_all.calls == [(0, 1)]
     statuses = [getattr(e, "status", "") for e in events if e is not None]

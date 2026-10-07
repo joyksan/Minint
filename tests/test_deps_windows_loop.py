@@ -14,7 +14,7 @@ from minint.infra.provisioning.resolver import (
     get_platform_asset_filters,
 )
 from minint.infra.provisioning.verifier import Verifier, VerifyResult
-from minint.infra.updater import _ffmpeg_version
+from minint.infra.updater import _ffmpeg_version_from_text
 
 
 def test_windows_platform_asset_filters_prevent_linux64():
@@ -78,9 +78,9 @@ def test_verifier_extracts_ffmpeg_version(tmp_path):
 
 
 def test_updater_ffmpeg_version_git_snapshot():
-    """_ffmpeg_version extracts git snapshot version or falls back gracefully."""
+    """원문 파싱은 텍스트 전용 함수로 — 경로/원문 혼동 금지 (B7/D-F6)."""
     raw = "ffmpeg version N-126826-gc0e8b139fd-20260924 Copyright (c) 2000-2026"
-    assert _ffmpeg_version(raw) == "N-126826-gc0e8b139fd-20260924"
+    assert _ffmpeg_version_from_text(raw) == "N-126826-gc0e8b139fd-20260924"
 
 
 def test_manifest_is_stale_with_base_dir_detects_missing_file(tmp_path):

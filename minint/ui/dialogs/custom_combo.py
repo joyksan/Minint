@@ -21,6 +21,9 @@ from PySide6.QtWidgets import (
 
 from minint.ui import theme
 
+# [B8/A-F9] 힌트 역할 — 이름·힌트 합성 문자열의 매번 분할 대신 모델에 보관.
+HintRole = Qt.ItemDataRole.UserRole + 1
+
 # ── 컨테이너 선택지 (P3-17) ───────────────────────────────────────────────
 CONTAINER_OPTIONS = (
     ("mkv", "mkv   ·  all codecs (H.264/HEVC/AV1/VP9 + AAC/Opus)"),
@@ -160,7 +163,12 @@ class _TuiComboDelegate(QStyledItemDelegate):
         )
         if override and in_popup:
             text = self._combo.itemText(index.row())
-        head, found, tail = text.partition(sep)
+        # [B8/A-F9] 모델 HintRole 우선 — 매번 partition은 폴백(외부 모델 호환).
+        hint = index.data(HintRole)
+        if hint:
+            head, found, tail = text, True, hint
+        else:
+            head, found, tail = text.partition(sep)
 
         painter.save()
         painter.fillRect(option.rect, Qt.GlobalColor.transparent)

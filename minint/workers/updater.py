@@ -182,32 +182,10 @@ class UpdateWorker(QThread):
         #   승자처럼 내보내게 된다 — 그것이 실측된 결함 그 자체다.
         gate_failures = list(dict.fromkeys(blocking + rebuild))
         if not gate_failures:
-            summary_parts = []
-            for label, _, ver, gate in results:
-                v = str(ver).strip()
-                # 절대 경로(" at C:\...") 이전의 순수 버전 정보만 추출
-                clean_ver = v.split(" at ")[0].strip()
-                if label == "ytdlp":
-                    summary_parts.append(f"ytdlp {clean_ver}")
-                elif label == "ffmpeg":
-                    # git 빌드 번호 등 간결화 (예: N-126889 또는 7.1)
-                    if clean_ver.startswith("N-"):
-                        short_ff = "-".join(clean_ver.split("-")[:2])
-                    else:
-                        short_ff = clean_ver.split("-")[0]
-                    summary_parts.append(f"ffmpeg {short_ff or clean_ver}")
-                elif label == "node":
-                    summary_parts.append(f"node {clean_ver.split('.')[0] if '.' in clean_ver else clean_ver}")
-                elif label in ("pot", "bgutil"):
-                    # [v3.13.0 수정] "pot active"를 라벨로 하드코딩하지 않는다.
-                    # 종전엔 label만 보고 무조건 "active"를 붙여서
-                    # "build needed"(빌드 없음)인데도 "pot active"가 찍혔다.
-                    # 이제 **gate**가 말한다(ADR-018: enum 비교).
-                    summary_parts.append(
-                        "pot active" if gate is Gate.OK else f"pot {gate.value}"
-                    )
-            dedup_parts = list(dict.fromkeys(summary_parts))
-            summary_str = " · ".join(dedup_parts)
+            # [B8/C-F10] 버전 요약은 단일 헬퍼 — 중복 split 금지.
+            from minint.infra.updater import summarize_env_versions
+
+            summary_str = summarize_env_versions(results)
             # [READY 승격 — 2026-10-01]
             # 종전엔 여기서 `Environment ready`를 직접 발행했다. 그러나 이
             # 워커는 deps 검사만 하고 **heal을 모른다.** POTWorker prewarm이

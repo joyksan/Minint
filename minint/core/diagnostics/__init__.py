@@ -19,7 +19,6 @@ from minint.core.diagnostics.log_emitter_service import (
     emit_event,
     emit_progress,
     format_log_line,
-    is_tui_line,
     visibility_of,
 )
 from minint.core.diagnostics.log_event import STAGES, STATUSES, LogEvent
@@ -46,7 +45,6 @@ __all__ = [
     "emit_progress",
     "error_log_handler",
     "format_log_line",
-    "is_tui_line",
     "log",
     "log_emitter_service",
     "log_event",

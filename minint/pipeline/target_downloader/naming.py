@@ -2,7 +2,9 @@
 
 - 치지직 파일명 생성 (_chzzk_filename)
 - YouTube ID 추출 (_extract_yt_id)
-- YouTube 라이브 URL 판별 (_is_youtube_live_url)
+
+[B8/C-F12] `_is_youtube_live_url` 삭제 — classifier에 해당 메서드도 없고
+호출부도 없어 폴백이 사실상 주경로였다. 라이브 판정은 classifier kind로.
 """
 from __future__ import annotations
 
@@ -56,12 +58,3 @@ def _extract_yt_id(url: str) -> str | None:
         if m:
             return m.group(1)
     return None
-
-
-def _is_youtube_live_url(ctx, url: str) -> bool:
-    """현재 항목이 YouTube 라이브 URL인지 확인."""
-    try:
-        return ctx.classifier.is_youtube_live(url)
-    except AttributeError:
-        # classifier 미주입 시 폴백
-        return "youtube.com/live" in url or "youtu.be/" in url and "live" in url
