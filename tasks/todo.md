@@ -7,6 +7,15 @@
 > 공통 검증: `uv run pytest tests/ -q` + `uv run ruff check`
 > 원자성: 1 Task = 1 커밋 (`design_philosophy.md` §6.1). `C-DEAD-*` 묶음은 커밋 단위로 분할.
 > 문서 동기화: 코드 변경 시 관련 docs/ (가드레일·LOGGING_POLICY·event_bus_map·TESTING_GUIDE) 같은 커밋에 갱신.
+>
+> ## 핵심 철학: tech deps를 녹이고, 그 씨앗이 될 만한 것을 미리 정리한다.
+> - 구현 의도와 기능을 존중한다 — "중복처럼 보여도" 의도가 있으면 살린다 (G10 판별표).
+>   제외는 실패가 아니라 감사 결과다. 단, 제외 판단이 뒤집히면 즉시 번복한다 (C-6·K-17 선례).
+> - ## 리스크 수용도 (릴리스 전제): 원자적 실행이면 중 리스크까지 감수한다.
+>   - 수용: 항목당 1커밋 + 전량 pytest + ruff. 깨지면 해당 커밋만 revert (bisection 불필요).
+>   - 불수용: 무음 데이터 손실형 (경로 오지정 수 GB), 양 OS 미검증 플랫폼 분기, 사용자 가시 회귀 중 복구 불가형.
+>   - 경계: 테스트가 깨지면 스위프 가정 오류 — 중단하고 실측한다 (G9 원칙).
+>   - 베이스라인: 1458→1459 passed (2026-10-08). 매 커밋 green 유지.
 
 ---
 
@@ -146,16 +155,16 @@ flowchart TD
 - [x] **U-SPEED** (W-12 + D-6 + X-8 + G): `core.speed_window.format_speed` 단일화 (executor 의미 `M/s`). reset·99.9 클램프·음수 방어는 실측済 (이미 구현됨).
 - [x] **U-ERR** (G-4): sha 파서 3벌 → `_parse_btbn_checksums` 단일화 (lstrip 공백 해소). 제외: D-2 전량 (38 문자열 호출처 + action allowlist 필터링이 살아있음 — 이중 아님), host 승격 2벌 (provisioning 파이프라인 vs bottle 폴백, 양쪽 live·tested).
 - [x] **U-PROV-CHAIN** (F-7): `updater._exe_suffix` 중복본 삭제 (registry 본은 `os_platform` 위임). 제외: G-1 퍼사드 (bridge 4호출 + lock 소유 — 제거 시 결합 증가), `_emit` 4벌 (committer 최소·installer/planner 동일·executor 확장 — 병합 시 drift 위험, e2e 커버), `_safe_extract` (단일출처 위임 계약), pot_server `_kill` (파사드 재수출 — F-MIGRATE-PROV로) · `assign_to_job_object` (tested) · sync 쌍생 (live 패턴).
-- [x] **U-CTRL-TABLE** (C-1/C-2): 제외 — C-1 4지선은 컴포넌트별 상이 로직 (순서 계약 포함, 표 강제 시 추상화 부채), C-2 핸들러 5종 본문 상이 (등록 5줄 표 순회는 이득 0). 살릴 것 없음.
-- [x] **U-NOTE-GATE** (C-4/C-6): 제외 — C-4는 2026-10-01 수정으로 이미 단일식 (`mode`·`force_tui` 항은 prewarm 게이팅이라 삭제 불가. 보고서 1줄안은 회귀), C-6 함수→메서드는 스타일 churn (Qt-무의존 설계 의도와 반대, 테스트 10곳 수정).
-- [x] **U-CLIENT** (K-19): 1함수 파일 `playlist.py` → flatten 인라인. 제외: K-17 `_apply_client_opts` (의도적 tombstone + 0호출 테스트), K-18 (계약 상이), K-20 (특정 불가 + SSOT 영역).
+- [x] **U-CTRL-TABLE** (C-1/C-2): 제외 — C-1 4지선은 컴포넌트별 상이 로직 (순서 계약 포함, 표 강제 시 추상화 부채), C-2 핸들러 5종 본문 상이 (등록 5줄 표 순회는 이득 0). 살릴 것 없음. → F-HEAL-TABLE (Phase 4) 이관: 내부언어 통일 후 표 단일화.
+- [x] **U-NOTE-GATE** (C-4/C-6): C-4 제외 (이미 단일식 — 보고서 1줄안은 prewarm 회귀). C-6 실행済 (ba2f08f): GateState 메서드화 — Qt-무의존 유지 확인 후 번복.
+- [x] **U-CLIENT** (K-19 + K-17): playlist 인라인 + `_apply_client_opts` tombstone 삭제 (b189284). live 크래시 (`forced=None` TypeError) 수리. 대체 장치: 저장소 전역 AST 금기 테스트 + f3 출력 계약.
 - [x] **U-HIST** (D-7): 제외 — main shutdown 직접 기록 + dispatcher 실패 기록은 의도적 우회 (버스 사망 시 기록 경로). 단일 진입 강제 시 종료 로그 상실.
-- [x] **U-RESOLVE** (F-3/F-4/F-5): 제외 — F-3은 가드레일 §2 (config SSOT)와 충돌, F-4는 tested verdict 경로, F-5는 live fetcher + live 단일 호출 (urlretrieve 교체 시 진행·재시도 의미 변경).
+- [x] **U-RESOLVE** (F-3/F-4/F-5): 제외 — F-3은 경로 SSOT가 `config.writable_base()` (`~/Library/Application Support/Minint`·`%LOCALAPPDATA%/Minint`)라 `os_platform` 수렴과 충돌, F-4는 tested verdict 경로, F-5는 live fetcher + live 단일 호출 (urlretrieve 교체 시 진행·재시도 의미 변경).
 - [x] **U-PROBE-G** (G-10): ghcr 토큰 2벌 → registry 단일화. 제외: G-8 (macOS에서 Windows 분기 검증 불가 — 유보), G-11 (stdlib 지연 import 이동은 효과 0).
 - [x] **U-YT-VERSION** (Y-6): 제외 — exe 버전 vs 패키지 버전은 서로 다른 산출물 (updater.py:100 주석 명시). 단일화 시 판정 합침.
 - [x] **U-MEDIA** (K-1~K-7): 제외 — 전량 실측 반증. picker는 층위 API (호출자 존재), ID는 §3-57 준수済 (`base`는 retention 테스트가 유지 명령), bitrate는 단위 계약 상이, codec overlay는 기하 민감 상이, spans는 단일.
 - [x] **U-THEME** (U-8/U-9): 제외 — U-8은 특정 불가 (팔레트 상수가 이미 단일출처, 87 hex는 정의+참조), U-9 프록시는 테스트 호환층 (fallback 주석 명시).
-- [x] **U-STDLIB** (W-13~15/F-10/K-14~16/Y-8): 제외 — 176곳·16파일 일괄 전환은 위험(PosixPath `.decode()` 실측 선례 — str 경계가 계약). 미관 이득 < 경로 버그 위험.
+- [x] **U-STDLIB** (W-13~15/F-10/K-14~16/Y-8): 제외 (당장은) — 176곳·16파일 일괄 전환은 위험. → F-STDLIB (Phase 4) 이관: 파일 단위 점진 전환 + 양 OS 검증.
 
 ### 성과 (Phase 2 — 2026-10-08, 커밋 5개, 전량 1458 passed)
 
@@ -197,6 +206,9 @@ flowchart TD
 
 - [ ] **F-ENUM** (G-12/K-10): 판정 enum 5벌 통일 (Phase 3 완료 후).
 - [ ] **F-EMIT-FACTORY** (D-1/W-5): emit 5종 단일 팩토리. 살아있는 발행자 수십 곳 구조 변경이라 설계 필요 (Phase 3 완료 후).
+- [ ] **F-ERR-MIGRATE** (D-2 이관): 문자열 38 호출처 → typed 점진 이전. 방법: 호출처당 `classify()` 선행 + 코드 분기 (튜플·코드 전달, 문자열 파싱 금지). allowlist 필터 의미 보존. 호출처당 1커밋.
+- [ ] **F-HEAL-TABLE** (C-1 이관): 전제 — 컴포넌트별 heal 내부언어 (성공·실패 이벤트형) 먼저 통일. 그 후 표 단일화. 순서 계약 유지.
+- [ ] **F-STDLIB** (U-STDLIB 이관): 파일 단위 점진 전환 + 양 OS 검증. 빅뱅 금지. str 경계 계약 (PosixPath 선례) 준수.
 - [ ] God-object 분할은 범위 밖 — 기록만 (구조 작업).
 
 ---
@@ -446,8 +458,41 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
 
 ### G10. 제외 사유 패턴집 — "중복처럼 보이는 것" 판별표 (후보, Phase 2 실측)
 
-> Phase 2에서 9개 항목이 제외됐다. 제외는 실패가 아니라 감사 결과다.
-> 동일 패턴이 Phase 3-4에 나오면 이 표로 1차 판정한다.
+> 제외는 실패가 아니라 감사 결과다. 동일 패턴이 Phase 3-4에 나오면 이 표로 1차 판정한다.
+> 단, 제외 판단이 뒤집히면 즉시 번복한다 (C-6·K-17 선례 — tombstone 행은 철회됨).
+
+| 패턴 | 예시 | 판정 |
+|---|---|---|
+| 단위 계약 상이 | bitrate kbps vs bps, sha raise vs None | 제외 (합치면 의미 변경) |
+| 기하·폭 민감 | overlay codec 위임, 8폭 속도 | 제외 (테스트+시각 회귀) |
+| SSOT 충돌 | F-3 경로 (config §2), Y-6 exe vs 패키지 | 제외 (가드레일 우선) |
+| 검증 불가 | G-8 Windows 분기, 16파일 경로 일괄 | 제외·유보 (실기 확인 전까지) |
+| 의도적 tombstone | ~~`_apply_client_opts` 0호출 테스트~~ (철회 — Q5 구조 해법으로 대체) | 구조 보장으로 대체 (G11) |
+| 이미 해소済 | C-4 단일식, §3-56 reset·클램프 | 완료 표시 (재작업 금지) |
+| 층위 API | picker lines/table/block | 제외 (호출자 존재) |
+
+### G11. 순정 위임 구조 보장 방법론 (후보, Q5 실측)
+
+> "호출하지 마" 주석 + 0호출 테스트는 깨지기 쉬운 규율이다 (live 크래시 실측:
+> live_recorder가 2-param no-op에 `forced=None` 전달 → YouTube 라이브 전멸).
+> 구조로 막는다:
+
+1. **저장소 전역 AST 금기 테스트** (`test_no_client_guess_repo_wide`):
+   `player_client(s)`·`client_chain`·`forced_client`·구 체인명이 실행 코드에 있으면 실패.
+   주석·문자열은 허용. tombstone보다 강력 — 이름 자체가 부활 불가.
+2. **출력 계약 테스트** (`test_no_client_guessing_keys`, f3): 최종 opts에
+   `player_client` 키 부재 단언. 진입 경로가 바뀌어도 최종 산출물이 보장된다.
+3. **tombstone 삭제**: 1+2가 있으면 no-op 헬퍼·거짓 주석("계약 테스트가 단언한다")은
+   제거. 거짓말하는 주석이 진짜 버그(`forced` TypeError)를 숨겼다.
+- 승격안 (불변식): "금지 사항은 주석이 아니라 테스트로 막는다. tombstone은
+  구조 보장(test 2층)이 있을 때만 삭제한다."
+
+### G12. frozen 배포는 --onedir (결정 기록, 라이센스 관련)
+
+- `onefile` 72MB 매실행 전개 (ADR-015 11.7초) + 번들 라이센스 문제를 `--onedir`로 해소.
+- 영향: frozen 경로 레이아웃 전제 (`_MEIPASS` 미사용은 유지). 수급·검증 경로는
+  `writable_base()` 기준이라 무관. F-3·U-RESOLVE 재개 시 onedir 레이아웃 기준으로 설계.
+- 회귀 테스트: `test_build_spec_contract.py` (번들 명세 계약).
 
 | 패턴 | 예시 | 판정 |
 |---|---|---|
