@@ -411,14 +411,11 @@ def _content_marker_rels(name: str, root: Path) -> list[str]:
 
 
 def _sha256_file(path: Path) -> str:
-    """파일 내용 해시 — 설치 직후·실행 실패 시에만 호출한다 (기동 경로 아님)."""
+    """파일 내용 해시 — `hashlib.file_digest` 단일 호출 (청크 크기는 다이제스트와 무관)."""
     import hashlib
 
-    digest = hashlib.sha256()
     with open(path, "rb") as stream:
-        for chunk in iter(lambda: stream.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def hash_content_markers(name: str, root: Path | str) -> dict[str, str]:

@@ -40,14 +40,14 @@ base_library.zip)는 이 프로젝트가 만든 산출물이라 배포판에 존
 신뢰받는 구조가 되면 안 되므로, 매니페스트가 없거나 손상됐으면
 "미검증"으로 수렴한다.
 """
-import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from minint.infra.provisioning.manifest import _sha256_file as _sha256
+
 MANIFEST_FILENAME = "payload.manifest.json"
 SCHEMA_VERSION = 1
-_CHUNK = 1 << 20  # 1MB
 
 # 2단계(무조건 해시) 대상 — 네이티브 바이너리와 파이썬 진입 아카이브.
 #
@@ -78,14 +78,6 @@ _CRITICAL_SUFFIXES = frozenset(
         ".zip",     # base_library.zip — 표준 라이브러리 묶음
     }
 )
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(_CHUNK), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def manifest_path(root) -> Path:
