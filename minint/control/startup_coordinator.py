@@ -73,6 +73,9 @@ class StartupCoordinator(QObject):
         self._env_summary: str = ""
         # [이중 보고 방지] Qt Signal + EventBus가 같은 완료를 두 번 보고한다.
         self._upgrade_summary: str | None = None
+        # [B6] READY 합성 판정용 구조 카운터 — 요약 문자열을 읽지 않는다.
+        self._upgrade_changed: int = 0
+        self._upgrade_failed: int = 0
         # [수급 동사 — fetch/heal/update] 첫실행 수급을 "update"라 부르면
         # 거짓말이다. 동사는 수급을 시작한 쪽(MainWindow)이 상태 기계로
         # 정한다 — 로그 문자열을 읽지 않는다(§48). EventBus 경로는 동사
@@ -234,7 +237,8 @@ class StartupCoordinator(QObject):
         from minint.core.event_bus import UpgradeDone
 
         assert isinstance(event, UpgradeDone)
-        self.report_upgrade(bool(event.ok), event.summary)
+        self.report_upgrade(bool(event.ok), event.summary,
+                            changed=int(event.changed), failed=int(event.failed))
 
     def on_bus_pot_finished(self, event) -> None:
         """POT 완료 → pot 보고."""
@@ -261,7 +265,8 @@ class StartupCoordinator(QObject):
         b.on(_bus_mod.PotFinished, self.on_bus_pot_finished)
         b.on(_bus_mod.DepsMissing, self.on_bus_missing)
 
-    def report_upgrade(self, ok: bool, summary: str, kind: str | None = None):
+    def report_upgrade(self, ok: bool, summary: str, kind: str | None = None,
+                       changed: int = 0, failed: int = 0):
         with self._lock:
             # 동사는 멱등 메타데이터다 — 중복 보고를 버려도 동사 정정은 살린다.
             # (Qt가 늦게 와도 READY 발산 전에 동사가 바로선다.)
@@ -274,6 +279,9 @@ class StartupCoordinator(QObject):
                 return
             self._state.set_upgrade(True)
             self._upgrade_summary = summary
+            # [B6] READY 합성 판정은 구조 필드로 — 요약 문자열 파싱 금지.
+            self._upgrade_changed = int(changed)
+            self._upgrade_failed = int(failed)
             if ok:
                 # 업그레이드 성공 시 초기 미설치로 인한 deps 에러 리셋 및 정상화
                 self._state.set_deps(True)
@@ -294,9 +302,12 @@ class StartupCoordinator(QObject):
 
     def report_pot(self, ok: bool, msg: str, env_summary: str = ""):
         with self._lock:
-            status = msg if ok else "failed"
-            # [HANDOVER §9.4] prewarm 완료(staged) 및 gate 완료(ready) 시 pot_ready=True 승격
-            ready = ok and status in ("ready", "staged")
+            from minint.core.event_bus import PotState
+
+            status = msg if ok else PotState.FAILED.value
+            # [HANDOVER §9.4] prewarm 완료(staged) 및 gate 완료(ready) 시 pot_ready=True 승격.
+            # [B6] 토큰 리터럴 비교 금지 — SSOT enum 멤버십으로.
+            ready = ok and status in (PotState.READY.value, PotState.STAGED.value)
             # [근거 갱신 — 2026-10-01]
             # deps 첫 검사는 heal **이전**에 끝난다. 그 결과는 손상 당시 상태다
             # ("ffmpeg not installed"). heal이 성공한 뒤에도 옛 근거가 남으면
@@ -388,7 +399,9 @@ class StartupCoordinator(QObject):
                 # 한 줄에 합성한다. 단독 `update ...` 줄 + READY 줄의 2줄 팽창을 막는다.
                 # 버전 요약(env_summary)은 정보 밀도를 해치므로 합성하지 않고 F12 전용.
                 update_summary = (self._upgrade_summary or "").strip()
-                if update_summary and "0 components" not in update_summary:
+                # [B6] 요약 문자열 `"0 components" not in` 판정 폐지 — 구조 필드로.
+                # changed>0(갱신됨) 또는 failed>0(실패 요약 있음)일 때만 합성한다.
+                if update_summary and (self._upgrade_changed > 0 or self._upgrade_failed > 0):
                     ready_msg = f"{self._upgrade_kind} {update_summary} — Environment ready"
                 else:
                     ready_msg = "Environment ready"

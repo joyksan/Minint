@@ -33,6 +33,8 @@ class DownloadResult:
     error: str | None = None
     bytes_downloaded: int = 0
     sha256: str | None = None
+    # [B6/C-F3] 원인 예외 보관 — 문자열 역추론 없이 타입으로 판정한다.
+    exc: BaseException | None = None
 
 
 ProgressCallback = Callable[[str, int, int, float, float], Awaitable[None]]
@@ -137,6 +139,7 @@ class ParallelDownloader:
             task=task,
             success=False,
             error=err_msg,
+            exc=last_error,
         )
 
     @staticmethod

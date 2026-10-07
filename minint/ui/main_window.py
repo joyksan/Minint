@@ -1459,7 +1459,7 @@ class MainWindow(QMainWindow):
         # [P5] 수급 진행 하트비트 → 폴백 타이머 연장
         self.update_worker.start()
 
-    def _on_upgrade_done(self, ok: bool, summary: str):
+    def _on_upgrade_done(self, ok: bool, summary: str, changed: int = 0, failed: int = 0):
         """업그레이드 완료 수신 — 실패 목록 리셋 및 prewarm 순차 실행."""
         # [수급 동사] orchestrator 상태 기계가 무엇을 돌렸는지 안다 —
         # PROVISIONING=첫수급(fetch), REPAIRING=복구(heal), 그 외=갱신(update).
@@ -1476,7 +1476,8 @@ class MainWindow(QMainWindow):
             self._dependency_orchestrator.complete_repair(ok)
         if ok:
             self._deps_failed = []
-        self._startup_coord.report_upgrade(ok, summary, kind=kind)
+        self._startup_coord.report_upgrade(ok, summary, kind=kind,
+                                           changed=changed, failed=failed)
         # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
         # [Task 5] deps-ok 경로(1324)와 동일한 가드 — 이미 시작했으면 재호출 금지.
         # 종전엔 가드 없이 `ensure_ready`를 직접 불러 이중 기동이 가능했다

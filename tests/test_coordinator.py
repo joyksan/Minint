@@ -583,8 +583,8 @@ class TestDepsGateSemantics:
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append((stage, status, msg))
         coord.report_deps(True, "deps ok")
-        coord.report_upgrade(True, "1 components provisioned")
-        coord.report_upgrade(True, "1 components provisioned")  # EventBus 재보고
+        coord.report_upgrade(True, "1 components provisioned", changed=1)
+        coord.report_upgrade(True, "1 components provisioned", changed=1)  # EventBus 재보고
         coord.report_pot(True, "staged")
         assert captured == [("SYS", "READY", "update 1 components provisioned — Environment ready")], (
             f"중복 보고가 TUI를 늘렸다: {captured}"
@@ -630,9 +630,9 @@ class TestForceUnlockRemoved:
         coord._emit = lambda stage, status, msg, **kw: captured.append((stage, status, msg))
         coord.report_deps(True, "deps ok")
         if kind is None:
-            coord.report_upgrade(True, "4 components provisioned")
+            coord.report_upgrade(True, "4 components provisioned", changed=4)
         else:
-            coord.report_upgrade(True, "4 components provisioned", kind=kind)
+            coord.report_upgrade(True, "4 components provisioned", kind=kind, changed=4)
         coord.report_pot(True, "staged")
         assert captured == [("SYS", "READY", f"{verb} 4 components provisioned — Environment ready")], (
             f"동사가 틀렸다: {captured}"

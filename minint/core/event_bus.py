@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import Enum
 
 # ── 제어 이벤트 정의 (불변 dataclass) ──────────────────────────────
 
@@ -52,10 +53,12 @@ class StaleFound:
 
 @dataclass(frozen=True)
 class UpgradeDone:
-    """일괄 수급 완료."""
+    """일괄 수급 완료 — READY 합성 판정은 changed/failed 구조 필드로 (B6)."""
 
     ok: bool = False
     summary: str = ""
+    changed: int = 0
+    failed: int = 0
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,20 @@ class PotStatus:
     """POT 상태 토큰. raw 버스 로그용이 아니라 상태 전이 판단용이다."""
 
     status: str = ""
+
+
+class PotState(str, Enum):
+    """POT 모드 열거 (B6/C-F7) — `"ready" in msg` 문자열 역추론 제거용 SSOT.
+
+    값은 기존 토큰 문자열과 동일해 Qt Signal·버스 페이로드 계약이 유지된다.
+    """
+
+    IDLE = "idle"
+    PREWARM = "prewarm"
+    GATE = "gate"
+    STAGED = "staged"
+    READY = "ready"
+    FAILED = "failed"
 
 
 @dataclass(frozen=True)

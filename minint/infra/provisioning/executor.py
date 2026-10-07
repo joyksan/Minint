@@ -36,6 +36,9 @@ class ProvisionResult:
     error: str | None = None
     action: str = ""
     sha256: str = ""
+    # [B6/C-F3] 구조 실패 코드 — 있으면 호출부가 문자열을 읽지 않는다.
+    # None이면 레거시 문자열 분기가 받는다 (잔여, 제거 예정).
+    code: object = None
 
 
 _SCOPE_MAP = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "bgutil": "BGUT", "pot": "POT"}
@@ -683,6 +686,14 @@ class Executor:
             error_msg = dl_result.error if dl_result else "download task vanished"
             # [v3.13.0 P3-6] 분류 요약 — 원문은 F12로.
             # [A1] 동일 사건 이중 발행 제거 — 원문은 같은 발행의 detail로 싣는다.
+            # [B6/C-F3] 원인 예외가 있으면 구조 코드 동봉 — 호출부가 문자열을 읽지 않는다.
+            from minint.infra.provisioning.downloader import ChecksumMismatchError
+            code = None
+            if dl_result is not None and isinstance(
+                getattr(dl_result, "exc", None), ChecksumMismatchError
+            ):
+                from minint.infra.components_registry import FfmpegErr
+                code = FfmpegErr.CHECKSUM_MISMATCH
             self._emit("DEPS", "FAIL", scope,
                        log_error.summarize(
                            f"download failed: {error_msg}",
@@ -691,7 +702,7 @@ class Executor:
                        component_id=comp_id, is_progress=False, is_error=True,
                        pct=pct, speed=speed, nm=nm, detail=error_msg)
             return ProvisionResult(
-                plan.component, False, error=error_msg, action="fail"
+                plan.component, False, error=error_msg, action="fail", code=code,
             )
 
         # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'

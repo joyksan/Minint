@@ -247,8 +247,13 @@ class DownloadWorker(QThread):
                     pass
                 # [Watchdog] 대상 완료 후 하트비트
                 self._download_watchdog.heartbeat()
+        except _pe.UserCanceledDownload:
+            # [B6] 취소는 실패가 아니다 — 전용 예외 우선 처리 (문자열 매칭 폐지).
+            # hook이 취소를 raise하면 여기서 정리 없이 통과한다.
+            pass
         except Exception as ex:  # noqa: BLE001
-            if "CANCELED_BY_USER" not in str(ex) and "중지되었습니다" not in str(ex) and not self.state["canceled"]:
+            # [B6] 1차 판정은 구조 신호 — 문자열 매칭("CANCELED_BY_USER"/한글) 폐지.
+            if not self.state["canceled"]:
                 _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 report_error(str(ex))
         finally:

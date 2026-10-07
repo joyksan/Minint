@@ -24,6 +24,15 @@ def _provision_ffmpeg_sync(log_func):
         res = bridge.provision_component_sync("ffmpeg", log_func=log_func)
         if res is None or res.success:
             return components.FfmpegErr.OK
+        # [B6/C-F3] 구조 코드 우선 — 문자열 역추론은 code 없을 때만 폴백한다.
+        if getattr(res, "code", None) is not None:
+            code = res.code
+            if isinstance(code, components.FfmpegErr):
+                return code
+            try:
+                return components.FfmpegErr(code)
+            except ValueError:
+                pass
         err_msg = (res.error or "").lower()
         if "incompatible" in err_msg:
             return components.FfmpegErr.BINARY_INCOMPATIBLE

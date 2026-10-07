@@ -38,7 +38,7 @@ class UpdateWorker(QThread):
     # [Perf] ready 게이트는 로컬 판정으로 즉시 열고, PyPI 조회 결과는 뒤따른다.
     # 게이트는 deps_ok(검사 완료)만 필요하므로 네트워크가 게이트를 막지 않는다.
     stale_found = Signal(list)
-    upgrade_done = Signal(bool, str)
+    upgrade_done = Signal(bool, str, int, int)
     deps_failed = Signal(list)
 
     def __init__(self, parent=None, upgrade=False, stale_updates=None, channel='stable', check_updates=True):
@@ -66,7 +66,7 @@ class UpdateWorker(QThread):
             raw_log.raw("deps", LogEvent(stage="DEPS", status="FAIL", scope="DEPS",
                                          msg=f"worker crash: {e}", is_error=True), to_tui=True)
             if self.upgrade:
-                self.upgrade_done.emit(False, "worker crash")
+                self.upgrade_done.emit(False, "worker crash", 0, 0)
             else:
                 self.check_done.emit([])
 
@@ -341,7 +341,7 @@ class UpdateWorker(QThread):
         except Exception as e:  # noqa: BLE001 — 프로비저닝 예외는 raw 버스 + 거부 발행
             import traceback
             raw_log.raw("deps", f"provisioning error: {e}\n{traceback.format_exc()}", is_error=True)
-            self.upgrade_done.emit(False, f"provisioning error: {e}")
+            self.upgrade_done.emit(False, f"provisioning error: {e}", 0, 0)
             return
 
         outcomes = [ComponentUpdateResult.from_provision(r) for r in results]
@@ -366,11 +366,14 @@ class UpdateWorker(QThread):
             if failed
             else f"{len(ok)} components provisioned"
         )
-        self.upgrade_done.emit(ok_overall, summary)
+        # [B6] READY 합성 판정용 구조 필드 — 요약 문자열 파싱 금지.
+        n_changed = sum(1 for result in ok if result.changed)
+        self.upgrade_done.emit(ok_overall, summary, n_changed, len(failed))
         # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
         try:
             from minint.core import event_bus as _bus_mod
 
-            _bus_mod.emit(_bus_mod.UpgradeDone(ok=bool(ok_overall), summary=summary))
+            _bus_mod.emit(_bus_mod.UpgradeDone(ok=bool(ok_overall), summary=summary,
+                                              changed=n_changed, failed=len(failed)))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
             pass
