@@ -178,11 +178,6 @@ class DownloadWorker(QThread):
             dependency_orchestrator=self._dependency_orchestrator,
         )
 
-    def _reset_loop_state(self):
-        """매 타겟마다 필요한 상태 변수들을 한 번에 초기화 (worker 내부용)."""
-        self._last_tick_t = 0.0
-        self._tick_file = None
-        self._tick_last = 0
 
     def run(self):
         """DownloadWorker 메인 스레드 — 세션 종료 통지는 반드시 정확히 한 번."""

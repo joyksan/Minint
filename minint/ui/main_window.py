@@ -962,8 +962,6 @@ class MainWindow(QMainWindow):
                 ),
             )
 
-    def format_target_url(self, url, max_len=50):
-        return log_emitter.format_target_url(url, max_len)
 
     def open_settings(self):
         if hasattr(self, "settings_dlg") and self.settings_dlg and self.settings_dlg.isVisible():

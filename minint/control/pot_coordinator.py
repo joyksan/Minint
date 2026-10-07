@@ -615,14 +615,6 @@ class POTCoordinator(QObject):
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 누락 보고를 막지 않음
             pass
 
-    @staticmethod
-    def _emit_bus_progress() -> None:
-        try:
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.PotProgress())
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
-            pass
 
     def ensure_ready(self, mode="gate"):
         if mode not in {"prewarm", "gate"}:
@@ -651,8 +643,6 @@ class POTCoordinator(QObject):
         worker.missing_detected.connect(self._emit_bus_missing)
         # [Followup-1] 빌드 수급 하트비트를 View로 릴레이 — 폴백 타이머 연장에 사용
         worker.heartbeat.connect(self.pot_work_tick)
-        # [v4.0.0 Phase 1] 하트비트도 버스에 태운다.
-        worker.heartbeat.connect(self._emit_bus_progress)
         worker.start()
         # [모드별 토큰] gate="starting" / prewarm="prewarm" — Coordinator가
         # 이 토큰을 raw 버스에 로그로 남긴다 (의미 왜곡 방지).

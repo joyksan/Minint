@@ -10,24 +10,12 @@ import copy
 import re
 from typing import ClassVar
 
-# [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
-# 판정 대상(`MIRROR_REGISTRY`의 yt-dlp 바이너리)과 실행 대상이 같아진다.
-# 계약: infra/ytdlp_runner.py — A형 분석(--dump-single-json) / B형 다운로드
-# / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
-from minint.infra.ytdlp import runner_service as ytdlp_runner
-
-# 테스트 및 모듈 호환성을 위한 별칭 — 타입/테스트가 `YoutubeDL`을 참조한다.
-# [주의] 이 이름은 더 이상 yt_dlp.YoutubeDL이 **아니다.** 남겨둔 이유는
-# 호출부가 아직 전환 전이기 때문이며, P3-15b 완료를 RED가 증명한다.
-YoutubeDL = ytdlp_runner.extract_info
-
 # [플러그인 기생 차단 — 여전히 필요]
 # 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이 모든 추출에
 # 자동 로딩되어 자체 deno PO 생성을 돌려 분석 스톨과 "page needs to be
 # reloaded" 실패를 유발했다. 바이너리로 전환한 뒤에는 플러그인 로딩 경로가
 # exe 옆 `yt-dlp-plugins/`로 한정되므로(ADR-008) 여기에 별도 설정이
 # 필요 없다. [TODO] P3-15d에서 exe 옆 경로로 배선한다.
-
 from PySide6.QtCore import QThread, Signal
 
 from minint.core.chzzk_client import (
@@ -53,6 +41,12 @@ from minint.core.media import (
 )
 from minint.core.text_parser import clean_ansi
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
+
+# [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
+# 판정 대상(`MIRROR_REGISTRY`의 yt-dlp 바이너리)과 실행 대상이 같아진다.
+# 계약: infra/ytdlp_runner.py — A형 분석(--dump-single-json) / B형 다운로드
+# / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
+from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 

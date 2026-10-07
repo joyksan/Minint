@@ -105,8 +105,8 @@ flowchart TD
 - [x] **C-DEAD-YT** (Y-2): probe 사슬 삭제 (docstring·가드레일 §1-29·테스트 mock 2곳 동시). Y-7 팩토리는 tool_log 삭제로 완료. 제외: Y-1 전량 (`download`·`extract_cookies`·`is_dep_fault` 전부 tested — 삭제 후 8건 실패로 복원), Y-10 (`_is_progress` 5종 테스트 계약).
 - [x] **C-DEAD-PIPE** (P-7/T-5): StreamCapability 헬퍼 5종·양 `is_live`·`_extract_yt_id`·`emit_download_header` 삭제. 제외: `add_error/errors`·`resolve_merge_container` (tested), `youtube_live` (conftest `td._lr` 패치 심 — 삭제 시 테스트 인프라 붕괴).
 - [x] **C-DEAD-UI** (U-1/U-2/U-3/V-1/V-5): 그림자 초벌 3건·무호출 메서드 4종·`groupbox_qss`·`header_bar` 통째·래퍼 3종 삭제. 제외: U-3 헬퍼·V-3 (tested), V-6 (alive), V-2 (특정 불가 — components/dialogs에 진성 그림자 0).
-- [ ] **C-DEAD-WORK** (R-7/R-8): 미호출 3건·잔재 3건.
-- [ ] **C-DEAD-X** (O-1/O-3-del/O-4/X-3): 래퍼·(삭제 선택 시) 고아·필드·PotProgress. O-3 배선 선택 시 해당 삭제 제외.
+- [x] **C-DEAD-WORK** (R-7/R-8): `_reset_loop_state`·`_RAW_VERSION_CMDS`·`YoutubeDL` 별칭 삭제. 제외: `_is_bot_block`·`_RETRY_CLIENTS` (tested), `terminate` (getattr 강제종료 경유 구조적 오버라이드 — 삭제 시 live 프로세스 누수).
+- [x] **C-DEAD-X** (O-1/O-4/X-3): 래퍼·PotProgress 발행 중단. 제외: O-3 (배선 완료), O-4 필드 (tested — ctor+읽기 단언).
 
 ## Phase 2 — 단일 영역 단일화 (층 내부)
 

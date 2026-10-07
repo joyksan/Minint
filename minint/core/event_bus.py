@@ -92,11 +92,6 @@ class PotFinished:
 
 
 @dataclass(frozen=True)
-class PotProgress:
-    """POT 빌드 수급 진행 하트비트. 무페이로드 — 게이트 워치독 연장에만 쓴다."""
-
-
-@dataclass(frozen=True)
 class DepsMissing:
     """누락 의존성 이름 목록. 표준 WARN 문구는 Coordinator가 만든다."""
 
@@ -144,7 +139,6 @@ _EVENT_TYPES: tuple = (
     UpgradeDone,
     PotStatus,
     PotFinished,
-    PotProgress,
     DepsMissing,
     StartupUnlocked,
     AnalyzeResult,

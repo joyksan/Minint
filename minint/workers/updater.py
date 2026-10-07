@@ -24,14 +24,6 @@ from minint.core.diagnostics.log_event import LogEvent
 from minint.infra import updater
 from minint.infra.provisioning.verdict import Gate
 
-# CLI 원문 캡처 대상 — (label, args). _do_check에서 updater.cli_raw로 실행된다.
-_RAW_VERSION_CMDS = (
-    ("ytdlp", ("--version",)),
-    ("ffmpeg", ("-version",)),
-    ("node", ("--version",)),
-    ("npm", ("--version",)),
-)
-
 
 class UpdateWorker(QThread):
     check_done = Signal(list)
