@@ -152,10 +152,25 @@ flowchart TD
 - [x] **U-HIST** (D-7): 제외 — main shutdown 직접 기록 + dispatcher 실패 기록은 의도적 우회 (버스 사망 시 기록 경로). 단일 진입 강제 시 종료 로그 상실.
 - [x] **U-RESOLVE** (F-3/F-4/F-5): 제외 — F-3은 가드레일 §2 (config SSOT)와 충돌, F-4는 tested verdict 경로, F-5는 live fetcher + live 단일 호출 (urlretrieve 교체 시 진행·재시도 의미 변경).
 - [x] **U-PROBE-G** (G-10): ghcr 토큰 2벌 → registry 단일화. 제외: G-8 (macOS에서 Windows 분기 검증 불가 — 유보), G-11 (stdlib 지연 import 이동은 효과 0).
-- [ ] **U-YT-VERSION** (Y-6): 버전 3중 판독 SSOT.
-- [ ] **U-MEDIA** (K-1~K-7): picker·비트레이트·코덱·표엔진·기술자·ID 단일화.
-- [ ] **U-THEME** (U-8/U-9): QSS 2벌·프록시 14개 정리.
-- [ ] **U-STDLIB** (W-13~15/F-10/K-14~16/Y-8): pathlib·urlsplit·datetime 일괄.
+- [x] **U-YT-VERSION** (Y-6): 제외 — exe 버전 vs 패키지 버전은 서로 다른 산출물 (updater.py:100 주석 명시). 단일화 시 판정 합침.
+- [x] **U-MEDIA** (K-1~K-7): 제외 — 전량 실측 반증. picker는 층위 API (호출자 존재), ID는 §3-57 준수済 (`base`는 retention 테스트가 유지 명령), bitrate는 단위 계약 상이, codec overlay는 기하 민감 상이, spans는 단일.
+- [x] **U-THEME** (U-8/U-9): 제외 — U-8은 특정 불가 (팔레트 상수가 이미 단일출처, 87 hex는 정의+참조), U-9 프록시는 테스트 호환층 (fallback 주석 명시).
+- [x] **U-STDLIB** (W-13~15/F-10/K-14~16/Y-8): 제외 — 176곳·16파일 일괄 전환은 위험(PosixPath `.decode()` 실측 선례 — str 경계가 계약). 미관 이득 < 경로 버그 위험.
+
+### 성과 (Phase 2 — 2026-10-08, 커밋 5개, 전량 1458 passed)
+
+| 항목 | 커밋 | 내용 |
+|---|---|---|
+| U-EMIT | 16132c1 | 포맷터 2종 삭제. O-2/O-5 제외 |
+| U-HASH | 926c311 | file_digest 단일화 |
+| U-SPEED | 0fb630b | format_speed 단일화 (core) |
+| U-ERR | c6192d9 | sha 파서 단일화. D-2/host 제외 |
+| U-PROV-CHAIN + U-PROBE-G | 5bdde2f, 4c8f6bf | exe_suffix 중복·ghcr 토큰 단일화 |
+| U-CLIENT | ae19e7c | playlist 인라인 (amend 포함) |
+| 제외 9건 | — | CTRL-TABLE·NOTE-GATE·HIST·RESOLVE·YT-VERSION·MEDIA·THEME·STDLIB (+CLIENT/HIST 일부) |
+
+- Phase 2 교훈: "중복처럼 보이는 것" 중 live·tested·계약이 절반. 제외율이 곧 감사 품질.
+- G10 추가 예정: 제외 사유 패턴 (단위 계약 상이·기하 민감·SSOT 충돌·검증 불가).
 
 ## Phase 3 — 횡단 단일화 (그래프 순서 준수)
 
@@ -428,3 +443,18 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
   - 게이지 순서군 (`test_gauge_order_single`·bar spans) ↔ X-RND 렌더 단일화
 - 원칙: "충돌 시 테스트를 우회하지 않고 새 계약에 맞게 갱신한다 (TESTING_GUIDE 원칙 9).
   목록에 없는 테스트가 깨지면 스위프 가정 오류 — 중단하고 실측한다."
+
+### G10. 제외 사유 패턴집 — "중복처럼 보이는 것" 판별표 (후보, Phase 2 실측)
+
+> Phase 2에서 9개 항목이 제외됐다. 제외는 실패가 아니라 감사 결과다.
+> 동일 패턴이 Phase 3-4에 나오면 이 표로 1차 판정한다.
+
+| 패턴 | 예시 | 판정 |
+|---|---|---|
+| 단위 계약 상이 | bitrate kbps vs bps, sha raise vs None | 제외 (합치면 의미 변경) |
+| 기하·폭 민감 | overlay codec 위임, 8폭 속도 | 제외 (테스트+시각 회귀) |
+| SSOT 충돌 | F-3 경로 (config §2), Y-6 exe vs 패키지 | 제외 (가드레일 우선) |
+| 검증 불가 | G-8 Windows 분기, 16파일 경로 일괄 | 제외·유보 (실기 확인 전까지) |
+| 의도적 tombstone | `_apply_client_opts` 0호출 테스트 | 제외 (회귀 방지 장치) |
+| 이미 해소済 | C-4 단일식, §3-56 reset·클램프 | 완료 표시 (재작업 금지) |
+| 층위 API | picker lines/table/block | 제외 (호출자 존재) |
