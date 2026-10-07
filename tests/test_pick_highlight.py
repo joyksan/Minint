@@ -162,3 +162,81 @@ def test_original_audio_only_keeps_max_suffix():
     assert [r["id"] for r in keep(rows)] == [
         "251-1", "140-20", "251", "251-drc"]
     assert keep([]) == []
+
+
+def _tall_console(line_count=120):
+    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+    te = GridTextEdit()
+    te.resize(1200, 300)
+    te.show()
+    console = ConciseLogConsole(te)
+    for i in range(line_count):
+        console.append(f"filler line {i:03d}", False, False, None, True)
+    return console
+
+
+def test_picker_refresh_preserves_scroll():
+    """표 안 스크롤은 재조판에도 그대로 — 바닥 점프 금지 (U25)."""
+    from minint.ui.components.format_picker_overlay import (
+        FormatPickerController,
+    )
+    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+    te = GridTextEdit()
+    te.resize(1200, 300)
+    te.show()
+    console = ConciseLogConsole(te)
+    vdicts = [
+        {"format_id": f"hls-{h}p", "height": h, "fps": 30, "tbr": 500,
+         "vcodec": "avc1", "acodec": "mp4a.40.2",
+         "ext": "mp4", "protocol": "m3u8"}
+        for h in range(100, 100 + 40 * 24, 24)
+    ]
+    ctrl = FormatPickerController(vdicts, [])
+    ctrl.set_console(console)
+    ctrl.video_index = 20
+    ctrl.render_to_console()
+    sb = console.te.verticalScrollBar()
+    before = sb.value()
+    ctrl.on_down()  # 21행 — 이웃이라 뷰포트 안에 있다
+    assert console.te.verticalScrollBar().value() == before
+
+
+def test_keyboard_selection_scrolls_into_view():
+    """화면 밖 선택은 뷰포트로 데려온다 (U25)."""
+    from minint.ui.components.format_picker_overlay import (
+        FormatPickerController,
+    )
+
+    console = _tall_console()
+    vdicts = [
+        {"format_id": f"hls-{h}p", "height": h, "fps": 30, "tbr": 500,
+         "vcodec": "avc1", "acodec": "mp4a.40.2",
+         "ext": "mp4", "protocol": "m3u8"}
+        for h in range(144, 144 + 40 * 36, 36)
+    ]
+    ctrl = FormatPickerController(vdicts, [])
+    assert ctrl.is_combined is True
+    ctrl.set_console(console)
+    ctrl.render_to_console()
+
+    for _ in range(len(vdicts) - 1):
+        ctrl.on_down()
+    assert ctrl.video_index == len(vdicts) - 1
+
+    doc = console.te.document()
+    blk = doc.begin()
+    found = None
+    while blk.isValid():
+        ud = blk.userData()
+        if (getattr(ud, "verbatim", False)
+                and getattr(ud, "row_index", None) == ctrl.video_index):
+            found = blk
+        blk = blk.next()
+    assert found is not None
+    sb = console.te.verticalScrollBar()
+    rect = doc.documentLayout().blockBoundingRect(found)
+    top = rect.top() - sb.value()
+    vh = console.te.viewport().height()
+    assert 0 <= top <= vh, f"선택행이 뷰포트 밖: top={top} vh={vh}"

@@ -488,6 +488,46 @@ class ConciseLogConsole:
                 return True
         return False
 
+    def scroll_to_row(self, row_id) -> bool:
+        """행 번호 블록이 뷰포트 밖에 있으면 최소 이동으로 노출시킨다.
+
+        [U25] 키보드 선택이 화면 밖으로 나가도 스크롤이 안 따라오던 수리.
+        안에 있으면 손대지 않는다. pick 표 행(`row_index` 표시 블록) 전용 —
+        같은 번호가 여럿이면 가장 마지막(최신) 블록을 쓴다.
+        """
+        if row_id is None:
+            return False
+        try:
+            doc = self.te.document()
+            target = None
+            blk = doc.begin()
+            while blk.isValid():
+                ud = blk.userData()
+                if (getattr(ud, "verbatim", False)
+                        and getattr(ud, "row_index", None) == row_id):
+                    target = blk
+                blk = blk.next()
+            if target is None:
+                return False
+            layout = doc.documentLayout()
+            sb = self.te.verticalScrollBar()
+            rect = layout.blockBoundingRect(target)
+            top = rect.top() - sb.value()
+            bottom = rect.bottom() - sb.value()
+            vh = self.te.viewport().height()
+            if vh <= 0:
+                return False
+            margin = max(1, int(rect.height()))
+            if top < 0:
+                sb.setValue(max(0, int(sb.value() + top - margin)))
+                return True
+            if bottom > vh:
+                sb.setValue(sb.value() + int(bottom - vh + margin))
+                return True
+            return False
+        except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
+            return False
+
     def remove_component(self, component_id: str) -> bool:
         """component_id 엔트리 제거 (버퍼+화면) — 다음 표시는 끝에서 새로 난다.
 
@@ -949,6 +989,10 @@ class ConciseLogConsole:
         buf = self._buffer
         if not buf:
             return
+        # [U25] 재조판은 제자리 — 스크롤 위치 보존. picker 이동·창 조절마다
+        # 바닥으로 끌려내려가던 범인. 새 로그의 하단 점프는 append()가 담당.
+        _sb = self.te.verticalScrollBar()
+        _saved = _sb.value()
         self.te.clear()
         entries = self._collapse_status_runs(buf)
         self.last_status_block_count = 1
@@ -975,7 +1019,7 @@ class ConciseLogConsole:
 
         self.te.moveCursor(QTextCursor.MoveOperation.End)
         sb = self.te.verticalScrollBar()
-        sb.setValue(sb.maximum())
+        sb.setValue(min(_saved, sb.maximum()))
 
     def _collapse_status_runs(self, buf):
         """연속 상태 줄 그룹을 '마지막 것만' 남긴다 — Single-Line In-Place의 SSOT.

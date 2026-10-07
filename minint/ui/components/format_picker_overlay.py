@@ -483,6 +483,7 @@ class FormatPickerController(QObject):
             replaced = self._console.replace_component(
                 self.COMPONENT_ID, "\n".join(lines))
         if replaced:
+            self._follow_selection()
             return
         append = getattr(self._console, "append", None)
         if callable(append):
@@ -495,6 +496,24 @@ class FormatPickerController(QObject):
             except TypeError:
                 # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
                 pass
+        self._follow_selection()
+
+    def _follow_selection(self) -> None:
+        """현재 선택행을 뷰포트에 노출 — 안에 있으면 no-op.
+
+        [U25] 키보드 이동이 화면 밖으로 나가던 수리. 마우스 클릭은 이미
+        보이는 행이라 보존된 스크롤 그대로 + 여기도 no-op이다.
+        """
+        try:
+            follow = getattr(self._console, "scroll_to_row", None)
+            if not callable(follow):
+                return
+            if self.is_combined or self._focus_column == "video":
+                follow(self._video_index)
+            else:
+                follow(self._audio_index)
+        except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
+            pass
 
     def remove_from_console(self):
         """콘솔에서 포맷 선택 표 블록 제거 — 엔트리ごと 삭제한다."""
