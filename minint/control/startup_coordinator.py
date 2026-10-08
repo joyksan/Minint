@@ -26,7 +26,7 @@ class StartupCoordinator(QObject):
 
     [Signal 기반]
     - Worker → Coordinator: report_*() (thread-safe)
-    - Coordinator → View: ready_emitted / pot_status_changed / ui_unlocked (Qt Signal)
+    - Coordinator → View: EventBus 단독 (X-BUS-2로 Qt 릴레이 3종 삭제)
     - Coordinator → raw 버스: raw() (TUI=to_tui + F12 + history 전량)
 
     [v4.0.0 Phase 2 — 기동 소유권 회수]
@@ -44,9 +44,9 @@ class StartupCoordinator(QObject):
     """
 
     # ── View로의 Signal ──────────────────────────────────────
-    ready_emitted = Signal(str, bool, str)  # (stage, is_status, msg)
-    pot_status_changed = Signal(str)
-    ui_unlocked = Signal()
+    # [X-BUS-2 #6/#8/#9] pot_status_changed/ui_unlocked/ready_emitted 삭제 —
+    #   프로덕션 구독자 0. 상태 표기는 raw 버스로, 잠금 해제는 버스
+    #   `StartupUnlocked`로 간다. 여기 남은 신호는 View가 **요청**하는 것뿐.
     # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 되면서, 실제 작업
     # (워커 생성·무결성 검증)은 View가 요청 신호를 받아 수행한다. Coordinator는
     # **언제**를 결정하고, View는 **무엇을**을 실행한다 — 계층이 뒤집히지 않는다.
@@ -80,7 +80,7 @@ class StartupCoordinator(QObject):
         # 없이 보고하므로 기본값 "update"를 유지한다.
         self._upgrade_kind: str = "update"
 
-        # POTManager 시그널 연결 (pot_status_changed는 D-ORPHAN에서 버스로 이관)
+        # POTManager 시그널 연결 (pot_status_changed는 D-ORPHAN/X-BUS-2로 버스 이관)
         # pot_finished Qt 직결 제거 (X-BUS) — 버스 on_bus_pot_finished와
         # 동일 인자로 report_pot 이중 호출이라 중복 제거 (게이트 idempotent).
         # [누락 WARN — 기동 표기의 단일 지점 2026-10-01]
@@ -340,8 +340,6 @@ class StartupCoordinator(QObject):
                 return
             self._state.mark_ready_emitted()
             self._emit("SYS", "READY" if ok else "WARN", msg)
-            self.ready_emitted.emit("SYS", False, msg)
-            self.ui_unlocked.emit()
             # [D-ORPHAN] 폴백 경로도 버스로 알린다 — View가 Qt 직결 없이
             # StartupUnlocked만 구독한다 (READY 경로 :421과 동일).
             try:
@@ -354,10 +352,9 @@ class StartupCoordinator(QObject):
     # ── POTManager 시그널 핸들러 ──────────────────────────────
 
     def _on_pot_status(self, status: str):
-        # View로만 포워드하던 것을 raw 버스에도 태워 TUI/F12/history에 남긴다.
+        # View 포워드가 아니라 **표기**가 이 메서드의 역할이다 (X-BUS-2 #6).
         # [토글 계약] 시동 → 가동 → lazy 대기 전환이 메인/풀 로그에 모두 기록된다
         # (앱 동작 전량 기록 원칙 — HANDOVER §9).
-        self.pot_status_changed.emit(status)
         from minint.core.diagnostics.log_emitter_service import emit_event
         from minint.core.diagnostics.raw_log_handler import raw
         _POT_TOGGLE = {
@@ -425,8 +422,6 @@ class StartupCoordinator(QObject):
                 if self._env_summary:
                     from minint.core.diagnostics.raw_log_handler import log_f12_net
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
-                self.ready_emitted.emit("SYS", False, ready_msg)
-                self.ui_unlocked.emit()
                 # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
                 # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.
                 try:

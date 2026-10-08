@@ -226,9 +226,9 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | 10 | ~~`POTManager.pot_status_changed(str)`~~ | **제거(X-BUS-2 #5)** — 버스 `PotStatus`만 | — | (폐기) |
 | 11 | `POTManager.pot_finished(bool,str,str)` | `pot_coordinator.py:709` | `startup_coordinator.py:67`, `main_window.py:194` | deps |
 | 12 | `POTManager.pot_work_tick()` | **간접 발행** (`heartbeat` relay, Signal 정의:562) | `main_window.py:197` | deps |
-| 13 | `StartupCoordinator.ready_emitted(str,bool,str)` | `startup_coordinator.py:283,354` | 뷰 소비 | deps |
-| 14 | `StartupCoordinator.ui_unlocked()` | `startup_coordinator.py:284,355` | `main_window.py:198` | deps |
-| 15 | `StartupCoordinator.pot_status_changed(str)` | `startup_coordinator.py:292` (포워드) | 뷰 | deps |
+| 13 | ~~`StartupCoordinator.ready_emitted(str,bool,str)`~~ | **제거(X-BUS-2 #9)** — READY 표기는 raw 버스 | — | (폐기) |
+| 14 | ~~`StartupCoordinator.ui_unlocked()`~~ | **제거(X-BUS-2 #8)** — 버스 `StartupUnlocked` 단독 | — | (폐기) |
+| 15 | ~~`StartupCoordinator.pot_status_changed(str)`~~ | **제거(X-BUS-2 #6)** — `_on_pot_status`는 표기만 | — | (폐기) |
 | 16 | ~~`MediaController.analyze_result_ready(dict)`~~ | **제거(X-BUS-2 #1)** — 버스 `AnalyzeResult` 직행 | — | (폐기) |
 | 17 | ~~`MediaController.analyze_error_occurred(object)`~~ | **제거(X-BUS-2 #2)** — 버스 `AnalyzeError` 직행 | — | (폐기) |
 | 18 | ~~`MediaController.analyze_activity()`~~ | **제거(X-BUS-2 #3)** — 버스 `AnalyzeActivity` 직행 | — | (폐기) |
