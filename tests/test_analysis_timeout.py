@@ -7,7 +7,8 @@
 
 [계약]
 1. 워커는 `activity`(무페이로드)만 발행한다 — §5-21.
-2. Controller가 `analyze_activity`로 포워딩하고, 유기 시 연결을 끊는다.
+2. Controller는 워커 `activity`를 EventBus(`AnalyzeActivity`)로 포워딩하고,
+   유기 시 연결을 끊는다 (X-BUS-2 — Qt 릴레이 경유 없음).
 3. 뷰가 리셋·판정·복구를 단독 수행한다: `_on_analysis_timeout()`은
    워커 유기 + FAIL 1줄 마감, 강제 terminate 금지.
 4. 분석 시작 때만 감시를 활성화하고 성공·실패·취소·만료 시 해제한다.
@@ -115,38 +116,54 @@ class _TimeoutFake:
 
 
 def test_controller_forwards_worker_activity(monkeypatch):
-    """워커 activity → Controller.analyze_activity 포워딩."""
+    """워커 activity → EventBus AnalyzeActivity 포워딩 (Qt 릴레이 경유 없음)."""
+    from minint.core import event_bus
+
     monkeypatch.setattr(controller_module, "AnalyzeWorker", _StubAnalyzer)
     ctrl = MediaController(SimpleNamespace())
     ctrl.spawn_analyzer("https://youtu.be/abcDEFghijk", {})
 
     assert ctrl.worker_analyze.started == 1
-    ticks = []
-    ctrl.analyze_activity.connect(lambda: ticks.append(1))
-    ctrl.worker_analyze.activity.emit()
-    assert ticks == [1]
+    emitted = []
+    real_emit = event_bus.get_bus().emit
+    try:
+        event_bus.get_bus().emit = emitted.append
+        ctrl.worker_analyze.activity.emit()
+    finally:
+        event_bus.get_bus().emit = real_emit
+    assert [type(e) for e in emitted] == [event_bus.AnalyzeActivity]
 
 
 def test_abandon_analysis_disconnects_activity(monkeypatch):
-    """유기된 워커의 늦은 하트비트가 뷰 워치독을 되살리지 않는다."""
+    """유기된 워커의 늦은 하트비트가 버스로 새 이벤트를 못 만든다.
+
+    종전 테스트는 이름과 달리 단언이 `worker is None`/`analyzing is False`뿐이라
+    **연결 해제 자체를 검증하지 않았다**. 여기서는 하트비트 차단까지 본다.
+    """
+    from minint.core import event_bus
+
     monkeypatch.setattr(controller_module, "AnalyzeWorker", _StubAnalyzer)
     ctrl = MediaController(SimpleNamespace())
     ctrl.spawn_analyzer("https://youtu.be/abcDEFghijk", {})
     worker = ctrl.worker_analyze
 
-    ticks = []
-    ctrl.analyze_activity.connect(lambda: ticks.append(1))
-    worker.activity.emit()
-    assert ticks == [1]
+    emitted = []
+    real_emit = event_bus.get_bus().emit
+    try:
+        event_bus.get_bus().emit = emitted.append
+        worker.activity.emit()
+        assert len(emitted) == 1, "기동 중 하트비트는 버스로 실려야 한다"
 
-    ctrl.abandon_analysis()
+        ctrl.abandon_analysis()
+        worker.activity.emit()
+    finally:
+        event_bus.get_bus().emit = real_emit
+
+    assert len(emitted) == 1, "유기 후 하트비트가 버스에 새 이벤트를 만들었다"
     assert ctrl.worker_analyze is None
     assert ctrl.state.analyzing is False
-
-    worker.activity.emit()  # 늦은 하트비트
-    assert ticks == [1]
     # 좀비 워커 패턴 제거: worker는 정상 종료됨
-    assert not hasattr(ctrl, '_zombie_workers') or ctrl._zombie_workers == []
+    assert not hasattr(ctrl, "_zombie_workers") or ctrl._zombie_workers == []
 
 
 # ── 3~4: 뷰 복구 계약 ────────────────────────────────────────────────

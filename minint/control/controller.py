@@ -59,15 +59,11 @@ class MediaController(QObject):
     *  워커 → UI 통보는 Qt 시그널(finished_all/result_ready/error_occurred)로만
     *  분석 워커 종료 시 quit() + wait()로 정상 종료 보장 (좀비 패턴 제거) """
 
-    # ── 분석 워커 시그널 포워딩 (View 바인딩용) ──
-    # [v3.3.0] 로그는 raw 버스 단일 경유 — analyze_log_full 포워딩 폐기.
-    analyze_result_ready = Signal(dict)
-    # [v3.13.0 BUG-27] 분류된 오류 사건을 중계한다 (str 아님).
-    #   워커가 log_error.AnalysisError(code, detail)를 보내므로 그대로 통과시킨다.
-    #   이전엔 Signal(str)라 소비자가 문자열을 다시 파싱했다(§12-48 위반).
-    analyze_error_occurred = Signal(object)  # object = log_error.AnalysisError
-    # [Watchdog] 분석 진행 하트비트 포워딩. 뷰가 소유한 분석 워치독 수명을 연장한다.
-    analyze_activity = Signal()
+    # ── 분석 워커 결과 통보: EventBus 단일 경로 ──
+    # [X-BUS-2] Qt 릴레이(analyze_result_ready/error_occurred/activity) 삭제.
+    #   워커 시그널 → 버스로 직결하고 View는 버스를 구독한다(§12-48).
+    #   Qt 릴레이를 살려둔 이유는 "View가 버스를 구독하면 제거한다"였고,
+    #   그 시점이 왔으므로 계약대로 걷어냈다 — 프로덕션 구독자 0.
     # ── 상태 변경 시그널 (UI 스레드에서만 emit, 워커는 읽기 전용) ──
     canceled_changed = Signal(bool)
     skip_changed = Signal(bool)
@@ -128,20 +124,15 @@ class MediaController(QObject):
 
         self._set_analyzing(True)
         self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
-        # View 시그널로 포워딩 (Controller가 중개)
-        # [v4.0.0 Phase 1] Qt Signal 릴레이와 EventBus를 병렬 발행한다.
-        # Task 1.3 계약: 워커 결과를 버스에 던지면 View가 직접 구독한다.
-        self.worker_analyze.result_ready.connect(self.analyze_result_ready)
+        # [X-BUS-2] 워커 → EventBus 직결. Qt 릴레이 단계는 삭제되었다.
         self.worker_analyze.result_ready.connect(self._emit_bus_analyze_result)
-        self.worker_analyze.error_occurred.connect(self.analyze_error_occurred)
         self.worker_analyze.error_occurred.connect(self._emit_bus_analyze_error)
-        self.worker_analyze.activity.connect(self.analyze_activity)
         self.worker_analyze.activity.connect(self._emit_bus_analyze_activity)
         self.worker_analyze.finished.connect(self._on_analyzer_finished)
         self.worker_analyze.start()
 
     # ── EventBus 발행 (v4.0.0 Phase 1 Task 1.3) ──────────────
-    # Qt Signal 릴레이와 병렬 — View가 버스를 구독하면 릴레이를 제거한다.
+    # 단일 경로 — Qt 릴레이 병행 발행은 X-BUS-2에서 제거했다.
 
     @staticmethod
     def _emit_bus_analyze_result(payload) -> None:
