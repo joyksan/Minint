@@ -900,9 +900,9 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
     all_mark = "x" if sel == set(range(n)) and n else " "
     all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
-    # 가이드줄은 dim, 체크박스만 민트 (행과 동일 어휘).
+    # 가이드 본문은 subtle(#565F89), 체크박스만 민트.
     all_rest = all_line[6:]
-    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check"), (all_rest, "dim")])
+    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check"), (all_rest, "subtle")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
     emit()
     for i, e in enumerate(rows):
@@ -921,7 +921,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
                (f"{_entry_mss(e.get('duration')):>8}  ", "value"), (title, "value")]
         emit(line, seg, i)
     emit()
-    emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget")
+    emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",
+         [("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget", "subtle")])
     # 가이드줄 row_id 보정: emit 순서상 5번째 줄이 all 토글줄이다.
     row_ids[4] = "all"
     if len(row_ids) != len(lines) or len(spans) != len(lines):

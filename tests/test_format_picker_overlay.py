@@ -984,7 +984,7 @@ def test_format_button_routes_playlist_to_entry():
 
 
 def test_entry_guide_row_is_dim_with_mint_box():
-    """가이드줄 — dim 본문 + 민트 체크박스 (행 어휘와 동일)."""
+    """가이드줄 — subtle 본문 + 민트 체크박스 (행 어휘와 동일)."""
     from minint.core.media import format_entry_table
 
     rows = [{"title": "a", "kind": "video", "duration": 60, "url": "u1"}]
@@ -992,7 +992,7 @@ def test_entry_guide_row_is_dim_with_mint_box():
     guide = sps[rids.index("all")]
     roles = [r for _t, r in guide]
     assert roles[1] == "check", roles  # [x] 민트
-    assert roles[2] == "dim", roles  # 본문
+    assert roles[2] == "subtle", roles  # 본문 #565F89
     assert "".join(t for t, _r in guide).startswith("  [x] all (1)")
 
 
