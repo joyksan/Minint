@@ -810,6 +810,9 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     )
     fake._start_download = lambda targets, v, a: started.append(targets)
     fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)
+    fake._split_batch_lines = lambda raw: (
+        main_module.MainWindow._split_batch_lines(fake, raw))
+    fake._open_batch_entry = lambda batch: None
     fake._confirmed_entry_targets = lambda: (
         main_module.MainWindow._confirmed_entry_targets(fake))
     return fake, started
@@ -845,3 +848,109 @@ def test_toggle_cleared_input_does_not_redownload():
         {"seq": 7, "source": "https://youtu.be/pl", "urls": urls}, Dassault="")
     main_module.MainWindow.toggle_download(fake)
     assert started == []
+
+
+def test_classify_target_kind():
+    """txt 줄 종류 — 페이지 통째 vs 단일."""
+    from minint.pipeline.classifier_service import ItemClassifier as IC
+
+    assert IC.classify_target_kind("https://youtu.be/abcDEFghijk") == "video"
+    assert IC.classify_target_kind("https://www.youtube.com/watch?v=x") == "video"
+    assert IC.classify_target_kind("https://www.youtube.com/watch?v=x&list=PL1") == "video"
+    assert IC.classify_target_kind("https://www.youtube.com/shorts/abc") == "video"
+    assert IC.classify_target_kind("https://www.youtube.com/live/abc") == "video"
+    assert IC.classify_target_kind("https://chzzk.naver.com/video/1") == "video"
+    assert IC.classify_target_kind("https://chzzk.naver.com/live/abc") == "video"
+    assert IC.classify_target_kind(
+        "https://www.youtube.com/playlist?list=PL1") == "Playlist"
+    assert IC.classify_target_kind("https://www.youtube.com/@nbuna/videos") == "Playlist"
+    assert IC.classify_target_kind("https://www.youtube.com/@nbuna/releases") == "Playlist"
+    assert IC.classify_target_kind("https://www.youtube.com/@nbuna") == "Playlist"
+    assert IC.classify_target_kind(
+        "https://www.youtube.com/channel/UCRIgIJQWuBJ0Cv_VlU3USNA") == "Playlist"
+    assert IC.classify_target_kind("") == "video"
+
+
+def test_split_batch_lines_drops_invalid_quietly(tmp_path):
+    """배치 분해 — 무효 제거, 전량 무효면 빈손 (빨간 줄 없음)."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace()
+    split = lambda raw: main_module.MainWindow._split_batch_lines(fake, raw)
+    assert split("https://youtu.be/a\nhello\n\n# c\nwww.youtu.be/b") == [
+        "https://youtu.be/a", "https://www.youtu.be/b"]
+    assert split("hello\nworld") == []
+    assert split("https://youtu.be/a") == ["https://youtu.be/a"]
+
+    f = tmp_path / "l.txt"
+    f.write_text("https://youtu.be/a\njunk line\n", encoding="utf-8")
+    assert split(str(f)) == ["https://youtu.be/a"]
+    assert split(str(tmp_path / "nope.txt")) == []
+
+
+def test_toggle_multi_opens_entry_not_download():
+    """복수 타겟 Start → ENTRY 오픈, 다운로드는 다음 Start."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+    from minint.control.gate_state import AppState
+
+    _ensure_qapp()
+    opened = []
+    started = []
+    fake = SimpleNamespace(
+        _analysis_failed=False,
+        _extracted_seq=7,
+        _confirmed_entries=None,
+        base_anim_url="",
+        action_bar=SimpleNamespace(url_input=SimpleNamespace(
+            text=lambda: "https://youtu.be/a\nhttps://youtu.be/b\njunk")),
+        cfg={},
+        extracted_data={},
+        get_current_app_state=lambda: AppState.IDLE,
+        _preflight_deps_check=lambda: True,
+        append_concise_log=lambda *a, **k: None,
+        update_ui_state=lambda: None,
+    )
+    fake._start_download = lambda t, v, a: started.append(t)
+    fake._confirmed_entry_targets = lambda: None
+    fake._split_batch_lines = lambda raw: (
+        main_module.MainWindow._split_batch_lines(fake, raw))
+    fake._open_batch_entry = lambda batch: opened.append(batch)
+    main_module.MainWindow.toggle_download(fake)
+    assert started == []
+    assert opened == [["https://youtu.be/a", "https://youtu.be/b"]]
+
+
+def test_toggle_single_invalid_still_fails():
+    """단일 무효 URL은 기존 FAIL 유지 (조용한 귀환은 배치만)."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+    from minint.control.gate_state import AppState
+
+    _ensure_qapp()
+    logs = []
+    fake = SimpleNamespace(
+        _analysis_failed=False,
+        _extracted_seq=7,
+        _confirmed_entries=None,
+        base_anim_url="",
+        action_bar=SimpleNamespace(url_input=SimpleNamespace(text=lambda: "hello")),
+        cfg={},
+        extracted_data={},
+        get_current_app_state=lambda: AppState.IDLE,
+        _preflight_deps_check=lambda: True,
+        append_concise_log=lambda m, *a, **k: logs.append(m),
+        update_ui_state=lambda: None,
+    )
+    fake._start_download = lambda t, v, a: None
+    fake._confirmed_entry_targets = lambda: None
+    fake._split_batch_lines = lambda raw: (
+        main_module.MainWindow._split_batch_lines(fake, raw))
+    fake._open_batch_entry = lambda batch: None
+    main_module.MainWindow.toggle_download(fake)
+    assert any("Invalid URL" in str(getattr(m, "msg", m)) for m in logs)

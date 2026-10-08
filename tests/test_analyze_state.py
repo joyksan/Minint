@@ -169,6 +169,12 @@ class _FakeMain:
     def _install_pick_devices(self, ctrl):
         main_module.MainWindow._install_pick_devices(self, ctrl)
 
+    def _split_batch_lines(self, raw):
+        return main_module.MainWindow._split_batch_lines(self, raw)
+
+    def _open_batch_entry(self, batch):
+        return main_module.MainWindow._open_batch_entry(self, batch)
+
     def _open_pick(self, data):
         main_module.MainWindow._open_pick(self, data)
 

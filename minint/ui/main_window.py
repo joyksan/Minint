@@ -2039,6 +2039,33 @@ class MainWindow(QMainWindow):
                 return
         super().keyPressEvent(event)
 
+    def _split_batch_lines(self, raw: str) -> list:
+        """배치 입력 줄 분해 — 유효 URL만, 무효는 조용히 제거 (ENTRY-4).
+
+        parse_targets는 한 줄이라도 비URL이면 전체를 거부하는데, txt·붙여넣기
+        배치는 어중간한 줄이 섞이는 게 정상이라 여기서 먼저 건진다.
+        전량 무효면 [] (조용히 귀환 — 빨간 줄 없음).
+        """
+        import os as _os
+
+        if _os.path.isfile(raw) and raw.lower().endswith(".txt"):
+            try:
+                with open(raw, "r", encoding="utf-8") as f:
+                    lines = [ln.strip() for ln in f]
+            except OSError:
+                return []
+        else:
+            lines = [ln.strip() for ln in raw.splitlines()]
+        out = []
+        for ln in lines:
+            if not ln or ln.startswith("#"):
+                continue
+            if ln.startswith("www."):
+                ln = "https://" + ln
+            if _is_valid_url(ln):
+                out.append(ln)
+        return out
+
     def _confirmed_entry_targets(self):
         """ENTRY 확정 subset — 유효할 때만 URL 목록, 아니면 None.
 
@@ -2096,9 +2123,16 @@ class MainWindow(QMainWindow):
         # 입력이 지워지거나(다운로드 후) 새 분석이면 파싱 경로로.
         targets = self._confirmed_entry_targets()
         if targets is None:
+            raw_in = self.action_bar.url_input.text().strip()
+            batch = self._split_batch_lines(raw_in)
+            if len(batch) > 1:
+                # [ENTRY-4] 복수 타겟은 ENTRY 목록으로 — 바로 받지 않는다.
+                # 확정 subset이 다음 Start에서 여기로 돌아온다.
+                self._open_batch_entry(batch)
+                return
             try:
                 targets = MediaController.parse_targets(
-                    self.action_bar.url_input.text().strip(),
+                    raw_in,
                     dedup=self.cfg.get("remove_duplicates"),
                 )
             except ValueError as e:
@@ -2260,6 +2294,22 @@ class MainWindow(QMainWindow):
         self._analysis_seq += 1
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
+
+    def _open_batch_entry(self, batch: list) -> None:
+        """txt·붙여넣기 배치 ENTRY 오픈 — 줄별 pseudo 항목.
+
+        kind는 classify_target_kind 1함수, 무효 줄은 _split_batch_lines에서
+        이미 제거됨. 확정 시 source는 입력창 원문(읽기전용 잠금 중이라 불변).
+        """
+        from minint.pipeline.classifier_service import ItemClassifier
+
+        self._open_entry({"is_playlist": True, "entries": [
+            {"title": u, "ie_key": "YoutubeTab"
+             if ItemClassifier.classify_target_kind(u) == "Playlist"
+             else "Youtube",
+             "duration": None, "url": u}
+            for u in batch
+        ]})
 
     def _open_entry(self, data) -> None:
         """ENTRY 진입 단일점 — _open_pick의 ENTRY 대응 (재진입 안전)."""
@@ -2444,9 +2494,15 @@ class MainWindow(QMainWindow):
             self.update_ui_state()
             return
         try:
+            # source=확정 시점 입력 원문 (pick 중 읽기전용 잠금이라 불변).
+            # 플리 분석 흐름과 txt 배치 흐름이 여기서 합류한다.
+            try:
+                _source = self.action_bar.url_input.text().strip()
+            except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
+                _source = getattr(self, "base_anim_url", "")
             self._confirmed_entries = {
                 "seq": getattr(self, "_extracted_seq", 0),
-                "source": getattr(self, "base_anim_url", ""),
+                "source": _source,
                 "urls": urls,
             }
         except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음

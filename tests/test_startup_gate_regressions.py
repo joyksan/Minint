@@ -176,6 +176,12 @@ class _DlFake:
     def _confirmed_entry_targets(self):
         return main_module.MainWindow._confirmed_entry_targets(self)
 
+    def _split_batch_lines(self, raw):
+        return main_module.MainWindow._split_batch_lines(self, raw)
+
+    def _open_batch_entry(self, batch):
+        return main_module.MainWindow._open_batch_entry(self, batch)
+
     def _preflight_deps_check(self) -> bool:
         """테스트용 — 항상 True 반환하여 deps 체크 통과."""
         return True

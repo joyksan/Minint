@@ -127,6 +127,36 @@ class ItemClassifier:
             return "Playlist"
         return "video"
 
+    # txt·붙여넣기 줄 판별용 (입력 라우팅 전용 — 추출 분류 아님).
+    # 추출기 플래그 분류(B-8 SSOT)와 층이 다르다: 여겐 네트워크 전에 줄을
+    # 거르는 용도라 플래그가 없다. 한 곳에 모아 소비자는 enum만 읽는다.
+    _PAGE_TAILS = frozenset({
+        "playlists", "releases", "videos", "shorts",
+        "featured", "streams", "podcasts",
+    })
+
+    @classmethod
+    def classify_target_kind(cls, url: str) -> str:
+        """원시 URL 줄 종류 — "video" | "Playlist" (txt 배치 ENTRY용).
+
+        플리·채널 페이지는 통째(흩뿌리기 없음). 단일 영상(watch·youtu.be·
+        shorts/xxx·chzzk video·live/xxx)은 video — youtube /live/xxx와
+        chzzk /live/xxx는 단일 방송이라 video다. watch+list 줄은
+        parse_targets가 단일로 정규화하므로 video다.
+        """
+        low = str(url or "").lower()
+        if "playlist?list=" in low:
+            return "Playlist"
+        path = low.split("?", 1)[0].rstrip("/")
+        tail = path.rsplit("/", 1)[-1]
+        if tail in cls._PAGE_TAILS:
+            return "Playlist"
+        if "/playlists/" in path or "/releases/" in path:
+            return "Playlist"
+        if "/channel/" in path or "/@" in path:
+            return "Playlist"
+        return "video"
+
     @classmethod
     def evaluate_cookie_policy(
         cls, info: Mapping[str, Any] | None = None
