@@ -51,8 +51,10 @@ from minint.ui.theme import (
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
     TUI_FONT_PX,
+    TUI_ROW_H,
     get_tui_font,
 )
+from minint.ui.tui_doc_layout import TuiTextDocumentLayout
 
 
 class _VerbatimMark(QTextBlockUserData):
@@ -361,6 +363,25 @@ class ConciseLogConsole:
         # 즉 이모지 폰트 이름은 어떤 정보도 추가하지 못한다. 본문 폰트만
         # 지정하면 Qt 가 알아서 가장 적합한 OS 폰트를 그린다.
         self._emoji_font = self._calibrate_emoji_font()
+        # [LAY-1d] 행 기하 소유 — stock 레이아웃을 고정 행 레이아웃으로 교체 (§12).
+        # NoWrap 문서는 textWidth가 0이라 줄 폭을 viewport에서 준다.
+        # [소유권] setDocumentLayout 후에도 Python 래퍼를 살려둔다 —
+        # 지역 변수로 두면 GC가 C++ 객체를 먼저 지워 문서가 댕글링을 문다 (실측).
+        # [순환] 폭 클로저가 te를 직접 물면 console→layout→te→console 고리가
+        # 돼 teardown GC에서 터진다. weakref로 끊는다.
+        import weakref
+
+        te = self.te
+        te_ref = weakref.ref(te)
+
+        def _viewport_width():
+            w = te_ref()
+            return w.viewport().width() if w is not None else 0.0
+
+        self._row_layout = TuiTextDocumentLayout(
+            te.document(), TUI_ROW_H, width_provider=_viewport_width,
+        )
+        te.document().setDocumentLayout(self._row_layout)
         # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀔 때만 재계산
         self._budget_key = None
         # [리플로우 대비] 원본 로그 버퍼 — msg는 잘리지 않은 전체를 보관하고,

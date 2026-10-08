@@ -29,20 +29,33 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
     """
 
     def __init__(self, doc: QTextDocument, row_height: float,
-                 parent: QObject | None = None) -> None:
-        super().__init__(doc if parent is None else parent)
+                 width_provider=None, parent: QObject | None = None) -> None:
+        # [소유권] 부모를 문서에 두지 않는다 — setDocumentLayout이 C++ 측에서
+        # 소유권을 가져가는데 부모까지 문서면 종료 시 이중 해제로 세그폴트 (실측).
+        super().__init__(parent)
+        self._doc = doc
+        self._last_size = QSizeF(0, 0)
         self._row_height = float(row_height)
+        # NoWrap 문서는 textWidth가 0이다 (실측). 폭은 배선처가 준다.
+        self._width_provider = width_provider
 
     # ── geometry 단일 출처 API ──────────────────────────────
 
     def _content_width(self) -> float:
-        """줄 바꿈 폭 — 문서 textWidth, 없으면 페이지 폭, 없으면 클립 불가."""
-        doc = self.document()
+        """줄 바꿈 폭 — textWidth → 페이지 폭 → 배선처 제공(viewport) 순."""
+        doc = self._doc
         w = doc.textWidth()
         if w > 0:
             return w
         w = doc.pageSize().width()
-        return w if w > 0 else 0.0
+        if w > 0:
+            return w
+        if self._width_provider is not None:
+            try:
+                return max(0.0, float(self._width_provider()))
+            except Exception:  # noqa: BLE001, S110 — 폭 조회 실패는 0으로
+                pass
+        return 0.0
 
     def row_rect(self, row: int) -> QRectF:
         """visual row의 문서 좌표 rect."""
@@ -54,7 +67,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         if y < 0 or self._row_height <= 0:
             return None
         row = int(y // self._row_height)
-        if row >= self.document().blockCount():
+        if row >= self._doc.blockCount():
             return None
         return row
 
@@ -62,7 +75,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         """visual row에 매핑된 text block. 없으면 None."""
         if row < 0:
             return None
-        block = self.document().findBlockByNumber(row)
+        block = self._doc.findBlockByNumber(row)
         return block if block.isValid() else None
 
     # ── QAbstractTextDocumentLayout 오버라이드 ───────────────
@@ -72,7 +85,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
 
     def documentSize(self) -> QSizeF:
         return QSizeF(self._content_width(),
-                      self.document().blockCount() * self._row_height)
+                      self._doc.blockCount() * self._row_height)
 
     def draw(self, painter: QPainter,
              context: QAbstractTextDocumentLayout.PaintContext) -> None:
@@ -83,7 +96,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         [wrap] 줄이 폭을 넘기면 후속 줄을 아래로 이어 그린다 (내용 손실 금지).
         NoWrap 전제라 LAY-1에서는 1줄이 정상.
         """
-        doc = self.document()
+        doc = self._doc
         if doc is None or doc.isEmpty():
             return
         margin = doc.documentMargin()
@@ -142,7 +155,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         여기서 조판한다 (그리기는 세션 밖 — LAY-1b 교훈).
         범위 밖·빈 문서는 -1.
         """
-        doc = self.document()
+        doc = self._doc
         if doc is None or doc.isEmpty():
             return -1
         row = self.row_at(point.y())
@@ -175,5 +188,10 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         return 1
 
     def documentChanged(self, from_: int, charsRemoved: int, charsAdded: int) -> None:
-        # [LAY-1] 줄 조판은 draw 시점에 한다 — 캐시 최적화는 LAY-3 이후.
-        pass
+        # [줄 조판] draw 시점에 한다 — 캐시 최적화는 LAY-3 이후.
+        # [스크롤바] 크기 신호를 안 보내면 QTextEdit 스크롤 최대값이 고착된다
+        # (U25/U26 회귀 실측). 줄 조판은 안 해도 크기 통지는 한다.
+        size = self.documentSize()
+        if size != self._last_size:
+            self._last_size = size
+            self.documentSizeChanged.emit(size)

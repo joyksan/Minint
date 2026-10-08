@@ -41,6 +41,16 @@ def test_row_geometry_is_uniform(qapp):
     assert lay.pageCount() == 1
 
 
+def test_width_provider_covers_nowrap(qapp):
+    """NoWrap 문서(textWidth 0)는 배선처 폭으로 줄을 세운다 (LAY-1d 실측)."""
+    doc = QTextDocument()
+    lay = TuiTextDocumentLayout(doc, ROW_H, width_provider=lambda: 800.0)
+    doc.setDocumentLayout(lay)
+    assert doc.textWidth() <= 0.0  # 미설정(-1) — NoWrap 실문서는 0.0
+    assert lay._content_width() == 800.0
+    assert lay.documentSize().width() == 800.0
+
+
 def test_draw_with_selection_does_not_crash(qapp):
     doc, lay = _doc(qapp)
     img = QImage(800, 200, QImage.Format.Format_ARGB32_Premultiplied)
