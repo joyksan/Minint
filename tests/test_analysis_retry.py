@@ -110,6 +110,9 @@ class _FailThenYDL:
 def test_stainless_single_call_no_rotation(monkeypatch):
     # [계약 6 개정] 분석은 순정 단일 호출 1회 — 앱 레벨 회전 없음.
     # 실패 시 예외가 그대로 상승하고, 뷰의 POT 재시도 인터락이 후속한다.
+    # [계약 6 재개정 — 라이브 폴백] NO_FORMATS + 매니페스트 스킵 적용 중에만
+    # 스킵 해제 1회 재시도. 클라이언트 지정은 여전히 없음(auto 유지) —
+    # 회전이 아니라 스킵 해제이므로 stainless는 깨지지 않는다.
     _FailThenYDL.failures = ["ERROR: [youtube] x: No video formats found!"]
     _FailThenYDL.fail_times = 99
     _FailThenYDL.seen_clients = []
@@ -117,7 +120,7 @@ def test_stainless_single_call_no_rotation(monkeypatch):
     w = _worker()
     with pytest.raises(RuntimeError):
         w._extract_youtube("u")
-    assert _FailThenYDL.seen_clients == ["auto"]
+    assert _FailThenYDL.seen_clients == ["auto", "auto"]
 
 
 def test_stainless_call_success(monkeypatch):

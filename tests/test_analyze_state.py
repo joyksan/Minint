@@ -13,6 +13,8 @@
 """
 from types import SimpleNamespace
 
+import pytest
+
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
 
@@ -452,10 +454,6 @@ def test_live_fallback_reraises_non_noformats(monkeypatch):
 
     monkeypatch.setattr(analyzer_module.ytdlp_runner, "extract_info", fake_extract)
     worker = analyzer_module.AnalyzeWorker("https://youtu.be/abcDEFghijk", {})
-    try:
+    with pytest.raises(Exception, match="not a bot"):
         worker._extract_youtube("https://youtu.be/abcDEFghijk")
-    except Exception:
-        pass
-    else:
-        raise AssertionError("bot 에러가 올라오지 않았다")
     assert len(calls) == 1, calls
