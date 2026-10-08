@@ -141,7 +141,23 @@ class AnalyzeWorker(QThread):
         # [P3-15b] `YoutubeDL(opts).extract_info(url, download=False)` →
         # 바이너리 subprocess 한 번. `ydl_opts`는 표에 있는 것만 CLI로 옮겨
         # yt-dlp에 위임한다(재현하지 않는다).
-        info = ytdlp_runner.extract_info(url, ydl_opts)
+        try:
+            info = ytdlp_runner.extract_info(url, ydl_opts)
+        except Exception as ex:
+            # [라이브 폴백] 경량 스킵(hls/dash 제외)이 24시간 라이브 같은
+            # "매니페스트만 있는" 영상의 포맷을 전멸시킨다 ("No video formats").
+            # URL로 라이브를 미리 알 수 없으니(watch?v= 형태) 실패로 판단한다:
+            # NO_FORMATS + 스킵 적용 중이면 스킵을 풀고 딱 한 번 재시도.
+            # 그 외 에러는 그대로 올려 heal·분류가 처리한다 (재시도 남발 금지).
+            yt_args = ydl_opts.get("extractor_args", {}).get("youtube", {})
+            skipped = [s for s in (yt_args.get("skip") or []) if s in ("hls", "dash")]
+            if skipped and log_error.classify(clean_ansi(str(ex))).code is log_error.ErrorCode.NO_FORMATS:
+                from minint.core.diagnostics.raw_log_handler import log_f12_net
+                log_f12_net("[analyze] manifest-skip hid all formats — retrying with manifests (live?)")
+                yt_args["skip"] = [s for s in (yt_args.get("skip") or []) if s not in ("hls", "dash")]
+                info = ytdlp_runner.extract_info(url, ydl_opts)
+            else:
+                raise
         # [v3.13.0] client_used 삭제 — 이 필드는 항상 "auto"였고 아무 정보도
         # 담지 못했다. yt-dlp 순정은 실제로 쓴 클라이언트를 extractor_args에
         # **기록하지 않는다**(info의 client/player 키도 비어 있음 — 실측).

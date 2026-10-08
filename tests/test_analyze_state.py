@@ -411,3 +411,51 @@ def test_cache_hit_skipped_while_new_analysis_running(monkeypatch):
     assert getattr(m, "_format_picker_controller", None) is None
     assert len(spawns) == 1
     assert spawns[0][1].get("deep", False) is False
+
+
+def test_live_fallback_retries_without_manifest_skip(monkeypatch):
+    """경량 스킵이 라이브 포맷을 전멸시키면 스킵 풀고 1회 재시도.
+
+    24시간 라이브(HLS/DASH only)는 skip=[hls,dash]에서 "No video formats"로
+    죽는다. URL로 라이브를 미리 알 수 없으니 NO_FORMATS 실패로 판단한다.
+    그 외 에러·deep 모드·2회차 실패는 그대로 올린다 (재시도 남발 금지).
+    """
+    from minint.workers import analyzer as analyzer_module
+
+    calls = []
+
+    def fake_extract(url, opts):
+        skip = list(opts.get("extractor_args", {}).get("youtube", {}).get("skip", []))
+        calls.append(skip)
+        if "hls" in skip:
+            raise Exception("ERROR: [youtube] x: No video formats found!")
+        return {"id": "x", "formats": []}
+
+    monkeypatch.setattr(analyzer_module.ytdlp_runner, "extract_info", fake_extract)
+    worker = analyzer_module.AnalyzeWorker("https://youtu.be/abcDEFghijk", {})
+    info = worker._extract_youtube("https://youtu.be/abcDEFghijk")
+
+    assert info == {"id": "x", "formats": []}
+    assert calls[0] == ["hls", "dash"], calls
+    assert calls[1] == [], calls
+
+
+def test_live_fallback_reraises_non_noformats(monkeypatch):
+    """NO_FORMATS가 아니면 재시도 없이 즉시 올린다."""
+    from minint.workers import analyzer as analyzer_module
+
+    calls = []
+
+    def fake_extract(url, opts):
+        calls.append(1)
+        raise Exception("ERROR: sign in to confirm you're not a bot")
+
+    monkeypatch.setattr(analyzer_module.ytdlp_runner, "extract_info", fake_extract)
+    worker = analyzer_module.AnalyzeWorker("https://youtu.be/abcDEFghijk", {})
+    try:
+        worker._extract_youtube("https://youtu.be/abcDEFghijk")
+    except Exception:
+        pass
+    else:
+        raise AssertionError("bot 에러가 올라오지 않았다")
+    assert len(calls) == 1, calls
