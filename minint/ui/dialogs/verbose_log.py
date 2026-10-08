@@ -23,42 +23,36 @@ class _VerboseLogView(QTextEdit):
         self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-    def get_hanging_formats(self) -> tuple[QTextBlockFormat, QTextBlockFormat]:
-        """메인 라인(내어쓰기) 및 서브 라인(들여쓰기) 블록 포맷을 생성한다.
+    def get_hanging_format(self) -> QTextBlockFormat:
+        """행잉 인덴트 블록 포맷 단일 — 첫 줄 0px 시작, 소프트 랩된 줄은 11자에서 시작.
 
         [C2 개정] F12는 타임스탬프 + 메시지만 — 행잉 인덴트는 타임스탬프
         폭(11자)에 맞춘다. layer/module 열(24자)은 삭제됐다.
-        - bf_main: 첫 줄 0px 시작, 소프트 랩된 줄은 정확히 11자에서 시작
-        - bf_sub: 첫 줄 및 소프트 랩된 줄 모두 정확히 11자에서 시작
+
+        [들여쓰기는 텍스트가 소유한다] 스탬프済 줄(`[HH:MM:SS] …`)과 서브줄
+        (11공백 접두)은 문자열 자체에 들여쓰기를 들고 오므로, 블록 포맷이
+        따로 마진을 더하면 강제 들여쓰기가 된다 (F12 2행부터 우측 밀림 실측).
+        그래서 서브용 bf_sub(마진 11px + indent 0)은 폐지 — 전 줄 동일 포맷.
         """
         fm = self.fontMetrics()
         char_w = fm.horizontalAdvance(" ")
         indent_px = 11 * char_w
 
-        bf_main = QTextBlockFormat()
-        bf_main.setLeftMargin(indent_px)
-        bf_main.setTextIndent(-indent_px)
+        bf = QTextBlockFormat()
+        bf.setLeftMargin(indent_px)
+        bf.setTextIndent(-indent_px)
+        return bf
 
-        bf_sub = QTextBlockFormat()
-        bf_sub.setLeftMargin(indent_px)
-        bf_sub.setTextIndent(0)
-        return bf_main, bf_sub
-
-    def insert_log_entry(self, cursor: QTextCursor, text: str, is_new_block: bool = True,
-                         is_continuation: bool = False):
-        """텍스트의 각 행을 3열 Hanging Indent 포맷으로 안전하게 삽입한다.
+    def insert_log_entry(self, cursor: QTextCursor, text: str, is_new_block: bool = True):
+        """텍스트의 각 행을 행잉 인덴트 포맷으로 안전하게 삽입한다.
 
         [B2] continuation은 호출자가 플래그로 선언한다 — 35공백 판정·`line[35:]`
         절삭 폐지. 선행 공백 35개인 실내용이 35자 손실되던 결함 해소.
         """
-        bf_main, bf_sub = self.get_hanging_formats()
+        bf = self.get_hanging_format()
         lines = str(text).split("\n")
         first_line = True
-        for idx, line in enumerate(lines):
-            # 첫 줄이 아니면 호출자가 이미 continuation으로 선언한 것과 같다.
-            cont = bool(is_continuation) or idx > 0
-            bf = bf_sub if cont else bf_main
-
+        for line in lines:
             if not first_line or is_new_block:
                 cursor.insertBlock(bf)
             else:
@@ -158,7 +152,7 @@ class VerboseLogWindow(QDialog):
         self._status_lines.clear()
         cursor = self.te.textCursor()
         for idx, line in enumerate(str(text).split("\n")):
-            # [B2] 서브라인은 호출자가 선언 — 35공백 판정 폐지.
-            self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0),
-                                      is_continuation=(idx > 0))
+            # [B2] 각 버퍼 줄은 독립 항목 — continuation 강제 금지.
+            # 종전엔 2행부터 블록 마진 11px이 강제돼 F12 전체가 우측으로 밀렸다.
+            self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0))
         self.lbl_info.setText(f"buffer — {self.te.document().blockCount()} lines")

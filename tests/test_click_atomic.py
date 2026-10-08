@@ -46,6 +46,34 @@ def test_click_without_ref_is_none():
     assert edit._extract_target_path(block) is None
 
 
+def test_set_content_applies_uniform_format(qapp):
+    """set_content는 전 줄 동일 포맷 — 2행부터 강제 들여쓰기 금지.
+
+    [F12 밀림 회귀] 종전엔 idx>0 줄을 continuation(bf_sub: 마진 11px)으로 찍어
+    첫 줄 빼고 전부 우측으로 밀렸다. 텍스트가 이미 접두(스탬프/11공백)를
+    들고 오므로 블록 포맷은 전 줄 동일해야 한다.
+    """
+    from minint.ui.dialogs.verbose_log import VerboseLogWindow
+
+    win = VerboseLogWindow()
+    try:
+        win.set_content("[11:30:28] first\n[11:30:29] second\n           sub")
+        doc = win.te.document()
+        formats = []
+        blk = doc.begin()
+        while blk.isValid():
+            if blk.text():
+                fmt = blk.blockFormat()
+                formats.append((fmt.leftMargin(), fmt.textIndent()))
+            blk = blk.next()
+        assert len(formats) == 3
+        assert len(set(formats)) == 1, f"줄별 포맷이 갈라졌다: {formats}"
+        assert formats[0][1] < 0, "행잉(첫 줄 0px)이어야 한다"
+    finally:
+        win.hide()
+        win.deleteLater()
+
+
 def test_success_line_carries_media_ref(monkeypatch, tmp_path):
     """파일 완료줄이 media_ref를 실어 보낸다."""
     from minint.pipeline import progress_emitter_service as pe
