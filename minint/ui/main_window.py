@@ -903,7 +903,7 @@ class MainWindow(QMainWindow):
                 return
             self.ctrl.request_cancel()
             self.append_concise_log(
-                log_emitter.emit_event("DL", "ABORT", "-", "download canceled by user"),
+                log_emitter.emit_event("DL", "ABORT", self._platform_of_url() if hasattr(self, "_platform_of_url") else "-", "download canceled by user"),
                 is_status=False,
                 is_error=True,
             )

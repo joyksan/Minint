@@ -469,15 +469,16 @@ def format_analysis_card_spans(
     ids = [x for x in (v_fid, a_fid) if x]
     disp = [short_display_id(x) for x in ids]
     if disp:
-        spans.append(("(", "value"))
+        # [사용자 지정] ID 토큰 전체를 연보라로 — 괄호·구분자 포함.
+        spans.append(("(", "format_id"))
         for i, fid in enumerate(disp):
             if i:
-                spans.append(("·", "value"))
+                spans.append(("·", "format_id"))
             spans.append((fid, "format_id"))
         # [U17] IDs 뒤 패딩 삭제 — KIND가 앞으로 오면서 뒤에 정렬할
         # 대상이 없어졌다. 줄 끝 공백은 `endswith` spans 검증을 깨서
         # 색 전체를 날린다 (실측: 카드 무색).
-        spans.append((")", "value"))
+        spans.append((")", "format_id"))
 
     return spans
 

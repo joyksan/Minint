@@ -103,11 +103,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     )
 
     # [단일 타겟 결론은 F12로 — TUI 중복 제거]
-    # 단일 타겟이면 개별 결과 줄(성공/실패)이 결론과 같은 말을 한다.
-    # "빨간 줄 3연타"(원인+개별+batch) 중 batch가 순수 중복이다.
-    # F12·파일에는 남긴다 (전량 기록) — TUI에만 안 올린다. 취소(ABORT)와
-    # 복수 타겟 집계는 정보가 있으므로 TUI 유지.
-    single_done = total == 1 and not ctx.state["canceled"]
+    # 단일 타겟이면 개별 결과 줄(성공/실패/취소)이 결론과 같은 말을 한다.
+    # "빨간 줄 3연타"(원인+개별+batch)도, "취소 2연타"(즉시+batch)도 막는다.
+    # F12·파일에는 남긴다 (전량 기록) — TUI에만 안 올린다.
+    # 복수 타겟 집계만 TUI 유지 (개별 줄의 합이 아니라 새 정보다).
     raw_log.raw(
         "dl",
         emit_dl(
@@ -118,7 +117,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             msg=msg,
             is_error=fail_count > 0,
         ),
-        to_tui=not single_done,
+        to_tui=total != 1,
     )
 
     if notify:

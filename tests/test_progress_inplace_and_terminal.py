@@ -451,8 +451,9 @@ class TestSingleTargetConclusionIsF12Only:
         assert kw.get("to_tui") is True
 
     def test_abort_stays_on_tui(self, monkeypatch):
+        """단일 취소 결론도 F12로 — 즉시줄이 피드백을 담당한다 (취소 2연타 해소)."""
         _, kw = self._conclusion_kw(monkeypatch, 1, [], 0, canceled=True)
-        assert kw.get("to_tui") is True
+        assert kw.get("to_tui") is False
 
 
 # ── 결함 D: progress_tick 하트비트가 F12에 쌓인다 ─────────────────────────
