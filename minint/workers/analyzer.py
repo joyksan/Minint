@@ -398,6 +398,13 @@ class AnalyzeWorker(QThread):
                         "count": count,
                         "count_unit": unit,
                         **_summarize_playlist_entries(entries),
+                        "entries": [
+                            {"title": e.get("title"),
+                             "ie_key": e.get("ie_key"),
+                             "duration": e.get("duration"),
+                             "url": e.get("url") or e.get("webpage_url")}
+                            for e in entries
+                        ],
                         "v_list": [],
                         "a_list": [],
                     })

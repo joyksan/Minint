@@ -615,6 +615,10 @@ class EntryPickerController(FormatPickerController):
     def focus_index(self) -> int:
         return self._focus_index
 
+    @focus_index.setter
+    def focus_index(self, value: int) -> None:
+        self._focus_index = max(0, min(int(value), max(len(self._entries) - 1, 0)))
+
     def selected_entries(self) -> list:
         """확정용 — 체크된 항목만 순서대로."""
         return [self._entries[i] for i in sorted(self._checked)

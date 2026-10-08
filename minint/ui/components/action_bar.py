@@ -272,7 +272,7 @@ class ActionBarWidget(QGroupBox):
                 return
 
     def update_state(self, state: str, has_deps_error: bool = False,
-                       has_pick: bool = True) -> None:
+                       has_pick: bool = True, has_entry: bool = False) -> None:
         """상태 전이에 따라 버튼 라벨 및 활성화 상태 갱신.
 
         [실측 수정] Format 잠금: 분석 데이터가 없으면 버튼을 잠근다.
@@ -285,14 +285,15 @@ class ActionBarWidget(QGroupBox):
         # [E3] Format 버튼 — 분석 결과 있을 때만 (IDLE + extracted).
         # [실측 수정] PICKING 중에도 켠다 — "Select" 클릭이 마우스 확정이다.
         # 꺼진 버튼의 클릭 배선은 도달 불가 코드가 된다.
+        # [ENTRY] 플리는 entries로 Select 진입 — 라벨도 "Select" 단일 (토글 없음).
         self.btn_format.setEnabled(
-            (state in AppState.IDLE and has_pick)
+            (state in AppState.IDLE and (has_pick or has_entry))
             or state in AppState.PICKING
         )
         # [실측 수정 2] Format 버튼이 상태머신이다: 평시 "Format" → 선택기
         # 오픈 중 "Select" → 확정/취소 후 "Format". 전부 6자라 Start 버튼을
         # 흔들지 않는다 (Start 개명 방식 폐기).
-        if state in AppState.PICKING:
+        if state in AppState.PICKING or (state in AppState.IDLE and has_entry):
             self.btn_format.setText("Select")
         else:
             self.btn_format.setText("Format")

@@ -163,6 +163,9 @@ class _FakeMain:
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
 
+    def _install_pick_devices(self, ctrl):
+        main_module.MainWindow._install_pick_devices(self, ctrl)
+
     def _open_pick(self, data):
         main_module.MainWindow._open_pick(self, data)
 

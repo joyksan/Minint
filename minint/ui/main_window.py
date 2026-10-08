@@ -1737,11 +1737,19 @@ class MainWindow(QMainWindow):
             return
         # [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
         # 새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
+        # ENTRY 표는 갈아끼울 스펙이 없어 닫는다 (확정분은 seq 가드가 버린다).
         ctrl = getattr(self, "_format_picker_controller", None)
         if ctrl is not None:
             try:
-                ctrl.update_data(data.get("v_list", []), data.get("a_list", []))
-                ctrl._data_seq = getattr(self, "_extracted_seq", 0)
+                from minint.ui.components.format_picker_overlay import (
+                    EntryPickerController,
+                )
+
+                if isinstance(ctrl, EntryPickerController):
+                    self._close_pick()
+                else:
+                    ctrl.update_data(data.get("v_list", []), data.get("a_list", []))
+                    ctrl._data_seq = getattr(self, "_extracted_seq", 0)
             except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
                 pass
         self.stop_analysis_anim()
@@ -1862,7 +1870,12 @@ class MainWindow(QMainWindow):
             getattr(self, "base_anim_url", "")
             and (_data.get("v_list") or _data.get("a_list"))
         )
-        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick)
+        # [ENTRY] 플리·채널은 v/a가 없어도 entries로 Select 진입.
+        _has_entry = bool(
+            getattr(self, "base_anim_url", "")
+            and _data.get("is_playlist") and _data.get("entries")
+        )
+        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick, has_entry=_has_entry)
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
@@ -2108,6 +2121,11 @@ class MainWindow(QMainWindow):
             return
         url = getattr(self, "base_anim_url", "") or ""
         data = getattr(self, "extracted_data", None) or {}
+        # [ENTRY] 플리·채널은 v/a 대신 entries로 Select 진입.
+        if self.get_current_app_state() == AppState.IDLE and data.get("is_playlist"):
+            if data.get("entries"):
+                self._open_entry(data)
+            return
         if not url or not (data.get("v_list") or data.get("a_list")):
             # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
             # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
@@ -2219,6 +2237,11 @@ class MainWindow(QMainWindow):
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
+    def _open_entry(self, data) -> None:
+        """ENTRY 진입 단일점 — _open_pick의 ENTRY 대응 (재진입 안전)."""
+        self._close_pick()
+        self._show_entry_menu(data)
+
     def _open_pick(self, data) -> None:
         """선택기 진입 단일점 — 이미 열려 있으면 닫고 연다 (재진입 안전).
 
@@ -2281,9 +2304,23 @@ class MainWindow(QMainWindow):
             ctrl._data_seq = getattr(self, "_extracted_seq", 0)
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
             pass
-        # url_input 포커스가 화살표·Tab·Enter를 삼키므로 pick 중에는 가로챈다.
+        self._install_pick_devices(ctrl)
+
+    def _install_pick_devices(self, ctrl) -> None:
+        """pick 입력 장치 설치 — 키 가로채기 + 클릭 + URL 잠금 + 포커스.
+
+        포맷 표·ENTRY 표 공용. 키 라우팅만 컨트롤러 종류로 갈린다
+        (ENTRY면 _on_entry_key). 해제는 _clear_pick_key_handler.
+        """
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
         if getattr(self, "action_bar", None) is not None:
-            self.action_bar.pick_key_handler = self._on_pick_key
+            if isinstance(ctrl, EntryPickerController):
+                self.action_bar.pick_key_handler = self._on_entry_key
+            else:
+                self.action_bar.pick_key_handler = self._on_pick_key
         # [전역 필터] 포커스가 버튼·콘솔 등에 있어도 키가 닿게 앱 단위로 설치.
         # 해제는 _clear_pick_key_handler. 중복 설치 방지 플래그.
         try:
@@ -2310,6 +2347,114 @@ class MainWindow(QMainWindow):
         # 초기 렌더링
         ctrl.render_to_console()
 
+    def _show_entry_menu(self, data) -> None:
+        """ENTRY 선택 목록 오픈 — 플리·채널·txt 항목 체크리스트."""
+        from minint.pipeline.classifier_service import ItemClassifier
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        raw_entries = data.get("entries") or []
+        entries = [
+            {"title": e.get("title"),
+             "kind": ItemClassifier.classify_entry_kind(e),
+             "duration": e.get("duration"),
+             "url": e.get("url")}
+            for e in raw_entries if (e.get("url") or "").strip()
+        ]
+        if not entries:
+            raw_log.raw(
+                "anal",
+                LogEvent(
+                    stage="ANAL", status="FAIL", scope=platform_tag,
+                    msg="no entries for pick", is_error=True,
+                ),
+                to_tui=True,
+            )
+            self.update_ui_state()
+            return
+
+        self.ctrl._set_picking(True)
+        self.update_ui_state()
+
+        ctrl = EntryPickerController(entries)
+        ctrl.set_console(self.console)
+        ctrl.entry_confirmed.connect(self._on_entry_confirmed)
+        ctrl.entry_cancelled.connect(self._on_entry_cancelled)
+        self._format_picker_controller = ctrl
+        try:
+            ctrl._data_seq = getattr(self, "_extracted_seq", 0)
+        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
+            pass
+        self._install_pick_devices(ctrl)
+        ctrl.render_to_console()
+
+    def _on_entry_key(self, key, modifiers) -> None:
+        """ENTRY 표 키 라우팅 — Space=전체토글, Enter=확정(다운로드 아님)."""
+        from PySide6.QtCore import Qt
+
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is None:
+            return
+        if key == Qt.Key.Key_Up:
+            ctrl.on_up()
+        elif key == Qt.Key.Key_Down:
+            ctrl.on_down()
+        elif key == Qt.Key.Key_Right:
+            ctrl.on_right()
+        elif key == Qt.Key.Key_Left:
+            ctrl.on_left()
+        elif key == Qt.Key.Key_Space:
+            ctrl.toggle_all()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            ctrl.on_enter()
+
+    def _on_entry_confirmed(self, entries: list) -> None:
+        """ENTRY 확정 — 저장만, 다운로드는 Start가 (U21과 동일)."""
+        ctrl = getattr(self, "_format_picker_controller", None)
+        total = len(getattr(ctrl, "_entries", None) or []) or len(entries or [])
+        self._close_pick()
+        urls = [e.get("url") for e in (entries or []) if e.get("url")]
+        if not urls:
+            self.update_ui_state()
+            return
+        try:
+            self._confirmed_entries = {
+                "seq": getattr(self, "_extracted_seq", 0),
+                "urls": urls,
+            }
+        except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
+            pass
+        # 확정 피드백 — 카드 2행을 "▪ n/m selected"로 갱신.
+        try:
+            from minint.core.diagnostics.log_event import LogEvent as _LogEvent
+
+            kinds = {str(e.get("kind") or "video") for e in (entries or [])}
+            unit = "videos selected" if kinds <= {"video"} else "selected"
+            line = f"▪ {len(urls)}/{total} {unit}"
+            display = log_emitter.format_log_line_for_event(_LogEvent(
+                stage="ANAL", status="OK",
+                scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",
+                is_continuation=True, msg=line,
+            ))
+            replace = getattr(self.console, "replace_component", None)
+            if callable(replace):
+                replace(self._spec_component_id(), display,
+                        spans=[(display, "value")])
+        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 확정을 막지 않음
+            pass
+        self.update_ui_state()
+
+    def _on_entry_cancelled(self) -> None:
+        """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
+        try:
+            self._confirmed_entries = None
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
+        self._close_pick()
+        self.update_ui_state()
+
     def _on_pick_click(self, pos) -> bool:
         """pick 표 클릭 — 행+좌우를 선택에 반영한다."""
         ctrl = getattr(self, "_format_picker_controller", None)
@@ -2322,6 +2467,22 @@ class MainWindow(QMainWindow):
                 return False
             ri = getattr(block.userData(), "row_index", None)
             if ri is None:
+                return False
+            from minint.ui.components.format_picker_overlay import (
+                EntryPickerController,
+            )
+
+            if isinstance(ctrl, EntryPickerController):
+                # ENTRY: 행=토글+포커스, all줄=전체토글.
+                if ri == "all":
+                    ctrl.toggle_all()
+                    return True
+                if isinstance(ri, bool) or not isinstance(ri, int):
+                    return False
+                if 0 <= ri < len(ctrl.entries):
+                    ctrl.focus_index = ri
+                    ctrl.toggle_index(ri)
+                    return True
                 return False
             from minint.core.media import picker_audio_start, picker_is_combined
 

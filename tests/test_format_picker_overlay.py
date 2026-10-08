@@ -579,3 +579,208 @@ def test_entry_escape_emits_cancel(qapp):
     c.entry_cancelled.connect(lambda: got.append(1))
     c.on_escape()
     assert got == [1]
+
+
+def _entry_ctrl(n=3):
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    entries = [{"title": f"t{i}", "kind": "video", "duration": 60,
+                "url": f"https://youtu.be/v{i}"} for i in range(n)]
+    return EntryPickerController(entries)
+
+
+def _fake_te_for(ri):
+    from types import SimpleNamespace
+
+    class _FakeBlock:
+        def __init__(self, ri):
+            self._ud = SimpleNamespace(row_index=ri)
+
+        def isValid(self):
+            return True
+
+        def userData(self):
+            return self._ud
+
+    class _FakeCursor:
+        def __init__(self, block):
+            self._block = block
+
+        def block(self):
+            return self._block
+
+    class _FakeTe:
+        def cursorForPosition(self, pos):
+            return _FakeCursor(_FakeBlock(ri))
+
+    return _FakeTe(), ri
+
+
+def test_entry_click_toggles_row_and_all():
+    """ENTRY 클릭 — 행 토글+포커스, all줄 전체토글."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    ctrl = _entry_ctrl(3)
+    holder = {}
+
+    def run_click(ri):
+        te, _ = _fake_te_for(ri)
+        fake = SimpleNamespace(_format_picker_controller=ctrl,
+                               console=SimpleNamespace(te=te))
+        return main_module.MainWindow._on_pick_click(fake, object())
+
+    assert run_click(1) is True
+    assert ctrl.checked == {0, 2} and ctrl.focus_index == 1
+    holder["te"], _ = _fake_te_for("all")
+    fake = SimpleNamespace(_format_picker_controller=ctrl,
+                           console=SimpleNamespace(te=holder["te"]))
+    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    assert ctrl.checked == {0, 1, 2}  # 부분→전체
+    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    assert ctrl.checked == set()  # 전체→해제
+    assert run_click(99) is False  # 범위 밖
+
+
+def test_entry_key_routing():
+    """ENTRY 키 — 이동·선택·해제·전체·확정(다운로드 아님)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import Qt
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    ctrl = _entry_ctrl(3)
+    confirmed = []
+    ctrl.entry_confirmed.connect(confirmed.append)
+    fake = SimpleNamespace(_format_picker_controller=ctrl)
+    key = main_module.MainWindow._on_entry_key
+    key(fake, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.focus_index == 1
+    key(fake, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.checked == {0, 1, 2}
+    key(fake, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.checked == {0, 2}
+    key(fake, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier)
+    assert ctrl.checked == {0, 1, 2}
+    key(fake, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+    assert [e["title"] for e in confirmed[0]] == ["t0", "t1", "t2"]
+
+
+def _entry_fake():
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    replaced = []
+
+    class _FakeConsole:
+        def replace_component(self, cid, msg, **kw):
+            replaced.append((cid, msg))
+            return True
+
+        def append(self, *a, **k):
+            pass
+
+    fake = SimpleNamespace(
+        _format_picker_controller=None,
+        _extracted_seq=7,
+        _confirmed_entries=None,
+        _pick_pending=False,
+        _pick_targets=[],
+        console=_FakeConsole(),
+        action_bar=SimpleNamespace(
+            pick_key_handler=None,
+            url_input=SimpleNamespace(setReadOnly=lambda v: None,
+                                      setFocus=lambda: None)),
+        ctrl=SimpleNamespace(_set_picking=lambda v: None),
+        update_ui_state=lambda: None,
+        _platform_of_url=lambda *a: "YT",
+        _spec_component_id=lambda: "spec-7",
+    )
+    # 실메서드 바인딩 — 시그널 연결·종료 경로가 실코드로 돈다.
+    fake._on_entry_confirmed = lambda entries: (
+        main_module.MainWindow._on_entry_confirmed(fake, entries))
+    fake._on_entry_cancelled = lambda: (
+        main_module.MainWindow._on_entry_cancelled(fake))
+    fake._close_pick = lambda: main_module.MainWindow._close_pick(fake)
+    fake._on_entry_key = lambda k, m: (
+        main_module.MainWindow._on_entry_key(fake, k, m))
+    fake._on_pick_key = lambda k, m: (
+        main_module.MainWindow._on_pick_key(fake, k, m))
+    fake._install_pick_devices = lambda ctrl: (
+        main_module.MainWindow._install_pick_devices(fake, ctrl))
+    fake._clear_pick_key_handler = lambda: setattr(
+        fake.action_bar, "pick_key_handler", None)
+    return fake, replaced
+
+
+def test_entry_open_builds_all_checked():
+    """ENTRY 오픈 — url 없는 행 제거, 전체선택, 렌더."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    data = {"is_playlist": True, "entries": [
+        {"title": "a", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/a"},
+        {"title": "no-url", "ie_key": "Youtube", "duration": 60, "url": ""},
+        {"title": "p", "ie_key": "YoutubeTab", "duration": None,
+         "url": "https://www.youtube.com/playlist?list=x"},
+    ]}
+    main_module.MainWindow._show_entry_menu(fake, data)
+    ctrl = fake._format_picker_controller
+    assert [e["kind"] for e in ctrl.entries] == ["video", "Playlist"]
+    assert ctrl.checked == {0, 1}
+
+
+def test_entry_confirm_stores_and_updates_card():
+    """ENTRY 확정 — 저장+카드 `▪ n/m`, 다운로드는 안 함."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, replaced = _entry_fake()
+    data = {"is_playlist": True, "entries": [
+        {"title": "a", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/a"},
+        {"title": "b", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/b"},
+        {"title": "c", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/c"},
+    ]}
+    main_module.MainWindow._show_entry_menu(fake, data)
+    ctrl = fake._format_picker_controller
+    ctrl.toggle_index(0)
+    main_module.MainWindow._on_entry_confirmed(
+        fake, [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
+    assert fake._confirmed_entries == {
+        "seq": 7, "urls": ["https://youtu.be/b", "https://youtu.be/c"]}
+    assert fake._format_picker_controller is None  # 닫힘
+    card = [msg for cid, msg in replaced if cid == "spec-7"]
+    assert card and "2/3 videos selected" in card[0]
+
+
+def test_entry_cancel_forgets():
+    """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    fake._confirmed_entries = {"seq": 7, "urls": ["https://youtu.be/a"]}
+    fake._format_picker_controller = _entry_ctrl(1)
+    main_module.MainWindow._on_entry_cancelled(fake)
+    assert fake._confirmed_entries is None
+    assert fake._format_picker_controller is None
+
+
+def test_entry_label_is_select_static(qapp):
+    """ENTRY 라벨 — 플리 데이터 IDLE에 "Select" 단일 (토글 없음)."""
+    from minint.control.gate_state import AppState
+    from minint.ui.components.action_bar import ActionBarWidget
+
+    bar = ActionBarWidget()
+    bar.update_state(AppState.IDLE, has_pick=False, has_entry=True)
+    assert bar.btn_format.text() == "Select"
+    assert bar.btn_format.isEnabled()
+    bar.update_state(AppState.IDLE, has_pick=False, has_entry=False)
+    assert bar.btn_format.text() == "Format"
+    assert not bar.btn_format.isEnabled()
