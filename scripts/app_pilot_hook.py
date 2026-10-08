@@ -5,6 +5,34 @@ from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
+_KEY_TABLE = {
+    "enter": Qt.Key.Key_Return, "return": Qt.Key.Key_Return,
+    "tab": Qt.Key.Key_Tab, "esc": Qt.Key.Key_Escape, "escape": Qt.Key.Key_Escape,
+    "space": Qt.Key.Key_Space, "backspace": Qt.Key.Key_Backspace,
+    "delete": Qt.Key.Key_Delete, "up": Qt.Key.Key_Up, "down": Qt.Key.Key_Down,
+    "left": Qt.Key.Key_Left, "right": Qt.Key.Key_Right,
+}
+_KEY_TABLE.update({f"f{i}": getattr(Qt.Key, f"Key_F{i}") for i in range(1, 13)})
+
+
+def _qt_key(name: str):
+    """키 이름 → Qt.Key. 한글자 영문은 그대로 (대소문자 무시)."""
+    if not name:
+        return None
+    if len(name) == 1 and name.isascii() and name.isalpha():
+        return getattr(Qt.Key, f"Key_{name.upper()}", None)
+    return _KEY_TABLE.get(name.strip().lower())
+
+
+def _qt_mod(name: str):
+    return {
+        "ctrl": Qt.KeyboardModifier.ControlModifier,
+        "control": Qt.KeyboardModifier.ControlModifier,
+        "shift": Qt.KeyboardModifier.ShiftModifier,
+        "alt": Qt.KeyboardModifier.AltModifier,
+        "meta": Qt.KeyboardModifier.MetaModifier,
+    }.get(str(name or "").strip().lower(), Qt.KeyboardModifier.NoModifier)
+
 
 class QtPilotHook(QObject):
     def __init__(self, main_window: QWidget, port: int = 49152):
@@ -97,6 +125,38 @@ class QtPilotHook(QObject):
                     target.returnPressed.emit()
                 else:
                     QTest.keyClick(target, Qt.Key.Key_Return)
+            else:
+                response = {"status": "error", "message": "Widget not found"}
+
+        elif action == "hover":
+            target = self.window.findChild(QWidget, cmd.get("target"))
+            if target:
+                QTest.mouseMove(target, target.rect().center())
+            else:
+                response = {"status": "error", "message": "Widget not found"}
+
+        elif action == "press_key":
+            target = QApplication.focusWidget() or self.window
+            key = _qt_key(cmd.get("key", ""))
+            mods = Qt.KeyboardModifier.NoModifier
+            for m in cmd.get("modifiers") or []:
+                mods |= _qt_mod(m)
+            if key is None:
+                response = {"status": "error", "message": f"Unknown key: {cmd.get('key')}"}
+            else:
+                QTest.keyClick(target, key, mods)
+
+        elif action == "widget_info":
+            target = self.window.findChild(QWidget, cmd.get("target"))
+            if target:
+                response = {
+                    "status": "ok",
+                    "class": target.metaObject().className(),
+                    "enabled": target.isEnabled(),
+                    "visible": target.isVisible(),
+                    "geometry": [target.x(), target.y(), target.width(), target.height()],
+                    "text": target.text() if hasattr(target, "text") and callable(target.text) else "",
+                }
             else:
                 response = {"status": "error", "message": "Widget not found"}
 

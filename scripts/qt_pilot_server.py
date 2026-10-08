@@ -66,25 +66,8 @@ def capture_sequence(count: int = 3, interval: float = 1.0, prefix: str = "start
 
 # ... 기존 capture_sequence 함수 하단에 이어서 추가 ...
 
-@mcp.tool()
-def launch_app(script_path: str = "", module: str = "", working_dir: str = "") -> str:
-    """Xvfb 가상 디스플레이 환경에서 Qt 애플리케이션을 백그라운드(Headless)로 구동합니다.
-    
-    Args:
-        script_path: 실행할 Python GUI 스크립트의 절대 경로 (예: "/path/to/main.py")
-        module: 실행할 Python 모듈명 (예: "myapp.main")
-        working_dir: 앱을 실행할 작업 디렉토리 경로
-    """
-    payload = {"action": "launch_app"}
-    if script_path:
-        payload["script_path"] = script_path
-    if module:
-        payload["module"] = module
-    if working_dir:
-        payload["working_dir"] = working_dir
-        
-    res = send_ipc(payload, wait_seconds=15.0)  # 앱 초기 구동은 부팅 시간이 걸리므로 대기시간을 길게 잡음
-    return json.dumps(res, indent=2)
+# [삭제됨 — launch_app] 실행 중인 앱에 "앱을 실행하라"고 요청하는 설계 오류.
+# 기동은 프로세스 실행이 담당한다. 필요하면 MCP 호스트가 직접 앱을 띄운다.
 
 
 @mcp.tool()
