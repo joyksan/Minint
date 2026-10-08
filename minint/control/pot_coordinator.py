@@ -62,7 +62,7 @@ class _POTWorker(QThread):
     # POTManager가 한 곳에서 만든다. 그래야 WARN이 heal 진행 바보다 **먼저**
     # 나오고(순서 계약), 표기가 감지 지점마다 갈리지 않는다.
     missing_detected = Signal(list)
-    
+
     def __init__(self, parent=None, mode="prewarm"):
         super().__init__()
         self.mode = mode
@@ -552,7 +552,7 @@ class _POTWorker(QThread):
 
 class POTCoordinator(QObject):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 릴레이 시그널 폐기.
-    pot_status_changed = Signal(str)
+    # [X-BUS-2 #5] pot_status_changed 릴레이 삭제 — 버스(`PotStatus`)만 남는다.
     pot_finished = Signal(bool, str, str)
     # [Followup-1] 빌드 수급 진행 하트비트 릴레이 — 문자열 없는 무페이로드 신호.
     pot_work_tick = Signal()
@@ -561,8 +561,8 @@ class POTCoordinator(QObject):
     # 이 계층은 **중계만** 한다. 표준 WARN 문구는 상위 StartupCoordinator가
     # 만든다 — 기동 신호(누락/READY/pot status)를 한 곳에서 표기하는 계층이
     # 이미 그곳이고, 여기서 문구를 만들면 표기가 또 갈라진다.
-    # 감지 지점(워커)이 이름을 알고, 이 계층이 올리고, 상위가 말한다.
-    missing_detected = Signal(list)
+    # 감지 지점(워커)이 이름을 알고, 상위가 버스로 듣는다.
+    # [X-BUS-2 #4] Qt 릴레이 신호는 삭제 — 버스(`DepsMissing`)만 남는다.
     def __init__(self):
         super().__init__()
         self._worker = None
@@ -637,16 +637,13 @@ class POTCoordinator(QObject):
         worker.finished_signal.connect(self._on_worker_finished)
         # [누락 중계 2026-10-01] 워커는 **이름만** 알린다. 표준 WARN 문구는
         # 상위 StartupCoordinator가 만든다(기동 신호 표기의 단일 지점).
-        worker.missing_detected.connect(self.missing_detected)
-        # [v4.0.0 Phase 1] 같은 이름을 EventBus에도 던진다 — Coordinator가
-        # Qt Signal 직결 없이 버스를 구독한다.
+        # [X-BUS-2 #4] Qt 중계 없이 버스로 직행 — Coordinator가 버스를 구독한다.
         worker.missing_detected.connect(self._emit_bus_missing)
         # [Followup-1] 빌드 수급 하트비트를 View로 릴레이 — 폴백 타이머 연장에 사용
         worker.heartbeat.connect(self.pot_work_tick)
         worker.start()
         # [모드별 토큰] gate="starting" / prewarm="prewarm" — Coordinator가
         # 이 토큰을 raw 버스에 로그로 남긴다 (의미 왜곡 방지).
-        self.pot_status_changed.emit("starting" if mode == "gate" else "prewarm")
         try:
             from minint.core import event_bus as _bus_mod
 
@@ -686,7 +683,6 @@ class POTCoordinator(QObject):
 
         # [토큰 정합] 상태 토큰은 실제 _mode("staged"/"ready")를 그대로 emit —
         # gate 성공을 "staged"로 잘못 보고하던 잠재 버그 수리.
-        self.pot_status_changed.emit(self._mode if ok else "failed")
         # [수명 보증] 참조 해제는 run() 완전 반환 이후로 연기 — 워커 스레드가
         # 자기 자신을 파괴하는 SIGABRT 방지.
         self._retire(worker)
@@ -696,7 +692,6 @@ class POTCoordinator(QObject):
             ok, self._mode if ok else "failed", env_summary or self._staged_env_summary
         )
         # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
-        # Qt Signal은 Phase 1 기간 병렬 유지.
         try:
             from minint.core import event_bus as _bus_mod
 

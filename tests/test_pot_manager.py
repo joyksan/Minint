@@ -102,26 +102,41 @@ def test_worker_finished_keeps_reference_until_finished():
     assert m.mode == "ready"
 
 
-def test_gate_ok_emits_ready_status_token():
-    """[회귀 v3.4.0] gate 성공 시 pot_status_changed도 실제 모드 "ready"를 emit.
+def _bus_status_sink():
+    """PotStatus 버스 발행 수집기 — X-BUS-2 후 Qt 릴레이는 없다."""
+    from minint.core import event_bus
 
-    기존엔 무조건 "staged"를 emit해 gate 완료를 prewarm 완료로 오보고했다
+    got = []
+    real_emit = event_bus.get_bus().emit
+    event_bus.get_bus().emit = lambda e: got.append(e.status) if isinstance(
+        e, event_bus.PotStatus) else real_emit(e)
+    return got, lambda: setattr(event_bus.get_bus(), "emit", real_emit)
+
+
+def test_gate_ok_emits_ready_status_token():
+    """[회귀 v3.4.0] gate 성공 시 상태 토큰은 실제 모드 "ready".
+
+    기존엔 무조건 "staged"를 내보내 gate 완료를 prewarm 완료로 오보고했다
     (Coordinator 토글 로그가 "staged — lazy standby"로 잘못 기록됨).
     """
     _app()
     m = _manager("gate")
-    got = []
-    m.pot_status_changed.connect(got.append)
-    m._on_worker_finished(True, "ignored runtime detail")
+    got, restore = _bus_status_sink()
+    try:
+        m._on_worker_finished(True, "ignored runtime detail")
+    finally:
+        restore()
     assert got and got[-1] == "ready"
 
 
 def test_prewarm_ok_emits_staged_status_token():
     _app()
     m = _manager("prewarm")
-    got = []
-    m.pot_status_changed.connect(got.append)
-    m._on_worker_finished(True, "ignored runtime detail")
+    got, restore = _bus_status_sink()
+    try:
+        m._on_worker_finished(True, "ignored runtime detail")
+    finally:
+        restore()
     assert got and got[-1] == "staged"
 
 

@@ -184,12 +184,14 @@ def test_pot_worker_heal_missing_bgutil_failure(monkeypatch):
     ), f"bgutil 복구 실패 에러 이벤트 미발행: {notes}"
 
 
-def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
-    """_detect_missing() 후 missing_detected 신호가 발행되는지 검증."""
-    worker = _POTWorker(mode="prewarm")
+def test_pot_worker_detect_missing_reports_degraded_only(monkeypatch):
+    """_detect_missing()가 결손 항목만 names로 낸다 (감지 지점은 이름만 알린다).
 
-    signals = []
-    worker.missing_detected.connect(lambda m: signals.append(m))
+    종전 테스트는 `missing_detected.emit(worker.missing)`으로 **스스로 신호를
+    만들어** 감지→발행 파이프라인을 우회했다(run() 시뮬레이션 주석).
+    감지 결과 자체를 검증하고, 버스 전달은 `_emit_bus_missing` 계약이 담당한다.
+    """
+    worker = _POTWorker(mode="prewarm")
 
     # ytdlp+bgutil 모두 결손
     monkeypatch.setattr("minint.infra.ytdlp.inprocess.package_entry", lambda: False)
@@ -201,10 +203,8 @@ def test_pot_worker_missing_detected_signal_emitted(monkeypatch):
     monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: "fake_ffmpeg")
 
     worker._detect_missing()
-    worker.missing_detected.emit(worker.missing)  # run()에서 하는 것 시뮬레이션
 
-    assert len(signals) == 1
-    missing_list = signals[0]
+    missing_list = worker.missing
     assert "ytdlp" in missing_list
     assert "bgutil" in missing_list
     # 정상은 포함되지 않아야 함

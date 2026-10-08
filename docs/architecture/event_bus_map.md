@@ -222,22 +222,22 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | 6 | `_POTWorker.finished_signal(bool,str,str)` | `pot_coordinator.py:116` | `pot_coordinator.py:649` | deps |
 | 7 | `_POTWorker.heartbeat()` | **미발행** (Signal 정의:50, emit 없음) | `pot_coordinator.py:657` → `pot_work_tick` | deps |
 | 8 | `_POTWorker.missing_detected(list)` | `pot_coordinator.py:87` | `pot_coordinator.py:652` (+버스 `:655`) | deps |
-| 9 | `POTManager.missing_detected(list)` | `pot_coordinator.py:652` (릴레이, Signal 정의:569) | `startup_coordinator.py:72` | deps |
-| 10 | `POTManager.pot_status_changed(str)` | `pot_coordinator.py:663,703` | `startup_coordinator.py:66` | deps |
+| 9 | ~~`POTManager.missing_detected(list)`~~ | **제거(X-BUS-2 #4)** — 버스 `DepsMissing` 직행 | — | (폐기) |
+| 10 | ~~`POTManager.pot_status_changed(str)`~~ | **제거(X-BUS-2 #5)** — 버스 `PotStatus`만 | — | (폐기) |
 | 11 | `POTManager.pot_finished(bool,str,str)` | `pot_coordinator.py:709` | `startup_coordinator.py:67`, `main_window.py:194` | deps |
 | 12 | `POTManager.pot_work_tick()` | **간접 발행** (`heartbeat` relay, Signal 정의:562) | `main_window.py:197` | deps |
 | 13 | `StartupCoordinator.ready_emitted(str,bool,str)` | `startup_coordinator.py:283,354` | 뷰 소비 | deps |
 | 14 | `StartupCoordinator.ui_unlocked()` | `startup_coordinator.py:284,355` | `main_window.py:198` | deps |
 | 15 | `StartupCoordinator.pot_status_changed(str)` | `startup_coordinator.py:292` (포워드) | 뷰 | deps |
-| 16 | `MediaController.analyze_result_ready(dict)` | `controller.py:134` (릴레이) | `main_window.py:220` | 일반 |
-| 17 | `MediaController.analyze_error_occurred(object)` | `controller.py:136` (릴레이) | `main_window.py:221` | 일반 |
-| 18 | `MediaController.analyze_activity()` | `controller.py:138` (릴레이) | `main_window.py:234` | 일반 |
+| 16 | ~~`MediaController.analyze_result_ready(dict)`~~ | **제거(X-BUS-2 #1)** — 버스 `AnalyzeResult` 직행 | — | (폐기) |
+| 17 | ~~`MediaController.analyze_error_occurred(object)`~~ | **제거(X-BUS-2 #2)** — 버스 `AnalyzeError` 직행 | — | (폐기) |
+| 18 | ~~`MediaController.analyze_activity()`~~ | **제거(X-BUS-2 #3)** — 버스 `AnalyzeActivity` 직행 | — | (폐기) |
 | 19a | `MediaController.canceled_changed(bool)` | `controller.py:108` | 버튼 enable/disable | 일반 |
 | 19b | `MediaController.skip_changed(bool)` | `controller.py:113` | 버튼 enable/disable | 일반 |
 | 19c | `MediaController.analyzing_changed(bool)` | `controller.py:118` | 버튼 enable/disable | 일반 |
-| 20 | `AnalyzeWorker.result_ready(dict)` | `analyzer.py:260,335,423` | `controller.py:134` | 일반 |
-| 21 | `AnalyzeWorker.error_occurred(object)` | `analyzer.py:252,256,432,452` | `controller.py:136` | 일반 |
-| 22 | `AnalyzeWorker.activity()` | `analyzer.py:107,140,176` | `controller.py:138` | 일반 |
+| 20 | `AnalyzeWorker.result_ready(dict)` | `analyzer.py:260,335,423` | `controller.py:_emit_bus_analyze_result` (X-BUS-2 후 버스 직행) | 버스 |
+| 21 | `AnalyzeWorker.error_occurred(object)` | `analyzer.py:252,256,432,452` | `controller.py:_emit_bus_analyze_error` (X-BUS-2 후 버스 직행) | 버스 |
+| 22 | `AnalyzeWorker.activity()` | `analyzer.py:107,140,176` | `controller.py:_emit_bus_analyze_activity` (X-BUS-2 후 버스 직행) | 버스 |
 | 23 | `DownloadWorker.finished_all(int,int)` | `downloader.py:196`, `finalizer_handler.py:122` | `controller.py:285` | 일반 |
 | 24a | `ActionBar.url_changed(str)` | `action_bar.py:192` | `main_window.py:731` | 일반 |
 | 24b | `ActionBar.analyze_triggered(str,bool)` | `action_bar.py:221` | `main_window.py:732` | 일반 |
