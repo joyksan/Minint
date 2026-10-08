@@ -487,7 +487,49 @@ CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.p
 
 ---
 
-## 12. 이 문서를 갱신해야 할 때
+## 12. TUI 행 기하 소유권 — 앱이 좌표를 소유한다
+
+### 12.1 원칙
+
+Minint 콘솔은 일반 문서 편집기가 아니라 **텍스트 편집기가 들어간 TUI**다.
+따라서 레이아웃의 기준은 `glyph metric → row geometry`가 아니라
+`TUI row geometry → glyph placement`다. 행이 어디에 있는지는 앱 정책이
+정하고, Qt는 글리프를 그리고 입력 이벤트를 전달만 한다.
+
+| 책임 | 소유자 | 비소유 |
+| :--- | :--- | :--- |
+| 글리프를 어떻게 그릴지 | Font (번들·시스템) | 행 높이 결정 금지 |
+| shaping·폴백 | `QTextLayout` | 행 위치 결정 금지 |
+| 행이 어디에 있을지 | `TuiTextDocumentLayout` (`y = row * ROW_H`) | — |
+| 격자·마커·크롬 | QPainter overlay (레이아웃 좌표 공유) | 독자 좌표계 금지 |
+| 편집·선택·스크롤·클립보드 | `QTextEdit` | geometry 결정 금지 |
+
+### 12.2 왜 — 실측이 stock 레이아웃의 한계를 확정했다
+
+이번 세션 네이티브 파일럿 실측 (실콘솔 폰트, 코퍼스 5종):
+natural `[14.0, 20.0, 15.0, 20.0, 21.0]` →
+FixedHeight 14.0·24.0·삽입순서 변형·사후 sweep **전부 동일** (저장은 되고 렌더 무시).
+`QTextBlockFormat` 튜닝은 종료. 폴백 run의 ascent/descent가 행 높이를
+결정하는 구조에서는 어떤 값을 붙여도 같은 엔진을 통과하므로 소용없다.
+
+### 12.3 아웃 — 폰트 선정으로 행 균일을 맞추지 않는다
+
+폰트로 균일을 맞추면 콘텐츠가 바뀔 때마다 재검증해야 한다
+(combining mark·variation selector·CJK ext… 무한 예외). 폰트 자체는
+여전히 필요하나 (글리프를 그릴 곳), **행 균일의 수단으로는 쓰지 않는다.**
+가드레일 12-a (TUI 조판 소유권)의 행 방향 확장이다.
+
+### 12.4 확장 — 화면 row와 텍스트 line의 분리
+
+`block.blockNumber()`가 사실상 TUI row index가 되어 문서 구조와 화면
+row가 1:1 대응한다. `rowHeight(block)` 정책으로 헤더 28px·항목 24px 같은
+행별 정책, gutter·selection rect·hover rect의 단일 좌표계가 가능해진다.
+거대 텍스트 엔진 금지 — 마일스톤 점진 구현
+(`tasks/active/[v4.0.0][15]tui_row_layout_plan.md` LAY-1~4).
+
+---
+
+## 13. 이 문서를 갱신해야 할 때
 
 - 새 계층이 추가될 때
 - 기존 허용 의존성 규칙이 변경될 때
@@ -495,6 +537,7 @@ CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.p
 - 확인된 부채가 해소될 때 (§11.1 표 업데이트)
 - 새 OCP 확장 지점이 설계될 때 (§5.3 표 업데이트)
 - 법적 방어선 또는 보안 규격이 개정될 때 (§9 업데이트)
+- TUI 기하 정책이 변경될 때 (§12 업데이트)
 
 > **이 문서는 역사 보존 문서가 아니다.** 현행 설계 판단의 SSOT다.  
 > 결정이 뒤집히면 이 문서도 함께 갱신한다.
