@@ -753,7 +753,7 @@ def test_entry_confirm_stores_and_updates_card():
     main_module.MainWindow._on_entry_confirmed(
         fake, [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
     assert fake._confirmed_entries == {
-        "seq": 7, "urls": ["https://youtu.be/b", "https://youtu.be/c"]}
+        "seq": 7, "source": "", "urls": ["https://youtu.be/b", "https://youtu.be/c"]}
     assert fake._format_picker_controller is None  # 닫힘
     card = [msg for cid, msg in replaced if cid == "spec-7"]
     assert card and "2/3 videos selected" in card[0]
@@ -784,3 +784,64 @@ def test_entry_label_is_select_static(qapp):
     bar.update_state(AppState.IDLE, has_pick=False, has_entry=False)
     assert bar.btn_format.text() == "Format"
     assert not bar.btn_format.isEnabled()
+
+
+def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+    from minint.control.gate_state import AppState
+
+    _ensure_qapp()
+    started = []
+    fake = SimpleNamespace(
+        _analysis_failed=False,
+        _extracted_seq=seq,
+        _confirmed_entries=confirmed,
+        base_anim_url=source,
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: Dassault if Dassault is not None else source)),
+        cfg={},
+        extracted_data={},
+        get_current_app_state=lambda: AppState.IDLE,
+        _preflight_deps_check=lambda: True,
+        append_concise_log=lambda *a, **k: None,
+        update_ui_state=lambda: None,
+    )
+    fake._start_download = lambda targets, v, a: started.append(targets)
+    fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)
+    fake._confirmed_entry_targets = lambda: (
+        main_module.MainWindow._confirmed_entry_targets(fake))
+    return fake, started
+
+
+def test_toggle_uses_confirmed_subset():
+    import minint.ui.main_window as main_module
+
+    urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
+    fake, started = _toggle_fake({"seq": 7, "source": "https://youtu.be/pl", "urls": urls})
+    main_module.MainWindow.toggle_download(fake)
+    assert started == [urls]
+
+
+def test_toggle_ignores_stale_subset():
+    import minint.ui.main_window as main_module
+
+    urls = ["https://youtu.be/v1"]
+    # seq 불일치 → 파싱 경로 (입력=단일 URL이면 그대로 1건).
+    fake, started = _toggle_fake(
+        {"seq": 6, "source": "https://youtu.be/pl", "urls": urls},
+        Dassault="https://youtu.be/v9")
+    main_module.MainWindow.toggle_download(fake)
+    assert started and started[0] != [urls]
+
+
+def test_toggle_cleared_input_does_not_redownload():
+    import minint.ui.main_window as main_module
+
+    urls = ["https://youtu.be/v1"]
+    # 다운로드 후 입력 clear → 파싱 빈손 → 중단 (subset 재탕 금지).
+    fake, started = _toggle_fake(
+        {"seq": 7, "source": "https://youtu.be/pl", "urls": urls}, Dassault="")
+    main_module.MainWindow.toggle_download(fake)
+    assert started == []

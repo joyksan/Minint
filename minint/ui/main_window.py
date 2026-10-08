@@ -2039,6 +2039,26 @@ class MainWindow(QMainWindow):
                 return
         super().keyPressEvent(event)
 
+    def _confirmed_entry_targets(self):
+        """ENTRY 확정 subset — 유효할 때만 URL 목록, 아니면 None.
+
+        유효 조건 2개: ① 확정 시점 분석 세대와 현 세대 일치
+        ② 입력창 URL이 확정 시점 URL과 일치 (다운로드 후 clear되면 파싱 경로로).
+        """
+        saved = getattr(self, "_confirmed_entries", None) or {}
+        urls = saved.get("urls") or []
+        if not urls:
+            return None
+        if saved.get("seq") != getattr(self, "_extracted_seq", 0):
+            return None
+        try:
+            current = self.action_bar.url_input.text().strip()
+        except Exception:  # noqa: BLE001 — 입력 읽기 실패는 파싱 경로로
+            return None
+        if saved.get("source") and current != saved["source"]:
+            return None
+        return urls
+
     def toggle_download(self):
         # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
         # 통과하므로 진입부에서 한 번만 막으면 된다.
@@ -2072,19 +2092,23 @@ class MainWindow(QMainWindow):
         if not self._preflight_deps_check():
             return
 
-        try:
-            targets = MediaController.parse_targets(
-                self.action_bar.url_input.text().strip(),
-                dedup=self.cfg.get("remove_duplicates"),
-            )
-        except ValueError as e:
-            # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
-            self.append_concise_log(
-                log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
-                False,
-                True,
-            )
-            return
+        # [ENTRY] 확정 subset 우선 — 같은 분석 세대 + 같은 URL일 때만.
+        # 입력이 지워지거나(다운로드 후) 새 분석이면 파싱 경로로.
+        targets = self._confirmed_entry_targets()
+        if targets is None:
+            try:
+                targets = MediaController.parse_targets(
+                    self.action_bar.url_input.text().strip(),
+                    dedup=self.cfg.get("remove_duplicates"),
+                )
+            except ValueError as e:
+                # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
+                self.append_concise_log(
+                    log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
+                    False,
+                    True,
+                )
+                return
         if not targets:
             return
 
@@ -2422,6 +2446,7 @@ class MainWindow(QMainWindow):
         try:
             self._confirmed_entries = {
                 "seq": getattr(self, "_extracted_seq", 0),
+                "source": getattr(self, "base_anim_url", ""),
                 "urls": urls,
             }
         except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음

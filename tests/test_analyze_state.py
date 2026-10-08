@@ -160,6 +160,9 @@ class _FakeMain:
     def _start_download(self, targets, v_id, a_id):
         self.started.append((targets, v_id, a_id))
 
+    def _confirmed_entry_targets(self):
+        return main_module.MainWindow._confirmed_entry_targets(self)
+
     def _show_pick_menu(self, data):
         main_module.MainWindow._show_pick_menu(self, data)
 
