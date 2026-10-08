@@ -220,6 +220,9 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
     def documentChanged(self, from_: int, charsRemoved: int, charsAdded: int) -> None:
         # [eager 조판] 바뀐 범위 블록의 줄을 여기서 조판한다. C++ 소비자가
         # 미조판 줄을 밟으면 터진다 (기동 40% 사망). draw·hitTest는 재사용만.
+        # [repaint 예약] 바뀐 블록은 updateBlock, 삭제가 있으면 전체 update를
+        # 발행한다. 안 보내면 repaint 자체가 예약되지 않아 버퍼만 자라고 화면이
+        # 멈춘다 — 클릭·Alt+Tab 강제 repaint 때만 살아나는 증상 (실측).
         # [스크롤바] 크기 신호를 안 보내면 QTextEdit 스크롤 최대값이 고착된다
         # (U25/U26 회귀 실측). 줄 조판은 안 해도 크기 통지는 한다.
         doc = self._doc
@@ -231,11 +234,20 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
                 blk = first
                 while blk.isValid():
                     self._layout_lines(blk, force=True)
+                    try:
+                        self.updateBlock.emit(blk)
+                    except Exception:  # noqa: BLE001, S110 — 예약 실패 무시
+                        pass
                     if blk.blockNumber() >= last_no:
                         break
                     blk = blk.next()
             except Exception:  # noqa: BLE001, S110 — 조판 실패가 편집을 막지 않음
                 pass
+            if charsRemoved > 0:
+                try:
+                    self.update.emit()
+                except Exception:  # noqa: BLE001, S110 — 예약 실패 무시
+                    pass
         size = self.documentSize()
         if size != self._last_size:
             self._last_size = size

@@ -121,3 +121,51 @@ def test_drag_path_does_not_raise(qapp):
         QTest.mouseMove(te.viewport(), QPoint(x, 10 + ROW_H))
     QTest.mouseRelease(te.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(200, 10 + ROW_H))
     assert doc.findBlockByNumber(0).text() == "drag me across rows"
+
+
+def test_change_emits_repaint_reservation(qapp):
+    """documentChanged — 바뀐 블록 updateBlock + 크기 신호 (paint 억제 회귀)."""
+    doc = QTextDocument()
+    lay = TuiTextDocumentLayout(doc, ROW_H, width_provider=lambda: 800.0)
+    blocks, sizes = [], []
+    lay.updateBlock.connect(lambda b: blocks.append(b.blockNumber()))
+    lay.documentSizeChanged.connect(lambda s: sizes.append(round(s.height(), 1)))
+    doc.setDocumentLayout(lay)
+    cur = QTextCursor(doc)
+    cur.insertText("AAA")
+    assert blocks, "updateBlock 미발행 — repaint 예약 안 됨"
+    assert sizes == [ROW_H]
+
+
+def test_append_repaints_without_interaction(qapp):
+    """바닥 고착 상태 append도 paint 예약 (Alt+Tab 강제만으로 살던 증상)."""
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    class PaintCounter(QObject):
+        def __init__(self):
+            super().__init__()
+            self.n = 0
+
+        def eventFilter(self, o, e):
+            if e.type() == QEvent.Type.Paint:
+                self.n += 1
+            return False
+
+    te = QTextEdit()
+    te.resize(800, 600)
+    te.show()
+    con = ConciseLogConsole(te)
+    con.append("line one", False, False, None, True)
+    qapp.processEvents()
+    counter = PaintCounter()
+    te.viewport().installEventFilter(counter)
+    sb = te.verticalScrollBar()
+    sb.setValue(sb.maximum())  # 바닥 고착 — 스크롤 유발 paint 없음
+    qapp.processEvents()
+    counter.n = 0
+    con.append("line two arrives", False, False, None, True)
+    qapp.processEvents()
+    assert counter.n > 0, "paint 미예약 — 화면 멈춤"
