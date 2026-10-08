@@ -92,6 +92,18 @@ class DownloadContext:
     # [배치 분모] 완료 파일 분량 누적합 — 매 틱 합산 분모용 (2026-10-07).
     _done_base: float = 0.0
 
+    # 동적 부착 속성 선언화 (X-CTX/P-1) — 누락 시 AttributeError 대신 기본값.
+    _prev_bytes: Any = None
+    _prev_file: Any = None
+    _last_tmpfile: Any = None
+    _hook_skip_file: Any = None
+    _pp_last_file: Any = None
+    _pp_final_size: Any = None
+    _merge_expected: Any = None
+    _live_tick_step: int = 0
+    _last_pct: float = 0.0
+    current_item: Any = None
+
     def add_error(self, msg: str) -> None:
         """오류 메시지를 수집한다. finalizer가 배치 마감에서 참조한다."""
         self._errors.append(msg)
