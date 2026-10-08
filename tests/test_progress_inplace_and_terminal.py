@@ -411,6 +411,50 @@ class TestFailedBatchHasNoGauge:
         assert line.is_error is True
 
 
+class TestSingleTargetConclusionIsF12Only:
+    """[사용자 지적] 단일 타겟 batch 결론은 개별 결과 줄과 같은 말이라 TUI 중복.
+
+    빨간 3연타(원인+개별+batch) → 2연타(원인+개별). F12·파일 기록은 유지.
+    취소(ABORT)·복수 타겟 집계는 정보라 TUI 유지.
+    """
+
+    def _conclusion_kw(self, monkeypatch, total, failed, ok, canceled=False):
+        from minint.core.diagnostics import raw_log_handler as raw_log
+
+        calls = []
+        monkeypatch.setattr(
+            raw_log, "raw", lambda tag, ev, **kw: calls.append((ev, kw)))
+        ctx = _dl_ctx(state={"canceled": canceled, "skip": False})
+        finalizer.finalize(ctx, total, failed, ok)
+        line = [(e, kw) for e, kw in calls if "batch finished" in (e.msg or "")]
+        assert line, "결론 이벤트 자체가 사라졌다 (F12 기록 유지 위반)"
+        return line[-1]
+
+    def test_single_fail_goes_to_f12_only(self, monkeypatch):
+        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+
+        _, kw = self._conclusion_kw(
+            monkeypatch, 1,
+            [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
+        assert kw.get("to_tui") is False
+
+    def test_single_success_goes_to_f12_only(self, monkeypatch):
+        _, kw = self._conclusion_kw(monkeypatch, 1, [], 1)
+        assert kw.get("to_tui") is False
+
+    def test_multi_target_stays_on_tui(self, monkeypatch):
+        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+
+        _, kw = self._conclusion_kw(
+            monkeypatch, 2,
+            [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 1)
+        assert kw.get("to_tui") is True
+
+    def test_abort_stays_on_tui(self, monkeypatch):
+        _, kw = self._conclusion_kw(monkeypatch, 1, [], 0, canceled=True)
+        assert kw.get("to_tui") is True
+
+
 # ── 결함 D: progress_tick 하트비트가 F12에 쌓인다 ─────────────────────────
 
 
