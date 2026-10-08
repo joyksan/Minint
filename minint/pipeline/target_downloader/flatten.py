@@ -4,6 +4,11 @@
 # `extract_flat=True` → `--flat-playlist` (opts_to_args가 번역).
 import re
 
+from minint.core.client_opts import (
+    _apply_cookie_opts,
+    _apply_ejs_opts,
+    _apply_light_analysis_opts,
+)
 from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.pipeline.classifier_service import ClassifiedTarget, ItemClassifier
 from minint.pipeline.target_downloader.options import _has_configured_cookies
@@ -159,19 +164,3 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
             expanded.append(_normalize_single_item(url))
 
     return expanded
-
-
-# 지연 import로 순환 의존성 방지
-def _apply_cookie_opts(opts, cfg):
-    from minint.core.client_opts import _apply_cookie_opts as _aco
-    _aco(opts, cfg)
-
-
-def _apply_light_analysis_opts(opts):
-    from minint.core.client_opts import _apply_light_analysis_opts as _ala
-    _ala(opts)
-
-
-def _apply_ejs_opts(opts):
-    from minint.core.client_opts import _apply_ejs_opts as _ae
-    _ae(opts)

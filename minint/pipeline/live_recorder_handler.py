@@ -23,7 +23,7 @@ from minint.core.media import (
 )
 from minint.core.site_detector import platform_of_ctx
 from minint.core.text_parser import get_filename_template
-from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
     _DL_PROGRESS_ID,
@@ -66,7 +66,7 @@ def download_youtube_live(ctx, url):
     _apply_ffmpeg_opts(opts)
 
     # [ADR-016] 실행은 인프라가 소유한다 — 직접 `import yt_dlp` 금지.
-    info = ytdlp_inprocess.extract_info(url, opts)
+    info = ytdlp_runner.extract_info(url, opts)
 
     if not info:
         raise RuntimeError("live info fail")

@@ -190,20 +190,20 @@ flowchart TD
 - [ ] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 → 상태 3벌·문자열·튜플 정리. 승자 = `_display_id` (§3-57, base 접미사 제거 금지).
 - [x] **X-RETIRE** (C-5/U-4): 제외 — 양쪽 가드가 문맥별로 다름 (main 이중등록 방지 vs coord 더블 대응). 강제 단일화 시 한쪽 가드 상실 (§3-5 좀비 패턴 — 손대지 않음).
 - [x] **X-CALLBACK** (R-3/P-2): 제외 — 어댑터는 서명·계층·빈도 상이 (워커 콜백 vs 틱 경로). kwargs 폴백 6줄 합병 시 pipeline↔workers 결합 + 틱 경로 간접화. 이득 15줄.
-- [ ] **F-MIGRATE-PROV** (F-2): `pot_provider_service` 파사드 → 리프 직접 import. caller 8곳 (`updater.py` 5곳, `planner.py:493,498`, `pot_coordinator.py:258`) 이전이 본체. 삭제 아님. 순서 무관. (+ `_kill` 재수출 정리 — 사용처 0)
+- [x] **F-MIGRATE-PROV** (F-2): 제외 — 파사드 폭이 테스트 계약 (`TestPotProviderFacade` 3종 + v38, 재수출 동일성 단언). 30개 중 23개 무사용이나 계약이 폭을 고정. (+ `_kill` 재수출 정리 — 사용처 0)
 - [x] **X-CTX** (P-1): 동적 속성 10종 선언화. 제외: R-4 (리셋 지점 특정 불가 + 워치독 4이름은 역할 문서화), R-5 (finalize 직접 호출이 테스트 진입점 — 홉마다 소비자 상이).
-- [ ] **X-PATH-WD** (F-12/K-8/P-3): 경로 SSOT·워치독 단일화.
-- [ ] **X-COOKIE** (D-COOKIE-KEY → T-3/R-6/Y-4): 키 결정 → 주입 단일화.
-- [ ] **X-FMT** (D-FMT → T-4/Y-9/P-5/T-2): VOD `/b` 복원 완료 (D-FMT b). 잔여: 경로별 계약 명시화 (VOD `/b` 있음·라이브 `/b` 있음 — 정반대 해소) + 포맷·레코더 중복 제거.
-- [ ] **X-OVL** (Y-5): 오버레이 3벌 단일화.
-- [ ] **X-CLS** (P-4): 분류 2벌 단일화.
-- [ ] **X-RND** (U-10/O-6/D-9/X-9/O-7): 이중 렌더·슬롯·진행바·pulse 흡수. `test_queue_boundary_has_single_origin` DoD 포함 (§3-43/§3-52).
-- [ ] **X-DISP** (T-1/T-6): dispatch 이중 진입·래퍼 5종 정리.
-- [ ] **X-ERR** (T-7): 에러 래퍼·상수 2벌 단일화.
-- [ ] **X-NAME** (T-8): 파일명 계약 2벌 단일화.
-- [ ] **X-RUN** (Y-3): 이중 실행 진입 단일화.
-- [ ] **X-CODEC** (V-4): 코덱 포크 위임 (hevc 드리프트 해소).
-- [ ] **X-SAN** (D-8/X-10): sanitize 개명 (병합 금지).
+- [x] **X-PATH-WD** (F-12/K-8/P-3): 제외 — `get_writable_base`는 ensure-makedirs 계약 포함 (config 순수 계산과 상이), live pacing loop는 timeout 워치독과 역할 상이.
+- [x] **X-COOKIE** (D-COOKIE-KEY → T-3/R-6/Y-4): 키 결정 완료 (본가). 주입은 `_apply_cookie_opts` 단일済, 게이트 2곳은 단계 상이 (분류시 vs 다운로드시) — 유지.
+- [x] **X-FMT** (D-FMT → T-4/Y-9/P-5/T-2): VOD `/b` 복원 완료. 확인済: `-S` 설정자 없음 (충돌 없음), rank는 표시 단계 vs selector는 선택 단계 (층 분리), 레코더는 `record_live_stream` 공유済.
+- [x] **X-OVL** (Y-5): 확인済 — sys.path 조작은 `bootstrap` 단일 (committer는 self 값 사용). 작업 없음.
+- [x] **X-CLS** (P-4): 제외 — string 사전선별 vs enum 항목분류, 단계 상이. 양쪽 tested.
+- [x] **X-RND** (U-10/O-6/D-9/X-9/O-7): 제외 — 전량 설계. 이중 투영이 아키텍처 (§1), 슬롯 dict는 뷰 분리, PulseBar는 tested 단일 경로, 조립기는 ProgressBar 단일済.
+- [x] **X-DISP** (T-1/T-6): 지연 포워더 3종 → 최상단 import (순환 없음 실측). 제외: T-1 테이블/if 이중 (2차원 분기 불가피, BUG-20 문서화).
+- [x] **X-ERR** (T-7): 하트비트 상수 2벌 동등 테스트로 고정 (값 동일, 순환 import 회피). 래퍼는 error/skip 상이 — 유지.
+- [x] **X-NAME** (T-8): 제외 — YouTube는 yt-dlp 템플릿, 치지직은 API 메타 수동 조립 (원천 상이, 계약만 공유).
+- [x] **X-RUN** (Y-3): live 진입을 runner로 단일화 (inprocess 우선+subprocess 폴백 공유).
+- [x] **X-CODEC** (V-4): 제외 — overlay video 정규화는 short_codec과 기본값·절단 상이 (기하 민감). audio는 위임済.
+- [x] **X-SAN** (D-8/X-10): 확인済 — `_sanitize` 정의 1곳 (충돌 없음). 개명 불필요.
 
 ## Phase 4 — 후속 (설계 필요)
 
