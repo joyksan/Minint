@@ -2571,7 +2571,7 @@ class MainWindow(QMainWindow):
             )
 
             if isinstance(ctrl, EntryPickerController):
-                # ENTRY: 체크박스 범위([x] 3칸, 블록 2~4)만 토글.
+                # ENTRY: 체크박스 범위([•] 3칸, 블록 2~4)만 토글.
                 # 줄 통째 히트박스면 제목 클릭 실수로 선택이 뒤집힌다.
                 # 범위 밖 클릭은 포커스만 옮긴다.
                 in_box = 2 <= cursor.positionInBlock() < 5

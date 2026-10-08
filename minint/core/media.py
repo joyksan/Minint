@@ -898,7 +898,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     emit()
     # [모노스페이스] 체크는 ASCII "x" — "✓"(U+2713)는 Cascadia Mono에 없어
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
-    all_mark = "x" if sel == set(range(n)) and n else " "
+    all_mark = "•" if sel == set(range(n)) and n else " "
     all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
     # 가이드 본문은 subtle(#565F89), 체크박스만 민트.
     all_rest = all_line[6:]
@@ -906,7 +906,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
     emit()
     for i, e in enumerate(rows):
-        mark = "x" if i in sel else " "
+        mark = "•" if i in sel else " "
         kind = str(e.get("kind") or "video")
         kind_role = "format_id" if kind == "Playlist" else "accent"
         marker = "> " if i == focus else "  "

@@ -497,7 +497,7 @@ def test_entry_table_contract():
         if sp is not None:
             assert "".join(t for t, _ in sp) == ln
     text = "\n".join(lines)
-    assert "[x] 01" in text and "[x] 02" in text  # 디폴트 전체선택
+    assert "[•] 01" in text and "[•] 02" in text  # 디폴트 전체선택
     assert "[video" in text and "[Playlist" in text
 
 
@@ -511,7 +511,7 @@ def test_entry_table_partial_and_focus_clamp():
     assert "[ ] all" in "\n".join(lines)
 
     lines2, _r, sps2 = format_entry_table(rows, checked={0}, focus=0)
-    assert "[x] 01" in "\n".join(lines2)
+    assert "[•] 01" in "\n".join(lines2)
     assert sps2 is not None
 
 
@@ -991,9 +991,9 @@ def test_entry_guide_row_is_dim_with_mint_box():
     _lines, rids, sps = format_entry_table(rows)
     guide = sps[rids.index("all")]
     roles = [r for _t, r in guide]
-    assert roles[1] == "check", roles  # [x] 민트
+    assert roles[1] == "check", roles  # [•] 민트
     assert roles[2] == "subtle", roles  # 본문 #565F89
-    assert "".join(t for t, _r in guide).startswith("  [x] all (1)")
+    assert "".join(t for t, _r in guide).startswith("  [•] all (1)")
 
 
 def test_entry_click_outside_box_moves_focus_only():
