@@ -232,9 +232,9 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | 16 | ~~`MediaController.analyze_result_ready(dict)`~~ | **제거(X-BUS-2 #1)** — 버스 `AnalyzeResult` 직행 | — | (폐기) |
 | 17 | ~~`MediaController.analyze_error_occurred(object)`~~ | **제거(X-BUS-2 #2)** — 버스 `AnalyzeError` 직행 | — | (폐기) |
 | 18 | ~~`MediaController.analyze_activity()`~~ | **제거(X-BUS-2 #3)** — 버스 `AnalyzeActivity` 직행 | — | (폐기) |
-| 19a | `MediaController.canceled_changed(bool)` | `controller.py:108` | 버튼 enable/disable | 일반 |
-| 19b | `MediaController.skip_changed(bool)` | `controller.py:113` | 버튼 enable/disable | 일반 |
-| 19c | `MediaController.analyzing_changed(bool)` | `controller.py:118` | 버튼 enable/disable | 일반 |
+| 19a | `MediaController.canceled_changed(bool)` | `controller.py:_set_canceled` | **인자 구독** — `spawn_worker`가 DownloadWorker에 넘김 (`.connect` 아님) | 일반 |
+| 19b | `MediaController.skip_changed(bool)` | `controller.py:_set_skip` | **인자 구독** — DownloadWorker `skip_signal` | 일반 |
+| 19c | ~~`MediaController.analyzing_changed(bool)`~~ | **제거(X-BUS-2 #10)** — 소비처 0 (읽기는 `state.analyzing`) | — | (폐기) |
 | 20 | `AnalyzeWorker.result_ready(dict)` | `analyzer.py:260,335,423` | `controller.py:_emit_bus_analyze_result` (X-BUS-2 후 버스 직행) | 버스 |
 | 21 | `AnalyzeWorker.error_occurred(object)` | `analyzer.py:252,256,432,452` | `controller.py:_emit_bus_analyze_error` (X-BUS-2 후 버스 직행) | 버스 |
 | 22 | `AnalyzeWorker.activity()` | `analyzer.py:107,140,176` | `controller.py:_emit_bus_analyze_activity` (X-BUS-2 후 버스 직행) | 버스 |

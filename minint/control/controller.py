@@ -55,7 +55,10 @@ class MediaController(QObject):
 
     계약:
     *  SessionState 불변 객체로 상태 관리 — 스레드 간 공유 시 replace()로 새 인스턴스 생성
-    *  상태 변경은 시그널(canceled_changed, skip_changed, analyzing_changed)로만 전달
+    *  상태 전달은 두 경로다: ① 취소·스킵은 시그널(canceled_changed/skip_changed) —
+    *     DownloadWorker 생성자에 **인자로 넘겨** 워커가 구독한다(ESC 무반응 사고의 수리).
+    *     인자 전달은 `.connect()` grep으로 안 잡히므로 살아있는 경로다.
+    *  ② 나머지 상태는 읽기 전용 프로퍼티로 조회한다(`state` 불변 객체).
     *  워커 → UI 통보는 Qt 시그널(finished_all/result_ready/error_occurred)로만
     *  분석 워커 종료 시 quit() + wait()로 정상 종료 보장 (좀비 패턴 제거) """
 
@@ -65,9 +68,11 @@ class MediaController(QObject):
     #   Qt 릴레이를 살려둔 이유는 "View가 버스를 구독하면 제거한다"였고,
     #   그 시점이 왔으므로 계약대로 걷어냈다 — 프로덕션 구독자 0.
     # ── 상태 변경 시그널 (UI 스레드에서만 emit, 워커는 읽기 전용) ──
+    # [X-BUS-2 #10] analyzing_changed 삭제 — 소비처 0. 취소·스킵만 남는다
+    #   (DownloadWorker에 인자로 넘겨 ESC/스킵이 워커까지 전달된다).
+    #   버스 쌍둥이도 없다 — bus 단일화가 아니라 미사용 통지 제거다.
     canceled_changed = Signal(bool)
     skip_changed = Signal(bool)
-    analyzing_changed = Signal(bool)
 
     def __init__(self, view):
         super().__init__()
@@ -110,8 +115,8 @@ class MediaController(QObject):
 
     def _set_analyzing(self, val: bool):
         if self._state.analyzing != val:
+            # [X-BUS-2 #10] 신호 없음 — 소비자가 읽기 전용 `state.analyzing`으로 본다.
             self._state = replace(self._state, analyzing=val)
-            self.analyzing_changed.emit(val)
 
     def _set_picking(self, val: bool):
         if self._state.picking != val:
