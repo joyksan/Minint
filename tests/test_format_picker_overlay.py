@@ -497,7 +497,7 @@ def test_entry_table_contract():
         if sp is not None:
             assert "".join(t for t, _ in sp) == ln
     text = "\n".join(lines)
-    assert "[✓] 01" in text and "[✓] 02" in text  # 디폴트 전체선택
+    assert "[x] 01" in text and "[x] 02" in text  # 디폴트 전체선택
     assert "[video" in text and "[Playlist" in text
 
 
@@ -511,7 +511,7 @@ def test_entry_table_partial_and_focus_clamp():
     assert "[ ] all" in "\n".join(lines)
 
     lines2, _r, sps2 = format_entry_table(rows, checked={0}, focus=0)
-    assert "[✓] 01" in "\n".join(lines2)
+    assert "[x] 01" in "\n".join(lines2)
     assert sps2 is not None
 
 
@@ -603,15 +603,22 @@ def _fake_te_for(ri):
             return self._ud
 
     class _FakeCursor:
-        def __init__(self, block):
+        def __init__(self, block, pos=3):
             self._block = block
+            self._pos = pos
 
         def block(self):
             return self._block
 
+        def positionInBlock(self):
+            return self._pos
+
     class _FakeTe:
+        def __init__(self, pos=3):
+            self._pos = pos
+
         def cursorForPosition(self, pos):
-            return _FakeCursor(_FakeBlock(ri))
+            return _FakeCursor(_FakeBlock(ri), self._pos)
 
     return _FakeTe(), ri
 
@@ -960,9 +967,8 @@ def test_format_button_routes_playlist_to_entry():
     """Select 버튼 — 플리 데이터 IDLE에 ENTRY 오픈."""
     from types import SimpleNamespace
 
-    from minint.control.gate_state import AppState
-
     import minint.ui.main_window as main_module
+    from minint.control.gate_state import AppState
 
     _ensure_qapp()
     opened = []
@@ -975,3 +981,81 @@ def test_format_button_routes_playlist_to_entry():
     fake._open_entry = lambda data: opened.append(data)
     main_module.MainWindow._on_format_button(fake)
     assert opened and opened[0]["is_playlist"] is True
+
+
+def test_entry_guide_row_is_dim_with_mint_box():
+    """가이드줄 — dim 본문 + 민트 체크박스 (행 어휘와 동일)."""
+    from minint.core.media import format_entry_table
+
+    rows = [{"title": "a", "kind": "video", "duration": 60, "url": "u1"}]
+    _lines, rids, sps = format_entry_table(rows)
+    guide = sps[rids.index("all")]
+    roles = [r for _t, r in guide]
+    assert roles[1] == "accent", roles  # [x]
+    assert roles[2] == "dim", roles  # 본문
+    assert "".join(t for t, _r in guide).startswith("  [x] all (1)")
+
+
+def test_entry_click_outside_box_moves_focus_only():
+    """체크박스 밖 클릭 — 포커스만, 토글 없음."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    ctrl = _entry_ctrl(3)
+    te, _ = _fake_te_for(1)
+    te._pos = 20  # 제목 영역
+    fake = SimpleNamespace(_format_picker_controller=ctrl,
+                           console=SimpleNamespace(te=te))
+    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    assert ctrl.focus_index == 1
+    assert ctrl.checked == {0, 1, 2}  # 토글 안 됨
+
+    te2, _ = _fake_te_for("all")
+    te2._pos = 30  # 가이드 본문
+    fake2 = SimpleNamespace(_format_picker_controller=ctrl,
+                            console=SimpleNamespace(te=te2))
+    assert main_module.MainWindow._on_pick_click(fake2, object()) is True
+    assert ctrl.checked == {0, 1, 2}  # 전체토글 안 됨
+
+
+def test_space_routing_entry_only():
+    """Space — ENTRY에서만 소비+전체토글, 포맷 표에선素通り."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QEvent, Qt
+
+    import minint.ui.main_window as main_module
+    from minint.ui.components.format_picker_overlay import FormatPickerController
+
+    _ensure_qapp()
+
+    class _FakeEvent:
+        def __init__(self, key):
+            self._key = key
+
+        def type(self):
+            return QEvent.Type.KeyPress
+
+        def key(self):
+            return self._key
+
+        def modifiers(self):
+            return Qt.KeyboardModifier.NoModifier
+
+    ui = SimpleNamespace(
+        action_bar=SimpleNamespace(url_input=SimpleNamespace()))
+    ui._format_picker_controller = _entry_ctrl(3)
+    ui._on_entry_key = lambda k, m: main_module.MainWindow._on_entry_key(ui, k, m)
+    ui._on_pick_key = lambda k, m: main_module.MainWindow._on_pick_key(ui, k, m)
+    ui._pick_active = lambda: main_module.MainWindow._pick_active(ui)
+    assert main_module.MainWindow.eventFilter(
+        ui, object(), _FakeEvent(Qt.Key.Key_Space)) is True
+    assert ui._format_picker_controller.checked == set()
+
+    # 포맷 표에선 Space素通り (버튼 키보드 확정 유지).
+    ui._format_picker_controller = FormatPickerController(
+        [{"id": "137", "height": 1080}], [])
+    assert main_module.MainWindow.eventFilter(
+        ui, object(), _FakeEvent(Qt.Key.Key_Space)) is False

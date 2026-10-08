@@ -982,12 +982,28 @@ class MainWindow(QMainWindow):
         # 내비게이션 키를 컨트롤러로 보낸다. url_input·버튼·콘솔 어디에 포커스가
         # 있어도 (QLineEdit 커서 이동, 버튼 포커스 이동이 선점하므로) 도달한다.
         # 모달 다이얼로그가 떠 있으면 양보한다.
+        # [ENTRY Space] 전체토글은 ENTRY 전용 — 포맷 표에선 Space를 삼키지
+        # 않는다 (버튼 키보드 확정이 죽는다). 컨트롤러 종류로 분기.
         if event.type() == QEvent.Type.KeyPress and self._pick_active():
             from PySide6.QtWidgets import QApplication
 
-            if QApplication.activeModalWidget() is None and event.key() in _PICK_NAV_KEYS:
-                self._on_pick_key(event.key(), event.modifiers())
-                return True
+            from minint.ui.components.format_picker_overlay import (
+                EntryPickerController,
+            )
+
+            if QApplication.activeModalWidget() is None:
+                is_entry = isinstance(
+                    getattr(self, "_format_picker_controller", None),
+                    EntryPickerController)
+                # ENTRY는 전용 핸들러 (Space 전체토글 포함), 포맷은 기존 핸들러.
+                handler = self._on_entry_key if is_entry else self._on_pick_key
+                if event.key() == Qt.Key.Key_Space:
+                    if is_entry:
+                        handler(event.key(), event.modifiers())
+                        return True
+                elif event.key() in _PICK_NAV_KEYS:
+                    handler(event.key(), event.modifiers())
+                    return True
         # QObject 기본값 False — 대역(SimpleNamespace) 테스트 호환을 위해
         # super() 호출 대신 직접 반환한다 (기본 구현도 False다).
         return False
@@ -2543,7 +2559,8 @@ class MainWindow(QMainWindow):
         if ctrl is None or te is None:
             return False
         try:
-            block = te.cursorForPosition(pos).block()
+            cursor = te.cursorForPosition(pos)
+            block = cursor.block()
             if not block.isValid():
                 return False
             ri = getattr(block.userData(), "row_index", None)
@@ -2554,15 +2571,20 @@ class MainWindow(QMainWindow):
             )
 
             if isinstance(ctrl, EntryPickerController):
-                # ENTRY: 행=토글+포커스, all줄=전체토글.
+                # ENTRY: 체크박스 범위([x] 3칸, 블록 2~4)만 토글.
+                # 줄 통째 히트박스면 제목 클릭 실수로 선택이 뒤집힌다.
+                # 범위 밖 클릭은 포커스만 옮긴다.
+                in_box = 2 <= cursor.positionInBlock() < 5
                 if ri == "all":
-                    ctrl.toggle_all()
+                    if in_box:
+                        ctrl.toggle_all()
                     return True
                 if isinstance(ri, bool) or not isinstance(ri, int):
                     return False
                 if 0 <= ri < len(ctrl.entries):
                     ctrl.focus_index = ri
-                    ctrl.toggle_index(ri)
+                    if in_box:
+                        ctrl.toggle_index(ri)
                     return True
                 return False
             from minint.core.media import picker_audio_start, picker_is_combined
@@ -2601,8 +2623,15 @@ class MainWindow(QMainWindow):
         """pick 표 표시 중 url_input 키 가로채기 — 컨트롤러로 라우팅."""
         from PySide6.QtCore import Qt
 
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
         ctrl = getattr(self, "_format_picker_controller", None)
         if ctrl is None:
+            return
+        if isinstance(ctrl, EntryPickerController):
+            # ENTRY는 _on_entry_key가 담당 — 여기로 오면 무시 (카드 갱신도 없음).
             return
         shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
         if key == Qt.Key.Key_Tab:
