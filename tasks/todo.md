@@ -231,6 +231,10 @@ flowchart TD
 - Phase 3 교훈: 횡단 항목은 절반이 "이미 됐거나 설계" — 확인 자체가 성과. 무리한 단일화가 아키텍처(§1 이중투영·§12-48 분리)를 깰 뻔한 곳 3곳 (D-3·RND·CLS).
 - X-BUS-2 교훈: "구독자 0" 판정을 `.connect()` grep으로만 내리면 인자 전달 구독을 놓친다 (G13). 버스 대응 확인 없이 "버스 무대응"이라 적지 않는다 (9806a85 성급 판단).
 - 절단 중 수정한 가짜 테스트 4건: 유기-끊김 미검증 (`test_abandon_analysis_disconnects_activity` — 이제 버스 관측으로 실제 검증), 자기신호 자작 (`test_pot_worker_missing_detected_signal_emitted` — 감지 결과 직접 검증), 소스 grep (`test_coordinator.py:255,260` — G4 위반 잔류), 음의 단언만 (`test_deps_error_keeps_input_locked` — 양의 계약 `test_ready_unlocks_input_via_bus` 추가).
+- X-BUS-2 회귀 (2026-10-08 당일 수리): 분석 릴레이 제거 후 "analyzing..." 영구 정지. 원인 race —
+  버스 결과(브릿지 2홉)가 finished(1홉)보다 항상 늦어 `_on_analyzer_finished`가 analyzing을 먼저 닫고
+  늦은 결과가 유령 폐기됐다. 릴레이 시절엔 빠른 경로가 먼저 처리해서 가려져 있었음.
+  수리: 자연 종료는 참조만 해제, 상태 전이는 결과/에러 핸들러 단독 소유 (둘 다 없으면 워치독이 backstop).
 
 ## Phase 4 — 후속 (설계 필요)
 

@@ -198,9 +198,17 @@ class MediaController(QObject):
         self._terminate_analyzer()
 
     def _on_analyzer_finished(self):
-        """워커 정상 종료 시 호출."""
+        """워커 자연 종료 — 참조만 해제한다. analyzing 상태는 건드리지 않는다.
+
+        [X-BUS-2 회귀 수리] 종전엔 여기서 analyzing=False까지 내렸다. 그런데
+        버스 결과는 브릿지 2홉(emit→dispatch→deliver) 뒤에 도착하고 finished는
+        1홉이라, finished가 항상 먼저 와서 analyzing이 False가 된 뒤 결과는
+        `_is_stale_analyze_signal()`에 유령으로 폐기됐다 — "analyzing..." 영구
+        정지의 원인. Qt 릴레이 시절엔 릴레이(1홉)가 먼저 결과를 처리해서
+        가려져 있었다. 자연 종료의 상태 전이는 결과/에러 핸들러가 단독 소유하고,
+        둘 다 없이 끝나면 워치독 타임아웃이 backstop이다 (그게 설계).
+        """
         self.worker_analyze = None
-        self._set_analyzing(False)
 
     ### ── 순수 로직: 타겟 파싱 ──────────────────────────────────
     @staticmethod

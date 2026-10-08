@@ -502,3 +502,70 @@ def test_timeout_polling_stops_until_next_analysis():
     main_module.MainWindow._poll_watchdogs(fake)
     assert fake._on_analysis_timeout.call_count == 2
     assert fake.abandoned == 2
+
+
+def test_finished_does_not_close_analyzing():
+    """자연 종료는 참조만 해제 — analyzing 전이는 결과/에러 핸들러 몫.
+
+    [X-BUS-2 회귀] finished가 버스 결과(브릿지 2홉)보다 항상 먼저 와서
+    여기서 analyzing=False를 내리면 늦은 결과가 유령으로 폐기됐다
+    ("analyzing..." 영구 정지). 상태는 결과 핸들러가 닫는다.
+    """
+    ctrl = MediaController(SimpleNamespace())
+    ctrl._set_analyzing(True)
+    ctrl.worker_analyze = SimpleNamespace()
+
+    ctrl._on_analyzer_finished()
+
+    assert ctrl.worker_analyze is None
+    assert ctrl.state.analyzing is True
+
+
+def test_late_bus_result_after_finished_is_processed(qapp):
+    """finished가 먼저 와도 늦은 버스 결과는 처리된다 (race 재현).
+
+    순서: analyzing True + URL 입력 → finished 선착(참조 해제) →
+    버스 AnalyzeResult 후착 → ANAL OK 마감 + analyzing False.
+    종전엔 후착 결과가 `_is_stale_analyze_signal`에 폐기됐다.
+    """
+    from unittest.mock import patch
+
+    from minint.core.event_bus import AnalyzeResult
+
+    with patch.object(main_module.MainWindow, "_start_update_check", lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            win.action_bar.url_input.setText("https://youtu.be/abcDEFghijk")
+            win.ctrl._set_analyzing(True)
+            win.base_anim_url = ""  # run_analysis가 세팅하는 anim URL 대역
+            # finished 선착 — 워커 참조 해제, analyzing은 유지돼야 한다.
+            win.ctrl.worker_analyze = SimpleNamespace()
+            win.ctrl._on_analyzer_finished()
+            assert win.ctrl.state.analyzing is True
+
+            # 버스 결과 후착 (재생목록 payload — 카드 없이 마감줄까지 간다).
+            win._on_bus_analyze_result(AnalyzeResult(payload={
+                "is_playlist": True, "title": "pl",
+                "count": 3, "count_unit": "videos",
+                "v_list": [], "a_list": [],
+            }))
+            assert win.ctrl.state.analyzing is False
+            assert win.extracted_data.get("title") == "pl"
+            # 렌더는 비동기(raw 디스패처 + QueuedConnection) — 마감줄까지 폴링.
+            import time
+
+            from PySide6.QtTest import QTest
+
+            win.show()
+            deadline = time.monotonic() + 5.0
+            while "pl" not in win.te_concise.toPlainText() and time.monotonic() < deadline:
+                QTest.qWait(100)
+            assert "pl" in win.te_concise.toPlainText()
+        finally:
+            try:
+                if getattr(win, "_pot_manager", None):
+                    win._pot_manager.cancel()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패가 테스트를 막지 않음
+                pass
+            win.hide()
+            win.deleteLater()
