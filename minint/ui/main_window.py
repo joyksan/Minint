@@ -837,6 +837,9 @@ class MainWindow(QMainWindow):
         self.te_concise.document().setDocumentMargin(0)
         # 격자 부착 — 열 3개(STATUS | SCOPE | MSG 앞). 지금은 세로줄만.
         self.te_concise.attach_grid(column_count=3)
+        # [B2-배선] 완료줄 클릭 → 해당 파일 노출. media_ref 원자 참조라
+        # 동명 오매칭이 없다. pick 표 행은 _MediaRef가 없어 무반응이다.
+        self.te_concise.log_clicked.connect(self._on_log_clicked)
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
@@ -853,6 +856,14 @@ class MainWindow(QMainWindow):
         raw_log.subscribe_concise(self._gui_bridge.tui_signal.emit)
         raw_log.subscribe_full(self._gui_bridge.full_signal.emit)
         self.update_ui_state()
+
+    def _on_log_clicked(self, _line_text, target_path) -> None:
+        """완료줄 클릭 → 파일 노출, 삭제됐으면 폴더로 폴백 (B2-배선)."""
+        import os
+
+        if not target_path:
+            return
+        _open_windows_explorer(target_path if os.path.exists(target_path) else self.cfg["download_path"])
 
     def _on_url_drop(self, mime_data):
         """드래그드롭된 .txt 파일 URL 자동 추출."""
