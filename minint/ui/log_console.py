@@ -317,6 +317,14 @@ class ConciseLogConsole:
         # 즉 이모지 폰트 이름은 어떤 정보도 추가하지 못한다. 본문 폰트만
         # 지정하면 Qt 가 알아서 가장 적합한 OS 폰트를 그린다.
         self._emoji_font = self._calibrate_emoji_font()
+        # [행 박스 — 고정 리듬 + 1.4 호흡]
+        # QTextBlockFormat은 insertBlock(fmt) 시점에만 먹는다 (생성 후
+        # setBlockFormat/merge는 저장만 되고 레이아웃이 무시 — 실측).
+        # 박스 = 기준행 × 1.4, 하드코딩 금지 (폰트 따라감).
+        # 재사용 경로(상태줄 홈 등)는 삭제 후 재생성으로 박스를 입힌다.
+        # 단 pristine 빈 블록 1개(초기·clear 직후 첫 줄)는 재사용 유지 —
+        # 삭제가 안 돼서 어쩔 수 없는 1행 예외 (항상 ASCII 시작줄).
+        self._row_box = round(self.te.fontMetrics().height() * 1.4, 1)
         # 예산 동기화 캐시 — (뷰포트 폭, 글자 폭)이 바뀔 때만 재계산
         self._budget_key = None
         # [리플로우 대비] 원본 로그 버퍼 — msg는 잘리지 않은 전체를 보관하고,
@@ -331,6 +339,21 @@ class ConciseLogConsole:
         self._resize_timer.setInterval(60)
         self._resize_timer.timeout.connect(self._do_reflow)
 
+
+    def _row_format(self):
+        """행 박스 포맷 — FixedHeight. insertBlock(fmt)에만 쓴다."""
+        from PySide6.QtGui import QTextBlockFormat
+
+        bf = QTextBlockFormat()
+        bf.setLineHeight(
+            self._row_box,
+            QTextBlockFormat.LineHeightTypes.FixedHeight.value,
+        )
+        return bf
+
+    def _open_row(self, cursor) -> None:
+        """박스 입힌 새 블록 1개."""
+        cursor.insertBlock(self._row_format())
 
     def _sync_budget(self):
         """로그를 찍는 시점 기준으로 트리 줄바꿈 예산을 재동기화한다."""
@@ -652,7 +675,7 @@ class ConciseLogConsole:
             #   한다(규칙 §12-43). 여백은 다음 append()가 다시 깐다.
             #   [_pending_blank] 다음 append()의 _strip_tail_padding이 이
             #   개행을 지우지 않도록 1줄을 보존해야 한다.
-            cursor.insertBlock()
+            self._open_row(cursor)
             self._pending_blank = True
 
     def clear_status_line(self):
@@ -743,8 +766,22 @@ class ConciseLogConsole:
         # 빈 칸이고 그것이 '지킬 개행'이 아니면 그 자리에 쓴다.
         # 그 외(내용이 있거나, 지킬 개행이거나)는 1줄을 더 연다.
         if not doc.lastBlock().text() and not keep_blank:
+            # [행 박스 예외] pristine 빈 블록 재사용 — 삭제 불가라 박스 못 입힘.
+            # 최초 1행만 자연 높이 (항상 ASCII 시작줄). 이후 전부 박스.
+            if doc.blockCount() == 1:
+                return cursor
+            # 상태줄 홈 등 재사용 블록 — 삭제 후 박스로 재생성 (동일 구조).
+            cursor.movePosition(
+                QTextCursor.MoveOperation.StartOfBlock,
+                QTextCursor.MoveMode.KeepAnchor,
+            )
+            cursor.removeSelectedText()
+            if not cursor.atStart():
+                cursor.deletePreviousChar()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            self._open_row(cursor)
             return cursor
-        cursor.insertBlock()
+        self._open_row(cursor)
         return cursor
 
     @property
@@ -824,7 +861,7 @@ class ConciseLogConsole:
         for idx, raw in enumerate(lines):
             for f_idx, line in enumerate(_flow_lines(raw, no_wrap)):
                 if idx > 0 or f_idx > 0:
-                    cursor.insertBlock()
+                    self._open_row(cursor)
                 # [B2] 원자 참조는 첫 블록에만 — 완료 줄은 단일 줄이다.
                 if media_ref and inserted == 0:
                     try:
@@ -1010,8 +1047,10 @@ class ConciseLogConsole:
         cursor = self.te.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         for idx, e in enumerate(entries):
+            # [행 박스 예외] clear 직후 첫 줄(idx 0)은 조건식에서 삽입 없이
+            # pristine B0를 재사용한다 — 삭제 불가 1행 예외 (ASCII 시작줄).
             if idx > 0 or not doc.isEmpty():
-                cursor.insertBlock()
+                self._open_row(cursor)
             if e.get("is_separator"):
                 continue
             self._insert_clamped(
@@ -1159,7 +1198,7 @@ class ConciseLogConsole:
             if b.text():
                 cursor = self.te.textCursor()
                 cursor.movePosition(QTextCursor.MoveOperation.End)
-                cursor.insertBlock()
+                self._open_row(cursor)
 
     def _add_tail_padding(self, cursor=None):
         """콘솔 바닥에 2줄 여백을 깐다 — 마지막 로그가 테두리에 붙지 않게.
@@ -1171,7 +1210,7 @@ class ConciseLogConsole:
             cursor = self.te.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
         for _ in range(TAIL_PADDING_BLOCKS):
-            cursor.insertBlock()
+            self._open_row(cursor)
 
     def last_content_block_text(self):
         """바닥 여백 빈 블록을 건너뛴 마지막 내용 블록의 텍스트.
