@@ -1,0 +1,63 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<title>Minint TUI edge cases — scenario combos</title>
+<style>
+body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
+div { white-space:pre; line-height:1.55; }
+h1,h2 { font-size:14px; color:#888; font-weight:normal; }
+</style></head><body>
+<h1>TUI edge cases — scenario combos (same render path as tui_specimen.html)</h1>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- A · first-run FETCH gate ---</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    Minint v4.0.0</span></div>
+<div><span style="color:#e8eaed">DEPS    FETCH   NODE    node staging...</span></div>
+<div><span style="color:#e8eaed">DEPS    FETCH   YTDL    ytdlp missing or outdated — downloading...</span></div>
+<div><span style="color:#e8eaed">DEPS    OK      YTDL    yt-dlp already available</span></div>
+<div><span style="color:#e8eaed">SYS     READY   MAIN    Environment ready</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- B · normal VOD full sequence ---</span></div>
+<div><span style="color:#e8eaed">ANAL    RUN     YT      analyzing...</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [Norm] · title</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      </span><span style="color:#7aa2f7">▪ 1080p60  </span><span style="color:#565f89">VOD (public)  </span><span style="color:#808592">AV1  679k  </span><span style="color:#e8eaed">· </span><span style="color:#808592">OPUS 126k · 48kHz </span><span style="color:#b4a7ff">(399·251-2)</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·   0% · file.mp4 · 0%</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#e5e5e5">━━━━━━</span><span style="color:#00d8b4">╸</span><span style="color:#383838">┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·  45% · 12.4M/s · file.mp4</span></div>
+<div><span style="color:#e8eaed">DL      OK      YT      title [399+251-2] (428.75 MB)</span></div>
+<div><span style="color:#e8eaed">DL      DONE    YT      batch finished (success: 1)</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- C · bot-check POT fallback, exhausted ---</span></div>
+<div><span style="color:#ff5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
+<div><span style="color:#e8eaed">POT     RUN     YT      retrying analysis with po token</span></div>
+<div><span style="color:#e8eaed">POT     OK      POT     server running</span></div>
+<div><span style="color:#e8eaed">DL      WARN    YT      bot blocked — fallback exhausted</span></div>
+<div><span style="color:#ff5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
+<div><span style="color:#ff5555">DL      WARN    YT      batch finished (success: 0, fail: 1)</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- D · live record: cancel vs remux-fail vs done ---</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      CHZ     [허니츄러스] · 오랜만입니댜 해보고 싶은 게임이 또 생겼어요</span></div>
+<div><span style="color:#e8eaed">                        ▪ 1080p60  LIVE  H264 8.4M  · AAC-LC (hls-1080p)</span></div>
+<div><span style="color:#e8eaed">LIVE    RUN     CHZ     ────━━━━──────── · rec · clip_title.mp4</span></div>
+<div><span style="color:#e8eaed">LIVE    ABORT   CHZ     partial recording saved: clip_title.mp4</span></div>
+<div><span style="color:#e8eaed">LIVE    RUN     CHZ     ────────━━━━──── · rec · clip_title.mp4</span></div>
+<div><span style="color:#ff5555">LIVE    FAIL    CHZ     live remux failed — FFmpeg exited 1; source retained: out.ts</span></div>
+<div><span style="color:#e8eaed">LIVE    DONE    CHZ     ━━━━━━━━━━━━━━━━ · 100% · saved · clip_title.mp4 (428.75 MB)</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- E · batch txt + mixed outcomes ---</span></div>
+<div><span style="color:#ff5555">BATCH   FAIL    TXT     failed to read txt file</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [二人称] (11 videos)</span></div>
+<div><span style="color:#e8eaed">                        ▪ AUDIO    VOD             · -</span></div>
+<div><span style="color:#e8eaed">DL      SKIP    YT      skip - exists (title.mp4)</span></div>
+<div><span style="color:#ff5555">DL      FAIL    YT      network error → retry (F12)</span></div>
+<div><span style="color:#ff5555">DL      WARN    YT      batch finished (success: 1, fail: 1)</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- F · deps self-heal (HEAL scope) ---</span></div>
+<div><span style="color:#e8eaed">DL      OK      HEAL    ffmpeg already intact</span></div>
+<div><span style="color:#e8eaed">DL      RUN     HEAL    resolving (homebrew formula)...</span></div>
+<div><span style="color:#e5c07b">DEPS    OK      FFMP    ffmpeg degraded</span></div>
+<div><span style="color:#ff5555">DL      FAIL    HEAL    ffmpeg heal failed</span></div>
+<div><span style="color:#ff5555">DL      FAIL    HEAL    all provisioning failed</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- G · input/edge guards ---</span></div>
+<div><span style="color:#e8eaed">ANAL    FAIL    -       Invalid URL format — missing scheme</span></div>
+<div><span style="color:#e8eaed">SYS     OK      LOG     empty buffer</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [침착맨] · 의문 투성이 디아틀로프 사건 알아보기 의문 투성이 디아틀로프 사건 알아보기 의문…</span></div>
+<div><span style="color:#ff5555">DL      FAIL    YT      permission denied → check folder permissions</span></div>
+<div><span style="color:#ff5555">DL      FAIL    YT      port conflict → close port or retry</span></div>
+<div><span style="color:#e8eaed">DL      WARN    YTDL    [youtube] g8p0vg4rGSg: nsig extraction failed: Some formats may be missing</span></div>
+<div><span style="color:#e8eaed">SYS     WARN    MAIN    shutdown: download worker not stopped (1s) — cancelling then exiting</span></div>
+<div><span style="color:#e8eaed">SYS     OK      MAIN    --- H · chzzk ended-live lifecycle (3 lines, headers kept) ---</span></div>
+<div><span style="color:#e8eaed">ANAL    RUN     CHZ     analyzing...</span></div>
+<div><span style="color:#e8eaed">DL      WARN    CHZ     broadcast ended — waiting for close</span></div>
+<div><span style="color:#e8eaed">DL      SKIP    CHZ     broadcast ended (CLOSE)</span></div>
+</body></html>
