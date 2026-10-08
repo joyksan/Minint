@@ -954,3 +954,24 @@ def test_toggle_single_invalid_still_fails():
     fake._open_batch_entry = lambda batch: None
     main_module.MainWindow.toggle_download(fake)
     assert any("Invalid URL" in str(getattr(m, "msg", m)) for m in logs)
+
+
+def test_format_button_routes_playlist_to_entry():
+    """Select 버튼 — 플리 데이터 IDLE에 ENTRY 오픈."""
+    from types import SimpleNamespace
+
+    from minint.control.gate_state import AppState
+
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    opened = []
+    fake = SimpleNamespace(
+        base_anim_url="https://www.youtube.com/playlist?list=x",
+        extracted_data={"is_playlist": True, "entries": [
+            {"title": "a", "url": "https://youtu.be/a"}]},
+        get_current_app_state=lambda: AppState.IDLE,
+    )
+    fake._open_entry = lambda data: opened.append(data)
+    main_module.MainWindow._on_format_button(fake)
+    assert opened and opened[0]["is_playlist"] is True
