@@ -186,7 +186,13 @@ flowchart TD
 
 ## Phase 3 — 횡단 단일화 (그래프 순서 준수)
 
-- [x] **X-BUS** (O-3 → C-3/R-1): 분석 릴레이 Qt 3종 절단 (버스 완전 중복) + coord pot_finished Qt 절단 (report_pot 이중). 유지: updater 4중주 Qt (View 오케스트레이션, 버스 무대응), pot_work_tick (버스 대응 없음), missing 릴레이 (호환 주석), main pot_finished (pending 큐). 제외: D-3 (raw_log vs EventBus 합병은 §12-48 분리 위반).
+- [x] **A-1** (`upgrade_done` Qt — X-BUS-2 잔여): 유지 (분업, 이중 아님). Qt `_on_upgrade_done`은 View 소유물만 다룬다
+  (orchestrator `complete_repair`·`_deps_failed` 리셋·prewarm 순차 실행 — coord는 orchestrator를 import조차 안 함).
+  버스로 이관하려면 Coordinator가 View 워커를 만져야 해서 Layer 역전. dedup 가드(`report_upgrade` 동일 summary 억제)는
+  이중 보고의 방벽이라 유지 이유가 됨 — 장부 1회·View 동작 1회로 현재 정상.
+- [x] **X-BUS** (O-3 → C-3/R-1): Qt→EventBus 흡수 10쌍 절단 (X-BUS-2, 커밋 6개 — 하단 성과표). 잔여 1쌍(`upgrade_done`)은 A-1에서 유지 결정.
+  유지 (역할 분업, 버스 쌍둥이와 소비자 다름): `pot_finished`→Main pending 큐, `check_done`→게이트 개방+FIRST_RUN, `deps_failed`→수리 오케스트레이션, `pot_work_tick` (버스 대응 없음), `finished_signal` (내부 수명), `canceled/skip_changed` (생성자 인자 구독 — `.connect()` grep 맹점, G13).
+  제외: D-3 (raw_log 로그 버스 × EventBus 제어 버스 합병 — §12-48이 분리를 명령. 당초 "§12-48 위반"이라 잘못 인용하고 제외했으나 근거가 정반대였음. 합병 금지는 맞고 인용이 틀렸으니 인용 정정).
 - [x] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 (str-Enum 동등성으로 무사 전환). U-6 제외 (SessionState는 다운로드 세션 — 도메인 상이).
 - [x] **X-RETIRE** (C-5/U-4): 제외 — 양쪽 가드가 문맥별로 다름 (main 이중등록 방지 vs coord 더블 대응). 강제 단일화 시 한쪽 가드 상실 (§3-5 좀비 패턴 — 손대지 않음).
 - [x] **X-CALLBACK** (R-3/P-2): 제외 — 어댑터는 서명·계층·빈도 상이 (워커 콜백 vs 틱 경로). kwargs 폴백 6줄 합병 시 pipeline↔workers 결합 + 틱 경로 간접화. 이득 15줄.
@@ -205,18 +211,26 @@ flowchart TD
 - [x] **X-CODEC** (V-4): 제외 — overlay video 정규화는 short_codec과 기본값·절단 상이 (기하 민감). audio는 위임済.
 - [x] **X-SAN** (D-8/X-10): 확인済 — `_sanitize` 정의 1곳 (충돌 없음). 개명 불필요.
 
-### 성과 (Phase 3 — 2026-10-08, 커밋 4개, 전량 1460 passed)
+### 성과 (Phase 3 — 2026-10-08, 커밋 9개 + 문서 2개, 전량 1463 passed)
 
 | 항목 | 커밋 | 내용 |
 |---|---|---|
-| X-BUS | 9806a85 | Qt 릴레이 절단 2건. updater 4중주·D-3 제외 |
+| X-BUS (1차) | 9806a85 | Qt 직결 제거 (main 3곳). updater 4중주 유지 판단은 성급했음 — 버스 대응 미확인 |
 | X-CTX | 79a6aed | ctx 동적 속성 선언화 |
 | X-DISP/X-RUN/X-ERR | ac698fc | runner 단일화·포워더 import·상수 동등 |
 | X-STATE | 72271ff | AppState Enum 단일 |
+| X-BUS-2 #1-3 | 1a71705 | controller 분석 릴레이 3종 삭제 (프로덕션 구독자 0) |
+| X-BUS-2 #4-5 | 5097f6d | POT `missing_detected`/`pot_status_changed` 삭제 |
+| X-BUS-2 #6/#8/#9 | 67233c2 | coord `ready_emitted`/`ui_unlocked`/`pot_status_changed` 삭제 |
+| X-BUS-2 #7 | a6a5fa5 | `stale_found` 삭제 (무발행 — D-ORPHAN이 버스 이관済) |
+| X-BUS-2 #10 | da92353 | `analyzing_changed` 삭제. `canceled/skip_changed`은 생성자 인자 구독이라 생존 |
+| B2 배선 | b17f18e | `log_clicked` 구독자 연결 (emit만 있고 배선 없던 반쪽 기능) |
 | 확인済 5건 | — | X-FMT·X-OVL·X-SAN (+X-COOKIE 키) — 작업 없음 |
 | 제외 10건 | — | RETIRE·CALLBACK·PATH-WD·NAME·CLS·RND·CODEC (+CTX/R-4·R-5·F-MIGRATE·YT transmissive) |
 
 - Phase 3 교훈: 횡단 항목은 절반이 "이미 됐거나 설계" — 확인 자체가 성과. 무리한 단일화가 아키텍처(§1 이중투영·§12-48 분리)를 깰 뻔한 곳 3곳 (D-3·RND·CLS).
+- X-BUS-2 교훈: "구독자 0" 판정을 `.connect()` grep으로만 내리면 인자 전달 구독을 놓친다 (G13). 버스 대응 확인 없이 "버스 무대응"이라 적지 않는다 (9806a85 성급 판단).
+- 절단 중 수정한 가짜 테스트 4건: 유기-끊김 미검증 (`test_abandon_analysis_disconnects_activity` — 이제 버스 관측으로 실제 검증), 자기신호 자작 (`test_pot_worker_missing_detected_signal_emitted` — 감지 결과 직접 검증), 소스 grep (`test_coordinator.py:255,260` — G4 위반 잔류), 음의 단언만 (`test_deps_error_keeps_input_locked` — 양의 계약 `test_ready_unlocks_input_via_bus` 추가).
 
 ## Phase 4 — 후속 (설계 필요)
 
@@ -509,6 +523,19 @@ F-6은 X-CALLBACK에 포함 (orchestrator 판정 단일화).
 - 영향: frozen 경로 레이아웃 전제 (`_MEIPASS` 미사용은 유지). 수급·검증 경로는
   `writable_base()` 기준이라 무관. F-3·U-RESOLVE 재개 시 onedir 레이아웃 기준으로 설계.
 - 회귀 테스트: `test_build_spec_contract.py` (번들 명세 계약).
+
+### G13. "구독자 0" 판정은 `.connect()` grep으로만 내리지 않는다 (후보, X-BUS-2 실측)
+
+- 실측: `canceled_changed`/`skip_changed`가 `.connect()` 구독자 0으로 보여 삭제 후보에 올랐으나,
+  실제 소비자는 `spawn_worker`의 **생성자 인자 전달** (`controller.py:272-273` → DownloadWorker가 내부에서 connect).
+  지웠으면 ESC 즉시 무반응 (과거 사고: property 스냅샷이 취소 플래그를 못 봄).
+  같은 맹점으로 `analyze_activity` 릴레이 emit 0건을 "죽음"으로 오판할 뻔했음 (실상은 워커→릴레이→버스의 살아있는 다리).
+- 승격안 (원칙): "신호 삭제 전 ① 정의·emit·`.connect()`·**인자 전달(`signal=`/`_signal` 인자)** 전수 grep,
+  ② 삭제 후 해당 경로의 런타임 테스트 존재 확인. 둘 중 하나라도 걸리면 삭제 금지."
+- 회귀 테스트: `test_cancel_signal_reaches_download_worker_live_state` (인자 구독 경로 고정 —
+  `.connect()` grep으로 안 보이는 경로라 테스트가 유일한 방벽).
+- G1·G3의 상위: G1(테스트 단언)=G3(테스트 호출자 포함)에 이어 세 번째 맹점. 셋을 묶어
+  "삭제 전 전수 grep 범위 = `minint/` + `main.py` + `scripts/` + `tests/` + 인자 전달"로 승격 권장.
 
 | 패턴 | 예시 | 판정 |
 |---|---|---|
