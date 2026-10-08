@@ -100,7 +100,8 @@ class TestPotProviderFacade:
         """facade가 minint.infra.node_provider_service 함수들을 올바르게 재수출하는지 확인."""
         # [F8] bundled_npm_ok은 삭제됨 — 판정은 manifest 표에 위임. 목록에
         # 다시 넣으면 이중 판정이 부활한 것이므로 이 단언이 방벽이다.
-        for name in ["node_exe", "node_major_version", "npm_exe", "node_ok",
+        # [F-MIGRATE-PROV 축소] 파사드 경로 실사용 4종만 계약. 나머지는 리프 직접 import.
+        for name in ["node_exe", "node_major_version", "npm_exe",
                       "ensure_node_runtime"]:
             assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
             assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.node_provider_service, name), \
@@ -109,9 +110,8 @@ class TestPotProviderFacade:
 
     def test_reexports_from_pot_server(self):
         """facade가 minint.infra.pot_server 함수들을 올바르게 재수출하는지 확인."""
-        for name in ["server_home", "latest_server_ver", "server_installed_ver",
-                      "built_server_js", "pot_readiness", "_spawn_existing", "ensure_node_server",
-                      "download_and_install_source"]:
+        # [F-MIGRATE-PROV 축소] 파사드 경로 실사용 2종만 계약. 나머지는 리프 직접 import.
+        for name in ["built_server_js", "pot_readiness"]:
             assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
             assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.pot_server_service, name), \
                 f"pot_provider.{name} is not pot_server.{name}"
@@ -311,7 +311,8 @@ class TestPotProviderFacade:
         """facade가 minint.infra.po_client 함수들을 올리바르게 재수출하는지 확인."""
         # [F3] fetch_po_token은 삭제됨 — 직접 주입 폐지(ADR-008). 목록에
         # 다시 넣으면 위임이 깨진 것이므로 이 단언이 방벽이다.
-        for name in ["DEFAULT_HOST", "DEFAULT_PORT", "probe_server"]:
+        # [F-MIGRATE-PROV 축소] 파사드 경로 실사용 1종만 계약. 나머지는 리프 직접 import.
+        for name in ["server_ping"]:
             assert hasattr(minint.infra.pot_provider_service, name), f"pot_provider.{name} missing"
             assert getattr(minint.infra.pot_provider_service, name) is getattr(minint.infra.po_client, name), \
                 f"pot_provider.{name} is not po_client.{name}"

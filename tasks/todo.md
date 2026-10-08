@@ -187,7 +187,7 @@ flowchart TD
 ## Phase 3 — 횡단 단일화 (그래프 순서 준수)
 
 - [x] **X-BUS** (O-3 → C-3/R-1): 분석 릴레이 Qt 3종 절단 (버스 완전 중복) + coord pot_finished Qt 절단 (report_pot 이중). 유지: updater 4중주 Qt (View 오케스트레이션, 버스 무대응), pot_work_tick (버스 대응 없음), missing 릴레이 (호환 주석), main pot_finished (pending 큐). 제외: D-3 (raw_log vs EventBus 합병은 §12-48 분리 위반).
-- [ ] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 → 상태 3벌·문자열·튜플 정리. 승자 = `_display_id` (§3-57, base 접미사 제거 금지).
+- [x] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 (str-Enum 동등성으로 무사 전환). U-6 제외 (SessionState는 다운로드 세션 — 도메인 상이).
 - [x] **X-RETIRE** (C-5/U-4): 제외 — 양쪽 가드가 문맥별로 다름 (main 이중등록 방지 vs coord 더블 대응). 강제 단일화 시 한쪽 가드 상실 (§3-5 좀비 패턴 — 손대지 않음).
 - [x] **X-CALLBACK** (R-3/P-2): 제외 — 어댑터는 서명·계층·빈도 상이 (워커 콜백 vs 틱 경로). kwargs 폴백 6줄 합병 시 pipeline↔workers 결합 + 틱 경로 간접화. 이득 15줄.
 - [x] **F-MIGRATE-PROV** (F-2): 제외 — 파사드 폭이 테스트 계약 (`TestPotProviderFacade` 3종 + v38, 재수출 동일성 단언). 30개 중 23개 무사용이나 계약이 폭을 고정. (+ `_kill` 재수출 정리 — 사용처 0)

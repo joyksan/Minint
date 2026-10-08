@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from minint.control.controller import MediaController, _is_valid_url
-from minint.control.gate_state import GateState
+from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core import config
@@ -899,11 +899,11 @@ class MainWindow(QMainWindow):
 
     def _esc_action(self):
         state = self.get_current_app_state()
-        if state == "RUNNING":
+        if state == AppState.RUNNING:
             self.abort_download()
-        elif state == "PICKING":
+        elif state == AppState.PICKING:
             self._cancel_pick()
-        elif state == "ANALYZING":
+        elif state == AppState.ANALYZING:
             self._disarm_analysis_watchdog()
 
             self.ctrl.request_cancel()
@@ -1532,20 +1532,20 @@ class MainWindow(QMainWindow):
         self._gate_state = gs
         return gs
 
-    def get_current_app_state(self) -> str:
+    def get_current_app_state(self) -> AppState:
         """[P3b] POT 백그라운드 작업(is_busy)은 입력 잠금 사유가 아니다 — 그 역할은
         toggle_download의 큐잉(_pending_download)이 맡는다. is_busy를 STARTUP 사유로
         두면 프리웜 진행 중 ENTER가 큐잉 분기에 도달하지 못하고 무반응으로 끝났다.
         """
         if not getattr(self, "_startup_completed", False):
-            return "STARTUP"
+            return AppState.STARTUP
         if self.ctrl.running:
-            return "RUNNING"
+            return AppState.RUNNING
         if self.ctrl.analyzing:
-            return "ANALYZING"
+            return AppState.ANALYZING
         if self.ctrl.picking:
-            return "PICKING"
-        return "IDLE"
+            return AppState.PICKING
+        return AppState.IDLE
 
     # ── 게이트·분석 워치독·재시도 메서드 ─────────────────────────
     # [v4.0.0 Phase 2 / Task 2.3] gate 워치독 회로 제거 — B1/Q1 종결.
@@ -1806,7 +1806,7 @@ class MainWindow(QMainWindow):
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
-        self.btn_change.setEnabled(state == "IDLE")
+        self.btn_change.setEnabled(state == AppState.IDLE)
         self.btn_settings.setEnabled(True)
 
         # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
@@ -1908,7 +1908,7 @@ class MainWindow(QMainWindow):
 
         # PICKING 상태에서 포맷 선택 컨트롤러로 키 라우팅
         state = self.get_current_app_state()
-        if state == "PICKING":
+        if state == AppState.PICKING:
             ctrl = getattr(self, "_format_picker_controller", None)
             if ctrl is not None:
                 if key == Qt.Key.Key_Tab:
@@ -1980,10 +1980,10 @@ class MainWindow(QMainWindow):
             return
 
         state = self.get_current_app_state()
-        if state == "PICKING":
+        if state == AppState.PICKING:
             self._submit_pick()
             return
-        if state == "ANALYZING":
+        if state == AppState.ANALYZING:
             # [분석 중 Start 잠금 — 2026-10-05]
             # 분석 중 Start/Enter는 조용히 무반응으로 잠긴다.
             # 종전엔 이 분기가 큐잉 로그(`start queued`)를 is_status로 냈는데,
@@ -1993,7 +1993,7 @@ class MainWindow(QMainWindow):
             # 분석 완료 후 Start를 다시 누르면 의도대로 동작한다.
             self.update_ui_state()
             return
-        if state != "IDLE":
+        if state != AppState.IDLE:
             return
 
         if not self._preflight_deps_check():
@@ -2042,7 +2042,7 @@ class MainWindow(QMainWindow):
 
     def _on_format_button(self):
         """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
-        if self.get_current_app_state() == "PICKING":
+        if self.get_current_app_state() == AppState.PICKING:
             # [실측 수정 2] 선택기 오픈 중 Format("Select") 클릭 = 확정.
             self._submit_pick()
             return
@@ -2052,7 +2052,7 @@ class MainWindow(QMainWindow):
             # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
             # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
             return
-        if self.get_current_app_state() != "IDLE":
+        if self.get_current_app_state() != AppState.IDLE:
             return
         self._start_pick_flow(url)
 

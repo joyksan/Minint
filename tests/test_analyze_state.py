@@ -256,18 +256,14 @@ def test_no_auto_download_consumption_after_analysis_success():
     assert "_auto_download_after_analyze" not in src
 
 
-def test_analyzing_start_button_locked_in_action_bar():
-    """ANALYZING에서 Start 버튼은 잠긴다 (action_bar 계약)."""
-    import inspect as _inspect
-
+def test_analyzing_start_button_locked_in_action_bar(qapp):
+    """ANALYZING에서 Start 버튼은 잠긴다 (action_bar 계약, 실행 기반)."""
     from minint.ui.components.action_bar import ActionBarWidget
 
-    src = _inspect.getsource(ActionBarWidget.update_state)
-    # ENTER 분기만 찾는다 — ESC 분기에도 ANALYZING이 나온다.
-    analyzing_block = src.split('state in (AppState.ANALYZING, "ANALYZING"):')[1]
-    assert "setEnabled(False)" in analyzing_block, (
-        f"ANALYZING에서 Start가 잠기지 않는다: {analyzing_block}"
-    )
+    bar = ActionBarWidget()
+    bar.update_state("ANALYZING")
+    assert not bar.btn_enter.isEnabled(), "분석 중 Start 클릭은 막는다"
+    assert bar.btn_enter.text() == "↵ Start", bar.btn_enter.text()
 
 
 def _pick_data():

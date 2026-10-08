@@ -53,8 +53,7 @@ class TestEnvironmentIsolation:
 
         for name in _pp.__all__:
             assert hasattr(_pp, name), f"pot_provider.{name} missing"
-        from minint.infra.paths import is_portable as _real
-        assert _pp.is_portable is _real
+        # [F-MIGRATE-PROV 축소] is_portable은 리프 직접 import로만 쓴다 (파사드 미수록).
 
     def test_components_has_no_path_probe_or_pkg_manager(self):
         src = _read("minint/infra/components_registry.py")
