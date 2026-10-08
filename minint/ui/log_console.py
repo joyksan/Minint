@@ -107,12 +107,13 @@ class _MediaRef(QTextBlockUserData):
 #   - OS 폰트를 명시하지 않아도 Qt 가 폴백하며, 행 높이는 픽셀 단위로 동일
 #     했다(20.0/17.0/15.0/14.0). 즉 이 상수는 어떤 정보도 추가하지 못했다.
 EMOJI_SAMPLE = "\U0001F3AE"  # 게임기 — 가장 흔한 이모지
+HALF_SAMPLE = "ｶ"  # 반각 카타카나 — 네이티브 20px 팽창범 대표
 
 # 행 높이 보정 탐색 범위(px). 상한은 TUI 본문 크기, 하한은 가독성 하한.
 _FIT_PX_MIN = 5
 _FIT_PX_MAX = 16
 
-# 이모지/특수기호 범위 — 행 높이를 6px나 부풀리는 유일한 문자군
+# 이모지/특수기호 범위 — 행 높이를 6px나 부풀리는 문자군
 _EMOJI_RANGES = (
     (0x1F000, 0x1FAFF),   # 확장 이모지 (🎮 ☕ 🚀 …)
     (0x2600, 0x27BF),     # Miscellaneous Symbols / Dingbat
@@ -120,6 +121,9 @@ _EMOJI_RANGES = (
     (0xFE0F, 0xFE0F),     # variation selector-16
     (0x200D, 0x200D),     # ZWJ (이모지 시퀀스 결합자)
     (0x1F1E6, 0x1F1FF),   # regional indicator (국기 2자)
+    (0xFF61, 0xFF9F),     # 반각 카타카나 (ﾈﾉ ｶﾀｶﾅ — 네이티브 20px 실측)
+    (0xFFA0, 0xFFDC),     # 반각 한글 자모 (ﾡ — 네이티브 17~20px 실측)
+                          # FFE0+ (￢￠ 15px)는 제외 — 1px 허용 범위.
 )
 
 def detect_emoji(ch):
@@ -127,6 +131,7 @@ def detect_emoji(ch):
 
     나머지 언어(한글·CJK·타이·아라비아·키릴)는 **판별하지 않는다** — OS가
     자국 폰트로 자연스럽게 렌더하도록 그대로 둔다(1px 차이는 허용).
+    반각(FF61–FF9F)은 장식 파편이라 포함 — 전각·한글·한자는 제외 유지.
 
     [v3.13.0 perf] ASCII를 먼저 배제한다. TUI 로그 대다수가 한글이나 영문이라
     reflow 1회에 detect_emoji가 16만 번 호출되며(프로파일 0.155s) 그중 대부분이
@@ -144,7 +149,8 @@ def detect_emoji(ch):
         return False
     if 0x3000 <= cp <= 0x30FF:    # CJK 기호·가운용
         return False
-    if 0xFF00 <= cp <= 0xFFEF:    # 전각 문자
+    # 전각 문자 — 반각 FF61–FFDC(카타카나·한글자모)는 판정으로 통과.
+    if 0xFF00 <= cp <= 0xFFEF and not 0xFF61 <= cp <= 0xFFDC:
         return False
     return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
 
@@ -169,6 +175,20 @@ def _split_runs(text):
     return runs
 
 
+def pick_hover_pointer(ri, pos_in_block, entry_mode) -> bool:
+    """호버 포인터 판정 — 클릭 가능한 곳에만 손가락 커서.
+
+    ENTRY: 체크박스 범위([•] 3칸, 블록 문자 2~4)만. 줄 통째 히트박스 금지.
+    포맷 표: 데이터행 전체가 히트박스라 행이면 전부.
+    ri None/bool, 범위 밖은 False (기본 I빔 유지 — 텍스트 선택 방해 금지).
+    """
+    if ri is None or isinstance(ri, bool):
+        return False
+    if entry_mode:
+        return 2 <= pos_in_block < 5
+    return True
+
+
 class GridTextEdit(QTextEdit):
     """TUI 격자(세로줄)를 QPainter로 덧그리는 콘솔 위젯.
 
@@ -191,6 +211,9 @@ class GridTextEdit(QTextEdit):
         self._grid_overlay = None
         # pick 표 클릭 콜백 — MainWindow가 설정/해제. (pos) -> bool, 소비 시 True.
         self.pick_click_handler = None
+        # ENTRY 모드 여부 — 호버 포인터 범위 판정용 (설정/해제는 MainWindow).
+        self.pick_entry_mode = False
+        self.setMouseTracking(True)
 
     def mousePressEvent(self, event):
         handler = getattr(self, "pick_click_handler", None)
@@ -209,6 +232,27 @@ class GridTextEdit(QTextEdit):
                 line_text = block.text()
                 target_path = self._extract_target_path(block)
                 self.log_clicked.emit(line_text, target_path)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        try:
+            if getattr(self, "pick_click_handler", None) is None:
+                self.viewport().unsetCursor()
+                return
+            if event.buttons() != Qt.MouseButton.NoButton:
+                return  # 드래그 선택 중에는 커서 고정 (선택 방해 금지)
+            cursor = self.cursorForPosition(event.pos())
+            block = cursor.block()
+            if not block.isValid():
+                return
+            ri = getattr(block.userData(), "row_index", None)
+            if pick_hover_pointer(ri, cursor.positionInBlock(),
+                                  bool(getattr(self, "pick_entry_mode", False))):
+                self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+            else:
+                self.viewport().unsetCursor()
+        except Exception:  # noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음
+            pass
 
     def _extract_target_path(self, block) -> str | None:
         """클릭 블록의 원자 참조를 조회한다 (B2).
@@ -963,18 +1007,25 @@ class ConciseLogConsole:
                 f.setPixelSize(px)
                 return f
 
-            def emoji_height(px):
+            def shrink_height(px):
+                # 축소 대상 전종(이모지 + 반각)이 기준선에 들어가는 최대 px.
+                # 한쪽만 맞추면 다른 쪽이 튄다 (반각 19px 실측).
                 fmt = QTextCharFormat()
                 fmt.setFont(scaled_font(px))
-                return block_height(
-                    [("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)]
+                return max(
+                    block_height(
+                        [("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)]
+                    ),
+                    block_height(
+                        [("A", base_fmt), (HALF_SAMPLE, fmt), ("A", base_fmt)]
+                    ),
                 )
 
             # 기준선 — 본문 폰트만 있는 줄의 실제 높이
             baseline = block_height([("AAA", base_fmt)])
             chosen = None
             for px in range(TUI_FONT_PX, _FIT_PX_MIN - 1, -1):
-                if emoji_height(px) <= baseline:
+                if shrink_height(px) <= baseline:
                     chosen = px
                     break
             return scaled_font(chosen if chosen is not None else _FIT_PX_MIN)

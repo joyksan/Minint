@@ -2433,6 +2433,10 @@ class MainWindow(QMainWindow):
         te = getattr(getattr(self, "console", None), "te", None)
         if te is not None:
             te.pick_click_handler = self._on_pick_click
+            try:
+                te.pick_entry_mode = isinstance(ctrl, EntryPickerController)
+            except Exception:  # noqa: BLE001, S110 — 호버 모드 실패 무시
+                pass
 
         # 초기 렌더링
         ctrl.render_to_console()
@@ -2688,6 +2692,7 @@ class MainWindow(QMainWindow):
         if te is not None:
             try:
                 te.pick_click_handler = None
+                te.pick_entry_mode = False
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
                 pass
 

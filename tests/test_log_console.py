@@ -212,3 +212,17 @@ def test_dead_string_branches_render_neutral():
         ("[v] PO Token ok", LOG_COLOR_VALUE)]
     assert _line_segments("a | 용량: b", False) == [
         ("a | 용량: b", LOG_COLOR_VALUE)]
+
+
+def test_pick_hover_pointer_matrix(qapp):
+    """호버 포인터 — ENTRY 체크박스만, 포맷 표는 데이터행 전체."""
+    from minint.ui.log_console import pick_hover_pointer
+
+    assert pick_hover_pointer(3, 3, True) is True
+    assert pick_hover_pointer(3, 10, True) is False  # 제목 — I빔
+    assert pick_hover_pointer("all", 3, True) is True
+    assert pick_hover_pointer("all", 20, True) is False
+    assert pick_hover_pointer(None, 3, True) is False
+    assert pick_hover_pointer(True, 3, True) is False
+    assert pick_hover_pointer(2, 40, False) is True  # 포맷 표 행 전체
+    assert pick_hover_pointer(None, 5, False) is False

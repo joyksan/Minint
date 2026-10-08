@@ -388,7 +388,8 @@ class TestRowHeightInvariant:
 
     LINE_PLAIN = "[04:40:57] ANAL   OK    YT    [Plain] no pictograph"
     LINE_EMOJI = "[04:40:57] ANAL   OK    YT    [Calm] Jazz Hop \U0001F3AE Relaxing"
-    LINE_CJK = "[04:40:57] ANAL   OK    YT    [\ub9e4\ubbf8] \uc5f0\uad6c\uc6d0B \uac8c\uc784 \ud6c4\uae30"
+    LINE_CJK = "[04:40:57] ANAL   OK    YT    [한미] 예고B 게임 후기"
+    LINE_HALF = "[04:40:57] ANAL   OK    YT    [rural] ｶﾀｶﾅ release"
 
     def _block_heights(self, qapp, lines):
         from PySide6.QtWidgets import QTextEdit
@@ -416,6 +417,14 @@ class TestRowHeightInvariant:
         emoji = self._block_heights(qapp, [self.LINE_EMOJI])[0]
         assert plain == emoji, (
             f"이모지 때문에 행 높이가 달라졌다: plain={plain} emoji={emoji}"
+        )
+
+    def test_halfwidth_does_not_change_row_height(self, qapp):
+        """[핵심 회귀] 반각 카타카나·한글자모 줄도 행 높이 동일 (네이티브 17~20px)."""
+        plain = self._block_heights(qapp, [self.LINE_PLAIN])[0]
+        half = self._block_heights(qapp, [self.LINE_HALF])[0]
+        assert plain == half, (
+            f"반각 때문에 행 높이가 달라졌다: plain={plain} half={half}"
         )
 
     def test_no_font_database_full_scan(self):
@@ -504,6 +513,9 @@ class TestRowHeightInvariant:
         assert detect_emoji("\U0001F3AE") is True
         assert detect_emoji("a") is False
         assert detect_emoji("\ub9e4") is False, "한글을 이모지로 판정하면 안 된다"
+        assert detect_emoji("ｶ") is True, "반각 카타카나는 20px 행 팽창범"
+        assert detect_emoji("￢") is False, "전각은 제외 유지"
+        assert detect_emoji("ﾡ") is True, "반각 한글도 17~20px 팽창범"
         runs = _split_runs("a\U0001F3AEb")
         assert runs == [("a", False), ("\U0001F3AE", True), ("b", False)], runs
         assert "".join(r for r, _ in runs) == "a\U0001F3AEb", "원문 보존 실패"
