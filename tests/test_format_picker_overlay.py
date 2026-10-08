@@ -506,7 +506,7 @@ def test_entry_table_partial_and_focus_clamp():
     from minint.core.media import format_entry_table
 
     rows = [{"title": "a", "kind": "video", "duration": 60, "url": "u1"}]
-    lines, rids, _sps = format_entry_table(rows, checked=set(), focus=99)
+    lines, _rids, _sps = format_entry_table(rows, checked=set(), focus=99)
     assert "[ ] 01" in "\n".join(lines)
     assert "[ ] all" in "\n".join(lines)
 
