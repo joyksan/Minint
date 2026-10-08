@@ -493,15 +493,14 @@ CI가 `*_model.py`, `*_util.py`, `utils*`, `common.py`, `manager.py`, `_worker.p
 
 Minint 콘솔은 일반 문서 편집기가 아니라 **텍스트 편집기가 들어간 TUI**다.
 따라서 레이아웃의 기준은 `glyph metric → row geometry`가 아니라
-`TUI row geometry → glyph placement`다. 행이 어디에 있는지는 앱 정책이
-정하고, Qt는 글리프를 그리고 입력 이벤트를 전달만 한다.
+`TUI row geometry → glyph placement`다. 행이 어디에 있는지는 앱 정책이 정하고, Qt는 글리프 shaping·렌더링과 편집/선택 semantics를 담당한다. 좌표가 필요한 입력·선택 동작은 앱 레이아웃의 geometry를 사용한다.
 
 | 책임 | 소유자 | 비소유 |
 | :--- | :--- | :--- |
 | 글리프를 어떻게 그릴지 | Font (번들·시스템) | 행 높이 결정 금지 |
 | shaping·폴백 | `QTextLayout` | 행 위치 결정 금지 |
 | 행이 어디에 있을지 | `TuiTextDocumentLayout` (`y = row * ROW_H`) | — |
-| 격자·마커·크롬 | QPainter overlay (레이아웃 좌표 공유) | 독자 좌표계 금지 |
+| 격자·마커·크롬 | QPainter overlay — 레이아웃 산출 geometry만 소비 (자체 계산 금지) | 독자 좌표계·직산식 금지 |
 | 편집·선택·스크롤·클립보드 | `QTextEdit` | geometry 결정 금지 |
 
 ### 12.2 왜 — 실측이 stock 레이아웃의 한계를 확정했다
@@ -521,11 +520,13 @@ FixedHeight 14.0·24.0·삽입순서 변형·사후 sweep **전부 동일** (저
 
 ### 12.4 확장 — 화면 row와 텍스트 line의 분리
 
-`block.blockNumber()`가 사실상 TUI row index가 되어 문서 구조와 화면
-row가 1:1 대응한다. `rowHeight(block)` 정책으로 헤더 28px·항목 24px 같은
-행별 정책, gutter·selection rect·hover rect의 단일 좌표계가 가능해진다.
-거대 텍스트 엔진 금지 — 마일스톤 점진 구현
-(`tasks/active/[v4.0.0][15]tui_row_layout_plan.md` LAY-1~4).
+TUI의 시각적 단위는 텍스트 line이 아니라 visual row다.
+문서의 QTextBlock·QTextLayout과 화면 row는 1:1 대응할 필요가 없으며, 그 매핑과 geometry는 TuiTextDocumentLayout이 소유한다.
+각 visual row는 고유한 y, height 및 수직 배치 정책을 가지며, rowHeight(block)와 같은 정책으로 헤더·항목 등 행별 geometry를 확장할 수 있다.
+gutter·selection rect·hover rect·grid·마커 등 TUI 구성요소는 이 visual-row 좌표계를 공통으로 사용한다.
+blockNumber()는 레이아웃 내부 구현에 활용할 수 있으나 화면 row 식별자의 아키텍처 계약으로 취급하지 않는다.
+따라서 향후 한 문서 block이 여러 visual row를 생성하거나 문서 구조와 화면 구조가 달라져도 텍스트 편집 계층과 TUI 행 기하 계층을 독립적으로 확장할 수 있다.
+거대 텍스트 엔진은 만들지 않으며, 필요한 visual-row 정책만 점진적으로 확장한다 (tasks/active/[v4.0.0][15]tui_row_layout_plan.md LAY-1~4).
 
 ---
 
