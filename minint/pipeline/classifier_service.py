@@ -114,6 +114,20 @@ class ItemClassifier:
         return "unknown"
 
     @classmethod
+    def classify_entry_kind(cls, entry: Mapping[str, Any] | None) -> str:
+        """플랫 항목 종류 — "video" | "Playlist" (ENTRY 선택 목록용).
+
+        YoutubeTab이면 Playlist, 나머지는 video (쇼츠 포함 — 플랫에 쇼츠
+        전용 필드가 없어 URL 추론이 유일 대안이었으나, [video]로 통일하기로
+        했으므로 URL을 보지 않는다. 구조적 판정만.)
+        """
+        if not entry:
+            return "video"
+        if str(entry.get("ie_key") or "") == "YoutubeTab":
+            return "Playlist"
+        return "video"
+
+    @classmethod
     def evaluate_cookie_policy(
         cls, info: Mapping[str, Any] | None = None
     ) -> CookiePolicyContext:

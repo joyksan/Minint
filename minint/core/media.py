@@ -859,6 +859,69 @@ def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     return lines, row_ids
 
 
+def _entry_mss(secs) -> str:
+    """초 → "M:SS" (시간 있으면 "H:MM:SS"). 없으면 "--:--"."""
+    if not isinstance(secs, (int, float)):
+        return "--:--"
+    s = int(secs)
+    m, sec = divmod(s, 60)
+    h, m = divmod(m, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def format_entry_table(entries, checked=None, focus: int = 0):
+    """ENTRY 선택 목록 줄 + 줄별 spans — 콘솔 렌더용 단일 출처.
+
+    entries: [{title, kind("video"|"Playlist"), duration, url}].
+    checked: 선택된 인덱스 집합 (None이면 전체선택). focus: 커서 행.
+    returns: (lines, row_ids, line_spans). 데이터줄 row_id=인덱스,
+    전체선택줄 row_id="all", 그 외 None. line_spans는 lines와 1:1.
+    """
+    rows = list(entries or [])
+    n = len(rows)
+    sel = set(range(n)) if checked is None else set(checked)
+    focus = max(0, min(int(focus or 0), max(n - 1, 0)))
+
+    lines: list = []
+    spans: list = []
+    row_ids: list = []
+
+    def emit(text="", seg=None, rid=None):
+        lines.append(str(text))
+        spans.append(seg)
+        row_ids.append(rid)
+
+    emit()
+    emit("─" * 40)
+    emit("  PICK ENTRIES")
+    emit()
+    all_mark = "✓" if sel == set(range(n)) and n else " "
+    all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
+    emit(all_line, [(all_line, "accent")])
+    # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
+    emit()
+    for i, e in enumerate(rows):
+        mark = "✓" if i in sel else " "
+        kind = str(e.get("kind") or "video")
+        kind_role = "format_id" if kind == "Playlist" else "accent"
+        marker = "> " if i == focus else "  "
+        marker_role = "pick_sel" if i == focus else "value"
+        head = f"{marker}[{mark}] {i + 1:02d} [{kind:<8}] {_entry_mss(e.get('duration')):>8}  "
+        title = str(e.get("title") or "(untitled)")
+        line = head + title
+        seg = [(marker, marker_role), (f"[{mark}] ", "accent"),
+               (f"{i + 1:02d} ", "value"), (f"[{kind:<8}] ", kind_role),
+               (f"{_entry_mss(e.get('duration')):>8}  ", "value"), (title, "value")]
+        emit(line, seg, i)
+    emit()
+    emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget")
+    # 가이드줄 row_id 보정: emit 순서상 5번째 줄이 all 토글줄이다.
+    row_ids[4] = "all"
+    if len(row_ids) != len(lines) or len(spans) != len(lines):
+        return lines, None, None
+    return lines, row_ids, spans
+
+
 def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
                         combined: bool | None = None):
     """표 + 행 번호 + 줄별 spans — 콘솔 렌더용 단일 출처.

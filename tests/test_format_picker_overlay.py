@@ -468,3 +468,48 @@ def test_refresh_pick_spec_noops_without_controller():
 
     fake = SimpleNamespace(_format_picker_controller=None)
     main_module.MainWindow._refresh_pick_spec(fake)
+
+
+def test_entry_kind_structural_only():
+    """ENTRY 종류 — Playlist만 구조 판정(YoutubeTab), 나머지 video."""
+    from minint.pipeline.classifier_service import ItemClassifier as IC
+
+    assert IC.classify_entry_kind({"ie_key": "YoutubeTab"}) == "Playlist"
+    assert IC.classify_entry_kind({"ie_key": "Youtube"}) == "video"
+    assert IC.classify_entry_kind({"url": "https://www.youtube.com/shorts/x"}) == "video"
+    assert IC.classify_entry_kind(None) == "video"
+    assert IC.classify_entry_kind({}) == "video"
+
+
+def test_entry_table_contract():
+    """ENTRY 표 계약 — 줄/ID/spans 1:1, spans 합=줄, all줄 ID, 디폴트 전체선택."""
+    from minint.core.media import format_entry_table
+
+    rows = [
+        {"title": "a", "kind": "video", "duration": 99, "url": "u1"},
+        {"title": "b", "kind": "Playlist", "duration": None, "url": "u2"},
+    ]
+    lines, rids, sps = format_entry_table(rows)
+    assert len(lines) == len(rids) == len(sps)
+    assert rids[4] == "all"
+    assert rids.count(0) == 1 and rids.count(1) == 1
+    for ln, sp in zip(lines, sps):
+        if sp is not None:
+            assert "".join(t for t, _ in sp) == ln
+    text = "\n".join(lines)
+    assert "[✓] 01" in text and "[✓] 02" in text  # 디폴트 전체선택
+    assert "[video" in text and "[Playlist" in text
+
+
+def test_entry_table_partial_and_focus_clamp():
+    """부분 선택 + 포커스 범위 고정."""
+    from minint.core.media import format_entry_table
+
+    rows = [{"title": "a", "kind": "video", "duration": 60, "url": "u1"}]
+    lines, rids, _sps = format_entry_table(rows, checked=set(), focus=99)
+    assert "[ ] 01" in "\n".join(lines)
+    assert "[ ] all" in "\n".join(lines)
+
+    lines2, _r, sps2 = format_entry_table(rows, checked={0}, focus=0)
+    assert "[✓] 01" in "\n".join(lines2)
+    assert sps2 is not None
