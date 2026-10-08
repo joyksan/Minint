@@ -881,6 +881,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     n = len(rows)
     sel = set(range(n)) if checked is None else set(checked)
     focus = max(0, min(int(focus or 0), max(n - 1, 0)))
+    kind_w = max([len(str(e.get("kind") or "video")) for e in rows] + [5])
 
     lines: list = []
     spans: list = []
@@ -906,11 +907,13 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         kind_role = "format_id" if kind == "Playlist" else "accent"
         marker = "> " if i == focus else "  "
         marker_role = "pick_sel" if i == focus else "value"
-        head = f"{marker}[{mark}] {i + 1:02d} [{kind:<8}] {_entry_mss(e.get('duration')):>8}  "
+        # [폭 맞춤] 괄호 닫고 빈칸 — `[video   ]`처럼 괄호 안 패딩 금지.
+        kind_cell = f"[{kind}]" + " " * (kind_w - len(kind))
+        head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {_entry_mss(e.get('duration')):>8}  "
         title = str(e.get("title") or "(untitled)")
         line = head + title
         seg = [(marker, marker_role), (f"[{mark}] ", "accent"),
-               (f"{i + 1:02d} ", "value"), (f"[{kind:<8}] ", kind_role),
+               (f"{i + 1:02d} ", "value"), (f"{kind_cell} ", kind_role),
                (f"{_entry_mss(e.get('duration')):>8}  ", "value"), (title, "value")]
         emit(line, seg, i)
     emit()
