@@ -9,6 +9,21 @@ def clean_ansi(text: str) -> str:
     return ANSI_ESCAPE_RE.sub("", text)
 
 
+# 파일명 stem 바이트 예산 — APFS/NTFS/ext4 공히 255B. 접미사·확장자 자리를
+# 남긴다. CJK 3B·이모지 4B를 문자 수가 아닌 바이트로 재야 넘치지 않는다.
+_FILENAME_STEM_BUDGET = 200
+
+
+def fit_filename_stem(stem: str, budget_bytes: int = _FILENAME_STEM_BUDGET) -> str:
+    """파일명 stem을 바이트 예산에 맞춘다 — 넘치지 않으면 그대로 둔다.
+
+    UTF-8 경계에서 잘라 깨진 문자를 만들지 않고, 잘린 꼬리 공백·점은
+    제거한다(후행 공백 파일명은 탐색기 표기와 달라진다).
+    """
+    raw = stem.encode("utf-8")[:budget_bytes].decode("utf-8", "ignore").rstrip(" .")
+    return raw or "untitled"
+
+
 def get_filename_template(cfg: dict) -> str:
     prefix_key = cfg.get("filename_prefix", "none")
     suffix_key = cfg.get("filename_suffix", "id")

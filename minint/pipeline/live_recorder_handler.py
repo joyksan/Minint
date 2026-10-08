@@ -22,7 +22,11 @@ from minint.core.media import (
     format_bytes,
 )
 from minint.core.site_detector import platform_of_ctx
-from minint.core.text_parser import get_filename_template
+from minint.core.text_parser import (
+    _FILENAME_STEM_BUDGET,
+    fit_filename_stem,
+    get_filename_template,
+)
 from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
@@ -40,6 +44,20 @@ _TICK_INTERVAL = 1.0
 _SELECTOR_TIMEOUT = 1.0
 # [결함 5 수리] 워치독 하트비트 발행 간격 (초)
 _WATCHDOG_HEARTBEAT_INTERVAL = 5.0
+
+
+def _cap_live_basename(template: str, info: dict) -> str:
+    """라이브 파일명 — 제목분만 바이트 예산에 맞춘다.
+
+    빈 제목으로 한 번 포맷해 고정분(prefix·suffix·ext) 길이를 재고,
+    남는 예산을 제목에 준다. 접미사([id])를 보존한다.
+    """
+    probe = template % {**info, "title": ""}
+    title = fit_filename_stem(
+        str(info.get("title") or "live"),
+        max(16, _FILENAME_STEM_BUDGET - len(probe.encode("utf-8"))),
+    )
+    return template % {**info, "title": title}
 
 
 def download_youtube_live(ctx, url):
@@ -77,7 +95,7 @@ def download_youtube_live(ctx, url):
 
     out_file = os.path.join(
         ctx.cfg["download_path"],
-        get_filename_template(ctx.cfg) % info,
+        _cap_live_basename(get_filename_template(ctx.cfg), info),
     )
 
     temp_ts, _, _ = prepare_live_paths(ctx, out_file)

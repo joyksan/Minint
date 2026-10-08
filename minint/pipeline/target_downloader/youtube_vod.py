@@ -5,6 +5,7 @@
 클라이언트 선택·폴백은 전부 yt-dlp 순정에게 맡긴다. 앱이 클라이언트를
 지정하면 그 지정이 순정 폴백 체인을 덮어써 순정의 능력을 방해한다.
 """
+import os
 import time
 
 from minint.core.diagnostics import raw_log_handler as raw_log
@@ -298,6 +299,33 @@ def _heal_dependency(
     return interceptor.intercept(ex)
 
 
+def _is_name_too_long(ex: BaseException) -> bool:
+    """파일명 초과 판정 — errno(36 Linux·63 macOS) 또는 원문 문구.
+
+    yt-dlp은 기본 trim을 안 한다(실측: 120자 한글 → 373B 그대로 실패).
+    trim_file_name은 문자 단위라 CJK 바이트 초과를 못 막는다.
+    """
+    seen, cur = 0, ex
+    while isinstance(cur, BaseException) and seen < 5:
+        if isinstance(cur, OSError) and cur.errno in (36, 63):
+            return True
+        cur = cur.__cause__ or cur.__context__
+        seen += 1
+    return "file name too long" in str(ex).lower()
+
+
+def _short_name_opts(ctx, opts: dict) -> dict:
+    """짧은 이름 재시도 옵션 — 50자면 4B 이모지 꽉 채워도 220B 미만이다.
+
+    정상 경로는 손대지 않는다. 초과로 실패한 건에만 쓰는 폴백 템플릿이다.
+    """
+    safe = dict(opts)
+    safe["outtmpl"] = os.path.join(
+        ctx.cfg.get("download_path", ""), "%(title).50s [%(id)s].%(ext)s"
+    )
+    return safe
+
+
 def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
     """다운로드 1회 시도 — 클라이언트 지정 없이 순정 위임.
 
@@ -324,6 +352,14 @@ def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
     except _pe.UserCanceledDownload:
         raise
     except Exception as ex:  # noqa: BLE001
+        # [긴 제목] 파일명만 길다 — 내용은 정상. heal 대상이 아니므로
+        # heal 전에 짧은 이름으로 1회 재시도하고 끝낸다(ADR-020 1회 한계).
+        if _is_name_too_long(ex):
+            log_f12_net("[name] too long — retrying once with short template")
+            try:
+                return True, _yt_download(url, _short_name_opts(ctx, opts))
+            except Exception as retry_ex:  # noqa: BLE001
+                return False, retry_ex
         # [DownloadError도 이 한 갈래로 온다]
         # 종전엔 `except _download_error_class()`와 `except Exception` 두
         # 갈래를 뒀다. 그런데 heal+재시도 로직이 **정확히 복제**되어

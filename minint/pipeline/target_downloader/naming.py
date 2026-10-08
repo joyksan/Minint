@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
+
 
 def _chzzk_filename(ch_info, fmt, cfg):
     """치지직 다운로드 파일명 — get_filename_template(cfg) 계약을 치지직 메타로 치환."""
@@ -43,4 +45,8 @@ def _chzzk_filename(ch_info, fmt, cfg):
         suffix = f" [{cid}]"
         if str(cfg.get("filename_suffix", "id") or "id") == "id_res" and height:
             suffix += f" [{height}p]"
+    # 긴 제목 ENAMETOOLONG — 표시 절단과 별개로 파일명도 예산에 맞춘다.
+    # 접미사([id])는 잘라내지 않고 제목분만 줄인다(동명 식별 유지).
+    fixed = len((prefix + suffix).encode("utf-8"))
+    title = fit_filename_stem(title, max(16, _FILENAME_STEM_BUDGET - fixed))
     return f"{prefix}{title}{suffix}.mp4"
