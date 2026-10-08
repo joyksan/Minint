@@ -902,7 +902,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
     # 가이드줄은 dim, 체크박스만 민트 (행과 동일 어휘).
     all_rest = all_line[6:]
-    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "accent"), (all_rest, "dim")])
+    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check"), (all_rest, "dim")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
     emit()
     for i, e in enumerate(rows):
@@ -916,7 +916,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {_entry_mss(e.get('duration')):>8}  "
         title = str(e.get("title") or "(untitled)")
         line = head + title
-        seg = [(marker, marker_role), (f"[{mark}] ", "accent"),
+        seg = [(marker, marker_role), (f"[{mark}] ", "check"),
                (f"{i + 1:02d} ", "value"), (f"{kind_cell} ", kind_role),
                (f"{_entry_mss(e.get('duration')):>8}  ", "value"), (title, "value")]
         emit(line, seg, i)

@@ -991,7 +991,7 @@ def test_entry_guide_row_is_dim_with_mint_box():
     _lines, rids, sps = format_entry_table(rows)
     guide = sps[rids.index("all")]
     roles = [r for _t, r in guide]
-    assert roles[1] == "accent", roles  # [x]
+    assert roles[1] == "check", roles  # [x] 민트
     assert roles[2] == "dim", roles  # 본문
     assert "".join(t for t, _r in guide).startswith("  [x] all (1)")
 

@@ -186,6 +186,7 @@ LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 # (청록·주황·옐로·레드)와는 가장 멀다(ΔE 131). 민트보다 튀지 않으면서
 # 식별은 유지되는 지점이 여기다.
 LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
+LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재사용 금지)
 
 ### 프로그레스 바 3색 (A-F5 — 기존 값 단일 출처화)
 LOG_COLOR_BAR_FILLED = "#E5E5E5"

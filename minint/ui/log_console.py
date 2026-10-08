@@ -45,6 +45,7 @@ from minint.ui.theme import (
     LOG_COLOR_CARD_SUBTLE,
     LOG_COLOR_ERROR,
     LOG_COLOR_FORMAT_ID,
+    LOG_COLOR_CHECK,
     LOG_COLOR_INFO,
     LOG_COLOR_STRUCT,
     LOG_COLOR_VALUE,
@@ -1264,6 +1265,7 @@ def _spans_to_segments(spans):
     """
     _ROLE_COLORS = {
         "format_id": LOG_COLOR_FORMAT_ID,
+        "check": LOG_COLOR_CHECK,
         "accent": LOG_COLOR_CARD_ACCENT,
         "dim": LOG_COLOR_CARD_DIM,
         "subtle": LOG_COLOR_CARD_SUBTLE,
