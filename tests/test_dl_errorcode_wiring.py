@@ -157,6 +157,30 @@ class TestRetryableUsesCodes:
             Exception("sign in to confirm you're not a bot")) is True
         assert _is_retryable_bot_error(Exception("HTTP Error 403")) is True
 
+    def test_403_final_line_names_code_and_action(self):
+        """403 최종 줄에는 코드+액션이 들어간다 (태그 버그 연쇄 회귀).
+
+        태그 누락 시절엔 bot 분기 진입 직후 raw()가 TypeError를 내서,
+        진짜 403이 `dispatch error: raw() missing...`으로 덮이고
+        최종 줄이 generic한 "download failed"가 됐다. 정상 경로에선
+        "bot check → retry with PO token"이 나간다.
+        """
+        from minint.core.diagnostics.error_log_handler import (
+            ErrorCode,
+            classify,
+        )
+        from minint.pipeline.target_downloader.error import (
+            _is_retryable_bot_error,
+        )
+
+        err = Exception(
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden")
+        assert _is_retryable_bot_error(err) is True
+        reason = classify(f"download failed: {err}",
+                          fallback=ErrorCode.DOWNLOAD_FAILED)
+        assert reason.code is ErrorCode.BOT_CHECK
+        assert reason.summary() == "bot check → retry with PO token (F12)"
+
     def test_plain_error_is_not_retryable(self):
         from minint.pipeline.target_downloader.error import _is_retryable_bot_error
 
