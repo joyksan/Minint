@@ -87,6 +87,26 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         return QSizeF(self._content_width(),
                       self._doc.blockCount() * self._row_height)
 
+    def _layout_lines(self, block: QTextBlock, force: bool = False) -> None:
+        """블록 줄 조판 — draw·hitTest·C++ 소비자(cursor rect 등) 공통 경로.
+
+        [왜 eager인가] C++ 측은 줄이 조판돼 있다고 가정하고 QTextLine을 직접
+        만진다. draw 때만 조판하면 첫 paint 전 mouseMove 등에서 미조판 줄을
+        밟아 기동 40% 세그폴트 (파일럿 5회 중 2회 실측).
+        """
+        layout = block.layout()
+        if layout.lineCount() > 0 and not force:
+            return
+        layout.clearLayout()
+        layout.beginLayout()
+        line = layout.createLine()
+        line_width = max(0.0, self._content_width() - self._doc.documentMargin())
+        while line.isValid():
+            line.setLineWidth(line_width)
+            line.setPosition(QPointF(0.0, 0.0))
+            line = layout.createLine()
+        layout.endLayout()
+
     def draw(self, painter: QPainter,
              context: QAbstractTextDocumentLayout.PaintContext) -> None:
         """각 블록을 고정 row y에 그린다. shaping은 QTextLayout에 위임.
@@ -100,26 +120,17 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         if doc is None or doc.isEmpty():
             return
         margin = doc.documentMargin()
-        width = self._content_width()
-        line_width = max(0.0, width - margin)
         block = doc.begin()
         row = 0
         while block.isValid():
             y = row * self._row_height
             layout = block.layout()
-            # [순서] 조판(begin→create→end)을 먼저 끝내고 그린다.
-            # layout 세션 중에 draw를 호출하면 세그폴트 (offscreen 실측).
-            layout.beginLayout()
-            lines = []
-            line = layout.createLine()
-            while line.isValid():
-                line.setLineWidth(line_width)
-                line.setPosition(QPointF(0.0, 0.0))
-                lines.append(line)
-                line = layout.createLine()
-            layout.endLayout()
+            self._layout_lines(block)
             y_off = 0.0
-            for ln in lines:
+            for i in range(layout.lineCount()):
+                ln = layout.lineAt(i)
+                # [순서] 조판 세션을 끝내고 그린다.
+                # layout 세션 중에 draw를 호출하면 세그폴트 (offscreen 실측).
                 layout.draw(painter, QPointF(margin, y + y_off),
                             self._ranges_for_block(block, context),
                             context.clip if context.clip.isValid() else QRectF())
@@ -165,15 +176,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         if block is None:
             return -1
         layout = block.layout()
-        if layout.lineCount() == 0:
-            layout.beginLayout()
-            line = layout.createLine()
-            while line.isValid():
-                line.setLineWidth(max(0.0, self._content_width()
-                                      - doc.documentMargin()))
-                line.setPosition(QPointF(0.0, 0.0))
-                line = layout.createLine()
-            layout.endLayout()
+        self._layout_lines(block)
         line = layout.lineAt(0)
         if not line.isValid():
             return block.position()
@@ -188,9 +191,24 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         return 1
 
     def documentChanged(self, from_: int, charsRemoved: int, charsAdded: int) -> None:
-        # [줄 조판] draw 시점에 한다 — 캐시 최적화는 LAY-3 이후.
+        # [eager 조판] 바뀐 범위 블록의 줄을 여기서 조판한다. C++ 소비자가
+        # 미조판 줄을 밟으면 터진다 (기동 40% 사망). draw·hitTest는 재사용만.
         # [스크롤바] 크기 신호를 안 보내면 QTextEdit 스크롤 최대값이 고착된다
         # (U25/U26 회귀 실측). 줄 조판은 안 해도 크기 통지는 한다.
+        doc = self._doc
+        if charsRemoved > 0 or charsAdded > 0:
+            try:
+                first = doc.findBlock(from_)
+                last = doc.findBlock(max(0, from_ + charsAdded - 1))
+                last_no = last.blockNumber() if last.isValid() else -1
+                blk = first
+                while blk.isValid():
+                    self._layout_lines(blk, force=True)
+                    if blk.blockNumber() >= last_no:
+                        break
+                    blk = blk.next()
+            except Exception:  # noqa: BLE001, S110 — 조판 실패가 편집을 막지 않음
+                pass
         size = self.documentSize()
         if size != self._last_size:
             self._last_size = size
