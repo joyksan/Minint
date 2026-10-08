@@ -395,3 +395,19 @@ def test_minimal_error_truncates_to_tui_budget():
     assert _minimal(raw) == "analysis error: Requested format is not available"
     raw2 = "Only images are available for download. use --list-formats to see them"
     assert _minimal(raw2) == "analysis error: Only images are available for download"
+
+
+def test_summarize_playlist_entries():
+    """2행 팩트 — 트랙/앨범 수 + 총재생시간 (빠진 duration은 ≈ 근거)."""
+    s = aw._summarize_playlist_entries(
+        [{"ie_key": "Youtube", "duration": 99},
+         {"ie_key": "Youtube", "duration": 101},
+         {"ie_key": "YoutubeTab"}])
+    assert s["tracks"] == 2
+    assert s["lists"] == 1
+    assert s["total_duration"] == 200
+    assert s["durations_known"] == 2
+
+    assert aw._summarize_playlist_entries([]) == {
+        "tracks": 0, "lists": 0, "total_duration": None, "durations_known": 0,
+    }

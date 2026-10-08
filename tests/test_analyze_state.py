@@ -457,3 +457,32 @@ def test_live_fallback_reraises_non_noformats(monkeypatch):
     with pytest.raises(Exception, match="not a bot"):
         worker._extract_youtube("https://youtu.be/abcDEFghijk")
     assert len(calls) == 1, calls
+
+
+def test_playlist_second_line_cases():
+    """재생목록 2행 — 1행은 제목만, 시간·구성은 2행 전담."""
+    from minint.ui.main_window import _format_total_duration, _playlist_second_line
+
+    assert _format_total_duration(1092) == "18m 12s"
+    assert _format_total_duration(2400) == "40m"
+    assert _format_total_duration(3900) == "1h 5m"
+    assert _format_total_duration(45) == "45s"
+    assert _format_total_duration(None) == ""
+    assert _format_total_duration(0) == ""
+
+    full = {"tracks": 11, "lists": 0, "total_duration": 1092, "durations_known": 11}
+    assert _playlist_second_line(full) == "▪ 18m 12s · 11 videos"
+
+    mixed = {"tracks": 9, "lists": 2, "total_duration": 2400, "durations_known": 11}
+    assert _playlist_second_line(mixed) == "▪ 40m · 9 videos · 2 playlists"
+
+    partial = {"tracks": 11, "lists": 0, "total_duration": 1000, "durations_known": 9}
+    assert _playlist_second_line(partial) == "▪ ≈16m 40s · 11 videos"
+
+    nodur = {"tracks": 0, "lists": 43, "total_duration": None, "durations_known": 0}
+    assert _playlist_second_line(nodur) == "▪ 43 playlists"
+
+    legacy = {"count": 3, "count_unit": "videos"}
+    assert _playlist_second_line(legacy) == "▪ 3 videos"
+
+    assert _playlist_second_line({}) == ""

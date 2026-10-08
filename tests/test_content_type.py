@@ -450,11 +450,13 @@ class TestPlaylistCountUnit:
         """[계선] UI가 count_unit을 하드코딩 'videos'로 덮어쓰지 않는다."""
         import inspect
 
-        from minint.ui.main_window import MainWindow
+        from minint.ui import main_window as main_module
 
-        src = inspect.getsource(MainWindow.stop_analysis_anim)
+        src = inspect.getsource(main_module._playlist_second_line)
         assert "count_unit" in src, "UI가 count_unit을 읽지 않는다"
         assert 'f" ({count} videos)"' not in src, "단위가 하드코딩되어 있다"
+        # 구성 우선 — tracks/lists가 있으면 count_unit 폴백에 닿지 않는다.
+        assert "tracks" in src and "lists" in src
 
 
 class TestDetectContentType:

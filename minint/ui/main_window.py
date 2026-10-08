@@ -152,6 +152,55 @@ class _GuiLogBridge(QObject):
     full_signal = Signal(object, bool)        # (event, is_status)
 
 
+def _format_total_duration(total_secs) -> str:
+    """재생목록 총재생시간 — "18m 12s" / "40m" / "1h 5m" / "45s". 0 단위 생략."""
+    try:
+        s = int(total_secs or 0)
+    except (TypeError, ValueError):
+        return ""
+    if s <= 0:
+        return ""
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}h {m}m" if m else f"{h}h"
+    if m:
+        return f"{m}m {sec}s" if sec else f"{m}m"
+    return f"{sec}s"
+
+
+def _playlist_second_line(data: dict) -> str:
+    """재생목록 2행 — "▪ 총재생시간 · 구성" (구성 항상 표시).
+
+    1행은 제목만, 개수·시간은 2행이 전담한다. duration이 일부 빠지면 ≈.
+    전부 없으면 시간 생략. 개수마저 없으면 "" (2행 생략).
+    """
+    tracks = int(data.get("tracks") or 0)
+    lists = int(data.get("lists") or 0)
+    parts = []
+    if tracks:
+        parts.append(f"{tracks} videos")
+    if lists:
+        parts.append(f"{lists} playlists")
+    if not parts:
+        # 레거시 payload 호환 — count/count_unit 폴백 (BUG-28).
+        count = int(data.get("count") or 0)
+        unit = str(data.get("count_unit") or "videos")
+        if count:
+            parts.append(f"{count} {unit}")
+    if not parts:
+        return ""
+    comp = " · ".join(parts)
+    total = data.get("total_duration")
+    dur = _format_total_duration(total)
+    if dur:
+        known = int(data.get("durations_known") or 0)
+        if known < tracks + lists:
+            dur = f"≈{dur}"
+        return f"▪ {dur} · {comp}"
+    return f"▪ {comp}"
+
+
 def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
 
@@ -1215,13 +1264,8 @@ class MainWindow(QMainWindow):
         #   문장으로 표현해야 하는데, TUI에서는 **결과가 나온 것 자체**가
         #   완료 신호다. 진행 줄을 결과로 덮어쓰면 그一贯이 성립한다.
         if data.get("is_playlist"):
-            count = int(data.get("count") or 0)
-            # [BUG-28] 개수 단위는 워커가 판정해 준다.
-            #   entries[i]['ie_key'] == 'YoutubeTab' 이면 앨범/재생목록 목록이므로
-            #   "43 videos"는 거짓말이고 "43 playlists"가 맞다.
-            unit = str(data.get("count_unit") or "videos")
-            count_str = f" ({count} {unit})" if count else ""
-            meta_msg = f"[{uploader}] · {title}{count_str}" if uploader else f"[{title}]{count_str}"
+            # 1행은 제목만 — 개수·시간은 2행이 전담한다.
+            meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "[playlist]")
         else:
             meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "unknown")
         # [v3.13.0 BUG-26 · 헤더 생략] ANAL 결과 3줄은 **하나를 설명하는 세 facet**
@@ -1243,15 +1287,20 @@ class MainWindow(QMainWindow):
         )
         # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
         # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
-        media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-        from minint.core.media import card_field_widths, format_analysis_card_spans
+        # 재생목록은 스펙 카드 대신 "▪ 총재생시간 · 구성" 줄을 낸다 (빈 카드 방지).
+        if data.get("is_playlist"):
+            summary_2nd_line = _playlist_second_line(data)
+            summary_spans = [(summary_2nd_line, "value")] if summary_2nd_line else []
+        else:
+            media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
+            from minint.core.media import card_field_widths, format_analysis_card_spans
 
-        summary_spans = format_analysis_card_spans(
-            v_list, a_list, media_kind=media_kind, availability=availability,
-            # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
-            widths=card_field_widths(v_list, a_list),
-        )
-        summary_2nd_line = "".join(text for text, _role in summary_spans)
+            summary_spans = format_analysis_card_spans(
+                v_list, a_list, media_kind=media_kind, availability=availability,
+                # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
+                widths=card_field_widths(v_list, a_list),
+            )
+            summary_2nd_line = "".join(text for text, _role in summary_spans)
         if summary_2nd_line.strip():
             raw_log.raw(
                 "anal",

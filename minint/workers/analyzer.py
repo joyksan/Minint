@@ -50,6 +50,24 @@ from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 
 
+def _summarize_playlist_entries(entries) -> dict:
+    """재생목록 2행 팩트 — 트랙/앨범 수 + 총재생시간.
+
+    duration 있는 항목만 합산하고, 하나라도 빠지면 근사扱い.
+    전부 없으면 total_duration=None (시간 생략, 구성만).
+    """
+    tracks = [e for e in entries if str(e.get("ie_key") or "") == "Youtube"]
+    lists = [e for e in entries if str(e.get("ie_key") or "") == "YoutubeTab"]
+    durs = [e.get("duration") for e in entries
+            if isinstance(e.get("duration"), (int, float))]
+    return {
+        "tracks": len(tracks),
+        "lists": len(lists),
+        "total_duration": int(sum(durs)) if durs else None,
+        "durations_known": len(durs),
+    }
+
+
 class AnalyzeWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     result_ready = Signal(dict)
@@ -379,6 +397,7 @@ class AnalyzeWorker(QThread):
                         "title": title,
                         "count": count,
                         "count_unit": unit,
+                        **_summarize_playlist_entries(entries),
                         "v_list": [],
                         "a_list": [],
                     })
