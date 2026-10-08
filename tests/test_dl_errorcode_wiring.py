@@ -168,3 +168,23 @@ def test_watchdog_heartbeat_intervals_match():
     from minint.pipeline.target_downloader import error as td_error
 
     assert live_recorder_handler._WATCHDOG_HEARTBEAT_INTERVAL == td_error._WATCHDOG_HEARTBEAT_INTERVAL == 5.0
+
+
+def test_no_tagless_raw_calls():
+    """`raw(tag, msg)` 첫 인자 누락 금지 — heal 7곳 TypeError 회귀.
+
+    403이 재시도 가능으로 분류돼 heal 로그로 들어갔다가 `raw()`에 tag 없이
+    호출돼 TypeError가 났고, 진짜 403이 `dispatch error: raw() missing...`으로
+    덮였다. 태그 누락은 호출 시점에 터지므로 패턴으로 막는다.
+    """
+    import re
+    from pathlib import Path
+
+    bad = []
+    for f in Path("minint").rglob("*.py"):
+        if "__pycache__" in str(f):
+            continue
+        src = f.read_text(encoding="utf-8")
+        for m in re.finditer(r"raw_log\.raw\(\n\s*emit_event\(", src):
+            bad.append(f"{f}:{src[:m.start()].count(chr(10)) + 1}")
+    assert not bad, f"tag-less raw() calls: {bad}"
