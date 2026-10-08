@@ -76,7 +76,7 @@ class TestProvisionSyncContract:
         evs = []
 
         def _raw(*args, **kw):
-            evt = args[0] if args else kw.get("msg", "")
+            evt = args[1] if len(args) > 1 else kw.get("msg", "")
             evs.append(
                 (getattr(evt, "status", None), getattr(evt, "scope", None),
                  getattr(evt, "msg", evt))
