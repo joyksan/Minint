@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QTextBlock,
     QTextDocument,
     QTextLayout,
+    QTextLine,
 )
 
 
@@ -135,7 +136,40 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
 
     def hitTest(self, point: QPointF,
                 accuracy: Qt.HitTestAccuracy) -> int:
-        raise NotImplementedError
+        """문서 좌표 → 문자 위치. row 역매핑은 매핑 API 경유 (blockNumber 직결 금지).
+
+        [줄 미조판 대비] draw 전에 hitTest가 먼저 올 수 있어 줄이 없으면
+        여기서 조판한다 (그리기는 세션 밖 — LAY-1b 교훈).
+        범위 밖·빈 문서는 -1.
+        """
+        doc = self.document()
+        if doc is None or doc.isEmpty():
+            return -1
+        row = self.row_at(point.y())
+        if row is None:
+            return -1
+        block = self.block_for_row(row)
+        if block is None:
+            return -1
+        layout = block.layout()
+        if layout.lineCount() == 0:
+            layout.beginLayout()
+            line = layout.createLine()
+            while line.isValid():
+                line.setLineWidth(max(0.0, self._content_width()
+                                      - doc.documentMargin()))
+                line.setPosition(QPointF(0.0, 0.0))
+                line = layout.createLine()
+            layout.endLayout()
+        line = layout.lineAt(0)
+        if not line.isValid():
+            return block.position()
+        x = point.x() - doc.documentMargin()
+        if accuracy == Qt.HitTestAccuracy.ExactHit:
+            cpos = QTextLine.CursorPosition.OnCharacters
+        else:
+            cpos = QTextLine.CursorPosition.CursorBetweenCharacters
+        return block.position() + line.xToCursor(x, cpos)
 
     def pageCount(self) -> int:
         return 1

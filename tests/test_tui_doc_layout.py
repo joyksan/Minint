@@ -1,5 +1,5 @@
 """TuiTextDocumentLayout — geometry 단일 출처 + draw 스모크."""
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import (
     QAbstractTextDocumentLayout,
     QImage,
@@ -59,3 +59,19 @@ def test_draw_with_selection_does_not_crash(qapp):
         lay.draw(p, ctx)
     finally:
         p.end()
+
+
+def test_hittest_uses_mapping_api(qapp):
+    from PySide6.QtCore import Qt
+
+    doc, lay = _doc(qapp)
+    b0 = doc.findBlockByNumber(0).position()
+    b1 = doc.findBlockByNumber(1).position()
+    assert lay.hitTest(QPointF(2.0, 2.0), Qt.HitTestAccuracy.FuzzyHit) == b0
+    assert lay.hitTest(QPointF(2.0, ROW_H + 2.0), Qt.HitTestAccuracy.FuzzyHit) == b1
+    assert lay.hitTest(QPointF(2.0, -5.0), Qt.HitTestAccuracy.FuzzyHit) == -1
+    assert lay.hitTest(QPointF(2.0, 10_000.0), Qt.HitTestAccuracy.FuzzyHit) == -1
+    empty = QTextDocument()
+    empty.setDocumentLayout(TuiTextDocumentLayout(empty, ROW_H))
+    assert empty.documentLayout().hitTest(
+        QPointF(2.0, 2.0), Qt.HitTestAccuracy.FuzzyHit) == -1
