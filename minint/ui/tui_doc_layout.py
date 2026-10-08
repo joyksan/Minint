@@ -7,7 +7,7 @@
 
 [상태 LAY-1b] draw + geometry 구현. hitTest는 LAY-1c. 앱 미배선.
 """
-from PySide6.QtCore import QObject, QPointF, QRectF, QSizeF, Qt
+from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import (
     QAbstractTextDocumentLayout,
     QPainter,
@@ -29,10 +29,13 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
     """
 
     def __init__(self, doc: QTextDocument, row_height: float,
-                 width_provider=None, parent: QObject | None = None) -> None:
-        # [소유권] 부모를 문서에 두지 않는다 — setDocumentLayout이 C++ 측에서
-        # 소유권을 가져가는데 부모까지 문서면 종료 시 이중 해제로 세그폴트 (실측).
-        super().__init__(parent)
+                 width_provider=None) -> None:
+        # [생성자] 문서를 C++ 생성자에 넘긴다 — QAbstractTextDocumentLayout(doc).
+        # 부모 QObject로 넘기면 document()가 null로 남아 blockWithMarkerAt 등
+        # 기반 헬퍼가 null 문서에서 firstBlock()을 밟아 hover 즉시 사망 (lldb 실측).
+        # [소유권] 생성자가 문서를 부모로 삼아 C++가 소유한다. Python 래퍼는
+        # 배선처가 보관해 GC를 막는다 (console._row_layout, weakref 폭 제공자).
+        super().__init__(doc)
         self._doc = doc
         self._last_size = QSizeF(0, 0)
         self._row_height = float(row_height)
