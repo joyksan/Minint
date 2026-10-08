@@ -129,7 +129,11 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
             y = row * self._row_height
             layout = block.layout()
             self._layout_lines(block)
-            y_off = 0.0
+            # [수직 중앙] 글리프를 행 중앙에 놓는다 — 상단 배치면 행 호흡이
+            # 아래 여백으로 보여 격자셀이 어긋나 보인다. 행보다 키 큰 줄은
+            # 상단 배치(아래로 오버플로, 클리핑 없음).
+            first_h = layout.lineAt(0).height() if layout.lineCount() > 0 else 0.0
+            y_off = max(0.0, (self._row_height - first_h) / 2.0)
             for i in range(layout.lineCount()):
                 ln = layout.lineAt(i)
                 # [순서] 조판 세션을 끝내고 그린다.
