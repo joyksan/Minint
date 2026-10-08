@@ -513,3 +513,69 @@ def test_entry_table_partial_and_focus_clamp():
     lines2, _r, sps2 = format_entry_table(rows, checked={0}, focus=0)
     assert "[✓] 01" in "\n".join(lines2)
     assert sps2 is not None
+
+
+def _entries(n=3):
+    return [{"title": f"t{i}", "kind": "video", "duration": 60 * i,
+             "url": f"https://youtu.be/v{i}"} for i in range(n)]
+
+
+def test_entry_default_all_checked():
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    c = EntryPickerController(_entries(3))
+    assert c.checked == {0, 1, 2}
+    assert [e["title"] for e in c.selected_entries()] == ["t0", "t1", "t2"]
+
+
+def test_entry_toggle_and_all():
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    c = EntryPickerController(_entries(3))
+    c.toggle_index(1)
+    assert c.checked == {0, 2}
+    c.toggle_index(1)
+    assert c.checked == {0, 1, 2}
+    c.toggle_index(99)  # 범위 밖 무시
+    c.toggle_index("all")  # 문자열 무시
+    assert c.checked == {0, 1, 2}
+    c.toggle_all()
+    assert c.checked == set()
+    c.toggle_all()
+    assert c.checked == {0, 1, 2}
+
+
+def test_entry_move_clamp_and_left_right():
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    c = EntryPickerController(_entries(2))
+    c.on_up()
+    assert c.focus_index == 0
+    c.on_down()
+    c.on_down()
+    assert c.focus_index == 1
+    c.on_right()  # 포커스 행 선택 — 이미 선택됨이라 유지
+    assert c.checked == {0, 1}
+    c.on_left()  # 해제
+    assert c.checked == {0}
+
+
+def test_entry_confirm_emits_checked_only(qapp):
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    c = EntryPickerController(_entries(3))
+    c.toggle_index(0)
+    got = []
+    c.entry_confirmed.connect(got.append)
+    c.on_enter()
+    assert [e["title"] for e in got[0]] == ["t1", "t2"]
+
+
+def test_entry_escape_emits_cancel(qapp):
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+
+    c = EntryPickerController(_entries(1))
+    got = []
+    c.entry_cancelled.connect(lambda: got.append(1))
+    c.on_escape()
+    assert got == [1]

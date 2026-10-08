@@ -583,5 +583,128 @@ class FormatPickerController(QObject):
         self.format_cancelled.emit()
 
 
+class EntryPickerController(FormatPickerController):
+    """ENTRY 선택 상태 머신 — 플리·채널·txt 항목 체크리스트.
+
+    포맷 표와 달리 다중선택이다: 작업셋(디폴트 전체선택)을 토글로 바꾸고
+    Enter는 확정만 한다 (다운로드 아님). ESC는 망각 — 저장은 MainWindow 몫.
+    렌더·component_id·추적은 부모 인프라를 그대로 쓴다.
+    """
+
+    COMPONENT_ID = "entry-picker-table"
+
+    entry_confirmed = Signal(list)  # 선택된 entry dict 목록
+    entry_cancelled = Signal()
+
+    def __init__(self, entries: list, parent=None) -> None:
+        super().__init__([], [], parent)
+        self._entries = list(entries or [])
+        self._checked: set[int] = set(range(len(self._entries)))
+        self._focus_index = 0
+
+    # --- 상태 접근자 ---
+    @property
+    def entries(self) -> list:
+        return self._entries
+
+    @property
+    def checked(self) -> set[int]:
+        return set(self._checked)
+
+    @property
+    def focus_index(self) -> int:
+        return self._focus_index
+
+    def selected_entries(self) -> list:
+        """확정용 — 체크된 항목만 순서대로."""
+        return [self._entries[i] for i in sorted(self._checked)
+                if 0 <= i < len(self._entries)]
+
+    # --- 토글 액션 (키·클릭 공용) ---
+    def toggle_index(self, idx: int) -> None:
+        """해당 행 선택/해제. 범위 밖·"all"은 무시 (all은 toggle_all)."""
+        if isinstance(idx, bool) or not isinstance(idx, int):
+            return
+        if 0 <= idx < len(self._entries):
+            if idx in self._checked:
+                self._checked.discard(idx)
+            else:
+                self._checked.add(idx)
+            self.sync_selection()
+
+    def toggle_all(self) -> None:
+        """전체선택 ↔ 전체해제."""
+        if self._checked == set(range(len(self._entries))):
+            self._checked = set()
+        else:
+            self._checked = set(range(len(self._entries)))
+        self.sync_selection()
+
+    # --- 이동·확정 (키보드) ---
+    def on_up(self):
+        self._focus_index = max(0, self._focus_index - 1)
+        self.sync_selection()
+
+    def on_down(self):
+        self._focus_index = min(max(len(self._entries) - 1, 0), self._focus_index + 1)
+        self.sync_selection()
+
+    def on_right(self):
+        """Right: 포커스 행 선택 (멱등 — 이미 선택이면 유지)."""
+        if 0 <= self._focus_index < len(self._entries):
+            self._checked.add(self._focus_index)
+            self.sync_selection()
+
+    def on_left(self):
+        """Left: 포커스 행 해제."""
+        if 0 <= self._focus_index < len(self._entries):
+            self._checked.discard(self._focus_index)
+            self.sync_selection()
+
+    def on_enter(self):
+        """Enter: 확정만 — 다운로드는 MainWindow가 Start에서."""
+        self.entry_confirmed.emit(self.selected_entries())
+
+    def on_escape(self):
+        self.entry_cancelled.emit()
+
+    # --- 렌더 ---
+    def render_to_console(self):
+        if self._console is None:
+            return
+        from minint.core.media import format_entry_table
+
+        lines, row_ids, line_spans = format_entry_table(
+            self._entries, checked=self._checked, focus=self._focus_index)
+        try:
+            replaced = self._console.replace_component(
+                self.COMPONENT_ID, "\n".join(lines), line_spans=line_spans)
+        except TypeError:
+            replaced = self._console.replace_component(
+                self.COMPONENT_ID, "\n".join(lines))
+        if replaced:
+            self._follow_selection()
+            return
+        append = getattr(self._console, "append", None)
+        if callable(append):
+            try:
+                append(
+                    "\n".join(lines), False, False, None, True,
+                    component_id=self.COMPONENT_ID, verbatim=True,
+                    row_ids=row_ids, line_spans=line_spans,
+                )
+            except TypeError:
+                pass
+        self._follow_selection()
+
+    def _follow_selection(self) -> None:
+        try:
+            follow = getattr(self._console, "scroll_to_row", None)
+            if callable(follow):
+                follow(self._focus_index)
+        except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
+            pass
+
+
 # 백워드 호환성을 위한 별칭 (기존 코드가 FormatPickerOverlay를 import하는 경우)
 FormatPickerOverlay = FormatPickerController
