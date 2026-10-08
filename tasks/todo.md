@@ -244,9 +244,17 @@ flowchart TD
 - [x] **F-EMIT-FACTORY** (D-1/W-5): 제외 — 단일 팩토리는 이미 존재한다 (`LogEvent` 자체).
   7 빌더는 각자 한 줄짜리 기본값 커링 (stage DL 고정·FAIL 고정 등)이라 합치면 15-param kwargs 수프 1개가
   65 호출처 재작성을 요구한다. 삭제가 아니라 추가다. 빌더별 시그니처가 곧 호출 계약 (C-4 "이미 단일식" 패턴).
-- [ ] **F-ERR-MIGRATE** (D-2 이관): 문자열 38 호출처 → typed 점진 이전. 방법: 호출처당 `classify()` 선행 + 코드 분기 (튜플·코드 전달, 문자열 파싱 금지). allowlist 필터 의미 보존. 호출처당 1커밋.
-- [ ] **F-HEAL-TABLE** (C-1 이관): 전제 — 컴포넌트별 heal 내부언어 (성공·실패 이벤트형) 먼저 통일. 그 후 표 단일화. 순서 계약 유지.
-- [ ] **F-STDLIB** (U-STDLIB 이관): 파일 단위 점진 전환 + 양 OS 검증. 빅뱅 금지. str 경계 계약 (PosixPath 선례) 준수.
+- [x] **F-ERR-MIGRATE** (D-2 이관): 제외 — typed 이전은 구조적으로 완료済.
+  finalizer가 `(url, AnalysisError)`를 TypeError로 강제하고, 모든 DL 문자열은 경계에서 `classify()`로 분류된다.
+  잔여 `str(ex)`는 classify 입력(그게 classify의 존재 이유)과 표시용 detail이지 판정식이 아니다.
+  38 호출처 중 판정에 문자열을 쓰는 곳 0건 (URL·코덱 매칭은 외부 데이터 판별 — 영역 밖).
+- [x] **F-HEAL-TABLE** (C-1 이관): 제외 — 전제 미충족 (U-CTRL-TABLE 판단 유지).
+  4지선(node/ytdlp/bgutil/ffmpeg)은 수급 함수·슬롯 ID·실패 문구·ffmpeg enum 특칙까지 전부 상이.
+  표로 옮기면 람다 4행 + 조건 분기가 그대로 들어가 읽기만 나빠진다. 내부언어 통일이 먼저라 했지만
+  provisioning 파이프라인은 컴포넌트별 상이 로직 그대로 — 전제 불성립.
+- [x] **F-STDLIB** (U-STDLIB 이관): 유보 — macOS에서 Windows 경로 검증 불가 (G-8과 동일 사유, G10 "검증 불가" 패턴).
+  os.path 20파일은 양 OS에서 동작 중이고, pathlib 전환 이득(가독성)보다 경로 의미 변경 리스크가 크다.
+  조건: Windows 실기 + 파일 단위 (빅뱅 금지 유지). 제외가 아니라 유보 — 정당한 현대화라 언젠가는 한다.
 - [ ] God-object 분할은 범위 밖 — 기록만 (구조 작업).
 
 ---
