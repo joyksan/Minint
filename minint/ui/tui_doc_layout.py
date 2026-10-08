@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QPainter,
     QTextBlock,
     QTextDocument,
+    QTextFrame,
     QTextLayout,
     QTextLine,
 )
@@ -85,6 +86,25 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
 
     def blockBoundingRect(self, block: QTextBlock) -> QRectF:
         return self.row_rect(block.blockNumber())
+
+    def frameBoundingRect(self, frame: QTextFrame) -> QRectF:
+        """프레임 소속 블록들의 행 범위 rect.
+
+        [왜 필요한가] 드래그 선택·moveCursor(End) 경로가 프레임 rect를 요구한다.
+        미구현이면 NotImplementedError가 blockBoundingRect 연쇄 호출을 타고
+        SystemError 재귀 폭포가 된다 (실측 F12).
+        우리 문서에 자식 프레임은 없으나 루트 외 범용으로 둔다.
+        """
+        doc = self._doc
+        if doc is None or doc.isEmpty():
+            return QRectF()
+        first = doc.findBlock(frame.firstPosition())
+        last = doc.findBlock(frame.lastPosition())
+        if not first.isValid() or not last.isValid():
+            return QRectF()
+        top = first.blockNumber() * self._row_height
+        bottom = (last.blockNumber() + 1) * self._row_height
+        return QRectF(0.0, top, self._content_width(), bottom - top)
 
     def documentSize(self) -> QSizeF:
         return QSizeF(self._content_width(),

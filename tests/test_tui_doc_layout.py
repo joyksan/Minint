@@ -85,3 +85,39 @@ def test_hittest_uses_mapping_api(qapp):
     empty.setDocumentLayout(TuiTextDocumentLayout(empty, ROW_H))
     assert empty.documentLayout().hitTest(
         QPointF(2.0, 2.0), Qt.HitTestAccuracy.FuzzyHit) == -1
+
+
+def test_frame_rect_covers_document(qapp):
+    """frameBoundingRect — 루트 프레임은 문서 전체 (드래그 경로 실측)."""
+    doc, lay = _doc(qapp)
+    r = lay.frameBoundingRect(doc.rootFrame())
+    assert (r.y(), r.height()) == (0.0, 3 * ROW_H)
+
+
+def test_drag_path_does_not_raise(qapp):
+    """드래그 경로 — frameBoundingRect 미구현 SystemError 재귀 회귀.
+
+    선택 생성 여부는 파일럿 실물로 확인 (offscreen 합성 이벤트는
+    선택 앵커를 안 세운다). 여기서는 예외 없이 통과만 본다.
+    """
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QTextEdit
+
+    te = QTextEdit()
+    te.setTextInteractionFlags(
+        Qt.TextInteractionFlag.TextSelectableByMouse
+        | Qt.TextInteractionFlag.TextSelectableByKeyboard
+    )
+    doc = te.document()
+    lay = TuiTextDocumentLayout(doc, ROW_H, width_provider=lambda: 800.0)
+    doc.setDocumentLayout(lay)
+    cur = QTextCursor(doc)
+    cur.insertText("drag me across rows")
+    te.resize(800, 600)
+    te.show()
+    QTest.mousePress(te.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
+    for x in (60, 120, 200):
+        QTest.mouseMove(te.viewport(), QPoint(x, 10 + ROW_H))
+    QTest.mouseRelease(te.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(200, 10 + ROW_H))
+    assert doc.findBlockByNumber(0).text() == "drag me across rows"
