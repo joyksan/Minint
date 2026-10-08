@@ -29,7 +29,7 @@ class UpdateWorker(QThread):
     check_done = Signal(list)
     # [Perf] ready 게이트는 로컬 판정으로 즉시 열고, PyPI 조회 결과는 뒤따른다.
     # 게이트는 deps_ok(검사 완료)만 필요하므로 네트워크가 게이트를 막지 않는다.
-    stale_found = Signal(list)
+    # [X-BUS-2 #7] stale_found Qt 신호 삭제 — 버스 `StaleFound`만 남는다.
     upgrade_done = Signal(bool, str, int, int)
     deps_failed = Signal(list)
 
@@ -239,7 +239,6 @@ class UpdateWorker(QThread):
             raw_log.raw("pypi", "pypi update check: disabled (auto_update_check=off)")
 
         # 게이트가 열린 뒤에 갱신 필요를 알린다 — 수급 워커는 여기서야 시작된다.
-        self.stale_found.emit(stale)
         try:
             from minint.core import event_bus as _bus_mod
 

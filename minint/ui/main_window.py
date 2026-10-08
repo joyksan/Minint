@@ -251,7 +251,7 @@ class MainWindow(QMainWindow):
         _bus_mod.on(_bus_mod.AnalyzeResult, self._on_bus_analyze_result)
         _bus_mod.on(_bus_mod.AnalyzeError, self._on_bus_analyze_error)
         _bus_mod.on(_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity)
-        # [D-ORPHAN] StaleFound 버스 구독 — Qt stale_found 직결과 원자 스왑.
+        # [D-ORPHAN] StaleFound 버스 구독 — Qt stale_found 릴레이는 X-BUS-2에서 제거.
         # 동일 사건에 Qt+버스가 둘 다 나가므로 버스만 남기고 Qt 쪽을 끊는다.
         _bus_mod.on(_bus_mod.StaleFound, self._on_bus_stale_found)
         # [D-ORPHAN] StartupUnlocked 버스 구독 — Qt ui_unlocked 직결과 원자 스왑.
@@ -1320,7 +1320,7 @@ class MainWindow(QMainWindow):
         )
         self.update_worker.check_done.connect(self._on_update_check_done)
         # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
-        # Qt stale_found 직결은 D-ORPHAN에서 버스 구독으로 이관 (발행부는 C-3에서 제거).
+        # Qt stale_found 직결은 D-ORPHAN/X-BUS-2에서 버스 구독으로 완전히 이관.
         # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
         self.update_worker.deps_failed.connect(self._on_deps_failed)
         self.update_worker.start(QThread.Priority.LowPriority)

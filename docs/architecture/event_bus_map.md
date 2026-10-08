@@ -216,7 +216,7 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | --- | --- | --- | --- | --- |
 | 1 | `UpdateWorker.check_done(list)` | `updater.py:71,242` | `main_window.py:1270` | deps |
 | 2 | `UpdateWorker.deps_failed(list)` | `updater.py:241` | `main_window.py:1274` | deps |
-| 3 | `UpdateWorker.stale_found(list)` | `updater.py:265` | `main_window.py:1272` | deps |
+| 3 | ~~`UpdateWorker.stale_found(list)`~~ | **제거(X-BUS-2 #7)** — 버스 `StaleFound`만 | — | (폐기) |
 | 4 | `UpdateWorker.upgrade_done(bool,str)` | `updater.py:69,344,358` | `main_window.py:1347,1378` | deps |
 | 5 | ~~`UpdateWorker.work_tick()`~~ | **제거(2026-10-01)** | — | (폐기) |
 | 6 | `_POTWorker.finished_signal(bool,str,str)` | `pot_coordinator.py:116` | `pot_coordinator.py:649` | deps |
