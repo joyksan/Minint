@@ -186,7 +186,7 @@ flowchart TD
 
 ## Phase 3 — 횡단 단일화 (그래프 순서 준수)
 
-- [ ] **X-BUS** (O-3 → C-3/R-1/D-3): 고아 배선/삭제 → 이중발행 제거 → 버스 2층 단일화. D-QT-SAFETY 게이트, 쌍별 (묶음 금지), `event_bus_map.md` §3 같은 커밋에 갱신.
+- [x] **X-BUS** (O-3 → C-3/R-1): 분석 릴레이 Qt 3종 절단 (버스 완전 중복) + coord pot_finished Qt 절단 (report_pot 이중). 유지: updater 4중주 Qt (View 오케스트레이션, 버스 무대응), pot_work_tick (버스 대응 없음), missing 릴레이 (호환 주석), main pot_finished (pending 큐). 제외: D-3 (raw_log vs EventBus 합병은 §12-48 분리 위반).
 - [ ] **X-STATE** (C-7/X-7 → U-6/U-7/V-8): AppState Enum 단일 → 상태 3벌·문자열·튜플 정리. 승자 = `_display_id` (§3-57, base 접미사 제거 금지).
 - [ ] **X-RETIRE** (C-5/U-4): 회수 3벌 단일 헬퍼.
 - [ ] **X-CALLBACK** (R-3/P-2): 프로비전 콜백·폴트 어댑터 단일화.

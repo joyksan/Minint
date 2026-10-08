@@ -81,7 +81,8 @@ class StartupCoordinator(QObject):
         self._upgrade_kind: str = "update"
 
         # POTManager 시그널 연결 (pot_status_changed는 D-ORPHAN에서 버스로 이관)
-        self._pot.pot_finished.connect(self._on_pot_finished)
+        # pot_finished Qt 직결 제거 (X-BUS) — 버스 on_bus_pot_finished와
+        # 동일 인자로 report_pot 이중 호출이라 중복 제거 (게이트 idempotent).
         # [누락 WARN — 기동 표기의 단일 지점 2026-10-01]
         # 워커는 **이름만** 알린다. 여기서 표준 WARN 문구를 만든다.
         # deps 판정(`report_deps`)·READY(`_try_emit_ready`)·pot 상태와

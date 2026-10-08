@@ -268,9 +268,9 @@ class MainWindow(QMainWindow):
         self.analyze_timer.setSingleShot(True)
         self.analyze_timer.timeout.connect(self.run_analysis)
 
-        # ── 분석 워커 시그널 바인딩 (Controller → View 포워딩) ──
-        self.ctrl.analyze_result_ready.connect(self.on_analyze_success)
-        self.ctrl.analyze_error_occurred.connect(self.on_analyze_error)
+        # ── 분석 워커 시그널 바인딩 (X-BUS: 버스 단일화) ──
+        # Controller→View Qt 직결 제거 — _on_bus_analyze_*가 동일 슬롯을 호출한다.
+        # 릴레이 Signal 정의는 테스트 포워딩 계약용으로 유지 (controller.py).
 
         # POTManager가 서버 수명주기를 담당
         self._startup_completed = False
@@ -286,7 +286,7 @@ class MainWindow(QMainWindow):
         # [Watchdog] 워커의 무페이로드 진행 신호가 분석 워치독 수명을 연장한다.
         # 수명은 스폰 3곳의 명시적 무장에서만 시작되고, 만료 판정·복구·해제는
         # 뷰(_on_analysis_timeout)가 단독 수행한다(만료의 영속 재판정 금지).
-        self.ctrl.analyze_activity.connect(self._analysis_watchdog.heartbeat)
+        # X-BUS: Qt 직결 제거 — _on_bus_analyze_activity가 heartbeat를 담당한다.
 
         # 워치독 폴링 타이머 (1초 주기)
         # [v4.0.0 Phase 2] 폴링 타이머 소유권은 StartupCoordinator로 이관됐다.
