@@ -12,6 +12,10 @@ from minint.infra.provisioning.verdict import State
 
 
 class LifecycleState(Enum):
+    """수리 상태기계 판정 어휘 (SSOT — F-ENUM: 도메인별 enum 유지).
+
+    verdict.State(의존성 상태)와 값(ready/failed_lock)이 겹쳐도 합치지 않는다.
+    상태기계의 "수리 중"과 의존성의 "준비됨"은 다른 판정이다 (ADR-018)."""
     IDLE = "idle"
     EVALUATING = "evaluating"
     HEALTHY = "healthy"

@@ -9,6 +9,10 @@ from pathlib import Path
 
 
 class ComponentHealth(Enum):
+    """디스크 상태 사실 어휘 (SSOT — F-ENUM: 도메인별 enum 유지).
+
+    "healthy"가 LifecycleState와 겹쳐도 합치지 않는다. 여기는 측정 사실이고
+    저기는 수리 진행 상태다 (ADR-018)."""
     MISSING = "missing"
     CORRUPTED = "corrupted"
     HEALTHY = "healthy"
