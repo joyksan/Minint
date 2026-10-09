@@ -80,10 +80,11 @@
     - 복구 시도: `[03:07:29] DEPS │ WARN │ FFMP │ binary incompatible → retry mirror (2/3)`
     - 최종 실패: `[03:07:49] SYS  │ FAIL │ MAIN │ all mirrors exhausted → check network (F12)`
     - 권한 오류: `[03:07:50] SYS  │ FAIL │ DIRS │ permission denied → check folder permissions`
-  - **일시적 네트워크 재시도 원문은 TUI 노출 금지 (2026-10-10 실측)**:
+  - **일시적 네트워크 재시도·추출 경고 원문은 TUI 노출 금지 (2026-10-10 실측)**:
     - `yt-dlp warning "[youtube] [WinError 10054] ... Retrying (1/3)..."`은 자동 재시도로 같은 초에 복구되고 최종 산출물까지 정상 종료됐음에도 TUI에 "고장"처럼 잔류했다. 한글 OS 메시지 + 원시 소켓 코드가 영문 미니멀(§5.2-5)도 깬다.
-    - `WinError/WSA/connection reset·aborted·timed out/timed out/TimeoutError/Retrying (n/m)` 포함 yt-dlp warning은 `to_tui=False`로 F12/파일에만 보존한다. SSOT는 `infra/ytdlp/logger_bridge._TRANSIENT_TUI_SUPPRESS` 1곳 — 호출부별 정규식 신설 금지.
-    - 최종 실패 표면은 `finalizer` 결론 1줄(`network error → retry (F12)`)이 유일하다(§3-65). 중간 재시도줄을 TUI에 올리는 회귀 금지.
+    - 추출 단계 저수준 경고(`Unable to download API page: [SSL ...]`, `Only images are available ...` — 병렬 세션 실측, 둘 다 warning 레벨이라 TUI로 샜다)도 동일 격리. 최종 실패면 분류기에 걸려 결론 1줄로 표면화된다(SSL→NETWORK, Only-images→NO_FORMATS).
+    - `WinError/WSA/connection reset·aborted·timed out/timed out/TimeoutError/Retrying (n/m)/Unable-to-download/unexpected_eof/only-images` 포함 yt-dlp warning은 `to_tui=False`로 F12/파일에만 보존한다. SSOT는 `infra/ytdlp/logger_bridge._TRANSIENT_TUI_SUPPRESS` 1곳 — 호출부별 정규식 신설 금지.
+    - 최종 실패 표면은 `finalizer` 결론 1줄(`network error → retry (F12)`)이 유일하다(§3-65). 중간 재시도·경고줄을 TUI에 올리는 회귀 금지.
   - **구성 요소**:
     - `<간결 원인>`: 기술적 원인 요약 (binary incompatible, all mirrors exhausted, checksum mismatch, permission denied 등)
     - `<진행/액션>`: 현재 자동 복구 시도 상태(`retry mirror (N/M)`) 또는 사용자 유도 조치(`check network (F12)`, `check folder permissions` 등)

@@ -119,3 +119,26 @@ def test_duration_negative_warning_stays_off_tui(monkeypatch):
     b.warning("some other warning")
     assert seen and seen[-1][1].get("to_tui") is True, seen
 
+
+def test_extraction_warnings_stay_off_tui(monkeypatch):
+    """추출 단계 저수준 경고 2종은 TUI에 올리지 않는다 (2026-10-10 실측).
+
+    둘 다 yt-dlp이 warning 레벨로 내보내 TUI로 샜다. 최종 실패면 분류기에
+    걸려 결론 1줄로 표면화되므로 (SSL→NETWORK, Only-images→NO_FORMATS)
+    중간 경고는 F12/파일 격리로 충분하다.
+    """
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+
+    seen = []
+    monkeypatch.setattr(
+        raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    b = YtLoggerBridge()
+    for msg in (
+        "[youtube] Unable to download API page: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred",
+        "Only images are available for download. Use --list-formats to see them",
+    ):
+        seen.clear()
+        b.warning(msg)
+        assert seen, f"F12에도 안 남았다 — 원문 증발: {msg!r}"
+        assert seen[-1][1].get("to_tui") is False, seen
+

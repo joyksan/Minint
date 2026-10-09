@@ -8,6 +8,14 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 로거 선택 차단 유지 + 추출 경고 2종 격리 (fix)
+
+#### 변경
+
+- **병렬 세션 blanket 차단 revert** — `logger_bridge` 전면 `to_tui=False`는 선택 차단 정책(경고 표면 유지)과 정면 충돌하므로 revert. 진성 경고는 TUI에, 저수준 원문만 F12로 — 정책 불변.
+- **추출 경고 2종 추가 격리** — `Unable to download API page: [SSL ...]`·`Only images are available ...`(병렬 세션 실측, 둘 다 warning 레벨). 최종 실패면 분류기 결론 1줄로 표면화(SSL→NETWORK, Only-images→NO_FORMATS).
+- **회귀** — 신규 1건 포함 로거 테스트 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 분석 카드 오디오 전용행 + 골드 종류색 (feat, Phase A-1)
 
 #### 변경

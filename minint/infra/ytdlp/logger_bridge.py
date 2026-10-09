@@ -46,13 +46,13 @@ PROGRESS_COMPONENT_ID = "dl_progress"
 # 제외다 — 완료·실패는 hooks/finalizer 구조 신호가 담당한다.
 _PROGRESS_TICK_RE = re.compile(r"\[\s*download\s*\]\s*[\d.]+%")
 
-# [일시적 네트워크 재시도 격리 — TUI 노출 금지, F12/파일 보존]
+# [저수준 yt-dlp 경고 격리 — TUI 노출 금지, F12/파일 보존]
 # LOGGING_POLICY §5.2-7 + DEVELOPMENT_GUARDRAILS "저수준 예외 원문은 TUI 배제".
-# yt-dlp warning `[WinError 10054] ... Retrying (1/3)` 등은 자동 재시도로
-# 복구되는 중간 노이즈다. TUI(HUD)에 올리면 한글 OS 메시지 + 원시 소켓
-# 코드가 그대로 노출되고(영문 미니멀 위반), 성공해도 "고장"처럼 남는다.
-# 최종 실패는 finalizer가 `network error → retry (F12)` 1줄로 요약하므로
-# 여기서 TUI에 올릴 이유가 없다. 입력(yt-dlp 원문) 필터이며 출력 판정이 아니다.
+# yt-dlp warning은 자동 복구되는 중간 노이즈이거나 최종 실패는 finalizer가
+# `network error → retry (F12)` 1줄로 요약하므로 TUI(HUD)에 올릴 이유가 없다.
+# TUI에 올리면 한글 OS 메시지 + 원시 소켓 코드 + CLI 안내문이 그대로 노출되고
+# (영문 미니멀 위반), 성공해도 "고장"처럼 남는다.
+# 입력(yt-dlp 원문) 필터이며 출력 판정이 아니다.
 _TRANSIENT_TUI_SUPPRESS = (
     "winerror",
     "wsaecon",
@@ -64,6 +64,13 @@ _TRANSIENT_TUI_SUPPRESS = (
     "temporary failure in name resolution",
     "network is unreachable",
     "retrying",
+    # [2026-10-10 병렬 세션 실측] 추출 단계 저수준 경고 2종 — warning 레벨이라
+    # TUI로 샜다 (`_base.py` API 폴백·`YoutubeDL.py` 스토리보드 판정). 둘 다
+    # 최종 실패면 분류기에 걸려 결론 1줄로 표면화되므로(SSL→NETWORK,
+    # Only-images→NO_FORMATS) 중간 경고는 F12로 격리한다.
+    "unable to download",
+    "unexpected_eof",
+    "only images are available",
 )
 
 
