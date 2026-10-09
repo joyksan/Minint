@@ -216,16 +216,17 @@ LOG_COLOR_BAR_EMPTY = "#383838"
 # [색 결정 — 사용자 확정 (2026-10-07)]
 # 불릿+해상도는 스카이블루(게이지 헤드 민트와 겹치지 않게), 코덱·BR은 서브 그레이,
 # 상태는 어두운 슬레이트. ID는 기존 라벤더 유지(계량 계약 고정).
-LOG_COLOR_CARD_ACCENT = "#7AA2F7"  # 불릿(▪)·해상도
+LOG_COLOR_CARD_ACCENT = "#7AA2F7"  # VOD 종류 (불릿·해상도는 리드로 이관)
 LOG_COLOR_CARD_DIM = "#808592"  # 코덱·비트레이트
 LOG_COLOR_CARD_SUBTLE = "#565F89"  # 상태(KIND·avail)
 
-### 카드 해상도 중립색 (2026-10-09)
+### 카드 리드(▪·해상도) 전용색 (2026-10-09)
 #
-# 해상도가 VOD 종류와 동색(파랑)이라 합쳐 보였다. 중립 회백(#b0b6bc,
-# INFO와 동값·별도 상수)으로 분리한다. 배경 9.5:1·dim과 ΔE 80.
-# 불릿(▪)은 accent 유지 — 행의 시작 앵커다.
-LOG_COLOR_CARD_RES = "#b0b6bc"  # 해상도 전용
+# 불릿+해상도가 VOD 파랑과 동색이라 합쳐 보였다. 라이트 스틸 블루로 분리 —
+# 배경 9.68:1·값색 1.67:1·VOD 파랑과 ΔE 65 (같은 계열이라 조화로움 유지).
+# 연보라와는 ΔE 51로 가깝지만 카드 줄에 Playlist 종류가 뜨지 않아
+# 동시 출현하지 않는다 (pick표에는 리드 없음).
+LOG_COLOR_CARD_LEAD = "#a9b8d0"  # 리드(▪·해상도) 전용
 
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}

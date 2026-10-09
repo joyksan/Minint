@@ -69,14 +69,27 @@ def test_empty_ids_have_no_format_id():
     assert [t for t, r in spans if r == "format_id"] == []
 
 
+def test_card_separators_share_dim():
+    """줄 안 `·` 구분자는 전부 dim — value(흰색) 혼입 금지.
+    [2026-10-09] asr `· 48kHz`는 dim인데 v/a 경계 `· `만 value라 한 줄에
+    두 색이 섞였다 (drc 라인 실측)."""
+    spans = format_analysis_card_spans([_v("398")], [_a("251")])
+    dots = [(t, r) for t, r in spans if t.strip() == "·"]
+    assert dots, spans
+    # ID 그룹 내부 `·`(format_id 분홍)는 제외 — 단독 구분자만 본다.
+    bare = [(t, r) for t, r in dots if r != "format_id"]
+    assert bare, spans
+    assert all(r == "dim" for _, r in bare), dots
+
+
 def test_card_roles_cover_design():
-    """E4 역할 — accent(불릿·해상도·VOD)·dim(코덱)·format_id(ID).
+    """E4 역할 — lead(불릿·해상도)·dim(코덱)·format_id(ID).
     [2026-10-09] 종류별 역할: VOD=accent, SHORTS/LIVE/Playlist 전용,
     CLIP/AUDIO=subtle. VOD 카드에는 subtle 토큰이 없다."""
     from minint.ui.theme import LOG_COLOR_KIND_PLAYLIST
     spans = format_analysis_card_spans([_v("398")], [_a("251")])
     roles = {r for _t, r in spans}
-    assert {"accent", "res", "dim", "format_id"} <= roles, roles
+    assert {"accent", "lead", "dim", "format_id"} <= roles, roles
     assert "subtle" not in roles, roles
     cspans = format_analysis_card_spans([_v("398")], [_a("251")], media_kind="AUDIO")
     assert "subtle" in {r for _t, r in cspans}, cspans
@@ -89,7 +102,7 @@ def test_card_role_colors():
     from minint.ui.theme import (
         LOG_COLOR_CARD_ACCENT,
         LOG_COLOR_CARD_DIM,
-        LOG_COLOR_CARD_RES,
+        LOG_COLOR_CARD_LEAD,
         LOG_COLOR_CARD_SUBTLE,
         LOG_COLOR_FORMAT_ID,
     )
@@ -99,8 +112,8 @@ def test_card_role_colors():
     by_color: dict = {}
     for t, c in segs:
         by_color.setdefault(c, []).append(t)
-    assert by_color.get(LOG_COLOR_CARD_ACCENT) == ["▪ ", "VOD  "]  # 불릿·종류만 파랑
-    assert "720p25   " in by_color.get(LOG_COLOR_CARD_RES, [])
+    assert by_color.get(LOG_COLOR_CARD_ACCENT) == ["VOD  "]  # 종류만 파랑
+    assert by_color.get(LOG_COLOR_CARD_LEAD) == ["▪ ", "720p25   "]  # 리드 한 단위
     assert "398" in by_color.get(LOG_COLOR_FORMAT_ID, [])
     assert "251" in by_color.get(LOG_COLOR_FORMAT_ID, [])
     assert by_color.get(LOG_COLOR_CARD_SUBTLE) is None  # VOD 카드에 subtle 없음

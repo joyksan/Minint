@@ -427,7 +427,7 @@ def format_analysis_card_spans(
     [실측 수정 3b] `widths`가 있으면 그 폭을 쓴다 (`card_field_widths`로
     분석별 계산). 없으면 상수 하한 — 기존 호출·테스트 불변.
 
-    반환 role: `accent`(불릿) · `res`(해상도) · `dim`(코덱·BR·asr) · `format_id` ·
+    반환 role: `lead`(불릿·해상도) · `dim`(코덱·BR·asr) · `format_id` ·
     `subtle`(상태) · `value`(구조 공백·구분자·IDs).
     """
     w = dict(_CARD_WIDTH_FLOORS)
@@ -465,8 +465,8 @@ def format_analysis_card_spans(
         res = "AUDIO"
 
     spans: list[tuple[str, str]] = []
-    spans.append(("▪ ", "accent"))
-    spans.append((_pad_to(res, w["res"]) + "  ", "res"))
+    spans.append(("▪ ", "lead"))
+    spans.append((_pad_to(res, w["res"]) + "  ", "lead"))
     # [U17] KIND를 해상도 바로 뒤로 — ID가 길어져도 종류가 끝으로
     # 밀려나지 않는다.
     # [2026-10-09 종류별 색] pick `.t-*` 어휘를 카드로 확장. VOD는 기존
@@ -487,7 +487,7 @@ def format_analysis_card_spans(
     else:
         # 오디오 전용 — v 슬롯은 공백으로 (열 맞춤, A안 폭 고정).
         spans.append((" " * (w["vcodec"] + 1 + w["vbr"] + 1), "value"))
-    spans.append(("· ", "value"))
+    spans.append(("· ", "dim"))
     spans.append((_pad_to(short_codec(acodec) if acodec else "-", w["acodec"]) + " ", "dim"))
     asr = 0
     for src in (top_a, top_v):
