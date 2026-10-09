@@ -8,6 +8,13 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 실패 누적 리스트 미주입 AttributeError 수정 (fix)
+
+#### 변경
+
+- **진짜 403을 가리던 2차 장애** — 핸들러 3곳(vod·chzzk×2)이 `ctx.failed_targets`를 참조하는데 `DownloadContext`에 필드가 없어, 봇 차단 403 실패가 `dispatch error: ... has no attribute`로 둔갑했다. dispatch 진입 시 워커의 리스트를 주입 (기존 동적 속성 패턴과 동일).
+- **회귀** — 신규 1건 포함 전량(1705 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 진행줄에도 단독 ID — 시작~끝 동일 토큰 (feat)
 
 #### 변경

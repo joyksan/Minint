@@ -250,3 +250,40 @@ class TestChzzkAudioSplit:
             v_sel="auto", a_sel="720p")
         fmt = chzzk_mod._select_chzzk_live_format(ctx, _muxed_formats())
         assert fmt["url"] == "https://cdn.example/v720.mp4"
+
+
+class TestDispatchFailedTargets:
+    """[실패 누적 계약] 핸들러는 `ctx.failed_targets`에 적재한다.
+
+    DownloadContext에 필드가 없어 dispatch 진입 시 주입한다 (2026-10-10 실측:
+    `ctx.failed_targets` AttributeError가 진짜 403 download failed를 가렸다).
+    """
+
+    def test_ctx_failed_targets_injected(self, monkeypatch):
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.dispatch as dispatch_mod
+        from minint.pipeline.classifier_service import (
+            ClassifiedTarget,
+            ContentKind,
+            StreamCapability,
+        )
+        from minint.pipeline.target_downloader.error import _emit_error_log
+
+        ctx = SimpleNamespace(cfg={})  # failed_targets 없음
+        assert not hasattr(ctx, "failed_targets")
+        failed = []
+
+        def _boom(ctx, url):
+            _emit_error_log(ctx, url, "boom", ctx.failed_targets)
+            return False
+
+        monkeypatch.setitem(
+            dispatch_mod._DISPATCH_TABLE, ContentKind.VOD, _boom)
+        item = ClassifiedTarget(
+            url="https://youtu.be/x", title="t", kind=ContentKind.VOD,
+            capability=StreamCapability(has_video=True, has_audio=True),
+            platform_tag="YT",
+        )
+        assert dispatch_mod.download_target(ctx, item, failed) is False
+        assert failed and failed[0][0] == "https://youtu.be/x"
