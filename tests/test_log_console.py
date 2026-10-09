@@ -198,3 +198,63 @@ def test_pick_hover_pointer_matrix(qapp):
     assert pick_hover_pointer(True, 3, True) is False
     assert pick_hover_pointer(2, 40, False) is True  # 포맷 표 행 전체
     assert pick_hover_pointer(None, 5, False) is False
+
+
+def _fail_console(qapp):
+    """실패 꼬리 버퍼 — ok + 구분자 + RUN 상태 + FAIL 2건."""
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    te = QTextEdit()
+    te.resize(800, 600)
+    te.show()
+    console = ConciseLogConsole(te)
+    console.append("ok line", False, False, None, True)
+    console.add_task_separator()
+    console.append("analyzing...", True, False, None, True)
+    console.append("bad url", False, True, None, True)
+    console.append("no handler", False, True, None, True)
+    qapp.processEvents()
+    return console
+
+
+def test_drop_trailing_failures_removes_fail_block(qapp):
+    """P4 — 새 분석 기동 시 FAIL 줄 + 고아 상태줄 제거, 구분자는 유지."""
+    console = _fail_console(qapp)
+    n = console.drop_trailing_failures()
+    assert n == 3, f"FAIL 2 + 고아 RUN 1 제거되어야: {n}"
+    msgs = [e.get("msg", "") for e in console._buffer]
+    assert not any("bad url" in m or "no handler" in m for m in msgs)
+    assert not any("analyzing" in m for m in msgs)
+    assert console._buffer[-1].get("is_separator"), "큐 경계 개행 유지"
+    assert any("ok line" in m for m in msgs), "이전 성공줄 보존"
+
+
+def test_drop_trailing_failures_noop_on_success_tail(qapp):
+    """P4 — 성공 꼬리에서는 손대지 않는다."""
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    te = QTextEdit()
+    te.resize(800, 600)
+    te.show()
+    console = ConciseLogConsole(te)
+    console.append("ok one", False, False, None, True)
+    console.append("ok two", False, False, None, True)
+    assert console.drop_trailing_failures() == 0
+    assert len(console._buffer) == 2
+
+
+def test_drop_then_separator_stays_single(qapp):
+    """P4 — 기존 구분자가 경계 역할, 중복 삽입 없음 (멱등 유지)."""
+    console = _fail_console(qapp)
+    console.drop_trailing_failures()
+    console.add_task_separator()
+    console.add_task_separator()
+    seps = [e for e in console._buffer if e.get("is_separator")]
+    assert len(seps) == 1, "기존 구분자가 경계 — 새로 넣으면 중복"
+    console.append("analyzing...", True, False, None, True)
+    msgs = [e.get("msg", "") for e in console._buffer]
+    assert msgs.index("analyzing...") > msgs.index("ok line")

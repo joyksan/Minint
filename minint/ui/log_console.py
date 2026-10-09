@@ -585,6 +585,36 @@ class ConciseLogConsole:
             cursor.insertBlock()
             self._pending_blank = True
 
+    def drop_trailing_failures(self) -> int:
+        """새 분석 기동 시 직전 실패 블록 제거 (P4).
+
+        뒤에서부터 is_error 항목 + 고아 상태줄을 걷고 구분자·일반줄에서 멈춘다.
+        이전 분석은 끝난 상태이므로(기동 중 재기동은 run_analysis 가드) 뒤쪽
+        상태줄은 죽은 줄이다. 성공 분석은 뒤가 일반 결과줄이라 no-op.
+        앞쪽 인덱스는 안 건드리므로 _progress_lines 보존. F12 미러는 별도라 유지.
+        반환: 제거 수.
+        """
+        n = 0
+        buf = self._buffer
+        while buf:
+            last = buf[-1]
+            if last.get("is_separator"):
+                break
+            if last.get("is_error"):
+                buf.pop()
+                n += 1
+                continue
+            if last.get("is_status") and not last.get("is_progress"):
+                buf.pop()
+                n += 1
+                continue
+            break
+        if n:
+            self._progress_lines = {
+                k: i for k, i in self._progress_lines.items() if i < len(buf)}
+            self.reflow()
+        return n
+
     def clear_status_line(self):
         """남아있는 분석 상태 줄을 지운다 (빈 자리는 남긴다).
 

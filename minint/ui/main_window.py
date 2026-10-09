@@ -1229,6 +1229,14 @@ class MainWindow(QMainWindow):
         #
         # [다운로드 중 예외] 동시 큐 금지 — 분석과 다운로드가 섞이면 로그가
         #   한 덩어리로 읽혀 큐 경계가 의미를 잃는다. 판정이 아니라 **제약**이다.
+        # [P4] 직전 실패 블록 제거 — 새 분석이 오면 FAIL 줄은 덮어쓴다.
+        # 구분자 삽입보다 먼저 (구분자에서 멈추므로). 큐 경계 개행은 유지.
+        # F12는 별도 저장이라 유지.
+        try:
+            if hasattr(self, "console") and hasattr(self.console, "drop_trailing_failures"):
+                self.console.drop_trailing_failures()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패가 기동을 막지 않음
+            pass
         if not getattr(self.ctrl, "downloading", False):
             self.add_concise_task_separator()
         # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
