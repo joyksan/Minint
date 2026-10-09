@@ -143,30 +143,8 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)
 
 
-def _header_token(event) -> str:
-    """F12/파일용 어휘 토큰 — TUI TAG와 같은 8자 폭.
-
-    [왜 붙이나 — 2026-10-09 실측] 전체 발행의 53%(175/330)가 F12 전용이다.
-    그런데 F12 창에는 `[HH:MM:SS] msg`만 남아 "어느 단계·무슨 상태·무슨
-    대상"이 없었다 — 파일 로그의 `[LAYER/module]`보다 못한 창이었다.
-    표기 한 토큰으로 stage/status/scope를 복원한다.
-
-    [왜 격자가 아닌가] v4.0.0 Phase 11의 3칼럼 격자는 행잉 인덴트·격자 균열
-    문제로 C2가 철거했다. 공백 패딩은 열을 나누지 않으므로 그 문제가
-    구조적으로 되살아나지 않는다 — 그리드 의존 제로.
-
-    [2026-10-09] 대괄호 제거 — 8자 폭 패딩 + 공백만으로 정렬된다.
-    scope는 TUI와 같은 표시명(`tag_display`)이라 세 채널이 같은 단어로 grep된다.
-    """
-    stage = str(getattr(event, "stage", "SYS") or "SYS").upper()[:5].ljust(5)
-    status = str(getattr(event, "status", "OK") or "OK").upper()[:5].ljust(5)
-    scope = log_emitter.tag_display(getattr(event, "scope", ""))[:8].ljust(8)
-    return f"{stage} {status} {scope}"
-
-
 def mirror_event_full(self, event, is_status=False):
-    # [2026-10-09] F12도 어휘를 가진다 — [STAGE STATUS SCOPE] 토큰 전주.
-    # layer/module은 창에서 제거된 대신(C2) 파일 로그에만 남는다.
+    # F12는 어휘 토큰을 전주한다 — 파일 로그와 동일 함수.
     if isinstance(event, LogEvent):
         body = event.msg if event.msg else ""
         detail = (getattr(event, "detail", "") or "").strip()
@@ -182,8 +160,7 @@ def mirror_event_full(self, event, is_status=False):
 
         line = "\n".join(lines)
         # 토큰은 첫 행에만 — 서브행(detail·개행 msg)은 11공백 인덴트 유지.
-        # 토큰(17자) 뒤 3공백으로 msg 시작 컬럼(31)을 유지한다.
-        prefix = _header_token(event)
+        prefix = log_emitter.f12_token(event)
         if line:
             line = f"{prefix}   {line}"
         else:

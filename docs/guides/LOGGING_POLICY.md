@@ -87,9 +87,9 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 ```
 
 - `TIMESTAMP`: `[HH:MM:SS]` 10자 고정, 말단 렌더러에서 1회만 단일 스탬프 생성.
-- **F12 전주 토큰 (2026-10-09)**: F12 창과 영구 로그 파일에는 `[STAGE STATUS SCOPE]`(5자 폭) 토큰이 전주된다 —
+- **F12 전주 토큰 (2026-10-09)**: F12 창과 영구 로그 파일에는 `STAGE(5) STATUS(5) TAG(8)` 토큰이 전주된다 —
   `[13:49:20] DEPS  FAIL  YT-DLP   download failed`. 발행의 53%가 F12 전용이라 창에 어휘가 없으면
-  "어느 단계·무슨 상태"를 알 수 없었다(`log_mirror._header_token`). 대괄호 없음 — 폭 패딩 + 공백 정렬.
+  "어느 단계·무슨 상태"를 알 수 없었다(`log_emitter.f12_token`). 대괄호 없음 — 폭 패딩 + 공백 정렬.
 - `STAGE`/`STATUS`: F12/파일 전용 어휘(§2.2·§2.3). TUI 미렌더.
 - `TAG`: 8자 고정 좌측 정렬. 표시명 풀네임(`YOUTUBE`·`CHZZK`·`YT-DLP`·`FFMPEG`·`BGUTIL`…) — `TAG_DISPLAY`(§2.4).
   STAGE/STATUS는 TUI에서 렌더하지 않는다 (F12/파일 전용 어휘로 격하, 2026-10-09).

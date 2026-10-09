@@ -253,18 +253,13 @@ class _RawDispatcher:
                 body = event.msg
                 if detail and detail not in str(body):
                     body = f"{body}\n   ↳ {detail}" if body else detail
-                # [v4.0.0 Plan 11] 영구 로그 파일에도 [LAYER/module] 태그 반영
-                # [2026-10-09] F12 창과 같은 어휘 토큰 [STAGE STATUS SCOPE] 병행 —
-                # 창·파일·TUI가 같은 단어로 grep된다. scope는 표시명 8자.
+                # 파일에도 F12와 같은 어휘 토큰을 병행 — 세 채널이 같은 단어로 grep된다.
                 layer = getattr(event, "layer", "") or "SYS"
                 module = getattr(event, "module", "") or "-"
-                from minint.core.diagnostics.log_emitter_service import tag_display
-                stage = str(getattr(event, "stage", "SYS") or "SYS").upper()[:5].ljust(5)
-                status = str(getattr(event, "status", "OK") or "OK").upper()[:5].ljust(5)
-                scope = tag_display(getattr(event, "scope", ""))[:8].ljust(8)
+                from minint.core.diagnostics.log_emitter_service import f12_token
                 log_history.log(
                     f"[{getattr(event, 'tag', 'raw')}] [{layer}/{module}] "
-                    f"[{stage} {status} {scope}] {body}",
+                    f"[{f12_token(event)}] {body}",
                     level="ERROR" if event.is_error else "INFO",
                 )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음

@@ -227,6 +227,14 @@ def tag_role(scope: str | None) -> str | None:
     return _TAG_ROLES.get(tag_display(scope))
 
 
+def f12_token(event) -> str:
+    """F12/파일용 어휘 토큰 — stage(5) status(5) scope 표시명(8)."""
+    stage = str(getattr(event, "stage", "SYS") or "SYS").upper()[:5].ljust(5)
+    status = str(getattr(event, "status", "OK") or "OK").upper()[:5].ljust(5)
+    scope = tag_display(getattr(event, "scope", ""))[:8].ljust(8)
+    return f"{stage} {status} {scope}"
+
+
 def _log_pct(pct):
     """진행률 — None이면 빈 문자열, 아니면 숫자 3폭 우측 정렬 + '%' (총 4폭).
 
