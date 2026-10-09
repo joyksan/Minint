@@ -205,14 +205,12 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     if skip_count:
         msg_parts.append(f"skip: {skip_count}")
     # [HTTP 상태 우선] 실패 전부가 HTTP 상태 에러면 코드는 사실이므로 그대로
-    # 보여주고 `→ retry (F12)`는 뺀다 — 재시도 버튼이 없어 URL 재입력이
-    # 유일한 다음 행동인데, 결론에 붙이면 있는 버튼처럼 읽힌다 (사용자 지적).
-    # 슬롯 쪽은 `download failed (Error 403 · check F12)`로 F12를 가리킨다.
+    # 보여준다. `→ retry (F12)`는 붙이지 않는다 — 재시도 버튼이 없어 URL
+    # 재입력이 유일한데 결론에 붙이면 있는 버튼처럼 읽힌다 (사용자 지적).
+    # 슬롯 쪽은 HTTP면 `(Error NNN · check F12)`, 아니면 원인 요약이 F12를
+    # 가리킨다 — 결론 중복 안내가 필요 없다.
     _http_code = _all_http_status(failed_targets) if fail_count else ""
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
-    if fail_count and not _http_code:
-        # [P8] 개별 실패줄 강등분 안내 승계 — 결론 1줄이 유일한 표면.
-        msg += " → retry (F12)"
     _ytid = _single_yt_id(ctx, total)
     if _ytid:
         # [단독 ID] 제목에 없는 식별자를 결론에 — F12 대조용.

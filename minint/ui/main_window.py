@@ -231,6 +231,18 @@ def _playlist_second_line(data: dict) -> str:
     return f"▪ {comp}"
 
 
+def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq) -> bool:
+    """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
+
+    중단 재개(abort→resume) 또는 전패 실패 재시도(fail→retry)면 같은 슬롯을
+    제자리 갱신한다 (4줄 유지). 성공·스킵·부분실패 뒤는 새 배치다 —
+    스킵은 닫힌 것으로 보고 다음 Start가 새 줄을 낸다 (쌓임이 증거).
+    """
+    if last_key is None or key != last_key or seq != last_seq:
+        return False
+    return bool(was_aborted or was_failed)
+
+
 def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
 
@@ -304,6 +316,9 @@ class MainWindow(QMainWindow):
         self._last_dl_key = None
         self._last_dl_seq = None
         self._last_dl_aborted = False
+        # [실패-열림] 전패로 끝난 배치는 닫지 않는다 — 같은 URL Start가
+        # 같은 슬롯에 재시도한다 (4줄 유지). 성공·스킵·부분실패는 닫힘.
+        self._last_dl_failed = False
         self._dl_epoch = 0
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
@@ -1143,6 +1158,9 @@ class MainWindow(QMainWindow):
             self.update_ui_state()
         else:
             self.action_bar.url_input.clear()
+            # [배치 닫기] ESC로 URL까지 지웠을 때만 닫는다 — 명시적 종료 신호.
+            # 입력 유무 폴링으로 판정하지 않는다 (빈 입력 ≠ 닫힘).
+            self._close_dl_batch()
 
     def eventFilter(self, obj, event):
         if (
@@ -2127,6 +2145,19 @@ class MainWindow(QMainWindow):
         self.btn_change.setEnabled(state == AppState.IDLE)
         self.btn_settings.setEnabled(True)
 
+        # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
+        # 둘 다 5자라 폰트가 안 밀린다. URL이 바뀌면 새 배치라 Start 그대로.
+        # 입력창 원문과 키(정규화됨) 비교라 strip도 맞춘다.
+        try:
+            if state == AppState.IDLE and getattr(self, "_last_dl_failed", False):
+                _key = getattr(self, "_last_dl_key", None) or ()
+                _inp = strip_playlist_context(
+                    self.action_bar.url_input.text().strip())
+                if len(_key) == 1 and _inp and _inp == _key[0]:
+                    self.action_bar.btn_enter.setText("↵ Retry")
+        except Exception:  # noqa: BLE001, S110 — 라벨 실패가 상태를 막지 않음
+            pass
+
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
         # 모델리스라 다운로드 시작 후에도 설정창이 살아있을 수 있다.
         try:
@@ -2558,13 +2589,10 @@ class MainWindow(QMainWindow):
         last_key = getattr(self, "_last_dl_key", None)
         last_seq = getattr(self, "_last_dl_seq", None)
         was_aborted = getattr(self, "_last_dl_aborted", False)
+        was_failed = getattr(self, "_last_dl_failed", False)
 
-        is_same_batch = (
-            last_key is not None
-            and _key == last_key
-            and current_seq == last_seq
-            and was_aborted
-        )
+        is_same_batch = _is_same_batch(
+            last_key, last_seq, was_aborted, was_failed, _key, current_seq)
 
         if not is_same_batch:
             try:
@@ -2585,10 +2613,12 @@ class MainWindow(QMainWindow):
                 self._last_dl_key = _key
                 self._last_dl_seq = current_seq
                 self._last_dl_aborted = False
+                self._last_dl_failed = False
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
         else:
             self._last_dl_aborted = False
+            self._last_dl_failed = False
 
         try:
             _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
@@ -3432,6 +3462,18 @@ class MainWindow(QMainWindow):
         self._on_format_cancelled()
 
 
+    def _close_dl_batch(self):
+        """배치 닫기 — ESC 등 명시적 종료 신호에서만 호출한다.
+
+        입력창이 비었는지(URL 유무)로 판정하지 않는다 — 닫힘은 상태 신호다.
+        다음 Start는 새 배치(새 epoch·새 줄)가 된다. epoch는 단조 증가만
+        하고 되돌리지 않는다 (옛 줄 덮어쓰기 방지).
+        """
+        self._last_dl_key = None
+        self._last_dl_seq = None
+        self._last_dl_aborted = False
+        self._last_dl_failed = False
+
     def add_concise_task_separator(self):
         """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
 
@@ -3469,6 +3511,11 @@ class MainWindow(QMainWindow):
         # 연속이므로 같은 큐에 속한다.
         self.ctrl.on_download_finished(success_count, fail_count)
         self._last_dl_aborted = False
+        # [실패-열림] 전패면 배치를 닫지 않는다 — Start 재시도가 같은 슬롯을 쓴다.
+        try:
+            self._last_dl_failed = bool(fail_count and not success_count)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
+            self._last_dl_failed = False
         self.update_ui_state()
 
         if success_count > 0:
@@ -3501,6 +3548,11 @@ class MainWindow(QMainWindow):
         fail_count = event.fail_count
         self.ctrl.on_download_finished(success_count, fail_count)
         self._last_dl_aborted = False
+        # [실패-열림] on_download_finished와 동일 — 전패면 배치 유지.
+        try:
+            self._last_dl_failed = bool(fail_count and not success_count)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
+            self._last_dl_failed = False
         self.update_ui_state()
 
         if success_count > 0:

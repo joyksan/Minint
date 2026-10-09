@@ -630,7 +630,7 @@ class TestSingleYtId:
             [("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], ok=0)
         assert msgs == [
-            "[kW4nifkpgFY] batch finished (success: 0, fail: 1) → retry (F12)"
+            "[kW4nifkpgFY] batch finished (success: 0, fail: 1)"
         ], msgs
 
 
@@ -705,7 +705,7 @@ class TestHttpStatusDisplay:
              ("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))],
             total=2)
-        assert concl == ["batch finished (success: 0, fail: 2) → retry (F12)"], concl
+        assert concl == ["batch finished (success: 0, fail: 2)"], concl
 
     def test_non_http_unchanged(self):
         from minint.core.diagnostics.error_log_handler import (
@@ -718,4 +718,83 @@ class TestHttpStatusDisplay:
             [("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))])
         assert slot == ["download failed → retry (F12)"], slot
-        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1) → retry (F12)"], concl
+        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
+
+
+class TestSameBatch:
+    """`_is_same_batch` — 슬롯 재사용 판정 단일 출처."""
+
+    def test_abort_resume_reuses(self):
+        from minint.ui.main_window import _is_same_batch
+
+        assert _is_same_batch(("u",), (1, 2), True, False, ("u",), (1, 2)) is True
+
+    def test_failed_retry_reuses(self):
+        from minint.ui.main_window import _is_same_batch
+
+        assert _is_same_batch(("u",), (1, 2), False, True, ("u",), (1, 2)) is True
+
+    def test_success_skip_partial_open_new(self):
+        from minint.ui.main_window import _is_same_batch
+
+        assert _is_same_batch(("u",), (1, 2), False, False, ("u",), (1, 2)) is False
+
+    def test_key_or_seq_change_opens_new(self):
+        from minint.ui.main_window import _is_same_batch
+
+        assert _is_same_batch(("u",), (1, 2), False, True, ("v",), (1, 2)) is False
+        assert _is_same_batch(("u",), (1, 2), True, False, ("u",), (1, 3)) is False
+        assert _is_same_batch(None, None, True, True, ("u",), (1, 2)) is False
+
+
+class TestBatchCloseAndRetry:
+    """ESC 닫기 + 실패-열림 + Retry 라벨 (MainWindow)."""
+
+    def _win(self, qapp, url):
+        from minint.ui.main_window import MainWindow
+
+        win = MainWindow()
+        win._startup_completed = True
+        win.action_bar.url_input.setText(url)
+        return win
+
+    def test_esc_clears_input_and_closes_batch(self, qapp):
+        win = self._win(qapp, "https://youtu.be/abcDEFghijk")
+        try:
+            win._last_dl_key = ("https://youtu.be/abcDEFghijk",)
+            win._last_dl_failed = True
+            assert win.get_current_app_state().value == "IDLE"
+            win._esc_action()
+            assert win.action_bar.url_input.text() == ""
+            assert win._last_dl_key is None
+            assert win._last_dl_failed is False
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_failed_batch_shows_retry_label(self, qapp):
+        win = self._win(qapp, "https://youtu.be/abcDEFghijk")
+        try:
+            win._last_dl_key = ("https://youtu.be/abcDEFghijk",)
+            win._last_dl_failed = True
+            win.update_ui_state()
+            assert win.action_bar.btn_enter.text() == "\u21b5 Retry"
+            win.action_bar.url_input.setText("https://youtu.be/other1234567")
+            win.update_ui_state()
+            assert win.action_bar.btn_enter.text() == "\u21b5 Start"
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_marks_failed_open(self, qapp):
+        win = self._win(qapp, "https://youtu.be/abcDEFghijk")
+        try:
+            win.on_download_finished(0, 1)
+            assert win._last_dl_failed is True
+            win.on_download_finished(1, 0)
+            assert win._last_dl_failed is False
+            win.on_download_finished(1, 1)
+            assert win._last_dl_failed is False
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
