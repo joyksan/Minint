@@ -96,12 +96,9 @@ uv run ruff check minint/ scripts/ tests/
 
 - [x] **A-0 카드 문구·색 결정 (코드 손대기 전)**: 오디오만 모드 카드 2행은
   `▪ Audio only  KIND · ACODEC abr asr (aid)` — `Audio only` 전용 색상은
-  **gold `#e3bd45` 확정** (2026-10-10, `#ffd700`에서 채도 살짝↓ — 사용자 지정,
-  bg 10.76:1·value 1.50:1, `tasks/preview/palette.html` adopted 등록).
-  정직한 기록: 채도를 내리면 WARN 앰버와 Δ24로 바(Δ42)를 못 넘는다 (후보군 전멸
-  실측). 앰버는 전행 verdict·골드는 RES 슬롯이라 위치로 분리하는 것으로 수용.
-  **`▪` 리드도 함께 골드** (스틸 잔류 금지) — KIND는 기존 색 유지.
-  value Δ 1.50이라 흰 본문 인접 사용 금지. theme.py 배선은 A-1에서.
+  **핑크 `#e8a7c3` 확정** (2026-10-10, ID 라벤더 이사 후 빈 자리 승계 —
+  사용자 지정, `tasks/preview/palette.html` adopted 등록).
+  **`▪` 리드도 함께 핑크** — KIND(VOD 파랑 등)는 기존 색 유지.
   KIND(VOD/LIVE/CLIP/SHORTS…)는 유지 — 미디어 종류 구분자라 생략 금지.
 - [x] **A-1 분석 카드 오디오 전용행** (`core/media.py:413` `format_analysis_card_spans`):
   `audio_only`면 비디오 스펙(res·vcodec·vbr) 슬롯을 내리고 `Audio only KIND · …`

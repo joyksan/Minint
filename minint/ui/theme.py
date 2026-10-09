@@ -205,12 +205,13 @@ LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재�
 # 같은 어휘를 따른다. 각자 전용 상수 — 상태색과 공유하지 않는다.
 # CLIP/AUDIO 는 전용색 없이 subtle 유지 (마이너 종류).
 # [A-1 AUDIO KIND 주의] `AUDIO` 종류(음원 콘텐츠) 자체는 여전히 subtle이다.
-# 아래 gold는 종류가 아니라 **오디오 전용 모드**(`audio_only` 설정) 표시 전용 —
-# `kind_audioonly` 역할로만 쓴다 (흰 본문 인접 사용 금지, RES 슬롯 한정).
+# 아래 핑크는 종류가 아니라 **오디오 전용 모드**(`audio_only` 설정) 표시 전용 —
+# `kind_audioonly` 역할로만 쓴다 (RES 슬롯 한정). ID 분홍(#e8a7c3)이 라벤더로
+# 이사간 뒤 빈 자리다 (2026-10-10 사용자 지정).
 LOG_COLOR_KIND_SHORTS = "#ce9178"  # 주황 — SHORTS 전용
 LOG_COLOR_KIND_LIVE = "#00D8B4"  # 민트 — LIVE 전용 (on-air)
 LOG_COLOR_KIND_PLAYLIST = "#b4a7ff"  # 연보라 — Playlist 전용 (ID 에서 이관)
-LOG_COLOR_KIND_AUDIOONLY = "#e3bd45"  # 골드 — Audio only 모드 전용 (A-1)
+LOG_COLOR_KIND_AUDIOONLY = "#e8a7c3"  # 핑크 — Audio only 모드 전용 (A-1)
 
 ### 프로그레스 바 3색 (A-F5 — 기존 값 단일 출처화)
 LOG_COLOR_BAR_FILLED = "#E5E5E5"

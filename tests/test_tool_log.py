@@ -212,6 +212,19 @@ def test_apply_post_opts_thumbnail_writes_file():
     assert "writethumbnail" not in off
 
 
+def test_apply_post_opts_thumbnail_skipped_for_webm():
+    """[4종 실측] webm 산출물은 PP 미지원이라 주입 자체를 생략한다."""
+    from minint.core.client_opts import _apply_post_opts
+
+    webm = _apply_post_opts(
+        {}, {"audio_only": True, "container": "webm", "embed_thumbnail": True})
+    assert "EmbedThumbnail" not in [p["key"] for p in webm["postprocessors"]]
+    assert "writethumbnail" not in webm
+    mp3 = _apply_post_opts(
+        {}, {"audio_only": True, "container": "mp3", "embed_thumbnail": True})
+    assert "EmbedThumbnail" in [p["key"] for p in mp3["postprocessors"]]
+
+
 def test_audio_container_options_are_real_exts():
     """6번 — 오디오 선택지 값은 실제 확장자 (A-5 음질 내림차순)."""
     from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS

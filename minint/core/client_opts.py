@@ -82,10 +82,14 @@ def _apply_post_opts(opts, cfg):
         if not _has("FFmpegEmbedSubtitle"):
             pp.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
 
-    if cfg.get("embed_thumbnail") and not _has("EmbedThumbnail"):
-        # [A-5 실측] writethumbnail 없으면 썸네일 파일이 디스크에 없어 PP가
-        # "no thumbnails on disk"로 무음 스킵한다. 임베드 후 잔류 파일은
-        # PP가 지운다(already_have_thumbnail=False) — 남지 않는다.
+    # [A-5 실측] writethumbnail 없으면 썸네일 파일이 디스크에 없어 PP가
+    # "no thumbnails on disk"로 무음 스킵한다. 임베드 후 잔류 파일은
+    # PP가 지운다(already_have_thumbnail=False) — 남지 않는다.
+    # [4종 실측] webm 산출물(`.webm`)은 PP 미지원이라 예외로 다운로드를
+    # 깨뜨린다 — 썸네일 주입 자체를 생략한다 (스킵, 실패 아님).
+    webm_ok = not (cfg.get("audio_only")
+                   and str(cfg.get("container") or "").strip().lower() == "webm")
+    if cfg.get("embed_thumbnail") and not _has("EmbedThumbnail") and webm_ok:
         opts["writethumbnail"] = True
         pp.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
 
