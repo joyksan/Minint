@@ -242,7 +242,7 @@ def test_audio_container_options_are_real_exts():
     """6번 — 오디오 선택지 값은 실제 확장자 (A-5 사용자 지정 순서)."""
     from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS
 
-    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["mkv", "mp3", "m4a", "webm"]
+    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["mp3", "mkv", "m4a", "webm"]
 
 
 def test_split_head_hint_no_double_render():

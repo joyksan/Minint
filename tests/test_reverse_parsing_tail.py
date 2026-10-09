@@ -79,3 +79,51 @@ def test_combo_hint_role(qapp):
     cb.setItemData(0, "all codecs", HintRole)
     assert cb.itemData(0, HintRole) == "all codecs"
     assert cb.itemData(0, Qt.ItemDataRole.UserRole) is None
+
+
+def test_platform_tag_marks_use_brand_colors():
+    """플랫폼 칩은 팔레트 브랜드색 — 순서 고정 (YOUTUBE, CHZZK)."""
+    from minint.ui import theme
+    from minint.ui.dialogs.custom_combo import platform_tag_marks
+
+    assert platform_tag_marks() == (
+        ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
+        ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
+    )
+    assert theme.LOG_COLOR_TAG_YOUTUBE == "#FF0000"
+    assert theme.LOG_COLOR_TAG_CHZZK == "#00FFA3"
+
+
+def test_platform_tags_paint_without_crash(qapp):
+    """태그 행 렌더가 죽지 않는다 — 우측 정렬 작은 글씨."""
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    from minint.ui.dialogs.custom_combo import (
+        AUDIO_CONTAINER_OPTIONS,
+        CustomComboBox,
+        HintRole,
+    )
+
+    cb = CustomComboBox()
+    cb.show_platform_tags = True
+    cb.resize(520, 30)
+    for k, v in AUDIO_CONTAINER_OPTIONS:
+        cb.addItem(v, k)
+    sep = cb._DIM_HINT_SEP
+    for i in range(cb.count()):
+        _head, found, tail = cb.itemText(i).partition(sep)
+        if found:
+            cb.setItemData(i, tail, HintRole)
+    img = QImage(520, 30 * cb.count(), QImage.Format.Format_ARGB32)
+    img.fill(0x0D0D0D)
+    p = QPainter(img)
+    try:
+        opt = QStyleOptionViewItem()
+        opt.rect = p.viewport()
+        for i in range(cb.count()):
+            idx = cb.model().index(i, 0)
+            cb._delegate.paint(p, opt, idx)
+    finally:
+        p.end()
+    assert cb.show_platform_tags is True

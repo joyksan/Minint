@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (
     QComboBox,
     QListView,
@@ -37,9 +37,9 @@ CONTAINER_OPTIONS = (
 # webm은 썸네일 미지원이라 맨 아래 + 못박기. 표시 head "mp4a"의 값은 "m4a"
 # (산출물 확장자·PP 매핑 기준 — 표시만 사용자 어휘).
 AUDIO_CONTAINER_OPTIONS = (
-    ("mkv", "mkv   ·  Original audio (Master archive)"),
-    ("mp3", "mp3   ·  Universal play (Re-encoded)"),
-    ("m4a", "mp4a  ·  Apple / Modern device standard"),
+    ("mp3", "mp3   ·  Universal play (Re-encoded) ✓"),
+    ("mkv", "mkv   ·  Original audio (Master archive) ✓"),
+    ("m4a", "mp4a  ·  Apple / Modern device standard ✓"),
     ("webm", "webm  ·  Web optimized audio (No thumbnail)"),
 )
 
@@ -94,6 +94,8 @@ class CustomComboBox(QComboBox):
         # 3) 닫힌 박스 라벨 교체용 오버라이드 문자열
         self._display_override: str | None = None
         self._popup_active = False
+        # [플랫폼 태그] 컨테이너 콤보만 True — 행 우측 끝 브랜드 칩.
+        self.show_platform_tags = False
 
     def set_display_override(self, text: str | None) -> None:
         """닫힌 콤보박스에 표시할 텍스트를 강제한다 (예: 'Sub: None')."""
@@ -167,6 +169,18 @@ def _split_head_hint(text: str, hint: str | None, sep: str) -> tuple:
     return (*text.partition(sep),)
 
 
+def platform_tag_marks() -> tuple:
+    """플랫폼 브랜드 칩 — (텍스트, 색) 순서 고정.
+
+    palette.html §2 브랜드색과 동기 (YOUTUBE 빨강·CHZZK 민트).
+    컨테이너 드롭다운 7종(비디오3·오디오4) 우측 정렬용.
+    """
+    return (
+        ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
+        ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
+    )
+
+
 class _TuiComboDelegate(QStyledItemDelegate):
     """드롭다운 항목 1줄을 그린다 — 여백 · 선택 상자 · 보조 설명."""
 
@@ -174,6 +188,9 @@ class _TuiComboDelegate(QStyledItemDelegate):
         super().__init__(combo)
         self._combo = combo
         self._item_font = theme.get_tui_font(10)
+        # [플랫폼 태그] 기본보다 작게 — 우측 정렬 칩용.
+        self._tag_font = QFont(self._item_font)
+        self._tag_font.setPointSize(max(7, self._item_font.pointSize() - 2))
 
     def _const(self, name: str, default):
         return getattr(self._combo, name, default)
@@ -223,6 +240,29 @@ class _TuiComboDelegate(QStyledItemDelegate):
             painter.drawText(text_rect.adjusted(sep_w, 0, 0, 0), align, tail)
         else:
             painter.drawText(text_rect, align, text)
+
+        # [플랫폼 태그] 컨테이너 콤보 한정 — 행 우측 끝에 작은 브랜드 칩.
+        # 모델 텍스트에 넣지 않는다 (닫힌 박스·HintRole 분할 불변).
+        if getattr(self._combo, "show_platform_tags", False):
+            fm_tag = QFontMetrics(self._tag_font)
+            marks = platform_tag_marks()
+            gap = fm_tag.horizontalAdvance("   ")
+            total = gap + sum(
+                fm_tag.horizontalAdvance(t) for t, _c in marks) + fm_tag.horizontalAdvance(" ") * (len(marks) - 1)
+            x = text_rect.right() - total
+            painter.setFont(self._tag_font)
+            v_align = int(Qt.AlignmentFlag.AlignVCenter)
+            for i, (label, color) in enumerate(marks):
+                if i:
+                    x += fm_tag.horizontalAdvance(" ")
+                else:
+                    x += gap
+                painter.setPen(QColor(color))
+                painter.drawText(QRect(int(x), text_rect.top(),
+                                       int(text_rect.right() - x + 1), text_rect.height()),
+                                 v_align | int(Qt.AlignmentFlag.AlignLeft), label)
+                x += fm_tag.horizontalAdvance(label)
+            painter.setFont(self._item_font)
 
         if selected:
             vw = self._combo.view().viewport().width() or option.rect.width()

@@ -173,13 +173,15 @@ def _pick_chzzk_format(ctx, formats: list) -> dict | None:
             if str(fmt.get("id")) == selection:
                 return fmt
     if (getattr(ctx, "cfg", None) or {}).get("audio_only"):
-        # [오디오 자동] 고른 게 없으면(auto) 오디오 전용 진입 우선 —
-        # 높이 없음 + 오디오 코덱 있음. 없으면 기존 최고 화질로 폴백.
+        # [오디오 자동] 고른 게 없으면(auto) 오디오 전용 진입 우선.
+        # 오디오 진입이 없으면 None — 비디오 파일로 폴백하지 않는다.
+        # 오디오라면서 영상 파일을 받는 것보다 "없다"가 정직하다 (사용자 지적).
         auds = [f for f in usable
                 if not (f.get("height") or 0)
                 and str(f.get("acodec") or "").lower() not in ("", "none")]
         if auds:
             return max(auds, key=lambda f: (f.get("bitrate") or 0))
+        return None
     return max(usable, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
 
 

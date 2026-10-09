@@ -519,5 +519,5 @@ class TestChzzkAudioAutoPick:
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
         fmts = [f for f in self._formats() if f["id"] == "1080p"]
-        fmt = chzzk_mod._pick_chzzk_format(ctx, fmts)
-        assert fmt["id"] == "1080p"
+        # 오디오 진입이 없으면 비디오 폴백이 아니라 None — "없다"가 정직하다.
+        assert chzzk_mod._pick_chzzk_format(ctx, fmts) is None

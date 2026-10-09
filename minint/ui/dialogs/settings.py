@@ -133,7 +133,7 @@ class SettingsDialog(QDialog):
         lbl.setStyleSheet("color: #888888;")
         return lbl
 
-    def _make_combo(self, options):
+    def _make_combo(self, options, platform_tags=False):
         """TUI 스타일 드롭다운 콤보박스 생성 — 닫힌 상태 양식(사진 기준).
 
         [P3-18] 닫힌 박스와 열린 목록의 양식을 **같게** 만든다.
@@ -158,6 +158,8 @@ class SettingsDialog(QDialog):
         """)
         for k, v in options:
             cb.addItem(v, k)
+        # [플랫폼 태그] 컨테이너 콤보만 행 우측 끝 브랜드 칩.
+        cb.show_platform_tags = bool(platform_tags)
         # [B8/A-F9] 힌트를 모델에 1회 보관 — delegate 매번 partition 대신 조회.
         sep = getattr(cb, "_DIM_HINT_SEP", "  ·  ")
         for i in range(cb.count()):
@@ -198,7 +200,8 @@ class SettingsDialog(QDialog):
         # 라벨을 짧게 되돌렸으므로 가로로 충분하다 — 300px 안에 들어간다.
         r_cont = QHBoxLayout()
         r_cont.addWidget(self._key_label("Container"))
-        self.cb_container = self._make_combo(list(CONTAINER_OPTIONS))
+        self.cb_container = self._make_combo(list(CONTAINER_OPTIONS),
+                                               platform_tags=True)
         self.cb_container.currentIndexChanged.connect(
             lambda: self._apply_change("container", self.cb_container.currentData())
         )
