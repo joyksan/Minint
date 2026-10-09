@@ -209,7 +209,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
             return block.position()
         x = point.x() - doc.documentMargin()
         if accuracy == Qt.HitTestAccuracy.ExactHit:
-            cpos = QTextLine.CursorPosition.OnCharacters
+            cpos = QTextLine.CursorPosition.CursorOnCharacter
         else:
             cpos = QTextLine.CursorPosition.CursorBetweenCharacters
         return block.position() + line.xToCursor(x, cpos)

@@ -82,6 +82,8 @@ def test_hittest_uses_mapping_api(qapp):
     assert lay.hitTest(QPointF(2.0, 2.0), Qt.HitTestAccuracy.FuzzyHit) == b0
     assert lay.hitTest(QPointF(2.0, ROW_H + 2.0), Qt.HitTestAccuracy.FuzzyHit) == b1
     assert lay.hitTest(QPointF(2.0, -5.0), Qt.HitTestAccuracy.FuzzyHit) == -1
+    # ExactHit 분기도 커버 — OnCharacters 오기 회귀 (실측 F12).
+    assert lay.hitTest(QPointF(2.0, 2.0), Qt.HitTestAccuracy.ExactHit) == b0
     assert lay.hitTest(QPointF(2.0, 10_000.0), Qt.HitTestAccuracy.FuzzyHit) == -1
     empty = QTextDocument()
     empty.setDocumentLayout(TuiTextDocumentLayout(empty, ROW_H))
