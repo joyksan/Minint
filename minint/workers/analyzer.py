@@ -225,51 +225,108 @@ class AnalyzeWorker(QThread):
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 
-    def _expand_nested_playlists(self, entries):
-        """YoutubeTab 항목을 개별 영상으로 전개 (P2/ENTRY-v2 선행 일괄).
+    def _expand_one_playlist(self, url):
+        """플리 1개 flat 전개 — 실패 시 빈 목록 (결정 18)."""
+        try:
+            opts = {"extract_flat": True, "skip_download": True,
+                    "noplaylist": False, "socket_timeout": 30}
+            _apply_cookie_opts(opts, self.cfg)
+            _apply_light_analysis_opts(opts)
+            info = self._probe_one(url, opts)
+            return [
+                {"title": v.get("title"),
+                 "duration": v.get("duration"),
+                 "url": v.get("url") or v.get("webpage_url")}
+                for v in ((info or {}).get("entries") or [])
+                if v and (v.get("url") or v.get("webpage_url"))]
+        except Exception:  # noqa: BLE001 — 실패 플리는 빈 목록
+            return []
 
-        반환: {playlist_url: [video dict(title/duration/url)]}.
-        실패한 플리는 빈 목록 — 전체 중단 금지 (결정 18).
-        진척: `expanding... (n/N)` 상태줄. 취소 체크 매 항목 (P0).
+    def _probe_one_duration(self, entry) -> None:
+        """비디오 1건 duration 채우기 — 제자리 기록, 실패 시 미상 (결정 18)."""
+        url = entry.get("url") or entry.get("webpage_url")
+        if not url:
+            return
+        try:
+            opts = {"skip_download": True, "socket_timeout": 10,
+                    "no_warnings": True, "retries": 1,
+                    "extractor_retries": 1}
+            _apply_cookie_opts(opts, self.cfg)
+            info = self._probe_one(url, opts)
+            dur = (info or {}).get("duration")
+            if isinstance(dur, (int, float)):
+                entry["duration"] = dur
+        except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
+            pass
+
+    def _enrich_entries(self, entries):
+        """통합 enrich — 전개+backfill 병렬 + 통합 `analyzing... (n/N)`.
+
+        [병렬] 4 workers. yt-dlp 인스턴스는 호출마다 생성이라 공유 상태
+        없음. 순서는 jobs 제출 순서와 무관 — 매핑은 url/entry 참조로.
+        [취소] 작업 시작 전 + 완료 대기 중 체크. 최대 지연 = probe 1회.
+        [실패] 항목별 격리 — 전체 중단 금지 (결정 18).
         """
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics import raw_log_handler as raw_log
 
-        tabs = [(e.get("url") or e.get("webpage_url"))
-                for e in entries
-                if str(e.get("ie_key") or "") == "YoutubeTab"]
-        tabs = [u for u in tabs if u]
-        if not tabs:
+        jobs = []
+        for e in entries:
+            url = e.get("url") or e.get("webpage_url")
+            if not url:
+                continue
+            if str(e.get("ie_key") or "") == "YoutubeTab":
+                # [P9] 플리는 단일 duration이 없다 — 전개만 (통째 probe 금지).
+                jobs.append(("expand", url))
+            elif not isinstance(e.get("duration"), (int, float)):
+                jobs.append(("probe", e))
+        if not jobs:
             return {}
-        out = {}
-        total = len(tabs)
-        for i, url in enumerate(tabs, 1):
-            if getattr(self, "_canceled", False) or self.isInterruptionRequested():
-                break
+        total = len(jobs)
+        out: dict = {}
+        lock = threading.Lock()
+        state = {"n": 0}
+
+        def canceled():
+            return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
+
+        def report():
+            with lock:
+                state["n"] += 1
+                n = state["n"]
             try:
                 self.activity.emit()
             except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
                 pass
-            try:
-                opts = {"extract_flat": True, "skip_download": True,
-                        "noplaylist": False, "socket_timeout": 30}
-                _apply_cookie_opts(opts, self.cfg)
-                _apply_light_analysis_opts(opts)
-                info = self._probe_one(url, opts)
-                out[url] = [
-                    {"title": v.get("title"),
-                     "duration": v.get("duration"),
-                     "url": v.get("url") or v.get("webpage_url")}
-                    for v in ((info or {}).get("entries") or [])
-                    if v and (v.get("url") or v.get("webpage_url"))]
-            except Exception:  # noqa: BLE001 — 실패 플리는 빈 목록
-                out.setdefault(url, [])
             raw_log.raw(
                 "analyze",
                 log_emitter.emit_event(
-                    "ANAL", "RUN", "YT", f"expanding... ({i}/{total})",
+                    "ANAL", "RUN", "YT", f"analyzing... ({n}/{total})",
                     is_status=True),
             )
+
+        def work(kind, ref):
+            if canceled():
+                return
+            if kind == "expand":
+                out[ref] = self._expand_one_playlist(ref)
+            else:
+                self._probe_one_duration(ref)
+            report()
+
+        with ThreadPoolExecutor(max_workers=4,
+                                thread_name_prefix="enrich") as ex:
+            futs = [ex.submit(work, kind, ref) for kind, ref in jobs]
+            for fut in as_completed(futs):
+                if canceled():
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    break
+                try:
+                    fut.result()
+                except Exception:  # noqa: BLE001, S110 — 항목별 격리
+                    pass
         return out
 
     @staticmethod
@@ -295,56 +352,6 @@ class AnalyzeWorker(QThread):
         if "err" in box:
             raise box["err"]
         return box.get("info")
-
-    def _backfill_entry_durations(self, entries):
-        """duration 없는 항목을 개별 probe로 채운다 (P1 backfill).
-
-        [진척] `analyzing... (n/N)` 상태줄 제자리 갱신 — is_status라
-        직전 상태줄을 덮어쓴다. 새 발명 없음.
-        [취소] 매 항목 전 interruption 체크 (P0) — 최대 지연 = probe 1회.
-        [실패] 개별 실패는 미상으로 세고 계속 — 전체 중단 금지 (결정 18).
-        """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics import raw_log_handler as raw_log
-
-        # [P9] YoutubeTab(플리)은 단일 duration이 없다 — 통째 probe 금지.
-        # 플리 1개 full 추출이 멤버 전체 full 추출이라 터미널 로그처럼
-        # 22개씩 visionos+m3u8을 돌게 된다. 멤버 시간은 전개 flat이 준다.
-        missing = [e for e in entries
-                   if not isinstance(e.get("duration"), (int, float))
-                   and str(e.get("ie_key") or "") != "YoutubeTab"]
-        if not missing:
-            return entries
-        total = len(missing)
-        for i, e in enumerate(missing, 1):
-            if getattr(self, "_canceled", False) or self.isInterruptionRequested():
-                return entries
-            # [워치독] 진행 중임을 알린다 — 45초 타임아웃은 정지 판정이지
-            # 작업 시간 상한이 아니다. heartbeat 없이 51개 probe는 필연적 오탐.
-            try:
-                self.activity.emit()
-            except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
-                pass
-            url = e.get("url") or e.get("webpage_url")
-            if url:
-                try:
-                    opts = {"skip_download": True, "socket_timeout": 10,
-                            "no_warnings": True, "retries": 1,
-                            "extractor_retries": 1}
-                    _apply_cookie_opts(opts, self.cfg)
-                    info = self._probe_one(url, opts)
-                    dur = (info or {}).get("duration")
-                    if isinstance(dur, (int, float)):
-                        e["duration"] = dur
-                except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
-                    pass
-            raw_log.raw(
-                "analyze",
-                log_emitter.emit_event(
-                    "ANAL", "RUN", "YT", f"analyzing... ({i}/{total})",
-                    is_status=True),
-            )
-        return entries
 
     def run(self):
         from minint.core.diagnostics import raw_log_handler as raw_log
@@ -499,10 +506,7 @@ class AnalyzeWorker(QThread):
                     entries = [e for e in (info.get("entries") or []) if e]
                     # [P1] duration 없는 항목 backfill — (n/N) 진척 + 취소 체크.
                     # 중단 시 부분 채움 그대로 반환하고 결과는 발행하지 않는다.
-                    expanded = self._expand_nested_playlists(entries)
-                    if getattr(self, "_canceled", False) or self.isInterruptionRequested():
-                        return
-                    entries = self._backfill_entry_durations(entries)
+                    expanded = self._enrich_entries(entries)
                     if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                         return
                     title = info.get("title") or "playlist/channel"
