@@ -8,6 +8,44 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 플레이리스트 내 단독 영상 URL 스마트 정규화 (fix/feat)
+
+#### 변경
+
+- **단독 영상 URL 플레이리스트 컨텍스트 제거 (`strip_playlist_context`)** — 유튜브에서 재생목록 감상 중
+  '동영상 URL 복사' 시 포함되는 `&list=...`, `&index=...`, `&start_radio=...` 파라미터를 비디오 ID가 있는
+  단독 영상(`youtu.be/<id>`, `/watch?v=<id>`, `/shorts/<id>`, `/live/<id>`)에 한해 자동 제거.
+  사용자의 의도와 달리 재생목록 전체가 추출되어 다중 선택기가 뜨는 UX 당황을 해소하고 단독 영상으로 직행.
+- **순수 플레이리스트 URL 보존** — 비디오 ID가 없는 순수 플레이리스트 URL(`/playlist?list=...`)은
+  그대로 보존되어 전체 재생목록 다중 다운로드 기능이 온전히 작동.
+- **통합 파이프라인 정규화** — UI 입력창(`run_analysis`), 컨트롤러 분석 시작(`spawn_analyzer`),
+  타겟 파싱(`parse_targets`), 분석 워커(`AnalyzeWorker`) 전역에 일관되게 적용.
+- **테스트** — `tests/test_url_normalizer.py` 신규 추가 및 관련 회귀 테스트 전원 통과.
+
+### 2026-10-10 — v4.0.0 : 라이브 0% 동결·좀비·스위트 fail-fast 해소 (fix)
+
+#### 변경
+
+- **릴레이 `read1` 전환** — 블로킹 `read(256KB)`가 버퍼가 찰 때까지
+  반환하지 않아 저비트레이트·시작 구간 틱·바이트가 멈췄다 (0% 동결 실측).
+  `read1`은 가용한 만큼 즉시 반환 (EOF 계약 동일).
+- **릴레이 킬 트리화** — bare `kill()` + suppress가 실패를 숨겨 취소 후에도
+  ffmpeg가 터미널에서 계속 받았다. `kill_tree` + 생존 확인 + F12 기록.
+  `kill_tree`는 Mock 대역에서 pid 타입으로 분기 (커널 호출 재귀 회피).
+  `kill_live_process`도 동일 경로로 통일.
+- **취소 DONE 무음** — 취소분 `live done (0.00 B)` DONE이 ABORT와 겹치던
+  것을 `handle_stream_finish` ABORT 단일 표면으로 정리.
+- **spans/blank 순서 교정** — continuation 블랭크를 spans 합성보다 먼저
+  적용. 어긋나면 헤더가 부활·중복된다 (라이브 실측).
+- **버스·브릿지 누수 차단** — 창 소멸 시 EventBus 6+6종 해제 +
+  디스패처 리셋 + raw_log 브릿지 해제 (`unsubscribe_*` 신설).
+  self.destroyed 자기 슬롯은 발화하지 않음이 실측 확정 — reaper 명시 호출.
+- **teardown 경합 해소** — 디바운스 stray 워커(타이머 정지),
+  기동 singleShot 무력화, conftest reaper 1회 멱등. 풀 스위트 fail-fast
+  (`0xC0000409`) 및 QThread abort 소멸.
+- **회귀** — 신규 7건(릴레이 3·버스 2·격리 2). Suite 1610 passed /
+  33 skipped / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 포맷·다중선택기 행간 밀집화 + 전체선택 분홍 뱃지 & 안내문 위치 고정 (feat)
 
 #### 변경

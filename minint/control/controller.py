@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from PySide6.QtCore import QObject, Signal
 
 from minint.core.site_detector import _DOMAIN_EXTRACTORS
+from minint.core.url_normalizer import strip_playlist_context
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
 
@@ -129,6 +130,7 @@ class MediaController(QObject):
         """URL 분석 워커 생성 및 관리 (기존 분석 정상 종료 후 교체)."""
         self._terminate_analyzer()
 
+        url = strip_playlist_context(url)
         self._set_analyzing(True)
         self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
         # [X-BUS-2] 워커 → EventBus 직결. Qt 릴레이 단계는 삭제되었다.
@@ -283,15 +285,8 @@ class MediaController(QObject):
             bad = invalid[0][:40] + ("..." if len(invalid[0]) > 40 else "")
             raise ValueError(f"Invalid URL format: {bad}")
 
-        # [핵심] watch?v= 단일 영상 뒤에 붙은 플레이리스트 파라미터 강제 제거!
-        cleaned_targets = []
-        for u in targets:
-            if "watch?v=" in u and "&list=" in u:
-                u = re.sub(r"&list=[^&]+", "", u)
-                u = re.sub(r"&index=[^&]+", "", u)
-                u = re.sub(r"&start_radio=[^&]+", "", u)
-            cleaned_targets.append(u)
-        targets = cleaned_targets
+        # [핵심] 단일 영상 뒤에 붙은 플레이리스트 파라미터 강제 제거!
+        targets = [strip_playlist_context(u) for u in targets]
 
         if dedup:
             targets = list(dict.fromkeys(targets))

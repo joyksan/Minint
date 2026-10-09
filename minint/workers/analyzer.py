@@ -40,6 +40,7 @@ from minint.core.media import (
     keep_original_audio_only,
 )
 from minint.core.text_parser import clean_ansi
+from minint.core.url_normalizer import strip_playlist_context
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 
 # [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
@@ -207,7 +208,7 @@ class AnalyzeWorker(QThread):
 
     def __init__(self, target_url, cfg, deep=False):
         super().__init__()
-        self.target_url = target_url
+        self.target_url = strip_playlist_context(target_url)
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()

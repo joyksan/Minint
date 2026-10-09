@@ -35,6 +35,7 @@ from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core import config
 from minint.core.content_type import detect_log_content_kind
+from minint.core.url_normalizer import strip_playlist_context
 from minint.core.diagnostics import (
     error_log_handler as log_error,
 )
@@ -1269,6 +1270,10 @@ class MainWindow(QMainWindow):
         url = self.action_bar.url_input.text().strip()
         if not url:
             return
+        cleaned = strip_playlist_context(url)
+        if cleaned != url:
+            url = cleaned
+            self.action_bar.url_input.setText(url)
         if not self._preflight_deps_check():
             return
         # [v3.12.8 BUG-1] 분석 단일 진입점.
