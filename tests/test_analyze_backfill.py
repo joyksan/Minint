@@ -146,3 +146,32 @@ def test_expand_skips_without_tabs(qapp):
     w = _worker()
     entries = [{"title": "v", "ie_key": "Youtube", "url": "https://u/0"}]
     assert w._expand_nested_playlists(entries) == {}
+
+
+def test_backfill_emits_heartbeat_per_item(monkeypatch, qapp):
+    """워치독 오탐 방지 — probe마다 activity 1회."""
+    w = _worker()
+    beats = []
+    w.activity.connect(lambda: beats.append(1))
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info", lambda url, opts: {"duration": 50})
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+    monkeypatch.setattr(raw_mod, "raw", lambda *a, **k: None)
+    w._backfill_entry_durations(_entries())
+    assert len(beats) == 2, f"미상 2건 → heartbeat 2회여야: {len(beats)}"
+
+
+def test_backfill_probe_opts_bounded(monkeypatch, qapp):
+    """단일 probe 폭주 방지 — 재시도 1회."""
+    w = _worker()
+    seen_opts = []
+    def fake_extract(url, opts):
+        seen_opts.append(dict(opts))
+        return {"duration": 50}
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+    monkeypatch.setattr(raw_mod, "raw", lambda *a, **k: None)
+    w._backfill_entry_durations(_entries())
+    assert seen_opts and all(
+        o.get("retries") == 1 and o.get("extractor_retries") == 1
+        for o in seen_opts), seen_opts

@@ -246,6 +246,10 @@ class AnalyzeWorker(QThread):
             if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                 break
             try:
+                self.activity.emit()
+            except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
+                pass
+            try:
                 opts = {"extract_flat": True, "skip_download": True,
                         "noplaylist": False, "socket_timeout": 30}
                 _apply_cookie_opts(opts, self.cfg)
@@ -286,11 +290,18 @@ class AnalyzeWorker(QThread):
         for i, e in enumerate(missing, 1):
             if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                 return entries
+            # [워치독] 진행 중임을 알린다 — 45초 타임아웃은 정지 판정이지
+            # 작업 시간 상한이 아니다. heartbeat 없이 51개 probe는 필연적 오탐.
+            try:
+                self.activity.emit()
+            except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
+                pass
             url = e.get("url") or e.get("webpage_url")
             if url:
                 try:
                     opts = {"skip_download": True, "socket_timeout": 10,
-                            "no_warnings": True}
+                            "no_warnings": True, "retries": 1,
+                            "extractor_retries": 1}
                     _apply_cookie_opts(opts, self.cfg)
                     info = ytdlp_runner.extract_info(url, opts)
                     dur = (info or {}).get("duration")
