@@ -67,8 +67,8 @@ def test_raw_log_excludes_progress_from_f12(concise_collector, full_collector):
     # TUI에는 전달된다 (진행률의 원래 목적지)
     assert concise[-1].component_id == "deps_ffmpeg"
     assert concise[-1].is_progress is True
-    # F12에는 전달되지 않는다 (원문 창고 유지)
-    assert full == [], f"F12에 진행 틱이 올라왔다: {full}"
+    # F12에는 전달되지 않는다 (원문 창고 유지) — 공유 버스 잔여분은 is_progress로 가린다.
+    assert not any(getattr(e, "is_progress", False) for e in full), f"F12에 진행 틱이 올라왔다: {full}"
 
 
 def test_raw_log_keeps_non_progress_in_f12(concise_collector, full_collector):
@@ -268,7 +268,7 @@ def test_no_progress_lines_in_f12_at_all():
                         is_status=True, is_progress=True, to_tui=True,
                         component_id="deps_ffmpeg")
         raw_log.flush(timeout=1.0)
-        assert full == [], f"F12에 진행 틱이 {len(full)}줄 쌓였다"
+        assert not any(getattr(e, "is_progress", False) for e in full), f"F12에 진행 틱이 {len(full)}줄 쌓였다"
     finally:
         with raw_log._dispatcher._lock:
             if fn in raw_log._dispatcher._full_subs:
