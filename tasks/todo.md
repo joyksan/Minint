@@ -114,7 +114,7 @@ uv run ruff check minint/ scripts/ tests/
   v/a 분리 목록으로 만든다. 분석기(`analyze_chzzk_*`)가 무엇을 주는지 착수 전
   전수 grep — 분리 정보가 없으면 목록 생성 불가이므로 A-3가 전체 선행 조건.
   DoD: 분리 목록 단위 테스트 + 수동 pick 1건.
-- [ ] **A-4 치지직 라이브 오디오 컨테이너 추종** (`mp3/m4a/webm`):
+- [x] **A-4 치지직 라이브 오디오 컨테이너 추종** (`mp3/m4a/webm`):
   순서대로 — ① `naming.py:53` `.mp4` 하드코딩 해제 ② `prepare_live_paths:145-147`·
   `_remux:170-172` mp4/mkv 게이트에 오디오 컨테이너 허용 ③ `-c copy` 대신
   컨테이너별 오디오 트랜스코딩. **코덱 삼체제 확정** (2026-10-10):

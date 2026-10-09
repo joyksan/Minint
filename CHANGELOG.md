@@ -8,6 +8,14 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 라이브 오디오 컨테이너 추종 + 트랜스코딩 (feat, Phase A-4)
+
+#### 변경
+
+- **코덱 삼체제 라이브 적용** — `mp3→libmp3lame`·`m4a→aac`·`webm/mkv→libopus`, 192k (VOD와 동일). 원본과 같은 패밀리면 `-vn` 복사, 아니면 트랜스코딩. 플래그(`_live_src_acodec`)가 없으면 기존 `-c copy` mp4/mkv 경로 그대로 — 유튜브 라이브 동작 불변.
+- **게이트 해제 2곳** — `prepare_live_paths`·`_remux_live_output`의 mp4/mkv 강제 정규화를 오디오 매핑에 개방. 파일명(`naming`)은 손대지 않음 — 최종 확장은 prepare/remux가 파생하므로 VOD 경로 영향 없음.
+- **회귀** — 신규 11건 포함 전체 테스트 스위트(1686 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 치지직 V+A 분리 + 설정-상태 게이트 (feat, Phase A-3)
 
 #### 변경

@@ -244,6 +244,11 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     fmt = _select_chzzk_live_format(ctx, formats)
     if not ctx._meta_logged:
         _pe.emit_chzzk_header(ctx, info, fmt)
+    # [A-4] 원본 오디오 코덱을 remux에 전달 — 목표와 같으면 복사, 아니면 변환.
+    try:
+        ctx._live_src_acodec = fmt.get("acodec")
+    except Exception:  # noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로
+        pass
     out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
     cmd = ["ffmpeg", "-extension_picky", "0", "-y", "-i", fmt["url"]]
