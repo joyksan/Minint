@@ -175,3 +175,17 @@ def test_backfill_probe_opts_bounded(monkeypatch, qapp):
     assert seen_opts and all(
         o.get("retries") == 1 and o.get("extractor_retries") == 1
         for o in seen_opts), seen_opts
+
+
+def test_probe_timeout_returns_none(monkeypatch, qapp):
+    """hang probe는 벽시계로 끊고 미상 처리."""
+    import threading
+    import time
+
+    w = _worker()
+    started = time.perf_counter()
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: threading.Event().wait(30))
+    assert w._probe_one("https://u/1", {}, secs=1) is None
+    assert time.perf_counter() - started < 10, "벽시계 미동작"

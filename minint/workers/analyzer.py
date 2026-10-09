@@ -8,6 +8,7 @@
 """
 import copy
 import re
+import threading
 
 # [플러그인 기생 차단 — 여전히 필요]
 # 구 getpot bgutil 플러그인(venv pip + %APPDATA% 잔재)이 모든 추출에
@@ -254,7 +255,7 @@ class AnalyzeWorker(QThread):
                         "noplaylist": False, "socket_timeout": 30}
                 _apply_cookie_opts(opts, self.cfg)
                 _apply_light_analysis_opts(opts)
-                info = ytdlp_runner.extract_info(url, opts)
+                info = self._probe_one(url, opts)
                 out[url] = [
                     {"title": v.get("title"),
                      "duration": v.get("duration"),
@@ -270,6 +271,30 @@ class AnalyzeWorker(QThread):
                     is_status=True),
             )
         return out
+
+    @staticmethod
+    def _probe_one(url, opts, secs=30):
+        """단일 probe 벽시계 — 무한 대기를 유한으로 (hang→미상).
+
+        socket_timeout·retries를 뚫는 대기(POT 대기 등)에 대비한 최후방벽.
+        시간 초과 스레드는 daemon이라 프로세스 종료를 막지 않는다.
+        """
+        box: dict = {}
+
+        def _run():
+            try:
+                box["info"] = ytdlp_runner.extract_info(url, opts)
+            except Exception as e:  # noqa: BLE001 — 호출부에서 미상 처리
+                box["err"] = e
+
+        t = threading.Thread(target=_run, daemon=True)
+        t.start()
+        t.join(timeout=max(1.0, float(secs)))
+        if t.is_alive():
+            return None
+        if "err" in box:
+            raise box["err"]
+        return box.get("info")
 
     def _backfill_entry_durations(self, entries):
         """duration 없는 항목을 개별 probe로 채운다 (P1 backfill).
@@ -303,7 +328,7 @@ class AnalyzeWorker(QThread):
                             "no_warnings": True, "retries": 1,
                             "extractor_retries": 1}
                     _apply_cookie_opts(opts, self.cfg)
-                    info = ytdlp_runner.extract_info(url, opts)
+                    info = self._probe_one(url, opts)
                     dur = (info or {}).get("duration")
                     if isinstance(dur, (int, float)):
                         e["duration"] = dur
