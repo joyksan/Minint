@@ -8,6 +8,58 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-09 — v4.0.0 : ENTRY 비디오 단위 + 틱 surgical (feat/fix/perf)
+
+#### 변경
+
+- **비디오 단위 다운로드** — 확정 시점 전개분으로 플리를 펼쳐 저장 (`download_urls`).
+  Start 때 재전개(43요청) 제거, 결론줄 분모 `▪ n/145`, 타겟별 바 리셋 정상화.
+  전개 실패분은 플리 URL 폴백 (구 동작).
+- **폴더 2단** — `페이지/플리/파일`. page 없는 경로(단일 플리 등)는 단일 유지.
+- **결론줄 선행** — `▪ 0/N`을 루프 전에 발행, 바와 동시 등장. 단일이면 조용.
+- **오디오 코덱 선택** — audio on이면 컨테이너 드롭다운이 mp3/m4a/webm으로 갈아낌
+  (off 복귀 시 기존 비디오값 복원). mp3·m4a는 `FFmpegExtractAudio` 변환,
+  webm은 원본 유지. 종전엔 후처리 분기 자체가 없어 bestaudio 원본(webm)이 그대로 떨어졌다.
+- **취소 잔여 정리** — DASH/HLS `-Frag` 조각 + 미병합 `.fNNN` 고아도 삭제. 완성물(`[id].ext`) 보존.
+- **좀비 침묵** — 취소된 분석 워커의 비행 중 완료분은 틱 미발행.
+  연타 취소→재입력 시 옛 틱이 새 세션 상태 블록을 옛 위치에 고착시켰다 (실측 재현).
+- **틱 surgical** — 진행 틱은 문서 1블록만 재렌더 (reflow와 렌더 공유, 실패 시 폴백).
+  4000줄 버퍼 틱 242ms → 0.03ms, 10Hz 점유율 ≈0%. 덤으로 `maxlen` 추방·슬롯 제거 때
+  진행줄 인덱스 동반 수리 (장시간 세션 덮쓰기 방지).
+- **회귀** — 신규·갱신 13건. Suite 1594 passed / 21 skipped / ruff 0건.
+
+### 2026-10-09 — v4.0.0 : TUI 단일 태그 + 브랜드색 (feat)
+
+#### 변경
+
+- **TUI 2컬럼화** — `STAGE │ STATUS │ SCOPE │ MSG` → `TAG │ MSG` (TAG 8자 고정).
+  STAGE/STATUS는 분류(색·문장이 이미 말함)라 F12/파일 전용 어휘로 격하.
+  식별자(SCOPE)만 남긴다. 헤더 24자 → 11자로 메시지 예산 +13자.
+- **TAG 풀네임** — `TAG_DISPLAY` 레지스트리: `YOUTUBE`·`CHZZK`·`TWITCH`·`TIKTOK`·`YT-DLP`·`FFMPEG`·`BGUTIL`….
+  `CHZ`/`CHZZK` 중복은 표시층에서 통일, `FFMPE` 절단 버그 해소. F12·파일 토큰도 같은 표시명.
+- **브랜드색 9종** — 태그 토큰에만, verdict 중립줄에만.
+  에러줄은 태그 브랜드 유지 + 본문 빨강(어디서 났는지 즉시 식별), 복구줄은 전행 주황 덮어쓰기.
+- **에러레드 완화** — `#FF5555` → `#E06C75` (대비 6.08 유지, YouTube `#FF0000`과 변별).
+- **회귀** — 위치 단정 5→8자 갱신 + TAG/색 신규 계약 6건. Suite 1583 passed.
+
+### 2026-10-09 — v4.0.0 : 로그 어휘 신뢰성 복원 (fix)
+
+#### 변경
+
+- **F12 어휘 토큰** — F12 창·영구 로그에 `[STAGE STATUS SCOPE]`(5자 폭) 전주.
+  발행 53%(175/330행)가 F12 전용인데 창에 어휘가 없어 "어느 단계·무슨 상태"를 판단할 수 없었다.
+  토큰은 미러가 투영할 때만 붙는다 — 단일 발행-이원 투영 계약 무변경, 발행자 수정 0건.
+  (`log_mirror._header_token` 신설 · `raw_log_handler._dispatch` 파일 기록 병행)
+- **WARN가 거짓말하던 결함** — `emit_error_warn` 독스트링은 "주황은 status=WARN이 책임진다"고 했지만
+  색은 오직 verdict 플레이그(`degraded`/`rebuild`)로 정해져 플래그를 안 세우는 WARN는 전부 흰색이었다
+  (실측: TUI WARN 14행 중 흰색 9 · 빨강 2). `emit_error_warn`에 `degraded=True`를 세워 태그가 색을 예측하게 한다.
+- **어휘 재배정 7건** — 흰색 고지 `WARN` → 사실에 맞는 태그로:
+  `ready — input unlocked`→READY · `update cur→latest`→RUN · `blocked — analysis failed`→SKIP ·
+  `digest changed`→RUN · `chzzk live offline`→OK · `batch finished`(is_error)→FAIL ·
+  `raw_log queue overflow`(is_error)→FAIL.
+- **회귀** — `test_verbose_log_grid`·`test_tool_log`의 C2 시절 F12 단정 4건을 새 계약으로 교체.
+  Suite 1495 passed / 18 skipped / ruff 0건.
+
 ### 2026-10-09 — v4.0.0 : ENTRY 배치 v2 (feat/fix)
 
 #### 변경
