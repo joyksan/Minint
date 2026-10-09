@@ -260,3 +260,34 @@ def test_settings_dialog_button_wiring(qapp):
     finally:
         dlg.deleteLater()
         qapp.processEvents()
+
+
+def test_container_options_swap_with_audio(qapp):
+    """6번 — audio on이면 mp3/m4a/webm, off면 복귀 + 기존 비디오값 복원."""
+    from unittest.mock import patch
+
+    dlg = SettingsDialog()
+    try:
+        dlg.cfg = {"container": "mkv", "audio_only": False,
+                   "filename_prefix": "none", "filename_suffix": "id"}
+
+        def vals():
+            return [dlg.cb_container.itemData(i)
+                    for i in range(dlg.cb_container.count())]
+
+        with patch.object(dlg, "save_cfg"):
+            dlg.chk_audio.setChecked(False)
+            dlg._populate_container(False)
+            assert vals() == ["mkv", "mp4", "webm"]
+            assert dlg.cb_container.currentData() == "mkv"
+            dlg.chk_audio.setChecked(True)
+            assert vals() == ["mp3", "m4a", "webm"]
+            assert dlg.cb_container.currentData() == "mp3"
+            assert dlg.cfg["container"] == "mp3"
+            dlg.chk_audio.setChecked(False)
+            assert vals() == ["mkv", "mp4", "webm"]
+            assert dlg.cb_container.currentData() == "mkv"
+            assert dlg.cfg["container"] == "mkv"
+    finally:
+        dlg.deleteLater()
+        qapp.processEvents()

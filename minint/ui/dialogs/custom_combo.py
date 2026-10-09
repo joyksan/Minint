@@ -31,6 +31,14 @@ CONTAINER_OPTIONS = (
     ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
 )
 
+# ── 오디오 전용 컨테이너 선택지 (6번) ─────────────────────────────────────
+# audio_only on이면 설정 UI가 이 목록으로 갈아낀다. 값은 실제 확장자다.
+AUDIO_CONTAINER_OPTIONS = (
+    ("mp3", "mp3   ·  MP3 192k (convert)"),
+    ("m4a", "m4a   ·  AAC audio (convert)"),
+    ("webm", "webm  ·  keep original (no convert)"),
+)
+
 
 class _FixedWidthComboView(QListView):
     """드롭다운 목록의 폭을 **항상 고정**한다 — Qt가 내용 폭으로 넓히는 것을 막는다.

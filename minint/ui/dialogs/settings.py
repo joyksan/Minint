@@ -21,7 +21,12 @@ from minint.core import config
 from minint.core.cookies import get_browser_cookies
 from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
-from minint.ui.dialogs.custom_combo import CONTAINER_OPTIONS, CustomComboBox, HintRole
+from minint.ui.dialogs.custom_combo import (
+    AUDIO_CONTAINER_OPTIONS,
+    CONTAINER_OPTIONS,
+    CustomComboBox,
+    HintRole,
+)
 from minint.ui.dialogs.notice import TuiNoticeDialog, show_info_message
 
 if TYPE_CHECKING:
@@ -248,7 +253,7 @@ class SettingsDialog(QDialog):
         self.chk_sub = QCheckBox("Embed subtitles (SRT auto-convert + merge)")
         self.chk_thumb = QCheckBox("Embed thumbnail (cover art)")
         self.chk_chapters = QCheckBox("Embed chapters + metadata")
-        self.chk_audio = QCheckBox("Audio only (extract MP3)")
+        self.chk_audio = QCheckBox("Audio only")
         self.chk_dedup = QCheckBox("Auto-remove duplicate URLs")
         self.chk_fast = QCheckBox("Fast segmented download (multi-thread)")
         self.chk_auto_open = QCheckBox("Open download folder on finish")
@@ -417,8 +422,8 @@ class SettingsDialog(QDialog):
             if idx >= 0:
                 cb.setCurrentIndex(idx)
 
-        set_combo(self.cb_container, self.cfg.get("container", "mkv"))
         set_combo(self.cb_completion, self.cfg.get("completion_action", "none"))
+        self._populate_container(bool(self.cfg.get("audio_only", False)))
         set_combo(self.cb_prefix, self.cfg.get("filename_prefix", "none"))
         set_combo(self.cb_suffix, self.cfg.get("filename_suffix", "id"))
         set_combo(self.cb_update_channel, self.cfg.get("update_channel", "stable"))
@@ -567,4 +572,44 @@ class SettingsDialog(QDialog):
 
     def _on_audio_only_toggled(self, on):
         self._apply_change("audio_only", on)
+        self._populate_container(bool(on))
+        self.update_filename_preview()
         self.update_ui_state()
+
+    def _populate_container(self, audio_only: bool) -> None:
+        """컨테이너 드롭다운 갈아끼우기 (6번) — audio면 mp3/m4a/webm."""
+        opts = list(AUDIO_CONTAINER_OPTIONS if audio_only else CONTAINER_OPTIONS)
+        valid = {k for k, _v in opts}
+        video_vals = {k for k, _v in CONTAINER_OPTIONS}
+        cfg_val = self.cfg.get("container")
+        if cfg_val in valid:
+            want = cfg_val
+        elif audio_only:
+            if cfg_val in video_vals:
+                self._last_video_container = cfg_val  # 복귀용 보관
+            want = "mp3"
+        else:
+            last = getattr(self, "_last_video_container", None)
+            want = last if last in valid else "mp4"
+        cb = self.cb_container
+        cb.blockSignals(True)
+        try:
+            cb.clear()
+            for k, v in opts:
+                cb.addItem(v, k)
+            sep = getattr(cb, "_DIM_HINT_SEP", "  ·  ")
+            for i in range(cb.count()):
+                _head, found, tail = cb.itemText(i).partition(sep)
+                if found:
+                    cb.setItemData(i, tail, HintRole)
+            idx = cb.findData(want)
+            if idx >= 0:
+                cb.setCurrentIndex(idx)
+        finally:
+            cb.blockSignals(False)
+        new_val = cb.currentData()
+        if new_val != self.cfg.get("container"):
+            if getattr(self, "_loading", False):
+                self.cfg["container"] = new_val
+            else:
+                self._apply_change("container", new_val)

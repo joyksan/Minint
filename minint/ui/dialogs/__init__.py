@@ -5,6 +5,7 @@
 
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
 from minint.ui.dialogs.custom_combo import (
+    AUDIO_CONTAINER_OPTIONS,
     CONTAINER_OPTIONS,
     CustomComboBox,
     _FixedWidthComboView,
@@ -20,6 +21,7 @@ from minint.ui.dialogs.settings import SettingsDialog
 from minint.ui.dialogs.verbose_log import VerboseLogWindow
 
 __all__ = [
+    "AUDIO_CONTAINER_OPTIONS",
     "CONTAINER_OPTIONS",
     "CookieSelectDialog",
     "CookieViewerDialog",

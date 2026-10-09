@@ -41,13 +41,24 @@ def _apply_post_opts(opts, cfg):
     - embed_subtitles=True → writesubtitles + SRT 자동변환 병합
     - embed_thumbnail=True → 커버 썸네일 병합
     - embed_chapters(기본 True) → 챕터/메타데이터 병합
-    - subtitle_langs: "all"이면 allsubtitles, 아니면 subtitleslangs 목록
+    - audio_only=True → 오디오 코덱 추출 — 컨테이너 선택 연동 (6번).
+      mp3/m4a면 FFmpegExtractAudio, webm이면 원본 유지(변환 없음).
+      구 설정(mp4 등 오디오 외 값)이면 mp3 폴백 (UI "extract MP3" 약속).
     """
     cfg = cfg or {}
     pp = opts.setdefault("postprocessors", [])
 
     def _has(key):
         return any(isinstance(p, dict) and p.get("key") == key for p in pp)
+
+    if cfg.get("audio_only") and not _has("FFmpegExtractAudio"):
+        codec = str(cfg.get("container") or "mp3").strip().lower()
+        if codec == "webm":
+            pass  # 원본 유지 — opus/webm을 굳이 재인코딩하지 않는다.
+        else:
+            pref = "m4a" if codec in ("m4a", "mp4a", "aac") else "mp3"
+            pp.append({"key": "FFmpegExtractAudio",
+                       "preferredcodec": pref, "preferredquality": "192"})
 
     if cfg.get("embed_subtitles"):
         langs = str(cfg.get("subtitle_langs") or "all").strip() or "all"

@@ -165,3 +165,31 @@ def test_streamlink_fully_removed():
     # 5. pyproject 의존성에서도 제거
     with open(os.path.join(root, "pyproject.toml"), encoding="utf-8") as f:
         assert "streamlink" not in f.read().lower()
+
+
+def test_apply_post_opts_audio_codec_matrix():
+    """6번 — audio_only면 컨테이너 연동 추출, webm은 원본 유지."""
+    from minint.core.client_opts import _apply_post_opts
+
+    mp3 = _apply_post_opts({}, {"audio_only": True, "container": "mp3"})
+    assert {"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
+            "preferredquality": "192"} in mp3["postprocessors"]
+    m4a = _apply_post_opts({}, {"audio_only": True, "container": "m4a"})
+    assert next(p for p in m4a["postprocessors"]
+                if p["key"] == "FFmpegExtractAudio")["preferredcodec"] == "m4a"
+    legacy = _apply_post_opts({}, {"audio_only": True, "container": "mp4"})
+    assert next(p for p in legacy["postprocessors"]
+                if p["key"] == "FFmpegExtractAudio")["preferredcodec"] == "mp3"
+    keep = _apply_post_opts({}, {"audio_only": True, "container": "webm"})
+    assert [p for p in keep["postprocessors"]
+            if p["key"] == "FFmpegExtractAudio"] == []
+    off = _apply_post_opts({}, {"audio_only": False, "container": "mp3"})
+    assert [p for p in off["postprocessors"]
+            if p["key"] == "FFmpegExtractAudio"] == []
+
+
+def test_audio_container_options_are_real_exts():
+    """6번 — 오디오 선택지 값은 실제 확장자."""
+    from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS
+
+    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["mp3", "m4a", "webm"]
