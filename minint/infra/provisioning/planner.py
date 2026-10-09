@@ -14,7 +14,11 @@ from pathlib import Path
 
 from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
+from minint.core.diagnostics.log_emitter_service import (
+    emit_component,
+    emit_error_standard,
+    visibility_of,
+)
 from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.provisioning.manifest import ProvisionManifest
 from minint.infra.provisioning.resolver import (
@@ -149,7 +153,7 @@ class Planner:
                 log_f12_net(f"mirror {mirror.name} yielded nothing for {spec.name} — trying next")
             except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
                 from minint.core.diagnostics import raw_log_handler as raw_log
-                raw_log.raw("DEPS", f"_fetch_latest mirror {mirror.name} error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+                raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", f"_fetch_latest mirror {mirror.name} error", f"{type(e).__name__}: {e}"), to_tui=False)
                 log_f12_net(f"mirror {mirror.name} query error for {spec.name}: {e}", is_error=True)
         return None, None, None, None, None
 
@@ -368,7 +372,7 @@ class Planner:
                 return None
         except Exception as e:  # noqa: BLE001 — SHASUMS 조회 실패는 None (무검증 채택 금지)
             from minint.core.diagnostics import raw_log_handler as raw_log
-            raw_log.raw("DEPS", f"_fetch_nodejs_sha256 error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+            raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "_fetch_nodejs_sha256 error", f"{type(e).__name__}: {e}"), to_tui=False)
         return None
 
     def _needs_provision(self, name: str, latest_ver: str,

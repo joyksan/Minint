@@ -223,7 +223,8 @@ def get_platform_asset_filters() -> tuple[str, ...]:
         machine = _platform.machine().lower()
     except Exception as e:  # noqa: BLE001 — arch 조회 실패는 raw 버스 로깅 후 빈 값 유지
         from minint.core.diagnostics import raw_log_handler as raw_log
-        raw_log.raw("DEPS", f"get_platform_asset_filters error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "get_platform_asset_filters error", f"{type(e).__name__}: {e}"), to_tui=False)
 
     if platform == "darwin":
         # 'arm64' 단독 키워드는 winarm64, linuxarm64에도 매칭되므로 배제

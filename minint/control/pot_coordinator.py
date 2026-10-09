@@ -100,9 +100,8 @@ class _POTWorker(QThread):
             tb = traceback.format_exc()
             self.outcome = (False, f"crash: {e}")
             from minint.core.diagnostics import raw_log_handler as raw_log
-            from minint.core.diagnostics.log_event import LogEvent
             from minint.core.diagnostics.raw_log_handler import log_f12_net
-            raw_log.raw("POT", LogEvent(stage="POT", status="FAIL", scope="POT", msg=f"POT worker crashed: {e}", is_error=True), to_tui=False)
+            raw_log.raw("POT", emit_error_standard("POT", "POT", "POT worker crashed", f"{type(e).__name__}: {e}"), to_tui=False)
             log_f12_net(f"POT worker exception:\n{tb}", is_error=True, stage="POT", tag="pot-net")
         finally:
             self._cleanup()

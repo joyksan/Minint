@@ -17,6 +17,7 @@ import time
 from contextlib import suppress
 
 from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.media import (
     cleanup_temp_files,
     format_bytes,
@@ -315,7 +316,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
         except Exception as e:  # noqa: BLE001 — reader 스레드 예외는 raw 버스 기록 후 EOF
             # [Silent fallback 제거] reader 스레드 예외 로그 후 EOF sentinel 주입
             # [중복 import 제거] 모듈 전역 raw_log(21줄) 사용 — 지역 바인딩 회피
-            raw_log.raw("LIVE", f"_read_stdout error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+            raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_read_stdout error", f"{type(e).__name__}: {e}"), to_tui=False)
             stdout_queue.put(b"")
 
     reader_t = threading.Thread(target=_read_stdout, daemon=True)
@@ -349,7 +350,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                                 to_tui=False,
                                 )
                 except Exception as e:  # noqa: BLE001 — stderr 드레인 예외는 raw 버스 기록
-                    raw_log.raw("LIVE", f"_drain_stderr error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+                    raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_drain_stderr error", f"{type(e).__name__}: {e}"), to_tui=False)
 
     stderr_t = threading.Thread(target=_drain_stderr, daemon=True)
     stderr_t.start()
@@ -443,5 +444,8 @@ def _try_watchdog_heartbeat(ctx, last_heartbeat_time):
                 wd.heartbeat()
             except Exception as e:  # noqa: BLE001 — 개별 워치독 하트비트 실패는 raw 버스 기록
                 from minint.core.diagnostics import raw_log_handler as raw_log
-                raw_log.raw("LIVE", f"_try_watchdog_heartbeat error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+                from minint.core.diagnostics.log_emitter_service import (
+                    emit_error_standard,
+                )
+                raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_try_watchdog_heartbeat error", f"{type(e).__name__}: {e}"), to_tui=False)
             break

@@ -542,7 +542,10 @@ class ProvisionManifest:
                 )
             except Exception as e:  # noqa: BLE001 — 매니페스트 손상 시 raw 버스 로깅 후 기본값
                 from minint.core.diagnostics import raw_log_handler as raw_log
-                raw_log.raw("DEPS", f"manifest load error: {type(e).__name__}: {e}", is_error=True, to_tui=False)
+                from minint.core.diagnostics.log_emitter_service import (
+                    emit_error_standard,
+                )
+                raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "manifest load error", f"{type(e).__name__}: {e}"), to_tui=False)
         return cls()
 
     def save(self, base_dir: Path) -> None:
