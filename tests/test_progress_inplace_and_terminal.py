@@ -517,3 +517,95 @@ class TestFilterActuallyBlocks:
             "is_progress=False인데도 F12에 안 들어갔다 — 필터가 항상 막고 있다. "
             "위 테스트는 무효하다(무조건 통과)."
         )
+
+
+# ── S1: 틱은 1블록만 고친다 ──────────────────────────────────────────────
+
+
+def _s_console(n=50):
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    con = ConciseLogConsole(QTextEdit())
+    for i in range(n):
+        con.append(f"line {i:03d}", False, False, None, True)
+    return con
+
+
+def _s_tick(con, cid, msg):
+    con.append(msg, False, False, None, True,
+               component_id=cid, is_progress=True)
+
+
+def _doc_text(con):
+    return con.te.document().toPlainText()
+
+
+def test_surgical_matches_reflow():
+    """S1 — surgical 문서 == 전량 reflow 문서 (단일 렌더 출처)."""
+    a, b = _s_console(), _s_console()
+    b._surgical_progress = lambda *args: False  # 강제 reflow 경로
+    for pct in ("10%", "42%", "99%", "done"):
+        _s_tick(a, "bar", f"DL bar {pct}")
+        _s_tick(b, "bar", f"DL bar {pct}")
+    assert _doc_text(a) == _doc_text(b)
+    assert a.te.document().blockCount() == b.te.document().blockCount()
+    assert _doc_text(a).count("DL bar done") == 1
+
+
+def test_newline_msg_falls_back_to_reflow(monkeypatch):
+    """S1 — 개행 msg는 reflow 폴백 (블록 경계 보존)."""
+    con = _s_console()
+    calls = []
+    orig = con.reflow
+    monkeypatch.setattr(con, "reflow", lambda: (calls.append(1), orig())[1])
+    _s_tick(con, "bar", "DL bar ok")
+    assert calls == [1], "첫 틱(신규 블록)은 reflow 1회"
+    _s_tick(con, "bar", "DL bar ok2")
+    assert calls == [1], "두 번째 틱은 surgical이어야 한다"
+    con._update_progress_line("bar", "a\nb", False, None, True)
+    assert calls == [1, 1], "개행은 reflow 폴백"
+
+
+def test_eviction_repairs_progress_index():
+    """S1 — maxlen 추방 때 인덱스 동반 이동 (장시간 세션 덮쓰기 방지)."""
+    from collections import deque
+
+    con = _s_console(0)
+    con._buffer = deque(maxlen=8)
+    for i in range(8):
+        con.append(f"line {i}", False, False, None, True)
+    _s_tick(con, "bar", "DL bar v1")
+    _s_tick(con, "bar", "DL bar v2")
+    con.reflow()  # 버퍼 진실과 화면 대조 — 어긋나면 여기서 드러난다
+    text = _doc_text(con)
+    assert text.count("DL bar v2") == 1
+    assert "DL bar v1" not in text
+    assert "line 7" not in text or text.count("line 7") == 1
+
+
+def test_close_repairs_other_component():
+    """S1 — 슬롯 제거 후 남은 컴포넌트 틱이 제자리를 맞춘다."""
+    con = _s_console()
+    _s_tick(con, "bar", "DL bar 10%")
+    _s_tick(con, "batch", "batch 1/3")
+    assert con.clear_component("bar") is True
+    _s_tick(con, "batch", "batch 2/3")
+    con.reflow()
+    text = _doc_text(con)
+    assert "batch 2/3" in text and "batch 1/3" not in text
+    assert "DL bar" not in text
+
+
+def test_tick_cost_bounded_at_4000():
+    """S1 — 4000줄 버퍼 틱 100ms 상한 (reflow 실측 242ms 대비)."""
+    import time
+
+    con = _s_console(4000)
+    _s_tick(con, "bar", "DL bar 1%")
+    t0 = time.perf_counter()
+    for _ in range(5):
+        _s_tick(con, "bar", "DL bar 2%")
+    dt = (time.perf_counter() - t0) / 5 * 1000
+    assert dt < 100, f"틱 {dt:.1f}ms — surgical이 안 탔다"

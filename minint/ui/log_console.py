@@ -78,11 +78,15 @@ class _MediaRef(QTextBlockUserData):
 
     종전엔 렌더 텍스트 부분일치로 경로를 역추출해 동명 파일을 오매칭했다.
     발행자가 아는 경로를 블록에 저장하면 클릭은 조회만 한다.
+
+    [S1] component_id도 함께 든다 — 진행줄 surgical 갱신이 블록을 찾는 키.
+    클릭 판독(`_extract_target_path`)은 path 유무만 보므로 무해하다.
     """
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str | None, component_id: str | None = None) -> None:
         super().__init__()
         self.path = path
+        self.component_id = component_id
 
 
 
@@ -370,7 +374,7 @@ class ConciseLogConsole:
             self._remove_status_blocks()
 
         # [리플로우 대비] 원본 로그를 버퍼에 보관
-        self._buffer.append(
+        self._buffer_push(
             {"msg": clean_msg, "is_status": is_status, "is_error": is_error,
              "fg_color": fg_color, "no_wrap": bool(no_wrap),
              "component_id": component_id, "is_progress": is_progress,
@@ -396,7 +400,7 @@ class ConciseLogConsole:
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
         inserted = self._insert_clamped(
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
-            bool(verbatim), row_ids, spans, media_ref, line_spans,
+            bool(verbatim), row_ids, spans, media_ref, line_spans, component_id,
         )
 
         # 4. 블록 수 기록 — wrap 포함 실제 삽입 블록 수.
@@ -482,6 +486,7 @@ class ConciseLogConsole:
         if len(self._buffer) == before:
             return False
         self._progress_lines.pop(component_id, None)
+        self._rebuild_progress_index()
         self.reflow()
         return True
 
@@ -497,43 +502,124 @@ class ConciseLogConsole:
             return False
         self._progress_lines.pop(component_id, None)
         self._buffer = [e for e in self._buffer if e.get("component_id") != component_id]
+        self._rebuild_progress_index()
         self.reflow()
         return True
+
+    def _buffer_push(self, entry: dict) -> None:
+        """버퍼 추가 + deque 추방 시 진행줄 인덱스 동반 이동 (S1).
+
+        maxlen 상한(4096)에 걸리면 왼쪽이 떨어지며 저장 인덱스가 전부
+        어긋난다 — 틱이 엉뚱한 항목을 덮쓰기 전에 여기서 같이 당긴다.
+        """
+        buf = self._buffer
+        if isinstance(buf, deque) and buf.maxlen and len(buf) >= buf.maxlen:
+            self._progress_lines = {
+                k: i - 1 for k, i in self._progress_lines.items() if i - 1 >= 0}
+        buf.append(entry)
+
+    def _rebuild_progress_index(self) -> None:
+        """버퍼 필터링 후 진행줄 인덱스 재구성 (S1).
+
+        중간 항목 제거(close/remove)는 뒤쪽 인덱스를 전부 어긋나게 한다.
+        꼬리 pop만 하는 drop_trailing과 달리 여기는 전수 재주사가 필수다.
+        """
+        self._progress_lines = {
+            e.get("component_id"): i
+            for i, e in enumerate(self._buffer)
+            if e.get("component_id") and e.get("is_progress")}
 
     def _update_progress_line(
         self, component_id: str, msg: str, is_error: bool, fg_color: str,
         no_wrap: bool, media_ref: str | None = None,
     ):
-        """특정 컴포넌트의 진행률 라인을 갱신 (buffer 교체 + reflow)."""
+        """특정 컴포넌트의 진행률 라인을 갱신 (버퍼 교체 + surgical).
+
+        [S1] 틱은 문서 1블록만 고친다 — 전체 reflow(O(N))는 폴백.
+        렌더 함수는 reflow와 공유(`_render_entry`)하므로 두 경로가
+        어긋날 수 없다 (BUG-22류 이중 기록 원천 차단).
+        """
         idx = self._progress_lines.get(component_id)
-        if idx is not None and 0 <= idx < len(self._buffer):
+        if idx is None or not (0 <= idx < len(self._buffer)) or (
+                self._buffer[idx].get("component_id") != component_id):
+            # 어긋난 인덱스는 재주사로 치유 (추방·필터 경합 대비).
+            self._rebuild_progress_index()
+            idx = self._progress_lines.get(component_id)
+        entry = {
+            "msg": msg,
+            "is_status": False,
+            "is_error": is_error,
+            "fg_color": fg_color,
+            "no_wrap": bool(no_wrap),
+            "component_id": component_id,
+            "is_progress": True,
+            "media_ref": media_ref,
+        }
+        if idx is not None and 0 <= idx < len(self._buffer) and (
+                self._buffer[idx].get("component_id") == component_id):
             # 기존 버퍼 엔트리 갱신
-            self._buffer[idx] = {
-                "msg": msg,
-                "is_status": False,
-                "is_error": is_error,
-                "fg_color": fg_color,
-                "no_wrap": bool(no_wrap),
-                "component_id": component_id,
-                "is_progress": True,
-                "media_ref": media_ref,
-            }
+            self._buffer[idx] = entry
         else:
             # 새 진행 라인 추가
-            self._buffer.append({
-                "msg": msg,
-                "is_status": False,
-                "is_error": is_error,
-                "fg_color": fg_color,
-                "no_wrap": bool(no_wrap),
-                "component_id": component_id,
-                "is_progress": True,
-                "media_ref": media_ref,
-            })
+            self._buffer_push(entry)
             self._progress_lines[component_id] = len(self._buffer) - 1
-        
-        # 전체 reflow로 갱신 반영
-        self.reflow()
+
+        if not self._surgical_progress(component_id, entry):
+            self.reflow()
+
+    # 뒤쪽 64블록만 뒤진다 — 진행줄은 꼬리에 산다. 못 찾으면 reflow 폴백.
+    _SURGICAL_SCAN_CAP = 64
+
+    def _surgical_progress(self, component_id: str, entry: dict) -> bool:
+        """진행줄 1블록 제자리 재렌더 — 성공 True, 아니면 False(reflow 요)."""
+        try:
+            msg = str(entry.get("msg") or "")
+            # 단일 블록 보증: 개행 없음 + wrap 없음(no_wrap→1줄, 실측 아님 구조).
+            if "\n" in msg or not entry.get("no_wrap"):
+                return False
+            doc = self.te.document()
+            blk = doc.lastBlock()
+            found = None
+            for _ in range(self._SURGICAL_SCAN_CAP):
+                if not blk.isValid():
+                    break
+                if getattr(blk.userData(), "component_id", None) == component_id:
+                    found = blk
+                    break
+                blk = blk.previous()
+            if found is None:
+                return False
+            before = doc.blockCount()
+            pos, length = found.position(), found.length()
+            if length < 2:
+                return False
+            cursor = QTextCursor(doc)  # 가시 커서 untouched (선택 보존)
+            cursor.beginEditBlock()
+            try:
+                cursor.setPosition(pos)
+                cursor.setPosition(pos + length - 1, QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
+                cursor.setPosition(pos)
+                if self._render_entry(cursor, entry) != 1:
+                    return False
+            finally:
+                cursor.endEditBlock()
+            if doc.blockCount() != before:
+                self.reflow()  # tripwire — 어긋나면 전체로 치유
+            return True
+        except Exception:  # noqa: BLE001 — surgical 실패는 reflow가 받는다
+            return False
+
+    def _render_entry(self, cursor, e: dict) -> int:
+        """버퍼 항목 1건 렌더 — reflow·surgical 공유 단일 출처 (S1)."""
+        if e.get("is_separator"):
+            return 0
+        return self._insert_clamped(
+            cursor, e["msg"], e.get("is_status", False), e.get("is_error", False),
+            e.get("fg_color"), e.get("no_wrap", False), e.get("verdict"),
+            bool(e.get("verbatim", False)), e.get("row_ids"), e.get("spans"),
+            e.get("media_ref"), e.get("line_spans"), e.get("component_id"),
+        )
 
     def add_task_separator(self):
         """새 작업 큐가 시작될 때 **개행 1줄**(insertBlock)을 삽입한다.
@@ -772,7 +858,8 @@ class ConciseLogConsole:
 
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
                         verdict=None, verbatim=False, row_ids=None, spans=None,
-                        media_ref: str | None = None, line_spans=None):
+                        media_ref: str | None = None, line_spans=None,
+                        component_id: str | None = None):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
@@ -793,9 +880,11 @@ class ConciseLogConsole:
                 if idx > 0 or f_idx > 0:
                     cursor.insertBlock()
                 # [B2] 원자 참조는 첫 블록에만 — 완료 줄은 단일 줄이다.
-                if media_ref and inserted == 0:
+                # [S1] 진행줄 탐색 키도 함께 — surgical 갱신·reflow 동일 태그.
+                if (media_ref or component_id) and inserted == 0:
                     try:
-                        cursor.block().setUserData(_MediaRef(media_ref))
+                        cursor.block().setUserData(
+                            _MediaRef(media_ref, component_id))
                     except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
                         pass
                 inserted += 1
@@ -887,14 +976,7 @@ class ConciseLogConsole:
         for idx, e in enumerate(entries):
             if idx > 0 or not doc.isEmpty():
                 cursor.insertBlock()
-            if e.get("is_separator"):
-                continue
-            self._insert_clamped(
-                cursor, e["msg"], e.get("is_status", False), e.get("is_error", False), e.get("fg_color"),
-                e.get("no_wrap", False), e.get("verdict"), bool(e.get("verbatim", False)),
-                e.get("row_ids"), e.get("spans"), e.get("media_ref"),
-                e.get("line_spans"),
-            )
+            self._render_entry(cursor, e)
 
         # 바닥 여백 상시 유지
         cursor.movePosition(QTextCursor.MoveOperation.End)
