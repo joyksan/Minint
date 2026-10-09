@@ -59,6 +59,12 @@
 - [ ] **H-2**: `log_emitter_service.py` (707) — 포매터/빌더/에러표준 3역할 분리 여부.
 - [ ] 제외 가능 — "길지만 응집"이면 잘라내지 않는다 (G10 층위 API 패턴).
 
+## Phase I — 1000줄 초과 분할 (2026-10-09 실측)
+
+- [ ] **I-1**: `core/media.py` (1286) — seams: ①코덱/랭크/itag ②분석 카드 ③포맷 표 ④ENTRY 표 ⑤파일 처리. ③④ 표 조판 묶어 3분할. 주의: 테스트가 `minint.core.media` 직접 참조 — re-export 정리 병행.
+- [ ] **I-2**: `ui/log_console.py` (1271) — seams: GridTextEdit(+userData/hover) / ConciseLogConsole / 순수헬퍼(예산·절단·spans, Qt 의존이라 ui 잔류).
+- [ ] 제외 — `scripts/heal_matrix.py` (1671): 단일 목적 E2E 드라이버, 정책 범위 `minint/` 한정.
+
 ---
 
 ## 이월 백로그 (전신에서 — 순서 무관)
