@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<title>Format-pick PROPOSAL — entry-picker chrome (draft)</title>
+<style>
+body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
+div { white-space:pre; line-height:1.6; padding:0 8px; }
+h1,h2 { font-size:14px; color:#888; font-weight:normal; margin-top:28px; }
+p.note { color:#5f6a72; font-size:12px; margin:4px 0 8px 8px; }
+</style></head><body>
+<h1>PROPOSAL (draft, hand-composed chrome) — format picker in entry-picker language</h1>
+<p class="note">표 행은 실측분과 바이트 동일. 신규 텍스트는 상태줄 1종뿐. 체크박스 없음 — format은 측별 단일 선택이라 [•] 토글이 없다. 코드 미반영.</p>
+
+<h2>state A — video focus (401+251 selected)</h2>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#e8eaed">────────────────────────────────────────────────────────────────────────────────────────────────────</span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8eaed">PICK FORMATS</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#00D8B4">[401+251] </span><span style="color:#565F89">· Enter: pick</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#e8eaed">  VIDEO FORMATS                                              AUDIO FORMATS                          </span></div>
+<div><span style="color:#e8eaed">  ID       RES       FPS   BITRATE    CODEC       EXT        ID       BITRATE    CODEC        EXT   </span></div>
+<div><span style="color:#4ec9b0">&gt; 401      2160p     30    10.3M      AV1         mp4   </span><span style="color:#e8eaed">   </span><span style="color:#4ec9b0">  251      126k       OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  337      2160p     30    9.8M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  140      128k       AAC-LC       m4a   </span></div>
+<div><span style="color:#e8eaed">  308      1440p     30    5.4M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  250      64k        OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  303      1080p     60    6.1M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">  299      1080p     60    4.8M       H264        mp4   </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">  298      720p      60    3.2M       H264        mp4   </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">Up/Down: move   Left/Right: side   Enter: pick   Esc: cancel                                        </span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#565F89">  ↑↓ move · ←/→ side · Enter: pick · ESC: cancel</span></div>
+<h2>state B — audio focus (401+251 selected, &gt; on 251)</h2>
+<p class="note">선택 민트는 양측 유지, &gt;만 이동 — 현행 의미 그대로.</p>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#e8eaed">────────────────────────────────────────────────────────────────────────────────────────────────────</span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8eaed">PICK FORMATS</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#00D8B4">[401+251] </span><span style="color:#565F89">· Enter: pick</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#e8eaed">  VIDEO FORMATS                                              AUDIO FORMATS                          </span></div>
+<div><span style="color:#e8eaed">  ID       RES       FPS   BITRATE    CODEC       EXT        ID       BITRATE    CODEC        EXT   </span></div>
+<div><span style="color:#4ec9b0">  401      2160p     30    10.3M      AV1         mp4   </span><span style="color:#e8eaed">   </span><span style="color:#4ec9b0">&gt; 251      126k       OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  337      2160p     30    9.8M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  140      128k       AAC-LC       m4a   </span></div>
+<div><span style="color:#e8eaed">  308      1440p     30    5.4M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  250      64k        OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  303      1080p     60    6.1M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">  299      1080p     60    4.8M       H264        mp4   </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">  298      720p      60    3.2M       H264        mp4   </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed">Up/Down: move   Left/Right: side   Enter: pick   Esc: cancel                                        </span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#565F89">  ↑↓ move · ←/→ side · Enter: pick · ESC: cancel</span></div>
+</body></html>

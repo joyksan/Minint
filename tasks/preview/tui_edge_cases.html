@@ -1,63 +1,96 @@
 <!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
-<title>Minint TUI edge cases — scenario combos</title>
+<title>Minint TUI edge cases (measured app output)</title>
 <style>
 body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
 div { white-space:pre; line-height:1.55; }
 h1,h2 { font-size:14px; color:#888; font-weight:normal; }
+p.note { color:#5f6a72; font-size:12px; margin:4px 0 8px 0; }
 </style></head><body>
-<h1>TUI edge cases — scenario combos (same render path as tui_specimen.html)</h1>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- A · first-run FETCH gate ---</span></div>
+<h1>TUI edge cases — 65 lines, measured app output (viewport 1256px)</h1>
+
+<h2>A · 첫실행 게이트</h2>
+<p class="note">READY는 deps+heal을 모두 본 뒤 단발(startup_coordinator.py:419). 부트 직후 TUI는 버전 1줄만.</p>
 <div><span style="color:#e8eaed">SYS     OK      MAIN    Minint v4.0.0</span></div>
-<div><span style="color:#e8eaed">DEPS    FETCH   NODE    node staging...</span></div>
-<div><span style="color:#e8eaed">DEPS    FETCH   YTDL    ytdlp missing or outdated — downloading...</span></div>
-<div><span style="color:#e8eaed">DEPS    OK      YTDL    yt-dlp already available</span></div>
+<div><span style="color:#e8eaed">DEPS    RUN     SETUP   first launch - fetching dependencies</span></div>
+<div><span style="color:#e8eaed">DEPS    FETCH   YTDL    </span><span style="color:#E5E5E5">━━━━━━━━━</span><span style="color:#00D8B4">╸</span><span style="color:#383838">┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·  62% · 8.4 MB/s ·   47.6/47.6 MB</span></div>
+<div><span style="color:#e8eaed">DEPS    FETCH   YTDL    </span><span style="color:#E5E5E5">━━━━━━━━━━━━━━━━</span><span style="color:#e8eaed"> · 100% · extracting...</span></div>
 <div><span style="color:#e8eaed">SYS     READY   MAIN    Environment ready</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- B · normal VOD full sequence ---</span></div>
+<h2>B · 정상 VOD 풀시퀀스</h2>
+<p class="note">단일 타겟 결론은 F12-only라 TUI 무출력(finalizer_handler.py:120).</p>
 <div><span style="color:#e8eaed">ANAL    RUN     YT      analyzing...</span></div>
 <div><span style="color:#e8eaed">ANAL    OK      YT      [Norm] · title</span></div>
-<div><span style="color:#e8eaed">ANAL    OK      YT      </span><span style="color:#7aa2f7">▪ 1080p60  </span><span style="color:#565f89">VOD (public)  </span><span style="color:#808592">AV1  679k  </span><span style="color:#e8eaed">· </span><span style="color:#808592">OPUS 126k · 48kHz </span><span style="color:#b4a7ff">(399·251-2)</span></div>
-<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·   0% · file.mp4 · 0%</span></div>
-<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#e5e5e5">━━━━━━</span><span style="color:#00d8b4">╸</span><span style="color:#383838">┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·  45% · 12.4M/s · file.mp4</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#7AA2F7">▪ </span><span style="color:#b0b6bc">1080p60  </span><span style="color:#7AA2F7">VOD  </span><span style="color:#808592">AV1  </span><span style="color:#808592">679k  </span><span style="color:#e8eaed">· </span><span style="color:#808592">OPUS </span><span style="color:#808592">126k </span><span style="color:#808592">· 48kHz </span><span style="color:#808592">(</span><span style="color:#808592">399</span><span style="color:#808592">·</span><span style="color:#808592">251-2</span><span style="color:#808592">)</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·   0% · file.mp4</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#E5E5E5">━━━━━━</span><span style="color:#00D8B4">╸</span><span style="color:#383838">┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·  45% ·  12.4M/s · file.mp4</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#E5E5E5">━━━━━━━━━━━━━━━━</span><span style="color:#e8eaed"> · 100% · file.mp4</span></div>
 <div><span style="color:#e8eaed">DL      OK      YT      title [399+251-2] (428.75 MB)</span></div>
-<div><span style="color:#e8eaed">DL      DONE    YT      batch finished (success: 1)</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- C · bot-check POT fallback, exhausted ---</span></div>
-<div><span style="color:#ff5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
+<div><span style="color:#e8eaed">DL      DONE    YT      batch finished (success: 2)</span></div>
+<h2>C · 봇차단 POT 폴백 후 고갈</h2>
+<p class="note">POT 승격 실패는 WARN 마감(youtube_vod.py:412). POT RUN/OK 토글은 F12-only.</p>
+<div><span style="color:#FF5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
 <div><span style="color:#e8eaed">POT     RUN     YT      retrying analysis with po token</span></div>
-<div><span style="color:#e8eaed">POT     OK      POT     server running</span></div>
+<div><span style="color:#e8eaed">DL      RUN     POT     starting POT server...</span></div>
+<div><span style="color:#e8eaed">DL      RUN     POT     pot server ready</span></div>
 <div><span style="color:#e8eaed">DL      WARN    YT      bot blocked — fallback exhausted</span></div>
-<div><span style="color:#ff5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
-<div><span style="color:#ff5555">DL      WARN    YT      batch finished (success: 0, fail: 1)</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- D · live record: cancel vs remux-fail vs done ---</span></div>
+<div><span style="color:#FF5555">DL      WARN    YT      batch finished (success: 1, fail: 1)</span></div>
+<h2>D · 라이브 녹화 3종</h2>
+<p class="note">취소분도 부분 저장(live_recorder_handler.py:145). 분모 없는 진행은 바운스 바.</p>
 <div><span style="color:#e8eaed">ANAL    OK      CHZ     [허니츄러스] · 오랜만입니댜 해보고 싶은 게임이 또 생겼어요</span></div>
-<div><span style="color:#e8eaed">                        ▪ 1080p60  LIVE  H264 8.4M  · AAC-LC (hls-1080p)</span></div>
-<div><span style="color:#e8eaed">LIVE    RUN     CHZ     ────━━━━──────── · rec · clip_title.mp4</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#7AA2F7">▪ </span><span style="color:#b0b6bc">1080p60  </span><span style="color:#00D8B4">LIVE  </span><span style="color:#808592">H264 </span><span style="color:#808592">8.4M  </span><span style="color:#e8eaed">· </span><span style="color:#808592">AAC-LC </span><span style="color:#808592">(</span><span style="color:#808592">hls-1080p</span><span style="color:#808592">)</span></div>
+<div><span style="color:#e8eaed">LIVE    RUN     YT      ───────━━━━───── · rec · stream.mp4</span></div>
 <div><span style="color:#e8eaed">LIVE    ABORT   CHZ     partial recording saved: clip_title.mp4</span></div>
-<div><span style="color:#e8eaed">LIVE    RUN     CHZ     ────────━━━━──── · rec · clip_title.mp4</span></div>
-<div><span style="color:#ff5555">LIVE    FAIL    CHZ     live remux failed — FFmpeg exited 1; source retained: out.ts</span></div>
-<div><span style="color:#e8eaed">LIVE    DONE    CHZ     ━━━━━━━━━━━━━━━━ · 100% · saved · clip_title.mp4 (428.75 MB)</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- E · batch txt + mixed outcomes ---</span></div>
-<div><span style="color:#ff5555">BATCH   FAIL    TXT     failed to read txt file</span></div>
-<div><span style="color:#e8eaed">ANAL    OK      YT      [二人称] (11 videos)</span></div>
-<div><span style="color:#e8eaed">                        ▪ AUDIO    VOD             · -</span></div>
+<div><span style="color:#FF5555">LIVE    FAIL    CHZ     live remux failed — FFmpeg exited 1; source retained: out.ts</span></div>
+<div><span style="color:#e8eaed">LIVE    DONE    CHZ     </span><span style="color:#E5E5E5">━━━━━━━━━━━━━━━━</span><span style="color:#e8eaed"> · 100% · 8.4 MB/s · live done (428.75 MB)</span></div>
+<h2>E · 배치 혼합</h2>
+<p class="note">TXT 실패는 BATCH FAIL(main_window.py:943).</p>
+<div><span style="color:#FF5555">BATCH   FAIL    TXT     failed to read txt file</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [ヨルシカ / n-buna Official] · n-buna Official - Videos</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#e8eaed">▪ 80 videos</span></div>
 <div><span style="color:#e8eaed">DL      SKIP    YT      skip - exists (title.mp4)</span></div>
-<div><span style="color:#ff5555">DL      FAIL    YT      network error → retry (F12)</span></div>
-<div><span style="color:#ff5555">DL      WARN    YT      batch finished (success: 1, fail: 1)</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- F · deps self-heal (HEAL scope) ---</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      network error → retry (F12)</span></div>
+<div><span style="color:#FF5555">DL      WARN    YT      batch finished (success: 1, fail: 1)</span></div>
+<h2>F · 자가치유 HEAL</h2>
+<p class="note">HEAL 스코프 5종(youtube_vod.py:223-271).</p>
+<div><span style="color:#e8eaed">DEPS    OK      NODE    node repaired</span></div>
 <div><span style="color:#e8eaed">DL      OK      HEAL    ffmpeg already intact</span></div>
-<div><span style="color:#e8eaed">DL      RUN     HEAL    resolving (homebrew formula)...</span></div>
-<div><span style="color:#e5c07b">DEPS    OK      FFMP    ffmpeg degraded</span></div>
-<div><span style="color:#ff5555">DL      FAIL    HEAL    ffmpeg heal failed</span></div>
-<div><span style="color:#ff5555">DL      FAIL    HEAL    all provisioning failed</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- G · input/edge guards ---</span></div>
-<div><span style="color:#e8eaed">ANAL    FAIL    -       Invalid URL format — missing scheme</span></div>
-<div><span style="color:#e8eaed">SYS     OK      LOG     empty buffer</span></div>
-<div><span style="color:#e8eaed">ANAL    OK      YT      [침착맨] · 의문 투성이 디아틀로프 사건 알아보기 의문 투성이 디아틀로프 사건 알아보기 의문…</span></div>
-<div><span style="color:#ff5555">DL      FAIL    YT      permission denied → check folder permissions</span></div>
-<div><span style="color:#ff5555">DL      FAIL    YT      port conflict → close port or retry</span></div>
+<div><span style="color:#e8eaed">DL      OK      HEAL    ffmpeg ready</span></div>
+<div><span style="color:#e8eaed">DL      OK      HEAL    provisioning ready (2)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    HEAL    ffmpeg heal failed</span></div>
+<div><span style="color:#FF5555">DL      FAIL    HEAL    all provisioning failed</span></div>
+<h2>G · 입력·출력 엣지</h2>
+<p class="note">200자 제목은 뷰포트 절단 … / 에러 원인은 55자 절단(log_emitter_service.py:607).</p>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [채널] · 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… → retry (F12)</span></div>
+<div><span style="color:#FF5555">ANAL    FAIL            Invalid URL format — missing scheme</span></div>
+<div><span style="color:#FF5555">ANAL    FAIL            Invalid URL format: httpx://bad url</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      permission denied → check folder permissions</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      port conflict → close port or retry</span></div>
 <div><span style="color:#e8eaed">DL      WARN    YTDL    [youtube] g8p0vg4rGSg: nsig extraction failed: Some formats may be missing</span></div>
-<div><span style="color:#e8eaed">SYS     WARN    MAIN    shutdown: download worker not stopped (1s) — cancelling then exiting</span></div>
-<div><span style="color:#e8eaed">SYS     OK      MAIN    --- H · chzzk ended-live lifecycle (3 lines, headers kept) ---</span></div>
+<div><span style="color:#FF5555">SYS     FAIL    MAIN    update failed → check logs (F12)</span></div>
+<h2>H · 치지직 종료</h2>
+<p class="note">SKIP은 액션 없이 원인만(error.py:78).</p>
 <div><span style="color:#e8eaed">ANAL    RUN     CHZ     analyzing...</span></div>
-<div><span style="color:#e8eaed">DL      WARN    CHZ     broadcast ended — waiting for close</span></div>
-<div><span style="color:#e8eaed">DL      SKIP    CHZ     broadcast ended (CLOSE)</span></div>
+<div><span style="color:#e8eaed">DL      SKIP    CHZ     broadcast ended</span></div>
+<div><span style="color:#FF5555">ANAL    FAIL    CHZ     auth expired → reconfigure cookies (F12)</span></div>
+<h2>I · 경계값·카드 변형</h2>
+<p class="note">CHZZK→CHZ 단축(allowlist 미등록). 0%/100% 게이지 경계.</p>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [AI 스트리머 루미] · 어젯밤 게임 후기</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#7AA2F7">▪ </span><span style="color:#b0b6bc">1920p60  </span><span style="color:#ce9178">SHORTS  </span><span style="color:#808592">AV1  </span><span style="color:#808592">1.5M  </span><span style="color:#e8eaed">· </span><span style="color:#808592">OPUS </span><span style="color:#808592">140k </span><span style="color:#808592">· 48kHz </span><span style="color:#808592">(</span><span style="color:#808592">399</span><span style="color:#808592">·</span><span style="color:#808592">251-1</span><span style="color:#808592">)</span></div>
+<div><span style="color:#e8eaed">ANAL    OK      YT      [二人称] · 앨범 타이틀</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#7AA2F7">▪ </span><span style="color:#b0b6bc">AUDIO    </span><span style="color:#7AA2F7">VOD  </span><span style="color:#e8eaed">           </span><span style="color:#e8eaed">· </span><span style="color:#808592">OPUS </span><span style="color:#808592">129k </span><span style="color:#808592">· 48kHz </span><span style="color:#808592">(</span><span style="color:#808592">251</span><span style="color:#808592">)</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#e8eaed">▪ ≈1h 5m · 11 videos</span></div>
+<div><span style="color:#e8eaed">                        </span><span style="color:#e8eaed">▪ 5 videos · 3 playlists</span></div>
+<div><span style="color:#e8eaed">DEPS    FETCH   FFMP    </span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·   0%</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:#e8eaed"> ·   0% · file.mp4</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      </span><span style="color:#E5E5E5">━━━━━━━━━━━━━━━━</span><span style="color:#e8eaed"> · 100% · file.mp4</span></div>
+<div><span style="color:#e8eaed">DL      OK      CHZ     completed: clip_title.mp4</span></div>
+<h2>J · 표본(128) 누락분 — 센서스 실측</h2>
+<p class="note">append 17종·raw True 54종 전수 대조. seed는 첫 틱에 덮이고 파일-OK는 비병합 경로에만.</p>
+<div><span style="color:#e8eaed">POT     RUN     POT     starting...</span></div>
+<div><span style="color:#e8eaed">POT     RUN     POT     bot-check detected — starting pot server, retrying once</span></div>
+<div><span style="color:#e8eaed">DL      RUN     YT      downloading...</span></div>
+<div><span style="color:#e8eaed">DL      SKIP    CHZ     no stream url</span></div>
+<div><span style="color:#e8eaed">DL      OK      YT      track01.mp3 (9.42 MB)</span></div>
+<div><span style="color:#e8eaed">DL      OK      CHZ     clip_title.mp4 (428.75 MB)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    MAIN    deps fail (ffmpeg, node) → check network/F12 logs and restart app</span></div>
 </body></html>

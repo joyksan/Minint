@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<title>Minint TUI errors (measured app output)</title>
+<style>
+body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
+div { white-space:pre; line-height:1.55; }
+h1,h2 { font-size:14px; color:#888; font-weight:normal; }
+p.note { color:#5f6a72; font-size:12px; margin:4px 0 8px 0; }
+</style></head><body>
+<h1>TUI errors — 60 lines, measured app output (viewport 1256px)</h1>
+
+<h2>1 · 분류 22종 — ErrorCode taxonomy (stage 무관 동일 텍스트)</h2>
+<p class="note">classify() 실패분은 fallback 3+1종(ANALYSIS_FAILED/DOWNLOAD_FAILED/SETUP_FAILED/UNKNOWN)으로 수렴.</p>
+<div><span style="color:#FF5555">DL      FAIL    YT      not found → check URL (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      bot check → retry with PO token (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      age restricted → sign in (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      auth expired → reconfigure cookies (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      broadcast ended → wait for next broadcast</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      no formats → check availability (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      invalid url → fix URL format</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      network error → retry (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      analysis failed → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      binary incompatible → retry mirror (1/3)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      checksum mismatch → retry mirror (1/3)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      missing → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      corrupt → retry mirror (1/3)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      setup failed → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      build failed → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      verification timeout → retry mirror (1/3)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      download failed → retry (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      port conflict → close port or retry</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      permission denied → check folder permissions</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      unavailable → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      aborted</span></div>
+<div><span style="color:#FF5555">DL      FAIL    YT      unknown error → check logs (F12)</span></div>
+<h2>2 · 표준헬퍼 비-코드 원인 — 미지여도 노출</h2>
+<p class="note">원인 정규화는 매핑 실패 시 원문을 버리지 않는다. build failed (source)는 build failed로 접힘(실측).</p>
+<div><span style="color:#FF5555">SYS     FAIL    MAIN    unhandled RuntimeError → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    NODE    node incomplete → reinstall failed (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    BGUT    bgutil incomplete → reinstall failed: provision skipped (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    FFMP    FfmpegErr.NETWORK → check network (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    FFMP    setup failed → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    POT     NODE_MISSING → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    POT     build failed → check logs (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    POT     dependency install failed → check network (F12)</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    FFMP    bind fail → check logs (F12)</span></div>
+<div><span style="color:#FF5555">SYS     FAIL    MAIN    payload corrupt → reinstall (F12)</span></div>
+<h2>3 · 프로비저닝·실행 FAIL</h2>
+<p class="note">executor FAIL은 pct=100 게이지를 달고 나간다. binary/verifier/updater 원문은 동적.</p>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    provisioning crashed</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    ━━━━━━━━━━━━━━━━ · 100% · download failed: TimeoutError: timed out</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    yt-dlp download failed: TimeoutError: timed out</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    install failed: FileNotFoundError: bin/yt-dlp</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    installed binary version check failed</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    DEPS    worker crash: RuntimeError: boom</span></div>
+<div><span style="color:#FF5555">DEPS    FAIL    YTDL    verification failed: exit code 1 → check logs (F12)</span></div>
+<h2>4 · ANAL free-form + ABORT</h2>
+<p class="note">ABORT 결론(batch finished)은 is_error=False라 흰색. 취소 즉시행은 빨강.</p>
+<div><span style="color:#FF5555">ANAL    FAIL    YT      analysis timeout (45s) - no progress</span></div>
+<div><span style="color:#FF5555">ANAL    FAIL    YT      no formats for pick</span></div>
+<div><span style="color:#FF5555">ANAL    FAIL    YT      no entries for pick</span></div>
+<div><span style="color:#e8eaed">DL      ABORT   YT      batch finished (success: 0)</span></div>
+<h2>5 · yt-dlp 브리지 원문 — 개방 어휘</h2>
+<p class="note">실브리지 메서드 실측. yt-dlp stderr 임의 텍스트가 TUI에 그대로 오른다.</p>
+<div><span style="color:#FF5555">DL      FAIL    YTDL    ERROR: [youtube] abc123: Private video</span></div>
+<div><span style="color:#e8eaed">DL      WARN    YTDL    WARNING: [youtube] abc123: nsig extraction failed</span></div>
+<h2>6 · WARN — 동일 태그 3색 (판정 플래그가 색을 가른다)</h2>
+<p class="note">빨강=실패 포함·주황=복구 중(degraded/rebuild)·흰색=일반 고지. 앞 8종 신규 실측.</p>
+<div><span style="color:#e8eaed">DEPS    WARN    FFMP    ffmpeg missing → restoring...</span></div>
+<div><span style="color:#e8eaed">DEPS    WARN    NODE    node incomplete (npm missing) → restoring...</span></div>
+<div><span style="color:#e8eaed">DEPS    WARN    YTDL    ytdlp missing → restoring...</span></div>
+<div><span style="color:#e8eaed">DEPS    WARN    BGUT    bgutil build missing → restoring...</span></div>
+<div><span style="color:#e8eaed">SYS     WARN    MAIN    ready — input unlocked</span></div>
+<div><span style="color:#e8eaed">DEPS    WARN    YTDL    digest changed — updating</span></div>
+<div><span style="color:#FF5555">SYS     WARN    RAW     raw_log queue overflow: UI mirror dropped</span></div>
+<div><span style="color:#e8eaed">ANAL    WARN    CHZ     chzzk live offline (ENDED) - live/abc123</span></div>
+<div><span style="color:#FF5555">DL      WARN    YT      batch finished (success: 1, fail: 1)</span></div>
+<div><span style="color:#e5c07b">DEPS    WARN    SETUP   restoring components — ffmpeg</span></div>
+<div><span style="color:#e5c07b">DEPS    WARN    SETUP   components need rebuild — bgutil</span></div>
+<div><span style="color:#e8eaed">DL      WARN    MAIN    blocked — analysis failed, fix the URL first</span></div>
+<div><span style="color:#e8eaed">DL      WARN    YT      bot blocked — fallback exhausted</span></div>
+<div><span style="color:#e8eaed">DL      WARN    YTDL    [youtube] g8p0vg4rGSg: nsig extraction failed: Some formats may be missing</span></div>
+<div><span style="color:#e8eaed">DEPS    WARN    YTDL    update 2026.8.1→2026.8.19</span></div>
+</body></html>
