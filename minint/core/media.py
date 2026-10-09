@@ -929,7 +929,8 @@ def entry_confirm_unit(kinds) -> str:
 def format_entry_table(entries, checked=None, focus: int = 0):
     """ENTRY 선택 목록 줄 + 줄별 spans — 콘솔 렌더용 단일 출처.
 
-    entries: [{title, kind("video"|"shorts"|"Playlist"), duration, url}].
+    entries: [{title, kind("video"|"shorts"|"Playlist"), duration, url,
+    count(플리 동영상 수, 없으면 생략)}].
     checked: 선택된 인덱스 집합 (None이면 전체선택). focus: 커서 행.
     returns: (lines, row_ids, line_spans). 데이터줄 row_id=인덱스,
     전체선택줄 row_id="all", 그 외 None. line_spans는 lines와 1:1.
@@ -939,6 +940,15 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     sel = set(range(n)) if checked is None else set(checked)
     focus = max(0, min(int(focus or 0), max(n - 1, 0)))
     kind_w = max([len(str(e.get("kind") or "video")) for e in rows] + [5])
+    # [동적 폭] duration·개수는 표 내용 최대폭 — 고정 8칸 낭비 제거.
+    dur_strs = [_entry_mss(e.get("duration")) for e in rows]
+    dur_w = max([len(d) for d in dur_strs] + [5])
+    cnt_strs = []
+    for e in rows:
+        c = e.get("count")
+        cnt_strs.append(f"({c})"
+                        if isinstance(c, int) and c > 0 else "")
+    cnt_w = max([len(c) for c in cnt_strs] + [0])
 
     lines: list = []
     spans: list = []
@@ -980,12 +990,18 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         marker_role = "pick_sel" if i == focus else "value"
         # [폭 맞춤] 괄호 닫고 빈칸 — `[video   ]`처럼 괄호 안 패딩 금지.
         kind_cell = f"[{kind}]" + " " * (kind_w - len(kind))
-        head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {_entry_mss(e.get('duration')):>8}  "
-        title = str(e.get("title") or "(untitled)")
-        line = head + title
+        dur_cell = f"{dur_strs[i]:>{dur_w}}"
+        head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {dur_cell}  "
         seg = [(marker, marker_role), (f"[{mark}] ", mark_role),
                (f"{i + 1:02d} ", num_role), (f"{kind_cell} ", kind_role),
-               (f"{_entry_mss(e.get('duration')):>8}  ", dur_role), (title, title_role)]
+               (f"{dur_cell}  ", dur_role)]
+        if cnt_w:
+            cnt_cell = f"{cnt_strs[i]:<{cnt_w}}"
+            head += f"{cnt_cell}  "
+            seg.append((f"{cnt_cell}  ", "dim"))
+        title = str(e.get("title") or "(untitled)")
+        line = head + title
+        seg.append((title, title_role))
         emit(line, seg, i)
     emit()
     emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",

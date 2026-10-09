@@ -2575,13 +2575,17 @@ class MainWindow(QMainWindow):
             kind = ItemClassifier.apply_tab_kind(
                 ItemClassifier.classify_entry_kind(e), tab_url)
             dur = e.get("duration")
-            if not isinstance(dur, (int, float)) and kind == "Playlist":
-                mem = [v.get("duration") for v in
-                       expanded.get(e.get("url") or "") or []
-                       if isinstance(v.get("duration"), (int, float))]
-                dur = int(sum(mem)) if mem else None
+            cnt = None
+            if kind == "Playlist":
+                mem = expanded.get(e.get("url") or "") or []
+                if not isinstance(dur, (int, float)):
+                    ds = [v.get("duration") for v in mem
+                          if isinstance(v.get("duration"), (int, float))]
+                    dur = int(sum(ds)) if ds else None
+                cnt = len(mem) or None
             built.append({"title": e.get("title"), "kind": kind,
-                          "duration": dur, "url": e.get("url")})
+                          "duration": dur, "url": e.get("url"),
+                          "count": cnt})
         entries = built
         if not entries:
             raw_log.raw(

@@ -1176,3 +1176,42 @@ def test_entry_open_playlist_without_expansion_stays_unknown():
     main_module.MainWindow._show_entry_menu(fake, data)
     ctrl = fake._format_picker_controller
     assert ctrl.entries[0]["duration"] is None
+
+
+def test_entry_table_dynamic_widths_and_count():
+    """동적 폭 + 플리 개수열 — spans 합=줄 유지."""
+    from minint.core.media import format_entry_table
+
+    rows = [
+        {"title": "a", "kind": "video", "duration": 200, "url": "u1"},
+        {"title": "p", "kind": "Playlist", "duration": 3720,
+         "url": "u2", "count": 22},
+    ]
+    lines, rids, sps = format_entry_table(rows)
+    text = "\n".join(lines)
+    assert "3:20" in text and "1:02:00" in text and "(22)" in text
+    for ln, sp in zip(lines, sps):
+        if sp is not None:
+            assert "".join(t for t, _ in sp) == ln
+    # 개수 없는 표는 개수칸 없이 타이틀이 붙는다
+    lines2, _, _ = format_entry_table(
+        [{"title": "a", "kind": "video", "duration": 200, "url": "u1"}])
+    assert "(22)" not in "\n".join(lines2)
+
+
+def test_entry_open_passes_playlist_count():
+    """P10 — count는 expanded 멤버 수."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    data = {"is_playlist": True, "entries": [
+        {"title": "p", "ie_key": "YoutubeTab", "duration": None,
+         "url": "https://www.youtube.com/playlist?list=x"},
+    ], "expanded": {"https://www.youtube.com/playlist?list=x": [
+        {"title": "v1", "duration": 60, "url": "https://youtu.be/v1"},
+        {"title": "v2", "duration": 120, "url": "https://youtu.be/v2"},
+    ]}}
+    main_module.MainWindow._show_entry_menu(fake, data)
+    ctrl = fake._format_picker_controller
+    assert ctrl.entries[0]["count"] == 2
