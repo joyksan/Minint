@@ -155,3 +155,52 @@ class TestNewSpecEdgeCases:
         assert "SHORTS" in spec
         assert "member" not in spec
         assert "(public)" not in _spec(v, a, kind="VOD", avail="public")
+
+
+class TestAudioOnlyCard:
+    """[A-1] 오디오 전용행 — 비디오는 보여주지 않고 KIND는 유지."""
+
+    def _spans(self, v, a, kind="VOD", audio_only=True):
+        from minint.core.media import format_analysis_card_spans
+
+        return format_analysis_card_spans(
+            v, a, media_kind=kind, availability="public",
+            audio_only=audio_only,
+        )
+
+    def test_audio_only_line_text(self):
+        v = [{"format_id": "401", "height": 2160, "fps": 60,
+              "tbr": 9000, "vcodec": "av01"}]
+        a = [{"format_id": "251", "abr": 141, "acodec": "opus", "asr": 48000}]
+        line = "".join(t for t, _r in self._spans(v, a))
+        assert line == "▪ Audio only  VOD  · OPUS 141k · 48kHz (251)", f"{line!r}"
+
+    def test_audio_only_keeps_gold_roles_and_kind(self):
+        from minint.ui.theme import LOG_COLOR_KIND_AUDIOONLY
+
+        v = [{"format_id": "401", "height": 2160, "fps": 60,
+              "tbr": 9000, "vcodec": "av01"}]
+        a = [{"format_id": "251", "abr": 141, "acodec": "opus"}]
+        spans = self._spans(v, a, kind="SHORTS")
+        by_role: dict = {}
+        for text, role in spans:
+            by_role.setdefault(role, []).append(text)
+        gold = "".join(by_role.get("kind_audioonly", []))
+        assert "▪" in gold and "Audio only" in gold, f"{spans!r}"
+        assert any("SHORTS" in t for t, r in spans if r == "kind_shorts"), f"{spans!r}"
+        assert LOG_COLOR_KIND_AUDIOONLY == "#e3bd45"
+
+    def test_audio_only_hides_video_id(self):
+        v = [{"format_id": "401", "height": 2160, "fps": 60,
+              "tbr": 9000, "vcodec": "av01"}]
+        a = [{"format_id": "251", "abr": 141, "acodec": "opus"}]
+        line = "".join(t for t, _r in self._spans(v, a))
+        assert "401" not in line and "2160p" not in line and "AV1" not in line
+
+    def test_default_stays_video_card(self):
+        """기본값(False)은 기존 비디오 카드 — 회귀 방지."""
+        v = [{"format_id": "398", "height": 720, "fps": 25,
+               "tbr": 51, "vcodec": "av01.0.05M.08"}]
+        a = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
+        assert "720p25" in _spec(v, a)
+        assert "Audio only" not in _spec(v, a)

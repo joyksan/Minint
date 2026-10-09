@@ -34,6 +34,7 @@ from minint.ui.theme import (
     LOG_COLOR_ERROR,
     LOG_COLOR_FORMAT_ID,
     LOG_COLOR_INFO,
+    LOG_COLOR_KIND_AUDIOONLY,
     LOG_COLOR_KIND_LIVE,
     LOG_COLOR_KIND_PLAYLIST,
     LOG_COLOR_KIND_SHORTS,
@@ -1287,6 +1288,8 @@ def _role_color(role: str) -> str:
         "kind_shorts": LOG_COLOR_KIND_SHORTS,
         "kind_live": LOG_COLOR_KIND_LIVE,
         "kind_playlist": LOG_COLOR_KIND_PLAYLIST,
+        # [A-1] 오디오 전용 모드 — RES 슬롯 한정 (흰 본문 인접 금지).
+        "kind_audioonly": LOG_COLOR_KIND_AUDIOONLY,
         "pick_sel": LOG_COLOR_ACCENT,
         "bar_filled": LOG_COLOR_BAR_FILLED,
         "bar_head": LOG_COLOR_BAR_HEAD,

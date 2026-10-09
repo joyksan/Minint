@@ -433,6 +433,7 @@ def format_analysis_card_spans(
     media_kind: str = "",
     availability: str = "",
     widths: dict | None = None,
+    audio_only: bool = False,
 ) -> list[tuple[str, str]]:
     """분석 카드 2행 — E4 A안 고정폭 조판 (B5 spans 계승).
 
@@ -440,6 +441,10 @@ def format_analysis_card_spans(
     고정 구간: `▪`+res7+2칸 · codec4+1칸+br5+1칸 · `·`+acodec4+1칸+abr5 · asr 8칸.
     가변 구간: IDs · KIND (avail). 선택이 바뀌어도 고정 구간 열이 어긋나지 않는다.
     asr 없으면 8칸 공백 (A안 폭 고정). ID는 실제 ID만 — 단독 `(251)`, 쌍 `(399·251)`.
+
+    [A-1 오디오 전용행] `audio_only=True`면 비디오 슬롯을 내리고
+    `▪ Audio only  KIND · ACODEC abr asr (aid)`를 낸다 — `▪`·`Audio only`는
+    `kind_audioonly`(골드), KIND는 기존 종류색 유지. ID는 오디오만.
 
     [실측 수정 3b] `widths`가 있으면 그 폭을 쓴다 (`card_field_widths`로
     분석별 계산). 없으면 상수 하한 — 기존 호출·테스트 불변.
@@ -482,8 +487,15 @@ def format_analysis_card_spans(
         res = "AUDIO"
 
     spans: list[tuple[str, str]] = []
-    spans.append(("▪ ", "lead"))
-    spans.append((_pad_to(res, w["res"]) + "  ", "lead"))
+    audio_mode = bool(audio_only)
+    if audio_mode:
+        # [A-1] 해상도 슬롯 대신 `Audio only` — KIND는 유지 (종류 구분자).
+        # 비디오 목록이 있어도 보여주지 않는다 (받는 게 오디오뿐이므로).
+        spans.append(("▪ ", "kind_audioonly"))
+        spans.append(("Audio only  ", "kind_audioonly"))
+    else:
+        spans.append(("▪ ", "lead"))
+        spans.append((_pad_to(res, w["res"]) + "  ", "lead"))
     # [U17] KIND를 해상도 바로 뒤로 — ID가 길어져도 종류가 끝으로
     # 밀려나지 않는다.
     # [2026-10-09 종류별 색] pick `.t-*` 어휘를 카드로 확장. VOD는 기존
@@ -498,10 +510,10 @@ def format_analysis_card_spans(
         "PLAYLIST": "kind_playlist",
     }.get(kind, "accent" if kind == "VOD" else "subtle")
     spans.append((f"{kind}  ", kind_role))
-    if top_v:
+    if top_v and not audio_mode:
         spans.append((_pad_to(v_short, w["vcodec"]) + " ", "dim"))
         spans.append((_pad_to(v_br, w["vbr"]) + " ", "dim"))
-    else:
+    elif not audio_mode:
         # 오디오 전용 — v 슬롯은 공백으로 (열 맞춤, A안 폭 고정).
         spans.append((" " * (w["vcodec"] + 1 + w["vbr"] + 1), "value"))
     spans.append(("· ", "dim"))
@@ -520,7 +532,8 @@ def format_analysis_card_spans(
     a_fid = str((top_a or {}).get("format_id") or (top_a or {}).get("id") or "").strip()
     # ID는 실제 ID만 토큰 분리 — 라벤더 식별 유지 (B5 계승).
     # [표시 단축] 화면에는 짧은 ID — 매칭은 원본 ID로 행 데이터에서 한다.
-    ids = [x for x in (v_fid, a_fid) if x]
+    # [A-1] 오디오 모드는 오디오 ID만 — 비디오는 받지 않으므로 제시하지 않는다.
+    ids = [x for x in ((a_fid,) if audio_mode else (v_fid, a_fid)) if x]
     disp = [short_display_id(x) for x in ids]
     if disp:
         # [사용자 지정] ID 토큰 전체를 연보라로 — 괄호·구분자 포함.
@@ -552,12 +565,14 @@ def format_analysis_card(
     a_list: list,
     media_kind: str = "",
     availability: str = "",
+    audio_only: bool = False,
 ) -> str:
     """E4 카드 str 래퍼 — spans 합과 동일 보장."""
     return "".join(
         text
         for text, _role in format_analysis_card_spans(
-            v_list, a_list, media_kind=media_kind, availability=availability
+            v_list, a_list, media_kind=media_kind, availability=availability,
+            audio_only=audio_only,
         )
     )
 

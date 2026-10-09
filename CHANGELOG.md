@@ -8,6 +8,14 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 분석 카드 오디오 전용행 + 골드 종류색 (feat, Phase A-1)
+
+#### 변경
+
+- **오디오 전용행** — `audio_only` 설정 시 카드 2행이 `▪ Audio only  KIND · ACODEC abr asr (aid)`로 전환. 비디오는 받지 않으므로 보여주지 않고, KIND(VOD/LIVE/CLIP/SHORTS…)는 종류 구분자라 유지. 자동 분석·수동 선택 확정 양쪽 호출부에 설정値を 배선.
+- **`kind_audioonly` 골드 `#e3bd45`** — `▪`·`Audio only` 전용 (`LOG_COLOR_KIND_AUDIOONLY`, `tasks/preview/palette.html` adopted). `AUDIO` 종류 자체는 subtle 유지 — 골드는 모드 표시 전용, 흰 본문 인접 금지.
+- **회귀** — 신규 4건 포함 전체 테스트 스위트(1663 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 포맷 선택기 EXT열 폐지·오디오 ASR열 추가 (feat)
 
 #### 변경

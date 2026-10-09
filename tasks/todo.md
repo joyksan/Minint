@@ -83,3 +83,53 @@
 uv run pytest tests/ -q
 uv run ruff check minint/ scripts/ tests/
 ```
+
+---
+
+## Phase A — 오디오만 다운로드 풀스택 (2026-10-10 사용자 지정)
+
+> 배경: `audio_only`+`container(mp3/m4a/webm)` 풀스택은 YouTube-VOD 전용으로만
+> 배선돼 있음 (`options.py`+`client_opts.py:54-61`). YouTube-LIVE는 미배선,
+> 치지직-LIVE는 `-vn`만 되고 컨테이너가 mp4로 강제됨, 라이브 썸네일 코드 없음
+> (2026-10-10 전수 grep 실측). 원칙: 항목 착수 전 전수 grep → 수정 →
+> `pytest` + `ruff` → 1 Task = 1 커밋.
+
+- [x] **A-0 카드 문구·색 결정 (코드 손대기 전)**: 오디오만 모드 카드 2행은
+  `▪ Audio only  KIND · ACODEC abr asr (aid)` — `Audio only` 전용 색상은
+  **gold `#e3bd45` 확정** (2026-10-10, `#ffd700`에서 채도 살짝↓ — 사용자 지정,
+  bg 10.76:1·value 1.50:1, `tasks/preview/palette.html` adopted 등록).
+  정직한 기록: 채도를 내리면 WARN 앰버와 Δ24로 바(Δ42)를 못 넘는다 (후보군 전멸
+  실측). 앰버는 전행 verdict·골드는 RES 슬롯이라 위치로 분리하는 것으로 수용.
+  **`▪` 리드도 함께 골드** (스틸 잔류 금지) — KIND는 기존 색 유지.
+  value Δ 1.50이라 흰 본문 인접 사용 금지. theme.py 배선은 A-1에서.
+  KIND(VOD/LIVE/CLIP/SHORTS…)는 유지 — 미디어 종류 구분자라 생략 금지.
+- [x] **A-1 분석 카드 오디오 전용행** (`core/media.py:413` `format_analysis_card_spans`):
+  `audio_only`면 비디오 스펙(res·vcodec·vbr) 슬롯을 내리고 `Audio only KIND · …`
+  행을 조판. `audio_only` 플래그 운반 경로(analyzer → main_window → card 호출부)
+  착수 전 전수 grep. DoD: 카드 테스트 + 수동 분석 1건(오디오행目視).
+- [ ] **A-2 선택기 오디오 목록만** (YouTube-LIVE는 제외 — 레코더 구조상 불가):
+  오디오만 모드에서 포맷 선택기는 AUDIO 열만 표시. VIDEO 열 제거 시
+  `picker_audio_start`·클릭 매핑·`row_ids` 동반 수정 여부 grep. DoD: pick 테스트 전량.
+- [ ] **A-3 치지직 V+A 분리 목록** (비디오·클립·라이브): 현재 결합형(V+A 한 행)을
+  v/a 분리 목록으로 만든다. 분석기(`analyze_chzzk_*`)가 무엇을 주는지 착수 전
+  전수 grep — 분리 정보가 없으면 목록 생성 불가이므로 A-3가 전체 선행 조건.
+  DoD: 분리 목록 단위 테스트 + 수동 pick 1건.
+- [ ] **A-4 치지직 라이브 오디오 컨테이너 추종** (`mp3/m4a/webm`):
+  순서대로 — ① `naming.py:53` `.mp4` 하드코딩 해제 ② `prepare_live_paths:145-147`·
+  `_remux:170-172` mp4/mkv 게이트에 오디오 컨테이너 허용 ③ `-c copy` 대신
+  컨테이너별 오디오 트랜스코딩. **코덱 삼체제 확정** (2026-10-10):
+  `mp3 → MP3(libmp3lame)·.mp3` / `m4a·mp4a → AAC·.m4a` (둘 다 현행 유지,
+  재인코딩이라 소스 불문) / `webm → OPUS·.webm` (opus 소스는 passthrough,
+  아니면 libopus 트랜스코딩 — 현행 "변환 없음"이면 AAC 소스가 `.m4a`로 새는
+  결함이 있어 폴백으로 바로잡는다) / **`mkv → OPUS·.mkv` (2026-10-10 추가 —
+  opus 담으면서 썸네일 박히는 컨테이너. opus 소스 passthrough, 아니면 libopus.
+  `AUDIO_CONTAINER_OPTIONS`에 mkv 추가 + 썸네일 PP는 mkv branch 정식 지원)**.
+  치지직 VOD
+  (`chzzk.py:149-199`, 원본 직수신)도 범위 포함 여부 A-3 실측 후 결정.
+  DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브 확인.
+- [ ] **A-5 썸네일 합성** (오디오 산출물에 썸네일 첨부): ① VOD `EmbedThumbnail`은
+  주입되나 `writethumbnail` 설정 0건 — 실측 후 누락이면 추가 ② 라이브
+  `thumb_url` 데드 파라미터(`live_recorder_handler.py:138`, 호출자 0건)에
+  분석 썸네일 URL 배선 + 리먹스 시 첨부. DoD: 산출물에 썸네일 내장 확인 1건.
+- [ ] **비목표**: YouTube-LIVE 오디오만 (레코더가 `-c copy` TS 고정 — 별도 설계 필요),
+  결합표(`yt-dlp -F` 순서) 열 변경.

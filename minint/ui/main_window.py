@@ -1542,6 +1542,8 @@ class MainWindow(QMainWindow):
                 v_list, a_list, media_kind=media_kind, availability=availability,
                 # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
                 widths=card_field_widths(v_list, a_list),
+                # [A-1] 오디오 전용행 — 설정이 켜져 있으면 비디오를 보여주지 않는다.
+                audio_only=bool(self.cfg.get("audio_only", False)),
             )
             summary_2nd_line = "".join(text for text, _role in summary_spans)
         if summary_2nd_line.strip():
@@ -3303,6 +3305,8 @@ class MainWindow(QMainWindow):
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
             availability=str(info.get("availability") or "").strip(),
             widths=card_field_widths(full, full_a),
+            # [A-1] 수동 선택 확정도 오디오 전용행을 유지한다.
+            audio_only=bool(self.cfg.get("audio_only", False)),
         )
         summary = "".join(text for text, _role in summary_spans)
         replace_component = getattr(self.console, "replace_component", None)
