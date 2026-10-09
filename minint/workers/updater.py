@@ -55,8 +55,9 @@ class UpdateWorker(QThread):
                 self._do_check()
         except Exception as e:  # noqa: BLE001 — 워커 크래시를 raw 버스 기록 후 정리 발행
             traceback.print_exc()
-            raw_log.raw("deps", LogEvent(stage="DEPS", status="FAIL", scope="DEPS",
-                                         msg=f"worker crash: {e}", is_error=True), to_tui=True)
+            raw_log.raw("deps", emit_error_standard(
+                "DEPS", "DEPS", "worker crash", f"{type(e).__name__}: {e}"),
+                to_tui=True)
             if self.upgrade:
                 self.upgrade_done.emit(False, "worker crash", 0, 0)
             else:

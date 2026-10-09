@@ -2498,10 +2498,8 @@ class MainWindow(QMainWindow):
         if not entries:
             raw_log.raw(
                 "anal",
-                LogEvent(
-                    stage="ANAL", status="FAIL", scope=platform_tag,
-                    msg="no entries for pick", is_error=True,
-                ),
+                log_emitter.emit_error_standard(
+                    "ANAL", platform_tag, "no entries for pick", ""),
                 to_tui=True,
             )
             self.update_ui_state()

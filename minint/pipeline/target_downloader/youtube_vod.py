@@ -9,7 +9,10 @@ import os
 import time
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_event
+from minint.core.diagnostics.log_emitter_service import (
+    emit_error_standard,
+    emit_event,
+)
 
 # [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
 # 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
@@ -223,7 +226,7 @@ def _provision_sync(label: str, component: str | None) -> bool:
         )
         raw_log.raw(
             "dl",
-            emit_event("DL", "FAIL", "HEAL", f"{label} heal failed", is_error=True),
+            emit_error_standard("DL", "HEAL", f"{label} heal failed", ""),
             to_tui=True,
         )
         return False
@@ -248,7 +251,7 @@ def _provision_sync(label: str, component: str | None) -> bool:
             log_f12_net("[heal] all provisioning returned no success", is_error=True)
             raw_log.raw(
                 "dl",
-                emit_event("DL", "FAIL", "HEAL", "all provisioning failed", is_error=True),
+                emit_error_standard("DL", "HEAL", "all provisioning failed", ""),
                 to_tui=True,
             )
             return False
@@ -265,7 +268,7 @@ def _provision_sync(label: str, component: str | None) -> bool:
         )
         raw_log.raw(
             "dl",
-            emit_event("DL", "FAIL", "HEAL", f"{label} heal failed", is_error=True),
+            emit_error_standard("DL", "HEAL", f"{label} heal failed", ""),
             to_tui=True,
         )
         return False
