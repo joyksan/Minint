@@ -8,6 +8,40 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 진행률 바 민트 헤드 3색 spans 보존 및 펄스바 규격 명세화 (fix/docs)
+
+#### 변경
+
+- **진행률 제자리 갱신 spans 보존 (`_update_progress_line`)** — `log_console.append()`에서
+  진행률 갱신(`component_id` & `is_progress=True`) 및 완료 시 `_update_progress_line`으로
+  `spans`와 `verdict`를 전달하지 않고 버퍼 엔트리에서도 누락하여, 다운로드 진행 바가
+  단일 흰색으로 폴백되던 결함 수정.
+- **spans 우선순위 보장** — `_insert_clamped()`에서 `spans`가 유효할 경우 `fg_color` 단일 칠하기보다
+  항상 `_line_segments`를 거쳐 3색(`bar_head` `#00D8B4` 민트, `bar_filled` `#E5E5E5`, `bar_empty` `#383838`)이
+  정확하게 렌더링되도록 보장.
+- **로깅 정책 가이드 갱신 (`LOGGING_POLICY.md`)** — 3.1절에 3색 바 spans 토큰 명세를 명기하고,
+  3.2절에 라이브 녹화·의존성 빌드 등에 사용되는 불확정 바운싱 펄스 바(`make_bouncing_bar`) SSOT 사양 추가.
+
+### 2026-10-10 — v4.0.0 : 라이브 0% 동결·좀비·stale 바이트코드 해소 (fix)
+
+#### 변경
+
+- **릴레이 `read1` 전환** — 블로킹 `read(256KB)`가 버퍼가 찰 때까지
+  반환하지 않아 저비트레이트·시작 구간 틱·바이트가 멈췄다 (0% 동결,
+  가짜 릴레이 재현). `read1`은 가용한 만큼 즉시 반환 (EOF 계약 동일).
+- **릴레이 킬 트리화** — bare `kill()` + suppress가 실패를 숨겨 취소 후에도
+  ffmpeg가 터미널에서 계속 받았다. `kill_tree` + 생존 확인 + F12 기록.
+  Mock 대역은 pid 타입으로 분기 (커널 호출 재귀·전역 패치 함정 회피).
+  `kill_live_process`도 동일 경로로 통일.
+- **취소 DONE 무음** — 취소분 `live done (0.00 B)` DONE이 ABORT와 겹치던
+  것을 `handle_stream_finish` ABORT 단일 표면으로 정리.
+- **spans/blank 순서 교정** — continuation 블랭크를 spans 합성보다 먼저
+  적용. 어긋나면 헤더가 부활·중복된다.
+- **stale 바이트코드 purge** — ChzzkTube 시절 `__pycache__` 61건 제거
+  (일부는 현행 소스와 mtime·크기 일치로 그대로 실행되고 있었다).
+  바 글리프 진실: 확정 `━`/`╸`/`┈`, 펄스 `─`/`━` — `·` empty는 구 코드.
+- **회귀** — 신규 3건(`test_live_relay`). Suite 1615 passed / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 플레이리스트 내 단독 영상 URL 스마트 정규화 (fix/feat)
 
 #### 변경

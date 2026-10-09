@@ -327,3 +327,105 @@ class TestTagVocabulary:
                               {"is_error": True, "tag": "tag_chzzk"}, spans)
         assert segs[0] == ("CHZZK   ", LOG_COLOR_TAG_CHZZK), f"태그 소실: {segs}"
         assert segs[1] == ("clip.mp4", LOG_COLOR_ERROR), f"msg 빨강 소실: {segs}"
+
+
+class TestProgressLineSpansPreservation:
+    """진행률 라인 갱신 및 완료 시 spans/verdict 보존 및 3색 바 렌더링 검증."""
+
+    def test_progress_line_preserves_spans_and_verdict(self, qapp):
+        from PySide6.QtWidgets import QTextEdit
+
+        from minint.ui.log_console import ConciseLogConsole
+
+        te = QTextEdit()
+        te.resize(800, 600)
+        te.show()
+        console = ConciseLogConsole(te)
+
+        spans = [
+            ("YOUTUBE ", "tag_youtube"),
+            ("━━━━", "bar_filled"),
+            ("╸", "bar_head"),
+            ("┈┈┈┈┈┈┈┈┈┈┈", "bar_empty"),
+            (" ·  28% ·   3.2M/s · title.mp4", "value"),
+        ]
+        verdict = {"tag": "tag_youtube", "is_error": False}
+
+        # 1. 진행률 등록 (첫 틱)
+        console.append(
+            "YOUTUBE ━━━━╸┈┈┈┈┈┈┈┈┈┈┈ ·  28% ·   3.2M/s · title.mp4",
+            component_id="dl_task_1",
+            is_progress=True,
+            spans=spans,
+            verdict=verdict,
+        )
+        assert len(console._buffer) == 1
+        entry = console._buffer[0]
+        assert entry.get("spans") == spans
+        assert entry.get("verdict") == verdict
+        assert entry.get("is_progress") is True
+
+        # 2. 진행률 제자리 갱신 (두 번째 틱)
+        spans_updated = [
+            ("YOUTUBE ", "tag_youtube"),
+            ("━━━━━━━", "bar_filled"),
+            ("╸", "bar_head"),
+            ("┈┈┈┈┈┈┈┈", "bar_empty"),
+            (" ·  50% ·   4.5M/s · title.mp4", "value"),
+        ]
+        console.append(
+            "YOUTUBE ━━━━━━━╸┈┈┈┈┈┈┈┈ ·  50% ·   4.5M/s · title.mp4",
+            component_id="dl_task_1",
+            is_progress=True,
+            spans=spans_updated,
+            verdict=verdict,
+        )
+        assert len(console._buffer) == 1
+        entry_updated = console._buffer[0]
+        assert entry_updated.get("spans") == spans_updated
+        assert entry_updated.get("verdict") == verdict
+
+        # 3. 진행 완료 (is_progress=False 제자리 확정)
+        done_spans = [("YOUTUBE ", "tag_youtube"), ("done: title.mp4", "value")]
+        console.append(
+            "YOUTUBE done: title.mp4",
+            component_id="dl_task_1",
+            is_progress=False,
+            spans=done_spans,
+            verdict=verdict,
+        )
+        assert len(console._buffer) == 1
+        entry_done = console._buffer[0]
+        assert entry_done.get("is_progress") is False
+        assert entry_done.get("spans") == done_spans
+
+    def test_progress_bar_segment_colors_with_mint_head(self):
+        from minint.ui.log_console import _line_segments
+        from minint.ui.theme import (
+            LOG_COLOR_BAR_EMPTY,
+            LOG_COLOR_BAR_FILLED,
+            LOG_COLOR_BAR_HEAD,
+            LOG_COLOR_TAG_YOUTUBE,
+            LOG_COLOR_VALUE,
+        )
+
+        spans = [
+            ("YOUTUBE ", "tag_youtube"),
+            ("━━━━", "bar_filled"),
+            ("╸", "bar_head"),
+            ("┈┈┈┈┈┈┈┈┈┈┈", "bar_empty"),
+            (" ·  28%", "value"),
+        ]
+        line = "YOUTUBE ━━━━╸┈┈┈┈┈┈┈┈┈┈┈ ·  28%"
+        segs = _line_segments(line, is_error=False, is_status=False, verdict=None, spans=spans)
+
+        assert segs == [
+            ("YOUTUBE ", LOG_COLOR_TAG_YOUTUBE),
+            ("━━━━", LOG_COLOR_BAR_FILLED),
+            ("╸", LOG_COLOR_BAR_HEAD),
+            ("┈┈┈┈┈┈┈┈┈┈┈", LOG_COLOR_BAR_EMPTY),
+            (" ·  28%", LOG_COLOR_VALUE),
+        ]
+        # 민트 헤드 색상이 정확히 #00D8B4 인지 검증
+        assert LOG_COLOR_BAR_HEAD.upper() == "#00D8B4"
+

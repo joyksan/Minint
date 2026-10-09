@@ -330,7 +330,7 @@ class ConciseLogConsole:
         if component_id and is_progress:
             self._update_progress_line(
                 component_id, clean_msg, is_error, fg_color, no_wrap,
-                media_ref=media_ref)
+                media_ref=media_ref, spans=spans, verdict=verdict)
             return
 
         # 진행률 완료: 진행 중이던 기존 버퍼 엔트리의 is_progress를 False로 잠그고 제자리 확정
@@ -341,6 +341,8 @@ class ConciseLogConsole:
                 self._buffer[idx]["is_progress"] = False
                 self._buffer[idx]["is_status"] = False
                 self._buffer[idx]["is_error"] = is_error
+                self._buffer[idx]["spans"] = spans
+                self._buffer[idx]["verdict"] = verdict
             # 버퍼 제자리 라인을 완료 메시지로 갱신한 뒤 즉시 화면에 확정 박제!
             self.reflow()
             return
@@ -527,6 +529,7 @@ class ConciseLogConsole:
     def _update_progress_line(
         self, component_id: str, msg: str, is_error: bool, fg_color: str,
         no_wrap: bool, media_ref: str | None = None,
+        spans: list | None = None, verdict: dict | str | None = None,
     ):
         """특정 컴포넌트의 진행률 라인을 갱신 (버퍼 교체 + surgical).
 
@@ -549,6 +552,8 @@ class ConciseLogConsole:
             "component_id": component_id,
             "is_progress": True,
             "media_ref": media_ref,
+            "spans": spans,
+            "verdict": verdict,
         }
         if idx is not None and 0 <= idx < len(self._buffer) and (
                 self._buffer[idx].get("component_id") == component_id):
@@ -899,7 +904,7 @@ class ConciseLogConsole:
                     color = (LOG_COLOR_ACCENT if line.startswith("> ")
                              else LOG_COLOR_VALUE)
                     self._insert_text(cursor, line, color)
-                elif fg_color is not None:
+                elif fg_color is not None and spans is None:
                     self._insert_text(cursor, line, fg_color)
                 else:
                     for seg_text, color in _line_segments(

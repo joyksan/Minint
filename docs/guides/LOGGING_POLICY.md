@@ -168,6 +168,8 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 
 ## 3. 진행률 바 조판 규격
 
+### 3.1 확정 진행률 바 (Sleek Dash & Head)
+
 ```text
 <GAUGE> · <PCT>% · <SPEED> · <NM> · <MSG>
 ```
@@ -176,10 +178,31 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 - `GAUGE`: **고정 16블록** (Sleek Dash & Head 프레임리스) — **선두 배치**
   - Filled `━` (U+2501) · Head `╸` (U+2578) · Empty `┈` (U+2508)
   - 예: `━━━━━━━╸┈┈┈┈┈┈┈┈` (65%)
+  - **색상 토큰 (`spans`)**:
+    - `bar_filled`: `#E5E5E5`
+    - `bar_head`: `#00D8B4` (시그니처 민트)
+    - `bar_empty`: `#383838` (다크 딤 트랙)
 - `PCT`: 3폭 숫자 + `%` = **총 4폭** 우측 정렬 (`0%`, `65%`, `100%`)
 - `SPEED`: 짧으면 **8폭** 우측 정렬 (`12.4M/s`), 길면 절단 없이 그대로 (`0.10 MB/s`) — 앞자리 슬라이스 금지. `M/s` 형식(공백 없음) 통일
 - `NM`: 다운로드량(`47.6/47.6 MB`) — DEPS 경로 전용, 14폭 우측 정렬
-- **원칙**: 발행자는 수치를 `LogEvent` 필드(`pct`, `speed`, `bar_frac`)로만 실어 보내고, 조립은 렌더러가 단일 지점에서 수행한다.
+- **원칙**: 발행자는 수치를 `LogEvent` 필드(`pct`, `speed`, `bar_frac`)로만 실어 보내고, 조립은 렌더러가 단일 지점에서 수행한다 (`spans` 보존 파이프라인 필수).
+
+### 3.2 불확정 바운싱 펄스 바 (Bouncing Pulse Bar)
+
+총량(전체 파일 크기나 종료 시점)을 사전에 알 수 없는 무기한 진행 작업(예: 실시간 라이브 스트림 녹화, Node.js 빌드, npm 패키지 컴파일 등)에 적용하는 활동성 인디케이터 규격.
+
+```text
+<BOUNCE_GAUGE> · <SPEED> · <MSG>
+```
+
+- **SSOT 함수**: `minint.core.diagnostics.log_emitter_service.make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str`
+- **글리프 규격**:
+  - Track `─` (U+2500) 위를 4블록 펄스 헤드 `━` (U+2501)가 왕복(Bounce) 이동.
+  - 고정 폭: 16블록 (`span = width - block_size = 12`, 왕복 주기 24틱).
+  - 예시: `───━━━━─────────` (step에 따라 좌우로 유려하게 이동)
+- **조판 원칙**:
+  - 분모가 존재하지 않으므로 백분율 왜곡 방지를 위해 `pct`와 `bar_frac`는 `None`으로 비워두고, `msg` 전두부에 게이지 문자열로 직접 조립하여 전송한다.
+  - TUI 콘솔 제자리 갱신(`component_id` 지정 및 `is_progress=True`)을 통해 단일 행 내에서 왕복 애니메이션을 실현한다.
 
 ---
 
