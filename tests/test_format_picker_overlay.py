@@ -1142,3 +1142,37 @@ def test_entry_confirm_prepends_time():
     ])
     card = [msg for cid, msg in replaced if cid == "spec-7"]
     assert card and "▪ 2m · 2/2 videos selected" in card[0], card
+
+
+def test_entry_open_shows_playlist_member_total():
+    """P10 — 플리 행에 전개 멤버 합 시간 (버리면 낭비)."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    data = {"is_playlist": True, "entries": [
+        {"title": "p", "ie_key": "YoutubeTab", "duration": None,
+         "url": "https://www.youtube.com/playlist?list=x"},
+    ], "expanded": {"https://www.youtube.com/playlist?list=x": [
+        {"title": "v1", "duration": 60, "url": "https://youtu.be/v1"},
+        {"title": "v2", "duration": 120, "url": "https://youtu.be/v2"},
+        {"title": "v3", "url": "https://youtu.be/v3"},
+    ]}}
+    main_module.MainWindow._show_entry_menu(fake, data)
+    ctrl = fake._format_picker_controller
+    assert ctrl.entries[0]["duration"] == 180
+
+
+def test_entry_open_playlist_without_expansion_stays_unknown():
+    """P10 — 전개 없으면 --:-- 유지."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    data = {"is_playlist": True, "entries": [
+        {"title": "p", "ie_key": "YoutubeTab", "duration": None,
+         "url": "https://www.youtube.com/playlist?list=x"},
+    ]}
+    main_module.MainWindow._show_entry_menu(fake, data)
+    ctrl = fake._format_picker_controller
+    assert ctrl.entries[0]["duration"] is None

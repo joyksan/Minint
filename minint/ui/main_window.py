@@ -2563,14 +2563,26 @@ class MainWindow(QMainWindow):
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
         raw_entries = data.get("entries") or []
         tab_url = getattr(self, "base_anim_url", "") or ""
-        entries = [
-            {"title": e.get("title"),
-             "kind": ItemClassifier.apply_tab_kind(
-                 ItemClassifier.classify_entry_kind(e), tab_url),
-             "duration": e.get("duration"),
-             "url": e.get("url")}
-            for e in raw_entries if (e.get("url") or "").strip()
-        ]
+        # [P10] 플리 행 시간 — 전개 멤버 합. 가져온 데이터 버리면 낭비.
+        # 전달 payload 우선, 없으면 저장 분석분 (배치 표는 url 매칭이라 stale 무해).
+        expanded = (data.get("expanded")
+                    or ((getattr(self, "extracted_data", None) or {})
+                        .get("expanded")) or {})
+        built = []
+        for e in raw_entries:
+            if not (e.get("url") or "").strip():
+                continue
+            kind = ItemClassifier.apply_tab_kind(
+                ItemClassifier.classify_entry_kind(e), tab_url)
+            dur = e.get("duration")
+            if not isinstance(dur, (int, float)) and kind == "Playlist":
+                mem = [v.get("duration") for v in
+                       expanded.get(e.get("url") or "") or []
+                       if isinstance(v.get("duration"), (int, float))]
+                dur = int(sum(mem)) if mem else None
+            built.append({"title": e.get("title"), "kind": kind,
+                          "duration": dur, "url": e.get("url")})
+        entries = built
         if not entries:
             raw_log.raw(
                 "anal",
