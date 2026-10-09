@@ -2840,14 +2840,18 @@ class MainWindow(QMainWindow):
             pass
 
     def _clear_pick_key_handler(self) -> None:
-        """pick 입력 장치 해제 — 키 가로채기 + 클릭 + URL 잠금 + 포커스 복원."""
+        """pick 입력 장치 해제 — 키 가로채기 + 클릭 + URL 잠금 해제 + 본체 포커스."""
         if getattr(self, "action_bar", None) is not None:
             self.action_bar.pick_key_handler = None
             try:
                 self.action_bar.url_input.setReadOnly(False)
-                self.action_bar.url_input.setFocus()
+                self.action_bar.url_input.deselect()
             except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
                 pass
+        try:
+            self.setFocus()
+        except Exception:  # noqa: BLE001, S110 — 포커스 이동 실패 무시
+            pass
         try:
             app = QApplication.instance()
             if app is not None:
