@@ -39,10 +39,10 @@ from minint.pipeline.progress_emitter_service import (
 
 # FFmpeg stdout 읽기 청크 크기 (256KB)
 _READ_CHUNK = 256 * 1024
-# 진행 로그 발행 간격 (초)
-_TICK_INTERVAL = 1.0
-# [결함 2 수리] 논블로킹 읽기 셀렉터 타임아웃 (초) — 취소/워치독 체크 주기
-_SELECTOR_TIMEOUT = 1.0
+# 진행 로그 발행 간격 (초) — 100ms마다 펄스바 1스텝 갱신 (왕복 24스텝이 약 2.4초로 유려하게 이동)
+_TICK_INTERVAL = 0.1
+# [결함 2 수리] 논블로킹 읽기 셀렉터 타임아웃 (초) — 네트워크 idle 시에도 부드러운 펄스 애니메이션 유지
+_SELECTOR_TIMEOUT = 0.05
 # [결함 5 수리] 워치독 하트비트 발행 간격 (초)
 _WATCHDOG_HEARTBEAT_INTERVAL = 5.0
 
@@ -117,12 +117,47 @@ def download_youtube_live(ctx, url):
     return record_live_stream(ctx, cmd, temp_ts, log_tag="FFmpeg")
 
 
+def _unique_path(path: str) -> str:
+    """기존 파일과 충돌하지 않는 경로 — `name (1).ext` 접미사 방식.
+
+    라이브 재녹화 시 이전 부분 녹화물이 `os.replace`·`"wb"`로 덮여
+    사라지던 결함 대책 (사용자 확정). 존재하지 않으면 원본 그대로.
+    """
+    if not path or not os.path.exists(path):
+        return path
+    base, ext = os.path.splitext(path)
+    n = 1
+    while True:
+        cand = f"{base} ({n}){ext}"
+        if not os.path.exists(cand):
+            return cand
+        n += 1
+
+
 def prepare_live_paths(ctx, out_file, thumb_url=None):
-    """릴레이 기록용 임시 TS 및 썸네일·최종 출력 경로를 도출한다."""
+    """릴레이 기록용 임시 TS 및 썸네일·최종 출력 경로를 도출한다.
+
+    [덮어쓰기 방지] 이전 녹화물(mp4/mkv) 또는 이전 temp(ts)가 잔류하면
+    ` (1)`, ` (2)` 접미사를 붙여 이전 파일을 절대 덮어쓰지 않는다.
+    """
+    ext = os.path.splitext(out_file)[1].lstrip(".").lower()
+    container = ext if ext in ("mp4", "mkv") else str(getattr(ctx, "cfg", {}).get("container", "mp4") if ctx else "mp4").lower()
+    if container not in ("mp4", "mkv"):
+        container = "mp4"
     base, _ = os.path.splitext(out_file)
-    temp_ts = f"{base}_temp.ts"
-    thumb_file = f"{base}_temp_thumb.jpg" if thumb_url else None
-    return temp_ts, thumb_file, out_file
+    base = base.removesuffix("_temp")
+
+    # 최종 파일이나 임시 파일 중 하나라도 있으면 다음 번호 탐색
+    cand_base = base
+    n = 1
+    while os.path.exists(f"{cand_base}.{container}") or os.path.exists(f"{cand_base}_temp.ts"):
+        cand_base = f"{base} ({n})"
+        n += 1
+
+    temp_ts = f"{cand_base}_temp.ts"
+    resolved_out = f"{cand_base}.{container}"
+    thumb_file = f"{cand_base}_temp_thumb.jpg" if thumb_url else None
+    return temp_ts, thumb_file, resolved_out
 
 
 def _remux_live_output(ctx, out_file):
@@ -135,8 +170,9 @@ def _remux_live_output(ctx, out_file):
     if target_ext not in ("mp4", "mkv"):
         target_ext = "mp4"
     base = os.path.splitext(out_file)[0].removesuffix("_temp")
-    out_path = base + f".{target_ext}"
+    out_path = _unique_path(base + f".{target_ext}")
     # 기존 최종 파일과 원본 TS는 변환 성공 전까지 건드리지 않는다.
+    # _unique_path로 미사용 번호를 받았으므로 replace는 덮어쓰지 않는다.
     import tempfile
     fd, staging = tempfile.mkstemp(suffix=f".{target_ext}", dir=os.path.dirname(out_file) or ".")
     os.close(fd)
@@ -173,19 +209,36 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
             # [U20] 취소분도 mp4/mkv로 묶는다 — temp.ts 잔재 금지.
             # `-c copy`라 빠르고, 실패하면 기존대로 temp를 남긴다.
             saved = _remux_live_output(ctx, temp_file)
-            if saved:
-                evt = emit_dl(status="ABORT", stage="LIVE",
-                              msg=f"partial recording saved: {saved}")
-                evt.media_ref = str(saved)
-                # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-                evt.is_continuation = True
-                raw_log.raw("dl", evt, to_tui=True)
-            else:
-                _evt = emit_dl(status="ABORT", stage="LIVE",
-                               msg=f"partial recording retained: {temp_file}")
-                # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-                _evt.is_continuation = True
-                raw_log.raw("dl", _evt, to_tui=True)
+            # [4줄 계약 — 펄스 동결] 취소분 안내는 새 줄이 아니라 펄스
+            # 슬롯에 — 줄 누적 방지. 바는 살리고 msg만 `user canceled`로,
+            # 클릭은 부분 파일로 잇는다 (media_ref). 재시작 틱이 같은
+            # 슬롯을 다시 굴린다. F12 원문(부분 경로)은 detail이 맡는다.
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            _ev = _live_abort_event(ctx, _rate)
+            _ref = str(saved or temp_file)
+            if _ref:
+                _ev.media_ref = _ref
+            raw_log.raw(
+                "dl", _ev, to_tui=True,
+                component_id=_DL_PROGRESS_ID, is_progress=True,
+            )
+            # F12 원문(부분 경로)은 별도 보관 — TUI는 슬롯 1줄이 맡는다.
+            _f12_evt = emit_dl(
+                status="ABORT", stage="LIVE",
+                scope=platform_of_ctx(ctx),
+                msg=(f"partial recording saved: {saved}"
+                     if saved else
+                     f"partial recording retained: {temp_file}"),
+            )
+            _f12_evt.detail = str(saved or temp_file)
+            raw_log.raw(
+                "dl",
+                _f12_evt,
+                to_tui=False,
+            )
         return False
     if not has_data:
         _evt = emit_dl(status="FAIL", stage="LIVE",
@@ -230,9 +283,6 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     return True
 
 
-_READ_CHUNK = 256 * 1024
-_TICK_INTERVAL = 1.0
-
 
 def _repair_runtime_fault(ctx, fault: RuntimeFault) -> bool:
     from minint.infra.provisioning.bridge import (
@@ -271,19 +321,54 @@ def _live_tick_event(ctx, fname: str, rate: float, step: int):
     [왜 백분율이 아닌가] 라이브는 전체량이 없어 %가 거짓말이 된다.
     node 빌드 펄스바와 같은 바운스(`make_bouncing_bar`, core 단일 출처).
     `component_id`+`is_progress`로 TUI 제자리 갱신 + F12 제외 —
-    1초 틱이 수천 줄 쌓이던 구 경로와 달리 줄이 늘지 않는다.
+    100ms 틱이 부드럽게 갱신되지만 줄이 늘지 않는다.
+    조판 규격: <BOUNCE_GAUGE> · <SPEED> · <MSG>
+    - 선두 게이지: make_bouncing_bar (16블록)
+    - 속도: _log_speed (8폭 우측 정렬)
+    - 상태: 'recording' 단일 표기 (제목은 상단 1행에 이미 존재하므로 중복 배제)
     """
-    from minint.core.diagnostics.log_emitter_service import make_bouncing_bar
+    from minint.core.diagnostics.log_emitter_service import (
+        _log_speed,
+        make_bouncing_bar,
+    )
 
     bar = make_bouncing_bar(step)
-    speed = f"{format_bytes(rate)}/s" if rate else "-"
+    speed_raw = f"{format_bytes(rate)}/s" if rate else "-"
+    speed_fmt = _log_speed(speed_raw)
     # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+    # speed=""로 전달하여 format_log_line의 선두 게이지 중복 조립을 방지하고 msg로 일원화
     _ev = emit_dl(
         status="RUN",
         scope=platform_of_ctx(ctx),
-        speed=speed,
+        speed="",
         stage="LIVE",
-        msg=f"{bar} · {speed} · recording · {fname}",
+        msg=f"{bar} · {speed_fmt} · recording",
+    )
+    _ev.is_continuation = True
+    return _ev
+
+
+def _live_abort_event(ctx, rate: float = 0.0):
+    """라이브 취소 동결 — 펄스 바는 살리고 msg만 `user canceled`로.
+
+    [왜 pct 바가 아닌가] 라이브는 분모가 없어 %가 거짓말이다.
+    VOD식 pct 동결을 쏘면 펄스 슬롯이 pct 바로 덮여
+    재시작 근거(펄스)가 사라진다. 마지막 스텝의 바운스를 그대로
+    두고 상태만 바꾼다 — 재시작 틱이 같은 슬롯을 다시 굴린다.
+    """
+    from minint.core.diagnostics.log_emitter_service import (
+        make_bouncing_bar,
+    )
+
+    step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+    bar = make_bouncing_bar(step)
+    _ev = emit_dl(
+        status="ABORT",
+        scope=platform_of_ctx(ctx),
+        speed="",
+        stage="LIVE",
+        msg=f"{bar} · user canceled",
+        is_error=True,
     )
     _ev.is_continuation = True
     return _ev
@@ -303,6 +388,41 @@ def _ffmpeg_stderr_kept(line: str) -> bool:
         or "Opening '" in s
         or "duplicated MOOV" in s
     )
+
+
+def _kill_live_proc(proc, ctx, why: str) -> None:
+    """릴레이 ffmpeg 강제 종료 — 트리 킬 + F12 기록 (침묵 suppress 금지).
+
+    bare `proc.kill()` + `suppress(OSError)` 조합은 실패를 숨겨 좀비
+    ffmpeg를 남겼다 (취소 후에도 터미널에서 계속 받는 실측).
+    `kill_tree`(Job Object/프로세스 그룹) 후 생존 여부를 확인하고,
+    살아 있으면 F12에 남긴다 — 조용히 못 죽이는 게 가장 나쁘다.
+    """
+    if proc is None:
+        return
+    try:
+        exited = proc.poll() is not None
+    except Exception:  # noqa: BLE001 — poll 불가면 킬 경로 계속
+        exited = False
+    if exited:
+        return
+    try:
+        from minint.infra.os_platform import kill_tree
+
+        kill_tree(proc)
+    except Exception as ex:  # noqa: BLE001 — 킬 경로 자체 실패는 F12 기록
+        raw_log.raw("LIVE", emit_error_standard(
+            "LIVE", "LIVE", "live kill failed", f"{type(ex).__name__}: {ex}",
+        ), to_tui=False)
+        return
+    try:
+        if proc.poll() is None:
+            raw_log.raw("LIVE", emit_error_standard(
+                "LIVE", "LIVE", "live recorder still alive after kill",
+                f"{why} — check F12/process list",
+            ), to_tui=False)
+    except Exception:  # noqa: BLE001, S110 — 확인 실패 무시
+        pass
 
 
 def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
@@ -330,15 +450,24 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
 
     # 컨텍스트에 프로세스 핸들 저장 (앱 종료 시 정리용)
     ctx._live_proc = proc
+    # [재시작 펄스바 리셋] 새 녹화 또는 재개 시 step 0부터 다시 시작
+    ctx._live_tick_step = 0
 
     # [결함 2 수리] stdout 읽기를 별도 스레드로 분리
     # - 메인 루프는 queue.get(timeout=1.0)으로 논블로킹
     # - reader 스레드가 블로킹 read를 담당하므로 네트워크 멈춤도 메인 UI를 막지 않음
     stdout_queue = queue.Queue()
+
     def _read_stdout():
+        # [0% 동결 수리] `read(n)`은 파이프에서 n바이트가 찰 때까지
+        # 반환하지 않는다 (BufferedReader가 n을 채우려 raw를 반복 호출).
+        # 저비트레이트·시작 구간에서 256KB가 안 모이면 틱도 바이트도
+        # 멈춘다 (0% 동결 실측). `read1(n)`은 가용한 만큼 즉시 돌려준다.
+        # EOF 계약(b"" 종료)은 동일하다.
+        _read1 = getattr(proc.stdout, "read1", None)
         try:
             while True:
-                chunk = proc.stdout.read(_READ_CHUNK)
+                chunk = _read1(_READ_CHUNK) if callable(_read1) else proc.stdout.read(_READ_CHUNK)
                 stdout_queue.put(chunk)
                 if not chunk:
                     break
@@ -390,28 +519,28 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
             while True:
                 if ctx.state.get("canceled"):
                     if proc.poll() is None:
-                        with suppress(ProcessLookupError, OSError):
-                            proc.kill()
+                        _kill_live_proc(proc, ctx, "user cancel")
                     break
                 try:
                     chunk = stdout_queue.get(timeout=_SELECTOR_TIMEOUT)
                 except queue.Empty:
-                    # [결함 2 수리] 1초 타임아웃마다 취소/워치독/프로세스 상태 체크
+                    chunk = None
+                    # [결함 2 수리] 타임아웃마다 취소/워치독/프로세스 상태 체크
                     if ctx.state.get("canceled") and proc.poll() is None:
-                        with suppress(ProcessLookupError, OSError):
-                            proc.kill()
+                        _kill_live_proc(proc, ctx, "user cancel (idle)")
                         break
                     # [결함 5 연동] 워치독 하트비트 (ctx에 워치독 참조가 있다면)
                     _try_watchdog_heartbeat(ctx, last_watchdog_heartbeat)
                     last_watchdog_heartbeat = time.monotonic()
-                    continue
 
-                if not chunk:
-                    break
-                out_f.write(chunk)
-                total_bytes += len(chunk)
-                ctx.speed_win.add(total_bytes)
+                if chunk is not None:
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+                    total_bytes += len(chunk)
+                    ctx.speed_win.add(total_bytes)
 
+                # [부드러운 애니메이션] 네트워크 청크 수신 지연과 무관하게 100ms 주기로 부드러운 펄스 틱 발행
                 now = time.monotonic()
                 if now - last_tick >= _TICK_INTERVAL:
                     last_tick = now
@@ -428,19 +557,20 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
 
                 # [결함 2 수리] 취소 요청 즉시 처리
                 if ctx.state.get("canceled") and proc.poll() is None:
-                    with suppress(ProcessLookupError, OSError):
-                        proc.kill()
+                    _kill_live_proc(proc, ctx, "user cancel (chunk)")
                     break
 
         ctx.speed_win.add(total_bytes)
         returncode = proc.wait()
         if returncode not in (0, None) and not ctx.state.get("canceled"):
             raise RuntimeError(f"{log_tag} process exit code {returncode}")
-        emit_live_final_stats(ctx, total_bytes, start_t)
+        # [취소 무음] 취소분 마감은 `handle_stream_finish`의 ABORT 줄이 맡는다 —
+        # 여기서 DONE 통계를 내면 `live done (0.00 B)` DONE이 ABORT와 겹친다.
+        if not ctx.state.get("canceled"):
+            emit_live_final_stats(ctx, total_bytes, start_t)
     except Exception as ex:  # noqa: BLE001
         if proc.poll() is None:
-            with suppress(ProcessLookupError, OSError):
-                proc.kill()
+            _kill_live_proc(proc, ctx, "error path")
         if not _retried and _intercept_runtime_fault(ctx, ex):
             return record_live_stream(ctx, cmd, out_file, log_tag, _retried=True)
         _fail = emit_dl(

@@ -83,9 +83,15 @@ def hook(ctx, d):
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
             if getattr(ctx, "_merge_expected", False):
-                fin_msg = "merging…"
+                fin_msg = _state_msg(
+                    ctx, "merging…",
+                    str(getattr(ctx, "_last_title", "") or ""))
             else:
-                fin_msg = str(getattr(ctx, "_last_title", "") or "")
+                # [4줄 계약] 단일이면 제목 금지 → "done"이 상태다.
+                # 다중이면 "<제목> · done"으로 구분한다.
+                fin_msg = _state_msg(
+                    ctx, "done",
+                    str(getattr(ctx, "_last_title", "") or ""))
             # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
             _fin = emit_dl(
                 status="RUN",
@@ -185,6 +191,30 @@ def _normalized_pct(ctx, done, total, filename):
     return min(max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0)), 99.9)
 
 
+def _is_multi(ctx) -> bool:
+    """배치가 복수 타겟인가 — msg 제목 포함 판정의 단일 진실.
+
+    단일이면 msg에 제목 금지, 다중이면 구분용 제목 포함 (사용자 확정).
+    total_count 미기재(0)는 단일로 취급한다.
+    """
+    try:
+        return int(getattr(ctx, "total_count", 0) or 0) > 1
+    except Exception:  # noqa: BLE001 — 판정 실패는 단일(제목 없음)으로
+        return False
+
+
+def _state_msg(ctx, state: str, title: str = "") -> str:
+    """진행줄 msg — 상태가 본체, 제목은 다중일 때만 구분용 접두.
+
+    단일: "downloading..." / "merging…" / "user canceled" / "<에러요약>".
+    다중: "<제목> · <상태>" — 어느 영상이 그 상태인지 구분한다.
+    """
+    t = str(title or "").strip()
+    if t and _is_multi(ctx):
+        return f"{t} · {state}"
+    return state
+
+
 def emit_progress_tick(ctx, d):
     """VOD 진행 틱 — 0.1초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
     [Watchdog] 다운로드 진행 시 게이트/분석 워치독 하트비트 연장."""
@@ -231,8 +261,13 @@ def emit_progress_tick(ctx, d):
     else:
         ctx._prev_bytes = (done, total)
     ctx._last_pct = pct
+    try:
+        ctx._last_speed = speed_s
+    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+        pass
 
-    # [P7] 바줄에 현재 파일명 — basename만 (폭은 클램프가 자른다).
+    # [4줄 계약] 바줄 msg는 상태가 본체 — 제목은 다중일 때만 구분용 접두.
+    # 단일이면 "downloading..."만 (제목 금지). 다중이면 "<제목> · downloading...".
     import os as _os
 
     title = _os.path.basename(filename) if filename else ""
@@ -241,11 +276,12 @@ def emit_progress_tick(ctx, d):
             ctx._last_title = title
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
             pass
+    tick_msg = _state_msg(ctx, "downloading...", title)
     # [브랜드 1회] opener(분석카드·▪줄) 뒤의 후속줄은 블랭크.
     _tick = emit_dl(
         status="RUN",
         scope=platform_of_ctx(ctx),
-        msg=title,
+        msg=tick_msg,
         speed=speed_s,
         pct=pct,
         bar_frac=min(pct / 100.0, 1.0),
@@ -345,13 +381,18 @@ def _title_of(info):
 
 
 def emit_chzzk_header(ctx, ch_info, fmt):
-    """치지직(클립/VOD) 헤더 — 컬럼 포맷 통일."""
+    """치지직(클립/VOD) 헤더 — 컬럼 포맷 통일.
+
+    [브랜드 1회 / Clean 2-Line] 메인 TUI에는 분석 카드가 이미 제목·메타데이터를
+    단독 소유하므로, 다운로드 시작 시 메타를 재출력하지 않는다 (to_tui=False).
+    F12와 영구 로그에만 상세 스펙을 기록한다.
+    """
     title = ch_info.get("videoTitle") or ch_info.get("title") or "untitled"
     fmt_desc = cli_format_desc(fmt) if fmt else ""
     msg = f"chzzk - {title}"
     if fmt_desc:
         msg += f" ({fmt_desc})"
-    raw_log.raw("dl", emit_event("DL", "RUN", "CHZ", msg), to_tui=True)
+    raw_log.raw("dl", emit_event("DL", "RUN", "CHZ", msg), to_tui=False)
     ctx._meta_logged = True
 
 

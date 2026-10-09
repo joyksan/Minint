@@ -35,7 +35,6 @@ from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.core import config
 from minint.core.content_type import detect_log_content_kind
-from minint.core.url_normalizer import strip_playlist_context
 from minint.core.diagnostics import (
     error_log_handler as log_error,
 )
@@ -47,6 +46,7 @@ from minint.core.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.core.diagnostics.log_event import LogEvent
+from minint.core.url_normalizer import strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 from minint.infra.provisioning.orchestrator import (
@@ -1038,15 +1038,68 @@ class MainWindow(QMainWindow):
             if self.ctrl.state.canceled:
                 return
             self.ctrl.request_cancel()
-            # [P7] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 — 줄 누적 방지.
+            # [P7/4줄 계약] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 —
+            # 줄 누적 방지. 바는 그 시점 %에서 멈추고 msg만 상태를 말한다.
+            # 게이지 없이 내면 바가 사라져 재시작 근거가 없어지므로
+            # 워커 ctx의 마지막 pct/속도로 동결한다 (없으면 0).
             # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
             from minint.core.diagnostics.log_emitter_service import emit_dl
             from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 
+            _pct = 0.0
+            _speed = ""
+            _title = ""
+            _total = 0
+            _is_live = False
+            _live_step = 0
+            try:
+                _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
+                _ctx = getattr(_w, "_ctx", None)
+                if _ctx is not None:
+                    try:
+                        _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
+                    except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+                        _pct = 0.0
+                    _speed = str(getattr(_ctx, "_last_speed", "") or "")
+                    _title = str(getattr(_ctx, "_last_title", "") or "")
+                    try:
+                        _total = int(getattr(_ctx, "total_count", 0) or 0)
+                    except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+                        _total = 0
+                    _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
+                    # _live_tick_step 기본값이 0이므로 양수·힌트로만 라이브 판정.
+                    _is_live = bool(
+                        getattr(_ctx, "is_live_hint", False)
+                        or _live_step > 0
+                    )
+            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
+                pass
+
+            if _is_live:
+                # [라이브 취소 정책] pulse bar 행을 지우지 않고 바 형태를 보존하며 msg에 'user canceled' 배치
+                from minint.core.diagnostics.log_emitter_service import (
+                    make_bouncing_bar,
+                )
+
+                bar = make_bouncing_bar(_live_step)
+                _msg = f"{bar} · user canceled"
+                _pct = None
+                _bar_frac = None
+                _speed = ""
+            else:
+                _pct = max(0.0, min(_pct, 100.0))
+                _bar_frac = _pct / 100.0
+                _msg = "user canceled"
+                if _title.strip() and _total > 1:
+                    _msg = f"{_title.strip()} · user canceled"
+
             _ab = emit_dl(
                 status="ABORT",
                 scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
-                msg="download canceled by user",
+                msg=_msg,
+                speed=_speed,
+                pct=_pct,
+                bar_frac=_bar_frac,
                 is_error=True,
             )
             _ab.is_continuation = True
@@ -1338,12 +1391,16 @@ class MainWindow(QMainWindow):
         #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
         #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
         kind = detect_log_content_kind(url)
+        # [큐 경계 백스톱] opener에 새 큐 선언을 동봉한다 — 렌더가
+        # 동기 separator 누락 시 멱등하게 보충한다 (위 LogEvent 주석).
+        _anal_ev = log_emitter.emit_event(
+            "ANAL", "RUN",
+            self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
+            log_emitter.analysis_start_msg(kind),
+        )
+        _anal_ev.new_queue = True
         self.append_concise_log(
-            log_emitter.emit_event(
-                "ANAL", "RUN",
-                self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
-                log_emitter.analysis_start_msg(kind),
-            ),
+            _anal_ev,
             is_status=True,
             is_error=False,
         )
@@ -2409,10 +2466,12 @@ class MainWindow(QMainWindow):
 
         raw_log.raw(
             "dl",
-            log_emitter.emit_event(
-                "DL", "RUN",
+            log_emitter.emit_dl(
+                "RUN",
                 self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
                 "downloading...",
+                pct=0.0,
+                bar_frac=0.0,
             ),
             to_tui=True,
             component_id=PROGRESS_COMPONENT_ID,

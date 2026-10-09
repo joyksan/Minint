@@ -331,14 +331,29 @@ def test_record_live_stream_cancel_during_read(monkeypatch, tmp_path):
 
 
 def test_live_tick_carries_bounce_bar_not_percent():
-    """분모 없는 라이브 진행은 바운스 바 + 속도 + 파일명이다 (% 없음)."""
+    """분모 없는 라이브 진행은 바운스 바 + 속도 + recording 상태이다 (제목/파일명 중복 없음, % 없음)."""
+    from minint.core.diagnostics.log_emitter_service import (
+        format_log_line_for_event,
+    )
     from minint.pipeline import live_recorder_handler as live_recorder
 
     ctx = SimpleNamespace(cfg={})
     evt = live_recorder._live_tick_event(ctx, "live.ts", 1024.0, 3)
     assert "━" in evt.msg and "─" in evt.msg
-    assert "recording · live.ts" in evt.msg
+    assert "recording" in evt.msg
+    # 단일 라이브 녹화에서 제목/파일명 중복 방지
+    assert "live.ts" not in evt.msg
     assert evt.pct is None and evt.bar_frac is None
+    # 속도 좌우 중복 방지: evt.speed는 빈 문자열로 일원화
+    assert evt.speed == ""
+    # TUI 컬럼 라인 포맷 결과에서 속도가 중복되지 않고 선두 게이지 뒤에 1회만 나오는지 검증
+    line = format_log_line_for_event(evt)
+    assert line.count("1.00 KB/s") == 1
+    # 순서: <BOUNCE_GAUGE> · <SPEED> · recording
+    gauge_idx = line.find("─")
+    speed_idx = line.find("1.00 KB/s")
+    rec_idx = line.find("recording")
+    assert 0 <= gauge_idx < speed_idx < rec_idx
 
 
 def test_live_tick_updates_slot_and_skips_f12(monkeypatch, tmp_path):
@@ -428,3 +443,79 @@ def test_cancel_remuxes_partial_to_container(monkeypatch, tmp_path):
     assert ctx.live_partially_saved is True
     assert (tmp_path / "live.mp4").is_file()
     assert not temp.exists()
+
+
+def test_prepare_live_paths_collision_numbering(tmp_path):
+    """이전 부분 녹화물(mp4)이 존재할 때 (1), (2) 접미사로 덮어쓰기 방지."""
+    from minint.pipeline import live_recorder_handler as live_recorder
+    from minint.pipeline.dl_context import DownloadContext
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://chzzk.naver.com/live/abc",
+    )
+    target = tmp_path / "broadcast.mp4"
+
+    # 1. 파일이 없을 때: 기본 경로
+    temp_ts, _thumb, out_file = live_recorder.prepare_live_paths(ctx, str(target))
+    assert out_file == str(tmp_path / "broadcast.mp4")
+    assert temp_ts == str(tmp_path / "broadcast_temp.ts")
+
+    # 2. broadcast.mp4 가 이미 디스크에 존재할 때: (1) 접미사
+    target.write_bytes(b"previous_recording_part1")
+    temp_ts1, _, out_file1 = live_recorder.prepare_live_paths(ctx, str(target))
+    assert out_file1 == str(tmp_path / "broadcast (1).mp4")
+    assert temp_ts1 == str(tmp_path / "broadcast (1)_temp.ts")
+
+    # 3. broadcast (1).mp4 도 이미 존재할 때: (2) 접미사
+    (tmp_path / "broadcast (1).mp4").write_bytes(b"previous_recording_part2")
+    temp_ts2, _, out_file2 = live_recorder.prepare_live_paths(ctx, str(target))
+    assert out_file2 == str(tmp_path / "broadcast (2).mp4")
+    assert temp_ts2 == str(tmp_path / "broadcast (2)_temp.ts")
+
+
+def test_live_abort_event_preserves_bounce_bar_and_clean_msg():
+    """라이브 취소 시 pulse bar를 살리고 msg에 'user canceled'만 배치."""
+    from types import SimpleNamespace
+
+    from minint.pipeline import live_recorder_handler as live_recorder
+
+    ctx = SimpleNamespace(cfg={}, _live_tick_step=5)
+    evt = live_recorder._live_abort_event(ctx, rate=1500000.0)
+
+    assert "━" in evt.msg and "─" in evt.msg
+    assert evt.msg.endswith("· user canceled")
+    assert evt.speed == ""
+    assert evt.is_error is True
+    assert evt.status == "ABORT"
+
+
+def test_record_live_stream_resets_tick_step_on_start(monkeypatch, tmp_path):
+    """라이브 녹화 시작/재개 시 펄스바 step이 0으로 리셋."""
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    from minint.pipeline import live_recorder_handler as live_recorder
+    from minint.pipeline.dl_context import DownloadContext
+
+    proc = Mock()
+    proc.stdout = BytesIO(b"")
+    proc.stderr = BytesIO(b"")
+    proc.poll.return_value = 0
+    proc.wait.return_value = 0
+    monkeypatch.setattr(live_recorder.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
+
+    from minint.core.speed_window import SpeedWindow
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://chzzk.naver.com/live/abc",
+        speed_win=SpeedWindow(),
+    )
+    ctx._live_tick_step = 15  # 이전 틱 스텝이 남아있던 상태
+    out_file = tmp_path / "test.ts"
+    live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file))
+
+    assert ctx._live_tick_step == 0
+

@@ -104,11 +104,15 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         evt.speed = speed
                         evt.is_status = True
                     else:
+                        from minint.core.diagnostics.log_emitter_service import (
+                            _log_speed,
+                        )
+
                         step += 1
                         evt = emit_event(
                             "DL", "RUN", "CHZ",
-                            f"{make_bouncing_bar(step)} · {speed} · {fname}")
-                        evt.speed = speed
+                            f"{make_bouncing_bar(step)} · {_log_speed(speed)} · {fname}")
+                        evt.speed = ""
                         evt.is_status = True
                     raw_log.raw(
                         "dl", evt, to_tui=True,
