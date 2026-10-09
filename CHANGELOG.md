@@ -8,6 +8,19 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-09 — v4.0.0 : TUI 태그 정정 + MAIN 블랭크 (fix)
+
+#### 변경
+
+- **F12 토큰 정정** — 앞 항목의 `[STAGE STATUS SCOPE]` 기록과 달리 대괄호 제거 +
+  scope 8자화. `TAG_DISPLAY` 공용이라 세 채널이 같은 단어로 grep된다.
+  (`[13:49:20] DEPS  FAIL  YT-DLP   download failed`)
+- **브랜드색 9→7종** — `NODE` 제외(ENGINE은 흰색 규칙 — 같은 역할 내 색 분열 방지),
+  `FACEBOOK` 흰색 강등(SOUP과 Δ28로 변별 불가). 팔레트 실측치 병기.
+- **MAIN 블랭크화** — 시스템 고지는 태그 없이 blank + msg만 (`tag_display` 단일 진실,
+  TUI·F12·파일 동일). `stage=SYS`는 토큰에 남아 식별 유지.
+- **회귀** — Suite 1595 passed / 21 skipped / ruff 0건.
+
 ### 2026-10-09 — v4.0.0 : ENTRY 비디오 단위 + 틱 surgical (feat/fix/perf)
 
 #### 변경
@@ -51,7 +64,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
   토큰은 미러가 투영할 때만 붙는다 — 단일 발행-이원 투영 계약 무변경, 발행자 수정 0건.
   (`log_mirror._header_token` 신설 · `raw_log_handler._dispatch` 파일 기록 병행)
 - **WARN가 거짓말하던 결함** — `emit_error_warn` 독스트링은 "주황은 status=WARN이 책임진다"고 했지만
-  색은 오직 verdict 플레이그(`degraded`/`rebuild`)로 정해져 플래그를 안 세우는 WARN는 전부 흰색이었다
+  색은 오직 verdict 플래그(`degraded`/`rebuild`)로 정해져 플래그를 안 세우는 WARN는 전부 흰색이었다
   (실측: TUI WARN 14행 중 흰색 9 · 빨강 2). `emit_error_warn`에 `degraded=True`를 세워 태그가 색을 예측하게 한다.
 - **어휘 재배정 7건** — 흰색 고지 `WARN` → 사실에 맞는 태그로:
   `ready — input unlocked`→READY · `update cur→latest`→RUN · `blocked — analysis failed`→SKIP ·
