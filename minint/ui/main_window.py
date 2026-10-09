@@ -169,6 +169,34 @@ def _format_total_duration(total_secs) -> str:
     return f"{sec}s"
 
 
+def _selected_time_summary(sel_entries, expanded) -> str:
+    """확정 선택 총시간 — `11m` / 부분이면 `≈11m` / 전무면 "" (P3).
+
+    카드 2행(`_playlist_second_line`)과 같은 ≈ 관례. 직접 항목 duration +
+    선택 플리의 전개분 duration을 합산한다.
+    """
+    durs: list = []
+    units = 0
+    expanded = expanded or {}
+    for e in sel_entries or []:
+        if str(e.get("kind") or "") == "Playlist":
+            vids = expanded.get(e.get("url") or "") or []
+            units += len(vids)
+            durs.extend(v.get("duration") for v in vids
+                        if isinstance(v.get("duration"), (int, float)))
+        else:
+            units += 1
+            d = e.get("duration")
+            if isinstance(d, (int, float)):
+                durs.append(d)
+    if not durs:
+        return ""
+    text = _format_total_duration(sum(durs))
+    if not text:
+        return ""
+    return f"≈{text}" if len(durs) < units else text
+
+
 def _playlist_second_line(data: dict) -> str:
     """재생목록 2행 — "▪ 총재생시간 · 구성" (구성 항상 표시).
 
@@ -2534,15 +2562,18 @@ class MainWindow(QMainWindow):
             from minint.core.diagnostics.log_event import LogEvent as _LogEvent
             from minint.core.media import entry_confirm_unit as _confirm_unit
 
-            kinds = {str(e.get("kind") or "video") for e in (entries or [])}
-            play_urls = [e.get("url") for e in (entries or [])
+            sel = list(entries or [])
+            kinds = {str(e.get("kind") or "video") for e in sel}
+            play_urls = [e.get("url") for e in sel
                          if str(e.get("kind") or "") == "Playlist" and e.get("url")]
+            expanded = ((getattr(self, "extracted_data", None) or {})
+                        .get("expanded")) or {}
+            time_part = _selected_time_summary(sel, expanded)
+            prefix = f"▪ {time_part} · " if time_part else "▪ "
             if play_urls:
                 # [P2] 중첩 전개분 합산 — 분석 시 저장된 전개표에서 센다.
                 # 다운로드는 Start 때 실전개한다 (신선도). video_total은 P6 분모.
-                expanded = ((getattr(self, "extracted_data", None) or {})
-                            .get("expanded")) or {}
-                direct = sum(1 for e in (entries or [])
+                direct = sum(1 for e in sel
                              if str(e.get("kind") or "") != "Playlist")
                 vids = direct + sum(len(expanded.get(u) or []) for u in play_urls)
                 try:
@@ -2550,12 +2581,12 @@ class MainWindow(QMainWindow):
                 except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
                     pass
                 if kinds <= {"Playlist"}:
-                    line = (f"▪ {len(urls)}/{total} playlists selected "
+                    line = (f"{prefix}{len(urls)}/{total} playlists selected "
                             f"({vids} videos)")
                 else:
-                    line = (f"▪ {len(urls)}/{total} selected ({vids} videos)")
+                    line = (f"{prefix}{len(urls)}/{total} selected ({vids} videos)")
             else:
-                line = f"▪ {len(urls)}/{total} {_confirm_unit(kinds)}"
+                line = f"{prefix}{len(urls)}/{total} {_confirm_unit(kinds)}"
             display = log_emitter.format_log_line_for_event(_LogEvent(
                 stage="ANAL", status="OK",
                 scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",

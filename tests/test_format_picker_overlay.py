@@ -1105,3 +1105,36 @@ def test_entry_confirm_mixed_shows_selected_with_total():
     ])
     card = [msg for cid, msg in replaced if cid == "spec-7"]
     assert card and "2/2 selected (2 videos)" in card[0], card
+
+
+def test_selected_time_summary_exact_partial_none():
+    """P3 — 합산 정확·부분≈·전무""."""
+    import minint.ui.main_window as main_module
+
+    assert main_module._selected_time_summary(
+        [{"kind": "video", "duration": 60},
+         {"kind": "video", "duration": 60}], {}) == "2m"
+    assert main_module._selected_time_summary(
+        [{"kind": "video", "duration": 60},
+         {"kind": "video"}], {}) == "≈1m"
+    assert main_module._selected_time_summary(
+        [{"kind": "video"}], {}) == ""
+    assert main_module._selected_time_summary(
+        [{"kind": "Playlist", "url": "u1"}],
+        {"u1": [{"duration": 30}, {}]}) == "≈30s"
+
+
+def test_entry_confirm_prepends_time():
+    """P3 — 확정줄 `▪ 2m · 2/2 videos selected`."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, replaced = _entry_fake()
+    main_module.MainWindow._on_entry_confirmed(fake, [
+        {"title": "a", "kind": "video", "duration": 60,
+         "url": "https://youtu.be/a"},
+        {"title": "b", "kind": "video", "duration": 60,
+         "url": "https://youtu.be/b"},
+    ])
+    card = [msg for cid, msg in replaced if cid == "spec-7"]
+    assert card and "▪ 2m · 2/2 videos selected" in card[0], card
