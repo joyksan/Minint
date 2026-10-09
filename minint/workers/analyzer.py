@@ -581,6 +581,9 @@ class AnalyzeWorker(QThread):
                             a_row["abr"] = 0
                             a_row["tbr"] = 0
                             a_row["bitrate"] = 0
+                            # [표시 게이트] 합성 파생 표시 — 일반 모드 표시는
+                            # 결합표로 (폭 예산·진실). 오디오 모드에서만 목록화.
+                            a_row["muxed_src"] = True
                         else:
                             # 오디오 전용 소스만 bitrate가 오디오 것이다.
                             a_row["abr"] = fmt.get("bitrate", 0)

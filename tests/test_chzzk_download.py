@@ -394,3 +394,40 @@ class TestChzzkBrandOnce:
                  if k.get("to_tui") and "offline" in (ev.msg or "")]
         assert notes, "종료 고지가 TUI에 없다"
         assert all(getattr(ev, "is_continuation", False) for ev in notes)
+
+
+class TestMuxedDisplayGate:
+    """[합성 결합표] 일반 모드 표시는 결합 — 파생 오디오는 오디오 모드에서만."""
+
+    def test_derived_rows_marked(self, qapp, monkeypatch):
+        import minint.workers.analyzer as aw_mod
+        from minint.workers.analyzer import AnalyzeWorker
+
+        muxed = [
+            {"id": "1080p", "height": 1080, "fps": 60, "bitrate": 2000,
+             "url": "https://cdn.example/v1080.mp4", "ext": "mp4",
+             "protocol": "https", "vcodec": "H.264", "acodec": "AAC"},
+        ]
+        monkeypatch.setattr(
+            aw_mod, "analyze_chzzk_vod_api",
+            lambda url: {"title": "t", "formats": muxed})
+        got = []
+        w = AnalyzeWorker("https://chzzk.naver.com/video/1", cfg={})
+        w.result_ready.connect(got.append)
+        w.run()
+        data = got[0]
+        assert [e["id"] for e in data["a_list"]] == ["1080p"]
+        assert all(e.get("muxed_src") is True for e in data["a_list"])
+
+    def test_split_display_lists(self):
+        from minint.core.media import split_display_lists
+
+        v = [{"id": "1080p"}]
+        a = [{"id": "1080p", "muxed_src": True},
+             {"id": "251", "acodec": "opus"}]
+        # 오디오 모드: 전부 표시.
+        assert split_display_lists(v, a, True) == (v, a)
+        # 일반 모드: 파생만 빠지고 진짜 분리는 남는다.
+        dv, da = split_display_lists(v, a, False)
+        assert dv == v
+        assert [x["id"] for x in da] == ["251"]

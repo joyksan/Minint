@@ -1554,14 +1554,22 @@ class MainWindow(QMainWindow):
             summary_spans = [(summary_2nd_line, "value")] if summary_2nd_line else []
         else:
             media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-            from minint.core.media import card_field_widths, format_analysis_card_spans
+            from minint.core.media import (
+                card_field_widths,
+                format_analysis_card_spans,
+                split_display_lists,
+            )
 
+            _audio_mode = bool(self.cfg.get("audio_only", False))
+            # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다 —
+            # V+A 한 파일이라 결합표가 진실이자 폭 예산이다.
+            _dv, _da = split_display_lists(v_list, a_list, _audio_mode)
             summary_spans = format_analysis_card_spans(
-                v_list, a_list, media_kind=media_kind, availability=availability,
+                _dv, _da, media_kind=media_kind, availability=availability,
                 # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
                 widths=card_field_widths(v_list, a_list),
                 # [A-1] 오디오 전용행 — 설정이 켜져 있으면 비디오를 보여주지 않는다.
-                audio_only=bool(self.cfg.get("audio_only", False)),
+                audio_only=_audio_mode,
             )
             summary_2nd_line = "".join(text for text, _role in summary_spans)
         if summary_2nd_line.strip():
@@ -2888,9 +2896,16 @@ class MainWindow(QMainWindow):
 
         from minint.ui.components.format_picker_overlay import FormatPickerController
 
+        # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다 —
+        # V+A 한 파일이라 결합표가 진실이자 폭 예산이다. 오디오 모드는
+        # 컨트롤러가 AUDIO 단일열로 그린다 (A-2).
         # [A-2] 오디오 전용 선택기 — AUDIO열만. 유튜브 라이브는 레코더가
         # 오디오 전용을 못 받으므로 표를 내지 않는다 (A-3 범위 밖).
         audio_only = bool(self.cfg.get("audio_only", False))
+        if not audio_only:
+            from minint.core.media import split_display_lists
+
+            v_list, a_list = split_display_lists(v_list, a_list, False)
         if audio_only and platform_tag == "YOUTUBE":
             kind = _media_kind_for_display(
                 self.base_anim_url or "", data.get("info") or {}, data)
@@ -3403,19 +3418,28 @@ class MainWindow(QMainWindow):
         ]
         if not v_list and not a_list:
             return
-        from minint.core.media import card_field_widths, format_analysis_card_spans
+        from minint.core.media import (
+            card_field_widths,
+            format_analysis_card_spans,
+            split_display_lists,
+        )
 
         # [실측 수정 3b] 폭은 전체 목록에서 — 골라진 1건이 아니라 후보 전체다.
         full = data.get("v_list", []) or []
         full_a = data.get("a_list", []) or []
+        # [A-1] 수동 선택 확정도 오디오 전용행을 유지한다.
+        _audio_mode = bool(self.cfg.get("audio_only", False))
+        # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다.
+        v_list, a_list = split_display_lists(v_list, a_list, _audio_mode)
+        if not v_list and not a_list:
+            return
         summary_spans = format_analysis_card_spans(
             v_list,
             a_list,
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
             availability=str(info.get("availability") or "").strip(),
             widths=card_field_widths(full, full_a),
-            # [A-1] 수동 선택 확정도 오디오 전용행을 유지한다.
-            audio_only=bool(self.cfg.get("audio_only", False)),
+            audio_only=_audio_mode,
         )
         summary = "".join(text for text, _role in summary_spans)
         replace_component = getattr(self.console, "replace_component", None)

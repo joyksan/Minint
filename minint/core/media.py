@@ -427,6 +427,19 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
     return widths
 
 
+def split_display_lists(v_list: list, a_list: list, audio_only: bool = False):
+    """표시용 목록 — 일반 모드에서 합성 파생 오디오는 뺀다.
+
+    치지직 합성 진입은 V+A가 한 파일이라 일반 모드 표시는 결합표가 진실이자
+    폭 예산이다. 파생 오디오는 오디오 모드에서만 목록화한다. 분석 데이터
+    자체는 손대지 않는다 — 설정 토글 후에도 오디오 목록이 살아 있어야 하므로
+    게이트는 표시 시점에만 둔다. 폭 산정은 전체 목록 기준(3b 규칙) 유지.
+    """
+    if audio_only:
+        return v_list, a_list
+    return v_list, [a for a in (a_list or []) if not (a or {}).get("muxed_src")]
+
+
 def format_analysis_card_spans(
     v_list: list,
     a_list: list,
