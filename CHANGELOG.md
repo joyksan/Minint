@@ -64,6 +64,15 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - ENTRY 미선택행 톤다운 — 일괄 회색이 아니라 `_dim` 접미사로 동일 hue를
   낮춘다 (dim/subtle·포커스 마커는 유지). 렌더가 base색에서 파생.
 
+#### 프리뷰 현행화 (docs)
+
+- `tui_errors.html` 60줄 — 분류 22종 + 비-코드 원인 + 프로비저닝 +
+  free-form + 브리지 원문 + WARN 15종 (전량 실측).
+- entry pick 3종 + `format_pick_preview.html` 재생성 (tWez_36Zs6I 실표).
+  `format_pick_proposal.html`·`card_pink_proposal.html`은 결정용 초안
+  (분홍 채택으로 후자는 소멸).
+- `palette.html` 37줄 — 현행 29종 실사용 예시 + 후보 8종 판정.
+
 ### 2026-10-09 — v4.0.0 : ENTRY 선택 다운로드 v1 + TUI 회귀 7건 (feat/fix)
 
 #### ENTRY 선택 다운로드 (신규)
