@@ -259,3 +259,81 @@ def test_combined_controller_tab_is_noop():
     ctrl.on_down()
     assert ctrl.video_index == 1
     assert ctrl.selected_video_id == "hls-144p"
+
+
+def test_vod_audio_adaptation_set_parsed(monkeypatch):
+    """VOD `audio/mp4` 셋은 진짜 오디오행 — abr/asr 실값, .m4a URL."""
+    def _fake(url, headers):
+        if "neonplayer" in url:
+            return {"period": [{"adaptationSet": [
+                {"mimeType": "video/mp4", "representation": [{
+                    "id": "PD_1080P", "height": 1080, "frameRate": 60,
+                    "bandwidth": 8200000, "codecs": "avc1.64002A,mp4a.40.2",
+                    "baseURL": [{"value": "https://cdn.example/v.mp4?x=1"}],
+                }]},
+                {"mimeType": "audio/mp4", "representation": [{
+                    "bandwidth": 128000, "codecs": "mp4a.40.2",
+                    "audioSamplingRate": "48000",
+                    "any": [{"kind": "qualityId", "value": "MP4A02_128_SEGBASE"}],
+                    "baseURL": [{"value": "https://cdn.example/a.m4a?x=1"}],
+                }]},
+            ]}]}
+        return {"content": {"videoTitle": "t", "publishDate": "2026-01-01",
+                            "duration": 10, "videoId": "vid", "inKey": "key",
+                            "channel": {"channelName": "c"}}}
+
+    _patch_chzzk_net(monkeypatch, _fake)
+    info = chzzk.analyze_chzzk_vod_api("https://chzzk.naver.com/video/15557383")
+    auds = [f for f in info["formats"] if f.get("vcodec") == "none"]
+    assert len(auds) == 1, [f["id"] for f in info["formats"]]
+    a = auds[0]
+    assert a["acodec"] == "mp4a.40.2"
+    assert a["url"].split("?")[0].endswith(".m4a")
+
+
+def test_vod_real_audio_wins_over_derived(qapp, monkeypatch):
+    """진짜 오디오행이 있으면 파생은 버린다 — 단일 트랙 우선."""
+    import minint.workers.analyzer as aw_mod
+    from minint.workers.analyzer import AnalyzeWorker
+
+    muxed = [
+        {"id": "1080p", "height": 1080, "fps": 60, "bitrate": 2000,
+         "url": "https://cdn.example/v1080.mp4", "ext": "mp4",
+         "protocol": "https", "vcodec": "H.264", "acodec": "AAC"},
+    ]
+    real = {"id": "MP4A02_128", "height": 0, "fps": 0, "bitrate": 128,
+            "abr": 128, "asr": 48000,
+            "url": "https://cdn.example/a.m4a", "ext": "m4a",
+            "protocol": "https", "vcodec": "none", "acodec": "mp4a.40.2"}
+    monkeypatch.setattr(
+        aw_mod, "analyze_chzzk_vod_api",
+        lambda url: {"title": "t", "formats": muxed + [real]})
+    got = []
+    w = AnalyzeWorker("https://chzzk.naver.com/video/1", cfg={})
+    w.result_ready.connect(got.append)
+    w.run()
+    data = got[0]
+    assert [e["id"] for e in data["a_list"]] == ["MP4A02_128"]
+    assert data["a_list"][0]["abr"] == 128
+    assert data["a_list"][0]["asr"] == 48000
+    assert all("muxed_src" not in e for e in data["a_list"])
+
+
+def test_normal_mode_chzzk_picker_is_combined():
+    """일반 모드 치지직 표는 결합단일 — AUDIO 섹션 없음 (폭 예산)."""
+    from minint.core.media import format_picker_lines
+    from minint.ui.components.format_picker_overlay import (
+        normalize_audio_formats,
+        normalize_video_formats,
+    )
+
+    v = normalize_video_formats([{
+        "format_id": "1080p", "height": 1080, "fps": 60, "tbr": 2000,
+        "vcodec": "H.264", "acodec": "AAC", "ext": "mp4", "protocol": "https",
+    }])
+    a = normalize_audio_formats([])
+    lines = format_picker_lines(v, a, "video", 0, 0, audio_only=False)
+    text = "\n".join(lines)
+    assert "AUDIO FORMATS" not in text
+    assert "VIDEO FORMATS" not in text  # 결합표는 FORMATS 단일
+    assert "FORMATS" in text

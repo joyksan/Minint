@@ -125,6 +125,13 @@ def analyze_chzzk_clip_api(target_url):
                     if isinstance(br, dict)
                     else int(br or 0)
                 )
+                # [A-3 실측 후보] rmcnmv bitrate에 "audio" 키가 있으면 오디오
+                # 비트레이트다. 없으면 0 → "-" (기존 동작 유지).
+                abr_kbps = (
+                    int(br.get("audio", 0) or 0)
+                    if isinstance(br, dict)
+                    else 0
+                )
                 source_url = v.get("source", "")
                 v_codec = enc.get("vcodec", "H.264")
                 a_codec = enc.get("acodec", "AAC")
@@ -146,6 +153,9 @@ def analyze_chzzk_clip_api(target_url):
                         "height": height,
                         "fps": int(float(enc.get("fps") or 0)),
                         "bitrate": bitrate_kbps,
+                        # [A-3 실측 후보] "audio" 키가 있을 때만 실값.
+                        # 없으면 0 → 파생행 "-" (기존 동작 유지).
+                        "abr": abr_kbps,
                         "url": source_url,
                         "ext": "mp4",
                         "protocol": "https",
@@ -216,6 +226,54 @@ def analyze_chzzk_vod_api(target_url):
             )
             for period in pb.get("period") or []:
                 for aset in period.get("adaptationSet") or []:
+                    # [A-3 실측] 오디오 전용 AdaptationSet 분리 수신.
+                    # neonplayer는 `audio/mp4` 셋에 128k AAC 렌디션을 따로 준다
+                    # (MP4A02_128, 48kHz, .m4a URL). 합성 진입과 섞으면
+                    # 오디오만 받기가 불가능하므로 여기서 가른다.
+                    if str(aset.get("mimeType") or "").startswith("audio"):
+                        for rep in aset.get("representation") or []:
+                            url = next(
+                                (
+                                    b.get("value")
+                                    for b in (rep.get("baseURL") or [])
+                                    if isinstance(b, dict)
+                                    and str(b.get("value")).split("?")[0].endswith(".m4a")
+                                ),
+                                None,
+                            )
+                            if not url:
+                                continue
+                            qid = ""
+                            for any_ in rep.get("any") or []:
+                                if isinstance(any_, dict) and any_.get("kind") == "qualityId":
+                                    qid = str(any_.get("value") or "")
+                                    break
+                            qid = re.sub(r"_SEGBASE$", "", qid) or "audio"
+                            try:
+                                abr = int(rep.get("bandwidth") or 0) // 1000
+                            except (TypeError, ValueError):
+                                abr = 0
+                            try:
+                                asr = int(rep.get("audioSamplingRate") or 0)
+                            except (TypeError, ValueError):
+                                asr = 0
+                            video_formats.append(
+                                {
+                                    "id": qid,
+                                    "res": "audio",
+                                    "height": 0,
+                                    "fps": 0,
+                                    "bitrate": abr,
+                                    "abr": abr,
+                                    "asr": asr,
+                                    "url": url,
+                                    "ext": "m4a",
+                                    "protocol": "https",
+                                    "vcodec": "none",
+                                    "acodec": str(rep.get("codecs") or "mp4a.40.2"),
+                                }
+                            )
+                        continue
                     for rep in aset.get("representation") or []:
                         url = next(
                             (

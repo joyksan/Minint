@@ -523,19 +523,23 @@ class AnalyzeWorker(QThread):
                 )
                 v_list = []
                 a_list = []
+                _derived_a = []
                 for fmt in ch_info.get("formats", []):
                     vcodec = fmt.get("vcodec", "")
                     acodec = fmt.get("acodec", "")
-                    has_v = bool(vcodec)
-                    has_a = bool(acodec)
+                    # [A-3 실측] "none" 문자열은 없음이다 — truthy지만 스트림 없음.
+                    # 오디오 전용 진입(vcodec none)이 비디오로 오판하면
+                    # 진짜 오디오행이 묻힌다.
+                    has_v = bool(vcodec) and str(vcodec).lower() != "none"
+                    has_a = bool(acodec) and str(acodec).lower() != "none"
                     base = {
-                        "id": fmt["id"],
-                        "height": fmt["height"],
+                        "id": fmt.get("id"),
+                        "height": fmt.get("height") or 0,
                         "fps": fmt.get("fps", 0),
                         "vcodec": vcodec,
                         "acodec": acodec,
-                        "bitrate": fmt["bitrate"],
-                        "tbr": fmt["bitrate"],
+                        "bitrate": fmt.get("bitrate", 0),
+                        "tbr": fmt.get("bitrate", 0),
                         # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
                         "asr": int(fmt.get("asr") or 0),
                         # [U12] 결합표 열 입력 — API가 주는 ext/proto 통과.
@@ -559,9 +563,6 @@ class AnalyzeWorker(QThread):
                             ),
                         })
                     if has_a:
-                        # [A-3] 합성(muxed) 진입도 오디오행을 파생 — 같은 id로
-                        # 같은 파일에 닿고 오디오 facet만 carrying한다. 다운로드는
-                        # 같은 URL을 받아 A-4에서 오디오를 추출한다.
                         a_row = {
                             **base,
                             "label": format_dropdown_label(
@@ -575,19 +576,25 @@ class AnalyzeWorker(QThread):
                                 content_type,
                             ),
                         }
-                        if has_v:
-                            # 합성 비트레이트는 오디오 것이 아니다 — 없는 정보는
-                            # 지어내지 않고 비운다 ("-" 표시, 열 제거 대상).
-                            a_row["abr"] = 0
-                            a_row["tbr"] = 0
-                            a_row["bitrate"] = 0
-                            # [표시 게이트] 합성 파생 표시 — 일반 모드 표시는
-                            # 결합표로 (폭 예산·진실). 오디오 모드에서만 목록화.
-                            a_row["muxed_src"] = True
-                        else:
-                            # 오디오 전용 소스만 bitrate가 오디오 것이다.
-                            a_row["abr"] = fmt.get("bitrate", 0)
+                    if has_a and not has_v:
+                        # 오디오 전용 소스만 bitrate가 오디오 것이다.
+                        a_row["abr"] = fmt.get("abr", fmt.get("bitrate", 0))
                         a_list.append(a_row)
+                    elif has_a:
+                        # [A-3] 합성(muxed) 진입의 오디오 파생 — 같은 id로
+                        # 같은 파일에 닿고 오디오 facet만 carrying한다.
+                        # 진짜 오디오행이 있으면 묻어둔다 (단일 트랙 우선).
+                        a_row["abr"] = int(fmt.get("abr") or 0)
+                        a_row["tbr"] = 0
+                        a_row["bitrate"] = 0
+                        # [표시 게이트] 합성 파생 표시 — 일반 모드 표시는
+                        # 결합표로 (폭 예산·진실). 오디오 모드에서만 목록화.
+                        a_row["muxed_src"] = True
+                        _derived_a.append(a_row)
+                # [단일 트랙 우선] 진짜 오디오행이 있으면 파생은 버린다 —
+                # 같은 파일 가리키는 중복 선택지가 된다.
+                if not a_list:
+                    a_list = _derived_a
                 if not v_list and not a_list:
                     # [v3.13.0 BUG-8/27] 원인별로 **분류된 사건**을 보낸다.
                     # 이전엔 사람이 읽을 문장("broadcast ended (CLOSE) - …")을
