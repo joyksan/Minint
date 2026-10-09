@@ -451,6 +451,18 @@ def _download_vod(ctx, url: str) -> bool | str:
                     to_tui=False,
                 )
                 return "skip"
+        if not skipped and not getattr(ctx, "_downloaded_any", False) \
+                and not getattr(ctx, "_hook_seen_any", False):
+            # [병합-레벨 스킵] 최종 산출물이 이미 있으면 yt-dlp이 로거 한 줄
+            # ("has already been downloaded")만 내고 hook을 쏘지 않는다
+            # (YoutubeDL.py existing_video_file 경로). 성공+무hook+무바이트면
+            # 받은 게 없으므로 스킵이다 — success:1 둔갑 방지 (실측).
+            raw_log.raw(
+                "dl",
+                emit_event("DL", "OK", "YT", "skip - already downloaded"),
+                to_tui=False,
+            )
+            return "skip"
         # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.
         # 여기서 '품질 부족'을 봇 차단으로 오인하지 않고 다른 신호로 올린다.
         if _needs_pot_promotion(ctx, info):

@@ -44,6 +44,13 @@ def hook(ctx, d):
         canceled = False
     if canceled:
         raise UserCanceledDownload("canceled by user")
+    # [skip 계약 — hook 목격] 어떤 hook이든 왔다는 사실 자체가 증거다.
+    # 병합-레벨 스킵은 hook 없이 성공으로 끝나므로, 무hook+무바이트가
+    # 스킵 판정의 한 축이 된다 (아래 _download_vod).
+    try:
+        ctx._hook_seen_any = True
+    except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+        pass
     status = d.get("status")
     # [skip 계약] 실제 바이트가 흐른 증거. 스킵된 파일에는 hook 이벤트가 없다.
     if d.get("downloaded_bytes"):

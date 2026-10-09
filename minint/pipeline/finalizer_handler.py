@@ -269,6 +269,24 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             "dl", _er, to_tui=True,
             component_id=dl_slot(ctx), is_progress=True,
         )
+    elif (skip_targets and success_count == 0 and not _is_live):
+        # [스킵 동결] 전부 스킵이면 바도 스킵 상태를 말한다. 0% 시드 그대로
+        # "downloading..."이 남으면 받은 것도 없는데 진행 중인 것처럼 보인다.
+        # 일부 성공+스킵은 마지막 틱이 말하고 결론이 셈한다 (덮지 않음).
+        _sk = emit_dl(
+            status="SKIP",
+            scope=platform_of_ctx(ctx),
+            msg="skip - already downloaded",
+            speed=_speed,
+            pct=_last_pct,
+            bar_frac=_frac,
+            is_status=True,
+        )
+        _sk.is_continuation = True
+        raw_log.raw(
+            "dl", _sk, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
     # 성공이면 finished 틱(100% done/merging…)이 이미 슬롯에 있다 — 손대지 않는다.
 
     # [P6 — 단일 결론도 TUI로] 개별 제목줄이 F12로 내려갔으므로 결론이

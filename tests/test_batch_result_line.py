@@ -470,3 +470,110 @@ def test_slot_ids_epoch():
     assert pe.batch_slot(gen) == "batch-result#2"
     assert pe.dl_slot_for_epoch(0) == "dl_progress"
     assert pe.batch_slot_for_epoch(3) == "batch-result#3"
+
+
+def test_hook_marks_seen_any(monkeypatch):
+    """hook 목격 플래그 — finished 무바이트(파트 스킵형)에서도 선다."""
+    import minint.pipeline.progress_emitter_service as pe
+    from minint.pipeline.dl_context import DownloadContext
+
+    ctx = DownloadContext(
+        cfg={"download_path": "/tmp"},
+        state={"canceled": False, "skip": False},
+    )
+    assert ctx._hook_seen_any is False
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    # yt-dlp nooverwrites 파트 스킵 실측형 (downloaded_bytes 키 없음).
+    pe.hook(ctx, {"status": "finished", "filename": "/tmp/a.mp4",
+                  "total_bytes": 100})
+    assert ctx._hook_seen_any is True
+    assert ctx._hook_skip_file == "/tmp/a.mp4"
+
+
+def test_merge_level_skip_without_hooks(monkeypatch, tmp_path):
+    """병합-레벨 스킵 — hook 0건+무바이트 성공은 skip (success 둔갑 방지).
+
+    최종 산출물이 있으면 yt-dlp이 로거 한 줄만 내고 hook을 안 쏜다
+    (YoutubeDL.py existing_video_file 경로, 실측). TUI는
+    `batch finished (success: 0, skip: 1)`이어야지 success:1이 아니다.
+    """
+    from types import SimpleNamespace
+
+    import minint.pipeline.target_downloader.youtube_vod as vod_mod
+
+    f = tmp_path / "v.mp4"
+    f.write_bytes(b"x")
+    ctx = SimpleNamespace(
+        current_item=SimpleNamespace(
+            url="https://youtu.be/abcDEFghijk",
+            capability=SimpleNamespace(requires_auth=False)),
+        cfg={"download_path": str(tmp_path)},
+        current_url="https://youtu.be/abcDEFghijk",
+        _hook_skip_file="",
+        _downloaded_any=False,
+        _hook_seen_any=False,
+    )
+    seen = []
+    monkeypatch.setattr(
+        vod_mod.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    monkeypatch.setattr(
+        vod_mod, "_try_download",
+        lambda ctx, url: (True, {"title": "t", "formats": []}))
+    assert vod_mod._download_vod(ctx, "https://youtu.be/abcDEFghijk") == "skip"
+    assert any("skip - already downloaded" in (getattr(ev, "msg", "") or "")
+               for ev, _ in seen)
+
+
+def test_finalize_pure_skip_freezes_bar(monkeypatch):
+    """전부 스킵 — 바도 스킵 상태를 말하고 결론이 셈한다."""
+    from types import SimpleNamespace
+
+    import minint.pipeline.finalizer_handler as fin_mod
+
+    ctx = SimpleNamespace(
+        state={"canceled": False, "skip": False},
+        live_partially_saved=False,
+        cfg={"download_path": "/tmp"},
+        current_url="https://youtu.be/abcDEFghijk",
+        finished_all=SimpleNamespace(emit=lambda *a: None),
+        _last_pct=0.0,
+    )
+    seen = []
+    monkeypatch.setattr(
+        fin_mod.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    fin_mod.finalize(ctx, 1, [], 0,
+                     skip_targets=[("https://youtu.be/abcDEFghijk", "skipped")],
+                     notify=False)
+    by_cid = {(k.get("component_id")): (ev, k) for ev, k in seen
+              if k.get("component_id")}
+    assert "dl_progress" in by_cid
+    assert "skip" in (by_cid["dl_progress"][0].msg or "")
+    concl = [ev for ev, k in seen if "batch finished" in (ev.msg or "")]
+    assert concl and "skip: 1" in concl[0].msg, [e.msg for e in concl]
+    assert "success: 0" in concl[0].msg
+
+
+def test_finalize_live_success_not_skip(monkeypatch):
+    """라이브 정상 종료는 스킵으로 오인하지 않는다 (릴레이는 hook을 안 쓴다)."""
+    from types import SimpleNamespace
+
+    import minint.pipeline.finalizer_handler as fin_mod
+
+    ctx = SimpleNamespace(
+        state={"canceled": False, "skip": False},
+        live_partially_saved=False,
+        cfg={"download_path": "/tmp"},
+        current_url="https://youtu.be/abcDEFghijk",
+        finished_all=SimpleNamespace(emit=lambda *a: None),
+        is_live_hint=True,
+        _last_pct=0.0,
+    )
+    seen = []
+    monkeypatch.setattr(
+        fin_mod.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
+    assert not [ev for ev, k in seen
+                if k.get("component_id") == "dl_progress"
+                and "skip" in (getattr(ev, "msg", "") or "")]

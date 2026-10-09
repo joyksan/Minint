@@ -89,6 +89,10 @@ class DownloadContext:
     # [skip 계약] 이번 항목에서 실제 바이트 수신 여부. hook이 세운다.
     # dispatch가 항목마다 False로 리셋. 스킵된 파일에는 hook 이벤트가 없다.
     _downloaded_any: bool = False
+    # [skip 계약 — hook 목격] 어떤 hook dict라도 온 적 있는지. hook이 세운다.
+    # 병합-레벨 스킵(YoutubeDL.py existing_video_file 경로)은 로거 한 줄만
+    # 내고 hook을 안 쏘므로, 성공+무hook+무바이트가 스킵의 유일한 증거다.
+    _hook_seen_any: bool = False
 
     # [배치 분모] 완료 파일 분량 누적합 — 매 틱 합산 분모용 (2026-10-07).
     _done_base: float = 0.0

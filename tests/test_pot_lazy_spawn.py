@@ -40,13 +40,21 @@ def test_public_success_never_touches_pot(monkeypatch):
     ctx = _make_ctx()
     calls = {"ensure": 0}
 
+    def _ok_with_bytes(ctx, url):
+        # [skip 계약 불변식] 실제 성공은 항상 바이트+hook을 동반한다
+        # (실측: 정상 다운로드 14건 hook). mock도 같은 관측 상태를 세운다 —
+        # 무hook+무바이트 성공은 병합-레벨 스킵으로 판정된다.
+        ctx._downloaded_any = True
+        ctx._hook_seen_any = True
+        return True, {"title": "t", "formats": []}
+
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready",
         lambda ctx, timeout=60.0: (calls.__setitem__("ensure", calls["ensure"] + 1), True)[1],
     )
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.youtube_vod._try_download",
-        lambda ctx, url: (True, {"title": "t", "formats": []}),
+        _ok_with_bytes,
     )
     assert yv._download_vod(ctx, "https://youtu.be/xhDSaqgNtVQ") is True
     assert calls["ensure"] == 0
@@ -65,6 +73,9 @@ def test_bot_failure_promotes_reactively_once(monkeypatch):
             return False, RuntimeError(
                 "ERROR: [youtube] xhDSaqgNtVQ: Sign in to confirm you're not a bot"
             )
+        # 성공 재시도는 바이트+hook 동반 (위 불변식과 동일).
+        ctx._downloaded_any = True
+        ctx._hook_seen_any = True
         return True, {"title": "t", "formats": []}
 
     monkeypatch.setattr(

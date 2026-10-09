@@ -56,9 +56,13 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         return False
 
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
-    # [skip 계약] 항목마다 hook 신호 리셋 — finished 목격 + 바이트 수신.
+    # [skip 계약] 항목마다 hook 신호 리셋 — finished 목격 + 바이트 수신 + hook 목격.
     try:
         ctx._hook_skip_file = ""
+    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        pass
+    try:
+        ctx._hook_seen_any = False
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
         pass
     try:
