@@ -1,6 +1,6 @@
 """B5/E4: 분석 카드 spans — 생산 토큰 + 렌더 매핑.
 
-[AC] `[251-0]` 라벤더 점등 + suite 그린. E4에서 카드 규격으로 계승.
+[AC] `[251-0]` 강조 점등 + suite 그린. E4에서 카드 규격으로 계승.
 """
 
 from minint.core.media import (
@@ -48,7 +48,7 @@ def test_hyphen_id_is_single_format_id_token():
     원본(`244+251-21`)을 낸다. SAME 포맷이 세 갈래로 인 화면이다.
     표가 곧 매칭 기준이므로 카드가 따라야 한다 → 접미사 보존.
 
-    살아있는 계약: ID가 **한 토큰**이고 `format_id` 역할을 갖는다(라벤더).
+    살아있는 계약: ID가 **한 토큰**이고 `format_id` 역할을 갖는다.
     """
     spans = format_analysis_card_spans([_v("398")], [_a("251-0")])
     ids = [t for t, r in spans if r == "format_id"]
@@ -64,16 +64,23 @@ def test_non_numeric_real_ids_are_format_id():
 
 
 def test_empty_ids_have_no_format_id():
-    """ID 없으면 format_id 토큰 없음 — 라벤더를 칠하지 않는다."""
+    """ID 없으면 format_id 토큰 없음 — 강조하지 않는다."""
     spans = format_analysis_card_spans([], [])
     assert [t for t, r in spans if r == "format_id"] == []
 
 
 def test_card_roles_cover_design():
-    """E4 역할 — accent(불릿·해상도)·dim(코덱)·subtle(상태)."""
+    """E4 역할 — accent(불릿·해상도·VOD)·dim(코덱)·format_id(ID).
+    [2026-10-09] 종류별 역할: VOD=accent, SHORTS/LIVE/Playlist 전용,
+    CLIP/AUDIO=subtle. VOD 카드에는 subtle 토큰이 없다."""
+    from minint.ui.theme import LOG_COLOR_KIND_PLAYLIST
     spans = format_analysis_card_spans([_v("398")], [_a("251")])
     roles = {r for _t, r in spans}
-    assert {"accent", "dim", "subtle", "format_id"} <= roles, roles
+    assert {"accent", "res", "dim", "format_id"} <= roles, roles
+    assert "subtle" not in roles, roles
+    cspans = format_analysis_card_spans([_v("398")], [_a("251")], media_kind="AUDIO")
+    assert "subtle" in {r for _t, r in cspans}, cspans
+    assert LOG_COLOR_KIND_PLAYLIST.upper() == "#B4A7FF"
 
 
 def test_card_role_colors():
@@ -82,6 +89,7 @@ def test_card_role_colors():
     from minint.ui.theme import (
         LOG_COLOR_CARD_ACCENT,
         LOG_COLOR_CARD_DIM,
+        LOG_COLOR_CARD_RES,
         LOG_COLOR_CARD_SUBTLE,
         LOG_COLOR_FORMAT_ID,
     )
@@ -91,15 +99,16 @@ def test_card_role_colors():
     by_color: dict = {}
     for t, c in segs:
         by_color.setdefault(c, []).append(t)
-    assert len(by_color.get(LOG_COLOR_CARD_ACCENT, [])) >= 2
+    assert by_color.get(LOG_COLOR_CARD_ACCENT) == ["▪ ", "VOD  "]  # 불릿·종류만 파랑
+    assert "720p25   " in by_color.get(LOG_COLOR_CARD_RES, [])
     assert "398" in by_color.get(LOG_COLOR_FORMAT_ID, [])
     assert "251" in by_color.get(LOG_COLOR_FORMAT_ID, [])
-    assert by_color.get(LOG_COLOR_CARD_SUBTLE) == ["VOD  "]
+    assert by_color.get(LOG_COLOR_CARD_SUBTLE) is None  # VOD 카드에 subtle 없음
     assert any("H264" in t for t in by_color.get(LOG_COLOR_CARD_DIM, []))
 
 
 def test_render_mapping_lavenders_hyphen_id():
-    """실제 렌더 매핑이 `251-0`을 라벤더로 — 문자열 역파싱 없이 (C 정정)."""
+    """실제 렌더 매핑이 `251-0`을 강조색으로 — 문자열 역파싱 없이 (C 정정)."""
     from minint.ui.log_console import _spans_to_segments
     from minint.ui.theme import LOG_COLOR_FORMAT_ID
 
@@ -109,7 +118,7 @@ def test_render_mapping_lavenders_hyphen_id():
         [_v("398")], [_a("251-0")]
     )
     lav = [t for t, c in segs if c == LOG_COLOR_FORMAT_ID]
-    assert "251-0" in lav and "398" in lav, f"라벤더 누락: {segs}"
+    assert "251-0" in lav and "398" in lav, f"강조 누락: {segs}"
 
 
 def test_line_segments_prefers_spans_over_text():

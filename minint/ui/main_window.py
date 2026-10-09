@@ -2450,9 +2450,11 @@ class MainWindow(QMainWindow):
 
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
         raw_entries = data.get("entries") or []
+        tab_url = getattr(self, "base_anim_url", "") or ""
         entries = [
             {"title": e.get("title"),
-             "kind": ItemClassifier.classify_entry_kind(e),
+             "kind": ItemClassifier.apply_tab_kind(
+                 ItemClassifier.classify_entry_kind(e), tab_url),
              "duration": e.get("duration"),
              "url": e.get("url")}
             for e in raw_entries if (e.get("url") or "").strip()
@@ -2530,10 +2532,10 @@ class MainWindow(QMainWindow):
         # 확정 피드백 — 카드 2행을 "▪ n/m selected"로 갱신.
         try:
             from minint.core.diagnostics.log_event import LogEvent as _LogEvent
+            from minint.core.media import entry_confirm_unit as _confirm_unit
 
             kinds = {str(e.get("kind") or "video") for e in (entries or [])}
-            unit = "videos selected" if kinds <= {"video"} else "selected"
-            line = f"▪ {len(urls)}/{total} {unit}"
+            line = f"▪ {len(urls)}/{total} {_confirm_unit(kinds)}"
             display = log_emitter.format_log_line_for_event(_LogEvent(
                 stage="ANAL", status="OK",
                 scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",

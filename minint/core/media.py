@@ -399,7 +399,7 @@ def format_analysis_card_spans(
     [실측 수정 3b] `widths`가 있으면 그 폭을 쓴다 (`card_field_widths`로
     분석별 계산). 없으면 상수 하한 — 기존 호출·테스트 불변.
 
-    반환 role: `accent`(불릿·해상도) · `dim`(코덱·BR·asr) · `format_id` ·
+    반환 role: `accent`(불릿) · `res`(해상도) · `dim`(코덱·BR·asr) · `format_id` ·
     `subtle`(상태) · `value`(구조 공백·구분자·IDs).
     """
     w = dict(_CARD_WIDTH_FLOORS)
@@ -438,12 +438,21 @@ def format_analysis_card_spans(
 
     spans: list[tuple[str, str]] = []
     spans.append(("▪ ", "accent"))
-    spans.append((_pad_to(res, w["res"]) + "  ", "accent"))
+    spans.append((_pad_to(res, w["res"]) + "  ", "res"))
     # [U17] KIND를 해상도 바로 뒤로 — ID가 길어져도 종류가 끝으로
-    # 밀려나지 않는다. 색 역할은 그대로(subtle).
+    # 밀려나지 않는다.
+    # [2026-10-09 종류별 색] pick `.t-*` 어휘를 카드로 확장. VOD는 기존
+    # accent 유지, SHORTS/CLIP(숏폼)·LIVE/Playlist 전용 역할. AUDIO는 subtle.
+    # [가용성 표기 폐지] 기본값 public은 정보가 아니고, 제한(멤버십·연령)은
+    # 쿠키 팝업+에러 로그가 이미 알린다. 카드 줄은 종류만 남긴다.
     kind = str(media_kind or "VOD").upper()
-    avail = f" ({availability})" if availability and availability != "-" else ""
-    spans.append((f"{kind}{avail}  ", "subtle"))
+    kind_role = {
+        "SHORTS": "kind_shorts",
+        "CLIP": "kind_shorts",
+        "LIVE": "kind_live",
+        "PLAYLIST": "kind_playlist",
+    }.get(kind, "accent" if kind == "VOD" else "subtle")
+    spans.append((f"{kind}  ", kind_role))
     if top_v:
         spans.append((_pad_to(v_short, w["vcodec"]) + " ", "dim"))
         spans.append((_pad_to(v_br, w["vbr"]) + " ", "dim"))
@@ -869,10 +878,20 @@ def _entry_mss(secs) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
+def entry_confirm_unit(kinds) -> str:
+    """확정 피드백 단위 — video면 videos, shorts면 shorts, 섞이면 selected."""
+    kinds = {str(k or "video") for k in (kinds or [])}
+    if kinds <= {"video"}:
+        return "videos selected"
+    if kinds <= {"shorts"}:
+        return "shorts selected"
+    return "selected"
+
+
 def format_entry_table(entries, checked=None, focus: int = 0):
     """ENTRY 선택 목록 줄 + 줄별 spans — 콘솔 렌더용 단일 출처.
 
-    entries: [{title, kind("video"|"Playlist"), duration, url}].
+    entries: [{title, kind("video"|"shorts"|"Playlist"), duration, url}].
     checked: 선택된 인덱스 집합 (None이면 전체선택). focus: 커서 행.
     returns: (lines, row_ids, line_spans). 데이터줄 row_id=인덱스,
     전체선택줄 row_id="all", 그 외 None. line_spans는 lines와 1:1.
@@ -908,7 +927,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     for i, e in enumerate(rows):
         mark = "•" if i in sel else " "
         kind = str(e.get("kind") or "video")
-        kind_role = "format_id" if kind == "Playlist" else "accent"
+        kind_role = {"Playlist": "kind_playlist", "shorts": "kind_shorts"}.get(
+            kind, "accent")
         marker = "> " if i == focus else "  "
         marker_role = "pick_sel" if i == focus else "value"
         # [폭 맞춤] 괄호 닫고 빈칸 — `[video   ]`처럼 괄호 안 패딩 금지.

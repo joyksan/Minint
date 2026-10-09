@@ -106,10 +106,10 @@ def test_emit_format_logs_removed_and_spec_is_single_source():
                                 availability="public")
     # [E4] 카드 구조 — 쐐기 + 고정폭 + ID 쌍 + 상태
     assert spec == (
-        "▪ 1080p60  VOD (public)  H264 13M   · OPUS 160k (616·251)"
+        "▪ 1080p60  VOD  H264 13M   · OPUS 160k (616·251)"
     ), spec
     assert "H264" in spec
     assert "OPUS" in spec
     assert spec.endswith("(616·251)")
-    assert "VOD (public)" in spec
+    assert "VOD  " in spec
     assert m is not None

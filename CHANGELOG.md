@@ -8,6 +8,36 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-09 — v4.0.0 : 분석카드 팔레트 B안 + 긴 제목 다운로드 진행 (feat/fix)
+
+#### 분석카드 팔레트 (B안 확정)
+
+- 종류별 색 — pick `.t-*` 어휘를 카드로 확장: VOD 파랑·SHORTS 주황·
+  LIVE 민트·Playlist 연보라·CLIP/AUDIO slate 유지.
+- ID+괄호 서브톤(`#808592`, 배경 5.26:1 AA) — 라벤더는 Playlist 전용으로
+  이관 (`LOG_COLOR_KIND_PLAYLIST`). slate(`#565F89`, 배경 3.14:1)는
+  가독성 미달로 기각.
+- 가용성 표기(`VOD (public)`) 폐지 — 기본값은 정보가 아니고 제한(멤버십·
+  연령)은 쿠키 팝업+에러 로그가 이미 알린다. 판정 로직은 그대로 둔다.
+- 계약 테스트 갱신 — ID 색 계량(`test_spec_id_accent`), 역할 분리
+  (`test_spec_spans`), `(public)` 기대 4건 삭제. 부수 발견: 구
+  `asr_slot` assert는 avail 괄호를 재고 있었다.
+
+#### 긴 제목 ENAMETOOLONG 진행 보장 (fix)
+
+- 120자 한글 제목이 373B로 나가 빨간 FAIL이 떴다 — 자르는 곳이 어디에도
+  없었다 (yt-dlp 무trim, `trim_file_name`은 문자 단위라 CJK에 무용).
+- `fit_filename_stem` 200B 예산 (UTF-8 경계 절단) — 치지직·라이브는
+  접미사(`[id]`)를 보존하고 제목분만 축소.
+- YT는 정상 경로 무변경 — 초과 판정(errno 36/63·문구) 시에만 짧은
+  템플릿(`%(title).50s [%(id)s]`)으로 1회 재시도한다.
+- `tui_specimen.html` 전수 합본 175줄로 갱신 (실측 렌더 경로).
+- 후속 조정 — CLIP은 숏폼으로 SHORTS와 동색(주황). 해상도는 VOD 파랑과
+  겹쳐 중립 회백(`#b0b6bc`, 배경 9.5:1)으로 분리, 불릿만 파랑 유지.
+- ENTRY 쇼츠 주황 — 분류기는 video|Playlist만 내므로 탭 소속 승격
+  (`apply_tab_kind`, 개별 URL 추측 아님·BUG-18 회피). pick표 `[shorts]`
+  주황, 확정 `▪ n/m shorts selected` 분리 (`entry_confirm_unit`).
+
 ### 2026-10-09 — v4.0.0 : ENTRY 선택 다운로드 v1 + TUI 회귀 7건 (feat/fix)
 
 #### ENTRY 선택 다운로드 (신규)

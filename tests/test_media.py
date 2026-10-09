@@ -102,7 +102,7 @@ class TestFormatCleanStreamSpecIsSingleSource:
         spec = format_analysis_card(v_list, a_list, media_kind="vod",
                                     availability="public")
         assert spec == (
-            "▪ 1080p60  VOD (public)  AV1  13M   · OPUS 160k (616·251)"
+            "▪ 1080p60  VOD  AV1  13M   · OPUS 160k (616·251)"
         ), spec
 
     def test_spec_line_has_no_bracket_tag_spam(self):
@@ -120,5 +120,5 @@ class TestFormatCleanStreamSpecIsSingleSource:
         assert spec.count("720p") == 1, f"해상도 중복: {spec!r}"
         assert "[720p25]" not in spec
         assert spec == (
-            "▪ 720p25   VOD (public)  AV1  51k   · OPUS 143k (398·251)"
+            "▪ 720p25   VOD  AV1  51k   · OPUS 143k (398·251)"
         ), spec

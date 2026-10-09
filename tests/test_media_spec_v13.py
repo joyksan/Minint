@@ -22,7 +22,7 @@ class TestNewSpecLayout:
         a = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
         spec = _spec(v, a)
         assert spec == (
-            "▪ 720p25   VOD (public)  AV1  51k   · OPUS 143k (398·251)"
+            "▪ 720p25   VOD  AV1  51k   · OPUS 143k (398·251)"
         ), f"기대 형식 불일치: {spec!r}"
 
     def test_fixed_columns_align_across_resolutions(self):
@@ -103,12 +103,18 @@ class TestNewSpecLayout:
         assert "AV1" in spec
 
     def test_asr_slot_keeps_width(self):
-        """asr 유무로 열이 어긋나지 않는다 (A안 폭 고정)."""
+        """같은 형태 행끼리 ID 괄호 열이 고정된다 (A안 폭 고정).
+
+        [2026-10-09] 구 assert는 avail 괄호(`VOD (public)`의 `(`)를 재고
+        있었다 — 가용성 폐지로 드러남. asr 없는 행은 U17 빈열 제거로
+        ID 괄호가 당겨지므로, 동일 형태(asr 있음) 행끼리 비교한다.
+        """
         v = [{"format_id": "398", "height": 720, "fps": 25,
                "tbr": 51, "vcodec": "av01"}]
-        a = [{"format_id": "251", "abr": 143, "acodec": "opus"}]
         a_asr = [{"format_id": "251", "abr": 143, "acodec": "opus", "asr": 48000}]
-        assert _spec(v, a).index("(") == _spec(v, a_asr).index("(")
+        v2 = [{"format_id": "399", "height": 1080, "fps": 60,
+               "tbr": 9000, "vcodec": "av01"}]
+        assert _spec(v, a_asr).index("(") == _spec(v2, a_asr).index("(")
 
 
 class TestNewSpecEdgeCases:
@@ -136,14 +142,16 @@ class TestNewSpecEdgeCases:
         for spec in (_spec(v_720, a), _spec(v_1080, a)):
             assert "\n" not in spec, f"한 줄을 넘어선다: {spec!r}"
             assert spec.startswith("▪"), f"쐐기로 시작해야 한다: {spec!r}"
-            assert "(public)" in spec, f"메타가 유실됐다: {spec!r}"
+            assert "(public)" not in spec, f"가용성 표기가 남았다: {spec!r}"
         assert "1080p" in _spec(v_1080, a)
         assert "720p" in _spec(v_720, a)
 
-    def test_media_kind_and_availability_preserved(self):
+    def test_media_kind_preserved_availability_dropped(self):
+        """[2026-10-09] 종류는 남고 가용성 표기는 폐지 — 제한은 팝업+에러가 알린다."""
         v = [{"format_id": "1", "height": 720, "fps": 30,
                "tbr": 2500, "vcodec": "av01"}]
         a = [{"format_id": "2", "abr": 70, "acodec": "opus"}]
         spec = _spec(v, a, kind="SHORTS", avail="member")
         assert "SHORTS" in spec
-        assert "member" in spec
+        assert "member" not in spec
+        assert "(public)" not in _spec(v, a, kind="VOD", avail="public")

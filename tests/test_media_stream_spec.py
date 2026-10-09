@@ -15,7 +15,7 @@ def test_format_clean_stream_spec_standard_video():
     spec = format_analysis_card(v_list, a_list, media_kind="vod", availability="public")
 
     assert spec == (
-        "▪ 1080p60  VOD (public)  AV1  13M   · OPUS 160k (616·251)"
+        "▪ 1080p60  VOD  AV1  13M   · OPUS 160k (616·251)"
     ), spec
 
 
@@ -42,5 +42,5 @@ def test_format_clean_stream_spec_shorts_member():
     spec = format_analysis_card(v_list, a_list, media_kind="shorts", availability="member")
 
     assert spec == (
-        "▪ 720p30   SHORTS (member)  VP9  2.5M  · OPUS 70k  (232·140)"
+        "▪ 720p30   SHORTS  VP9  2.5M  · OPUS 70k  (232·140)"
     ), spec
