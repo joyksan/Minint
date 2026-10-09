@@ -8,7 +8,6 @@
 ──────────────────────────────────────────────────────────────────
 """
 import os
-import re
 
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
@@ -23,25 +22,21 @@ from minint.pipeline.progress_emitter_service import (
 
 __all__ = ["_BATCH_RESULT_ID"]
 
-_YT_ID_RES = (
-    re.compile(r"[?&]v=([A-Za-z0-9_-]{11})"),
-    re.compile(r"youtu\.be/([A-Za-z0-9_-]{11})"),
-    re.compile(r"/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})"),
-)
-
 
 def _single_yt_id(ctx, total) -> str:
     """단독 유튜브 다운로드의 영상 ID — 결론줄 접두용. 아니면 "".
 
-    단독(total==1) 유튜브 URL에서만 11자 ID를 뽑는다. 플레이리스트·
-    채널·치지직은 대상이 여럿이거나 ID 체계가 달라 제외한다 (일단 유튜브만).
-    URL 정규식이 아니라 ID 추출이다 — 판정에 쓰지 않고 표시에만 쓴다.
+    단독(total==1)일 때만 URL에서 뽑는다. 플레이리스트·채널·치지직은
+    제외한다 (일단 유튜브만). ID 추출은 `url_normalizer.youtube_video_id`
+    단일 출처 — 여기서 정규식을 복제하지 않는다.
     """
     try:
         if int(total or 0) != 1:
             return ""
     except (TypeError, ValueError):
         return ""
+    from minint.core.url_normalizer import youtube_video_id
+
     url = str(getattr(ctx, "current_url", "") or "")
     if not url:
         item = getattr(ctx, "current_item", None)
@@ -50,14 +45,7 @@ def _single_yt_id(ctx, total) -> str:
         targets = getattr(ctx, "targets", None) or []
         first = targets[0] if targets else ""
         url = str(getattr(first, "url", first) or "")
-    low = url.lower()
-    if "youtube.com" not in low and "youtu.be" not in low:
-        return ""
-    for rx in _YT_ID_RES:
-        m = rx.search(url)
-        if m:
-            return m.group(1)
-    return ""
+    return youtube_video_id(url)
 
 
 def format_live_stats_suffix(stats: dict | None) -> str:

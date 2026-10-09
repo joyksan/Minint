@@ -2652,6 +2652,15 @@ class MainWindow(QMainWindow):
             )
         else:
             _in_progress_msg = "batch in progress..."
+        # [단독 ID] 단독 유튜브면 진행줄에도 `[id]` — 결론줄과 동시에 둔다.
+        # F12에서 시작~끝까지 같은 토큰으로 대조된다.
+        if not live_hint and len(targets or []) == 1:
+            from minint.core.url_normalizer import youtube_video_id
+
+            _seed_id = youtube_video_id(
+                getattr(targets[0], "url", targets[0]))
+            if _seed_id:
+                _in_progress_msg = f"[{_seed_id}] {_in_progress_msg}"
         _progress_seed = log_emitter.emit_dl(
             "RUN",
             self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",

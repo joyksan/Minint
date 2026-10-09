@@ -89,3 +89,30 @@ def test_analyzer_worker_normalizes_url():
     )
     assert worker.target_url == "https://youtu.be/bEwIW8Ldelk"
 
+
+class TestYoutubeVideoId:
+    """`youtube_video_id` — 결론·진행줄 `[id]` 접두용 ID 추출."""
+
+    def test_watch_and_short_forms(self):
+        from minint.core.url_normalizer import youtube_video_id
+
+        assert youtube_video_id(
+            "https://www.youtube.com/watch?v=kW4nifkpgFY") == "kW4nifkpgFY"
+        assert youtube_video_id(
+            "https://www.youtube.com/watch?v=kW4nifkpgFY&list=PLx&index=11"
+        ) == "kW4nifkpgFY"
+        assert youtube_video_id("https://youtu.be/kW4nifkpgFY") == "kW4nifkpgFY"
+        assert youtube_video_id(
+            "https://www.youtube.com/shorts/kW4nifkpgFY") == "kW4nifkpgFY"
+        assert youtube_video_id(
+            "https://www.youtube.com/live/kW4nifkpgFY") == "kW4nifkpgFY"
+
+    def test_non_video_urls_yield_empty(self):
+        from minint.core.url_normalizer import youtube_video_id
+
+        assert youtube_video_id(
+            "https://www.youtube.com/playlist?list=PLGPghxyurUFI") == ""
+        assert youtube_video_id("https://chzzk.naver.com/video/12345") == ""
+        assert youtube_video_id("") == ""
+        assert youtube_video_id(None) == ""
+
