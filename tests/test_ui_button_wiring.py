@@ -282,7 +282,7 @@ def test_container_options_swap_with_audio(qapp):
             assert dlg.cb_container.currentData() == "mkv"
             # [A-5] mkv는 이제 오디오 정식 선택지 — 그대로 유지된다.
             dlg.chk_audio.setChecked(True)
-            assert vals() == ["webm", "mkv", "m4a", "mp3"]
+            assert vals() == ["mkv", "mp3", "m4a", "webm"]
             assert dlg.cb_container.currentData() == "mkv"
             assert dlg.cfg["container"] == "mkv"
             # 비디오 전용값(mp4)이면 mp3 폴백 (기존 규칙 유지).

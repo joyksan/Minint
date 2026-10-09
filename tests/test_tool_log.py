@@ -226,7 +226,20 @@ def test_apply_post_opts_thumbnail_skipped_for_webm():
 
 
 def test_audio_container_options_are_real_exts():
-    """6번 — 오디오 선택지 값은 실제 확장자 (A-5 음질 내림차순)."""
+    """6번 — 오디오 선택지 값은 실제 확장자 (A-5 사용자 지정 순서)."""
     from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS
 
-    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["webm", "mkv", "m4a", "mp3"]
+    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["mkv", "mp3", "m4a", "webm"]
+
+
+def test_split_head_hint_no_double_render():
+    """[중복 렌더 방지] 전문+힌트 결합 시 꼬리가 두 번 나오지 않는다."""
+    from minint.ui.dialogs.custom_combo import _split_head_hint
+
+    sep = "  ·  "
+    head, found, tail = _split_head_hint(
+        "mp3   ·  MP3 192k (convert)", "MP3 192k (convert)", sep)
+    assert (head, found, tail) == ("mp3 ", True, "MP3 192k (convert)")
+    # 힌트 없으면 기존 partition 폴백.
+    assert _split_head_hint("a  ·  b", None, sep) == ("a", "  ·  ", "b")
+    assert _split_head_hint("plain", None, sep) == ("plain", "", "")

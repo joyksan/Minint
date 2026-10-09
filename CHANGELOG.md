@@ -8,6 +8,14 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 오디오 드롭다운 중복 표기 수정 + 사용자 지정 순서 (fix)
+
+#### 변경
+
+- **중복 표기 수정** — DisplayRole 전문 + HintRole 꼬리 결합으로 `head · tail · tail` 이중 렌더되던 결함. `_split_head_hint` 단일 출처로 head 중복 제거 (닫힌 박스 표시 불변).
+- **순서·문구 사용자 지정** — `mkv → mp3 → mp4a → webm`, webm은 "no thumbnail, web format" 못박기 + 맨 아래. 표시 "mp4a"의 값은 "m4a" 유지 (산출물 확장자 기준).
+- **회귀** — dropdown 테스트 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 분석 단계 yt-dlp 로그 F12 누락 해소 (fix)
 
 #### 변경

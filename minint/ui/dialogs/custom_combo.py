@@ -31,16 +31,16 @@ CONTAINER_OPTIONS = (
     ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
 )
 
-# ── 오디오 전용 컨테이너 선택지 (6번, A-5 음질 내림차순) ─────────────────
+# ── 오디오 전용 컨테이너 선택지 (6번, A-5 사용자 지정 순서) ─────────────
 # audio_only on이면 설정 UI가 이 목록으로 갈아낀다. 값은 실제 확장자다.
-# 순서 = 음질 우선 (OPUS 동률이면 썸네일 지원이 뒤). 문구는 실측 기준:
-# webm은 opus 원본 그대로(AAC 소스면 .m4a로 떨어지는 엣지 있음),
-# m4a는 AAC 소스면 복사·아니면 192k 변환, mp3는 항상 192k 변환.
+# 순서: mkv → mp3 → mp4a → webm (사용자 지정, 음질순 아님).
+# webm은 썸네일 미지원이라 맨 아래 + 못박기. 표시 head "mp4a"의 값은 "m4a"
+# (산출물 확장자·PP 매핑 기준 — 표시만 사용자 어휘).
 AUDIO_CONTAINER_OPTIONS = (
-    ("webm", "webm  ·  OPUS original (best quality)"),
     ("mkv", "mkv   ·  OPUS + thumbnail"),
-    ("m4a", "m4a   ·  AAC (convert if needed)"),
     ("mp3", "mp3   ·  MP3 192k (convert)"),
+    ("m4a", "mp4a  ·  AAC (convert if needed)"),
+    ("webm", "webm  ·  no thumbnail, web format"),
 )
 
 
@@ -150,6 +150,23 @@ class CustomComboBox(QComboBox):
         self._fit_view(popup.width(), content_h)
 
 
+def _split_head_hint(text: str, hint: str | None, sep: str) -> tuple:
+    """드롭다운 행을 (head, matched, tail)로 나눈다.
+
+    [중복 렌더 방지] DisplayRole 전문(`head · tail`) + HintRole 꼬리를
+    그대로 이으면 `head · tail · tail` 이중 표기가 된다 (2026-10-10 실측).
+    hint가 있으면 DisplayRole 꼬리를 걷어내고 head만 돌려준다.
+    """
+    text = str(text or "")
+    hint = str(hint or "")
+    if hint:
+        suffix = sep + hint
+        if text.endswith(suffix):
+            return text[:-len(suffix)], True, hint
+        return text, True, hint
+    return (*text.partition(sep),)
+
+
 class _TuiComboDelegate(QStyledItemDelegate):
     """드롭다운 항목 1줄을 그린다 — 여백 · 선택 상자 · 보조 설명."""
 
@@ -176,11 +193,9 @@ class _TuiComboDelegate(QStyledItemDelegate):
         if override and in_popup:
             text = self._combo.itemText(index.row())
         # [B8/A-F9] 모델 HintRole 우선 — 매번 partition은 폴백(외부 모델 호환).
-        hint = index.data(HintRole)
-        if hint:
-            head, found, tail = text, True, hint
-        else:
-            head, found, tail = text.partition(sep)
+        # head·tail 분할은 `_split_head_hint` 단일 출처 (이중 표기 방지).
+        head, found, tail = _split_head_hint(
+            text, index.data(HintRole), sep)
 
         painter.save()
         painter.fillRect(option.rect, Qt.GlobalColor.transparent)
