@@ -182,6 +182,7 @@ class MediaController(QObject):
         """
         w = self.worker_analyze
         if not w:
+            self._set_analyzing(False)
             return
         try:
             running = bool(w.isRunning())

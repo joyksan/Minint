@@ -144,6 +144,9 @@ class _FakeMain:
     def _ensure_pot_for_info(self, info):
         main_module.MainWindow._ensure_pot_for_info(self, info)
 
+    def _is_url_analyzed(self, url=None):
+        return main_module.MainWindow._is_url_analyzed(self, url)
+
     # ── stub ──────────────────────────────────────────────────────
     def append_concise_log(self, *a, **k):
         pass
@@ -542,3 +545,68 @@ def test_zombie_finish_does_not_clear_new_worker():
     MediaController._on_analyzer_finished(ctrl)
     assert ctrl._zombie_analyzers == []
     assert ctrl.worker_analyze is current
+
+
+def test_toggle_download_chains_analysis_if_not_analyzed():
+    """미분석 URL인 상태에서 Start(toggle_download) 호출 시 _start_download 대신 run_analysis 체이닝."""
+    m = _FakeMain("https://youtu.be/abcDEFghijk")
+    # 아직 분석되지 않음
+    m.extracted_data = {"info": None, "v_list": [], "a_list": []}
+    m.base_anim_url = ""
+    analyzed = []
+    m.run_analysis = lambda: analyzed.append(True)
+
+    m.toggle_download()
+
+    assert analyzed == [True], "미분석 URL에서 run_analysis가 체이닝되어야 한다"
+    assert m.started == [], "_start_download가 실행되지 않아야 한다"
+
+
+def test_toggle_download_chains_analysis_if_canceled():
+    """분석 중 ESC로 취소되어 데이터가 격리된 상태에서 Start 호출 시 run_analysis 체이닝."""
+    m = _FakeMain("https://youtu.be/abcDEFghijk")
+    m.ctrl._set_analyzing(True)
+    m._analysis_watchdog_active = True
+
+    # ESC로 취소 실행
+    main_module.MainWindow._esc_action(m)
+
+    assert m.extracted_data == {"info": None, "v_list": [], "a_list": []}
+    assert m.base_anim_url == ""
+    assert m._analysis_failed is False
+
+    analyzed = []
+    m.run_analysis = lambda: analyzed.append(True)
+
+    # 이 상태에서 Start (toggle_download)
+    m.toggle_download()
+
+    assert analyzed == [True], "취소 후 Start 시 run_analysis가 체이닝되어야 한다"
+    assert m.started == [], "취소 상태에서 깡통 다운로드가 시작되면 안 된다"
+
+
+def test_toggle_download_proceeds_when_analyzed():
+    """분석 완료된 정상 상태에서는 _start_download로 정상 진입."""
+    m = _FakeMain("https://youtu.be/abcDEFghijk")
+    # 이미 분석 완료 상태
+    m.extracted_data = _public_data()
+    m.base_anim_url = "https://youtu.be/abcDEFghijk"
+    analyzed = []
+    m.run_analysis = lambda: analyzed.append(True)
+
+    m.toggle_download()
+
+    assert analyzed == [], "분석済 상태에서는 run_analysis가 다시 불리지 않는다"
+    assert len(m.started) == 1, "정상적으로 다운로드가 시작되어야 한다"
+
+
+def test_url_clear_isolates_extracted_data_and_base_url():
+    """URL 클리어 시 extracted_data 및 base_anim_url이 격리되어 잔여물 방지."""
+    m = _FakeMain("https://youtu.be/abcDEFghijk")
+    m.url_input.setText("")
+
+    m.on_url_changed()
+
+    assert m.extracted_data == {"info": None, "v_list": [], "a_list": []}
+    assert m.base_anim_url == ""
+

@@ -1131,6 +1131,10 @@ class MainWindow(QMainWindow):
             self.ctrl.request_cancel()
             if hasattr(self, "console") and hasattr(self.console, "clear_status_line"):
                 self.console.clear_status_line()
+            # [데이터 격리] 취소된 분석의 잔여/미완료 extracted_data를 비워 교차 오염 차단
+            self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            self.base_anim_url = ""
+            self._analysis_failed = False
             self.update_ui_state()
         else:
             self.action_bar.url_input.clear()
@@ -1227,6 +1231,7 @@ class MainWindow(QMainWindow):
         if not text:
             self._last_input_len = 0
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            self.base_anim_url = ""
             self._analysis_failed = False
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
@@ -1330,6 +1335,26 @@ class MainWindow(QMainWindow):
         p = _dl_platform(url)
         return _short_platform(p)
 
+    def _is_url_analyzed(self, url: str | None = None) -> bool:
+        """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
+        if url is None:
+            url = self.action_bar.url_input.text().strip() if hasattr(self, "action_bar") else ""
+        if not url:
+            return False
+        cleaned = strip_playlist_context(url)
+        base = getattr(self, "base_anim_url", "") or ""
+        base_cleaned = strip_playlist_context(base)
+        if not base or (base != url and base_cleaned != cleaned):
+            return False
+        if getattr(self, "_analysis_failed", False):
+            return False
+        data = getattr(self, "extracted_data", None) or {}
+        if not isinstance(data, dict):
+            return False
+        has_info = bool(data.get("info"))
+        has_entries = bool(data.get("is_playlist") or data.get("entries"))
+        return has_info or has_entries
+
     def run_analysis(self):
         url = self.action_bar.url_input.text().strip()
         if not url:
@@ -1341,6 +1366,8 @@ class MainWindow(QMainWindow):
         if not self._preflight_deps_check():
             return
         self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
+        self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self._analysis_failed = False
         # [v3.12.8 BUG-1] 분석 단일 진입점.
         # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
         # keyPressEvent)에서 불린다. 디바운스 타이머가 살아 있는 중에 Enter를
@@ -2419,6 +2446,15 @@ class MainWindow(QMainWindow):
                     True,
                 )
                 return
+
+            # [미분석/취소 URL Start 체이닝 — 방안 A]
+            # ENTRY 확정 subset이 아닌 신규/수동 입력 타겟인데 아직 분석되지 않았거나
+            # 취소로 데이터가 격리된 상태라면, 다운로드로 직행하지 않고 분석을 체이닝한다.
+            if targets and len(targets) == 1 and hasattr(self, "run_analysis") and callable(self.run_analysis):
+                first_url = getattr(targets[0], "url", targets[0])
+                if hasattr(self, "_is_url_analyzed") and not self._is_url_analyzed(first_url):
+                    self.run_analysis()
+                    return
         if not targets:
             return
 

@@ -242,4 +242,19 @@
     2. `reflow()` 완료 시점 및 `clear_status_line()` / `remove_last_blocks()` 직후에도 버퍼 끝이 구분자라면 `_pending_blank = True`를 유지하여 동기 렌더와 비동기 리플로우의 상태를 완전 동기화한다.
     3. `_esc_action`에서 `AppState.ANALYZING` 상태일 때 워커 중단뿐 아니라 `console.clear_status_line()` 및 `update_ui_state()`를 즉시 호출하여 콘솔의 잔류 진행 줄과 UI 상태를 깔끔하게 정리한다.
   - [회귀 방지] `tests/test_task_separator.py` (`test_cancel_and_reanalysis_preserves_separator`, `test_drop_trailing_failures_then_reanalysis_preserves_separator`, `test_multiple_cancels_leave_single_separator`, `test_reflow_between_separator_and_append_preserves_blank`).
+- [ ] 73. **미분석/취소 URL Start 체이닝 및 분석 데이터 격리 (2026-10-10 실측)**:
+  - **증상**: URL 입력 후 분석 도중 취소(ESC)하면 URL 입력창에는 URL이 그대로 남아있으나, 이때 Start 버튼을 누르면 분석 2줄(채널/제목, 해상도/코덱 카드)이 누락된 채 곧바로 다운로드 진행 바(`progress bar`)가 등장하며, 직전 취소 세션의 stale한 `extracted_data`가 `_attach_live_info`에 잘못 전달될 위험이 발생.
+  - **원인**:
+    1. `toggle_download`는 `state == AppState.IDLE` 여부만 검사하고 `MediaController.parse_targets(raw_in)` 직후 곧바로 `_start_download()`로 직행함. 백그라운드 워커의 상태(`AppState`)와 입력 URL의 메타데이터 분석 준비 상태(Readiness)가 일치하지 않음.
+    2. 다운로드 진입부(`_start_download`)는 "도착 시 이미 분석 완료(분석済)"를 전제하고 AppState를 확인하지 않으며, `_attach_live_info`는 `extracted_data`에 의존함.
+    3. 취소(`_esc_action`) 시 `extracted_data`와 `base_anim_url`이 초기화되지 않아 미완료 잔여물이 다음 세션에 누출될 수 있었음.
+  - **불변식 및 해결 규칙 (방안 A)**:
+    1. **Start 체이닝**: `toggle_download()`에서 ENTRY 확정 subset이 아닌 신규/수동 입력 타겟(`parse_targets`)으로 단일 URL이 진입했을 때, 해당 URL이 분석되지 않았거나(`_is_url_analyzed(url) == False`) 취소된 상태라면 깡통 다운로드로 직행하지 않고 `run_analysis()`를 먼저 체이닝하여 반환한다. 분석 카드 2줄이 정상 출력되고 메타데이터가 확보된 후 사용자가 다운로드를 진행한다.
+    2. **분석 데이터 완전 격리 (Single Source of Truth)**:
+       - `_esc_action()` 및 `on_url_changed()`(입력 클리어 시)에서 `extracted_data = {"info": None, "v_list": [], "a_list": []}`, `base_anim_url = ""`로 리셋하여 stale 데이터의 교차 오염을 원천 차단한다.
+       - `run_analysis()` 진입 시에도 `extracted_data`와 `_analysis_failed`를 깨끗이 초기화한다.
+       - `_terminate_analyzer()` 호출 시 워커 참조가 없더라도 `_set_analyzing(False)`를 보장하여 analyzing 상태 잔류를 방지한다.
+    3. **하위 호환 및 테스트 목 보호**: 테스트 대역(`_DlFake`, `_toggle_fake`) 깨짐 방지를 위해 `hasattr(self, "run_analysis") and callable(self.run_analysis)` 가드를 적용한다.
+  - [회귀 방지] `tests/test_analyze_state.py` (`test_toggle_download_chains_analysis_if_not_analyzed`, `test_toggle_download_chains_analysis_if_canceled`, `test_toggle_download_proceeds_when_analyzed`, `test_url_clear_isolates_extracted_data_and_base_url`).
+
 
