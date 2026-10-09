@@ -234,7 +234,10 @@ def _remux_live_output(ctx, out_file):
         audio_cmd: list | None = None
     else:
         target_ext, encoder = audio_target
-        if _live_src_matches(getattr(ctx, "_live_src_acodec", None), encoder):
+        # [mkv는 무조건 복사] 마트료시카는 AAC·OPUS·MP3를 다 담는다 —
+        # 원본 그대로가 "Original audio" 라벨과 일치한다. 변환 없음.
+        if target_ext == "mkv" or _live_src_matches(
+                getattr(ctx, "_live_src_acodec", None), encoder):
             audio_cmd = ["-vn", "-c", "copy"]
         else:
             audio_cmd = ["-vn", "-c:a", encoder, "-b:a", _LIVE_AUDIO_BITRATE]

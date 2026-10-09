@@ -115,6 +115,17 @@ class TestRemuxAudioCommand:
         cmd = cmds[0]
         assert cmd[cmd.index("-vn") + 1:cmd.index("-vn") + 3] == ["-c", "copy"]
 
+    def test_mkv_always_copies(self, tmp_path, monkeypatch):
+        """[mkv] AAC 소스도 변환 없이 그대로 — "Original audio"."""
+        import minint.pipeline.live_recorder_handler as lr  # noqa: F401
+
+        out, cmds = self._run_remux(
+            monkeypatch, tmp_path, _ctx("mkv", True, "AAC"))
+        assert out is not None and out.endswith(".mkv"), out
+        cmd = cmds[0]
+        assert cmd[cmd.index("-vn") + 1:cmd.index("-vn") + 3] == ["-c", "copy"]
+        assert "libopus" not in cmd
+
     def test_legacy_copy_without_flag(self, tmp_path, monkeypatch):
         import minint.pipeline.live_recorder_handler as lr  # noqa: F401
 
