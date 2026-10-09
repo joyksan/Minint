@@ -382,27 +382,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     if spec_clean and spec_clean != "-":
         tag = f"[{spec_clean[:24]}]"
 
-    # [v3.13.0 P3-3] **진행률 고정형 순서: GAUGE → PCT → SPEED → MSG**
-    #
-    # [왜 순서를 뒤집었나 — 실측 2026-09-29]
-    # 종전(`PCT → SPEED → GAUGE`)과 `executor._fmt_progress`(`GAUGE → PCT → SPEED`)
-    # 가 **서로 반대**여서 같은 화면에서 순서가 갈렸다:
-    #     [02:41:56] DEPS FETCH NODE ━━━ 100% · 43.2 MB/s · 47.6/47.6 MB
-    #     [02:41:55] DEPS RUN   BGUT 100% · 1.9 KB/s ━━━ · downloading
-    # 게이지가 **두 개**(log_emitter가 조립한 것 + executor가 문자열로 넣은 것)
-    # 나란히 찍히는 현상도 같은 원인에서 왔다 — 발행자가 게이지를 문자열에
-    # 박아넣어 렌더러가 "정보가 없다"고 판단해 새로 조립했다.
-    #
-    # [어느 쪽을 표준으로 하는가] **GAUGE 선두가 최신 의도다.**
-    #   - 최초 실행이 executor 경로다(UpdateWorker(upgrade=True) →
-    #     ProvisioningManager → executor.provision) = 사용자의 첫인상
-    #   - "Sleek Dash & **Head**" 명명이 바가 앞에 오는 전제다
-    #   - NM(47.6/47.6 MB)은 게이지 바로 뒤에 있을 때 가장 읽힌다
-    # 기존 HANDOVER §6.1-389 / test_progress_bar_spec가 구 순서를 고정하고
-    # 있었으나 **executor를 검증하지 않아** 낡은 채 방치돼 있었다. 둘 다 갱신.
-    #
-    # 각 필드는 값이 None이면 필드와 구분자를 함께 제거하되, 존재할 때는
-    # 항상 같은 폭을 유지해 게이지 시작 인덱스가 흔들리지 않게 한다.
+    # 진행률 고정형: [tag] + GAUGE(bar·pct·speed) + msg — None은 구분자와 함께 제거, 폭 고정.
+    # 게이지를 msg 문자열에 박아넣지 않는다 — 렌더러가 중복 조립한다.
     gauge_parts = []
     bar_s = _log_bar(bar_frac)
     if bar_s:
@@ -425,18 +406,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     # [2026-10-09] TUI는 단일 태그 컬럼으로 축소 — stage/status는 F12/파일 전용.
     head = scope_s
 
-    # [v3.13.0 BUG-7] 열 구분자 '│'를 **공백으로 치환**한다(삭제 아님).
-    #
-    # [왜 치환인가] '│'(U+2502)는 글리프라 폰트 폴백에 종속된다. 이모지/
-    # CJK가 한 줄에 섞이면 그 줄만 행 높이가 14px → 20px로 부풀어 '│'가
-    # 6px 밀리며 세로줄에 균열이 생긴다(실측). 행 높이 고정은 Qt가
-    # 레이아웃에서 재계산해 무효였고, 폰트 교체도 폴백이 그대로라 무효였다.
-    # QPainter로 직접 그리는 것이 유일한 근본 해결이며(별도 모듈), 텍스트
-    # 쪽에서는 자리를 비워야 선이 2겹으로 보이지 않는다.
-    #
-    # [왜 공백인가] 삭제가 아니라 **폭 1칸 공백 치환**이다. 컬럼 너비가
-    # 유지되므로 메시지 절단 예산(_render_clamp)과 열 정렬이 그대로 살아 있다.
-    # 트리 줄기(format_tree_item의 '│')와 진행 바 글리프는 다른 경로라 보존된다.
+    # 구분자 '│'는 폭 1칸 공백으로 치환한다(삭제 아님) — 폰트 폴백 균열 방지, 절단 예산 유지.
     fixed = head
     if not head_parts:
         return fixed
@@ -508,22 +478,9 @@ def format_log_line_for_event(event):
 
 
 def _blank_header(line: str) -> str:
-    """컬럼 라인의 STAGE/STATUS/SCOPE를 공백으로 치환한다.
+    """컬럼 라인 헤더를 공백으로 치환한다(폭 유지).
 
-    [사용자 지정] "로그출력된거로 판정식 세우지마. 로직에서 내보내는 시그널과
-    플래그로 판정해" — 여기가 그 플래그(is_continuation)을 **표현만** 하는
-    곳이다. 판정은 하지 않는다. 선을 긋는 책임은 발행자(main_window)다.
-
-    [왜 헤더를 통째로 비우는가]
-    종전에는 타임스탬프는 남기고 STAGE/STATUS/SCOPE만 비웠다. 시각이
-    행마다 다른 값이라 반복이 아니라는 판단이었다. 그러나 v4.0.0에서
-    TUI 타임스탬프가 사라지면서 **남길 이유가 없어졌다.** 기준선
-    (STAGE/STATUS/SCOPE)만 비우면 되므로 헤더 21자를 전부 공백으로 만든다.
-
-    [폭 불변식] 헤더는 TUI_HEADER_CHARS 고정폭(21)이다. **길이를 바꾸지 않고
-    내용만 공백으로** 바꿔야 아래가 그대로 살아 있다:
-      - _render_clamp()의 line[:21] 헤더/메시지 분리
-      - TuiGridOverlay의 열 경계 (QPainter가 x 좌표로 그린다)
+    is_continuation 플래그의 표현만 담당 — 판정은 발행자가 한다.
     """
     from minint.core.diagnostics.log_event import TUI_HEADER_CHARS
 
@@ -531,16 +488,9 @@ def _blank_header(line: str) -> str:
 
 
 def visibility_of(event):
-    """이벤트가 TUI에 보여야 하는가 — **판정 로직의 단일 진실**.
+    """이벤트가 TUI에 보여야 하는가 — 판정 로직의 단일 진실.
 
-    [왜 세우나 — 실측 2026-09-28]
-    같은 식이 executor/manager/planner/update_worker 4곳에 복제돼 있었다:
-        status in ("OK","DONE","FAIL","READY","WARN","SKIP")
-    태그가 늘어날 때마다 4곳을 함께 고쳐야 했고, 실제로 한 곳이 다른 곳과
-    어긋나 TUI 게이지가 굳는 버그가 났다(CHANGELOG: "OK/DONE 마감 이벤트 차단").
-
-    [원칙] status 문자열 집합이 아니라 **발행 플래그**로 판정한다. 그래야
-    표기용 태그가 판정식을 겸하는 일이 구조적으로 불가능해진다.
+    status 문자열이 아니라 발행 플래그로 판정한다.
     """
     if getattr(event, "is_status", False):
         return True
@@ -674,12 +624,7 @@ def _normalize_action(action: str) -> str:
 
 
 def _sanitize(text: str) -> str:
-    """로그 컬럼을 깨뜨리는 제어 문자를 공백 치환한다 (삭제 아님).
-
-    [무회귀] `_render_clamp`가 헤더 21칸을 별도로 계산하므로 개행을 없애도
-    컬럼 정렬은 그대로다. 반대로 개행이 살아있으면 그 한 줄의 행 높이가
-    바뀌어 정렬에 균열이 생긴다(실측 2026-09-29).
-    """
+    """로그 컬럼을 깨뜨리는 제어 문자를 공백 치환한다(삭제 아님, 절단 예산 유지)."""
     return str(text or "").replace("│", " ").replace("\n", " ").replace("\r", " ")
 
 def _truncate_msg(msg: str, max_len: int = _MAX_ERR_MSG_LEN) -> str:
@@ -691,35 +636,10 @@ def _truncate_msg(msg: str, max_len: int = _MAX_ERR_MSG_LEN) -> str:
 def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
                         status: str = "FAIL", is_error: bool = True,
                         component_id: str | None = None) -> "LogEvent":
-    """
-    [v3.8.0] 오류 로그 표준 헬퍼 — 규격 포맷 준수.
-    
-    TUI 포맷: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ <간결 원인> → <진행/액션>
-    - cause: 기술적 원인 키워드 (binary incompatible, all mirrors exhausted 등)
-    - action: 진행 중 액션 또는 사용자 액션 (retry mirror (N/M), check network (F12) 등)
-    - 반환: LogEvent (rendered=False로 포맷터가 컬럼화 수행)
-    """
+    """오류 로그 표준 헬퍼 — msg=TUI 요약, detail=F12 원문, action=spans(TUI 전용)."""
     from minint.core.diagnostics.log_event import LogEvent  # lazy import
 
-    # [P3-17] **원문 소실 방지 — 진단 가능성의 최하선.**
-    #
-    # 종전엔 action을 `_normalize_action()`으로 정규화하고, 표준 목록에
-    # 없는 문자열이면 **빈 문자열로 버렸다.** 그래서 호출부가 넘긴 진짜
-    # 예외 원문이 통째로 사라졌다. 실측 재현(2026-09-30):
-    #     emit_error_standard('DL','yt','download failed',
-    #         'ERROR: [youtube] X: unable to write metadata: [Errno 22]').msg
-    #     → 'download failed'        # 원문 60자 증발
-    #
-    # 왜 치명적이었나: 유저가 F12을 올렸는데 그 안에 남은 게
-    #     [ERROR] [raw] download failed → check logs (F12)
-    # 딱 한 줄이었다. "왜 실패했는가"를 추적할 방법이 없었고,
-    # 실제로는 **mp4에 VP9가 담겨 재생 불가가 된 것**이었다(ffprobe로
-    # 뒤늦게 확인). LOGGING_POLICY §47 "F12에 원문 보존"이 오류
-    # 경로에서 지켜지지 않았던 셈이다.
-    #
-    # [해법] 표준 액션을 **찾았으면** 그걸 쓰고, **못 찾았으면**
-    # 표준화 전 원문을 그대로 보존한다. 정규화가 정보를 잃는 일이
-    # 없어야 한다 — 정규화는 표현의 일관성을 위한 것이지 은폐가 아니다.
+    # 정규화는 은폐가 아니다 — 미매칭 action 원문은 detail로 보존한다.
     raw_action = _sanitize(action)
     action_std = _normalize_action(raw_action)
     # [핵심] 표준 키워드가 아니다 = **상세 원문**이다. 버리지 않는다.
@@ -752,11 +672,7 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
     else:
         spans = None
     
-    # [진행 속성 전파 — 2026-10-01]
-    # `component_id`를 받는 이유: 누락 고지는 표기가 아니라 **진행 신호**다.
-    # `_note`의 TUI 게이트는 `component_id`/`is_progress` presence로 통과를
-    # 재는데, 표준 에러 헬퍼가 이걸 받을 수 없어서 의존성 누락 WARN이
-    # F12에만 남고 TUI에서 사라졌다(실측 회귀). 여기서 한 번에 이어받는다.
+    # 누락 고지는 진행 신호이므로 component_id를 이어받아 TUI 게이트를 통과시킨다.
     return LogEvent(
         stage=stage,
         status=status,
@@ -776,15 +692,8 @@ def emit_error_warn(stage: str, scope: str, cause: str, action: str = "",
                     component_id: str | None = None) -> "LogEvent":
     """WARN 레벨 표준 에러 (is_error=False, degraded=True → 주황).
 
-    [2026-10-09 정정] 종전 독스트링은 "주황색은 status=WARN이 책임진다"고
-    했지만 **거짓이었다** — 색은 오직 verdict 플래그(`degraded`/`rebuild`)로
-    결정되고(`log_console._log_line_segments`), 이 함수는 플래그를 세우지
-    않아 모든 WARN가 흰색으로 렌더됐다(실측: TUI WARN 14행 중 흰색 9행).
-    태그가 색을 예측하려면 여기서 degraded를 세워야 한다. is_error는 끝내
-    False로 — 복구 중이지 실패가 아니다.
-
-    [component_id] 누락 고지 주황 WARN이 TUI에 오르려면 진행 속성이 필요하다.
-    heal 진행 바와 같은 행을 이어 쓰게 한다(TUI 제자리 갱신).
+    색은 verdict 플래그로 결정되므로 여기서 degraded를 세운다.
+    진행 속성이 있어야 TUI 제자리 갱신된다.
     """
     ev = emit_error_standard(stage, scope, cause, action, status=status,
                              is_error=False, component_id=component_id)
