@@ -531,11 +531,10 @@ class TestConsoleFrameRemoved:
 class TestTruncateTail:
     """[v3.13.0] msg는 **오른쪽에서** 잘린다 — 헤더(컬럼 앵커)는 절대 안 잘린다.
 
-    [픽스처 규칙 — 중요] '│' 구분자가 들어간 라인은 v3.13.0 **이전 형식**이다.
-    지금 에미터가 내놓는 문자열에는 '│'가 없고 헤더는 공백 고정폭 21자다.
-    그런 픽스처로 회귀 테스트를 쓰면 헤더 경계가 어긋나도 통과해버린다
-    (실제로 0aff1be의 BUG-7 검증이 그랬다). 그래서 픽스처를 손으로 쓰지 않고
-    SSOT인 core.log_emitter.format_log_line로 만들어야 진짜를 잡는다.
+    [픽스처 규칙 — 중요] '│' 구분자가 들어간 라인은 구 형식이다.
+    지금 에미터가 내놓는 문자열에는 '│'가 없고 헤더는 공백 고정폭 8자(TAG)다.
+    그런 픽스처로 회귀 테스트를 쓰면 헤더 경계가 어긋나도 통과해버린다.
+    그래서 픽스처를 손으로 쓰지 않고 SSOT인 core.log_emitter.format_log_line로 만들어야 진짜를 잡는다.
     """
 
     TITLE = ("[철도경전신문] · 역시전 개발, 우린 시작도 못하는 중요한 일, "
@@ -562,10 +561,10 @@ class TestTruncateTail:
         return QFontMetrics(get_tui_font(10))
 
     def test_header_is_never_cut_even_when_msg_is_huge(self, qapp):
-        """헤더 21자 + 구분 슬롯 3칸은 예산이 아무리 작아도 온전하다.
+        """헤더 8자 + 구분 슬롯 3칸은 예산이 아무리 작아도 온전하다.
 
         [BUG-7 회귀] 헤더 경계를 ' │ '로 찾으면 헤더가 msg로 밀려 통째로
-        잘린다. 헤더는 4컬럼의 앵커이므로 어떤 경우에도 잘리지 않아야 한다.
+        잘린다. 헤더는 단일 TAG 앵커이므로 어떤 경우에도 잘리지 않아야 한다.
         """
         from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
         line = self._line(msg=self.TITLE * 20)

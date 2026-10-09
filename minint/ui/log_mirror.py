@@ -1,8 +1,6 @@
-"""v3.9.0 로그 미러 — MainWindow에서 추출한 TUI/F12 미러 전담 모듈.
+"""TUI/F12 미러 전담 모듈.
 
-HANDOVER §5-33 직교 분리 + §6 Thin Wrapper 금지:
-로직 통째 이전 (위임 껍데기 아님). MainWindow는 이 모듈 함수에
-(fake-self 호환) 바인딩으로 위임한다.
+MainWindow는 이 모듈 함수에 (fake-self 호환) 바인딩으로 위임한다.
 """
 from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.diagnostics.log_event import LogEvent
@@ -58,16 +56,7 @@ def finalize_concise_progress(self, line, is_status, is_error, component_id):
 
 
 def render_concise(self, event, is_status=False, is_error=False):
-    """[v3.13.0] 판정 플래그를 **문자열로 소실시키지 않는다.**
-
-    종전엔 `format_log_line_for_event()`로 포맷한 문자열만 `append`에
-    넘겼다. 그 결과 뷰의 `_log_line_segments()`는 `is_error`/`blocking`/
-    `rebuild`를 받을 수 없어 **완성된 문자열을 다시 파싱**해 색을 정했다
-    (§12-48 위반: 표기가 판정식이 됨).
-
-    이제 문자열과 **판정 사실을 함께** 전달한다. 문자열은 화면용, 플래그는
-    판정용 — 둘을 분리해 한쪽이 다른 쪽을 대신하지 못하게 한다.
-    """
+    """문자열(화면용)과 판정 플래그(판정용)를 함께 전달한다 — 문자열 재파싱 금지."""
     if isinstance(event, LogEvent):
         # [verbatim 블록] 발행자가 조판을 끝낸 텍스트 — 헤더도 붙이지 않는다.
         verbatim = bool(getattr(event, "verbatim", False))
@@ -184,11 +173,7 @@ def mirror_event_full(self, event, is_status=False):
 
 def mirror_full_log(self, line, is_status=False, component_id: str | None = None,
                     stamped: bool | None = None):
-    """F12 전체 로그 버퍼 적재 및 활성 다이얼로그 제자리 갱신 관통 (SSOT).
-
-    [v3.9.0 선택지 B] 진행 틱(is_status/component_id)은 버퍼 스냅샷 치환.
-    전량 보존은 raw_log history + full_events ring이 담당 (직교 분리).
-    """
+    """F12 버퍼 적재 + 다이얼로그 제자리 갱신 — 진행 틱은 스냅샷 치환, 전량 보존은 history/ring 담당."""
     import time
     from collections import deque
 

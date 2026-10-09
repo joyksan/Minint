@@ -58,8 +58,7 @@ class TestDepsTuiStaysShort:
     def test_tui_line_within_budget(self, raw):
         line = _tui_text(log_error.summarize(raw, fallback=ErrorCode.SETUP_FAILED))
         # 컬럼 헤더 + 구분 슬롯을 뺀 MSG 구간 기준.
-        # [v4.0.0][13] 헤더가 32 → 21자로 줄었으므로 MSG 시작점도 35 → 24로
-        # 내려온다. 상수로 계산해 다음 헤더 폭 변경 때 어긋나지 않게 한다.
+        # MSG 시작점은 상수로 계산해 다음 헤더 폭 변경 때 어긋나지 않게 한다.
         from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
         msg_start = TUI_HEADER_CHARS + TUI_COLUMN_GAP
