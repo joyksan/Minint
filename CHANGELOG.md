@@ -12,7 +12,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 #### 변경
 
-- **행 높이 고정** — `TuiTextDocumentLayout`이 `y = row * ROW_H(22)` 강제.
+- **행 높이 고정** — `TuiTextDocumentLayout`이 `y = row * ROW_H(18)` 강제.
   FixedHeight 4경로 사망 확인 후 stock 튜닝 종료. CJK·반각·이모지 전행 균일 (파일럿 실측).
 - **폴백 축소 삭제** — `_calibrate_emoji_font`·`detect_emoji`·`_split_runs` 제거
   (약 200줄). 전량 원본 크기 렌더, 풀사이즈 이모지 실측 승인.
