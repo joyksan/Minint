@@ -128,10 +128,12 @@ def _emit_vod_success(ctx, info: dict) -> None:
     fmt = _format_selector(ctx) if hasattr(ctx, "v_spec") else "best"
     size = getattr(ctx, "_pp_final_size", 0) or 0
     size_txt = f" ({format_bytes(size)})" if size else ""
+    # [P6] 개별 제목줄은 F12로 — TUI는 배치 결과 1줄로 갱신한다.
+    # 단일 다운로드도 결론줄이 남으므로 TUI 정보 손실 없음.
     raw_log.raw(
         "dl",
         emit_event("DL", "OK", "YT", f"{title} [{fmt}]{size_txt}"),
-        to_tui=True,
+        to_tui=False,
     )
 
 
@@ -429,7 +431,7 @@ def _download_vod(ctx, url: str) -> bool | str:
                     "dl",
                     emit_event("DL", "OK", "YT",
                                f"skip - exists ({_os.path.basename(skip_file)})"),
-                    to_tui=True,
+                    to_tui=False,
                 )
                 return "skip"
         # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.

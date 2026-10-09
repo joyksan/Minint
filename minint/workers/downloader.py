@@ -70,6 +70,28 @@ def _commit_to_media_library(ctx, item) -> None:
     media_library.add_record(record)
 
 
+def _report_batch_result(ctx, done, total, success, fail) -> None:
+    """[P6] 배치 결과 1줄 갱신 — 복수 타겟일 때만. 단일이면 결론줄이 맡는다."""
+    if total <= 1:
+        return
+    try:
+        url = getattr(ctx, "current_url", "") or ""
+        raw_log.raw(
+            "dl",
+            _pe.emit_dl(
+                status="RUN",
+                scope=_dl_platform(url),
+                msg=(f"▪ {done}/{total} downloading... "
+                     f"({success} success {fail} fail)"),
+            ),
+            to_tui=True,
+            component_id=_pe._BATCH_RESULT_ID,
+            is_progress=True,
+        )
+    except Exception:  # noqa: BLE001, S110 — 슬롯 실패가 다운로드를 막지 않음
+        pass
+
+
 class DownloadWorker(QThread):
     # [v3.3.0] 로그는 raw 버스(raw_log.raw) 단일 경유 — log_concise/log_full 시그널 폐기.
     finished_all = Signal(int, int)
@@ -226,6 +248,9 @@ class DownloadWorker(QThread):
                         to_tui=True,
                     )
                     skip_targets.append((url, "user skip"))
+                    _report_batch_result(
+                        ctx, idx, self.total_count, success_count,
+                        len(failed_targets))
                     continue
 
                 # [Watchdog] 실제 대상 진입 전 하트비트
@@ -242,6 +267,9 @@ class DownloadWorker(QThread):
                     pass
                 # [Watchdog] 대상 완료 후 하트비트
                 self._download_watchdog.heartbeat()
+                _report_batch_result(
+                    ctx, idx, self.total_count, success_count,
+                    len(failed_targets))
         except _pe.UserCanceledDownload:
             # [B6] 취소는 실패가 아니다 — 전용 예외 우선 처리 (문자열 매칭 폐지).
             # hook이 취소를 raise하면 여기서 정리 없이 통과한다.

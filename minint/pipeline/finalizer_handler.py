@@ -13,7 +13,11 @@ from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.site_detector import platform_of_ctx
-from minint.pipeline.progress_emitter_service import _DL_PROGRESS_ID, emit_dl
+from minint.pipeline.progress_emitter_service import (
+    _BATCH_RESULT_ID,
+    _DL_PROGRESS_ID,
+    emit_dl,
+)
 
 
 def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, notify=True):
@@ -101,12 +105,16 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         "dl", close_ev, to_tui=True,
         component_id=_DL_PROGRESS_ID, is_progress=True,
     )
+    # [P6] 배치 결과 슬롯도 닫는다 — 결론줄이 마감을 맡는다.
+    close_batch = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
+    close_batch.close_slot = True
+    raw_log.raw(
+        "dl", close_batch, to_tui=True,
+        component_id=_BATCH_RESULT_ID, is_progress=True,
+    )
 
-    # [단일 타겟 결론은 F12로 — TUI 중복 제거]
-    # 단일 타겟이면 개별 결과 줄(성공/실패/취소)이 결론과 같은 말을 한다.
-    # "빨간 줄 3연타"(원인+개별+batch)도, "취소 2연타"(즉시+batch)도 막는다.
-    # F12·파일에는 남긴다 (전량 기록) — TUI에만 안 올린다.
-    # 복수 타겟 집계만 TUI 유지 (개별 줄의 합이 아니라 새 정보다).
+    # [P6 — 단일 결론도 TUI로] 개별 제목줄이 F12로 내려갔으므로 결론이
+    # 유일한 마감 줄이다. "3연타" 우려는 개별줄 강등으로 해소済.
     raw_log.raw(
         "dl",
         emit_dl(
@@ -117,7 +125,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             msg=msg,
             is_error=fail_count > 0,
         ),
-        to_tui=total != 1,
+        to_tui=True,
     )
 
     if notify:

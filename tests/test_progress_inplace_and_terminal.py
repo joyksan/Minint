@@ -411,11 +411,11 @@ class TestFailedBatchHasNoGauge:
         assert line.is_error is True
 
 
-class TestSingleTargetConclusionIsF12Only:
-    """[사용자 지적] 단일 타겟 batch 결론은 개별 결과 줄과 같은 말이라 TUI 중복.
+class TestSingleTargetConclusionShownOnTui:
+    """[P6 개정] 개별 제목줄이 F12로 내려가 결론이 유일한 마감 줄이다.
 
-    빨간 3연타(원인+개별+batch) → 2연타(원인+개별). F12·파일 기록은 유지.
-    취소(ABORT)·복수 타겟 집계는 정보라 TUI 유지.
+    구 규칙(단일 결론 F12)의 전제(개별줄 존재)가 사라졌으므로 뒤집는다.
+    F12·파일 기록은 유지.
     """
 
     def _conclusion_kw(self, monkeypatch, total, failed, ok, canceled=False):
@@ -430,17 +430,17 @@ class TestSingleTargetConclusionIsF12Only:
         assert line, "결론 이벤트 자체가 사라졌다 (F12 기록 유지 위반)"
         return line[-1]
 
-    def test_single_fail_goes_to_f12_only(self, monkeypatch):
+    def test_single_fail_goes_to_tui(self, monkeypatch):
         from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
 
         _, kw = self._conclusion_kw(
             monkeypatch, 1,
             [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
-        assert kw.get("to_tui") is False
+        assert kw.get("to_tui") is True
 
     def test_single_success_goes_to_f12_only(self, monkeypatch):
         _, kw = self._conclusion_kw(monkeypatch, 1, [], 1)
-        assert kw.get("to_tui") is False
+        assert kw.get("to_tui") is True
 
     def test_multi_target_stays_on_tui(self, monkeypatch):
         from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
@@ -451,9 +451,9 @@ class TestSingleTargetConclusionIsF12Only:
         assert kw.get("to_tui") is True
 
     def test_abort_stays_on_tui(self, monkeypatch):
-        """단일 취소 결론도 F12로 — 즉시줄이 피드백을 담당한다 (취소 2연타 해소)."""
+        """단일 취소 결론도 TUI — 개별줄 강등 후 유일 마감줄이다."""
         _, kw = self._conclusion_kw(monkeypatch, 1, [], 0, canceled=True)
-        assert kw.get("to_tui") is False
+        assert kw.get("to_tui") is True
 
 
 # ── 결함 D: progress_tick 하트비트가 F12에 쌓인다 ─────────────────────────

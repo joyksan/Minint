@@ -90,6 +90,7 @@ _TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
 # [단일 출처] `yt_logger_bridge`의 로거 틱과 같은 ID여야 두 경로가 한 줄을
 # 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
 _DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
+_BATCH_RESULT_ID = "batch-result"
 
 
 class UserCanceledDownload(Exception):
