@@ -173,3 +173,59 @@ def test_append_repaints_without_interaction(qapp):
     con.append("line two arrives", False, False, None, True)
     qapp.processEvents()
     assert counter.n > 0, "paint 미예약 — 화면 멈춤"
+
+
+def test_narrow_viewport_keeps_single_line_per_block(qapp):
+    """폭을 좁혀도 블록당 줄은 정확히 1줄 — 겹글리프 원천 차단 (2026-10-10 실측).
+
+    녹음 2026-10-10 032448.mp4 — 창을 줄이는 드래그 중 YOUTUBE 장제목 줄이
+    다음 행 TAG 영역과 겹쳐 깨졌다. 구 코드에서 협폭 시 1블록이 3줄로 쪼개짐.
+    """
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    te = QTextEdit()
+    te.resize(640, 480)
+    te.show()  # offscreen에서도 show해야 resize가 viewport에 반영된다
+    qapp.processEvents()
+    console = ConciseLogConsole(te)
+    long_line = (
+        "YOUTUBE    [TV예술무대] · 손열음 & 임윤찬│프로코피예프, 교향곡 제1번 "
+        "《고전적》(S. Prokofiev, Symphony No.1 in D Major Op. 25 'Classical')"
+    )
+    console.append(long_line, no_wrap=True)
+
+    # 창을 좁힌다 — 드래그 중 reflow 전 transient와 동일 조건.
+    te.resize(280, 480)
+    qapp.processEvents()
+    # [vacuous 방지] viewport가 실제로 좁아졌는지 먼저 단언한다.
+    assert te.viewport().width() < 400, (
+        f"viewport가 안 좁아짐: {te.viewport().width()}px"
+    )
+    doc = te.document()
+    layout = doc.documentLayout()
+    blk = doc.begin()
+    checked = 0
+    while blk.isValid():
+        if blk.text():
+            layout._layout_lines(blk, force=True)
+            assert blk.layout().lineCount() == 1, (
+                f"블록이 {blk.layout().lineCount()}줄로 나뉨: {blk.text()[:40]!r}"
+            )
+            checked += 1
+        blk = blk.next()
+    assert checked >= 1, "검사한 내용 블록이 없다"
+
+
+def test_draw_paints_first_line_only(qapp):
+    """draw()가 후속 줄을 그리지 않는다 — 다음 행 덮쓰기 불가."""
+    import inspect
+
+    from minint.ui.tui_doc_layout import TuiTextDocumentLayout
+
+    src = inspect.getsource(TuiTextDocumentLayout.draw)
+    assert "lineAt(0)" in src, "draw()가 첫 줄만 그리는 구조가 아니다"
+    assert "for i in range(layout.lineCount())" not in src, (
+        "후속 줄 이어그리기 루프가 부활했다 — 겹글리프 재발"
+    )

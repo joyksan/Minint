@@ -16,6 +16,7 @@ from PySide6.QtGui import (
     QTextFrame,
     QTextLayout,
     QTextLine,
+    QTextOption,
 )
 
 
@@ -116,8 +117,26 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         [왜 eager인가] C++ 측은 줄이 조판돼 있다고 가정하고 QTextLine을 직접
         만진다. draw 때만 조판하면 첫 paint 전 mouseMove 등에서 미조판 줄을
         밟아 기동 40% 세그폴트 (파일럿 5회 중 2회 실측).
+
+        [NoWrap 불변식 — 2026-10-10 실측] 블록 줄은 항상 정확히 1줄이다.
+        창을 줄이는 드래그 중 viewport 폭이 줄면 QTextLayout이 같은 블록에
+        2줄 이상을 만들고, draw()가 후속 줄을 아래로 이어 그리면서 다음 행의
+        TAG 영역과 겹쳐 글리프가 깨졌다(리사이즈 겹글리프 실측).
+        넘침분은 콘솔의 `_render_clamp`(… 절단)+reflow가 담당하므로,
+        여기서 줄을 나누면 기하 계약(1 block = 1 row)이 깨진다.
         """
         layout = block.layout()
+        # [NoWrap 강제] QTextEdit(NoWrap) 설정은 커스텀 레이아웃의 수동
+        # createLine 루프에 적용되지 않는다 — 폭이 줄면 줄이 나뉜다.
+        # 블록의 textOption에 NoWrap을 박아 줄 나눔 자체를 막는다.
+        try:
+            opt = layout.textOption()
+            if opt.wrapMode() != QTextOption.WrapMode.NoWrap:
+                opt.setWrapMode(QTextOption.WrapMode.NoWrap)
+                layout.setTextOption(opt)
+                force = True
+        except Exception:  # noqa: BLE001, S110 — 옵션 실패는 기존 경로 유지
+            pass
         if layout.lineCount() > 0 and not force:
             return
         layout.clearLayout()
@@ -136,8 +155,10 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
 
         [선택] context.selections(문서 절대 좌표)를 블록 상대 FormatRange로
         바꿔 넘긴다 — 빠뜨리면 텍스트 선택이 안 보인다 (LAY-2 계약).
-        [wrap] 줄이 폭을 넘기면 후속 줄을 아래로 이어 그린다 (내용 손실 금지).
-        NoWrap 전제라 LAY-1에서는 1줄이 정상.
+        [단일 줄] 블록당 첫 줄만 그린다. _layout_lines의 NoWrap으로
+        항상 1줄이지만, 명시적 줄구분자(U+2028) 포함 텍스트 등 예외적
+        후속 줄이 다음 행을 덮쓰는 것을 원천 차단한다(겹글리프 방어).
+        넘침분 표시는 콘솔 `_render_clamp`(… 절단)의 몫이다.
         """
         doc = self._doc
         if doc is None or doc.isEmpty():
@@ -154,14 +175,12 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
             # 상단 배치(아래로 오버플로, 클리핑 없음).
             first_h = layout.lineAt(0).height() if layout.lineCount() > 0 else 0.0
             y_off = max(0.0, (self._row_height - first_h) / 2.0)
-            for i in range(layout.lineCount()):
-                ln = layout.lineAt(i)
+            if layout.lineCount() > 0:
                 # [순서] 조판 세션을 끝내고 그린다.
                 # layout 세션 중에 draw를 호출하면 세그폴트 (offscreen 실측).
                 layout.draw(painter, QPointF(margin, y + y_off),
                             self._ranges_for_block(block, context),
                             context.clip if context.clip.isValid() else QRectF())
-                y_off += ln.height()
             block = block.next()
             row += 1
 
