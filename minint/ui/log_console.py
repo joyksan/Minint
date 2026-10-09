@@ -1095,13 +1095,32 @@ def _truncate_tail(text, budget_px, fm):
     return result + "…" if result else "…"
 
 
+def _dim_hex(hex_color: str, factor: float = 0.5) -> str:
+    """동일 hue 톤다운 — 배경 쪽으로 factor만큼 당긴다.
+
+    미체크행 비활성화용. 새 역할 상수를 늘리는 대신 `_dim` 접미사로
+    일반화한다. factor 0.5: 흰색→#7B7C7D 가독 유지.
+    """
+    from minint.ui.theme import BG_CONSOLE
+
+    def _ch(h: str) -> int:
+        return int(h, 16)
+
+    r, g, b = _ch(hex_color[1:3]), _ch(hex_color[3:5]), _ch(hex_color[5:7])
+    br, bg, bb = _ch(BG_CONSOLE[1:3]), _ch(BG_CONSOLE[3:5]), _ch(BG_CONSOLE[5:7])
+    m = lambda c, base: round(base + (c - base) * factor)
+    return f"#{m(r, br):02x}{m(g, bg):02x}{m(b, bb):02x}"
+
+
 def _spans_to_segments(spans):
     """발행 시점 확정 토큰 → 색 매핑 (B5, E4 확장).
 
     렌더는 의미를 추론하지 않는다 — 역할별 매핑만 투영한다.
     E4 카드 역할: `accent`(불릿·해상도) · `dim`(코덱·BR) · `subtle`(상태).
+    `*_dim` 접미사는 동일 hue 톤다운 (미체크행 비활성화용).
     """
     _ROLE_COLORS = {
+        "value": LOG_COLOR_VALUE,
         "format_id": LOG_COLOR_FORMAT_ID,
         "check": LOG_COLOR_CHECK,
         "accent": LOG_COLOR_CARD_ACCENT,
@@ -1116,10 +1135,14 @@ def _spans_to_segments(spans):
         "bar_head": LOG_COLOR_BAR_HEAD,
         "bar_empty": LOG_COLOR_BAR_EMPTY,
     }
-    return [
-        (text, _ROLE_COLORS.get(role, LOG_COLOR_VALUE))
-        for text, role in spans if text
-    ]
+    def _resolve(role: str) -> str:
+        if role.endswith("_dim"):
+            base = _ROLE_COLORS.get(role[:-4])
+            if base is not None:
+                return _dim_hex(base)
+        return _ROLE_COLORS.get(role, LOG_COLOR_VALUE)
+
+    return [(text, _resolve(role)) for text, role in spans if text]
 
 
 def _fit_spans(seg, line):

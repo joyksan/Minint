@@ -146,3 +146,32 @@ def test_line_segments_prefers_spans_over_text():
     assert any(
         t == "251-0" and c == LOG_COLOR_FORMAT_ID for t, c in segs
     ), f"spans 매핑 미적용: {segs}"
+
+
+def test_dim_suffix_keeps_hue():
+    """`*_dim`은 동일 hue 톤다운 — 일괄 회색 덮기가 아니다."""
+    from minint.ui.log_console import _spans_to_segments
+
+    (plain,) = [c for _, c in _spans_to_segments([("x", "accent")])]
+    (dimmed,) = [c for _, c in _spans_to_segments([("x", "accent_dim")])]
+    assert dimmed != plain
+    pr, pg, pb = (int(plain[i:i + 2], 16) for i in (1, 3, 5))
+    dr, dg, db = (int(dimmed[i:i + 2], 16) for i in (1, 3, 5))
+    assert db > dr and db > dg, f"파랑 hue 상실: {dimmed}"  # 여전히 파랑 우세
+    assert (dr + dg + db) < (pr + pg + pb), f"어두워지지 않음: {dimmed}"
+
+
+def test_unchecked_entry_row_uses_dim_roles():
+    """미선택행은 _dim 접미사 (마커 제외), 선택행은 그대로."""
+    from minint.core.media import format_entry_table
+
+    entries = [
+        {"title": "t1", "kind": "video", "duration": 99, "url": "u1"},
+        {"title": "t2", "kind": "video", "duration": 99, "url": "u2"},
+    ]
+    _, _, spans = format_entry_table(entries, checked={0}, focus=1)
+    on_roles = [r for _, r in spans[6]]
+    off_roles = [r for _, r in spans[7]]
+    assert not any(r.endswith("_dim") for r in on_roles), on_roles
+    assert "check_dim" in off_roles and "value_dim" in off_roles, off_roles
+    assert "pick_sel" in off_roles  # 포커스 마커 유지

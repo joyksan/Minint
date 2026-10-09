@@ -957,16 +957,25 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
     all_mark = "•" if sel == set(range(n)) and n else " "
     all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
-    # 가이드 본문은 subtle(#565F89), 체크박스만 민트.
+    # 가이드 본문은 subtle(#565F89), 체크박스만 민트. 부분선택이면 박스도 톤다운.
     all_rest = all_line[6:]
-    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check"), (all_rest, "subtle")])
+    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check" if all_mark == "•" else "check_dim"), (all_rest, "subtle")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
     emit()
     for i, e in enumerate(rows):
         mark = "•" if i in sel else " "
         kind = str(e.get("kind") or "video")
-        kind_role = {"Playlist": "kind_playlist", "shorts": "kind_shorts"}.get(
+        # [UNCHECKED DIM] 미선택행은 동일 hue 톤다운 — 일괄 회색 덮기가
+        # 아니라 `_dim` 접미사로 렌더가 base색을 낮춘다. dim/subtle은
+        # 이미 낮으므로 그대로. 포커스 마커는 선택과 무관하게 유지.
+        on = i in sel
+        base_kind = {"Playlist": "kind_playlist", "shorts": "kind_shorts"}.get(
             kind, "accent")
+        mark_role = "check" if on else "check_dim"
+        num_role = "value" if on else "value_dim"
+        kind_role = base_kind if on else base_kind + "_dim"
+        dur_role = "dim"
+        title_role = "value" if on else "value_dim"
         marker = "> " if i == focus else "  "
         marker_role = "pick_sel" if i == focus else "value"
         # [폭 맞춤] 괄호 닫고 빈칸 — `[video   ]`처럼 괄호 안 패딩 금지.
@@ -974,9 +983,9 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {_entry_mss(e.get('duration')):>8}  "
         title = str(e.get("title") or "(untitled)")
         line = head + title
-        seg = [(marker, marker_role), (f"[{mark}] ", "check"),
-               (f"{i + 1:02d} ", "value"), (f"{kind_cell} ", kind_role),
-               (f"{_entry_mss(e.get('duration')):>8}  ", "value"), (title, "value")]
+        seg = [(marker, marker_role), (f"[{mark}] ", mark_role),
+               (f"{i + 1:02d} ", num_role), (f"{kind_cell} ", kind_role),
+               (f"{_entry_mss(e.get('duration')):>8}  ", dur_role), (title, title_role)]
         emit(line, seg, i)
     emit()
     emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",
