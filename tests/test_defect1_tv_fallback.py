@@ -34,6 +34,12 @@ class TestFormatSelector:
         fmt = td._format_selector(ctx)
         assert fmt == "bestaudio/best"
 
+    def test_audio_only_honors_picked_audio(self):
+        """[A-2] 오디오 전용 + 고른 오디오 → 그 ID 단독. 목록이 장식이 아니다."""
+        ctx = DownloadContext(cfg={"audio_only": True}, v_sel="", a_sel="251-21")
+        fmt = td._format_selector(ctx)
+        assert fmt == "251-21"
+
     def test_manual_format_selection(self):
         """수동 포맷 지정."""
         ctx = DownloadContext(cfg={}, v_sel="123", a_sel="456")

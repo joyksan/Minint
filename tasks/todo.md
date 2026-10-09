@@ -107,7 +107,7 @@ uv run ruff check minint/ scripts/ tests/
   `audio_only`면 비디오 스펙(res·vcodec·vbr) 슬롯을 내리고 `Audio only KIND · …`
   행을 조판. `audio_only` 플래그 운반 경로(analyzer → main_window → card 호출부)
   착수 전 전수 grep. DoD: 카드 테스트 + 수동 분석 1건(오디오행目視).
-- [ ] **A-2 선택기 오디오 목록만** (YouTube-LIVE는 제외 — 레코더 구조상 불가):
+- [x] **A-2 선택기 오디오 목록만** (YouTube-LIVE는 제외 — 레코더 구조상 불가):
   오디오만 모드에서 포맷 선택기는 AUDIO 열만 표시. VIDEO 열 제거 시
   `picker_audio_start`·클릭 매핑·`row_ids` 동반 수정 여부 grep. DoD: pick 테스트 전량.
 - [ ] **A-3 치지직 V+A 분리 목록** (비디오·클립·라이브): 현재 결합형(V+A 한 행)을

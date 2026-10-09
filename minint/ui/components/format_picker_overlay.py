@@ -379,13 +379,18 @@ class FormatPickerController(QObject):
 
     COMPONENT_ID = "format-picker-table"
 
-    def __init__(self, v_list: list, a_list: list, parent=None) -> None:
+    def __init__(self, v_list: list, a_list: list, parent=None,
+                 audio_only: bool = False) -> None:
         super().__init__(parent)
-        self._v_rows = normalize_video_formats(v_list)
+        # [A-2] 오디오 전용 모드 — VIDEO열 없이 AUDIO열만. 비디오는 받지
+        # 않으므로 v 행을 들고 있어도 표·선택·확정에서 쓰지 않는다.
+        self._audio_only = bool(audio_only)
+        self._v_rows = [] if self._audio_only else normalize_video_formats(v_list)
         self._a_rows = normalize_audio_formats(a_list)
         self._video_index = 0
         self._audio_index = 0
-        self._focus_column = "video"  # "video" or "audio"
+        # 단일열이라 포커스는 오디오 고정 — 좌우 이동 없음.
+        self._focus_column = "audio" if self._audio_only else "video"  # "video" or "audio"
         self._console = None
         self._parent_widget = None
 
@@ -420,6 +425,9 @@ class FormatPickerController(QObject):
 
     @focus_column.setter
     def focus_column(self, value: str):
+        # [A-2] 단일열이라 포커스 고정 — 좌우 이동 없음.
+        if self._audio_only:
+            return
         if value in ("video", "audio"):
             self._focus_column = value
 
@@ -432,6 +440,10 @@ class FormatPickerController(QObject):
 
     @property
     def selected_video_id(self) -> str:
+        # [A-2] 오디오 전용은 비디오 선택 없음 — ""는 selector가 무시한다
+        # ("none"이면 `none+bestaudio` 오매칭이 되므로 금지).
+        if self._audio_only:
+            return ""
         return self._v_rows[self._video_index].id if self._v_rows else "none"
 
     @property
@@ -444,7 +456,7 @@ class FormatPickerController(QObject):
         on_analyze_success가 pick 표가 떠 있는 채로 도착했을 때 호출한다.
         옛 표+새 카드의 교차 오염 방지.
         """
-        self._v_rows = normalize_video_formats(v_list)
+        self._v_rows = [] if self._audio_only else normalize_video_formats(v_list)
         self._a_rows = normalize_audio_formats(a_list)
         self._video_index = 0
         self._audio_index = 0
@@ -468,6 +480,7 @@ class FormatPickerController(QObject):
             focus=self._focus_column,
             sel_v=self._video_index,
             sel_a=self._audio_index,
+            audio_only=self._audio_only,
         )
 
     def render_to_console(self):
@@ -487,6 +500,7 @@ class FormatPickerController(QObject):
             focus=self._focus_column,
             sel_v=self._video_index,
             sel_a=self._audio_index,
+            audio_only=self._audio_only,
         )
         # 전체 블록을 단일 component_id로 관리
         try:
@@ -549,21 +563,21 @@ class FormatPickerController(QObject):
     # --- 키보드 액션 ---
     def on_tab(self):
         """Tab: 포커스 컬럼 전환 (Qt 선점 시 동작 안 함 — Left/Right 권장)."""
-        if self.is_combined:
-            return  # 단일표에는 옮길 열이 없다.
+        if self._audio_only or self.is_combined:
+            return  # 단일열에는 옮길 열이 없다.
         self._focus_column = "audio" if self._focus_column == "video" else "video"
         self.sync_selection()
 
     def on_left(self):
         """Left: 비디오 컬럼으로 포커스."""
-        if self.is_combined:
+        if self._audio_only or self.is_combined:
             return
         self._focus_column = "video"
         self.sync_selection()
 
     def on_right(self):
         """Right: 오디오 컬럼으로 포커스."""
-        if self.is_combined:
+        if self._audio_only or self.is_combined:
             return
         self._focus_column = "audio"
         self.sync_selection()

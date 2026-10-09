@@ -757,6 +757,7 @@ def format_picker_lines(
     sel_v: int = 0,
     sel_a: int = 0,
     combined: bool | None = None,
+    audio_only: bool = False,
 ) -> list:
     """포맷 선택 표를 **순수 문자열 목록**으로 조판한다.
 
@@ -765,6 +766,13 @@ def format_picker_lines(
         VIDEO FORMATS (Focus)          AUDIO FORMATS
         ID    RES       FPS   BITRATE   CODEC        ID ...
         > 137  1080p     30    4.0M      H264         ...
+
+    형태(오디오 전용 — A-2): AUDIO 섹션 단일열. VIDEO 섹션 없음.
+
+    형태(결합 — 치지직 등 V+A 한 행):
+        FORMATS
+        ID   EXT   RES   FPS   TBR   PROTO   VCODEC   ACODEC
+        > hls-1080p mp4 ...
 
     형태(결합 — 치지직 등 V+A 한 행):
         FORMATS
@@ -785,12 +793,21 @@ def format_picker_lines(
     - `focus`: `"video"` / `"audio"` — 어느 컬럼이 포커스인지
     - `sel_v` / `sel_a`: 각 컬럼의 선택 인덱스 (`>` 마커 위치)
     - `combined`: `None`이면 행 데이터로 자동 판정 (`picker_is_combined`)
+    - `audio_only`: 오디오 단일열 (A-2). 결합형이면 무시된다 (A-3에서 분리).
     """
     if combined is None:
         combined = picker_is_combined(v_rows, a_rows)
     if combined:
         return _combined_picker_lines(v_rows, sel_v)
+    if audio_only:
+        return _audio_picker_lines(a_rows, sel_a)
     return _dual_picker_lines(v_rows, a_rows, focus, sel_v, sel_a)
+
+
+def _audio_picker_lines(a_rows, sel_a: int = 0) -> list:
+    """오디오 전용 단일표 — A-2. VIDEO 섹션 없이 AUDIO열만."""
+    lines, _spans = _audio_table(a_rows, sel_a)
+    return lines
 
 
 def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
@@ -1061,6 +1078,72 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     return lines, spans
 
 
+def _audio_table(a_rows, sel_a: int = 0) -> tuple:
+    """오디오 전용 단일표 줄 + 줄별 spans — A-2 (VIDEO 섹션 없음).
+
+    `_dual_table`의 AUDIO 절반과 같은 조판 계약 (동일 길이·`│` 금지·
+    spans 1:1). 단일열이라 포커스 마커·pick 색은 오디오 선택행에만.
+    요약 바는 `[aid] aspec · Enter: confirm`, 가이드는 좌우 이동 없음.
+    """
+    _vw, audio_w = picker_dual_widths([], a_rows)
+    ab = _row_width(audio_w)
+
+    audio_section_w = PICKER_MARKER_SLOTS + ab
+    total_w = max(88, audio_section_w)
+
+    lines: list = []
+    spans: list = []
+
+    def emit(text: str = "", seg=None) -> None:
+        line = str(text).ljust(total_w)
+        lines.append(line)
+        if seg is not None:
+            joined_len = sum(len(t) for t, _r in seg)
+            if joined_len < total_w:
+                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
+        spans.append(seg)
+
+    rows_a = list(a_rows or [])
+    sel_idx = max(0, min(int(sel_a), max(0, len(rows_a) - 1)))
+    a_sel = rows_a[sel_idx] if rows_a else None
+
+    # 0: 빈 줄 (상단 로그 경계 격리)
+    emit()
+    # 1: 구분선
+    emit("─" * total_w)
+    # 2: 타이틀
+    emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
+    # 3: 상단 요약 바
+    aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
+    badge = f"[{aid}] "
+    spec_summary = _dual_a_spec(a_sel)
+    max_spec = max([len(_dual_a_spec(a)) for a in rows_a] or [0])
+    pad = " " * max(0, max_spec - len(spec_summary))
+    summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
+    emit(f"  {badge}{summary_text}",
+         [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
+    # 4: 섹션 헤더 (단일열이라 항상 활성)
+    a_head_padded = _fit("▸ AUDIO FORMATS", audio_section_w)
+    emit(a_head_padded, [(a_head_padded, "pick_sel")])
+
+    # 5: 컬럼 헤더 (dim)
+    cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "ASR"), audio_w)
+    emit(cols, [(cols, "dim")])
+
+    # 6 ~ 6+n-1: 데이터 행
+    for i, a in enumerate(rows_a):
+        m = "> " if i == sel_idx else "  "
+        line = m + _row_cells(_cells(a, video=False), audio_w)
+        role = "pick_sel" if i == sel_idx else "value"
+        emit(line, [(line, role)])
+
+    # 6+n: 가이드 (좌우 이동 없음 — 단일열)
+    guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
+    emit(guide, [(guide, "subtle")])
+
+    return lines, spans
+
+
 def format_picker_block(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
                         combined: bool | None = None):
     """표 + 줄별 행 번호 — 클릭 매핑용.
@@ -1180,7 +1263,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
 
 
 def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
-                        combined: bool | None = None):
+                        combined: bool | None = None,
+                        audio_only: bool = False):
     """표 + 행 번호 + 줄별 spans — 콘솔 렌더용 단일 출처.
 
     returns: (lines, row_ids, line_spans). line_spans는 lines와 1:1,
@@ -1190,12 +1274,20 @@ def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
         combined = picker_is_combined(v_rows, a_rows)
     if combined:
         lines, line_spans = _combined_table(v_rows, sel_v)
+    elif audio_only:
+        lines, line_spans = _audio_table(a_rows, sel_a)
     else:
         lines, line_spans = _dual_table(v_rows, a_rows, focus, sel_v, sel_a)
     n_v = len(list(v_rows or []))
     n_a = len(list(a_rows or []))
     # 결합표는 단일열이라 행 수가 비디오 목록 그대로다.
-    n = n_v if combined else max(n_v, n_a, 1)
+    # 오디오 전용표도 단일열이라 오디오 목록 그대로다.
+    if combined:
+        n = n_v
+    elif audio_only:
+        n = max(n_a, 1)
+    else:
+        n = max(n_v, n_a, 1)
     # 블록 구조 (밀집형):
     # 0: blank, 1: sep, 2: title, 3: summary, 4: section_head, 5: col_head
     # 6 ~ 6+n-1: data rows (n개)

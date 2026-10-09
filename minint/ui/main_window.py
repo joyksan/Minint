@@ -2833,11 +2833,31 @@ class MainWindow(QMainWindow):
 
         from minint.ui.components.format_picker_overlay import FormatPickerController
 
+        # [A-2] 오디오 전용 선택기 — AUDIO열만. 유튜브 라이브는 레코더가
+        # 오디오 전용을 못 받으므로 표를 내지 않는다 (A-3 범위 밖).
+        audio_only = bool(self.cfg.get("audio_only", False))
+        if audio_only and platform_tag == "YOUTUBE":
+            kind = _media_kind_for_display(
+                self.base_anim_url or "", data.get("info") or {}, data)
+            if kind == "live":
+                raw_log.raw(
+                    "anal",
+                    LogEvent(
+                        stage="ANAL",
+                        status="SKIP",
+                        scope=platform_tag,
+                        msg="audio-only pick unavailable for live",
+                    ),
+                    to_tui=True,
+                )
+                self.update_ui_state()
+                return
+
         self.ctrl._set_picking(True)
         self.update_ui_state()
 
         # 포맷 선택 컨트롤러 생성 및 콘솔에 렌더링
-        ctrl = FormatPickerController(v_list, a_list)
+        ctrl = FormatPickerController(v_list, a_list, audio_only=audio_only)
         ctrl.set_console(self.console)
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
@@ -3110,6 +3130,15 @@ class MainWindow(QMainWindow):
                     return False
                 ctrl.focus_column = "video"
                 ctrl.video_index = ri
+                ctrl.sync_selection()
+                self._refresh_pick_spec()
+                return True
+            if getattr(ctrl, "_audio_only", False):
+                # [A-2] 단일열이라 좌우 구분 없음 — 행 클릭은 오디오 선택.
+                rows = ctrl.audio_rows
+                if ri >= len(rows):
+                    return False
+                ctrl.audio_index = ri
                 ctrl.sync_selection()
                 self._refresh_pick_spec()
                 return True

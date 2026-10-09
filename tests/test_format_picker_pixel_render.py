@@ -331,6 +331,74 @@ class TestFormatRowModel:
         assert "48kHz" in data, f"ASR값 미렌더: {data!r}"
 
 
+class TestAudioOnlyPicker:
+    """[A-2] 오디오 전용 단일열 — VIDEO 섹션 없음."""
+
+    def _rows(self):
+        v = normalize_video_formats([
+            {"format_id": "401", "height": 2160, "fps": 60, "vcodec": "av01",
+             "ext": "mp4", "tbr": 9000},
+        ])
+        a = normalize_audio_formats([
+            {"format_id": "251", "abr": 141, "acodec": "opus", "ext": "webm",
+             "asr": 48000},
+            {"format_id": "139", "abr": 48, "acodec": "mp4a.40.5",
+             "ext": "m4a", "asr": 44100},
+        ])
+        return v, a
+
+    def test_audio_table_has_no_video_section(self):
+        from minint.core.media import format_picker_lines
+
+        v, a = self._rows()
+        lines = format_picker_lines(v, a, "video", 0, 1, audio_only=True)
+        text = "\n".join(lines)
+        assert "VIDEO FORMATS" not in text
+        assert "AUDIO FORMATS" in text
+        assert "EXT" not in text
+        assert "401" not in text  # 비디오 ID 노출 금지
+        assert "251" in text and "139" in text
+        assert len({len(x) for x in lines}) == 1, "행폭 불일치"
+
+    def test_audio_table_marks_single_selection(self):
+        from minint.core.media import format_picker_lines
+
+        v, a = self._rows()
+        lines = format_picker_lines(v, a, "video", 0, 1, audio_only=True)
+        marked = [x for x in lines if x.lstrip().startswith(">")]
+        assert len(marked) == 1
+        assert "139" in marked[0]
+
+    def test_audio_table_row_ids_match_audio(self):
+        from minint.core.media import format_picker_table
+
+        v, a = self._rows()
+        lines, row_ids, line_spans = format_picker_table(
+            v, a, "video", 0, 1, audio_only=True)
+        assert row_ids is not None and len(row_ids) == len(lines) == len(line_spans)
+        assert [r for r in row_ids if r is not None] == [0, 1]
+
+    def test_controller_locks_to_audio(self):
+        from minint.ui.components.format_picker_overlay import (
+            FormatPickerController,
+        )
+
+        # 컨트롤러는 raw dict를 받는다 (내부에서 정규화).
+        v_raw = [{"format_id": "401", "height": 2160, "fps": 60,
+                  "vcodec": "av01", "ext": "mp4", "tbr": 9000}]
+        a_raw = [{"format_id": "251", "abr": 141, "acodec": "opus",
+                  "ext": "webm", "asr": 48000}]
+        ctrl = FormatPickerController(v_raw, a_raw, audio_only=True)
+        assert ctrl._v_rows == []
+        assert ctrl.focus_column == "audio"
+        assert ctrl.selected_video_id == ""
+        ctrl.on_left()
+        ctrl.on_right()
+        ctrl.on_tab()
+        assert ctrl.focus_column == "audio"
+        assert ctrl.is_combined is False
+
+
 class TestNormalizeVideoFormats:
     """Task 1 — 비디오 정규화 규칙."""
 

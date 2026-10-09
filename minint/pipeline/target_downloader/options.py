@@ -27,6 +27,11 @@ def _format_selector(ctx):
     아니다. 못 받는 것보다 고지된 degraded 수신이 낫다.
     """
     if ctx.cfg.get("audio_only"):
+        # [A-2] 고른 오디오가 있으면 그것을 받는다 — 목록이 장식이 아니다.
+        # 없으면(auto) 기존 bestaudio/best. 비디오는 받지 않으므로 v_sel을 보지 않는다.
+        a_id = str(ctx.a_sel or "").strip()
+        if a_id and a_id != "auto":
+            return a_id
         return "bestaudio/best"
 
     v_id = str(ctx.v_sel or "").strip()
