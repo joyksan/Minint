@@ -431,3 +431,93 @@ class TestMuxedDisplayGate:
         dv, da = split_display_lists(v, a, False)
         assert dv == v
         assert [x["id"] for x in da] == ["251"]
+
+
+class TestChzzkFinishTick:
+    """[완결 틱] 성공 시 바 100% 확정 — 87% 동결 방지."""
+
+    def test_success_emits_100(self, tmp_path, monkeypatch):
+        import time
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        clock = [1000.0]
+        monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+        # Content-Length 뻥튀기 — 실제보다 크게 와도 100%로 마감한다.
+        payload = [b"ab" * 1000, b""]
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def getheader(self, name):
+                return "100000" if name == "Content-Length" else None
+
+            def read(self, n=-1):
+                clock[0] += 0.6
+                return payload.pop(0)
+
+        monkeypatch.setattr(
+            "urllib.request.urlopen", lambda req, timeout=None: _Resp())
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            state={}, speed_win=SimpleNamespace(
+                add=lambda n: None, speed=lambda: 1000.0))
+        out = tmp_path / "v.mp4"
+        assert chzzk_mod._http_download(
+            ctx, "https://cdn.example/v.mp4", str(out)) is True
+        ticks = [ev for ev, k in seen if k.get("component_id")]
+        assert ticks, "틱이 없다"
+        assert ticks[-1].pct == 100.0
+        assert ticks[-1].bar_frac == 1.0
+
+
+class TestChzzkAudioAutoPick:
+    """[오디오 자동] audio_only + auto면 오디오 전용 진입 우선."""
+
+    def _formats(self):
+        return [
+            {"id": "1080p", "height": 1080, "bitrate": 8000,
+             "url": "https://cdn.example/v1080.mp4",
+             "vcodec": "H.264", "acodec": "AAC"},
+            {"id": "MP4A02_128", "height": 0, "bitrate": 128,
+             "url": "https://cdn.example/a.m4a",
+             "vcodec": "none", "acodec": "mp4a.40.2"},
+        ]
+
+    def test_audio_only_auto_prefers_audio(self):
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
+        fmt = chzzk_mod._pick_chzzk_format(ctx, self._formats())
+        assert fmt["id"] == "MP4A02_128"
+
+    def test_normal_auto_prefers_video(self):
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(cfg={}, v_sel="auto", a_sel="auto")
+        fmt = chzzk_mod._pick_chzzk_format(ctx, self._formats())
+        assert fmt["id"] == "1080p"
+
+    def test_audio_only_falls_back_without_audio_entry(self):
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
+        fmts = [f for f in self._formats() if f["id"] == "1080p"]
+        fmt = chzzk_mod._pick_chzzk_format(ctx, fmts)
+        assert fmt["id"] == "1080p"

@@ -121,6 +121,22 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                     raw_log.raw(
                         "dl", evt, to_tui=True,
                         component_id=dl_slot(ctx), is_progress=True)
+            # [완결 틱] 수신 완료 시 100% 확정 — 마지막 틱과 완료 사이 틈(0.5초)이나
+            # Content-Length 오차로 바가 얼어붙는다 (87% 동결 실측). 성공이
+            # 확정된 뒤라 추측이 아니라 마감이다.
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 대시
+                _rate = 0
+            _done = emit_event("DL", "RUN", "CHZ", fname)
+            _done.pct = 100.0
+            _done.bar_frac = 1.0
+            _done.speed = f"{format_bytes(_rate)}/s" if _rate else "-"
+            _done.is_status = True
+            _done.is_continuation = True
+            raw_log.raw(
+                "dl", _done, to_tui=True,
+                component_id=dl_slot(ctx), is_progress=True)
             return True
     except UserCanceledDownload:
         # [VOD 중단 시 부분 삭제 정책] .mp4 부분은 cleanup_temp_files
@@ -156,6 +172,14 @@ def _pick_chzzk_format(ctx, formats: list) -> dict | None:
         for fmt in usable:
             if str(fmt.get("id")) == selection:
                 return fmt
+    if (getattr(ctx, "cfg", None) or {}).get("audio_only"):
+        # [오디오 자동] 고른 게 없으면(auto) 오디오 전용 진입 우선 —
+        # 높이 없음 + 오디오 코덱 있음. 없으면 기존 최고 화질로 폴백.
+        auds = [f for f in usable
+                if not (f.get("height") or 0)
+                and str(f.get("acodec") or "").lower() not in ("", "none")]
+        if auds:
+            return max(auds, key=lambda f: (f.get("bitrate") or 0))
     return max(usable, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
 
 
