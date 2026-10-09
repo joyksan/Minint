@@ -632,3 +632,90 @@ class TestSingleYtId:
         assert msgs == [
             "[kW4nifkpgFY] batch finished (success: 0, fail: 1) → retry (F12)"
         ], msgs
+
+
+def _fail_msgs(url, reasons, total=1, ok=0):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import minint.pipeline.finalizer_handler as fin_mod
+
+    seen = []
+    ctx = SimpleNamespace(
+        state={"canceled": False, "skip": False},
+        live_partially_saved=False,
+        cfg={"download_path": "/tmp"},
+        current_url=url,
+        finished_all=SimpleNamespace(emit=lambda *a: None),
+    )
+    with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+        raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+        fin_mod.finalize(ctx, total, reasons, ok, skip_targets=[], notify=False)
+    slot = [e.msg for e, k in seen
+            if k.get("component_id") == "dl_progress"
+            and "failed" in (e.msg or "")]
+    concl = [e.msg for e, k in seen if "batch finished" in (e.msg or "")]
+    return slot, concl
+
+
+class TestHttpStatusDisplay:
+    """[HTTP 상태 우선] 전부가 HTTP 에러면 코드 직시 + 결론 suffix 생략."""
+
+    def test_ytdlp_403_inline(self):
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        slot, concl = _fail_msgs(
+            "https://youtu.be/kW4nifkpgFY",
+            [("https://youtu.be/kW4nifkpgFY",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED,
+                            "ERROR: unable to download video data: "
+                            "HTTP Error 403: Forbidden"))])
+        assert slot == ["download failed (Error 403 · check F12)"], slot
+        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
+
+    def test_chzzk_503_inline(self):
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        slot, concl = _fail_msgs(
+            "https://chzzk.naver.com/video/1",
+            [("https://chzzk.naver.com/video/1",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED,
+                            "http stream error: HTTP Error 503: "
+                            "Service Unavailable"))])
+        assert slot == ["download failed (Error 503 · check F12)"], slot
+        assert concl == ["batch finished (success: 0, fail: 1)"], concl
+
+    def test_mixed_keeps_retry_suffix(self):
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        _slot, concl = _fail_msgs(
+            "https://youtu.be/kW4nifkpgFY",
+            [("https://youtu.be/kW4nifkpgFY",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED,
+                            "HTTP Error 404: Not Found")),
+             ("https://youtu.be/kW4nifkpgFY",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))],
+            total=2)
+        assert concl == ["batch finished (success: 0, fail: 2) → retry (F12)"], concl
+
+    def test_non_http_unchanged(self):
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        slot, concl = _fail_msgs(
+            "https://youtu.be/kW4nifkpgFY",
+            [("https://youtu.be/kW4nifkpgFY",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))])
+        assert slot == ["download failed → retry (F12)"], slot
+        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1) → retry (F12)"], concl

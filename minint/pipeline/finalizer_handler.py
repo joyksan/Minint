@@ -8,6 +8,7 @@
 ──────────────────────────────────────────────────────────────────
 """
 import os
+import re
 
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
@@ -21,6 +22,37 @@ from minint.pipeline.progress_emitter_service import (
 )
 
 __all__ = ["_BATCH_RESULT_ID"]
+
+
+_HTTP_STATUS_RE = re.compile(r"HTTP Error (\d{3})")
+
+
+def _http_status_of(reason) -> str:
+    """실패 원문의 HTTP 상태 코드 — 소스 불문(yt-dlp·chzzk urllib 공통).
+
+    `AnalysisError.detail`은 원문 보존이라 `HTTP Error 403: Forbidden`
+    형태가 그대로 있다. 코드는 측정값이지 추측이 아니라 슬롯에 그대로 둔다.
+    """
+    try:
+        m = _HTTP_STATUS_RE.search(str(getattr(reason, "detail", "") or ""))
+    except Exception:  # noqa: BLE001 — 판정 실패는 코드 없음으로
+        return ""
+    return m.group(1) if m else ""
+
+
+def _all_http_status(failed_targets) -> str:
+    """실패 전부가 HTTP 상태 에러면 첫 코드, 아니면 "".
+
+    결론의 `→ retry (F12)` 생략 여부와 슬롯 문구가 이것 하나로 갈린다 —
+    섞여 있으면 기존 동작을 유지한다.
+    """
+    codes = []
+    for _u, reason in failed_targets or []:
+        code = _http_status_of(reason)
+        if not code:
+            return ""
+        codes.append(code)
+    return codes[0] if codes else ""
 
 
 def _single_yt_id(ctx, total) -> str:
@@ -172,8 +204,13 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         msg_parts.append(f"fail: {fail_count}")
     if skip_count:
         msg_parts.append(f"skip: {skip_count}")
+    # [HTTP 상태 우선] 실패 전부가 HTTP 상태 에러면 코드는 사실이므로 그대로
+    # 보여주고 `→ retry (F12)`는 뺀다 — 재시도 버튼이 없어 URL 재입력이
+    # 유일한 다음 행동인데, 결론에 붙이면 있는 버튼처럼 읽힌다 (사용자 지적).
+    # 슬롯 쪽은 `download failed (Error 403 · check F12)`로 F12를 가리킨다.
+    _http_code = _all_http_status(failed_targets) if fail_count else ""
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
-    if fail_count:
+    if fail_count and not _http_code:
         # [P8] 개별 실패줄 강등분 안내 승계 — 결론 1줄이 유일한 표면.
         msg += " → retry (F12)"
     _ytid = _single_yt_id(ctx, total)
@@ -255,10 +292,15 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     elif fail_count > 0:
         # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
         # (403·WinError 10060 등). F12 원문은 위 FAIL줄이 맡는다.
-        try:
-            _summary = failed_targets[0][1].summary()
-        except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
-            _summary = "error"
+        # [HTTP 상태 우선] 전부가 HTTP 에러면 `download failed (Error NNN ·
+        # check F12)` — 추측 요약(봇 차단 등)보다 측정값이 정직하다.
+        if _http_code:
+            _summary = f"download failed (Error {_http_code} · check F12)"
+        else:
+            try:
+                _summary = failed_targets[0][1].summary()
+            except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
+                _summary = "error"
         if _is_live:
             from minint.core.diagnostics.log_emitter_service import (
                 _log_speed,
