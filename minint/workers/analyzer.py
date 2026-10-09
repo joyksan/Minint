@@ -224,6 +224,45 @@ class AnalyzeWorker(QThread):
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 
+    def _backfill_entry_durations(self, entries):
+        """duration 없는 항목을 개별 probe로 채운다 (P1 backfill).
+
+        [진척] `analyzing... (n/N)` 상태줄 제자리 갱신 — is_status라
+        직전 상태줄을 덮어쓴다. 새 발명 없음.
+        [취소] 매 항목 전 interruption 체크 (P0) — 최대 지연 = probe 1회.
+        [실패] 개별 실패는 미상으로 세고 계속 — 전체 중단 금지 (결정 18).
+        """
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import raw_log_handler as raw_log
+
+        missing = [e for e in entries
+                   if not isinstance(e.get("duration"), (int, float))]
+        if not missing:
+            return entries
+        total = len(missing)
+        for i, e in enumerate(missing, 1):
+            if getattr(self, "_canceled", False) or self.isInterruptionRequested():
+                return entries
+            url = e.get("url") or e.get("webpage_url")
+            if url:
+                try:
+                    opts = {"skip_download": True, "socket_timeout": 10,
+                            "no_warnings": True}
+                    _apply_cookie_opts(opts, self.cfg)
+                    info = ytdlp_runner.extract_info(url, opts)
+                    dur = (info or {}).get("duration")
+                    if isinstance(dur, (int, float)):
+                        e["duration"] = dur
+                except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
+                    pass
+            raw_log.raw(
+                "analyze",
+                log_emitter.emit_event(
+                    "ANAL", "RUN", "YT", f"analyzing... ({i}/{total})",
+                    is_status=True),
+            )
+        return entries
+
     def run(self):
         from minint.core.diagnostics import raw_log_handler as raw_log
         raw_log.raw("analyze", f"--- [format analysis start] {self.target_url} ---")
@@ -375,6 +414,11 @@ class AnalyzeWorker(QThread):
 
                 if _t == "playlist":
                     entries = [e for e in (info.get("entries") or []) if e]
+                    # [P1] duration 없는 항목 backfill — (n/N) 진척 + 취소 체크.
+                    # 중단 시 부분 채움 그대로 반환하고 결과는 발행하지 않는다.
+                    entries = self._backfill_entry_durations(entries)
+                    if getattr(self, "_canceled", False) or self.isInterruptionRequested():
+                        return
                     title = info.get("title") or "playlist/channel"
                     # [BUG-28] 개수 단위를 명시한다.
                     #   실측: entries[i]['ie_key'] 가 곡/목록을 알려준다.

@@ -174,6 +174,21 @@ class MediaController(QObject):
         if not w:
             return
         if w.isRunning():
+            # [P0] backfill 루프는 매 항목 전 interruption을 본다.
+            # 여기서 요청해야 취소가 다음 probe 전에 멈춘다 (최대 지연 = probe 1회).
+            # [P0] backfill 루프는 매 항목 전 중단 플래그를 본다.
+            # requestInterruption은 미기동 스레드에 안 박히므로(실측)
+            # 명시 플래그를 함께 세운다. 최대 지연 = probe 1회.
+            try:
+                w._canceled = True
+            except Exception:  # noqa: BLE001, S110 — 세팅 실패 무시
+                pass
+            request = getattr(w, "requestInterruption", None)
+            if callable(request):
+                try:
+                    request()
+                except Exception:  # noqa: BLE001, S110 — 요청 실패 무시
+                    pass
             # 시그널 연결 해제
             for sig in (w.result_ready, w.error_occurred, w.activity, w.finished):
                 try:
