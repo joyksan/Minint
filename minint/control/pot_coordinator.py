@@ -105,19 +105,8 @@ class _POTWorker(QThread):
             log_f12_net(f"POT worker exception:\n{tb}", is_error=True, stage="POT", tag="pot-net")
         finally:
             self._cleanup()
-            # [heal 후 deps 근거 — 2026-10-01]
-            # deps 첫 검사(500ms)는 heal **이전**에 끝난다. 그래서 그 결과는
-            # 손상 당시 상태다("ffmpeg not installed"). heal이 성공한 뒤에도
-            # 옛 근거가 READY에 붙으면 준비 완료를 알리면서 미복구를 고백하는
-            # 자기모순이 된다.
-            #
-            # [왜 여기가 정확한 위치인가] deps 검사는 subprocess를 쓴다.
-            # GUI 스레드(시그널 슬롯)에서 돌리면 **창이 멈춘다** — 지연보다
-            # 프리즈가 문제다. 이 워커는 heal을 실제로 수행한 백그라운드
-            # QThread이므로 수 초를 여기서 지불하고, GUI는 신호로 받은 값만 쓴다.
-            # (사용자 판단: "수초 지연은 충분히 지불할 수 있는 비용")
-            # 판정하지 않는다 — deps **상태를 읽어 요약만** 만든다. READY를
-            # 내는 권한은 StartupCoordinator 단독이다.
+            # heal 후 근거는 재수집한다 — 첫 검사는 heal 이전 상태라 READY에 붙이면 자기모순이다.
+            # subprocess 검사라 백그라운드 워커에서 수행한다(GUI 프리즈 방지). READY 발산은 StartupCoordinator 단독.
             self.env_summary = ""
             if self.outcome[0]:
                 self.env_summary = self._collect_env_summary()
@@ -165,27 +154,8 @@ class _POTWorker(QThread):
         if is_progress:
             event.is_progress = True
 
-        # [결함 교정 2026-10-01] heal 진행 로그가 TUI에 안 떴다.
-        #
-        # [실측] ffmpeg 삭제 후 기동 → heal이 실제로 성공했는데(443,008B 복구)
-        # TUI에 진행 bar가 한 번도 뜨지 않았다. 로그 버스에도 `is_progress`가
-        # 0건이었다.
-        #
-        # [원인] 종전 조건: `mode != "prewarm" or force_tui or is_error`
-        #   → `mode == "prewarm"`이고 `force_tui`도 `is_error`도 아니면 False.
-        # 그런데 ffmpeg heal은 **prewarm 모드에서** 돈다
-        #   (`_repair_broken_runtimes` → `ensure_ffmpeg(self._note)`,
-        #    POTWorker(mode="prewarm")). 즉 heal 진행 로그가 **전부** 막혔다.
-        #   `force_tui=True`는 "npm install"/"building" 같은 특정 문구만 얹혔고
-        #   (문구 매칭 — §12-48 위반), ffmpeg의 "checking..."/"resolving"은
-        #   해당하지 않아 막혔다.
-        #
-        # [해법 — 문구가 아니라 신호로] `is_progress`/`component_id`를 가진
-        # **진행 이벤트**는 모드·문구와 무관하게 TUI로 보낸다. heal은 사용자가
-        # 가장 기다리는 구간이므로 진행 bar가 계약이다.
-        # [주의] ensure_ffmpeg는 `log(emit_component(...))`로 **LogEvent를
-        # 그대로 넘긴다**. 즉 `component_id`/`is_progress`가 kwarg가 아니라
-        # **이벤트 필드**에 실려 온다. kwarg만 보면 놓친다 — 양쪽 다 본다.
+        # 진행 이벤트(is_progress/component_id 보유)는 모드·문구와 무관하게 TUI로 보낸다.
+        # ensure_ffmpeg는 LogEvent 필드로 실어 보내므로 kwarg·필드 양쪽을 본다.
         is_component_event = bool(component_id or getattr(event, "component_id", None))
         is_progress = bool(is_progress or getattr(event, "is_progress", False))
         to_tui = bool(self.mode != "prewarm" or force_tui or is_error or is_progress or is_component_event)
@@ -200,24 +170,8 @@ class _POTWorker(QThread):
     def _detect_missing(self):
         """heal 대상 의존성을 **감지만** 한다 — `self.missing`에 이름만.
 
-        [판정은 하지 않는다] deps.check_deps()가 이미 정합성 신호를 냈다.
-        여기서 같은 걸 다시 판정하면 두 구현이 어긋난다. 그래서 "안 됐나?"를
-        물어보는 게 아니라 **"이 이름들이 없다"**를 사실로만 기록한다.
-
-        [왜 감지만 하고 heal하지 않는가 — 2026-10-01]
-        표준 WARN 문구는 **상위 POTManager가 한 곳에서** 만든다(표기 전담).
-        여기서 문구를 만들면 감지 지점마다 표기가 갈린다(실측 회귀: 2곳이 각자
-        만들어 주황 WARN도 아니고 `component_id` 없이 TUI 게이트에 막혔다).
-
-        [왜 heal이 뒤로 미뤄지는가]
-        순서 계약: 버전 헤드로그 → 누락 WARN 한 줄(주황) → heal 진행 바.
-        감지·heal을 한 함수에서 연달아 하면 WARN이 진행 바 **뒤**에 온다.
-
-        [사용자 계약 2026-10-01]
-            버전 헤드로그
-            → 의존성 누락 WARN 한 줄 (주황색, 의존성 이름 포함)
-            → heal 진행 바
-            → READY
+        표기는 상위 POTManager 전담(중복 생성 금지). 감지·heal 분리는
+        순서 계약(헤드로그 → 누락 WARN → heal 바 → READY) 때문이다.
         """
         from minint.infra import components_registry as components
         from minint.infra.node_provider_service import node_exe
@@ -343,18 +297,7 @@ class _POTWorker(QThread):
                     False, True,
                 )
             else:
-                # [성공 표기 — 실측 결함 2026-09-30]
-                # heal은 **성공**하는데 TUI에 `ffmpeg missing → check network (F12)`
-                # 이 그대로 남아 화면은 실패처럼 보였다.
-                #
-                # [F12 격리 — 2026-10-01 사용자 지적]
-                # "ffmpeg restored"를 TUI 한 줄로 띄우면 heal 진행 로그가 TUI를
-                # 점유한다. TUI 계약은 **환경 준비 상태**만 보여주는 것이고
-                # heal 세부는 F12 전용이다. 그러므로 성공은
-                #   ① `component_id="ffmpeg"`로 같은 행을 갱신해 앞서 났던
-                #     "ffmpeg missing" 실패 행을 덮어쓰고(고양)
-                #   ② 문구 자체는 F12로만 보낸다(노이즈 격리)
-                # READY("Environment ready")가 heal 완료를 TUI에 이미 알린다.
+                # 성공은 같은 행 덮어쓰기(heal 세부 F12 전용) — TUI 마감은 READY가 알린다.
                 self._note(emit_component(
                     "DEPS", "OK", "FFMP", "ffmpeg restored",
                     component_id="ffmpeg",
@@ -373,11 +316,7 @@ class _POTWorker(QThread):
         )
         self._dbg(f"POTWorker starting (mode={self.mode})")
 
-        # [v3.13.0] 런타임 자가치유 — deps가 "incomplete install"(부분 손상)로
-        # 보고한 컴포넌트를 여기서 **재수급**한다. deps 판정은 파일시스템
-        # 검사만이라(subprocess 0회) 빨랐고, 정작 "있다"고 말해서 놓쳤다가
-        # POT가 매번 죽었다. deps가 이미 판정을 끝냈으므로 여기선 다시
-        # 판단하지 않고 **수급만** 부른다 — 중복 판정·중복 네트워크를 피한다.
+        # 런타임 자가치유 — deps 판정은 재사용하고 수급만 수행한다(중복 판정·네트워크 금지).
         self._heal_missing()
 
         if self.mode == "gate":
@@ -385,9 +324,7 @@ class _POTWorker(QThread):
                 from minint.infra import components_registry as components
                 self._dbg("entering ffmpeg ensure phase")
                 ff_err = _provision_ffmpeg_sync(self._note)
-                # [ADR-020 — 명시 비교] 종전 `if ff_err:`였으나 이제 성공도
-                # truthy 코드(FfmpegErr.OK)를 돌려주므로 falsy 판정은 역전된다.
-                # 두 heal 경로(prewarm/gate)가 같은 계약을 공유하도록 통일한다.
+                # 성공도 truthy 코드를 돌려주므로 명시 비교한다(ADR-020, 두 heal 경로 동일 계약).
                 if ff_err is not components.FfmpegErr.OK:
                     # 원인은 `FfmpegErr` **코드**로 온다. 표시 문구는
                     # 모듈(_ffmpeg_err_event)이 고른다 — 소비자는 신호만 받는다.
@@ -398,10 +335,7 @@ class _POTWorker(QThread):
                         False, True,
                     )
                 else:
-                    # [성공 표기 — 실측 결함 2026-09-30] / [F12 격리 2026-10-01]
-                    # gate 경로도 prewarm과 **같은 표기 계약**을 공유한다:
-                    # `component_id="ffmpeg"`로 실패 행을 덮어쓰되, heal 세부는
-                    # F12로만 보낸다. TUI는 READY("Environment ready")가 알린다.
+                    # gate도 prewarm과 같은 표기 계약(행 덮어쓰기 + F12 전용).
                     self._note(emit_component(
                         "DEPS", "OK", "FFMP", "ffmpeg restored",
                         component_id="ffmpeg",
@@ -416,17 +350,7 @@ class _POTWorker(QThread):
         probe = probe_server()
         self._dbg(f"probe: state={probe.state.value!r}")
 
-        # [v3.13.0 수정] probe가 "ok"를 받아도 **빌드 산출물 없으면 좀비다.**
-        #
-        # [왜 이게 문제였나 — 실측 2026-09-28]
-        #   이전엔 `if state == "ok": outcome=True; return` 로 끝났다. 그 결과
-        #   실행 파일이 사라져도(휴지통 이동) 프로세스는 메모리에서 살아 200을
-        #   반환하고, 앱은 "pot server bound"로 보고하며 "server staged —
-        #   lazy standby"까지 찍었다. F12는 "준비됐다"고 말하지만 재기동은
-        #   불가능했다(스폰할 실행 파일이 없으므로).
-        #
-        # [판정 기준] 살아 있는가가 아니라 **산출물 존재 여부**다. 파일이
-        #   없으면 어떤 파일로 떴는지 확인할 수 없다 — 검증도 재현도 안 된다.
+        # probe ok라도 산출물 없으면 좀비 — 판정 기준은 산출물 존재 여부다.
         build_js = built_server_js()
         if probe.reachable and not build_js:
             self._dbg("[pot-zombie] probe ok but build MISSING — 좀비로 간주")
@@ -475,48 +399,13 @@ class _POTWorker(QThread):
                 )
                 err = res.error if not res.success else None
                 if err is None and built_server_js():
-                    # [v3.13.0 수정] staged 로그를 **항상** 낸다.
-                    #
-                    # [무엇이 틀렸나] 종전엔 `had_build = (self._phase_start_time
-                    # > 0)` 로 걸었다. 그 값은 "이번 실행에 npm install/tsc
-                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
-                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
-                    # had_build=False → staged 로그가 조용히 사라진다.
-                    #
-                    # [왜 문제가냐] 이 줄은 POT가 "지금 준비됐다"를 말하는
-                    # **유일한 신호**다. 조건부로 사라지면 화면만 보고는
-                    # POT가 준비됐는지, 아니면 조용히 실패했는지 구별할 수
-                    # 없다. 조용한 실패는 조용한 실패로 남는다.
-                    #
-                    # [문구는 사실만 말한다 — 2026-09-29 사용자 정정]
-                    # 종전엔 "이번에 빌드했는지/재사용했는지"를 구분해
-                    # `(reused)`를 붙였다. **없앤다.** 재사용이 기본 동작이지
-                    # 예외가 아니므로 이를 알릴 이유가 없고, "무슨 뜻이지?"
-                    # 라는 질문만 만든다. 첫 실행·실제 빌드에서 이미 충분히
-                    # 안내된다.
-                    #
-                    # [아래 주석이 남아 있는 이유 — 삭제 금지]
-                    # 종전엔 `had_build = (self._phase_start_time > 0)` 로
-                    # 이 줄을 걸었다. 그 값은 "이번 실행에 npm install/tsc
-                    # 로그가 지나갔는가"인데, 두 번째 실행은 빌드가 이미 있어
-                    # **재사용 경로**를 탄다 → 그 로그가 아예 안 나 →
-                    # had_build=False → staged 로그가 **조용히 사라졌다.**
-                    # 이 줄은 POT가 "지금 준비됐다"를 말하는 **유일한 신호**다.
-                    # 조건부로 사라지면 화면만 보고는 준비됐는지 조용히
-                    # 실패했는지 구별할 수 없다.
-                    # 즉: **표시 대상(빌드 여부)과 표시 조건(항상 출력)은
-                    # 별개다.** 조건은 절대 조건부로 바꾸지 않는다.
-                    #
-                    # [2026-10-06 사용자 정책] staged 신호는 유지하되 TUI에는
-                    # 내지 않는다 — F12/파일 전용. "준비됐다"는 READY 한 줄이
-                    # 말한다. force_tui 제거 (TUI 1줄 감소).
+                    # staged는 무조건 발행한다 — POT 준비의 유일한 신호라 조건부로 두면 조용한 실패가 된다.
+                    # TUI에는 내지 않는다(F12/파일 전용). "준비됐다"는 READY가 말한다.
                     staged_msg = "server staged — lazy standby"
                     self._note(staged_msg, is_status=False)
                     self.outcome = (True, "prewarm staged")
                 else:
-                    # [ADR-020] 문자열 파싱 제거.
-                    # `err`는 `ensure_node_server()`의 `Result.error`이고
-                    # 이제 `Result.code`가 **구조 신호**다. 문구를 읽지 않는다.
+                    # err는 Result.code 구조 신호로 분기 — 문구 파싱 금지(ADR-020).
                     code = getattr(res, "code", "") or ""
                     if code in ("NODE_MISSING", "NPM_MISSING", "SOURCE_MISSING",
                                 "ARTIFACT_MISSING", "EXEC_BROKEN"):
