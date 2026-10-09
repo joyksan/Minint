@@ -223,6 +223,14 @@ def _provision_sync(label: str, component: str | None) -> bool:
 
     Returns: heal이 성공적으로 끝났으면 True.
     """
+    def _heal_tui(evt):
+        """heal TUI줄 — 작업 후속줄 블랭크 (브랜드 1회)."""
+        try:
+            evt.is_continuation = True
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+            pass
+        raw_log.raw("dl", evt, to_tui=True)
+
     try:
         if component:
             from minint.infra.provisioning.bridge import provision_component_sync
@@ -241,20 +249,12 @@ def _provision_sync(label: str, component: str | None) -> bool:
             f"[heal] {label} provisioning raised: {type(e).__name__}: {e}",
             is_error=True,
         )
-        raw_log.raw(
-            "dl",
-            emit_error_standard("DL", "HEAL", f"{label} heal failed", ""),
-            to_tui=True,
-        )
+        _heal_tui(emit_error_standard("DL", "HEAL", f"{label} heal failed", ""))
         return False
 
     # 단일 컴포넌트: None = 이미 최신 = 복구됨
     if result is None:
-        raw_log.raw(
-            "dl",
-            emit_event("DL", "OK", "HEAL", f"{label} already intact"),
-            to_tui=True,
-        )
+        _heal_tui(emit_event("DL", "OK", "HEAL", f"{label} already intact"))
         return True
     # 전체 수급: 결과 리스트
     if isinstance(result, list):
@@ -266,34 +266,18 @@ def _provision_sync(label: str, component: str | None) -> bool:
             )
         if not ok:
             log_f12_net("[heal] all provisioning returned no success", is_error=True)
-            raw_log.raw(
-                "dl",
-                emit_error_standard("DL", "HEAL", "all provisioning failed", ""),
-                to_tui=True,
-            )
+            _heal_tui(emit_error_standard("DL", "HEAL", "all provisioning failed", ""))
             return False
-        raw_log.raw(
-            "dl",
-            emit_event("DL", "OK", "HEAL", f"provisioning ready ({len(ok)})"),
-            to_tui=True,
-        )
+        _heal_tui(emit_event("DL", "OK", "HEAL", f"provisioning ready ({len(ok)})"))
         return True
     # 단일 ProvisionResult
     if not getattr(result, "success", False):
         log_f12_net(
             f"[heal] {label} failed: {getattr(result, 'error', '?')}", is_error=True
         )
-        raw_log.raw(
-            "dl",
-            emit_error_standard("DL", "HEAL", f"{label} heal failed", ""),
-            to_tui=True,
-        )
+        _heal_tui(emit_error_standard("DL", "HEAL", f"{label} heal failed", ""))
         return False
-    raw_log.raw(
-        "dl",
-        emit_event("DL", "OK", "HEAL", f"{label} ready"),
-        to_tui=True,
-    )
+    _heal_tui(emit_event("DL", "OK", "HEAL", f"{label} ready"))
     return True
 
 

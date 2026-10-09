@@ -164,19 +164,30 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
                 evt = emit_dl(status="ABORT", stage="LIVE",
                               msg=f"partial recording saved: {saved}")
                 evt.media_ref = str(saved)
+                # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+                evt.is_continuation = True
                 raw_log.raw("dl", evt, to_tui=True)
             else:
-                raw_log.raw("dl", emit_dl(status="ABORT", stage="LIVE",
-                            msg=f"partial recording retained: {temp_file}"), to_tui=True)
+                _evt = emit_dl(status="ABORT", stage="LIVE",
+                               msg=f"partial recording retained: {temp_file}")
+                # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+                _evt.is_continuation = True
+                raw_log.raw("dl", _evt, to_tui=True)
         return False
     if not has_data:
-        raw_log.raw("dl", emit_dl(status="FAIL", stage="LIVE",
-                    msg="empty or missing recording", is_error=True), to_tui=True)
+        _evt = emit_dl(status="FAIL", stage="LIVE",
+                       msg="empty or missing recording", is_error=True)
+        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+        _evt.is_continuation = True
+        raw_log.raw("dl", _evt, to_tui=True)
         return False
     if proc_code not in (0, None):
-        raw_log.raw("dl", emit_dl(status="FAIL", stage="LIVE",
-                    msg=f"exit code {proc_code}; source retained: {temp_file}",
-                    is_error=True), to_tui=True)
+        _evt = emit_dl(status="FAIL", stage="LIVE",
+                       msg=f"exit code {proc_code}; source retained: {temp_file}",
+                       is_error=True)
+        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+        _evt.is_continuation = True
+        raw_log.raw("dl", _evt, to_tui=True)
         return False
 
     out_path = _remux_live_output(ctx, temp_file)
@@ -194,6 +205,8 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
         )
         # [B2] 클릭 원자 참조.
         evt.media_ref = str(out_path)
+        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+        evt.is_continuation = True
         raw_log.raw(
             "dl",
             evt,
@@ -251,13 +264,16 @@ def _live_tick_event(ctx, fname: str, rate: float, step: int):
 
     bar = make_bouncing_bar(step)
     speed = f"{format_bytes(rate)}/s" if rate else "-"
-    return emit_dl(
+    # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+    _ev = emit_dl(
         status="RUN",
         scope=platform_of_ctx(ctx),
         speed=speed,
         stage="LIVE",
         msg=f"{bar} · {speed} · recording · {fname}",
     )
+    _ev.is_continuation = True
+    return _ev
 
 
 def _ffmpeg_stderr_kept(line: str) -> bool:
@@ -414,15 +430,18 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                 proc.kill()
         if not _retried and _intercept_runtime_fault(ctx, ex):
             return record_live_stream(ctx, cmd, out_file, log_tag, _retried=True)
+        _fail = emit_dl(
+            status="FAIL",
+            scope=platform_of_ctx(ctx),
+            stage="LIVE",
+            msg=f"{log_tag} fail — {type(ex).__name__}: {ex}",
+            is_error=True,
+        )
+        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+        _fail.is_continuation = True
         raw_log.raw(
             "dl",
-            emit_dl(
-                status="FAIL",
-                scope=platform_of_ctx(ctx),
-                stage="LIVE",
-                msg=f"{log_tag} fail — {type(ex).__name__}: {ex}",
-                is_error=True,
-            ),
+            _fail,
             to_tui=True,
         )
     finally:

@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<title>Format-pick — Pink ID & Split Colors Preview</title>
+<style>
+body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
+div { white-space:pre; line-height:1.6; padding:0 8px; }
+h1,h2 { font-size:14px; color:#888; font-weight:normal; margin-top:28px; }
+p.note { color:#5f6a72; font-size:12px; margin:4px 0 8px 8px; }
+</style></head><body>
+<h1>FORMAT PICKER — Palette Evolution</h1>
+<p class="note">ID는 theme.py 규약 분홍(#e8a7c3). 비디오(민트 #4ec9b0) / 오디오(라벤더 #b4a7ff) 색상 분리 및 통합 코덱 처리 비교.</p>
+
+<!-- 1. 분할표 (YouTube VOD 등 V+A 분리) -->
+<h2>Case 1 · 분할표 (V+A Split) — 비디오(민트) + 오디오(라벤더)</h2>
+<div><span style="color:#e8eaed">────────────────────────────────────────────────────────────────────────────────────────</span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8eaed">PICK FORMATS</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8a7c3">[401+251] </span><span style="color:#565F89">2160p30 AV1 + 126k OPUS · Enter: confirm</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#4ec9b0">▸ VIDEO FORMATS                                              </span><span style="color:#808592">  AUDIO FORMATS                          </span></div>
+<div><span style="color:#808592">  ID       RES       FPS   BITRATE    CODEC       EXT        ID       BITRATE    CODEC        EXT   </span></div>
+<div><span style="color:#4ec9b0">&gt; 401      2160p     30    10.3M      AV1         mp4   </span><span style="color:#e8eaed">   </span><span style="color:#b4a7ff">  251      126k       OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  337      2160p     30    9.8M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  140      128k       AAC-LC       m4a   </span></div>
+<div><span style="color:#e8eaed">  308      1440p     30    5.4M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">  250      64k        OPUS         webm  </span></div>
+<div><span style="color:#e8eaed">  303      1080p     60    6.1M       VP9         webm  </span><span style="color:#e8eaed">   </span><span style="color:#e8eaed">                                         </span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#565F89">  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel</span></div>
+
+<!-- 2-A. 통합표 방안 A (완전체 단일 액센트) -->
+<h2>Case 2-A · 통합표 (Chzzk VOD / YouTube Live) — 방안 A: 완전체 단일톤</h2>
+<div><span style="color:#e8eaed">────────────────────────────────────────────────────────────────────────────────────────</span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8eaed">PICK FORMATS</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8a7c3">[hls-1080p] </span><span style="color:#565F89">1080p60 8.4M H264 + AAC · Enter: confirm</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#4ec9b0">▸ FORMATS (COMBINED)</span></div>
+<div><span style="color:#808592">  ID         EXT   RES     FPS   TBR     PROTO   VCODEC   ACODEC                                </span></div>
+<div><span style="color:#4ec9b0">&gt; hls-1080p  mp4   1080p   60    8.4M    m3u8    H264     AAC-LC                                </span></div>
+<div><span style="color:#e8eaed">  hls-720p   mp4   720p    60    4.2M    m3u8    H264     AAC-LC                                </span></div>
+<div><span style="color:#e8eaed">  hls-480p   mp4   480p    30    2.1M    m3u8    H264     AAC-LC                                </span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#565F89">  ↑↓ move · Enter: confirm · ESC: cancel</span></div>
+
+<!-- 2-B. 통합표 방안 B (행 내 투톤 매핑) -->
+<h2>Case 2-B · 통합표 (Chzzk VOD / YouTube Live) — 방안 B: 행 내 투톤(V+A) 분리</h2>
+<div><span style="color:#e8eaed">────────────────────────────────────────────────────────────────────────────────────────</span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8eaed">PICK FORMATS</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#5f6a72">  </span><span style="color:#e8a7c3">[hls-1080p] </span><span style="color:#565F89">1080p60 8.4M H264 + AAC · Enter: confirm</span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#4ec9b0">▸ FORMATS (COMBINED)</span></div>
+<div><span style="color:#808592">  ID         EXT   RES     FPS   TBR     PROTO   VCODEC   ACODEC                                </span></div>
+<div><span style="color:#4ec9b0">&gt; hls-1080p  mp4   1080p   60    8.4M    m3u8    H264     </span><span style="color:#b4a7ff">AAC-LC                                </span></div>
+<div><span style="color:#e8eaed">  hls-720p   mp4   720p    60    4.2M    m3u8    H264     AAC-LC                                </span></div>
+<div><span style="color:#e8eaed">  hls-480p   mp4   480p    30    2.1M    m3u8    H264     AAC-LC                                </span></div>
+<div><span style="color:#e8eaed"></span></div>
+<div><span style="color:#565F89">  ↑↓ move · Enter: confirm · ESC: cancel</span></div>
+</body></html>

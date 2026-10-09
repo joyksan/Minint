@@ -111,6 +111,62 @@ def test_finalize_closes_slot_and_shows_single_conclusion():
     assert conclusions and conclusions[0][1] is True, "단일 결론 TUI 미표시"
 
 
+def test_finalize_retains_bar_on_vod_success():
+    """성공(VOD 100%)은 바를 남긴다 — 결론과 함께 4줄 batch."""
+    import minint.pipeline.finalizer_handler as fin_mod
+
+    seen = []
+    ctx = SimpleNamespace(
+        state={"canceled": False, "skip": False},
+        live_partially_saved=False,
+        cfg={"download_path": "/tmp"},
+        current_url="https://youtu.be/abcDEFghijk",
+        finished_all=SimpleNamespace(emit=lambda *a: None),
+    )
+    with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+        raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+        fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
+    dl_close = [c for e, k in seen
+                for c in [getattr(e, "close_slot", False)]
+                if k.get("component_id") == "dl_progress" and c]
+    assert not dl_close, "성공 바가 닫혔다 — 100% 잔류 위반"
+
+
+def test_finalize_closes_bar_on_failure_and_live():
+    """실패·라이브는 바를 닫는다 — 잔상·펄스 잔류 금지."""
+    import minint.pipeline.finalizer_handler as fin_mod
+    from minint.core.diagnostics.error_log_handler import (
+        AnalysisError,
+        ErrorCode,
+    )
+
+    def _ctx(**kw):
+        base = {
+            "state": {"canceled": False, "skip": False},
+            "live_partially_saved": False,
+            "cfg": {"download_path": "/tmp"},
+            "current_url": "https://youtu.be/abcDEFghijk",
+            "finished_all": SimpleNamespace(emit=lambda *a: None),
+        }
+        base.update(kw)
+        return SimpleNamespace(**base)
+
+    def _dl_closes(ctx, total, failed):
+        seen = []
+        with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+            raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+            fin_mod.finalize(ctx, total, failed, 0, skip_targets=[],
+                             notify=False)
+        return any(getattr(e, "close_slot", False)
+                   and k.get("component_id") == "dl_progress"
+                   for e, k in seen)
+
+    failed = [("https://youtu.be/abcDEFghijk",
+               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))]
+    assert _dl_closes(_ctx(), 1, failed), "실패 바 미제거 — 잔상 남음"
+    assert _dl_closes(_ctx(is_live_hint=True), 1, []), "라이브 펄스 미제거"
+
+
 def _tick_ctx():
     from minint.pipeline.dl_context import DownloadContext
 

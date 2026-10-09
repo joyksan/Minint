@@ -73,8 +73,11 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
 
 def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
     """스킵 로그 기록 (to_tui=True — 사용자 알림 필요)."""
+    # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+    _ev = emit_event("DL", "SKIP", _dl_platform(item.url), reason)
+    _ev.is_continuation = True
     raw_log.raw(
         "dl",
-        emit_event("DL", "SKIP", _dl_platform(item.url), reason),
+        _ev,
         to_tui=True,
     )

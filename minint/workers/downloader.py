@@ -267,18 +267,22 @@ class DownloadWorker(QThread):
                 self._download_watchdog.heartbeat()
                 # [P7] 파일 전환 즉시 바 리셋 — 전 파일 100% dwell 제거.
                 # 제목은 첫 틱이 채운다 (0.25s 내).
+                # [브랜드 1회] 작업 opener(분석카드·▪줄)가 브랜드를 맡고
+                # 후속줄은 블랭크 — 발행자가 선언한다 (렌더 추론 금지).
                 try:
+                    _seed = _pe.emit_dl(
+                        status="RUN",
+                        scope=_dl_platform(url),
+                        msg="",
+                        speed="",
+                        pct=0.0,
+                        bar_frac=0.0,
+                        is_status=True,
+                    )
+                    _seed.is_continuation = True
                     raw_log.raw(
                         "dl",
-                        _pe.emit_dl(
-                            status="RUN",
-                            scope=_dl_platform(url),
-                            msg="",
-                            speed="",
-                            pct=0.0,
-                            bar_frac=0.0,
-                            is_status=True,
-                        ),
+                        _seed,
                         to_tui=True,
                         component_id=_pe._DL_PROGRESS_ID,
                         is_progress=True,

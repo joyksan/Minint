@@ -113,22 +113,33 @@ class YtLoggerBridge:
             "info": "OK",
             "debug": "OK",
         }.get(level, "OK")
+        # [LIVE 정상 경고 격리] duration 미상은 라이브의 정상 상태다 —
+        # yt-dlp이 필드를 걷어내고 계속 받으므로 TUI 경고줄로 올리면
+        # "고장"으로 오독된다 (YouTube 라이브 실측). F12/파일에는 보존한다.
+        # 입력(yt-dlp 원문) 필터이며 TUI 출력 판정이 아니다 (C1 % 틱과 동급).
+        demote = (
+            level == "warning"
+            and '"duration" field is negative' in clean_msg
+        )
         # [C1/결정 a] TUI에는 finished 계열 + warning만. info/debug 작업 내역
         # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
         # "로거는 원문을 F12에 담는 통로" 선언과 일치시킨다. 진행 틱은 hooks 전담.
         # [P8] error도 F12로 — 작업당 에러 표면은 결론 1줄. 개별 ERROR 줄이
         # 파일마다 쌓이던 중복 제거. 실패 내역은 F12 원문 + failed_urls.txt.
         # [tick F12 제외] `%` 진행 chat은 F12·파일에도 쌓지 않는다 (TUI 바가 주인).
+        # [브랜드 1회] TUI 노출 경고는 작업 후속줄로 블랭크 — F12 토큰은 유지.
+        _ev = LogEvent(
+            stage="DL",
+            status=status,
+            scope="YTDL",
+            msg=clean_msg,
+            is_error=level == "error",
+        )
+        _ev.is_continuation = True
         raw_log.raw(
             "ytdlp",
-            LogEvent(
-                stage="DL",
-                status=status,
-                scope="YTDL",
-                msg=clean_msg,
-                is_error=level == "error",
-            ),
-            to_tui=(level == "warning"),
+            _ev,
+            to_tui=(level == "warning" and not demote),
             is_progress=bool(_PROGRESS_TICK_RE.search(clean_msg)),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.

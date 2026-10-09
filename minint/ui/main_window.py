@@ -981,17 +981,20 @@ class MainWindow(QMainWindow):
                 return
             self.ctrl.request_cancel()
             # [P7] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 — 줄 누적 방지.
+            # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
             from minint.core.diagnostics.log_emitter_service import emit_dl
             from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 
+            _ab = emit_dl(
+                status="ABORT",
+                scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
+                msg="download canceled by user",
+                is_error=True,
+            )
+            _ab.is_continuation = True
             raw_log.raw(
                 "dl",
-                emit_dl(
-                    status="ABORT",
-                    scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
-                    msg="download canceled by user",
-                    is_error=True,
-                ),
+                _ab,
                 to_tui=True,
                 component_id=PROGRESS_COMPONENT_ID,
                 is_progress=True,

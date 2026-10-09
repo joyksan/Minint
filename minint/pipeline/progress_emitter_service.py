@@ -86,17 +86,20 @@ def hook(ctx, d):
                 fin_msg = "merging…"
             else:
                 fin_msg = str(getattr(ctx, "_last_title", "") or "")
+            # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+            _fin = emit_dl(
+                status="RUN",
+                scope=platform_of_ctx(ctx),
+                msg=fin_msg,
+                speed="",
+                pct=100.0,
+                bar_frac=1.0,
+                is_status=True,
+            )
+            _fin.is_continuation = True
             raw_log.raw(
                 "dl",
-                emit_dl(
-                    status="RUN",
-                    scope=platform_of_ctx(ctx),
-                    msg=fin_msg,
-                    speed="",
-                    pct=100.0,
-                    bar_frac=1.0,
-                    is_status=True,
-                ),
+                _fin,
                 to_tui=True,
                 component_id=_DL_PROGRESS_ID,
                 is_progress=True,
@@ -238,17 +241,20 @@ def emit_progress_tick(ctx, d):
             ctx._last_title = title
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
             pass
+    # [브랜드 1회] opener(분석카드·▪줄) 뒤의 후속줄은 블랭크.
+    _tick = emit_dl(
+        status="RUN",
+        scope=platform_of_ctx(ctx),
+        msg=title,
+        speed=speed_s,
+        pct=pct,
+        bar_frac=min(pct / 100.0, 1.0),
+        is_status=True,
+    )
+    _tick.is_continuation = True
     raw_log.raw(
         "dl",
-        emit_dl(
-            status="RUN",
-            scope=platform_of_ctx(ctx),
-            msg=title,
-            speed=speed_s,
-            pct=pct,
-            bar_frac=min(pct / 100.0, 1.0),
-            is_status=True,
-        ),
+        _tick,
         to_tui=True,
         # [P3-10 결함 A] component_id가 있어야 TUI가 제자리 갱신한다.
         component_id=_DL_PROGRESS_ID,

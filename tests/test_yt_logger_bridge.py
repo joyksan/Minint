@@ -98,3 +98,24 @@ def test_every_logger_line_reaches_f12_as_raw_text():
         assert b.snapshots, f"F12에 안 남았다: {line!r}"
         assert b.snapshots[-1][2] == line
 
+
+def test_duration_negative_warning_stays_off_tui(monkeypatch):
+    """라이브 정상 경고는 TUI에 올리지 않는다 — F12/파일은 보존.
+
+    duration 미상은 라이브의 정상 상태이며 yt-dlp이 필드를 걷고
+    계속 받는다. TUI 경고줄은 "고장"으로 오독된다 (YouTube 라이브 실측).
+    """
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+
+    seen = []
+    monkeypatch.setattr(
+        raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    b = YtLoggerBridge()
+    b.warning('"duration" field is negative, there is an error in extractor')
+    assert seen, "F12에도 안 남았다 — 원문 증발"
+    assert seen[-1][1].get("to_tui") is False, seen
+    # 일반 경고는 그대로 TUI에 노출한다.
+    seen.clear()
+    b.warning("some other warning")
+    assert seen and seen[-1][1].get("to_tui") is True, seen
+
