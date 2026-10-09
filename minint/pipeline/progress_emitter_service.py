@@ -1,7 +1,7 @@
 ##### progress_emitter.py - DownloadWorker 진행률/헤더 emit 파이프라인
 """다운로드 진행률·완료·헤더 로그의 단일 출처.
 
-- VOD 진행 틱: yt-dlp hook → `ctx.speed_win`(10초 이동평균) → 0.5초 스로틀 컬럼 라인
+- VOD 진행 틱: yt-dlp hook → `ctx.speed_win`(10초 이동평균) → 0.1초 스로틀 컬럼 라인
 - 라이브 틱·마감: 릴레이 파이프 계수 → 동일 컬럼 규격 (용량 rjust(9) / 속도 rjust(11))
 - 헤더(다운로드/라이브/치지직): 제목·포맷 트리 조판, 통합 포맷은 오디오 가지 미표기
 - media.cli_format_desc 가 포맷 표기의 단일 출처.
@@ -109,7 +109,7 @@ def hook(ctx, d):
     return None
 
 
-_TICK_INTERVAL = 0.25  # VOD 틱 스로틀 — 4Hz로 바 기민성 확보
+_TICK_INTERVAL = 0.1  # VOD 틱 스로틀 — 10Hz로 바 기민성 확보 (2번)
 
 # [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
 # F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
@@ -183,7 +183,7 @@ def _normalized_pct(ctx, done, total, filename):
 
 
 def emit_progress_tick(ctx, d):
-    """VOD 진행 틱 — 0.5초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
+    """VOD 진행 틱 — 0.1초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
     [Watchdog] 다운로드 진행 시 게이트/분석 워치독 하트비트 연장."""
     # [Watchdog] 진행 이벤트 발생 시 메인 워치독 하트비트 (ctx에서 메인 윈도우 접근 불가하므로 raw_log 이벤트로 전달)
     # 실제 하트비트는 DownloadWorker.run()에서 _gate_watchdog/_analysis_watchdog에 직접 연결 권장

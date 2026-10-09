@@ -51,6 +51,7 @@ def test_worker_emits_batch_slot_per_item():
              for ev, k in seen
              if k.get("component_id") == "batch-result"]
     assert [m for m, _, _ in slots] == [
+        "▪ 0/3 downloading... (0 success 0 fail)",
         "▪ 1/3 downloading... (1 success 0 fail)",
         "▪ 2/3 downloading... (1 success 0 fail)",
         "▪ 3/3 downloading... (2 success 0 fail)",
@@ -214,10 +215,10 @@ def test_slot_update_stores_media_ref(qapp):
 
 
 def test_tick_interval_agile():
-    """P7 — 바 기민성 4Hz."""
+    """P7 — 바 기민성 10Hz (2번: 작은 파일 0→100 순간이동 완화)."""
     import minint.pipeline.progress_emitter_service as pe
 
-    assert pe._TICK_INTERVAL == 0.25
+    assert pe._TICK_INTERVAL == 0.1
 
 
 def test_advance_resets_bar_slot():

@@ -238,6 +238,9 @@ class DownloadWorker(QThread):
             skip_targets = []
             success_count = 0
 
+            # [T3] 결론줄 선행 — 바와 동시 등장 (0/N). 단일이면 헬퍼가 조용.
+            _report_batch_result(ctx, 0, self.total_count, 0, 0)
+
             for idx, item in enumerate(self.targets, 1):
                 # ClassifiedTarget에서 URL 추출
                 url = item.url if hasattr(item, 'url') else (item.get("url") if isinstance(item, dict) else str(item))
