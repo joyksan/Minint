@@ -2188,7 +2188,8 @@ class MainWindow(QMainWindow):
             elif u in parent_of:
                 purl, n, c = parent_of[u]
                 ctx[u] = {"title": parent_title.get(purl, title), "url": purl,
-                          "index": n, "count": c}
+                          "index": n, "count": c,
+                          "page": {"title": title, "url": source}}
         return ctx
 
 
@@ -2199,7 +2200,7 @@ class MainWindow(QMainWindow):
         ② 입력창 URL이 확정 시점 URL과 일치 (다운로드 후 clear되면 파싱 경로로).
         """
         saved = getattr(self, "_confirmed_entries", None) or {}
-        urls = saved.get("urls") or []
+        urls = saved.get("download_urls") or saved.get("urls") or []
         if not urls:
             return None
         if saved.get("seq") != getattr(self, "_extracted_seq", 0):
@@ -2641,6 +2642,23 @@ class MainWindow(QMainWindow):
         if not urls:
             self.update_ui_state()
             return
+        # [T1] 다운로드는 비디오 단위 — 플리는 확정 시점 전개분으로 펼친다.
+        # 분석 세대가 확정분을 보증하므로 Start 때 재전개(43요청)가 불필요하고,
+        # 타겟별 바 리셋·n/145 분모·플리별 폴더가 덩달아 맞는다. 전개 실패분은
+        # 플리 URL로 폴백 (noplaylist 단일 수신, 구 동작).
+        _exp = ((getattr(self, "extracted_data", None) or {})
+                .get("expanded")) or {}
+        durls = []
+        for e in (entries or []):
+            u = (e.get("url") or "").strip()
+            if not u:
+                continue
+            if str(e.get("kind") or "") == "Playlist":
+                mem = [(v.get("url") or "").strip()
+                       for v in _exp.get(u) or [] if (v.get("url") or "").strip()]
+                durls.extend(mem or [u])
+            else:
+                durls.append(u)
         try:
             # source=확정 시점 입력 원문 (pick 중 읽기전용 잠금이라 불변).
             # 플리 분석 흐름과 txt 배치 흐름이 여기서 합류한다.
@@ -2652,6 +2670,7 @@ class MainWindow(QMainWindow):
                 "seq": getattr(self, "_extracted_seq", 0),
                 "source": _source,
                 "urls": urls,
+                "download_urls": durls,
             }
         except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
             pass
@@ -2670,7 +2689,7 @@ class MainWindow(QMainWindow):
             prefix = f"▪ {time_part} · " if time_part else "▪ "
             if play_urls:
                 # [P2] 중첩 전개분 합산 — 분석 시 저장된 전개표에서 센다.
-                # 다운로드는 Start 때 실전개한다 (신선도). video_total은 P6 분모.
+                # 다운로드는 위에서 펼친 download_urls 그대로 (동일 세대).
                 direct = sum(1 for e in sel
                              if str(e.get("kind") or "") != "Playlist")
                 vids = direct + sum(len(expanded.get(u) or []) for u in play_urls)

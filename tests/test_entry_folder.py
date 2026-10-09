@@ -201,3 +201,46 @@ def test_expand_passthrough_keeps_classified():
     out = fl.expand_targets(ctx)
     assert out == [item]
     assert out[0].metadata["playlist"]["title"] == "NB"
+
+
+def test_confirmed_context_nested_carries_page():
+    """T2 — 중첩 역조회에 페이지 출처 포함."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(
+        extracted_data={
+            "is_playlist": True,
+            "title": "NB Page",
+            "entries": [
+                {"title": "Bubble", "ie_key": "YoutubeTab",
+                 "url": "https://www.youtube.com/playlist?list=x"},
+            ],
+            "expanded": {"https://www.youtube.com/playlist?list=x": [
+                {"title": "v1", "url": "https://youtu.be/v1"},
+            ]},
+        },
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: "https://u/rel")),
+        base_anim_url="",
+    )
+    ctx = main_module.MainWindow._confirmed_playlist_context(
+        fake, ["https://youtu.be/v1"])
+    assert ctx["https://youtu.be/v1"]["title"] == "Bubble"
+    assert ctx["https://youtu.be/v1"]["page"] == {
+        "title": "NB Page", "url": "https://u/rel"}
+
+
+def test_subdir_nests_page_over_playlist(tmp_path):
+    """T2 — 페이지/플리 2단, page 없으면 단일 (불변)."""
+    import os
+
+    from minint.pipeline.target_downloader.options import _download_subdir
+
+    pl = {"url": "px", "title": "Bubble", "index": 1, "count": 1,
+          "page": {"title": "NB Page", "url": "https://u/rel"}}
+    ctx = _ctx(tmp_path, pl)
+    assert _download_subdir(ctx) == os.path.join("NB Page", "Bubble")
+    ctx2 = _ctx(tmp_path, {"url": "px", "title": "Bubble"})
+    assert _download_subdir(ctx2) == "Bubble"

@@ -760,7 +760,9 @@ def test_entry_confirm_stores_and_updates_card():
     main_module.MainWindow._on_entry_confirmed(
         fake, [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
     assert fake._confirmed_entries == {
-        "seq": 7, "source": "", "urls": ["https://youtu.be/b", "https://youtu.be/c"]}
+        "seq": 7, "source": "",
+        "urls": ["https://youtu.be/b", "https://youtu.be/c"],
+        "download_urls": ["https://youtu.be/b", "https://youtu.be/c"]}
     assert fake._format_picker_controller is None  # 닫힘
     card = [msg for cid, msg in replaced if cid == "spec-7"]
     assert card and "2/3 videos selected" in card[0]
@@ -1187,7 +1189,7 @@ def test_entry_table_dynamic_widths_and_count():
         {"title": "p", "kind": "Playlist", "duration": 3720,
          "url": "u2", "count": 22},
     ]
-    lines, rids, sps = format_entry_table(rows)
+    lines, _rids, sps = format_entry_table(rows)
     text = "\n".join(lines)
     assert "3:20" in text and "1:02:00" in text and "22  " in text
     assert "(22)" not in text
@@ -1216,3 +1218,40 @@ def test_entry_open_passes_playlist_count():
     main_module.MainWindow._show_entry_menu(fake, data)
     ctrl = fake._format_picker_controller
     assert ctrl.entries[0]["count"] == 2
+
+
+def test_entry_confirm_expands_playlists_to_videos():
+    """T1 — 확정 시점에 플리를 비디오로 펼친다 (순서 유지·실패분 폴백)."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, _replaced = _entry_fake()
+    fake.extracted_data = {
+        "is_playlist": True,
+        "expanded": {
+            "https://www.youtube.com/playlist?list=x": [
+                {"title": "v1", "url": "https://youtu.be/v1"},
+                {"title": "v2", "url": "https://youtu.be/v2"},
+            ],
+        },
+    }
+    fake.action_bar.url_input.text = lambda: "https://u/rel"
+    entries = [
+        {"title": "p1", "kind": "Playlist",
+         "url": "https://www.youtube.com/playlist?list=x"},
+        {"title": "p2", "kind": "Playlist",
+         "url": "https://www.youtube.com/playlist?list=empty"},
+        {"title": "v", "kind": "video", "url": "https://youtu.be/solo"},
+    ]
+    main_module.MainWindow._on_entry_confirmed(fake, entries)
+    saved = fake._confirmed_entries
+    assert saved["urls"] == [
+        "https://www.youtube.com/playlist?list=x",
+        "https://www.youtube.com/playlist?list=empty",
+        "https://youtu.be/solo"]
+    assert saved["download_urls"] == [
+        "https://youtu.be/v1", "https://youtu.be/v2",
+        "https://www.youtube.com/playlist?list=empty",
+        "https://youtu.be/solo"]
+    got = main_module.MainWindow._confirmed_entry_targets(fake)
+    assert got == saved["download_urls"]

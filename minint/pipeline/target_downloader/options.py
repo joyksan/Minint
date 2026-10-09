@@ -108,6 +108,15 @@ def _download_subdir(ctx) -> str:
     title = str(pl.get("title") or "").strip()
     if not title:
         return ""
+    # [T2] 페이지/플리 2단 — page 없으면 단일 (비-ENTRY 경로 불변).
+    names = []
+    pg = pl.get("page") or {}
+    if isinstance(pg, dict):
+        page = str(pg.get("title") or "").strip()
+        if page:
+            names.append(playlist_folder_name(page))
+    names.append(playlist_folder_name(title))
+    subdir = os.path.join(*names)
     base = (getattr(ctx, "cfg", None) or {}).get("download_path", "")
     key = str(pl.get("url") or title)
     try:
@@ -115,8 +124,7 @@ def _download_subdir(ctx) -> str:
     except AttributeError:
         cache = {}
     if key not in cache:
-        cache[key] = resolve_folder_collision(
-            base, playlist_folder_name(title))
+        cache[key] = resolve_folder_collision(base, subdir)
         try:
             ctx.folder_cache = cache
         except Exception:  # noqa: BLE001, S110 — 캐시 저장 실패 무시
