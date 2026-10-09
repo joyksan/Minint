@@ -111,8 +111,12 @@ def test_finalize_closes_slot_and_shows_single_conclusion():
     assert conclusions and conclusions[0][1] is True, "단일 결론 TUI 미표시"
 
 
-def test_finalize_retains_bar_on_vod_success():
-    """성공(VOD 100%)은 바를 남긴다 — 결론과 함께 4줄 batch."""
+def test_finalize_closes_bar_on_success():
+    """성공 마감도 바를 닫는다 — 다음 작업 시드가 새 줄을 만든다.
+
+    [롤백 2026-10-10] 유지(retain) 정책은 다음 시드가 옛 블록을 덮어써
+    이전 작업 증거를 고쳤다. 닫기(추적 해제 + 줄 제거)로 원복한다.
+    """
     import minint.pipeline.finalizer_handler as fin_mod
 
     seen = []
@@ -126,10 +130,44 @@ def test_finalize_retains_bar_on_vod_success():
     with patch.object(fin_mod.raw_log, "raw") as raw_mock:
         raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
         fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
-    dl_close = [c for e, k in seen
-                for c in [getattr(e, "close_slot", False)]
-                if k.get("component_id") == "dl_progress" and c]
-    assert not dl_close, "성공 바가 닫혔다 — 100% 잔류 위반"
+    dl_close = [k for e, k in seen
+                if k.get("component_id") == "dl_progress"
+                and getattr(e, "close_slot", False)]
+    assert len(dl_close) == 1, "성공 바 미제거 — 다음 작업이 옛 줄을 고친다"
+
+
+def test_closed_slot_does_not_capture_next_seed(qapp):
+    """닫힌 슬롯은 다음 시드를 못 낚는다 — 작업별 바 격리 (콘솔 실측).
+
+    시드 → 닫기 → 시드 순서로 돌려 옛 줄이 사라지고 새 줄이
+    끝에 생기는지 본다.
+    """
+    from minint.core.diagnostics.log_event import LogEvent
+    from minint.ui import log_mirror as lm
+    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+    te = GridTextEdit()
+    console = ConciseLogConsole(te)
+    fake = SimpleNamespace(console=console)
+
+    def _tick(msg):
+        lm.render_concise(fake, LogEvent(
+            stage="DL", status="RUN", scope="YT", msg=msg,
+            component_id="dl_progress", is_progress=True), False)
+
+    def _close():
+        closer = LogEvent(stage="DL", status="OK", scope="YT", msg="")
+        closer.close_slot = True
+        closer.component_id = "dl_progress"
+        lm.render_concise(fake, closer, False)
+
+    _tick("50%")
+    assert len(console._buffer) == 1
+    _close()
+    assert console._buffer == []
+    _tick("0%")
+    assert len(console._buffer) == 1
+    assert "0%" in console._buffer[0]["msg"], console._buffer[0]["msg"]
 
 
 def test_finalize_closes_bar_on_failure_and_live():

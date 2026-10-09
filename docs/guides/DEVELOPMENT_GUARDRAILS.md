@@ -200,7 +200,8 @@
   - [회귀 방지] `test_error_codes_cover_observed_failures` / `test_classify_keeps_original_for_f12` / `test_cookie_popup_covers_membership_and_age`(문자열 마커가 코드에 없음을 단언)가 고정한다.
 - [ ] 50. **취소 상태 live 공유 (2026-10-07 실측)**: `DownloadWorker.state` property는 매번 새 dict를 반환하지 않는다. `_live_state` 단일 객체를 공유하고 `_on_canceled`/`_on_skip`이 그 객체를 직접 갱신한다. ctx는 그 참조를 든다 — 스냅샷이면 hook 틱이 취소를 영원히 못 본다 (ESC 무반응 실측).
 - [ ] 51. **배치 분모 누적합 (2026-10-07 실측)**: `_done_base`에 완료 파일 total을 누적하고 매 틱 `(base+done)/(base+total)`로 합산한다. total 미상 시 직전값 동결, 결과는 `max(pct, _last_pct)` 클램프. 스위치 1틱만 합산하고 이후 per-file로 돌아가는 회귀 금지 (98~99% 동결 실측).
-- [ ] 52. **진행 슬롯 닫기 (2026-10-07 실측, 2026-10-09 개정)**: 실패·취소·라이브 펄스는 결론 전에 `close_slot`(`is_progress=True`, 줄 없음, F12 미적재)으로 바 슬롯을 제거한다. 성공 바 잔류(99% 동결) 방지가 원안의 이유였으나, 완결된 VOD 100%는 완료 증거로 유지한다 — 결론줄과 함께 4줄 batch를 이룬다. 미추적 슬롯 닫기도 stray 줄 없이 조용해야 한다.
+- [ ] 52. **진행 슬롯 닫기 (2026-10-07 실측)**: finalize는 결론 전에 `close_slot`(`is_progress=True`, 줄 없음, F12 미적재)으로 바 슬롯을 제거한다. 성공 바 잔류(99% 동결) 금지. 미추적 슬롯 닫기도 stray 줄 없이 조용해야 한다.
+  - [롤백 2026-10-10] 유지(retain) 정책은 다음 작업 시드가 옛 블록을 덮어쓰는 회귀를 냈다 — 추적 유지는 곧 재사용이다. 제거로 원복한다. 배선 점검 결과 close-miss는 새 줄로 안전 폴백하므로 닫기가 유일한 격리 수단이다.
 - [ ] 53. **수치 문자열 절단 금지 (2026-10-07 실측)**: 폭 맞추기 위한 앞자리 슬라이스(`s[-8:]`) 금지. 짧으면 `rjust`, 길면 그대로 둔다 — `"0.10 MB/s"`가 `".10 MB/s"`로 mangling되던 결함. 값 정확성이 폭보다 우선한다.
 - [ ] 54. **취소 정리 배선 (2026-10-07 실측)**: hook 틱에서 `tmpfilename`/`filename`을 `ctx._last_tmpfile`에 기록하고 항목 시작 시 리셋한다. dispatch 취소 양 경로(`"canceled"` 반환 + `UserCanceledDownload` raise)에서 `_cleanup_canceled_tmp`를 호출한다. VOD만 삭제하고 live(`is_live_hint`) 부분저장은 보존한다. 레거시에도 없던 배선이었음 (단절이 아니라 미구현).
 - [ ] 55. **취소줄 단일 소유 (2026-10-07 실측)**: 즉시 피드백 줄은 `abort_download` 1건이 소유하고, finalizer는 `ABORT` 재발행 없이 `batch finished` 결론만 남긴다. 중복 취소줄 금지.

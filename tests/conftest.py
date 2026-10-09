@@ -156,6 +156,19 @@ def _reap_one_main_window(win) -> None:
                 uw.wait(5000)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
         pass
+    # 6. 버스 구독 해제 + 소멸 예약 — deleteLater만으로는 C++ 객체가 안 죽고
+    # (펌핑 필요) 버스에 죽은 창 핸들러가 잔류한다. 해제 메서드를 직접
+    # 호출한다 (destroyed 시그널은 소멸이 실제로 일어날 때만 발화).
+    try:
+        unsub = getattr(win, "_on_destroyed_unsubscribe", None)
+        if callable(unsub):
+            unsub()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        win.deleteLater()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 
 @pytest.fixture(autouse=True)
@@ -172,6 +185,9 @@ def reap_main_window_strays():
     앱의 정상 종료 수순이 작동하지 않는다 — closeEvent의 다이얼로그
     없는 부분(타이머 정지 + 협력 중단 + 유한 대기)만 mirrors한다.
     terminate 금지 (§62).
+    [실측 추가] deleteLater() + processEvents()만으로는 C++ 객체가 안 죽어
+    버스에 죽은 창 핸들러가 잔류한다 — 해제 메서드를 직접 호출하고
+    소멸을 예약한다 (destroyed 시그널은 실제 소멸 때만 발화).
     """
     yield
     try:

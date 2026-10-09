@@ -94,20 +94,16 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # 카운트만 남긴다. 진행 바는 진행 슬롯(TUI HUD)의 것이지 결론 행의 것이 아니다.
     final_pct, final_frac = None, None
 
-    # [슬롯 닫기] 실패·취소만 바 슬롯을 조용히 제거한다.
-    # 성공(VOD 100%)은 유지 — 진행줄이 완료 증거로 남는다 (4줄 batch).
+    # [슬롯 닫기] 결론 전에 진행 바 슬롯을 조용히 제거한다 — 성공 99% 동결 잔류 방지.
     # close_slot 이벤트는 TUI 줄 없이 슬롯만 지우고 F12에도 안 쌓인다(is_progress).
-    # 라이브 펄스(is_live_hint)는 확정선이 별도이므로 기존대로 닫는다.
-    retain_bar = (
-        status == "DONE" and not getattr(ctx, "is_live_hint", False)
+    # [롤백 기록 2026-10-10] 유지(retain) 정책은 다음 작업 시드가 옛 블록을
+    # 덮어쓰는 회귀를 냈다 — 추적 유지는 곧 재사용이다. 제거로 원복한다.
+    close_ev = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
+    close_ev.close_slot = True
+    raw_log.raw(
+        "dl", close_ev, to_tui=True,
+        component_id=_DL_PROGRESS_ID, is_progress=True,
     )
-    if not retain_bar:
-        close_ev = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
-        close_ev.close_slot = True
-        raw_log.raw(
-            "dl", close_ev, to_tui=True,
-            component_id=_DL_PROGRESS_ID, is_progress=True,
-        )
     # [P6] 배치 결과 슬롯도 닫는다 — 결론줄이 마감을 맡는다.
     close_batch = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
     close_batch.close_slot = True

@@ -146,6 +146,22 @@ class _RawDispatcher:
             if fn not in self._full_subs:
                 self._full_subs.append(fn)
 
+    def unsubscribe_concise(self, fn: Callable) -> None:
+        """TUI 구독 해제 — 소유 창 소멸 시 호출 (누수 차단). 없으면 조용히."""
+        with self._lock:
+            try:
+                self._concise_subs.remove(fn)
+            except ValueError:
+                pass
+
+    def unsubscribe_full(self, fn: Callable) -> None:
+        """F12 구독 해제 — 소유 창 소멸 시 호출 (누수 차단). 없으면 조용히."""
+        with self._lock:
+            try:
+                self._full_subs.remove(fn)
+            except ValueError:
+                pass
+
     def publish(self, event: LogEvent, to_tui: bool | None = None) -> bool:
         try:
             self._queue.put_nowait((event, to_tui))
@@ -288,6 +304,16 @@ def subscribe_concise(fn):
 def subscribe_full(fn):
     """F12 상세로그 구독 등록 (중복 방지)."""
     _dispatcher.subscribe_full(fn)
+
+
+def unsubscribe_concise(fn):
+    """메인로그(TUI) 구독 해제 (중복·부재 내성)."""
+    _dispatcher.unsubscribe_concise(fn)
+
+
+def unsubscribe_full(fn):
+    """F12 상세로그 구독 해제 (중복·부재 내성)."""
+    _dispatcher.unsubscribe_full(fn)
 
 
 def raw(tag, msg, is_status=False, is_error=False, to_tui=None,

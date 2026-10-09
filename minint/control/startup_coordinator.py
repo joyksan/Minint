@@ -265,6 +265,29 @@ class StartupCoordinator(QObject):
         # [D-ORPHAN] PotStatus 버스 구독 — Qt pot_status_changed 직결과 원자 스왑.
         b.on(_bus_mod.PotStatus, self.on_bus_pot_status)
 
+    def unsubscribe_bus(self, bus=None) -> None:
+        """EventBus 구독 해제 — 소유 창 소멸 시 호출 (누수 차단).
+
+        바인딩 메서드는 소유자를 강 참조하므로 해제하지 않으면 죽은
+        Coordinator의 핸들러가 전역 버스에 남아 이후 발행이 소멸된
+        객체를 밟는다. `off()`는 동등 비교라 새 바인딩으로 해제된다.
+        """
+        from minint.core import event_bus as _bus_mod
+
+        b = bus or _bus_mod.get_bus()
+        for _et, _h in (
+            (_bus_mod.DepsChecked, self.on_bus_deps_checked),
+            (_bus_mod.DepsFailed, self.on_bus_deps_failed),
+            (_bus_mod.UpgradeDone, self.on_bus_upgrade_done),
+            (_bus_mod.PotFinished, self.on_bus_pot_finished),
+            (_bus_mod.DepsMissing, self.on_bus_missing),
+            (_bus_mod.PotStatus, self.on_bus_pot_status),
+        ):
+            try:
+                b.off(_et, _h)
+            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                pass
+
     def on_bus_pot_status(self, event) -> None:
         from minint.core.event_bus import PotStatus
 

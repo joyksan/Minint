@@ -334,6 +334,11 @@ class MainWindow(QMainWindow):
         _bus_mod.on(_bus_mod.StaleFound, self._on_bus_stale_found)
         # [D-ORPHAN] StartupUnlocked 버스 구독 — Qt ui_unlocked 직결과 원자 스왑.
         _bus_mod.on(_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked)
+        # [버스 누수 차단 — 해제 시점 주의] 죽은 창의 핸들러·브릿지가 전역
+        # 버스에 남으면 이후 발행이 소멸된 C++ 객체를 밟아 fail-fast한다.
+        # self.destroyed에 직접 걸지 않는다 — 소멸 중 자기 슬롯은 발화하지
+        # 않음이 실측 확정. 해제는 소유자(테스트 reaper)가 명시 호출한다
+        # (`_on_destroyed_unsubscribe` 직접 호출).
         # [v4.0.0 Phase 2] 기동 타이머가 Coordinator 소유가 됐다. Coordinator가
         # "언제"를 정하고 View는 요청 신호를 받아 "무엇을" 한다.
         self._startup_coord.update_check_due.connect(self._start_update_check)
@@ -973,6 +978,58 @@ class MainWindow(QMainWindow):
                 is_status=False,
                 is_error=True,
             )
+
+    def _on_destroyed_unsubscribe(self, _obj=None) -> None:
+        """창 소멸 시 전역 버스 구독·디스패처 해제 (누수 차단).
+
+        바인딩 메서드는 창을 강 참조하므로 해제하지 않으면 죽은 창의
+        핸들러가 버스에 영원히 남아 이후 발행이 소멸된 C++ 객체를 밟는다.
+        브릿지도 마찬가지 — 전역 디스패처가 죽은 브릿지를 가리키면
+        이후 모든 bus.emit이 소멸 객체에 시그널을 쏜다.
+        순수 파이썬 해제만 하므로 소멸 중 호출해도 안전하다.
+        """
+        try:
+            from minint.core import event_bus as _bus_mod
+
+            bus = _bus_mod.get_bus()
+            for _et, _h in (
+                (_bus_mod.DownloadFinished, self._on_bus_download_finished),
+                (_bus_mod.AnalyzeResult, self._on_bus_analyze_result),
+                (_bus_mod.AnalyzeError, self._on_bus_analyze_error),
+                (_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity),
+                (_bus_mod.StaleFound, self._on_bus_stale_found),
+                (_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked),
+            ):
+                try:
+                    bus.off(_et, _h)
+                except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                    pass
+            try:
+                coord = getattr(self, "_startup_coord", None)
+                if coord is not None and hasattr(coord, "unsubscribe_bus"):
+                    coord.unsubscribe_bus()
+            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                pass
+            try:
+                bridge = getattr(self, "_event_bridge", None)
+                if bridge is not None and bus._dispatcher == bridge.dispatch:
+                    bus.set_dispatcher(None)
+            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                pass
+            # [raw_log 브릿지 해제] 죽은 브릿지의 emit이 디스패처 스레드에서
+            # 호출되면 `Signal source has been deleted`가 터진다. 소멸 중
+            # C++ 경합과 겹치면 fail-fast로 번질 수 있어 여기서 끊는다.
+            try:
+                from minint.core.diagnostics import raw_log_handler as _raw
+
+                _bridge = getattr(self, "_gui_bridge", None)
+                if _bridge is not None:
+                    _raw.unsubscribe_concise(_bridge.tui_signal.emit)
+                    _raw.unsubscribe_full(_bridge.full_signal.emit)
+            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                pass
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
 
     def abort_download(self):
         if self.ctrl.running:

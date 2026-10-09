@@ -536,6 +536,17 @@ def test_late_bus_result_after_finished_is_processed(qapp):
         win = main_module.MainWindow()
         try:
             win.action_bar.url_input.setText("https://youtu.be/abcDEFghijk")
+            # [stray 방지] 수동 구동 테스트라 디바운스 발화 금지 — 펌핑 중
+            # 타이머가 `run_analysis`를 쏘면 진짜 네트워크 워커가 떠서
+            # teardown abort + 늦은 버스 결과가 본 테스트를 오염시킨다.
+            try:
+                win.action_bar._analyze_timer.stop()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+            try:
+                win.analyze_timer.stop()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
             win.ctrl._set_analyzing(True)
             win.base_anim_url = ""  # run_analysis가 세팅하는 anim URL 대역
             # finished 선착 — 워커 참조 해제, analyzing은 유지돼야 한다.
