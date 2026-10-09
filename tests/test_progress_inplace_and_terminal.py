@@ -405,7 +405,7 @@ class TestFailedBatchHasNoGauge:
         finalizer.finalize(ctx, 1, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
 
         line = [e for e in seen if "batch finished" in (e.msg or "")][-1]
-        assert line.msg == "batch finished (success: 0, fail: 1)"
+        assert line.msg == "batch finished (success: 0, fail: 1) → retry (F12)"
         assert line.is_error is True
 
 

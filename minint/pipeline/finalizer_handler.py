@@ -60,7 +60,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             # [C3] TUI=summary, F12=detail 단일 발행 — summary만 보내면 원문 증발.
             # emit_error_standard(summary, "")는 cause 정규화로 액션을 버리고
             # detail=""이라 F12에 코드만 남았다 (실측: 404 원문 58자 소실).
-            summary = reason.summary()  # "<원인> → <액션>" 형식 (TUI, 55자 내)
+            summary = reason.summary()  # "<원인> → <액션>" 형식 (F12 기록용)
             raw_log.raw(
                 "dl",
                 LogEvent(
@@ -69,7 +69,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                     msg=summary, detail=reason.detail,
                     is_error=True,
                 ),
-                to_tui=True,
+                to_tui=False,
             )
 
     # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
@@ -92,6 +92,9 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     if skip_count:
         msg_parts.append(f"skip: {skip_count}")
     msg = "batch finished (" + ", ".join(msg_parts) + ")"
+    if fail_count:
+        # [P8] 개별 실패줄 강등분 안내 승계 — 결론 1줄이 유일한 표면.
+        msg += " → retry (F12)"
 
     # [P3-10 수정 — 결론 줄에 게이지 없음] DONE 포함 모든 마감 요약은
     # 카운트만 남긴다. 진행 바는 진행 슬롯(TUI HUD)의 것이지 결론 행의 것이 아니다.
