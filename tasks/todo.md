@@ -118,9 +118,10 @@ uv run ruff check minint/ scripts/ tests/
   `mp3 → MP3(libmp3lame)·.mp3` / `m4a·mp4a → AAC·.m4a` (둘 다 현행 유지,
   재인코딩이라 소스 불문) / `webm → OPUS·.webm` (opus 소스는 passthrough,
   아니면 libopus 트랜스코딩 — 현행 "변환 없음"이면 AAC 소스가 `.m4a`로 새는
-  결함이 있어 폴백으로 바로잡는다) / **`mkv → OPUS·.mkv` (2026-10-10 추가 —
-  opus 담으면서 썸네일 박히는 컨테이너. opus 소스 passthrough, 아니면 libopus.
-  `AUDIO_CONTAINER_OPTIONS`에 mkv 추가 + 썸네일 PP는 mkv branch 정식 지원)**.
+  결함이 있어 폴백으로 바로잡는다) / **`mkv → 원본복사·.mkv` (2026-10-10 수정 —
+  마트료시카는 AAC·OPUS·MP3를 다 담아 변환이 필요 없다. "Original audio"
+  라벨과 일치. `AUDIO_CONTAINER_OPTIONS`에 mkv 추가 + 썸네일 PP는 mkv branch
+  정식 지원)**.
   치지직 VOD
   (`chzzk.py:149-199`, 원본 직수신)도 범위 포함 여부 A-3 실측 후 결정.
   DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브 확인.
