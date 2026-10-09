@@ -156,3 +156,22 @@ def test_probe_timeout_returns_none(monkeypatch, qapp):
         lambda url, opts: threading.Event().wait(30))
     assert w._probe_one("https://u/1", {}, secs=1) is None
     assert time.perf_counter() - started < 10, "벽시계 미동작"
+
+
+def test_summarize_includes_expanded_members():
+    """플리 카드는 멤버 합이 총시간."""
+    from minint.workers.analyzer import _summarize_playlist_entries
+
+    entries = [
+        {"title": "pl", "ie_key": "YoutubeTab", "url": "u"},
+    ]
+    expanded = {"u": [
+        {"title": "v1", "duration": 60, "url": "u1"},
+        {"title": "v2", "duration": 120, "url": "u2"},
+        {"title": "v3", "url": "u3"},
+    ]}
+    out = _summarize_playlist_entries(entries, expanded)
+    assert out["total_duration"] == 180
+    assert out["durations_known"] == 2
+    assert out["durations_total"] == 3
+    assert _summarize_playlist_entries(entries)["total_duration"] is None

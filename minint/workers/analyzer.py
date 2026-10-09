@@ -51,21 +51,31 @@ from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 
 
-def _summarize_playlist_entries(entries) -> dict:
+def _summarize_playlist_entries(entries, expanded=None) -> dict:
     """재생목록 2행 팩트 — 트랙/앨범 수 + 총재생시간.
 
     duration 있는 항목만 합산하고, 하나라도 빠지면 근사扱い.
     전부 없으면 total_duration=None (시간 생략, 구성만).
+    전개분이 있으면 멤버 시간도 합산한다 (플리 카드는 멤버 합이 총시간).
     """
     tracks = [e for e in entries if str(e.get("ie_key") or "") == "Youtube"]
     lists = [e for e in entries if str(e.get("ie_key") or "") == "YoutubeTab"]
     durs = [e.get("duration") for e in entries
             if isinstance(e.get("duration"), (int, float))]
+    member_durs = []
+    member_total = 0
+    for vs in (expanded or {}).values():
+        member_total += len(vs)
+        member_durs.extend(
+            v.get("duration") for v in vs
+            if isinstance(v.get("duration"), (int, float)))
+    all_durs = durs + member_durs
     return {
         "tracks": len(tracks),
         "lists": len(lists),
-        "total_duration": int(sum(durs)) if durs else None,
-        "durations_known": len(durs),
+        "total_duration": int(sum(all_durs)) if all_durs else None,
+        "durations_known": len(all_durs),
+        "durations_total": len(tracks) + member_total,
     }
 
 
@@ -538,7 +548,7 @@ class AnalyzeWorker(QThread):
                         "title": title,
                         "count": count,
                         "count_unit": unit,
-                        **_summarize_playlist_entries(entries),
+                        **_summarize_playlist_entries(entries, expanded),
                         "entries": [
                             {"title": e.get("title"),
                              "ie_key": e.get("ie_key"),

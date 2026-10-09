@@ -409,5 +409,6 @@ def test_summarize_playlist_entries():
     assert s["durations_known"] == 2
 
     assert aw._summarize_playlist_entries([]) == {
-        "tracks": 0, "lists": 0, "total_duration": None, "durations_known": 0,
+        "tracks": 0, "lists": 0, "total_duration": None,
+            "durations_known": 0, "durations_total": 0,
     }

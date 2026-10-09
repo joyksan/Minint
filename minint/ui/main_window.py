@@ -223,7 +223,8 @@ def _playlist_second_line(data: dict) -> str:
     dur = _format_total_duration(total)
     if dur:
         known = int(data.get("durations_known") or 0)
-        if known < tracks + lists:
+        total_units = int(data.get("durations_total") or (tracks + lists))
+        if known < total_units:
             dur = f"≈{dur}"
         return f"▪ {dur} · {comp}"
     return f"▪ {comp}"
