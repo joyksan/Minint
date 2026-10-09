@@ -225,6 +225,19 @@ def test_apply_post_opts_thumbnail_skipped_for_webm():
     assert "EmbedThumbnail" in [p["key"] for p in mp3["postprocessors"]]
 
 
+def test_apply_post_opts_metadata_before_thumbnail():
+    """[순서] Metadata가 썸네일보다 먼저 — 업스트림과 동일.
+
+    반대로 하면 Metadata(`m4a`는 `-vn`)가 방금 박은 커버를 지운다 (4종 실측).
+    """
+    from minint.core.client_opts import _apply_post_opts
+
+    opts = _apply_post_opts(
+        {}, {"embed_thumbnail": True, "embed_chapters": True})
+    keys = [p["key"] for p in opts["postprocessors"]]
+    assert keys.index("FFmpegMetadata") < keys.index("EmbedThumbnail"), keys
+
+
 def test_audio_container_options_are_real_exts():
     """6번 — 오디오 선택지 값은 실제 확장자 (A-5 사용자 지정 순서)."""
     from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS

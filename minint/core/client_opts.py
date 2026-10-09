@@ -87,6 +87,12 @@ def _apply_post_opts(opts, cfg):
         if not _has("FFmpegEmbedSubtitle"):
             pp.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
 
+    # [순서 — 업스트림과 동일] Metadata를 먼저, 썸네일을 마지막에.
+    # 반대로 하면 Metadata(`m4a`는 `-vn`)가 방금 박은 커버를 지운다 (4종 실측).
+    # yt-dlp 본체도 FFmpegMetadata → EmbedThumbnail 순서다.
+    if cfg.get("embed_chapters", True) and not _has("FFmpegMetadata"):
+        pp.append({"key": "FFmpegMetadata", "add_chapters": True, "add_metadata": True})
+
     # [A-5 실측] writethumbnail 없으면 썸네일 파일이 디스크에 없어 PP가
     # "no thumbnails on disk"로 무음 스킵한다. 임베드 후 잔류 파일은
     # PP가 지운다(already_have_thumbnail=False) — 남지 않는다.
@@ -97,9 +103,6 @@ def _apply_post_opts(opts, cfg):
     if cfg.get("embed_thumbnail") and not _has("EmbedThumbnail") and webm_ok:
         opts["writethumbnail"] = True
         pp.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
-
-    if cfg.get("embed_chapters", True) and not _has("FFmpegMetadata"):
-        pp.append({"key": "FFmpegMetadata", "add_chapters": True, "add_metadata": True})
 
     return opts
 
