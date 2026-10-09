@@ -530,7 +530,6 @@ def test_terminate_abandons_without_wait_or_terminate():
 def test_zombie_finish_does_not_clear_new_worker():
     """좀비 finished는 좀비만 회수 — 현행 워커 보존."""
     from types import SimpleNamespace
-    from unittest.mock import Mock
 
     from minint.control.controller import MediaController
 
