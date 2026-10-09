@@ -8,6 +8,7 @@
 ──────────────────────────────────────────────────────────────────
 """
 import os
+import re
 
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.error_log_handler import AnalysisError
@@ -21,6 +22,42 @@ from minint.pipeline.progress_emitter_service import (
 )
 
 __all__ = ["_BATCH_RESULT_ID"]
+
+_YT_ID_RES = (
+    re.compile(r"[?&]v=([A-Za-z0-9_-]{11})"),
+    re.compile(r"youtu\.be/([A-Za-z0-9_-]{11})"),
+    re.compile(r"/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})"),
+)
+
+
+def _single_yt_id(ctx, total) -> str:
+    """단독 유튜브 다운로드의 영상 ID — 결론줄 접두용. 아니면 "".
+
+    단독(total==1) 유튜브 URL에서만 11자 ID를 뽑는다. 플레이리스트·
+    채널·치지직은 대상이 여럿이거나 ID 체계가 달라 제외한다 (일단 유튜브만).
+    URL 정규식이 아니라 ID 추출이다 — 판정에 쓰지 않고 표시에만 쓴다.
+    """
+    try:
+        if int(total or 0) != 1:
+            return ""
+    except (TypeError, ValueError):
+        return ""
+    url = str(getattr(ctx, "current_url", "") or "")
+    if not url:
+        item = getattr(ctx, "current_item", None)
+        url = str(getattr(item, "url", "") or "")
+    if not url:
+        targets = getattr(ctx, "targets", None) or []
+        first = targets[0] if targets else ""
+        url = str(getattr(first, "url", first) or "")
+    low = url.lower()
+    if "youtube.com" not in low and "youtu.be" not in low:
+        return ""
+    for rx in _YT_ID_RES:
+        m = rx.search(url)
+        if m:
+            return m.group(1)
+    return ""
 
 
 def format_live_stats_suffix(stats: dict | None) -> str:
@@ -151,6 +188,12 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     if fail_count:
         # [P8] 개별 실패줄 강등분 안내 승계 — 결론 1줄이 유일한 표면.
         msg += " → retry (F12)"
+    _ytid = _single_yt_id(ctx, total)
+    if _ytid:
+        # [단독 ID] 제목에 없는 식별자를 결론에 — F12 대조용.
+        # dot이 아니라 대괄호: 하우스 ID 토큰(`(401·251)`·`[401+251]`) 어휘.
+        # dot은 구간 구분자라 식별자로 읽히지 않는다.
+        msg = f"[{_ytid}] {msg}"
 
     # [4줄 계약 — 바 유지] 진행 바는 어떤 경우에도 사라지지 않는다.
     # 취소여도 그 시점 %에서 멈추고 msg만 상태를 말한다. 재시작은 같은

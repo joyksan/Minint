@@ -577,3 +577,58 @@ def test_finalize_live_success_not_skip(monkeypatch):
     assert not [ev for ev, k in seen
                 if k.get("component_id") == "dl_progress"
                 and "skip" in (getattr(ev, "msg", "") or "")]
+
+
+class TestSingleYtId:
+    """[단독 ID] 단독 유튜브 결론줄에 `[id]` 접두 — F12 대조용 (dot이 아닌 대괄호)."""
+
+    def _msgs(self, url, total, failed=None, ok=1):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import minint.pipeline.finalizer_handler as fin_mod
+
+        seen = []
+        ctx = SimpleNamespace(
+            state={"canceled": False, "skip": False},
+            live_partially_saved=False,
+            cfg={"download_path": "/tmp"},
+            current_url=url,
+            finished_all=SimpleNamespace(emit=lambda *a: None),
+        )
+        with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+            raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+            fin_mod.finalize(ctx, total, failed or [], ok,
+                             skip_targets=[], notify=False)
+        return [e.msg for e, k in seen if "batch finished" in (e.msg or "")]
+
+    def test_single_youtube_prefixes_id(self):
+        msgs = self._msgs("https://www.youtube.com/watch?v=kW4nifkpgFY", 1)
+        assert msgs == ["[kW4nifkpgFY] batch finished (success: 1)"], msgs
+
+    def test_short_url_form(self):
+        msgs = self._msgs("https://youtu.be/kW4nifkpgFY", 1)
+        assert msgs == ["[kW4nifkpgFY] batch finished (success: 1)"], msgs
+
+    def test_multi_target_has_no_prefix(self):
+        msgs = self._msgs(
+            "https://www.youtube.com/watch?v=kW4nifkpgFY", 3, ok=3)
+        assert msgs == ["batch finished (success: 3)"], msgs
+
+    def test_non_youtube_has_no_prefix(self):
+        msgs = self._msgs("https://chzzk.naver.com/video/12345", 1)
+        assert msgs == ["batch finished (success: 1)"], msgs
+
+    def test_fail_keeps_prefix_and_retry(self):
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        msgs = self._msgs(
+            "https://youtu.be/kW4nifkpgFY", 1,
+            [("https://youtu.be/kW4nifkpgFY",
+              AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], ok=0)
+        assert msgs == [
+            "[kW4nifkpgFY] batch finished (success: 0, fail: 1) → retry (F12)"
+        ], msgs
