@@ -6,9 +6,58 @@
 동기 separator와 비동기 analyzing 렌더 사이에 끼는 reflow·append가
 `_pending_blank`를 죽인다. opener 이벤트의 `new_queue` 선언이
 렌더 시점에 멱등하게 보충하므로 정확히 1줄이 보장된다.
+
+[바 세대 교체 — 사용자 확정 2026-10-10] 같은 batch(URL 유지) 재시작은
+같은 슬롯을 0부터 재사용하고, URL 재입력(새 분석)은 새 블록에 새 바를
+만든다. separator가 이전 배치 슬롯을 역사로 굳힌다.
 """
 from types import SimpleNamespace
 from unittest.mock import patch
+
+
+def _console():
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    te = QTextEdit()
+    return te, ConciseLogConsole(te)
+
+
+def test_new_queue_freezes_old_bar_and_opens_new(qapp):
+    """URL 재입력 — 옛 바는 굳고 새 바는 새 블록에 생긴다."""
+    _te, console = _console()
+    console.append("bar 15%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    console.append("batch finished (success: 1)", False, False, None, True,
+                   component_id="batch-result", is_progress=True)
+    console.add_task_separator()
+    console.append("bar 0%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    bars = [e for e in console._buffer
+            if e.get("component_id") == "dl_progress"]
+    assert len(bars) == 2, bars
+    assert bars[0]["msg"] == "bar 15%"
+    assert bars[0]["is_progress"] is False, "옛 바 미동결"
+    assert bars[1]["msg"] == "bar 0%"
+    assert bars[1]["is_progress"] is True
+    # 구분자 1줄 — 옛 블록과 새 바 사이.
+    seps = [e for e in console._buffer if e.get("is_separator")]
+    assert len(seps) == 1
+    assert console._buffer.index(seps[0]) < console._buffer.index(bars[1])
+
+
+def test_same_batch_restart_reuses_slot(qapp):
+    """같은 batch 재시작 — separator 없이 같은 슬롯 0부터."""
+    _te, console = _console()
+    console.append("bar 15%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    console.append("bar 0%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    bars = [e for e in console._buffer
+            if e.get("component_id") == "dl_progress"]
+    assert len(bars) == 1, bars
+    assert bars[0]["msg"] == "bar 0%"
 
 
 def _vod_data():

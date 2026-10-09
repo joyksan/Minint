@@ -653,6 +653,17 @@ class ConciseLogConsole:
         # '로그가 몇 줄이냐'에 달랐고, ANAL 결과가 2줄(재생목록)이면 개행이
         # 사라졌다(§12-43·§12-48).
 
+        # [바 세대 교체 — 사용자 확정 2026-10-10] 새 큐가 열리면 이전 배치의
+        # 진행 슬롯을 역사로 굳힌다 (추적 해제 + is_progress=False).
+        # 같은 batch(URL 유지) 재시작은 separator 없이 같은 슬롯을 0부터
+        # 재사용하고, URL 재입력(새 분석)은 새 블록에 새 바를 만든다.
+        # 제거가 아니라 굳히기이므로 옛 바·옛 결론이 증거로 남는다.
+        for _cid in ("dl_progress", "batch-result"):
+            _idx = self._progress_lines.pop(_cid, None)
+            if (_idx is not None and 0 <= _idx < len(self._buffer)
+                    and self._buffer[_idx].get("component_id") == _cid):
+                self._buffer[_idx]["is_progress"] = False
+
         self._buffer.append({
             "msg": "",
             "is_status": False,

@@ -239,6 +239,14 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
                 _f12_evt,
                 to_tui=False,
             )
+        elif temp_file and os.path.isfile(temp_file):
+            # [빈 고아 정리] 1바이트도 못 받고 취소된 temp는 인코딩할 게
+            # 없다 — 남기면 `(1)_temp.ts` 같은 0바이트가 쌓인다 (실측).
+            # 내용이 있으면 위 has_data 분기가 리먹스를 시도하므로
+            # 여기 오는 것은 0바이트뿐이다. 조용히 지운다 (줄 없음).
+            with suppress(OSError):
+                if os.path.getsize(temp_file) == 0:
+                    os.remove(temp_file)
         return False
     if not has_data:
         _evt = emit_dl(status="FAIL", stage="LIVE",

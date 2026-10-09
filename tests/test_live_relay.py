@@ -171,7 +171,6 @@ def test_remux_never_overwrites_previous(tmp_path, monkeypatch):
     monkeypatch.setattr(lr.subprocess, "run", _fake_run)
     out = lr._remux_live_output(ctx, str(src))
     assert out is not None and out != str(first)
-    assert out is not None and out != str(first)
     assert "(1)" in out, out
     assert first.read_bytes() == b"first", "이전 녹화물 덮어씀"
 
@@ -186,3 +185,28 @@ def test_unique_path_assigns_suffix(tmp_path):
     assert lr._unique_path(str(p)) == str(tmp_path / "a (1).mp4")
     (tmp_path / "a (1).mp4").write_bytes(b"x")
     assert lr._unique_path(str(p)) == str(tmp_path / "a (2).mp4")
+
+
+def test_canceled_empty_temp_removed(tmp_path):
+    """취소 시 0바이트 temp는 인코딩할 게 없으니 조용히 삭제 (고아 방지)."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import minint.pipeline.live_recorder_handler as lr
+
+    empty = tmp_path / "live (1)_temp.ts"
+    empty.write_bytes(b"")
+    ctx = SimpleNamespace(
+        state={"canceled": True, "skip": False},
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://www.youtube.com/watch?v=x",
+        speed_win=SimpleNamespace(speed=lambda: 0.0),
+        _live_tick_step=5,
+        live_partially_saved=False,
+    )
+    seen = []
+    with patch.object(lr.raw_log, "raw",
+                       lambda tag, ev, **k: seen.append((ev, k))):
+        assert lr.handle_stream_finish(ctx, True, str(empty)) is False
+    assert not empty.exists(), "0바이트 고아 잔류"
+    assert seen == [], "빈 취소에 줄 없음"
