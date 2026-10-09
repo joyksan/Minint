@@ -138,18 +138,21 @@ def mirror_event_full(self, event, is_status=False):
         body = event.msg if event.msg else ""
         detail = (getattr(event, "detail", "") or "").strip()
 
+        prefix = log_emitter.f12_token(event)
+        # 3 tag(20자) + 구분 공백(3자) = 23자 인덴트
+        # mirror_full_log의 타임스탬프 공백(11자)과 결합 시 총 34자 인덴트를 구성.
+        prefix_indent = " " * (len(prefix) + 3)
+
         body_lines = str(body).split("\n")
         lines = [body_lines[0]]
         for bl in body_lines[1:]:
-            lines.append(bl)
+            lines.append(f"{prefix_indent}{bl}")
 
         if detail and detail not in str(body):
             for dl in detail.split("\n"):
-                lines.append(dl)
+                lines.append(f"{prefix_indent}{dl}")
 
         line = "\n".join(lines)
-        # 토큰은 첫 행에만 — 서브행(detail·개행 msg)은 11공백 인덴트 유지.
-        prefix = log_emitter.f12_token(event)
         if line:
             line = f"{prefix}   {line}"
         else:
@@ -195,8 +198,8 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
         else:
             stamped_lines = [f"[{ts}] {first}" if first else f"[{ts}]"]
 
-        # [v4.0.0 Plan 11 Phase 5] 서브라인은 타임스탬프를 반복하지 않고 11자 공백으로 대체하여
-        # mirror_event_full의 24자 인덴트와 결합 시 총 35자 공백을 완성 (2선 그리드 침범 차단)
+        # 서브라인은 타임스탬프를 반복하지 않고 11자 공백으로 대체하여
+        # mirror_event_full의 23자 인덴트와 결합 시 총 34자 공백을 완성 (3 tag 이후 시작)
         ts_indent = " " * 11
         for sub in raw_lines[1:]:
             stamped_lines.append(f"{ts_indent}{sub}")

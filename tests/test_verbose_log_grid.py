@@ -78,7 +78,7 @@ def test_mirror_event_full_header_token(qapp):
 
 
 def test_mirror_event_full_detail_subline_indentation(qapp):
-    """detail 서브라인은 타임스탬프 폭(11자) 인덴트."""
+    """detail 서브라인은 3 tag 이후(34자) 인덴트."""
     class FakeMain:
         def __init__(self):
             self._full_log_buf = deque(maxlen=100)
@@ -105,13 +105,13 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
     assert "INFRA" not in first_line
     assert "cleaner" not in first_line
 
-    # 서브라인: 11자 타임스탬프 공백 인덴트.
-    assert sub_line.startswith(" " * 11)
-    assert sub_line[11:] == "HTTP 500 Internal Error"
+    # 서브라인: 34자 (11자 타임스탬프 + 23자 토큰 간격) 공백 인덴트.
+    assert sub_line.startswith(" " * 34)
+    assert sub_line[34:] == "HTTP 500 Internal Error"
 
 
 def test_mirror_event_full_multiline_body_preserves_indent(qapp):
-    """[C2 개정] 본문 개행 시 서브라인은 11자 인덴트에 안착한다."""
+    """[3 tag 인덴트] 본문 개행 시 서브라인은 34자 인덴트에 안착한다."""
     class FakeMain:
         def __init__(self):
             self._full_log_buf = deque(maxlen=100)
@@ -138,12 +138,12 @@ def test_mirror_event_full_multiline_body_preserves_indent(qapp):
     assert (m.group(1), m.group(2), m.group(3)) == ("PIPE", "RUN", "YOUTUBE"), m.groups()
     assert m.group(4) == "fetching manifest", f"토큰 뒤 원문 없음: {lines[0]!r}"
 
-    # 2행, 3행: 11자 공백 인덴트.
+    # 2행, 3행: 34자 공백 인덴트.
     for sub in lines[1:]:
-        assert sub.startswith(" " * 11)
+        assert sub.startswith(" " * 34)
 
-    assert lines[1][11:] == "chunk 1 payload: ok"
-    assert lines[2][11:] == "chunk 2 payload: done"
+    assert lines[1][34:] == "chunk 1 payload: ok"
+    assert lines[2][34:] == "chunk 2 payload: done"
 
 
 def test_verbose_log_view_hanging_indent_and_no_horizontal_scroll(qapp):
@@ -160,7 +160,7 @@ def test_verbose_log_view_hanging_indent_and_no_horizontal_scroll(qapp):
 
 
 def test_verbose_log_view_hanging_indent_layout_positions(qapp):
-    """[C2 개정] 소프트 랩 발생 시 2번째 줄 이후가 정확히 11자(타임스탬프 폭) 위치에서 시작되는지 검증."""
+    """[3 tag 인덴트] 소프트 랩 발생 시 2번째 줄 이후가 정확히 34자(3 tag 이후) 위치에서 시작되는지 검증."""
     from minint.ui.dialogs.verbose_log import VerboseLogWindow
 
     win = VerboseLogWindow()
@@ -168,7 +168,7 @@ def test_verbose_log_view_hanging_indent_layout_positions(qapp):
     win.show()
 
     char_w = win.te.fontMetrics().horizontalAdvance(" ")
-    expected_indent = 11 * char_w
+    expected_indent = 34 * char_w
 
     long_msg = "[00:07:53] " + "very long argument payload to force soft wrap across screen " * 3
     win.append(long_msg)
@@ -181,7 +181,7 @@ def test_verbose_log_view_hanging_indent_layout_positions(qapp):
     # line 0: 첫 줄은 0.0에서 시작 (헤더 영역 포함)
     assert lay.lineAt(0).position().x() == 0.0
 
-    # line 1 이후: 줄바꿈된 모든 줄은 정확히 11자 폭(타임스탬프 시작선)에서 시작
+    # line 1 이후: 줄바꿈된 모든 줄은 정확히 34자 폭(3 tag 이후 메시지 시작선)에서 시작
     for i in range(1, lay.lineCount()):
         assert lay.lineAt(i).position().x() == expected_indent
     win.close()

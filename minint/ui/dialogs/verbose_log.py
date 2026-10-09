@@ -24,19 +24,19 @@ class _VerboseLogView(QTextEdit):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def get_hanging_format(self) -> QTextBlockFormat:
-        """행잉 인덴트 블록 포맷 단일 — 첫 줄 0px 시작, 소프트 랩된 줄은 11자에서 시작.
+        """행잉 인덴트 블록 포맷 단일 — 첫 줄 0px 시작, 소프트 랩된 줄은 34자(3 tag 이후)에서 시작.
 
-        [C2 개정] F12는 타임스탬프 + 메시지만 — 행잉 인덴트는 타임스탬프
-        폭(11자)에 맞춘다. layer/module 열(24자)은 삭제됐다.
+        F12는 타임스탬프(11자) + 3 tag(STAGE 5 + STATUS 5 + SCOPE 8, 20자) + 간격(3자) = 34자 헤더를
+        가진다. 소프트 랩된 줄은 3 tag 이후(메시지 본문 시작 열인 34자)에서 시작한다.
 
         [들여쓰기는 텍스트가 소유한다] 스탬프済 줄(`[HH:MM:SS] …`)과 서브줄
-        (11공백 접두)은 문자열 자체에 들여쓰기를 들고 오므로, 블록 포맷이
+        (34공백 접두)은 문자열 자체에 들여쓰기를 들고 오므로, 블록 포맷이
         따로 마진을 더하면 강제 들여쓰기가 된다 (F12 2행부터 우측 밀림 실측).
-        그래서 서브용 bf_sub(마진 11px + indent 0)은 폐지 — 전 줄 동일 포맷.
+        그래서 서브용 bf_sub(마진 px + indent 0)은 폐지 — 전 줄 동일 포맷.
         """
         fm = self.fontMetrics()
         char_w = fm.horizontalAdvance(" ")
-        indent_px = 11 * char_w
+        indent_px = 34 * char_w
 
         bf = QTextBlockFormat()
         bf.setLeftMargin(indent_px)
