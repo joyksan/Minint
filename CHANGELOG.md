@@ -8,6 +8,25 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 분석 단계 yt-dlp 로그 F12 누락 해소 (fix)
+
+#### 변경
+
+- **원인** — runner가 in-process `logger`를 pop해서 yt-dlp 기본 로거가
+  터미널에 직접 찍었다. `to_screen`/`report_warning`은 logger가 있으면
+  전부 그쪽으로 가므로, pop 해제가 곧 F12 복원이다. 브리지는 yt-dlp
+  로거 계약을 만족한다.
+- **범위** — 진짜 브리지만 전달하고 falsy(`None`)는 걷어낸다.
+  logger 없는 probe 경로(`_probe_one`)는 호출마다 새 브리지 주입
+  (버퍼 공유 금지). 바이너리 CLI 경로는 그대로 둔다.
+- **노출 정책 (사용자 결정: F12-only)** — `unable to extract yt initial
+  data`·`incomplete data received` 2종은 자동 복구되므로 SSOT
+  (`_TRANSIENT_TUI_SUPPRESS`)에 추가해 F12로 격리. 다운로드 차단은
+  기존 finalizer 결론 1줄이 맡고 새로 TUI에 올리는 것 없음.
+- **계약 테스트 개정** — `logger=None` 제거 단언은 유지하고 진짜 브리지
+  전달 테스트를 추가했다 (구 "pop이 계약" 결정을 반전).
+- **회귀** — 신규 6건. Suite 1694 passed / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : VOD 썸네일 무음스킵 수리 + 오디오 드롭다운 개편 (feat, Phase A-5)
 
 #### 변경

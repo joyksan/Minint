@@ -1428,7 +1428,7 @@ class TestYtdlpBinaryRunnerContract:
         supplied = {
             "extractor_args": {"youtube": {"po_token": ["web.gvs+TOK"]}},
             "js_runtimes": {"node": {"path": "/opt/node"}},
-            "logger": None,  # 앱 전용 — 걷어내야 한다
+            "logger": None,  # falsy면 없는 것과 동일 — 걷어낸다
         }
         runner.extract_info("https://x/y", supplied)
 
@@ -1440,8 +1440,40 @@ class TestYtdlpBinaryRunnerContract:
             "js_runtimes가 유실됐다 — EJS 챌린지 솔버가 못 돈다."
         )
         assert "logger" not in opts, (
-            "앱 전용 키(logger)를 yt-dlp에 넘겼다 — 로그 규약이 깨진다."
+            "falsy logger가 남았다 — 없는 것과 동일해야 한다."
         )
+
+    def test_inprocess_passes_real_logger_bridge(self, runner, monkeypatch):
+        """[F12 누락 수리] 진짜 브리지는 `YoutubeDL`까지 흐른다.
+
+        [왜] `to_screen`/`report_warning`은 `params['logger']`가 있으면
+        전부 그쪽으로 보내고 콘솔에 찍지 않는다. pop하면 분석 단계
+        로그가 터미널로 새고 F12에서 증발한다 (실측). 브리지는 yt-dlp
+        로거 계약(debug/info/warning/error)을 만족하므로 전달이 안전하다.
+        """
+        from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+
+        captured: dict = {}
+
+        class _FakeYDL:
+            def __init__(self, opts):
+                captured["opts"] = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {"id": "x"}
+
+        monkeypatch.setattr(ytdlp_inprocess, "youtube_dl_class", lambda: _FakeYDL)
+
+        bridge = YtLoggerBridge()
+        runner.extract_info("https://x/y", {"logger": bridge})
+        assert captured["opts"].get("logger") is bridge
 
     def test_never_inherits_the_embedded_package(self, runner, monkeypatch, tmp_path):
         """**핵심 계약** `import yt_dlp`가 다시 살아나면 안 된다.

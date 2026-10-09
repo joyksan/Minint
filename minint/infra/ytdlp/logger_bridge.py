@@ -71,6 +71,11 @@ _TRANSIENT_TUI_SUPPRESS = (
     "unable to download",
     "unexpected_eof",
     "only images are available",
+    # [2026-10-10 실측] 분석 단계 yt 초기데이터 경고 2종 — 둘 다 warning으로
+    # 오고 자동 재시도로 복구된다. 다운로드가 막히면 finalizer 결론 1줄이
+    # TUI에 오르므로 중간 경고는 F12로 격리한다 (사용자 결정: F12-only).
+    "unable to extract yt initial data",
+    "incomplete data received",
 )
 
 

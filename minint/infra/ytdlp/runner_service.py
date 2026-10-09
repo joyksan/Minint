@@ -280,11 +280,16 @@ def opts_to_args(opts: dict) -> list[str]:
 def _normalize_ydl_opts(ydl_opts: dict | None) -> dict:
     """`ydl_opts` → in-process `YoutubeDL`에 그대로 넘길 정규화본.
 
-    [왜 정규화가 필요한가] 호출부는 **앱 전용 키**(`logger`,
+    [왜 정규화가 필요한가] 호출부는 **앱 전용 키**(
     `progress_hooks`, `postprocessors`…)를 함께 넣는다. 이는 CLI였다면
     `opts_to_args`가 버리던 키들이고, in-process에서는 **그대로 해석된다.**
-    그대로 넘기면 `logger=None`이 yt-dlp 내부 규약과 충돌하거나 앱 전용
-    postprocessor가 실행되어 이중 처리가 된다.
+    그대로 넘기면 앱 전용 postprocessor가 실행되어 이중 처리가 된다.
+
+    [`logger`는 넘긴다] `YoutubeDL.to_screen`/`report_warning`은
+    `params['logger']`가 있으면 전부 그쪽으로 보내고 콘솔에 찍지 않는다.
+    앱의 `YtLoggerBridge`는 yt-dlp 로거 계약(debug/info/warning/error)을
+    만족하므로, pop하면 분석 단계 로그가 터미널로 새고(F12 누락 실측)
+    넘기면 F12로 간다. `None`이면 기존처럼 콘솔이다 (호환).
 
     [핵심 — 유실 문제의 해법]
     `extractor_args`(PO 토큰·매니페스트 스킵)·`js_runtimes`(EJS)·
@@ -296,15 +301,19 @@ def _normalize_ydl_opts(ydl_opts: dict | None) -> dict:
     # 앱 전용 키만 걷어낸다. yt-dlp가 아는 키는 절대 손대지 않는다.
     for key in _APP_ONLY_INPROCESS:
         opts.pop(key, None)
+    # falsy logger(None 등)는 없는 것과 동일 — 걷어낸다.
+    # 진짜 브리지는 살린다 (위 참조).
+    if not opts.get("logger"):
+        opts.pop("logger", None)
     return opts
 
 
 # [앱 전용 — yt-dlp `YoutubeDL`이 해석하지 않는 키]
 # CLI 경로의 `_APP_ONLY`와 **다르다.** 그쪽은 "CLI에 대응이 없다"는 이유로
 # 버렸지만, in-process에서는 대응이 있어도 앱이 넘기지 않기로 한 키다.
-# 예: `logger`는 앱의 YtLoggerBridge 객체라 yt-dlp 로그 형식을 깨뜨린다.
+# (`logger`는 예외 — 아래 참조)
 _APP_ONLY_INPROCESS = frozenset({
-    "logger", "progress_hooks", "postprocessor_hooks", "match_filter",
+    "progress_hooks", "postprocessor_hooks", "match_filter",
     "download_archive", "cachedir", "paths", "outtmpl_dir",
     "restrictfilenames", "quiet", "no_warnings", "noprogress",
     "verbose", "consoletitle", "ignoreconfig", "sleep_interval_requests",

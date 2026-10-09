@@ -476,6 +476,14 @@ class AnalyzeWorker(QThread):
         socket_timeout·retries를 뚫는 대기(POT 대기 등)에 대비한 최후방벽.
         시간 초과 스레드는 daemon이라 프로세스 종료를 막지 않는다.
         """
+        try:
+            opts = dict(opts or {})
+            # [F12 누락 방지] logger 없이 in-process 추출하면 yt-dlp이
+            # 터미널에 직접 찍는다. 호출마다 새 브리지 (버퍼 공유 금지).
+            if not opts.get("logger"):
+                opts["logger"] = YtLoggerBridge()
+        except Exception:  # noqa: BLE001, S110 — 브리지 주입 실패 시 기존 동작
+            pass
         box: dict = {}
 
         def _run():
