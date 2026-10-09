@@ -8,6 +8,15 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : VOD 썸네일 무음스킵 수리 + 오디오 드롭다운 개편 (feat, Phase A-5)
+
+#### 변경
+
+- **썸네일 무음스킵 수리 (실측)** — `EmbedThumbnail`만 주입하고 `writethumbnail`을 안 줘서 PP가 "no thumbnails on disk"로 조용히 스킵했다. `writethumbnail=True` 병행 (임베드 후 잔류 파일은 PP가 삭제). 라이브/치지직 수동 첨부는 썸네일 URL 원천 미확보로 후속(A-5b).
+- **mkv 오디오 리먹스** — `FFmpegVideoRemuxer` 무손실 경로 (ACODECS에 mkv 타깃이 없어 변환은 PP 에러). opus/AAC 둘 다 담겨 썸네일도 박힌다.
+- **드롭다운 음질 내림차순** — `webm(OPUS 원본) → mkv(OPUS+썸네일) → m4a(AAC) → mp3(MP3 192k)`, 문구 실측 교정. webm AAC-소스 `.m4a` 엣지는 기존 동작 유지(표기).
+- **회귀** — 신규 3건·수정 3건 포함 전체 테스트 스위트(1687 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 라이브 오디오 컨테이너 추종 + 트랜스코딩 (feat, Phase A-4)
 
 #### 변경

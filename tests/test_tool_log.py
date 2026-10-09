@@ -188,13 +188,32 @@ def test_apply_post_opts_audio_codec_matrix():
     keep = _apply_post_opts({}, {"audio_only": True, "container": "webm"})
     assert [p for p in keep["postprocessors"]
             if p["key"] == "FFmpegExtractAudio"] == []
+    mkv = _apply_post_opts({}, {"audio_only": True, "container": "mkv"})
+    assert [p for p in mkv["postprocessors"]
+            if p["key"] == "FFmpegExtractAudio"] == []
+    remux = [p for p in mkv["postprocessors"]
+             if p["key"] == "FFmpegVideoRemuxer"]
+    assert remux and remux[0]["preferedformat"] == "mkv"
     off = _apply_post_opts({}, {"audio_only": False, "container": "mp3"})
     assert [p for p in off["postprocessors"]
             if p["key"] == "FFmpegExtractAudio"] == []
+    assert [p for p in off["postprocessors"]
+            if p["key"] == "FFmpegVideoRemuxer"] == []
+
+
+def test_apply_post_opts_thumbnail_writes_file():
+    """[A-5 실측] 썸네일 임베드는 writethumbnail 없으면 무음 스킵된다."""
+    from minint.core.client_opts import _apply_post_opts
+
+    on = _apply_post_opts({}, {"embed_thumbnail": True})
+    assert on.get("writethumbnail") is True
+    assert "EmbedThumbnail" in [p["key"] for p in on["postprocessors"]]
+    off = _apply_post_opts({}, {"embed_thumbnail": False})
+    assert "writethumbnail" not in off
 
 
 def test_audio_container_options_are_real_exts():
-    """6번 — 오디오 선택지 값은 실제 확장자."""
+    """6번 — 오디오 선택지 값은 실제 확장자 (A-5 음질 내림차순)."""
     from minint.ui.dialogs.custom_combo import AUDIO_CONTAINER_OPTIONS
 
-    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["mp3", "m4a", "webm"]
+    assert [k for k, _v in AUDIO_CONTAINER_OPTIONS] == ["webm", "mkv", "m4a", "mp3"]

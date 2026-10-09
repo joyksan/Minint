@@ -42,8 +42,9 @@ def _apply_post_opts(opts, cfg):
     - embed_thumbnail=True → 커버 썸네일 병합
     - embed_chapters(기본 True) → 챕터/메타데이터 병합
     - audio_only=True → 오디오 코덱 추출 — 컨테이너 선택 연동 (6번).
-      mp3/m4a면 FFmpegExtractAudio, webm이면 원본 유지(변환 없음).
-      구 설정(mp4 등 오디오 외 값)이면 mp3 폴백 (UI "extract MP3" 약속).
+      mp3/m4a면 FFmpegExtractAudio, webm이면 원본 유지(변환 없음),
+      mkv면 무손실 리먹스(FFmpegVideoRemuxer) — ACODECS에 mkv 타깃이 없어
+      여기서 변환하면 PP 에러가 난다 (A-5).
     """
     cfg = cfg or {}
     pp = opts.setdefault("postprocessors", [])
@@ -55,10 +56,19 @@ def _apply_post_opts(opts, cfg):
         codec = str(cfg.get("container") or "mp3").strip().lower()
         if codec == "webm":
             pass  # 원본 유지 — opus/webm을 굳이 재인코딩하지 않는다.
+        elif codec == "mkv":
+            pass  # 리먹스로 묶는다 (아래 FFmpegVideoRemuxer).
         else:
             pref = "m4a" if codec in ("m4a", "mp4a", "aac") else "mp3"
             pp.append({"key": "FFmpegExtractAudio",
                        "preferredcodec": pref, "preferredquality": "192"})
+
+    # [A-5] mkv 오디오 — opus/AAC 둘 다 마트료시카에 담겨 무손실 리먹스.
+    # 썸네일 임베드보다 먼저 와야 최종 .mkv에 박힌다.
+    if (cfg.get("audio_only")
+            and str(cfg.get("container") or "").strip().lower() == "mkv"
+            and not _has("FFmpegVideoRemuxer")):
+        pp.append({"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"})
 
     if cfg.get("embed_subtitles"):
         langs = str(cfg.get("subtitle_langs") or "all").strip() or "all"
@@ -73,6 +83,10 @@ def _apply_post_opts(opts, cfg):
             pp.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
 
     if cfg.get("embed_thumbnail") and not _has("EmbedThumbnail"):
+        # [A-5 실측] writethumbnail 없으면 썸네일 파일이 디스크에 없어 PP가
+        # "no thumbnails on disk"로 무음 스킵한다. 임베드 후 잔류 파일은
+        # PP가 지운다(already_have_thumbnail=False) — 남지 않는다.
+        opts["writethumbnail"] = True
         pp.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
 
     if cfg.get("embed_chapters", True) and not _has("FFmpegMetadata"):

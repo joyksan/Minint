@@ -31,12 +31,16 @@ CONTAINER_OPTIONS = (
     ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
 )
 
-# ── 오디오 전용 컨테이너 선택지 (6번) ─────────────────────────────────────
+# ── 오디오 전용 컨테이너 선택지 (6번, A-5 음질 내림차순) ─────────────────
 # audio_only on이면 설정 UI가 이 목록으로 갈아낀다. 값은 실제 확장자다.
+# 순서 = 음질 우선 (OPUS 동률이면 썸네일 지원이 뒤). 문구는 실측 기준:
+# webm은 opus 원본 그대로(AAC 소스면 .m4a로 떨어지는 엣지 있음),
+# m4a는 AAC 소스면 복사·아니면 192k 변환, mp3는 항상 192k 변환.
 AUDIO_CONTAINER_OPTIONS = (
+    ("webm", "webm  ·  OPUS original (best quality)"),
+    ("mkv", "mkv   ·  OPUS + thumbnail"),
+    ("m4a", "m4a   ·  AAC (convert if needed)"),
     ("mp3", "mp3   ·  MP3 192k (convert)"),
-    ("m4a", "m4a   ·  AAC audio (convert)"),
-    ("webm", "webm  ·  keep original (no convert)"),
 )
 
 

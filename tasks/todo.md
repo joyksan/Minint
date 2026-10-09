@@ -127,9 +127,11 @@ uv run ruff check minint/ scripts/ tests/
   치지직 VOD
   (`chzzk.py:149-199`, 원본 직수신)도 범위 포함 여부 A-3 실측 후 결정.
   DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브 확인.
-- [ ] **A-5 썸네일 합성** (오디오 산출물에 썸네일 첨부): ① VOD `EmbedThumbnail`은
-  주입되나 `writethumbnail` 설정 0건 — 실측 후 누락이면 추가 ② 라이브
-  `thumb_url` 데드 파라미터(`live_recorder_handler.py:138`, 호출자 0건)에
-  분석 썸네일 URL 배선 + 리먹스 시 첨부. DoD: 산출물에 썸네일 내장 확인 1건.
+- [x] **A-5 썸네일 합성 — VOD** (완료): `EmbedThumbnail`만 주입하고 `writethumbnail`
+  미설정이라 PP가 "no thumbnails on disk" 무음 스킵이었다 (벤더 소스 실측).
+  `writethumbnail=True` 병행으로 수리 (임베드 후 잔류 파일은 PP가 삭제).
+- [ ] **A-5b 썸네일 합성 — 라이브/치지직** (후속): `thumb_url` 데드 파라미터에
+  물을 썸네일 URL 원천이 없다 (치지직 API 무키, YT라이브 오디오 경로 제외).
+  원천 확보(네트워크 실측) 후 수동 ffmpeg 첨부 설계. DoD: 산출물 내장 확인 1건.
 - [ ] **비목표**: YouTube-LIVE 오디오만 (레코더가 `-c copy` TS 고정 — 별도 설계 필요),
   결합표(`yt-dlp -F` 순서) 열 변경.

@@ -280,14 +280,20 @@ def test_container_options_swap_with_audio(qapp):
             dlg._populate_container(False)
             assert vals() == ["mkv", "mp4", "webm"]
             assert dlg.cb_container.currentData() == "mkv"
+            # [A-5] mkv는 이제 오디오 정식 선택지 — 그대로 유지된다.
             dlg.chk_audio.setChecked(True)
-            assert vals() == ["mp3", "m4a", "webm"]
+            assert vals() == ["webm", "mkv", "m4a", "mp3"]
+            assert dlg.cb_container.currentData() == "mkv"
+            assert dlg.cfg["container"] == "mkv"
+            # 비디오 전용값(mp4)이면 mp3 폴백 (기존 규칙 유지).
+            dlg.cfg["container"] = "mp4"
+            dlg._populate_container(True)
             assert dlg.cb_container.currentData() == "mp3"
             assert dlg.cfg["container"] == "mp3"
             dlg.chk_audio.setChecked(False)
             assert vals() == ["mkv", "mp4", "webm"]
-            assert dlg.cb_container.currentData() == "mkv"
-            assert dlg.cfg["container"] == "mkv"
+            assert dlg.cb_container.currentData() == "mp4"
+            assert dlg.cfg["container"] == "mp4"
     finally:
         dlg.deleteLater()
         qapp.processEvents()
@@ -336,6 +342,10 @@ def test_batch_settings_enabled_when_idle(qapp):
             dlg.refresh_state_gate()
             assert dlg.chk_audio.isEnabled()
             assert dlg.cb_container.isEnabled()
+            # [환경 독립] 실사용자 cfg가 audio_only면 체크 상태로 시작한다 —
+            # 먼저 끄고 켜야 toggled가 발화한다.
+            dlg.chk_audio.setChecked(False)
+            qapp.processEvents()
             dlg.chk_audio.setChecked(True)
             assert dlg.cfg["audio_only"] is True
     finally:
