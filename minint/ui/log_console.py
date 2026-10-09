@@ -6,11 +6,9 @@ from collections import deque
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
-    QFont,
     QTextBlockUserData,
     QTextCharFormat,
     QTextCursor,
-    QTextDocument,
 )
 from PySide6.QtWidgets import QTextEdit
 
@@ -54,7 +52,6 @@ from minint.ui.theme import (
     LOG_COLOR_STRUCT,
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
-    TUI_FONT_PX,
     TUI_ROW_H,
     get_tui_font,
 )
@@ -87,98 +84,6 @@ class _MediaRef(QTextBlockUserData):
         super().__init__()
         self.path = path
 
-# ══════════════════════════════════════════════════════════════════════
-# [v3.13.0 BUG-7] 이모지 축소 — 유일하게 필요한 폰트 조정
-# ══════════════════════════════════════════════════════════════════════
-# [원래 문제] 이모지가 든 줄만 행 높이가 14px → 20px로 6px 튀었다(실측).
-# 이모지 글리프는 TUI 폰트에 없어 Qt가 Apple Color Emoji로 폴백하는데,
-# 그 폰트의 ascent가 15px로 TUI 폰트(11px)보다 크기 때문이다.
-#
-# [왜 이모지만 조정하는가] 다른 언어의 폴백은 차이가 1px 수준이다
-# (실측: 한글 15px, 태국어 15px, 키릴 15px — 기준 14px 대비 +1px).
-# 1px는 눈에 거의 띄지 않고, **원본 크기로 읽히는 게 더 중요하다.**
-# 한글을 9px까지 축소하면 행은 맞지만 글자가 눈에 띄게 작아져 가독성을
-# 해친다(사용자 보고). 그래서 다른 언어는 손대지 않는다 — OS가 자국
-# 폰트로 자연스럽게 렌더하도록 그대로 둔다.
-#
-# [왜 크기를 하드코딩하지 않는가] 폴백 글리프의 ascent 는 OS·버전에 따라
-# 달라질 수 있다. 그래서 기동 시 **이 OS에서 직접 측정**해 기준선을
-# 넘지 않는 최대 px를 고른다(자가 보정).
-#
-# [2026-10-05 — EMOJI_FONTS 상수 삭제]
-# 종전에 OS 이모지 폰트 이름 3개를 상수로 유지했다. 더 이상 필요 없다.
-#   - 앱 코드가 OS 폰트 이름을 알면 프로젝트 경계를 넘어선다(폴백은 Qt 몫).
-#   - 그리고 이 상수의 유일한 용도는 families() 로 "설치된 것"을 가려내는
-#     것이었는데, families() 자체가 251개 전수 조회라 부하였다(실측 65ms).
-#   - OS 폰트를 명시하지 않아도 Qt 가 폴백하며, 행 높이는 픽셀 단위로 동일
-#     했다(20.0/17.0/15.0/14.0). 즉 이 상수는 어떤 정보도 추가하지 못했다.
-EMOJI_SAMPLE = "\U0001F3AE"  # 게임기 — 가장 흔한 이모지
-HALF_SAMPLE = "ｶ"  # 반각 카타카나 — 네이티브 20px 팽창범 대표
-
-# 행 높이 보정 탐색 범위(px). 상한은 TUI 본문 크기, 하한은 가독성 하한.
-_FIT_PX_MIN = 5
-_FIT_PX_MAX = 16
-
-# 이모지/특수기호 범위 — 행 높이를 6px나 부풀리는 문자군
-_EMOJI_RANGES = (
-    (0x1F000, 0x1FAFF),   # 확장 이모지 (🎮 ☕ 🚀 …)
-    (0x2600, 0x27BF),     # Miscellaneous Symbols / Dingbat
-    (0x2B00, 0x2BFF),     # 추가 기호·화살표
-    (0xFE0F, 0xFE0F),     # variation selector-16
-    (0x200D, 0x200D),     # ZWJ (이모지 시퀀스 결합자)
-    (0x1F1E6, 0x1F1FF),   # regional indicator (국기 2자)
-    (0xFF61, 0xFF9F),     # 반각 카타카나 (ﾈﾉ ｶﾀｶﾅ — 네이티브 20px 실측)
-    (0xFFA0, 0xFFDC),     # 반각 한글 자모 (ﾡ — 네이티브 17~20px 실측)
-                          # FFE0+ (￢￠ 15px)는 제외 — 1px 허용 범위.
-)
-
-def detect_emoji(ch):
-    """문자 1개가 행 높이를 부풀리는 이모지/특수기호인지 판별한다.
-
-    나머지 언어(한글·CJK·타이·아라비아·키릴)는 **판별하지 않는다** — OS가
-    자국 폰트로 자연스럽게 렌더하도록 그대로 둔다(1px 차이는 허용).
-    반각(FF61–FF9F)은 장식 파편이라 포함 — 전각·한글·한자는 제외 유지.
-
-    [v3.13.0 perf] ASCII를 먼저 배제한다. TUI 로그 대다수가 한글이나 영문이라
-    reflow 1회에 detect_emoji가 16만 번 호출되며(프로파일 0.155s) 그중 대부분이
-    범위 검사 없이 탈락한다. ASCII 하한(0x20~0x7E)과 CJK/한글 구간을 앞에서
-    끊으면 나머지 문자는 검사 없이 False다 — 판정 결과는 **완전히 동일**하다.
-    """
-    cp = ord(ch)
-    if cp < 0xA9:                 # ASCII + Latin-1 보충(¡¢£¤¥¦§¨©)
-        return False
-    if 0x1100 <= cp <= 0x11FF:    # 한글 자모
-        return False
-    if 0xAC00 <= cp <= 0xD7A3:    # 한글 음절
-        return False
-    if 0x4E00 <= cp <= 0x9FFF:    # CJK 통합 한자
-        return False
-    if 0x3000 <= cp <= 0x30FF:    # CJK 기호·가운용
-        return False
-    # 전각 문자 — 반각 FF61–FFDC(카타카나·한글자모)는 판정으로 통과.
-    if 0xFF00 <= cp <= 0xFFEF and not 0xFF61 <= cp <= 0xFFDC:
-        return False
-    return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
-
-
-def _split_runs(text):
-    """문자열을 (구간, is_emoji) 목록으로 나눈다.
-
-    이모지만 축소 폰트로 렌더링하기 위한 분할. 나머지는 TUI 본문 폰트를
-    그대로 쓴다 — 한글·CJK를 축소하면 원본 크기로 읽히지 않는다(사용자 요구).
-    """
-    text = str(text or "")
-    if not text:
-        return []
-    runs, start = [], 0
-    cur = detect_emoji(text[0])
-    for i in range(1, len(text)):
-        is_e = detect_emoji(text[i])
-        if is_e != cur:
-            runs.append((text[start:i], cur))
-            start, cur = i, is_e
-    runs.append((text[start:], cur))
-    return runs
 
 
 def pick_hover_pointer(ri, pos_in_block, entry_mode) -> bool:
@@ -321,52 +226,8 @@ class ConciseLogConsole:
 
         # [폰트 엔진 보정] ClearType 서브픽셀 컬러 번짐 방지, 힌팅 해제, 1px 글리프 틈새 방지 자간 압축
         self.te.setFont(get_tui_font(10))
-        # [v3.13.0 BUG-7] 이모지/한글 줄의 행 높이 부풀림.
-        #
-        # [근본] 폴백 폰트의 ascent·descent가 TUI 폰트보다 커서 **그 줄만**
-        # 블록 높이가 14px → 20px(이모지) / 15px(한글)로 부풀었다(실측).
-        #
-        # [시도하고 버린 해법 — 전부 실측 무효]
-        # - 기본 폰트 교체(Cascadia/Menlo/Monaco/SF Mono/Andale): 폴백 대상이
-        #   같아서 전부 동일한 14/20/20/15/21 결과.
-        # - QTextBlockFormat.setLineHeight(Single/Fixed/Minimum/Proportional):
-        #   포맷은 저장되지만(lineHeight=14.0) QTextDocumentLayout이 레이아웃
-        #   단계에서 행 높이를 재계산해 무효.
-        # - QSS `line-height` / `-qt-line-height` / `-qt-line-height-type`:
-        #   Qt CSS가 미지원.
-        #
-        # [채택 — 폴백 글리프만 축소]
-        # 폴백 글리프(글리프가 본문 폰트에 없는 문자)만 행 높이가 6px
-        # (14→20) 튀므로 그 크기를 **이 OS에서 직접 측정**해 정한다
-        # (_calibrate_emoji_font). 나머지 언어는 손대지 않아 원본 크기로
-        # 자연스럽게 렌더된다 — 한글을 9px까지 축소하면 눈에 띄게 작아져
-        # 가독성을 해친다(사용자 보고).
-        #
-        # [폰트를 Cascadia Mono 하나로 고정한 이유 — 2026-10-05]
-        # 종전엔 이모지를 "Apple Color Emoji" 로 **명시 지정**했다. 그 결과
-        # 두 가지 문제가 생겼다.
-        #   1) 앱 코드에 OS 폰트 이름을 박아넣는다. 프로젝트 원칙은
-        #      "앱이 문자열과 좌표를 소유하고 Qt 가 최종 픽셀을 그린다" 이며,
-        #      폴백 선택은 Qt 몫이다. OS 이름을 넣으면 그 경계를 넘는다.
-        #      게다가 Qt는 없는 폰트를 요청하면 경고를 낸다(alias 팝레이션).
-        #   2) 어느 폰트를 골랐는지 확인하려면 QFontDatabase.families() 로
-        #      설치 폰트 **251개를 전수 조회**해야 했다(실측 65ms).
-        #
-        # [이모지 폰트 이름이 필요 없다는 실측 — 2026-10-05]
-        # 폴백 글리프의 행 높이는 '어느 폰트인지'가 아니라 **요청한 px** 로
-        # 정해진다. 본문 폰트(Cascadia Mono)만 지정하고 Qt 폴백에 맡긴
-        # 결과가 OS 폰트를 명시한 경우와 **픽셀 단위로 동일**했다(아래 실측).
-        #
-        #   본문 12px + 폴백 글리프 px | OS 폰트 명시 | Cascadia Mono 만
-        #   ---------------------------|--------------|----------------
-        #               12px            20.0          20.0
-        #               10px            17.0          17.0
-        #                9px            15.0          15.0
-        #                7px            14.0          14.0   ← 기준선
-        #
-        # 즉 이모지 폰트 이름은 어떤 정보도 추가하지 못한다. 본문 폰트만
-        # 지정하면 Qt 가 알아서 가장 적합한 OS 폰트를 그린다.
-        self._emoji_font = self._calibrate_emoji_font()
+        # [행 높이] 레이아웃이 고정하므로 폴백 글리프를 축소하지 않는다.
+        # 전량 원본 크기 렌더 — BUG-7 축소 기구는 LAY-4b에서 삭제 (실측 승인).
         # [LAY-1d] 행 기하 소유 — stock 레이아웃을 고정 행 레이아웃으로 교체 (§12).
         # NoWrap 문서는 textWidth가 0이라 줄 폭을 viewport에서 준다.
         # [소유권] setDocumentLayout 후에도 Python 래퍼를 살려둔다 —
@@ -909,21 +770,21 @@ class ConciseLogConsole:
                 if fitted is not None:
                     # [U18] 줄별 구간 색 — 좌우 선택을 따로 칠한다.
                     for text, color in _spans_to_segments(fitted):
-                        self._insert_split_emoji(cursor, text, color)
+                        self._insert_text(cursor, text, color)
                     if ell:
-                        self._insert_split_emoji(cursor, "…", LOG_COLOR_VALUE)
+                        self._insert_text(cursor, "…", LOG_COLOR_VALUE)
                 elif verbatim:
                     # [U14] 선택행 민트 — line_spans 없는 구 경로 폴백.
                     color = (LOG_COLOR_ACCENT if line.startswith("> ")
                              else LOG_COLOR_VALUE)
-                    self._insert_split_emoji(cursor, line, color)
+                    self._insert_text(cursor, line, color)
                 elif fg_color is not None:
-                    self._insert_split_emoji(cursor, line, fg_color)
+                    self._insert_text(cursor, line, fg_color)
                 else:
                     for seg_text, color in _line_segments(
                         line, is_error, is_status, verdict, spans
                     ):
-                        self._insert_split_emoji(cursor, seg_text, color)
+                        self._insert_text(cursor, seg_text, color)
         if verbatim:
             rows = list(row_ids) if row_ids is not None else []
             self._mark_verbatim_blocks(cursor, inserted, rows or None)
@@ -947,115 +808,16 @@ class ConciseLogConsole:
         except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
             pass
 
-    def _insert_split_emoji(self, cursor, text, color):
-        """텍스트를 이모지/일반 구간으로 나눠 삽입한다 (BUG-7 행 높이).
+    def _insert_text(self, cursor, text, color):
+        """텍스트를 본문 폰트 그대로 삽입한다.
 
-        [왜 나누는가] 이모지 글리프는 TUI 폰트에 없어 Qt가 Apple Color
-        Emoji로 폴백하고, 그 폰트의 ascent가 커서 **그 줄만** 행 높이가
-        14px → 20px로 튀었다(실측). 그래서 표의 줄 간격이 깨졌다.
-
-        [범위] 이모지만 조정한다. 한글·CJK 등은 OS 자국 폰트로 자연스럽게
-        렌더되도록 건드리지 않는다 — 원본 크기로 읽히는 게 중요하다.
+        [LAY-4b] 폴백 축소 삭제 — 행 높이는 레이아웃이 소유하므로 글리프를
+        줄이지 않는다. 전량 원본 크기 (파일럿 풀사이즈 실측 승인).
         """
-        base_font = self.te.font()
-        for chunk, is_emoji in _split_runs(text):
-            fmt = QTextCharFormat()
-            fmt.setFont(self._emoji_font if is_emoji else base_font)
-            fmt.setForeground(QColor(color))
-            cursor.insertText(chunk, fmt)
-
-    def _calibrate_emoji_font(self):
-        """폴백 글리프를 **이 OS에서** 행 높이에 맞게 축소한다.
-
-        [설계] 폴백 폰트의 ascent 는 OS·버전에 따라 달라 하드코딩할 수 없다.
-        그래서 기동 시 한 번 실제로 렌더해 잰다. 폰트 이름은 지정하지 않는다 —
-        Qt 가 알아서 가장 적합한 OS 폰트로 폴백한다(2026-10-05).
-
-        [방법] 기준선(순수 ASCII 줄의 실제 높이)을 먼저 구하고, 폴백 글리프를
-        TUI_FONT_PX부터 내려가며 넣어 실제 블록 높이가 기준선을 넘지 않는
-        **최대 px**를 고른다. 못 찾으면 _FIT_PX_MIN을 쓴다.
-
-        [비용] 기동 1회, 최대 8단계 = 수 ms(실측 33ms 전체).
-        [안전] 측정 실패는 렌더링을 막지 않는다 — None을 반환해 이모지가
-        본문 폰트로 자연스럽게 폴백 렌더된다(원래 동작으로 복귀).
-        """
-        if self.te.fontMetrics().height() <= 0:
-            return None
-        try:
-            # [왜 위젯을 쓰지 않는가] 측정용 QTextEdit(QWidget)를 띄우면
-            #   1) Qt가 font-family alias를 팝레이션해 66ms 경고를 낸다.
-            #   2) WA_DontShowOnScreen로도 app.exec()가 즉시 반환해 예약된
-            #      QTimer.singleShot(500, _start_update_check)이 발화되지 않아
-            #      기동 계약 테스트가 깨진다(실측: update_calls=0).
-            #   위젯 없는 QTextDocument는 창이 없으므로 이벤트 루프를 전혀
-            #   건드리지 않으면서 **동일한 값**을 준다(실측 emoji 12px=20.0
-            #   / 7px=14.0 — QTextEdit 경로와 정확히 일치).
-            base_fmt = QTextCharFormat()
-            base_fmt.setFont(self.te.font())
-
-            # [2026-10-05 — families() 전수 조회 제거]
-            # 종전엔 아래와 같았다:
-            #   installed = set(QFontDatabase.families())   # 설치 251개 전수 조회
-            #   present  = [f for f in EMOJI_FONTS if f in installed]
-            #   families = present or EMOJI_FONTS
-            # 그 조회는 **어떤 OS 이모지 폰트가 설치돼 있나** 를 알아내기
-            # 위한 것이었으나, 두 가지 이유로 불필요했다.
-            #   1) 후보가 3개뿐이다. 답은 OS 별 최대 1개이므로 251개를
-            #      뒤져서 '몇 개 중 하나'를 고르는 셈이다(실측 65ms).
-            #   2) 명시하지 않아도 Qt 가 폴백한다. 본문 폰트(Cascadia Mono)
-            #      만 지정했을 때의 행 높이가 OS 폰트를 명시한 경우와
-            #      **픽셀 단위로 동일**했다(20.0/17.0/15.0/14.0).
-            #      없는 폰트를 요청하면 오히려 alias 팝레이션 경고가 난다.
-            # 따라서 아래는 본문 폰트의 축소본만 쓴다 — Qt 폴백이 알아서
-            # 가장 적합한 OS 폰트로 이모지를 그린다.
-
-            def block_height(chunks):
-                """chunks=[(text, charFormat)] 를 넣어 첫 블록 높이를 잰다."""
-                doc = QTextDocument()
-                doc.setDocumentMargin(0)
-                cur = QTextCursor(doc)
-                for text, fmt in chunks:
-                    cur.setCharFormat(fmt)
-                    cur.insertText(text)
-                doc.setTextWidth(1000)
-                return doc.documentLayout().blockBoundingRect(doc.begin()).height()
-
-            def scaled_font(px):
-                """본문 폰트를 px 로 만든다 — OS 폰트 이름을 넣지 않는다.
-
-                [왜 이렇게 하는가] 폴백 글리프의 행 높이는 '어느 폰트인지'가
-                아니라 **요청한 px** 로 결정된다. Cascadia Mono 로 요청해도
-                Qt 가 알아서 OS 이모지 폰트로 폴백한다(실측: OS 폰트를
-                명시한 경우와 20.0/17.0/15.0/14.0 로 동일).
-                """
-                f = QFont(self.te.font())
-                f.setPixelSize(px)
-                return f
-
-            def shrink_height(px):
-                # 축소 대상 전종(이모지 + 반각)이 기준선에 들어가는 최대 px.
-                # 한쪽만 맞추면 다른 쪽이 튄다 (반각 19px 실측).
-                fmt = QTextCharFormat()
-                fmt.setFont(scaled_font(px))
-                return max(
-                    block_height(
-                        [("A", base_fmt), (EMOJI_SAMPLE, fmt), ("A", base_fmt)]
-                    ),
-                    block_height(
-                        [("A", base_fmt), (HALF_SAMPLE, fmt), ("A", base_fmt)]
-                    ),
-                )
-
-            # 기준선 — 본문 폰트만 있는 줄의 실제 높이
-            baseline = block_height([("AAA", base_fmt)])
-            chosen = None
-            for px in range(TUI_FONT_PX, _FIT_PX_MIN - 1, -1):
-                if shrink_height(px) <= baseline:
-                    chosen = px
-                    break
-            return scaled_font(chosen if chosen is not None else _FIT_PX_MIN)
-        except Exception:  # noqa: BLE001 — 보정 실패가 렌더를 막지 않게 한다
-            return None
+        fmt = QTextCharFormat()
+        fmt.setFont(self.te.font())
+        fmt.setForeground(QColor(color))
+        cursor.insertText(text, fmt)
 
     def reflow(self):
         """창 폭 변경 시 전체 재렌더링 — 버퍼의 원본 로그를 새 예산으로 다시 그린다.

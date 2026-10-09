@@ -18,7 +18,9 @@ def _doc(qapp):
     lay = TuiTextDocumentLayout(doc, ROW_H)
     doc.setDocumentLayout(lay)
     cur = QTextCursor(doc)
-    for i, txt in enumerate(["AAA", "A\U0001F3AEA", "A心A"]):
+    # 반각·실측 tall 행 포함 — 구 shrink 계약 코퍼스 승계 (LAY-4b).
+    for i, txt in enumerate(["AAA", "A\U0001F3AEA", "A心A", "AｶA",
+                             "ﾚよ″っ＜ぁっ､ζ､° / ｶゝ､ﾅねτ⊂"]):
         if i > 0:
             cur.insertBlock()
         cur.insertText(txt)
@@ -28,9 +30,9 @@ def _doc(qapp):
 
 def test_row_geometry_is_uniform(qapp):
     doc, lay = _doc(qapp)
-    assert doc.blockCount() == 3
-    assert lay.documentSize().height() == 3 * ROW_H
-    for n in range(3):
+    assert doc.blockCount() == 5
+    assert lay.documentSize().height() == 5 * ROW_H
+    for n in range(5):
         r = lay.blockBoundingRect(doc.findBlockByNumber(n))
         assert (r.y(), r.height()) == (n * ROW_H, ROW_H)
     assert lay.row_at(0.0) == 0
@@ -91,7 +93,7 @@ def test_frame_rect_covers_document(qapp):
     """frameBoundingRect — 루트 프레임은 문서 전체 (드래그 경로 실측)."""
     doc, lay = _doc(qapp)
     r = lay.frameBoundingRect(doc.rootFrame())
-    assert (r.y(), r.height()) == (0.0, 3 * ROW_H)
+    assert (r.y(), r.height()) == (0.0, 5 * ROW_H)
 
 
 def test_drag_path_does_not_raise(qapp):

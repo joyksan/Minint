@@ -373,17 +373,10 @@ class TestQueueBoundaryPolicy:
 
 
 class TestRowHeightInvariant:
-    """[v3.13.0 BUG-7] 이모지가 든 줄은 기준 행 높이를 유지해야 한다.
+    """행 높이는 레이아웃이 소유한다 — 어떤 글리프가 와도 전행 동일 (§12).
 
-    [근본 — 이모지를 지우는 게 아니라 크기를 보정한다]
-    제목에 이모지(게임기·커피잔 등)가 있으면 Qt가 Apple Color Emoji로
-    폴백한다. 그 폰트의 ascent가 커서 **그 줄만** 블록 높이가 14px -> 20px로
-    커진다(실측). 그래서 title 줄의 위아래 여백이 벌어지고 표가 흔들린다.
-    해법은 이모지 폰트만 축소해(런타임 자가 보정) 기준 행 높이에 맞춘다.
-
-    [한글은 손대지 않는다] 한글/다른 언어의 폴백은 차이가 1px 수준이다
-    (실측: 기준 14px vs 한글 15px). 1px는 눈에 거의 띄지 않지만 축소하면
-    글자가 원본 크기로 읽히지 않는다(사용자 요구). 그래서 원본 크기를 유지한다.
+    [LAY-4b] BUG-7 축소 기구 삭제. 폴백 메트릭이 행을 벌리던 시대의
+    등식 테스트(plain == half/emoji)는 레이아웃 균일로 그대로 통과한다.
     """
 
     LINE_PLAIN = "[04:40:57] ANAL   OK    YT    [Plain] no pictograph"
@@ -404,9 +397,13 @@ class TestRowHeightInvariant:
             c.append(line)
         qapp.processEvents()
         doc = c.te.document()
+        lay = doc.documentLayout()
         out, blk = [], doc.begin()
         while blk.isValid():
-            out.append(round(blk.layout().boundingRect().height(), 2))
+            # [LAY-4b] TUI 기하 기준 — QTextLayout.boundingRect(글리프 bounds)가
+            # 아니라 레이아웃이 산출한 행 rect다. 축소 삭제 후 글리프 bounds는
+            # 제각각이나 행 geometry는 균일하다 (§12).
+            out.append(round(lay.blockBoundingRect(blk).height(), 2))
             blk = blk.next()
         c.te.close()
         return out
@@ -494,7 +491,7 @@ class TestRowHeightInvariant:
         [사용자 요구] 한글 줄이 기준보다 1px 큰 것은 허용한다. 1px 차이는
         눈에 거의 띄지 않는 반면, 축소하면 글자가 작아져 가독성이 해친다.
         이 테스트는 한글이 본문보다 **작아지지 않는다**를 고정한다
-        (CJK_FIT_PX=9 같은 과도한 축소가 되돌아오면 이 단언이 잡는다).
+        (LAY-4b 이후 축소 기구 자체가 없으므로 자명하게 통과 — 재도입 방지용).
         """
         heights = self._block_heights(qapp, [self.LINE_CJK])
         plain = self._block_heights(qapp, [self.LINE_PLAIN])[0]
@@ -502,24 +499,6 @@ class TestRowHeightInvariant:
         assert heights[0] >= plain - 0.01, (
             f"한글이 축소되었다: plain={plain} cjk={heights[0]} (원본 크기 유지해야)"
         )
-
-    def test_emoji_split_preserves_text(self, qapp):
-        """이모지 줄에서 조정되는 것은 폰트이지 텍스트가 아니다.
-
-        글리프를 삭제해 정보를 잃는 방법이 아님을 고정한다.
-        """
-        from minint.ui.log_console import _split_runs, detect_emoji
-
-        assert detect_emoji("\U0001F3AE") is True
-        assert detect_emoji("a") is False
-        assert detect_emoji("\ub9e4") is False, "한글을 이모지로 판정하면 안 된다"
-        assert detect_emoji("ｶ") is True, "반각 카타카나는 20px 행 팽창범"
-        assert detect_emoji("￢") is False, "전각은 제외 유지"
-        assert detect_emoji("ﾡ") is True, "반각 한글도 17~20px 팽창범"
-        runs = _split_runs("a\U0001F3AEb")
-        assert runs == [("a", False), ("\U0001F3AE", True), ("b", False)], runs
-        assert "".join(r for r, _ in runs) == "a\U0001F3AEb", "원문 보존 실패"
-
 
 class TestConsoleFrameRemoved:
     """[v3.13.0 BUG-6] QTextEdit 네이티브 1px 프레임 제거.

@@ -116,34 +116,6 @@ class TestFlowLinesNoWrapFlag:
         assert len(_flow_lines(plain)) > 1
 
 
-class TestDetectEmojiFastPath:
-    """[perf] detect_emoji의 ASCII/CJK 조기 배제는 **판정을 바꾸지 않는다."""
-
-    def test_matches_reference_implementation(self):
-        """원본 로직(any over ranges)과 전 문자 비교 — 불일치 0건이어야 한다."""
-        from minint.ui.log_console import _EMOJI_RANGES, detect_emoji
-
-        def reference(ch):
-            cp = ord(ch)
-            return any(lo <= cp <= hi for lo, hi in _EMOJI_RANGES)
-
-        # ASCII 전부 + 한글/한자 전역 + 이모지 구간 + 특수 블록
-        samples = (list(range(0x3000)) + list(range(0xAC00, 0xD800))
-                   + list(range(0xF900, 0xFB00)) + list(range(0xFF00, 0x10000))
-                   + list(range(0x1F000, 0x1FB00))
-                   + [0xFE0F, 0x200D, 0x2600, 0x27BF, 0x2B00, 0x2BFF])
-        mismatch = [cp for cp in samples if detect_emoji(chr(cp)) != reference(chr(cp))]
-        assert not mismatch, f"조기 배제가 판정을 바꿨다: {[hex(c) for c in mismatch[:10]]}"
-
-    def test_known_samples(self):
-        """사용자가 실제로 만나는 문자만 확인 — 이모지·화살표·한글."""
-        from minint.ui.log_console import detect_emoji
-        for ch in ("🎮", "☕", "✅", "⚠"):
-            assert detect_emoji(ch) is True, f"{ch} 이모지로 인식되어야 한다"
-        for ch in ("A", "한", "글", "→", "│", "·"):
-            assert detect_emoji(ch) is False, f"{ch} 이모지가 아니다"
-
-
 class TestResizeBudgetPath:
     """[회귀 방지 v3.4.0] ui/log_console 렌더러 예산 재계산 경로.
 
