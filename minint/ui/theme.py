@@ -7,7 +7,7 @@ from PySide6.QtGui import QFont
 # Windows: DirectWrite 보정 필요 — px 단일화 + 힌팅 해제 + 회색조 AA + DemiBold 보상.
 # macOS: Core Text에 위임 — 힌팅/AA를 손대지 않고 시스템이 그리게 둔다.
 TUI_FONT_PX = 12
-TUI_ROW_H = 22.0  # visual row 고정 높이 (관측 최대 21px + 1, LAY-3b)
+TUI_ROW_H = 18.0  # visual row 고정 높이 (분포 실측 승인, LAY-3b)
 TUI_FONT_PT = 10  # 하위 호환용 참고값 (신규 코드는 TUI_FONT_PX 사용)
 TUI_FONT_QSS_PX = f"{TUI_FONT_PX}px"
 TUI_FONT_WEIGHT = QFont.Weight.DemiBold
