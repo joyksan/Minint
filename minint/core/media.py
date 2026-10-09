@@ -946,8 +946,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     cnt_strs = []
     for e in rows:
         c = e.get("count")
-        cnt_strs.append(f"({c})"
-                        if isinstance(c, int) and c > 0 else "")
+        cnt_strs.append(str(c) if isinstance(c, int) and c > 0 else "")
     cnt_w = max([len(c) for c in cnt_strs] + [0])
 
     lines: list = []
@@ -996,7 +995,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
                (f"{i + 1:02d} ", num_role), (f"{kind_cell} ", kind_role),
                (f"{dur_cell}  ", dur_role)]
         if cnt_w:
-            cnt_cell = f"{cnt_strs[i]:<{cnt_w}}"
+            cnt_cell = f"{cnt_strs[i]:>{cnt_w}}"
             head += f"{cnt_cell}  "
             seg.append((f"{cnt_cell}  ", "dim"))
         title = str(e.get("title") or "(untitled)")

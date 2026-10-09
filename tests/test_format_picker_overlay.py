@@ -1189,14 +1189,15 @@ def test_entry_table_dynamic_widths_and_count():
     ]
     lines, rids, sps = format_entry_table(rows)
     text = "\n".join(lines)
-    assert "3:20" in text and "1:02:00" in text and "(22)" in text
+    assert "3:20" in text and "1:02:00" in text and "22  " in text
+    assert "(22)" not in text
     for ln, sp in zip(lines, sps):
         if sp is not None:
             assert "".join(t for t, _ in sp) == ln
     # 개수 없는 표는 개수칸 없이 타이틀이 붙는다
     lines2, _, _ = format_entry_table(
         [{"title": "a", "kind": "video", "duration": 200, "url": "u1"}])
-    assert "(22)" not in "\n".join(lines2)
+    assert "3:20  a" in "\n".join(lines2)
 
 
 def test_entry_open_passes_playlist_count():
