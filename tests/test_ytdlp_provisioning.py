@@ -69,7 +69,7 @@ class TestInstallPathContract:
         """패키지 디렉터리 SSOT는 컴포넌트 폴더를 가리킨다."""
         assert Path(yt_dlp_package_dir()).name == "yt-dlp"
 
-    def test_package_dir_follows_platform_contract(self, monkeypatch):
+    def test_package_dir_follows_platform_contract(self, monkeypatch, tmp_path):
         """frozen 여부와 무관하게 writable_base() 아래다 (ADR-011).
 
         [왜 이걸 지키나] dev에서 `<repo>/` 아래로 새면 사용자 기기의 실제
@@ -79,8 +79,10 @@ class TestInstallPathContract:
         from minint.core import config
 
         monkeypatch.setattr(config, "is_frozen", lambda: True)
-        monkeypatch.setattr(config, "writable_base", lambda: "/tmp/cz-state")
-        assert config.yt_dlp_package_dir() == str(Path("/tmp/cz-state") / "yt-dlp")
+        # [Windows] 하드코딩 POSIX 경로는 os.path.join과 어긋난다 —
+        # 격리 디렉터리(tmp_path)로 OS 네이티브하게 단언한다.
+        monkeypatch.setattr(config, "writable_base", lambda: str(tmp_path))
+        assert config.yt_dlp_package_dir() == str(tmp_path / "yt-dlp")
 
     def test_env_override_works(self, monkeypatch, tmp_path):
         """진단/CI용 환경변수 오버라이드 — 수급을 안 건드리고 시험할 수 있어야 한다."""

@@ -8,6 +8,36 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-09 — v4.0.0 : POT 지연 기동 + Windows 개명 잔재 해소 (feat/fix)
+
+#### 변경
+
+- **POT 선행기동 폐지 (C)** — `_download_vod`의 무조건 기동을 제거.
+  public 정상분은 서버 대기 0초, 봇 차단 실패 + 서버 다운일 때만 기동 후
+  1회 재시도. 토큰 필요 판단은 yt-dlp POT 프레임워크에 위임 유지
+  (PLAYER 정책·GVS lazy·게이트 후 클라이언트 추가 — 벤더 소스 실측).
+  gated 영상은 main_window gate가 분석 info로 미리 띄운다. prewarm
+  stage-only 정책 불변.
+- **POT 진단 TUI 침묵 (A)** — `_ensure_pot_server_ready`의 `_log`를
+  F12 전용으로. `starting/waiting/ready` 3줄이 TUI를 오염시키던 위반 해소.
+  LogEvent passthrough 보존 (component_id·is_progress 유지).
+- **Windows 개명 잔재 7건** — ChzzkTube 시절 stale `__pycache__`가
+  엉뚱한 코드(ChzzkTube 경로)로 실행되던 것을 purge (traceback 위장 해소).
+  POSIX 고정 단언 3건(`ejs/node`·`ffmpeg_location`·`yt-dlp` 경로)→Path 동등,
+  exe 픽스처 2건(`ffmpeg.exe`·`node.exe`·`npm.cmd`), f5 `expanduser`
+  격리 (Windows는 HOME 무시 실측), `cz-state` 하드코딩→tmp_path.
+  `cz_*` 임시 prefix는 런타임 동작이라 유지.
+- **고아 미러 6건 삭제** — 실종 모듈 잔재
+  (`dialogs_countdown`·`header_bar`·`playlist`·`pot_manager`·`time_helper`·
+  `tool_log`, untracked 생성물).
+- **teardown abort 해소** — 디바운스(600ms) 펜딩 타이머가 teardown 펌핑에
+  발화해 진짜 AnalyzeWorker를 띄우던 경합을 QThread.start 스파이로 확정.
+  conftest autouse 회수 (타이머 정지 + 협력 중단 + 유한 대기, terminate
+  금지). closeEvent의 다이얼로그 없는 부분 mirrors.
+- **회귀** — 신규 5건(`test_pot_lazy_spawn`). Suite 1588 passed /
+  33 skipped / ruff 0건. 잔여 실패 0건 (f5·v38·binary·provisioning·
+  mirrors·analysis_retry 전량 해결; QThread abort 소멸).
+
 ### 2026-10-09 — v4.0.0 : 주석 과잉 정리 slices 1–6 (refactor)
 
 #### 변경

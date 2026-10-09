@@ -1099,7 +1099,9 @@ class TestNoPathDuplication:
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
         rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
-        target = _isolated / rel / "bin" / "ffmpeg"
+        # [Windows] 실배포물은 ffmpeg.exe — POSIX 고정명은 리졸버와 어긋난다.
+        exe_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        target = _isolated / rel / "bin" / exe_name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("x")
         target.chmod(0o755)
@@ -1273,19 +1275,22 @@ class TestAllFourHaveOneLocation:
 
         base = _isolated / "node"
         (base / "bin").mkdir(parents=True)
-        (base / "bin" / "node").write_text("x")
-        (base / "bin" / "npm").write_text("x")
+        # [Windows] 실배포물은 node.exe + npm.cmd — POSIX 고정명은 리졸버와 어긋난다.
+        node_name = "node.exe" if sys.platform == "win32" else "node"
+        npm_name = "npm.cmd" if sys.platform == "win32" else "npm"
+        (base / "bin" / node_name).write_text("x")
+        (base / "bin" / npm_name).write_text("x")
         (base / "lib").mkdir()
         # 엉뚱한 곳에 있는 npm — 선택되면 안 된다
         (base / "lib" / "npm").write_text("x")
-        for p in base.rglob("node"):
+        for p in base.rglob(f"{node_name}*"):
             p.chmod(0o755)
         monkeypatch.setattr(node_provider, "get_writable_base", lambda: str(_isolated))
 
         exe = node_provider.node_exe(probe_version=False)
         npm = node_provider.npm_exe()
-        assert exe == base / "bin" / "node", f"정해진 한 곳이 아니다: {exe}"
-        assert npm == base / "bin" / "npm", f"npm이 node와 다른 자리다: {npm}"
+        assert exe == base / "bin" / node_name, f"정해진 한 곳이 아니다: {exe}"
+        assert npm == base / "bin" / npm_name, f"npm이 node와 다른 자리다: {npm}"
         assert isinstance(npm, Path), (
             f"npm_exe()는 Path를 반환해야 한다 (node_exe()와 동일 계약) — "
             f"실제 {type(npm).__name__}"

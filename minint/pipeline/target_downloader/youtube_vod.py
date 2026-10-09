@@ -65,10 +65,17 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
         return True
 
     def _log(msg):
+        # [A] TUI 침묵 — POT 내부 진단(기동/대기/마감)은 F12 전용이다.
+        # TUI용 "starting..."은 main_window gate 경로(gated일 때만)가 맡는다.
+        from minint.core.diagnostics.log_event import LogEvent
+
+        if isinstance(msg, LogEvent):
+            raw_log.raw("dl", msg, to_tui=False)
+            return
         raw_log.raw(
             "dl",
             _pe.emit_event("DL", "RUN", "POT", str(msg)[:80]),
-            to_tui=True,
+            to_tui=False,
         )
 
     def _heartbeat():
@@ -121,6 +128,16 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
 
     _log("pot server timeout")
     return False
+
+
+def _pot_alive() -> bool:
+    """POT 서버 생존 여부 — 반응형 승격의 중복 기동 방지용 (판정 없음)."""
+    try:
+        from minint.infra.po_client import server_ping
+
+        return bool(server_ping())
+    except Exception:  # noqa: BLE001 — 핑 실패는 미기동으로 (PO 없이 진행)
+        return False
 
 
 def _emit_vod_success(ctx, info: dict) -> None:
@@ -406,9 +423,12 @@ def _download_vod(ctx, url: str) -> bool | str:
         return "skip"
 
     # 2. 단일 호출 (클라이언트 지정 없음 — 순정 체인이 스스로 폴백한다)
-    #    [F3] 주입은 플러그인이 하지만 서버는 앱이 미리 준비한다 —
-    #    플러그인은 GET/POST만 하고 띄우지 않는다(ADR-008). 반환값은
-    #    주입 여부였으므로 버리고, 기동 부수효과만 취한다.
+    #    [F3] 주입은 플러그인이 하지만 서버는 필요할 때만 띄운다 (C).
+    #    토큰 필요 판단은 yt-dlp POT 프레임워크의 몫이다 — 앱이 미리
+    #    띄우면 public 영상도 매번 10초를 낸다(실측). gated 영상은
+    #    main_window gate가 분석 info로 미리 띄우고, 여기는 봇 차단
+    #    실패 후 반응형으로만 띄운다. 플러그인은 GET/POST만 하고
+    #    띄우지 않는다(ADR-008).
     # [R1] 병합 여부 명시 — hook finished 조각 판정의 유일한 근거.
     # 입력 구조로 직접 판정한다 (audio_only면 단일, 아니면 병합).
     # 자신이 만든 selector 문자열 재매칭 금지 (R6).
@@ -416,8 +436,18 @@ def _download_vod(ctx, url: str) -> bool | str:
         ctx._merge_expected = not bool(ctx.cfg.get("audio_only"))
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
         pass
-    _ensure_pot_server_ready(ctx)
     success, result = _try_download(ctx, url)
+
+    if not success:
+        _err = result if isinstance(result, Exception) else Exception(str(result))
+        # [C] 반응형 승격 — 첫 시도가 봇 차단으로 깨지고 서버가 내려가
+        # 있으면 기동 후 딱 1회 재시도한다. public 정상분은 여기를 안 탄다.
+        if (
+            _is_retryable_bot_error(_err)
+            and not _pot_alive()
+            and _ensure_pot_server_ready(ctx)
+        ):
+            success, result = _try_download(ctx, url)
 
     if success:
         info = result

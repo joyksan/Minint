@@ -105,6 +105,97 @@ def isolate_raw_log() -> Generator[None, None, None]:
     raw_log.flush(timeout=0.2)
 
 
+def _reap_one_main_window(win) -> None:
+    """창 1개의 잔여 타이머·워커를 조용히 회수한다 (raise 금지)."""
+    # 1. stray spawn 차단 — 펜딩 디바운스가 teardown 펌핑에 발화 금지.
+    for timer in (
+        getattr(win, "analyze_timer", None),
+        getattr(getattr(win, "action_bar", None), "_analyze_timer", None),
+    ):
+        try:
+            if timer is not None:
+                timer.stop()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+    # 2. 분석 워커 협력 중단 (대기 없음 — 3에서 유한 대기).
+    try:
+        ctrl = getattr(win, "ctrl", None)
+        if ctrl is not None and hasattr(ctrl, "abandon_analysis"):
+            ctrl.abandon_analysis()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    # 3. 실행 중 분석 워커 유한 대기 — terminate 금지 (§62).
+    try:
+        w = getattr(getattr(win, "ctrl", None), "worker_analyze", None)
+        if w is not None:
+            try:
+                w._canceled = True
+            except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+                pass
+            try:
+                if w.isRunning():
+                    w.wait(8000)
+            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+                pass
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    # 4. POT 워커 — prod closeEvent와 같은 cancel (유한 대기 내장).
+    try:
+        pm = getattr(win, "_pot_manager", None)
+        if pm is not None and hasattr(pm, "is_busy") and pm.is_busy():
+            pm.cancel()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    # 5. update 워커 — 실행 중일 때만 정리.
+    try:
+        uw = getattr(win, "update_worker", None)
+        if uw is not None and uw.isRunning():
+            if hasattr(uw, "cancel"):
+                uw.cancel()
+            else:
+                uw.wait(5000)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+
+
+@pytest.fixture(autouse=True)
+def reap_main_window_strays():
+    """실 MainWindow 잔여 타이머·워커 회수 — teardown abort 방지.
+
+    [실측 결함] 액션바 디바운스 타이머(600ms)가 테스트 종료 뒤 teardown
+    펌핑 때 발화해 진짜 AnalyzeWorker를 띄우고, 프로세스 종료와 경합해
+    `QThread: Destroyed while thread '' is still running` qFatal로
+    스위트 전체가 exit 1이 됐다
+    (test_analysis_timeout + test_analyze_backfill 2건 조합으로 재현,
+    QThread.start 스파이로 생성 경로 확정).
+    테스트는 hide()+deleteLater()만 하고 closeEvent를 거치지 않으므로
+    앱의 정상 종료 수순이 작동하지 않는다 — closeEvent의 다이얼로그
+    없는 부분(타이머 정지 + 협력 중단 + 유한 대기)만 mirrors한다.
+    terminate 금지 (§62).
+    """
+    yield
+    try:
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+    except Exception:  # noqa: BLE001 — Qt 없이 종료
+        return
+    if app is None:
+        return
+    try:
+        wins = list(app.topLevelWidgets())
+    except Exception:  # noqa: BLE001 — 조회 실패 무시
+        return
+    for win in wins:
+        # 실제 MainWindow만 — duck typing (import 없이 FakeWindow 제외).
+        if not (hasattr(win, "ctrl") and hasattr(win, "action_bar")):
+            continue
+        try:
+            _reap_one_main_window(win)
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
+
 @pytest.fixture
 def live(monkeypatch, tmp_path):
     """치지직 라이브 테스트용 전체 모킹 픽스처."""

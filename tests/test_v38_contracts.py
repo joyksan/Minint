@@ -97,7 +97,8 @@ class TestEnvironmentIsolation:
         # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
         monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
         opts = client_opts._apply_ffmpeg_opts({})
-        assert opts["ffmpeg_location"] == "/iso/ffmpeg"
+        # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
+        assert Path(opts["ffmpeg_location"]) == Path("/iso/ffmpeg")
         assert isinstance(opts["ffmpeg_location"], str), (
             f"yt-dlp opts는 str 계약이다: {type(opts['ffmpeg_location'])}"
         )
@@ -517,7 +518,8 @@ class TestAnalTuiSpec:
         # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
         monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
         opts = client_opts._apply_ffmpeg_opts({})
-        assert opts["ffmpeg_location"] == "/iso/ffmpeg"
+        # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
+        assert Path(opts["ffmpeg_location"]) == Path("/iso/ffmpeg")
         assert isinstance(opts["ffmpeg_location"], str), (
             f"yt-dlp opts는 str 계약이다: {type(opts['ffmpeg_location'])}"
         )

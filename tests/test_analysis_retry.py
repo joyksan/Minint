@@ -45,7 +45,8 @@ def test_ejs_opts_injects_node_runtime(monkeypatch):
     )
     opts = client_opts._apply_ejs_opts({})
     node_path = opts["js_runtimes"]["node"]["path"]
-    assert node_path == "/fake/bin/node"
+    # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
+    assert Path(node_path) == Path("/fake/bin/node")
     assert isinstance(node_path, str), (
         f"js_runtimes는 str 계약이다: {type(node_path)}"
     )

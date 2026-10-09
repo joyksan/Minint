@@ -44,6 +44,20 @@ def test_dep_paths_identical_across_platform_and_mode(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
 
+    # [Windows] os.path.expanduser("~")는 HOME을 무시하고 USERPROFILE을 본다
+    # (실측). darwin/linux 분기의 격리가 깨지므로 테스트 범위에서 고정한다.
+    _real_expanduser = os.path.expanduser
+
+    def _isolated_expanduser(p):
+        s = os.fspath(p)
+        if s == "~":
+            return str(home)
+        if s.startswith(("~/", "~\\")):
+            return str(home) + s[1:]
+        return _real_expanduser(p)
+
+    monkeypatch.setattr(os.path, "expanduser", _isolated_expanduser)
+
     seen: dict[str, dict[str, str]] = {}
     for platform in _PLATFORMS:
         for frozen in (False, True):
