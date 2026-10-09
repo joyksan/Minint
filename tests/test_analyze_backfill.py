@@ -189,3 +189,23 @@ def test_probe_timeout_returns_none(monkeypatch, qapp):
         lambda url, opts: threading.Event().wait(30))
     assert w._probe_one("https://u/1", {}, secs=1) is None
     assert time.perf_counter() - started < 10, "벽시계 미동작"
+
+
+def test_backfill_skips_playlist_tabs(monkeypatch, qapp):
+    """P9 — YoutubeTab은 통째 probe 금지 (full 추출 폭포 방지)."""
+    w = _worker()
+    calls = []
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: calls.append(url) or {"duration": 50})
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+    monkeypatch.setattr(raw_mod, "raw", lambda *a, **k: None)
+    entries = [
+        {"title": "pl", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=x"},
+        {"title": "v", "ie_key": "Youtube", "url": "https://youtu.be/v"},
+    ]
+    out = w._backfill_entry_durations(entries)
+    assert calls == ["https://youtu.be/v"]
+    assert out[0].get("duration") is None
+    assert out[1].get("duration") == 50

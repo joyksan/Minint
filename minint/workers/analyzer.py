@@ -307,8 +307,12 @@ class AnalyzeWorker(QThread):
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics import raw_log_handler as raw_log
 
+        # [P9] YoutubeTab(플리)은 단일 duration이 없다 — 통째 probe 금지.
+        # 플리 1개 full 추출이 멤버 전체 full 추출이라 터미널 로그처럼
+        # 22개씩 visionos+m3u8을 돌게 된다. 멤버 시간은 전개 flat이 준다.
         missing = [e for e in entries
-                   if not isinstance(e.get("duration"), (int, float))]
+                   if not isinstance(e.get("duration"), (int, float))
+                   and str(e.get("ie_key") or "") != "YoutubeTab"]
         if not missing:
             return entries
         total = len(missing)
@@ -495,10 +499,10 @@ class AnalyzeWorker(QThread):
                     entries = [e for e in (info.get("entries") or []) if e]
                     # [P1] duration 없는 항목 backfill — (n/N) 진척 + 취소 체크.
                     # 중단 시 부분 채움 그대로 반환하고 결과는 발행하지 않는다.
-                    entries = self._backfill_entry_durations(entries)
+                    expanded = self._expand_nested_playlists(entries)
                     if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                         return
-                    expanded = self._expand_nested_playlists(entries)
+                    entries = self._backfill_entry_durations(entries)
                     if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                         return
                     title = info.get("title") or "playlist/channel"
