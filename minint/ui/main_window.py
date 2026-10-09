@@ -301,6 +301,10 @@ class MainWindow(QMainWindow):
         # 이 플래그가 게이트를 막는 SSOT다.
         self._analysis_failed = False
         self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
+        self._last_dl_key = None
+        self._last_dl_seq = None
+        self._last_dl_aborted = False
+        self._dl_epoch = 0
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
@@ -1039,6 +1043,7 @@ class MainWindow(QMainWindow):
             if self.ctrl.state.canceled:
                 return
             self.ctrl.request_cancel()
+            self._last_dl_aborted = True
             # [P7/4줄 계약] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 —
             # 줄 누적 방지. 바는 그 시점 %에서 멈추고 msg만 상태를 말한다.
             # 게이지 없이 내면 바가 사라져 재시작 근거가 없어지므로
@@ -2523,18 +2528,32 @@ class MainWindow(QMainWindow):
         # 다운로드로 가 0% 동결·abort 무응답(콘솔 ffmpeg 잔류)이 됐다.
         # 같은 분석 세대의 live만 승격하고 나머지는 원본 그대로 둔다.
         targets = self._attach_live_info(targets)
-        # [바 세대 교체 — 사용자 확정 2026-10-10] 배치 키(URL)가
-        # 바뀌면 이전 배치 슬롯을 굳히고 새 바를 연다. 같은 batch 재시작은
-        # Enter 재분석(_analysis_seq 증가)과 무관하게 URL이 같으면 키가
-        # 같아 굳히지 않고 같은 슬롯을 0부터 재사용한다.
-        # Start는 IDLE에서만 되므로 옛 배치는 끝난 상태다. 분석
-        # separator에서는 굳히지 않는다 — 도는 배치가 있으면 그 틱이
-        # 새끼줄을 낳는다 (실측).
+        # [바 세대/슬롯 관리 — 사용자 확정 2026-10-10]
+        # 한 번의 URL 입력 및 분석(run_analysis)으로 시작된 작업 단위가 하나의 batch다.
+        # 분석이 끝나고 줄바꿈하여 새로 등장한 batch는 새로운 id의 bar(_dl_epoch 증가 + detach)를 가져야 한다.
+        # 예외 1: URL 유지한 채로 녹화 중단(abort)했다가 재개했을 때는 bar 재활용 (동일 seq + 동일 key + aborted 상태)
+        # 예외 2: 다중다운로드(플레이리스트/배치)는 단일 spawn_worker 내에서 bar 재활용
         try:
             _key = tuple(getattr(t, "url", t) for t in targets)
         except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)
             _key = None
-        if _key is not None and _key != getattr(self, "_last_dl_key", None):
+
+        current_seq = (
+            int(getattr(self, "_analysis_seq", 0) or 0),
+            int(getattr(self, "_extracted_seq", 0) or 0),
+        )
+        last_key = getattr(self, "_last_dl_key", None)
+        last_seq = getattr(self, "_last_dl_seq", None)
+        was_aborted = getattr(self, "_last_dl_aborted", False)
+
+        is_same_batch = (
+            last_key is not None
+            and _key == last_key
+            and current_seq == last_seq
+            and was_aborted
+        )
+
+        if not is_same_batch:
             try:
                 _detach = getattr(getattr(self, "console", None),
                                   "detach_batch_slots", None)
@@ -2546,13 +2565,18 @@ class MainWindow(QMainWindow):
                 # [슬롯 세대] 새 배치는 새 ID를 판다 (`dl_progress#N`).
                 # 고정 ID를 재사용하면 새 틱이 옛 블록 바를 제자리에서
                 # 덮는다 (실측: 4번째가 3번째 바를 잡아먹음). 같은 batch
-                # 재시작은 키가 같아 세대를 유지하고 같은 슬롯을 쓴다.
+                # 재시작(녹화 중단 후 재개)은 세대를 유지하고 같은 슬롯을 쓴다.
                 # 첫 배치는 0세대(기본 ID 그대로, 하위 호환).
-                if getattr(self, "_last_dl_key", None) is not None:
+                if last_key is not None or last_seq is not None:
                     self._dl_epoch = int(getattr(self, "_dl_epoch", 0) or 0) + 1
                 self._last_dl_key = _key
+                self._last_dl_seq = current_seq
+                self._last_dl_aborted = False
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
+        else:
+            self._last_dl_aborted = False
+
         try:
             _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
@@ -3368,6 +3392,7 @@ class MainWindow(QMainWindow):
         # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
         # 연속이므로 같은 큐에 속한다.
         self.ctrl.on_download_finished(success_count, fail_count)
+        self._last_dl_aborted = False
         self.update_ui_state()
 
         if success_count > 0:
@@ -3399,6 +3424,7 @@ class MainWindow(QMainWindow):
         success_count = event.success_count
         fail_count = event.fail_count
         self.ctrl.on_download_finished(success_count, fail_count)
+        self._last_dl_aborted = False
         self.update_ui_state()
 
         if success_count > 0:

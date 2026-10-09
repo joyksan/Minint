@@ -256,5 +256,20 @@
        - `_terminate_analyzer()` 호출 시 워커 참조가 없더라도 `_set_analyzing(False)`를 보장하여 analyzing 상태 잔류를 방지한다.
     3. **하위 호환 및 테스트 목 보호**: 테스트 대역(`_DlFake`, `_toggle_fake`) 깨짐 방지를 위해 `hasattr(self, "run_analysis") and callable(self.run_analysis)` 가드를 적용한다.
   - [회귀 방지] `tests/test_analyze_state.py` (`test_toggle_download_chains_analysis_if_not_analyzed`, `test_toggle_download_chains_analysis_if_canceled`, `test_toggle_download_proceeds_when_analyzed`, `test_url_clear_isolates_extracted_data_and_base_url`).
+- [ ] 74. **배치 세대 분리와 진행 바 슬롯 재활용 경계 불변식 (2026-10-10 실측)**:
+  - **증상**: 동일한 URL을 재입력하여 분석(Enter/포맷 변경) 후 줄바꿈되어 새 카드가 출력된 새 배치에서 Start를 눌렀을 때, 새 배치 아래에 바가 생성되지 않고 직전 배치의 바(`dl_progress`)를 덮어쓰거나 0%로 재활용함 (실측: 1번째 144p 완료 바 위에 2번째 144p 또는 3번째 2160p 틱이 덮어쓰여 2·3번째 배치는 바가 소실됨).
+  - **원인**:
+    - `_start_download`가 슬롯 굳히기(`detach_batch_slots`) 및 세대 ID 생성(`_dl_epoch += 1`) 여부를 오직 URL 튜플 동등성(`_key != _last_dl_key`)으로만 판정함.
+    - URL이 동일하면 재분석(`_analysis_seq`/`_extracted_seq` 증가) 및 줄바꿈 여부와 상관없이 이전 배치의 `_dl_epoch`를 재사용하여 이전 배치의 화면 슬롯을 제자리에서 덮어씀.
+  - **불변식 및 해결 규칙**:
+    1. **배치 경계 정의**: 한 번의 앱 내 URL 입력 및 분석(`run_analysis`)으로 시작된 작업 단위가 하나의 batch다. 분석이 끝나고 줄바꿈하여 새로 등장한 batch는 무조건 새로운 id의 bar(`_dl_epoch` 증가 + `detach_batch_slots`)를 가져야 한다.
+    2. **바 재활용 예외 조건 (단 2가지)**:
+       - **예외 1 (녹화 중단 후 재개)**: URL을 유지한 채 라이브 녹화가 중단(`abort_download`, `_last_dl_aborted=True`)된 후, 새 분석 없이 동일 URL로 Start를 눌러 재개하는 경우에만 기존 슬롯(`_dl_epoch` 유지, detach 안 함)을 재활용한다.
+       - **예외 2 (다중 다운로드)**: 플레이리스트/배치 타겟은 단일 `spawn_worker` 실행 내에서 동일 `_slot_epoch`를 공유하여 항목별로 바를 재활용한다.
+    3. **판정식**:
+       `is_same_batch = (_last_dl_key is not None and _key == _last_dl_key and current_seq == _last_dl_seq and _last_dl_aborted)`
+       동일 세션 재개가 아니면 무조건 이전 슬롯을 굳히고(`detach_batch_slots`) 새 ID(`_dl_epoch += 1`)를 발급한다.
+  - [회귀 방지] `tests/test_analysis_queue.py` (`test_new_analysis_gets_new_bar_even_for_same_url`, `test_aborted_batch_restart_reuses_bar_slot`, `test_four_batches_keep_own_bars`).
+
 
 

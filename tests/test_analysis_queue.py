@@ -141,11 +141,11 @@ def test_new_analysis_cuts_running_batch(qapp):
             win.deleteLater()
 
 
-def test_batch_key_is_url_not_analysis_seq(qapp):
-    """배치 키는 URL — Enter 재분석해도 같은 URL이면 같은 슬롯.
+def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
+    """새 분석은 동일 URL이어도 새 바 ID를 갖는다.
 
-    재시작(같은 URL)은 분석이 다시 돌아도(_analysis_seq 증가) 0부터
-    재사용하고, 다른 URL이면 옛 바를 굳히고 새 바를 연다.
+    분석이 끝나고 줄바꿈하여 새로 등장한 batch는 새 id의 bar를 가져야 한다.
+    새 분석(_analysis_seq 증가)이 돌면 이전 배치를 굳히고 새 바를 연다.
     """
     from PySide6.QtTest import QTest
 
@@ -165,20 +165,65 @@ def test_batch_key_is_url_not_analysis_seq(qapp):
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
                 win._analysis_seq = 1
                 win._start_download(["https://youtu.be/aaa"], "auto", "auto")
-                win._analysis_seq = 2  # Enter 재분석이 돌아도
+                _bars(win)  # 매 기동마다 배수 펌프 — 몰아보내기 유실 방지
+                win._analysis_seq = 2  # Enter 재분석이 돌면 새 batch
                 win._start_download(["https://youtu.be/aaa"], "auto", "auto")
                 bars = _bars(win)
-                # 같은 URL은 같은 세대 ID를 재사용한다.
-                assert len(bars) == 1, bars
-                assert bars[0].get("component_id") == "dl_progress", bars
-                win._analysis_seq = 3
-                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
-                bars = _bars(win)
+                # 동일 URL이라도 재분석되면 새 세대 ID를 생성한다.
                 assert len(bars) == 2, bars
                 assert bars[0].get("component_id") == "dl_progress", bars
                 assert bars[1].get("component_id") == "dl_progress#1", bars
                 assert bars[0]["is_progress"] is False, "옛 바 미동결"
                 assert bars[1]["is_progress"] is True
+
+                win._analysis_seq = 3
+                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                bars = _bars(win)
+                assert len(bars) == 3, bars
+                assert bars[2].get("component_id") == "dl_progress#2", bars
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
+def test_aborted_batch_restart_reuses_bar_slot(qapp):
+    """녹화 중단(abort) 후 URL 유지한 채 재개 시 bar 재활용.
+
+    새 분석 없이 중단된 배치를 재개하는 경우는 동일 세대 ID를 유지하여
+    진행 바를 재활용한다.
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    def _bars(win):
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        return [e for e in win.console._buffer
+                if (e.get("component_id") or "").startswith("dl_progress")]
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+                win._analysis_seq = 1
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                bars = _bars(win)
+                assert len(bars) == 1
+                assert bars[0].get("component_id") == "dl_progress"
+
+                # 다운로드 중단 (ESC / abort)
+                win.abort_download()
+                assert win._last_dl_aborted is True
+
+                # 새 분석 없이 동일 URL로 Start 재개
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                bars = _bars(win)
+                # 동일 배치의 재개이므로 슬롯 재활용
+                assert len(bars) == 1, bars
+                assert bars[0].get("component_id") == "dl_progress", bars
         finally:
             win.hide()
             win.deleteLater()
