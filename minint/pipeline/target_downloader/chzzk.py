@@ -134,11 +134,20 @@ def _pick_chzzk_format(ctx, formats: list) -> dict | None:
 
     [실측] API는 최상위 `stream_url`을 절대 안 준다. 포맷별 `url`이
     진짜 스트림이다. 라이브 핸들러(아래)와 같은 선택 규칙을 쓴다.
+
+    [A-3] 오디오 전용 모드면 오디오 선택(a_sel)이 우선 — 파생 오디오행이
+    비디오행과 같은 id를 공유하므로 어느 쪽으로 골라도 같은 파일에 닿는다.
+    일반 모드는 기존대로 비디오 선택 우선 (합성 1파일 수신).
     """
     usable = [f for f in (formats or []) if f.get("url")]
     if not usable:
         return None
-    selection = str(getattr(ctx, "v_sel", None) or "auto").strip()
+    v_sel = str(getattr(ctx, "v_sel", None) or "").strip()
+    a_sel = str(getattr(ctx, "a_sel", None) or "").strip()
+    if (getattr(ctx, "cfg", None) or {}).get("audio_only"):
+        selection = a_sel or v_sel or "auto"
+    else:
+        selection = v_sel or "auto"
     if selection and selection != "auto":
         for fmt in usable:
             if str(fmt.get("id")) == selection:
@@ -199,6 +208,28 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         return False
 
 
+def _select_chzzk_live_format(ctx, formats: list) -> dict:
+    """라이브 포맷 선택 — `_pick_chzzk_format`과 같은 선택 규칙 (A-3).
+
+    선택 id가 있으면 그 포맷, 없으면 해상도 상한 내 최고 화질.
+    오디오 전용 모드면 오디오 선택(a_sel) 우선 — 파생 오디오행이 같은 id를
+    공유하므로 같은 스트림에 닿는다. 후보가 비면 기존대로 RuntimeError.
+    """
+    selection = str(ctx.v_sel or "auto").strip()
+    if (ctx.cfg or {}).get("audio_only"):
+        a_sel = str(getattr(ctx, "a_sel", None) or "").strip()
+        selection = a_sel or selection
+    if selection and selection != "auto":
+        formats = [fmt for fmt in formats if str(fmt.get("id")) == selection]
+    else:
+        limit = str(ctx.cfg.get("max_video_res") or "none")
+        if limit.isdigit():
+            formats = [fmt for fmt in formats if 0 < (fmt.get("height") or 0) <= int(limit)]
+    if not formats:
+        raise RuntimeError("chzzk live format unavailable")
+    return max(formats, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
+
+
 def _download_chzzk_live(ctx, url: str) -> bool:
     """치지직 API의 HLS 포맷을 FFmpeg stdout 릴레이로 녹화한다."""
     import os
@@ -210,16 +241,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     if info.get("live_status") != "PROGRESS":
         raise RuntimeError("chzzk live offline")
     formats = [fmt for fmt in info.get("formats", []) if fmt.get("url")]
-    selection = str(ctx.v_sel or "auto").strip()
-    if selection and selection != "auto":
-        formats = [fmt for fmt in formats if str(fmt.get("id")) == selection]
-    else:
-        limit = str(ctx.cfg.get("max_video_res") or "none")
-        if limit.isdigit():
-            formats = [fmt for fmt in formats if 0 < (fmt.get("height") or 0) <= int(limit)]
-    if not formats:
-        raise RuntimeError("chzzk live format unavailable")
-    fmt = max(formats, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
+    fmt = _select_chzzk_live_format(ctx, formats)
     if not ctx._meta_logged:
         _pe.emit_chzzk_header(ctx, info, fmt)
     out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg))

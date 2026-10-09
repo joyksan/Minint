@@ -110,7 +110,7 @@ uv run ruff check minint/ scripts/ tests/
 - [x] **A-2 선택기 오디오 목록만** (YouTube-LIVE는 제외 — 레코더 구조상 불가):
   오디오만 모드에서 포맷 선택기는 AUDIO 열만 표시. VIDEO 열 제거 시
   `picker_audio_start`·클릭 매핑·`row_ids` 동반 수정 여부 grep. DoD: pick 테스트 전량.
-- [ ] **A-3 치지직 V+A 분리 목록** (비디오·클립·라이브): 현재 결합형(V+A 한 행)을
+- [x] **A-3 치지직 V+A 분리 목록** (비디오·클립·라이브): 현재 결합형(V+A 한 행)을
   v/a 분리 목록으로 만든다. 분석기(`analyze_chzzk_*`)가 무엇을 주는지 착수 전
   전수 grep — 분리 정보가 없으면 목록 생성 불가이므로 A-3가 전체 선행 조건.
   DoD: 분리 목록 단위 테스트 + 수동 pick 1건.

@@ -2127,6 +2127,17 @@ class MainWindow(QMainWindow):
         self.btn_change.setEnabled(state == AppState.IDLE)
         self.btn_settings.setEnabled(True)
 
+        # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
+        # 모델리스라 다운로드 시작 후에도 설정창이 살아있을 수 있다.
+        try:
+            dlg = getattr(self, "settings_dlg", None)
+            if dlg is not None and dlg.isVisible():
+                gate = getattr(dlg, "refresh_state_gate", None)
+                if callable(gate):
+                    gate()
+        except Exception:  # noqa: BLE001, S110 — 게이트 실패가 상태 갱신을 막지 않음
+            pass
+
         # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
         # 상태 줄 덮어쓰기는 ConciseLogConsole.append()가 단독 소유한다.
         # 이전엔 run_analysis()이 끝나는 update_ui_state() → reset_status_flag()
@@ -3301,6 +3312,29 @@ class MainWindow(QMainWindow):
             to_tui=False,
         )
         self.update_ui_state()
+
+    def refresh_analysis_card(self):
+        """설정(audio_only) 토글 시 분석 카드 2행 재렌더 — IDLE+분석済み 한정.
+
+        호출부(설정 다이얼로그 게이트)가 IDLE을 보증한다. 여기서도 분석
+        데이터 유무만 본다 — 상태 판정은 게이트가 소유한다. 저장된 선택이
+        현 URL 것이면 그것을, 아니면 선두 포맷으로 그린다.
+        """
+        data = getattr(self, "extracted_data", None) or {}
+        v_list = data.get("v_list", [])
+        a_list = data.get("a_list", [])
+        if not (v_list or a_list):
+            return
+        url = getattr(self, "base_anim_url", "") or ""
+        v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
+        if (not v_id or v_id == "auto") and v_list:
+            v_id = str(v_list[0].get("format_id") or v_list[0].get("id") or "")
+        if (not a_id or a_id == "auto") and a_list:
+            a_id = str(a_list[0].get("format_id") or a_list[0].get("id") or "")
+        if not v_id and not a_id:
+            return
+        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
+        self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
 
     def _spec_component_id(self) -> str:
         """분석 카드 2행의 component_id — 세대별 분리.

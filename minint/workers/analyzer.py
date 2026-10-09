@@ -550,10 +550,12 @@ class AnalyzeWorker(QThread):
                                 content_type,
                             ),
                         })
-                    elif has_a:
-                        a_list.append({
+                    if has_a:
+                        # [A-3] 합성(muxed) 진입도 오디오행을 파생 — 같은 id로
+                        # 같은 파일에 닿고 오디오 facet만 carrying한다. 다운로드는
+                        # 같은 URL을 받아 A-4에서 오디오를 추출한다.
+                        a_row = {
                             **base,
-                            "abr": fmt.get("bitrate", 0),
                             "label": format_dropdown_label(
                                 {
                                     "ext": "m4a",
@@ -564,7 +566,17 @@ class AnalyzeWorker(QThread):
                                 },
                                 content_type,
                             ),
-                        })
+                        }
+                        if has_v:
+                            # 합성 비트레이트는 오디오 것이 아니다 — 없는 정보는
+                            # 지어내지 않고 비운다 ("-" 표시, 열 제거 대상).
+                            a_row["abr"] = 0
+                            a_row["tbr"] = 0
+                            a_row["bitrate"] = 0
+                        else:
+                            # 오디오 전용 소스만 bitrate가 오디오 것이다.
+                            a_row["abr"] = fmt.get("bitrate", 0)
+                        a_list.append(a_row)
                 if not v_list and not a_list:
                     # [v3.13.0 BUG-8/27] 원인별로 **분류된 사건**을 보낸다.
                     # 이전엔 사람이 읽을 문장("broadcast ended (CLOSE) - …")을
@@ -587,7 +599,7 @@ class AnalyzeWorker(QThread):
                             "chzzk stream fail (cookie)"))
                     return
                 self.result_ready.emit(
-                    {"info": ch_info, "v_list": v_list, "a_list": [], "is_chzzk": True}
+                    {"info": ch_info, "v_list": v_list, "a_list": a_list, "is_chzzk": True}
                 )
             else:
                 # [v3.13.0 BUG-26] 채널/재생목록 판정을 URL 정규식에서

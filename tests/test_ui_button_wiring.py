@@ -291,3 +291,53 @@ def test_container_options_swap_with_audio(qapp):
     finally:
         dlg.deleteLater()
         qapp.processEvents()
+
+
+def _stub_parent(state):
+    """상태 스텁 부모 — 게이트 판정용 최소 인터페이스."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(get_current_app_state=lambda: state)
+
+
+def test_batch_settings_locked_while_running(qapp):
+    """[A-2/A-3] 비-IDLE이면 audio_only·container 잠금 + 토글 무효."""
+    from unittest.mock import patch
+
+    from minint.ui.main_window import AppState
+
+    dlg = SettingsDialog()
+    try:
+        dlg.cfg = {"container": "mp4", "audio_only": False}
+        dlg.parent_win = _stub_parent(AppState.RUNNING)
+        with patch.object(dlg, "save_cfg"):
+            dlg.refresh_state_gate()
+            assert not dlg.chk_audio.isEnabled()
+            assert not dlg.cb_container.isEnabled()
+            # 잠긴 채 토글해도 cfg 불변.
+            dlg.chk_audio.setChecked(True)
+            assert dlg.cfg["audio_only"] is False
+    finally:
+        dlg.deleteLater()
+        qapp.processEvents()
+
+
+def test_batch_settings_enabled_when_idle(qapp):
+    """[A-2/A-3] IDLE이면 잠금 해제 + 토글 적용."""
+    from unittest.mock import patch
+
+    from minint.ui.main_window import AppState
+
+    dlg = SettingsDialog()
+    try:
+        dlg.cfg = {"container": "mp4", "audio_only": False}
+        dlg.parent_win = _stub_parent(AppState.IDLE)
+        with patch.object(dlg, "save_cfg"):
+            dlg.refresh_state_gate()
+            assert dlg.chk_audio.isEnabled()
+            assert dlg.cb_container.isEnabled()
+            dlg.chk_audio.setChecked(True)
+            assert dlg.cfg["audio_only"] is True
+    finally:
+        dlg.deleteLater()
+        qapp.processEvents()

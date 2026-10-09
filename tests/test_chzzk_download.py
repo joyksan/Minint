@@ -9,6 +9,18 @@ VOD·클립·라이브 API는 그 키를 절대 안 준다. 결과: 분석 OK �
 from types import SimpleNamespace
 
 
+def _muxed_formats():
+    """합성(muxed) 포맷 — 치지직 실측형 (V+A 한 진입)."""
+    return [
+        {"id": "720p", "height": 720, "fps": 30, "bitrate": 1000,
+         "url": "https://cdn.example/v720.mp4", "ext": "mp4",
+         "protocol": "https", "vcodec": "H.264", "acodec": "AAC"},
+        {"id": "1080p", "height": 1080, "fps": 60, "bitrate": 2000,
+         "url": "https://cdn.example/v1080.mp4", "ext": "mp4",
+         "protocol": "https", "vcodec": "H.264", "acodec": "AAC"},
+    ]
+
+
 def _ctx(tmp_path):
     return SimpleNamespace(
         cfg={"download_path": str(tmp_path)},
@@ -188,3 +200,53 @@ def test_http_download_writes_bytes_and_ticks(tmp_path, monkeypatch):
         ctx, "https://cdn.example/v.mp4", str(out)) is True
     assert out.read_bytes() == b"ab" * 1000 + b"cd" * 1000
     assert sum(added) == 4000
+
+
+class TestChzzkAudioSplit:
+    """[A-3] 합성 진입 V+A 분리 — 같은 id, 오디오 facet만."""
+
+    def test_analyzer_emits_derived_audio_list(self, qapp, monkeypatch):
+        """분석기가 합성 포맷에서 오디오 목록을 파생한다 (a_list 버림 금지)."""
+        import minint.workers.analyzer as aw_mod
+        from minint.workers.analyzer import AnalyzeWorker
+
+        monkeypatch.setattr(
+            aw_mod, "analyze_chzzk_vod_api",
+            lambda url: {"title": "t", "formats": _muxed_formats()})
+        got = []
+        w = AnalyzeWorker("https://chzzk.naver.com/video/1", cfg={})
+        w.result_ready.connect(got.append)
+        w.run()
+        data = got[0]
+        assert [e["id"] for e in data["v_list"]] == ["720p", "1080p"]
+        # 오디오행은 같은 id, 코덱 facet만 — 비트레이트는 미상이라 비운다.
+        assert [e["id"] for e in data["a_list"]] == ["720p", "1080p"]
+        assert all(e["acodec"] == "AAC" for e in data["a_list"])
+        assert all(not e.get("abr") for e in data["a_list"])
+
+    def test_pick_format_honors_audio_sel(self):
+        """오디오 전용이면 a_sel 우선 — 같은 파일에 닿는다."""
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True}, v_sel="auto", a_sel="720p")
+        fmt = chzzk_mod._pick_chzzk_format(ctx, _muxed_formats())
+        assert fmt["url"] == "https://cdn.example/v720.mp4"
+
+    def test_pick_format_keeps_video_priority_normally(self):
+        """일반 모드는 기존대로 비디오 선택 우선."""
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(cfg={}, v_sel="720p", a_sel="1080p")
+        fmt = chzzk_mod._pick_chzzk_format(ctx, _muxed_formats())
+        assert fmt["url"] == "https://cdn.example/v720.mp4"
+
+    def test_live_selection_honors_audio_sel(self):
+        """라이브 선택도 오디오 전용이면 a_sel 우선."""
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True, "max_video_res": "none"},
+            v_sel="auto", a_sel="720p")
+        fmt = chzzk_mod._select_chzzk_live_format(ctx, _muxed_formats())
+        assert fmt["url"] == "https://cdn.example/v720.mp4"

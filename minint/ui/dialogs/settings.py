@@ -59,6 +59,40 @@ class SettingsDialog(QDialog):
     def closeEvent(self, event):
         event.accept()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        # [A-2/A-3] 모델리스라 상태가 밑에서 바뀐다 — 보일 때마다 게이트 재평가.
+        self.refresh_state_gate()
+
+    def _batch_scoped_enabled(self) -> bool:
+        """배치 한정 설정(audio_only·container) 변경 가능 여부 — IDLE만.
+
+        분석 카드·선택기와 맞물린 설정이라, 다운로드·분석·선택 중 변경은
+        화면과 동작을 어긋나게 한다. 비행 중 워커는 cfg 스냅샷이라 안전하지만
+        사용자에게는 "지금 바꾼 게 먹힌다"는 오해를 준다 — 잠그는 게 정직하다.
+        """
+        parent = getattr(self, "parent_win", None)
+        get_state = getattr(parent, "get_current_app_state", None)
+        if not callable(get_state):
+            return True
+        try:
+            from minint.ui.main_window import AppState
+
+            return get_state() == AppState.IDLE
+        except Exception:  # noqa: BLE001 — 상태 조회 실패는 막지 않음
+            return True
+
+    def refresh_state_gate(self) -> None:
+        """열려 있는 다이얼로그의 배치 설정을 현 상태에 맞게 잠근다."""
+        enabled = self._batch_scoped_enabled()
+        for w in (getattr(self, "chk_audio", None),
+                  getattr(self, "cb_container", None)):
+            try:
+                if w is not None:
+                    w.setEnabled(enabled)
+            except Exception:  # noqa: BLE001, S110 — 잠금 실패 무시
+                pass
+
     # ── 자체 방어적 위임 메서드 ───────────────────────────────
     def save_cfg(self):
         if self.parent_win and hasattr(self.parent_win, "save_cfg"):
@@ -571,10 +605,27 @@ class SettingsDialog(QDialog):
         self._apply_change("subtitle_langs", self.cb_sublangs.currentData())
 
     def _on_audio_only_toggled(self, on):
+        if not self._batch_scoped_enabled():
+            # 상태가 바뀌는 사이 토글 — cfg에 손대지 않고 위젯만 복원.
+            try:
+                self.chk_audio.blockSignals(True)
+                self.chk_audio.setChecked(bool(self.cfg.get("audio_only", False)))
+            finally:
+                self.chk_audio.blockSignals(False)
+            self.refresh_state_gate()
+            return
         self._apply_change("audio_only", on)
         self._populate_container(bool(on))
         self.update_filename_preview()
         self.update_ui_state()
+        # [A-2/A-3] 분석済み IDLE이면 카드 2행을 새 모드로 즉시 재렌더.
+        try:
+            refresh = getattr(getattr(self, "parent_win", None),
+                              "refresh_analysis_card", None)
+            if callable(refresh):
+                refresh()
+        except Exception:  # noqa: BLE001, S110 — 카드 실패가 설정을 막지 않음
+            pass
 
     def _populate_container(self, audio_only: bool) -> None:
         """컨테이너 드롭다운 갈아끼우기 (6번) — audio면 mp3/m4a/webm."""
@@ -611,5 +662,8 @@ class SettingsDialog(QDialog):
         if new_val != self.cfg.get("container"):
             if getattr(self, "_loading", False):
                 self.cfg["container"] = new_val
+            elif not self._batch_scoped_enabled():
+                # [A-2/A-3] 상태 변경 사이 입력 — cfg에 손대지 않고 위젯만 복원.
+                self._populate_container(bool(self.cfg.get("audio_only", False)))
             else:
                 self._apply_change("container", new_val)
