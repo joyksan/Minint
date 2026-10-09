@@ -626,20 +626,18 @@ def _is_fallback_row(row) -> bool:
 
 
 def picker_is_combined(v_rows, a_rows) -> bool:
-    """결합형(V+A 한 행) 단일표 여부.
+    """결합형(단일표) 여부.
 
-    치지직 HLS/MP4는 한 포맷에 영상+음성이 함께 있어 오디오열이
-    `auto` 빈 껍데기가 된다. 그때는 좌우 분할 대신 `yt-dlp -F`식
-    단일표(ID EXT RES FPS TBR PROTO VCODEC ACODEC)로 보여준다.
+    1) 치지직 HLS/MP4 등 한 포맷에 영상+음성이 함께 있어 별도 오디오 목록이 없는 경우
+    2) 유튜브 라이브 등 오디오 트랙이 분리 제공되지 않아 오디오열이 `auto` fallback만 남는 경우
+    좌우 분할 대신 `yt-dlp -F`식 단일표(ID EXT RES FPS TBR PROTO VCODEC ACODEC)로 보여준다.
     판정은 행 데이터로 — URL·플랫폼 추측 금지.
     """
     vids = [r for r in (v_rows or []) if not _is_fallback_row(r)]
     if not vids:
         return False
     auds = [r for r in (a_rows or []) if not _is_fallback_row(r)]
-    if auds:
-        return False
-    return any(_row_attr(r, "acodec", "-") not in ("-", "") for r in vids)
+    return not auds
 
 
 def _grow_widths(cells_list: list, floors: tuple) -> tuple:
@@ -763,36 +761,127 @@ def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
     return lines
 
 
+def _format_summary_spec(v_row, a_row=None, is_combined: bool = False) -> str:
+    """포맷 선택기 상단 요약 바의 스펙 문자열 (proposal 규약)."""
+    if is_combined or a_row is None:
+        if v_row is None:
+            return ""
+        res = _row_attr(v_row, "res", "")
+        fps = _row_attr(v_row, "fps", "")
+        fps_str = str(fps).strip()
+        res_fps = f"{res}{fps_str}" if fps_str not in ("-", "", "0") else res
+        tbr = _row_attr(v_row, "bitrate", "")
+        vcodec = _row_attr(v_row, "codec", "")
+        acodec = _row_attr(v_row, "acodec", "")
+        codec_str = ""
+        has_vc = vcodec and vcodec not in ("-", "none")
+        has_ac = acodec and acodec not in ("-", "none", "unknown", "?")
+        if has_vc and has_ac:
+            codec_str = f"{vcodec} + {acodec}"
+        elif has_vc:
+            codec_str = vcodec
+        elif has_ac:
+            codec_str = acodec
+        parts = [p for p in (res_fps, tbr, codec_str) if p and p != "-"]
+        return " ".join(parts)
+
+    v_spec_parts = []
+    if v_row is not None:
+        res = _row_attr(v_row, "res", "")
+        fps = _row_attr(v_row, "fps", "")
+        fps_str = str(fps).strip()
+        res_fps = f"{res}{fps_str}" if fps_str not in ("-", "", "0") else res
+        vcodec = _row_attr(v_row, "codec", "")
+        for p in (res_fps, vcodec):
+            if p and p != "-":
+                v_spec_parts.append(p)
+    v_spec = " ".join(v_spec_parts)
+
+    a_spec_parts = []
+    if a_row is not None and not _is_fallback_row(a_row):
+        abr = _row_attr(a_row, "bitrate", "")
+        acodec = _row_attr(a_row, "codec", "")
+        for p in (abr, acodec):
+            if p and p != "-":
+                a_spec_parts.append(p)
+    a_spec = " ".join(a_spec_parts)
+
+    if v_spec and a_spec:
+        return f"{v_spec} + {a_spec}"
+    return v_spec or a_spec
+
+
 def _combined_table(v_rows, sel_v: int = 0) -> tuple:
-    """결합표 줄 + 줄별 spans — spans는 lines와 1:1, 비데이터줄은 None."""
+    """결합표 줄 + 줄별 spans — spans는 lines와 1:1, 비데이터줄은 None.
+
+    entry-picker 통일 디자인:
+    - 2칸 인덴트
+    - 구분선 88자 이상
+    - 상단 요약 바: `  [ID] 스펙요약 · Enter: confirm` (ID는 format_id 분홍, 본문 subtle)
+    - 활성 헤더: `▸ FORMATS (COMBINED)` (accent 민트)
+    - 컬럼 헤더: `  ID EXT RES ...` (dim)
+    - 데이터 행: 커서 행 민트 (`pick_sel`), 일반 행 기본색 (`value`)
+    - 하단 가이드: `  ↑↓ move · Enter: confirm · ESC: cancel` (subtle)
+    """
     cw = picker_combined_widths(v_rows)
-    indent = " " * PICKER_MARKER_SLOTS
     cw_row = _row_width(cw)
-    total_w = PICKER_MARKER_SLOTS + cw_row
+    total_w = max(88, PICKER_MARKER_SLOTS + cw_row)
 
     lines: list = []
     spans: list = []
 
     def emit(text: str = "", seg=None) -> None:
-        lines.append(str(text).ljust(total_w))
+        line = str(text).ljust(total_w)
+        lines.append(line)
+        if seg is not None:
+            joined_len = sum(len(t) for t, _r in seg)
+            if joined_len < total_w:
+                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
         spans.append(seg)
 
-    emit()
-    emit("─" * total_w)
-    emit(indent + _fit("FORMATS", cw_row))
-    emit()
-    emit(indent + _row_cells(PICKER_COMBINED_HEADERS, cw))
-    emit()
-
     rows_v = list(v_rows or [])
-    for i, v in enumerate(rows_v):
-        mv = "> " if i == int(sel_v) else "  "
-        role = "pick_sel" if i == int(sel_v) else "value"
-        emit(mv + _row_cells(_combined_cells(v), cw),
-             [(mv + _row_cells(_combined_cells(v), cw), role)])
+    sel_idx = max(0, min(int(sel_v), max(0, len(rows_v) - 1)))
+    v_sel = rows_v[sel_idx] if rows_v else None
 
+    # 0: 빈 줄
     emit()
-    emit(_fit("Up/Down: move   Enter: pick   Esc: cancel", total_w))
+    # 1: 구분선
+    emit("─" * total_w)
+    # 2: 타이틀
+    emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
+    # 3: 빈 줄
+    emit()
+    # 4: 상단 요약 바
+    fid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
+    badge = f"[{fid}] "
+    spec_summary = _format_summary_spec(v_sel, is_combined=True)
+    summary_text = f"{spec_summary} · Enter: confirm" if spec_summary else "Enter: confirm"
+    emit(f"  {badge}{summary_text}",
+         [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
+    # 5: 빈 줄
+    emit()
+    # 6: 섹션 헤더
+    sec_title = "▸ FORMATS (COMBINED)"
+    emit(sec_title, [(sec_title, "pick_sel")])
+    # 7: 컬럼 헤더
+    col_header = "  " + _row_cells(PICKER_COMBINED_HEADERS, cw)
+    emit(col_header, [(col_header, "dim")])
+    # 8: 헤더-데이터 구분 빈 줄
+    emit()
+
+    # 8 ~ 8+n-1: 데이터 행
+    for i, v in enumerate(rows_v):
+        mv = "> " if i == sel_idx else "  "
+        role = "pick_sel" if i == sel_idx else "value"
+        row_text = mv + _row_cells(_combined_cells(v), cw)
+        emit(row_text, [(row_text, role)])
+
+    # 8+n: 빈 줄
+    emit()
+    # 8+n+1: 가이드
+    guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
+    emit(guide, [(guide, "subtle")])
+
     return lines, spans
 
 
@@ -806,89 +895,103 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
                 sel_v: int = 0, sel_a: int = 0) -> tuple:
     """분할표 줄 + 줄별 spans — spans는 lines와 1:1, 비데이터줄은 None.
 
-    [U18] 민트는 선택, `>`는 포커스. 좌우 선택은 서로 독립이라 비디오를
-    고르고 오디오로 넘어가도 비디오 민트가 꺼지지 않는다. 줄 통째가
-    아니라 좌우 셀 구간만 칠한다 (전염 금지).
+    entry-picker 통일 디자인:
+    - 2칸 인덴트
+    - 구분선 88자 이상
+    - 상단 요약 바: `  [vid+aid] 스펙요약 · Enter: confirm` (ID는 format_id 분홍, 본문 subtle)
+    - 활성 열 인디케이터: 포커스 열에 `▸ `, 반대쪽에 `  ` (포커스 헤더 accent 민트, 반대쪽 dim)
+    - 컬럼 헤더: `  ID RES FPS ...` (dim)
+    - 데이터 행: 선택된 비디오/오디오 셀 모두 민트 (`pick_sel`), 커서 열만 `> ` (Case 2-1)
+    - 하단 가이드: `  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel` (subtle)
     """
     is_video_focus = str(focus) != "audio"
 
-    # [U13] 열폭은 행 최장 기준 동적 — 상수는 하한이다.
     video_w, audio_w = picker_dual_widths(v_rows, a_rows)
-
-    # 제목: (Focus) 표기 폐지 — 포커스는 색(spans 후속)으로만. 양쪽 같은 줄.
-    video_title = "VIDEO FORMATS"
-    audio_title = "AUDIO FORMATS"
-
-    # 제목 줄도 표와 같은 총 폭을 갖게 좌측 정렬한다.
-    # (제목이 데이터보다 좁아도 괜찮다 — 오른쪽이 공백일 뿐이다)
-    #
-    # [왜 _row_width() 를 쓰는가] 제목/헤더 줄과 데이터 줄이 **같은 총 폭**이어야
-    # 한다. 데이터 줄은 마커 슬롯 + 셀 간격이 들어가므로, 제목 줄도 정확히 그
-    # 만큼 밀어야 오른쪽 끝이 맞는다. 여기서 폭을 손으로 세면 데이터가 1자씩
-    # 밀려 표가 깨진다 — 그래서 폭 산식은 `_row_width()` 한 곳에 모았다.
     vb, ab = _row_width(video_w), _row_width(audio_w)
     gap = " " * PICKER_COLUMN_GAP
-    indent = " " * PICKER_MARKER_SLOTS
 
-    # [왜 마커 슬롯을 두 번 세는가] 좌우 컬럼은 **각각 독립된 선택 상태**를
-    # 갖는다. 그래서 마커 슬롯도 좌우에 하나씩, 총 2회분이 들어간다.
-    # 종전 좌측만 1회분 세어 데이터 줄이 제목 줄보다 2자 길어졌고, 모노스페이스에서
-    # 그 2자가 곧 표가 깨지는 원인이 된다.
-    total_w = (
-        PICKER_MARKER_SLOTS + vb
-        + PICKER_COLUMN_GAP
-        + PICKER_MARKER_SLOTS + ab
-    )
+    video_section_w = PICKER_MARKER_SLOTS + vb
+    audio_section_w = PICKER_MARKER_SLOTS + ab
+    total_w = max(88, video_section_w + PICKER_COLUMN_GAP + audio_section_w)
 
     lines: list = []
     spans: list = []
 
     def emit(text: str = "", seg=None) -> None:
-        lines.append(str(text).ljust(total_w))
+        line = str(text).ljust(total_w)
+        lines.append(line)
+        if seg is not None:
+            joined_len = sum(len(t) for t, _r in seg)
+            if joined_len < total_w:
+                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
         spans.append(seg)
-
-    emit()  # 상단 여백
-    # [로그 경계] 표 위 구분선 — 로그 덤프와 인터랙션 창을 떼어놓는다.
-    # QPainter 박스 대신 순수 텍스트 (verbatim-safe, 오버레이 불필요).
-    emit("─" * total_w)
-    # [좌우 헤더 공용줄] 제목·컬럼 헤더는 좌우가 같은 줄에 있어야 높이가 어긋나지 않는다.
-    # 좌 필드 = 마커 슬롯 + vb, 우 필드 = 마커 슬롯 + ab — 데이터 줄과 동일 배치.
-    emit(indent + _fit(video_title, vb) + gap + "  " + _fit(audio_title, ab))
-    emit()
-    emit(
-        indent + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
-        + gap + "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
-    )
-    emit()  # 헤더-데이터 구분 여백 (구분감용 한 줄)
 
     rows_v = list(v_rows or [])
     rows_a = list(a_rows or [])
     n = max(len(rows_v), len(rows_a), 1)
 
+    sel_v_idx = max(0, min(int(sel_v), max(0, len(rows_v) - 1)))
+    sel_a_idx = max(0, min(int(sel_a), max(0, len(rows_a) - 1)))
+    v_sel = rows_v[sel_v_idx] if rows_v else None
+    a_sel = rows_a[sel_a_idx] if rows_a else None
+
+    # 0: 빈 줄
+    emit()
+    # 1: 구분선
+    emit("─" * total_w)
+    # 2: 타이틀
+    emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
+    # 3: 빈 줄
+    emit()
+    # 4: 상단 요약 바
+    vid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
+    aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
+    badge = f"[{vid}+{aid}] "
+    spec_summary = _format_summary_spec(v_sel, a_sel, is_combined=False)
+    summary_text = f"{spec_summary} · Enter: confirm" if spec_summary else "Enter: confirm"
+    emit(f"  {badge}{summary_text}",
+         [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
+    # 5: 빈 줄
+    emit()
+
+    # 6: 섹션 헤더 (활성 열 인디케이터 ▸)
+    v_prefix = "▸ " if is_video_focus else "  "
+    a_prefix = "▸ " if not is_video_focus else "  "
+    v_head_padded = _fit(v_prefix + "VIDEO FORMATS", video_section_w)
+    a_head_padded = _fit(a_prefix + "AUDIO FORMATS", audio_section_w)
+    v_head_role = "pick_sel" if is_video_focus else "dim"
+    a_head_role = "pick_sel" if not is_video_focus else "dim"
+    head_line = v_head_padded + gap + a_head_padded
+    emit(head_line, [(v_head_padded, v_head_role), (gap, "value"), (a_head_padded, a_head_role)])
+
+    # 7: 컬럼 헤더 (dim)
+    left_cols = "  " + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
+    right_cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
+    col_line = left_cols + gap + right_cols
+    emit(col_line, [(left_cols, "dim"), (gap, "value"), (right_cols, "dim")])
+    # 8: 헤더-데이터 구분 빈 줄
+    emit()
+
+    # 8 ~ 8+n-1: 데이터 행
     for i in range(n):
         v = rows_v[i] if i < len(rows_v) else None
         a = rows_a[i] if i < len(rows_a) else None
 
-        # [단일 쐐기] `>`는 포커스 컬럼의 선택 행에만. 양쪽 표시는 혼란이 된다.
-        # 포커스는 색(spans 후속)으로만 구분하므로 텍스트 표기는 쐐기 하나다.
-        #
-        # [마커 슬롯] 마커는 셀 폭 밖의 별도 슬롯이므로 ' ' 마커 뒤에 공백 1칸을
-        # 붙여 슬롯 폭(2)을 채운다. 그래야 마커가 있는 행과 없는 행의 이후 열
-        # 위치가 어긋나지 않는다.
-        mv = "> " if (is_video_focus and i == int(sel_v)) else "  "
-        ma = "> " if ((not is_video_focus) and i == int(sel_a)) else "  "
+        mv = "> " if (is_video_focus and i == sel_v_idx) else "  "
+        ma = "> " if ((not is_video_focus) and i == sel_a_idx) else "  "
 
-        left = mv + _row_cells(_cells(v, video=True), video_w)
-        right = ma + _row_cells(_cells(a, video=False), audio_w)
+        left = (mv + _row_cells(_cells(v, video=True), video_w)) if v is not None else (" " * video_section_w)
+        right = (ma + _row_cells(_cells(a, video=False), audio_w)) if a is not None else (" " * audio_section_w)
 
-        # [U18] 선택 민트는 포커스와 무관 — 각 열 자기 행만. `>`가 없어도
-        # 민트는 남는다 (선택≠포커스).
-        rv = "pick_sel" if (v is not None and i == int(sel_v)) else "value"
-        ra = "pick_sel" if (a is not None and i == int(sel_a)) else "value"
+        rv = "pick_sel" if (v is not None and i == sel_v_idx) else "value"
+        ra = "pick_sel" if (a is not None and i == sel_a_idx) else "value"
         emit(left + gap + right, [(left, rv), (gap, "value"), (right, ra)])
 
+    # 8+n: 빈 줄
     emit()
-    emit(_fit("Up/Down: move   Left/Right: side   Enter: pick   Esc: cancel", total_w))
+    # 8+n+1: 가이드
+    guide = "  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel"
+    emit(guide, [(guide, "subtle")])
 
     return lines, spans
 
@@ -1029,8 +1132,11 @@ def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     n_a = len(list(a_rows or []))
     # 결합표는 단일열이라 행 수가 비디오 목록 그대로다.
     n = n_v if combined else max(n_v, n_a, 1)
-    # 블록 구조: blank, sep, titles, blank, headers, blank, rows×n, blank, guide
-    head = 6
+    # 블록 구조:
+    # 0: blank, 1: sep, 2: title, 3: blank, 4: summary, 5: blank, 6: section_head, 7: col_head, 8: blank
+    # 9 ~ 9+n-1: data rows (n개)
+    # 9+n: blank, 9+n+1: guide
+    head = 9
     row_ids = [None] * head + list(range(n)) + [None, None]
     if len(row_ids) != len(lines) or len(line_spans) != len(lines):
         return lines, None, None

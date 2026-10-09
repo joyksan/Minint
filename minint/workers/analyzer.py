@@ -79,6 +79,120 @@ def _summarize_playlist_entries(entries, expanded=None) -> dict:
     }
 
 
+def _is_audio_candidate(fmt) -> bool:
+    """비디오 없는 포맷의 오디오 후보 판정 (YouTube HLS audio-only).
+
+    HLS 오디오 renditions(233/234)는 `vcodec='none'` + `acodec=None`
+    (yt-dlp -F 표기 "unknown")이라 기존 `has_a` 판정에서 통째로
+    탈락해 오디오열이 `auto` 빈 껍데기가 됐다 (YouTube 라이브 실측).
+    코덱 미상은 후보에서 제외 사유가 아니다 — 스토리보드 잔재만 걷는다
+    (ext `mhtml` / note `storyboard`, 렌더단 제외 규칙과 동일).
+    """
+    acodec = str(fmt.get("acodec") or "").strip()
+    if acodec.lower() not in ("none", "", "None"):
+        return True
+    if str(fmt.get("ext") or "").lower() == "mhtml":
+        return False
+    return str(fmt.get("format_note") or "") != "storyboard"
+
+
+def _split_youtube_av(formats, content_type):
+    """yt-dlp 포맷 목록 → (v_list, a_list). run()의 순수 변환부.
+
+    [LIVE 단일화] YouTube Live는 오디오 분리 없이 단일 컬럼화(Combined Table)로
+    제공되므로 a_list를 생성하지 않는다.
+    정렬(U22 코덱 랭크)·원본 유지(U23)·라벨 중복 제거까지 포함한다.
+    네트워크·스레드 없이 돌므로 단위 테스트가 직접 본다.
+    """
+    is_live = str(content_type).upper() == "LIVE"
+    v_list, a_list = [], []
+
+    # [LIVE 오디오 코덱] 메타데이터에 명시된 오디오 코덱이 있으면 반영하고,
+    # 메타데이터에 없거나 unknown이면 임의 추정 없이 정직하게 미상(-)을 유지한다.
+    live_acodec = None
+    if is_live:
+        for f in formats or []:
+            if _is_audio_candidate(f):
+                raw_a = str(f.get("acodec") or "").strip()
+                if raw_a and raw_a.lower() not in ("none", "unknown"):
+                    live_acodec = raw_a
+                    break
+
+    for f in formats or []:
+        fid, ext = f.get("format_id", "?"), f.get("ext", "?")
+        vcodec, acodec = f.get("vcodec", "none"), f.get("acodec", "none")
+        tbr, fps, height = (
+            int(f.get("tbr") or 0),
+            f.get("fps") or 0,
+            f.get("height") or 0,
+        )
+        proto = f.get("protocol") or ""
+        has_v = str(vcodec or "").strip() not in ("none", "", "None")
+
+        if has_v:
+            eff_acodec = acodec
+            if is_live and (not acodec or str(acodec).strip().lower() in ("none", "unknown", "")):
+                eff_acodec = live_acodec or acodec
+
+            # 비디오 드롭다운: 비디오 정보만 (오디오 코덱 생략)
+            v_list.append(
+                {
+                    "id": fid,
+                    "height": height,
+                    "fps": fps,
+                    "tbr": tbr,
+                    "vcodec": vcodec,
+                    "acodec": eff_acodec,
+                    "proto": proto,
+                    "ext": ext,
+                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
+                    "asr": int(f.get("asr") or 0),
+                    "label": format_dropdown_label(
+                        {**f, "acodec": ""}, content_type
+                    ),
+                }
+            )
+        elif not is_live and _is_audio_candidate(f):
+            a_list.append(
+                {
+                    "id": fid,
+                    "abr": int(f.get("abr") or tbr or 0),
+                    "acodec": acodec,
+                    "ext": ext,
+                    "proto": proto,
+                    # [LANG] 원본 판정·태그용 — yt-dlp이 준다.
+                    # 없으면 U23 휴리스틱으로 폴백한다.
+                    "language": f.get("language"),
+                    "language_preference": f.get(
+                        "language_preference", -1),
+                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
+                    "asr": int(f.get("asr") or 0),
+                    "label": format_dropdown_label(f, content_type),
+                }
+            )
+
+    v_list.sort(
+        key=lambda x: (
+            x["height"],
+            x["fps"],
+            get_video_codec_rank(x["vcodec"]),
+            x["tbr"],
+        ),
+        reverse=True,
+    )
+    # [U22] 코덱 랭크 우선 — opus 128k가 AAC 129k보다 위다.
+    # 비트레이트만 보면 압축 효율이 좋은 코덱이 진다 (실측:
+    # 140 129k AAC가 251 128k opus를 이기던 전도). yt-dlp
+    # -F도 251을 최상단에 둔다. DRC 패널티는 랭크 안에 있다.
+    a_list.sort(key=audio_quality_key, reverse=True)
+    # [U23] 원본 오디오만 — itag별 최대 접미사 생존.
+    a_list = keep_original_audio_only(a_list)
+
+    v_list = _dedupe_by_label(v_list)
+    a_list = _dedupe_by_label(a_list)
+    return v_list, a_list
+
+
 class AnalyzeWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     result_ready = Signal(dict)
@@ -585,81 +699,10 @@ class AnalyzeWorker(QThread):
                     
                     # 콘텐츠 타입 감지 (URL + 메타데이터)
                     content_type = detect_content_type(self.target_url, info)
-                    
-                    v_list, a_list = [], []
-                    for f in info.get("formats", []):
-                        fid, ext = f.get("format_id", "?"), f.get("ext", "?")
-                        vcodec, acodec = f.get("vcodec", "none"), f.get("acodec", "none")
-                        tbr, fps, height = (
-                            int(f.get("tbr") or 0),
-                            f.get("fps") or 0,
-                            f.get("height") or 0,
-                        )
-                        proto = f.get("protocol") or ""
-                        has_v = str(vcodec or "").strip() not in ("none", "", "None")
-                        has_a = str(acodec or "").strip() not in (
-                            "none",
-                            "",
-                            "None",
-                        )
 
-                        if has_v:
-                            # 비디오 드롭다운: 비디오 정보만 (오디오 코덱 생략)
-                            v_list.append(
-                                {
-                                    "id": fid,
-                                    "height": height,
-                                    "fps": fps,
-                                    "tbr": tbr,
-                                    "vcodec": vcodec,
-                                    "acodec": acodec,
-                                    "proto": proto,
-                                    "ext": ext,
-                                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
-                                    "asr": int(f.get("asr") or 0),
-                                    "label": format_dropdown_label(
-                                        {**f, "acodec": ""}, content_type
-                                    ),
-                                }
-                            )
-                        if has_a and not has_v:
-                            a_list.append(
-                                {
-                                    "id": fid,
-                                    "abr": int(f.get("abr") or tbr or 0),
-                                    "acodec": acodec,
-                                    "ext": ext,
-                                    "proto": proto,
-                                    # [LANG] 원본 판정·태그용 — yt-dlp이 준다.
-                                    # 없으면 U23 휴리스틱으로 폴백한다.
-                                    "language": f.get("language"),
-                                    "language_preference": f.get(
-                                        "language_preference", -1),
-                                    # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
-                                    "asr": int(f.get("asr") or 0),
-                                    "label": format_dropdown_label(f, content_type),
-                                }
-                            )
-
-                    v_list.sort(
-                        key=lambda x: (
-                            x["height"],
-                            x["fps"],
-                            get_video_codec_rank(x["vcodec"]),
-                            x["tbr"],
-                        ),
-                        reverse=True,
-                    )
-                    # [U22] 코덱 랭크 우선 — opus 128k가 AAC 129k보다 위다.
-                    # 비트레이트만 보면 압축 효율이 좋은 코덱이 진다 (실측:
-                    # 140 129k AAC가 251 128k opus를 이기던 전도). yt-dlp
-                    # -F도 251을 최상단에 둔다. DRC 패널티는 랭크 안에 있다.
-                    a_list.sort(key=audio_quality_key, reverse=True)
-                    # [U23] 원본 오디오만 — itag별 최대 접미사 생존.
-                    a_list = keep_original_audio_only(a_list)
-
-                    v_list = _dedupe_by_label(v_list)
-                    a_list = _dedupe_by_label(a_list)
+                    # [순수 변환] V/A 분할·정렬·유지는 위 헬퍼가 소유한다.
+                    v_list, a_list = _split_youtube_av(
+                        info.get("formats", []), content_type)
 
                     self.result_ready.emit(
                         {

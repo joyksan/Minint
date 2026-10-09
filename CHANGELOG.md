@@ -8,6 +8,53 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 포맷 선택기 Proposal 통일 + YouTube Live 단일 컬럼화 및 오디오 처리 (feat/fix)
+
+#### 변경
+
+- **포맷 선택기 Proposal 디자인 언어 통일 (feat)** — `format_pick_proposal.html` 규약 반영:
+  2칸 인덴트, 88자 구분선, 포맷 ID 분홍 뱃지(`[401+251]`, `[hls-1080p]`, `#e8a7c3`),
+  활성 섹션 헤더 민트(`▸`, `#4ec9b0`), 딤 컬럼명(`#808592`), 선택행 민트 통일(`pick_sel`),
+  영문 중복 가이드 제거. `emit()` 내 `spans` 공백 패딩 자동 보정으로 콘솔 적재 시
+  글자별 색상 탈락 버그 원천 차단.
+- **YouTube Live 단일 컬럼화 및 오디오 하이픈 유지 (fix)** — YouTube Live(`content_type == "LIVE"`)를
+  오디오 auto 껍데기 분할표 대신 단일 컬럼화(Combined Table)로 렌더링.
+  yt-dlp 메타데이터상 HLS 오디오 코덱이 미제공(None/unknown)인 경우 임의 추정(AAC 하드코딩) 없이
+  정직하게 하이픈(`-`)을 유지하며, 메타데이터에 명시된 오디오 코덱이 존재할 때만 단일 행에 반영.
+- **YouTube Live 오디오+비디오 병합 녹화 (fix)** — 사용자가 라이브 포맷(예: 270)을 선택했을 때
+  `f"{v_sel}+ba/b"`로 최적 오디오를 함께 질의하고, `requested_formats` 다중 스트림 URL을
+  FFmpeg에 각각 `-i`로 전달하여 비디오와 오디오가 온전히 병합된 MPEG-TS로 녹화되도록 보장.
+- **테스트** — `test_format_picker_proposal_design.py`, `test_youtube_live_audio.py` 신규 추가
+  및 관련 회귀 테스트 전원 통과.
+
+### 2026-10-10 — v4.0.0 : 바 유지 정책 롤백 (fix)
+
+#### 변경
+
+- **유지(retain) 철회** — 성공 바 잔류 정책이 다음 작업 시드의 옛 블록
+  덮어쓰기(이전 작업 증거 고침) 회귀를 냈다. finalize는 결론 전
+  `close_slot` 제거로 원복한다. 배선 점검: close-miss는 새 줄 폴백이라
+  닫기가 유일하게 안전한 격리 수단이다. `retain_slot`·`retain_component`
+  흔적 제거, `merging…→done` 슬롯 갱신도 함께 철회 (유지 전제였음).
+- **회귀** — 마감 계약 복원 + 콘솔 격리 테스트(`닫힌 슬롯은 다음 시드를
+  못 낚는다`). 관련 green.
+
+### 2026-10-10 — v4.0.0 : YouTube 라이브 오디오열 복원 (fix)
+
+#### 변경
+
+- **audio-only 미상 코덱 탈락 해소** — 라이브 HLS 오디오(233/234)는
+  `vcodec='none'` + `acodec=None`(yt-dlp -F "unknown")이라 `has_a` 판정에서
+  통째로 떨어져 오디오열이 `auto` 빈 껍데기였다. 비디오 없는 포맷은
+  오디오 후보로 살리고 스토리보드(`mhtml`/`storyboard` note)만 제외.
+  V-only + A 분리형이라 듀얼 페인은 유지 (결합 단일표 오판 금지).
+- **미상 코덱 표기 `?`** — `normalize_audio_codec`의 미제공(None/`""`)을
+  `?`로 (카드·`cli_format_desc` 하우스 스타일과 통일). `"none"` 문자열
+  (오디오 없음, V-only 행)은 `-` 유지. 호출처 2곳이라 영향 없음.
+- **리팩터** — run() 내 V/A 분할·정렬(U22/U23)·dedupe를 순수 함수
+  `_split_youtube_av`로 추출 (동작 불변, 단위 테스트 직결).
+- **회귀** — 신규 3건(`test_youtube_live_audio`). 관련 210건 green.
+
 ### 2026-10-10 — v4.0.0 : 작업 블록 브랜드 1회 + F12 3-Tag 인덴트 + 선택기 포커스 해소 + 포맷 프리뷰 (feat/fix)
 
 #### 변경

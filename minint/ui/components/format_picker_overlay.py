@@ -184,11 +184,19 @@ def normalize_audio_codec(acodec: str) -> str:
     """오디오 코덱 정규화 — 카드(`short_codec`)와 동일 표기.
 
     [U19] 종전 여기만 `mp4a.40.2`→`AAC`로 뭉개 카드(`AAC-LC`)와 어긋났다.
-    단일 출처로 위임한다. 빈값/`none` → `-` 규칙은 유지.
+    단일 출처로 위임한다.
+    [미상 구분] `none` 문자열(오디오 없음, V-only 행) → `-`,
+    미제공(None/`""`, HLS audio-only의 yt-dlp "unknown") → `?`
+    (카드·CLI(`cli_format_desc`) 하우스 스타일과 동일).
     """
     from minint.core.media import short_codec
 
-    if not acodec or acodec.lower() == "none":
+    if acodec is None:
+        return "?"
+    s = str(acodec).strip()
+    if not s:
+        return "?"
+    if s.lower() == "none":
         return "-"
     return short_codec(acodec)
 

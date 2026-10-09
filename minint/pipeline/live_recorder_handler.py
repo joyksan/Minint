@@ -67,10 +67,12 @@ def download_youtube_live(ctx, url):
     FFmpeg는 MPEG-TS를 stdout으로만 출력한다. Python이 최종 출력 파일의 유일한
     작성자가 되어 FFmpeg와 파일 소유권을 공유하지 않는다.
     """
+    v_sel = str(getattr(ctx, "v_sel", None) or "").strip()
+    live_fmt = f"{v_sel}+ba/b" if v_sel and v_sel != "auto" else "bv*+ba/b"
     opts = {
         "logger": ctx.logger,
         "noplaylist": True,
-        "format": "bv*+ba/b",
+        "format": live_fmt,
         "skip_download": True,
         "extract_flat": False,
     }
@@ -90,8 +92,16 @@ def download_youtube_live(ctx, url):
     if not info:
         raise RuntimeError("live info fail")
 
-    stream_url = info.get("url")
-    if not stream_url:
+    stream_urls = []
+    if info.get("requested_formats"):
+        for rf in info["requested_formats"]:
+            u = rf.get("url")
+            if u:
+                stream_urls.append(u)
+    elif info.get("url"):
+        stream_urls.append(info.get("url"))
+
+    if not stream_urls:
         raise RuntimeError("live URL missing")
 
     out_file = os.path.join(
@@ -100,7 +110,10 @@ def download_youtube_live(ctx, url):
     )
 
     temp_ts, _, _ = prepare_live_paths(ctx, out_file)
-    cmd = ["ffmpeg", "-extension_picky", "0", "-y", "-i", stream_url, "-c", "copy", "-f", "mpegts", "pipe:1"]
+    cmd = ["ffmpeg", "-extension_picky", "0", "-y"]
+    for u in stream_urls:
+        cmd.extend(["-i", u])
+    cmd.extend(["-c", "copy", "-f", "mpegts", "pipe:1"])
     return record_live_stream(ctx, cmd, temp_ts, log_tag="FFmpeg")
 
 

@@ -191,7 +191,7 @@ def test_combined_table_auto_detect_and_headers():
     assert "VIDEO FORMATS" not in text and "AUDIO FORMATS" not in text
     for head in ("ID", "EXT", "RES", "FPS", "TBR", "PROTO", "VCODEC", "ACODEC"):
         assert head in text
-    data = [ln for ln in lines if "hls-" in ln]
+    data = [ln for ln, rid in zip(lines, row_ids) if rid is not None and "hls-" in ln]
     assert len(data) == 2
     assert "60" in data[0] and "AAC" in data[0] and "m3u8" in data[0]
     assert "H264" in data[0]

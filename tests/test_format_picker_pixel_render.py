@@ -116,7 +116,7 @@ class TestFormatPickerLinesContract:
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
         assert any(set(x.strip()) == {"─"} for x in lines)
-        assert any("Enter: pick" in x for x in lines)
+        assert any("Enter: confirm" in x or "Enter: pick" in x for x in lines)
 
     def test_short_side_has_no_dash_fillers(self):
         """짧은 쪽 패딩은 빈 여백 — 대시 나열은 누락으로 오독된다."""
@@ -134,7 +134,7 @@ class TestFormatPickerLinesContract:
         data_rows = [r for r in row_ids if r is not None]
         assert data_rows == list(range(max(len(v), len(a))))
         assert row_ids[0] is None  # 여백
-        assert any("Enter: pick" in x for x in lines)
+        assert any("Enter: confirm" in x or "Enter: pick" in x for x in lines)
 
     def test_blank_between_headers_and_first_row(self):
         """컬럼 헤더와 첫 데이터 행 사이에 빈 줄 — 구분감용 한 줄."""
@@ -234,7 +234,7 @@ class TestFormatPickerLinesContract:
         headers = [x for x in lines if "BITRATE" in x and "CODEC" in x]
         assert len(headers) == 1
         header = headers[0]
-        data = next(x for x in lines if "1080p" in x)
+        data = next(x for x in lines if "1080p" in x and not x.strip().startswith("["))
 
         # RES 헤더의 'R' 과 데이터의 res 값('1080p')이 같은 인덱스
         assert header.index("RES") == data.index("1080p")

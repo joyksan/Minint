@@ -56,13 +56,15 @@ def test_selected_row_is_mint_and_follows_move():
     ctrl.render_to_console()
 
     hits = _mint_texts(console)
-    assert len(hits) == 1
-    assert "hls-1080p" in hits[0]
+    data_hits = [h for h in hits if "FORMATS" not in h]
+    assert len(data_hits) == 1
+    assert "hls-1080p" in data_hits[0]
 
     ctrl.on_down()  # 재조판 → replace → reflow, 민트가 따라간다
     hits = _mint_texts(console)
-    assert len(hits) == 1
-    assert "hls-144p" in hits[0]
+    data_hits = [h for h in hits if "FORMATS" not in h]
+    assert len(data_hits) == 1
+    assert "hls-144p" in data_hits[0]
 
 
 _DUAL_V = [
@@ -113,7 +115,7 @@ def test_dual_mints_each_side_without_bleed():
     ctrl.video_index = 0
     ctrl.audio_index = 1
     ctrl.render_to_console()
-    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t]
+    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t and not t.strip().startswith("[")]
     assert len(rows) == 1
     _text, frags = rows[0]
     mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
@@ -125,11 +127,12 @@ def test_dual_mints_each_side_without_bleed():
     # 오디오로 넘어가도 비디오 민트는 꺼지지 않는다 (선택≠포커스).
     ctrl.on_right()
     ctrl.on_up()
-    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t]
+    rows = [(t, f) for (t, f) in _block_fragments(console) if "298" in t and not t.strip().startswith("[")]
+    assert len(rows) == 1
     _text, frags = rows[0]
     mint = "".join(t for (t, c) in frags if c == LOG_COLOR_ACCENT)
     assert "298" in mint and "251" in mint
-    rows_a = [(t, f) for (t, f) in _block_fragments(console) if "250" in t]
+    rows_a = [(t, f) for (t, f) in _block_fragments(console) if "250" in t and not t.strip().startswith("[")]
     assert len(rows_a) == 1
     _text_a, frags_a = rows_a[0]
     mint_a = "".join(t for (t, c) in frags_a if c == LOG_COLOR_ACCENT)
