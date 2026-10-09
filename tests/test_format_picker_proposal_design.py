@@ -82,13 +82,18 @@ def test_dual_table_proposal_design_video_focus():
     text = "\n".join(lines)
     assert "PICK FORMATS" in text
     assert "[401+251]" in text
-    assert "2160p30 AV1 + 126k OPUS · Enter: confirm" in text
+    assert "2160p30 AV1 + 126k OPUS" in text
+    assert "Enter: confirm" in text
 
     # 상단 요약 바 spans
     sum_idx = next(i for i, ln in enumerate(lines) if "[401+251]" in ln)
     sum_spans = spans[sum_idx]
     assert any(s[0] == "[401+251] " and s[1] == "format_id" for s in sum_spans)
     assert any("Enter: confirm" in s[0] and s[1] == "subtle" for s in sum_spans)
+
+    # [위치 고정 계약] 다른 행(sel_v=3, sel_a=1)을 선택해도 Enter: confirm의 컬럼 위치는 불변
+    l_other, _, _ = format_picker_table(v_rows, a_rows, focus="video", sel_v=3, sel_a=1)
+    assert lines[sum_idx].index("Enter: confirm") == l_other[sum_idx].index("Enter: confirm")
 
     # 섹션 헤더: 비디오에 ▸ 및 pick_sel (민트), 오디오에 dim
     sec_idx = next(i for i, ln in enumerate(lines) if "VIDEO FORMATS" in ln and "AUDIO FORMATS" in ln)
@@ -205,5 +210,32 @@ def test_console_render_fragment_colors():
     guide_blk = next((text, frags) for (text, frags) in blocks if "↑↓ move" in text)
     guide_frag = next((t, c) for (t, c) in guide_blk[1] if "↑↓ move" in t)
     assert guide_frag[1].lower() == LOG_COLOR_CARD_SUBTLE.lower()
+
+
+def test_summary_bar_enter_confirm_position_invariant():
+    """커서 이동 시 Enter: confirm 시작 컬럼 위치 불변 (Jittering 방지 계약)."""
+    # 1. 듀얼 표 (VOD): 모든 (v, a) 행 조합에서 Enter: confirm 인덱스 완전 일치
+    v_rows, a_rows = _youtube_vod_formats()
+    first_idx = None
+    for vi in range(len(v_rows)):
+        for ai in range(len(a_rows)):
+            lines, _, _ = format_picker_table(v_rows, a_rows, focus="video", sel_v=vi, sel_a=ai)
+            sum_line = lines[3]
+            pos = sum_line.index("Enter: confirm")
+            if first_idx is None:
+                first_idx = pos
+            assert pos == first_idx, f"위치 흔들림 발생: vi={vi}, ai={ai}, pos={pos} != {first_idx}"
+
+    # 2. 결합 표 (Live): 모든 행에서 Enter: confirm 인덱스 완전 일치
+    v_live, a_live = _youtube_live_formats()
+    first_live_idx = None
+    for vi in range(len(v_live)):
+        lines, _, _ = format_picker_table(v_live, a_live, sel_v=vi, combined=True)
+        sum_line = lines[3]
+        pos = sum_line.index("Enter: confirm")
+        if first_live_idx is None:
+            first_live_idx = pos
+        assert pos == first_live_idx, f"결합표 위치 흔들림: vi={vi}, pos={pos} != {first_live_idx}"
+
 
 

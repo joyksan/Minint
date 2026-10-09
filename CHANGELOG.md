@@ -8,6 +8,25 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 포맷·다중선택기 행간 밀집화 + 전체선택 분홍 뱃지 & 안내문 위치 고정 (feat)
+
+#### 변경
+
+- **선택기 내부 빈 줄 제거 및 밀집도 극대화 (feat)** — 포맷 선택기(`_combined_table`, `_dual_table`)의
+  내부 빈 줄 4개(헤더 간격, 컬럼-데이터 간격, 가이드 간격) 및 다중다운로드 선택기(`format_entry_table`)의
+  빈 줄 3개를 제거하여 정보 밀집도를 극대화. 상단 로그와의 분리를 위한 최상단 빈 줄 1개만 유지.
+  헤더 축소(9→6)에 맞춰 클릭/호버 매핑 오프셋(`head = 6`, `row_ids[3] = "all"`) 동기화.
+- **다중 선택기 전체선택 체크박스 분홍(`format_id`) 포인트 (feat)** — 다중 선택기 상단의
+  `[•] all (n)` 전체선택 체크박스를 포맷 선택기 ID 뱃지와 동일한 분홍색(`format_id`, `#e8a7c3`)으로 점등
+  (부분/미선택 시 `format_id_dim` 톤다운). 개별 데이터 행의 체크박스는 민트(`check`)를 유지하여
+  상단 요약부와 데이터 목록 간의 시각적 계층을 통일.
+- **상단 요약 바 `· Enter: confirm` 가이드 위치 고정 (feat)** — 메타데이터 카드(`card_field_widths`)와
+  동일한 방식으로 목록 내 가능한 최장 ID(`vid+aid`) 및 최장 스펙 조합 너비를 동적으로 계산(`_format_summary_max_width`).
+  현재 선택된 스펙 요약 뒤에 패딩을 채워 커서 이동이나 코덱 길이에 관계없이 `· Enter: confirm`의 시작 컬럼 위치를 불변으로 고정.
+- **테스트 & 프리뷰** — `test_summary_bar_enter_confirm_position_invariant`,
+  `test_entry_guide_row_is_dim_with_pink_box` 신규 반영 및 관련 126건 테스트 전원 통과.
+  시각적 비교 프리뷰 HTML(`tasks/preview/picker_density_preview.html`) 추가.
+
 ### 2026-10-10 — v4.0.0 : 포맷 선택기 Proposal 통일 + YouTube Live 단일 컬럼화 및 오디오 처리 (feat/fix)
 
 #### 변경

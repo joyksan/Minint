@@ -162,16 +162,27 @@ def test_dim_suffix_keeps_hue():
 
 
 def test_unchecked_entry_row_uses_dim_roles():
-    """미선택행은 _dim 접미사 (마커 제외), 선택행은 그대로."""
+    """미선택행은 _dim 접미사 (마커 제외), 선택행은 그대로.
+    전체선택 행([•] all)은 format_id(분홍) / format_id_dim으로 통일감 부여.
+    """
     from minint.core.media import format_entry_table
 
     entries = [
         {"title": "t1", "kind": "video", "duration": 99, "url": "u1"},
         {"title": "t2", "kind": "video", "duration": 99, "url": "u2"},
     ]
+    # 부분선택 (checked={0})
     _, _, spans = format_entry_table(entries, checked={0}, focus=1)
-    on_roles = [r for _, r in spans[6]]
-    off_roles = [r for _, r in spans[7]]
+    all_roles = [r for _, r in spans[3]]
+    on_roles = [r for _, r in spans[4]]
+    off_roles = [r for _, r in spans[5]]
+    assert "format_id_dim" in all_roles, all_roles  # 부분/미선택 시 톤다운
     assert not any(r.endswith("_dim") for r in on_roles), on_roles
     assert "check_dim" in off_roles and "value_dim" in off_roles, off_roles
     assert "pick_sel" in off_roles  # 포커스 마커 유지
+
+    # 전체선택 (checked={0, 1})
+    _, _, spans_full = format_entry_table(entries, checked={0, 1}, focus=0)
+    full_all_roles = [r for _, r in spans_full[3]]
+    assert "format_id" in full_all_roles, full_all_roles  # 전체선택 시 점등
+

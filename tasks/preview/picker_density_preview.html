@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<title>Format & Entry Picker — 줄넘김 공백(빈 줄) 제거 비교 프리뷰</title>
+<style>
+body { background:#0d0d0d; color:#e8eaed; font-family:'Cascadia Mono','Apple SD Gothic Neo',monospace; font-size:13px; padding:24px; }
+div { white-space:pre; line-height:1.5; padding:0 8px; }
+h1,h2 { font-size:15px; color:#aaa; font-weight:normal; margin-top:32px; border-bottom:1px solid #222; padding-bottom:6px; }
+p.note { color:#5f6a72; font-size:12px; margin:4px 0 12px 8px; }
+.badge { color:#e8a7c3; }
+.sel { color:#4ec9b0; }
+.dim { color:#808592; }
+.subtle { color:#565F89; }
+.check { color:#00D8B4; }
+.check_dim { color:#007A66; }
+.accent { color:#7AA2F7; }
+.box { border:1px solid #222; background:#121212; border-radius:6px; padding:12px; margin-bottom:24px; display:inline-block; vertical-align:top; min-width:680px; }
+.grid { display:flex; gap:20px; flex-wrap:wrap; }
+</style></head><body>
+<h1>포맷 선택기 & 다중선택기(재생목록) — 줄넘김 공백(빈 줄) 제거 비교</h1>
+<p class="note">내부 빈 줄 4개(헤더 간격, 컬럼-데이터 간격, 가이드 간격)를 모두 제거했을 때의 시각적 밀집도와 가독성 비교입니다.</p>
+
+<h2>1. 포맷 선택기 (Format Picker)</h2>
+<div class="grid">
+  <!-- BEFORE -->
+  <div class="box">
+    <p class="note" style="color:#ce9178;">[현행] 빈 줄 4개 포함 (기존 9줄 헤더 크롬)</p>
+<div>────────────────────────────────────────────────────────────────────────────────────────</div>
+<div>  PICK FORMATS</div>
+<div></div>
+<div>  <span class="badge">[400+251]</span> <span class="subtle">1440p30 AV1 + 144k OPUS · Enter: confirm</span></div>
+<div></div>
+<div><span class="sel">▸ VIDEO FORMATS                                              </span><span class="dim">  AUDIO FORMATS                          </span></div>
+<div><span class="dim">  ID       RES       FPS   BITRATE    CODEC       EXT        ID       BITRATE    CODEC        EXT   </span></div>
+<div></div>
+<div><span class="sel">&gt; 400      1440p     30    1.2M       AV1         mp4   </span>   <span class="sel">  251      144k       OPUS         webm  </span></div>
+<div>  271      1440p     30    1.8M       VP9         webm      250      76k        OPUS         webm  </div>
+<div>  399      1080p     30    484k       AV1         mp4       249      52k        OPUS         webm  </div>
+<div>  248      1080p     30    661k       VP9         webm      251-drc  144k       OPUS         webm  </div>
+<div>  137      1080p     30    1.2M       H264        mp4       250-drc  76k        OPUS         webm  </div>
+<div></div>
+<div><span class="subtle">  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel</span></div>
+  </div>
+
+  <!-- AFTER -->
+  <div class="box">
+    <p class="note" style="color:#4ec9b0;">[공백 제거 + 위치 고정] 내부 빈 줄 4개 제거 &amp; 최장 코덱 기준 '· Enter: confirm' 위치 고정</p>
+<div>────────────────────────────────────────────────────────────────────────────────────────</div>
+<div>  PICK FORMATS</div>
+<div>  <span class="badge">[400+251]</span> <span class="subtle">1440p30 AV1 + 144k OPUS   · Enter: confirm</span></div>
+<div><span class="sel">▸ VIDEO FORMATS                                              </span><span class="dim">  AUDIO FORMATS                          </span></div>
+<div><span class="dim">  ID       RES       FPS   BITRATE    CODEC       EXT        ID       BITRATE    CODEC        EXT   </span></div>
+<div><span class="sel">&gt; 400      1440p     30    1.2M       AV1         mp4   </span>   <span class="sel">  251      144k       OPUS         webm  </span></div>
+<div>  271      1440p     30    1.8M       VP9         webm      250      76k        OPUS         webm  </div>
+<div>  399      1080p     30    484k       AV1         mp4       249      52k        OPUS         webm  </div>
+<div>  248      1080p     30    661k       VP9         webm      251-drc  144k       OPUS         webm  </div>
+<div>  137      1080p     30    1.2M       H264        mp4       250-drc  76k        OPUS         webm  </div>
+<div><span class="subtle">  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel</span></div>
+  </div>
+</div>
+
+<h2>2. 다중다운로드 선택기 (Entry Picker — 재생목록/채널/페이지)</h2>
+<div class="grid">
+  <!-- BEFORE -->
+  <div class="box" style="min-width:580px;">
+    <p class="note" style="color:#ce9178;">[현행] 빈 줄 3개 포함</p>
+<div>────────────────────────────────────────</div>
+<div>  PICK ENTRIES</div>
+<div></div>
+<div>  <span class="check">[•]</span> <span class="subtle">all (12) · space: toggle all · Enter: confirm</span></div>
+<div></div>
+<div><span class="sel">&gt; </span><span class="check">[•]</span> 01 <span class="accent">[video]</span> <span class="dim">   3:18  </span>ヨルシカ - LIVE「昼鳶」</div>
+<div>  <span class="check">[•]</span> 02 <span class="accent">[video]</span> <span class="dim">   4:38  </span>ヨルシカ - LIVE「レプリカント」</div>
+<div>  <span class="check">[•]</span> 03 <span class="accent">[video]</span> <span class="dim">   3:55  </span>ヨルシカ - あぶく（OFFICIAL VIDEO）</div>
+<div>  <span class="check">[•]</span> 04 <span class="accent">[video]</span> <span class="dim">   3:46  </span>ヨルシカ - 茜（OFFICIAL VIDEO）</div>
+<div></div>
+<div><span class="subtle">  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget</span></div>
+  </div>
+
+  <!-- AFTER -->
+  <div class="box" style="min-width:580px;">
+    <p class="note" style="color:#4ec9b0;">[공백 제거 + 분홍 포인트] 내부 빈 줄 3개 제거 &amp; 전체선택 체크박스 분홍([•]) 포인트 통일</p>
+<div>────────────────────────────────────────</div>
+<div>  PICK ENTRIES</div>
+<div>  <span class="badge">[•]</span> <span class="subtle">all (12) · space: toggle all · Enter: confirm</span></div>
+<div><span class="sel">&gt; </span><span class="check">[•]</span> 01 <span class="accent">[video]</span> <span class="dim">   3:18  </span>ヨルシカ - LIVE「昼鳶」</div>
+<div>  <span class="check">[•]</span> 02 <span class="accent">[video]</span> <span class="dim">   4:38  </span>ヨルシカ - LIVE「レプリカント」</div>
+<div>  <span class="check">[•]</span> 03 <span class="accent">[video]</span> <span class="dim">   3:55  </span>ヨルシカ - あぶく（OFFICIAL VIDEO）</div>
+<div>  <span class="check">[•]</span> 04 <span class="accent">[video]</span> <span class="dim">   3:46  </span>ヨルシカ - 茜（OFFICIAL VIDEO）</div>
+<div><span class="subtle">  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget</span></div>
+  </div>
+</div>
+
+<h2>3. YouTube Live / Chzzk VOD 통합표 (Combined Table)</h2>
+<div class="grid">
+  <div class="box" style="min-width:580px;">
+    <p class="note" style="color:#4ec9b0;">[공백 제거안] 결합 단일표</p>
+<div>────────────────────────────────────────────────────────────────────────────────────────</div>
+<div>  PICK FORMATS</div>
+<div>  <span class="badge">[270]</span> <span class="subtle">1080p30 4.6M H264 · Enter: confirm</span></div>
+<div><span class="sel">▸ FORMATS (COMBINED)</span></div>
+<div><span class="dim">  ID       EXT  RES    FPS  TBR   PROTO        VCODEC  ACODEC</span></div>
+<div><span class="sel">&gt; 270      mp4  1080p  30   4.6M  m3u8_native  H264    -</span></div>
+<div>  232      mp4  720p   30   2.4M  m3u8_native  H264    -</div>
+<div>  231      mp4  480p   30   1.3M  m3u8_native  H264    -</div>
+<div><span class="subtle">  ↑↓ move · Enter: confirm · ESC: cancel</span></div>
+  </div>
+</div>
+
+</body></html>
+

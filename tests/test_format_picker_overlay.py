@@ -1,4 +1,4 @@
-﻿# tests/test_format_picker_overlay.py
+# tests/test_format_picker_overlay.py
 """FormatPickerController 및 수동 포맷 선택 라이프사이클 단위 테스트.
 
 [v4.0.0][12] Task 4 이후: 위젯 API 대신 상태 모델·문자열 계약·시그널을 검증한다.
@@ -491,7 +491,7 @@ def test_entry_table_contract():
     ]
     lines, rids, sps = format_entry_table(rows)
     assert len(lines) == len(rids) == len(sps)
-    assert rids[4] == "all"
+    assert rids[3] == "all"
     assert rids.count(0) == 1 and rids.count(1) == 1
     for ln, sp in zip(lines, sps):
         if sp is not None:
@@ -989,15 +989,15 @@ def test_format_button_routes_playlist_to_entry():
     assert opened and opened[0]["is_playlist"] is True
 
 
-def test_entry_guide_row_is_dim_with_mint_box():
-    """가이드줄 — subtle 본문 + 민트 체크박스 (행 어휘와 동일)."""
+def test_entry_guide_row_is_dim_with_pink_box():
+    """가이드줄 — subtle 본문 + 분홍 format_id 체크박스 (포맷 ID 통일 포인트)."""
     from minint.core.media import format_entry_table
 
     rows = [{"title": "a", "kind": "video", "duration": 60, "url": "u1"}]
     _lines, rids, sps = format_entry_table(rows)
     guide = sps[rids.index("all")]
     roles = [r for _t, r in guide]
-    assert roles[1] == "check", roles  # [•] 민트
+    assert roles[1] == "format_id", roles  # [•] 분홍 (#e8a7c3)
     assert roles[2] == "subtle", roles  # 본문 #565F89
     assert "".join(t for t, _r in guide).startswith("  [•] all (1)")
 

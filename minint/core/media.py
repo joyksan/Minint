@@ -761,9 +761,30 @@ def _combined_picker_lines(v_rows, sel_v: int = 0) -> list:
     return lines
 
 
+def _dual_v_spec(v_row) -> str:
+    """듀얼 표 비디오 스펙 문자열: res_fps + vcodec."""
+    if v_row is None:
+        return ""
+    res = _row_attr(v_row, "res", "")
+    fps = _row_attr(v_row, "fps", "")
+    fps_str = str(fps).strip()
+    res_fps = f"{res}{fps_str}" if fps_str not in ("-", "", "0") else res
+    vcodec = _row_attr(v_row, "codec", "")
+    return " ".join(p for p in (res_fps, vcodec) if p and p != "-")
+
+
+def _dual_a_spec(a_row) -> str:
+    """듀얼 표 오디오 스펙 문자열: abr + acodec."""
+    if a_row is None or _is_fallback_row(a_row):
+        return ""
+    abr = _row_attr(a_row, "bitrate", "")
+    acodec = _row_attr(a_row, "codec", "")
+    return " ".join(p for p in (abr, acodec) if p and p != "-")
+
+
 def _format_summary_spec(v_row, a_row=None, is_combined: bool = False) -> str:
     """포맷 선택기 상단 요약 바의 스펙 문자열 (proposal 규약)."""
-    if is_combined or a_row is None:
+    if is_combined:
         if v_row is None:
             return ""
         res = _row_attr(v_row, "res", "")
@@ -785,30 +806,46 @@ def _format_summary_spec(v_row, a_row=None, is_combined: bool = False) -> str:
         parts = [p for p in (res_fps, tbr, codec_str) if p and p != "-"]
         return " ".join(parts)
 
-    v_spec_parts = []
-    if v_row is not None:
-        res = _row_attr(v_row, "res", "")
-        fps = _row_attr(v_row, "fps", "")
-        fps_str = str(fps).strip()
-        res_fps = f"{res}{fps_str}" if fps_str not in ("-", "", "0") else res
-        vcodec = _row_attr(v_row, "codec", "")
-        for p in (res_fps, vcodec):
-            if p and p != "-":
-                v_spec_parts.append(p)
-    v_spec = " ".join(v_spec_parts)
-
-    a_spec_parts = []
-    if a_row is not None and not _is_fallback_row(a_row):
-        abr = _row_attr(a_row, "bitrate", "")
-        acodec = _row_attr(a_row, "codec", "")
-        for p in (abr, acodec):
-            if p and p != "-":
-                a_spec_parts.append(p)
-    a_spec = " ".join(a_spec_parts)
+    v_spec = _dual_v_spec(v_row)
+    a_spec = _dual_a_spec(a_row)
 
     if v_spec and a_spec:
         return f"{v_spec} + {a_spec}"
     return v_spec or a_spec
+
+
+def _format_summary_max_width(rows_v, rows_a=None, is_combined: bool = False) -> int:
+    """스펙 요약 바(f"{badge}{spec_summary}")의 동적 최대 너비 계산.
+
+    메타데이터 행(card_field_widths)과 동일하게, 목록 전체에서 나올 수 있는
+    가장 긴 ID·코덱·비트레이트 조합을 미리 계산하여 `· Enter: confirm`의
+    시작 컬럼 위치를 고정한다 (선택 행 이동 시 Jittering 방지).
+    """
+    if is_combined or rows_a is None:
+        if not rows_v:
+            return 0
+        widths = []
+        for v in rows_v:
+            fid = _display_id(_row_attr(v, "id"))
+            badge = f"[{fid}] "
+            spec = _format_summary_spec(v, is_combined=True)
+            widths.append(len(badge) + len(spec))
+        return max(widths, default=0)
+
+    # 듀얼 표: 최장 vid, aid로 badge 너비 계산
+    max_vid = max((len(_display_id(_row_attr(v, "id"))) for v in rows_v or []), default=1)
+    max_aid = max((len(_display_id(_row_attr(a, "id"))) for a in rows_a or []), default=1)
+    max_badge_len = max_vid + 1 + max_aid + 3  # len(f"[{vid}+{aid}] ")
+
+    max_v_spec = max((len(_dual_v_spec(v)) for v in rows_v or []), default=0)
+    max_a_spec = max((len(_dual_a_spec(a)) for a in rows_a or []), default=0)
+
+    if max_v_spec and max_a_spec:
+        max_spec_len = max_v_spec + 3 + max_a_spec  # " + " 3자
+    else:
+        max_spec_len = max_v_spec or max_a_spec
+
+    return max_badge_len + max_spec_len
 
 
 def _combined_table(v_rows, sel_v: int = 0) -> tuple:
@@ -843,42 +880,37 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     sel_idx = max(0, min(int(sel_v), max(0, len(rows_v) - 1)))
     v_sel = rows_v[sel_idx] if rows_v else None
 
-    # 0: 빈 줄
+    # 0: 빈 줄 (상단 로그 경계 격리)
     emit()
     # 1: 구분선
     emit("─" * total_w)
     # 2: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 3: 빈 줄
-    emit()
-    # 4: 상단 요약 바
+    # 3: 상단 요약 바
     fid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     badge = f"[{fid}] "
     spec_summary = _format_summary_spec(v_sel, is_combined=True)
-    summary_text = f"{spec_summary} · Enter: confirm" if spec_summary else "Enter: confirm"
+    max_prefix_w = _format_summary_max_width(rows_v, is_combined=True)
+    cur_prefix_len = len(badge) + len(spec_summary)
+    pad = " " * max(0, max_prefix_w - cur_prefix_len)
+    summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
-    # 5: 빈 줄
-    emit()
-    # 6: 섹션 헤더
+    # 4: 섹션 헤더
     sec_title = "▸ FORMATS (COMBINED)"
     emit(sec_title, [(sec_title, "pick_sel")])
-    # 7: 컬럼 헤더
+    # 5: 컬럼 헤더
     col_header = "  " + _row_cells(PICKER_COMBINED_HEADERS, cw)
     emit(col_header, [(col_header, "dim")])
-    # 8: 헤더-데이터 구분 빈 줄
-    emit()
 
-    # 8 ~ 8+n-1: 데이터 행
+    # 6 ~ 6+n-1: 데이터 행
     for i, v in enumerate(rows_v):
         mv = "> " if i == sel_idx else "  "
         role = "pick_sel" if i == sel_idx else "value"
         row_text = mv + _row_cells(_combined_cells(v), cw)
         emit(row_text, [(row_text, role)])
 
-    # 8+n: 빈 줄
-    emit()
-    # 8+n+1: 가이드
+    # 6+n: 가이드
     guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
 
@@ -935,26 +967,25 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     v_sel = rows_v[sel_v_idx] if rows_v else None
     a_sel = rows_a[sel_a_idx] if rows_a else None
 
-    # 0: 빈 줄
+    # 0: 빈 줄 (상단 로그 경계 격리)
     emit()
     # 1: 구분선
     emit("─" * total_w)
     # 2: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 3: 빈 줄
-    emit()
-    # 4: 상단 요약 바
+    # 3: 상단 요약 바
     vid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
     badge = f"[{vid}+{aid}] "
     spec_summary = _format_summary_spec(v_sel, a_sel, is_combined=False)
-    summary_text = f"{spec_summary} · Enter: confirm" if spec_summary else "Enter: confirm"
+    max_prefix_w = _format_summary_max_width(rows_v, rows_a, is_combined=False)
+    cur_prefix_len = len(badge) + len(spec_summary)
+    pad = " " * max(0, max_prefix_w - cur_prefix_len)
+    summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
-    # 5: 빈 줄
-    emit()
 
-    # 6: 섹션 헤더 (활성 열 인디케이터 ▸)
+    # 4: 섹션 헤더 (활성 열 인디케이터 ▸)
     v_prefix = "▸ " if is_video_focus else "  "
     a_prefix = "▸ " if not is_video_focus else "  "
     v_head_padded = _fit(v_prefix + "VIDEO FORMATS", video_section_w)
@@ -964,15 +995,13 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     head_line = v_head_padded + gap + a_head_padded
     emit(head_line, [(v_head_padded, v_head_role), (gap, "value"), (a_head_padded, a_head_role)])
 
-    # 7: 컬럼 헤더 (dim)
+    # 5: 컬럼 헤더 (dim)
     left_cols = "  " + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
     right_cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
     col_line = left_cols + gap + right_cols
     emit(col_line, [(left_cols, "dim"), (gap, "value"), (right_cols, "dim")])
-    # 8: 헤더-데이터 구분 빈 줄
-    emit()
 
-    # 8 ~ 8+n-1: 데이터 행
+    # 6 ~ 6+n-1: 데이터 행
     for i in range(n):
         v = rows_v[i] if i < len(rows_v) else None
         a = rows_a[i] if i < len(rows_a) else None
@@ -987,9 +1016,7 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
         ra = "pick_sel" if (a is not None and i == sel_a_idx) else "value"
         emit(left + gap + right, [(left, rv), (gap, "value"), (right, ra)])
 
-    # 8+n: 빈 줄
-    emit()
-    # 8+n+1: 가이드
+    # 6+n: 가이드
     guide = "  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
 
@@ -1064,16 +1091,16 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     emit()
     emit("─" * 40)
     emit("  PICK ENTRIES")
-    emit()
     # [모노스페이스] 체크는 ASCII "x" — "✓"(U+2713)는 Cascadia Mono에 없어
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
     all_mark = "•" if sel == set(range(n)) and n else " "
     all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
-    # 가이드 본문은 subtle(#565F89), 체크박스만 민트. 부분선택이면 박스도 톤다운.
+    # [상단 뱃지 통일] 포맷 선택기 ID([398+251])와 통일감을 위해 전체선택 체크박스는 분홍(format_id).
+    # 부분/미선택 시 format_id_dim으로 톤다운. 본문은 subtle(#565F89).
     all_rest = all_line[6:]
-    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", "check" if all_mark == "•" else "check_dim"), (all_rest, "subtle")])
+    all_box_role = "format_id" if all_mark == "•" else "format_id_dim"
+    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", all_box_role), (all_rest, "subtle")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
-    emit()
     for i, e in enumerate(rows):
         mark = "•" if i in sel else " "
         kind = str(e.get("kind") or "video")
@@ -1105,11 +1132,10 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         line = head + title
         seg.append((title, title_role))
         emit(line, seg, i)
-    emit()
     emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",
          [("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget", "subtle")])
-    # 가이드줄 row_id 보정: emit 순서상 5번째 줄이 all 토글줄이다.
-    row_ids[4] = "all"
+    # 가이드줄 row_id 보정: emit 순서상 4번째 줄이 all 토글줄이다.
+    row_ids[3] = "all"
     if len(row_ids) != len(lines) or len(spans) != len(lines):
         return lines, None, None
     return lines, row_ids, spans
@@ -1132,12 +1158,12 @@ def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     n_a = len(list(a_rows or []))
     # 결합표는 단일열이라 행 수가 비디오 목록 그대로다.
     n = n_v if combined else max(n_v, n_a, 1)
-    # 블록 구조:
-    # 0: blank, 1: sep, 2: title, 3: blank, 4: summary, 5: blank, 6: section_head, 7: col_head, 8: blank
-    # 9 ~ 9+n-1: data rows (n개)
-    # 9+n: blank, 9+n+1: guide
-    head = 9
-    row_ids = [None] * head + list(range(n)) + [None, None]
+    # 블록 구조 (밀집형):
+    # 0: blank, 1: sep, 2: title, 3: summary, 4: section_head, 5: col_head
+    # 6 ~ 6+n-1: data rows (n개)
+    # 6+n: guide
+    head = 6
+    row_ids = [None] * head + list(range(n)) + [None]
     if len(row_ids) != len(lines) or len(line_spans) != len(lines):
         return lines, None, None
     return lines, row_ids, line_spans

@@ -136,13 +136,12 @@ class TestFormatPickerLinesContract:
         assert row_ids[0] is None  # 여백
         assert any("Enter: confirm" in x or "Enter: pick" in x for x in lines)
 
-    def test_blank_between_headers_and_first_row(self):
-        """컬럼 헤더와 첫 데이터 행 사이에 빈 줄 — 구분감용 한 줄."""
+    def test_header_directly_leads_to_first_row(self):
+        """[밀집형 계약] 컬럼 헤더 바로 다음 줄에 첫 데이터 행 배치 — 빈 줄 없는 CLI 표준."""
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
         hi = next(i for i, x in enumerate(lines) if "BITRATE" in x and "RES" in x)
-        assert lines[hi + 1].strip() == ""
-        assert "1080p" in lines[hi + 2]
+        assert "1080p" in lines[hi + 1]
 
     def test_empty_input_yields_fallback_rows(self):
         """빈 입력에도 none/auto fallback 행이 문자열로 조판된다."""

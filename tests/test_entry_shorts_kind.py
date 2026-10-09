@@ -18,7 +18,7 @@ def test_tab_kind_promotes_shorts_tab_members():
 def test_shorts_row_renders_orange_kind():
     lines, _, spans = format_entry_table(
         [{"title": "t", "kind": "shorts", "duration": None, "url": "u"}])
-    assert "[shorts]" in lines[6]
+    assert any("[shorts]" in line for line in lines)
     flat = [(t, r) for sg in spans if sg for t, r in sg]
     assert ("[shorts] ", "kind_shorts") in flat
     orange = [t for t, c in _spans_to_segments(
