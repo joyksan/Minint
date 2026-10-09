@@ -37,7 +37,7 @@ CONTAINER_OPTIONS = (
 # webm은 썸네일 미지원이라 맨 아래 + 못박기. 표시 head "mp4a"의 값은 "m4a"
 # (산출물 확장자·PP 매핑 기준 — 표시만 사용자 어휘).
 AUDIO_CONTAINER_OPTIONS = (
-    ("mkv", "mkv   ·  Original audio"),
+    ("mkv", "mkv   ·  Original audio (Master archive)"),
     ("mp3", "mp3   ·  Universal play (Re-encoded)"),
     ("m4a", "mp4a  ·  Apple / Modern device standard"),
     ("webm", "webm  ·  Web optimized audio (No thumbnail)"),
