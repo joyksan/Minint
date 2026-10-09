@@ -46,6 +46,26 @@ PROGRESS_COMPONENT_ID = "dl_progress"
 # 제외다 — 완료·실패는 hooks/finalizer 구조 신호가 담당한다.
 _PROGRESS_TICK_RE = re.compile(r"\[\s*download\s*\]\s*[\d.]+%")
 
+# [일시적 네트워크 재시도 격리 — TUI 노출 금지, F12/파일 보존]
+# LOGGING_POLICY §5.2-7 + DEVELOPMENT_GUARDRAILS "저수준 예외 원문은 TUI 배제".
+# yt-dlp warning `[WinError 10054] ... Retrying (1/3)` 등은 자동 재시도로
+# 복구되는 중간 노이즈다. TUI(HUD)에 올리면 한글 OS 메시지 + 원시 소켓
+# 코드가 그대로 노출되고(영문 미니멀 위반), 성공해도 "고장"처럼 남는다.
+# 최종 실패는 finalizer가 `network error → retry (F12)` 1줄로 요약하므로
+# 여기서 TUI에 올릴 이유가 없다. 입력(yt-dlp 원문) 필터이며 출력 판정이 아니다.
+_TRANSIENT_TUI_SUPPRESS = (
+    "winerror",
+    "wsaecon",
+    "connection reset",
+    "connection aborted",
+    "connection timed out",
+    "timed out",
+    "timeouterror",
+    "temporary failure in name resolution",
+    "network is unreachable",
+    "retrying",
+)
+
 
 class YtLoggerBridge:
     """yt-dlp logger → raw_log bus adapter."""
@@ -117,9 +137,13 @@ class YtLoggerBridge:
         # yt-dlp이 필드를 걷어내고 계속 받으므로 TUI 경고줄로 올리면
         # "고장"으로 오독된다 (YouTube 라이브 실측). F12/파일에는 보존한다.
         # 입력(yt-dlp 원문) 필터이며 TUI 출력 판정이 아니다 (C1 % 틱과 동급).
+        _low = clean_msg.lower()
         demote = (
             level == "warning"
-            and '"duration" field is negative' in clean_msg
+            and (
+                '"duration" field is negative' in clean_msg
+                or any(p in _low for p in _TRANSIENT_TUI_SUPPRESS)
+            )
         )
         # [C1/결정 a] TUI에는 finished 계열 + warning만. info/debug 작업 내역
         # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
