@@ -2056,8 +2056,11 @@ class MainWindow(QMainWindow):
         self.stop_analysis_anim(ok=False)
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
+        # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
+        _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
+        _err_ev.is_continuation = True
         self.append_concise_log(
-            log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary()),
+            _err_ev,
             False,
             True,
         )
@@ -2875,6 +2878,8 @@ class MainWindow(QMainWindow):
                     scope=platform_tag,
                     msg="no formats for pick",
                     is_error=True,
+                    # [브랜드 1회] 위에 분석 카드 브랜드가 있으므로 후속줄로.
+                    is_continuation=True,
                 ),
                 to_tui=True,
             )
@@ -2897,6 +2902,8 @@ class MainWindow(QMainWindow):
                         status="SKIP",
                         scope=platform_tag,
                         msg="audio-only pick unavailable for live",
+                        # [브랜드 1회] 위에 분석 카드 브랜드가 있으므로 후속줄로.
+                        is_continuation=True,
                     ),
                     to_tui=True,
                 )
