@@ -72,16 +72,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 to_tui=False,
             )
 
-    # [결론 라인] — 상태 세분화: DONE/WARN/FAIL/SKIP
+    # 결론: 취소→ABORT, 실패 있음→FAIL, 그 외→DONE.
     if ctx.state["canceled"]:
         status = "ABORT"
-    elif fail_count == 0 and skip_count == 0:
-        status = "DONE"
-    elif fail_count == 0 and skip_count > 0:
-        status = "DONE"  # 모두 스킵이거나 일부 스킵+성공
     elif fail_count > 0:
-        # [2026-10-09] 일부/전부 실패는 is_error=True → 빨강 렌더.
-        # 태그가 색을 예측해야 하므로 WARN(주황 약속)이 아닌 FAIL로 통일.
         status = "FAIL"  # 일부 성공+실패 / 모두 실패
     else:
         status = "DONE"
