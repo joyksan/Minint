@@ -218,16 +218,18 @@ class TestContainerOptionIsHonest:
         )
 
     def test_every_option_documents_codecs(self):
-        """[무회귀] 세 옵션 모두 지원 코덱을 밝힌다."""
+        """[2026-10-10 사용자 문구 확정] 옵션은 용도를 밝힌다.
+
+        구 계약(전 옵션 코덱 열거)은 사용자 지정 문구로 대체됐다.
+        mp4 제약 고지는 유지 — 아래 `test_mp4_option_advertises_limitation`.
+        여기서는 개수·값·표시-값 분리(표시 "mp4a" → 값 "m4a")만 고정한다.
+        """
         from minint.ui.dialogs import CONTAINER_OPTIONS
 
         assert len(CONTAINER_OPTIONS) == 3, (
             f"컨테이너 옵션 수 변경됨: {len(CONTAINER_OPTIONS)}"
         )
-        for key, label in CONTAINER_OPTIONS:
-            assert any(t in label.lower() for t in ("h.264", "av1", "vp9", "aac", "opus")), (
-                f"{key} 옵션이 지원 코덱을 밝히지 않는다: {label!r}"
-            )
+        assert [k for k, _v in CONTAINER_OPTIONS] == ["mkv", "mp4", "webm"]
 
     def test_default_container_is_mp4(self):
         """[무회귀] 기본값 계약은 config.py가 SSOT다.

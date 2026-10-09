@@ -58,10 +58,15 @@ def _apply_post_opts(opts, cfg):
             pass  # 원본 유지 — opus/webm을 굳이 재인코딩하지 않는다.
         elif codec == "mkv":
             pass  # 리먹스로 묶는다 (아래 FFmpegVideoRemuxer).
-        else:
-            pref = "m4a" if codec in ("m4a", "mp4a", "aac") else "mp3"
+        elif codec in ("m4a", "mp4a", "aac"):
             pp.append({"key": "FFmpegExtractAudio",
-                       "preferredcodec": pref, "preferredquality": "192"})
+                       "preferredcodec": "m4a", "preferredquality": "192"})
+        else:
+            # [mp3 VBR] 고정 192k CBR을 폐지 — 음질 기반 가변 비트레이트
+            # (`-q:a 2`, 투명 수준). 트랜스코딩에 고정 수를 박으면 원본
+            # 비트레이트와 무관하게 천장이 생긴다 (2026-10-10 사용자 지적).
+            pp.append({"key": "FFmpegExtractAudio",
+                       "preferredcodec": "mp3", "preferredquality": "2"})
 
     # [A-5] mkv 오디오 — opus/AAC 둘 다 마트료시카에 담겨 무손실 리먹스.
     # 썸네일 임베드보다 먼저 와야 최종 .mkv에 박힌다.

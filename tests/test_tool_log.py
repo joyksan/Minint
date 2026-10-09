@@ -178,7 +178,7 @@ def test_apply_post_opts_audio_codec_matrix():
 
     mp3 = _apply_post_opts({}, {"audio_only": True, "container": "mp3"})
     assert {"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
-            "preferredquality": "192"} in mp3["postprocessors"]
+            "preferredquality": "2"} in mp3["postprocessors"]
     m4a = _apply_post_opts({}, {"audio_only": True, "container": "m4a"})
     assert next(p for p in m4a["postprocessors"]
                 if p["key"] == "FFmpegExtractAudio")["preferredcodec"] == "m4a"

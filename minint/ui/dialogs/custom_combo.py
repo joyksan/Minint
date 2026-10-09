@@ -26,9 +26,9 @@ HintRole = Qt.ItemDataRole.UserRole + 1
 
 # ── 컨테이너 선택지 (P3-17) ───────────────────────────────────────────────
 CONTAINER_OPTIONS = (
-    ("mkv", "mkv   ·  all codecs (H.264/HEVC/AV1/VP9 + AAC/Opus)"),
-    ("mp4", "mp4   ·  H.264/HEVC/AV1 only (no VP9/Opus)"),
-    ("webm", "webm  ·  VP9/AV1 + Opus (web)"),
+    ("mkv", "mkv   ·  Full codec support (Master archive)"),
+    ("mp4", "mp4   ·  Standard video (No VP9/Opus support)"),
+    ("webm", "webm  ·  Streaming format (Web native)"),
 )
 
 # ── 오디오 전용 컨테이너 선택지 (6번, A-5 사용자 지정 순서) ─────────────
@@ -38,9 +38,9 @@ CONTAINER_OPTIONS = (
 # (산출물 확장자·PP 매핑 기준 — 표시만 사용자 어휘).
 AUDIO_CONTAINER_OPTIONS = (
     ("mkv", "mkv   ·  Original audio"),
-    ("mp3", "mp3   ·  MP3 192kbps (Convert)"),
-    ("m4a", "mp4a  ·  AAC / M4A (Convert)"),
-    ("webm", "webm  ·  Web optimized (no thumbnail)"),
+    ("mp3", "mp3   ·  Universal play (Re-encoded)"),
+    ("m4a", "mp4a  ·  Apple / Modern device standard"),
+    ("webm", "webm  ·  Web optimized audio (No thumbnail)"),
 )
 
 
