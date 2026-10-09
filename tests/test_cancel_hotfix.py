@@ -92,9 +92,9 @@ def test_logger_percent_tick_skips_f12():
 
 
 def test_abort_logs_once_on_repeat_press():
+    """[P7 개정] 취소 피드백은 바 슬롯 1회 — 새 줄 없음, 연타 무음."""
     import minint.ui.main_window as main_module
 
-    logs = []
     state = {"canceled": False}
     fake_ctrl = SimpleNamespace(
         running=True,
@@ -105,11 +105,20 @@ def test_abort_logs_once_on_repeat_press():
     )
     fake = SimpleNamespace(
         ctrl=fake_ctrl,
-        append_concise_log=lambda *a, **k: logs.append(a),
+        _platform_of_url=lambda *a: "YT",
+        append_concise_log=lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("새 줄 금지")),
     )
-    main_module.MainWindow.abort_download(fake)
-    main_module.MainWindow.abort_download(fake)
-    assert len(logs) == 1, f"중복 취소줄: {len(logs)}"
+    seen = []
+    orig = main_module.raw_log.raw
+    main_module.raw_log.raw = lambda *a, **k: seen.append((a, k))
+    try:
+        main_module.MainWindow.abort_download(fake)
+        main_module.MainWindow.abort_download(fake)
+    finally:
+        main_module.raw_log.raw = orig
+    slots = [k for _, k in seen if k.get("is_progress")]
+    assert len(slots) == 1, f"슬롯 1회여야: {len(slots)}"
 
 
 def test_worker_state_dict_is_live_shared_object(tmp_path):

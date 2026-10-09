@@ -77,16 +77,21 @@ def hook(ctx, d):
                 pass
         if d.get("downloaded_bytes") or getattr(ctx, "_downloaded_any", False):
             # [P7] 파일 완료 확정 100 — 비행 중 99.9 상한과 짝을 이룬다.
+            # 병합 대기 중이면 제목 대신 merging — 100% dwell 설명.
             try:
                 ctx._last_pct = 100.0
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
+            if getattr(ctx, "_merge_expected", False):
+                fin_msg = "merging…"
+            else:
+                fin_msg = str(getattr(ctx, "_last_title", "") or "")
             raw_log.raw(
                 "dl",
                 emit_dl(
                     status="RUN",
                     scope=platform_of_ctx(ctx),
-                    msg="",
+                    msg=fin_msg,
                     speed="",
                     pct=100.0,
                     bar_frac=1.0,
@@ -104,7 +109,7 @@ def hook(ctx, d):
     return None
 
 
-_TICK_INTERVAL = 0.5  # VOD 틱 0.5초 스로틀
+_TICK_INTERVAL = 0.25  # VOD 틱 스로틀 — 4Hz로 바 기민성 확보
 
 # [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
 # F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
@@ -228,6 +233,11 @@ def emit_progress_tick(ctx, d):
     import os as _os
 
     title = _os.path.basename(filename) if filename else ""
+    if title:
+        try:
+            ctx._last_title = title
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
     raw_log.raw(
         "dl",
         emit_dl(

@@ -262,6 +262,26 @@ class DownloadWorker(QThread):
 
                 # [Watchdog] 실제 대상 진입 전 하트비트
                 self._download_watchdog.heartbeat()
+                # [P7] 파일 전환 즉시 바 리셋 — 전 파일 100% dwell 제거.
+                # 제목은 첫 틱이 채운다 (0.25s 내).
+                try:
+                    raw_log.raw(
+                        "dl",
+                        _pe.emit_dl(
+                            status="RUN",
+                            scope=_dl_platform(url),
+                            msg="",
+                            speed="",
+                            pct=0.0,
+                            bar_frac=0.0,
+                            is_status=True,
+                        ),
+                        to_tui=True,
+                        component_id=_pe._DL_PROGRESS_ID,
+                        is_progress=True,
+                    )
+                except Exception:  # noqa: BLE001, S110 — 리셋 실패 무시
+                    pass
                 result = _td.download_target(ctx, item, failed_targets, skip_targets)
                 if result is True:
                     success_count += 1

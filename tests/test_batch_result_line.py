@@ -211,3 +211,104 @@ def test_slot_update_stores_media_ref(qapp):
     hits = [e for e in console._buffer if e.get("component_id") == "batch-result"]
     assert len(hits) == 1
     assert hits[0].get("media_ref") == "/tmp/latest.mp4"
+
+
+def test_tick_interval_agile():
+    """P7 — 바 기민성 4Hz."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    assert pe._TICK_INTERVAL == 0.25
+
+
+def test_advance_resets_bar_slot():
+    """P7 — 파일 전환 즉시 바 0 리셋 (전 파일 100 dwell 제거)."""
+    from unittest.mock import Mock, patch
+
+    from minint.workers import downloader
+
+    worker = downloader.DownloadWorker(
+        ["https://youtu.be/a", "https://youtu.be/b"],
+        {"download_path": "/tmp"},
+        {"canceled": False, "skip": False}, "auto", "auto",
+    )
+    from minint.pipeline.dl_context import DownloadContext
+
+    ctx = DownloadContext(
+        cfg={"download_path": "/tmp"},
+        state={"canceled": False, "skip": False},
+    )
+    ctx.targets = list(worker.targets)
+    worker.extract = Mock(return_value=ctx)
+    seen = []
+    with (
+        patch.object(downloader.raw_log, "raw",
+                     lambda tag, ev, **k: seen.append((ev, k))),
+        patch.object(downloader._td, "expand_targets", lambda c: c.targets),
+        patch.object(downloader._td, "download_target", Mock(return_value=True)),
+        patch.object(downloader._fin, "finalize", Mock(return_value=True)),
+    ):
+        worker.run()
+    import minint.pipeline.progress_emitter_service as pe
+
+    resets = [(ev, k) for ev, k in seen
+              if k.get("component_id") == pe._DL_PROGRESS_ID
+              and getattr(ev, "pct", None) == 0.0]
+    assert len(resets) == 2, f"파일당 리셋 1건씩: {len(resets)}"
+
+
+def test_finished_tick_merging_or_title(monkeypatch):
+    """P7 — 병합 대기 merging…, 아니면 최종 제목."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    def run_finished(ctx):
+        seen = []
+        monkeypatch.setattr(
+            pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        pe.hook(ctx, {"status": "finished", "filename": "/tmp/a.mp4",
+                      "downloaded_bytes": 10})
+        hundreds = [(ev, k) for ev, k in seen
+                    if getattr(ev, "pct", None) == 100.0
+                    and k.get("component_id") == pe._DL_PROGRESS_ID]
+        return hundreds
+
+    from types import SimpleNamespace
+
+    ctx = SimpleNamespace(
+        current_file="", _downloaded_any=True, _merge_expected=True,
+        current_url="https://youtu.be/a",
+        speed_win=SimpleNamespace(add=lambda *a: None),
+    )
+    assert run_finished(ctx)[0][0].msg == "merging…"
+    ctx2 = SimpleNamespace(
+        current_file="", _downloaded_any=True, _merge_expected=False,
+        current_url="https://youtu.be/a", _last_title="Final Name.mp4",
+        speed_win=SimpleNamespace(add=lambda *a: None),
+    )
+    assert run_finished(ctx2)[0][0].msg == "Final Name.mp4"
+
+
+def test_abort_updates_bar_slot_not_new_line(qapp):
+    """P7 — 취소 피드백은 바 슬롯, 새 줄 없음."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    import minint.ui.main_window as main_module
+
+    seen = []
+    ctrl = SimpleNamespace(
+        running=True, state=SimpleNamespace(canceled=False),
+        request_cancel=Mock(),
+    )
+    fake = SimpleNamespace(
+        ctrl=ctrl, _platform_of_url=lambda *a: "YT",
+        append_concise_log=Mock(side_effect=AssertionError("새 줄 금지")),
+    )
+    with patch.object(main_module.raw_log, "raw",
+                      lambda tag, ev, **k: seen.append((ev, k))):
+        main_module.MainWindow.abort_download(fake)
+    assert ctrl.request_cancel.called
+    assert len(seen) == 1
+    ev, k = seen[0]
+    assert ev.msg == "download canceled by user"
+    assert k.get("is_progress") is True
+    assert "component_id" in k

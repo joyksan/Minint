@@ -979,10 +979,21 @@ class MainWindow(QMainWindow):
             if self.ctrl.state.canceled:
                 return
             self.ctrl.request_cancel()
-            self.append_concise_log(
-                log_emitter.emit_event("DL", "ABORT", self._platform_of_url() if hasattr(self, "_platform_of_url") else "-", "download canceled by user"),
-                is_status=False,
-                is_error=True,
+            # [P7] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 — 줄 누적 방지.
+            from minint.core.diagnostics.log_emitter_service import emit_dl
+            from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
+
+            raw_log.raw(
+                "dl",
+                emit_dl(
+                    status="ABORT",
+                    scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
+                    msg="download canceled by user",
+                    is_error=True,
+                ),
+                to_tui=True,
+                component_id=PROGRESS_COMPONENT_ID,
+                is_progress=True,
             )
 
     def _esc_action(self):
