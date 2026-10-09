@@ -46,25 +46,9 @@ PROGRESS_COMPONENT_ID = "dl_progress"
 # 제외다 — 완료·실패는 hooks/finalizer 구조 신호가 담당한다.
 _PROGRESS_TICK_RE = re.compile(r"\[\s*download\s*\]\s*[\d.]+%")
 
-# [일시적 네트워크 재시도 격리 — TUI 노출 금지, F12/파일 보존]
-# LOGGING_POLICY §5.2-7 + DEVELOPMENT_GUARDRAILS "저수준 예외 원문은 TUI 배제".
-# yt-dlp warning `[WinError 10054] ... Retrying (1/3)` 등은 자동 재시도로
-# 복구되는 중간 노이즈다. TUI(HUD)에 올리면 한글 OS 메시지 + 원시 소켓
-# 코드가 그대로 노출되고(영문 미니멀 위반), 성공해도 "고장"처럼 남는다.
-# 최종 실패는 finalizer가 `network error → retry (F12)` 1줄로 요약하므로
-# 여기서 TUI에 올릴 이유가 없다. 입력(yt-dlp 원문) 필터이며 출력 판정이 아니다.
-_TRANSIENT_TUI_SUPPRESS = (
-    "winerror",
-    "wsaecon",
-    "connection reset",
-    "connection aborted",
-    "connection timed out",
-    "timed out",
-    "timeouterror",
-    "temporary failure in name resolution",
-    "network is unreachable",
-    "retrying",
-)
+# [ADR-018 & LOGGING_POLICY §1] 로거는 사람/인프라 원문 채널 (F12 전용).
+# yt-dlp logger 콜백(info, debug, warning, error)은 전부 to_tui=False로 발행되어
+# 저수준 CLI/네트워크 원문이 TUI HUD로 새어나가는 것을 원천 차단한다.
 
 
 class YtLoggerBridge:
@@ -133,25 +117,13 @@ class YtLoggerBridge:
             "info": "OK",
             "debug": "OK",
         }.get(level, "OK")
-        # [LIVE 정상 경고 격리] duration 미상은 라이브의 정상 상태다 —
-        # yt-dlp이 필드를 걷어내고 계속 받으므로 TUI 경고줄로 올리면
-        # "고장"으로 오독된다 (YouTube 라이브 실측). F12/파일에는 보존한다.
-        # 입력(yt-dlp 원문) 필터이며 TUI 출력 판정이 아니다 (C1 % 틱과 동급).
-        _low = clean_msg.lower()
-        demote = (
-            level == "warning"
-            and (
-                '"duration" field is negative' in clean_msg
-                or any(p in _low for p in _TRANSIENT_TUI_SUPPRESS)
-            )
-        )
-        # [C1/결정 a] TUI에는 finished 계열 + warning만. info/debug 작업 내역
-        # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
-        # "로거는 원문을 F12에 담는 통로" 선언과 일치시킨다. 진행 틱은 hooks 전담.
-        # [P8] error도 F12로 — 작업당 에러 표면은 결론 1줄. 개별 ERROR 줄이
-        # 파일마다 쌓이던 중복 제거. 실패 내역은 F12 원문 + failed_urls.txt.
+        # [ADR-018 & LOGGING_POLICY §1] 로거는 원문을 F12에 담는 통로다.
+        # yt-dlp logger(문자열)의 모든 출력(info, debug, warning, error)은
+        # 사람이 읽는 저수준 CLI/인프라 원문이므로 F12/파일에만 기록한다 (to_tui=False).
+        # TUI(HUD)는 progress_hooks(진행률 바)와 finalizer_handler(결론 1줄)가 전담하며,
+        # 저수준 경고·에러(SSL EOF, API 파싱 실패 등)의 TUI HUD 노출을 원천 차단한다.
         # [tick F12 제외] `%` 진행 chat은 F12·파일에도 쌓지 않는다 (TUI 바가 주인).
-        # [브랜드 1회] TUI 노출 경고는 작업 후속줄로 블랭크 — F12 토큰은 유지.
+        # [브랜드 1회] 후속줄 블랭크 유지 — F12 토큰은 유지.
         _ev = LogEvent(
             stage="DL",
             status=status,
@@ -163,7 +135,7 @@ class YtLoggerBridge:
         raw_log.raw(
             "ytdlp",
             _ev,
-            to_tui=(level == "warning" and not demote),
+            to_tui=False,
             is_progress=bool(_PROGRESS_TICK_RE.search(clean_msg)),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.
