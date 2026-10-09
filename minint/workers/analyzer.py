@@ -295,6 +295,9 @@ class AnalyzeWorker(QThread):
         if not jobs:
             return {}
         total = len(jobs)
+        # [좀비 침묵] 시작 전 취소됐으면 (0/N)도 내지 않는다 (report 가드와 짝).
+        if bool(getattr(self, "_canceled", False)):
+            return {}
         # [n/M 선행] 첫 probe 완료 전에도 분모를 보여준다.
         raw_log.raw(
             "analyze",
@@ -310,6 +313,11 @@ class AnalyzeWorker(QThread):
             return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
 
         def report():
+            # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
+            # 연타 취소→재입력 시 옛 워커의 늦은 틱이 새 세션 줄에 끼어
+            # 상태 블록 bookkeeping을 어긋나게 했다 (옛 위치 고착 실측).
+            if canceled():
+                return
             with lock:
                 state["n"] += 1
                 n = state["n"]

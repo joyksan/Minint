@@ -175,3 +175,37 @@ def test_summarize_includes_expanded_members():
     assert out["durations_known"] == 2
     assert out["durations_total"] == 3
     assert _summarize_playlist_entries(entries)["total_duration"] is None
+
+
+def test_enrich_canceled_before_start_emits_nothing(monkeypatch, qapp):
+    """좀비 침묵 — 시작 전 취소면 (0/N)도 없다."""
+    w = _worker()
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: {"duration": 50})
+    seen = []
+    _patch_raw(monkeypatch, seen)
+    w._canceled = True
+    assert w._enrich_entries(_mixed_entries()) == {}
+    assert seen == [], [a for a, _k in seen]
+
+
+def test_enrich_midflight_cancel_stays_silent(monkeypatch, qapp):
+    """좀비 침묵 — 연타 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
+
+    재현: 1번 job이 끝나는 순간 취소가 들어오면, 옛 워커의 늦은 틱이
+    새 세션 줄에 끼어 상태 블록을 옛 위치에 고착시켰다.
+    """
+    w = _worker()
+
+    def fake_extract(url, opts):
+        w._canceled = True  # job 수행 중 ESC 연타
+        return {"duration": 50}
+
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+    seen = []
+    _patch_raw(monkeypatch, seen)
+    w._enrich_entries(_mixed_entries())
+    ticks = [a[1].msg for a, _k in seen
+             if isinstance(a[1].msg, str) and a[1].msg.startswith("analyzing")]
+    assert ticks == ["analyzing... (0/2)"], ticks
