@@ -8,6 +8,20 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-09 — v4.0.0 : TUI 행 기하 소유권 이전 (feat/fix)
+
+#### 변경
+
+- **행 높이 고정** — `TuiTextDocumentLayout`이 `y = row * ROW_H(22)` 강제.
+  FixedHeight 4경로 사망 확인 후 stock 튜닝 종료. CJK·반각·이모지 전행 균일 (파일럿 실측).
+- **폴백 축소 삭제** — `_calibrate_emoji_font`·`detect_emoji`·`_split_runs` 제거
+  (약 200줄). 전량 원본 크기 렌더, 풀사이즈 이모지 실측 승인.
+- **화면 멈춤 해소** — `updateBlock`/`update` 미발행 시 버퍼만 자라고 클릭·Alt+Tab 때만
+  살아났음. 변경 블록 repaint 예약 추가로 해소.
+- **드래그 폭포 해소** — `frameBoundingRect` 미구현 NotImplementedError 연쇄를 구현으로 해소.
+- **기동 사망 해소** — 생성자에 문서 미전달 시 hover 즉사 + 미조판 줄 C++ 접근 40% 사망.
+  eager 조판 + 생성자 전달로 해소 (기동 6/6 생존).
+
 ### 2026-10-09 — v4.0.0 : 분석카드 팔레트 B안 + 긴 제목 다운로드 진행 (feat/fix)
 
 #### 분석카드 팔레트 (B안 확정)
@@ -37,6 +51,12 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - ENTRY 쇼츠 주황 — 분류기는 video|Playlist만 내므로 탭 소속 승격
   (`apply_tab_kind`, 개별 URL 추측 아님·BUG-18 회피). pick표 `[shorts]`
   주황, 확정 `▪ n/m shorts selected` 분리 (`entry_confirm_unit`).
+- 오디오 원본 추적 — analyzer가 버리던 `language`(+선호도) 유지.
+  U23은 선호도 10 우선·max-suffix 폴백. 카드 `(399·251) [ko]`
+  (base itag+태그, 미상시 번호 유지). best-audio는 `format_sort lang` 명시.
+- ID B안 철회 — 서브톤은 코덱과 동색이라 미적용처럼 보임. 라벤더 복귀
+  (ID+괄호+태그). 기능 회귀 없음.
+- ID 분홍 확정 — 배경 9.95·값색 1.62·최소ΔE 76. Playlist 연보라 유지.
 
 ### 2026-10-09 — v4.0.0 : ENTRY 선택 다운로드 v1 + TUI 회귀 7건 (feat/fix)
 

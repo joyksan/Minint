@@ -6,8 +6,9 @@
 흰색이랑 가까운 색인데 id를 식별할 수 있는 색을 원함". 그래서 라벤더
 (#b4a7ff)로 바꿨다 — 값색(#e8eaed) 대비 1.76:1 로 흰색에 가깝게 붙으면서도
 파스텔 후보 중 가장 잘 분리된다.
-[사용자 결정 변경 (2026-10-09 B안)] ID는 서브톤(#808592)으로 후퇴하고,
-라벤더는 Playlist 종류 전용으로 이관됐다.
+[사용자 결정 변경 (2026-10-09 B안, 당일 철회)] ID 서브톤(#808592) 후퇴는
+코덱 회색과 동색이라 미적용처럼 보여 철회, 라벤더로 복귀. 라벤더는 Playlist
+종류 전용으로도 유지(LOG_COLOR_KIND_PLAYLIST)된다.
 
 [B5] ID 판정은 렌더의 정규식+isdigit이 아니라 발행자 토큰(`format_id` 역할)이
 소유한다. `251-0`(하이픈)·`audio`·`sb0`·`hls-1234` 실ID는 전부 강조된다 —
@@ -62,11 +63,7 @@ class TestSpecIdAccent:
         assert "sb0" in joined and "hls-1234" in joined, f"실ID 미강조: {segs}"
 
     def test_codecs_stay_dim_role(self):
-        """코덱/비트레이트는 dim 역할이어야 한다 — ID 역할과 분리 (B5).
-
-        [2026-10-09 B안] ID 색이 서브톤(#808592)으로 바뀌어 dim과 동색이다.
-        색이 같아도 역할 토큰은 분리돼 있어야 매칭·후속 변경이 안전하다.
-        """
+        """코덱/비트레이트는 dim 역할이어야 한다 — ID 역할과 분리 (B5)."""
         spans = format_analysis_card_spans(
             [{"format_id": "398", "height": 720, "fps": 25, "tbr": 1000,
               "vcodec": "avc1.64001f", "acodec": "none"}],
@@ -119,10 +116,9 @@ class TestIdAccentColorContract:
     """[v4.0.0][13] ID 강조색의 계량 계약 — 눈으로만 판단하면 회귀를 못 잡는다.
 
     [사용자 요구, 2026-10-05] "명확한 분리로 튀는 것보다 흰색에 가까운 색,
-    단 ID 는 식별 가능". 라벤더(#b4a7ff)가 그 균형점이었다.
-    [사용자 결정 변경, 2026-10-09 B안] ID 는 서브톤(#808592)으로 후퇴한다.
-    값색 대비 3.06:1 로 묻히지 않고, 배경 대비 5.26:1 로 AA 를 통과한다.
-    slate(#565F89, 배경 3.14:1)는 가독성 미달로 기각. 라벤더는 Playlist
+    단 ID 는 식별 가능". 라벤더(#b4a7ff)가 그 균형점이다
+    (2026-10-09 B안 서브톤 후퇴는 동색 문제로 당일 철회).
+    [사용자 결정, 2026-10-09] 분홍(#e8a7c3) 확정 — 배경 9.95·값색 1.62·최소ΔE 76. 라벤더는 Playlist
     종류 전용(LOG_COLOR_KIND_PLAYLIST)으로 이관됐다.
     """
 
@@ -141,18 +137,18 @@ class TestIdAccentColorContract:
         hi, lo = max(l1, l2), min(l1, l2)
         return (hi + 0.05) / (lo + 0.05)
 
-    def test_is_subtone_not_mint(self):
-        """청록으로 되돌아가지 않게 한다 (사용자가 '튀는' 다며 기각한 값)."""
-        from minint.ui.theme import SUCCESS
-        assert LOG_COLOR_FORMAT_ID.lower() != SUCCESS.lower(), (
-            "ID 색이 SUCCESS 민트로 돌아왔다 — 화면에서 튀어 보인다고 기각된 값"
-        )
+    def test_is_pink_not_mint(self):
+        """청록·라벤더·서브톤으로 drift하지 않게 한다 (기각·철회된 값)."""
+        from minint.ui.theme import LOG_COLOR_KIND_PLAYLIST, SUCCESS
+        assert LOG_COLOR_FORMAT_ID.lower() != SUCCESS.lower()
+        assert LOG_COLOR_FORMAT_ID.upper() not in ("#B4A7FF", "#808592")
+        assert LOG_COLOR_FORMAT_ID.upper() != LOG_COLOR_KIND_PLAYLIST.upper()
 
     def test_muted_but_distinguishable_from_value(self):
-        """서브톤 밴드 — 묻히지도 튀지도 않는다."""
+        """라벤더 밴드 — 흰색에 가깝되 묻히지 않는다."""
         r = self._contrast(LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE)
-        assert 2.5 <= r <= 3.5, (
-            f"값색 대비 {r:.2f}:1 — 서브톤 밴드(2.5~3.5)를 벗어났다"
+        assert 1.5 <= r <= 2.0, (
+            f"값색 대비 {r:.2f}:1 — 라벤더 밴드(1.5~2.0)를 벗어났다"
         )
 
     def test_far_enough_from_value_color(self):
@@ -163,10 +159,10 @@ class TestIdAccentColorContract:
         )
 
     def test_readable_on_console_background(self):
-        """콘솔 배경 위에서 AA(4.5:1)를 통과해야 한다."""
+        """콘솔 배경 위에서 읽을 수 있어야 한다 (WCAG AAA 7:1)."""
         from minint.ui.theme import BG_CONSOLE
         r = self._contrast(LOG_COLOR_FORMAT_ID, BG_CONSOLE)
-        assert r >= 4.5, f"배경 대비 {r:.1f}:1 — 읽기 부족"
+        assert r >= 7.0, f"배경 대비 {r:.1f}:1 — 읽기 부족"
 
     def test_distinct_from_status_palette_colors(self):
         """청록·주황·옐로·레드와 구분된다 (다른 상태로 오독 방지)."""

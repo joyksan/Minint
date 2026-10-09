@@ -109,34 +109,66 @@ def audio_quality_key(item: dict) -> tuple:
     return (get_audio_codec_rank(item.get("acodec"), item.get("id")), abr)
 
 
-def keep_original_audio_only(a_list: list) -> list:
-    """오디오 트랙 원본만 — itag별 최대 접미사 생존.
+ORIGINAL_LANG_PREFERENCE = 10  # yt-dlp: original 오디오 선호도
 
-    [U23] yt-dlp은 원본 태그를 주지 않는다. 대신 구조가 있다: 더빙을
-    먼저 열거하고 원본을 마지막에 붙인다 (`233-0` dubbed … `233-20`
-    original, 2트랙이면 `-1`). MORE INFO 문자열은 읽지 않는다 (§12-48).
+
+def _lang_pref(item: dict):
+    v = (item or {}).get("language_preference")
+    return v if isinstance(v, (int, float)) else None
+
+
+def _base_itag(fid: str) -> str:
+    m = re.match(r"^(\d+)(?:-\d+)?$", fid)
+    return m.group(1) if m else fid
+
+
+def audio_lang_tag(lang) -> str | None:
+    """오디오 언어 태그 — primary subtag 소문자 (`en-US` → `en`).
+
+    미상·und 계열·비표준은 None (태그 생략). 국가 코드(kr)가 아니라
+    yt-dlp이 주는 언어 코드(ko) 그대로 쓴다.
+    """
+    code = str(lang or "").strip().lower().replace("_", "-").split("-")[0]
+    if not code or code in ("und", "mul", "zxx", "mis"):
+        return None
+    return code if re.fullmatch(r"[a-z]{2,3}", code) else None
+
+
+def keep_original_audio_only(a_list: list) -> list:
+    """오디오 트랙 원본만.
+
+    1순위: `language_preference == 10` (yt-dlp 원본 표식).
+    2순위: 표식 없으면 구 휴리스틱 — 더빙을 먼저 열거하고 원본을 마지막에
+    붙인다 (`233-0` dubbed … `233-20` original, 2트랙이면 `-1`).
+    MORE INFO 문자열은 읽지 않는다 (§12-48).
     대시 없는 구형 ID·비숫자 접미사(`251-drc`)는 단일 취급 — 그대로 둔다.
     입력 순서를 유지한다 (정렬 결과 보존).
     """
     items = list(a_list or [])
-    winners: dict = {}
+    groups: dict = {}
     for item in items:
-        fid = str((item or {}).get("format_id")
-                  or (item or {}).get("id") or "")
-        m = re.match(r"^(\d+)-(\d+)$", fid)
-        if not m:
-            continue
-        base, num = m.group(1), int(m.group(2))
-        if base not in winners or num > winners[base][0]:
-            winners[base] = (num, item)
+        fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
+        groups.setdefault(_base_itag(fid), []).append(item)
 
     def _keep(item) -> bool:
         fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
+        group = groups[_base_itag(fid)]
+        prefs = [(x, _lang_pref(x)) for x in group]
+        if any(p == ORIGINAL_LANG_PREFERENCE for _, p in prefs):
+            return _lang_pref(item) == ORIGINAL_LANG_PREFERENCE
+        if any(p is not None for _, p in prefs):
+            best = max(p for _, p in prefs if p is not None)
+            return _lang_pref(item) == best
+        # 표식 전무 — 구 휴리스틱 (숫자 접미사 최대 생존).
         m = re.match(r"^(\d+)-(\d+)$", fid)
         if not m:
             return True
-        win = winners.get(m.group(1))
-        return win is not None and win[1] is item
+        nums = [int(re.match(r"^(\d+)-(\d+)$", str(
+            (x or {}).get("format_id") or (x or {}).get("id") or "")).group(2))
+            for x in group
+            if re.match(r"^(\d+)-(\d+)$", str(
+                (x or {}).get("format_id") or (x or {}).get("id") or ""))]
+        return bool(nums) and int(m.group(2)) == max(nums)
 
     return [x for x in items if _keep(x)]
 
@@ -273,14 +305,10 @@ def short_display_id(fid: str) -> str:
 
 
 def base_format_id(fid: str) -> str:
-    """숫자 오디오 트랙 접미사 제거 (`251-1` → `251`) — **표시 전용·미사용**.
+    """숫자 오디오 트랙 접미사 제거 (`251-1` → `251`).
 
-    [C — 실측 2026-10-08] U24에서 카드에 붙였다가 접었다. 근거("원본 필터 후
-    itag당 1행이라 접미사가 소음")가 유튜브에는 성립하지 않았다 — 표의 행은
-    하나인데 **표가 접미사를 붙여 표시**해서, 카드가 유일하게 잘못 말한 셈이다.
-    치지직도 슬래시 분기가 URL을 자르므로 이 정규식이 필요했던 적 없다.
-
-    호출부 0건(카드·표 모두 `_display_id`). 치지직 ID 정리에 쓰려면 되살린다.
+    카드 오디오 토큰 표시용 — 태그(`[ko]`)와 함께 쓴다. 표는 전체 ID를
+    유지한다 (매칭 기준). 비숫자 접미사(`251-drc`)·URL은 손대지 않는다.
     """
     text = str(fid or "").strip()
     m = re.match(r"^(\d+)-(\d+)$", text)
@@ -483,6 +511,16 @@ def format_analysis_card_spans(
         for i, fid in enumerate(disp):
             if i:
                 spans.append(("·", "format_id"))
+            # 오디오는 itag만 + 언어 태그 — `-2` deduplication 번호는
+            # 표(전체 ID)와 카드(원본 추적)의 역할이 다르다. 매칭은 표가,
+            # 카드는 `251 [ko]`로 읽힌다. 미상 언어는 번호 유지(정보 보존).
+            if i == len(disp) - 1 and top_a:
+                tag = audio_lang_tag(top_a.get("language"))
+                if tag:
+                    spans.append((base_format_id(fid), "format_id"))
+                    spans.append((")", "format_id"))
+                    spans.append((f" [{tag}]", "format_id"))
+                    return spans
             spans.append((fid, "format_id"))
         # [U17] IDs 뒤 패딩 삭제 — KIND가 앞으로 오면서 뒤에 정렬할
         # 대상이 없어졌다. 줄 끝 공백은 `endswith` spans 검증을 깨서

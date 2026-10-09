@@ -112,6 +112,9 @@ def _make_ytdl_opts(ctx, fmt, url):
             get_filename_template(cfg=ctx.cfg),
         ),
         "format": _format_selector(ctx),
+        # [LANG] best-audio 원본 추적 — `lang` 소트가 기본 순서에 있으나
+        # 명시해 정책으로 고정한다. video는 무언어 동률이라 순서 불변.
+        "format_sort": ["lang"],
         # [P3-17] 컨테이너는 "코덱이 따라가는 것"이다 — 병합 직전에
         # 정해지므로 사후에 못 바꿔, 선택 단계에서 미리 연다.
         "merge_output_format": _merge_container_for(ctx),

@@ -466,6 +466,11 @@ class AnalyzeWorker(QThread):
                                     "acodec": acodec,
                                     "ext": ext,
                                     "proto": proto,
+                                    # [LANG] 원본 판정·태그용 — yt-dlp이 준다.
+                                    # 없으면 U23 휴리스틱으로 폴백한다.
+                                    "language": f.get("language"),
+                                    "language_preference": f.get(
+                                        "language_preference", -1),
                                     # [E4] 오디오 샘플레이트 — 카드 재설계 입력.
                                     "asr": int(f.get("asr") or 0),
                                     "label": format_dropdown_label(f, content_type),
