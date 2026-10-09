@@ -94,6 +94,8 @@ class DownloadContext:
 
     # 동적 부착 속성 선언화 (X-CTX/P-1) — 누락 시 AttributeError 대신 기본값.
     _prev_bytes: Any = None
+    # [ENTRY-6] 플리 폴더 확정 캐시 — 출처별 1회 (충돌 접미사 고정용).
+    folder_cache: dict[str, str] = field(default_factory=dict)
     _prev_file: Any = None
     _last_tmpfile: Any = None
     _hook_skip_file: Any = None

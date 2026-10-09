@@ -91,6 +91,53 @@ def _merge_container_for(ctx) -> str:
     return pref
 
 
+def _download_subdir(ctx) -> str:
+    """플리/페이지 폴더명 — 세션당 출처별 1회 확정 후 캐시 (결정 13·14).
+
+    같은 플리의 2번째 항목이 폴더 생성 때문에 ` (1)`로 어긋나지 않게
+    ctx.folder_cache에 고정한다. 출처 없으면 "" (평시 경로).
+    """
+    from minint.pipeline.target_downloader.naming import (
+        playlist_folder_name,
+        resolve_folder_collision,
+    )
+
+    item = getattr(ctx, "current_item", None)
+    meta = getattr(item, "metadata", None) or {}
+    pl = meta.get("playlist") or {}
+    title = str(pl.get("title") or "").strip()
+    if not title:
+        return ""
+    base = (getattr(ctx, "cfg", None) or {}).get("download_path", "")
+    key = str(pl.get("url") or title)
+    try:
+        cache = ctx.folder_cache
+    except AttributeError:
+        cache = {}
+    if key not in cache:
+        cache[key] = resolve_folder_collision(
+            base, playlist_folder_name(title))
+        try:
+            ctx.folder_cache = cache
+        except Exception:  # noqa: BLE001, S110 — 캐시 저장 실패 무시
+            pass
+    return cache[key]
+
+
+def _index_prefix(ctx) -> str:
+    """플리 순서 prefix — 설정 on + 플리 항목일 때만 (결정: 기본 off)."""
+    if not ((getattr(ctx, "cfg", None) or {}).get("playlist_index_prefix")):
+        return ""
+    item = getattr(ctx, "current_item", None)
+    meta = getattr(item, "metadata", None) or {}
+    pl = meta.get("playlist") or {}
+    if not pl:
+        return ""
+    from minint.pipeline.target_downloader.naming import playlist_index_prefix
+
+    return playlist_index_prefix(pl.get("index"), pl.get("count"))
+
+
 def _make_ytdl_opts(ctx, fmt, url):
     """yt-dlp 다운로드 옵션 — outtmpl/훅/병합/쿠키.
 
@@ -109,7 +156,8 @@ def _make_ytdl_opts(ctx, fmt, url):
         "postprocessor_hooks": [functools.partial(_pe.pp_hook, ctx)],
         "outtmpl": os.path.join(
             ctx.cfg.get("download_path", ""),
-            get_filename_template(cfg=ctx.cfg),
+            _download_subdir(ctx),
+            _index_prefix(ctx) + get_filename_template(cfg=ctx.cfg),
         ),
         "format": _format_selector(ctx),
         # [LANG] best-audio 원본 추적 — `lang` 소트가 기본 순서에 있으나

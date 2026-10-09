@@ -73,10 +73,13 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
     # 손대지 않는다 — `extract_flat=True` → `--flat-playlist`로 번역된다.
     info = ytdlp_runner.extract_info(url, opts)
     entries = (info or {}).get("entries") or []
+    # [ENTRY-6] 폴더 감싸기용 출처 기록 — 제목·순번·전체 수.
+    # 단일 선택도 폴더 (예측가능 원칙). metadata dict 운반이라 계약 불변.
+    pl_title = str((info or {}).get("title") or "").strip()
 
     targets: list[ClassifiedTarget] = []
 
-    for e in entries:
+    for n, e in enumerate(entries, 1):
         if not e:
             continue
         # yt-dlp flat 추출 시 url 또는 webpage_url 필드 참조
@@ -90,6 +93,18 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
 
         # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
         classified = ItemClassifier.classify(target_url, raw_info=e)
+        if pl_title:
+            try:
+                meta = getattr(classified, "metadata", None)
+                if isinstance(meta, dict):
+                    meta["playlist"] = {
+                        "url": url,
+                        "title": pl_title,
+                        "index": n,
+                        "count": len(entries),
+                    }
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
         targets.append(classified)
 
     return targets

@@ -320,8 +320,15 @@ def _short_name_opts(ctx, opts: dict) -> dict:
     정상 경로는 손대지 않는다. 초과로 실패한 건에만 쓰는 폴백 템플릿이다.
     """
     safe = dict(opts)
+    from minint.pipeline.target_downloader.options import (
+        _download_subdir,
+        _index_prefix,
+    )
+
     safe["outtmpl"] = os.path.join(
-        ctx.cfg.get("download_path", ""), "%(title).50s [%(id)s].%(ext)s"
+        ctx.cfg.get("download_path", ""),
+        _download_subdir(ctx),
+        _index_prefix(ctx) + "%(title).50s [%(id)s].%(ext)s",
     )
     return safe
 

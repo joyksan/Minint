@@ -398,6 +398,7 @@ def default_config():
         # [E3] "pick_format" 키 삭제 — 체크박스·자동 분기 폐지. Format 버튼이 담당.
         "filename_prefix": "none",
         "filename_suffix": "id",
+        "playlist_index_prefix": False,
         "browser_cookie": "auto",
         "cookie_file_path": "",
         # [v3.13.0] "yt_player_client" 키 삭제 — 순정 위임. 클라이언트 선택은

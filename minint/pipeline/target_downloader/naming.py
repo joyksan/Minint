@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 
 from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
@@ -50,3 +51,38 @@ def _chzzk_filename(ch_info, fmt, cfg):
     fixed = len((prefix + suffix).encode("utf-8"))
     title = fit_filename_stem(title, max(16, _FILENAME_STEM_BUDGET - fixed))
     return f"{prefix}{title}{suffix}.mp4"
+
+
+def playlist_folder_name(title) -> str:
+    """플리/페이지 폴더명 — 설정 접두·접미사 제외, 순수 제목만 (결정 13).
+
+    파일명과 같은 살균 규칙. 빈 제목은 "playlist" 폴백.
+    """
+    name = re.sub(r'[\\/:*?"<>|]+', "_", str(title or "")).strip(" _")
+    return name or "playlist"
+
+
+def resolve_folder_collision(base_dir, name: str) -> str:
+    """동명 폴더 충돌 — ` (1)`, ` (2)` 접미 (결정 14, yt-dlp식).
+
+    같은 세션·같은 출처는 호출부 캐시로 고정하므로, 여기는 순수 판정만.
+    존재하지 않으면 그대로 반환한다.
+    """
+    candidate = name
+    n = 1
+    while os.path.isdir(os.path.join(str(base_dir or ""), candidate)):
+        n += 1
+        candidate = f"{name} ({n})"
+    return candidate
+
+
+def playlist_index_prefix(index: int, count: int) -> str:
+    """플리 순서 prefix — `[01] ` 제로패딩 (1-based, 전체 개수 기준 자릿수).
+
+    순서 보장용이므로 원순서 번호를 유지한다 (선택 빠져도 번호 유지).
+    """
+    try:
+        width = len(str(max(int(count), 1)))
+        return f"[{int(index):0{width}d}] "
+    except (TypeError, ValueError):
+        return ""

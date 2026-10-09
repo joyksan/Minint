@@ -349,6 +349,12 @@ class SettingsDialog(QDialog):
         r_fn.addWidget(self.cb_suffix, 2)
         layout.addLayout(r_fn)
 
+        self.chk_playlist_index = QCheckBox("Playlist index prefix [01]")
+        self.chk_playlist_index.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+        self.chk_playlist_index.toggled.connect(
+            lambda on: self._apply_change("playlist_index_prefix", on))
+        layout.addWidget(self.chk_playlist_index)
+
         self.lbl_filename_preview = QLabel("Preview : title.mp4")
         self.lbl_filename_preview.setStyleSheet("color: #4ec9b0; font-size: 11px; padding-left: 120px;")
         layout.addWidget(self.lbl_filename_preview)
@@ -422,6 +428,7 @@ class SettingsDialog(QDialog):
         # [E3] pick_format 체크박스 폐지 — 로드 불필요.
 
         self.chk_sub.setChecked(self.cfg.get("embed_subtitles", False))
+        self.chk_playlist_index.setChecked(self.cfg.get("playlist_index_prefix", False))
         # [P3-18] 체크 로드 직후 잠금 상태를 맞춘다.
         self._sync_subtitle_lock()
         self.chk_thumb.setChecked(self.cfg.get("embed_thumbnail", False))
