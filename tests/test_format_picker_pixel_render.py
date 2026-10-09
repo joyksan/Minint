@@ -179,21 +179,25 @@ class TestFormatPickerLinesContract:
         길이**로 실제 반영을 확인한다.
         """
         from minint.core.media import (
-            PICKER_AUDIO_COL_WIDTHS,
+            PICKER_COLUMN_GAP,
             PICKER_MARKER_SLOTS,
-            PICKER_VIDEO_COL_WIDTHS,
+            picker_dual_widths,
         )
 
         v, a = _sample()
         lines = format_picker_lines(v, a, "audio", 0, 0)
         row = lines[-1]
 
-        expected = (
-            PICKER_MARKER_SLOTS + sum(PICKER_VIDEO_COL_WIDTHS)
-            + len(PICKER_VIDEO_COL_WIDTHS) - 1
-            + 3  # PICKER_COLUMN_GAP
-            + PICKER_MARKER_SLOTS + sum(PICKER_AUDIO_COL_WIDTHS)
-            + len(PICKER_AUDIO_COL_WIDTHS) - 1
+        # [하한·88바닥 반영] 출력폭은 상수가 아니라 실제 산출폭이다.
+        # 구 산식은 하한 합만 재서, 하한 총합이 88 바닥 아래로 내려가자 깨졌다.
+        # +3 하드코딩도 상수로 (또 어긋날 이유가 없다).
+        vw, aw = picker_dual_widths(v, a)
+        section = (lambda w: sum(w) + len(w) - 1)
+        expected = max(
+            88,
+            PICKER_MARKER_SLOTS + section(vw)
+            + PICKER_COLUMN_GAP
+            + PICKER_MARKER_SLOTS + section(aw),
         )
         assert len(row) == expected, f"총 폭 불일치: {len(row)} != {expected}"
 

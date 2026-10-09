@@ -603,18 +603,19 @@ def format_analysis_card(
 # 고정한다.
 
 #: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC)
-#: ID는 8 — DRC ID 7자(`250-drc`)·`hls-1234` 절단 금지 (ID는 선택 식별자).
-PICKER_VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11)
-#: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC ASR)
-#: ASR 하한 7 — `44.1kHz` 실측. EXT열은 2026-10-10에 폐지 (컨테이너는
-#: 선택 기준이 아니라는 사용자 판단 — 산출물은 병합 후 mp4로 고정).
-PICKER_AUDIO_COL_WIDTHS = (8, 10, 12, 7)
+#: 하한 규칙 — 헤더 길이 이상 + 식별자(ID 8) 유지. 그 이상은 행 최장 기준
+#: 동적 성장(`_grow_widths`)이라 렌더마다 전행에서 재계산되므로, 하한을
+#: 낮춰도 분석 내 지터가 없다 (2026-10-10 실측: 구 하한이 rendered 109폭을
+#: 강제해 viewport를 넘겼다). ID는 8 — DRC ID 7자·`hls-1234` 절단 금지.
+PICKER_VIDEO_COL_WIDTHS = (8, 5, 3, 7, 5)
+#: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC ASR) — 동일 규칙.
+PICKER_AUDIO_COL_WIDTHS = (8, 7, 5, 5)
 #: 결합형 단일표 셀 문자 폭 하한 (ID EXT RES FPS TBR PROTO VCODEC ACODEC).
 #: 열 순서는 `yt-dlp -F`와 같다. 값은 하한 — 실제 폭은 행에서 계산한다.
 PICKER_COMBINED_COL_WIDTHS = (10, 5, 9, 5, 8, 7, 8, 8)
 PICKER_COMBINED_HEADERS = ("ID", "EXT", "RES", "FPS", "TBR", "PROTO", "VCODEC", "ACODEC")
-#: 두 컬럼 사이 구분 슬롯(공백 3칸) — 선은 QPainter가 덧그린다
-PICKER_COLUMN_GAP = 3
+#: 두 컬럼 사이 구분 슬롯(공백 2칸) — 선은 QPainter가 덧그린다
+PICKER_COLUMN_GAP = 2
 #: 선택 마커 접두 폭 ("> " 또는 "  ") — 마커는 셀 폭 밖 별도 슬롯
 PICKER_MARKER_SLOTS = 2
 #: TAG 최장 길이 ("[COMPAT]" = 8)

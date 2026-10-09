@@ -211,10 +211,10 @@ def normalize_audio_codec(acodec: str) -> str:
 # 좌표는 모두 정수 픽셀이며, paint와 hit-test가 이 값들을 공유한다.
 
 #: 좌/우 컬럼의 셀 문자 폭 (모노스페이스 기준 슬롯 수)
-VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11)   # ID RES FPS BITRATE CODEC
-AUDIO_COL_WIDTHS = (8, 10, 12, 7)      # ID BITRATE CODEC ASR
+VIDEO_COL_WIDTHS = (8, 5, 3, 7, 5)   # ID RES FPS BITRATE CODEC
+AUDIO_COL_WIDTHS = (8, 7, 5, 5)      # ID BITRATE CODEC ASR
 #: 두 컬럼(비디오/오디오) 사이의 세로 구분선 슬롯 간격
-COLUMN_GAP_SLOTS = 3
+COLUMN_GAP_SLOTS = 2
 #: 행 높이(px)
 ROW_HEIGHT = 18
 #: 상단 여백/섹션 간격(px)
