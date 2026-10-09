@@ -24,7 +24,7 @@
 | **이벤트 버스 지도** | [event_bus_map.md](architecture/event_bus_map.md) | 13종 도메인 이벤트 규격, Pub/Sub 이벤트 버스 발행·구독 매핑 및 신호 흐름 |
 | **의존성 수급 아키텍처** | [deps_architecture.md](architecture/deps_architecture.md) | 외부 바이너리(FFmpeg, Node.js, yt-dlp) 4단계 공급 파이프라인 및 플랫폼별 격리 전략 |
 | **의존성 무결성 흐름** | [deps_integrity_flow.md](architecture/deps_integrity_flow.md) | manifest 기반 의존성 무결성 진단, 자가치유 4대 상태 전이(READY/FIRST_RUN/UPDATE/DAMAGE) 시퀀스 |
-| **로깅 정책** | [LOGGING_POLICY.md](guides/LOGGING_POLICY.md) | 4컬럼 고정 조판, 16블록 선두 게이지, F12 `is_progress` 배제, ANAL 2줄 스펙 및 포맷 선택 제자리 갱신, 8대 로깅 철칙, 호출 지점 실측 기준선 SSOT. SCOPE 정식 집합(`AVAIL`, `SETUP` 등 필수 등록, 미등록 시 `MEDIA` → `MEDI` 절단 방지) 및 POT 게이트 F12 전용 격리 |
+| **로깅 정책** | [LOGGING_POLICY.md](guides/LOGGING_POLICY.md) | 단일 태그 8자 조판, 16블록 선두 게이지, F12 `is_progress` 배제, ANAL 2줄 스펙 및 포맷 선택 제자리 갱신, 8대 로깅 철칙, 호출 지점 실측 기준선 SSOT. TAG 정식 집합(`TAG_DISPLAY` 필수 등록) 및 POT 게이트 F12 전용 격리 |
 | **개발 가드레일** | [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md) | **필독**: 51개 불변식 전수, 하지 말 것(회귀 방지 사고 사례), 보안/성능 방어선, 파일 규칙 |
 | **테스트 & 검증** | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | CI 게이트, 스모크 하네스, 플랫폼 교차 검증, 테스트 자산 98개 모듈 현황, 5대 유지보수 원칙 |
 | **릴리즈 & CI/CD** | [release-and-cicd.md](guides/release-and-cicd.md) | 버전 관리 절차(SSOT, `bump_version.py`), 체리피킹 원칙, 자동 업데이트, OS별 빌드 체크리스트 |

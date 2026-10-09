@@ -82,13 +82,17 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 ### 2.1 기본 포맷
 
 ```text
-[HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG
+TUI : TAG      │ MSG
+F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 ```
 
 - `TIMESTAMP`: `[HH:MM:SS]` 10자 고정, 말단 렌더러에서 1회만 단일 스탬프 생성.
-- `STAGE`: 5자 고정 좌측 정렬.
-- `STATUS`: 5자 고정 좌측 정렬.
-- `SCOPE`: 5자 고정 좌측 정렬.
+- **F12 전주 토큰 (2026-10-09)**: F12 창과 영구 로그 파일에는 `[STAGE STATUS SCOPE]`(5자 폭) 토큰이 전주된다 —
+  `[13:49:20] DEPS  FAIL  YT-DLP   download failed`. 발행의 53%가 F12 전용이라 창에 어휘가 없으면
+  "어느 단계·무슨 상태"를 알 수 없었다(`log_mirror._header_token`). 대괄호 없음 — 폭 패딩 + 공백 정렬.
+- `STAGE`/`STATUS`: F12/파일 전용 어휘(§2.2·§2.3). TUI 미렌더.
+- `TAG`: 8자 고정 좌측 정렬. 표시명 풀네임(`YOUTUBE`·`CHZZK`·`YT-DLP`·`FFMPEG`·`BGUTIL`…) — `TAG_DISPLAY`(§2.4).
+  STAGE/STATUS는 TUI에서 렌더하지 않는다 (F12/파일 전용 어휘로 격하, 2026-10-09).
 - `MSG`: 가변 텍스트, 폭 예산 초과 시 오른쪽(tail)을 절단하고 `…`를 끝에 붙임 (TUI 기준 최대 55자 내외 권장).
 - `SPEC` 컬럼 폐지: 미디어/버전 메타데이터는 MSG 전두부 태그(`[1080p30]`, `[v2026.8.19]`)로 흡수.
 - 빈 MSG에는 꼬리 구분자(`│`)를 출력하지 않음.
@@ -99,9 +103,9 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 0123456789012345678901234567890123456789
           ^STAGE   ^STATUS  ^SCOPE  ^MSG
 ```
-`STAGE[11:16]` · `STATUS[19:24]` · `SCOPE[27:32]` · `MSG[35:]`
+`TAG[0:8]` · gap[8:11] · `MSG[11:]`
 
-### 2.2 STAGE 값 (8종, 5자 규격)
+### 2.2 STAGE 값 (8종 — F12/파일 전용 어휘)
 
 - `SYS`: 시스템 생명주기 및 환경 관리
 - `DEPS`: 의존성 검증, 수급 및 무결성 체크
@@ -112,7 +116,7 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 - `BATCH`: 배치 파일 및 다중 작업 처리
 - `POT`: PO Token 서버 및 Provider 생명주기
 
-### 2.3 STATUS 값 (10종, 5자 규격)
+### 2.3 STATUS 값 (10종 — F12/파일 전용 어휘, 색은 verdict)
 
 - `READY`: 준비 완료 및 사용자 입력 대기
 - `RUN`: 단위 작업 진행 중 (대기 및 큐잉 포함)
@@ -120,24 +124,27 @@ GUI 위젯(헤더 레이블, 설정 다이얼로그, URL 입력창 등)에 이�
 - `OK`: 단위 작업 성공
 - `DONE`: 전체 시퀀스 정상 종료
 - `SKIP`: 조건 미충족에 따른 건너뛰기
-- `WARN`: 비치명적 경고 (자동 재시도 또는 폴백 가동)
+- `WARN`: 비치명적 경고 (자동 재시도 또는 폴백 가동) — **주황 전용**. `degraded`/`rebuild` 플래그를 동반해야 한다(§5.1).
+  플래그 없이 `WARN`를 쓰면 흰색으로 렌더되어 태그가 색을 거짓말한다(2026-10-09 실측: WARN 14행 중 흰색 9행).
+  흰색 고지는 `READY`/`SKIP`/`OK` 중 사실에 맞는 것을 쓴다.
 - `FAIL`: 단위/전체 작업 실패
 - `ABORT`: 사용자 명시적 취소 (ESC 등)
 - `END`: 스트림 세션 정상 종료
 
 > `WAIT`는 독립 STATUS로 추가하지 않고 `RUN` 또는 `WARN`으로 수용함.
 
-### 2.4 SCOPE 값 (정식 집합, 5자 규격)
+### 2.4 TAG 값 (정식 집합, 8자 규격 — `TAG_DISPLAY` SSOT)
 
-| 축 | 정식 허용 SCOPE 값 | 용도 설명 |
-| --- | --- | --- |
-| **외부 엔진** | `YTDL`, `STRE`, `FFMP`, `NODE`, `POT` | yt-dlp, streamlink, ffmpeg, node.js, pot-server |
-| **플랫폼** | `YT`, `CHZ`, `TW`, `TIKT`, `IG`, `X`, `BILI`, `AFTV` | 지원 플랫폼 식별자 |
-| **시스템/감사** | `MAIN`, `RAW`, `QUEUE`, `DISK`, `SETUP` | 앱 본체, 이벤트 버스, 큐, 디스크 I/O, 환경설정 |
-| **Zero Redundancy 감사** | `CFG`, `COOK`, `PATH`, `TXT`, `CLEAN`, `LOCK` | 설정 변경, 쿠키 로드, 폴더 변경, TXT 로드, 임시파일 정리, 락 경합 |
-| **자가 치유/복구** | `HEAL`, `PROV`, `PLAN` | 자가 치유 엔진, 프로비저닝 워커, 플래너 |
+| 역할 | TAG 표시명 | 원값 | 브랜드색 |
+| --- | --- | --- | --- |
+| **SITE** | `YOUTUBE`, `CHZZK`, `TWITCH`, `TIKTOK`, `NAVER`, `AFREECA`, `FACEBOOK`, `BILIBILI` | `YT`, `CHZ`/`CHZZK`, `TW`, `TIKT`, `NAV`, `AFTV`, `FB`, `BILI` | 유튜브 `#FF0000` · 치지직 `#00FFA3` · 트위치 `#9146FF` · 틱톡 `#25F4EE` · 네이버 `#03C75A` · SOOP `#0080FF` · 빌리빌리 `#FB7299` · 페북 `#1877F2` |
+| **SITE (예외)** | `IG`, `X`, `FACEBOOK` 등 | 그대로 | 흰색 — 8자 상한 초과(`INSTAGRAM` 9자), 브랜드 무색, 또는 근접충돌(SOUP-FB Δ28) |
+| **ENGINE** | `YT-DLP`, `FFMPEG`, `BGUTIL`, `NODE`, `POT` | `YTDL`, `FFMP`, `BGUT`, `NODE`, `POT` | 흰색 — 브랜드색은 SITE 8종만 |
+| **JOB** | `LIVE`, `HEAL`, `SETUP` | 그대로 | 흰색 |
+| **SYS/감사** | `(blank)`(원값 `MAIN` 포함), `RAW`, `NET`, `TXT` 등 | 그대로 | 흰색 — F12 전용이 대다수 |
 
-- 미등록 scope는 `_short_platform()`에 의해 임의 축약되어 컬럼이 훼손되므로, 신규 scope는 반드시 위 표에 등록 후 사용해야 한다.
+- 색 규칙: 브랜드색은 태그 토큰에만, verdict 중립줄에만. 에러줄은 태그 브랜드 유지 + 본문 빨강, 복구줄은 전행 주황이 덮어쓴다.
+- 미등록 scope는 앞 8자로 절단되므로, 신규 scope는 반드시 위 표(`TAG_DISPLAY`)에 등록 후 사용해야 한다.
 
 ### 2.5 의존성 self-healing 투영 계약 (v4.0.0 목표)
 
@@ -276,7 +283,7 @@ class LogEvent:
 | 3 | **다운로드 폴더 변경** | `MainWindow` | `SYS │ OK │ PATH │ download dir set: {name}` (`audit_only=True`) | F12 + File |
 | 4 | **일괄 TXT 로드** | `MainWindow` | `BATCH │ OK │ TXT │ loaded {n} urls from {filename}` (`audit_only=True`) | F12 + File |
 | 5 | **임시 파일 자동 정리** | `cleaner.py` | `DISK │ OK │ CLEAN │ purged {n} temporary artifacts` (`audit_only=True`) | F12 + File |
-| 6 | **프로비저닝 락 대기** | `provisioning_lock.py` | `DEPS │ WAIT │ LOCK │ waiting for concurrent provisioning...` (`audit_only=True`) | F12 + File |
+| 6 | **프로비저닝 락 대기** | `provisioning_lock.py` | `DEPS │ RUN │ LOCK │ provisioning lock contention waited {n}s` (`audit_only=True`) | F12 + File |
 | 7 | **앱 정상 종료 마커** | `MainWindow.closeEvent` | `SYS │ END │ MAIN │ application shutdown completed` (`audit_only=True`) | F12 + File |
 
 ### 7.2 한글 로그 15건 영문 미니멀 규격 교정 완료 이력 (v4.0.0 플랜 [9] 반영)

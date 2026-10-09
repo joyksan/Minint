@@ -515,7 +515,7 @@ def analyze_chzzk_live_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="WARN", scope="CHZ",
+                stage="ANAL", status="OK", scope="CHZ",
                 msg=f"chzzk live offline ({live_status}) - live/{live_id_out}",
                 is_error=False,
             ),

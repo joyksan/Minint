@@ -83,11 +83,14 @@ def render_concise(self, event, is_status=False, is_error=False):
         is_progress = bool(getattr(event, "is_progress", False))
         # [판정 사실 전달] 이벤트가 살아 있는 유일한 지점이다. 여기서
         # 버리면 아래로는 문자열만 남아 플래그를 되읽을 수 없다.
+        # [2026-10-09] tag — TUI 단일 컬럼 브랜드 역할. 이벤트 데이터(scope)에서
+        # 직접 부여하고 렌더러는 매핑만 한다(§12-48). verbatim은 제외(조판 블록 보호).
         verdict = {
             "is_error": bool(event.is_error),
             "blocking": bool(getattr(event, "blocking", False)),
             "degraded": bool(getattr(event, "degraded", False)),
             "rebuild": bool(getattr(event, "rebuild", False)),
+            "tag": None if verbatim else log_emitter.tag_role(event.scope),
         }
         # [B5/A10/A-F5] spans 정합 — TUI 텍스트는 spans 합으로.
         # B5형(spans 합 == msg): line 불변. A10형(msg+action): action 덧붙임.
@@ -99,12 +102,14 @@ def render_concise(self, event, is_status=False, is_error=False):
         if spans is not None and not verbatim:
             msg_text = event.msg or ""
             spans_text = "".join(t for t, _r in spans)
+            # [2026-10-09] 헤더 spans 역할은 브랜드 태그로 — 중립 "value"가 아님.
+            trole = (verdict or {}).get("tag") or "value"
             if spans_text and spans_text == line:
                 spans = list(spans)
             elif msg_text and spans_text and line.endswith(msg_text):
                 header = line[:len(line) - len(msg_text)]
                 line = header + spans_text
-                spans = [(header, "value")] + list(spans)
+                spans = [(header, trole)] + list(spans)
             else:
                 spans = None
     else:
@@ -138,9 +143,30 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)
 
 
+def _header_token(event) -> str:
+    """F12/파일용 어휘 토큰 — TUI TAG와 같은 8자 폭.
+
+    [왜 붙이나 — 2026-10-09 실측] 전체 발행의 53%(175/330)가 F12 전용이다.
+    그런데 F12 창에는 `[HH:MM:SS] msg`만 남아 "어느 단계·무슨 상태·무슨
+    대상"이 없었다 — 파일 로그의 `[LAYER/module]`보다 못한 창이었다.
+    표기 한 토큰으로 stage/status/scope를 복원한다.
+
+    [왜 격자가 아닌가] v4.0.0 Phase 11의 3칼럼 격자는 행잉 인덴트·격자 균열
+    문제로 C2가 철거했다. 공백 패딩은 열을 나누지 않으므로 그 문제가
+    구조적으로 되살아나지 않는다 — 그리드 의존 제로.
+
+    [2026-10-09] 대괄호 제거 — 8자 폭 패딩 + 공백만으로 정렬된다.
+    scope는 TUI와 같은 표시명(`tag_display`)이라 세 채널이 같은 단어로 grep된다.
+    """
+    stage = str(getattr(event, "stage", "SYS") or "SYS").upper()[:5].ljust(5)
+    status = str(getattr(event, "status", "OK") or "OK").upper()[:5].ljust(5)
+    scope = log_emitter.tag_display(getattr(event, "scope", ""))[:8].ljust(8)
+    return f"{stage} {status} {scope}"
+
+
 def mirror_event_full(self, event, is_status=False):
-    # [C2 개정] F12 창은 타임스탬프 + 메시지만 — layer/module 열 삭제.
-    # 파일 로그(`raw_log._dispatch`)에는 `[LAYER/module]`이 남는다 (역추적용).
+    # [2026-10-09] F12도 어휘를 가진다 — [STAGE STATUS SCOPE] 토큰 전주.
+    # layer/module은 창에서 제거된 대신(C2) 파일 로그에만 남는다.
     if isinstance(event, LogEvent):
         body = event.msg if event.msg else ""
         detail = (getattr(event, "detail", "") or "").strip()
@@ -155,6 +181,13 @@ def mirror_event_full(self, event, is_status=False):
                 lines.append(dl)
 
         line = "\n".join(lines)
+        # 토큰은 첫 행에만 — 서브행(detail·개행 msg)은 11공백 인덴트 유지.
+        # 토큰(17자) 뒤 3공백으로 msg 시작 컬럼(31)을 유지한다.
+        prefix = _header_token(event)
+        if line:
+            line = f"{prefix}   {line}"
+        else:
+            line = prefix
         self._last_full_event = event
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))

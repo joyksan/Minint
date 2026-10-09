@@ -384,18 +384,18 @@ class TestAnalTuiSpec:
         e = LogEvent(stage="ANAL", status="OK", scope="YT", msg="hello")
         line = log_emitter.format_log_line_for_event(e)
 
-        assert TUI_HEADER_CHARS == 21, f"헤더 폭이 21이 아니다: {TUI_HEADER_CHARS}"
+        assert TUI_HEADER_CHARS == 8, f"헤더 폭이 8이 아니다: {TUI_HEADER_CHARS}"
         # 타임스탬프 패턴 [HH:MM:SS] 이 TUI 라인에 있으면 안 된다
         assert not re.match(r"^\[\d\d:\d\d:\d\d\]", line), f"타임스탬프 생존: {line!r}"
-        # 첫 21자 안에는 알파벳/공백만 (헤더 오염 없음)
+        # 첫 5자 안에는 알파벳/공백만 (헤더 오염 없음)
         assert re.fullmatch(r"[A-Za-z ]+", line[:TUI_HEADER_CHARS]), (
             f"헤더 오염: {line[:TUI_HEADER_CHARS]!r}"
         )
-        # STAGE가 맨 앞에 온다 — 시각이 자리를 내줘야 한다
-        assert line.startswith("ANAL "), f"STAGE가 첫 칸이 아니다: {line!r}"
+        # SCOPE가 맨 앞에 온다 — 시각이 자리를 내줘야 한다
+        assert line.startswith("YOUTUBE"), f"TAG가 첫 칸이 아니다: {line!r}"
 
-    def test_tui_header_is_21_chars_every_line(self, qapp):
-        """[v4.0.0][13] 헤더/MSG 경계가 21자에서 확정된다 — 이전 32자와 다르다."""
+    def test_tui_header_is_scope_only_every_line(self, qapp):
+        """[2026-10-09] 헤더/MSG 경계가 SCOPE(5)로 확정 — stage/status는 F12 전용."""
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics.log_event import (
             TUI_COLUMN_GAP,
@@ -404,7 +404,7 @@ class TestAnalTuiSpec:
             LogEvent,
         )
 
-        # STAGE(5)+gap(3)+STATUS(5)+gap(3)+SCOPE(5) = 21, MSG는 +3에서 시작
+        # SCOPE(5)+gap(3) = 8, MSG는 +3에서 시작
         msg_start = TUI_HEADER_CHARS + TUI_COLUMN_GAP
         for stage, status, scope in (
             ("DEPS", "FETCH", "NODE"),
@@ -414,7 +414,8 @@ class TestAnalTuiSpec:
             line = log_emitter.format_log_line_for_event(
                 LogEvent(stage=stage, status=status, scope=scope, msg="payload")
             )
-            assert line[:TUI_COLUMN_WIDTH].strip() == stage, f"STAGE {stage}"
+            from minint.core.diagnostics.log_emitter_service import tag_display
+            assert line[:TUI_COLUMN_WIDTH].strip() == tag_display(scope), f"TAG {scope}"
             # 구분 슬롯 3칸은 공백이어야 한다 (BUG-7: '│' 금지)
             assert line[TUI_HEADER_CHARS:msg_start] == " " * TUI_COLUMN_GAP, (
                 f"구분 슬롯 파괴: {line!r}"
@@ -422,8 +423,8 @@ class TestAnalTuiSpec:
             assert line[msg_start:].strip() == "payload", f"MSG 밀림: {line!r}"
             assert "│" not in line, f"구분자 글리프 생존: {line!r}"
 
-    def test_continuation_header_is_all_blank_21(self, qapp):
-        """[v4.0.0][13] 연속 facet은 헤더 21자 전체가 공백이다.
+    def test_continuation_header_is_all_blank_5(self, qapp):
+        """[2026-10-09] 연속 facet은 헤더 5자 전체가 공백이다.
 
         타임스탬프가 사라졌으므로 '타임스탬프는 남긴다'는 예외도 함께
         삭제된다. 남길 앵커가 더는 없다 — 헤더 전체를 비운다.
@@ -441,8 +442,8 @@ class TestAnalTuiSpec:
         assert l_cont[:TUI_HEADER_CHARS].strip() == "", (
             f"연속 줄 헤더가 남았다: {l_cont[:TUI_HEADER_CHARS]!r}"
         )
-        # 폭은 21자 그대로 — 클램프·격자 열 경계가 이 값에 앵커된다
-        assert len(l_cont[:TUI_HEADER_CHARS]) == TUI_HEADER_CHARS == 21
+        # 폭은 8자 그대로 — 클램프·격자 열 경계가 이 값에 앵커된다
+        assert len(l_cont[:TUI_HEADER_CHARS]) == TUI_HEADER_CHARS == 8
         # MSG 시작점이 두 줄에서 같다 (클램프 안전성)
         assert l_cont.index("spec") == l_head.index("title"), "MSG 시작점이 어긋났다"
 
@@ -469,20 +470,21 @@ class TestAnalTuiSpec:
             assert line[:TUI_HEADER_CHARS].strip() != "", (
                 f"라이프사이클 헤더가 생략됐다: {status} → {line!r}"
             )
-            assert status in line, f"STATUS가 화면에서 사라졌다: {status}"
+            assert "CHZ" in line, f"SCOPE가 화면에서 사라졌다: {status}"
 
     def test_doc_scope_table_matches_code(self):
-        """HANDOVER §6.1.4 SCOPE 표가 코드의 정식 집합과 일치한다.
+        """HANDOVER·LOGGING_POLICY의 TAG 표가 코드의 정식 집합과 일치한다.
 
         [v3.13.0] 문서가 SETUP·AVAIL을 빠뜨려 '등록 안 하면 잘린다'는 사실을
         놓쳤다. 문서↔코드 불일치를 재발 방지 테스트로 고정한다.
+        [2026-10-09] SCOPE 5자 → TAG 8자(`TAG_DISPLAY`). 등록·절단 규칙은 유지.
         """
         doc = _read("docs/HANDOVER.md")
-        assert "`AVAIL`" in doc, "SCOPE 정식 집합에 AVAIL이 없다"
-        assert "`SETUP`" in doc, "SCOPE 정식 집합에 SETUP이 없다"
-        assert "MEDIA`→`MEDI" in doc or "`MEDIA` → `MEDI`" in doc, (
-            "미등록 scope가 잘린다는 사실을 문서에 못 박았다"
-        )
+        assert "`TAG_DISPLAY`" in doc, "TAG 정식 집합 등록처가 없다"
+        pol = _read("docs/guides/LOGGING_POLICY.md")
+        assert "`TAG_DISPLAY`" in pol, "TAG SSOT 표가 없다"
+        assert "8자" in pol, "8자 규격 명시가 없다"
+        assert "절단" in pol, "미등록 scope가 잘린다는 사실을 문서에 못 박았다"
         # POT 게이트 진단이 TUI에 없다는 사실(§6.1.6-3)을 명시해야 한다
         assert "F12 전용" in doc, "F12 격리 사실이 §6.1.6에 없다"
 
@@ -546,7 +548,7 @@ class TestErrorLogFormat:
     """
 
     def test_error_log_format_regex(self):
-        """TUI 포맷 검증: STAGE(5) STATUS(5) SCOPE(5) MSG — 고정폭."""
+        """TUI 포맷 검증: TAG(5) MSG — 단일 태그 고정폭."""
         from minint.core.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
@@ -555,22 +557,16 @@ class TestErrorLogFormat:
 
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         line = format_log_line_for_event(evt)
-        # v3.13.0: 구분자는 공백 3칸이고 헤더는 **문자 위치로 고정**되어 있다.
-        # [v4.0.0][13] 타임스탬프 제거로 모든 인덱스가 11씩 앞당겨졌다.
-        #   [0:5]  STAGE   [5:8]   슬롯
-        #   [8:13] STATUS  [13:16] 슬롯
-        #   [16:21] SCOPE  [21:24] 슬롯   [24:] MSG
+        # [2026-10-09] 구분자는 공백 3칸이고 헤더는 **문자 위치로 고정**되어 있다.
+        #   [0:5]  TAG   [5:8]   슬롯   [8:] MSG
         # 정규식 대신 슬라이스로 검증한다 — 필드가 ljust(5)로 공백 패딩된
         # 고정폭이라 문자 인덱스가 곧 계약이고, 정규식보다 정확·간결하다.
         # (정규식은 ' *? ' 패턴이 슬롯과 필드 패딩을 헷갈려 오탐한다)
-        assert line[0:5].strip() == "DEPS", f"STAGE 위치 오류: {line!r}"
-        assert line[8:13].strip() == "FAIL", f"STATUS 위치 오류: {line!r}"
-        assert line[16:21].strip() == "FFMP", f"SCOPE 위치 오류: {line!r}"
+        assert line[0:8].strip() == "FFMPEG", f"TAG 위치 오류: {line!r}"
         slot = " " * TUI_COLUMN_GAP
-        for start in (5, 13, 21):
-            assert line[start:start + TUI_COLUMN_GAP] == slot, (
-                f"구분 슬롯 파괴 @{start}: {line!r}"
-            )
+        assert line[TUI_HEADER_CHARS:TUI_HEADER_CHARS + TUI_COLUMN_GAP] == slot, (
+            f"구분 슬롯 파괴: {line!r}"
+        )
         assert line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:].strip(), "MSG가 비었다"
         assert len(line) > TUI_HEADER_CHARS + TUI_COLUMN_GAP
         assert "binary incompatible → retry mirror (1/3)" in line
@@ -691,7 +687,7 @@ class TestErrorLogFormat:
         # 빈 메시지 — MSG 컬럼은 생략되지만 헤더는 그대로 (설계상)
         line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="")
         assert len(line) == TUI_HEADER_CHARS, f"빈 MSG에서 헤더 폭 변화: {line!r}"
-        assert line.endswith("MAIN "), f"SCOPE 잘림: {line!r}"
+        assert line == " " * TUI_HEADER_CHARS, f"MAIN 블랭크 실패: {line!r}"
 
     def _assert_header_intact(self, line, why):
         """헤더 고정폭 + MSG 시작 위치 불변을 단언한다 (인젝션 방어)."""

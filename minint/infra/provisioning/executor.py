@@ -50,7 +50,7 @@ _SCOPE_MAP = {"ytdlp": "YTDL", "ffmpeg": "FFMP", "node": "NODE", "bgutil": "BGUT
               "ytdlp_plugins": "YTDL"}
 
 def _to_scope(comp: str) -> str:
-    return _SCOPE_MAP.get(str(comp).lower(), str(comp).upper()[:5])
+    return _SCOPE_MAP.get(str(comp).lower(), str(comp).upper()[:8])
 
 
 # 아카이브 최상위에서 컴포넌트 루트를 식별할 때 쓰는 이름 접두사.

@@ -154,8 +154,77 @@ def format_pick_menu(v_list, a_list, max_rows=40):
     return lines
 
 ### ──────────────────────────────────────────────────────────────
-### 컬럼 로그 라인 — TUI 스타일 고정 칼럼 포맷 (v4.0.0 3칸 미니멀)
+### TAG 어휘 — TUI 단일 컬럼 표시명 + 브랜드 역할 (2026-10-09)
 ### ──────────────────────────────────────────────────────────────
+# 키: 발행부가 쓰는 scope 원값(짧은 코드·원문 혼재). 값: 8자 고정 표시명.
+# 규칙: 공식 풀네임, 8자 상한. 초과분(INSTAGRAM 9 등)은 기존 축약 유지(예외 명시).
+# CHZ/CHZZK 중복은 표시층에서 CHZZK로 통일 — 발행부 수정 0건.
+TAG_DISPLAY: dict[str, str] = {
+    # SITE — 플랫폼 (브랜드색 9종, theme LOG_COLOR_TAG_*)
+    "YT": "YOUTUBE", "YOUTUBE": "YOUTUBE",
+    "CHZ": "CHZZK", "CHZZK": "CHZZK",
+    "TW": "TWITCH", "TWITCH": "TWITCH",
+    "TIKT": "TIKTOK", "TIKTOK": "TIKTOK",
+    "IG": "IG",  # INSTAGRAM은 9자라 상한 초과 — 예외
+    "FB": "FACEBOOK", "FACEBOOK": "FACEBOOK",
+    "X": "X",
+    "NAV": "NAVER", "NAVER": "NAVER",
+    "AFTV": "AFREECA", "AFREECA": "AFREECA",
+    "BILI": "BILIBILI", "BILIBILI": "BILIBILI",
+    "DM": "DM", "VM": "VIMEO", "RM": "RUMBLE", "ODY": "ODYSEE",
+    "PT": "PEERTUBE",
+    "SC": "SC",  # SOUNDCLOUD는 10자라 상한 초과 — 예외
+    "SP": "SPOTIFY", "BC": "BANDCAMP", "MC": "MIXCLOUD",
+    "FM": "FM", "TQ": "TQ", "CL": "CL", "DC": "DC", "MP": "MP",
+    "RD": "REDDIT", "TB": "TUMBLR", "PH": "PH", "XV": "XV",
+    "YK": "YOUKU", "IQ": "IQIYI",
+    # ENGINE — 수급 대상 (흰색 유지, 브랜드 없음)
+    "YTDL": "YT-DLP", "FFMP": "FFMPEG", "NODE": "NODE",
+    "POT": "POT", "BGUT": "BGUTIL", "PY": "PY",
+    # JOB — 작업 맥락 (흰색 유지)
+    "SETUP": "SETUP", "HEAL": "HEAL", "LIVE": "LIVE",
+    # SYS/감사 — F12 전용이 대다수, TUI 노출 시 흰색
+    # ("MAIN" 없음 — tag_display()가 블랭크로 처리한다)
+    "RAW": "RAW", "QUEUE": "QUEUE", "DISK": "DISK",
+    "NET": "NET", "DEPS": "DEPS", "TXT": "TXT", "PATH": "PATH",
+    "CFG": "CFG", "COOK": "COOK", "CLEAN": "CLEAN", "LOCK": "LOCK",
+    "LOG": "LOG", "AVAIL": "AVAIL",
+}
+
+# 표시명 → spans 역할. 브랜드색 9종만 역할 부여, 나머지는 None(흰색).
+_TAG_ROLES: dict[str, str] = {
+    "YOUTUBE": "tag_youtube", "CHZZK": "tag_chzzk",
+    "TWITCH": "tag_twitch", "TIKTOK": "tag_tiktok",
+    "NAVER": "tag_naver", "AFREECA": "tag_soop",
+    "BILIBILI": "tag_bili", }
+
+
+def tag_display(scope: str | None) -> str:
+    """scope 원값 → TUI/F12/파일 공용 표시명 (8자 상한).
+
+    F12 토큰·파일 로그도 같은 함수를 써서 세 채널이 같은 단어로 grep된다.
+    """
+    raw = str(scope or "").strip()
+    if raw in ("", "-", "NONE"):
+        return ""
+    up = raw.upper()
+    # [2026-10-09] MAIN 블랭크화 — 시스템 고지는 태그 없이 blank + msg만.
+    # 사이트도 엔진도 작업도 아니니 빈칸이 정직하다. F12 토큰·파일도 동일.
+    if up == "MAIN":
+        return ""
+    if up in TAG_DISPLAY:
+        return TAG_DISPLAY[up]
+    return up[:8]
+
+
+def tag_role(scope: str | None) -> str | None:
+    """scope 원값 → spans 브랜드 역할 (없으면 None = 흰색).
+
+    [아키텍처] 색 판정은 렌더러가 문자열을 뜯지 않는다(§12-48).
+    역할 부여는 발행 포맷 단계(`format_log_line_for_event`·`render_concise`)가
+    이벤트 데이터(scope 필드)에서 직접 수행하고, 렌더러는 역할→색 매핑만 한다.
+    """
+    return _TAG_ROLES.get(tag_display(scope))
 # 포맷: STAGE │ STATUS │ SCOPE │ MSG     (v4.0.0 — 타임스탬프 제거)
 #   STAGE   : SYS / DEPS / ANAL / DL / LIVE / MERG / BATCH / POT (5폭)
 #   STATUS  : READY / RUN / OK / DONE / SKIP / WARN / FAIL / ABORT / END (5폭)
@@ -261,13 +330,14 @@ def _log_bar(bar_frac, width=16):
 
 def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None,
                     bar_frac=None, nm=""):
-    """TUI 스타일 컬럼 로그 라인 — v3.4.0 4칸 미니멀 고정 정렬.
+    """TUI 스타일 컬럼 로그 라인 — v4.0.0 단일 태그 미니멀 고정 정렬.
 
     표준 포맷:
-        [HH:MM:SS] STAGE │ STATUS │ SCOPE │ MSG
+        TAG      │ MSG
 
     특징:
-    - 고정 4칸: STAGE(5) · STATUS(5) · SCOPE(5) · MSG(가변). SPEC 컬럼 폐지.
+    - 고정 2칸: TAG(8) · MSG(가변). STAGE/STATUS는 F12/파일 전용 어휘로 격하.
+      TAG는 표시명 풀네임(YOUTUBE·CHZZK·YT-DLP·FFMPEG·BGUTIL…) — `TAG_DISPLAY`.
     - spec(deprecated): 비어 있지 않으면 MSG 전두부 태그로 흡수 — "[1080p30] msg".
       '-'·빈 값은 버린다. 새 발행점에서 spec= 전달 금지.
     - 진행률 고정형: "[tag]  65% ·  12.4M/s [██████░░░░] · msg" —
@@ -276,8 +346,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     - Zero Redundancy: msg 비어 있으면 꼬리 구분자(│) 미출력.
 
     인자:
-        stage    : SYS / DEPS / ANAL / DL / LIVE / MERG / BATCH / POT (8종)
-        status   : READY / RUN / OK / DONE / SKIP / WARN / FAIL / ABORT / END (9종)
+        stage    : F12/파일 전용 어휘 — TUI에서는 렌더하지 않는다 (호출부 호환용).
+        status   : F12/파일 전용 어휘 — TUI에서는 렌더하지 않는다 (호출부 호환용).
         scope    : 발생지·대상 (엔진/플랫폼/MAIN — 5폭, media.platform_short 실측값)
         msg      : 영문 소문자 CLI 태그 (제목 등 데이터 제외하고 영문화)
         spec     : deprecated — [tag] 흡수용으로만 사용, 신규 전달 금지
@@ -288,23 +358,26 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
                    [Task 20] 발행자의 msg 부착을 렌더러 조립으로 이관.
                    구 조립식과 바이트 동일 (nm 단독=폭 14 우측, msg 있으면 " · " 연결).
     """
-    stage_s = str(stage).upper()[:5].ljust(5)
-    status_s = str(status).upper()[:5].ljust(5)
     scope_raw = str(scope or "").strip()
     if scope_raw in ("", "-", "NONE"):
-        scope_s = "     "
+        scope_s = " " * 8
     else:
         scope_upper = scope_raw.upper()
+        # 등록 표시명 우선 — CHZ/CHZZK 중복 등은 표시층에서 통일한다.
         # v3.4.0 표준 약자(YTDL/FFMP/NODE/POT/YT/CHZ/TW/TIKT 등)는 재축약 금지.
         # 플랫폼 이름(youtube/chzzk 등)만 media.platform_short로 축약한다.
-        scope_s = (scope_upper if scope_upper in STAGES or scope_upper in STATUSES or scope_upper in {
-            # SETUP은 첫 실행 수급 컨텍스트 헤더의 scope (v3.12.7, 정확히 5자).
+        if scope_upper in TAG_DISPLAY or scope_upper in STAGES or scope_upper in STATUSES or scope_upper in {
+            # SETUP은 첫 실행 수급 컨텍스트 헤더의 scope (v3.12.7).
             # AVAIL은 ANAL 마감 줄의 scope — 미디어 종류 + 가용성(v3.13.0).
-            # 5자라 [:5] 절단 없이 통과한다. 미등록이면 _short_platform()가
-            # 'AVAI'로 자른다(실측).
+            # 미등록이면 _short_platform()가 앞 4자로 축약한다(실측).
             "YTDL", "FFMP", "NODE", "POT", "MAIN", "RAW", "QUEUE", "DISK",
             "SETUP", "AVAIL"
-        } else _short_platform(scope_raw))[:5].ljust(5)
+        }:
+            short = scope_upper
+        else:
+            short = _short_platform(scope_raw).upper()
+        # 표시명은 공용 tag_display() 단일 진실 — MAIN 블랭크 등 정책 반영.
+        scope_s = tag_display(short)[:8].ljust(8)
 
     # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.
     tag = ""
@@ -352,9 +425,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     else:
         text = msg_clean
     head_parts = [p for p in (tag, gauge, text) if p]
-    # [v4.0.0][13] 타임스탬프 제거 — 종전 `_log_ts() + " " + stage_s`였다.
-    # TUI에 절대시각을 두지 않는다(상세 로그는 F12/로그 파일이 담당).
-    head = stage_s
+    # [2026-10-09] TUI는 단일 태그 컬럼으로 축소 — stage/status는 F12/파일 전용.
+    head = scope_s
 
     # [v3.13.0 BUG-7] 열 구분자 '│'를 **공백으로 치환**한다(삭제 아님).
     #
@@ -368,7 +440,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     # [왜 공백인가] 삭제가 아니라 **폭 1칸 공백 치환**이다. 컬럼 너비가
     # 유지되므로 메시지 절단 예산(_render_clamp)과 열 정렬이 그대로 살아 있다.
     # 트리 줄기(format_tree_item의 '│')와 진행 바 글리프는 다른 경로라 보존된다.
-    fixed = head + "   " + f"{status_s}   {scope_s}"
+    fixed = head
     if not head_parts:
         return fixed
     return fixed + "   " + " · ".join(head_parts)
@@ -419,8 +491,17 @@ def format_log_line_for_event(event):
         if gauge:
             idx = line.find(gauge)
             if idx >= 0:
+                # [2026-10-09] 선두 구간을 헤더(TAG+gap)와 msg 전반으로 분리 —
+                # 헤더는 브랜드 역할, msg는 중립. 게이지 위치(idx)는 msg 내 상대값.
+                from minint.core.diagnostics.log_event import (
+                    TUI_COLUMN_GAP,
+                    TUI_HEADER_CHARS,
+                )
+                head_end = TUI_HEADER_CHARS + TUI_COLUMN_GAP
+                trole = tag_role(event.scope) or "value"
                 event.spans = (
-                    ((line[:idx], "value"),)
+                    ((line[:head_end], trole),)
+                    + ((line[head_end:idx], "value"),)
                     + bar_spans(event.bar_frac)
                     + ((line[idx + len(gauge):], "value"),)
                 )
@@ -696,12 +777,19 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
 def emit_error_warn(stage: str, scope: str, cause: str, action: str = "",
                     status: str = "WARN",
                     component_id: str | None = None) -> "LogEvent":
-    """WARN 레벨 표준 에러 (is_error=False).
+    """WARN 레벨 표준 에러 (is_error=False, degraded=True → 주황).
 
-    [component_id] 누락 고지 주황 WARN이 TUI에 오려면 진행 속성이 필요하다
-    (위 `emit_error_standard` 참고). 주황색은 `status="WARN"`이 책임지고,
-    `component_id`는 **어느 의존성 행인지**를 알려 heal 진행 바와 같은 행을
-    이어 쓰게 한다(TUI 제자리 갱신).
+    [2026-10-09 정정] 종전 독스트링은 "주황색은 status=WARN이 책임진다"고
+    했지만 **거짓이었다** — 색은 오직 verdict 플래그(`degraded`/`rebuild`)로
+    결정되고(`log_console._log_line_segments`), 이 함수는 플래그를 세우지
+    않아 모든 WARN가 흰색으로 렌더됐다(실측: TUI WARN 14행 중 흰색 9행).
+    태그가 색을 예측하려면 여기서 degraded를 세워야 한다. is_error는 끝내
+    False로 — 복구 중이지 실패가 아니다.
+
+    [component_id] 누락 고지 주황 WARN이 TUI에 오르려면 진행 속성이 필요하다.
+    heal 진행 바와 같은 행을 이어 쓰게 한다(TUI 제자리 갱신).
     """
-    return emit_error_standard(stage, scope, cause, action, status=status,
-                               is_error=False, component_id=component_id)
+    ev = emit_error_standard(stage, scope, cause, action, status=status,
+                             is_error=False, component_id=component_id)
+    ev.degraded = True
+    return ev

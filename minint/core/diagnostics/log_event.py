@@ -86,15 +86,16 @@ def sanitize_module_name(name: str, max_len: int = 13) -> str:
 #
 # ui/log_console.py가 이 값을 import한다(core가 ui를 참조하면 계층이 뒤집힌다).
 # 헤더를 공백으로 비울 때도 **길이는 그대로**여야 _render_clamp()의
-# line[:21] 분리·TuiGridOverlay의 열 경계가 모두 살아 있다.
+# line[:5] 분리·TuiGridOverlay의 열 경계가 모두 살아 있다.
 # content를 지우되 width는 지우지 않는 이유다.
+# [2026-10-09] TUI는 SCOPE 단일 컬럼으로 축소 — stage/status는 F12/파일 전용.
+# 왼쪽 여백 확보(폭 8)로 태그 풀네임 + 브랜드색을 둔다.
 TUI_TIMESTAMP_CHARS = 0
-TUI_COLUMN_WIDTH = 5
+TUI_COLUMN_WIDTH = 8
 TUI_COLUMN_GAP = 3
 TUI_HEADER_CHARS = (
-    TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP
-    + TUI_COLUMN_WIDTH + TUI_COLUMN_GAP + TUI_COLUMN_WIDTH
-)  # = 21
+    TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH
+)  # = 8
 
 
 @dataclass(slots=True)

@@ -3,6 +3,7 @@
 
 import glob
 import os
+import re
 from collections import deque
 
 import pytest
@@ -43,10 +44,11 @@ def test_verbose_log_window_has_no_grid(qapp):
     win.close()
 
 
-def test_mirror_event_full_3column_formatting(qapp):
-    """[C2 개정] F12는 타임스탬프 + 메시지만 — layer/module 열 삭제.
+def test_mirror_event_full_header_token(qapp):
+    """[2026-10-09] F12도 어휘를 가진다 — [STAGE STATUS SCOPE] 토큰.
 
-    파일 로그에는 `[LAYER/module]`이 남는다 (역추적용). 창은 읽는 곳이다.
+    전체 발행의 53%가 F12 전용이라, 창에 stage/status/scope가 없으면
+    "어느 단계의 어떤 상태"를 알 수 없었다. 토큰 1개로 복원한다.
     """
     class FakeMain:
         def __init__(self):
@@ -66,9 +68,11 @@ def test_mirror_event_full_3column_formatting(qapp):
     mirror_event_full(fake, ev)
     assert len(fake._full_log_buf) == 1
     logged_line = fake._full_log_buf[0]
-
-    # 포맷: [HH:MM:SS] download finished — layer/module 없음.
-    assert logged_line[11:] == "download finished"
+    m = re.search(r"([A-Z]{1,5}) +([A-Z]{1,5}) +([A-Z-]{0,8}) {3}\s*(.*)$", logged_line)
+    assert m, f"어휘 토큰이 없다: {logged_line!r}"
+    assert (m.group(1), m.group(2), m.group(3)) == ("DL", "OK", "YOUTUBE"), m.groups()
+    assert m.group(4) == "download finished", f"토큰 뒤에 원문이 없다: {logged_line!r}"
+    # layer/module은 창에서 제거된 대신 파일 로그에 남는다 (C2 유지).
     assert "PIPE" not in logged_line
     assert "youtube_vod" not in logged_line
 
@@ -128,8 +132,11 @@ def test_mirror_event_full_multiline_body_preserves_indent(qapp):
     lines = logged_line.split("\n")
     assert len(lines) == 3
 
-    # 1행: [HH:MM:SS] fetching manifest
-    assert lines[0][11:] == "fetching manifest"
+    # 1행: [HH:MM:SS] [어휘 토큰] fetching manifest
+    m = re.search(r"([A-Z]{1,5}) +([A-Z]{1,5}) +([A-Z-]{0,8}) {3}\s*(.*)$", lines[0])
+    assert m, f"어휘 토큰이 없다: {lines[0]!r}"
+    assert (m.group(1), m.group(2), m.group(3)) == ("PIPE", "RUN", "YOUTUBE"), m.groups()
+    assert m.group(4) == "fetching manifest", f"토큰 뒤 원문 없음: {lines[0]!r}"
 
     # 2행, 3행: 11자 공백 인덴트.
     for sub in lines[1:]:

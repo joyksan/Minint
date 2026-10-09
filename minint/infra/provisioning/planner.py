@@ -418,7 +418,7 @@ class Planner:
                 recorded_sha = (getattr(recorded, "sha256", "") or "").lower()
                 if recorded_sha and recorded_sha != latest_sha256.lower():
                     self._emit(
-                        "DEPS", "WARN", name.upper(),
+                        "DEPS", "RUN", name.upper(),
                         "digest changed — updating",
                         component_id=f"deps_{name}", is_progress=False,
                         is_status=True,

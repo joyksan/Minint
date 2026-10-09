@@ -1,5 +1,6 @@
 """외부툴 설정 fit 회귀 테스트 (tool_log 모듈은 C-DEAD-CORE에서 삭제)."""
 import os
+import re
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -59,9 +60,11 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
     assert re.search(r"\[\d{2}:\d{2}:\d{2}\]", buf[0]), (
         f"F12 시각이 사라졌다: {buf[0]!r}"
     )
-    # [C2 개정] LAYER/MODULE 열은 창에서 삭제 — 파일 로그에 남는다.
-    # 창은 타임스탬프 + 메시지만.
-    assert buf[0][11:] == "downloading", buf[0]
+    # [2026-10-09] 어휘 토큰 [STAGE STATUS SCOPE] 뒤에 원문.
+    tok = re.search(r"([A-Z]{1,5}) +([A-Z]{1,5}) +([A-Z-]{0,8}) {3}\s*(.*)$", buf[0])
+    assert tok, f"어휘 토큰이 없다: {buf[0]!r}"
+    assert (tok.group(1), tok.group(2), tok.group(3)) == ("DL", "RUN", "YOUTUBE"), tok.groups()
+    assert tok.group(4) == "downloading", f"토큰 뒤 원문 없음: {buf[0]!r}"
 
 
 def test_f12_raw_msg_no_double_stamp():
@@ -81,12 +84,14 @@ def test_f12_raw_msg_no_double_stamp():
     ev = LogEvent(stage="DL", status="RUN", scope="YT",
                   pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="raw line")
     main_module.MainWindow._mirror_event_full(m, ev, False)
-    # [v4.0.0 Plan 11] F12 3칼럼 규격: LAYER(5) + 슬롯(3) + MODULE(13) + 슬롯(3) + msg
-    # 스탬프는 _mirror_full_log 1곳에서만 찍히므로 line 자체에 타임스탬프가 없어야 하고 원문이 보존되어야 함.
+    # [2026-10-09] 어휘 토큰 뒤 msg 원문. 스탬프는 _mirror_full_log 1곳에서만.
+    line = m.rendered[0][0]
+    tok = re.search(r"([A-Z]{1,5}) +([A-Z]{1,5}) +([A-Z-]{0,8}) {3}\s*(.*)$", line)
+    assert tok, f"어휘 토큰이 없다: {line!r}"
+    assert (tok.group(1), tok.group(2), tok.group(3)) == ("DL", "RUN", "YOUTUBE"), tok.groups()
+    assert tok.group(4) == "raw line", f"원문이 보존되지 않았다: {line!r}"
     assert len(m.rendered) == 1
-    assert m.rendered[0][0].endswith("raw line")
     assert m.rendered[0][1] is False
-    assert "[" not in m.rendered[0][0]
 
 
 def test_apply_post_opts_subtitles_thumbnail_chapters():

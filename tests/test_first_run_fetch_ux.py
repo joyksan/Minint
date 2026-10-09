@@ -16,7 +16,7 @@ from minint.core.diagnostics.log_emitter_service import format_log_line
 from minint.core.diagnostics.log_event import STATUSES
 from minint.infra import updater
 from minint.ui.log_console import _log_line_segments
-from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_WARN
+from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE, LOG_COLOR_WARN
 
 
 def _fresh(monkeypatch, tmp_path, first_run: bool):
@@ -98,9 +98,11 @@ class TestFetchRendering:
         문자열만 넘겨서 뷰가 태그를 파싱했다 — 그러면 "FAIL이면 빨강"이
         사실이 아니라 표기 규칙이 된다. 이제 빨강은 is_error가 실어 온 사실.
         """
-        line = format_log_line("DEPS", "FAIL", "NODE", "not installed")
-        color = _log_line_segments(line, {"is_error": True})[0][1]
-        assert color == LOG_COLOR_ERROR, f"FAIL이 빨강이 아니다: {line}"
+        line = format_log_line("DEPS", "FAIL", "YT", "not installed")
+        segs = _log_line_segments(line, {"is_error": True, "tag": "tag_youtube"})
+        # [2026-10-09] 에러줄도 브랜드 태그는 유지, msg만 빨강.
+        assert segs[0][1] == LOG_COLOR_TAG_YOUTUBE, f"태그 브랜드 소실: {segs}"
+        assert segs[-1][1] == LOG_COLOR_ERROR, f"FAIL이 빨강이 아니다: {line}"
 
     def test_rebuild_renders_warn(self):
         """[v3.13.0] rebuild(재구성 필요)는 경고 — 결함도 준비도 아닌 중간态."""

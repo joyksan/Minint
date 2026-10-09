@@ -79,12 +79,12 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         status = "DONE"
     elif fail_count == 0 and skip_count > 0:
         status = "DONE"  # 모두 스킵이거나 일부 스킵+성공
-    elif success_count > 0 and fail_count > 0:
-        status = "WARN"  # 일부 성공 + 일부 실패
-    elif success_count == 0 and fail_count > 0:
-        status = "FAIL"  # 모두 실패
+    elif fail_count > 0:
+        # [2026-10-09] 일부/전부 실패는 is_error=True → 빨강 렌더.
+        # 태그가 색을 예측해야 하므로 WARN(주황 약속)이 아닌 FAIL로 통일.
+        status = "FAIL"  # 일부 성공+실패 / 모두 실패
     else:
-        status = "WARN"
+        status = "DONE"
 
     msg_parts = [f"success: {success_count}"]
     if fail_count:

@@ -12,61 +12,55 @@ from minint.core.diagnostics.log_emitter_service import (
 
 
 def _parts(line):
-    """TUI 컬럼 라인을 (STAGE, STATUS, SCOPE, MSG)로 분리.
+    """TUI 컬럼 라인을 (TAG, MSG)로 분리.
 
     [v3.13.0 BUG-7] 예전엔 '│'(U+2502)로 split했다. 이제 구분자는 **공백
     3칸**이고 세로줄은 QPainter가 직접 그린다(글리프는 폰트 폴백에 종속되어
     이모지 줄에서만 행이 부풀어 표가 깨졌다).
     대신 헤더가 **문자 위치로 고정**되어 있으므로 슬롯 위치로 잘라낸다.
-    [v4.0.0][13] 타임스탬프 제거로 모든 인덱스가 11씩 앞당겨졌다:
-      [0:5]  STAGE    [5:8]   슬롯
-      [8:13] STATUS   [13:16] 슬롯
-      [16:21] SCOPE   [21:24] 슬롯
-      [24:]   MSG
+    [2026-10-09] 단일 태그 8자 컬럼:
+      [0:8]  TAG   [8:11]  슬롯
+      [11:]  MSG
     MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
     """
     from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
-    stage = line[0:5].strip()
-    status = line[8:13].strip()
-    scope = line[16:21].strip()
+    scope = line[0:8].strip()
     tail = line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:]
-    return [stage, status, scope, tail]
+    return [scope, tail]
 
 
 class TestFormatLogLine:
     def test_basic_structure(self):
         line = format_log_line(stage="DL", status="OK", scope="YT", msg="done")
         parts = _parts(line)
-        # 고정 4칸: [0]=STAGE, [1]=STATUS, [2]=SCOPE, [3]=MSG
-        assert len(parts) == 4
-        assert parts[0] == "DL"
-        assert parts[1] == "OK"
-        assert parts[2] == "YT"
+        # 고정 2칸: [0]=SCOPE, [1]=MSG
+        assert len(parts) == 2
+        assert parts[0] == "YOUTUBE"
         assert parts[-1] == "done"
 
     def test_timestamp_absent(self):
-        """[v4.0.0][13] TUI 라인에 타임스탬프가 없다 — STAGE가 첫 칸이다."""
+        """[v4.0.0][13] TUI 라인에 타임스탬프가 없다 — SCOPE가 첫 칸이다."""
         line = format_log_line(stage="SYS", status="READY")
         assert not line.startswith("["), f"타임스탬프가 첫 칸이다: {line!r}"
-        assert line.startswith("SYS"), f"STAGE가 첫 칸이 아니다: {line!r}"
+        assert line.startswith(("SYS", "     ")), f"SCOPE가 첫 칸이 아니다: {line!r}"
         # 시각 패턴이 라인 어디에도 없다
         assert "]" not in line.split("   ")[0], f"시각 잔존: {line!r}"
 
     def test_scope_5width(self):
         line = format_log_line(stage="DEPS", status="OK", scope="YTDL")
         parts = _parts(line)
-        assert parts[2] == "YTDL"
+        assert parts[0] == "YT-DLP"
         line2 = format_log_line(stage="DL", status="RUN", scope="YT")
         parts2 = _parts(line2)
-        assert parts2[2] == "YT"
+        assert parts2[0] == "YOUTUBE"
 
     def test_progress_fixed_width(self):
         """PCT 3폭 · SPEED 8폭 고정 — 지터링 방지."""
         line = format_log_line(stage="DL", status="RUN", scope="YT",
                                pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
         parts = _parts(line)
-        assert len(parts) == 4
+        assert len(parts) == 2
         assert "65%" in parts[-1]
         assert "12.4M/s" in parts[-1]
         # ' 65%'와 '100%' 모두 3폭 — 폭 고정 확인
@@ -81,7 +75,7 @@ class TestFormatLogLine:
     def test_short_scope(self):
         line = format_log_line(stage="DEPS", status="OK", scope="youtube")
         parts = _parts(line)
-        assert parts[2] == "YT"
+        assert parts[0] == "YOUTUBE"
 
     def test_no_trailing_separator_empty_scope(self):
         line = format_log_line(stage="DEPS", status="OK", scope="")
@@ -258,3 +252,80 @@ def test_drop_then_separator_stays_single(qapp):
     console.append("analyzing...", True, False, None, True)
     msgs = [e.get("msg", "") for e in console._buffer]
     assert msgs.index("analyzing...") > msgs.index("ok line")
+
+
+class TestTagVocabulary:
+    """[2026-10-09] TUI 단일 태그 어휘 — 표시명 + 브랜드 역할."""
+
+    def test_main_is_blank(self):
+        """MAIN 블랭크화 — 시스템 고지는 태그 없이."""
+        from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
+        assert tag_display("MAIN") == ""
+        assert tag_role("MAIN") is None
+
+    def test_display_full_names(self):
+        from minint.core.diagnostics.log_emitter_service import tag_display
+        assert tag_display("YT") == "YOUTUBE"
+        assert tag_display("CHZ") == "CHZZK"
+        assert tag_display("CHZZK") == "CHZZK"  # 중복 통일
+        assert tag_display("YTDL") == "YT-DLP"
+        assert tag_display("FFMP") == "FFMPEG"
+        assert tag_display("BGUT") == "BGUTIL"
+        assert tag_display("-") == ""
+        assert tag_display("") == ""
+
+    def test_display_width_cap(self):
+        from minint.core.diagnostics.log_emitter_service import tag_display
+        for raw in ("YT", "CHZZK", "youtube", "bgutil", "UNKNOWNXYZ"):
+            assert len(tag_display(raw)) <= 8, f"8자 초과: {raw}"
+
+    def test_tag_roles_brand_only(self):
+        from minint.core.diagnostics.log_emitter_service import tag_role
+        assert tag_role("YT") == "tag_youtube"
+        assert tag_role("CHZ") == "tag_chzzk"
+        assert tag_role("TW") == "tag_twitch"
+        assert tag_role("NODE") is None  # ENGINE은 흰색 — SITE 8종만 브랜드
+        assert tag_role("YTDL") is None  # 엔진은 흰색
+        assert tag_role("MAIN") is None
+        assert tag_role("-") is None
+
+    def test_error_keeps_brand_tag(self):
+        """에러줄도 브랜드 태그는 유지, msg만 빨강."""
+        from minint.core.diagnostics.log_emitter_service import (
+            format_log_line_for_event,
+        )
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.ui.log_console import _line_segments
+        from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE
+        e = LogEvent(stage="DL", status="FAIL", scope="YT",
+                     msg="download failed", is_error=True)
+        line = format_log_line_for_event(e)
+        segs = _line_segments(line, True, False,
+                              {"is_error": True, "tag": "tag_youtube"}, None)
+        assert segs[0] == (line[:8], LOG_COLOR_TAG_YOUTUBE), f"태그 소실: {segs}"
+        assert segs[-1][1] == LOG_COLOR_ERROR, f"msg 빨강 소실: {segs}"
+
+    def test_degraded_overrides_whole_line(self):
+        """복구줄은 전행 주황이 덮어쓴다 (브랜드 포함)."""
+        from minint.core.diagnostics.log_emitter_service import (
+            format_log_line_for_event,
+        )
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.ui.log_console import _line_segments
+        from minint.ui.theme import LOG_COLOR_WARN
+        e = LogEvent(stage="DEPS", status="WARN", scope="YT",
+                     msg="restoring...", degraded=True)
+        line = format_log_line_for_event(e)
+        segs = _line_segments(line, False, False,
+                              {"degraded": True, "tag": "tag_youtube"}, None)
+        assert segs == [(line, LOG_COLOR_WARN)], f"덮어쓰기 실패: {segs}"
+
+    def test_error_spans_remap_keeps_tag(self):
+        """spans 경로 에러줄 — 태그 span 유지, 나머지 빨강."""
+        from minint.ui.log_console import _line_segments
+        from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_CHZZK
+        spans = [("CHZZK   ", "tag_chzzk"), ("clip.mp4", "value")]
+        segs = _line_segments("CHZZK    clip.mp4", True, False,
+                              {"is_error": True, "tag": "tag_chzzk"}, spans)
+        assert segs[0] == ("CHZZK   ", LOG_COLOR_TAG_CHZZK), f"태그 소실: {segs}"
+        assert segs[1] == ("clip.mp4", LOG_COLOR_ERROR), f"msg 빨강 소실: {segs}"

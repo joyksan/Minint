@@ -339,7 +339,9 @@ class StartupCoordinator(QObject):
             if self._state.ready_emitted:
                 return
             self._state.mark_ready_emitted()
-            self._emit("SYS", "READY" if ok else "WARN", msg)
+            # [2026-10-09] WARN 태그는 주황(degraded)을 약속하는데 이 경로는
+            # 플래그 없이 흰색이다 — 태그가 색과 어긋난다. 고지는 READY로.
+            self._emit("SYS", "READY" if ok else "READY", msg)
             # [D-ORPHAN] 폴백 경로도 버스로 알린다 — View가 Qt 직결 없이
             # StartupUnlocked만 구독한다 (READY 경로 :421과 동일).
             try:

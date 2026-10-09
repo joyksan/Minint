@@ -126,8 +126,7 @@ class TestDiagnosticsWorkflowSmoke:
             scope=event.scope,
             msg=event.msg,
         )
-        assert "DEPS" in formatted
-        assert "RUN" in formatted
+        assert "SETUP" in formatted
         assert "ffmpeg checking" in formatted
 
     def test_error_classify_via_facade(self):

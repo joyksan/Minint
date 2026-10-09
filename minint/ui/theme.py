@@ -74,7 +74,9 @@ FG_DIM = "#888888"           # 딤 텍스트
 BORDER = "#282828"           # 테두리
 ACCENT = "#4ec9b0"           # 액센트 (청록)
 ACCENT_ALT = "#ce9178"       # 보조 액센트 (주황)
-ERROR = "#FF5555"            # 에러 레드 (소프트 레드 — SPEC-2026-UI-002)
+ERROR = "#E06C75"            # 에러 레드 (One Dark 소프트 — SPEC-2026-UI-002)
+                             # [2026-10-09] 종전 #FF5555에서 완화. 배경 대비 6.08:1 유지,
+                             # YouTube 브랜드(#FF0000, 순수)와 변별된다.
 WARN = "#e5c07b"             # 경고 옐로
 SUCCESS = "#00D8B4"          # 성공 민트 (SPEC-2026-UI-002)
 
@@ -210,6 +212,18 @@ LOG_COLOR_KIND_PLAYLIST = "#b4a7ff"  # 연보라 — Playlist 전용 (ID 에서 
 LOG_COLOR_BAR_FILLED = "#E5E5E5"
 LOG_COLOR_BAR_HEAD = "#00D8B4"
 LOG_COLOR_BAR_EMPTY = "#383838"
+
+# [2026-10-09] TUI 단일 태그 컬럼 브랜드색 — 태그 토큰에만, verdict 중립줄에만.
+# 에러줄은 태그 브랜드 유지 + 본문 에러레드, 복구줄은 전행 주황이 덮어쓴다.
+# 겹침 허용: 컬럼 위치 + 태그 텍스트가 함께 식별하므로 hue 근접은 무해.
+# 단 에러레드 계열(#FF5555/#E06C75/#FF0000)은 YOUTUBE에만 (오도 방지).
+LOG_COLOR_TAG_YOUTUBE = "#FF0000"   # YouTube 브랜드 — bg 4.86:1
+LOG_COLOR_TAG_CHZZK = "#00FFA3"     # Chzzk 브랜드 그린 — bg 14.65:1
+LOG_COLOR_TAG_TWITCH = "#9146FF"    # Twitch 브랜드 — bg 4.2:1 (토큰 한정 허용)
+LOG_COLOR_TAG_TIKTOK = "#25F4EE"    # TikTok 시안
+LOG_COLOR_TAG_NAVER = "#03C75A"     # Naver 그린
+LOG_COLOR_TAG_SOOP = "#0080FF"      # SOOP(아프리카) 블루
+LOG_COLOR_TAG_BILI = "#FB7299"      # bilibili 핑크
 
 ### 분석 카드 강조색 (E4 — A안)
 #

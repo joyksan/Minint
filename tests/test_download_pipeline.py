@@ -58,21 +58,20 @@ class TestEmitDl:
 
     def test_run_format(self):
         line = _rendered(emit_dl(status="RUN", scope="YT", speed="12.4M/s", pct=65.0, bar_frac=0.65))
-        assert "RUN" in line
-        assert "YT" in line
+        assert "YOUTUBE" in line
         assert "12.4M/s" in line
         assert "65%" in line
 
     def test_done_with_title(self):
         line = _rendered(emit_dl(status="DONE", scope="YT", speed="-", pct=100.0, bar_frac=1.0, msg="video title"))
-        assert "DONE" in line
+        assert "YOUTUBE" in line
         assert "video title" in line
 
     def test_minimal_args(self):
-        event = emit_dl(status="SKIP")
+        event = emit_dl(status="SKIP", scope="YT")
         assert event.status == "SKIP"
         line = _rendered(event)
-        assert "SKIP" in line
+        assert "YOUTUBE" in line
         assert line.strip() != ""
 
 
@@ -81,7 +80,7 @@ class TestEmitErr:
 
     def test_err_format(self):
         line = _rendered(emit_err("age restricted"))
-        assert "FAIL" in line
+        assert "age restricted" in line
         assert "age restricted" in line
 
     def test_err_truncates_long_msg(self):
@@ -90,7 +89,7 @@ class TestEmitErr:
         assert event.status == "FAIL"
         assert event.msg == long_msg
         line = _rendered(event)
-        assert "FAIL" in line
+        assert "x" in line
 
 
 class TestPotProviderFacade:
@@ -338,6 +337,5 @@ class TestContextPipelineFlow:
             speed="-",
             pct=50.0,
         ))
-        assert "RUN" in line
-        assert "YT" in line  # scope propagation
+        assert "YOUTUBE" in line  # scope propagation
         assert "50%" in line  # pct in gauge

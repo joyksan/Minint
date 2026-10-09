@@ -45,7 +45,7 @@ uv run python main.py
 - **🛡️ 3계층 우회 파이프라인 (Three-Layer Bypass)**: yt-dlp 순정 네이티브 모드를 1차로 활용하며, 연령제한이나 봇 체크 감지 시 자체 Node.js 기반 POT 서버를 조건부 기동하여 4K/60fps 풀포맷 분리 스트림을 뚫어냅니다.
 - **⚡ 실시간 스트림 & 클립 무결성 녹화**: 치지직 라이브 및 클립을 FFmpeg 로컬 파이프라인으로 연결하여 스트림 중단 없이 최고 화질로 저장합니다.
 - **🔒 Zero-Trust & Single Source of Truth**: 모든 상태와 설정, 외부 바이너리는 OS 표준 앱 데이터 경로의 `Minint` 단일 루트에서 관리되며, 파일 손상 시 자가치유(Self-Healing) 신호 메커니즘이 작동합니다.
-- **🎯 TUI & F12 채널 격리**: 일상적인 진행 상황은 미니멀 4컬럼 TUI(`STAGE │ STATUS │ SCOPE │ MSG`)로 간결하게 표시하고, 상세 CLI 명령어와 네트워크 원문은 `F12` 창으로 전량 보존합니다.
+- **🎯 TUI & F12 채널 격리**: 일상적인 진행 상황은 미니멀 단일 태그 TUI(`TAG │ MSG`)로 간결하게 표시하고, 상세 CLI 명령어와 네트워크 원문은 `F12` 창으로 전량 보존합니다.
 
 ---
 
@@ -89,7 +89,7 @@ Minint는 철저한 단일 책임 원칙(SRP)과 가드레일 하에 운영됩�
 | **통합 인덱스** | [HANDOVER.md](docs/HANDOVER.md) | 프로젝트 전체 개요, 기술 스택, 폴더 구조 및 내비게이션 맵 |
 | **핵심 아키텍처** | [core_pipeline_architecture.md](docs/architecture/core_pipeline_architecture.md) | 6대 계층 구조, 90개 모듈 전수 명세, 3계층 우회 파이프라인 |
 | **UI 및 시그널** | [ui_and_signal_map.md](docs/architecture/ui_and_signal_map.md) | TUI 조판 표준, 기동 시퀀스, Worker↔UI 시그널 계약 트리 |
-| **로깅 정책** | [LOGGING_POLICY.md](docs/guides/LOGGING_POLICY.md) | 4컬럼 고정 규격, 16블록 선두 게이지, F12 `is_progress` 격리 원칙 |
+| **로깅 정책** | [LOGGING_POLICY.md](docs/guides/LOGGING_POLICY.md) | 단일 태그 8자 규격, 16블록 선두 게이지, F12 `is_progress` 격리 원칙 |
 | **개발 가드레일** | [DEVELOPMENT_GUARDRAILS.md](docs/guides/DEVELOPMENT_GUARDRAILS.md) | **필독**: 51개 시스템 불변식, 회귀 방지(하지 말 것) 실사례 |
 | **테스트 가이드** | [TESTING_GUIDE.md](docs/guides/TESTING_GUIDE.md) | CI 파이프라인 게이트, 76개 모듈 테스트 자산 및 5대 유지보수 원칙 |
 | **릴리즈 & CI/CD** | [release-and-cicd.md](docs/guides/release-and-cicd.md) | 버전 관리(SSOT), `bump_version.py`, Qt 체리피킹 및 OS별 빌드 절차 |

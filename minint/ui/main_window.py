@@ -914,7 +914,7 @@ class MainWindow(QMainWindow):
         self.te_concise.setFrameStyle(QFrame.Shape.NoFrame)
         self.te_concise.document().setDocumentMargin(0)
         # 격자 부착 — 열 3개(STATUS | SCOPE | MSG 앞). 지금은 세로줄만.
-        self.te_concise.attach_grid(column_count=3)
+        self.te_concise.attach_grid(column_count=1)
         # [B2-배선] 완료줄 클릭 → 해당 파일 노출. media_ref 원자 참조라
         # 동명 오매칭이 없다. pick 표 행은 _MediaRef가 없어 무반응이다.
         self.te_concise.log_clicked.connect(self._on_log_clicked)
@@ -1550,7 +1550,7 @@ class MainWindow(QMainWindow):
         for label, _, cur, latest in real_stale:
             self.append_concise_log(
                 log_emitter.emit_event(
-                    "DEPS", "WARN", label.upper(), f"update {cur}→{latest}"
+                    "DEPS", "RUN", label.upper(), f"update {cur}→{latest}"
                 ),
                 is_status=False,
                 is_error=False,
@@ -2219,7 +2219,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "_analysis_failed", False):
             self.append_concise_log(
                 log_emitter.emit_event(
-                    "DL", "WARN", "MAIN", "blocked — analysis failed, fix the URL first"
+                    "DL", "SKIP", "MAIN", "blocked — analysis failed, fix the URL first"
                 ),
                 is_status=False,
                 is_error=False,
