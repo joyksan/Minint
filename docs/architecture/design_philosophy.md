@@ -247,13 +247,13 @@ elif platform == "twitch":  # 새 플랫폼
 | 런타임 dependency fault | `pipeline/fault_interceptor.py` | 구조 신호를 공통 `RuntimeFault`로 변환하고 orchestrator로 전달 |
 | 새 repair 전략 | `DependencyOrchestrator` | component별 repair handler 확장 |
 | UI 패널 추가 | `ui/components/` 서브패키지 | 신규 컴포넌트 파일 추가, `main_window.py` 최소 수정 |
-| 로깅 채널 추가 | `raw_log_handler.py` 단일 버스 | SCOPE 집합에 신규 등록 (LOGGING_POLICY.md §3 참조) |
+| 로깅 채널 추가 | `raw_log_handler.py` 단일 버스 | TAG 집합에 신규 등록 (`TAG_DISPLAY`, LOGGING_POLICY.md §2.4 참조) |
 
 ---
 
 ## 6. 변경 원자성 — 개편의 방법론
 
-v4.0.0 개편이 현재 **1084 passed, 19 skipped, 1 warning**으로 검증되는 방법:
+v4.0.0 개편이 현재 **1595 passed, 21 skipped**으로 검증되는 방법:
 
 ### 6.1 1 Task = 1 커밋, 2변수 동시 변경 금지
 
@@ -432,15 +432,26 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 
 | 채널 | 대상 컴포넌트 | 조판 형식 | 성격 및 목적 |
 | :--- | :--- | :--- | :--- |
-| **일상용 TUI** | `ConsolePanel` (메인 창) | 4컬럼 고정 조판 (`STAGE │ STATUS │ SCOPE │ MSG`) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공. TUI는 로그 뷰어가 아니라 **HUD**다 — 에러도 상태 한 줄만, 원인은 F12가 말한다 |
-| **저수준 감사** | `VerboseLogWindow` (`F12` 창) | 타임스탬프 원문, 저수준 CLI 인자, HTTP 헤더, stderr 스트림 | 런타임 장애 원인 규명 및 네트워크 감사 |
+| **일상용 TUI** | `ConsolePanel` (메인 창) | 단일 태그 2컬럼 (`TAG │ MSG`, TAG 8자 고정) + 16칸 프레임리스 게이지 | 인지 부하 없는 미니멀 사용자 경험 제공. TUI는 로그 뷰어가 아니라 **HUD**다 — 에러도 상태 한 줄만, 원인은 F12가 말한다 |
+| **저수준 감사** | `VerboseLogWindow` (`F12` 창) | 타임스탬프 + 어휘 토큰(`STAGE STATUS SCOPE`) + 원문, 저수준 CLI 인자, HTTP 헤더, stderr 스트림 | 런타임 장애 원인 규명 및 네트워크 감사 |
 
-### 10.2 `is_progress` 하트비트의 F12 배제 불변식
+### 10.3 `is_progress` 하트비트의 F12 배제 불변식
 
 - 다운로드 중 초당 수십 회 발생하는 미디어 청크 진행률 이벤트(`is_progress == True`)는 메인 TUI의 인라인 프로그레스 게이지만 갱신한다.
 - 이 하트비트 로그는 **F12 저수준 감사 창으로 전달되지 않는다.**
   - 대량의 이벤트가 GUI 텍스트 위젯에 누적될 경우 메모리 누수와 이벤트 루프 지연을 유발하기 때문이다.
 - F12는 단계 진입(`INIT`), 상태 전이(`EXTRACT`, `DOWNLOAD`), 실패/완료(`DONE`, `ERROR`) 등 **상태 변화의 경계값**만을 영구 기록한다.
+
+### 10.4 로그에 중복된 정보는 싣지 않는다
+
+색과 문장이 이미 말하는 분류를 컬럼에 반복하지 않는다.
+컬럼은 식별자만 싣는다.
+
+### 10.5 상태는 문자열이 아니라 플래그가 결정한다
+
+발행자는 상태 사실을 이벤트 플래그(`is_error`·`degraded`·`rebuild`·`blocking`)에 싣는다.
+구독자(렌더러)는 완성된 문자열을 판독해 상태를 추론하지 않는다.
+색과 동작의 판정 입력은 플래그뿐이다.
 
 ---
 
@@ -457,7 +468,7 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 
 ### 11.2 다음 아키텍처 리팩토링의 전제조건
 
-1. **현재 `1084 passed, 19 skipped, 1 warning` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
+1. **현재 `1595 passed, 21 skipped` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
 2. **CI 게이트 통과 필수**: 계층 역참조 0건 상태를 깨는 커밋은 병합 불가
 3. **ADR-LOC 워닝 감소**: 현재 워닝 발생 모듈은 리팩토링 전 분리 완료
 
@@ -539,6 +550,7 @@ blockNumber()는 레이아웃 내부 구현에 활용할 수 있으나 화면 ro
 - 새 OCP 확장 지점이 설계될 때 (§5.3 표 업데이트)
 - 법적 방어선 또는 보안 규격이 개정될 때 (§9 업데이트)
 - TUI 기하 정책이 변경될 때 (§12 업데이트)
+- TUI 어휘·색 계약이 변경될 때 (§10 업데이트)
 
 > **이 문서는 역사 보존 문서가 아니다.** 현행 설계 판단의 SSOT다.  
 > 결정이 뒤집히면 이 문서도 함께 갱신한다.
