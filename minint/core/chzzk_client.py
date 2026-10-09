@@ -518,6 +518,9 @@ def analyze_chzzk_live_api(target_url):
                 stage="ANAL", status="OK", scope="CHZ",
                 msg=f"chzzk live offline ({live_status}) - live/{live_id_out}",
                 is_error=False,
+                # [브랜드 1회] 위에 `analyzing...` 브랜드가 있으므로 후속줄로.
+                # TUI 노출 자체는 유지 (다음 행동의 1순위 정보).
+                is_continuation=True,
             ),
             to_tui=True,
         )

@@ -103,6 +103,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         evt.bar_frac = min(pct / 100.0, 1.0)
                         evt.speed = speed
                         evt.is_status = True
+                        # [브랜드 1회] 위에 분석 카드 브랜드 — 진행틱은 후속줄.
+                        evt.is_continuation = True
                     else:
                         from minint.core.diagnostics.log_emitter_service import (
                             _log_speed,
@@ -114,6 +116,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             f"{make_bouncing_bar(step)} · {_log_speed(speed)} · {fname}")
                         evt.speed = ""
                         evt.is_status = True
+                        # [브랜드 1회] 위와 동일 — 펄스틱도 후속줄.
+                        evt.is_continuation = True
                     raw_log.raw(
                         "dl", evt, to_tui=True,
                         component_id=dl_slot(ctx), is_progress=True)
@@ -197,6 +201,8 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}")
         # [B2] 클릭 원자 참조.
         evt.media_ref = str(out_path)
+        # [브랜드 1회] 분석 카드·진행틱에 이어 후속줄로 (YT pp_hook과 동일).
+        evt.is_continuation = True
         raw_log.raw(
             "dl",
             evt,

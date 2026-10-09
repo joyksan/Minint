@@ -287,3 +287,110 @@ class TestDispatchFailedTargets:
         )
         assert dispatch_mod.download_target(ctx, item, failed) is False
         assert failed and failed[0][0] == "https://youtu.be/x"
+
+
+class TestChzzkBrandOnce:
+    """[브랜드 1회] 치지직 후속줄은 TAG 블랭크 — YT와 동일."""
+
+    def test_http_ticks_blank(self, tmp_path, monkeypatch):
+        import time
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        from minint.core.diagnostics.log_emitter_service import (
+            format_log_line_for_event,
+        )
+
+        # 0.5초 틱 간격을 가짜 시계로 넘긴다 (실시간 대기 금지).
+        clock = [1000.0]
+        monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+        payload = [b"ab" * 4000, b"cd" * 4000, b""]
+        total = sum(len(c) for c in payload)
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def getheader(self, name):
+                return str(total) if name == "Content-Length" else None
+
+            def read(self, n=-1):
+                clock[0] += 0.6
+                return payload.pop(0)
+
+        monkeypatch.setattr(
+            "urllib.request.urlopen", lambda req, timeout=None: _Resp())
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            state={}, speed_win=SimpleNamespace(
+                add=lambda n: None, speed=lambda: 1000.0))
+        out = tmp_path / "v.mp4"
+        assert chzzk_mod._http_download(
+            ctx, "https://cdn.example/v.mp4", str(out)) is True
+        # component_id는 raw() kwargs에 실린다 (ev 세팅은 실제 raw가 하므로
+        # 여기선 kwargs로 본다). msg는 파일명만 — 바/속도는 필드다.
+        tui_ticks = [ev for ev, k in seen
+                     if k.get("to_tui") and k.get("component_id")]
+        assert tui_ticks, "진행틱이 TUI에 없다"
+        for ev in tui_ticks:
+            line = format_log_line_for_event(ev)
+            assert line[:8].strip() == "", f"틱에 브랜드 잔존: {line!r}"
+
+    def test_completed_blank(self, monkeypatch, tmp_path):
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
+                "title": "t", "video_no": "1", "channel_name": "c",
+                "formats": [
+                    {"id": "PD_720P", "height": 720, "bitrate": 1000,
+                     "url": "https://cdn.example/v720.mp4",
+                     "vcodec": "H.264", "acodec": "AAC"},
+                ],
+            })
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download", lambda ctx, url, out: True)
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path)},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        done = [ev for ev, k in seen
+                if k.get("to_tui") and "completed:" in (ev.msg or "")]
+        assert done, "완료줄이 TUI에 없다"
+        assert all(getattr(ev, "is_continuation", False) for ev in done)
+
+    def test_live_offline_notice_blank(self, monkeypatch):
+        import minint.core.chzzk_client as api
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        seen = []
+        monkeypatch.setattr(
+            raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        monkeypatch.setattr(api, "_chzzk_headers", lambda: {})
+        # 숫자 live ID → v1 경로이므로 v1 응답 형태(liveStatus)로 준다.
+        monkeypatch.setattr(
+            api, "_get_json",
+            lambda url, headers: {"content": {
+                "liveTitle": "t", "liveStatus": "CLOSE",
+                "liveId": "1",
+                "channel": {"channelName": "c"},
+            }})
+        api.analyze_chzzk_live_api("https://chzzk.naver.com/live/1")
+        notes = [ev for ev, k in seen
+                 if k.get("to_tui") and "offline" in (ev.msg or "")]
+        assert notes, "종료 고지가 TUI에 없다"
+        assert all(getattr(ev, "is_continuation", False) for ev in notes)
