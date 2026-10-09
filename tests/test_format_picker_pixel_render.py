@@ -39,7 +39,8 @@ def _sample():
          "ext": "mp4", "tbr": 4000},
     ])
     a = normalize_audio_formats([
-        {"format_id": "140", "abr": 160, "acodec": "mp4a", "ext": "m4a"},
+        {"format_id": "140", "abr": 160, "acodec": "mp4a", "ext": "m4a",
+         "asr": 48000},
     ])
     return v, a
 
@@ -80,7 +81,9 @@ class TestFormatPickerLinesContract:
 
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
-        row = next(x for x in lines if "1080p" in x)
+        # [데이터 행 대상] "1080p" 부분일치는 상단 요약 바에도 걸려
+        # 구분 슬롯 바깥(자유 텍스트)을 재게 된다 — 선택 마커 행을 잡는다.
+        row = next(x for x in lines if x.lstrip().startswith(">"))
 
         vb = sum(PICKER_VIDEO_COL_WIDTHS) + len(PICKER_VIDEO_COL_WIDTHS) - 1
         lo = PICKER_MARKER_SLOTS + vb
@@ -310,11 +313,22 @@ class TestFormatRowModel:
     def test_video_cells_order(self):
         row = FormatRow(id="616", res="1080p", fps="60", bitrate="13.0M",
                         codec="AV1", ext="mp4")
-        assert row.video_cells() == ("616", "1080p", "60", "13.0M", "AV1", "mp4")
+        assert row.video_cells() == ("616", "1080p", "60", "13.0M", "AV1")
 
     def test_audio_cells_order(self):
-        row = FormatRow(id="251", bitrate="160k", codec="OPUS", ext="webm")
-        assert row.audio_cells() == ("251", "160k", "OPUS", "webm")
+        row = FormatRow(id="251", bitrate="160k", codec="OPUS", ext="webm",
+                        asr="48kHz")
+        assert row.audio_cells() == ("251", "160k", "OPUS", "48kHz")
+
+    def test_dual_headers_use_asr_not_ext(self):
+        """분할표 헤더 — EXT 폐지·ASR (2026-10-10 사용자 지정)."""
+        v, a = _sample()
+        lines = format_picker_lines(v, a, "video", 0, 0)
+        head = next(x for x in lines if "BITRATE" in x and "RES" in x)
+        assert "ASR" in head, f"ASR열 없음: {head!r}"
+        assert "EXT" not in head, f"EXT 잔존: {head!r}"
+        data = next(x for x in lines if x.lstrip().startswith(">"))
+        assert "48kHz" in data, f"ASR값 미렌더: {data!r}"
 
 
 class TestNormalizeVideoFormats:
@@ -404,9 +418,9 @@ class TestGeometryModel:
         assert video_x == PAD_X
         assert audio_x > video_x
 
-    def test_specs_expose_four_and_six_cells(self):
+    def test_specs_expose_five_and_four_cells(self):
         video, audio = compute_section_specs(8)
-        assert video.cell_count == 6
+        assert video.cell_count == 5
         assert audio.cell_count == 4
 
     def test_header_and_row_share_column_x(self):

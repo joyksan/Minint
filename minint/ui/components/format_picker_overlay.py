@@ -38,6 +38,9 @@ class FormatRow:
     codec: str = "-"
     ext: str = "-"
     bitrate: str = "-"
+    # [2026-10-10] 표 ASR열 값 — `48kHz` / `44.1kHz` / `-`. EXT는 표에서
+    # 폐지됐으나 필드는 유지한다 (결합표·매칭 등 ext 참조처가 살아있음).
+    asr: str = "-"
     tag: str = ""
     is_fallback: bool = False
     # [U12] 결합형(V+A) 포맷용 — 일반 영상은 vcodec만 있고 acodec이
@@ -47,12 +50,12 @@ class FormatRow:
     proto: str = "-"
 
     def video_cells(self) -> tuple:
-        """비디오 컬럼 셀 (ID, RES, FPS, BITRATE, CODEC, EXT)."""
-        return (self.id, self.res, self.fps, self.bitrate, self.codec, self.ext)
+        """비디오 컬럼 셀 (ID, RES, FPS, BITRATE, CODEC)."""
+        return (self.id, self.res, self.fps, self.bitrate, self.codec)
 
     def audio_cells(self) -> tuple:
-        """오디오 컬럼 셀 (ID, BITRATE, CODEC, EXT)."""
-        return (self.id, self.bitrate, self.codec, self.ext)
+        """오디오 컬럼 셀 (ID, BITRATE, CODEC, ASR)."""
+        return (self.id, self.bitrate, self.codec, self.asr)
 
     def combined_cells(self) -> tuple:
         """결합형 단일표 셀 (ID, EXT, RES, FPS, TBR, PROTO, VCODEC, ACODEC).
@@ -145,6 +148,8 @@ def normalize_audio_formats(a_list) -> list:
         ext = str(f.get("ext") or "m4a")
         is_aac = "AAC" in acodec or "aac" in raw_acodec.lower()
         tag = TAG_BEST if idx == 0 else (TAG_COMPAT if is_aac else "")
+        from minint.core.media import picker_asr_text
+
         rows.append(
             FormatRow(
                 id=fid,
@@ -155,6 +160,7 @@ def normalize_audio_formats(a_list) -> list:
                 bitrate=_audio_bitrate_text(
                     f.get("abr") or f.get("tbr") or f.get("bitrate") or 0
                 ),
+                asr=picker_asr_text(f.get("asr")),
                 tag=tag,
             )
         )
@@ -205,8 +211,8 @@ def normalize_audio_codec(acodec: str) -> str:
 # 좌표는 모두 정수 픽셀이며, paint와 hit-test가 이 값들을 공유한다.
 
 #: 좌/우 컬럼의 셀 문자 폭 (모노스페이스 기준 슬롯 수)
-VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11, 6)   # ID RES FPS BITRATE CODEC EXT
-AUDIO_COL_WIDTHS = (8, 10, 12, 6)         # ID BITRATE CODEC EXT
+VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11)   # ID RES FPS BITRATE CODEC
+AUDIO_COL_WIDTHS = (8, 10, 12, 7)      # ID BITRATE CODEC ASR
 #: 두 컬럼(비디오/오디오) 사이의 세로 구분선 슬롯 간격
 COLUMN_GAP_SLOTS = 3
 #: 행 높이(px)
@@ -282,14 +288,14 @@ def compute_section_specs(char_w: int) -> tuple:
     video_x, audio_x = compute_column_x(sum(VIDEO_COL_WIDTHS), char_w)
     video = ColumnSpec(
         title="VIDEO FORMATS",
-        headers=("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"),
+        headers=("ID", "RES", "FPS", "BITRATE", "CODEC"),
         widths=VIDEO_COL_WIDTHS,
         x=video_x,
         char_w=char_w,
     )
     audio = ColumnSpec(
         title="AUDIO FORMATS",
-        headers=("ID", "BITRATE", "CODEC", "EXT"),
+        headers=("ID", "BITRATE", "CODEC", "ASR"),
         widths=AUDIO_COL_WIDTHS,
         x=audio_x,
         char_w=char_w,

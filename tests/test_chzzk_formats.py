@@ -135,7 +135,7 @@ def test_plain_video_row_leaves_acodec_blank():
     }])
     assert row.acodec == "-"
     assert row.video_cells() == (
-        "137", "1080p", "30", "4.2M", "H264", "mp4")
+        "137", "1080p", "30", "4.2M", "H264")
 
 
 def test_vod_rep_id_kept_with_ext_proto(monkeypatch):

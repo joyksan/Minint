@@ -8,6 +8,14 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 포맷 선택기 EXT열 폐지·오디오 ASR열 추가 (feat)
+
+#### 변경
+
+- **분할표 EXT열 제거** — 비디오·오디오 컬럼에서 EXT를 뺀다 (컨테이너는 선택 기준이 아니라는 사용자 판단). 비디오는 `ID RES FPS BITRATE CODEC`, 오디오는 `ID BITRATE CODEC ASR`. core↔ui 폭 상수 동기화·클릭 매핑(폭 파생)은 그대로 유지, 결합표(`yt-dlp -F` 순서)는 불변.
+- **오디오 ASR열 추가** — `48kHz`·`44.1kHz` 표기 (`picker_asr_text` 단일 출처, 카드 `_asr_text`와 분리). `FormatRow.asr` 정규화는 `normalize_audio_formats`가 담당.
+- **회귀** — 신규 계약 1건·수정 4건 포함 전체 테스트 스위트(1655 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 분석 취소 후 재분석 시 큐 경계 공백 개행 소실 버그 수정 (fix)
 
 #### 변경

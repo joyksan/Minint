@@ -262,6 +262,23 @@ def _fmt_audio_bitrate(kbps_value) -> str:
     return f"{br}k"
 
 
+def picker_asr_text(value) -> str:
+    """선택 표 ASR 셀 표기 — `48kHz` / `44.1kHz` / `-`.
+
+    [왜 카드 `_asr_text`를 안 쓰는가] 카드는 `· 48kHz ` 형태(구분자 포함)의
+    카드줄 토큰이고, 표 셀은 구분자 없는 순수 값이다. 합치면 한쪽이 깨진다.
+    """
+    try:
+        asr = int(value or 0)
+    except (TypeError, ValueError):
+        return "-"
+    if asr <= 0:
+        return "-"
+    if asr >= 1000:
+        return f"{asr / 1000:g}kHz"
+    return f"{asr}Hz"
+
+
 def _display_id(src) -> str:
     """표시 ID **단일 출처** — 카드와 표가 함께 부른다.
 
@@ -557,11 +574,13 @@ def format_analysis_card(
 # 단독 소유**한다. 두 값이 어긋나면 열이 어긋나므로 테스트가 서로를
 # 고정한다.
 
-#: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC EXT)
+#: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC)
 #: ID는 8 — DRC ID 7자(`250-drc`)·`hls-1234` 절단 금지 (ID는 선택 식별자).
-PICKER_VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11, 6)
-#: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC EXT)
-PICKER_AUDIO_COL_WIDTHS = (8, 10, 12, 6)
+PICKER_VIDEO_COL_WIDTHS = (8, 9, 5, 10, 11)
+#: 우(AUDIO) 컬럼 셀 문자 폭 (ID BITRATE CODEC ASR)
+#: ASR 하한 7 — `44.1kHz` 실측. EXT열은 2026-10-10에 폐지 (컨테이너는
+#: 선택 기준이 아니라는 사용자 판단 — 산출물은 병합 후 mp4로 고정).
+PICKER_AUDIO_COL_WIDTHS = (8, 10, 12, 7)
 #: 결합형 단일표 셀 문자 폭 하한 (ID EXT RES FPS TBR PROTO VCODEC ACODEC).
 #: 열 순서는 `yt-dlp -F`와 같다. 값은 하한 — 실제 폭은 행에서 계산한다.
 PICKER_COMBINED_COL_WIDTHS = (10, 5, 9, 5, 8, 7, 8, 8)
@@ -679,20 +698,24 @@ def picker_audio_start(v_rows, a_rows) -> int:
 
 def _dual_video_cells(row) -> tuple:
     if row is None:
-        return ("",) * 6
+        return ("",) * 5
     return (
         _row_attr(row, "id"), _row_attr(row, "res"), _row_attr(row, "fps"),
-        _row_attr(row, "bitrate"), _row_attr(row, "codec"), _row_attr(row, "ext"),
+        _row_attr(row, "bitrate"), _row_attr(row, "codec"),
     )
 
 
 def _dual_audio_cells(row) -> tuple:
     if row is None:
         return ("",) * 4
+    if isinstance(row, dict):
+        asr = picker_asr_text(row.get("asr"))
+    else:
+        asr = _row_attr(row, "asr")
     return (
         # [C] 표시 ID는 `_display_id` 단일 출처 — 폭과 렌더가 같은 문자열을 쓴다.
         _display_id(_row_attr(row, "id")), _row_attr(row, "bitrate"),
-        _row_attr(row, "codec"), _row_attr(row, "ext"),
+        _row_attr(row, "codec"), asr,
     )
 
 
@@ -725,8 +748,8 @@ def format_picker_lines(
     형태(분할):
         [빈 줄]
         VIDEO FORMATS (Focus)          AUDIO FORMATS
-        ID    RES       FPS   BITRATE   CODEC        EXT    ID ...
-        > 137  1080p     30    4.0M      H264         mp4    ...
+        ID    RES       FPS   BITRATE   CODEC        ID ...
+        > 137  1080p     30    4.0M      H264         ...
 
     형태(결합 — 치지직 등 V+A 한 행):
         FORMATS
@@ -996,8 +1019,8 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     emit(head_line, [(v_head_padded, v_head_role), (gap, "value"), (a_head_padded, a_head_role)])
 
     # 5: 컬럼 헤더 (dim)
-    left_cols = "  " + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC", "EXT"), video_w)
-    right_cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "EXT"), audio_w)
+    left_cols = "  " + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC"), video_w)
+    right_cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "ASR"), audio_w)
     col_line = left_cols + gap + right_cols
     emit(col_line, [(left_cols, "dim"), (gap, "value"), (right_cols, "dim")])
 
@@ -1178,7 +1201,7 @@ def _cells(row, video: bool) -> tuple:
     if row is None:
         # [빈 여백] 짧은 쪽 패딩 행은 `-`가 아니라 공백. 대시 나열은
         # "데이터 누락/에러"로 오독되는 시각적 노이즈가 된다.
-        return ("",) * (6 if video else 4)
+        return ("",) * (5 if video else 4)
 
     def g(name: str, default: str = "-") -> str:
         val = getattr(row, name, default)
@@ -1187,9 +1210,8 @@ def _cells(row, video: bool) -> tuple:
     # [C] ID는 `_display_id` 단일 출처 — `picker_*_widths`가 이 함수로 폭을
     # 재므로, 여기서 다르게 쓰면 오디오 열이 3자 어긋난다(실측 결함).
     if video:
-        return (_display_id(row), g("res"), g("fps"), g("bitrate"), g("codec"),
-                g("ext"))
-    return (_display_id(row), g("bitrate"), g("codec"), g("ext"))
+        return (_display_id(row), g("res"), g("fps"), g("bitrate"), g("codec"))
+    return (_display_id(row), g("bitrate"), g("codec"), g("asr"))
 
 
 def short_codec(codec):
