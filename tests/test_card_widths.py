@@ -212,3 +212,29 @@ def test_cleanup_still_handles_plain_titles(tmp_path):
     cleanup_temp_files(str(frag))
     assert not frag.exists()
     assert plain.exists()
+
+
+def test_cleanup_removes_frag_and_orphan_streams(tmp_path):
+    """T5 — 취소 잔여: `-Frag` 조각 + 미병합 `.fNNN` 고아. 완성물은 유지."""
+    from minint.core.media import cleanup_temp_files
+
+    base = "Rubato [2BgWMrUaUM]"
+    part = tmp_path / f"{base}.webm.part"
+    frag = tmp_path / f"{base}.webm.part-Frag3"
+    ytdl = tmp_path / f"{base}.webm.ytdl"
+    orphan = tmp_path / "Other [487xVmGPDjA].f616.mp4"
+    done_mp3 = tmp_path / "Done [abcDEF12345].mp3"
+    for f in (part, frag, ytdl, orphan, done_mp3):
+        f.write_bytes(b"x" * 10)
+
+    cleanup_temp_files(str(part))
+    left = {p.name for p in tmp_path.iterdir()}
+    assert f"{base}.webm.part" not in left
+    assert f"{base}.webm.part-Frag3" not in left
+    assert f"{base}.webm.ytdl" not in left
+    assert done_mp3.name in left, "완성 mp3까지 지웠다"
+
+    cleanup_temp_files(str(tmp_path / "Other [487xVmGPDjA].f251.webm.part"))
+    left = {p.name for p in tmp_path.iterdir()}
+    assert "Other [487xVmGPDjA].f616.mp4" not in left, "미병합 고아 잔류"
+    assert done_mp3.name in left

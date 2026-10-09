@@ -1233,7 +1233,11 @@ def cleanup_temp_files(filepath):
         search_pattern = glob.escape(base_path) + "*"
 
         for target in glob.glob(search_pattern):
-            if target.endswith(
+            base = os.path.basename(target)
+            # [T5] 취소 잔여 2종 추가 — `-Frag`(DASH/HLS 조각, audio opus 포함)와
+            # 미병합 `.fNNN` 스트림 고아. 둘 다 최종 산출물에 올 수 없는 이름이다
+            # (최종물은 `[id].ext`로 끝나고 PP 출력에 f코드가 없다 — R1).
+            if (target.endswith(
                 (
                     ".part",
                     ".ytdl",
@@ -1244,7 +1248,10 @@ def cleanup_temp_files(filepath):
                     ".jpg",
                     ".png",
                 )
-            ) and os.path.exists(target):
+            ) or "-Frag" in base
+                    or re.search(r"\.f\d+\.(mp4|webm|mkv|m4a|opus|m4v|mov|flv|ts)$",
+                                 base, re.IGNORECASE)
+                    ) and os.path.exists(target):
                 try:
                     os.remove(target)
                 except OSError:
