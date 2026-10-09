@@ -90,3 +90,114 @@ def test_config_default_off():
     from minint.core import config as config_mod
 
     assert config_mod.default_config()["playlist_index_prefix"] is False
+
+
+def test_confirmed_context_maps_top_level_order():
+    """P5 fix — 확정 URL → 플리 출처 (순서·개수)."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(
+        extracted_data={
+            "is_playlist": True,
+            "title": "NB Page",
+            "entries": [
+                {"title": "a", "url": "https://youtu.be/a"},
+                {"title": "b", "url": "https://youtu.be/b"},
+            ],
+        },
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: "https://u/page")),
+        base_anim_url="",
+    )
+    ctx = main_module.MainWindow._confirmed_playlist_context(
+        fake, ["https://youtu.be/b"])
+    assert ctx == {"https://youtu.be/b": {
+        "title": "NB Page", "url": "https://u/page",
+        "index": 2, "count": 2}}
+
+
+def test_confirmed_context_reverse_lookup_nested():
+    """P5 fix — 중첩 전개분은 부모 플리로 역조회."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(
+        extracted_data={
+            "is_playlist": True,
+            "title": "Releases",
+            "entries": [
+                {"title": "pl", "ie_key": "YoutubeTab",
+                 "url": "https://www.youtube.com/playlist?list=x"},
+            ],
+            "expanded": {"https://www.youtube.com/playlist?list=x": [
+                {"title": "v1", "url": "https://youtu.be/v1"},
+                {"title": "v2", "url": "https://youtu.be/v2"},
+            ]},
+        },
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: "https://u/rel")),
+        base_anim_url="",
+    )
+    ctx = main_module.MainWindow._confirmed_playlist_context(
+        fake, ["https://youtu.be/v2"])
+    assert ctx["https://youtu.be/v2"]["index"] == 2
+    assert ctx["https://youtu.be/v2"]["count"] == 2
+    assert ctx["https://youtu.be/v2"]["title"] == "pl"
+
+
+def test_confirmed_context_empty_without_playlist():
+    """P5 fix — 단일·비플리는 빈 dict (폴더 없음)."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(extracted_data={"is_playlist": False})
+    assert main_module.MainWindow._confirmed_playlist_context(
+        fake, ["https://youtu.be/a"]) == {}
+
+
+def test_wrap_confirmed_targets_preserves_metadata():
+    """P5 fix — 확정분은 분류 객체로, 파싱 문자열과 분리."""
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+
+    fake = SimpleNamespace(
+        extracted_data={
+            "is_playlist": True,
+            "title": "NB",
+            "entries": [{"title": "a", "url": "https://youtu.be/a"}],
+        },
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: "https://u/page")),
+        base_anim_url="",
+    )
+    fake._confirmed_playlist_context = lambda urls: (
+        main_module.MainWindow._confirmed_playlist_context(fake, urls))
+    fake._wrap_confirmed_targets = lambda targets: (
+        main_module.MainWindow._wrap_confirmed_targets(fake, targets))
+    out = fake._wrap_confirmed_targets(["https://youtu.be/a", "https://youtu.be/b"])
+    assert out[1] == "https://youtu.be/b"
+    assert out[0].url == "https://youtu.be/a"
+    assert out[0].metadata["playlist"]["title"] == "NB"
+
+
+def test_expand_passthrough_keeps_classified():
+    """P5 fix — 분류 객체는 expand를 그대로 통과."""
+    from types import SimpleNamespace
+
+    from minint.pipeline.classifier_service import ItemClassifier
+    from minint.pipeline.target_downloader import flatten as fl
+
+    item = ItemClassifier.classify(
+        "https://youtu.be/a",
+        raw_info={"url": "https://youtu.be/a",
+                  "playlist": {"title": "NB"}})
+    assert item.metadata["playlist"]["title"] == "NB"
+    ctx = SimpleNamespace(targets=[item])
+    out = fl.expand_targets(ctx)
+    assert out == [item]
+    assert out[0].metadata["playlist"]["title"] == "NB"

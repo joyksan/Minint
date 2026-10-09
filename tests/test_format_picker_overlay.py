@@ -822,6 +822,10 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     fake._open_batch_entry = lambda batch: None
     fake._confirmed_entry_targets = lambda: (
         main_module.MainWindow._confirmed_entry_targets(fake))
+    fake._confirmed_playlist_context = lambda urls: (
+        main_module.MainWindow._confirmed_playlist_context(fake, urls))
+    fake._wrap_confirmed_targets = lambda targets: (
+        main_module.MainWindow._wrap_confirmed_targets(fake, targets))
     return fake, started
 
 

@@ -157,7 +157,12 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
     from minint.pipeline.target_downloader.error import _emit_error_log
 
     expanded: list[ClassifiedTarget] = []
-    for url in ctx.targets:
+    for raw in ctx.targets:
+        # [P5 fix] 확정 분류 객체는 그대로 통과 — 메타(플리 출처) 보존.
+        if isinstance(raw, ClassifiedTarget):
+            expanded.append(raw)
+            continue
+        url = raw
         try:
             urls: list[ClassifiedTarget] | None = None
             kind = detect_content_type(url)

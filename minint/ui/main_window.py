@@ -2129,6 +2129,68 @@ class MainWindow(QMainWindow):
                 out.append(ln)
         return out
 
+    def _wrap_confirmed_targets(self, targets):
+        """확정 URL에 플리 출처를 입힌다 (P5 fix).
+
+        파싱 경로는 문자열, 확정분은 분류 객체로 (메타 보존).
+        출처 없으면 문자열 그대로.
+        """
+        from minint.pipeline.classifier_service import ItemClassifier
+
+        plctx = self._confirmed_playlist_context(targets)
+        if not plctx:
+            return targets
+        wrapped = []
+        for u in targets or []:
+            meta = plctx.get(u) if isinstance(u, str) else None
+            if meta:
+                wrapped.append(ItemClassifier.classify(
+                    u, raw_info={"url": u, "playlist": meta}))
+            else:
+                wrapped.append(u)
+        return wrapped
+
+    def _confirmed_playlist_context(self, urls):
+        """확정 URL별 플리 출처 — {url: {title,index,count,url}} (P5 fix).
+
+        분석 flat 목록 순서가 플리 순서다. 중첩 전개분은 expanded 역조회.
+        플리 출처 아니면 빈 dict (폴더 없음).
+        """
+        data = getattr(self, "extracted_data", None) or {}
+        if not data.get("is_playlist"):
+            return {}
+        title = str(data.get("title") or "").strip()
+        if not title:
+            return {}
+        entries = data.get("entries") or []
+        order = [e.get("url") for e in entries if e.get("url")]
+        expanded = data.get("expanded") or {}
+        parent_of = {}
+        parent_title = {}
+        for pl in entries:
+            if str(pl.get("ie_key") or "") != "YoutubeTab":
+                continue
+            purl = pl.get("url") or ""
+            for n, v in enumerate(expanded.get(purl) or [], 1):
+                if v.get("url"):
+                    parent_of[v["url"]] = (purl, n, len(expanded.get(purl) or []))
+                    parent_title[purl] = str(pl.get("title") or title)
+        try:
+            source = self.action_bar.url_input.text().strip()
+        except Exception:  # noqa: BLE001 — 읽기 실패 무시
+            source = getattr(self, "base_anim_url", "") or ""
+        ctx = {}
+        for u in urls or []:
+            if u in order:
+                ctx[u] = {"title": title, "url": source,
+                          "index": order.index(u) + 1, "count": len(order)}
+            elif u in parent_of:
+                purl, n, c = parent_of[u]
+                ctx[u] = {"title": parent_title.get(purl, title), "url": purl,
+                          "index": n, "count": c}
+        return ctx
+
+
     def _confirmed_entry_targets(self):
         """ENTRY 확정 subset — 유효할 때만 URL 목록, 아니면 None.
 
@@ -2185,6 +2247,8 @@ class MainWindow(QMainWindow):
         # [ENTRY] 확정 subset 우선 — 같은 분석 세대 + 같은 URL일 때만.
         # 입력이 지워지거나(다운로드 후) 새 분석이면 파싱 경로로.
         targets = self._confirmed_entry_targets()
+        if targets is not None:
+            targets = self._wrap_confirmed_targets(targets)
         if targets is None:
             raw_in = self.action_bar.url_input.text().strip()
             batch = self._split_batch_lines(raw_in)
