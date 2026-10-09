@@ -2535,7 +2535,27 @@ class MainWindow(QMainWindow):
             from minint.core.media import entry_confirm_unit as _confirm_unit
 
             kinds = {str(e.get("kind") or "video") for e in (entries or [])}
-            line = f"▪ {len(urls)}/{total} {_confirm_unit(kinds)}"
+            play_urls = [e.get("url") for e in (entries or [])
+                         if str(e.get("kind") or "") == "Playlist" and e.get("url")]
+            if play_urls:
+                # [P2] 중첩 전개분 합산 — 분석 시 저장된 전개표에서 센다.
+                # 다운로드는 Start 때 실전개한다 (신선도). video_total은 P6 분모.
+                expanded = ((getattr(self, "extracted_data", None) or {})
+                            .get("expanded")) or {}
+                direct = sum(1 for e in (entries or [])
+                             if str(e.get("kind") or "") != "Playlist")
+                vids = direct + sum(len(expanded.get(u) or []) for u in play_urls)
+                try:
+                    self._confirmed_entries["video_total"] = vids
+                except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
+                    pass
+                if kinds <= {"Playlist"}:
+                    line = (f"▪ {len(urls)}/{total} playlists selected "
+                            f"({vids} videos)")
+                else:
+                    line = (f"▪ {len(urls)}/{total} selected ({vids} videos)")
+            else:
+                line = f"▪ {len(urls)}/{total} {_confirm_unit(kinds)}"
             display = log_emitter.format_log_line_for_event(_LogEvent(
                 stage="ANAL", status="OK",
                 scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",

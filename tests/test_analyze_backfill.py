@@ -66,3 +66,83 @@ def test_backfill_skips_when_all_known(monkeypatch, qapp):
     entries = [{"title": "a", "duration": 10, "url": "https://u/1"}]
     assert w._backfill_entry_durations(entries) == entries
     assert calls == []
+
+
+def test_expand_nested_playlists_map_and_progress(monkeypatch, qapp):
+    """P2 — YoutubeTab 전개 + expanding 진척 + total과 무관."""
+    w = _worker()
+
+    def fake_extract(url, opts):
+        if "list=a" in url:
+            return {"entries": [
+                {"title": "v1", "duration": 10, "url": "https://u/v1"},
+                {"title": "v2", "duration": 20, "url": "https://u/v2"},
+            ]}
+        return {"entries": [
+            {"title": "w1", "duration": 30, "url": "https://u/w1"},
+        ]}
+
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+    seen = []
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+    monkeypatch.setattr(
+        raw_mod, "raw", lambda *a, **k: seen.append((a, k)))
+    entries = [
+        {"title": "vid", "ie_key": "Youtube", "url": "https://u/0"},
+        {"title": "pl-a", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=a"},
+        {"title": "pl-b", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=b"},
+    ]
+    out = w._expand_nested_playlists(entries)
+    assert sorted(out) == [
+        "https://www.youtube.com/playlist?list=a",
+        "https://www.youtube.com/playlist?list=b",
+    ]
+    assert len(out["https://www.youtube.com/playlist?list=a"]) == 2
+    assert len(seen) == 2, f"expanding 2건이어야: {len(seen)}"
+
+
+def test_expand_failure_yields_empty_and_continues(monkeypatch, qapp):
+    """P2 — 실패 플리는 빈 목록, 나머지는 전개."""
+    w = _worker()
+
+    def fake_extract(url, opts):
+        if "list=a" in url:
+            raise RuntimeError("flat down")
+        return {"entries": [{"title": "w", "url": "https://u/w"}]}
+
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+    entries = [
+        {"title": "pl-a", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=a"},
+        {"title": "pl-b", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=b"},
+    ]
+    out = w._expand_nested_playlists(entries)
+    assert out["https://www.youtube.com/playlist?list=a"] == []
+    assert len(out["https://www.youtube.com/playlist?list=b"]) == 1
+
+
+def test_expand_interruption_breaks(monkeypatch, qapp):
+    """P2 — 취소 시 즉시 중단."""
+    w = _worker()
+    calls = []
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: calls.append(url) or {"entries": []})
+    entries = [
+        {"title": f"pl-{i}", "ie_key": "YoutubeTab",
+         "url": f"https://www.youtube.com/playlist?list={i}"}
+        for i in range(5)
+    ]
+    w._canceled = True
+    assert w._expand_nested_playlists(entries) == {}
+    assert calls == []
+
+
+def test_expand_skips_without_tabs(qapp):
+    """P2 — 탭 없으면 probe 0건."""
+    w = _worker()
+    entries = [{"title": "v", "ie_key": "Youtube", "url": "https://u/0"}]
+    assert w._expand_nested_playlists(entries) == {}

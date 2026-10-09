@@ -224,6 +224,49 @@ class AnalyzeWorker(QThread):
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 
+    def _expand_nested_playlists(self, entries):
+        """YoutubeTab 항목을 개별 영상으로 전개 (P2/ENTRY-v2 선행 일괄).
+
+        반환: {playlist_url: [video dict(title/duration/url)]}.
+        실패한 플리는 빈 목록 — 전체 중단 금지 (결정 18).
+        진척: `expanding... (n/N)` 상태줄. 취소 체크 매 항목 (P0).
+        """
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import raw_log_handler as raw_log
+
+        tabs = [(e.get("url") or e.get("webpage_url"))
+                for e in entries
+                if str(e.get("ie_key") or "") == "YoutubeTab"]
+        tabs = [u for u in tabs if u]
+        if not tabs:
+            return {}
+        out = {}
+        total = len(tabs)
+        for i, url in enumerate(tabs, 1):
+            if getattr(self, "_canceled", False) or self.isInterruptionRequested():
+                break
+            try:
+                opts = {"extract_flat": True, "skip_download": True,
+                        "noplaylist": False, "socket_timeout": 30}
+                _apply_cookie_opts(opts, self.cfg)
+                _apply_light_analysis_opts(opts)
+                info = ytdlp_runner.extract_info(url, opts)
+                out[url] = [
+                    {"title": v.get("title"),
+                     "duration": v.get("duration"),
+                     "url": v.get("url") or v.get("webpage_url")}
+                    for v in ((info or {}).get("entries") or [])
+                    if v and (v.get("url") or v.get("webpage_url"))]
+            except Exception:  # noqa: BLE001 — 실패 플리는 빈 목록
+                out.setdefault(url, [])
+            raw_log.raw(
+                "analyze",
+                log_emitter.emit_event(
+                    "ANAL", "RUN", "YT", f"expanding... ({i}/{total})",
+                    is_status=True),
+            )
+        return out
+
     def _backfill_entry_durations(self, entries):
         """duration 없는 항목을 개별 probe로 채운다 (P1 backfill).
 
@@ -419,6 +462,9 @@ class AnalyzeWorker(QThread):
                     entries = self._backfill_entry_durations(entries)
                     if getattr(self, "_canceled", False) or self.isInterruptionRequested():
                         return
+                    expanded = self._expand_nested_playlists(entries)
+                    if getattr(self, "_canceled", False) or self.isInterruptionRequested():
+                        return
                     title = info.get("title") or "playlist/channel"
                     # [BUG-28] 개수 단위를 명시한다.
                     #   실측: entries[i]['ie_key'] 가 곡/목록을 알려준다.
@@ -451,6 +497,11 @@ class AnalyzeWorker(QThread):
                         ],
                         "v_list": [],
                         "a_list": [],
+                        "expanded": expanded,
+                        "total_videos": (
+                            len([e for e in entries
+                                 if str(e.get("ie_key") or "") != "YoutubeTab"])
+                            + sum(len(v) for v in expanded.values())),
                     })
                     return
 

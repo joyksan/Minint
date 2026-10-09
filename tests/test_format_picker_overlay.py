@@ -1059,3 +1059,49 @@ def test_space_routing_entry_only():
         [{"id": "137", "height": 1080}], [])
     assert main_module.MainWindow.eventFilter(
         ui, object(), _FakeEvent(Qt.Key.Key_Space)) is False
+
+
+def test_entry_confirm_playlists_shows_video_total():
+    """P2 — 전부 플리 확정 시 `▪ n/m playlists selected (V videos)`."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, replaced = _entry_fake()
+    fake.extracted_data = {"expanded": {
+        "https://www.youtube.com/playlist?list=a": [
+            {"title": "v1", "url": "https://youtu.be/v1"},
+            {"title": "v2", "url": "https://youtu.be/v2"},
+        ],
+        "https://www.youtube.com/playlist?list=b": [
+            {"title": "w1", "url": "https://youtu.be/w1"},
+        ],
+    }}
+    main_module.MainWindow._on_entry_confirmed(fake, [
+        {"title": "pa", "kind": "Playlist",
+         "url": "https://www.youtube.com/playlist?list=a"},
+        {"title": "pb", "kind": "Playlist",
+         "url": "https://www.youtube.com/playlist?list=b"},
+    ])
+    card = [msg for cid, msg in replaced if cid == "spec-7"]
+    assert card and "2/2 playlists selected (3 videos)" in card[0], card
+    assert fake._confirmed_entries["video_total"] == 3
+
+
+def test_entry_confirm_mixed_shows_selected_with_total():
+    """P2 — 혼합 확정 시 `▪ n/m selected (V videos)`."""
+    import minint.ui.main_window as main_module
+
+    _ensure_qapp()
+    fake, replaced = _entry_fake()
+    fake.extracted_data = {"expanded": {
+        "https://www.youtube.com/playlist?list=a": [
+            {"title": "v1", "url": "https://youtu.be/v1"},
+        ],
+    }}
+    main_module.MainWindow._on_entry_confirmed(fake, [
+        {"title": "v", "kind": "video", "url": "https://youtu.be/v"},
+        {"title": "pa", "kind": "Playlist",
+         "url": "https://www.youtube.com/playlist?list=a"},
+    ])
+    card = [msg for cid, msg in replaced if cid == "spec-7"]
+    assert card and "2/2 selected (2 videos)" in card[0], card
