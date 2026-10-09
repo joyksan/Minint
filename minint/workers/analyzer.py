@@ -285,6 +285,13 @@ class AnalyzeWorker(QThread):
         if not jobs:
             return {}
         total = len(jobs)
+        # [n/M 선행] 첫 probe 완료 전에도 분모를 보여준다.
+        raw_log.raw(
+            "analyze",
+            log_emitter.emit_event(
+                "ANAL", "RUN", "YT", f"analyzing... (0/{total})",
+                is_status=True),
+        )
         out: dict = {}
         lock = threading.Lock()
         state = {"n": 0}
