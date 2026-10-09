@@ -225,18 +225,7 @@ def tag_role(scope: str | None) -> str | None:
     이벤트 데이터(scope 필드)에서 직접 수행하고, 렌더러는 역할→색 매핑만 한다.
     """
     return _TAG_ROLES.get(tag_display(scope))
-# 포맷: STAGE │ STATUS │ SCOPE │ MSG     (v4.0.0 — 타임스탬프 제거)
-#   STAGE   : SYS / DEPS / ANAL / DL / LIVE / MERG / BATCH / POT (5폭)
-#   STATUS  : READY / RUN / OK / DONE / SKIP / WARN / FAIL / ABORT / END (5폭)
-#   SCOPE   : 발생지·대상 (엔진 YTDL/FFMP/NODE/POT, 플랫폼 YT/CHZ/TW/TIKT…,
-#             시스템 MAIN — 5폭, media.platform_short 실측값)
-#   MSG     : [tag] 전두 + 진행률 고정형(PCT 3폭우측 · SPEED 8폭우측 + GAUGE 10블록)
-#
-# [v4.0.0][13 타임스탬프 제거] 종전 `head = _log_ts() + " " + stage_s`로 앞에
-# `[HH:MM:SS] `(11자)를 붙였다. TUI는 지금 이 순간을 보여주는 화면이므로
-# 절대시각이 불필요했고, progress 틱마다 시각이 바뀌어 컬럼 앵커를 흔들었다.
-# 시각이 필요한 상세 로그는 F12이 **독자 경로로**(`log_mirror.mirror_full_log`)
-# 찍으므로 여기서 제거해도 그쪽은 그대로다. `_log_ts()`도 함께 폐기했다.
+
 
 def _log_pct(pct):
     """진행률 — None이면 빈 문자열, 아니면 숫자 3폭 우측 정렬 + '%' (총 4폭).

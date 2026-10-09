@@ -69,27 +69,8 @@ def sanitize_module_name(name: str, max_len: int = 13) -> str:
     return name
 
 
-# [v4.0.0][13] TUI 헤더 고정폭 — SSOT는 core에 있다.
-#
-#   STAGE(5) + gap(3) + STATUS(5) + gap(3) + SCOPE(5) = 21
-#
-# [v4.0.0][13 타임스탬프 제거] 종전에는 앞에 `[HH:MM:SS] `(11자)가 붙어
-# 헤더가 32자였다. TUI는 **지금 이 순간 무슨 일이 일어나는지**를 보여주는
-# 화면이라 절대시각 정보가 애초에 불필요했고, progress 틱마다 시각이 바뀌어
-# 컬럼 앵커를 흔들었다. 그래서 TUI 헤더에서 시각을 뺀다.
-#
-# [F12은 유지 — 완전히 다른 조판 경로다] 타임스탬프는 상세 로그(F12)와 로그
-# 파일에 그대로 남는다. F12은 `log_mirror.mirror_full_log()` 이 `time.strftime`를
-# **직접 호출해** 시각을 찍고, `mirror_event_full()`은 LAYER/MODULE만 조판한다.
-# 즉 TUI 포매터(`log_emitter_service`)를 공유하지 않으므로, 여기서 시각을 빼도
-# F12은 무사하다. 그래서 `TUI_TIMESTAMP_CHARS` 는 이제 **0**이다.
-#
-# ui/log_console.py가 이 값을 import한다(core가 ui를 참조하면 계층이 뒤집힌다).
-# 헤더를 공백으로 비울 때도 **길이는 그대로**여야 _render_clamp()의
-# line[:5] 분리·TuiGridOverlay의 열 경계가 모두 살아 있다.
-# content를 지우되 width는 지우지 않는 이유다.
-# [2026-10-09] TUI는 SCOPE 단일 컬럼으로 축소 — stage/status는 F12/파일 전용.
-# 왼쪽 여백 확보(폭 8)로 태그 풀네임 + 브랜드색을 둔다.
+# TUI 헤더는 TAG 단일 컬럼 8자 — core가 소유하고 ui는 재export한다(역참조 금지).
+# F12/파일 타임스탬프는 log_mirror가 직접 찍는다. blanking은 폭 유지·내용만 공백.
 TUI_TIMESTAMP_CHARS = 0
 TUI_COLUMN_WIDTH = 8
 TUI_COLUMN_GAP = 3

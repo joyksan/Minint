@@ -16,19 +16,7 @@ from minint.core.diagnostics.log_emitter_service import (
     _flow_lines,
 )
 
-# [v3.13.0 BUG-7] TUI 컬럼 헤더의 고정 문자 폭 — 텍스트/렌더/오버레이가
-# 이 값을 공유한다(SSOT). 여기 정의돼야 클래스보다 먼저 평가된다.
-#   "[HH:MM:SS] " = 11  (타임스탬프 10 + 구분 공백 1)
-#   STAGE 5 + "   " 3 = 8   ← '│'(U+2502)를 공백 3칸으로 치환
-#   STATUS 5 + "   " 3 = 8
-#   SCOPE  5              = 5
-#   합계 = 11 + 8 + 8 + 5 = 32 → MSG는 인덱스 32부터
-# 헤더가 전부 ASCII라 뒤에 어떤 글리프(이모지/CJK)가 오든 이 경계는
-# 절대 어긋나지 않는다. 그래서 QPainter가 그리는 열이 언제나 정확하다.
-#
-# [v3.13.0 BUG-26] 값의 **SSOT는 core/log_event.py로 옮겼다.** 헤더를 공백으로
-# 비우는 처리(log_emitter._blank_header)가 core에 있어, 같은 상수가 두 곳에
-# 있으면 어긋난다. 아래는 재export이며 값은 core가 단독 소유한다.
+# TUI 헤더 폭은 core/log_event.py가 소유 — 여기는 재export다(이중 정의 금지).
 from minint.core.diagnostics.log_event import (
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
