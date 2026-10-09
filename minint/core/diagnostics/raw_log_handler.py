@@ -197,45 +197,11 @@ class _RawDispatcher:
                 self._queue.task_done()
 
     def _dispatch(self, event: LogEvent, to_tui: bool | None) -> None:
-        # [F12 = 원문 창고 — v3.12.7] 진행률 하트비트는 TUI 전용이다.
-        # F12는 CLI/Network 원문을 담는 곳이므로, 0.15초 간격으로 쌓이는
-        # 바 갱신이 섞이면 "무엇이 내려받았고 어떤 명령을 돌렸는지"를 읽기 어렵다.
-        # 진행률은 TUI에서 component_id로 제자리 갱신되므로 F12에서 잃는 정보는 없다.
-        #
-        # ══ [ADR-018] 완료 판정 — yt-dlp 신호만이 SSOT ══════════════════
-        #
-        # [종전 방식과 왜 버렸나]
-        # 종전엔 (a) 시간 기반 반복 판정으로 "진행 후 다음 라인이면 결과"라고
-        # 추측하고, (b) 완료 여부를 `pct == 100`으로 봤다. 둘 다 틀렸다.
-        #
-        #   `pct=100`은 완료가 **아니다** (executor.py 실측):
-        #       행 510: 다운로드 **실패**인데 pct=100
-        #       행 520: "extracting..." — 추출 시작일 뿐 완료가 아님
-        #   즉 pct는 "바가 가득 찼다"이고, 성공/실패/다음단계를 구분하지 않는다.
-        #   그것을 완료로 읽으면 **실패가 성공으로 기록된다.**
-        #
-        # [SSOT — yt-dlp가 직접 준 신호]
-        #   progress_hooks    : d["status"] == "downloading" | "finished"
-        #   postprocessor_hooks: d["status"] == "finished" (병합 완료)
-        # 이 둘이 곧 SSOT다. 앱은 **판정하지 않고 전달만** 한다(순정 위임).
-        #
-        # [규칙 — 추측이 아니라 상태 전이]
-        #   is_progress=True  → 진행 중이므로 F12 생략
-        #   같은 component_id의 다음 라인 → 결과이므로 F12 기록
-        # TUI(log_console)가 이미 쓰던 규칙과 **동일**하다. 판정을 두 곳에
-        # 만들지 않고 버스가 그대로 통과시킨다.
-        #
-        # [왜 판정 자체를 안 하는가]
-        # 버스가 "이 라인이 완료인지"를 추측하면 pct=100 같은 오류를 반복한다.
-        # yt-dlp이 status로 말해 주는 것을 신뢰하는 것이 유일하게 정확하다.
+        # F12는 원문 창고 — 진행 하트비트(is_progress)는 TUI 전용이라 생략한다.
+        # 완료 판정은 yt-dlp 신호를 본 발행자가 한다(pct=100은 완료가 아니다 — 실패에도 붙는다).
         to_f12 = not getattr(event, "is_progress", False)
 
-        # [v4.0.0 단일 발행-이원 투영 / Zero Redundancy TUI 판정]
-        # 1. to_tui가 명시적 bool이면 해당 호출부의 의사를 존중한다 (하위 호환).
-        # 2. to_tui가 None(기본값)이면:
-        #    - audit_only=True (설정/쿠키/경로/임시파일/락/종료 등 화면중복/감사로그) -> TUI 배제
-        #    - level="DEBUG" -> TUI 배제
-        #    - 그 외 업무 진행/결과/경고/에러 로그 -> TUI 자동 투영
+        # to_tui 명시값은 존중, None이면 audit_only/DEBUG만 TUI에서 뺀다.
         if to_tui is None:
             audit_only = bool(getattr(event, "audit_only", False))
             level = str(getattr(event, "level", "INFO")).upper()
@@ -246,9 +212,7 @@ class _RawDispatcher:
         try:
             from . import log_history
             if to_f12:
-                # [P3-17] 파일 히스토리에도 원문을 남긴다. F12 창을 열지
-                # 않고 grep만으로 원인을 찾을 수 있어야 한다 — 실기동에서
-                # 유일한 단서가 이 파일이었다.
+                # 파일 히스토리에도 원문을 남긴다(F12 미오픈 grep용).
                 detail = (getattr(event, "detail", "") or "").strip()
                 body = event.msg
                 if detail and detail not in str(body):
