@@ -243,7 +243,11 @@ def test_cancel_keeps_live_partials(monkeypatch, tmp_path):
 
 
 def test_finalize_cancel_emits_no_abort_line():
-    """취소줄은 abort_download 1건만 — finalizer는 결론만."""
+    """취소 동결은 멱등 — finalizer가 슬롯에 보증해도 새 줄은 안 난다.
+
+    [4줄 계약] abort_download 즉시 피드백이 먼저 갔으면 같은 슬롯 덮기,
+    못 갔으면 여기서 보증한다. 어느 쪽도 줄을 늘리지 않는다.
+    """
     from unittest.mock import patch
 
     import minint.pipeline.finalizer_handler as fin_mod
@@ -257,8 +261,10 @@ def test_finalize_cancel_emits_no_abort_line():
     )
 
     with patch.object(fin_mod.raw_log, "raw") as raw_mock:
-        raw_mock.side_effect = lambda tag, ev, **k: seen.append(ev)
+        raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
         fin_mod.finalize(ctx, 1, [], 0, skip_targets=[], notify=False)
-    msgs = [getattr(e, "msg", "") for e in seen]
-    assert not any("canceled by user" in m for m in msgs), msgs
+    # 슬롯 갱신만 — plain append(새 줄) 없음.
+    assert all(k.get("component_id") for _, k in seen), seen
+    msgs = [getattr(e, "msg", "") for e, _ in seen]
+    assert any("user canceled" in m for m in msgs), msgs
     assert any("batch finished" in m for m in msgs)

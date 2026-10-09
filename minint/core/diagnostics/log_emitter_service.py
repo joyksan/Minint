@@ -451,6 +451,12 @@ def format_log_line_for_event(event):
         bar_frac=event.bar_frac,
         nm=getattr(event, "nm", ""),
     )
+    # [continuation 우선] TAG 블랭크를 spans 합성보다 먼저 적용한다.
+    # spans가 합성 전 원문(브랜드 헤더 포함)으로 고정되면 렌더러가
+    # 블랭크된 줄과 어긋나 헤더가 부활·중복된다 (YouTube 라이브 실측).
+    # 블랭크는 폭을 유지하므로 게이지 위치·열폭은 그대로다.
+    if getattr(event, "is_continuation", False):
+        line = _blank_header(line)
     # [A-F5] 바 spans 합성 — 조립자가 아는 게이지 구간을 토큰으로.
     # ui 렌더는 문자열을 스캔하지 않고 매핑만 한다. 기존 spans 있으면 유지.
     if not getattr(event, "spans", None) and event.bar_frac is not None:
@@ -472,8 +478,6 @@ def format_log_line_for_event(event):
                     + bar_spans(event.bar_frac)
                     + ((line[idx + len(gauge):], "value"),)
                 )
-    if getattr(event, "is_continuation", False):
-        line = _blank_header(line)
     return line
 
 

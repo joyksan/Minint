@@ -36,13 +36,7 @@ def strip_playlist_context(url: str) -> str:
             if vid and vid != "playlist":
                 is_single_video = True
         # 2. /watch?v=<video_id>
-        elif path.endswith("/watch") and "v" in query:
-            is_single_video = True
-        # 3. /shorts/<video_id>
-        elif "/shorts/" in path and path.strip("/").split("/")[-1]:
-            is_single_video = True
-        # 4. /live/<video_id>
-        elif "/live/" in path and path.rstrip("/") != "/live":
+        elif path.endswith("/watch") and "v" in query or "/shorts/" in path and path.strip("/").split("/")[-1] or "/live/" in path and path.rstrip("/") != "/live":
             is_single_video = True
 
         if is_single_video:
@@ -51,7 +45,8 @@ def strip_playlist_context(url: str) -> str:
                 query.pop(param, None)
             new_query = urllib.parse.urlencode(query, doseq=True)
             return urllib.parse.urlunparse(parsed._replace(query=new_query))
-    except Exception:  # noqa: BLE001 — URL 파싱 실패 시 원본 유지
+    except Exception:  # noqa: BLE001, S110 — URL 파싱 실패 시 원본 유지
         pass
 
     return s
+

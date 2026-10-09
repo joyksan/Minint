@@ -1,6 +1,5 @@
 ### controller.py - 다운로드 세션의 상태 머신 및 DownloadWorker 생명주기 관리
 import os
-import re
 import urllib.parse
 from dataclasses import dataclass, replace
 

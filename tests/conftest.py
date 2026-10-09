@@ -117,6 +117,38 @@ def _reap_one_main_window(win) -> None:
                 timer.stop()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
+    # 1b. 기동 타이머 무력화 — 예약된 singleShot(500/700ms)이 teardown
+    # 펌핑에 발화하면 실제 UpdateWorker·POT 워커가 떠서 종료 경합으로
+    # fail-fast한다. 폴링 타이머 정지 + due 시그널 연결 해제로 무력화.
+    try:
+        coord = getattr(win, "_startup_coord", None)
+        if coord is not None:
+            try:
+                _poll = getattr(coord, "_watchdog_poll_timer", None)
+                if _poll is not None:
+                    _poll.stop()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+            for _sig_name, _slot in (
+                ("update_check_due",
+                 getattr(win, "_start_update_check", None)),
+                ("integrity_check_due",
+                 getattr(win, "_verify_payload_integrity", None)),
+            ):
+                try:
+                    _sig = getattr(coord, _sig_name, None)
+                    if _sig is not None and _slot is not None:
+                        # 클래스 패치(mock)된 슬롯은 미연결이라
+                        # RuntimeWarning만 난다 — 무시한다.
+                        import warnings as _warnings
+
+                        with _warnings.catch_warnings():
+                            _warnings.simplefilter("ignore", RuntimeWarning)
+                            _sig.disconnect(_slot)
+                except Exception:  # noqa: BLE001, S110 — 미연결 해제 무시
+                    pass
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
     # 2. 분석 워커 협력 중단 (대기 없음 — 3에서 유한 대기).
     try:
         ctrl = getattr(win, "ctrl", None)
@@ -206,9 +238,21 @@ def reap_main_window_strays():
         # 실제 MainWindow만 — duck typing (import 없이 FakeWindow 제외).
         if not (hasattr(win, "ctrl") and hasattr(win, "action_bar")):
             continue
+        # [멱등] 창은 테스트 종료 뒤에도 살아남아(topLevel 잔류) 매
+        # teardown마다 다시 보인다. 중복 회수는 disconnect 경고를
+        # 수천 건 쏟아내므로 1회만 수행한다 (창은 테스트간 공유 안 됨).
+        try:
+            if getattr(win, "_suite_reaped", False):
+                continue
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 회수 계속
+            pass
         try:
             _reap_one_main_window(win)
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        try:
+            win._suite_reaped = True
+        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
             pass
 
 

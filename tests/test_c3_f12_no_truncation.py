@@ -37,7 +37,8 @@ def test_finalizer_preserves_detail_in_single_emit(monkeypatch):
         ctx, 1, [("https://youtu.be/abcDEFghijk", reason)], 0, notify=False
     )
     fails = [c for c in calls if getattr(c[1], "status", "") == "FAIL"
-             and getattr(c[1], "msg", "") == reason.summary()]
+             and getattr(c[1], "msg", "") == reason.summary()
+             and c[2].get("to_tui") is False]
     assert len(fails) == 1
     evt = fails[0][1]
     assert evt.msg == reason.summary()

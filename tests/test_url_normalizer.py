@@ -1,5 +1,4 @@
 """URL 정규화 및 플레이리스트 파라미터 정제 테스트."""
-import pytest
 
 from minint.control.controller import MediaController
 from minint.core.url_normalizer import strip_playlist_context
@@ -89,3 +88,4 @@ def test_analyzer_worker_normalizes_url():
         cfg={},
     )
     assert worker.target_url == "https://youtu.be/bEwIW8Ldelk"
+

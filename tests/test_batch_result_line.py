@@ -89,7 +89,11 @@ def test_worker_skips_slot_for_single():
 
 
 def test_finalize_closes_slot_and_shows_single_conclusion():
-    """마감 — 결과 슬롯 닫기 + 단일 결론도 TUI."""
+    """마감 — 바 유지 + 결론은 batch-result 슬롯으로 (4줄 계약).
+
+    [4줄 계약] 진행 바는 어떤 경우에도 사라지지 않고, 결론도 슬롯이라
+    재시작 때 다시 갱신한다. close_slot 제거 정책.
+    """
     import minint.pipeline.finalizer_handler as fin_mod
 
     seen = []
@@ -105,17 +109,20 @@ def test_finalize_closes_slot_and_shows_single_conclusion():
         fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
     by_cid = [(getattr(e, "close_slot", False), k.get("component_id"))
               for e, k in seen]
-    assert (True, "batch-result") in by_cid, "결과 슬롯 닫기 없음"
-    conclusions = [(e.msg, k.get("to_tui")) for e, k in seen
+    assert not [1 for c, _ in by_cid if c], "4줄 계약 — close_slot 금지"
+    conclusions = [(e.msg, k.get("to_tui"), k.get("component_id"),
+                    k.get("is_progress")) for e, k in seen
                    if "batch finished" in (e.msg or "")]
     assert conclusions and conclusions[0][1] is True, "단일 결론 TUI 미표시"
+    assert conclusions[0][2] == "batch-result", "결론 슬롯화 없음"
+    assert conclusions[0][3] is True, "결론 슬롯 미추적 — 재시작 갱신 불가"
 
 
 def test_finalize_closes_bar_on_success():
-    """성공 마감도 바를 닫는다 — 다음 작업 시드가 새 줄을 만든다.
+    """성공 마감도 바를 유지한다 — 4줄 계약 (제거 금지).
 
-    [롤백 2026-10-10] 유지(retain) 정책은 다음 시드가 옛 블록을 덮어써
-    이전 작업 증거를 고쳤다. 닫기(추적 해제 + 줄 제거)로 원복한다.
+    [4줄 계약] 바는 어떤 경우에도 사라지지 않는다. 재시작은 같은 슬롯을
+    0부터 다시 갱신한다. close_slot은 메커니즘으로만 남고 finalize는 안 쓴다.
     """
     import minint.pipeline.finalizer_handler as fin_mod
 
@@ -133,7 +140,7 @@ def test_finalize_closes_bar_on_success():
     dl_close = [k for e, k in seen
                 if k.get("component_id") == "dl_progress"
                 and getattr(e, "close_slot", False)]
-    assert len(dl_close) == 1, "성공 바 미제거 — 다음 작업이 옛 줄을 고친다"
+    assert len(dl_close) == 0, "4줄 계약 — 성공 바 제거 금지"
 
 
 def test_closed_slot_does_not_capture_next_seed(qapp):
@@ -171,7 +178,7 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
 
 
 def test_finalize_closes_bar_on_failure_and_live():
-    """실패·라이브는 바를 닫는다 — 잔상·펄스 잔류 금지."""
+    """실패·취소는 바를 동결한다 — 그 시점 % 유지 + msg가 상태 (4줄 계약)."""
     import minint.pipeline.finalizer_handler as fin_mod
     from minint.core.diagnostics.error_log_handler import (
         AnalysisError,
@@ -185,24 +192,41 @@ def test_finalize_closes_bar_on_failure_and_live():
             "cfg": {"download_path": "/tmp"},
             "current_url": "https://youtu.be/abcDEFghijk",
             "finished_all": SimpleNamespace(emit=lambda *a: None),
+            "_last_pct": 15.0,
+            "_last_speed": "7.20 MB/s",
+            "_last_title": "Some Video.mp4",
         }
         base.update(kw)
         return SimpleNamespace(**base)
 
-    def _dl_closes(ctx, total, failed):
+    def _dl_events(ctx, total, failed, canceled=False):
         seen = []
+        ctx.state = {"canceled": canceled, "skip": False}
         with patch.object(fin_mod.raw_log, "raw") as raw_mock:
             raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
             fin_mod.finalize(ctx, total, failed, 0, skip_targets=[],
                              notify=False)
-        return any(getattr(e, "close_slot", False)
-                   and k.get("component_id") == "dl_progress"
-                   for e, k in seen)
+        return seen
 
     failed = [("https://youtu.be/abcDEFghijk",
                AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))]
-    assert _dl_closes(_ctx(), 1, failed), "실패 바 미제거 — 잔상 남음"
-    assert _dl_closes(_ctx(is_live_hint=True), 1, []), "라이브 펄스 미제거"
+    seen = _dl_events(_ctx(), 1, failed)
+    # close 없음 + 바 동결 (15% 유지, 에러 msg)
+    assert not any(getattr(e, "close_slot", False) for e, _ in seen), \
+        "4줄 계약 — close_slot 금지"
+    frozen = [(e, k) for e, k in seen
+              if k.get("component_id") == "dl_progress"
+              and k.get("is_progress")]
+    assert frozen, "실패 바 동결 없음"
+    assert getattr(frozen[0][0], "pct", None) == 15.0, "에러 시점 % 미보존"
+    # 라이브 취소도 동결 + user canceled
+    seen_live = _dl_events(_ctx(is_live_hint=True), 1, [], canceled=True)
+    live_frozen = [(e, k) for e, k in seen_live
+                   if k.get("component_id") == "dl_progress"
+                   and k.get("is_progress")]
+    assert live_frozen, "취소 바 동결 없음"
+    assert "user canceled" in (live_frozen[0][0].msg or ""), \
+        live_frozen[0][0].msg
 
 
 def _tick_ctx():
@@ -257,19 +281,26 @@ def test_finished_tick_hits_100(monkeypatch):
 
 
 def test_tick_msg_has_basename(monkeypatch):
-    """P7 — 바줄에 현재 파일명."""
+    """P7/4줄 — 단일이면 상태만, 다중이면 제목+상태."""
     import minint.pipeline.progress_emitter_service as pe
 
-    ctx = _tick_ctx()
-    ctx.speed_win = SimpleNamespace(add=lambda *a: None, reset=lambda: None,
-                                    speed=lambda: 0)
-    seen = []
-    monkeypatch.setattr(
-        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
-    pe.emit_progress_tick(ctx, {"downloaded_bytes": 50.0, "total_bytes": 100.0,
-                                "filename": "/tmp/Some Video.mp4"})
-    msgs = [e.msg for e, k in seen if hasattr(e, "msg")]
-    assert msgs and msgs[0] == "Some Video.mp4", msgs
+    def _run(total):
+        ctx = _tick_ctx()
+        ctx.total_count = total
+        ctx.speed_win = SimpleNamespace(add=lambda *a: None,
+                                        reset=lambda: None,
+                                        speed=lambda: 0)
+        seen = []
+        monkeypatch.setattr(
+            pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        pe.emit_progress_tick(ctx, {"downloaded_bytes": 50.0,
+                                    "total_bytes": 100.0,
+                                    "filename": "/tmp/Some Video.mp4"})
+        return [e.msg for e, k in seen if hasattr(e, "msg")]
+
+    assert _run(1) == ["downloading..."], _run(1)
+    multi = _run(3)
+    assert multi and multi[0] == "Some Video.mp4 · downloading...", multi
 
 
 def test_success_info_demoted_to_f12(monkeypatch, tmp_path):
@@ -352,7 +383,7 @@ def test_advance_resets_bar_slot():
 
 
 def test_finished_tick_merging_or_title(monkeypatch):
-    """P7 — 병합 대기 merging…, 아니면 최종 제목."""
+    """P7/4줄 — 병합이면 merging…, 아니면 done. 제목은 다중일 때만."""
     import minint.pipeline.progress_emitter_service as pe
 
     def run_finished(ctx):
@@ -370,20 +401,28 @@ def test_finished_tick_merging_or_title(monkeypatch):
 
     ctx = SimpleNamespace(
         current_file="", _downloaded_any=True, _merge_expected=True,
-        current_url="https://youtu.be/a",
+        current_url="https://youtu.be/a", total_count=1,
         speed_win=SimpleNamespace(add=lambda *a: None),
     )
     assert run_finished(ctx)[0][0].msg == "merging…"
     ctx2 = SimpleNamespace(
         current_file="", _downloaded_any=True, _merge_expected=False,
         current_url="https://youtu.be/a", _last_title="Final Name.mp4",
+        total_count=1,
         speed_win=SimpleNamespace(add=lambda *a: None),
     )
-    assert run_finished(ctx2)[0][0].msg == "Final Name.mp4"
+    assert run_finished(ctx2)[0][0].msg == "done"
+    ctx3 = SimpleNamespace(
+        current_file="", _downloaded_any=True, _merge_expected=False,
+        current_url="https://youtu.be/a", _last_title="Final Name.mp4",
+        total_count=3,
+        speed_win=SimpleNamespace(add=lambda *a: None),
+    )
+    assert run_finished(ctx3)[0][0].msg == "Final Name.mp4 · done"
 
 
 def test_abort_updates_bar_slot_not_new_line(qapp):
-    """P7 — 취소 피드백은 바 슬롯, 새 줄 없음."""
+    """P7/4줄 — 취소는 바 슬롯 동결 (게이지 유지 + user canceled)."""
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
@@ -392,7 +431,7 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
     seen = []
     ctrl = SimpleNamespace(
         running=True, state=SimpleNamespace(canceled=False),
-        request_cancel=Mock(),
+        request_cancel=Mock(), worker_dl=None,
     )
     fake = SimpleNamespace(
         ctrl=ctrl, _platform_of_url=lambda *a: "YT",
@@ -404,6 +443,9 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
     assert ctrl.request_cancel.called
     assert len(seen) == 1
     ev, k = seen[0]
-    assert ev.msg == "download canceled by user"
+    assert ev.msg == "user canceled"
     assert k.get("is_progress") is True
     assert "component_id" in k
+    # [4줄 계약] 게이지 동결 — pct/bar가 있어야 바가 사라지지 않는다.
+    assert getattr(ev, "pct", None) is not None
+    assert getattr(ev, "bar_frac", None) is not None

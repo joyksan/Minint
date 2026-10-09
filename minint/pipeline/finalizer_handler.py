@@ -90,36 +90,134 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         # [P8] 개별 실패줄 강등분 안내 승계 — 결론 1줄이 유일한 표면.
         msg += " → retry (F12)"
 
-    # [P3-10 수정 — 결론 줄에 게이지 없음] DONE 포함 모든 마감 요약은
-    # 카운트만 남긴다. 진행 바는 진행 슬롯(TUI HUD)의 것이지 결론 행의 것이 아니다.
-    final_pct, final_frac = None, None
+    # [4줄 계약 — 바 유지] 진행 바는 어떤 경우에도 사라지지 않는다.
+    # 취소여도 그 시점 %에서 멈추고 msg만 상태를 말한다. 재시작은 같은
+    # 슬롯을 0부터 다시 갱신하므로 살려두어야 한다 (사용자 확정).
+    # close_slot 제거 — 다음 시드가 옛 줄을 고치던 회귀와 반대로,
+    # 제거하면 재시작 근거(동결 바)가 사라진다. 유지는 곧 재사용이다.
+    from minint.pipeline.progress_emitter_service import (
+        _is_multi as _pe_is_multi,
+    )
 
-    # [슬롯 닫기] 결론 전에 진행 바 슬롯을 조용히 제거한다 — 성공 99% 동결 잔류 방지.
-    # close_slot 이벤트는 TUI 줄 없이 슬롯만 지우고 F12에도 안 쌓인다(is_progress).
-    # [롤백 기록 2026-10-10] 유지(retain) 정책은 다음 작업 시드가 옛 블록을
-    # 덮어쓰는 회귀를 냈다 — 추적 유지는 곧 재사용이다. 제거로 원복한다.
-    close_ev = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
-    close_ev.close_slot = True
-    raw_log.raw(
-        "dl", close_ev, to_tui=True,
-        component_id=_DL_PROGRESS_ID, is_progress=True,
+    try:
+        _last_pct = float(getattr(ctx, "_last_pct", 0.0) or 0.0)
+    except Exception:  # noqa: BLE001 — 기록 실패 시 0으로 동결
+        _last_pct = 0.0
+    _last_pct = max(0.0, min(_last_pct, 100.0))
+    _frac = _last_pct / 100.0
+    try:
+        _speed = str(getattr(ctx, "_last_speed", "") or "")
+    except Exception:  # noqa: BLE001 — 속도 실패 시 빈칸
+        _speed = ""
+    try:
+        _title = str(getattr(ctx, "_last_title", "") or "")
+    except Exception:  # noqa: BLE001 — 제목 실패 시 상태만
+        _title = ""
+
+    def _with_title(state: str) -> str:
+        if _title and _pe_is_multi(ctx):
+            return f"{_title} · {state}"
+        return state
+
+    # [라이브 분기] 분모 없는 펄스 슬롯에 pct 동결을 쏘면 펄스가
+    # pct 바로 덮여 재시작 근거가 사라진다 — 바운스를 살리고 msg만 바꾼다.
+    # _live_tick_step 기본값이 0이므로 유무가 아니라 양수·힌트로 본다.
+    try:
+        _live_steps = int(getattr(ctx, "_live_tick_step", 0) or 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 VOD로
+        _live_steps = 0
+    _is_live = bool(
+        getattr(ctx, "is_live_hint", False) or _live_steps > 0
     )
-    # [P6] 배치 결과 슬롯도 닫는다 — 결론줄이 마감을 맡는다.
-    close_batch = emit_dl(status="OK", scope=platform_of_ctx(ctx), msg="")
-    close_batch.close_slot = True
-    raw_log.raw(
-        "dl", close_batch, to_tui=True,
-        component_id=_BATCH_RESULT_ID, is_progress=True,
-    )
+
+    if ctx.state["canceled"]:
+        # [취소 동결] 즉시 피드백(abort_download)이 이미 같은 슬롯을
+        # 갱신했으면 멱등 덮기, 없으면 여기서 보증한다.
+        if _is_live:
+            from minint.pipeline.live_recorder_handler import (
+                _live_abort_event,
+            )
+
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            _ab = _live_abort_event(ctx, _rate)
+        else:
+            _ab = emit_dl(
+                status="ABORT",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title("user canceled"),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+                is_error=True,
+            )
+            _ab.is_continuation = True
+        raw_log.raw(
+            "dl", _ab, to_tui=True,
+            component_id=_DL_PROGRESS_ID, is_progress=True,
+        )
+    elif fail_count > 0:
+        # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
+        # (403·WinError 10060 등). F12 원문은 위 FAIL줄이 맡는다.
+        try:
+            _summary = failed_targets[0][1].summary()
+        except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
+            _summary = "error"
+        if _is_live:
+            from minint.core.diagnostics.log_emitter_service import (
+                _log_speed,
+                make_bouncing_bar,
+            )
+
+            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+            _bar = make_bouncing_bar(_step)
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            from minint.core.media import format_bytes as _fb
+
+            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
+            _er = emit_dl(
+                status="FAIL",
+                scope=platform_of_ctx(ctx),
+                speed="",
+                stage="LIVE",
+                msg=f"{_bar} · {_spd} · {_summary}",
+                is_status=True,
+                is_error=True,
+            )
+            _er.is_continuation = True
+        else:
+            _er = emit_dl(
+                status="FAIL",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title(_summary),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+                is_error=True,
+            )
+            _er.is_continuation = True
+        raw_log.raw(
+            "dl", _er, to_tui=True,
+            component_id=_DL_PROGRESS_ID, is_progress=True,
+        )
+    # 성공이면 finished 틱(100% done/merging…)이 이미 슬롯에 있다 — 손대지 않는다.
 
     # [P6 — 단일 결론도 TUI로] 개별 제목줄이 F12로 내려갔으므로 결론이
     # 유일한 마감 줄이다. "3연타" 우려는 개별줄 강등으로 해소済.
     # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+    # [4줄 계약 — 결론 슬롯] batch finished도 슬롯으로 내서 재시작 때
+    # 다시 갱신한다. is_progress=True라 _update_progress_line 경로로
+    # 제자리 갱신되며 사라지지 않는다 (성공 마감 제거 금지).
     _concl = emit_dl(
         status=status,
         scope=platform_of_ctx(ctx),
-        pct=final_pct,
-        bar_frac=final_frac,
         msg=msg,
         is_error=fail_count > 0,
     )
@@ -128,6 +226,8 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         "dl",
         _concl,
         to_tui=True,
+        component_id=_BATCH_RESULT_ID,
+        is_progress=True,
     )
 
     if notify:

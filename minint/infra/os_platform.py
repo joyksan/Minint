@@ -244,6 +244,27 @@ def kill_tree(proc) -> None:
     if proc is None:
         return
     try:
+        _pid = getattr(proc, "pid", None)
+    except Exception:  # noqa: BLE001 — pid 조회 불가면 대역으로 간주
+        _pid = None
+    if not isinstance(_pid, int):
+        # 테스트 대역(Mock·수제 Fake 등) — Job Object/pgid 경로는 실제
+        # 프로세스 전용이다. Mock을 커널 호출에 넘기면 자식 Mock 생성
+        # 재귀(ctypes 속성 탐색)로 스택 오버플로우가 난다 (실측).
+        # `Popen` 심볼 직접 비교는 테스트가 전역 모듈 속성을 패치하므로
+        # 쓸 수 없다 — pid 타입으로 본다.
+        # 구 kill() 폴백으로 처리한다 (호출부 계약 불변).
+        try:
+            _alive = proc.poll() is None
+        except Exception:  # noqa: BLE001 — poll 미구현 대역은 살아있다고 보고 킬
+            _alive = True
+        if _alive:
+            try:
+                proc.kill()
+            except Exception as exc:  # noqa: BLE001 — kill 실패는 멱등 정리
+                _warn("kill() 폴백 실패 (이미 종료된 프로세스)", exc)
+        return
+    try:
         if proc.poll() is not None:
             return
     except Exception as exc:  # noqa: BLE001 — poll() 미구현 목/프로세스 → 종료 여부 미상이므로 킬 경로 계속 진행

@@ -111,6 +111,16 @@ def render_concise(self, event, is_status=False, is_error=False):
         spans = None
     if len(line) > 4096:
         line = line[:4096] + "…"
+    # [큐 경계 백스톱] opener 렌더 시 구분 개행을 보증한다. 동기 separator가
+    # 살아 있으면 멱등 스킵(마지막 항목 구분자), 죽었으면(비동기 사이 reflow)
+    # 여기서 보충한다 — 정확히 1줄. F12/파일 경로는 이 함수를 안 탄다.
+    if getattr(event, "new_queue", False):
+        try:
+            _sep = getattr(getattr(self, "console", None), "add_task_separator", None)
+            if callable(_sep):
+                _sep()
+        except Exception:  # noqa: BLE001, S110 — 백스톱 실패 무시 (동기분 유지)
+            pass
     if component_id and not is_progress:
         # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
         # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면

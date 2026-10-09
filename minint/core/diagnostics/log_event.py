@@ -116,6 +116,13 @@ class LogEvent:
     # 직전 줄의 연속 facet이면 헤더를 공백으로 비운다.
     # ANAL 결과 3줄(제목→종류→포맷)에만 True — 라이프사이클 단계에는 주지 않는다.
     is_continuation: bool = False
+    # 새 작업 큐의 첫 줄이면 렌더 시점에 구분 개행을 보증한다.
+    # 동기 separator(run_analysis 직후)와 짝을 이루는 멱등 백스톱이다 —
+    # analyzing 렌더가 비동기(raw 버스 경유)라 사이에 끼는 reflow·append가
+    # `_pending_blank`를 죽이면 개행이 화면에서 사라진다 (취소 후 재분석
+    # 실측: 버퍼에는 있고 화면에만 없음). 렌더 시점 삽입은 마지막 항목이
+    # 이미 구분자면 건너뛰므로 정확히 1줄이 보장된다. F12/파일은 무시한다.
+    new_queue: bool = False
 
     # 판정 플래그 — 발행자가 아는 사실을 실어 보내고 소비자는 읽기만 한다(status 파싱 금지).
     # [blocking] 입력을 막는가. True면 READY 게이트가 닫힌다.

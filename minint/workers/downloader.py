@@ -324,12 +324,14 @@ class DownloadWorker(QThread):
 
     def kill_live_process(self):
         """[A4] 라이브 녹화 프로세스 정리 — worker·ctx 양쪽 핸들을 모두 킬."""
+        from minint.infra.os_platform import kill_tree
+
         handles = (self._live_proc, getattr(getattr(self, "_ctx", None), "_live_proc", None))
         for proc in handles:
             if proc is None:
                 continue
             try:
-                proc.kill()
+                kill_tree(proc)
                 raw_log.raw(
                     "dl",
                     emit_error_warn("DL", "FFMP", "live recorder killed", "worker terminated"),
