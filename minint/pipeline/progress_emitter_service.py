@@ -107,7 +107,7 @@ def hook(ctx, d):
                 "dl",
                 _fin,
                 to_tui=True,
-                component_id=_DL_PROGRESS_ID,
+                component_id=dl_slot(ctx),
                 is_progress=True,
             )
         # [R1] 조각 여부는 파일명이 아니라 병합 결정 지점이 안다.
@@ -132,6 +132,47 @@ _TICK_INTERVAL = 0.1  # VOD 틱 스로틀 — 10Hz로 바 기민성 확보 (2번
 # 공유한다. 값은 저기 정의되어 있다(여기서 재정의하면 두 줄이 된다).
 _DL_PROGRESS_ID = PROGRESS_COMPONENT_ID
 _BATCH_RESULT_ID = "batch-result"
+
+
+def _epoch_of(ctx) -> int:
+    """슬롯 세대 — `ctx.cfg["_slot_epoch"]`, 없으면 0 (구 경로 호환).
+
+    세대는 다운로드 기동(`_start_download`)이 배치 키(URL)별로 매긴다.
+    같은 batch 재시작은 같은 세대(슬롯 재사용), 새 URL은 다음 세대다.
+    """
+    try:
+        cfg = getattr(ctx, "cfg", None) or {}
+        return int(cfg.get("_slot_epoch", 0) or 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 0세대(기본 ID)
+        return 0
+
+
+def dl_slot_for_epoch(epoch: int) -> str:
+    """세대별 진행 슬롯 ID — 0세대는 기본 ID 그대로 (하위 호환)."""
+    try:
+        epoch = int(epoch or 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 기본 ID
+        return _DL_PROGRESS_ID
+    return f"{_DL_PROGRESS_ID}#{epoch}" if epoch > 0 else _DL_PROGRESS_ID
+
+
+def batch_slot_for_epoch(epoch: int) -> str:
+    """세대별 결론 슬롯 ID — 0세대는 기본 ID 그대로 (하위 호환)."""
+    try:
+        epoch = int(epoch or 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 기본 ID
+        return _BATCH_RESULT_ID
+    return f"{_BATCH_RESULT_ID}#{epoch}" if epoch > 0 else _BATCH_RESULT_ID
+
+
+def dl_slot(ctx) -> str:
+    """ctx 세대의 진행 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지)."""
+    return dl_slot_for_epoch(_epoch_of(ctx))
+
+
+def batch_slot(ctx) -> str:
+    """ctx 세대의 결론 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지)."""
+    return batch_slot_for_epoch(_epoch_of(ctx))
 
 
 class UserCanceledDownload(Exception):
@@ -293,7 +334,9 @@ def emit_progress_tick(ctx, d):
         _tick,
         to_tui=True,
         # [P3-10 결함 A] component_id가 있어야 TUI가 제자리 갱신한다.
-        component_id=_DL_PROGRESS_ID,
+        # [슬롯 세대] 고정 ID가 아니라 ctx 세대의 ID — 새 배치가 옛 바를
+        # 낚아채지 못한다 (실측: 4번째가 3번째 바를 덮음).
+        component_id=dl_slot(ctx),
         is_progress=True,
     )
 

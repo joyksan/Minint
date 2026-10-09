@@ -207,6 +207,25 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
   - **취소(Abort) 보존 정책**: 취소 시에도 펄스 바 행을 단순 텍스트로 밀어버리지 않고 바 자체를 보존하며 `<BOUNCE_GAUGE> · user canceled` 형태로 갱신한다.
   - **재시작(Resume) 정책**: 유저가 다운로드를 재개할 때는 슬롯을 재생성하지 않고 동일 행에서 step 0부터 다시 펄스를 출발시킨다.
   - **녹화물 충돌 방지 정책**: 이전 부분 녹화 파일이 디스크에 존재할 경우 같은 라이브를 재녹화하더라도 이전 파일을 덮어쓰지 않고 `(1)`, `(2)` 접미사(`broadcast (1).mp4`)를 붙여 이전 결과물을 영구 보존한다.
+  - **라이브 세션 결론 통계 규격 (유튜브/치지직 단일 통합 규격 — 안 3 확정)**:
+    - 동일 라이브 스트림에 대해 유저가 중단·재개·완주를 거치는 전체 세션 동안 통계(`partial_saved`, `fail`, `success`)를 누적 관리한다.
+    - **스트림 정상 종료 완주 (무중단)**: `end live stream (success: 1)`
+    - **스트림 종료 저장 실패**: `end live stream (fail: 1)`
+    - **유저 명시적 중단 (1회)**: `finished (partial saved: 1)`
+    - **재개 후 다시 중단 (2회)**: `finished (partial saved: 2)`
+    - **재개 후 중단인데 실패 섞임**: `finished (partial saved: 2 fail: 1)`
+    - **중단(3회) 후 재개하여 스트림 종료 완주**: `end live stream (partial saved: 3 fail: 1)`
+  - **결론 슬롯 5단계 생명주기 및 조판 규격 (단어 중복 배제 + 세이브 수치 투영)**:
+    ```text
+    1. 최초 녹화 시작 (시드)     : in progress...
+    2. 유저 명시적 중단 (Abort)  : finished (partial saved: 1)
+    3. 다운로드 재개 (재시작 시드): restarting... (partial saved: 1)
+    4. 네트워크 청크 수신 개시   : in progress... (partial saved: 1)
+    5. 방송 최종 종료 (완주)     : end live stream (partial saved: 1)
+    ```
+    - 상단 진행 행에 이미 `━━━━──────────── · recording`이 존재하므로 하단 슬롯에 `recording` 단어를 중복하지 않고 `in progress...` 단일 어휘를 유지한다.
+    - 재시작 즉시 이전 세이브/실패 건수를 투영하여 사용자에게 명확한 진행 상황을 전달한다.
+  - **초기 시드 0% 빈 바 완전 배제**: 치지직 및 유튜브 라이브 모두 시작 첫 프레임부터 `make_bouncing_bar(0) · recording`으로 펄스바를 즉시 시딩하여 빈 bar(`┈┈┈┈ · 0%`) 플래시를 원천 차단한다.
 
 ---
 

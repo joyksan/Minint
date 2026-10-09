@@ -25,8 +25,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     from minint.core.diagnostics.log_emitter_service import make_bouncing_bar
     from minint.core.media import format_bytes
     from minint.pipeline.progress_emitter_service import (
-        _DL_PROGRESS_ID,
         UserCanceledDownload,
+        dl_slot,
     )
 
     def _canceled() -> bool:
@@ -116,7 +116,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         evt.is_status = True
                     raw_log.raw(
                         "dl", evt, to_tui=True,
-                        component_id=_DL_PROGRESS_ID, is_progress=True)
+                        component_id=dl_slot(ctx), is_progress=True)
             return True
     except UserCanceledDownload:
         # [VOD 중단 시 부분 삭제 정책] .mp4 부분은 cleanup_temp_files

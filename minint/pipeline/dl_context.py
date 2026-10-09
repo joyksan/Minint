@@ -58,6 +58,7 @@ class DownloadContext:
     # 라이브 관련
     is_live_hint: bool = False
     live_partially_saved: bool = False
+    live_session_stats: dict[str, int] | None = None
     # 라이브 녹화 프로세스 핸들 (kill_live_process에서 사용)
     _live_proc: Any = None
     # 메타 로그 발행 여부 (advance_target에서 초기화)

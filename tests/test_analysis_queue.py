@@ -24,14 +24,34 @@ def _console():
     return te, ConciseLogConsole(te)
 
 
-def test_new_queue_freezes_old_bar_and_opens_new(qapp):
-    """URL 재입력 — 옛 바는 굳고 새 바는 새 블록에 생긴다."""
+def test_separator_keeps_running_slot(qapp):
+    """분석 separator는 도는 슬롯을 건드리지 않는다 (실측).
+
+    1번 배치가 도는/중단된 상태에서 새 분석이 와도 옛 바는 그 자리에
+    머물고, 도는 틱은 제자리 갱신된다. 굳히기는 다운로드 기동 시
+    배치 키가 바뀔 때만 한다.
+    """
+    _te, console = _console()
+    console.append("bar 15%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    console.add_task_separator()
+    console.append("bar 16%", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    bars = [e for e in console._buffer
+            if e.get("component_id") == "dl_progress"]
+    assert len(bars) == 1, bars
+    assert bars[0]["msg"] == "bar 16%"
+    assert bars[0]["is_progress"] is True
+
+
+def test_detach_freezes_old_and_opens_new(qapp):
+    """detach 후 틱은 새 줄을 만든다 — 새 배치의 바가 옛 블록을 안 고친다."""
     _te, console = _console()
     console.append("bar 15%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
     console.append("batch finished (success: 1)", False, False, None, True,
                    component_id="batch-result", is_progress=True)
-    console.add_task_separator()
+    console.detach_batch_slots()
     console.append("bar 0%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
     bars = [e for e in console._buffer
@@ -41,10 +61,31 @@ def test_new_queue_freezes_old_bar_and_opens_new(qapp):
     assert bars[0]["is_progress"] is False, "옛 바 미동결"
     assert bars[1]["msg"] == "bar 0%"
     assert bars[1]["is_progress"] is True
-    # 구분자 1줄 — 옛 블록과 새 바 사이.
-    seps = [e for e in console._buffer if e.get("is_separator")]
-    assert len(seps) == 1
-    assert console._buffer.index(seps[0]) < console._buffer.index(bars[1])
+
+
+def test_detach_freezes_stray_duplicates(qapp):
+    """추적 밖 핫 중복도 전수 동결 — rebuild가 되살리지 못한다.
+
+    장시간 세션에서 인덱스가 어긋나 추적 밖 hot 엔트리가 남으면
+    다음 틱이 옛 블록을 제자리에서 덮는다 (4번째→3번째 실측).
+    """
+    _te, console = _console()
+    console.append("bar old", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    # 추적 인덱스를 옛 곳으로 어긋나게 (stale 시뮬레이션).
+    console._progress_lines["dl_progress"] = 999
+    console.detach_batch_slots()
+    hots = [e for e in console._buffer
+            if e.get("component_id") == "dl_progress"
+            and e.get("is_progress")]
+    assert hots == [], hots
+    console.append("bar new", False, False, None, True,
+                   component_id="dl_progress", is_progress=True)
+    bars = [e for e in console._buffer
+            if e.get("component_id") == "dl_progress"]
+    assert len(bars) == 2, bars
+    assert bars[0]["msg"] == "bar old"
+    assert bars[1]["msg"] == "bar new"
 
 
 def test_same_batch_restart_reuses_slot(qapp):
@@ -58,6 +99,147 @@ def test_same_batch_restart_reuses_slot(qapp):
             if e.get("component_id") == "dl_progress"]
     assert len(bars) == 1, bars
     assert bars[0]["msg"] == "bar 0%"
+
+
+def test_new_analysis_cuts_running_batch(qapp):
+    """URL 재입력 — 도는 배치가 끊긴다 (실측: 44% 위 새 카드).
+
+    separator는 항상 박히고, 옛 다운로드는 취소 플래그가 선다.
+    마무리는 워커가 옛 슬롯 제자리에 한다.
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            from types import SimpleNamespace
+
+            def _fake_spawn(url, cfg, deep=False):
+                win.ctrl.worker_analyze = SimpleNamespace(
+                    isRunning=lambda: False)
+                win.ctrl._set_analyzing(True)
+
+            win.ctrl.begin_download()
+            assert win.ctrl.running is True
+            win.action_bar.url_input.setText("https://youtu.be/abcDEFghijk")
+            with patch.object(win.ctrl, "spawn_analyzer", _fake_spawn):
+                win.run_analysis()
+                raw_mod.flush(timeout=2.0)
+                QTest.qWait(300)
+                raw_mod.flush(timeout=2.0)
+                QTest.qWait(300)
+            assert win.ctrl.state.canceled is True, "도는 배치 미절단"
+            seps = [e for e in win.console._buffer
+                    if e.get("is_separator")]
+            assert seps, "새 큐 구분자 없음"
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
+def test_batch_key_is_url_not_analysis_seq(qapp):
+    """배치 키는 URL — Enter 재분석해도 같은 URL이면 같은 슬롯.
+
+    재시작(같은 URL)은 분석이 다시 돌아도(_analysis_seq 증가) 0부터
+    재사용하고, 다른 URL이면 옛 바를 굳히고 새 바를 연다.
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    def _bars(win):
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        return [e for e in win.console._buffer
+                if (e.get("component_id") or "").startswith("dl_progress")]
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+                win._analysis_seq = 1
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                win._analysis_seq = 2  # Enter 재분석이 돌아도
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                bars = _bars(win)
+                # 같은 URL은 같은 세대 ID를 재사용한다.
+                assert len(bars) == 1, bars
+                assert bars[0].get("component_id") == "dl_progress", bars
+                win._analysis_seq = 3
+                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                bars = _bars(win)
+                assert len(bars) == 2, bars
+                assert bars[0].get("component_id") == "dl_progress", bars
+                assert bars[1].get("component_id") == "dl_progress#1", bars
+                assert bars[0]["is_progress"] is False, "옛 바 미동결"
+                assert bars[1]["is_progress"] is True
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
+def test_four_batches_keep_own_bars(qapp):
+    """4연속 배치 실측 재현 — 새 배치 틱이 옛 블록 바를 덮지 않는다.
+
+    각 Start는 다른 URL(키 변경) → detach → 새 바. 마지막 배치의
+    tick이 와도 앞선 3개 바의 msg가 그대로여야 한다.
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    urls = [f"https://youtu.be/vid{i}0000000" for i in range(4)]
+
+    def _bars(win):
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        return [e for e in win.console._buffer
+                if (e.get("component_id") or "").startswith("dl_progress")]
+
+    def _tick(win, cid, msg):
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.ui import log_mirror as lm
+
+        lm.render_concise(
+            SimpleNamespace(console=win.console),
+            LogEvent(stage="DL", status="RUN", scope="YT", msg=msg,
+                     component_id=cid, is_progress=True),
+            False,
+        )
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+                for u in urls:
+                    win.console.add_task_separator()
+                    win._start_download([u], "auto", "auto")
+                    _bars(win)  # 매 기동마다 배수 펌프 — 몰아보내기 유실 방지
+                bars = _bars(win)
+                assert len(bars) == 4, bars
+                # 배치마다 고유 세대 ID — 고정 ID 재사용 금지.
+                cids = [b.get("component_id") for b in bars]
+                assert cids == ["dl_progress", "dl_progress#1",
+                                "dl_progress#2", "dl_progress#3"], cids
+                assert all(b["is_progress"] is False for b in bars[:3]), bars
+                assert bars[3]["is_progress"] is True
+                # 4번째 배치 틱 — 앞선 바 불변.
+                before = [b["msg"] for b in _bars(win)[:3]]
+                _tick(win, cids[3], "fourth 50%")
+                after = [b["msg"] for b in _bars(win)[:3]]
+                assert before == after, (before, after)
+                assert "fourth 50%" in _bars(win)[3]["msg"]
+        finally:
+            win.hide()
+            win.deleteLater()
 
 
 def _vod_data():

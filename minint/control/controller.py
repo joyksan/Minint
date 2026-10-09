@@ -301,6 +301,7 @@ class MediaController(QObject):
         is_live_hint=False,
         v_spec=None,
         audio_desc="",
+        live_session_stats=None,
     ):
         """DownloadWorker 생성 + 시그널 연결 + 구동."""
         # [v4.0.0 Phase 3 / Task 3.2] Worker가 View 메서드를 직접 참조하지 않게.
@@ -317,6 +318,7 @@ class MediaController(QObject):
             audio_desc=audio_desc,
             canceled_signal=self.canceled_changed,
             skip_signal=self.skip_changed,
+            live_session_stats=live_session_stats,
         )
         # Qt Signal 직결 제거 — 버스 발행(_emit_bus_download_finished)만 남김
         w.finished_all.connect(self._emit_bus_download_finished)

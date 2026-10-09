@@ -193,10 +193,10 @@ LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 # 서브톤(#808592)은 코덱 회색과 동색이라 ID가 묻혀 "색 미적용"처럼 보였다.
 # 기능 회귀는 없음(값·매핑·테스트 전부 정상). ID+괄호+태그 전부 라벤더로 복귀.
 #
-# [분홍 결정 — 사용자 눈대중 (2026-10-09)]
-# 배경 9.95:1·값색 1.62:1·팔레트 최소ΔE 76. Playlist 연보라는 유지
-# (LOG_COLOR_KIND_PLAYLIST) — ID와 종류는 다른 토큰이다.
-LOG_COLOR_FORMAT_ID = "#e8a7c3"  # 분홍 — 스펙 줄 format_id 전용
+# [라벤더 복원 — 사용자 확정 (2026-10-10)]
+# 분홍(#e8a7c3)의 붉은기(FAIL/에러 오인)를 탈피하고 차분한 뮤트 라벤더로 정돈.
+# 배경 9.2:1·값색 1.76:1.
+LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
 LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재사용 금지)
 
 ### 미디어 종류색 (2026-10-09 — pick `.t-*` 어휘를 카드로 확장)
@@ -234,13 +234,11 @@ LOG_COLOR_CARD_ACCENT = "#7AA2F7"  # VOD 종류 (불릿·해상도는 리드로 
 LOG_COLOR_CARD_DIM = "#808592"  # 코덱·비트레이트
 LOG_COLOR_CARD_SUBTLE = "#565F89"  # 상태(KIND·avail)
 
-### 카드 리드(▪·해상도) 전용색 (2026-10-09)
+### 카드 리드(▪·해상도) 전용색 (2026-10-10)
 #
-# 불릿+해상도가 VOD 파랑과 동색이라 합쳐 보였다. 라이트 스틸 블루로 분리 —
-# 배경 9.68:1·값색 1.67:1·VOD 파랑과 ΔE 65 (같은 계열이라 조화로움 유지).
-# 연보라와는 ΔE 51로 가깝지만 카드 줄에 Playlist 종류가 뜨지 않아
-# 동시 출현하지 않는다 (pick표에는 리드 없음).
-LOG_COLOR_CARD_LEAD = "#a9b8d0"  # 리드(▪·해상도) 전용
+# 다운로드 핵심 1순위 정보인 해상도(1080p 등)를 선명한 순백(#ffffff)으로 부각.
+# 배경 대비 21:1 최고 가독성.
+LOG_COLOR_CARD_LEAD = "#ffffff"  # 리드(▪·해상도) 전용 — 고대비 순백
 
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}

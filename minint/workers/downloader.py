@@ -92,7 +92,7 @@ def _report_batch_result(ctx, done, total, success, fail) -> None:
         raw_log.raw(
             "dl", ev,
             to_tui=True,
-            component_id=_pe._BATCH_RESULT_ID,
+            component_id=_pe.batch_slot(ctx),
             is_progress=True,
         )
     except Exception:  # noqa: BLE001, S110 — 슬롯 실패가 다운로드를 막지 않음
@@ -115,6 +115,7 @@ class DownloadWorker(QThread):
         audio_desc="",
         canceled_signal=None,  # Signal(bool) — 취소 신호 수신용
         skip_signal=None,      # Signal(bool) — 스킵 신호 수신용
+        live_session_stats=None,
     ):
         super().__init__()
         self.targets = targets
@@ -125,6 +126,7 @@ class DownloadWorker(QThread):
         self.audio_desc = str(audio_desc or "")
         self.v_spec = v_spec or {}
         self.is_live_hint = bool(is_live_hint)
+        self.live_session_stats = live_session_stats
         self.current_file = None
         self._meta_logged = False
         self._last_tick_t = 0.0
@@ -198,6 +200,7 @@ class DownloadWorker(QThread):
             current_idx=self.current_idx,
             is_live_hint=self.is_live_hint,
             live_partially_saved=self.live_partially_saved,
+            live_session_stats=self.live_session_stats,
             targets=self.targets,
             finished_all=self.finished_all,
             _download_watchdog=self._download_watchdog,
@@ -270,21 +273,41 @@ class DownloadWorker(QThread):
                 # [브랜드 1회] 작업 opener(분석카드·▪줄)가 브랜드를 맡고
                 # 후속줄은 블랭크 — 발행자가 선언한다 (렌더 추론 금지).
                 try:
-                    _seed = _pe.emit_dl(
-                        status="RUN",
-                        scope=_dl_platform(url),
-                        msg="",
-                        speed="",
-                        pct=0.0,
-                        bar_frac=0.0,
-                        is_status=True,
+                    from minint.pipeline.classifier_service import ContentKind
+                    is_live_item = (
+                        getattr(item, "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
+                        or bool(getattr(ctx, "is_live_hint", False))
                     )
+                    if is_live_item:
+                        from minint.core.diagnostics.log_emitter_service import (
+                            make_bouncing_bar,
+                        )
+                        _bar = make_bouncing_bar(0)
+                        _seed = _pe.emit_dl(
+                            status="RUN",
+                            scope=_dl_platform(url),
+                            msg=f"{_bar} · recording",
+                            speed="",
+                            pct=None,
+                            bar_frac=None,
+                            is_status=True,
+                        )
+                    else:
+                        _seed = _pe.emit_dl(
+                            status="RUN",
+                            scope=_dl_platform(url),
+                            msg="",
+                            speed="",
+                            pct=0.0,
+                            bar_frac=0.0,
+                            is_status=True,
+                        )
                     _seed.is_continuation = True
                     raw_log.raw(
                         "dl",
                         _seed,
                         to_tui=True,
-                        component_id=_pe._DL_PROGRESS_ID,
+                        component_id=_pe.dl_slot(ctx),
                         is_progress=True,
                     )
                 except Exception:  # noqa: BLE001, S110 — 리셋 실패 무시

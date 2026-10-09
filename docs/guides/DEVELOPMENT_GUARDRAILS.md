@@ -230,3 +230,16 @@
   - `QTextEdit(NoWrap)` 설정은 커스텀 레이아웃의 수동 `createLine` 루프에 적용되지 않는다 — `_layout_lines`에서 블록 `textOption`에 NoWrap을 직접 박아 줄 나눔 자체를 막는다. `draw()`는 첫 줄만 그린다(`QTextLayout.draw()`는 전체 줄을 다 그리므로 줄별 루프는 N배 중복 그리기다).
   - 넘침분 표시는 레이아웃의 일이 아니다 — 콘솔 `_render_clamp`(… 절단)+`reflow`가 담당하고, F12/파일이 원문을 보존한다. 레이아웃에서 줄을 나누는 회귀 금지.
   - [회귀 방지] `tests/test_tui_doc_layout.py`(협폭 1줄 불변식 + draw 단일줄 구조 단언, viewport 실협폭 가드 포함).
+- [ ] 72. **버퍼 구분자와 화면 개행 플래그 동기화 불변식 (2026-10-10 실측)**:
+  - **증상**: 분석 도중 취소(ESC 또는 URL 입력창 초기화/수정) 후 다시 URL을 입력해 분석을 시작하면 직전 작업과 새 분석 결과 사이의 공백 개행(1줄)이 사라지고, Start 버튼을 누르거나 창 리사이즈 등으로 `reflow()`가 돌면 개행이 뒤늦게 되살아남 (실측: `SYS RUN MAIN Environment ready` 바로 아래에 `CHZZK [한동숙]`이 공백 없이 붙음).
+  - **원인 (버퍼 SSOT와 뷰 플래그 불일치)**:
+    1. 분석 취소 시 미완료 상태 줄(`analyzing...`, `is_status: True`)이 걷히며(`clear_status_line` 또는 `drop_trailing_failures`) 버퍼(`_buffer`) 꼬리에 미소비된 구분자(`is_separator: True`)가 고아로 남음.
+    2. 재분석 시 `add_task_separator()`는 버퍼 끝이 이미 구분자이므로 중복 삽입을 막기 위해 조기 반환(`return`)했으나, 이때 **다음 새 줄이 큐 경계 개행을 보존하도록 알리는 `_pending_blank = True` 플래그를 켜지 않음**.
+    3. 직후 새 분석 로그(`analyzing...`)가 `append()`될 때, `keep_blank = False`이므로 `_strip_tail_padding(keep_one=False)`가 문서 끝의 구분자 공백 블록까지 전부 여백으로 간주하고 지워버려 이전 작업 바로 아래에 붙임.
+    4. 반면 버퍼(`_buffer`)에는 `is_separator: True`가 온전히 보존되어 있었으므로, Start 클릭(새 진행 슬롯 렌더)이나 리사이즈 등으로 `reflow()`가 호출되면 버퍼를 읽어 문서를 처음부터 재구성하면서 공백 개행이 뒤늦게 나타남.
+  - **불변식 및 해결 규칙**:
+    1. `add_task_separator()`는 버퍼 끝이 이미 구분자인 경우 버퍼 중복 추가는 건너뛰되, **반드시 `self._pending_blank = True`를 활성화**하여 후속 `append()`가 개행 1줄을 보존(`keep_one=True`)하도록 보장한다.
+    2. `reflow()` 완료 시점 및 `clear_status_line()` / `remove_last_blocks()` 직후에도 버퍼 끝이 구분자라면 `_pending_blank = True`를 유지하여 동기 렌더와 비동기 리플로우의 상태를 완전 동기화한다.
+    3. `_esc_action`에서 `AppState.ANALYZING` 상태일 때 워커 중단뿐 아니라 `console.clear_status_line()` 및 `update_ui_state()`를 즉시 호출하여 콘솔의 잔류 진행 줄과 UI 상태를 깔끔하게 정리한다.
+  - [회귀 방지] `tests/test_task_separator.py` (`test_cancel_and_reanalysis_preserves_separator`, `test_drop_trailing_failures_then_reanalysis_preserves_separator`, `test_multiple_cancels_leave_single_separator`, `test_reflow_between_separator_and_append_preserves_blank`).
+

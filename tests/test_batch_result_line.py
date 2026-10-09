@@ -449,3 +449,24 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
     # [4줄 계약] 게이지 동결 — pct/bar가 있어야 바가 사라지지 않는다.
     assert getattr(ev, "pct", None) is not None
     assert getattr(ev, "bar_frac", None) is not None
+
+
+def test_slot_ids_epoch():
+    """슬롯 세대 ID — 0세대는 기본 ID, N세대는 `#N` 접미.
+
+    [세대 분리] 새 배치는 새 ID를 파서 옛 바를 제자리에서 덮지 못한다.
+    cfg 없는 구 ctx·Mock은 0세대로 (기본 ID, 하위 호환).
+    """
+    from types import SimpleNamespace
+
+    import minint.pipeline.progress_emitter_service as pe
+
+    assert pe.dl_slot(SimpleNamespace(cfg={})) == "dl_progress"
+    assert pe.batch_slot(SimpleNamespace(cfg={})) == "batch-result"
+    assert pe.dl_slot(SimpleNamespace()) == "dl_progress"
+    assert pe.dl_slot(SimpleNamespace(cfg=None)) == "dl_progress"
+    gen = SimpleNamespace(cfg={"download_path": "/tmp", "_slot_epoch": 2})
+    assert pe.dl_slot(gen) == "dl_progress#2"
+    assert pe.batch_slot(gen) == "batch-result#2"
+    assert pe.dl_slot_for_epoch(0) == "dl_progress"
+    assert pe.batch_slot_for_epoch(3) == "batch-result#3"

@@ -137,12 +137,12 @@ class TestIdAccentColorContract:
         hi, lo = max(l1, l2), min(l1, l2)
         return (hi + 0.05) / (lo + 0.05)
 
-    def test_is_pink_not_mint(self):
-        """청록·라벤더·서브톤으로 drift하지 않게 한다 (기각·철회된 값)."""
-        from minint.ui.theme import LOG_COLOR_KIND_PLAYLIST, SUCCESS
+    def test_is_lavender_not_error_or_mint(self):
+        """붉은기(에러 오인)와 청록으로 drift하지 않게 한다 (라벤더 확정)."""
+        from minint.ui.theme import SUCCESS
         assert LOG_COLOR_FORMAT_ID.lower() != SUCCESS.lower()
-        assert LOG_COLOR_FORMAT_ID.upper() not in ("#B4A7FF", "#808592")
-        assert LOG_COLOR_FORMAT_ID.upper() != LOG_COLOR_KIND_PLAYLIST.upper()
+        assert LOG_COLOR_FORMAT_ID.upper() not in ("#E8A7C3", "#FF0000", "#E06C75")
+        assert LOG_COLOR_FORMAT_ID.upper() == "#B4A7FF"
 
     def test_muted_but_distinguishable_from_value(self):
         """라벤더 밴드 — 흰색에 가깝되 묻히지 않는다."""

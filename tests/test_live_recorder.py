@@ -394,12 +394,12 @@ def test_live_tick_updates_slot_and_skips_f12(monkeypatch, tmp_path):
     out_file = tmp_path / "live.ts"
     assert live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file)) is True
 
-    tick_kw = [k for (a, k) in sent if k.get("is_progress") is True]
-    assert tick_kw, "is_progress 틱이 없다"
-    assert all(kw.get("component_id") == _DL_PROGRESS_ID for kw in tick_kw)
-    assert all(kw.get("to_tui") is True for kw in tick_kw)
-    tick_msgs = [a[1].msg for (a, k) in sent if k.get("is_progress") is True]
-    assert all("━" in m and "recording" in m for m in tick_msgs)
+    dl_ticks = [k for (a, k) in sent if k.get("component_id") == _DL_PROGRESS_ID]
+    assert dl_ticks, "DL 진행 틱이 없다"
+    assert all(kw.get("is_progress") is True for kw in dl_ticks)
+    assert all(kw.get("to_tui") is True for kw in dl_ticks)
+    dl_msgs = [a[1].msg for (a, k) in sent if k.get("component_id") == _DL_PROGRESS_ID]
+    assert all("━" in m and "recording" in m for m in dl_msgs)
 
 
 def test_ffmpeg_routine_lines_dropped_from_bus():
@@ -518,4 +518,147 @@ def test_record_live_stream_resets_tick_step_on_start(monkeypatch, tmp_path):
     live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file))
 
     assert ctx._live_tick_step == 0
+
+
+def test_format_live_session_summary():
+    """사용자 확정 라이브 세션 결론 라인 규격 검증 (안 3)."""
+    from minint.pipeline.finalizer_handler import format_live_session_summary
+
+    # 1. 완주 (무중단)
+    assert (
+        format_live_session_summary(is_end_stream=True, success=1)
+        == "end live stream (success: 1)"
+    )
+    # 2. 방송 종료인데 실패
+    assert (
+        format_live_session_summary(is_end_stream=True, fail=1)
+        == "end live stream (fail: 1)"
+    )
+    # 3. 유저 중단 1회
+    assert (
+        format_live_session_summary(is_end_stream=False, partial_saved=1)
+        == "finished (partial saved: 1)"
+    )
+    # 4. 재개 후 다시 중단 (2회)
+    assert (
+        format_live_session_summary(is_end_stream=False, partial_saved=2)
+        == "finished (partial saved: 2)"
+    )
+    # 5. 재개 후 중단인데 실패 섞임
+    assert (
+        format_live_session_summary(is_end_stream=False, partial_saved=2, fail=1)
+        == "finished (partial saved: 2 fail: 1)"
+    )
+    # 6. 중단(3회) 후 재개하여 방송 종료까지 녹화
+    assert (
+        format_live_session_summary(is_end_stream=True, partial_saved=3, fail=1)
+        == "end live stream (partial saved: 3 fail: 1)"
+    )
+
+
+def test_handle_stream_finish_tracks_session_stats(tmp_path, monkeypatch):
+    """handle_stream_finish가 ctx.live_session_stats 딕셔너리를 정상 갱신하는지 검증."""
+    import minint.pipeline.live_recorder_handler as live_recorder
+
+    stats = {"partial_saved": 0, "fail": 0, "success": 0}
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        state={"canceled": True},
+        live_session_stats=stats,
+    )
+    ts = tmp_path / "test_temp.ts"
+    ts.write_bytes(b"data")
+    monkeypatch.setattr(live_recorder, "_remux_live_output", lambda c, t: str(tmp_path / "test.mp4"))
+
+    # 취소 + 부분 데이터 존재 -> partial_saved 1 증가
+    live_recorder.handle_stream_finish(ctx, is_live=True, temp_file=str(ts))
+    assert stats["partial_saved"] == 1
+
+    # 실패 (데이터 없음) -> fail 1 증가
+    empty_ts = tmp_path / "empty_temp.ts"
+    ctx.state["canceled"] = False
+    live_recorder.handle_stream_finish(ctx, is_live=True, temp_file=str(empty_ts))
+    assert stats["fail"] == 1
+
+    # 성공 (완주) -> success 1 증가
+    valid_ts = tmp_path / "valid_temp.ts"
+    valid_ts.write_bytes(b"stream_bytes")
+    target_mp4 = tmp_path / "valid.mp4"
+    target_mp4.write_bytes(b"mp4_bytes")
+    monkeypatch.setattr(live_recorder, "_remux_live_output", lambda c, t: str(target_mp4))
+    live_recorder.handle_stream_finish(ctx, is_live=True, temp_file=str(valid_ts))
+    assert stats["success"] == 1
+
+
+def test_format_live_in_progress_msg():
+    """라이브 진행 슬롯 메시지 조판 검증 (중복 단어 배제 + 세션 통계 투영)."""
+    from minint.pipeline.finalizer_handler import format_live_in_progress_msg
+
+    # 1. 초기 상태 (통계 없음)
+    assert format_live_in_progress_msg(None, is_restarting=False) == "in progress..."
+    assert format_live_in_progress_msg({}, is_restarting=True) == "in progress..."
+    assert format_live_in_progress_msg({"partial_saved": 0, "fail": 0}, is_restarting=True) == "in progress..."
+
+    # 2. 부분저장 1회 후 재시작 시드
+    assert (
+        format_live_in_progress_msg({"partial_saved": 1, "fail": 0}, is_restarting=True)
+        == "restarting... (partial saved: 1)"
+    )
+
+    # 3. 네트워크 수신 시작 후
+    assert (
+        format_live_in_progress_msg({"partial_saved": 1, "fail": 0}, is_restarting=False)
+        == "in progress... (partial saved: 1)"
+    )
+
+    # 4. 실패 섞인 복합 상태
+    complex_stats = {"partial_saved": 2, "fail": 1}
+    assert (
+        format_live_in_progress_msg(complex_stats, is_restarting=True)
+        == "restarting... (partial saved: 2 fail: 1)"
+    )
+    assert (
+        format_live_in_progress_msg(complex_stats, is_restarting=False)
+        == "in progress... (partial saved: 2 fail: 1)"
+    )
+
+
+def test_record_live_stream_updates_conclusion_on_first_chunk(tmp_path, monkeypatch):
+    """실제 청크 도착 시 결론 슬롯이 in progress... (partial saved: N)으로 갱신되는지 검증."""
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    import minint.pipeline.live_recorder_handler as live_recorder
+    from minint.core.speed_window import SpeedWindow
+    from minint.pipeline.finalizer_handler import _BATCH_RESULT_ID
+
+    proc = Mock()
+    # 첫 호출 시 데이터 반환, 두 번째 호출 시 EOF
+    chunks = [b"stream_chunk_data", b""]
+    proc.stdout.read1 = lambda n: chunks.pop(0) if chunks else b""
+    proc.stderr = BytesIO(b"")
+    proc.poll.return_value = 0
+    proc.wait.return_value = 0
+    monkeypatch.setattr(live_recorder.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
+
+    seen = []
+    monkeypatch.setattr(live_recorder.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path), "container": "mp4"},
+        current_url="https://www.youtube.com/watch?v=live123",
+        speed_win=SpeedWindow(),
+        live_session_stats={"partial_saved": 1, "fail": 0},
+    )
+    out_file = tmp_path / "test.ts"
+    live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file))
+
+    # _BATCH_RESULT_ID 컴포넌트로 발행된 이벤트 검증
+    batch_evts = [
+        ev for ev, k in seen
+        if k.get("component_id") == _BATCH_RESULT_ID and k.get("is_progress")
+    ]
+    assert batch_evts, "첫 청크 도착 시 결론 슬롯 갱신 이벤트 없음"
+    assert "in progress... (partial saved: 1)" in batch_evts[0].msg
 

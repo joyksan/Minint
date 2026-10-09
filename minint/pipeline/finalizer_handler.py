@@ -15,9 +15,71 @@ from minint.core.diagnostics.log_event import LogEvent
 from minint.core.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import (
     _BATCH_RESULT_ID,
-    _DL_PROGRESS_ID,
+    batch_slot,
+    dl_slot,
     emit_dl,
 )
+
+__all__ = ["_BATCH_RESULT_ID"]
+
+
+def format_live_stats_suffix(stats: dict | None) -> str:
+    """라이브 세션 진행 중 통계 접미사 포맷.
+
+    - 통계가 없거나 0건: ""
+    - 1건 이상: " (partial saved: 1)", " (partial saved: 2 fail: 1)", " (fail: 1)" 등
+    """
+    if not stats or not isinstance(stats, dict):
+        return ""
+    parts = []
+    partial_saved = int(stats.get("partial_saved", 0) or 0)
+    fail = int(stats.get("fail", 0) or 0)
+    if partial_saved > 0:
+        parts.append(f"partial saved: {partial_saved}")
+    if fail > 0:
+        parts.append(f"fail: {fail}")
+    if not parts:
+        return ""
+    return f" ({' '.join(parts)})"
+
+
+def format_live_in_progress_msg(stats: dict | None, is_restarting: bool = False) -> str:
+    """라이브 진행 슬롯 메시지 조판.
+
+    - 첫 시작 (또는 stats 없음): 'in progress...'
+    - 재시작 직후: 'restarting... (partial saved: 1)'
+    - 데이터 수신 중: 'in progress... (partial saved: 1)'
+    """
+    suffix = format_live_stats_suffix(stats)
+    if is_restarting and suffix:
+        return f"restarting...{suffix}"
+    return f"in progress...{suffix}"
+
+
+def format_live_session_summary(
+    is_end_stream: bool,
+    partial_saved: int = 0,
+    fail: int = 0,
+    success: int = 0,
+) -> str:
+    """라이브 세션 결론 라인 조판.
+
+    - 스트림 종료 완주: 'end live stream'
+    - 유저 중단 / 일반 완료: 'finished'
+    - 통계 포맷:
+      - 부분저장/실패가 없는 정상 완주: (success: 1)
+      - 부분저장/실패가 있는 경우: (partial saved: N, fail: M)
+    """
+    prefix = "end live stream" if is_end_stream else "finished"
+    parts = []
+    if partial_saved > 0:
+        parts.append(f"partial saved: {partial_saved}")
+    if fail > 0:
+        parts.append(f"fail: {fail}")
+    if not parts:
+        parts.append(f"success: {max(success, 1)}")
+
+    return f"{prefix} ({' '.join(parts)})"
 
 
 def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, notify=True):
@@ -157,7 +219,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             _ab.is_continuation = True
         raw_log.raw(
             "dl", _ab, to_tui=True,
-            component_id=_DL_PROGRESS_ID, is_progress=True,
+            component_id=dl_slot(ctx), is_progress=True,
         )
     elif fail_count > 0:
         # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
@@ -205,7 +267,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             _er.is_continuation = True
         raw_log.raw(
             "dl", _er, to_tui=True,
-            component_id=_DL_PROGRESS_ID, is_progress=True,
+            component_id=dl_slot(ctx), is_progress=True,
         )
     # 성공이면 finished 틱(100% done/merging…)이 이미 슬롯에 있다 — 손대지 않는다.
 
@@ -215,6 +277,25 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # [4줄 계약 — 결론 슬롯] batch finished도 슬롯으로 내서 재시작 때
     # 다시 갱신한다. is_progress=True라 _update_progress_line 경로로
     # 제자리 갱신되며 사라지지 않는다 (성공 마감 제거 금지).
+    # [라이브 결론 특화] 단일 라이브는 batch 문구 대신 live 스트림 세션 통계(partial saved / fail / success) 적용
+    if _is_live and total == 1:
+        stats = getattr(ctx, "live_session_stats", None) or {}
+        partial_saved = int(stats.get("partial_saved", 0) or 0)
+        if getattr(ctx, "live_partially_saved", False) and partial_saved == 0:
+            partial_saved = 1
+        live_fail = int(stats.get("fail", 0) or 0)
+        if fail_count > 0 and live_fail == 0:
+            live_fail = fail_count
+        live_success = int(stats.get("success", 0) or 0)
+        is_end_stream = not bool(ctx.state.get("canceled"))
+
+        msg = format_live_session_summary(
+            is_end_stream=is_end_stream,
+            partial_saved=partial_saved,
+            fail=live_fail,
+            success=live_success,
+        )
+
     _concl = emit_dl(
         status=status,
         scope=platform_of_ctx(ctx),
@@ -226,7 +307,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         "dl",
         _concl,
         to_tui=True,
-        component_id=_BATCH_RESULT_ID,
+        component_id=batch_slot(ctx),
         is_progress=True,
     )
 

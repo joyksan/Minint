@@ -31,7 +31,8 @@ from minint.core.text_parser import (
 from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
-    _DL_PROGRESS_ID,
+    batch_slot,
+    dl_slot,
     emit_dl,
     emit_live_final_stats,
     log_success_info,
@@ -203,9 +204,12 @@ def _remux_live_output(ctx, out_file):
 def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     """성공한 변환만 완료 처리하고, 취소/실패한 원본 녹화는 보존한다."""
     has_data = bool(temp_file and os.path.isfile(temp_file) and os.path.getsize(temp_file))
+    stats = getattr(ctx, "live_session_stats", None)
     if ctx.state.get("canceled"):
         ctx.live_partially_saved = has_data
         if has_data:
+            if isinstance(stats, dict):
+                stats["partial_saved"] = int(stats.get("partial_saved", 0) or 0) + 1
             # [U20] 취소분도 mp4/mkv로 묶는다 — temp.ts 잔재 금지.
             # `-c copy`라 빠르고, 실패하면 기존대로 temp를 남긴다.
             saved = _remux_live_output(ctx, temp_file)
@@ -223,7 +227,7 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
                 _ev.media_ref = _ref
             raw_log.raw(
                 "dl", _ev, to_tui=True,
-                component_id=_DL_PROGRESS_ID, is_progress=True,
+                component_id=dl_slot(ctx), is_progress=True,
             )
             # F12 원문(부분 경로)은 별도 보관 — TUI는 슬롯 1줄이 맡는다.
             _f12_evt = emit_dl(
@@ -249,6 +253,8 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
                     os.remove(temp_file)
         return False
     if not has_data:
+        if isinstance(stats, dict):
+            stats["fail"] = int(stats.get("fail", 0) or 0) + 1
         _evt = emit_dl(status="FAIL", stage="LIVE",
                        msg="empty or missing recording", is_error=True)
         # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
@@ -256,6 +262,8 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
         raw_log.raw("dl", _evt, to_tui=True)
         return False
     if proc_code not in (0, None):
+        if isinstance(stats, dict):
+            stats["fail"] = int(stats.get("fail", 0) or 0) + 1
         _evt = emit_dl(status="FAIL", stage="LIVE",
                        msg=f"exit code {proc_code}; source retained: {temp_file}",
                        is_error=True)
@@ -266,8 +274,12 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
 
     out_path = _remux_live_output(ctx, temp_file)
     if not out_path:
+        if isinstance(stats, dict):
+            stats["fail"] = int(stats.get("fail", 0) or 0) + 1
         return False
     if out_path and os.path.exists(out_path):
+        if isinstance(stats, dict):
+            stats["success"] = int(stats.get("success", 0) or 0) + 1
         size = os.path.getsize(out_path)
         evt = emit_dl(
             status="DONE",
@@ -522,6 +534,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     stderr_t.start()
 
     returncode = -1
+    _net_started = False
     try:
         with open(out_file, "wb") as out_f:
             while True:
@@ -544,6 +557,32 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                 if chunk is not None:
                     if not chunk:
                         break
+                    # [네트워크 수신 개시 시점 슬롯 갱신]
+                    # restarting... (partial saved: 1) 상태에서 실제 데이터가 도착하면 in progress... (partial saved: 1)로 전환
+                    if not _net_started and len(chunk) > 0:
+                        _net_started = True
+                        from minint.pipeline.finalizer_handler import (
+                            format_live_in_progress_msg,
+                        )
+                        _live_msg = format_live_in_progress_msg(
+                            getattr(ctx, "live_session_stats", None),
+                            is_restarting=False,
+                        )
+                        _progress_ev = emit_dl(
+                            status="RUN",
+                            scope=platform_of_ctx(ctx),
+                            msg=_live_msg,
+                            pct=None,
+                            bar_frac=None,
+                        )
+                        _progress_ev.is_continuation = True
+                        raw_log.raw(
+                            "dl",
+                            _progress_ev,
+                            to_tui=True,
+                            component_id=batch_slot(ctx),
+                            is_progress=True,
+                        )
                     out_f.write(chunk)
                     total_bytes += len(chunk)
                     ctx.speed_win.add(total_bytes)
@@ -559,7 +598,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                         "dl",
                         _live_tick_event(ctx, fname, rate, ctx._live_tick_step),
                         to_tui=True,
-                        component_id=_DL_PROGRESS_ID,
+                        component_id=dl_slot(ctx),
                         is_progress=True,
                     )
 

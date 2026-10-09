@@ -645,6 +645,7 @@ class ConciseLogConsole:
         if not self._buffer:
             return
         if self._buffer and self._buffer[-1].get("is_separator"):
+            self._pending_blank = True
             return
 
         # [v3.13.0 BUG-25] 여기서 **판정하지 않는다.** 호출부(분석 기동 신호)가
@@ -652,17 +653,6 @@ class ConciseLogConsole:
         # 이전의 `if self.last_log_was_status: return` 게이트는 개행 여부를
         # '로그가 몇 줄이냐'에 달랐고, ANAL 결과가 2줄(재생목록)이면 개행이
         # 사라졌다(§12-43·§12-48).
-
-        # [바 세대 교체 — 사용자 확정 2026-10-10] 새 큐가 열리면 이전 배치의
-        # 진행 슬롯을 역사로 굳힌다 (추적 해제 + is_progress=False).
-        # 같은 batch(URL 유지) 재시작은 separator 없이 같은 슬롯을 0부터
-        # 재사용하고, URL 재입력(새 분석)은 새 블록에 새 바를 만든다.
-        # 제거가 아니라 굳히기이므로 옛 바·옛 결론이 증거로 남는다.
-        for _cid in ("dl_progress", "batch-result"):
-            _idx = self._progress_lines.pop(_cid, None)
-            if (_idx is not None and 0 <= _idx < len(self._buffer)
-                    and self._buffer[_idx].get("component_id") == _cid):
-                self._buffer[_idx]["is_progress"] = False
 
         self._buffer.append({
             "msg": "",
@@ -688,6 +678,39 @@ class ConciseLogConsole:
             #   개행을 지우지 않도록 1줄을 보존해야 한다.
             cursor.insertBlock()
             self._pending_blank = True
+
+    def detach_batch_slots(self) -> None:
+        """이전 배치의 진행 슬롯을 역사로 굳힌다 (추적 해제 + is_progress=False).
+
+        [바 세대 교체 — 사용자 확정 2026-10-10] 호출은 다운로드 기동
+        (`_start_download`)에서 배치 키가 바뀔 때만 한다. 분석
+        separator에서는 굳히지 않는다 — 아직 도는 배치가 있으면
+        그 틱이 끝으로 새끼줄을 낳고 옛 바가 멈춘 채로 굳는다 (실측).
+        Start는 IDLE에서만 되므로 여기 오는 시점에 옛 배치는 끝난
+        상태다. 제거가 아니라 굳히기라 옛 바·옛 결론이 증거로 남고,
+        다음 시드·틱·결론은 끝에서 새 줄을 만든다. 추적 중인 게
+        없으면 no-op. 같은 batch 재시작은 호출 자체를 안 하므로
+        같은 슬롯을 0부터 재사용한다.
+
+        [전수 동결] 추적 인덱스 1건만 굳히지 않고 같은 ID의 진행 중
+        항목을 전부 굳힌다. 장시간 세션에서 인덱스가 어긋나 있으면
+        추적 밖 핫 엔트리가 남아 다음 틱이 옛 블록을 제자리에서
+        덮는다 (4번째가 3번째 바를 잡아먹은 실측). 전수 동결 후에는
+        rebuild가 되살릴 수 없어 새 틱이 반드시 새 줄을 만든다.
+
+        [세대 접두어] 슬롯 ID는 세대별로 파생(`dl_progress#N`)되므로
+        기본 ID 일치뿐 아니라 `#` 접미 파생까지 전부 굳힌다.
+        """
+        for _base in ("dl_progress", "batch-result"):
+            self._progress_lines.pop(_base, None)
+            for _suffixed in [k for k in self._progress_lines
+                              if k.startswith(_base + "#")]:
+                self._progress_lines.pop(_suffixed, None)
+            for _e in self._buffer:
+                _cid = _e.get("component_id") or ""
+                if (_cid == _base or _cid.startswith(_base + "#")) \
+                        and _e.get("is_progress"):
+                    _e["is_progress"] = False
 
     def drop_trailing_failures(self) -> int:
         """새 분석 기동 시 직전 실패 블록 제거 (P4).
@@ -743,6 +766,8 @@ class ConciseLogConsole:
         self._strip_tail_padding()
         self._remove_status_blocks()
         self._add_tail_padding()
+        if self._buffer and self._buffer[-1].get("is_separator"):
+            self._pending_blank = True
 
     def _remove_status_blocks(self):
         """상태 로그 블록을 '빈 홈 블록 1개'로 정리하고 **버퍼에서도 제거한다**.
@@ -979,7 +1004,7 @@ class ConciseLogConsole:
         self.te.clear()
         entries = self._collapse_status_runs(buf)
         self.last_status_block_count = 1
-        self._pending_blank = False
+        self._pending_blank = bool(buf and buf[-1].get("is_separator"))
 
         doc = self.te.document()
         cursor = self.te.textCursor()
@@ -1097,6 +1122,8 @@ class ConciseLogConsole:
         for _ in range(min(count, len(self._buffer))):
             self._buffer.pop()
         self._add_tail_padding()
+        if self._buffer and self._buffer[-1].get("is_separator"):
+            self._pending_blank = True
 
     def _strip_tail_padding(self, keep_one=False):
         """문서 끝의 여백용 빈 블록을 제거한다 (내용 블록이 마지막이 되도록).

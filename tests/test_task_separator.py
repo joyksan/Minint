@@ -885,3 +885,84 @@ class TestStatusLineResurrect:
         msgs = [e["msg"] for e in c._buffer]
         assert "첫 줄" in msgs and "둘째 줄" in msgs
         assert msgs[-1] == "결과"
+
+    def test_cancel_and_reanalysis_preserves_separator(self, qapp):
+        """분석 취소 후 재분석 시 큐 경계 개행 1줄이 즉각(리플로우 전후 모두) 유지된다."""
+        c = ConciseLogConsole(QTextEdit())
+        c.append("READY", is_status=False)
+
+        # 1차 분석 기동
+        c.add_task_separator()
+        c.append("analyzing 1...", is_status=True)
+
+        # 취소 (URL 클리어 / ESC)
+        c.clear_status_line()
+
+        # 2차 분석 기동 (run_analysis 순서)
+        c.drop_trailing_failures()
+        c.add_task_separator()
+        c.append("analyzing 2...", is_status=True)
+        c.append("CHZZK [한동숙]", is_status=True)
+
+        # 동기 문서 검증 (리플로우 전)
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n", (
+            f"리플로우 전 개행 누락: {c.te.toPlainText()!r}"
+        )
+
+        # 리플로우 후 검증 (일치성)
+        c.reflow()
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n", (
+            f"리플로우 후 개행 불일치: {c.te.toPlainText()!r}"
+        )
+
+    def test_drop_trailing_failures_then_reanalysis_preserves_separator(self, qapp):
+        """drop_trailing_failures로 미완료 상태 줄을 걷은 후 재분석 시 개행 1줄 유지."""
+        c = ConciseLogConsole(QTextEdit())
+        c.append("READY", is_status=False)
+
+        c.add_task_separator()
+        c.append("analyzing 1...", is_status=True)
+
+        # 새 URL 입력으로 drop_trailing_failures 직접 발화
+        c.drop_trailing_failures()
+        c.add_task_separator()
+        c.append("analyzing 2...", is_status=True)
+        c.append("CHZZK [한동숙]", is_status=True)
+
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        c.reflow()
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+
+    def test_multiple_cancels_leave_single_separator(self, qapp):
+        """연속 취소 후 최종 분석 완료 시 개행이 정확히 1줄만 남는다."""
+        c = ConciseLogConsole(QTextEdit())
+        c.append("READY", is_status=False)
+
+        for i in range(3):
+            c.drop_trailing_failures()
+            c.add_task_separator()
+            c.append(f"analyzing {i}...", is_status=True)
+            c.clear_status_line()
+
+        c.drop_trailing_failures()
+        c.add_task_separator()
+        c.append("analyzing final...", is_status=True)
+        c.append("CHZZK [한동숙]", is_status=True)
+
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        c.reflow()
+        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+
+    def test_reflow_between_separator_and_append_preserves_blank(self, qapp):
+        """separator 삽입 후 append 직전에 reflow가 돌아도 개행이 유지된다."""
+        c = ConciseLogConsole(QTextEdit())
+        c.append("READY", is_status=False)
+        c.add_task_separator()
+        c.reflow()  # 리사이즈 등으로 끼어든 리플로우
+        c.append("analyzing...", is_status=True)
+        c.append("RESULT", is_status=True)
+
+        assert c.te.toPlainText() == "READY\n\nRESULT\n\n"
+        c.reflow()
+        assert c.te.toPlainText() == "READY\n\nRESULT\n\n"
+
