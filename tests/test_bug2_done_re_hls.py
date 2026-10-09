@@ -68,8 +68,10 @@ class TestYtdlpSignalIsTheOnlyJudge:
             "downloading이 진행으로 발행되지 않았다 — 바이트 수와 무관해야 한다"
         )
 
-    def test_finished_is_not_progress(self):
-        """완료는 진행이 아니다 — 결과가 F12에 남아야 한다."""
+    def test_finished_hundred_tick_targets_bar_slot(self):
+        """[P7 개정] finished 확정 100 틱은 바 슬롯으로 — 완료 기록은 별도 F12줄."""
+        from minint.pipeline import progress_emitter_service as pe_mod
+
         captured = []
         ctx = _Ctx()
         ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
@@ -90,8 +92,11 @@ class TestYtdlpSignalIsTheOnlyJudge:
         finally:
             raw_log.raw = orig
 
-        assert not any(k.get("is_progress") for k in captured), (
-            "finished를 진행으로 발행했다 — 완료가 F12에서 사라진다"
+        ticks = [k for k in captured if k.get("component_id") == pe_mod._DL_PROGRESS_ID]
+        assert ticks, "100 확정 틱이 바 슬롯에 없음"
+        # 완료 기록(F12)은 진행 플래그 없이 별도 발행된다
+        assert any(not k.get("is_progress") for k in captured), (
+            "완료 기록이 F12에서 사라졌다"
         )
 
     def test_byte_count_does_not_affect_verdict(self):

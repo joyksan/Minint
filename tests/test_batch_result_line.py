@@ -108,3 +108,106 @@ def test_finalize_closes_slot_and_shows_single_conclusion():
     conclusions = [(e.msg, k.get("to_tui")) for e, k in seen
                    if "batch finished" in (e.msg or "")]
     assert conclusions and conclusions[0][1] is True, "단일 결론 TUI 미표시"
+
+
+def _tick_ctx():
+    from minint.pipeline.dl_context import DownloadContext
+
+    ctx = DownloadContext(
+        cfg={"download_path": "/tmp"},
+        state={"canceled": False, "skip": False},
+    )
+    ctx.current_idx = 1
+    return ctx
+
+
+def test_pct_resets_per_target():
+    """P7 — 타겟 전환 시 0부터 (배치 누적 폐기)."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    ctx = _tick_ctx()
+    assert pe._normalized_pct(ctx, 90.0, 100.0, "a.mp4") == 90.0
+    ctx.current_idx = 2
+    assert pe._normalized_pct(ctx, 10.0, 100.0, "b.mp4") == 10.0
+
+
+def test_pct_monotonic_within_target_and_unknown_cap():
+    """P7 — 타겟 내 후퇴 없음 + 분모 불명 99.9 상한."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    ctx = _tick_ctx()
+    assert pe._normalized_pct(ctx, 50.0, 100.0, "a.mp4") == 50.0
+    ctx._last_pct = 50.0  # 틱이 기록하는 값 (함수 자체는 기록 안 함)
+    assert pe._normalized_pct(ctx, 10.0, 100.0, "a.mp4") == 50.0
+    ctx2 = _tick_ctx()
+    assert pe._normalized_pct(ctx2, 100.0, 0, "a.mp4") == 0.0
+    ctx2._last_pct = 99.9
+    assert pe._normalized_pct(ctx2, 50.0, 0, "a.mp4") == 99.9
+
+
+def test_finished_tick_hits_100(monkeypatch):
+    """P7 — finished에서 확정 100 틱."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    ctx = _tick_ctx()
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    pe.hook(ctx, {"status": "finished", "filename": "/tmp/a.mp4",
+                  "downloaded_bytes": 100})
+    hundreds = [(ev, k) for ev, k in seen
+                if getattr(ev, "pct", None) == 100.0]
+    assert hundreds, "100 확정 틱 없음"
+    assert hundreds[0][1].get("component_id") == pe._DL_PROGRESS_ID
+
+
+def test_tick_msg_has_basename(monkeypatch):
+    """P7 — 바줄에 현재 파일명."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    ctx = _tick_ctx()
+    ctx.speed_win = SimpleNamespace(add=lambda *a: None, reset=lambda: None,
+                                    speed=lambda: 0)
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    pe.emit_progress_tick(ctx, {"downloaded_bytes": 50.0, "total_bytes": 100.0,
+                                "filename": "/tmp/Some Video.mp4"})
+    msgs = [e.msg for e, k in seen if hasattr(e, "msg")]
+    assert msgs and msgs[0] == "Some Video.mp4", msgs
+
+
+def test_success_info_demoted_to_f12(monkeypatch, tmp_path):
+    """P6 — 개별 완료줄 F12로 (TUI는 결과 슬롯)."""
+    import minint.pipeline.progress_emitter_service as pe
+
+    f = tmp_path / "a.mp4"
+    f.write_bytes(b"x" * 10)
+    ctx = _tick_ctx()
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    pe.log_success_info(ctx, str(f), is_intermediate=False)
+    assert seen and seen[0][1].get("to_tui") is False
+    assert "a.mp4" in seen[0][0].msg
+
+
+def test_slot_update_stores_media_ref(qapp):
+    """P6 — 결과 슬롯 클릭-열기 (최신 파일)."""
+    from PySide6.QtWidgets import QTextEdit
+
+    from minint.ui.log_console import ConciseLogConsole
+
+    te = QTextEdit()
+    te.resize(800, 600)
+    te.show()
+    console = ConciseLogConsole(te)
+    console.append("slot", False, False, None, True,
+                   component_id="batch-result", is_progress=True,
+                   media_ref="/tmp/latest.mp4")
+    console.append("slot2", False, False, None, True,
+                   component_id="batch-result", is_progress=True,
+                   media_ref="/tmp/latest.mp4")
+    hits = [e for e in console._buffer if e.get("component_id") == "batch-result"]
+    assert len(hits) == 1
+    assert hits[0].get("media_ref") == "/tmp/latest.mp4"

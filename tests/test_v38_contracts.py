@@ -174,9 +174,10 @@ class TestIntermediateStreamHiding:
         _pe.log_success_info(_FakeCtx(), "/tmp/제목.f399.mp4",
                              is_intermediate=True)
         assert sent and sent[-1][1] is False  # TUI 은닉
+        # [P6 개정] 최종줄도 F12로 — TUI는 배치 결과 1줄 + 결론이 맡는다.
         _pe.log_success_info(_FakeCtx(), "/tmp/제목.mp4",
                              is_intermediate=False)
-        assert sent[-1][1] is True
+        assert sent[-1][1] is False
 
     def test_hook_marks_fragments_from_merge_flag(self, monkeypatch):
         """hook finished — 병합이면 조각, 아니면 최종."""
@@ -193,7 +194,8 @@ class TestIntermediateStreamHiding:
         ctx2 = _FakeCtx()
         _pe.hook(ctx2, {"status": "finished", "filename": "/tmp/a.mp4",
                         "downloaded_bytes": 10})
-        assert sent[-1][1] is True
+        # [P6 개정] 최종줄도 F12로 — TUI는 배치 결과 1줄 + 결론이 맡는다.
+        assert sent[-1][1] is False
 
     def test_pp_hook_records_dotted_title_final(self, monkeypatch, tmp_path):
         """`.f1080.` 포함 최종물은 통과 — 파일명이 운명을 정하지 않는다."""

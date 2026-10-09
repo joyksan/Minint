@@ -329,7 +329,9 @@ class ConciseLogConsole:
 
         # 진행률 갱신형: 기존 라인 갱신
         if component_id and is_progress:
-            self._update_progress_line(component_id, clean_msg, is_error, fg_color, no_wrap)
+            self._update_progress_line(
+                component_id, clean_msg, is_error, fg_color, no_wrap,
+                media_ref=media_ref)
             return
 
         # 진행률 완료: 진행 중이던 기존 버퍼 엔트리의 is_progress를 False로 잠그고 제자리 확정
@@ -498,7 +500,10 @@ class ConciseLogConsole:
         self.reflow()
         return True
 
-    def _update_progress_line(self, component_id: str, msg: str, is_error: bool, fg_color: str, no_wrap: bool):
+    def _update_progress_line(
+        self, component_id: str, msg: str, is_error: bool, fg_color: str,
+        no_wrap: bool, media_ref: str | None = None,
+    ):
         """특정 컴포넌트의 진행률 라인을 갱신 (buffer 교체 + reflow)."""
         idx = self._progress_lines.get(component_id)
         if idx is not None and 0 <= idx < len(self._buffer):
@@ -511,6 +516,7 @@ class ConciseLogConsole:
                 "no_wrap": bool(no_wrap),
                 "component_id": component_id,
                 "is_progress": True,
+                "media_ref": media_ref,
             }
         else:
             # 새 진행 라인 추가
@@ -522,6 +528,7 @@ class ConciseLogConsole:
                 "no_wrap": bool(no_wrap),
                 "component_id": component_id,
                 "is_progress": True,
+                "media_ref": media_ref,
             })
             self._progress_lines[component_id] = len(self._buffer) - 1
         

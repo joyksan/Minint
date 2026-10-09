@@ -62,6 +62,12 @@ def hook(ctx, d):
         return emit_progress_tick(ctx, d)
     if status == "finished":
         fpath = d.get("filename") or ctx.current_file or ""
+        # [P6] 결과 슬롯 클릭-열기용 확정 경로 (병합분은 pp가 최종으로 덮는다).
+        try:
+            if fpath:
+                ctx._last_finished_path = fpath
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
         # [B7/D-F5] skip 감지 — finished + 바이트 0. 로거 문자열 목격 불필요.
         # 파일 실존 확인은 소비(_download_vod)가 한다. 로거는 원문 통과만.
         if not d.get("downloaded_bytes") and not getattr(ctx, "_downloaded_any", False):
@@ -69,6 +75,27 @@ def hook(ctx, d):
                 ctx._hook_skip_file = fpath
             except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
                 pass
+        if d.get("downloaded_bytes") or getattr(ctx, "_downloaded_any", False):
+            # [P7] 파일 완료 확정 100 — 비행 중 99.9 상한과 짝을 이룬다.
+            try:
+                ctx._last_pct = 100.0
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+            raw_log.raw(
+                "dl",
+                emit_dl(
+                    status="RUN",
+                    scope=platform_of_ctx(ctx),
+                    msg="",
+                    speed="",
+                    pct=100.0,
+                    bar_frac=1.0,
+                    is_status=True,
+                ),
+                to_tui=True,
+                component_id=_DL_PROGRESS_ID,
+                is_progress=True,
+            )
         # [R1] 조각 여부는 파일명이 아니라 병합 결정 지점이 안다.
         # `_download_vod`가 세운 `_merge_expected`를 읽는다 (없으면 최종 취급).
         return log_success_info(
@@ -102,33 +129,30 @@ class UserCanceledDownload(Exception):
 
 
 def _normalized_pct(ctx, done, total, filename):
-    """배치 전체 기준 진행률 — **단조 증가**를 보장한다 (P3-10).
+    """타겟별 진행률 — 타겟이 바뀌면 0부터, 타겟 안에서는 단조 증가 (P7 파일별).
 
-    [결함 B — 실측 2026-09-30]
-    yt-dlp은 `401`(영상) + `251`(오디오)을 **순차**로 받는다. 파일마다
-    total이 달라(679.44MiB vs 9.73MiB) 파일별 `done/total`은 두 번째
-    파일에서 0부터 다시 시작해 **99% → 82%로 후퇴**한다. 실제로 줄지
-    않았는데 표현이 틀린 것이다.
-
-    [해법 1 — 파일 전환 정규화]
-    아래에 인라인 구현한다 (원형 spec: tests/helpers/progress_parse.batch_percent).
-    이전 파일이 있다는 건 그 파일이 끝났다는
-    증거이므로 prev_done을 prev_total로 정규화한다.
-
-    [해법 2 — 마지막 값 클램프]
-    정규화만으로 전부 막히진 않는다. yt-dlp이 `total_bytes` →
-    `total_bytes_estimate`로 넘어가면 분모가 갑자기 바뀌고 %가 급락한다.
-    그래서 **직전 표시값보다 낮아지지 않도록** 마지막으로 한 번 더 걸어 준다.
-    게이지가 되돌아가는 것보다 멈춰 있는 편이 정직하다.
-
-    [경계] 파일이 **같으면** prev를 쓰지 않는다. 같은 파일에서 done은
-    단조 증가하는데 prev를 넣으면 이중 계상된다. 파일이 바뀐 경우에만
-    직전 파일을 누적 분모에 넣는다.
-
-    [2026-10-07 누적합 버그] 종전엔 스위치 틱 1회에만 prev를 쓰고 이후 틱은
-    per-file로 돌아가 클램프에 98~99%로 굳었다. `_done_base`에 완료 파일
-    분량을 누적해 매 틱 합산 분모를 쓴다.
+    [구 fix B 배치 누적과의 관계] 배치는 결과줄(`▪ n/N`)이 맡으므로 바는
+    파일(타겟)에 집중한다. 타겟 전환은 current_idx로 감지한다 (同 URL 반복도
+    구분). 타겟 내 스트림 전환(映像→音声)은 기존 base 누적 + max()로 후퇴 없이.
+    분모 불명 동결 + 99.9 상한(가짜 100 방지)은 유지 — 100은 finished 틱이 찍는다.
     """
+    cur_idx = getattr(ctx, "current_idx", None)
+    try:
+        seen_marker = "_pct_target_idx" in vars(ctx)
+    except TypeError:
+        seen_marker = getattr(ctx, "_pct_target_idx", None) is not None
+    try:
+        if seen_marker:
+            if cur_idx != getattr(ctx, "_pct_target_idx", None):
+                ctx._pct_target_idx = cur_idx
+                ctx._done_base = 0.0
+                ctx._last_pct = 0.0
+                ctx._prev_file = None
+                ctx._prev_bytes = None
+        else:
+            ctx._pct_target_idx = cur_idx
+    except Exception:  # noqa: BLE001, S110 — 마커 실패 시 계산 계속
+        pass
     prev = getattr(ctx, "_prev_bytes", None)
     prev_file = getattr(ctx, "_prev_file", None)
     if filename and filename != prev_file:
@@ -145,17 +169,12 @@ def _normalized_pct(ctx, done, total, filename):
             pass
     base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
     if not (total or 0):
-        # [B — 실측 2026-10-08] 분모 불명일 때 직전값을 그대로 동결하면
-        # **100% 고착**이 된다. 오디오(18MB)가 먼저 100%를 찍은 뒤 2GB
-        # 비디오 스트림에서 `total_bytes`가 안 올라와(총 크기 미상) 100초간
-        # "100%"를 가리켰다 — 게이지는 다 받았다는데 2GB가 아직 오고 있었다.
-        # → 동결은 하되 '완료'인 100은 남기지 않는다. 완료 표시는 완료 줄의 몫.
         frozen = max(0.0, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
         return min(frozen, 99.9)
     denom = base + total
     pct = round((base + done) / denom * 100.0, 1) if denom > 0 else 0.0
-    # [클램프] 어떤 계산 경로로도 직전 값 아래로 내려가지 않는다.
-    return max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
+    # [클램프] 내려가지 않고, 비행 중 100을 찍지 않는다 (99.9 상한).
+    return min(max(pct, float(getattr(ctx, "_last_pct", 0.0) or 0.0)), 99.9)
 
 
 def emit_progress_tick(ctx, d):
@@ -205,12 +224,16 @@ def emit_progress_tick(ctx, d):
         ctx._prev_bytes = (done, total)
     ctx._last_pct = pct
 
+    # [P7] 바줄에 현재 파일명 — basename만 (폭은 클램프가 자른다).
+    import os as _os
+
+    title = _os.path.basename(filename) if filename else ""
     raw_log.raw(
         "dl",
         emit_dl(
             status="RUN",
             scope=platform_of_ctx(ctx),
-            msg="",
+            msg=title,
             speed=speed_s,
             pct=pct,
             bar_frac=min(pct / 100.0, 1.0),
@@ -241,10 +264,12 @@ def log_success_info(ctx, file_path, is_intermediate=False):
     # [B2] 클릭 원자 참조 — 파일줄 클릭은 부분일치 없이 경로 직접 조회.
     if file_path:
         evt.media_ref = str(file_path)
+    # [P6] 개별 제목줄 F12로 — TUI는 배치 결과 1줄이 맡는다.
+    # 클릭-열기는 결과 슬롯 최신 파일이 잇는다 (media_ref 전달).
     raw_log.raw(
         "dl",
         evt,
-        to_tui=not is_intermediate,
+        to_tui=False,
     )
 
 

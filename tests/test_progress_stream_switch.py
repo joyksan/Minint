@@ -83,13 +83,13 @@ class TestPctNeverStuckAtHundred:
         ctx._last_pct = 100.0
         assert _normalized_pct(ctx, 0.0, 0.0, "a.f399.mp4") < 100.0
 
-    def test_known_total_still_reaches_hundred(self):
-        """분모를 알면 100%까지 정상 도달한다 — 클램프가 진행을 막지 않는다."""
+    def test_known_total_caps_at_99_midflight(self):
+        """[P7 개정] 비행 중 100 확정 금지 — 100은 finished 틱이 찍는다."""
         ctx = _ctx()
         ctx._prev_file = "a.f251.webm"
         ctx._prev_bytes = (18_000_000.0, 18_000_000.0)  # 오디오가 끝난 상태
         assert _normalized_pct(ctx, 1_000_000_000.0, 1_000_000_000.0,
-                               "a.f399.mp4") == 100.0
+                               "a.f399.mp4") == 99.9
 
     def test_unknown_total_midstream_does_not_regress(self):
         """분모가 잠깐 사라져도 되돌아가지 않는다 (기존 단조 보장 유지)."""

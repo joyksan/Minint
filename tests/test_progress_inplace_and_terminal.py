@@ -284,10 +284,9 @@ class TestGaugeNeverGoesBackwards:
         )
 
     def test_denominator_accumulates_across_ticks(self):
-        """[2026-10-07] 스위치 틱 1회가 아니라 이후 틱도 합산 분모를 쓴다.
+        """[P7 개정] 타겟 내 스트림 전환은 합산 + 비행 중 99.9 상한.
 
-        종전엔 스위치 직후 `_prev_file`이 덮여 이후 틱이 per-file로 돌아가
-        클램프에 98~99%로 굳었다. `_done_base` 누적 후에는 매 틱 합산이다.
+        100은 finished 확정 틱이 찍는다. 타겟 전환 리셋은 별도 테스트.
         """
         ctx = _dl_ctx()
         got = []
@@ -301,10 +300,9 @@ class TestGaugeNeverGoesBackwards:
             got.append(pe._normalized_pct(ctx, done, total, fn))
             ctx._last_pct = got[-1]
         assert got[0] == 50.0
-        assert got[1] == 100.0
-        # B 시작 합산 33.3 → 클램프 100 동결 (후퇴 금지 설계 유지)
-        assert got[2] == 100.0
-        assert got[4] == 100.0
+        assert got[1] == 99.9
+        assert got[2] == 99.9
+        assert got[4] == 99.9
         assert all(b >= a for a, b in zip(got, got[1:]))
 
     def test_never_decreases_even_with_inconsistent_totals(self, monkeypatch):

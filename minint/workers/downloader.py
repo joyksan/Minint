@@ -71,19 +71,26 @@ def _commit_to_media_library(ctx, item) -> None:
 
 
 def _report_batch_result(ctx, done, total, success, fail) -> None:
-    """[P6] 배치 결과 1줄 갱신 — 복수 타겟일 때만. 단일이면 결론줄이 맡는다."""
+    """[P6] 배치 결과 1줄 갱신 — 복수 타겟일 때만. 단일이면 결론줄이 맡는다.
+
+    클릭-열기는 최신 확정 파일로 잇는다 (개별줄 강등분 대체).
+    """
     if total <= 1:
         return
     try:
         url = getattr(ctx, "current_url", "") or ""
+        path = (getattr(ctx, "_pp_last_file", None)
+                or getattr(ctx, "_last_finished_path", None))
+        ev = _pe.emit_dl(
+            status="RUN",
+            scope=_dl_platform(url),
+            msg=(f"▪ {done}/{total} downloading... "
+                 f"({success} success {fail} fail)"),
+        )
+        if path:
+            ev.media_ref = str(path)
         raw_log.raw(
-            "dl",
-            _pe.emit_dl(
-                status="RUN",
-                scope=_dl_platform(url),
-                msg=(f"▪ {done}/{total} downloading... "
-                     f"({success} success {fail} fail)"),
-            ),
+            "dl", ev,
             to_tui=True,
             component_id=_pe._BATCH_RESULT_ID,
             is_progress=True,
