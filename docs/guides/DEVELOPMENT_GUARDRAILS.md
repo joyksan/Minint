@@ -270,17 +270,6 @@
        `is_same_batch = (_last_dl_key is not None and _key == _last_dl_key and current_seq == _last_dl_seq and _last_dl_aborted)`
        동일 세션 재개가 아니면 무조건 이전 슬롯을 굳히고(`detach_batch_slots`) 새 ID(`_dl_epoch += 1`)를 발급한다.
   - [회귀 방지] `tests/test_analysis_queue.py` (`test_new_analysis_gets_new_bar_even_for_same_url`, `test_aborted_batch_restart_reuses_bar_slot`, `test_four_batches_keep_own_bars`).
-- [ ] 75. **yt-dlp 로거 원문 전량 F12/파일 격리 및 TUI 노출 원천 차단 (2026-10-10 실측)**:
-  - **증상**: YouTube VOD/오디오 단독 다운로드 중 네트워크 일시 오류 또는 YouTube 차단으로 SSL EOF(`[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)`) 발생 시, yt-dlp 내부 경고문(`[youtube] ... Unable to download API page: ...`, `Only images are available for download. Use --list-formats to see them`)이 메인 TUI 콘솔 화면에 날것 그대로 두 줄로 출력되어 HUD 미관과 정규 포맷을 심각하게 오염시킴.
-  - **원인**:
-    - yt-dlp은 API 페이지 다운로드 실패(`fatal=False`)나 비디오/오디오 스트림 누락 시 에러가 아닌 `report_warning()`을 호출함.
-    - Minint의 `YtLoggerBridge._emit_non_progress`는 `level == "warning"`인 이벤트를 블랙리스트(`_TRANSIENT_TUI_SUPPRESS`) 기반으로 필터링한 뒤, 미등록된 경고는 기본적으로 `to_tui=True`로 TUI에 직결 노출하고 있었음.
-    - `_TRANSIENT_TUI_SUPPRESS`에 SSL 및 API 파싱 실패 키워드가 누락되어 있어 저수준 경고가 그대로 TUI로 새어나감.
-  - **불변식 및 해결 규칙 (ADR-018 & LOGGING_POLICY §1, §5.2-3)**:
-    1. **TUI는 HUD다**: TUI 콘솔에는 오직 진행률 틱(`progress_hooks` 기반 실시간 게이지)과 파이프라인 결론 1줄(`finalizer_handler`의 `batch finished ... → retry (F12)`)만 남아야 하며, 저수준 원문은 일체 TUI로 흐르지 않는다.
-    2. **로거 어댑터의 완전 격리**: `YtLoggerBridge`로 유입되는 모든 yt-dlp logger 출력(`info`, `debug`, `warning`, `error`)은 예외 없이 **`to_tui=False`**로 발행되어 F12 상세 로그 창과 영구 파일 로그에만 100% 온전히 보존된다.
-    3. 불완전한 블랙리스트 문자열 필터링(`_TRANSIENT_TUI_SUPPRESS`)에 의존하지 않고, 인프라 계층의 로거 버스 채널 계약 자체를 `to_tui=False` 단일 불변식으로 고정한다.
-  - [회귀 방지] `tests/test_yt_logger_bridge.py` (`test_logger_warnings_stay_off_tui`, `test_every_logger_line_reaches_f12_as_raw_text`).
 
 
 

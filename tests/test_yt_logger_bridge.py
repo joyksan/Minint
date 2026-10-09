@@ -99,11 +99,11 @@ def test_every_logger_line_reaches_f12_as_raw_text():
         assert b.snapshots[-1][2] == line
 
 
-def test_logger_warnings_stay_off_tui(monkeypatch):
-    """yt-dlp logger 경고는 TUI에 올리지 않는다 — F12/파일은 보존 (ADR-018 & LOGGING_POLICY §1).
+def test_duration_negative_warning_stays_off_tui(monkeypatch):
+    """라이브 정상 경고는 TUI에 올리지 않는다 — F12/파일은 보존.
 
-    SSL EOF, API 파싱 실패, 지속시간 음수 등 모든 yt-dlp 내부 경고는
-    TUI HUD를 오염시키지 않고 F12 원문으로만 격리되어야 한다.
+    duration 미상은 라이브의 정상 상태이며 yt-dlp이 필드를 걷고
+    계속 받는다. TUI 경고줄은 "고장"으로 오독된다 (YouTube 라이브 실측).
     """
     import minint.core.diagnostics.raw_log_handler as raw_mod
 
@@ -114,16 +114,8 @@ def test_logger_warnings_stay_off_tui(monkeypatch):
     b.warning('"duration" field is negative, there is an error in extractor')
     assert seen, "F12에도 안 남았다 — 원문 증발"
     assert seen[-1][1].get("to_tui") is False, seen
-
-    # 저수준 API/SSL 경고 및 일반 경고도 전부 TUI에서 배제(to_tui=False)된다.
-    for warn_msg in (
-        "[youtube] Unable to download API page: [SSL: UNEXPECTED_EOF_WHILE_READING]",
-        "Only images are available for download. Use --list-formats to see them",
-        "some other warning",
-    ):
-        seen.clear()
-        b.warning(warn_msg)
-        assert seen, f"F12에 안 남았다: {warn_msg}"
-        assert seen[-1][1].get("to_tui") is False, f"TUI로 누출되었다: {warn_msg}"
-
+    # 일반 경고는 그대로 TUI에 노출한다.
+    seen.clear()
+    b.warning("some other warning")
+    assert seen and seen[-1][1].get("to_tui") is True, seen
 
