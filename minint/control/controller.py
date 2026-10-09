@@ -80,6 +80,8 @@ class MediaController(QObject):
         self._state = SessionState()
         self.worker_dl: DownloadWorker | None = None
         self.worker_analyze: AnalyzeWorker | None = None
+        # 유기 분석 워커 — finished 때 회수. terminate 금지 (좀비 패턴).
+        self._zombie_analyzers: list = []
 
     # ── 상태 읽기 전용 프로퍼티 ──
     @property
@@ -169,42 +171,53 @@ class MediaController(QObject):
             pass
 
     def _terminate_analyzer(self):
-        """분석 워커 정상 종료 (quit + wait). QThread 및 mock 모두 대응."""
+        """분석 워커 유기 — 협력 종료만, 대기·terminate 금지 (좀비 패턴).
+
+        [왜 기다리지 않는가] wait(2000)은 GUI를 2초 묶고, terminate()는
+        네트워크 I/O 중인 스레드를 죽여 인터프리터 데드락(앱 프리징)을
+        일으킨다 (실측). 워커는 _canceled + wall-timeout probe(30초)로
+        스스로 멈추고, 늦은 결과는 stale-seq 폐기한다.
+        좀비는 finished 때 회수한다. 종료 시 shutdown이 유한 대기한다.
+        """
         w = self.worker_analyze
         if not w:
             return
-        if w.isRunning():
-            # [P0] backfill 루프는 매 항목 전 interruption을 본다.
-            # 여기서 요청해야 취소가 다음 probe 전에 멈춘다 (최대 지연 = probe 1회).
-            # [P0] backfill 루프는 매 항목 전 중단 플래그를 본다.
-            # requestInterruption은 미기동 스레드에 안 박히므로(실측)
-            # 명시 플래그를 함께 세운다. 최대 지연 = probe 1회.
+        try:
+            running = bool(w.isRunning())
+        except Exception:  # noqa: BLE001 — mock 대응
+            running = True
+        # [P0] backfill 루프는 매 항목 전 중단 플래그를 본다.
+        # requestInterruption은 미기동 스레드에 안 박히므로(실측)
+        # 명시 플래그를 함께 세운다. 최대 지연 = probe 1회.
+        try:
+            w._canceled = True
+        except Exception:  # noqa: BLE001, S110 — 세팅 실패 무시
+            pass
+        request = getattr(w, "requestInterruption", None)
+        if callable(request):
             try:
-                w._canceled = True
-            except Exception:  # noqa: BLE001, S110 — 세팅 실패 무시
+                request()
+            except Exception:  # noqa: BLE001, S110 — 요청 실패 무시
                 pass
-            request = getattr(w, "requestInterruption", None)
-            if callable(request):
-                try:
-                    request()
-                except Exception:  # noqa: BLE001, S110 — 요청 실패 무시
-                    pass
-            # 시그널 연결 해제
+        # 시그널 연결 해제
+        if running:
             for sig in (w.result_ready, w.error_occurred, w.activity, w.finished):
                 try:
                     sig.disconnect()
-                except TypeError:
+                except (TypeError, AttributeError):
                     pass
-            # 이벤트 루프 종료 요청 후 대기 (QThread 및 mock 대응)
+        try:
             quit_method = getattr(w, "quit", None)
             if callable(quit_method):
                 quit_method()
-            wait_method = getattr(w, "wait", None)
-            if callable(wait_method) and not wait_method(2000):  # 2초 대기
-                terminate_method = getattr(w, "terminate", None)
-                if callable(terminate_method):
-                    terminate_method()
-                wait_method(500)
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
+        try:
+            zombies = getattr(self, "_zombie_analyzers", None)
+            if zombies is not None and w not in zombies:
+                zombies.append(w)
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
         self.worker_analyze = None
         self._set_analyzing(False)
 
@@ -213,7 +226,7 @@ class MediaController(QObject):
         self._terminate_analyzer()
 
     def _on_analyzer_finished(self):
-        """워커 자연 종료 — 참조만 해제한다. analyzing 상태는 건드리지 않는다.
+        """워커 종료 — 좀비 회수 + 현행 참조 정리. analyzing 상태는 건드리지 않는다.
 
         [X-BUS-2 회귀 수리] 종전엔 여기서 analyzing=False까지 내렸다. 그런데
         버스 결과는 브릿지 2홉(emit→dispatch→deliver) 뒤에 도착하고 finished는
@@ -223,7 +236,18 @@ class MediaController(QObject):
         가려져 있었다. 자연 종료의 상태 전이는 결과/에러 핸들러가 단독 소유하고,
         둘 다 없이 끝나면 워치독 타임아웃이 backstop이다 (그게 설계).
         """
-        self.worker_analyze = None
+        try:
+            sender = self.sender()
+        except Exception:  # noqa: BLE001 — mock 대응
+            sender = None
+        try:
+            zombies = getattr(self, "_zombie_analyzers", None) or []
+            if sender is not None and sender in zombies:
+                zombies.remove(sender)
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
+        if sender is None or sender is self.worker_analyze:
+            self.worker_analyze = None
 
     ### ── 순수 로직: 타겟 파싱 ──────────────────────────────────
     @staticmethod
@@ -349,5 +373,14 @@ class MediaController(QObject):
         if self.worker_dl and self.worker_dl.isRunning():
             self._set_canceled(True)
             self.worker_dl.wait(wait_ms)
+        try:
+            for z in list(getattr(self, "_zombie_analyzers", None) or []):
+                try:
+                    if z.isRunning():
+                        z.wait(min(500, wait_ms))
+                except Exception:  # noqa: BLE001, S110 — 무시
+                    pass
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
 
         # POT 서버 워커 정리는 POTCoordinator.cancel()이 담당 (MainWindow.closeEvent에서 호출)

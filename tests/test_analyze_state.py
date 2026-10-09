@@ -498,3 +498,48 @@ def test_playlist_second_line_cases():
     assert _playlist_second_line(legacy) == "▪ 3 videos"
 
     assert _playlist_second_line({}) == ""
+
+def test_terminate_abandons_without_wait_or_terminate():
+    """좀비 패턴 — 대기·terminate 없이 플래그만 세우고 참조 해제."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from minint.control.controller import MediaController
+
+    ctrl = MediaController.__new__(MediaController)
+    ctrl._state = SimpleNamespace(analyzing=True)
+    ctrl._set_analyzing = lambda v: setattr(ctrl._state, "analyzing", v)
+    ctrl._zombie_analyzers = []
+    w = SimpleNamespace(
+        isRunning=lambda: True,
+        result_ready=Mock(), error_occurred=Mock(),
+        activity=Mock(), finished=Mock(),
+        quit=Mock(), wait=Mock(return_value=True),
+        terminate=Mock(side_effect=AssertionError("terminate 금지")),
+    )
+    for sig in (w.result_ready, w.error_occurred, w.activity, w.finished):
+        sig.disconnect = Mock()
+    ctrl.worker_analyze = w
+    MediaController._terminate_analyzer(ctrl)
+    assert w._canceled is True
+    assert w.wait.called is False
+    assert ctrl.worker_analyze is None
+    assert ctrl._zombie_analyzers == [w]
+
+
+def test_zombie_finish_does_not_clear_new_worker():
+    """좀비 finished는 좀비만 회수 — 현행 워커 보존."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from minint.control.controller import MediaController
+
+    ctrl = MediaController.__new__(MediaController)
+    ctrl._state = SimpleNamespace(analyzing=False)
+    zombie, current = SimpleNamespace(), SimpleNamespace()
+    ctrl._zombie_analyzers = [zombie]
+    ctrl.worker_analyze = current
+    ctrl.sender = lambda: zombie
+    MediaController._on_analyzer_finished(ctrl)
+    assert ctrl._zombie_analyzers == []
+    assert ctrl.worker_analyze is current
