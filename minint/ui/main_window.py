@@ -2313,12 +2313,20 @@ class MainWindow(QMainWindow):
                         pass
                     t.v_list = list(data.get("v_list") or [])
                     t.a_list = list(data.get("a_list") or [])
-                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                    # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
+                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
                         try:
                             t.transition_to(TaskState.READY)
                         except InvalidStateTransitionError:
                             t.state = TaskState.READY
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
+                    # 묵은 실패 요약줄이 있으면 치운다 — 성공이 덮은 자리다
+                    try:
+                        clear_slot = getattr(self.console, "clear_component", None)
+                        if callable(clear_slot):
+                            clear_slot(f"analfail_{t.task_id}")
+                    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                        pass
                     # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
                     # [순서 보장] 분석줄은 버스 큐(QueuedConnection)에 대기 중이라
                     # 직접 append하면 새치기한다. singleShot(0)으로 큐를 비운 뒤
@@ -2363,6 +2371,7 @@ class MainWindow(QMainWindow):
         self._extracted_seq = getattr(self, "_analysis_seq", 0)
 
         # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이
+        _err_matched: list = []
         if hasattr(self, "task_manager"):
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             for t in self.task_manager.list_tasks():
@@ -2382,6 +2391,7 @@ class MainWindow(QMainWindow):
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+                    _err_matched.append(t)
                     # [TaskCard] FAILED 카드 시드 — 빈 트랙 + 에러 + 7버튼
                     # (READY와 동일 — 버스 큐를 비운 뒤 시드한다)
                     try:
@@ -2400,13 +2410,27 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
+        # 카드가 있으면 카드 슬롯에 — 재실패는 같은 줄을 덮는다 (중복 stacked 방지).
         _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
         _err_ev.is_continuation = True
-        self.append_concise_log(
-            _err_ev,
-            False,
-            True,
-        )
+        if _err_matched:
+            from minint.core.diagnostics import raw_log_handler as _raw
+
+            _raw.raw(
+                "anal",
+                _err_ev,
+                is_status=False,
+                is_error=True,
+                to_tui=True,
+                component_id=f"analfail_{_err_matched[0].task_id}",
+                is_progress=True,
+            )
+        else:
+            self.append_concise_log(
+                _err_ev,
+                False,
+                True,
+            )
         # [F12 원문 보존] TUI는 요약만, 원문은 F12에 남는다(§12-47).
         if err.detail:
             raw_log.raw("anal-error", err.detail, to_tui=False)
@@ -2588,6 +2612,11 @@ class MainWindow(QMainWindow):
                         self.task_manager.task_state_changed.emit(
                             tid, TaskState.DOWNLOADING
                         )
+                    # [구 단계 계승] hook 구조 제목 — 미분석 태스크 1행이 여기서 채워진다
+                    tick_title = str(getattr(event, "title", "") or "").strip()
+                    title_arrived = bool(tick_title and not task.title)
+                    if title_arrived:
+                        task.title = tick_title
                     speed = str(getattr(event, "speed", "") or "")
                     self.task_manager.update_task_progress(
                         tid, pct=float(pct), speed=speed
@@ -2601,6 +2630,8 @@ class MainWindow(QMainWindow):
                                 batch,
                                 self.task_manager.batch_members(batch.batch_id),
                             )
+                        elif title_arrived:
+                            refresh_task_card(self.console, task)
                         else:
                             update_task_bar(self.console, task)
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시

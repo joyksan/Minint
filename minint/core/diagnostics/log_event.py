@@ -140,6 +140,10 @@ class LogEvent:
     close_slot: bool = False
     # [B2] 클릭 원자 참조 (완료 파일 경로) — 역파싱 없이 조회만 한다.
     media_ref: str | None = None
+    # [TaskCard] 틱 발행자가 아는 표시 제목 — hook info_dict.title 원문.
+    # 제목 없는 태스크(미분석 배치 멤버)가 카드 1행을 채우는 유일한 통로다.
+    # 파싱이 아니라 구조 필드다 (§12-48).
+    title: str = ""
 
 
 def safe_log_msg(obj) -> str:

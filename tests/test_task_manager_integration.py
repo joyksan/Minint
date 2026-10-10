@@ -790,3 +790,72 @@ class TestAnalyzeErrorCard:
         ]
         assert pot_notes, "재시도 안내가 발행되지 않았다"
         assert all(k.get("to_tui") is False for _, k in pot_notes)
+
+    def test_tick_title_fills_empty_task_title(self, win, qapp) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.core.task_model import DownloadTask, TaskState
+        from minint.ui.task_card_console import seed_task_card
+
+        t = DownloadTask(url="https://youtu.be/notitle_vid", task_id="t_notitle")
+        win.task_manager.add_task(t, auto_start=False)
+        t.transition_to(TaskState.DOWNLOADING)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+
+        ev = LogEvent(msg="downloading...", pct=10.0, is_progress=True)
+        ev.component_id = "dl_task_t_notitle"
+        ev.title = "뒤늦은제목"
+        assert win._render_concise(ev) is None
+        qapp.processEvents()
+
+        assert t.title == "뒤늦은제목"
+        assert "뒤늦은제목" in win.console.te.toPlainText()
+
+    def test_repeated_failure_overwrites_one_summary_line(self, win, qapp) -> None:
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        target_url = "https://youtu.be/retry_fail_vid"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+
+        for _ in range(2):
+            win.action_bar.url_input.setText(target_url)
+            win.ctrl._set_analyzing(True)
+            win.base_anim_url = target_url
+            win.on_analyze_error(
+                AnalysisError(code=ErrorCode.UNAVAILABLE, detail="x")
+            )
+            qapp.processEvents()
+
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+        cid = f"analfail_{task.task_id}"
+        assert len([e for e in win.console._buffer if e.get("component_id") == cid]) == 1
+
+    def test_success_revives_failed_task_and_clears_slot(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        target_url = "https://youtu.be/revived_vid"
+        t = DownloadTask(url=target_url, task_id="t_rev", state=TaskState.FAILED)
+        win.task_manager.add_task(t, auto_start=False)
+        win.console.append(
+            "old failure", is_status=False, component_id="analfail_t_rev",
+            is_progress=True,
+        )
+        qapp.processEvents()
+
+        win.action_bar.url_input.setText(target_url)
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = target_url
+        win.on_analyze_success(
+            {"info": {"title": "부활", "uploader": "채널"}, "v_list": [], "a_list": []}
+        )
+        qapp.processEvents()
+
+        assert t.state == TaskState.READY
+        assert t.title == "부활"
+        assert not [
+            e for e in win.console._buffer if e.get("component_id") == "analfail_t_rev"
+        ]

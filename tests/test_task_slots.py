@@ -74,6 +74,81 @@ class TestMemberSlots:
         assert batch_id_from_slot("dl_progress") is None
 
 
+class TestTickTitle:
+    def test_tick_carries_structured_title(self, monkeypatch) -> None:
+        from unittest.mock import Mock
+
+        import minint.core.diagnostics.raw_log_handler as raw_mod
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.pipeline import progress_emitter_service as pe
+        from minint.pipeline.dl_context import DownloadContext
+
+        ctx = DownloadContext(
+            cfg={"download_path": "/tmp"},
+            state={"canceled": False},
+            speed_win=Mock(
+                **{
+                    "reset.return_value": None,
+                    "add.return_value": None,
+                    "speed.return_value": 0,
+                }
+            ),
+        )
+        seen = []
+        monkeypatch.setattr(
+            raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        pe.emit_progress_tick(
+            ctx,
+            {
+                "filename": "/tmp/a.mp4",
+                "downloaded_bytes": 50.0,
+                "total_bytes": 100.0,
+                "info_dict": {"title": "실제제목"},
+            },
+        )
+        ticks = [
+            ev
+            for ev, k in seen
+            if isinstance(ev, LogEvent) and k.get("component_id") == "dl_progress"
+        ]
+        assert ticks, "틱이 발행되지 않았다"
+        assert ticks[-1].title == "실제제목"
+
+    def test_tick_without_info_title_stays_empty(self, monkeypatch) -> None:
+        from unittest.mock import Mock
+
+        import minint.core.diagnostics.raw_log_handler as raw_mod
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.pipeline import progress_emitter_service as pe
+        from minint.pipeline.dl_context import DownloadContext
+
+        ctx = DownloadContext(
+            cfg={"download_path": "/tmp"},
+            state={"canceled": False},
+            speed_win=Mock(
+                **{
+                    "reset.return_value": None,
+                    "add.return_value": None,
+                    "speed.return_value": 0,
+                }
+            ),
+        )
+        seen = []
+        monkeypatch.setattr(
+            raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        pe.emit_progress_tick(
+            ctx,
+            {"filename": "/tmp/a.mp4", "downloaded_bytes": 10.0, "total_bytes": 100.0},
+        )
+        ticks = [
+            ev
+            for ev, k in seen
+            if isinstance(ev, LogEvent) and k.get("component_id") == "dl_progress"
+        ]
+        assert ticks, "틱이 발행되지 않았다"
+        assert ticks[-1].title == ""
+
+
 class TestExtractCarriesTaskId:
     def _bare_worker(self, task_id: str = "") -> object:
         from minint.workers.downloader import DownloadWorker

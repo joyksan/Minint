@@ -19,6 +19,7 @@ def test_log_event_default_fields():
     assert ev.is_status is False
     assert ev.is_progress is False
     assert ev.rendered is False
+    assert ev.title == ""
 
 
 def test_log_event_custom_dual_projection_fields():

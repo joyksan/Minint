@@ -443,6 +443,14 @@ def emit_progress_tick(ctx, d):
         is_status=True,
     )
     _tick.is_continuation = True
+    # [TaskCard] hook 구조 제목 — 제목 없는 태스크 카드 1행이 여기서 채워진다.
+    # info_dict.title 원문, 파싱 없음. 없으면 빈 채로 둔다.
+    try:
+        _info_title = str(((d.get("info_dict") or {}).get("title") or "")).strip()
+    except Exception:  # noqa: BLE001 — 추출 실패 시 빈 제목
+        _info_title = ""
+    if _info_title:
+        _tick.title = _info_title
     raw_log.raw(
         "dl",
         _tick,
