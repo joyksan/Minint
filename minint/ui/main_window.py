@@ -3486,7 +3486,7 @@ class MainWindow(QMainWindow):
         self._refresh_pick_spec()
 
     def _refresh_pick_spec(self) -> None:
-        """pick 표 선택을 분석 카드 2행에 실시간 반영한다 (동일 세대만)."""
+        """pick 표 선택을 분석 카드 2행+태스크 카드에 실시간 반영한다 (동일 세대만)."""
         ctrl = getattr(self, "_format_picker_controller", None)
         if ctrl is None:
             return
@@ -3494,10 +3494,103 @@ class MainWindow(QMainWindow):
             return
         try:
             platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-            self._replace_analysis_stream_spec(
-                ctrl.selected_video_id, ctrl.selected_audio_id, platform_tag
-            )
+            v_id = getattr(ctrl, "selected_video_id", "")
+            a_id = getattr(ctrl, "selected_audio_id", "")
+            self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+            sync = getattr(self, "_sync_pick_ids_to_tasks", None)
+            if callable(sync):
+                sync(v_id, a_id)
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
+            pass
+
+    def _pick_first_url(self) -> str:
+        """픽 대상 선두 URL — _pick_targets 우선, 없으면 현 분석/입력 URL."""
+        targets = getattr(self, "_pick_targets", None) or []
+        if targets:
+            first = getattr(targets[0], "url", targets[0])
+            if first:
+                return str(first)
+        base = getattr(self, "base_anim_url", "") or ""
+        if base:
+            return str(base)
+        try:
+            url = self.action_bar.url_input.text().strip()
+        except Exception:  # noqa: BLE001 — 입력창 접근 실패 시 빈값
+            url = ""
+        return str(url or "")
+
+    def _sync_pick_ids_to_tasks(self, v_id: str, a_id: str, first_url: str = "") -> None:
+        """픽 ID를 매칭 태스크·배치에 기록하고 카드를 갱신한다 (확정/실시간 공용)."""
+        if not first_url:
+            pick_first = getattr(self, "_pick_first_url", None)
+            if callable(pick_first):
+                first_url = pick_first()
+            else:  # 최소 계약 테스트용 SimpleNamespace 호환 — 타깃 직접 해석
+                targets = getattr(self, "_pick_targets", None) or []
+                if targets:
+                    first_url = str(getattr(targets[0], "url", targets[0]) or "")
+        if not first_url or not hasattr(self, "task_manager"):
+            return
+        try:
+            from minint.ui.task_card_text import _resolve_pick_ids
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 원값
+            _resolve_pick_ids = None
+        for t in self.task_manager.list_tasks():
+            if not t.url:
+                continue
+            if t.url == first_url or (
+                t.url in first_url or first_url in t.url
+            ):
+                if _resolve_pick_ids is not None:
+                    try:
+                        _rv, _ra = _resolve_pick_ids(
+                            t.v_list, t.a_list, v_id, a_id
+                        )
+                    except Exception:  # noqa: BLE001 — 분해 실패 시 원값
+                        _rv, _ra = v_id, a_id
+                else:
+                    _rv, _ra = v_id, a_id
+                t.selected_v_id = _rv
+                t.selected_a_id = _ra
+                try:
+                    from minint.ui.task_card_console import refresh_task_card
+
+                    refresh_task_card(self.console, t)
+                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    pass
+        try:
+            from minint.ui.task_card_console import refresh_batch_card
+
+            seen: set = set()
+            for t in self.task_manager.list_tasks():
+                batch = self.task_manager.batch_of_task(t.task_id)
+                if batch is None or batch.batch_id in seen:
+                    continue
+                if not batch.source_url:
+                    continue
+                if batch.source_url == first_url or (
+                    first_url
+                    and (
+                        batch.source_url in first_url
+                        or first_url in batch.source_url
+                    )
+                ):
+                    seen.add(batch.batch_id)
+                    members = self.task_manager.batch_members(batch.batch_id)
+                    for m in members:
+                        if _resolve_pick_ids is not None:
+                            try:
+                                _mrv, _mra = _resolve_pick_ids(
+                                    m.v_list, m.a_list, v_id, a_id
+                                )
+                            except Exception:  # noqa: BLE001 — 분해 실패 시 원값
+                                _mrv, _mra = v_id, a_id
+                        else:
+                            _mrv, _mra = v_id, a_id
+                        m.selected_v_id = _mrv
+                        m.selected_a_id = _mra
+                    refresh_batch_card(self.console, batch, members)
+        except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
             pass
 
     def _clear_pick_key_handler(self) -> None:
@@ -3575,73 +3668,12 @@ class MainWindow(QMainWindow):
                     "url": first_url, "v": v_id, "a": a_id}
             except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
                 pass
-        # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 구 버전이 분석카드
-        # 2행(_replace_analysis_stream_spec)에 하던 일을 태스크 카드에도 한다.
-        # 결합형 ID('303+249-drc')는 V/A 목록에서 분해한 resolved로 기록한다.
-        # 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
-        # 배치 멤버는 source_url 매칭으로 전원 기록 + 부모 카드 갱신.
-        if first_url and hasattr(self, "task_manager"):
-            try:
-                from minint.ui.task_card_text import _resolve_pick_ids
-            except Exception:  # noqa: BLE001 — 임포트 실패 시 원값
-                _resolve_pick_ids = None
-            for t in self.task_manager.list_tasks():
-                if not t.url:
-                    continue
-                if t.url == first_url or (
-                    t.url in first_url or first_url in t.url
-                ):
-                    if _resolve_pick_ids is not None:
-                        try:
-                            _rv, _ra = _resolve_pick_ids(
-                                t.v_list, t.a_list, v_id, a_id
-                            )
-                        except Exception:  # noqa: BLE001 — 분해 실패 시 원값
-                            _rv, _ra = v_id, a_id
-                    else:
-                        _rv, _ra = v_id, a_id
-                    t.selected_v_id = _rv
-                    t.selected_a_id = _ra
-                    try:
-                        from minint.ui.task_card_console import refresh_task_card
-
-                        refresh_task_card(self.console, t)
-                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                        pass
-            try:
-                from minint.ui.task_card_console import refresh_batch_card
-
-                seen: set = set()
-                for t in self.task_manager.list_tasks():
-                    batch = self.task_manager.batch_of_task(t.task_id)
-                    if batch is None or batch.batch_id in seen:
-                        continue
-                    if not batch.source_url:
-                        continue
-                    if batch.source_url == first_url or (
-                        first_url
-                        and (
-                            batch.source_url in first_url
-                            or first_url in batch.source_url
-                        )
-                    ):
-                        seen.add(batch.batch_id)
-                        members = self.task_manager.batch_members(batch.batch_id)
-                        for m in members:
-                            if _resolve_pick_ids is not None:
-                                try:
-                                    _mrv, _mra = _resolve_pick_ids(
-                                        m.v_list, m.a_list, v_id, a_id
-                                    )
-                                except Exception:  # noqa: BLE001 — 분해 실패 시 원값
-                                    _mrv, _mra = v_id, a_id
-                            else:
-                                _mrv, _mra = v_id, a_id
-                            m.selected_v_id = _mrv
-                            m.selected_a_id = _mra
-                        refresh_batch_card(self.console, batch, members)
-            except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
-                pass
+        # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 실시간(_refresh_pick_spec)과
+        # 같은 헬퍼로. 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
+        # 최소 계약 테스트(SimpleNamespace) 호환 — 헬퍼 없으면 저장까지만 수행.
+        sync = getattr(self, "_sync_pick_ids_to_tasks", None)
+        if callable(sync):
+            sync(v_id, a_id, first_url)
         self.update_ui_state()
 
     def _on_format_cancelled(self) -> None:

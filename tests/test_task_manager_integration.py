@@ -262,6 +262,43 @@ class TestCardActionDispatch:
         assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
         assert "(303+249-drc)" in win.console.te.toPlainText()
 
+    def test_pick_move_updates_task_card_live(self, win, qapp) -> None:
+        """피커 이동(_refresh_pick_spec)이 Enter 없이 1번 카드 L2를 갱신한다."""
+        from types import SimpleNamespace
+
+        from minint.core.task_model import DownloadTask, TaskState
+        from minint.ui.task_card_console import seed_task_card
+
+        url = "https://youtu.be/fmt_live"
+        t = DownloadTask(url=url, task_id="t_live", state=TaskState.READY)
+        t.v_list = [
+            {"format_id": "401", "height": 2160, "fps": 60, "vcodec": "av01"},
+            {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
+        ]
+        t.a_list = [
+            {"format_id": "251", "acodec": "opus"},
+            {"format_id": "249-drc", "acodec": "opus"},
+        ]
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        assert "(401+251)" in win.console.te.toPlainText()
+
+        win.action_bar.url_input.setText(url)
+        win.base_anim_url = url
+        win._pick_targets = [url]
+        win._extracted_seq = 7
+        win._format_picker_controller = SimpleNamespace(
+            selected_video_id="303",
+            selected_audio_id="249-drc",
+            _data_seq=7,
+        )
+        win._refresh_pick_spec()
+        qapp.processEvents()
+
+        assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
+        assert "(303+249-drc)" in win.console.te.toPlainText()
+
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
 
