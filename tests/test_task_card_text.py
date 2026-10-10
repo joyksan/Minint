@@ -1,0 +1,182 @@
+### test_task_card_text.py - 콘솔 네이티브 태스크 카드 조판 단위 테스트
+"""규격 원본: tasks/preview/task_button_proposal.html (ASCII 7버튼 확정안).
+
+- 5대 상태별 4행 문자열·버튼 슬롯·클릭 구간·무반응 집합을 고정한다.
+- 게이지 바는 정본(`_log_bar`)과 동일함을 단언한다 (복제 방지).
+- spans는 join하면 행 문자열과 일치해야 한다 (색 어긋남 방지).
+"""
+from __future__ import annotations
+
+from minint.core.diagnostics.log_emitter_service import _log_bar
+from minint.core.task_model import DownloadTask, TaskState
+from minint.ui.task_card_text import (
+    button_zones,
+    card_spans,
+    noop_actions,
+    render_buttons,
+    render_task_card,
+    toggle_action,
+    toggle_glyph,
+)
+
+
+def _task(**kwargs) -> DownloadTask:
+    base = {
+        "url": "https://youtu.be/k9Xm2P80aL",
+        "task_id": "k9Xm2P80aL",
+        "platform": "YOUTUBE",
+        "author": "Studio 4SHOP",
+        "title": "지하 70m 승강장의 기묘한 역 도아이역",
+        "resolution": "1080p60",
+        "kind": "VOD",
+        "vcodec": "AV1 2.8M",
+        "acodec": "OPUS 128k",
+        "format_id": "401+251",
+    }
+    base.update(kwargs)
+    return DownloadTask(**base)
+
+
+class TestToggle:
+    def test_downloading_shows_pause(self) -> None:
+        assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
+        assert toggle_action(TaskState.DOWNLOADING) == "pause"
+
+    def test_others_show_go(self) -> None:
+        for st in (
+            TaskState.QUEUED,
+            TaskState.ANALYZING,
+            TaskState.READY,
+            TaskState.PAUSED,
+        ):
+            assert toggle_glyph(st) == "[>]"
+
+    def test_toggle_action_per_state(self) -> None:
+        assert toggle_action(TaskState.READY) == "start"
+        assert toggle_action(TaskState.PAUSED) == "start"
+        assert toggle_action(TaskState.FINISHED) == "play"
+        assert toggle_action(TaskState.FAILED) == "retry"
+        assert toggle_action(TaskState.ABORTED) == "retry"
+
+
+class TestButtonsRow:
+    def test_ready_row(self) -> None:
+        assert render_buttons(TaskState.READY) == "[>] [R] [/] [=] [url] [fmt] [x]"
+
+    def test_downloading_row(self) -> None:
+        assert render_buttons(TaskState.DOWNLOADING) == "[P] [R] [/] [=] [url] [fmt] [x]"
+
+    def test_finished_paused_failed_rows(self) -> None:
+        expected = "[>] [R] [/] [=] [url] [fmt] [x]"
+        for st in (TaskState.FINISHED, TaskState.PAUSED, TaskState.FAILED):
+            assert render_buttons(st) == expected
+
+
+class TestButtonZones:
+    def test_zones_cover_buttons_in_order(self) -> None:
+        row = render_buttons(TaskState.READY)
+        zones = button_zones(TaskState.READY)
+        assert [a for a, _, _ in zones] == [
+            "start",
+            "retry",
+            "folder",
+            "log",
+            "copy",
+            "options",
+            "abort",
+        ]
+        for action, start, end in zones:
+            assert row[start:end] in ("[>]", "[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
+        spans = sorted(zones, key=lambda z: z[1])
+        for (_, _, e1), (_, s2, _) in zip(spans, spans[1:]):
+            assert e1 <= s2
+
+    def test_downloading_toggle_zone_is_pause(self) -> None:
+        row = render_buttons(TaskState.DOWNLOADING)
+        action, start, end = button_zones(TaskState.DOWNLOADING)[0]
+        assert (action, row[start:end]) == ("pause", "[P]")
+
+
+class TestNoop:
+    def test_retry_dead_until_content(self) -> None:
+        for st in (
+            TaskState.QUEUED,
+            TaskState.ANALYZING,
+            TaskState.READY,
+            TaskState.DOWNLOADING,
+        ):
+            assert "retry" in noop_actions(st)
+        for st in (TaskState.FINISHED, TaskState.PAUSED, TaskState.FAILED):
+            assert "retry" not in noop_actions(st)
+
+    def test_options_only_around_analysis(self) -> None:
+        for st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
+            assert "options" not in noop_actions(st)
+        for st in (
+            TaskState.DOWNLOADING,
+            TaskState.FINISHED,
+            TaskState.PAUSED,
+            TaskState.FAILED,
+        ):
+            assert "options" in noop_actions(st)
+
+
+class TestCardLines:
+    def test_ready_card(self) -> None:
+        l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
+        assert l1 == "[Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
+        assert l2 == "▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
+        assert l3 == f"{'┈' * 16} · ready · [k9Xm2P80aL]"
+        assert l4 == "[>] [R] [/] [=] [url] [fmt] [x]"
+
+    def test_downloading_bar_matches_canonical(self) -> None:
+        t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
+        _, _, l3, _ = render_task_card(t)
+        assert l3.startswith(_log_bar(0.45, 16))
+        assert "14.8 MB/s" in l3
+        assert l3.endswith("[k9Xm2P80aL]")
+
+    def test_finished_card(self) -> None:
+        t = _task(state=TaskState.FINISHED, file_size=14889779)
+        _, _, l3, _ = render_task_card(t)
+        assert l3 == f"{'━' * 16} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
+
+    def test_paused_card(self) -> None:
+        t = _task(state=TaskState.PAUSED, progress_pct=38.0)
+        _, _, l3, _ = render_task_card(t)
+        assert l3.startswith(_log_bar(0.38, 16))
+        assert "paused" in l3
+
+    def test_failed_card(self) -> None:
+        t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
+        _, _, l3, _ = render_task_card(t)
+        assert l3 == f"{'┈' * 16} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
+
+    def test_title_falls_back_to_url(self) -> None:
+        t = DownloadTask(url="https://youtu.be/abc", task_id="abc")
+        assert render_task_card(t)[0] == "https://youtu.be/abc"
+
+
+class TestCardSpans:
+    def test_spans_join_back_to_lines(self) -> None:
+        for st in TaskState:
+            t = _task(state=st, progress_pct=38.0, speed="1.0 MB/s")
+            lines = render_task_card(t)
+            for line, spans in zip(lines, card_spans(t)):
+                assert "".join(text for text, _ in spans) == line
+
+    def test_paused_bar_tinted_warn(self) -> None:
+        t = _task(state=TaskState.PAUSED, progress_pct=38.0)
+        roles = [role for _, role in card_spans(t)[2]]
+        assert "warn" in roles
+        assert "bar_filled" not in roles
+
+    def test_downloading_bar_uses_canonical_roles(self) -> None:
+        t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0)
+        roles = [role for _, role in card_spans(t)[2]]
+        assert "bar_filled" in roles
+        assert "bar_head" in roles
+
+    def test_buttons_are_info_role(self) -> None:
+        t = _task(state=TaskState.READY)
+        assert {role for _, role in card_spans(t)[3]} == {"info", "value"}

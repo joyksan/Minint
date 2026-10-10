@@ -1,0 +1,224 @@
+### task_card_text.py - 콘솔 네이티브 태스크 카드 4줄 조판 (순수 함수)
+"""개별 다운로드 태스크의 4줄 카드 텍스트를 조판한다.
+
+- 규격 원본: `tasks/preview/task_button_proposal.html` (ASCII 7버튼 확정안).
+- Qt·QSS에 의존하지 않는다 — 반환은 문자열·역할·문자 구간뿐이며,
+  실제 색 투영(`_role_color`)과 제자리 갱신(`component_id`)은 렌더 계층이 담당한다.
+- 게이지 바는 정본(`log_emitter_service._log_bar`·`bar_spans`)을 재사용한다. 복제 금지.
+- 버튼은 전 상태 상시 병기한다. 해당 없는 조작은 무반응(no-op)이며,
+  판정은 `noop_actions()`가, 클릭 구간은 `button_zones()`가 제공한다.
+
+Spans 역할 어휘는 `log_console._ROLE_COLORS`를 따른다. 단 `info` 역할
+(버튼·상태 텍스트, `#b0b6bc`)은 배선 Slice에서 매핑에 추가한다.
+"""
+from __future__ import annotations
+
+from minint.core.diagnostics.log_emitter_service import (
+    _log_bar,
+    _log_pct,
+    bar_spans,
+)
+from minint.core.task_model import DownloadTask, TaskState
+
+BAR_WIDTH = 16
+BUTTON_GAP = " "
+
+# 4행 고정 슬롯: [토글] [R] [/] [=] [url] [fmt] [x] (단일 공백 구분)
+_FIXED_BUTTONS = ("[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
+_BUTTON_ACTION = {
+    "[R]": "retry",
+    "[/]": "folder",
+    "[=]": "log",
+    "[url]": "copy",
+    "[fmt]": "options",
+    "[x]": "abort",
+}
+
+# 종류 → spans 역할 (theme LOG_COLOR_*와 1:1)
+_KIND_ROLE = {
+    "VOD": "accent",
+    "SHORTS": "kind_shorts",
+    "LIVE": "kind_live",
+    "PLAYLIST": "kind_playlist",
+}
+
+# 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
+_FORMAT_LIVE_STATES = frozenset(
+    {TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY}
+)
+# 받을 내용이 없어 [R]이 무반응인 구간
+_RETRY_DEAD_STATES = frozenset(
+    {TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY, TaskState.DOWNLOADING}
+)
+
+
+def toggle_glyph(state: TaskState) -> str:
+    """1슬롯 토글 글리프 — 다운로드 중에만 [P], 나머지는 [>]."""
+    return "[P]" if state == TaskState.DOWNLOADING else "[>]"
+
+
+def toggle_action(state: TaskState) -> str:
+    """1슬롯 액션 — 상태별 go 의미."""
+    if state == TaskState.DOWNLOADING:
+        return "pause"
+    if state == TaskState.FINISHED:
+        return "play"
+    if state in (TaskState.FAILED, TaskState.ABORTED):
+        return "retry"
+    return "start"
+
+
+def render_buttons(state: TaskState) -> str:
+    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, 단일 공백 구분."""
+    return BUTTON_GAP.join((toggle_glyph(state), *_FIXED_BUTTONS))
+
+
+def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
+    """4행 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장."""
+    row = render_buttons(state)
+    labels = (toggle_glyph(state), *_FIXED_BUTTONS)
+    actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in _FIXED_BUTTONS))
+    zones = []
+    pos = 0
+    for label, action in zip(labels, actions):
+        start = row.index(label, pos)
+        zones.append((action, start, start + len(label)))
+        pos = start + len(label)
+    return tuple(zones)
+
+
+def noop_actions(state: TaskState) -> frozenset[str]:
+    """무반응 액션 집합 — 자리는 유지하고 클릭만 무시한다."""
+    noop = set()
+    if state in _RETRY_DEAD_STATES:
+        noop.add("retry")
+    if state not in _FORMAT_LIVE_STATES:
+        noop.add("options")
+    return frozenset(noop)
+
+
+def _fmt_size(file_size: int) -> str:
+    """바이트 → '14.2 MB' (FINISHED 3행용, 0 이하면 빈 문자열)."""
+    if file_size <= 0:
+        return ""
+    return f"{file_size / (1024 * 1024):.1f} MB"
+
+
+def _line1(task: DownloadTask) -> str:
+    author = f"[{task.author}]" if task.author else ""
+    title = task.title or task.url
+    return f"{author} · {title}" if author else title
+
+
+def _line2(task: DownloadTask) -> str:
+    res = task.resolution or "-"
+    kind = (task.kind or "").upper()
+    codecs = [c for c in (task.vcodec, task.acodec) if c]
+    codec_str = " · ".join(codecs)
+    if task.format_id:
+        codec_str = f"{codec_str} ({task.format_id})" if codec_str else f"({task.format_id})"
+    parts = [f"▪ {res}", kind, codec_str]
+    return " ".join(p for p in parts if p)
+
+
+def _line3(task: DownloadTask) -> str:
+    tid = f"[{task.task_id}]"
+    st = task.state
+    if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
+        word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
+            st, "ready"
+        )
+        return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
+    if st == TaskState.DOWNLOADING:
+        bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
+        tail = [p for p in (task.speed, task.eta) if p] or ["downloading..."]
+        return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
+    if st == TaskState.FINISHED:
+        size = _fmt_size(task.file_size)
+        word = f"finished ({size})" if size else "finished"
+        return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word} · {tid}"
+    if st == TaskState.PAUSED:
+        bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
+        return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
+    err = task.error_msg or st.value.lower()
+    return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
+
+
+def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
+    """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼)."""
+    return (_line1(task), _line2(task), _line3(task), render_buttons(task.state))
+
+
+def _bar_spans_for(state: TaskState, frac: float) -> list[tuple[str, str]]:
+    """게이지 spans — PAUSED만 warn 착색, 나머지는 정본 역할."""
+    if state == TaskState.PAUSED:
+        gauge = _log_bar(frac, BAR_WIDTH)
+        filled = gauge.count("━")
+        head = gauge.count("╸")
+        empty = gauge.count("┈")
+        out = []
+        if filled:
+            out.append(("━" * filled, "warn"))
+        if head:
+            out.append(("╸" * head, "warn"))
+        if empty:
+            out.append(("┈" * empty, "bar_empty"))
+        return out
+    return list(bar_spans(frac, BAR_WIDTH))
+
+
+def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
+    """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다."""
+    st = task.state
+    lines = render_task_card(task)
+
+    kind = (task.kind or "").upper()
+    l2_lead = f"▪ {task.resolution or '-'} "
+    l2_kind = f"{kind} " if kind else ""
+    codecs = [c for c in (task.vcodec, task.acodec) if c]
+    codec_str = " · ".join(codecs)
+    if task.format_id:
+        codec_str = f"{codec_str} ({task.format_id})" if codec_str else f"({task.format_id})"
+    spans_l2 = [
+        (l2_lead, "lead"),
+        (l2_kind, _KIND_ROLE.get(kind, "dim")),
+        (codec_str, "dim"),
+    ]
+
+    l3, l4 = lines[2], lines[3]
+    spans_l4 = []
+    for i, (action, start, end) in enumerate(button_zones(st)):
+        if i:
+            spans_l4.append((BUTTON_GAP, "value"))
+        spans_l4.append((l4[start:end], "info"))
+
+    return (
+        ([(lines[0], "value")] if lines[0] else []),
+        [s for s in spans_l2 if s[0]],
+        _line3_spans(task, l3),
+        spans_l4,
+    )
+
+
+def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
+    """3행 spans — 바 구간 + 상태 텍스트 분리."""
+    st = task.state
+    tid = f"[{task.task_id}]"
+    head, sep, _ = line.partition(tid)
+    spans: list[tuple[str, str]] = []
+    if st in (TaskState.DOWNLOADING, TaskState.PAUSED, TaskState.FINISHED):
+        frac = 1.0 if st == TaskState.FINISHED else task.progress_pct / 100.0
+        spans.extend(_bar_spans_for(st, frac))
+        rest = head[BAR_WIDTH:]
+        role = "value"
+    else:
+        spans.extend(_bar_spans_for(st, 0.0))
+        rest = head[BAR_WIDTH:]
+        role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "info"
+    rest = rest.removesuffix(" · ")
+    if rest:
+        spans.append((rest, role))
+    if sep:
+        spans.append((" · ", "subtle"))
+        spans.append((tid, "dim"))
+    return [s for s in spans if s[0]]
