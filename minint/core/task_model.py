@@ -1,0 +1,167 @@
+### task_model.py - 개별 다운로드 태스크 도메인 모델
+"""다중 다운로드 파이프라인의 개별 작업 상태 및 메타데이터 엔티티.
+
+Core 계층의 순수 파이썬 데이터클래스로 정의되며, UI나 Qt에 의존하지 않는다.
+상태 전이 유효성 검증 및 Plan [18] HistoryStore 연계 직렬화 계약을 제공한다.
+"""
+from __future__ import annotations
+
+import datetime
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class TaskState(Enum):
+    """개별 태스크의 상태 머신."""
+
+    QUEUED = "QUEUED"            # 대기열 진입 (대기 중)
+    ANALYZING = "ANALYZING"      # URL 메타데이터 분석 중
+    READY = "READY"              # 분석 완료 (다운로드 준비 완료)
+    DOWNLOADING = "DOWNLOADING"  # 다운로드 진행 중
+    PAUSED = "PAUSED"            # 일시정지됨
+    FINISHED = "FINISHED"        # 다운로드 완료
+    FAILED = "FAILED"            # 실패 / 에러 발생
+    ABORTED = "ABORTED"          # 사용자 취소 / 중단
+
+
+class InvalidStateTransitionError(ValueError):
+    """허용되지 않은 태스크 상태 전이 시도 시 발생하는 예외."""
+
+
+# 허용된 상태 전이 매트릭스 (현재 상태 -> 전이 가능한 다음 상태 집합)
+_ALLOWED_TRANSITIONS: dict[TaskState, set[TaskState]] = {
+    TaskState.QUEUED: {
+        TaskState.ANALYZING,
+        TaskState.READY,
+        TaskState.DOWNLOADING,
+        TaskState.ABORTED,
+    },
+    TaskState.ANALYZING: {
+        TaskState.READY,
+        TaskState.FAILED,
+        TaskState.ABORTED,
+    },
+    TaskState.READY: {
+        TaskState.DOWNLOADING,
+        TaskState.ANALYZING,     # 재분석 / 포맷 재선택
+        TaskState.ABORTED,
+    },
+    TaskState.DOWNLOADING: {
+        TaskState.PAUSED,
+        TaskState.FINISHED,
+        TaskState.FAILED,
+        TaskState.ABORTED,
+    },
+    TaskState.PAUSED: {
+        TaskState.DOWNLOADING,   # 재개
+        TaskState.ABORTED,
+    },
+    TaskState.FINISHED: {
+        TaskState.DOWNLOADING,   # 재다운로드
+        TaskState.READY,
+    },
+    TaskState.FAILED: {
+        TaskState.ANALYZING,     # 재분석
+        TaskState.DOWNLOADING,   # 재시도
+        TaskState.READY,
+        TaskState.ABORTED,
+    },
+    TaskState.ABORTED: {
+        TaskState.QUEUED,        # 재기동
+        TaskState.ANALYZING,
+        TaskState.READY,
+        TaskState.DOWNLOADING,
+    },
+}
+
+
+def _now() -> datetime.datetime:
+    """타임존 aware 현재 시각."""
+    return datetime.datetime.now().astimezone()
+
+
+@dataclass
+class DownloadTask:
+    """개별 다운로드 작업의 생명주기와 메타데이터를 소유하는 도메인 엔티티."""
+
+    url: str
+    task_id: str = field(default_factory=lambda: f"task_{uuid.uuid4().hex[:8]}")
+    state: TaskState = TaskState.QUEUED
+
+    # 미디어 메타데이터
+    platform: str = ""           # "YOUTUBE", "CHZZK", "SOOP" 등
+    title: str = ""
+    author: str = ""
+    resolution: str = ""         # "1080p60", "720p" 등
+    kind: str = ""               # "vod", "shorts", "live" 등
+    vcodec: str = ""
+    acodec: str = ""
+    format_id: str = ""          # "399+251", "1080p" 등
+
+    # 파일 및 진행률
+    file_path: str = ""
+    file_size: int = 0           # 바이트 단위
+    progress_pct: float = 0.0    # 0.0 ~ 100.0
+    speed: str = ""
+    eta: str = ""
+    error_msg: str = ""
+
+    # 시간 기록
+    created_at: datetime.datetime = field(default_factory=_now)
+    finished_at: datetime.datetime | None = None
+
+    # 원시 분석 데이터 (선택 포맷 및 상세)
+    info: dict = field(default_factory=dict)
+    v_list: list = field(default_factory=list)
+    a_list: list = field(default_factory=list)
+    selected_v_id: str | None = None
+    selected_a_id: str | None = None
+
+    def transition_to(self, new_state: TaskState) -> None:
+        """상태 전이 수행 및 타임스탬프 갱신.
+
+        허용되지 않은 전이 시 InvalidStateTransitionError 발생.
+        """
+        if new_state == self.state:
+            return
+
+        allowed = _ALLOWED_TRANSITIONS.get(self.state, set())
+        if new_state not in allowed:
+            raise InvalidStateTransitionError(
+                f"Invalid transition from {self.state.name} to {new_state.name} (task_id: {self.task_id})"
+            )
+
+        self.state = new_state
+        if new_state in (TaskState.FINISHED, TaskState.FAILED, TaskState.ABORTED):
+            self.finished_at = _now()
+        elif new_state == TaskState.DOWNLOADING and self.finished_at is not None:
+            # 재시작 시 완료 시각 초기화
+            self.finished_at = None
+
+    def update_progress(self, pct: float, speed: str = "", eta: str = "") -> None:
+        """진행률 및 속도 갱신."""
+        self.progress_pct = max(0.0, min(100.0, float(pct)))
+        if speed:
+            self.speed = str(speed)
+        if eta:
+            self.eta = str(eta)
+
+    def to_history_record(self) -> dict:
+        """Plan [18] SQLite HistoryStore 연계용 직렬화 레코드 딕셔너리."""
+        codecs = [c for c in (self.vcodec, self.acodec) if c and c != "-"]
+        codec_str = " + ".join(codecs) if codecs else ""
+        return {
+            "task_id": self.task_id,
+            "url": self.url,
+            "title": self.title,
+            "author": self.author,
+            "platform": self.platform,
+            "quality": self.resolution,
+            "codec": codec_str,
+            "file_path": self.file_path,
+            "file_size": self.file_size,
+            "status": self.state.value,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "finished_at": self.finished_at.isoformat() if self.finished_at else None,
+        }
