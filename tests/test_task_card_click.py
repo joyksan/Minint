@@ -270,3 +270,105 @@ class TestBatchClickChain:
             assert calls == []
         finally:
             _close_te(te)
+
+
+def _hover(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
+    from PySide6.QtWidgets import QApplication
+
+    block = te.document().begin()
+    target = None
+    while block.isValid():
+        if block.text() == row_text:
+            target = block
+            break
+        block = block.next()
+    assert target is not None, "4행 블록을 찾지 못했다"
+    cursor = QTextCursor(target)
+    cursor.setPosition(target.position() + char_offset_in_l4)
+    rect = te.cursorRect(cursor)
+    pos = rect.center()
+    ev = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(pos),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    te.mouseMoveEvent(ev)
+    QApplication.instance().processEvents()
+    return ev
+
+
+def _fake_hover_win(te: GridTextEdit, task: DownloadTask, console: ConciseLogConsole):
+    from minint.ui.main_window import MainWindow
+
+    tm = SimpleNamespace(get_task=lambda tid: task if tid == task.task_id else None)
+    fake = SimpleNamespace(
+        te_concise=te,
+        task_manager=tm,
+        console=console,
+    )
+    fake._clear_task_hover = lambda: MainWindow._clear_task_hover(fake)
+    te.task_hover_handler = lambda pos: MainWindow._on_task_hover(fake, pos)
+    return fake
+
+
+def _seeded_hover_te(task: DownloadTask, qapp):
+    from PySide6.QtWidgets import QApplication
+
+    te = GridTextEdit()
+    te.resize(1600, 900)
+    te.show()
+    QApplication.instance().processEvents()
+    console = ConciseLogConsole(te)
+    seed_task_card(console, task)
+    QApplication.instance().processEvents()
+    return te, console
+
+
+class TestHoverChain:
+    def test_fmt_hover_shows_tooltip_and_highlight(self, qapp) -> None:
+        from PySide6.QtWidgets import QToolTip
+
+        task = _task()
+        te, console = _seeded_hover_te(task, qapp)
+        try:
+            _fake_hover_win(te, task, console)
+            row = render_button_row(task.state)
+            _hover(te, row.index("[fmt]") + 1, row)
+            assert QToolTip.text() == "Choose format"
+            l4 = next(
+                e for e in console._buffer
+                if e.get("component_id") == f"card_{task.task_id}#l4"
+            )
+            assert ("[fmt]", "pick_sel") in l4["spans"]
+        finally:
+            from PySide6.QtWidgets import QToolTip as _QTT
+
+            _QTT.hideText()
+            _close_te(te)
+
+    def test_gap_hover_clears(self, qapp) -> None:
+        from PySide6.QtWidgets import QToolTip
+
+        task = _task()
+        te, console = _seeded_hover_te(task, qapp)
+        try:
+            fake = _fake_hover_win(te, task, console)
+            row = render_button_row(task.state)
+            _hover(te, row.index("[fmt]") + 1, row)
+            assert QToolTip.text() == "Choose format"
+            assert fake._hover_key is not None
+            _hover(te, row.index("] [") + 1, row)
+            assert fake._hover_key is None
+            l4 = next(
+                e for e in console._buffer
+                if e.get("component_id") == f"card_{task.task_id}#l4"
+            )
+            assert ("[fmt]", "info") in l4["spans"]
+            assert all(role != "pick_sel" for _, role in l4["spans"])
+        finally:
+            from PySide6.QtWidgets import QToolTip as _QTT
+
+            _QTT.hideText()
+            _close_te(te)

@@ -124,11 +124,19 @@ class GridTextEdit(QTextEdit):
         self.pick_click_handler = None
         # 태스크 카드 4행 클릭 콜백 — MainWindow가 설정. (pos) -> bool, 소비 시 True.
         self.task_click_handler = None
+        # 태스크 카드 4행 호버 콜백 — MainWindow가 설정. (pos) -> 구역 안이면 True.
+        self.task_hover_handler = None
         # ENTRY 모드 여부 — 호버 포인터 범위 판정용 (설정/해제는 MainWindow).
         self.pick_entry_mode = False
         self.setMouseTracking(True)
 
     def mousePressEvent(self, event):
+        try:
+            from PySide6.QtWidgets import QToolTip
+
+            QToolTip.hideText()
+        except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
+            pass
         task_handler = getattr(self, "task_click_handler", None)
         if task_handler is not None and event.button() == Qt.MouseButton.LeftButton:
             try:
@@ -157,18 +165,29 @@ class GridTextEdit(QTextEdit):
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
         try:
-            if getattr(self, "pick_click_handler", None) is None:
+            if getattr(self, "pick_click_handler", None) is not None:
+                if event.buttons() != Qt.MouseButton.NoButton:
+                    return  # 드래그 선택 중에는 커서 고정 (선택 방해 금지)
+                cursor = self.cursorForPosition(event.pos())
+                block = cursor.block()
+                if not block.isValid():
+                    return
+                ri = getattr(block.userData(), "row_index", None)
+                if pick_hover_pointer(ri, cursor.positionInBlock(),
+                                      bool(getattr(self, "pick_entry_mode", False))):
+                    self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+                else:
+                    self.viewport().unsetCursor()
+                return
+            hover = getattr(self, "task_hover_handler", None)
+            if hover is None or event.buttons() != Qt.MouseButton.NoButton:
                 self.viewport().unsetCursor()
                 return
-            if event.buttons() != Qt.MouseButton.NoButton:
-                return  # 드래그 선택 중에는 커서 고정 (선택 방해 금지)
-            cursor = self.cursorForPosition(event.pos())
-            block = cursor.block()
-            if not block.isValid():
-                return
-            ri = getattr(block.userData(), "row_index", None)
-            if pick_hover_pointer(ri, cursor.positionInBlock(),
-                                  bool(getattr(self, "pick_entry_mode", False))):
+            try:
+                in_zone = bool(hover(event.pos()))
+            except Exception:  # noqa: BLE001 — 호버 실패는 기본 커서
+                in_zone = False
+            if in_zone:
                 self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
             else:
                 self.viewport().unsetCursor()

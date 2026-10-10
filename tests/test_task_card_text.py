@@ -12,15 +12,19 @@ from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.task_card_text import (
     BAR_WIDTH,
     TUI_PREFIX,
+    batch_button_zones,
+    batch_card_spans,
     button_zones,
     card_spans,
     display_id,
     noop_actions,
+    render_batch_button_row,
     render_button_row,
     render_buttons,
     render_task_card,
     toggle_action,
     toggle_glyph,
+    tooltip_for,
 )
 
 
@@ -629,3 +633,50 @@ class TestCardSpans:
     def test_buttons_are_info_role(self) -> None:
         t = _task(state=TaskState.READY)
         assert {role for _, role in card_spans(t)[3]} == {"info", "value"}
+
+
+class TestTooltip:
+    def test_toggle_labels_by_action(self) -> None:
+        assert tooltip_for("start", "[>]") == "Start download"
+        assert tooltip_for("pause", "[P]") == "Pause download"
+        assert tooltip_for("play", "[>]") == "Play file"
+        assert tooltip_for("retry", "[>]") == "Retry download"
+
+    def test_fixed_buttons(self) -> None:
+        assert tooltip_for("retry", "[R]") == "Retry failed items"
+        assert tooltip_for("folder", "[/]") == "Open folder"
+        assert tooltip_for("log", "[=]") == "Show log"
+        assert tooltip_for("copy", "[url]") == "Copy URL"
+        assert tooltip_for("options", "[fmt]") == "Choose format"
+        assert tooltip_for("select", "[sel]") == "Select entries"
+        assert tooltip_for("abort", "[x]") == "Remove"
+
+    def test_unknown_is_empty(self) -> None:
+        assert tooltip_for("nope", "[?]") == ""
+        assert tooltip_for("", "") == ""
+
+
+class TestHoverSpans:
+    def test_hovered_button_uses_pick_sel(self) -> None:
+        from minint.core.task_model import TaskState as _ST
+
+        t = _task(state=_ST.READY)
+        zones = button_zones(_ST.READY)
+        idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "options")
+        spans = card_spans(t, idx)
+        l4 = [s for s in spans[3] if s[0]]
+        assert ("[fmt]", "pick_sel") in l4
+        assert {role for _, role in l4} <= {"pick_sel", "info", "value"}
+        lines = render_task_card(t)
+        assert "".join(text for text, _ in spans[3]) == lines[3]
+
+    def test_batch_hover(self) -> None:
+        from minint.core.task_model import BatchGroup, DownloadTask
+        from minint.core.task_model import TaskState as _ST
+
+        members = [DownloadTask(url="https://youtu.be/v1", task_id="m1")]
+        batch = BatchGroup(title="b", member_ids=["m1"])
+        zones = batch_button_zones(_ST.READY)
+        idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
+        spans = batch_card_spans(batch, members, idx)
+        assert ("[sel]", "pick_sel") in spans[3]

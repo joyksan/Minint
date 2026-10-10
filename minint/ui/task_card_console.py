@@ -38,10 +38,11 @@ def _write_batch_lines(
     batch: BatchGroup,
     members: list[DownloadTask],
     is_progress: bool,
+    hover_index: int | None = None,
 ) -> None:
     """배치 카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_batch_card(batch, members)
-    spans = batch_card_spans(batch, members)
+    spans = batch_card_spans(batch, members, hover_index)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -66,12 +67,13 @@ def seed_batch_card(
 
 
 def refresh_batch_card(
-    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
+    hover_index: int | None = None,
 ) -> None:
     """배치 카드 4줄 재조판 — 미시드는 무시한다."""
     if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
         return
-    _write_batch_lines(console, batch, members, True)
+    _write_batch_lines(console, batch, members, True, hover_index)
 
 
 def finalize_batch_card(
@@ -109,10 +111,11 @@ def task_id_from_slot(component_id: str | None) -> str | None:
     return None
 
 
-def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool) -> None:
+def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool,
+                 hover_index: int | None = None) -> None:
     """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_task_card(task)
-    spans = card_spans(task)
+    spans = card_spans(task, hover_index)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -138,14 +141,15 @@ def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
     _write_lines(console, task, True)
 
 
-def refresh_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
+def refresh_task_card(console: ConciseLogConsole, task: DownloadTask,
+                      hover_index: int | None = None) -> None:
     """카드 4줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다.
 
     시드된 적 없는 카드면 손대지 않는다 (LIVE 등 구 경로 보호).
     """
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
-    _write_lines(console, task, True)
+    _write_lines(console, task, True, hover_index)
 
 
 def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:

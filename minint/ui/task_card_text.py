@@ -117,6 +117,46 @@ def _hit(
     return None
 
 
+# 호버 영문 툴팁 — (액션, 라벨). 토글 1슬롯은 액션으로 갈린다
+# ([>] retry=재시도 시작 vs [R] retry=실패분 재시도).
+_TOGGLE_TIPS = {
+    "start": "Start download",
+    "pause": "Pause download",
+    "play": "Play file",
+    "retry": "Retry download",
+}
+_BUTTON_TIPS = {
+    "[R]": "Retry failed items",
+    "[/]": "Open folder",
+    "[=]": "Show log",
+    "[url]": "Copy URL",
+    "[fmt]": "Choose format",
+    "[sel]": "Select entries",
+    "[x]": "Remove",
+}
+_ACTION_TIPS = {
+    "start": "Start download",
+    "pause": "Pause download",
+    "play": "Play file",
+    "retry": "Retry",
+    "folder": "Open folder",
+    "log": "Show log",
+    "copy": "Copy URL",
+    "options": "Choose format",
+    "select": "Select entries",
+    "abort": "Remove",
+}
+
+
+def tooltip_for(action: str, label: str = "") -> str:
+    """호버 영문 툴팁 — 라벨 모르면 액션으로, 둘 다 모르면 빈 문자열."""
+    if label in ("[>]", "[P]"):
+        return _TOGGLE_TIPS.get(action, "")
+    if label in _BUTTON_TIPS:
+        return _BUTTON_TIPS[label]
+    return _ACTION_TIPS.get(action, "")
+
+
 # ── 배치 카드 (부모 1장) ──────────────────────────────────────
 # L1: 묶음 제목만 · L2: ▪ n/m · fin s fail f | 현재 제목(고정열)
 # L3: 바 + 상태어 · L4: 배치 버튼 ([fmt] 대신 [sel])
@@ -204,7 +244,7 @@ def batch_current_title(members: list[DownloadTask]) -> str:
     return ""
 
 
-def batch_card_spans(batch, members: list[DownloadTask]) -> tuple[list[tuple[str, str]], ...]:
+def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None) -> tuple[list[tuple[str, str]], ...]:
     """배치 4줄 spans — join하면 `render_batch_card`와 일치한다."""
     lines = render_batch_card(batch, members)
     bstate = batch_visual_state(members)
@@ -239,7 +279,7 @@ def batch_card_spans(batch, members: list[DownloadTask]) -> tuple[list[tuple[str
     for i, (action, start, end) in enumerate(batch_button_zones(bstate)):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
-        spans_l4.append((row[start:end], "info"))
+        spans_l4.append((row[start:end], "pick_sel" if i == hover_index else "info"))
     return (
         ([(TUI_PREFIX, "value"), (batch.title or "", "value")]),
         spans_l2 + [((lines[1].split(" | ", 1)[1] if " | " in lines[1] else ""), "value")],
@@ -798,8 +838,12 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
     return list(bar_spans(frac, BAR_WIDTH))
 
 
-def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
-    """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다."""
+def card_spans(task: DownloadTask, hover_index: int | None = None) -> tuple[list[tuple[str, str]], ...]:
+    """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다.
+
+    hover_index: 호버 중인 4행 버튼 슬롯 번호 — 해당 구간만 pick_sel
+    역할로 칠한다 (텍스트 불변, join 일치 유지).
+    """
     st = task.state
     lines = render_task_card(task)
 
@@ -832,7 +876,7 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     for i, (action, start, end) in enumerate(button_zones(st)):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
-        spans_l4.append((l4[start:end], "info"))
+        spans_l4.append((l4[start:end], "pick_sel" if i == hover_index else "info"))
 
     return (
         ([_header(task), (_line1(task), "value")] if lines[0] else []),

@@ -973,6 +973,8 @@ class MainWindow(QMainWindow):
         self.te_concise.log_clicked.connect(self._on_log_clicked)
         # [TaskCard] 4행 ASCII 버튼 클릭 → 태스크 액션 (pick 핸들러와 독립)
         self.te_concise.task_click_handler = self._on_task_card_click
+        # [TaskCard] 4행 호버 하이라이트+영문 툴팁 — 클릭 판정 재사용
+        self.te_concise.task_hover_handler = self._on_task_hover
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
@@ -999,6 +1001,12 @@ class MainWindow(QMainWindow):
         문자 오프셋으로 버튼 구간을 명중한다. 4행 본문과 다르면(클램프·
         구행) 손대지 않는다. 무반응 액션은 조용히 삼킨다.
         """
+        _clear_hover = getattr(self, "_clear_task_hover", None)
+        if callable(_clear_hover):
+            try:
+                _clear_hover()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
         try:
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
@@ -1057,6 +1065,135 @@ class MainWindow(QMainWindow):
             self._on_card_action_requested(action, tid)
             return True
         except Exception:  # noqa: BLE001 — 클릭 판정 실패는 무반응
+            return False
+
+    def _clear_task_hover(self) -> None:
+        """호버 하이라이트+툴팁 정리 — 이전 카드만 다시 그린다."""
+        try:
+            from PySide6.QtWidgets import QToolTip
+
+            QToolTip.hideText()
+        except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
+            pass
+        key = getattr(self, "_hover_key", None)
+        self._hover_key = None
+        if not key:
+            return
+        cid, _index = key
+        try:
+            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
+            )
+
+            if not hasattr(self, "task_manager"):
+                return
+            bid = batch_id_from_slot(cid)
+            if bid is not None:
+                batch = self.task_manager.get_batch(bid)
+                if batch is None:
+                    return
+                refresh_batch_card(
+                    self.console, batch, self.task_manager.batch_members(bid)
+                )
+                return
+            tid = task_id_from_slot(cid)
+            if tid is None:
+                return
+            task = self.task_manager.get_task(tid)
+            if task is None:
+                return
+            refresh_task_card(self.console, task)
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
+    def _on_task_hover(self, pos) -> bool:
+        """카드 4행 호버 — 하이라이트+영문 툴팁. 구역 안이면 True.
+
+        클릭 판정과 같은 구조 판독(userData+오프셋)이라 파싱이 없다.
+        같은 구역이면 재도색·재표시 없이 True만 돌린다.
+        """
+        try:
+            from PySide6.QtWidgets import QToolTip
+
+            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
+            )
+            from minint.ui.task_card_text import (
+                batch_button_zones,
+                batch_visual_state,
+                button_zones,
+                render_batch_button_row,
+                render_button_row,
+                tooltip_for,
+            )
+
+            te = self.te_concise
+            cursor = te.cursorForPosition(pos)
+            block = cursor.block()
+            hit = None
+            if block.isValid():
+                cid = getattr(block.userData(), "component_id", None)
+                if cid and str(cid).startswith("card_") and hasattr(self, "task_manager"):
+                    off = cursor.positionInBlock()
+                    row = block.text()
+                    bid = batch_id_from_slot(cid)
+                    if bid is not None:
+                        batch = self.task_manager.get_batch(bid)
+                        if batch is not None:
+                            members = self.task_manager.batch_members(bid)
+                            bstate = batch_visual_state(members)
+                            if row == render_batch_button_row(bstate):
+                                for i, (action, start, end) in enumerate(
+                                    batch_button_zones(bstate)
+                                ):
+                                    if start <= off < end:
+                                        hit = (cid, i, action, row[start:end])
+                                        break
+                    else:
+                        tid = task_id_from_slot(cid)
+                        if tid is not None:
+                            task = self.task_manager.get_task(tid)
+                            if task is not None and row == render_button_row(task.state):
+                                for i, (action, start, end) in enumerate(
+                                    button_zones(task.state)
+                                ):
+                                    if start <= off < end:
+                                        hit = (cid, i, action, row[start:end])
+                                        break
+            key = (hit[0], hit[1]) if hit is not None else None
+            if key == getattr(self, "_hover_key", None):
+                return key is not None
+            _clear_hover = getattr(self, "_clear_task_hover", None)
+            if callable(_clear_hover):
+                _clear_hover()
+            if hit is None:
+                return False
+            cid, index, action, label = hit
+            self._hover_key = key
+            bid = batch_id_from_slot(cid)
+            if bid is not None:
+                batch = self.task_manager.get_batch(bid)
+                if batch is not None:
+                    refresh_batch_card(
+                        self.console, batch,
+                        self.task_manager.batch_members(bid),
+                        hover_index=index,
+                    )
+            else:
+                task = self.task_manager.get_task(task_id_from_slot(cid))
+                if task is not None:
+                    refresh_task_card(self.console, task, hover_index=index)
+            tip = tooltip_for(action, label)
+            if tip:
+                QToolTip.showText(te.mapToGlobal(pos), tip, te)
+            return True
+        except Exception:  # noqa: BLE001 — 호버 판정 실패는 무반응
             return False
 
     def _on_card_action_requested(self, action: str, task_id: str) -> None:
