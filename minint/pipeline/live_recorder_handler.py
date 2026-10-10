@@ -237,6 +237,19 @@ def _remux_live_output(ctx, out_file):
         cmd = ["ffmpeg", "-y", "-i", out_file, "-c", "copy", staging]
     else:
         cmd = ["ffmpeg", "-y", "-i", out_file, *audio_cmd, staging]
+    if audio_cmd is not None:
+        # [변환 표시] 100% 뒤 인코딩 시간 동안 화면이 얼어붙는다 (실측) —
+        # 같은 슬롯에 `converting to ...`을 박고 바는 100%로 둔다.
+        try:
+            _cv = emit_dl(status="RUN", scope=platform_of_ctx(ctx),
+                           stage="LIVE",
+                           msg=f"converting to {target_ext}...",
+                           pct=100.0, bar_frac=1.0)
+            _cv.is_continuation = True
+            raw_log.raw("dl", _cv, to_tui=True,
+                        component_id=dl_slot(ctx), is_progress=True)
+        except Exception:  # noqa: BLE001, S110 — 표시 실패가 변환을 막지 않음
+            pass
     try:
         subprocess.run(cmd, capture_output=True, check=True, timeout=120, **spawn_kwargs())
         if not os.path.getsize(staging):

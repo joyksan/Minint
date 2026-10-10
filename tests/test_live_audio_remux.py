@@ -111,3 +111,59 @@ class TestRemuxAudioCommand:
             monkeypatch, tmp_path, _ctx("mp3", True, None))
         assert out is not None and out.endswith(".mp4"), out
         assert cmds[0].count("-vn") == 0
+
+
+class TestConvertingNotice:
+    """[변환 표시] 100% 뒤 인코딩 시간 — 슬롯에 converting을 박는다."""
+
+    def test_transcode_emits_converting(self, tmp_path, monkeypatch):
+        import subprocess
+        from types import SimpleNamespace
+
+        import minint.pipeline.live_recorder_handler as lr
+
+        src = tmp_path / "t_temp.ts"
+        src.write_bytes(b"x" * 64)
+
+        def _fake_run(cmd, **kw):
+            with open(cmd[-1], "wb") as f:
+                f.write(b"o" * 32)
+            return subprocess.CompletedProcess(args=cmd, returncode=0)
+
+        monkeypatch.setattr(subprocess, "run", _fake_run)
+        seen = []
+        monkeypatch.setattr(
+            lr.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True, "container": "mp3"},
+            _live_src_acodec="AAC")
+        out = lr._remux_live_output(ctx, str(src))
+        assert out is not None and out.endswith(".mp3"), out
+        conv = [e for e, k in seen
+                if k.get("to_tui") and "converting to mp3" in (e.msg or "")]
+        assert conv, "converting 표시 없음"
+        assert conv[0].bar_frac == 1.0
+
+    def test_copy_emits_no_converting(self, tmp_path, monkeypatch):
+        import subprocess
+        from types import SimpleNamespace
+
+        import minint.pipeline.live_recorder_handler as lr
+
+        src = tmp_path / "t_temp.ts"
+        src.write_bytes(b"x" * 64)
+
+        def _fake_run(cmd, **kw):
+            with open(cmd[-1], "wb") as f:
+                f.write(b"o" * 32)
+            return subprocess.CompletedProcess(args=cmd, returncode=0)
+
+        monkeypatch.setattr(subprocess, "run", _fake_run)
+        seen = []
+        monkeypatch.setattr(
+            lr.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(cfg={"container": "mp4"})
+        out = lr._remux_live_output(ctx, str(src))
+        assert out is not None and out.endswith(".mp4"), out
+        assert not [e for e, k in seen
+                    if "converting" in (getattr(e, "msg", "") or "")]
