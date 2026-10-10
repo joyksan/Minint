@@ -123,3 +123,59 @@ class TestActionBarToTaskManagerWiring:
         assert "테스트 비디오 제목" in card.lbl_title.text()
         assert "1080p60" in card.lbl_lead.text()
         assert not card.btn_start.isHidden()
+
+    def test_single_url_run_analysis_creates_and_shows_task_card(self, win, qapp) -> None:
+        target_url = "https://youtu.be/single_vid"
+        win.action_bar.url_input.setText(target_url)
+
+        with patch.object(win.ctrl, "spawn_analyzer", return_value=None):
+            win.run_analysis()
+            qapp.processEvents()
+
+        # 1) TaskCard가 생성되고 TaskListView가 노출되었는지 검증
+        assert win.task_list_view.card_count == 1
+        assert not win.task_list_view.isHidden()
+
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+        assert task.state == TaskState.ANALYZING
+
+        card = win.task_list_view.get_card(task.task_id)
+        assert card is not None
+        assert card.lbl_badge.text() == "ANALYZING"
+
+        # 2) 분석 완료 시 메타데이터와 READY 배지 전환
+        mock_data = {
+            "info": {"title": "싱글 비디오", "uploader": "유튜버", "resolution": "720p", "kind": "vod"},
+            "v_list": [],
+            "a_list": [],
+        }
+        win.ctrl._set_analyzing(True)
+        win.on_analyze_success(mock_data)
+        qapp.processEvents()
+
+        assert task.state == TaskState.READY
+        assert card.lbl_badge.text() == "READY"
+        assert "싱글 비디오" in card.lbl_title.text()
+
+        # 3) 다운로드 시작 시 DOWNLOADING 전이
+        with patch.object(win.ctrl, "spawn_worker", return_value=None):
+            win.download_coord._start_download([target_url], "auto", "auto")
+            qapp.processEvents()
+        assert task.state == TaskState.DOWNLOADING
+        assert card.lbl_badge.text() == "DOWNLOADING"
+
+        # 4) 진행률 틱 반영 검증
+        from minint.core.diagnostics.log_event import LogEvent
+
+        tick_ev = LogEvent(msg="downloading...", pct=55.0, speed="12 MB/s", is_progress=True)
+        win._render_concise(tick_ev)
+        qapp.processEvents()
+
+        assert card.lbl_pct.text() == "55%"
+        assert "12 MB/s" in card.lbl_status.text()
+
+        # 5) 완료 시 FINISHED / DONE 배지 전환
+        win.download_coord.on_download_finished(1, 0)
+        qapp.processEvents()
+        assert task.state == TaskState.FINISHED
+        assert card.lbl_badge.text() == "DONE"

@@ -14,6 +14,7 @@ from minint.control.controller import MediaController, _is_valid_url
 from minint.control.gate_state import AppState
 from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.core.task_model import TaskState
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 
@@ -243,6 +244,18 @@ class DownloadCoordinator:
         win.ctrl.begin_download()
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
 
+        # [v4.0.0 TaskCard] 다운로드 시작 시 TaskManager 태스크 상태 DOWNLOADING 전이
+        if hasattr(win, "task_manager") and first_url:
+            for t in win.task_manager.list_tasks():
+                if (
+                    t.url == first_url or (first_url and (t.url in first_url or first_url in t.url))
+                ) and t.state in (TaskState.READY, TaskState.QUEUED, TaskState.PAUSED):
+                    try:
+                        t.transition_to(TaskState.DOWNLOADING)
+                    except Exception:  # noqa: BLE001
+                        t.state = TaskState.DOWNLOADING
+                    win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
+
         from minint.pipeline.classifier_service import ContentKind
         live_hint = len(targets) == 1 and bool(
             (win.extracted_data.get("info") or {}).get("is_live")
@@ -343,6 +356,11 @@ class DownloadCoordinator:
                 return
             win.ctrl.request_cancel()
             win._last_dl_aborted = True
+            # [v4.0.0 TaskCard] 다운로드 중단 시 TaskManager 태스크 ABORTED 전이
+            if hasattr(win, "task_manager"):
+                for t in win.task_manager.list_tasks():
+                    if t.state == TaskState.DOWNLOADING:
+                        win.task_manager.abort_task(t.task_id)
             from minint.core.diagnostics.log_emitter_service import emit_dl
             from minint.pipeline.progress_emitter_service import (
                 dl_slot_for_epoch,
@@ -438,6 +456,11 @@ class DownloadCoordinator:
             return
         win.ctrl.request_pause()
         win._last_dl_paused = True
+        # [v4.0.0 TaskCard] 다운로드 일시정지 시 TaskManager 태스크 PAUSED 전이
+        if hasattr(win, "task_manager"):
+            for t in win.task_manager.list_tasks():
+                if t.state == TaskState.DOWNLOADING:
+                    win.task_manager.pause_task(t.task_id)
         from minint.core.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
@@ -569,6 +592,22 @@ class DownloadCoordinator:
         """다운로드 완료 콜백 및 후속 처리."""
         win = self.win
         win.ctrl.on_download_finished(success_count, fail_count)
+        # [v4.0.0 TaskCard] 다운로드 완료 시 TaskManager 태스크 FINISHED/FAILED 전이
+        if hasattr(win, "task_manager"):
+            for t in win.task_manager.list_tasks():
+                if t.state == TaskState.DOWNLOADING:
+                    if fail_count == 0 and not getattr(win, "_last_dl_aborted", False):
+                        try:
+                            t.transition_to(TaskState.FINISHED)
+                        except Exception:  # noqa: BLE001
+                            t.state = TaskState.FINISHED
+                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FINISHED)
+                    else:
+                        try:
+                            t.transition_to(TaskState.FAILED)
+                        except Exception:  # noqa: BLE001
+                            t.state = TaskState.FAILED
+                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
                    and not getattr(win, "_last_dl_paused", False))
         if _closed:

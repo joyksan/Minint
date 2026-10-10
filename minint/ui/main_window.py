@@ -1526,6 +1526,17 @@ class MainWindow(QMainWindow):
         self.base_anim_url = url
         self._arm_analysis_watchdog()
         self._analysis_seq += 1
+        # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
+        if hasattr(self, "enqueue_urls_to_task_manager"):
+            tasks = self.enqueue_urls_to_task_manager([url])
+            for t in tasks:
+                if t.state in (TaskState.QUEUED, TaskState.READY):
+                    try:
+                        t.transition_to(TaskState.ANALYZING)
+                    except Exception:  # noqa: BLE001
+                        t.state = TaskState.ANALYZING
+                    if hasattr(self, "task_manager"):
+                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.ANALYZING)
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
@@ -2297,6 +2308,16 @@ class MainWindow(QMainWindow):
 
     def _render_concise(self, event, is_status=False, is_error=False):
         from minint.ui import log_mirror as _lm
+
+        # [v4.0.0 TaskCard] 진행 틱을 TaskManager의 다운로드 중인 태스크로 라우팅
+        if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
+            pct = getattr(event, "pct", None)
+            if pct is not None:
+                for t in self.task_manager.list_tasks():
+                    if t.state == TaskState.DOWNLOADING:
+                        speed = str(getattr(event, "speed", "") or "")
+                        self.task_manager.update_task_progress(t.task_id, pct=float(pct), speed=speed)
+                        break
 
         return _lm.render_concise(self, event, is_status, is_error)
 

@@ -69,6 +69,7 @@ class TaskListView(QScrollArea):
 
         # 하단 stretch 바로 앞에 위젯 삽입
         self._layout.insertWidget(self._layout.count() - 1, card)
+        self._adjust_height()
         return card
 
     def remove_card(self, task_id: str) -> bool:
@@ -79,7 +80,15 @@ class TaskListView(QScrollArea):
 
         self._layout.removeWidget(card)
         card.deleteLater()
+        self._adjust_height()
         return True
+
+    def _adjust_height(self) -> None:
+        count = len(self._cards)
+        if count == 0:
+            self.setFixedHeight(0)
+        else:
+            self.setFixedHeight(min(304, count * 76))
 
     def clear_cards(self) -> None:
         """모든 카드를 제거한다."""
