@@ -66,15 +66,20 @@ class TestDisplayId:
 
 class TestSpecCodecs:
     def test_composes_from_format_lists(self) -> None:
+        import re
+
         t = _task()
         t.v_list = [{"format_id": "401", "vcodec": "av01.0.08M.08", "vbr": "2.8M"}]
         t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
-        assert render_task_card(t)[1].endswith("AV1 2.8M · OPUS 128k (401+251)")
+        line = render_task_card(t)[1]
+        assert re.search(r"AV1\s+2\.8M\s+·\s+OPUS\s+128k\s+\(401\+251\)$", line)
 
     def test_selected_wins_over_first(self) -> None:
+        import re
+
         t = _task()
         t.v_list = [
             {"format_id": "401", "vcodec": "avc1.640028", "vbr": "2.8M"},
@@ -85,8 +90,51 @@ class TestSpecCodecs:
         t.vcodec = ""
         t.acodec = ""
         line = render_task_card(t)[1]
-        assert "AV1 1.3M" in line
+        assert re.search(r"AV1\s+1\.3M", line)
         assert "(399)" in line
+
+    def test_selected_ids_win_over_stale_format_id(self) -> None:
+        t = _task()
+        t.v_list = [
+            {"format_id": "401", "vcodec": "av01", "vbr": "2.8M"},
+            {"format_id": "303", "vcodec": "avc1", "vbr": "1.3M"},
+        ]
+        t.a_list = [
+            {"format_id": "251", "acodec": "opus", "abr": "128k"},
+            {"format_id": "249-drc", "acodec": "opus", "abr": "45k"},
+        ]
+        t.format_id = "401+251"
+        t.selected_v_id = "303"
+        t.selected_a_id = "249-drc"
+        t.vcodec = ""
+        t.acodec = ""
+        line = render_task_card(t)[1]
+        assert "(303+249-drc)" in line
+        assert "(401+251)" not in line
+
+    def test_asr_chunk_included(self) -> None:
+        t = _task()
+        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}]
+        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        assert "48kHz" in render_task_card(t)[1]
+
+    def test_columns_stable_across_selection(self) -> None:
+        t = _task()
+        t.v_list = [
+            {"format_id": "401", "vcodec": "av01", "vbr": "2.8M", "height": 2160, "fps": 60},
+            {"format_id": "399", "vcodec": "av01", "vbr": "359k", "height": 720, "fps": 30},
+        ]
+        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        l1 = render_task_card(t)[1]
+        t.selected_v_id = "399"
+        l2 = render_task_card(t)[1]
+        assert l1.index("·") == l2.index("·")
 
     def test_none_codec_dropped(self) -> None:
         t = _task()

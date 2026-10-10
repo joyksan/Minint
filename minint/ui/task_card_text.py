@@ -440,32 +440,140 @@ def _resolve_pick_ids(
     return (v_hit or str(v_id or ""), a_hit or str(a_id or ""))
 
 
+def _task_widths(task: DownloadTask) -> dict:
+    """1번 카드 L2 열폭 — 자기 v/a 목록 기준 (2번과 같은 함수 재사용).
+
+    같은 태스크 안에서 피커를 움직여도 열이 흔들리지 않는다.
+    새 분석·새 태스크면 폭을 다시 계산한다 (1회 이동, 허용).
+    """
+    try:
+        from minint.core.media import card_field_widths, split_display_lists
+
+        dv, da = split_display_lists(task.v_list, task.a_list, _audio_only(task))
+        return dict(card_field_widths(dv, da))
+    except Exception:  # noqa: BLE001 — 폭 실패 시 무폭 조판
+        return {}
+
+
+def _pad_col(text: str, key: str, widths: dict) -> str:
+    """열폭 패딩 — 빈값은 빈 문자열 (U17: 값 없는 열은 패딩째 버린다)."""
+    if not text:
+        return ""
+    try:
+        from minint.core.media import _pad_to
+
+        w = (widths or {}).get(key, 0) or 0
+        if w:
+            return _pad_to(text, w)
+    except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+        pass
+    return text
+
+
+def _asr_label(task: DownloadTask, v: dict | None, a: dict | None) -> str:
+    """선택 포맷 샘플레이트 — 오디오 우선, 없으면 비디오 (2번과 같은 우선순위)."""
+    try:
+        from minint.core.media import _item_asr
+    except Exception:  # noqa: BLE001 — 임포트 실패 시 asr 없음
+        return ""
+    asr = 0
+    for src in (a, v):
+        try:
+            asr = _item_asr(src)
+        except Exception:  # noqa: BLE001 — 파손 항목 스킵
+            asr = 0
+        if asr:
+            break
+    if asr >= 1000:
+        return f"{asr / 1000:g}kHz"
+    if asr > 0:
+        return f"{asr}Hz"
+    _ = task
+    return ""
+
+
+def _selected_fmt(task: DownloadTask, v: dict | None, a: dict | None) -> str:
+    """ID 표기 — 선택(selected_*) 우선, 없으면 기존 format_id, 최후는 선두.
+
+    종전엔 task.format_id가 있으면 선택이 묶여 피커 이동이 ID에
+    반영되지 않았다. 선택이 있으면(자동 'auto' 제외) 그것을 쓴다.
+    """
+    sel_v = str(task.selected_v_id or "").strip()
+    sel_a = str(task.selected_a_id or "").strip()
+    if (sel_v and sel_v != "auto") or (sel_a and sel_a != "auto"):
+        ids: list[str] = []
+        for sel, it in ((sel_v, v), (sel_a, a)):
+            if sel and sel != "auto":
+                for part in str(sel).split("+"):
+                    if part and part not in ids:
+                        ids.append(part)
+            elif isinstance(it, dict):
+                fid = str(it.get("format_id") or it.get("id") or "")
+                if fid and fid not in ids:
+                    ids.append(fid)
+        if ids:
+            return f"({'+'.join(ids)})"
+    fmt = _dedup_fmt(task.format_id)
+    if fmt:
+        return f"({fmt})"
+    ids = []
+    for it in (v, a):
+        if isinstance(it, dict):
+            fid = str(it.get("format_id") or it.get("id") or "")
+            if fid and fid not in ids:
+                ids.append(fid)
+    return f"({'+'.join(ids)})" if ids else ""
+
+
 def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     """L2 코덱 구간 분리 — (코덱, '(fmt)').
 
+    비디오 덩어리(코덱+BR) · 오디오 덩어리(코덱+BR) · asr.
+    각 토큰은 per-task 열폭으로 패딩한다 (2번과 같은 함수).
     오디오 전용은 비디오를 내린다 (A-1). 포맷 ID는 spans에서
     라벤더(format_id)로 칠한다. 문자열 합은 기존과 동일하다.
     """
     audio_only = _audio_only(task)
     v = None if audio_only else _pick_format(task.v_list, task.selected_v_id)
     a = _pick_format(task.a_list, task.selected_a_id)
-    v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
-    a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
-    codecs = " · ".join(p for p in (v_part, a_part) if p)
-    fmt = _dedup_fmt(task.format_id)
-    if not fmt:
-        ids = []
-        for it, sel in ((v, task.selected_v_id), (a, task.selected_a_id)):
-            fid = ""
-            if sel:
-                fid = str(sel)
-            elif it:
-                fid = str(it.get("format_id") or it.get("id") or "")
-            if fid:
-                ids.append(fid)
-        if ids:
-            fmt = _dedup_fmt("+".join(ids))
-    return codecs, f"({fmt})" if fmt else ""
+    # 목록 없는 레거시 태스크는 기존 문자열 경로 그대로 (폭·asr 없음).
+    if not isinstance(v, dict) and not isinstance(a, dict):
+        v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
+        a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
+        codecs = " · ".join(p for p in (v_part, a_part) if p)
+        return codecs, _selected_fmt(task, v, a)
+    from minint.core.media import short_codec
+
+    widths = _task_widths(task)
+
+    def _br(item: dict | None, keys: tuple[str, ...]) -> str:
+        if not isinstance(item, dict):
+            return ""
+        for key in keys:
+            try:
+                val = item.get(key)
+            except Exception:  # noqa: BLE001 — 파손 항목은 다음 키로
+                continue
+            if val or val == 0:
+                s = _norm_br(val)
+                if s:
+                    return s
+        return ""
+
+    vc = ""
+    if isinstance(v, dict) and str(v.get("vcodec") or "").strip().lower() not in ("", "none"):
+        vc = short_codec(v.get("vcodec"))
+    vb = _br(v, ("vbr", "tbr", "bitrate"))
+    ac_raw = a.get("acodec") if isinstance(a, dict) else ""
+    ac = ""
+    if isinstance(a, dict) and str(ac_raw or "").strip().lower() not in ("", "none"):
+        ac = short_codec(ac_raw)
+    ab = _br(a, ("abr", "tbr", "bitrate"))
+    v_chunk = f"{_pad_col(vc, 'vcodec', widths)} {_pad_col(vb, 'vbr', widths)}".strip()
+    a_chunk = f"{_pad_col(ac, 'acodec', widths)} {_pad_col(ab, 'abr', widths)}".strip()
+    asr = _pad_col(_asr_label(task, v, a), "asr", widths).strip()
+    codecs = " · ".join(p for p in (v_chunk, a_chunk, asr) if p)
+    return codecs, _selected_fmt(task, v, a)
 
 
 def _spec_codecs(task: DownloadTask) -> str:
@@ -505,7 +613,12 @@ def _line1(task: DownloadTask) -> str:
 
 
 def _line2(task: DownloadTask) -> str:
-    res = "Audio only" if _audio_only(task) else _res_label(task)
+    if _audio_only(task):
+        res = "Audio only"
+    else:
+        res = _res_label(task)
+        # 해상도 열 고정 — 같은 태스크 안 선택 이동에 KIND가 밀리지 않는다.
+        res = _pad_col(res, "res", _task_widths(task)) if res else res
     kind = (task.kind or "").upper()
     parts = [f"▪ {res}", kind, _spec_codecs(task)]
     return " ".join(p for p in parts if p)
@@ -590,7 +703,10 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     lines = render_task_card(task)
 
     kind = (task.kind or "").upper()
-    l2_lead = f"▪ {'Audio only' if _audio_only(task) else _res_label(task)} "
+    if _audio_only(task):
+        l2_lead = "▪ Audio only "
+    else:
+        l2_lead = f"▪ {_pad_col(_res_label(task), 'res', _task_widths(task))} "
     l2_kind = f"{kind} " if kind else ""
     codecs, fmt = _spec_parts(task)
     spans_l2 = [
