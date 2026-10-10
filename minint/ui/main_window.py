@@ -1617,6 +1617,13 @@ class MainWindow(QMainWindow):
             self.action_bar.url_input.setText(url)
         if not self._preflight_deps_check():
             return
+        # [v4.0.0 카드 단일화] 이미 분석된 URL은 재분석하지 않는다.
+        # 카드 Start의 setText·Enter가 디바운스를 다시 쏴도 같은 분석을
+        # 반복하지 않는다. 반복은 analyzing 유령 + 실행 중 절단(abort)을
+        # 유발해 재생 큐에 섞여나왔다. 실패·미분석은 _is_url_analyzed가
+        # False라 그대로 진행한다. 강제 재분석은 spawn 직접 경로가 맡는다.
+        if self._is_url_analyzed(url):
+            return
         self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
         self._analysis_failed = False

@@ -417,10 +417,15 @@ class DownloadCoordinator:
             win.ctrl.request_cancel()
             win._last_dl_aborted = True
             # [v4.0.0 TaskCard] 다운로드 중단 시 TaskManager 태스크 ABORTED 전이
+            # [TaskCard 단일 진실] 태스크 소유 다운로드는 카드가 동결줄을 갖는다 —
+            # 기동부(_start_download `_task_owned`)와 같은 규칙으로 epoch 동결을
+            # 생략한다. 워커 결론(태스크 슬롯 흡수)은 그대로 온다.
+            _task_owned = False
             if hasattr(win, "task_manager"):
                 _ab_bids: set = set()
                 for t in win.task_manager.list_tasks():
                     if t.state == TaskState.DOWNLOADING:
+                        _task_owned = True
                         win.task_manager.abort_task(t.task_id)
                         try:
                             from minint.ui.task_card_console import (
@@ -504,13 +509,14 @@ class DownloadCoordinator:
                 is_error=True,
             )
             _ab.is_continuation = True
-            raw_log.raw(
-                "dl",
-                _ab,
-                to_tui=True,
-                component_id=dl_slot_for_epoch(_epoch),
-                is_progress=True,
-            )
+            if not _task_owned:
+                raw_log.raw(
+                    "dl",
+                    _ab,
+                    to_tui=True,
+                    component_id=dl_slot_for_epoch(_epoch),
+                    is_progress=True,
+                )
 
     def pause_download(self) -> None:
         """일시중지 — 바를 멈추고 .part는 남긴다 (F5)."""
@@ -535,10 +541,14 @@ class DownloadCoordinator:
         win.ctrl.request_pause()
         win._last_dl_paused = True
         # [v4.0.0 TaskCard] 다운로드 일시정지 시 TaskManager 태스크 PAUSED 전이
+        # [TaskCard 단일 진실] 중단과 같은 규칙 — 태스크 소유면 카드가 동결줄을
+        # 가지므로 epoch 동결을 생략한다. 워커 결론(태스크 슬롯 흡수)은 그대로.
+        _task_owned = False
         if hasattr(win, "task_manager"):
             _pz_bids: set = set()
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
+                    _task_owned = True
                     win.task_manager.pause_task(t.task_id)
                     try:
                         from minint.ui.task_card_console import (
@@ -600,13 +610,14 @@ class DownloadCoordinator:
             bar_frac=_pct / 100.0,
         )
         _pz.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _pz,
-            to_tui=True,
-            component_id=dl_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
+        if not _task_owned:
+            raw_log.raw(
+                "dl",
+                _pz,
+                to_tui=True,
+                component_id=dl_slot_for_epoch(_epoch),
+                is_progress=True,
+            )
 
     def _esc_action(self) -> None:
         """ESC 키 액션 라우팅."""

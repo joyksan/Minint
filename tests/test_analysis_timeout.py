@@ -258,6 +258,9 @@ class _ArmFake:
         """테스트용 — 항상 True 반환하여 deps 체크 통과."""
         return True
 
+    def _is_url_analyzed(self, url=None):
+        return main_module.MainWindow._is_url_analyzed(self, url)
+
     def _arm_analysis_watchdog(self):
         main_module.MainWindow._arm_analysis_watchdog(self)
         self._analysis_watchdog_active = True
