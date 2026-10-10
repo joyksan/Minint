@@ -245,6 +245,7 @@ class DownloadCoordinator:
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
 
         # [v4.0.0 TaskCard] 다운로드 시작 시 TaskManager 태스크 상태 DOWNLOADING 전이
+        started_task = None
         if hasattr(win, "task_manager") and first_url:
             for t in win.task_manager.list_tasks():
                 if (
@@ -255,6 +256,8 @@ class DownloadCoordinator:
                     except Exception:  # noqa: BLE001
                         t.state = TaskState.DOWNLOADING
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
+                    started_task = t
+                    break
 
         from minint.pipeline.classifier_service import ContentKind
         live_hint = len(targets) == 1 and bool(
@@ -335,6 +338,10 @@ class DownloadCoordinator:
         worker_cfg = copy.deepcopy(win.cfg)
         try:
             worker_cfg["_slot_epoch"] = _epoch
+            # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
+            # 태스크 슬롯으로 귀속된다. 없으면 epoch 호환 유지.
+            if started_task is not None:
+                worker_cfg["task_id"] = started_task.task_id
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
             pass
         win.ctrl.spawn_worker(
@@ -347,6 +354,14 @@ class DownloadCoordinator:
             audio_desc="",
             live_session_stats=win._live_session_stats,
         )
+        # [TaskCard] 기동 시 카드 4줄 시드 (실패해도 다운로드는 계속)
+        if started_task is not None:
+            try:
+                from minint.ui.task_card_console import seed_task_card
+
+                seed_task_card(win.console, started_task)
+            except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                pass
 
     def abort_download(self) -> None:
         """진행 중인 다운로드 중단 및 피드백 방출."""
@@ -361,6 +376,12 @@ class DownloadCoordinator:
                 for t in win.task_manager.list_tasks():
                     if t.state == TaskState.DOWNLOADING:
                         win.task_manager.abort_task(t.task_id)
+                        try:
+                            from minint.ui.task_card_console import finalize_task_card
+
+                            finalize_task_card(win.console, t)
+                        except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+                            pass
             from minint.core.diagnostics.log_emitter_service import emit_dl
             from minint.pipeline.progress_emitter_service import (
                 dl_slot_for_epoch,
@@ -461,6 +482,12 @@ class DownloadCoordinator:
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
                     win.task_manager.pause_task(t.task_id)
+                    try:
+                        from minint.ui.task_card_console import refresh_task_card
+
+                        refresh_task_card(win.console, t)
+                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                        pass
         from minint.core.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
@@ -593,6 +620,7 @@ class DownloadCoordinator:
         win = self.win
         win.ctrl.on_download_finished(success_count, fail_count)
         # [v4.0.0 TaskCard] 다운로드 완료 시 TaskManager 태스크 FINISHED/FAILED 전이
+        closed_tasks: list = []
         if hasattr(win, "task_manager"):
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
@@ -608,6 +636,16 @@ class DownloadCoordinator:
                         except Exception:  # noqa: BLE001
                             t.state = TaskState.FAILED
                         win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+                    closed_tasks.append(t)
+        # [TaskCard] 종료 카드는 히스토리로 굳힌다
+        if closed_tasks:
+            try:
+                from minint.ui.task_card_console import finalize_task_card
+
+                for t in closed_tasks:
+                    finalize_task_card(win.console, t)
+            except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+                pass
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
                    and not getattr(win, "_last_dl_paused", False))
         if _closed:

@@ -17,6 +17,7 @@ from minint.ui.task_card_console import (
     refresh_task_card,
     seed_task_card,
     task_id_from_slot,
+    update_task_bar,
 )
 from minint.ui.task_card_text import render_task_card
 
@@ -99,6 +100,23 @@ class TestRefresh:
         task.update_progress(45.0, "14.8 MB/s")
         refresh_task_card(console, task)
         assert "45%" in console.te.toPlainText()
+
+
+class TestBarUpdate:
+    def test_bar_update_keeps_four_entries(self, qapp) -> None:
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        task.state = TaskState.DOWNLOADING
+        task.update_progress(55.0, "12 MB/s")
+        update_task_bar(console, task)
+        assert len(_progress_entries(console)) == 4
+        l3 = next(
+            e
+            for e in console._buffer
+            if e.get("component_id") == card_line_id(task.task_id, 3)
+        )
+        assert "55%" in l3["msg"]
 
 
 class TestFinalize:

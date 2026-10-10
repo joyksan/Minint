@@ -2290,7 +2290,7 @@ class MainWindow(QMainWindow):
         # [v4.0.0 TaskCard] 틱 귀속 — 슬롯 ID에서 태스크를 되돌린다.
         # epoch 슬롯(단일 구 경로)은 귀속하지 않는다. URL 휴리스틱 폐기.
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
-            from minint.ui.task_card_console import task_id_from_slot
+            from minint.ui.task_card_console import task_id_from_slot, update_task_bar
 
             tid = task_id_from_slot(getattr(event, "component_id", None))
             if tid is not None:
@@ -2302,6 +2302,10 @@ class MainWindow(QMainWindow):
                         self.task_manager.update_task_progress(
                             tid, pct=float(pct), speed=speed
                         )
+                        try:
+                            update_task_bar(self.console, task)
+                        except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
+                            pass
 
         return _lm.render_concise(self, event, is_status, is_error)
 

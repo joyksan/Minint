@@ -214,7 +214,11 @@ class DownloadWorker(QThread):
             live_session_stats=self.live_session_stats,
             targets=self.targets,
             finished_all=self.finished_all,
-            task_id=str(getattr(self, "_task_id", "") or ""),
+            task_id=str(
+                getattr(self, "_task_id", "")
+                or (self.cfg.get("task_id") if isinstance(self.cfg, dict) else "")
+                or ""
+            ),
             _download_watchdog=self._download_watchdog,
             _gate_watchdog=self._download_watchdog,
             _live_watchdog=self._download_watchdog,

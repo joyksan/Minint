@@ -154,6 +154,14 @@ class TestActionBarToTaskManagerWiring:
         assert task.progress_pct == 55.0
         assert task.speed == "12 MB/s"
 
+        # 4b) 카드 3행도 같은 틱으로 제자리 갱신 (시드는 기동 시점에 완료)
+        l3 = next(
+            e
+            for e in win.console._buffer
+            if e.get("component_id") == f"card_{task.task_id}#l3"
+        )
+        assert "55%" in l3["msg"]
+
         # 5) 완료 시 FINISHED 전환
         win.download_coord.on_download_finished(1, 0)
         qapp.processEvents()

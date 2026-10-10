@@ -54,6 +54,19 @@ def refresh_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
         )
 
 
+def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
+    """3행(진행 바)만 제자리 갱신 — 고빈도 틱 경로용."""
+    lines = render_task_card(task)
+    spans = card_spans(task)
+    console.append(
+        lines[2],
+        component_id=card_line_id(task.task_id, 3),
+        is_progress=True,
+        no_wrap=True,
+        spans=list(spans[2]),
+    )
+
+
 def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
     """카드 마감 — 진행 추적을 풀고 히스토리로 굳힌다."""
     lines = render_task_card(task)

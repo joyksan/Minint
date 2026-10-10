@@ -78,6 +78,19 @@ class TestExtractCarriesTaskId:
         assert ctx.task_id == ""
         assert pe.dl_slot(ctx) == "dl_progress"
 
+    def test_extract_reads_task_id_from_cfg(self) -> None:
+        w = self._bare_worker()
+        del w._task_id
+        w.cfg = {"task_id": "cfg_tid01"}
+        ctx = w.extract()
+        assert ctx.task_id == "cfg_tid01"
+        assert pe.dl_slot(ctx) == "dl_task_cfg_tid01"
+
+    def test_worker_attr_wins_over_cfg(self) -> None:
+        w = self._bare_worker("attr_tid02")
+        w.cfg = {"task_id": "cfg_tid02"}
+        assert w.extract().task_id == "attr_tid02"
+
 
 class MockWorker(QObject):
     finished_all = Signal(int, int)
