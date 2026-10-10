@@ -55,6 +55,33 @@ def finalize_concise_progress(self, line, is_status, is_error, component_id):
     return True
 
 
+def _is_retired_slot(self, component_id) -> bool:
+    """은퇴 슬롯 판정 — dl/batch 슬롯만 epoch 비교, 모르면 통과(안전측).
+
+    닫힌 batch ID는 과거 epoch다. 같은 batch 재시작은 epoch를 재사용하므로
+    살아남고, 좀비 worker의 늦은 틱·결론만 버려진다 (R3 부활금지).
+    """
+    try:
+        cid = str(component_id or "")
+    except Exception:  # noqa: BLE001 — 판정 실패 시 통과
+        return False
+    if "#" in cid:
+        base, _, suff = cid.rpartition("#")
+    else:
+        base, suff = cid, ""
+    if base not in ("dl_progress", "batch-result"):
+        return False
+    try:
+        ev_epoch = int(suff) if suff else 0
+    except (TypeError, ValueError):
+        return False
+    try:
+        cur = int(getattr(self, "_dl_epoch", 0) or 0)
+    except Exception:  # noqa: BLE001 — 현 세대 모르면 통과
+        return False
+    return ev_epoch < cur
+
+
 def render_concise(self, event, is_status=False, is_error=False):
     """문자열(화면용)과 판정 플래그(판정용)를 함께 전달한다 — 문자열 재파싱 금지."""
     if isinstance(event, LogEvent):
@@ -111,6 +138,10 @@ def render_concise(self, event, is_status=False, is_error=False):
         spans = None
     if len(line) > 4096:
         line = line[:4096] + "…"
+    # [R3 부활금지] 은퇴한 batch 슬롯의 틱·결론은 TUI에 반영하지 않는다 —
+    # 밑으로 새 줄을 붙이는 것도 금지. F12는 진행물을 원래 안 받는다.
+    if _is_retired_slot(self, component_id):
+        return
     # [큐 경계 백스톱] opener 렌더 시 구분 개행을 보증한다. 동기 separator가
     # 살아 있으면 멱등 스킵(마지막 항목 구분자), 죽었으면(비동기 사이 reflow)
     # 여기서 보충한다 — 정확히 1줄. F12/파일 경로는 이 함수를 안 탄다.

@@ -8,6 +8,34 @@ from minint.core.diagnostics.log_emitter_service import emit_component
 from minint.core.diagnostics.log_event import LogEvent
 
 
+def test_retired_slot_ticks_dropped_from_tui():
+    """R3 부활금지 — 은퇴 epoch 틱·결론은 TUI에 새 줄을 내지 않는다."""
+    from minint.ui import log_mirror as lm
+
+    class _Console:
+        def __init__(self):
+            self.appended = []
+
+        def append(self, *a, **k):
+            self.appended.append((a, k))
+
+    def _ev(cid):
+        return LogEvent(stage="DL", status="RUN", scope="YT", msg="x",
+                        component_id=cid, is_progress=True)
+
+    cur = SimpleNamespace(console=_Console(), _dl_epoch=3)
+    lm.render_concise(cur, _ev("dl_progress#1"))
+    lm.render_concise(cur, _ev("batch-result#2"))
+    assert cur.console.appended == []
+    # 현 세대·미래·다른 슬롯·미상은 통과.
+    lm.render_concise(cur, _ev("dl_progress#3"))
+    lm.render_concise(cur, _ev("analysis-stream-spec-2"))
+    assert len(cur.console.appended) == 2
+    unknown = SimpleNamespace(console=_Console())
+    lm.render_concise(unknown, _ev("dl_progress#1"))
+    assert len(unknown.console.appended) == 1
+
+
 def _subscribe(collector, kind="concise"):
     if kind == "concise":
         raw_log.subscribe_concise(collector)
