@@ -118,8 +118,8 @@ class MediaController(QObject):
             # False 때 쓰면 좀비가 되살아나므로 True일 때만.
             # [tick gate] 취소 동결줄 속도 소거 — 라이브 ABORT와 동일 계약.
             # ponytail: 청크 단위 킬이라 최종 청크 수신 후·PP 중 취소는
-            # 막지 못한다 (수 MB 단일 청크는 도착해도 저장됨).
-            # upgrade: pp_hook/success 경로에도 canceled 게이트.
+            # 실행 자체를 못 멈춘다 — 회계만 ABORT로 맞춘다(PP 게이트).
+            # upgrade: PP ffmpeg 핸들 확보 시 진짜 킬.
             try:
                 _w = self.worker_dl
                 _st = getattr(_w, "_live_state", None)

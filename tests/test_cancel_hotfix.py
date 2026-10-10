@@ -295,3 +295,25 @@ def test_cancel_sync_killchain():
     with pytest.raises(pe.UserCanceledDownload):
         pe.hook(SimpleNamespace(state=fake_worker._live_state),
                 {"status": "downloading", "downloaded_bytes": 1})
+
+
+def test_pp_gate_counts_cancel_not_success(monkeypatch):
+    """PP 게이트 — 후처리 window 취소는 성공 집계 금지, 기록도 없다."""
+    from unittest.mock import patch
+
+    import minint.pipeline.progress_emitter_service as pe_mod
+    import minint.pipeline.target_downloader.youtube_vod as vod
+
+    ctx = SimpleNamespace(state={"canceled": True}, _pp_last_file=None)
+    with patch.object(pe_mod.raw_log, "raw") as raw_mock:
+        pe.pp_hook(ctx, {"status": "finished",
+                         "info_dict": {"filepath": "/tmp/x.mp3"}})
+    raw_mock.assert_not_called()
+    assert ctx._pp_last_file is None
+
+    monkeypatch.setattr(vod, "_try_download",
+                        lambda ctx, url: (True, {"title": "t", "id": "x"}))
+    item = SimpleNamespace(capability=SimpleNamespace(requires_auth=False))
+    ctx2 = SimpleNamespace(state={"canceled": True}, cfg={},
+                           current_item=item)
+    assert vod._download_vod(ctx2, "https://youtu.be/abcDEFghijk") == "canceled"

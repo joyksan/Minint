@@ -435,6 +435,11 @@ def _download_vod(ctx, url: str) -> bool | str:
 
     if success:
         info = result
+        # [PP 게이트] 바이트·후처리 완료 후 취소 — 성공 집계 금지.
+        # hook이 못 본 window(최종 청크 후·PP 중)다. 파일은 남아도
+        # 결론은 ABORT로 빨간 바와 일치시킨다 (무력화감 해소).
+        if _pe.is_canceled(ctx):
+            return "canceled"
         # [skip 계약] hook finished + 바이트 수신 없음 + 파일 실존 = 전체 스킵.
         # 성공 줄 없이 "skip". 부분 수신(일부만 스킵)은 성공이다.
         # [B7/D-F5] 로거 문자열 목격 대신 hook dict 신호로 판정한다.

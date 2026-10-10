@@ -8,6 +8,18 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : PP 취소 게이트 (fix)
+
+#### 변경
+
+- **회계 게이트** — 후처리 window(최종 청크 후·PP 중) 취소는 성공 집계
+  금지. `pp_hook`은 거부 파일의 stash·F12줄을 생략하고, `_download_vod`
+  성공 복귀 시 취소면 `"canceled"`로 돌린다. 결론 ABORT가 빨간 바와 일치.
+- **단일 진실** — `is_canceled(ctx)`로 hook 판정식 중복 제거.
+  실행 중 ffmpeg 자체는 못 멈춘다(핸들 없음, `ponytail:` 표기).
+- **회귀** — 신규 1건(`test_pp_gate_counts_cancel_not_success`).
+  Suite 1755 passed / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 오디오 스킵 복구 (fix)
 
 #### 변경

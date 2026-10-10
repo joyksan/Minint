@@ -190,6 +190,21 @@ class UserCanceledDownload(Exception):
     """
 
 
+def is_canceled(ctx) -> bool:
+    """취소 여부 — hook/pp/success 게이트의 단일 진실.
+
+    hook 진입 검사를 그대로 뺐다 (판정식 중복 방지). 동기 킬이 바쁜
+    워커에도 닿으므로 여기서 보면 된다.
+    """
+    try:
+        state = getattr(ctx, "state", None)
+        if isinstance(state, dict):
+            return bool(state.get("canceled"))
+        return bool(getattr(state, "canceled", False))
+    except Exception:  # noqa: BLE001 — 판정 실패는 진행 계속(안전측)
+        return False
+
+
 def _normalized_pct(ctx, done, total, filename):
     """타겟별 진행률 — 타겟이 바뀌면 0부터, 타겟 안에서는 단조 증가 (P7 파일별).
 
@@ -396,6 +411,9 @@ def pp_hook(ctx, d):
     조각 선별이 필요 없고, `.f1080.` 포함 최종물을 오은닉하던 구 정규식을
     삭제한다.
     """
+    # [PP 게이트] 거부된 파일은 stash(클릭 참조)도 F12줄도 없다.
+    if is_canceled(ctx):
+        return
     if not isinstance(d, dict) or d.get("status") != _PP_FINAL_STATUS:
         return
     info = d.get("info_dict") or {}
