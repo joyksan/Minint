@@ -2287,15 +2287,21 @@ class MainWindow(QMainWindow):
     def _render_concise(self, event, is_status=False, is_error=False):
         from minint.ui import log_mirror as _lm
 
-        # [v4.0.0 TaskCard] 진행 틱을 TaskManager의 다운로드 중인 태스크로 라우팅
+        # [v4.0.0 TaskCard] 틱 귀속 — 슬롯 ID에서 태스크를 되돌린다.
+        # epoch 슬롯(단일 구 경로)은 귀속하지 않는다. URL 휴리스틱 폐기.
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
-            pct = getattr(event, "pct", None)
-            if pct is not None:
-                for t in self.task_manager.list_tasks():
-                    if t.state == TaskState.DOWNLOADING and float(pct) >= t.progress_pct:
+            from minint.ui.task_card_console import task_id_from_slot
+
+            tid = task_id_from_slot(getattr(event, "component_id", None))
+            if tid is not None:
+                pct = getattr(event, "pct", None)
+                if pct is not None:
+                    task = self.task_manager.get_task(tid)
+                    if task is not None:
                         speed = str(getattr(event, "speed", "") or "")
-                        self.task_manager.update_task_progress(t.task_id, pct=float(pct), speed=speed)
-                        break
+                        self.task_manager.update_task_progress(
+                            tid, pct=float(pct), speed=speed
+                        )
 
         return _lm.render_concise(self, event, is_status, is_error)
 

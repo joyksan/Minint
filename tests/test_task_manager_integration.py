@@ -143,10 +143,11 @@ class TestActionBarToTaskManagerWiring:
             qapp.processEvents()
         assert task.state == TaskState.DOWNLOADING
 
-        # 4) 진행률 틱 반영 검증
+        # 4) 진행률 틱 반영 검증 (실 파이프라인처럼 component_id 귀속)
         from minint.core.diagnostics.log_event import LogEvent
 
         tick_ev = LogEvent(msg="downloading...", pct=55.0, speed="12 MB/s", is_progress=True)
+        tick_ev.component_id = f"dl_task_{task.task_id}"
         win._render_concise(tick_ev)
         qapp.processEvents()
 

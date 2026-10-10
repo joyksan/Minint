@@ -1,0 +1,115 @@
+### test_task_card_console.py - 콘솔 카드 시드/갱신/마감 단위 테스트
+"""Slice 2b: 카드 4줄의 버퍼 수명주기 + 슬롯→태스크 역귀속.
+
+- 시드 1회 = 진행형 엔트리 4개, 문서에 4줄 렌더.
+- 갱신(틱·상태)은 줄을 늘리지 않고 제자리에서 바뀐다.
+- 마감은 진행 추적을 풀고 내용은 보존한다.
+"""
+from __future__ import annotations
+
+from PySide6.QtWidgets import QTextEdit
+
+from minint.core.task_model import DownloadTask, TaskState
+from minint.ui.log_console import ConciseLogConsole
+from minint.ui.task_card_console import (
+    card_line_id,
+    finalize_task_card,
+    refresh_task_card,
+    seed_task_card,
+    task_id_from_slot,
+)
+from minint.ui.task_card_text import render_task_card
+
+
+def _console() -> ConciseLogConsole:
+    te = QTextEdit()
+    te.resize(1600, 900)
+    return ConciseLogConsole(te)
+
+
+def _task(**kwargs) -> DownloadTask:
+    base = {
+        "url": "https://youtu.be/k9Xm2P80aL",
+        "task_id": "k9Xm2P80aL",
+        "platform": "YOUTUBE",
+        "author": "Studio 4SHOP",
+        "title": "도아이역",
+        "resolution": "1080p60",
+        "kind": "VOD",
+        "vcodec": "AV1 2.8M",
+        "acodec": "OPUS 128k",
+        "format_id": "401+251",
+        "state": TaskState.READY,
+    }
+    base.update(kwargs)
+    return DownloadTask(**base)
+
+
+def _progress_entries(console: ConciseLogConsole) -> list:
+    return [e for e in console._buffer if e.get("is_progress")]
+
+
+class TestSlotParsing:
+    def test_task_slots_resolve(self) -> None:
+        assert task_id_from_slot("dl_task_abc123") == "abc123"
+        assert task_id_from_slot("batch_task_abc123") == "abc123"
+        assert task_id_from_slot("card_abc123#l3") == "abc123"
+
+    def test_epoch_slots_do_not_resolve(self) -> None:
+        assert task_id_from_slot("dl_progress") is None
+        assert task_id_from_slot("dl_progress#3") is None
+        assert task_id_from_slot("batch-result") is None
+        assert task_id_from_slot(None) is None
+        assert task_id_from_slot("") is None
+
+    def test_line_id_format(self) -> None:
+        assert card_line_id("abc123", 3) == "card_abc123#l3"
+
+
+class TestSeed:
+    def test_seed_creates_four_progress_entries(self, qapp) -> None:
+        console = _console()
+        seed_task_card(console, _task())
+        assert len(_progress_entries(console)) == 4
+
+    def test_seed_renders_all_lines(self, qapp) -> None:
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        doc = console.te.toPlainText()
+        for line in render_task_card(task):
+            assert line in doc
+
+
+class TestRefresh:
+    def test_refresh_does_not_grow_entries(self, qapp) -> None:
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        task.state = TaskState.DOWNLOADING
+        task.update_progress(45.0, "14.8 MB/s")
+        refresh_task_card(console, task)
+        assert len(_progress_entries(console)) == 4
+
+    def test_refresh_updates_bar_in_place(self, qapp) -> None:
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        task.state = TaskState.DOWNLOADING
+        task.update_progress(45.0, "14.8 MB/s")
+        refresh_task_card(console, task)
+        assert "45%" in console.te.toPlainText()
+
+
+class TestFinalize:
+    def test_finalize_locks_history(self, qapp) -> None:
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        task.state = TaskState.FINISHED
+        task.file_size = 14889779
+        finalize_task_card(console, task)
+        assert _progress_entries(console) == []
+        doc = console.te.toPlainText()
+        assert "finished (14.2 MB)" in doc
+        assert "[>] [R] [/] [=] [url] [fmt] [x]" in doc
