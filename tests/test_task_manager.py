@@ -376,3 +376,27 @@ class TestTaskManagerLifecycleAndCleanup:
         assert tm.get_task("t0").state == TaskState.ABORTED
         assert tm.get_task("t1").state == TaskState.ABORTED
 
+
+class TestBatchRegistry:
+    """배치 그룹 등록·조회·멤버 역인덱스 검증."""
+
+    def test_create_and_resolve(self) -> None:
+        tm = TaskManager(max_concurrent=1)
+        tm.add_task(DownloadTask(url="https://youtu.be/a", task_id="t0"), auto_start=False)
+        tm.add_task(DownloadTask(url="https://youtu.be/b", task_id="t1"), auto_start=False)
+        bid = tm.create_batch(["t0", "t1"], title="플리", v_id="312", a_id="234")
+        batch = tm.get_batch(bid)
+        assert batch.title == "플리"
+        assert (batch.v_id, batch.a_id) == ("312", "234")
+        assert tm.batch_of_task("t0") is batch
+        assert tm.batch_of_task("nope") is None
+        assert [t.task_id for t in tm.batch_members(bid)] == ["t0", "t1"]
+
+    def test_remove_cleans_index(self) -> None:
+        tm = TaskManager(max_concurrent=1)
+        tm.add_task(DownloadTask(url="https://youtu.be/a", task_id="t0"), auto_start=False)
+        bid = tm.create_batch(["t0", "ghost"], title="플리")
+        tm.remove_task("t0")
+        assert tm.batch_of_task("t0") is None
+        assert [t.task_id for t in tm.batch_members(bid)] == []
+

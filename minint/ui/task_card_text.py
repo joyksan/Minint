@@ -132,10 +132,179 @@ def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
 
 def hit_button(state: TaskState, offset: int) -> str | None:
     """문자 오프셋 → 액션. 버튼 밖이면 None."""
-    for action, start, end in button_zones(state):
+    return _hit(button_zones(state), offset)
+
+
+def _hit(
+    zones: tuple[tuple[str, int, int], ...], offset: int
+) -> str | None:
+    for action, start, end in zones:
         if start <= offset < end:
             return action
     return None
+
+
+# ── 배치 카드 (부모 1장) ──────────────────────────────────────
+# L1: 묶음 제목만 · L2: ▪ n/m · fin s fail f | 현재 제목(고정열)
+# L3: 바 + 상태어 · L4: 배치 버튼 ([fmt] 대신 [sel])
+
+_BATCH_SIXTH = ("[sel]", "select")
+
+
+def _batch_labels(bstate: TaskState) -> tuple[str, ...]:
+    return (toggle_glyph(bstate), "[R]", "[/]", "[=]", "[url]", "[sel]", "[x]")
+
+
+def render_batch_buttons(bstate: TaskState) -> str:
+    """배치 4행 버튼 문자열 (접두 없음)."""
+    return BUTTON_GAP.join(_batch_labels(bstate))
+
+
+def render_batch_button_row(bstate: TaskState) -> str:
+    """콘솔에 찍히는 배치 4행 — 메시지 열 접두 포함."""
+    return TUI_PREFIX + render_batch_buttons(bstate)
+
+
+def batch_button_zones(bstate: TaskState) -> tuple[tuple[str, int, int], ...]:
+    """배치 4행 클릭 구간 — 접두 포함 오프셋."""
+    labels = _batch_labels(bstate)
+    actions = (
+        toggle_action(bstate),
+        "retry",
+        "folder",
+        "log",
+        "copy",
+        "select",
+        "abort",
+    )
+    row = TUI_PREFIX + BUTTON_GAP.join(labels)
+    zones = []
+    pos = 0
+    for label, action in zip(labels, actions):
+        start = row.index(label, pos)
+        zones.append((action, start, start + len(label)))
+        pos = start + len(label)
+    return tuple(zones)
+
+
+def batch_hit(bstate: TaskState, offset: int) -> str | None:
+    """배치 4행 오프셋 → 액션."""
+    return _hit(batch_button_zones(bstate), offset)
+
+
+def batch_visual_state(members: list[DownloadTask]) -> TaskState:
+    """멤버 상태 → 배치 대표 상태 (토글·noop 재사용용)."""
+    states = {t.state for t in members}
+    if TaskState.DOWNLOADING in states:
+        return TaskState.DOWNLOADING
+    if TaskState.PAUSED in states:
+        return TaskState.PAUSED
+    if TaskState.FAILED in states:
+        return TaskState.FAILED
+    if states and all(s == TaskState.FINISHED for s in states):
+        return TaskState.FINISHED
+    if states and all(s == TaskState.ABORTED for s in states):
+        return TaskState.ABORTED
+    return TaskState.READY
+
+
+def batch_counts(members: list[DownloadTask]) -> tuple[int, int, int, int]:
+    """(현재순서 n, 전체 total, 성공 s, 실패 f)."""
+    total = len(members)
+    succ = sum(1 for t in members if t.state == TaskState.FINISHED)
+    fail = sum(1 for t in members if t.state == TaskState.FAILED)
+    pos = total
+    for i, t in enumerate(members):
+        if t.state not in (TaskState.FINISHED, TaskState.FAILED, TaskState.ABORTED):
+            pos = i + 1
+            break
+    return pos, total, succ, fail
+
+
+def batch_current_title(members: list[DownloadTask]) -> str:
+    """현재 멤버 제목 — 첫 미완료, 없으면 말미."""
+    for t in members:
+        if t.state not in (TaskState.FINISHED, TaskState.FAILED, TaskState.ABORTED):
+            return t.title or t.url
+    if members:
+        return members[-1].title or members[-1].url
+    return ""
+
+
+def batch_card_spans(batch, members: list[DownloadTask]) -> tuple[list[tuple[str, str]], ...]:
+    """배치 4줄 spans — join하면 `render_batch_card`와 일치한다."""
+    lines = render_batch_card(batch, members)
+    bstate = batch_visual_state(members)
+    pos, total, succ, fail = batch_counts(members)
+    left = f"▪ {pos}/{total} · fin {succ} fail {fail}"
+    width = len(f"▪ {total}/{total} · fin {total} fail {total}")
+    padded = f"{left:<{width}}"
+    spans_l2 = [(TUI_PREFIX, "value"), (padded, "lead"), (" | ", "subtle")]
+
+    pct = max(0.0, min(100.0, float(getattr(batch, "last_pct", 0.0) or 0.0)))
+    if bstate == TaskState.FINISHED:
+        frac, suffix, role = 1.0, f"{_log_pct(100)} · finished", "value"
+    elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
+        frac = pct / 100.0
+        word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
+        suffix, role = f"{_log_pct(pct)} · {word}", "value"
+    else:
+        frac = 0.0
+        word = "error" if bstate == TaskState.FAILED else "ready"
+        suffix = f"· {word}"
+        role = "error" if bstate == TaskState.FAILED else "info"
+    spans_l3: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    spans_l3.extend(bar_spans(frac, BAR_WIDTH))
+    spans_l3.append((f" {suffix}", role))
+
+    spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    row = lines[3]
+    for i, (action, start, end) in enumerate(batch_button_zones(bstate)):
+        if i:
+            spans_l4.append((BUTTON_GAP, "value"))
+        spans_l4.append((row[start:end], "info"))
+    return (
+        ([(TUI_PREFIX, "value"), (batch.title or "", "value")]),
+        spans_l2 + [((lines[1].split(" | ", 1)[1] if " | " in lines[1] else ""), "value")],
+        spans_l3,
+        spans_l4,
+    )
+
+
+def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str, str]:
+    """배치 카드 4줄 — 전부 메시지 열 접두 포함."""
+    bstate = batch_visual_state(members)
+    pos, total, succ, fail = batch_counts(members)
+    left = f"▪ {pos}/{total} · fin {succ} fail {fail}"
+    width = len(f"▪ {total}/{total} · fin {total} fail {total}")
+    l1 = TUI_PREFIX + (batch.title or "")
+    l2 = TUI_PREFIX + f"{left:<{width}} | {batch_current_title(members)}"
+    pct = max(0.0, min(100.0, float(getattr(batch, 'last_pct', 0.0) or 0.0)))
+    if bstate == TaskState.FINISHED:
+        frac, suffix, role = 1.0, f"{_log_pct(100)} · finished", "value"
+    elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
+        frac = pct / 100.0
+        word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
+        suffix, role = f"{_log_pct(pct)} · {word}", "value"
+    else:
+        frac = 0.0
+        word = "error" if bstate == TaskState.FAILED else "ready"
+        suffix = f"· {word}"
+        role = "error" if bstate == TaskState.FAILED else "info"
+    bar = _log_bar(frac, BAR_WIDTH)
+    l3 = TUI_PREFIX + f"{bar} {suffix}"
+    return (l1, l2, l3, render_batch_button_row(bstate))
+
+
+def batch_noop(bstate: TaskState, has_failed: bool) -> frozenset[str]:
+    """배치 무반응 집합 — [R]은 실패 멤버 있을 때만 산다."""
+    noop = set()
+    if not has_failed:
+        noop.add("retry")
+    if bstate == TaskState.FINISHED:
+        # 토글이 play인데 배치 재생은 없다 — 폴더([/])가 그 자리다
+        noop.add("play")
+    return frozenset(noop)
 
 
 def noop_actions(state: TaskState) -> frozenset[str]:

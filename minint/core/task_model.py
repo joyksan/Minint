@@ -29,6 +29,25 @@ class InvalidStateTransitionError(ValueError):
     """허용되지 않은 태스크 상태 전이 시도 시 발생하는 예외."""
 
 
+@dataclass
+class BatchGroup:
+    """한 번 기동된 묶음 다운로드 — 멤버 태스크 ID 순서 = 배치 순서.
+
+    카드는 배치당 1장(`card_batch_{id}#l1..4`). 멤버는 상태 추적용으로만
+    존재하고 화면은 배치 카드가 소유한다. [R] 리스폰은 실패 멤버 + 보관
+    포맷(v_id/a_id)으로 새 배치를 만든다.
+    """
+
+    batch_id: str = field(default_factory=lambda: f"batch_{uuid.uuid4().hex[:8]}")
+    title: str = ""
+    source_url: str = ""
+    member_ids: list[str] = field(default_factory=list)
+    v_id: str = "auto"
+    a_id: str = "auto"
+    # 배치 집계 진행률 — 틱 pct(배치 정규화)를 그대로 둔다
+    last_pct: float = 0.0
+
+
 # 허용된 상태 전이 매트릭스 (현재 상태 -> 전이 가능한 다음 상태 집합)
 _ALLOWED_TRANSITIONS: dict[TaskState, set[TaskState]] = {
     TaskState.QUEUED: {

@@ -17,7 +17,12 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
-from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
+from minint.core.task_model import (
+    BatchGroup,
+    DownloadTask,
+    InvalidStateTransitionError,
+    TaskState,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +66,8 @@ class TaskManager(QObject):
         self._queue: list[str] = []
         self._workers: dict[str, Any] = {}
         self._bridges: dict[str, _TaskWorkerBridge] = {}
+        self._batches: dict[str, BatchGroup] = {}
+        self._batch_member: dict[str, str] = {}
         self._zombies: list[Any] = []
 
     # ── 기본 워커 생성 팩토리 ──────────────────────────────────
@@ -114,6 +121,44 @@ class TaskManager(QObject):
     def list_tasks(self) -> list[DownloadTask]:
         return list(self._tasks.values())
 
+    # ── 배치 그룹 ─────────────────────────────────────────────
+    def create_batch(
+        self,
+        member_ids: list[str],
+        title: str = "",
+        source_url: str = "",
+        v_id: str = "auto",
+        a_id: str = "auto",
+    ) -> str:
+        """배치 그룹 생성 — 멤버 순서가 배치 순서다. batch_id 반환."""
+        batch = BatchGroup(
+            title=title,
+            source_url=source_url,
+            member_ids=list(member_ids),
+            v_id=v_id,
+            a_id=a_id,
+        )
+        self._batches[batch.batch_id] = batch
+        for tid in batch.member_ids:
+            self._batch_member[tid] = batch.batch_id
+        return batch.batch_id
+
+    def get_batch(self, batch_id: str) -> BatchGroup | None:
+        """배치 조회 — 없으면 None."""
+        return self._batches.get(batch_id)
+
+    def batch_of_task(self, task_id: str) -> BatchGroup | None:
+        """태스크가 속한 배치 — 미소속이면 None."""
+        bid = self._batch_member.get(task_id)
+        return self._batches.get(bid) if bid else None
+
+    def batch_members(self, batch_id: str) -> list[DownloadTask]:
+        """배치 멤버 태스크 (배치 순서 유지, 소실분 제외)."""
+        batch = self._batches.get(batch_id)
+        if batch is None:
+            return []
+        return [t for tid in batch.member_ids if (t := self._tasks.get(tid)) is not None]
+
     # ── 태스크 등록 / 제거 ────────────────────────────────────
     def add_task(self, task: DownloadTask, auto_start: bool = True) -> str:
         """새 다운로드 태스크를 등록하고 필요 시 대기열에 진입시킨다."""
@@ -137,6 +182,7 @@ class TaskManager(QObject):
 
         self.abort_task(task_id)
         self._tasks.pop(task_id, None)
+        self._batch_member.pop(task_id, None)
         self.task_removed.emit(task_id)
         return True
 

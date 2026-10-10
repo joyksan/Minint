@@ -232,6 +232,113 @@ class TestAudioOnly:
         assert "lead" in roles
 
 
+class TestBatchCard:
+    def _members(self, states) -> list:
+        from minint.core.task_model import DownloadTask
+
+        return [
+            DownloadTask(
+                url=f"https://youtu.be/v{i}",
+                task_id=f"b{i}",
+                title=f"영상{i}",
+                state=st,
+            )
+            for i, st in enumerate(states)
+        ]
+
+    def _batch(self, title="플리"):
+        from minint.core.task_model import BatchGroup
+
+        members = self._members([TaskState.QUEUED] * 3)
+        return (
+            BatchGroup(
+                title=title, member_ids=[t.task_id for t in members]
+            ),
+            members,
+        )
+
+    def test_l1_title_only(self) -> None:
+        from minint.ui.task_card_text import render_batch_card
+
+        batch, members = self._batch("플리제목")
+        l1 = render_batch_card(batch, members)[0]
+        assert l1 == f"{TUI_PREFIX}플리제목"
+        assert "10" not in l1 and "task" not in l1 and "b0" not in l1
+
+    def test_l2_counts_and_fixed_title_column(self) -> None:
+        from minint.ui.task_card_text import render_batch_card
+
+        batch, members = self._batch()
+        members[0].state = TaskState.FINISHED
+        members[1].state = TaskState.DOWNLOADING
+        l2 = render_batch_card(batch, members)[1]
+        assert l2.startswith(f"{TUI_PREFIX}▪ 2/3 · fin 1 fail 0")
+        assert "| 영상1" in l2
+        assert "✓" not in l2 and "✕" not in l2
+
+        big = self._members([TaskState.QUEUED] * 1492)
+        big_batch, _ = self._batch()
+        big_batch.member_ids = [t.task_id for t in big]
+        l2_small = render_batch_card(batch, members)[1]
+        l2_big = render_batch_card(big_batch, big)[1]
+        assert l2_big.index("|") > l2_small.index("|")
+
+    def test_l3_status_words(self) -> None:
+        from minint.ui.task_card_text import render_batch_card
+
+        batch, members = self._batch()
+        batch.last_pct = 32.0
+        members[0].state = TaskState.DOWNLOADING
+        l3 = render_batch_card(batch, members)[2]
+        assert "downloading..." in l3
+        assert " 32%" in l3
+        for t in members:
+            t.state = TaskState.FINISHED
+        assert "finished" in render_batch_card(batch, members)[2]
+
+    def test_batch_zones_have_select(self) -> None:
+        from minint.ui.task_card_text import batch_button_zones, batch_hit
+
+        zones = batch_button_zones(TaskState.DOWNLOADING)
+        actions = [a for a, _, _ in zones]
+        assert actions == [
+            "pause",
+            "retry",
+            "folder",
+            "log",
+            "copy",
+            "select",
+            "abort",
+        ]
+        row = TUI_PREFIX + "[P] [R] [/] [=] [url] [sel] [x]"
+        assert batch_hit(TaskState.DOWNLOADING, row.index("[sel]") + 1) == "select"
+
+    def test_batch_noop(self) -> None:
+        from minint.ui.task_card_text import batch_noop
+
+        assert "retry" in batch_noop(TaskState.DOWNLOADING, False)
+        assert "retry" not in batch_noop(TaskState.FAILED, True)
+        assert "play" in batch_noop(TaskState.FINISHED, False)
+        assert "play" not in batch_noop(TaskState.DOWNLOADING, False)
+
+    def test_batch_spans_join(self) -> None:
+        from minint.ui.task_card_text import batch_card_spans, render_batch_card
+
+        for states in (
+            [TaskState.QUEUED] * 2,
+            [TaskState.FINISHED, TaskState.DOWNLOADING],
+            [TaskState.FINISHED] * 2,
+            [TaskState.FAILED, TaskState.PAUSED],
+        ):
+            batch, _ = self._batch()
+            members = self._members(states)
+            batch.member_ids = [t.task_id for t in members]
+            batch.last_pct = 32.0
+            lines = render_batch_card(batch, members)
+            for line, spans in zip(lines, batch_card_spans(batch, members)):
+                assert "".join(text for text, _ in spans) == line
+
+
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
         assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
