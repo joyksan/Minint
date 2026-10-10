@@ -670,3 +670,39 @@ class TestVodMkvRemux:
         )
         assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
         assert called == []
+
+    def test_normal_webm_remuxes_to_mkv(self, monkeypatch, tmp_path):
+        """일반 webm은 mkv에 담는다 — H.264 비표준. cfg는 복원된다."""
+        import minint.pipeline.live_recorder_handler as lr
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
+                "title": "t", "video_no": "1", "channel_name": "c",
+                "formats": [
+                    {"id": "1080p", "height": 1080, "bitrate": 8000,
+                     "url": "https://cdn.example/v.mp4",
+                     "vcodec": "H.264", "acodec": "AAC"},
+                ],
+            })
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download", _write_dummy)
+        got = {}
+
+        def _fake_finalize(ctx, out):
+            got["cfg"] = dict(ctx.cfg)
+            return out
+
+        monkeypatch.setattr(lr, "finalize_output_file", _fake_finalize)
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path), "container": "webm"},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        # remux에는 mkv로, 끝나면 webm으로 복원된다.
+        assert got["cfg"].get("container") == "mkv", got
+        assert ctx.cfg.get("container") == "webm"
+

@@ -224,18 +224,23 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, fmt["url"], out_path):
-        # [A-4b] 오디오 전용은 mp3 단일, 일반 mkv는 무손실 리먹스.
-        # 그 외(mp4 등)는 그대로 — ffmpeg 패스 없이 끝낸다.
+        # [A-4b] 오디오 전용은 mp3 단일, 일반 mkv는 무손실 리먹스,
+        # 일반 webm은 mkv로 (H.264 비표준). 그 외(mp4)는 그대로.
         final_path = out_path
-        _cfg = ctx.cfg or {}
-        _need_post = bool(_cfg.get("audio_only")) or (
-            str(_cfg.get("container") or "").strip().lower() == "mkv")
+        _cfg = ctx.cfg if isinstance(getattr(ctx, "cfg", None), dict) else {}
+        _cont = str(_cfg.get("container") or "").strip().lower()
+        _need_post = bool(_cfg.get("audio_only")) or _cont in ("mkv", "webm")
         if _need_post:
             try:
                 ctx._live_src_acodec = fmt.get("acodec") or "unknown"
             except Exception:  # noqa: BLE001, S110 — 전달 실패 시 기존 경로
                 pass
+            _saved_container = _cfg.get("container", None)
             try:
+                # webm 일반은 mkv에 담는다. cfg는 워커 사설 deepcopy라
+                # 이 블록 안에서만 유효하다 (복원 보장).
+                if not _cfg.get("audio_only") and _cont == "webm":
+                    _cfg["container"] = "mkv"
                 import minint.pipeline.live_recorder_handler as _lr
 
                 _remuxed = _lr.finalize_output_file(ctx, out_path)
@@ -243,6 +248,14 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
                     final_path = _remuxed
             except Exception:  # noqa: BLE001, S110 — 후처리 실패 시 원본 유지
                 pass
+            finally:
+                try:
+                    if _saved_container is None:
+                        _cfg.pop("container", None)
+                    else:
+                        _cfg["container"] = _saved_container
+                except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
+                    pass
         evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(final_path)}")
         # [B2] 클릭 원자 참조.
         evt.media_ref = str(final_path)
