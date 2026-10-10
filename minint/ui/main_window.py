@@ -1764,6 +1764,11 @@ class MainWindow(QMainWindow):
         #   완료 표시를 별도 줄로 만들면 "지금 분석 중인가, 끝났는가"를
         #   문장으로 표현해야 하는데, TUI에서는 **결과가 나온 것 자체**가
         #   완료 신호다. 진행 줄을 결과로 덮어쓰면 그一贯이 성립한다.
+        # [v4.0.0 카드 단일화] 구 2줄 분석 카드는 TUI에 찍지 않는다 — 1번
+        # 태스크 카드가 제목·스펙·진행을 모두 보여준다 (SSOT). 같은 내용은
+        # F12 감사로그로만 남긴다 (to_tui=False — history/F12=전량 계약).
+        # 'analyzing...' 상태줄은 카드 시드(seed_task_card→clear_status_line)가
+        # 치운다. is_status 플래그는 F12 기록용으로 유지한다.
         if data.get("is_playlist"):
             # 1행은 제목만 — 개수·시간은 2행이 전담한다.
             meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "[playlist]")
@@ -1780,11 +1785,11 @@ class MainWindow(QMainWindow):
             "anal",
             LogEvent(
                 stage="ANAL", status="OK", scope=platform_tag,
-                # is_status=True — 'analyzing ...' 진행 줄을 **이 줄이 덮어쓴다**.
-                # 분석이 끝났다는 사실은 결과 줄의 등장과 같다.
+                # is_status=True — F12 기록용 플래그 유지. TUI 덮어쓰기는
+                # 카드 시드가 담당한다 (위 카드 단일화 주석).
                 msg=meta_msg, is_status=True, is_error=False,
             ),
-            to_tui=True,
+            to_tui=False,
         )
         # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
         # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
@@ -1825,15 +1830,41 @@ class MainWindow(QMainWindow):
                     component_id=self._spec_component_id(),
                     is_error=False,
                 ),
-                to_tui=True,
+                to_tui=False,
             )
         # [작업 구분] 개행(큐 경계)은 on_analyze_success()가 stop_analysis_anim()
         # 직후에 1회 삽입한다. 여기 넣으면 stop_analysis_anim 소스와 뒤섞여
         # 호출 지점을 잃는다(실제로 v3.13.0 개발 중 잘못 배치된 이력이 있다).
         # [v3.13.0 BUG-17] 분석 결과 블록 철회 상태를 **삭제**했다.
-        # 개행으로 큐를 나누고 'analyzing...'은 is_status로 덮어쓰이므로
+        # 개행으로 큐를 나누고 'analyzing...'은 마감줄이 is_status로 덮어써서
         # "몇 블록을 지울지"를 기억할 필요가 없다. 순수한 추가열.
         # (BUG-20 — Irony: 남겨둔 철회 상태가 리사이즈 때 resurrect를 유발)
+        # [v4.0.0 카드 단일화] 마감줄이 TUI를 떠나(F12 전용) 덮어쓰기가
+        # 정리(clear)로 바뀌었다 — 아래 예약이 그 자리를 잇는다.
+        # [v4.0.0 카드 단일화] TUI 상태줄('analyzing...') 정리 예약.
+        # 구 마감줄이 그 자리를 덮는 대신 카드 시드가 잇는다 — 플리처럼
+        # 시드가 없는 분기도 있으므로 여기서 직접 예약한다. 버스 큐 뒤에
+        # 붙여 순서 보장 (카드 시드와 같은 singleShot(0) 계약).
+        try:
+            from PySide6.QtCore import QTimer
+
+            QTimer.singleShot(0, self._clear_analysis_status_later)
+        except Exception:  # noqa: BLE001, S110 — 정리 예약 실패 무시
+            pass
+
+
+    def _clear_analysis_status_later(self) -> None:
+        """지연 상태줄 정리 — singleShot(0)에서 호출된다 (순서 보장).
+
+        카드 시드가 없는 분석(플레이리스트 마감)도 상태줄을 남기지 않는다.
+        시드가 있는 분기는 여기서 먼저 치우고 시드가 카드만 쓴다.
+        """
+        try:
+            clear = getattr(getattr(self, "console", None), "clear_status_line", None)
+            if callable(clear):
+                clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
 
 
     def _verify_payload_integrity(self):
@@ -2248,13 +2279,12 @@ class MainWindow(QMainWindow):
         # 마감 라인이 덮어쓸 자리를 빼앗았다. 그 진단 라인을 F12로 격리
         # (BUG-12)했으므로 이제 마감 라인이 그 자리를 온전히 차지한다.
         #
-        # [결과 — 사용자가 요구한 최종 형태]
+        # [결과 — 사용자가 요구한 최종 형태 v4.0.0 카드 단일화]
         #   [ANAL RUN analyzing shorts...]      ← 분석 중(상태 줄)
-        #   [ANAL OK  [채널] · 제목]            ← 같은 자리에 마감
-        #   [ANAL OK  [public]]
-        #   [ANAL OK  [1920p60] ...]
+        #   (태스크 카드 4줄)                   ← analyzing 자리를 이어받는다
         #   (개행)                              ← 큐 경계
-        # 분석이 끝나면 진행 중 문구는 자연스럽게 사라진다.
+        # 분석이 끝나면 진행 중 문구는 카드 시드가 치운다. 구 2줄 분석
+        # 카드(제목·스펙)는 TUI에 찍지 않고 F12 감사로그로만 남긴다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
             self.update_ui_state()
@@ -2328,9 +2358,9 @@ class MainWindow(QMainWindow):
                     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                         pass
                     # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
-                    # [순서 보장] 분석줄은 버스 큐(QueuedConnection)에 대기 중이라
+                    # [순서 보장] F12 감사줄은 버스 큐(QueuedConnection)에 대기 중이라
                     # 직접 append하면 새치기한다. singleShot(0)으로 큐를 비운 뒤
-                    # 시드한다 — 분석 결과 블록 다음에 카드가 붙는다.
+                    # 시드한다 — 카드가 analyzing 상태줄 자리를 잇는다.
                     try:
                         from PySide6.QtCore import QTimer
 
@@ -3341,9 +3371,30 @@ class MainWindow(QMainWindow):
                 is_continuation=True, msg=line,
             ))
             replace = getattr(self.console, "replace_component", None)
+            _placed = False
             if callable(replace):
-                replace(self._spec_component_id(), display,
-                        spans=[(display, "value")])
+                try:
+                    _placed = bool(
+                        replace(self._spec_component_id(), display,
+                                spans=[(display, "value")])
+                    )
+                except Exception:  # noqa: BLE001 — replace 실패 시 append 폴백
+                    _placed = False
+            if not _placed:
+                # 구 분석 카드가 없어 슬롯이 없을 때 — plain 줄로 남긴다.
+                # component_id를 달아 다음 확정이 제자리에서 갱신한다 (쌓기 방지).
+                try:
+                    append = getattr(self.console, "append", None)
+                    if callable(append):
+                        append(
+                            display,
+                            component_id=self._spec_component_id(),
+                            is_progress=False,
+                            no_wrap=True,
+                            spans=[(display, "value")],
+                        )
+                except Exception:  # noqa: BLE001, S110 — 표시 실패가 확정을 막지 않음
+                    pass
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 확정을 막지 않음
             pass
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
@@ -3694,11 +3745,14 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
 
     def refresh_analysis_card(self):
-        """설정(audio_only) 토글 시 분석 카드 2행 재렌더 — IDLE+분석済み 한정.
+        """설정(audio_only) 토글 시 재렌더 — IDLE+분석済み 한정.
 
-        호출부(설정 다이얼로그 게이트)가 IDLE을 보증한다. 여기서도 분석
-        데이터 유무만 본다 — 상태 판정은 게이트가 소유한다. 저장된 선택이
-        현 URL 것이면 그것을, 아니면 선두 포맷으로 그린다.
+        [v4.0.0 카드 단일화] 구 2줄 분석 카드는 발행하지 않으므로 이 경로는
+        조용히 끝난다 (신규 TUI 줄을 만들지 않는다). 토글의 실제 효과는
+        이후 분석·다운로드에 반영된다. 호출부(설정 다이얼로그 게이트)가
+        IDLE을 보증한다. 여기서도 분석 데이터 유무만 본다 — 상태 판정은
+        게이트가 소유한다. 저장된 선택이 현 URL 것이면 그것을, 아니면
+        선두 포맷으로 그린다.
         """
         data = getattr(self, "extracted_data", None) or {}
         v_list = data.get("v_list", [])
@@ -3725,6 +3779,13 @@ class MainWindow(QMainWindow):
         return f"analysis-stream-spec-{getattr(self, '_extracted_seq', 0) or 0}"
 
     def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
+        """구 2줄 분석 카드 2행 제자리 갱신 — 슬롯이 있을 때만 (ENTRY 확정줄 공용).
+
+        [v4.0.0 카드 단일화] 분석 카드 신규 발행은 stop_analysis_anim이
+        끊었으므로, 옛 슬롯이 없으면 조용히 끝낸다. 피커 이동·확정의
+        시각 반영은 태스크 카드(_sync_pick_ids_to_tasks)가 맡는다.
+        ENTRY 확정 요약줄이 같은 슬롯을 재사용하므로 replace 시도는 둔다.
+        """
         data = self.extracted_data or {}
         info = data.get("info") or {}
         v_list = [
@@ -3781,21 +3842,9 @@ class MainWindow(QMainWindow):
                 )
             else:
                 full_spans = None
-            if replace_component(self._spec_component_id(), display, spans=full_spans):
-                return
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL",
-                status="OK",
-                scope=platform_tag,
-                is_continuation=True,
-                msg=summary,
-                spans=tuple(summary_spans),
-                component_id=self._spec_component_id(),
-            ),
-            to_tui=True,
-        )
+            # 슬롯이 없으면(카드 단일화 이후 정상) 조용히 끝낸다 —
+            # 여기서 append로 새로 만들면 구 카드가 되살아난다.
+            replace_component(self._spec_component_id(), display, spans=full_spans)
 
     def _submit_pick(self):
         ctrl = getattr(self, "_format_picker_controller", None)

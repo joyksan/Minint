@@ -554,24 +554,39 @@ def test_late_bus_result_after_finished_is_processed(qapp):
             win.ctrl._on_analyzer_finished()
             assert win.ctrl.state.analyzing is True
 
-            # 버스 결과 후착 (재생목록 payload — 카드 없이 마감줄까지 간다).
-            win._on_bus_analyze_result(AnalyzeResult(payload={
-                "is_playlist": True, "title": "pl",
-                "count": 3, "count_unit": "videos",
-                "v_list": [], "a_list": [],
-            }))
-            assert win.ctrl.state.analyzing is False
-            assert win.extracted_data.get("title") == "pl"
-            # 렌더는 비동기(raw 디스패처 + QueuedConnection) — 마감줄까지 폴링.
-            import time
+            # 버스 결과 후착 (재생목록 payload — 마감은 F12 감사로만 간다).
+            # [v4.0.0 카드 단일화] 구 2줄 분석 카드는 TUI에 찍지 않는다.
+            from minint.core.diagnostics import raw_log_handler as raw_mod
 
-            from PySide6.QtTest import QTest
+            got: list = []
+            def _full_cb(ev, t=None):
+                got.append(ev)
+            raw_mod.subscribe_full(_full_cb)
+            try:
+                win._on_bus_analyze_result(AnalyzeResult(payload={
+                    "is_playlist": True, "title": "pl",
+                    "count": 3, "count_unit": "videos",
+                    "v_list": [], "a_list": [],
+                }))
+                assert win.ctrl.state.analyzing is False
+                assert win.extracted_data.get("title") == "pl"
+                # 렌더는 비동기(raw 디스패처 + QueuedConnection) — F12 감사까지 폴링.
+                import time
 
-            win.show()
-            deadline = time.monotonic() + 5.0
-            while "pl" not in win.te_concise.toPlainText() and time.monotonic() < deadline:
-                QTest.qWait(100)
-            assert "pl" in win.te_concise.toPlainText()
+                from PySide6.QtTest import QTest
+
+                win.show()
+                deadline = time.monotonic() + 5.0
+                while not any("pl" in str(getattr(e, "msg", "")) for e in got) and time.monotonic() < deadline:
+                    QTest.qWait(100)
+                    raw_mod.flush(timeout=2.0)
+                assert any("pl" in str(getattr(e, "msg", "")) for e in got)
+                assert "pl" not in win.te_concise.toPlainText()
+            finally:
+                try:
+                    raw_mod.unsubscribe_full(_full_cb)
+                except Exception:  # noqa: BLE001, S110 — 구독 해제 실패 무시
+                    pass
         finally:
             try:
                 if getattr(win, "_pot_manager", None):
