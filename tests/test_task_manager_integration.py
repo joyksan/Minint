@@ -167,9 +167,10 @@ class TestActionBarToTaskManagerWiring:
 
         tick_ev = LogEvent(msg="downloading...", pct=55.0, speed="12 MB/s", is_progress=True)
         tick_ev.component_id = f"dl_task_{task.task_id}"
-        win._render_concise(tick_ev)
+        ret = win._render_concise(tick_ev)
         qapp.processEvents()
 
+        assert ret is None
         assert task.progress_pct == 55.0
         assert task.speed == "12 MB/s"
 
@@ -216,3 +217,59 @@ class TestCardActionDispatch:
 
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
+
+
+class TestConclusionIntake:
+    """결론 흡수 + TUI 억제 — 카드는 상태에서, 증거는 F12에."""
+
+    def _downloading_task(self, win, url: str, task_id: str):
+        from minint.core.task_model import DownloadTask, TaskState
+
+        task = DownloadTask(url=url, task_id=task_id, state=TaskState.QUEUED)
+        win.task_manager.add_task(task, auto_start=False)
+        task.transition_to(TaskState.READY)
+        task.transition_to(TaskState.DOWNLOADING)
+        return task
+
+    def test_success_conclusion_absorbed_and_suppressed(
+        self, win, qapp, tmp_path
+    ) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+
+        task = self._downloading_task(win, "https://youtu.be/conc_intake", "t_conc")
+        target = tmp_path / "vid.mp4"
+        target.write_bytes(b"x" * 1500)
+        cid = f"batch_task_{task.task_id}"
+        ev = LogEvent(msg="finished", is_progress=True, media_ref=str(target))
+        ev.component_id = cid
+
+        ret = win._render_concise(ev)
+        qapp.processEvents()
+
+        assert ret is None
+        assert task.file_path == str(target)
+        assert task.file_size == 1500
+        assert not [
+            e for e in win.console._buffer if e.get("component_id") == cid
+        ]
+
+    def test_error_conclusion_sets_error_msg(self, win, qapp) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+
+        task = self._downloading_task(win, "https://youtu.be/conc_err", "t_err")
+        cid = f"dl_task_{task.task_id}"
+        ev = LogEvent(
+            msg="download failed (Error 403 · check F12)",
+            is_progress=True,
+            is_error=True,
+        )
+        ev.component_id = cid
+
+        ret = win._render_concise(ev)
+        qapp.processEvents()
+
+        assert ret is None
+        assert task.error_msg == "download failed (Error 403 · check F12)"
+        assert not [
+            e for e in win.console._buffer if e.get("component_id") == cid
+        ]

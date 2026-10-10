@@ -13,6 +13,7 @@ from minint.ui.task_card_text import (
     TUI_PREFIX,
     button_zones,
     card_spans,
+    display_id,
     noop_actions,
     render_button_row,
     render_buttons,
@@ -37,6 +38,64 @@ def _task(**kwargs) -> DownloadTask:
     }
     base.update(kwargs)
     return DownloadTask(**base)
+
+
+class TestDisplayId:
+    def test_youtube_urls_resolve_to_video_id(self) -> None:
+        t = _task(url="https://youtu.be/dQw4w9WgXcQ", task_id="task_deadbeef")
+        assert display_id(t) == "dQw4w9WgXcQ"
+        t2 = _task(
+            url="https://www.youtube.com/watch?v=dQw4w9WgXcQ", task_id="task_deadbeef"
+        )
+        assert display_id(t2) == "dQw4w9WgXcQ"
+
+    def test_path_id_fallback(self) -> None:
+        t = _task(url="https://chzzk.naver.com/video/9999", task_id="task_deadbeef")
+        assert display_id(t) == "9999"
+
+    def test_unparseable_falls_back_to_task_id(self) -> None:
+        t = _task(url="not a url at all !!!", task_id="task_deadbeef")
+        assert display_id(t) == "task_deadbeef"
+
+    def test_l3_shows_display_id(self) -> None:
+        t = _task(url="https://youtu.be/dQw4w9WgXcQ", task_id="task_deadbeef")
+        t.state = TaskState.READY
+        assert render_task_card(t)[2].endswith("[dQw4w9WgXcQ]")
+
+
+class TestSpecCodecs:
+    def test_composes_from_format_lists(self) -> None:
+        t = _task()
+        t.v_list = [{"format_id": "401", "vcodec": "av01.0.08M.08", "vbr": "2.8M"}]
+        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        assert render_task_card(t)[1].endswith("AV1 2.8M · OPUS 128k (401+251)")
+
+    def test_selected_wins_over_first(self) -> None:
+        t = _task()
+        t.v_list = [
+            {"format_id": "401", "vcodec": "avc1.640028", "vbr": "2.8M"},
+            {"format_id": "399", "vcodec": "av01", "vbr": "1.3M"},
+        ]
+        t.selected_v_id = "399"
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        line = render_task_card(t)[1]
+        assert "AV1 1.3M" in line
+        assert "(399)" in line
+
+    def test_none_codec_dropped(self) -> None:
+        t = _task()
+        t.v_list = [{"format_id": "251", "vcodec": "none", "acodec": "opus"}]
+        t.a_list = []
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        line = render_task_card(t)[1]
+        assert "none" not in line.lower()
 
 
 class TestToggle:

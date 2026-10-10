@@ -119,6 +119,86 @@ def noop_actions(state: TaskState) -> frozenset[str]:
     return frozenset(noop)
 
 
+def display_id(task: DownloadTask) -> str:
+    """표시 ID — 영상 ID 우선, 없으면 내부 task_id (내부 노출 방지)."""
+    url = task.url or ""
+    try:
+        from minint.core.url_normalizer import youtube_video_id
+
+        vid = youtube_video_id(url)
+    except Exception:  # noqa: BLE001 — 파싱 실패 시 폴백
+        vid = ""
+    if vid:
+        return vid
+    try:
+        from urllib.parse import urlsplit
+
+        seg = (urlsplit(url).path.rsplit("/", 1)[-1] or "").strip()
+    except Exception:  # noqa: BLE001 — 파싱 실패 시 폴백
+        seg = ""
+    if seg and all(c.isalnum() or c in "-_" for c in seg):
+        return seg
+    return task.task_id
+
+
+def _pick_format(
+    items: list | None, selected: str | None
+) -> dict | None:
+    """선택 포맷 우선, 없으면 선두 (자동 선택 = 최상)."""
+    items = list(items or [])
+    if selected:
+        for it in items:
+            if isinstance(it, dict) and str(it.get("format_id") or it.get("id") or "") == str(selected):
+                return it
+    for it in items:
+        if isinstance(it, dict):
+            return it
+    return None
+
+
+def _codec_part(item: dict | None, codec_key: str, *br_keys: str) -> str:
+    """'AV1 2.8M' — none/공백은 버린다."""
+    if not item:
+        return ""
+    from minint.core.media import short_codec
+
+    codec = str(item.get(codec_key) or "")
+    if codec.strip().lower() in ("", "none"):
+        return ""
+    br = ""
+    for key in br_keys or ("tbr",):
+        val = item.get(key)
+        if val:
+            br = f"{val}k" if isinstance(val, (int, float)) else str(val)
+            break
+    return " ".join(p for p in (short_codec(codec), br) if p)
+
+
+def _spec_codecs(task: DownloadTask) -> str:
+    """L2 코덱 구간 — 선택(없으면 선두) V/A 포맷에서 도출한다."""
+    v = _pick_format(task.v_list, task.selected_v_id)
+    a = _pick_format(task.a_list, task.selected_a_id)
+    v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
+    a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
+    codec_str = " · ".join(p for p in (v_part, a_part) if p)
+    fmt = task.format_id
+    if not fmt:
+        ids = []
+        for it, sel in ((v, task.selected_v_id), (a, task.selected_a_id)):
+            fid = ""
+            if sel:
+                fid = str(sel)
+            elif it:
+                fid = str(it.get("format_id") or it.get("id") or "")
+            if fid:
+                ids.append(fid)
+        if ids:
+            fmt = "+".join(ids)
+    if fmt:
+        codec_str = f"{codec_str} ({fmt})" if codec_str else f"({fmt})"
+    return codec_str
+
+
 def _fmt_size(file_size: int) -> str:
     """바이트 → '14.2 MB' (FINISHED 3행용, 0 이하면 빈 문자열)."""
     if file_size <= 0:
@@ -135,16 +215,12 @@ def _line1(task: DownloadTask) -> str:
 def _line2(task: DownloadTask) -> str:
     res = task.resolution or "-"
     kind = (task.kind or "").upper()
-    codecs = [c for c in (task.vcodec, task.acodec) if c]
-    codec_str = " · ".join(codecs)
-    if task.format_id:
-        codec_str = f"{codec_str} ({task.format_id})" if codec_str else f"({task.format_id})"
-    parts = [f"▪ {res}", kind, codec_str]
+    parts = [f"▪ {res}", kind, _spec_codecs(task)]
     return " ".join(p for p in parts if p)
 
 
 def _line3(task: DownloadTask) -> str:
-    tid = f"[{task.task_id}]"
+    tid = f"[{display_id(task)}]"
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
         word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
@@ -205,10 +281,7 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     kind = (task.kind or "").upper()
     l2_lead = f"▪ {task.resolution or '-'} "
     l2_kind = f"{kind} " if kind else ""
-    codecs = [c for c in (task.vcodec, task.acodec) if c]
-    codec_str = " · ".join(codecs)
-    if task.format_id:
-        codec_str = f"{codec_str} ({task.format_id})" if codec_str else f"({task.format_id})"
+    codec_str = _spec_codecs(task)
     spans_l2 = [
         (l2_lead, "lead"),
         (l2_kind, _KIND_ROLE.get(kind, "dim")),
@@ -233,7 +306,7 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
 def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
     """3행 spans — 바 구간 + 상태 텍스트 분리 (접두 포함 행 기준)."""
     st = task.state
-    tid = f"[{task.task_id}]"
+    tid = f"[{display_id(task)}]"
     body = line.removeprefix(TUI_PREFIX)
     head, sep, _ = body.partition(tid)
     spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]

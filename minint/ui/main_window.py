@@ -2399,25 +2399,51 @@ class MainWindow(QMainWindow):
     def _render_concise(self, event, is_status=False, is_error=False):
         from minint.ui import log_mirror as _lm
 
-        # [v4.0.0 TaskCard] 틱 귀속 — 슬롯 ID에서 태스크를 되돌린다.
-        # epoch 슬롯(단일 구 경로)은 귀속하지 않는다. URL 휴리스틱 폐기.
+        # [TaskCard 단일 진실] 태스크 슬롯 귀속 이벤트는 상태로 흡수하고
+        # TUI 인쇄를 건너뛴다 — 카드는 상태에서 다시 그린다. F12·파일
+        # 경로(_mirror_event_full)는 별도라 증거가 보존된다.
+        # epoch 슬롯(구 경로)은 그대로 인쇄한다.
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
-            from minint.ui.task_card_console import task_id_from_slot, update_task_bar
+            from minint.ui.task_card_console import (
+                refresh_task_card,
+                task_id_from_slot,
+                update_task_bar,
+            )
 
             tid = task_id_from_slot(getattr(event, "component_id", None))
             if tid is not None:
+                task = self.task_manager.get_task(tid)
+                if task is None:
+                    return _lm.render_concise(self, event, is_status, is_error)
                 pct = getattr(event, "pct", None)
                 if pct is not None:
-                    task = self.task_manager.get_task(tid)
-                    if task is not None:
-                        speed = str(getattr(event, "speed", "") or "")
-                        self.task_manager.update_task_progress(
-                            tid, pct=float(pct), speed=speed
-                        )
+                    speed = str(getattr(event, "speed", "") or "")
+                    self.task_manager.update_task_progress(
+                        tid, pct=float(pct), speed=speed
+                    )
+                    try:
+                        update_task_bar(self.console, task)
+                    except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
+                        pass
+                else:
+                    # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
+                    # 문자열 파싱으로 값을 뽑지 않는다 (§12-48).
+                    ref = getattr(event, "media_ref", None)
+                    if ref:
+                        task.file_path = str(ref)
                         try:
-                            update_task_bar(self.console, task)
-                        except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
+                            task.file_size = int(os.path.getsize(ref))
+                        except OSError:
                             pass
+                    if bool(getattr(event, "is_error", False)) and getattr(
+                        event, "msg", ""
+                    ):
+                        task.error_msg = str(event.msg)
+                    try:
+                        refresh_task_card(self.console, task)
+                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                        pass
+                return None
 
         return _lm.render_concise(self, event, is_status, is_error)
 
