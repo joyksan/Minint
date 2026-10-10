@@ -1,0 +1,588 @@
+### download_coordinator.py - 다운로드 오케스트레이션 Coordinator
+"""[Seam G-1] MainWindow의 다운로드 실행/취소/완료 오케스트레이션 책임을 분리한 모듈.
+
+합성(Composition) 패턴으로 MainWindow(또는 duck-typing 호환 객체)를 주입받아
+동일한 동작을 100% 보존하며 수행한다 (Pure Move).
+"""
+from __future__ import annotations
+
+import copy
+import logging
+from typing import Any
+
+from minint.control.controller import MediaController, _is_valid_url
+from minint.control.gate_state import AppState
+from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
+from minint.infra.po_client import server_ping
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+_logger = logging.getLogger(__name__)
+
+# [E1 단일화] POT 게이트 판정
+_POT_AVAIL_GATED = ("needs_auth", "premium_only", "private")
+
+
+def _needs_pot(info: dict | None) -> bool:
+    """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트.
+
+    subscriber_only(멤버십)은 쿠키+EJS 솔버로 Layer 1/2에서 해결하므로
+    POT 서버 기동 트리거에서 제외.
+    """
+    if not info:
+        return False
+    age_limit = info.get("age_limit") or 0
+    if age_limit > 0:
+        return True
+    availability = info.get("availability") or ""
+    return isinstance(availability, str) and availability.lower() in _POT_AVAIL_GATED
+
+
+def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
+                   was_paused: bool = False) -> bool:
+    """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
+
+    중단 재개(abort→resume)·일시중지 계속(pause→resume) 또는 전패 실패
+    재시도(fail→retry)면 같은 슬롯을 제자리 갱신한다 (4줄 유지).
+    성공·스킵·부분실패 뒤는 새 배치다 —
+    스킵은 닫힌 것으로 보고 다음 Start가 새 줄을 낸다 (쌓임이 증거).
+    """
+    if last_key is None or key != last_key or seq != last_seq:
+        return False
+    return bool(was_aborted or was_failed or was_paused)
+
+
+class DownloadCoordinator:
+    """다운로드 수명주기 및 오케스트레이션 Coordinator (Seam G-1)."""
+
+    def __init__(self, win: Any) -> None:
+        self.win = win
+
+    def toggle_download(self) -> None:
+        """다운로드 시작 / 재개 토글."""
+        win = self.win
+        # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
+        # 통과하므로 진입부에서 한 번만 막으면 된다.
+        if getattr(win, "_analysis_failed", False):
+            win.append_concise_log(
+                log_emitter.emit_event(
+                    "DL", "SKIP", "MAIN", "blocked — analysis failed, fix the URL first"
+                ),
+                is_status=False,
+                is_error=False,
+            )
+            return
+
+        state = win.get_current_app_state()
+        if state == AppState.PICKING:
+            win._submit_pick()
+            return
+        if state == AppState.ANALYZING:
+            # [분석 중 Start 잠금 — 2026-10-05]
+            # 분석 중 Start/Enter는 조용히 무반응으로 잠긴다.
+            win.update_ui_state()
+            return
+        if state != AppState.IDLE:
+            return
+
+        if not win._preflight_deps_check():
+            return
+
+        # [ENTRY] 확정 subset 우선 — 같은 분석 세대 + 같은 URL일 때만.
+        targets = win._confirmed_entry_targets()
+        if targets is not None:
+            targets = win._wrap_confirmed_targets(targets)
+        if targets is None:
+            raw_in = win.action_bar.url_input.text().strip()
+            batch = win._split_batch_lines(raw_in)
+            if len(batch) > 1:
+                # [ENTRY-4] 복수 타겟은 ENTRY 목록으로 — 바로 받지 않는다.
+                win._open_batch_entry(batch)
+                return
+            try:
+                targets = MediaController.parse_targets(
+                    raw_in,
+                    dedup=win.cfg.get("remove_duplicates"),
+                )
+            except ValueError as e:
+                # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
+                win.append_concise_log(
+                    log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
+                    False,
+                    True,
+                )
+                return
+
+            # [미분석/취소 URL Start 체이닝 — 방안 A]
+            if targets and len(targets) == 1 and hasattr(win, "run_analysis") and callable(win.run_analysis):
+                first_url = getattr(targets[0], "url", targets[0])
+                if hasattr(win, "_is_url_analyzed") and not win._is_url_analyzed(first_url):
+                    win.run_analysis()
+                    return
+        if not targets:
+            return
+
+        # [E3] Enter=다운로드만 — pick 자동 분기 폐지. Format 버튼이 pick flow 담당.
+        info = (win.extracted_data or {}).get("info") or {}
+        needs_pot = _needs_pot(info)
+        if needs_pot and win._pot_manager.is_busy():
+            win._pending_download = (targets, *win._start_ids_for(targets))
+            win.append_concise_log(
+                log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
+                is_status=True,
+                is_error=False,
+            )
+            return
+        if needs_pot:
+            self._wait_pot_if_needed()
+            if not win._pot_manager.is_ready():
+                win._pending_download = (targets, *win._start_ids_for(targets))
+                win.append_concise_log(
+                    log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
+                    is_status=True,
+                    is_error=False,
+                )
+                return
+
+        # [보류 stale 제거 — 실측] 직접 기동이면 보류분은 폐기한다.
+        if getattr(win, "_pending_download", None) is not None:
+            win._pending_download = None
+            try:
+                from minint.core.diagnostics.log_event import LogEvent
+
+                raw_log.raw(
+                    "dl",
+                    LogEvent(stage="DL", status="SKIP", scope="POT",
+                             msg="stale queued download dropped — manual start wins"),
+                    to_tui=False,
+                )
+            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                pass
+        win._start_download(targets, *win._start_ids_for(targets))
+
+    def _start_download(self, targets, v_id, a_id) -> None:
+        """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
+        win = self.win
+        # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
+        bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
+        if bad:
+            win.append_concise_log(
+                log_emitter.emit_event(
+                    "ANAL", "FAIL", "-",
+                    f"Invalid URL format: {bad[0][:40]}",
+                ),
+                False,
+                True,
+            )
+            return
+
+        targets = win._attach_live_info(targets)
+        try:
+            _key = tuple(getattr(t, "url", t) for t in targets)
+        except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)
+            _key = None
+
+        current_seq = (
+            int(getattr(win, "_analysis_seq", 0) or 0),
+            int(getattr(win, "_extracted_seq", 0) or 0),
+        )
+        last_key = getattr(win, "_last_dl_key", None)
+        last_seq = getattr(win, "_last_dl_seq", None)
+        was_aborted = getattr(win, "_last_dl_aborted", False)
+        was_failed = getattr(win, "_last_dl_failed", False)
+        was_paused = getattr(win, "_last_dl_paused", False)
+
+        is_same_batch = _is_same_batch(
+            last_key, last_seq, was_aborted, was_failed, _key, current_seq,
+            was_paused)
+
+        if not is_same_batch:
+            try:
+                _detach = getattr(getattr(win, "console", None),
+                                  "detach_batch_slots", None)
+                if callable(_detach):
+                    _detach()
+            except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
+                pass
+            try:
+                if getattr(win, "_dl_epoch_used", False):
+                    win._dl_epoch = int(getattr(win, "_dl_epoch", 0) or 0) + 1
+                else:
+                    win._dl_epoch_used = True
+                win._last_dl_key = _key
+                win._last_dl_seq = current_seq
+                win._last_dl_aborted = False
+                win._last_dl_failed = False
+                win._last_dl_paused = False
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+        else:
+            win._last_dl_aborted = False
+            win._last_dl_failed = False
+            win._last_dl_paused = False
+
+        try:
+            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+            _epoch = 0
+        win.ctrl.begin_download()
+        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
+
+        from minint.pipeline.classifier_service import ContentKind
+        live_hint = len(targets) == 1 and bool(
+            (win.extracted_data.get("info") or {}).get("is_live")
+            or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
+        )
+
+        from minint.pipeline.progress_emitter_service import (
+            batch_slot_for_epoch,
+            dl_slot_for_epoch,
+        )
+
+        # [라이브 초기 시드 — 0% 빈 바 플래시 완전 제거]
+        if live_hint:
+            from minint.core.diagnostics.log_emitter_service import (
+                make_bouncing_bar,
+            )
+            _bar = make_bouncing_bar(0)
+            _seed = log_emitter.emit_dl(
+                "RUN",
+                win._platform_of_url(first_url) if hasattr(win, "_platform_of_url") else "YT",
+                f"{_bar} · recording",
+                pct=None,
+                bar_frac=None,
+            )
+        else:
+            _seed = log_emitter.emit_dl(
+                "RUN",
+                win._platform_of_url(first_url) if hasattr(win, "_platform_of_url") else "YT",
+                "downloading...",
+                pct=0.0,
+                bar_frac=0.0,
+            )
+        _seed.is_continuation = True
+        raw_log.raw(
+            "dl",
+            _seed,
+            to_tui=True,
+            component_id=dl_slot_for_epoch(_epoch),
+            is_progress=True,
+        )
+
+        from minint.pipeline.finalizer_handler import (
+            format_live_in_progress_msg,
+        )
+
+        if live_hint:
+            _in_progress_msg = format_live_in_progress_msg(
+                win._live_session_stats, is_restarting=True
+            )
+        else:
+            _in_progress_msg = "batch in progress..."
+        if not live_hint and len(targets or []) == 1:
+            from minint.core.url_normalizer import youtube_video_id
+
+            _seed_id = youtube_video_id(
+                getattr(targets[0], "url", targets[0]))
+            if _seed_id:
+                _in_progress_msg = f"[{_seed_id}] {_in_progress_msg}"
+        _progress_seed = log_emitter.emit_dl(
+            "RUN",
+            win._platform_of_url(first_url) if hasattr(win, "_platform_of_url") else "YT",
+            _in_progress_msg,
+            pct=None,
+            bar_frac=None,
+        )
+        _progress_seed.is_continuation = True
+        raw_log.raw(
+            "dl",
+            _progress_seed,
+            to_tui=True,
+            component_id=batch_slot_for_epoch(_epoch),
+            is_progress=True,
+        )
+
+        win.update_ui_state()
+
+        worker_cfg = copy.deepcopy(win.cfg)
+        try:
+            worker_cfg["_slot_epoch"] = _epoch
+        except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
+            pass
+        win.ctrl.spawn_worker(
+            targets,
+            worker_cfg,
+            v_id,
+            a_id,
+            is_live_hint=live_hint,
+            v_spec=None,
+            audio_desc="",
+            live_session_stats=win._live_session_stats,
+        )
+
+    def abort_download(self) -> None:
+        """진행 중인 다운로드 중단 및 피드백 방출."""
+        win = self.win
+        if win.ctrl.running:
+            if win.ctrl.state.canceled:
+                return
+            win.ctrl.request_cancel()
+            win._last_dl_aborted = True
+            from minint.core.diagnostics.log_emitter_service import emit_dl
+            from minint.pipeline.progress_emitter_service import (
+                dl_slot_for_epoch,
+            )
+
+            try:
+                _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+            except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+                _epoch = 0
+
+            _pct = 0.0
+            _speed = ""
+            _title = ""
+            _total = 0
+            _is_live = False
+            _live_step = 0
+            try:
+                _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+                _ctx = getattr(_w, "_ctx", None)
+                if _ctx is not None:
+                    try:
+                        _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
+                    except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+                        _pct = 0.0
+                    _speed = str(getattr(_ctx, "_last_speed", "") or "")
+                    _title = str(getattr(_ctx, "_last_title", "") or "")
+                    try:
+                        _total = int(getattr(_ctx, "total_count", 0) or 0)
+                    except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+                        _total = 0
+                    _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
+                    _is_live = bool(
+                        getattr(_ctx, "is_live_hint", False)
+                        or _live_step > 0
+                    )
+            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
+                pass
+
+            if _is_live:
+                from minint.core.diagnostics.log_emitter_service import (
+                    make_bouncing_bar,
+                )
+
+                bar = make_bouncing_bar(_live_step)
+                _msg = f"{bar} · user canceled"
+                _pct = None
+                _bar_frac = None
+                _speed = ""
+            else:
+                _pct = max(0.0, min(_pct, 100.0))
+                _bar_frac = _pct / 100.0
+                _msg = "user canceled"
+                if _title.strip() and _total > 1:
+                    _msg = f"{_title.strip()} · user canceled"
+
+            _ab = emit_dl(
+                status="ABORT",
+                scope=win._platform_of_url() if hasattr(win, "_platform_of_url") else "-",
+                msg=_msg,
+                speed=_speed,
+                pct=_pct,
+                bar_frac=_bar_frac,
+                is_error=True,
+            )
+            _ab.is_continuation = True
+            raw_log.raw(
+                "dl",
+                _ab,
+                to_tui=True,
+                component_id=dl_slot_for_epoch(_epoch),
+                is_progress=True,
+            )
+
+    def pause_download(self) -> None:
+        """일시중지 — 바를 멈추고 .part는 남긴다 (F5)."""
+        win = self.win
+        if not win.ctrl.running:
+            return
+        try:
+            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
+                if _ctx is not None else 0
+            _live = bool(
+                (getattr(_ctx, "is_live_hint", False)
+                 if _ctx is not None else False)
+                or _step > 0
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
+            _live = False
+        if _live:
+            win.abort_download()
+            return
+        win.ctrl.request_pause()
+        win._last_dl_paused = True
+        from minint.core.diagnostics.log_emitter_service import emit_dl
+        from minint.pipeline.progress_emitter_service import (
+            dl_slot_for_epoch,
+        )
+
+        try:
+            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+            _epoch = 0
+
+        _pct = 0.0
+        _speed = ""
+        _title = ""
+        _total = 0
+        try:
+            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            if _ctx is not None:
+                try:
+                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
+                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+                    _pct = 0.0
+                _speed = str(getattr(_ctx, "_last_speed", "") or "")
+                _title = str(getattr(_ctx, "_last_title", "") or "")
+                try:
+                    _total = int(getattr(_ctx, "total_count", 0) or 0)
+                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+                    _total = 0
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
+            pass
+        _pct = max(0.0, min(_pct, 100.0))
+        _msg = "paused"
+        if _title.strip() and _total > 1:
+            _msg = f"{_title.strip()} · paused"
+        _pz = emit_dl(
+            status="RUN",
+            scope=win._platform_of_url() if hasattr(win, "_platform_of_url") else "-",
+            msg=_msg,
+            speed=_speed,
+            pct=_pct,
+            bar_frac=_pct / 100.0,
+        )
+        _pz.is_continuation = True
+        raw_log.raw(
+            "dl",
+            _pz,
+            to_tui=True,
+            component_id=dl_slot_for_epoch(_epoch),
+            is_progress=True,
+        )
+
+    def _esc_action(self) -> None:
+        """ESC 키 액션 라우팅."""
+        win = self.win
+        state = win.get_current_app_state()
+        if state == AppState.RUNNING:
+            win.abort_download()
+        elif state == AppState.PICKING:
+            win._cancel_pick()
+        elif state == AppState.ANALYZING:
+            win._disarm_analysis_watchdog()
+
+            win.ctrl.request_cancel()
+            if hasattr(win, "console") and hasattr(win.console, "clear_status_line"):
+                win.console.clear_status_line()
+            win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            win.base_anim_url = ""
+            win._analysis_failed = False
+            win.update_ui_state()
+        else:
+            win.action_bar.url_input.clear()
+            self._close_dl_batch()
+
+    def _wait_pot_if_needed(self) -> None:
+        """PO 토큰 필요 시 서버 기동 대기."""
+        win = self.win
+        info = (win.extracted_data or {}).get("info") or {}
+        if not _needs_pot(info):
+            return
+
+        if server_ping():
+            win._pot_manager.use_existing()
+            return
+
+        win.append_concise_log(
+            log_emitter.emit_event("POT", "RUN", "POT", "starting server..."),
+            is_status=True,
+            is_error=False,
+        )
+        win._pot_manager.ensure_ready("gate")
+
+    def _attach_live_info(self, targets: list) -> list:
+        """단일 타겟 라이브 승격 — 같은 분석 세대의 live info를 동봉한다."""
+        win = self.win
+        try:
+            if not targets or len(targets) != 1:
+                return targets
+            first = targets[0]
+            if not isinstance(first, str):
+                return targets
+            info = (getattr(win, "extracted_data", None) or {}).get("info") or {}
+            if not isinstance(info, dict):
+                return targets
+            vid = str(info.get("id") or info.get("live_id") or "")
+            if not vid or vid not in str(first):
+                return targets
+            from minint.pipeline.classifier_service import (
+                ContentKind,
+                ItemClassifier,
+            )
+            cls = ItemClassifier.classify(first, raw_info=info)
+            if cls.kind in (ContentKind.LIVE_YOUTUBE, ContentKind.LIVE_CHZZK):
+                return [cls]
+        except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지
+            pass
+        return targets
+
+    def _close_dl_batch(self) -> None:
+        """배치 닫기 — ESC 등 명시적 종료 신호에서만 호출한다."""
+        win = self.win
+        win._last_dl_key = None
+        win._last_dl_seq = None
+        win._last_dl_aborted = False
+        win._last_dl_failed = False
+        win._last_dl_paused = False
+        win._pending_download = None
+
+    def on_download_finished(self, success_count: int, fail_count: int) -> None:
+        """다운로드 완료 콜백 및 후속 처리."""
+        win = self.win
+        win.ctrl.on_download_finished(success_count, fail_count)
+        _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
+                   and not getattr(win, "_last_dl_paused", False))
+        if _closed:
+            self._close_dl_batch()
+        win._last_dl_aborted = False
+        try:
+            win._last_dl_failed = bool(fail_count)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
+            win._last_dl_failed = False
+        win.update_ui_state()
+
+        if _closed:
+            win.action_bar.url_input.clear()
+        if success_count > 0:
+            if win.cfg.get("play_sound") and winsound:
+                try:
+                    winsound.MessageBeep(winsound.MB_ICONASTERISK)
+                except OSError:
+                    pass
+            if win.cfg.get("auto_open_folder"):
+                _open_windows_explorer(win.cfg["download_path"])
+
+    def _on_bus_download_finished(self, event: Any) -> None:
+        """EventBus DownloadFinished 이벤트 처리."""
+        from minint.core.event_bus import DownloadFinished
+        assert isinstance(event, DownloadFinished)
+        self.on_download_finished(event.success_count, event.fail_count)

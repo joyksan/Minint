@@ -1,4 +1,3 @@
-import copy
 import os
 import platform
 import sys
@@ -30,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from minint.control.controller import MediaController, _is_valid_url
+from minint.control.download_coordinator import DownloadCoordinator
 from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
@@ -48,7 +48,6 @@ from minint.core.diagnostics import (
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.url_normalizer import strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
-from minint.infra.po_client import server_ping
 from minint.infra.provisioning.orchestrator import (
     DependencyOrchestrator,
     LifecycleState,
@@ -337,6 +336,7 @@ class MainWindow(QMainWindow):
         self._pot_coordinator = POTCoordinator()
         self._pot_manager = self._pot_coordinator
         self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
+        self.download_coord = DownloadCoordinator(self)
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -1078,195 +1078,22 @@ class MainWindow(QMainWindow):
             pass
 
     def abort_download(self):
-        if self.ctrl.running:
-            # [중복 취소줄 방지] 이미 취소됐으면 조용히 — ESC 연타가 ABORT를 쌓던 결함.
-            if self.ctrl.state.canceled:
-                return
-            self.ctrl.request_cancel()
-            self._last_dl_aborted = True
-            # [P7/4줄 계약] 취소 피드백은 새 줄이 아니라 진행 바 슬롯에 —
-            # 줄 누적 방지. 바는 그 시점 %에서 멈추고 msg만 상태를 말한다.
-            # 게이지 없이 내면 바가 사라져 재시작 근거가 없어지므로
-            # 워커 ctx의 마지막 pct/속도로 동결한다 (없으면 0).
-            # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-            from minint.core.diagnostics.log_emitter_service import emit_dl
-            from minint.pipeline.progress_emitter_service import (
-                dl_slot_for_epoch,
-            )
-
-            try:
-                _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
-            except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
-                _epoch = 0
-
-            _pct = 0.0
-            _speed = ""
-            _title = ""
-            _total = 0
-            _is_live = False
-            _live_step = 0
-            try:
-                _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
-                _ctx = getattr(_w, "_ctx", None)
-                if _ctx is not None:
-                    try:
-                        _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
-                    except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
-                        _pct = 0.0
-                    _speed = str(getattr(_ctx, "_last_speed", "") or "")
-                    _title = str(getattr(_ctx, "_last_title", "") or "")
-                    try:
-                        _total = int(getattr(_ctx, "total_count", 0) or 0)
-                    except Exception:  # noqa: BLE001 — 판정 실패 시 단일
-                        _total = 0
-                    _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
-                    # _live_tick_step 기본값이 0이므로 양수·힌트로만 라이브 판정.
-                    _is_live = bool(
-                        getattr(_ctx, "is_live_hint", False)
-                        or _live_step > 0
-                    )
-            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-                pass
-
-            if _is_live:
-                # [라이브 취소 정책] pulse bar 행을 지우지 않고 바 형태를 보존하며 msg에 'user canceled' 배치
-                from minint.core.diagnostics.log_emitter_service import (
-                    make_bouncing_bar,
-                )
-
-                bar = make_bouncing_bar(_live_step)
-                _msg = f"{bar} · user canceled"
-                _pct = None
-                _bar_frac = None
-                _speed = ""
-            else:
-                _pct = max(0.0, min(_pct, 100.0))
-                _bar_frac = _pct / 100.0
-                _msg = "user canceled"
-                if _title.strip() and _total > 1:
-                    _msg = f"{_title.strip()} · user canceled"
-
-            _ab = emit_dl(
-                status="ABORT",
-                scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
-                msg=_msg,
-                speed=_speed,
-                pct=_pct,
-                bar_frac=_bar_frac,
-                is_error=True,
-            )
-            _ab.is_continuation = True
-            raw_log.raw(
-                "dl",
-                _ab,
-                to_tui=True,
-                component_id=dl_slot_for_epoch(_epoch),
-                is_progress=True,
-            )
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord.abort_download()
 
     def pause_download(self):
-        """일시중지 — 바를 멈추고 .part는 남긴다 (F5).
-
-        취소와 같은 중단점이지만 별도 예외(`UserPausedDownload`)로 구분해
-        임시 파일을 지우지 않는다 — 재시작이 중단점에서 이어받는다.
-        라이브는 pausable 스트림이 아니라 abort로 우회한다 (부분 저장 유지).
-        """
-        if not self.ctrl.running:
-            return
-        # [라이브 우회] 릴레이는 paused를 보지 않는다 — ESC와 동일 처리.
-        # abort 쪽과 같은 판정 (힌트·펄스 스텝). 부분 저장은 유지된다.
-        try:
-            _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
-                if _ctx is not None else 0
-            _live = bool(
-                (getattr(_ctx, "is_live_hint", False)
-                 if _ctx is not None else False)
-                or _step > 0
-            )
-        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
-            _live = False
-        if _live:
-            self.abort_download()
-            return
-        self.ctrl.request_pause()
-        self._last_dl_paused = True
-        # [P7/4줄 계약] 즉시 피드백은 새 줄이 아니라 진행 바 슬롯에.
-        # 바는 그 시점 %에서 멈추고 msg만 상태를 말한다. 중립색 — 빨강이 아니다.
-        from minint.core.diagnostics.log_emitter_service import emit_dl
-        from minint.pipeline.progress_emitter_service import (
-            dl_slot_for_epoch,
-        )
-
-        try:
-            _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
-        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
-            _epoch = 0
-
-        _pct = 0.0
-        _speed = ""
-        _title = ""
-        _total = 0
-        try:
-            _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            if _ctx is not None:
-                try:
-                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
-                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
-                    _pct = 0.0
-                _speed = str(getattr(_ctx, "_last_speed", "") or "")
-                _title = str(getattr(_ctx, "_last_title", "") or "")
-                try:
-                    _total = int(getattr(_ctx, "total_count", 0) or 0)
-                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
-                    _total = 0
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-            pass
-        _pct = max(0.0, min(_pct, 100.0))
-        _msg = "paused"
-        if _title.strip() and _total > 1:
-            _msg = f"{_title.strip()} · paused"
-        _pz = emit_dl(
-            status="RUN",
-            scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
-            msg=_msg,
-            speed=_speed,
-            pct=_pct,
-            bar_frac=_pct / 100.0,
-        )
-        _pz.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _pz,
-            to_tui=True,
-            component_id=dl_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord.pause_download()
 
     def _esc_action(self):
-        state = self.get_current_app_state()
-        if state == AppState.RUNNING:
-            self.abort_download()
-        elif state == AppState.PICKING:
-            self._cancel_pick()
-        elif state == AppState.ANALYZING:
-            self._disarm_analysis_watchdog()
-
-            self.ctrl.request_cancel()
-            if hasattr(self, "console") and hasattr(self.console, "clear_status_line"):
-                self.console.clear_status_line()
-            # [데이터 격리] 취소된 분석의 잔여/미완료 extracted_data를 비워 교차 오염 차단
-            self.extracted_data = {"info": None, "v_list": [], "a_list": []}
-            self.base_anim_url = ""
-            self._analysis_failed = False
-            self.update_ui_state()
-        else:
-            self.action_bar.url_input.clear()
-            # [배치 닫기] ESC로 URL까지 지웠을 때만 닫는다 — 명시적 종료 신호.
-            # 입력 유무 폴링으로 판정하지 않는다 (빈 입력 ≠ 닫힘).
-            self._close_dl_batch()
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord._esc_action()
 
     def eventFilter(self, obj, event):
         if (
@@ -2591,115 +2418,10 @@ class MainWindow(QMainWindow):
         return urls
 
     def toggle_download(self):
-        # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
-        # 통과하므로 진입부에서 한 번만 막으면 된다.
-        if getattr(self, "_analysis_failed", False):
-            self.append_concise_log(
-                log_emitter.emit_event(
-                    "DL", "SKIP", "MAIN", "blocked — analysis failed, fix the URL first"
-                ),
-                is_status=False,
-                is_error=False,
-            )
-            return
-
-        state = self.get_current_app_state()
-        if state == AppState.PICKING:
-            self._submit_pick()
-            return
-        if state == AppState.ANALYZING:
-            # [분석 중 Start 잠금 — 2026-10-05]
-            # 분석 중 Start/Enter는 조용히 무반응으로 잠긴다.
-            # 종전엔 이 분기가 큐잉 로그(`start queued`)를 is_status로 냈는데,
-            # 그 줄이 `analyzing...` 상태 줄을 덮어써 진행 표시가 사라졌다
-            # (사용자 보고). Enter 3중 경로(버튼/입력창/전역)가 전부 이 분기를
-            # 통과하므로 진입부에서 한 번만 잠그면 된다.
-            # 분석 완료 후 Start를 다시 누르면 의도대로 동작한다.
-            self.update_ui_state()
-            return
-        if state != AppState.IDLE:
-            return
-
-        if not self._preflight_deps_check():
-            return
-
-        # [ENTRY] 확정 subset 우선 — 같은 분석 세대 + 같은 URL일 때만.
-        # 입력이 지워지거나(다운로드 후) 새 분석이면 파싱 경로로.
-        targets = self._confirmed_entry_targets()
-        if targets is not None:
-            targets = self._wrap_confirmed_targets(targets)
-        if targets is None:
-            raw_in = self.action_bar.url_input.text().strip()
-            batch = self._split_batch_lines(raw_in)
-            if len(batch) > 1:
-                # [ENTRY-4] 복수 타겟은 ENTRY 목록으로 — 바로 받지 않는다.
-                # 확정 subset이 다음 Start에서 여기로 돌아온다.
-                self._open_batch_entry(batch)
-                return
-            try:
-                targets = MediaController.parse_targets(
-                    raw_in,
-                    dedup=self.cfg.get("remove_duplicates"),
-                )
-            except ValueError as e:
-                # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
-                self.append_concise_log(
-                    log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
-                    False,
-                    True,
-                )
-                return
-
-            # [미분석/취소 URL Start 체이닝 — 방안 A]
-            # ENTRY 확정 subset이 아닌 신규/수동 입력 타겟인데 아직 분석되지 않았거나
-            # 취소로 데이터가 격리된 상태라면, 다운로드로 직행하지 않고 분석을 체이닝한다.
-            if targets and len(targets) == 1 and hasattr(self, "run_analysis") and callable(self.run_analysis):
-                first_url = getattr(targets[0], "url", targets[0])
-                if hasattr(self, "_is_url_analyzed") and not self._is_url_analyzed(first_url):
-                    self.run_analysis()
-                    return
-        if not targets:
-            return
-
-        # [E3] Enter=다운로드만 — pick 자동 분기 폐지. Format 버튼이 pick flow 담당.
-        info = (self.extracted_data or {}).get("info") or {}
-        needs_pot = _needs_pot(info)
-        if needs_pot and self._pot_manager.is_busy():
-            # [U21] Select 저장 선택을 갖고 간다.
-            self._pending_download = (targets, *self._start_ids_for(targets))
-            self.append_concise_log(
-                log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
-                is_status=True,
-                is_error=False,
-            )
-            return
-        if needs_pot:
-            self._wait_pot_if_needed()
-            if not self._pot_manager.is_ready():
-                self._pending_download = (targets, *self._start_ids_for(targets))
-                self.append_concise_log(
-                    log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
-                    is_status=True,
-                    is_error=False,
-                )
-                return
-
-        # [보류 stale 제거 — 실측] 직접 기동이면 보류분은 폐기한다.
-        # POT 준비 완료와 수동 Start가 겹치면 보류 발화가 이중 워커를 낳는다.
-        if getattr(self, "_pending_download", None) is not None:
-            self._pending_download = None
-            try:
-                from minint.core.diagnostics.log_event import LogEvent
-
-                raw_log.raw(
-                    "dl",
-                    LogEvent(stage="DL", status="SKIP", scope="POT",
-                             msg="stale queued download dropped — manual start wins"),
-                    to_tui=False,
-                )
-            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                pass
-        self._start_download(targets, *self._start_ids_for(targets))
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord.toggle_download()
 
     def _on_format_button(self):
         """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
@@ -2723,8 +2445,7 @@ class MainWindow(QMainWindow):
         self._start_pick_flow(url)
 
     def _start_download(self, targets, v_id, a_id):
-        # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증 — 잔여 데이터/직접 호출
-        # 경로로 비URL이 유입되는 것을 최종 차단한다.
+        # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
         bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
         if bad:
             self.append_concise_log(
@@ -2736,220 +2457,22 @@ class MainWindow(QMainWindow):
                 True,
             )
             return
-        # [라이브 라우팅 — 실측 2026-10-10] 단일 URL이면 분석 info를 동봉한다.
-        # 워커는 bare URL을 재분류해 라이브도 VOD로 떨어뜨렸고, yt-dlp 직접
-        # 다운로드로 가 0% 동결·abort 무응답(콘솔 ffmpeg 잔류)이 됐다.
-        # 같은 분석 세대의 live만 승격하고 나머지는 원본 그대로 둔다.
-        targets = self._attach_live_info(targets)
-        # [바 세대/슬롯 관리 — 사용자 확정 2026-10-10]
-        # 한 번의 URL 입력 및 분석(run_analysis)으로 시작된 작업 단위가 하나의 batch다.
-        # 분석이 끝나고 줄바꿈하여 새로 등장한 batch는 새로운 id의 bar(_dl_epoch 증가 + detach)를 가져야 한다.
-        # 예외 1: URL 유지한 채로 녹화 중단(abort)했다가 재개했을 때는 bar 재활용 (동일 seq + 동일 key + aborted 상태)
-        # 예외 2: 다중다운로드(플레이리스트/배치)는 단일 spawn_worker 내에서 bar 재활용
-        try:
-            _key = tuple(getattr(t, "url", t) for t in targets)
-        except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)
-            _key = None
-
-        current_seq = (
-            int(getattr(self, "_analysis_seq", 0) or 0),
-            int(getattr(self, "_extracted_seq", 0) or 0),
-        )
-        last_key = getattr(self, "_last_dl_key", None)
-        last_seq = getattr(self, "_last_dl_seq", None)
-        was_aborted = getattr(self, "_last_dl_aborted", False)
-        was_failed = getattr(self, "_last_dl_failed", False)
-        was_paused = getattr(self, "_last_dl_paused", False)
-
-        is_same_batch = _is_same_batch(
-            last_key, last_seq, was_aborted, was_failed, _key, current_seq,
-            was_paused)
-
-        if not is_same_batch:
-            try:
-                _detach = getattr(getattr(self, "console", None),
-                                  "detach_batch_slots", None)
-                if callable(_detach):
-                    _detach()
-            except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
-                pass
-            try:
-                # [슬롯 세대] 새 배치는 새 ID를 판다 (`dl_progress#N`).
-                # 고정 ID를 재사용하면 새 틱이 옛 블록 바를 제자리에서
-                # 덮는다 — detach는 버퍼만 굳히고 화면 태그는 남기므로
-                # surgical이 옛 블록을 고친다 (리사이즈 때야 바로잡힘).
-                # 같은 batch 재시작(중단 후 재개·전패 재시도)은 세대를
-                # 유지하고 같은 슬롯을 쓴다. 첫 배치만 0세대(기본 ID).
-                if getattr(self, "_dl_epoch_used", False):
-                    self._dl_epoch = int(getattr(self, "_dl_epoch", 0) or 0) + 1
-                else:
-                    self._dl_epoch_used = True
-                self._last_dl_key = _key
-                self._last_dl_seq = current_seq
-                self._last_dl_aborted = False
-                self._last_dl_failed = False
-                self._last_dl_paused = False
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
-        else:
-            self._last_dl_aborted = False
-            self._last_dl_failed = False
-            self._last_dl_paused = False
-
-        try:
-            _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
-        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
-            _epoch = 0
-        self.ctrl.begin_download()
-        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
-
-        from minint.pipeline.classifier_service import ContentKind
-        live_hint = len(targets) == 1 and bool(
-            (self.extracted_data.get("info") or {}).get("is_live")
-            or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
-        )
-
-        from minint.pipeline.progress_emitter_service import (
-            batch_slot_for_epoch,
-            dl_slot_for_epoch,
-        )
-
-        # [라이브 초기 시드 — 0% 빈 바 플래시 완전 제거]
-        # 라이브 스트림은 첫 틱 이전에도 빈 bar 0% 대신 첫 프레임부터 펄스 바로 시작한다.
-        # [슬롯 세대] 시드도 세대 ID로 — 고정 ID면 새 시드가 옛 바를 덮는다.
-        if live_hint:
-            from minint.core.diagnostics.log_emitter_service import (
-                make_bouncing_bar,
-            )
-            _bar = make_bouncing_bar(0)
-            _seed = log_emitter.emit_dl(
-                "RUN",
-                self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
-                f"{_bar} · recording",
-                pct=None,
-                bar_frac=None,
-            )
-        else:
-            _seed = log_emitter.emit_dl(
-                "RUN",
-                self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
-                "downloading...",
-                pct=0.0,
-                bar_frac=0.0,
-            )
-        _seed.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _seed,
-            to_tui=True,
-            component_id=dl_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
-
-        # [결론 슬롯 갱신 — 재시작 시 잔류 제거 및 통계 투영]
-        # 처음에 in progress..., 재시작 시 restarting... (partial saved: 1) 형태로 세이브 수치를 표기한다.
-        from minint.pipeline.finalizer_handler import (
-            format_live_in_progress_msg,
-        )
-
-        if live_hint:
-            _in_progress_msg = format_live_in_progress_msg(
-                self._live_session_stats, is_restarting=True
-            )
-        else:
-            _in_progress_msg = "batch in progress..."
-        # [단독 ID] 단독 유튜브면 진행줄에도 `[id]` — 결론줄과 동시에 둔다.
-        # F12에서 시작~끝까지 같은 토큰으로 대조된다.
-        if not live_hint and len(targets or []) == 1:
-            from minint.core.url_normalizer import youtube_video_id
-
-            _seed_id = youtube_video_id(
-                getattr(targets[0], "url", targets[0]))
-            if _seed_id:
-                _in_progress_msg = f"[{_seed_id}] {_in_progress_msg}"
-        _progress_seed = log_emitter.emit_dl(
-            "RUN",
-            self._platform_of_url(first_url) if hasattr(self, "_platform_of_url") else "YT",
-            _in_progress_msg,
-            pct=None,
-            bar_frac=None,
-        )
-        _progress_seed.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _progress_seed,
-            to_tui=True,
-            component_id=batch_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
-
-        self.update_ui_state()
-
-        worker_cfg = copy.deepcopy(self.cfg)
-        # [슬롯 세대 전달] 워커·틱·마감이 같은 세대 ID를 쓰도록 cfg로 운반.
-        # 시그니처 변경 없이 cfg dict 1키 추가다.
-        try:
-            worker_cfg["_slot_epoch"] = _epoch
-        except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
-            pass
-        self.ctrl.spawn_worker(
-            targets,
-            worker_cfg,
-            v_id,
-            a_id,
-            is_live_hint=live_hint,
-            v_spec=None,
-            audio_desc="",
-            live_session_stats=self._live_session_stats,
-        )
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord._start_download(targets, v_id, a_id)
 
     def _attach_live_info(self, targets):
-        """단일 타겟 라이브 승격 — 같은 분석 세대의 live info를 동봉한다.
-
-        분석은 full info(is_live·extractor_key)를 알지만 워커는 bare URL만
-        받아 재분류한다. 플래그 없이 URL만 보면 라이브가 VOD로 떨어져
-        릴레이(펄스·kill)를 타지 못한다. info의 video id가 타겟 URL에
-        들어있을 때만 — stale 세대는 id가 안 맞아 손대지 않는다.
-        이미 분류된 객체·복수 타겟은 그대로 둔다 (메타 보존).
-        """
-        try:
-            if not targets or len(targets) != 1:
-                return targets
-            first = targets[0]
-            if not isinstance(first, str):
-                return targets
-            info = (getattr(self, "extracted_data", None) or {}).get("info") or {}
-            if not isinstance(info, dict):
-                return targets
-            vid = str(info.get("id") or info.get("live_id") or "")
-            if not vid or vid not in str(first):
-                return targets
-            from minint.pipeline.classifier_service import (
-                ContentKind,
-                ItemClassifier,
-            )
-            cls = ItemClassifier.classify(first, raw_info=info)
-            if cls.kind in (ContentKind.LIVE_YOUTUBE, ContentKind.LIVE_CHZZK):
-                return [cls]
-        except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지
-            pass
-        return targets
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        return coord._attach_live_info(targets)
 
     def _wait_pot_if_needed(self):
-        info = (self.extracted_data or {}).get("info") or {}
-        if not _needs_pot(info):
-            return
-
-        if server_ping():
-            self._pot_manager.use_existing()
-            return
-
-        self.append_concise_log(
-            log_emitter.emit_event("POT", "RUN", "POT", "starting server..."),
-            is_status=True,
-            is_error=False,
-        )
-        self._pot_manager.ensure_ready("gate")
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord._wait_pot_if_needed()
 
     def _start_pick_flow(self, url):
         # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
@@ -3659,19 +3182,10 @@ class MainWindow(QMainWindow):
 
 
     def _close_dl_batch(self):
-        """배치 닫기 — ESC 등 명시적 종료 신호에서만 호출한다.
-
-        입력창이 비었는지(URL 유무)로 판정하지 않는다 — 닫힘은 상태 신호다.
-        다음 Start는 새 배치(새 epoch·새 줄)가 된다. epoch는 단조 증가만
-        하고 되돌리지 않는다 (옛 줄 덮어쓰기 방지).
-        """
-        self._last_dl_key = None
-        self._last_dl_seq = None
-        self._last_dl_aborted = False
-        self._last_dl_failed = False
-        self._last_dl_paused = False
-        # [보류 stale 제거] 배치 닫기면 POT 보류분도 닫는다.
-        self._pending_download = None
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord._close_dl_batch()
 
     def add_concise_task_separator(self):
         """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
@@ -3705,37 +3219,10 @@ class MainWindow(QMainWindow):
             self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
-        # [v3.13.0 BUG-25] 개행을 넣지 않는다 — 큐 경계는 분석 기동 신호가
-        # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
-        # 연속이므로 같은 큐에 속한다.
-        self.ctrl.on_download_finished(success_count, fail_count)
-        # [close 판정 — 상태머신] fail 없고 중단 흔적도 없으면 닫는다.
-        # 순수 성공·스킵만 닫힘(URL clear). 취소·일시중지·실패(부분 포함)는
-        # OPEN 유지 — 재시작이 같은 4줄을 갱신한다. 묵은 worker 마감은
-        # 세대 게이트(_forward_finished)가 먼저 버리므로 여기 못 닿는다.
-        _closed = (fail_count == 0 and not self._last_dl_aborted
-                   and not self._last_dl_paused)
-        if _closed:
-            self._close_dl_batch()
-        self._last_dl_aborted = False
-        # [실패-열림] fail이 하나라도 있으면 배치를 닫지 않는다 —
-        # Start 재시도가 같은 슬롯을 쓴다 (부분성공 포함).
-        try:
-            self._last_dl_failed = bool(fail_count)
-        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
-            self._last_dl_failed = False
-        self.update_ui_state()
-
-        if _closed:
-            self.action_bar.url_input.clear()
-        if success_count > 0:
-            if self.cfg.get("play_sound") and winsound:
-                try:
-                    winsound.MessageBeep(winsound.MB_ICONASTERISK)
-                except OSError:
-                    pass
-            if self.cfg.get("auto_open_folder"):
-                _open_windows_explorer(self.cfg["download_path"])
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord.on_download_finished(success_count, fail_count)
 
     # [v4.0.0 Phase 3 / Task 3.1-3.2] EventBus 핸들러 — DownloadFinished 이벤트로
     # UI 상태를 스스로 갱신한다. 기존 on_download_finished는 Qt Signal 직결용으로
@@ -3751,35 +3238,10 @@ class MainWindow(QMainWindow):
         self._on_stale_found(event.stale)
 
     def _on_bus_download_finished(self, event) -> None:
-        from minint.core.event_bus import DownloadFinished
-        assert isinstance(event, DownloadFinished)
-        success_count = event.success_count
-        fail_count = event.fail_count
-        self.ctrl.on_download_finished(success_count, fail_count)
-        # [close 판정 — 상태머신] on_download_finished와 동일 — 순수 성공·
-        # 스킵만 닫힘. 취소·일시중지·실패(부분 포함)는 OPEN 유지.
-        _closed = (fail_count == 0 and not self._last_dl_aborted
-                   and not self._last_dl_paused)
-        if _closed:
-            self._close_dl_batch()
-        self._last_dl_aborted = False
-        # [실패-열림] on_download_finished와 동일 — fail이 하나라도 있으면 유지.
-        try:
-            self._last_dl_failed = bool(fail_count)
-        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
-            self._last_dl_failed = False
-        self.update_ui_state()
-
-        if _closed:
-            self.action_bar.url_input.clear()
-        if success_count > 0:
-            if self.cfg.get("play_sound") and winsound:
-                try:
-                    winsound.MessageBeep(winsound.MB_ICONASTERISK)
-                except OSError:
-                    pass
-            if self.cfg.get("auto_open_folder"):
-                _open_windows_explorer(self.cfg["download_path"])
+        coord = getattr(self, "download_coord", None)
+        if coord is None:
+            coord = DownloadCoordinator(self)
+        coord._on_bus_download_finished(event)
 
     def _on_bus_analyze_result(self, event) -> None:
         from minint.core.event_bus import AnalyzeResult
