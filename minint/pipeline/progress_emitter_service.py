@@ -178,13 +178,43 @@ def batch_slot_for_epoch(epoch: int) -> str:
     return f"{_BATCH_RESULT_ID}#{epoch}" if epoch > 0 else _BATCH_RESULT_ID
 
 
+def task_dl_slot(task_id: str) -> str:
+    """태스크 귀속 진행 슬롯 ID — epoch 세대와 무관하게 태스크당 1줄."""
+    return f"dl_task_{task_id}"
+
+
+def task_batch_slot(task_id: str) -> str:
+    """태스크 귀속 결론 슬롯 ID."""
+    return f"batch_task_{task_id}"
+
+
+def _task_of(ctx) -> str:
+    """ctx의 소유 태스크 ID — 없으면 "" (epoch 구 경로 호환)."""
+    try:
+        return str(getattr(ctx, "task_id", "") or "")
+    except Exception:  # noqa: BLE001 — 판정 실패 시 구 경로
+        return ""
+
+
 def dl_slot(ctx) -> str:
-    """ctx 세대의 진행 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지)."""
+    """ctx 세대의 진행 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지).
+
+    task_id가 있으면 태스크 슬롯을 우선한다. 단일 구 경로는 epoch 유지.
+    """
+    task_id = _task_of(ctx)
+    if task_id:
+        return task_dl_slot(task_id)
     return dl_slot_for_epoch(_epoch_of(ctx))
 
 
 def batch_slot(ctx) -> str:
-    """ctx 세대의 결론 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지)."""
+    """ctx 세대의 결론 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지).
+
+    task_id가 있으면 태스크 슬롯을 우선한다. 단일 구 경로는 epoch 유지.
+    """
+    task_id = _task_of(ctx)
+    if task_id:
+        return task_batch_slot(task_id)
     return batch_slot_for_epoch(_epoch_of(ctx))
 
 

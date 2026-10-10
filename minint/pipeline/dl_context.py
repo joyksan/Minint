@@ -83,6 +83,11 @@ class DownloadContext:
     # 배치 완료 시그널 (DownloadWorker.finished_all 바인딩)
     finished_all: Any = None
 
+    # [TaskSlot] 소유 태스크 ID — 있으면 epoch 세대 대신 태스크 슬롯을 쓴다.
+    # TaskManager 경로(TaskManager._spawn_worker → worker._task_id → extract)가
+    # 세우며, 단일 구 경로(worker에 _task_id 없음)는 ""로 epoch 호환을 유지한다.
+    task_id: str = ""
+
     # 오류 수집 (다운로드 실패 시 메시지 누적)
     _errors: list[str] = field(default_factory=list, repr=False)
 

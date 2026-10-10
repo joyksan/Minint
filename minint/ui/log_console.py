@@ -1285,6 +1285,7 @@ def _role_color(role: str) -> str:
     """
     _ROLE_COLORS = {
         "value": LOG_COLOR_VALUE,
+        "info": LOG_COLOR_INFO,
         "format_id": LOG_COLOR_FORMAT_ID,
         "check": LOG_COLOR_CHECK,
         "accent": LOG_COLOR_CARD_ACCENT,
