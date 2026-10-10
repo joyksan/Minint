@@ -106,6 +106,8 @@ class DownloadTask:
     speed: str = ""
     eta: str = ""
     error_msg: str = ""
+    # 라이브 펄스 스텝 — 분모 없는 녹화 진행의 바운스 위치 (틱마다 +1)
+    live_step: int = 0
 
     # 시간 기록
     created_at: datetime.datetime = field(default_factory=_now)

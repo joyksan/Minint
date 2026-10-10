@@ -2149,6 +2149,8 @@ class MainWindow(QMainWindow):
 
         # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이
         if hasattr(self, "task_manager"):
+            from minint.ui.task_card_text import infer_kind
+
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             info = data.get("info") or {}
             for t in self.task_manager.list_tasks():
@@ -2161,7 +2163,7 @@ class MainWindow(QMainWindow):
                         else (t.platform or "")
                     )
                     t.resolution = str(info.get("resolution") or t.resolution or "")
-                    t.kind = str(info.get("kind") or t.kind or "vod")
+                    t.kind = infer_kind(url, info) or t.kind or "vod"
                     t.format_id = str(info.get("format_id") or t.format_id or "")
                     t.info = dict(info)
                     t.v_list = list(data.get("v_list") or [])
@@ -2428,6 +2430,9 @@ class MainWindow(QMainWindow):
                 else:
                     # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
                     # 문자열 파싱으로 값을 뽑지 않는다 (§12-48).
+                    # LIVE 펄스(분모 없는 녹화 틱)는 스텝만 전진시킨다.
+                    if (task.kind or "").upper() == "LIVE":
+                        task.live_step += 1
                     ref = getattr(event, "media_ref", None)
                     if ref:
                         task.file_path = str(ref)

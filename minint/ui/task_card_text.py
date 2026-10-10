@@ -17,6 +17,7 @@ from minint.core.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
     bar_spans,
+    make_bouncing_bar,
 )
 from minint.core.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.core.task_model import DownloadTask, TaskState
@@ -40,13 +41,41 @@ _BUTTON_ACTION = {
     "[x]": "abort",
 }
 
-# 종류 → spans 역할 (theme LOG_COLOR_*와 1:1)
+# 종류 → spans 역할 (theme LOG_COLOR_*와 1:1, media.py와 동일 매핑)
 _KIND_ROLE = {
     "VOD": "accent",
     "SHORTS": "kind_shorts",
+    "CLIP": "kind_shorts",
     "LIVE": "kind_live",
     "PLAYLIST": "kind_playlist",
 }
+
+# 알려진 종류 — infer_kind가 보증하는 값 집합
+_KNOWN_KINDS = frozenset({"vod", "shorts", "clip", "live", "playlist"})
+
+
+def infer_kind(url: str, info: dict | None) -> str:
+    """URL·info에서 종류 추론 — 분석기가 kind를 안 줘도 VOD로 뭉개지 않는다.
+
+    명시(info kind) > URL 패턴 > 기본 vod 순. 대소문자 무관, 항상 소문자 반환.
+    """
+    info = info or {}
+    explicit = str(info.get("kind") or "").strip().lower()
+    if explicit in _KNOWN_KINDS:
+        return explicit
+    try:
+        from urllib.parse import urlsplit
+
+        path = urlsplit(url or "").path.lower()
+    except Exception:  # noqa: BLE001 — 파싱 실패 시 기본값
+        path = ""
+    if "/shorts/" in path:
+        return "shorts"
+    if "/clip/" in path:
+        return "clip"
+    if info.get("is_live") or "/live/" in path:
+        return "live"
+    return explicit if explicit else "vod"
 
 # 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
 _FORMAT_LIVE_STATES = frozenset(
@@ -228,6 +257,9 @@ def _line3(task: DownloadTask) -> str:
         )
         return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
     if st == TaskState.DOWNLOADING:
+        # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
+        if (task.kind or "").upper() == "LIVE":
+            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         tail = [p for p in (task.speed, task.eta) if p] or ["downloading..."]
         return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
@@ -255,9 +287,23 @@ def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
     )
 
 
-def _bar_spans_for(state: TaskState, frac: float) -> list[tuple[str, str]]:
-    """게이지 spans — PAUSED만 warn 착색, 나머지는 정본 역할."""
-    if state == TaskState.PAUSED:
+def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
+    """게이지 spans — LIVE 녹화는 바운스 펄스, PAUSED만 warn 착색, 나머지는 정본."""
+    st = task.state
+    if st == TaskState.DOWNLOADING and (task.kind or "").upper() == "LIVE":
+        gauge = make_bouncing_bar(task.live_step, BAR_WIDTH)
+        mid = gauge.strip("─")
+        lead = len(gauge) - len(gauge.lstrip("─"))
+        out = []
+        if lead:
+            out.append(("─" * lead, "bar_empty"))
+        if mid:
+            out.append((mid, "bar_filled"))
+        trail = len(gauge) - lead - len(mid)
+        if trail:
+            out.append(("─" * trail, "bar_empty"))
+        return out
+    if st == TaskState.PAUSED:
         gauge = _log_bar(frac, BAR_WIDTH)
         filled = gauge.count("━")
         head = gauge.count("╸")
@@ -312,11 +358,11 @@ def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
     spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if st in (TaskState.DOWNLOADING, TaskState.PAUSED, TaskState.FINISHED):
         frac = 1.0 if st == TaskState.FINISHED else task.progress_pct / 100.0
-        spans.extend(_bar_spans_for(st, frac))
+        spans.extend(_bar_spans_for(task, frac))
         rest = head[BAR_WIDTH:]
         role = "value"
     else:
-        spans.extend(_bar_spans_for(st, 0.0))
+        spans.extend(_bar_spans_for(task, 0.0))
         rest = head[BAR_WIDTH:]
         role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "info"
     rest = rest.removesuffix(" · ")

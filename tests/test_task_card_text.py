@@ -14,6 +14,7 @@ from minint.ui.task_card_text import (
     button_zones,
     card_spans,
     display_id,
+    infer_kind,
     noop_actions,
     render_button_row,
     render_buttons,
@@ -96,6 +97,61 @@ class TestSpecCodecs:
         t.acodec = ""
         line = render_task_card(t)[1]
         assert "none" not in line.lower()
+
+
+class TestInferKind:
+    def test_explicit_wins(self) -> None:
+        assert infer_kind("https://youtu.be/abc", {"kind": "live"}) == "live"
+        assert infer_kind("https://youtu.be/abc", {"kind": "SHORTS"}) == "shorts"
+
+    def test_url_patterns(self) -> None:
+        assert infer_kind("https://www.youtube.com/shorts/abc123XYZ78", {}) == "shorts"
+        assert infer_kind("https://www.youtube.com/live/abc123XYZ78", {}) == "live"
+        assert infer_kind("https://chzzk.naver.com/live/abc", {}) == "live"
+        assert infer_kind("https://chzzk.naver.com/video/9999", {}) == "vod"
+
+    def test_is_live_flag(self) -> None:
+        assert infer_kind("https://youtu.be/abc", {"is_live": True}) == "live"
+
+    def test_default_vod(self) -> None:
+        assert infer_kind("https://youtu.be/abc", {}) == "vod"
+        assert infer_kind("", {}) == "vod"
+
+
+class TestKindRoles:
+    def test_clip_maps_to_shorts_role(self) -> None:
+        t = _task(kind="clip", state=TaskState.READY)
+        roles = [role for _, role in card_spans(t)[1]]
+        assert "kind_shorts" in roles
+
+    def test_live_maps_to_live_role(self) -> None:
+        t = _task(kind="live", state=TaskState.READY)
+        roles = [role for _, role in card_spans(t)[1]]
+        assert "kind_live" in roles
+
+
+class TestLiveBar:
+    def test_live_downloading_shows_recording(self) -> None:
+        t = _task(kind="live", state=TaskState.DOWNLOADING)
+        l3 = render_task_card(t)[2]
+        assert "recording" in l3
+        assert "%" not in l3
+        assert l3.endswith(f"[{t.task_id}]") or "k9Xm" in l3
+
+    def test_live_step_moves_bounce(self) -> None:
+        t = _task(kind="live", state=TaskState.DOWNLOADING)
+        l3a = render_task_card(t)[2]
+        t.live_step += 5
+        l3b = render_task_card(t)[2]
+        assert l3a != l3b
+        assert "recording" in l3b
+
+    def test_live_spans_join_back(self) -> None:
+        t = _task(kind="live", state=TaskState.DOWNLOADING)
+        t.live_step = 3
+        lines = render_task_card(t)
+        for line, spans in zip(lines, card_spans(t)):
+            assert "".join(text for text, _ in spans) == line
 
 
 class TestToggle:

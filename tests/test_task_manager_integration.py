@@ -218,6 +218,67 @@ class TestCardActionDispatch:
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
 
+    def test_analyze_success_infers_shorts_kind(self, win, qapp) -> None:
+        target_url = "https://www.youtube.com/shorts/abc123XYZ78"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+
+        win.action_bar.url_input.setText(target_url)
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = target_url
+        win.on_analyze_success(
+            {"info": {"title": "숏츠", "uploader": "채널"}, "v_list": [], "a_list": []}
+        )
+        qapp.processEvents()
+
+        assert task.kind == "shorts"
+
+    def test_analyze_success_infers_live_kind(self, win, qapp) -> None:
+        target_url = "https://chzzk.naver.com/live/abc"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+
+        win.action_bar.url_input.setText(target_url)
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = target_url
+        win.on_analyze_success(
+            {
+                "info": {"title": "라이브", "uploader": "스트리머", "is_live": True},
+                "v_list": [],
+                "a_list": [],
+            }
+        )
+        qapp.processEvents()
+
+        assert task.kind == "live"
+
+    def test_live_tick_advances_step_and_suppressed(self, win, qapp) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.core.task_model import DownloadTask, TaskState
+
+        task = DownloadTask(
+            url="https://chzzk.naver.com/live/abc",
+            task_id="t_live",
+            state=TaskState.QUEUED,
+            kind="live",
+        )
+        win.task_manager.add_task(task, auto_start=False)
+        task.transition_to(TaskState.DOWNLOADING)
+        cid = "dl_task_t_live"
+        ev = LogEvent(msg="pulse", is_progress=True)
+        ev.component_id = cid
+
+        ret = win._render_concise(ev)
+        qapp.processEvents()
+
+        assert ret is None
+        assert task.live_step == 1
+        assert not [
+            e for e in win.console._buffer if (e.get("component_id") or "") == cid
+        ]
+
 
 class TestConclusionIntake:
     """결론 흡수 + TUI 억제 — 카드는 상태에서, 증거는 F12에."""
