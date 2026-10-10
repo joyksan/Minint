@@ -242,7 +242,7 @@ class SettingsDialog(QDialog):
         #   잘못된 해석을 만든다 — 진실이 아닌 게 진실처럼 보인다.
         #   잠긴 표기는 **닫힌 상태에만** 보인다(메뉴는 아예 열리지 않는다).
         self.cb_sublangs = self._make_combo([
-            ("all", "Sub: all"),
+            ("all", "Sub: all (no live chat)"),
             ("ko,en", "Sub: ko+en"),
             ("ko", "Sub: ko"),
             ("en", "Sub: en"),
