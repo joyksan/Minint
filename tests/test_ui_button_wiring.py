@@ -282,18 +282,19 @@ def test_container_options_swap_with_audio(qapp):
             assert dlg.cb_container.currentData() == "mkv"
             # [A-5] mkv는 이제 오디오 정식 선택지 — 그대로 유지된다.
             dlg.chk_audio.setChecked(True)
-            assert vals() == ["mp3", "mkv", "m4a", "webm"]
+            assert vals() == ["mkv", "mp3", "m4a", "webm"]
             assert dlg.cb_container.currentData() == "mkv"
             assert dlg.cfg["container"] == "mkv"
-            # 비디오 전용값(mp4)이면 mp3 폴백 (기존 규칙 유지).
+            # 비디오 전용값(mp4)이면 기본값 mkv 폴백 (기존 규칙 유지).
             dlg.cfg["container"] = "mp4"
             dlg._populate_container(True)
-            assert dlg.cb_container.currentData() == "mp3"
-            assert dlg.cfg["container"] == "mp3"
+            assert dlg.cb_container.currentData() == "mkv"
+            assert dlg.cfg["container"] == "mkv"
             dlg.chk_audio.setChecked(False)
             assert vals() == ["mkv", "mp4", "webm"]
-            assert dlg.cb_container.currentData() == "mp4"
-            assert dlg.cfg["container"] == "mp4"
+            # [mkv 양쪽 유효] 비디오에도 있으므로 복원할 게 없이 유지된다.
+            assert dlg.cb_container.currentData() == "mkv"
+            assert dlg.cfg["container"] == "mkv"
     finally:
         dlg.deleteLater()
         qapp.processEvents()

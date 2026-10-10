@@ -1,4 +1,4 @@
-"""[A-4b] 치지직 오디오 mp3 단일 — 매핑·경로·리먹스 명령."""
+"""[A-4b] 치지직 오디오 mp3/mkv 이중 — 매핑·경로·리먹스 명령."""
 from types import SimpleNamespace
 
 
@@ -23,23 +23,37 @@ class TestLiveAudioTarget:
 
         assert _live_audio_target(_ctx("mp3", False, "AAC")) is None
 
-    def test_any_container_maps_to_mp3(self):
-        """컨테이너 설정 무시 — 치지직 오디오는 mp3 단일."""
+    def test_mp3_setting_maps_to_mp3(self):
         from minint.pipeline.live_recorder_handler import _live_audio_target
 
-        for container in ("mp3", "m4a", "mp4a", "webm", "mkv", "mp4"):
+        assert _live_audio_target(
+            _ctx("mp3", True, "AAC")) == ("mp3", "libmp3lame")
+
+    def test_others_map_to_mkv(self):
+        """mkv/m4a/webm/기타 → mp3-in-mkv (Matroska는 MP3 정식 지원)."""
+        from minint.pipeline.live_recorder_handler import _live_audio_target
+
+        for container in ("mkv", "m4a", "mp4a", "webm", "avi"):
             assert _live_audio_target(
-                _ctx(container, True, "AAC")) == ("mp3", "libmp3lame")
+                _ctx(container, True, "AAC")) == ("mkv", "libmp3lame")
 
 
 class TestPrepareAudioPaths:
-    def test_resolves_mp3_ext(self, tmp_path):
+    def test_resolves_mkv_ext(self, tmp_path):
         from minint.pipeline import live_recorder_handler as lr
 
         out = str(tmp_path / "title [1].mp4")
         temp_ts, _thumb, resolved = lr.prepare_live_paths(
             _ctx("webm", True, "AAC"), out)
         assert temp_ts.endswith("_temp.ts")
+        assert resolved.endswith(".mkv")
+
+    def test_resolves_mp3_ext(self, tmp_path):
+        from minint.pipeline import live_recorder_handler as lr
+
+        out = str(tmp_path / "title [1].mp4")
+        _temp_ts, _thumb, resolved = lr.prepare_live_paths(
+            _ctx("mp3", True, "AAC"), out)
         assert resolved.endswith(".mp3")
 
     def test_legacy_keeps_mp4(self, tmp_path):
@@ -76,10 +90,19 @@ class TestRemuxAudioCommand:
         import minint.pipeline.live_recorder_handler as lr  # noqa: F401
 
         out, cmds = self._run_remux(
-            monkeypatch, tmp_path, _ctx("webm", True, "AAC"))
+            monkeypatch, tmp_path, _ctx("mp3", True, "AAC"))
         assert out is not None and out.endswith(".mp3"), out
         cmd = cmds[0]
         assert "-vn" in cmd and "libmp3lame" in cmd and "-q:a" in cmd
+
+    def test_mkv_transcode(self, tmp_path, monkeypatch):
+        import minint.pipeline.live_recorder_handler as lr  # noqa: F401
+
+        out, cmds = self._run_remux(
+            monkeypatch, tmp_path, _ctx("webm", True, "AAC"))
+        assert out is not None and out.endswith(".mkv"), out
+        cmd = cmds[0]
+        assert "-vn" in cmd and "libmp3lame" in cmd
 
     def test_legacy_copy_without_flag(self, tmp_path, monkeypatch):
         import minint.pipeline.live_recorder_handler as lr  # noqa: F401

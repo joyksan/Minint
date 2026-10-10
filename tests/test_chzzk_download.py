@@ -558,7 +558,7 @@ class TestVodAudioPostStep:
             got["in"] = out
             return str(out)[:-4] + ".mp3"
 
-        monkeypatch.setattr(lr, "finalize_audio_file", _fake_finalize)
+        monkeypatch.setattr(lr, "finalize_output_file", _fake_finalize)
         seen = []
         monkeypatch.setattr(
             chzzk_mod.raw_log, "raw",
@@ -587,7 +587,7 @@ class TestVodAudioPostStep:
         monkeypatch.setattr(
             chzzk_mod, "_http_download",
             _write_dummy)
-        monkeypatch.setattr(lr, "finalize_audio_file", lambda ctx, out: None)
+        monkeypatch.setattr(lr, "finalize_output_file", lambda ctx, out: None)
         seen = []
         monkeypatch.setattr(
             chzzk_mod.raw_log, "raw",
@@ -604,3 +604,69 @@ class TestVodAudioPostStep:
         done = [ev for ev, k in seen
                 if k.get("to_tui") and "completed:" in (ev.msg or "")]
         assert done and done[0].msg.endswith(".mp4")
+
+
+class TestVodMkvRemux:
+    """[일반 mkv] VOD mp4 산출물을 무손실 리먹스."""
+
+    def test_normal_mkv_goes_through_post_step(self, monkeypatch, tmp_path):
+        import minint.pipeline.live_recorder_handler as lr
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
+                "title": "t", "video_no": "1", "channel_name": "c",
+                "formats": [
+                    {"id": "1080p", "height": 1080, "bitrate": 8000,
+                     "url": "https://cdn.example/v.mp4",
+                     "vcodec": "H.264", "acodec": "AAC"},
+                ],
+            })
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download", _write_dummy)
+        got = {}
+        monkeypatch.setattr(
+            lr, "finalize_output_file",
+            lambda ctx, out: got.setdefault("in", out))
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path), "container": "mkv"},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        assert got["in"].endswith(".mp4")
+
+    def test_normal_mp4_skips_post_step(self, monkeypatch, tmp_path):
+        import minint.pipeline.live_recorder_handler as lr
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
+                "title": "t", "video_no": "1", "channel_name": "c",
+                "formats": [
+                    {"id": "1080p", "height": 1080, "bitrate": 8000,
+                     "url": "https://cdn.example/v.mp4",
+                     "vcodec": "H.264", "acodec": "AAC"},
+                ],
+            })
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download", _write_dummy)
+        called = []
+        monkeypatch.setattr(
+            lr, "finalize_output_file",
+            lambda ctx, out: called.append(out) or out)
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path), "container": "mp4"},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        assert called == []

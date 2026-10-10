@@ -135,32 +135,39 @@ def _unique_path(path: str) -> str:
         n += 1
 
 
-#: [A-4b] 치지직 오디오는 mp3 단일 — 컨테이너 설정 무시.
-#: VOD mp3(`-q:a 2` VBR)와 같은 품질 정책.
-_LIVE_AUDIO_EXT = "mp3"
-_LIVE_AUDIO_ENCODER = "libmp3lame"
+#: [A-4b] 치지직 오디오 매핑 — mp3는 .mp3, 나머지는 전부 mkv.
+#: 코덱은 항상 libmp3lame VBR(`-q:a 2`, VOD와 동일). m4a/webm 설정이어도
+#: 치지직에선 mkv(mp3-in-mkv)로 떨어진다 — 기본값이자 유일한 대안.
+#: Matroska는 MP3 정식 지원이라 무효 컨테이너가 아니다.
+_LIVE_AUDIO_MP3 = ("mp3", "libmp3lame")
+_LIVE_AUDIO_MKV = ("mkv", "libmp3lame")
 _LIVE_AUDIO_QUALITY = "2"
 
 
 def _live_audio_target(ctx):
-    """오디오 전용 라이브 산출물 — ("mp3", "libmp3lame") 또는 None.
+    """오디오 전용 산출물 — ("mp3"|"mkv", "libmp3lame") 또는 None.
 
     chzzk 다운로더가 `ctx._live_src_acodec`을 적어둘 때만 동작한다
     (치지직 오디오 작업 표식 — 값은 정보용). 플래그가 없으면
     (유튜브 live·일반 모드) None으로 기존 mp4/mkv 경로를 그대로 탄다.
+    mp3 설정이면 .mp3, 그 외(mkv/m4a/webm/기타)는 전부 mkv —
+    치지직 오디오는 mp3-in-mkv 아니면 mp3 파일 둘 중 하나다.
     """
     if getattr(ctx, "_live_src_acodec", None) is None:
         return None
     if not (getattr(ctx, "cfg", None) or {}).get("audio_only"):
         return None
-    return (_LIVE_AUDIO_EXT, _LIVE_AUDIO_ENCODER)
+    key = str(ctx.cfg.get("container") or "").strip().lower()
+    if key == "mp3":
+        return _LIVE_AUDIO_MP3
+    return _LIVE_AUDIO_MKV
 
 
-def finalize_audio_file(ctx, out_file):
-    """오디오 전용 산출물 확정 — mp3 단일 (치지직 VOD/클립·라이브 공용).
+def finalize_output_file(ctx, out_file):
+    """산출물 확정 — 설정 컨테이너로 마무리 (VOD/클립·라이브 공용).
 
-    `_remux_live_output` 위임용 공개 진입점. 모듈 사설 함수 직접 참조를
-    호출부에 두지 않는다.
+    오디오 전용이면 mp3 단일 후처리, 일반 mkv면 무손실 리먹스,
+    그 외(mp4 등)는 그대로. `_remux_live_output` 위임용 공개 진입점.
     """
     return _remux_live_output(ctx, out_file)
 
@@ -215,11 +222,10 @@ def _remux_live_output(ctx, out_file):
             target_ext = "mp4"
         audio_cmd: list | None = None
     else:
-        # [mp3 단일] 치지직 오디오는 libmp3lame VBR(`-q:a 2`, VOD와 동일).
-        # 소스가 MP3일 리는 없으므로(AAC/OPUS) 항상 변환이다.
-        target_ext = _LIVE_AUDIO_EXT
-        audio_cmd = ["-vn", "-c:a", _LIVE_AUDIO_ENCODER,
-                     "-q:a", _LIVE_AUDIO_QUALITY]
+        # [mp3/mkv 이중] 치지직 오디오는 libmp3lame VBR(`-q:a 2`, VOD와 동일).
+        # mp3면 .mp3, 그 외(mkv/m4a/webm)는 mp3-in-mkv — Matroska는 MP3 정식 지원.
+        target_ext, _enc = audio_target
+        audio_cmd = ["-vn", "-c:a", _enc, "-q:a", "2"]
     base = os.path.splitext(out_file)[0].removesuffix("_temp")
     out_path = _unique_path(base + f".{target_ext}")
     # 기존 최종 파일과 원본 TS는 변환 성공 전까지 건드리지 않는다.

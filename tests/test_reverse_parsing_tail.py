@@ -156,9 +156,34 @@ def test_audio_rows_carry_platform_roles(qapp):
                 got[dlg.cb_container.itemData(i)] = list(
                     dlg.cb_container.itemData(i, PlatformRole) or [])
         assert got["mp3"] == ["YOUTUBE", "CHZZK"], got
+        assert got["mkv"] == ["YOUTUBE", "CHZZK"], got
         assert got["m4a"] == ["YOUTUBE"], got
         assert got["webm"] == ["YOUTUBE"], got
-        assert got["mkv"] == ["YOUTUBE"], got
+    finally:
+        dlg.deleteLater()
+        qapp.processEvents()
+
+
+def test_video_rows_carry_platform_roles(qapp):
+    """비디오행 — mkv/mp4 양쪽, webm YOUTUBE만."""
+    from unittest.mock import patch
+
+    from minint.ui.dialogs.custom_combo import PlatformRole
+    from minint.ui.dialogs.settings import SettingsDialog
+
+    dlg = SettingsDialog()
+    try:
+        dlg.cfg = {"container": "mp4", "audio_only": False,
+                   "filename_prefix": "none", "filename_suffix": "id"}
+        with patch.object(dlg, "save_cfg"):
+            dlg._populate_container(False)
+            got = {}
+            for i in range(dlg.cb_container.count()):
+                got[dlg.cb_container.itemData(i)] = list(
+                    dlg.cb_container.itemData(i, PlatformRole) or [])
+        assert got["mkv"] == ["YOUTUBE", "CHZZK"], got
+        assert got["mp4"] == ["YOUTUBE", "CHZZK"], got
+        assert got["webm"] == ["YOUTUBE"], got
     finally:
         dlg.deleteLater()
         qapp.processEvents()

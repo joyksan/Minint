@@ -131,9 +131,9 @@ uv run ruff check minint/ scripts/ tests/
 - [x] **A-5 썸네일 합성 — VOD** (완료): `EmbedThumbnail`만 주입하고 `writethumbnail`
   미설정이라 PP가 "no thumbnails on disk" 무음 스킵이었다 (벤더 소스 실측).
   `writethumbnail=True` 병행으로 수리 (임베드 후 잔류 파일은 PP가 삭제).
-- [ ] **A-4b VOD/클립 오디오 추출 배선** (후속): `_download_chzzk`에 다운로드 후
-  변환 단계 추가 (합성 mp4 → 컨테이너 매핑, 명령 역학 4종 오프라인 증명済).
-  진짜 오디오행(MP4A02_128 등)은 URL 직접 수신 후 컨테이너만 맞춘다.
+- [x] **A-4b VOD/클립 오디오 추출 배선** (완료): `_download_chzzk`에 다운로드 후
+  변환 단계 — mp3 파일 아니면 mp3-in-mkv 둘 중 하나 (m4a/webm 설정이어도
+  mkv로). VOD mp3(`-q:a 2` VBR)와 같은 품질 정책. 실패 시 원본 유지.
 - [ ] **A-5b 썸네일 합성 — 라이브/치지직** (후속): `thumb_url` 데드 파라미터에
   물을 썸네일 URL 원천이 없다 (치지직 API 무키, YT라이브 오디오 경로 제외).
   원천 확보(네트워크 실측) 후 수동 ffmpeg 첨부 설계. DoD: 산출물 내장 확인 1건.

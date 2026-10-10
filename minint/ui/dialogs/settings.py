@@ -25,6 +25,7 @@ from minint.ui.dialogs.custom_combo import (
     AUDIO_CONTAINER_OPTIONS,
     AUDIO_PLATFORMS,
     CONTAINER_OPTIONS,
+    VIDEO_PLATFORMS,
     CustomComboBox,
     HintRole,
     PlatformRole,
@@ -643,7 +644,7 @@ class SettingsDialog(QDialog):
         elif audio_only:
             if cfg_val in video_vals:
                 self._last_video_container = cfg_val  # 복귀용 보관
-            want = "mp3"
+            want = "mkv"
         else:
             last = getattr(self, "_last_video_container", None)
             want = last if last in valid else "mp4"
@@ -654,15 +655,15 @@ class SettingsDialog(QDialog):
             for k, v in opts:
                 cb.addItem(v, k)
             sep = getattr(cb, "_DIM_HINT_SEP", "  ·  ")
-            # [플랫폼 태그] 오디오 목록은 옵션별 지원 플랫폼을 모델에 싣는다.
-            # 비디오 목록은 행 데이터 없이 양쪽 전부 (delegate 폴백).
+            # [플랫폼 태그] 옵션별 지원 플랫폼을 모델에 싣는다.
+            # 비디오 목록도 webm-치지직 불가이므로 행마다 실는다.
+            platemap = AUDIO_PLATFORMS if audio_only else VIDEO_PLATFORMS
             for i, (k, _v) in enumerate(opts):
                 _head, found, tail = cb.itemText(i).partition(sep)
                 if found:
                     cb.setItemData(i, tail, HintRole)
-                if audio_only:
-                    cb.setItemData(i, list(AUDIO_PLATFORMS.get(
-                        k, ("YOUTUBE", "CHZZK"))), PlatformRole)
+                cb.setItemData(i, list(platemap.get(
+                    k, ("YOUTUBE", "CHZZK"))), PlatformRole)
             idx = cb.findData(want)
             if idx >= 0:
                 cb.setCurrentIndex(idx)
