@@ -719,22 +719,6 @@ def picker_combined_widths(v_rows) -> tuple:
     )
 
 
-def picker_gap_char(v_rows, a_rows, *, audio_only: bool = False) -> int | None:
-    """분할표 구분 슬롯 가운데 문자 경계 — QPainter 수직선 x 단일 출처.
-
-    클릭 좌우 판정(picker_audio_start)과 같은 산식에서 유도한다:
-    오디오 구역 시작 - 마커 슬롯 - 1 = 슬롯 가운데 경계.
-    결합·오디오 단일표·빈 목록은 슬롯이 없어 None.
-    """
-    if audio_only:
-        return None
-    if not (v_rows or a_rows):
-        return None
-    if picker_is_combined(v_rows, a_rows):
-        return None
-    return picker_audio_start(v_rows, a_rows) - PICKER_MARKER_SLOTS - 1
-
-
 def picker_audio_start(v_rows, a_rows) -> int:
     """분할표에서 오디오열 시작 문자 오프셋 — 클릭 좌우 판정용."""
     vw, _aw = picker_dual_widths(v_rows, a_rows)

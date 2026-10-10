@@ -396,8 +396,6 @@ class FormatPickerController(QObject):
         # 카드 앵커 — 카드 [fmt]에서 열면 해당 카드 4행 component_id.
         # 있으면 그 아래에 끼우고, 없으면 끝 append (기존 동작).
         self._anchor_component_id: str | None = None
-        # 픽셀선 기하 스냅샷 재료 — 마지막 렌더의 row_ids (선택 이동에도 유지).
-        self._last_row_ids: list | None = None
 
     # --- 상태 접근자 ---
     @property
@@ -488,27 +486,6 @@ class FormatPickerController(QObject):
             audio_only=self._audio_only,
         )
 
-    def picker_rule_geometry(self) -> dict | None:
-        """픽셀선 기하 스냅샷 — gap 문자 경계 + 표 행(row_ids).
-
-        paint가 버퍼 블록 run을 찾을 키다. 텍스트를 읽지 않는다.
-        결합·오디오 단일·빈 표·미렌더는 None (선 없음).
-        """
-        try:
-            from minint.core.media import picker_gap_char
-
-            gap = picker_gap_char(
-                self._v_rows, self._a_rows, audio_only=self._audio_only
-            )
-        except Exception:  # noqa: BLE001 — 기하 실패 시 선 없음
-            return None
-        if gap is None:
-            return None
-        row_ids = list(getattr(self, "_last_row_ids", None) or [])
-        if not row_ids:
-            return None
-        return {"gap_char": gap, "row_ids": row_ids}
-
     def render_to_console(self):
         """콘솔에 포맷 선택 표 블록 적재 (component_id로 제자리 치환).
 
@@ -528,7 +505,6 @@ class FormatPickerController(QObject):
             sel_a=self._audio_index,
             audio_only=self._audio_only,
         )
-        self._last_row_ids = list(row_ids) if row_ids is not None else None
         # 전체 블록을 단일 component_id로 관리
         try:
             replaced = self._console.replace_component(

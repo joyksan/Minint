@@ -3357,13 +3357,6 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
                 pass
             self._format_picker_controller = None
-        try:
-            _te = getattr(getattr(self, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = None
-        except Exception:  # noqa: BLE001, S110 — 기하 정리 실패 무시
-            pass
         self._clear_pick_key_handler()
         self.ctrl._set_picking(False)
         self._pick_pending = False
@@ -3481,16 +3474,6 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
             pass
         self._install_pick_devices(ctrl)
-        # [픽셀선] 구분 슬롯 수직선 기하를 오버레이에 건넨다 (스냅샷, 참조 없음).
-        # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(결합·오디오) 선 없음.
-        # 닫을 때 치운다.
-        try:
-            _te = getattr(getattr(self, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = ctrl.picker_rule_geometry()
-        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            pass
 
     def _install_pick_devices(self, ctrl) -> None:
         """pick 입력 장치 설치 — 키 가로채기 + 클릭 + URL 잠금 + 포커스.
