@@ -191,13 +191,25 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 to_tui=False,
             )
 
-    # 결론: 취소→ABORT, 실패 있음→FAIL, 그 외→DONE.
+    # 결론: 취소→ABORT, 일시중지→RUN(중립 동결), 실패 있음→FAIL, 그 외→DONE.
+    # 취소가 set이면 취소가 이긴다 (파괴 의도 우선 — hook과 동일).
     if ctx.state["canceled"]:
         status = "ABORT"
-    elif fail_count > 0:
-        status = "FAIL"  # 일부 성공+실패 / 모두 실패
+        _paused = False
     else:
-        status = "DONE"
+        try:
+            _st = ctx.state
+            _paused = bool(_st.get("paused")
+                           if isinstance(_st, dict)
+                           else getattr(_st, "paused", False))
+        except Exception:  # noqa: BLE001 — 판정 실패 시 일시중지 아님
+            _paused = False
+        if _paused:
+            status = "RUN"
+        elif fail_count > 0:
+            status = "FAIL"  # 일부 성공+실패 / 모두 실패
+        else:
+            status = "DONE"
 
     msg_parts = [f"success: {success_count}"]
     if fail_count:
@@ -210,7 +222,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # 슬롯 쪽은 HTTP면 `(Error NNN · check F12)`, 아니면 원인 요약이 F12를
     # 가리킨다 — 결론 중복 안내가 필요 없다.
     _http_code = _all_http_status(failed_targets) if fail_count else ""
-    msg = "batch finished (" + ", ".join(msg_parts) + ")"
+    # [일시중지 결론] 끝난 게 아니라 멈춘 것이므로 "finished"가 아니라
+    # "paused"라고 말한다. 재시작이 같은 슬롯을 덮어 진짜 결론으로 바꾼다.
+    _concl_head = "batch paused" if _paused else "batch finished"
+    msg = _concl_head + " (" + ", ".join(msg_parts) + ")"
     _ytid = _single_yt_id(ctx, total)
     if _ytid:
         # [단독 ID] 제목에 없는 식별자를 결론에 — F12 대조용.
@@ -285,6 +300,49 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             _ab.is_continuation = True
         raw_log.raw(
             "dl", _ab, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
+    elif _paused:
+        # [일시중지 동결] 취소와 같은 자리지만 중립으로 멈춘다 — .part가
+        # 남아 있어 재시작이 중단점에서 이어받는다. live+paused는 UI에서
+        # abort로 우회하므로 올 수 없지만, 와도 펄스를 살린다 (안전측).
+        if _is_live:
+            from minint.core.diagnostics.log_emitter_service import (
+                _log_speed,
+                make_bouncing_bar,
+            )
+
+            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+            _bar = make_bouncing_bar(_step)
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            from minint.core.media import format_bytes as _fb
+
+            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
+            _pz = emit_dl(
+                status="RUN",
+                scope=platform_of_ctx(ctx),
+                speed="",
+                stage="LIVE",
+                msg=f"{_bar} · {_spd} · paused",
+                is_status=True,
+            )
+            _pz.is_continuation = True
+        else:
+            _pz = emit_dl(
+                status="RUN",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title("paused"),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+            )
+            _pz.is_continuation = True
+        raw_log.raw(
+            "dl", _pz, to_tui=True,
             component_id=dl_slot(ctx), is_progress=True,
         )
     elif fail_count > 0:

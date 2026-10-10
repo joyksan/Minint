@@ -45,6 +45,7 @@ class SessionState:
     """불변 세션 상태 — 스레드 간 안전한 전달을 위해 불변 객체로 관리."""
     running: bool = False
     canceled: bool = False
+    paused: bool = False
     skip: bool = False
     analyzing: bool = False
     picking: bool = False  # 포맷 직접 고르기 대기 (UI pick 입력 수신 중)
@@ -55,7 +56,7 @@ class MediaController(QObject):
 
     계약:
     *  SessionState 불변 객체로 상태 관리 — 스레드 간 공유 시 replace()로 새 인스턴스 생성
-    *  상태 전달은 두 경로다: ① 취소·스킵은 시그널(canceled_changed/skip_changed) —
+    *  상태 전달은 세 경로다: ① 취소·스킵·일시중지는 시그널(canceled_changed/skip_changed/paused_changed) —
     *     DownloadWorker 생성자에 **인자로 넘겨** 워커가 구독한다(ESC 무반응 사고의 수리).
     *     인자 전달은 `.connect()` grep으로 안 잡히므로 살아있는 경로다.
     *  ② 나머지 상태는 읽기 전용 프로퍼티로 조회한다(`state` 불변 객체).
@@ -73,6 +74,7 @@ class MediaController(QObject):
     #   버스 쌍둥이도 없다 — bus 단일화가 아니라 미사용 통지 제거다.
     canceled_changed = Signal(bool)
     skip_changed = Signal(bool)
+    paused_changed = Signal(bool)
 
     def __init__(self, view):
         super().__init__()
@@ -128,6 +130,23 @@ class MediaController(QObject):
                 _ctx = getattr(_w, "_ctx", None)
                 if _ctx is not None:
                     _ctx._last_speed = ""
+            except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+                pass
+
+    def _set_paused(self, val: bool):
+        if self._state.paused != val:
+            self._state = replace(self._state, paused=val)
+            self.paused_changed.emit(val)
+        if val:
+            # [pause killchain] 취소와 같은 이유 — 시그널은 바쁜 워커에
+            # 늦게 닿는다. dict 직접 쓰기로 hook이 다음 틱에 본다.
+            # 속도는 지우지 않는다 — 동결줄이 마지막 속도를 보여준다.
+            # False 때 쓰면 좀비가 되살아나므로 True일 때만.
+            try:
+                _w = self.worker_dl
+                _st = getattr(_w, "_live_state", None)
+                if isinstance(_st, dict):
+                    _st["paused"] = True
             except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
                 pass
 
@@ -350,6 +369,7 @@ class MediaController(QObject):
                 for _sig_name, _slot_name in (
                     ("canceled_changed", "_on_canceled"),
                     ("skip_changed", "_on_skip"),
+                    ("paused_changed", "_on_paused"),
                 ):
                     try:
                         _sig = getattr(self, _sig_name, None)
@@ -392,6 +412,7 @@ class MediaController(QObject):
             audio_desc=audio_desc,
             canceled_signal=self.canceled_changed,
             skip_signal=self.skip_changed,
+            paused_signal=self.paused_changed,
             live_session_stats=live_session_stats,
         )
         # Qt Signal 직결 제거 — 버스 발행(_forward_finished 세대 판정)만 남김
@@ -442,11 +463,13 @@ class MediaController(QObject):
     def begin_download(self):
         self._set_running(True)
         self._set_canceled(False)
+        self._set_paused(False)
         self._set_skip(False)
 
     def end_download(self):
         self._set_running(False)
         self._set_canceled(False)
+        self._set_paused(False)
         self._set_skip(False)
 
     def on_download_finished(self, success_count, fail_count):
@@ -462,6 +485,16 @@ class MediaController(QObject):
             self._set_canceled(True)
         elif self.analyzing:
             self._terminate_analyzer()
+
+    def request_pause(self):
+        """일시중지 요청 — 실행 중일 때만. 분석 중에는 무시된다.
+
+        취소와 달리 임시 파일(.part)을 지우지 않으므로 재시작이
+        중단점에서 이어받는다. 라이브는 pausable 스트림이 아니라
+        View에서 abort로 우회한다 (여기서는 플래그만 세운다).
+        """
+        if self.running:
+            self._set_paused(True)
 
     def request_skip(self):
         if self.running:

@@ -111,6 +111,11 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
         # 실패 누적·재시도 없이 워커 루프가 ABORT로 마감한다.
         _cleanup_canceled_tmp(ctx)
         return "canceled"
+    except _pe.UserPausedDownload:
+        # [일시중지 배선] 취소와 같은 탈출이지만 정리하지 않는다 —
+        # .part·조각이 남아 있어야 재시작이 중단점에서 이어받는다.
+        # 실패 누적·재시도 없이 워커 루프가 PAUSED로 마감한다.
+        return "paused"
     except Exception as ex:  # noqa: BLE001
         _emit_error_log(ctx, item.url, f"dispatch error: {ex}", failed_targets)
         return False

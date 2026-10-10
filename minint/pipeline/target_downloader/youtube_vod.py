@@ -364,6 +364,9 @@ def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
         return True, _yt_download(url, opts)
     except _pe.UserCanceledDownload:
         raise
+    except _pe.UserPausedDownload:
+        # [일시중지] heal·재시도 우회 — 취소와 동일하게 그대로 올린다.
+        raise
     except Exception as ex:  # noqa: BLE001
         # [긴 제목] 파일명만 길다 — 내용은 정상. heal 대상이 아니므로
         # heal 전에 짧은 이름으로 1회 재시도하고 끝낸다(ADR-020 1회 한계).
@@ -371,6 +374,8 @@ def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
             log_f12_net("[name] too long — retrying once with short template")
             try:
                 return True, _yt_download(url, _short_name_opts(ctx, opts))
+            except _pe.UserPausedDownload:
+                raise
             except Exception as retry_ex:  # noqa: BLE001
                 return False, retry_ex
         # [DownloadError도 이 한 갈래로 온다]
@@ -384,6 +389,8 @@ def _try_download(ctx, url: str) -> tuple[bool, dict | None]:
         log_f12_net("[heal] retrying download once after dependency heal")
         try:
             return True, _yt_download(url, opts)
+        except _pe.UserPausedDownload:
+            raise
         except Exception as retry_ex:  # noqa: BLE001 — 1회 한계
             log_f12_net(
                 f"[heal] retry failed: {type(retry_ex).__name__}: {retry_ex}",

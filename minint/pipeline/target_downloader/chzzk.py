@@ -26,6 +26,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     from minint.core.media import format_bytes
     from minint.pipeline.progress_emitter_service import (
         UserCanceledDownload,
+        UserPausedDownload,
         _state_msg,
         dl_slot,
     )
@@ -33,6 +34,15 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     def _canceled() -> bool:
         try:
             return bool(ctx.state.get("canceled"))
+        except Exception:  # noqa: BLE001 — 구 ctx 호환
+            return False
+
+    def _paused() -> bool:
+        try:
+            state = getattr(ctx, "state", None)
+            if isinstance(state, dict):
+                return bool(state.get("paused"))
+            return bool(getattr(state, "paused", False))
         except Exception:  # noqa: BLE001 — 구 ctx 호환
             return False
 
@@ -45,103 +55,161 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
         "User-Agent": "Mozilla/5.0",
         "Referer": "https://chzzk.naver.com/",
     }
+    # [Range 이어받기 ③] 멈췄던 파일이 있으면 그 바이트부터 달라고 요청한다.
+    # 서버가 206을 주면 이어받기, 200이면 처음부터 (wb로 덮기) — 둘 다 정상.
+    try:
+        _offset = int(os.path.getsize(out_path)) if os.path.exists(out_path) else 0
+    except OSError:
+        _offset = 0
+    if _offset > 0:
+        headers["Range"] = f"bytes={_offset}-"
     req = urllib.request.Request(url, headers=headers)
     try:
         # [시작 전 취소 부분삭제] 위 pre-check가 던져도 아래 except가 받는다 —
         # try 안으로 넣으면 urlopen 전 raise가 cleanup 없이 새버린다.
         if _canceled():
             raise UserCanceledDownload("canceled by user")
-        with urllib.request.urlopen(req, timeout=30) as resp, open(out_path, "wb") as f:
+        if _paused():
+            # [일시중지] 부분 삭제 없이 중단 — 재시작이 Range로 이어받는다.
+            raise UserPausedDownload("paused by user")
+        with urllib.request.urlopen(req, timeout=30) as resp:
             getheader = getattr(resp, "getheader", None)
             try:
-                total = int(getheader("Content-Length") or 0) if getheader else 0
+                _status = int(getattr(resp, "status", 0) or 0)
             except (TypeError, ValueError):
-                total = 0
-            received = 0
-            last_tick = 0.0
-            last_heartbeat = time.monotonic()
-            fname = os.path.basename(out_path)
-            step = 0
-            while True:
-                if _canceled():
-                    raise UserCanceledDownload("canceled by user")
+                _status = 0
+            if not _status:
                 try:
-                    chunk = resp.read(256 * 1024)
-                except TimeoutError:
-                    # 스톨 — 취소만 확인하고 계속 기다린다.
-                    if _canceled():
-                        raise UserCanceledDownload("canceled by user") from None
-                    continue
-                if not chunk:
-                    break
-                f.write(chunk)
-                received += len(chunk)
-                ctx.speed_win.add(len(chunk))
-
-                # [결함 5 수리] 워치독 하트비트 5초 주기 — 다중 워치독 속성 순회
-                now = time.monotonic()
-                if now - last_heartbeat >= td_error._WATCHDOG_HEARTBEAT_INTERVAL:
-                    last_heartbeat = now
-                    for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
-                        wd = getattr(ctx, attr, None)
-                        if wd and hasattr(wd, "heartbeat"):
-                            try:
-                                wd.heartbeat()
-                            except Exception:  # noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속
-                                pass
-                            break
-                if now - last_tick >= 0.5:
-                    last_tick = now
-                    try:
-                        rate = ctx.speed_win.speed()
-                    except Exception:  # noqa: BLE001 — 속도 실패가 수신을 막지 않음
-                        rate = 0
-                    speed = f"{format_bytes(rate)}/s" if rate else "-"
-                    if total > 0:
-                        pct = min(100.0, received * 100.0 / total)
-                        # [4줄 계약] 바줄 msg는 상태 본체 — YT와 동일 규격.
-                        evt = emit_event("DL", "RUN", "CHZ",
-                                         _state_msg(ctx, "downloading...", fname))
-                        evt.pct = pct
-                        evt.bar_frac = min(pct / 100.0, 1.0)
-                        evt.speed = speed
-                        evt.is_status = True
-                        # [브랜드 1회] 위에 분석 카드 브랜드 — 진행틱은 후속줄.
-                        evt.is_continuation = True
-                    else:
-                        from minint.core.diagnostics.log_emitter_service import (
-                            _log_speed,
-                        )
-
-                        step += 1
-                        evt = emit_event(
-                            "DL", "RUN", "CHZ",
-                            f"{make_bouncing_bar(step)} · {_log_speed(speed)} · {fname}")
-                        evt.speed = ""
-                        evt.is_status = True
-                        # [브랜드 1회] 위와 동일 — 펄스틱도 후속줄.
-                        evt.is_continuation = True
-                    raw_log.raw(
-                        "dl", evt, to_tui=True,
-                        component_id=dl_slot(ctx), is_progress=True)
-            # [완결 틱] 수신 완료 시 100% 확정 — 마지막 틱과 완료 사이 틈(0.5초)이나
-            # Content-Length 오차로 바가 얼어붙는다 (87% 동결 실측). 성공이
-            # 확정된 뒤라 추측이 아니라 마감이다. msg도 상태 본체 (YT 동일).
+                    _status = int(resp.getcode() or 0)
+                except Exception:  # noqa: BLE001 — 상태 조회 실패 시 200 취급
+                    _status = 200
+            # [Range 판정] 206이면 이어받기(ab), 200이면 처음부터(wb).
+            # 416(범위 초과 — 이미 다 받은 파일)이면 끝난 것으로 본다.
+            _resume = _offset > 0 and _status == 206
+            if _status == 416 and _offset > 0:
+                raw_log.log_f12_net(
+                    f"[chzzk] range not satisfiable (local={_offset}B) — "
+                    "already complete, treating as done")
+                return True
+            if _offset > 0 and _status == 200:
+                raw_log.log_f12_net(
+                    f"[chzzk] server ignored Range (local={_offset}B) — "
+                    "restarting from 0")
             try:
-                _rate = ctx.speed_win.speed()
-            except Exception:  # noqa: BLE001 — 속도 실패 시 대시
-                _rate = 0
-            _done = emit_event("DL", "RUN", "CHZ",
-                               _state_msg(ctx, "done", fname))
-            _done.pct = 100.0
-            _done.bar_frac = 1.0
-            _done.speed = f"{format_bytes(_rate)}/s" if _rate else "-"
-            _done.is_status = True
-            _done.is_continuation = True
-            raw_log.raw(
-                "dl", _done, to_tui=True,
-                component_id=dl_slot(ctx), is_progress=True)
-            return True
+                _remaining = int(getheader("Content-Length") or 0) if getheader else 0
+            except (TypeError, ValueError):
+                _remaining = 0
+            # Content-Range: "bytes 100-999/1000" — 뒤 숫자가 전체다.
+            _range_total = 0
+            if _resume and getheader:
+                try:
+                    _cr = str(getheader("Content-Range") or "")
+                    if "/" in _cr:
+                        _range_total = int(_cr.rsplit("/", 1)[1].strip() or 0)
+                except (TypeError, ValueError):
+                    _range_total = 0
+            if _resume:
+                total = _range_total or (_offset + _remaining)
+                received = _offset
+                _mode = "ab"
+                raw_log.log_f12_net(
+                    f"[chzzk] resuming from {_offset}B (total={total}B)")
+            else:
+                total = _remaining
+                received = 0
+                _mode = "wb"
+            with open(out_path, _mode) as f:
+                last_tick = 0.0
+                last_heartbeat = time.monotonic()
+                fname = os.path.basename(out_path)
+                step = 0
+                while True:
+                    if _canceled():
+                        raise UserCanceledDownload("canceled by user")
+                    if _paused():
+                        raise UserPausedDownload("paused by user")
+                    try:
+                        chunk = resp.read(256 * 1024)
+                    except TimeoutError:
+                        # 스톨 — 취소/일시중지만 확인하고 계속 기다린다.
+                        if _canceled():
+                            raise UserCanceledDownload("canceled by user") from None
+                        if _paused():
+                            raise UserPausedDownload("paused by user") from None
+                        continue
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    received += len(chunk)
+                    ctx.speed_win.add(len(chunk))
+
+                    # [결함 5 수리] 워치독 하트비트 5초 주기 — 다중 워치독 속성 순회
+                    now = time.monotonic()
+                    if now - last_heartbeat >= td_error._WATCHDOG_HEARTBEAT_INTERVAL:
+                        last_heartbeat = now
+                        for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
+                            wd = getattr(ctx, attr, None)
+                            if wd and hasattr(wd, "heartbeat"):
+                                try:
+                                    wd.heartbeat()
+                                except Exception:  # noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속
+                                    pass
+                                break
+                    if now - last_tick >= 0.5:
+                        last_tick = now
+                        try:
+                            rate = ctx.speed_win.speed()
+                        except Exception:  # noqa: BLE001 — 속도 실패가 수신을 막지 않음
+                            rate = 0
+                        speed = f"{format_bytes(rate)}/s" if rate else "-"
+                        if total > 0:
+                            pct = min(100.0, received * 100.0 / total)
+                            # [4줄 계약] 바줄 msg는 상태 본체 — YT와 동일 규격.
+                            evt = emit_event("DL", "RUN", "CHZ",
+                                             _state_msg(ctx, "downloading...", fname))
+                            evt.pct = pct
+                            evt.bar_frac = min(pct / 100.0, 1.0)
+                            evt.speed = speed
+                            evt.is_status = True
+                            # [브랜드 1회] 위에 분석 카드 브랜드 — 진행틱은 후속줄.
+                            evt.is_continuation = True
+                        else:
+                            from minint.core.diagnostics.log_emitter_service import (
+                                _log_speed,
+                            )
+
+                            step += 1
+                            evt = emit_event(
+                                "DL", "RUN", "CHZ",
+                                f"{make_bouncing_bar(step)} · {_log_speed(speed)} · {fname}")
+                            evt.speed = ""
+                            evt.is_status = True
+                            # [브랜드 1회] 위와 동일 — 펄스틱도 후속줄.
+                            evt.is_continuation = True
+                        raw_log.raw(
+                            "dl", evt, to_tui=True,
+                            component_id=dl_slot(ctx), is_progress=True)
+                # [완결 틱] 수신 완료 시 100% 확정 — 마지막 틱과 완료 사이 틈(0.5초)이나
+                # Content-Length 오차로 바가 얼어붙는다 (87% 동결 실측). 성공이
+                # 확정된 뒤라 추측이 아니라 마감이다. msg도 상태 본체 (YT 동일).
+                try:
+                    _rate = ctx.speed_win.speed()
+                except Exception:  # noqa: BLE001 — 속도 실패 시 대시
+                    _rate = 0
+                _done = emit_event("DL", "RUN", "CHZ",
+                                   _state_msg(ctx, "done", fname))
+                _done.pct = 100.0
+                _done.bar_frac = 1.0
+                _done.speed = f"{format_bytes(_rate)}/s" if _rate else "-"
+                _done.is_status = True
+                _done.is_continuation = True
+                raw_log.raw(
+                    "dl", _done, to_tui=True,
+                    component_id=dl_slot(ctx), is_progress=True)
+                return True
+    except UserPausedDownload:
+        # [일시중지] 부분 삭제 없이 그대로 올린다 — 이어받기용.
+        raise
     except UserCanceledDownload:
         # [VOD 중단 시 부분 삭제 정책] .mp4 부분은 cleanup_temp_files
         # 대상이 아니라 여기서 직접 지운다.

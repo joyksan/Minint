@@ -231,16 +231,18 @@ def _playlist_second_line(data: dict) -> str:
     return f"▪ {comp}"
 
 
-def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq) -> bool:
+def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
+                   was_paused=False) -> bool:
     """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
 
-    중단 재개(abort→resume) 또는 전패 실패 재시도(fail→retry)면 같은 슬롯을
-    제자리 갱신한다 (4줄 유지). 성공·스킵·부분실패 뒤는 새 배치다 —
+    중단 재개(abort→resume)·일시중지 계속(pause→resume) 또는 전패 실패
+    재시도(fail→retry)면 같은 슬롯을 제자리 갱신한다 (4줄 유지).
+    성공·스킵·부분실패 뒤는 새 배치다 —
     스킵은 닫힌 것으로 보고 다음 Start가 새 줄을 낸다 (쌓임이 증거).
     """
     if last_key is None or key != last_key or seq != last_seq:
         return False
-    return bool(was_aborted or was_failed)
+    return bool(was_aborted or was_failed or was_paused)
 
 
 def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
@@ -316,6 +318,10 @@ class MainWindow(QMainWindow):
         self._last_dl_key = None
         self._last_dl_seq = None
         self._last_dl_aborted = False
+        # [일시중지-재개] pause로 끝난 배치는 닫지 않는다 — 같은 URL Start가
+        # 같은 슬롯을 이어받는다 (중단점 계속). finish에서 지우지 않는다
+        # (abort/failed와 달리 재개가 기본값). 다음 Start·_close_dl_batch 정리.
+        self._last_dl_paused = False
         # [실패-열림] 전패로 끝난 배치는 닫지 않는다 — 같은 URL Start가
         # 같은 슬롯에 재시도한다 (4줄 유지). 성공·스킵·부분실패는 닫힘.
         self._last_dl_failed = False
@@ -1142,6 +1148,87 @@ class MainWindow(QMainWindow):
                 component_id=dl_slot_for_epoch(_epoch),
                 is_progress=True,
             )
+
+    def pause_download(self):
+        """일시중지 — 바를 멈추고 .part는 남긴다 (F5).
+
+        취소와 같은 중단점이지만 별도 예외(`UserPausedDownload`)로 구분해
+        임시 파일을 지우지 않는다 — 재시작이 중단점에서 이어받는다.
+        라이브는 pausable 스트림이 아니라 abort로 우회한다 (부분 저장 유지).
+        """
+        if not self.ctrl.running:
+            return
+        # [라이브 우회] 릴레이는 paused를 보지 않는다 — ESC와 동일 처리.
+        # abort 쪽과 같은 판정 (힌트·펄스 스텝). 부분 저장은 유지된다.
+        try:
+            _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
+                if _ctx is not None else 0
+            _live = bool(
+                (getattr(_ctx, "is_live_hint", False)
+                 if _ctx is not None else False)
+                or _step > 0
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
+            _live = False
+        if _live:
+            self.abort_download()
+            return
+        self.ctrl.request_pause()
+        self._last_dl_paused = True
+        # [P7/4줄 계약] 즉시 피드백은 새 줄이 아니라 진행 바 슬롯에.
+        # 바는 그 시점 %에서 멈추고 msg만 상태를 말한다. 중립색 — 빨강이 아니다.
+        from minint.core.diagnostics.log_emitter_service import emit_dl
+        from minint.pipeline.progress_emitter_service import (
+            dl_slot_for_epoch,
+        )
+
+        try:
+            _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+            _epoch = 0
+
+        _pct = 0.0
+        _speed = ""
+        _title = ""
+        _total = 0
+        try:
+            _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            if _ctx is not None:
+                try:
+                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
+                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+                    _pct = 0.0
+                _speed = str(getattr(_ctx, "_last_speed", "") or "")
+                _title = str(getattr(_ctx, "_last_title", "") or "")
+                try:
+                    _total = int(getattr(_ctx, "total_count", 0) or 0)
+                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+                    _total = 0
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
+            pass
+        _pct = max(0.0, min(_pct, 100.0))
+        _msg = "paused"
+        if _title.strip() and _total > 1:
+            _msg = f"{_title.strip()} · paused"
+        _pz = emit_dl(
+            status="RUN",
+            scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "-",
+            msg=_msg,
+            speed=_speed,
+            pct=_pct,
+            bar_frac=_pct / 100.0,
+        )
+        _pz.is_continuation = True
+        raw_log.raw(
+            "dl",
+            _pz,
+            to_tui=True,
+            component_id=dl_slot_for_epoch(_epoch),
+            is_progress=True,
+        )
 
     def _esc_action(self):
         state = self.get_current_app_state()
@@ -2191,6 +2278,20 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 라벨 실패가 상태를 막지 않음
             pass
 
+        # [일시중지→계속] paused 배치가 열려 있고 입력 URL이 같으면 Start→Resume.
+        # "↵ Resume"은 8자라 Start(7자)보다 1칸 넓지만 허용 (사용자 확정).
+        # 실패-재시도와 겹치면 Resume 우선 (더 나중의 사용자 의도).
+        # AppState는 늘리지 않는다 — IDLE+플래그+바로 paused가 다 드러난다.
+        try:
+            if state == AppState.IDLE and getattr(self, "_last_dl_paused", False):
+                _key = getattr(self, "_last_dl_key", None) or ()
+                _inp = strip_playlist_context(
+                    self.action_bar.url_input.text().strip())
+                if len(_key) == 1 and _inp and _inp == _key[0]:
+                    self.action_bar.btn_enter.setText("↵ Resume")
+        except Exception:  # noqa: BLE001, S110 — 라벨 실패가 상태를 막지 않음
+            pass
+
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
         # 모델리스라 다운로드 시작 후에도 설정창이 살아있을 수 있다.
         try:
@@ -2295,6 +2396,12 @@ class MainWindow(QMainWindow):
             btn_txt = getattr(action_bar, "btn_txt", None) if action_bar else None
             if btn_txt and btn_txt.isEnabled():
                 self.pick_txt()
+            event.accept()
+            return
+        if key == Qt.Key.Key_F5:
+            # [일시중지] 실행 중 VOD만 멈추고 .part는 남긴다.
+            # 라이브는 abort로 우회한다. 그 외 상태에선 조용히 무시.
+            self.pause_download()
             event.accept()
             return
 
@@ -2637,9 +2744,11 @@ class MainWindow(QMainWindow):
         last_seq = getattr(self, "_last_dl_seq", None)
         was_aborted = getattr(self, "_last_dl_aborted", False)
         was_failed = getattr(self, "_last_dl_failed", False)
+        was_paused = getattr(self, "_last_dl_paused", False)
 
         is_same_batch = _is_same_batch(
-            last_key, last_seq, was_aborted, was_failed, _key, current_seq)
+            last_key, last_seq, was_aborted, was_failed, _key, current_seq,
+            was_paused)
 
         if not is_same_batch:
             try:
@@ -2664,11 +2773,13 @@ class MainWindow(QMainWindow):
                 self._last_dl_seq = current_seq
                 self._last_dl_aborted = False
                 self._last_dl_failed = False
+                self._last_dl_paused = False
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
         else:
             self._last_dl_aborted = False
             self._last_dl_failed = False
+            self._last_dl_paused = False
 
         try:
             _epoch = int(getattr(self, "_dl_epoch", 0) or 0)
@@ -3543,6 +3654,7 @@ class MainWindow(QMainWindow):
         self._last_dl_seq = None
         self._last_dl_aborted = False
         self._last_dl_failed = False
+        self._last_dl_paused = False
         # [보류 stale 제거] 배치 닫기면 POT 보류분도 닫는다.
         self._pending_download = None
 

@@ -115,6 +115,7 @@ class DownloadWorker(QThread):
         audio_desc="",
         canceled_signal=None,  # Signal(bool) — 취소 신호 수신용
         skip_signal=None,      # Signal(bool) — 스킵 신호 수신용
+        paused_signal=None,    # Signal(bool) — 일시중지 신호 수신용
         live_session_stats=None,
     ):
         super().__init__()
@@ -144,7 +145,7 @@ class DownloadWorker(QThread):
         # 만들면 ctx가 옛 스냅샷을 들고 hook 틱이 취소를 못 본다 (실측: ESC 무반응).
         # _on_canceled/_on_skip이 이 dict를 직접 갱신하고, property·ctx가 공유한다.
         self._live_state = {
-            "canceled": False, "skip": False,
+            "canceled": False, "skip": False, "paused": False,
             "running": True, "analyzing": False, "picking": False,
         }
         # [Watchdog] 다운로드 진행용 워치독 — 게이트/분석 타임아웃 연장
@@ -154,10 +155,13 @@ class DownloadWorker(QThread):
         # 신호 기반 상태 수신 (SessionState 패턴)
         self._canceled = False
         self._skip = False
+        self._paused = False
         if canceled_signal:
             canceled_signal.connect(self._on_canceled)
         if skip_signal:
             skip_signal.connect(self._on_skip)
+        if paused_signal:
+            paused_signal.connect(self._on_paused)
 
     @property
     def state(self):
@@ -178,6 +182,13 @@ class DownloadWorker(QThread):
         self._skip = val
         try:
             self._live_state["skip"] = bool(val)
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+            pass
+
+    def _on_paused(self, val: bool):
+        self._paused = val
+        try:
+            self._live_state["paused"] = bool(val)
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
             pass
 
@@ -252,6 +263,17 @@ class DownloadWorker(QThread):
                 self.current_url = ctx.current_url
 
                 if self.state["canceled"]:
+                    break
+                # [일시중지] 항목 경계에서도 멈춘다 — hook raise가 주 경로,
+                # 여기는 틱 사이 경계용. .part는 지우지 않는다 (이어받기).
+                try:
+                    _state_obj = self.state
+                    _paused = (_state_obj.get("paused")
+                               if isinstance(_state_obj, dict)
+                               else getattr(_state_obj, "paused", False))
+                except Exception:  # noqa: BLE001 — 판정 실패 시 진행 계속
+                    _paused = False
+                if _paused:
                     break
                 if self.state["skip"]:
                     self.state["skip"] = False
@@ -330,6 +352,10 @@ class DownloadWorker(QThread):
         except _pe.UserCanceledDownload:
             # [B6] 취소는 실패가 아니다 — 전용 예외 우선 처리 (문자열 매칭 폐지).
             # hook이 취소를 raise하면 여기서 정리 없이 통과한다.
+            pass
+        except _pe.UserPausedDownload:
+            # [일시중지] 취소와 같은 탈출이지만 정리 없이 통과한다.
+            # .part·조각을 지우지 않으므로 재시작이 중단점에서 이어받는다.
             pass
         except Exception as ex:  # noqa: BLE001
             # [B6] 1차 판정은 구조 신호 — 문자열 매칭("CANCELED_BY_USER"/한글) 폐지.

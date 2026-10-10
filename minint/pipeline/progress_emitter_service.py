@@ -44,6 +44,12 @@ def hook(ctx, d):
         canceled = False
     if canceled:
         raise UserCanceledDownload("canceled by user")
+    # [일시중지 배선] F5 pause는 여기서 멈춘다 — 취소와 같은 중단점이지만
+    # 별도 예외로 구분한다. 취소가 set이면 취소가 이긴다 (파괴 의도 우선).
+    # yt-dlp은 hook 예외를 위로 올리며 다운로드를 중단한다 (.part 잔류 —
+    # 재시작이 이어받으므로 pause 경로에서는 삭제하지 않는다).
+    if is_paused(ctx):
+        raise UserPausedDownload("paused by user")
     # [skip 계약 — hook 목격] 어떤 hook이든 왔다는 사실 자체가 증거다.
     # 병합-레벨 스킵은 hook 없이 성공으로 끝나므로, 무hook+무바이트가
     # 스킵 판정의 한 축이 된다 (아래 _download_vod).
@@ -188,6 +194,28 @@ class UserCanceledDownload(Exception):
     heal·재시도·에러 기록을 전부 우회한다. 호출자는 잡아서 조용히
     "canceled"로 마감한다 (실패 아님).
     """
+
+
+class UserPausedDownload(Exception):
+    """진행 중 사용자 일시중지 — hook이 틱에서 올린다.
+
+    취소와 달리 임시 파일(.part)을 지우지 않는다 — 재시작이 중단점에서
+    이어받는다. 호출자는 잡아서 조용히 "paused"로 마감한다 (실패 아님).
+    """
+
+
+def is_paused(ctx) -> bool:
+    """일시중지 여부 — hook 진입 검사의 단일 진실 (is_canceled 쌍둥이).
+
+    dict 상태와 객체 상태를 모두 읽는다. 판정 실패는 진행 계속(안전측).
+    """
+    try:
+        state = getattr(ctx, "state", None)
+        if isinstance(state, dict):
+            return bool(state.get("paused"))
+        return bool(getattr(state, "paused", False))
+    except Exception:  # noqa: BLE001 — 판정 실패는 진행 계속(안전측)
+        return False
 
 
 def is_canceled(ctx) -> bool:

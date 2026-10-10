@@ -43,7 +43,7 @@ class DownloadContext:
     current_file: str | None = None
 
     # 세션 상태 (UI→워커 단방향: canceled, skip)
-    state: dict[str, bool] = field(default_factory=lambda: {"canceled": False, "skip": False})
+    state: dict[str, bool] = field(default_factory=lambda: {"canceled": False, "skip": False, "paused": False})
 
     # 속도 계산 (SpeedWindow — 이동평균)
     speed_win: Any = None
