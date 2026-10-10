@@ -127,3 +127,38 @@ def test_platform_tags_paint_without_crash(qapp):
     finally:
         p.end()
     assert cb.show_platform_tags is True
+
+
+def test_platform_tag_marks_filter():
+    """행별 지원 플랫폼 필터 — 순서 유지, 미지정 양쪽."""
+    from minint.ui.dialogs.custom_combo import platform_tag_marks
+
+    assert [t for t, _c in platform_tag_marks(["CHZZK"])] == ["CHZZK"]
+    assert [t for t, _c in platform_tag_marks(None)] == ["YOUTUBE", "CHZZK"]
+    assert [t for t, _c in platform_tag_marks([])] == ["YOUTUBE", "CHZZK"]
+
+
+def test_audio_rows_carry_platform_roles(qapp):
+    """오디오행 PlatformRole — mp3만 양쪽, 나머지 YOUTUBE."""
+    from unittest.mock import patch
+
+    from minint.ui.dialogs.custom_combo import PlatformRole
+    from minint.ui.dialogs.settings import SettingsDialog
+
+    dlg = SettingsDialog()
+    try:
+        dlg.cfg = {"container": "mp3", "audio_only": True,
+                   "filename_prefix": "none", "filename_suffix": "id"}
+        with patch.object(dlg, "save_cfg"):
+            dlg._populate_container(True)
+            got = {}
+            for i in range(dlg.cb_container.count()):
+                got[dlg.cb_container.itemData(i)] = list(
+                    dlg.cb_container.itemData(i, PlatformRole) or [])
+        assert got["mp3"] == ["YOUTUBE", "CHZZK"], got
+        assert got["m4a"] == ["YOUTUBE"], got
+        assert got["webm"] == ["YOUTUBE"], got
+        assert got["mkv"] == ["YOUTUBE"], got
+    finally:
+        dlg.deleteLater()
+        qapp.processEvents()

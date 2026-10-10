@@ -521,3 +521,86 @@ class TestChzzkAudioAutoPick:
         fmts = [f for f in self._formats() if f["id"] == "1080p"]
         # 오디오 진입이 없으면 비디오 폴백이 아니라 None — "없다"가 정직하다.
         assert chzzk_mod._pick_chzzk_format(ctx, fmts) is None
+
+
+def _write_dummy(ctx, url, out):
+    import pathlib
+
+    pathlib.Path(out).write_bytes(b"x")
+    return True
+
+
+class TestVodAudioPostStep:
+    """[A-4b] VOD/클립 오디오 후처리 — mp3 단일, 실패 시 원본 유지."""
+
+    def _audio_info(self):
+        return {
+            "title": "t", "video_no": "1", "channel_name": "c",
+            "formats": [
+                {"id": "MP4A02_128", "height": 0, "bitrate": 128,
+                 "url": "https://cdn.example/a.m4a",
+                 "vcodec": "none", "acodec": "mp4a.40.2"},
+            ],
+        }
+
+    def test_audio_only_remuxes_to_mp3(self, monkeypatch, tmp_path):
+        import minint.pipeline.live_recorder_handler as lr
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: self._audio_info())
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download",
+            _write_dummy)
+        got = {}
+
+        def _fake_finalize(ctx, out):
+            got["in"] = out
+            return str(out)[:-4] + ".mp3"
+
+        monkeypatch.setattr(lr, "finalize_audio_file", _fake_finalize)
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path), "audio_only": True,
+                 "container": "webm"},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        # 설정(webm) 무시하고 mp3 후처리로 갔다.
+        assert got["in"].endswith(".mp4")
+        done = [ev for ev, k in seen
+                if k.get("to_tui") and "completed:" in (ev.msg or "")]
+        assert done and done[0].msg.endswith(".mp3")
+
+    def test_remux_failure_keeps_original(self, monkeypatch, tmp_path):
+        import minint.pipeline.live_recorder_handler as lr
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        monkeypatch.setattr(
+            chzzk_mod, "analyze_chzzk_vod_api", lambda url: self._audio_info())
+        monkeypatch.setattr(
+            chzzk_mod, "_http_download",
+            _write_dummy)
+        monkeypatch.setattr(lr, "finalize_audio_file", lambda ctx, out: None)
+        seen = []
+        monkeypatch.setattr(
+            chzzk_mod.raw_log, "raw",
+            lambda tag, ev, **k: seen.append((ev, k)))
+        ctx = SimpleNamespace(
+            cfg={"download_path": str(tmp_path), "audio_only": True,
+                 "container": "mp3"},
+            current_item=SimpleNamespace(url="https://chzzk.naver.com/video/1"),
+            failed_targets=[],
+            v_sel="auto",
+            a_sel="auto",
+        )
+        assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
+        done = [ev for ev, k in seen
+                if k.get("to_tui") and "completed:" in (ev.msg or "")]
+        assert done and done[0].msg.endswith(".mp4")

@@ -135,50 +135,34 @@ def _unique_path(path: str) -> str:
         n += 1
 
 
-#: [A-4] 오디오 전용 라이브 매핑 — 설정 컨테이너 → (확장자, ffmpeg 인코더).
-#: mp3/m4a는 VOD(`FFmpegExtractAudio`)와 같은 재인코딩. webm/mkv는 OPUS —
-#: opus 소스면 복사, 아니면 libopus 트랜스코딩 (VOD 192k와 동일 비트레이트).
-_LIVE_AUDIO_TARGETS = {
-    "mp3": ("mp3", "libmp3lame"),
-    "m4a": ("m4a", "aac"),
-    "mp4a": ("m4a", "aac"),
-    "webm": ("webm", "libopus"),
-    "mkv": ("mkv", "libopus"),
-}
-#: 오디오 트랜스코딩 비트레이트 — VOD `preferredquality: 192`와 동일.
-_LIVE_AUDIO_BITRATE = "192k"
+#: [A-4b] 치지직 오디오는 mp3 단일 — 컨테이너 설정 무시.
+#: VOD mp3(`-q:a 2` VBR)와 같은 품질 정책.
+_LIVE_AUDIO_EXT = "mp3"
+_LIVE_AUDIO_ENCODER = "libmp3lame"
+_LIVE_AUDIO_QUALITY = "2"
 
 
 def _live_audio_target(ctx):
-    """오디오 전용 라이브 산출물 — (확장자, 인코더) 또는 None.
+    """오디오 전용 라이브 산출물 — ("mp3", "libmp3lame") 또는 None.
 
-    chzzk live 다운로더가 `ctx._live_src_acodec`에 원본 오디오 코덱을
-    적어둘 때만 동작한다. 플래그가 없으면(유튜브 live·일반 모드) None으로
-    기존 mp4/mkv 경로를 그대로 탄다. 비디오 컨테이너(mp4 등) 설정이어도
-    None — 오디오 전용이 아니므로 물을 것도 없다.
+    chzzk 다운로더가 `ctx._live_src_acodec`을 적어둘 때만 동작한다
+    (치지직 오디오 작업 표식 — 값은 정보용). 플래그가 없으면
+    (유튜브 live·일반 모드) None으로 기존 mp4/mkv 경로를 그대로 탄다.
     """
     if getattr(ctx, "_live_src_acodec", None) is None:
         return None
     if not (getattr(ctx, "cfg", None) or {}).get("audio_only"):
         return None
-    key = str(ctx.cfg.get("container") or "").strip().lower()
-    return _LIVE_AUDIO_TARGETS.get(key)
+    return (_LIVE_AUDIO_EXT, _LIVE_AUDIO_ENCODER)
 
 
-def _live_src_matches(src_acodec, encoder: str) -> bool:
-    """원본 코덱이 목표 인코더와 같은 패밀리면 복사로 충분하다.
+def finalize_audio_file(ctx, out_file):
+    """오디오 전용 산출물 확정 — mp3 단일 (치지직 VOD/클립·라이브 공용).
 
-    문자열 포함 판정 — "mp4a.40.2" 같은 변형을 매번 열거하지 않는다.
-    모호하면 트랜스코딩(안전측)으로 떨어진다.
+    `_remux_live_output` 위임용 공개 진입점. 모듈 사설 함수 직접 참조를
+    호출부에 두지 않는다.
     """
-    src = str(src_acodec or "").strip().lower()
-    if encoder == "libmp3lame":
-        return "mp3" in src
-    if encoder == "aac":
-        return "aac" in src or "mp4a" in src
-    if encoder == "libopus":
-        return "opus" in src
-    return False
+    return _remux_live_output(ctx, out_file)
 
 
 def prepare_live_paths(ctx, out_file, thumb_url=None):
@@ -187,9 +171,8 @@ def prepare_live_paths(ctx, out_file, thumb_url=None):
     [덮어쓰기 방지] 이전 녹화물(mp4/mkv) 또는 이전 temp(ts)가 잔류하면
     ` (1)`, ` (2)` 접미사를 붙여 이전 파일을 절대 덮어쓰지 않는다.
 
-    [A-4] 오디오 전용(chzzk live, `_live_src_acodec` 보유)은 cfg 컨테이너
-    매핑(`_live_audio_target`)의 확장자를 쓴다 — mp4/mkv 게이트를 타지 않는다.
-    플래그가 없으면(유튜브 live 등) 기존 경로 그대로다.
+    [A-4b] 오디오 전용(chzzk, `_live_src_acodec` 보유)은 mp3 단일 —
+    mp4/mkv 게이트를 타지 않는다. 플래그가 없으면(유튜브 live 등) 기존 경로.
     """
     audio_target = _live_audio_target(ctx)
     if audio_target is not None:
@@ -218,9 +201,8 @@ def prepare_live_paths(ctx, out_file, thumb_url=None):
 def _remux_live_output(ctx, out_file):
     """TS를 별도 파일로 변환한 뒤 교체한다. 실패하면 원본을 보존한다.
 
-    [A-4] 오디오 전용(chzzk live)은 `-vn` + 대상 코덱으로 묶는다 —
-    원본과 같은 패밀리면 복사, 아니면 트랜스코딩. 플래그 없으면 기존
-    `-c copy` mp4/mkv 경로 그대로다.
+    [A-4b] 오디오 전용(chzzk)은 mp3 단일 — `-vn` libmp3lame VBR.
+    플래그 없으면 기존 `-c copy` mp4/mkv 경로 그대로다.
     """
     from minint.infra.os_platform import spawn_kwargs
 
@@ -233,14 +215,11 @@ def _remux_live_output(ctx, out_file):
             target_ext = "mp4"
         audio_cmd: list | None = None
     else:
-        target_ext, encoder = audio_target
-        # [mkv는 무조건 복사] 마트료시카는 AAC·OPUS·MP3를 다 담는다 —
-        # 원본 그대로가 "Original audio" 라벨과 일치한다. 변환 없음.
-        if target_ext == "mkv" or _live_src_matches(
-                getattr(ctx, "_live_src_acodec", None), encoder):
-            audio_cmd = ["-vn", "-c", "copy"]
-        else:
-            audio_cmd = ["-vn", "-c:a", encoder, "-b:a", _LIVE_AUDIO_BITRATE]
+        # [mp3 단일] 치지직 오디오는 libmp3lame VBR(`-q:a 2`, VOD와 동일).
+        # 소스가 MP3일 리는 없으므로(AAC/OPUS) 항상 변환이다.
+        target_ext = _LIVE_AUDIO_EXT
+        audio_cmd = ["-vn", "-c:a", _LIVE_AUDIO_ENCODER,
+                     "-q:a", _LIVE_AUDIO_QUALITY]
     base = os.path.splitext(out_file)[0].removesuffix("_temp")
     out_path = _unique_path(base + f".{target_ext}")
     # 기존 최종 파일과 원본 TS는 변환 성공 전까지 건드리지 않는다.

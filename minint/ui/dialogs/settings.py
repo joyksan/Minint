@@ -23,9 +23,11 @@ from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
 from minint.ui.dialogs.custom_combo import (
     AUDIO_CONTAINER_OPTIONS,
+    AUDIO_PLATFORMS,
     CONTAINER_OPTIONS,
     CustomComboBox,
     HintRole,
+    PlatformRole,
 )
 from minint.ui.dialogs.notice import TuiNoticeDialog, show_info_message
 
@@ -652,10 +654,15 @@ class SettingsDialog(QDialog):
             for k, v in opts:
                 cb.addItem(v, k)
             sep = getattr(cb, "_DIM_HINT_SEP", "  ·  ")
-            for i in range(cb.count()):
+            # [플랫폼 태그] 오디오 목록은 옵션별 지원 플랫폼을 모델에 싣는다.
+            # 비디오 목록은 행 데이터 없이 양쪽 전부 (delegate 폴백).
+            for i, (k, _v) in enumerate(opts):
                 _head, found, tail = cb.itemText(i).partition(sep)
                 if found:
                     cb.setItemData(i, tail, HintRole)
+                if audio_only:
+                    cb.setItemData(i, list(AUDIO_PLATFORMS.get(
+                        k, ("YOUTUBE", "CHZZK"))), PlatformRole)
             idx = cb.findData(want)
             if idx >= 0:
                 cb.setCurrentIndex(idx)

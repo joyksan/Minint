@@ -224,9 +224,26 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, fmt["url"], out_path):
-        evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(out_path)}")
+        # [A-4b] 오디오 전용은 mp3 단일 — 컨테이너 설정 무시.
+        # 합성 mp4(또는 .m4a 직수신)를 받아서 libmp3lame으로 묶는다.
+        # remux 실패면 원본 유지 (기존 동작).
+        final_path = out_path
+        if (ctx.cfg or {}).get("audio_only"):
+            try:
+                ctx._live_src_acodec = fmt.get("acodec") or "unknown"
+            except Exception:  # noqa: BLE001, S110 — 전달 실패 시 기존 경로
+                pass
+            try:
+                import minint.pipeline.live_recorder_handler as _lr
+
+                _remuxed = _lr.finalize_audio_file(ctx, out_path)
+                if _remuxed:
+                    final_path = _remuxed
+            except Exception:  # noqa: BLE001, S110 — 후처리 실패 시 원본 유지
+                pass
+        evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(final_path)}")
         # [B2] 클릭 원자 참조.
-        evt.media_ref = str(out_path)
+        evt.media_ref = str(final_path)
         # [브랜드 1회] 분석 카드·진행틱에 이어 후속줄로 (YT pp_hook과 동일).
         evt.is_continuation = True
         raw_log.raw(

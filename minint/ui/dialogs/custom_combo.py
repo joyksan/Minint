@@ -23,6 +23,17 @@ from minint.ui import theme
 
 # [B8/A-F9] 힌트 역할 — 이름·힌트 합성 문자열의 매번 분할 대신 모델에 보관.
 HintRole = Qt.ItemDataRole.UserRole + 1
+# [플랫폼 태그 역할] 행별 지원 플랫폼 — 없으면 양쪽 전부(비디오 목록 등).
+PlatformRole = Qt.ItemDataRole.UserRole + 2
+
+#: 오디오 옵션별 지원 플랫폼 — CHZZK은 mp3에만 (사용자 확정).
+#: m4a/webm/mkv 오디오는 YOUTUBE 경로 전용이다.
+AUDIO_PLATFORMS = {
+    "mp3": ("YOUTUBE", "CHZZK"),
+    "mkv": ("YOUTUBE",),
+    "m4a": ("YOUTUBE",),
+    "webm": ("YOUTUBE",),
+}
 
 # ── 컨테이너 선택지 (P3-17) ───────────────────────────────────────────────
 CONTAINER_OPTIONS = (
@@ -169,16 +180,21 @@ def _split_head_hint(text: str, hint: str | None, sep: str) -> tuple:
     return (*text.partition(sep),)
 
 
-def platform_tag_marks() -> tuple:
+def platform_tag_marks(platforms=None) -> tuple:
     """플랫폼 브랜드 칩 — (텍스트, 색) 순서 고정.
 
     palette.html §2 브랜드색과 동기 (YOUTUBE 빨강·CHZZK 민트).
     컨테이너 드롭다운 7종(비디오3·오디오4) 우측 정렬용.
+    `platforms`가 주어지면 해당 플랫폼만 (순서 유지), 없으면 양쪽 전부.
     """
-    return (
+    all_marks = (
         ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
         ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
     )
+    if not platforms:
+        return all_marks
+    want = {str(p or "").upper() for p in platforms}
+    return tuple((t, c) for t, c in all_marks if t in want)
 
 
 class _TuiComboDelegate(QStyledItemDelegate):
@@ -189,8 +205,14 @@ class _TuiComboDelegate(QStyledItemDelegate):
         self._combo = combo
         self._item_font = theme.get_tui_font(10)
         # [플랫폼 태그] 기본보다 작게 — 우측 정렬 칩용.
+        # 서브픽셀 AA 금지 (그레이스케일) — 빨강(R 서브픽셀만)과 민트(G+B)가
+        # ClearType 프린지로 어긋나 보이는 실측. 픽셀 베이스라인은 원래 일치.
         self._tag_font = QFont(self._item_font)
         self._tag_font.setPointSize(max(7, self._item_font.pointSize() - 2))
+        try:
+            self._tag_font.setStyleStrategy(QFont.StyleStrategy.NoSubpixelAntialiasing)
+        except Exception:  # noqa: BLE001, S110 — 미지원 Qt는 기본 AA 유지
+            pass
 
     def _const(self, name: str, default):
         return getattr(self._combo, name, default)
@@ -243,26 +265,29 @@ class _TuiComboDelegate(QStyledItemDelegate):
 
         # [플랫폼 태그] 컨테이너 콤보 한정 — 행 우측 끝에 작은 브랜드 칩.
         # 모델 텍스트에 넣지 않는다 (닫힌 박스·HintRole 분할 불변).
+        # 행별 지원 플랫폼(PlatformRole)이 없으면 양쪽 전부(비디오 목록 등).
         if getattr(self._combo, "show_platform_tags", False):
             fm_tag = QFontMetrics(self._tag_font)
-            marks = platform_tag_marks()
-            gap = fm_tag.horizontalAdvance("   ")
-            total = gap + sum(
-                fm_tag.horizontalAdvance(t) for t, _c in marks) + fm_tag.horizontalAdvance(" ") * (len(marks) - 1)
-            x = text_rect.right() - total
-            painter.setFont(self._tag_font)
-            v_align = int(Qt.AlignmentFlag.AlignVCenter)
-            for i, (label, color) in enumerate(marks):
-                if i:
-                    x += fm_tag.horizontalAdvance(" ")
-                else:
-                    x += gap
-                painter.setPen(QColor(color))
-                painter.drawText(QRect(int(x), text_rect.top(),
-                                       int(text_rect.right() - x + 1), text_rect.height()),
-                                 v_align | int(Qt.AlignmentFlag.AlignLeft), label)
-                x += fm_tag.horizontalAdvance(label)
-            painter.setFont(self._item_font)
+            plats = index.data(PlatformRole) or None
+            marks = platform_tag_marks(plats)
+            if marks:
+                gap = fm_tag.horizontalAdvance("   ")
+                total = gap + sum(
+                    fm_tag.horizontalAdvance(t) for t, _c in marks) + fm_tag.horizontalAdvance(" ") * (len(marks) - 1)
+                x = text_rect.right() - total
+                painter.setFont(self._tag_font)
+                v_align = int(Qt.AlignmentFlag.AlignVCenter)
+                for i, (label, color) in enumerate(marks):
+                    if i:
+                        x += fm_tag.horizontalAdvance(" ")
+                    else:
+                        x += gap
+                    painter.setPen(QColor(color))
+                    painter.drawText(QRect(int(x), text_rect.top(),
+                                           int(text_rect.right() - x + 1), text_rect.height()),
+                                     v_align | int(Qt.AlignmentFlag.AlignLeft), label)
+                    x += fm_tag.horizontalAdvance(label)
+                painter.setFont(self._item_font)
 
         if selected:
             vw = self._combo.view().viewport().width() or option.rect.width()
