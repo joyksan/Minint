@@ -81,6 +81,16 @@ class TestSeed:
         for line in render_task_card(task):
             assert line in doc
 
+    def test_seed_consumes_tail_status_line(self, qapp) -> None:
+        console = _console()
+        task = _task(state=TaskState.READY)
+        console.append("analyzing...", is_status=True)
+        assert "analyzing..." in console.te.toPlainText()
+        seed_task_card(console, task)
+        doc = console.te.toPlainText()
+        assert "analyzing..." not in doc
+        assert "[>]" in doc
+
 
 class TestRefresh:
     def test_refresh_does_not_grow_entries(self, qapp) -> None:

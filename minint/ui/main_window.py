@@ -2362,7 +2362,12 @@ class MainWindow(QMainWindow):
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             for t in self.task_manager.list_tasks():
                 if t.url == url or (url and (t.url in url or url in t.url)):
-                    t.error_msg = str(getattr(err, "cause", err))
+                    # [TaskCard] 카드 L3는 정규 요약으로 — 저수준 원문은 F12가 맡는다.
+                    # 구 batch의 세련된 에러줄(err.summary)과 같은 문장이다.
+                    try:
+                        t.error_msg = err.summary()
+                    except Exception:  # noqa: BLE001 — 요약 실패 시 원문 폴백
+                        t.error_msg = str(getattr(err, "cause", err))
                     if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
                         try:
                             t.transition_to(TaskState.FAILED)
@@ -3528,6 +3533,7 @@ class MainWindow(QMainWindow):
         # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 구 버전이 분석카드
         # 2행(_replace_analysis_stream_spec)에 하던 일을 태스크 카드에도 한다.
         # 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
+        # 배치 멤버는 source_url 매칭으로 전원 기록 + 부모 카드 갱신.
         if first_url and hasattr(self, "task_manager"):
             for t in self.task_manager.list_tasks():
                 if t.url == first_url or (
@@ -3541,6 +3547,29 @@ class MainWindow(QMainWindow):
                         refresh_task_card(self.console, t)
                     except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                         pass
+            try:
+                from minint.ui.task_card_console import refresh_batch_card
+
+                seen: set = set()
+                for t in self.task_manager.list_tasks():
+                    batch = self.task_manager.batch_of_task(t.task_id)
+                    if batch is None or batch.batch_id in seen:
+                        continue
+                    if batch.source_url == first_url or (
+                        first_url
+                        and (
+                            batch.source_url in first_url
+                            or first_url in batch.source_url
+                        )
+                    ):
+                        seen.add(batch.batch_id)
+                        members = self.task_manager.batch_members(batch.batch_id)
+                        for m in members:
+                            m.selected_v_id = v_id
+                            m.selected_a_id = a_id
+                        refresh_batch_card(self.console, batch, members)
+            except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
+                pass
         self.update_ui_state()
 
     def _on_format_cancelled(self) -> None:

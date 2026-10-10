@@ -657,3 +657,62 @@ class TestSingleRerouteAndFmtToggle:
         assert m_open.call_count == 1
         assert m_open.call_args[0][0] == "https://youtu.be/reroute_4"
         assert m_cancel.call_count == 0
+
+
+class TestAnalyzeErrorCard:
+    """분석 실패 카드 — 정규 요약 + analyzing 소비 + 배치 포맷 전파."""
+
+    def test_error_msg_is_normalized_summary(self, win, qapp) -> None:
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        # AGE_RESTRICTED는 쿠키 모달을 띄워 headless에서 대기한다 —
+        # 터미널 코드(UNAVAILABLE)로 같은 정규화 경로를 검증한다.
+        target_url = "https://youtu.be/private_vid"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+
+        win.action_bar.url_input.setText(target_url)
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = target_url
+        err = AnalysisError(code=ErrorCode.UNAVAILABLE, detail="raw low-level text")
+        win.on_analyze_error(err)
+        qapp.processEvents()
+
+        assert task.state == TaskState.FAILED
+        assert task.error_msg == err.summary()
+        assert "AnalysisError(" not in task.error_msg
+        assert "ErrorCode" not in task.error_msg
+
+    def test_format_confirm_reaches_batch_members(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask
+        from minint.ui.task_card_console import seed_batch_card
+
+        tm = win.task_manager
+        tasks = [
+            DownloadTask(url=f"https://youtu.be/bfmt_{i}", task_id=f"bf{i}")
+            for i in range(2)
+        ]
+        for t in tasks:
+            tm.add_task(t, auto_start=False)
+        bid = tm.create_batch(
+            [t.task_id for t in tasks],
+            title="묶음",
+            source_url="https://youtu.be/playlist_src",
+        )
+        batch = tm.get_batch(bid)
+        seed_batch_card(win.console, batch, tasks)
+        qapp.processEvents()
+
+        win.action_bar.url_input.setText("https://youtu.be/playlist_src")
+        win._on_format_confirmed("399", "251")
+        qapp.processEvents()
+
+        assert all(
+            (t.selected_v_id, t.selected_a_id) == ("399", "251") for t in tasks
+        )
+        # 배치 L2는 카운트+제목 고정 — 포맷은 다운로드 시 _picked_format으로 탄다
+        assert "▪ 1/2 · fin 0 fail 0" in win.console.te.toPlainText()

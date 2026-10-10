@@ -55,7 +55,13 @@ def _write_batch_lines(
 def seed_batch_card(
     console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
 ) -> None:
-    """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다."""
+    """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다 (꼬리 상태줄 정리 포함)."""
+    try:
+        clear = getattr(console, "clear_status_line", None)
+        if callable(clear):
+            clear()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
     _write_batch_lines(console, batch, members, True)
 
 
@@ -118,7 +124,17 @@ def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bo
 
 
 def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 4줄 시드 — 첫 기록은 무조건 쓴다."""
+    """카드 4줄 시드 — 첫 기록은 무조건 쓴다.
+
+    꼬리 상태줄(analyzing...)이 살아 있으면 먼저 치운다 — 카드 1행이
+    그 자리를 잇는다. 상태가 아니면 no-op이다.
+    """
+    try:
+        clear = getattr(console, "clear_status_line", None)
+        if callable(clear):
+            clear()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
     _write_lines(console, task, True)
 
 
