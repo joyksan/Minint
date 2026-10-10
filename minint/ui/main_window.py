@@ -3694,16 +3694,26 @@ class MainWindow(QMainWindow):
         # 단독으로 만든다(위 on_analyze_success 참조). 다운로드는 분석의
         # 연속이므로 같은 큐에 속한다.
         self.ctrl.on_download_finished(success_count, fail_count)
+        # [close 판정 — 상태머신] fail 없고 중단 흔적도 없으면 닫는다.
+        # 순수 성공·스킵만 닫힘(URL clear). 취소·일시중지·실패(부분 포함)는
+        # OPEN 유지 — 재시작이 같은 4줄을 갱신한다. 묵은 worker 마감은
+        # 세대 게이트(_forward_finished)가 먼저 버리므로 여기 못 닿는다.
+        _closed = (fail_count == 0 and not self._last_dl_aborted
+                   and not self._last_dl_paused)
+        if _closed:
+            self._close_dl_batch()
         self._last_dl_aborted = False
-        # [실패-열림] 전패면 배치를 닫지 않는다 — Start 재시도가 같은 슬롯을 쓴다.
+        # [실패-열림] fail이 하나라도 있으면 배치를 닫지 않는다 —
+        # Start 재시도가 같은 슬롯을 쓴다 (부분성공 포함).
         try:
-            self._last_dl_failed = bool(fail_count and not success_count)
+            self._last_dl_failed = bool(fail_count)
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
             self._last_dl_failed = False
         self.update_ui_state()
 
-        if success_count > 0:
+        if _closed:
             self.action_bar.url_input.clear()
+        if success_count > 0:
             if self.cfg.get("play_sound") and winsound:
                 try:
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)
@@ -3731,16 +3741,23 @@ class MainWindow(QMainWindow):
         success_count = event.success_count
         fail_count = event.fail_count
         self.ctrl.on_download_finished(success_count, fail_count)
+        # [close 판정 — 상태머신] on_download_finished와 동일 — 순수 성공·
+        # 스킵만 닫힘. 취소·일시중지·실패(부분 포함)는 OPEN 유지.
+        _closed = (fail_count == 0 and not self._last_dl_aborted
+                   and not self._last_dl_paused)
+        if _closed:
+            self._close_dl_batch()
         self._last_dl_aborted = False
-        # [실패-열림] on_download_finished와 동일 — 전패면 배치 유지.
+        # [실패-열림] on_download_finished와 동일 — fail이 하나라도 있으면 유지.
         try:
-            self._last_dl_failed = bool(fail_count and not success_count)
+            self._last_dl_failed = bool(fail_count)
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
             self._last_dl_failed = False
         self.update_ui_state()
 
-        if success_count > 0:
+        if _closed:
             self.action_bar.url_input.clear()
+        if success_count > 0:
             if self.cfg.get("play_sound") and winsound:
                 try:
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)

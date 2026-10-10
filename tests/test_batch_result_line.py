@@ -787,6 +787,7 @@ class TestBatchCloseAndRetry:
             qapp.processEvents()
 
     def test_finished_marks_failed_open(self, qapp):
+        """fail이 하나라도 있으면 열림 (부분성공 포함)."""
         win = self._win(qapp, "https://youtu.be/abcDEFghijk")
         try:
             win.on_download_finished(0, 1)
@@ -794,7 +795,77 @@ class TestBatchCloseAndRetry:
             win.on_download_finished(1, 0)
             assert win._last_dl_failed is False
             win.on_download_finished(1, 1)
-            assert win._last_dl_failed is False
+            assert win._last_dl_failed is True
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_success_closes_batch_and_clears_input(self, qapp):
+        url = "https://youtu.be/abcDEFghijk"
+        win = self._win(qapp, url)
+        try:
+            win._last_dl_key = (url,)
+            win._last_dl_seq = (1, 1)
+            win.on_download_finished(1, 0)
+            assert win._last_dl_key is None
+            assert win._last_dl_seq is None
+            assert win.action_bar.url_input.text() == ""
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_skip_only_closes_batch(self, qapp):
+        url = "https://youtu.be/abcDEFghijk"
+        win = self._win(qapp, url)
+        try:
+            win._last_dl_key = (url,)
+            win._last_dl_seq = (1, 1)
+            win.on_download_finished(0, 0)
+            assert win._last_dl_key is None
+            assert win.action_bar.url_input.text() == ""
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_partial_failure_stays_open(self, qapp):
+        url = "https://youtu.be/abcDEFghijk"
+        win = self._win(qapp, url)
+        try:
+            win._last_dl_key = (url,)
+            win._last_dl_seq = (1, 1)
+            win.on_download_finished(1, 1)
+            assert win._last_dl_key == (url,)
+            assert win._last_dl_failed is True
+            assert win.action_bar.url_input.text() == url
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_cancel_stays_open(self, qapp):
+        url = "https://youtu.be/abcDEFghijk"
+        win = self._win(qapp, url)
+        try:
+            win._last_dl_key = (url,)
+            win._last_dl_seq = (1, 1)
+            win._last_dl_aborted = True
+            win.on_download_finished(0, 0)
+            assert win._last_dl_key == (url,)
+            assert win.action_bar.url_input.text() == url
+        finally:
+            win.deleteLater()
+            qapp.processEvents()
+
+    def test_finished_paused_with_partial_success_stays_open(self, qapp):
+        """일시중지 뒤 부분성공도 닫히지 않는다 — Resume이 살아야 한다."""
+        url = "https://youtu.be/abcDEFghijk"
+        win = self._win(qapp, url)
+        try:
+            win._last_dl_key = (url,)
+            win._last_dl_seq = (1, 1)
+            win._last_dl_paused = True
+            win.on_download_finished(1, 0)
+            assert win._last_dl_key == (url,)
+            assert win.action_bar.url_input.text() == url
         finally:
             win.deleteLater()
             qapp.processEvents()
