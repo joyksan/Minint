@@ -38,13 +38,13 @@
 
 ## Phase 0 — 결정 1건 (코드 손대기 전)
 
-- [ ] **D-GOD-SEAM**: 분리 기제 결정 — 합성(도우미가 `win` 참조, `MediaController` 선례) vs 믹스인.
-  Qt 소유권(QObject 부모·시그널)은 MainWindow에 잔류, 로직만 이전이 원칙. 결정 후 G-1~G-4 동일 기제.
+- [x] **D-GOD-SEAM**: 분리 기제 결정 — 합성(도우미가 `win` 참조, `MediaController` 선례) vs 믹스인.
+  Qt 소유권(QObject 부모·시그널)은 MainWindow에 잔류, 로직만 이전이 원칙. 결정 후 G-1~G-4 동일 기제. (합성 `DownloadCoordinator(main_window)` 확정)
 
 ## Phase G — MainWindow 분할 (순서: 의존 적은 것부터)
 
-- [ ] **G-1 G-DOWNLOAD** (~250줄, 최소): 다운로드 흐름. 경계: `ctrl`·`console`·`action_bar`는 win 경유.
-  DoD: 전량 green + 수동 다운로드 1건 (성공·실패 각 1).
+- [x] **G-1 G-DOWNLOAD** (~250줄, 최소): 다운로드 흐름. 경계: `ctrl`·`console`·`action_bar`는 win 경유.
+  DoD: 전량 green + 수동 다운로드 1건 (성공·실패 각 1). -> `minint/control/download_coordinator.py` 이관 완료 (538줄 삭감).
 - [ ] **G-2 G-ANALYZE** (~350줄): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
 - [ ] **G-3 G-PICK** (~350줄): 포맷 고르기 흐름. 주의: `_format_picker_controller` 수명 — win이 소유.

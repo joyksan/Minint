@@ -302,6 +302,17 @@
      말고 재현 경로를 찾는다.
   - [회귀 방지] 본 문서 + `tests/test_download_races.py` —
     테스트가 깨지면 문서를 먼저 읽는다.
+- [ ] 77. **WorkerPool 다중 다운로드 동시성 및 TaskCard 불변식 (v4.0.0)**:
+  - **TaskManager 동시성 격리**:
+    - 동시 다운로드 상한(`max_concurrent`, 기본 2) 제어 및 독립 큐잉.
+    - 각 `DownloadTask`는 고유 ID를 가지며 워커(`DownloadWorker`)와 1:1 매핑. 개별 abort/pause/진행률 갱신 신호는 타 태스크와 완전히 격리됨.
+    - 작업 완료/취소 시 좀비 수거(`_reap_zombie`) 및 대기열(`QUEUED`) 자동 소비.
+  - **TaskCardWidget UI 불변식**:
+    - 4줄 고정 높이 72px 레이아웃 유지 (`setFixedHeight(72)`), 스크롤 영역(`TaskListView`) 내 안착.
+    - 인라인 QSS 0건 불변식: 모든 카드 배지/거터/텍스트 스타일은 `theme.py`의 `tuiRole` 단일 출처.
+    - 모노크롬 순백 기호 버튼 액션 배선: `▷`(시작/재개), `❙❙`(일시정지), `↗`(폴더 열기/탐색기 선택), `▶`(재생), `✕`(제거/중단).
+  - [회귀 방지] `tests/test_task_model.py`, `tests/test_task_manager.py`, `tests/test_task_card_widget.py`, `tests/test_task_list_view.py`, `tests/test_task_manager_integration.py`, `tests/test_ui_button_wiring.py`, `tests/test_multi_download_concurrency.py`.
+
 
 
 
