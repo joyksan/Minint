@@ -2410,25 +2410,50 @@ class MainWindow(QMainWindow):
         # 경로(_mirror_event_full)는 별도라 증거가 보존된다.
         # epoch 슬롯(구 경로)은 그대로 인쇄한다.
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
+            from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import (
+                refresh_batch_card,
                 refresh_task_card,
                 task_id_from_slot,
                 update_task_bar,
             )
 
-            tid = task_id_from_slot(getattr(event, "component_id", None))
+            cid = getattr(event, "component_id", None)
+            tid = task_id_from_slot(cid)
             if tid is not None:
                 task = self.task_manager.get_task(tid)
                 if task is None:
                     return _lm.render_concise(self, event, is_status, is_error)
                 pct = getattr(event, "pct", None)
                 if pct is not None:
+                    # 멤버 DOWNLOADING 승격 — 배치 진행 중 첫 틱에서 올라탄다
+                    if task.state in (
+                        TaskState.QUEUED,
+                        TaskState.READY,
+                        TaskState.ANALYZING,
+                    ):
+                        try:
+                            task.transition_to(TaskState.DOWNLOADING)
+                        except Exception:  # noqa: BLE001 — 전이 실패 시 강제
+                            task.state = TaskState.DOWNLOADING
+                        self.task_manager.task_state_changed.emit(
+                            tid, TaskState.DOWNLOADING
+                        )
                     speed = str(getattr(event, "speed", "") or "")
                     self.task_manager.update_task_progress(
                         tid, pct=float(pct), speed=speed
                     )
                     try:
-                        update_task_bar(self.console, task)
+                        batch = self.task_manager.batch_of_task(tid)
+                        if batch is not None:
+                            batch.last_pct = float(pct)
+                            refresh_batch_card(
+                                self.console,
+                                batch,
+                                self.task_manager.batch_members(batch.batch_id),
+                            )
+                        else:
+                            update_task_bar(self.console, task)
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
                         pass
                 else:
@@ -2449,9 +2474,31 @@ class MainWindow(QMainWindow):
                     ):
                         task.error_msg = str(event.msg)
                     try:
-                        refresh_task_card(self.console, task)
+                        batch = self.task_manager.batch_of_task(tid)
+                        if batch is not None:
+                            refresh_batch_card(
+                                self.console,
+                                batch,
+                                self.task_manager.batch_members(batch.batch_id),
+                            )
+                        else:
+                            refresh_task_card(self.console, task)
                     except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                         pass
+                return None
+            bid = batch_id_from_slot(cid)
+            if bid is not None:
+                # 배치 결론줄 — 배치 카드만 갱신하고 인쇄는 생략한다
+                try:
+                    batch = self.task_manager.get_batch(bid)
+                    if batch is not None:
+                        refresh_batch_card(
+                            self.console,
+                            batch,
+                            self.task_manager.batch_members(bid),
+                        )
+                except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                    pass
                 return None
 
         return _lm.render_concise(self, event, is_status, is_error)

@@ -119,6 +119,53 @@ class TestBarUpdate:
         assert "55%" in l3["msg"]
 
 
+class TestBatchLifecycle:
+    def _batch(self, tm):
+        from minint.core.task_model import DownloadTask
+
+        tasks = [
+            DownloadTask(url=f"https://youtu.be/batch_{i}", task_id=f"bb{i}", title=f"멤버{i}")
+            for i in range(3)
+        ]
+        for t in tasks:
+            tm.add_task(t, auto_start=False)
+        bid = tm.create_batch([t.task_id for t in tasks], title="묶음")
+        return tm.get_batch(bid), tasks
+
+    def test_batch_seed_refresh_finalize(self, qapp) -> None:
+        from minint.control.task_manager import TaskManager
+        from minint.ui.task_card_console import (
+            batch_line_id,
+            finalize_batch_card,
+            refresh_batch_card,
+            seed_batch_card,
+        )
+
+        te = QTextEdit()
+        te.resize(1600, 900)
+        console = ConciseLogConsole(te)
+        tm = TaskManager(max_concurrent=1)
+        batch, members = self._batch(tm)
+        seed_batch_card(console, batch, members)
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
+        members[0].state = TaskState.DOWNLOADING
+        members[0].update_progress(32.0)
+        batch.last_pct = 32.0
+        refresh_batch_card(console, batch, members)
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
+        l3 = next(
+            e
+            for e in console._buffer
+            if e.get("component_id") == batch_line_id(batch.batch_id, 3)
+        )
+        assert "32%" in l3["msg"] and "downloading..." in l3["msg"]
+        for t in members:
+            t.state = TaskState.FINISHED
+        finalize_batch_card(console, batch, members)
+        assert [e for e in console._buffer if e.get("is_progress")] == []
+        assert "finished" in console.te.toPlainText()
+
+
 class TestUnseededGuards:
     def test_refresh_finalize_bar_ignore_unseeded(self, qapp) -> None:
         from minint.ui.task_card_console import update_task_bar

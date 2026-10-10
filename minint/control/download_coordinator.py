@@ -245,19 +245,27 @@ class DownloadCoordinator:
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
 
         # [v4.0.0 TaskCard] 다운로드 시작 시 TaskManager 태스크 상태 DOWNLOADING 전이
+        # 배치는 전원 매칭 (단일은 첫 URL과 동일 결과)
         started_task = None
+        started_tasks: list = []
         if hasattr(win, "task_manager") and first_url:
+            try:
+                _urls = [getattr(x, "url", x) for x in (targets or [])]
+            except Exception:  # noqa: BLE001 — 목록 실패 시 첫 URL만
+                _urls = [first_url]
             for t in win.task_manager.list_tasks():
-                if (
-                    t.url == first_url or (first_url and (t.url in first_url or first_url in t.url))
-                ) and t.state in (TaskState.READY, TaskState.QUEUED, TaskState.PAUSED):
+                if t.state not in (TaskState.READY, TaskState.QUEUED, TaskState.PAUSED):
+                    continue
+                if any(
+                    t.url == u or (u and (t.url in u or u in t.url)) for u in _urls
+                ):
                     try:
                         t.transition_to(TaskState.DOWNLOADING)
                     except Exception:  # noqa: BLE001
                         t.state = TaskState.DOWNLOADING
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
-                    started_task = t
-                    break
+                    started_tasks.append(t)
+            started_task = started_tasks[0] if started_tasks else None
 
         from minint.pipeline.classifier_service import ContentKind
         live_hint = len(targets) == 1 and bool(
@@ -341,12 +349,42 @@ class DownloadCoordinator:
         win.update_ui_state()
 
         worker_cfg = copy.deepcopy(win.cfg)
+        _batch_id = None
         try:
             worker_cfg["_slot_epoch"] = _epoch
             # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
             # 태스크 슬롯으로 귀속된다. 미매칭은 epoch 호환 유지.
             if started_task is not None:
                 worker_cfg["task_id"] = started_task.task_id
+            # [BatchMember] 복수 타겟이면 멤버 매핑 + 배치 소유로 운반한다.
+            # 단일 타겟은 기존 단일 카드 경로를 탄다.
+            if len(targets or []) > 1 and len(started_tasks) > 1:
+                worker_cfg["member_map"] = {
+                    t.url: t.task_id for t in started_tasks if t.url
+                }
+                try:
+                    from minint.ui.task_card_console import seed_batch_card
+
+                    _data = getattr(win, "extracted_data", None) or {}
+                    if _data.get("is_playlist") and str(_data.get("title") or ""):
+                        _title = str(_data.get("title"))
+                    else:
+                        _title = started_tasks[0].title or first_url
+                    _batch_id = win.task_manager.create_batch(
+                        [t.task_id for t in started_tasks],
+                        title=_title,
+                        source_url=first_url,
+                        v_id=v_id,
+                        a_id=a_id,
+                    )
+                    worker_cfg["batch_id"] = _batch_id
+                    seed_batch_card(
+                        win.console,
+                        win.task_manager.get_batch(_batch_id),
+                        started_tasks,
+                    )
+                except Exception:  # noqa: BLE001 — 배치 실패 시 단일 경로 유지
+                    _batch_id = None
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
             pass
         win.ctrl.spawn_worker(
@@ -359,8 +397,8 @@ class DownloadCoordinator:
             audio_desc="",
             live_session_stats=win._live_session_stats,
         )
-        # [TaskCard] 기동 시 카드 4줄 시드 (실패해도 다운로드는 계속)
-        if started_task is not None:
+        # [TaskCard] 기동 시 카드 4줄 시드 — 배치는 부모 카드만 (단일 카드 중복 방지)
+        if started_task is not None and _batch_id is None:
             try:
                 from minint.ui.task_card_console import seed_task_card
 
@@ -378,13 +416,25 @@ class DownloadCoordinator:
             win._last_dl_aborted = True
             # [v4.0.0 TaskCard] 다운로드 중단 시 TaskManager 태스크 ABORTED 전이
             if hasattr(win, "task_manager"):
+                _ab_bids: set = set()
                 for t in win.task_manager.list_tasks():
                     if t.state == TaskState.DOWNLOADING:
                         win.task_manager.abort_task(t.task_id)
                         try:
-                            from minint.ui.task_card_console import finalize_task_card
+                            from minint.ui.task_card_console import (
+                                finalize_batch_card,
+                                finalize_task_card,
+                            )
 
                             finalize_task_card(win.console, t)
+                            _b = win.task_manager.batch_of_task(t.task_id)
+                            if _b is not None and _b.batch_id not in _ab_bids:
+                                _ab_bids.add(_b.batch_id)
+                                finalize_batch_card(
+                                    win.console,
+                                    _b,
+                                    win.task_manager.batch_members(_b.batch_id),
+                                )
                         except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
                             pass
             from minint.core.diagnostics.log_emitter_service import emit_dl
@@ -484,13 +534,25 @@ class DownloadCoordinator:
         win._last_dl_paused = True
         # [v4.0.0 TaskCard] 다운로드 일시정지 시 TaskManager 태스크 PAUSED 전이
         if hasattr(win, "task_manager"):
+            _pz_bids: set = set()
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
                     win.task_manager.pause_task(t.task_id)
                     try:
-                        from minint.ui.task_card_console import refresh_task_card
+                        from minint.ui.task_card_console import (
+                            refresh_batch_card,
+                            refresh_task_card,
+                        )
 
                         refresh_task_card(win.console, t)
+                        _b = win.task_manager.batch_of_task(t.task_id)
+                        if _b is not None and _b.batch_id not in _pz_bids:
+                            _pz_bids.add(_b.batch_id)
+                            refresh_batch_card(
+                                win.console,
+                                _b,
+                                win.task_manager.batch_members(_b.batch_id),
+                            )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
         from minint.core.diagnostics.log_emitter_service import emit_dl
@@ -625,30 +687,60 @@ class DownloadCoordinator:
         win = self.win
         win.ctrl.on_download_finished(success_count, fail_count)
         # [v4.0.0 TaskCard] 다운로드 완료 시 TaskManager 태스크 FINISHED/FAILED 전이
+        # 실패 URL은 워커 ctx 적재분으로 멤버 단위 귀속 (모르면 기존 배치 판정)
         closed_tasks: list = []
+        failed_urls: set = set()
+        try:
+            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            for _u in (getattr(_ctx, "failed_urls", None) or []):
+                failed_urls.add(str(_u))
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 배치 판정 폴백
+            pass
         if hasattr(win, "task_manager"):
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
-                    if fail_count == 0 and not getattr(win, "_last_dl_aborted", False):
-                        try:
-                            t.transition_to(TaskState.FINISHED)
-                        except Exception:  # noqa: BLE001
-                            t.state = TaskState.FINISHED
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FINISHED)
+                    # 1) 실패 명단에 있으면 FAILED (정밀 귀속)
+                    # 2) fail 0·정상 종료거나, 명단이 신뢰 가능(비어 있지 않음)한데
+                    #    없으면 FINISHED (남이 실패)
+                    # 3) 그 외(명단 없이 fail>0·중단) FAILED — 종전 안전측
+                    if t.url in failed_urls:
+                        _to_failed = True
+                    elif (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)) or failed_urls:
+                        _to_failed = False
                     else:
-                        try:
-                            t.transition_to(TaskState.FAILED)
-                        except Exception:  # noqa: BLE001
-                            t.state = TaskState.FAILED
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+                        _to_failed = True
+                    try:
+                        t.transition_to(
+                            TaskState.FAILED if _to_failed else TaskState.FINISHED
+                        )
+                    except Exception:  # noqa: BLE001
+                        t.state = TaskState.FAILED if _to_failed else TaskState.FINISHED
+                    win.task_manager.task_state_changed.emit(t.task_id, t.state)
                     closed_tasks.append(t)
-        # [TaskCard] 종료 카드는 히스토리로 굳힌다
+        # [TaskCard] 종료 카드는 히스토리로 굳힌다 — 멤버는 단일 마감,
+        # 배치는 부모 카드 1장으로 (가드: 미시드 무시)
         if closed_tasks:
             try:
-                from minint.ui.task_card_console import finalize_task_card
+                from minint.ui.task_card_console import (
+                    finalize_batch_card,
+                    finalize_task_card,
+                )
 
+                seen_batches: set = set()
                 for t in closed_tasks:
                     finalize_task_card(win.console, t)
+                    try:
+                        batch = win.task_manager.batch_of_task(t.task_id)
+                    except Exception:  # noqa: BLE001 — 조회 실패 무시
+                        batch = None
+                    if batch is not None and batch.batch_id not in seen_batches:
+                        seen_batches.add(batch.batch_id)
+                        finalize_batch_card(
+                            win.console,
+                            batch,
+                            win.task_manager.batch_members(batch.batch_id),
+                        )
             except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
                 pass
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)

@@ -88,6 +88,16 @@ class DownloadContext:
     # 세우며, 단일 구 경로(worker에 _task_id 없음)는 ""로 epoch 호환을 유지한다.
     task_id: str = ""
 
+    # [BatchMember] URL → 멤버 태스크 ID — 배치 워커가 현재 항목의 멤버
+    # 슬롯으로 귀속한다. 단일·미매칭은 빈 dict로 기존 분기 유지.
+    member_map: dict[str, str] = field(default_factory=dict)
+
+    # [Batch] 소유 배치 ID — 배치 결론줄 슬롯에 쓴다.
+    batch_id: str = ""
+
+    # [BatchFinish] 실패 URL 목록 — run() 종료 직전에 적재한다.
+    failed_urls: list[str] = field(default_factory=list)
+
     # 오류 수집 (다운로드 실패 시 메시지 누적)
     _errors: list[str] = field(default_factory=list, repr=False)
 

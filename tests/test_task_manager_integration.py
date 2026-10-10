@@ -351,3 +351,112 @@ class TestEntryConfirmFanout:
         assert by_url["https://youtu.be/fanout_1"].title == "첫째"
         assert by_url["https://youtu.be/fanout_2"].title == "둘째"
         assert by_url["https://youtu.be/fanout_1"].state == TaskState.QUEUED
+
+
+class TestBatchStartAndFinish:
+    """배치 기동(멤버 매핑·부모 카드) + 실패 URL 귀속 마감."""
+
+    def _two_tasks(self, win, qapp):
+        urls = ["https://youtu.be/batch_a", "https://youtu.be/batch_b"]
+        win.enqueue_urls_to_task_manager(urls)
+        qapp.processEvents()
+        tasks = [t for t in win.task_manager.list_tasks() if t.url in urls]
+        for t in tasks:
+            t.title = f"제목-{t.url[-7:]}"
+        return tasks
+
+    def test_multi_start_creates_batch_card(self, win, qapp) -> None:
+        from unittest.mock import patch
+
+        tasks = self._two_tasks(win, qapp)
+        spawned: dict = {}
+
+        def _capture(*args, **kwargs):
+            spawned["cfg"] = args[1] if len(args) > 1 else kwargs.get("worker_cfg")
+
+        with patch.object(win.ctrl, "spawn_worker", _capture):
+            win.download_coord._start_download(
+                [t.url for t in tasks], "auto", "auto"
+            )
+            qapp.processEvents()
+
+        cfg = spawned["cfg"]
+        assert cfg["member_map"] == {t.url: t.task_id for t in tasks}
+        batch = win.task_manager.get_batch(cfg["batch_id"])
+        assert batch is not None
+        assert [t.task_id for t in win.task_manager.batch_members(batch.batch_id)] == [
+            t.task_id for t in tasks
+        ]
+        cids = {
+            e.get("component_id") or ""
+            for e in win.console._buffer
+            if (e.get("component_id") or "").startswith("card_batch_")
+        }
+        assert len(cids) == 4
+        # 단일 카드는 첫 태스크에도 안 생긴다 (부모 카드만)
+        assert not [
+            e
+            for e in win.console._buffer
+            if (e.get("component_id") or "").startswith(f"card_{tasks[0].task_id}")
+        ]
+        assert all(t.state == TaskState.DOWNLOADING for t in tasks)
+
+    def test_finish_maps_failed_urls(self, win, qapp, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from minint.core.task_model import TaskState
+
+        tasks = self._two_tasks(win, qapp)
+        with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+            win.download_coord._start_download(
+                [t.url for t in tasks], "auto", "auto"
+            )
+            qapp.processEvents()
+        by_url = {t.url: t for t in tasks}
+        monkeypatch.setattr(
+            win.ctrl,
+            "worker_dl",
+            SimpleNamespace(_ctx=SimpleNamespace(failed_urls=[tasks[0].url])),
+            raising=False,
+        )
+        win.download_coord.on_download_finished(1, 1)
+        qapp.processEvents()
+
+        assert by_url[tasks[0].url].state == TaskState.FAILED
+        assert by_url[tasks[1].url].state == TaskState.FINISHED
+        assert not [
+            e
+            for e in win.console._buffer
+            if e.get("is_progress")
+            and (e.get("component_id") or "").startswith("card_batch_")
+        ]
+
+    def test_member_tick_promotes_and_refreshes_batch(self, win, qapp) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.core.task_model import DownloadTask
+        from minint.ui.task_card_console import seed_batch_card
+
+        tm = win.task_manager
+        tasks = [
+            DownloadTask(
+                url=f"https://youtu.be/mtick_{i}", task_id=f"mt{i}", title=f"멤버{i}"
+            )
+            for i in range(2)
+        ]
+        for t in tasks:
+            tm.add_task(t, auto_start=False)
+        bid = tm.create_batch([t.task_id for t in tasks], title="묶음")
+        batch = tm.get_batch(bid)
+        seed_batch_card(win.console, batch, tasks)
+        qapp.processEvents()
+
+        ev = LogEvent(msg="downloading...", pct=32.0, speed="5 MB/s", is_progress=True)
+        ev.component_id = "dl_task_mt1"
+        ret = win._render_concise(ev)
+        qapp.processEvents()
+
+        assert ret is None
+        assert tasks[1].state == TaskState.DOWNLOADING
+        assert tasks[1].progress_pct == 32.0
+        assert batch.last_pct == 32.0
+        assert "32%" in win.console.te.toPlainText()

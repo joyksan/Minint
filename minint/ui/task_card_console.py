@@ -11,8 +11,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from minint.core.task_model import DownloadTask
-from minint.ui.task_card_text import card_spans, render_task_card
+from minint.core.task_model import BatchGroup, DownloadTask
+from minint.ui.task_card_text import (
+    batch_card_spans,
+    card_spans,
+    render_batch_card,
+    render_task_card,
+)
 
 if TYPE_CHECKING:
     from minint.ui.log_console import ConciseLogConsole
@@ -23,9 +28,72 @@ def card_line_id(task_id: str, line_no: int) -> str:
     return f"card_{task_id}#l{line_no}"
 
 
+def batch_line_id(batch_id: str, line_no: int) -> str:
+    """배치 카드 줄 component_id — `card_batch_{id}#l{1..4}`."""
+    return f"card_batch_{batch_id}#l{line_no}"
+
+
+def _write_batch_lines(
+    console: ConciseLogConsole,
+    batch: BatchGroup,
+    members: list[DownloadTask],
+    is_progress: bool,
+) -> None:
+    """배치 카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
+    lines = render_batch_card(batch, members)
+    spans = batch_card_spans(batch, members)
+    for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
+        console.append(
+            line,
+            component_id=batch_line_id(batch.batch_id, n),
+            is_progress=is_progress,
+            no_wrap=True,
+            spans=list(line_spans),
+        )
+
+
+def seed_batch_card(
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+) -> None:
+    """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다."""
+    _write_batch_lines(console, batch, members, True)
+
+
+def refresh_batch_card(
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+) -> None:
+    """배치 카드 4줄 재조판 — 미시드는 무시한다."""
+    if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
+        return
+    _write_batch_lines(console, batch, members, True)
+
+
+def finalize_batch_card(
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+) -> None:
+    """배치 카드 마감 — 미시드는 무시한다."""
+    if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
+        return
+    _write_batch_lines(console, batch, members, False)
+
+
+def refresh_batch_for(console, task_manager, batch_id: str) -> bool:
+    """배치 카드 갱신 — 배치·멤버 조회 후 재조판. 성공 시 True."""
+    try:
+        batch = task_manager.get_batch(batch_id)
+        if batch is None:
+            return False
+        refresh_batch_card(console, batch, task_manager.batch_members(batch_id))
+        return True
+    except Exception:  # noqa: BLE001 — 갱신 실패 무시
+        return False
+
+
 def task_id_from_slot(component_id: str | None) -> str | None:
     """슬롯 ID → 소유 태스크 ID. 귀속 불가면 None."""
     cid = str(component_id or "")
+    if cid.startswith("card_batch_"):
+        return None
     for prefix in ("dl_task_", "batch_task_"):
         if cid.startswith(prefix) and len(cid) > len(prefix):
             return cid[len(prefix):]

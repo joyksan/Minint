@@ -219,6 +219,16 @@ class DownloadWorker(QThread):
                 or (self.cfg.get("task_id") if isinstance(self.cfg, dict) else "")
                 or ""
             ),
+            member_map=dict(
+                getattr(self, "_member_map", None)
+                or (self.cfg.get("member_map") if isinstance(self.cfg, dict) else None)
+                or {}
+            ),
+            batch_id=str(
+                getattr(self, "_batch_id", "")
+                or (self.cfg.get("batch_id") if isinstance(self.cfg, dict) else "")
+                or ""
+            ),
             _download_watchdog=self._download_watchdog,
             _gate_watchdog=self._download_watchdog,
             _live_watchdog=self._download_watchdog,
@@ -368,6 +378,11 @@ class DownloadWorker(QThread):
                 _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 report_error(str(ex))
         finally:
+            try:
+                if ctx is not None:
+                    ctx.failed_urls = [u for u, *_ in failed_targets]
+            except Exception:  # noqa: BLE001, S110 — 적재 실패 무시
+                pass
             try:
                 if ctx is not None:
                     _fin.finalize(ctx, self.total_count, failed_targets, success_count, skip_targets=skip_targets, notify=False)

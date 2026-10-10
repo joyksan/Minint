@@ -188,6 +188,22 @@ def task_batch_slot(task_id: str) -> str:
     return f"batch_task_{task_id}"
 
 
+def batch_progress_slot(batch_id: str) -> str:
+    """배치 귀속 슬롯 ID — 배치 결론줄용."""
+    return f"dl_batch_{batch_id}"
+
+
+def batch_id_from_slot(component_id: str | None) -> str | None:
+    """배치 슬롯 ID → batch_id. 아니면 None."""
+    cid = str(component_id or "")
+    if cid.startswith("dl_batch_") and len(cid) > len("dl_batch_"):
+        return cid[len("dl_batch_"):]
+    if cid.startswith("card_batch_"):
+        body = cid[len("card_batch_"):].split("#l", 1)[0]
+        return body or None
+    return None
+
+
 def _task_of(ctx) -> str:
     """ctx의 소유 태스크 ID — 없으면 "" (epoch 구 경로 호환)."""
     try:
@@ -199,8 +215,20 @@ def _task_of(ctx) -> str:
 def dl_slot(ctx) -> str:
     """ctx 세대의 진행 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지).
 
-    task_id가 있으면 태스크 슬롯을 우선한다. 단일 구 경로는 epoch 유지.
+    멤버 매핑(current_url → 멤버 태스크)이 있으면 멤버 슬롯을 우선한다.
+    task_id가 있으면 태스크 슬롯, 둘 다 없으면 epoch 유지.
     """
+    try:
+        member_map = getattr(ctx, "member_map", None) or {}
+        current_url = getattr(ctx, "current_url", "") or ""
+        if current_url:
+            for url, tid in member_map.items():
+                if tid and (
+                    url == current_url or (url and (url in current_url or current_url in url))
+                ):
+                    return task_dl_slot(tid)
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 하위 분기
+        pass
     task_id = _task_of(ctx)
     if task_id:
         return task_dl_slot(task_id)
@@ -210,8 +238,14 @@ def dl_slot(ctx) -> str:
 def batch_slot(ctx) -> str:
     """ctx 세대의 결론 슬롯 ID (발행자는 이걸 쓴다 — 상수 직참조 금지).
 
-    task_id가 있으면 태스크 슬롯을 우선한다. 단일 구 경로는 epoch 유지.
+    배치 소유면 배치 슬롯, task_id가 있으면 태스크 슬롯, 둘 다 없으면 epoch.
     """
+    try:
+        batch_id = str(getattr(ctx, "batch_id", "") or "")
+    except Exception:  # noqa: BLE001 — 판정 실패 시 하위 분기
+        batch_id = ""
+    if batch_id:
+        return batch_progress_slot(batch_id)
     task_id = _task_of(ctx)
     if task_id:
         return task_batch_slot(task_id)

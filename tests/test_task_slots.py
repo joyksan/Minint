@@ -38,6 +38,42 @@ class TestTaskSlots:
         assert pe.batch_slot(ctx) == "batch-result"
 
 
+class TestMemberSlots:
+    def test_member_url_routes_to_member_slot(self) -> None:
+        ctx = SimpleNamespace(
+            task_id="t_first",
+            member_map={"https://youtu.be/a": "t0", "https://youtu.be/b": "t1"},
+            current_url="https://youtu.be/b",
+            cfg={},
+        )
+        assert pe.dl_slot(ctx) == "dl_task_t1"
+
+    def test_unknown_url_falls_back_to_task_slot(self) -> None:
+        ctx = SimpleNamespace(
+            task_id="t_first",
+            member_map={"https://youtu.be/a": "t0"},
+            current_url="https://youtu.be/zzz",
+            cfg={},
+        )
+        assert pe.dl_slot(ctx) == "dl_task_t_first"
+
+    def test_no_task_nor_member_keeps_epoch(self) -> None:
+        ctx = SimpleNamespace(task_id="", member_map={}, current_url="x", cfg={})
+        assert pe.dl_slot(ctx) == "dl_progress"
+
+    def test_batch_id_selects_batch_slot(self) -> None:
+        ctx = SimpleNamespace(task_id="t0", batch_id="b7", cfg={})
+        assert pe.batch_slot(ctx) == "dl_batch_b7"
+
+    def test_batch_slot_id_parsing(self) -> None:
+        from minint.pipeline.progress_emitter_service import batch_id_from_slot
+
+        assert batch_id_from_slot("dl_batch_b7") == "b7"
+        assert batch_id_from_slot("card_batch_b7#l2") == "b7"
+        assert batch_id_from_slot("dl_task_t0") is None
+        assert batch_id_from_slot("dl_progress") is None
+
+
 class TestExtractCarriesTaskId:
     def _bare_worker(self, task_id: str = "") -> object:
         from minint.workers.downloader import DownloadWorker
