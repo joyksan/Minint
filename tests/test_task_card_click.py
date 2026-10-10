@@ -110,6 +110,22 @@ def _fake_win(te: GridTextEdit, task: DownloadTask, calls: list):
     return fake
 
 
+def _seeded_batch_te(tm, batch, members):
+    from minint.ui.log_console import ConciseLogConsole
+    from minint.ui.task_card_console import seed_batch_card
+
+    te = GridTextEdit()
+    te.resize(1600, 900)
+    te.show()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance().processEvents()
+    console = ConciseLogConsole(te)
+    seed_batch_card(console, batch, members)
+    QApplication.instance().processEvents()
+    return te, console
+
+
 def _close_te(te: GridTextEdit) -> None:
     """offscreen 위젯 확정 파괴 — 레이아웃 댕글링 teardown crash 방지.
 
@@ -178,6 +194,79 @@ class TestClickChain:
                 fake, te.cursorRect(cursor).center()
             )
             assert consumed is True
+            assert calls == []
+        finally:
+            _close_te(te)
+
+
+class TestBatchClickChain:
+    def _batch_fixture(self, tm):
+        from minint.core.task_model import DownloadTask, TaskState
+
+        tasks = [
+            DownloadTask(
+                url=f"https://youtu.be/bclick_{i}",
+                task_id=f"bc{i}",
+                title=f"멤버{i}",
+                state=TaskState.DOWNLOADING,
+            )
+            for i in range(2)
+        ]
+        for t in tasks:
+            tm.add_task(t, auto_start=False)
+        bid = tm.create_batch([t.task_id for t in tasks], title="묶음")
+        return tm.get_batch(bid), tasks
+
+    def test_sel_button_dispatches_select(self, qapp) -> None:
+        from types import SimpleNamespace
+
+        from minint.control.task_manager import TaskManager
+        from minint.core.task_model import TaskState
+        from minint.ui.main_window import MainWindow
+        from minint.ui.task_card_text import render_batch_button_row
+
+        tm = TaskManager(max_concurrent=1)
+        batch, members = self._batch_fixture(tm)
+        te, _console = _seeded_batch_te(tm, batch, members)
+        try:
+            calls: list = []
+            fake = SimpleNamespace(
+                te_concise=te,
+                task_manager=tm,
+                _on_batch_action=lambda a, bid: calls.append((a, bid)),
+            )
+            te.task_click_handler = lambda pos: MainWindow._on_task_card_click(
+                fake, pos
+            )
+            row = render_batch_button_row(TaskState.DOWNLOADING)
+            _click(te, row.index("[sel]") + 1, row)
+            assert calls == [("select", batch.batch_id)]
+        finally:
+            _close_te(te)
+
+    def test_batch_gap_click_dispatches_nothing(self, qapp) -> None:
+        from types import SimpleNamespace
+
+        from minint.control.task_manager import TaskManager
+        from minint.core.task_model import TaskState
+        from minint.ui.main_window import MainWindow
+        from minint.ui.task_card_text import render_batch_button_row
+
+        tm = TaskManager(max_concurrent=1)
+        batch, members = self._batch_fixture(tm)
+        te, _console = _seeded_batch_te(tm, batch, members)
+        try:
+            calls: list = []
+            fake = SimpleNamespace(
+                te_concise=te,
+                task_manager=tm,
+                _on_batch_action=lambda a, bid: calls.append((a, bid)),
+            )
+            te.task_click_handler = lambda pos: MainWindow._on_task_card_click(
+                fake, pos
+            )
+            row = render_batch_button_row(TaskState.DOWNLOADING)
+            _click(te, row.index("] [") + 1, row)
             assert calls == []
         finally:
             _close_te(te)

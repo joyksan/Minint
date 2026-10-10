@@ -460,3 +460,175 @@ class TestBatchStartAndFinish:
         assert tasks[1].progress_pct == 32.0
         assert batch.last_pct == 32.0
         assert "32%" in win.console.te.toPlainText()
+
+
+class TestBatchActionDispatch:
+    """배치 액션 실배송 — R 리스폰·sel·x·위임 검증."""
+
+    def _failed_batch(self, win, qapp):
+        from minint.core.task_model import DownloadTask, TaskState
+
+        tasks = [
+            DownloadTask(
+                url=f"https://youtu.be/bact_{i}",
+                task_id=f"ba{i}",
+                title=f"멤버{i}",
+                state=TaskState.FAILED,
+            )
+            for i in range(2)
+        ]
+        for t in tasks:
+            win.task_manager.add_task(t, auto_start=False)
+        bid = win.task_manager.create_batch(
+            [t.task_id for t in tasks], title="묶음", source_url="https://youtu.be/pl"
+        )
+        return win.task_manager.get_batch(bid), tasks
+
+    def test_retry_multi_opens_batch_entry(self, win, qapp) -> None:
+        batch, _members = self._failed_batch(win, qapp)
+        with patch.object(win, "_open_batch_entry") as m:
+            win._on_batch_action("retry", batch.batch_id)
+            qapp.processEvents()
+        assert m.call_count == 1
+        assert sorted(m.call_args[0][0]) == [
+            "https://youtu.be/bact_0",
+            "https://youtu.be/bact_1",
+        ]
+
+    def test_retry_single_sets_input_and_toggles(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/bact_only", task_id="ba9", state=TaskState.FAILED
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        bid = win.task_manager.create_batch([t.task_id], title="단건")
+        with (
+            patch.object(win, "toggle_download") as m_toggle,
+            patch.object(win, "_open_batch_entry") as m_entry,
+        ):
+            win._on_batch_action("retry", bid)
+            qapp.processEvents()
+        assert win.action_bar.url_input.text() == "https://youtu.be/bact_only"
+        assert m_toggle.call_count == 1
+        assert m_entry.call_count == 0
+
+    def test_retry_without_failed_does_nothing(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/bact_ok", task_id="ba8", state=TaskState.FINISHED
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        bid = win.task_manager.create_batch([t.task_id], title="완료묶음")
+        with (
+            patch.object(win, "toggle_download") as m_toggle,
+            patch.object(win, "_open_batch_entry") as m_entry,
+        ):
+            win._on_batch_action("retry", bid)
+            qapp.processEvents()
+        assert m_toggle.call_count == 0
+        assert m_entry.call_count == 0
+
+    def test_sel_opens_batch_entry(self, win, qapp) -> None:
+        batch, _members = self._failed_batch(win, qapp)
+        with patch.object(win, "_open_batch_entry") as m:
+            win._on_batch_action("select", batch.batch_id)
+            qapp.processEvents()
+        assert m.call_count == 1
+        assert len(m.call_args[0][0]) == 2
+
+    def test_abort_terminal_removes_members(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        batch, members = self._failed_batch(win, qapp)
+        seed_batch_card(win.console, batch, members)
+        qapp.processEvents()
+        win._on_batch_action("abort", batch.batch_id)
+        qapp.processEvents()
+        assert win.task_manager.get_task("ba0") is None
+        assert win.task_manager.get_task("ba1") is None
+
+    def test_pause_delegates_to_coordinator(self, win, qapp) -> None:
+        batch, _members = self._failed_batch(win, qapp)
+        with patch.object(win.download_coord, "pause_download") as m:
+            win._on_batch_action("pause", batch.batch_id)
+            qapp.processEvents()
+        assert m.call_count == 1
+
+    def test_copy_uses_source_url(self, win, qapp) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        batch, _members = self._failed_batch(win, qapp)
+        win._on_batch_action("copy", batch.batch_id)
+        qapp.processEvents()
+        assert QApplication.clipboard().text() == "https://youtu.be/pl"
+
+
+class TestSingleRerouteAndFmtToggle:
+    """단일 카드 재배선 — go는 입력+토글, fmt는 토글."""
+
+    def test_start_routes_to_input_and_toggle(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/reroute_1", task_id="rr1", state=TaskState.READY
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        with patch.object(win, "toggle_download") as m:
+            win._on_card_action_requested("start", "rr1")
+            qapp.processEvents()
+        assert win.action_bar.url_input.text() == "https://youtu.be/reroute_1"
+        assert m.call_count == 1
+        assert win.task_manager._workers == {}
+
+    def test_pause_routes_to_coordinator(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/reroute_2", task_id="rr2", state=TaskState.DOWNLOADING
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        with patch.object(win.download_coord, "pause_download") as m:
+            win._on_card_action_requested("pause", "rr2")
+            qapp.processEvents()
+        assert m.call_count == 1
+        assert t.state == TaskState.DOWNLOADING
+
+    def test_fmt_closes_when_picking(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/reroute_3", task_id="rr3", state=TaskState.READY
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        win._startup_completed = True
+        win.ctrl._set_picking(True)
+        try:
+            with (
+                patch.object(win, "_cancel_pick") as m_cancel,
+                patch.object(win, "_start_pick_flow") as m_open,
+            ):
+                win._on_card_action_requested("options", "rr3")
+                qapp.processEvents()
+            assert m_cancel.call_count == 1
+            assert m_open.call_count == 0
+        finally:
+            win.ctrl._set_picking(False)
+
+    def test_fmt_opens_when_idle(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(
+            url="https://youtu.be/reroute_4", task_id="rr4", state=TaskState.READY
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        with (
+            patch.object(win, "_cancel_pick") as m_cancel,
+            patch.object(win, "_start_pick_flow") as m_open,
+        ):
+            win._on_card_action_requested("options", "rr4")
+            qapp.processEvents()
+        assert m_open.call_count == 1
+        assert m_open.call_args[0][0] == "https://youtu.be/reroute_4"
+        assert m_cancel.call_count == 0

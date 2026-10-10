@@ -524,6 +524,73 @@
 </div>
 
 <!-- ========================================================================================== -->
+<!-- SECTION 1b: 배치 부모 카드 4줄 (멤버 상태 집계 + [sel]) -->
+<!-- ========================================================================================== -->
+<div class="section-title">배치 부모 카드 4줄 레이아웃 뷰</div>
+
+<div class="window">
+  <div class="titlebar">
+    <span>Minint v4.0.0 — batch</span>
+    <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+  </div>
+  <div class="content">
+    <div class="console-body">
+
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter yt">YOUTUBE</div>
+          <div class="sep"></div>
+          <div class="row-content">
+            <span class="author">[플리제목]</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep"></div>
+          <div class="row-content">
+            <span class="card-lead">▪ 3/10 · fin 2 fail 0&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="p-dot"> | </span><span class="title">지금 받는 영상 제목</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep"></div>
+          <div class="row-content">
+            <span class="progress-bar-wrap"><span class="p-fill">━━━━━━━━━</span><span class="p-head">╸</span><span class="p-empty">┈┈┈┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-pct"> 32%</span>
+            <span class="p-dot">·</span>
+            <span class="p-status">downloading...</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep"></div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="배치 일시정지 (Pause)">[P]</button>
+              <button class="sym-btn" title="실패 멤버만 새 줄에 (Retry failed)">[R]</button>
+              <button class="sym-btn" title="저장 폴더 열기 (Open Folder)">[/]</button>
+              <button class="sym-btn" title="이 배치 로그 보기 (Batch Log)">[=]</button>
+              <button class="sym-btn" title="묶음 URL 복사 (Copy URLs)">[url]</button>
+              <button class="sym-btn" title="항목 다시 고르기 (Select entries)">[sel]</button>
+              <button class="sym-btn danger" title="배치 중단/제거 (Abort)">[x]</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  배치 규칙: L1 묶음 제목만 (개수·ID 없음) · L2 <code>▪ n/m · fin s fail f</code> + 고정열 현재 제목
+  (자릿수만큼 우측 이동) · L3 바+상태어 (<code>downloading...</code>·<code>paused</code>·
+  <code>error</code>·<code>finished</code>) · L4 배치 버튼 (<code>[fmt]</code> 대신
+  <code>[sel]</code> 항목 선택) · <code>[R]</code> = 실패 멤버만 신규 4줄 스폰
+  (1개면 입력+분석, 2개+면 확정 ENTRY).
+</div>
+
+<!-- ========================================================================================== -->
 <!-- SECTION 2: 5대 상태별 기호 규격표 및 기능 정의 -->
 <!-- ========================================================================================== -->
 <div class="section-title">최종 확정 규격 명세표</div>

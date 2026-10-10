@@ -995,15 +995,20 @@ class MainWindow(QMainWindow):
     def _on_task_card_click(self, pos) -> bool:
         """카드 4행 버튼 클릭 판정 — (pos) -> 소비 시 True.
 
-        블록 userData의 카드 줄 ID에서 태스크를 되돌리고, 블록 내 문자
-        오프셋으로 버튼 구간을 명중한다. 4행 본문과 다르면(클램프·구행)
-        손대지 않는다. 무반응 액션은 조용히 삼킨다.
+        블록 userData의 카드 줄 ID에서 태스크/배치를 되돌리고, 블록 내
+        문자 오프셋으로 버튼 구간을 명중한다. 4행 본문과 다르면(클램프·
+        구행) 손대지 않는다. 무반응 액션은 조용히 삼킨다.
         """
         try:
+            from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
             from minint.ui.task_card_text import (
+                batch_hit,
+                batch_noop,
+                batch_visual_state,
                 hit_button,
                 noop_actions,
+                render_batch_button_row,
                 render_button_row,
             )
 
@@ -1015,8 +1020,29 @@ class MainWindow(QMainWindow):
             cid = getattr(block.userData(), "component_id", None)
             if not cid or not str(cid).startswith("card_"):
                 return False
+            if not hasattr(self, "task_manager"):
+                return False
+            bid = batch_id_from_slot(cid)
+            if bid is not None:
+                batch = self.task_manager.get_batch(bid)
+                if batch is None:
+                    return False
+                members = self.task_manager.batch_members(bid)
+                bstate = batch_visual_state(members)
+                if block.text() != render_batch_button_row(bstate):
+                    return False
+                action = batch_hit(bstate, cursor.positionInBlock())
+                if action is None:
+                    return False
+                has_failed = any(
+                    t.state == TaskState.FAILED for t in members
+                )
+                if action in batch_noop(bstate, has_failed):
+                    return True
+                self._on_batch_action(action, bid)
+                return True
             tid = task_id_from_slot(cid)
-            if tid is None or not hasattr(self, "task_manager"):
+            if tid is None:
                 return False
             task = self.task_manager.get_task(tid)
             if task is None:
@@ -1034,13 +1060,31 @@ class MainWindow(QMainWindow):
             return False
 
     def _on_card_action_requested(self, action: str, task_id: str) -> None:
+        """단일 카드 액션 — go 계열은 정규 파이프라인(입력+토글)으로 위임한다.
+
+        TaskManager 직접 기동은 포맷·POT·AppState를 우회하는 규격 외
+        다운로드가 되므로 쓰지 않는다. 일시정지·중단은 실행 중 워커를
+        가진 코디네이터가 담당한다.
+        """
         task = self.task_manager.get_task(task_id) if hasattr(self, "task_manager") else None
         if task is None:
             return
-        if action == "start":
-            self.task_manager.start_task(task_id)
+        if action in ("start", "retry"):
+            # 입력에 URL을 걸고 토글 — 미분석이면 분석 체이닝, 분석済み면 시작.
+            # 방안 A와 동일한 진입점이다.
+            try:
+                self.action_bar.url_input.setText(task.url)
+            except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
+                pass
+            try:
+                self.toggle_download()
+            except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                pass
         elif action == "pause":
-            self.task_manager.pause_task(task_id)
+            try:
+                self.download_coord.pause_download()
+            except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
+                pass
         elif action == "abort":
             if task.state in (
                 TaskState.FINISHED,
@@ -1050,9 +1094,10 @@ class MainWindow(QMainWindow):
             ):
                 self.task_manager.remove_task(task_id)
             else:
-                self.task_manager.abort_task(task_id)
-        elif action == "retry":
-            self.task_manager.retry_task(task_id)
+                try:
+                    self.download_coord.abort_download()
+                except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+                    pass
         elif action == "copy":
             try:
                 from PySide6.QtWidgets import QApplication
@@ -1083,8 +1128,99 @@ class MainWindow(QMainWindow):
                     os.startfile(task.file_path)
                 except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
                     pass
-        elif action == "options" and hasattr(self, "_start_pick_flow") and task.url:
-            self._start_pick_flow(task.url)
+        elif action == "options" and task.url:
+            # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다
+            try:
+                if self.get_current_app_state() == AppState.PICKING:
+                    self._cancel_pick()
+                elif hasattr(self, "_start_pick_flow"):
+                    self._start_pick_flow(task.url)
+            except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+                pass
+
+    def _on_batch_action(self, action: str, batch_id: str) -> None:
+        """배치 카드 액션 — 배치 스코프로 단일 카드와 같은 규칙을 적용한다.
+
+        [x]는 상태로 갈린다: 진행·일시정지 중이면 워커 중단, 끝나면
+        멤버 제거 + 카드 마감. [R]은 실패 멤버만 새 줄에 스폰한다.
+        """
+        tm = getattr(self, "task_manager", None)
+        if tm is None:
+            return
+        try:
+            batch = tm.get_batch(batch_id)
+        except Exception:  # noqa: BLE001 — 조회 실패 무시
+            return
+        if batch is None:
+            return
+        members = tm.batch_members(batch_id)
+        if action == "start":
+            try:
+                self.toggle_download()
+            except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                pass
+        elif action == "pause":
+            try:
+                self.download_coord.pause_download()
+            except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
+                pass
+        elif action == "abort":
+            active = any(
+                t.state in (TaskState.DOWNLOADING, TaskState.PAUSED)
+                for t in members
+            )
+            if not active:
+                try:
+                    from minint.ui.task_card_console import finalize_batch_card
+
+                    finalize_batch_card(self.console, batch, members)
+                    for t in members:
+                        tm.remove_task(t.task_id)
+                except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                    pass
+            else:
+                try:
+                    self.download_coord.abort_download()
+                except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+                    pass
+        elif action == "retry":
+            failed = [t.url for t in members if t.state == TaskState.FAILED and t.url]
+            if not failed:
+                return
+            try:
+                if len(failed) == 1:
+                    self.action_bar.url_input.setText(failed[0])
+                    self.toggle_download()
+                else:
+                    self._open_batch_entry(list(failed))
+            except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
+                pass
+        elif action == "select":
+            try:
+                urls = [t.url for t in members if t.url]
+                if urls:
+                    self._open_batch_entry(list(urls))
+            except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+                pass
+        elif action == "folder":
+            try:
+                _open_windows_explorer(self.cfg.get("download_path", ""))
+            except Exception:  # noqa: BLE001, S110 — 탐색기 실패 무시
+                pass
+        elif action == "log":
+            try:
+                self.toggle_verbose_log()
+            except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
+                pass
+        elif action == "copy":
+            try:
+                from PySide6.QtWidgets import QApplication
+
+                QApplication.clipboard().setText(
+                    batch.source_url or (members[0].url if members else "")
+                )
+            except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
+                pass
 
     def enqueue_urls_to_task_manager(self, urls: list[str]) -> list[DownloadTask]:
         """URL 목록을 TaskManager 큐에 등록하고 TaskListView 카드로 안착시킨다."""
