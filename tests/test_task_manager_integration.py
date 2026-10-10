@@ -36,16 +36,15 @@ def win(qapp):
 
 
 class TestActionBarToTaskManagerWiring:
-    """액션바 입력 및 TXT 로드와 TaskManager / TaskListView 연동 검증."""
+    """액션바 입력 및 TXT 로드와 TaskManager 백엔드 연동 검증 (순수 콘솔 뷰포트)."""
 
-    def test_main_window_has_task_manager_and_list_view(self, win) -> None:
+    def test_main_window_has_task_manager_and_console(self, win) -> None:
         assert hasattr(win, "task_manager")
-        assert hasattr(win, "task_list_view")
+        assert hasattr(win, "console")
         assert win.task_manager is not None
-        assert win.task_list_view is not None
-        assert win.task_list_view.card_count == 0
+        assert win.console is not None
 
-    def test_enqueue_multiple_urls_creates_cards_in_queued_state(self, win, qapp) -> None:
+    def test_enqueue_multiple_urls_creates_tasks_in_queued_state(self, win, qapp) -> None:
         urls = [
             "https://youtu.be/test_url_1",
             "https://youtu.be/test_url_2",
@@ -57,14 +56,12 @@ class TestActionBarToTaskManagerWiring:
 
         assert len(created) == 3
         assert win.task_manager.total_count == 3
-        assert win.task_list_view.card_count == 3
 
         # 모든 태스크가 대기(QUEUED) 상태로 안착
         for t in created:
             assert t.state == TaskState.QUEUED
-            card = win.task_list_view.get_card(t.task_id)
-            assert card is not None
-            assert card.lbl_status.text() == "ready"
+            task_in_mgr = win.task_manager.get_task(t.task_id)
+            assert task_in_mgr is not None
 
     def test_pick_txt_from_path_enqueues_tasks(self, win, qapp) -> None:
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as f:
@@ -78,7 +75,6 @@ class TestActionBarToTaskManagerWiring:
             urls_in_manager = [t.url for t in win.task_manager.list_tasks()]
             assert "https://youtu.be/from_txt_1" in urls_in_manager
             assert "https://youtu.be/from_txt_2" in urls_in_manager
-            assert win.task_list_view.card_count >= 2
         finally:
             try:
                 os.remove(txt_path)
@@ -117,14 +113,7 @@ class TestActionBarToTaskManagerWiring:
         assert task.author == "테스트 채널"
         assert task.resolution == "1080p60"
 
-        # 카드에도 UI가 반영되었는지 확인
-        card = win.task_list_view.get_card(task.task_id)
-        assert card is not None
-        assert "테스트 비디오 제목" in card.lbl_title.text()
-        assert "1080p60" in card.lbl_lead.text()
-        assert not card.btn_start.isHidden()
-
-    def test_single_url_run_analysis_creates_and_shows_task_card(self, win, qapp) -> None:
+    def test_single_url_run_analysis_updates_task_manager_and_progress(self, win, qapp) -> None:
         target_url = "https://youtu.be/single_vid"
         win.action_bar.url_input.setText(target_url)
 
@@ -132,16 +121,8 @@ class TestActionBarToTaskManagerWiring:
             win.run_analysis()
             qapp.processEvents()
 
-        # 1) TaskCard가 생성되고 TaskListView가 노출되었는지 검증
-        assert win.task_list_view.card_count == 1
-        assert not win.task_list_view.isHidden()
-
         task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
         assert task.state == TaskState.ANALYZING
-
-        card = win.task_list_view.get_card(task.task_id)
-        assert card is not None
-        assert card.lbl_badge.text() == "ANALYZING"
 
         # 2) 분석 완료 시 메타데이터와 READY 배지 전환
         mock_data = {
@@ -154,15 +135,13 @@ class TestActionBarToTaskManagerWiring:
         qapp.processEvents()
 
         assert task.state == TaskState.READY
-        assert card.lbl_badge.text() == "READY"
-        assert "싱글 비디오" in card.lbl_title.text()
+        assert task.title == "싱글 비디오"
 
         # 3) 다운로드 시작 시 DOWNLOADING 전이
         with patch.object(win.ctrl, "spawn_worker", return_value=None):
             win.download_coord._start_download([target_url], "auto", "auto")
             qapp.processEvents()
         assert task.state == TaskState.DOWNLOADING
-        assert card.lbl_badge.text() == "DOWNLOADING"
 
         # 4) 진행률 틱 반영 검증
         from minint.core.diagnostics.log_event import LogEvent
@@ -171,11 +150,10 @@ class TestActionBarToTaskManagerWiring:
         win._render_concise(tick_ev)
         qapp.processEvents()
 
-        assert card.lbl_pct.text() == "55%"
-        assert "12 MB/s" in card.lbl_status.text()
+        assert task.progress_pct == 55.0
+        assert task.speed == "12 MB/s"
 
-        # 5) 완료 시 FINISHED / DONE 배지 전환
+        # 5) 완료 시 FINISHED 전환
         win.download_coord.on_download_finished(1, 0)
         qapp.processEvents()
         assert task.state == TaskState.FINISHED
-        assert card.lbl_badge.text() == "DONE"

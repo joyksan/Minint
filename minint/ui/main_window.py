@@ -63,7 +63,7 @@ from minint.infra.watchdog import (
     LivenessWatchdog,
 )
 from minint.ui import log_console, theme
-from minint.ui.components import ActionBarWidget, TaskListView
+from minint.ui.components import ActionBarWidget
 from minint.ui.dialogs import (
     DepsProvisioningDialog,
     ExitConfirmDialog,
@@ -941,17 +941,6 @@ class MainWindow(QMainWindow):
         self.action_bar.format_requested.connect(self._on_format_button)
         main_layout.addWidget(self.action_bar)
 
-        # [v4.0.0 TaskCard] Layer 2.5: TaskListView (다중 다운로드 카드 컨테이너)
-        self.task_list_view = TaskListView(self)
-        self.task_list_view.bind_task_manager(self.task_manager)
-        self.task_list_view.card_action_requested.connect(self._on_card_action_requested)
-        self.task_list_view.setMaximumHeight(300)
-        self.task_list_view.hide()
-        self.task_manager.task_added.connect(self._on_task_added_show_view)
-        self.task_manager.task_removed.connect(self._on_task_removed_hide_view)
-        main_layout.addWidget(self.task_list_view)
-
-
         # Layer 3: Live Console Monitor
         self.console_group = QGroupBox("")
         self.console_group.setObjectName("console_group")
@@ -999,18 +988,7 @@ class MainWindow(QMainWindow):
         raw_log.subscribe_full(self._gui_bridge.full_signal.emit)
         self.update_ui_state()
 
-    # ── [v4.0.0 TaskCard / TaskManager UI 연동] ────────────────
-    def _on_task_added_show_view(self, _task) -> None:
-        if hasattr(self, "task_list_view"):
-            self.task_list_view.show()
-
-    def _on_task_removed_hide_view(self, _task_id) -> None:
-        if (
-            hasattr(self, "task_list_view")
-            and hasattr(self, "task_manager")
-            and self.task_manager.total_count == 0
-        ):
-            self.task_list_view.hide()
+    # ── [v4.0.0 TaskManager 백엔드 연동] ────────────────
 
     def _on_card_action_requested(self, action: str, task_id: str) -> None:
         task = self.task_manager.get_task(task_id) if hasattr(self, "task_manager") else None
