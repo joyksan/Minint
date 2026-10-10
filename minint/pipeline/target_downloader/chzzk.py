@@ -193,13 +193,23 @@ def _pick_chzzk_format(ctx, formats: list) -> dict | None:
                 return fmt
     if (getattr(ctx, "cfg", None) or {}).get("audio_only"):
         # [오디오 자동] 고른 게 없으면(auto) 오디오 전용 진입 우선.
-        # 오디오 진입이 없으면 None — 비디오 파일로 폴백하지 않는다.
-        # 오디오라면서 영상 파일을 받는 것보다 "없다"가 정직하다 (사용자 지적).
         auds = [f for f in usable
                 if not (f.get("height") or 0)
                 and str(f.get("acodec") or "").lower() not in ("", "none")]
         if auds:
             return max(auds, key=lambda f: (f.get("bitrate") or 0))
+        # [폴백 — 실측] 순수 오디오행이 없어도 오디오 트랙 있는 최고화질을
+        # 받는다. 후처리(audio_only)가 `-vn libmp3lame`으로 오디오를 뽑는다.
+        # muxed를 거부하고 None을 돌리면 받을 수 있는 클립이
+        # "no stream url"이 된다 (gr4nlj8F1F: 720P+AAC만 존재).
+        with_audio = [
+            f for f in usable
+            if str(f.get("acodec") or "").lower() not in ("", "none")
+        ]
+        if with_audio:
+            return max(with_audio,
+                       key=lambda f: (f.get("height") or 0,
+                                      f.get("bitrate") or 0))
         return None
     return max(usable, key=lambda f: (f.get("height") or 0, f.get("bitrate") or 0))
 

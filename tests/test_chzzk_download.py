@@ -518,7 +518,22 @@ class TestChzzkAudioAutoPick:
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
         fmts = [f for f in self._formats() if f["id"] == "1080p"]
-        # 오디오 진입이 없으면 비디오 폴백이 아니라 None — "없다"가 정직하다.
+        # 순수 오디오행이 없어도 오디오 트랙 있는 최고화질을 받는다 —
+        # 후처리가 `-vn libmp3lame`으로 뽑는다. None을 돌리면 받을 수 있는
+        # 클립이 "no stream url"이 된다 (gr4nlj8F1F 실측: 720P+AAC만 존재).
+        assert chzzk_mod._pick_chzzk_format(ctx, fmts)["id"] == "1080p"
+
+    def test_audio_only_none_without_any_audio(self):
+        from types import SimpleNamespace
+
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        ctx = SimpleNamespace(
+            cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
+        fmts = [{"id": "v", "height": 720, "bitrate": 100,
+                 "url": "https://cdn.example/v.mp4",
+                 "vcodec": "avc1", "acodec": "none"}]
+        # 오디오 트랙 자체가 없으면 그때만 None.
         assert chzzk_mod._pick_chzzk_format(ctx, fmts) is None
 
 
