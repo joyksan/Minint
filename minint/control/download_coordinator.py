@@ -72,7 +72,7 @@ class DownloadCoordinator:
         if getattr(win, "_analysis_failed", False):
             win.append_concise_log(
                 log_emitter.emit_event(
-                    "DL", "SKIP", "MAIN", "blocked — analysis failed, fix the URL first"
+                    "DL", "SKIP", "MAIN", "analysis failed (fix url)"
                 ),
                 is_status=False,
                 is_error=False,
@@ -113,10 +113,10 @@ class DownloadCoordinator:
                     raw_in,
                     dedup=win.cfg.get("remove_duplicates"),
                 )
-            except ValueError as e:
+            except ValueError:
                 # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
                 win.append_concise_log(
-                    log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
+                    log_emitter.emit_event("ANAL", "FAIL", "-", "invalid url (fix url)"),
                     False,
                     True,
                 )
@@ -144,7 +144,7 @@ class DownloadCoordinator:
         if needs_pot and win._pot_manager.is_busy():
             win._pending_download = (targets, *win._start_ids_for(targets))
             win.append_concise_log(
-                log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
+                log_emitter.emit_event("SYS", "RUN", "POT", "queued"),
                 is_status=True,
                 is_error=False,
             )
@@ -154,7 +154,7 @@ class DownloadCoordinator:
             if not win._pot_manager.is_ready():
                 win._pending_download = (targets, *win._start_ids_for(targets))
                 win.append_concise_log(
-                    log_emitter.emit_event("SYS", "RUN", "POT", "queued — waiting for pot server"),
+                    log_emitter.emit_event("SYS", "RUN", "POT", "queued"),
                     is_status=True,
                     is_error=False,
                 )

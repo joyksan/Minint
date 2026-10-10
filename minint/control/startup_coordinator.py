@@ -357,7 +357,7 @@ class StartupCoordinator(QObject):
             self._try_emit_ready()
 
 
-    def report_ready(self, ok: bool = True, msg: str = "ready — input unlocked"):
+    def report_ready(self, ok: bool = True, msg: str = "ready"):
         with self._lock:
             if self._state.ready_emitted:
                 return
@@ -388,7 +388,7 @@ class StartupCoordinator(QObject):
             "ready":    ("OK",   "server running"),
             # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
             "failed":   ("FAIL", "server failed",
-                         (("server failed", "value"), (" → check logs (F12)", "action"))),
+                         (("server failed", "value"), (" (check logs (F12))", "action"))),
         }
         entry = _POT_TOGGLE.get(status, ("RUN", str(status)))
         st, msg = entry[0], entry[1]
@@ -437,7 +437,7 @@ class StartupCoordinator(QObject):
                 # [B6] 요약 문자열 `"0 components" not in` 판정 폐지 — 구조 필드로.
                 # changed>0(갱신됨) 또는 failed>0(실패 요약 있음)일 때만 합성한다.
                 if update_summary and (self._upgrade_changed > 0 or self._upgrade_failed > 0):
-                    ready_msg = f"{self._upgrade_kind} {update_summary} — Environment ready"
+                    ready_msg = f"{self._upgrade_kind} {update_summary}, ready"
                 else:
                     ready_msg = "Environment ready"
                 self._emit("SYS", "READY", ready_msg, ready=True)

@@ -224,7 +224,11 @@ def batch_card_spans(batch, members: list[DownloadTask]) -> tuple[list[tuple[str
     else:
         frac = 0.0
         word = "error" if bstate == TaskState.FAILED else "ready"
-        suffix = f"· {word}"
+        suffix = (
+            "· BATCH FAILED: member failed (retry)"
+            if bstate == TaskState.FAILED
+            else f"· {word}"
+        )
         role = "error" if bstate == TaskState.FAILED else "info"
     spans_l3: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     spans_l3.extend(bar_spans(frac, BAR_WIDTH))

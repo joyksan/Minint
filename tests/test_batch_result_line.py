@@ -404,7 +404,7 @@ def test_finished_tick_merging_or_title(monkeypatch):
         current_url="https://youtu.be/a", total_count=1,
         speed_win=SimpleNamespace(add=lambda *a: None),
     )
-    assert run_finished(ctx)[0][0].msg == "merging…"
+    assert run_finished(ctx)[0][0].msg == "merging..."
     ctx2 = SimpleNamespace(
         current_file="", _downloaded_any=True, _merge_expected=False,
         current_url="https://youtu.be/a", _last_title="Final Name.mp4",
@@ -652,8 +652,7 @@ def _fail_msgs(url, reasons, total=1, ok=0):
         raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
         fin_mod.finalize(ctx, total, reasons, ok, skip_targets=[], notify=False)
     slot = [e.msg for e, k in seen
-            if k.get("component_id") == "dl_progress"
-            and "failed" in (e.msg or "")]
+            if k.get("component_id") == "dl_progress"]
     concl = [e.msg for e, k in seen if "batch finished" in (e.msg or "")]
     return slot, concl
 
@@ -673,7 +672,7 @@ class TestHttpStatusDisplay:
               AnalysisError(ErrorCode.DOWNLOAD_FAILED,
                             "ERROR: unable to download video data: "
                             "HTTP Error 403: Forbidden"))])
-        assert slot == ["download failed (Error 403 · check F12)"], slot
+        assert slot == ["http error 403 (check F12)"], slot
         assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
 
     def test_chzzk_503_inline(self):
@@ -688,7 +687,7 @@ class TestHttpStatusDisplay:
               AnalysisError(ErrorCode.DOWNLOAD_FAILED,
                             "http stream error: HTTP Error 503: "
                             "Service Unavailable"))])
-        assert slot == ["download failed (Error 503 · check F12)"], slot
+        assert slot == ["http error 503 (check F12)"], slot
         assert concl == ["batch finished (success: 0, fail: 1)"], concl
 
     def test_mixed_keeps_retry_suffix(self):
@@ -717,7 +716,7 @@ class TestHttpStatusDisplay:
             "https://youtu.be/kW4nifkpgFY",
             [("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))])
-        assert slot == ["download failed → retry (F12)"], slot
+        assert slot == ["download failed (retry (F12))"], slot
         assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
 
 

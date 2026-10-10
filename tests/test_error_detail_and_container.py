@@ -78,7 +78,7 @@ class TestErrorDetailSurvives:
         assert ev.msg == "network error", (
             f"F12/파일 msg에 액션이 남았다: {ev.msg!r}"
         )
-        assert "".join(t for t, _r in ev.spans) == "network error → check network (F12)", (
+        assert "".join(t for t, _r in ev.spans) == "network error (check network (F12))", (
             f"표준 액션 정규화가 깨졌다: {ev.spans!r}"
         )
 

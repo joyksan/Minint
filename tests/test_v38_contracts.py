@@ -304,7 +304,7 @@ class TestUrlGateWiring:
     def test_toggle_download_uses_gate(self):
         src = _read("minint/ui/main_window.py")
         assert "MediaController.parse_targets" in src
-        assert "Invalid URL format" in src
+        assert "invalid url (fix url)" in src
 
     def test_start_download_has_second_defense(self):
         src = _read("minint/ui/main_window.py")
@@ -565,7 +565,7 @@ class TestErrorLogFormat:
         )
         assert line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:].strip(), "MSG가 비었다"
         assert len(line) > TUI_HEADER_CHARS + TUI_COLUMN_GAP
-        assert "binary incompatible → retry mirror (1/3)" in line
+        assert "binary incompatible (retry mirror (1/3))" in line
         assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):

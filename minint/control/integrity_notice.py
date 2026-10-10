@@ -93,7 +93,7 @@ def report_startup_integrity(report, log_func=None) -> bool:
     # 손상 — TUI 1줄(영문 미니멀) + F12에 근거 전량.
     # 구분자는 규격 기호를 쓴다(HANDOVER §6.1 컬럼 구분자 │) — 내 모듈
     # 경계에서 어긋나면 컬럼이 깨진다. 실측: emit_error_standard가
-    # 인자를 정규화해 `→` 조합을 만든다.
+    # 인자를 정규화해 괄호 조합을 만든다.
     emit(emit_error_standard("SYS", "MAIN", _TUI_CAUSE, _TUI_ACTION), to_tui=True)
 
     for rel in report.missing:

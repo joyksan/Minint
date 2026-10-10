@@ -83,7 +83,7 @@ def test_ready_uses_changed_counts():
     coord2.report_deps(True, "deps ok")
     coord2.report_upgrade(True, "2 components provisioned", changed=2, failed=0)
     coord2.report_pot(True, "staged")
-    assert captured2 == ["update 2 components provisioned — Environment ready"], captured2
+    assert captured2 == ["update 2 components provisioned, ready"], captured2
 
 
 def test_pot_status_is_enum():

@@ -179,7 +179,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
             # [C3] TUI=summary, F12=detail 단일 발행 — summary만 보내면 원문 증발.
             # emit_error_standard(summary, "")는 cause 정규화로 액션을 버리고
             # detail=""이라 F12에 코드만 남았다 (실측: 404 원문 58자 소실).
-            summary = reason.summary()  # "<원인> → <액션>" 형식 (F12 기록용)
+            summary = reason.summary()  # "<원인> (<액션>)" 형식 (F12 기록용)
             raw_log.raw(
                 "dl",
                 LogEvent(
@@ -348,10 +348,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     elif fail_count > 0:
         # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
         # (403·WinError 10060 등). F12 원문은 위 FAIL줄이 맡는다.
-        # [HTTP 상태 우선] 전부가 HTTP 에러면 `download failed (Error NNN ·
-        # check F12)` — 추측 요약(봇 차단 등)보다 측정값이 정직하다.
+        # [HTTP 상태 우선] 전부가 HTTP 에러면 `http error NNN (check F12)` —
+        # 추측 요약(봇 차단 등)보다 측정값이 정직하다.
         if _http_code:
-            _summary = f"download failed (Error {_http_code} · check F12)"
+            _summary = f"http error {_http_code} (check F12)"
         else:
             try:
                 _summary = failed_targets[0][1].summary()

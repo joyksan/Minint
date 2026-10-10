@@ -2066,7 +2066,7 @@ class MainWindow(QMainWindow):
         for label, _, cur, latest in real_stale:
             self.append_concise_log(
                 log_emitter.emit_event(
-                    "DEPS", "RUN", label.upper(), f"update {cur}→{latest}"
+                    "DEPS", "RUN", label.upper(), f"update {cur} to {latest} (wait)"
                 ),
                 is_status=False,
                 is_error=False,
@@ -2548,9 +2548,9 @@ class MainWindow(QMainWindow):
                 self.action_bar.url_input.text().strip(),
                 dedup=self.cfg.get("remove_duplicates"),
             )
-        except ValueError as e:
+        except ValueError:
             self.append_concise_log(
-                log_emitter.emit_event("ANAL", "FAIL", "-", f"Invalid URL format — {e}" if "Invalid URL" not in str(e) else str(e)),
+                log_emitter.emit_event("ANAL", "FAIL", "-", "invalid url (fix url)"),
                 False,
                 True,
             )
@@ -3030,7 +3030,7 @@ class MainWindow(QMainWindow):
             self.append_concise_log(
                 log_emitter.emit_event(
                     "ANAL", "FAIL", "-",
-                    f"Invalid URL format: {bad[0][:40]}",
+                    "invalid url (fix url)",
                 ),
                 False,
                 True,

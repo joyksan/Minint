@@ -578,7 +578,7 @@ def emit_component(stage, status, scope, msg="", is_status=False, is_error=False
 
 
 ### [v3.8.0] 오류 로그 표준 헬퍼 — 규격 포맷 준수
-# 포맷: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ <간결 원인> → <진행/액션>
+# 포맷: [HH:MM:SS] STAGE │ STATUS │ SCOPE │ <간결 원인> (<진행/액션>)
 # MSG 최대 55자 (TUI 폭 예산), 초과 시 '…' 절단
 
 # 허용된 원인 키워드 (TUI용 표준화)
@@ -596,6 +596,9 @@ _ERROR_CAUSES = {
 }
 
 # 허용된 액션 키워드 (TUI용 표준화)
+# [P1] taxonomy(_TUI_ACTION) 값과 일치시킨다 — 분류 요약을 표준 헬퍼에
+# 태우면 액션이 살아남는다. 빠지면 spans가 아니라 detail로 빠져 액션
+# 힌트가 TUI에서 사라진다.
 _ERROR_ACTIONS = {
     "retry mirror (1/3)": "retry mirror (1/3)",
     "retry mirror (2/3)": "retry mirror (2/3)",
@@ -604,6 +607,15 @@ _ERROR_ACTIONS = {
     "check folder permissions": "check folder permissions",
     "check logs (F12)": "check logs (F12)",
     "try again": "try again",
+    "check URL (F12)": "check URL (F12)",
+    "retry with PO token (F12)": "retry with PO token (F12)",
+    "sign in (F12)": "sign in (F12)",
+    "reconfigure cookies (F12)": "reconfigure cookies (F12)",
+    "wait for next broadcast": "wait for next broadcast",
+    "check availability (F12)": "check availability (F12)",
+    "fix URL format": "fix URL format",
+    "retry (F12)": "retry (F12)",
+    "close port or retry": "close port or retry",
     "none": "",
 }
 
@@ -671,7 +683,7 @@ def emit_error_standard(stage: str, scope: str, cause: str, action: str = "",
         detail = cause_full
     if action_std:
         spans: tuple[tuple[str, str], ...] | None = (
-            (msg, "value"), (f" → {action_std}", "action"),
+            (msg, "value"), (f" ({action_std})", "action"),
         )
     else:
         spans = None

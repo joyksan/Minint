@@ -966,7 +966,7 @@ def test_toggle_single_invalid_still_fails():
         main_module.MainWindow._split_batch_lines(fake, raw))
     fake._open_batch_entry = lambda batch: None
     main_module.MainWindow.toggle_download(fake)
-    assert any("Invalid URL" in str(getattr(m, "msg", m)) for m in logs)
+    assert any("invalid url" in str(getattr(m, "msg", m)) for m in logs)
 
 
 def test_format_button_routes_playlist_to_entry():

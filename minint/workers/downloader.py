@@ -245,11 +245,26 @@ class DownloadWorker(QThread):
         def report_error(message):
             # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
             try:
-                # [v3.8.1] 표준 에러 헬퍼로 변환
+                # [v3.8.1] 표준 에러 헬퍼로 변환 + [P1] 원문 분류 — TUI는
+                # 코드+액션 요약만, 원문은 detail(F12)로. 분류 불능은
+                # 폴백 코드 요약이 나간다 (RAW가 아니다 — detail이 산다).
+                from minint.core.diagnostics.error_log_handler import (
+                    _TUI_ACTION,
+                    ErrorCode,
+                    classify,
+                )
                 from minint.core.diagnostics.log_emitter_service import (
                     emit_error_standard,
                 )
-                raw_log.raw("dl", emit_error_standard("DL", _dl_platform(""), "download failed", message), to_tui=True)
+                raw = str(message or "")
+                err = classify(raw, fallback=ErrorCode.DOWNLOAD_FAILED)
+                ev = emit_error_standard(
+                    "DL", _dl_platform(""),
+                    err.code.value, _TUI_ACTION.get(err.code, ""),
+                )
+                if raw:
+                    ev.detail = raw
+                raw_log.raw("dl", ev, to_tui=True)
             except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
                 pass
 

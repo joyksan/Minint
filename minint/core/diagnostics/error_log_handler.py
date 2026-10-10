@@ -71,7 +71,7 @@ class ErrorCode(str, Enum):
     UNKNOWN = "unknown error"
 
 
-# ── TUI 표기: 분류코드 → '<원인> → <액션>' ────────────────────────────
+# ── TUI 표기: 분류코드 → '<원인> (<액션>)' ────────────────────────────
 # [사용자 지정] "오류 로깅 때 TUI msg는 설명은 간략하게. F12에 원문 보존."
 #             원문은 F12에 남으므로 TUI는 **무엇을 하고 무엇을 할지**만 말한다.
 _TUI_ACTION: dict[ErrorCode, str] = {
@@ -139,9 +139,9 @@ class AnalysisError:
     detail: str = ""          # 원문 (F12 전용, TUI 미노출)
 
     def summary(self) -> str:
-        """TUI용 1줄 요약 — '<원인> → <액션>'."""
+        """TUI용 1줄 요약 — '<원인> (<액션>)'."""
         action = _TUI_ACTION.get(self.code, "")
-        msg = f"{self.code.value} → {action}" if action else str(self.code.value)
+        msg = f"{self.code.value} ({action})" if action else str(self.code.value)
         return msg[:_TUI_MAX_LEN]
 
 

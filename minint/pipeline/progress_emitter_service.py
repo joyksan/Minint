@@ -97,7 +97,7 @@ def hook(ctx, d):
                 pass
             if getattr(ctx, "_merge_expected", False):
                 fin_msg = _state_msg(
-                    ctx, "merging…",
+                    ctx, "merging...",
                     str(getattr(ctx, "_last_title", "") or ""))
             else:
                 # [4줄 계약] 단일이면 제목 금지 → "done"이 상태다.

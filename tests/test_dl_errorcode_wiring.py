@@ -75,19 +75,19 @@ class TestFinalizerUsesErrorCode:
     def test_finalizer_bot_check_produces_correct_summary(self):
         """BOT_CHECK 코드면 'bot check → check network (F12)' 요약이 나온다."""
         err = AnalysisError(ErrorCode.BOT_CHECK, "original error detail")
-        assert err.summary() == "bot check → retry with PO token (F12)"
+        assert err.summary() == "bot check (retry with PO token (F12))"
 
     def test_finalizer_network_error_produces_correct_summary(self):
         err = AnalysisError(ErrorCode.NETWORK, "connection timeout")
-        assert err.summary() == "network error → retry (F12)"
+        assert err.summary() == "network error (retry (F12))"
 
     def test_finalizer_permission_denied_produces_correct_summary(self):
         err = AnalysisError(ErrorCode.PERMISSION_DENIED, "permission denied")
-        assert err.summary() == "permission denied → check folder permissions"
+        assert err.summary() == "permission denied (check folder permissions)"
 
     def test_finalizer_download_failed_produces_correct_summary(self):
         err = AnalysisError(ErrorCode.DOWNLOAD_FAILED, "unknown error")
-        assert err.summary() == "download failed → retry (F12)"
+        assert err.summary() == "download failed (retry (F12))"
 
 
 class TestFinalizerRejectsRawStrings:
@@ -179,7 +179,7 @@ class TestRetryableUsesCodes:
         reason = classify(f"download failed: {err}",
                           fallback=ErrorCode.DOWNLOAD_FAILED)
         assert reason.code is ErrorCode.BOT_CHECK
-        assert reason.summary() == "bot check → retry with PO token (F12)"
+        assert reason.summary() == "bot check (retry with PO token (F12))"
 
     def test_plain_error_is_not_retryable(self):
         from minint.pipeline.target_downloader.error import _is_retryable_bot_error

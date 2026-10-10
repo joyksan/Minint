@@ -619,7 +619,7 @@ class TestDepsGateSemantics:
         coord.report_upgrade(True, "1 components provisioned", changed=1)
         coord.report_upgrade(True, "1 components provisioned", changed=1)  # EventBus 재보고
         coord.report_pot(True, "staged")
-        assert captured == [("SYS", "READY", "update 1 components provisioned — Environment ready")], (
+        assert captured == [("SYS", "READY", "update 1 components provisioned, ready")], (
             f"중복 보고가 TUI를 늘렸다: {captured}"
         )
 
@@ -667,6 +667,6 @@ class TestForceUnlockRemoved:
         else:
             coord.report_upgrade(True, "4 components provisioned", kind=kind, changed=4)
         coord.report_pot(True, "staged")
-        assert captured == [("SYS", "READY", f"{verb} 4 components provisioned — Environment ready")], (
+        assert captured == [("SYS", "READY", f"{verb} 4 components provisioned, ready")], (
             f"동사가 틀렸다: {captured}"
         )
