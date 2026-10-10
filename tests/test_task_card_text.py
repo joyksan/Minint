@@ -377,7 +377,8 @@ class TestBatchCard:
 
         assert "retry" in batch_noop(TaskState.DOWNLOADING, False)
         assert "retry" not in batch_noop(TaskState.FAILED, True)
-        assert "play" in batch_noop(TaskState.FINISHED, False)
+        # [③] 전체완료 [>] play는 폴더로 간다 — 무반응이 아니다.
+        assert "play" not in batch_noop(TaskState.FINISHED, False)
         assert "play" not in batch_noop(TaskState.DOWNLOADING, False)
 
     def test_batch_spans_join(self) -> None:

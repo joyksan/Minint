@@ -273,9 +273,6 @@ def batch_noop(bstate: TaskState, has_failed: bool) -> frozenset[str]:
     noop = set()
     if not has_failed:
         noop.add("retry")
-    if bstate == TaskState.FINISHED:
-        # 토글이 play인데 배치 재생은 없다 — 폴더([/])가 그 자리다
-        noop.add("play")
     return frozenset(noop)
 
 

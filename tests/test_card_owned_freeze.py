@@ -169,3 +169,137 @@ class TestRetryStaysOnCard:
         assert t.state == TaskState.DOWNLOADING
         assert spawned and spawned[0][0][1].get("task_id") == "t_retry"
         assert len(_epoch_freeze_entries(win)) == before
+
+
+class TestPickMenuClearsStatus:
+    def test_formats_status_cleared_on_table_open(self, win, qapp) -> None:
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+
+        url = "https://www.youtube.com/watch?v=fmtstatus1"
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.append_concise_log(
+            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing formats..."),
+            True,
+            False,
+        )
+        _settle(qapp)
+        assert "analyzing formats" in win.console.te.toPlainText()
+        try:
+            win._show_pick_menu(
+                {
+                    "v_list": [{"format_id": "401", "height": 1080, "fps": 60}],
+                    "a_list": [{"format_id": "251", "acodec": "opus"}],
+                }
+            )
+            _settle(qapp)
+            text = win.console.te.toPlainText()
+            assert "analyzing formats" not in text
+            assert "PICK FORMATS" in text
+        finally:
+            win._close_pick()
+
+
+class TestBatchPlayOpensFolder:
+    def test_finished_batch_play_opens_folder(self, win, qapp, monkeypatch) -> None:
+        import minint.ui.main_window as main_module
+        from minint.ui.task_card_text import batch_noop
+
+        members = [
+            DownloadTask(
+                url=f"https://youtu.be/batchplay{i}",
+                task_id=f"t_bplay{i}",
+                state=TaskState.FINISHED,
+            )
+            for i in range(2)
+        ]
+        for m in members:
+            win.task_manager.add_task(m, auto_start=False)
+        bid = win.task_manager.create_batch(
+            [m.task_id for m in members],
+            title="bplay",
+            source_url=members[0].url,
+            v_id="auto",
+            a_id="auto",
+        )
+        assert "play" not in batch_noop(TaskState.FINISHED, False)
+        calls: list = []
+        monkeypatch.setattr(
+            main_module, "_open_windows_explorer", lambda p: calls.append(p)
+        )
+        win._on_batch_action("play", bid)
+        assert calls == [win.cfg.get("download_path", "")]
+
+
+class TestAbortUnstuck:
+    def test_ready_abort_removes(self, win, qapp) -> None:
+        t = DownloadTask(
+            url="https://youtu.be/abort_ready",
+            task_id="t_abr",
+            state=TaskState.READY,
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        win._on_card_action_requested("abort", t.task_id)
+        qapp.processEvents()
+        assert win.task_manager.get_task(t.task_id) is None
+
+    def test_analyzing_abort_removes_and_abandons(self, win, qapp) -> None:
+        url = "https://youtu.be/abort_analyzing"
+        t = DownloadTask(url=url, task_id="t_aba", state=TaskState.ANALYZING)
+        win.task_manager.add_task(t, auto_start=False)
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = url
+        win.ctrl._set_analyzing(True)
+        win._on_card_action_requested("abort", t.task_id)
+        qapp.processEvents()
+        assert win.task_manager.get_task(t.task_id) is None
+        assert win.ctrl.state.analyzing is False
+
+    def test_paused_abort_finalizes(self, win, qapp) -> None:
+        t = DownloadTask(
+            url="https://youtu.be/abort_paused",
+            task_id="t_abp",
+            state=TaskState.PAUSED,
+        )
+        win.task_manager.add_task(t, auto_start=False)
+        win._on_card_action_requested("abort", t.task_id)
+        qapp.processEvents()
+        assert win.task_manager.get_task(t.task_id).state == TaskState.ABORTED
+
+
+class TestStartFlowLeavesNoStatus:
+    def test_analyzed_start_flow_card_only(self, win, qapp) -> None:
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+
+        url = "https://youtu.be/startflow12"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = url
+        win.append_concise_log(
+            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing..."),
+            True,
+            False,
+        )
+        # bus 전달이 singleShot 정리보다 먼저 끝나야 한다 (prod는 분석
+        # 수초 간격으로 보장, 테스트는 폴링으로 맞춘다).
+        import time
+
+        deadline = time.monotonic() + 5.0
+        while "analyzing" not in win.console.te.toPlainText() and time.monotonic() < deadline:
+            _settle(qapp)
+        assert "analyzing" in win.console.te.toPlainText()
+        win.on_analyze_success(
+            {
+                "info": {"title": "VideoTitleX", "uploader": "ChanX"},
+                "v_list": [{"format_id": "401", "height": 1080, "fps": 60}],
+                "a_list": [{"format_id": "251", "acodec": "opus"}],
+            }
+        )
+        _settle(qapp)
+        text = win.console.te.toPlainText()
+        assert "analyzing" not in text
+        assert "VideoTitleX" in text

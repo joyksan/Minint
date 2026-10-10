@@ -1086,13 +1086,42 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
                 pass
         elif action == "abort":
+            # [④ 중단 stuck 해소] QUEUED/READY는 워커가 없으니 제거.
+            # ANALYZING은 제거 + 진행 중 분석이 우리 URL이면 함께 유기한다
+            # (base/입력은 건드리지 않는다 — 디바운스 재발화 방지).
+            # PAUSED는 ABORTED 마감 (재[x]로 제거). DOWNLOADING은 코디네이터가.
             if task.state in (
                 TaskState.FINISHED,
                 TaskState.FAILED,
                 TaskState.ABORTED,
                 TaskState.QUEUED,
+                TaskState.READY,
             ):
                 self.task_manager.remove_task(task_id)
+            elif task.state == TaskState.ANALYZING:
+                self.task_manager.remove_task(task_id)
+                try:
+                    base = getattr(self, "base_anim_url", "") or ""
+                    base_cleaned = strip_playlist_context(base)
+                    turl_cleaned = strip_playlist_context(task.url or "")
+                    if base and (task.url == base or turl_cleaned == base_cleaned):
+                        self.ctrl.abandon_analysis()
+                        self._disarm_analysis_watchdog()
+                except Exception:  # noqa: BLE001, S110 — 유기 실패 무시
+                    pass
+            elif task.state == TaskState.PAUSED:
+                try:
+                    if getattr(getattr(self, "ctrl", None), "running", False):
+                        self.ctrl.request_cancel()
+                except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+                    pass
+                try:
+                    self.task_manager.abort_task(task_id)
+                    from minint.ui.task_card_console import finalize_task_card
+
+                    finalize_task_card(self.console, task)
+                except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+                    pass
             else:
                 try:
                     self.download_coord.abort_download()
@@ -1202,7 +1231,9 @@ class MainWindow(QMainWindow):
                     self._open_batch_entry(list(urls))
             except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
                 pass
-        elif action == "folder":
+        elif action in ("folder", "play"):
+            # [③ 배치 play] 배치 재생은 없다 — 전체완료 [>]는 폴더로 간다.
+            # (단일 play=파일 실행과 짝. [/]와 같은 목적지다.)
             try:
                 _open_windows_explorer(self.cfg.get("download_path", ""))
             except Exception:  # noqa: BLE001, S110 — 탐색기 실패 무시
@@ -3110,6 +3141,15 @@ class MainWindow(QMainWindow):
         self._pick_targets = []
 
     def _show_pick_menu(self, data):
+        # [① 포맷 상태줄 정리] deep 진입의 'analyzing formats...'가 표 위에
+        # 고아로 남았다 — 표가 그 자리를 잇는다. 표를 그리기 전에 치운다
+        # (후에는 표 줄 때문에 last-상태 판정이 no-op이 된다).
+        try:
+            clear = getattr(getattr(self, "console", None), "clear_status_line", None)
+            if callable(clear):
+                clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         v_list = data.get("v_list", [])
         a_list = data.get("a_list", [])
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
@@ -3122,7 +3162,7 @@ class MainWindow(QMainWindow):
                     scope=platform_tag,
                     msg="no formats for pick",
                     is_error=True,
-                    # [브랜드 1회] 위에 분석 카드 브랜드가 있으므로 후속줄로.
+                    # 위에 상태줄이 있었으므로 후속줄로 (헤더 공백 continuation).
                     is_continuation=True,
                 ),
                 to_tui=True,
