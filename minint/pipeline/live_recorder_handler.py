@@ -390,21 +390,28 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     if not has_data:
         if isinstance(stats, dict):
             stats["fail"] = int(stats.get("fail", 0) or 0) + 1
+        # [P1] 카드 귀속 — 빈 녹화는 카드 reason으로. bare 줄 대신
+        # 태스크 슬롯에 쏴 카드 L3가 말한다 (미매칭 epoch 폴백 유지).
         _evt = emit_dl(status="FAIL", stage="LIVE",
-                       msg="empty or missing recording", is_error=True)
-        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
+                       msg="empty recording (retry)", is_error=True)
         _evt.is_continuation = True
-        raw_log.raw("dl", _evt, to_tui=True)
+        raw_log.raw("dl", _evt, to_tui=True,
+                    component_id=dl_slot(ctx), is_progress=True)
         return False
     if proc_code not in (0, None):
         if isinstance(stats, dict):
             stats["fail"] = int(stats.get("fail", 0) or 0) + 1
+        # [P1] 카드 귀속 — 원문 경로(temp)는 F12로, TUI/카드는 사유만.
         _evt = emit_dl(status="FAIL", stage="LIVE",
-                       msg=f"exit code {proc_code}; source retained: {temp_file}",
+                       msg=f"exit code {proc_code} (check F12)",
                        is_error=True)
-        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
         _evt.is_continuation = True
-        raw_log.raw("dl", _evt, to_tui=True)
+        raw_log.raw("dl", _evt, to_tui=True,
+                    component_id=dl_slot(ctx), is_progress=True)
+        _f12_evt = emit_dl(status="FAIL", stage="LIVE",
+                           msg=f"exit code {proc_code}; source retained: {temp_file}",
+                           is_error=True)
+        raw_log.raw("dl", _f12_evt, to_tui=False)
         return False
 
     out_path = _remux_live_output(ctx, temp_file)
@@ -424,14 +431,13 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
             stage="LIVE",
             msg=f"saved · {os.path.basename(out_path)} ({format_bytes(size)})",
         )
-        # [B2] 클릭 원자 참조.
+        # [P1] 저장줄은 F12로 — TUI는 카드 FINISHED가 말한다 (열기는 [/]).
+        # 클릭 원자 참조는 F12 줄에 유지한다.
         evt.media_ref = str(out_path)
-        # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-        evt.is_continuation = True
         raw_log.raw(
             "dl",
             evt,
-            to_tui=True,
+            to_tui=False,
         )
         log_success_info(ctx, out_path)
     cleanup_temp_files(temp_file)

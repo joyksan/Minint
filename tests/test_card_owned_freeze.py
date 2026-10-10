@@ -268,6 +268,24 @@ class TestAbortUnstuck:
         assert win.task_manager.get_task(t.task_id).state == TaskState.ABORTED
 
 
+class TestTimeoutGoesToCard:
+    def test_timeout_fails_task_no_bare_line(self, win, qapp) -> None:
+        url = "https://youtu.be/timeout_card"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = url
+        win.ctrl._set_analyzing(True)
+        win._on_analysis_timeout()
+        _settle(qapp)
+        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        assert task.state == TaskState.FAILED
+        assert task.error_msg == "analysis timeout (retry)"
+        text = win.console.te.toPlainText()
+        assert text.count("analysis timeout (retry)") == 1
+
+
 class TestStartFlowLeavesNoStatus:
     def test_analyzed_start_flow_card_only(self, win, qapp) -> None:
         from minint.core.diagnostics import log_emitter_service as log_emitter

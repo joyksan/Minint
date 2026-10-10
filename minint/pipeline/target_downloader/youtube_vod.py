@@ -224,12 +224,12 @@ def _provision_sync(label: str, component: str | None) -> bool:
     Returns: heal이 성공적으로 끝났으면 True.
     """
     def _heal_tui(evt):
-        """heal TUI줄 — 작업 후속줄 블랭크 (브랜드 1회)."""
+        """heal 줄 — F12로만. TUI는 카드가 말한다 (P1 귀속)."""
         try:
             evt.is_continuation = True
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
             pass
-        raw_log.raw("dl", evt, to_tui=True)
+        raw_log.raw("dl", evt, to_tui=False)
 
     try:
         if component:

@@ -151,6 +151,9 @@ class YtLoggerBridge:
         # [LIVE 정상 경고 격리] duration 미상은 라이브의 정상 상태다 —
         # yt-dlp이 필드를 걷어내고 계속 받으므로 TUI 경고줄로 올리면
         # "고장"으로 오독된다 (YouTube 라이브 실측). F12/파일에는 보존한다.
+        # [P1] 경고 기본 F12 — 카드/슬롯이 주인인 TUI에 yt-dlp 원문이
+        # 끼면 줄이 샌다. 단 봇체크는 즉시 행동(PO 재시도)이 필요해
+        # 분류 요약 1줄만 TUI에 낸다 (판정은 classify_bot_block 단일 출처).
         # 입력(yt-dlp 원문) 필터이며 TUI 출력 판정이 아니다 (C1 % 틱과 동급).
         _low = clean_msg.lower()
         demote = (
@@ -160,6 +163,29 @@ class YtLoggerBridge:
                 or any(p in _low for p in _TRANSIENT_TUI_SUPPRESS)
             )
         )
+        if level == "warning" and not demote:
+            try:
+                from minint.core.diagnostics.error_log_handler import (
+                    ErrorCode,
+                    classify,
+                )
+            except Exception:  # noqa: BLE001 — 임포트 실패 시 F12로
+                classify = None
+            if classify is not None:
+                try:
+                    _err = classify(clean_msg, fallback=ErrorCode.DOWNLOAD_FAILED)
+                except Exception:  # noqa: BLE001 — 분류 실패 시 F12로
+                    _err = None
+                if _err is not None and _err.code is ErrorCode.BOT_CHECK:
+                    _bot = LogEvent(
+                        stage="DL",
+                        status="WARN",
+                        scope="YTDL",
+                        msg=_err.summary(),
+                    )
+                    _bot.is_continuation = True
+                    raw_log.raw("ytdlp", _bot, to_tui=True)
+                    return
         # [C1/결정 a] TUI에는 finished 계열 + warning만. info/debug 작업 내역
         # (`Writing…to:`, `Testing`, `Destination:` 등)은 F12 전용 — 모듈 독스트링의
         # "로거는 원문을 F12에 담는 통로" 선언과 일치시킨다. 진행 틱은 hooks 전담.
@@ -178,7 +204,7 @@ class YtLoggerBridge:
         raw_log.raw(
             "ytdlp",
             _ev,
-            to_tui=(level == "warning" and not demote),
+            to_tui=False,
             is_progress=bool(_PROGRESS_TICK_RE.search(clean_msg)),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.

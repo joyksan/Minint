@@ -114,10 +114,15 @@ def test_duration_negative_warning_stays_off_tui(monkeypatch):
     b.warning('"duration" field is negative, there is an error in extractor')
     assert seen, "F12에도 안 남았다 — 원문 증발"
     assert seen[-1][1].get("to_tui") is False, seen
-    # 일반 경고는 그대로 TUI에 노출한다.
+    # 일반 경고도 F12로 — TUI 주인은 카드/슬롯이다 (P1 귀속).
     seen.clear()
     b.warning("some other warning")
+    assert seen and seen[-1][1].get("to_tui") is False, seen
+    # 봇체크만 분류 요약 1줄로 TUI에 낸다.
+    seen.clear()
+    b.warning("WARNING: [youtube] Sign in to confirm you're not a bot")
     assert seen and seen[-1][1].get("to_tui") is True, seen
+    assert seen[-1][0].msg == "bot check (retry with PO token (F12))", seen
 
 
 def test_extraction_warnings_stay_off_tui(monkeypatch):

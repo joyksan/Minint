@@ -856,7 +856,8 @@ class TestAnalyzeErrorCard:
         assert t.title == "뒤늦은제목"
         assert "뒤늦은제목" in win.console.te.toPlainText()
 
-    def test_repeated_failure_overwrites_one_summary_line(self, win, qapp) -> None:
+    def test_repeated_failure_shows_card_once_no_tui_line(self, win, qapp) -> None:
+        """반복 실패는 카드 L3 1줄로 — analfail TUI 중복줄은 내지 않는다 (P1)."""
         from minint.core.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
@@ -877,7 +878,10 @@ class TestAnalyzeErrorCard:
 
         task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
         cid = f"analfail_{task.task_id}"
-        assert len([e for e in win.console._buffer if e.get("component_id") == cid]) == 1
+        assert len([e for e in win.console._buffer if e.get("component_id") == cid]) == 0
+        text = win.console.te.toPlainText()
+        assert "unavailable (check logs (F12))" in text
+        assert text.count("unavailable (check logs (F12))") == 1
 
     def test_success_revives_failed_task_and_clears_slot(self, win, qapp) -> None:
         from minint.core.task_model import DownloadTask, TaskState

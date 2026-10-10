@@ -2238,11 +2238,36 @@ class MainWindow(QMainWindow):
         self.ctrl._set_picking(False)
         self._clear_pick_key_handler()
         self.update_ui_state()
+        # [P1] 타임아웃도 카드 귀속 — 매칭 태스크를 FAILED로 닫고 카드를
+        # 시드한다 (L3가 말한다). 카드 있으면 bare 줄은 내지 않는다.
+        if hasattr(self, "task_manager"):
+            url = getattr(self, "base_anim_url", "") or ""
+            for t in self.task_manager.list_tasks():
+                if not t.url or not url:
+                    continue
+                if t.url == url or (t.url in url or url in t.url):
+                    t.error_msg = "analysis timeout (retry)"
+                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                        try:
+                            t.transition_to(TaskState.FAILED)
+                        except InvalidStateTransitionError:
+                            t.state = TaskState.FAILED
+                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+                    try:
+                        from PySide6.QtCore import QTimer
+
+                        _tid = t.task_id
+                        QTimer.singleShot(
+                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
+                        )
+                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
+                        pass
+                    return
         self.append_concise_log(
             log_emitter.emit_event(
                 "ANAL", "FAIL",
                 self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",
-                f"analysis timeout ({ANALYSIS_TIMEOUT_SEC:.0f}s) - no progress",
+                "analysis timeout (retry)",
             ),
             True,
             True,
@@ -2478,7 +2503,8 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
-        # 카드가 있으면 카드 슬롯에 — 재실패는 같은 줄을 덮는다 (중복 stacked 방지).
+        # [P1] 카드가 있으면 카드 L3가 같은 요약을 보여준다 — TUI 중복줄은
+        # 내지 않고 F12 감사로만 남긴다. 카드 없는 분기만 TUI에 낸다.
         _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
         _err_ev.is_continuation = True
         if _err_matched:
@@ -2489,7 +2515,7 @@ class MainWindow(QMainWindow):
                 _err_ev,
                 is_status=False,
                 is_error=True,
-                to_tui=True,
+                to_tui=False,
                 component_id=f"analfail_{_err_matched[0].task_id}",
                 is_progress=True,
             )

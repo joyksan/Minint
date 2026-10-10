@@ -41,9 +41,12 @@ def test_initial_data_warnings_isolated_to_f12(monkeypatch):
         "data; re-fetching using API.") is False
 
 
-def test_ordinary_warning_still_tui(monkeypatch):
-    """그 외 warning은 기존대로 TUI (과잉 억제 방지)."""
-    assert _warn_to_tui(monkeypatch, "WARNING: [youtube] some new warning") is True
+def test_ordinary_warning_goes_f12(monkeypatch):
+    """그 외 warning도 F12 — TUI 주인은 카드/슬롯이다 (P1 귀속).
+
+    즉시 행동이 필요한 봇체크만 분류 요약 1줄로 TUI에 낸다.
+    """
+    assert _warn_to_tui(monkeypatch, "WARNING: [youtube] some new warning") is False
 
 
 def test_info_goes_f12_only(monkeypatch):
