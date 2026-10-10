@@ -526,7 +526,8 @@ def _header(task: DownloadTask) -> tuple[str, str]:
 
 def _line1(task: DownloadTask) -> str:
     author = f"[{task.author}]" if task.author else ""
-    title = task.title or task.url
+    # 제목 모르면 영상 ID — URL 원문·내부 ID는 display_id가 순서대로 폴백한다
+    title = task.title or display_id(task)
     return f"{author} · {title}" if author else title
 
 

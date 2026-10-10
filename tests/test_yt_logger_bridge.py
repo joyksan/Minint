@@ -142,3 +142,16 @@ def test_extraction_warnings_stay_off_tui(monkeypatch):
         assert seen, f"F12에도 안 남았다 — 원문 증발: {msg!r}"
         assert seen[-1][1].get("to_tui") is False, seen
 
+
+def test_no_title_warning_stays_off_tui(monkeypatch):
+    """제목 폴백 경고는 TUI에 올리지 않는다 — 카드가 영상 ID로 대신한다."""
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+
+    seen = []
+    monkeypatch.setattr(
+        raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    b = YtLoggerBridge()
+    b.warning("[youtube] No title found in player responses; falling back to title from initial data. Other messages")
+    assert seen, "F12에도 안 남았다 — 원문 증발"
+    assert seen[-1][1].get("to_tui") is False, seen
+

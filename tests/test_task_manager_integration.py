@@ -738,3 +738,55 @@ class TestAnalyzeErrorCard:
         )
         # 배치 L2는 카운트+제목 고정 — 포맷은 다운로드 시 _picked_format으로 탄다
         assert "▪ 1/2 · fin 0 fail 0" in win.console.te.toPlainText()
+
+    def test_empty_url_task_never_matches(self, win, qapp) -> None:
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+        from minint.core.task_model import DownloadTask, TaskState
+
+        ghost = DownloadTask(url="", task_id="ghost", state=TaskState.QUEUED)
+        win.task_manager.add_task(ghost, auto_start=False)
+        target_url = "https://youtu.be/real_vid"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+
+        win.action_bar.url_input.setText(target_url)
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = target_url
+        win.on_analyze_error(
+            AnalysisError(code=ErrorCode.UNAVAILABLE, detail="x")
+        )
+        qapp.processEvents()
+
+        assert ghost.state == TaskState.QUEUED
+        assert ghost.error_msg == ""
+        assert not [
+            e
+            for e in win.console._buffer
+            if (e.get("component_id") or "").startswith("card_ghost")
+        ]
+
+    def test_botcheck_retry_note_is_f12_only(self, win, qapp, monkeypatch) -> None:
+        import minint.core.diagnostics.raw_log_handler as raw_mod
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        seen = []
+        monkeypatch.setattr(
+            raw_mod, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+        monkeypatch.setattr(win._pot_manager, "is_ready", lambda: True)
+        monkeypatch.setattr(win.ctrl, "spawn_analyzer", lambda *a, **k: None)
+        win.action_bar.url_input.setText("https://youtu.be/bot_vid")
+        win._maybe_retry_analysis(AnalysisError(code=ErrorCode.BOT_CHECK, detail="x"))
+        pot_notes = [
+            (ev, k)
+            for ev, k in seen
+            if getattr(ev, "msg", "")
+            == "bot-check detected — starting pot server, retrying once"
+        ]
+        assert pot_notes, "재시도 안내가 발행되지 않았다"
+        assert all(k.get("to_tui") is False for _, k in pot_notes)

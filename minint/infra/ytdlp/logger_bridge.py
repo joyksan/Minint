@@ -76,6 +76,9 @@ _TRANSIENT_TUI_SUPPRESS = (
     # TUI에 오르므로 중간 경고는 F12로 격리한다 (사용자 결정: F12-only).
     "unable to extract yt initial data",
     "incomplete data received",
+    # [실측] 제목 폴백 경고 — 원문 그대로 TUI에 오르면 저수준 누출이다.
+    # 제목은 카드가 영상 ID로 대신하고, 원문은 F12에 보존된다.
+    "no title found in player responses",
 )
 
 

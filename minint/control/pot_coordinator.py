@@ -297,11 +297,14 @@ class _POTWorker(QThread):
                     False, True,
                 )
             else:
-                # 성공은 같은 행 덮어쓰기(heal 세부 F12 전용) — TUI 마감은 READY가 알린다.
-                self._note(emit_component(
+                # 성공은 슬롯만 닫는다 (TUI 마감은 READY가 알린다).
+                # close_slot: 줄 없이 추적 해제 — F12에는 남는다.
+                _restored = emit_component(
                     "DEPS", "OK", "FFMP", "ffmpeg restored",
                     component_id="ffmpeg",
-                ), False)
+                )
+                _restored.close_slot = True
+                self._note(_restored, False)
 
     def _run(self):
         from minint.infra.po_client import (
@@ -335,11 +338,13 @@ class _POTWorker(QThread):
                         False, True,
                     )
                 else:
-                    # gate도 prewarm과 같은 표기 계약(행 덮어쓰기 + F12 전용).
-                    self._note(emit_component(
+                    # gate도 prewarm과 같은 표기 계약(슬롯 닫기 + F12 전용).
+                    _restored = emit_component(
                         "DEPS", "OK", "FFMP", "ffmpeg restored",
                         component_id="ffmpeg",
-                    ), False)
+                    )
+                    _restored.close_slot = True
+                    self._note(_restored, False)
             except Exception:  # noqa: BLE001 — ffmpeg ensure 실패는 표준 에러 발행
                 self._note(emit_error_standard("DEPS", "FFMP", "setup failed", "check logs (F12)", is_error=True), False, True)
         else:

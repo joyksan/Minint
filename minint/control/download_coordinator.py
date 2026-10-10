@@ -256,6 +256,8 @@ class DownloadCoordinator:
             for t in win.task_manager.list_tasks():
                 if t.state not in (TaskState.READY, TaskState.QUEUED, TaskState.PAUSED):
                     continue
+                if not t.url:
+                    continue
                 if any(
                     t.url == u or (u and (t.url in u or u in t.url)) for u in _urls
                 ):

@@ -2195,11 +2195,13 @@ class MainWindow(QMainWindow):
         url = self.action_bar.url_input.text().strip()
         if not gs.schedule_retry(url):
             return False
-        self.append_concise_log(
+        # [F12 전용] 재시도 안내는 카드·FAIL 요약이 맡는다 — TUI 중복 방지.
+        # 저수준 POT 가동 내역은 상세 로그로만 간다.
+        raw_log.raw(
+            "pot",
             log_emitter.emit_event("POT", "RUN", "POT",
                                    "bot-check detected — starting pot server, retrying once"),
-            is_status=True,
-            is_error=False,
+            to_tui=False,
         )
         if self._pot_manager.is_ready():
             self._run_pending_retry()
@@ -2290,7 +2292,10 @@ class MainWindow(QMainWindow):
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             info = data.get("info") or {}
             for t in self.task_manager.list_tasks():
-                if t.url == url or (url and (t.url in url or url in t.url)):
+                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
+                if not t.url or not url:
+                    continue
+                if t.url == url or (t.url in url or url in t.url):
                     t.title = str(info.get("title") or t.title or "")
                     t.author = str(info.get("uploader") or t.author or "")
                     t.platform = str(
@@ -2361,7 +2366,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "task_manager"):
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             for t in self.task_manager.list_tasks():
-                if t.url == url or (url and (t.url in url or url in t.url)):
+                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
+                if not t.url or not url:
+                    continue
+                if t.url == url or (t.url in url or url in t.url):
                     # [TaskCard] 카드 L3는 정규 요약으로 — 저수준 원문은 F12가 맡는다.
                     # 구 batch의 세련된 에러줄(err.summary)과 같은 문장이다.
                     try:
@@ -3541,8 +3549,10 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001 — 임포트 실패 시 원값
                 _resolve_pick_ids = None
             for t in self.task_manager.list_tasks():
+                if not t.url:
+                    continue
                 if t.url == first_url or (
-                    first_url and (t.url in first_url or first_url in t.url)
+                    t.url in first_url or first_url in t.url
                 ):
                     if _resolve_pick_ids is not None:
                         try:
@@ -3568,6 +3578,8 @@ class MainWindow(QMainWindow):
                 for t in self.task_manager.list_tasks():
                     batch = self.task_manager.batch_of_task(t.task_id)
                     if batch is None or batch.batch_id in seen:
+                        continue
+                    if not batch.source_url:
                         continue
                     if batch.source_url == first_url or (
                         first_url

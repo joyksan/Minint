@@ -511,9 +511,9 @@ class TestCardLines:
         _, _, l3, _ = render_task_card(t)
         assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
 
-    def test_title_falls_back_to_url(self) -> None:
-        t = DownloadTask(url="https://youtu.be/abc", task_id="abc")
-        assert render_task_card(t)[0] == f"{TUI_PREFIX}https://youtu.be/abc"
+    def test_title_falls_back_to_video_id(self) -> None:
+        t = DownloadTask(url="https://youtu.be/dQw4w9WgXcQ", task_id="abc")
+        assert render_task_card(t)[0] == f"{TUI_PREFIX}dQw4w9WgXcQ"
 
     def test_gutter_header_and_roles(self) -> None:
         from minint.ui.task_card_text import _header

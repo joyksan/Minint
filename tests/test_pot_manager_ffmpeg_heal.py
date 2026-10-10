@@ -30,6 +30,12 @@ def test_pot_worker_heal_missing_ffmpeg_success(monkeypatch):
         getattr(ev, "scope", "") == "FFMP" and getattr(ev, "status", "") == "OK"
         for ev, to_tui, is_err in notes
     ), f"ffmpeg 복구 성공 이벤트 미발행: {notes}"
+    # 복구 성공은 슬롯만 닫는다 — TUI 줄 없음, F12 증거 유지
+    restored = [
+        ev for ev, _, _ in notes if getattr(ev, "msg", "") == "ffmpeg restored"
+    ]
+    assert restored, "restored 이벤트가 없다"
+    assert all(getattr(ev, "close_slot", False) for ev in restored)
 
 
 def test_pot_worker_heal_missing_ffmpeg_failure(monkeypatch):
