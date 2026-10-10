@@ -320,6 +320,10 @@ class MainWindow(QMainWindow):
         # 같은 슬롯에 재시도한다 (4줄 유지). 성공·스킵·부분실패는 닫힘.
         self._last_dl_failed = False
         self._dl_epoch = 0
+        # [슬롯 세대 사용 여부] 첫 배치만 0세대(기본 ID) — 이후 새 배치는
+        # 항상 +1. key/seq None 판정으로 첫 배치를 가리면 _close_dl_batch
+        # (key/seq 초기화) 뒤 배치가 0세대로 되돌아 옛 블록을 덮는다.
+        self._dl_epoch_used = False
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
@@ -2649,11 +2653,14 @@ class MainWindow(QMainWindow):
             try:
                 # [슬롯 세대] 새 배치는 새 ID를 판다 (`dl_progress#N`).
                 # 고정 ID를 재사용하면 새 틱이 옛 블록 바를 제자리에서
-                # 덮는다 (실측: 4번째가 3번째 바를 잡아먹음). 같은 batch
-                # 재시작(녹화 중단 후 재개)은 세대를 유지하고 같은 슬롯을 쓴다.
-                # 첫 배치는 0세대(기본 ID 그대로, 하위 호환).
-                if last_key is not None or last_seq is not None:
+                # 덮는다 — detach는 버퍼만 굳히고 화면 태그는 남기므로
+                # surgical이 옛 블록을 고친다 (리사이즈 때야 바로잡힘).
+                # 같은 batch 재시작(중단 후 재개·전패 재시도)은 세대를
+                # 유지하고 같은 슬롯을 쓴다. 첫 배치만 0세대(기본 ID).
+                if getattr(self, "_dl_epoch_used", False):
                     self._dl_epoch = int(getattr(self, "_dl_epoch", 0) or 0) + 1
+                else:
+                    self._dl_epoch_used = True
                 self._last_dl_key = _key
                 self._last_dl_seq = current_seq
                 self._last_dl_aborted = False

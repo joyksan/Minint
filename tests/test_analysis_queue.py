@@ -343,6 +343,60 @@ def test_four_batches_keep_own_bars(qapp):
             win.deleteLater()
 
 
+def test_close_then_new_batch_bar_does_not_stick(qapp):
+    """닫기 후 새 배치 — 새 틱이 옛 블록 바를 덮지 않는다 (실측).
+
+    _close_dl_batch가 key/seq를 비우면 세대 가드가 다음 배치를 0세대로
+    되돌렸다. detach가 남긴 화면 태그에 surgical이 옛 블록을 고쳐, 새 바가
+    이전 바에 들러붙었다 (버퍼는 맞고 화면만 어긋나 리사이즈 때야 바로잡힘).
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.core.diagnostics.log_event import LogEvent
+    from minint.ui import log_mirror as lm
+
+    def _tick(win, cid, msg):
+        lm.render_concise(
+            SimpleNamespace(console=win.console),
+            LogEvent(stage="DL", status="RUN", scope="YT", msg=msg,
+                     component_id=cid, is_progress=True),
+            False,
+        )
+
+    def _text(win):
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        return win.te_concise.toPlainText()
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                _text(win)  # 시드 정착 — 비동기 시드가 뒤늦게 틱을 덮지 않게.
+                _tick(win, "dl_progress", "AAA-marker-1")
+                assert _text(win).count("AAA-marker-1") == 1
+                # 배치 닫기(ESC) 후 새 URL 배치 — detach됐어도 세대 유지.
+                win._close_dl_batch()
+                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                _text(win)  # 시드 정착.
+                bars = [e for e in win.console._buffer
+                        if (e.get("component_id") or "").startswith("dl_progress")]
+                assert [b.get("component_id") for b in bars] == [
+                    "dl_progress", "dl_progress#1"], bars
+                _tick(win, "dl_progress#1", "BBB-marker-2")
+                text = _text(win)
+                assert text.count("AAA-marker-1") == 1, text
+                assert text.count("BBB-marker-2") == 1, text
+                assert text.index("AAA-marker-1") < text.index("BBB-marker-2")
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
 def _vod_data():
     v = {"id": "136", "height": 720, "fps": 30, "tbr": 2500,
          "vcodec": "avc1.4d401f", "acodec": "none", "proto": "https",
