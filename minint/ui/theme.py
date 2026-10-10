@@ -102,6 +102,49 @@ QListWidget::item {{ padding: 3px 6px; border: none; }}
 QListWidget::item:hover {{ background-color: {BG_HOVER}; }}
 QListWidget::item:selected {{ background-color: #1d3a34; color: {ACCENT}; }}
 QSplitter::handle {{ background-color: {BORDER}; }}
+
+/* ── [v4.0.0 TaskCard] 4줄 고정 조판 및 순백 모노크롬 기호 버튼 스타일 ── */
+QFrame[tuiRole="task-card"] {{
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px dashed #202020;
+    padding: 0px;
+    margin: 0px;
+}}
+QScrollArea#task_list_scroll {{
+    background-color: transparent;
+    border: none;
+}}
+QPushButton[tuiRole="sym-btn"] {{
+    background-color: transparent;
+    border: none;
+    color: #ffffff;
+    font-family: 'Cascadia Mono', monospace;
+    font-size: 13px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    min-width: 18px;
+    max-height: 18px;
+}}
+QPushButton[tuiRole="sym-btn"]:hover {{
+    background-color: {BG_HOVER};
+    color: #ffffff;
+}}
+QPushButton[tuiRole="sym-btn"]:pressed {{
+    background-color: #333333;
+    color: {ACCENT};
+}}
+QPushButton[tuiRole="sym-btn"][variant="dim"] {{
+    color: #777777;
+}}
+QPushButton[tuiRole="sym-btn"][variant="dim"]:hover {{
+    color: #ffffff;
+    background-color: {BG_HOVER};
+}}
+QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
+    color: #ff7777;
+    background-color: #331818;
+}}
 """
 
 FRAME_QSS = f"""
@@ -485,3 +528,55 @@ BTN_SETTINGS_FONT_QSS = BTN_NEUTRAL_QSS # 설정 (중립)
 BTN_EXIT_DANGER_QSS = BTN_DANGER_QSS    # 종료 확인 (에러 아웃라인)
 BTN_GRID_QSS = BTN_NEUTRAL_QSS          # 쿠키 소스 그리드
 BTN_CLOSE_QSS = BTN_NEUTRAL_QSS         # 다이얼로그 닫기
+
+### ── [v4.0.0 TaskCard] 4줄 고정 조판 및 순백 모노크롬 기호 버튼 SSOT ──
+TASK_CARD_H = int(4 * TUI_ROW_H)         # 72px 고정 높이 (ADR-17-02)
+SYM_BTN_WHITE = "#ffffff"                # 순백 모노크롬 기본 기호색
+SYM_BTN_DIM = "#777777"                  # 딤 기호색
+
+TUI_SYM_BTN_QSS = f"""
+QPushButton[tuiRole="sym-btn"] {{
+    background-color: transparent;
+    border: none;
+    color: {SYM_BTN_WHITE};
+    font-family: 'Cascadia Mono', monospace;
+    font-size: 13px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    min-width: 18px;
+    max-height: 18px;
+}}
+QPushButton[tuiRole="sym-btn"]:hover {{
+    background-color: {BG_HOVER};
+    color: #ffffff;
+}}
+QPushButton[tuiRole="sym-btn"]:pressed {{
+    background-color: #333333;
+    color: {ACCENT};
+}}
+QPushButton[tuiRole="sym-btn"][variant="dim"] {{
+    color: {SYM_BTN_DIM};
+}}
+QPushButton[tuiRole="sym-btn"][variant="dim"]:hover {{
+    color: #ffffff;
+    background-color: {BG_HOVER};
+}}
+QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
+    color: #ff7777;
+    background-color: #331818;
+}}
+"""
+
+TASK_CARD_QSS = """
+QFrame[tuiRole="task-card"] {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px dashed #202020;
+    padding: 0px;
+    margin: 0px;
+}
+QScrollArea#task_list_scroll {
+    background-color: transparent;
+    border: none;
+}
+"""
