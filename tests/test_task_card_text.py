@@ -15,7 +15,6 @@ from minint.ui.task_card_text import (
     button_zones,
     card_spans,
     display_id,
-    infer_kind,
     noop_actions,
     render_button_row,
     render_buttons,
@@ -98,25 +97,6 @@ class TestSpecCodecs:
         t.acodec = ""
         line = render_task_card(t)[1]
         assert "none" not in line.lower()
-
-
-class TestInferKind:
-    def test_explicit_wins(self) -> None:
-        assert infer_kind("https://youtu.be/abc", {"kind": "live"}) == "live"
-        assert infer_kind("https://youtu.be/abc", {"kind": "SHORTS"}) == "shorts"
-
-    def test_url_patterns(self) -> None:
-        assert infer_kind("https://www.youtube.com/shorts/abc123XYZ78", {}) == "shorts"
-        assert infer_kind("https://www.youtube.com/live/abc123XYZ78", {}) == "live"
-        assert infer_kind("https://chzzk.naver.com/live/abc", {}) == "live"
-        assert infer_kind("https://chzzk.naver.com/video/9999", {}) == "vod"
-
-    def test_is_live_flag(self) -> None:
-        assert infer_kind("https://youtu.be/abc", {"is_live": True}) == "live"
-
-    def test_default_vod(self) -> None:
-        assert infer_kind("https://youtu.be/abc", {}) == "vod"
-        assert infer_kind("", {}) == "vod"
 
 
 class TestKindRoles:

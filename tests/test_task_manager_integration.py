@@ -275,7 +275,15 @@ class TestCardActionDispatch:
         win.ctrl._set_analyzing(True)
         win.base_anim_url = target_url
         win.on_analyze_success(
-            {"info": {"title": "숏츠", "uploader": "채널"}, "v_list": [], "a_list": []}
+            {
+                "info": {
+                    "title": "숏츠",
+                    "uploader": "채널",
+                    "media_type": "short",
+                },
+                "v_list": [],
+                "a_list": [],
+            }
         )
         qapp.processEvents()
 

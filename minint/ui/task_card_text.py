@@ -50,33 +50,6 @@ _KIND_ROLE = {
     "PLAYLIST": "kind_playlist",
 }
 
-# 알려진 종류 — infer_kind가 보증하는 값 집합
-_KNOWN_KINDS = frozenset({"vod", "shorts", "clip", "live", "playlist"})
-
-
-def infer_kind(url: str, info: dict | None) -> str:
-    """URL·info에서 종류 추론 — 분석기가 kind를 안 줘도 VOD로 뭉개지 않는다.
-
-    명시(info kind) > URL 패턴 > 기본 vod 순. 대소문자 무관, 항상 소문자 반환.
-    """
-    info = info or {}
-    explicit = str(info.get("kind") or "").strip().lower()
-    if explicit in _KNOWN_KINDS:
-        return explicit
-    try:
-        from urllib.parse import urlsplit
-
-        path = urlsplit(url or "").path.lower()
-    except Exception:  # noqa: BLE001 — 파싱 실패 시 기본값
-        path = ""
-    if "/shorts/" in path:
-        return "shorts"
-    if "/clip/" in path:
-        return "clip"
-    if info.get("is_live") or "/live/" in path:
-        return "live"
-    return explicit if explicit else "vod"
-
 # 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
 _FORMAT_LIVE_STATES = frozenset(
     {TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY}

@@ -2287,8 +2287,6 @@ class MainWindow(QMainWindow):
 
         # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이
         if hasattr(self, "task_manager"):
-            from minint.ui.task_card_text import infer_kind
-
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             info = data.get("info") or {}
             for t in self.task_manager.list_tasks():
@@ -2304,7 +2302,9 @@ class MainWindow(QMainWindow):
                         else (t.platform or "")
                     )
                     t.resolution = str(info.get("resolution") or t.resolution or "")
-                    t.kind = infer_kind(url, info) or t.kind or "vod"
+                    # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
+                    # _media_kind_for_display가 info 플래그→labs 순으로 판정한다.
+                    t.kind = _media_kind_for_display(url, info, data) or t.kind or ""
                     t.format_id = str(info.get("format_id") or t.format_id or "")
                     t.info = dict(info)
                     try:
@@ -3348,17 +3348,23 @@ class MainWindow(QMainWindow):
             pass
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
+        # 종류는 탭 확정(shorts)만 단언하고 나머지는 표시 SSOT에 맡긴다.
         try:
             if durls and hasattr(self, "enqueue_urls_to_task_manager"):
                 _titles = {}
+                _kinds = {}
                 for e in (entries or []):
                     _u = (e.get("url") or "").strip()
                     _t = (e.get("title") or "").strip()
                     if _u and _t:
                         _titles[_u] = _t
+                    if _u and str(e.get("kind") or "") == "shorts":
+                        _kinds[_u] = "shorts"
                 for _t in self.enqueue_urls_to_task_manager(durls):
                     if not _t.title and _t.url in _titles:
                         _t.title = _titles[_t.url]
+                    if not _t.kind and _t.url in _kinds:
+                        _t.kind = _kinds[_t.url]
         except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
             pass
         self.update_ui_state()
