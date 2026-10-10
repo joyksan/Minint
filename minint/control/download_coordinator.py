@@ -246,6 +246,16 @@ class DownloadCoordinator:
 
         # [v4.0.0 TaskCard] 다운로드 시작 시 TaskManager 태스크 상태 DOWNLOADING 전이
         # 배치는 전원 매칭 (단일은 첫 URL과 동일 결과)
+        # [재시도 계승] FAILED/ABORTED도 기동 명단에 — retry_task와 같은 집합.
+        # 상태머신은 FAILED/ABORTED→DOWNLOADING을 허용한다 (재시도). 빼면
+        # 재시도가 미매칭→epoch 종자로 빠져 카드 밖에 고아 줄을 낳는다.
+        _STARTABLE = (
+            TaskState.READY,
+            TaskState.QUEUED,
+            TaskState.PAUSED,
+            TaskState.FAILED,
+            TaskState.ABORTED,
+        )
         started_task = None
         started_tasks: list = []
         if hasattr(win, "task_manager") and first_url:
@@ -254,7 +264,7 @@ class DownloadCoordinator:
             except Exception:  # noqa: BLE001 — 목록 실패 시 첫 URL만
                 _urls = [first_url]
             for t in win.task_manager.list_tasks():
-                if t.state not in (TaskState.READY, TaskState.QUEUED, TaskState.PAUSED):
+                if t.state not in _STARTABLE:
                     continue
                 if not t.url:
                     continue

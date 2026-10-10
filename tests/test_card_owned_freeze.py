@@ -139,3 +139,33 @@ class TestRedundantAnalysisSkipped:
 
         assert called == []
         assert win.ctrl.state.analyzing is False
+
+
+class TestRetryStaysOnCard:
+    """FAILED/ABORTED 재시작은 카드 경로 — epoch 종자 없이 카드만 그린다.
+
+    기동 명단에서 빠지면 미매칭→epoch 종자 2줄 + 태스크 없는 워커로
+    빠져 카드 밖에 고아 줄을 낳았다 (재시도 실측).
+    """
+
+    @pytest.mark.parametrize("state", [TaskState.FAILED, TaskState.ABORTED])
+    def test_retry_owned_emits_no_epoch_seed(self, win, qapp, monkeypatch, state) -> None:
+        url = "https://youtu.be/retry_owned"
+        t = DownloadTask(url=url, task_id="t_retry", state=state)
+        t.title = "retry title"
+        win.task_manager.add_task(t, auto_start=False)
+        win.extracted_data = {"info": {}}
+        monkeypatch.setattr(win, "_attach_live_info", lambda targets: targets)
+        spawned: list = []
+        monkeypatch.setattr(
+            win.ctrl, "spawn_worker", lambda *a, **k: spawned.append((a, k))
+        )
+        _settle(qapp)
+        before = len(_epoch_freeze_entries(win))
+
+        win.download_coord._start_download([url], "auto", "auto")
+        _settle(qapp)
+
+        assert t.state == TaskState.DOWNLOADING
+        assert spawned and spawned[0][0][1].get("task_id") == "t_retry"
+        assert len(_epoch_freeze_entries(win)) == before
