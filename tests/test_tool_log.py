@@ -180,9 +180,11 @@ def test_apply_post_opts_audio_codec_matrix():
     mp3 = _apply_post_opts({}, {"audio_only": True, "container": "mp3"})
     assert {"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
             "preferredquality": "2"} in mp3["postprocessors"]
+    assert mp3.get("final_ext") == "mp3"
     m4a = _apply_post_opts({}, {"audio_only": True, "container": "m4a"})
     assert next(p for p in m4a["postprocessors"]
                 if p["key"] == "FFmpegExtractAudio")["preferredcodec"] == "m4a"
+    assert m4a.get("final_ext") == "m4a"
     legacy = _apply_post_opts({}, {"audio_only": True, "container": "mp4"})
     assert next(p for p in legacy["postprocessors"]
                 if p["key"] == "FFmpegExtractAudio")["preferredcodec"] == "mp3"
@@ -192,6 +194,7 @@ def test_apply_post_opts_audio_codec_matrix():
     mkv = _apply_post_opts({}, {"audio_only": True, "container": "mkv"})
     assert [p for p in mkv["postprocessors"]
             if p["key"] == "FFmpegExtractAudio"] == []
+    assert mkv.get("final_ext") == "mkv"
     remux = [p for p in mkv["postprocessors"]
              if p["key"] == "FFmpegVideoRemuxer"]
     assert remux and remux[0]["preferedformat"] == "mkv"
@@ -200,6 +203,9 @@ def test_apply_post_opts_audio_codec_matrix():
             if p["key"] == "FFmpegExtractAudio"] == []
     assert [p for p in off["postprocessors"]
             if p["key"] == "FFmpegVideoRemuxer"] == []
+    assert "final_ext" not in off
+    keep = _apply_post_opts({}, {"audio_only": True, "container": "webm"})
+    assert "final_ext" not in keep
 
 
 def test_apply_post_opts_thumbnail_writes_file():

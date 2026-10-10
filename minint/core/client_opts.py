@@ -61,12 +61,19 @@ def _apply_post_opts(opts, cfg):
         elif codec in ("m4a", "mp4a", "aac"):
             pp.append({"key": "FFmpegExtractAudio",
                        "preferredcodec": "m4a", "preferredquality": "192"})
+            # [skip] 최종 .m4a를 본다 — 소스(.webm)는 변환 후 지워져
+            # final_ext 없이는 "이미 있음"을 못 맞추고 매번 다시 받는다
+            # (벤더: "Expected final extension; used to detect when the
+            # file was already downloaded"). 명중 시 hook 없이 skip 마감.
+            opts["final_ext"] = "m4a"
         else:
             # [mp3 VBR] 고정 192k CBR을 폐지 — 음질 기반 가변 비트레이트
             # (`-q:a 2`, 투명 수준). 트랜스코딩에 고정 수를 박으면 원본
             # 비트레이트와 무관하게 천장이 생긴다 (2026-10-10 사용자 지적).
             pp.append({"key": "FFmpegExtractAudio",
                        "preferredcodec": "mp3", "preferredquality": "2"})
+            # [skip] m4a와 동형 — 최종 .mp3을 본다.
+            opts["final_ext"] = "mp3"
 
     # [A-5] mkv 오디오 — opus/AAC 둘 다 마트료시카에 담겨 무손실 리먹스.
     # 썸네일 임베드보다 먼저 와야 최종 .mkv에 박힌다.
@@ -74,6 +81,8 @@ def _apply_post_opts(opts, cfg):
             and str(cfg.get("container") or "").strip().lower() == "mkv"
             and not _has("FFmpegVideoRemuxer")):
         pp.append({"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"})
+        # [skip] 리먹스 산출물 .mkv를 본다 (위와 동형).
+        opts["final_ext"] = "mkv"
 
     if cfg.get("embed_subtitles"):
         langs = str(cfg.get("subtitle_langs") or "all").strip() or "all"
