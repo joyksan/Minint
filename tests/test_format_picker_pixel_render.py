@@ -619,3 +619,40 @@ class TestNormalizeAudioFormats:
         before = [dict(f) for f in a_list]
         normalize_audio_formats(a_list)
         assert a_list == before
+
+
+class TestPickerGapGeometry:
+    """구분 슬롯 수직선 기하 — 클릭 판정과 같은 산식 단일 출처."""
+
+    def test_dual_gap_is_middle_of_blank_slot(self) -> None:
+        from minint.core.media import (
+            PICKER_COLUMN_GAP,
+            PICKER_MARKER_SLOTS,
+            _row_width,
+            format_picker_table,
+            picker_audio_start,
+            picker_dual_widths,
+            picker_gap_char,
+        )
+
+        v, a = _sample()
+        gap = picker_gap_char(v, a)
+        assert gap is not None
+        vw, _aw = picker_dual_widths(v, a)
+        vb = _row_width(vw)
+        # 슬롯 [M+vb, M+vb+2) 의 가운데 경계 (첫 칸 뒤)
+        assert gap == PICKER_MARKER_SLOTS + vb + PICKER_COLUMN_GAP // 2
+        assert gap == picker_audio_start(v, a) - PICKER_MARKER_SLOTS - 1
+        # 그 경계 양옆은 모든 데이터행에서 공백이다
+        lines, _, _ = format_picker_table(v, a, "video", 0, 0)
+        rows = [x for x in lines if x.lstrip().startswith(">")]
+        assert rows
+        for x in rows:
+            assert x[gap - 1] == " " and x[gap] == " "
+
+    def test_no_gap_for_combined_audio_empty(self) -> None:
+        from minint.core.media import picker_gap_char
+
+        assert picker_gap_char([], []) is None
+        v, _a = _sample()
+        assert picker_gap_char(v, [], audio_only=True) is None
