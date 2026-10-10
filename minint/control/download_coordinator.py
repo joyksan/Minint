@@ -264,6 +264,9 @@ class DownloadCoordinator:
             (win.extracted_data.get("info") or {}).get("is_live")
             or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
         )
+        # [TaskCard 중복 제거] 태스크 소유 VOD는 카드가 진행줄을 갖는다 —
+        # epoch 시드 2종을 생략한다. LIVE·미매칭은 구 경로 그대로 둔다.
+        _task_owned = started_task is not None and not live_hint
 
         from minint.pipeline.progress_emitter_service import (
             batch_slot_for_epoch,
@@ -292,13 +295,14 @@ class DownloadCoordinator:
                 bar_frac=0.0,
             )
         _seed.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _seed,
-            to_tui=True,
-            component_id=dl_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
+        if not _task_owned:
+            raw_log.raw(
+                "dl",
+                _seed,
+                to_tui=True,
+                component_id=dl_slot_for_epoch(_epoch),
+                is_progress=True,
+            )
 
         from minint.pipeline.finalizer_handler import (
             format_live_in_progress_msg,
@@ -325,13 +329,14 @@ class DownloadCoordinator:
             bar_frac=None,
         )
         _progress_seed.is_continuation = True
-        raw_log.raw(
-            "dl",
-            _progress_seed,
-            to_tui=True,
-            component_id=batch_slot_for_epoch(_epoch),
-            is_progress=True,
-        )
+        if not _task_owned:
+            raw_log.raw(
+                "dl",
+                _progress_seed,
+                to_tui=True,
+                component_id=batch_slot_for_epoch(_epoch),
+                is_progress=True,
+            )
 
         win.update_ui_state()
 
@@ -339,8 +344,8 @@ class DownloadCoordinator:
         try:
             worker_cfg["_slot_epoch"] = _epoch
             # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
-            # 태스크 슬롯으로 귀속된다. 없으면 epoch 호환 유지.
-            if started_task is not None:
+            # 태스크 슬롯으로 귀속된다. LIVE·미매칭은 epoch 호환 유지.
+            if started_task is not None and not live_hint:
                 worker_cfg["task_id"] = started_task.task_id
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
             pass
@@ -354,8 +359,8 @@ class DownloadCoordinator:
             audio_desc="",
             live_session_stats=win._live_session_stats,
         )
-        # [TaskCard] 기동 시 카드 4줄 시드 (실패해도 다운로드는 계속)
-        if started_task is not None:
+        # [TaskCard] 기동 시 카드 4줄 시드 (LIVE 제외 — 구 경로 유지, 실패해도 다운로드는 계속)
+        if started_task is not None and not live_hint:
             try:
                 from minint.ui.task_card_console import seed_task_card
 

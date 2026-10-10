@@ -35,27 +35,39 @@ def task_id_from_slot(component_id: str | None) -> str | None:
     return None
 
 
-def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 4줄 시드 — 같은 태스크 재시드는 제자리 갱신이 된다."""
-    refresh_task_card(console, task)
-
-
-def refresh_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 4줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다."""
+def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool) -> None:
+    """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_task_card(task)
     spans = card_spans(task)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
             component_id=card_line_id(task.task_id, n),
-            is_progress=True,
+            is_progress=is_progress,
             no_wrap=True,
             spans=list(line_spans),
         )
 
 
+def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
+    """카드 4줄 시드 — 첫 기록은 무조건 쓴다."""
+    _write_lines(console, task, True)
+
+
+def refresh_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
+    """카드 4줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다.
+
+    시드된 적 없는 카드면 손대지 않는다 (LIVE 등 구 경로 보호).
+    """
+    if card_line_id(task.task_id, 1) not in console._progress_lines:
+        return
+    _write_lines(console, task, True)
+
+
 def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """3행(진행 바)만 제자리 갱신 — 고빈도 틱 경로용."""
+    """3행(진행 바)만 제자리 갱신 — 고빈도 틱 경로용 (미시드는 무시)."""
+    if card_line_id(task.task_id, 1) not in console._progress_lines:
+        return
     lines = render_task_card(task)
     spans = card_spans(task)
     console.append(
@@ -68,14 +80,7 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
 
 
 def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 마감 — 진행 추적을 풀고 히스토리로 굳힌다."""
-    lines = render_task_card(task)
-    spans = card_spans(task)
-    for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
-        console.append(
-            line,
-            component_id=card_line_id(task.task_id, n),
-            is_progress=False,
-            no_wrap=True,
-            spans=list(line_spans),
-        )
+    """카드 마감 — 진행 추적을 풀고 히스토리로 굳힌다 (미시드는 무시)."""
+    if card_line_id(task.task_id, 1) not in console._progress_lines:
+        return
+    _write_lines(console, task, False)

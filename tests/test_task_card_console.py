@@ -119,6 +119,22 @@ class TestBarUpdate:
         assert "55%" in l3["msg"]
 
 
+class TestUnseededGuards:
+    def test_refresh_finalize_bar_ignore_unseeded(self, qapp) -> None:
+        from minint.ui.task_card_console import update_task_bar
+
+        console = _console()
+        task = _task(state=TaskState.PAUSED)
+        refresh_task_card(console, task)
+        finalize_task_card(console, task)
+        update_task_bar(console, task)
+        assert not [
+            e
+            for e in console._buffer
+            if (e.get("component_id") or "").startswith("card_")
+        ]
+
+
 class TestFinalize:
     def test_finalize_locks_history(self, qapp) -> None:
         console = _console()

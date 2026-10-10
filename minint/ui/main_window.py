@@ -2172,6 +2172,13 @@ class MainWindow(QMainWindow):
                         except InvalidStateTransitionError:
                             t.state = TaskState.READY
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
+                    # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
+                    try:
+                        from minint.ui.task_card_console import seed_task_card
+
+                        seed_task_card(self.console, t)
+                    except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                        pass
 
     def on_analyze_error(self, err):
         """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
@@ -2197,6 +2204,13 @@ class MainWindow(QMainWindow):
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+                    # [TaskCard] FAILED 카드 시드 — 빈 트랙 + 에러 + 7버튼
+                    try:
+                        from minint.ui.task_card_console import seed_task_card
+
+                        seed_task_card(self.console, t)
+                    except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                        pass
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
         self._close_pick()

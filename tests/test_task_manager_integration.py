@@ -137,10 +137,29 @@ class TestActionBarToTaskManagerWiring:
         assert task.state == TaskState.READY
         assert task.title == "싱글 비디오"
 
-        # 3) 다운로드 시작 시 DOWNLOADING 전이
-        with patch.object(win.ctrl, "spawn_worker", return_value=None):
+        # 2b) READY 카드 시드 — 빈 트랙 + 7버튼 4줄
+        card_ids = {
+            e.get("component_id")
+            for e in win.console._buffer
+            if (e.get("component_id") or "").startswith("card_")
+        }
+        assert card_ids >= {
+            f"card_{task.task_id}#l1",
+            f"card_{task.task_id}#l2",
+            f"card_{task.task_id}#l3",
+            f"card_{task.task_id}#l4",
+        }
+
+        # 3) 다운로드 시작 시 DOWNLOADING 전이 (+ worker_cfg 태스크 스탬프)
+        spawned: dict = {}
+
+        def _capture(*args, **kwargs):
+            spawned["cfg"] = args[1] if len(args) > 1 else kwargs.get("worker_cfg")
+
+        with patch.object(win.ctrl, "spawn_worker", _capture):
             win.download_coord._start_download([target_url], "auto", "auto")
             qapp.processEvents()
+        assert spawned["cfg"]["task_id"] == task.task_id
         assert task.state == TaskState.DOWNLOADING
 
         # 4) 진행률 틱 반영 검증 (실 파이프라인처럼 component_id 귀속)
