@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>Minint Task UI — Final 4-Line Specification (Candidate A + ↗ Unified)</title>
+<title>Minint Task UI — Final 4-Line Specification (Candidate A + ASCII Buttons)</title>
 <style>
   :root {
     --bg-window: #0d0d0d;
-    --bg-surface: #141414;
-    --bg-hover: #222222;
-    --fg-text: #e8eaed;
+    --bg-surface: #1a1a1a;
+    --bg-hover: #252526;
+    --fg-text: #cccccc;
     --fg-dim: #808592;
     --fg-struct: #5f6a72;
     --border: #282828;
@@ -22,13 +22,16 @@
     --bar-filled: #e5e5e5;
     --bar-empty: #383838;
     --bar-head: #00d8b4;
-    
-    /* 리드 ▪·해상도 전용색 (palette.html LOG_COLOR_CARD_LEAD) */
-    --card-lead: #a9b8d0;
 
-    /* 순백 모노크롬 (Pure White Monochrome) */
-    --sym-white: #ffffff;
-    --sym-dim: #777777;
+    /* 플랫폼 태그 브랜드색 (theme.py LOG_COLOR_TAG_* — 에러/상태색과 별개) */
+    --tag-yt: #FF0000;
+    --tag-chz: #00FFA3;
+    
+    /* 리드 ▪·해상도 전용색 (theme.py LOG_COLOR_CARD_LEAD) */
+    --card-lead: #ffffff;
+
+    /* 휴지 상태 뮤트 화이트 (LOG_COLOR_INFO #b0b6bc — 호버에서만 순백) */
+    --sym-white: #b0b6bc;
   }
 
   * { box-sizing: border-box; }
@@ -134,7 +137,7 @@
 
   .line {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     height: 22px;
     white-space: pre;
   }
@@ -145,13 +148,15 @@
     text-align: right;
     padding-right: 8px;
   }
-  .gutter.yt { color: var(--error); }
-  .gutter.chz { color: var(--accent-live); }
+  .gutter.yt { color: var(--tag-yt); }
+  .gutter.chz { color: var(--tag-chz); }
   .gutter.empty { color: transparent; }
   
   .sep {
-    color: var(--fg-struct);
-    padding-right: 10px;
+    width: 1px;
+    align-self: stretch;
+    background: var(--sym-white);
+    margin-right: 10px;
     user-select: none;
   }
 
@@ -172,8 +177,6 @@
   .spec-kind.vod { color: var(--accent-vod); }
   .spec-kind.live { color: var(--accent-live); }
   .spec-codec { color: var(--fg-dim); margin-right: 8px; }
-  .spec-ids { color: var(--accent-id); margin-right: 6px; }
-  .spec-lang { color: var(--accent-id); }
 
   /* 3행 진행률 바 요소 */
   .progress-bar-wrap {
@@ -182,9 +185,12 @@
     margin-right: 8px;
   }
   .p-fill { color: var(--bar-filled); }
+  .p-fill.pause { color: var(--warn); }
   .p-head { color: var(--bar-head); }
+  .p-head.pause { color: var(--warn); }
   .p-empty { color: var(--bar-empty); }
   .p-pct { color: var(--fg-text); font-weight: bold; margin-right: 6px; }
+  .p-pct.pause { color: var(--warn); }
   .p-dot { color: var(--fg-struct); margin: 0 6px; }
   .p-speed { color: var(--fg-text); }
   .p-status { color: #b0b6bc; }
@@ -194,13 +200,21 @@
 
   /* ──────────────────────────────────────────────────────────
      순백 모노크롬 기호 버튼 (Pure White Monochrome Glyphs)
-     간격: gap: 20px (또렷한 터미널 고정폭 간격)
-     폴더/위치 기호: ↗
+     간격: gap 1ch (한 칸) + 들여쓰기 0 — 1행 채널 대괄호와 세로 정렬
+     ASCII 7버튼 상시 병기 (dim 없음 — 해당 없음은 무반응 no-op):
+     [&gt;] 개시/재생 · [P] 일시정지(다운로드 중에만 1슬롯 교체) · [R] 재시도 ·
+     [/] 폴더 · [=] 로그 · [url] URL복사 · [fmt] 포맷(대기에서만 동작) · [x] 제거
+     슬롯 고정, 전 상태 동일 순서
+     PAUSED 바만 warn(#e5c07b) 착색 — 나머지는 모노크롬 유지
+     폴더 기호: ./ (경로 표기 차용)
+     세로선: ASCII │가 아닌 CSS 렌더 흰색 1px 선 (.sep)
      ────────────────────────────────────────────────────────── */
   .glyph-bar {
     display: flex;
     align-items: center;
-    gap: 20px;
+    justify-content: flex-start;
+    gap: 1ch;
+    margin-left: 0;
     font-family: 'Cascadia Mono', monospace;
   }
 
@@ -209,7 +223,7 @@
     border: none;
     font-family: inherit;
     font-size: 13.5px;
-    padding: 2px 6px;
+    padding: 0;
     cursor: pointer;
     border-radius: 2px;
     color: var(--sym-white);
@@ -223,16 +237,10 @@
   .sym-btn:hover {
     background: #252526;
     color: #ffffff;
-    box-shadow: 0 0 6px rgba(255,255,255,0.25);
+    box-shadow: 0 0 6px rgba(255,255,255,0.15);
   }
   .sym-btn:active {
     color: var(--accent);
-  }
-  .sym-btn.dim {
-    color: var(--sym-dim);
-  }
-  .sym-btn.dim:hover {
-    color: #ffffff;
   }
   .sym-btn.danger:hover {
     color: #ff7777;
@@ -248,31 +256,19 @@
     color: #aaa;
   }
   .callout b { color: #fff; }
-  .state-badge {
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 2px;
-    margin-right: 8px;
-    font-weight: bold;
-    display: inline-block;
-  }
-  .state-badge.ready { background: #1a2924; color: #4ec9b0; }
-  .state-badge.run   { background: #162438; color: #7aa2f7; }
-  .state-badge.done  { background: #142e26; color: #00d8b4; }
-  .state-badge.pause { background: #332b16; color: #e5c07b; }
-  .state-badge.fail  { background: #361c1e; color: #e06c75; }
 </style>
 </head>
 <body>
 
-<h1>Minint Task — Final 4-Line Specification (Candidate A + ↗ Unified)</h1>
+<h1>Minint Task — Final 4-Line Specification (Candidate A + ASCII Buttons)</h1>
 <p class="desc">
   선생님 확정 사양: ① <b>후보 A 채택</b> (대기 중에도 <code>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ · ready · [ID]</code> 빈 트랙 선행 렌더로 4행 고정 높이 보존)<br>
-  ② <b>폴더 기호 <code>↗</code> 전면 적용</b>: 대기 중(저장 위치 변경) · 다운로드 중(폴더 열기) · 완료(폴더 열기) 전 구간 일관성 확보
+  ② <b>ASCII 7버튼 상시 병기</b> (dim 없음 — 해당 없음은 무반응): <code>[&gt;]</code>개시/재생 · <code>[R]</code>재시도 · <code>[/]</code>폴더 · <code>[=]</code>로그 · <code>[url]</code>URL복사 · <code>[fmt]</code>포맷 · <code>[x]</code>제거<br>
+  ③ <b><code>[&gt;]</code>↔<code>[P]</code> 토글</b>: 다운로드 중일 때만 1슬롯이 <code>[P]</code>일시정지로 교체, 나머지 상태는 전부 <code>[&gt;]</code> (실패에선 재시도 의미)
 </p>
 
 <!-- ========================================================================================== -->
-<!-- SECTION 1: 5대 상태별 4줄 체재 최종 조판 (후보 A + ↗ 일관 적용) -->
+<!-- SECTION 1: 5대 상태별 4줄 체재 최종 조판 (후보 A + ASCII 버튼) -->
 <!-- ========================================================================================== -->
 <div class="section-title">5대 상태별 최종 4줄 레이아웃 뷰</div>
 
@@ -284,29 +280,28 @@
   <div class="content">
     <div class="console-body">
 
-      <!-- 1. 분석 완료 / 다운로드 대기 중 (후보 A 적용 + ↗ 저장위치 변경) -->
+      <!-- 1. 분석 완료 / 다운로드 대기 중 (후보 A 적용 + ./ 저장위치 변경) -->
       <div class="task-block">
         <div class="line">
           <div class="gutter yt">YOUTUBE</div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="state-badge ready">READY</span>
             <span class="author">[Studio 4SHOP]</span> · <span class="title">지하 70m에 승강장이 있는 일본의 기묘한 역 도아이역</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="card-lead">▪ 1080p60  </span>
             <span class="spec-kind vod">VOD</span>
-            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251) [ko]</span>
+            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251)</span>
           </div>
         </div>
         <!-- 3행: 후보 A — 빈 트랙 렌더로 4행 고정 -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="progress-bar-wrap"><span class="p-empty">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span></span>
             <span class="p-status ready">ready</span>
@@ -314,43 +309,45 @@
             <span class="p-vid-orig">[k9Xm2P80aL]</span>
           </div>
         </div>
-        <!-- 4행: 대기 중 버튼 (▷   ⌥   ↗   ✕) -->
+        <!-- 4행: 대기 중 버튼 ([>] [R] [/] [=] [url] [fmt] [x]) -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <div class="glyph-bar">
-              <button class="sym-btn" title="다운로드 시작 (Enter)">▷</button>
-              <button class="sym-btn" title="포맷/옵션 선택 (Format)">⌥</button>
-              <button class="sym-btn" title="이 작업의 저장 위치 변경 (Select folder)">↗</button>
-              <button class="sym-btn danger dim" title="대기열에서 제거 (Esc)">✕</button>
+              <button class="sym-btn" title="다운로드 시작 (Enter)">[&gt;]</button>
+              <button class="sym-btn" title="다시 받기 (받을 내용이 아직 없음 — 반응 없음)">[R]</button>
+              <button class="sym-btn" title="이 작업의 저장 위치 변경 (Select folder)">[/]</button>
+              <button class="sym-btn" title="이 작업 로그 보기 (Task Log)">[=]</button>
+              <button class="sym-btn" title="원본 URL 복사 (Copy URL)">[url]</button>
+              <button class="sym-btn" title="포맷/옵션 선택 (Format)">[fmt]</button>
+              <button class="sym-btn danger" title="대기열에서 제거 (Esc)">[x]</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 2. 다운로드 중 ( ❙❙   ↗   ✕ ) -->
+      <!-- 2. 다운로드 중 ( [P] [R] [/] [=] [url] [fmt] [x] ) -->
       <div class="task-block">
         <div class="line">
           <div class="gutter yt">YOUTUBE</div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="state-badge run">DOWNLOADING</span>
             <span class="author">[Studio 4SHOP]</span> · <span class="title">지하 70m에 승강장이 있는 일본의 기묘한 역 도아이역</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="card-lead">▪ 1080p60  </span>
             <span class="spec-kind vod">VOD</span>
-            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251) [ko]</span>
+            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251)</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="progress-bar-wrap"><span class="p-fill">━━━━━━</span><span class="p-head">╸</span><span class="p-empty">┈┈┈┈┈┈┈┈┈</span></span>
             <span class="p-pct">45%</span>
@@ -362,42 +359,45 @@
             <span class="p-vid-orig">[k9Xm2P80aL]</span>
           </div>
         </div>
-        <!-- 4행: 다운로드 중 버튼 (❙❙   ↗   ✕) -->
+        <!-- 4행: 다운로드 중 버튼 ([P] [R] [/] [=] [url] [fmt] [x]) -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <div class="glyph-bar">
-              <button class="sym-btn" title="다운로드 일시정지 (Pause)">❙❙</button>
-              <button class="sym-btn" title="다운로드 중인 저장 폴더 열기 (Explorer)">↗</button>
-              <button class="sym-btn danger dim" title="다운로드 취소/중단 (Abort)">✕</button>
+              <button class="sym-btn" title="다운로드 일시정지 (Pause)">[P]</button>
+              <button class="sym-btn" title="처음부터 다시 받기 (실행 중에는 불가 — 반응 없음)">[R]</button>
+              <button class="sym-btn" title="다운로드 중인 저장 폴더 열기 (Explorer)">[/]</button>
+              <button class="sym-btn" title="이 작업 로그 보기 (Task Log)">[=]</button>
+              <button class="sym-btn" title="원본 URL 복사 (Copy URL)">[url]</button>
+              <button class="sym-btn" title="포맷 변경 (실행 중에는 불가 — 반응 없음)">[fmt]</button>
+              <button class="sym-btn danger" title="다운로드 취소/중단 (Abort)">[x]</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 3. 다운로드 완료 ( ▶   ↗   ⟳   ✕ ) -->
+      <!-- 3. 다운로드 완료 ( [>] [R] [/] [=] [url] [fmt] [x] ) -->
       <div class="task-block">
         <div class="line">
           <div class="gutter yt">YOUTUBE</div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="state-badge done">DONE</span>
             <span class="author">[psyquokka]</span> · <span class="title">RIP in Peace SpiderBae #inugamikorone #hakosbaelz</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="card-lead">▪ 1920p24  </span>
             <span class="spec-kind shorts">SHORTS</span>
-            <span class="spec-codec">AV1 1.3M · OPUS 137k (399+251) [en]</span>
+            <span class="spec-codec">AV1 1.3M · OPUS 137k (399+251)</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="progress-bar-wrap"><span class="p-fill">━━━━━━━━━━━━━━━━</span></span>
             <span class="p-pct">100%</span>
@@ -407,34 +407,36 @@
             <span class="p-vid-orig">[nmHCDonvOSY]</span>
           </div>
         </div>
-        <!-- 4행: 완료 버튼 (▶   ↗   ⟳   ✕) -->
+        <!-- 4행: 완료 버튼 ([>] [R] [/] [=] [url] [fmt] [x]) -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <div class="glyph-bar">
-              <button class="sym-btn" title="완료 파일 즉시 실행/재생 (Play)">▶</button>
-              <button class="sym-btn" title="저장 폴더 열기 및 파일 선택 (Open Folder)">↗</button>
-              <button class="sym-btn" title="다시 다운로드 (Re-download)">⟳</button>
-              <button class="sym-btn danger dim" title="목록에서 제거 (Remove)">✕</button>
+              <button class="sym-btn" title="완료 파일 즉시 실행/재생 (Play)">[&gt;]</button>
+              <button class="sym-btn" title="다시 다운로드 (Re-download)">[R]</button>
+              <button class="sym-btn" title="저장 폴더 열기 및 파일 선택 (Open Folder)">[/]</button>
+              <button class="sym-btn" title="이 작업 로그 보기 (Task Log)">[=]</button>
+              <button class="sym-btn" title="원본 URL 복사 (Copy URL)">[url]</button>
+              <button class="sym-btn" title="포맷 변경 (완료된 작업은 변경 불가 — 반응 없음)">[fmt]</button>
+              <button class="sym-btn danger" title="목록에서 제거 (Remove)">[x]</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 4. 일시정지 상태 ( ▷   ↗   ⟳   ✕ ) -->
+      <!-- 4. 일시정지 상태 ( [>] [R] [/] [=] [url] [fmt] [x] ) -->
       <div class="task-block">
         <div class="line">
           <div class="gutter chz">CHZZK</div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="state-badge pause">PAUSED</span>
             <span class="author">[스트리머A]</span> · <span class="title">2026-10-10 다시보기 풀버전</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="card-lead">▪ 1080p60  </span>
             <span class="spec-kind live">LIVE</span>
@@ -443,44 +445,46 @@
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="progress-bar-wrap"><span class="p-fill">━━━━━━</span><span class="p-empty">┈┈┈┈┈┈┈┈┈┈</span></span>
-            <span class="p-pct">38%</span>
+            <span class="progress-bar-wrap"><span class="p-fill pause">━━━━━━</span><span class="p-empty">┈┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-pct pause">38%</span>
             <span class="p-dot">·</span>
-            <span class="p-status">paused (partial saved)</span>
+            <span class="p-status">paused</span>
             <span class="p-dot">·</span>
             <span class="p-vid-orig">[chz_live_9921]</span>
           </div>
         </div>
-        <!-- 4행: 일시정지 버튼 (▷   ↗   ⟳   ✕) -->
+        <!-- 4행: 일시정지 버튼 ([>] [R] [/] [=] [url] [fmt] [x]) -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <div class="glyph-bar">
-              <button class="sym-btn" title="다운로드 재개 (Resume)">▷</button>
-              <button class="sym-btn" title="임시 저장 폴더 열기 (Open Folder)">↗</button>
-              <button class="sym-btn" title="처음부터 다시 받기 (Restart)">⟳</button>
-              <button class="sym-btn danger dim" title="작업 취소 및 파일 삭제 (Delete)">✕</button>
+              <button class="sym-btn" title="다운로드 재개 (Resume)">[&gt;]</button>
+              <button class="sym-btn" title="처음부터 다시 받기 (Restart)">[R]</button>
+              <button class="sym-btn" title="임시 저장 폴더 열기 (Open Folder)">[/]</button>
+              <button class="sym-btn" title="이 작업 로그 보기 (Task Log)">[=]</button>
+              <button class="sym-btn" title="원본 URL 복사 (Copy URL)">[url]</button>
+              <button class="sym-btn" title="포맷 변경 (일시정지 중에는 불가 — 반응 없음)">[fmt]</button>
+              <button class="sym-btn danger" title="작업 취소 및 파일 삭제 (Delete)">[x]</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 5. 실패 / 에러 상태 ( ↗   ⟳   ✕ ) -->
+      <!-- 5. 실패 / 에러 상태 ( [>] [R] [/] [=] [url] [fmt] [x] ) -->
       <div class="task-block">
         <div class="line">
           <div class="gutter yt">YOUTUBE</div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="state-badge fail">FAILED</span>
             <span class="author">[Unknown]</span> · <span class="title">Private / Deleted Video</span>
           </div>
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <span class="card-lead">▪ -  </span>
             <span class="spec-kind vod">VOD</span>
@@ -489,22 +493,27 @@
         </div>
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
-            <span class="p-status" style="color:var(--error);">DL FAIL · HTTP 403 (F12)</span>
+            <span class="progress-bar-wrap"><span class="p-empty">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-status" style="color:var(--error);">DL FAILED: HTTP 403</span>
             <span class="p-dot">·</span>
             <span class="p-vid-orig">[err_vid_403]</span>
           </div>
         </div>
-        <!-- 4행: 실패 버튼 (↗   ⟳   ✕) -->
+        <!-- 4행: 실패 버튼 ([>] [R] [/] [=] [url] [fmt] [x]) -->
         <div class="line">
           <div class="gutter empty"></div>
-          <div class="sep">│</div>
+          <div class="sep"></div>
           <div class="row-content">
             <div class="glyph-bar">
-              <button class="sym-btn" title="다운로드 폴더 열기 (Open Folder)">↗</button>
-              <button class="sym-btn" title="재시도 (Retry)">⟳</button>
-              <button class="sym-btn danger dim" title="에러 태스크 닫기 (Dismiss)">✕</button>
+              <button class="sym-btn" title="이어서 재시도 (Resume partial)">[&gt;]</button>
+              <button class="sym-btn" title="처음부터 다시 받기 (Restart clean)">[R]</button>
+              <button class="sym-btn" title="다운로드 폴더 열기 (Open Folder)">[/]</button>
+              <button class="sym-btn" title="이 작업 로그 보기 (Task Log)">[=]</button>
+              <button class="sym-btn" title="원본 URL 복사 (Copy URL)">[url]</button>
+              <button class="sym-btn" title="포맷 변경 (실패한 작업은 변경 불가 — 반응 없음)">[fmt]</button>
+              <button class="sym-btn danger" title="에러 태스크 닫기 (Dismiss)">[x]</button>
             </div>
           </div>
         </div>
@@ -526,42 +535,48 @@
         <th style="padding:6px 8px;">작업 상태</th>
         <th style="padding:6px 8px;">3행 렌더링</th>
         <th style="padding:6px 8px;">4행 기호 조판</th>
-        <th style="padding:6px 8px;"><code>↗</code> 기호의 역할</th>
+        <th style="padding:6px 8px;"><code>[/]</code> 폴더 버튼의 역할</th>
       </tr>
     </thead>
     <tbody>
       <tr style="border-bottom:1px dashed #222;">
         <td style="padding:6px 8px; color:#4ec9b0; font-weight:bold;">1. 분석 완료 (대기)</td>
         <td style="padding:6px 8px;"><code>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ · ready</code></td>
-        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▷ &nbsp;&nbsp; ⌥ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ✕</code></td>
-        <td style="padding:6px 8px; color:#a9b8d0;"><b>개별 저장 폴더 변경</b> (위치 지정)</td>
+        <td style="padding:6px 8px; font-size:13px; color:#b0b6bc;"><code>[&gt;] [R] [/] [=] [url] [fmt] [x]</code></td>
+        <td style="padding:6px 8px; color:#cccccc;"><b>개별 저장 폴더 변경</b> (위치 지정)</td>
       </tr>
       <tr style="border-bottom:1px dashed #222;">
         <td style="padding:6px 8px; color:#7aa2f7; font-weight:bold;">2. 다운로드 중</td>
         <td style="padding:6px 8px;"><code>━━━━━━╸┈┈┈┈┈┈┈┈┈ 45% · 14.8M/s</code></td>
-        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>❙❙ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ✕</code></td>
-        <td style="padding:6px 8px; color:#a9b8d0;"><b>저장 폴더 열기</b> (다운로드 중 탐색)</td>
+        <td style="padding:6px 8px; font-size:13px; color:#b0b6bc;"><code>[P] [R] [/] [=] [url] [fmt] [x]</code></td>
+        <td style="padding:6px 8px; color:#cccccc;"><b>저장 폴더 열기</b> (다운로드 중 탐색)</td>
       </tr>
       <tr style="border-bottom:1px dashed #222;">
         <td style="padding:6px 8px; color:#00d8b4; font-weight:bold;">3. 다운로드 완료</td>
         <td style="padding:6px 8px;"><code>━━━━━━━━━━━━━━━━ 100% · finished</code></td>
-        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▶ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
-        <td style="padding:6px 8px; color:#a9b8d0;"><b>저장 폴더 열기</b> (해당 파일 선택)</td>
+        <td style="padding:6px 8px; font-size:13px; color:#b0b6bc;"><code>[&gt;] [R] [/] [=] [url] [fmt] [x]</code></td>
+        <td style="padding:6px 8px; color:#cccccc;"><b>저장 폴더 열기</b> (해당 파일 선택)</td>
       </tr>
       <tr style="border-bottom:1px dashed #222;">
         <td style="padding:6px 8px; color:#e5c07b; font-weight:bold;">4. 다운로드 일시정지</td>
         <td style="padding:6px 8px;"><code>━━━━━━╸┈┈┈┈┈┈┈┈┈ 38% · paused</code></td>
-        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▷ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
-        <td style="padding:6px 8px; color:#a9b8d0;"><b>임시 파일 폴더 열기</b></td>
+        <td style="padding:6px 8px; font-size:13px; color:#b0b6bc;"><code>[&gt;] [R] [/] [=] [url] [fmt] [x]</code></td>
+        <td style="padding:6px 8px; color:#cccccc;"><b>임시 파일 폴더 열기</b></td>
       </tr>
       <tr>
         <td style="padding:6px 8px; color:#E06C75; font-weight:bold;">5. 실패 / 에러</td>
-        <td style="padding:6px 8px;"><code>DL FAIL · HTTP 403 (F12)</code></td>
-        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
-        <td style="padding:6px 8px; color:#a9b8d0;"><b>폴더 상태 확인</b></td>
+        <td style="padding:6px 8px;"><code>DL FAILED: HTTP 403</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#b0b6bc;"><code>[&gt;] [R] [/] [=] [url] [fmt] [x]</code></td>
+        <td style="padding:6px 8px; color:#cccccc;"><b>폴더 상태 확인</b></td>
       </tr>
     </tbody>
   </table>
+  <div style="margin-top:10px; color:#888;">
+    범례: dim 없음 — 7버튼 전 상태 동일 순서 상시 표시, 해당 없는 조작은 무반응(no-op) ·
+    1슬롯 = 평시 <code>[&gt;]</code> (개시/재생/재개/재시도) · 다운로드 중에만 <code>[P]</code> (일시정지) ·
+    <code>[R]</code> 재시도 · <code>[/]</code> 폴더 · <code>[=]</code> 로그 · <code>[url]</code> URL 복사 ·
+    <code>[x]</code> 제거 · <code>[fmt]</code> 포맷은 대기(분석단계)에서만 동작, 나머지 상태에선 무반응
+  </div>
 </div>
 
 </body>
