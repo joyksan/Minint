@@ -3340,8 +3340,17 @@ class MainWindow(QMainWindow):
 
         [실측 수정 3] 열기 경로(캐시 직접·분석 결과 보류)가 둘이라 둘째가
         첫째 표를 고아로 남겼다. 진입이 하나면 그런 일이 구조적으로 없다.
+        [표적 보존] _close_pick이 _pick_targets를 비우므로, 진입 전 표적을
+        살려둔다 — 비워지면 앵커·실시간동기·확정이 엉뚱한 카드(보통 마지막
+        분석 URL)로 간다.
         """
+        try:
+            _saved_targets = list(getattr(self, "_pick_targets", None) or [])
+        except Exception:  # noqa: BLE001 — 저장 실패 시 빈손
+            _saved_targets = []
         self._close_pick()
+        if _saved_targets:
+            self._pick_targets = _saved_targets
         self._show_pick_menu(data)
 
     def _close_pick(self) -> None:

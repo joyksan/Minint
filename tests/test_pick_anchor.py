@@ -377,3 +377,64 @@ class TestPickerHruleOverlay:
             assert win.te_concise._grid_overlay.picker_geometry is None
         finally:
             win._close_pick()
+
+
+class TestPickTargetsSurviveOpen:
+    """_open_pick이 _pick_targets를 날리면 앵커·동기·확정이 막카드로 간다."""
+
+    def _two_cards(self, win, qapp):
+        from minint.ui.task_card_console import seed_task_card
+
+        ta = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
+        ta.v_list = [
+            {"format_id": "401", "height": 2160, "fps": 60, "vcodec": "av01"},
+            {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
+        ]
+        ta.a_list = [{"format_id": "251", "acodec": "opus"}]
+        tb = _task("https://youtu.be/bbb222CCC33", "t_b", "B")
+        win.task_manager.add_task(ta, auto_start=False)
+        win.task_manager.add_task(tb, auto_start=False)
+        seed_task_card(win.console, ta)
+        seed_task_card(win.console, tb)
+        qapp.processEvents()
+        # 전역 분석 세대는 B (막 추가) — A는 옛 카드다.
+        win.action_bar.url_input.setText(tb.url)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = tb.url
+        win.extracted_data = {"info": {}, "v_list": [], "a_list": []}
+        return ta, tb
+
+    def test_targets_anchor_and_position(self, win, qapp) -> None:
+        from minint.ui.task_card_console import card_line_id
+
+        ta, _tb = self._two_cards(win, qapp)
+        try:
+            win._start_pick_flow(ta.url)
+            qapp.processEvents()
+            assert win._pick_targets == [ta.url]
+            ctrl = win._format_picker_controller
+            assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
+            doc = win.console.te.toPlainText()
+            ia = doc.index("[fmt] [x]")
+            im = doc.index("PICK FORMATS")
+            ib = doc.index("B", im)
+            assert ia < im < ib
+        finally:
+            win._close_pick()
+
+    def test_live_sync_hits_own_card(self, win, qapp) -> None:
+        ta, tb = self._two_cards(win, qapp)
+        try:
+            win._start_pick_flow(ta.url)
+            qapp.processEvents()
+            ctrl = win._format_picker_controller
+            ctrl.video_index = 1
+            ctrl.sync_selection()
+            win._refresh_pick_spec()
+            qapp.processEvents()
+            assert (ta.selected_v_id, ta.selected_a_id) == ("303", "251")
+            assert tb.selected_v_id is None and tb.selected_a_id is None
+            doc = win.console.te.toPlainText()
+            assert "(303+251)" in doc
+        finally:
+            win._close_pick()
