@@ -10,9 +10,11 @@ from __future__ import annotations
 from minint.core.diagnostics.log_emitter_service import _log_bar
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.task_card_text import (
+    TUI_PREFIX,
     button_zones,
     card_spans,
     noop_actions,
+    render_button_row,
     render_buttons,
     render_task_card,
     toggle_action,
@@ -74,7 +76,7 @@ class TestButtonsRow:
 
 class TestButtonZones:
     def test_zones_cover_buttons_in_order(self) -> None:
-        row = render_buttons(TaskState.READY)
+        row = render_button_row(TaskState.READY)
         zones = button_zones(TaskState.READY)
         assert [a for a, _, _ in zones] == [
             "start",
@@ -92,7 +94,7 @@ class TestButtonZones:
             assert e1 <= s2
 
     def test_downloading_toggle_zone_is_pause(self) -> None:
-        row = render_buttons(TaskState.DOWNLOADING)
+        row = render_button_row(TaskState.DOWNLOADING)
         action, start, end = button_zones(TaskState.DOWNLOADING)[0]
         assert (action, row[start:end]) == ("pause", "[P]")
 
@@ -124,37 +126,43 @@ class TestNoop:
 class TestCardLines:
     def test_ready_card(self) -> None:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
-        assert l1 == "[Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
-        assert l2 == "▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{'┈' * 16} · ready · [k9Xm2P80aL]"
-        assert l4 == "[>] [R] [/] [=] [url] [fmt] [x]"
+        assert l1 == f"{TUI_PREFIX}[Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
+        assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
+        assert l3 == f"{TUI_PREFIX}{'┈' * 16} · ready · [k9Xm2P80aL]"
+        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
     def test_downloading_bar_matches_canonical(self) -> None:
         t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
         _, _, l3, _ = render_task_card(t)
-        assert l3.startswith(_log_bar(0.45, 16))
+        assert l3.startswith(TUI_PREFIX + _log_bar(0.45, 16))
         assert "14.8 MB/s" in l3
         assert l3.endswith("[k9Xm2P80aL]")
 
     def test_finished_card(self) -> None:
         t = _task(state=TaskState.FINISHED, file_size=14889779)
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{'━' * 16} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'━' * 16} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
 
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
         _, _, l3, _ = render_task_card(t)
-        assert l3.startswith(_log_bar(0.38, 16))
+        assert l3.startswith(TUI_PREFIX + _log_bar(0.38, 16))
         assert "paused" in l3
 
     def test_failed_card(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{'┈' * 16} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * 16} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
 
     def test_title_falls_back_to_url(self) -> None:
         t = DownloadTask(url="https://youtu.be/abc", task_id="abc")
-        assert render_task_card(t)[0] == "https://youtu.be/abc"
+        assert render_task_card(t)[0] == f"{TUI_PREFIX}https://youtu.be/abc"
+
+    def test_all_lines_align_to_message_column(self) -> None:
+        for st in TaskState:
+            for line in render_task_card(_task(state=st)):
+                assert line.startswith(TUI_PREFIX)
+                assert not line[len(TUI_PREFIX):].startswith(" ")
 
 
 class TestCardSpans:

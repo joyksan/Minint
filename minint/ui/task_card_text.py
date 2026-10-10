@@ -18,10 +18,16 @@ from minint.core.diagnostics.log_emitter_service import (
     _log_pct,
     bar_spans,
 )
+from minint.core.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.core.task_model import DownloadTask, TaskState
 
 BAR_WIDTH = 16
 BUTTON_GAP = " "
+
+# 메시지 열 접두 — TUI 헤더(태그 8 + 슬롯 3) 공백幅. 카드 4줄 전부 이 열에
+# 맞춘다. 격자 오버레이가 슬롯 한가운데 선을 긋는데, 0열 시작이면 선을
+# 침범한다. 클릭 구간도 이 접두를 포함한 오프셋이다.
+TUI_PREFIX = " " * (TUI_HEADER_CHARS + TUI_COLUMN_GAP)
 
 # 4행 고정 슬롯: [토글] [R] [/] [=] [url] [fmt] [x] (단일 공백 구분)
 _FIXED_BUTTONS = ("[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
@@ -69,13 +75,21 @@ def toggle_action(state: TaskState) -> str:
 
 
 def render_buttons(state: TaskState) -> str:
-    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, 단일 공백 구분."""
+    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, 단일 공백 구분 (접두 없음)."""
     return BUTTON_GAP.join((toggle_glyph(state), *_FIXED_BUTTONS))
 
 
+def render_button_row(state: TaskState) -> str:
+    """콘솔에 찍히는 4행 — 메시지 열 접두 포함."""
+    return TUI_PREFIX + render_buttons(state)
+
+
 def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
-    """4행 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장."""
-    row = render_buttons(state)
+    """4행 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장.
+
+    콘솔 행(접두 포함) 기준 오프셋이다. positionInBlock과 직결된다.
+    """
+    row = render_button_row(state)
     labels = (toggle_glyph(state), *_FIXED_BUTTONS)
     actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in _FIXED_BUTTONS))
     zones = []
@@ -153,8 +167,16 @@ def _line3(task: DownloadTask) -> str:
 
 
 def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
-    """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼)."""
-    return (_line1(task), _line2(task), _line3(task), render_buttons(task.state))
+    """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼).
+
+    전부 메시지 열 접두 포함 — TUI 행과 같은 x에서 시작한다.
+    """
+    return (
+        TUI_PREFIX + _line1(task),
+        TUI_PREFIX + _line2(task),
+        TUI_PREFIX + _line3(task),
+        render_button_row(task.state),
+    )
 
 
 def _bar_spans_for(state: TaskState, frac: float) -> list[tuple[str, str]]:
@@ -194,26 +216,27 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     ]
 
     l3, l4 = lines[2], lines[3]
-    spans_l4 = []
+    spans_l4 = [(TUI_PREFIX, "value")]
     for i, (action, start, end) in enumerate(button_zones(st)):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
         spans_l4.append((l4[start:end], "info"))
 
     return (
-        ([(lines[0], "value")] if lines[0] else []),
-        [s for s in spans_l2 if s[0]],
+        ([(TUI_PREFIX, "value"), (_line1(task), "value")] if lines[0] else []),
+        [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]],
         _line3_spans(task, l3),
         spans_l4,
     )
 
 
 def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
-    """3행 spans — 바 구간 + 상태 텍스트 분리."""
+    """3행 spans — 바 구간 + 상태 텍스트 분리 (접두 포함 행 기준)."""
     st = task.state
     tid = f"[{task.task_id}]"
-    head, sep, _ = line.partition(tid)
-    spans: list[tuple[str, str]] = []
+    body = line.removeprefix(TUI_PREFIX)
+    head, sep, _ = body.partition(tid)
+    spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if st in (TaskState.DOWNLOADING, TaskState.PAUSED, TaskState.FINISHED):
         frac = 1.0 if st == TaskState.FINISHED else task.progress_pct / 100.0
         spans.extend(_bar_spans_for(st, frac))

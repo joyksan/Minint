@@ -1004,7 +1004,7 @@ class MainWindow(QMainWindow):
             from minint.ui.task_card_text import (
                 hit_button,
                 noop_actions,
-                render_buttons,
+                render_button_row,
             )
 
             te = self.te_concise
@@ -1021,7 +1021,7 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return False
-            if block.text() != render_buttons(task.state):
+            if block.text() != render_button_row(task.state):
                 return False
             action = hit_button(task.state, cursor.positionInBlock())
             if action is None:

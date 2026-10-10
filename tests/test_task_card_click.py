@@ -15,7 +15,12 @@ from PySide6.QtGui import QMouseEvent, QTextCursor
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.log_console import ConciseLogConsole, GridTextEdit
 from minint.ui.task_card_console import seed_task_card
-from minint.ui.task_card_text import button_zones, hit_button, render_buttons
+from minint.ui.task_card_text import (
+    TUI_PREFIX,
+    button_zones,
+    hit_button,
+    render_button_row,
+)
 
 
 def _task(**kwargs) -> DownloadTask:
@@ -41,10 +46,10 @@ class TestHitButton:
             assert hit_button(TaskState.READY, end - 1) == action
 
     def test_gaps_miss(self) -> None:
-        row = render_buttons(TaskState.READY)
+        row = render_button_row(TaskState.READY)
         gaps = [i for i, ch in enumerate(row) if ch == " "]
-        assert gaps, "버튼 사이 간격이 없다"
-        for i in gaps:
+        assert len(gaps) > len(TUI_PREFIX), "버튼 사이 간격이 없다"
+        for i in gaps[len(TUI_PREFIX):]:
             assert hit_button(TaskState.READY, i) is None
 
     def test_out_of_range_miss(self) -> None:
@@ -136,7 +141,7 @@ class TestClickChain:
         try:
             calls: list = []
             _fake_win(te, task, calls)
-            row = render_buttons(task.state)
+            row = render_button_row(task.state)
             _click(te, row.index("[url]") + 1, row)
             assert calls == [("copy", task.task_id)]
         finally:
@@ -148,8 +153,8 @@ class TestClickChain:
         try:
             calls: list = []
             _fake_win(te, task, calls)
-            row = render_buttons(task.state)
-            _click(te, row.index(" "), row)
+            row = render_button_row(task.state)
+            _click(te, row.index("] [") + 1, row)
             assert calls == []
         finally:
             _close_te(te)
@@ -161,7 +166,7 @@ class TestClickChain:
         try:
             calls: list = []
             fake = _fake_win(te, task, calls)
-            row = render_buttons(task.state)
+            row = render_button_row(task.state)
             from minint.ui.main_window import MainWindow
 
             block = te.document().begin()
