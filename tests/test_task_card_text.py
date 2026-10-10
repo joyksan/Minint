@@ -209,6 +209,29 @@ class TestResLabel:
         assert _res_label(_task(resolution="")) == "-"
 
 
+class TestAudioOnly:
+    def test_lead_pink_kind_kept_video_dropped(self) -> None:
+        t = _task(kind="VOD", state=TaskState.READY)
+        t.info = {"audio_only": True}
+        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}]
+        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        line = render_task_card(t)[1]
+        assert line.startswith(f"{TUI_PREFIX}▪ Audio only VOD")
+        assert "AV1" not in line
+        assert "OPUS" in line
+        roles = {role for _, role in card_spans(t)[1]}
+        assert "kind_audioonly" in roles
+
+    def test_normal_card_unaffected(self) -> None:
+        t = _task(state=TaskState.READY)
+        roles = [role for _, role in card_spans(t)[1]]
+        assert "kind_audioonly" not in roles
+        assert "lead" in roles
+
+
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
         assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"

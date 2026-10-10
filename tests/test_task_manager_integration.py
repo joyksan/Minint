@@ -334,3 +334,20 @@ class TestConclusionIntake:
         assert not [
             e for e in win.console._buffer if e.get("component_id") == cid
         ]
+
+
+class TestEntryConfirmFanout:
+    """ENTRY 확정 → 확정 URL 전량 태스크 등록 (제목 동반)."""
+
+    def test_confirmed_entries_become_tasks(self, win, qapp) -> None:
+        entries = [
+            {"url": "https://youtu.be/fanout_1", "title": "첫째", "kind": "video"},
+            {"title": "둘째", "kind": "video", "url": "https://youtu.be/fanout_2"},
+        ]
+        win._on_entry_confirmed(entries)
+        qapp.processEvents()
+
+        by_url = {t.url: t for t in win.task_manager.list_tasks()}
+        assert by_url["https://youtu.be/fanout_1"].title == "첫째"
+        assert by_url["https://youtu.be/fanout_2"].title == "둘째"
+        assert by_url["https://youtu.be/fanout_1"].state == TaskState.QUEUED

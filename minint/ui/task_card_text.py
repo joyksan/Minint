@@ -197,6 +197,14 @@ def _norm_br(raw) -> str:
     return f"{k:g}k"
 
 
+def _audio_only(task: DownloadTask) -> bool:
+    """오디오 전용 모드 — 설정이 켜진 채로 분석된 태스크 (A-1)."""
+    try:
+        return bool((task.info or {}).get("audio_only"))
+    except Exception:  # noqa: BLE001 — info 파손 시 일반 카드
+        return False
+
+
 def _res_label(task: DownloadTask) -> str:
     """해상도 표기 — '1920x1080'→'1080p', 포맷 있으면 '1080p60' (세로픽셀+fps).
 
@@ -257,10 +265,11 @@ def _codec_part(item: dict | None, codec_key: str, *br_keys: str) -> str:
 def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     """L2 코덱 구간 분리 — (코덱, '(fmt)').
 
-    포맷 ID는 spans에서 라벤더(format_id)로 칠한다. 문자열 합은
-    기존 `_spec_codecs`와 동일하다.
+    오디오 전용은 비디오를 내린다 (A-1). 포맷 ID는 spans에서
+    라벤더(format_id)로 칠한다. 문자열 합은 기존과 동일하다.
     """
-    v = _pick_format(task.v_list, task.selected_v_id)
+    audio_only = _audio_only(task)
+    v = None if audio_only else _pick_format(task.v_list, task.selected_v_id)
     a = _pick_format(task.a_list, task.selected_a_id)
     v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
     a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
@@ -303,7 +312,7 @@ def _line1(task: DownloadTask) -> str:
 
 
 def _line2(task: DownloadTask) -> str:
-    res = _res_label(task)
+    res = "Audio only" if _audio_only(task) else _res_label(task)
     kind = (task.kind or "").upper()
     parts = [f"▪ {res}", kind, _spec_codecs(task)]
     return " ".join(p for p in parts if p)
@@ -386,11 +395,11 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     lines = render_task_card(task)
 
     kind = (task.kind or "").upper()
-    l2_lead = f"▪ {_res_label(task)} "
+    l2_lead = f"▪ {'Audio only' if _audio_only(task) else _res_label(task)} "
     l2_kind = f"{kind} " if kind else ""
     codecs, fmt = _spec_parts(task)
     spans_l2 = [
-        (l2_lead, "lead"),
+        (l2_lead, "kind_audioonly" if _audio_only(task) else "lead"),
         (l2_kind, _KIND_ROLE.get(kind, "dim")),
         (codecs + " " if fmt and codecs else codecs, "dim"),
     ]

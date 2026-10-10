@@ -2166,6 +2166,10 @@ class MainWindow(QMainWindow):
                     t.kind = infer_kind(url, info) or t.kind or "vod"
                     t.format_id = str(info.get("format_id") or t.format_id or "")
                     t.info = dict(info)
+                    try:
+                        t.info["audio_only"] = bool(self.cfg.get("audio_only", False))
+                    except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+                        pass
                     t.v_list = list(data.get("v_list") or [])
                     t.a_list = list(data.get("a_list") or [])
                     if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
@@ -3114,6 +3118,21 @@ class MainWindow(QMainWindow):
                 replace(self._spec_component_id(), display,
                         spans=[(display, "value")])
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 확정을 막지 않음
+            pass
+        # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
+        # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
+        try:
+            if durls and hasattr(self, "enqueue_urls_to_task_manager"):
+                _titles = {}
+                for e in (entries or []):
+                    _u = (e.get("url") or "").strip()
+                    _t = (e.get("title") or "").strip()
+                    if _u and _t:
+                        _titles[_u] = _t
+                for _t in self.enqueue_urls_to_task_manager(durls):
+                    if not _t.title and _t.url in _titles:
+                        _t.title = _titles[_t.url]
+        except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
             pass
         self.update_ui_state()
 
