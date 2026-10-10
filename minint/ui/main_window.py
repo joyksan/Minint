@@ -2262,9 +2262,8 @@ class MainWindow(QMainWindow):
         else:
             pending = list(self._full_log_buf)[self._full_log_win_n:]
             for line in pending:
-                # [초천재의 무결점 렌더링] 지연 동기화 시에도 임의로 False를 박지 않고 상태 플래그를 정직하게 반영!
-                is_stat = getattr(self, "_last_full_was_status", False)
-                self.verbose_win.append(line, is_stat)
+                # [F12 append-only] 버퍼가 진실 — 재생도 추가만 한다.
+                self.verbose_win.append(line)
             self._full_log_win_n = len(self._full_log_buf)
         self.verbose_win.show()
         self.verbose_win.raise_()

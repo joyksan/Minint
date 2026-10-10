@@ -8,6 +8,18 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : F12 append-only (fix)
+
+#### 변경
+
+- **덮어쓰기 폐지** — F12 버퍼·다이얼로그의 상태줄 제자리 교체가 찍힌
+  줄을 지웠다 (실측: analyzing...가 분석 카드 결과줄을 먹음, TUI엔 있고
+  F12엔 없음). Single-Line은 TUI concise 전담, F12는 전량 적재.
+  지연 재생도 추가만. `_status_lines`·상태 플래그 정리.
+- **회귀** — 계약 변경 테스트 3건 갱신 + 신규 1건
+  (`test_f12_archive_keeps_status_followed_lines`, 적색 확인済).
+  Suite 1758 passed / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 닫기 후 세대 되돌림 수리 (fix)
 
 #### 변경

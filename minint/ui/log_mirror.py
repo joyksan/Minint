@@ -226,15 +226,10 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
         buf = deque(buf, maxlen=4096)
         self._full_log_buf = buf
 
-    if is_status or component_id:
-        if getattr(self, "_last_full_was_status", False) and buf:
-            buf[-1] = stamped
-        else:
-            buf.append(stamped)
-        self._last_full_was_status = True
-    else:
-        buf.append(stamped)
-        self._last_full_was_status = False
+    # [F12 append-only] 창고는 덮어쓰지 않는다 — 상태줄 제자리 교체가
+    # 찍힌 줄을 지웠다 (실측: analyzing...가 분석 카드 결과줄을 먹음).
+    # Single-Line In-Place는 TUI concise 콘솔이 전담, 여기는 전량 적재한다.
+    buf.append(stamped)
 
     win = getattr(self, "verbose_win", None)
     win_visible = win is not None and win.isVisible()

@@ -102,46 +102,17 @@ class VerboseLogWindow(QDialog):
         btn_row.addWidget(btn_close)
         layout.addLayout(btn_row)
 
-        # 갱신형 라인 추적: component_id -> block number
-        self._status_lines: dict[str, int] = {}
-
     def append(self, msg, is_status=False, component_id: str | None = None):
+        """F12 append-only — 상태줄도 새 블록으로 적재한다.
+
+        창고 뷰가 제자리 교체하면 버퍼와 어긋나 찍힌 줄이 사라진다
+        (실측: analyzing...가 결과줄을 먹음). 시그니처는 호출 호환용 유지.
+        """
         if not msg:
             return
-        doc = self.te.document()
         cursor = self.te.textCursor()
-
-        if is_status and component_id:
-            # 갱신형: component_id로 기존 라인 찾기/생성
-            if component_id in self._status_lines:
-                block_num = self._status_lines[component_id]
-                block = doc.findBlockByNumber(block_num)
-                if block.isValid():
-                    cursor.setPosition(block.position())
-                    cursor.movePosition(
-                        QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
-                    )
-                    cursor.removeSelectedText()
-                    self.te.insert_log_entry(cursor, str(msg), is_new_block=False)
-                else:
-                    cursor.movePosition(QTextCursor.MoveOperation.End)
-                    self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
-                    self._status_lines[component_id] = doc.blockCount() - 1
-            else:
-                cursor.movePosition(QTextCursor.MoveOperation.End)
-                self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
-                self._status_lines[component_id] = doc.blockCount() - 1
-        elif is_status and not component_id:
-            # 기존 방식: 마지막 줄만 갱신 (하위 호환)
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            cursor.movePosition(
-                QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor
-            )
-            cursor.removeSelectedText()
-            self.te.insert_log_entry(cursor, str(msg), is_new_block=False)
-        else:
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
 
         sb = self.te.verticalScrollBar()
         sb.setValue(sb.maximum())
@@ -149,7 +120,6 @@ class VerboseLogWindow(QDialog):
 
     def set_content(self, text):
         self.te.clear()
-        self._status_lines.clear()
         cursor = self.te.textCursor()
         for idx, line in enumerate(str(text).split("\n")):
             # [B2] 각 버퍼 줄은 독립 항목 — continuation 강제 금지.

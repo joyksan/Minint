@@ -129,12 +129,13 @@ def test_log_console_finalizes_progress_line():
     # 펜싱: 아직 is_progress=True 라인은 남아 있으면 안 된다.
     assert [e for e in console._buffer if e["is_progress"] and e["component_id"] == "deps_ffmpeg"] == []
 def test_verbose_log_window_f12_updates_by_component_id():
+    """F12 append-only — component_id가 있어도 제자리 교체하지 않는다."""
     from minint.ui.dialogs import VerboseLogWindow
     win = VerboseLogWindow()
     win.append("ffmpeg 10%", is_status=True, component_id="deps_ffmpeg")
     win.append("ffmpeg 50%", is_status=True, component_id="deps_ffmpeg")
-    assert "deps_ffmpeg" in win._status_lines
-    assert win.te.document().blockCount() == 2
+    lines = [l for l in win.te.toPlainText().splitlines() if l]
+    assert lines == ["ffmpeg 10%", "ffmpeg 50%"]
 
 
 def test_verbose_log_window_set_content_resets_component_blocks():
@@ -142,7 +143,6 @@ def test_verbose_log_window_set_content_resets_component_blocks():
     win = VerboseLogWindow()
     win.append("ffmpeg 10%", is_status=True, component_id="deps_ffmpeg")
     win.set_content("plain history")
-    assert win._status_lines == {}
     win.append("ffmpeg 50%", is_status=True, component_id="deps_ffmpeg")
     assert win.te.toPlainText().splitlines() == ["plain history", "ffmpeg 50%"]
 
@@ -277,11 +277,11 @@ def test_no_progress_lines_in_f12_at_all():
 
 
 def test_f12_buffer_snapshot_replaces_progress_ticks():
-    """F12 선택지 B (§5-33): 뷰 버퍼는 진행 틱을 스냅샷 치환, 전량은 history/full_events가 보장.
+    """F12 append-only (§5-33 개정): 창고는 덮어쓰지 않는다.
 
-    - _full_log_buf: 동일 진행 라인은 제자리 치환 → 길이 1, 최종 100%만 남는다.
-    - 전량 보존은 raw_log history + dispatcher full_events ring의 책임 (별도 테스트).
-    - 창 열림 시 win.append(msg, is_status, component_id) 치환 호출은 유지.
+    [개정 사유 — 실측] 상태줄 제자리 교체가 찍힌 줄을 지웠다
+    (analyzing...가 분석 카드 결과줄을 먹음). Single-Line In-Place는
+    TUI concise가 전담, F12 버퍼·다이얼로그는 전량 적재한다.
     """
     from minint.core.diagnostics.log_event import LogEvent
     from minint.ui.main_window import MainWindow
@@ -298,7 +298,6 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
         from collections import deque
         from typing import ClassVar
         _full_log_buf: ClassVar = deque(maxlen=4096)
-        _last_full_was_status: ClassVar = False
 
     FakeMainWindow._mirror_full_log = MainWindow._mirror_full_log
 
@@ -308,17 +307,17 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
                       is_status=True, is_progress=True, component_id="deps_ffmpeg")
         events.append(ev)
 
-    # 진행 틱 4개 → 버퍼는 스냅샷 1개로 치환되어야 한다 (뷰 폭발 방지).
+    # 직접 미러 4개 → 버퍼도 4개 적재 (치환 금지).
     m = FakeMainWindow()
     for ev in events:
         FakeMainWindow._mirror_full_log(
             m, ev.msg, is_status=True, component_id="deps_ffmpeg"
         )
 
-    assert len(m._full_log_buf) == 1
-    assert "100%" in m._full_log_buf[0]
+    assert len(m._full_log_buf) == 4
+    assert "100%" in m._full_log_buf[-1]
 
-    # F12 창이 보일 때 진행 메시지도 갱신형 append로 전달된다.
+    # F12 창이 보일 때 진행 메시지도 그대로 전달된다.
     win = FakeWin()
     FakeMainWindow.verbose_win = win
     for ev in events:
@@ -328,6 +327,30 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     assert len(win.appended) == 4
     assert win.appended[-1][2] == "deps_ffmpeg"
     assert all(a[1] is True for a in win.appended)  # is_status 진행 틱
+
+
+def test_f12_archive_keeps_status_followed_lines():
+    """분석 시퀀스 실측 재현 — analyzing...가 결과줄을 먹지 않는다."""
+    from minint.ui.main_window import MainWindow
+
+    class FakeMainWindow:
+        from collections import deque
+        from typing import ClassVar
+        _full_log_buf: ClassVar = deque(maxlen=4096)
+
+    FakeMainWindow._mirror_full_log = MainWindow._mirror_full_log
+
+    m = FakeMainWindow()
+    seq = [
+        ("analyzing...", True, None),
+        ("[c] · title", True, None),
+        ("▪ 720p CLIP", False, "analysis-stream-spec-3"),
+        ("analyzing...", True, None),
+    ]
+    for msg, st, cid in seq:
+        FakeMainWindow._mirror_full_log(m, msg, is_status=st, component_id=cid)
+    bodies = [b.split("] ", 1)[-1] for b in m._full_log_buf]
+    assert bodies == [s[0] for s in seq]
 
 
 def test_f12_full_history_excludes_progress_ticks():
