@@ -67,12 +67,24 @@ _ID_RES = (
 )
 
 
-def youtube_video_id(url: str) -> str:
-    """유튜브 영상 ID 추출 — 결론·진행줄 `[id]` 접두용. 아니면 "".
+def is_playlist_url(url: str) -> bool:
+    """목록 URL 판별 — 카드 [fmt] 분기용 (순수 판정, 파싱 아님).
 
-    단독 표시용이다 — 판정에 쓰지 않고 ID 토큰 표시에만 쓴다.
-    플레이리스트·채널 URL에는 영상 ID가 없어 ""가 나온다.
+    youtube `/playlist?list=` 또는 값 있는 list= 동반 URL.
     """
+    s = str(url or "").strip()
+    if not s:
+        return False
+    low = s.lower()
+    if "youtube.com" not in low and "youtu.be" not in low:
+        return False
+    if "playlist?list=" in low:
+        return True
+    return bool(re.search(r"[?&]list=[^&]", s))
+
+
+def youtube_video_id(url: str) -> str:
+    """Video ID for display only (no decision use)."""
     s = str(url or "").strip()
     if not s:
         return ""
@@ -84,4 +96,3 @@ def youtube_video_id(url: str) -> str:
         if m:
             return m.group(1)
     return ""
-

@@ -551,7 +551,7 @@ class FormatPickerController(QObject):
         """픽셀선 기하 스냅샷 — 표 행(row_ids).
 
         paint가 버퍼 블록 run을 찾을 키다. 텍스트를 읽지 않는다.
-        미렌더·ENTRY(별도 렌더라 기록 없음)는 None (선 없음).
+        미렌더는 None (선 없음).
         """
         row_ids = list(getattr(self, "_last_row_ids", None) or [])
         if not row_ids:
@@ -740,6 +740,7 @@ class EntryPickerController(FormatPickerController):
 
         lines, row_ids, line_spans = format_entry_table(
             self._entries, checked=self._checked, focus=self._focus_index)
+        self._last_row_ids = list(row_ids) if row_ids is not None else None
         try:
             replaced = self._console.replace_component(
                 self.COMPONENT_ID, "\n".join(lines), line_spans=line_spans)

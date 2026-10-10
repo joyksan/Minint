@@ -38,6 +38,21 @@ def test_empty_list_param_still_cleaned():
     )
 
 
+def test_is_playlist_url():
+    """목록 URL 판별 — 카드 [fmt] 분기용."""
+    from minint.core.url_normalizer import is_playlist_url
+
+    assert is_playlist_url(
+        "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC"
+    )
+    assert is_playlist_url("https://www.youtube.com/playlist?list=PLGPghxyurUFI")
+    assert is_playlist_url("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI")
+    assert not is_playlist_url("https://youtu.be/bEwIW8Ldelk")
+    assert not is_playlist_url("https://www.youtube.com/watch?v=bEwIW8Ldelk")
+    assert not is_playlist_url("https://chzzk.naver.com/video/1?list=PLx")
+    assert not is_playlist_url("")
+
+
 def test_keep_pure_playlist_urls_intact():
     """순수 플레이리스트 URL은 변경 없이 그대로 보존."""
     pure_playlists = [

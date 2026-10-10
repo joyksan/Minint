@@ -1295,14 +1295,38 @@ class MainWindow(QMainWindow):
                 except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
                     pass
         elif action == "options" and task.url:
-            # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다
+            # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
+            # 목록 태스크는 포맷 표 대신 ENTRY를 연다 (포맷 목록이 없다).
+            # 현 분석분이 이 목록이면 즉시, 아니면 재분석 후 다음 [fmt]에.
             try:
                 if self.get_current_app_state() == AppState.PICKING:
                     self._cancel_pick()
-                elif hasattr(self, "_start_pick_flow"):
-                    self._start_pick_flow(task.url)
-            except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+                    return
+            except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
                 pass
+            try:
+                from minint.core.url_normalizer import is_playlist_url
+
+                _is_pl = is_playlist_url(task.url)
+            except Exception:  # noqa: BLE001 — 판별 실패 시 포맷 경로
+                _is_pl = False
+            if _is_pl:
+                try:
+                    _data = getattr(self, "extracted_data", None) or {}
+                    _base = getattr(self, "base_anim_url", "") or ""
+                    if (_data.get("is_playlist") and _data.get("entries")
+                            and _base and (task.url == _base or _base in task.url or task.url in _base)):
+                        self._open_entry(_data)
+                    else:
+                        self.action_bar.url_input.setText(task.url)
+                        self.run_analysis()
+                except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+                    pass
+            elif hasattr(self, "_start_pick_flow"):
+                try:
+                    self._start_pick_flow(task.url)
+                except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+                    pass
 
     def _on_batch_action(self, action: str, batch_id: str) -> None:
         """배치 카드 액션 — 배치 스코프로 단일 카드와 같은 규칙을 적용한다.
@@ -2507,22 +2531,42 @@ class MainWindow(QMainWindow):
         # 카드(제목·스펙)는 TUI에 찍지 않고 F12 감사로그로만 남긴다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
-            # [플레이리스트 자동 ENTRY] 분석 끝나면 선택표를 바로 연다.
-            # 수동 Select를 강제하면 카드도 표도 없이 침묵한다 (제보).
-            # IDLE에서만 (재생 중 URL 잠금을 피한다). 표가 열려 있으면
-            # 유지하고, 항목이 비었으면 조용히 둔다 (수동 Select와 동일).
+            # [플레이리스트 카드] 목록 분석도 4줄 카드로 완성한다 — 침묵 금지.
+            # ENTRY 표는 자동 전개하지 않는다 (58줄 덤프 대신 카드가 표지다).
+            # 멤버 선택은 카드 [fmt]/Select에서 연다. formats intent 보류는
+            # 여기서 해소한다 (목록에 포맷 표는 없다).
             self._pick_pending = False
-            try:
-                _idle = self.get_current_app_state() == AppState.IDLE
-                _busy = getattr(self, "_format_picker_controller", None) is not None
-                _has_entries = bool(data.get("entries"))
-            except Exception:  # noqa: BLE001 — 판정 실패 시 침묵 유지
-                _idle, _busy, _has_entries = False, True, False
-            if _idle and not _busy and _has_entries:
-                try:
-                    self._open_entry(data)
-                except Exception:  # noqa: BLE001, S110 — 오픈 실패 시 침묵 유지
-                    pass
+            if hasattr(self, "task_manager"):
+                url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
+                info = data.get("info") or {}
+                for t in self.task_manager.list_tasks():
+                    if not t.url or not url:
+                        continue
+                    if t.url == url or (t.url in url or url in t.url):
+                        t.title = str(info.get("title") or data.get("title") or t.title or "")
+                        t.author = str(info.get("uploader") or t.author or "")
+                        t.platform = str(
+                            self._platform_of_url(url)
+                            if hasattr(self, "_platform_of_url")
+                            else (t.platform or "")
+                        )
+                        t.kind = "playlist"
+                        t.info = dict(info)
+                        if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                            try:
+                                t.transition_to(TaskState.READY)
+                            except InvalidStateTransitionError:
+                                t.state = TaskState.READY
+                            self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
+                        try:
+                            from PySide6.QtCore import QTimer
+
+                            _tid = t.task_id
+                            QTimer.singleShot(
+                                0, lambda _tid=_tid: self._seed_task_card_later(_tid)
+                            )
+                        except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
+                            pass
             self.update_ui_state()
             return
         if getattr(self, "_pick_pending", False):
@@ -3604,6 +3648,15 @@ class MainWindow(QMainWindow):
             pass
         self._install_pick_devices(ctrl)
         ctrl.render_to_console()
+        # [픽셀선] ENTRY 구분선 실선 기하 전달 (렌더 뒤 — row_ids 기록 후).
+        # 스냅샷이라 참조 없음. 닫을 때 치운다.
+        try:
+            _te = getattr(getattr(self, "console", None), "te", None)
+            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
+            if _grid is not None and hasattr(_grid, "picker_geometry"):
+                _grid.picker_geometry = ctrl.picker_rule_geometry()
+        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
+            pass
 
     def _on_entry_key(self, key, modifiers) -> None:
         """ENTRY 표 키 라우팅 — Space=전체토글, Enter=확정(다운로드 아님)."""

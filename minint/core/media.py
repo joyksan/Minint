@@ -1221,7 +1221,7 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         row_ids.append(rid)
 
     emit()
-    emit("─" * 40)
+    # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
     emit("  PICK ENTRIES")
     # [모노스페이스] 체크는 ASCII "x" — "✓"(U+2713)는 Cascadia Mono에 없어
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
@@ -1266,8 +1266,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         emit(line, seg, i)
     emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",
          [("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget", "subtle")])
-    # 가이드줄 row_id 보정: emit 순서상 4번째 줄이 all 토글줄이다.
-    row_ids[3] = "all"
+    # 가이드줄 row_id 보정: emit 순서상 3번째 줄이 all 토글줄이다.
+    row_ids[2] = "all"
     if len(row_ids) != len(lines) or len(spans) != len(lines):
         return lines, None, None
     return lines, row_ids, spans

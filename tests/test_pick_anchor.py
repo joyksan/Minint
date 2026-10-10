@@ -211,7 +211,7 @@ class TestUnmatchedErrorClearsStatus:
         assert "unavailable (check logs (F12))" in text
 
 
-class TestPlaylistAutoEntry:
+class TestPlaylistCard:
     def _pl_data(self):
         return {
             "is_playlist": True,
@@ -220,7 +220,7 @@ class TestPlaylistAutoEntry:
                 {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 100},
                 {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 200},
             ],
-            "info": {},
+            "info": {"title": "PL Title", "uploader": "PLC"},
         }
 
     def _analyze(self, win, url):
@@ -230,22 +230,37 @@ class TestPlaylistAutoEntry:
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
 
-    def test_success_opens_entry(self, win, qapp) -> None:
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
+    def test_success_seeds_playlist_card_no_table(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import raw_log_handler as raw_mod
 
         url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
         self._analyze(win, url)
-        try:
-            win.on_analyze_success(self._pl_data())
-            qapp.processEvents()
-            assert isinstance(
-                win._format_picker_controller, EntryPickerController
-            )
-            assert "V1" in win.console.te.toPlainText()
-        finally:
-            win._close_pick()
+        win.append_concise_log(
+            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing..."),
+            True,
+            False,
+        )
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        assert "analyzing" in win.console.te.toPlainText()
+        win.on_analyze_success(self._pl_data())
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        assert task.state == TaskState.READY
+        assert task.kind == "playlist"
+        assert getattr(win, "_format_picker_controller", None) is None
+        text = win.console.te.toPlainText()
+        assert "PL Title" in text
+        assert "analyzing" not in text
+        assert "PLAYLIST" in text
 
     def test_busy_picker_kept(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
@@ -284,6 +299,47 @@ class TestPlaylistAutoEntry:
             assert getattr(win, "_format_picker_controller", None) is None
         finally:
             win.ctrl.end_download()
+
+    def test_fmt_on_playlist_task_opens_entry_when_current(self, win, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        try:
+            win._on_card_action_requested("options", task.task_id)
+            qapp.processEvents()
+            assert isinstance(
+                win._format_picker_controller, EntryPickerController
+            )
+            assert "V1" in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_fmt_on_stale_playlist_task_reanalyzes(self, win, qapp, monkeypatch) -> None:
+        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        other = "https://youtu.be/aaa111BBB22"
+        t = DownloadTask(url=url, task_id="t_pl", state=TaskState.READY)
+        t.kind = "playlist"
+        win.task_manager.add_task(t, auto_start=False)
+        win.action_bar.url_input.setText(other)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = other
+        win.extracted_data = {"info": {"title": "Other"}, "v_list": [], "a_list": []}
+        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+        spawned: list = []
+        monkeypatch.setattr(
+            win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
+        )
+        win._on_card_action_requested("options", t.task_id)
+        assert spawned and spawned[0][0] == url
+        assert getattr(win, "_format_picker_controller", None) is None
 
 
 class TestPickerHruleOverlay:
@@ -360,6 +416,40 @@ class TestPickerHruleOverlay:
             [{"format_id": "401"}], [{"format_id": "251"}]
         )
         assert ctrl.picker_rule_geometry() is None
+
+    def test_entry_hrule_segments(self, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        te = GridTextEdit()
+        te.resize(1600, 900)
+        te.show()
+        qapp.processEvents()
+        te.attach_grid()
+        try:
+            console = ConciseLogConsole(te)
+            entry = EntryPickerController(
+                [
+                    {"title": "e1", "url": "https://youtu.be/aaa111BBB22",
+                     "kind": "video", "duration": 60},
+                    {"title": "e2", "url": "https://youtu.be/bbb222CCC33",
+                     "kind": "video", "duration": 120},
+                ]
+            )
+            entry.set_console(console)
+            entry.render_to_console()
+            qapp.processEvents()
+            overlay = te._grid_overlay
+            geo = entry.picker_rule_geometry()
+            assert geo is not None
+            overlay.picker_geometry = geo
+            segs = overlay._picker_hrule_segments()
+            assert len(segs) == 1
+            x0, _y, x1, _y2 = segs[0]
+            assert x1 > x0
+        finally:
+            _close_te(te)
 
     def test_wiring_set_and_cleared(self, win, qapp) -> None:
         t = _task("https://youtu.be/aaa111BBB22", "t_a", "A")

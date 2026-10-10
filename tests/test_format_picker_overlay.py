@@ -491,7 +491,7 @@ def test_entry_table_contract():
     ]
     lines, rids, sps = format_entry_table(rows)
     assert len(lines) == len(rids) == len(sps)
-    assert rids[3] == "all"
+    assert rids[2] == "all"
     assert rids.count(0) == 1 and rids.count(1) == 1
     for ln, sp in zip(lines, sps):
         if sp is not None:
