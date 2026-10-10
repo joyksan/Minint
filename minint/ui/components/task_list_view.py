@@ -116,7 +116,16 @@ class TaskListView(QScrollArea):
             elif action == "pause":
                 self._task_manager.pause_task(task_id)
             elif action == "abort":
-                self._task_manager.abort_task(task_id)
+                task = self._task_manager.get_task(task_id)
+                if task and task.state in (
+                    TaskState.FINISHED,
+                    TaskState.FAILED,
+                    TaskState.ABORTED,
+                    TaskState.QUEUED,
+                ):
+                    self._task_manager.remove_task(task_id)
+                else:
+                    self._task_manager.abort_task(task_id)
             elif action == "retry":
                 self._task_manager.retry_task(task_id)
 
