@@ -145,6 +145,23 @@ QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
     color: #ff7777;
     background-color: #331818;
 }}
+
+/* ── 카드 내부 요소 전용 타이포그래피 및 배지 ── */
+QLabel[tuiRole="gutter-yt"] {{ color: #e06c75; font-weight: bold; }}
+QLabel[tuiRole="gutter-chz"] {{ color: #00d8b4; font-weight: bold; }}
+QLabel[tuiRole="gutter-default"] {{ color: #5f6a72; font-weight: bold; }}
+QLabel[tuiRole="sep"] {{ color: #5f6a72; }}
+QLabel[tuiRole="card-lead"] {{ color: #ffffff; }}
+QLabel[tuiRole="badge-ready"] {{ color: #4ec9b0; background-color: #1a2924; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
+QLabel[tuiRole="badge-run"] {{ color: #7aa2f7; background-color: #162438; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
+QLabel[tuiRole="badge-done"] {{ color: #00d8b4; background-color: #142e26; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
+QLabel[tuiRole="badge-pause"] {{ color: #e5c07b; background-color: #332b16; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
+QLabel[tuiRole="badge-fail"] {{ color: #e06c75; background-color: #361c1e; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
+QLabel[tuiRole="card-dim"] {{ color: #808592; }}
+QLabel[tuiRole="card-struct"] {{ color: #5f6a72; }}
+QLabel[tuiRole="kind-vod"] {{ color: #7aa2f7; }}
+QLabel[tuiRole="kind-live"] {{ color: #00d8b4; }}
+QLabel[tuiRole="kind-shorts"] {{ color: #ce9178; }}
 """
 
 FRAME_QSS = f"""
