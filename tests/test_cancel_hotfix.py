@@ -268,3 +268,30 @@ def test_finalize_cancel_emits_no_abort_line():
     msgs = [getattr(e, "msg", "") for e, _ in seen]
     assert any("user canceled" in m for m in msgs), msgs
     assert any("batch finished" in m for m in msgs)
+
+
+def test_cancel_sync_killchain():
+    """킬체인 동기화 — 신호 배달 없이 워커 flag 즉시 반전 + 속도 소거.
+
+    바쁜 워커(QThread 블로킹)에 QueuedConnection은 닿지 않아 "빨간 바 +
+    저장 계속"이 됐다. _set_canceled가 dict에 직접 써서 hook이 다음 틱에
+    본다. 이벤트를 펌핑하지 않으므로 동기성이 증명된다.
+    """
+    from unittest.mock import Mock
+
+    import pytest
+
+    from minint.control.controller import MediaController
+
+    ctrl = MediaController(Mock())
+    ctrl._set_running(True)
+    fake_ctx = SimpleNamespace(_last_speed="2.78 MB/s")
+    fake_worker = SimpleNamespace(
+        _live_state={"canceled": False, "skip": False}, _ctx=fake_ctx)
+    ctrl.worker_dl = fake_worker
+    ctrl.request_cancel()
+    assert fake_worker._live_state["canceled"] is True
+    assert fake_ctx._last_speed == ""
+    with pytest.raises(pe.UserCanceledDownload):
+        pe.hook(SimpleNamespace(state=fake_worker._live_state),
+                {"status": "downloading", "downloaded_bytes": 1})

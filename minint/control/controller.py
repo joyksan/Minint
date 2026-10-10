@@ -109,6 +109,27 @@ class MediaController(QObject):
         if self._state.canceled != val:
             self._state = replace(self._state, canceled=val)
             self.canceled_changed.emit(val)
+        if val:
+            # [cancel killchain] 시그널만으론 바쁜 워커에 안 닿는다 —
+            # GUI→워커 QueuedConnection은 워커가 yt-dlp 블로킹을 빠져나와
+            # 이벤트를 처리해야 배달된다. 그 사이 다운로드는 계속돼
+            # "빨간 바 + 저장 계속"이 된다. dict 직접 쓰기는 같은 스레드
+            # 즉시 반전이라 hook이 다음 틱에 본다 (旧워커 무력화와 동형).
+            # False 때 쓰면 좀비가 되살아나므로 True일 때만.
+            # [tick gate] 취소 동결줄 속도 소거 — 라이브 ABORT와 동일 계약.
+            # ponytail: 청크 단위 킬이라 최종 청크 수신 후·PP 중 취소는
+            # 막지 못한다 (수 MB 단일 청크는 도착해도 저장됨).
+            # upgrade: pp_hook/success 경로에도 canceled 게이트.
+            try:
+                _w = self.worker_dl
+                _st = getattr(_w, "_live_state", None)
+                if isinstance(_st, dict):
+                    _st["canceled"] = True
+                _ctx = getattr(_w, "_ctx", None)
+                if _ctx is not None:
+                    _ctx._last_speed = ""
+            except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+                pass
 
     def _set_skip(self, val: bool):
         if self._state.skip != val:
