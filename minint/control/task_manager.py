@@ -1,0 +1,456 @@
+### task_manager.py - 다중 다운로드 워커 풀 및 동시성 큐 오케스트레이터
+"""다중 다운로드 작업의 수명주기, 동시성 제한, 워커 풀, 개별 제어를 관장한다.
+
+- `max_concurrent` 제한 기반 FIFO 대기열 큐잉.
+- `DownloadTask` 상태 머신과 `DownloadWorker` 인스턴스 1:1 매핑.
+- 태스크별 독립된 제어 신호 브릿지(_TaskWorkerBridge)로 격리된 cancel/pause 지원.
+- 좀비 워커 자연 회수 패턴(Guardrail §3-5, §3-75) 준수: GUI 블로킹 없이 자원 정리.
+- UI와는 오직 Qt 시그널로만 소통하여 느슨한 결합(Decoupling) 보장.
+"""
+from __future__ import annotations
+
+import copy
+import logging
+import os
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import QObject, Signal
+
+from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
+
+logger = logging.getLogger(__name__)
+
+
+class _TaskWorkerBridge(QObject):
+    """개별 워커 전용 제어 시그널 브릿지.
+
+    단일 다운로드 시절의 전역 시그널 방식을 대체하여,
+    특정 태스크의 워커에만 중단/일시중지 신호를 격리 전달한다.
+    """
+
+    canceled_changed = Signal(bool)
+    paused_changed = Signal(bool)
+    skip_changed = Signal(bool)
+
+
+class TaskManager(QObject):
+    """다중 다운로드 워커 풀 및 큐 관리 오케스트레이터."""
+
+    # UI / View 연동용 Qt 시그널
+    task_added = Signal(object)              # (task: DownloadTask)
+    task_removed = Signal(str)               # (task_id: str)
+    task_state_changed = Signal(str, object) # (task_id: str, new_state: TaskState)
+    task_progress = Signal(str, dict)        # (task_id: str, payload: dict)
+    task_finished = Signal(str, int, int)    # (task_id: str, success: int, fail: int)
+    all_tasks_finished = Signal()             # 큐와 실행 풀이 모두 비었을 때 방출
+
+    def __init__(
+        self,
+        max_concurrent: int = 3,
+        worker_factory: Callable[..., Any] | None = None,
+        cfg: dict | None = None,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.max_concurrent = max(1, int(max_concurrent))
+        self._cfg = cfg or {}
+        self._worker_factory = worker_factory or self._default_worker_factory
+
+        self._tasks: dict[str, DownloadTask] = {}
+        self._queue: list[str] = []
+        self._workers: dict[str, Any] = {}
+        self._bridges: dict[str, _TaskWorkerBridge] = {}
+        self._zombies: list[Any] = []
+
+    # ── 기본 워커 생성 팩토리 ──────────────────────────────────
+    @staticmethod
+    def _default_worker_factory(
+        targets: list,
+        cfg: dict,
+        v_sel: str = "auto",
+        a_sel: str = "auto",
+        is_live_hint: bool = False,
+        v_spec: dict | None = None,
+        audio_desc: str = "",
+        canceled_signal: Any = None,
+        skip_signal: Any = None,
+        paused_signal: Any = None,
+        live_session_stats: Any = None,
+    ) -> Any:
+        from minint.workers.downloader import DownloadWorker
+
+        return DownloadWorker(
+            targets=targets,
+            cfg=cfg,
+            state_dict=None,
+            v_sel=v_sel,
+            a_sel=a_sel,
+            is_live_hint=is_live_hint,
+            v_spec=v_spec or {},
+            audio_desc=audio_desc,
+            canceled_signal=canceled_signal,
+            skip_signal=skip_signal,
+            paused_signal=paused_signal,
+            live_session_stats=live_session_stats,
+        )
+
+    # ── 속성 및 조회 ──────────────────────────────────────────
+    @property
+    def running_count(self) -> int:
+        return len(self._workers)
+
+    @property
+    def queued_count(self) -> int:
+        return len(self._queue)
+
+    @property
+    def total_count(self) -> int:
+        return len(self._tasks)
+
+    def get_task(self, task_id: str) -> DownloadTask | None:
+        return self._tasks.get(task_id)
+
+    def list_tasks(self) -> list[DownloadTask]:
+        return list(self._tasks.values())
+
+    # ── 태스크 등록 / 제거 ────────────────────────────────────
+    def add_task(self, task: DownloadTask, auto_start: bool = True) -> str:
+        """새 다운로드 태스크를 등록하고 필요 시 대기열에 진입시킨다."""
+        if task.task_id in self._tasks:
+            return task.task_id
+
+        self._tasks[task.task_id] = task
+        self.task_added.emit(task)
+
+        if auto_start and task.state in (TaskState.QUEUED, TaskState.READY):
+            if task.task_id not in self._queue:
+                self._queue.append(task.task_id)
+            self._pump_queue()
+
+        return task.task_id
+
+    def remove_task(self, task_id: str) -> bool:
+        """태스크를 중단하고 풀/대기열에서 완전히 제거한다."""
+        if task_id not in self._tasks:
+            return False
+
+        self.abort_task(task_id)
+        self._tasks.pop(task_id, None)
+        self.task_removed.emit(task_id)
+        return True
+
+    # ── 태스크 제어 API ───────────────────────────────────────
+    def start_task(self, task_id: str) -> bool:
+        """대기열에 있는 태스크를 수동 기동하거나 큐에 인입한다."""
+        task = self._tasks.get(task_id)
+        if task is None:
+            return False
+
+        if task.state == TaskState.PAUSED:
+            return self.resume_task(task_id)
+
+        if task.state in (TaskState.FAILED, TaskState.ABORTED):
+            return self.retry_task(task_id)
+
+        if task_id not in self._queue and task_id not in self._workers:
+            if task.state != TaskState.READY:
+                try:
+                    task.transition_to(TaskState.READY)
+                except InvalidStateTransitionError:
+                    task.state = TaskState.READY
+                self.task_state_changed.emit(task_id, TaskState.READY)
+            self._queue.append(task_id)
+
+        self._pump_queue()
+        return True
+
+    def abort_task(self, task_id: str) -> bool:
+        """특정 태스크를 즉시 중단한다. 다른 워커에는 일체 영향을 주지 않는다."""
+        task = self._tasks.get(task_id)
+        if task is None:
+            return False
+
+        # 1) 대기열에서 제거
+        self._queue = [tid for tid in self._queue if tid != task_id]
+
+        # 2) 실행 중인 워커가 있는 경우 격리 킬체인 가동
+        worker = self._workers.pop(task_id, None)
+        bridge = self._bridges.pop(task_id, None)
+
+        if worker is not None:
+            if bridge is not None:
+                try:
+                    bridge.canceled_changed.emit(True)
+                except Exception:  # noqa: BLE001, S110 — 신호 발송 실패 무시
+                    pass
+
+            try:
+                st = getattr(worker, "_live_state", None)
+                if isinstance(st, dict):
+                    st["canceled"] = True
+            except Exception:  # noqa: BLE001, S110 — 플래그 세팅 실패 무시
+                pass
+
+            try:
+                req = getattr(worker, "requestInterruption", None)
+                if callable(req):
+                    req()
+            except Exception:  # noqa: BLE001, S110 — 인터럽트 요청 실패 무시
+                pass
+
+            try:
+                from minint.infra.os_platform import kill_tree
+
+                ctx = getattr(worker, "_ctx", None)
+                procs = [
+                    getattr(worker, "_live_proc", None),
+                    getattr(ctx, "_live_proc", None) if ctx else None,
+                ]
+                for p in procs:
+                    if p is not None:
+                        try:
+                            kill_tree(p)
+                        except OSError:
+                            pass
+                worker._live_proc = None
+            except Exception:  # noqa: BLE001, S110 — 킬 실패 무시
+                pass
+
+            try:
+                worker.finished_all.disconnect()
+            except Exception:  # noqa: BLE001, S110 — 시그널 해제 실패 무시
+                pass
+
+            self._zombies.append(worker)
+
+        # 3) 태스크 상태 전이
+        if task.state != TaskState.ABORTED:
+            try:
+                task.transition_to(TaskState.ABORTED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.ABORTED
+            self.task_state_changed.emit(task_id, TaskState.ABORTED)
+
+        # 4) 빈 슬롯 확보로 다음 대기 작업 펌프
+        self._pump_queue()
+        return True
+
+    def pause_task(self, task_id: str) -> bool:
+        """실행 중인 태스크를 일시정지하고 슬롯을 양보한다."""
+        task = self._tasks.get(task_id)
+        if task is None or task.state != TaskState.DOWNLOADING:
+            return False
+
+        worker = self._workers.pop(task_id, None)
+        bridge = self._bridges.pop(task_id, None)
+
+        if worker is not None:
+            if bridge is not None:
+                try:
+                    bridge.paused_changed.emit(True)
+                except Exception:  # noqa: BLE001, S110 — 신호 발송 실패 무시
+                    pass
+
+            try:
+                st = getattr(worker, "_live_state", None)
+                if isinstance(st, dict):
+                    st["paused"] = True
+            except Exception:  # noqa: BLE001, S110 — 플래그 세팅 실패 무시
+                pass
+
+            try:
+                worker.finished_all.disconnect()
+            except Exception:  # noqa: BLE001, S110 — 시그널 해제 실패 무시
+                pass
+
+            self._zombies.append(worker)
+
+        try:
+            task.transition_to(TaskState.PAUSED)
+        except InvalidStateTransitionError:
+            task.state = TaskState.PAUSED
+        self.task_state_changed.emit(task_id, TaskState.PAUSED)
+
+        self._pump_queue()
+        return True
+
+    def resume_task(self, task_id: str) -> bool:
+        """일시정지된 태스크를 대기열에 재진입시켜 재개한다."""
+        task = self._tasks.get(task_id)
+        if task is None or task.state != TaskState.PAUSED:
+            return False
+
+        try:
+            task.transition_to(TaskState.READY)
+        except InvalidStateTransitionError:
+            task.state = TaskState.READY
+        self.task_state_changed.emit(task_id, TaskState.READY)
+
+        if task_id not in self._queue:
+            self._queue.append(task_id)
+        self._pump_queue()
+        return True
+
+    def retry_task(self, task_id: str) -> bool:
+        """실패하거나 중단된 태스크를 재시도한다."""
+        task = self._tasks.get(task_id)
+        if task is None or task.state not in (TaskState.FAILED, TaskState.ABORTED):
+            return False
+
+        try:
+            task.transition_to(TaskState.READY)
+        except InvalidStateTransitionError:
+            task.state = TaskState.READY
+        self.task_state_changed.emit(task_id, TaskState.READY)
+
+        if task_id not in self._queue:
+            self._queue.append(task_id)
+        self._pump_queue()
+        return True
+
+    # ── 진행률 갱신 라우팅 ───────────────────────────────────
+    def update_task_progress(
+        self,
+        task_id: str,
+        pct: float,
+        speed: str = "",
+        eta: str = "",
+        file_name: str = "",
+    ) -> None:
+        """특정 태스크의 진행률을 갱신하고 시그널을 방출한다."""
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+
+        task.update_progress(pct, speed, eta)
+        if file_name and not task.file_path:
+            task.file_path = file_name
+
+        payload = {
+            "percent": task.progress_pct,
+            "speed": task.speed,
+            "eta": task.eta,
+            "file_name": file_name or task.file_path,
+        }
+        self.task_progress.emit(task_id, payload)
+
+    # ── 내부 스케줄러 및 워커 수명주기 ───────────────────────
+    def _pump_queue(self) -> None:
+        """대기열에서 여유 동시성 슬롯만큼 태스크를 꺼내어 기동한다."""
+        self._cleanup_zombies()
+
+        while len(self._workers) < self.max_concurrent and self._queue:
+            task_id = self._queue.pop(0)
+            task = self._tasks.get(task_id)
+            if task is None:
+                continue
+
+            # 이미 종료, 취소, 또는 실행 중인 태스크는 건너뜀
+            if task.state in (TaskState.FINISHED, TaskState.ABORTED, TaskState.DOWNLOADING):
+                continue
+
+            self._spawn_worker(task)
+
+    def _spawn_worker(self, task: DownloadTask) -> None:
+        """태스크에 대응하는 워커 인스턴스를 생성하고 시작한다."""
+        try:
+            task.transition_to(TaskState.DOWNLOADING)
+        except InvalidStateTransitionError:
+            task.state = TaskState.DOWNLOADING
+        self.task_state_changed.emit(task.task_id, TaskState.DOWNLOADING)
+
+        bridge = _TaskWorkerBridge(self)
+        self._bridges[task.task_id] = bridge
+
+        worker_cfg = copy.deepcopy(self._cfg)
+        if task.file_path and os.path.dirname(task.file_path):
+            worker_cfg["download_path"] = os.path.dirname(task.file_path)
+
+        targets = [task.url]
+        v_sel = task.selected_v_id or "auto"
+        a_sel = task.selected_a_id or "auto"
+        v_spec = {"height": task.resolution} if task.resolution else {}
+
+        worker = self._worker_factory(
+            targets=targets,
+            cfg=worker_cfg,
+            v_sel=v_sel,
+            a_sel=a_sel,
+            is_live_hint=bool(task.kind == "live"),
+            v_spec=v_spec,
+            canceled_signal=bridge.canceled_changed,
+            skip_signal=bridge.skip_changed,
+            paused_signal=bridge.paused_changed,
+        )
+        worker._task_id = task.task_id
+
+        def _finished_handler(s: int, f: int, tid: str = task.task_id) -> None:
+            self._on_worker_finished(tid, s, f)
+
+        worker.finished_all.connect(_finished_handler)
+        self._workers[task.task_id] = worker
+
+        try:
+            worker.start()
+        except Exception as e:  # noqa: BLE001 — 워커 기동 실패 예외 포착
+            logger.error("Failed to start worker for task %s: %s", task.task_id, e)
+            self._workers.pop(task.task_id, None)
+            self._bridges.pop(task.task_id, None)
+            try:
+                task.transition_to(TaskState.FAILED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.FAILED
+            self.task_state_changed.emit(task.task_id, TaskState.FAILED)
+            self._pump_queue()
+
+    def _on_worker_finished(self, task_id: str, success_count: int, fail_count: int) -> None:
+        """워커 완료 시 상태 전이 및 다음 대기 작업 스케줄링."""
+        worker = self._workers.pop(task_id, None)
+        self._bridges.pop(task_id, None)
+        if worker is not None:
+            self._zombies.append(worker)
+
+        task = self._tasks.get(task_id)
+        if task is not None and task.state not in (TaskState.ABORTED, TaskState.PAUSED):
+            new_state = (
+                TaskState.FINISHED
+                if (success_count > 0 or fail_count == 0)
+                else TaskState.FAILED
+            )
+            try:
+                task.transition_to(new_state)
+            except InvalidStateTransitionError:
+                task.state = new_state
+            self.task_state_changed.emit(task_id, task.state)
+
+        self.task_finished.emit(task_id, success_count, fail_count)
+
+        self._pump_queue()
+
+        if not self._workers and not self._queue:
+            self.all_tasks_finished.emit()
+
+    def _cleanup_zombies(self) -> None:
+        """실행이 종료된 좀비 워커들을 컬렉션에서 회수한다."""
+        still_running = []
+        for z in self._zombies:
+            try:
+                if bool(z.isRunning()):
+                    still_running.append(z)
+            except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
+                pass
+        self._zombies = still_running
+
+    def shutdown(self, wait_ms: int = 1000) -> None:
+        """매니저 종료 시 모든 워커에 안전 중단 요청 후 정리한다."""
+        self._queue.clear()
+        for tid in list(self._workers.keys()):
+            self.abort_task(tid)
+
+        for z in list(self._zombies):
+            try:
+                if bool(z.isRunning()):
+                    z.wait(wait_ms)
+            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+                pass

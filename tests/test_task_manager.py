@@ -1,0 +1,378 @@
+### test_task_manager.py - TaskManager 단위 테스트
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+
+from minint.control.task_manager import TaskManager
+from minint.core.task_model import DownloadTask, TaskState
+
+
+class MockWorker(QObject):
+    """단위 테스트용 가짜 다운로드 워커."""
+
+    finished_all = Signal(int, int)
+
+    def __init__(
+        self,
+        targets: list,
+        cfg: dict,
+        canceled_signal: Signal | None = None,
+        paused_signal: Signal | None = None,
+        skip_signal: Signal | None = None,
+        **kwargs,
+    ) -> None:
+        super().__init__()
+        self.targets = targets
+        self.cfg = cfg
+        self._running = False
+        self._interrupted = False
+        self._live_state = {"canceled": False, "paused": False, "skip": False}
+
+        if canceled_signal is not None:
+            canceled_signal.connect(self._on_canceled)
+        if paused_signal is not None:
+            paused_signal.connect(self._on_paused)
+        if skip_signal is not None:
+            skip_signal.connect(self._on_skip)
+
+    def _on_canceled(self, val: bool) -> None:
+        self._live_state["canceled"] = bool(val)
+
+    def _on_paused(self, val: bool) -> None:
+        self._live_state["paused"] = bool(val)
+
+    def _on_skip(self, val: bool) -> None:
+        self._live_state["skip"] = bool(val)
+
+    def isRunning(self) -> bool:
+        return self._running
+
+    def start(self) -> None:
+        self._running = True
+
+    def requestInterruption(self) -> None:
+        self._interrupted = True
+
+    def simulate_finish(self, success_count: int = 1, fail_count: int = 0) -> None:
+        self._running = False
+        self.finished_all.emit(success_count, fail_count)
+
+
+class TestTaskManagerQueueAndConcurrency:
+    """동시성 제어 및 FIFO 대기열 큐잉 검증."""
+
+    def test_concurrency_limit_and_fifo_pumping(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=2, worker_factory=worker_factory)
+
+        tasks = [DownloadTask(url=f"https://youtu.be/test_{i}", task_id=f"t{i}") for i in range(5)]
+
+        for t in tasks:
+            tm.add_task(t)
+
+        assert tm.running_count == 2
+        assert tm.queued_count == 3
+        assert tm.total_count == 5
+
+        # t0, t1만 기동되고 t2, t3, t4는 대기 상태여야 함
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+        assert tm.get_task("t1").state == TaskState.DOWNLOADING
+        assert tm.get_task("t2").state == TaskState.QUEUED
+        assert tm.get_task("t3").state == TaskState.QUEUED
+        assert tm.get_task("t4").state == TaskState.QUEUED
+
+        # t0 완료 시뮬레이션 -> t2가 자동으로 시작되어야 함
+        w0 = created_workers[0]
+        w0.simulate_finish(success_count=1, fail_count=0)
+
+        assert tm.get_task("t0").state == TaskState.FINISHED
+        assert tm.running_count == 2
+        assert tm.queued_count == 2
+        assert tm.get_task("t2").state == TaskState.DOWNLOADING
+
+        # t1 완료 시뮬레이션 -> t3가 자동으로 시작되어야 함
+        w1 = created_workers[1]
+        w1.simulate_finish(success_count=1, fail_count=0)
+
+        assert tm.get_task("t1").state == TaskState.FINISHED
+        assert tm.running_count == 2
+        assert tm.queued_count == 1
+        assert tm.get_task("t3").state == TaskState.DOWNLOADING
+
+
+class TestTaskManagerIsolationAndAbort:
+    """개별 작업 중단(Abort) 및 격리성 검증."""
+
+    def test_abort_running_task_isolates_others(self) -> None:
+        created_workers: dict[str, MockWorker] = {}
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            targets = kwargs.get("targets") or (args[0] if args else [])
+            created_workers[targets[0]] = w
+            return w
+
+        tm = TaskManager(max_concurrent=2, worker_factory=worker_factory)
+
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+        t2 = DownloadTask(url="https://youtu.be/task_2", task_id="t2")
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+        tm.add_task(t2)
+
+        assert tm.running_count == 2
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+        assert tm.get_task("t1").state == TaskState.DOWNLOADING
+        assert tm.get_task("t2").state == TaskState.QUEUED
+
+        w0 = created_workers["https://youtu.be/task_0"]
+        w1 = created_workers["https://youtu.be/task_1"]
+
+        # t0 abort 실행
+        state_changes: list[tuple[str, TaskState]] = []
+        tm.task_state_changed.connect(lambda tid, st: state_changes.append((tid, st)))
+
+        res = tm.abort_task("t0")
+        assert res is True
+        assert tm.get_task("t0").state == TaskState.ABORTED
+
+        # 격리성 검증: w0만 canceled이고 w1은 영향 없어야 함
+        assert w0._live_state["canceled"] is True
+        assert w0._interrupted is True
+        assert w1._live_state["canceled"] is False
+        assert w1._interrupted is False
+        assert tm.get_task("t1").state == TaskState.DOWNLOADING
+
+        # t0가 중단되면서 빈 슬롯에 대기열의 t2가 즉시 시작되어야 함
+        assert tm.running_count == 2
+        assert tm.queued_count == 0
+        assert tm.get_task("t2").state == TaskState.DOWNLOADING
+
+    def test_abort_queued_task(self) -> None:
+        tm = TaskManager(max_concurrent=1, worker_factory=lambda *a, **kw: MockWorker(*a, **kw))
+
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+
+        assert tm.get_task("t1").state == TaskState.QUEUED
+        assert "t1" in tm._queue
+
+        res = tm.abort_task("t1")
+        assert res is True
+        assert tm.get_task("t1").state == TaskState.ABORTED
+        assert "t1" not in tm._queue
+
+
+class TestTaskManagerPauseResumeRetry:
+    """일시정지, 재개, 재시도 제어 검증."""
+
+    def test_pause_and_resume_lifecycle(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=1, worker_factory=worker_factory)
+
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+        assert tm.get_task("t1").state == TaskState.QUEUED
+
+        # t0 pause
+        assert tm.pause_task("t0") is True
+        assert tm.get_task("t0").state == TaskState.PAUSED
+        assert created_workers[0]._live_state["paused"] is True
+
+        # t0가 pause되면서 슬롯이 양보되어 t1이 시작되어야 함
+        assert tm.get_task("t1").state == TaskState.DOWNLOADING
+        assert tm.running_count == 1
+
+        # t0 resume -> 대기열 진입
+        assert tm.resume_task("t0") is True
+        assert tm.get_task("t0").state == TaskState.READY
+        assert tm.queued_count == 1
+
+        # t1 완료 시뮬레이션 -> t0가 다시 시작되어야 함
+        created_workers[1].simulate_finish(1, 0)
+        assert tm.get_task("t1").state == TaskState.FINISHED
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+
+    def test_retry_failed_task(self) -> None:
+        worker_ref: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            worker_ref.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=1, worker_factory=worker_factory)
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        tm.add_task(t0)
+
+        # 실패 시뮬레이션
+        worker_ref[0].simulate_finish(success_count=0, fail_count=1)
+        assert tm.get_task("t0").state == TaskState.FAILED
+
+        # 재시도
+        assert tm.retry_task("t0") is True
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+        assert tm.running_count == 1
+
+
+class TestTaskManagerProgressAndSignals:
+    """진행률 라우팅 및 완료 시그널 검증."""
+
+    def test_progress_routing(self) -> None:
+        tm = TaskManager(max_concurrent=1, worker_factory=lambda *a, **kw: MockWorker(*a, **kw))
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        tm.add_task(t0, auto_start=False)
+
+        received_progress: list[dict] = []
+        tm.task_progress.connect(lambda tid, p: received_progress.append(p))
+
+        tm.update_task_progress("t0", pct=45.5, speed="12.3MB/s", eta="00:15", file_name="video.mp4")
+
+        assert len(received_progress) == 1
+        payload = received_progress[0]
+        assert payload["percent"] == 45.5
+        assert payload["speed"] == "12.3MB/s"
+        assert payload["eta"] == "00:15"
+        assert payload["file_name"] == "video.mp4"
+        assert t0.progress_pct == 45.5
+
+    def test_all_tasks_finished_signal(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=2, worker_factory=worker_factory)
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+
+        all_finished_called = False
+
+        def _on_all():
+            nonlocal all_finished_called
+            all_finished_called = True
+
+        tm.all_tasks_finished.connect(_on_all)
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+
+        assert not all_finished_called
+        created_workers[0].simulate_finish(1, 0)
+        assert not all_finished_called
+        created_workers[1].simulate_finish(1, 0)
+        assert all_finished_called is True
+
+
+class TestTaskManagerLifecycleAndCleanup:
+    """태스크 제거, 수동 기동, 셧다운 검증."""
+
+    def test_remove_task_aborts_and_cleans_up(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=1, worker_factory=worker_factory)
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+
+        removed_ids: list[str] = []
+        tm.task_removed.connect(lambda tid: removed_ids.append(tid))
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+
+        assert tm.running_count == 1
+        assert tm.queued_count == 1
+
+        # 실행 중인 t0 제거
+        res = tm.remove_task("t0")
+        assert res is True
+        assert "t0" in removed_ids
+        assert tm.get_task("t0") is None
+        assert created_workers[0]._live_state["canceled"] is True
+
+        # t0 제거로 슬롯이 비어서 t1이 기동되어야 함
+        assert tm.running_count == 1
+        assert tm.get_task("t1").state == TaskState.DOWNLOADING
+
+        # 대기 중이 아닌 임의의 존재하지 않는 태스크 제거 시 False
+        assert tm.remove_task("nonexistent") is False
+
+    def test_manual_start_task(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=1, worker_factory=worker_factory)
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        tm.add_task(t0, auto_start=False)
+
+        assert tm.running_count == 0
+        assert tm.queued_count == 0
+        assert tm.get_task("t0").state == TaskState.QUEUED
+
+        # 수동 기동
+        assert tm.start_task("t0") is True
+        assert tm.running_count == 1
+        assert tm.get_task("t0").state == TaskState.DOWNLOADING
+
+    def test_shutdown_aborts_all_active_workers(self) -> None:
+        created_workers: list[MockWorker] = []
+
+        def worker_factory(*args, **kwargs) -> MockWorker:
+            w = MockWorker(*args, **kwargs)
+            created_workers.append(w)
+            return w
+
+        tm = TaskManager(max_concurrent=2, worker_factory=worker_factory)
+        t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
+        t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
+        t2 = DownloadTask(url="https://youtu.be/task_2", task_id="t2")
+
+        tm.add_task(t0)
+        tm.add_task(t1)
+        tm.add_task(t2)
+
+        assert tm.running_count == 2
+        assert tm.queued_count == 1
+
+        tm.shutdown(wait_ms=10)
+
+        assert tm.queued_count == 0
+        assert tm.running_count == 0
+        assert created_workers[0]._live_state["canceled"] is True
+        assert created_workers[1]._live_state["canceled"] is True
+        assert tm.get_task("t0").state == TaskState.ABORTED
+        assert tm.get_task("t1").state == TaskState.ABORTED
+
