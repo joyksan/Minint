@@ -104,7 +104,7 @@ class ProvisioningManager:
             fail_names = [r.component for r in results if not r.success]
             self._emit(
                 "DEPS", "FAIL", "MAIN",
-                f"deps fail ({', '.join(fail_names)}) → check network/F12 logs and restart app",
+                f"deps fail ({', '.join(fail_names)}) (check logs, restart app)",
                 component_id="deps_SUMMARY", is_progress=False, is_error=True,
             )
 

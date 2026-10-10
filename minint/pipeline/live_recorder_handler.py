@@ -302,11 +302,11 @@ def _remux_live_output(ctx, out_file):
         cmd = ["ffmpeg", "-y", "-i", out_file, *audio_cmd, staging]
     if audio_cmd is not None:
         # [변환 표시] 100% 뒤 인코딩 시간 동안 화면이 얼어붙는다 (실측) —
-        # 같은 슬롯에 `converting to ...`을 박고 바는 100%로 둔다.
+        # 같은 슬롯에 `merging...`을 박고 바는 100%로 둔다.
         try:
             _cv = emit_dl(status="RUN", scope=platform_of_ctx(ctx),
                            stage="LIVE",
-                           msg=f"converting to {target_ext}...",
+                           msg=f"merging... ({target_ext})",
                            pct=100.0, bar_frac=1.0)
             _cv.is_continuation = True
             raw_log.raw("dl", _cv, to_tui=True,
@@ -699,7 +699,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                     if not chunk:
                         break
                     # [네트워크 수신 개시 시점 슬롯 갱신]
-                    # restarting... (partial saved: 1) 상태에서 실제 데이터가 도착하면 in progress... (partial saved: 1)로 전환
+                    # restarting... (partial saved: 1) 상태에서 실제 데이터가 도착하면 recording (partial saved: 1)로 전환
                     if not _net_started and len(chunk) > 0:
                         _net_started = True
                         from minint.pipeline.finalizer_handler import (

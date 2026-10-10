@@ -103,14 +103,16 @@ def format_live_stats_suffix(stats: dict | None) -> str:
 def format_live_in_progress_msg(stats: dict | None, is_restarting: bool = False) -> str:
     """라이브 진행 슬롯 메시지 조판.
 
-    - 첫 시작 (또는 stats 없음): 'in progress...'
+    - 첫 시작 (또는 stats 없음): 'recording'
     - 재시작 직후: 'restarting... (partial saved: 1)'
-    - 데이터 수신 중: 'in progress... (partial saved: 1)'
+    - 데이터 수신 중: 'recording (partial saved: 1)'
     """
     suffix = format_live_stats_suffix(stats)
     if is_restarting and suffix:
         return f"restarting...{suffix}"
-    return f"in progress...{suffix}"
+    if suffix:
+        return f"recording{suffix}"
+    return "recording"
 
 
 def format_live_session_summary(
@@ -405,7 +407,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         _sk = emit_dl(
             status="SKIP",
             scope=platform_of_ctx(ctx),
-            msg="skip - already downloaded",
+            msg="skip (already downloaded)",
             speed=_speed,
             pct=_last_pct,
             bar_frac=_frac,

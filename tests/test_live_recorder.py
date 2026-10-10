@@ -595,9 +595,9 @@ def test_format_live_in_progress_msg():
     from minint.pipeline.finalizer_handler import format_live_in_progress_msg
 
     # 1. 초기 상태 (통계 없음)
-    assert format_live_in_progress_msg(None, is_restarting=False) == "in progress..."
-    assert format_live_in_progress_msg({}, is_restarting=True) == "in progress..."
-    assert format_live_in_progress_msg({"partial_saved": 0, "fail": 0}, is_restarting=True) == "in progress..."
+    assert format_live_in_progress_msg(None, is_restarting=False) == "recording"
+    assert format_live_in_progress_msg({}, is_restarting=True) == "recording"
+    assert format_live_in_progress_msg({"partial_saved": 0, "fail": 0}, is_restarting=True) == "recording"
 
     # 2. 부분저장 1회 후 재시작 시드
     assert (
@@ -608,7 +608,7 @@ def test_format_live_in_progress_msg():
     # 3. 네트워크 수신 시작 후
     assert (
         format_live_in_progress_msg({"partial_saved": 1, "fail": 0}, is_restarting=False)
-        == "in progress... (partial saved: 1)"
+        == "recording (partial saved: 1)"
     )
 
     # 4. 실패 섞인 복합 상태
@@ -619,12 +619,12 @@ def test_format_live_in_progress_msg():
     )
     assert (
         format_live_in_progress_msg(complex_stats, is_restarting=False)
-        == "in progress... (partial saved: 2 fail: 1)"
+        == "recording (partial saved: 2 fail: 1)"
     )
 
 
 def test_record_live_stream_updates_conclusion_on_first_chunk(tmp_path, monkeypatch):
-    """실제 청크 도착 시 결론 슬롯이 in progress... (partial saved: N)으로 갱신되는지 검증."""
+    """실제 청크 도착 시 결론 슬롯이 recording (partial saved: N)으로 갱신되는지 검증."""
     from io import BytesIO
     from unittest.mock import Mock
 
@@ -660,5 +660,5 @@ def test_record_live_stream_updates_conclusion_on_first_chunk(tmp_path, monkeypa
         if k.get("component_id") == _BATCH_RESULT_ID and k.get("is_progress")
     ]
     assert batch_evts, "첫 청크 도착 시 결론 슬롯 갱신 이벤트 없음"
-    assert "in progress... (partial saved: 1)" in batch_evts[0].msg
+    assert "recording (partial saved: 1)" in batch_evts[0].msg
 

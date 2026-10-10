@@ -333,7 +333,7 @@ class DownloadCoordinator:
                 win._live_session_stats, is_restarting=True
             )
         else:
-            _in_progress_msg = "batch in progress..."
+            _in_progress_msg = "downloading..."
         if not live_hint and len(targets or []) == 1:
             from minint.core.url_normalizer import youtube_video_id
 
@@ -663,7 +663,7 @@ class DownloadCoordinator:
             return
 
         win.append_concise_log(
-            log_emitter.emit_event("POT", "RUN", "POT", "starting server..."),
+            log_emitter.emit_event("POT", "RUN", "POT", "starting..."),
             is_status=True,
             is_error=False,
         )

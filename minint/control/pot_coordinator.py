@@ -428,7 +428,7 @@ class _POTWorker(QThread):
                 release_prewarm_lock(fd, log_func=self._dbg)
             return
         if built_server_js():
-            self._note("pot server starting...", True)
+            self._note("starting...", True)
             from minint.infra.pot_server_service import _spawn_existing
             proc = _spawn_existing(self._dbg)
             if proc is not None:

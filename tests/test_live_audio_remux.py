@@ -140,7 +140,7 @@ class TestConvertingNotice:
         out = lr._remux_live_output(ctx, str(src))
         assert out is not None and out.endswith(".mp3"), out
         conv = [e for e, k in seen
-                if k.get("to_tui") and "converting to mp3" in (e.msg or "")]
+                if k.get("to_tui") and "merging... (mp3)" in (e.msg or "")]
         assert conv, "converting 표시 없음"
         assert conv[0].bar_frac == 1.0
 

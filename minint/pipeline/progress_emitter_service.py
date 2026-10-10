@@ -565,7 +565,7 @@ def emit_chzzk_header(ctx, ch_info, fmt):
 
 
 def emit_live_final_stats(ctx, total_bytes, start_time):
-    """라이브 종료 통계 — LIVE 스테이지, 용량은 MSG·평균 속도는 SPEED."""
+    """라이브 종료 통계 — F12로만. TUI는 카드 FINISHED가 말한다."""
     dur = (time.monotonic() - start_time) if start_time else 0.0
     rate = (total_bytes / dur) if dur > 0 else 0.0
     raw_log.raw(
@@ -579,6 +579,6 @@ def emit_live_final_stats(ctx, total_bytes, start_time):
             stage="LIVE",
             msg=f"live done ({format_bytes(total_bytes)})",
         ),
-        to_tui=True,
+        to_tui=False,
     )
     ctx.live_partially_saved = False

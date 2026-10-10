@@ -71,10 +71,21 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
     failed_targets.append((url, analyzed))
 
 
+# 스킵 사유 → TUI 1줄 (원인 + 액션, 화살표·em-dash 금지).
+# 라우팅 판정이 아니라 메시지 카탈로그다 (taxonomy와 같은 역할).
+_SKIP_TUI = {
+    "broadcast ended": "skip (broadcast ended, wait for next broadcast)",
+    "age/member gated": "skip (member-only, sign in)",
+    "no stream url": "skip (no stream url, retry later)",
+    "image-only": "skip (images only, no video)",
+}
+
+
 def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
     """스킵 로그 기록 (to_tui=True — 사용자 알림 필요)."""
     # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-    _ev = emit_event("DL", "SKIP", _dl_platform(item.url), reason)
+    msg = _SKIP_TUI.get(str(reason or ""), f"skip ({reason})" if reason else "skip")
+    _ev = emit_event("DL", "SKIP", _dl_platform(item.url), msg)
     _ev.is_continuation = True
     raw_log.raw(
         "dl",
