@@ -2370,6 +2370,22 @@ class MainWindow(QMainWindow):
         # 카드(제목·스펙)는 TUI에 찍지 않고 F12 감사로그로만 남긴다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
+            # [플레이리스트 자동 ENTRY] 분석 끝나면 선택표를 바로 연다.
+            # 수동 Select를 강제하면 카드도 표도 없이 침묵한다 (제보).
+            # IDLE에서만 (재생 중 URL 잠금을 피한다). 표가 열려 있으면
+            # 유지하고, 항목이 비었으면 조용히 둔다 (수동 Select와 동일).
+            self._pick_pending = False
+            try:
+                _idle = self.get_current_app_state() == AppState.IDLE
+                _busy = getattr(self, "_format_picker_controller", None) is not None
+                _has_entries = bool(data.get("entries"))
+            except Exception:  # noqa: BLE001 — 판정 실패 시 침묵 유지
+                _idle, _busy, _has_entries = False, True, False
+            if _idle and not _busy and _has_entries:
+                try:
+                    self._open_entry(data)
+                except Exception:  # noqa: BLE001, S110 — 오픈 실패 시 침묵 유지
+                    pass
             self.update_ui_state()
             return
         if getattr(self, "_pick_pending", False):

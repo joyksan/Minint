@@ -209,3 +209,78 @@ class TestUnmatchedErrorClearsStatus:
         text = win.console.te.toPlainText()
         assert "analyzing" not in text
         assert "unavailable (check logs (F12))" in text
+
+
+class TestPlaylistAutoEntry:
+    def _pl_data(self):
+        return {
+            "is_playlist": True,
+            "title": "PL",
+            "entries": [
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 100},
+                {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 200},
+            ],
+            "info": {},
+        }
+
+    def _analyze(self, win, url):
+        win._startup_completed = True
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = url
+
+    def test_success_opens_entry(self, win, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        self._analyze(win, url)
+        try:
+            win.on_analyze_success(self._pl_data())
+            qapp.processEvents()
+            assert isinstance(
+                win._format_picker_controller, EntryPickerController
+            )
+            assert "V1" in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_busy_picker_kept(self, win, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+            FormatPickerController,
+        )
+
+        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        self._analyze(win, url)
+        win._show_pick_menu(
+            {
+                "v_list": [{"format_id": "401"}],
+                "a_list": [{"format_id": "251"}],
+            }
+        )
+        qapp.processEvents()
+        first = win._format_picker_controller
+        assert isinstance(first, FormatPickerController)
+        try:
+            win.on_analyze_success(self._pl_data())
+            qapp.processEvents()
+            assert win._format_picker_controller is first
+            assert not isinstance(
+                win._format_picker_controller, EntryPickerController
+            )
+        finally:
+            win._close_pick()
+
+    def test_running_stays_silent(self, win, qapp) -> None:
+        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        self._analyze(win, url)
+        win.ctrl.begin_download()
+        try:
+            win.on_analyze_success(self._pl_data())
+            qapp.processEvents()
+            assert getattr(win, "_format_picker_controller", None) is None
+        finally:
+            win.ctrl.end_download()
