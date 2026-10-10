@@ -101,7 +101,10 @@ class DownloadCoordinator:
             raw_in = win.action_bar.url_input.text().strip()
             batch = win._split_batch_lines(raw_in)
             if len(batch) > 1:
-                # [ENTRY-4] 복수 타겟은 ENTRY 목록으로 — 바로 받지 않는다.
+                # [v4.0.0 Task 4.1] 복수 URL 입력 시 TaskManager에 카드로 큐잉하여 대기 상태로 안착
+                if hasattr(win, "enqueue_urls_to_task_manager"):
+                    win.enqueue_urls_to_task_manager(batch)
+                    win.action_bar.url_input.clear()
                 win._open_batch_entry(batch)
                 return
             try:
@@ -119,9 +122,16 @@ class DownloadCoordinator:
                 return
 
             # [미분석/취소 URL Start 체이닝 — 방안 A]
-            if targets and len(targets) == 1 and hasattr(win, "run_analysis") and callable(win.run_analysis):
+            if targets and len(targets) == 1:
                 first_url = getattr(targets[0], "url", targets[0])
-                if hasattr(win, "_is_url_analyzed") and not win._is_url_analyzed(first_url):
+                if hasattr(win, "enqueue_urls_to_task_manager"):
+                    win.enqueue_urls_to_task_manager([first_url])
+                if (
+                    hasattr(win, "run_analysis")
+                    and callable(win.run_analysis)
+                    and hasattr(win, "_is_url_analyzed")
+                    and not win._is_url_analyzed(first_url)
+                ):
                     win.run_analysis()
                     return
         if not targets:

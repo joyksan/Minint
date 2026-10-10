@@ -33,6 +33,7 @@ from minint.control.download_coordinator import DownloadCoordinator
 from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
+from minint.control.task_manager import TaskManager
 from minint.core import config
 from minint.core.content_type import detect_log_content_kind
 from minint.core.diagnostics import (
@@ -46,6 +47,7 @@ from minint.core.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.core.diagnostics.log_event import LogEvent
+from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.url_normalizer import strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
@@ -61,7 +63,7 @@ from minint.infra.watchdog import (
     LivenessWatchdog,
 )
 from minint.ui import log_console, theme
-from minint.ui.components import ActionBarWidget
+from minint.ui.components import ActionBarWidget, TaskListView
 from minint.ui.dialogs import (
     DepsProvisioningDialog,
     ExitConfirmDialog,
@@ -337,6 +339,7 @@ class MainWindow(QMainWindow):
         self._pot_manager = self._pot_coordinator
         self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
         self.download_coord = DownloadCoordinator(self)
+        self.task_manager = TaskManager(cfg=self.cfg, parent=self)
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -938,6 +941,16 @@ class MainWindow(QMainWindow):
         self.action_bar.format_requested.connect(self._on_format_button)
         main_layout.addWidget(self.action_bar)
 
+        # [v4.0.0 TaskCard] Layer 2.5: TaskListView (다중 다운로드 카드 컨테이너)
+        self.task_list_view = TaskListView(self)
+        self.task_list_view.bind_task_manager(self.task_manager)
+        self.task_list_view.card_action_requested.connect(self._on_card_action_requested)
+        self.task_list_view.setMaximumHeight(300)
+        self.task_list_view.hide()
+        self.task_manager.task_added.connect(self._on_task_added_show_view)
+        self.task_manager.task_removed.connect(self._on_task_removed_hide_view)
+        main_layout.addWidget(self.task_list_view)
+
 
         # Layer 3: Live Console Monitor
         self.console_group = QGroupBox("")
@@ -986,6 +999,100 @@ class MainWindow(QMainWindow):
         raw_log.subscribe_full(self._gui_bridge.full_signal.emit)
         self.update_ui_state()
 
+    # ── [v4.0.0 TaskCard / TaskManager UI 연동] ────────────────
+    def _on_task_added_show_view(self, _task) -> None:
+        if hasattr(self, "task_list_view"):
+            self.task_list_view.show()
+
+    def _on_task_removed_hide_view(self, _task_id) -> None:
+        if (
+            hasattr(self, "task_list_view")
+            and hasattr(self, "task_manager")
+            and self.task_manager.total_count == 0
+        ):
+            self.task_list_view.hide()
+
+    def _on_card_action_requested(self, action: str, task_id: str) -> None:
+        task = self.task_manager.get_task(task_id) if hasattr(self, "task_manager") else None
+        if task is None:
+            return
+        if action == "folder":
+            if task.state in (TaskState.QUEUED, TaskState.READY):
+                from PySide6.QtWidgets import QFileDialog
+
+                folder = QFileDialog.getExistingDirectory(
+                    self, "Select Download Folder", self.cfg.get("download_path", "")
+                )
+                if folder:
+                    task.file_path = folder
+            else:
+                path = task.file_path or self.cfg.get("download_path", "")
+                _open_windows_explorer(path)
+        elif action == "play":
+            if task.file_path and os.path.exists(task.file_path):
+                try:
+                    os.startfile(task.file_path)
+                except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
+                    pass
+        elif action == "options" and hasattr(self, "_start_pick_flow") and task.url:
+            self._start_pick_flow(task.url)
+
+    def enqueue_urls_to_task_manager(self, urls: list[str]) -> list[DownloadTask]:
+        """URL 목록을 TaskManager 큐에 등록하고 TaskListView 카드로 안착시킨다."""
+        created: list[DownloadTask] = []
+        if not hasattr(self, "task_manager"):
+            return created
+
+        for u in urls:
+            u_clean = u.strip()
+            if not u_clean:
+                continue
+
+            existing = next(
+                (
+                    t
+                    for t in self.task_manager.list_tasks()
+                    if t.url == u_clean and t.state not in (TaskState.FINISHED, TaskState.ABORTED)
+                ),
+                None,
+            )
+            if existing:
+                created.append(existing)
+                continue
+
+            task = DownloadTask(url=u_clean, state=TaskState.QUEUED)
+            if hasattr(self, "_platform_of_url"):
+                try:
+                    task.platform = str(self._platform_of_url(u_clean))
+                except Exception:  # noqa: BLE001, S110
+                    pass
+
+            # 현재 분석 완료된 데이터와 동일한 URL이면 즉시 메타데이터 동기화
+            if (
+                getattr(self, "extracted_data", None)
+                and getattr(self, "base_anim_url", "") == u_clean
+            ):
+                info = self.extracted_data.get("info") or {}
+                task.title = str(info.get("title") or "")
+                task.author = str(info.get("uploader") or "")
+                task.resolution = str(info.get("resolution") or "")
+                task.kind = str(info.get("kind") or "vod")
+                task.vcodec = str(info.get("vcodec") or "")
+                task.acodec = str(info.get("acodec") or "")
+                task.format_id = str(info.get("format_id") or "")
+                task.info = dict(info)
+                task.v_list = list(self.extracted_data.get("v_list") or [])
+                task.a_list = list(self.extracted_data.get("a_list") or [])
+                try:
+                    task.transition_to(TaskState.READY)
+                except InvalidStateTransitionError:
+                    task.state = TaskState.READY
+
+            self.task_manager.add_task(task, auto_start=False)
+            created.append(task)
+
+        return created
+
     def _on_log_clicked(self, _line_text, target_path) -> None:
         """완료줄 클릭 → 파일 노출, 삭제됐으면 폴더로 폴백 (B2-배선)."""
         import os
@@ -1013,6 +1120,8 @@ class MainWindow(QMainWindow):
                 lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]
             if lines:
                 self.action_bar.url_input.setText("\n".join(lines))
+                # [v4.0.0 TaskCard] 로드된 TXT URL 목록을 TaskManager 대기열 카드로 안착
+                self.enqueue_urls_to_task_manager(lines)
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
                 raw_log.raw(
                     "txt",
@@ -1977,38 +2086,57 @@ class MainWindow(QMainWindow):
         self.stop_analysis_anim()
         self._ensure_pot_for_info(data.get("info"))
         self.update_ui_state()
-        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
-        # [사용자 확정] "작업 블록의 처음과 끝을 구분하는 거니까. 끝은 어차피
-        #               구분할 필요없지. URL 분석 때만 한 줄 띄우면, 그 전
-        #               작업이 뭐든간에 사용자 의도가 들어간 가장 순수한 판정."
-        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
-        #   여기서 넣으면 종료 지점 판정이 필요해지고(동기 separator vs 비동기
-        #   결과 3줄), 그 판정이 ANAL 결과 줄 수에 의존해 버그를 냈다
-        #   (재생목록 2줄이면 개행 소실 — 실측 2026-09-28).
-        # [자동 다운로드 큐잉 해소 — 2026-10-05]
-        #   분석 중 Start는 잠긴다(사용자 요구). 그래서 이 소비 지점도
-        #   함께 제거했다 — 더 이상 큐잉되지 않으므로 읽을 플래그가 없다.
-        #   분석 완료 후 Start를 다시 누르면 IDLE 분기에서 의도대로 동작한다.
+
+        # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이
+        if hasattr(self, "task_manager"):
+            url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
+            info = data.get("info") or {}
+            for t in self.task_manager.list_tasks():
+                if t.url == url or (url and (t.url in url or url in t.url)):
+                    t.title = str(info.get("title") or t.title or "")
+                    t.author = str(info.get("uploader") or t.author or "")
+                    t.platform = str(
+                        self._platform_of_url(url)
+                        if hasattr(self, "_platform_of_url")
+                        else (t.platform or "")
+                    )
+                    t.resolution = str(info.get("resolution") or t.resolution or "")
+                    t.kind = str(info.get("kind") or t.kind or "vod")
+                    t.format_id = str(info.get("format_id") or t.format_id or "")
+                    t.info = dict(info)
+                    t.v_list = list(data.get("v_list") or [])
+                    t.a_list = list(data.get("a_list") or [])
+                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                        try:
+                            t.transition_to(TaskState.READY)
+                        except InvalidStateTransitionError:
+                            t.state = TaskState.READY
+                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
 
     def on_analyze_error(self, err):
         """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
-        # [하위 호환] 구 시그널 계약(str)로는 분류가 불가능하다. 워커가
-        # 반드시 AnalysisError를 보내므로 방어적으로만 감싼다.
-        # [자동 다운로드 해소] — `_auto_download_after_analyze` 큐잉은
-        # 분석 중 Start 잠금(2026-10-05)으로 폐기했다. 분석 완료 후
-        # Start를 다시 누르면 의도대로 동작한다.
         if not isinstance(err, log_error.AnalysisError):
             err = log_error.classify(str(err))
         if self._is_stale_analyze_signal():
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
-        # [v3.12.8 BUG-3] 실패 게이트를 세운다 — Enter가 이걸로 차단된다.
         self._analysis_failed = True
-        # [v3.8.0] 분석 실패 시 잔여 분석 데이터 즉시 초기화 —
-        # 이전 URL의 info로 억지 다운로드가 실행되는 것을 원천 차단.
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
         self._extracted_seq = getattr(self, "_analysis_seq", 0)
+
+        # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이
+        if hasattr(self, "task_manager"):
+            url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
+            for t in self.task_manager.list_tasks():
+                if t.url == url or (url and (t.url in url or url in t.url)):
+                    t.error_msg = str(getattr(err, "cause", err))
+                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                        try:
+                            t.transition_to(TaskState.FAILED)
+                        except InvalidStateTransitionError:
+                            t.state = TaskState.FAILED
+                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
         self._close_pick()
