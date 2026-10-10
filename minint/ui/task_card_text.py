@@ -22,7 +22,7 @@ from minint.core.diagnostics.log_emitter_service import (
 from minint.core.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.core.task_model import DownloadTask, TaskState
 
-BAR_WIDTH = 16
+BAR_WIDTH = 22
 BUTTON_GAP = " "
 
 # 메시지 열 접두 — TUI 헤더(태그 8 + 슬롯 3) 공백幅. 카드 4줄 전부 이 열에
@@ -170,6 +170,57 @@ def display_id(task: DownloadTask) -> str:
     return task.task_id
 
 
+import re as _re
+
+_BR_RE = _re.compile(r"^\s*([\d.]+)\s*([kKmMgGtT])?\s*(?:bps|b/s)?\s*$")
+
+
+def _norm_br(raw) -> str:
+    """비트레이트 정규화 — '5552k'→'5.6M', '119k'→'119k', '2.8M'→'2.8M'.
+
+    숫자(int/float)는 kbps로 읽는다. 단위 불명 문자열은 있는 그대로 둔다.
+    """
+    if isinstance(raw, bool):
+        return ""
+    if isinstance(raw, (int, float)):
+        k = float(raw)
+    else:
+        m = _BR_RE.match(str(raw or ""))
+        if not m:
+            return str(raw or "").strip()
+        num, unit = float(m.group(1)), (m.group(2) or "").upper()
+        k = num * {"K": 1, "M": 1000, "G": 1000000, "T": 1000000000, "": 1}[unit]
+    if k >= 1000:
+        return f"{k / 1000:.1f}".rstrip("0").rstrip(".") + "M"
+    if k == int(k):
+        return f"{int(k)}k"
+    return f"{k:g}k"
+
+
+def _res_label(task: DownloadTask) -> str:
+    """해상도 표기 — '1920x1080'→'1080p', 포맷 있으면 '1080p60' (세로픽셀+fps).
+
+    이미 '1080p60'·'720p' 꼴이면 그대로 둔다.
+    """
+    v = _pick_format(task.v_list, task.selected_v_id)
+    if isinstance(v, dict):
+        try:
+            height = int(float(v.get("height") or 0))
+        except (TypeError, ValueError):
+            height = 0
+        if height > 0:
+            try:
+                fps = int(float(v.get("fps") or 0))
+            except (TypeError, ValueError):
+                fps = 0
+            return f"{height}p{fps}" if fps > 0 else f"{height}p"
+    raw = str(task.resolution or "").strip()
+    m = _re.match(r"^(\d+)\s*x\s*(\d+)$", raw)
+    if m:
+        return f"{int(m.group(2))}p"
+    return raw or "-"
+
+
 def _pick_format(
     items: list | None, selected: str | None
 ) -> dict | None:
@@ -197,19 +248,23 @@ def _codec_part(item: dict | None, codec_key: str, *br_keys: str) -> str:
     br = ""
     for key in br_keys or ("tbr",):
         val = item.get(key)
-        if val:
-            br = f"{val}k" if isinstance(val, (int, float)) else str(val)
+        if val or val == 0:
+            br = _norm_br(val)
             break
     return " ".join(p for p in (short_codec(codec), br) if p)
 
 
-def _spec_codecs(task: DownloadTask) -> str:
-    """L2 코덱 구간 — 선택(없으면 선두) V/A 포맷에서 도출한다."""
+def _spec_parts(task: DownloadTask) -> tuple[str, str]:
+    """L2 코덱 구간 분리 — (코덱, '(fmt)').
+
+    포맷 ID는 spans에서 라벤더(format_id)로 칠한다. 문자열 합은
+    기존 `_spec_codecs`와 동일하다.
+    """
     v = _pick_format(task.v_list, task.selected_v_id)
     a = _pick_format(task.a_list, task.selected_a_id)
     v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
     a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
-    codec_str = " · ".join(p for p in (v_part, a_part) if p)
+    codecs = " · ".join(p for p in (v_part, a_part) if p)
     fmt = task.format_id
     if not fmt:
         ids = []
@@ -223,9 +278,15 @@ def _spec_codecs(task: DownloadTask) -> str:
                 ids.append(fid)
         if ids:
             fmt = "+".join(ids)
+    return codecs, f"({fmt})" if fmt else ""
+
+
+def _spec_codecs(task: DownloadTask) -> str:
+    """L2 코덱 문자열 (표시용 합본)."""
+    codecs, fmt = _spec_parts(task)
     if fmt:
-        codec_str = f"{codec_str} ({fmt})" if codec_str else f"({fmt})"
-    return codec_str
+        return f"{codecs} {fmt}" if codecs else fmt
+    return codecs
 
 
 def _fmt_size(file_size: int) -> str:
@@ -242,7 +303,7 @@ def _line1(task: DownloadTask) -> str:
 
 
 def _line2(task: DownloadTask) -> str:
-    res = task.resolution or "-"
+    res = _res_label(task)
     kind = (task.kind or "").upper()
     parts = [f"▪ {res}", kind, _spec_codecs(task)]
     return " ".join(p for p in parts if p)
@@ -325,14 +386,16 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     lines = render_task_card(task)
 
     kind = (task.kind or "").upper()
-    l2_lead = f"▪ {task.resolution or '-'} "
+    l2_lead = f"▪ {_res_label(task)} "
     l2_kind = f"{kind} " if kind else ""
-    codec_str = _spec_codecs(task)
+    codecs, fmt = _spec_parts(task)
     spans_l2 = [
         (l2_lead, "lead"),
         (l2_kind, _KIND_ROLE.get(kind, "dim")),
-        (codec_str, "dim"),
+        (codecs + " " if fmt and codecs else codecs, "dim"),
     ]
+    if fmt:
+        spans_l2.append((fmt, "format_id"))
 
     l3, l4 = lines[2], lines[3]
     spans_l4 = [(TUI_PREFIX, "value")]

@@ -10,6 +10,7 @@ from __future__ import annotations
 from minint.core.diagnostics.log_emitter_service import _log_bar
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.task_card_text import (
+    BAR_WIDTH,
     TUI_PREFIX,
     button_zones,
     card_spans,
@@ -154,6 +155,60 @@ class TestLiveBar:
             assert "".join(text for text, _ in spans) == line
 
 
+class TestNormBr:
+    def test_k_to_m(self) -> None:
+        from minint.ui.task_card_text import _norm_br
+
+        assert _norm_br("5552k") == "5.6M"
+        assert _norm_br("5000k") == "5M"
+        assert _norm_br("119k") == "119k"
+        assert _norm_br("2.8M") == "2.8M"
+        assert _norm_br(5552) == "5.6M"
+        assert _norm_br("") == ""
+        assert _norm_br("abc") == "abc"
+
+    def test_card_l2_normalizes(self) -> None:
+        t = _task()
+        t.v_list = [{"format_id": "312", "vcodec": "avc1", "vbr": "5552k"}]
+        t.a_list = [{"format_id": "234", "acodec": "mp4a", "abr": "128k"}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        assert "5.6M" in render_task_card(t)[1]
+
+
+class TestFormatIdLavender:
+    def test_fmt_span_uses_format_id_role(self) -> None:
+        t = _task(state=TaskState.READY)
+        spans = card_spans(t)[1]
+        fmt_spans = [(text, role) for text, role in spans if text.startswith("(")]
+        assert fmt_spans == [("(401+251)", "format_id")]
+
+
+class TestResLabel:
+    def test_wxh_normalizes_to_p(self) -> None:
+        from minint.ui.task_card_text import _res_label
+
+        assert _res_label(_task(resolution="1920x1080")) == "1080p"
+
+    def test_format_height_fps(self) -> None:
+        from minint.ui.task_card_text import _res_label
+
+        t = _task(resolution="")
+        t.v_list = [{"format_id": "312", "height": 1080, "fps": 60}]
+        assert _res_label(t) == "1080p60"
+        t2 = _task(resolution="")
+        t2.v_list = [{"format_id": "311", "height": 720}]
+        assert _res_label(t2) == "720p"
+
+    def test_canonical_passthrough(self) -> None:
+        from minint.ui.task_card_text import _res_label
+
+        assert _res_label(_task(resolution="1080p60")) == "1080p60"
+        assert _res_label(_task(resolution="720p")) == "720p"
+        assert _res_label(_task(resolution="")) == "-"
+
+
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
         assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
@@ -243,31 +298,31 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == f"{TUI_PREFIX}[Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{TUI_PREFIX}{'┈' * 16} · ready · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
     def test_downloading_bar_matches_canonical(self) -> None:
         t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
         _, _, l3, _ = render_task_card(t)
-        assert l3.startswith(TUI_PREFIX + _log_bar(0.45, 16))
+        assert l3.startswith(TUI_PREFIX + _log_bar(0.45, BAR_WIDTH))
         assert "14.8 MB/s" in l3
         assert l3.endswith("[k9Xm2P80aL]")
 
     def test_finished_card(self) -> None:
         t = _task(state=TaskState.FINISHED, file_size=14889779)
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{TUI_PREFIX}{'━' * 16} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
 
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
         _, _, l3, _ = render_task_card(t)
-        assert l3.startswith(TUI_PREFIX + _log_bar(0.38, 16))
+        assert l3.startswith(TUI_PREFIX + _log_bar(0.38, BAR_WIDTH))
         assert "paused" in l3
 
     def test_failed_card(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{TUI_PREFIX}{'┈' * 16} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
 
     def test_title_falls_back_to_url(self) -> None:
         t = DownloadTask(url="https://youtu.be/abc", task_id="abc")
