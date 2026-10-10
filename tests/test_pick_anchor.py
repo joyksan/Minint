@@ -1,0 +1,211 @@
+### test_pick_anchor.py - 포맷 표 카드 앵커 배치 + 카드 목록 우선 + 중복 제거
+"""사진 제보 3종 수정 회귀 테스트.
+
+- 카드 [fmt] 표는 해당 카드 4행 바로 아래에 끼운다 (끝 append 금지).
+  아래 카드들은 밀려나고 덮어쓰지 않는다.
+- 태스크가 포맷 목록을 들고 있으면 전역 세대와 무관하게 재분석 없이 연다.
+- youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다.
+- 매칭 없는 분석 실패도 'analyzing...' 상태줄을 남기지 않는다.
+"""
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from minint.core.task_model import DownloadTask, TaskState
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.main_window import MainWindow
+from minint.ui.task_card_console import card_line_id, seed_task_card
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def win(qapp):
+    with patch.object(MainWindow, "_start_update_check", lambda self: None):
+        w = MainWindow()
+        if hasattr(w, "_pot_manager") and w._pot_manager:
+            w._pot_manager.ensure_ready = lambda *a, **k: None
+        try:
+            yield w
+        finally:
+            if hasattr(w, "_pot_manager") and w._pot_manager:
+                w._pot_manager.cancel()
+            w._on_destroyed_unsubscribe()
+            w.hide()
+            w.deleteLater()
+            qapp.processEvents()
+
+
+def _close_te(te: GridTextEdit) -> None:
+    app = QApplication.instance()
+    try:
+        te.hide()
+        te.deleteLater()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        if app is not None:
+            app.processEvents()
+            app.processEvents()
+    except Exception:  # noqa: BLE001, S110 — 펌프 실패 무시
+        pass
+
+
+def _task(url, tid, title="제목"):
+    t = DownloadTask(url=url, task_id=tid, state=TaskState.READY)
+    t.title = title
+    t.v_list = [{"format_id": "401", "height": 1080, "fps": 60}]
+    t.a_list = [{"format_id": "251", "acodec": "opus"}]
+    return t
+
+
+class TestInsertAfterComponent:
+    def test_places_block_between_cards(self, qapp) -> None:
+        te = GridTextEdit()
+        te.resize(1600, 900)
+        te.show()
+        qapp.processEvents()
+        try:
+            console = ConciseLogConsole(te)
+            ta, tb = _task("https://youtu.be/aaa111BBB22", "t_a", "A"), _task(
+                "https://youtu.be/bbb222CCC33", "t_b", "B"
+            )
+            seed_task_card(console, ta)
+            seed_task_card(console, tb)
+            qapp.processEvents()
+
+            assert console.insert_after_component(
+                card_line_id("t_a", 4),
+                "PICK MARKER",
+                component_id="pick-test",
+            ) is True
+            doc = te.toPlainText()
+            ia = doc.index("[fmt] [x]", doc.index("A"))
+            im = doc.index("PICK MARKER")
+            ib = doc.index("B", im)
+            assert ia < im < ib
+
+            assert console.replace_component("pick-test", "PICK MARKER2") is True
+            assert "PICK MARKER2" in te.toPlainText()
+            assert console.remove_component("pick-test") is True
+            assert "PICK MARKER2" not in te.toPlainText()
+        finally:
+            _close_te(te)
+
+    def test_missing_anchor_returns_false(self, qapp) -> None:
+        te = GridTextEdit()
+        try:
+            console = ConciseLogConsole(te)
+            assert console.insert_after_component("nope", "x") is False
+            assert console.insert_after_component("", "x") is False
+        finally:
+            _close_te(te)
+
+
+class TestPickOpensUnderCard:
+    def test_table_between_cards(self, win, qapp) -> None:
+        ta = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
+        tb = _task("https://youtu.be/bbb222CCC33", "t_b", "B")
+        win.task_manager.add_task(ta, auto_start=False)
+        win.task_manager.add_task(tb, auto_start=False)
+        seed_task_card(win.console, ta)
+        seed_task_card(win.console, tb)
+        qapp.processEvents()
+        try:
+            win.action_bar.url_input.setText(ta.url)
+            win._pick_targets = [ta.url]
+            win._show_pick_menu({"v_list": ta.v_list, "a_list": ta.a_list})
+            qapp.processEvents()
+            doc = win.console.te.toPlainText()
+            ia = doc.index("[fmt] [x]")
+            im = doc.index("PICK FORMATS")
+            ib = doc.index("B", im)
+            assert ia < im < ib
+        finally:
+            win._close_pick()
+
+
+class TestTaskListsOpenWithoutSpawn:
+    def test_no_reanalysis_when_task_has_lists(self, win, qapp, monkeypatch) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            FormatPickerController,
+        )
+
+        other = "https://youtu.be/zzz999YYY00"
+        win.action_bar.url_input.setText(other)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = other
+        win.extracted_data = {
+            "info": {"title": "Other"},
+            "v_list": [{"format_id": "999"}],
+            "a_list": [],
+        }
+        t = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
+        win.task_manager.add_task(t, auto_start=False)
+        spawned: list = []
+        monkeypatch.setattr(
+            win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
+        )
+        try:
+            win._start_pick_flow(t.url)
+            qapp.processEvents()
+            assert spawned == []
+            assert isinstance(
+                win._format_picker_controller, FormatPickerController
+            )
+        finally:
+            win._close_pick()
+
+
+class TestCanonicalDedup:
+    def test_youtube_forms_merge_to_one(self, win, qapp) -> None:
+        tasks = win.enqueue_urls_to_task_manager(
+            ["https://youtu.be/aaa111BBB22", "https://www.youtube.com/watch?v=aaa111BBB22"]
+        )
+        qapp.processEvents()
+        # 같은 영상은 1장 — 입력줄마다 기존 카드를 돌려준다.
+        assert {t.task_id for t in tasks} == {tasks[0].task_id}
+        assert len(win.task_manager.list_tasks()) == 1
+        assert tasks[0].url == "https://youtu.be/aaa111BBB22"
+
+
+class TestUnmatchedErrorClearsStatus:
+    def test_no_orphan_analyzing(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.core.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
+
+        url = "https://youtu.be/nostatus123"
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = url
+        win.append_concise_log(
+            log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing..."),
+            True,
+            False,
+        )
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        assert "analyzing" in win.console.te.toPlainText()
+
+        win.on_analyze_error(AnalysisError(code=ErrorCode.UNAVAILABLE, detail="x"))
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+
+        text = win.console.te.toPlainText()
+        assert "analyzing" not in text
+        assert "unavailable (check logs (F12))" in text

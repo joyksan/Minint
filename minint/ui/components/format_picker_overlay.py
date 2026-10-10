@@ -393,6 +393,9 @@ class FormatPickerController(QObject):
         self._focus_column = "audio" if self._audio_only else "video"  # "video" or "audio"
         self._console = None
         self._parent_widget = None
+        # 카드 앵커 — 카드 [fmt]에서 열면 해당 카드 4행 component_id.
+        # 있으면 그 아래에 끼우고, 없으면 끝 append (기존 동작).
+        self._anchor_component_id: str | None = None
 
     # --- 상태 접근자 ---
     @property
@@ -513,6 +516,21 @@ class FormatPickerController(QObject):
         if replaced:
             self._follow_selection()
             return
+        # [카드 앵커] 카드 [fmt]에서 열면 카드 4행 바로 아래에 끼운다 —
+        # 아래 카드들은 밀려나고 덮어쓰지 않는다. 앵커가 없으면 끝 append.
+        anchor = getattr(self, "_anchor_component_id", None)
+        insert = getattr(self._console, "insert_after_component", None)
+        if anchor and callable(insert):
+            try:
+                if insert(
+                    anchor, "\n".join(lines), False, False, None, True,
+                    component_id=self.COMPONENT_ID, verbatim=True,
+                    row_ids=row_ids, line_spans=line_spans,
+                ):
+                    self._follow_selection()
+                    return
+            except TypeError:
+                pass
         append = getattr(self._console, "append", None)
         if callable(append):
             try:

@@ -1264,14 +1264,34 @@ class MainWindow(QMainWindow):
             if not u_clean:
                 continue
 
-            existing = next(
-                (
-                    t
-                    for t in self.task_manager.list_tasks()
-                    if t.url == u_clean and t.state not in (TaskState.FINISHED, TaskState.ABORTED)
-                ),
-                None,
-            )
+            # [중복 카드 방지] 문자열 동등 + 유튜브 영상 ID 동등.
+            # youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다
+            # (플레이리스트 전개·붙여넣기가 형식을 섞어 내놓는다).
+            try:
+                from minint.core.url_normalizer import youtube_video_id
+
+                vid_clean = youtube_video_id(u_clean)
+            except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
+                vid_clean = ""
+
+            existing = None
+            for _t in self.task_manager.list_tasks():
+                if _t.state in (TaskState.FINISHED, TaskState.ABORTED):
+                    continue
+                if _t.url == u_clean:
+                    existing = _t
+                    break
+                if not vid_clean:
+                    continue
+                try:
+                    from minint.core.url_normalizer import youtube_video_id as _vid
+
+                    _match = bool(_vid(_t.url or "") == vid_clean)
+                except Exception:  # noqa: BLE001 — ID 실패 시 다름
+                    _match = False
+                if _match:
+                    existing = _t
+                    break
             if existing:
                 created.append(existing)
                 continue
@@ -2520,6 +2540,14 @@ class MainWindow(QMainWindow):
                 is_progress=True,
             )
         else:
+            # [매칭 없음 정리] 카드 시드가 없으면 'analyzing...'이 고아로
+            # 남는다 — 동기 정리한다 (전달된 지 오래라 순서 안전).
+            try:
+                clear = getattr(getattr(self, "console", None), "clear_status_line", None)
+                if callable(clear):
+                    clear()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
             self.append_concise_log(
                 _err_ev,
                 False,
@@ -3087,6 +3115,21 @@ class MainWindow(QMainWindow):
         # [세대 가드] 새 분석이 진행 중이면 옛 캐시로 표를 내지 않는다 —
         # 결과 도착 시 _pick_pending 경로로 새 세대가 표가 된다.
         analyzing = bool(getattr(getattr(self, "ctrl", None), "analyzing", False))
+        # [카드 목록 우선] 태스크가 포맷 목록을 들고 있으면 전역 세대와
+        # 무관하게 재분석 없이 연다 — 카드 [fmt] 연타 스피너 해소.
+        if not analyzing and hasattr(self, "task_manager"):
+            try:
+                _t = self._task_matching_url(url)
+            except Exception:  # noqa: BLE001 — 매칭 실패 시 기존 경로
+                _t = None
+            if _t is not None and (getattr(_t, "v_list", None) or getattr(_t, "a_list", None)):
+                self._pick_targets = [url]
+                self._open_pick({
+                    "v_list": list(_t.v_list or []),
+                    "a_list": list(_t.a_list or []),
+                    "info": dict(getattr(_t, "info", None) or {}),
+                })
+                return
         if (
             getattr(self, "base_anim_url", "") == url
             and (data.get("v_list") or data.get("a_list"))
@@ -3166,6 +3209,31 @@ class MainWindow(QMainWindow):
         self._pick_pending = False
         self._pick_targets = []
 
+    def _task_matching_url(self, url: str):
+        """URL 매칭 태스크 — 카드 경로 공용 (부분일치 허용, 빈 URL 제외)."""
+        if not url or not hasattr(self, "task_manager"):
+            return None
+        for t in self.task_manager.list_tasks():
+            if not t.url:
+                continue
+            if t.url == url or (t.url in url or url in t.url):
+                return t
+        return None
+
+    def _pick_anchor_id(self) -> str | None:
+        """포맷 표 앵커 — pick 대상 카드 4행 ID. 없으면 None (끝 append)."""
+        try:
+            targets = getattr(self, "_pick_targets", None) or []
+            first = getattr(targets[0], "url", targets[0]) if targets else ""
+            t = self._task_matching_url(str(first or "")) if first else None
+            if t is None:
+                return None
+            from minint.ui.task_card_console import card_line_id
+
+            return card_line_id(t.task_id, 4)
+        except Exception:  # noqa: BLE001 — 앵커 실패 시 끝 append
+            return None
+
     def _show_pick_menu(self, data):
         # [① 포맷 상태줄 정리] deep 진입의 'analyzing formats...'가 표 위에
         # 고아로 남았다 — 표가 그 자리를 잇는다. 표를 그리기 전에 치운다
@@ -3209,8 +3277,13 @@ class MainWindow(QMainWindow):
 
             v_list, a_list = split_display_lists(v_list, a_list, False)
         if audio_only and platform_tag == "YOUTUBE":
+            # [A-3] 판정 기준은 표의 대상 URL — 전역 분석 URL이 아닐 수 있다
+            # (카드 목록 우선 오픈 시 다른 세대 URL이다).
+            _kind_targets = getattr(self, "_pick_targets", None) or []
+            _kind_first = getattr(_kind_targets[0], "url", _kind_targets[0]) if _kind_targets else ""
             kind = _media_kind_for_display(
-                self.base_anim_url or "", data.get("info") or {}, data)
+                str(_kind_first or "") or self.base_anim_url or "",
+                data.get("info") or {}, data)
             if kind == "live":
                 raw_log.raw(
                     "anal",
@@ -3219,7 +3292,7 @@ class MainWindow(QMainWindow):
                         status="SKIP",
                         scope=platform_tag,
                         msg="audio-only pick unavailable for live",
-                        # [브랜드 1회] 위에 분석 카드 브랜드가 있으므로 후속줄로.
+                        # 위에 상태줄이 있었으므로 후속줄로 (헤더 공백 continuation).
                         is_continuation=True,
                     ),
                     to_tui=True,
@@ -3233,6 +3306,12 @@ class MainWindow(QMainWindow):
         # 포맷 선택 컨트롤러 생성 및 콘솔에 렌더링
         ctrl = FormatPickerController(v_list, a_list, audio_only=audio_only)
         ctrl.set_console(self.console)
+        # [카드 앵커] 카드 [fmt]면 해당 카드 4행 아래에 표를 끼운다.
+        # 없으면(전역 Format 버튼) 끝 append — 기존 동작 유지.
+        try:
+            ctrl._anchor_component_id = self._pick_anchor_id()
+        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
+            pass
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
         self._format_picker_controller = ctrl

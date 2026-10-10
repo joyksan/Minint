@@ -425,6 +425,51 @@ class ConciseLogConsole:
         # [U26] 스티키 — 붙어 있었으면 바닥으로, 올라가 있었으면 제자리.
         sb.setValue(sb.maximum() if _stick else min(_saved0, sb.maximum()))
 
+    def insert_after_component(self, anchor_id: str, msg, is_status=False, is_error=False,
+                             fg_color=None, no_wrap=False,
+                             component_id: str | None = None, is_progress: bool = False,
+                             verdict: dict | None = None, verbatim: bool = False,
+                             row_ids: list | None = None, spans=None, media_ref: str | None = None,
+                             line_spans: list | None = None) -> bool:
+        """앵커 줄 바로 아래에 블록 삽입 — 포맷 선택기 카드 앵커용.
+
+        append와 같은 항목 dict를 버퍼의 앵커 뒤에 끼우고 reflow로
+        다시 그린다 (문서 직접 수술 없음 — 버퍼가 진실). 진행줄 인덱스는
+        재주사로 맞춘다. 앵커가 없거나 버퍼가 가득 차면 False를 돌려
+        호출부가 append 폴백을 타게 한다.
+        """
+        try:
+            if not anchor_id:
+                return False
+            idx = None
+            for i, e in enumerate(self._buffer):
+                if e.get("component_id") == anchor_id:
+                    idx = i
+            if idx is None:
+                return False
+            clean_msg = str(msg)
+            entry = {
+                "msg": clean_msg, "is_status": bool(is_status),
+                "is_error": bool(is_error), "fg_color": fg_color,
+                "no_wrap": bool(no_wrap), "component_id": component_id,
+                "is_progress": bool(is_progress),
+                "verdict": dict(verdict) if verdict else None,
+                "verbatim": bool(verbatim),
+                "row_ids": list(row_ids) if row_ids is not None else None,
+                "spans": list(spans) if spans is not None else None,
+                "line_spans": list(line_spans) if line_spans is not None else None,
+                "media_ref": media_ref,
+            }
+            try:
+                self._buffer.insert(idx + 1, entry)
+            except IndexError:  # 가득 찬 deque는 append 폴백
+                return False
+            self._rebuild_progress_index()
+            self.reflow()
+            return True
+        except Exception:  # noqa: BLE001 — 삽입 실패는 append 폴백
+            return False
+
     def replace_component(self, component_id: str, msg: str, *, is_error: bool = False,
                             spans=None, line_spans=None) -> bool:
         """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
