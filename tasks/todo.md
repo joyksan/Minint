@@ -53,6 +53,21 @@
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
 - [ ] **G-5 G-SHELL 확정**: 잔류 ~800줄이 shell인지 제2 god인지 판정. shell이면 완료 선언, 아니면 G-6 분기.
 
+---
+
+## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
+
+- [x] **Plan [17] 다중 다운로드 WorkerPool & 백엔드 오케스트레이션**:
+  - `TaskManager` 워커 풀 & 동시성 제어기 (`minint/control/task_manager.py`)
+  - `DownloadTask` 불변 도메인 모델 (`minint/core/task_model.py`)
+  - `DownloadCoordinator` 분리 및 연동
+  - **피봇 완결**: 독립 위젯 전면 배제 및 `ConciseLogConsole` 단일 뷰포트 복원 완료 (`9851c82f`).
+- [ ] **Plan [18] TUI History Explorer & SQLite Archive**:
+  - `HistoryStore` 무의존성 고속 SQLite 스토리지 (`minint/core/history_store.py`)
+  - `HistoryLayoutEngine` 3-패널 모노스페이스 텍스트 조판 (아스키 `│` 배제, 공백 분할)
+  - `TuiGridOverlay` QPainter 정수 픽셀 세로선 연동
+  - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
+
 ## Phase H — 후보 판정 (G-5 후)
 
 - [ ] **H-1**: `pot_coordinator.py` (762) — 수명주기/heal/버스 3역할 분리 여부.
