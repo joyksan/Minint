@@ -308,6 +308,58 @@ class MediaController(QObject):
         # [v4.0.0 Phase 3 / Task 3.2] Worker가 View 메서드를 직접 참조하지 않게.
         # 완료 신호는 EventBus로만 전달한다 (Phase 1에서 이미 구현됨).
         # MainWindow가 DownloadFinished를 구독해 UI 상태를 스스로 갱신한다.
+        # [좀비 교차 차단 — 실측] 교체되는旧 워커가 살아 있으면 먼저 무력화한다.
+        # begin_download의 canceled=False 송신이旧 슬롯에도 닿아 중단됐던
+        # 다운로드가 되살아나고(부활), 옛 틱이 화면을 어지럽힌다.
+        # 직접 플래그 + 슬롯 해제만 한다. wait()/terminate() 금지(§62).
+        # 옛 워커의 뒤늦은 종료 통지는 세대 판정으로 버린다.
+        old = self.worker_dl
+        if old is not None:
+            try:
+                _old_alive = bool(old.isRunning())
+            except Exception:  # noqa: BLE001 — 상태 조회 실패 시 정리 스킵
+                _old_alive = False
+            if _old_alive:
+                try:
+                    _old_state = getattr(old, "_live_state", None)
+                    if isinstance(_old_state, dict):
+                        _old_state["canceled"] = True
+                except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+                    pass
+                for _sig_name, _slot_name in (
+                    ("canceled_changed", "_on_canceled"),
+                    ("skip_changed", "_on_skip"),
+                ):
+                    try:
+                        _sig = getattr(self, _sig_name, None)
+                        _slot = getattr(old, _slot_name, None)
+                        if _sig is not None and _slot is not None:
+                            _sig.disconnect(_slot)
+                    except Exception:  # noqa: BLE001, S110 — 미연결 해제 무시
+                        pass
+                try:
+                    from minint.infra.os_platform import kill_tree
+
+                    _old_ctx = getattr(old, "_ctx", None)
+                    _procs = (
+                        getattr(old, "_live_proc", None),
+                        getattr(_old_ctx, "_live_proc", None)
+                        if _old_ctx is not None else None,
+                    )
+                    for _p in _procs:
+                        if _p is None:
+                            continue
+                        try:
+                            kill_tree(_p)
+                        except OSError:
+                            pass
+                    try:
+                        old._live_proc = None
+                    except Exception:  # noqa: BLE001, S110 — 핸들 정리 실패 무시
+                        pass
+                except Exception:  # noqa: BLE001, S110 — 킬 실패 무시
+                    pass
+        self._dl_gen = int(getattr(self, "_dl_gen", 0) or 0) + 1
         w = DownloadWorker(
             targets,
             cfg,
@@ -321,10 +373,39 @@ class MediaController(QObject):
             skip_signal=self.skip_changed,
             live_session_stats=live_session_stats,
         )
-        # Qt Signal 직결 제거 — 버스 발행(_emit_bus_download_finished)만 남김
-        w.finished_all.connect(self._emit_bus_download_finished)
+        # Qt Signal 직결 제거 — 버스 발행(_forward_finished 세대 판정)만 남김
+        try:
+            w._gen = int(getattr(self, "_dl_gen", 0) or 0)
+        except Exception:  # noqa: BLE001, S110 — 세대 기록 실패 무시
+            pass
+        w.finished_all.connect(lambda _s, _f: self._forward_finished(w, _s, _f))
         self.worker_dl = w
         w.start()
+
+    def _forward_finished(self, worker, success_count, fail_count) -> None:
+        """좀비 종료 통지 차단 — 현 세대 워커가 아니면 버린다 (F12 기록만).
+
+        교체된旧 워커가 뒤늦게 죽으면 그 종료 통지가 새 다운로드의
+        running을 끄고 입력창을 비우는 등 UI 상태를 오염시킨다 (실측).
+        §68 좀비 침묵: 발행 자체를 막고 F12에만 남긴다.
+        """
+        try:
+            if getattr(worker, "_gen", None) != getattr(self, "_dl_gen", None):
+                try:
+                    from minint.core.diagnostics.raw_log_handler import (
+                        log_f12_net,
+                    )
+
+                    log_f12_net(
+                        f"[dl] stale worker finish ignored "
+                        f"(gen {getattr(worker, '_gen', '?')})"
+                    )
+                except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                    pass
+                return
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 발행(안전측)
+            pass
+        self._emit_bus_download_finished(success_count, fail_count)
 
     @staticmethod
     def _emit_bus_download_finished(success_count, fail_count) -> None:

@@ -680,7 +680,7 @@ class ConciseLogConsole:
             cursor.insertBlock()
             self._pending_blank = True
 
-    def detach_batch_slots(self) -> None:
+    def detach_batch_slots(self) -> list:
         """이전 배치의 진행 슬롯을 역사로 굳힌다 (추적 해제 + is_progress=False).
 
         [바 세대 교체 — 사용자 확정 2026-10-10] 호출은 다운로드 기동
@@ -701,17 +701,23 @@ class ConciseLogConsole:
 
         [세대 접두어] 슬롯 ID는 세대별로 파생(`dl_progress#N`)되므로
         기본 ID 일치뿐 아니라 `#` 접미 파생까지 전부 굳힌다.
+
+        굳힌 ID 목록을 돌려준다 (기동 진단용).
         """
+        _detached = []
         for _base in ("dl_progress", "batch-result"):
-            self._progress_lines.pop(_base, None)
+            if self._progress_lines.pop(_base, None) is not None:
+                _detached.append(_base)
             for _suffixed in [k for k in self._progress_lines
                               if k.startswith(_base + "#")]:
                 self._progress_lines.pop(_suffixed, None)
+                _detached.append(_suffixed)
             for _e in self._buffer:
                 _cid = _e.get("component_id") or ""
                 if (_cid == _base or _cid.startswith(_base + "#")) \
                         and _e.get("is_progress"):
                     _e["is_progress"] = False
+        return _detached
 
     def drop_trailing_failures(self) -> int:
         """새 분석 기동 시 직전 실패 블록 제거 (P4).

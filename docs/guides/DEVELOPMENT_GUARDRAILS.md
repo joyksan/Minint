@@ -271,6 +271,37 @@
        `is_same_batch = (_last_dl_key is not None and _key == _last_dl_key and current_seq == _last_dl_seq and _last_dl_aborted)`
        동일 세션 재개가 아니면 무조건 이전 슬롯을 굳히고(`detach_batch_slots`) 새 ID(`_dl_epoch += 1`)를 발급한다.
   - [회귀 방지] `tests/test_analysis_queue.py` (`test_new_analysis_gets_new_bar_even_for_same_url`, `test_aborted_batch_restart_reuses_bar_slot`, `test_four_batches_keep_own_bars`).
+- [ ] 75. **다운로드 생명주기 경쟁상태 3종 (2026-10-10 실측)**:
+  F12(발행분)와 버퍼(적재분)가 둘 다 맞아도 화면이 틀릴 수 있다 —
+  원인은 렌더가 아니라 생명주기 경합이었다. 슬롯 ID·분리 로직은 무죄였고,
+  워커 교체·비동기 보류가 범인이었다.
+  1. **교체 시旧 무력화**: `spawn_worker`는 이전 워커가 살아 있으면 직접
+     취소(`_live_state["canceled"]=True`) + 취소/스킵 슬롯 해제한다.
+     `begin_download`의 flag-clear가旧 슬롯에 닿으면 중단됐던 다운로드가
+     부활하고 옛 틱이 화면을 어지럽힌다. `wait()`/`terminate()` 금지(§62).
+     릴레이 자식은 조용히 정리한다.
+  2. **좀비 종료 세대 판정**: `finished` 통지는 현 세대(`_dl_gen`)가 아니면
+     UI에 반영하지 않고 F12에만 남긴다 (§68 좀비 침묵). 옛 워커의 뒤늦은
+     종료가 새 다운로드의 running을 끄고 입력창을 비우던 오염을 차단한다.
+  3. **비동기 보류 단일성**: POT 보류는 소비를 발화보다 먼저 하고, 실행
+     중이면 폐기한다(F12 기록). 직접 기동·입력 비움·배치 닫기에서도 stale
+     보류를 지운다. POT 준비 신호와 수동 Start가 겹치면 워커가 2개 떴다.
+  - [회귀 방지] `tests/test_download_races.py` 6건 — 교체 무력화·좀비 종료
+    차단·보류 실행중폐기·IDLE 발화·직접기동 정리·입력비움 정리.
+- [ ] 76. **디버깅 안티패턴 3종 (2026-10-10 자인)**:
+  회귀를 테스트로만 막지 말고 문서로도 막는다. 아래는 실측 결함을
+  장기 미발견하게 만든 디버깅 습관이다.
+  1. **발행·적재만 관측**: F12(발행분)+버퍼(적재분)가 맞아도 생명주기·렌더층은
+     안 보인다. 화면 증상은 문서 텍스트(`toPlainText`)와 픽셀까지 단언하고,
+     추측 전에 F12 진단 한 줄을 먼저 박는다 (확정 후 삭제).
+  2. **상호작용을 mock으로 지운 테스트**: `spawn`을 mock하면 워커가 두 개
+     뜰 수 없고, ID를 손으로 박으면 운반 체인을 안 탄다. 층별 green이
+     합쳐지면 깨지는 버그는 교체·발화 순서 자체를 재현하는 테스트로만 잡힌다.
+  3. **조용한 실패와 이론 방어**: `except: pass`·조용한 `return`은 F12 진단을
+     불가능하게 만든다. 증거가 이론에 안 맞으면 타임라인 포렌식으로 면죄하지
+     말고 재현 경로를 찾는다.
+  - [회귀 방지] 본 문서 + `tests/test_download_races.py` —
+    테스트가 깨지면 문서를 먼저 읽는다.
 
 
 

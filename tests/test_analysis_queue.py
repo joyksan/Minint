@@ -186,6 +186,62 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
             win.deleteLater()
 
 
+def test_batch_bars_render_once_each_in_document(qapp):
+    """문서 동기화 — 버퍼만 맞고 화면이 어긋나면 소용없다 (실측).
+
+    세대 ID별 고유 문구 틱을 쏘고 화면 텍스트에 각각 정확히 1번씩
+    보이는지 본다. resize(reflow)가 줄을 되살리거나 삼키면 실패한다.
+    """
+    from PySide6.QtTest import QTest
+
+    import minint.ui.main_window as main_module
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.core.diagnostics.log_event import LogEvent
+    from minint.ui import log_mirror as lm
+
+    def _bars(win):
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(200)
+        return [e for e in win.console._buffer
+                if (e.get("component_id") or "").startswith("dl_progress")]
+
+    def _tick(win, cid, msg):
+        lm.render_concise(
+            SimpleNamespace(console=win.console),
+            LogEvent(stage="DL", status="RUN", scope="YT", msg=msg,
+                     component_id=cid, is_progress=True),
+            False,
+        )
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                _bars(win)
+                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                bars = _bars(win)
+                assert [b.get("component_id") for b in bars] == [
+                    "dl_progress", "dl_progress#1"], bars
+                _tick(win, "dl_progress", "AAA-marker-1")
+                _tick(win, "dl_progress#1", "BBB-marker-2")
+                raw_mod.flush(timeout=2.0)
+                QTest.qWait(200)
+                text = win.te_concise.toPlainText()
+                assert text.count("AAA-marker-1") == 1, text
+                assert text.count("BBB-marker-2") == 1, text
+                assert text.index("AAA-marker-1") < text.index("BBB-marker-2")
+                # reflow(창 조절) 후에도 개수가 그대로여야 한다.
+                win.console.reflow()
+                text2 = win.te_concise.toPlainText()
+                assert text2.count("AAA-marker-1") == 1, text2
+                assert text2.count("BBB-marker-2") == 1, text2
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
 def test_aborted_batch_restart_reuses_bar_slot(qapp):
     """녹화 중단(abort) 후 URL 유지한 채 재개 시 bar 재활용.
 
@@ -366,6 +422,58 @@ def test_backstop_repairs_killed_flag(qapp):
             assert len(buf) >= 2, buf
             assert buf[-2].get("is_separator"), buf
             assert "analyzing..." in buf[-1].get("msg", ""), buf
+        finally:
+            win.hide()
+            win.deleteLater()
+
+
+def test_worker_tick_carries_batch_epoch(qapp):
+    """운반 이음매 — 워커 틱이 자기 배치 세대 ID를 단다 (실측 재현).
+
+    시드·분리 로직은 세대 ID를 쓰는데, 워커 cfg→ctx→틱 체인이 세대를
+    잃으면 새 틱이 옛날(0세대) 마감 바를 제자리에서 덮는다.
+    Start→worker_cfg→DownloadContext→emit_progress_tick 전체를 관통해
+    component_id가 세대 ID인지 단언한다.
+    """
+    import minint.pipeline.progress_emitter_service as pe
+    import minint.ui.main_window as main_module
+    from minint.workers.downloader import DownloadWorker
+
+    with patch.object(main_module.MainWindow, "_start_update_check",
+                       lambda self: None):
+        win = main_module.MainWindow()
+        try:
+            cfgs = []
+            with patch.object(
+                    win.ctrl, "spawn_worker",
+                    lambda targets, cfg, *a, **k: cfgs.append((targets, cfg))):
+                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+            assert [c.get("_slot_epoch") for _, c in cfgs] == [0, 1], cfgs
+            # 워커가 받은 cfg로 ctx를 만들고 틱을 쏘면 세대 ID여야 한다.
+            seen = []
+            orig_raw = pe.raw_log.raw
+            pe.raw_log.raw = lambda tag, ev, **k: seen.append((ev, k))
+            try:
+                for _, cfg in cfgs:
+                    worker = DownloadWorker(
+                        ["https://youtu.be/x"], dict(cfg),
+                        {"canceled": False, "skip": False}, "auto", "auto")
+                    ctx = worker.extract()
+                    ctx.speed_win = SimpleNamespace(
+                        add=lambda *a: None, reset=lambda: None,
+                        speed=lambda: 0)
+                    ctx.total_count = 1
+                    pe.emit_progress_tick(
+                        ctx, {"downloaded_bytes": 50.0, "total_bytes": 100.0,
+                              "filename": "/tmp/v.mp4"})
+            finally:
+                pe.raw_log.raw = orig_raw
+            cids = [k.get("component_id") for _, k in seen
+                    if k.get("is_progress") and k.get("component_id")]
+            assert cids, seen
+            assert cids[0] == "dl_progress", cids
+            assert cids[-1] == "dl_progress#1", cids
         finally:
             win.hide()
             win.deleteLater()

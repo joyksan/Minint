@@ -1256,6 +1256,8 @@ class MainWindow(QMainWindow):
             self.extracted_data = {"info": None, "v_list": [], "a_list": []}
             self.base_anim_url = ""
             self._analysis_failed = False
+            # [보류 stale 제거] 입력이 비면 POT 보류분은 무효 — 엉뚱한 URL 발화 방지.
+            self._pending_download = None
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
             self.console.clear_status_line()
@@ -1824,8 +1826,24 @@ class MainWindow(QMainWindow):
         pending = getattr(self, "_pending_download", None)
         if pending is None or not ok or not self._pot_manager.is_ready():
             return
-        targets, v_id, a_id = pending
+        # 보류 소비를 먼저 — 아래 분기에서 복귀해도 이중 발화하지 않는다.
         self._pending_download = None
+        if getattr(getattr(self, "ctrl", None), "running", False):
+            # [이중 기동 차단 — 실측] 대기 중 수동 시작이면 보류분은 폐기한다.
+            # 현재 다운로드가 우선이고, 옛 타겟 발화는 좀비 워커를 낳는다.
+            try:
+                from minint.core.diagnostics.log_event import LogEvent
+
+                raw_log.raw(
+                    "dl",
+                    LogEvent(stage="DL", status="SKIP", scope="POT",
+                             msg="stale queued download dropped — manual start wins"),
+                    to_tui=False,
+                )
+            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                pass
+            return
+        targets, v_id, a_id = pending
         self._start_download(targets, v_id, a_id)
 
     def _on_startup_unlocked(self):
@@ -2541,6 +2559,21 @@ class MainWindow(QMainWindow):
                 )
                 return
 
+        # [보류 stale 제거 — 실측] 직접 기동이면 보류분은 폐기한다.
+        # POT 준비 완료와 수동 Start가 겹치면 보류 발화가 이중 워커를 낳는다.
+        if getattr(self, "_pending_download", None) is not None:
+            self._pending_download = None
+            try:
+                from minint.core.diagnostics.log_event import LogEvent
+
+                raw_log.raw(
+                    "dl",
+                    LogEvent(stage="DL", status="SKIP", scope="POT",
+                             msg="stale queued download dropped — manual start wins"),
+                    to_tui=False,
+                )
+            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                pass
         self._start_download(targets, *self._start_ids_for(targets))
 
     def _on_format_button(self):
@@ -3504,6 +3537,8 @@ class MainWindow(QMainWindow):
         self._last_dl_seq = None
         self._last_dl_aborted = False
         self._last_dl_failed = False
+        # [보류 stale 제거] 배치 닫기면 POT 보류분도 닫는다.
+        self._pending_download = None
 
     def add_concise_task_separator(self):
         """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
