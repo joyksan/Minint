@@ -172,6 +172,69 @@ def finalize_output_file(ctx, out_file):
     return _remux_live_output(ctx, out_file)
 
 
+def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
+    """오디오 산출물에 커버를 붙인다 — mp3/mkv만 (m4a/webm 스킵).
+
+    yt-dlp EmbedThumbnail과 같은 ffmpeg 처방을 수동으로 수행한다
+    (mp3 APIC / mkv attach). 치지직 경로는 yt-dlp PP를 안 타므로
+    여기서 직접 한다. 썸네일 jpg는 임시 파일로 받아 쓰고 지운다.
+    성공 True, 스킵·실패 False (조용 — 실패가 다운로드를 깨지 않는다).
+    """
+    import tempfile
+    import urllib.request
+
+    from minint.infra.os_platform import spawn_kwargs
+
+    if not thumb_url or not audio_path or not os.path.isfile(audio_path):
+        return False
+    ext = os.path.splitext(audio_path)[1].lstrip(".").lower()
+    if ext not in ("mp3", "mkv"):
+        return False
+    try:
+        req = urllib.request.Request(
+            str(thumb_url),
+            headers={"User-Agent": "Mozilla/5.0",
+                     "Referer": "https://chzzk.naver.com/"},
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = resp.read()
+        if not data:
+            return False
+        fd, thumb_path = tempfile.mkstemp(suffix=".jpg", prefix="chzzk_thumb_")
+        os.close(fd)
+        try:
+            with open(thumb_path, "wb") as f:
+                f.write(data)
+            staging = thumb_path + f".{ext}"
+            if ext == "mp3":
+                cmd = ["ffmpeg", "-y", "-i", audio_path, "-i", thumb_path,
+                       "-c", "copy", "-map", "0:0", "-map", "1:0",
+                       "-write_id3v1", "1", "-id3v2_version", "3",
+                       "-metadata:s:v", "title=Album cover",
+                       "-metadata:s:v", "comment=Cover (front)", staging]
+            else:
+                # [mkv] yt-dlp 처방 그대로 — 단일 입력 + attach 경로.
+                cmd = ["ffmpeg", "-y", "-i", audio_path,
+                       "-c", "copy",
+                       "-attach", thumb_path,
+                       "-metadata:s", "mimetype=image/jpeg",
+                       "-metadata:s", "filename=cover.jpg", staging]
+            subprocess.run(cmd, capture_output=True, check=True,
+                           timeout=120, **spawn_kwargs())
+            if not os.path.getsize(staging):
+                return False
+            os.replace(staging, audio_path)
+            return True
+        finally:
+            with suppress(OSError):
+                os.remove(thumb_path)
+            with suppress(OSError):
+                if os.path.isfile(staging) and os.path.abspath(staging) != os.path.abspath(audio_path):
+                    os.remove(staging)
+    except Exception:  # noqa: BLE001 — 커버 실패는 다운로드 성공 유지
+        return False
+
+
 def prepare_live_paths(ctx, out_file, thumb_url=None):
     """릴레이 기록용 임시 TS 및 썸네일·최종 출력 경로를 도출한다.
 

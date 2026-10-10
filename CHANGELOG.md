@@ -8,6 +8,15 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-10 — v4.0.0 : 치지직 4줄 통일·커버 첨부·자막 정리 (feat, A-5)
+
+#### 변경
+
+- **치지직 4줄 통일** — 진행틱·완결틱 msg를 상태 본체로 (YT 동일 규격), `completed:` 줄 폐지. 클릭 참조는 결론줄로 이관. 제목 3회 노출 해소.
+- **오디오 커버 첨부** — VOD `thumbnailImageUrl` 수신 + `attach_audio_thumbnail` (mp3 APIC·mkv attach, yt-dlp 처방 그대로). m4a/webm 스킵, 실패 조용. 첨부식 오프라인 증명済. 라이브는 URL 미확보로 후속.
+- **live_chat 자막 제외** — JSON은 변환·임베드 불가라 받지도 않는다 (`all` → `["all", "-live_chat"]`, 문서화 패턴). "cannot be embedded" 경고 원천 제거.
+- **회귀** — 전량(1747 passed, 33 skipped) 통과 / ruff 0건.
+
 ### 2026-10-10 — v4.0.0 : 오디오 전용 풀스택 (Phase A) (feat)
 
 #### 변경

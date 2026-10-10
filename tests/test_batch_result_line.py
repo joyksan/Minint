@@ -798,3 +798,48 @@ class TestBatchCloseAndRetry:
         finally:
             win.deleteLater()
             qapp.processEvents()
+
+
+class TestConclusionMediaRef:
+    """[B2] 결론줄 클릭이 파일을 연다 — `completed:` 줄 폐지분 이관."""
+
+    def test_ref_attached_when_present(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import minint.pipeline.finalizer_handler as fin_mod
+
+        seen = []
+        ctx = SimpleNamespace(
+            state={"canceled": False, "skip": False},
+            live_partially_saved=False,
+            cfg={"download_path": "/tmp"},
+            current_url="https://chzzk.naver.com/video/1",
+            finished_all=SimpleNamespace(emit=lambda *a: None),
+            _last_out_path="/tmp/a.mp3",
+        )
+        with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+            raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+            fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
+        concl = [e for e, k in seen if "batch finished" in (e.msg or "")]
+        assert concl and getattr(concl[0], "media_ref", None) == "/tmp/a.mp3"
+
+    def test_no_ref_without_path(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import minint.pipeline.finalizer_handler as fin_mod
+
+        seen = []
+        ctx = SimpleNamespace(
+            state={"canceled": False, "skip": False},
+            live_partially_saved=False,
+            cfg={"download_path": "/tmp"},
+            current_url="https://youtu.be/x",
+            finished_all=SimpleNamespace(emit=lambda *a: None),
+        )
+        with patch.object(fin_mod.raw_log, "raw") as raw_mock:
+            raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
+            fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
+        concl = [e for e, k in seen if "batch finished" in (e.msg or "")]
+        assert concl and getattr(concl[0], "media_ref", None) is None

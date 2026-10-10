@@ -368,10 +368,9 @@ class TestChzzkBrandOnce:
             a_sel="auto",
         )
         assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
-        done = [ev for ev, k in seen
-                if k.get("to_tui") and "completed:" in (ev.msg or "")]
-        assert done, "완료줄이 TUI에 없다"
-        assert all(getattr(ev, "is_continuation", False) for ev in done)
+        # [4줄 계약] `completed:` 줄 폐지 — 클릭 참조는 결론이 든다.
+        assert not [ev for ev, k in seen
+                    if k.get("to_tui") and "completed:" in (ev.msg or "")]
 
     def test_live_offline_notice_blank(self, monkeypatch):
         import minint.core.chzzk_client as api
@@ -574,9 +573,7 @@ class TestVodAudioPostStep:
         assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
         # 설정(webm) 무시하고 mp3 후처리로 갔다.
         assert got["in"].endswith(".mp4")
-        done = [ev for ev, k in seen
-                if k.get("to_tui") and "completed:" in (ev.msg or "")]
-        assert done and done[0].msg.endswith(".mp3")
+        assert ctx._last_out_path.endswith(".mp3")
 
     def test_remux_failure_keeps_original(self, monkeypatch, tmp_path):
         import minint.pipeline.live_recorder_handler as lr
@@ -601,9 +598,7 @@ class TestVodAudioPostStep:
             a_sel="auto",
         )
         assert chzzk_mod._download_chzzk(ctx, "https://x", "vod") is True
-        done = [ev for ev, k in seen
-                if k.get("to_tui") and "completed:" in (ev.msg or "")]
-        assert done and done[0].msg.endswith(".mp4")
+        assert ctx._last_out_path.endswith(".mp4")
 
 
 class TestVodMkvRemux:
@@ -706,3 +701,125 @@ class TestVodMkvRemux:
         assert got["cfg"].get("container") == "mkv", got
         assert ctx.cfg.get("container") == "webm"
 
+
+class TestChzzkCoverAttach:
+    """[커버] 치지직 오디오 썸네일 — mp3/mkv만, 조용히."""
+
+    def test_thumb_url_key_order(self):
+        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+
+        assert chzzk_mod._chzzk_thumb_url(
+            {"thumbnailUrl": "https://x/t.jpg"}) == "https://x/t.jpg"
+        assert chzzk_mod._chzzk_thumb_url(
+            {"thumbnailImageUrl": "https://x/a.jpg",
+             "thumbnailUrl": "https://x/t.jpg"}) == "https://x/a.jpg"
+        assert chzzk_mod._chzzk_thumb_url({}) == ""
+        assert chzzk_mod._chzzk_thumb_url(None) == ""
+
+    def test_vod_info_carries_thumbnail(self, monkeypatch):
+        import minint.core.chzzk_client as api
+
+        def _fake(url, headers):
+            if "videos/" in url:
+                return {"content": {
+                    "videoTitle": "t", "videoId": "v", "inKey": "k",
+                    "thumbnailImageUrl": "https://cdn.example/t.jpg",
+                    "channel": {"channelName": "c"}}}
+            return {"period": []}
+
+        monkeypatch.setattr(api, "_chzzk_headers", lambda: {})
+        monkeypatch.setattr(api, "_get_json_with_auth_check", _fake)
+        info = api.analyze_chzzk_vod_api("https://chzzk.naver.com/video/1")
+        assert info["thumbnail"] == "https://cdn.example/t.jpg"
+
+    def _ctx(self, tmp_path):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(cfg={})
+
+    def test_attach_mp3_recipe(self, tmp_path, monkeypatch):
+        import subprocess
+        from types import SimpleNamespace
+
+        import minint.pipeline.live_recorder_handler as lr
+
+        target = tmp_path / "a.mp3"
+        target.write_bytes(b"x" * 16)
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                return b"JPEGDATA"
+
+        import urllib.request
+        monkeypatch.setattr(
+            urllib.request, "urlopen", lambda req, timeout=None: _Resp())
+        cmds = []
+
+        def _fake_run(cmd, **kw):
+            cmds.append(cmd)
+            with open(cmd[-1], "wb") as f:
+                f.write(b"o" * 16)
+            return subprocess.CompletedProcess(args=cmd, returncode=0)
+
+        monkeypatch.setattr(subprocess, "run", _fake_run)
+        ctx = SimpleNamespace(cfg={})
+        assert lr.attach_audio_thumbnail(
+            ctx, str(target), "https://cdn.example/t.jpg") is True
+        cmd = cmds[0]
+        assert "-write_id3v1" in cmd and "1:0" in " ".join(cmd)
+
+    def test_attach_mkv_recipe(self, tmp_path, monkeypatch):
+        import subprocess
+        from types import SimpleNamespace
+
+        import minint.pipeline.live_recorder_handler as lr
+
+        target = tmp_path / "a.mkv"
+        target.write_bytes(b"x" * 16)
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                return b"JPEGDATA"
+
+        import urllib.request
+        monkeypatch.setattr(
+            urllib.request, "urlopen", lambda req, timeout=None: _Resp())
+        cmds = []
+
+        def _fake_run(cmd, **kw):
+            cmds.append(cmd)
+            with open(cmd[-1], "wb") as f:
+                f.write(b"o" * 16)
+            return subprocess.CompletedProcess(args=cmd, returncode=0)
+
+        monkeypatch.setattr(subprocess, "run", _fake_run)
+        ctx = SimpleNamespace(cfg={})
+        assert lr.attach_audio_thumbnail(
+            ctx, str(target), "https://cdn.example/t.jpg") is True
+        assert "-attach" in cmds[0]
+
+    def test_attach_skips_unsupported(self, tmp_path):
+        from types import SimpleNamespace
+
+        import minint.pipeline.live_recorder_handler as lr
+
+        ctx = SimpleNamespace(cfg={})
+        target = tmp_path / "a.m4a"
+        target.write_bytes(b"x" * 16)
+        assert lr.attach_audio_thumbnail(
+            ctx, str(target), "https://cdn.example/t.jpg") is False
+        assert lr.attach_audio_thumbnail(ctx, str(target), "") is False
+        assert lr.attach_audio_thumbnail(
+            ctx, str(tmp_path / "nope.mp3"), "https://x/t.jpg") is False

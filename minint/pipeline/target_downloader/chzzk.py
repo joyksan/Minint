@@ -26,6 +26,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     from minint.core.media import format_bytes
     from minint.pipeline.progress_emitter_service import (
         UserCanceledDownload,
+        _state_msg,
         dl_slot,
     )
 
@@ -98,7 +99,9 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                     speed = f"{format_bytes(rate)}/s" if rate else "-"
                     if total > 0:
                         pct = min(100.0, received * 100.0 / total)
-                        evt = emit_event("DL", "RUN", "CHZ", fname)
+                        # [4줄 계약] 바줄 msg는 상태 본체 — YT와 동일 규격.
+                        evt = emit_event("DL", "RUN", "CHZ",
+                                         _state_msg(ctx, "downloading...", fname))
                         evt.pct = pct
                         evt.bar_frac = min(pct / 100.0, 1.0)
                         evt.speed = speed
@@ -123,12 +126,13 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         component_id=dl_slot(ctx), is_progress=True)
             # [완결 틱] 수신 완료 시 100% 확정 — 마지막 틱과 완료 사이 틈(0.5초)이나
             # Content-Length 오차로 바가 얼어붙는다 (87% 동결 실측). 성공이
-            # 확정된 뒤라 추측이 아니라 마감이다.
+            # 확정된 뒤라 추측이 아니라 마감이다. msg도 상태 본체 (YT 동일).
             try:
                 _rate = ctx.speed_win.speed()
             except Exception:  # noqa: BLE001 — 속도 실패 시 대시
                 _rate = 0
-            _done = emit_event("DL", "RUN", "CHZ", fname)
+            _done = emit_event("DL", "RUN", "CHZ",
+                               _state_msg(ctx, "done", fname))
             _done.pct = 100.0
             _done.bar_frac = 1.0
             _done.speed = f"{format_bytes(_rate)}/s" if _rate else "-"
@@ -147,6 +151,21 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     except Exception as ex:  # noqa: BLE001 — HTTP 다운로드 실패는 raw 버스 기록
         raw_log.raw("dl", emit_event("DL", "FAIL", "CHZZK", f"http stream error: {ex}"), to_tui=False)
         return False
+
+
+def _chzzk_thumb_url(ch_info) -> str:
+    """커버 원천 URL — 아는 키 순서대로, 없으면 "".
+
+    VOD `thumbnailImageUrl`은 실측 확인. 클립·라이브 키는 미확보라
+    동형 후보를 둔다 — 없어도 조용히 스킵된다 (실패 아님).
+    """
+    info = ch_info or {}
+    for key in ("thumbnailImageUrl", "thumbnailUrl", "thumbnail",
+                "liveImageUrl"):
+        val = str(info.get(key) or "").strip()
+        if val.startswith("http"):
+            return val
+    return ""
 
 
 def _pick_chzzk_format(ctx, formats: list) -> dict | None:
@@ -256,16 +275,21 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
                         _cfg["container"] = _saved_container
                 except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
                     pass
-        evt = emit_event("DL", "OK", "CHZZK", f"completed: {os.path.basename(final_path)}")
-        # [B2] 클릭 원자 참조.
-        evt.media_ref = str(final_path)
-        # [브랜드 1회] 분석 카드·진행틱에 이어 후속줄로 (YT pp_hook과 동일).
-        evt.is_continuation = True
-        raw_log.raw(
-            "dl",
-            evt,
-            to_tui=True,
-        )
+        # [4줄 계약] `completed:` 줄 폐지 — 제목 3회 노출의 범인. 클릭 원자
+        # 참조는 마감이 들고(finalizer 결론줄) 가므로 열기 기능은 유지된다.
+        # [커버] 오디오 전용 + 썸네일 ON이면 커버 첨부 (mp3/mkv만, 조용히).
+        if bool(_cfg.get("audio_only")) and _cfg.get("embed_thumbnail"):
+            try:
+                import minint.pipeline.live_recorder_handler as _lr2
+
+                _lr2.attach_audio_thumbnail(
+                    ctx, final_path, _chzzk_thumb_url(ch_info))
+            except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
+                pass
+        try:
+            ctx._last_out_path = final_path
+        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+            pass
         return True
     else:
         _emit_error_log(ctx, url, "stream download failed", ctx.failed_targets)

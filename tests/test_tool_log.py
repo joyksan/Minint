@@ -111,7 +111,8 @@ def test_apply_post_opts_all_langs():
     from minint.core.client_opts import _apply_post_opts
     opts = _apply_post_opts({}, {"embed_subtitles": True, "subtitle_langs": "all"})
     assert opts.get("allsubtitles") is True
-    assert "subtitleslangs" not in opts
+    # [live_chat 제외] JSON은 임베드 불가 — 받지도 않는다.
+    assert opts.get("subtitleslangs") == ["all", "-live_chat"]
 
 
 def test_apply_post_opts_off_is_clean():

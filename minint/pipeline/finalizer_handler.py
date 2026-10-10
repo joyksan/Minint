@@ -16,6 +16,7 @@ from minint.core.diagnostics.log_event import LogEvent
 from minint.core.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import (
     _BATCH_RESULT_ID,
+    _epoch_of,
     batch_slot,
     dl_slot,
     emit_dl,
@@ -392,6 +393,25 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         is_error=fail_count > 0,
     )
     _concl.is_continuation = True
+    # [진단 TEMPORARY — hijack 원인 확정 후 삭제] 마감 1줄 F12 기록.
+    try:
+        raw_log.raw(
+            "dl",
+            LogEvent(stage="DL", status="RUN", scope="-",
+                     msg=f"dl-end epoch={_epoch_of(ctx)} status={status} "
+                         f"cid={batch_slot(ctx)}"),
+            to_tui=False,
+        )
+    except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+        pass
+    # [B2] 클릭 원자 참조 — 치지직 `completed:` 줄 폐지로 여기로 이관.
+    # 다운로드가 남긴 최종 경로가 있으면 결론줄 클릭이 파일을 연다.
+    try:
+        _ref = getattr(ctx, "_last_out_path", None)
+        if _ref:
+            _concl.media_ref = str(_ref)
+    except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
+        pass
     raw_log.raw(
         "dl",
         _concl,

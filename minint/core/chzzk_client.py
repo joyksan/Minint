@@ -331,6 +331,8 @@ def analyze_chzzk_vod_api(target_url):
         "video_no": video_no,
         "formats": video_formats,
         "channel_name": channel_name,
+        # [커버] 오디오 썸네일 원천 — 있으면 VOD 후처리에서 붙인다.
+        "thumbnail": meta.get("thumbnailImageUrl"),
     }
 
 

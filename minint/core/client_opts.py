@@ -79,6 +79,9 @@ def _apply_post_opts(opts, cfg):
         langs = str(cfg.get("subtitle_langs") or "all").strip() or "all"
         if langs.lower() == "all":
             opts["allsubtitles"] = True
+            # [live_chat 제외] JSON 자막은 변환·임베드가 불가라서 받아도
+            # 버려진다 — 받지도 않는다 (문서화된 ['all', '-live_chat'] 패턴).
+            opts["subtitleslangs"] = ["all", "-live_chat"]
         else:
             opts["subtitleslangs"] = [s.strip() for s in langs.split(",") if s.strip()]
         opts["writesubtitles"] = True
