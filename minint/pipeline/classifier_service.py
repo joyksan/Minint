@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -158,11 +159,14 @@ class ItemClassifier:
 
         플리·채널 페이지는 통째(흩뿌리기 없음). 단일 영상(watch·youtu.be·
         shorts/xxx·chzzk video·live/xxx)은 video — youtube /live/xxx와
-        chzzk /live/xxx는 단일 방송이라 video다. watch+list 줄은
-        parse_targets가 단일로 정규화하므로 video다.
+        chzzk /live/xxx는 단일 방송이라 video다.
+        [v4.0.1] 영상+목록 공존(watch?v+list·youtu.be+list)은 재생목록
+        의도이므로 Playlist다 (정규화도 목록을 보존한다).
         """
         low = str(url or "").lower()
         if "playlist?list=" in low:
+            return "Playlist"
+        if ("youtube.com" in low or "youtu.be" in low) and re.search(r"[?&]list=[^&]", low):
             return "Playlist"
         path = low.split("?", 1)[0].rstrip("/")
         tail = path.rsplit("/", 1)[-1]

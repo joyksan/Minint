@@ -869,7 +869,7 @@ def test_classify_target_kind():
 
     assert IC.classify_target_kind("https://youtu.be/abcDEFghijk") == "video"
     assert IC.classify_target_kind("https://www.youtube.com/watch?v=x") == "video"
-    assert IC.classify_target_kind("https://www.youtube.com/watch?v=x&list=PL1") == "video"
+    assert IC.classify_target_kind("https://www.youtube.com/watch?v=x&list=PL1") == "Playlist"
     assert IC.classify_target_kind("https://www.youtube.com/shorts/abc") == "video"
     assert IC.classify_target_kind("https://www.youtube.com/live/abc") == "video"
     assert IC.classify_target_kind("https://chzzk.naver.com/video/1") == "video"

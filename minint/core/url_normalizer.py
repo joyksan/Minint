@@ -6,14 +6,16 @@ import urllib.parse
 
 
 def strip_playlist_context(url: str) -> str:
-    """단독 영상 URL에 부가된 플레이리스트 파라미터(&list=, &index= 등) 제거.
+    """플레이리스트 파라미터 정리 — 영상+목록 공존이면 통째로 보존.
 
-    유튜브에서 재생목록 감상 중 '동영상 URL 복사'를 하면
-    `https://youtu.be/<id>?list=PL...` 또는 `watch?v=<id>&list=PL...` 형태로
-    재생목록 컨텍스트 파라미터가 첨부된다.
-    사용자의 의도는 단독 영상(이 노래)이므로, 비디오 ID가 명확히 존재하는 URL에서는
-    플레이리스트 파라미터를 제거하여 단일 영상으로 분석/다운로드되게 한다.
-    순수 플레이리스트 URL(`/playlist?list=...`)은 보존된다.
+    [v4.0.1] `watch?v=<id>&list=<id>`·`youtu.be/<id>?list=`는 재생목록
+    의도다 — yt-dlp 기본값도 watch+list=플레이리스트다. 목록을 벗기면
+    1번째 영상으로 강등되므로 쿼리를 손대지 않는다. 분석기는
+    extract_flat='in_playlist'+noplaylist=False로 목록을 전개하고,
+    ENTRY에서 1개만 골라 받을 수 있으니 단독 수요도 막히지 않는다.
+
+    list 값이 비어 있으면 무의미 파라미터로 보고 기존 규칙으로 벗긴다.
+    순수 목록(`/playlist?list=`)·비유튜브는 그대로 둔다.
     """
     if not url or "list=" not in url:
         return url
@@ -29,6 +31,10 @@ def strip_playlist_context(url: str) -> str:
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
 
+        # 목록 ID가 있으면 재생목록 의도 — 전체 보존 (index·pp 포함).
+        if any(str(v or "").strip() for v in query.get("list", [])):
+            return s
+
         is_single_video = False
 
         # 1. youtu.be/<video_id>
@@ -37,11 +43,13 @@ def strip_playlist_context(url: str) -> str:
             if vid and vid != "playlist":
                 is_single_video = True
         # 2. /watch?v=<video_id>
-        elif path.endswith("/watch") and "v" in query or "/shorts/" in path and path.strip("/").split("/")[-1] or "/live/" in path and path.rstrip("/") != "/live":
+        elif ((path.endswith("/watch") and "v" in query)
+                or ("/shorts/" in path and path.strip("/").split("/")[-1])
+                or ("/live/" in path and path.rstrip("/") != "/live")):
             is_single_video = True
 
         if is_single_video:
-            # list, index, start_radio, pp 파라미터 제거
+            # 빈 list=와 딸린 휘발성 파라미터 제거
             for param in ("list", "index", "start_radio", "pp"):
                 query.pop(param, None)
             new_query = urllib.parse.urlencode(query, doseq=True)
