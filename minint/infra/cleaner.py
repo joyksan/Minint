@@ -113,3 +113,43 @@ def cleanup_on_startup():
 def cleanup_on_shutdown():
     """앱 종료 시 호출 — 현재 세션 잔재 정리."""
     cleanup_provisioning_artifacts()
+
+
+def cleanup_download_tmps(download_dir, in_flight=None):
+    """종료 확정 시 다운로드 임시파일 일괄 삭제 (상태머신 ③).
+
+    - download_dir 하위 *.part마다 cleanup_temp_files로 가족ごと 삭제.
+      패턴은 미완성분에만 걸린다 (최종물은 `[id].ext`).
+    - in_flight(OPEN batch의 미완성 경로): 최종명으로 직접 쓰는 경로
+      (chzzk breakpoint)는 패턴에 안 걸리므로 직접 삭제 — VOD 중단 시
+      부분 삭제 정책(chzzk.py)과 동형. None이면 스킵.
+    정리 실패는 무시한다 (종료를 막지 않음).
+    """
+    from contextlib import suppress
+
+    try:
+        from minint.core.media import cleanup_temp_files
+    except ImportError:  # 헬퍼 없으면 종료만은 진행
+        cleanup_temp_files = None
+    if download_dir and os.path.isdir(download_dir):
+        with suppress(OSError):
+            for _part in glob.glob(os.path.join(
+                    glob.escape(download_dir), "**", "*.part"),
+                    recursive=True):
+                if cleanup_temp_files is None:
+                    with suppress(OSError):
+                        os.remove(_part)
+                else:
+                    with suppress(OSError):
+                        cleanup_temp_files(_part)
+    if in_flight:
+        try:
+            if os.path.isfile(in_flight):
+                # 패턴 밖 직접쓰기(chzzk)까지 — 완성·CLOSE분은 호출자가 가린다.
+                with suppress(OSError):
+                    os.remove(in_flight)
+                if cleanup_temp_files is not None:
+                    with suppress(OSError):
+                        cleanup_temp_files(in_flight)
+        except OSError:
+            pass

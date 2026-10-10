@@ -68,3 +68,29 @@ def test_cleanup_on_shutdown(monkeypatch, tmp_path):
     cleanup.cleanup_on_shutdown()
     
     assert not (test_base / "test.part").exists()
+
+
+def test_cleanup_download_tmps(tmp_path):
+    """상태머신 ③ — 확정 닫기면 미완성분만 한 번에 지운다."""
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    part = dl / "title [abcDEFghijk].mp4.part"
+    part.write_text("partial")
+    (dl / "title [abcDEFghijk].mp4.ytdl").write_text("meta")
+    breakpoint = dl / "clip [gr4nlj8F1F].mp4"
+    breakpoint.write_text("partial")
+    keeper = dl / "done [OYqNuY3_XhE].mp3"
+    keeper.write_text("complete")
+
+    # OPEN batch 미완성분 지정 → 패턴 가족 + breakpoint 직접 삭제, 완성본 유지.
+    cleanup.cleanup_download_tmps(str(dl), str(breakpoint))
+    assert not part.exists()
+    assert not (dl / "title [abcDEFghijk].mp4.ytdl").exists()
+    assert not breakpoint.exists()
+    assert keeper.exists()
+
+    # CLOSED batch(in_flight 없음) → 패턴 sweep만, 완성본 유지.
+    part.write_text("partial")
+    cleanup.cleanup_download_tmps(str(dl), None)
+    assert not part.exists()
+    assert keeper.exists()

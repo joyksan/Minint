@@ -764,6 +764,21 @@ class MainWindow(QMainWindow):
             import minint.infra.cleaner as _cleanup
             _cleanup.cleanup_on_shutdown()
 
+            # [상태머신 ③] 종료 확정 — 다운로드 임시파일 일괄 삭제.
+            # CLOSED batch 분은 손대지 않는다 (완성본·스킵본).
+            # OPEN batch의 미완성분(_last_tmpfile)까지 지운다.
+            try:
+                _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
+                _ctx = getattr(_w, "_ctx", None) if _w is not None else None
+                _tmp = (getattr(_ctx, "_last_tmpfile", None)
+                        if _ctx is not None else None)
+                if getattr(self, "_last_dl_key", None) is None:
+                    _tmp = None
+                _cleanup.cleanup_download_tmps(
+                    (self.cfg or {}).get("download_path") or "", _tmp)
+            except Exception:  # noqa: BLE001, S110 — 정리 실패가 종료를 막지 않음
+                pass
+
             # [v4.0.0 Zero Redundancy] 앱 정상 종료 마커 — 화면 지연(0ms) 없이 파일에 즉시 기록
             raw_log.raw(
                 "shutdown",
