@@ -215,6 +215,31 @@ class TestCardActionDispatch:
 
         assert QApplication.clipboard().text() == target_url
 
+    def test_fmt_confirm_updates_task_card(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+        from minint.ui.task_card_console import seed_task_card
+
+        url = "https://youtu.be/fmt_sync"
+        t = DownloadTask(url=url, task_id="t_fmt", state=TaskState.READY)
+        t.v_list = [
+            {"format_id": "312", "height": 1080, "fps": 60, "vcodec": "avc1"},
+            {"format_id": "399", "height": 720, "fps": 30, "vcodec": "av01"},
+        ]
+        t.a_list = [{"format_id": "251", "acodec": "opus"}]
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        assert "1080p60" in win.console.te.toPlainText()
+
+        win.action_bar.url_input.setText(url)
+        win._on_format_confirmed("399", "251")
+        qapp.processEvents()
+
+        assert (t.selected_v_id, t.selected_a_id) == ("399", "251")
+        doc = win.console.te.toPlainText()
+        assert "720p30" in doc
+        assert "(399+251)" in doc
+
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
 

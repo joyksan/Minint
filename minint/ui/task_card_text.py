@@ -358,6 +358,9 @@ def _norm_br(raw) -> str:
             return str(raw or "").strip()
         num, unit = float(m.group(1)), (m.group(2) or "").upper()
         k = num * {"K": 1, "M": 1000, "G": 1000000, "T": 1000000000, "": 1}[unit]
+    if k == 0:
+        # 0bps 표기는 미지수와 같다 — 'AAC-LC 0k' 잔해를 남기지 않는다
+        return ""
     if k >= 1000:
         return f"{k / 1000:.1f}".rstrip("0").rstrip(".") + "M"
     if k == int(k):
@@ -430,6 +433,12 @@ def _codec_part(item: dict | None, codec_key: str, *br_keys: str) -> str:
     return " ".join(p for p in (short_codec(codec), br) if p)
 
 
+def _dedup_fmt(fmt: str) -> str:
+    """'hls-1080p+hls-1080p'→'hls-1080p' — 결합형 중복 ID를 하나로."""
+    parts = [p for p in str(fmt or "").split("+") if p]
+    return "+".join(dict.fromkeys(parts))
+
+
 def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     """L2 코덱 구간 분리 — (코덱, '(fmt)').
 
@@ -442,7 +451,7 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
     a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
     codecs = " · ".join(p for p in (v_part, a_part) if p)
-    fmt = task.format_id
+    fmt = _dedup_fmt(task.format_id)
     if not fmt:
         ids = []
         for it, sel in ((v, task.selected_v_id), (a, task.selected_a_id)):
@@ -454,7 +463,7 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
             if fid:
                 ids.append(fid)
         if ids:
-            fmt = "+".join(ids)
+            fmt = _dedup_fmt("+".join(ids))
     return codecs, f"({fmt})" if fmt else ""
 
 

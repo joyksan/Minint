@@ -3525,6 +3525,22 @@ class MainWindow(QMainWindow):
                     "url": first_url, "v": v_id, "a": a_id}
             except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
                 pass
+        # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 구 버전이 분석카드
+        # 2행(_replace_analysis_stream_spec)에 하던 일을 태스크 카드에도 한다.
+        # 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
+        if first_url and hasattr(self, "task_manager"):
+            for t in self.task_manager.list_tasks():
+                if t.url == first_url or (
+                    first_url and (t.url in first_url or first_url in t.url)
+                ):
+                    t.selected_v_id = v_id
+                    t.selected_a_id = a_id
+                    try:
+                        from minint.ui.task_card_console import refresh_task_card
+
+                        refresh_task_card(self.console, t)
+                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                        pass
         self.update_ui_state()
 
     def _on_format_cancelled(self) -> None:

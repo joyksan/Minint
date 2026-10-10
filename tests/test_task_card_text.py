@@ -339,6 +339,39 @@ class TestBatchCard:
                 assert "".join(text for text, _ in spans) == line
 
 
+class TestNormBrZero:
+    def test_zero_means_unknown(self) -> None:
+        from minint.ui.task_card_text import _norm_br
+
+        assert _norm_br(0) == ""
+        assert _norm_br("0k") == ""
+        assert _norm_br(0.0) == ""
+
+
+class TestDedupFmt:
+    def test_combined_single_id(self) -> None:
+        t = _task()
+        t.v_list = []
+        t.a_list = []
+        t.vcodec = "H264 5.6M"
+        t.acodec = "AAC-LC"
+        t.format_id = "hls-1080p+hls-1080p"
+        line = render_task_card(t)[1]
+        assert line.endswith("(hls-1080p)")
+        assert "+" not in line.split("(")[-1]
+
+    def test_picked_same_id_single(self) -> None:
+        t = _task()
+        combo = {"format_id": "hls-1080p", "vcodec": "avc1", "acodec": "mp4a"}
+        t.v_list = [combo]
+        t.a_list = [combo]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        line = render_task_card(t)[1]
+        assert line.endswith("(hls-1080p)")
+
+
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
         assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
