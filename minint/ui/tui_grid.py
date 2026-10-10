@@ -65,6 +65,9 @@ class TuiGridOverlay:
         # 않았다(사용자 피드백). 명도 234 대 104로 2.24배 차이가 난다.
         self.color = color or QColor(theme.LOG_COLOR_VALUE)
         self._buffer = None
+        # 포맷 선택기 수평선 기하 — {"row_ids": [...]} 스냅샷 (plain dict).
+        # None이면 그리지 않는다. 구분선 글리프行 대신 0행 아래 실선을 긋는다.
+        self.picker_geometry: dict | None = None
 
     def compute_column_x(self):
         """세로줄이 그려질 viewport x 좌표 목록을 계산한다.
@@ -170,6 +173,82 @@ class TuiGridOverlay:
             cur = cur.next()
         return ranges
 
+    def _picker_hrule_segments(self) -> list:
+        """포맷 선택기 수평선 구간 [(x0, y, x1, y)] — viewport 좌표.
+
+        [구조 매칭] 텍스트를 읽지 않는다 — verbatim 블록 run의 row_index
+        순서가 컨트롤러 스냅샷 row_ids와 일치하는 run의 0행 아래에 긋는다.
+        너비는 0행 텍스트 길이 (빈 줄 패딩폭 = 표폭). 클램프됐으면 보이는
+        만큼만 그린다.
+        """
+        geo = getattr(self, "picker_geometry", None)
+        if not geo:
+            return []
+        try:
+            want = list(geo.get("row_ids") or [])
+        except (TypeError, AttributeError):
+            return []
+        if not want:
+            return []
+        fm = self.te.fontMetrics()
+        char_w = fm.horizontalAdvance(" ")
+        if char_w <= 0:
+            return []
+        doc = self.te.document()
+        if doc.isEmpty():
+            return []
+        viewport_bottom = self.te.viewport().height()
+        vw = self.te.viewport().width()
+        layout = doc.documentLayout()
+        scroll_y = self.te.verticalScrollBar().value()
+        try:
+            start_x = float(doc.documentMargin())
+        except Exception:  # noqa: BLE001 — 마진 실패 시 0
+            start_x = 0.0
+
+        # verbatim run 수집 (row_index 순서 보존) — 덕타이핑 규약
+        # (log_console._VerbatimMark 문서 참조: verbatim + row_index).
+        def _mark_row_index(block):
+            try:
+                ud = block.userData()
+            except Exception:  # noqa: BLE001 — userData 실패 무시
+                return None, False
+            if ud is None or getattr(ud, "verbatim", False) is not True:
+                return None, False
+            if not hasattr(ud, "row_index"):
+                return None, False
+            return ud.row_index, True
+
+        blk = doc.begin()
+        while blk.isValid():
+            run: list = []
+            while blk.isValid():
+                ri, marked = _mark_row_index(blk)
+                if not marked:
+                    break
+                try:
+                    r = layout.blockBoundingRect(blk)
+                except Exception:  # noqa: BLE001 — rect 실패 무시
+                    r = None
+                if r is None:
+                    break
+                run.append((ri, blk.text(), r.top() - scroll_y, r.bottom() - scroll_y))
+                blk = blk.next()
+            if [ri for ri, _, _, _ in run] == want and run:
+                lo_y = run[0][3]
+                if lo_y < 0 or lo_y > viewport_bottom:
+                    return []
+                width_chars = max((len(t) for _, t, _, _ in run), default=0)
+                if width_chars <= 0:
+                    return []
+                x0 = int(start_x)
+                x1 = int(min(start_x + width_chars * char_w, vw))
+                if x1 > x0:
+                    return [(x0, int(lo_y), x1, int(lo_y))]
+                return []
+            blk = blk.next() if not run else blk
+        return []
+
     def _first_visible_block(self):
         """뷰포트 상단에 보이는 첫 블록을 반환한다.
 
@@ -210,7 +289,8 @@ class TuiGridOverlay:
         """
         xs = self.compute_column_x()
         ranges = self.content_row_ranges()
-        if not xs or not ranges:
+        hrule_segments = self._picker_hrule_segments()
+        if (not xs or not ranges) and not hrule_segments:
             return
         vw, vh = self.te.viewport().width(), self.te.viewport().height()
         if vw <= 0 or vh <= 0:
@@ -234,6 +314,8 @@ class TuiGridOverlay:
         for x in xs:
             for lo, hi in ranges:
                 p.drawLine(x, lo, x, hi)
+        for x0, y, x1, _ in hrule_segments:
+            p.drawLine(x0, y, x1, y)
         p.end()
 
         p2 = QPainter(self.te.viewport())

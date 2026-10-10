@@ -284,3 +284,96 @@ class TestPlaylistAutoEntry:
             assert getattr(win, "_format_picker_controller", None) is None
         finally:
             win.ctrl.end_download()
+
+
+class TestPickerHruleOverlay:
+    def _rendered(self, qapp):
+        from minint.ui.components.format_picker_overlay import (
+            FormatPickerController,
+        )
+
+        te = GridTextEdit()
+        te.resize(1600, 900)
+        te.show()
+        qapp.processEvents()
+        te.attach_grid()
+        console = ConciseLogConsole(te)
+        ctrl = FormatPickerController(
+            [{"format_id": "401", "height": 1080, "fps": 60, "vcodec": "av01"}],
+            [{"format_id": "251", "acodec": "opus", "abr": "128k"}],
+        )
+        ctrl.set_console(console)
+        ctrl.render_to_console()
+        qapp.processEvents()
+        return te, console, ctrl
+
+    def test_hrule_under_first_block(self, qapp) -> None:
+        te, _console, ctrl = self._rendered(qapp)
+        try:
+            overlay = te._grid_overlay
+            geo = ctrl.picker_rule_geometry()
+            assert geo is not None and "row_ids" in geo
+            overlay.picker_geometry = geo
+            segs = overlay._picker_hrule_segments()
+            assert len(segs) == 1
+            x0, y, x1, _y2 = segs[0]
+            assert x1 > x0
+            # y는 표 첫 블록 아래 (타이틀 위) — 문서 좌표로 대조한다.
+            layout = te.document().documentLayout()
+            first_top = layout.blockBoundingRect(te.document().begin()).bottom()
+            assert abs(y + te.verticalScrollBar().value() - first_top) < 3
+            # 너비는 표 텍스트폭을 따른다.
+            char_w = te.fontMetrics().horizontalAdvance(" ")
+            blk = te.document().begin()
+            widths = []
+            while blk.isValid():
+                ud = blk.userData()
+                if ud is not None and getattr(ud, "verbatim", False) is True:
+                    widths.append(len(blk.text()))
+                blk = blk.next()
+            assert widths
+            assert abs((x1 - x0) - max(widths) * char_w) < char_w + 1
+        finally:
+            _close_te(te)
+
+    def test_hrule_survives_selection_move(self, qapp) -> None:
+        te, _console, ctrl = self._rendered(qapp)
+        try:
+            overlay = te._grid_overlay
+            overlay.picker_geometry = ctrl.picker_rule_geometry()
+            before = overlay._picker_hrule_segments()
+            assert len(before) == 1
+            ctrl.on_down()
+            qapp.processEvents()
+            after = overlay._picker_hrule_segments()
+            assert len(after) == 1
+            assert after[0] == before[0]
+        finally:
+            _close_te(te)
+
+    def test_no_geometry_without_render(self, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            FormatPickerController,
+        )
+
+        ctrl = FormatPickerController(
+            [{"format_id": "401"}], [{"format_id": "251"}]
+        )
+        assert ctrl.picker_rule_geometry() is None
+
+    def test_wiring_set_and_cleared(self, win, qapp) -> None:
+        t = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        try:
+            win.action_bar.url_input.setText(t.url)
+            win._pick_targets = [t.url]
+            win._show_pick_menu({"v_list": t.v_list, "a_list": t.a_list})
+            qapp.processEvents()
+            geo = win.te_concise._grid_overlay.picker_geometry
+            assert geo is not None and "row_ids" in geo
+            win._close_pick()
+            assert win.te_concise._grid_overlay.picker_geometry is None
+        finally:
+            win._close_pick()

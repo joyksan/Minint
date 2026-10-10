@@ -396,6 +396,8 @@ class FormatPickerController(QObject):
         # 카드 앵커 — 카드 [fmt]에서 열면 해당 카드 4행 component_id.
         # 있으면 그 아래에 끼우고, 없으면 끝 append (기존 동작).
         self._anchor_component_id: str | None = None
+        # 픽셀선 기하 스냅샷 재료 — 마지막 렌더의 row_ids (선택 이동에도 유지).
+        self._last_row_ids: list | None = None
 
     # --- 상태 접근자 ---
     @property
@@ -505,6 +507,7 @@ class FormatPickerController(QObject):
             sel_a=self._audio_index,
             audio_only=self._audio_only,
         )
+        self._last_row_ids = list(row_ids) if row_ids is not None else None
         # 전체 블록을 단일 component_id로 관리
         try:
             replaced = self._console.replace_component(
@@ -543,6 +546,17 @@ class FormatPickerController(QObject):
                 # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
                 pass
         self._follow_selection()
+
+    def picker_rule_geometry(self) -> dict | None:
+        """픽셀선 기하 스냅샷 — 표 행(row_ids).
+
+        paint가 버퍼 블록 run을 찾을 키다. 텍스트를 읽지 않는다.
+        미렌더·ENTRY(별도 렌더라 기록 없음)는 None (선 없음).
+        """
+        row_ids = list(getattr(self, "_last_row_ids", None) or [])
+        if not row_ids:
+            return None
+        return {"row_ids": row_ids}
 
     def _follow_selection(self) -> None:
         """현재 선택행을 뷰포트에 노출 — 안에 있으면 no-op.

@@ -114,11 +114,12 @@ class TestFormatPickerLinesContract:
         af = format_picker_lines(v, a, "audio", 0, 0)
         assert sum(x.count(">") for x in af) == 1
 
-    def test_separator_and_key_guide_present(self):
-        """로그 경계 구분선 + 키 가이드가 블록에 포함된다."""
+    def test_separator_is_painted_not_glyphed(self):
+        """구분선 글리프行 없음 + 키 가이드 유지 — 실선은 QPainter가 긋는다."""
         v, a = _sample()
         lines = format_picker_lines(v, a, "video", 0, 0)
-        assert any(set(x.strip()) == {"─"} for x in lines)
+        assert not any(set(x.strip()) == {"─"} for x in lines)
+        assert any("PICK FORMATS" in x for x in lines)
         assert any("Enter: confirm" in x or "Enter: pick" in x for x in lines)
 
     def test_short_side_has_no_dash_fillers(self):
