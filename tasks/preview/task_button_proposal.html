@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Minint Task UI — Final 4-Line Specification (Candidate A + ↗ Unified)</title>
+<style>
+  :root {
+    --bg-window: #0d0d0d;
+    --bg-surface: #141414;
+    --bg-hover: #222222;
+    --fg-text: #e8eaed;
+    --fg-dim: #808592;
+    --fg-struct: #5f6a72;
+    --border: #282828;
+    --accent: #4ec9b0;
+    --accent-alt: #ce9178;
+    --accent-vod: #7aa2f7;
+    --accent-live: #00d8b4;
+    --accent-id: #b4a7ff;
+    --error: #E06C75;
+    --warn: #e5c07b;
+    --bar-filled: #e5e5e5;
+    --bar-empty: #383838;
+    --bar-head: #00d8b4;
+    
+    /* 리드 ▪·해상도 전용색 (palette.html LOG_COLOR_CARD_LEAD) */
+    --card-lead: #a9b8d0;
+
+    /* 순백 모노크롬 (Pure White Monochrome) */
+    --sym-white: #ffffff;
+    --sym-dim: #777777;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: #050505;
+    color: var(--fg-text);
+    font-family: 'Cascadia Mono', 'Consolas', 'Apple SD Gothic Neo', monospace;
+    font-size: 13px;
+    margin: 0;
+    padding: 24px;
+    line-height: 1.55;
+  }
+
+  h1 { font-size: 18px; color: #fff; margin: 0 0 4px 0; font-weight: normal; }
+  p.desc { color: var(--fg-dim); font-size: 12px; margin: 0 0 24px 0; }
+  
+  .section-title {
+    font-size: 14px;
+    color: var(--accent);
+    margin: 32px 0 12px 0;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::before {
+    content: "■";
+    font-size: 10px;
+  }
+
+  /* Mockup Window Shell */
+  .window {
+    background: var(--bg-window);
+    border: 1px solid #333333;
+    border-radius: 6px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.7);
+    max-width: 980px;
+    margin-bottom: 36px;
+    overflow: hidden;
+  }
+  .titlebar {
+    background: #161616;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: #999;
+    border-bottom: 1px solid #222;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .titlebar .dots {
+    display: flex;
+    gap: 6px;
+  }
+  .titlebar .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #333;
+  }
+  .content {
+    padding: 14px 18px;
+  }
+
+  /* Header & Action Bar */
+  .header-line {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .header-left .label { color: var(--accent); font-weight: bold; }
+  .header-left .path { color: var(--fg-text); }
+  .header-right { color: var(--accent-alt); display: flex; gap: 8px; }
+
+  .action-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--accent);
+    padding-bottom: 4px;
+    margin-bottom: 18px;
+  }
+  .input-prompt { color: var(--accent); font-weight: bold; margin-right: 8px; }
+  .input-placeholder { color: #666; flex: 1; }
+  .action-tools { display: flex; gap: 8px; font-size: 12px; color: var(--accent-alt); }
+
+  /* Console Grid & Tasks */
+  .console-body {
+    font-size: 12.5px;
+  }
+
+  .task-block {
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px dashed #202020;
+  }
+  .task-block:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .line {
+    display: flex;
+    align-items: baseline;
+    height: 22px;
+    white-space: pre;
+  }
+  .gutter {
+    width: 84px;
+    flex-shrink: 0;
+    font-weight: bold;
+    text-align: right;
+    padding-right: 8px;
+  }
+  .gutter.yt { color: var(--error); }
+  .gutter.chz { color: var(--accent-live); }
+  .gutter.empty { color: transparent; }
+  
+  .sep {
+    color: var(--fg-struct);
+    padding-right: 10px;
+    user-select: none;
+  }
+
+  .row-content {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 1~2행 텍스트 */
+  .author { color: var(--fg-text); }
+  .title { color: var(--fg-text); }
+  .card-lead { color: var(--card-lead); }
+  .spec-kind { margin-right: 8px; }
+  .spec-kind.shorts { color: var(--accent-alt); }
+  .spec-kind.vod { color: var(--accent-vod); }
+  .spec-kind.live { color: var(--accent-live); }
+  .spec-codec { color: var(--fg-dim); margin-right: 8px; }
+  .spec-ids { color: var(--accent-id); margin-right: 6px; }
+  .spec-lang { color: var(--accent-id); }
+
+  /* 3행 진행률 바 요소 */
+  .progress-bar-wrap {
+    font-family: monospace;
+    letter-spacing: 0px;
+    margin-right: 8px;
+  }
+  .p-fill { color: var(--bar-filled); }
+  .p-head { color: var(--bar-head); }
+  .p-empty { color: var(--bar-empty); }
+  .p-pct { color: var(--fg-text); font-weight: bold; margin-right: 6px; }
+  .p-dot { color: var(--fg-struct); margin: 0 6px; }
+  .p-speed { color: var(--fg-text); }
+  .p-status { color: #b0b6bc; }
+  .p-status.ready { color: #888888; }
+  .p-status.dim { color: var(--fg-dim); }
+  .p-vid-orig { color: var(--fg-dim); }
+
+  /* ──────────────────────────────────────────────────────────
+     순백 모노크롬 기호 버튼 (Pure White Monochrome Glyphs)
+     간격: gap: 20px (또렷한 터미널 고정폭 간격)
+     폴더/위치 기호: ↗
+     ────────────────────────────────────────────────────────── */
+  .glyph-bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-family: 'Cascadia Mono', monospace;
+  }
+
+  .sym-btn {
+    background: transparent;
+    border: none;
+    font-family: inherit;
+    font-size: 13.5px;
+    padding: 2px 6px;
+    cursor: pointer;
+    border-radius: 2px;
+    color: var(--sym-white);
+    transition: all 0.12s ease;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  .sym-btn:hover {
+    background: #252526;
+    color: #ffffff;
+    box-shadow: 0 0 6px rgba(255,255,255,0.25);
+  }
+  .sym-btn:active {
+    color: var(--accent);
+  }
+  .sym-btn.dim {
+    color: var(--sym-dim);
+  }
+  .sym-btn.dim:hover {
+    color: #ffffff;
+  }
+  .sym-btn.danger:hover {
+    color: #ff7777;
+    background: #331818;
+  }
+
+  .callout {
+    background: #111;
+    border-left: 3px solid var(--accent);
+    padding: 10px 14px;
+    margin: 14px 0;
+    font-size: 12px;
+    color: #aaa;
+  }
+  .callout b { color: #fff; }
+  .state-badge {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 2px;
+    margin-right: 8px;
+    font-weight: bold;
+    display: inline-block;
+  }
+  .state-badge.ready { background: #1a2924; color: #4ec9b0; }
+  .state-badge.run   { background: #162438; color: #7aa2f7; }
+  .state-badge.done  { background: #142e26; color: #00d8b4; }
+  .state-badge.pause { background: #332b16; color: #e5c07b; }
+  .state-badge.fail  { background: #361c1e; color: #e06c75; }
+</style>
+</head>
+<body>
+
+<h1>Minint Task — Final 4-Line Specification (Candidate A + ↗ Unified)</h1>
+<p class="desc">
+  선생님 확정 사양: ① <b>후보 A 채택</b> (대기 중에도 <code>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ · ready · [ID]</code> 빈 트랙 선행 렌더로 4행 고정 높이 보존)<br>
+  ② <b>폴더 기호 <code>↗</code> 전면 적용</b>: 대기 중(저장 위치 변경) · 다운로드 중(폴더 열기) · 완료(폴더 열기) 전 구간 일관성 확보
+</p>
+
+<!-- ========================================================================================== -->
+<!-- SECTION 1: 5대 상태별 4줄 체재 최종 조판 (후보 A + ↗ 일관 적용) -->
+<!-- ========================================================================================== -->
+<div class="section-title">5대 상태별 최종 4줄 레이아웃 뷰</div>
+
+<div class="window">
+  <div class="titlebar">
+    <span>Minint v4.0.0</span>
+    <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+  </div>
+  <div class="content">
+    <div class="console-body">
+
+      <!-- 1. 분석 완료 / 다운로드 대기 중 (후보 A 적용 + ↗ 저장위치 변경) -->
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter yt">YOUTUBE</div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="state-badge ready">READY</span>
+            <span class="author">[Studio 4SHOP]</span> · <span class="title">지하 70m에 승강장이 있는 일본의 기묘한 역 도아이역</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="card-lead">▪ 1080p60  </span>
+            <span class="spec-kind vod">VOD</span>
+            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251) [ko]</span>
+          </div>
+        </div>
+        <!-- 3행: 후보 A — 빈 트랙 렌더로 4행 고정 -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="progress-bar-wrap"><span class="p-empty">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-status ready">ready</span>
+            <span class="p-dot">·</span>
+            <span class="p-vid-orig">[k9Xm2P80aL]</span>
+          </div>
+        </div>
+        <!-- 4행: 대기 중 버튼 (▷   ⌥   ↗   ✕) -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="다운로드 시작 (Enter)">▷</button>
+              <button class="sym-btn" title="포맷/옵션 선택 (Format)">⌥</button>
+              <button class="sym-btn" title="이 작업의 저장 위치 변경 (Select folder)">↗</button>
+              <button class="sym-btn danger dim" title="대기열에서 제거 (Esc)">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 다운로드 중 ( ❙❙   ↗   ✕ ) -->
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter yt">YOUTUBE</div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="state-badge run">DOWNLOADING</span>
+            <span class="author">[Studio 4SHOP]</span> · <span class="title">지하 70m에 승강장이 있는 일본의 기묘한 역 도아이역</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="card-lead">▪ 1080p60  </span>
+            <span class="spec-kind vod">VOD</span>
+            <span class="spec-codec">AV1 2.8M · OPUS 128k (401+251) [ko]</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="progress-bar-wrap"><span class="p-fill">━━━━━━</span><span class="p-head">╸</span><span class="p-empty">┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-pct">45%</span>
+            <span class="p-dot">·</span>
+            <span class="p-speed">14.8 MB/s</span>
+            <span class="p-dot">·</span>
+            <span class="p-status">00:18</span>
+            <span class="p-dot">·</span>
+            <span class="p-vid-orig">[k9Xm2P80aL]</span>
+          </div>
+        </div>
+        <!-- 4행: 다운로드 중 버튼 (❙❙   ↗   ✕) -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="다운로드 일시정지 (Pause)">❙❙</button>
+              <button class="sym-btn" title="다운로드 중인 저장 폴더 열기 (Explorer)">↗</button>
+              <button class="sym-btn danger dim" title="다운로드 취소/중단 (Abort)">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 다운로드 완료 ( ▶   ↗   ⟳   ✕ ) -->
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter yt">YOUTUBE</div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="state-badge done">DONE</span>
+            <span class="author">[psyquokka]</span> · <span class="title">RIP in Peace SpiderBae #inugamikorone #hakosbaelz</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="card-lead">▪ 1920p24  </span>
+            <span class="spec-kind shorts">SHORTS</span>
+            <span class="spec-codec">AV1 1.3M · OPUS 137k (399+251) [en]</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="progress-bar-wrap"><span class="p-fill">━━━━━━━━━━━━━━━━</span></span>
+            <span class="p-pct">100%</span>
+            <span class="p-dot">·</span>
+            <span class="p-status">finished (14.2 MB)</span>
+            <span class="p-dot">·</span>
+            <span class="p-vid-orig">[nmHCDonvOSY]</span>
+          </div>
+        </div>
+        <!-- 4행: 완료 버튼 (▶   ↗   ⟳   ✕) -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="완료 파일 즉시 실행/재생 (Play)">▶</button>
+              <button class="sym-btn" title="저장 폴더 열기 및 파일 선택 (Open Folder)">↗</button>
+              <button class="sym-btn" title="다시 다운로드 (Re-download)">⟳</button>
+              <button class="sym-btn danger dim" title="목록에서 제거 (Remove)">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 일시정지 상태 ( ▷   ↗   ⟳   ✕ ) -->
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter chz">CHZZK</div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="state-badge pause">PAUSED</span>
+            <span class="author">[스트리머A]</span> · <span class="title">2026-10-10 다시보기 풀버전</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="card-lead">▪ 1080p60  </span>
+            <span class="spec-kind live">LIVE</span>
+            <span class="spec-codec">H264 8.0M · AAC 192k (hls-1080p)</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="progress-bar-wrap"><span class="p-fill">━━━━━━</span><span class="p-empty">┈┈┈┈┈┈┈┈┈┈</span></span>
+            <span class="p-pct">38%</span>
+            <span class="p-dot">·</span>
+            <span class="p-status">paused (partial saved)</span>
+            <span class="p-dot">·</span>
+            <span class="p-vid-orig">[chz_live_9921]</span>
+          </div>
+        </div>
+        <!-- 4행: 일시정지 버튼 (▷   ↗   ⟳   ✕) -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="다운로드 재개 (Resume)">▷</button>
+              <button class="sym-btn" title="임시 저장 폴더 열기 (Open Folder)">↗</button>
+              <button class="sym-btn" title="처음부터 다시 받기 (Restart)">⟳</button>
+              <button class="sym-btn danger dim" title="작업 취소 및 파일 삭제 (Delete)">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 실패 / 에러 상태 ( ↗   ⟳   ✕ ) -->
+      <div class="task-block">
+        <div class="line">
+          <div class="gutter yt">YOUTUBE</div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="state-badge fail">FAILED</span>
+            <span class="author">[Unknown]</span> · <span class="title">Private / Deleted Video</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="card-lead">▪ -  </span>
+            <span class="spec-kind vod">VOD</span>
+            <span class="spec-codec">-</span>
+          </div>
+        </div>
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <span class="p-status" style="color:var(--error);">DL FAIL · HTTP 403 (F12)</span>
+            <span class="p-dot">·</span>
+            <span class="p-vid-orig">[err_vid_403]</span>
+          </div>
+        </div>
+        <!-- 4행: 실패 버튼 (↗   ⟳   ✕) -->
+        <div class="line">
+          <div class="gutter empty"></div>
+          <div class="sep">│</div>
+          <div class="row-content">
+            <div class="glyph-bar">
+              <button class="sym-btn" title="다운로드 폴더 열기 (Open Folder)">↗</button>
+              <button class="sym-btn" title="재시도 (Retry)">⟳</button>
+              <button class="sym-btn danger dim" title="에러 태스크 닫기 (Dismiss)">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================================== -->
+<!-- SECTION 2: 5대 상태별 기호 규격표 및 기능 정의 -->
+<!-- ========================================================================================== -->
+<div class="section-title">최종 확정 규격 명세표</div>
+
+<div class="callout">
+  <table style="width:100%; border-collapse:collapse; color:#ccc; font-size:12px;">
+    <thead>
+      <tr style="border-bottom:1px solid #333; text-align:left; color:#fff;">
+        <th style="padding:6px 8px;">작업 상태</th>
+        <th style="padding:6px 8px;">3행 렌더링</th>
+        <th style="padding:6px 8px;">4행 기호 조판</th>
+        <th style="padding:6px 8px;"><code>↗</code> 기호의 역할</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px dashed #222;">
+        <td style="padding:6px 8px; color:#4ec9b0; font-weight:bold;">1. 분석 완료 (대기)</td>
+        <td style="padding:6px 8px;"><code>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ · ready</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▷ &nbsp;&nbsp; ⌥ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ✕</code></td>
+        <td style="padding:6px 8px; color:#a9b8d0;"><b>개별 저장 폴더 변경</b> (위치 지정)</td>
+      </tr>
+      <tr style="border-bottom:1px dashed #222;">
+        <td style="padding:6px 8px; color:#7aa2f7; font-weight:bold;">2. 다운로드 중</td>
+        <td style="padding:6px 8px;"><code>━━━━━━╸┈┈┈┈┈┈┈┈┈ 45% · 14.8M/s</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>❙❙ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ✕</code></td>
+        <td style="padding:6px 8px; color:#a9b8d0;"><b>저장 폴더 열기</b> (다운로드 중 탐색)</td>
+      </tr>
+      <tr style="border-bottom:1px dashed #222;">
+        <td style="padding:6px 8px; color:#00d8b4; font-weight:bold;">3. 다운로드 완료</td>
+        <td style="padding:6px 8px;"><code>━━━━━━━━━━━━━━━━ 100% · finished</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▶ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
+        <td style="padding:6px 8px; color:#a9b8d0;"><b>저장 폴더 열기</b> (해당 파일 선택)</td>
+      </tr>
+      <tr style="border-bottom:1px dashed #222;">
+        <td style="padding:6px 8px; color:#e5c07b; font-weight:bold;">4. 다운로드 일시정지</td>
+        <td style="padding:6px 8px;"><code>━━━━━━╸┈┈┈┈┈┈┈┈┈ 38% · paused</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>▷ &nbsp;&nbsp; ↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
+        <td style="padding:6px 8px; color:#a9b8d0;"><b>임시 파일 폴더 열기</b></td>
+      </tr>
+      <tr>
+        <td style="padding:6px 8px; color:#E06C75; font-weight:bold;">5. 실패 / 에러</td>
+        <td style="padding:6px 8px;"><code>DL FAIL · HTTP 403 (F12)</code></td>
+        <td style="padding:6px 8px; font-size:13px; color:#fff;"><code>↗ &nbsp;&nbsp; ⟳ &nbsp;&nbsp; ✕</code></td>
+        <td style="padding:6px 8px; color:#a9b8d0;"><b>폴더 상태 확인</b></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>
