@@ -136,6 +136,37 @@ class TestSpecCodecs:
         l2 = render_task_card(t)[1]
         assert l1.index("·") == l2.index("·")
 
+    def test_video_change_keeps_audio_and_id_columns(self) -> None:
+        t = _task()
+        t.v_list = [
+            {"format_id": "401", "vcodec": "av01", "vbr": "12.4M"},
+            {"format_id": "399", "vcodec": "vp09", "vbr": "359k"},
+        ]
+        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        l1 = render_task_card(t)[1]
+        t.selected_v_id = "399"
+        l2 = render_task_card(t)[1]
+        assert l1.index("OPUS") == l2.index("OPUS")
+        assert l1.index("(") == l2.index("(")
+
+    def test_audio_change_keeps_id_column(self) -> None:
+        t = _task()
+        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "12.4M"}]
+        t.a_list = [
+            {"format_id": "251", "acodec": "opus", "abr": "128k"},
+            {"format_id": "140", "acodec": "mp4a.40.2", "abr": "64k"},
+        ]
+        t.format_id = ""
+        t.vcodec = ""
+        t.acodec = ""
+        l1 = render_task_card(t)[1]
+        t.selected_a_id = "140"
+        l2 = render_task_card(t)[1]
+        assert l1.index("(") == l2.index("(")
+
     def test_none_codec_dropped(self) -> None:
         t = _task()
         t.v_list = [{"format_id": "251", "vcodec": "none", "acodec": "opus"}]

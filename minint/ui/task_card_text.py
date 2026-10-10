@@ -440,55 +440,123 @@ def _resolve_pick_ids(
     return (v_hit or str(v_id or ""), a_hit or str(a_id or ""))
 
 
-def _task_widths(task: DownloadTask) -> dict:
-    """1번 카드 L2 열폭 — 자기 v/a 목록 기준 (2번과 같은 함수 재사용).
-
-    같은 태스크 안에서 피커를 움직여도 열이 흔들리지 않는다.
-    새 분석·새 태스크면 폭을 다시 계산한다 (1회 이동, 허용).
-    """
-    try:
-        from minint.core.media import card_field_widths, split_display_lists
-
-        dv, da = split_display_lists(task.v_list, task.a_list, _audio_only(task))
-        return dict(card_field_widths(dv, da))
-    except Exception:  # noqa: BLE001 — 폭 실패 시 무폭 조판
-        return {}
-
-
-def _pad_col(text: str, key: str, widths: dict) -> str:
-    """열폭 패딩 — 빈값은 빈 문자열 (U17: 값 없는 열은 패딩째 버린다)."""
-    if not text:
+def _vc_of(item: dict | None) -> str:
+    """비디오 코덱 토큰 — 렌더와 폭측정이 같은 함수로 같은 문자열을 잰다."""
+    if not isinstance(item, dict):
         return ""
     try:
-        from minint.core.media import _pad_to
+        from minint.core.media import short_codec
+    except Exception:  # noqa: BLE001 — 임포트 실패 시 원문 대문자
+        return str(item.get("vcodec") or "").upper()
+    raw = str(item.get("vcodec") or "")
+    if raw.strip().lower() in ("", "none"):
+        return ""
+    return short_codec(raw)
 
-        w = (widths or {}).get(key, 0) or 0
-        if w:
-            return _pad_to(text, w)
-    except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-        pass
-    return text
+
+def _ac_of(item: dict | None) -> str:
+    """오디오 코덱 토큰 — 렌더와 폭측정이 같은 함수로 같은 문자열을 잰다."""
+    if not isinstance(item, dict):
+        return ""
+    try:
+        from minint.core.media import short_codec
+    except Exception:  # noqa: BLE001 — 임포트 실패 시 원문 대문자
+        return str(item.get("acodec") or "").upper()
+    raw = str(item.get("acodec") or "")
+    if raw.strip().lower() in ("", "none"):
+        return ""
+    return short_codec(raw)
 
 
-def _asr_label(task: DownloadTask, v: dict | None, a: dict | None) -> str:
-    """선택 포맷 샘플레이트 — 오디오 우선, 없으면 비디오 (2번과 같은 우선순위)."""
+def _br_of(item: dict | None, keys: tuple[str, ...]) -> str:
+    """BR 토큰 — 첫 비어있지 않은 키를 _norm_br로 (표시와 동일)."""
+    if not isinstance(item, dict):
+        return ""
+    for key in keys:
+        try:
+            val = item.get(key)
+        except Exception:  # noqa: BLE001 — 파손 항목은 다음 키로
+            continue
+        if val or val == 0:
+            s = _norm_br(val)
+            if s:
+                return s
+    return ""
+
+
+def _res_of(item: dict | None) -> str:
+    """해상도 토큰 — _res_label과 같은 규칙 (폭측정용)."""
+    if not isinstance(item, dict):
+        return ""
+    try:
+        h = int(float(item.get("height") or 0))
+    except (TypeError, ValueError):
+        return ""
+    if h <= 0:
+        return ""
+    try:
+        f = int(float(item.get("fps") or 0))
+    except (TypeError, ValueError):
+        f = 0
+    return f"{h}p{f}" if f > 0 else f"{h}p"
+
+
+def _asr_raw_of(item: dict | None) -> str:
+    """asr 토큰 — 구분자 없는 순수값 ('48kHz')."""
     try:
         from minint.core.media import _item_asr
-    except Exception:  # noqa: BLE001 — 임포트 실패 시 asr 없음
+
+        asr = _item_asr(item)
+    except Exception:  # noqa: BLE001 — asr 없음
         return ""
-    asr = 0
-    for src in (a, v):
-        try:
-            asr = _item_asr(src)
-        except Exception:  # noqa: BLE001 — 파손 항목 스킵
-            asr = 0
-        if asr:
-            break
     if asr >= 1000:
         return f"{asr / 1000:g}kHz"
     if asr > 0:
         return f"{asr}Hz"
+    return ""
+
+
+def _task_col_widths(task: DownloadTask) -> dict:
+    """L2 토큰 열폭 — 자기 목록 실측 최대폭 (표시폭 기준).
+
+    렌더와 같은 토큰 함수로 재서 포맷 불일치가 없다. 값 없는 열은 0
+    (구멍을 만들지 않는다). 같은 태스크 안 선택 이동은 이 폭 안에
+    갇히므로 비디오를 바꿔도 오디오·ID가, 오디오를 바꿔도 ID가
+    움직이지 않는다.
+    """
+    widths = {"res": 0, "vcodec": 0, "vbr": 0, "acodec": 0, "abr": 0, "asr": 0}
+    try:
+        from minint.core.media import _display_width
+    except Exception:  # noqa: BLE001 — 폭 실패 시 무폭 조판
+        return widths
+    try:
+        v_items = list(task.v_list or [])
+        a_items = list(task.a_list or [])
+    except Exception:  # noqa: BLE001 — 목록 파손 시 무폭 조판
+        return widths
+    for it in v_items:
+        if not isinstance(it, dict):
+            continue
+        widths["res"] = max(widths["res"], _display_width(_res_of(it)))
+        widths["vcodec"] = max(widths["vcodec"], _display_width(_vc_of(it)))
+        widths["vbr"] = max(widths["vbr"], _display_width(_br_of(it, ("vbr", "tbr", "bitrate"))))
+        widths["asr"] = max(widths["asr"], _display_width(_asr_raw_of(it)))
+    for it in a_items:
+        if not isinstance(it, dict):
+            continue
+        widths["acodec"] = max(widths["acodec"], _display_width(_ac_of(it)))
+        widths["abr"] = max(widths["abr"], _display_width(_br_of(it, ("abr", "tbr", "bitrate"))))
+        widths["asr"] = max(widths["asr"], _display_width(_asr_raw_of(it)))
+    return widths
+
+
+def _asr_label(task: DownloadTask, v: dict | None, a: dict | None) -> str:
+    """선택 포맷 샘플레이트 — 오디오 우선, 없으면 비디오 (2번과 같은 우선순위)."""
     _ = task
+    for src in (a, v):
+        s = _asr_raw_of(src)
+        if s:
+            return s
     return ""
 
 
@@ -528,10 +596,11 @@ def _selected_fmt(task: DownloadTask, v: dict | None, a: dict | None) -> str:
 def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     """L2 코덱 구간 분리 — (코덱, '(fmt)').
 
-    비디오 덩어리(코덱+BR) · 오디오 덩어리(코덱+BR) · asr.
-    각 토큰은 per-task 열폭으로 패딩한다 (2번과 같은 함수).
+    비디오 덩어리(코덱+BR) · 오디오 덩어리(코덱+BR) · asr — 각 덩어리는
+    자기 목록 실측폭(_task_col_widths)에 좌측정렬로 고정된다. 비디오를
+    바꿔도 오디오·ID가, 오디오를 바꿔도 ID가 움직이지 않는다.
     오디오 전용은 비디오를 내린다 (A-1). 포맷 ID는 spans에서
-    라벤더(format_id)로 칠한다. 문자열 합은 기존과 동일하다.
+    라벤더(format_id)로 칠한다.
     """
     audio_only = _audio_only(task)
     v = None if audio_only else _pick_format(task.v_list, task.selected_v_id)
@@ -542,38 +611,47 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
         a_part = _codec_part(a, "acodec", "abr", "tbr") if a else (task.acodec or "")
         codecs = " · ".join(p for p in (v_part, a_part) if p)
         return codecs, _selected_fmt(task, v, a)
-    from minint.core.media import short_codec
+    try:
+        from minint.core.media import _pad_to
+    except Exception:  # noqa: BLE001 — 임포트 실패 시 무폭 조판
+        _pad_to = None
+    widths = _task_col_widths(task)
 
-    widths = _task_widths(task)
-
-    def _br(item: dict | None, keys: tuple[str, ...]) -> str:
-        if not isinstance(item, dict):
-            return ""
-        for key in keys:
+    def _pad(text: str, key: str) -> str:
+        w = widths.get(key, 0) or 0
+        if _pad_to is not None and w:
             try:
-                val = item.get(key)
-            except Exception:  # noqa: BLE001 — 파손 항목은 다음 키로
-                continue
-            if val or val == 0:
-                s = _norm_br(val)
-                if s:
-                    return s
-        return ""
+                return _pad_to(text, w)
+            except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+                pass
+        return text
 
-    vc = ""
-    if isinstance(v, dict) and str(v.get("vcodec") or "").strip().lower() not in ("", "none"):
-        vc = short_codec(v.get("vcodec"))
-    vb = _br(v, ("vbr", "tbr", "bitrate"))
-    ac_raw = a.get("acodec") if isinstance(a, dict) else ""
-    ac = ""
-    if isinstance(a, dict) and str(ac_raw or "").strip().lower() not in ("", "none"):
-        ac = short_codec(ac_raw)
-    ab = _br(a, ("abr", "tbr", "bitrate"))
-    v_chunk = f"{_pad_col(vc, 'vcodec', widths)} {_pad_col(vb, 'vbr', widths)}".strip()
-    a_chunk = f"{_pad_col(ac, 'acodec', widths)} {_pad_col(ab, 'abr', widths)}".strip()
-    asr = _pad_col(_asr_label(task, v, a), "asr", widths).strip()
-    codecs = " · ".join(p for p in (v_chunk, a_chunk, asr) if p)
-    return codecs, _selected_fmt(task, v, a)
+    vc, vb = _vc_of(v), _br_of(v, ("vbr", "tbr", "bitrate"))
+    ac, ab = _ac_of(a), _br_of(a, ("abr", "tbr", "bitrate"))
+    if vc or vb:
+        vfield = f"{_pad(vc, 'vcodec')} {_pad(vb, 'vbr')}"
+    elif not audio_only:
+        vfield = task.vcodec or ""
+    else:
+        vfield = ""
+    if ac or ab:
+        afield = f"{_pad(ac, 'acodec')} {_pad(ab, 'abr')}"
+    else:
+        afield = task.acodec or "" if not isinstance(a, dict) else ""
+    asr = _asr_label(task, v, a)
+    if asr:
+        asrfield = _pad(asr, "asr")
+    elif widths.get("asr") and (vfield or afield):
+        # 선택에 asr 없어도 ID 자리 고정 — 공백으로 자리를 지킨다.
+        asrfield = " " * widths["asr"]
+    else:
+        asrfield = ""
+    chunks = [c for c in (vfield, afield, asrfield) if c != ""]
+    codecs = " · ".join(chunks)
+    fmt = _selected_fmt(task, v, a)
+    if not fmt:
+        codecs = codecs.rstrip()
+    return codecs, fmt
 
 
 def _spec_codecs(task: DownloadTask) -> str:
@@ -618,7 +696,15 @@ def _line2(task: DownloadTask) -> str:
     else:
         res = _res_label(task)
         # 해상도 열 고정 — 같은 태스크 안 선택 이동에 KIND가 밀리지 않는다.
-        res = _pad_col(res, "res", _task_widths(task)) if res else res
+        if res:
+            widths = _task_col_widths(task)
+            if widths.get("res"):
+                try:
+                    from minint.core.media import _pad_to
+
+                    res = _pad_to(res, widths["res"])
+                except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+                    pass
     kind = (task.kind or "").upper()
     parts = [f"▪ {res}", kind, _spec_codecs(task)]
     return " ".join(p for p in parts if p)
@@ -706,7 +792,16 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
     if _audio_only(task):
         l2_lead = "▪ Audio only "
     else:
-        l2_lead = f"▪ {_pad_col(_res_label(task), 'res', _task_widths(task))} "
+        _res = _res_label(task)
+        try:
+            _w = _task_col_widths(task).get("res", 0) or 0
+            if _w:
+                from minint.core.media import _pad_to as _lead_pad
+
+                _res = _lead_pad(_res, _w)
+        except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+            pass
+        l2_lead = f"▪ {_res} "
     l2_kind = f"{kind} " if kind else ""
     codecs, fmt = _spec_parts(task)
     spans_l2 = [
