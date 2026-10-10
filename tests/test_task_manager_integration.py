@@ -240,6 +240,28 @@ class TestCardActionDispatch:
         assert "720p30" in doc
         assert "(399+251)" in doc
 
+    def test_fmt_confirm_combined_id_resolves(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
+        from minint.ui.task_card_console import seed_task_card
+
+        url = "https://youtu.be/fmt_combo"
+        t = DownloadTask(url=url, task_id="t_combo", state=TaskState.READY)
+        t.v_list = [
+            {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
+            {"format_id": "399", "height": 720, "fps": 30, "vcodec": "av01"},
+        ]
+        t.a_list = [{"format_id": "249-drc", "acodec": "opus"}]
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+
+        win.action_bar.url_input.setText(url)
+        win._on_format_confirmed("303+249-drc", "249-drc")
+        qapp.processEvents()
+
+        assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
+        assert "(303+249-drc)" in win.console.te.toPlainText()
+
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
 

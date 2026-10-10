@@ -439,6 +439,34 @@ def _dedup_fmt(fmt: str) -> str:
     return "+".join(dict.fromkeys(parts))
 
 
+def _resolve_pick_ids(
+    v_list: list | None, a_list: list | None, v_id: str, a_id: str
+) -> tuple[str, str]:
+    """픽 확정 ID 정규화 — 결합형('303+249-drc')을 V/A로 분해한다.
+
+    피커에 따라 결합 ID가 v_id 한쪽으로 올 수 있다. 후보를 순서대로
+    각 목록에서 찾아 resolved를 돌려준다. 못 찾으면 원값 유지.
+    """
+    cands: list[str] = []
+    for raw in (v_id, a_id):
+        for part in str(raw or "").split("+"):
+            if part and part not in cands:
+                cands.append(part)
+
+    def _find(items: list | None) -> str:
+        for cand in cands:
+            for it in items or []:
+                if not isinstance(it, dict):
+                    continue
+                if str(it.get("format_id") or it.get("id") or "") == cand:
+                    return cand
+        return ""
+
+    v_hit = _find(v_list)
+    a_hit = _find(a_list)
+    return (v_hit or str(v_id or ""), a_hit or str(a_id or ""))
+
+
 def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     """L2 코덱 구간 분리 — (코덱, '(fmt)').
 
@@ -480,6 +508,20 @@ def _fmt_size(file_size: int) -> str:
     if file_size <= 0:
         return ""
     return f"{file_size / (1024 * 1024):.1f} MB"
+
+
+def _header(task: DownloadTask) -> tuple[str, str]:
+    """L1 거터 — 플랫폼 브랜드 태그 (없으면 공백 11칸).
+
+    분석 3줄 facet과 같은 규격: 1행만 태그, 2~4행은 공백 continuation.
+    색 역할은 발행 데이터(platform)에서 직접 — 렌더 추론 금지.
+    """
+    from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
+
+    disp = tag_display(task.platform or "")
+    if not disp:
+        return (TUI_PREFIX, "value")
+    return (f"{disp:8s}   ", tag_role(task.platform) or "value")
 
 
 def _line1(task: DownloadTask) -> str:
@@ -524,10 +566,12 @@ def _line3(task: DownloadTask) -> str:
 def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
     """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼).
 
-    전부 메시지 열 접두 포함 — TUI 행과 같은 x에서 시작한다.
+    1행은 거터 태그 + 제목, 2~4행은 공백 continuation — 분석 facet과
+    같은 규격이라 격자·x좌표가 어긋나지 않는다.
     """
+    header, _role = _header(task)
     return (
-        TUI_PREFIX + _line1(task),
+        header + _line1(task),
         TUI_PREFIX + _line2(task),
         TUI_PREFIX + _line3(task),
         render_button_row(task.state),
@@ -591,7 +635,7 @@ def card_spans(task: DownloadTask) -> tuple[list[tuple[str, str]], ...]:
         spans_l4.append((l4[start:end], "info"))
 
     return (
-        ([(TUI_PREFIX, "value"), (_line1(task), "value")] if lines[0] else []),
+        ([_header(task), (_line1(task), "value")] if lines[0] else []),
         [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]],
         _line3_spans(task, l3),
         spans_l4,

@@ -372,6 +372,30 @@ class TestDedupFmt:
         assert line.endswith("(hls-1080p)")
 
 
+class TestResolvePickIds:
+    def test_combined_splits(self) -> None:
+        from minint.ui.task_card_text import _resolve_pick_ids
+
+        v_list = [{"format_id": "303"}, {"format_id": "399"}]
+        a_list = [{"format_id": "249-drc"}, {"format_id": "251"}]
+        assert _resolve_pick_ids(v_list, a_list, "303+249-drc", "249-drc") == (
+            "303",
+            "249-drc",
+        )
+
+    def test_separate_passthrough(self) -> None:
+        from minint.ui.task_card_text import _resolve_pick_ids
+
+        v_list = [{"format_id": "303"}]
+        a_list = [{"format_id": "251"}]
+        assert _resolve_pick_ids(v_list, a_list, "303", "251") == ("303", "251")
+
+    def test_unknown_keeps_raw(self) -> None:
+        from minint.ui.task_card_text import _resolve_pick_ids
+
+        assert _resolve_pick_ids([], [], "xyz", "") == ("xyz", "")
+
+
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
         assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
@@ -459,7 +483,7 @@ class TestNoop:
 class TestCardLines:
     def test_ready_card(self) -> None:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
-        assert l1 == f"{TUI_PREFIX}[Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
+        assert l1 == "YOUTUBE    [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
         assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
@@ -491,10 +515,23 @@ class TestCardLines:
         t = DownloadTask(url="https://youtu.be/abc", task_id="abc")
         assert render_task_card(t)[0] == f"{TUI_PREFIX}https://youtu.be/abc"
 
+    def test_gutter_header_and_roles(self) -> None:
+        from minint.ui.task_card_text import _header
+
+        assert _header(_task())[0] == "YOUTUBE    "
+        assert _header(_task())[1] == "tag_youtube"
+        assert _header(_task(platform="")) == (TUI_PREFIX, "value")
+        l1, _, _, _ = render_task_card(_task(state=TaskState.READY))
+        assert l1.startswith("YOUTUBE    [Studio 4SHOP]")
+
     def test_all_lines_align_to_message_column(self) -> None:
         for st in TaskState:
-            for line in render_task_card(_task(state=st)):
+            lines = render_task_card(_task(state=st))
+            assert lines[0].startswith("YOUTUBE    ")
+            for line in lines[1:]:
                 assert line.startswith(TUI_PREFIX)
+            for line in lines:
+                assert len(line) > len(TUI_PREFIX)
                 assert not line[len(TUI_PREFIX):].startswith(" ")
 
 

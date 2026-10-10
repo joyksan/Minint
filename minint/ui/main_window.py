@@ -3532,15 +3532,29 @@ class MainWindow(QMainWindow):
                 pass
         # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 구 버전이 분석카드
         # 2행(_replace_analysis_stream_spec)에 하던 일을 태스크 카드에도 한다.
+        # 결합형 ID('303+249-drc')는 V/A 목록에서 분해한 resolved로 기록한다.
         # 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
         # 배치 멤버는 source_url 매칭으로 전원 기록 + 부모 카드 갱신.
         if first_url and hasattr(self, "task_manager"):
+            try:
+                from minint.ui.task_card_text import _resolve_pick_ids
+            except Exception:  # noqa: BLE001 — 임포트 실패 시 원값
+                _resolve_pick_ids = None
             for t in self.task_manager.list_tasks():
                 if t.url == first_url or (
                     first_url and (t.url in first_url or first_url in t.url)
                 ):
-                    t.selected_v_id = v_id
-                    t.selected_a_id = a_id
+                    if _resolve_pick_ids is not None:
+                        try:
+                            _rv, _ra = _resolve_pick_ids(
+                                t.v_list, t.a_list, v_id, a_id
+                            )
+                        except Exception:  # noqa: BLE001 — 분해 실패 시 원값
+                            _rv, _ra = v_id, a_id
+                    else:
+                        _rv, _ra = v_id, a_id
+                    t.selected_v_id = _rv
+                    t.selected_a_id = _ra
                     try:
                         from minint.ui.task_card_console import refresh_task_card
 
@@ -3565,8 +3579,17 @@ class MainWindow(QMainWindow):
                         seen.add(batch.batch_id)
                         members = self.task_manager.batch_members(batch.batch_id)
                         for m in members:
-                            m.selected_v_id = v_id
-                            m.selected_a_id = a_id
+                            if _resolve_pick_ids is not None:
+                                try:
+                                    _mrv, _mra = _resolve_pick_ids(
+                                        m.v_list, m.a_list, v_id, a_id
+                                    )
+                                except Exception:  # noqa: BLE001 — 분해 실패 시 원값
+                                    _mrv, _mra = v_id, a_id
+                            else:
+                                _mrv, _mra = v_id, a_id
+                            m.selected_v_id = _mrv
+                            m.selected_a_id = _mra
                         refresh_batch_card(self.console, batch, members)
             except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
                 pass
