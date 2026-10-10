@@ -2173,12 +2173,35 @@ class MainWindow(QMainWindow):
                             t.state = TaskState.READY
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
                     # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
+                    # [순서 보장] 분석줄은 버스 큐(QueuedConnection)에 대기 중이라
+                    # 직접 append하면 새치기한다. singleShot(0)으로 큐를 비운 뒤
+                    # 시드한다 — 분석 결과 블록 다음에 카드가 붙는다.
                     try:
-                        from minint.ui.task_card_console import seed_task_card
+                        from PySide6.QtCore import QTimer
 
-                        seed_task_card(self.console, t)
-                    except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                        _tid = t.task_id
+                        QTimer.singleShot(
+                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
+                        )
+                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
                         pass
+
+    def _seed_task_card_later(self, task_id: str) -> None:
+        """지연 카드 시드 — singleShot(0)에서 호출된다.
+
+        태스크가 그 사이 제거됐으면 조용히 끝낸다.
+        """
+        try:
+            if not hasattr(self, "task_manager"):
+                return
+            task = self.task_manager.get_task(task_id)
+            if task is None:
+                return
+            from minint.ui.task_card_console import seed_task_card
+
+            seed_task_card(self.console, task)
+        except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+            pass
 
     def on_analyze_error(self, err):
         """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
@@ -2205,11 +2228,15 @@ class MainWindow(QMainWindow):
                             t.state = TaskState.FAILED
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
                     # [TaskCard] FAILED 카드 시드 — 빈 트랙 + 에러 + 7버튼
+                    # (READY와 동일 — 버스 큐를 비운 뒤 시드한다)
                     try:
-                        from minint.ui.task_card_console import seed_task_card
+                        from PySide6.QtCore import QTimer
 
-                        seed_task_card(self.console, t)
-                    except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                        _tid = t.task_id
+                        QTimer.singleShot(
+                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
+                        )
+                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
                         pass
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
