@@ -971,6 +971,8 @@ class MainWindow(QMainWindow):
         # [B2-배선] 완료줄 클릭 → 해당 파일 노출. media_ref 원자 참조라
         # 동명 오매칭이 없다. pick 표 행은 _MediaRef가 없어 무반응이다.
         self.te_concise.log_clicked.connect(self._on_log_clicked)
+        # [TaskCard] 4행 ASCII 버튼 클릭 → 태스크 액션 (pick 핸들러와 독립)
+        self.te_concise.task_click_handler = self._on_task_card_click
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
@@ -990,11 +992,80 @@ class MainWindow(QMainWindow):
 
     # ── [v4.0.0 TaskManager 백엔드 연동] ────────────────
 
+    def _on_task_card_click(self, pos) -> bool:
+        """카드 4행 버튼 클릭 판정 — (pos) -> 소비 시 True.
+
+        블록 userData의 카드 줄 ID에서 태스크를 되돌리고, 블록 내 문자
+        오프셋으로 버튼 구간을 명중한다. 4행 본문과 다르면(클램프·구행)
+        손대지 않는다. 무반응 액션은 조용히 삼킨다.
+        """
+        try:
+            from minint.ui.task_card_console import task_id_from_slot
+            from minint.ui.task_card_text import (
+                hit_button,
+                noop_actions,
+                render_buttons,
+            )
+
+            te = self.te_concise
+            cursor = te.cursorForPosition(pos)
+            block = cursor.block()
+            if not block.isValid():
+                return False
+            cid = getattr(block.userData(), "component_id", None)
+            if not cid or not str(cid).startswith("card_"):
+                return False
+            tid = task_id_from_slot(cid)
+            if tid is None or not hasattr(self, "task_manager"):
+                return False
+            task = self.task_manager.get_task(tid)
+            if task is None:
+                return False
+            if block.text() != render_buttons(task.state):
+                return False
+            action = hit_button(task.state, cursor.positionInBlock())
+            if action is None:
+                return False
+            if action in noop_actions(task.state):
+                return True
+            self._on_card_action_requested(action, tid)
+            return True
+        except Exception:  # noqa: BLE001 — 클릭 판정 실패는 무반응
+            return False
+
     def _on_card_action_requested(self, action: str, task_id: str) -> None:
         task = self.task_manager.get_task(task_id) if hasattr(self, "task_manager") else None
         if task is None:
             return
-        if action == "folder":
+        if action == "start":
+            self.task_manager.start_task(task_id)
+        elif action == "pause":
+            self.task_manager.pause_task(task_id)
+        elif action == "abort":
+            if task.state in (
+                TaskState.FINISHED,
+                TaskState.FAILED,
+                TaskState.ABORTED,
+                TaskState.QUEUED,
+            ):
+                self.task_manager.remove_task(task_id)
+            else:
+                self.task_manager.abort_task(task_id)
+        elif action == "retry":
+            self.task_manager.retry_task(task_id)
+        elif action == "copy":
+            try:
+                from PySide6.QtWidgets import QApplication
+
+                QApplication.clipboard().setText(task.url)
+            except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
+                pass
+        elif action == "log":
+            try:
+                self.toggle_verbose_log()
+            except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
+                pass
+        elif action == "folder":
             if task.state in (TaskState.QUEUED, TaskState.READY):
                 from PySide6.QtWidgets import QFileDialog
 

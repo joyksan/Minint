@@ -87,6 +87,14 @@ def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
     return tuple(zones)
 
 
+def hit_button(state: TaskState, offset: int) -> str | None:
+    """문자 오프셋 → 액션. 버튼 밖이면 None."""
+    for action, start, end in button_zones(state):
+        if start <= offset < end:
+            return action
+    return None
+
+
 def noop_actions(state: TaskState) -> frozenset[str]:
     """무반응 액션 집합 — 자리는 유지하고 클릭만 무시한다."""
     noop = set()

@@ -122,11 +122,21 @@ class GridTextEdit(QTextEdit):
         self._grid_overlay = None
         # pick 표 클릭 콜백 — MainWindow가 설정/해제. (pos) -> bool, 소비 시 True.
         self.pick_click_handler = None
+        # 태스크 카드 4행 클릭 콜백 — MainWindow가 설정. (pos) -> bool, 소비 시 True.
+        self.task_click_handler = None
         # ENTRY 모드 여부 — 호버 포인터 범위 판정용 (설정/해제는 MainWindow).
         self.pick_entry_mode = False
         self.setMouseTracking(True)
 
     def mousePressEvent(self, event):
+        task_handler = getattr(self, "task_click_handler", None)
+        if task_handler is not None and event.button() == Qt.MouseButton.LeftButton:
+            try:
+                if task_handler(event.pos()):
+                    event.accept()
+                    return
+            except Exception:  # noqa: BLE001, S110 — 클릭 처리가 기본 동작을 막지 않음
+                pass
         handler = getattr(self, "pick_click_handler", None)
         if handler is not None and event.button() == Qt.MouseButton.LeftButton:
             try:

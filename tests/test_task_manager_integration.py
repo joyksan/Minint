@@ -166,3 +166,34 @@ class TestActionBarToTaskManagerWiring:
         win.download_coord.on_download_finished(1, 0)
         qapp.processEvents()
         assert task.state == TaskState.FINISHED
+
+
+class TestCardActionDispatch:
+    """카드 액션 실배송 — abort(제거)·copy(클립보드)·핸들러 장착 검증."""
+
+    def test_abort_on_queued_removes_task(self, win, qapp) -> None:
+        target_url = "https://youtu.be/dispatch_abort"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+
+        win._on_card_action_requested("abort", task.task_id)
+        qapp.processEvents()
+
+        assert win.task_manager.get_task(task.task_id) is None
+
+    def test_copy_puts_url_on_clipboard(self, win, qapp) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        target_url = "https://youtu.be/dispatch_copy"
+        win.enqueue_urls_to_task_manager([target_url])
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
+
+        win._on_card_action_requested("copy", task.task_id)
+        qapp.processEvents()
+
+        assert QApplication.clipboard().text() == target_url
+
+    def test_task_click_handler_installed(self, win) -> None:
+        assert win.te_concise.task_click_handler == win._on_task_card_click

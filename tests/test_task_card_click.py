@@ -1,0 +1,178 @@
+### test_task_card_click.py - 카드 4행 버튼 클릭 배선 단위 테스트
+"""Slice 3: 4행 ASCII 버튼 클릭 → (task_id, action) 판정·배송.
+
+- `hit_button()`: 문자 오프셋 → 액션 순수 판정.
+- 실제 `mousePressEvent` 체인: 카드 시드 → [url] 명중 클릭 → copy 배송,
+  간격 클릭 무반응, 무반응 액션 조용히 삼킴.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QTextCursor
+
+from minint.core.task_model import DownloadTask, TaskState
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.task_card_console import seed_task_card
+from minint.ui.task_card_text import button_zones, hit_button, render_buttons
+
+
+def _task(**kwargs) -> DownloadTask:
+    base = {
+        "url": "https://youtu.be/k9Xm2P80aL",
+        "task_id": "k9Xm2P80aL",
+        "platform": "YOUTUBE",
+        "author": "Studio 4SHOP",
+        "title": "도아이역",
+        "resolution": "1080p60",
+        "kind": "VOD",
+        "state": TaskState.READY,
+    }
+    base.update(kwargs)
+    return DownloadTask(**base)
+
+
+class TestHitButton:
+    def test_each_button_hit(self) -> None:
+        zones = button_zones(TaskState.READY)
+        for action, start, end in zones:
+            assert hit_button(TaskState.READY, start) == action
+            assert hit_button(TaskState.READY, end - 1) == action
+
+    def test_gaps_miss(self) -> None:
+        row = render_buttons(TaskState.READY)
+        gaps = [i for i, ch in enumerate(row) if ch == " "]
+        assert gaps, "버튼 사이 간격이 없다"
+        for i in gaps:
+            assert hit_button(TaskState.READY, i) is None
+
+    def test_out_of_range_miss(self) -> None:
+        assert hit_button(TaskState.READY, -1) is None
+        assert hit_button(TaskState.READY, 10_000) is None
+
+
+def _seeded_te(task: DownloadTask):
+    from PySide6.QtWidgets import QApplication
+
+    te = GridTextEdit()
+    te.resize(1600, 900)
+    te.show()
+    QApplication.instance().processEvents()
+    console = ConciseLogConsole(te)
+    seed_task_card(console, task)
+    QApplication.instance().processEvents()
+    return te
+
+
+def _click(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
+    from PySide6.QtWidgets import QApplication
+
+    block = te.document().begin()
+    target = None
+    while block.isValid():
+        if block.text() == row_text:
+            target = block
+            break
+        block = block.next()
+    assert target is not None, "4행 블록을 찾지 못했다"
+    cursor = QTextCursor(target)
+    cursor.setPosition(target.position() + char_offset_in_l4)
+    rect = te.cursorRect(cursor)
+    pos = rect.center()
+    ev = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        QPointF(pos),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    te.mousePressEvent(ev)
+    QApplication.instance().processEvents()
+    return ev
+
+
+def _fake_win(te: GridTextEdit, task: DownloadTask, calls: list):
+    from minint.ui.main_window import MainWindow
+
+    tm = SimpleNamespace(get_task=lambda tid: task if tid == task.task_id else None)
+    fake = SimpleNamespace(
+        te_concise=te,
+        task_manager=tm,
+        _on_card_action_requested=lambda a, tid: calls.append((a, tid)),
+    )
+    te.task_click_handler = lambda pos: MainWindow._on_task_card_click(fake, pos)
+    return fake
+
+
+def _close_te(te: GridTextEdit) -> None:
+    """offscreen 위젯 확정 파괴 — 레이아웃 댕글링 teardown crash 방지.
+
+    show()한 GridTextEdit는 TuiTextDocumentLayout이 실제 레이아웃을
+    수행하므로, 인터프리터 종료에 맡기면 C++ 파괴 순서가 어긋나
+    힙 깨짐(0xC0000374)으로 스위트 전체가 exit 1이 된다.
+    문서를 가진 쪽(te)을 먼저 동기 파괴하고 펌프한다.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    try:
+        te.hide()
+        te.deleteLater()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        if app is not None:
+            app.processEvents()
+            app.processEvents()
+    except Exception:  # noqa: BLE001, S110 — 펌프 실패 무시
+        pass
+
+
+class TestClickChain:
+    def test_url_button_dispatches_copy(self, qapp) -> None:
+        task = _task()
+        te = _seeded_te(task)
+        try:
+            calls: list = []
+            _fake_win(te, task, calls)
+            row = render_buttons(task.state)
+            _click(te, row.index("[url]") + 1, row)
+            assert calls == [("copy", task.task_id)]
+        finally:
+            _close_te(te)
+
+    def test_gap_click_dispatches_nothing(self, qapp) -> None:
+        task = _task()
+        te = _seeded_te(task)
+        try:
+            calls: list = []
+            _fake_win(te, task, calls)
+            row = render_buttons(task.state)
+            _click(te, row.index(" "), row)
+            assert calls == []
+        finally:
+            _close_te(te)
+
+    def test_noop_click_swallowed(self, qapp) -> None:
+        # READY의 [R]은 무반응 — 배송 없이 소비된다
+        task = _task(state=TaskState.READY)
+        te = _seeded_te(task)
+        try:
+            calls: list = []
+            fake = _fake_win(te, task, calls)
+            row = render_buttons(task.state)
+            from minint.ui.main_window import MainWindow
+
+            block = te.document().begin()
+            while block.isValid() and block.text() != row:
+                block = block.next()
+            cursor = QTextCursor(block)
+            cursor.setPosition(block.position() + row.index("[R]") + 1)
+            consumed = MainWindow._on_task_card_click(
+                fake, te.cursorRect(cursor).center()
+            )
+            assert consumed is True
+            assert calls == []
+        finally:
+            _close_te(te)
