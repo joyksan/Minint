@@ -281,16 +281,15 @@ def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str
     l2 = TUI_PREFIX + f"{left:<{width}} | {batch_current_title(members)}"
     pct = max(0.0, min(100.0, float(getattr(batch, 'last_pct', 0.0) or 0.0)))
     if bstate == TaskState.FINISHED:
-        frac, suffix, role = 1.0, f"{_log_pct(100)} · finished", "value"
+        frac, suffix = 1.0, f"{_log_pct(100)} · finished"
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
         frac = pct / 100.0
         word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
-        suffix, role = f"{_log_pct(pct)} · {word}", "value"
+        suffix = f"{_log_pct(pct)} · {word}"
     else:
         frac = 0.0
         word = "error" if bstate == TaskState.FAILED else "ready"
         suffix = f"· {word}"
-        role = "error" if bstate == TaskState.FAILED else "info"
     bar = _log_bar(frac, BAR_WIDTH)
     l3 = TUI_PREFIX + f"{bar} {suffix}"
     return (l1, l2, l3, render_batch_button_row(bstate))
