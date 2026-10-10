@@ -662,6 +662,20 @@ def _spec_codecs(task: DownloadTask) -> str:
     return codecs
 
 
+def _failure_reason(task: DownloadTask) -> str:
+    """실패 사유 — error_msg 우선, 없으면 상태별 짧은 사유 (빈 상태어 금지).
+
+    error_msg 없이 FAILED가 되면 폴백이 상태어 자기자신('failed')을 찍어
+    'DL FAILED: failed' 중복이 됐다. 사유는 분류 코드나 액션 힌트여야 한다.
+    """
+    err = str(task.error_msg or "").strip()
+    if err:
+        return err
+    if task.state == TaskState.ABORTED:
+        return "user canceled"
+    return "unknown error → check logs (F12)"
+
+
 def _fmt_size(file_size: int) -> str:
     """바이트 → '14.2 MB' (FINISHED 3행용, 0 이하면 빈 문자열)."""
     if file_size <= 0:
@@ -732,7 +746,7 @@ def _line3(task: DownloadTask) -> str:
     if st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
-    err = task.error_msg or st.value.lower()
+    err = _failure_reason(task)
     return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
 
 

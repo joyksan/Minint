@@ -570,6 +570,17 @@ class TestCardLines:
         _, _, l3, _ = render_task_card(t)
         assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
 
+    def test_failed_empty_reason_never_repeats_state(self) -> None:
+        t = _task(state=TaskState.FAILED, error_msg="")
+        _, _, l3, _ = render_task_card(t)
+        assert "DL FAILED: failed" not in l3
+        assert l3.endswith("unknown error → check logs (F12) · [k9Xm2P80aL]")
+
+    def test_aborted_empty_reason_says_canceled(self) -> None:
+        t = _task(state=TaskState.ABORTED, error_msg="")
+        _, _, l3, _ = render_task_card(t)
+        assert l3.endswith("DL ABORTED: user canceled · [k9Xm2P80aL]")
+
     def test_title_falls_back_to_video_id(self) -> None:
         t = DownloadTask(url="https://youtu.be/dQw4w9WgXcQ", task_id="abc")
         assert render_task_card(t)[0] == f"{TUI_PREFIX}dQw4w9WgXcQ"
