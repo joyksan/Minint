@@ -140,10 +140,8 @@ class DownloadTask:
             self.finished_at = None
 
     def update_progress(self, pct: float, speed: str = "", eta: str = "") -> None:
-        """진행률 및 속도 갱신 (단조 증가)."""
-        clamped = max(0.0, min(100.0, float(pct)))
-        if clamped >= self.progress_pct:
-            self.progress_pct = clamped
+        """진행률 및 속도 갱신."""
+        self.progress_pct = max(0.0, min(100.0, float(pct)))
         if speed:
             self.speed = str(speed)
         if eta:

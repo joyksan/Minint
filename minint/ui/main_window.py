@@ -2314,7 +2314,7 @@ class MainWindow(QMainWindow):
             pct = getattr(event, "pct", None)
             if pct is not None:
                 for t in self.task_manager.list_tasks():
-                    if t.state == TaskState.DOWNLOADING:
+                    if t.state == TaskState.DOWNLOADING and float(pct) >= t.progress_pct:
                         speed = str(getattr(event, "speed", "") or "")
                         self.task_manager.update_task_progress(t.task_id, pct=float(pct), speed=speed)
                         break
