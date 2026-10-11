@@ -1970,6 +1970,14 @@ class MainWindow(QMainWindow):
                 self.abort_download()
             except Exception:  # noqa: BLE001, S110 — 절단 실패 무시
                 pass
+        # [pick 상태줄 정리] 대체된 pick 분석의 죽은 줄을 치운다 —
+        # 새 씨드는 슬롯이라 상태줄을 덮지 못한다.
+        try:
+            _cs = getattr(getattr(self, "console", None), "clear_status_line", None)
+            if callable(_cs):
+                _cs()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         self.add_concise_task_separator()
         # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
         # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
@@ -2524,6 +2532,13 @@ class MainWindow(QMainWindow):
                 _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
+        # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다 (카드·FAIL줄 고아 방지).
+        try:
+            _cs = getattr(getattr(self, "console", None), "clear_status_line", None)
+            if callable(_cs):
+                _cs()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         self.update_ui_state()
         # [P1] 타임아웃도 카드 귀속 — 매칭 태스크를 FAILED로 닫고 카드를
         # 시드한다 (L3가 말한다). 카드 있으면 bare 줄은 내지 않는다.
@@ -2596,8 +2611,12 @@ class MainWindow(QMainWindow):
         if not url:
             return
         self.action_bar.url_input.setText(url)
+        _retry_ev = log_emitter.emit_event("POT", "RUN", "YT", "retrying analysis with po token")
+        # [슬롯 씨드] enrich 틱과 한 줄 — 별개 상태줄 고아 방지.
+        _retry_ev.component_id = "analysis-progress"
+        _retry_ev.is_progress = True
         self.append_concise_log(
-            log_emitter.emit_event("POT", "RUN", "YT", "retrying analysis with po token"),
+            _retry_ev,
             is_status=True,
             is_error=False,
         )
@@ -2910,6 +2929,14 @@ class MainWindow(QMainWindow):
         # 내지 않고 F12 감사로만 남긴다. 카드 없는 분기만 TUI에 낸다.
         _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
         _err_ev.is_continuation = True
+        # [pick 상태줄 정리] 매칭 여부와 무관하게 죽은 analyzing 줄을 치운다 —
+        # 카드 시드(singleShot)는 아래 새 줄을 덮지 못한다.
+        try:
+            clear = getattr(getattr(self, "console", None), "clear_status_line", None)
+            if callable(clear):
+                clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         if _err_matched:
             from minint.core.diagnostics import raw_log_handler as _raw
 
@@ -2923,14 +2950,7 @@ class MainWindow(QMainWindow):
                 is_progress=True,
             )
         else:
-            # [매칭 없음 정리] 카드 시드가 없으면 'analyzing...'이 고아로
-            # 남는다 — 동기 정리한다 (전달된 지 오래라 순서 안전).
-            try:
-                clear = getattr(getattr(self, "console", None), "clear_status_line", None)
-                if callable(clear):
-                    clear()
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
+            # [매칭 없음 정리] 카드 시드가 없으면 FAIL 요약을 TUI에 낸다.
             self.append_concise_log(
                 _err_ev,
                 False,
@@ -4839,12 +4859,22 @@ def main() -> int:
     win.center_on_screen()
     win.show()
 
-    # Qt-Pilot 수신 대기 시작
+    # Qt-Pilot 수신 대기 시작 (개발용 — scripts/ 경로 폴백 포함)
     try:
         from app_pilot_hook import QtPilotHook
         win._pilot_hook = QtPilotHook(win)
     except ImportError:
-        pass
+        try:
+            import sys as _sys
+
+            _scripts = os.path.join(BASE_DIR, "scripts")
+            if os.path.isdir(_scripts) and _scripts not in _sys.path:
+                _sys.path.insert(0, _scripts)
+            from app_pilot_hook import QtPilotHook as _PilotHook
+
+            win._pilot_hook = _PilotHook(win)
+        except ImportError:
+            pass
 
     # [v3.13.0] 킬체인 2/3 — 비정상 종료 경로.
     # [왜 aboutToQuit인가] 창 X(closeEvent)와 프로그램적 종료(app.quit())는

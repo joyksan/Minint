@@ -1,5 +1,6 @@
 ### controller.py - 다운로드 세션의 상태 머신 및 DownloadWorker 생명주기 관리
 import os
+import threading
 import urllib.parse
 from dataclasses import dataclass, replace
 
@@ -84,6 +85,10 @@ class MediaController(QObject):
         self.worker_analyze: AnalyzeWorker | None = None
         # 유기 분석 워커 — finished 때 회수. terminate 금지 (좀비 패턴).
         self._zombie_analyzers: list = []
+        # [레이스] worker_analyze 참조는 UI 스레드(spawn/terminate)와
+        # 워커 스레드(finished 슬롯)가 공유한다. 참조 교환만 이 락으로 묶고,
+        # 워커 생성·종료 대기에는 걸지 않는다 (교착 방지).
+        self._worker_ref_lock = threading.RLock()
 
     # ── 상태 읽기 전용 프로퍼티 ──
     @property
@@ -171,7 +176,8 @@ class MediaController(QObject):
 
         url = strip_playlist_context(url)
         self._set_analyzing(True)
-        self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
+        with self._worker_ref_lock:
+            self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
         # [X-BUS-2] 워커 → EventBus 직결. Qt 릴레이 단계는 삭제되었다.
         self.worker_analyze.result_ready.connect(self._emit_bus_analyze_result)
         self.worker_analyze.error_occurred.connect(self._emit_bus_analyze_error)
@@ -220,7 +226,8 @@ class MediaController(QObject):
         스스로 멈추고, 늦은 결과는 stale-seq 폐기한다.
         좀비는 finished 때 회수한다. 종료 시 shutdown이 유한 대기한다.
         """
-        w = self.worker_analyze
+        with self._worker_ref_lock:
+            w = self.worker_analyze
         if not w:
             self._set_analyzing(False)
             return
@@ -254,13 +261,15 @@ class MediaController(QObject):
                 quit_method()
         except Exception:  # noqa: BLE001, S110 — 무시
             pass
-        try:
-            zombies = getattr(self, "_zombie_analyzers", None)
-            if zombies is not None and w not in zombies:
-                zombies.append(w)
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        self.worker_analyze = None
+        with self._worker_ref_lock:
+            try:
+                zombies = getattr(self, "_zombie_analyzers", None)
+                if zombies is not None and w not in zombies:
+                    zombies.append(w)
+            except Exception:  # noqa: BLE001, S110 — 무시
+                pass
+            if self.worker_analyze is w:
+                self.worker_analyze = None
         self._set_analyzing(False)
 
     def abandon_analysis(self):
@@ -282,14 +291,18 @@ class MediaController(QObject):
             sender = self.sender()
         except Exception:  # noqa: BLE001 — mock 대응
             sender = None
-        try:
-            zombies = getattr(self, "_zombie_analyzers", None) or []
-            if sender is not None and sender in zombies:
-                zombies.remove(sender)
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        if sender is None or sender is self.worker_analyze:
-            self.worker_analyze = None
+        # [레이스] 워커 스레드에서 돈다 — 참조 교환은 락 안에서, 새 워커를
+        # 지우지 않게 비교 후 제거한다 (compare-and-clear).
+        with self._worker_ref_lock:
+            try:
+                zombies = getattr(self, "_zombie_analyzers", None) or []
+                if sender is not None and sender in zombies:
+                    zombies.remove(sender)
+            except Exception:  # noqa: BLE001, S110 — 무시
+                pass
+            cur = self.worker_analyze
+            if sender is None or (sender is cur and cur is not None):
+                self.worker_analyze = None
 
     ### ── 순수 로직: 타겟 파싱 ──────────────────────────────────
     @staticmethod

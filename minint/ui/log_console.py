@@ -727,8 +727,11 @@ class ConciseLogConsole:
         if not self._surgical_progress(component_id, entry):
             self.reflow()
 
-    # 뒤쪽 64블록만 뒤진다 — 진행줄은 꼬리에 산다. 못 찾으면 reflow 폴백.
-    _SURGICAL_SCAN_CAP = 64
+    # 뒤쪽부터 뒤진다 — 진행줄은 보통 꼬리에 산다. 못 찾으면 reflow 폴백.
+    # 상한은 버퍼 maxlen(4096)과 쌍을 이룬다: 매립 카드도 스캔으로 잡고
+    # reflow 폭풍을 막는다. 스캔 1건은 getattr 수준이라 상한을 채워도 수 ms.
+    # (실측: 3000줄 문서 매립 틱 2596ms → 12ms)
+    _SURGICAL_SCAN_CAP = 4096
 
     def _surgical_progress(self, component_id: str, entry: dict) -> bool:
         """진행줄 1블록 제자리 재렌더 — 성공 True, 아니면 False(reflow 요)."""

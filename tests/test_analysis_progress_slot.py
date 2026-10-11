@@ -145,6 +145,26 @@ class TestZombieTick:
         finally:
             win._close_pick()
 
+class TestPickStatusCleanup:
+    def _pick_status(self, win):
+        from minint.core.diagnostics.log_event import LogEvent
+
+        win.append_concise_log(
+            LogEvent(stage="ANAL", status="RUN", scope="YT",
+                     msg="analyzing formats...", is_status=True),
+            True, False,
+        )
+
+    def _tick(self, msg="(9/9)"):
+        from minint.core.diagnostics.log_event import LogEvent
+
+        return LogEvent(
+            stage="ANAL", status="RUN", scope="YT",
+            msg=f"analyzing... {msg}",
+            is_status=True, is_progress=True,
+            component_id="analysis-progress",
+        )
+
     def test_seed_and_slot_share_one_line(self, win, qapp, monkeypatch) -> None:
         """씨드와 enrich 틱은 한 줄 — 이중 analyzing 금지 (실측)."""
         from PySide6.QtTest import QTest
@@ -171,6 +191,61 @@ class TestZombieTick:
             qapp.processEvents()
             text = win.console.te.toPlainText()
             assert "analyzing" in text
+            assert text.count("analyzing") == 1
+        finally:
+            win.ctrl._set_analyzing(False)
+            win._clear_analysis_progress_slot()
+            win._close_pick()
+
+    def test_error_clears_pick_status(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import error_log_handler as log_error
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        win.show()
+        win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
+        win.ctrl._set_analyzing(True)
+        self._pick_status(win)
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(100)
+        qapp.processEvents()
+        assert "analyzing formats" in win.console.te.toPlainText()
+        try:
+            win.on_analyze_error(log_error.AnalysisError(
+                log_error.ErrorCode.UNAVAILABLE, "gone"))
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "analyzing formats" not in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_rerun_clears_superseded_status(self, win, qapp, monkeypatch) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        win.show()
+        win._startup_completed = True
+        self._pick_status(win)
+        raw_mod.flush(timeout=2.0)
+        QTest.qWait(100)
+        qapp.processEvents()
+        assert "analyzing formats" in win.console.te.toPlainText()
+        win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
+        win.action_bar._analyze_timer.stop()
+        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+        monkeypatch.setattr(
+            win.ctrl, "spawn_analyzer",
+            lambda *a, **k: win.ctrl._set_analyzing(True),
+        )
+        try:
+            win.run_analysis()
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            text = win.console.te.toPlainText()
             assert text.count("analyzing") == 1
         finally:
             win.ctrl._set_analyzing(False)

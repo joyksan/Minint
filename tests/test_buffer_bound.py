@@ -73,3 +73,43 @@ class TestBufferBound:
             assert "prog2" in te.toPlainText()
         finally:
             _close(app, te)
+
+
+class TestBuriedCardNoReflow:
+    def test_buried_tick_updates_without_reflow(self) -> None:
+        """매립 카드 틱은 surgical로 — reflow 폭풍 금지 (프리징 회귀 가드).
+
+        reflow 1회가 수백 ms라 틱마다 터지면 UI가 굳는다. 스캔 상한을
+        버퍼 깊이까지 열어 매립줄도 제자리에서 고친다.
+        """
+        from minint.core.task_model import BatchGroup, DownloadTask, TaskState
+        from minint.ui.task_card_console import refresh_batch_card, seed_batch_card
+
+        app, te, console = _console()
+        try:
+            batch = BatchGroup(
+                title="BURIED", platform="YOUTUBE", kind="playlist",
+                entries=[{"title": "V", "url": "https://youtu.be/aaa111BBB22"}],
+            )
+            m = DownloadTask(url="https://youtu.be/aaa111BBB22", task_id="m1")
+            m.state = TaskState.DOWNLOADING
+            seed_batch_card(console, batch, [m])
+            for i in range(100):
+                console.append(f"filler {i:03d}")
+            calls = {"reflow": 0}
+            orig = ConciseLogConsole.reflow
+
+            def _counting(self):
+                calls["reflow"] += 1
+                return orig(self)
+
+            ConciseLogConsole.reflow = _counting
+            try:
+                m.progress_pct = 42.0
+                refresh_batch_card(console, batch, [m])
+            finally:
+                ConciseLogConsole.reflow = orig
+            assert calls["reflow"] == 0
+            assert "42%" in te.toPlainText()
+        finally:
+            _close(app, te)

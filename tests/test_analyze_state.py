@@ -513,6 +513,9 @@ def test_terminate_abandons_without_wait_or_terminate():
     ctrl._state = SimpleNamespace(analyzing=True)
     ctrl._set_analyzing = lambda v: setattr(ctrl._state, "analyzing", v)
     ctrl._zombie_analyzers = []
+    import threading as _th
+
+    ctrl._worker_ref_lock = _th.RLock()
     w = SimpleNamespace(
         isRunning=lambda: True,
         result_ready=Mock(), error_occurred=Mock(),
@@ -540,6 +543,9 @@ def test_zombie_finish_does_not_clear_new_worker():
     ctrl._state = SimpleNamespace(analyzing=False)
     zombie, current = SimpleNamespace(), SimpleNamespace()
     ctrl._zombie_analyzers = [zombie]
+    import threading as _th
+
+    ctrl._worker_ref_lock = _th.RLock()
     ctrl.worker_analyze = current
     ctrl.sender = lambda: zombie
     MediaController._on_analyzer_finished(ctrl)
