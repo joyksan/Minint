@@ -52,7 +52,7 @@ class TaskManager(QObject):
 
     def __init__(
         self,
-        max_concurrent: int = 3,
+        max_concurrent: int = 5,
         worker_factory: Callable[..., Any] | None = None,
         cfg: dict | None = None,
         parent: QObject | None = None,
