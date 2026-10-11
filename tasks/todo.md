@@ -209,6 +209,7 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-6 releases류 전개 상한** (미결): Tab 다수 전개 폭증에 깊이/행수 상한 여부.
 - [ ] **T-7 표시/라우팅 live 불일치** (별건 보고·미결): 종료 live가 표시 경로(`_yt_kind_from_info`)에선
   LIVE, 신SSOT(`resolve_live_state`)에선 over. T와 분리.
-- [ ] **T-9 분석時 POT 예열** (합의済·미구현): run_analysis에서 YT URL이면 추출과 병렬로
-  `ensure_ready("gate")` 1회. ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음.
-  체인 무손상, 치지직 제외. PO 서버 상시(200MB 상주) 대신 선택.
+- [x] **T-9 분석時 POT 예열** (완료 `15d36c2`, 프로덕션 검증):
+  run_analysis에서 YT URL이면 추출과 병렬로 `ensure_ready("gate")` 1회.
+  ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음. 체인 무손상, 치지직 제외.
+  PO 서버 상시(200MB 상주) 대신 선택.
