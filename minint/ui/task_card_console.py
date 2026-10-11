@@ -115,10 +115,10 @@ def task_id_from_slot(component_id: str | None) -> str | None:
 
 
 def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool,
-                 hover_index: int | None = None) -> None:
+                 hover_index: int | None = None, pick_open: bool = False) -> None:
     """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
-    lines = render_task_card(task)
-    spans = card_spans(task, hover_index)
+    lines = render_task_card(task, pick_open)
+    spans = card_spans(task, hover_index, pick_open)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -145,14 +145,14 @@ def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
 
 
 def refresh_task_card(console: ConciseLogConsole, task: DownloadTask,
-                      hover_index: int | None = None) -> None:
+                      hover_index: int | None = None, pick_open: bool = False) -> None:
     """카드 4줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다.
 
     시드된 적 없는 카드면 손대지 않는다 (LIVE 등 구 경로 보호).
     """
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
-    _write_lines(console, task, True, hover_index)
+    _write_lines(console, task, True, hover_index, pick_open)
 
 
 def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:

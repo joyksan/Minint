@@ -175,12 +175,15 @@ class GridTextEdit(QTextEdit):
                 if not block.isValid():
                     return
                 ri = getattr(block.userData(), "row_index", None)
-                if pick_hover_pointer(ri, cursor.positionInBlock(),
-                                      bool(getattr(self, "pick_entry_mode", False))):
-                    self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
-                else:
-                    self.viewport().unsetCursor()
-                return
+                if ri is not None:
+                    # pick 표 행 위 — 행 하이라이트 대신 손가락 커서만.
+                    if pick_hover_pointer(ri, cursor.positionInBlock(),
+                                          bool(getattr(self, "pick_entry_mode", False))):
+                        self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+                    else:
+                        self.viewport().unsetCursor()
+                    return
+                # 표 밖(카드 버튼 등) — 카드 호버·툴팁으로 폴백 ([sav] 저장 노출용).
             hover = getattr(self, "task_hover_handler", None)
             if hover is None or event.buttons() != Qt.MouseButton.NoButton:
                 self.viewport().unsetCursor()

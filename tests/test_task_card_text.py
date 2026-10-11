@@ -682,6 +682,33 @@ class TestHoverSpans:
         spans = batch_card_spans(batch, members, idx)
         assert ("[lst]", "pick_sel") in spans[3]
 
+    def test_sav_toggle_labels_and_save_zone(self) -> None:
+        from minint.core.task_model import TaskState as _ST
+        from minint.ui.task_card_text import hit_button
+
+        row = render_button_row(_ST.READY, True)
+        assert "[sav]" in row and "[fmt]" not in row
+        zones = button_zones(_ST.READY, True)
+        idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
+        assert hit_button(_ST.READY, zones[idx][1], True) == "save"
+        assert render_button_row(_ST.READY) != row
+
+    def test_sav_persistent_mint_and_abort_red_hover(self) -> None:
+        from minint.core.task_model import TaskState as _ST
+
+        t = _task(state=_ST.READY)
+        zones = button_zones(_ST.READY, True)
+        sav = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
+        abt = next(i for i, (a, _s, _e) in enumerate(zones) if a == "abort")
+        spans = card_spans(t, None, True)
+        assert ("[sav]", "pick_sel") in spans[3]
+        spans = card_spans(t, abt, True)
+        assert ("[x]", "error") in spans[3]
+        spans = card_spans(t, sav, True)
+        assert ("[sav]", "pick_sel") in spans[3]
+        lines = render_task_card(t, True)
+        assert "".join(text for text, _ in spans[3]) == lines[3]
+
 
 def _list_batch(**kwargs):
     from minint.core.task_model import BatchGroup

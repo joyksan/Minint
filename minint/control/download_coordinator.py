@@ -729,7 +729,14 @@ class DownloadCoordinator:
                             refresh_task_card,
                         )
 
-                        refresh_task_card(win.console, t)
+                        _topen = False
+                        try:
+                            _topen_fn = getattr(win, "_task_pick_open", None)
+                            if callable(_topen_fn):
+                                _topen = bool(_topen_fn(t.task_id))
+                        except Exception:  # noqa: BLE001, S110 — 판정 무시
+                            pass
+                        refresh_task_card(win.console, t, pick_open=_topen)
                         _b = win.task_manager.batch_of_task(t.task_id)
                         if _b is not None and _b.batch_id not in _pz_bids:
                             _pz_bids.add(_b.batch_id)

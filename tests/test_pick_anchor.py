@@ -123,7 +123,7 @@ class TestPickOpensUnderCard:
             win._show_pick_menu({"v_list": ta.v_list, "a_list": ta.a_list})
             qapp.processEvents()
             doc = win.console.te.toPlainText()
-            ia = doc.index("[fmt] [x]")
+            ia = doc.index("[sav] [x]")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
             assert ia < im < ib
@@ -509,7 +509,7 @@ class TestPickTargetsSurviveOpen:
             ctrl = win._format_picker_controller
             assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
             doc = win.console.te.toPlainText()
-            ia = doc.index("[fmt] [x]")
+            ia = doc.index("[sav] [x]")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
             assert ia < im < ib

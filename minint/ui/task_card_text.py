@@ -39,6 +39,7 @@ _BUTTON_ACTION = {
     "[=]": "log",
     "[url]": "copy",
     "[fmt]": "options",
+    "[sav]": "save",
     "[x]": "abort",
 }
 
@@ -211,24 +212,30 @@ def toggle_action(state: TaskState) -> str:
     return "start"
 
 
-def render_buttons(state: TaskState) -> str:
+def _single_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """5슬롯은 표가 열려 있으면 [sav](저장), 닫혀 있으면 [fmt](포맷)."""
+    fifth = "[sav]" if pick_open else "[fmt]"
+    return (toggle_glyph(state), "[R]", "[/]", "[=]", "[url]", fifth, "[x]")
+
+
+def render_buttons(state: TaskState, pick_open: bool = False) -> str:
     """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, 단일 공백 구분 (접두 없음)."""
-    return BUTTON_GAP.join((toggle_glyph(state), *_FIXED_BUTTONS))
+    return BUTTON_GAP.join(_single_labels(state, pick_open))
 
 
-def render_button_row(state: TaskState) -> str:
+def render_button_row(state: TaskState, pick_open: bool = False) -> str:
     """콘솔에 찍히는 4행 — 메시지 열 접두 포함."""
-    return TUI_PREFIX + render_buttons(state)
+    return TUI_PREFIX + render_buttons(state, pick_open)
 
 
-def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
+def button_zones(state: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
     """4행 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장.
 
     콘솔 행(접두 포함) 기준 오프셋이다. positionInBlock과 직결된다.
     """
-    row = render_button_row(state)
-    labels = (toggle_glyph(state), *_FIXED_BUTTONS)
-    actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in _FIXED_BUTTONS))
+    row = render_button_row(state, pick_open)
+    labels = _single_labels(state, pick_open)
+    actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in labels[1:]))
     zones = []
     pos = 0
     for label, action in zip(labels, actions):
@@ -238,9 +245,9 @@ def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
     return tuple(zones)
 
 
-def hit_button(state: TaskState, offset: int) -> str | None:
+def hit_button(state: TaskState, offset: int, pick_open: bool = False) -> str | None:
     """문자 오프셋 → 액션. 버튼 밖이면 None."""
-    return _hit(button_zones(state), offset)
+    return _hit(button_zones(state, pick_open), offset)
 
 
 def _hit(
@@ -467,6 +474,16 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
     return 0.0, "· ready", "info"
 
 
+def _button_role(action: str, hovered: bool, pick_open: bool = False) -> str:
+    """버튼 텍스트 역할 — 배경 없이 전경만. 호버는 [x]만 빨강(error),
+    나머지는 민트(pick_sel). 열린 표의 [sav]는 평시에도 민트다."""
+    if hovered:
+        return "error" if action == "abort" else "pick_sel"
+    if pick_open and action == "save":
+        return "pick_sel"
+    return "info"
+
+
 def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
     """배치 4줄 spans — join하면 `render_batch_card`와 일치한다."""
     lines = render_batch_card(batch, members, pick_open)
@@ -482,7 +499,7 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
             _hrole = tag_role(getattr(batch, "platform", "") or "") or "value"
         except Exception:  # noqa: BLE001 — 역할 실패 시 value
             _hrole = "value"
-        spans_l1 = [(f"{_disp:9s}  ", _hrole), (batch.title or "", "value")]
+        spans_l1 = [(f"{_disp:10s}  ", _hrole), (batch.title or "", "value")]
     else:
         spans_l1 = [(TUI_PREFIX, "value"), (batch.title or "", "value")]
 
@@ -511,7 +528,7 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
     for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
-        spans_l4.append((row[start:end], "pick_sel" if i == hover_index else "info"))
+        spans_l4.append((row[start:end], _button_role(action, i == hover_index, pick_open)))
     return (
         spans_l1,
         spans_l2,
@@ -703,7 +720,7 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         _disp = tag_display(getattr(batch, "platform", "") or "")
     except Exception:  # noqa: BLE001 — 플랫폼 실패 시 공백 거터
         _disp = ""
-    header = f"{_disp:9s}  " if _disp else TUI_PREFIX
+    header = f"{_disp:10s}  " if _disp else TUI_PREFIX
     l1 = header + (batch.title or "")
     # entries 없는 구 배치(다운로드 기동 생성)는 기존 멤버 렌더 유지.
     if not getattr(batch, "entries", None):
@@ -1182,7 +1199,7 @@ def _header(task: DownloadTask) -> tuple[str, str]:
     disp = tag_display(task.platform or "")
     if not disp:
         return (TUI_PREFIX, "value")
-    return (f"{disp:8s}   ", tag_role(task.platform) or "value")
+    return (f"{disp:9s}   ", tag_role(task.platform) or "value")
 
 
 def _line1(task: DownloadTask) -> str:
@@ -1241,18 +1258,19 @@ def _line3(task: DownloadTask) -> str:
     return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
 
 
-def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
+def render_task_card(task: DownloadTask, pick_open: bool = False) -> tuple[str, str, str, str]:
     """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼).
 
     1행은 거터 태그 + 제목, 2~4행은 공백 continuation — 분석 facet과
     같은 규격이라 격자·x좌표가 어긋나지 않는다.
+    pick_open이면 4행 5슬롯이 [fmt] 대신 [sav]다.
     """
     header, _role = _header(task)
     return (
         header + _line1(task),
         TUI_PREFIX + _line2(task),
         TUI_PREFIX + _line3(task),
-        render_button_row(task.state),
+        render_button_row(task.state, pick_open),
     )
 
 
@@ -1288,14 +1306,15 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
     return list(bar_spans(frac, BAR_WIDTH))
 
 
-def card_spans(task: DownloadTask, hover_index: int | None = None) -> tuple[list[tuple[str, str]], ...]:
+def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
     """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다.
 
-    hover_index: 호버 중인 4행 버튼 슬롯 번호 — 해당 구간만 pick_sel
-    역할로 칠한다 (텍스트 불변, join 일치 유지).
+    hover_index: 호버 중인 4행 버튼 슬롯 번호 — 해당 구간만 전경
+    하이라이트 (텍스트 불변, join 일치 유지). [x]는 빨강(error).
+    pick_open: 표가 열려 있으면 [sav] 슬롯을 평시 민트로 둔다.
     """
     st = task.state
-    lines = render_task_card(task)
+    lines = render_task_card(task, pick_open)
 
     kind = (task.kind or "").upper()
     if _audio_only(task):
@@ -1322,12 +1341,12 @@ def card_spans(task: DownloadTask, hover_index: int | None = None) -> tuple[list
         spans_l2.append((fmt, "format_id"))
 
     l3, l4 = lines[2], lines[3]
-    zones = button_zones(st)
+    zones = button_zones(st, pick_open)
     spans_l4 = [(TUI_PREFIX, "value")]
     for i, (action, start, end) in enumerate(zones):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
-        spans_l4.append((l4[start:end], "pick_sel" if i == hover_index else "info"))
+        spans_l4.append((l4[start:end], _button_role(action, i == hover_index, pick_open)))
 
     l2_spans = [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]]
     return (

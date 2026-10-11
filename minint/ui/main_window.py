@@ -1020,9 +1020,11 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return False
-            if block.text() != render_button_row(task.state):
+            _task_open = (self._task_pick_open(tid)
+                          if callable(getattr(self, "_task_pick_open", None)) else False)
+            if block.text() != render_button_row(task.state, _task_open):
                 return False
-            action = hit_button(task.state, cursor.positionInBlock())
+            action = hit_button(task.state, cursor.positionInBlock(), _task_open)
             if action is None:
                 return False
             if action in noop_actions(task.state):
@@ -1071,7 +1073,11 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return
-            refresh_task_card(self.console, task)
+            refresh_task_card(
+                self.console, task,
+                pick_open=(self._task_pick_open(tid)
+                           if callable(getattr(self, "_task_pick_open", None)) else False),
+            )
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
 
@@ -1128,9 +1134,14 @@ class MainWindow(QMainWindow):
                         tid = task_id_from_slot(cid)
                         if tid is not None:
                             task = self.task_manager.get_task(tid)
-                            if task is not None and row == render_button_row(task.state):
+                            _task_open = (
+                                self._task_pick_open(tid)
+                                if callable(getattr(self, "_task_pick_open", None))
+                                else False)
+                            if (task is not None
+                                    and row == render_button_row(task.state, _task_open)):
                                 for i, (action, start, end) in enumerate(
-                                    button_zones(task.state)
+                                    button_zones(task.state, _task_open)
                                 ):
                                     if start <= off < end:
                                         hit = (cid, i, action, row[start:end])
@@ -1158,7 +1169,13 @@ class MainWindow(QMainWindow):
             else:
                 task = self.task_manager.get_task(task_id_from_slot(cid))
                 if task is not None:
-                    refresh_task_card(self.console, task, hover_index=index)
+                    _to = (self._task_pick_open(task.task_id)
+                           if callable(getattr(self, "_task_pick_open", None))
+                           else False)
+                    refresh_task_card(
+                        self.console, task, hover_index=index,
+                        pick_open=_to,
+                    )
             tip = tooltip_for(action, label)
             if tip:
                 QToolTip.showText(te.mapToGlobal(pos), tip, te)
@@ -1302,6 +1319,16 @@ class MainWindow(QMainWindow):
                     self._start_pick_flow(task.url)
                 except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
                     pass
+        elif action == "save" and task.url:
+            # [sav] 저장 확정 — 이 카드 표가 열려 있을 때만 동작한다.
+            # 닫혀 있으면 [fmt] 자리라 올 수 없는 경로 (안전망).
+            try:
+                if self._task_pick_open(task_id):
+                    ctrl = getattr(self, "_format_picker_controller", None)
+                    if ctrl is not None and hasattr(ctrl, "on_enter"):
+                        ctrl.on_enter()
+            except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
+                pass
 
     def _on_batch_action(self, action: str, batch_id: str) -> None:
         """배치 카드 액션 — 배치 스코프로 단일 카드와 같은 규칙을 적용한다.
@@ -3234,7 +3261,8 @@ class MainWindow(QMainWindow):
                             pick_open=self._batch_pick_open(_sk_batch.batch_id),
                         )
                     else:
-                        refresh_task_card(self.console, _sk_task)
+                        refresh_task_card(self.console, _sk_task,
+                                        pick_open=self._task_pick_open(_sk_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3286,7 +3314,8 @@ class MainWindow(QMainWindow):
                             pick_open=self._batch_pick_open(_dn_batch.batch_id),
                         )
                     else:
-                        refresh_task_card(self.console, _dn_task)
+                        refresh_task_card(self.console, _dn_task,
+                                        pick_open=self._task_pick_open(_dn_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3342,7 +3371,8 @@ class MainWindow(QMainWindow):
                             pick_open=self._batch_pick_open(_fl_batch.batch_id),
                         )
                     else:
-                        refresh_task_card(self.console, _fl_task)
+                        refresh_task_card(self.console, _fl_task,
+                                        pick_open=self._task_pick_open(_fl_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3408,7 +3438,10 @@ class MainWindow(QMainWindow):
                                 pick_open=self._batch_pick_open(batch.batch_id),
                             )
                         elif title_arrived:
-                            refresh_task_card(self.console, task)
+                            refresh_task_card(
+                                self.console, task,
+                                pick_open=self._task_pick_open(task.task_id),
+                            )
                         else:
                             update_task_bar(self.console, task)
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
@@ -3463,7 +3496,10 @@ class MainWindow(QMainWindow):
                                 pick_open=self._batch_pick_open(batch.batch_id),
                             )
                         else:
-                            refresh_task_card(self.console, task)
+                            refresh_task_card(
+                                self.console, task,
+                                pick_open=self._task_pick_open(task.task_id),
+                            )
                     except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                         pass
                 return None
@@ -3917,10 +3953,14 @@ class MainWindow(QMainWindow):
         self._pick_pending = False
         self._pick_targets = []
         # [sav 복원] 닫힌 표의 소유 카드 6슬롯을 [lst]로 되돌린다.
+        # 단일 카드 [sav]도 [fmt]로 되돌린다.
         try:
             _bid = None
+            _tid = None
             if _anchor and str(_anchor).startswith("card_batch_"):
                 _bid = str(_anchor)[len("card_batch_"):].split("#l", 1)[0] or None
+            elif _anchor and str(_anchor).startswith("card_"):
+                _tid = str(_anchor)[len("card_"):].split("#l", 1)[0] or None
             if _bid and hasattr(self, "task_manager"):
                 from minint.ui.task_card_console import refresh_batch_card
 
@@ -3931,6 +3971,12 @@ class MainWindow(QMainWindow):
                         self.task_manager.batch_members(_bid),
                         pick_open=False,
                     )
+            elif _tid and hasattr(self, "task_manager"):
+                from minint.ui.task_card_console import refresh_task_card
+
+                _t = self.task_manager.get_task(_tid)
+                if _t is not None:
+                    refresh_task_card(self.console, _t, pick_open=False)
         except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
             pass
 
@@ -3949,6 +3995,27 @@ class MainWindow(QMainWindow):
                 isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
                 == batch_line_id(batch_id, 4)
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
+            return False
+
+    def _task_pick_open(self, task_id: str | None) -> bool:
+        """해당 단일 카드의 포맷 표가 열려 있는가 — [sav] 표시 판정 단일 출처."""
+        try:
+            if not task_id:
+                return False
+            from minint.ui.components.format_picker_overlay import (
+                EntryPickerController,
+                FormatPickerController,
+            )
+            from minint.ui.task_card_console import card_line_id
+
+            ctrl = getattr(self, "_format_picker_controller", None)
+            return (
+                isinstance(ctrl, FormatPickerController)
+                and not isinstance(ctrl, EntryPickerController)
+                and getattr(ctrl, "_anchor_component_id", None)
+                == card_line_id(task_id, 4)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
             return False
@@ -4205,6 +4272,20 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
             pass
         self._install_pick_devices(ctrl)
+        # [sav 표시] 단일 카드 [fmt]면 5슬롯을 [sav]로 — 닫힐 때 복원한다.
+        try:
+            _anchor = getattr(ctrl, "_anchor_component_id", None)
+            if (_anchor and str(_anchor).startswith("card_")
+                    and not str(_anchor).startswith("card_batch_")):
+                _tid = str(_anchor)[len("card_"):].split("#l", 1)[0] or None
+                if _tid and hasattr(self, "task_manager"):
+                    from minint.ui.task_card_console import refresh_task_card
+
+                    _t = self.task_manager.get_task(_tid)
+                    if _t is not None:
+                        refresh_task_card(self.console, _t, pick_open=True)
+        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
+            pass
         # [픽셀선] 수평선 기하를 오버레이에 건넨다 (스냅샷, 참조 없음).
         # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(미렌더) 선 없음.
         # 닫을 때 치운다.
@@ -4395,6 +4476,83 @@ class MainWindow(QMainWindow):
             ctrl.toggle_all()
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             ctrl.on_enter()
+            return
+        # [선택-카운트 실시간 연동] 체크 변경을 목록 카드 L2에 반영 (fmt와 동일).
+        self._refresh_entry_spec()
+
+    def _refresh_entry_spec(self) -> None:
+        """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.
+
+        표 체크 → 평탄 URL → 배치 selected → `▪ N · M selected · 시간`.
+        확정(enqueue·닫기)은 [sav]/Enter 때만 — 여기는 미리보기 갱신뿐이다.
+        """
+        try:
+            from minint.ui.components.format_picker_overlay import (
+                EntryPickerController,
+            )
+
+            ctrl = getattr(self, "_format_picker_controller", None)
+            if not isinstance(ctrl, EntryPickerController):
+                return
+            entries = list(getattr(ctrl, "entries", None) or [])
+            try:
+                checked = set(getattr(ctrl, "checked", None) or set())
+            except Exception:  # noqa: BLE001 — 집합화 실패 시 빈손
+                checked = set()
+            sel = [entries[i] for i in sorted(checked)
+                   if 0 <= i < len(entries)]
+            urls = [str(e.get("url") or "").strip() for e in sel
+                    if str(e.get("url") or "").strip()]
+            if not urls:
+                return
+            _exp = (dict(getattr(ctrl, "_expanded", None) or {})
+                    or ((getattr(self, "extracted_data", None) or {})
+                        .get("expanded")) or {})
+            durls: list = []
+            for e in sel:
+                u = str(e.get("url") or "").strip()
+                if not u:
+                    continue
+                if str(e.get("kind") or "") == "Playlist":
+                    mem = [str(v.get("url") or "").strip()
+                           for v in _exp.get(u) or []
+                           if str(v.get("url") or "").strip()]
+                    durls.extend(mem or [u])
+                else:
+                    durls.append(u)
+            if not durls:
+                return
+            tm = getattr(self, "task_manager", None)
+            if tm is None:
+                return
+            _target = None
+            try:
+                _link = getattr(self, "_entry_batch_id", None)
+                if _link is not None:
+                    _target = tm.get_batch(_link)
+            except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
+                _target = None
+            if _target is None:
+                _curl = getattr(self, "base_anim_url", "") or ""
+                for _b in list(tm._batches.values()):
+                    _src = getattr(_b, "source_url", "") or ""
+                    if _src and _curl and (
+                        _src == _curl or _src in _curl or _curl in _src
+                    ):
+                        _target = _b
+                        break
+            if _target is None:
+                return
+            _target.selected = list(durls)
+            from minint.ui.task_card_console import refresh_batch_card
+
+            refresh_batch_card(
+                self.console, _target,
+                tm.batch_members(_target.batch_id),
+                pick_open=self._batch_pick_open(_target.batch_id),
+            )
+        except Exception:  # noqa: BLE001, S110 — 미리보기 실패가 선택을 막지 않음
+            pass
 
     def _on_entry_confirmed(self, entries: list) -> None:
         """ENTRY 확정 — 저장만, 다운로드는 Start가 (U21과 동일)."""
@@ -4561,6 +4719,7 @@ class MainWindow(QMainWindow):
                         pass
                     if in_box:
                         ctrl.toggle_all()
+                        self._refresh_entry_spec()
                     else:
                         ctrl.sync_selection()
                     return True
@@ -4570,6 +4729,7 @@ class MainWindow(QMainWindow):
                     ctrl.focus_index = ri
                     if in_box:
                         ctrl.toggle_index(ri)
+                        self._refresh_entry_spec()
                     return True
                 return False
             from minint.core.media import picker_audio_start, picker_is_combined
@@ -4752,7 +4912,8 @@ class MainWindow(QMainWindow):
                 try:
                     from minint.ui.task_card_console import refresh_task_card
 
-                    refresh_task_card(self.console, t)
+                    refresh_task_card(self.console, t,
+                                        pick_open=self._task_pick_open(t.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
         try:
