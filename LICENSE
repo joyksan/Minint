@@ -48,3 +48,8 @@ YT-DLP (Unlicense)
 yt-dlp is NOT bundled with this software. It is provisioned at runtime
 into the user's application data directory and is subject to the Unlicense
 (public domain). See THIRDPARTY.md for a complete license matrix.
+
+NOTO EMOJI (OFL-1.1)
+The bundled NotoColorEmoji-Regular.ttf (assets/) is part of the Noto project
+by Google, licensed under the SIL Open Font License 1.1. The font file is
+NOT modified. OFL-1.1 full text: <https://openfontlicense.org>

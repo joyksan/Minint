@@ -539,6 +539,27 @@ blockNumber()는 레이아웃 내부 구현에 활용할 수 있으나 화면 ro
 따라서 향후 한 문서 block이 여러 visual row를 생성하거나 문서 구조와 화면 구조가 달라져도 텍스트 편집 계층과 TUI 행 기하 계층을 독립적으로 확장할 수 있다.
 거대 텍스트 엔진은 만들지 않으며, 필요한 visual-row 정책만 점진적으로 확장한다 (tasks/active/[v4.0.0][15]tui_row_layout_plan.md LAY-1~4).
 
+### 12.5 허용 — 폴백 잉크 상한은 폰트 선정으로 둔다 (§12.3 개정)
+
+§12.3의 거부는 **기하를 폰트에 맡기는 안**(CJK 통합 폰드로 레이아웃 대체)에
+한한다. 2026-10-11 ENTRY 고밀도 컬러이모지 실측에서 고정박스만으로 안 되는
+경우가 확정됐다: 블록 피치는 고정인데 폴백 줄 ascent 팽창이 ASCII 마커까지
+끌어내려 동일 글리프 피치가 어긋나 보인다. 기하 소유권은 고정박스가 유지하고,
+폴백 폰트는 **잉크 상한(H≤ROW_H) 용도로만** 선정한다. 선정 기준 3개:
+
+1. 목표 문자 cmap 커버 (QRawFont 직접 확인 — `inFont`은 macOS에서 무용).
+2. 12px 조판 실측 H≤18 (`lineAt(0).height()`).
+3. cascade가 실제로 탐 — Core Text는 요청 family를 무시할 수 있다
+   (Unifont Upper·OpenMoji Black/sbix 전부 Apple로 폴백 실측 탈락).
+
+무한 재검증 반박: 새 문자가 상한을 깨도 기하는 안 깨진다 (밴드 고정) —
+최악은 구 시각상태로의 graceful degradation이다. 회귀 테스트가 순서+상한을
+잠근다 (`tests/test_noto_emoji_fallback.py`: families 말미·귀속·H≤18·컬러).
+채택: `Noto Color Emoji` (OFL-1.1, 미수정 번들+고지. 컬러 CBDT·현행 커버리지).
+탈락: Apple Color Emoji(H=20, 시스템)·Twemoji Mozilla(COLRv0 미렌더→blank)·
+Unifont Upper(FE0E 콘텐츠 변이, B5 접촉)·OpenMoji(cascade 거부·`OpenMoji`
+동명 충돌)·DejaVu Sans Mono(SMP 미커버)·Noto Sans Mono(SMP 미커버·H=17 역효과).
+
 ---
 
 ## 13. 이 문서를 갱신해야 할 때

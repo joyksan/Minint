@@ -77,6 +77,7 @@ else:
 # 폰트 번들
 _datas.append(("assets/CascadiaMono-VariableFont_wght.ttf", "."))
 _datas.append(("assets/CascadiaMono-Italic-VariableFont_wght.ttf", "."))
+_datas.append(("assets/NotoColorEmoji-Regular.ttf", "."))
 
 _hiddenimports = [
     "yt_dlp_plugins.extractor.getpot_bgutil",

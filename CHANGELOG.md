@@ -8,6 +8,31 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-11 — v4.0.0 : 이모지 폴백 Noto 이관·행 리듬 고정 (fix)
+
+#### 변경
+
+- **폴백 교체 (`Noto Color Emoji`, OFL-1.1)** — families 말미(`theme.py`) +
+  에셋 번들(`assets/NotoColorEmoji-Regular.ttf`, 25MB) + 시작 시 로드.
+  부재면 시스템 cascade로 (기존 동작 유지).
+- **선정 기준** — 목표 문자 cmap 커버 + 12px 조판 H≤18 실측 + cascade
+  실제 탑재. Apple(20, 시스템)·Twemoji(COLRv0 미렌더→blank)·
+  Unifont Upper(FE0E 콘텐츠 변이)·OpenMoji(cascade 거부·동명 충돌)·
+  DejaVu/Noto Sans Mono(SMP 미커버) 탈락. 상세는 설계 철학 §12.5.
+- **§12.3 개정** — 폰트 선정 거부는 기하 대체안에 한함. 기하 소유권은
+  고정박스가 유지하고, 폴백 폰트는 잉크 상한 용도로만 쓴다.
+- **회귀** — 신규 2 passed (귀속·H≤18·컬러). blast 713 passed·
+  FAILED 8건 변경 전후 동일 집합(기존). ruff 신규 위반 0.
+
+### 2026-10-11 — v4.0.0 : pick 표 클릭/드래그 분리 (fix)
+
+#### 변경
+
+- **press 기록·release 확정** — 데이터행 press는 토글 없이 기록+선택
+  앵커만(`super()` 유지). release가 같은 행·미이동일 때만 토글.
+  드래그는 텍스트 선택으로, 오토글 해소. 더블클릭은 토글 상쇄.
+- **회귀** — 신규 4 passed (지연·단발·드래그 무토글·비데이터 즉시경로).
+
 ### 2026-10-11 — v4.0.0 : URL 플레이리스트 의도 해소·차단 안내 (fix)
 
 #### 변경

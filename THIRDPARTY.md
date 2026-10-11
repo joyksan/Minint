@@ -60,6 +60,7 @@
 | 패키지 | 버전 | 라이선스 | 링크 방식 | 소스 |
 |:---|:---|:---|:---|:---|
 | **PySide6** | 6.11.0 | LGPL-3.0 | 동적 링크 | https://pypi.org/project/PySide6/ |
+| **NotoColorEmoji** | brew 2025-10 | OFL-1.1 | 에셋 번들, 미수정 (`assets/NotoColorEmoji-Regular.ttf`) | https://github.com/googlefonts/noto-emoji |
 
 ### 🟡 빌드 전용 (배포 바이너리에 부분 포함)
 
@@ -125,6 +126,12 @@ LGPL-3.0 요약 (비법률적 참고용):
 - 공식 사이트: https://ffmpeg.org/legal.html
 - **주의**: GPL 코덱(libx264 등)이 포함된 빌드를 사용하는 경우 해당 빌드는 GPL-2.0+를 따름
 - Minint는 FFmpeg를 subprocess로만 호출하므로 정적 링크로 인한 GPL 전파 없음
+
+### NotoColorEmoji — OFL-1.1
+
+- 소스: https://github.com/googlefonts/noto-emoji
+- 라이선스: https://openfontlicense.org
+- 번들 파일 미수정 + 고지(LICENSE)로 독점 배포와 병립 (개작·단독판매만 금지)
 
 ---
 

@@ -5323,6 +5323,12 @@ def main() -> int:
         # 전 OS 공통 — Cascadia Mono 통일. macOS도 번들 폰트로 Core Text가 그린다.
         QFontDatabase.addApplicationFont(font_path)
 
+    noto_path = os.path.join(BASE_DIR, "assets", "NotoColorEmoji-Regular.ttf")
+    if os.path.exists(noto_path):
+        # [Noto Color Emoji 파일럿] 이모지 폴백 — families 말미 theme 상수 참조.
+        # 부재면 조용히 스킵하고 시스템 cascade로 (기존 동작 유지).
+        QFontDatabase.addApplicationFont(noto_path)
+
     # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
