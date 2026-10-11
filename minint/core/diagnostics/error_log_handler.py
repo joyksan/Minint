@@ -47,6 +47,12 @@ class ErrorCode(str, Enum):
     INVALID_URL = "invalid url"
     NETWORK = "network error"
     ANALYSIS_FAILED = "analysis failed"
+    # [사적 시스템 목록 — 앱 책임 차단] 단독 폴백 없이 거부한다.
+    # 액션 없음 → summary가 값 그대로 (F12 원문 없음).
+    LIKED_LIST = '"Liked videos" are not supported'
+    WATCH_LATER = '"Watch later" are not supported'
+    # [사적·비정상 플리 — yt-dlp 책임] 원문은 detail로 F12에 보존된다.
+    PRIVATE_PLAYLIST = "private/unknown playlist"
 
     # 의존성(DEPS)
     BINARY_INCOMPATIBLE = "binary incompatible"
@@ -77,11 +83,16 @@ class ErrorCode(str, Enum):
 _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "check URL (F12)",
     ErrorCode.BOT_CHECK: "retry with PO token (F12)",
-    ErrorCode.AGE_RESTRICTED: "sign in (F12)",
-    ErrorCode.AUTH_EXPIRED: "reconfigure cookies (F12)",
+    ErrorCode.AGE_RESTRICTED: "set up account cookies",
+    ErrorCode.AUTH_EXPIRED: "set up account cookies",
     ErrorCode.BROADCAST_ENDED: "wait for next broadcast",
     ErrorCode.NO_FORMATS: "check availability (F12)",
     ErrorCode.INVALID_URL: "fix URL format",
+    ErrorCode.PRIVATE_PLAYLIST: "set up account cookies",
+    # [사적 목록 차단] 액션 없음이 설계다 — 값 자체가 완결된 안내문이라
+    # summary()가 값을 그대로 낸다. 빈 문자열로 명시 등록한다.
+    ErrorCode.LIKED_LIST: "",
+    ErrorCode.WATCH_LATER: "",
     ErrorCode.NETWORK: "retry (F12)",
     ErrorCode.ANALYSIS_FAILED: "check logs (F12)",
     ErrorCode.BINARY_INCOMPATIBLE: "retry mirror (1/3)",
@@ -106,6 +117,24 @@ _TUI_ACTION: dict[ErrorCode, str] = {
 
 # TUI msg 상한 (컬럼 폭 보호). 초과 시 '…' 절단.
 _TUI_MAX_LEN = 55
+
+
+# [안내 전용 — 카드 없음] 재시도 버튼이 무의미한 입력·상태 오류.
+# on_analyze_error가 FAILED 카드를 씨드하지 않고 TUI 1줄만 낸다.
+# (LL/WL 차단·사적 플리·없는 주소·지원 불가·미분류 분석 실패)
+GUIDANCE_ONLY_CODES = frozenset({
+    ErrorCode.LIKED_LIST,
+    ErrorCode.WATCH_LATER,
+    ErrorCode.PRIVATE_PLAYLIST,
+    ErrorCode.NOT_FOUND,
+    ErrorCode.INVALID_URL,
+    ErrorCode.ANALYSIS_FAILED,
+    ErrorCode.AGE_RESTRICTED,
+    ErrorCode.AUTH_EXPIRED,
+    ErrorCode.UNAVAILABLE,
+    ErrorCode.BROADCAST_ENDED,
+    ErrorCode.UNKNOWN,
+})
 
 
 # ── 봇블록 마커 단일 출처 (B4 — C-F1/C-F5 중복 해소) ──────────────
@@ -161,6 +190,16 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "failed to extract any player response",
         "http error 403",
     )),
+    # [사적·비정상 플리 — yt-dlp 원문 판정] 쿠키 안내+팝업은 AUTH 계열과
+    # 공유한다. NOT_FOUND보다 앞에 둔다 ("playlist does not exist"가
+    # "not found"와 겹치지 않게 구체적인 것을 먼저).
+    (ErrorCode.PRIVATE_PLAYLIST, (
+        "this playlist is private",
+        "playlist is private",
+        "private playlist",
+        "playlist does not exist",
+        "playlist unavailable",
+    )),
     # [R5] 터미널 — 되돌릴 수 없는 요청. 재시도 판정에서 제외한다.
     (ErrorCode.UNAVAILABLE, (
         "private video",
@@ -190,6 +229,7 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
     )),
     (ErrorCode.NOT_FOUND, (
         "http error 404",
+        "http error 400",
         "not found",
     )),
     # [순서] NO_FORMATS를 NOT_FOUND보다 앞에 둔다.

@@ -1,51 +1,94 @@
-"""URL 정규화 및 플레이리스트 파라미터 정제 테스트."""
+"""URL 정규화 및 플레이리스트 의도 해소 테스트."""
 
 from minint.control.controller import MediaController
-from minint.core.url_normalizer import strip_playlist_context
+from minint.core.url_normalizer import (
+    normalize_target_url,
+    strip_playlist_context,
+)
 from minint.workers.analyzer import AnalyzeWorker
 
 
-def test_video_with_list_is_single_video():
-    """영상 ID가 있으면 단독 영상 — 목록·추적 파라미터를 벗긴다 (표준 정규화).
-
-    watch?v+list·youtu.be+list·index/pp/si 공존이 모두 단독 영상이다.
-    t=시작 위치는 유지한다.
-    """
+def test_tracking_strip_preserves_functional_params():
+    """추적 정리 — pp/si는 벗기고 v/list/index/t는 보존한다 (의미 보존)."""
     cases = [
-        # youtu.be 단축 URL
-        ("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
-         "https://youtu.be/bEwIW8Ldelk"),
-        ("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI&si=abc1234&t=10",
-         "https://youtu.be/bEwIW8Ldelk?t=10"),
-        # watch?v= 표준 URL (사용자 제보 케이스)
-        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI",
-         "https://www.youtube.com/watch?v=02KRAshCG0w"),
         ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC",
-         "https://www.youtube.com/watch?v=02KRAshCG0w"),
-        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&index=1&pp=iAQB8AUBsAgC",
-         "https://www.youtube.com/watch?v=02KRAshCG0w"),
-        ("https://www.youtube.com/watch?v=jn4SrymuA7U&list=PLGPghxyurUFI&index=3&pp=iAQB8AUBsAgC",
-         "https://www.youtube.com/watch?v=jn4SrymuA7U"),
-        ("https://www.youtube.com/watch?list=PLGPghxyurUFI&v=bEwIW8Ldelk",
-         "https://www.youtube.com/watch?v=bEwIW8Ldelk"),
+         "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"),
+        ("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI&si=abc1234&t=10",
+         "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI&t=10"),
         ("https://youtu.be/3UJZ8CndI8Y?si=zV-gs38HzfAogysk",
          "https://youtu.be/3UJZ8CndI8Y"),
-        # music.youtube.com
+        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI",
+         "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"),
         ("https://music.youtube.com/watch?v=bEwIW8Ldelk&list=PLGPghxyurUFI",
-         "https://music.youtube.com/watch?v=bEwIW8Ldelk"),
-        # shorts / live + list
-        ("https://www.youtube.com/shorts/bEwIW8Ldelk?list=PLGPghxyurUFI",
-         "https://www.youtube.com/shorts/bEwIW8Ldelk"),
-        ("https://www.youtube.com/live/bEwIW8Ldelk?list=PLGPghxyurUFI",
-         "https://www.youtube.com/live/bEwIW8Ldelk"),
+         "https://music.youtube.com/watch?v=bEwIW8Ldelk&list=PLGPghxyurUFI"),
     ]
-
     for url, want in cases:
         assert strip_playlist_context(url) == want, f"실패: {url}"
 
 
+def test_video_with_list_intent_resolution():
+    """의도 해소 — 카드 출처(pp)는 통째로, 맨몸·회차·믹스는 단독으로."""
+    # 카드 우클릭 (pp 동반) → playlist 통째
+    assert normalize_target_url(
+        "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd&pp=8AUB"
+    ) == "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+    # 주소창 복사 (맨몸) → 단독
+    assert normalize_target_url(
+        "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+    ) == "https://www.youtube.com/watch?v=XoziXabRRus"
+    # 특정 회차 지정 → 단독
+    assert normalize_target_url(
+        "https://www.youtube.com/watch?v=03oWQK--buY&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd&index=8&pp=iAQB8AUB"
+    ) == "https://www.youtube.com/watch?v=03oWQK--buY"
+    # 사적 목록(LL) → 보존 후 차단 (단독 폴백 없음)
+    assert normalize_target_url(
+        "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL&pp=iAQB0gcJCR4DOCosWNinsAgC"
+    ) == "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL"
+    # 순수 목록 → 그대로
+    assert normalize_target_url(
+        "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+    ) == "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+
+
+def test_radio_mix_falls_back_to_single():
+    """RD 믹스는 단독 폴백 — 전곡 확장이 사고다."""
+    from minint.core.url_normalizer import is_radio_mix
+
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDEMx1234567890&start_radio=1"
+    assert is_radio_mix(url)
+    assert normalize_target_url(url) == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+
+def test_system_lists_blocked_not_fallback():
+    """LL/WL은 보존 후 차단 — 단독 폴백 없음 (worker가 막는다)."""
+    from minint.core.url_normalizer import system_blocked_list
+
+    ll = "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL&pp=iAQB0gcJCR4DOCosWNinsAgC"
+    wl = "https://www.youtube.com/playlist?list=WL"
+    assert system_blocked_list(ll) == "LL"
+    assert system_blocked_list(wl) == "WL"
+    assert system_blocked_list(
+        "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+    ) == ""
+    # 차단 대상은 목록 맥락을 유지한다 (조용한 단독 전환 금지)
+    assert "list=LL" in normalize_target_url(ll)
+
+
+def test_normalize_is_idempotent():
+    """멱등 — 2회 적용해도 동일 (입력창 재기입·워커 이중 정규화 안전)."""
+    raws = [
+        "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd&pp=8AUB",
+        "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd",
+        "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd",
+        "https://www.youtube.com/watch?v=bEwIW8Ldelk",
+    ]
+    for url in raws:
+        once = normalize_target_url(url)
+        assert normalize_target_url(once) == once, f"비멱등: {url}"
+
+
 def test_empty_list_param_still_cleaned():
-    """값 없는 list= 는 무의미 파라미터라 기존 규칙으로 벗긴다."""
+    """값 없는 list= 는 무의미 파라미터라 벗긴다."""
     assert (
         strip_playlist_context("https://www.youtube.com/watch?v=bEwIW8Ldelk&list=")
         == "https://www.youtube.com/watch?v=bEwIW8Ldelk"
@@ -53,14 +96,16 @@ def test_empty_list_param_still_cleaned():
 
 
 def test_is_playlist_url():
-    """목록 URL 판별 — list= 있고 영상 ID 없음. 영상+목록은 단독 영상."""
+    """목록 형태 판별 — list= 있고 사적(LL/WL) 아님. 의도 해소는 별도."""
     from minint.core.url_normalizer import is_playlist_url
 
     assert is_playlist_url("https://www.youtube.com/playlist?list=PLGPghxyurUFI")
-    assert not is_playlist_url(
+    assert is_playlist_url(
         "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC"
     )
-    assert not is_playlist_url("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI")
+    assert not is_playlist_url(
+        "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL")
+    assert not is_playlist_url("https://www.youtube.com/playlist?list=WL")
     assert not is_playlist_url("https://youtu.be/bEwIW8Ldelk")
     assert not is_playlist_url("https://www.youtube.com/watch?v=bEwIW8Ldelk")
     assert not is_playlist_url("https://chzzk.naver.com/video/1?list=PLx")
@@ -143,7 +188,7 @@ def test_other_platforms_unaffected():
 
 
 def test_parse_targets_normalizes_video_urls():
-    """controller.parse_targets가 영상 URL의 목록 맥락을 벗긴다."""
+    """controller.parse_targets가 의도를 해소한다."""
     raw = (
         "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI\n"
         "https://www.youtube.com/playlist?list=PLGPghxyurUFI\n"
@@ -155,8 +200,16 @@ def test_parse_targets_normalizes_video_urls():
     ]
 
 
+def test_parse_targets_card_origin_becomes_playlist():
+    """카드 출처(v+list+pp)는 통째 playlist로 수렴한다."""
+    raw = "https://www.youtube.com/watch?v=XoziXabRRus&list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd&pp=8AUB\n"
+    assert MediaController.parse_targets(raw) == [
+        "https://www.youtube.com/playlist?list=PLUQKJP1sVuNPoxl23F2bY3sy0HsQlCfwd"
+    ]
+
+
 def test_analyzer_worker_normalizes_video_url():
-    """AnalyzeWorker 생성 시 영상 URL은 목록 맥락을 벗긴다 (단독 분석용)."""
+    """AnalyzeWorker 생성 시 맨몸 영상 URL은 단독으로 해소된다."""
     worker = AnalyzeWorker(
         "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
         cfg={},
@@ -164,13 +217,33 @@ def test_analyzer_worker_normalizes_video_url():
     assert worker.target_url == "https://youtu.be/bEwIW8Ldelk"
 
 
-def test_classify_video_with_list_as_video():
-    """영상 ID 있으면 단독 video — 목록+추적 파라미터는 맥락일 뿐."""
+def test_analyzer_worker_blocks_system_list_precard():
+    """LL/WL은 네트워크 전에 차단 사건으로 — 카드 이전 문지기."""
+    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.core.url_normalizer import system_blocked_list
+
+    assert system_blocked_list(
+        "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL") == "LL"
+    err = log_error.AnalysisError(log_error.ErrorCode.LIKED_LIST, "")
+    assert err.summary() == '"Liked videos" are not supported'
+    assert err.detail == ""
+    err2 = log_error.AnalysisError(log_error.ErrorCode.WATCH_LATER, "")
+    assert err2.summary() == '"Watch later" are not supported'
+
+
+def test_classify_intent_kinds():
+    """원시 줄 종류 — 카드 출처·list 단독은 Playlist, 나머지는 video."""
     from minint.pipeline.classifier_service import ItemClassifier
 
     assert (
         ItemClassifier.classify_target_kind(
             "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC"
+        )
+        == "Playlist"
+    )
+    assert (
+        ItemClassifier.classify_target_kind(
+            "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
         )
         == "video"
     )
@@ -198,6 +271,18 @@ def test_classify_video_with_list_as_video():
     )
 
 
+def test_private_playlist_markers():
+    """사적 플리 yt-dlp 원문 → PRIVATE_PLAYLIST (F12 원문 보존)."""
+    from minint.core.diagnostics import error_log_handler as log_error
+
+    err = log_error.classify(
+        "ERROR: [youtube:tab] PLUQKJP1sVuN: This playlist is private, "
+        "use --cookies to access")
+    assert err.code is log_error.ErrorCode.PRIVATE_PLAYLIST
+    assert err.detail != ""
+    assert err.summary() == "private/unknown playlist (set up account cookies)"
+
+
 class TestYoutubeVideoId:
     """`youtube_video_id` — 결론·진행줄 `[id]` 접두용 ID 추출."""
 
@@ -223,4 +308,3 @@ class TestYoutubeVideoId:
         assert youtube_video_id("https://chzzk.naver.com/video/12345") == ""
         assert youtube_video_id("") == ""
         assert youtube_video_id(None) == ""
-

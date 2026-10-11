@@ -40,7 +40,7 @@ from minint.core.media import (
     keep_original_audio_only,
 )
 from minint.core.text_parser import clean_ansi
-from minint.core.url_normalizer import strip_playlist_context
+from minint.core.url_normalizer import normalize_target_url
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 
 # [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
@@ -212,7 +212,7 @@ class AnalyzeWorker(QThread):
 
     def __init__(self, target_url, cfg, deep=False):
         super().__init__()
-        self.target_url = strip_playlist_context(target_url)
+        self.target_url = normalize_target_url(target_url)
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
         self.logger = YtLoggerBridge()
@@ -527,6 +527,21 @@ class AnalyzeWorker(QThread):
         raw_log.raw("analyze", f"--- [format analysis start] {self.target_url} ---")
         # 분석 시작 통보 — 뷰 워치독 수명 연장
         self.activity.emit()
+
+        # [시스템 목록 차단 — 네트워크 전] LL/WL은 사적 맥락이라 단독
+        # 폴백 없이 거부한다. detail 없음 = 앱 책임, F12 원문 없음.
+        # 단일 진입(run_analysis)은 카드 이전에 막고, 여긴 배치·직접
+        # 스폰 경로의 문지기다. 발행은 기존 AnalyzeError 단일 경로.
+        try:
+            from minint.core.url_normalizer import system_blocked_list as _blocked
+            _bl = _blocked(self.target_url)
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 기존 흐름
+            _bl = ""
+        if _bl:
+            _code = (log_error.ErrorCode.LIKED_LIST if _bl == "LL"
+                     else log_error.ErrorCode.WATCH_LATER)
+            self.error_occurred.emit(log_error.AnalysisError(_code, ""))
+            return
 
         try:
             m_clip = re.search(r"chzzk\.naver\.com/clips?/", self.target_url)

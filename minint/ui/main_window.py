@@ -48,7 +48,7 @@ from minint.core.diagnostics import (
 )
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
-from minint.core.url_normalizer import strip_playlist_context
+from minint.core.url_normalizer import normalize_target_url, strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
     DependencyOrchestrator,
@@ -1909,14 +1909,52 @@ class MainWindow(QMainWindow):
         has_entries = bool(data.get("is_playlist") or data.get("entries"))
         return has_info or has_entries
 
+    def _seed_analysis_status(self, url: str) -> None:
+        """분석 상태줄 시드 — analyzing... 1줄 (브랜드 홀더).
+
+        큐 경계 개행 이후에 부른다. 성공·실패 마감줄이 이 슬롯을
+        덮어쓰므로 좀비를 남기지 않는다. 차단 안내는 시드를 거치지 않고
+        독립 블록으로 브랜드를 직접 단다.
+        """
+        kind = detect_log_content_kind(url)
+        # [큐 경계 백스톱] opener에 새 큐 선언을 동봉한다 — 렌더가
+        # 동기 separator 누락 시 멱등하게 보충한다 (위 LogEvent 주석).
+        _anal_ev = log_emitter.emit_event(
+            "ANAL", "RUN",
+            self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
+            log_emitter.analysis_start_msg(kind),
+        )
+        _anal_ev.new_queue = True
+        # [슬롯 씨드] enrich (n/N) 틱과 같은 슬롯 — 별개 줄이 아니라 제자리에서
+        # 이어진다. 성공/실패/좀비 틱 가드가 이 슬롯 하나만 본다.
+        _anal_ev.component_id = "analysis-progress"
+        _anal_ev.is_progress = True
+        self.append_concise_log(
+            _anal_ev,
+            is_status=True,
+            is_error=False,
+        )
+        self.base_anim_url = url
+
     def run_analysis(self):
         url = self.action_bar.url_input.text().strip()
         if not url:
             return
-        cleaned = strip_playlist_context(url)
+        cleaned = normalize_target_url(url)
         if cleaned != url:
             url = cleaned
-            self.action_bar.url_input.setText(url)
+            # [에코 차단] 재기입이 textChanged를 쏴 디바운스 타이머를 다시
+            # 걸면 같은 URL이 2회 돈다. 시그널을 잠그고 쓴다 (검증 스타일은
+            # 이미 valid라 손해 없음).
+            try:
+                _inp = self.action_bar.url_input
+                _inp.blockSignals(True)
+                try:
+                    _inp.setText(url)
+                finally:
+                    _inp.blockSignals(False)
+            except Exception:  # noqa: BLE001, S110 — 재기입 실패 시 기존 텍스트로 진행
+                pass
         if not self._preflight_deps_check():
             return
         # [v4.0.0 카드 단일화] 이미 분석된 URL은 재분석하지 않는다.
@@ -1937,6 +1975,16 @@ class MainWindow(QMainWindow):
         # 진행 중인 분석을 다시 시작하지 않도록 가드로 막는다.
         if getattr(getattr(self.ctrl, "state", None), "analyzing", False):
             return
+        # [이중 기동 차단 — 확정 진입] 보류 중인 디바운스 에코를 죽인다.
+        # Enter(즉시)+타이머(지연) 2경로가 같은 URL을 두 번 돌리면 TUI는
+        # 깜빡이고 F12는 append-only라 2줄이 영구 남는다. 소비(drop)로는
+        # TUI만 가려질 뿐 발행 자체를 막지 못한다. 확정된 여기서 끈다.
+        try:
+            _tm = getattr(getattr(self, "action_bar", None), "_analyze_timer", None)
+            if _tm is not None:
+                _tm.stop()
+        except Exception:  # noqa: BLE001, S110 — 타이머 정지 실패 무시
+            pass
         # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
         #
         # [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제
@@ -1994,6 +2042,22 @@ class MainWindow(QMainWindow):
         # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
         # 닫아야 분석 중 표가 옛 세대로 오인되지 않는다.
         self._close_pick()
+        # [시스템 목록 차단 — 카드 이전] LL/WL은 사적 맥락이라 카드 스폰
+        # 없이 안내만 낸다. 큐 경계 뒤에 두어 직전 안내(`drop_trailing_failures`)
+        # 와 함께 중복을 막는다 — 경계 밖 발행이 2줄 중복의 원인이었다.
+        # 안내줄은 독립 블록이라 브랜드 태그를 직접 단다 (시드 없음).
+        try:
+            from minint.core.url_normalizer import system_blocked_list as _bl
+            _blocked = _bl(url)
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 기존 흐름
+            _blocked = ""
+        if _blocked:
+            self.ctrl._set_analyzing(True)
+            _code = (log_error.ErrorCode.LIKED_LIST if _blocked == "LL"
+                     else log_error.ErrorCode.WATCH_LATER)
+            self.on_analyze_error(log_error.AnalysisError(_code, ""))
+            self.update_ui_state()
+            return
         # [v3.13.0 BUG-17] 분석 결과 블록 철회를 **삭제**했다.
         #
         # [근본 — 판정식 철회가 안 먹은 이유]
@@ -2011,25 +2075,7 @@ class MainWindow(QMainWindow):
         # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
         #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
         #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
-        kind = detect_log_content_kind(url)
-        # [큐 경계 백스톱] opener에 새 큐 선언을 동봉한다 — 렌더가
-        # 동기 separator 누락 시 멱등하게 보충한다 (위 LogEvent 주석).
-        _anal_ev = log_emitter.emit_event(
-            "ANAL", "RUN",
-            self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
-            log_emitter.analysis_start_msg(kind),
-        )
-        _anal_ev.new_queue = True
-        # [슬롯 씨드] enrich (n/N) 틱과 같은 슬롯 — 별개 줄이 아니라 제자리에서
-        # 이어진다. 성공/실패/좀비 틱 가드가 이 슬롯 하나만 본다.
-        _anal_ev.component_id = "analysis-progress"
-        _anal_ev.is_progress = True
-        self.append_concise_log(
-            _anal_ev,
-            is_status=True,
-            is_error=False,
-        )
-        self.base_anim_url = url
+        self._seed_analysis_status(url)
         self._arm_analysis_watchdog()
         self._analysis_seq += 1
         # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
@@ -2896,6 +2942,52 @@ class MainWindow(QMainWindow):
         self.extracted_data = {"info": None, "v_list": [], "a_list": []}
         self._extracted_seq = getattr(self, "_analysis_seq", 0)
 
+        # [안내 전용 — 카드 없음] 재시도 버튼이 무의미한 입력·상태
+        # 오류(GUIDANCE_ONLY_CODES)는 FAILED 카드를 남기지 않는다.
+        # 스폰된 ANALYZING 흔적은 회수한다 (카드와 안내 동시 노출 금지).
+        # TUI 1줄만 내고, 원문은 F12에 남긴다. 쿠키 팝업·POT 재시도도 없다.
+        if err.code in log_error.GUIDANCE_ONLY_CODES:
+            _gurl = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
+            if hasattr(self, "task_manager"):
+                for t in self.task_manager.list_tasks():
+                    if not t.url or not _gurl:
+                        continue
+                    if t.url == _gurl or (t.url in _gurl or _gurl in t.url):
+                        try:
+                            from minint.ui.task_card_console import remove_task_card
+
+                            remove_task_card(self.console, t)
+                        except Exception:  # noqa: BLE001, S110 — 회수 실패 무시
+                            pass
+                        try:
+                            self._remove_owned_spec_line("task", t.task_id)
+                        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                            pass
+                        try:
+                            self.task_manager.remove_task(t.task_id)
+                        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                            pass
+            self._close_pick()
+            self.stop_analysis_anim(ok=False)
+            self.update_ui_state()
+            _platform = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
+            # [독립 블록] 안내줄은 브랜드 태그를 직접 단다 — analyzing...
+            # 시드를 거치지 않으므로 후속줄(공백 거터)이면 브랜드가 없다.
+            _g_ev = log_emitter.emit_event("ANAL", "FAIL", _platform, err.summary())
+            _g_ev.is_continuation = False
+            try:
+                clear = getattr(getattr(self, "console", None), "clear_status_line", None)
+                if callable(clear):
+                    clear()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+            self.append_concise_log(_g_ev, False, True)
+            # [F12 원문 보존] 앱 책임 차단(LL/WL)은 detail이 없어 조용히
+            # 넘어가고, yt-dlp 책임(사적 플리)은 원문이 남는다.
+            if err.detail:
+                raw_log.raw("anal-error", err.detail, to_tui=False)
+            return
+
         # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이
         _err_matched: list = []
         if hasattr(self, "task_manager"):
@@ -2977,29 +3069,9 @@ class MainWindow(QMainWindow):
         #               url 분석 자체가 새 작업 시작을 뜻하니까."
         # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
         #   실패 큐 뒤의 개행도 그 신호가 넣으므로, 종료 지점 개행은 중복이다.
-        # [쿠키 팝업 인터락] ErrorCode로 분기한다 — 문자열이 아니다(§12-48).
-        if err.code in (log_error.ErrorCode.AUTH_EXPIRED,
-                        log_error.ErrorCode.AGE_RESTRICTED):
-            from minint.ui.dialogs import CookieSelectDialog
-            dlg = CookieSelectDialog(self)
-            if dlg.exec() == QDialog.DialogCode.Accepted:
-                self.cfg["browser_cookie"] = dlg.selected_type
-                # [v4.0.0 Zero Redundancy] 쿠키 소스 변경은 F12/파일에만 기록
-                raw_log.raw(
-                    "cook",
-                    LogEvent(
-                        stage="AUTH",
-                        status="OK",
-                        scope="COOK",
-                        msg=f"cookie source active: {dlg.selected_type}",
-                        audit_only=True,
-                    ),
-                )
-                # 재분석 트리거
-                if self._preflight_deps_check():
-                    self._analysis_seq += 1
-                    self.ctrl.spawn_analyzer(self.action_bar.url_input.text().strip(), self.cfg)
-            return
+        # [쿠키 안내 — 팝업 없음] 연령·인증 실패는 강제 다이얼로그 대신
+        # 안내줄 "(set up account cookies)"로 설정(F3)을 가리킨다.
+        # 쿠키를 넣은 사용자는 URL을 다시 입력 — 다음 카드가 올 때 소비된다.
         # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
         if self._maybe_retry_analysis(err):
             return

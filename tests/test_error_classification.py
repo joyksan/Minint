@@ -143,6 +143,8 @@ class TestExistingClassificationUnchanged:
         ("raw", "expected"),
         [
             ("HTTP Error 404: Not Found", ErrorCode.NOT_FOUND),
+            ("ERROR: [youtube:tab] PLCIcKfHs: Unable to download API page: "
+             "HTTP Error 400: Bad Request", ErrorCode.NOT_FOUND),
             ("checksum mismatch: abc != def", ErrorCode.CHECKSUM_MISMATCH),
             ("sign in to confirm you're not a bot", ErrorCode.BOT_CHECK),
             ("binary incompatible (dyld)", ErrorCode.BINARY_INCOMPATIBLE),

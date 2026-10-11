@@ -1,19 +1,38 @@
-"""URL 정규화 및 파라미터 정제 순수 함수.
+"""URL 정규화 및 플레이리스트 의도 해소 순수 함수.
 
-[실무 규칙 — 사용자 확정]
-- 영상 ID가 있으면 단독 영상이다. `watch?v=X&list=...`·`youtu.be/X?list=...`의
-  list/index/pp/si는 맥락·추적일 뿐이며 목록 의도가 아니다. 정규화하면
-  목록 파라미터를 벗긴다 (t=시작 위치는 유지).
-- 목록은 영상 ID가 없을 때만: `playlist?list=`·채널 탭·기타 list= 동반.
-- 중복 판정 키: 영상=video id, 목록=playlist id(list 값), 페이지=채널|탭.
+[2층 구조 — 표준 우선]
+- 정규화층(RFC 3986 §6): 의미를 바꾸지 않는다. scheme/host 소문자,
+  호스트 한정 추적값 제거. 기능 파라미터(v/list/index/t/start)는
+  보존한다 — 지우는 순간 의미 변경이다.
+- 의도층(앱 규칙): 원문의 pp/index/list 조합으로 단독/목록을 해소한다.
+  표준이 쿼리 순서를 정의하지 않으므로 앱이 명시 규칙으로 정한다.
+
+[추적 vs 기능]
+- 추적(제거): pp/si/start_radio/feature — 재생·공유 맥락 누수.
+- 기능(보존): v/list/index/t/start.
+
+[의도 해소 — normalize_target_url]
+- list=LL/WL(사적 시스템 목록) → 보존 후 차단 (worker가 막는다,
+  단독 폴백 없음 — 조용한 의미 변경이 예측을 깬다).
+- v+list=RD(믹스) → v= 단독 폴백 (자동付随 믹스 전곡은 사고).
+- v+index(특정 회차 지정) → 단독 (콕 집은 하나).
+- v+list+pp(카드 출처) → playlist 통째 (상위 페이지에서 플리를 집음).
+- v+list 맨몸(주소창 복사) → 단독 (보는 건 하나).
+- list 단독(playlist?list=) → 목록 (UL/UU/RD 벌크 포함, LL/WL 제외).
 """
 from __future__ import annotations
 
 import re
 import urllib.parse
 
-# 목록·추적 맥락 파라미터 — 영상 URL에서 제거한다 (t=시작 위치는 유지).
-_STRIP_PARAMS = ("list", "index", "pp", "si", "start_radio", "feature")
+# 추적·맥락 파라미터 — 정규화에서 제거한다 (기능값은 유지).
+_STRIP_PARAMS = ("pp", "si", "start_radio", "feature")
+
+# 단독 폴백 시 함께 벗기는 목록 범위 — t(시작 위치)는 유지한다.
+_SCOPE_PARAMS = ("list", "index", "start_radio")
+
+# 차단 대상 사적 시스템 목록 — 단독 폴백 없이 거부한다.
+_BLOCKED_LISTS = ("LL", "WL")
 
 
 def _is_youtube_host(host: str) -> bool:
@@ -21,11 +40,64 @@ def _is_youtube_host(host: str) -> bool:
     return "youtube.com" in h or h == "youtu.be" or h.endswith(".youtu.be")
 
 
-def strip_playlist_context(url: str) -> str:
-    """영상 URL의 목록·추적 파라미터 정리 — 표준 정규화.
+def _drop_params(url: str, params) -> str:
+    """지정 쿼리 키 제거 — 정규화·의도 해소 공용 하위 연산."""
+    s = str(url or "").strip()
+    try:
+        parsed = urllib.parse.urlparse(s)
+        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        kept = {k: v for k, v in query.items() if k not in params}
+        # 빈 list=/index= 는 의미 없는 잔재라 함께 정리한다.
+        for k in ("list", "index"):
+            if k in kept and not any(str(v or "").strip() for v in kept[k]):
+                del kept[k]
+        if len(kept) == len(query):
+            return s
+        new_query = urllib.parse.urlencode(kept, doseq=True)
+        return urllib.parse.urlunparse(parsed._replace(query=new_query))
+    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
+        pass
+    return s
 
-    영상 ID가 있으면 list/index/pp/si/start_radio/feature를 벗긴다.
-    목록·페이지·비유튜브·파싱 실패는 원문 유지.
+
+def strip_playlist_context(url: str) -> str:
+    """추적 파라미터 정리 — 의미 보존 정규화 (멱등).
+
+    pp/si/start_radio/feature만 벗긴다. v/list/index/t는 기능값이라
+    손대지 않는다. 의도 해소(단독/목록)는 normalize_target_url이 맡는다.
+    """
+    return _drop_params(url, _STRIP_PARAMS)
+
+
+def has_url_param(url: str, key: str) -> bool:
+    """원시 쿼리 키 존재 — 값 무관 (pp/index 등 출처·위치 신호용)."""
+    try:
+        query = urllib.parse.parse_qs(
+            urllib.parse.urlparse(str(url or "")).query, keep_blank_values=True)
+        return key in query
+    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 없음
+        return False
+
+
+def system_blocked_list(url: str) -> str:
+    """차단 대상 사적 목록 — "LL" | "WL" | "" (대소문자 유지, 정확 일치)."""
+    lst = youtube_playlist_id(url)
+    return lst if lst in _BLOCKED_LISTS else ""
+
+
+def is_radio_mix(url: str) -> bool:
+    """자동 믹스 맥락 — list=RD… (v 동반 시 단독 폴백 대상)."""
+    return youtube_playlist_id(url).startswith("RD")
+
+
+def normalize_target_url(url: str) -> str:
+    """원시 URL → 해소된 정규 URL (멱등 — 2회 적용해도 동일).
+
+    - LL/WL → 추적만 정리해 반환 (차단은 worker가 맡는다).
+    - v+RD → v= 단독 폴백. v+index(회차 지정) → 단독.
+    - v+PL+pp(카드 출처) → playlist?list= 통째.
+    - v+PL 맨몸(주소창 복사) → v= 단독.
+    - list 단독 → 목록 그대로. 그 외 추적 정리만.
     """
     s = str(url or "").strip()
     if not s:
@@ -34,15 +106,23 @@ def strip_playlist_context(url: str) -> str:
         parsed = urllib.parse.urlparse(s)
         if not _is_youtube_host(parsed.netloc):
             return s
-        if not youtube_video_id(s):
-            return s
-        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
-        stripped = {k: v for k, v in query.items() if k not in _STRIP_PARAMS}
-        if len(stripped) == len(query):
-            return s
-        new_query = urllib.parse.urlencode(stripped, doseq=True)
-        return urllib.parse.urlunparse(parsed._replace(query=new_query))
-    except Exception:  # noqa: BLE001, S110 — URL 파싱 실패 시 원본 유지
+        v = youtube_video_id(s)
+        lst = youtube_playlist_id(s)
+        if lst in _BLOCKED_LISTS:
+            return strip_playlist_context(s)
+        if v:
+            if lst:
+                if lst.startswith("RD") or has_url_param(s, "index"):
+                    return _drop_params(s, _STRIP_PARAMS + _SCOPE_PARAMS)
+                if has_url_param(s, "pp"):
+                    host = parsed.netloc or "www.youtube.com"
+                    if host == "youtu.be":
+                        host = "www.youtube.com"
+                    return f"https://{host}/playlist?list={lst}"
+                return _drop_params(s, _STRIP_PARAMS + _SCOPE_PARAMS)
+            return strip_playlist_context(s)
+        return strip_playlist_context(s)
+    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
         pass
     return s
 
@@ -86,9 +166,10 @@ def youtube_playlist_id(url: str) -> str:
 
 
 def is_playlist_url(url: str) -> bool:
-    """목록 URL 판별 — list= 있고 영상 ID 없음 (순수 판정, 파싱 아님).
+    """목록 형태 판별 — list= 있고 사적(LL/WL) 아님 (형태 판정, 의도 아님).
 
-    `watch?v+list`·`youtu.be+list`는 단독 영상이므로 False다.
+    원시 watch+list의 의도 해소는 normalize_target_url이 먼저 맡는다.
+    해소된 URL에서는 list 존재 자체가 목록 의도다.
     """
     s = str(url or "").strip()
     if not s:
@@ -96,9 +177,10 @@ def is_playlist_url(url: str) -> bool:
     low = s.lower()
     if "youtube.com" not in low and "youtu.be" not in low:
         return False
-    if not youtube_playlist_id(s):
+    lst = youtube_playlist_id(s)
+    if not lst or lst in _BLOCKED_LISTS:
         return False
-    return not youtube_video_id(s)
+    return True
 
 
 # 채널 탭 꼬리 → 탭명. bare home(/@h·/channel/ID·/user/x)은 FEATURED.

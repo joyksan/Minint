@@ -265,6 +265,16 @@ class _ArmFake:
         main_module.MainWindow._arm_analysis_watchdog(self)
         self._analysis_watchdog_active = True
 
+    def _disarm_analysis_watchdog(self):
+        main_module.MainWindow._disarm_analysis_watchdog(self)
+        self._analysis_watchdog_active = False
+
+    def _seed_analysis_status(self, url):
+        return main_module.MainWindow._seed_analysis_status(self, url)
+
+    def _is_stale_analyze_signal(self):
+        return main_module.MainWindow._is_stale_analyze_signal(self)
+
     def _start_pick_flow(self, url):
         return main_module.MainWindow._start_pick_flow(self, url)
 
@@ -307,6 +317,82 @@ def test_spawn_sites_arm_analysis_watchdog():
     fake._run_pending_retry()
     assert fake.resets == [1]
     assert fake._analysis_watchdog_active is True
+
+
+def test_run_analysis_kills_pending_debounce_echo():
+    """Enter+타이머 이중 기동 — 확정 진입에서 보류 에코를 죽인다.
+
+    붙여넣기(타이머 무장)+Enter(즉시 기동)가 같은 URL을 두 번 돌리면
+    TUI는 깜빡이고 F12는 append-only라 2줄이 영구 남는다. 소비(drop)는
+    TUI만 가린다 — 발행 자체를 여기서 막는다.
+    """
+    fake = _ArmFake()
+    fake._discard_analysis_result = lambda: None
+    stops = []
+    fake.action_bar._analyze_timer = SimpleNamespace(stop=lambda: stops.append(1))
+    main_module.MainWindow.run_analysis(fake)
+    assert stops == [1]
+    assert len(fake.spawns) == 1
+
+
+def test_guidance_errors_skip_card_and_popup():
+    """안내 전용 오류(LL/WL/사적 플리) — 카드 없이 TUI 1줄, 팝업 없음."""
+    from minint.core.diagnostics import error_log_handler as log_error
+
+    for url, code, want_summary, want_f12 in [
+        ("https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL",
+         log_error.ErrorCode.LIKED_LIST,
+         '"Liked videos" are not supported', False),
+        ("https://www.youtube.com/playlist?list=WL",
+         log_error.ErrorCode.WATCH_LATER,
+         '"Watch later" are not supported', False),
+        ("https://www.youtube.com/playlist?list=PLPRIVATE123",
+         log_error.ErrorCode.PRIVATE_PLAYLIST,
+         "private/unknown playlist (set up account cookies)", True),
+        ("https://www.youtube.com/playlist?list=PLCIcKfHs",
+         log_error.ErrorCode.NOT_FOUND,
+         "not found (check URL (F12))", True),
+        ("https://www.youtube.com/watch?v=ZYXWVUTSRQP",
+         log_error.ErrorCode.ANALYSIS_FAILED,
+         "analysis failed (check logs (F12))", True),
+        ("https://www.youtube.com/watch?v=ABCDEFghijk",
+         log_error.ErrorCode.AGE_RESTRICTED,
+         "age restricted (set up account cookies)", True),
+        ("https://www.youtube.com/watch?v=ABCDEFghijk",
+         log_error.ErrorCode.AUTH_EXPIRED,
+         "auth expired (set up account cookies)", True),
+    ]:
+        fake = _ArmFake()
+        fake.url_input = _FakeInput(url)
+        fake.action_bar = SimpleNamespace(url_input=fake.url_input)
+        fake.ctrl.state = SimpleNamespace(analyzing=True)
+        fake.ctrl._set_analyzing = lambda v: setattr(fake.ctrl.state, "analyzing", v)
+        removed, cleared, appended = [], [], []
+        f12 = []
+        fake.console = SimpleNamespace(
+            clear_status_line=lambda: cleared.append(1),
+            remove_component=lambda *a, **k: True,
+        )
+        task = SimpleNamespace(url=url, task_id="t1", state="analyzing")
+        fake.task_manager = SimpleNamespace(
+            list_tasks=lambda: [task],
+            remove_task=lambda tid: removed.append(tid),
+        )
+        fake._close_pick = lambda: cleared.append("pick")
+        fake.stop_analysis_anim = lambda ok=True: cleared.append(("anim", ok))
+        fake.update_ui_state = lambda: cleared.append("ui")
+        fake.append_concise_log = lambda ev, *a, **k: appended.append(ev)
+        _orig_raw = main_module.raw_log.raw
+        main_module.raw_log.raw = lambda *a, **k: f12.append((a, k))
+        try:
+            main_module.MainWindow.on_analyze_error(
+                fake, log_error.AnalysisError(code, "yt-dlp source" if want_f12 else ""))
+        finally:
+            main_module.raw_log.raw = _orig_raw
+        assert removed == ["t1"], url  # 흔적 회수 — FAILED 카드 없음
+        assert len(appended) == 1 and appended[0].msg == want_summary, url
+        assert appended[0].is_continuation is False, url  # 독립 블록 — 브랜드 직접
+        assert f12 != [] if want_f12 else f12 == [], url
 
 
 class _EndFake:

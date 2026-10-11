@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from PySide6.QtCore import QObject, Signal
 
 from minint.core.site_detector import _DOMAIN_EXTRACTORS
-from minint.core.url_normalizer import strip_playlist_context
+from minint.core.url_normalizer import normalize_target_url
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
 
@@ -174,7 +174,7 @@ class MediaController(QObject):
         """URL 분석 워커 생성 및 관리 (기존 분석 정상 종료 후 교체)."""
         self._terminate_analyzer()
 
-        url = strip_playlist_context(url)
+        url = normalize_target_url(url)
         self._set_analyzing(True)
         with self._worker_ref_lock:
             self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
@@ -310,9 +310,12 @@ class MediaController(QObject):
         """URL/TXT 입력을 다운로드 타겟 목록으로 파싱.
         *  TXT 파일 경로면 줄 단위로 읽는다 (# 주석 제외). 실패 시 ValueError.
         *  www. 로 시작하는 항목은 https:// 접두사를 보정한다.
-        *  watch?v= 단일 영상 주소 뒤 &list= / &index= / &start_radio= 플레이리스트 파라미터를 강제 제거한다.
+        *  URL 의도 해소·추적 정리는 normalize_target_url 1함수에 위임한다.
         *  [v3.8.0] URL 규격 검증 게이트 — 비URL 임의 문자열은 즉시 ValueError.
-        *  dedup=True 이면 중복 타겟을 제거한다. """
+        *  dedup=True 이면 중복 타겟을 제거한다.
+        *  의도 해소는 normalize_target_url 1함수 — 카드 출처(v+list+pp)는
+           통째로, 주소창 복사(v+list 맨몸)·회차 지정(index)·믹스(RD)는 단독으로.
+           LL/WL은 여기서 막지 않고 worker가 카드 이전에 차단한다. """
         targets = []
         if os.path.isfile(raw_text) and raw_text.lower().endswith(".txt"):
             try:
@@ -338,9 +341,10 @@ class MediaController(QObject):
             bad = invalid[0][:40] + ("..." if len(invalid[0]) > 40 else "")
             raise ValueError(f"Invalid URL format: {bad}")
 
-        # [핵심] 영상 URL 표준 정규화 — 목록·추적 맥락(list/index/pp/si 등)은
-        # 벗긴다. 영상 ID가 있으면 단독 영상이다.
-        targets = [strip_playlist_context(u) for u in targets]
+        # [핵심] URL 의도 해소 정규화 — normalize_target_url 1함수.
+        # 카드 출처(v+list+pp)는 통째로, 주소창 복사(v+list 맨몸)·회차
+        # 지정(index)·믹스(RD)는 단독으로. LL/WL은 worker가 카드 이전에 차단.
+        targets = [normalize_target_url(u) for u in targets]
 
         if dedup:
             targets = list(dict.fromkeys(targets))

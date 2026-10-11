@@ -611,6 +611,7 @@ _ERROR_ACTIONS = {
     "retry with PO token (F12)": "retry with PO token (F12)",
     "sign in (F12)": "sign in (F12)",
     "reconfigure cookies (F12)": "reconfigure cookies (F12)",
+    "set up account cookies": "set up account cookies",
     "wait for next broadcast": "wait for next broadcast",
     "check availability (F12)": "check availability (F12)",
     "fix URL format": "fix URL format",

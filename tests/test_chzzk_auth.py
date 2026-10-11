@@ -70,4 +70,4 @@ def test_analyze_worker_maps_auth_error_to_cookie_message(monkeypatch):
     )
     # TUI 요약은 '원인 → 조치' 한 줄이고, 원문은 detail에 남는다
     assert "auth expired" in captured[0].summary()
-    assert "reconfigure cookies" in captured[0].summary()
+    assert "set up account cookies" in captured[0].summary()

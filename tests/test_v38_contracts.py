@@ -281,21 +281,18 @@ class TestAnalyzeErrorResetAndCookiePopup:
         expected = 'self.extracted_data = {"info": None, "v_list": [], "a_list": []}'
         assert expected in self._body()
 
-    def test_cookie_popup_covers_membership_and_age(self):
-        """[BUG-27] 쿠키 팝업은 **ErrorCode**로 분기한다 (문자열 아님).
+    def test_cookie_failures_are_guidance_not_popup(self):
+        """[정책] 연령·인증 실패는 강제 팝업 없이 안내줄로 설정(F3)을 가리킨다.
 
-        [v3.13.0] 이전엔 `"members-only" in err_msg` 같은 문자열 검사로
-        팝업을 띄웠다(§12-48 위반). 이제 분류된 코드로 분기한다.
+        이전엔 `CookieSelectDialog`를 코드 분기로 띄웠다(§12-48은 지켰으나
+        강제 모달). 이제 팝업을 띄우지 않고 안내 전용 집합에서 처리한다.
         """
         body = self._body()
-        assert "CookieSelectDialog" in body
-        assert "log_error.ErrorCode.AUTH_EXPIRED" in body
-        assert "log_error.ErrorCode.AGE_RESTRICTED" in body
-        # 문자열 마커 판정이 남아 있지 않아야 한다
-        code_only = "\n".join(
-            ln for ln in body.splitlines() if not ln.lstrip().startswith("#"))
-        assert "members-only" not in code_only, "문자열 마커 판정이 남아 있다"
-        assert "err_msg" not in code_only, "문자열 payload가 남아 있다"
+        assert "CookieSelectDialog" not in body, "강제 쿠키 팝업이 남아 있다"
+        from minint.core.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
+        from minint.core.diagnostics import error_log_handler as log_error
+        assert log_error.ErrorCode.AUTH_EXPIRED in GUIDANCE_ONLY_CODES
+        assert log_error.ErrorCode.AGE_RESTRICTED in GUIDANCE_ONLY_CODES
 
 
 class TestUrlGateWiring:
@@ -369,7 +366,7 @@ class TestAnalTuiSpec:
         assert "AVAIL" in line, "AVAIL이 5자 절단 없이 통과한다 (하위 호환)"
 
     def test_tui_header_has_no_timestamp(self, qapp):
-        """TUI 헤더에 타임스탬프가 없다 — 헤더는 TAG 8자다.
+        """TUI 헤더에 타임스탬프가 없다 — 헤더는 TAG 9자다.
 
         F12/파일 타임스탬프는 별도 조판 경로라 TUI에서 빼도 안전하다.
         """
@@ -379,10 +376,10 @@ class TestAnalTuiSpec:
         e = LogEvent(stage="ANAL", status="OK", scope="YT", msg="hello")
         line = log_emitter.format_log_line_for_event(e)
 
-        assert TUI_HEADER_CHARS == 8, f"헤더 폭이 8이 아니다: {TUI_HEADER_CHARS}"
+        assert TUI_HEADER_CHARS == 9, f"헤더 폭이 9가 아니다: {TUI_HEADER_CHARS}"
         # 타임스탬프 패턴 [HH:MM:SS] 이 TUI 라인에 있으면 안 된다
         assert not re.match(r"^\[\d\d:\d\d:\d\d\]", line), f"타임스탬프 생존: {line!r}"
-        # 첫 8자 안에는 알파벳/공백만 (헤더 오염 없음)
+        # 첫 9자 안에는 알파벳/공백만 (헤더 오염 없음)
         assert re.fullmatch(r"[A-Za-z ]+", line[:TUI_HEADER_CHARS]), (
             f"헤더 오염: {line[:TUI_HEADER_CHARS]!r}"
         )
@@ -390,7 +387,7 @@ class TestAnalTuiSpec:
         assert line.startswith("YOUTUBE"), f"TAG가 첫 칸이 아니다: {line!r}"
 
     def test_tui_header_is_scope_only_every_line(self, qapp):
-        """헤더/MSG 경계가 TAG(8)로 확정 — stage/status는 F12 전용."""
+        """헤더/MSG 경계가 TAG(9)로 확정 — stage/status는 F12 전용."""
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics.log_event import (
             TUI_COLUMN_GAP,
@@ -399,7 +396,7 @@ class TestAnalTuiSpec:
             LogEvent,
         )
 
-        # TAG(8)+gap(3) = 11, MSG는 +3에서 시작
+        # TAG(9)+gap(3) = 12, MSG는 +3에서 시작
         msg_start = TUI_HEADER_CHARS + TUI_COLUMN_GAP
         for stage, status, scope in (
             ("DEPS", "FETCH", "NODE"),
@@ -437,8 +434,8 @@ class TestAnalTuiSpec:
         assert l_cont[:TUI_HEADER_CHARS].strip() == "", (
             f"연속 줄 헤더가 남았다: {l_cont[:TUI_HEADER_CHARS]!r}"
         )
-        # 폭은 8자 그대로 — 클램프·격자 열 경계가 이 값에 앵커된다
-        assert len(l_cont[:TUI_HEADER_CHARS]) == TUI_HEADER_CHARS == 8
+        # 폭은 9자 그대로 — 클램프·격자 열 경계가 이 값에 앵커된다
+        assert len(l_cont[:TUI_HEADER_CHARS]) == TUI_HEADER_CHARS == 9
         # MSG 시작점이 두 줄에서 같다 (클램프 안전성)
         assert l_cont.index("spec") == l_head.index("title"), "MSG 시작점이 어긋났다"
 

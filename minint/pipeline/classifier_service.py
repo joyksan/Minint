@@ -160,17 +160,37 @@ class ItemClassifier:
         플리·채널 페이지는 통째(흩뿌리기 없음). 단일 영상(watch·youtu.be·
         shorts/xxx·chzzk video·live/xxx)은 video — youtube /live/xxx와
         chzzk /live/xxx는 단일 방송이라 video다.
-        [v4.0.1] 영상+목록 공존(watch?v+list·youtu.be+list)은 재생목록
-        의도이므로 Playlist다 (정규화도 목록을 보존한다).
+        [v4.0.1] 영상+목록 공존(watch?v+list·youtu.be+list)은 원문 신호로
+        해소한다 (정규화 normalize_target_url과 동일 규칙):
+        LL/WL 차단·RD 믹스·index 회차 지정·pp 없는 맨몸은 video,
+        pp 동반 카드 출처·list 단독은 Playlist다.
         """
         low = str(url or "").lower()
-        # [표준 정규화] 영상 ID가 있으면 단독 영상 — list/index/pp/si는
-        # 맥락일 뿐 목록 의도가 아니다 (watch?v+list·youtu.be+list 포함).
+        # [표준 정규화] 추적값(pp/si 등)은 의도가 아니다 — 기능값만 본다.
         if "youtube.com" in low or "youtu.be" in low:
             try:
-                from minint.core.url_normalizer import youtube_video_id
+                from minint.core.url_normalizer import (
+                    has_url_param,
+                    is_radio_mix,
+                    system_blocked_list,
+                    youtube_playlist_id,
+                    youtube_video_id,
+                )
 
-                if youtube_video_id(url):
+                _v = youtube_video_id(url)
+                _lst = youtube_playlist_id(url)
+                if _lst and system_blocked_list(url):
+                    return "video"
+                if _v:
+                    if _lst:
+                        if is_radio_mix(url) or has_url_param(url, "index"):
+                            return "video"
+                        if has_url_param(url, "pp"):
+                            return "Playlist"
+                        return "video"
+                elif _lst:
+                    return "Playlist"
+                if _v:
                     return "video"
             except Exception:  # noqa: BLE001, S110 — 판별 실패 시 하위 분기
                 pass
