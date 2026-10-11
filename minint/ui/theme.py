@@ -308,9 +308,9 @@ LOG_COLOR_CARD_LEAD = "#ffffff"  # 리드(▪·해상도) 전용 — 고대비 �
 ### 목록 카드 색 (2026-10-11 — 사용자 확정)
 #
 # 단일 메타 행 해상도는 #a9b8d0 (big dot 포함). 목록 KIND 태그
-# (PLAYLIST·TXT·채널탭)는 핑크 #e8a7c3 단일 (다중다운로드 헤드태그 통일).
+# (PLAYLIST·TXT·채널탭)는 순백 #ffffff 단일 (다중다운로드 헤드태그 통일).
 LOG_COLOR_CARD_RES = "#a9b8d0"  # 단일 L2 리드(▪·해상도)
-LOG_COLOR_KIND_LIST = "#e8a7c3"  # 목록 KIND 거터 태그 (핑크 단일)
+LOG_COLOR_KIND_LIST = "#ffffff"  # 목록 KIND 거터 태그 (순백 단일)
 
 ### 버튼 QSS — 새 팔레트 단일 출처
 BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'Cascadia Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}

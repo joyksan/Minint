@@ -1218,6 +1218,7 @@ class MainWindow(QMainWindow):
 
                     self._close_pick_if_anchored(card_line_id(task_id, 4))
                     remove_task_card(self.console, task)
+                    self._remove_owned_spec_line("task", task_id)
                 except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
                     pass
                 self.task_manager.remove_task(task_id)
@@ -1230,6 +1231,8 @@ class MainWindow(QMainWindow):
                     if base and (task.url == base or turl_cleaned == base_cleaned):
                         self.ctrl.abandon_analysis()
                         self._disarm_analysis_watchdog()
+                        # 유기된 분석의 슬롯은 결과가 안 온다 — 여기서 닫는다.
+                        self._clear_analysis_progress_slot()
                 except Exception:  # noqa: BLE001, S110 — 유기 실패 무시
                     pass
                 try:
@@ -1240,6 +1243,7 @@ class MainWindow(QMainWindow):
 
                     self._close_pick_if_anchored(card_line_id(task_id, 4))
                     remove_task_card(self.console, task)
+                    self._remove_owned_spec_line("task", task_id)
                 except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
                     pass
             elif task.state == TaskState.PAUSED:
@@ -1379,6 +1383,7 @@ class MainWindow(QMainWindow):
 
                     self._close_pick_if_anchored(batch_line_id(batch_id, 4))
                     remove_batch_card(self.console, batch)
+                    self._remove_owned_spec_line("batch", batch_id)
                 except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
                     pass
                 try:
@@ -4179,6 +4184,13 @@ class MainWindow(QMainWindow):
                         )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
+                    # [고아 추적] 확정줄 소유 배치 — [x] 때 함께 치운다.
+                    try:
+                        self._spec_owner = (
+                            self._spec_component_id(), "batch",
+                            _target.batch_id)
+                    except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+                        pass
         except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
             pass
         self.update_ui_state()
@@ -4303,6 +4315,38 @@ class MainWindow(QMainWindow):
         # [선택-메타 실시간 연동] 이동마다 분석 카드 2행을 현재 선택으로 갱신.
         self._refresh_pick_spec()
 
+    def _note_spec_owner_for_url(self, url: str | None) -> None:
+        """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
+        try:
+            if not url or not hasattr(self, "_task_matching_url"):
+                return
+            t = self._task_matching_url(str(url))
+            if t is None:
+                return
+            self._spec_owner = (
+                self._spec_component_id(), "task", t.task_id)
+        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+            pass
+
+    def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
+        """소유 확정줄 제거 — 현 세대 것이고 주인이 맞을 때만."""
+        try:
+            owner = getattr(self, "_spec_owner", None)
+            if not owner or len(owner) != 3:
+                return
+            spec_id, okind, oref = owner
+            if okind != kind or oref != ref:
+                return
+            if spec_id != self._spec_component_id():
+                return
+            remove = getattr(getattr(self, "console", None),
+                             "remove_component", None)
+            if callable(remove):
+                remove(spec_id)
+            self._spec_owner = None
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
     def _refresh_pick_spec(self) -> None:
         """pick 표 선택을 분석 카드 2행+태스크 카드에 실시간 반영한다 (동일 세대만)."""
         ctrl = getattr(self, "_format_picker_controller", None)
@@ -4318,6 +4362,12 @@ class MainWindow(QMainWindow):
             sync = getattr(self, "_sync_pick_ids_to_tasks", None)
             if callable(sync):
                 sync(v_id, a_id)
+            try:
+                _note = getattr(self, "_note_spec_owner_for_url", None)
+                if callable(_note):
+                    _note(self._pick_first_url())
+            except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+                pass
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
             pass
 
@@ -4492,6 +4542,13 @@ class MainWindow(QMainWindow):
         sync = getattr(self, "_sync_pick_ids_to_tasks", None)
         if callable(sync):
             sync(v_id, a_id, first_url)
+        # [고아 추적] 확정줄 소유 태스크 — [x] 때 함께 치운다.
+        try:
+            _note = getattr(self, "_note_spec_owner_for_url", None)
+            if callable(_note):
+                _note(first_url)
+        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+            pass
         self.update_ui_state()
 
     def _on_format_cancelled(self) -> None:

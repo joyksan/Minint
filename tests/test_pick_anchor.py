@@ -897,6 +897,126 @@ class TestBatchPlaylistFolder:
         assert _download_subdir(ctx) == "My Playlist"
 
 
+class TestOrphanSweep:
+    def _batch_with_entries(self, win, qapp):
+        from minint.ui.task_card_console import seed_batch_card
+
+        url1 = "https://youtu.be/aaa111BBB22"
+        url2 = "https://youtu.be/bbb222CCC33"
+        bid = win.task_manager.create_batch(
+            [], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": url1, "duration": 60},
+                {"title": "V2", "url": url2, "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {"info": {}, "expanded": {}}
+        return batch, bid, url1, url2
+
+    def test_x_after_confirm_removes_spec_line(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        pl1 = "https://www.youtube.com/playlist?list=PL111111111111111"
+        vids = [
+            {"title": "A", "url": "https://youtu.be/a00000001", "duration": 60},
+        ]
+        bid = win.task_manager.create_batch(
+            [], title="PLGONE",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="page", platform="YOUTUBE", page_tab="playlists",
+            entries=[{"title": "P1", "url": pl1, "kind": "Playlist",
+                      "ie_key": "YoutubeTab"}],
+            expanded={pl1: vids},
+            selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {"info": {}, "expanded": dict(batch.expanded)}
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            win._format_picker_controller.on_enter()
+            qapp.processEvents()
+            assert "1/1 playlists selected (1 videos)" in \
+                win.console.te.toPlainText()
+            win._on_batch_action("abort", bid)
+            qapp.processEvents()
+            text = win.console.te.toPlainText()
+            assert "PLGONE" not in text
+            assert "playlists selected" not in text
+        finally:
+            win._close_pick()
+
+    def test_x_with_format_picker_open(self, win, qapp) -> None:
+        t = _task("https://youtu.be/aaa111BBB22", "t_fmt", "FMTGONE")
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        try:
+            win._pick_targets = [t.url]
+            win.base_anim_url = t.url
+            win._on_card_action_requested("options", t.task_id)
+            qapp.processEvents()
+            assert win._format_picker_controller is not None
+            assert "401" in win.console.te.toPlainText()
+            t.state = TaskState.READY
+            win._on_card_action_requested("abort", t.task_id)
+            qapp.processEvents()
+            assert win._format_picker_controller is None
+            text = win.console.te.toPlainText()
+            assert "FMTGONE" not in text
+            assert "401" not in text
+        finally:
+            win._close_pick()
+
+    def test_x_analyzing_clears_slot(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        url = "https://youtu.be/aaa111BBB22"
+        t = _task(url, "t_an", "ANGONE")
+        t.state = TaskState.ANALYZING
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        win.base_anim_url = url
+        win.ctrl._set_analyzing(True)
+        qapp.processEvents()
+        try:
+            win._render_concise(self._tick("(3/9)"), True, False)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "3/9" in win.console.te.toPlainText()
+            win.ctrl._set_analyzing(False)
+            win._on_card_action_requested("abort", t.task_id)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "3/9" not in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def _tick(self, msg="(9/9)"):
+        from minint.core.diagnostics.log_event import LogEvent
+
+        return LogEvent(
+            stage="ANAL", status="RUN", scope="YT",
+            msg=f"analyzing... {msg}",
+            is_status=True, is_progress=True,
+            component_id="analysis-progress",
+        )
+
+
 class TestBatchStartAdopts:
     def _batch(self, win):
         return win.task_manager.create_batch(
