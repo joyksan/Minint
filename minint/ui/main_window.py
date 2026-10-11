@@ -564,19 +564,27 @@ class MainWindow(QMainWindow):
     def _terminate_pot_server(self):
         """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
 
-        [배치 근거] 다음 3지점이 이 한 함수를 함께 부른다.
+        [배치 근거] 다음 2지점이 이 한 함수를 함께 부른다.
           - closeEvent(창 X)          : 정상 종료
           - aboutToQuit(앱 종료)      : 비정상 종료(QCoreApplication.quit)
-          - main.py 기동 시            : 이전 세션 좀비 회수
 
-        [판정 기준] 살아 있는지가 아니라 **산출물 존재 여부**다. 파일이
-        없으면 어떤 실행 파일로 떴는지 확인할 수 없으므로 곧 좀비다.
+        [판정 기준 — 산출물 무관] 종전 `ensure_pot_server_terminated`는
+        빌드가 있으면 손대지 않아, 정상 종료할 때마다 node가 고아로
+        남았다 (실측: 목요일 프로세스 3일 상주). 추적분은 cancel()로,
+        추적 밖 잔재는 bgutil 커맨드 판명으로만 정리한다 (낯선 포트
+        점유자는 살려둔다 — 멀티 인스턴스 오폭 방지).
         """
         try:
+            pm = getattr(self, "_pot_manager", None)
+            if pm is not None and hasattr(pm, "cancel"):
+                pm.cancel()
+        except Exception:  # noqa: BLE001, S110 — 추적분 정리 실패 무시
+            pass
+        try:
             from minint.core.diagnostics import raw_log_handler as raw_log
-            from minint.infra.pot_server_service import ensure_pot_server_terminated
+            from minint.infra.pot_server_service import reap_bgutil_orphans
 
-            ensure_pot_server_terminated(
+            reap_bgutil_orphans(
                 log_func=lambda m: raw_log.raw("POT-LIFECYCLE", str(m), to_tui=False)
             )
         except Exception as e:  # noqa: BLE001 — 종료 시 정리 실패는 앱을 막지 않는다

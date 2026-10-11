@@ -285,6 +285,64 @@ def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
     return killed
 
 
+def reap_bgutil_orphans(log_func=None) -> bool:
+    """bgutil 자식 판명분만 정리 — 종료 경로용 정밀 벨트.
+
+    포트 점유 PID를 뒤져 커맨드라인에 `bgutil`이 든 것만 죽인다.
+    낯선 4416 점유자는 살려둔다 (멀티 인스턴스 오폭 방지).
+    산출물 유무와 무관 — 종료 시점에는 추적분cancel()이 1차, 여기가 2차다.
+    """
+    import os as _os
+
+    killed = False
+    try:
+        if is_windows():
+            return _reap_bgutil_orphans_windows(log_func)
+        out = subprocess.check_output(
+            ["lsof", "-ti", f":{DEFAULT_PORT}"], text=True,
+            stderr=subprocess.DEVNULL)
+        pids = [p for p in out.strip().split() if p.isdigit()]
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for pid in pids:
+        try:
+            cmd = subprocess.check_output(
+                ["ps", "-o", "command=", "-p", pid], text=True,
+                stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if "bgutil" not in cmd:
+            continue
+        try:
+            _os.kill(int(pid), 9)
+            killed = True
+        except OSError:
+            continue
+    if killed and log_func:
+        log_func("[pot] reaped bgutil orphan(s) holding port")
+    return killed
+
+
+def _reap_bgutil_orphans_windows(log_func=None) -> bool:
+    """Windows 최선 — node.exe 중 bgutil 커맨드만 kill, 수 반환. 실패 no-op."""
+    try:
+        ps_cmd = (
+            "$ks = @(Get-CimInstance Win32_Process -Filter \"name='node.exe'\" | "
+            + "Where-Object { $_.CommandLine -match 'bgutil' }); "
+            + "$ks | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
+            + "$ks.Count"
+        )
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", ps_cmd],
+            text=True, stderr=subprocess.DEVNULL, timeout=15)
+        killed = int(out.strip().split()[-1]) > 0
+    except Exception:  # noqa: BLE001 — 조회 실패는 정리 포기
+        return False
+    if killed and log_func:
+        log_func("[pot] reaped bgutil orphan(s) holding port")
+    return killed
+
+
 def ensure_pot_server_terminated(log_func=None) -> bool:
     """산출물 누락 시 포트 점유 프로세스 정리."""
     if built_server_js():
