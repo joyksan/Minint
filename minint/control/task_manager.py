@@ -159,6 +159,21 @@ class TaskManager(QObject):
         """배치 조회 — 없으면 None."""
         return self._batches.get(batch_id)
 
+    def attach_members(self, batch_id: str, task_ids: list[str]) -> bool:
+        """멤버 등록 — 다운로드 기동 시 lazy 멤버를 배치에 귀속시킨다."""
+        batch = self._batches.get(batch_id)
+        if batch is None:
+            return False
+        try:
+            for tid in task_ids or []:
+                if tid and tid not in batch.member_ids:
+                    batch.member_ids.append(tid)
+                if tid:
+                    self._batch_member[tid] = batch_id
+        except Exception:  # noqa: BLE001 — 귀속 실패 무시
+            return False
+        return True
+
     def batch_of_task(self, task_id: str) -> BatchGroup | None:
         """태스크가 속한 배치 — 미소속이면 None."""
         bid = self._batch_member.get(task_id)

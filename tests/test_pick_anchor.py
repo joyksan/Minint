@@ -563,3 +563,96 @@ class TestConfirmRefreshesSelection:
         qapp.processEvents()
         assert batch.selected == ["https://youtu.be/aaa111BBB22"]
         assert "1 selected" in win.console.te.toPlainText()
+
+
+class TestBatchStartAdopts:
+    def _batch(self, win):
+        return win.task_manager.create_batch(
+            [],
+            title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist",
+            platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 60},
+                {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 60},
+            ],
+            expanded={},
+            selected=[],
+        )
+
+    def test_start_downloads_members_no_new_batch(self, win, qapp, monkeypatch) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid = self._batch(win)
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.extracted_data = {"info": {}}
+        monkeypatch.setattr(win, "_attach_live_info", lambda targets: targets)
+        spawned: list = []
+        monkeypatch.setattr(
+            win.ctrl, "spawn_worker", lambda *a, **k: spawned.append((a, k))
+        )
+        n_before = len(win.task_manager._batches)
+        win._on_batch_action("start", bid)
+        qapp.processEvents()
+        assert spawned
+        assert len(win.task_manager._batches) == n_before
+        cfg = spawned[0][0][1]
+        assert cfg.get("batch_id") == bid
+        first_tid = next(
+            t.task_id for t in win.task_manager.list_tasks()
+            if t.url == "https://youtu.be/aaa111BBB22"
+        )
+        assert cfg.get("task_id") == first_tid
+        assert sorted(cfg.get("member_map") or {}) == [
+            "https://youtu.be/aaa111BBB22",
+            "https://youtu.be/bbb222CCC33",
+        ]
+        states = {
+            t.url: t.state
+            for t in win.task_manager.list_tasks()
+        }
+        from minint.core.task_model import TaskState
+
+        assert states["https://youtu.be/aaa111BBB22"] == TaskState.DOWNLOADING
+        assert states["https://youtu.be/bbb222CCC33"] == TaskState.DOWNLOADING
+
+    def test_confirm_via_link_needs_no_base(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid = self._batch(win)
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = ""
+        win._on_batch_action("select", bid)
+        qapp.processEvents()
+        try:
+            win._on_entry_confirmed(
+                [{"title": "V2", "url": "https://youtu.be/bbb222CCC33",
+                  "kind": "video", "duration": 60}]
+            )
+            qapp.processEvents()
+            assert batch.selected == ["https://youtu.be/bbb222CCC33"]
+            assert "1 selected" in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_txt_load_creates_head_card(self, win, qapp, tmp_path) -> None:
+        p = tmp_path / "list.txt"
+        p.write_text(
+            "https://youtu.be/aaa111BBB22\nhttps://youtu.be/bbb222CCC33\n",
+            encoding="utf-8",
+        )
+        win.pick_txt_from_path(str(p))
+        qapp.processEvents()
+        txt_batches = [
+            b for b in win.task_manager._batches.values() if b.kind == "txt"
+        ]
+        assert len(txt_batches) == 1
+        assert len(txt_batches[0].entries) == 2
+        text = win.console.te.toPlainText()
+        assert "TXT" in text
+        assert "list.txt" in text

@@ -1294,10 +1294,43 @@ class MainWindow(QMainWindow):
             return
         members = tm.batch_members(batch_id)
         if action == "start":
+            # [배치 기동] selected 멤버 URL로 직접 기동 — 입력 우회.
+            # entries 없는 구 배치는 기존 토글 경로 유지.
             try:
-                self.toggle_download()
-            except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                from minint.ui.task_card_text import _batch_selected_videos
+
+                vids = _batch_selected_videos(batch)
+            except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백
+                vids = []
+            if not vids:
+                try:
+                    self.toggle_download()
+                except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                    pass
+                return
+            try:
+                tasks = self.enqueue_urls_to_task_manager(vids)
+                try:
+                    _tmap: dict = {}
+                    for _e in list(getattr(batch, "entries", None) or []):
+                        if isinstance(_e, dict) and _e.get("url"):
+                            _tmap[str(_e.get("url"))] = str(_e.get("title") or "")
+                    for _vids in (getattr(batch, "expanded", None) or {}).values():
+                        for _v in _vids or []:
+                            if isinstance(_v, dict) and _v.get("url"):
+                                _tmap.setdefault(str(_v.get("url")), str(_v.get("title") or ""))
+                    for _t in tasks or []:
+                        if not _t.title and _t.url in _tmap and _tmap[_t.url]:
+                            _t.title = _tmap[_t.url]
+                except Exception:  # noqa: BLE001, S110 — 제목 실패 무시
+                    pass
+                self._start_download(
+                    vids, getattr(batch, "v_id", None) or "auto",
+                    getattr(batch, "a_id", None) or "auto",
+                )
+            except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
                 pass
+            return
         elif action == "pause":
             try:
                 self.download_coord.pause_download()
@@ -1337,6 +1370,10 @@ class MainWindow(QMainWindow):
         elif action == "select":
             # [목록 ENTRY] 배치 보유 entries로 연다 (제목·시간 보존).
             # 없으면(구 배치) 멤버 URL로 폴백한다.
+            try:
+                self._entry_batch_id = batch.batch_id
+            except Exception:  # noqa: BLE001, S110 — 연결 실패 무시
+                pass
             try:
                 _bent = list(getattr(batch, "entries", None) or [])
                 if _bent:
@@ -1479,7 +1516,30 @@ class MainWindow(QMainWindow):
             if lines:
                 self.action_bar.url_input.setText("\n".join(lines))
                 # [v4.0.0 TaskCard] 로드된 TXT URL 목록을 TaskManager 대기열 카드로 안착
-                self.enqueue_urls_to_task_manager(lines)
+                created = self.enqueue_urls_to_task_manager(lines)
+                # [TXT 헤드] 목록 배치 카드 1장 — 멤버는 조용히, 표시는 카드가.
+                try:
+                    if hasattr(self, "task_manager") and created:
+                        from minint.ui.task_card_console import seed_batch_card
+
+                        _plats = {t.platform for t in created if t.platform}
+                        _bent = [{"title": "", "url": t.url, "kind": "video",
+                                  "duration": None} for t in created if t.url]
+                        _bid = self.task_manager.create_batch(
+                            [t.task_id for t in created],
+                            title=os.path.basename(path),
+                            source_url=path,
+                            kind="txt",
+                            platform=next(iter(_plats)) if len(_plats) == 1 else "",
+                            entries=_bent,
+                            expanded={},
+                            selected=[],
+                        )
+                        _batch = self.task_manager.get_batch(_bid)
+                        if _batch is not None:
+                            seed_batch_card(self.console, _batch, created)
+                except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
+                    pass
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
                 raw_log.raw(
                     "txt",
@@ -3251,6 +3311,10 @@ class MainWindow(QMainWindow):
         data = getattr(self, "extracted_data", None) or {}
         # [ENTRY] 플리·채널은 v/a 대신 entries로 Select 진입.
         if self.get_current_app_state() == AppState.IDLE and data.get("is_playlist"):
+            try:
+                self._entry_batch_id = None
+            except Exception:  # noqa: BLE001, S110 — 무시
+                pass
             if data.get("entries"):
                 self._open_entry(data)
             return
@@ -3352,6 +3416,10 @@ class MainWindow(QMainWindow):
         kind는 classify_target_kind 1함수, 무효 줄은 _split_batch_lines에서
         이미 제거됨. 확정 시 source는 입력창 원문(읽기전용 잠금 중이라 불변).
         """
+        try:
+            self._entry_batch_id = None
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
         from minint.pipeline.classifier_service import ItemClassifier
 
         self._open_entry({"is_playlist": True, "entries": [
@@ -3792,27 +3860,38 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
             pass
         # [S3] 확정 선택을 목록 배치에 반영 — 분자·duration 동적 연동.
-        # base 분석 URL의 source_url 배치를 찾아 selected(평탄 URL)를 쓴다.
+        # ENTRY를 배치 [sel]에서 열었으면 그 배치, 아니면 base 분석 URL의
+        # source_url 배치를 찾아 selected(평탄 URL)를 쓴다.
         try:
             if hasattr(self, "task_manager"):
                 from minint.ui.task_card_console import refresh_batch_card
 
-                _curl = getattr(self, "base_anim_url", "") or ""
                 _sel_urls = [str(u or "") for u in (durls or []) if u]
-                for _b in list(self.task_manager._batches.values()):
-                    _src = getattr(_b, "source_url", "") or ""
-                    if not _src or not _curl:
-                        continue
-                    if not (_src == _curl or (_src in _curl or _curl in _src)):
-                        continue
+                _target = None
+                try:
+                    _link = getattr(self, "_entry_batch_id", None)
+                    if _link is not None:
+                        _target = self.task_manager.get_batch(_link)
+                except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
+                    _target = None
+                if _target is None:
+                    _curl = getattr(self, "base_anim_url", "") or ""
+                    for _b in list(self.task_manager._batches.values()):
+                        _src = getattr(_b, "source_url", "") or ""
+                        if not _src or not _curl:
+                            continue
+                        if _src == _curl or (_src in _curl or _curl in _src):
+                            _target = _b
+                            break
+                if _target is not None:
                     try:
-                        _b.selected = list(_sel_urls)
+                        _target.selected = list(_sel_urls)
                     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                         pass
                     try:
                         refresh_batch_card(
-                            self.console, _b,
-                            self.task_manager.batch_members(_b.batch_id),
+                            self.console, _target,
+                            self.task_manager.batch_members(_target.batch_id),
                         )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
@@ -3824,6 +3903,10 @@ class MainWindow(QMainWindow):
         """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
         try:
             self._confirmed_entries = None
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
+        try:
+            self._entry_batch_id = None
         except Exception:  # noqa: BLE001, S110 — 무시
             pass
         self._close_pick()

@@ -362,6 +362,49 @@ class DownloadCoordinator:
 
         worker_cfg = copy.deepcopy(win.cfg)
         _batch_id = None
+        # [배치 입양] 시작 집합을 가장 좁게 품은 기존 배치 — 재생성 금지.
+        # entry 확정 subset 재기동도 같은 카드를 잇는다.
+        try:
+            from minint.ui.task_card_text import _batch_selected_videos
+
+            _want = {getattr(t, "url", t) for t in (started_tasks or []) if getattr(t, "url", t)}
+            _adopted = None
+            _adopted_size = None
+            if _want and hasattr(win, "task_manager"):
+                for _b in list(win.task_manager._batches.values()):
+                    try:
+                        _flat = set(_batch_selected_videos(_b))
+                    except Exception:  # noqa: BLE001 — 판정 실패 시 스킵
+                        continue
+                    if not _flat or not _want <= _flat:
+                        continue
+                    if _adopted_size is None or len(_flat) < _adopted_size:
+                        _adopted, _adopted_size = _b, len(_flat)
+            if _adopted is not None:
+                _batch_id = _adopted.batch_id
+                worker_cfg["batch_id"] = _batch_id
+                try:
+                    win.task_manager.attach_members(
+                        _batch_id, [t.task_id for t in started_tasks]
+                    )
+                    _adopted.selected = sorted(_want)
+                except Exception:  # noqa: BLE001, S110 — 귀속 실패 무시
+                    pass
+                if len(targets or []) > 1 and len(started_tasks) > 1:
+                    worker_cfg["member_map"] = {
+                        t.url: t.task_id for t in started_tasks if t.url
+                    }
+                try:
+                    from minint.ui.task_card_console import refresh_batch_card
+
+                    refresh_batch_card(
+                        win.console, _adopted,
+                        win.task_manager.batch_members(_batch_id),
+                    )
+                except Exception:  # noqa: BLE001, S110 — 모프 실패 무시
+                    pass
+        except Exception:  # noqa: BLE001 — 입양 실패 시 기존 경로
+            _adopted = None
         try:
             worker_cfg["_slot_epoch"] = _epoch
             # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
@@ -370,7 +413,8 @@ class DownloadCoordinator:
                 worker_cfg["task_id"] = started_task.task_id
             # [BatchMember] 복수 타겟이면 멤버 매핑 + 배치 소유로 운반한다.
             # 단일 타겟은 기존 단일 카드 경로를 탄다.
-            if len(targets or []) > 1 and len(started_tasks) > 1:
+            # 입양된 배치는 재생성하지 않는다 (위에서 처리됨).
+            if _adopted is None and len(targets or []) > 1 and len(started_tasks) > 1:
                 worker_cfg["member_map"] = {
                     t.url: t.task_id for t in started_tasks if t.url
                 }
