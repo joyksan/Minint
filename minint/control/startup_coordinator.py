@@ -385,7 +385,7 @@ class StartupCoordinator(QObject):
             "prewarm":  ("RUN",  "server staging..."),
             "starting": ("RUN",  "server starting..."),
             "staged":   ("OK",   "server staged — lazy standby"),
-            "ready":    ("OK",   "server running"),
+            "ready":    ("OK",   "server running, ready"),
             # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
             "failed":   ("FAIL", "server failed",
                          (("server failed", "value"), (" (check logs (F12))", "action"))),
@@ -393,10 +393,14 @@ class StartupCoordinator(QObject):
         entry = _POT_TOGGLE.get(status, ("RUN", str(status)))
         st, msg = entry[0], entry[1]
         spans = entry[2] if len(entry) > 2 else None
+        # [TUI 구독] ready는 TUI 상태줄로 마감한다 — is_status라서 직전
+        # 상태줄("starting...")을 제자리에서 덮어쓴다. staged는 F12 전용 유지.
+        to_tui = (st == "FAIL") or (status == "ready")
         raw(
             "startup",
-            emit_event("POT", st, "POT", msg, is_error=(st == "FAIL"), spans=spans),
-            to_tui=(st == "FAIL"),
+            emit_event("POT", st, "POT", msg, is_error=(st == "FAIL"),
+                       is_status=(status == "ready"), spans=spans),
+            to_tui=to_tui,
         )
 
     def _on_pot_finished(self, ok: bool, msg: str, env_summary: str = ""):

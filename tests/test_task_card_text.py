@@ -550,7 +550,7 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · server running - ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
     def test_downloading_bar_matches_canonical(self) -> None:

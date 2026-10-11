@@ -1234,7 +1234,7 @@ def _line3(task: DownloadTask) -> str:
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
         word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
-            st, "ready"
+            st, "server running - ready"
         )
         return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
     if st == TaskState.DOWNLOADING:

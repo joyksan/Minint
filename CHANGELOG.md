@@ -8,6 +8,17 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-11 — v4.0.0 : POT 상태 TUI 계약 정리 (fix)
+
+#### 변경
+
+- **probe 내막 F12 전용** — `probing server...` TUI 고착(레거시) 제거.
+  gate 모드 `_note`는 무조건 TUI라 raw 직접 발행으로 우회.
+- **ready 마감 구독** — F12 `server running, ready`, TUI는 is_status로
+  제자리 마감 (`starting...` 덮어씀). staged는 F12 전용 유지.
+- **카드 L3 확정형** — READY 카드 `bar · server running - ready · [id]`.
+- **회귀** — 신규 4 passed. ruff clean.
+
 ### 2026-10-11 — v4.0.0 : 이모지 폴백 Noto 이관·행 리듬 고정 (fix)
 
 #### 변경
