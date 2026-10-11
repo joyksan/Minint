@@ -492,6 +492,40 @@ def log_success_info(ctx, file_path, is_intermediate=False):
     )
 
 
+def emit_member_done(ctx, url: str) -> None:
+    """멤버 1건 완료 — 배치 생방송 진전용 (성공 경로 전용).
+
+    배치 워커는 끝까지 가야 멤버 FINISHED가 찍혀 카드가 [1/N]에
+    고착됐다 (실측: 2건 완료에도 2% 정지). 항목 성공 직후 멤버
+    슬롯으로 DONE을 내면 TUI가 조용히 FINISHED로 흡수한다.
+    멤버 귀속 불가(epoch 폴백)는 finalizer가 맡으므로 조용히 패스.
+    """
+    try:
+        _slot = dl_slot(ctx)
+    except Exception:  # noqa: BLE001 — 슬롯 실패 시 생략
+        return
+    if not _slot.startswith("dl_task_"):
+        return
+    try:
+        from minint.core.site_detector import _dl_platform
+
+        _ev = emit_event("DL", "DONE", _dl_platform(url), "done")
+    except Exception:  # noqa: BLE001 — 발행 실패 시 생략
+        return
+    try:
+        _path = (getattr(ctx, "_pp_last_file", None)
+                 or getattr(ctx, "_last_finished_path", None))
+        if _path:
+            _ev.media_ref = str(_path)
+    except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
+        pass
+    try:
+        raw_log.raw("dl", _ev, to_tui=True, component_id=_slot,
+                    is_progress=False)
+    except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
+        pass
+
+
 ### [v3.8.0] yt-dlp 분리 포맷 스트림 조각 은닉 — 호출부 명시 (R1)
 # 파일명 정규식(`\.f\d+\.`) 폐지. yt-dlp 2026.8.19 본체 근거:
 # - `process_info`의 requested_formats 분기가 조각명에 `.f<id>`를 박으므로

@@ -371,6 +371,12 @@ class DownloadWorker(QThread):
                         _commit_to_media_library(ctx, item)
                     except Exception:  # noqa: BLE001, S110
                         pass
+                    # [멤버 생방송] 항목 성공 즉시 DONE — 카드 [n/N] 전진.
+                    # 없으면 전량 종료까지 [1/N] 고착 (실측).
+                    try:
+                        _pe.emit_member_done(ctx, url)
+                    except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
+                        pass
                 elif result == "skip":
                     # download_target 내부에서 skip 로그 출력 및 skip_targets 수집 완료
                     pass

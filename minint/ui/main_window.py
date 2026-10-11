@@ -3157,6 +3157,57 @@ class MainWindow(QMainWindow):
                 return None
         if (hasattr(self, "task_manager")
                 and not getattr(event, "is_progress", False)
+                and str(getattr(event, "status", "") or "") == "DONE"):
+            # [완료 흡수] 멤버 1건 성공은 조용히 FINISHED로 — 카드 [n/N]이
+            # 전진한다. 없으면 배치 끝까지 [1/N] 고착 (실측). 스킵과 달리
+            # skipped 플래그는 세우지 않는다. 매칭 없으면 기존대로 인쇄.
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
+            )
+
+            _dn_tid = task_id_from_slot(getattr(event, "component_id", None))
+            _dn_task = (self.task_manager.get_task(_dn_tid)
+                        if _dn_tid is not None else None)
+            if _dn_task is not None:
+                try:
+                    self.task_manager.update_task_progress(
+                        _dn_tid, pct=100.0, speed="")
+                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                    pass
+                try:
+                    _ref = getattr(event, "media_ref", None)
+                    if _ref:
+                        _dn_task.file_path = str(_ref)
+                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                    pass
+                if _dn_task.state in (
+                    TaskState.DOWNLOADING,
+                    TaskState.READY,
+                    TaskState.QUEUED,
+                ):
+                    try:
+                        _dn_task.transition_to(TaskState.FINISHED)
+                    except InvalidStateTransitionError:
+                        _dn_task.state = TaskState.FINISHED
+                    self.task_manager.task_state_changed.emit(
+                        _dn_tid, TaskState.FINISHED
+                    )
+                try:
+                    _dn_batch = self.task_manager.batch_of_task(_dn_tid)
+                    if _dn_batch is not None:
+                        refresh_batch_card(
+                            self.console, _dn_batch,
+                            self.task_manager.batch_members(_dn_batch.batch_id),
+                        )
+                    else:
+                        refresh_task_card(self.console, _dn_task)
+                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    pass
+                return None
+        if (hasattr(self, "task_manager")
+                and not getattr(event, "is_progress", False)
                 and str(getattr(event, "status", "") or "") == "FAIL"
                 and bool(getattr(event, "is_error", False))):
             # [실패 흡수] 귀속 실패는 조용히 FAILED로 — 카드가 DOWNLOADING에
