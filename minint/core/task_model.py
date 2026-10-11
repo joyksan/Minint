@@ -113,7 +113,8 @@ class DownloadTask:
     title: str = ""
     author: str = ""
     resolution: str = ""         # "1080p60", "720p" 등
-    kind: str = ""               # "vod", "shorts", "live" 등
+    kind: str = ""               # "vod", "shorts", "live", "playlist", "page", "txt" 등
+    page_tab: str = ""           # kind="page"일 때 탭명 (videos/shorts/streams/...)
     vcodec: str = ""
     acodec: str = ""
     format_id: str = ""          # "399+251", "1080p" 등
@@ -138,6 +139,10 @@ class DownloadTask:
     a_list: list = field(default_factory=list)
     selected_v_id: str | None = None
     selected_a_id: str | None = None
+    # 목록 데이터 (kind="playlist"/"page" — ENTRY 선택 SSOT)
+    entries: list = field(default_factory=list)
+    selected: list = field(default_factory=list)  # 확정 entry url, 비어 있으면 전체
+    expanded: dict = field(default_factory=dict)  # playlist-url -> video 목록
 
     def transition_to(self, new_state: TaskState) -> None:
         """상태 전이 수행 및 타임스탬프 갱신.

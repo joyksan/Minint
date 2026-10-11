@@ -262,6 +262,18 @@ class TestPlaylistCard:
         assert "analyzing" not in text
         assert "PLAYLIST" in text
 
+    def test_page_fill_sets_tab_and_entries(self, win, qapp) -> None:
+        url = "https://www.youtube.com/@nbuna/videos"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        assert task.kind == "page"
+        assert task.page_tab == "videos"
+        assert len(task.entries) == 2
+
     def test_busy_picker_kept(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
             EntryPickerController,

@@ -1307,7 +1307,7 @@ class MainWindow(QMainWindow):
             try:
                 from minint.core.url_normalizer import is_playlist_url
 
-                _is_pl = is_playlist_url(task.url)
+                _is_pl = task.kind in ("playlist", "page") or is_playlist_url(task.url)
             except Exception:  # noqa: BLE001 — 판별 실패 시 포맷 경로
                 _is_pl = False
             if _is_pl:
@@ -2531,14 +2531,23 @@ class MainWindow(QMainWindow):
         # 카드(제목·스펙)는 TUI에 찍지 않고 F12 감사로그로만 남긴다.
         if data.get("is_playlist"):
             self.stop_analysis_anim()
-            # [플레이리스트 카드] 목록 분석도 4줄 카드로 완성한다 — 침묵 금지.
+            # [목록 카드] 목록 분석도 4줄 카드로 완성한다 — 침묵 금지.
             # ENTRY 표는 자동 전개하지 않는다 (58줄 덤프 대신 카드가 표지다).
-            # 멤버 선택은 카드 [fmt]/Select에서 연다. formats intent 보류는
+            # 멤버 선택은 카드 [sel]/Select에서 연다. formats intent 보류는
             # 여기서 해소한다 (목록에 포맷 표는 없다).
             self._pick_pending = False
             if hasattr(self, "task_manager"):
                 url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
                 info = data.get("info") or {}
+                try:
+                    from minint.core.url_normalizer import (
+                        is_playlist_url,
+                        page_tab_kind,
+                    )
+
+                    _is_pl = is_playlist_url(url)
+                except Exception:  # noqa: BLE001 — 판별 실패 시 페이지로
+                    _is_pl = False
                 for t in self.task_manager.list_tasks():
                     if not t.url or not url:
                         continue
@@ -2550,8 +2559,17 @@ class MainWindow(QMainWindow):
                             if hasattr(self, "_platform_of_url")
                             else (t.platform or "")
                         )
-                        t.kind = "playlist"
+                        t.kind = "playlist" if _is_pl else "page"
+                        try:
+                            t.page_tab = "" if _is_pl else page_tab_kind(url)
+                        except Exception:  # noqa: BLE001 — 탭 실패 시 빈값
+                            t.page_tab = ""
                         t.info = dict(info)
+                        try:
+                            t.entries = list(data.get("entries") or [])
+                            t.expanded = dict(data.get("expanded") or {})
+                        except Exception:  # noqa: BLE001, S110 — 목록 실패 시 빈값
+                            pass
                         if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
                             try:
                                 t.transition_to(TaskState.READY)

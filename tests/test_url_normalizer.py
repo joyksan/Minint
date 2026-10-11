@@ -53,6 +53,33 @@ def test_is_playlist_url():
     assert not is_playlist_url("")
 
 
+def test_page_tab_kind():
+    """채널 탭 종류 — 목록 카드 KIND 표시용."""
+    from minint.core.url_normalizer import page_tab_kind
+
+    assert page_tab_kind("https://www.youtube.com/@nbuna/videos") == "videos"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/shorts") == "shorts"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/streams") == "streams"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/releases") == "releases"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/playlists") == "playlists"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/podcasts") == "podcasts"
+    assert page_tab_kind("https://www.youtube.com/@nbuna/featured") == "featured"
+    assert page_tab_kind("https://www.youtube.com/@nbuna") == "featured"
+    assert page_tab_kind("https://www.youtube.com/channel/UC123") == "featured"
+    assert page_tab_kind("https://www.youtube.com/user/oldname") == "featured"
+    assert page_tab_kind("https://www.youtube.com/watch?v=bEwIW8Ldelk") == ""
+    assert page_tab_kind("https://chzzk.naver.com/video/1") == ""
+
+
+def test_task_list_fields_default():
+    """목록 필드 기본값 — entries/selected/expanded/page_tab."""
+    from minint.core.task_model import DownloadTask
+
+    t = DownloadTask(url="https://youtu.be/x")
+    assert t.entries == [] and t.selected == [] and t.expanded == {}
+    assert t.page_tab == ""
+
+
 def test_keep_pure_playlist_urls_intact():
     """순수 플레이리스트 URL은 변경 없이 그대로 보존."""
     pure_playlists = [

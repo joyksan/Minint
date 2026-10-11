@@ -83,6 +83,35 @@ def is_playlist_url(url: str) -> bool:
     return bool(re.search(r"[?&]list=[^&]", s))
 
 
+# 채널 탭 꼬리 → 탭명. bare home(/@h·/channel/ID·/user/x)은 FEATURED.
+_PAGE_TAB_TAILS = {
+    "videos": "videos",
+    "shorts": "shorts",
+    "streams": "streams",
+    "releases": "releases",
+    "playlists": "playlists",
+    "podcasts": "podcasts",
+    "featured": "featured",
+}
+
+
+def page_tab_kind(url: str) -> str:
+    """채널 탭 종류 — 목록 카드 KIND 표시용. 해당 없으면 ""."""
+    s = str(url or "").strip()
+    if not s:
+        return ""
+    low = s.lower()
+    if "youtube.com" not in low and "youtu.be" not in low:
+        return ""
+    path = low.split("?", 1)[0].rstrip("/")
+    tail = path.rsplit("/", 1)[-1]
+    if tail in _PAGE_TAB_TAILS:
+        return _PAGE_TAB_TAILS[tail]
+    if "/channel/" in path or "/@" in path or "/user/" in path:
+        return "featured"
+    return ""
+
+
 def youtube_video_id(url: str) -> str:
     """Video ID for display only (no decision use)."""
     s = str(url or "").strip()
