@@ -132,6 +132,20 @@ class DownloadCoordinator:
             # [미분석/취소 URL Start 체이닝 — 방안 A]
             if targets and len(targets) == 1:
                 first_url = getattr(targets[0], "url", targets[0])
+                # [배치 확장] 목록 배치 출처면 멤버로 기동한다 — 원 URL을
+                # yt-dlp에 통째로 넘기면 배치 카드가 영원히 얼고 (실측),
+                # 멤버 실패 재시도도 귀속을 잃는다. 배치 경로로 위임.
+                try:
+                    _bb_fn = getattr(win, "_batch_for_source_url", None)
+                    _bb = _bb_fn(first_url) if callable(_bb_fn) else None
+                except Exception:  # noqa: BLE001 — 조회 실패 시 단일 경로
+                    _bb = None
+                if _bb is not None:
+                    try:
+                        win._on_batch_action("start", _bb.batch_id)
+                    except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+                        pass
+                    return
                 if hasattr(win, "enqueue_urls_to_task_manager"):
                     win.enqueue_urls_to_task_manager([first_url])
                 if (
@@ -291,6 +305,48 @@ class DownloadCoordinator:
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
                     started_tasks.append(t)
             started_task = started_tasks[0] if started_tasks else None
+
+        # [고아 정리] 이번 기동에 안 탄 DOWNLOADING은 죽은 워커의 것이다 —
+        # 교체 스폰이 결론 신호를 가로채(세대 차단) 영원히 보고하지 않는다.
+        # 카드가 [P]에 고착되면 전 버튼이 죽은 것처럼 보인다 (실측).
+        # PAUSED·FAILED·FINISHED는 손대지 않는다 (일시중지·재시도 무해).
+        if hasattr(win, "task_manager") and started_tasks is not None:
+            try:
+                _live_ids = {t.task_id for t in started_tasks}
+                for _t in win.task_manager.list_tasks():
+                    if _t.state != TaskState.DOWNLOADING:
+                        continue
+                    if _t.task_id in _live_ids:
+                        continue
+                    try:
+                        win.task_manager.abort_task(_t.task_id)
+                    except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
+                        pass
+                    try:
+                        from minint.ui.task_card_console import (
+                            finalize_task_card,
+                            refresh_batch_card,
+                        )
+
+                        finalize_task_card(win.console, _t)
+                        _ob = win.task_manager.batch_of_task(_t.task_id)
+                        if _ob is not None:
+                            _pick = False
+                            try:
+                                _pick_fn = getattr(win, "_batch_pick_open", None)
+                                if callable(_pick_fn):
+                                    _pick = bool(_pick_fn(_ob.batch_id))
+                            except Exception:  # noqa: BLE001, S110 — 판정 무시
+                                pass
+                            refresh_batch_card(
+                                win.console, _ob,
+                                win.task_manager.batch_members(_ob.batch_id),
+                                pick_open=_pick,
+                            )
+                    except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+                        pass
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
 
         from minint.pipeline.classifier_service import ContentKind
         live_hint = len(targets) == 1 and bool(

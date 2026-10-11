@@ -3929,6 +3929,54 @@ class MainWindow(QMainWindow):
                 return t
         return None
 
+    def _batch_for_source_url(self, url: str):
+        """입력 URL의 소유 목록 배치 — Start 확장용 (playlist/page만).
+
+        원 URL 단일 호출은 카드 추적·멤버 재시도를 우회한다 (실측:
+        플레이리스트 원 URL 기동이 배치 카드를 영원히 얼림). entries가
+        있는 배치만 반환한다. 없으면 None (기존 단일 경로).
+        """
+        try:
+            tm = getattr(self, "task_manager", None)
+            if tm is None or not url:
+                return None
+            from minint.core.url_normalizer import (
+                page_identity_key,
+                youtube_playlist_id,
+            )
+
+            for b in list(tm._batches.values()):
+                try:
+                    kind = str(getattr(b, "kind", "") or "")
+                    if kind not in ("playlist", "page"):
+                        continue
+                    if not (getattr(b, "entries", None) or []):
+                        continue
+                    src = str(getattr(b, "source_url", "") or "")
+                    if not src:
+                        continue
+                    if kind == "playlist":
+                        try:
+                            _pid = youtube_playlist_id(url)
+                            _bpid = youtube_playlist_id(src)
+                        except Exception:  # noqa: BLE001 — ID 실패 시 다름
+                            continue
+                        if _pid and _pid == _bpid:
+                            return b
+                    else:
+                        try:
+                            _pkey = page_identity_key(url)
+                            _bkey = page_identity_key(src)
+                        except Exception:  # noqa: BLE001 — 키 실패 시 다름
+                            continue
+                        if _pkey and _pkey == _bkey:
+                            return b
+                except Exception:  # noqa: BLE001 — 배치 파손 스킵
+                    continue
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+            pass
+        return None
+
     def _pick_anchor_id(self, line: int = 4) -> str | None:
         """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
         try:
