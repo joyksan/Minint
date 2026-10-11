@@ -12,25 +12,37 @@
 
 ---
 
-## 0. God-object 실측 (2026-10-08)
+## 0. God-object 실측 (2026-10-11 갱신 — code = 빈줄·`#`·docstring 제외)
 
-| 파일 | 줄 | def | 판정 |
+| 파일 | total | code | 판정 |
 |---|---|---|---|
-| `minint/ui/main_window.py` | 2699 | 109 | **분할 대상** — 아래 4 seams + shell |
-| `minint/control/pot_coordinator.py` | 762 | — | 후보 (POTManager 수명주기 + heal + 버스 발행 혼재) |
-| `minint/core/diagnostics/log_emitter_service.py` | 707 | — | 후보 (포매터 vs 빌더 vs 에러표준 3역할) |
-| `minint/workers/analyzer.py` | 482 | — | 보류 (단일 책임: 분석 — 길지만 응집) |
-| `minint/control/startup_coordinator.py` | 441 | — | 보류 (기동 판정 단일 책임) |
+| `minint/ui/main_window.py` | 5289 | 3934 | **분할 대상** — 아래 6 seams + shell |
+| `minint/ui/task_card_text.py` | 1382 | 1049 | **분할 대상** — 배치측 이관 (I-2') |
+| `minint/control/download_coordinator.py` | 1210 | 1024 | 제외 (G-1 신생·단일 책임 — G-5에서 재판정) |
+| `minint/core/media.py` | 1627 | 1016 | **분할 대상** — 표 조판 이관 (I-1') |
+| `minint/ui/log_console.py` | 1607 | 933 | 제외 (바 하회 — I-2 닫힘) |
+| `minint/control/pot_coordinator.py` | 655 | 479 | 제외 (바 하회 — H-1은 유지 판정만) |
+| `minint/core/diagnostics/log_emitter_service.py` | 717 | 547 | 제외 (바 하회 — H-2는 유지 판정만) |
+| `minint/ui/components/format_picker_overlay.py` | 882 | 706 | 제외 (바 하회) |
+| `minint/pipeline/target_downloader/youtube_vod.py` | 866 | 692 | 제외 (바 하회) |
 
-### MainWindow seams (메서드 기준, 실측)
+> 2026-10-08 → 10-11 사이 main_window가 2699 → 5289로 불었다 (배치/ENTRY 플로우).
+> 구 seam 추정치(G-2~G-4 약 350줄)는 무효 — 아래 전부 재실측. win 잔여
+> 다운로드 메서드는 `DownloadCoordinator` 위임 껍데기라 shell 잔류가 정당.
 
-| Seam | 메서드군 | 규모 |
+### MainWindow seams (메서드 기준 실측, code 줄)
+
+| Seam | 메서드군 | code |
 |---|---|---|
-| G-STARTUP | `_start_update_check`·`_on_update_check_done`·`_start_first_run_provisioning`·`_start_repair_provisioning`·`_on_stale_found`·`_on_upgrade_done`·`_on_deps_failed`·`_retire_qthread`·`_drop_retired`·`_verify_payload_integrity`·`_retry_deps`·`_on_startup_unlocked`·`_ensure_gate_state` | ~450줄 |
-| G-ANALYZE | `run_analysis`·`_arm/_disarm_analysis_watchdog`·`_on_analysis_timeout`·`_maybe_retry_analysis`·`_run_pending_retry`·`_is_stale_analyze_signal`·`on_analyze_success/error`·`stop_analysis_anim`·`_ensure_pot_for_info`·`_preflight_deps_check`·`_platform_of_url` | ~350줄 |
-| G-PICK | `_start_pick_flow`·`_open_pick`·`_close_pick`·`_show_pick_menu`·`_on_pick_click/key`·`_refresh_pick_spec`·`_clear_pick_key_handler`·`_start_ids_for`·`_on_format_confirmed/cancelled`·`_spec_component_id`·`_replace_analysis_stream_spec`·`_submit_pick`·`_cancel_pick` | ~350줄 |
-| G-DOWNLOAD | `toggle_download`·`_start_download`·`_wait_pot_if_needed`·`on_download_finished`·`_on_bus_download_finished`·`abort_download`·`_esc_action`·`add_concise_task_separator` | ~250줄 |
-| G-SHELL (잔류) | init/setup·액션바 배선·버튼·다이얼로그·keyPress/closeEvent·로그 렌더 위임·버스 구독점 | ~800줄 |
+| G-ANALYZE | `_ensure_pot_for_info`·`_preflight_deps_check`·`_platform_of_url`·`_is_url_analyzed`·`run_analysis`·`_clear_analysis_progress_slot`·`stop_analysis_anim`·`_clear_analysis_status_later`·`_arm/_disarm_analysis_watchdog`·`_on_analysis_timeout`·`_maybe_retry_analysis`·`_run_pending_retry`·`_is_stale_analyze_signal`·`on_analyze_success`·`_seed_task_card_later`·`on_analyze_error`·`_retry_deps` | ~635 |
+| G-PICK-FMT | `_start_pick_flow`·`_open_pick`·`_close_pick`·`_task_pick_open`·`_pick_anchor_id`·`_task_matching_url`·`_show_pick_menu`·`_install_pick_devices`·`_on_pick_click/key`·`_note/remove_owned_spec`·`_refresh_pick_spec`·`_pick_first_url`·`_sync_pick_ids_to_tasks`·`_clear_pick_key_handler`·`_start_ids_for`·`_on_format_confirmed/cancelled`·`_spec_component_id`·`_replace_analysis_stream_spec`·`_submit/cancel_pick`·`_close_dl_batch` | ~656 |
+| G-PICK-ENTRY | `_open_batch_entry`·`_open_entry`·`_batch_pick_open`·`_refresh_batch_live`·`_close_pick_if_anchored`·`_batch_for_source_url`·`_entry_target_batch`·`_entry_anchor_ids`·`_show_entry_menu`·`_on_entry_key`·`_refresh_entry_spec`·`_on_entry_confirmed/cancelled` | ~434 |
+| G-CARD (신규) | `_on_task_card_click`·`_clear_task_hover`·`_on_task_hover`·`_on_card_action_requested`·`_on_batch_action`·`enqueue_urls_to_task_manager`·`pick_txt_from_path`·`_split_batch_lines`·`_wrap_confirmed_targets`·`_confirmed_playlist_context`·`_confirmed_entry_targets` | ~667 |
+| G-STARTUP | `_terminate_pot_server`·`_on_pot_work_tick`·`_poll_watchdogs`·`_verify_payload_integrity`·`_retire_qthread`·`_drop_retired`·`_start_update_check`·`_on_update_check_done`·`_start_first_run/repair_provisioning`·`_on_stale_found`·`_on_upgrade_done`·`_on_deps_failed`·`_on_pot_finished`·`_on_startup_unlocked`·`_ensure_gate_state` | ~217 |
+| G-RENDER (신규) | `_render_concise`·`_mirror_event_full`·`_mirror_full_log`·`append_concise_log`·`toggle_verbose_log`·`refresh_analysis_card`·`add_concise_task_separator` | ~323 |
+| G-SHELL (잔류) | init/setup/closeEvent·키/이벤트·`update_ui_state`·다운로드 위임 껍데기·버스 구독점 | ~1000 → G-5 판정 |
+
+### MainWindow seams (삭제 — §0 표로 통합, 2026-10-11)
 
 선행 사례: `ConciseLogConsole` (위젯을 받는 합성 클래스), `MediaController(view)` — 합성이지 믹스인이 아니다.
 
@@ -41,17 +53,22 @@
 - [x] **D-GOD-SEAM**: 분리 기제 결정 — 합성(도우미가 `win` 참조, `MediaController` 선례) vs 믹스인.
   Qt 소유권(QObject 부모·시그널)은 MainWindow에 잔류, 로직만 이전이 원칙. 결정 후 G-1~G-4 동일 기제. (합성 `DownloadCoordinator(main_window)` 확정)
 
-## Phase G — MainWindow 분할 (순서: 의존 적은 것부터)
+## Phase G — MainWindow 분할 (순서: 의존 적은 것부터, 2026-10-11 재편)
 
-- [x] **G-1 G-DOWNLOAD** (~250줄, 최소): 다운로드 흐름. 경계: `ctrl`·`console`·`action_bar`는 win 경유.
-  DoD: 전량 green + 수동 다운로드 1건 (성공·실패 각 1). -> `minint/control/download_coordinator.py` 이관 완료 (538줄 삭감).
-- [ ] **G-2 G-ANALYZE** (~350줄): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
+- [x] **G-1 G-DOWNLOAD**: `minint/control/download_coordinator.py` 이관 완료.
+- [ ] **G-2 G-ANALYZE** (code ~635 → `AnalyzeCoordinator`, ~800 raw): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
-- [ ] **G-3 G-PICK** (~350줄): 포맷 고르기 흐름. 주의: `_format_picker_controller` 수명 — win이 소유.
+- [ ] **G-3F G-PICK-FMT** (code ~656 → `PickFormatCoordinator`, ~850 raw): 포맷 표 수명·동기·확정. 주의: `_format_picker_controller` 수명 — win이 소유.
   DoD: pick 테스트 전량 + 수동 pick 1건.
-- [ ] **G-4 G-STARTUP** (~450줄, 최대): 기동·수급 오케스트레이션. 주의: `update_worker`·`_pot_manager` 생성 주체.
+- [ ] **G-3E G-PICK-ENTRY** (code ~434 → `PickEntryCoordinator`, ~600 raw): ENTRY 표·배치 selected 연동. 주의: `_entry_batch_id` 연결 — win이 소유.
+  DoD: entry/pick-anchor 테스트 전량 + 수동 [lst]→[sav] 1건.
+- [ ] **G-CARD** (code ~667 → `CardActionCoordinator`, ~850 raw, 신규): 카드 클릭·호버·액션·enqueue·txt/배치 타깃. 주의: PICK 진입점 호출 — G-3F/E 먼저 (위임 안정).
+  DoD: click/hover/anchor 테스트 전량 + 수동 버튼 전수.
+- [ ] **G-4 G-STARTUP** (code ~217 → `StartupCoordinator`, ~350 raw): 기동·수급·업데이트 스레드. 주의: `update_worker`·`_pot_manager` 생성 주체 + Qt 소유권은 win 잔류 (D-GOD-SEAM).
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
-- [ ] **G-5 G-SHELL 확정**: 잔류 ~800줄이 shell인지 제2 god인지 판정. shell이면 완료 선언, 아니면 G-6 분기.
+- [ ] **G-RENDER** (code ~323 → `ConciseRenderService`, ~450 raw, 신규): `_render_concise` + 미러 + verbose 토글 + 분석 카드 + 구분자. consumers가 다 굳은 뒤 마지막에 (이중 손댐 방지).
+  DoD: render/concise/separator 테스트 전량.
+- [ ] **G-5 G-SHELL 확정**: 잔류 ~1000 code가 shell인지 제2 god인지 판정. shell이면 완료 선언, 아니면 G-6 분기. `download_coordinator` 재판정 병행.
 
 ---
 
@@ -68,16 +85,24 @@
   - `TuiGridOverlay` QPainter 정수 픽셀 세로선 연동
   - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
 
-## Phase H — 후보 판정 (G-5 후)
+## Phase H — 유지 판정 (2026-10-11: 바 하회로 전원 유지, G-5에서 재판정 없이 종결)
 
-- [ ] **H-1**: `pot_coordinator.py` (762) — 수명주기/heal/버스 3역할 분리 여부.
-- [ ] **H-2**: `log_emitter_service.py` (707) — 포매터/빌더/에러표준 3역할 분리 여부.
-- [ ] 제외 가능 — "길지만 응집"이면 잘라내지 않는다 (G10 층위 API 패턴).
+- [x] **H-1**: `pot_coordinator.py` (code 479) — 유지. 길지만 응집이면 자르지 않는다.
+- [x] **H-2**: `log_emitter_service.py` (code 547) — 유지.
+- [x] **H-3**: `download_coordinator.py` (code 1024) — G-1 신생·단일 책임이라 유지. G-5에서만 재판정.
 
-## Phase I — 1000줄 초과 분할 (2026-10-09 실측)
+## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
 
-- [ ] **I-1**: `core/media.py` (1286) — seams: ①코덱/랭크/itag ②분석 카드 ③포맷 표 ④ENTRY 표 ⑤파일 처리. ③④ 표 조판 묶어 3분할. 주의: 테스트가 `minint.core.media` 직접 참조 — re-export 정리 병행.
-- [ ] **I-2**: `ui/log_console.py` (1271) — seams: GridTextEdit(+userData/hover) / ConciseLogConsole / 순수헬퍼(예산·절단·spans, Qt 의존이라 ui 잔류).
+- [ ] **I-1'**: `core/media.py` (code 1016) — 표 조판만 `core/media_tables.py`로
+  (M-TABLES ~368 + M-ENTRY ~77 + 공유 행헬퍼, ~520 code). M-FORMAT(~242)·
+  M-ANALYSIS(~148)·M-FILE(~108)은 잔류 (~570 code). 테스트의
+  `minint.core.media` 직접 참조는 re-export shim으로 유지.
+  DoD: media/pick/entry/spec 계열 테스트 전량.
+- [ ] **I-2'**: `ui/task_card_text.py` (code 1049) — 배치측만
+  `ui/task_card_batch.py`로 (T-BATCH ~478, ~550 code). 단일+공유 잔류
+  (~570 code). `task_card_text`에서 re-export.
+  DoD: task_card_* 테스트 전량.
+- [x] **I-2 구안 닫힘**: `ui/log_console.py` (code 933) — 바 하회로 분할 취소.
 - [ ] 제외 — `scripts/heal_matrix.py` (1671): 단일 목적 E2E 드라이버, 정책 범위 `minint/` 한정.
 
 ---
