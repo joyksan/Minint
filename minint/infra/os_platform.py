@@ -174,11 +174,37 @@ def reveal_in_file_manager(path: str) -> None:
     elif is_macos():
         import subprocess as _sp
 
-        _sp.Popen(["open", path])
+        # 파일은 -R(선택 노출) — 그냥 open은 기본 앱으로 실행해버린다
+        # (완료 카드 [/]가 폴더 대신 영상을 재생하던 원인).
+        if _os.path.isfile(target):
+            _sp.Popen(["open", "-R", target])
+        else:
+            _sp.Popen(["open", target])
     else:
         import subprocess as _sp
 
         _sp.Popen(["xdg-open", path])
+
+
+def play_file(path: str) -> None:
+    """파일을 기본 앱으로 실행 — 크로스플랫폼 `os.startfile` 대체.
+
+    `os.startfile`은 Windows 전용이라 macOS/Linux에서 AttributeError로
+    죽는다 (완료 카드 [>] 무반응의 원인). 여기로 일원화한다.
+    """
+    import os as _os
+
+    target = _os.path.normpath(_os.path.abspath(path))
+    if is_windows():
+        _os.startfile(target)
+    elif is_macos():
+        import subprocess as _sp
+
+        _sp.Popen(["open", target])
+    else:
+        import subprocess as _sp
+
+        _sp.Popen(["xdg-open", target])
 
 
 def attach_to_parent_lifecycle(proc) -> bool:

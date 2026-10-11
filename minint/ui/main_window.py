@@ -1303,7 +1303,9 @@ class MainWindow(QMainWindow):
         elif action == "play":
             if task.file_path and os.path.exists(task.file_path):
                 try:
-                    os.startfile(task.file_path)
+                    from minint.infra.os_platform import play_file
+
+                    play_file(task.file_path)
                 except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
                     pass
         elif action == "options" and task.url:
