@@ -124,6 +124,9 @@ class GridTextEdit(QTextEdit):
         self._grid_overlay = None
         # pick 표 클릭 콜백 — MainWindow가 설정/해제. (pos) -> bool, 소비 시 True.
         self.pick_click_handler = None
+        # press 위치 — release가 같은 pick 행이면 클릭(토글), 벗어나면 드래그(선택).
+        # press에서 토글하면 드래그 시작이 오토글이 되고 선택 앵커가 안 생긴다.
+        self._pick_press_pos = None
         # 태스크 카드 4행 클릭 콜백 — MainWindow가 설정. (pos) -> bool, 소비 시 True.
         self.task_click_handler = None
         # 태스크 카드 4행 호버 콜백 — MainWindow가 설정. (pos) -> 구역 안이면 True.
@@ -150,6 +153,15 @@ class GridTextEdit(QTextEdit):
         handler = getattr(self, "pick_click_handler", None)
         if handler is not None and event.button() == Qt.MouseButton.LeftButton:
             try:
+                # 데이터행 press는 기록만 — 토글은 release가 같은 행일 때.
+                # super()는 살려 선택 앵커를 남긴다 (드래그 선택 가능).
+                # 비데이터행은 종전대로 즉시 핸들러 (False면 아래 super로).
+                if self._pick_row_at(event.pos()) is not None:
+                    from PySide6.QtCore import QPoint
+                    self._pick_press_pos = QPoint(event.pos())
+                    super().mousePressEvent(event)
+                    event.accept()
+                    return
                 if handler(event.pos()):
                     event.accept()
                     return
@@ -198,6 +210,45 @@ class GridTextEdit(QTextEdit):
                 self.viewport().unsetCursor()
         except Exception:  # noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음
             pass
+
+    def _pick_row_at(self, pos):
+        """viewport 좌표의 pick 행 번호 — 데이터행 아니면 None."""
+        try:
+            cursor = self.cursorForPosition(pos)
+            block = cursor.block()
+            if not block.isValid():
+                return None
+            return getattr(block.userData(), "row_index", None)
+        except Exception:  # noqa: BLE001 — 조회 실패는 비데이터행 취급
+            return None
+
+    def mouseReleaseEvent(self, event):
+        press_pos = getattr(self, "_pick_press_pos", None)
+        self._pick_press_pos = None
+        handler = getattr(self, "pick_click_handler", None)
+        # [클릭 vs 드래그] press와 같은 pick 행에서 손을 떼야 토글.
+        # 벗어났으면 드래그 — 선택만 확정하고 토글 없음.
+        # 더블클릭은 press·release가 두 번이라 토글이 상쇄되고 단어 선택만 남는다.
+        if (press_pos is not None and handler is not None
+                and event.button() == Qt.MouseButton.LeftButton):
+            try:
+                from PySide6.QtWidgets import QApplication
+
+                moved = (event.pos() - press_pos).manhattanLength()
+                if moved <= QApplication.startDragDistance():
+                    ri_press = self._pick_row_at(press_pos)
+                    if ri_press is not None and ri_press == self._pick_row_at(event.pos()):
+                        super().mouseReleaseEvent(event)
+                        try:
+                            if handler(event.pos()):
+                                event.accept()
+                                return
+                        except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                            pass
+                        return
+            except Exception:  # noqa: BLE001, S110 — 판정 실패는 기본 동작
+                pass
+        super().mouseReleaseEvent(event)
 
     def _extract_target_path(self, block) -> str | None:
         """클릭 블록의 원자 참조를 조회한다 (B2).
