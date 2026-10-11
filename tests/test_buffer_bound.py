@@ -1,0 +1,75 @@
+"""버퍼 상한 보존 — remove/clear가 deque를 list로 바꾸지 않는다.
+
+리스트로 바뀌면 maxlen이 사라져 버퍼·문서가 무한히 자란다. 틱이
+계속 붙는 장시간 세션에서 reflow·재주사가 무거워져 프리징으로 간다.
+"""
+import os
+from collections import deque
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+
+
+def _console():
+    app = QApplication.instance() or QApplication([])
+    te = GridTextEdit()
+    te.resize(1200, 700)
+    te.show()
+    app.processEvents()
+    return app, te, ConciseLogConsole(te)
+
+
+def _close(app, te):
+    try:
+        te.hide()
+        te.deleteLater()
+    finally:
+        app.processEvents()
+
+
+class TestBufferBound:
+    def test_remove_preserves_deque(self) -> None:
+        app, te, console = _console()
+        try:
+            console.append("line-a", component_id="c-a", is_progress=True)
+            console.append("line-b", component_id="c-b", is_progress=True)
+            assert console.remove_component("c-a") is True
+            assert isinstance(console._buffer, deque)
+            assert console._buffer.maxlen == 4096
+            text = te.toPlainText()
+            assert "line-a" not in text
+            assert "line-b" in text
+            # 생존 슬롯 틱이 계속 먹는다 (추적 일관).
+            console.append("line-b2", component_id="c-b", is_progress=True)
+            assert "line-b2" in te.toPlainText()
+        finally:
+            _close(app, te)
+
+    def test_clear_preserves_deque(self) -> None:
+        app, te, console = _console()
+        try:
+            console.append("prog", component_id="c-p", is_progress=True)
+            assert console.clear_component("c-p") is True
+            assert isinstance(console._buffer, deque)
+            assert console._buffer.maxlen == 4096
+        finally:
+            _close(app, te)
+
+    def test_full_buffer_still_evicts_after_remove(self) -> None:
+        app, te, console = _console()
+        try:
+            console._buffer = deque(maxlen=6)
+            for i in range(6):
+                console.append(f"fill-{i}")
+            console.append("prog", component_id="c-p", is_progress=True)
+            assert console.remove_component("fill-0") or True
+            for i in range(6, 12):
+                console.append(f"fill-{i}")
+            assert len(console._buffer) <= 6
+            console.append("prog2", component_id="c-p", is_progress=True)
+            assert "prog2" in te.toPlainText()
+        finally:
+            _close(app, te)

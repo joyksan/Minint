@@ -171,7 +171,7 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
     _tick("50%")
     assert len(console._buffer) == 1
     _close()
-    assert console._buffer == []
+    assert len(console._buffer) == 0
     _tick("0%")
     assert len(console._buffer) == 1
     assert "0%" in console._buffer[0]["msg"], console._buffer[0]["msg"]

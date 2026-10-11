@@ -614,6 +614,20 @@ class ConciseLogConsole:
         except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
             return False
 
+    def _buffer_retain(self, keep) -> None:
+        """조건 유지 필터 — deque 상한을 보존한다.
+
+        리스트로 바꿔치면 maxlen이 사라져 버퍼·문서가 무한히 자란다.
+        틱이 계속 붙는 장시간 세션에서 reflow·재주사가 무거워져
+        버벅임→프리징으로 간다 (버퍼·틱 충돌).
+        """
+        buf = self._buffer
+        if isinstance(buf, deque):
+            self._buffer = deque(
+                (e for e in buf if keep(e)), maxlen=buf.maxlen or 4096)
+        else:
+            self._buffer = [e for e in buf if keep(e)]
+
     def remove_component(self, component_id: str) -> bool:
         """component_id 엔트리 제거 (버퍼+화면) — 다음 표시는 끝에서 새로 난다.
 
@@ -624,7 +638,7 @@ class ConciseLogConsole:
         if not component_id:
             return False
         before = len(self._buffer)
-        self._buffer = [e for e in self._buffer if e.get("component_id") != component_id]
+        self._buffer_retain(lambda e: e.get("component_id") != component_id)
         if len(self._buffer) == before:
             return False
         self._progress_lines.pop(component_id, None)
@@ -643,7 +657,7 @@ class ConciseLogConsole:
         if not component_id or component_id not in self._progress_lines:
             return False
         self._progress_lines.pop(component_id, None)
-        self._buffer = [e for e in self._buffer if e.get("component_id") != component_id]
+        self._buffer_retain(lambda e: e.get("component_id") != component_id)
         self._rebuild_progress_index()
         self.reflow()
         return True

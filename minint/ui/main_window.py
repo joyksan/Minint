@@ -2979,6 +2979,19 @@ class MainWindow(QMainWindow):
                 update_task_bar,
             )
 
+            # [좀비 틱 차단] enrich (n/N)은 raw 버스(지연)와 결과 신호(즉시)의
+            # 순서가 역전될 수 있다 — 결과보다 늦게 도착한 틱이 제거된 슬롯을
+            # 되살려 히스토리에 남긴다 (실측: analyzing (9/9) 잔류).
+            # 정상 틱은 분석 중에만 오므로 analyzing이 아니면 버린다.
+            if getattr(event, "component_id", None) == "analysis-progress":
+                try:
+                    _analyzing = bool(
+                        getattr(getattr(self, "ctrl", None), "analyzing", False)
+                    )
+                except Exception:  # noqa: BLE001 — 조회 실패 시 통과(안전측)
+                    _analyzing = True
+                if not _analyzing:
+                    return None
             cid = getattr(event, "component_id", None)
             tid = task_id_from_slot(cid)
             if tid is not None:

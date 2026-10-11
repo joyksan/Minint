@@ -91,7 +91,7 @@ def test_close_slot_removes_progress_without_line():
     closer.close_slot = True
     closer.component_id = "dl_progress"
     lm.render_concise(fake, closer, False)
-    assert console._buffer == []
+    assert len(console._buffer) == 0
     # 미추적 슬롯 닫기도 조용함
     lm.render_concise(fake, closer, False)
-    assert console._buffer == []
+    assert len(console._buffer) == 0

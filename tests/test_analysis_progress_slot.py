@@ -1,5 +1,33 @@
 """S5 — analyzing enrich (n/N) 단일 슬롯 + 종료 시 제거."""
 from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from minint.ui.main_window import MainWindow
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def win(qapp):
+    with patch.object(MainWindow, "_start_update_check", lambda self: None):
+        w = MainWindow()
+        if hasattr(w, "_pot_manager") and w._pot_manager:
+            w._pot_manager.ensure_ready = lambda *a, **k: None
+        try:
+            yield w
+        finally:
+            if hasattr(w, "_pot_manager") and w._pot_manager:
+                w._pot_manager.cancel()
+            w._on_destroyed_unsubscribe()
+            w.hide()
+            w.deleteLater()
+            qapp.processEvents()
 
 
 def _worker():
@@ -57,3 +85,62 @@ def test_clear_removes_progress_slot():
     )
     MainWindow._clear_analysis_progress_slot(fake)
     assert removed == ["analysis-progress"]
+
+
+class TestZombieTick:
+    """결과보다 늦게 도착한 enrich 틱은 슬롯을 되살리지 않는다."""
+
+    def _tick(self, msg="(9/9)"):
+        from minint.core.diagnostics.log_event import LogEvent
+
+        return LogEvent(
+            stage="ANAL", status="RUN", scope="YT",
+            msg=f"analyzing... {msg}",
+            is_status=True, is_progress=True,
+            component_id="analysis-progress",
+        )
+
+    def test_late_tick_after_success_is_dropped(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        win.show()
+        qapp.processEvents()
+        try:
+            win.ctrl._set_analyzing(True)
+            win._render_concise(self._tick("(8/9)"), True, False)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "8/9" in win.console.te.toPlainText()
+            # 성공 — 슬롯 제거 (on_analyze_success 경로와 동일 순서).
+            win.ctrl._set_analyzing(False)
+            win._clear_analysis_progress_slot()
+            qapp.processEvents()
+            assert "8/9" not in win.console.te.toPlainText()
+            # 결과보다 늦게 도착한 좀비 틱 — 부활 금지.
+            win._render_concise(self._tick("(9/9)"), True, False)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "9/9" not in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_tick_while_analyzing_applies(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        win.show()
+        qapp.processEvents()
+        try:
+            win.ctrl._set_analyzing(True)
+            win._render_concise(self._tick("(3/9)"), True, False)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert "3/9" in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
