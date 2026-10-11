@@ -584,7 +584,12 @@ def test_late_bus_result_after_finished_is_processed(qapp):
                     QTest.qWait(100)
                     raw_mod.flush(timeout=2.0)
                 assert any("pl" in str(getattr(e, "msg", "")) for e in got)
-                assert "pl" not in win.te_concise.toPlainText()
+                # [배치 헤드] 목록 성공은 배치 카드로 표기된다 (침묵 금지).
+                deadline = time.monotonic() + 5.0
+                while "pl" not in win.te_concise.toPlainText() and time.monotonic() < deadline:
+                    QTest.qWait(100)
+                    raw_mod.flush(timeout=2.0)
+                assert "pl" in win.te_concise.toPlainText()
             finally:
                 try:
                     raw_mod.unsubscribe_full(_full_cb)

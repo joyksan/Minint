@@ -980,16 +980,13 @@ class MainWindow(QMainWindow):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
             from minint.ui.task_card_text import (
-                _is_list_task,
                 batch_hit,
                 batch_noop,
                 batch_visual_state,
                 hit_button,
-                list_hit_button,
                 noop_actions,
                 render_batch_button_row,
                 render_button_row,
-                render_list_button_row,
             )
 
             te = self.te_concise
@@ -1027,14 +1024,9 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return False
-            if _is_list_task(task):
-                if block.text() != render_list_button_row(task.state):
-                    return False
-                action = list_hit_button(task.state, cursor.positionInBlock())
-            else:
-                if block.text() != render_button_row(task.state):
-                    return False
-                action = hit_button(task.state, cursor.positionInBlock())
+            if block.text() != render_button_row(task.state):
+                return False
+            action = hit_button(task.state, cursor.positionInBlock())
             if action is None:
                 return False
             if action in noop_actions(task.state):
@@ -1102,14 +1094,11 @@ class MainWindow(QMainWindow):
                 task_id_from_slot,
             )
             from minint.ui.task_card_text import (
-                _is_list_task,
                 batch_button_zones,
                 batch_visual_state,
                 button_zones,
-                list_button_zones,
                 render_batch_button_row,
                 render_button_row,
-                render_list_button_row,
                 tooltip_for,
             )
 
@@ -1139,18 +1128,13 @@ class MainWindow(QMainWindow):
                         tid = task_id_from_slot(cid)
                         if tid is not None:
                             task = self.task_manager.get_task(tid)
-                            if task is not None:
-                                if _is_list_task(task):
-                                    ok = row == render_list_button_row(task.state)
-                                    zones = list_button_zones(task.state)
-                                else:
-                                    ok = row == render_button_row(task.state)
-                                    zones = button_zones(task.state)
-                                if ok:
-                                    for i, (action, start, end) in enumerate(zones):
-                                        if start <= off < end:
-                                            hit = (cid, i, action, row[start:end])
-                                            break
+                            if task is not None and row == render_button_row(task.state):
+                                for i, (action, start, end) in enumerate(
+                                    button_zones(task.state)
+                                ):
+                                    if start <= off < end:
+                                        hit = (cid, i, action, row[start:end])
+                                        break
             key = (hit[0], hit[1]) if hit is not None else None
             if key == getattr(self, "_hover_key", None):
                 return key is not None
@@ -1279,45 +1263,15 @@ class MainWindow(QMainWindow):
                     os.startfile(task.file_path)
                 except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
                     pass
-        elif action in ("options", "select") and task.url:
-            # 목록([sel])·포맷([fmt]) 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
-            # 목록은 ENTRY를 연다: 태스크 보유분 우선, 없으면 현 분석분,
-            # 그것도 없으면 재분석 체이닝 (다음 [sel]에).
+        elif action == "options" and task.url:
+            # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
             try:
                 if self.get_current_app_state() == AppState.PICKING:
                     self._cancel_pick()
                     return
             except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
                 pass
-            try:
-                from minint.core.url_normalizer import is_playlist_url
-
-                _is_list = (
-                    task.kind in ("playlist", "page", "txt")
-                    or action == "select"
-                    or is_playlist_url(task.url)
-                )
-            except Exception:  # noqa: BLE001 — 판별 실패 시 포맷 경로
-                _is_list = action == "select"
-            if _is_list:
-                try:
-                    _entries = list(task.entries or [])
-                    _expanded = dict(task.expanded or {})
-                    if not _entries:
-                        _data = getattr(self, "extracted_data", None) or {}
-                        _base = getattr(self, "base_anim_url", "") or ""
-                        if (_data.get("is_playlist") and _data.get("entries")
-                                and _base and (task.url == _base or _base in task.url or task.url in _base)):
-                            _entries = list(_data.get("entries") or [])
-                            _expanded = dict(_data.get("expanded") or {})
-                    if _entries:
-                        self._open_entry({"entries": _entries, "expanded": _expanded})
-                    else:
-                        self.action_bar.url_input.setText(task.url)
-                        self.run_analysis()
-                except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
-                    pass
-            elif hasattr(self, "_start_pick_flow"):
+            if hasattr(self, "_start_pick_flow"):
                 try:
                     self._start_pick_flow(task.url)
                 except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
@@ -1381,6 +1335,18 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
                 pass
         elif action == "select":
+            # [목록 ENTRY] 배치 보유 entries로 연다 (제목·시간 보존).
+            # 없으면(구 배치) 멤버 URL로 폴백한다.
+            try:
+                _bent = list(getattr(batch, "entries", None) or [])
+                if _bent:
+                    self._open_entry({
+                        "entries": _bent,
+                        "expanded": dict(getattr(batch, "expanded", None) or {}),
+                    })
+                    return
+            except Exception:  # noqa: BLE001, S110 — 보유분 실패 시 폴백
+                pass
             try:
                 urls = [t.url for t in members if t.url]
                 if urls:
@@ -2534,6 +2500,8 @@ class MainWindow(QMainWindow):
             if hasattr(self, "task_manager"):
                 url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
                 info = data.get("info") or {}
+                entries = list(data.get("entries") or [])
+                expanded = dict(data.get("expanded") or {})
                 try:
                     from minint.core.url_normalizer import (
                         is_playlist_url,
@@ -2541,45 +2509,52 @@ class MainWindow(QMainWindow):
                     )
 
                     _is_pl = is_playlist_url(url)
-                except Exception:  # noqa: BLE001 — 판별 실패 시 페이지로
+                except Exception:  # noqa: BLE001
                     _is_pl = False
-                for t in self.task_manager.list_tasks():
-                    if not t.url or not url:
-                        continue
-                    if t.url == url or (t.url in url or url in t.url):
-                        t.title = str(info.get("title") or data.get("title") or t.title or "")
-                        t.author = str(info.get("uploader") or t.author or "")
-                        t.platform = str(
-                            self._platform_of_url(url)
-                            if hasattr(self, "_platform_of_url")
-                            else (t.platform or "")
-                        )
-                        t.kind = "playlist" if _is_pl else "page"
-                        try:
-                            t.page_tab = "" if _is_pl else page_tab_kind(url)
-                        except Exception:  # noqa: BLE001 — 탭 실패 시 빈값
-                            t.page_tab = ""
-                        t.info = dict(info)
-                        try:
-                            t.entries = list(data.get("entries") or [])
-                            t.expanded = dict(data.get("expanded") or {})
-                        except Exception:  # noqa: BLE001, S110 — 목록 실패 시 빈값
-                            pass
-                        if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
-                            try:
-                                t.transition_to(TaskState.READY)
-                            except InvalidStateTransitionError:
-                                t.state = TaskState.READY
-                            self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
-                        try:
-                            from PySide6.QtCore import QTimer
+                kind = "playlist" if _is_pl else "page"
+                try:
+                    tab = "" if _is_pl else page_tab_kind(url)
+                except Exception:  # noqa: BLE001
+                    tab = ""
+                title = str(info.get("title") or data.get("title") or url)
+                try:
+                    platform = str(
+                        self._platform_of_url(url)
+                        if hasattr(self, "_platform_of_url")
+                        else ""
+                    )
+                except Exception:  # noqa: BLE001
+                    platform = ""
+                # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
+                try:
+                    for t in list(self.task_manager.list_tasks()):
+                        if not t.url or not url:
+                            continue
+                        if t.url == url or (t.url in url or url in t.url):
+                            self.task_manager.remove_task(t.task_id)
+                except Exception:  # noqa: BLE001, S110
+                    pass
+                # [목록 배치 헤드] 멤버 없이 배치만 — 표시 SSOT.
+                # 멤버 태스크는 다운로드 기동 때 만든다.
+                try:
+                    from minint.ui.task_card_console import seed_batch_card
 
-                            _tid = t.task_id
-                            QTimer.singleShot(
-                                0, lambda _tid=_tid: self._seed_task_card_later(_tid)
-                            )
-                        except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-                            pass
+                    bid = self.task_manager.create_batch(
+                        [],
+                        title=title,
+                        source_url=url,
+                        kind=kind,
+                        platform=platform,
+                        page_tab=tab,
+                        entries=entries,
+                        expanded=expanded,
+                        selected=[],
+                    )
+                    batch = self.task_manager.get_batch(bid)
+                    if batch is not None:
+                        seed_batch_card(self.console, batch, [])
+                except Exception:  # noqa: BLE001, S110
+                    pass
             self.update_ui_state()
             return
         if getattr(self, "_pick_pending", False):
@@ -3816,30 +3791,29 @@ class MainWindow(QMainWindow):
                         _t.kind = _kinds[_t.url]
         except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
             pass
+        # [S3] 확정 선택을 목록 배치에 반영 — 분자·duration 동적 연동.
+        # base 분석 URL의 source_url 배치를 찾아 selected(평탄 URL)를 쓴다.
         try:
             if hasattr(self, "task_manager"):
-                from minint.ui.task_card_console import refresh_task_card
+                from minint.ui.task_card_console import refresh_batch_card
 
                 _curl = getattr(self, "base_anim_url", "") or ""
                 _sel_urls = [str(u or "") for u in (durls or []) if u]
-                for _lt in self.task_manager.list_tasks():
-                    if not _lt.url or not _curl:
+                for _b in list(self.task_manager._batches.values()):
+                    _src = getattr(_b, "source_url", "") or ""
+                    if not _src or not _curl:
                         continue
-                    if not (_lt.url == _curl or (_lt.url in _curl or _curl in _lt.url)):
-                        continue
-                    try:
-                        _is_list = str(getattr(_lt, "kind", "") or "").strip().lower() in (
-                            "playlist", "page", "txt")
-                    except Exception:  # noqa: BLE001 — 판정 실패 시 건너뜀
-                        continue
-                    if not _is_list:
+                    if not (_src == _curl or (_src in _curl or _curl in _src)):
                         continue
                     try:
-                        _lt.selected = list(_sel_urls)
+                        _b.selected = list(_sel_urls)
                     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                         pass
                     try:
-                        refresh_task_card(self.console, _lt)
+                        refresh_batch_card(
+                            self.console, _b,
+                            self.task_manager.batch_members(_b.batch_id),
+                        )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
         except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음

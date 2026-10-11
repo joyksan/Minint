@@ -375,36 +375,10 @@ class TestHoverChain:
 
 
 class TestListClickChain:
-    def test_sel_button_dispatches_select(self, qapp) -> None:
-        from minint.ui.task_card_text import render_list_button_row
-
-        task = _task(kind="playlist", state=TaskState.READY)
-        task.title = "PL"
-        te = _seeded_te(task)
-        try:
-            calls: list = []
-            _fake_win(te, task, calls)
-            row = render_list_button_row(task.state)
-            _click(te, row.index("[sel]") + 1, row)
-            assert calls == [("select", task.task_id)]
-        finally:
-            _close_te(te)
-
-    def test_sel_hover_tooltip(self, qapp) -> None:
-        from PySide6.QtWidgets import QToolTip
-
-        from minint.ui.task_card_text import render_list_button_row
-
-        task = _task(kind="playlist", state=TaskState.READY)
-        task.title = "PL"
-        te, console = _seeded_hover_te(task, qapp)
-        try:
-            _fake_hover_win(te, task, console)
-            row = render_list_button_row(task.state)
-            _hover(te, row.index("[sel]") + 1, row)
-            assert QToolTip.text() == "Select entries"
-        finally:
-            from PySide6.QtWidgets import QToolTip as _QTT
-
-            _QTT.hideText()
-            _close_te(te)
+    def test_single_row_has_no_select_zone(self, qapp) -> None:
+        task = _task(state=TaskState.READY)
+        zones = button_zones(task.state)
+        assert "select" not in [a for a, _s, _e in zones]
+        row = render_button_row(task.state)
+        assert "[sel]" not in row
+        assert "[fmt]" in row

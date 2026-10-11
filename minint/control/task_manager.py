@@ -129,6 +129,12 @@ class TaskManager(QObject):
         source_url: str = "",
         v_id: str = "auto",
         a_id: str = "auto",
+        kind: str = "",
+        platform: str = "",
+        page_tab: str = "",
+        entries: list | None = None,
+        expanded: dict | None = None,
+        selected: list | None = None,
     ) -> str:
         """배치 그룹 생성 — 멤버 순서가 배치 순서다. batch_id 반환."""
         batch = BatchGroup(
@@ -137,6 +143,12 @@ class TaskManager(QObject):
             member_ids=list(member_ids),
             v_id=v_id,
             a_id=a_id,
+            kind=kind,
+            platform=platform,
+            page_tab=page_tab,
+            entries=list(entries or []),
+            expanded=dict(expanded or {}),
+            selected=list(selected or []),
         )
         self._batches[batch.batch_id] = batch
         for tid in batch.member_ids:

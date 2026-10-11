@@ -230,7 +230,7 @@ class TestPlaylistCard:
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
 
-    def test_success_seeds_playlist_card_no_table(self, win, qapp) -> None:
+    def test_success_creates_batch_head_no_table(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
         from minint.core.diagnostics import log_emitter_service as log_emitter
@@ -253,26 +253,35 @@ class TestPlaylistCard:
         QTest.qWait(200)
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
-        assert task.state == TaskState.READY
-        assert task.kind == "playlist"
+        assert not [t for t in win.task_manager.list_tasks() if t.url == url]
+        batches = [
+            b for b in win.task_manager._batches.values() if b.source_url == url
+        ]
+        assert len(batches) == 1
+        batch = batches[0]
+        assert batch.kind == "playlist"
+        assert len(batch.entries) == 2
         assert getattr(win, "_format_picker_controller", None) is None
         text = win.console.te.toPlainText()
         assert "PL Title" in text
         assert "analyzing" not in text
         assert "PLAYLIST" in text
+        assert "[sel]" in text
 
-    def test_page_fill_sets_tab_and_entries(self, win, qapp) -> None:
+    def test_page_creates_batch_with_tab(self, win, qapp) -> None:
         url = "https://www.youtube.com/@nbuna/videos"
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         self._analyze(win, url)
         win.on_analyze_success(self._pl_data())
         qapp.processEvents()
-        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
-        assert task.kind == "page"
-        assert task.page_tab == "videos"
-        assert len(task.entries) == 2
+        batches = [
+            b for b in win.task_manager._batches.values() if b.source_url == url
+        ]
+        assert len(batches) == 1
+        assert batches[0].kind == "page"
+        assert batches[0].page_tab == "videos"
+        assert "VIDEOS" in win.console.te.toPlainText()
 
     def test_busy_picker_kept(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
@@ -312,7 +321,7 @@ class TestPlaylistCard:
         finally:
             win.ctrl.end_download()
 
-    def test_fmt_on_playlist_task_opens_entry_when_current(self, win, qapp) -> None:
+    def test_batch_sel_opens_entry_from_batch(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
             EntryPickerController,
         )
@@ -323,9 +332,11 @@ class TestPlaylistCard:
         self._analyze(win, url)
         win.on_analyze_success(self._pl_data())
         qapp.processEvents()
-        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        batch = next(
+            b for b in win.task_manager._batches.values() if b.source_url == url
+        )
         try:
-            win._on_card_action_requested("options", task.task_id)
+            win._on_batch_action("select", batch.batch_id)
             qapp.processEvents()
             assert isinstance(
                 win._format_picker_controller, EntryPickerController
@@ -333,25 +344,6 @@ class TestPlaylistCard:
             assert "V1" in win.console.te.toPlainText()
         finally:
             win._close_pick()
-
-    def test_fmt_on_stale_playlist_task_reanalyzes(self, win, qapp, monkeypatch) -> None:
-        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
-        other = "https://youtu.be/aaa111BBB22"
-        t = DownloadTask(url=url, task_id="t_pl", state=TaskState.READY)
-        t.kind = "playlist"
-        win.task_manager.add_task(t, auto_start=False)
-        win.action_bar.url_input.setText(other)
-        win.action_bar._analyze_timer.stop()
-        win.base_anim_url = other
-        win.extracted_data = {"info": {"title": "Other"}, "v_list": [], "a_list": []}
-        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
-        spawned: list = []
-        monkeypatch.setattr(
-            win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
-        )
-        win._on_card_action_requested("options", t.task_id)
-        assert spawned and spawned[0][0] == url
-        assert getattr(win, "_format_picker_controller", None) is None
 
 
 class TestPickerHruleOverlay:
@@ -542,63 +534,26 @@ class TestPickTargetsSurviveOpen:
             win._close_pick()
 
 
-class TestSelectDispatch:
-    def _list_task(self, win):
-        t = DownloadTask(
-            url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
-            task_id="t_sel",
-            state=TaskState.READY,
-        )
-        t.title = "PL"
-        t.kind = "playlist"
-        t.entries = [
-            {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 60},
-        ]
-        win.task_manager.add_task(t, auto_start=False)
-        return t
-
-    def test_select_opens_entry_from_held_entries(self, win, qapp) -> None:
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
-
-        t = self._list_task(win)
-        try:
-            win._on_card_action_requested("select", t.task_id)
-            qapp.processEvents()
-            assert isinstance(
-                win._format_picker_controller, EntryPickerController
-            )
-            assert "V1" in win.console.te.toPlainText()
-        finally:
-            win._close_pick()
-
-    def test_select_without_entries_reanalyzes(self, win, qapp, monkeypatch) -> None:
-        t = self._list_task(win)
-        t.entries = []
-        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
-        spawned: list = []
-        monkeypatch.setattr(
-            win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
-        )
-        win._on_card_action_requested("select", t.task_id)
-        assert spawned and spawned[0][0] == t.url
-
-
 class TestConfirmRefreshesSelection:
     def test_confirm_sets_selected_and_card(self, win, qapp) -> None:
-        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
-        t = DownloadTask(url=url, task_id="t_csel", state=TaskState.READY)
-        t.title = "PL"
-        t.kind = "playlist"
-        t.entries = [
-            {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
-            {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
-        ]
-        win.task_manager.add_task(t, auto_start=False)
-        from minint.ui.task_card_console import seed_task_card
+        from minint.ui.task_card_console import seed_batch_card
 
-        seed_task_card(win.console, t)
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
+        bid = win.task_manager.create_batch(
+            [],
+            title="PL",
+            source_url=url,
+            kind="playlist",
+            platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
+                {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
+            ],
+            expanded={},
+            selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = url
         win._on_entry_confirmed(
@@ -606,5 +561,5 @@ class TestConfirmRefreshesSelection:
               "kind": "video", "duration": 3600}]
         )
         qapp.processEvents()
-        assert t.selected == ["https://youtu.be/aaa111BBB22"]
+        assert batch.selected == ["https://youtu.be/aaa111BBB22"]
         assert "1 selected" in win.console.te.toPlainText()

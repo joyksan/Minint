@@ -36,6 +36,8 @@ class BatchGroup:
     카드는 배치당 1장(`card_batch_{id}#l1..4`). 멤버는 상태 추적용으로만
     존재하고 화면은 배치 카드가 소유한다. [R] 리스폰은 실패 멤버 + 보관
     포맷(v_id/a_id)으로 새 배치를 만든다.
+    목록(플레이리스트·페이지·TXT) 분석 성공 시 멤버 없이 먼저 생긴다 —
+    entries/selected가 표시 SSOT, 멤버 태스크는 다운로드 기동 때 만든다.
     """
 
     batch_id: str = field(default_factory=lambda: f"batch_{uuid.uuid4().hex[:8]}")
@@ -46,6 +48,13 @@ class BatchGroup:
     a_id: str = "auto"
     # 배치 집계 진행률 — 틱 pct(배치 정규화)를 그대로 둔다
     last_pct: float = 0.0
+    # 목록 헤드 (PLAYLIST/PAGE/TXT) — L1 거터 KIND + L2 개수 표시 SSOT
+    kind: str = ""               # "playlist", "page", "txt"
+    platform: str = ""           # "YOUTUBE" 등 (L1 거터)
+    page_tab: str = ""           # kind="page"일 때 탭명
+    entries: list = field(default_factory=list)
+    expanded: dict = field(default_factory=dict)
+    selected: list = field(default_factory=list)  # 확정 entry url, 비어 있으면 전체
 
 
 # 허용된 상태 전이 매트릭스 (현재 상태 -> 전이 가능한 다음 상태 집합)
@@ -113,7 +122,7 @@ class DownloadTask:
     title: str = ""
     author: str = ""
     resolution: str = ""         # "1080p60", "720p" 등
-    kind: str = ""               # "vod", "shorts", "live", "playlist", "page", "txt" 등
+    kind: str = ""               # "vod", "shorts", "live" 등
     page_tab: str = ""           # kind="page"일 때 탭명 (videos/shorts/streams/...)
     vcodec: str = ""
     acodec: str = ""
@@ -139,10 +148,6 @@ class DownloadTask:
     a_list: list = field(default_factory=list)
     selected_v_id: str | None = None
     selected_a_id: str | None = None
-    # 목록 데이터 (kind="playlist"/"page" — ENTRY 선택 SSOT)
-    entries: list = field(default_factory=list)
-    selected: list = field(default_factory=list)  # 확정 entry url, 비어 있으면 전체
-    expanded: dict = field(default_factory=dict)  # playlist-url -> video 목록
 
     def transition_to(self, new_state: TaskState) -> None:
         """상태 전이 수행 및 타임스탬프 갱신.

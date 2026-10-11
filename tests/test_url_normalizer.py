@@ -71,13 +71,13 @@ def test_page_tab_kind():
     assert page_tab_kind("https://chzzk.naver.com/video/1") == ""
 
 
-def test_task_list_fields_default():
-    """목록 필드 기본값 — entries/selected/expanded/page_tab."""
-    from minint.core.task_model import DownloadTask
+def test_batch_list_fields_default():
+    """목록 필드 기본값 — BatchGroup이 표시 SSOT를 든다."""
+    from minint.core.task_model import BatchGroup
 
-    t = DownloadTask(url="https://youtu.be/x")
-    assert t.entries == [] and t.selected == [] and t.expanded == {}
-    assert t.page_tab == ""
+    b = BatchGroup()
+    assert b.entries == [] and b.selected == [] and b.expanded == {}
+    assert b.page_tab == "" and b.kind == "" and b.platform == ""
 
 
 def test_keep_pure_playlist_urls_intact():

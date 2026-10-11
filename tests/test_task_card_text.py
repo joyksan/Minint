@@ -17,9 +17,8 @@ from minint.ui.task_card_text import (
     button_zones,
     card_spans,
     display_id,
-    list_button_zones,
-    list_hit_button,
     noop_actions,
+    render_batch_card,
     render_button_row,
     render_buttons,
     render_task_card,
@@ -683,75 +682,67 @@ class TestHoverSpans:
         assert ("[sel]", "pick_sel") in spans[3]
 
 
-def _list_task(**kwargs) -> DownloadTask:
+def _list_batch(**kwargs):
+    from minint.core.task_model import BatchGroup
+
     base = {
-        "url": "https://www.youtube.com/playlist?list=PLGPghxyurUFI",
-        "task_id": "pl_test",
-        "platform": "YOUTUBE",
         "title": "PL Title",
-        "author": "PLC",
+        "platform": "YOUTUBE",
         "kind": "playlist",
-        "state": TaskState.READY,
+        "page_tab": "",
         "entries": [
             {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 3720},
             {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 4860},
         ],
+        "expanded": {},
+        "selected": [],
     }
     base.update(kwargs)
-    t = DownloadTask(**{k: v for k, v in base.items() if k in (
-        "url", "task_id", "platform", "title", "author", "kind", "state")})
-    t.entries = base["entries"]
-    return t
+    return BatchGroup(**base)
 
 
-class TestListCard:
-    def test_l1_title_only_no_author(self) -> None:
-        t = _list_task()
-        l1 = render_task_card(t)[0]
+class TestBatchListCard:
+    def test_l1_gutter_title(self) -> None:
+        b = _list_batch()
+        l1 = render_batch_card(b, [])[0]
         assert l1 == "YOUTUBE    PL Title"
 
     def test_l2_kind_gutter_and_counts(self) -> None:
-        t = _list_task()
-        t.selected = ["https://youtu.be/aaa111BBB22"]
-        l2 = render_task_card(t)[1]
+        b = _list_batch(selected=["https://youtu.be/aaa111BBB22"])
+        l2 = render_batch_card(b, [])[1]
         assert l2 == f"{'PLAYLIST':9s}  ▪ 2 videos · 1 selected · 1h 2m"
 
     def test_l2_no_duration_chunk_when_unknown(self) -> None:
-        t = _list_task()
-        for e in t.entries:
+        b = _list_batch()
+        for e in b.entries:
             e.pop("duration", None)
-        l2 = render_task_card(t)[1]
+        l2 = render_batch_card(b, [])[1]
         assert l2 == f"{'PLAYLIST':9s}  ▪ 2 videos · 2 selected"
 
     def test_l3_no_id(self) -> None:
-        t = _list_task()
-        _, _, l3, _ = render_task_card(t)
+        b = _list_batch()
+        l3 = render_batch_card(b, [])[2]
         assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready"
         assert "[" not in l3
 
     def test_l4_select_buttons(self) -> None:
-        t = _list_task()
-        l4 = render_task_card(t)[3]
+        b = _list_batch()
+        l4 = render_batch_card(b, [])[3]
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [sel] [x]"
-        zones = list_button_zones(TaskState.READY)
-        idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
-        assert list_hit_button(TaskState.READY, zones[idx][1]) == "select"
 
     def test_page_tab_kind_and_unit(self) -> None:
-        t = _list_task(kind="page", url="https://www.youtube.com/@nbuna/videos")
-        t.page_tab = "videos"
-        l2 = render_task_card(t)[1]
-        assert l2.startswith(f"{'VIDEOS':9s}  ▪ 2 videos")
-        t.page_tab = "playlists"
-        assert render_task_card(t)[1].startswith(f"{'PLAYLISTS':9s}  ")
+        b = _list_batch(kind="page", page_tab="videos")
+        assert render_batch_card(b, [])[1].startswith(f"{'VIDEOS':9s}  ▪ 2 videos")
+        b.page_tab = "playlists"
+        assert render_batch_card(b, [])[1].startswith(f"{'PLAYLISTS':9s}  ")
         assert len("PLAYLISTS") == 9
-        t2 = _list_task(kind="txt")
-        assert render_task_card(t2)[1].startswith(f"{'TXT':9s}  ")
+        b2 = _list_batch(kind="txt")
+        assert render_batch_card(b2, [])[1].startswith(f"{'TXT':9s}  ")
 
     def test_spans_roles_and_join(self) -> None:
-        t = _list_task()
-        lines = render_task_card(t)
-        spans = card_spans(t)
+        b = _list_batch()
+        lines = render_batch_card(b, [])
+        spans = batch_card_spans(b, [])
         assert spans[1][0] == ("PLAYLIST   ", "kind_list")
         for line, sp in zip(lines, spans):
             assert "".join(text for text, _ in sp) == line
@@ -763,23 +754,42 @@ class TestListCard:
         assert "lead" not in roles
 
     def test_nested_counts_videos_and_duration(self) -> None:
-        t = _list_task(kind="page", url="https://www.youtube.com/@nbuna/playlists")
-        t.page_tab = "playlists"
-        t.entries = [
-            {"title": "P1", "url": "https://www.youtube.com/playlist?list=PL1",
-             "kind": "Playlist"},
-            {"title": "P2", "url": "https://www.youtube.com/playlist?list=PL2",
-             "kind": "Playlist"},
-        ]
-        t.expanded = {
-            "https://www.youtube.com/playlist?list=PL1": [
-                {"title": "a", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
-                {"title": "b", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
+        b = _list_batch(
+            kind="page", page_tab="playlists",
+            entries=[
+                {"title": "P1", "url": "https://www.youtube.com/playlist?list=PL1",
+                 "kind": "Playlist"},
+                {"title": "P2", "url": "https://www.youtube.com/playlist?list=PL2",
+                 "kind": "Playlist"},
             ],
-            "https://www.youtube.com/playlist?list=PL2": [
-                {"title": "c", "url": "https://youtu.be/ccc333DDD44", "duration": 3600},
-            ],
-        }
-        t.selected = ["https://youtu.be/aaa111BBB22", "https://youtu.be/ccc333DDD44"]
-        l2 = render_task_card(t)[1]
+            expanded={
+                "https://www.youtube.com/playlist?list=PL1": [
+                    {"title": "a", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
+                    {"title": "b", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
+                ],
+                "https://www.youtube.com/playlist?list=PL2": [
+                    {"title": "c", "url": "https://youtu.be/ccc333DDD44", "duration": 3600},
+                ],
+            },
+            selected=["https://youtu.be/aaa111BBB22", "https://youtu.be/ccc333DDD44"],
+        )
+        l2 = render_batch_card(b, [])[1]
         assert l2 == f"{'PLAYLISTS':9s}  ▪ 2 Playlists · 2 selected · 2h"
+
+    def test_downloading_progress_line(self) -> None:
+        from minint.core.task_model import DownloadTask
+
+        url1 = "https://youtu.be/aaa111BBB22"
+        url2 = "https://youtu.be/bbb222CCC33"
+        b = _list_batch()
+        m1 = DownloadTask(url=url1, task_id="m1", state=TaskState.FINISHED)
+        m1.title = "V1"
+        m2 = DownloadTask(url=url2, task_id="m2", state=TaskState.DOWNLOADING)
+        m2.title = "V2"
+        m2.progress_pct = 50.0
+        b.last_pct = 75.0
+        l2 = render_batch_card(b, [m1, m2])[1]
+        assert l2 == f"{'PLAYLIST':9s}  [2/2] V2"
+        l3 = render_batch_card(b, [m1, m2])[2]
+        assert "(success: 1 fail: 0)" in l3
+        assert "downloading" in l3
