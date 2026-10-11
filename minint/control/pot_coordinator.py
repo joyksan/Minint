@@ -525,7 +525,34 @@ class POTCoordinator(QObject):
                 if mode == "gate" and self._mode == "prewarm":
                     self._pending_gate = True
                 return
+            if mode == "gate":
+                self._reap_foreign_server_locked()
             self._start_worker_locked(mode)
+
+    def _reap_foreign_server_locked(self) -> None:
+        """이전 세션 고아가 포트를 잡고 있으면 probe가 살아있다고 속아
+        spawn을 건너뛴다 (실측: 목요일 node가 4416 점유, 토큰도 그 유령이 발급).
+        추적 중인 우리 proc이 살아있으면 손대지 않는다. _lock 보유 전제."""
+        try:
+            proc = self._server_proc
+            if proc is not None:
+                try:
+                    alive = proc.poll() is None
+                except Exception:  # noqa: BLE001 — 판정 실패는 사망 취급
+                    alive = False
+                if alive:
+                    return
+                self._server_proc = None
+            from minint.infra import pot_server_service as _srv
+
+            try:
+                reachable = bool(_srv.probe_server().reachable)
+            except Exception:  # noqa: BLE001 — probe 실패는 빈 포트로 취급
+                reachable = False
+            if reachable:
+                _srv.kill_process_on_port()
+        except Exception:  # noqa: BLE001, S110 — 회수 실패는 워커 probe에 위임
+            pass
 
     def _start_worker_locked(self, mode: str) -> None:
         self._mode = mode
