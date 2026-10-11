@@ -1318,8 +1318,7 @@ class MainWindow(QMainWindow):
             return
         members = tm.batch_members(batch_id)
         if action == "start":
-            # [배치 기동] selected 멤버 URL로 직접 기동 — 입력 우회.
-            # entries 없는 구 배치는 기존 토글 경로 유지.
+            # [배치 기동] selected 멤버 URL로 직접 기동 — 입력 우회.            # entries 없는 구 배치는 기존 토글 경로 유지.
             try:
                 from minint.ui.task_card_text import _batch_selected_videos
 
@@ -1356,6 +1355,11 @@ class MainWindow(QMainWindow):
                 pass
             return
         elif action == "pause":
+            # 대기 중 자동 재시도는 사용자 중지가 이긴다.
+            try:
+                self.download_coord._cancel_retry_waits(batch_id)
+            except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+                pass
             try:
                 self.download_coord.pause_download()
             except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
@@ -1396,6 +1400,11 @@ class MainWindow(QMainWindow):
             failed = [t.url for t in members if t.state == TaskState.FAILED and t.url]
             if not failed:
                 return
+            # 수동 재시도가 예약 대기를 대체한다 (이중 기동 방지).
+            try:
+                self.download_coord._cancel_retry_waits(batch_id)
+            except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+                pass
             try:
                 if len(failed) == 1:
                     self.action_bar.url_input.setText(failed[0])
@@ -3146,6 +3155,61 @@ class MainWindow(QMainWindow):
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
+        if (hasattr(self, "task_manager")
+                and not getattr(event, "is_progress", False)
+                and str(getattr(event, "status", "") or "") == "FAIL"
+                and bool(getattr(event, "is_error", False))):
+            # [실패 흡수] 귀속 실패는 조용히 FAILED로 — 카드가 DOWNLOADING에
+            # 고착되지 않는다. 원인 코드도 함께 기록한다 (L3 표시용).
+            # 매칭 없으면 기존대로 인쇄한다 (일반 결론줄 보존).
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
+            )
+
+            _fl_tid = task_id_from_slot(getattr(event, "component_id", None))
+            _fl_task = (self.task_manager.get_task(_fl_tid)
+                        if _fl_tid is not None else None)
+            if _fl_task is not None:
+                if getattr(event, "msg", ""):
+                    try:
+                        _fl_task.error_msg = str(event.msg)
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
+                try:
+                    _fl_code = str(getattr(event, "error_code", "") or "")
+                except Exception:  # noqa: BLE001 — 코드 조회 실패 무시
+                    _fl_code = ""
+                if _fl_code:
+                    try:
+                        _fl_task.error_code = _fl_code
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
+                if _fl_task.state in (
+                    TaskState.DOWNLOADING,
+                    TaskState.READY,
+                    TaskState.QUEUED,
+                ):
+                    try:
+                        _fl_task.transition_to(TaskState.FAILED)
+                    except InvalidStateTransitionError:
+                        _fl_task.state = TaskState.FAILED
+                    self.task_manager.task_state_changed.emit(
+                        _fl_tid, TaskState.FAILED
+                    )
+                try:
+                    _fl_batch = self.task_manager.batch_of_task(_fl_tid)
+                    if _fl_batch is not None:
+                        refresh_batch_card(
+                            self.console, _fl_batch,
+                            self.task_manager.batch_members(_fl_batch.batch_id),
+                        )
+                    else:
+                        refresh_task_card(self.console, _fl_task)
+                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    pass
+                return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import (
@@ -3229,6 +3293,29 @@ class MainWindow(QMainWindow):
                         event, "msg", ""
                     ):
                         task.error_msg = str(event.msg)
+                    try:
+                        _ecode = str(getattr(event, "error_code", "") or "")
+                    except Exception:  # noqa: BLE001 — 코드 조회 실패 무시
+                        _ecode = ""
+                    if _ecode:
+                        try:
+                            task.error_code = _ecode
+                        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                            pass
+                    # [실패 즉시 전이] 멤버 실패는 배치 끝을 기다리지 않는다 —
+                    # 카드가 DOWNLOADING에 고착되면 고장으로 보인다.
+                    if bool(getattr(event, "is_error", False)) and task.state in (
+                        TaskState.DOWNLOADING,
+                        TaskState.READY,
+                        TaskState.QUEUED,
+                    ):
+                        try:
+                            task.transition_to(TaskState.FAILED)
+                        except InvalidStateTransitionError:
+                            task.state = TaskState.FAILED
+                        self.task_manager.task_state_changed.emit(
+                            tid, TaskState.FAILED
+                        )
                     try:
                         batch = self.task_manager.batch_of_task(tid)
                         if batch is not None:
@@ -4776,6 +4863,16 @@ class MainWindow(QMainWindow):
         if coord is None:
             coord = DownloadCoordinator(self)
         coord._on_bus_download_finished(event)
+
+    def _on_retry_tick(self) -> None:
+        """재시도 카운트다운 1초 틱 — 코디네이터에 위임 (win 소유 타이머)."""
+        try:
+            coord = getattr(self, "download_coord", None)
+            if coord is None:
+                coord = DownloadCoordinator(self)
+            coord._retry_tick()
+        except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
+            pass
 
     def _on_bus_analyze_result(self, event) -> None:
         from minint.core.event_bus import AnalyzeResult

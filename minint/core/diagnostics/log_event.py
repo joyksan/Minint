@@ -144,6 +144,9 @@ class LogEvent:
     # 제목 없는 태스크(미분석 배치 멤버)가 카드 1행을 채우는 유일한 통로다.
     # 파싱이 아니라 구조 필드다 (§12-48).
     title: str = ""
+    # [원인 코드] 분류 vocabulary(ErrorCode.value) — L3 원인 표시용.
+    # 문자열 역추론 금지: 판정은 발행 시점에 끝나고 소비자는 매핑만 한다.
+    error_code: str = ""
 
 
 def safe_log_msg(obj) -> str:

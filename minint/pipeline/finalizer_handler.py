@@ -167,6 +167,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                     f.writelines(u + "\n" for u, _ in failed_targets)
             except OSError:  # 실패 URL 목록 기록 실패는 최종 마감 로그가 대체
                 pass
+        try:
+            _already = set(getattr(ctx, "_reported_failed", None) or set())
+        except Exception:  # noqa: BLE001 — 조회 실패 시 전량 보고
+            _already = set()
         # [개별 실패 라인] — ERR 컬럼 포맷으로 1건 1줄
         # [DL 경로 ErrorCode 배선] AnalysisError.code로 분기, summary()로 TUI 포맷
         # [B3] 레거시 문자열 7-way 분기 삭제 — `"bot" in s`는 `robot`·URL에 오판했다.
@@ -177,6 +181,9 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                     "failed_targets must be (url, AnalysisError), "
                     f"got {type(reason).__name__}"
                 )
+            # 즉시 FAIL 틱에서 F12에 이미 보고됨 — 중복 줄 금지 (개수는 유지).
+            if u in _already:
+                continue
             # ErrorCode 기반 분기 — 문자열 파싱 제거
             # [C3] TUI=summary, F12=detail 단일 발행 — summary만 보내면 원문 증발.
             # emit_error_standard(summary, "")는 cause 정규화로 액션을 버리고

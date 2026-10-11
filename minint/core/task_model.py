@@ -46,6 +46,10 @@ class BatchGroup:
     member_ids: list[str] = field(default_factory=list)
     v_id: str = "auto"
     a_id: str = "auto"
+    # 자동 재시도 — 재시도 가능 실패만 최대 2회 추가 패스 (총 3 시도).
+    retry_pass: int = 0
+    # 재시도 대기 마감 (monotonic 초, 0이면 대기 없음) — L3 카운트다운용.
+    retry_wait_until: float = 0.0
     # 목록 헤드 (PLAYLIST/PAGE/TXT) — L1 거터 KIND + L2 개수 표시 SSOT
     kind: str = ""               # "playlist", "page", "txt"
     platform: str = ""           # "YOUTUBE" 등 (L1 거터)
@@ -149,6 +153,8 @@ class DownloadTask:
     selected_a_id: str | None = None
     # 스킵 확정 ( avalready/중복·게이트 등) — FINISHED와 함께, tails 집계용
     skipped: bool = False
+    # 실패 원인 코드 (ErrorCode.value) — L3 원인 표시용
+    error_code: str = ""
 
     def transition_to(self, new_state: TaskState) -> None:
         """상태 전이 수행 및 타임스탬프 갱신.

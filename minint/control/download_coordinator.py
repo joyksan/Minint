@@ -61,6 +61,13 @@ def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
 class DownloadCoordinator:
     """다운로드 수명주기 및 오케스트레이션 Coordinator (Seam G-1)."""
 
+    # 자동 재시도 예산 — 초기 1회 + 추가 2패스 (총 3 시도).
+    MAX_AUTO_RETRY_PASSES = 2
+    # 재시도 대기 — 토큰 워밍업 + 사용자 개입 여유.
+    RETRY_WAIT_SEC = 20.0
+    # 재시도 가능 실패 — 일시적·외부성만. 게이트·부재는 즉시 확정한다.
+    RETRYABLE_CODES = frozenset({"bot check", "network error", "download failed"})
+
     def __init__(self, win: Any) -> None:
         self.win = win
 
@@ -179,6 +186,12 @@ class DownloadCoordinator:
     def _start_download(self, targets, v_id, a_id) -> None:
         """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
         win = self.win
+        # [명시 우선] 새 기동은 대기 중 자동 재시도를 취소한다 (좀비 방지).
+        # _fire_retry는 자기 대기를 먼저 소비하므로 영향 없다.
+        try:
+            self._cancel_retry_waits()
+        except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+            pass
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
         bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
         if bad:
@@ -774,6 +787,193 @@ class DownloadCoordinator:
         win._last_dl_paused = False
         win._pending_download = None
 
+    # ── 자동 재시도 (봇차단 우아한 인계) ──────────────────────────
+    def _waiting_batches(self) -> list:
+        """재시도 대기 중 배치 — 화면 갱신·발화 대상."""
+        import time as _time
+
+        win = self.win
+        out = []
+        tm = getattr(win, "task_manager", None)
+        if tm is None:
+            return out
+        try:
+            now = _time.monotonic()
+        except Exception:  # noqa: BLE001 — 시계 실패 시 없음
+            return out
+        for b in list(tm._batches.values()):
+            try:
+                if float(getattr(b, "retry_wait_until", 0.0) or 0.0) > now:
+                    out.append(b)
+            except Exception:  # noqa: BLE001 — 파손 배치 스킵
+                continue
+        return out
+
+    def _cancel_retry_waits(self, batch_id: str | None = None) -> None:
+        """재시도 대기 취소 — 사용자 명시 조작이 자동 시도를 이긴다.
+
+        batch_id가 있으면 그 배치만, 없으면 전량 취소한다.
+        """
+        win = self.win
+        tm = getattr(win, "task_manager", None)
+        if tm is None:
+            return
+        try:
+            for b in list(tm._batches.values()):
+                if batch_id is not None and b.batch_id != batch_id:
+                    continue
+                if float(getattr(b, "retry_wait_until", 0.0) or 0.0) > 0:
+                    b.retry_wait_until = 0.0
+                    try:
+                        from minint.ui.task_card_console import refresh_batch_card
+
+                        refresh_batch_card(
+                            win.console, b, tm.batch_members(b.batch_id))
+                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                        pass
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
+    def _ensure_retry_ticker(self) -> None:
+        """1초 카운트다운 티커 — 대기자 있을 때만 돈다 (win 소유)."""
+        win = self.win
+        try:
+            from PySide6.QtCore import QTimer
+
+            ticker = getattr(win, "_retry_ticker", None)
+            if ticker is None:
+                ticker = QTimer(win)
+                ticker.setInterval(1000)
+                ticker.timeout.connect(win._on_retry_tick)
+                win._retry_ticker = ticker
+            if not ticker.isActive():
+                ticker.start()
+        except Exception:  # noqa: BLE001, S110 — 티커 실패 시 대기만 (발화는 다음 기회에)
+            pass
+
+    def _schedule_retry_waits(self, closed_tasks: list) -> set:
+        """재시도 가능 실패를 배치별 대기열에 올린다 — 대기 배치 ID 집합 반환."""
+        import time as _time
+
+        win = self.win
+        scheduled: set = set()
+        if getattr(win, "_last_dl_aborted", False) or getattr(win, "_last_dl_paused", False):
+            return scheduled
+        tm = getattr(win, "task_manager", None)
+        if tm is None:
+            return scheduled
+        try:
+            now = _time.monotonic()
+        except Exception:  # noqa: BLE001 — 시계 실패 시 예약 없음
+            return scheduled
+        per_batch: dict[str, list] = {}
+        for t in closed_tasks or []:
+            try:
+                if t.state != TaskState.FAILED:
+                    continue
+                if str(getattr(t, "error_code", "") or "") not in self.RETRYABLE_CODES:
+                    continue
+                b = tm.batch_of_task(t.task_id)
+                if b is None:
+                    continue
+                if int(getattr(b, "retry_pass", 0) or 0) >= self.MAX_AUTO_RETRY_PASSES:
+                    continue
+                per_batch.setdefault(b.batch_id, []).append(t)
+            except Exception:  # noqa: BLE001 — 항목 실패 무시
+                continue
+        if not per_batch:
+            return scheduled
+        try:
+            from minint.ui.task_card_console import refresh_batch_card
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 예약 없음
+            return scheduled
+        for bid in per_batch:
+            try:
+                b = tm.get_batch(bid)
+                if b is None:
+                    continue
+                b.retry_wait_until = now + float(self.RETRY_WAIT_SEC)
+                scheduled.add(bid)
+                refresh_batch_card(win.console, b, tm.batch_members(bid))
+            except Exception:  # noqa: BLE001 — 배치 실패 무시
+                continue
+        if scheduled:
+            self._ensure_retry_ticker()
+        return scheduled
+
+    def _retry_tick(self) -> None:
+        """1초 카운트다운 — 만료 발화 + 남은 시간 갱신. 대기자 없으면 정지."""
+        win = self.win
+        tm = getattr(win, "task_manager", None)
+        waiting = self._waiting_batches()
+        if not waiting:
+            try:
+                ticker = getattr(win, "_retry_ticker", None)
+                if ticker is not None and ticker.isActive():
+                    ticker.stop()
+            except Exception:  # noqa: BLE001, S110 — 정지 실패 무시
+                pass
+            return
+        try:
+            from minint.ui.task_card_console import refresh_batch_card
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 발화만
+            refresh_batch_card = None
+        for b in waiting:
+            try:
+                import time as _time
+
+                if _time.monotonic() >= float(b.retry_wait_until or 0.0):
+                    self._fire_retry(b.batch_id)
+                elif refresh_batch_card is not None and tm is not None:
+                    refresh_batch_card(
+                        win.console, b, tm.batch_members(b.batch_id))
+            except Exception:  # noqa: BLE001 — 배치 실패 무시
+                continue
+
+    def _fire_retry(self, batch_id: str) -> None:
+        """대기 만료 — 실패 멤버만 다시 기동한다 (입양으로 같은 카드)."""
+        win = self.win
+        tm = getattr(win, "task_manager", None)
+        if tm is None:
+            return
+        try:
+            b = tm.get_batch(batch_id)
+            if b is None:
+                return
+            b.retry_wait_until = 0.0
+            members = tm.batch_members(batch_id)
+            failed = [t.url for t in members
+                      if t.state == TaskState.FAILED and t.url
+                      and str(getattr(t, "error_code", "") or "") in self.RETRYABLE_CODES]
+            if not failed:
+                try:
+                    from minint.ui.task_card_console import refresh_batch_card
+
+                    refresh_batch_card(win.console, b, members)
+                except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                    pass
+                return
+            try:
+                b.retry_pass = int(getattr(b, "retry_pass", 0) or 0) + 1
+            except Exception:  # noqa: BLE001, S110 — 계수 실패 무시
+                pass
+            self._start_download(
+                list(failed),
+                getattr(b, "v_id", None) or "auto",
+                getattr(b, "a_id", None) or "auto",
+            )
+            # 마감됐던 카드를 생방송으로 복귀 (추적 재개).
+            try:
+                from minint.ui.task_card_console import seed_batch_card
+
+                _nb = tm.get_batch(batch_id)
+                if _nb is not None:
+                    seed_batch_card(win.console, _nb, tm.batch_members(batch_id))
+            except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+                pass
+        except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
+            pass
+
     def on_download_finished(self, success_count: int, fail_count: int) -> None:
         """다운로드 완료 콜백 및 후속 처리."""
         win = self.win
@@ -811,7 +1011,13 @@ class DownloadCoordinator:
                     win.task_manager.task_state_changed.emit(t.task_id, t.state)
                     closed_tasks.append(t)
         # [TaskCard] 종료 카드는 히스토리로 굳힌다 — 멤버는 단일 마감,
-        # 배치는 부모 카드 1장으로 (가드: 미시드 무시)
+        # 배치는 부모 카드 1장으로 (가드: 미시드 무시).
+        # 재시도 대기 배치는 굳히지 않는다 — 생방송 유지 + 카운트다운.
+        _waiting: set = set()
+        try:
+            _waiting = self._schedule_retry_waits(closed_tasks)
+        except Exception:  # noqa: BLE001 — 예약 실패 시 전량 마감
+            _waiting = set()
         if closed_tasks:
             try:
                 from minint.ui.task_card_console import (
@@ -828,6 +1034,8 @@ class DownloadCoordinator:
                         batch = None
                     if batch is not None and batch.batch_id not in seen_batches:
                         seen_batches.add(batch.batch_id)
+                        if batch.batch_id in _waiting:
+                            continue
                         finalize_batch_card(
                             win.console,
                             batch,
@@ -848,7 +1056,8 @@ class DownloadCoordinator:
 
         if _closed:
             win.action_bar.url_input.clear()
-        if success_count > 0:
+        # 후속 패스가 예약됐으면 알림·폴더는 최종회에서만.
+        if success_count > 0 and not _waiting:
             if win.cfg.get("play_sound") and winsound:
                 try:
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)

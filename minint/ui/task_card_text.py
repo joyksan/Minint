@@ -386,6 +386,32 @@ def batch_current_title(members: list[DownloadTask]) -> str:
 def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str]:
     """배치 L3 (frac, suffix, role) — 렌더·spans 공용 단일 출처."""
     bstate = batch_visual_state(members)
+    # [재시도 대기] 자동 재시도 카운트다운 — 주황. 수동 조작이 끼면 취소된다.
+    try:
+        import time as _time
+
+        _wait_until = float(getattr(batch, "retry_wait_until", 0.0) or 0.0)
+        _now = _time.monotonic()
+    except Exception:  # noqa: BLE001 — 시계 실패 시 대기 없음
+        _wait_until, _now = 0.0, 0.0
+    if _wait_until > _now and getattr(batch, "entries", None):
+        try:
+            _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
+            _done = succ + fail + skip
+            _total = _t or 0
+            _frac = (_done / _total) if _total else 0.0
+            _frac = max(0.0, min(1.0, _frac))
+            import math as _math
+
+            _ns = max(0, _math.ceil(_wait_until - _now))
+            _att = int(getattr(batch, "retry_pass", 0) or 0) + 1
+            _tails = _batch_tails(succ, skip, fail)
+            return _frac, (
+                f"{_log_pct(_frac * 100.0)} · retry in {_ns}s "
+                f"(attempt {_att + 1}/3){_tails}"
+            ), "warn"
+        except Exception:  # noqa: BLE001, S110 — 계산 실패 시 기존 분기
+            pass
     if bstate == TaskState.FINISHED:
         if getattr(batch, "entries", None):
             _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
@@ -393,8 +419,20 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
                     else f" (success: {succ} skip: {skip} fail: {fail})")
             return 1.0, f"{_log_pct(100)} · finished{tail}", "value"
         return 1.0, f"{_log_pct(100)} · finished", "value"
+    if bstate == TaskState.FAILED:
+        _cause = _batch_failure_reason(members) or "member failed"
+        return 0.0, f"· BATCH FAILED: {_cause} (retry)", "error"
     if bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
         word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
+        role = "value"
+        try:
+            _rpass = int(getattr(batch, "retry_pass", 0) or 0)
+        except Exception:  # noqa: BLE001 — 계수 실패 시 0
+            _rpass = 0
+        # [재시도 중] 자동 재시도 패스는 주황 — 포기(red)와 구분한다.
+        if bstate == TaskState.DOWNLOADING and _rpass > 0:
+            word = f"retrying... (attempt {_rpass + 1}/3)"
+            role = "warn"
         if getattr(batch, "entries", None):
             _p, _t, _c, succ, fail, skip, cur_frac, cur_speed = _batch_progress(batch, members)
             # [전체 바] 멤버 pct 그대로가 아니라 배치 전체 기준 — 멤버 교체 때
@@ -406,7 +444,11 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
             overall = max(0.0, min(1.0, overall))
             _spd = _log_speed(cur_speed)
             _mid = f" · {_spd}" if _spd else ""
-            return overall, f"{_log_pct(overall * 100.0)}{_mid} · {word}{_batch_tails(succ, skip, fail)}", "value"
+            _tmsg = _batch_tails(succ, skip, fail)
+            _cause = _batch_failure_reason(members)
+            if _cause:
+                _tmsg += f" · {_cause}"
+            return overall, f"{_log_pct(overall * 100.0)}{_mid} · {word}{_tmsg}", role
         # 구 배치도 전체 기준 (멤버 교체 톱니 동일).
         _pos, _total, _s, _f = batch_counts(members)
         _cf = 0.0
@@ -419,11 +461,10 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
                 break
         _overall = (((_pos - 1) + _cf) / _total) if _total else 0.0
         _overall = max(0.0, min(1.0, _overall))
-        return _overall, f"{_log_pct(_overall * 100.0)} · {word}", "value"
-    word = "error" if bstate == TaskState.FAILED else "ready"
-    if bstate == TaskState.FAILED:
-        return 0.0, "· BATCH FAILED: member failed (retry)", "error"
-    return 0.0, f"· {word}", "info"
+        _cause = _batch_failure_reason(members)
+        _cmid = f" · {_cause}" if _cause else ""
+        return _overall, f"{_log_pct(_overall * 100.0)} · {word}{_cmid}", role
+    return 0.0, "· ready", "info"
 
 
 def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
@@ -638,6 +679,36 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
     bar = _log_bar(frac, BAR_WIDTH)
     l3 = TUI_PREFIX + f"{bar} {suffix}"
     return (l1, l2, l3, render_batch_button_row(bstate, pick_open))
+
+
+# L3 원인 어휘 — ErrorCode.value → 짧은 토큰 (분류가 진실, 렌더는 매핑만).
+_BATCH_CAUSE = {
+    "bot check": "bot check",
+    "network error": "network error",
+    "download failed": "download failed",
+    "unavailable": "unavailable",
+    "age restricted": "member-only",
+    "auth expired": "sign in",
+    "no formats": "no formats",
+    "invalid url": "invalid url",
+}
+
+
+def _batch_failure_reason(members: list[DownloadTask]) -> str:
+    """차단 원인 — 첫 실패 멤버의 코드 매핑, 없으면 원문, 없으면 빈값."""
+    for t in members or []:
+        try:
+            if t.state != TaskState.FAILED:
+                continue
+            code = str(getattr(t, "error_code", "") or "").strip()
+            if code and code in _BATCH_CAUSE:
+                return _BATCH_CAUSE[code]
+            msg = str(getattr(t, "error_msg", "") or "").strip()
+            if msg:
+                return msg
+        except Exception:  # noqa: BLE001 — 멤버 파손 시 다음
+            continue
+    return ""
 
 
 def batch_noop(bstate: TaskState, has_failed: bool) -> frozenset[str]:

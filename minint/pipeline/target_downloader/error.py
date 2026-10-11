@@ -65,10 +65,42 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
 
     [DL 경로 ErrorCode 배선] 예외 원문을 log_error.classify로 1회 분류해
     AnalysisError(code, detail)를 저장한다. finalizer는 err.code로만 분기한다.
+
+    [즉시 흡수] 멤버 귀속분은 카드가 멈추지 않게 즉시 FAIL 틱을 낸다 —
+    TUI 흡수(조용) + F12 기록. finalizer는 중복 보고를 건너뛴다.
+    귀속 불가(epoch 폴백)는 기존대로 finalizer 단일 출력.
     """
     # DL 경로에서는 fallback을 DOWNLOAD_FAILED로 — 분석 계층과 구분
     analyzed = classify(reason, fallback=ErrorCode.DOWNLOAD_FAILED)
     failed_targets.append((url, analyzed))
+    try:
+        from minint.pipeline.progress_emitter_service import dl_slot
+
+        _slot = dl_slot(ctx)
+    except Exception:  # noqa: BLE001 — 슬롯 실패 시 지연 보고만
+        return
+    if not _slot.startswith("dl_task_"):
+        return
+    try:
+        _ev = emit_event("DL", "FAIL", _dl_platform(url), analyzed.summary(),
+                         is_error=True)
+        _ev.error_code = analyzed.code.value
+    except Exception:  # noqa: BLE001 — 발행 실패 시 지연 보고만
+        return
+    try:
+        _ev.detail = str(reason or "")
+    except Exception:  # noqa: BLE001, S110 — detail 실패 무시
+        pass
+    raw_log.raw("dl", _ev, to_tui=True, component_id=_slot, is_progress=False)
+    try:
+        _rep = getattr(ctx, "_reported_failed", None)
+        if not isinstance(_rep, set):
+            _rep = set()
+            ctx._reported_failed = _rep
+        if url:
+            _rep.add(str(url))
+    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+        pass
 
 
 # 스킵 사유 → TUI 1줄 (원인 + 액션, 화살표·em-dash 금지).
