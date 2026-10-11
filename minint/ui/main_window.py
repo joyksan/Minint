@@ -3510,8 +3510,8 @@ class MainWindow(QMainWindow):
                 return t
         return None
 
-    def _pick_anchor_id(self) -> str | None:
-        """포맷 표 앵커 — pick 대상 카드 4행 ID. 없으면 None (끝 append)."""
+    def _pick_anchor_id(self, line: int = 4) -> str | None:
+        """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
         try:
             targets = getattr(self, "_pick_targets", None) or []
             first = getattr(targets[0], "url", targets[0]) if targets else ""
@@ -3520,9 +3520,44 @@ class MainWindow(QMainWindow):
                 return None
             from minint.ui.task_card_console import card_line_id
 
-            return card_line_id(t.task_id, 4)
+            return card_line_id(t.task_id, line)
         except Exception:  # noqa: BLE001 — 앵커 실패 시 끝 append
             return None
+
+    def _entry_anchor_ids(self) -> tuple[str | None, str | None]:
+        """ENTRY 앵커 (삽입 L4, 노출 L1) — 배치 우선, 태스크 폴백."""
+        try:
+            from minint.ui.task_card_console import batch_line_id
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 태스크 폴백
+            batch_line_id = None
+        try:
+            tm = getattr(self, "task_manager", None)
+            target = None
+            try:
+                link = getattr(self, "_entry_batch_id", None)
+                if link is not None and tm is not None:
+                    target = tm.get_batch(link)
+            except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
+                target = None
+            if target is None and tm is not None:
+                curl = getattr(self, "base_anim_url", "") or ""
+                if curl:
+                    for b in list(tm._batches.values()):
+                        src = getattr(b, "source_url", "") or ""
+                        if src and (src == curl or (src in curl or curl in src)):
+                            target = b
+                            break
+            if target is not None and batch_line_id is not None:
+                return (
+                    batch_line_id(target.batch_id, 4),
+                    batch_line_id(target.batch_id, 1),
+                )
+        except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
+            pass
+        anchor = self._pick_anchor_id(4)
+        if anchor is None:
+            return None, None
+        return anchor, self._pick_anchor_id(1)
 
     def _show_pick_menu(self, data):
         # [① 포맷 상태줄 정리] deep 진입의 'analyzing formats...'가 표 위에
@@ -3608,6 +3643,11 @@ class MainWindow(QMainWindow):
         try:
             ctrl._anchor_component_id = self._pick_anchor_id()
         except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
+            pass
+        # [카드 상단 고정] 오픈 시 카드 L1을 뷰포트 맨 위에 둔다 (목록이 아닌 카드부터).
+        try:
+            ctrl._reveal_component_id = self._pick_anchor_id(1)
+        except Exception:  # noqa: BLE001, S110 — 노출 실패 시 표 상단 폴백
             pass
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
@@ -3726,6 +3766,14 @@ class MainWindow(QMainWindow):
         ctrl.entry_confirmed.connect(self._on_entry_confirmed)
         ctrl.entry_cancelled.connect(self._on_entry_cancelled)
         self._format_picker_controller = ctrl
+        # [카드 앵커] 배치 [sel]이면 해당 카드 4행 아래에 표를 끼운다 —
+        # 카드 상단 고정 노출과 짝. 앵커 없으면 끝 append + 표 상단 폴백.
+        try:
+            _anchor, _reveal = self._entry_anchor_ids()
+            ctrl._anchor_component_id = _anchor
+            ctrl._reveal_component_id = _reveal
+        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
+            pass
         try:
             ctrl._data_seq = getattr(self, "_extracted_seq", 0)
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시

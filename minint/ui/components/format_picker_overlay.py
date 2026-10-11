@@ -15,7 +15,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from minint.core.media import format_picker_lines
 
@@ -396,6 +396,9 @@ class FormatPickerController(QObject):
         # 카드 앵커 — 카드 [fmt]에서 열면 해당 카드 4행 component_id.
         # 있으면 그 아래에 끼우고, 없으면 끝 append (기존 동작).
         self._anchor_component_id: str | None = None
+        # 오픈 노출 목표 — 카드 L1 component_id. 있으면 카드 상단을
+        # 뷰포트 맨 위에 고정한다. 없으면 표 #1 상단 고정이 폴백이다.
+        self._reveal_component_id: str | None = None
         # 픽셀선 기하 스냅샷 재료 — 마지막 렌더의 row_ids (선택 이동에도 유지).
         self._last_row_ids: list | None = None
 
@@ -530,7 +533,7 @@ class FormatPickerController(QObject):
                     component_id=self.COMPONENT_ID, verbatim=True,
                     row_ids=row_ids, line_spans=line_spans,
                 ):
-                    self._follow_selection()
+                    self._reveal_from_top()
                     return
             except TypeError:
                 pass
@@ -545,7 +548,57 @@ class FormatPickerController(QObject):
             except TypeError:
                 # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
                 pass
-        self._follow_selection()
+        self._reveal_from_top()
+
+    def _reveal_from_top(self) -> None:
+        """오픈 직후 상단 고정 — 카드 L1 우선, 없으면 표 #1.
+
+        동기 시도 + 레이아웃 안정 후 1회 재시도 (실기기 하단 고착 수리).
+        키보드 이동(제자리 치환 경로)은 _follow_selection 최소 이동을 유지 —
+        이 함수는 첫 삽입 때만 탄다.
+        """
+        try:
+            self._reveal_now()
+        except Exception:  # noqa: BLE001, S110 — 노출 실패가 렌더를 막지 않음
+            pass
+        try:
+            QTimer.singleShot(0, self._reveal_after_layout)
+        except Exception:  # noqa: BLE001, S110 — 예약 실패 무시
+            pass
+
+    def _reveal_row(self) -> int:
+        """오픈 노출 기준 행 — 현재 선택행 (신규 오픈은 0)."""
+        try:
+            if self.is_combined or self._focus_column == "video":
+                return int(self._video_index)
+            return int(self._audio_index)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 선두
+            return 0
+
+    def _reveal_now(self) -> bool:
+        """현 레이아웃으로 1회 고정 시도 — 성공 시 True."""
+        try:
+            reveal = getattr(self, "_reveal_component_id", None)
+            if reveal:
+                pin_card = getattr(self._console, "scroll_component_to_top", None)
+                if callable(pin_card):
+                    return bool(pin_card(reveal))
+            pin_row = getattr(self._console, "scroll_row_to_top", None)
+            if callable(pin_row):
+                return bool(pin_row(self._reveal_row()))
+            self._follow_selection()
+            return False
+        except Exception:  # noqa: BLE001 — 노출 실패 무시
+            return False
+
+    def _reveal_after_layout(self) -> None:
+        """지연 1회 재고정 — 동기 시점 레이아웃 미완 보정."""
+        try:
+            if getattr(self, "_console", None) is None:
+                return
+            self._reveal_now()
+        except Exception:  # noqa: BLE001, S110 — 노출 실패 무시
+            pass
 
     def picker_rule_geometry(self) -> dict | None:
         """픽셀선 기하 스냅샷 — 표 행(row_ids).
@@ -750,6 +803,21 @@ class EntryPickerController(FormatPickerController):
         if replaced:
             self._follow_selection()
             return
+        # [카드 앵커] 배치 [sel]에서 열면 해당 카드 4행 바로 아래에 끼운다 —
+        # 카드 상단 고정 노출과 짝. 앵커가 없으면 끝 append.
+        anchor = getattr(self, "_anchor_component_id", None)
+        insert = getattr(self._console, "insert_after_component", None)
+        if anchor and callable(insert):
+            try:
+                if insert(
+                    anchor, "\n".join(lines), False, False, None, True,
+                    component_id=self.COMPONENT_ID, verbatim=True,
+                    row_ids=row_ids, line_spans=line_spans,
+                ):
+                    self._reveal_from_top()
+                    return
+            except TypeError:
+                pass
         append = getattr(self._console, "append", None)
         if callable(append):
             try:
@@ -760,7 +828,14 @@ class EntryPickerController(FormatPickerController):
                 )
             except TypeError:
                 pass
-        self._follow_selection()
+        self._reveal_from_top()
+
+    def _reveal_row(self) -> int:
+        """오픈 노출 기준 행 — ENTRY 포커스행 (신규 오픈은 0)."""
+        try:
+            return int(self._focus_index)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 선두
+            return 0
 
     def _follow_selection(self) -> None:
         try:

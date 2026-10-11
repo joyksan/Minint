@@ -546,6 +546,74 @@ class ConciseLogConsole:
         except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
             return False
 
+    def scroll_row_to_top(self, row_id, context_lines: int = 3) -> bool:
+        """지정 행을 뷰포트 상단에 고정 — 피커 오픈용 (#1부터 보기).
+
+        scroll_to_row(최소 이동)와 달리 이미 화면에 보여도 상단으로
+        당긴다. 표 머리말이 함께 보이게 context_lines만큼 위에서 잡고
+        문서 상단에서는 0에 클램프한다. 레이아웃 미완(null rect)이면
+        False — 호출부가 지연 재시도한다.
+        """
+        if row_id is None:
+            return False
+        try:
+            doc = self.te.document()
+            target = None
+            blk = doc.begin()
+            while blk.isValid():
+                ud = blk.userData()
+                if (getattr(ud, "verbatim", False)
+                        and getattr(ud, "row_index", None) == row_id):
+                    target = blk
+                blk = blk.next()
+            if target is None:
+                return False
+            layout = doc.documentLayout()
+            sb = self.te.verticalScrollBar()
+            rect = layout.blockBoundingRect(target)
+            if rect.isNull() or rect.height() <= 0:
+                return False
+            vh = self.te.viewport().height()
+            if vh <= 0:
+                return False
+            above = max(0, int(context_lines or 0)) * rect.height()
+            sb.setValue(max(0, int(rect.top() - above)))
+            return True
+        except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
+            return False
+
+    def scroll_component_to_top(self, component_id: str | None) -> bool:
+        """카드 L1 블록을 뷰포트 상단에 고정 — 피커 오픈용 (카드부터 보기).
+
+        같은 component_id면 가장 마지막(최신) 블록을 쓴다.
+        해당 블록이 없거나 레이아웃 미완이면 False.
+        """
+        if not component_id:
+            return False
+        try:
+            doc = self.te.document()
+            target = None
+            blk = doc.begin()
+            while blk.isValid():
+                ud = blk.userData()
+                if (isinstance(ud, _MediaRef)
+                        and ud.component_id == component_id):
+                    target = blk
+                blk = blk.next()
+            if target is None:
+                return False
+            rect = doc.documentLayout().blockBoundingRect(target)
+            if rect.isNull() or rect.height() <= 0:
+                return False
+            vh = self.te.viewport().height()
+            if vh <= 0:
+                return False
+            sb = self.te.verticalScrollBar()
+            sb.setValue(max(0, int(rect.top())))
+            return True
+        except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
+            return False
+
     def remove_component(self, component_id: str) -> bool:
         """component_id 엔트리 제거 (버퍼+화면) — 다음 표시는 끝에서 새로 난다.
 

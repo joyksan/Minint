@@ -15,7 +15,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import DownloadTask, TaskState
-from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.log_console import ConciseLogConsole, GridTextEdit, _MediaRef
 from minint.ui.main_window import MainWindow
 from minint.ui.task_card_console import card_line_id, seed_task_card
 
@@ -656,3 +656,126 @@ class TestBatchStartAdopts:
         text = win.console.te.toPlainText()
         assert "TXT" in text
         assert "list.txt" in text
+
+
+class TestPickerRevealFromTop:
+    def _block_rel(self, win, component_id=None, row_index=None):
+        te = win.console.te
+        doc = te.document()
+        target = None
+        blk = doc.begin()
+        while blk.isValid():
+            ud = blk.userData()
+            if component_id is not None:
+                if (isinstance(ud, _MediaRef)
+                        and ud.component_id == component_id):
+                    target = blk
+            elif (getattr(ud, "verbatim", False)
+                    and getattr(ud, "row_index", None) == row_index):
+                target = blk
+            blk = blk.next()
+        assert target is not None
+        rect = doc.documentLayout().blockBoundingRect(target)
+        sb = te.verticalScrollBar()
+        return rect.top() - sb.value(), sb.value(), sb.maximum()
+
+    def test_entry_open_pins_card_top(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.ui.task_card_console import batch_line_id, seed_batch_card
+
+        win.resize(1200, 700)
+        win.show()
+        qapp.processEvents()
+        bid = win.task_manager.create_batch(
+            [],
+            title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist",
+            platform="YOUTUBE",
+            entries=[
+                {"title": f"V{i:03d}", "url": f"https://youtu.be/v{i:08d}",
+                 "duration": 60}
+                for i in range(60)
+            ],
+            expanded={},
+            selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        for i in range(60):
+            win.console.append(f"filler log line {i:03d}")
+        qapp.processEvents()
+        try:
+            win._on_batch_action("select", bid)
+            QTest.qWait(80)
+            qapp.processEvents()
+            # 표는 카드 바로 아래에 끼운다 (끝 append 금지).
+            buf = list(win.console._buffer)
+            ids = [e.get("component_id") for e in buf]
+            assert ids.index("entry-picker-table") == ids.index(
+                batch_line_id(bid, 4)) + 1
+            # 카드 L1이 뷰포트 맨 위, #1 행은 그 아래 화면 안에.
+            rel_l1, _v, maximum = self._block_rel(
+                win, component_id=batch_line_id(bid, 1))
+            rel_r0, value, _m = self._block_rel(win, row_index=0)
+            vh = win.console.te.viewport().height()
+            assert maximum > 0
+            assert value < maximum  # 하단 고착 금지
+            assert -1 <= rel_l1 <= 12
+            assert rel_l1 < rel_r0 < vh
+        finally:
+            win._close_pick()
+
+    def test_format_open_pins_card_top(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        from minint.ui.task_card_console import card_line_id
+
+        win.resize(1200, 700)
+        win.show()
+        qapp.processEvents()
+        t = _task("https://youtu.be/aaa111BBB22", "t_fmt", "FMT")
+        t.v_list = [
+            {"format_id": f"{401 + i}", "height": 1080 - i * 20, "fps": 60}
+            for i in range(30)
+        ]
+        win.task_manager.add_task(t, auto_start=False)
+        seed_task_card(win.console, t)
+        for i in range(60):
+            win.console.append(f"filler log line {i:03d}")
+        qapp.processEvents()
+        try:
+            win._pick_targets = [t]
+            win.base_anim_url = t.url
+            win._on_card_action_requested("options", t.task_id)
+            QTest.qWait(80)
+            qapp.processEvents()
+            rel_l1, _v, maximum = self._block_rel(
+                win, component_id=card_line_id(t.task_id, 1))
+            rel_r0, value, _m = self._block_rel(win, row_index=0)
+            vh = win.console.te.viewport().height()
+            assert maximum > 0
+            assert value < maximum  # 하단 고착 금지
+            assert -1 <= rel_l1 <= 12
+            assert rel_l1 < rel_r0 < vh
+        finally:
+            win._close_pick()
+
+    def test_unanchored_entry_falls_back_to_table_top(self, win, qapp) -> None:
+        from PySide6.QtTest import QTest
+
+        win.resize(1200, 700)
+        win.show()
+        qapp.processEvents()
+        try:
+            win._open_batch_entry([f"https://youtu.be/u{i:08d}" for i in range(60)])
+            QTest.qWait(80)
+            qapp.processEvents()
+            rel, value, maximum = self._block_rel(win, row_index=0)
+            vh = win.console.te.viewport().height()
+            assert maximum > 0
+            assert value < maximum
+            assert 0 <= rel <= vh / 2
+        finally:
+            win._close_pick()
