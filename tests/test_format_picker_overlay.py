@@ -491,7 +491,7 @@ def test_entry_table_contract():
     ]
     lines, rids, sps = format_entry_table(rows)
     assert len(lines) == len(rids) == len(sps)
-    assert rids[2] == "all"
+    assert rids[3] == "all"
     assert rids.count(0) == 1 and rids.count(1) == 1
     for ln, sp in zip(lines, sps):
         if sp is not None:
@@ -499,6 +499,23 @@ def test_entry_table_contract():
     text = "\n".join(lines)
     assert "[•] 01" in text and "[•] 02" in text  # 디폴트 전체선택
     assert "[video" in text and "[Playlist" in text
+
+
+def test_entry_table_tiling_with_all_focus():
+    """all 포커스(-1)에서도 spans 합=줄 — 마커 텍스트 일치 (흰색 폴백 방지)."""
+    from minint.core.media import format_entry_table
+
+    rows = [
+        {"title": "a", "kind": "video", "duration": 99, "url": "u1"},
+        {"title": "b", "kind": "video", "duration": 99, "url": "u2"},
+    ]
+    for focus in (-1, 0, 1):
+        lines, _rids, sps = format_entry_table(rows, focus=focus)
+        for ln, sp in zip(lines, sps):
+            if sp is not None:
+                assert "".join(t for t, _ in sp) == ln, (focus, ln, sp)
+    all_focused = format_entry_table(rows, focus=-1)[0][3]
+    assert all_focused.startswith("> ")
 
 
 def test_entry_table_partial_and_focus_clamp():

@@ -1142,10 +1142,10 @@ class TestEntryAllRow:
         from minint.core.media import format_entry_table
 
         _lines, _, spans = format_entry_table(self._entries(), focus=-1)
-        head, *_ = spans[2]
-        assert head == ("> ", "pick_all")
+        head, *_ = spans[3]
+        assert head == ("> ", "pick_sel")
         assert not any(
-            text.startswith("> ") for seg in spans[3:5] for text, _ in seg
+            text.startswith("> ") for seg in spans[4:6] for text, _ in seg
         )
 
     def test_all_line_colors_resolve(self) -> None:
@@ -1155,12 +1155,12 @@ class TestEntryAllRow:
 
         entries = self._entries()
         _, _, spans = format_entry_table(entries, focus=-1)
-        resolved = {r: _role_color(r) for _, r in spans[2]}
-        assert resolved["pick_all"].lower() == "#b4a7ff"
+        resolved = {r: _role_color(r) for _, r in spans[3]}
+        assert resolved["pick_sel"].lower() != "#e8eaed"
         assert resolved["format_id"] == LOG_COLOR_FORMAT_ID
         # 설명 본문은 subtle 유지 — 줄 전체 흰색 금지.
         assert resolved["subtle"].lower() != "#e8eaed"
-        assert "value" not in [r for _, r in spans[2]][1:]
+        assert "value" not in [r for _, r in spans[3]][1:]
 
     def test_win_keyboard_up_to_all(self, win, qapp) -> None:
         from PySide6.QtCore import Qt

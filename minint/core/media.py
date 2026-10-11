@@ -1226,17 +1226,19 @@ def format_entry_table(entries, checked=None, focus: int = 0):
 
     emit()
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
+    # 빈 줄 (규칙·타이틀 간격)
+    emit()
     emit("  PICK ENTRIES")
     # [모노스페이스] 체크는 ASCII "x" — "✓"(U+2713)는 Cascadia Mono에 없어
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
     all_mark = "•" if sel == set(range(n)) and n else " "
-    all_line = f"  [{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
     # [상단 뱃지 통일] 포맷 선택기 ID([398+251])와 통일감을 위해 전체선택 체크박스는 분홍(format_id).
     # 부분/미선택 시 format_id_dim으로 톤다운. 본문은 subtle(#565F89).
-    all_rest = all_line[6:]
     all_box_role = "format_id" if all_mark == "•" else "format_id_dim"
     all_marker = "> " if focus == -1 else "  "
-    all_marker_role = "pick_all" if focus == -1 else "value"
+    all_marker_role = "pick_sel" if focus == -1 else "value"
+    all_line = f"{all_marker}[{all_mark}] all ({n}) · space: toggle all · Enter: confirm"
+    all_rest = all_line[6:]
     emit(all_line, [(all_marker, all_marker_role),
                     (f"[{all_mark}] ", all_box_role), (all_rest, "subtle")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
@@ -1276,8 +1278,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     # 末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
     emit()
     emit()
-    # 가이드줄 row_id 보정: emit 순서상 3번째 줄이 all 토글줄이다.
-    row_ids[2] = "all"
+    # 가이드줄 row_id 보정: emit 순서상 4번째 줄이 all 토글줄이다.
+    row_ids[3] = "all"
     if len(row_ids) != len(lines) or len(spans) != len(lines):
         return lines, None, None
     return lines, row_ids, spans
