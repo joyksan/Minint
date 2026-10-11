@@ -949,12 +949,13 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     sel_idx = max(0, min(int(sel_v), max(0, len(rows_v) - 1)))
     v_sel = rows_v[sel_idx] if rows_v else None
 
-    # 0: 빈 줄 (상단 로그 경계 격리)
+    # 0-1: 빈 줄 2개 (상단 로그 경계 격리 + 규칙·타이틀 간격 — PICK ENTRIES와 동일)
+    emit()
     emit()
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
-    # 1: 타이틀
+    # 2: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 상단 요약 바
+    # 3: 상단 요약 바
     fid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     badge = f"[{fid}] "
     spec_summary = _format_summary_spec(v_sel, is_combined=True)
@@ -964,24 +965,24 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
-    # 3: 섹션 헤더
+    # 4: 섹션 헤더
     sec_title = "▸ FORMATS (COMBINED)"
     emit(sec_title, [(sec_title, "pick_sel")])
-    # 4: 컬럼 헤더
+    # 5: 컬럼 헤더
     col_header = "  " + _row_cells(PICKER_COMBINED_HEADERS, cw)
     emit(col_header, [(col_header, "dim")])
 
-    # 5 ~ 5+n-1: 데이터 행
+    # 6 ~ 6+n-1: 데이터 행
     for i, v in enumerate(rows_v):
         mv = "> " if i == sel_idx else "  "
         role = "pick_sel" if i == sel_idx else "value"
         row_text = mv + _row_cells(_combined_cells(v), cw)
         emit(row_text, [(row_text, role)])
 
-    # 5+n: 가이드
+    # 6+n: 가이드
     guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
-    # 5+n+1, 5+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
+    # 6+n+1, 6+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
     emit()
     emit()
 
@@ -1038,12 +1039,13 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     v_sel = rows_v[sel_v_idx] if rows_v else None
     a_sel = rows_a[sel_a_idx] if rows_a else None
 
-    # 0: 빈 줄 (상단 로그 경계 격리)
+    # 0-1: 빈 줄 2개 (상단 로그 경계 격리 + 규칙·타이틀 간격 — PICK ENTRIES와 동일)
+    emit()
     emit()
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
-    # 1: 타이틀
+    # 2: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 상단 요약 바
+    # 3: 상단 요약 바
     vid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
     badge = f"[{vid}+{aid}] "
@@ -1055,7 +1057,7 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
 
-    # 3: 섹션 헤더 (활성 열 인디케이터 ▸)
+    # 4: 섹션 헤더 (활성 열 인디케이터 ▸)
     v_prefix = "▸ " if is_video_focus else "  "
     a_prefix = "▸ " if not is_video_focus else "  "
     v_head_padded = _fit(v_prefix + "VIDEO FORMATS", video_section_w)
@@ -1065,13 +1067,13 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     head_line = v_head_padded + gap + a_head_padded
     emit(head_line, [(v_head_padded, v_head_role), (gap, "value"), (a_head_padded, a_head_role)])
 
-    # 4: 컬럼 헤더 (dim)
+    # 5: 컬럼 헤더 (dim)
     left_cols = "  " + _row_cells(("ID", "RES", "FPS", "BITRATE", "CODEC"), video_w)
     right_cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "ASR"), audio_w)
     col_line = left_cols + gap + right_cols
     emit(col_line, [(left_cols, "dim"), (gap, "value"), (right_cols, "dim")])
 
-    # 5 ~ 5+n-1: 데이터 행
+    # 6 ~ 6+n-1: 데이터 행
     for i in range(n):
         v = rows_v[i] if i < len(rows_v) else None
         a = rows_a[i] if i < len(rows_a) else None
@@ -1086,10 +1088,10 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
         ra = "pick_sel" if (a is not None and i == sel_a_idx) else "value"
         emit(left + gap + right, [(left, rv), (gap, "value"), (right, ra)])
 
-    # 5+n: 가이드
+    # 6+n: 가이드
     guide = "  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
-    # 5+n+1, 5+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
+    # 6+n+1, 6+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
     emit()
     emit()
 
@@ -1125,12 +1127,13 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     sel_idx = max(0, min(int(sel_a), max(0, len(rows_a) - 1)))
     a_sel = rows_a[sel_idx] if rows_a else None
 
-    # 0: 빈 줄 (상단 로그 경계 격리)
+    # 0-1: 빈 줄 2개 (상단 로그 경계 격리 + 규칙·타이틀 간격 — PICK ENTRIES와 동일)
+    emit()
     emit()
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
-    # 1: 타이틀
+    # 2: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 상단 요약 바
+    # 3: 상단 요약 바
     aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
     badge = f"[{aid}] "
     spec_summary = _dual_a_spec(a_sel)
@@ -1139,25 +1142,25 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
-    # 3: 섹션 헤더 (단일열이라 항상 활성)
+    # 4: 섹션 헤더 (단일열이라 항상 활성)
     a_head_padded = _fit("▸ AUDIO FORMATS", audio_section_w)
     emit(a_head_padded, [(a_head_padded, "pick_sel")])
 
-    # 4: 컬럼 헤더 (dim)
+    # 5: 컬럼 헤더 (dim)
     cols = "  " + _row_cells(("ID", "BITRATE", "CODEC", "ASR"), audio_w)
     emit(cols, [(cols, "dim")])
 
-    # 5 ~ 5+n-1: 데이터 행
+    # 6 ~ 6+n-1: 데이터 행
     for i, a in enumerate(rows_a):
         m = "> " if i == sel_idx else "  "
         line = m + _row_cells(_cells(a, video=False), audio_w)
         role = "pick_sel" if i == sel_idx else "value"
         emit(line, [(line, role)])
 
-    # 5+n: 가이드 (좌우 이동 없음 — 단일열)
+    # 6+n: 가이드 (좌우 이동 없음 — 단일열)
     guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
-    # 5+n+1, 5+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
+    # 6+n+1, 6+n+2:末尾 빈 줄 2개 (목록 끝 공기 + 세로줄 연결)
     emit()
     emit()
 
@@ -1312,10 +1315,10 @@ def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     else:
         n = max(n_v, n_a, 1)
     # 블록 구조 (밀집형) — 구분선 글리프行 없음 (0행 아래 QPainter 실선):
-    # 0: blank, 1: title, 2: summary, 3: section_head, 4: col_head
-    # 5 ~ 5+n-1: data rows (n개)
-    # 5+n: guide, 5+n+1, 5+n+2: trailing blank
-    head = 5
+    # 0-1: blank, 2: title, 3: summary, 4: section_head, 5: col_head
+    # 6 ~ 6+n-1: data rows (n개)
+    # 6+n: guide, 6+n+1, 6+n+2: trailing blank
+    head = 6
     row_ids = [None] * head + list(range(n)) + [None, None, None]
     if len(row_ids) != len(lines) or len(line_spans) != len(lines):
         return lines, None, None
