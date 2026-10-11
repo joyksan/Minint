@@ -553,6 +553,18 @@ class TestCardLines:
         assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · server running - ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
+    def test_invisible_error_falls_back(self) -> None:
+        """불가시 error_msg(U+200B·ANSI 잔해)는 빈 줄 대신 폴백 — 빈 상태어 금지."""
+        t = _task(state=TaskState.FAILED)
+        for em in ["\u200b", "\u200b  \u200b", "\x1b[0m", "  "]:
+            t.error_msg = em
+            l3 = render_task_card(t)[2]
+            assert "unknown error \u2192 check logs (F12)" in l3
+            assert "DL FAILED:  \u00b7" not in l3
+        t.error_msg = "Sign in to confirm your age"
+        assert "Sign in to confirm your age \u00b7 [k9Xm2P80aL]" in render_task_card(t)[2]
+
+
     def test_downloading_bar_matches_canonical(self) -> None:
         t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
         _, _, l3, _ = render_task_card(t)

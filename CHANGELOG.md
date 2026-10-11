@@ -28,7 +28,9 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - **ready 마감 구독** — F12 `server running, ready`, TUI는 is_status로
   제자리 마감 (`starting...` 덮어씀). staged는 F12 전용 유지.
 - **카드 L3 확정형** — READY 카드 `bar · server running - ready · [id]`.
-- **회귀** — 신규 4 passed. ruff clean.
+- **불가시 사유 폴백** — error_msg가 zero-width·ANSI 잔해뿐이면
+  빈 줄(`DL FAILED:  ·`) 대신 폴백. 가시 문자 기준 판정.
+- **회귀** — 신규 5 passed. ruff clean.
 
 ### 2026-10-11 — v4.0.0 : 이모지 폴백 Noto 이관·행 리듬 고정 (fix)
 

@@ -1172,13 +1172,26 @@ def _failure_reason(task: DownloadTask) -> str:
 
     error_msg 없이 FAILED가 되면 폴백이 상태어 자기자신('failed')을 찍어
     'DL FAILED: failed' 중복이 됐다. 사유는 분류 코드나 액션 힌트여야 한다.
+    [U+200B] error_msg가 공백·개행은 아니지만 화면에 안 보이는 문자
+    (zero-width·ANSI 잔해)만 들고 있으면 truthy라 그대로 찍혀
+    'DL FAILED:  ·' 빈 줄이 된다 (실측). 가시 문자 기준으로 판정한다.
     """
-    err = str(task.error_msg or "").strip()
+    err = _visible_text(getattr(task, "error_msg", "") or "")
     if err:
         return err
     if task.state == TaskState.ABORTED:
         return "user canceled"
     return "unknown error → check logs (F12)"
+
+
+def _visible_text(raw: str) -> str:
+    """가시 텍스트만 — ANSI 탈출·zero-width 제거 후 strip."""
+    import re as _re
+
+    text = _re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", str(raw or ""))
+    for _zw in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+        text = text.replace(_zw, "")
+    return text.strip()
 
 
 def _fmt_size(file_size: int) -> str:
