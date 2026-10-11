@@ -756,6 +756,14 @@ class ConciseLogConsole:
             # 어긋난 인덱스는 재주사로 치유 (추방·필터 경합 대비).
             self._rebuild_progress_index()
             idx = self._progress_lines.get(component_id)
+        if idx is None:
+            # [재입양] 완료 잠금된 예전 엔트리를 살린다 — 같은 component로
+            # 새 엔트리를 쌓으면 reflow가 둘 다 그려 복제 카드가 된다
+            # (스냅샷 연속 누적 실측). 가장 마지막 잠금분을 깨운다.
+            for _i in range(len(self._buffer) - 1, -1, -1):
+                if self._buffer[_i].get("component_id") == component_id:
+                    idx = _i
+                    break
         entry = {
             "msg": msg,
             "is_status": False,
@@ -770,8 +778,9 @@ class ConciseLogConsole:
         }
         if idx is not None and 0 <= idx < len(self._buffer) and (
                 self._buffer[idx].get("component_id") == component_id):
-            # 기존 버퍼 엔트리 갱신
+            # 기존 버퍼 엔트리 갱신 (재입양 포함 — 잠금이 풀린다)
             self._buffer[idx] = entry
+            self._progress_lines[component_id] = idx
         else:
             # 새 진행 라인 추가
             self._buffer_push(entry)
