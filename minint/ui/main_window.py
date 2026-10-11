@@ -3004,6 +3004,45 @@ class MainWindow(QMainWindow):
         # TUI 인쇄를 건너뛴다 — 카드는 상태에서 다시 그린다. F12·파일
         # 경로(_mirror_event_full)는 별도라 증거가 보존된다.
         # epoch 슬롯(구 경로)은 그대로 인쇄한다.
+        if (hasattr(self, "task_manager")
+                and not getattr(event, "is_progress", False)
+                and str(getattr(event, "status", "") or "") == "SKIP"):
+            # [스킵 흡수] 멤버 스킵은 조용히 FINISHED+skipped로 — 카드 꼬리가
+            # 셈한다. 매칭 없으면 기존대로 인쇄한다.
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
+            )
+
+            _sk_tid = task_id_from_slot(getattr(event, "component_id", None))
+            _sk_task = (self.task_manager.get_task(_sk_tid)
+                        if _sk_tid is not None else None)
+            if _sk_task is not None:
+                try:
+                    _sk_task.skipped = True
+                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                    pass
+                if _sk_task.state != TaskState.FINISHED:
+                    try:
+                        _sk_task.transition_to(TaskState.FINISHED)
+                    except InvalidStateTransitionError:
+                        _sk_task.state = TaskState.FINISHED
+                    self.task_manager.task_state_changed.emit(
+                        _sk_tid, TaskState.FINISHED
+                    )
+                try:
+                    _sk_batch = self.task_manager.batch_of_task(_sk_tid)
+                    if _sk_batch is not None:
+                        refresh_batch_card(
+                            self.console, _sk_batch,
+                            self.task_manager.batch_members(_sk_batch.batch_id),
+                        )
+                    else:
+                        refresh_task_card(self.console, _sk_task)
+                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    pass
+                return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import (

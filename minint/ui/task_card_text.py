@@ -353,12 +353,23 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
     bstate = batch_visual_state(members)
     pct = max(0.0, min(100.0, float(getattr(batch, "last_pct", 0.0) or 0.0)))
     if bstate == TaskState.FINISHED:
+        if getattr(batch, "entries", None):
+            _p, _t, _c, succ, fail, skip, _cf = _batch_progress(batch, members)
+            tail = ("" if (not skip and not fail)
+                    else f" (success: {succ} skip: {skip} fail: {fail})")
+            return 1.0, f"{_log_pct(100)} · finished{tail}", "value"
         return 1.0, f"{_log_pct(100)} · finished", "value"
     if bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
         word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
         if getattr(batch, "entries", None):
-            _p, _t, _c, succ, fail = _batch_progress(batch, members)
-            return pct / 100.0, f"{_log_pct(pct)} · {word} · (success: {succ} fail: {fail})", "value"
+            _p, _t, _c, succ, fail, skip, cur_frac = _batch_progress(batch, members)
+            # [전체 바] 멤버 pct 그대로가 아니라 배치 전체 기준 — 멤버 교체 때
+            # 0으로 후퇴하는 톱니를 없앤다. 완료분 + 현재분율.
+            _done = succ + fail + skip
+            _total = _t or 0
+            overall = ((_done + cur_frac) / _total) if _total else 0.0
+            overall = max(0.0, min(1.0, overall))
+            return overall, f"{_log_pct(overall * 100.0)} · {word}{_batch_tails(succ, skip, fail)}", "value"
         return pct / 100.0, f"{_log_pct(pct)} · {word}", "value"
     word = "error" if bstate == TaskState.FAILED else "ready"
     if bstate == TaskState.FAILED:
@@ -449,8 +460,12 @@ def _batch_selected_videos(batch) -> list[str]:
     return out
 
 
-def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, int, int]:
-    """(현재번호, 분모, 현재제목, 성공, 실패) — 다운로드 중 L2/L3용."""
+def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, int, int, int, float]:
+    """(현재번호, 분모, 현재제목, 성공, 실패, 스킵, 현재분율) — 다운로드 중 L2/L3용.
+
+    성공은 스킵 제외 FINISHED, 스킵은 FINISHED+skipped 플래그.
+    현재분율은 첫 진행 중 멤버 pct/100 (전체 바 단조용).
+    """
     vids = _batch_selected_videos(batch)
     total = len(vids)
     by_url = {}
@@ -460,13 +475,17 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
                 by_url[t.url] = t
     except Exception:  # noqa: BLE001, S110 — 멤버 파손 시 0
         pass
-    succ = fail = done = 0
+    succ = fail = skip = done = 0
     cur = ""
+    cur_frac = 0.0
     for u in vids:
         t = by_url.get(u)
         st = t.state if t is not None else None
         if st == TaskState.FINISHED:
-            succ += 1
+            if t is not None and getattr(t, "skipped", False):
+                skip += 1
+            else:
+                succ += 1
             done += 1
         elif st == TaskState.FAILED:
             fail += 1
@@ -474,11 +493,22 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
         elif st in (TaskState.DOWNLOADING, TaskState.PAUSED):
             if not cur and t is not None:
                 cur = t.title or t.url
+                try:
+                    cur_frac = max(0.0, min(1.0, float(t.progress_pct or 0.0) / 100.0))
+                except Exception:  # noqa: BLE001 — pct 파손 시 0
+                    cur_frac = 0.0
     pos = min(done + 1, total) if total else 0
     if not cur and vids:
         cur = by_url.get(vids[min(done, total - 1)], None) if total else None
         cur = (cur.title or cur.url) if cur is not None else ""
-    return pos, total, cur, succ, fail
+    return pos, total, cur, succ, fail, skip, cur_frac
+
+
+def _batch_tails(succ: int, skip: int, fail: int) -> str:
+    """L3 꼬리 — 전부 0이면 생략 (노이즈 제거)."""
+    if not succ and not skip and not fail:
+        return ""
+    return f" · (success: {succ} skip: {skip} fail: {fail})"
 
 
 def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str, str]:
@@ -499,7 +529,7 @@ def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str
         width = len(f"▪ {total}/{total} · fin {total} fail {total}")
         l2 = TUI_PREFIX + f"{left:<{width}} | {batch_current_title(members)}"
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED) and members:
-        pos, total, cur, _s, _f = _batch_progress(batch, members)
+        pos, total, cur, _s, _f, _k, _cf = _batch_progress(batch, members)
         l2body = f"[{pos}/{total}] {cur}" if total else ""
         kind_head, _krole = _kind_gutter(batch)
         l2 = kind_head + l2body
@@ -987,6 +1017,8 @@ def _line3(task: DownloadTask) -> str:
     if st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)
         word = f"finished ({size})" if size else "finished"
+        if getattr(task, "skipped", False):
+            word = "finished (skipped)"
         return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word} · {tid}"
     if st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)

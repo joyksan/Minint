@@ -791,5 +791,53 @@ class TestBatchListCard:
         l2 = render_batch_card(b, [m1, m2])[1]
         assert l2 == f"{'PLAYLIST':9s}  [2/2] V2"
         l3 = render_batch_card(b, [m1, m2])[2]
-        assert "(success: 1 fail: 0)" in l3
+        assert "(success: 1 skip: 0 fail: 0)" in l3
         assert "downloading" in l3
+
+    def test_overall_bar_no_sawtooth(self) -> None:
+        from minint.core.task_model import DownloadTask
+
+        b = _list_batch()
+        m1 = DownloadTask(url="https://youtu.be/aaa111BBB22", task_id="m1",
+                          state=TaskState.FINISHED)
+        m2 = DownloadTask(url="https://youtu.be/bbb222CCC33", task_id="m2",
+                          state=TaskState.DOWNLOADING)
+        m2.progress_pct = 50.0
+        l3 = render_batch_card(b, [m1, m2])[2]
+        # 전체 2 중 1완료 + 둘째 절반 = 75% (멤버 pct 50 그대로가 아님).
+        assert "75%" in l3
+        # 멤버 교체 직후 (둘째 0%) — 50%이지 0으로 후퇴하지 않는다.
+        m2.progress_pct = 0.0
+        assert "50%" in render_batch_card(b, [m1, m2])[2]
+
+    def test_tails_suppressed_when_all_zero(self) -> None:
+        from minint.core.task_model import DownloadTask
+
+        b = _list_batch()
+        m1 = DownloadTask(url="https://youtu.be/aaa111BBB22", task_id="m1",
+                          state=TaskState.DOWNLOADING)
+        m1.progress_pct = 10.0
+        l3 = render_batch_card(b, [m1])[2]
+        assert "(" not in l3
+        assert "downloading" in l3
+
+    def test_skip_tails_and_done(self) -> None:
+        from minint.core.task_model import DownloadTask
+
+        b = _list_batch()
+        m1 = DownloadTask(url="https://youtu.be/aaa111BBB22", task_id="m1",
+                          state=TaskState.FINISHED)
+        m1.skipped = True
+        m2 = DownloadTask(url="https://youtu.be/bbb222CCC33", task_id="m2",
+                          state=TaskState.DOWNLOADING)
+        m2.title = "V2"
+        m2.progress_pct = 20.0
+        l2 = render_batch_card(b, [m1, m2])[1]
+        assert l2 == f"{'PLAYLIST':9s}  [2/2] V2"
+        l3 = render_batch_card(b, [m1, m2])[2]
+        assert "(success: 0 skip: 1 fail: 0)" in l3
+
+    def test_single_skipped_line(self) -> None:
+        t = _task(state=TaskState.FINISHED)
+        t.skipped = True
+        assert "finished (skipped)" in render_task_card(t)[2]

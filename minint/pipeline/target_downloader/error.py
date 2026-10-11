@@ -87,8 +87,16 @@ def _emit_skip_log(ctx, item: ClassifiedTarget, reason: str) -> None:
     msg = _SKIP_TUI.get(str(reason or ""), f"skip ({reason})" if reason else "skip")
     _ev = emit_event("DL", "SKIP", _dl_platform(item.url), msg)
     _ev.is_continuation = True
+    try:
+        from minint.pipeline.progress_emitter_service import dl_slot
+
+        _slot = dl_slot(ctx)
+    except Exception:  # noqa: BLE001 — 슬롯 실패 시 무슬롯 발행
+        _slot = None
     raw_log.raw(
         "dl",
         _ev,
         to_tui=True,
+        component_id=_slot,
+        is_progress=False,
     )

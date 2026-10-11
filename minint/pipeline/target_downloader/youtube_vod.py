@@ -458,9 +458,11 @@ def _download_vod(ctx, url: str) -> bool | str:
             if _os.path.isfile(skip_file):
                 raw_log.raw(
                     "dl",
-                    emit_event("DL", "OK", "YT",
+                    emit_event("DL", "SKIP", "YT",
                                f"skip - exists ({_os.path.basename(skip_file)})"),
-                    to_tui=False,
+                    to_tui=True,
+                    component_id=_pe.dl_slot(ctx),
+                    is_progress=False,
                 )
                 return "skip"
         if not skipped and not getattr(ctx, "_downloaded_any", False) \
@@ -471,8 +473,10 @@ def _download_vod(ctx, url: str) -> bool | str:
             # 받은 게 없으므로 스킵이다 — success:1 둔갑 방지 (실측).
             raw_log.raw(
                 "dl",
-                emit_event("DL", "OK", "YT", "skip - already downloaded"),
-                to_tui=False,
+                emit_event("DL", "SKIP", "YT", "skip - already downloaded"),
+                to_tui=True,
+                component_id=_pe.dl_slot(ctx),
+                is_progress=False,
             )
             return "skip"
         # 고화질(1080p+) 누락 시 POT 승격 — 회전과 무관한 별개 계층이다.

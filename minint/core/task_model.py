@@ -73,6 +73,7 @@ _ALLOWED_TRANSITIONS: dict[TaskState, set[TaskState]] = {
     TaskState.READY: {
         TaskState.DOWNLOADING,
         TaskState.ANALYZING,     # 재분석 / 포맷 재선택
+        TaskState.FINISHED,      # 스킵 확정 (받을 게 없음)
         TaskState.ABORTED,
     },
     TaskState.DOWNLOADING: {
@@ -148,6 +149,8 @@ class DownloadTask:
     a_list: list = field(default_factory=list)
     selected_v_id: str | None = None
     selected_a_id: str | None = None
+    # 스킵 확정 ( avalready/중복·게이트 등) — FINISHED와 함께, tails 집계용
+    skipped: bool = False
 
     def transition_to(self, new_state: TaskState) -> None:
         """상태 전이 수행 및 타임스탬프 갱신.

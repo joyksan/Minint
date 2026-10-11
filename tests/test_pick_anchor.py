@@ -634,6 +634,41 @@ class TestXRemovesCard:
             win._close_pick()
 
 
+class TestSkipAbsorb:
+    def test_skip_event_marks_member_finished(self, win, qapp) -> None:
+        from minint.core.diagnostics.log_event import LogEvent
+        from minint.ui.task_card_console import seed_batch_card
+
+        url1 = "https://youtu.be/aaa111BBB22"
+        url2 = "https://youtu.be/bbb222CCC33"
+        m1 = DownloadTask(url=url1, task_id="m1", state=TaskState.DOWNLOADING)
+        m1.title = "V1"
+        win.task_manager.add_task(m1, auto_start=False)
+        bid = win.task_manager.create_batch(
+            ["m1"], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": url1, "duration": 60},
+                {"title": "V2", "url": url2, "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [m1])
+        qapp.processEvents()
+        ev = LogEvent(
+            stage="DL", status="SKIP", scope="YT", msg="skip (member-only)",
+            component_id="dl_task_m1",
+        )
+        win._render_concise(ev, False, False)
+        qapp.processEvents()
+        t = win.task_manager.get_task("m1")
+        assert t.state == TaskState.FINISHED
+        assert t.skipped is True
+        assert "skip: 1" in win.console.te.toPlainText()
+
+
 class TestBatchStartAdopts:
     def _batch(self, win):
         return win.task_manager.create_batch(
