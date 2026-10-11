@@ -1061,7 +1061,8 @@ class MainWindow(QMainWindow):
                 if batch is None:
                     return
                 refresh_batch_card(
-                    self.console, batch, self.task_manager.batch_members(bid)
+                    self.console, batch, self.task_manager.batch_members(bid),
+                    pick_open=self._batch_pick_open(bid),
                 )
                 return
             tid = task_id_from_slot(cid)
@@ -1152,6 +1153,7 @@ class MainWindow(QMainWindow):
                         self.console, batch,
                         self.task_manager.batch_members(bid),
                         hover_index=index,
+                        pick_open=self._batch_pick_open(bid),
                     )
             else:
                 task = self.task_manager.get_task(task_id_from_slot(cid))
@@ -3043,6 +3045,14 @@ class MainWindow(QMainWindow):
             and _data.get("is_playlist") and _data.get("entries")
         )
         self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick, has_entry=_has_entry)
+        # [ESC 문구] 표가 열려 있으면 ESC는 표 취소다 — RUNNING이어도 Cancel.
+        # 라우팅(_esc_action)과 같은 순서 (표 우선). 상태머신은 그대로.
+        try:
+            if self._pick_active():
+                self.action_bar.btn_esc.setEnabled(True)
+                self.action_bar.btn_esc.setText("ESC Cancel")
+        except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
+            pass
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
@@ -3149,6 +3159,7 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _sk_batch,
                             self.task_manager.batch_members(_sk_batch.batch_id),
+                            pick_open=self._batch_pick_open(_sk_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _sk_task)
@@ -3200,6 +3211,7 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _dn_batch,
                             self.task_manager.batch_members(_dn_batch.batch_id),
+                            pick_open=self._batch_pick_open(_dn_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _dn_task)
@@ -3255,6 +3267,7 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _fl_batch,
                             self.task_manager.batch_members(_fl_batch.batch_id),
+                            pick_open=self._batch_pick_open(_fl_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _fl_task)
@@ -3320,6 +3333,7 @@ class MainWindow(QMainWindow):
                                 self.console,
                                 batch,
                                 self.task_manager.batch_members(batch.batch_id),
+                                pick_open=self._batch_pick_open(batch.batch_id),
                             )
                         elif title_arrived:
                             refresh_task_card(self.console, task)
@@ -3374,6 +3388,7 @@ class MainWindow(QMainWindow):
                                 self.console,
                                 batch,
                                 self.task_manager.batch_members(batch.batch_id),
+                                pick_open=self._batch_pick_open(batch.batch_id),
                             )
                         else:
                             refresh_task_card(self.console, task)
@@ -3390,6 +3405,7 @@ class MainWindow(QMainWindow):
                             self.console,
                             batch,
                             self.task_manager.batch_members(bid),
+                            pick_open=self._batch_pick_open(bid),
                         )
                 except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                     pass
@@ -3863,6 +3879,30 @@ class MainWindow(QMainWindow):
                 == batch_line_id(batch_id, 4)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
+            return False
+
+    def _refresh_batch_live(self, batch_id: str) -> bool:
+        """생방송 배치 갱신 — [sav]/[lst] 보존 (틱이 표를 덮지 않는다).
+
+        틱·일시중지·재시도 경로가 pick_open 기본값(False)으로 고치면
+        열린 표와 버튼 행이 어긋나 클릭이 죽는다 (실측). 소유 배치의
+        표 상태를 읽어 그대로 다시 그린다.
+        """
+        try:
+            tm = getattr(self, "task_manager", None)
+            if tm is None:
+                return False
+            batch = tm.get_batch(batch_id)
+            if batch is None:
+                return False
+            from minint.ui.task_card_console import refresh_batch_card
+
+            refresh_batch_card(
+                self.console, batch, tm.batch_members(batch_id),
+                pick_open=self._batch_pick_open(batch_id),
+            )
+            return True
+        except Exception:  # noqa: BLE001 — 갱신 실패 무시
             return False
 
     def _close_pick_if_anchored(self, line4_id: str | None) -> None:
@@ -4350,6 +4390,7 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _target,
                             self.task_manager.batch_members(_target.batch_id),
+                            pick_open=self._batch_pick_open(_target.batch_id),
                         )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
@@ -4625,7 +4666,10 @@ class MainWindow(QMainWindow):
                             _mrv, _mra = v_id, a_id
                         m.selected_v_id = _mrv
                         m.selected_a_id = _mra
-                    refresh_batch_card(self.console, batch, members)
+                    refresh_batch_card(
+                        self.console, batch, members,
+                        pick_open=self._batch_pick_open(batch.batch_id),
+                    )
         except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
             pass
 

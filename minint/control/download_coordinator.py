@@ -426,9 +426,17 @@ class DownloadCoordinator:
                 try:
                     from minint.ui.task_card_console import refresh_batch_card
 
+                    _pick = False
+                    try:
+                        _pick_fn = getattr(win, "_batch_pick_open", None)
+                        if callable(_pick_fn):
+                            _pick = bool(_pick_fn(_batch_id))
+                    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 닫힘
+                        pass
                     refresh_batch_card(
                         win.console, _adopted,
                         win.task_manager.batch_members(_batch_id),
+                        pick_open=_pick,
                     )
                 except Exception:  # noqa: BLE001, S110 — 모프 실패 무시
                     pass
@@ -652,10 +660,18 @@ class DownloadCoordinator:
                         _b = win.task_manager.batch_of_task(t.task_id)
                         if _b is not None and _b.batch_id not in _pz_bids:
                             _pz_bids.add(_b.batch_id)
+                            _pick = False
+                            try:
+                                _pick_fn = getattr(win, "_batch_pick_open", None)
+                                if callable(_pick_fn):
+                                    _pick = bool(_pick_fn(_b.batch_id))
+                            except Exception:  # noqa: BLE001, S110 — 판정 무시
+                                pass
                             refresh_batch_card(
                                 win.console,
                                 _b,
                                 win.task_manager.batch_members(_b.batch_id),
+                                pick_open=_pick,
                             )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
@@ -712,8 +728,18 @@ class DownloadCoordinator:
             )
 
     def _esc_action(self) -> None:
-        """ESC 키 액션 라우팅."""
+        """ESC 키 액션 라우팅 — 열린 표가 먼저 닫힌다 (다운로드 계속).
+
+        RUNNING+PICKING 동시에는 상태가 RUNNING이라 표가 열려도 abort로
+        갔다 (실측). 표가 열려 있으면 cancel이 먼저다.
+        """
         win = self.win
+        try:
+            if callable(getattr(win, "_pick_active", None)) and win._pick_active():
+                win._cancel_pick()
+                return
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 상태 분기
+            pass
         state = win.get_current_app_state()
         if state == AppState.RUNNING:
             win.abort_download()
@@ -827,8 +853,16 @@ class DownloadCoordinator:
                     try:
                         from minint.ui.task_card_console import refresh_batch_card
 
+                        _pick = False
+                        try:
+                            _pick_fn = getattr(win, "_batch_pick_open", None)
+                            if callable(_pick_fn):
+                                _pick = bool(_pick_fn(b.batch_id))
+                        except Exception:  # noqa: BLE001, S110 — 판정 무시
+                            pass
                         refresh_batch_card(
-                            win.console, b, tm.batch_members(b.batch_id))
+                            win.console, b, tm.batch_members(b.batch_id),
+                            pick_open=_pick)
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
@@ -894,7 +928,15 @@ class DownloadCoordinator:
                     continue
                 b.retry_wait_until = now + float(self.RETRY_WAIT_SEC)
                 scheduled.add(bid)
-                refresh_batch_card(win.console, b, tm.batch_members(bid))
+                _pick = False
+                try:
+                    _pick_fn = getattr(win, "_batch_pick_open", None)
+                    if callable(_pick_fn):
+                        _pick = bool(_pick_fn(bid))
+                except Exception:  # noqa: BLE001, S110 — 판정 무시
+                    pass
+                refresh_batch_card(win.console, b, tm.batch_members(bid),
+                                   pick_open=_pick)
             except Exception:  # noqa: BLE001 — 배치 실패 무시
                 continue
         if scheduled:
@@ -925,8 +967,16 @@ class DownloadCoordinator:
                 if _time.monotonic() >= float(b.retry_wait_until or 0.0):
                     self._fire_retry(b.batch_id)
                 elif refresh_batch_card is not None and tm is not None:
+                    _pick = False
+                    try:
+                        _pick_fn = getattr(win, "_batch_pick_open", None)
+                        if callable(_pick_fn):
+                            _pick = bool(_pick_fn(b.batch_id))
+                    except Exception:  # noqa: BLE001, S110 — 판정 무시
+                        pass
                     refresh_batch_card(
-                        win.console, b, tm.batch_members(b.batch_id))
+                        win.console, b, tm.batch_members(b.batch_id),
+                        pick_open=_pick)
             except Exception:  # noqa: BLE001 — 배치 실패 무시
                 continue
 
@@ -949,7 +999,14 @@ class DownloadCoordinator:
                 try:
                     from minint.ui.task_card_console import refresh_batch_card
 
-                    refresh_batch_card(win.console, b, members)
+                    _pick = False
+                    try:
+                        _pick_fn = getattr(win, "_batch_pick_open", None)
+                        if callable(_pick_fn):
+                            _pick = bool(_pick_fn(batch_id))
+                    except Exception:  # noqa: BLE001, S110 — 판정 무시
+                        pass
+                    refresh_batch_card(win.console, b, members, pick_open=_pick)
                 except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                     pass
                 return
