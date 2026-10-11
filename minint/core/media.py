@@ -954,9 +954,7 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
     # 1: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 빈 줄 (타이틀·규칙 간격)
-    emit()
-    # 3: 상단 요약 바
+    # 2: 상단 요약 바
     fid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     badge = f"[{fid}] "
     spec_summary = _format_summary_spec(v_sel, is_combined=True)
@@ -966,6 +964,8 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
+    # 빈 줄 (요약·섹션 간격)
+    emit()
     # 4: 섹션 헤더
     sec_title = "▸ FORMATS (COMBINED)"
     emit(sec_title, [(sec_title, "pick_sel")])
@@ -983,6 +983,8 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     # 6+n: 가이드
     guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
+    # 6+n+1:末尾 빈 줄 (목록 끝 공기 + 세로줄 연결)
+    emit()
 
     return lines, spans
 
@@ -1042,9 +1044,7 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
     # 1: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 빈 줄 (타이틀·규칙 간격)
-    emit()
-    # 3: 상단 요약 바
+    # 2: 상단 요약 바
     vid = _display_id(_row_attr(v_sel, "id")) if v_sel else "-"
     aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
     badge = f"[{vid}+{aid}] "
@@ -1056,6 +1056,8 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
 
+    # 빈 줄 (요약·섹션 간격)
+    emit()
     # 4: 섹션 헤더 (활성 열 인디케이터 ▸)
     v_prefix = "▸ " if is_video_focus else "  "
     a_prefix = "▸ " if not is_video_focus else "  "
@@ -1090,6 +1092,8 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     # 6+n: 가이드
     guide = "  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
+    # 6+n+1:末尾 빈 줄 (목록 끝 공기 + 세로줄 연결)
+    emit()
 
     return lines, spans
 
@@ -1128,9 +1132,7 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
     # 1: 타이틀
     emit("  PICK FORMATS", [("  ", "value"), ("PICK FORMATS", "value")])
-    # 2: 빈 줄 (타이틀·규칙 간격)
-    emit()
-    # 3: 상단 요약 바
+    # 2: 상단 요약 바
     aid = _display_id(_row_attr(a_sel, "id")) if a_sel else "-"
     badge = f"[{aid}] "
     spec_summary = _dual_a_spec(a_sel)
@@ -1139,6 +1141,8 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     summary_text = f"{spec_summary}{pad} · Enter: confirm" if spec_summary else "Enter: confirm"
     emit(f"  {badge}{summary_text}",
          [("  ", "value"), (badge, "format_id"), (summary_text, "subtle")])
+    # 빈 줄 (요약·섹션 간격)
+    emit()
     # 4: 섹션 헤더 (단일열이라 항상 활성)
     a_head_padded = _fit("▸ AUDIO FORMATS", audio_section_w)
     emit(a_head_padded, [(a_head_padded, "pick_sel")])
@@ -1157,6 +1161,8 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     # 6+n: 가이드 (좌우 이동 없음 — 단일열)
     guide = "  ↑↓ move · Enter: confirm · ESC: cancel"
     emit(guide, [(guide, "subtle")])
+    # 6+n+1:末尾 빈 줄 (목록 끝 공기 + 세로줄 연결)
+    emit()
 
     return lines, spans
 
@@ -1184,16 +1190,6 @@ def _entry_mss(secs) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
-def entry_confirm_unit(kinds) -> str:
-    """확정 피드백 단위 — video면 videos, shorts면 shorts, 섞이면 selected."""
-    kinds = {str(k or "video") for k in (kinds or [])}
-    if kinds <= {"video"}:
-        return "videos selected"
-    if kinds <= {"shorts"}:
-        return "shorts selected"
-    return "selected"
-
-
 def format_entry_table(entries, checked=None, focus: int = 0):
     """ENTRY 선택 목록 줄 + 줄별 spans — 콘솔 렌더용 단일 출처.
 
@@ -1206,7 +1202,12 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     rows = list(entries or [])
     n = len(rows)
     sel = set(range(n)) if checked is None else set(checked)
-    focus = max(0, min(int(focus or 0), max(n - 1, 0)))
+    # focus -1 = all행 (키보드 상하로 도달). 데이터행은 0~n-1.
+    try:
+        focus = int(-1 if focus is None else focus)
+    except Exception:  # noqa: BLE001 — 파손 시 선두
+        focus = 0
+    focus = max(-1 if n else 0, min(focus, max(n - 1, 0)))
     kind_w = max([len(str(e.get("kind") or "video")) for e in rows] + [5])
     # [동적 폭] duration·개수는 표 내용 최대폭 — 고정 8칸 낭비 제거.
     dur_strs = [_entry_mss(e.get("duration")) for e in rows]
@@ -1229,8 +1230,6 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     emit()
     # (구분선 글리프行 없음 — 0행 아래 QPainter 실선이 대신한다)
     emit("  PICK ENTRIES")
-    # 빈 줄 (타이틀·규칙 간격)
-    emit()
     # [모노스페이스] 체크는 ASCII "x" — "✓"(U+2713)는 Cascadia Mono에 없어
     # 폴백 폰트로 그려지며 폭이 어긋나 해제 시 컬럼이 깨진다 (실측).
     all_mark = "•" if sel == set(range(n)) and n else " "
@@ -1239,8 +1238,13 @@ def format_entry_table(entries, checked=None, focus: int = 0):
     # 부분/미선택 시 format_id_dim으로 톤다운. 본문은 subtle(#565F89).
     all_rest = all_line[6:]
     all_box_role = "format_id" if all_mark == "•" else "format_id_dim"
-    emit(all_line, [("  ", "value"), (f"[{all_mark}] ", all_box_role), (all_rest, "subtle")])
+    all_marker = "> " if focus == -1 else "  "
+    all_marker_role = "pick_all" if focus == -1 else "value"
+    emit(all_line, [(all_marker, all_marker_role),
+                    (f"[{all_mark}] ", all_box_role), (all_rest, "subtle")])
     # ↑ 가이드줄 row_id="all" — 클릭 매핑용 (아래 row_ids에서 지정).
+    # 빈 줄 (all행·데이터 간격)
+    emit()
     for i, e in enumerate(rows):
         mark = "•" if i in sel else " "
         kind = str(e.get("kind") or "video")
@@ -1274,8 +1278,10 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         emit(line, seg, i)
     emit("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget",
          [("  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget", "subtle")])
-    # 가이드줄 row_id 보정: emit 순서상 4번째 줄이 all 토글줄이다.
-    row_ids[3] = "all"
+    # 末尾 빈 줄 (목록 끝 공기 + 세로줄 연결)
+    emit()
+    # 가이드줄 row_id 보정: emit 순서상 3번째 줄이 all 토글줄이다.
+    row_ids[2] = "all"
     if len(row_ids) != len(lines) or len(spans) != len(lines):
         return lines, None, None
     return lines, row_ids, spans
@@ -1308,11 +1314,11 @@ def format_picker_table(v_rows, a_rows, focus="video", sel_v=0, sel_a=0,
     else:
         n = max(n_v, n_a, 1)
     # 블록 구조 (밀집형) — 구분선 글리프行 없음 (0행 아래 QPainter 실선):
-    # 0: blank, 1: blank, 2: title, 3: summary, 4: section_head, 5: col_head
+    # 0: blank, 1: title, 2: summary, 3: blank, 4: section_head, 5: col_head
     # 6 ~ 6+n-1: data rows (n개)
-    # 6+n: guide
+    # 6+n: guide, 6+n+1: trailing blank
     head = 6
-    row_ids = [None] * head + list(range(n)) + [None]
+    row_ids = [None] * head + list(range(n)) + [None, None]
     if len(row_ids) != len(lines) or len(line_spans) != len(lines):
         return lines, None, None
     return lines, row_ids, line_spans

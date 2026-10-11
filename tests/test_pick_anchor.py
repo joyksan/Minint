@@ -920,7 +920,7 @@ class TestOrphanSweep:
         win.extracted_data = {"info": {}, "expanded": {}}
         return batch, bid, url1, url2
 
-    def test_x_after_confirm_removes_spec_line(self, win, qapp) -> None:
+    def test_confirm_writes_no_spec_line(self, win, qapp) -> None:
         from minint.ui.task_card_console import seed_batch_card
 
         pl1 = "https://www.youtube.com/playlist?list=PL111111111111111"
@@ -946,13 +946,15 @@ class TestOrphanSweep:
             qapp.processEvents()
             win._format_picker_controller.on_enter()
             qapp.processEvents()
-            assert "1/1 playlists selected (1 videos)" in \
-                win.console.te.toPlainText()
+            # 레거시 확정 피드백줄 삭제 — 카드 L2만 말한다.
+            text = win.console.te.toPlainText()
+            assert "playlists selected (" not in text
+            assert "1 selected" in text
             win._on_batch_action("abort", bid)
             qapp.processEvents()
             text = win.console.te.toPlainText()
             assert "PLGONE" not in text
-            assert "playlists selected" not in text
+            assert "playlists selected (" not in text
         finally:
             win._close_pick()
 
@@ -1091,6 +1093,167 @@ class TestDedup:
             b for b in win.task_manager._batches.values() if b.kind == "txt"
         ]
         assert len(txt_batches) == 1
+
+
+class TestEntryAllRow:
+    def _entries(self):
+        return [
+            {"title": "V1", "url": "https://youtu.be/aaa111BBB22"},
+            {"title": "V2", "url": "https://youtu.be/bbb222CCC33"},
+        ]
+
+    def _ctrl(self):
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        return EntryPickerController(self._entries())
+
+    def test_up_reaches_all_row(self, qapp) -> None:
+        ctrl = self._ctrl()
+        assert ctrl.focus_index == 0
+        ctrl.on_up()
+        assert ctrl.focus_index == -1
+        ctrl.on_up()
+        assert ctrl.focus_index == -1
+        ctrl.on_down()
+        assert ctrl.focus_index == 0
+
+    def test_enter_on_all_toggles(self, qapp) -> None:
+        ctrl = self._ctrl()
+        fired: list = []
+        ctrl.entry_confirmed.connect(lambda entries: fired.append(entries))
+        ctrl.on_up()
+        ctrl.on_enter()
+        assert fired == []
+        assert ctrl.checked == set()
+        ctrl.on_enter()
+        assert ctrl.checked == {0, 1}
+
+    def test_left_right_on_all(self, qapp) -> None:
+        ctrl = self._ctrl()
+        ctrl.on_up()
+        ctrl.on_left()
+        assert ctrl.checked == set()
+        ctrl.on_right()
+        assert ctrl.checked == {0, 1}
+
+    def test_all_marker_purple(self) -> None:
+        from minint.core.media import format_entry_table
+
+        _lines, _, spans = format_entry_table(self._entries(), focus=-1)
+        head, *_ = spans[2]
+        assert head == ("> ", "pick_all")
+        assert not any(
+            text.startswith("> ") for seg in spans[4:6] for text, _ in seg
+        )
+
+    def test_win_keyboard_up_to_all(self, win, qapp) -> None:
+        from PySide6.QtCore import Qt
+
+        bid = win.task_manager.create_batch(
+            [], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22",
+                 "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            ctrl = win._format_picker_controller
+            win._on_entry_key(Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+            qapp.processEvents()
+            assert ctrl.focus_index == -1
+        finally:
+            win._close_pick()
+
+
+class TestGridRunSpan:
+    def _blocks(self, win):
+        doc = win.console.te.document()
+        out = []
+        blk = doc.begin()
+        while blk.isValid():
+            ud = blk.userData()
+            out.append((blk.text(), getattr(ud, "verbatim", False)))
+            blk = blk.next()
+        return out
+
+    def test_in_run_blanks_get_grid_line(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        win.resize(1200, 900)
+        win.show()
+        qapp.processEvents()
+        bid = win.task_manager.create_batch(
+            [], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22",
+                 "duration": 60},
+                {"title": "V2", "url": "https://youtu.be/bbb222CCC33",
+                 "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {"info": {}, "expanded": {}}
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            win.console.append("")
+            win.console.append("")
+            win.console.append("filler after table")
+            qapp.processEvents()
+            te = win.console.te
+            sb = te.verticalScrollBar()
+            sb.setValue(sb.maximum())
+            qapp.processEvents()
+
+            blocks = self._blocks(win)
+            # 표 run = 연속 verbatim 블록.末尾 빈 줄이 포함된다.
+            run_idx = [i for i, (_, v) in enumerate(blocks) if v]
+            assert run_idx
+            trailing = run_idx[-1]
+            assert blocks[trailing][0].strip() == ""
+            # run 밖에서 연속된 빈 줄 2개 (末尾 패딩 등).
+            rest = blocks[trailing + 1:]
+            k = next(
+                i for i in range(len(rest) - 1)
+                if rest[i][0].strip() == "" and not rest[i][1]
+                and rest[i + 1][0].strip() == "" and not rest[i + 1][1]
+            )
+            blank1, blank2 = trailing + 1 + k, trailing + 2 + k
+
+            grid = te._grid_overlay
+            assert grid is not None
+            ranges = grid.content_row_ranges()
+            assert ranges
+
+            layout = te.document().documentLayout()
+            value = sb.value()
+
+            def covered(doc_block_index):
+                blk = te.document().begin()
+                for _ in range(doc_block_index):
+                    blk = blk.next()
+                r = layout.blockBoundingRect(blk)
+                top, bottom = r.top() - value, r.bottom() - value
+                return any(lo <= top and bottom <= hi for lo, hi in ranges)
+
+            assert covered(trailing)  # 표末尾 빈 줄은 선이 있다
+            assert not covered(blank1)  # 표 밖 빈 줄은 없다
+            assert not covered(blank2)
+        finally:
+            win._close_pick()
 
 
 class TestBatchStartAdopts:

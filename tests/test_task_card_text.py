@@ -861,3 +861,28 @@ class TestBatchListCard:
         t = _task(state=TaskState.FINISHED)
         t.skipped = True
         assert "finished (skipped)" in render_task_card(t)[2]
+
+    def test_single_speed_uses_log_spec(self) -> None:
+        t = _task(state=TaskState.DOWNLOADING)
+        t.progress_pct = 10.0
+        t.speed = "12.4M/s"
+        l3 = render_task_card(t)[2]
+        assert " 12.4M/s" in l3
+        t.speed = "-"
+        l3 = render_task_card(t)[2]
+        assert "downloading..." in l3
+        assert "-" not in l3.split("·")[1]
+
+    def test_batch_l3_shows_member_speed(self) -> None:
+        from minint.core.task_model import DownloadTask
+
+        b = _list_batch()
+        m1 = DownloadTask(url="https://youtu.be/aaa111BBB22", task_id="m1",
+                          state=TaskState.FINISHED)
+        m2 = DownloadTask(url="https://youtu.be/bbb222CCC33", task_id="m2",
+                          state=TaskState.DOWNLOADING)
+        m2.progress_pct = 50.0
+        m2.speed = "8.1M/s"
+        l3 = render_batch_card(b, [m1, m2])[2]
+        assert "8.1M/s" in l3
+        assert "75%" in l3

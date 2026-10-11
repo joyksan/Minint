@@ -737,7 +737,12 @@ class EntryPickerController(FormatPickerController):
 
     @focus_index.setter
     def focus_index(self, value: int) -> None:
-        self._focus_index = max(0, min(int(value), max(len(self._entries) - 1, 0)))
+        try:
+            v = int(value)
+        except Exception:  # noqa: BLE001 — 파손 시 선두
+            v = 0
+        lo = -1 if self._entries else 0
+        self._focus_index = max(lo, min(v, max(len(self._entries) - 1, 0)))
 
     def selected_entries(self) -> list:
         """확정용 — 체크된 항목만 순서대로."""
@@ -766,7 +771,8 @@ class EntryPickerController(FormatPickerController):
 
     # --- 이동·확정 (키보드) ---
     def on_up(self):
-        self._focus_index = max(0, self._focus_index - 1)
+        """Up: all행(-1)까지 올라간다."""
+        self._focus_index = max(-1 if self._entries else 0, self._focus_index - 1)
         self.sync_selection()
 
     def on_down(self):
@@ -774,19 +780,32 @@ class EntryPickerController(FormatPickerController):
         self.sync_selection()
 
     def on_right(self):
-        """Right: 포커스 행 선택 (멱등 — 이미 선택이면 유지)."""
+        """Right: 포커스 행 선택 — all행이면 전체선택 (멱등)."""
+        if self._focus_index == -1:
+            if self._checked != set(range(len(self._entries))):
+                self._checked = set(range(len(self._entries)))
+                self.sync_selection()
+            return
         if 0 <= self._focus_index < len(self._entries):
             self._checked.add(self._focus_index)
             self.sync_selection()
 
     def on_left(self):
-        """Left: 포커스 행 해제."""
+        """Left: 포커스 행 해제 — all행이면 전체해제."""
+        if self._focus_index == -1:
+            if self._checked:
+                self._checked = set()
+                self.sync_selection()
+            return
         if 0 <= self._focus_index < len(self._entries):
             self._checked.discard(self._focus_index)
             self.sync_selection()
 
     def on_enter(self):
-        """Enter: 확정만 — 다운로드는 MainWindow가 Start에서."""
+        """Enter: all행이면 전체토글, 아니면 확정만 (다운로드는 Start가)."""
+        if self._focus_index == -1:
+            self.toggle_all()
+            return
         self.entry_confirmed.emit(self.selected_entries())
 
     def on_escape(self):
@@ -837,9 +856,11 @@ class EntryPickerController(FormatPickerController):
                 pass
         self._reveal_from_top()
 
-    def _reveal_row(self) -> int:
-        """오픈 노출 기준 행 — ENTRY 포커스행 (신규 오픈은 0)."""
+    def _reveal_row(self):
+        """오픈 노출 기준 행 — ENTRY 포커스행, all행이면 "all" (신규 오픈은 0)."""
         try:
+            if int(self._focus_index) == -1:
+                return "all"
             return int(self._focus_index)
         except Exception:  # noqa: BLE001 — 판정 실패 시 선두
             return 0
@@ -848,7 +869,11 @@ class EntryPickerController(FormatPickerController):
         try:
             follow = getattr(self._console, "scroll_to_row", None)
             if callable(follow):
-                follow(self._focus_index)
+                try:
+                    _fi = int(self._focus_index)
+                except Exception:  # noqa: BLE001 — 판정 실패 시 선두
+                    _fi = 0
+                follow("all" if _fi == -1 else _fi)
         except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
             pass
 

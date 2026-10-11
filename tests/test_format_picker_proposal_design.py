@@ -114,8 +114,8 @@ def test_dual_table_proposal_design_video_focus():
     a_cell_span = next(s for s in row0_spans if "251" in s[0])
     assert a_cell_span[1] == "pick_sel"
 
-    # 하단 가이드
-    guide_idx = len(lines) - 1
+    # 하단 가이드 (末尾 빈 줄 앞)
+    guide_idx = len(lines) - 2
     assert "↑↓ move · ←/→ side · Enter: confirm · ESC: cancel" in lines[guide_idx]
     assert spans[guide_idx][0][1] == "subtle"
 
@@ -220,7 +220,7 @@ def test_summary_bar_enter_confirm_position_invariant():
     for vi in range(len(v_rows)):
         for ai in range(len(a_rows)):
             lines, _, _ = format_picker_table(v_rows, a_rows, focus="video", sel_v=vi, sel_a=ai)
-            sum_line = lines[3]
+            sum_line = lines[2]
             pos = sum_line.index("Enter: confirm")
             if first_idx is None:
                 first_idx = pos
@@ -231,7 +231,7 @@ def test_summary_bar_enter_confirm_position_invariant():
     first_live_idx = None
     for vi in range(len(v_live)):
         lines, _, _ = format_picker_table(v_live, a_live, sel_v=vi, combined=True)
-        sum_line = lines[3]
+        sum_line = lines[2]
         pos = sum_line.index("Enter: confirm")
         if first_live_idx is None:
             first_live_idx = pos

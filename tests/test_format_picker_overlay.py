@@ -491,7 +491,7 @@ def test_entry_table_contract():
     ]
     lines, rids, sps = format_entry_table(rows)
     assert len(lines) == len(rids) == len(sps)
-    assert rids[3] == "all"
+    assert rids[2] == "all"
     assert rids.count(0) == 1 and rids.count(1) == 1
     for ln, sp in zip(lines, sps):
         if sp is not None:
@@ -550,6 +550,10 @@ def test_entry_move_clamp_and_left_right():
 
     c = EntryPickerController(_entries(2))
     c.on_up()
+    assert c.focus_index == -1  # all행까지 올라간다
+    c.on_up()
+    assert c.focus_index == -1
+    c.on_down()
     assert c.focus_index == 0
     c.on_down()
     c.on_down()
@@ -743,8 +747,8 @@ def test_entry_open_builds_all_checked():
     assert ctrl.checked == {0, 1}
 
 
-def test_entry_confirm_stores_and_updates_card():
-    """ENTRY 확정 — 저장+카드 `▪ n/m`, 다운로드는 안 함."""
+def test_entry_confirm_stores_and_closes():
+    """ENTRY 확정 — 저장+닫힘, 다운로드는 안 함. 표시줄은 카드 L2가 맡는다."""
     import minint.ui.main_window as main_module
 
     _ensure_qapp()
@@ -764,8 +768,7 @@ def test_entry_confirm_stores_and_updates_card():
         "urls": ["https://youtu.be/b", "https://youtu.be/c"],
         "download_urls": ["https://youtu.be/b", "https://youtu.be/c"]}
     assert fake._format_picker_controller is None  # 닫힘
-    card = [msg for cid, msg in replaced if cid == "spec-7"]
-    assert card and "2/3 videos selected" in card[0]
+    assert all(cid != "spec-7" for cid, _ in replaced)  # 레거시 확정줄 없음
 
 
 def test_entry_cancel_forgets():
@@ -1067,8 +1070,8 @@ def test_space_routing_entry_only():
         ui, object(), _FakeEvent(Qt.Key.Key_Space)) is False
 
 
-def test_entry_confirm_playlists_shows_video_total():
-    """P2 — 전부 플리 확정 시 `▪ n/m playlists selected (V videos)`."""
+def test_entry_confirm_playlists_video_total():
+    """P2 — 전부 플리 확정 시 video_total 기록 (표시줄 없음)."""
     import minint.ui.main_window as main_module
 
     _ensure_qapp()
@@ -1088,13 +1091,12 @@ def test_entry_confirm_playlists_shows_video_total():
         {"title": "pb", "kind": "Playlist",
          "url": "https://www.youtube.com/playlist?list=b"},
     ])
-    card = [msg for cid, msg in replaced if cid == "spec-7"]
-    assert card and "2/2 playlists selected (3 videos)" in card[0], card
+    assert all(cid != "spec-7" for cid, _ in replaced)
     assert fake._confirmed_entries["video_total"] == 3
 
 
-def test_entry_confirm_mixed_shows_selected_with_total():
-    """P2 — 혼합 확정 시 `▪ n/m selected (V videos)`."""
+def test_entry_confirm_mixed_stores_flat_urls():
+    """P2 — 혼합 확정 시 평탄 URL 저장 (표시줄 없음)."""
     import minint.ui.main_window as main_module
 
     _ensure_qapp()
@@ -1109,29 +1111,13 @@ def test_entry_confirm_mixed_shows_selected_with_total():
         {"title": "pa", "kind": "Playlist",
          "url": "https://www.youtube.com/playlist?list=a"},
     ])
-    card = [msg for cid, msg in replaced if cid == "spec-7"]
-    assert card and "2/2 selected (2 videos)" in card[0], card
+    assert all(cid != "spec-7" for cid, _ in replaced)
+    assert fake._confirmed_entries["download_urls"] == [
+        "https://youtu.be/v", "https://youtu.be/v1"]
 
 
-def test_selected_time_summary_exact_partial_none():
-    """P3 — 합산 정확·부분≈·전무""."""
-    import minint.ui.main_window as main_module
-
-    assert main_module._selected_time_summary(
-        [{"kind": "video", "duration": 60},
-         {"kind": "video", "duration": 60}], {}) == "2m"
-    assert main_module._selected_time_summary(
-        [{"kind": "video", "duration": 60},
-         {"kind": "video"}], {}) == "≈1m"
-    assert main_module._selected_time_summary(
-        [{"kind": "video"}], {}) == ""
-    assert main_module._selected_time_summary(
-        [{"kind": "Playlist", "url": "u1"}],
-        {"u1": [{"duration": 30}, {}]}) == "≈30s"
-
-
-def test_entry_confirm_prepends_time():
-    """P3 — 확정줄 `▪ 2m · 2/2 videos selected`."""
+def test_entry_confirm_stores_urls_without_spec_line():
+    """확정 저장에 표시줄 없음 — 카드 L2가 말한다."""
     import minint.ui.main_window as main_module
 
     _ensure_qapp()
@@ -1142,8 +1128,9 @@ def test_entry_confirm_prepends_time():
         {"title": "b", "kind": "video", "duration": 60,
          "url": "https://youtu.be/b"},
     ])
-    card = [msg for cid, msg in replaced if cid == "spec-7"]
-    assert card and "▪ 2m · 2/2 videos selected" in card[0], card
+    assert all(cid != "spec-7" for cid, _ in replaced)
+    assert fake._confirmed_entries["urls"] == [
+        "https://youtu.be/a", "https://youtu.be/b"]
 
 
 def test_entry_open_shows_playlist_member_total():

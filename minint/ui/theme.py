@@ -258,6 +258,7 @@ LOG_COLOR_QUEUE = "#707070"     # 딤드 그레이 — SPEC-2026-UI-002
 # 배경 9.2:1·값색 1.76:1.
 LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
 LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재사용 금지)
+LOG_COLOR_PICK_ALL = "#b4a7ff"  # 보라 — ENTRY all행 포커스 전용
 
 ### 미디어 종류색 (2026-10-09 — pick `.t-*` 어휘를 카드로 확장)
 #

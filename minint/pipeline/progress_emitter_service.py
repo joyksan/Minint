@@ -29,6 +29,7 @@ from minint.core.diagnostics.log_emitter_service import (
 )
 from minint.core.media import cli_format_desc, format_bytes
 from minint.core.site_detector import platform_of_ctx
+from minint.core.speed_window import format_speed
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 
 
@@ -403,7 +404,8 @@ def emit_progress_tick(ctx, d):
         ctx.speed_win.reset()
     ctx.speed_win.add(done)
     rate = ctx.speed_win.speed()
-    speed_s = f"{format_bytes(rate)}/s" if rate else "-"
+    # [U-SPEED] 속도 표기는 format_speed 단일 진실 (M/s 무공백).
+    speed_s = format_speed(rate)
 
     # [P3-10 결함 B] 파일별 done/total이 아니라 배치 기준으로 정규화한다.
     pct = _normalized_pct(ctx, done, total, filename)
@@ -573,7 +575,7 @@ def emit_live_final_stats(ctx, total_bytes, start_time):
         emit_dl(
             status="DONE",
             scope=platform_of_ctx(ctx),
-            speed=f"{format_bytes(rate)}/s",
+            speed=format_speed(rate),
             pct=100,
             bar_frac=1.0,
             stage="LIVE",

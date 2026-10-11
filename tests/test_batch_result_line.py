@@ -303,6 +303,38 @@ def test_tick_msg_has_basename(monkeypatch):
     assert multi and multi[0] == "Some Video.mp4 · downloading...", multi
 
 
+def test_tick_speed_uses_single_truth(monkeypatch):
+    """U-SPEED — 틱 속도는 format_speed 단일 규격 (M/s 무공백)."""
+    import time
+
+    import minint.pipeline.progress_emitter_service as pe
+    from minint.core.speed_window import SpeedWindow, format_speed
+
+    ctx = _tick_ctx()
+    ctx.speed_win = SpeedWindow()
+    clock = {"t": 1000.0}
+
+    def _tick_time():
+        clock["t"] += 0.5
+        return clock["t"]
+
+    monkeypatch.setattr(time, "monotonic", _tick_time)
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    base = {"total_bytes": 100_000_000, "filename": "v.mp4", "info_dict": {}}
+    for done in (10_000_000, 30_000_000):
+        ctx._last_tick_t = 0.0
+        pe.emit_progress_tick(ctx, {**base, "downloaded_bytes": float(done)})
+    ticks = [ev for ev, k in seen
+             if hasattr(ev, "speed") and ev.speed]
+    assert ticks, seen
+    last = ticks[-1]
+    assert last.speed == format_speed(ctx.speed_win.speed())
+    assert " " not in last.speed
+    assert last.speed.endswith("M/s")
+
+
 def test_success_info_demoted_to_f12(monkeypatch, tmp_path):
     """P6 — 개별 완료줄 F12로 (TUI는 결과 슬롯)."""
     import minint.pipeline.progress_emitter_service as pe

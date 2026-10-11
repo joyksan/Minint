@@ -65,7 +65,7 @@ class TestSpeedNeverNegative:
         speed, _ = _tick(ctx, {"filename": "a.f251.webm",
                                "downloaded_bytes": 1_000_000,
                                "total_bytes": 18_000_000})
-        assert speed == "-", (
+        assert speed == "", (
             f"스트림 전환 직후 속도가 숫자로 나왔다 — 음수 속도의 원천: {speed!r}"
         )
         assert ctx.speed_win.speed() >= 0.0

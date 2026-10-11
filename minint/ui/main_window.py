@@ -161,13 +161,6 @@ def _format_total_duration(total_secs) -> str:
     return _fmt(total_secs)
 
 
-def _selected_time_summary(sel_entries, expanded) -> str:
-    """확정 선택 총시간 — media 단일 출처로 위임 (thin wrapper)."""
-    from minint.core.media import selected_time_summary as _sum
-
-    return _sum(sel_entries, expanded)
-
-
 def _playlist_second_line(data: dict) -> str:
     """재생목록 2행 — "▪ 총재생시간 · 구성" (구성 항상 표시).
 
@@ -1383,7 +1376,6 @@ class MainWindow(QMainWindow):
 
                     self._close_pick_if_anchored(batch_line_id(batch_id, 4))
                     remove_batch_card(self.console, batch)
-                    self._remove_owned_spec_line("batch", batch_id)
                 except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
                     pass
                 try:
@@ -4090,7 +4082,6 @@ class MainWindow(QMainWindow):
     def _on_entry_confirmed(self, entries: list) -> None:
         """ENTRY 확정 — 저장만, 다운로드는 Start가 (U21과 동일)."""
         ctrl = getattr(self, "_format_picker_controller", None)
-        total = len(getattr(ctrl, "_entries", None) or []) or len(entries or [])
         self._close_pick()
         urls = [e.get("url") for e in (entries or []) if e.get("url")]
         if not urls:
@@ -4131,66 +4122,21 @@ class MainWindow(QMainWindow):
             }
         except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
             pass
-        # 확정 피드백 — 카드 2행을 "▪ n/m selected"로 갱신.
+        # 확정 video 총수 — Start 분모용. 표시줄은 카드 L2가 맡는다
+        # (레거시 확정 피드백줄 삭제 — 카드와 중복이라 고아만 낳았다).
         try:
-            from minint.core.diagnostics.log_event import LogEvent as _LogEvent
-            from minint.core.media import entry_confirm_unit as _confirm_unit
-
             sel = list(entries or [])
-            kinds = {str(e.get("kind") or "video") for e in sel}
             play_urls = [e.get("url") for e in sel
                          if str(e.get("kind") or "") == "Playlist" and e.get("url")]
-            expanded = _exp
-            time_part = _selected_time_summary(sel, expanded)
-            prefix = f"▪ {time_part} · " if time_part else "▪ "
             if play_urls:
-                # [P2] 중첩 전개분 합산 — 분석 시 저장된 전개표에서 센다.
-                # 다운로드는 위에서 펼친 download_urls 그대로 (동일 세대).
                 direct = sum(1 for e in sel
                              if str(e.get("kind") or "") != "Playlist")
-                vids = direct + sum(len(expanded.get(u) or []) for u in play_urls)
+                vids = direct + sum(len(_exp.get(u) or []) for u in play_urls)
                 try:
                     self._confirmed_entries["video_total"] = vids
                 except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
                     pass
-                if kinds <= {"Playlist"}:
-                    line = (f"{prefix}{len(urls)}/{total} playlists selected "
-                            f"({vids} videos)")
-                else:
-                    line = (f"{prefix}{len(urls)}/{total} selected ({vids} videos)")
-            else:
-                line = f"{prefix}{len(urls)}/{total} {_confirm_unit(kinds)}"
-            display = log_emitter.format_log_line_for_event(_LogEvent(
-                stage="ANAL", status="OK",
-                scope=self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",
-                is_continuation=True, msg=line,
-            ))
-            replace = getattr(self.console, "replace_component", None)
-            _placed = False
-            if callable(replace):
-                try:
-                    _placed = bool(
-                        replace(self._spec_component_id(), display,
-                                spans=[(display, "value")])
-                    )
-                except Exception:  # noqa: BLE001 — replace 실패 시 append 폴백
-                    _placed = False
-            if not _placed:
-                # 구 분석 카드가 없어 슬롯이 없을 때 — plain 줄로 남긴다.
-                # component_id를 달아 다음 확정이 제자리에서 갱신한다 (쌓기 방지).
-                try:
-                    append = getattr(self.console, "append", None)
-                    if callable(append):
-                        append(
-                            display,
-                            component_id=self._spec_component_id(),
-                            is_progress=False,
-                            no_wrap=True,
-                            spans=[(display, "value")],
-                        )
-                except Exception:  # noqa: BLE001, S110 — 표시 실패가 확정을 막지 않음
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 확정을 막지 않음
+        except Exception:  # noqa: BLE001, S110 — 계산 실패가 확정을 막지 않음
             pass
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
@@ -4250,13 +4196,6 @@ class MainWindow(QMainWindow):
                         )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
-                    # [고아 추적] 확정줄 소유 배치 — [x] 때 함께 치운다.
-                    try:
-                        self._spec_owner = (
-                            self._spec_component_id(), "batch",
-                            _target.batch_id)
-                    except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-                        pass
         except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
             pass
         self.update_ui_state()
@@ -4298,8 +4237,14 @@ class MainWindow(QMainWindow):
                 # 범위 밖 클릭은 포커스만 옮긴다.
                 in_box = 2 <= cursor.positionInBlock() < 5
                 if ri == "all":
+                    try:
+                        ctrl.focus_index = -1
+                    except Exception:  # noqa: BLE001, S110 — 포커스 실패 무시
+                        pass
                     if in_box:
                         ctrl.toggle_all()
+                    else:
+                        ctrl.sync_selection()
                     return True
                 if isinstance(ri, bool) or not isinstance(ri, int):
                     return False

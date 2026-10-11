@@ -16,6 +16,7 @@ from __future__ import annotations
 from minint.core.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
+    _log_speed,
     bar_spans,
     make_bouncing_bar,
 )
@@ -388,7 +389,7 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
     pct = max(0.0, min(100.0, float(getattr(batch, "last_pct", 0.0) or 0.0)))
     if bstate == TaskState.FINISHED:
         if getattr(batch, "entries", None):
-            _p, _t, _c, succ, fail, skip, _cf = _batch_progress(batch, members)
+            _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
             tail = ("" if (not skip and not fail)
                     else f" (success: {succ} skip: {skip} fail: {fail})")
             return 1.0, f"{_log_pct(100)} · finished{tail}", "value"
@@ -396,14 +397,17 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
     if bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
         word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
         if getattr(batch, "entries", None):
-            _p, _t, _c, succ, fail, skip, cur_frac = _batch_progress(batch, members)
+            _p, _t, _c, succ, fail, skip, cur_frac, cur_speed = _batch_progress(batch, members)
             # [전체 바] 멤버 pct 그대로가 아니라 배치 전체 기준 — 멤버 교체 때
             # 0으로 후퇴하는 톱니를 없앤다. 완료분 + 현재분율.
+            # [U-SPEED] 속도는 _log_speed 단일 규격 (현재 멤버 값).
             _done = succ + fail + skip
             _total = _t or 0
             overall = ((_done + cur_frac) / _total) if _total else 0.0
             overall = max(0.0, min(1.0, overall))
-            return overall, f"{_log_pct(overall * 100.0)} · {word}{_batch_tails(succ, skip, fail)}", "value"
+            _spd = _log_speed(cur_speed)
+            _mid = f" · {_spd}" if _spd else ""
+            return overall, f"{_log_pct(overall * 100.0)}{_mid} · {word}{_batch_tails(succ, skip, fail)}", "value"
         return pct / 100.0, f"{_log_pct(pct)} · {word}", "value"
     word = "error" if bstate == TaskState.FAILED else "ready"
     if bstate == TaskState.FAILED:
@@ -534,11 +538,11 @@ def _batch_selected_videos(batch) -> list[str]:
     return out
 
 
-def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, int, int, int, float]:
-    """(현재번호, 분모, 현재제목, 성공, 실패, 스킵, 현재분율) — 다운로드 중 L2/L3용.
+def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, int, int, int, float, str]:
+    """(현재번호, 분모, 현재제목, 성공, 실패, 스킵, 현재분율, 현재속도) — L2/L3용.
 
     성공은 스킵 제외 FINISHED, 스킵은 FINISHED+skipped 플래그.
-    현재분율은 첫 진행 중 멤버 pct/100 (전체 바 단조용).
+    현재분율·속도는 첫 진행 중 멤버 값 (전체 바·L3 속도용).
     """
     vids = _batch_selected_videos(batch)
     total = len(vids)
@@ -552,6 +556,7 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
     succ = fail = skip = done = 0
     cur = ""
     cur_frac = 0.0
+    cur_speed = ""
     for u in vids:
         t = by_url.get(u)
         st = t.state if t is not None else None
@@ -571,11 +576,15 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
                     cur_frac = max(0.0, min(1.0, float(t.progress_pct or 0.0) / 100.0))
                 except Exception:  # noqa: BLE001 — pct 파손 시 0
                     cur_frac = 0.0
+                try:
+                    cur_speed = str(t.speed or "")
+                except Exception:  # noqa: BLE001 — 속도 파손 시 빈값
+                    cur_speed = ""
     pos = min(done + 1, total) if total else 0
     if not cur and vids:
         cur = by_url.get(vids[min(done, total - 1)], None) if total else None
         cur = (cur.title or cur.url) if cur is not None else ""
-    return pos, total, cur, succ, fail, skip, cur_frac
+    return pos, total, cur, succ, fail, skip, cur_frac, cur_speed
 
 
 def _batch_tails(succ: int, skip: int, fail: int) -> str:
@@ -603,7 +612,7 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         width = len(f"▪ {total}/{total} · fin {total} fail {total}")
         l2 = TUI_PREFIX + f"{left:<{width}} | {batch_current_title(members)}"
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED) and members:
-        pos, total, cur, _s, _f, _k, _cf = _batch_progress(batch, members)
+        pos, total, cur, _s, _f, _k, _cf, _cs = _batch_progress(batch, members)
         l2body = f"[{pos}/{total}] {cur}" if total else ""
         kind_head, _krole = _kind_gutter(batch)
         l2 = kind_head + l2body
@@ -1086,7 +1095,8 @@ def _line3(task: DownloadTask) -> str:
         if (task.kind or "").upper() == "LIVE":
             return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
-        tail = [p for p in (task.speed, task.eta) if p] or ["downloading..."]
+        # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
+        tail = [p for p in (_log_speed(task.speed), task.eta) if p] or ["downloading..."]
         return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
     if st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)

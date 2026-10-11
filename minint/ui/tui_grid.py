@@ -160,26 +160,39 @@ class TuiGridOverlay:
         # 텍스트가 있는 블록만 선을 그린다 — 개행/빈 블록은 제외.
         # [verbatim 블록 제외] 완성 조판(포맷 선택 표 등)에는 선을 덧그리지 않는다.
         # 발행자가 조판을 끝낸 텍스트를 렌더러가 다시 해석하는 것을 금지 (제9원칙).
+        # [표 내부 공백] 표 run 구간 안의 빈 줄(상하단 공기)은 세로줄을 잇는다 —
+        # 텍스트 판독이 아니라 run 구간 소속으로만 판정한다.
+        try:
+            _run = self._matched_picker_run()
+            _span = ((_run[0][2], _run[-1][3]) if _run else None)
+        except Exception:  # noqa: BLE001 — 구간 실패 시 기존 규칙만
+            _span = None
         ranges = []
         cur = block
         for i, (top, bottom) in enumerate(rects):
-            if cur.text().strip() and not getattr(cur.userData(), "verbatim", False):
-                # 다음 블록의 top을 현재 블록의 bottom으로 써서 구멍을 없앤다.
-                end = rects[i + 1][0] if i + 1 < len(rects) else bottom
-                lo = max(top, viewport_top)
-                hi = min(max(end, bottom), viewport_bottom)
-                if hi > lo:
-                    ranges.append((lo, hi))
+            _is_blank = not cur.text().strip()
+            _in_run = bool(
+                _span is not None and _is_blank
+                and _span[0] <= top and bottom <= _span[1])
+            _is_content = bool(cur.text().strip()) and not getattr(
+                cur.userData(), "verbatim", False)
+            if not (_is_content or _in_run):
+                cur = cur.next()
+                continue
+            # 다음 블록의 top을 현재 블록의 bottom으로 써서 구멍을 없앤다.
+            end = rects[i + 1][0] if i + 1 < len(rects) else bottom
+            lo = max(top, viewport_top)
+            hi = min(max(end, bottom), viewport_bottom)
+            if hi > lo:
+                ranges.append((lo, hi))
             cur = cur.next()
         return ranges
 
-    def _picker_hrule_segments(self) -> list:
-        """포맷 선택기 수평선 구간 [(x0, y, x1, y)] — viewport 좌표.
+    def _matched_picker_run(self) -> list:
+        """열려 있는 표의 verbatim run [(row_id, text, top, bottom)].
 
-        [구조 매칭] 텍스트를 읽지 않는다 — verbatim 블록 run의 row_index
-        순서가 컨트롤러 스냅샷 row_ids와 일치하는 run의 0행 아래에 긋는다.
-        너비는 0행 텍스트 길이 (빈 줄 패딩폭 = 표폭). 클램프됐으면 보이는
-        만큼만 그린다.
+        뷰포트 좌표. row_ids 스냅샷과 일치하는 run만 — 빈 줄 포함이라
+        표 내부 공백 구간 판정에 쓴다. 없으면 [].
         """
         geo = getattr(self, "picker_geometry", None)
         if not geo:
@@ -190,24 +203,15 @@ class TuiGridOverlay:
             return []
         if not want:
             return []
-        fm = self.te.fontMetrics()
-        char_w = fm.horizontalAdvance(" ")
-        if char_w <= 0:
-            return []
         doc = self.te.document()
         if doc.isEmpty():
             return []
-        viewport_bottom = self.te.viewport().height()
-        vw = self.te.viewport().width()
         layout = doc.documentLayout()
-        scroll_y = self.te.verticalScrollBar().value()
         try:
-            start_x = float(doc.documentMargin())
-        except Exception:  # noqa: BLE001 — 마진 실패 시 0
-            start_x = 0.0
+            scroll_y = self.te.verticalScrollBar().value()
+        except Exception:  # noqa: BLE001 — 스크롤 실패 시 빈값
+            return []
 
-        # verbatim run 수집 (row_index 순서 보존) — 덕타이핑 규약
-        # (log_console._VerbatimMark 문서 참조: verbatim + row_index).
         def _mark_row_index(block):
             try:
                 ud = block.userData()
@@ -235,18 +239,56 @@ class TuiGridOverlay:
                 run.append((ri, blk.text(), r.top() - scroll_y, r.bottom() - scroll_y))
                 blk = blk.next()
             if [ri for ri, _, _, _ in run] == want and run:
-                lo_y = run[0][3]
-                if lo_y < 0 or lo_y > viewport_bottom:
-                    return []
-                width_chars = max((len(t) for _, t, _, _ in run), default=0)
-                if width_chars <= 0:
-                    return []
-                x0 = int(start_x)
-                x1 = int(min(start_x + width_chars * char_w, vw))
-                if x1 > x0:
-                    return [(x0, int(lo_y), x1, int(lo_y))]
-                return []
+                return run
             blk = blk.next() if not run else blk
+        return []
+
+    def _picker_hrule_segments(self) -> list:
+        """포맷 선택기 수평선 구간 [(x0, y, x1, y)] — viewport 좌표.
+
+        [구조 매칭] 텍스트를 읽지 않는다 — verbatim 블록 run의 row_index
+        순서가 컨트롤러 스냅샷 row_ids와 일치하는 run의 0행 아래에 긋는다.
+        너비는 0행 텍스트 길이 (빈 줄 패딩폭 = 표폭). 클램프됐으면 보이는
+        만큼만 그린다.
+        """
+        geo = getattr(self, "picker_geometry", None)
+        if not geo:
+            return []
+        try:
+            want = list(geo.get("row_ids") or [])
+        except (TypeError, AttributeError):
+            return []
+        if not want:
+            return []
+        fm = self.te.fontMetrics()
+        char_w = fm.horizontalAdvance(" ")
+        if char_w <= 0:
+            return []
+        doc = self.te.document()
+        if doc.isEmpty():
+            return []
+        viewport_bottom = self.te.viewport().height()
+        vw = self.te.viewport().width()
+        try:
+            start_x = float(doc.documentMargin())
+        except Exception:  # noqa: BLE001 — 마진 실패 시 0
+            start_x = 0.0
+
+        # verbatim run 수집은 _matched_picker_run 공용 (row_index 순서 보존) —
+        # 덕타이핑 규약 (log_console._VerbatimMark 문서 참조: verbatim + row_index).
+        run = self._matched_picker_run()
+        if not run:
+            return []
+        lo_y = run[0][3]
+        if lo_y < 0 or lo_y > viewport_bottom:
+            return []
+        width_chars = max((len(t) for _, t, _, _ in run), default=0)
+        if width_chars <= 0:
+            return []
+        x0 = int(start_x)
+        x1 = int(min(start_x + width_chars * char_w, vw))
+        if x1 > x0:
+            return [(x0, int(lo_y), x1, int(lo_y))]
         return []
 
     def _first_visible_block(self):
