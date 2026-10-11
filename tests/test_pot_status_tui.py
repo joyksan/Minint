@@ -29,8 +29,8 @@ def _run_gate_success(monkeypatch):
     return worker
 
 
-def test_probing_line_is_transient_tui_status(monkeypatch, qapp):
-    """`probing server...`는 TUI 상태줄로 — ready가 제자리에서 마감한다."""
+def test_probing_line_stays_f12_only(monkeypatch, qapp):
+    """worker probing/starting은 F12 감사줄 전용 — TUI 게이트 진실은 카드 L3."""
     calls = []
     monkeypatch.setattr(
         "minint.core.diagnostics.raw_log_handler.raw",
@@ -42,8 +42,7 @@ def test_probing_line_is_transient_tui_status(monkeypatch, qapp):
     probing = [(a, k) for a, k in calls
                if getattr(a[1], "msg", "") == "probing server..."]
     assert probing, "probe 이벤트 자체가 없음"
-    assert all(c.get("to_tui") is True for _, c in probing)
-    assert all(getattr(a[1], "is_status", False) for a, _ in probing)
+    assert all(c.get("to_tui") is False for _, c in probing)
 
 
 def _pot_status_calls(monkeypatch, status):
@@ -57,11 +56,11 @@ def _pot_status_calls(monkeypatch, status):
     return calls[0]
 
 
-def test_ready_closes_with_running_ready_on_tui(monkeypatch, qapp):
+def test_ready_stays_f12_only(monkeypatch, qapp):
+    """ready 마감은 F12 감사줄 전용 — TUI 구독은 카드 L3 리프레시가 맡는다."""
     (a, k) = _pot_status_calls(monkeypatch, "ready")
     assert a[1].msg == "server running - ready"
-    assert k.get("to_tui") is True
-    assert a[1].is_status is True
+    assert k.get("to_tui") is False
 
 
 def test_staged_stays_f12_only(monkeypatch, qapp):
@@ -191,6 +190,8 @@ class TestAnalyzeMarksGated:
         })
         qapp.processEvents()
         assert win.task_manager.get_task("t_gate").gated is True
+        # 게이트 미완료 상태라 카드 L3는 probing 쪽으로 기운다.
+        assert win.task_manager.get_task("t_gate").pot_wait is True
 
     def test_plain_video_leaves_ungated(self, win, qapp):
         url = "https://www.youtube.com/watch?v=aaa111BBB22"
@@ -203,3 +204,23 @@ class TestAnalyzeMarksGated:
         })
         qapp.processEvents()
         assert win.task_manager.get_task("t_plain").gated is False
+        assert win.task_manager.get_task("t_plain").pot_wait is False
+
+    def test_ready_flips_card_to_plain_ready(self, win, qapp):
+        """게이트 종료 구독 — probing 카드가 plain ready로 뒤집힌다."""
+        from minint.ui.task_card_console import seed_task_card
+
+        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+        t = self._task(win, url, "t_flip")
+        t.gated = True
+        t.pot_wait = True
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        doc = win.console.te.toPlainText()
+        assert "probing server..." in doc
+        win._on_pot_finished(True, "ok")
+        qapp.processEvents()
+        assert t.pot_wait is False
+        doc = win.console.te.toPlainText()
+        assert "probing server..." not in doc
+        assert "· ready · [Rd78fHWs1j8]" in doc

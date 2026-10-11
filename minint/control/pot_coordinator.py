@@ -139,7 +139,7 @@ class _POTWorker(QThread):
                 pass
             self._server_proc = None
     
-    def _note(self, msg, is_status=False, is_error=False, component_id=None, is_progress=False, force_tui=False):
+    def _note(self, msg, is_status=False, is_error=False, component_id=None, is_progress=False, force_tui=False, f12_only=False):
         """raw 버스 단일 경유 — 라벨링은 근원에서 LogEvent로 동봉."""
         if isinstance(msg, LogEvent):
             event = msg
@@ -156,9 +156,13 @@ class _POTWorker(QThread):
 
         # 진행 이벤트(is_progress/component_id 보유)는 모드·문구와 무관하게 TUI로 보낸다.
         # ensure_ffmpeg는 LogEvent 필드로 실어 보내므로 kwarg·필드 양쪽을 본다.
+        # [TUI 정책] 게이트 진행의 TUI 진실은 카드 L3 단일 — 상태줄 은퇴.
+        # f12_only probe/starting은 F12 감사줄에만 남는다.
         is_component_event = bool(component_id or getattr(event, "component_id", None))
         is_progress = bool(is_progress or getattr(event, "is_progress", False))
         to_tui = bool(self.mode != "prewarm" or force_tui or is_error or is_progress or is_component_event)
+        if f12_only:
+            to_tui = False
         raw_log.raw("POT", event, to_tui=to_tui)
 
     def _dbg(self, msg):
@@ -351,7 +355,7 @@ class _POTWorker(QThread):
             self._dbg("ffmpeg ensure skipped (prewarm)")
         # [F3] 구 플러그인 디렉터리 정리는 폐지 — 자기 자신을 지우게 된다
         # (ADR-008). 레거시 잔재는 F6 trash 단계에서 처리한다.
-        self._note("probing server...", True)
+        self._note("probing server...", True, f12_only=True)
         probe = probe_server()
         self._dbg(f"probe: state={probe.state.value!r}")
 
@@ -428,7 +432,7 @@ class _POTWorker(QThread):
                 release_prewarm_lock(fd, log_func=self._dbg)
             return
         if built_server_js():
-            self._note("starting...", True)
+            self._note("starting...", True, f12_only=True)
             from minint.infra.pot_server_service import _spawn_existing
             proc = _spawn_existing(self._dbg)
             if proc is not None:

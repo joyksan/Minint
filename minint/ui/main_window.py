@@ -1870,10 +1870,13 @@ class MainWindow(QMainWindow):
         raw_log.raw("pot-gate", event, to_tui=False)
 
         if needs_pot:
-            self.append_concise_log(
+            # [TUI 정책] 게이트 진행의 TUI 진실은 카드 L3 단일 — 상태줄 은퇴.
+            # "starting..." 상태줄은 카드 스폰 전후로 어긋나 고착한다 (실측).
+            # F12 감사줄은 유지하고, 카드 L3 probing이 대신 말한다.
+            raw_log.raw(
+                "pot-gate",
                 log_emitter.emit_event("POT", "RUN", "POT", "starting..."),
-                is_status=True,
-                is_error=False,
+                to_tui=False,
             )
             self._pot_manager.ensure_ready("gate")
 
@@ -2501,27 +2504,37 @@ class MainWindow(QMainWindow):
 
     def _on_pot_finished(self, ok: bool, msg: str):
         # [v4.0.0 Phase 2] gate 워치독 해제 제거 — 회로 자체가 사라졌다.
+        # [카드 구독] 게이트 종료는 대기 카드를 갱신한다 — TUI 게이트
+        # 진실은 카드 단일 (상태줄 은퇴). 성공이면 probing→ready로 뒤집고,
+        # 실패면 대기 표시를 내린다. 시드 안 된 카드는 가드가 건너뛴다.
+        # (pot_wait 기준 — gated는 판정 보관이라 건드리지 않는다.)
+        try:
+            tm = getattr(self, "task_manager", None)
+            con = getattr(self, "console", None)
+            tasks = tm.list_tasks() if tm is not None and hasattr(tm, "list_tasks") else []
+            for t in tasks:
+                if not getattr(t, "pot_wait", False):
+                    continue
+                t.pot_wait = False
+                if ok and con is not None:
+                    try:
+                        from minint.ui.task_card_console import refresh_task_card
+
+                        refresh_task_card(
+                            con, t,
+                            pick_open=self._task_pick_open(t.task_id)
+                            if hasattr(self, "_task_pick_open") else False,
+                        )
+                    except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
+                        continue
+        except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
+            pass
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
         if ok and self._ensure_gate_state().pot_retry_pending:
             self._run_pending_retry()
             return
         pending = getattr(self, "_pending_download", None)
         if pending is None or not ok or not self._pot_manager.is_ready():
-            # 게이트 실패 — 대기 표시를 내린다 (probing 고착 방지).
-            # 보류분 자체는 기존대로 둔다 (수동 재시작이 소비한다).
-            if not ok and pending is not None:
-                try:
-                    targets = pending[0] if isinstance(pending, (tuple, list)) else []
-                    urls = [getattr(x, "url", x) for x in (targets or [])]
-                    tm = getattr(self, "task_manager", None)
-                    tasks = tm.list_tasks() if hasattr(tm, "list_tasks") else []
-                    for t in tasks:
-                        if getattr(t, "url", "") and any(
-                                t.url == u or (u and (t.url in u or u in t.url))
-                                for u in urls):
-                            t.pot_wait = False
-                except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                    pass
             return
         # 보류 소비를 먼저 — 아래 분기에서 복귀해도 이중 발화하지 않는다.
         self._pending_download = None
@@ -2932,6 +2945,14 @@ class MainWindow(QMainWindow):
                     # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
                     try:
                         t.gated = bool(_needs_pot(info))
+                        # 시드 시점에 게이트가 안 끝났으면 카드 L3가 probing을
+                        # 말한다 (plain ready 성급 표기 방지).
+                        t.pot_wait = bool(
+                            t.gated
+                            and hasattr(self, "_pot_manager")
+                            and self._pot_manager is not None
+                            and not self._pot_manager.is_ready()
+                        )
                     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
                         pass
                     # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다

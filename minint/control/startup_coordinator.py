@@ -393,9 +393,10 @@ class StartupCoordinator(QObject):
         entry = _POT_TOGGLE.get(status, ("RUN", str(status)))
         st, msg = entry[0], entry[1]
         spans = entry[2] if len(entry) > 2 else None
-        # [TUI 구독] ready는 TUI 상태줄로 마감한다 — is_status라서 직전
-        # 상태줄("starting...")을 제자리에서 덮어쓴다. staged는 F12 전용 유지.
-        to_tui = (st == "FAIL") or (status == "ready")
+        # [TUI 정책] 게이트 진행의 TUI 진실은 카드 L3 단일 — 상태줄 은퇴.
+        # probing/starting/ready 상태줄은 카드 스폰 전후로 어긋나
+        # 고착·역전한다 (실측). F12 감사줄은 유지한다.
+        to_tui = st == "FAIL"
         raw(
             "startup",
             emit_event("POT", st, "POT", msg, is_error=(st == "FAIL"),
