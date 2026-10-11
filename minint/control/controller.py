@@ -325,8 +325,8 @@ class MediaController(QObject):
             bad = invalid[0][:40] + ("..." if len(invalid[0]) > 40 else "")
             raise ValueError(f"Invalid URL format: {bad}")
 
-        # [핵심] 플레이리스트 컨텍스트 보존 — watch+list는 목록 의도다.
-        # (strip은 빈 list= 같은 무의미 파라미터만 정리한다.)
+        # [핵심] 영상 URL 표준 정규화 — 목록·추적 맥락(list/index/pp/si 등)은
+        # 벗긴다. 영상 ID가 있으면 단독 영상이다.
         targets = [strip_playlist_context(u) for u in targets]
 
         if dedup:

@@ -1490,8 +1490,8 @@ class MainWindow(QMainWindow):
 
             existing = None
             for _t in self.task_manager.list_tasks():
-                if _t.state in (TaskState.FINISHED, TaskState.ABORTED):
-                    continue
+                # [중복 카드 방지] 전 상태 매칭 — 끝난 것도 재사용한다.
+                # 겹치면 새로 만들지 않는다 (단독·목록 공통).
                 if _t.url == u_clean:
                     existing = _t
                     break
@@ -1573,26 +1573,37 @@ class MainWindow(QMainWindow):
                 # [v4.0.0 TaskCard] 로드된 TXT URL 목록을 TaskManager 대기열 카드로 안착
                 created = self.enqueue_urls_to_task_manager(lines)
                 # [TXT 헤드] 목록 배치 카드 1장 — 멤버는 조용히, 표시는 카드가.
+                # 같은 파일은 헤드를 새로 만들지 않는다.
                 try:
                     if hasattr(self, "task_manager") and created:
-                        from minint.ui.task_card_console import seed_batch_card
+                        _dup_txt = None
+                        try:
+                            for _b in list(self.task_manager._batches.values()):
+                                if (getattr(_b, "kind", "") == "txt"
+                                        and (getattr(_b, "source_url", "") or "") == path):
+                                    _dup_txt = _b
+                                    break
+                        except Exception:  # noqa: BLE001 — 검사 실패 시 생성 계속
+                            _dup_txt = None
+                        if _dup_txt is None:
+                            from minint.ui.task_card_console import seed_batch_card
 
-                        _plats = {t.platform for t in created if t.platform}
-                        _bent = [{"title": "", "url": t.url, "kind": "video",
-                                  "duration": None} for t in created if t.url]
-                        _bid = self.task_manager.create_batch(
-                            [t.task_id for t in created],
-                            title=os.path.basename(path),
-                            source_url=path,
-                            kind="txt",
-                            platform=next(iter(_plats)) if len(_plats) == 1 else "",
-                            entries=_bent,
-                            expanded={},
-                            selected=[],
-                        )
-                        _batch = self.task_manager.get_batch(_bid)
-                        if _batch is not None:
-                            seed_batch_card(self.console, _batch, created)
+                            _plats = {t.platform for t in created if t.platform}
+                            _bent = [{"title": "", "url": t.url, "kind": "video",
+                                      "duration": None} for t in created if t.url]
+                            _bid = self.task_manager.create_batch(
+                                [t.task_id for t in created],
+                                title=os.path.basename(path),
+                                source_url=path,
+                                kind="txt",
+                                platform=next(iter(_plats)) if len(_plats) == 1 else "",
+                                entries=_bent,
+                                expanded={},
+                                selected=[],
+                            )
+                            _batch = self.task_manager.get_batch(_bid)
+                            if _batch is not None:
+                                seed_batch_card(self.console, _batch, created)
                 except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
                     pass
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
@@ -2014,7 +2025,9 @@ class MainWindow(QMainWindow):
         if hasattr(self, "enqueue_urls_to_task_manager"):
             tasks = self.enqueue_urls_to_task_manager([url])
             for t in tasks:
-                if t.state in (TaskState.QUEUED, TaskState.READY):
+                if t.state in (TaskState.QUEUED, TaskState.READY,
+                               TaskState.FAILED, TaskState.ABORTED,
+                               TaskState.FINISHED):
                     try:
                         t.transition_to(TaskState.ANALYZING)
                     except Exception:  # noqa: BLE001
@@ -2645,7 +2658,9 @@ class MainWindow(QMainWindow):
                 try:
                     from minint.core.url_normalizer import (
                         is_playlist_url,
+                        page_identity_key,
                         page_tab_kind,
+                        youtube_playlist_id,
                     )
 
                     _is_pl = is_playlist_url(url)
@@ -2656,6 +2671,57 @@ class MainWindow(QMainWindow):
                     tab = "" if _is_pl else page_tab_kind(url)
                 except Exception:  # noqa: BLE001
                     tab = ""
+                # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
+                try:
+                    for t in list(self.task_manager.list_tasks()):
+                        if not t.url or not url:
+                            continue
+                        if t.url == url or (t.url in url or url in t.url):
+                            self.task_manager.remove_task(t.task_id)
+                except Exception:  # noqa: BLE001, S110
+                    pass
+                # [중복 배치 방지] 같은 목록 ID·페이지 키는 새로 만들지 않는다.
+                try:
+                    _dup = None
+                    if _is_pl:
+                        try:
+                            _pid = youtube_playlist_id(url)
+                        except Exception:  # noqa: BLE001 — ID 실패 시 중복 검사 스킵
+                            _pid = ""
+                        if _pid:
+                            for _b in list(self.task_manager._batches.values()):
+                                if getattr(_b, "kind", "") != "playlist":
+                                    continue
+                                try:
+                                    _bpid = youtube_playlist_id(
+                                        getattr(_b, "source_url", "") or "")
+                                except Exception:  # noqa: BLE001 — ID 실패 무시
+                                    _bpid = ""
+                                if _bpid and _bpid == _pid:
+                                    _dup = _b
+                                    break
+                    else:
+                        try:
+                            _pkey = page_identity_key(url)
+                        except Exception:  # noqa: BLE001 — 키 실패 시 스킵
+                            _pkey = ""
+                        if _pkey:
+                            for _b in list(self.task_manager._batches.values()):
+                                if getattr(_b, "kind", "") != "page":
+                                    continue
+                                try:
+                                    _bkey = page_identity_key(
+                                        getattr(_b, "source_url", "") or "")
+                                except Exception:  # noqa: BLE001 — 키 실패 무시
+                                    _bkey = ""
+                                if _bkey and _bkey == _pkey:
+                                    _dup = _b
+                                    break
+                    if _dup is not None:
+                        self.update_ui_state()
+                        return
+                except Exception:  # noqa: BLE001, S110 — 검사 실패 시 생성 계속
+                    pass
                 title = str(info.get("title") or data.get("title") or url)
                 try:
                     platform = str(

@@ -711,14 +711,14 @@ class TestBatchListCard:
     def test_l2_kind_gutter_and_counts(self) -> None:
         b = _list_batch(selected=["https://youtu.be/aaa111BBB22"])
         l2 = render_batch_card(b, [])[1]
-        assert l2 == f"{'PLAYLIST':9s}   ▪ 2 videos · 1 selected · 1h 2m"
+        assert l2 == f"{'PLAYLIST':9s}    ▪ 2 videos · 1 selected · 1h 2m"
 
     def test_l2_no_duration_chunk_when_unknown(self) -> None:
         b = _list_batch()
         for e in b.entries:
             e.pop("duration", None)
         l2 = render_batch_card(b, [])[1]
-        assert l2 == f"{'PLAYLIST':9s}   ▪ 2 videos · 2 selected"
+        assert l2 == f"{'PLAYLIST':9s}    ▪ 2 videos · 2 selected"
 
     def test_l3_no_id(self) -> None:
         b = _list_batch()
@@ -752,18 +752,18 @@ class TestBatchListCard:
 
     def test_page_tab_kind_and_unit(self) -> None:
         b = _list_batch(kind="page", page_tab="videos")
-        assert render_batch_card(b, [])[1].startswith(f"{'VIDEOS':9s}   ▪ 2 videos")
+        assert render_batch_card(b, [])[1].startswith(f"{'VIDEOS':9s}    ▪ 2 videos")
         b.page_tab = "playlists"
-        assert render_batch_card(b, [])[1].startswith(f"{'PLAYLISTS':9s}   ")
+        assert render_batch_card(b, [])[1].startswith(f"{'PLAYLISTS':9s}    ")
         assert len("PLAYLISTS") == 9
         b2 = _list_batch(kind="txt")
-        assert render_batch_card(b2, [])[1].startswith(f"{'TXT':9s}   ")
+        assert render_batch_card(b2, [])[1].startswith(f"{'TXT':9s}    ")
 
     def test_spans_roles_and_join(self) -> None:
         b = _list_batch()
         lines = render_batch_card(b, [])
         spans = batch_card_spans(b, [])
-        assert spans[1][0] == ("PLAYLIST    ", "kind_list")
+        assert spans[1][0] == ("PLAYLIST     ", "kind_list")
         for line, sp in zip(lines, spans):
             assert "".join(text for text, _ in sp) == line
 
@@ -794,7 +794,7 @@ class TestBatchListCard:
             selected=["https://youtu.be/aaa111BBB22", "https://youtu.be/ccc333DDD44"],
         )
         l2 = render_batch_card(b, [])[1]
-        assert l2 == f"{'PLAYLISTS':9s}   ▪ 2 Playlists · 1 selected · 1h"
+        assert l2 == f"{'PLAYLISTS':9s}    ▪ 2 Playlists · 1 selected · 1h"
 
     def test_downloading_progress_line(self) -> None:
         from minint.core.task_model import DownloadTask
@@ -809,7 +809,7 @@ class TestBatchListCard:
         m2.progress_pct = 50.0
         b.last_pct = 75.0
         l2 = render_batch_card(b, [m1, m2])[1]
-        assert l2 == f"{'PLAYLIST':9s}   [2/2] V2"
+        assert l2 == f"{'PLAYLIST':9s}    [2/2] V2"
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success: 1 skip: 0 fail: 0)" in l3
         assert "downloading" in l3
@@ -853,7 +853,7 @@ class TestBatchListCard:
         m2.title = "V2"
         m2.progress_pct = 20.0
         l2 = render_batch_card(b, [m1, m2])[1]
-        assert l2 == f"{'PLAYLIST':9s}   [2/2] V2"
+        assert l2 == f"{'PLAYLIST':9s}    [2/2] V2"
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success: 0 skip: 1 fail: 0)" in l3
 

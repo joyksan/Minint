@@ -5,29 +5,43 @@ from minint.core.url_normalizer import strip_playlist_context
 from minint.workers.analyzer import AnalyzeWorker
 
 
-def test_playlist_context_preserved_when_video_and_list_coexist():
-    """영상+목록 공존 URL은 재생목록 의도 — 쿼리를 통째로 보존한다.
+def test_video_with_list_is_single_video():
+    """영상 ID가 있으면 단독 영상 — 목록·추적 파라미터를 벗긴다 (표준 정규화).
 
-    [v4.0.1] yt-dlp 기본값도 watch+list=플레이리스트다. 벗기면
-    1번째 영상으로 강등되므로 손대지 않는다.
+    watch?v+list·youtu.be+list·index/pp/si 공존이 모두 단독 영상이다.
+    t=시작 위치는 유지한다.
     """
     cases = [
         # youtu.be 단축 URL
-        "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
-        "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI&si=abc1234&t=10",
+        ("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
+         "https://youtu.be/bEwIW8Ldelk"),
+        ("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI&si=abc1234&t=10",
+         "https://youtu.be/bEwIW8Ldelk?t=10"),
         # watch?v= 표준 URL (사용자 제보 케이스)
-        "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC",
-        "https://www.youtube.com/watch?v=bEwIW8Ldelk&list=PLGPghxyurUFI&index=3",
-        "https://www.youtube.com/watch?list=PLGPghxyurUFI&v=bEwIW8Ldelk",
+        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI",
+         "https://www.youtube.com/watch?v=02KRAshCG0w"),
+        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC",
+         "https://www.youtube.com/watch?v=02KRAshCG0w"),
+        ("https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&index=1&pp=iAQB8AUBsAgC",
+         "https://www.youtube.com/watch?v=02KRAshCG0w"),
+        ("https://www.youtube.com/watch?v=jn4SrymuA7U&list=PLGPghxyurUFI&index=3&pp=iAQB8AUBsAgC",
+         "https://www.youtube.com/watch?v=jn4SrymuA7U"),
+        ("https://www.youtube.com/watch?list=PLGPghxyurUFI&v=bEwIW8Ldelk",
+         "https://www.youtube.com/watch?v=bEwIW8Ldelk"),
+        ("https://youtu.be/3UJZ8CndI8Y?si=zV-gs38HzfAogysk",
+         "https://youtu.be/3UJZ8CndI8Y"),
         # music.youtube.com
-        "https://music.youtube.com/watch?v=bEwIW8Ldelk&list=PLGPghxyurUFI",
+        ("https://music.youtube.com/watch?v=bEwIW8Ldelk&list=PLGPghxyurUFI",
+         "https://music.youtube.com/watch?v=bEwIW8Ldelk"),
         # shorts / live + list
-        "https://www.youtube.com/shorts/bEwIW8Ldelk?list=PLGPghxyurUFI",
-        "https://www.youtube.com/live/bEwIW8Ldelk?list=PLGPghxyurUFI",
+        ("https://www.youtube.com/shorts/bEwIW8Ldelk?list=PLGPghxyurUFI",
+         "https://www.youtube.com/shorts/bEwIW8Ldelk"),
+        ("https://www.youtube.com/live/bEwIW8Ldelk?list=PLGPghxyurUFI",
+         "https://www.youtube.com/live/bEwIW8Ldelk"),
     ]
 
-    for url in cases:
-        assert strip_playlist_context(url) == url, f"실패: {url}"
+    for url, want in cases:
+        assert strip_playlist_context(url) == want, f"실패: {url}"
 
 
 def test_empty_list_param_still_cleaned():
@@ -39,18 +53,45 @@ def test_empty_list_param_still_cleaned():
 
 
 def test_is_playlist_url():
-    """목록 URL 판별 — 카드 [fmt] 분기용."""
+    """목록 URL 판별 — list= 있고 영상 ID 없음. 영상+목록은 단독 영상."""
     from minint.core.url_normalizer import is_playlist_url
 
-    assert is_playlist_url(
+    assert is_playlist_url("https://www.youtube.com/playlist?list=PLGPghxyurUFI")
+    assert not is_playlist_url(
         "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC"
     )
-    assert is_playlist_url("https://www.youtube.com/playlist?list=PLGPghxyurUFI")
-    assert is_playlist_url("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI")
+    assert not is_playlist_url("https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI")
     assert not is_playlist_url("https://youtu.be/bEwIW8Ldelk")
     assert not is_playlist_url("https://www.youtube.com/watch?v=bEwIW8Ldelk")
     assert not is_playlist_url("https://chzzk.naver.com/video/1?list=PLx")
     assert not is_playlist_url("")
+
+
+def test_identity_keys():
+    """중복 판정 키 — 영상/목록/페이지."""
+    from minint.core.url_normalizer import (
+        page_identity_key,
+        youtube_playlist_id,
+        youtube_video_id,
+    )
+
+    assert youtube_video_id(
+        "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+    ) == "02KRAshCG0w"
+    assert youtube_playlist_id(
+        "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+    ) == "PLGPghxyurUFI"
+    assert youtube_playlist_id(
+        "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
+    ) == "PLGPghxyurUFI"
+    assert youtube_playlist_id("https://youtu.be/bEwIW8Ldelk") == ""
+    assert page_identity_key("https://www.youtube.com/@nbuna/videos") == "@nbuna|videos"
+    assert page_identity_key("https://www.youtube.com/@nbuna/playlists") == "@nbuna|playlists"
+    assert page_identity_key("https://www.youtube.com/@NBUNA/videos") == "@nbuna|videos"
+    assert page_identity_key("https://www.youtube.com/@nbuna") == "@nbuna|featured"
+    assert page_identity_key("https://www.youtube.com/channel/UC123/videos") == "channel/UC123|videos"
+    assert page_identity_key("https://www.youtube.com/watch?v=bEwIW8Ldelk") == ""
+    assert page_identity_key("https://www.youtube.com/playlist?list=PLX") == ""
 
 
 def test_page_tab_kind():
@@ -101,41 +142,47 @@ def test_other_platforms_unaffected():
         assert strip_playlist_context(url) == url
 
 
-def test_parse_targets_keeps_playlist_context():
-    """controller.parse_targets가 영상+목록 URL의 playlist 쿼리를 보존."""
+def test_parse_targets_normalizes_video_urls():
+    """controller.parse_targets가 영상 URL의 목록 맥락을 벗긴다."""
     raw = (
         "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI\n"
         "https://www.youtube.com/playlist?list=PLGPghxyurUFI\n"
     )
     targets = MediaController.parse_targets(raw)
     assert targets == [
-        "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
+        "https://youtu.be/bEwIW8Ldelk",
         "https://www.youtube.com/playlist?list=PLGPghxyurUFI",
     ]
 
 
-def test_analyzer_worker_keeps_playlist_context():
-    """AnalyzeWorker 생성 시 영상+목록 URL을 통째로 유지 (목록 전개용)."""
+def test_analyzer_worker_normalizes_video_url():
+    """AnalyzeWorker 생성 시 영상 URL은 목록 맥락을 벗긴다 (단독 분석용)."""
     worker = AnalyzeWorker(
         "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI",
         cfg={},
     )
-    assert worker.target_url == "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI"
+    assert worker.target_url == "https://youtu.be/bEwIW8Ldelk"
 
 
-def test_classify_watch_list_as_playlist():
-    """영상+목록 공존 줄은 Playlist — 단독은 video 유지."""
+def test_classify_video_with_list_as_video():
+    """영상 ID 있으면 단독 video — 목록+추적 파라미터는 맥락일 뿐."""
     from minint.pipeline.classifier_service import ItemClassifier
 
     assert (
         ItemClassifier.classify_target_kind(
             "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI&pp=sAgC"
         )
-        == "Playlist"
+        == "video"
     )
     assert (
         ItemClassifier.classify_target_kind(
             "https://youtu.be/bEwIW8Ldelk?list=PLGPghxyurUFI"
+        )
+        == "video"
+    )
+    assert (
+        ItemClassifier.classify_target_kind(
+            "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         )
         == "Playlist"
     )

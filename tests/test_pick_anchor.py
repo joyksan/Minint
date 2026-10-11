@@ -236,7 +236,7 @@ class TestPlaylistCard:
         from minint.core.diagnostics import log_emitter_service as log_emitter
         from minint.core.diagnostics import raw_log_handler as raw_mod
 
-        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         self._analyze(win, url)
@@ -289,7 +289,7 @@ class TestPlaylistCard:
             FormatPickerController,
         )
 
-        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         self._analyze(win, url)
         win._show_pick_menu(
             {
@@ -311,7 +311,7 @@ class TestPlaylistCard:
             win._close_pick()
 
     def test_running_stays_silent(self, win, qapp) -> None:
-        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         self._analyze(win, url)
         win.ctrl.begin_download()
         try:
@@ -326,7 +326,7 @@ class TestPlaylistCard:
             EntryPickerController,
         )
 
-        url = "https://www.youtube.com/watch?v=02KRAshCG0w&list=PLGPghxyurUFI"
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         self._analyze(win, url)
@@ -1015,6 +1015,82 @@ class TestOrphanSweep:
             is_status=True, is_progress=True,
             component_id="analysis-progress",
         )
+
+
+class TestDedup:
+    def _pl_data(self):
+        return {
+            "is_playlist": True,
+            "title": "PL",
+            "entries": [
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 100},
+                {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 200},
+            ],
+            "info": {"title": "PL Title", "uploader": "PLC"},
+        }
+
+    def _analyze(self, win, url):
+        win._startup_completed = True
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = url
+
+    def test_finished_single_reused(self, win, qapp) -> None:
+        t = _task("https://youtu.be/aaa111BBB22", "t_fin", "DONE")
+        t.state = TaskState.FINISHED
+        win.task_manager.add_task(t, auto_start=False)
+        n_before = len(win.task_manager.list_tasks())
+        created = win.enqueue_urls_to_task_manager(
+            ["https://www.youtube.com/watch?v=aaa111BBB22&list=PLX"])
+        qapp.processEvents()
+        assert len(win.task_manager.list_tasks()) == n_before
+        assert created and created[0].task_id == "t_fin"
+
+    def test_playlist_batch_not_duplicated(self, win, qapp) -> None:
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
+        win.enqueue_urls_to_task_manager([url])
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        win.enqueue_urls_to_task_manager([url])
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        batches = [
+            b for b in win.task_manager._batches.values()
+            if b.source_url == url
+        ]
+        assert len(batches) == 1
+        assert win.console.te.toPlainText().count("PL Title") == 1
+
+    def test_page_batch_not_duplicated(self, win, qapp) -> None:
+        url = "https://www.youtube.com/@nbuna/videos"
+        win.enqueue_urls_to_task_manager([url])
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        win.enqueue_urls_to_task_manager([url])
+        self._analyze(win, url)
+        win.on_analyze_success(self._pl_data())
+        qapp.processEvents()
+        batches = [
+            b for b in win.task_manager._batches.values()
+            if b.source_url == url
+        ]
+        assert len(batches) == 1
+
+    def test_txt_batch_not_duplicated(self, win, qapp, tmp_path) -> None:
+        p = tmp_path / "dup.txt"
+        p.write_text("https://youtu.be/aaa111BBB22\n", encoding="utf-8")
+        win.pick_txt_from_path(str(p))
+        qapp.processEvents()
+        win.pick_txt_from_path(str(p))
+        qapp.processEvents()
+        txt_batches = [
+            b for b in win.task_manager._batches.values() if b.kind == "txt"
+        ]
+        assert len(txt_batches) == 1
 
 
 class TestBatchStartAdopts:

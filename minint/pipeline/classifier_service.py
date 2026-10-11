@@ -164,6 +164,16 @@ class ItemClassifier:
         의도이므로 Playlist다 (정규화도 목록을 보존한다).
         """
         low = str(url or "").lower()
+        # [표준 정규화] 영상 ID가 있으면 단독 영상 — list/index/pp/si는
+        # 맥락일 뿐 목록 의도가 아니다 (watch?v+list·youtu.be+list 포함).
+        if "youtube.com" in low or "youtu.be" in low:
+            try:
+                from minint.core.url_normalizer import youtube_video_id
+
+                if youtube_video_id(url):
+                    return "video"
+            except Exception:  # noqa: BLE001, S110 — 판별 실패 시 하위 분기
+                pass
         if "playlist?list=" in low:
             return "Playlist"
         if ("youtube.com" in low or "youtu.be" in low) and re.search(r"[?&]list=[^&]", low):
