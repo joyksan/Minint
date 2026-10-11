@@ -438,6 +438,8 @@ def test_reanalysis_after_cancel_keeps_boundary(qapp):
                 # 분석중 취소 시뮬레이션 후 재분석.
                 win.ctrl._set_analyzing(True)
                 win.ctrl.abandon_analysis()
+                # 취소분은 결과가 없으므로 강제 재분석 (성공 주입분 비움).
+                win.extracted_data = {"info": None, "v_list": [], "a_list": []}
                 win.run_analysis()
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(300)

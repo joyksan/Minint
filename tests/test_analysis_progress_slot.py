@@ -144,3 +144,35 @@ class TestZombieTick:
             assert "3/9" in win.console.te.toPlainText()
         finally:
             win._close_pick()
+
+    def test_seed_and_slot_share_one_line(self, win, qapp, monkeypatch) -> None:
+        """씨드와 enrich 틱은 한 줄 — 이중 analyzing 금지 (실측)."""
+        from PySide6.QtTest import QTest
+
+        from minint.core.diagnostics import raw_log_handler as raw_mod
+
+        win.show()
+        win._startup_completed = True
+        win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
+        win.action_bar._analyze_timer.stop()
+        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+        monkeypatch.setattr(
+            win.ctrl, "spawn_analyzer",
+            lambda *a, **k: win.ctrl._set_analyzing(True),
+        )
+        try:
+            win.run_analysis()
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            win._render_concise(self._tick("(3/9)"), True, False)
+            raw_mod.flush(timeout=2.0)
+            QTest.qWait(100)
+            qapp.processEvents()
+            text = win.console.te.toPlainText()
+            assert "analyzing" in text
+            assert text.count("analyzing") == 1
+        finally:
+            win.ctrl._set_analyzing(False)
+            win._clear_analysis_progress_slot()
+            win._close_pick()

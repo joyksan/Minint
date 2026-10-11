@@ -39,10 +39,11 @@ def _write_batch_lines(
     members: list[DownloadTask],
     is_progress: bool,
     hover_index: int | None = None,
+    pick_open: bool = False,
 ) -> None:
     """배치 카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
-    lines = render_batch_card(batch, members)
-    spans = batch_card_spans(batch, members, hover_index)
+    lines = render_batch_card(batch, members, pick_open)
+    spans = batch_card_spans(batch, members, hover_index, pick_open)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -54,7 +55,8 @@ def _write_batch_lines(
 
 
 def seed_batch_card(
-    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
+    pick_open: bool = False,
 ) -> None:
     """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다 (꼬리 상태줄 정리 포함)."""
     try:
@@ -63,26 +65,27 @@ def seed_batch_card(
             clear()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
         pass
-    _write_batch_lines(console, batch, members, True)
+    _write_batch_lines(console, batch, members, True, None, pick_open)
 
 
 def refresh_batch_card(
     console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
-    hover_index: int | None = None,
+    hover_index: int | None = None, pick_open: bool = False,
 ) -> None:
     """배치 카드 4줄 재조판 — 미시드는 무시한다."""
     if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
         return
-    _write_batch_lines(console, batch, members, True, hover_index)
+    _write_batch_lines(console, batch, members, True, hover_index, pick_open)
 
 
 def finalize_batch_card(
-    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask]
+    console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
+    pick_open: bool = False,
 ) -> None:
     """배치 카드 마감 — 미시드는 무시한다."""
     if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
         return
-    _write_batch_lines(console, batch, members, False)
+    _write_batch_lines(console, batch, members, False, None, pick_open)
 
 
 def refresh_batch_for(console, task_manager, batch_id: str) -> bool:

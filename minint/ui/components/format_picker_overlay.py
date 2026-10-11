@@ -636,9 +636,12 @@ class FormatPickerController(QObject):
         if callable(remove):
             # husk를 남기면 다음 표가 옛 자리에 튀어나온다 (위치 고정 버그).
             remove(self.COMPONENT_ID)
-            return
-        # 구 콘솔 API — 빈 문자열 치환으로 숨긴다.
-        self._console.replace_component(self.COMPONENT_ID, "")
+        else:
+            # 구 콘솔 API — 빈 문자열 치환으로 숨긴다.
+            self._console.replace_component(self.COMPONENT_ID, "")
+        # [닫힘 확정] 지연 노출 타이머가 닫힌 뒤 뷰포트를 당기지 않게
+        # ([sav] 저장 후 상단 고정 금지). _reveal_after_layout이 본다.
+        self._console = None
 
     # --- 선택 상태 동기화 ---
     def sync_selection(self):
@@ -709,10 +712,14 @@ class EntryPickerController(FormatPickerController):
     entry_confirmed = Signal(list)  # 선택된 entry dict 목록
     entry_cancelled = Signal()
 
-    def __init__(self, entries: list, parent=None) -> None:
+    def __init__(self, entries: list, parent=None, checked=None) -> None:
         super().__init__([], [], parent)
         self._entries = list(entries or [])
-        self._checked: set[int] = set(range(len(self._entries)))
+        if checked is None:
+            self._checked: set[int] = set(range(len(self._entries)))
+        else:
+            self._checked = {int(i) for i in (checked or [])
+                             if 0 <= int(i) < len(self._entries)}
         self._focus_index = 0
 
     # --- 상태 접근자 ---
@@ -803,7 +810,7 @@ class EntryPickerController(FormatPickerController):
         if replaced:
             self._follow_selection()
             return
-        # [카드 앵커] 배치 [sel]에서 열면 해당 카드 4행 바로 아래에 끼운다 —
+        # [카드 앵커] 배치 [lst]에서 열면 해당 카드 4행 바로 아래에 끼운다 —
         # 카드 상단 고정 노출과 짝. 앵커가 없으면 끝 append.
         anchor = getattr(self, "_anchor_component_id", None)
         insert = getattr(self._console, "insert_after_component", None)

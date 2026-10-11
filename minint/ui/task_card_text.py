@@ -41,7 +41,7 @@ _BUTTON_ACTION = {
     "[x]": "abort",
 }
 
-# 목록 kind — L1 거터 KIND + [sel] 버튼 + id 없는 L3 (다중다운로드 헤드).
+# 목록 kind — L1 거터 KIND + [lst] 버튼 + id 없는 L3 (다중다운로드 헤드).
 _LIST_KINDS = frozenset({"playlist", "page", "txt"})
 
 
@@ -110,7 +110,12 @@ def _list_video_urls(task: DownloadTask) -> list[str]:
 
 
 def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
-    """(전체, 선택, 재생시간) — 선택 비어 있으면 전체."""
+    """(전체, 선택, 재생시간) — 선택 비어 있으면 전체.
+
+    분자는 체크된 항목 수다: 비디오행은 url 매칭, Playlist행은 전개분
+    전체가 선택에 포함될 때만 센다 (부분은 UI에서 나올 수 없다).
+    재생시간은 선택된 비디오 시간 합이다.
+    """
     try:
         entries = [e for e in (task.entries or []) if isinstance(e, dict)]
     except Exception:  # noqa: BLE001 — 목록 파손 시 0
@@ -122,8 +127,33 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
     except Exception:  # noqa: BLE001 — 선택 파손 시 전체
         sel = []
     pool = set(allvids)
-    matched = [u for u in sel if u in pool] if sel else list(allvids)
-    nsel = len(matched)
+    selset = {u for u in sel if u in pool}
+    try:
+        _expanded = task.expanded if isinstance(task.expanded, dict) else {}
+    except Exception:  # noqa: BLE001 — 전개 파손 시 빈값
+        _expanded = {}
+    has_lists = any(str(e.get("kind") or "") == "Playlist" for e in entries)
+    vids: list[str] = []
+    if not sel:
+        nsel = total
+        vids = list(allvids)
+    elif not has_lists:
+        matched = [u for u in sel if u in pool]
+        nsel = len(matched)
+        vids = matched
+    else:
+        nsel = 0
+        for e in entries:
+            u = str(e.get("url") or "")
+            if str(e.get("kind") or "") == "Playlist":
+                mem = [str(v.get("url") or "") for v in (_expanded.get(u) or [])
+                       if isinstance(v, dict) and str(v.get("url") or "")]
+                if mem and all(m in selset for m in mem):
+                    nsel += 1
+                    vids.extend(mem)
+            elif u and u in selset:
+                nsel += 1
+                vids.append(u)
     dur = ""
     try:
         from minint.core.media import selected_time_summary as _sum
@@ -131,14 +161,14 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
         by_url: dict = {}
         for e in entries:
             by_url[str(e.get("url") or "")] = e
-        for vids in (task.expanded or {}).values() if isinstance(task.expanded, dict) else []:
-            for v in vids or []:
+        for _vl in (task.expanded or {}).values() if isinstance(task.expanded, dict) else []:
+            for v in _vl or []:
                 if isinstance(v, dict) and str(v.get("url") or ""):
                     by_url.setdefault(str(v.get("url") or ""), v)
         pseudo = [
             {"kind": "video", "url": u,
              "duration": (by_url.get(u) or {}).get("duration")}
-            for u in matched
+            for u in vids
         ]
         dur = _sum(pseudo, {})
     except Exception:  # noqa: BLE001, S110 — 시간 실패 시 생략
@@ -235,7 +265,8 @@ _BUTTON_TIPS = {
     "[=]": "Show log",
     "[url]": "Copy URL",
     "[fmt]": "Choose format",
-    "[sel]": "Select entries",
+    "[lst]": "Select entries",
+    "[sav]": "Save selection",
     "[x]": "Remove",
 }
 _ACTION_TIPS = {
@@ -248,6 +279,7 @@ _ACTION_TIPS = {
     "copy": "Copy URL",
     "options": "Choose format",
     "select": "Select entries",
+    "save": "Save selection",
     "abort": "Remove",
 }
 
@@ -263,35 +295,37 @@ def tooltip_for(action: str, label: str = "") -> str:
 
 # ── 배치 카드 (부모 1장) ──────────────────────────────────────
 # L1: 묶음 제목만 · L2: ▪ n/m · fin s fail f | 현재 제목(고정열)
-# L3: 바 + 상태어 · L4: 배치 버튼 ([fmt] 대신 [sel])
+# L3: 바 + 상태어 · L4: 배치 버튼 ([fmt] 대신 [lst])
 
-_BATCH_SIXTH = ("[sel]", "select")
-
-
-def _batch_labels(bstate: TaskState) -> tuple[str, ...]:
-    return (toggle_glyph(bstate), "[R]", "[/]", "[=]", "[url]", "[sel]", "[x]")
+_BATCH_SIXTH = ("[lst]", "select")
 
 
-def render_batch_buttons(bstate: TaskState) -> str:
+def _batch_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """6슬롯은 표가 열려 있으면 [sav](저장), 닫혀 있으면 [lst](선택)."""
+    sixth = "[sav]" if pick_open else "[lst]"
+    return (toggle_glyph(bstate), "[R]", "[/]", "[=]", "[url]", sixth, "[x]")
+
+
+def render_batch_buttons(bstate: TaskState, pick_open: bool = False) -> str:
     """배치 4행 버튼 문자열 (접두 없음)."""
-    return BUTTON_GAP.join(_batch_labels(bstate))
+    return BUTTON_GAP.join(_batch_labels(bstate, pick_open))
 
 
-def render_batch_button_row(bstate: TaskState) -> str:
+def render_batch_button_row(bstate: TaskState, pick_open: bool = False) -> str:
     """콘솔에 찍히는 배치 4행 — 메시지 열 접두 포함."""
-    return TUI_PREFIX + render_batch_buttons(bstate)
+    return TUI_PREFIX + render_batch_buttons(bstate, pick_open)
 
 
-def batch_button_zones(bstate: TaskState) -> tuple[tuple[str, int, int], ...]:
+def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
     """배치 4행 클릭 구간 — 접두 포함 오프셋."""
-    labels = _batch_labels(bstate)
+    labels = _batch_labels(bstate, pick_open)
     actions = (
         toggle_action(bstate),
         "retry",
         "folder",
         "log",
         "copy",
-        "select",
+        "save" if pick_open else "select",
         "abort",
     )
     row = TUI_PREFIX + BUTTON_GAP.join(labels)
@@ -304,9 +338,9 @@ def batch_button_zones(bstate: TaskState) -> tuple[tuple[str, int, int], ...]:
     return tuple(zones)
 
 
-def batch_hit(bstate: TaskState, offset: int) -> str | None:
+def batch_hit(bstate: TaskState, offset: int, pick_open: bool = False) -> str | None:
     """배치 4행 오프셋 → 액션."""
-    return _hit(batch_button_zones(bstate), offset)
+    return _hit(batch_button_zones(bstate, pick_open), offset)
 
 
 def batch_visual_state(members: list[DownloadTask]) -> TaskState:
@@ -377,9 +411,9 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
     return 0.0, f"· {word}", "info"
 
 
-def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None) -> tuple[list[tuple[str, str]], ...]:
+def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
     """배치 4줄 spans — join하면 `render_batch_card`와 일치한다."""
-    lines = render_batch_card(batch, members)
+    lines = render_batch_card(batch, members, pick_open)
     bstate = batch_visual_state(members)
     try:
         from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
@@ -418,7 +452,7 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
 
     spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     row = lines[3]
-    for i, (action, start, end) in enumerate(batch_button_zones(bstate)):
+    for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
         spans_l4.append((row[start:end], "pick_sel" if i == hover_index else "info"))
@@ -428,6 +462,46 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
         spans_l3,
         spans_l4,
     )
+
+
+def batch_playlist_map(batch) -> dict[str, dict]:
+    """멤버 URL → playlist 메타 — 폴더 2단용.
+
+    Playlist행: {title: 서브플리명, url, page: {title: 배치명}}.
+    비디오행: {title: 배치명, url: 출처} (1단).
+    TXT 배치명은 확장자를 뗀다 (표시는 그대로).
+    """
+    out: dict[str, dict] = {}
+    try:
+        entries = [e for e in (batch.entries or []) if isinstance(e, dict)]
+        expanded = batch.expanded if isinstance(batch.expanded, dict) else {}
+        src = str(getattr(batch, "source_url", "") or "")
+        top = str(getattr(batch, "title", "") or "")
+        if str(getattr(batch, "kind", "") or "") == "txt" and top:
+            import os as _os
+
+            top = _os.path.splitext(top)[0]
+    except Exception:  # noqa: BLE001 — 파손 시 빈값
+        return {}
+    for e in entries:
+        try:
+            u = str(e.get("url") or "")
+            if not u:
+                continue
+            if str(e.get("kind") or "") == "Playlist":
+                sub = str(e.get("title") or "") or u
+                for v in expanded.get(u) or []:
+                    if not isinstance(v, dict):
+                        continue
+                    vu = str(v.get("url") or "")
+                    if vu and vu not in out:
+                        out[vu] = {"title": sub, "url": u,
+                                   "page": {"title": top}}
+            elif u not in out:
+                out[u] = {"title": top, "url": src}
+        except Exception:  # noqa: BLE001 — 항목 실패 무시
+            continue
+    return out
 
 
 def _batch_selected_videos(batch) -> list[str]:
@@ -511,7 +585,7 @@ def _batch_tails(succ: int, skip: int, fail: int) -> str:
     return f" · (success: {succ} skip: {skip} fail: {fail})"
 
 
-def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str, str]:
+def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = False) -> tuple[str, str, str, str]:
     """배치 카드 4줄 — L1 거터 KIND + 제목, L2 개수/진행, 전부 접두 포함."""
     bstate = batch_visual_state(members)
     try:
@@ -543,7 +617,7 @@ def render_batch_card(batch, members: list[DownloadTask]) -> tuple[str, str, str
     frac, suffix, _role = _batch_l3_parts(batch, members)
     bar = _log_bar(frac, BAR_WIDTH)
     l3 = TUI_PREFIX + f"{bar} {suffix}"
-    return (l1, l2, l3, render_batch_button_row(bstate))
+    return (l1, l2, l3, render_batch_button_row(bstate, pick_open))
 
 
 def batch_noop(bstate: TaskState, has_failed: bool) -> frozenset[str]:

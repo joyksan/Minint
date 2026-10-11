@@ -239,7 +239,7 @@ class TestBatchClickChain:
                 fake, pos
             )
             row = render_batch_button_row(TaskState.DOWNLOADING)
-            _click(te, row.index("[sel]") + 1, row)
+            _click(te, row.index("[lst]") + 1, row)
             assert calls == [("select", batch.batch_id)]
         finally:
             _close_te(te)
@@ -380,5 +380,5 @@ class TestListClickChain:
         zones = button_zones(task.state)
         assert "select" not in [a for a, _s, _e in zones]
         row = render_button_row(task.state)
-        assert "[sel]" not in row
+        assert "[lst]" not in row
         assert "[fmt]" in row

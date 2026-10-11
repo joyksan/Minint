@@ -266,7 +266,7 @@ class TestPlaylistCard:
         assert "PL Title" in text
         assert "analyzing" not in text
         assert "PLAYLIST" in text
-        assert "[sel]" in text
+        assert "[lst]" in text
 
     def test_page_creates_batch_with_tab(self, win, qapp) -> None:
         url = "https://www.youtube.com/@nbuna/videos"
@@ -667,6 +667,234 @@ class TestSkipAbsorb:
         assert t.state == TaskState.FINISHED
         assert t.skipped is True
         assert "skip: 1" in win.console.te.toPlainText()
+
+
+class TestNestedConfirm:
+    def _nested_batch(self, win):
+        pl1 = "https://www.youtube.com/playlist?list=PL111111111111111"
+        pl2 = "https://www.youtube.com/playlist?list=PL222222222222222"
+        vids1 = [
+            {"title": f"A{i}", "url": f"https://youtu.be/a{i:08d}",
+             "duration": 60}
+            for i in range(2)
+        ]
+        vids2 = [
+            {"title": f"B{i}", "url": f"https://youtu.be/b{i:08d}",
+             "duration": 60}
+            for i in range(3)
+        ]
+        bid = win.task_manager.create_batch(
+            [], title="PAGE",
+            source_url="https://www.youtube.com/@nbuna/releases",
+            kind="page", platform="YOUTUBE", page_tab="releases",
+            entries=[
+                {"title": "P1", "url": pl1, "kind": "Playlist",
+                 "ie_key": "YoutubeTab"},
+                {"title": "P2", "url": pl2, "kind": "Playlist",
+                 "ie_key": "YoutubeTab"},
+            ],
+            expanded={pl1: vids1, pl2: vids2},
+            selected=[],
+        )
+        return bid, pl1, pl2, vids1, vids2
+
+    def test_confirm_partial_playlist(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid, _pl1, _pl2, vids1, _vids2 = self._nested_batch(win)
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {
+            "info": {}, "expanded": dict(batch.expanded),
+        }
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            ctrl = win._format_picker_controller
+            assert len(ctrl._entries) == 2
+            # P2 해제 후 Enter.
+            ctrl.toggle_index(1)
+            ctrl.on_enter()
+            qapp.processEvents()
+            assert batch.selected == [v["url"] for v in vids1]
+            text = win.console.te.toPlainText()
+            assert "1 selected" in text
+        finally:
+            win._close_pick()
+
+    def test_reopen_reflects_confirmed(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid, _pl1, _pl2, vids1, _vids2 = self._nested_batch(win)
+        batch = win.task_manager.get_batch(bid)
+        batch.selected = [v["url"] for v in vids1]
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {
+            "info": {}, "expanded": dict(batch.expanded),
+        }
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            ctrl = win._format_picker_controller
+            assert ctrl.checked == {0}
+        finally:
+            win._close_pick()
+
+    def test_confirm_survives_stale_expanded(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid, _pl1, _pl2, vids1, _vids2 = self._nested_batch(win)
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {
+            "info": {}, "expanded": dict(batch.expanded),
+        }
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            # 확정 사이 재분석이 전개표를 비워도 표 출처로 펼친다.
+            win.extracted_data = {"info": {}, "expanded": {}}
+            ctrl = win._format_picker_controller
+            ctrl.toggle_index(1)
+            ctrl.on_enter()
+            qapp.processEvents()
+            assert batch.selected == [v["url"] for v in vids1]
+        finally:
+            win._close_pick()
+
+
+class TestSavToggle:
+    def test_open_shows_sav_and_save_confirms(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        url1 = "https://youtu.be/aaa111BBB22"
+        url2 = "https://youtu.be/bbb222CCC33"
+        bid = win.task_manager.create_batch(
+            [], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": url1, "duration": 60},
+                {"title": "V2", "url": url2, "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win.base_anim_url = batch.source_url
+        win.extracted_data = {"info": {}, "expanded": {}}
+        try:
+            assert "[lst]" in win.console.te.toPlainText()
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            assert "[sav]" in win.console.te.toPlainText()
+            ctrl = win._format_picker_controller
+            ctrl.toggle_index(1)
+            # [sav] 클릭 = 저장 확정.
+            win._on_batch_action("save", bid)
+            qapp.processEvents()
+            assert win._format_picker_controller is None
+            assert batch.selected == [url1]
+            text = win.console.te.toPlainText()
+            assert "[lst]" in text
+            assert "[sav]" not in text
+            assert "1 selected" in text
+        finally:
+            win._close_pick()
+
+    def test_close_detaches_console_no_reveal(self, win, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        ctrl = EntryPickerController(
+            [{"title": "V", "url": "https://youtu.be/aaa111BBB22"}]
+        )
+        ctrl.set_console(win.console)
+        ctrl.remove_from_console()
+        assert ctrl._console is None
+
+
+class TestBatchPlaylistFolder:
+    def _page_batch(self, win):
+        pl1 = "https://www.youtube.com/playlist?list=PL111111111111111"
+        v1 = "https://youtu.be/a00000001"
+        v2 = "https://youtu.be/a00000002"
+        bid = win.task_manager.create_batch(
+            [], title="PAGE",
+            source_url="https://www.youtube.com/@nbuna/releases",
+            kind="page", platform="YOUTUBE", page_tab="releases",
+            entries=[{"title": "Bubble", "url": pl1, "kind": "Playlist"}],
+            expanded={pl1: [
+                {"title": "s1", "url": v1, "duration": 60},
+                {"title": "s2", "url": v2, "duration": 60},
+            ]},
+            selected=[],
+        )
+        return win.task_manager.get_batch(bid), pl1, v1, v2
+
+    def test_map_nested_two_levels(self, win) -> None:
+        from minint.ui.task_card_text import batch_playlist_map
+
+        batch, _pl1, v1, v2 = self._page_batch(win)
+        m = batch_playlist_map(batch)
+        assert m[v1] == {"title": "Bubble", "url": _pl1,
+                         "page": {"title": "PAGE"}}
+        assert m[v2]["page"] == {"title": "PAGE"}
+
+    def test_expand_applies_map(self, win, tmp_path) -> None:
+        from minint.pipeline.dl_context import DownloadContext
+        from minint.pipeline.target_downloader.flatten import expand_targets
+
+        batch, _pl1, v1, v2 = self._page_batch(win)
+        from minint.ui.task_card_text import batch_playlist_map
+
+        ctx = DownloadContext(
+            cfg={"download_path": str(tmp_path),
+                 "playlist_map": batch_playlist_map(batch)},
+            targets=[v1, v2],
+        )
+        items = expand_targets(ctx)
+        assert len(items) == 2
+        assert items[0].metadata["playlist"]["title"] == "Bubble"
+        assert items[0].metadata["playlist"]["page"] == {"title": "PAGE"}
+
+    def test_subdir_two_levels(self, tmp_path) -> None:
+        import os
+        from types import SimpleNamespace
+
+        from minint.pipeline.target_downloader.options import _download_subdir
+
+        ctx = SimpleNamespace(
+            current_item=SimpleNamespace(metadata={"playlist": {
+                "title": "Bubble",
+                "url": "https://www.youtube.com/playlist?list=PL1",
+                "page": {"title": "PAGE"},
+            }}),
+            cfg={"download_path": str(tmp_path)},
+            folder_cache={},
+        )
+        assert _download_subdir(ctx) == os.path.join("PAGE", "Bubble")
+
+    def test_subdir_single_level(self, tmp_path) -> None:
+        from types import SimpleNamespace
+
+        from minint.pipeline.target_downloader.options import _download_subdir
+
+        ctx = SimpleNamespace(
+            current_item=SimpleNamespace(metadata={"playlist": {
+                "title": "My Playlist", "url": "https://youtu.be/x"}}),
+            cfg={"download_path": str(tmp_path)},
+            folder_cache={},
+        )
+        assert _download_subdir(ctx) == "My Playlist"
 
 
 class TestBatchStartAdopts:

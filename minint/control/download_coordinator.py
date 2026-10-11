@@ -394,6 +394,22 @@ class DownloadCoordinator:
                     worker_cfg["member_map"] = {
                         t.url: t.task_id for t in started_tasks if t.url
                     }
+                    # [플리 폴더] 배치 멤버는 배치명 폴더로 — _download_subdir가
+                    # item metadata.playlist를 읽는다. 단일 다운로드는 평시 경로.
+                    # 중첩(페이지 하위 플리)은 멤버별 2단, 그 외 배치 1단 폴백.
+                    try:
+                        from minint.ui.task_card_text import batch_playlist_map
+
+                        _pmap = batch_playlist_map(_adopted)
+                        if _pmap:
+                            worker_cfg["playlist_map"] = _pmap
+                        _pl_title = str(getattr(_adopted, "title", "") or "").strip()
+                        _pl_url = str(getattr(_adopted, "source_url", "") or "").strip()
+                        if _pl_title or _pl_url:
+                            worker_cfg["playlist"] = {
+                                "title": _pl_title, "url": _pl_url}
+                    except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
+                        pass
                 try:
                     from minint.ui.task_card_console import refresh_batch_card
 
@@ -434,6 +450,15 @@ class DownloadCoordinator:
                         a_id=a_id,
                     )
                     worker_cfg["batch_id"] = _batch_id
+                    # [플리 폴더] 구 배치 멤버도 배치명 폴더로 (입양 경로와 동일).
+                    try:
+                        if str(_title or "").strip() or str(first_url or "").strip():
+                            worker_cfg["playlist"] = {
+                                "title": str(_title or "").strip(),
+                                "url": str(first_url or "").strip(),
+                            }
+                    except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
+                        pass
                     seed_batch_card(
                         win.console,
                         win.task_manager.get_batch(_batch_id),

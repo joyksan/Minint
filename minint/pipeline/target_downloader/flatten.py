@@ -183,4 +183,59 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
             _emit_error_log(ctx, url, str(ex), failed_targets=[])
             expanded.append(_normalize_single_item(url))
 
+    # [배치 폴더] worker_cfg.playlist(배치명/출처)가 있으면 플리 출처 없는
+    # 항목에 일괄 부여한다 — 배치 멤버 직접 다운로드도 폴더로 간다.
+    # flatten 자체 출처(_flatten 기록분)는 유지한다 (먼저 온 게 주인).
+    # [2단] playlist_map(멤버별)이 있으면 URL로 먼저 맞춘다.
+    try:
+        _cfg = getattr(ctx, "cfg", None) or {}
+        _pl = _cfg.get("playlist") or {}
+        _pl_title = str(_pl.get("title") or "").strip()
+        _pl_url = str(_pl.get("url") or "").strip()
+        _pmap = _cfg.get("playlist_map") or {}
+        if not isinstance(_pmap, dict):
+            _pmap = {}
+    except Exception:  # noqa: BLE001 — 조회 실패 시 부여 없음
+        _pl_title, _pl_url, _pmap = "", "", {}
+    if (_pl_title or _pl_url or _pmap) and expanded:
+        try:
+            from minint.core.url_normalizer import youtube_video_id as _vid
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 정확일치만
+            _vid = None
+        _vid_index: dict[str, dict] = {}
+        if _vid is not None:
+            for _k, _m in _pmap.items():
+                try:
+                    _v = _vid(str(_k or ""))
+                except Exception:  # noqa: BLE001 — ID 실패 무시
+                    _v = ""
+                if _v and isinstance(_m, dict):
+                    _vid_index.setdefault(_v, _m)
+        for _item in expanded:
+            try:
+                _meta = getattr(_item, "metadata", None)
+                if not isinstance(_meta, dict) or _meta.get("playlist"):
+                    continue
+                _iu = str(getattr(_item, "url", "") or "")
+                _hit = _pmap.get(_iu) if _iu else None
+                if not isinstance(_hit, dict) and _vid is not None and _iu:
+                    try:
+                        _hit = _vid_index.get(_vid(_iu) or "")
+                    except Exception:  # noqa: BLE001 — ID 실패 무시
+                        _hit = None
+                if isinstance(_hit, dict) and (_hit.get("title") or _hit.get("url")):
+                    _meta["playlist"] = {
+                        "title": str(_hit.get("title") or ""),
+                        "url": str(_hit.get("url") or ""),
+                    }
+                    _pg = _hit.get("page")
+                    if isinstance(_pg, dict) and str(_pg.get("title") or ""):
+                        _meta["playlist"]["page"] = {
+                            "title": str(_pg.get("title") or "")}
+                    continue
+                if _pl_title or _pl_url:
+                    _meta["playlist"] = {"title": _pl_title, "url": _pl_url}
+            except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
+                pass
+
     return expanded

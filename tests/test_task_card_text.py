@@ -14,6 +14,7 @@ from minint.ui.task_card_text import (
     TUI_PREFIX,
     batch_button_zones,
     batch_card_spans,
+    batch_hit,
     button_zones,
     card_spans,
     display_id,
@@ -373,8 +374,8 @@ class TestBatchCard:
             "select",
             "abort",
         ]
-        row = TUI_PREFIX + "[P] [R] [/] [=] [url] [sel] [x]"
-        assert batch_hit(TaskState.DOWNLOADING, row.index("[sel]") + 1) == "select"
+        row = TUI_PREFIX + "[P] [R] [/] [=] [url] [lst] [x]"
+        assert batch_hit(TaskState.DOWNLOADING, row.index("[lst]") + 1) == "select"
 
     def test_batch_noop(self) -> None:
         from minint.ui.task_card_text import batch_noop
@@ -648,7 +649,7 @@ class TestTooltip:
         assert tooltip_for("log", "[=]") == "Show log"
         assert tooltip_for("copy", "[url]") == "Copy URL"
         assert tooltip_for("options", "[fmt]") == "Choose format"
-        assert tooltip_for("select", "[sel]") == "Select entries"
+        assert tooltip_for("select", "[lst]") == "Select entries"
         assert tooltip_for("abort", "[x]") == "Remove"
 
     def test_unknown_is_empty(self) -> None:
@@ -679,7 +680,7 @@ class TestHoverSpans:
         zones = batch_button_zones(_ST.READY)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
         spans = batch_card_spans(batch, members, idx)
-        assert ("[sel]", "pick_sel") in spans[3]
+        assert ("[lst]", "pick_sel") in spans[3]
 
 
 def _list_batch(**kwargs):
@@ -728,7 +729,26 @@ class TestBatchListCard:
     def test_l4_select_buttons(self) -> None:
         b = _list_batch()
         l4 = render_batch_card(b, [])[3]
-        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [sel] [x]"
+        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [lst] [x]"
+
+    def test_sav_label_and_zone(self) -> None:
+        from minint.core.task_model import TaskState as _ST
+
+        b = _list_batch()
+        lines = render_batch_card(b, [], True)
+        l4 = lines[3]
+        assert "[sav]" in l4
+        assert "[lst]" not in l4
+        spans = batch_card_spans(b, [], None, True)
+        for line, sp in zip(lines, spans):
+            assert "".join(text for text, _ in sp) == line
+        zones = batch_button_zones(_ST.READY, True)
+        sav = next(z for z in zones if z[0] == "save")
+        assert l4[sav[1]:sav[2]] == "[sav]"
+        assert batch_hit(_ST.READY, sav[1] + 1, True) == "save"
+        assert tooltip_for("save", "[sav]") == "Save selection"
+        plain = batch_button_zones(_ST.READY, False)
+        assert "save" not in [a for a, _s, _e in plain]
 
     def test_page_tab_kind_and_unit(self) -> None:
         b = _list_batch(kind="page", page_tab="videos")
@@ -774,7 +794,7 @@ class TestBatchListCard:
             selected=["https://youtu.be/aaa111BBB22", "https://youtu.be/ccc333DDD44"],
         )
         l2 = render_batch_card(b, [])[1]
-        assert l2 == f"{'PLAYLISTS':9s}  ▪ 2 Playlists · 2 selected · 2h"
+        assert l2 == f"{'PLAYLISTS':9s}  ▪ 2 Playlists · 1 selected · 1h"
 
     def test_downloading_progress_line(self) -> None:
         from minint.core.task_model import DownloadTask
