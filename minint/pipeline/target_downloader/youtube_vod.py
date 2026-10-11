@@ -32,10 +32,124 @@ from minint.pipeline.target_downloader.error import (
     _is_retryable_bot_error,
 )
 from minint.pipeline.target_downloader.options import (
+    _download_subdir,
     _format_selector,
     _has_configured_cookies,
     _make_ytdl_opts,
+    _merge_container_for,
 )
+
+
+def _current_folder(ctx) -> str | None:
+    """현 다운로드 폴더 — 기록·파일명 판정 공용 (경로 gate 기준)."""
+    try:
+        base = str((getattr(ctx, "cfg", None) or {}).get("download_path") or "")
+        if not base:
+            return None
+        sub = str(_download_subdir(ctx) or "")
+        return os.path.join(base, sub) if sub else base
+    except Exception:  # noqa: BLE001 — 판정 실패 시 없음
+        return None
+
+
+def _same_folder(folder: str | None, path: str) -> bool:
+    """기록 파일이 현 폴더 안에 있는가 — 경로 변경 시 재수급한다."""
+    try:
+        if not folder or not path:
+            return False
+        return os.path.normcase(os.path.abspath(
+            os.path.dirname(path))) == os.path.normcase(os.path.abspath(folder))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 다름 취급
+        return False
+
+
+def _already_have(ctx, url: str) -> str | None:
+    """오프라인 스킵 판정 — 기록 우선, 파일명 폴백 (네트워크 제로).
+
+    기록 gate: 같은 URL·ID의 레코드 + 파일 실존(0바이트·삭제 제외) +
+    설정 지문 일치 + 현 폴더 일치. 하나라도 어긋나면 재수급한다 —
+    설정 변경·경로 변경·파일 삭제/손상은 다시 받는다.
+    지문 없는 구 레코드는 파일명 폴백으로 넘긴다 (현 폴더만 본다).
+    기록이 없으면 파일명(`[id].ext`) 폴백 — 외부 반입분 커버.
+    자막·메타 사이드카는 별도 판정이 필요 없다: 같은 설정으로 받은
+    완품은 임베드분이 내부에, live_chat 등은 디스크에 그대로이므로
+    "같은 파일 있음"이 곧 "부를 것 없음"이다.
+    """
+    try:
+        from minint.core import media_library
+        from minint.core.url_normalizer import youtube_video_id
+
+        vid = str(youtube_video_id(url or "") or "")
+        if not vid:
+            return None
+        rec = media_library.find_record(url=url, video_id=vid)
+        if rec is not None:
+            try:
+                _ok_file = bool(rec.file_path) and os.path.isfile(
+                    rec.file_path) and os.path.getsize(rec.file_path) > 0
+            except OSError:
+                _ok_file = False
+            if _ok_file:
+                try:
+                    _want = media_library.fetch_fingerprint(
+                        getattr(ctx, "cfg", None))
+                except Exception:  # noqa: BLE001 — 지문 실패 시 미검증 취급
+                    _want = ""
+                if _want and rec.sub_fingerprint:
+                    # 지문 있음 — 설정·경로까지 확정 지어야 스킵이다.
+                    if rec.sub_fingerprint == _want and _same_folder(
+                            _current_folder(ctx), rec.file_path):
+                        return rec.file_path
+                    if rec.sub_fingerprint != _want:
+                        return None
+                # 지문 없음(구 레코드)·폴더 변경분은 파일명 폴백이 가린다.
+    except Exception:  # noqa: BLE001, S110 — 기록 실패 시 폴백 계속
+        pass
+    return _already_have_final(ctx, url)
+
+
+def _already_have_final(ctx, url: str) -> str | None:
+    """완성 파일 선확보 — 네트워크 제로 스킵 판정 (봇 노출 감축).
+
+    스킵 1건마다 웹페이지+player API+m3u8+토큰+썸네일이 나갔다 (실측:
+    50 스킵에 약 250 요청 — 차단 자초). 최종 산출물(`[id].ext`,
+    0바이트 제외)이 디스크에 있으면 yt-dlp을 호출하지 않는다.
+    조각(`.f123.`, `.part`)은 최종이 아니라 제외한다. 설정 변경
+    (컨테이너 교체)은 기존 yt-dlp `nooverwrites`와 같은 계약이다 —
+    파일 지우면 다시 받는다. 오디오 전용은 확장자 변칙이 있어 제외
+    (기존 경로 유지).
+    """
+    try:
+        if bool((getattr(ctx, "cfg", None) or {}).get("audio_only")):
+            return None
+        from minint.core.url_normalizer import youtube_video_id
+
+        vid = str(youtube_video_id(url or "") or "")
+        if not vid:
+            return None
+        ext = str(_merge_container_for(ctx) or "").strip().lower()
+        if not ext:
+            return None
+        base = str((getattr(ctx, "cfg", None) or {}).get("download_path") or "")
+        if not base:
+            return None
+        sub = str(_download_subdir(ctx) or "")
+        folder = os.path.join(base, sub) if sub else base
+        if not os.path.isdir(folder):
+            return None
+        tail = f"[{vid}].{ext}"
+        for name in os.listdir(folder):
+            try:
+                if not name.endswith(tail):
+                    continue
+                path = os.path.join(folder, name)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    return path
+            except OSError:
+                continue
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 다운로드 계속
+        pass
+    return None
 
 
 def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
@@ -411,6 +525,23 @@ def _download_vod(ctx, url: str) -> bool | str:
     item = ctx.current_item
     if item.capability.requires_auth and not _has_configured_cookies(ctx.cfg):
         _emit_skip_log(ctx, item, "age/member gated")
+        return "skip"
+
+    # 1b. 완성 파일 선확보 — 네트워크 없이 스킵 (봇 노출 감축).
+    # yt-dlp에 맡기면 추출 5연타 뒤에야 "already downloaded"가 난다.
+    # 기록 gate가 설정 지문까지 맞추므로 자막·메타 사이드카도 커버된다.
+    try:
+        _have = _already_have(ctx, url)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 다운로드 계속
+        _have = None
+    if _have:
+        raw_log.raw(
+            "dl",
+            emit_event("DL", "SKIP", "YT", "skip - already downloaded"),
+            to_tui=True,
+            component_id=_pe.dl_slot(ctx),
+            is_progress=False,
+        )
         return "skip"
 
     # 2. 단일 호출 (클라이언트 지정 없음 — 순정 체인이 스스로 폴백한다)

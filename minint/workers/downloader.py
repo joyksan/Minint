@@ -66,6 +66,8 @@ def _commit_to_media_library(ctx, item) -> None:
         uploader=str(getattr(item, "uploader", "") or ""),
         format=str(getattr(item, "format", "") or ""),
         platform=str(_dl_platform(url)),
+        sub_fingerprint=media_library.fetch_fingerprint(
+            getattr(ctx, "cfg", None)),
     )
     media_library.add_record(record)
 
