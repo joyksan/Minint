@@ -856,7 +856,7 @@ class TestAnalyzeErrorCard:
         assert "뒤늦은제목" in win.console.te.toPlainText()
 
     def test_repeated_failure_shows_card_once_no_tui_line(self, win, qapp) -> None:
-        """반복 실패는 카드 L3 1줄로 — analfail TUI 중복줄은 내지 않는다 (P1)."""
+        """반복 실패는 bare 1줄로 — 카드 시드 없음, TUI 중복줄 없음."""
         from minint.core.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,

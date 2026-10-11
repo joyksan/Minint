@@ -268,8 +268,9 @@ class TestAbortUnstuck:
         assert win.task_manager.get_task(t.task_id).state == TaskState.ABORTED
 
 
-class TestTimeoutGoesToCard:
-    def test_timeout_fails_task_no_bare_line(self, win, qapp) -> None:
+class TestTimeoutSeedsNoCard:
+    def test_timeout_fails_task_with_bare_line_no_card(self, win, qapp) -> None:
+        """타임아웃은 카드 없이 — FAILED 전이 + bare 1줄. 비정상 분석 무스폰."""
         url = "https://youtu.be/timeout_card"
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
@@ -284,6 +285,31 @@ class TestTimeoutGoesToCard:
         assert task.error_msg == "analysis timeout (retry)"
         text = win.console.te.toPlainText()
         assert text.count("analysis timeout (retry)") == 1
+        assert not [
+            e for e in win.console._buffer
+            if str(e.get("component_id") or "").startswith(f"card_{task.task_id}")
+        ]
+
+    def test_timeout_with_title_still_seeds_no_card(self, win, qapp) -> None:
+        """제목이 있어도 타임아웃은 무스폰 — 제목 게이트가 아니라 경로 제거."""
+        url = "https://youtu.be/timeout_titled"
+        win.enqueue_urls_to_task_manager([url])
+        qapp.processEvents()
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.base_anim_url = url
+        win.ctrl._set_analyzing(True)
+        task = next(t for t in win.task_manager.list_tasks() if t.url == url)
+        task.title = "Timeout Title"
+        win._on_analysis_timeout()
+        _settle(qapp)
+        assert task.state == TaskState.FAILED
+        text = win.console.te.toPlainText()
+        assert text.count("analysis timeout (retry)") == 1
+        assert not [
+            e for e in win.console._buffer
+            if str(e.get("component_id") or "").startswith(f"card_{task.task_id}")
+        ]
 
 
 class TestStartFlowLeavesNoStatus:

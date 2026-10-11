@@ -2691,8 +2691,9 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
         self.update_ui_state()
-        # [P1] 타임아웃도 카드 귀속 — 매칭 태스크를 FAILED로 닫고 카드를
-        # 시드한다 (L3가 말한다). 카드 있으면 bare 줄은 내지 않는다.
+        # [P1] 타임아웃은 카드 없이 — 매칭 태스크를 FAILED로 닫고 bare
+        # 1줄이 말한다. 비정상 분석에서 카드를 만들지 않는다 (ID L1 노출·
+        # 자동 재시도 경합의 공장). 재시도·성공-fill은 태스크를 잇는다.
         if hasattr(self, "task_manager"):
             url = getattr(self, "base_anim_url", "") or ""
             for t in self.task_manager.list_tasks():
@@ -2706,16 +2707,6 @@ class MainWindow(QMainWindow):
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
-                    try:
-                        from PySide6.QtCore import QTimer
-
-                        _tid = t.task_id
-                        QTimer.singleShot(
-                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-                        pass
-                    return
         self.append_concise_log(
             log_emitter.emit_event(
                 "ANAL", "FAIL",
@@ -3109,8 +3100,9 @@ class MainWindow(QMainWindow):
                 raw_log.raw("anal-error", err.detail, to_tui=False)
             return
 
-        # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이
-        _err_matched: list = []
+        # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이.
+        # 시드는 하지 않는다 — 비정상 분석에서 카드를 만들지 않는다.
+        # 실패 표시는 아래 bare 요약줄이 단독으로 맡는다.
         if hasattr(self, "task_manager"):
             url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
             for t in self.task_manager.list_tasks():
@@ -3130,18 +3122,6 @@ class MainWindow(QMainWindow):
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
-                    _err_matched.append(t)
-                    # [TaskCard] FAILED 카드 시드 — 빈 트랙 + 에러 + 7버튼
-                    # (READY와 동일 — 버스 큐를 비운 뒤 시드한다)
-                    try:
-                        from PySide6.QtCore import QTimer
-
-                        _tid = t.task_id
-                        QTimer.singleShot(
-                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-                        pass
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
         self._close_pick()
@@ -3149,37 +3129,22 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "-"
         # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
-        # [P1] 카드가 있으면 카드 L3가 같은 요약을 보여준다 — TUI 중복줄은
-        # 내지 않고 F12 감사로만 남긴다. 카드 없는 분기만 TUI에 낸다.
+        # 실패는 카드 없이 bare 요약줄 1개가 단독으로 말한다 (시드 없음).
         _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
         _err_ev.is_continuation = True
-        # [pick 상태줄 정리] 매칭 여부와 무관하게 죽은 analyzing 줄을 치운다 —
-        # 카드 시드(singleShot)는 아래 새 줄을 덮지 못한다.
+        # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다.
         try:
             clear = getattr(getattr(self, "console", None), "clear_status_line", None)
             if callable(clear):
                 clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
-        if _err_matched:
-            from minint.core.diagnostics import raw_log_handler as _raw
-
-            _raw.raw(
-                "anal",
-                _err_ev,
-                is_status=False,
-                is_error=True,
-                to_tui=False,
-                component_id=f"analfail_{_err_matched[0].task_id}",
-                is_progress=True,
-            )
-        else:
-            # [매칭 없음 정리] 카드 시드가 없으면 FAIL 요약을 TUI에 낸다.
-            self.append_concise_log(
-                _err_ev,
-                False,
-                True,
-            )
+        # 실패는 항상 TUI bare 요약 1줄 — 카드 시드가 없으므로 분기 없다.
+        self.append_concise_log(
+            _err_ev,
+            False,
+            True,
+        )
         # [F12 원문 보존] TUI는 요약만, 원문은 F12에 남는다(§12-47).
         if err.detail:
             raw_log.raw("anal-error", err.detail, to_tui=False)
