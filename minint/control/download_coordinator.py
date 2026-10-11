@@ -545,6 +545,23 @@ class DownloadCoordinator:
                     _batch_id = None
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
             pass
+        # [정보 운반] 오프라인 프리필터용 flat 저장자산 — 추가 요청 없음.
+        # 제목·길이·업로더·자막 유무를 워커에 실어 디스크와 대조한다.
+        try:
+            _ib = _adopted
+            if _ib is None and _batch_id:
+                try:
+                    _ib = win.task_manager.get_batch(_batch_id)
+                except Exception:  # noqa: BLE001 — 조회 실패 무시
+                    _ib = None
+            if _ib is not None:
+                from minint.ui.task_card_text import batch_member_info
+
+                _mi = batch_member_info(_ib)
+                if _mi:
+                    worker_cfg["member_info"] = _mi
+        except Exception:  # noqa: BLE001, S110 — 운반 실패 무시
+            pass
         win.ctrl.spawn_worker(
             targets,
             worker_cfg,

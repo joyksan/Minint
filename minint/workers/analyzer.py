@@ -365,6 +365,8 @@ class AnalyzeWorker(QThread):
             return [
                 {"title": v.get("title"),
                  "duration": v.get("duration"),
+                 "uploader": v.get("uploader"),
+                 "channel": v.get("channel") or v.get("channel_id"),
                  "url": v.get("url") or v.get("webpage_url")}
                 for v in ((info or {}).get("entries") or [])
                 if v and (v.get("url") or v.get("webpage_url"))]
@@ -372,7 +374,12 @@ class AnalyzeWorker(QThread):
             return []
 
     def _probe_one_duration(self, entry) -> None:
-        """비디오 1건 duration 채우기 — 제자리 기록, 실패 시 미상 (결정 18)."""
+        """비디오 1건 duration 채우기 — 제자리 기록, 실패 시 미상 (결정 18).
+
+        probe 응답에 자막 목록이 같이 오므로 유무만 기록한다 (추가 요청
+        없음) — 다운로드時 오프라인 치유 판정용 (있는はず인데 파일에
+        없으면 재수급, 없으면 스킵 확정).
+        """
         url = entry.get("url") or entry.get("webpage_url")
         if not url:
             return
@@ -385,6 +392,12 @@ class AnalyzeWorker(QThread):
             dur = (info or {}).get("duration")
             if isinstance(dur, (int, float)):
                 entry["duration"] = dur
+            try:
+                subs = (info or {}).get("subtitles") or {}
+                entry["has_subs"] = bool(subs)
+                entry["has_live_chat"] = "live_chat" in subs
+            except Exception:  # noqa: BLE001, S110 — 자막 기록 실패 무시
+                pass
         except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
             pass
 
@@ -714,6 +727,10 @@ class AnalyzeWorker(QThread):
                             {"title": e.get("title"),
                              "ie_key": e.get("ie_key"),
                              "duration": e.get("duration"),
+                             "uploader": e.get("uploader"),
+                             "channel": e.get("channel"),
+                             "has_subs": e.get("has_subs"),
+                             "has_live_chat": e.get("has_live_chat"),
                              "url": e.get("url") or e.get("webpage_url")}
                             for e in entries
                         ],

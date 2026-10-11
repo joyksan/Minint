@@ -590,6 +590,54 @@ def _batch_selected_videos(batch) -> list[str]:
     return out
 
 
+def batch_member_info(batch) -> dict[str, dict]:
+    """URL → flat 정보 — 오프라인 프리필터 운반용 (추가 요청 없음).
+
+    분석 저장자산 그대로: 제목·길이·업로더·자막 유무. 다운로드 워커가
+    디스크 대조(동명·길이·자막 치유)에 쓴다. `_batch_selected_videos`와
+    같은 평탄 규칙이라 기동 집합과 어긋나지 않는다.
+    """
+    out: dict[str, dict] = {}
+    try:
+        entries = [e for e in (batch.entries or []) if isinstance(e, dict)]
+        expanded = batch.expanded if isinstance(
+            batch.expanded, dict) else {}
+    except Exception:  # noqa: BLE001 — 목록 파손 시 빈값
+        return out
+    sel = []
+    try:
+        sel = list(batch.selected or [])
+    except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
+        pass
+    picked = [e for e in entries
+              if not sel or str(e.get("url") or "") in sel]
+
+    def _put(u: str, src: dict) -> None:
+        try:
+            u = str(u or "")
+            if not u or u in out or not isinstance(src, dict):
+                return
+            out[u] = {
+                "title": str(src.get("title") or ""),
+                "duration": src.get("duration"),
+                "uploader": str(src.get("uploader") or ""),
+                "has_subs": src.get("has_subs"),
+                "has_live_chat": src.get("has_live_chat"),
+            }
+        except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
+            pass
+
+    for e in picked:
+        if str(e.get("kind") or "") == "Playlist":
+            for v in expanded.get(e.get("url") or "") or []:
+                if not isinstance(v, dict):
+                    continue
+                _put(str(v.get("url") or ""), v)
+        else:
+            _put(str(e.get("url") or ""), e)
+    return out
+
+
 def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, int, int, int, float, str]:
     """(현재번호, 분모, 현재제목, 성공, 실패, 스킵, 현재분율, 현재속도) — L2/L3용.
 

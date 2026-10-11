@@ -47,8 +47,12 @@ def test_enrich_unified_progress_and_results(monkeypatch, qapp):
     entries = _mixed_entries()
     out = w._enrich_entries(entries)
     assert entries[1].get("duration") == 50
+    # probe 응답 자막 유무도 같이 기록 (추가 요청 없음).
+    assert entries[1].get("has_subs") is False
+    assert entries[1].get("has_live_chat") is False
     assert out == {"https://www.youtube.com/playlist?list=x": [
-        {"title": "v1", "duration": 10, "url": "https://u/v1"}]}
+        {"title": "v1", "duration": 10, "uploader": None, "channel": None,
+         "url": "https://u/v1"}]}
     msgs = [a[1].msg for a, k in seen]
     assert msgs[0] == "analyzing... (0/2)", msgs
     assert sorted(msgs[1:]) == ["analyzing... (1/2)", "analyzing... (2/2)"], msgs

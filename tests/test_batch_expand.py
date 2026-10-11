@@ -81,6 +81,10 @@ class TestToggleExpands:
         assert PL_URL not in spawned["urls"]
         assert len(spawned["cfg"].get("member_map") or {}) == 3
         assert spawned["cfg"].get("batch_id")
+        _mi = spawned["cfg"].get("member_info") or {}
+        assert sorted(_mi) == sorted(VIDS)
+        assert _mi[VIDS[0]]["title"] == "V0"
+        assert _mi[VIDS[0]]["duration"] == 60
 
     def test_single_url_untouched(self, win, qapp, monkeypatch) -> None:
         _head(win)

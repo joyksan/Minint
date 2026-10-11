@@ -6,6 +6,9 @@
 지정하면 그 지정이 순정 폴백 체인을 덮어써 순정의 능력을 방해한다.
 """
 import os
+import re
+import shutil
+import subprocess
 import time
 
 from minint.core.diagnostics import raw_log_handler as raw_log
@@ -40,6 +43,184 @@ from minint.pipeline.target_downloader.options import (
 )
 
 
+def _normalize_title(s: str) -> str:
+    """제목 정규화 — 양쪽에 똑같이 걸어 비교한다 (sanitize 편차 흡수).
+
+    yt-dlp 비제한 sanitize가 바꾼 전각 문자는 NFKC로 되돌리고,
+    `⧸`(U+29F8, NFKC 미대응)는 직접 매핑한다. 따옴표 변형도 통일.
+    """
+    try:
+        import unicodedata
+
+        t = unicodedata.normalize("NFKC", str(s or ""))
+        t = t.replace("⧸", "/").replace("'", '"').replace("`", '"')
+        return re.sub(r"\s+", " ", t).strip().casefold()
+    except Exception:  # noqa: BLE001 — 파손 시 빈값
+        return ""
+
+
+def _title_core(name: str, vid: str, cfg) -> str | None:
+    """파일명에서 제목 코어 추출 — 현 설정의 접두·접미 구조로 벗긴다.
+
+    구조가 안 맞으면 None (다른 작명 = 다른 파일 취급).
+    ID bracket은 신원이라 벗기지만 동명 판정에는 쓰지 않는다 —
+    ID가 같아도 제목이 다르면 다른 파일이다.
+    """
+    try:
+        cfg = cfg or {}
+        stem = str(name or "")
+        ext_at = stem.rfind(".")
+        if ext_at <= 0:
+            return None
+        stem = stem[:ext_at]
+        v = re.escape(vid)
+        sk = str(cfg.get("filename_suffix") or "id")
+        if sk == "id_res_fps":
+            pat = rf" \[{v}\] \[\d+(?:\.\d+)?p\] \[\d+(?:\.\d+)?fps\]$"
+        elif sk == "id_res":
+            pat = rf" \[{v}\] \[\d+(?:\.\d+)?p\]$"
+        else:
+            pat = rf" \[{v}\]$"
+        m = re.search(pat, stem)
+        if not m:
+            return None
+        core = stem[:m.start()]
+        if cfg.get("playlist_index_prefix"):
+            m2 = re.match(r"\[\d+\] ", core)
+            if m2:
+                core = core[m2.end():]
+        pk = str(cfg.get("filename_prefix") or "none")
+        if pk in ("uploader", "date_dash_uploader", "date_compact_uploader"):
+            if pk.startswith("date_"):
+                m3 = re.match(r"(?:\d{4}-\d{2}-\d{2}|\d{8}) ", core)
+                if m3:
+                    core = core[m3.end():]
+            m4 = re.match(r"\[[^\]]+\] ", core)
+            if m4:
+                core = core[m4.end():]
+        elif pk in ("date_dash", "date_compact"):
+            m5 = re.match(r"(?:\d{4}-\d{2}-\d{2}|\d{8}) ", core)
+            if m5:
+                core = core[m5.end():]
+        normed = _normalize_title(core)
+        return normed or None
+    except Exception:  # noqa: BLE001 — 파손 시 미판정
+        return None
+
+
+def _expected_info(ctx, url: str) -> dict:
+    """기대 flat 정보 — member_info 운반분 (없으면 빈값)."""
+    try:
+        info = ((getattr(ctx, "cfg", None) or {}).get("member_info")
+                or {}).get(url) or {}
+        return dict(info) if isinstance(info, dict) else {}
+    except Exception:  # noqa: BLE001 — 파손 시 빈값
+        return {}
+
+
+def _probe_local(path: str) -> dict | None:
+    """ffprobe 로컬 판정 — {ok, duration, has_subs} or None (미확인).
+
+    네트워크 제로. 깊은 깨짐(중간 비트열)은 못 본다 (전량 디코딩
+    필요) — 헤더 파손·길이 대조·자막 유무까지만 본다.
+    """
+    try:
+        import json as _json
+
+        probe = shutil.which("ffprobe")
+        if not probe:
+            return None
+        r = subprocess.run(
+            [probe, "-v", "error", "-show_entries",
+             "format=duration:stream=codec_type", "-of", "json", path],
+            capture_output=True, timeout=20, check=False)
+        if int(getattr(r, "returncode", 1) or 0) != 0:
+            return {"ok": False, "duration": None, "has_subs": False}
+        out = r.stdout
+        if isinstance(out, bytes):
+            out = out.decode("utf-8", "ignore")
+        data = _json.loads(str(out or "{}"))
+        try:
+            dur = float((data.get("format") or {}).get("duration") or 0)
+        except (TypeError, ValueError):
+            dur = 0.0
+        subs = any(
+            isinstance(s, dict) and s.get("codec_type") == "subtitle"
+            for s in (data.get("streams") or []))
+        return {"ok": True, "duration": dur or None, "has_subs": subs}
+    except Exception:  # noqa: BLE001 — 판정 실패 시 미확인
+        return None
+
+
+def _quarantine(path: str) -> bool:
+    """손상 파일 격리 — `<name>.bad`로 치워 재수급 길을 연다.
+
+    yt-dlp `nooverwrites`는 0바이트·짧은 파일도 "already"로 스킵해서
+    격리 없이는 재다운로드가 동작하지 않는다. 격리 전적 있으면
+    덮어쓰지 않는다 (flat 오차 무한 루프 방지).
+    """
+    try:
+        if os.path.exists(path + ".bad"):
+            return False
+        os.replace(path, path + ".bad")
+        try:
+            raw_log.raw(
+                "dl",
+                emit_event(
+                    "DL", "WARN", "YT",
+                    f"damaged - quarantined "
+                    f"({os.path.basename(path)})"),
+                to_tui=False,
+            )
+        except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+            pass
+        return True
+    except Exception:  # noqa: BLE001 — 격리 실패 무시
+        return False
+
+
+def _scan_parts(folder: str, vid: str) -> list:
+    """미완 조각 — `[id]` 포함 임시 파일 (이어받기 대상, 스킵 아님).
+
+    완품 없이 조각만 있으면 진행한다 (yt-dlp `--continue`가 잇는다).
+    완품이 있으면 조각은 무시한다 (스킵 우선).
+    """
+    out = []
+    try:
+        for name in os.listdir(folder):
+            try:
+                if f"[{vid}]" not in name:
+                    continue
+                low = name.lower()
+                if (low.endswith((".part", ".ytdl", ".temp"))
+                        or ".part-" in low):
+                    out.append(os.path.join(folder, name))
+            except OSError:  # 항목 실패 무시
+                continue
+    except OSError:  # 폴더 실패 시 빈값
+        pass
+    return out
+
+
+def _scan_finals(folder: str, vid: str, ext: str) -> list:
+    """폴더에서 완품 후보 — `[id].ext` 꼬리 + 0바이트 제외 (조각 제외)."""
+    out = []
+    try:
+        tail = f"[{vid}].{ext}"
+        for name in os.listdir(folder):
+            try:
+                if not name.endswith(tail):
+                    continue
+                path = os.path.join(folder, name)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    out.append(path)
+            except OSError:  # 항목 실패 무시
+                continue
+    except OSError:  # 폴더 실패 시 빈값
+        pass
+    return out
+
+
 def _current_folder(ctx) -> str | None:
     """현 다운로드 폴더 — 기록·파일명 판정 공용 (경로 gate 기준)."""
     try:
@@ -52,60 +233,110 @@ def _current_folder(ctx) -> str | None:
         return None
 
 
-def _same_folder(folder: str | None, path: str) -> bool:
-    """기록 파일이 현 폴더 안에 있는가 — 경로 변경 시 재수급한다."""
-    try:
-        if not folder or not path:
-            return False
-        return os.path.normcase(os.path.abspath(
-            os.path.dirname(path))) == os.path.normcase(os.path.abspath(folder))
-    except Exception:  # noqa: BLE001 — 판정 실패 시 다름 취급
-        return False
-
-
 def _already_have(ctx, url: str) -> str | None:
-    """오프라인 스킵 판정 — 기록 우선, 파일명 폴백 (네트워크 제로).
+    """오프라인 프리필터 — 다중 다운로드 전용 (단독은 yt-dlp가 맡는다).
 
-    기록 gate: 같은 URL·ID의 레코드 + 파일 실존(0바이트·삭제 제외) +
-    설정 지문 일치 + 현 폴더 일치. 하나라도 어긋나면 재수급한다 —
-    설정 변경·경로 변경·파일 삭제/손상은 다시 받는다.
-    지문 없는 구 레코드는 파일명 폴백으로 넘긴다 (현 폴더만 본다).
-    기록이 없으면 파일명(`[id].ext`) 폴백 — 외부 반입분 커버.
-    자막·메타 사이드카는 별도 판정이 필요 없다: 같은 설정으로 받은
-    완품은 임베드분이 내부에, live_chat 등은 디스크에 그대로이므로
-    "같은 파일 있음"이 곧 "부를 것 없음"이다.
+    분석 flat 저장자산 + 디스크만 대조한다 (추가 요청·영속 기록 없음).
+    ID가 같아도 제목이 다르면 다른 파일이다 (접두·접미·개명 포함).
+    기대 제목이 없으면(bare URL) 동명 판정을 생략한다.
+    후보가 2개 이상(동명 동점)이면 진행한다 (모호함은 yt-dlp가 가른다).
+    손상(파손·길이 미달)은 격리(`.bad`) 후 진행한다 — yt-dlp
+    `nooverwrites`가 깨진 파일도 스킵하므로 격리 없이 재수급 불가.
+    자막 치유: 자막 요구 + flat에 있음 + 파일에 없음이면 진행한다
+    (파일은 건드리지 않는다 — yt-dlp이 기존 파일에 입힌다).
+    flat에 자막 정보가 없으면(미probe) 스킵한다 — 없는지 모호한데
+    진행하면 자막 없는 영상이 매번 추출을 탄다.
+    진행해도 yt-dlp이 최종 판정자라 중복 위험은 없다 (개명 제외 —
+    개명은 의도된 별도 파일이다).
     """
     try:
-        from minint.core import media_library
         from minint.core.url_normalizer import youtube_video_id
 
         vid = str(youtube_video_id(url or "") or "")
         if not vid:
             return None
-        rec = media_library.find_record(url=url, video_id=vid)
-        if rec is not None:
+        cfg = getattr(ctx, "cfg", None) or {}
+        if bool(cfg.get("audio_only")):
+            return None
+        ext = str(_merge_container_for(ctx) or "").strip().lower()
+        if not ext:
+            return None
+        folder = _current_folder(ctx)
+        if not folder or not os.path.isdir(folder):
+            return None
+        info = _expected_info(ctx, url)
+        try:
+            expected = _normalize_title(info.get("title") or "")
+        except Exception:  # noqa: BLE001 — 파손 시 생략
+            expected = ""
+        expected = expected or None
+        if expected is None:
             try:
-                _ok_file = bool(rec.file_path) and os.path.isfile(
-                    rec.file_path) and os.path.getsize(rec.file_path) > 0
-            except OSError:
-                _ok_file = False
-            if _ok_file:
-                try:
-                    _want = media_library.fetch_fingerprint(
-                        getattr(ctx, "cfg", None))
-                except Exception:  # noqa: BLE001 — 지문 실패 시 미검증 취급
-                    _want = ""
-                if _want and rec.sub_fingerprint:
-                    # 지문 있음 — 설정·경로까지 확정 지어야 스킵이다.
-                    if rec.sub_fingerprint == _want and _same_folder(
-                            _current_folder(ctx), rec.file_path):
-                        return rec.file_path
-                    if rec.sub_fingerprint != _want:
-                        return None
-                # 지문 없음(구 레코드)·폴더 변경분은 파일명 폴백이 가린다.
-    except Exception:  # noqa: BLE001, S110 — 기록 실패 시 폴백 계속
-        pass
-    return _already_have_final(ctx, url)
+                it = getattr(getattr(ctx, "current_item", None), "title", "")
+                if it and str(it).strip().lower() != "untitled":
+                    expected = _normalize_title(it) or None
+            except Exception:  # noqa: BLE001, S110 — 생략 계속
+                pass
+
+        def _name_ok(path: str) -> bool:
+            if expected is None:
+                return True
+            core = _title_core(os.path.basename(path), vid, cfg)
+            return core is not None and core == expected
+
+        cands = [p for p in _scan_finals(folder, vid, ext) if _name_ok(p)]
+        if len(cands) != 1:
+            # 없음·모호함은 진행 (.part 있으면 yt-dlp이 이어받는다).
+            return None
+        path = cands[0]
+        try:
+            flat_dur = info.get("duration")
+            flat_dur = (float(flat_dur) if isinstance(
+                flat_dur, (int, float)) else None)
+        except Exception:  # noqa: BLE001 — 파손 시 미상 취급
+            flat_dur = None
+        try:
+            subs_wanted = bool(cfg.get("embed_subtitles"))
+        except Exception:  # noqa: BLE001 — 파손 시 미요구 취급
+            subs_wanted = False
+        try:
+            langs = str(cfg.get("subtitle_langs") or "all").strip().lower()
+        except Exception:  # noqa: BLE001 — 파손 시 all 취급
+            langs = "all"
+        lc_wanted = (langs != "all" and "live_chat" in [
+            s.strip() for s in langs.split(",") if s.strip()])
+        try:
+            lc_have = any(
+                n.endswith(f"[{vid}].live_chat.json")
+                for n in os.listdir(folder))
+        except OSError:
+            lc_have = False
+        need_probe = (
+            flat_dur is not None
+            or (subs_wanted and info.get("has_subs") is True)
+            or (lc_wanted and info.get("has_live_chat") is True
+                and not lc_have))
+        probe = _probe_local(path) if need_probe else None
+        if probe is not None and not probe.get("ok", False):
+            # 헤더 파손 — 격리 후 진행.
+            _quarantine(path)
+            return None
+        if (probe and flat_dur and probe.get("duration")
+                and probe["duration"] < flat_dur - max(10.0, flat_dur * 0.03)):
+            # 길이 미달(짧음) — 격리 후 진행. flat 오차 무한 루프는
+            # 격리 전적이 끊는다.
+            _quarantine(path)
+            return None
+        if (subs_wanted and info.get("has_subs") is True
+                and probe is not None and not probe.get("has_subs", False)):
+            # 자막 치유 진행 (파일은 건드리지 않는다).
+            return None
+        if (lc_wanted and info.get("has_live_chat") is True
+                and not lc_have):
+            return None
+        return path
+    except Exception:  # noqa: BLE001 — 판정 실패 시 진행 계속
+        return None
 
 
 def _already_have_final(ctx, url: str) -> str | None:
@@ -130,23 +361,11 @@ def _already_have_final(ctx, url: str) -> str | None:
         ext = str(_merge_container_for(ctx) or "").strip().lower()
         if not ext:
             return None
-        base = str((getattr(ctx, "cfg", None) or {}).get("download_path") or "")
-        if not base:
+        folder = _current_folder(ctx)
+        if not folder or not os.path.isdir(folder):
             return None
-        sub = str(_download_subdir(ctx) or "")
-        folder = os.path.join(base, sub) if sub else base
-        if not os.path.isdir(folder):
-            return None
-        tail = f"[{vid}].{ext}"
-        for name in os.listdir(folder):
-            try:
-                if not name.endswith(tail):
-                    continue
-                path = os.path.join(folder, name)
-                if os.path.isfile(path) and os.path.getsize(path) > 0:
-                    return path
-            except OSError:
-                continue
+        found = _scan_finals(folder, vid, ext)
+        return found[0] if found else None
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 다운로드 계속
         pass
     return None
@@ -527,11 +746,21 @@ def _download_vod(ctx, url: str) -> bool | str:
         _emit_skip_log(ctx, item, "age/member gated")
         return "skip"
 
-    # 1b. 완성 파일 선확보 — 네트워크 없이 스킵 (봇 노출 감축).
-    # yt-dlp에 맡기면 추출 5연타 뒤에야 "already downloaded"가 난다.
-    # 기록 gate가 설정 지문까지 맞추므로 자막·메타 사이드카도 커버된다.
+    # 1b. 완성 파일 프리필터 — 다중 다운로드 전용 (단독은 yt-dlp가 맡는다).
+    # yt-dlp에 맡기면 항목마다 추출 5연타 뒤에야 "already downloaded"가
+    # 난다 (실측: 50 스킵에 약 250 요청 — 차단 자초). flat 저장자산 +
+    # 디스크만 대조한다 (추가 요청·영속 기록 없음).
+    # 배치 맥락(member_map/batch_id/member_info)이 없으면 생략한다.
     try:
-        _have = _already_have(ctx, url)
+        _has_batch_ctx = bool(
+            (getattr(ctx, "member_map", None) or {})
+            or str(getattr(ctx, "batch_id", "") or "")
+            or (((getattr(ctx, "cfg", None) or {}).get("member_info"))
+                or {}))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 단독 취급
+        _has_batch_ctx = False
+    try:
+        _have = _already_have(ctx, url) if _has_batch_ctx else None
     except Exception:  # noqa: BLE001 — 판정 실패 시 다운로드 계속
         _have = None
     if _have:

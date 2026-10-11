@@ -39,7 +39,16 @@ def _commit_to_media_library(ctx, item) -> None:
     from minint.core import media_library
 
     url = getattr(item, "url", None) or (item.get("url") if isinstance(item, dict) else str(item))
-    title = getattr(item, "title", None) or (item.get("title") if isinstance(item, dict) else "") or "video"
+    # [제목 운반] flat 저장자산 제목이 있으면 그걸 쓴다 —
+    # 워커 분류 객체는 bare URL에서 "untitled"라 기록이 무제목이 됐다.
+    try:
+        _mi = (getattr(ctx, "cfg", None) or {}).get("member_info") or {}
+        _ct = (_mi.get(str(url) or "") or {}).get("title") or ""
+    except Exception:  # noqa: BLE001 — 조회 실패 시 항목 제목
+        _ct = ""
+    title = (_ct or getattr(item, "title", None)
+             or (item.get("title") if isinstance(item, dict) else "")
+             or "video")
     item_id = getattr(item, "id", None) or (item.get("id") if isinstance(item, dict) else "") or url
 
     # 최종 파일 경로 추적
@@ -66,8 +75,6 @@ def _commit_to_media_library(ctx, item) -> None:
         uploader=str(getattr(item, "uploader", "") or ""),
         format=str(getattr(item, "format", "") or ""),
         platform=str(_dl_platform(url)),
-        sub_fingerprint=media_library.fetch_fingerprint(
-            getattr(ctx, "cfg", None)),
     )
     media_library.add_record(record)
 

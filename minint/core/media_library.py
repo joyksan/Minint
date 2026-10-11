@@ -28,69 +28,6 @@ class MediaRecord:
     uploader: str = ""    # 채널/업로더 이름
     format: str = ""      # 해상도/컨테이너 포맷 (예: 1080p60 MP4)
     platform: str = ""    # 플랫폼 태그 (YT, CHZ 등)
-    # 수급 설정 지문 — 자막·컨테이너 등 산출물을 바꾸는 설정 스냅샷.
-    # 재실행 스킵 판정이 네트워크 없이 "같은 설정으로 받은 파일"인지
-    # 가린다. 구 레코드(빈값)는 미검증 취급한다 (안전측: 재수급 후 기록).
-    sub_fingerprint: str = ""
-
-
-def fetch_fingerprint(cfg: dict | None) -> str:
-    """산출물 결정 설정 지문 — 스킵 판정용 (순서 고정, 소문자 정규화)."""
-    cfg = cfg or {}
-    try:
-        langs = str(cfg.get("subtitle_langs") or "all").strip().lower()
-    except Exception:  # noqa: BLE001 — 파손 시 기본값
-        langs = "all"
-    try:
-        cont = str(cfg.get("container") or "mp4").strip().lower()
-    except Exception:  # noqa: BLE001 — 파손 시 기본값
-        cont = "mp4"
-
-    def _b(key: str) -> str:
-        try:
-            return "1" if bool(cfg.get(key)) else "0"
-        except Exception:  # noqa: BLE001 — 파손 시 0
-            return "0"
-
-    return (
-        f"sub:{_b('embed_subtitles')}|langs:{langs}|cont:{cont}|"
-        f"ao:{_b('audio_only')}|thumb:{_b('embed_thumbnail')}|"
-        f"chap:{_b('embed_chapters')}"
-    )
-
-
-def find_record(
-    url: str = "", video_id: str = "",
-    library_path: str | None = None,
-) -> MediaRecord | None:
-    """URL·영상 ID로 레코드 조회 — 스킵 판정용 (URL 동등 + ID 동등)."""
-    if not url and not video_id:
-        return None
-    try:
-        from minint.core.url_normalizer import youtube_video_id
-    except Exception:  # noqa: BLE001 — 임포트 실패 시 URL 동등만
-        youtube_video_id = None  # type: ignore[assignment]
-    try:
-        qvid = str(video_id or "")
-        if not qvid and url and youtube_video_id is not None:
-            qvid = str(youtube_video_id(url) or "")
-    except Exception:  # noqa: BLE001 — 정규화 실패 시 빈값
-        qvid = str(video_id or "")
-    for r in load_library(library_path):
-        try:
-            if url and (r.url == url or r.id == url):
-                return r
-            if qvid and (r.id == qvid or r.url == qvid):
-                return r
-            if qvid and youtube_video_id is not None:
-                try:
-                    if youtube_video_id(r.url or "") == qvid:
-                        return r
-                except Exception:  # noqa: BLE001, S110 — 판정 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001 — 레코드 파손 스킵
-            continue
-    return None
 
 
 def get_default_library_path() -> str:
@@ -125,7 +62,6 @@ def load_library(library_path: str | None = None) -> list[MediaRecord]:
                         uploader=str(item.get("uploader", "")),
                         format=str(item.get("format", "")),
                         platform=str(item.get("platform", "")),
-                        sub_fingerprint=str(item.get("sub_fingerprint", "")),
                     )
                 )
         return records
