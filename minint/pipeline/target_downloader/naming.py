@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import os
 import re
 
 from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
@@ -63,17 +62,15 @@ def playlist_folder_name(title) -> str:
 
 
 def resolve_folder_collision(base_dir, name: str) -> str:
-    """동명 폴더 충돌 — ` (1)`, ` (2)` 접미 (결정 14, yt-dlp식).
+    """동명 폴더 재사용 — ` (1)`, ` (2)` 접미 없음.
 
-    같은 세션·같은 출처는 호출부 캐시로 고정하므로, 여기는 순수 판정만.
-    존재하지 않으면 그대로 반환한다.
+    pause 후 재시도·다중 다운로드가 기존 폴더를 이어받지 못하고
+    새 폴더를 파던 결함 수정. 같은 이름이면 그대로 반환해
+    yt-dlp의 부분(.part) 재개·완성 스킵(nooverwrites)이 동작한다.
+    서로 다른 플리가 제목만 같으면 같은 폴더에 합쳐진다 (사용자 확정).
+    기존 호출부 호환용으로 유지.
     """
-    candidate = name
-    n = 1
-    while os.path.isdir(os.path.join(str(base_dir or ""), candidate)):
-        n += 1
-        candidate = f"{name} ({n})"
-    return candidate
+    return name
 
 
 def playlist_index_prefix(index: int, count: int) -> str:

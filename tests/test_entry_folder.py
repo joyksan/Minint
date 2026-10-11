@@ -25,11 +25,12 @@ def test_folder_name_sanitizes_and_strips():
 def test_folder_collision_suffixes(tmp_path):
     from minint.pipeline.target_downloader.naming import resolve_folder_collision
 
+    # 동명 폴더 재사용 — (1)(2) 접미 없음 (pause 재시도 이어받기).
     assert resolve_folder_collision(tmp_path, "nbuna") == "nbuna"
     (tmp_path / "nbuna").mkdir()
-    assert resolve_folder_collision(tmp_path, "nbuna") == "nbuna (2)"
+    assert resolve_folder_collision(tmp_path, "nbuna") == "nbuna"
     (tmp_path / "nbuna (2)").mkdir()
-    assert resolve_folder_collision(tmp_path, "nbuna") == "nbuna (3)"
+    assert resolve_folder_collision(tmp_path, "nbuna") == "nbuna"
 
 
 def test_index_prefix_width_and_base():

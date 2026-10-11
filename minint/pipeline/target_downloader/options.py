@@ -97,15 +97,13 @@ def _merge_container_for(ctx) -> str:
 
 
 def _download_subdir(ctx) -> str:
-    """플리/페이지 폴더명 — 세션당 출처별 1회 확정 후 캐시 (결정 13·14).
+    """플리/페이지 폴더명 — 세션당 출처별 1회 확정 후 캐시 (결정 13).
 
-    같은 플리의 2번째 항목이 폴더 생성 때문에 ` (1)`로 어긋나지 않게
-    ctx.folder_cache에 고정한다. 출처 없으면 "" (평시 경로).
+    동명 폴더는 그대로 재사용한다 — `(1)`, `(2)` 접미 없음.
+    pause 후 재시도가 새 폴더를 파면 .part 이어받기·완성 스킵이
+    동작하지 않던 결함 수정. 출처 없으면 "" (평시 경로).
     """
-    from minint.pipeline.target_downloader.naming import (
-        playlist_folder_name,
-        resolve_folder_collision,
-    )
+    from minint.pipeline.target_downloader.naming import playlist_folder_name
 
     item = getattr(ctx, "current_item", None)
     meta = getattr(item, "metadata", None) or {}
@@ -122,14 +120,13 @@ def _download_subdir(ctx) -> str:
             names.append(playlist_folder_name(page))
     names.append(playlist_folder_name(title))
     subdir = os.path.join(*names)
-    base = (getattr(ctx, "cfg", None) or {}).get("download_path", "")
     key = str(pl.get("url") or title)
     try:
         cache = ctx.folder_cache
     except AttributeError:
         cache = {}
     if key not in cache:
-        cache[key] = resolve_folder_collision(base, subdir)
+        cache[key] = subdir
         try:
             ctx.folder_cache = cache
         except Exception:  # noqa: BLE001, S110 — 캐시 저장 실패 무시
