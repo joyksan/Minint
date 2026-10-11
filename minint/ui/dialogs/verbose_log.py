@@ -64,7 +64,7 @@ class _VerboseLogView(QTextEdit):
 class VerboseLogWindow(QDialog):
     """상세(Full Detailed) 로그 전용 서브 윈도우 — 메인 뷰에서 상세 로그 탭을
     분리해 접근한다(F12). MainWindow가 외부로 유출하는 상세 로그를 그대로
-    미러링하며, 항상 하단(최신)을 팔로우한다."""
+    미러링하며, 바닥에 붙어 있을 때만 하단(최신)을 따라간다(스티키 바텀)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -107,16 +107,23 @@ class VerboseLogWindow(QDialog):
 
         창고 뷰가 제자리 교체하면 버퍼와 어긋나 찍힌 줄이 사라진다
         (실측: analyzing...가 결과줄을 먹음). 시그니처는 호출 호환용 유지.
+
+        [스티키 바텀] 바닥에 붙어 있을 때만 새 로그를 따라간다.
+        위를 보고 있는데 갱신이 오면 끌려 내려가던 전도를 막는다 (TUI U26 동형).
+        허용 오차 8px (최대값 반올림·폰트 경계 흔들림 흡수).
         """
         if not msg:
             return
+        sb = self.te.verticalScrollBar()
+        stick = sb.value() + 8 >= sb.maximum()
+        saved = sb.value()
         cursor = self.te.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         self.te.insert_log_entry(cursor, str(msg), is_new_block=True)
 
-        sb = self.te.verticalScrollBar()
-        sb.setValue(sb.maximum())
-        self.lbl_info.setText(f"mirroring — {self.te.document().blockCount()} lines")
+        sb.setValue(sb.maximum() if stick else min(saved, sb.maximum()))
+        pinned = "" if stick else " · pinned (scroll down to follow)"
+        self.lbl_info.setText(f"mirroring — {self.te.document().blockCount()} lines{pinned}")
 
     def set_content(self, text):
         self.te.clear()
@@ -126,3 +133,5 @@ class VerboseLogWindow(QDialog):
             # 종전엔 2행부터 블록 마진 11px이 강제돼 F12 전체가 우측으로 밀렸다.
             self.te.insert_log_entry(cursor, line, is_new_block=(idx > 0))
         self.lbl_info.setText(f"buffer — {self.te.document().blockCount()} lines")
+        sb = self.te.verticalScrollBar()
+        sb.setValue(sb.maximum())
