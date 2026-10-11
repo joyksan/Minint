@@ -20,10 +20,12 @@ from PySide6.QtCore import QObject, Slot
 FALLBACK_TIMEOUT_SEC = 15.0   # 기동 폴백 (READY 강제 개방)
 FALLBACK_GRACE_SEC = 3.0      # 폴백 유예 1회 (Followup-4)
 GATE_TIMEOUT_SEC = 900.0      # [결함 4 수리] POT 빌드 최대 15분(900초) 고려 상향
-ANALYSIS_TIMEOUT_SEC = 45.0   # AnalyzeWorker 타임아웃
+ANALYSIS_TIMEOUT_SEC = 45.0   # AnalyzeWorker 무출력 침묵 한도 (wall-clock 아님)
 # [D2] 분석 절대 상한 — trickle heartbeat 무한 연장 차단. heartbeat와 무관하게
 # 무장 후 이 시간이 지나면 만료된다 (grace도 무시 — 절대이므로).
-ANALYSIS_DEADLINE_SEC = 90.0
+# 90초 → 900초: 정상 추출이 60~100초까지 가는 실측(연령 3체인·느린 회선)에
+# 90초 wall이 참수했다. 침묵 45초가 1차 판정, 여기는 교착 최후방벽 (GATE와 동일).
+ANALYSIS_DEADLINE_SEC = 900.0
 
 
 class LivenessWatchdog(QObject):

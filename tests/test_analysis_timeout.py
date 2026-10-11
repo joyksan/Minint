@@ -689,3 +689,45 @@ def test_late_bus_result_after_finished_is_processed(qapp):
                 pass
             win.hide()
             win.deleteLater()
+
+
+def test_extraction_lines_heartbeat_watchdog():
+    """추출 로그 1줄 = heartbeat 1회 — 무출력 침묵만 만료된다."""
+    from minint.workers.analyzer import _ActivityBridge
+
+    beats = []
+    bridge = _ActivityBridge(lambda: beats.append(1))
+    bridge.debug("[youtube] Downloading webpage")
+    bridge.info("[youtube] Downloading player 1234-abcd")
+    bridge.warning("[youtube] age-restricted: some formats may be missing")
+    bridge.error("[youtube] ERROR: sign in to confirm you're not a bot")
+    assert len(beats) == 4
+
+
+def test_silence_window_and_absolute_backstop():
+    """45초는 무출력 침묵 한도, 900초는 heartbeat 무관 절대 상한."""
+    from minint.infra.watchdog import (
+        ANALYSIS_DEADLINE_SEC,
+        ANALYSIS_TIMEOUT_SEC,
+        LivenessWatchdog,
+    )
+
+    assert ANALYSIS_TIMEOUT_SEC == 45.0
+    assert ANALYSIS_DEADLINE_SEC == 900.0
+    now = [0.0]
+    wd = LivenessWatchdog(
+        ANALYSIS_TIMEOUT_SEC, clock=lambda: now[0],
+        deadline_sec=ANALYSIS_DEADLINE_SEC,
+    )
+    # 살아있는 느림: 40초마다 출력이면 899초까지 만료 없음.
+    for _ in range(22):
+        now[0] += 40.0
+        wd.heartbeat()
+        assert wd.check_timeout() is False
+    # 절대 상한: heartbeat와 무관하게 만료.
+    now[0] = ANALYSIS_DEADLINE_SEC + 1
+    assert wd.check_timeout() is True
+    # 침묵 한도: 45초 무출력이면 절대 상한 전에도 만료.
+    wd.reset()
+    now[0] += ANALYSIS_TIMEOUT_SEC + 1
+    assert wd.check_timeout() is True

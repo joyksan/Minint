@@ -56,6 +56,25 @@ from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultIntercep
 ANALYSIS_PROGRESS_ID = "analysis-progress"
 
 
+class _ActivityBridge(YtLoggerBridge):
+    """추출 로그 겸용 브리지 — yt-dlp 콜백마다 activity를 쏜다.
+
+    워치독은 무출력 침묵만 만료시킨다 (wall-clock 참수 방지).
+    하트비트 실패가 추출을 막지 않는다.
+    """
+
+    def __init__(self, emit_activity):
+        super().__init__()
+        self._emit_activity = emit_activity
+
+    def _flush_carriage(self, msg, level):
+        try:
+            self._emit_activity()
+        except Exception:  # noqa: BLE001, S110 — 하트비트 실패 무시
+            pass
+        super()._flush_carriage(msg, level)
+
+
 def _summarize_playlist_entries(entries, expanded=None) -> dict:
     """재생목록 2행 팩트 — 트랙/앨범 수 + 총재생시간.
 
@@ -215,7 +234,9 @@ class AnalyzeWorker(QThread):
         self.target_url = normalize_target_url(target_url)
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
-        self.logger = YtLoggerBridge()
+        # [추출 하트비트] 본 추출 브리지만 activity 겸용 — probe 스레드용(505행)
+        # 브리지는 wall-box 30초 + 완료 틱으로 충분해 손대지 않는다.
+        self.logger = _ActivityBridge(self.activity.emit)
         self._dependency_orchestrator = DependencyOrchestrator()
 
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
