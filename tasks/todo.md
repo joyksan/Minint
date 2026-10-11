@@ -58,6 +58,9 @@
 - [x] **G-1 G-DOWNLOAD**: `minint/control/download_coordinator.py` 이관 완료.
 - [ ] **G-2 G-ANALYZE** (code ~635 → `AnalyzeCoordinator`, ~800 raw): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
+  - [ ] **G-2a 이벤트 전파화** (2026-10-11 합의): `on_analyze_success`가 카드 시드·태스크 매칭을
+    직접 배선하지 않고 상태머신(TaskManager 전이)으로 전파, 뷰는 구독으로 반응.
+    T-3 운전사는 현행 패턴(전이 + seed 직접) 유지 — 이 리팩터가 T-3 선행조건이 아님.
 - [ ] **G-3F G-PICK-FMT** (code ~656 → `PickFormatCoordinator`, ~850 raw): 포맷 표 수명·동기·확정. 주의: `_format_picker_controller` 수명 — win이 소유.
   DoD: pick 테스트 전량 + 수동 pick 1건.
 - [ ] **G-3E G-PICK-ENTRY** (code ~434 → `PickEntryCoordinator`, ~600 raw): ENTRY 표·배치 selected 연동. 주의: `_entry_batch_id` 연결 — win이 소유.
@@ -180,3 +183,32 @@ uv run ruff check minint/ scripts/ tests/
   원천 확보(네트워크 실측) 후 수동 ffmpeg 첨부 설계. DoD: 산출물 내장 확인 1건.
 - [ ] **비목표**: YouTube-LIVE 오디오만 (레코더가 `-c copy` TS 고정 — 별도 설계 필요),
   결합표(`yt-dlp -F` 순서) 열 변경.
+
+---
+
+## Phase T — TXT/배치 분석·live 정책 (2026-10-11 합의)
+
+> 원칙: §10.6 (의도 추측 금지·진행 HUD 표시). 1 Task = 1 커밋, 실패 스폰 제거(`2f4a3c9`)·§10.6 기록(`2e52936`) 완료済.
+
+- [x] **T-0 실패 스폰 제거**: `_on_analysis_timeout`·`on_analyze_error` 시드 예약 삭제.
+  FAILED 전이 + bare 1줄만. 스폰은 성공 경로 전용. (`2f4a3c9`, 블라스트 232 passed)
+- [x] **T-1 §10.6 기록**: `design_philosophy.md` §10.6 — 입력대로 실행·성능 조정만·진행 HUD 표시. (`2e52936`)
+- [ ] **T-2 §10.6 예외 개정 + 진행중 live 배치-실행 제외** (합의済·미구현):
+  아카이브 배치(유한) 안에 무한 항목(진행중 live)은 안 둔다 — 미루면 늦은 녹화(손실),
+  당기면 뒷행 차단. **범위: 플리·페이지·TXT 배치 전부** (TXT는 enrich 판정 행을 entries에서
+  제외). 제외 건수 표시 필수(`· live N 제외` 1줄 + F12). 단일 live 경로 무손상.
+  DoD: streams 배치에 진행중 1건 섞어 제외줄目視 + 단독 live 녹화 정상.
+- [ ] **T-3 TXT enrich 드라이버** (방향 합의済·미구현): 기존 flat 자산 재사용
+  (`_type` 추출 → 플리만 전개·낱행 probe). 행 순차(프로브 상한 구조상 4, 신규 풀 금지).
+  끝나면 `create_batch(채운 entries) + seed_batch_card` 직접 — `on_analyze_success` 경유 금지
+  (단일-URL 계약이라 폴백이 생김). `(n/N)`·취소는 `_enrich_entries`에 딸림.
+  DoD: 혼합 TXT(낱·플리·쇼츠) 1건 enrich 후 배치 시드目視.
+- [ ] **T-4 enrich LIVE 표기** (T-3 포함): probe가 `is_live`를 보면 kind LIVE 기록.
+  ENTRY 표는 `[LIVE]` 자유형식으로 표시 가능 확인済(`media.py:1250`). 길이 미상.
+- [ ] **T-5 UPCOMING 표기** (미결): 플리 내 예정행, 보여주고 체크 해제는 사용자 몫案.
+- [ ] **T-6 releases류 전개 상한** (미결): Tab 다수 전개 폭증에 깊이/행수 상한 여부.
+- [ ] **T-7 표시/라우팅 live 불일치** (별건 보고·미결): 종료 live가 표시 경로(`_yt_kind_from_info`)에선
+  LIVE, 신SSOT(`resolve_live_state`)에선 over. T와 분리.
+- [ ] **T-9 분석時 POT 예열** (합의済·미구현): run_analysis에서 YT URL이면 추출과 병렬로
+  `ensure_ready("gate")` 1회. ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음.
+  체인 무손상, 치지직 제외. PO 서버 상시(200MB 상주) 대신 선택.

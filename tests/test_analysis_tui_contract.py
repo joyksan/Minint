@@ -1,4 +1,4 @@
-"""분석 TUI 계약 — 생기 틱 + 카드리스 보존 + 정규 링크 재시도."""
+"""분석 TUI 계약 — 생기 틱 + 카드리스 보존 + 정규 링크 재시도 + 분석時 예열."""
 import re
 
 from minint.core.diagnostics.log_event import LogEvent
@@ -108,5 +108,70 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert win.console.te.document().blockCount() == before
+    finally:
+        _close_win(qapp, win)
+
+
+def _run_for_pot(win, monkeypatch, url, ready=False, busy=False):
+    """run_analysis 진입 — 분석 스폰·deps만 스텁, POT 매니저는 기록 대역."""
+    calls = []
+    monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+    monkeypatch.setattr(
+        win.ctrl, "spawn_analyzer",
+        lambda *a, **k: calls.append(("analyzer", a[0] if a else "")),
+    )
+
+    class _PM:
+        def is_ready(self):
+            return ready
+
+        def is_busy(self):
+            return busy
+
+        def ensure_ready(self, mode="gate"):
+            calls.append(("ensure", mode))
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr(win, "_pot_manager", _PM(), raising=False)
+    win.action_bar.url_input.setText(url)
+    win.action_bar._analyze_timer.stop()
+    win.run_analysis()
+    return calls
+
+
+def test_analysis_start_warms_pot_for_youtube(qapp, monkeypatch):
+    """YT 분석 시작 시 서버 down+idle이면 gate 예열 1회 — 추출과 병렬."""
+    win = _win(qapp)
+    try:
+        calls = _run_for_pot(
+            win, monkeypatch, "https://www.youtube.com/watch?v=Rd78fHWs1j8")
+        assert ("ensure", "gate") in calls
+        assert any(c[0] == "analyzer" for c in calls)
+    finally:
+        _close_win(qapp, win)
+
+
+def test_analysis_start_skips_pot_for_chzzk(qapp, monkeypatch):
+    """치지직은 PO가 없어 예열하지 않는다."""
+    win = _win(qapp)
+    try:
+        calls = _run_for_pot(
+            win, monkeypatch, "https://chzzk.naver.com/live/abcdef1234567890abcdef12")
+        assert not [c for c in calls if c[0] == "ensure"]
+        assert any(c[0] == "analyzer" for c in calls)
+    finally:
+        _close_win(qapp, win)
+
+
+def test_analysis_start_skips_pot_when_ready(qapp, monkeypatch):
+    """서버 ready/busy면 예열 스킵 — 매 분석 ensure 폭주 방지."""
+    win = _win(qapp)
+    try:
+        calls = _run_for_pot(
+            win, monkeypatch, "https://www.youtube.com/watch?v=Rd78fHWs1j8",
+            ready=True)
+        assert not [c for c in calls if c[0] == "ensure"]
     finally:
         _close_win(qapp, win)

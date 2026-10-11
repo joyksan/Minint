@@ -2155,6 +2155,17 @@ class MainWindow(QMainWindow):
                     if hasattr(self, "task_manager"):
                         self.task_manager.task_state_changed.emit(t.task_id, TaskState.ANALYZING)
         self.ctrl.spawn_analyzer(url, self.cfg)
+        # [분석時 예열] YT면 POT 서버를 추출과 병렬로 깨운다 — PO 시점(~28초)
+        # 안에 준비돼 1회차 폐기를 없앤다. ready/busy면 무손상 스킵, 실패해도
+        # 분석은 계속 가고 봇체크→게이트 폴백이 받는다. 체인 무손상.
+        # 치지직은 PO가 없어 예열하지 않는다.
+        try:
+            _pm = getattr(self, "_pot_manager", None)
+            if (_pm is not None and self._platform_of_url(url) == "YT"
+                    and not _pm.is_ready() and not _pm.is_busy()):
+                _pm.ensure_ready("gate")
+        except Exception:  # noqa: BLE001, S110 — 예열 실패는 폴백에 위임
+            pass
         self.update_ui_state()
 
     def _clear_analysis_progress_slot(self) -> None:
