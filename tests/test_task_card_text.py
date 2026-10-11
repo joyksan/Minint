@@ -761,3 +761,25 @@ class TestListCard:
         roles = [role for _, role in card_spans(t)[1]]
         assert "res" in roles
         assert "lead" not in roles
+
+    def test_nested_counts_videos_and_duration(self) -> None:
+        t = _list_task(kind="page", url="https://www.youtube.com/@nbuna/playlists")
+        t.page_tab = "playlists"
+        t.entries = [
+            {"title": "P1", "url": "https://www.youtube.com/playlist?list=PL1",
+             "kind": "Playlist"},
+            {"title": "P2", "url": "https://www.youtube.com/playlist?list=PL2",
+             "kind": "Playlist"},
+        ]
+        t.expanded = {
+            "https://www.youtube.com/playlist?list=PL1": [
+                {"title": "a", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
+                {"title": "b", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
+            ],
+            "https://www.youtube.com/playlist?list=PL2": [
+                {"title": "c", "url": "https://youtu.be/ccc333DDD44", "duration": 3600},
+            ],
+        }
+        t.selected = ["https://youtu.be/aaa111BBB22", "https://youtu.be/ccc333DDD44"]
+        l2 = render_task_card(t)[1]
+        assert l2 == f"{'PLAYLISTS':9s}  ▪ 2 Playlists · 2 selected · 2h"

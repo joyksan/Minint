@@ -97,54 +97,61 @@ def _list_unit(task: DownloadTask) -> str:
     return "videos"
 
 
-def _fmt_dur(total_secs) -> str:
-    """초 → '2h 23m' (0 단위 생략, 없으면 빈 문자열)."""
+def _list_video_urls(task: DownloadTask) -> list[str]:
+    """목록의 비디오 URL 평탄 — 중첩 플리는 expanded로 펼친다 (순서 유지)."""
+    out: list[str] = []
     try:
-        s = int(total_secs or 0)
-    except (TypeError, ValueError):
-        return ""
-    if s <= 0:
-        return ""
-    h, rem = divmod(s, 3600)
-    m, sec = divmod(rem, 60)
-    if h:
-        return f"{h}h {m}m" if m else f"{h}h"
-    if m:
-        return f"{m}m {sec}s" if sec else f"{m}m"
-    return f"{sec}s"
+        entries = [e for e in (task.entries or []) if isinstance(e, dict)]
+        expanded = task.expanded or {}
+    except Exception:  # noqa: BLE001 — 목록 파손 시 빈값
+        return []
+    for e in entries:
+        if str(e.get("kind") or "") == "Playlist":
+            for v in expanded.get(e.get("url") or "") or []:
+                if not isinstance(v, dict):
+                    continue
+                u = str(v.get("url") or "")
+                if u and u not in out:
+                    out.append(u)
+        else:
+            u = str(e.get("url") or "")
+            if u and u not in out:
+                out.append(u)
+    return out
 
 
 def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
     """(전체, 선택, 재생시간) — 선택 비어 있으면 전체."""
     try:
-        entries = list(task.entries or [])
+        entries = [e for e in (task.entries or []) if isinstance(e, dict)]
     except Exception:  # noqa: BLE001 — 목록 파손 시 0
         entries = []
     total = len(entries)
-    sel: list = []
+    allvids = _list_video_urls(task)
     try:
-        eurls = {str(e.get("url") or "") for e in entries if isinstance(e, dict)}
         sel = list(task.selected or [])
-        nsel = len([u for u in sel if u in eurls]) if sel else total
     except Exception:  # noqa: BLE001 — 선택 파손 시 전체
-        nsel = total
+        sel = []
+    pool = set(allvids)
+    matched = [u for u in sel if u in pool] if sel else list(allvids)
+    nsel = len(matched)
     dur = ""
     try:
-        expanded = task.expanded or {}
-        secs = 0.0
-        targets = [e for e in entries
-                   if isinstance(e, dict) and (not sel or str(e.get("url") or "") in sel)]
-        for e in targets:
-            if str(e.get("kind") or "") == "Playlist":
-                for v in expanded.get(e.get("url") or "") or []:
-                    d = v.get("duration") if isinstance(v, dict) else None
-                    if isinstance(d, (int, float)):
-                        secs += d
-            else:
-                d = e.get("duration")
-                if isinstance(d, (int, float)):
-                    secs += d
-        dur = _fmt_dur(secs)
+        from minint.core.media import selected_time_summary as _sum
+
+        by_url: dict = {}
+        for e in entries:
+            by_url[str(e.get("url") or "")] = e
+        for vids in (task.expanded or {}).values() if isinstance(task.expanded, dict) else []:
+            for v in vids or []:
+                if isinstance(v, dict) and str(v.get("url") or ""):
+                    by_url.setdefault(str(v.get("url") or ""), v)
+        pseudo = [
+            {"kind": "video", "url": u,
+             "duration": (by_url.get(u) or {}).get("duration")}
+            for u in matched
+        ]
+        dur = _sum(pseudo, {})
     except Exception:  # noqa: BLE001, S110 — 시간 실패 시 생략
         pass
     return total, nsel, dur

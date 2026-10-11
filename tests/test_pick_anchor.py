@@ -583,3 +583,28 @@ class TestSelectDispatch:
         )
         win._on_card_action_requested("select", t.task_id)
         assert spawned and spawned[0][0] == t.url
+
+
+class TestConfirmRefreshesSelection:
+    def test_confirm_sets_selected_and_card(self, win, qapp) -> None:
+        url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
+        t = DownloadTask(url=url, task_id="t_csel", state=TaskState.READY)
+        t.title = "PL"
+        t.kind = "playlist"
+        t.entries = [
+            {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 3600},
+            {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 3600},
+        ]
+        win.task_manager.add_task(t, auto_start=False)
+        from minint.ui.task_card_console import seed_task_card
+
+        seed_task_card(win.console, t)
+        qapp.processEvents()
+        win.base_anim_url = url
+        win._on_entry_confirmed(
+            [{"title": "V1", "url": "https://youtu.be/aaa111BBB22",
+              "kind": "video", "duration": 3600}]
+        )
+        qapp.processEvents()
+        assert t.selected == ["https://youtu.be/aaa111BBB22"]
+        assert "1 selected" in win.console.te.toPlainText()

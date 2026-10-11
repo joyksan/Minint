@@ -155,48 +155,17 @@ class _GuiLogBridge(QObject):
 
 
 def _format_total_duration(total_secs) -> str:
-    """재생목록 총재생시간 — "18m 12s" / "40m" / "1h 5m" / "45s". 0 단위 생략."""
-    try:
-        s = int(total_secs or 0)
-    except (TypeError, ValueError):
-        return ""
-    if s <= 0:
-        return ""
-    h, rem = divmod(s, 3600)
-    m, sec = divmod(rem, 60)
-    if h:
-        return f"{h}h {m}m" if m else f"{h}h"
-    if m:
-        return f"{m}m {sec}s" if sec else f"{m}m"
-    return f"{sec}s"
+    """재생목록 총재생시간 — media 단일 출처로 위임 (thin wrapper)."""
+    from minint.core.media import format_total_duration as _fmt
+
+    return _fmt(total_secs)
 
 
 def _selected_time_summary(sel_entries, expanded) -> str:
-    """확정 선택 총시간 — `11m` / 부분이면 `≈11m` / 전무면 "" (P3).
+    """확정 선택 총시간 — media 단일 출처로 위임 (thin wrapper)."""
+    from minint.core.media import selected_time_summary as _sum
 
-    카드 2행(`_playlist_second_line`)과 같은 ≈ 관례. 직접 항목 duration +
-    선택 플리의 전개분 duration을 합산한다.
-    """
-    durs: list = []
-    units = 0
-    expanded = expanded or {}
-    for e in sel_entries or []:
-        if str(e.get("kind") or "") == "Playlist":
-            vids = expanded.get(e.get("url") or "") or []
-            units += len(vids)
-            durs.extend(v.get("duration") for v in vids
-                        if isinstance(v.get("duration"), (int, float)))
-        else:
-            units += 1
-            d = e.get("duration")
-            if isinstance(d, (int, float)):
-                durs.append(d)
-    if not durs:
-        return ""
-    text = _format_total_duration(sum(durs))
-    if not text:
-        return ""
-    return f"≈{text}" if len(durs) < units else text
+    return _sum(sel_entries, expanded)
 
 
 def _playlist_second_line(data: dict) -> str:
@@ -3828,6 +3797,7 @@ class MainWindow(QMainWindow):
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
         # 종류는 탭 확정(shorts)만 단언하고 나머지는 표시 SSOT에 맡긴다.
+        # [S3] 목록 카드 selected 반영 — 분자·duration 동적 연동.
         try:
             if durls and hasattr(self, "enqueue_urls_to_task_manager"):
                 _titles = {}
@@ -3845,6 +3815,34 @@ class MainWindow(QMainWindow):
                     if not _t.kind and _t.url in _kinds:
                         _t.kind = _kinds[_t.url]
         except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
+            pass
+        try:
+            if hasattr(self, "task_manager"):
+                from minint.ui.task_card_console import refresh_task_card
+
+                _curl = getattr(self, "base_anim_url", "") or ""
+                _sel_urls = [str(u or "") for u in (durls or []) if u]
+                for _lt in self.task_manager.list_tasks():
+                    if not _lt.url or not _curl:
+                        continue
+                    if not (_lt.url == _curl or (_lt.url in _curl or _curl in _lt.url)):
+                        continue
+                    try:
+                        _is_list = str(getattr(_lt, "kind", "") or "").strip().lower() in (
+                            "playlist", "page", "txt")
+                    except Exception:  # noqa: BLE001 — 판정 실패 시 건너뜀
+                        continue
+                    if not _is_list:
+                        continue
+                    try:
+                        _lt.selected = list(_sel_urls)
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
+                    try:
+                        refresh_task_card(self.console, _lt)
+                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                        pass
+        except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
             pass
         self.update_ui_state()
 

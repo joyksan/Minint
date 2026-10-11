@@ -1563,3 +1563,50 @@ def remux_live_to_container(ts_path, container_setting="mp4"):
         )
 
     return ts_path
+
+
+def format_total_duration(total_secs) -> str:
+    """재생목록 총재생시간 — "18m 12s" / "40m" / "1h 5m" / "45s". 0 단위 생략."""
+    try:
+        s = int(total_secs or 0)
+    except (TypeError, ValueError):
+        return ""
+    if s <= 0:
+        return ""
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}h {m}m" if m else f"{h}h"
+    if m:
+        return f"{m}m {sec}s" if sec else f"{m}m"
+    return f"{sec}s"
+
+
+def selected_time_summary(sel_entries, expanded) -> str:
+    """확정 선택 총시간 — `11m` / 부분이면 `≈11m` / 전무면 "" (P3).
+
+    직접 항목 duration + 선택 플리의 전개분 duration을 합산한다.
+    목록 카드 L2 duration도 같은 관례를 쓴다.
+    """
+    durs: list = []
+    units = 0
+    expanded = expanded or {}
+    for e in sel_entries or []:
+        if not isinstance(e, dict):
+            continue
+        if str(e.get("kind") or "") == "Playlist":
+            vids = expanded.get(e.get("url") or "") or []
+            units += len(vids)
+            durs.extend(v.get("duration") for v in vids
+                        if isinstance(v, dict) and isinstance(v.get("duration"), (int, float)))
+        else:
+            units += 1
+            d = e.get("duration")
+            if isinstance(d, (int, float)):
+                durs.append(d)
+    if not durs:
+        return ""
+    text = format_total_duration(sum(durs))
+    if not text:
+        return ""
+    return f"≈{text}" if len(durs) < units else text
