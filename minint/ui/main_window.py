@@ -1011,13 +1011,16 @@ class MainWindow(QMainWindow):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
             from minint.ui.task_card_text import (
+                _is_list_task,
                 batch_hit,
                 batch_noop,
                 batch_visual_state,
                 hit_button,
+                list_hit_button,
                 noop_actions,
                 render_batch_button_row,
                 render_button_row,
+                render_list_button_row,
             )
 
             te = self.te_concise
@@ -1055,9 +1058,14 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return False
-            if block.text() != render_button_row(task.state):
-                return False
-            action = hit_button(task.state, cursor.positionInBlock())
+            if _is_list_task(task):
+                if block.text() != render_list_button_row(task.state):
+                    return False
+                action = list_hit_button(task.state, cursor.positionInBlock())
+            else:
+                if block.text() != render_button_row(task.state):
+                    return False
+                action = hit_button(task.state, cursor.positionInBlock())
             if action is None:
                 return False
             if action in noop_actions(task.state):
@@ -1125,11 +1133,14 @@ class MainWindow(QMainWindow):
                 task_id_from_slot,
             )
             from minint.ui.task_card_text import (
+                _is_list_task,
                 batch_button_zones,
                 batch_visual_state,
                 button_zones,
+                list_button_zones,
                 render_batch_button_row,
                 render_button_row,
+                render_list_button_row,
                 tooltip_for,
             )
 
@@ -1159,13 +1170,18 @@ class MainWindow(QMainWindow):
                         tid = task_id_from_slot(cid)
                         if tid is not None:
                             task = self.task_manager.get_task(tid)
-                            if task is not None and row == render_button_row(task.state):
-                                for i, (action, start, end) in enumerate(
-                                    button_zones(task.state)
-                                ):
-                                    if start <= off < end:
-                                        hit = (cid, i, action, row[start:end])
-                                        break
+                            if task is not None:
+                                if _is_list_task(task):
+                                    ok = row == render_list_button_row(task.state)
+                                    zones = list_button_zones(task.state)
+                                else:
+                                    ok = row == render_button_row(task.state)
+                                    zones = button_zones(task.state)
+                                if ok:
+                                    for i, (action, start, end) in enumerate(zones):
+                                        if start <= off < end:
+                                            hit = (cid, i, action, row[start:end])
+                                            break
             key = (hit[0], hit[1]) if hit is not None else None
             if key == getattr(self, "_hover_key", None):
                 return key is not None
@@ -1294,10 +1310,10 @@ class MainWindow(QMainWindow):
                     os.startfile(task.file_path)
                 except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
                     pass
-        elif action == "options" and task.url:
-            # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
-            # 목록 태스크는 포맷 표 대신 ENTRY를 연다 (포맷 목록이 없다).
-            # 현 분석분이 이 목록이면 즉시, 아니면 재분석 후 다음 [fmt]에.
+        elif action in ("options", "select") and task.url:
+            # 목록([sel])·포맷([fmt]) 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
+            # 목록은 ENTRY를 연다: 태스크 보유분 우선, 없으면 현 분석분,
+            # 그것도 없으면 재분석 체이닝 (다음 [sel]에).
             try:
                 if self.get_current_app_state() == AppState.PICKING:
                     self._cancel_pick()
@@ -1307,16 +1323,26 @@ class MainWindow(QMainWindow):
             try:
                 from minint.core.url_normalizer import is_playlist_url
 
-                _is_pl = task.kind in ("playlist", "page") or is_playlist_url(task.url)
+                _is_list = (
+                    task.kind in ("playlist", "page", "txt")
+                    or action == "select"
+                    or is_playlist_url(task.url)
+                )
             except Exception:  # noqa: BLE001 — 판별 실패 시 포맷 경로
-                _is_pl = False
-            if _is_pl:
+                _is_list = action == "select"
+            if _is_list:
                 try:
-                    _data = getattr(self, "extracted_data", None) or {}
-                    _base = getattr(self, "base_anim_url", "") or ""
-                    if (_data.get("is_playlist") and _data.get("entries")
-                            and _base and (task.url == _base or _base in task.url or task.url in _base)):
-                        self._open_entry(_data)
+                    _entries = list(task.entries or [])
+                    _expanded = dict(task.expanded or {})
+                    if not _entries:
+                        _data = getattr(self, "extracted_data", None) or {}
+                        _base = getattr(self, "base_anim_url", "") or ""
+                        if (_data.get("is_playlist") and _data.get("entries")
+                                and _base and (task.url == _base or _base in task.url or task.url in _base)):
+                            _entries = list(_data.get("entries") or [])
+                            _expanded = dict(_data.get("expanded") or {})
+                    if _entries:
+                        self._open_entry({"entries": _entries, "expanded": _expanded})
                     else:
                         self.action_bar.url_input.setText(task.url)
                         self.run_analysis()

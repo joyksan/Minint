@@ -31,15 +31,123 @@ BUTTON_GAP = " "
 TUI_PREFIX = " " * (TUI_HEADER_CHARS + TUI_COLUMN_GAP)
 
 # 4행 고정 슬롯: [토글] [R] [/] [=] [url] [fmt] [x] (단일 공백 구분)
+# 목록 카드는 6슬롯이 [sel] (ENTRY 선택) — 버튼 수·순서 동일.
 _FIXED_BUTTONS = ("[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
+_LIST_BUTTONS = ("[R]", "[/]", "[=]", "[url]", "[sel]", "[x]")
 _BUTTON_ACTION = {
     "[R]": "retry",
     "[/]": "folder",
     "[=]": "log",
     "[url]": "copy",
     "[fmt]": "options",
+    "[sel]": "select",
     "[x]": "abort",
 }
+
+# 목록 kind — L1 거터 KIND + [sel] 버튼 + id 없는 L3 (다중다운로드 헤드).
+_LIST_KINDS = frozenset({"playlist", "page", "txt"})
+
+
+def _is_list_task(task: DownloadTask) -> bool:
+    """목록 태스크 여부 — kind로만 판정한다 (URL 파싱 금지)."""
+    try:
+        return str(task.kind or "").strip().lower() in _LIST_KINDS
+    except Exception:  # noqa: BLE001 — 파손 시 단일 취급
+        return False
+
+
+def _list_kind_word(task: DownloadTask) -> str:
+    """L2 거터 KIND — PLAYLIST / 탭명 / TXT (대문자, 핑크 단일)."""
+    try:
+        kind = str(task.kind or "").strip().lower()
+    except Exception:  # noqa: BLE001 — 파손 시 빈값
+        return ""
+    if kind == "playlist":
+        return "PLAYLIST"
+    if kind == "txt":
+        return "TXT"
+    if kind == "page":
+        try:
+            tab = str(task.page_tab or "").strip().upper()
+        except Exception:  # noqa: BLE001 — 탭 실패 시 PAGE
+            tab = ""
+        return tab or "PAGE"
+    return ""
+
+
+def _kind_gutter(task: DownloadTask) -> tuple[str, str]:
+    """L2 거터 — 9+2 규격 (메시지열 11 유지, 격자 안전)."""
+    word = _list_kind_word(task)
+    if not word:
+        return (TUI_PREFIX, "value")
+    return (f"{word[:9]:9s}  ", "kind_list")
+
+
+def _list_unit(task: DownloadTask) -> str:
+    """L2 단위어 — Playlists/Shorts 탭만 고유, 나머지는 videos."""
+    try:
+        if str(task.kind or "").strip().lower() == "page":
+            tab = str(task.page_tab or "").strip().lower()
+            if tab == "playlists":
+                return "Playlists"
+            if tab == "shorts":
+                return "Shorts"
+    except Exception:  # noqa: BLE001, S110 — 파손 시 videos
+        pass
+    return "videos"
+
+
+def _fmt_dur(total_secs) -> str:
+    """초 → '2h 23m' (0 단위 생략, 없으면 빈 문자열)."""
+    try:
+        s = int(total_secs or 0)
+    except (TypeError, ValueError):
+        return ""
+    if s <= 0:
+        return ""
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}h {m}m" if m else f"{h}h"
+    if m:
+        return f"{m}m {sec}s" if sec else f"{m}m"
+    return f"{sec}s"
+
+
+def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
+    """(전체, 선택, 재생시간) — 선택 비어 있으면 전체."""
+    try:
+        entries = list(task.entries or [])
+    except Exception:  # noqa: BLE001 — 목록 파손 시 0
+        entries = []
+    total = len(entries)
+    sel: list = []
+    try:
+        eurls = {str(e.get("url") or "") for e in entries if isinstance(e, dict)}
+        sel = list(task.selected or [])
+        nsel = len([u for u in sel if u in eurls]) if sel else total
+    except Exception:  # noqa: BLE001 — 선택 파손 시 전체
+        nsel = total
+    dur = ""
+    try:
+        expanded = task.expanded or {}
+        secs = 0.0
+        targets = [e for e in entries
+                   if isinstance(e, dict) and (not sel or str(e.get("url") or "") in sel)]
+        for e in targets:
+            if str(e.get("kind") or "") == "Playlist":
+                for v in expanded.get(e.get("url") or "") or []:
+                    d = v.get("duration") if isinstance(v, dict) else None
+                    if isinstance(d, (int, float)):
+                        secs += d
+            else:
+                d = e.get("duration")
+                if isinstance(d, (int, float)):
+                    secs += d
+        dur = _fmt_dur(secs)
+    except Exception:  # noqa: BLE001, S110 — 시간 실패 시 생략
+        pass
+    return total, nsel, dur
 
 # 종류 → spans 역할 (theme LOG_COLOR_*와 1:1, media.py와 동일 매핑)
 _KIND_ROLE = {
@@ -81,9 +189,19 @@ def render_buttons(state: TaskState) -> str:
     return BUTTON_GAP.join((toggle_glyph(state), *_FIXED_BUTTONS))
 
 
+def render_list_buttons(state: TaskState) -> str:
+    """목록 카드 4행 버튼 문자열 — 6슬롯이 [sel] (ENTRY 선택)."""
+    return BUTTON_GAP.join((toggle_glyph(state), *_LIST_BUTTONS))
+
+
 def render_button_row(state: TaskState) -> str:
     """콘솔에 찍히는 4행 — 메시지 열 접두 포함."""
     return TUI_PREFIX + render_buttons(state)
+
+
+def render_list_button_row(state: TaskState) -> str:
+    """콘솔에 찍히는 목록 카드 4행 — 메시지 열 접두 포함."""
+    return TUI_PREFIX + render_list_buttons(state)
 
 
 def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
@@ -106,6 +224,25 @@ def button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
 def hit_button(state: TaskState, offset: int) -> str | None:
     """문자 오프셋 → 액션. 버튼 밖이면 None."""
     return _hit(button_zones(state), offset)
+
+
+def list_button_zones(state: TaskState) -> tuple[tuple[str, int, int], ...]:
+    """목록 카드 4행 클릭 구간 — [sel] 자리 (6슬롯)."""
+    row = render_list_button_row(state)
+    labels = (toggle_glyph(state), *_LIST_BUTTONS)
+    actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in _LIST_BUTTONS))
+    zones = []
+    pos = 0
+    for label, action in zip(labels, actions):
+        start = row.index(label, pos)
+        zones.append((action, start, start + len(label)))
+        pos = start + len(label)
+    return tuple(zones)
+
+
+def list_hit_button(state: TaskState, offset: int) -> str | None:
+    """목록 카드 문자 오프셋 → 액션. 버튼 밖이면 None."""
+    return _hit(list_button_zones(state), offset)
 
 
 def _hit(
@@ -739,13 +876,20 @@ def _header(task: DownloadTask) -> tuple[str, str]:
 
 
 def _line1(task: DownloadTask) -> str:
-    author = f"[{task.author}]" if task.author else ""
+    author = f"[{task.author}]" if task.author and not _is_list_task(task) else ""
     # 제목 모르면 영상 ID — URL 원문·내부 ID는 display_id가 순서대로 폴백한다
     title = task.title or display_id(task)
     return f"{author} · {title}" if author else title
 
 
 def _line2(task: DownloadTask) -> str:
+    # 목록 카드: ▪ 전체 단위 · 선택 수 · 재생시간 (KIND는 거터가 맡는다).
+    if _is_list_task(task):
+        total, nsel, dur = _list_counts(task)
+        parts = [f"▪ {total} {_list_unit(task)}", f"{nsel} selected"]
+        if dur:
+            parts.append(dur)
+        return " · ".join(parts)
     if _audio_only(task):
         res = "Audio only"
     else:
@@ -766,43 +910,50 @@ def _line2(task: DownloadTask) -> str:
 
 
 def _line3(task: DownloadTask) -> str:
-    tid = f"[{display_id(task)}]"
+    # 목록 카드는 id 접미사 없음 — 카드 단위가 L1 제목으로 식별된다.
+    tail = "" if _is_list_task(task) else f" · [{display_id(task)}]"
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
         word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
             st, "ready"
         )
-        return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
+        return f"{_log_bar(0.0, BAR_WIDTH)} · {word}{tail}"
     if st == TaskState.DOWNLOADING:
         # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
         if (task.kind or "").upper() == "LIVE":
-            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
+            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording{tail}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
-        tail = [p for p in (task.speed, task.eta) if p] or ["downloading..."]
-        return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
+        tail2 = [p for p in (task.speed, task.eta) if p] or ["downloading..."]
+        return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail2)}{tail}"
     if st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)
         word = f"finished ({size})" if size else "finished"
-        return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word} · {tid}"
+        return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word}{tail}"
     if st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
-        return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
+        return f"{bar} {_log_pct(task.progress_pct)} · paused{tail}"
     err = _failure_reason(task)
-    return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
+    return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err}{tail}"
 
 
 def render_task_card(task: DownloadTask) -> tuple[str, str, str, str]:
     """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 진행 · 4행 버튼).
 
-    1행은 거터 태그 + 제목, 2~4행은 공백 continuation — 분석 facet과
-    같은 규격이라 격자·x좌표가 어긋나지 않는다.
+    1행은 거터 태그 + 제목, 2행은 목록이면 KIND 거터 + 개수,
+    3~4행은 공백 continuation — 격자·x좌표가 어긋나지 않는다.
     """
     header, _role = _header(task)
+    if _is_list_task(task):
+        kind_head, _krole = _kind_gutter(task)
+        l4 = render_list_button_row(task.state)
+    else:
+        kind_head = TUI_PREFIX
+        l4 = render_button_row(task.state)
     return (
         header + _line1(task),
-        TUI_PREFIX + _line2(task),
+        kind_head + _line2(task),
         TUI_PREFIX + _line3(task),
-        render_button_row(task.state),
+        l4,
     )
 
 
@@ -847,40 +998,49 @@ def card_spans(task: DownloadTask, hover_index: int | None = None) -> tuple[list
     st = task.state
     lines = render_task_card(task)
 
-    kind = (task.kind or "").upper()
-    if _audio_only(task):
-        l2_lead = "▪ Audio only "
+    if _is_list_task(task):
+        spans_l2 = [(_line2(task), "dim")]
     else:
-        _res = _res_label(task)
-        try:
-            _w = _task_col_widths(task).get("res", 0) or 0
-            if _w:
-                from minint.core.media import _pad_to as _lead_pad
+        kind = (task.kind or "").upper()
+        if _audio_only(task):
+            l2_lead = "▪ Audio only "
+        else:
+            _res = _res_label(task)
+            try:
+                _w = _task_col_widths(task).get("res", 0) or 0
+                if _w:
+                    from minint.core.media import _pad_to as _lead_pad
 
-                _res = _lead_pad(_res, _w)
-        except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-            pass
-        l2_lead = f"▪ {_res} "
-    l2_kind = f"{kind} " if kind else ""
-    codecs, fmt = _spec_parts(task)
-    spans_l2 = [
-        (l2_lead, "kind_audioonly" if _audio_only(task) else "lead"),
-        (l2_kind, _KIND_ROLE.get(kind, "dim")),
-        (codecs + " " if fmt and codecs else codecs, "dim"),
-    ]
-    if fmt:
-        spans_l2.append((fmt, "format_id"))
+                    _res = _lead_pad(_res, _w)
+            except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+                pass
+            l2_lead = f"▪ {_res} "
+        l2_kind = f"{kind} " if kind else ""
+        codecs, fmt = _spec_parts(task)
+        spans_l2 = [
+            (l2_lead, "kind_audioonly" if _audio_only(task) else "res"),
+            (l2_kind, _KIND_ROLE.get(kind, "dim")),
+            (codecs + " " if fmt and codecs else codecs, "dim"),
+        ]
+        if fmt:
+            spans_l2.append((fmt, "format_id"))
 
     l3, l4 = lines[2], lines[3]
+    zones = list_button_zones(st) if _is_list_task(task) else button_zones(st)
     spans_l4 = [(TUI_PREFIX, "value")]
-    for i, (action, start, end) in enumerate(button_zones(st)):
+    for i, (action, start, end) in enumerate(zones):
         if i:
             spans_l4.append((BUTTON_GAP, "value"))
         spans_l4.append((l4[start:end], "pick_sel" if i == hover_index else "info"))
 
+    if _is_list_task(task):
+        kind_head, kind_role = _kind_gutter(task)
+        l2_spans = [(kind_head, kind_role)] + [s for s in spans_l2 if s[0]]
+    else:
+        l2_spans = [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]]
     return (
         ([_header(task), (_line1(task), "value")] if lines[0] else []),
-        [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]],
+        l2_spans,
         _line3_spans(task, l3),
         spans_l4,
     )
@@ -889,9 +1049,10 @@ def card_spans(task: DownloadTask, hover_index: int | None = None) -> tuple[list
 def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
     """3행 spans — 바 구간 + 상태 텍스트 분리 (접두 포함 행 기준)."""
     st = task.state
-    tid = f"[{display_id(task)}]"
+    # 목록 카드는 id 접미사 없음 — 분할 없이 본문 전체를 상태로 둔다.
+    tid = "" if _is_list_task(task) else f"[{display_id(task)}]"
     body = line.removeprefix(TUI_PREFIX)
-    head, sep, _ = body.partition(tid)
+    head, sep, _ = body.partition(tid) if tid else (body, "", "")
     spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if st in (TaskState.DOWNLOADING, TaskState.PAUSED, TaskState.FINISHED):
         frac = 1.0 if st == TaskState.FINISHED else task.progress_pct / 100.0

@@ -17,8 +17,9 @@ from minint.ui.task_card_text import (
     button_zones,
     card_spans,
     display_id,
+    list_button_zones,
+    list_hit_button,
     noop_actions,
-    render_batch_button_row,
     render_button_row,
     render_buttons,
     render_task_card,
@@ -292,7 +293,7 @@ class TestAudioOnly:
         t = _task(state=TaskState.READY)
         roles = [role for _, role in card_spans(t)[1]]
         assert "kind_audioonly" not in roles
-        assert "lead" in roles
+        assert "res" in roles
 
 
 class TestBatchCard:
@@ -680,3 +681,83 @@ class TestHoverSpans:
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
         spans = batch_card_spans(batch, members, idx)
         assert ("[sel]", "pick_sel") in spans[3]
+
+
+def _list_task(**kwargs) -> DownloadTask:
+    base = {
+        "url": "https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+        "task_id": "pl_test",
+        "platform": "YOUTUBE",
+        "title": "PL Title",
+        "author": "PLC",
+        "kind": "playlist",
+        "state": TaskState.READY,
+        "entries": [
+            {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 3720},
+            {"title": "V2", "url": "https://youtu.be/bbb222CCC33", "duration": 4860},
+        ],
+    }
+    base.update(kwargs)
+    t = DownloadTask(**{k: v for k, v in base.items() if k in (
+        "url", "task_id", "platform", "title", "author", "kind", "state")})
+    t.entries = base["entries"]
+    return t
+
+
+class TestListCard:
+    def test_l1_title_only_no_author(self) -> None:
+        t = _list_task()
+        l1 = render_task_card(t)[0]
+        assert l1 == "YOUTUBE    PL Title"
+
+    def test_l2_kind_gutter_and_counts(self) -> None:
+        t = _list_task()
+        t.selected = ["https://youtu.be/aaa111BBB22"]
+        l2 = render_task_card(t)[1]
+        assert l2 == f"{'PLAYLIST':9s}  ▪ 2 videos · 1 selected · 1h 2m"
+
+    def test_l2_no_duration_chunk_when_unknown(self) -> None:
+        t = _list_task()
+        for e in t.entries:
+            e.pop("duration", None)
+        l2 = render_task_card(t)[1]
+        assert l2 == f"{'PLAYLIST':9s}  ▪ 2 videos · 2 selected"
+
+    def test_l3_no_id(self) -> None:
+        t = _list_task()
+        _, _, l3, _ = render_task_card(t)
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready"
+        assert "[" not in l3
+
+    def test_l4_select_buttons(self) -> None:
+        t = _list_task()
+        l4 = render_task_card(t)[3]
+        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [sel] [x]"
+        zones = list_button_zones(TaskState.READY)
+        idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
+        assert list_hit_button(TaskState.READY, zones[idx][1]) == "select"
+
+    def test_page_tab_kind_and_unit(self) -> None:
+        t = _list_task(kind="page", url="https://www.youtube.com/@nbuna/videos")
+        t.page_tab = "videos"
+        l2 = render_task_card(t)[1]
+        assert l2.startswith(f"{'VIDEOS':9s}  ▪ 2 videos")
+        t.page_tab = "playlists"
+        assert render_task_card(t)[1].startswith(f"{'PLAYLISTS':9s}  ")
+        assert len("PLAYLISTS") == 9
+        t2 = _list_task(kind="txt")
+        assert render_task_card(t2)[1].startswith(f"{'TXT':9s}  ")
+
+    def test_spans_roles_and_join(self) -> None:
+        t = _list_task()
+        lines = render_task_card(t)
+        spans = card_spans(t)
+        assert spans[1][0] == ("PLAYLIST   ", "kind_list")
+        for line, sp in zip(lines, spans):
+            assert "".join(text for text, _ in sp) == line
+
+    def test_single_lead_is_res_role(self) -> None:
+        t = _task(state=TaskState.READY)
+        roles = [role for _, role in card_spans(t)[1]]
+        assert "res" in roles
+        assert "lead" not in roles

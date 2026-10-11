@@ -540,3 +540,46 @@ class TestPickTargetsSurviveOpen:
             assert "(303+251)" in doc
         finally:
             win._close_pick()
+
+
+class TestSelectDispatch:
+    def _list_task(self, win):
+        t = DownloadTask(
+            url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            task_id="t_sel",
+            state=TaskState.READY,
+        )
+        t.title = "PL"
+        t.kind = "playlist"
+        t.entries = [
+            {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 60},
+        ]
+        win.task_manager.add_task(t, auto_start=False)
+        return t
+
+    def test_select_opens_entry_from_held_entries(self, win, qapp) -> None:
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        t = self._list_task(win)
+        try:
+            win._on_card_action_requested("select", t.task_id)
+            qapp.processEvents()
+            assert isinstance(
+                win._format_picker_controller, EntryPickerController
+            )
+            assert "V1" in win.console.te.toPlainText()
+        finally:
+            win._close_pick()
+
+    def test_select_without_entries_reanalyzes(self, win, qapp, monkeypatch) -> None:
+        t = self._list_task(win)
+        t.entries = []
+        monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
+        spawned: list = []
+        monkeypatch.setattr(
+            win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
+        )
+        win._on_card_action_requested("select", t.task_id)
+        assert spawned and spawned[0][0] == t.url
