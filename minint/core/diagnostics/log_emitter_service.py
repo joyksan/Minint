@@ -157,7 +157,7 @@ def format_pick_menu(v_list, a_list, max_rows=40):
 ### TAG 어휘 — TUI 단일 컬럼 표시명 + 브랜드 역할 (2026-10-09)
 ### ──────────────────────────────────────────────────────────────
 # 키: 발행부가 쓰는 scope 원값(짧은 코드·원문 혼재). 값: 8자 고정 표시명.
-# 규칙: 공식 풀네임, 8자 상한. 초과분(INSTAGRAM 9 등)은 기존 축약 유지(예외 명시).
+# 규칙: 공식 풀네임, 9자 상한. 초과분(SOUNDCLOUD 10 등)은 기존 축약 유지(예외 명시).
 # CHZ/CHZZK 중복은 표시층에서 CHZZK로 통일 — 발행부 수정 0건.
 TAG_DISPLAY: dict[str, str] = {
     # SITE — 플랫폼 (브랜드색 9종, theme LOG_COLOR_TAG_*)
@@ -357,7 +357,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     """
     scope_raw = str(scope or "").strip()
     if scope_raw in ("", "-", "NONE"):
-        scope_s = " " * 8
+        scope_s = " " * 9
     else:
         scope_upper = scope_raw.upper()
         # 등록 표시명 우선 — CHZ/CHZZK 중복 등은 표시층에서 통일한다.
@@ -374,7 +374,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         else:
             short = _short_platform(scope_raw).upper()
         # 표시명은 공용 tag_display() 단일 진실 — MAIN 블랭크 등 정책 반영.
-        scope_s = tag_display(short)[:8].ljust(8)
+        scope_s = tag_display(short)[:9].ljust(9)
 
     # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.
     tag = ""

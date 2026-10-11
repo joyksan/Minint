@@ -66,11 +66,11 @@ def _list_kind_word(task: DownloadTask) -> str:
 
 
 def _kind_gutter(task: DownloadTask) -> tuple[str, str]:
-    """L2 거터 — 9+4 규격 (PLAYLISTS 9자가 세로줄에 닿지 않게 2칸 우측)."""
+    """L2 거터 — 10+4 규격 (PLAYLISTS 9자 + 1칸 여백, 세로줄과 간격)."""
     word = _list_kind_word(task)
     if not word:
         return (TUI_PREFIX, "value")
-    return (f"{word[:9]:9s}    ", "kind_list")
+    return (f"{word[:9]:10s}    ", "kind_list")
 
 
 def _list_unit(task: DownloadTask) -> str:

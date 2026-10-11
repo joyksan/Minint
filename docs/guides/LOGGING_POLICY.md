@@ -104,7 +104,7 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 0123456789012345678901234567890123456789
           ^STAGE   ^STATUS  ^SCOPE  ^MSG
 ```
-`TAG[0:8]` · gap[8:11] · `MSG[11:]`
+`TAG[0:9]` · gap[9:12] · `MSG[12:]`
 
 ### 2.2 STAGE 값 (8종 — F12/파일 전용 어휘)
 

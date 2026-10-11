@@ -16,14 +16,14 @@ def _parts(line):
 
     구분자는 **공백 3칸**이고 세로줄은 QPainter가 직접 그린다.
     헤더가 **문자 위치로 고정**되어 있으므로 슬롯 위치로 잘라낸다.
-    [2026-10-09] 단일 태그 8자 컬럼:
-      [0:8]  TAG   [8:11]  슬롯
-      [11:]  MSG
+    [2026-10-11] 단일 태그 9자 컬럼:
+      [0:9]  TAG   [9:12]  슬롯
+      [12:]  MSG
     MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
     """
     from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
-    scope = line[0:8].strip()
+    scope = line[0:9].strip()
     tail = line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:]
     return [scope, tail]
 
@@ -300,7 +300,7 @@ class TestTagVocabulary:
         line = format_log_line_for_event(e)
         segs = _line_segments(line, True, False,
                               {"is_error": True, "tag": "tag_youtube"}, None)
-        assert segs[0] == (line[:8], LOG_COLOR_TAG_YOUTUBE), f"태그 소실: {segs}"
+        assert segs[0] == (line[:9], LOG_COLOR_TAG_YOUTUBE), f"태그 소실: {segs}"
         assert segs[-1][1] == LOG_COLOR_ERROR, f"msg 빨강 소실: {segs}"
 
     def test_degraded_overrides_whole_line(self):

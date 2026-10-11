@@ -61,10 +61,10 @@ def sanitize_module_name(name: str, max_len: int = 13) -> str:
     return name
 
 
-# TUI 헤더는 TAG 단일 컬럼 8자 — core가 소유하고 ui는 재export한다(역참조 금지).
+# TUI 헤더는 TAG 단일 컬럼 9자 — core가 소유하고 ui는 재export한다(역참조 금지).
 # F12/파일 타임스탬프는 log_mirror가 직접 찍는다. blanking은 폭 유지·내용만 공백.
 TUI_TIMESTAMP_CHARS = 0
-TUI_COLUMN_WIDTH = 8
+TUI_COLUMN_WIDTH = 9
 TUI_COLUMN_GAP = 3
 TUI_HEADER_CHARS = (
     TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH

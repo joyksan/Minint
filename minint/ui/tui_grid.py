@@ -90,15 +90,15 @@ class TuiGridOverlay:
 
         # [v3.13.0 BUG-7] 열 위치 = 구분 슬롯('   ' 3칸)의 **가운데**.
         #
-        #   idx 0-7   TAG    (8)
-        #   idx 8-10  "   "  ← 슬롯 1, 선은 idx 9
-        #   idx 11+   MSG
+        #   idx 0-8   TAG    (9)
+        #   idx 9-11  "   "  ← 슬롯 1, 선은 idx 10
+        #   idx 12+   MSG
         # 헤더가 전부 ASCII라 뒤에 어떤 글리프가 오든 이 경계는 고정이다.
         from minint.core.diagnostics.log_event import TUI_COLUMN_WIDTH
         xs = []
         idx = 0
         for _ in range(self.column_count):
-            idx += TUI_COLUMN_WIDTH  # TAG 8폭
+            idx += TUI_COLUMN_WIDTH  # TAG 9폭
             idx += 1          # 슬롯 가운데 글자로 이동 (3칸 슬롯의 2번째)
             xs.append(int(start_x + idx * char_w + char_w // 2))
             idx += 2          # 슬롯 나머지 2칸
