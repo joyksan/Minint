@@ -174,6 +174,24 @@ class TaskManager(QObject):
             return False
         return True
 
+    def discard_batch(self, batch_id: str) -> bool:
+        """배치 파기 — 배치 + 현 소속 멤버 태스크를 매니저에서 제거한다 ([x]).
+
+        다른 배치로 재귀속된 멤버는 건드리지 않는다.
+        """
+        batch = self._batches.pop(batch_id, None)
+        if batch is None:
+            return False
+        for tid in list(batch.member_ids or []):
+            if self._batch_member.get(tid) != batch_id:
+                continue
+            self._batch_member.pop(tid, None)
+            if tid in self._tasks:
+                self.abort_task(tid)
+                self._tasks.pop(tid, None)
+                self.task_removed.emit(tid)
+        return True
+
     def batch_of_task(self, task_id: str) -> BatchGroup | None:
         """태스크가 속한 배치 — 미소속이면 None."""
         bid = self._batch_member.get(task_id)

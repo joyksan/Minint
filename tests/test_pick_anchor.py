@@ -565,6 +565,75 @@ class TestConfirmRefreshesSelection:
         assert "1 selected" in win.console.te.toPlainText()
 
 
+class TestXRemovesCard:
+    def test_single_finished_x_removes_lines(self, win, qapp) -> None:
+        gone = _task("https://youtu.be/aaa111BBB22", "t_gone", "GONE")
+        gone.state = TaskState.FINISHED
+        stay = _task("https://youtu.be/bbb222CCC33", "t_stay", "STAY")
+        win.task_manager.add_task(gone, auto_start=False)
+        win.task_manager.add_task(stay, auto_start=False)
+        seed_task_card(win.console, gone)
+        seed_task_card(win.console, stay)
+        qapp.processEvents()
+        assert "GONE" in win.console.te.toPlainText()
+        win._on_card_action_requested("abort", "t_gone")
+        qapp.processEvents()
+        assert win.task_manager.get_task("t_gone") is None
+        text = win.console.te.toPlainText()
+        assert "GONE" not in text
+        assert "STAY" in text
+
+    def test_batch_x_discards_and_removes_lines(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        m1 = _task("https://youtu.be/aaa111BBB22", "m1", "M1")
+        m1.state = TaskState.FINISHED
+        win.task_manager.add_task(m1, auto_start=False)
+        bid = win.task_manager.create_batch(
+            ["m1"], title="BATCHGONE",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[{"title": "M1", "url": m1.url, "duration": 60}],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [m1])
+        qapp.processEvents()
+        assert "BATCHGONE" in win.console.te.toPlainText()
+        win._on_batch_action("abort", bid)
+        qapp.processEvents()
+        assert win.task_manager.get_batch(bid) is None
+        assert win.task_manager.get_task("m1") is None
+        assert "BATCHGONE" not in win.console.te.toPlainText()
+
+    def test_x_closes_anchored_picker(self, win, qapp) -> None:
+        from minint.ui.task_card_console import seed_batch_card
+
+        bid = win.task_manager.create_batch(
+            [], title="PL",
+            source_url="https://www.youtube.com/playlist?list=PLGPghxyurUFI",
+            kind="playlist", platform="YOUTUBE",
+            entries=[
+                {"title": "V1", "url": "https://youtu.be/aaa111BBB22",
+                 "duration": 60},
+            ],
+            expanded={}, selected=[],
+        )
+        batch = win.task_manager.get_batch(bid)
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        try:
+            win._on_batch_action("select", bid)
+            qapp.processEvents()
+            assert win._format_picker_controller is not None
+            win._on_batch_action("abort", bid)
+            qapp.processEvents()
+            assert win._format_picker_controller is None
+            assert win.task_manager.get_batch(bid) is None
+        finally:
+            win._close_pick()
+
+
 class TestBatchStartAdopts:
     def _batch(self, win):
         return win.task_manager.create_batch(

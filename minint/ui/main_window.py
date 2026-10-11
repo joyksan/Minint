@@ -1196,6 +1196,7 @@ class MainWindow(QMainWindow):
             # ANALYZING은 제거 + 진행 중 분석이 우리 URL이면 함께 유기한다
             # (base/입력은 건드리지 않는다 — 디바운스 재발화 방지).
             # PAUSED는 ABORTED 마감 (재[x]로 제거). DOWNLOADING은 코디네이터가.
+            # [x]는 히스토리 삭제 — 파일이 아니라 카드 4줄이 사라진다.
             if task.state in (
                 TaskState.FINISHED,
                 TaskState.FAILED,
@@ -1203,6 +1204,16 @@ class MainWindow(QMainWindow):
                 TaskState.QUEUED,
                 TaskState.READY,
             ):
+                try:
+                    from minint.ui.task_card_console import (
+                        card_line_id,
+                        remove_task_card,
+                    )
+
+                    self._close_pick_if_anchored(card_line_id(task_id, 4))
+                    remove_task_card(self.console, task)
+                except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
+                    pass
                 self.task_manager.remove_task(task_id)
             elif task.state == TaskState.ANALYZING:
                 self.task_manager.remove_task(task_id)
@@ -1214,6 +1225,16 @@ class MainWindow(QMainWindow):
                         self.ctrl.abandon_analysis()
                         self._disarm_analysis_watchdog()
                 except Exception:  # noqa: BLE001, S110 — 유기 실패 무시
+                    pass
+                try:
+                    from minint.ui.task_card_console import (
+                        card_line_id,
+                        remove_task_card,
+                    )
+
+                    self._close_pick_if_anchored(card_line_id(task_id, 4))
+                    remove_task_card(self.console, task)
+                except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
                     pass
             elif task.state == TaskState.PAUSED:
                 try:
@@ -1341,14 +1362,27 @@ class MainWindow(QMainWindow):
                 t.state in (TaskState.DOWNLOADING, TaskState.PAUSED)
                 for t in members
             )
+            # [x]는 히스토리 삭제 — 진행 중이면 워커 중단, 끝나면 카드 4줄이
+            # 사라지고 빈자리는 다른 카드가 메운다 (파일 삭제 아님).
             if not active:
                 try:
-                    from minint.ui.task_card_console import finalize_batch_card
+                    from minint.ui.task_card_console import (
+                        batch_line_id,
+                        remove_batch_card,
+                    )
 
-                    finalize_batch_card(self.console, batch, members)
-                    for t in members:
-                        tm.remove_task(t.task_id)
-                except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                    self._close_pick_if_anchored(batch_line_id(batch_id, 4))
+                    remove_batch_card(self.console, batch)
+                except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
+                    pass
+                try:
+                    if getattr(self, "_entry_batch_id", None) == batch_id:
+                        self._entry_batch_id = None
+                except Exception:  # noqa: BLE001, S110 — 연결 정리 실패 무시
+                    pass
+                try:
+                    tm.discard_batch(batch_id)
+                except Exception:  # noqa: BLE001, S110 — 파기 실패 무시
                     pass
             else:
                 try:
@@ -3511,6 +3545,19 @@ class MainWindow(QMainWindow):
         self.ctrl._set_picking(False)
         self._pick_pending = False
         self._pick_targets = []
+
+    def _close_pick_if_anchored(self, line4_id: str | None) -> None:
+        """제거되는 카드에 붙은 표면 닫는다 — 다른 카드 표는 유지."""
+        try:
+            if not line4_id:
+                return
+            ctrl = getattr(self, "_format_picker_controller", None)
+            if ctrl is not None and getattr(
+                ctrl, "_anchor_component_id", None
+            ) == line4_id:
+                self._close_pick()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
 
     def _task_matching_url(self, url: str):
         """URL 매칭 태스크 — 카드 경로 공용 (부분일치 허용, 빈 URL 제외)."""

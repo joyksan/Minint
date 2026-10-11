@@ -172,3 +172,27 @@ def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
     _write_lines(console, task, False)
+
+
+def remove_task_card(console: ConciseLogConsole, task: DownloadTask) -> bool:
+    """카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True."""
+    removed = False
+    for n in (1, 2, 3, 4):
+        try:
+            if console.remove_component(card_line_id(task.task_id, n)):
+                removed = True
+        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+            pass
+    return removed
+
+
+def remove_batch_card(console: ConciseLogConsole, batch) -> bool:
+    """배치 카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True."""
+    removed = False
+    for n in (1, 2, 3, 4):
+        try:
+            if console.remove_component(batch_line_id(batch.batch_id, n)):
+                removed = True
+        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+            pass
+    return removed
