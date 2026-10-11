@@ -351,12 +351,7 @@ class _POTWorker(QThread):
             self._dbg("ffmpeg ensure skipped (prewarm)")
         # [F3] 구 플러그인 디렉터리 정리는 폐지 — 자기 자신을 지우게 된다
         # (ADR-008). 레거시 잔재는 F6 trash 단계에서 처리한다.
-        # [TUI 정책] probe 내막은 F12 전용 — TUI 상태줄에 올리면 ready 때
-        # 덮어쓸 주체가 없어 "probing server..."가 고착된다 (레거시 잔재).
-        # _note는 gate 모드에서 무조건 TUI로 보내므로 raw 직접 발행한다.
-        raw_log.raw("POT", LogEvent(stage="POT", status="RUN", scope="POT",
-                                    msg="probing server...", is_status=True),
-                    to_tui=False)
+        self._note("probing server...", True)
         probe = probe_server()
         self._dbg(f"probe: state={probe.state.value!r}")
 

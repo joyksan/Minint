@@ -8,6 +8,19 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-11 — v4.0.0 : 카드 L3 게이트 진행 상태기계 (feat)
+
+#### 변경
+
+- **분석 체인 표시** — `analyzing...` → `probing server...` →
+  `server running - ready` 상태줄 (카드 스폰 시 정리). probing F12
+  격리 번복 — 마감 주체(ready 덮어씀)가 생겨 고착 불가.
+- **카드 L3 전이** — READY `ready`, Start-대기 `probing server...`,
+  기동-틱전(gated) `server running - downloading...`, 이후 기존 tail.
+  `task.gated/pot_wait` 2 플래그 (DOWNLOADING 진입 시 해제, 게이트
+  실패 시 정리). 비게이트 `downloading...` 기존 유지.
+- **회귀** — 신규 8 passed. ruff 신규 위반 0.
+
 ### 2026-10-11 — v4.0.0 : 핀고정 쿠키 스냅샷 (fix)
 
 #### 변경

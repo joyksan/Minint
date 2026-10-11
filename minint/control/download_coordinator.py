@@ -58,6 +58,27 @@ def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
     return bool(was_aborted or was_failed or was_paused)
 
 
+def _tasks_for_urls(win, targets) -> list:
+    """URL 집합 매칭 태스크 — POT 대기 표시 귀속용 (부분일치, 빈 URL 제외)."""
+    try:
+        urls = [getattr(x, "url", x) for x in (targets or [])]
+    except Exception:  # noqa: BLE001 — 목록 실패 시 빈손
+        return []
+    tm = getattr(win, "task_manager", None)
+    if tm is None:
+        return []
+    out = []
+    try:
+        for t in tm.list_tasks():
+            if not getattr(t, "url", ""):
+                continue
+            if any(t.url == u or (u and (t.url in u or u in t.url)) for u in urls):
+                out.append(t)
+    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈손
+        pass
+    return out
+
+
 class DownloadCoordinator:
     """다운로드 수명주기 및 오케스트레이션 Coordinator (Seam G-1)."""
 
@@ -164,6 +185,9 @@ class DownloadCoordinator:
         needs_pot = _needs_pot(info)
         if needs_pot and win._pot_manager.is_busy():
             win._pending_download = (targets, *win._start_ids_for(targets))
+            for _t in _tasks_for_urls(win, targets):
+                _t.pot_wait = True
+                _t.gated = True
             win.append_concise_log(
                 log_emitter.emit_event("SYS", "RUN", "POT", "queued"),
                 is_status=True,
@@ -174,6 +198,9 @@ class DownloadCoordinator:
             self._wait_pot_if_needed()
             if not win._pot_manager.is_ready():
                 win._pending_download = (targets, *win._start_ids_for(targets))
+                for _t in _tasks_for_urls(win, targets):
+                    _t.pot_wait = True
+                    _t.gated = True
                 win.append_concise_log(
                     log_emitter.emit_event("SYS", "RUN", "POT", "queued"),
                     is_status=True,
@@ -302,6 +329,13 @@ class DownloadCoordinator:
                         t.transition_to(TaskState.DOWNLOADING)
                     except Exception:  # noqa: BLE001
                         t.state = TaskState.DOWNLOADING
+                    # 게이트 통과분 표시 — 틱 전 L3이 서버 상태를 말한다.
+                    # pot_wait 해제는 transition_to가 담당한다.
+                    try:
+                        if _needs_pot(getattr(t, "info", None)):
+                            t.gated = True
+                    except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
+                        pass
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
                     started_tasks.append(t)
             started_task = started_tasks[0] if started_tasks else None

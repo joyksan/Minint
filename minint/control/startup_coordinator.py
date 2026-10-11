@@ -385,7 +385,7 @@ class StartupCoordinator(QObject):
             "prewarm":  ("RUN",  "server staging..."),
             "starting": ("RUN",  "server starting..."),
             "staged":   ("OK",   "server staged — lazy standby"),
-            "ready":    ("OK",   "server running, ready"),
+            "ready":    ("OK",   "server running - ready"),
             # [A10] 액션 분리 — msg=cause만(F12/파일), action은 spans로 TUI에만.
             "failed":   ("FAIL", "server failed",
                          (("server failed", "value"), (" (check logs (F12))", "action"))),

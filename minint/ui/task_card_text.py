@@ -1246,9 +1246,14 @@ def _line3(task: DownloadTask) -> str:
     tid = f"[{display_id(task)}]"
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
-        word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
-            st, "server running - ready"
-        )
+        # READY+pot_wait는 게이트 대기 — 카드 L3에 probing을 올린다.
+        # 다운로드는 DOWNLOADING 분기 (아래)가 맡는다.
+        if st == TaskState.READY and getattr(task, "pot_wait", False):
+            word = "probing server..."
+        else:
+            word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
+                st, "ready"
+            )
         return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
     if st == TaskState.DOWNLOADING:
         # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
@@ -1256,7 +1261,17 @@ def _line3(task: DownloadTask) -> str:
             return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
-        tail = [p for p in (_log_speed(task.speed), task.eta) if p] or ["downloading..."]
+        tail = [p for p in (_log_speed(task.speed), task.eta) if p]
+        if getattr(task, "pot_wait", False):
+            # 직접 대입 경유 등 transition_to를 우회한 잔재망 — DOWNLOADING인데
+            # 대기 플래그가 살아 있으면 probing을 올린다 (정상 경로는
+            # transition_to 진입 시 이미 내린다).
+            tail = ["probing server..."]
+        elif not tail and getattr(task, "gated", False):
+            # 게이트 통과 후 첫 틱 전 — 서버는 뛰고 네트워크는 아직.
+            tail = ["server running - downloading..."]
+        elif not tail:
+            tail = ["downloading..."]
         return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
     if st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)

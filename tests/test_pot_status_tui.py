@@ -1,6 +1,8 @@
 """POT 상태 TUI 계약 — probe 내막 F12 전용 + ready 마감 구독."""
 from types import SimpleNamespace
 
+import pytest
+
 from minint.control.pot_coordinator import _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
 
@@ -27,8 +29,8 @@ def _run_gate_success(monkeypatch):
     return worker
 
 
-def test_probing_line_never_reaches_tui(monkeypatch, qapp):
-    """`probing server...`는 F12 전용 — TUI 고착(레거시) 회귀."""
+def test_probing_line_is_transient_tui_status(monkeypatch, qapp):
+    """`probing server...`는 TUI 상태줄로 — ready가 제자리에서 마감한다."""
     calls = []
     monkeypatch.setattr(
         "minint.core.diagnostics.raw_log_handler.raw",
@@ -37,10 +39,11 @@ def test_probing_line_never_reaches_tui(monkeypatch, qapp):
     worker = _run_gate_success(monkeypatch)
     worker._run()
     assert worker.outcome[0] is True
-    probing = [k for a, k in calls
+    probing = [(a, k) for a, k in calls
                if getattr(a[1], "msg", "") == "probing server..."]
     assert probing, "probe 이벤트 자체가 없음"
-    assert all(c.get("to_tui") is False for c in probing)
+    assert all(c.get("to_tui") is True for _, c in probing)
+    assert all(getattr(a[1], "is_status", False) for a, _ in probing)
 
 
 def _pot_status_calls(monkeypatch, status):
@@ -56,7 +59,7 @@ def _pot_status_calls(monkeypatch, status):
 
 def test_ready_closes_with_running_ready_on_tui(monkeypatch, qapp):
     (a, k) = _pot_status_calls(monkeypatch, "ready")
-    assert a[1].msg == "server running, ready"
+    assert a[1].msg == "server running - ready"
     assert k.get("to_tui") is True
     assert a[1].is_status is True
 
@@ -70,3 +73,133 @@ def test_staged_stays_f12_only(monkeypatch, qapp):
 def test_failed_still_reaches_tui(monkeypatch, qapp):
     (_a, k) = _pot_status_calls(monkeypatch, "failed")
     assert k.get("to_tui") is True
+
+
+def _toggle_fake(url):
+    from types import SimpleNamespace
+
+    from minint.control.gate_state import AppState
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+
+    tm = TaskManager()
+    tm.add_task(DownloadTask(url=url, task_id="t1", state=TaskState.READY),
+                auto_start=False)
+    return SimpleNamespace(
+        _analysis_failed=False,
+        get_current_app_state=lambda: AppState.IDLE,
+        _preflight_deps_check=lambda: True,
+        _confirmed_entry_targets=lambda: None,
+        _wrap_confirmed_targets=lambda t: t,
+        action_bar=SimpleNamespace(url_input=SimpleNamespace(text=lambda: url)),
+        _batch_for_source_url=lambda u: None,
+        _split_batch_lines=lambda raw: [l.strip() for l in raw.splitlines()
+                                        if l.strip()],
+        _platform_of_url=lambda *a: "YT",
+        enqueue_urls_to_task_manager=lambda urls: [],
+        _is_url_analyzed=lambda u: True,
+        _start_ids_for=lambda targets: ("auto", "auto"),
+        append_concise_log=lambda *a, **k: None,
+        update_ui_state=lambda: None,
+        task_manager=tm,
+        cfg={},
+        extracted_data={"info": {"age_limit": 18}},
+        _pot_manager=SimpleNamespace(is_busy=lambda: True, is_ready=lambda: False),
+        _pending_download=None,
+        download_coord=SimpleNamespace(),
+    )
+
+
+def test_toggle_pending_marks_pot_wait_and_gated(qapp):
+    from types import SimpleNamespace
+
+    from minint.control.download_coordinator import DownloadCoordinator
+
+    url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+    fake = _toggle_fake(url)
+    DownloadCoordinator.toggle_download(SimpleNamespace(win=fake))
+    assert fake._pending_download is not None
+    t = fake.task_manager.get_task("t1")
+    assert t.pot_wait is True
+    assert t.gated is True
+
+
+def test_pot_fail_clears_pot_wait(qapp):
+    from types import SimpleNamespace
+
+    import minint.ui.main_window as main_module
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+
+    url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+    tm = TaskManager()
+    tm.add_task(DownloadTask(url=url, task_id="t1", state=TaskState.READY),
+                auto_start=False)
+    tm.get_task("t1").pot_wait = True
+    fake = SimpleNamespace(
+        _pending_download=([SimpleNamespace(url=url)], "auto", "auto"),
+        task_manager=tm,
+        _pot_manager=SimpleNamespace(is_ready=lambda: False),
+    )
+    main_module.MainWindow._on_pot_finished(fake, False, "boom")
+    assert tm.get_task("t1").pot_wait is False
+
+
+class TestAnalyzeMarksGated:
+    @pytest.fixture
+    def win(self, qapp):
+        from unittest.mock import patch
+
+        from minint.ui.main_window import MainWindow
+
+        with patch.object(MainWindow, "_start_update_check", lambda self: None):
+            w = MainWindow()
+            if hasattr(w, "_pot_manager") and w._pot_manager:
+                w._pot_manager.ensure_ready = lambda *a, **k: None
+            try:
+                yield w
+            finally:
+                if hasattr(w, "_pot_manager") and w._pot_manager:
+                    w._pot_manager.cancel()
+                w._on_destroyed_unsubscribe()
+                w.hide()
+                w.deleteLater()
+                qapp.processEvents()
+
+    def _task(self, win, url, tid):
+        from minint.core.task_model import DownloadTask, TaskState
+
+        t = DownloadTask(url=url, task_id=tid, state=TaskState.READY)
+        win.task_manager.add_task(t, auto_start=False)
+        return t
+
+    def _analyze(self, win, url):
+        win._startup_completed = True
+        win.action_bar.url_input.setText(url)
+        win.action_bar._analyze_timer.stop()
+        win.ctrl._set_analyzing(True)
+        win.base_anim_url = url
+
+    def test_gated_video_marks_task(self, win, qapp):
+        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+        self._task(win, url, "t_gate")
+        self._analyze(win, url)
+        win.on_analyze_success({
+            "info": {"title": "T", "age_limit": 18},
+            "v_list": [{"format_id": "399"}],
+            "a_list": [{"format_id": "251"}],
+        })
+        qapp.processEvents()
+        assert win.task_manager.get_task("t_gate").gated is True
+
+    def test_plain_video_leaves_ungated(self, win, qapp):
+        url = "https://www.youtube.com/watch?v=aaa111BBB22"
+        self._task(win, url, "t_plain")
+        self._analyze(win, url)
+        win.on_analyze_success({
+            "info": {"title": "P"},
+            "v_list": [{"format_id": "401"}],
+            "a_list": [{"format_id": "251"}],
+        })
+        qapp.processEvents()
+        assert win.task_manager.get_task("t_plain").gated is False

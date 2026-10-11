@@ -2507,6 +2507,21 @@ class MainWindow(QMainWindow):
             return
         pending = getattr(self, "_pending_download", None)
         if pending is None or not ok or not self._pot_manager.is_ready():
+            # 게이트 실패 — 대기 표시를 내린다 (probing 고착 방지).
+            # 보류분 자체는 기존대로 둔다 (수동 재시작이 소비한다).
+            if not ok and pending is not None:
+                try:
+                    targets = pending[0] if isinstance(pending, (tuple, list)) else []
+                    urls = [getattr(x, "url", x) for x in (targets or [])]
+                    tm = getattr(self, "task_manager", None)
+                    tasks = tm.list_tasks() if hasattr(tm, "list_tasks") else []
+                    for t in tasks:
+                        if getattr(t, "url", "") and any(
+                                t.url == u or (u and (t.url in u or u in t.url))
+                                for u in urls):
+                            t.pot_wait = False
+                except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                    pass
             return
         # 보류 소비를 먼저 — 아래 분기에서 복귀해도 이중 발화하지 않는다.
         self._pending_download = None
@@ -2914,6 +2929,11 @@ class MainWindow(QMainWindow):
                         pass
                     t.v_list = list(data.get("v_list") or [])
                     t.a_list = list(data.get("a_list") or [])
+                    # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
+                    try:
+                        t.gated = bool(_needs_pot(info))
+                    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
+                        pass
                     # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
                     if t.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
                         try:

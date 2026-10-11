@@ -550,8 +550,33 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · server running - ready · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
+
+    def test_pot_gate_l3_matrix(self) -> None:
+        """게이트 L3 상태기계 — READY/대기/기동/진행."""
+        from minint.ui.task_card_text import _line3
+
+        t = _task(state=TaskState.READY, gated=True)
+        assert _line3(t).endswith("· ready · [k9Xm2P80aL]")
+        t.pot_wait = True
+        assert _line3(t).endswith("· probing server... · [k9Xm2P80aL]")
+        t.transition_to(TaskState.DOWNLOADING)
+        assert "server running - downloading..." in _line3(t)
+        assert t.pot_wait is False
+        plain = _task(state=TaskState.DOWNLOADING)
+        assert "downloading..." in _line3(plain)
+        assert "server running" not in _line3(plain)
+        ticking = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
+        assert "14.8 MB/s" in _line3(ticking)
+
+    def test_transition_to_downloading_clears_pot_wait(self) -> None:
+        t = _task(state=TaskState.READY)
+        t.pot_wait = True
+        t.gated = True
+        t.transition_to(TaskState.DOWNLOADING)
+        assert t.pot_wait is False
+        assert t.gated is True
 
     def test_invisible_error_falls_back(self) -> None:
         """불가시 error_msg(U+200B·ANSI 잔해)는 빈 줄 대신 폴백 — 빈 상태어 금지."""

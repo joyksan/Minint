@@ -155,6 +155,11 @@ class DownloadTask:
     skipped: bool = False
     # 실패 원인 코드 (ErrorCode.value) — L3 원인 표시용
     error_code: str = ""
+    # POT 게이트 추적 — 카드 L3 게이트 진행 표시용 ( PotCoordinator 바깥 상태).
+    # gated: 분석/기동 시점에 needs_pot 판정 (서버 필요 영상).
+    # pot_wait: 게이트 대기 중 (worker 기동 시 transition_to가 내린다).
+    gated: bool = False
+    pot_wait: bool = False
 
     def transition_to(self, new_state: TaskState) -> None:
         """상태 전이 수행 및 타임스탬프 갱신.
@@ -171,6 +176,10 @@ class DownloadTask:
             )
 
         self.state = new_state
+        # [POT 대기 해제] 워커가 실제로 뛰면 게이트 대기는 끝이다 —
+        # 카드 L3 probing 표시의 유일한 하강 지점 (실패 시는 호출부가 내린다).
+        if new_state == TaskState.DOWNLOADING:
+            self.pot_wait = False
         if new_state in (TaskState.FINISHED, TaskState.FAILED, TaskState.ABORTED):
             self.finished_at = _now()
         elif new_state == TaskState.DOWNLOADING and self.finished_at is not None:
