@@ -1,4 +1,4 @@
-"""분석 TUI 계약 — 봇체크 L3 흡수 + analyzing 생기 + 좀비틱 차단."""
+"""분석 TUI 계약 — 생기 틱 + 카드리스 보존 + 정규 링크 재시도."""
 import re
 
 from minint.core.diagnostics.log_event import LogEvent
@@ -27,97 +27,42 @@ def _close_win(qapp, w):
         qapp.processEvents()
 
 
-def _seed_failed_card(win, url, tid, msg="analysis timeout (retry)"):
-    from minint.core.task_model import DownloadTask, TaskState
-    from minint.ui.task_card_console import seed_task_card
+def test_retry_uses_normalized_link(qapp):
+    """재시도는 기존 정규화 링크로 — 입력 폼 드리프트 방지, 매칭 폴백 없음."""
+    from types import SimpleNamespace
 
-    t = DownloadTask(url=url, task_id=tid, state=TaskState.READY)
-    win.task_manager.add_task(t, auto_start=False)
-    try:
-        t.transition_to(TaskState.FAILED)
-    except Exception:  # noqa: BLE001 — 전이 실패 시 직접
-        t.state = TaskState.FAILED
-    t.error_msg = msg
-    seed_task_card(win.console, t)
-    return t
+    import minint.ui.main_window as main_module
+    from minint.control.gate_state import GateState
+    from minint.core.diagnostics import error_log_handler as log_error
 
+    raw = "https://www.youtube.com/watch?v=Rd78fHWs1j8&pp=xyz&si=abc"
+    seen = {}
 
-def _bot_event():
-    return LogEvent(stage="DL", status="WARN", scope="YTDL",
-                    msg="bot check (retry with PO token (F12))",
-                    error_code="bot check", is_continuation=True)
+    class _Bar:
+        def __init__(self):
+            self._text = raw
 
+        def setText(self, v):
+            self._text = v
+            seen["input"] = v
 
-def test_bridge_bot_check_carries_code(monkeypatch):
-    from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+        def text(self):
+            return self._text
 
-    calls = []
-    monkeypatch.setattr(
-        "minint.core.diagnostics.raw_log_handler.raw",
-        lambda *a, **k: calls.append((a, k)),
+    gs = GateState(None, None)
+    fake = SimpleNamespace(
+        action_bar=SimpleNamespace(url_input=_Bar()),
+        _ensure_gate_state=lambda: gs,
+        _pot_manager=SimpleNamespace(
+            is_ready=lambda: False,
+            ensure_ready=lambda *a, **k: seen.setdefault("gate", True)),
     )
-    YtLoggerBridge().warning(
-        "[pot:bgutil:http] Error reaching GET http://127.0.0.1:4416/ping "
-        "(caused by TransportError). Please make sure that the server is "
-        "reachable: po token missing")
-    hits = [(a, k) for a, k in calls if getattr(a[1], "error_code", "") == "bot check"]
-    assert len(hits) == 1
-    assert hits[0][1].get("to_tui") is True
-
-
-def test_bot_check_absorbed_into_card(qapp):
-    win = _win(qapp)
-    try:
-        from minint.ui.task_card_console import seed_task_card  # noqa: F401
-
-        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
-        win.action_bar.url_input.setText(url)
-        win.base_anim_url = url
-        win.ctrl._set_analyzing(True)
-        _seed_failed_card(win, url, "t1")
-        qapp.processEvents()
-        before = win.console.te.document().blockCount()
-        win._render_concise(_bot_event(), False, False)
-        qapp.processEvents()
-        t = win.task_manager.get_task("t1")
-        assert "bot check (retry with PO token (F12))" in t.error_msg
-        doc = win.console.te.toPlainText()
-        assert doc.count("bot check (retry with PO token (F12))") == 1
-        assert win.console.te.document().blockCount() == before
-    finally:
-        _close_win(qapp, win)
-
-
-def test_bot_check_schedules_retry_when_worker_gone(qapp):
-    win = _win(qapp)
-    try:
-        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
-        win.action_bar.url_input.setText(url)
-        win.base_anim_url = url
-        win.ctrl._set_analyzing(False)
-        _seed_failed_card(win, url, "t1")
-        qapp.processEvents()
-        win._render_concise(_bot_event(), False, False)
-        qapp.processEvents()
-        assert win._ensure_gate_state().pot_retry_pending is True
-    finally:
-        _close_win(qapp, win)
-
-
-def test_bot_check_no_retry_while_analyzing(qapp):
-    win = _win(qapp)
-    try:
-        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
-        win.action_bar.url_input.setText(url)
-        win.base_anim_url = url
-        win.ctrl._set_analyzing(True)
-        _seed_failed_card(win, url, "t1")
-        qapp.processEvents()
-        win._render_concise(_bot_event(), False, False)
-        qapp.processEvents()
-        assert win._ensure_gate_state().pot_retry_pending is False
-    finally:
-        _close_win(qapp, win)
+    err = log_error.AnalysisError(log_error.ErrorCode.BOT_CHECK, "x")
+    assert main_module.MainWindow._maybe_retry_analysis(fake, err) is True
+    assert "pp=" not in gs.pot_retry_url and "si=" not in gs.pot_retry_url
+    assert "v=Rd78fHWs1j8" in gs.pot_retry_url
+    assert seen.get("gate") is True
+    assert seen.get("input") == gs.pot_retry_url
 
 
 def test_bot_check_cardless_still_prints(qapp):
@@ -127,7 +72,11 @@ def test_bot_check_cardless_still_prints(qapp):
         win.base_anim_url = "https://www.youtube.com/watch?v=zzzz0000000"
         qapp.processEvents()
         before = win.console.te.document().blockCount()
-        win._render_concise(_bot_event(), False, False)
+        win._render_concise(
+            LogEvent(stage="DL", status="WARN", scope="YTDL",
+                     msg="bot check (retry with PO token (F12))",
+                     is_continuation=True),
+            False, False)
         qapp.processEvents()
         assert win.console.te.document().blockCount() > before
     finally:

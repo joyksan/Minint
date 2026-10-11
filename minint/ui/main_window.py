@@ -2740,6 +2740,20 @@ class MainWindow(QMainWindow):
         if gs.pot_retry_pending:
             return False
         url = self.action_bar.url_input.text().strip()
+        # [정규 링크 재시도] 입력 폼 드리프트 방지 — 기존 정규화로 해소한
+        # 링크로 스케줄한다 (매칭 폴백 없음).
+        try:
+            from minint.core.url_normalizer import normalize_target_url
+
+            _norm = normalize_target_url(url)
+            if _rlink_stripped := (_norm or "").strip():
+                url = _rlink_stripped
+                try:
+                    self.action_bar.url_input.setText(url)
+                except Exception:  # noqa: BLE001, S110 — 입력 반영 실패 무시
+                    pass
+        except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 원문 유지
+            pass
         if not gs.schedule_retry(url):
             return False
         # [F12 전용] 재시도 안내는 카드·FAIL 요약이 맡는다 — TUI 중복 방지.
@@ -3455,58 +3469,6 @@ class MainWindow(QMainWindow):
                                         pick_open=self._task_pick_open(_fl_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
-                return None
-        if (str(getattr(event, "error_code", "") or "")
-                == log_error.ErrorCode.BOT_CHECK.value
-                and hasattr(self, "task_manager")):
-            # [봇체크 흡수] 카드 있으면 L3 msg에 — bare L5 금지 (카드 등장
-            # 이후 L3가 구독점). 없으면 기존대로 인쇄한다 (카드리스 보존).
-            from minint.ui.task_card_console import refresh_task_card
-
-            _bc_matched = []
-            try:
-                _burl = getattr(self, "base_anim_url", "") or (
-                    self.action_bar.url_input.text().strip()
-                    if hasattr(self, "action_bar") else "")
-                for _t in self.task_manager.list_tasks():
-                    if not getattr(_t, "url", "") or not _burl:
-                        continue
-                    if _t.url == _burl or (_t.url in _burl or _burl in _t.url):
-                        _bc_matched.append(_t)
-            except Exception:  # noqa: BLE001, S110 — 매칭 실패 시 인쇄 폴백
-                _bc_matched = []
-            if _bc_matched:
-                for _t in _bc_matched:
-                    try:
-                        if getattr(event, "msg", ""):
-                            _t.error_msg = str(event.msg)
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                    try:
-                        _t.error_code = log_error.ErrorCode.BOT_CHECK.value
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                    try:
-                        refresh_task_card(
-                            self.console, _t,
-                            pick_open=self._task_pick_open(_t.task_id)
-                            if hasattr(self, "_task_pick_open") else False)
-                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                        pass
-                # 워커 gone이면 재시도까지 (유령 분석 bot-check 유실 방지).
-                # analyzing 중이면 워커 실패 경로가 맡는다 (중복 방지).
-                try:
-                    _analyzing = bool(getattr(getattr(self, "ctrl", None),
-                                              "analyzing", False))
-                except Exception:  # noqa: BLE001 — 조회 실패 시 보수적(재시도 생략)
-                    _analyzing = True
-                if not _analyzing:
-                    try:
-                        self._maybe_retry_analysis(log_error.AnalysisError(
-                            log_error.ErrorCode.BOT_CHECK,
-                            str(getattr(event, "msg", ""))))
-                    except Exception:  # noqa: BLE001, S110 — 재시도 실패 무시
-                        pass
                 return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
