@@ -46,8 +46,6 @@ class BatchGroup:
     member_ids: list[str] = field(default_factory=list)
     v_id: str = "auto"
     a_id: str = "auto"
-    # 배치 집계 진행률 — 틱 pct(배치 정규화)를 그대로 둔다
-    last_pct: float = 0.0
     # 목록 헤드 (PLAYLIST/PAGE/TXT) — L1 거터 KIND + L2 개수 표시 SSOT
     kind: str = ""               # "playlist", "page", "txt"
     platform: str = ""           # "YOUTUBE" 등 (L1 거터)

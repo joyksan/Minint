@@ -160,7 +160,6 @@ class TestBatchLifecycle:
         assert len([e for e in console._buffer if e.get("is_progress")]) == 4
         members[0].state = TaskState.DOWNLOADING
         members[0].update_progress(32.0)
-        batch.last_pct = 32.0
         refresh_batch_card(console, batch, members)
         assert len([e for e in console._buffer if e.get("is_progress")]) == 4
         l3 = next(
@@ -168,7 +167,7 @@ class TestBatchLifecycle:
             for e in console._buffer
             if e.get("component_id") == batch_line_id(batch.batch_id, 3)
         )
-        assert "32%" in l3["msg"] and "downloading..." in l3["msg"]
+        assert " 11%" in l3["msg"] and "downloading..." in l3["msg"]
         for t in members:
             t.state = TaskState.FINISHED
         finalize_batch_card(console, batch, members)

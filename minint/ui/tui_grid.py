@@ -160,23 +160,14 @@ class TuiGridOverlay:
         # 텍스트가 있는 블록만 선을 그린다 — 개행/빈 블록은 제외.
         # [verbatim 블록 제외] 완성 조판(포맷 선택 표 등)에는 선을 덧그리지 않는다.
         # 발행자가 조판을 끝낸 텍스트를 렌더러가 다시 해석하는 것을 금지 (제9원칙).
-        # [표 내부 공백] 표 run 구간 안의 빈 줄(상하단 공기)은 세로줄을 잇는다 —
-        # 텍스트 판독이 아니라 run 구간 소속으로만 판정한다.
-        try:
-            _run = self._matched_picker_run()
-            _span = ((_run[0][2], _run[-1][3]) if _run else None)
-        except Exception:  # noqa: BLE001 — 구간 실패 시 기존 규칙만
-            _span = None
+        # 표 내부 공백(상하단 공기 포함)에도 선을 긋지 않는다 — 표 영역은 선 없음.
         ranges = []
         cur = block
         for i, (top, bottom) in enumerate(rects):
-            _is_blank = not cur.text().strip()
-            _in_run = bool(
-                _span is not None and _is_blank
-                and _span[0] <= top and bottom <= _span[1])
-            _is_content = bool(cur.text().strip()) and not getattr(
-                cur.userData(), "verbatim", False)
-            if not (_is_content or _in_run):
+            if not cur.text().strip():
+                cur = cur.next()
+                continue
+            if getattr(cur.userData(), "verbatim", False):
                 cur = cur.next()
                 continue
             # 다음 블록의 top을 현재 블록의 bottom으로 써서 구멍을 없앤다.

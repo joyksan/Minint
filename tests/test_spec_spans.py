@@ -174,8 +174,8 @@ def test_unchecked_entry_row_uses_dim_roles():
     # 부분선택 (checked={0})
     _, _, spans = format_entry_table(entries, checked={0}, focus=1)
     all_roles = [r for _, r in spans[2]]
-    on_roles = [r for _, r in spans[4]]
-    off_roles = [r for _, r in spans[5]]
+    on_roles = [r for _, r in spans[3]]
+    off_roles = [r for _, r in spans[4]]
     assert "format_id_dim" in all_roles, all_roles  # 부분/미선택 시 톤다운
     assert not any(r.endswith("_dim") for r in on_roles), on_roles
     assert "check_dim" in off_roles and "value_dim" in off_roles, off_roles

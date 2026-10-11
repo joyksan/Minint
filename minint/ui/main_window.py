@@ -3201,7 +3201,6 @@ class MainWindow(QMainWindow):
                     try:
                         batch = self.task_manager.batch_of_task(tid)
                         if batch is not None:
-                            batch.last_pct = float(pct)
                             refresh_batch_card(
                                 self.console,
                                 batch,

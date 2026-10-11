@@ -386,7 +386,6 @@ def batch_current_title(members: list[DownloadTask]) -> str:
 def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str]:
     """배치 L3 (frac, suffix, role) — 렌더·spans 공용 단일 출처."""
     bstate = batch_visual_state(members)
-    pct = max(0.0, min(100.0, float(getattr(batch, "last_pct", 0.0) or 0.0)))
     if bstate == TaskState.FINISHED:
         if getattr(batch, "entries", None):
             _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
@@ -408,7 +407,19 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
             _spd = _log_speed(cur_speed)
             _mid = f" · {_spd}" if _spd else ""
             return overall, f"{_log_pct(overall * 100.0)}{_mid} · {word}{_batch_tails(succ, skip, fail)}", "value"
-        return pct / 100.0, f"{_log_pct(pct)} · {word}", "value"
+        # 구 배치도 전체 기준 (멤버 교체 톱니 동일).
+        _pos, _total, _s, _f = batch_counts(members)
+        _cf = 0.0
+        for _t in members or []:
+            if _t.state in (TaskState.DOWNLOADING, TaskState.PAUSED):
+                try:
+                    _cf = max(0.0, min(1.0, float(_t.progress_pct or 0.0) / 100.0))
+                except Exception:  # noqa: BLE001 — pct 파손 시 0
+                    _cf = 0.0
+                break
+        _overall = (((_pos - 1) + _cf) / _total) if _total else 0.0
+        _overall = max(0.0, min(1.0, _overall))
+        return _overall, f"{_log_pct(_overall * 100.0)} · {word}", "value"
     word = "error" if bstate == TaskState.FAILED else "ready"
     if bstate == TaskState.FAILED:
         return 0.0, "· BATCH FAILED: member failed (retry)", "error"

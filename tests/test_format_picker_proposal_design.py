@@ -114,8 +114,8 @@ def test_dual_table_proposal_design_video_focus():
     a_cell_span = next(s for s in row0_spans if "251" in s[0])
     assert a_cell_span[1] == "pick_sel"
 
-    # 하단 가이드 (末尾 빈 줄 앞)
-    guide_idx = len(lines) - 2
+    # 하단 가이드 (末尾 빈 줄 2개 앞)
+    guide_idx = len(lines) - 3
     assert "↑↓ move · ←/→ side · Enter: confirm · ESC: cancel" in lines[guide_idx]
     assert spans[guide_idx][0][1] == "subtle"
 

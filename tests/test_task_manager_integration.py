@@ -550,8 +550,7 @@ class TestBatchStartAndFinish:
         assert ret is None
         assert tasks[1].state == TaskState.DOWNLOADING
         assert tasks[1].progress_pct == 32.0
-        assert batch.last_pct == 32.0
-        assert "32%" in win.console.te.toPlainText()
+        assert "16%" in win.console.te.toPlainText()
 
 
 class TestBatchActionDispatch:

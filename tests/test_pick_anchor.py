@@ -1145,8 +1145,22 @@ class TestEntryAllRow:
         head, *_ = spans[2]
         assert head == ("> ", "pick_all")
         assert not any(
-            text.startswith("> ") for seg in spans[4:6] for text, _ in seg
+            text.startswith("> ") for seg in spans[3:5] for text, _ in seg
         )
+
+    def test_all_line_colors_resolve(self) -> None:
+        from minint.core.media import format_entry_table
+        from minint.ui.log_console import _role_color
+        from minint.ui.theme import LOG_COLOR_FORMAT_ID
+
+        entries = self._entries()
+        _, _, spans = format_entry_table(entries, focus=-1)
+        resolved = {r: _role_color(r) for _, r in spans[2]}
+        assert resolved["pick_all"].lower() == "#b4a7ff"
+        assert resolved["format_id"] == LOG_COLOR_FORMAT_ID
+        # 설명 본문은 subtle 유지 — 줄 전체 흰색 금지.
+        assert resolved["subtle"].lower() != "#e8eaed"
+        assert "value" not in [r for _, r in spans[2]][1:]
 
     def test_win_keyboard_up_to_all(self, win, qapp) -> None:
         from PySide6.QtCore import Qt
@@ -1183,7 +1197,7 @@ class TestGridRunSpan:
             blk = blk.next()
         return out
 
-    def test_in_run_blanks_get_grid_line(self, win, qapp) -> None:
+    def test_picker_region_has_no_grid_line(self, win, qapp) -> None:
         from minint.ui.task_card_console import seed_batch_card
 
         win.resize(1200, 900)
@@ -1219,19 +1233,10 @@ class TestGridRunSpan:
             qapp.processEvents()
 
             blocks = self._blocks(win)
-            # 표 run = 연속 verbatim 블록.末尾 빈 줄이 포함된다.
+            # 표 run = 연속 verbatim 블록 (본문+상하단 공기 전체).
             run_idx = [i for i, (_, v) in enumerate(blocks) if v]
             assert run_idx
-            trailing = run_idx[-1]
-            assert blocks[trailing][0].strip() == ""
-            # run 밖에서 연속된 빈 줄 2개 (末尾 패딩 등).
-            rest = blocks[trailing + 1:]
-            k = next(
-                i for i in range(len(rest) - 1)
-                if rest[i][0].strip() == "" and not rest[i][1]
-                and rest[i + 1][0].strip() == "" and not rest[i + 1][1]
-            )
-            blank1, blank2 = trailing + 1 + k, trailing + 2 + k
+            assert blocks[run_idx[-1]][0].strip() == ""
 
             grid = te._grid_overlay
             assert grid is not None
@@ -1249,9 +1254,15 @@ class TestGridRunSpan:
                 top, bottom = r.top() - value, r.bottom() - value
                 return any(lo <= top and bottom <= hi for lo, hi in ranges)
 
-            assert covered(trailing)  # 표末尾 빈 줄은 선이 있다
-            assert not covered(blank1)  # 표 밖 빈 줄은 없다
-            assert not covered(blank2)
+            # 표 영역(verbatim run 전체)에는 세로줄 없음.
+            for i in run_idx:
+                assert not covered(i)
+            # 표 밖 일반 줄은 그대로 선이 있다.
+            rest = blocks[run_idx[-1] + 1:]
+            k = next(
+                i for i, (text, v) in enumerate(rest) if text.strip() and not v
+            )
+            assert covered(run_idx[-1] + 1 + k)
         finally:
             win._close_pick()
 
