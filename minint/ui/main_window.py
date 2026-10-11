@@ -560,6 +560,29 @@ class MainWindow(QMainWindow):
         if gs.analysis_active and gs.analysis_watchdog.check_timeout():
             self._on_analysis_timeout()
             return
+        # [분석 생기] analyzing 중 슬롯에 경과초 — 장시간 추출 침묵 방지.
+        # enrich (n/N)와 같은 슬롯 제자리 갱신 (줄 추가 없음, flicker 감수).
+        # 좀비 틱은 _render_concise 가드가 버린다 (analyzing False).
+        try:
+            _t0 = getattr(self, "_analysis_started_at", None)
+            _on = bool(gs.analysis_active
+                       and getattr(getattr(self, "ctrl", None), "analyzing", False))
+        except Exception:  # noqa: BLE001 — 조회 실패 시 침묵
+            _on, _t0 = False, None
+        if _on and _t0 is not None:
+            try:
+                import time as _time
+
+                from minint.core.diagnostics import log_emitter_service as _le
+                from minint.core.diagnostics import raw_log_handler as _raw
+
+                _n = max(0, int(_time.monotonic() - _t0))
+                _ev = _le.emit_event("ANAL", "RUN", "YT", f"analyzing... {_n}s",
+                                     is_status=True)
+                _raw.raw("analyze", _ev, component_id="analysis-progress",
+                         is_progress=True)
+            except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
+                pass
 
     def _terminate_pot_server(self):
         """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
@@ -2629,6 +2652,12 @@ class MainWindow(QMainWindow):
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
         self._ensure_gate_state().arm_analysis()
+        try:
+            import time as _time
+
+            self._analysis_started_at = _time.monotonic()
+        except Exception:  # noqa: BLE001, S110 — 시각 실패 시 틱 생략
+            self._analysis_started_at = None
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
@@ -3426,6 +3455,58 @@ class MainWindow(QMainWindow):
                                         pick_open=self._task_pick_open(_fl_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
+                return None
+        if (str(getattr(event, "error_code", "") or "")
+                == log_error.ErrorCode.BOT_CHECK.value
+                and hasattr(self, "task_manager")):
+            # [봇체크 흡수] 카드 있으면 L3 msg에 — bare L5 금지 (카드 등장
+            # 이후 L3가 구독점). 없으면 기존대로 인쇄한다 (카드리스 보존).
+            from minint.ui.task_card_console import refresh_task_card
+
+            _bc_matched = []
+            try:
+                _burl = getattr(self, "base_anim_url", "") or (
+                    self.action_bar.url_input.text().strip()
+                    if hasattr(self, "action_bar") else "")
+                for _t in self.task_manager.list_tasks():
+                    if not getattr(_t, "url", "") or not _burl:
+                        continue
+                    if _t.url == _burl or (_t.url in _burl or _burl in _t.url):
+                        _bc_matched.append(_t)
+            except Exception:  # noqa: BLE001, S110 — 매칭 실패 시 인쇄 폴백
+                _bc_matched = []
+            if _bc_matched:
+                for _t in _bc_matched:
+                    try:
+                        if getattr(event, "msg", ""):
+                            _t.error_msg = str(event.msg)
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
+                    try:
+                        _t.error_code = log_error.ErrorCode.BOT_CHECK.value
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
+                    try:
+                        refresh_task_card(
+                            self.console, _t,
+                            pick_open=self._task_pick_open(_t.task_id)
+                            if hasattr(self, "_task_pick_open") else False)
+                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                        pass
+                # 워커 gone이면 재시도까지 (유령 분석 bot-check 유실 방지).
+                # analyzing 중이면 워커 실패 경로가 맡는다 (중복 방지).
+                try:
+                    _analyzing = bool(getattr(getattr(self, "ctrl", None),
+                                              "analyzing", False))
+                except Exception:  # noqa: BLE001 — 조회 실패 시 보수적(재시도 생략)
+                    _analyzing = True
+                if not _analyzing:
+                    try:
+                        self._maybe_retry_analysis(log_error.AnalysisError(
+                            log_error.ErrorCode.BOT_CHECK,
+                            str(getattr(event, "msg", ""))))
+                    except Exception:  # noqa: BLE001, S110 — 재시도 실패 무시
+                        pass
                 return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
             from minint.pipeline.progress_emitter_service import batch_id_from_slot

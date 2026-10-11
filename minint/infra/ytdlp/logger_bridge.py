@@ -182,6 +182,7 @@ class YtLoggerBridge:
                         status="WARN",
                         scope="YTDL",
                         msg=_err.summary(),
+                        error_code=_err.code.value,
                     )
                     _bot.is_continuation = True
                     raw_log.raw("ytdlp", _bot, to_tui=True)
