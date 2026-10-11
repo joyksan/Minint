@@ -1965,7 +1965,22 @@ class MainWindow(QMainWindow):
         self.ctrl.spawn_analyzer(url, self.cfg)
         self.update_ui_state()
 
+    def _clear_analysis_progress_slot(self) -> None:
+        """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
+        try:
+            remove = getattr(getattr(self, "console", None), "remove_component", None)
+            if callable(remove):
+                remove("analysis-progress")
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
     def stop_analysis_anim(self, ok=True):
+        try:
+            _clear = getattr(self, "_clear_analysis_progress_slot", None)
+            if callable(_clear):
+                _clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         if not ok:
             return
 
@@ -2439,6 +2454,12 @@ class MainWindow(QMainWindow):
         self._pick_targets = []
         self.ctrl._set_picking(False)
         self._clear_pick_key_handler()
+        try:
+            _clear = getattr(self, "_clear_analysis_progress_slot", None)
+            if callable(_clear):
+                _clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
         self.update_ui_state()
         # [P1] 타임아웃도 카드 귀속 — 매칭 태스크를 FAILED로 닫고 카드를
         # 시드한다 (L3가 말한다). 카드 있으면 bare 줄은 내지 않는다.
@@ -3507,10 +3528,17 @@ class MainWindow(QMainWindow):
         # [① 포맷 상태줄 정리] deep 진입의 'analyzing formats...'가 표 위에
         # 고아로 남았다 — 표가 그 자리를 잇는다. 표를 그리기 전에 치운다
         # (후에는 표 줄 때문에 last-상태 판정이 no-op이 된다).
+        # enrich (n/N) 슬롯도 함께 치운다 (S5 — pick 분석 enrich분).
         try:
             clear = getattr(getattr(self, "console", None), "clear_status_line", None)
             if callable(clear):
                 clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        try:
+            _clear = getattr(self, "_clear_analysis_progress_slot", None)
+            if callable(_clear):
+                _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
         v_list = data.get("v_list", [])

@@ -51,6 +51,10 @@ from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
 
+# 분석 enrich 진행 슬롯 — (n/N) 틱을 1줄로 (종료 시 제거).
+# MainWindow 종료 경로가 같은 값을 쓴다 (지연 import로 순환 방지).
+ANALYSIS_PROGRESS_ID = "analysis-progress"
+
 
 def _summarize_playlist_entries(entries, expanded=None) -> dict:
     """재생목록 2행 팩트 — 트랙/앨범 수 + 총재생시간.
@@ -419,6 +423,8 @@ class AnalyzeWorker(QThread):
             log_emitter.emit_event(
                 "ANAL", "RUN", "YT", f"analyzing... (0/{total})",
                 is_status=True),
+            component_id=ANALYSIS_PROGRESS_ID,
+            is_progress=True,
         )
         out: dict = {}
         lock = threading.Lock()
@@ -445,6 +451,8 @@ class AnalyzeWorker(QThread):
                 log_emitter.emit_event(
                     "ANAL", "RUN", "YT", f"analyzing... ({n}/{total})",
                     is_status=True),
+                component_id=ANALYSIS_PROGRESS_ID,
+                is_progress=True,
             )
 
         def work(kind, ref):
