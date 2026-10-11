@@ -134,6 +134,20 @@ def _apply_cookie_opts(opts, cfg):
     """브라우저 쿠키 설정을 ydl_opts에 반영 (4곳 중복 제거 공통 헬퍼)."""
     browser = cfg.get("browser_cookie", "none")
     if browser not in ["none", "auto", "cookie_file"]:
+        # [핀고정 스냅샷] browser dir newest-pickup은 컴포넌트 데코이 DB를
+        # 고를 때가 있어(39행) age 인증이 깨진다. 핀고정 추출→cookies.txt를
+        # 먼저 시도하고, 실패해야 레거시 browser 모드로 떨어진다.
+        try:
+            from minint.infra.ytdlp.pinned_cookies import snapshot_pinned_cookies
+
+            snap = snapshot_pinned_cookies(browser)
+        except Exception:  # noqa: BLE001 — 스냅샷 실패는 레거시
+            snap = None
+        if snap is not None:
+            from minint.infra.ytdlp.pinned_cookies import snapshot_path
+
+            opts["cookiefile"] = snapshot_path()
+            return opts
         opts["cookiesfrombrowser"] = (browser,)
     elif browser == "cookie_file" and os.path.exists(cfg.get("cookie_file_path", "")):
         opts["cookiefile"] = cfg["cookie_file_path"]
