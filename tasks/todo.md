@@ -222,6 +222,20 @@ uv run ruff check minint/ scripts/ tests/
   `unreachable` 표식 후 목록 잔류. terminal 분류 보류 (삼킴 2층).
 - [x] **T-12 틱=해결수** (완료, `65868c2`에 합본): 미해결은 activity만·카운터
   미진행 + 패스 확정줄. 전개 []는 답(0곡)이라 틱.
+- [x] **T-13 단독 카운트다운 정렬** (완료 `158c585`): 배치 없이 FAILED된
+  재시도 가능분도 카운트다운 후 자동 재기동. 덤: 발화 데드(`> now` 명단) 수리.
+- [ ] **T-14 catch 분류** (제안): probe·chzzk API catch 지점에서 기존
+  `classify()` 1회 → entry에 코드 기록. 단말성 재시도 제외 + 사유 저장용.
+  치지직 VOD·클립 뭉뚱그림 해소 포함.
+- [ ] **T-15 `[PRIVATE]`/`[N/A]` 태그** (T-14 선행, 합의): dim 고정 유지,
+  텍스트만 구분. 색 신설 없음.
+- [ ] **T-16 죽은 행 제목 ID-only** (합의): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
+- [ ] **T-17 배치 재enrich 액션** (제안): 부활 경로. 드라이버가 배치 무관이라 UI 배선만.
+- [ ] **T-18 치지직 live행 API 라우팅** (제안): live-detail 1콜 → 제목+상태.
+  OPEN→live 제외 기계, CLOSE→unreachable+제목. 실측済み (CLOSE+제목+재생불가).
+- [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
+- [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
+- [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.
 
 ### 결정 로그 (2026-10-11 세션 — 원칙 충돌 시 이 목록이 최신 진실)
 
@@ -259,6 +273,18 @@ uv run ruff check minint/ scripts/ tests/
 - [대기] 단일-분석 info 재사용案 (가능 확인, 미결 — 정확성 우선 현행 유지 중).
 - [기각] TXT enrich 행-순차 (공유 풀이 상한 4라 불필요). 1회 enrich 공용으로 대체.
 - [기각] TXT 상시 스폰·상시 PO·적응형 fragment·terminal 분류 (사유 각 항목 참조).
+  - [정정 2026-10-11] terminal 분류는 catch 기록 10줄로 가능 (T-14). 삼킴 구조
+    뜯기 불필요. probe 실패율·치지직 뭉뚱그림 해소용으로 부활 제안.
+- [확정] 스냅샷 주도 실행 — 재검증 N연타 대신 캐시 + 실패時 신선 resolve.
+  probe 실패 분류: 네트워크 일시·단말 영구·봇연쇄·chz 체계실패·쓰레기·경계race.
+- [확정] 삭제만 영구. 비공개·종료처리중·멤버십·지역·연령은 조건부 부활.
+  `unreachable`="2회 실패"이지 영구가 아님. 재분석 경로 필수 (T-17 근거).
+- [확정] 미검증행 `[video]` 유지 근거: 용기는 아는 사실. 무죄추정 + 아카이빙 목적.
+  (T-20 `[video?]` 텍스트案은 별도 제안.)
+- [실측] yt-dlp 원문 Private/unavailable 분리 + `isPrivate` 불리언 존재.
+  우리 코덱은 UNAVAILABLE 뭉뚱 (쓸 곳 생기면 분리).
+- [실측] chzzk live-detail: CLOSE+제목+재생불가 (URL 실측済み).
+  종료 URL≠VOD URL (다시보기는 신규 URL).
 - [x] **T-9 분석時 POT 예열** (완료 `15d36c2`, 프로덕션 검증):
   run_analysis에서 YT URL이면 추출과 병렬로 `ensure_ready("gate")` 1회.
   ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음. 체인 무손상, 치지직 제외.
