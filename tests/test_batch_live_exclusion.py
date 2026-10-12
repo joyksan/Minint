@@ -43,6 +43,8 @@ def test_start_drops_flagged_members(qapp, monkeypatch):
              "live_state": "live"},
             {"title": "D", "url": "https://youtu.be/ddd111BBB22",
              "unreachable": True},
+            {"title": "U", "url": "https://youtu.be/uuu111BBB22",
+             "live_state": "upcoming"},
         ])
         started = []
         toggled = []
@@ -61,6 +63,7 @@ def test_start_drops_flagged_members(qapp, monkeypatch):
         text = win.console.te.toPlainText()
         assert "live 1 excluded" in text
         assert "1 unreachable" in text
+        assert "upcoming 1 excluded" in text
     finally:
         _close_win(qapp, win)
 

@@ -4,6 +4,7 @@ from minint.ui.main_window import _entry_is_disabled
 
 def test_disabled_predicate():
     assert _entry_is_disabled({"url": "u", "live_state": "live"}) is True
+    assert _entry_is_disabled({"url": "u", "live_state": "upcoming"}) is True
     assert _entry_is_disabled({"url": "u", "unreachable": True}) is True
     assert _entry_is_disabled({"url": "u", "live_state": "over"}) is False
     assert _entry_is_disabled({"url": "u", "live_state": "unknown"}) is False

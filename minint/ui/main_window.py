@@ -235,14 +235,15 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
 
 
 def _entry_is_disabled(e: dict) -> bool:
-    """ENTRY 고정-비활성 — 진행중 live 또는 2회 실패(unreachable).
+    """ENTRY 고정-비활성 — 진행중 live·예정(upcoming)·2회 실패(unreachable).
 
-    보여주되 체크 불가. 판정 입력은 enrich 구조 표식만 (문자열 금지).
+    보여주되 체크 불가. 지금 못 받는 건 동일 취급 (나중에 받으려면 재분석).
+    판정 입력은 enrich 구조 표식만 (문자열 금지).
     """
     try:
         if not isinstance(e, dict):
             return False
-        if str(e.get("live_state") or "") == "live":
+        if str(e.get("live_state") or "") in ("live", "upcoming"):
             return True
         return bool(e.get("unreachable"))
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 활성
@@ -1445,10 +1446,11 @@ class MainWindow(QMainWindow):
                 vids = _batch_selected_videos(batch)
             except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백
                 vids = []
-            # [T-2] 고정-비활성 실행 제외 — 진행중 live·도달 불가.
+            # [T-2] 고정-비활성 실행 제외 — 진행중 live·예정·도달 불가.
             # 목록 표시는 유지, 실행에서만 뺀다. 중첩 전개內 live는
             # 표식 없어 경계 밖 (그대로 받는다).
             _excluded_live = 0
+            _excluded_upcoming = 0
             _excluded_dead = 0
             try:
                 _flagged: dict = {}
@@ -1458,6 +1460,8 @@ class MainWindow(QMainWindow):
                     _ls = str(_e.get("live_state") or "")
                     if _ls == "live":
                         _flagged[str(_e.get("url"))] = "live"
+                    elif _ls == "upcoming":
+                        _flagged[str(_e.get("url"))] = "upcoming"
                     elif bool(_e.get("unreachable")):
                         _flagged[str(_e.get("url"))] = "dead"
                 if _flagged:
@@ -1466,6 +1470,8 @@ class MainWindow(QMainWindow):
                         _f = _flagged.get(str(_u or ""))
                         if _f == "live":
                             _excluded_live += 1
+                        elif _f == "upcoming":
+                            _excluded_upcoming += 1
                         elif _f == "dead":
                             _excluded_dead += 1
                         else:
@@ -1473,7 +1479,7 @@ class MainWindow(QMainWindow):
                     vids = _kept
             except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
                 pass
-            if _excluded_live or _excluded_dead:
+            if _excluded_live or _excluded_upcoming or _excluded_dead:
                 try:
                     from minint.core.diagnostics import log_emitter_service as _le
                     from minint.core.diagnostics import raw_log_handler as _raw
@@ -1481,6 +1487,8 @@ class MainWindow(QMainWindow):
                     _bits = []
                     if _excluded_live:
                         _bits.append(f"live {_excluded_live} excluded")
+                    if _excluded_upcoming:
+                        _bits.append(f"upcoming {_excluded_upcoming} excluded")
                     if _excluded_dead:
                         _bits.append(f"{_excluded_dead} unreachable")
                     _msg = " · ".join(_bits) + " (single input)"
@@ -1500,7 +1508,7 @@ class MainWindow(QMainWindow):
                     pass
             if not vids:
                 # 전원 제외면 토글 폴백 금지 — 빈손 분석으로 엉뚱한 카드가 난다.
-                if _excluded_live or _excluded_dead:
+                if _excluded_live or _excluded_upcoming or _excluded_dead:
                     return
                 try:
                     self.toggle_download()

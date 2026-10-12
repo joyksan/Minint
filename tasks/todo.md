@@ -206,7 +206,8 @@ uv run ruff check minint/ scripts/ tests/
 - [x] **T-4 enrich LIVE 표기** (완료 `3b870ce` — 필드명 `live_state`, kind 아님):
   probe가 `is_live`를 보면 기록. ENTRY 표는 dim video행으로 표시.
   길이 미상.
-- [ ] **T-5 UPCOMING 표기** (미결): 플리 내 예정행, 보여주고 체크 해제는 사용자 몫案.
+- [x] **T-5 UPCOMING 표기** (완료): live와 동일 취급 — 고정-비활성 + 실행 제외.
+  나중에 받으려면 재분석. `upcoming N excluded` 토큰.
 - [ ] **T-6 releases류 전개 상한** (미결): Tab 다수 전개 폭증에 깊이/행수 상한 여부.
 - [ ] **T-7 표시/라우팅 live 불일치** (별건 보고·미결): 종료 live가 표시 경로(`_yt_kind_from_info`)에선
   LIVE, 신SSOT(`resolve_live_state`)에선 over. T와 분리.
