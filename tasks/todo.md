@@ -236,6 +236,15 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
 - [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
 - [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.
+- [ ] **T-22 포함관계 정규화** (기록만): `is_live` 폴백 제거, 5상태 포함집합 판정.
+  `live_status` 없음 → 무조건 unknown. `was_live` 불리언은 증거비트 별도.
+- [ ] **T-23 정규화 중복 해소** (기록만): 동일 플래그를 `resolve_live_state`·
+  `_yt_kind_from_info`·`detect_content_type`·`build_target` 4곳이 따로 해석 중
+  (was_live → over·live·video 제각각 실측). YT 파서 어휘는 yt-dlp 원문 그대로고
+  정규화는 우리 몫 — 1곳(`resolve` + 증거비트 + 용기 정규화)으로 수렴.
+  용기 정규화(`normalize_container`)는 T-24.
+- [ ] **T-24 용기 정규화** (기록만): video|shorts|Playlist|clip 단일 함수.
+  ENTRY 표시 먼저 → 폴더·개수 나중.
 
 ### 결정 로그 (2026-10-11 세션 — 원칙 충돌 시 이 목록이 최신 진실)
 
