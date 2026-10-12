@@ -152,7 +152,8 @@ class TestYouTubeMetadataSSOT:
         """[소거법 1순위] 라이브 플래그가 media_type보다 먼저다.
 
         종료된 라이브의 VOD 재방송이 media_type='video'로 주어질 수 있어
-        media_type만 보면 vod로 빠진다. 라이브 여부가 우선이다.
+        media_type만 보면 vod로 빠진다. 끝난 방송은 STREAMED로 표기한다
+        (T-7 — LIVE 아님, VOD 폴백 아님).
         """
         live_info = {
             "id": "abc",
@@ -164,7 +165,7 @@ class TestYouTubeMetadataSSOT:
         }
         assert detect_log_content_kind(
             "https://www.youtube.com/watch?v=abc", live_info
-        ) == "live"
+        ) == "streamed"
 
     def test_duration_is_not_used_as_threshold(self):
         """[계약] duration 임계값으로 판정하지 않는다.
@@ -491,3 +492,43 @@ class TestDetectContentType:
 
     def test_unknown(self):
         assert detect_content_type("https://example.com/video") == "video"
+
+
+class TestStreamedDisplayKind:
+    """[T-7] 종료 YT live 표시 — 라우팅(VOD)과 분리, STREAMED 표기, 폴백 없음."""
+
+    def test_was_live_displays_streamed(self):
+        assert detect_log_content_kind(
+            "https://www.youtube.com/watch?v=x",
+            {"is_live": False, "was_live": True}) == "streamed"
+        assert detect_log_content_kind(
+            "https://www.youtube.com/watch?v=x",
+            {"is_live": False, "live_status": "was_live"}) == "streamed"
+
+    def test_ongoing_live_still_live(self):
+        assert detect_log_content_kind(
+            "https://www.youtube.com/watch?v=x",
+            {"is_live": True, "live_status": "is_live"}) == "live"
+
+    def test_streamed_roles_mapped(self):
+        import re
+
+        from minint.ui.log_console import _role_color
+        from minint.ui.task_card_text import _KIND_ROLE
+        from minint.ui.theme import LOG_COLOR_KIND_STREAMED
+
+        assert re.fullmatch(r"#[0-9a-fA-F]{6}", LOG_COLOR_KIND_STREAMED)
+        assert _KIND_ROLE["STREAMED"] == "kind_streamed"
+        assert _role_color("kind_streamed") == LOG_COLOR_KIND_STREAMED
+
+    def test_entry_live_row_tints_teal(self):
+        """목록 잔류 live행은 틸 틴트 — 비활성 dim과 합성."""
+        from minint.core.media import format_entry_table
+
+        _, _, spans = format_entry_table(
+            [{"title": "L", "kind": "video", "url": "u1", "live_state": "live"},
+             {"title": "V", "kind": "video", "url": "u2"}],
+            checked={1}, focus=1)
+        flat = [(t, r) for line in spans for (t, r) in (line or [])]
+        assert any(r == "kind_streamed_dim" for _, r in flat)
+        assert any(r == "accent" for _, r in flat)

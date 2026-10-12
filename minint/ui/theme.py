@@ -163,6 +163,7 @@ QLabel[tuiRole="card-dim"] {{ color: #808592; }}
 QLabel[tuiRole="card-struct"] {{ color: #5f6a72; }}
 QLabel[tuiRole="kind-vod"] {{ color: #7aa2f7; }}
 QLabel[tuiRole="kind-live"] {{ color: #00d8b4; }}
+QLabel[tuiRole="kind-streamed"] {{ color: #41a7b3; }}
 QLabel[tuiRole="kind-shorts"] {{ color: #ce9178; }}
 """
 
@@ -272,6 +273,9 @@ LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재�
 # 이사간 뒤 빈 자리다 (2026-10-10 사용자 지정).
 LOG_COLOR_KIND_SHORTS = "#ce9178"  # 주황 — SHORTS 전용
 LOG_COLOR_KIND_LIVE = "#00D8B4"  # 민트 — LIVE 전용 (on-air)
+LOG_COLOR_KIND_STREAMED = "#41A7B3"  # 테일틸 — STREAMED 전용 (종료 live 아카이브)
+# [2026-10-11 사용자 지정] VOD 파랑(#7AA2F7)과 LIVE 민트(#00D8B4) 사이.
+# 치지직·유튜브 동일 공식. 비활성 live행 틴트도 이 색.
 LOG_COLOR_KIND_PLAYLIST = "#b4a7ff"  # 연보라 — Playlist 전용 (ID 에서 이관)
 LOG_COLOR_KIND_AUDIOONLY = "#e8a7c3"  # 핑크 — Audio only 모드 전용 (A-1)
 

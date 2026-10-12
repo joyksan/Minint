@@ -520,6 +520,7 @@ def format_analysis_card_spans(
         "SHORTS": "kind_shorts",
         "CLIP": "kind_shorts",
         "LIVE": "kind_live",
+        "STREAMED": "kind_streamed",
         "PLAYLIST": "kind_playlist",
     }.get(kind, "accent" if kind == "VOD" else "subtle")
     spans.append((f"{kind}  ", kind_role))
@@ -1252,8 +1253,18 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         # 아니라 `_dim` 접미사로 렌더가 base색을 낮춘다. dim/subtle은
         # 이미 낮으므로 그대로. 포커스 마커는 선택과 무관하게 유지.
         on = i in sel
-        base_kind = {"Playlist": "kind_playlist", "shorts": "kind_shorts"}.get(
-            kind, "accent")
+        # [종료 live 틴트] streamed로 승격 안 된 목록행(live 표식)은 틸로 —
+        # 비활성 dim과 합성된다 (`kind_streamed_dim` 자동). unreachable 등
+        # 다른 비활성은 기존 dim 그대로.
+        try:
+            _live_row = str((e or {}).get("live_state") or "") == "live"
+        except Exception:  # noqa: BLE001 — 판정 실패 시 기존 매핑
+            _live_row = False
+        if _live_row:
+            base_kind = "kind_streamed"
+        else:
+            base_kind = {"Playlist": "kind_playlist", "shorts": "kind_shorts"}.get(
+                kind, "accent")
         mark_role = "check" if on else "check_dim"
         num_role = "value" if on else "value_dim"
         kind_role = base_kind if on else base_kind + "_dim"

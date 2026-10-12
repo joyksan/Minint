@@ -1,10 +1,9 @@
 ### content_type.py - 콘텐츠 종류 판정 (VOD/Live/Clip/Shorts/Playlist 등)
 import re
 
-# [v3.13.0 BUG-18] YouTube 라이브 상태 값.
-# [실측] 종료된 라이브 VOD는 live_status='was_live' / was_live=True 로 구분된다.
+# [v3.13.0 BUG-18] YouTube 라이브 상태 값 (실측 기록).
 #   is_live / is_upcoming → 진행 중, was_live → 끝난 라이브의 다시보기.
-_YT_LIVE_STATUS = {"is_live", "is_upcoming", "was_live"}
+# [T-7] 판정은 아래에서 직접 열거한다 (진행/종료 분리).
 
 # [v3.13.0] YouTube 채널 탭 경로 — yt-dlp는 채널 URL을 탭 단위로 확장해
 # webpage_url에 '/videos' '/streams' '/playlists' 를 붙인다(실측 확인).
@@ -77,11 +76,15 @@ def _yt_kind_from_info(info: dict) -> str | None:
     # 1. 라이브 소거 (가장 강한 플래그)
     if info.get("is_live"):
         return "live"
+    # [T-7] 종료 live는 아카이브 — LIVE 표기 금지, 폴백도 없음.
+    # 라우팅(ContentKind 별개)은 VOD로 가고, 표기는 STREAMED로 남는다.
     if info.get("was_live"):
-        return "live"
+        return "streamed"
     ls = str(info.get("live_status") or "").strip().lower()
-    if ls in _YT_LIVE_STATUS:
+    if ls in ("is_live", "is_upcoming"):
         return "live"
+    if ls == "was_live":
+        return "streamed"
 
     # 2. 재생목록/채널 소거 — _type이 playlist로 뭉쳐 있어 탭 경로로 분리
     itype = str(info.get("_type") or "").strip().lower()

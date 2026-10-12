@@ -210,8 +210,9 @@ uv run ruff check minint/ scripts/ tests/
   나중에 받으려면 재분석. `upcoming N excluded` 토큰.
 - [x] **T-6 releases류 전개 상한** (기각→현행 유지): 비용 선형(탭당 ~1초·병렬4) +
   깊이 1 구조 상한(중첩 재전개 없음). 개수 상한은 숨김에 준해서 안 둠.
-- [ ] **T-7 표시/라우팅 live 불일치** (별건 보고·미결): 종료 live가 표시 경로(`_yt_kind_from_info`)에선
-  LIVE, 신SSOT(`resolve_live_state`)에선 over. T와 분리.
+- [x] **T-7 표시/라우팅 live 불일치** (완료): 종료 YT live 표시 STREAMED
+  (틸 `#41A7B3`, VOD 폴백 없음). 라우팅은 기존대로 VOD. 목록 잔류 live행은
+  틸 틴트 (`kind_streamed_dim` 자동 합성). 치지직 종료→VOD 전환은 실측 후 별건.
 - [ ] **T-8 ensure 메모이제이션** (미결): gate ensure 중복 해소 (gate#1+#2 verbatim 반복,
   느린 회선 48초 실측). 세션 내 resolve 결과 메모 + 실패 시 무효화.
 - [x] **T-10 enrich 전행 분모** (완료 `6a670ca`): 길이 확정행 즉시 완료 틱.

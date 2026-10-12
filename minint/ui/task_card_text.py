@@ -183,6 +183,7 @@ _KIND_ROLE = {
     "SHORTS": "kind_shorts",
     "CLIP": "kind_shorts",
     "LIVE": "kind_live",
+    "STREAMED": "kind_streamed",
     "PLAYLIST": "kind_playlist",
 }
 
