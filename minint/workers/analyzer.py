@@ -454,6 +454,9 @@ class AnalyzeWorker(QThread):
                 jobs.append(("expand", url))
             elif not isinstance(e.get("duration"), (int, float)):
                 jobs.append(("probe", e))
+            else:
+                # [전수 분모] 길이 확정행도 즉시 완료 1틱 — 다중은 전행 n/m.
+                jobs.append(("instant", e))
         if not jobs:
             return {}
         total = len(jobs)
@@ -503,6 +506,8 @@ class AnalyzeWorker(QThread):
                 return
             if kind == "expand":
                 out[ref] = self._expand_one_playlist(ref)
+            elif kind == "instant":
+                pass  # 길이 확정 — 네트워크 없이 완료 틱만.
             else:
                 self._probe_one_duration(ref)
             report()

@@ -73,6 +73,32 @@ def test_enrich_ticks_share_single_slot():
     )
 
 
+def test_enrich_counts_all_rows():
+    """길이 확정행도 분모 포함·즉시 완료 — 다중은 전행 n/m."""
+    from unittest.mock import patch
+
+    w, _mod = _worker()
+    entries = [
+        {"title": "V1", "url": "https://youtu.be/aaa111BBB22", "duration": 60},
+        {"title": "V2", "url": "https://youtu.be/bbb222CCC33"},
+        {"title": "V3", "url": "https://youtu.be/ccc333DDD44", "duration": 120},
+    ]
+    seen: list = []
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+
+    with patch.object(
+        raw_mod, "raw", lambda tag, ev, **k: seen.append((ev.msg, k))
+    ):
+        w._enrich_entries(entries)
+    assert len(seen) == 4, seen
+    assert {m for m, _ in seen} == {
+        "analyzing... (0/3)",
+        "analyzing... (1/3)",
+        "analyzing... (2/3)",
+        "analyzing... (3/3)",
+    }
+
+
 def test_clear_removes_progress_slot():
     """종료 정리는 analysis-progress 컴포넌트를 제거한다."""
     from minint.ui.main_window import MainWindow
