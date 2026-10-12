@@ -778,9 +778,13 @@ def _batch_failure_reason(members: list[DownloadTask]) -> str:
 
 
 def batch_noop(bstate: TaskState, has_failed: bool) -> frozenset[str]:
-    """배치 무반응 집합 — [R]은 실패 멤버 있을 때만 산다."""
+    """배치 무반응 집합 — [R]은 완주 후에만 산다 (다운 중 잠금).
+
+    실패 유무와 무관 — 완주 후 재시작은 전체 재기동(수신済み 스킵)이라
+    실패분이 없어도 [R]이 산다. has_failed 인자는 호출부 호환용으로 유지.
+    """
     noop = set()
-    if not has_failed:
+    if bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
         noop.add("retry")
     return frozenset(noop)
 

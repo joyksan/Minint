@@ -268,6 +268,16 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
             return "STREAMED"
     except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
         pass
+    # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].
+    # 용기(낱영상)는 아는 사실, 존재·생방송·가용성은 모름 — 색은 그대로
+    # (의심은 종류가 아니라 표시만). 비활성행은 dim이 이미 말하므로 제외.
+    try:
+        if (kind == "video" and not _entry_is_disabled(e)
+                and not isinstance((e or {}).get("duration"), (int, float))
+                and "live_state" not in (e or {})):
+            return "video?"
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 원 kind
+        pass
     return kind
 
 
@@ -1607,20 +1617,21 @@ class MainWindow(QMainWindow):
                 except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
                     pass
         elif action == "retry":
-            failed = [t.url for t in members if t.state == TaskState.FAILED and t.url]
-            if not failed:
-                return
+            # [완주 후 전체 재기동] 실패분만이 아니라 멤버 전원 — 수신済み는
+            # 시작부 프리필터가 스킵한다. 다운 중 호출은 noop이 막는다.
             # 수동 재시도가 예약 대기를 대체한다 (이중 기동 방지).
             try:
                 self.download_coord._cancel_retry_waits(batch_id)
             except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
                 pass
             try:
-                if len(failed) == 1:
-                    self.action_bar.url_input.setText(failed[0])
-                    self.toggle_download()
-                else:
-                    self._open_batch_entry(list(failed))
+                _all_urls = [t.url for t in members if t.url]
+                if not _all_urls:
+                    return
+                self._start_download(
+                    _all_urls, getattr(batch, "v_id", None) or "auto",
+                    getattr(batch, "a_id", None) or "auto",
+                )
             except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
                 pass
         elif action == "select":

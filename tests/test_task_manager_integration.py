@@ -575,18 +575,22 @@ class TestBatchActionDispatch:
         )
         return win.task_manager.get_batch(bid), tasks
 
-    def test_retry_multi_opens_batch_entry(self, win, qapp) -> None:
+    def test_retry_multi_restarts_all(self, win, qapp) -> None:
         batch, _members = self._failed_batch(win, qapp)
-        with patch.object(win, "_open_batch_entry") as m:
+        with (
+            patch.object(win, "_start_download") as m_start,
+            patch.object(win, "_open_batch_entry") as m_entry,
+        ):
             win._on_batch_action("retry", batch.batch_id)
             qapp.processEvents()
-        assert m.call_count == 1
-        assert sorted(m.call_args[0][0]) == [
+        assert m_entry.call_count == 0
+        assert m_start.call_count == 1
+        assert sorted(m_start.call_args[0][0]) == [
             "https://youtu.be/bact_0",
             "https://youtu.be/bact_1",
         ]
 
-    def test_retry_single_sets_input_and_toggles(self, win, qapp) -> None:
+    def test_retry_single_restarts_directly(self, win, qapp) -> None:
         from minint.core.task_model import DownloadTask, TaskState
 
         t = DownloadTask(
@@ -597,14 +601,16 @@ class TestBatchActionDispatch:
         with (
             patch.object(win, "toggle_download") as m_toggle,
             patch.object(win, "_open_batch_entry") as m_entry,
+            patch.object(win, "_start_download") as m_start,
         ):
             win._on_batch_action("retry", bid)
             qapp.processEvents()
-        assert win.action_bar.url_input.text() == "https://youtu.be/bact_only"
-        assert m_toggle.call_count == 1
+        assert m_start.call_count == 1
+        assert m_start.call_args[0][0] == ["https://youtu.be/bact_only"]
+        assert m_toggle.call_count == 0
         assert m_entry.call_count == 0
 
-    def test_retry_without_failed_does_nothing(self, win, qapp) -> None:
+    def test_retry_finished_restarts_all(self, win, qapp) -> None:
         from minint.core.task_model import DownloadTask, TaskState
 
         t = DownloadTask(
@@ -612,14 +618,12 @@ class TestBatchActionDispatch:
         )
         win.task_manager.add_task(t, auto_start=False)
         bid = win.task_manager.create_batch([t.task_id], title="완료묶음")
-        with (
-            patch.object(win, "toggle_download") as m_toggle,
-            patch.object(win, "_open_batch_entry") as m_entry,
-        ):
+        with patch.object(win, "_start_download") as m_start:
             win._on_batch_action("retry", bid)
             qapp.processEvents()
-        assert m_toggle.call_count == 0
-        assert m_entry.call_count == 0
+        # 완주 후 재시작 = 전체 재기동 (수신済み는 시작부 프리필터가 스킵).
+        assert m_start.call_count == 1
+        assert m_start.call_args[0][0] == ["https://youtu.be/bact_ok"]
 
     def test_sel_opens_batch_entry(self, win, qapp) -> None:
         batch, _members = self._failed_batch(win, qapp)

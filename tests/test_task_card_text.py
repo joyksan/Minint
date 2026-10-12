@@ -380,8 +380,13 @@ class TestBatchCard:
     def test_batch_noop(self) -> None:
         from minint.ui.task_card_text import batch_noop
 
+        # 다운 중 잠금 — 실패 유무 무관.
         assert "retry" in batch_noop(TaskState.DOWNLOADING, False)
+        assert "retry" in batch_noop(TaskState.DOWNLOADING, True)
+        assert "retry" in batch_noop(TaskState.PAUSED, True)
+        # 완주 후 [R] 전체 재기동 — 실패 없어도 산다.
         assert "retry" not in batch_noop(TaskState.FAILED, True)
+        assert "retry" not in batch_noop(TaskState.FINISHED, False)
         # [③] 전체완료 [>] play는 폴더로 간다 — 무반응이 아니다.
         assert "play" not in batch_noop(TaskState.FINISHED, False)
         assert "play" not in batch_noop(TaskState.DOWNLOADING, False)
