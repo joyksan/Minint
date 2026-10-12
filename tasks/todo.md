@@ -213,8 +213,8 @@ uv run ruff check minint/ scripts/ tests/
 - [x] **T-7 표시/라우팅 live 불일치** (완료): 종료 YT live 표시 STREAMED
   (틸 `#41A7B3`, VOD 폴백 없음). 라우팅은 기존대로 VOD. 목록 잔류 live행은
   틸 틴트 (`kind_streamed_dim` 자동 합성). 치지직 종료→VOD 전환은 실측 후 별건.
-- [ ] **T-8 ensure 메모이제이션** (미결): gate ensure 중복 해소 (gate#1+#2 verbatim 반복,
-  느린 회선 48초 실측). 세션 내 resolve 결과 메모 + 실패 시 무효화.
+- [x] **T-8 ensure 메모이제이션** (완료): `_fetch_latest` 성공분 TTL 600초
+  프로세스 메모. 실패 미캐시. 지역 판정·삭제 heal 그대로. 부팅時は 빈손.
 - [x] **T-10 enrich 전행 분모** (완료 `6a670ca`): 길이 확정행 즉시 완료 틱.
   다중은 전행 n/m, 낱영상 영향 없음.
 - [x] **T-11 틱 공존·실패 1패스** (완료 `82f4544`): `analyzing... · (n/m) · Ns`

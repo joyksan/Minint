@@ -28,6 +28,11 @@ from minint.infra.provisioning.resolver import (
     filter_assets,
 )
 
+# [T-8] resolve 메모 저장소 — 프로세스 전역 (Planner 인스턴스는 호출마다
+# 새로 생겨 인스턴스 캐시가 무용하다). _DEPS_INTEGRITY_CACHE 선례와 동일.
+_RESOLVE_MEMO: dict = {}
+_RESOLVE_MEMO_TTL = 600.0
+
 
 @dataclass
 class ProvisionPlan:
@@ -69,6 +74,31 @@ class Planner:
         self.log = log_func
         # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
         self.overlay_root = Path(config.yt_dlp_package_dir())
+
+    async def _fetch_latest_memoized(self, name: str, spec):
+        """resolve 메모 — 세션 내 gate 반복 resolve의 네트워크 중복 제거 (T-8).
+
+        fetch 성공분만 TTL 600초. 실패는 캐시 안 함 (회복 시 즉시 재시도).
+        지역 판정(`_needs_provision`·무결성)은 매번 그대로 돈다 —
+        삭제 heal은 네트워크 없이도 동작한다. 릴리스 주기(일 단위) 대비
+        TTL 내 신버전 미감지는 10분 지연에 불과하다 (부팅時は 캐시 빈손).
+        """
+        try:
+            hit = _RESOLVE_MEMO.get((name, getattr(spec, "channel", "stable")))
+            if hit is not None:
+                _at, _val = hit
+                if time.monotonic() - _at < _RESOLVE_MEMO_TTL:
+                    return _val
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 fetch
+            pass
+        val = await self._fetch_latest(spec)
+        try:
+            if val and val[0] and val[1]:
+                _RESOLVE_MEMO[(name, getattr(spec, "channel", "stable"))] = (
+                    time.monotonic(), val)
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
+        return val
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
@@ -518,7 +548,8 @@ class Planner:
             if spec.channel != channel:
                 continue
 
-            latest_ver, latest_url, sha256, mirror_name, archive_type = await self._fetch_latest(spec)
+            latest_ver, latest_url, sha256, mirror_name, archive_type = \
+                await self._fetch_latest_memoized(name, spec)
             if not latest_ver or not latest_url:
                 self._emit(
                     "DEPS", "WARN", name.upper(), "no mirror resolved",
