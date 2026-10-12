@@ -285,10 +285,62 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
     return kind
 
 
+def _stale_enrich_rows(batch) -> list[dict]:
+    """재검사 대상행 — 미검증·실패·상태변화 가능행만. (순수, Qt 무의존)
+
+    - video행: 길이도 probe 표식도 없음 → 미검증.
+    - unreachable행: 부활 확인 (재시도 1회분).
+    - Playlist행: 전개분 없음 → 미전개.
+    - live/upcoming행: 상태 전이(live→종료) 확인.
+    - chzzk-live행: API 재확인 (安価).
+    - chzzk其他행·종료(ended)행·검증済み행: 제외 (불변).
+    """
+    try:
+        from minint.workers.txt_enrich import is_chzzk_row
+    except Exception:  # noqa: BLE001 — 임포트 실패 시 빈손
+        return []
+    try:
+        entries = list(getattr(batch, "entries", None) or [])
+        expanded = getattr(batch, "expanded", None) or {}
+    except Exception:  # noqa: BLE001 — 조회 실패 시 빈손
+        return []
+    out = []
+    for e in entries:
+        try:
+            if not isinstance(e, dict):
+                continue
+            u = str(e.get("url") or "")
+            if not u:
+                continue
+            if is_chzzk_row(u):
+                if "/live/" in u.lower():
+                    out.append(e)
+                continue
+            if bool(e.get("unreachable")):
+                out.append(e)
+                continue
+            _ls = str(e.get("live_state") or "")
+            if _ls in ("live", "upcoming"):
+                out.append(e)
+                continue
+            if _ls == "ended":
+                continue
+            if str(e.get("kind") or "") == "Playlist":
+                if u not in (expanded or {}):
+                    out.append(e)
+                continue
+            if (not isinstance(e.get("duration"), (int, float))
+                    and "live_state" not in e):
+                out.append(e)
+        except Exception:  # noqa: BLE001, S110 — 행 실패 무시
+            continue
+    return out
+
+
 def _txt_pseudo_entries(urls: list) -> list[dict]:
     """TXT 행 → enrich 입력. ie_key(워커용)+kind(표시·폴더용) 동시 기재.
 
-    제목은 입력 원문 — 실측 제목은 다운로드時 기존 백필이 채운다.
+    제목은 공란 유지 — tick_title 백필이 실측 제목을 채운다.
     판정은 URL 형상만 (네트워크 없음). 행 순서는 파일 순서 유지.
     """
     try:
@@ -392,6 +444,8 @@ class MainWindow(QMainWindow):
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
         self._txt_enrichers: dict = {}
         self._txt_enrich_active: set = set()
+        # enrich 완료 후 연쇄 콜백 — [R] 재시작 연쇄용 (1회 소비).
+        self._txt_after: dict = {}
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -1462,12 +1516,51 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
                 pass
 
+    def _restart_batch_download(self, batch, refresh_first: bool = True) -> None:
+        """배치 전체 재기동 — 수신済み는 시작부 프리필터가 스킵한다.
+
+        refresh_first면 stale행 enrich를 먼저 돌리고 완료 후 기동한다
+        ([R] 1회에 스냅샷 교체 + 재기동 연쇄). stale 없으면 즉시 기동.
+        수동 재시도가 예약 대기를 대체한다 (이중 기동 방지).
+        """
+        try:
+            tm = getattr(self, "task_manager", None)
+            _bid = getattr(batch, "batch_id", "")
+            members = tm.batch_members(_bid) if tm is not None else []
+        except Exception:  # noqa: BLE001 — 조회 실패 시 중단
+            return
+        if refresh_first:
+            try:
+                if _stale_enrich_rows(batch):
+                    self._start_txt_enrich(
+                        _bid, stale_only=True,
+                        _after=lambda _b=batch: self._restart_batch_download(
+                            _b, refresh_first=False))
+                    return
+            except Exception:  # noqa: BLE001, S110 — 판정 실패 시 즉시 기동
+                pass
+        try:
+            self.download_coord._cancel_retry_waits(_bid)
+        except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+            pass
+        try:
+            _all_urls = [t.url for t in members if t.url]
+            if not _all_urls:
+                return
+            self._start_download(
+                _all_urls, getattr(batch, "v_id", None) or "auto",
+                getattr(batch, "a_id", None) or "auto",
+            )
+        except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
+            pass
+
     def _on_batch_action(self, action: str, batch_id: str) -> None:
         """배치 카드 액션 — 배치 스코프로 단일 카드와 같은 규칙을 적용한다.
 
         [x]는 상태로 갈린다: 진행·일시정지 중이면 워커 중단, 끝나면
-        멤버 제거 + 카드 마감. [R]은 실패 멤버만 새 줄에 스폰한다.
+        멤버 제거 + 카드 마감. [R]은 완주 후 전체 재기동한다.
         """
+        tm = getattr(self, "task_manager", None)
         tm = getattr(self, "task_manager", None)
         if tm is None:
             return
@@ -1636,21 +1729,9 @@ class MainWindow(QMainWindow):
         elif action == "retry":
             # [완주 후 전체 재기동] 실패분만이 아니라 멤버 전원 — 수신済み는
             # 시작부 프리필터가 스킵한다. 다운 중 호출은 noop이 막는다.
-            # 수동 재시도가 예약 대기를 대체한다 (이중 기동 방지).
-            try:
-                self.download_coord._cancel_retry_waits(batch_id)
-            except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-                pass
-            try:
-                _all_urls = [t.url for t in members if t.url]
-                if not _all_urls:
-                    return
-                self._start_download(
-                    _all_urls, getattr(batch, "v_id", None) or "auto",
-                    getattr(batch, "a_id", None) or "auto",
-                )
-            except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
-                pass
+            # 스냅샷이 stale하면(미검증·실패·상태변화 행) enrich 먼저 —
+            # [R] 1회에 스냅샷 교체 + 재기동을 연쇄한다.
+            self._restart_batch_download(batch, refresh_first=True)
         elif action == "select":
             # [목록 ENTRY] 배치 보유 entries로 연다 (제목·시간 보존).
             # 없으면(구 배치) 멤버 URL로 폴백한다.
@@ -2364,11 +2445,14 @@ class MainWindow(QMainWindow):
             pass
 
     # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
-    def _start_txt_enrich(self, batch_id: str) -> None:
-        """TXT enrich 기동 — (0/m) 선행 후 백그라운드 enrich.
+    def _start_txt_enrich(self, batch_id: str, stale_only: bool = False,
+                          _after=None) -> None:
+        """enrich 기동 — (0/m) 선행 후 백그라운드 enrich.
 
         분모는 줄 수라 공짜다. 헤드는 이미 landed, 완료 시 refresh한다
         (재시드 아님). 중복 기동이면旧 워커를 먼저 멈춘다.
+        stale_only면 재검사 대상행만 (`_stale_enrich_rows`) — [R] 연쇄용.
+        _after가 있으면 완료 후 1회 호출한다 (재시작 연쇄).
         """
         from minint.core.diagnostics import log_emitter_service as _le
         from minint.core.diagnostics import raw_log_handler as _raw
@@ -2389,14 +2473,32 @@ class MainWindow(QMainWindow):
         # [chzzk 우회] yt-dlp probe가 chzzk custom 경로를 못 풀어
         # 전원 unreachable 오표식된다. T-18 API enrich까지 껍데기 유지·활성.
         # 분모는 enrich 대상만 (치지직행 제외).
-        driven = [e for e in entries
+        # stale_only([R] 연쇄): 재검사 대상행만 — 나머지는 스냅샷 고정 존중.
+        if stale_only:
+            targets = _stale_enrich_rows(batch)
+        else:
+            targets = entries
+        driven = [e for e in targets
                   if isinstance(e, dict)
                   and not is_chzzk_row(e.get("url") or "")]
-        if not driven:
+        _has_chz_live = any(
+            isinstance(e, dict)
+            and is_chzzk_row(str(e.get("url") or ""))
+            and "/live/" in str(e.get("url") or "").lower()
+            for e in targets)
+        if not driven and not _has_chz_live:
             return
         self._stop_txt_enrich(batch_id)
         worker = TxtEnrichWorker(
-            batch_id, entries, getattr(self, "cfg", None) or {})
+            batch_id, targets, getattr(self, "cfg", None) or {})
+        if _after is not None:
+            try:
+                _aft = getattr(self, "_txt_after", None)
+                if _aft is None:
+                    _aft = self._txt_after = {}
+                _aft[batch_id] = _after
+            except Exception:  # noqa: BLE001, S110 — 연쇄 등록 실패 무시
+                pass
         worker.finished_enrich.connect(self._on_txt_enrich_finished)
         try:
             _regs = getattr(self, "_txt_enrichers", None)
@@ -2460,6 +2562,16 @@ class MainWindow(QMainWindow):
             )
         except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
             pass
+        # [R] 연쇄 — 등록된 1회 콜백을 소비한다.
+        try:
+            _cb = getattr(self, "_txt_after", {}).pop(batch_id, None)
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            _cb = None
+        if callable(_cb):
+            try:
+                _cb()
+            except Exception:  # noqa: BLE001, S110 — 연쇄 실패 무시
+                pass
 
     def _stop_txt_enrich(self, batch_id: str) -> None:
         """드라이버 중단 — 최대 probe 1회 뒤 스레드가 스스로 끝난다."""
@@ -2467,6 +2579,10 @@ class MainWindow(QMainWindow):
             worker = getattr(self, "_txt_enrichers", {}).pop(batch_id, None)
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
             worker = None
+        try:
+            getattr(self, "_txt_after", {}).pop(batch_id, None)
+        except Exception:  # noqa: BLE001, S110 — 연쇄 파기 실패 무시
+            pass
         try:
             getattr(self, "_txt_enrich_active", set()).discard(batch_id)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시

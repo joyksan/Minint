@@ -279,3 +279,104 @@ def test_driver_resolves_chzzk_lives(monkeypatch):
     assert "live_state" not in failed
     assert failed["title"] == ""
     w.deleteLater()
+
+
+def test_stale_rows_selection():
+    """재검사 대상행 선정 — 미검증·실패·상태변화행만."""
+    from types import SimpleNamespace
+
+    from minint.ui.main_window import _stale_enrich_rows
+
+    batch = SimpleNamespace(
+        entries=[
+            {"url": "https://youtu.be/done0000001", "duration": 60},
+            {"url": "https://youtu.be/new000000001"},
+            {"url": "https://youtu.be/dead00000001", "unreachable": True},
+            {"url": "https://youtu.be/live00000001", "live_state": "live"},
+            {"url": "https://youtu.be/end000000001", "live_state": "ended"},
+            {"url": "https://www.youtube.com/playlist?list=PLx",
+             "kind": "Playlist"},
+            {"url": "https://chzzk.naver.com/video/12345678"},
+            {"url": "https://chzzk.naver.com/live/abcdef1234567890abcdef12"},
+        ],
+        expanded={},
+    )
+    got = [e["url"] for e in _stale_enrich_rows(batch)]
+    assert "https://youtu.be/done0000001" not in got
+    assert "https://youtu.be/new000000001" in got
+    assert "https://youtu.be/dead00000001" in got
+    assert "https://youtu.be/live00000001" in got
+    assert "https://youtu.be/end000000001" not in got
+    assert "https://www.youtube.com/playlist?list=PLx" in got
+    assert "https://chzzk.naver.com/video/12345678" not in got
+    assert "https://chzzk.naver.com/live/abcdef1234567890abcdef12" in got
+
+
+def test_retry_chains_refresh_then_restart(qapp, monkeypatch):
+    """[R] = stale enrich 후 전체 재기동 (연쇄)."""
+    import time as _time
+
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.main_window import MainWindow
+
+    _fake_enrich(monkeypatch)
+    win = _win(qapp)
+    try:
+        tm = win.task_manager
+        t = DownloadTask(url="https://www.youtube.com/watch?v=abc12345678",
+                         state=TaskState.FINISHED)
+        tm.add_task(t, auto_start=False)
+        bid = tm.create_batch(
+            [t.task_id], title="r", source_url="s", kind="playlist",
+            platform="YOUTUBE",
+            entries=[{"title": "", "url": t.url, "kind": "video",
+                      "duration": None}],
+            expanded={}, selected=[])
+        started = []
+        monkeypatch.setattr(
+            MainWindow, "_start_download",
+            lambda self, targets, v, a: started.append(list(targets)))
+        win._on_batch_action("retry", bid)
+        # stale행 있으니 즉시 기동 없이 드라이버 등록.
+        assert started == []
+        assert bid in win._txt_enrichers
+        # 드라이버 동기 실행 → 완료 인도 → 연쇄 기동.
+        worker = win._txt_enrichers[bid]
+        worker.run()
+        deadline = _time.monotonic() + 10.0
+        while not started and _time.monotonic() < deadline:
+            qapp.processEvents()
+            _time.sleep(0.05)
+        assert started == [["https://www.youtube.com/watch?v=abc12345678"]]
+        assert bid not in win._txt_after
+    finally:
+        _close_win(qapp, win)
+
+
+def test_retry_direct_when_nothing_stale(qapp, monkeypatch):
+    """stale 없으면 즉시 전체 재기동."""
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.main_window import MainWindow
+
+    win = _win(qapp)
+    try:
+        tm = win.task_manager
+        t = DownloadTask(url="https://www.youtube.com/watch?v=abc12345678",
+                         state=TaskState.FINISHED)
+        tm.add_task(t, auto_start=False)
+        bid = tm.create_batch(
+            [t.task_id], title="r", source_url="s", kind="playlist",
+            platform="YOUTUBE",
+            entries=[{"title": "T", "url": t.url, "kind": "video",
+                      "duration": 60}],
+            expanded={}, selected=[])
+        started = []
+        monkeypatch.setattr(
+            MainWindow, "_start_download",
+            lambda self, targets, v, a: started.append(list(targets)))
+        win._on_batch_action("retry", bid)
+        qapp.processEvents()
+        assert started == [["https://www.youtube.com/watch?v=abc12345678"]]
+        assert bid not in win._txt_enrichers
+    finally:
+        _close_win(qapp, win)

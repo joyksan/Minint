@@ -232,9 +232,10 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-15 `[PRIVATE]`/`[N/A]` 태그** (T-14 선행, 합의): dim 고정 유지,
   텍스트만 구분. 색 신설 없음.
 - [ ] **T-16 죽은 행 제목 ID-only** (합의): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
-- [ ] **T-17 배치 재enrich 액션** (spec 확정): 부활 경로. 드라이버가 배치 무관이라
-  UI 배선만. 명시적 재분석만 새 스냅샷으로 교체 (수명 내 재활성 금지).
-  [R]키 정의 충돌 미결 — 현행 [R]=다운로드 재시도 vs 새 정의=스냅샷 교체.
+- [x] **T-17 배치 재enrich + `[R]` 재정의** (완료): `[R]` = stale행 enrich 후
+  전체 재기동 연쇄 (`_restart_batch_download` + `_txt_after` 1회 콜백).
+  stale 정의: 미검증·unreachable·미전개·live/upcoming/chzzk-live행.
+  다운 중 [R] 잠금은 ff33b3e 済み.
 - [x] **T-18 치지직 live행 API 라우팅** (완료): live-detail 1콜 → 제목+상태.
   OPEN→live 제외 기계, CLOSE→ended+unreachable+`[END]` 틸. VOD·클립행 껍데기 유지.
   실측済み (CLOSE+제목+재생불가).
