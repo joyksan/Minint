@@ -249,8 +249,9 @@ uv run ruff check minint/ scripts/ tests/
   (was_live → over·live·video 제각각 실측). YT 파서 어휘는 yt-dlp 원문 그대로고
   정규화는 우리 몫 — 1곳(`resolve` + 증거비트 + 용기 정규화)으로 수렴.
   용기 정규화(`normalize_container`)는 T-24.
-- [ ] **T-24 용기 정규화** (기록만): video|shorts|Playlist|clip 단일 함수.
-  ENTRY 표시 먼저 → 폴더·개수 나중.
+- [x] **T-24 용기 정규화** (완료): `normalize_container` 단일 출처
+  (video|Playlist|clip, shorts는 탭 오버레이 유지). ENTRY 표시 이행済み.
+  폴더·개수는 후속.
 
 ### 결정 로그 (2026-10-11 세션 — 원칙 충돌 시 이 목록이 최신 진실)
 

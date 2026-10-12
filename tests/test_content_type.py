@@ -570,3 +570,34 @@ class TestNoIsLiveFallback:
 
         assert IC.resolve_live_state({"is_live": True}) == "unknown"
         assert IC.resolve_live_state({"is_live": False}) == "unknown"
+
+
+class TestContainerNormalizer:
+    """[T-24] 용기 종류 단일 출처 — video|Playlist|clip."""
+
+    def test_tab_is_playlist(self):
+        from minint.pipeline.classifier_service import ItemClassifier as IC
+
+        assert IC.normalize_container(
+            "https://www.youtube.com/playlist?list=x",
+            {"ie_key": "YoutubeTab"}) == "Playlist"
+
+    def test_clip_paths(self):
+        from minint.pipeline.classifier_service import ItemClassifier as IC
+
+        assert IC.normalize_container(
+            "https://chzzk.naver.com/clips/abc", {}) == "clip"
+        assert IC.normalize_container(
+            "https://www.youtube.com/clip/abc", {}) == "clip"
+        assert IC.normalize_container(
+            "https://youtu.be/x", {"clip_id": "c1"}) == "clip"
+
+    def test_video_default_and_shorts_not_guessed(self):
+        from minint.pipeline.classifier_service import ItemClassifier as IC
+
+        assert IC.normalize_container(
+            "https://www.youtube.com/watch?v=x", {}) == "video"
+        # /shorts/ 경로로 쇼츠 추측 금지 (BUG-18).
+        assert IC.normalize_container(
+            "https://www.youtube.com/shorts/x", {}) == "video"
+        assert IC.normalize_container(None, None) == "video"

@@ -260,7 +260,9 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
 
     try:
         kind = ItemClassifier.apply_tab_kind(
-            ItemClassifier.classify_entry_kind(e), tab_url)
+            ItemClassifier.normalize_container(
+                (e or {}).get("url") or "", e),
+            tab_url)
     except Exception:  # noqa: BLE001 — 분류 실패 시 video
         kind = "video"
     try:

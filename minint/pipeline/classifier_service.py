@@ -120,11 +120,33 @@ class ItemClassifier:
         YoutubeTab이면 Playlist, 나머지는 video. 개별 URL로 쇼츠를
         추측하지 않는다 — /shorts/ 경로에 장편 VOD가 있을 수 있다(BUG-18).
         쇼츠 표기는 탭 소속에서만 온다(`apply_tab_kind`).
+        [T-24] 신규는 `normalize_container`를 쓸 것 — clip 포함 통합본.
         """
         if not entry:
             return "video"
         if str(entry.get("ie_key") or "") == "YoutubeTab":
             return "Playlist"
+        return "video"
+
+    @classmethod
+    def normalize_container(cls, url: str | None,
+                            info: Mapping[str, Any] | None = None) -> str:
+        """용기 종류 단일 출처 — "video" | "shorts" 제외 | "Playlist" | "clip".
+
+        - YoutubeTab이면 Playlist (flat 증거).
+        - clip_id 있거나 clip 경로면 clip (chzzk 클립·YT 클립).
+        - 나머지는 video. shorts는 탭 소속에서만 오므로 여기서 내지 않는다
+          (BUG-18) — `apply_tab_kind`이 뒤에 붙는다.
+        URL 추측 금지: Playlist는 ie_key 증거만, clip은 식별자·경로만 본다.
+        """
+        info = info if isinstance(info, Mapping) else {}
+        if str(info.get("ie_key") or "") == "YoutubeTab":
+            return "Playlist"
+        if info.get("clip_id"):
+            return "clip"
+        low = str(url or "").lower()
+        if "/clips/" in low or "/clip/" in low:
+            return "clip"
         return "video"
 
     @classmethod
