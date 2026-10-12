@@ -601,3 +601,23 @@ class TestContainerNormalizer:
         assert IC.normalize_container(
             "https://www.youtube.com/shorts/x", {}) == "video"
         assert IC.normalize_container(None, None) == "video"
+
+
+class TestWasEverLiveBit:
+    """[T-23] 종료 증거 비트 — over 뭉뚱그림과 분리."""
+
+    def test_bit(self):
+        from minint.pipeline.classifier_service import ItemClassifier as IC
+
+        assert IC.was_ever_live({"was_live": True}) is True
+        assert IC.was_ever_live({"live_status": "was_live"}) is True
+        assert IC.was_ever_live({"live_status": "not_live"}) is False
+        assert IC.was_ever_live({"is_live": True}) is False
+        assert IC.was_ever_live({}) is False
+        assert IC.was_ever_live(None) is False
+
+    def test_upcoming_passthrough(self):
+        from minint.core.content_type import _yt_kind_from_info
+
+        assert _yt_kind_from_info(
+            {"is_live": False, "live_status": "is_upcoming"}) == "upcoming"

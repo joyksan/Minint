@@ -91,6 +91,23 @@ class ItemClassifier:
     })
 
     @classmethod
+    def was_ever_live(cls, info: Mapping[str, Any] | None) -> bool:
+        """종료-live 증거 비트 — STREAMED 표기용 (T-23).
+
+        `live_status == "was_live"` 또는 `was_live` 참. `post_live`·
+        `not_live`는 제외한다 (처리중·일반 VOD와 섞이면 STREAMED 오표식).
+        resolve("over")와 분리된 한 비트 — 합성은 표시층 몫이다.
+        """
+        if not isinstance(info, Mapping):
+            return False
+        try:
+            if str(info.get("live_status") or "").strip().lower() == "was_live":
+                return True
+            return bool(info.get("was_live"))
+        except Exception:  # noqa: BLE001 — 판정 실패 시 거짓(안전측)
+            return False
+
+    @classmethod
     def resolve_live_state(cls, info: Mapping[str, Any] | None) -> str:
         """추출기 플래그로부터 라이브 상태를 판정한다 (SSOT).
 

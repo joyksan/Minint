@@ -382,9 +382,16 @@ class DownloadCoordinator:
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
 
-        from minint.pipeline.classifier_service import ContentKind
+        from minint.pipeline.classifier_service import ContentKind, ItemClassifier
+
+        try:
+            _info_live = ItemClassifier.resolve_live_state(
+                win.extracted_data.get("info") or {}) == "live"
+        except Exception:  # noqa: BLE001 — 판정 실패 시 기존 힌트만
+            _info_live = bool(
+                (win.extracted_data.get("info") or {}).get("is_live"))
         live_hint = len(targets) == 1 and bool(
-            (win.extracted_data.get("info") or {}).get("is_live")
+            _info_live
             or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
         )
         # [TaskCard 중복 제거] 태스크 소유 다운로드는 카드가 진행줄을 갖는다 —

@@ -244,11 +244,8 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.
 - [x] **T-22 포함관계 정규화** (완료): `is_live` 폴백 제거. `live_status` 없음 →
   무조건 unknown.
-- [ ] **T-23 정규화 중복 해소** (기록만): 동일 플래그를 `resolve_live_state`·
-  `_yt_kind_from_info`·`detect_content_type`·`build_target` 4곳이 따로 해석 중
-  (was_live → over·live·video 제각각 실측). YT 파서 어휘는 yt-dlp 원문 그대로고
-  정규화는 우리 몫 — 1곳(`resolve` + 증거비트 + 용기 정규화)으로 수렴.
-  용기 정규화(`normalize_container`)는 T-24.
+- [x] **T-23 정규화 중복 해소** (완료): 표시·힌트 3곳을 `resolve`+`was_ever_live`에
+  위임. `upcoming` 패스스루. `was_live` 증거 비트 분리.
 - [x] **T-24 용기 정규화** (완료): `normalize_container` 단일 출처
   (video|Playlist|clip, shorts는 탭 오버레이 유지). ENTRY 표시 이행済み.
   폴더·개수는 후속.

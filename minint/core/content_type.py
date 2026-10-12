@@ -35,10 +35,17 @@ def detect_content_type(url, info=None):
     if (
         info
         and isinstance(info, dict)
-        and info.get("is_live")
         and not info.get("is_playlist")
     ):
-        return "live"
+        # [T-23] 생사 판정은 정규화에 위임 — 원시 is_live 직접 독해 금지.
+        try:
+            from minint.pipeline.classifier_service import ItemClassifier
+
+            if ItemClassifier.resolve_live_state(info) == "live":
+                return "live"
+        except Exception:  # noqa: BLE001 — 판정 실패 시 하위 폴백
+            if info.get("is_live"):
+                return "live"
 
     if "youtube.com/playlist" in u or "playlist?list=" in u:
         return "playlist"
@@ -72,18 +79,31 @@ def _yt_is_channel(info: dict) -> bool:
 
 
 def _yt_kind_from_info(info: dict) -> str | None:
-    """YouTube 메타데이터에서 콘텐츠 종류를 판정한다 (URL 경로는 무시)."""
+    """YouTube 메타데이터에서 콘텐츠 종류를 판정한다 (URL 경로는 무시).
+
+    [T-23] 생사 판정은 정규화 단일 출처에 위임한다 — 원시 플래그를
+    여기서 다시 읽지 않는다. 종료 표기는 증거 비트로만 (`was_live`),
+    `over` 뭉뚱그림(not_live 포함)으로는 STREAMED를 매기지 않는다.
+    """
+    from minint.pipeline.classifier_service import ItemClassifier
+
+    try:
+        _live = ItemClassifier.resolve_live_state(info)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 하위 폴백
+        _live = "unknown"
     # 1. 라이브 소거 (가장 강한 플래그)
-    if info.get("is_live"):
+    if _live == "live":
         return "live"
+    # 예정은 VOD로 뭉뚱그리지 않는다 — 받을 수 없는 걸 받을 것처럼 말하면 안 된다.
+    if _live == "upcoming":
+        return "upcoming"
     # [T-7] 종료 live는 아카이브 — LIVE 표기 금지, 폴백도 없음.
     # 라우팅(ContentKind 별개)은 VOD로 가고, 표기는 STREAMED로 남는다.
-    if info.get("was_live"):
-        return "streamed"
-    ls = str(info.get("live_status") or "").strip().lower()
-    if ls in ("is_live", "is_upcoming"):
-        return "live"
-    if ls == "was_live":
+    try:
+        _was = ItemClassifier.was_ever_live(info)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 미표식
+        _was = False
+    if _was:
         return "streamed"
 
     # 2. 재생목록/채널 소거 — _type이 playlist로 뭉쳐 있어 탭 경로로 분리
