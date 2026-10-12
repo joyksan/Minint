@@ -518,6 +518,8 @@ class MainWindow(QMainWindow):
         self._txt_enrich_active: set = set()
         # enrich 완료 후 연쇄 콜백 — [R] 재시작 연쇄용 (1회 소비).
         self._txt_after: dict = {}
+        # [A-1] enrich 세대 — 재기동 시旧 인도 폐기 (늦은 1회차가 신 결과 덮어씀 방지).
+        self._txt_gen: dict = {}
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -2530,8 +2532,16 @@ class MainWindow(QMainWindow):
         if not driven and not _has_chz_live:
             return
         self._stop_txt_enrich(batch_id)
+        try:
+            _gen = getattr(self, "_txt_gen", None)
+            if _gen is None:
+                _gen = self._txt_gen = {}
+            gen = int(_gen.get(batch_id, 0) or 0) + 1
+            _gen[batch_id] = gen
+        except Exception:  # noqa: BLE001 — 세대 실패 시 1 (가드 무력화, 구 동작)
+            gen = 1
         worker = TxtEnrichWorker(
-            batch_id, targets, getattr(self, "cfg", None) or {})
+            batch_id, targets, getattr(self, "cfg", None) or {}, gen=gen)
         if _after is not None:
             try:
                 _aft = getattr(self, "_txt_after", None)
@@ -2566,16 +2576,24 @@ class MainWindow(QMainWindow):
             pass
         worker.start()
 
-    def _on_txt_enrich_finished(self, batch_id, entries, expanded) -> None:
+    def _on_txt_enrich_finished(self, batch_id, entries, expanded, gen=0) -> None:
         """enrich 인도 — 전개 병합 + 카드 refresh + 슬롯 정리.
 
         entries는 배치와 공유된 동일 객체라 제자리 반영済み — 대입하지
         않는다 (우회행 삭제 버그 방지). 취소분도 부분 그대로 refresh한다.
         배치가 없으면 버린다 (슬롯 잔류 포함).
+        [A-1] 세대가 현행과 다르면旧 인도로 버린다 — 슬롯·_after도
+        건드리지 않는다 (신 워커 소유).
         """
         from minint.ui.task_card_console import refresh_batch_card
         from minint.workers.txt_enrich import txt_slot_id
 
+        try:
+            _cur = int((getattr(self, "_txt_gen", None) or {}).get(batch_id, 0) or 0)
+        except Exception:  # noqa: BLE001 — 조회 실패 시 현행으로 간주
+            _cur = int(gen or 0)
+        if int(gen or 0) != _cur:
+            return
         try:
             getattr(self, "_txt_enrich_active", set()).discard(batch_id)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
@@ -2616,6 +2634,14 @@ class MainWindow(QMainWindow):
 
     def _stop_txt_enrich(self, batch_id: str) -> None:
         """드라이버 중단 — 최대 probe 1회 뒤 스레드가 스스로 끝난다."""
+        # [A-1] 세대 무효화 — 중단 후 늦게 도착한旧 인도는 버려진다.
+        try:
+            _gen = getattr(self, "_txt_gen", None)
+            if _gen is None:
+                _gen = self._txt_gen = {}
+            _gen[batch_id] = int(_gen.get(batch_id, 0) or 0) + 1
+        except Exception:  # noqa: BLE001, S110 — 무효화 실패 무시
+            pass
         try:
             worker = getattr(self, "_txt_enrichers", {}).pop(batch_id, None)
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
@@ -2627,6 +2653,16 @@ class MainWindow(QMainWindow):
         try:
             getattr(self, "_txt_enrich_active", set()).discard(batch_id)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            pass
+        # [A-1] 진행 슬롯은 중단 시점이 치운다 — 늦은旧 인도가 버려져도 잔류 없음.
+        try:
+            from minint.workers.txt_enrich import txt_slot_id
+
+            remove = getattr(getattr(self, "console", None),
+                             "remove_component", None)
+            if callable(remove):
+                remove(txt_slot_id(batch_id))
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
         if worker is None:
             return

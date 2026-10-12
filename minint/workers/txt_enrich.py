@@ -30,13 +30,14 @@ class TxtEnrichWorker(QThread):
     완료·취소 모두 finished_enrich로 인도한다 (취소는 부분 결과).
     """
 
-    finished_enrich = Signal(str, list, dict)  # batch_id, entries, expanded
+    finished_enrich = Signal(str, list, dict, int)  # batch_id, entries, expanded, gen
 
-    def __init__(self, batch_id, entries, cfg, parent=None):
+    def __init__(self, batch_id, entries, cfg, parent=None, gen=0):
         super().__init__(parent)
         from minint.workers.analyzer import AnalyzeWorker
 
         self._batch_id = str(batch_id or "")
+        self._gen = int(gen or 0)
         self._entries = entries
         self._inner = AnalyzeWorker("", cfg or {}, deep=False)
         self._inner._canceled = False
@@ -116,6 +117,7 @@ class TxtEnrichWorker(QThread):
             out = {}
         try:
             self.finished_enrich.emit(
-                self._batch_id, list(self._entries), dict(out or {}))
+                self._batch_id, list(self._entries), dict(out or {}),
+                self._gen)
         except Exception:  # noqa: BLE001, S110 — 인도 실패 무시
             pass
