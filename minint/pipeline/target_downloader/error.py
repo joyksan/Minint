@@ -30,6 +30,7 @@ _RETRYABLE_CODES = frozenset({
 # 터미널: 되돌릴 수 없음 (재시도해도 바뀌지 않는다).
 _TERMINAL_CODES = frozenset({
     ErrorCode.UNAVAILABLE,
+    ErrorCode.PRIVATE_VIDEO,
     ErrorCode.AGE_RESTRICTED,
 })
 

@@ -212,3 +212,31 @@ def test_no_tagless_raw_calls():
         for m in re.finditer(r"raw_log\.raw\(\n\s*emit_event\(", src):
             bad.append(f"{f}:{src[:m.start()].count(chr(10)) + 1}")
     assert not bad, f"tag-less raw() calls: {bad}"
+
+
+class TestPrivateSplit:
+    """[T-14] 비공개 단독 코드 — 삭제 뭉뚱그림과 분리."""
+
+    def test_private_vs_deleted(self):
+        from minint.core.diagnostics.error_log_handler import (
+            ErrorCode,
+            classify,
+        )
+
+        assert classify("ERROR: Private video").code is ErrorCode.PRIVATE_VIDEO
+        assert classify("This video is private").code is ErrorCode.PRIVATE_VIDEO
+        assert classify("private video unavailable").code is ErrorCode.PRIVATE_VIDEO
+        assert classify("Video unavailable").code is ErrorCode.UNAVAILABLE
+        assert classify("This video has been removed").code is ErrorCode.UNAVAILABLE
+
+    def test_private_summary_and_guidance(self):
+        from minint.core.diagnostics.error_log_handler import (
+            GUIDANCE_ONLY_CODES,
+            ErrorCode,
+            classify,
+        )
+
+        err = classify("ERROR: Private video")
+        assert err.code is ErrorCode.PRIVATE_VIDEO
+        assert err.code in GUIDANCE_ONLY_CODES
+        assert "private video" in err.summary()

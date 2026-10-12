@@ -72,6 +72,9 @@ class ErrorCode(str, Enum):
     PERMISSION_DENIED = "permission denied"
     # [R5] 터미널(되돌릴 수 없음) — 재시도해도 바뀌지 않는다.
     UNAVAILABLE = "unavailable"
+    # [T-14] 비공개 단독 코드 — UNAVAILABLE에서 분리. 삭제와 달리 부활 가능이라
+    # 표시([PRIVATE])와 장래 부활 재시도가 갈린다. 터미널 취급은 동일 (재시도 제외).
+    PRIVATE_VIDEO = "private video"
 
     ABORTED = "aborted"
     UNKNOWN = "unknown error"
@@ -109,6 +112,7 @@ _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.DOWNLOAD_FAILED: "retry (F12)",
     # [R5] 터미널 — 사용자가 바꿀 수 없으므로 F12 근거만 안내한다.
     ErrorCode.UNAVAILABLE: "check logs (F12)",
+    ErrorCode.PRIVATE_VIDEO: "check logs (F12)",
     ErrorCode.PORT_CONFLICT: "close port or retry",
     ErrorCode.PERMISSION_DENIED: "check folder permissions",
     ErrorCode.ABORTED: "",
@@ -132,6 +136,7 @@ GUIDANCE_ONLY_CODES = frozenset({
     ErrorCode.AGE_RESTRICTED,
     ErrorCode.AUTH_EXPIRED,
     ErrorCode.UNAVAILABLE,
+    ErrorCode.PRIVATE_VIDEO,
     ErrorCode.BROADCAST_ENDED,
     ErrorCode.UNKNOWN,
 })
@@ -201,9 +206,13 @@ _RULES: tuple[tuple[ErrorCode, tuple[str, ...]], ...] = (
         "playlist unavailable",
     )),
     # [R5] 터미널 — 되돌릴 수 없는 요청. 재시도 판정에서 제외한다.
-    (ErrorCode.UNAVAILABLE, (
+    # [T-14] 비공개 먼저 — "private video unavailable"이 양쪽에 걸리므로
+    # 구체적인 쪽을 앞에 둔다 (§12-48 순서 원칙).
+    (ErrorCode.PRIVATE_VIDEO, (
         "private video",
         "this video is private",
+    )),
+    (ErrorCode.UNAVAILABLE, (
         "video unavailable",
         "this video is not available",
         "has been removed",

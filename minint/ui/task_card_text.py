@@ -753,6 +753,7 @@ _BATCH_CAUSE = {
     "network error": "network error",
     "download failed": "download failed",
     "unavailable": "unavailable",
+    "private video": "private video",
     "age restricted": "member-only",
     "auth expired": "sign in",
     "no formats": "no formats",

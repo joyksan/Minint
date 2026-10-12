@@ -127,6 +127,8 @@ class YtdlpError(RuntimeError):
 #   TIMEOUT          : 판정 실패 → 재시도 (설치 안 됨이 아님)
 _PATTERNS: tuple[tuple[str, YtdlpCode], ...] = (
     ("unsupported url", YtdlpCode.UNSUPPORTED_URL),
+    # [T-14] CLI 영역은 뭉뚱그림 유지 — log_error(ErrorCode.PRIVATE_VIDEO)
+    # 분리와 별개다. subprocess stderr 도메인이라 합치지 않는다.
     ("private video", YtdlpCode.UNAVAILABLE),
     ("video unavailable", YtdlpCode.UNAVAILABLE),
     ("sign in to confirm", YtdlpCode.LOGIN_REQUIRED),
