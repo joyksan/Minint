@@ -592,7 +592,11 @@ class DownloadCoordinator:
             v_id,
             a_id,
             is_live_hint=live_hint,
-            v_spec=None,
+            # [C-4] v_spec 하드코딩(None) 폐지 — task_manager 경로와 동일하게
+            # 분석 해상도를 운반해야 POT 승격 판정이 산다.
+            v_spec=({"height": started_task.resolution}
+                    if started_task is not None
+                    and getattr(started_task, "resolution", "") else None),
             audio_desc="",
             live_session_stats=win._live_session_stats,
         )

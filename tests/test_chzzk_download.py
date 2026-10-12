@@ -838,3 +838,28 @@ class TestChzzkCoverAttach:
         assert lr.attach_audio_thumbnail(ctx, str(target), "") is False
         assert lr.attach_audio_thumbnail(
             ctx, str(tmp_path / "nope.mp3"), "https://x/t.jpg") is False
+
+
+def test_pot_promotion_lives_again():
+    """[C-4] 승격 사문화 종결 — 1080 요청 + 저화질만 = 승격 발동."""
+    from types import SimpleNamespace
+
+    from minint.pipeline.target_downloader.youtube_vod import (
+        _needs_pot_promotion,
+    )
+
+    def _info(heights):
+        return {"formats": [
+            {"height": h, "vcodec": "avc1.64001f"} for h in heights]}
+
+    ctx1080 = SimpleNamespace(v_spec={"height": 1080})
+    assert _needs_pot_promotion(ctx1080, _info([720, 480])) is True
+    assert _needs_pot_promotion(ctx1080, _info([1080])) is False
+    # 문자열 해상도 ("1920x1080")도 파싱된다.
+    ctx_str = SimpleNamespace(v_spec={"height": "1920x1080"})
+    assert _needs_pot_promotion(ctx_str, _info([720])) is True
+    # 미요청이면 승격 없음.
+    assert _needs_pot_promotion(
+        SimpleNamespace(v_spec={}), _info([720])) is False
+    assert _needs_pot_promotion(
+        SimpleNamespace(v_spec=None), _info([720])) is False

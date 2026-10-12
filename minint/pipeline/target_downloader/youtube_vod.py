@@ -490,15 +490,43 @@ def _emit_vod_success(ctx, info: dict) -> None:
     )
 
 
-def _max_requested_height(info: dict) -> int:
-    """요청된 최대 해상도 높이 반환 (포맷 선택 검증용)."""
-    v_spec = info.get("v_spec") or {}
-    return v_spec.get("height") or 0
+def _parse_height(value) -> int:
+    """높이 파싱 — int 그대로, \"1920x1080\"→1080, \"1080p60\"→1080 (C-4).
+
+    task.resolution이 문자열이라 int 비교 전에 정규화한다.
+    """
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    _s = str(value or "")
+    _m = re.search(r"(\d+)\s*[x×]\s*(\d+)", _s)
+    if _m:
+        return int(_m.group(2))
+    _m = re.search(r"(\d+)\s*p", _s)
+    if _m:
+        return int(_m.group(1))
+    _s = _s.strip()
+    return int(_s) if _s.isdigit() else 0
+
+
+def _max_requested_height(ctx) -> int:
+    """요청된 최대 해상도 높이 반환 (포맷 선택 검증용).
+
+    [C-4] yt-dlp info에는 `v_spec`이 없다 — worker 선택값(ctx.v_spec)을
+    본다. info를 보던旧 코드는 항상 0을 돌려 승격을 사문화시켰다.
+    """
+    try:
+        _vs = getattr(ctx, "v_spec", None) or {}
+        _h = _vs.get("height") if isinstance(_vs, dict) else 0
+    except Exception:  # noqa: BLE001 — 조회 실패 시 미요청 취급
+        return 0
+    return _parse_height(_h)
 
 
 def _needs_pot_promotion(ctx, info: dict) -> bool:
     """1차 다운로드 성공했지만 고화질(1080p+) 분리 포맷 누락 시 POT 승격 필요 여부."""
-    requested = _max_requested_height(info)
+    requested = _max_requested_height(ctx)
     if requested < 1080:
         return False
 
