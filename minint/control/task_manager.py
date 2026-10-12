@@ -504,9 +504,11 @@ class TaskManager(QObject):
 
         task = self._tasks.get(task_id)
         if task is not None and task.state not in (TaskState.ABORTED, TaskState.PAUSED):
+            # [C-7] 부분 실패는 FAILED — `success>0 or fail==0`은 9실패/1성공을
+            # FINISHED로 둔갑시켰다. 성공 0·실패 0(집계 전 크래시)도 FAILED다.
             new_state = (
                 TaskState.FINISHED
-                if (success_count > 0 or fail_count == 0)
+                if (fail_count == 0 and success_count > 0)
                 else TaskState.FAILED
             )
             try:

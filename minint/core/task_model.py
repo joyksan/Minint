@@ -86,6 +86,7 @@ _ALLOWED_TRANSITIONS: dict[TaskState, set[TaskState]] = {
     },
     TaskState.PAUSED: {
         TaskState.DOWNLOADING,   # 재개
+        TaskState.READY,         # [C-7] 대기 복귀 — resume_task 우회 제거
         TaskState.ABORTED,
     },
     TaskState.FINISHED: {

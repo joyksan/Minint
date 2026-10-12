@@ -400,3 +400,35 @@ class TestBatchRegistry:
         assert tm.batch_of_task("t0") is None
         assert [t.task_id for t in tm.batch_members(bid)] == []
 
+
+
+class TestFinishJudgment:
+    """[C-7] 완료 판정 교정 + PAUSED→READY 전이 등록."""
+
+    def _tm_with_downloading(self):
+        tm = TaskManager(max_concurrent=2)
+        t = DownloadTask(url="https://youtu.be/c7judge01", task_id="tj0",
+                         state=TaskState.DOWNLOADING)
+        tm.add_task(t, auto_start=False)
+        return tm, t
+
+    def test_paused_to_ready_direct(self) -> None:
+        t = DownloadTask(url="https://youtu.be/c7pause01",
+                         state=TaskState.PAUSED)
+        t.transition_to(TaskState.READY)  # 우회 없이 통과해야
+        assert t.state == TaskState.READY
+
+    def test_partial_failure_is_failed(self) -> None:
+        tm, t = self._tm_with_downloading()
+        tm._on_worker_finished("tj0", 1, 9)
+        assert t.state == TaskState.FAILED
+
+    def test_zero_zero_is_failed(self) -> None:
+        tm, t = self._tm_with_downloading()
+        tm._on_worker_finished("tj0", 0, 0)
+        assert t.state == TaskState.FAILED
+
+    def test_all_success_is_finished(self) -> None:
+        tm, t = self._tm_with_downloading()
+        tm._on_worker_finished("tj0", 2, 0)
+        assert t.state == TaskState.FINISHED
