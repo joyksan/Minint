@@ -63,7 +63,14 @@ def _cap_live_basename(template: str, info: dict) -> str:
         title,
         max(16, _FILENAME_STEM_BUDGET - len(probe.encode("utf-8"))),
     )
-    return template % {**info, "title": title}
+    # [S-1 residual] 템플릿의 %(uploader)s·%(id)s도 원격 입력이다 —
+    # title만 살균하면 uploader="../../x"가 경로를 뚫는다.
+    safe = dict(info)
+    safe["title"] = title
+    safe["uploader"] = sanitize_path_part(
+        str(info.get("uploader") or ""), "")
+    safe["id"] = sanitize_path_part(str(info.get("id") or ""), "")
+    return template % safe
 
 
 def download_youtube_live(ctx, url):

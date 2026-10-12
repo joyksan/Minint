@@ -44,7 +44,7 @@ def _chzzk_filename(ch_info, fmt, cfg):
         ).strip(), "")
     chan = sanitize_path_part(
         str(ch_info.get("channel_name") or "").strip(), "")
-    date = str(ch_info.get("date") or "").strip()[:10]
+    date = sanitize_path_part(str(ch_info.get("date") or ""), "")[:10]
     height = fmt.get("height") if isinstance(fmt, dict) else None
 
     prefix_map = {

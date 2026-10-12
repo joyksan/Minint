@@ -28,3 +28,23 @@ def test_folder_and_chzzk():
          "date": "2026-10-11"},
         {}, {})
     assert ".." not in name and "/" not in name.replace(".mp4", "")
+
+
+def test_live_template_fields_sanitized():
+    """[S-1 residual] uploader·id도 살균 — title만 막으면 뚫린다."""
+    from minint.pipeline.live_recorder_handler import _cap_live_basename
+
+    out = _cap_live_basename(
+        "[%(uploader)s] %(title)s [%(id)s].%(ext)s",
+        {"uploader": "../../x", "title": "t", "id": "a/b", "ext": "mp4"})
+    assert out == "[x] t [a_b].mp4"
+
+
+def test_chzzk_date_sanitized():
+    from minint.pipeline.target_downloader.naming import _chzzk_filename
+
+    name = _chzzk_filename(
+        {"title": "t", "video_no": "1", "channel_name": "c",
+         "date": "2026/10/.."},
+        {}, {"filename_prefix": "date_dash"})
+    assert ".." not in name and "/" not in name.replace(".mp4", "")
