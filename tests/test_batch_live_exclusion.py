@@ -109,3 +109,26 @@ def test_start_unflagged_batch_unchanged(qapp, monkeypatch):
         assert "excluded" not in win.console.te.toPlainText()
     finally:
         _close_win(qapp, win)
+
+
+def test_start_drops_ended(qapp, monkeypatch):
+    from minint.ui.main_window import MainWindow
+
+    win = _win(qapp)
+    try:
+        batch = _batch(win, [
+            {"title": "a", "url": "https://youtu.be/aaa111BBB22"},
+            {"title": "E", "url": "https://chzzk.naver.com/live/closed1",
+             "live_state": "ended", "unreachable": True},
+        ])
+        started = []
+        monkeypatch.setattr(
+            MainWindow, "_start_download",
+            lambda self, t, v, a: started.append(list(t)))
+        win._on_batch_action("start", batch.batch_id)
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        assert started == [["https://youtu.be/aaa111BBB22"]]
+        assert "ended 1 excluded" in win.console.te.toPlainText()
+    finally:
+        _close_win(qapp, win)

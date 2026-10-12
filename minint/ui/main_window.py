@@ -235,7 +235,7 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
 
 
 def _entry_is_disabled(e: dict) -> bool:
-    """ENTRY 고정-비활성 — 진행중 live·예정(upcoming)·2회 실패(unreachable).
+    """ENTRY 고정-비활성 — 진행중 live·종료(ended)·예정·2회 실패.
 
     보여주되 체크 불가. 지금 못 받는 건 동일 취급 (나중에 받으려면 재분석).
     판정 입력은 enrich 구조 표식만 (문자열 금지).
@@ -243,7 +243,7 @@ def _entry_is_disabled(e: dict) -> bool:
     try:
         if not isinstance(e, dict):
             return False
-        if str(e.get("live_state") or "") in ("live", "upcoming"):
+        if str(e.get("live_state") or "") in ("live", "ended", "upcoming"):
             return True
         return bool(e.get("unreachable"))
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 활성
@@ -264,8 +264,12 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
     except Exception:  # noqa: BLE001 — 분류 실패 시 video
         kind = "video"
     try:
-        if kind == "video" and str((e or {}).get("live_state") or "") == "over":
+        _ls = str((e or {}).get("live_state") or "")
+        if kind == "video" and _ls == "over":
             return "STREAMED"
+        # [T-18] 치지직 종료 — END 텍스트 (틸). dim 합성은 렌더가 담당.
+        if _ls == "ended":
+            return "END"
     except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
         pass
     # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].
@@ -304,9 +308,14 @@ def _txt_pseudo_entries(urls: list) -> list[dict]:
         # [제목 공란 유지] tick_title 백필(`not task.title` 조건)이
         # 실측 제목을 채운다. URL을 제목에 박으면 백필이 막힌다.
         # 표시는 ENTRY built가 url로 폴백한다.
+        # [clip 표식] 치지직 클립행 — kind만 clip으로, enrich는 우회한다
+        # (yt-dlp가 chzzk custom 경로를 못 풀어 unreachable 오표식 방지).
+        _is_clip = ("chzzk.naver.com" in _u.lower()
+                     and ("/clips/" in _u or "/clip/" in _u))
         out.append({"title": "",
                     "ie_key": "YoutubeTab" if _is_pl else "Youtube",
-                    "kind": "Playlist" if _is_pl else "video",
+                    "kind": ("clip" if _is_clip
+                             else "Playlist" if _is_pl else "video"),
                     "duration": None, "url": _u})
     return out
 
@@ -1477,10 +1486,11 @@ class MainWindow(QMainWindow):
                 vids = _batch_selected_videos(batch)
             except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백
                 vids = []
-            # [T-2] 고정-비활성 실행 제외 — 진행중 live·예정·도달 불가.
+            # [T-2] 고정-비활성 실행 제외 — 진행중 live·종료·예정·도달 불가.
             # 목록 표시는 유지, 실행에서만 뺀다. 중첩 전개內 live는
             # 표식 없어 경계 밖 (그대로 받는다).
             _excluded_live = 0
+            _excluded_ended = 0
             _excluded_upcoming = 0
             _excluded_dead = 0
             try:
@@ -1491,6 +1501,8 @@ class MainWindow(QMainWindow):
                     _ls = str(_e.get("live_state") or "")
                     if _ls == "live":
                         _flagged[str(_e.get("url"))] = "live"
+                    elif _ls == "ended":
+                        _flagged[str(_e.get("url"))] = "ended"
                     elif _ls == "upcoming":
                         _flagged[str(_e.get("url"))] = "upcoming"
                     elif bool(_e.get("unreachable")):
@@ -1501,6 +1513,8 @@ class MainWindow(QMainWindow):
                         _f = _flagged.get(str(_u or ""))
                         if _f == "live":
                             _excluded_live += 1
+                        elif _f == "ended":
+                            _excluded_ended += 1
                         elif _f == "upcoming":
                             _excluded_upcoming += 1
                         elif _f == "dead":
@@ -1510,7 +1524,7 @@ class MainWindow(QMainWindow):
                     vids = _kept
             except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
                 pass
-            if _excluded_live or _excluded_upcoming or _excluded_dead:
+            if _excluded_live or _excluded_ended or _excluded_upcoming or _excluded_dead:
                 try:
                     from minint.core.diagnostics import log_emitter_service as _le
                     from minint.core.diagnostics import raw_log_handler as _raw
@@ -1518,6 +1532,8 @@ class MainWindow(QMainWindow):
                     _bits = []
                     if _excluded_live:
                         _bits.append(f"live {_excluded_live} excluded")
+                    if _excluded_ended:
+                        _bits.append(f"ended {_excluded_ended} excluded")
                     if _excluded_upcoming:
                         _bits.append(f"upcoming {_excluded_upcoming} excluded")
                     if _excluded_dead:
@@ -1539,7 +1555,8 @@ class MainWindow(QMainWindow):
                     pass
             if not vids:
                 # 전원 제외면 토글 폴백 금지 — 빈손 분석으로 엉뚱한 카드가 난다.
-                if _excluded_live or _excluded_upcoming or _excluded_dead:
+                if (_excluded_live or _excluded_ended or _excluded_upcoming
+                        or _excluded_dead):
                     return
                 try:
                     self.toggle_download()
@@ -2355,7 +2372,6 @@ class MainWindow(QMainWindow):
         """
         from minint.core.diagnostics import log_emitter_service as _le
         from minint.core.diagnostics import raw_log_handler as _raw
-        from minint.workers.txt_enrich import TxtEnrichWorker, txt_slot_id
 
         tm = getattr(self, "task_manager", None)
         batch = tm.get_batch(batch_id) if tm is not None else None
@@ -2363,6 +2379,20 @@ class MainWindow(QMainWindow):
             return
         entries = list(getattr(batch, "entries", None) or [])
         if not entries:
+            return
+        from minint.workers.txt_enrich import (
+            TxtEnrichWorker,
+            is_chzzk_row,
+            txt_slot_id,
+        )
+
+        # [chzzk 우회] yt-dlp probe가 chzzk custom 경로를 못 풀어
+        # 전원 unreachable 오표식된다. T-18 API enrich까지 껍데기 유지·활성.
+        # 분모는 enrich 대상만 (치지직행 제외).
+        driven = [e for e in entries
+                  if isinstance(e, dict)
+                  and not is_chzzk_row(e.get("url") or "")]
+        if not driven:
             return
         self._stop_txt_enrich(batch_id)
         worker = TxtEnrichWorker(
@@ -2381,7 +2411,7 @@ class MainWindow(QMainWindow):
             pass
         _ev = _le.emit_event(
             "ANAL", "RUN", "YT",
-            _le.analysis_tick_msg(0, len(entries), None, "loading..."),
+            _le.analysis_tick_msg(0, len(driven), None, "loading..."),
             is_status=True)
         _raw.raw("txt", _ev, component_id=txt_slot_id(batch_id),
                  is_progress=True)
@@ -2394,10 +2424,11 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_txt_enrich_finished(self, batch_id, entries, expanded) -> None:
-        """enrich 인도 — entries 교체 + 카드 refresh + 슬롯 정리.
+        """enrich 인도 — 전개 병합 + 카드 refresh + 슬롯 정리.
 
-        취소분도 부분 그대로 refresh한다 (부분 진실). 배치가 없으면
-        버린다 (슬롯 잔류 포함).
+        entries는 배치와 공유된 동일 객체라 제자리 반영済み — 대입하지
+        않는다 (우회행 삭제 버그 방지). 취소분도 부분 그대로 refresh한다.
+        배치가 없으면 버린다 (슬롯 잔류 포함).
         """
         from minint.ui.task_card_console import refresh_batch_card
         from minint.workers.txt_enrich import txt_slot_id
@@ -2418,7 +2449,6 @@ class MainWindow(QMainWindow):
             batch = tm.get_batch(batch_id) if tm is not None else None
             if batch is None:
                 return
-            batch.entries = list(entries or [])
             try:
                 batch.expanded = {**(getattr(batch, "expanded", None) or {}),
                                   **(expanded or {})}

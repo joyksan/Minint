@@ -186,3 +186,96 @@ def test_abort_stops_driver(qapp, monkeypatch):
         assert batch.batch_id not in win._txt_enrich_active
     finally:
         _close_win(qapp, win)
+
+
+def test_pseudo_marks_chzzk_clip():
+    from minint.ui.main_window import _txt_pseudo_entries
+
+    entries = _txt_pseudo_entries([
+        "https://chzzk.naver.com/clips/abc123",
+        "https://chzzk.naver.com/video/12345678",
+        "https://www.youtube.com/watch?v=abc12345678",
+    ])
+    by_url = {e["url"]: e for e in entries}
+    assert by_url["https://chzzk.naver.com/clips/abc123"]["kind"] == "clip"
+    assert by_url["https://chzzk.naver.com/video/12345678"]["kind"] == "video"
+    assert by_url["https://www.youtube.com/watch?v=abc12345678"]["kind"] == "video"
+
+
+def test_driver_skips_chzzk_rows(monkeypatch):
+    """chzzk행은 enrich 우회 — 껍데기 유지·probe 0회."""
+    import minint.workers.analyzer as aw
+
+    calls = []
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: calls.append(url) or {"duration": 60})
+    from minint.ui.main_window import _txt_pseudo_entries
+    from minint.workers.txt_enrich import TxtEnrichWorker, is_chzzk_row
+
+    assert is_chzzk_row("https://chzzk.naver.com/video/12345678") is True
+    assert is_chzzk_row("https://www.youtube.com/watch?v=abc12345678") is False
+    entries = _txt_pseudo_entries([
+        "https://chzzk.naver.com/video/12345678",
+        "https://www.youtube.com/watch?v=abc12345678",
+    ])
+    driven = [e for e in entries if not is_chzzk_row(e["url"])]
+    got = []
+    w = TxtEnrichWorker("b", driven, {})
+    w.finished_enrich.connect(lambda b, e, x: got.append((b, e, x)))
+    w.run()
+    assert calls == ["https://www.youtube.com/watch?v=abc12345678"]
+    assert entries[0].get("duration") is None
+    assert entries[1].get("duration") == 60
+    w.deleteLater()
+
+
+def test_entry_clip_role():
+    from minint.core.media import format_entry_table
+
+    _, _, spans = format_entry_table(
+        [{"title": "c", "kind": "clip",
+          "url": "https://chzzk.naver.com/clips/abc123"}],
+        checked={0}, focus=0)
+    flat = [(t, r) for line in spans for (t, r) in (line or [])]
+    assert any(r == "kind_shorts" for _, r in flat)
+
+
+def test_driver_resolves_chzzk_lives(monkeypatch):
+    """T-18: live-detail 분기 — OPEN은 live, CLOSE는 제목+ended+unreachable."""
+    import minint.core.chzzk_client as chz
+    from minint.workers.txt_enrich import TxtEnrichWorker
+
+    def fake_live_api(url):
+        if "open" in url:
+            return {"title": "생방중", "live_status": "PROGRESS",
+                    "formats": [{"id": "x"}]}
+        if "closed" in url:
+            return {"title": "엘든링 포기 안합니다.", "live_status": "CLOSE",
+                    "formats": []}
+        raise RuntimeError("api down")
+
+    monkeypatch.setattr(chz, "analyze_chzzk_live_api", fake_live_api)
+    entries = [
+        {"title": "", "url": "https://chzzk.naver.com/live/open1234567890abcdef12",
+         "kind": "video", "duration": None},
+        {"title": "", "url": "https://chzzk.naver.com/live/closed4567890123456789012",
+         "kind": "video", "duration": None},
+        {"title": "", "url": "https://chzzk.naver.com/live/apifail7890123456789012",
+         "kind": "video", "duration": None},
+    ]
+    got = []
+    w = TxtEnrichWorker("b", entries, {})
+    w.finished_enrich.connect(lambda b, e, x: got.append((b, e, x)))
+    w.run()
+    assert len(got) == 1
+    by_url = {e["url"]: e for e in got[0][1]}
+    assert by_url["https://chzzk.naver.com/live/open1234567890abcdef12"]["live_state"] == "live"
+    closed = by_url["https://chzzk.naver.com/live/closed4567890123456789012"]
+    assert closed["title"] == "엘든링 포기 안합니다."
+    assert closed["live_state"] == "ended"
+    assert closed["unreachable"] is True
+    failed = by_url["https://chzzk.naver.com/live/apifail7890123456789012"]
+    assert "live_state" not in failed
+    assert failed["title"] == ""
+    w.deleteLater()

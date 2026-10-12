@@ -8,6 +8,13 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-11 — v4.0.0 : 치지직 live행 API 라우팅 + `[END]` (feat)
+
+#### 변경
+
+- live-detail 1콜 → 제목 + OPEN live / CLOSE ended+unreachable.
+  `[END]` 틸 텍스트, 제외줄 `ended N` 토큰.
+
 ### 2026-10-11 — v4.0.0 : ENTRY STREAMED 승격 (feat)
 
 #### 변경

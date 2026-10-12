@@ -69,7 +69,7 @@ def test_display_kind_promotes_over_to_streamed():
     from minint.ui.main_window import _entry_display_kind
 
     assert _entry_display_kind(
-        {"url": "u", "ie_key": "Youtube"}, "") == "video"
+        {"url": "u", "ie_key": "Youtube"}, "") == "video?"
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube", "live_state": "over"}, "") == "STREAMED"
     # live/upcoming은 kind 그대로 (비활성은 별도 판정).
@@ -78,3 +78,34 @@ def test_display_kind_promotes_over_to_streamed():
     assert _entry_display_kind(
         {"url": "https://www.youtube.com/playlist?list=x",
          "ie_key": "YoutubeTab"}, "") == "Playlist"
+
+
+def test_display_kind_unverified_marker():
+    from minint.ui.main_window import _entry_display_kind
+
+    # 미검증 active행은 [video?] — 용기는 알되 존재·생방송·가용성은 모름.
+    assert _entry_display_kind({"url": "u", "ie_key": "Youtube"}, "") == "video?"
+    # 길이 있으면 검증된 것으로 본다.
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube", "duration": 60}, "") == "video"
+    # probe 표식 있으면 검증된 것으로 본다.
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "live_state": "unknown"}, "") == "video"
+    # 비활성행은 dim이 말하므로 ? 없음.
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "unreachable": True}, "") == "video"
+
+
+def test_display_kind_ended_end():
+    from minint.ui.main_window import _entry_display_kind
+
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube", "live_state": "ended"}, "") == "END"
+
+
+def test_disabled_includes_ended():
+    from minint.ui.main_window import _entry_is_disabled
+
+    assert _entry_is_disabled({"url": "u", "live_state": "ended"}) is True

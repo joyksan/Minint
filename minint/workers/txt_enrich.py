@@ -9,6 +9,15 @@ from PySide6.QtCore import QThread, Signal
 TXT_PROGRESS_PREFIX = "txt-progress#"
 
 
+def is_chzzk_row(url: str) -> bool:
+    """치지직 행 — yt-dlp probe 불가(tvcast 구경로만 지원)라 enrich 제외.
+    T-18(chzzk API enrich)이 메운다. 그전까지 껍데기 유지·활성."""
+    try:
+        return "chzzk.naver.com" in str(url or "").lower()
+    except Exception:  # noqa: BLE001 — 판정 실패 시 enrich (안전측)
+        return False
+
+
 def txt_slot_id(batch_id: str) -> str:
     """TXT enrich 슬롯 — 배치별. 분석 슬롯과 간섭 방지."""
     return f"{TXT_PROGRESS_PREFIX}{batch_id}"
@@ -39,6 +48,46 @@ class TxtEnrichWorker(QThread):
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
             pass
 
+    def _resolve_chzzk_lives(self) -> None:
+        """치지직 live행 API 조회 — 제목 + 상태 (T-18).
+
+        yt-dlp probe가 chzzk custom 경로를 못 풀어 전원 unreachable
+        오표식된다. live-detail 1콜로 제목·상태를 확정한다.
+        OPEN → live (기존 제외 기계). CLOSE → unreachable + ended 표식
+        (END 렌더·제외). VOD·클립행은 손대지 않는다 (껍데기 유지).
+        행별 격리 — 1행 실패가 나머지를 막지 않는다.
+        """
+        try:
+            from minint.core.chzzk_client import analyze_chzzk_live_api
+        except Exception:  # noqa: BLE001 — 임포트 실패 시 전행 껍데기
+            return
+        for e in list(self._entries or []):
+            try:
+                if bool(getattr(self._inner, "_canceled", False)):
+                    return
+                if not isinstance(e, dict):
+                    continue
+                u = str(e.get("url") or "")
+                low = u.lower()
+                if "chzzk.naver.com" not in low or "/live/" not in low:
+                    continue
+                try:
+                    info = analyze_chzzk_live_api(u)
+                except Exception:  # noqa: BLE001 — API 실패 시 껍데기 유지
+                    continue
+                if not isinstance(info, dict):
+                    continue
+                if info.get("title") and not str(e.get("title") or "").strip():
+                    e["title"] = str(info["title"])
+                st = str(info.get("live_status") or "").upper()
+                if st == "PROGRESS":
+                    e["live_state"] = "live"
+                elif st == "CLOSE":
+                    e["live_state"] = "ended"
+                    e["unreachable"] = True
+            except Exception:  # noqa: BLE001, S110 — 행 실패 무시
+                continue
+
     def run(self) -> None:
         import time as _time
 
@@ -47,9 +96,16 @@ class TxtEnrichWorker(QThread):
         except Exception:  # noqa: BLE001, S110 — 시각 실패 시 n/m만
             pass
         try:
+            self._resolve_chzzk_lives()
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 무시
+            pass
+        try:
+            rest = [e for e in (self._entries or [])
+                    if isinstance(e, dict)
+                    and not is_chzzk_row(str(e.get("url") or ""))]
             out = self._inner._enrich_entries(
-                self._entries, slot_id=txt_slot_id(self._batch_id),
-                verb="loading...")
+                rest, slot_id=txt_slot_id(self._batch_id),
+                verb="loading...") if rest else {}
         except Exception:  # noqa: BLE001 — enrich 실패는 빈손 인도
             out = {}
         try:

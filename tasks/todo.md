@@ -235,8 +235,9 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-17 배치 재enrich 액션** (spec 확정): 부활 경로. 드라이버가 배치 무관이라
   UI 배선만. 명시적 재분석만 새 스냅샷으로 교체 (수명 내 재활성 금지).
   [R]키 정의 충돌 미결 — 현행 [R]=다운로드 재시도 vs 새 정의=스냅샷 교체.
-- [ ] **T-18 치지직 live행 API 라우팅** (제안): live-detail 1콜 → 제목+상태.
-  OPEN→live 제외 기계, CLOSE→unreachable+제목. 실측済み (CLOSE+제목+재생불가).
+- [x] **T-18 치지직 live행 API 라우팅** (완료): live-detail 1콜 → 제목+상태.
+  OPEN→live 제외 기계, CLOSE→ended+unreachable+`[END]` 틸. VOD·클립행 껍데기 유지.
+  실측済み (CLOSE+제목+재생불가).
 - [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
 - [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
 - [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.

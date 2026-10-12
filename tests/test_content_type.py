@@ -521,6 +521,19 @@ class TestStreamedDisplayKind:
         assert _KIND_ROLE["STREAMED"] == "kind_streamed"
         assert _role_color("kind_streamed") == LOG_COLOR_KIND_STREAMED
 
+    def test_entry_end_row_tints_teal(self):
+        """END행도 틸 — 치지직 종료 live."""
+        from minint.core.media import format_entry_table
+
+        _, _, spans = format_entry_table(
+            [{"title": "E", "kind": "END",
+              "url": "https://chzzk.naver.com/live/x",
+              "live_state": "ended"}],
+            checked=set(), focus=0)
+        flat = [(t, r) for line in spans for (t, r) in (line or [])]
+        assert any("END" in t for (t, r) in flat), flat
+        assert any(r == "kind_streamed_dim" for _, r in flat)
+
     def test_entry_live_row_tints_teal(self):
         """목록 잔류 live행은 틸 틴트 — 비활성 dim과 합성."""
         from minint.core.media import format_entry_table
