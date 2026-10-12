@@ -731,3 +731,32 @@ def test_silence_window_and_absolute_backstop():
     wd.reset()
     now[0] += ANALYSIS_TIMEOUT_SEC + 1
     assert wd.check_timeout() is True
+
+
+def test_pilot_hook_gated_off_by_default(monkeypatch):
+    """[S-2] prod 기본 미바인드 — env 없을 때 포트 안 연다."""
+    import minint.ui.main_window as mw
+
+    monkeypatch.delenv("MININT_ENABLE_PILOT", raising=False)
+    assert mw._maybe_start_pilot(object()) is False
+
+
+def test_pilot_hook_gated_on_with_env(monkeypatch):
+    """[S-2] 세션 ON — env=1이면 기동 시도한다."""
+    import minint.ui.main_window as mw
+
+    monkeypatch.setenv("MININT_ENABLE_PILOT", "1")
+    calls = []
+
+    class _Hook:
+        def __init__(self, win):
+            calls.append(win)
+
+    monkeypatch.setitem(__import__("sys").modules, "app_pilot_hook",
+                        type("M", (), {"QtPilotHook": _Hook})())
+    from types import SimpleNamespace
+
+    win = SimpleNamespace()
+    assert mw._maybe_start_pilot(win) is True
+    assert calls == [win]
+    assert win._pilot_hook is not None

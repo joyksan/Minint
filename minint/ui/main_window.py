@@ -5779,6 +5779,33 @@ def _excepthook_with_bus(t, v, tb):
         pass
 
 
+def _maybe_start_pilot(win) -> bool:
+    """Qt-Pilot 수신 대기 시작 (개발 세션 전용 — 기본 OFF).
+
+    [S-2] 무인증 로컬 eval 바인딩이라 prod 기본 기동 금지.
+    세션 실측이 필요하면 MININT_ENABLE_PILOT=1 로 기동한다.
+    """
+    if os.environ.get("MININT_ENABLE_PILOT") != "1":
+        return False
+    try:
+        from app_pilot_hook import QtPilotHook
+        win._pilot_hook = QtPilotHook(win)
+        return True
+    except ImportError:
+        try:
+            import sys as _sys
+
+            _scripts = os.path.join(BASE_DIR, "scripts")
+            if os.path.isdir(_scripts) and _scripts not in _sys.path:
+                _sys.path.insert(0, _scripts)
+            from app_pilot_hook import QtPilotHook as _PilotHook
+
+            win._pilot_hook = _PilotHook(win)
+            return True
+        except ImportError:
+            return False
+
+
 def main() -> int:
     sys.excepthook = _excepthook_with_bus
 
@@ -5812,22 +5839,8 @@ def main() -> int:
     win.center_on_screen()
     win.show()
 
-    # Qt-Pilot 수신 대기 시작 (개발용 — scripts/ 경로 폴백 포함)
-    try:
-        from app_pilot_hook import QtPilotHook
-        win._pilot_hook = QtPilotHook(win)
-    except ImportError:
-        try:
-            import sys as _sys
-
-            _scripts = os.path.join(BASE_DIR, "scripts")
-            if os.path.isdir(_scripts) and _scripts not in _sys.path:
-                _sys.path.insert(0, _scripts)
-            from app_pilot_hook import QtPilotHook as _PilotHook
-
-            win._pilot_hook = _PilotHook(win)
-        except ImportError:
-            pass
+    # Qt-Pilot 수신 대기 시작 (개발 세션 전용 — 기본 OFF, 헬퍼가 게이트).
+    _maybe_start_pilot(win)
 
     # [v3.13.0] 킬체인 2/3 — 비정상 종료 경로.
     # [왜 aboutToQuit인가] 창 X(closeEvent)와 프로그램적 종료(app.quit())는

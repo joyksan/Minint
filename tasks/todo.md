@@ -120,8 +120,8 @@
 > 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
 > 역전은 보류, 성능은 계측 후.
 
-- [ ] **S-2 pilot hook env 게이트** (P0): prod 기본 OFF, 세션에서만 ON.
-  `eval` 액션 유지 (세션 실측 도구). DoD: 기본 기동 포트 미바인드 + 세션 ON 동작.
+- [x] **S-2 pilot hook env 게이트** (완료): prod 기본 OFF, 세션에서만 ON.
+  `eval` 유지. 실행 시 `MININT_ENABLE_PILOT=1` 필요.
 - [ ] **S-1 파일명 살균** (P0): 외부 메타(`title`·채널 등) 금지문자+`..` 제거 +
   `is_relative_to` 가드. DoD: 탈출 페이로드 단위 테스트.
 - [ ] **C-1/C-2 finalize 유실** (P0): `skip_targets=[]` 선행 초기화 +
