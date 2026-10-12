@@ -432,3 +432,15 @@ class TestFinishJudgment:
         tm, t = self._tm_with_downloading()
         tm._on_worker_finished("tj0", 2, 0)
         assert t.state == TaskState.FINISHED
+
+
+def test_pot_gate_single_source():
+    """[R-2] 게이트 판정 단일 출처 — ui·control 별칭이 동일 함수."""
+    import minint.control.download_coordinator as _dc
+    import minint.ui.main_window as _mw
+    from minint.core import task_model as _tm
+
+    assert _dc._needs_pot is _tm.needs_pot
+    assert _mw._needs_pot is _tm.needs_pot
+    assert not hasattr(_mw, "_is_same_batch")  # 사본 삭제 (유일 호출부는 coordinator)
+    assert callable(_dc._is_same_batch)

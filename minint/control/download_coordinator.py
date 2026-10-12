@@ -15,6 +15,7 @@ from minint.control.gate_state import AppState
 from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import TaskState
+from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 
@@ -24,24 +25,6 @@ except ImportError:
     winsound = None
 
 _logger = logging.getLogger(__name__)
-
-# [E1 단일화] POT 게이트 판정
-_POT_AVAIL_GATED = ("needs_auth", "premium_only", "private")
-
-
-def _needs_pot(info: dict | None) -> bool:
-    """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트.
-
-    subscriber_only(멤버십)은 쿠키+EJS 솔버로 Layer 1/2에서 해결하므로
-    POT 서버 기동 트리거에서 제외.
-    """
-    if not info:
-        return False
-    age_limit = info.get("age_limit") or 0
-    if age_limit > 0:
-        return True
-    availability = info.get("availability") or ""
-    return isinstance(availability, str) and availability.lower() in _POT_AVAIL_GATED
 
 
 def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,

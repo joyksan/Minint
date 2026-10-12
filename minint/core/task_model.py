@@ -29,6 +29,24 @@ class InvalidStateTransitionError(ValueError):
     """허용되지 않은 태스크 상태 전이 시도 시 발생하는 예외."""
 
 
+# [R-2 단일화] POT 게이트 판정 — ui·control에 복사되던 판정식의 단일 진실.
+# HANDOVER §3 '다운로드 게이트' 상수 목록의 유일한 코드 출처이다.
+# [핵심 변경] subscriber_only(멤버십) 제외 — Layer 1/2에서 쿠키+JS솔버로
+# 1080p+ 수급 가능. 봇 체크는 ErrorCode.BOT_CHECK → Layer 3 라우팅.
+_POT_AVAIL_GATED = ("needs_auth", "premium_only", "private")
+
+
+def needs_pot(info: dict | None) -> bool:
+    """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트."""
+    if not info:
+        return False
+    age_limit = info.get("age_limit") or 0
+    if age_limit > 0:
+        return True
+    availability = info.get("availability") or ""
+    return isinstance(availability, str) and availability.lower() in _POT_AVAIL_GATED
+
+
 @dataclass
 class BatchGroup:
     """한 번 기동된 묶음 다운로드 — 멤버 태스크 ID 순서 = 배치 순서.

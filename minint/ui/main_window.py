@@ -49,6 +49,7 @@ from minint.core.diagnostics import (
 )
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
+from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
 from minint.core.url_normalizer import normalize_target_url, strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
@@ -109,27 +110,8 @@ _FALLBACK_GRACE_MS = int(FALLBACK_GRACE_SEC * 1000)
 #        문구를 바꾸면 판정이 조용히 깨진다. §12-48이 금지한 그것이다.
 # [지금] 판정은 발행 시점에 끝난다 — 워커가 log_error.AnalysisError(code=…)를
 #        보내고, 여기서는 `err.code is ErrorCode.BOT_CHECK` 만 본다.
-
-# [E1 단일화] POT 게이트 판정 — 3곳에 복사되던 판정식을 단일 진실로 통합한다.
-# HANDOVER §3 '다운로드 게이트' 상수 목록의 유일한 코드 출처이다.
-# [핵심 변경] subscriber_only(멤버십) 제거 — Layer 1/2에서 쿠키+JS솔버로 1080p+ 수급 가능
-_POT_AVAIL_GATED = ("needs_auth", "premium_only", "private")
-
-
-def _needs_pot(info):
-    """PO 토큰 필요 여부 — age_limit>0(성인인증)만 필수 게이트.
-    
-    subscriber_only(멤버십)은 쿠키+EJS 솔버로 Layer 1/2에서 해결하므로
-    POT 서버 기동 트리거에서 제외. 봇 체크 감지 시 ErrorCode.BOT_CHECK로
-    판정해 Layer 3로 라우팅한다(_maybe_retry_analysis).
-    """
-    if not info:
-        return False
-    age_limit = info.get("age_limit") or 0
-    if age_limit > 0:
-        return True
-    availability = info.get("availability") or ""
-    return isinstance(availability, str) and availability.lower() in _POT_AVAIL_GATED
+# [R-2] _needs_pot → core.task_model 단일 출처 (import 별칭).
+# _is_same_batch 사본도 삭제 — 유일 호출부는 download_coordinator다.
 
 
 APP_NAME = config._APP_NAME
@@ -193,20 +175,6 @@ def _playlist_second_line(data: dict) -> str:
             dur = f"≈{dur}"
         return f"▪ {dur} · {comp}"
     return f"▪ {comp}"
-
-
-def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
-                   was_paused=False) -> bool:
-    """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
-
-    중단 재개(abort→resume)·일시중지 계속(pause→resume) 또는 전패 실패
-    재시도(fail→retry)면 같은 슬롯을 제자리 갱신한다 (4줄 유지).
-    성공·스킵·부분실패 뒤는 새 배치다 —
-    스킵은 닫힌 것으로 보고 다음 Start가 새 줄을 낸다 (쌓임이 증거).
-    """
-    if last_key is None or key != last_key or seq != last_seq:
-        return False
-    return bool(was_aborted or was_failed or was_paused)
 
 
 def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
