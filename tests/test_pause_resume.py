@@ -160,7 +160,8 @@ def test_finalize_paused_multi_title():
 
 def test_is_same_batch_paused_reuse():
     """같은 URL+seq+paused면 슬롯 재사용, 아니면 새 줄."""
-    from minint.ui.main_window import _is_same_batch
+    # [R-2] 단일 출처 — download_coordinator가 유일한 홈이다.
+    from minint.control.download_coordinator import _is_same_batch
 
     assert _is_same_batch(("u",), (1, 2), False, False, ("u",), (1, 2),
                           True) is True

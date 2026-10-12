@@ -16,6 +16,7 @@ from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import TaskState
 from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
+from minint.core.url_normalizer import same_target  # [C-8] 매칭 단일 출처
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 
@@ -55,7 +56,7 @@ def _tasks_for_urls(win, targets) -> list:
         for t in tm.list_tasks():
             if not getattr(t, "url", ""):
                 continue
-            if any(t.url == u or (u and (t.url in u or u in t.url)) for u in urls):
+            if any(same_target(t.url, u) for u in urls):
                 out.append(t)
     except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈손
         pass
@@ -306,7 +307,7 @@ class DownloadCoordinator:
                 if not t.url:
                     continue
                 if any(
-                    t.url == u or (u and (t.url in u or u in t.url)) for u in _urls
+                    same_target(t.url, u) for u in _urls
                 ):
                     try:
                         t.transition_to(TaskState.DOWNLOADING)

@@ -50,7 +50,7 @@ from minint.core.diagnostics import (
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
-from minint.core.url_normalizer import normalize_target_url, strip_playlist_context
+from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
     DependencyOrchestrator,
@@ -3301,7 +3301,7 @@ class MainWindow(QMainWindow):
                     for t in list(self.task_manager.list_tasks()):
                         if not t.url or not url:
                             continue
-                        if t.url == url or (t.url in url or url in t.url):
+                        if same_target(t.url, url):
                             self.task_manager.remove_task(t.task_id)
                 except Exception:  # noqa: BLE001, S110
                     pass
@@ -3361,7 +3361,7 @@ class MainWindow(QMainWindow):
                     for t in list(self.task_manager.list_tasks()):
                         if not t.url or not url:
                             continue
-                        if t.url == url or (t.url in url or url in t.url):
+                        if same_target(t.url, url):
                             self.task_manager.remove_task(t.task_id)
                 except Exception:  # noqa: BLE001, S110
                     pass
@@ -3422,7 +3422,7 @@ class MainWindow(QMainWindow):
                 # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
                 if not t.url or not url:
                     continue
-                if t.url == url or (t.url in url or url in t.url):
+                if same_target(t.url, url):
                     t.title = str(info.get("title") or t.title or "")
                     t.author = str(info.get("uploader") or t.author or "")
                     t.platform = str(
@@ -3517,7 +3517,7 @@ class MainWindow(QMainWindow):
                 for t in self.task_manager.list_tasks():
                     if not t.url or not _gurl:
                         continue
-                    if t.url == _gurl or (t.url in _gurl or _gurl in t.url):
+                    if same_target(t.url, _gurl):
                         try:
                             from minint.ui.task_card_console import remove_task_card
 
@@ -3562,7 +3562,7 @@ class MainWindow(QMainWindow):
                 # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
                 if not t.url or not url:
                     continue
-                if t.url == url or (t.url in url or url in t.url):
+                if same_target(t.url, url):
                     # [TaskCard] 카드 L3는 정규 요약으로 — 저수준 원문은 F12가 맡는다.
                     # 구 batch의 세련된 에러줄(err.summary)과 같은 문장이다.
                     try:
@@ -4596,7 +4596,7 @@ class MainWindow(QMainWindow):
         for t in self.task_manager.list_tasks():
             if not t.url:
                 continue
-            if t.url == url or (t.url in url or url in t.url):
+            if same_target(t.url, url):
                 return t
         return None
 
@@ -4681,7 +4681,7 @@ class MainWindow(QMainWindow):
                 return None
             for b in list(tm._batches.values()):
                 src = getattr(b, "source_url", "") or ""
-                if src and (src == curl or (src in curl or curl in src)):
+                if same_target(src, curl):
                     return b
         except Exception:  # noqa: BLE001, S110 — 해소 실패 시 없음
             pass
@@ -5069,9 +5069,7 @@ class MainWindow(QMainWindow):
                 _curl = getattr(self, "base_anim_url", "") or ""
                 for _b in list(tm._batches.values()):
                     _src = getattr(_b, "source_url", "") or ""
-                    if _src and _curl and (
-                        _src == _curl or _src in _curl or _curl in _src
-                    ):
+                    if _src and _curl and same_target(_src, _curl):
                         _target = _b
                         break
             if _target is None:
@@ -5189,7 +5187,7 @@ class MainWindow(QMainWindow):
                         _src = getattr(_b, "source_url", "") or ""
                         if not _src or not _curl:
                             continue
-                        if _src == _curl or (_src in _curl or _curl in _src):
+                        if same_target(_src, _curl):
                             _target = _b
                             break
                 if _target is not None:

@@ -220,13 +220,13 @@ def dl_slot(ctx) -> str:
     task_id가 있으면 태스크 슬롯, 둘 다 없으면 epoch 유지.
     """
     try:
+        from minint.core.url_normalizer import same_target
+
         member_map = getattr(ctx, "member_map", None) or {}
         current_url = getattr(ctx, "current_url", "") or ""
         if current_url:
             for url, tid in member_map.items():
-                if tid and (
-                    url == current_url or (url and (url in current_url or current_url in url))
-                ):
+                if tid and same_target(url, current_url):
                     return task_dl_slot(tid)
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 하위 분기
         pass

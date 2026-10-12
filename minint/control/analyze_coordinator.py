@@ -223,7 +223,9 @@ class AnalyzeCoordinator:
             for t in win.task_manager.list_tasks():
                 if not t.url or not url:
                     continue
-                if t.url == url or (t.url in url or url in t.url):
+                from minint.core.url_normalizer import same_target
+
+                if same_target(t.url, url):
                     t.error_msg = "analysis timeout (retry)"
                     if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
                         try:

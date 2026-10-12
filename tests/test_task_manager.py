@@ -444,3 +444,19 @@ def test_pot_gate_single_source():
     assert _mw._needs_pot is _tm.needs_pot
     assert not hasattr(_mw, "_is_same_batch")  # 사본 삭제 (유일 호출부는 coordinator)
     assert callable(_dc._is_same_batch)
+
+
+def test_same_target_contract():
+    """[C-8] 매칭 단일 출처 — 홈/탭 분리 + 변형 통합."""
+    from minint.core.url_normalizer import same_target
+
+    assert same_target(
+        "https://www.youtube.com/@foo",
+        "https://www.youtube.com/@foo/videos") is False
+    assert same_target(
+        "https://youtu.be/abcDEFghijk",
+        "https://www.youtube.com/watch?v=abcDEFghijk") is True
+    assert same_target(
+        "https://www.youtube.com/watch?v=abcDEFghijk&t=10s",
+        "https://www.youtube.com/watch?v=abcDEFghijk") is True
+    assert same_target("", "https://youtu.be/abcDEFghijk") is False

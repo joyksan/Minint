@@ -149,6 +149,30 @@ def youtube_video_id(url: str) -> str:
     return ""
 
 
+def same_target(a: str, b: str) -> bool:
+    """두 URL이 같은 대상인가 — 태스크 매칭 단일 출처 (C-8).
+
+    부분 문자열 `in` 비교는 채널 홈/@foo vs 탭/@foo/videos을 오판하고,
+    youtu.be/X vs watch?v=X 같은 정당한 변형은 놓쳤다 (양방향 오판 실측).
+    정규화 동등 → 영상 ID 동등 순으로 판정한다. 빈값은 항상 False.
+    """
+    sa, sb = str(a or "").strip(), str(b or "").strip()
+    if not sa or not sb:
+        return False
+    if sa == sb:
+        return True
+    try:
+        if normalize_target_url(sa) == normalize_target_url(sb):
+            return True
+    except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 ID로
+        pass
+    try:
+        va, vb = youtube_video_id(sa), youtube_video_id(sb)
+    except Exception:  # noqa: BLE001 — ID 실패 시 다름
+        return False
+    return bool(va) and va == vb
+
+
 def youtube_playlist_id(url: str) -> str:
     """list= 값 — 플리 중복 판정 키 (영상 유무 무관, 대소문자 유지)."""
     s = str(url or "").strip()
