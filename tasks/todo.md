@@ -113,6 +113,34 @@
 
 ---
 
+## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
+
+> 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
+> `20261012_DOC_5AXIS_AUDIT_REPORT.md`(문서 27.2). 표본 P0·P1 전건 실측 일치
+> 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
+> 역전은 보류, 성능은 계측 후.
+
+- [ ] **S-2 pilot hook env 게이트** (P0): prod 기본 OFF, 세션에서만 ON.
+  `eval` 액션 유지 (세션 실측 도구). DoD: 기본 기동 포트 미바인드 + 세션 ON 동작.
+- [ ] **S-1 파일명 살균** (P0): 외부 메타(`title`·채널 등) 금지문자+`..` 제거 +
+  `is_relative_to` 가드. DoD: 탈출 페이로드 단위 테스트.
+- [ ] **C-1/C-2 finalize 유실** (P0): `skip_targets=[]` 선행 초기화 +
+  `failed_targets` 정식 필드 + 전개 실패 집계 연결. DoD: 추출-실패 주입 테스트.
+- [ ] **C-5 빈 entries 가드** (P1): `info["entries"][0]` → `.get` 가드. DoD: 빈 배열 테스트.
+- [ ] **C-6 main.py:38 경로 수정** (P1): `minint.core.diagnostics`로 교정. DoD: 기동 회수 동작.
+- [ ] **C-7 전이·완료 판정** (P1): PAUSED→READY 등록 + `fail==0 and success>0` 교정.
+  DoD: 전이·부분실패 테스트.
+- [ ] **S-4 쿠키 격리** (P1): 전용 경로 + 0o600 + 도메인 화이트리스트 + 종료 삭제.
+  DoD: 권한·잔류 테스트.
+- [ ] **A-1 TXT stale 세대 가드** (P1, 자인): 완료 인도에 세대 판정 (늦은 1회차가
+  신 결과 덮어씀 방지). DoD: 역전 주입 테스트.
+- [ ] **A-2 종료 대기** (P1, 자인): close 시 cancel + bounded wait (좀비 패턴 회피).
+  DoD: 종료 테스트.
+- [ ] **P-1 reflow 폭풍 계측** (P0, 측정 후): 프로파일러로 hot 확인 후 수술적 치환.
+- [ ] **R-2 중복 제거** (P1): `_needs_pot`·`_is_same_batch` 단일 출처화.
+- [ ] **보류**: 문서 100+건 재작성 (코드 안정 후) · A-2 이벤트버스 역전 (D-GOD-SEAM 충돌로 기각) ·
+  414건 블랭킷 정리 (접촉 시) · sham 테스트 전량 전환 (건별).
+
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
