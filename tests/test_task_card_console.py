@@ -203,3 +203,34 @@ class TestFinalize:
         doc = console.te.toPlainText()
         assert "finished (14.2 MB)" in doc
         assert "[>] [R] [/] [=] [url] [fmt] [x]" in doc
+
+
+class TestP1SingleReflow:
+    """[P-1] 마감/삭제는 reflow 1회 — 4연발 폭풍 회귀 방지."""
+
+    def test_finalize_single_reflow(self, qapp, monkeypatch) -> None:
+        from minint.ui.task_card_console import finalize_task_card, seed_task_card
+
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        task.state = TaskState.FINISHED
+        calls = []
+        monkeypatch.setattr(
+            ConciseLogConsole, "reflow",
+            lambda self: calls.append(1), raising=False)
+        finalize_task_card(console, task)
+        assert calls == [1]
+        assert _progress_entries(console) == []
+
+    def test_remove_single_reflow(self, qapp, monkeypatch) -> None:
+        from minint.ui.task_card_console import remove_task_card, seed_task_card
+
+        console = _console()
+        seed_task_card(console, _task())
+        calls = []
+        monkeypatch.setattr(
+            ConciseLogConsole, "reflow",
+            lambda self: calls.append(1), raising=False)
+        assert remove_task_card(console, _task()) is True
+        assert calls == [1]

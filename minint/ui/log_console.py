@@ -683,6 +683,51 @@ class ConciseLogConsole:
         else:
             self._buffer = [e for e in buf if keep(e)]
 
+    def finalize_lines(self, items) -> int:
+        """진행줄 일괄 마감 — 버퍼 제자리 확정 후 reflow 1회 (P-1).
+
+        카드 마감 4줄이 append 4연발로 reflow 4회(약 1.4s/건)를 내던
+        폭풍을 1회로 줄인다. items는 (component_id, msg, spans,
+        is_error) 목록. 미시드분은 건너뛴다. 확정한 줄 수를 돌려준다.
+        """
+        done = 0
+        for cid, msg, spans, is_error in items:
+            idx = self._progress_lines.pop(cid, None)
+            if idx is None or not (0 <= idx < len(self._buffer)):
+                continue
+            e = self._buffer[idx]
+            if e.get("component_id") != cid:
+                continue
+            e["msg"] = str(msg)
+            e["is_progress"] = False
+            e["is_status"] = False
+            e["is_error"] = bool(is_error)
+            e["spans"] = list(spans) if spans is not None else None
+            done += 1
+        if done:
+            self.reflow()
+        return done
+
+    def remove_components(self, ids) -> int:
+        """진행줄 일괄 제거 — retain·인덱스·reflow 각 1회 (P-1).
+
+        카드 삭제 4줄이 remove 4연발로 reflow 4회를 내던 폭풍을
+        1회로 줄인다. 지운 줄 수를 돌려준다.
+        """
+        want = set(ids or [])
+        if not want:
+            return 0
+        before = len(self._buffer)
+        self._buffer_retain(lambda e: e.get("component_id") not in want)
+        removed = before - len(self._buffer)
+        if not removed:
+            return 0
+        for cid in want:
+            self._progress_lines.pop(cid, None)
+        self._rebuild_progress_index()
+        self.reflow()
+        return removed
+
     def remove_component(self, component_id: str) -> bool:
         """component_id 엔트리 제거 (버퍼+화면) — 다음 표시는 끝에서 새로 난다.
 

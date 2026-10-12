@@ -82,10 +82,15 @@ def finalize_batch_card(
     console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
     pick_open: bool = False,
 ) -> None:
-    """배치 카드 마감 — 미시드는 무시한다."""
+    """배치 카드 마감 — 미시드는 무시한다. [P-1] 일괄 확정, reflow 1회."""
     if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
         return
-    _write_batch_lines(console, batch, members, False, None, pick_open)
+    lines = render_batch_card(batch, members, pick_open)
+    spans = batch_card_spans(batch, members, None, pick_open)
+    console.finalize_lines([
+        (batch_line_id(batch.batch_id, n), line, list(line_spans), False)
+        for n, (line, line_spans) in enumerate(zip(lines, spans), start=1)
+    ])
 
 
 def refresh_batch_for(console, task_manager, batch_id: str) -> bool:
@@ -171,31 +176,27 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
 
 
 def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 마감 — 진행 추적을 풀고 히스토리로 굳힌다 (미시드는 무시)."""
+    """카드 마감 — 진행 추적을 풀고 히스토리로 굳힌다 (미시드는 무시).
+    [P-1] 일괄 확정, reflow 1회."""
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
-    _write_lines(console, task, False)
+    lines = render_task_card(task, False)
+    spans = card_spans(task, None, False)
+    console.finalize_lines([
+        (card_line_id(task.task_id, n), line, list(line_spans), False)
+        for n, (line, line_spans) in enumerate(zip(lines, spans), start=1)
+    ])
 
 
 def remove_task_card(console: ConciseLogConsole, task: DownloadTask) -> bool:
-    """카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True."""
-    removed = False
-    for n in (1, 2, 3, 4):
-        try:
-            if console.remove_component(card_line_id(task.task_id, n)):
-                removed = True
-        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-            pass
-    return removed
+    """카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True.
+    [P-1] 일괄 제거, reflow 1회."""
+    return console.remove_components(
+        [card_line_id(task.task_id, n) for n in (1, 2, 3, 4)]) > 0
 
 
 def remove_batch_card(console: ConciseLogConsole, batch) -> bool:
-    """배치 카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True."""
-    removed = False
-    for n in (1, 2, 3, 4):
-        try:
-            if console.remove_component(batch_line_id(batch.batch_id, n)):
-                removed = True
-        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-            pass
-    return removed
+    """배치 카드 4줄 제거 — 히스토리 삭제 ([x]). 하나라도 지웠으면 True.
+    [P-1] 일괄 제거, reflow 1회."""
+    return console.remove_components(
+        [batch_line_id(batch.batch_id, n) for n in (1, 2, 3, 4)]) > 0
