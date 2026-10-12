@@ -2933,12 +2933,6 @@ class MainWindow(QMainWindow):
             self._start_first_run_provisioning()
             return
 
-        if getattr(self, "_deps_failed", []):
-            self._startup_coord.report_deps(False, "deps damage: repairing")
-            if self._dependency_orchestrator.begin_repair(State.DAMAGE):
-                self._start_repair_provisioning()
-            return
-
         self._stale_updates = False
         self._retire_qthread(self.update_worker)
 

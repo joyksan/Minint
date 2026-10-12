@@ -303,7 +303,6 @@ _MAC_BOTTLE_BUILDNUM_ORDER = (
     ("sequoia", 24),
     ("tahoe", 26),
 )
-_FFMPEG_BREW_API = "https://formulae.brew.sh/api/formula/ffmpeg.json"
 
 
 def _macos_buildnum():

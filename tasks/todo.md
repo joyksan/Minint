@@ -164,6 +164,45 @@
 - [x] **5축 재평가** (완료): 34.6 → **59.4** (94/56/19/69/59).
   보고서 `tasks/reports/20261013_5AXIS_REEVAL_REPORT.md`. 잔류 P0 1건(P-1).
 
+## Phase W — 90점 로드맵 (전축 90+, 평균 ≈97)
+
+> 산정: 동일 루브릭. Corr 94→100, Read 56→99, Arch 19→93, Sec 69→100, Perf 59→94.
+> 상세 해법은 세션 로그 (축별 실측 기반). 순서 = 아래 의존성 그래프 위상순.
+
+```
+W-1(C-9) ─┬─────────────────────────────→ W-17(C-10, 코드 확정 후)
+W-2(ArchM0) ─→ W-12/W-13 (속성 선행)
+W-3(S-2b) ─→ (독립)
+W-4(S-5) ─→ W-14(ArchP3, 핀 함수 선행)
+W-5(R-1) ─┬→ W-8(SecM3, binary 통합 전제)
+           └→ W-10(PerfM5, updater 동일파일)
+W-6(PerfM1/2) ─→ W-12(ReadM8, 고친 뒤 분할)
+W-7(ReadM2-7) ─→ (독립 배치)
+W-9(PerfM3) ─→ W-15(ReadM12, 수술 뒤 분할)
+W-11(ArchP1 G-2) ─→ W-13(ReadM9-11, 로직 이관 뒤 뷰 분할)
+W-12(ReadM8+ArchP2) ─→ W-15
+W-14(ArchP3) ─→ W-16(ArchP4 A-5)
+```
+
+- [x] **W-1** Corr M1: C-9 중복 2건 병합 (완료).
+- [ ] **W-2** Arch M0: A-7/A-10/A-11 cheap (→21).
+- [ ] **W-3** Sec M1: S-2b eval 삭제 (→77). 결정: 삭제 (툴링 무손상 실측).
+- [ ] **W-4** Sec M2: S-5 핀고정 + ffprobe_exe (→85).
+- [ ] **W-5** Read M1: R-1 binary.py 삭제 (→64).
+- [ ] **W-6** Perf M1/M2: 틱 단일화 + O(V) (→69).
+- [ ] **W-7** Read M2–M7 안전 배치 (→82).
+- [ ] **W-8** Sec M3: fail-closed + ignore-scripts (→93). blast 문서화.
+- [ ] **W-9** Perf M3/M4: 피커 surgical + viewport (→82).
+- [ ] **W-10** Perf M5/M6/M7 + Sec M4/M5/M6 소형 배치 (→94/100).
+- [ ] **W-11** Arch Phase 1: G-2 완결 (→35).
+- [ ] **W-12** Read M8 + Arch Phase 2 (동일 무브 1회, →43/85).
+- [ ] **W-13** Read M9–M11 (→96).
+- [ ] **W-14** Arch Phase 3 (→76).
+- [ ] **W-15** Read M12 (→99).
+- [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
+- [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).
+- [ ] **W-18** 문서·414·최종 재채점.
+
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
