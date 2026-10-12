@@ -560,3 +560,13 @@ class TestLiveTextRole:
         flat = [(t, r) for line in spans for (t, r) in (line or [])]
         assert any("[LIVE]" in t for (t, r) in flat), flat
         assert any(r == "kind_live_dim" for _, r in flat)
+
+
+class TestNoIsLiveFallback:
+    """[T-22] is_live 단독은 근거 아님 — live_status 없이 unknown."""
+
+    def test_is_live_only_is_unknown(self):
+        from minint.pipeline.classifier_service import ItemClassifier as IC
+
+        assert IC.resolve_live_state({"is_live": True}) == "unknown"
+        assert IC.resolve_live_state({"is_live": False}) == "unknown"

@@ -96,10 +96,11 @@ class ItemClassifier:
 
         반환: "live" | "over" | "upcoming" | "unknown"
 
-        판정 순서(전부 추출기 플래그, URL 미사용):
-          1. info["live_status"] 문자열 — yt-dlp 표준 어휘
-          2. info["is_live"] 불리언 — live_status가 없을 때 보조
-          3. 둘 다 없으면 "unknown" — 호출자가 명시적으로 처리한다.
+        [T-22] 포함관계 판정 — `live_status` 5상태 집합만 본다.
+        `is_live` 불리언 폴백을 제거했다: 단독 불리언은 진행/종료를
+        뭉뚱그려 없는 정보를 있는 것처럼 만들었다 (예: live_status 없이
+        `is_live=false` → over 단정). 없으면 "unknown" — 호출자가
+        명시적으로 처리한다.
         """
         if not info:
             return "unknown"
@@ -110,8 +111,6 @@ class ItemClassifier:
             return "over"
         if status in cls._LIVE_UPCOMING:
             return "upcoming"
-        if "is_live" in info:
-            return "live" if info.get("is_live") else "over"
         return "unknown"
 
     @classmethod
