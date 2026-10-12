@@ -13,18 +13,37 @@ import re
 from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
 
 
+def sanitize_path_part(val, fallback: str = "untitled") -> str:
+    """외부 메타데이터 → 경로 1조각. [S-1] 단일 진실 살균.
+
+    금지문자(`\\/:*?"<>|` + 제어문자) → `_`, 앞뒤 공백·밑줄·점 제거
+    (`..`·숨김파일·윈도우 후행점 차단). 빈손이면 폴백.
+    """
+    try:
+        s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(val or ""))
+    except Exception:  # noqa: BLE001 — 치환 실패 시 폴백
+        return fallback
+    s = s.strip(" _.")
+    if not s or s in (".", ".."):
+        return fallback
+    return s
+
+
 def _chzzk_filename(ch_info, fmt, cfg):
     """치지직 다운로드 파일명 — get_filename_template(cfg) 계약을 치지직 메타로 치환."""
     cfg = cfg or {}
-    title = str(ch_info.get("title") or ch_info.get("videoTitle") or "chzzk")
-    title = re.sub(r'[\\/:*?"<>|]+', "_", title).strip(" _") or "chzzk"
-    cid = str(
-        ch_info.get("clip_id")
-        or ch_info.get("video_no")
-        or ch_info.get("live_id")
-        or ""
-    ).strip()
-    chan = str(ch_info.get("channel_name") or "").strip()
+    title = sanitize_path_part(
+        str(ch_info.get("title") or ch_info.get("videoTitle") or "chzzk"),
+        "chzzk")
+    cid = sanitize_path_part(
+        str(
+            ch_info.get("clip_id")
+            or ch_info.get("video_no")
+            or ch_info.get("live_id")
+            or ""
+        ).strip(), "")
+    chan = sanitize_path_part(
+        str(ch_info.get("channel_name") or "").strip(), "")
     date = str(ch_info.get("date") or "").strip()[:10]
     height = fmt.get("height") if isinstance(fmt, dict) else None
 
@@ -55,10 +74,9 @@ def _chzzk_filename(ch_info, fmt, cfg):
 def playlist_folder_name(title) -> str:
     """플리/페이지 폴더명 — 설정 접두·접미사 제외, 순수 제목만 (결정 13).
 
-    파일명과 같은 살균 규칙. 빈 제목은 "playlist" 폴백.
+    살균은 중앙 헬퍼 단일 진실. 빈 제목은 "playlist" 폴백.
     """
-    name = re.sub(r'[\\/:*?"<>|]+', "_", str(title or "")).strip(" _")
-    return name or "playlist"
+    return sanitize_path_part(title, "playlist")
 
 
 def resolve_folder_collision(base_dir, name: str) -> str:

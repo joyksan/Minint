@@ -55,8 +55,12 @@ def _cap_live_basename(template: str, info: dict) -> str:
     남는 예산을 제목에 준다. 접미사([id])를 보존한다.
     """
     probe = template % {**info, "title": ""}
+    from minint.pipeline.target_downloader.naming import sanitize_path_part
+
+    title = sanitize_path_part(
+        str(info.get("title") or "live"), "live")
     title = fit_filename_stem(
-        str(info.get("title") or "live"),
+        title,
         max(16, _FILENAME_STEM_BUDGET - len(probe.encode("utf-8"))),
     )
     return template % {**info, "title": title}

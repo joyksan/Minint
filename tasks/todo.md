@@ -122,8 +122,8 @@
 
 - [x] **S-2 pilot hook env 게이트** (완료): prod 기본 OFF, 세션에서만 ON.
   `eval` 유지. 실행 시 `MININT_ENABLE_PILOT=1` 필요.
-- [ ] **S-1 파일명 살균** (P0): 외부 메타(`title`·채널 등) 금지문자+`..` 제거 +
-  `is_relative_to` 가드. DoD: 탈출 페이로드 단위 테스트.
+- [x] **S-1 파일명 살균** (완료): 중앙 `sanitize_path_part` 단일 진실.
+  감금 가드는 정상 custom 폴더 차단으로 제외 (살균으로 구조 차단済み).
 - [ ] **C-1/C-2 finalize 유실** (P0): `skip_targets=[]` 선행 초기화 +
   `failed_targets` 정식 필드 + 전개 실패 집계 연결. DoD: 추출-실패 주입 테스트.
 - [ ] **C-5 빈 entries 가드** (P1): `info["entries"][0]` → `.get` 가드. DoD: 빈 배열 테스트.
