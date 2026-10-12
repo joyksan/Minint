@@ -243,7 +243,16 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
 - [x] **T-25 게이트 뱃지** (완료): probe가 `availability`·`age_limit` 기록 →
   ENTRY `[MEMBERSHIP]`·`[ADULT]` (활성 유지, 색 신설 없음).
-- [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.
+- [x] **T-21 단일 FAIL bare줄 종류 표기** (종결: 미실시): 다운로드 실패는 L2에
+  종류 이미 표시, 분석 실패는 알 수 있는 게 없어 생략이 정답.
+- [ ] **info 재사용 단일 분석** (결정: 현행 2단계 유지): 다운로드時 재추출은
+  신선도 보험 (URL 만료). handoff+폴백은 비용 대비 효용 미달로 park 유지.
+- [ ] **A-5b-1 YT-LIVE 오디오 전용** (설계 기록, 미실시): 현행 `download_youtube_live`는
+  V+A URL → ffmpeg `-c copy` TS 파이프 → Python 기록. 오디오안은 (1) 셀렉터 `ba/b`
+  단일 오디오 URL, (2) AAC→m4a·OPUS→webm copy, 그외 mp3 후변환(A-4b 재사용),
+  (3) pick·카드 게이트 해제 (A-2 역). live 오디오 rendition 실측이 선행 조건.
+- [ ] **A-5b-2 결합표 컬럼 순서** (결정: 유지): `yt-dlp -F` 순서(ID EXT RES FPS TBR
+  PROTO VCODEC ACODEC) 그대로. 외부 안정 계약 + 매핑층 부식 방지. 변경 요청 없음.
 - [x] **T-22 포함관계 정규화** (완료): `is_live` 폴백 제거. `live_status` 없음 →
   무조건 unknown.
 - [x] **T-23 정규화 중복 해소** (완료): 표시·힌트 3곳을 `resolve`+`was_ever_live`에
