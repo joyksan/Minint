@@ -239,6 +239,7 @@ def test_pause_download_freezes_slot(qapp):
     from unittest.mock import Mock, patch
 
     import minint.ui.main_window as main_module
+    from minint.control.download_coordinator import DownloadCoordinator
 
     seen = []
     ctrl = SimpleNamespace(
@@ -249,6 +250,7 @@ def test_pause_download_freezes_slot(qapp):
         ctrl=ctrl, _platform_of_url=lambda *a: "YT",
         append_concise_log=Mock(side_effect=AssertionError("새 줄 금지")),
     )
+    fake.download_coord = DownloadCoordinator(fake)
     with patch.object(main_module.raw_log, "raw",
                       lambda tag, ev, **k: seen.append((ev, k))):
         main_module.MainWindow.pause_download(fake)
@@ -267,6 +269,7 @@ def test_pause_download_live_falls_back_to_abort(qapp):
     from unittest.mock import patch
 
     import minint.ui.main_window as main_module
+    from minint.control.download_coordinator import DownloadCoordinator
 
     ctx = SimpleNamespace(is_live_hint=True)
     worker = SimpleNamespace(_ctx=ctx)
@@ -277,6 +280,7 @@ def test_pause_download_live_falls_back_to_abort(qapp):
         abort_download=lambda: called.append(True),
         _platform_of_url=lambda *a: "YT",
     )
+    fake.download_coord = DownloadCoordinator(fake)
     with patch.object(main_module.raw_log, "raw",
                       lambda tag, ev, **k: None):
         main_module.MainWindow.pause_download(fake)

@@ -2021,22 +2021,13 @@ class MainWindow(QMainWindow):
             pass
 
     def abort_download(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord.abort_download()
+        self.download_coord.abort_download()
 
     def pause_download(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord.pause_download()
+        self.download_coord.pause_download()
 
     def _esc_action(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord._esc_action()
+        self.download_coord._esc_action()
 
     def eventFilter(self, obj, event):
         if (
@@ -4293,10 +4284,7 @@ class MainWindow(QMainWindow):
         return urls
 
     def toggle_download(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord.toggle_download()
+        self.download_coord.toggle_download()
 
     def _on_format_button(self):
         """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
@@ -4336,22 +4324,13 @@ class MainWindow(QMainWindow):
                 True,
             )
             return
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord._start_download(targets, v_id, a_id)
+        self.download_coord._start_download(targets, v_id, a_id)
 
     def _attach_live_info(self, targets):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        return coord._attach_live_info(targets)
+        return self.download_coord._attach_live_info(targets)
 
     def _wait_pot_if_needed(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord._wait_pot_if_needed()
+        self.download_coord._wait_pot_if_needed()
 
     def _start_pick_flow(self, url):
         # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
@@ -5702,10 +5681,7 @@ class MainWindow(QMainWindow):
 
 
     def _close_dl_batch(self):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord._close_dl_batch()
+        self.download_coord._close_dl_batch()
 
     def add_concise_task_separator(self):
         """새 작업 큐가 시작될 때 개행 1줄을 삽입한다 (구 명칭 유지).
@@ -5739,10 +5715,7 @@ class MainWindow(QMainWindow):
             self.console.add_task_separator()
 
     def on_download_finished(self, success_count, fail_count):
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord.on_download_finished(success_count, fail_count)
+        self.download_coord.on_download_finished(success_count, fail_count)
 
     # [v4.0.0 Phase 3 / Task 3.1-3.2] EventBus 핸들러 — DownloadFinished 이벤트로
     # UI 상태를 스스로 갱신한다. 기존 on_download_finished는 Qt Signal 직결용으로
@@ -5758,18 +5731,12 @@ class MainWindow(QMainWindow):
         self._on_stale_found(event.stale)
 
     def _on_bus_download_finished(self, event) -> None:
-        coord = getattr(self, "download_coord", None)
-        if coord is None:
-            coord = DownloadCoordinator(self)
-        coord._on_bus_download_finished(event)
+        self.download_coord._on_bus_download_finished(event)
 
     def _on_retry_tick(self) -> None:
         """재시도 카운트다운 1초 틱 — 코디네이터에 위임 (win 소유 타이머)."""
         try:
-            coord = getattr(self, "download_coord", None)
-            if coord is None:
-                coord = DownloadCoordinator(self)
-            coord._retry_tick()
+            self.download_coord._retry_tick()
         except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
             pass
 
