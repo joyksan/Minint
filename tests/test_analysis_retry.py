@@ -511,3 +511,22 @@ def test_gate_badges():
         {"availability": "premium_only", "age_limit": 18}) == ["MEMBERSHIP", "ADULT"]
     assert _entry_gate_badges({"availability": "public"}) == []
     assert _entry_gate_badges({}) == []
+
+
+def test_empty_entries_fold_does_not_crash(monkeypatch, qapp):
+    """[C-5] `"entries": []` 이어도 IndexError 없이 classified 실패로 마감."""
+    _reset([{"_type": "url", "entries": [], "formats": [],
+             "webpage_url": "https://www.youtube.com/watch?v=empty00001"}])
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", _CountingYDL.extract_info)
+
+    w = _worker()
+    errs = []
+    oks = []
+    w.error_occurred.connect(lambda e: errs.append(e))
+    w.result_ready.connect(lambda p: oks.append(p))
+    w.run()
+    qapp.processEvents()
+    # IndexError 없이 분류된 실패 1건으로 마감한다 (빈 포맷 후속 경로는 별건).
+    assert oks == []
+    assert len(errs) == 1
+    assert isinstance(errs[0], aw.log_error.AnalysisError)

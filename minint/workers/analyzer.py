@@ -942,7 +942,8 @@ class AnalyzeWorker(QThread):
                 # 도달하는 info는 항상 단일 영상이다 — `info['entries'][0]`
                 # 접기도 playlist에서만 필요한 코드라 지금 죽은 코드다.
                 if info:
-                    if "entries" in info:
+                    # [C-5] 빈 배열 가드 — `"entries": []`에서 [0]은 IndexError.
+                    if info.get("entries"):
                         info = info["entries"][0]
                     
                     # 콘텐츠 타입 감지 (URL + 메타데이터)
