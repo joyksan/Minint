@@ -431,13 +431,15 @@ class AnalyzeWorker(QThread):
         except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
             pass
 
-    def _enrich_entries(self, entries):
-        """통합 enrich — 전개+backfill 병렬 + 통합 `analyzing... (n/N)`.
+    def _enrich_entries(self, entries, slot_id=None, verb="analyzing..."):
+        """통합 enrich — 전개+backfill 병렬 + 통합 `(n/N)` 틱.
 
         [병렬] 4 workers. yt-dlp 인스턴스는 호출마다 생성이라 공유 상태
         없음. 순서는 jobs 제출 순서와 무관 — 매핑은 url/entry 참조로.
         [취소] 작업 시작 전 + 완료 대기 중 체크. 최대 지연 = probe 1회.
         [실패] 항목별 격리 — 전체 중단 금지 (결정 18).
+        [재사용] TXT 드라이버가 슬롯·동사만 바꿔 공용한다. 기본값은
+        분석 경로와 동일 (기존 호출·테스트 불변).
         """
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -464,7 +466,7 @@ class AnalyzeWorker(QThread):
         if bool(getattr(self, "_canceled", False)):
             return {}
 
-        def _tick(n: int, m: int, failed: int = 0, verb: str = "analyzing..."):
+        def _tick(n: int, m: int, failed: int = 0, tick_verb: str | None = None):
             """enrich 틱 1줄 — n/m 구조 운반 + 워커 경과초 공존 조립."""
             try:
                 import time as _time
@@ -475,7 +477,8 @@ class AnalyzeWorker(QThread):
                 _secs = None
             _ev = log_emitter.emit_event(
                 "ANAL", "RUN", "YT",
-                log_emitter.analysis_tick_msg(n, m, _secs, verb, failed),
+                log_emitter.analysis_tick_msg(n, m, _secs, tick_verb or verb,
+                                              failed),
                 is_status=True)
             _ev.progress_n = n
             _ev.progress_m = m
@@ -484,7 +487,7 @@ class AnalyzeWorker(QThread):
         def _emit(ev) -> None:
             raw_log.raw(
                 "analyze", ev,
-                component_id=ANALYSIS_PROGRESS_ID,
+                component_id=slot_id or ANALYSIS_PROGRESS_ID,
                 is_progress=True,
             )
 
@@ -501,7 +504,7 @@ class AnalyzeWorker(QThread):
         def canceled():
             return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
 
-        def _run_jobs(jobs, total, verb):
+        def _run_jobs(jobs, total, pass_verb):
             def report(resolved: bool = True):
                 # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
                 # 연타 취소→재입력 시 옛 워커의 늦은 틱이 새 세션 줄에 끼어
@@ -521,7 +524,7 @@ class AnalyzeWorker(QThread):
                     state["n"] += 1
                     n = state["n"]
                     fails = len(failed_refs)
-                _emit(_tick(n, total, fails, verb))
+                _emit(_tick(n, total, fails, pass_verb))
 
             def work(kind, ref):
                 if canceled():
@@ -562,13 +565,12 @@ class AnalyzeWorker(QThread):
                     except Exception:  # noqa: BLE001, S110 — 항목별 격리
                         pass
 
-        _run_jobs(jobs, total, "analyzing...")
+        _run_jobs(jobs, total, verb)
         # [패스 확정줄] 미해결이 있으면 해결수/전체+실패수를 확정으로 찍는다 —
         # 진행 중 틱의 토큰은 순서 경쟁이라 최종 진실 보장이 안 된다.
         if failed_refs and not canceled():
             with lock:
-                _emit(_tick(state["n"], total, len(failed_refs),
-                            "analyzing..."))
+                _emit(_tick(state["n"], total, len(failed_refs), verb))
         # [실패분 1패스] 미해결만 분모로 recount. 정당 빈 플리도 1회 포함.
         # 2회차도 미해결이면 미상으로 확정 (무한 재시도 금지).
         if failed_refs and not canceled():

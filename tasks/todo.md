@@ -197,12 +197,12 @@ uv run ruff check minint/ scripts/ tests/
   enrich probe 응답 `live_state` 기록 (S1, 추가 요청 없음) → ENTRY 고정-비활성
   (보여주되 체크 불가·dim 재사용) → 배치 기동 실행 제외 + `· live N 제외` 1줄 + F12.
   §10.6 예외 개정 포함. 범위 플리·페이지·TXT. DoD目視( streams 혼합·단독 live) 미실시.
-- [ ] **T-3 TXT enrich 드라이버** (방향 합의済·미구현 +안 B 추천: 껍데기 즉시·enrich 후 refresh):
-  `_open_batch_entry` 행 분류 재사용, singles는 duration-probe + URL-as-제목
-  (실제 제목은 다운로드時 기존 백필). `_enrich_entries` 1회 공용 + 슬롯·동사
-  파라미터 (기본값 현행). TXT 틱 별도 슬롯 (`loading... · (n/m)`).
-  취소는 배치 [x]가 드라이버 중단. `on_analyze_success` 경유 금지 유지.
-  DoD: 혼합 TXT(낱·플리·쇼츠) 1건 enrich 후 배치 시드目視.
+- [x] **T-3 TXT enrich 드라이버** (완료 — B'안: 껍데기 즉시 + enrich 후 refresh):
+  `_txt_pseudo_entries` (ie_key+kind, 제목 공란 유지로 tick_title 백필 보존) →
+  공유 `_enrich_entries` 1회 (슬롯·동사 파라미터, 기본값 현행) → entries 교체 +
+  refresh. TXT 틱 별도 슬롯 (`loading... · (n/m)`) + 활성 가드. 취소는 배치 [x]·
+  창 닫기 (대기 없이 플래그만). `on_analyze_success` 경유 없음.
+  DoD目視(TXT 혼합 실파일) 미실시.
 - [x] **T-4 enrich LIVE 표기** (완료 `3b870ce` — 필드명 `live_state`, kind 아님):
   probe가 `is_live`를 보면 기록. ENTRY 표는 dim video행으로 표시.
   길이 미상.

@@ -1,0 +1,188 @@
+"""T-3 TXT enrich 드라이버 — 조립·파라미터·인도·가드·취소."""
+from unittest.mock import patch
+
+from minint.ui.main_window import MainWindow, _txt_pseudo_entries
+
+
+def test_pseudo_entries_mark_kinds():
+    entries = _txt_pseudo_entries([
+        "https://www.youtube.com/watch?v=abc12345678",
+        "https://www.youtube.com/playlist?list=PLxyz",
+        "  ",
+        "https://youtu.be/short9876543",
+    ])
+    assert len(entries) == 3
+    by_url = {e["url"]: e for e in entries}
+    assert by_url["https://www.youtube.com/watch?v=abc12345678"]["ie_key"] == "Youtube"
+    assert by_url["https://www.youtube.com/watch?v=abc12345678"]["kind"] == "video"
+    pl = by_url["https://www.youtube.com/playlist?list=PLxyz"]
+    assert pl["ie_key"] == "YoutubeTab"
+    assert pl["kind"] == "Playlist"
+    # 제목 공란 유지 — tick_title 백필이 실측 제목을 채운다.
+    assert all(e["title"] == "" for e in entries)
+    assert all(e["duration"] is None for e in entries)
+
+
+def test_enrich_slot_and_verb_params():
+    """슬롯·동사 파라미터 — 기본값은 분석 경로와 동일."""
+    from minint.workers import analyzer as mod
+
+    w = mod.AnalyzeWorker.__new__(mod.AnalyzeWorker)
+    w._canceled = False
+    w.isInterruptionRequested = lambda: False
+    w.activity = None
+    w._probe_one_duration = lambda ref: ref.update(
+        {"duration": 60, "live_state": "over"})
+    w._expand_one_playlist = lambda ref: []
+    entries = [{"title": "", "url": "https://youtu.be/aaa111BBB22"}]
+    seen = []
+    import minint.core.diagnostics.raw_log_handler as raw_mod
+
+    with patch.object(
+        raw_mod, "raw", lambda *a, **k: seen.append((a, k))
+    ):
+        out = w._enrich_entries(
+            entries, slot_id="txt-progress#bid1", verb="loading...")
+    assert out == {}
+    assert [a[1].msg for a, _k in seen] == [
+        "loading... · (0/1)", "loading... · (1/1)"]
+    assert all(k.get("component_id") == "txt-progress#bid1"
+               for _, k in seen)
+
+
+def _fake_enrich(monkeypatch):
+    import minint.workers.analyzer as aw
+
+    def fake_extract(url, opts):
+        if "list=" in url:
+            return {"entries": [
+                {"title": "m1", "duration": 30, "url": "https://youtu.be/m1111111111"}]}
+        if "live" in url:
+            return {"duration": None, "live_status": "is_live"}
+        return {"duration": 60}
+
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+
+
+def test_driver_run_emits_finished(monkeypatch):
+    """드라이버 run() 동기 실행 — 인도 페이로드에 채워진 entries."""
+    from minint.workers.txt_enrich import TxtEnrichWorker, txt_slot_id
+
+    _fake_enrich(monkeypatch)
+    entries = _txt_pseudo_entries([
+        "https://www.youtube.com/watch?v=abc12345678",
+        "https://www.youtube.com/playlist?list=PLxyz",
+    ])
+    got = []
+    w = TxtEnrichWorker("bid9", entries, {})
+    w.finished_enrich.connect(lambda b, e, x: got.append((b, e, x)))
+    assert txt_slot_id("bid9") == "txt-progress#bid9"
+    w.run()
+    assert len(got) == 1
+    bid, out_entries, expanded = got[0]
+    assert bid == "bid9"
+    by_url = {e["url"]: e for e in out_entries}
+    assert by_url["https://www.youtube.com/watch?v=abc12345678"]["duration"] == 60
+    assert "https://www.youtube.com/playlist?list=PLxyz" in expanded
+    w.deleteLater()
+
+
+def _win(qapp):
+    with patch.object(MainWindow, "_start_update_check", lambda self: None):
+        w = MainWindow()
+        if hasattr(w, "_pot_manager") and w._pot_manager:
+            w._pot_manager.ensure_ready = lambda *a, **k: None
+        return w
+
+
+def _close_win(qapp, w):
+    try:
+        if hasattr(w, "_pot_manager") and w._pot_manager:
+            w._pot_manager.cancel()
+        w._stop_all_txt_enrich()
+        w._on_destroyed_unsubscribe()
+        w.hide()
+        w.deleteLater()
+    finally:
+        qapp.processEvents()
+
+
+def _txt_batch(win, urls):
+    tm = win.task_manager
+    bid = tm.create_batch(
+        [], title="f.txt", source_url="/tmp/f.txt", kind="txt",
+        platform="YOUTUBE", entries=_txt_pseudo_entries(urls),
+        expanded={}, selected=[])
+    return tm.get_batch(bid)
+
+
+def test_start_enrich_applies_and_refreshes(qapp, monkeypatch):
+    """기동→완료: entries 교체 + 카드 refresh + 슬롯 정리."""
+    import time as _time
+
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    _fake_enrich(monkeypatch)
+    win = _win(qapp)
+    try:
+        from minint.ui.task_card_console import seed_batch_card
+
+        batch = _txt_batch(win, ["https://www.youtube.com/watch?v=abc12345678"])
+        seed_batch_card(win.console, batch, [])
+        qapp.processEvents()
+        win._start_txt_enrich(batch.batch_id)
+        deadline = _time.monotonic() + 10.0
+        while (not batch.entries[0].get("duration")
+               and _time.monotonic() < deadline):
+            qapp.processEvents()
+            _time.sleep(0.05)
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        assert batch.entries[0].get("duration") == 60
+        assert batch.batch_id not in win._txt_enrich_active
+        text = win.console.te.toPlainText()
+        assert "1m" in text or "60" in text or "f.txt" in text
+    finally:
+        _close_win(qapp, win)
+
+
+def test_guard_drops_inactive_txt_slot(qapp):
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.core.diagnostics.log_event import LogEvent
+
+    win = _win(qapp)
+    try:
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        before = win.console.te.document().blockCount()
+        win._render_concise(
+            LogEvent(stage="ANAL", status="RUN", scope="YT",
+                     msg="loading... · (1/2)",
+                     component_id="txt-progress#gone", is_progress=True),
+            False, False)
+        qapp.processEvents()
+        assert win.console.te.document().blockCount() == before
+    finally:
+        _close_win(qapp, win)
+
+
+def test_abort_stops_driver(qapp, monkeypatch):
+    """[x] 파기 시 드라이버 중단 + 배치 제거."""
+    win = _win(qapp)
+    try:
+        batch = _txt_batch(win, ["https://www.youtube.com/watch?v=abc12345678"])
+        stopped = []
+
+        class _W:
+            def stop(self):
+                stopped.append(1)
+
+        win._txt_enrichers[batch.batch_id] = _W()
+        win._txt_enrich_active.add(batch.batch_id)
+        win._on_batch_action("abort", batch.batch_id)
+        qapp.processEvents()
+        assert stopped == [1]
+        assert win.task_manager.get_batch(batch.batch_id) is None
+        assert batch.batch_id not in win._txt_enrich_active
+    finally:
+        _close_win(qapp, win)

@@ -249,6 +249,36 @@ def _entry_is_disabled(e: dict) -> bool:
         return False
 
 
+def _txt_pseudo_entries(urls: list) -> list[dict]:
+    """TXT 행 → enrich 입력. ie_key(워커용)+kind(표시·폴더용) 동시 기재.
+
+    제목은 입력 원문 — 실측 제목은 다운로드時 기존 백필이 채운다.
+    판정은 URL 형상만 (네트워크 없음). 행 순서는 파일 순서 유지.
+    """
+    try:
+        from minint.pipeline.classifier_service import ItemClassifier
+    except Exception:  # noqa: BLE001 — 분류 실패 시 전행 video
+        ItemClassifier = None
+    out: list[dict] = []
+    for _u in urls or []:
+        _u = str(_u or "").strip()
+        if not _u:
+            continue
+        try:
+            _is_pl = (ItemClassifier.classify_target_kind(_u) == "Playlist"
+                       if ItemClassifier is not None else False)
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 video
+            _is_pl = False
+        # [제목 공란 유지] tick_title 백필(`not task.title` 조건)이
+        # 실측 제목을 채운다. URL을 제목에 박으면 백필이 막힌다.
+        # 표시는 ENTRY built가 url로 폴백한다.
+        out.append({"title": "",
+                    "ie_key": "YoutubeTab" if _is_pl else "Youtube",
+                    "kind": "Playlist" if _is_pl else "video",
+                    "duration": None, "url": _u})
+    return out
+
+
 def _mark_session_begin() -> None:
     """실행 세션 시작 마커 — 파일 경계 + F12 추적 (A5).
 
@@ -317,6 +347,10 @@ class MainWindow(QMainWindow):
         self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
         self.download_coord = DownloadCoordinator(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
+        # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
+        # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
+        self._txt_enrichers: dict = {}
+        self._txt_enrich_active: set = set()
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -668,6 +702,11 @@ class MainWindow(QMainWindow):
         #   다음 스폰을 막는다. 특히 산출물(빌드)이 없는 프로세스는
         #   "살아 있지만 재현 불가"인 좀비라 두면 안 된다.
         self._terminate_pot_server()
+        # [T-3] TXT enrich 중단 — 대기 없이 플래그만 (스레드 스스로 종료).
+        try:
+            self._stop_all_txt_enrich()
+        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            pass
 
         is_running = getattr(self.ctrl, "running", False)
         
@@ -1509,6 +1548,11 @@ class MainWindow(QMainWindow):
             # [x]는 히스토리 삭제 — 진행 중이면 워커 중단, 끝나면 카드 4줄이
             # 사라지고 빈자리는 다른 카드가 메운다 (파일 삭제 아님).
             if not active:
+                # [T-3] enrich 중 파기면 드라이버 먼저 멈춘다.
+                try:
+                    self._stop_txt_enrich(batch_id)
+                except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+                    pass
                 try:
                     from minint.ui.task_card_console import (
                         batch_line_id,
@@ -1727,8 +1771,8 @@ class MainWindow(QMainWindow):
                             from minint.ui.task_card_console import seed_batch_card
 
                             _plats = {t.platform for t in created if t.platform}
-                            _bent = [{"title": "", "url": t.url, "kind": "video",
-                                      "duration": None} for t in created if t.url]
+                            _bent = _txt_pseudo_entries(
+                                [t.url for t in created if t.url])
                             _bid = self.task_manager.create_batch(
                                 [t.task_id for t in created],
                                 title=os.path.basename(path),
@@ -1742,6 +1786,12 @@ class MainWindow(QMainWindow):
                             _batch = self.task_manager.get_batch(_bid)
                             if _batch is not None:
                                 seed_batch_card(self.console, _batch, created)
+                                # [T-3] enrich 기동 — 헤드는 즉시 landed, 진실은
+                                # 점진 refresh. (0/m) 선행은 분모 공짜(줄 수).
+                                try:
+                                    self._start_txt_enrich(_bid)
+                                except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+                                    pass
                 except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
                     pass
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
@@ -2255,6 +2305,120 @@ class MainWindow(QMainWindow):
                 remove("analysis-progress")
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
+
+    # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
+    def _start_txt_enrich(self, batch_id: str) -> None:
+        """TXT enrich 기동 — (0/m) 선행 후 백그라운드 enrich.
+
+        분모는 줄 수라 공짜다. 헤드는 이미 landed, 완료 시 refresh한다
+        (재시드 아님). 중복 기동이면旧 워커를 먼저 멈춘다.
+        """
+        from minint.core.diagnostics import log_emitter_service as _le
+        from minint.core.diagnostics import raw_log_handler as _raw
+        from minint.workers.txt_enrich import TxtEnrichWorker, txt_slot_id
+
+        tm = getattr(self, "task_manager", None)
+        batch = tm.get_batch(batch_id) if tm is not None else None
+        if batch is None:
+            return
+        entries = list(getattr(batch, "entries", None) or [])
+        if not entries:
+            return
+        self._stop_txt_enrich(batch_id)
+        worker = TxtEnrichWorker(
+            batch_id, entries, getattr(self, "cfg", None) or {})
+        worker.finished_enrich.connect(self._on_txt_enrich_finished)
+        try:
+            _regs = getattr(self, "_txt_enrichers", None)
+            if _regs is None:
+                _regs = self._txt_enrichers = {}
+            _regs[batch_id] = worker
+            _act = getattr(self, "_txt_enrich_active", None)
+            if _act is None:
+                _act = self._txt_enrich_active = set()
+            _act.add(batch_id)
+        except Exception:  # noqa: BLE001, S110 — 등록 실패 시 기동 계속
+            pass
+        _ev = _le.emit_event(
+            "ANAL", "RUN", "YT",
+            _le.analysis_tick_msg(0, len(entries), None, "loading..."),
+            is_status=True)
+        _raw.raw("txt", _ev, component_id=txt_slot_id(batch_id),
+                 is_progress=True)
+        worker.finished.connect(
+            lambda: getattr(self, "_txt_enrichers", {}).pop(batch_id, None))
+        try:
+            worker.finished.connect(worker.deleteLater)
+        except Exception:  # noqa: BLE001, S110 — 정리 연결 실패 무시
+            pass
+        worker.start()
+
+    def _on_txt_enrich_finished(self, batch_id, entries, expanded) -> None:
+        """enrich 인도 — entries 교체 + 카드 refresh + 슬롯 정리.
+
+        취소분도 부분 그대로 refresh한다 (부분 진실). 배치가 없으면
+        버린다 (슬롯 잔류 포함).
+        """
+        from minint.ui.task_card_console import refresh_batch_card
+        from minint.workers.txt_enrich import txt_slot_id
+
+        try:
+            getattr(self, "_txt_enrich_active", set()).discard(batch_id)
+        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            pass
+        try:
+            remove = getattr(getattr(self, "console", None),
+                             "remove_component", None)
+            if callable(remove):
+                remove(txt_slot_id(batch_id))
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        try:
+            tm = getattr(self, "task_manager", None)
+            batch = tm.get_batch(batch_id) if tm is not None else None
+            if batch is None:
+                return
+            batch.entries = list(entries or [])
+            try:
+                batch.expanded = {**(getattr(batch, "expanded", None) or {}),
+                                  **(expanded or {})}
+            except Exception:  # noqa: BLE001, S110 — 전개 병합 실패 무시
+                pass
+            refresh_batch_card(
+                self.console, batch, tm.batch_members(batch_id),
+                pick_open=self._batch_pick_open(batch_id),
+            )
+        except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
+            pass
+
+    def _stop_txt_enrich(self, batch_id: str) -> None:
+        """드라이버 중단 — 최대 probe 1회 뒤 스레드가 스스로 끝난다."""
+        try:
+            worker = getattr(self, "_txt_enrichers", {}).pop(batch_id, None)
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            worker = None
+        try:
+            getattr(self, "_txt_enrich_active", set()).discard(batch_id)
+        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            pass
+        if worker is None:
+            return
+        try:
+            worker.stop()
+        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            pass
+
+    def _stop_all_txt_enrich(self) -> None:
+        """창 종료용 — 대기 없이 취소 플래그만 (스레드는 스스로 종료)."""
+        try:
+            ids = list(getattr(self, "_txt_enrichers", {}).keys())
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            return
+        for _bid in ids:
+            try:
+                self._stop_txt_enrich(_bid)
+            except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
+                pass
 
     def stop_analysis_anim(self, ok=True):
         try:
@@ -3561,6 +3725,16 @@ class MainWindow(QMainWindow):
                         self._analysis_tick_nm = (_pn, _pm)
                 except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
                     pass
+            # [T-3 좀비 틱 차단] TXT enrich 틱은 드라이버 활성 배치 것만 받는다.
+            _tcid = str(getattr(event, "component_id", None) or "")
+            if _tcid.startswith("txt-progress#"):
+                try:
+                    _tactive = _tcid.split("#", 1)[1] in getattr(
+                        self, "_txt_enrich_active", set())
+                except Exception:  # noqa: BLE001 — 조회 실패 시 통과(안전측)
+                    _tactive = True
+                if not _tactive:
+                    return None
             cid = getattr(event, "component_id", None)
             tid = task_id_from_slot(cid)
             if tid is not None:
@@ -4535,7 +4709,8 @@ class MainWindow(QMainWindow):
                           if isinstance(v.get("duration"), (int, float))]
                     dur = int(sum(ds)) if ds else None
                 cnt = len(mem) or None
-            built.append({"title": e.get("title"), "kind": kind,
+            built.append({"title": e.get("title") or e.get("url"),
+                          "kind": kind,
                           "duration": dur, "url": e.get("url"),
                           "count": cnt,
                           "disabled": _entry_is_disabled(e)})
