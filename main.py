@@ -35,7 +35,7 @@ _cleanup.cleanup_on_startup()
 #   없는데 포트를 잡고 있는 프로세스는 어떤 실행 파일로 떴는지 확인할 수 없어
 #   재현도, 검증도 불가능하다. 다음 세션의 스폰을 막으므로 여기서 죽인다.
 try:
-    from minint.core import raw_log_handler as raw_log
+    from minint.core.diagnostics import raw_log_handler as raw_log
     from minint.infra.pot_server_service import ensure_pot_server_terminated
 
     ensure_pot_server_terminated(

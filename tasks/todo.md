@@ -128,7 +128,7 @@
   `failed_targets` 정식 필드 + 전개 실패 집계 연결. ctx-None時は 최소 ctx 결론.
   DoD: 추출-실패 주입 테스트.
 - [x] **C-5 빈 entries 가드** (완료): `.get` 가드 + 분류 실패 마감 테스트.
-- [ ] **C-6 main.py:38 경로 수정** (P1): `minint.core.diagnostics`로 교정. DoD: 기동 회수 동작.
+- [x] **C-6 main.py:38 경로 수정** (완료): `minint.core.diagnostics`로 교정. DoD: 기동 회수 동작.
 - [ ] **C-7 전이·완료 판정** (P1): PAUSED→READY 등록 + `fail==0 and success>0` 교정.
   DoD: 전이·부분실패 테스트.
 - [ ] **S-4 쿠키 격리** (P1): 전용 경로 + 0o600 + 도메인 화이트리스트 + 종료 삭제.

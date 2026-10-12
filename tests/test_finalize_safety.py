@@ -60,3 +60,13 @@ def test_attach_thumbnail_failure_no_nameerror(tmp_path):
     ctx = SimpleNamespace(cfg={})
     assert attach_audio_thumbnail(
         ctx, str(audio), "http://127.0.0.1:1/x.jpg") is False
+
+
+def test_main_pot_reaper_import_path():
+    """[C-6] main.py 좀비 회수 임포트가 실제로 해석된다."""
+    import importlib
+
+    raw_log = importlib.import_module("minint.core.diagnostics.raw_log_handler")
+    assert callable(raw_log.raw)
+    svc = importlib.import_module("minint.infra.pot_server_service")
+    assert callable(svc.ensure_pot_server_terminated)
