@@ -502,20 +502,25 @@ class AnalyzeWorker(QThread):
             return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
 
         def _run_jobs(jobs, total, verb):
-            def report():
+            def report(resolved: bool = True):
                 # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
                 # 연타 취소→재입력 시 옛 워커의 늦은 틱이 새 세션 줄에 끼어
                 # 상태 블록 bookkeeping을 어긋나게 했다 (옛 위치 고착 실측).
                 if canceled():
                     return
-                with lock:
-                    state["n"] += 1
-                    n = state["n"]
-                    fails = len(failed_refs)
+                # 하트비트는 완료 여분과 무관 — 살아있음만 알린다.
                 try:
                     self.activity.emit()
                 except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
                     pass
+                # 틱은 해결된 것만 — 미해결은 카운터를 안 올린다.
+                # 전개 []는 답(0곡)이라 틱, probe 무응답은 activity만.
+                if not resolved:
+                    return
+                with lock:
+                    state["n"] += 1
+                    n = state["n"]
+                    fails = len(failed_refs)
                 _emit(_tick(n, total, fails, verb))
 
             def work(kind, ref):
@@ -527,18 +532,23 @@ class AnalyzeWorker(QThread):
                         if out[ref] == []:
                             with lock:
                                 failed_refs.append((kind, ref))
+                        report(True)
                     elif kind == "instant":
                         pass  # 길이 확정 — 네트워크 없이 완료 틱만.
+                        report(True)
                     else:
                         self._probe_one_duration(ref)
                         if ("duration" not in ref
                                 and ref.get("live_state") != "live"):
                             with lock:
                                 failed_refs.append((kind, ref))
+                            report(False)
+                        else:
+                            report(True)
                 except Exception:  # noqa: BLE001, S110 — 항목별 격리
                     with lock:
                         failed_refs.append((kind, ref))
-                report()
+                    report(False)
 
             with ThreadPoolExecutor(max_workers=4,
                                     thread_name_prefix="enrich") as ex:
@@ -553,6 +563,12 @@ class AnalyzeWorker(QThread):
                         pass
 
         _run_jobs(jobs, total, "analyzing...")
+        # [패스 확정줄] 미해결이 있으면 해결수/전체+실패수를 확정으로 찍는다 —
+        # 진행 중 틱의 토큰은 순서 경쟁이라 최종 진실 보장이 안 된다.
+        if failed_refs and not canceled():
+            with lock:
+                _emit(_tick(state["n"], total, len(failed_refs),
+                            "analyzing..."))
         # [실패분 1패스] 미해결만 분모로 recount. 정당 빈 플리도 1회 포함.
         # 2회차도 미해결이면 미상으로 확정 (무한 재시도 금지).
         if failed_refs and not canceled():
@@ -561,6 +577,10 @@ class AnalyzeWorker(QThread):
             state["n"] = 0
             _emit(_tick(0, len(_retry_jobs), 0, "retrying..."))
             _run_jobs(_retry_jobs, len(_retry_jobs), "retrying...")
+            if failed_refs and not canceled():
+                with lock:
+                    _emit(_tick(state["n"], len(_retry_jobs),
+                                len(failed_refs), "retrying..."))
             # [도달 불가 표식] 2회 실패분은 목록에 남기고 표시만 고정한다
             # (live 고정-비활성과 동일 렌더). 성공은 세션 완주 기준이라
             # 죽은 행이 있어도 세션은 성공이다. 원인 분류는 안 한다 —
@@ -845,6 +865,9 @@ class AnalyzeWorker(QThread):
                              "channel": e.get("channel"),
                              "has_subs": e.get("has_subs"),
                              "has_live_chat": e.get("has_live_chat"),
+                             # [T-2] enrich 표식 운반 — ENTRY 고정-비활성 판정용.
+                             "live_state": e.get("live_state"),
+                             "unreachable": bool(e.get("unreachable")),
                              "url": e.get("url") or e.get("webpage_url")}
                             for e in entries
                         ],

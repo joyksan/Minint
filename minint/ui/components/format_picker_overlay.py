@@ -715,12 +715,27 @@ class EntryPickerController(FormatPickerController):
     def __init__(self, entries: list, parent=None, checked=None) -> None:
         super().__init__([], [], parent)
         self._entries = list(entries or [])
+        try:
+            self._disabled = {i for i, e in enumerate(self._entries)
+                              if isinstance(e, dict) and bool(e.get("disabled"))}
+        except Exception:  # noqa: BLE001 — 판정 실패 시 전부 활성
+            self._disabled = set()
         if checked is None:
-            self._checked: set[int] = set(range(len(self._entries)))
+            # 디폴트 전체선택 — 고정-비활성은 제외한다.
+            self._checked = {i for i in range(len(self._entries))
+                             if i not in self._disabled}
         else:
             self._checked = {int(i) for i in (checked or [])
-                             if 0 <= int(i) < len(self._entries)}
+                             if 0 <= int(i) < len(self._entries)
+                             and int(i) not in self._disabled}
         self._focus_index = 0
+
+    def _enabled(self, idx: int) -> bool:
+        """고정-비활성(진행중 live·도달 불가)은 토글 불가."""
+        try:
+            return int(idx) not in self._disabled
+        except Exception:  # noqa: BLE001 — 판정 실패 시 활성
+            return True
 
     # --- 상태 접근자 ---
     @property
@@ -751,10 +766,10 @@ class EntryPickerController(FormatPickerController):
 
     # --- 토글 액션 (키·클릭 공용) ---
     def toggle_index(self, idx: int) -> None:
-        """해당 행 선택/해제. 범위 밖·"all"은 무시 (all은 toggle_all)."""
+        """해당 행 선택/해제. 범위 밖·"all"·고정-비활성은 무시 (all은 toggle_all)."""
         if isinstance(idx, bool) or not isinstance(idx, int):
             return
-        if 0 <= idx < len(self._entries):
+        if 0 <= idx < len(self._entries) and self._enabled(idx):
             if idx in self._checked:
                 self._checked.discard(idx)
             else:
@@ -762,11 +777,12 @@ class EntryPickerController(FormatPickerController):
             self.sync_selection()
 
     def toggle_all(self) -> None:
-        """전체선택 ↔ 전체해제."""
-        if self._checked == set(range(len(self._entries))):
+        """전체선택 ↔ 전체해제 — 고정-비활성 제외."""
+        _all = {i for i in range(len(self._entries)) if i not in self._disabled}
+        if self._checked == _all:
             self._checked = set()
         else:
-            self._checked = set(range(len(self._entries)))
+            self._checked = set(_all)
         self.sync_selection()
 
     # --- 이동·확정 (키보드) ---
@@ -780,13 +796,17 @@ class EntryPickerController(FormatPickerController):
         self.sync_selection()
 
     def on_right(self):
-        """Right: 포커스 행 선택 — all행이면 전체선택 (멱등)."""
+        """Right: 포커스 행 선택 — all행이면 전체선택 (멱등). 고정-비활성은 거부."""
         if self._focus_index == -1:
-            if self._checked != set(range(len(self._entries))):
-                self._checked = set(range(len(self._entries)))
+            if self._checked != {i for i in range(len(self._entries))
+                                 if i not in self._disabled}:
+                self._checked = {i for i in range(len(self._entries))
+                                 if i not in self._disabled}
                 self.sync_selection()
             return
         if 0 <= self._focus_index < len(self._entries):
+            if not self._enabled(self._focus_index):
+                return
             self._checked.add(self._focus_index)
             self.sync_selection()
 
@@ -798,6 +818,8 @@ class EntryPickerController(FormatPickerController):
                 self.sync_selection()
             return
         if 0 <= self._focus_index < len(self._entries):
+            if not self._enabled(self._focus_index):
+                return
             self._checked.discard(self._focus_index)
             self.sync_selection()
 

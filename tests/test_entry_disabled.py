@@ -1,0 +1,64 @@
+"""ENTRY 고정-비활성 — 진행중 live·도달 불가는 보여주되 체크 불가."""
+from minint.ui.main_window import _entry_is_disabled
+
+
+def test_disabled_predicate():
+    assert _entry_is_disabled({"url": "u", "live_state": "live"}) is True
+    assert _entry_is_disabled({"url": "u", "unreachable": True}) is True
+    assert _entry_is_disabled({"url": "u", "live_state": "over"}) is False
+    assert _entry_is_disabled({"url": "u", "live_state": "unknown"}) is False
+    assert _entry_is_disabled({"url": "u"}) is False
+    assert _entry_is_disabled({}) is False
+    assert _entry_is_disabled(None) is False
+
+
+def _ctrl(qapp, entries, checked=None):
+    from minint.ui.components.format_picker_overlay import (
+        EntryPickerController,
+    )
+
+    c = EntryPickerController(entries, checked=checked)
+    qapp.processEvents()
+    return c
+
+
+def test_default_checked_excludes_disabled(qapp):
+    c = _ctrl(qapp, [
+        {"title": "a", "kind": "video", "url": "u1"},
+        {"title": "b", "kind": "video", "url": "u2", "disabled": True},
+        {"title": "c", "kind": "video", "url": "u3"},
+    ])
+    try:
+        assert c.checked == {0, 2}
+    finally:
+        c.deleteLater()
+
+
+def test_toggle_refuses_disabled(qapp):
+    c = _ctrl(qapp, [
+        {"title": "a", "kind": "video", "url": "u1"},
+        {"title": "b", "kind": "video", "url": "u2", "disabled": True},
+    ])
+    try:
+        c.toggle_index(1)
+        assert c.checked == {0}
+        c.toggle_index(0)
+        assert c.checked == set()
+        c.toggle_all()
+        assert c.checked == {0}
+        c.focus_index = 1
+        c.on_right()
+        assert c.checked == {0}
+    finally:
+        c.deleteLater()
+
+
+def test_explicit_checked_filters_disabled(qapp):
+    c = _ctrl(qapp, [
+        {"title": "a", "kind": "video", "url": "u1"},
+        {"title": "b", "kind": "video", "url": "u2", "disabled": True},
+    ], checked=[0, 1])
+    try:
+        assert c.checked == {0}
+    finally:
+        c.deleteLater()

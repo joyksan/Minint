@@ -234,6 +234,21 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     return kind
 
 
+def _entry_is_disabled(e: dict) -> bool:
+    """ENTRY 고정-비활성 — 진행중 live 또는 2회 실패(unreachable).
+
+    보여주되 체크 불가. 판정 입력은 enrich 구조 표식만 (문자열 금지).
+    """
+    try:
+        if not isinstance(e, dict):
+            return False
+        if str(e.get("live_state") or "") == "live":
+            return True
+        return bool(e.get("unreachable"))
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 활성
+        return False
+
+
 def _mark_session_begin() -> None:
     """실행 세션 시작 마커 — 파일 경계 + F12 추적 (A5).
 
@@ -4466,7 +4481,8 @@ class MainWindow(QMainWindow):
                 cnt = len(mem) or None
             built.append({"title": e.get("title"), "kind": kind,
                           "duration": dur, "url": e.get("url"),
-                          "count": cnt})
+                          "count": cnt,
+                          "disabled": _entry_is_disabled(e)})
         entries = built
         if not entries:
             raw_log.raw(
