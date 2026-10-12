@@ -5426,9 +5426,7 @@ class MainWindow(QMainWindow):
         for t in self.task_manager.list_tasks():
             if not t.url:
                 continue
-            if t.url == first_url or (
-                t.url in first_url or first_url in t.url
-            ):
+            if same_target(t.url, first_url):
                 if _resolve_pick_ids is not None:
                     try:
                         _rv, _ra = _resolve_pick_ids(
