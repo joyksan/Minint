@@ -419,6 +419,15 @@ class AnalyzeWorker(QThread):
                 entry["has_live_chat"] = "live_chat" in subs
             except Exception:  # noqa: BLE001, S110 — 자막 기록 실패 무시
                 pass
+            # [T-2 S1] live 표식 — 배치 실행 제외 판정용. 추가 요청 없음
+            # (probe 응답 재사용). 판정은 resolve_live_state 단일 출처.
+            # S2가 `live_state == "live"`만 제외한다. 미표식=제외 안 됨.
+            try:
+                from minint.pipeline.classifier_service import ItemClassifier
+
+                entry["live_state"] = ItemClassifier.resolve_live_state(info or {})
+            except Exception:  # noqa: BLE001, S110 — 표식 실패 시 미표식
+                pass
         except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
             pass
 

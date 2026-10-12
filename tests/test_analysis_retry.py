@@ -413,3 +413,41 @@ def test_summarize_playlist_entries():
         "tracks": 0, "lists": 0, "total_duration": None,
             "durations_known": 0, "durations_total": 0,
     }
+
+
+def _probe_with(monkeypatch, info=None, exc=None):
+    def _fake(url, opts, secs=30):
+        if exc is not None:
+            raise exc
+        return info
+
+    monkeypatch.setattr(
+        aw.AnalyzeWorker, "_probe_one", staticmethod(_fake))
+
+
+def test_probe_marks_live_state(monkeypatch):
+    """[T-2 S1] probe 응답 live 플래그가 entry에 기록된다 — 추가 요청 없음."""
+    _probe_with(monkeypatch, {"duration": 60, "live_status": "is_live",
+                              "subtitles": {}})
+    w, e = _worker(), {"url": "https://www.youtube.com/watch?v=live1"}
+    w._probe_one_duration(e)
+    assert e["live_state"] == "live"
+    assert e["duration"] == 60
+
+
+def test_probe_marks_over_and_unknown(monkeypatch):
+    _probe_with(monkeypatch, {"duration": 3600, "live_status": "was_live"})
+    w, e = _worker(), {"url": "https://www.youtube.com/watch?v=old1"}
+    w._probe_one_duration(e)
+    assert e["live_state"] == "over"
+    _probe_with(monkeypatch, {"duration": 100})
+    w._probe_one_duration(e := {"url": "https://youtu.be/plain1"})
+    assert e["live_state"] == "unknown"
+
+
+def test_probe_failure_leaves_no_live_mark(monkeypatch):
+    _probe_with(monkeypatch, exc=RuntimeError("net down"))
+    w, e = _worker(), {"url": "https://www.youtube.com/watch?v=zz9"}
+    w._probe_one_duration(e)
+    assert "live_state" not in e
+    assert "duration" not in e
