@@ -1406,7 +1406,63 @@ class MainWindow(QMainWindow):
                 vids = _batch_selected_videos(batch)
             except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백
                 vids = []
+            # [T-2] 고정-비활성 실행 제외 — 진행중 live·도달 불가.
+            # 목록 표시는 유지, 실행에서만 뺀다. 중첩 전개內 live는
+            # 표식 없어 경계 밖 (그대로 받는다).
+            _excluded_live = 0
+            _excluded_dead = 0
+            try:
+                _flagged: dict = {}
+                for _e in list(getattr(batch, "entries", None) or []):
+                    if not isinstance(_e, dict) or not _e.get("url"):
+                        continue
+                    _ls = str(_e.get("live_state") or "")
+                    if _ls == "live":
+                        _flagged[str(_e.get("url"))] = "live"
+                    elif bool(_e.get("unreachable")):
+                        _flagged[str(_e.get("url"))] = "dead"
+                if _flagged:
+                    _kept = []
+                    for _u in vids:
+                        _f = _flagged.get(str(_u or ""))
+                        if _f == "live":
+                            _excluded_live += 1
+                        elif _f == "dead":
+                            _excluded_dead += 1
+                        else:
+                            _kept.append(_u)
+                    vids = _kept
+            except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
+                pass
+            if _excluded_live or _excluded_dead:
+                try:
+                    from minint.core.diagnostics import log_emitter_service as _le
+                    from minint.core.diagnostics import raw_log_handler as _raw
+
+                    _bits = []
+                    if _excluded_live:
+                        _bits.append(f"live {_excluded_live} excluded")
+                    if _excluded_dead:
+                        _bits.append(f"{_excluded_dead} unreachable")
+                    _msg = " · ".join(_bits) + " (single input)"
+                    _ev = _le.emit_event(
+                        "BATCH", "SKIP",
+                        getattr(batch, "platform", "") or "YT", _msg)
+                    _ev.is_continuation = True
+                    self.append_concise_log(_ev, False, False)
+                    _raw.raw(
+                        "batch",
+                        _le.emit_event(
+                            "BATCH", "SKIP",
+                            getattr(batch, "platform", "") or "YT",
+                            f"{_msg} :: {batch.batch_id}"),
+                        to_tui=False)
+                except Exception:  # noqa: BLE001, S110 — 고지 실패 무시
+                    pass
             if not vids:
+                # 전원 제외면 토글 폴백 금지 — 빈손 분석으로 엉뚱한 카드가 난다.
+                if _excluded_live or _excluded_dead:
+                    return
                 try:
                     self.toggle_download()
                 except Exception:  # noqa: BLE001, S110 — 토글 실패 무시

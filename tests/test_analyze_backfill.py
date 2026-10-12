@@ -123,6 +123,7 @@ def test_retry_heals_transient(monkeypatch, qapp):
     assert entries[0].get("duration") == 50
     assert calls == ["https://u/2", "https://u/2"]
     msgs = [a[1].msg for a, _k in seen]
+    assert "analyzing... · (0/1) · 1 failed" in msgs, msgs
     assert "retrying... · (0/1)" in msgs, msgs
     assert "retrying... · (1/1)" in msgs, msgs
 
@@ -142,7 +143,9 @@ def test_retry_gives_up_after_two(monkeypatch, qapp):
     assert calls == ["https://u/2", "https://u/2"]
     assert "duration" not in entries[0]
     msgs = [a[1].msg for a, _k in seen]
+    assert "analyzing... · (0/1) · 1 failed" in msgs, msgs
     assert "retrying... · (0/1)" in msgs, msgs
+    assert "retrying... · (0/1) · 1 failed" in msgs, msgs
 
 
 def test_unreachable_marked_after_two_fails(monkeypatch, qapp):
@@ -171,7 +174,8 @@ def test_failed_token_shown_in_pass_one(monkeypatch, qapp):
         {"title": "bad", "url": "https://u/bad"},
     ])
     msgs = [a[1].msg for a, _k in seen]
-    assert any("1 failed" in m for m in msgs), msgs
+    # 패스 확정줄이 최종 진실을 결정적으로 말한다 (진행 중 토큰은 순서 경쟁).
+    assert "analyzing... · (1/2) · 1 failed" in msgs, msgs
 
 
 def test_enrich_skips_playlist_tabs(monkeypatch, qapp):
