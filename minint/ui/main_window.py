@@ -770,39 +770,12 @@ class MainWindow(QMainWindow):
         `pot_finished` 이벤트가 단독으로 알린다.
         [호출] 주기 소유는 StartupCoordinator다 — `watchdog_poll` 신호가 부른다.
         """
-        gs = self._ensure_gate_state()
-        # 분석 워치독 — 워커의 activity 신호가 수명을 연장하고,
-        # 만료 시 여기서 복구(워커 유기 + FAIL 마감)를 단독 수행한다.
-        if gs.analysis_active and gs.analysis_watchdog.check_timeout():
-            self._on_analysis_timeout()
-            return
-        # [분석 생기] analyzing 중 슬롯에 경과초 + 최신 (n/N) 공존 조립.
-        # enrich 틱과 같은 슬롯 제자리 갱신 (줄 추가 없음, 교대 없음).
-        # 좀비 틱은 _render_concise 가드가 버린다 (analyzing False).
-        try:
-            _t0 = getattr(self, "_analysis_started_at", None)
-            _on = bool(gs.analysis_active
-                       and getattr(getattr(self, "ctrl", None), "analyzing", False))
-        except Exception:  # noqa: BLE001 — 조회 실패 시 침묵
-            _on, _t0 = False, None
-        if _on and _t0 is not None:
-            try:
-                import time as _time
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-                from minint.core.diagnostics import log_emitter_service as _le
-                from minint.core.diagnostics import raw_log_handler as _raw
-
-                _n = max(0, int(_time.monotonic() - _t0))
-                _nm = getattr(self, "_analysis_tick_nm", None)
-                _pn, _pm = (_nm if isinstance(_nm, tuple) else (None, None))
-                _ev = _le.emit_event(
-                    "ANAL", "RUN", "YT",
-                    _le.analysis_tick_msg(_pn, _pm, _n),
-                    is_status=True)
-                _raw.raw("analyze", _ev, component_id="analysis-progress",
-                         is_progress=True)
-            except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
-                pass
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.poll_watchdogs()
 
     def _terminate_pot_server(self):
         """POT 서버 프로세스 종료 — 좀비 방지의 마지막 한 조각.
@@ -3181,53 +3154,12 @@ class MainWindow(QMainWindow):
         강제 terminate() 금지. 유기된 워커는 좀비 패턴으로 자연 종료를 기다리고,
         늦게 도착한 결과는 `_is_stale_analyze_signal()`이 폐기한다.
         """
-        self._disarm_analysis_watchdog()
-        if not self.ctrl.analyzing:
-            return
-        self.ctrl.abandon_analysis()
-        self._pick_pending = False
-        self._pick_targets = []
-        self.ctrl._set_picking(False)
-        self._clear_pick_key_handler()
-        try:
-            _clear = getattr(self, "_clear_analysis_progress_slot", None)
-            if callable(_clear):
-                _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다 (카드·FAIL줄 고아 방지).
-        try:
-            _cs = getattr(getattr(self, "console", None), "clear_status_line", None)
-            if callable(_cs):
-                _cs()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        self.update_ui_state()
-        # [P1] 타임아웃은 카드 없이 — 매칭 태스크를 FAILED로 닫고 bare
-        # 1줄이 말한다. 비정상 분석에서 카드를 만들지 않는다 (ID L1 노출·
-        # 자동 재시도 경합의 공장). 재시도·성공-fill은 태스크를 잇는다.
-        if hasattr(self, "task_manager"):
-            url = getattr(self, "base_anim_url", "") or ""
-            for t in self.task_manager.list_tasks():
-                if not t.url or not url:
-                    continue
-                if t.url == url or (t.url in url or url in t.url):
-                    t.error_msg = "analysis timeout (retry)"
-                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
-                        try:
-                            t.transition_to(TaskState.FAILED)
-                        except InvalidStateTransitionError:
-                            t.state = TaskState.FAILED
-                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
-        self.append_concise_log(
-            log_emitter.emit_event(
-                "ANAL", "FAIL",
-                self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT",
-                "analysis timeout (retry)",
-            ),
-            True,
-            True,
-        )
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.on_analysis_timeout()
 
     def _maybe_retry_analysis(self, err) -> bool:
         """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
