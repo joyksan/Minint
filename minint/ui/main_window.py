@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from minint.control.analyze_coordinator import AnalyzeCoordinator
 from minint.control.controller import MediaController, _is_valid_url
 from minint.control.download_coordinator import DownloadCoordinator
 from minint.control.gate_state import AppState, GateState
@@ -327,7 +328,7 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
         _ls = str((e or {}).get("live_state") or "")
         if kind == "video" and _ls == "over":
             return "STREAMED"
-        # [T-19] 진행중 live 텍스트 — END와 동일 패턴 (틸).
+        # [T-19] 진행중 live 텍스트 — 민트 on-air. END 틸과 구분.
         if _ls == "live":
             return "LIVE"
         # [T-18] 치지직 종료 — END 텍스트 (틸). dim 합성은 렌더가 담당.
@@ -509,6 +510,7 @@ class MainWindow(QMainWindow):
         self._pot_manager = self._pot_coordinator
         self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
         self.download_coord = DownloadCoordinator(self)
+        self.analyze_coord = AnalyzeCoordinator(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
@@ -2503,16 +2505,12 @@ class MainWindow(QMainWindow):
 
     def _clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
-        try:
-            self._analysis_tick_nm = None
-        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
-            pass
-        try:
-            remove = getattr(getattr(self, "console", None), "remove_component", None)
-            if callable(remove):
-                remove("analysis-progress")
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.clear_analysis_progress_slot()
 
     # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
     def _start_txt_enrich(self, batch_id: str, stale_only: bool = False,
@@ -3161,21 +3159,21 @@ class MainWindow(QMainWindow):
 
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
-        self._ensure_gate_state().arm_analysis()
-        try:
-            self._analysis_tick_nm = None
-        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
-            pass
-        try:
-            import time as _time
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-            self._analysis_started_at = _time.monotonic()
-        except Exception:  # noqa: BLE001, S110 — 시각 실패 시 틱 생략
-            self._analysis_started_at = None
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.arm_analysis_watchdog()
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
-        self._ensure_gate_state().disarm_analysis()
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.disarm_analysis_watchdog()
 
     def _on_analysis_timeout(self):
         """[Watchdog] 분석 무응답 — 워커를 유기하고 FAIL로 마감한다.
