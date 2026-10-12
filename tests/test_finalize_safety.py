@@ -70,3 +70,18 @@ def test_main_pot_reaper_import_path():
     assert callable(raw_log.raw)
     svc = importlib.import_module("minint.infra.pot_server_service")
     assert callable(svc.ensure_pot_server_terminated)
+
+
+def test_sessionstate_snapshot_absorbed(qapp):
+    """[C-3] SessionState 입력도 인덱싱 크래시 없이 live dict로 흡수."""
+    from minint.control.controller import SessionState
+    from minint.workers.downloader import DownloadWorker
+
+    w = DownloadWorker(targets=[], cfg={},
+                       state_dict=SessionState(canceled=True, skip=True))
+    assert w.state["canceled"] is True
+    assert w.state.get("skip") is True
+    assert w.state.get("paused") is False
+    ctx = w.extract()
+    assert isinstance(ctx.state, dict)
+    assert ctx.state["canceled"] is True

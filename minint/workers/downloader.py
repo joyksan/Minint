@@ -130,7 +130,7 @@ class DownloadWorker(QThread):
         super().__init__()
         self.targets = targets
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
-        self._state_dict = state_dict
+        self._state_dict = None  # 아래 SessionState 흡수 후 확정된다 (C-3).
         self.v_sel = v_sel
         self.a_sel = a_sel
         self.audio_desc = str(audio_desc or "")
@@ -157,6 +157,17 @@ class DownloadWorker(QThread):
             "canceled": False, "skip": False, "paused": False,
             "running": True, "analyzing": False, "picking": False,
         }
+        if state_dict is not None and not isinstance(state_dict, dict):
+            # [C-3] SessionState 스냅샷 1회 흡수 — 하류 16곳이 `state[".."]`
+            # 인덱싱이라 그대로 넘기면 TypeError. frozen 스냅샷은 신호로
+            # 갱신될 수 없으니 live dict에 흡수하고 버린다.
+            try:
+                for _k in ("canceled", "skip", "paused"):
+                    self._live_state[_k] = bool(getattr(state_dict, _k, False))
+            except Exception:  # noqa: BLE001, S110 — 흡수 실패 시 기본값
+                pass
+            state_dict = None
+        self._state_dict = state_dict
         # [Watchdog] 다운로드 진행용 워치독 — 게이트/분석 타임아웃 연장
         self._download_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
         self._dependency_orchestrator = DependencyOrchestrator()
