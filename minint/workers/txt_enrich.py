@@ -73,7 +73,13 @@ class TxtEnrichWorker(QThread):
                     continue
                 try:
                     info = analyze_chzzk_live_api(u)
-                except Exception:  # noqa: BLE001 — API 실패 시 껍데기 유지
+                except Exception as _ex:  # noqa: BLE001 — API 실패 시 코드 기록
+                    try:
+                        from minint.workers.analyzer import _record_error_code
+
+                        _record_error_code(e, _ex)
+                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        pass
                     continue
                 if not isinstance(info, dict):
                     continue

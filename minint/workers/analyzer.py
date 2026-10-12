@@ -56,6 +56,27 @@ from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultIntercep
 ANALYSIS_PROGRESS_ID = "analysis-progress"
 
 
+def _record_error_code(entry, ex) -> None:
+    """probe 실패 코드 기록 — 발행 시점 1회 분류 (T-14).
+
+    소비자는 코드만 읽는다 (§12-48). 성공 시 호출부가 지운다.
+    """
+    try:
+        if isinstance(entry, dict):
+            entry["error_code"] = log_error.classify(str(ex)).code.value
+    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+        pass
+
+
+def _clear_error_code(entry) -> None:
+    """치유 시 코드 제거 — stale 코드 오표시 방지."""
+    try:
+        if isinstance(entry, dict):
+            entry.pop("error_code", None)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+
+
 class _ActivityBridge(YtLoggerBridge):
     """추출 로그 겸용 브리지 — yt-dlp 콜백마다 activity를 쏜다.
 
@@ -376,23 +397,25 @@ class AnalyzeWorker(QThread):
             return self._extract_youtube(url)
 
     def _expand_one_playlist(self, url):
-        """플리 1개 flat 전개 — 실패 시 빈 목록 (결정 18)."""
-        try:
-            opts = {"extract_flat": True, "skip_download": True,
-                    "noplaylist": False, "socket_timeout": 30}
-            _apply_cookie_opts(opts, self.cfg)
-            _apply_light_analysis_opts(opts)
-            info = self._probe_one(url, opts)
-            return [
-                {"title": v.get("title"),
-                 "duration": v.get("duration"),
-                 "uploader": v.get("uploader"),
-                 "channel": v.get("channel") or v.get("channel_id"),
-                 "url": v.get("url") or v.get("webpage_url")}
-                for v in ((info or {}).get("entries") or [])
-                if v and (v.get("url") or v.get("webpage_url"))]
-        except Exception:  # noqa: BLE001 — 실패 플리는 빈 목록
-            return []
+        """플리 1개 flat 전개 — 빈 목록은 정상 응답(0곡)이다.
+
+        [T-14] 실패는 예외로 올린다 — 호출부(work)가 항목 귀속·코드 기록·
+        재시도 수집을 한곳에서 한다. 종전 삼킴(`except: []`)은 정당 빈 플리와
+        실패를 구분 못 했다.
+        """
+        opts = {"extract_flat": True, "skip_download": True,
+                "noplaylist": False, "socket_timeout": 30}
+        _apply_cookie_opts(opts, self.cfg)
+        _apply_light_analysis_opts(opts)
+        info = self._probe_one(url, opts)
+        return [
+            {"title": v.get("title"),
+             "duration": v.get("duration"),
+             "uploader": v.get("uploader"),
+             "channel": v.get("channel") or v.get("channel_id"),
+             "url": v.get("url") or v.get("webpage_url")}
+            for v in ((info or {}).get("entries") or [])
+            if v and (v.get("url") or v.get("webpage_url"))]
 
     def _probe_one_duration(self, entry) -> None:
         """비디오 1건 duration 채우기 — 제자리 기록, 실패 시 미상 (결정 18).
@@ -436,8 +459,10 @@ class AnalyzeWorker(QThread):
                     entry["age_limit"] = _al
             except Exception:  # noqa: BLE001, S110 — 표식 실패 시 미표식
                 pass
-        except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
-            pass
+            _clear_error_code(entry)
+        except Exception as ex:  # 코드 기록 후 상위로 (재시도 수집)
+            _record_error_code(entry, ex)
+            raise
 
     def _enrich_entries(self, entries, slot_id=None, verb="analyzing..."):
         """통합 enrich — 전개+backfill 병렬 + 통합 `(n/N)` 틱.
@@ -512,6 +537,18 @@ class AnalyzeWorker(QThread):
         def canceled():
             return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
 
+        def _entry_of(url):
+            """전개 url → 원 entries dict (코드 귀속용)."""
+            try:
+                for _e in entries:
+                    if not isinstance(_e, dict):
+                        continue
+                    if (_e.get("url") or _e.get("webpage_url")) == url:
+                        return _e
+            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+                pass
+            return None
+
         def _run_jobs(jobs, total, pass_verb):
             def report(resolved: bool = True):
                 # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
@@ -543,6 +580,9 @@ class AnalyzeWorker(QThread):
                         if out[ref] == []:
                             with lock:
                                 failed_refs.append((kind, ref))
+                            _clear_error_code(_entry_of(ref))
+                        else:
+                            _clear_error_code(_entry_of(ref))
                         report(True)
                     elif kind == "instant":
                         pass  # 길이 확정 — 네트워크 없이 완료 틱만.
@@ -556,9 +596,12 @@ class AnalyzeWorker(QThread):
                             report(False)
                         else:
                             report(True)
-                except Exception:  # noqa: BLE001, S110 — 항목별 격리
+                except Exception as ex:  # noqa: BLE001 — 항목별 격리 + 코드 기록
                     with lock:
                         failed_refs.append((kind, ref))
+                    if kind == "expand":
+                        # probe는 자가 기록 후 상승 — 전개분만 여기서 귀속.
+                        _record_error_code(_entry_of(ref), ex)
                     report(False)
 
             with ThreadPoolExecutor(max_workers=4,

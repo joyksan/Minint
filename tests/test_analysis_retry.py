@@ -446,11 +446,49 @@ def test_probe_marks_over_and_unknown(monkeypatch):
 
 
 def test_probe_failure_leaves_no_live_mark(monkeypatch):
+    import pytest
+
     _probe_with(monkeypatch, exc=RuntimeError("net down"))
     w, e = _worker(), {"url": "https://www.youtube.com/watch?v=zz9"}
-    w._probe_one_duration(e)
+    with pytest.raises(RuntimeError):
+        w._probe_one_duration(e)
     assert "live_state" not in e
     assert "duration" not in e
+    # 코드는 기록된다 (T-14) — 분류 불능은 ANALYSIS_FAILED 폴백.
+    assert e.get("error_code") == "analysis failed"
+
+
+def test_probe_failure_private_code(monkeypatch):
+    import pytest
+
+    _probe_with(monkeypatch,
+                exc=RuntimeError("ERROR: Private video. Sign in if granted access"))
+    w, e = _worker(), {"url": "https://www.youtube.com/watch?v=priv1"}
+    with pytest.raises(RuntimeError):
+        w._probe_one_duration(e)
+    assert e.get("error_code") == "private video"
+
+
+def test_probe_heal_clears_code(monkeypatch):
+    """치유 시 stale 코드 제거 — 1패스 실패 + 2패스 성공."""
+    calls = []
+
+    def fake_probe(url, opts, secs=30):
+        calls.append(url)
+        if len(calls) == 1:
+            raise RuntimeError("transient blip")
+        return {"duration": 50}
+
+    monkeypatch.setattr(aw.AnalyzeWorker, "_probe_one",
+                        staticmethod(fake_probe))
+    w, e = _worker(), {"url": "https://u/heal1"}
+    with pytest.raises(RuntimeError):
+        w._probe_one_duration(e)
+    assert "error_code" in e
+    w._probe_one_duration(e)
+    assert "duration" in e
+    assert "error_code" not in e
+    assert calls == ["https://u/heal1"] * 2
 
 
 def test_probe_records_gate_markers(monkeypatch):
