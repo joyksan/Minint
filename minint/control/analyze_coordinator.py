@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from minint.core.diagnostics import error_log_handler as log_error
 from minint.core.diagnostics import log_emitter_service as log_emitter
 from minint.core.task_model import InvalidStateTransitionError, TaskState
 
@@ -37,6 +38,95 @@ class AnalyzeCoordinator:
     def disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
         self.win._ensure_gate_state().disarm_analysis()
+
+    def maybe_retry_analysis(self, err) -> bool:
+        """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
+
+        [v3.13.0] 판정 입력은 문자열이 아니라 **ErrorCode**다. 이전엔
+        `err_msg.lower()`에 마커가 들어있는지 세었다(§12-48 위반).
+        """
+        win = self.win
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
+        if err.code is not log_error.ErrorCode.BOT_CHECK:
+            return False
+        gs = win._ensure_gate_state()
+        if gs.pot_retry_pending:
+            return False
+        url = win.action_bar.url_input.text().strip()
+        # [정규 링크 재시도] 입력 폼 드리프트 방지 — 기존 정규화로 해소한
+        # 링크로 스케줄한다 (매칭 폴백 없음).
+        try:
+            from minint.core.url_normalizer import normalize_target_url
+
+            _norm = normalize_target_url(url)
+            if _rlink_stripped := (_norm or "").strip():
+                url = _rlink_stripped
+                try:
+                    win.action_bar.url_input.setText(url)
+                except Exception:  # noqa: BLE001, S110 — 입력 반영 실패 무시
+                    pass
+        except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 원문 유지
+            pass
+        if not gs.schedule_retry(url):
+            return False
+        # [F12 전용] 재시도 안내는 카드·FAIL 요약이 맡는다 — TUI 중복 방지.
+        # 저수준 POT 가동 내역은 상세 로그로만 간다.
+        from minint.core.diagnostics import raw_log_handler as raw_log
+
+        raw_log.raw(
+            "pot",
+            log_emitter.emit_event("POT", "RUN", "POT",
+                                   "bot-check detected — starting pot server, retrying once"),
+            to_tui=False,
+        )
+        if win._pot_manager.is_ready():
+            # [다형성] win 경유 호출 — 대역·하위 클래스의 오버라이드를 살린다.
+            win._run_pending_retry()
+        else:
+            win._pot_manager.ensure_ready("gate")
+        return True
+
+    def run_pending_retry(self):
+        """[Followup-6] POT 준비 완료 후 보류 URL을 명시적으로 재분석한다."""
+        win = self.win
+        url = win._ensure_gate_state().consume_retry()
+        if not url:
+            return
+        win.action_bar.url_input.setText(url)
+        _retry_ev = log_emitter.emit_event("POT", "RUN", "YT", "retrying analysis with po token")
+        # [슬롯 씨드] enrich 틱과 한 줄 — 별개 상태줄 고아 방지.
+        _retry_ev.component_id = "analysis-progress"
+        _retry_ev.is_progress = True
+        win.append_concise_log(
+            _retry_ev,
+            is_status=True,
+            is_error=False,
+        )
+        win._arm_analysis_watchdog()
+        if not win._preflight_deps_check():
+            return
+        win._analysis_seq += 1
+        win.ctrl.spawn_analyzer(url, win.cfg)
+        win.update_ui_state()
+
+    def seed_task_card_later(self, task_id: str) -> None:
+        """지연 카드 시드 — singleShot(0)에서 호출된다.
+
+        태스크가 그 사이 제거됐으면 조용히 끝낸다.
+        """
+        win = self.win
+        try:
+            if not hasattr(win, "task_manager"):
+                return
+            task = win.task_manager.get_task(task_id)
+            if task is None:
+                return
+            from minint.ui.task_card_console import seed_task_card
+
+            seed_task_card(win.console, task)
+        except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+            pass
 
     def clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""

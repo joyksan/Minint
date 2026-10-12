@@ -60,6 +60,7 @@
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
   - [step 1 완료]: `AnalyzeCoordinator` 골격 + arm/disarm/clear 3종 이전 (위임 껍데기, 호출부 무손상).
   - [step 2 완료]: poll + timeout 이전. 다형성(win 경유 호출) 유지 — 대역 오버라이드 착신 보장.
+  - [step 3 완료]: retry·pending·seed 이전. 위임 껍데기, 호출부 무손상.
   - [ ] **G-2a 이벤트 전파화** (2026-10-11 합의): `on_analyze_success`가 카드 시드·태스크 매칭을
     직접 배선하지 않고 상태머신(TaskManager 전이)으로 전파, 뷰는 구독으로 반응.
     T-3 운전사는 현행 패턴(전이 + seed 직접) 유지 — 이 리팩터가 T-3 선행조건이 아님.
