@@ -84,13 +84,17 @@ def test_snapshot_writes_youtube_jar(monkeypatch, chrome_root, tmp_path):
     got = pinned.snapshot_pinned_cookies("chrome", dest)
     assert got is not None
     kept, db = got
-    assert kept == 4
+    # [S-4] .example.com은 화이트리스트 밖이라 제외 — 4행 중 3행만.
+    assert kept == 3
     assert db.endswith(os.path.join("Default", "Cookies"))
     from pathlib import Path
 
     text = Path(dest).read_text(encoding="utf-8")
     assert ".youtube.com" in text and "LOGIN_INFO" in text
     assert ".gemini.google.com" not in text
+    assert ".example.com" not in text
+    # [S-4] 스냅샷 0600 — 소유자만 읽기.
+    assert (os.stat(dest).st_mode & 0o777) == 0o600
 
 
 def test_snapshot_empty_or_broken_returns_none(monkeypatch, tmp_path):
@@ -127,3 +131,36 @@ def test_apply_cookie_opts_falls_back_to_legacy(monkeypatch):
     opts = _apply_cookie_opts({}, {"browser_cookie": "chrome"})
     assert opts.get("cookiesfrombrowser") == ("chrome",)
     assert "cookiefile" not in opts
+
+
+def test_host_allow_dot_boundary():
+    """[S-4] 점 경계 — sub.youtube.com 통과, notyoutube.com 차단."""
+    assert pinned._is_allowed_host(".youtube.com") is True
+    assert pinned._is_allowed_host(".sub.youtube.com") is True
+    assert pinned._is_allowed_host("youtube.com") is True
+    assert pinned._is_allowed_host(".notyoutube.com") is False
+    assert pinned._is_allowed_host(".bank.com") is False
+    assert pinned._is_allowed_host("") is False
+
+
+def test_snapshot_path_not_shared_tmp(monkeypatch, tmp_path):
+    """[S-4] 전용 dir — 공유 /tmp 금지."""
+    import tempfile
+
+    monkeypatch.setattr("minint.core.config.writable_base",
+                        lambda: str(tmp_path / "state"))
+    _p = pinned.snapshot_path()
+    assert _p.startswith(str(tmp_path / "state"))
+    assert not _p.startswith(tempfile.gettempdir() + os.sep + "minint-cookies")
+
+
+def test_cleanup_snapshot_removes(monkeypatch, tmp_path):
+    """[S-4] 정리 — 종료·기동 시 스냅샷 삭제."""
+    monkeypatch.setattr("minint.core.config.writable_base",
+                        lambda: str(tmp_path / "state"))
+    _p = pinned.snapshot_path()
+    os.makedirs(os.path.dirname(_p), exist_ok=True)
+    with open(_p, "w") as _f:
+        _f.write("# Netscape\n")
+    pinned.cleanup_snapshot()
+    assert not os.path.exists(_p)

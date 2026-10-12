@@ -108,11 +108,23 @@ def cleanup_provisioning_artifacts():
 def cleanup_on_startup():
     """앱 기동 시 호출 — 이전 세션 잔재 정리."""
     cleanup_provisioning_artifacts()
+    try:
+        from minint.infra.ytdlp.pinned_cookies import cleanup_snapshot
+
+        cleanup_snapshot()  # [S-4] 비정상 종료 잔재 쿠키 회수
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 
 def cleanup_on_shutdown():
     """앱 종료 시 호출 — 현재 세션 잔재 정리."""
     cleanup_provisioning_artifacts()
+    try:
+        from minint.infra.ytdlp.pinned_cookies import cleanup_snapshot
+
+        cleanup_snapshot()  # [S-4] 평문 쿠키 노출창 축소
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 
 def cleanup_download_tmps(download_dir, in_flight=None):

@@ -102,12 +102,61 @@ def find_pinned_db(browser: str) -> str | None:
         return None
 
 
-def snapshot_path() -> str:
-    """스냅샷 고정 경로 — 호출마다 덮어쓴다 (축적 없음).
+# 화이트리스트 — 필요한 4도메인만 디스크에 내린다. 금융·포털 세션은
+# DB에 있어도 스냅샷에 싣지 않는다 (S-4). 서브도메인 포함, 접미사 오탐 방지
+# (\"notyoutube.com\" ≠ youtube.com — 점 경계 매칭).
+_COOKIE_HOST_ALLOW = (
+    "youtube.com",
+    "youtu.be",
+    "google.com",
+    "naver.com",
+)
 
-    yt-dlp는 기동 시 1회 로드라 동시 워커 덮어쓰기에 안전하다.
+
+def _is_allowed_host(host: str) -> bool:
+    """화이트리스트 판정 — 점 경계 매칭 (S-4)."""
+    _h = str(host or "").strip().lower().lstrip(".")
+    return any(_h == _d or _h.endswith("." + _d)
+               for _d in _COOKIE_HOST_ALLOW)
+
+
+def snapshot_path() -> str:
+    """스냅샷 경로 — 앱 상태 전용 dir (공유 /tmp 금지, S-4).
+
+    호출마다 덮어쓴다 (축적 없음). yt-dlp는 기동 시 1회 로드라
+    동시 워커 덮어쓰기에 안전하다.
     """
-    return os.path.join(tempfile.gettempdir(), "minint-cookies-pinned.txt")
+    from minint.core import config
+
+    return os.path.join(config.writable_base(), "cookies",
+                        "minint-cookies-pinned.txt")
+
+
+def _secure_destination(dest: str) -> str:
+    """dir 0700 + 파일 0600 보장 — umask 무관 (S-4)."""
+    _dir = os.path.dirname(dest) or "."
+    os.makedirs(_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(_dir, 0o700)
+    except OSError:  # 권한 실패 시 진행(소유 dir)
+        pass
+    try:
+        _fd = os.open(dest, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+        os.close(_fd)
+        os.chmod(dest, 0o600)
+    except OSError:  # 생성 실패 시 jar.save에 위임
+        pass
+    return dest
+
+
+def cleanup_snapshot() -> None:
+    """스냅샷 삭제 — 종료 시 + 기동 시 잔재용 (S-4). 실패 무시."""
+    try:
+        _p = snapshot_path()
+        if os.path.isfile(_p):
+            os.remove(_p)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 
 def snapshot_pinned_cookies(browser: str, dest: str | None = None) -> tuple[int, str] | None:
@@ -168,12 +217,20 @@ def snapshot_pinned_cookies(browser: str, dest: str | None = None) -> tuple[int,
                         continue
                     if not cookie:
                         continue
+                    # [S-4] 화이트리스트 밖 도메인은 디스크에 싣지 않는다.
+                    try:
+                        _dom = getattr(cookie, "domain", "") or ""
+                    except Exception:  # noqa: BLE001 — 도메인 판정 실패 시 버림
+                        continue
+                    if not _is_allowed_host(_dom):
+                        continue
                     jar.set_cookie(cookie)
                     kept += 1
             finally:
                 conn.close()
         if kept <= 0:
             return None
+        _secure_destination(dest)
         jar.save(dest, ignore_discard=True, ignore_expires=True)
         return kept, db_path
     except Exception:  # noqa: BLE001 — 쿠키는 선택 사항, 레거시로
@@ -196,4 +253,5 @@ class _SilentLogger:
         pass
 
 
-__all__ = ["find_pinned_db", "snapshot_path", "snapshot_pinned_cookies"]
+__all__ = ["cleanup_snapshot", "find_pinned_db", "snapshot_path",
+           "snapshot_pinned_cookies"]
