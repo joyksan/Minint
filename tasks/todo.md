@@ -238,7 +238,7 @@ uv run ruff check minint/ scripts/ tests/
 - [x] **T-18 치지직 live행 API 라우팅** (완료): live-detail 1콜 → 제목+상태.
   OPEN→live 제외 기계, CLOSE→ended+unreachable+`[END]` 틸. VOD·클립행 껍데기 유지.
   실측済み (CLOSE+제목+재생불가).
-- [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
+- [x] **T-19 `[LIVE]` kind 텍스트** (완료): 진행중행 `[LIVE]` 민트. 종료 틸과 구분.
 - [x] **T-20 `[video?]` 미검증 표기** (완료): active 미검증행 텍스트만 구분, 색 그대로.
 - [x] **T-25 게이트 뱃지** (완료): probe가 `availability`·`age_limit` 기록 →
   ENTRY `[MEMBERSHIP]`·`[ADULT]` (활성 유지, 색 신설 없음).
