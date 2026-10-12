@@ -124,8 +124,9 @@
   `eval` 유지. 실행 시 `MININT_ENABLE_PILOT=1` 필요.
 - [x] **S-1 파일명 살균** (완료): 중앙 `sanitize_path_part` 단일 진실.
   감금 가드는 정상 custom 폴더 차단으로 제외 (살균으로 구조 차단済み).
-- [ ] **C-1/C-2 finalize 유실** (P0): `skip_targets=[]` 선행 초기화 +
-  `failed_targets` 정식 필드 + 전개 실패 집계 연결. DoD: 추출-실패 주입 테스트.
+- [x] **C-1/C-2 finalize 유실** (완료): `skip_targets=[]` 선행 초기화 +
+  `failed_targets` 정식 필드 + 전개 실패 집계 연결. ctx-None時は 최소 ctx 결론.
+  DoD: 추출-실패 주입 테스트.
 - [ ] **C-5 빈 entries 가드** (P1): `info["entries"][0]` → `.get` 가드. DoD: 빈 배열 테스트.
 - [ ] **C-6 main.py:38 경로 수정** (P1): `minint.core.diagnostics`로 교정. DoD: 기동 회수 동작.
 - [ ] **C-7 전이·완료 판정** (P1): PAUSED→READY 등록 + `fail==0 and success>0` 교정.

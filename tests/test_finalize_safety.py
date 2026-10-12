@@ -1,0 +1,62 @@
+"""C-1/C-2 finalize 유실 — 미바인드 변수 + 실패 집계 단절."""
+from types import SimpleNamespace
+
+
+def test_context_has_failed_targets_field():
+    from minint.pipeline.dl_context import DownloadContext
+
+    ctx = DownloadContext(cfg={})
+    assert isinstance(ctx.failed_targets, list)
+    assert ctx.failed_targets == []
+
+
+def test_flatten_aggregates_errors(monkeypatch):
+    """전개 실패가 ctx 실패 목록에 집계된다 (일회용 [] 유실 금지)."""
+    from minint.pipeline.dl_context import DownloadContext
+    from minint.pipeline.target_downloader import flatten as _fl
+
+    def _boom(ctx, url):
+        raise RuntimeError("expand down")
+
+    monkeypatch.setattr(_fl, "_flatten", _boom)
+    ctx = DownloadContext(cfg={})
+    ctx.targets = ["https://www.youtube.com/playlist?list=PLx"]
+    expanded = _fl.expand_targets(ctx)
+    assert len(expanded) == 1
+    assert len(ctx.failed_targets) == 1
+    assert ctx.failed_targets[0][0] == "https://www.youtube.com/playlist?list=PLx"
+
+
+def test_downloader_extract_failure_still_finalizes(qapp, monkeypatch):
+    """extract 실패해도 finalize가 유실되지 않는다 (UnboundLocalError 금지)."""
+    import minint.pipeline.finalizer_handler as _fin
+    from minint.workers.downloader import DownloadWorker
+
+    calls = []
+    monkeypatch.setattr(
+        _fin, "finalize",
+        lambda ctx, total, failed, success, **k: calls.append(
+            (total, list(failed), success)))
+
+    w = DownloadWorker(targets=[], cfg={}, state_dict=None)
+    w.extract = lambda: (_ for _ in ()).throw(RuntimeError("extract down"))
+    finished = []
+    w.finished_all.connect(lambda a, b: finished.append((a, b)))
+    w.run()
+    qapp.processEvents()
+    # 추출 실패 자체가 실패 1건으로 집계되고, finalize가 유실되지 않는다.
+    assert finished == [(0, 1)]
+    assert len(calls) == 1
+    assert calls[0][0] == 0
+    assert len(calls[0][1]) == 1
+
+
+def test_attach_thumbnail_failure_no_nameerror(tmp_path):
+    """썸네일 다운로드 실패해도 NameError 없이 False."""
+    from minint.pipeline.live_recorder_handler import attach_audio_thumbnail
+
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"\x00" * 16)
+    ctx = SimpleNamespace(cfg={})
+    assert attach_audio_thumbnail(
+        ctx, str(audio), "http://127.0.0.1:1/x.jpg") is False

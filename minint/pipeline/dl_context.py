@@ -98,6 +98,10 @@ class DownloadContext:
     # [BatchFinish] 실패 URL 목록 — run() 종료 직전에 적재한다.
     failed_urls: list[str] = field(default_factory=list)
 
+    # [C-2] 실패 항목 누적 — dispatch 진입마다 주입하던 동적 속성을 정식 필드로.
+    # 핸들러(vod/chzzk/live)가 직접 적재한다. flatten 전개 실패도 여기로.
+    failed_targets: list = field(default_factory=list)
+
     # 오류 수집 (다운로드 실패 시 메시지 누적)
     _errors: list[str] = field(default_factory=list, repr=False)
 

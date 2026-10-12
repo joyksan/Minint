@@ -58,9 +58,9 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     # 4. 핸들러 실행 (예외는 핸들러 내부에서 처리 후 False 반환)
     # [skip 계약] 항목마다 hook 신호 리셋 — finished 목격 + 바이트 수신 + hook 목격.
     # [실패 누적 계약] 핸들러(vod/chzzk/live)는 실패를 `ctx.failed_targets`에
-    # 적재한다 — DownloadContext에 필드가 없어 여기서 주입한다 (2026-10-10 실측:
-    # `ctx.failed_targets` AttributeError가 진짜 403을 가렸다).
-    # dispatch 진입마다 같은 리스트를 다시 꽂으므로 항목 간 공유가 깨지지 않는다.
+    # 적재한다 — 정식 dataclass 필드다 (C-2). dispatch 진입마다 같은 리스트를
+    # 다시 꽂으므로 항목 간 공유가 깨지지 않는다.
+    # (구 동적 주입은 필드 선언으로 대체 — 2026-10-10 실측 AttributeError 종결)
     try:
         ctx.failed_targets = failed_targets
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환 (위 리셋 블록과 동일)

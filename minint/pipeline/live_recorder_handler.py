@@ -194,6 +194,9 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
     ext = os.path.splitext(audio_path)[1].lstrip(".").lower()
     if ext not in ("mp3", "mkv"):
         return False
+    # [C-1] finally 참조 전 선행 초기화 — 다운로드 실패 시 미바인드 NameError 방지.
+    thumb_path = ""
+    staging = ""
     try:
         req = urllib.request.Request(
             str(thumb_url),

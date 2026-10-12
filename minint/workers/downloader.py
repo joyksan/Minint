@@ -251,6 +251,9 @@ class DownloadWorker(QThread):
         ctx = None
         failed_targets = []
         success_count = 0
+        # [C-1] finally 참조 전 선행 초기화 — extract/expand 실패 시
+        # 미바인드 UnboundLocalError로 finalize가 유실됐다.
+        skip_targets = []
         def report_error(message):
             # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
             try:
@@ -416,6 +419,15 @@ class DownloadWorker(QThread):
             try:
                 if ctx is not None:
                     _fin.finalize(ctx, self.total_count, failed_targets, success_count, skip_targets=skip_targets, notify=False)
+                else:
+                    # [C-2] extract 실패 — 최소 ctx로 결론 마감 (유실 금지).
+                    # 비어 있어도 "success: 0, fail: 1" 결론 1줄이 난다.
+                    from minint.pipeline.dl_context import DownloadContext
+
+                    _ectx = DownloadContext(
+                        cfg=self.cfg if isinstance(self.cfg, dict) else {})
+                    _fin.finalize(_ectx, 0, failed_targets, success_count,
+                                  skip_targets=skip_targets, notify=False)
             except Exception as ex:  # noqa: BLE001
                 report_error(f"finalization error: {ex}")
             finally:

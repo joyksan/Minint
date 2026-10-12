@@ -180,7 +180,16 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
                 expanded.append(_normalize_single_item(url))
         except Exception as ex:  # noqa: BLE001
             # [v3.8.1] 즉시 TUI 발행 금지 — finalizer에서 단일 출력
-            _emit_error_log(ctx, url, str(ex), failed_targets=[])
+            # [C-2] 전개 실패도 ctx 실패 목록에 집계한다 — 일회용 []에 버리면
+            # 성공으로 둔갑한다. 필드 없는 구 ctx면 기존대로 버린다.
+            try:
+                _ft = getattr(ctx, "failed_targets", None)
+                if not isinstance(_ft, list):
+                    _ft = []
+                    ctx.failed_targets = _ft
+            except Exception:  # noqa: BLE001 — 집계 실패 시 버림(기존)
+                _ft = []
+            _emit_error_log(ctx, url, str(ex), failed_targets=_ft)
             expanded.append(_normalize_single_item(url))
 
     # [배치 폴더] worker_cfg.playlist(배치명/출처)가 있으면 플리 출처 없는
