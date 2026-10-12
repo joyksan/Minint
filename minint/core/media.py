@@ -1283,6 +1283,17 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         seg = [(marker, marker_role), (f"[{mark}] ", mark_role),
                (f"{i + 1:02d} ", num_role), (f"{kind_cell} ", kind_role),
                (f"{dur_cell}  ", dur_role)]
+        # [게이트 뱃지] MEMBERSHIP·ADULT — 활성 유지. 색 신설 없음(info).
+        try:
+            _badges = [str(b or "").strip().upper()
+                       for b in (e.get("badges") or [])
+                       if str(b or "").strip()]
+        except Exception:  # noqa: BLE001 — 판독 실패 시 뱃지 없음
+            _badges = []
+        for _b in _badges[:2]:
+            _cell = f"[{_b}] "
+            head += _cell
+            seg.append((_cell, "info" if on else "info_dim"))
         if cnt_w:
             cnt_cell = f"{cnt_strs[i]:>{cnt_w}}"
             head += f"{cnt_cell}  "

@@ -234,6 +234,28 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     return kind
 
 
+def _entry_gate_badges(e: dict) -> list:
+    """게이트 뱃지 — MEMBERSHIP·ADULT. 활성 유지 (받을 길 있음).
+
+    원문 그대로 매칭 (분류는 표시층 몫). 색 신설 없음 (info 역할).
+    - MEMBERSHIP: availability premium_only/subscriber_only.
+    - ADULT: age_limit > 0 (needs_pot와 동일 기준).
+    """
+    out: list = []
+    try:
+        if not isinstance(e, dict):
+            return out
+        _av = str(e.get("availability") or "").strip().lower()
+        if _av in ("premium_only", "subscriber_only"):
+            out.append("MEMBERSHIP")
+        _al = e.get("age_limit")
+        if isinstance(_al, (int, float)) and _al > 0:
+            out.append("ADULT")
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 뱃지 없음
+        pass
+    return out
+
+
 def _entry_is_disabled(e: dict) -> bool:
     """ENTRY 고정-비활성 — 진행중 live·종료(ended)·예정·2회 실패.
 
@@ -4902,6 +4924,7 @@ class MainWindow(QMainWindow):
                           "kind": kind,
                           "duration": dur, "url": e.get("url"),
                           "count": cnt,
+                          "badges": _entry_gate_badges(e),
                           "disabled": _entry_is_disabled(e)})
         entries = built
         if not entries:

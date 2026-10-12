@@ -621,3 +621,17 @@ class TestWasEverLiveBit:
 
         assert _yt_kind_from_info(
             {"is_live": False, "live_status": "is_upcoming"}) == "upcoming"
+
+
+class TestGateBadges:
+    def test_badges_rendered(self):
+        from minint.core.media import format_entry_table
+
+        _, _, spans = format_entry_table(
+            [{"title": "M", "kind": "video", "url": "u",
+              "badges": ["MEMBERSHIP", "ADULT"]}],
+            checked={0}, focus=0)
+        flat = [(t, r) for line in spans for (t, r) in (line or [])]
+        assert any("[MEMBERSHIP]" in t for (t, r) in flat), flat
+        assert any("[ADULT]" in t for (t, r) in flat), flat
+        assert any(r == "info" for _, r in flat)

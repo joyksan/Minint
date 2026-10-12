@@ -451,3 +451,25 @@ def test_probe_failure_leaves_no_live_mark(monkeypatch):
     w._probe_one_duration(e)
     assert "live_state" not in e
     assert "duration" not in e
+
+
+def test_probe_records_gate_markers(monkeypatch):
+    """probe 응답 접근 표식 저장 — MEMBERSHIP·ADULT 토큰용."""
+    _probe_with(monkeypatch, {"duration": 60, "availability": "premium_only",
+                              "age_limit": 18, "subtitles": {}})
+    w, e = _worker(), {"url": "https://www.youtube.com/watch?v=gated01"}
+    w._probe_one_duration(e)
+    assert e["availability"] == "premium_only"
+    assert e["age_limit"] == 18
+
+
+def test_gate_badges():
+    from minint.ui.main_window import _entry_gate_badges
+
+    assert _entry_gate_badges({"availability": "premium_only"}) == ["MEMBERSHIP"]
+    assert _entry_gate_badges({"availability": "subscriber_only"}) == ["MEMBERSHIP"]
+    assert _entry_gate_badges({"age_limit": 18}) == ["ADULT"]
+    assert _entry_gate_badges(
+        {"availability": "premium_only", "age_limit": 18}) == ["MEMBERSHIP", "ADULT"]
+    assert _entry_gate_badges({"availability": "public"}) == []
+    assert _entry_gate_badges({}) == []

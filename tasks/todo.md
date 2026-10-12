@@ -241,6 +241,8 @@ uv run ruff check minint/ scripts/ tests/
   실측済み (CLOSE+제목+재생불가).
 - [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
 - [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
+- [x] **T-25 게이트 뱃지** (완료): probe가 `availability`·`age_limit` 기록 →
+  ENTRY `[MEMBERSHIP]`·`[ADULT]` (활성 유지, 색 신설 없음).
 - [ ] **T-21 단일 FAIL bare줄 종류 표기** (미결 질문): 카드 없는 단독 실패에 LIVE 등 표기 여부.
 - [x] **T-22 포함관계 정규화** (완료): `is_live` 폴백 제거. `live_status` 없음 →
   무조건 unknown.

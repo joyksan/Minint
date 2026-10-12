@@ -422,10 +422,18 @@ class AnalyzeWorker(QThread):
             # [T-2 S1] live 표식 — 배치 실행 제외 판정용. 추가 요청 없음
             # (probe 응답 재사용). 판정은 resolve_live_state 단일 출처.
             # S2가 `live_state == "live"`만 제외한다. 미표식=제외 안 됨.
+            # [게이트 표식] 접근 표식도 같이 기록 — MEMBERSHIP·ADULT 토큰용.
+            # 원문 그대로 (분류는 표시층 몫). 활성 유지 (받을 길 있음).
             try:
                 from minint.pipeline.classifier_service import ItemClassifier
 
                 entry["live_state"] = ItemClassifier.resolve_live_state(info or {})
+                _av = (info or {}).get("availability")
+                if isinstance(_av, str) and _av.strip():
+                    entry["availability"] = _av.strip().lower()
+                _al = (info or {}).get("age_limit")
+                if isinstance(_al, (int, float)) and _al > 0:
+                    entry["age_limit"] = _al
             except Exception:  # noqa: BLE001, S110 — 표식 실패 시 미표식
                 pass
         except Exception:  # noqa: BLE001, S110 — 개별 실패는 미상 처리
