@@ -226,11 +226,10 @@ uv run ruff check minint/ scripts/ tests/
   미진행 + 패스 확정줄. 전개 []는 답(0곡)이라 틱.
 - [x] **T-13 단독 카운트다운 정렬** (완료 `158c585`): 배치 없이 FAILED된
   재시도 가능분도 카운트다운 후 자동 재기동. 덤: 발화 데드(`> now` 명단) 수리.
-- [ ] **T-14 catch 분류** (제안): probe·chzzk API catch 지점에서 기존
-  `classify()` 1회 → entry에 코드 기록. 단말성 재시도 제외 + 사유 저장용.
-  치지직 VOD·클립 뭉뚱그림 해소 포함.
-- [ ] **T-15 `[PRIVATE]`/`[N/A]` 태그** (T-14 선행, 합의): dim 고정 유지,
-  텍스트만 구분. 색 신설 없음.
+- [x] **T-14 catch 분류** (완료 `51e296c`·`1a741ea`): PRIVATE_VIDEO 분리 +
+  probe·API catch 기록 (치유 시 제거).
+- [x] **T-15 `[PRIVATE]`/`[N/A]` 태그** (완료): 단말 텍스트 낱영상행 한정.
+  플리행 용기 유지. 색 신설 없음 (subtle).
 - [ ] **T-16 죽은 행 제목 ID-only** (합의): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
 - [x] **T-17 배치 재enrich + `[R]` 재정의** (완료): `[R]` = stale행 enrich 후
   전체 재기동 연쇄 (`_restart_batch_download` + `_txt_after` 1회 콜백).

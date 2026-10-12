@@ -1267,7 +1267,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         else:
             base_kind = {"Playlist": "kind_playlist", "shorts": "kind_shorts",
                          "STREAMED": "kind_streamed", "LIVE": "kind_live",
-                         "END": "kind_streamed",
+                         "END": "kind_streamed", "PRIVATE": "subtle",
+                         "N/A": "subtle",
                          "clip": "kind_shorts"}.get(kind, "accent")
         mark_role = "check" if on else "check_dim"
         num_role = "value" if on else "value_dim"

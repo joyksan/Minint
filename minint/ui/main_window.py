@@ -297,6 +297,13 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
         # [T-18] 치지직 종료 — END 텍스트 (틸). dim 합성은 렌더가 담당.
         if _ls == "ended":
             return "END"
+        # [T-15] 단말 텍스트 — 비공개·삭제. 낱영상행 한정 (용기 진실 유지).
+        # 색 신설 없음 (subtle). 플리행은 dim + 개수 행이 말한다.
+        _ec = str((e or {}).get("error_code") or "")
+        if kind == "video" and _ec == "private video":
+            return "PRIVATE"
+        if kind == "video" and _ec in ("unavailable", "not found"):
+            return "N/A"
     except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
         pass
     # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].

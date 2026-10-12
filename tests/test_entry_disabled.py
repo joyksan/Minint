@@ -116,3 +116,37 @@ def test_display_kind_live_text():
 
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "LIVE"
+
+
+def test_display_kind_terminal_texts():
+    from minint.ui.main_window import _entry_display_kind
+
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "error_code": "private video"}, "") == "PRIVATE"
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "error_code": "unavailable"}, "") == "N/A"
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "error_code": "not found"}, "") == "N/A"
+    # 플리행은 용기 유지.
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "YoutubeTab",
+         "error_code": "unavailable"}, "") == "Playlist"
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube",
+         "error_code": "download failed"}, "") == "video?"
+
+
+def test_terminal_roles_dim():
+    from minint.core.media import format_entry_table
+
+    _, _, spans = format_entry_table(
+        [{"title": "P", "kind": "PRIVATE", "url": "u1"},
+         {"title": "N", "kind": "N/A", "url": "u2"}],
+        checked=set(), focus=0)
+    flat = [(t, r) for line in spans for (t, r) in (line or [])]
+    assert any("[PRIVATE]" in t for (t, r) in flat), flat
+    assert any("[N/A]" in t for (t, r) in flat), flat
+    assert any(r == "subtle_dim" for _, r in flat)

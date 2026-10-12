@@ -921,6 +921,8 @@ class AnalyzeWorker(QThread):
                              # [T-2] enrich 표식 운반 — ENTRY 고정-비활성 판정용.
                              "live_state": e.get("live_state"),
                              "unreachable": bool(e.get("unreachable")),
+                             # [T-14] 실패 코드 운반 — PRIVATE/N/A 표시용.
+                             "error_code": e.get("error_code") or "",
                              "url": e.get("url") or e.get("webpage_url")}
                             for e in entries
                         ],
