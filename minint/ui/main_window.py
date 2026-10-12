@@ -520,6 +520,8 @@ class MainWindow(QMainWindow):
         self._txt_after: dict = {}
         # [A-1] enrich 세대 — 재기동 시旧 인도 폐기 (늦은 1회차가 신 결과 덮어씀 방지).
         self._txt_gen: dict = {}
+        # [A-2] 중단된 TXT 워커 보관 — 종료 확정 시 bounded wait 회수용.
+        self._txt_stopping: list = []
         self._pot_manager.pot_finished.connect(self._on_pot_finished)
         # [v3.8.1] 폴백 타이머 제거로 _on_pot_activity 연결 제거
         # POT 진행은 기동 폴백과 활성 게이트의 생존 시간을 함께 연장한다.
@@ -931,6 +933,13 @@ class MainWindow(QMainWindow):
                         )
             # POTManager가 서버/워커 정리 담당
             self._pot_manager.cancel()
+
+            # [A-2] TXT enrich 종료 대기 — 취소 플래그는 closeEvent 진입 시
+            # 이미 발송済み, 여기서 bounded wait로 회수한다.
+            try:
+                self._wait_txt_stopping()
+            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+                pass
 
             for name in ("update_worker",):
                 w = getattr(self, name, None)
@@ -2672,15 +2681,60 @@ class MainWindow(QMainWindow):
             pass
 
     def _stop_all_txt_enrich(self) -> None:
-        """창 종료용 — 대기 없이 취소 플래그만 (스레드는 스스로 종료)."""
+        """창 종료용 — 대기 없이 취소 플래그만 (스레드는 스스로 종료).
+
+        [A-2] 중단 핸들은 `_txt_stopping`에 보관 — 종료 확정 시
+        `_wait_txt_stopping`이 bounded wait로 회수한다 (좀비 패턴 회피).
+        """
+        try:
+            workers = list(getattr(self, "_txt_enrichers", {}).values())
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            workers = []
         try:
             ids = list(getattr(self, "_txt_enrichers", {}).keys())
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            return
+            ids = []
         for _bid in ids:
             try:
                 self._stop_txt_enrich(_bid)
             except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
+                pass
+        try:
+            self._txt_stopping = [w for w in workers if w is not None]
+        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+            pass
+
+    def _wait_txt_stopping(self, timeout_ms: int = 1500) -> None:
+        """[A-2] 종료 대기 — 취소된 TXT 워커 bounded wait.
+
+        취소 플래그 후 최대 probe 1회면 끝나므로 보통 즉시 반환한다.
+        타임아웃을 넘긴 워커는 WARN 1줄만 남기고 강제 종료한다
+        (terminate 금지 — 좀비 QThread 경고 방지용 대기일 뿐).
+        """
+        try:
+            pending = list(getattr(self, "_txt_stopping", None) or [])
+            self._txt_stopping = []
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+            return
+        for w in pending:
+            try:
+                if w is not None and w.isRunning():
+                    w.wait(int(timeout_ms))
+            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+                continue
+            try:
+                if w is not None and w.isRunning():
+                    raw_log.raw(
+                        "shutdown",
+                        LogEvent(
+                            stage="SYS", status="WARN",
+                            msg="shutdown: txt enrich worker not stopped "
+                                "(1.5s) — forcing exit",
+                            is_error=False,
+                        ),
+                        to_tui=False,
+                    )
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
                 pass
 
     def stop_analysis_anim(self, ok=True):

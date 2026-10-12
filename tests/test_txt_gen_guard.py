@@ -43,3 +43,59 @@ def test_stale_gen_dropped(monkeypatch):
         _self_ns(2, batch), "b1", [], {"u1": {"title": "OLD"}}, 1)
     assert batch.expanded == {"u1": {"title": "new"}}
     assert calls == []
+
+
+class _FakeTxtWorker:
+    """종료 대기용 가짜 워커 — stop/isRunning/wait 기록."""
+
+    def __init__(self, hangs=False):
+        self.hangs = hangs
+        self.stopped = False
+        self.waited = []
+
+    def stop(self):
+        self.stopped = True
+
+    def isRunning(self):
+        return self.hangs
+
+    def wait(self, ms):
+        self.waited.append(ms)
+        return not self.hangs
+
+
+def test_stop_all_stashes_for_bounded_wait():
+    from minint.ui import main_window as _mw
+
+    w = _FakeTxtWorker()
+    _self = SimpleNamespace(
+        _txt_enrichers={"b1": w},
+        _txt_after={},
+        _txt_enrich_active=set(),
+        _txt_gen={},
+    )
+    def _fake_stop(_bid):
+        _w = _self._txt_enrichers.pop(_bid, None)
+        if _w is not None:
+            _w.stop()
+
+    _self._stop_txt_enrich = _fake_stop
+    _mw.MainWindow._stop_all_txt_enrich(_self)
+    assert w.stopped is True
+    assert _self._txt_stopping == [w]
+
+
+def test_wait_txt_stopping_waits_and_warns_on_hang(monkeypatch):
+    from minint.ui import main_window as _mw
+
+    done = _FakeTxtWorker(hangs=False)
+    stuck = _FakeTxtWorker(hangs=True)
+    warns = []
+    monkeypatch.setattr(_mw.raw_log, "raw",
+                        lambda *a, **k: warns.append(a), raising=False)
+    _self = SimpleNamespace(_txt_stopping=[done, stuck])
+    _mw.MainWindow._wait_txt_stopping(_self, 1500)
+    assert done.waited == []  # 이미 끝남 — 대기 불필요
+    assert stuck.waited == [1500]
+    assert len(warns) == 1  # 매달린 워커 WARN 1줄
+    assert _self._txt_stopping == []  # 소비됨
