@@ -1185,6 +1185,28 @@ def _failure_reason(task: DownloadTask) -> str:
     return "unknown error → check logs (F12)"
 
 
+def _retry_countdown(task: DownloadTask) -> tuple[int, int] | None:
+    """단독 재시도 대기 카운트다운 — (남은초, 시도번호) 또는 None.
+
+    배치 `_batch_l3_parts` 재시도 줄과 동일 규격. 만료됐으면 None
+    (발화는 티커가 맡는다 — 렌더는 표시만).
+    """
+    try:
+        import math as _math
+        import time as _time
+
+        _wait = float(getattr(task, "retry_wait_until", 0.0) or 0.0)
+        if _wait <= 0:
+            return None
+        _ns = _math.ceil(_wait - _time.monotonic())
+        if _ns <= 0:
+            return None
+        _att = int(getattr(task, "retry_pass", 0) or 0) + 1
+        return _ns, _att
+    except Exception:  # noqa: BLE001 — 판정 실패 시 빨강(안전측)
+        return None
+
+
 def _visible_text(raw: str) -> str:
     """가시 텍스트만 — ANSI 탈출·zero-width 제거 후 strip."""
     import re as _re
@@ -1283,6 +1305,12 @@ def _line3(task: DownloadTask) -> str:
     if st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
+    # [단독 재시도 대기] 빨강 즉시 금지 — 403 원인 불명이라 카운트다운 먼저.
+    # 배치 재시도 줄과 동일 규격 (attempt 분모 3 = MAX_AUTO_RETRY_PASSES 2 + 초회).
+    _cd = _retry_countdown(task) if st == TaskState.FAILED else None
+    if _cd is not None:
+        _ns, _att = _cd
+        return f"{_log_bar(0.0, BAR_WIDTH)} · retry in {_ns}s (attempt {_att}/3) · {tid}"
     err = _failure_reason(task)
     return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
 
@@ -1401,7 +1429,10 @@ def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
     else:
         spans.extend(_bar_spans_for(task, 0.0))
         rest = head[BAR_WIDTH:]
-        role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "info"
+        if st == TaskState.FAILED and _retry_countdown(task) is not None:
+            role = "warn"
+        else:
+            role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "info"
     rest = rest.removesuffix(" · ")
     if rest:
         spans.append((rest, role))

@@ -155,6 +155,11 @@ class DownloadTask:
     skipped: bool = False
     # 실패 원인 코드 (ErrorCode.value) — L3 원인 표시용
     error_code: str = ""
+    # 단독 자동 재시도 — 배치 retry_wait_until/retry_pass와 동일 계약.
+    # 배치 없는 FAILED이 재시도 가능 코드면 카운트다운 후 자동 재기동한다
+    # (빨강 즉시 금지 — 403 원인 불명). 배치 멤버는 배치 측이 맡는다.
+    retry_wait_until: float = 0.0
+    retry_pass: int = 0
     # POT 게이트 추적 — 카드 L3 게이트 진행 표시용 ( PotCoordinator 바깥 상태).
     # gated: 분석/기동 시점에 needs_pot 판정 (서버 필요 영상).
     # pot_wait: 게이트 대기 중 (worker 기동 시 transition_to가 내린다).
