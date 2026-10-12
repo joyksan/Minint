@@ -247,6 +247,11 @@ uv run ruff check minint/ scripts/ tests/
 - [완료] live 정책: 실행 제외 + 목록 고정-비활성 + 분모 포함 + n/m 먼저 +
   URL별 계수 + 실패 1패스 + unreachable 잔류. 숨기기·자동분할·미루기/당기기 기각.
   단독 live는 낱입력으로 (코드 0줄).
+  - YT 단일: 진행중 LIVE / 종료+불가 무카드(bare) / 종료+가능 STREAMED.
+  - YT 배치행: 진행중 live 고정 / 종료+가능 STREAMED(probe 경유) / 불가 현행 표기.
+  - 치지직 단일 종료: 무카드 (BROADCAST_ENDED, 현행).
+  - TXT 치지직행: 진행중 live 고정 / 종료 현행 표기.
+  - 치지직 종료→VOD 전환案 폐기 (종료 URL≠VOD URL, 기존 테스트·주석 유지).
 - [완료] ENTRY 3종 공존(video/shorts/Playlist) + 치지직 video행 + 종료 live 표시결함 별건(T-7).
   upcoming 표기는 T-5 대기. releases 상한 T-6 대기.
 - [완료] TXT 폴더 의미: txt-stem 1단·플리행 2단·동명 재사용 무접미 (기존 코드).

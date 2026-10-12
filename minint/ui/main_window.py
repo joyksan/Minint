@@ -250,6 +250,27 @@ def _entry_is_disabled(e: dict) -> bool:
         return False
 
 
+def _entry_display_kind(e: dict, tab_url: str) -> str:
+    """ENTRY 표시 kind — probe된 종료행(over·수신 가능)은 STREAMED 승격.
+
+    live/upcoming/unreachable는 고정-비활성이라 kind 그대로 (dim·틸 처리).
+    single-card STREAMED 판정과 같은 원천(live_state) — 표시층만 공유.
+    """
+    from minint.pipeline.classifier_service import ItemClassifier
+
+    try:
+        kind = ItemClassifier.apply_tab_kind(
+            ItemClassifier.classify_entry_kind(e), tab_url)
+    except Exception:  # noqa: BLE001 — 분류 실패 시 video
+        kind = "video"
+    try:
+        if kind == "video" and str((e or {}).get("live_state") or "") == "over":
+            return "STREAMED"
+    except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
+        pass
+    return kind
+
+
 def _txt_pseudo_entries(urls: list) -> list[dict]:
     """TXT 행 → enrich 입력. ie_key(워커용)+kind(표시·폴더용) 동시 기재.
 
@@ -4689,7 +4710,6 @@ class MainWindow(QMainWindow):
 
     def _show_entry_menu(self, data) -> None:
         """ENTRY 선택 목록 오픈 — 플리·채널·txt 항목 체크리스트."""
-        from minint.pipeline.classifier_service import ItemClassifier
         from minint.ui.components.format_picker_overlay import (
             EntryPickerController,
         )
@@ -4706,8 +4726,7 @@ class MainWindow(QMainWindow):
         for e in raw_entries:
             if not (e.get("url") or "").strip():
                 continue
-            kind = ItemClassifier.apply_tab_kind(
-                ItemClassifier.classify_entry_kind(e), tab_url)
+            kind = _entry_display_kind(e, tab_url)
             dur = e.get("duration")
             cnt = None
             if kind == "Playlist":

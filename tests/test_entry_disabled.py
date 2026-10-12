@@ -63,3 +63,18 @@ def test_explicit_checked_filters_disabled(qapp):
         assert c.checked == {0}
     finally:
         c.deleteLater()
+
+
+def test_display_kind_promotes_over_to_streamed():
+    from minint.ui.main_window import _entry_display_kind
+
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube"}, "") == "video"
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube", "live_state": "over"}, "") == "STREAMED"
+    # live/upcoming은 kind 그대로 (비활성은 별도 판정).
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "video"
+    assert _entry_display_kind(
+        {"url": "https://www.youtube.com/playlist?list=x",
+         "ie_key": "YoutubeTab"}, "") == "Playlist"

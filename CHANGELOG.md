@@ -8,6 +8,13 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-11 — v4.0.0 : ENTRY STREAMED 승격 (feat)
+
+#### 변경
+
+- probe된 종료행(over·수신 가능)은 ENTRY kind STREAMED (틸).
+  live/upcoming/unreachable는 고정-비활성 그대로.
+
 ### 2026-10-11 — v4.0.0 : 단독 자동 재시도·발화 데드 수정 (fix)
 
 #### 변경
