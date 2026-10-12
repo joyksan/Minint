@@ -463,65 +463,122 @@ class AnalyzeWorker(QThread):
         # [좀비 침묵] 시작 전 취소됐으면 (0/N)도 내지 않는다 (report 가드와 짝).
         if bool(getattr(self, "_canceled", False)):
             return {}
-        # [n/M 선행] 첫 probe 완료 전에도 분모를 보여준다.
-        raw_log.raw(
-            "analyze",
-            log_emitter.emit_event(
-                "ANAL", "RUN", "YT", f"analyzing... (0/{total})",
-                is_status=True),
-            component_id=ANALYSIS_PROGRESS_ID,
-            is_progress=True,
-        )
-        out: dict = {}
-        lock = threading.Lock()
-        state = {"n": 0}
 
-        def canceled():
-            return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
-
-        def report():
-            # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
-            # 연타 취소→재입력 시 옛 워커의 늦은 틱이 새 세션 줄에 끼어
-            # 상태 블록 bookkeeping을 어긋나게 했다 (옛 위치 고착 실측).
-            if canceled():
-                return
-            with lock:
-                state["n"] += 1
-                n = state["n"]
+        def _tick(n: int, m: int, failed: int = 0, verb: str = "analyzing..."):
+            """enrich 틱 1줄 — n/m 구조 운반 + 워커 경과초 공존 조립."""
             try:
-                self.activity.emit()
-            except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
-                pass
+                import time as _time
+
+                _t0 = getattr(self, "_tick_t0", None)
+                _secs = int(_time.monotonic() - _t0) if _t0 is not None else None
+            except Exception:  # noqa: BLE001 — 시각 실패 시 n/m만
+                _secs = None
+            _ev = log_emitter.emit_event(
+                "ANAL", "RUN", "YT",
+                log_emitter.analysis_tick_msg(n, m, _secs, verb, failed),
+                is_status=True)
+            _ev.progress_n = n
+            _ev.progress_m = m
+            return _ev
+
+        def _emit(ev) -> None:
             raw_log.raw(
-                "analyze",
-                log_emitter.emit_event(
-                    "ANAL", "RUN", "YT", f"analyzing... ({n}/{total})",
-                    is_status=True),
+                "analyze", ev,
                 component_id=ANALYSIS_PROGRESS_ID,
                 is_progress=True,
             )
 
-        def work(kind, ref):
-            if canceled():
-                return
-            if kind == "expand":
-                out[ref] = self._expand_one_playlist(ref)
-            elif kind == "instant":
-                pass  # 길이 확정 — 네트워크 없이 완료 틱만.
-            else:
-                self._probe_one_duration(ref)
-            report()
+        # [n/M 선행] 첫 probe 완료 전에도 분모를 보여준다.
+        _emit(_tick(0, total))
+        out: dict = {}
+        lock = threading.Lock()
+        state = {"n": 0}
+        # 미해결 ref 수집 — 1회 재시도 패스 대상. (kind, ref) 그대로.
+        # probe: 길이도 live 표식도 못 얻은 행. expand: [] (빈 플리·실패
+        # 구분 불가 — 정당 빈 플리도 1회 더 전개한다. 상한 1패스라 유한).
+        failed_refs: list = []
 
-        with ThreadPoolExecutor(max_workers=4,
-                                thread_name_prefix="enrich") as ex:
-            futs = [ex.submit(work, kind, ref) for kind, ref in jobs]
-            for fut in as_completed(futs):
+        def canceled():
+            return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
+
+        def _run_jobs(jobs, total, verb):
+            def report():
+                # [좀비 침묵] 취소 후 완료되는 비행 중 작업은 틱을 내지 않는다.
+                # 연타 취소→재입력 시 옛 워커의 늦은 틱이 새 세션 줄에 끼어
+                # 상태 블록 bookkeeping을 어긋나게 했다 (옛 위치 고착 실측).
                 if canceled():
-                    ex.shutdown(wait=False, cancel_futures=True)
-                    break
+                    return
+                with lock:
+                    state["n"] += 1
+                    n = state["n"]
+                    fails = len(failed_refs)
                 try:
-                    fut.result()
+                    self.activity.emit()
+                except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
+                    pass
+                _emit(_tick(n, total, fails, verb))
+
+            def work(kind, ref):
+                if canceled():
+                    return
+                try:
+                    if kind == "expand":
+                        out[ref] = self._expand_one_playlist(ref)
+                        if out[ref] == []:
+                            with lock:
+                                failed_refs.append((kind, ref))
+                    elif kind == "instant":
+                        pass  # 길이 확정 — 네트워크 없이 완료 틱만.
+                    else:
+                        self._probe_one_duration(ref)
+                        if ("duration" not in ref
+                                and ref.get("live_state") != "live"):
+                            with lock:
+                                failed_refs.append((kind, ref))
                 except Exception:  # noqa: BLE001, S110 — 항목별 격리
+                    with lock:
+                        failed_refs.append((kind, ref))
+                report()
+
+            with ThreadPoolExecutor(max_workers=4,
+                                    thread_name_prefix="enrich") as ex:
+                futs = [ex.submit(work, kind, ref) for kind, ref in jobs]
+                for fut in as_completed(futs):
+                    if canceled():
+                        ex.shutdown(wait=False, cancel_futures=True)
+                        break
+                    try:
+                        fut.result()
+                    except Exception:  # noqa: BLE001, S110 — 항목별 격리
+                        pass
+
+        _run_jobs(jobs, total, "analyzing...")
+        # [실패분 1패스] 미해결만 분모로 recount. 정당 빈 플리도 1회 포함.
+        # 2회차도 미해결이면 미상으로 확정 (무한 재시도 금지).
+        if failed_refs and not canceled():
+            _retry_jobs = list(failed_refs)
+            failed_refs.clear()
+            state["n"] = 0
+            _emit(_tick(0, len(_retry_jobs), 0, "retrying..."))
+            _run_jobs(_retry_jobs, len(_retry_jobs), "retrying...")
+            # [도달 불가 표식] 2회 실패분은 목록에 남기고 표시만 고정한다
+            # (live 고정-비활성과 동일 렌더). 성공은 세션 완주 기준이라
+            # 죽은 행이 있어도 세션은 성공이다. 원인 분류는 안 한다 —
+            # "2회 시도 실패"라는 사실만으로 충분하다.
+            for _kind, _ref in _retry_jobs:
+                try:
+                    if _kind == "probe" and isinstance(_ref, dict):
+                        if ("duration" not in _ref
+                                and _ref.get("live_state") != "live"):
+                            _ref["unreachable"] = True
+                    elif _kind == "expand" and out.get(_ref) == []:
+                        for _e in entries:
+                            if not isinstance(_e, dict):
+                                continue
+                            if (_e.get("url") or _e.get("webpage_url")) == _ref:
+                                _e["unreachable"] = True
+                                break
+                except Exception:  # noqa: BLE001, S110 — 표식 실패 무시
                     pass
         return out
 
@@ -562,6 +619,13 @@ class AnalyzeWorker(QThread):
         raw_log.raw("analyze", f"--- [format analysis start] {self.target_url} ---")
         # 분석 시작 통보 — 뷰 워치독 수명 연장
         self.activity.emit()
+        # [틱 기준시] enrich 공존 틱의 경과초 기준 — run 기동 ≈ 분석 시작.
+        try:
+            import time as _time
+
+            self._tick_t0 = _time.monotonic()
+        except Exception:  # noqa: BLE001, S110 — 시각 실패 시 n/m만
+            self._tick_t0 = None
 
         # [시스템 목록 차단 — 네트워크 전] LL/WL은 사적 맥락이라 단독
         # 폴백 없이 거부한다. detail 없음 = 앱 책임, F12 원문 없음.

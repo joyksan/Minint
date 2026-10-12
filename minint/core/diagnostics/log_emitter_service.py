@@ -90,6 +90,27 @@ def analysis_done_msg(kind: str | None = None) -> str:
     return _ANALYSIS_DONE_MSG
 
 
+def analysis_tick_msg(n: int | None = None, m: int | None = None,
+                      secs: int | None = None, verb: str = "analyzing...",
+                      failed: int = 0) -> str:
+    """분석 틱 한 줄 — n/m 먼저, 경과초 나중. 빠진 토큰은 생략한다.
+
+    "analyzing... · (1/3) · 1s" / "analyzing... · 1s" (낱분석) /
+    "analyzing... · (2/3) · 1 failed · 23s" /
+    "retrying... · (0/2) · 31s" (실패분 재시도 패스).
+    조립은 이 함수 1곳 — 발행자(워커 enrich·뷰 폴링)가 문자열을 손으로
+    잇지 않는다 (§12-48).
+    """
+    parts = [verb or "analyzing..."]
+    if isinstance(n, int) and isinstance(m, int):
+        parts.append(f"({n}/{m})")
+    if isinstance(failed, int) and failed > 0:
+        parts.append(f"{failed} failed")
+    if isinstance(secs, int) and secs >= 0:
+        parts.append(f"{secs}s")
+    return " · ".join(parts)
+
+
 def _flow_lines(line, no_wrap=False):
     """라인 분할 규칙 — Single-Line TUI는 wrap하지 않는다.
 

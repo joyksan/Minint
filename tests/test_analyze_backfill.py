@@ -54,8 +54,11 @@ def test_enrich_unified_progress_and_results(monkeypatch, qapp):
         {"title": "v1", "duration": 10, "uploader": None, "channel": None,
          "url": "https://u/v1"}]}
     msgs = [a[1].msg for a, k in seen]
-    assert msgs[0] == "analyzing... (0/2)", msgs
-    assert sorted(msgs[1:]) == ["analyzing... (1/2)", "analyzing... (2/2)"], msgs
+    assert msgs[0] == "analyzing... · (0/3)", msgs
+    assert sorted(msgs[1:]) == [
+        "analyzing... · (1/3)",
+        "analyzing... · (2/3)",
+        "analyzing... · (3/3)"], msgs
     assert not any("expanding" in m for m in msgs)
 
 
@@ -101,6 +104,76 @@ def test_enrich_skips_complete_entries(monkeypatch, qapp):
     assert calls == []
 
 
+def test_retry_heals_transient(monkeypatch, qapp):
+    """1회 실패분만 분모로 recount — 2회차 성공이면 치유."""
+    w = _worker()
+    calls = []
+
+    def fake_extract(url, opts):
+        calls.append(url)
+        if len([c for c in calls if c == url]) == 1:
+            raise RuntimeError("transient")
+        return {"duration": 50}
+
+    monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
+    seen = []
+    _patch_raw(monkeypatch, seen)
+    entries = [{"title": "b", "url": "https://u/2"}]
+    assert w._enrich_entries(entries) == {}
+    assert entries[0].get("duration") == 50
+    assert calls == ["https://u/2", "https://u/2"]
+    msgs = [a[1].msg for a, _k in seen]
+    assert "retrying... · (0/1)" in msgs, msgs
+    assert "retrying... · (1/1)" in msgs, msgs
+
+
+def test_retry_gives_up_after_two(monkeypatch, qapp):
+    """2회차도 실패면 미상 확정 — 무한 재시도 금지."""
+    w = _worker()
+    calls = []
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: calls.append(url) or (_ for _ in ()).throw(
+            RuntimeError("dead")))
+    seen = []
+    _patch_raw(monkeypatch, seen)
+    entries = [{"title": "b", "url": "https://u/2"}]
+    assert w._enrich_entries(entries) == {}
+    assert calls == ["https://u/2", "https://u/2"]
+    assert "duration" not in entries[0]
+    msgs = [a[1].msg for a, _k in seen]
+    assert "retrying... · (0/1)" in msgs, msgs
+
+
+def test_unreachable_marked_after_two_fails(monkeypatch, qapp):
+    """2회 실패분은 목록 잔류 + unreachable 표식 — 세션은 성공."""
+    w = _worker()
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: (_ for _ in ()).throw(RuntimeError("gone")))
+    _patch_raw(monkeypatch, [])
+    entries = [{"title": "gone", "url": "https://u/gone"}]
+    assert w._enrich_entries(entries) == {}
+    assert entries[0].get("unreachable") is True
+
+
+def test_failed_token_shown_in_pass_one(monkeypatch, qapp):
+    """1패스 틱에 실패 수 토큰 — 진실만, 날조 없음."""
+    w = _worker()
+    monkeypatch.setattr(
+        aw.ytdlp_runner, "extract_info",
+        lambda url, opts: {"duration": 50} if url.endswith("/ok") else (_ for _ in ()).throw(
+            RuntimeError("dead")))
+    seen = []
+    _patch_raw(monkeypatch, seen)
+    w._enrich_entries([
+        {"title": "ok", "url": "https://u/ok"},
+        {"title": "bad", "url": "https://u/bad"},
+    ])
+    msgs = [a[1].msg for a, _k in seen]
+    assert any("1 failed" in m for m in msgs), msgs
+
+
 def test_enrich_skips_playlist_tabs(monkeypatch, qapp):
     """P9 — 플리는 전개만, 통째 probe 금지."""
     w = _worker()
@@ -114,7 +187,9 @@ def test_enrich_skips_playlist_tabs(monkeypatch, qapp):
          "url": "https://www.youtube.com/playlist?list=x"},
     ]
     w._enrich_entries(entries)
-    assert calls == ["https://www.youtube.com/playlist?list=x"]
+    # 빈 전개도 1회 재시도한다 (일시적 빈 응답 치유. 정당 빈 플리면
+    # 2회차도 []로 확정 — 상한 1패스라 유한).
+    assert calls == ["https://www.youtube.com/playlist?list=x"] * 2
 
 
 def test_enrich_emits_heartbeat_per_item(monkeypatch, qapp):
@@ -124,11 +199,13 @@ def test_enrich_emits_heartbeat_per_item(monkeypatch, qapp):
     w.activity.connect(lambda: beats.append(1))
     monkeypatch.setattr(
         aw.ytdlp_runner, "extract_info", lambda url, opts: {"duration": 50})
+    # 전개 모의는 비어 있지 않게 — []는 미해결로 1회 재시도돼 박자가 깨진다.
+    w._expand_one_playlist = lambda ref: [{"title": "m", "url": "https://u/m"}]
     _patch_raw(monkeypatch, [])
     w._enrich_entries(_mixed_entries())
     # 풀 스레드 발신은 queued 전달 — 루프를 돌려 수신한다.
     qapp.processEvents()
-    assert len(beats) == 2, f"작업 2건 → heartbeat 2회여야: {len(beats)}"
+    assert len(beats) == 3, f"작업 3건(확정 1+probe 1+전개 1) → heartbeat 3회여야: {len(beats)}"
 
 
 def test_backfill_probe_opts_bounded(monkeypatch, qapp):
@@ -209,7 +286,13 @@ def test_enrich_midflight_cancel_stays_silent(monkeypatch, qapp):
     monkeypatch.setattr(aw.ytdlp_runner, "extract_info", fake_extract)
     seen = []
     _patch_raw(monkeypatch, seen)
-    w._enrich_entries(_mixed_entries())
+    # instant행 제외 — 네트워크 없이 선완료라 cancel前 틱이 정당해
+    # 경쟁이 된다. probe+전개만으로 비행중 취소 침묵을 결정적으로 검증.
+    w._enrich_entries([
+        {"title": "b", "url": "https://u/2"},
+        {"title": "pl", "ie_key": "YoutubeTab",
+         "url": "https://www.youtube.com/playlist?list=x"},
+    ])
     ticks = [a[1].msg for a, _k in seen
              if isinstance(a[1].msg, str) and a[1].msg.startswith("analyzing")]
-    assert ticks == ["analyzing... (0/2)"], ticks
+    assert ticks == ["analyzing... · (0/2)"], ticks

@@ -97,7 +97,7 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         text = win.console.te.toPlainText()
-        assert re.search(r"analyzing\.\.\. \d+s", text), text[-200:]
+        assert re.search(r"analyzing\.\.\. · \d+s", text), text[-200:]
         before = win.console.te.document().blockCount()
         win._poll_watchdogs()
         raw_mod.flush(timeout=2.0)
@@ -108,6 +108,42 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert win.console.te.document().blockCount() == before
+    finally:
+        _close_win(qapp, win)
+
+
+def test_tick_msg_shapes():
+    """틱 조립식 — n/m 먼저, 경과초 나중, 빠진 토큰 생략."""
+    from minint.core.diagnostics.log_emitter_service import analysis_tick_msg
+
+    assert analysis_tick_msg(None, None, 1) == "analyzing... · 1s"
+    assert analysis_tick_msg(0, 3, None) == "analyzing... · (0/3)"
+    assert analysis_tick_msg(2, 3, 9) == "analyzing... · (2/3) · 9s"
+
+
+def test_poll_coexists_nm_with_secs(qapp):
+    """폴링 틱이 보관된 (n/m)과 경과초를 한 줄에 공존 조립한다."""
+    from minint.core.diagnostics import raw_log_handler as raw_mod
+
+    win = _win(qapp)
+    try:
+        url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+        win._seed_analysis_status(url)
+        win._arm_analysis_watchdog()
+        win.ctrl._set_analyzing(True)
+        qapp.processEvents()
+        # enrich 구조 틱 도착 (문자열 파싱 없이 필드로 보관).
+        win._render_concise(
+            LogEvent(stage="ANAL", status="RUN", scope="YT",
+                     msg="analyzing... · (2/3)",
+                     component_id="analysis-progress", is_progress=True,
+                     progress_n=2, progress_m=3),
+            False, False)
+        win._poll_watchdogs()
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        text = win.console.te.toPlainText()
+        assert re.search(r"analyzing\.\.\. · \(2/3\) · \d+s", text), text[-200:]
     finally:
         _close_win(qapp, win)
 

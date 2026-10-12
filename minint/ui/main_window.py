@@ -560,8 +560,8 @@ class MainWindow(QMainWindow):
         if gs.analysis_active and gs.analysis_watchdog.check_timeout():
             self._on_analysis_timeout()
             return
-        # [분석 생기] analyzing 중 슬롯에 경과초 — 장시간 추출 침묵 방지.
-        # enrich (n/N)와 같은 슬롯 제자리 갱신 (줄 추가 없음, flicker 감수).
+        # [분석 생기] analyzing 중 슬롯에 경과초 + 최신 (n/N) 공존 조립.
+        # enrich 틱과 같은 슬롯 제자리 갱신 (줄 추가 없음, 교대 없음).
         # 좀비 틱은 _render_concise 가드가 버린다 (analyzing False).
         try:
             _t0 = getattr(self, "_analysis_started_at", None)
@@ -577,8 +577,12 @@ class MainWindow(QMainWindow):
                 from minint.core.diagnostics import raw_log_handler as _raw
 
                 _n = max(0, int(_time.monotonic() - _t0))
-                _ev = _le.emit_event("ANAL", "RUN", "YT", f"analyzing... {_n}s",
-                                     is_status=True)
+                _nm = getattr(self, "_analysis_tick_nm", None)
+                _pn, _pm = (_nm if isinstance(_nm, tuple) else (None, None))
+                _ev = _le.emit_event(
+                    "ANAL", "RUN", "YT",
+                    _le.analysis_tick_msg(_pn, _pm, _n),
+                    is_status=True)
                 _raw.raw("analyze", _ev, component_id="analysis-progress",
                          is_progress=True)
             except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
@@ -2171,6 +2175,10 @@ class MainWindow(QMainWindow):
     def _clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
         try:
+            self._analysis_tick_nm = None
+        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
+            pass
+        try:
             remove = getattr(getattr(self, "console", None), "remove_component", None)
             if callable(remove):
                 remove("analysis-progress")
@@ -2663,6 +2671,10 @@ class MainWindow(QMainWindow):
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
         self._ensure_gate_state().arm_analysis()
+        try:
+            self._analysis_tick_nm = None
+        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
+            pass
         try:
             import time as _time
 
@@ -3468,6 +3480,16 @@ class MainWindow(QMainWindow):
                     _analyzing = True
                 if not _analyzing:
                     return None
+                # [(n/N) 보관] enrich 구조 필드만 읽는다 (문자열 파싱 금지).
+                # 폴링 경과초와 한 줄 공존 조립용. 좀비는 위에서 버려졌으므로
+                # 여기는 살아있는 분석의 틱만 온다.
+                try:
+                    _pn = getattr(event, "progress_n", None)
+                    _pm = getattr(event, "progress_m", None)
+                    if isinstance(_pn, int) and isinstance(_pm, int):
+                        self._analysis_tick_nm = (_pn, _pm)
+                except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+                    pass
             cid = getattr(event, "component_id", None)
             tid = task_id_from_slot(cid)
             if tid is not None:

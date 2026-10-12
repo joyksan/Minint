@@ -147,6 +147,11 @@ class LogEvent:
     # [원인 코드] 분류 vocabulary(ErrorCode.value) — L3 원인 표시용.
     # 문자열 역추론 금지: 판정은 발행 시점에 끝나고 소비자는 매핑만 한다.
     error_code: str = ""
+    # [분석 틱 분자/분모] enrich 진행 (n/N) 구조 운반 — 문자열 역파싱 방지 (§12-48).
+    # 폴링 경과초와 한 줄에 공존한다 ("analyzing... · (n/m) · Ns").
+    # 둘 다 None이면 낱분석 경과초만 ("analyzing... · Ns").
+    progress_n: int | None = None
+    progress_m: int | None = None
 
 
 def safe_log_msg(obj) -> str:

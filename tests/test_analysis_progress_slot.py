@@ -61,10 +61,10 @@ def test_enrich_ticks_share_single_slot():
         w._enrich_entries(entries)
     assert len(seen) == 4, seen
     assert {m for m, _ in seen} == {
-        "analyzing... (0/3)",
-        "analyzing... (1/3)",
-        "analyzing... (2/3)",
-        "analyzing... (3/3)",
+        "analyzing... · (0/3)",
+        "analyzing... · (1/3)",
+        "analyzing... · (2/3)",
+        "analyzing... · (3/3)",
     }
     assert all(
         k.get("component_id") == "analysis-progress"
@@ -92,10 +92,10 @@ def test_enrich_counts_all_rows():
         w._enrich_entries(entries)
     assert len(seen) == 4, seen
     assert {m for m, _ in seen} == {
-        "analyzing... (0/3)",
-        "analyzing... (1/3)",
-        "analyzing... (2/3)",
-        "analyzing... (3/3)",
+        "analyzing... · (0/3)",
+        "analyzing... · (1/3)",
+        "analyzing... · (2/3)",
+        "analyzing... · (3/3)",
     }
 
 
