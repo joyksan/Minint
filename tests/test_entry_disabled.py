@@ -72,9 +72,9 @@ def test_display_kind_promotes_over_to_streamed():
         {"url": "u", "ie_key": "Youtube"}, "") == "video?"
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube", "live_state": "over"}, "") == "STREAMED"
-    # live/upcoming은 kind 그대로 (비활성은 별도 판정).
+    # live는 [LIVE] 텍스트 (T-19). upcoming은 kind 그대로.
     assert _entry_display_kind(
-        {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "video"
+        {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "LIVE"
     assert _entry_display_kind(
         {"url": "https://www.youtube.com/playlist?list=x",
          "ie_key": "YoutubeTab"}, "") == "Playlist"
@@ -109,3 +109,10 @@ def test_disabled_includes_ended():
     from minint.ui.main_window import _entry_is_disabled
 
     assert _entry_is_disabled({"url": "u", "live_state": "ended"}) is True
+
+
+def test_display_kind_live_text():
+    from minint.ui.main_window import _entry_display_kind
+
+    assert _entry_display_kind(
+        {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "LIVE"

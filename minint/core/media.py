@@ -1260,11 +1260,13 @@ def format_entry_table(entries, checked=None, focus: int = 0):
             _live_row = str((e or {}).get("live_state") or "") == "live"
         except Exception:  # noqa: BLE001 — 판정 실패 시 기존 매핑
             _live_row = False
+        # [T-19] 진행중 live는 민트(on-air) — 텍스트도 [LIVE].
+        # 종료(END·STREAMED) 틸과 구분된다. 비활성은 dim 자동 합성.
         if _live_row:
-            base_kind = "kind_streamed"
+            base_kind = "kind_live"
         else:
             base_kind = {"Playlist": "kind_playlist", "shorts": "kind_shorts",
-                         "STREAMED": "kind_streamed",
+                         "STREAMED": "kind_streamed", "LIVE": "kind_live",
                          "END": "kind_streamed",
                          "clip": "kind_shorts"}.get(kind, "accent")
         mark_role = "check" if on else "check_dim"

@@ -267,6 +267,9 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
         _ls = str((e or {}).get("live_state") or "")
         if kind == "video" and _ls == "over":
             return "STREAMED"
+        # [T-19] 진행중 live 텍스트 — END와 동일 패턴 (틸).
+        if _ls == "live":
+            return "LIVE"
         # [T-18] 치지직 종료 — END 텍스트 (틸). dim 합성은 렌더가 담당.
         if _ls == "ended":
             return "END"

@@ -534,14 +534,29 @@ class TestStreamedDisplayKind:
         assert any("END" in t for (t, r) in flat), flat
         assert any(r == "kind_streamed_dim" for _, r in flat)
 
-    def test_entry_live_row_tints_teal(self):
-        """목록 잔류 live행은 틸 틴트 — 비활성 dim과 합성."""
+    def test_entry_live_row_mint(self):
+        """목록 잔류 live행은 [LIVE] 민트 — 비활성 dim과 합성 (T-19).
+        종료 틸(STREAMED·END)과 구분된다."""
         from minint.core.media import format_entry_table
 
         _, _, spans = format_entry_table(
-            [{"title": "L", "kind": "video", "url": "u1", "live_state": "live"},
+            [{"title": "L", "kind": "LIVE", "url": "u1", "live_state": "live"},
              {"title": "V", "kind": "video", "url": "u2"}],
             checked={1}, focus=1)
         flat = [(t, r) for line in spans for (t, r) in (line or [])]
-        assert any(r == "kind_streamed_dim" for _, r in flat)
+        assert any("[LIVE]" in t for (t, r) in flat), flat
+        assert any(r == "kind_live_dim" for _, r in flat)
         assert any(r == "accent" for _, r in flat)
+
+
+class TestLiveTextRole:
+    def test_entry_live_row_mint(self):
+        from minint.core.media import format_entry_table
+
+        _, _, spans = format_entry_table(
+            [{"title": "L", "kind": "LIVE",
+              "url": "u", "live_state": "live"}],
+            checked=set(), focus=0)
+        flat = [(t, r) for line in spans for (t, r) in (line or [])]
+        assert any("[LIVE]" in t for (t, r) in flat), flat
+        assert any(r == "kind_live_dim" for _, r in flat)
