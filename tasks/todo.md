@@ -230,7 +230,7 @@ uv run ruff check minint/ scripts/ tests/
   probe·API catch 기록 (치유 시 제거).
 - [x] **T-15 `[PRIVATE]`/`[N/A]` 태그** (완료): 단말 텍스트 낱영상행 한정.
   플리행 용기 유지. 색 신설 없음 (subtle).
-- [ ] **T-16 죽은 행 제목 ID-only** (합의): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
+- [x] **T-16 죽은 행 제목 ID-only** (완료): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
 - [x] **T-17 배치 재enrich + `[R]` 재정의** (완료): `[R]` = stale행 enrich 후
   전체 재기동 연쇄 (`_restart_batch_download` + `_txt_after` 1회 콜백).
   stale 정의: 미검증·unreachable·미전개·live/upcoming/chzzk-live행.
@@ -239,7 +239,7 @@ uv run ruff check minint/ scripts/ tests/
   OPEN→live 제외 기계, CLOSE→ended+unreachable+`[END]` 틸. VOD·클립행 껍데기 유지.
   실측済み (CLOSE+제목+재생불가).
 - [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
-- [ ] **T-20 `[video?]` 미검증 표기** (제안·코드 보류중): active 미검증행 텍스트만 구분, 색 그대로.
+- [x] **T-20 `[video?]` 미검증 표기** (완료): active 미검증행 텍스트만 구분, 색 그대로.
 - [x] **T-25 게이트 뱃지** (완료): probe가 `availability`·`age_limit` 기록 →
   ENTRY `[MEMBERSHIP]`·`[ADULT]` (활성 유지, 색 신설 없음).
 - [x] **T-21 단일 FAIL bare줄 종류 표기** (종결: 미실시): 다운로드 실패는 L2에

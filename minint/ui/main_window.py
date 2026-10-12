@@ -234,6 +234,42 @@ def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
     return kind
 
 
+def _entry_title(e: dict) -> str:
+    """ENTRY 표시 제목 — 실측 제목 > 정규 ID > URL 순.
+
+    죽은 행(PRIVATE·N/A·무제목)은 정규 ID만 (추측 제목 금지).
+    YT 11자·chzzk 숫자 ID. live 해시 등 불안정은 URL 유지.
+    """
+    try:
+        if not isinstance(e, dict):
+            return ""
+        _t = str(e.get("title") or "").strip()
+        if _t:
+            return _t
+        _u = str(e.get("url") or "").strip()
+        if not _u:
+            return ""
+        try:
+            from minint.core.url_normalizer import youtube_video_id
+
+            _vid = youtube_video_id(_u)
+        except Exception:  # noqa: BLE001 — 파싱 실패 시 하위 폴백
+            _vid = ""
+        if _vid:
+            return _vid
+        try:
+            import re as _re
+
+            _m = _re.search(r"chzzk\.naver\.com/video/(\d+)", _u)
+            if _m:
+                return _m.group(1)
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 URL 유지
+            pass
+        return _u
+    except Exception:  # noqa: BLE001 — 판정 실패 시 빈값
+        return ""
+
+
 def _entry_gate_badges(e: dict) -> list:
     """게이트 뱃지 — MEMBERSHIP·ADULT. 활성 유지 (받을 길 있음).
 
@@ -4927,7 +4963,7 @@ class MainWindow(QMainWindow):
                           if isinstance(v.get("duration"), (int, float))]
                     dur = int(sum(ds)) if ds else None
                 cnt = len(mem) or None
-            built.append({"title": e.get("title") or e.get("url"),
+            built.append({"title": _entry_title(e),
                           "kind": kind,
                           "duration": dur, "url": e.get("url"),
                           "count": cnt,

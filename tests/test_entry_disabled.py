@@ -150,3 +150,22 @@ def test_terminal_roles_dim():
     assert any("[PRIVATE]" in t for (t, r) in flat), flat
     assert any("[N/A]" in t for (t, r) in flat), flat
     assert any(r == "subtle_dim" for _, r in flat)
+
+
+def test_entry_title_id_only():
+    from minint.ui.main_window import _entry_title
+
+    assert _entry_title({"title": "실측", "url": "u"}) == "실측"
+    assert _entry_title(
+        {"title": "", "url": "https://www.youtube.com/watch?v=Rd78fHWs1j8"}
+    ) == "Rd78fHWs1j8"
+    assert _entry_title(
+        {"title": "", "url": "https://youtu.be/abc12345678"}) == "abc12345678"
+    assert _entry_title(
+        {"title": "", "url": "https://chzzk.naver.com/video/12345678"}
+    ) == "12345678"
+    assert _entry_title(
+        {"title": "",
+         "url": "https://chzzk.naver.com/live/abcdef1234567890abcdef12"}
+    ) == "https://chzzk.naver.com/live/abcdef1234567890abcdef12"
+    assert _entry_title({}) == ""
