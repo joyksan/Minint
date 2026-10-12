@@ -208,6 +208,8 @@ uv run ruff check minint/ scripts/ tests/
   길이 미상.
 - [x] **T-5 UPCOMING 표기** (완료): live와 동일 취급 — 고정-비활성 + 실행 제외.
   나중에 받으려면 재분석. `upcoming N excluded` 토큰.
+- [결정] 스냅샷 고정 범위: 수명 내 재활성 금지 (재시도·ENTRY 재오픈·워커 재resolve).
+  명시적 재분석만 새 스냅샷으로 교체. 사용자 확정 선택 뒤집힘 방지.
 - [x] **T-6 releases류 전개 상한** (기각→현행 유지): 비용 선형(탭당 ~1초·병렬4) +
   깊이 1 구조 상한(중첩 재전개 없음). 개수 상한은 숨김에 준해서 안 둠.
 - [x] **T-7 표시/라우팅 live 불일치** (완료): 종료 YT live 표시 STREAMED
@@ -230,7 +232,9 @@ uv run ruff check minint/ scripts/ tests/
 - [ ] **T-15 `[PRIVATE]`/`[N/A]` 태그** (T-14 선행, 합의): dim 고정 유지,
   텍스트만 구분. 색 신설 없음.
 - [ ] **T-16 죽은 행 제목 ID-only** (합의): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
-- [ ] **T-17 배치 재enrich 액션** (제안): 부활 경로. 드라이버가 배치 무관이라 UI 배선만.
+- [ ] **T-17 배치 재enrich 액션** (spec 확정): 부활 경로. 드라이버가 배치 무관이라
+  UI 배선만. 명시적 재분석만 새 스냅샷으로 교체 (수명 내 재활성 금지).
+  [R]키 정의 충돌 미결 — 현행 [R]=다운로드 재시도 vs 새 정의=스냅샷 교체.
 - [ ] **T-18 치지직 live행 API 라우팅** (제안): live-detail 1콜 → 제목+상태.
   OPEN→live 제외 기계, CLOSE→unreachable+제목. 실측済み (CLOSE+제목+재생불가).
 - [ ] **T-19 `[LIVE]` kind 텍스트** (미결): YT 진행중행 + 치지직 종료행 공통 표시안.
