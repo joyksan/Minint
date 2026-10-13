@@ -1346,6 +1346,16 @@ def render_task_card(task: DownloadTask, pick_open: bool = False) -> tuple[str, 
     )
 
 
+def render_task_l3(task: DownloadTask) -> tuple[str, list[tuple[str, str]]]:
+    """3행(진행 바) 전용 조판 — 고빈도 틱용 (W-10, P-4).
+
+    L1·L2·L4 및 `_task_col_widths` 재계산을 건너뛴다. 출력은
+    `render_task_card`+`card_spans`의 3행과 동일하다.
+    """
+    line = TUI_PREFIX + _line3(task)
+    return line, _line3_spans(task, line)
+
+
 def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
     """게이지 spans — LIVE 녹화는 바운스 펄스, PAUSED만 warn 착색, 나머지는 정본."""
     st = task.state

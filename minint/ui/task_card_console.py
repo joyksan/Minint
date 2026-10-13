@@ -17,6 +17,7 @@ from minint.ui.task_card_text import (
     card_spans,
     render_batch_card,
     render_task_card,
+    render_task_l3,
 )
 
 if TYPE_CHECKING:
@@ -165,14 +166,13 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
     """3행(진행 바)만 제자리 갱신 — 고빈도 틱 경로용 (미시드는 무시)."""
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
-    lines = render_task_card(task)
-    spans = card_spans(task, lines=lines)
+    line, spans = render_task_l3(task)
     console.append(
-        lines[2],
+        line,
         component_id=card_line_id(task.task_id, 3),
         is_progress=True,
         no_wrap=True,
-        spans=list(spans[2]),
+        spans=list(spans),
     )
 
 

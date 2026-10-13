@@ -282,3 +282,21 @@ class TestPickerSurgical:
         console, calls = self._picker(qapp, monkeypatch)
         console.replace_component("pick", "a\nb\nc")
         assert calls == [1]
+
+
+def test_l3_matches_full_card(qapp) -> None:
+    """[W-10/P-4] L3 전용 조판 == 전체 카드 3행."""
+    from minint.ui.task_card_text import (
+        card_spans,
+        render_task_card,
+        render_task_l3,
+    )
+
+    task = _task()
+    task.state = TaskState.DOWNLOADING
+    task.update_progress(55.0, "12 MB/s")
+    full_lines = render_task_card(task, False)
+    full_spans = card_spans(task, None, False, lines=full_lines)
+    line, spans = render_task_l3(task)
+    assert line == full_lines[2]
+    assert spans == full_spans[2]
