@@ -203,7 +203,7 @@ class TestPickMenuClearsStatus:
 class TestBatchPlayOpensFolder:
     def test_finished_batch_play_opens_folder(self, win, qapp, monkeypatch) -> None:
         import minint.ui.main_window as main_module
-        from minint.ui.task_card_text import batch_noop
+        from minint.ui.task_card_batch import batch_noop
 
         members = [
             DownloadTask(

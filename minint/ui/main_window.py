@@ -1154,13 +1154,15 @@ class MainWindow(QMainWindow):
         try:
             from minint.pipeline.progress_emitter_service import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
-            from minint.ui.task_card_text import (
+            from minint.ui.task_card_batch import (
                 batch_hit,
                 batch_noop,
                 batch_visual_state,
+                render_batch_button_row,
+            )
+            from minint.ui.task_card_text import (
                 hit_button,
                 noop_actions,
-                render_batch_button_row,
                 render_button_row,
             )
 
@@ -1278,11 +1280,13 @@ class MainWindow(QMainWindow):
                 refresh_task_card,
                 task_id_from_slot,
             )
-            from minint.ui.task_card_text import (
+            from minint.ui.task_card_batch import (
                 batch_button_zones,
                 batch_visual_state,
-                button_zones,
                 render_batch_button_row,
+            )
+            from minint.ui.task_card_text import (
+                button_zones,
                 render_button_row,
                 tooltip_for,
             )
@@ -1572,7 +1576,7 @@ class MainWindow(QMainWindow):
         if action == "start":
             # [배치 기동] selected 멤버 URL로 직접 기동 — 입력 우회.            # entries 없는 구 배치는 기존 토글 경로 유지.
             try:
-                from minint.ui.task_card_text import _batch_selected_videos
+                from minint.ui.task_card_batch import _batch_selected_videos
 
                 vids = _batch_selected_videos(batch)
             except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백

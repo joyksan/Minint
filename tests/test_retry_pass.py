@@ -190,7 +190,7 @@ class TestAutoRepass:
 
         from minint.core.task_model import BatchGroup
         from minint.ui.log_console import _role_color
-        from minint.ui.task_card_text import batch_card_spans, render_batch_card
+        from minint.ui.task_card_batch import batch_card_spans, render_batch_card
 
         b = BatchGroup(
             title="PL", kind="playlist", platform="YOUTUBE",

@@ -223,7 +223,7 @@ class TestBatchClickChain:
         from minint.control.task_manager import TaskManager
         from minint.core.task_model import TaskState
         from minint.ui.main_window import MainWindow
-        from minint.ui.task_card_text import render_batch_button_row
+        from minint.ui.task_card_batch import render_batch_button_row
 
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch_fixture(tm)
@@ -250,7 +250,7 @@ class TestBatchClickChain:
         from minint.control.task_manager import TaskManager
         from minint.core.task_model import TaskState
         from minint.ui.main_window import MainWindow
-        from minint.ui.task_card_text import render_batch_button_row
+        from minint.ui.task_card_batch import render_batch_button_row
 
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch_fixture(tm)

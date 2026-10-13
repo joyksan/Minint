@@ -481,7 +481,7 @@ class DownloadCoordinator:
         # [배치 입양] 시작 집합을 가장 좁게 품은 기존 배치 — 재생성 금지.
         # entry 확정 subset 재기동도 같은 카드를 잇는다.
         try:
-            from minint.ui.task_card_text import _batch_selected_videos
+            from minint.ui.task_card_batch import _batch_selected_videos
 
             _want = {getattr(t, "url", t) for t in (started_tasks or []) if getattr(t, "url", t)}
             _adopted = None
@@ -514,7 +514,7 @@ class DownloadCoordinator:
                     # item metadata.playlist를 읽는다. 단일 다운로드는 평시 경로.
                     # 중첩(페이지 하위 플리)은 멤버별 2단, 그 외 배치 1단 폴백.
                     try:
-                        from minint.ui.task_card_text import batch_playlist_map
+                        from minint.ui.task_card_batch import batch_playlist_map
 
                         _pmap = batch_playlist_map(_adopted)
                         if _pmap:
@@ -602,7 +602,7 @@ class DownloadCoordinator:
                 except Exception:  # noqa: BLE001 — 조회 실패 무시
                     _ib = None
             if _ib is not None:
-                from minint.ui.task_card_text import batch_member_info
+                from minint.ui.task_card_batch import batch_member_info
 
                 _mi = batch_member_info(_ib)
                 if _mi:

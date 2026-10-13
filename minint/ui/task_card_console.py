@@ -12,10 +12,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from minint.core.task_model import BatchGroup, DownloadTask
-from minint.ui.task_card_text import (
+from minint.ui.task_card_batch import (
     batch_card_spans,
-    card_spans,
     render_batch_card,
+)
+from minint.ui.task_card_text import (
+    card_spans,
     render_task_card,
     render_task_l3,
 )

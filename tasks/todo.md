@@ -202,7 +202,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   P-3 전면 비동기화 기각 (reap 유령방지·sham 결합 — 분석 기록).
 - [x] **W-11** Arch Phase 1: G-2 완결 (완료): entry·error·success 이관.
   main_window 5911→5435. 바인딩·순환 2건 수리 (house 패턴·core 이관).
-- [ ] **W-12** Read M8 + Arch Phase 2 (동일 무브 1회, →43/85).
+- [x] **W-12** Read M8 (완료): task_card_batch 분할, text 1470→974.
+  click 3건·retry 1건 기존불량. Arch P2 잔여(R-5)는 W-13으로.
 - [ ] **W-13** Read M9–M11 (→96).
 - [ ] **W-14** Arch Phase 3 (→76).
 - [ ] **W-15** Read M12 (→99).

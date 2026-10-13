@@ -841,7 +841,7 @@ class TestBatchPlaylistFolder:
         return win.task_manager.get_batch(bid), pl1, v1, v2
 
     def test_map_nested_two_levels(self, win) -> None:
-        from minint.ui.task_card_text import batch_playlist_map
+        from minint.ui.task_card_batch import batch_playlist_map
 
         batch, _pl1, v1, v2 = self._page_batch(win)
         m = batch_playlist_map(batch)
@@ -854,7 +854,7 @@ class TestBatchPlaylistFolder:
         from minint.pipeline.target_downloader.flatten import expand_targets
 
         batch, _pl1, v1, v2 = self._page_batch(win)
-        from minint.ui.task_card_text import batch_playlist_map
+        from minint.ui.task_card_batch import batch_playlist_map
 
         ctx = DownloadContext(
             cfg={"download_path": str(tmp_path),

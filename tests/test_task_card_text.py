@@ -9,17 +9,19 @@ from __future__ import annotations
 
 from minint.core.diagnostics.log_emitter_service import _log_bar
 from minint.core.task_model import DownloadTask, TaskState
-from minint.ui.task_card_text import (
-    BAR_WIDTH,
-    TUI_PREFIX,
+from minint.ui.task_card_batch import (
     batch_button_zones,
     batch_card_spans,
     batch_hit,
+    render_batch_card,
+)
+from minint.ui.task_card_text import (
+    BAR_WIDTH,
+    TUI_PREFIX,
     button_zones,
     card_spans,
     display_id,
     noop_actions,
-    render_batch_card,
     render_button_row,
     render_buttons,
     render_task_card,
@@ -322,7 +324,7 @@ class TestBatchCard:
         )
 
     def test_l1_title_only(self) -> None:
-        from minint.ui.task_card_text import render_batch_card
+        from minint.ui.task_card_batch import render_batch_card
 
         batch, members = self._batch("플리제목")
         l1 = render_batch_card(batch, members)[0]
@@ -330,7 +332,7 @@ class TestBatchCard:
         assert "10" not in l1 and "task" not in l1 and "b0" not in l1
 
     def test_l2_counts_and_fixed_title_column(self) -> None:
-        from minint.ui.task_card_text import render_batch_card
+        from minint.ui.task_card_batch import render_batch_card
 
         batch, members = self._batch()
         members[0].state = TaskState.FINISHED
@@ -348,7 +350,7 @@ class TestBatchCard:
         assert l2_big.index("|") > l2_small.index("|")
 
     def test_l3_status_words(self) -> None:
-        from minint.ui.task_card_text import render_batch_card
+        from minint.ui.task_card_batch import render_batch_card
 
         batch, members = self._batch()
         members[0].state = TaskState.DOWNLOADING
@@ -361,7 +363,7 @@ class TestBatchCard:
         assert "finished" in render_batch_card(batch, members)[2]
 
     def test_batch_zones_have_select(self) -> None:
-        from minint.ui.task_card_text import batch_button_zones, batch_hit
+        from minint.ui.task_card_batch import batch_button_zones, batch_hit
 
         zones = batch_button_zones(TaskState.DOWNLOADING)
         actions = [a for a, _, _ in zones]
@@ -378,7 +380,7 @@ class TestBatchCard:
         assert batch_hit(TaskState.DOWNLOADING, row.index("[lst]") + 1) == "select"
 
     def test_batch_noop(self) -> None:
-        from minint.ui.task_card_text import batch_noop
+        from minint.ui.task_card_batch import batch_noop
 
         # 다운 중 잠금 — 실패 유무 무관.
         assert "retry" in batch_noop(TaskState.DOWNLOADING, False)
@@ -392,7 +394,7 @@ class TestBatchCard:
         assert "play" not in batch_noop(TaskState.DOWNLOADING, False)
 
     def test_batch_spans_join(self) -> None:
-        from minint.ui.task_card_text import batch_card_spans, render_batch_card
+        from minint.ui.task_card_batch import batch_card_spans, render_batch_card
 
         for states in (
             [TaskState.QUEUED] * 2,
