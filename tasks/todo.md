@@ -208,7 +208,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   ErrorCard 2건 기존불량.
 - [x] **W-14** Arch Phase 3 (완료): A-4 주입·A-6 탈Qt·A-9 절단·A-8 이관 +
   tick 흡수 이관. cookies.py 유보 (체인 과대, 台帳).
-- [ ] **W-15** Read M12 (→99).
+- [x] **W-15** Read M12 + coord 분할 (완료): log mixin 3종 +
+  starter/retrier 분리. 1000줄 초과 main_window만 잔류 (페널티 −8→0).
 - [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
 - [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).
 - [ ] **W-18** 문서·414·최종 재채점.
@@ -467,3 +468,6 @@ uv run ruff check minint/ scripts/ tests/
 | 18 | M2 고아위젯 | W-17 이월 | 테스트 4파일 연계. 대기 |
 | 19 | C-10·414·문서 | W-17/W-18 | 대기 |
 | 20 | A-5 문서지름길 | W-16 결정 | 86 cap vs 93. 대기 |
+
+11. **정규식 일괄 변환 함정** (sub_self keep-set 누락): 도입한 `self._coord`를
+    후속 패턴이 재변환해 `self._coord._coord` 20건. 변환 후 `self\._` 잔류 grep 필수.
