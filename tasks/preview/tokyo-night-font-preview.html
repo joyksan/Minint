@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tokyo Night — Font & Color Preview</title>
+<!-- Fonts: online preview via Google Fonts and jsDelivr. For production, self-host licensed font files. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/cascadia-mono@5.3.0/wght.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/cascadia-code@5.3.0/wght.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hack-font@3/build/web/hack-subset.css">
+<style>
+  :root {
+    --bg: #0D0D0D;
+    --surface-1: #12141B;
+    --surface-2: #181B25;
+    --surface-3: #202435;
+    --navy: #1A1B26;
+    --border-subtle: #242838;
+    --border: #343A52;
+    --text: #C0CAF5;
+    --muted: #A9B1D6;
+    --dim: #737AA2;
+    --blue: #7AA2F7;
+    --cyan: #7DCFFF;
+    --purple: #BB9AF7;
+    --pink: #F7768E;
+    --green: #9ECE6A;
+    --yellow: #E0AF68;
+    --font-ui: "Cascadia Mono Variable", "Cascadia Mono", monospace;
+    --preview-size: 14px;
+    --preview-weight: 400;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: 13px; line-height: 1.65; font-weight: 400; }
+  button, input, select { font: inherit; }
+  button, select, input { accent-color: var(--blue); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { color: var(--cyan); }
+  .wrap { width: min(1240px, calc(100% - 36px)); margin: 0 auto; padding: 38px 0 60px; }
+  .eyebrow { color: var(--cyan); letter-spacing: .16em; font-size: 11px; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 5vw, 50px); letter-spacing: -.055em; line-height: 1.15; font-weight: 600; margin: 10px 0 12px; }
+  h1 .accent { color: var(--blue); }
+  .intro { color: var(--muted); max-width: 720px; margin: 0 0 22px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:28px; }
+  .pill { color: var(--muted); border:1px solid var(--border-subtle); background:var(--surface-1); border-radius:999px; padding:5px 10px; font-size:10px; }
+  .pill strong { color:var(--cyan); font-weight:500; }
+  .section { margin-top: 34px; }
+  .section-head { display:flex; align-items:end; gap:12px; margin:0 0 14px; }
+  .section-head h2 { margin:0; font-size:14px; font-weight:600; letter-spacing:.06em; }
+  .section-head p { margin:0 0 1px auto; color:var(--dim); font-size:10px; text-align:right; }
+  .section-marker { width:8px;height:8px;border-radius:50%;background:var(--blue);box-shadow:0 0 12px #7AA2F740; flex:none; }
+  .panel { background:var(--surface-1); border:1px solid var(--border-subtle); border-radius:16px; padding:18px; }
+  .controls { display:grid; grid-template-columns: minmax(190px, 1.4fr) repeat(2,minmax(130px, .7fr)) auto; gap:12px; align-items:end; }
+  .field label { display:block; color:var(--dim); font-size:10px; margin-bottom:7px; }
+  select, input[type="search"] { width:100%; min-height:39px; border:1px solid var(--border); color:var(--text); background:#0D0D0D; border-radius:8px; padding:8px 10px; }
+  .weight-row { display:flex; gap:5px; }
+  .tiny-btn, .control-btn { border:1px solid var(--border); background:var(--surface-2); color:var(--muted); border-radius:8px; padding:8px 10px; min-height:37px; cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
+  .tiny-btn:hover, .control-btn:hover { border-color:var(--blue); color:var(--text); }
+  .tiny-btn[aria-pressed="true"], .control-btn[aria-pressed="true"] { background:#202B42; border-color:var(--blue); color:var(--cyan); }
+  .toggle { display:flex; align-items:center; justify-content:center; gap:8px; min-height:39px; border:1px solid var(--border); border-radius:8px; padding:8px 11px; white-space:nowrap; }
+  .toggle input { margin:0; }
+  .live-grid { display:grid; grid-template-columns:minmax(0, 1.2fr) minmax(240px, .8fr); gap:14px; margin-top:14px; }
+  .live-preview { border:1px solid var(--border-subtle); background:var(--bg); border-radius:12px; overflow:hidden; }
+  .windowbar { display:flex; align-items:center; gap:6px; padding:11px 13px; background:var(--surface-1); border-bottom:1px solid var(--border-subtle); }
+  .dot { width:7px;height:7px;border-radius:50%;background:var(--border); }
+  .windowtitle { color:var(--dim); margin-left:7px; font-size:10px; }
+  .live-content { padding:20px; font-family:var(--font-ui); font-size:var(--preview-size); font-weight:var(--preview-weight); }
+  .statusline { display:flex; gap:9px; align-items:center; color:var(--green); font-size:.82em; }
+  .statusdot { width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px #9ECE6A55; }
+  .live-title { font-size:1.65em; line-height:1.3; font-weight:600; letter-spacing:-.04em; margin:13px 0 7px; }
+  .live-subtitle { color:var(--muted); margin-bottom:17px; }
+  .codebox { color:var(--muted); background:var(--surface-1); border:1px solid var(--border-subtle); border-radius:9px; padding:13px; overflow-x:auto; line-height:1.9; font-size:.88em; }
+  .token-blue { color:var(--blue); } .token-cyan { color:var(--cyan); } .token-purple { color:var(--purple); } .token-pink { color:var(--pink); } .token-green { color:var(--green); } .token-yellow { color:var(--yellow); }
+  .tagrow { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+  .status-tag { border:1px solid var(--border-subtle); border-radius:6px; padding:4px 7px; font-size:.75em; }
+  .status-tag.blue { color:var(--blue); background:#7AA2F710; }
+  .status-tag.purple { color:var(--purple); background:#BB9AF710; }
+  .status-tag.green { color:var(--green); background:#9ECE6A10; }
+  .side-info { display:flex; flex-direction:column; justify-content:space-between; gap:20px; }
+  .big-number { font-size:26px; font-weight:600; color:var(--cyan); letter-spacing:-.04em; }
+  .muted { color:var(--muted); }
+  .small { color:var(--dim); font-size:10px; }
+  .font-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .font-card { --card-accent:var(--blue); border:1px solid var(--border-subtle); background:var(--surface-1); border-radius:13px; padding:15px; min-width:0; transition:border-color .15s,transform .15s; }
+  .font-card:hover { border-color:var(--border); transform:translateY(-2px); }
+  .font-card.selected { border-color:var(--card-accent); box-shadow:0 0 0 1px color-mix(in srgb, var(--card-accent) 15%, transparent); }
+  .font-top { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .font-name { font-size:15px; font-weight:600; line-height:1.25; }
+  .font-license { color:var(--dim); font-size:10px; margin-top:5px; }
+  .font-index { color:var(--card-accent); font-size:11px; }
+  .font-demo { font-family:var(--demo-font,monospace); min-width:0; }
+  .demo-title { font-size:22px; font-weight:600; letter-spacing:-.045em; overflow-wrap:anywhere; line-height:1.3; }
+  .demo-line { margin:8px 0; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .demo-code { padding:9px; background:var(--bg); border:1px solid var(--border-subtle); border-radius:7px; color:var(--cyan); font-size:11px; line-height:1.8; overflow-wrap:anywhere; }
+  .glyphs { display:flex; gap:9px; flex-wrap:wrap; color:var(--purple); font-size:12px; margin:10px 0 13px; }
+  .font-bottom { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:13px; }
+  .font-bottom a { font-size:10px; color:var(--dim); }
+  .use-btn { border:1px solid var(--border); background:var(--surface-2); color:var(--text); border-radius:7px; padding:7px 9px; font-size:10px; cursor:pointer; }
+  .use-btn:hover { border-color:var(--card-accent); color:var(--card-accent); }
+  .palette-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; margin-bottom:16px; }
+  .palette { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+  .color-card { display:block; width:100%; min-width:0; border:1px solid var(--border-subtle); border-radius:10px; padding:8px; background:var(--surface-1); color:var(--text); text-align:left; cursor:pointer; }
+  .color-card:hover { border-color:var(--border); background:var(--surface-2); }
+  .swatch { height:60px; border-radius:6px; border:1px solid #FFFFFF0D; margin-bottom:9px; display:flex; justify-content:flex-end; align-items:flex-end; padding:5px; }
+  .copy-mark { opacity:0; font-size:12px; color:white; background:#0D0D0DAA; border-radius:4px; padding:1px 5px; }
+  .color-card:hover .copy-mark, .color-card:focus-visible .copy-mark { opacity:1; }
+  .color-name { font-size:10px; font-weight:500; overflow-wrap:anywhere; }
+  .color-role { color:var(--dim); font-size:9px; margin:3px 0 8px; min-height:14px; }
+  .color-hex { color:var(--muted); font-size:10px; font-family:var(--font-ui); }
+  .empty { display:none; text-align:center; padding:26px; border:1px dashed var(--border); border-radius:10px; color:var(--dim); }
+  .license-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .license-item { padding:13px; background:var(--surface-1); border:1px solid var(--border-subtle); border-radius:10px; }
+  .license-item strong { display:block; font-weight:500; margin-bottom:4px; }
+  .footer { border-top:1px solid var(--border-subtle); margin-top:38px; padding-top:17px; color:var(--dim); font-size:10px; line-height:1.9; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translate(-50%,12px); background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:10px 14px; border-radius:9px; font-size:11px; opacity:0; pointer-events:none; transition:opacity .2s,transform .2s; z-index:100; }
+  #toast.show { opacity:1; transform:translate(-50%,0); }
+  @media (max-width:850px) { .controls {grid-template-columns:repeat(2,minmax(0,1fr));} .live-grid {grid-template-columns:1fr;} .palette {grid-template-columns:repeat(4,minmax(0,1fr));} }
+  @media (max-width:600px) { .wrap {width:calc(100% - 26px);padding-top:25px;} .font-grid {grid-template-columns:1fr;} .palette {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;} .palette-tools {grid-template-columns:1fr;} .controls {grid-template-columns:1fr 1fr;} .controls .field:first-child {grid-column:1/-1;} .section-head {align-items:flex-start;flex-wrap:wrap;} .section-head p {width:100%;text-align:left;margin:0;} .demo-title {font-size:20px;} .license-grid {grid-template-columns:1fr;} }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after {transition:none!important;scroll-behavior:auto!important;} }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="eyebrow">TYPE SYSTEM / TOKYO NIGHT</div>
+  <h1>Tokyo Night<span class="accent">.</span> <span style="color:var(--muted);font-size:.42em;letter-spacing:0">Font Preview</span></h1>
+  <p class="intro">#0D0D0D 기반의 Tokyo Night 팔레트를 여러 모노스페이스 글꼴로 비교합니다. 같은 문구·색상·UI를 적용해 글자 모양, 기호 구분, 굵기를 나란히 확인하세요.</p>
+  <div class="meta">
+    <span class="pill">MAIN BG <strong>#0D0D0D</strong></span>
+    <span class="pill">ACCENT <strong>#7AA2F7 / #7DCFFF / #BB9AF7</strong></span>
+    <span class="pill">7 FONT CANDIDATES</span>
+    <span class="pill">80 COLOR TOKENS</span>
+  </div>
+
+  <section class="section" id="live-section">
+    <div class="section-head"><span class="section-marker"></span><h2>Live Preview</h2><p>선택한 글꼴을 아래 실제 UI 샘플과 전체 팔레트에 적용합니다.</p></div>
+    <div class="panel">
+      <div class="controls">
+        <div class="field"><label for="font-select">ACTIVE FONT</label><select id="font-select" aria-label="미리보기 폰트 선택"></select></div>
+        <div class="field"><label>FONT WEIGHT</label><div class="weight-row"><button class="tiny-btn" data-weight="400" aria-pressed="true">400</button><button class="tiny-btn" data-weight="500" aria-pressed="false">500</button><button class="tiny-btn" data-weight="600" aria-pressed="false">600</button></div></div>
+        <div class="field"><label for="size-select">FONT SIZE</label><select id="size-select"><option value="13px">13 px</option><option value="14px" selected>14 px</option><option value="15px">15 px</option><option value="16px">16 px</option></select></div>
+        <div class="field"><label>CODE LIGATURES</label><label class="toggle"><input type="checkbox" id="ligatures"> <span id="ligature-label">Off</span></label></div>
+      </div>
+      <div class="live-grid">
+        <div class="live-preview">
+          <div class="windowbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="windowtitle">theme.config.ts — Tokyo Night</span></div>
+          <div class="live-content" id="live-content">
+            <div class="statusline"><span class="statusdot"></span><span>SYSTEM / ONLINE</span></div>
+            <div class="live-title">Tokyo Night<span class="token-blue">_</span></div>
+            <div class="live-subtitle">A midnight canvas with electric accents.</div>
+            <div class="codebox"><span class="token-purple">const</span> theme = {<br>&nbsp;&nbsp;bg: <span class="token-green">"#0D0D0D"</span>,<br>&nbsp;&nbsp;blue: <span class="token-cyan">"#7AA2F7"</span>,<br>&nbsp;&nbsp;purple: <span class="token-pink">"#BB9AF7"</span><br>};<br><span class="token-blue">if</span> (a <span class="token-yellow">=&gt;</span> b &amp;&amp; x <span class="token-yellow">!==</span> 0) <span class="token-purple">return</span> <span class="token-cyan">true</span>;</div>
+            <div class="tagrow"><span class="status-tag blue">ACTIVE</span><span class="status-tag purple">TOKYO NIGHT</span><span class="status-tag green">BUILD PASS</span></div>
+          </div>
+        </div>
+        <div class="side-info">
+          <div><div class="small">CURRENT FONT</div><div id="active-name" class="big-number">Cascadia Mono</div><p id="active-desc" class="muted">정돈된 터미널 감성 · 리거처 없음</p></div>
+          <div><div class="small">GLYPH CHECK</div><div id="glyph-check" style="font-size:18px;line-height:2;overflow-wrap:anywhere">0O · 1Il · {} [] () · =&gt; != === &lt;=</div><p class="small">글자 0/O, 1/I/l, 괄호, 비교 연산자 모양을 확인해 보세요.</p></div>
+          <div><div class="small">RENDERING NOTE</div><p class="muted" style="margin:5px 0 0">기본 OS 안티앨리어싱을 유지합니다. 웹폰트는 네트워크가 연결되어 있어야 로드됩니다.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="candidates-section">
+    <div class="section-head"><span class="section-marker" style="background:var(--purple);box-shadow:0 0 12px #BB9AF740"></span><h2>Font Candidates</h2><p>모든 카드가 동일한 텍스트와 Tokyo Night 색상으로 표시됩니다.</p></div>
+    <div id="font-grid" class="font-grid"></div>
+  </section>
+
+  <section class="section" id="palette-section">
+    <div class="section-head"><span class="section-marker" style="background:var(--cyan);box-shadow:0 0 12px #7DCFFF40"></span><h2>Full Color Palette</h2><p>색상 카드를 클릭하면 HEX 코드가 복사됩니다.</p></div>
+    <div class="palette-tools">
+      <input type="search" id="color-search" placeholder="색상명 / HEX / 용도 검색… 예: blue, #7AA2F7" aria-label="색상 검색">
+      <span id="color-count" class="small">80 COLORS</span>
+    </div>
+    <div id="palette-root"></div>
+    <div class="empty" id="empty">검색 결과가 없습니다.</div>
+  </section>
+
+  <section class="section" id="license-section">
+    <div class="section-head"><span class="section-marker" style="background:var(--green);box-shadow:0 0 12px #9ECE6A40"></span><h2>License & Sources</h2><p>대부분 상업 이용 가능한 오픈 라이선스 계열입니다. 실제 배포 전 각 라이선스를 확인하세요.</p></div>
+    <div class="license-grid">
+      <div class="license-item"><strong>Cascadia Mono / Code</strong><span class="small">SIL OFL 1.1 · <a href="https://github.com/microsoft/cascadia-code" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+      <div class="license-item"><strong>JetBrains Mono</strong><span class="small">SIL OFL 1.1 · <a href="https://github.com/JetBrains/JetBrainsMono" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+      <div class="license-item"><strong>IBM Plex Mono</strong><span class="small">SIL OFL · <a href="https://github.com/IBM/plex" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+      <div class="license-item"><strong>Fira Code</strong><span class="small">SIL OFL 1.1 · <a href="https://github.com/tonsky/FiraCode" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+      <div class="license-item"><strong>Source Code Pro</strong><span class="small">SIL OFL 1.1 · <a href="https://github.com/adobe-fonts/source-code-pro" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+      <div class="license-item"><strong>Hack</strong><span class="small">MIT + Bitstream Vera terms · <a href="https://github.com/source-foundry/Hack" target="_blank" rel="noreferrer">공식 저장소</a></span></div>
+    </div>
+  </section>
+
+  <footer class="footer">TOKYO NIGHT / PURE BLACK EDITION · MAIN BACKGROUND #0D0D0D<br>미리보기에서는 외부 CDN을 사용합니다. 오프라인 환경에서는 글꼴이 시스템 폴백으로 표시될 수 있습니다. 제품 배포 시에는 필요한 폰트 파일과 라이선스 고지를 함께 검토하세요.</footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const fonts = [
+  {id:'cascadia-mono', name:'Cascadia Mono', family:'"Cascadia Mono Variable", "Cascadia Mono", monospace', weight:400, license:'SIL OFL 1.1', desc:'단정하고 절제된 터미널 스타일 · 리거처 없음', source:'https://github.com/microsoft/cascadia-code', accent:'#7AA2F7'},
+  {id:'cascadia-code', name:'Cascadia Code', family:'"Cascadia Code Variable", "Cascadia Code", monospace', weight:400, license:'SIL OFL 1.1', desc:'조금 더 개성 있는 글리프 · 코드 리거처 지원', source:'https://github.com/microsoft/cascadia-code', accent:'#7DCFFF'},
+  {id:'jetbrains', name:'JetBrains Mono', family:'"JetBrains Mono", monospace', weight:400, license:'SIL OFL 1.1', desc:'높은 소문자 x-height · 또렷한 개발자 UI', source:'https://github.com/JetBrains/JetBrainsMono', accent:'#BB9AF7'},
+  {id:'ibm-plex', name:'IBM Plex Mono', family:'"IBM Plex Mono", monospace', weight:400, license:'SIL OFL 1.1', desc:'차분하고 체계적인 인상 · 문서와 대시보드에 적합', source:'https://github.com/IBM/plex', accent:'#9ECE6A'},
+  {id:'fira-code', name:'Fira Code', family:'"Fira Code", monospace', weight:400, license:'SIL OFL 1.1', desc:'코드 기호와 리거처가 특징 · 코드 중심 UI', source:'https://github.com/tonsky/FiraCode', accent:'#F7768E'},
+  {id:'source-code-pro', name:'Source Code Pro', family:'"Source Code Pro", monospace', weight:400, license:'SIL OFL 1.1', desc:'균형 잡히고 중립적 · 텍스트가 많은 UI', source:'https://github.com/adobe-fonts/source-code-pro', accent:'#E0AF68'},
+  {id:'hack', name:'Hack', family:'Hack, monospace', weight:400, license:'MIT / Bitstream Vera', desc:'명료하고 실용적인 글자 형태 · 로그와 유틸리티', source:'https://github.com/source-foundry/Hack', accent:'#73DACA'}
+];
+const palettes = [
+ {title:'01 / Background & Surface',dot:'#737AA2',colors:[
+ ['Main Background','#0D0D0D','메인 배경'],['Surface 01','#12141B','기본 카드'],['Surface 02','#181B25','보조 패널'],['Surface 03','#202435','호버 / 강조 패널'],['Tokyo Navy','#1A1B26','Tokyo Night 원본 계열'],['Deep Navy','#161925','딥 네이비'],['Soft Navy','#24283B','네이비 카드'],['Elevated','#292E42','상위 레이어'],['Border Subtle','#242838','약한 테두리'],['Border','#343A52','기본 테두리'],['Border Strong','#414868','강한 테두리'],['Divider','#292D3E','구분선']]},
+ {title:'02 / Text & Neutral',dot:'#A9B1D6',colors:[
+ ['Text Primary','#C0CAF5','주요 텍스트'],['Text Secondary','#A9B1D6','보조 텍스트'],['Text Muted','#737AA2','설명 / 캡션'],['Text Disabled','#565F89','비활성 텍스트'],['Cool Gray','#828BB8','쿨 그레이'],['Soft Lavender','#A9B1D6','라벤더 그레이'],['Light Silver','#D5DDF7','밝은 텍스트'],['Near White','#F0F3FF','강한 강조 텍스트']]},
+ {title:'03 / Blue & Cyan',dot:'#7AA2F7',colors:[
+ ['Tokyo Blue','#7AA2F7','메인 블루'],['Bright Blue','#89B4FA','밝은 블루'],['Soft Blue','#A5C7FF','파스텔 블루'],['Deep Blue','#3D59A1','딥 블루'],['Steel Blue','#565F89','스틸 블루'],['Electric Cyan','#7DCFFF','메인 시안'],['Bright Cyan','#89DDFF','밝은 시안'],['Pale Cyan','#B4F9F8','아이스 시안'],['Teal','#73DACA','청록'],['Deep Teal','#2AC3DE','딥 시안']]},
+ {title:'04 / Purple & Violet',dot:'#BB9AF7',colors:[
+ ['Tokyo Purple','#BB9AF7','메인 퍼플'],['Light Violet','#C7A9FF','라이트 바이올렛'],['Soft Purple','#D0BFFF','파스텔 퍼플'],['Deep Purple','#9D7CD8','딥 퍼플'],['Muted Purple','#7A6AA6','뮤트 퍼플'],['Lilac','#C4A7E7','라일락'],['Orchid','#C678DD','오키드'],['Dark Orchid','#8D5CA6','다크 오키드']]},
+ {title:'05 / Pink & Red',dot:'#F7768E',colors:[
+ ['Tokyo Pink','#F7768E','메인 핑크'],['Soft Pink','#FF9EAF','라이트 핑크'],['Pale Pink','#FFC0CB','파스텔 핑크'],['Rose','#E06C9F','로즈'],['Hot Pink','#FF5C9A','비비드 핑크'],['Magenta','#D65DB1','마젠타'],['Tokyo Red','#DB4B4B','레드'],['Deep Red','#A83A50','딥 레드']]},
+ {title:'06 / Green & Mint',dot:'#9ECE6A',colors:[
+ ['Tokyo Green','#9ECE6A','메인 그린'],['Bright Green','#B9E58A','라이트 그린'],['Soft Lime','#C3E88D','라임'],['Mint','#73DACA','민트'],['Pale Mint','#B8F1D0','파스텔 민트'],['Sea Green','#41A6B5','씨 그린'],['Olive Green','#7DAA58','올리브'],['Deep Green','#3D6B55','딥 그린']]},
+ {title:'07 / Yellow, Amber & Orange',dot:'#E0AF68',colors:[
+ ['Tokyo Yellow','#E0AF68','메인 옐로우'],['Soft Yellow','#F2C97D','라이트 옐로우'],['Pale Gold','#F7D794','페일 골드'],['Amber','#D19A66','앰버'],['Orange','#FF9E64','오렌지'],['Bright Orange','#FFB86C','브라이트 오렌지'],['Coral','#FF7A90','코랄'],['Copper','#B8734E','코퍼']]},
+ {title:'08 / UI & Status',dot:'#7DCFFF',colors:[
+ ['Success','#9ECE6A','성공 / 완료'],['Success Soft','#253724','성공 배경'],['Warning','#E0AF68','경고'],['Warning Soft','#35291D','경고 배경'],['Error','#F7768E','오류 / 삭제'],['Error Soft','#351F2A','오류 배경'],['Info','#7DCFFF','정보'],['Info Soft','#192B3A','정보 배경'],['Link','#7AA2F7','링크'],['Focus','#BB9AF7','포커스 링']]},
+ {title:'09 / Platform Brands',dot:'#FF5252',colors:[
+  ['YouTube','#FF5252','순수 #FF0000 → 톤다운'],['Chzzk','#00E59A','순수 #00FFA3 → 톤다운'],['Twitch','#9146FF','브랜드 유지'],['TikTok','#25F4EE','브랜드 유지'],['Naver','#03C75A','브랜드 유지'],['SOOP','#0080FF','브랜드 유지'],['Bilibili','#FB7299','브랜드 유지'],['Facebook','#1877F2','브랜드 유지']]}
+];
+const $ = s => document.querySelector(s);
+const root = $('#palette-root'), fontGrid = $('#font-grid'), fontSelect = $('#font-select');
+const liveContent = $('#live-content'), activeName = $('#active-name'), activeDesc = $('#active-desc'), glyphCheck = $('#glyph-check');
+const sizeSelect = $('#size-select'), ligatures = $('#ligatures'), ligatureLabel = $('#ligature-label'), colorSearch = $('#color-search'), toast = $('#toast');
+let activeFont = fonts[0], activeWeight = 400, toastTimer;
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderFontCards(){
+ fontGrid.innerHTML=''; fontSelect.innerHTML='';
+ fonts.forEach((f,i)=>{
+  const option=document.createElement('option');option.value=f.id;option.textContent=f.name;fontSelect.appendChild(option);
+  const card=document.createElement('article');card.className='font-card'+(f.id===activeFont.id?' selected':'');card.style.setProperty('--card-accent',f.accent);
+  const top=document.createElement('div');top.className='font-top';
+  const names=document.createElement('div');names.innerHTML=`<div class="font-name">${esc(f.name)}</div><div class="font-license">${esc(f.license)}</div>`;
+  const idx=document.createElement('span');idx.className='font-index';idx.textContent=String(i+1).padStart(2,'0');top.append(names,idx);
+  const demo=document.createElement('div');demo.className='font-demo';demo.style.setProperty('--demo-font',f.family);
+  demo.innerHTML=`<div class="demo-title">Tokyo Night<span style="color:var(--blue)">_</span></div><div class="demo-line">0123456789 · 0O · 1Il · {} [] ()</div><div class="demo-code">const bg = "#0D0D0D";<br>if (a =&gt; b &amp;&amp; x !== 0) return true;</div><div class="glyphs"><span>=&gt;</span><span>!=</span><span>===</span><span>&lt;=</span><span>{ }</span><span>[ ]</span></div>`;
+  const desc=document.createElement('div');desc.className='small';desc.style.marginTop='10px';desc.textContent=f.desc;
+  const bottom=document.createElement('div');bottom.className='font-bottom';
+  const link=document.createElement('a');link.href=f.source;link.target='_blank';link.rel='noreferrer';link.textContent='공식 소스 ↗';
+  const use=document.createElement('button');use.className='use-btn';use.type='button';use.textContent=f.id===activeFont.id?'현재 적용 중':'이 폰트 적용';use.addEventListener('click',()=>setActiveFont(f.id));
+  bottom.append(link,use);card.append(top,demo,desc,bottom);fontGrid.appendChild(card);
+ });
+ fontSelect.value=activeFont.id;
+}
+function setActiveFont(id){activeFont=fonts.find(f=>f.id===id)||fonts[0];fontSelect.value=activeFont.id;document.documentElement.style.setProperty('--font-ui',activeFont.family);document.documentElement.style.setProperty('--preview-weight',activeWeight);document.documentElement.style.setProperty('--preview-size',sizeSelect.value);liveContent.style.fontVariantLigatures=ligatures.checked?'normal':'none';activeName.textContent=activeFont.name;activeName.style.color=activeFont.accent;activeDesc.textContent=activeFont.desc;glyphCheck.style.fontFamily=activeFont.family;renderFontCards();}
+function renderPalette(query=''){
+ root.innerHTML='';let total=0;const q=query.trim().toLowerCase();
+ palettes.forEach(group=>{
+  const matched=group.colors.filter(([name,hex,role])=>`${group.title} ${name} ${hex} ${role}`.toLowerCase().includes(q));if(!matched.length)return;total+=matched.length;
+  const section=document.createElement('section');section.className='section';section.style.marginTop='24px';
+  const head=document.createElement('div');head.className='section-head';const marker=document.createElement('span');marker.className='section-marker';marker.style.background=group.dot;marker.style.boxShadow=`0 0 12px ${group.dot}40`;const title=document.createElement('h2');title.textContent=group.title;const count=document.createElement('p');count.textContent=`${matched.length} COLORS`;head.append(marker,title,count);
+  const grid=document.createElement('div');grid.className='palette';
+  matched.forEach(([name,hex,role])=>{const b=document.createElement('button');b.type='button';b.className='color-card';b.setAttribute('aria-label',`${name} ${hex} 복사`);const sw=document.createElement('div');sw.className='swatch';sw.style.backgroundColor=hex;const copy=document.createElement('span');copy.className='copy-mark';copy.textContent='↗';sw.appendChild(copy);const nm=document.createElement('div');nm.className='color-name';nm.textContent=name;const rl=document.createElement('div');rl.className='color-role';rl.textContent=role;const hx=document.createElement('div');hx.className='color-hex';hx.textContent=hex;b.append(sw,nm,rl,hx);b.addEventListener('click',()=>copyColor(hex));grid.appendChild(b);});
+  section.append(head,grid);root.appendChild(section);
+ });
+ $('#empty').style.display=total?'none':'block';$('#color-count').textContent=`${total} / ${palettes.reduce((n,g)=>n+g.colors.length,0)} COLORS`;
+}
+async function copyColor(hex){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(hex);}else{const ta=document.createElement('textarea');ta.value=hex;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(!ok)throw new Error('copy failed');}showToast(`${hex} 복사 완료`);}catch(e){showToast(`${hex} · 복사 권한을 사용할 수 없음`);}}
+function showToast(msg){toast.textContent=msg;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1500);}
+fontSelect.addEventListener('change',e=>setActiveFont(e.target.value));
+sizeSelect.addEventListener('change',()=>document.documentElement.style.setProperty('--preview-size',sizeSelect.value));
+document.querySelectorAll('[data-weight]').forEach(b=>b.addEventListener('click',()=>{activeWeight=Number(b.dataset.weight);document.documentElement.style.setProperty('--preview-weight',activeWeight);document.querySelectorAll('[data-weight]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+ligatures.addEventListener('change',()=>{liveContent.style.fontVariantLigatures=ligatures.checked?'normal':'none';glyphCheck.style.fontVariantLigatures=ligatures.checked?'normal':'none';ligatureLabel.textContent=ligatures.checked?'On':'Off';showToast(ligatures.checked?'리거처 켬 (지원 폰트에만 적용)':'리거처 끔');});
+colorSearch.addEventListener('input',e=>renderPalette(e.target.value));
+renderFontCards();setActiveFont(activeFont.id);renderPalette();
+</script>
+</body>
+</html>
