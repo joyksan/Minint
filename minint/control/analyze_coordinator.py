@@ -11,7 +11,9 @@ from typing import Any
 
 from minint.core.diagnostics import error_log_handler as log_error
 from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import InvalidStateTransitionError, TaskState
+from minint.core.url_normalizer import same_target
 
 
 class AnalyzeCoordinator:
@@ -352,3 +354,125 @@ class AnalyzeCoordinator:
              "duration": None, "url": u}
             for u in batch
         ]})
+
+
+    def on_analyze_error(self, err):
+        """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
+        win = self.win
+        if not isinstance(err, log_error.AnalysisError):
+            err = log_error.classify(str(err))
+        if win._is_stale_analyze_signal():
+            return
+        win._disarm_analysis_watchdog()
+        win.ctrl._set_analyzing(False)
+        win._analysis_failed = True
+        win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        win._extracted_seq = getattr(win, "_analysis_seq", 0)
+
+        # [안내 전용 — 카드 없음] 재시도 버튼이 무의미한 입력·상태
+        # 오류(GUIDANCE_ONLY_CODES)는 FAILED 카드를 남기지 않는다.
+        # 스폰된 ANALYZING 흔적은 회수한다 (카드와 안내 동시 노출 금지).
+        # TUI 1줄만 내고, 원문은 F12에 남긴다. 쿠키 팝업·POT 재시도도 없다.
+        if err.code in log_error.GUIDANCE_ONLY_CODES:
+            _gurl = getattr(win, "base_anim_url", "") or win.action_bar.url_input.text().strip()
+            if hasattr(win, "task_manager"):
+                for t in win.task_manager.list_tasks():
+                    if not t.url or not _gurl:
+                        continue
+                    if same_target(t.url, _gurl):
+                        try:
+                            from minint.ui.task_card_console import remove_task_card
+
+                            remove_task_card(win.console, t)
+                        except Exception:  # noqa: BLE001, S110 — 회수 실패 무시
+                            pass
+                        try:
+                            win._remove_owned_spec_line("task", t.task_id)
+                        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                            pass
+                        try:
+                            win.task_manager.remove_task(t.task_id)
+                        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                            pass
+            win._close_pick()
+            win.stop_analysis_anim(ok=False)
+            win.update_ui_state()
+            _platform = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
+            # [독립 블록] 안내줄은 브랜드 태그를 직접 단다 — analyzing...
+            # 시드를 거치지 않으므로 후속줄(공백 거터)이면 브랜드가 없다.
+            _g_ev = log_emitter.emit_event("ANAL", "FAIL", _platform, err.summary())
+            _g_ev.is_continuation = False
+            try:
+                clear = getattr(getattr(win, "console", None), "clear_status_line", None)
+                if callable(clear):
+                    clear()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+            win.append_concise_log(_g_ev, False, True)
+            # [F12 원문 보존] 앱 책임 차단(LL/WL)은 detail이 없어 조용히
+            # 넘어가고, yt-dlp 책임(사적 플리)은 원문이 남는다.
+            if err.detail:
+                raw_log.raw("anal-error", err.detail, to_tui=False)
+            return
+
+        # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이.
+        # 시드는 하지 않는다 — 비정상 분석에서 카드를 만들지 않는다.
+        # 실패 표시는 아래 bare 요약줄이 단독으로 맡는다.
+        if hasattr(win, "task_manager"):
+            url = getattr(win, "base_anim_url", "") or win.action_bar.url_input.text().strip()
+            for t in win.task_manager.list_tasks():
+                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
+                if not t.url or not url:
+                    continue
+                if same_target(t.url, url):
+                    # [TaskCard] 카드 L3는 정규 요약으로 — 저수준 원문은 F12가 맡는다.
+                    # 구 batch의 세련된 에러줄(err.summary)과 같은 문장이다.
+                    try:
+                        t.error_msg = err.summary()
+                    except Exception:  # noqa: BLE001 — 요약 실패 시 원문 폴백
+                        t.error_msg = str(getattr(err, "cause", err))
+                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING):
+                        try:
+                            t.transition_to(TaskState.FAILED)
+                        except InvalidStateTransitionError:
+                            t.state = TaskState.FAILED
+                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
+        # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
+        # 종전엔 플래그만 내리고 표가 유령으로 남았다.
+        win._close_pick()
+        win.stop_analysis_anim(ok=False)
+        win.update_ui_state()
+        platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
+        # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
+        # 실패는 카드 없이 bare 요약줄 1개가 단독으로 말한다 (시드 없음).
+        _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
+        _err_ev.is_continuation = True
+        # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다.
+        try:
+            clear = getattr(getattr(win, "console", None), "clear_status_line", None)
+            if callable(clear):
+                clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        # 실패는 항상 TUI bare 요약 1줄 — 카드 시드가 없으므로 분기 없다.
+        win.append_concise_log(
+            _err_ev,
+            False,
+            True,
+        )
+        # [F12 원문 보존] TUI는 요약만, 원문은 F12에 남는다(§12-47).
+        if err.detail:
+            raw_log.raw("anal-error", err.detail, to_tui=False)
+        # [v3.13.0 BUG-25] 여기서 개행을 넣지 않는다.
+        # [사용자 확정] "실패는 그 작업 블록의 일부니까 개행 안 하는 게 맞음.
+        #               물론 다음 작업은 오류로 끝난 이전 작업의 로그에서
+        #               띄워져야겠지. 이 또한 방금 구현한 로직에서 우아하게 작동함.
+        #               url 분석 자체가 새 작업 시작을 뜻하니까."
+        # → 큐 경계는 **분석 기동 신호**(run_analysis) 1곳이 단독으로 만든다.
+        #   실패 큐 뒤의 개행도 그 신호가 넣으므로, 종료 지점 개행은 중복이다.
+        # [쿠키 안내 — 팝업 없음] 연령·인증 실패는 강제 다이얼로그 대신
+        # 안내줄 "(set up account cookies)"로 설정(F3)을 가리킨다.
+        # 쿠키를 넣은 사용자는 URL을 다시 입력 — 다음 카드가 올 때 소비된다.
+        # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
+        if win._maybe_retry_analysis(err):
+            return
