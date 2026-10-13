@@ -85,3 +85,13 @@ def test_sessionstate_snapshot_absorbed(qapp):
     ctx = w.extract()
     assert isinstance(ctx.state, dict)
     assert ctx.state["canceled"] is True
+
+
+def test_own_server_cmd_match():
+    """[S-7] 자사 판정 — bgutil만, 타 앱·빈값은 제외."""
+    from minint.infra.pot_server_service import _is_own_server_cmd
+
+    assert _is_own_server_cmd("/x/bgutil/server/server.js") is True
+    assert _is_own_server_cmd("node /x/bgutil_server.log") is True
+    assert _is_own_server_cmd("/usr/bin/python app.py") is False
+    assert _is_own_server_cmd("") is False

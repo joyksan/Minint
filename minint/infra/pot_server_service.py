@@ -251,37 +251,75 @@ def _wait_port(seconds: float, log_full_func=None) -> bool:
     return False
 
 
+def _is_own_server_cmd(cmdline: str) -> bool:
+    """자사 서버 판정 — node + bgutil 경로 (S-7, spawn `[node, js]`와 쌍).
+
+    낯선 점유자는 살려둔다 (멀티 인스턴스·타 앱 오폭 방지).
+    """
+    return "bgutil" in str(cmdline or "").lower()
+
+
 def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
-    """포트 점유 프로세스 강제 종료."""
+    """포트 점유 프로세스 강제 종료 — 자사 확인 후만 (S-7)."""
     killed = False
+    skipped = False
     try:
         if is_windows():
             out = subprocess.check_output(
-                ["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL
+                ["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL,
+                timeout=5,
             )
+            pids = []
             for line in out.splitlines():
                 if f":{port} " in line and "LISTENING" in line:
                     parts = line.split()
                     if parts and parts[-1].isdigit():
-                        subprocess.run(
-                            ["taskkill", "/F", "/PID", parts[-1]],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                            check=False,
-                        )
-                        killed = True
+                        pids.append(parts[-1])
+            for pid in pids:
+                try:
+                    _flt = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"
+                    cmd = subprocess.check_output(
+                        ["powershell", "-NoProfile", "-Command", _flt],
+                        text=True, stderr=subprocess.DEVNULL, timeout=10)
+                except (OSError, subprocess.SubprocessError):
+                    skipped = True
+                    continue
+                if not _is_own_server_cmd(cmd):
+                    skipped = True
+                    continue
+                subprocess.run(
+                    ["taskkill", "/F", "/PID", pid],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+                killed = True
         else:
             out = subprocess.check_output(
-                ["lsof", "-ti", f":{port}"], text=True, stderr=subprocess.DEVNULL
+                ["lsof", "-ti", f":{port}"], text=True,
+                stderr=subprocess.DEVNULL, timeout=5,
             )
             for pid_str in out.strip().split():
-                if pid_str.isdigit():
-                    os.kill(int(pid_str), 9)
-                    killed = True
+                if not pid_str.isdigit():
+                    continue
+                try:
+                    cmd = subprocess.check_output(
+                        ["ps", "-o", "command=", "-p", pid_str], text=True,
+                        stderr=subprocess.DEVNULL, timeout=5)
+                except (OSError, subprocess.SubprocessError):
+                    skipped = True
+                    continue
+                if not _is_own_server_cmd(cmd):
+                    skipped = True
+                    continue
+                os.kill(int(pid_str), 9)
+                killed = True
     except (OSError, subprocess.SubprocessError):
         pass
     if killed and log_func:
         log_func(f"[pot] terminated zombie process holding port {port}")
+    if skipped and log_func:
+        log_func(f"[pot] kept non-own process on port {port}")
     return killed
 
 
@@ -300,7 +338,7 @@ def reap_bgutil_orphans(log_func=None) -> bool:
             return _reap_bgutil_orphans_windows(log_func)
         out = subprocess.check_output(
             ["lsof", "-ti", f":{DEFAULT_PORT}"], text=True,
-            stderr=subprocess.DEVNULL)
+            stderr=subprocess.DEVNULL, timeout=5)
         pids = [p for p in out.strip().split() if p.isdigit()]
     except (OSError, subprocess.SubprocessError):
         return False

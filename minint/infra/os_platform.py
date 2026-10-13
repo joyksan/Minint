@@ -95,7 +95,7 @@ def strip_macos_quarantine(path: str) -> None:
     try:
         subprocess.run(
             ["xattr", "-dr", "com.apple.quarantine", str(path)],
-            capture_output=True, check=False,
+            capture_output=True, check=False, timeout=10,
         )
     except Exception as exc:  # noqa: BLE001 — xattr 부재·실행 권한 오류는 기능 상실일 뿐
         _warn(f"xattr quarantine strip 실패: {path}", exc)
