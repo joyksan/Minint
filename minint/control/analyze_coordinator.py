@@ -242,3 +242,113 @@ class AnalyzeCoordinator:
             True,
             True,
         )
+
+
+    def _wrap_confirmed_targets(self, targets):
+        """확정 URL에 플리 출처를 입힌다 (P5 fix).
+
+        파싱 경로는 문자열, 확정분은 분류 객체로 (메타 보존).
+        출처 없으면 문자열 그대로.
+        """
+        win = self.win
+        from minint.pipeline.classifier_service import ItemClassifier
+
+        plctx = win._confirmed_playlist_context(targets)
+        if not plctx:
+            return targets
+        wrapped = []
+        for u in targets or []:
+            meta = plctx.get(u) if isinstance(u, str) else None
+            if meta:
+                wrapped.append(ItemClassifier.classify(
+                    u, raw_info={"url": u, "playlist": meta}))
+            else:
+                wrapped.append(u)
+        return wrapped
+
+
+    def _confirmed_playlist_context(self, urls):
+        """확정 URL별 플리 출처 — {url: {title,index,count,url}} (P5 fix).
+
+        분석 flat 목록 순서가 플리 순서다. 중첩 전개분은 expanded 역조회.
+        플리 출처 아니면 빈 dict (폴더 없음).
+        """
+        win = self.win
+        data = getattr(win, "extracted_data", None) or {}
+        if not data.get("is_playlist"):
+            return {}
+        title = str(data.get("title") or "").strip()
+        if not title:
+            return {}
+        entries = data.get("entries") or []
+        order = [e.get("url") for e in entries if e.get("url")]
+        expanded = data.get("expanded") or {}
+        parent_of = {}
+        parent_title = {}
+        for pl in entries:
+            if str(pl.get("ie_key") or "") != "YoutubeTab":
+                continue
+            purl = pl.get("url") or ""
+            for n, v in enumerate(expanded.get(purl) or [], 1):
+                if v.get("url"):
+                    parent_of[v["url"]] = (purl, n, len(expanded.get(purl) or []))
+                    parent_title[purl] = str(pl.get("title") or title)
+        try:
+            source = win.action_bar.url_input.text().strip()
+        except Exception:  # noqa: BLE001 — 읽기 실패 무시
+            source = getattr(win, "base_anim_url", "") or ""
+        ctx = {}
+        for u in urls or []:
+            if u in order:
+                ctx[u] = {"title": title, "url": source,
+                          "index": order.index(u) + 1, "count": len(order)}
+            elif u in parent_of:
+                purl, n, c = parent_of[u]
+                ctx[u] = {"title": parent_title.get(purl, title), "url": purl,
+                          "index": n, "count": c,
+                          "page": {"title": title, "url": source}}
+        return ctx
+
+
+    def _confirmed_entry_targets(self):
+        """ENTRY 확정 subset — 유효할 때만 URL 목록, 아니면 None.
+
+        유효 조건 2개: ① 확정 시점 분석 세대와 현 세대 일치
+        ② 입력창 URL이 확정 시점 URL과 일치 (다운로드 후 clear되면 파싱 경로로).
+        """
+        win = self.win
+        saved = getattr(win, "_confirmed_entries", None) or {}
+        urls = saved.get("download_urls") or saved.get("urls") or []
+        if not urls:
+            return None
+        if saved.get("seq") != getattr(win, "_extracted_seq", 0):
+            return None
+        try:
+            current = win.action_bar.url_input.text().strip()
+        except Exception:  # noqa: BLE001 — 입력 읽기 실패는 파싱 경로로
+            return None
+        if saved.get("source") and current != saved["source"]:
+            return None
+        return urls
+
+
+    def _open_batch_entry(self, batch: list) -> None:
+        """txt·붙여넣기 배치 ENTRY 오픈 — 줄별 pseudo 항목.
+
+        kind는 classify_target_kind 1함수, 무효 줄은 _split_batch_lines에서
+        이미 제거됨. 확정 시 source는 입력창 원문(읽기전용 잠금 중이라 불변).
+        """
+        win = self.win
+        try:
+            win._entry_batch_id = None
+        except Exception:  # noqa: BLE001, S110 — 무시
+            pass
+        from minint.pipeline.classifier_service import ItemClassifier
+
+        win._open_entry({"is_playlist": True, "entries": [
+            {"title": u, "ie_key": "YoutubeTab"
+             if ItemClassifier.classify_target_kind(u) == "Playlist"
+             else "Youtube",
+             "duration": None, "url": u}
+            for u in batch
+        ]})

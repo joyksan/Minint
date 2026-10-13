@@ -57,6 +57,9 @@ class _FakeMain:
 
     def __init__(self, url="https://youtu.be/abcDEFghijk"):
         self.ctrl = MediaController(self)
+        from minint.control.download_coordinator import DownloadCoordinator
+
+        self.download_coord = DownloadCoordinator(self)
         self._startup_completed = True
         self.base_anim_url = url
         self._pot_manager = SimpleNamespace(
