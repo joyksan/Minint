@@ -24,6 +24,48 @@ TAG_BEST = "[BEST]"
 TAG_COMPAT = "[COMPAT]"
 
 
+def _mount_table_block(console, component_id, lines, row_ids, line_spans,
+                       anchor, on_replaced, on_mounted) -> None:
+    """표 블록 적재 — 치환→앵커삽입→append 폴백 (R-8, 2 render_to_console 공용).
+
+    전체 블록을 단일 component_id로 관리한다. 카드 앵커가 있으면 카드
+    4행 바로 아래에 끼우고 (아래 카드 밀림, 덮어쓰기 없음), 없으면 끝 append.
+    """
+    try:
+        replaced = console.replace_component(
+            component_id, "\n".join(lines), line_spans=line_spans)
+    except TypeError:
+        # 구 콘솔 API — 줄별 spans 없이 교체한다.
+        replaced = console.replace_component(component_id, "\n".join(lines))
+    if replaced:
+        on_replaced()
+        return
+    insert = getattr(console, "insert_after_component", None)
+    if anchor and callable(insert):
+        try:
+            if insert(
+                anchor, "\n".join(lines), False, False, None, True,
+                component_id=component_id, verbatim=True,
+                row_ids=row_ids, line_spans=line_spans,
+            ):
+                on_mounted()
+                return
+        except TypeError:
+            pass
+    append = getattr(console, "append", None)
+    if callable(append):
+        try:
+            append(
+                "\n".join(lines), False, False, None, True,
+                component_id=component_id, verbatim=True,
+                row_ids=row_ids, line_spans=line_spans,
+            )
+        except TypeError:
+            # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
+            pass
+    on_mounted()
+
+
 @dataclass(frozen=True)
 class FormatRow:
     """포맷 한 행의 순수 데이터 (조판 소유).
@@ -511,44 +553,10 @@ class FormatPickerController(QObject):
             audio_only=self._audio_only,
         )
         self._last_row_ids = list(row_ids) if row_ids is not None else None
-        # 전체 블록을 단일 component_id로 관리
-        try:
-            replaced = self._console.replace_component(
-                self.COMPONENT_ID, "\n".join(lines), line_spans=line_spans)
-        except TypeError:
-            # 구 콘솔 API — 줄별 spans 없이 교체한다.
-            replaced = self._console.replace_component(
-                self.COMPONENT_ID, "\n".join(lines))
-        if replaced:
-            self._follow_selection()
-            return
-        # [카드 앵커] 카드 [fmt]에서 열면 카드 4행 바로 아래에 끼운다 —
-        # 아래 카드들은 밀려나고 덮어쓰지 않는다. 앵커가 없으면 끝 append.
-        anchor = getattr(self, "_anchor_component_id", None)
-        insert = getattr(self._console, "insert_after_component", None)
-        if anchor and callable(insert):
-            try:
-                if insert(
-                    anchor, "\n".join(lines), False, False, None, True,
-                    component_id=self.COMPONENT_ID, verbatim=True,
-                    row_ids=row_ids, line_spans=line_spans,
-                ):
-                    self._reveal_from_top()
-                    return
-            except TypeError:
-                pass
-        append = getattr(self._console, "append", None)
-        if callable(append):
-            try:
-                append(
-                    "\n".join(lines), False, False, None, True,
-                    component_id=self.COMPONENT_ID, verbatim=True,
-                    row_ids=row_ids, line_spans=line_spans,
-                )
-            except TypeError:
-                # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
-                pass
-        self._reveal_from_top()
+        _mount_table_block(
+            self._console, self.COMPONENT_ID, lines, row_ids, line_spans,
+            getattr(self, "_anchor_component_id", None),
+            self._follow_selection, self._reveal_from_top)
 
     def _reveal_from_top(self) -> None:
         """오픈 직후 상단 고정 — 카드 L1 우선, 없으면 표 #1.
@@ -842,41 +850,10 @@ class EntryPickerController(FormatPickerController):
         lines, row_ids, line_spans = format_entry_table(
             self._entries, checked=self._checked, focus=self._focus_index)
         self._last_row_ids = list(row_ids) if row_ids is not None else None
-        try:
-            replaced = self._console.replace_component(
-                self.COMPONENT_ID, "\n".join(lines), line_spans=line_spans)
-        except TypeError:
-            replaced = self._console.replace_component(
-                self.COMPONENT_ID, "\n".join(lines))
-        if replaced:
-            self._follow_selection()
-            return
-        # [카드 앵커] 배치 [lst]에서 열면 해당 카드 4행 바로 아래에 끼운다 —
-        # 카드 상단 고정 노출과 짝. 앵커가 없으면 끝 append.
-        anchor = getattr(self, "_anchor_component_id", None)
-        insert = getattr(self._console, "insert_after_component", None)
-        if anchor and callable(insert):
-            try:
-                if insert(
-                    anchor, "\n".join(lines), False, False, None, True,
-                    component_id=self.COMPONENT_ID, verbatim=True,
-                    row_ids=row_ids, line_spans=line_spans,
-                ):
-                    self._reveal_from_top()
-                    return
-            except TypeError:
-                pass
-        append = getattr(self._console, "append", None)
-        if callable(append):
-            try:
-                append(
-                    "\n".join(lines), False, False, None, True,
-                    component_id=self.COMPONENT_ID, verbatim=True,
-                    row_ids=row_ids, line_spans=line_spans,
-                )
-            except TypeError:
-                pass
-        self._reveal_from_top()
+        _mount_table_block(
+            self._console, self.COMPONENT_ID, lines, row_ids, line_spans,
+            getattr(self, "_anchor_component_id", None),
+            self._follow_selection, self._reveal_from_top)
 
     def _reveal_row(self):
         """오픈 노출 기준 행 — ENTRY 포커스행, all행이면 "all" (신규 오픈은 0)."""

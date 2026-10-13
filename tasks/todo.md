@@ -192,8 +192,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **W-5** Read M1 (정정): 캐시 사체+거짓주석 제거만.
   `binary.py` 삭제 기각 — runner live 경로 실측. Perf M5 대상 소멸.
 - [x] **W-6** Perf M1/M2: 틱 단일화 + O(V) (완료). 출력 동일 실증.
-- [~] **W-7** Read M2–M7 안전 배치 (진행 중): M3 완료, R-11 완료.
-  M2→W-17 이월, R-14 기각 (호출 10+곳·spec= 실사용).
+- [x] **W-7** Read M2–M7 안전 배치 (완료): M3·R-11·R-8(media_tables 분할) 완료.
+  M2→W-17 이월, M5·R-14 기각 (비용>이득). media.py 1654→863.
 - [ ] **W-8** Sec M3: fail-closed + ignore-scripts (→93). blast 문서화.
 - [ ] **W-9** Perf M3/M4: 피커 surgical + viewport (→82).
 - [ ] **W-10** Perf M5/M6/M7 + Sec M4/M5/M6 소형 배치 (→94/100).
