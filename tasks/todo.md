@@ -191,7 +191,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **W-4** Sec M2: S-5 핀고정 + ffprobe_exe (완료). bare 실행 0건.
 - [x] **W-5** Read M1 (정정): 캐시 사체+거짓주석 제거만.
   `binary.py` 삭제 기각 — runner live 경로 실측. Perf M5 대상 소멸.
-- [ ] **W-6** Perf M1/M2: 틱 단일화 + O(V) (→69).
+- [x] **W-6** Perf M1/M2: 틱 단일화 + O(V) (완료). 출력 동일 실증.
 - [ ] **W-7** Read M2–M7 안전 배치 (→82).
 - [ ] **W-8** Sec M3: fail-closed + ignore-scripts (→93). blast 문서화.
 - [ ] **W-9** Perf M3/M4: 피커 surgical + viewport (→82).

@@ -485,9 +485,13 @@ def _button_role(action: str, hovered: bool, pick_open: bool = False) -> str:
     return "info"
 
 
-def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
-    """배치 4줄 spans — join하면 `render_batch_card`와 일치한다."""
-    lines = render_batch_card(batch, members, pick_open)
+def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False, lines=None) -> tuple[list[tuple[str, str]], ...]:
+    """배치 4줄 spans — join하면 `render_batch_card`와 일치한다.
+
+    [W-6] lines를 받으면 재조판 생략 — 틱당 이중 렌더 제거용.
+    """
+    if lines is None:
+        lines = render_batch_card(batch, members, pick_open)
     bstate = batch_visual_state(members)
     try:
         from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
@@ -590,20 +594,25 @@ def _batch_selected_videos(batch) -> list[str]:
         sel = list(batch.selected or [])
     except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
         pass
+    # [W-6] O(V²) 제거 — `in sel`·`not in out` 선형 탐색을 집합으로.
+    sel_set = set(str(u or "") for u in sel)
     picked = [e for e in entries
-              if not sel or str(e.get("url") or "") in sel]
+              if not sel_set or str(e.get("url") or "") in sel_set]
     out: list[str] = []
+    seen: set[str] = set()
     for e in picked:
         if str(e.get("kind") or "") == "Playlist":
             for v in expanded.get(e.get("url") or "") or []:
                 if not isinstance(v, dict):
                     continue
                 u = str(v.get("url") or "")
-                if u and u not in out:
+                if u and u not in seen:
+                    seen.add(u)
                     out.append(u)
         else:
             u = str(e.get("url") or "")
-            if u and u not in out:
+            if u and u not in seen:
+                seen.add(u)
                 out.append(u)
     return out
 
@@ -627,8 +636,9 @@ def batch_member_info(batch) -> dict[str, dict]:
         sel = list(batch.selected or [])
     except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
         pass
+    sel_set = set(str(u or "") for u in sel)
     picked = [e for e in entries
-              if not sel or str(e.get("url") or "") in sel]
+              if not sel_set or str(e.get("url") or "") in sel_set]
 
     def _put(u: str, src: dict) -> None:
         try:
@@ -1368,15 +1378,18 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
     return list(bar_spans(frac, BAR_WIDTH))
 
 
-def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bool = False) -> tuple[list[tuple[str, str]], ...]:
+def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bool = False, lines=None) -> tuple[list[tuple[str, str]], ...]:
     """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다.
+
+    [W-6] lines를 받으면 재조판 생략 — 틱당 이중 렌더 제거용.
 
     hover_index: 호버 중인 4행 버튼 슬롯 번호 — 해당 구간만 전경
     하이라이트 (텍스트 불변, join 일치 유지). [x]는 빨강(error).
     pick_open: 표가 열려 있으면 [sav] 슬롯을 평시 민트로 둔다.
     """
     st = task.state
-    lines = render_task_card(task, pick_open)
+    if lines is None:
+        lines = render_task_card(task, pick_open)
 
     kind = (task.kind or "").upper()
     if _audio_only(task):

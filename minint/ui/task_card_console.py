@@ -43,7 +43,8 @@ def _write_batch_lines(
 ) -> None:
     """배치 카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_batch_card(batch, members, pick_open)
-    spans = batch_card_spans(batch, members, hover_index, pick_open)
+    spans = batch_card_spans(batch, members, hover_index, pick_open,
+                             lines=lines)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -86,7 +87,7 @@ def finalize_batch_card(
     if batch_line_id(batch.batch_id, 1) not in console._progress_lines:
         return
     lines = render_batch_card(batch, members, pick_open)
-    spans = batch_card_spans(batch, members, None, pick_open)
+    spans = batch_card_spans(batch, members, None, pick_open, lines=lines)
     console.finalize_lines([
         (batch_line_id(batch.batch_id, n), line, list(line_spans), False)
         for n, (line, line_spans) in enumerate(zip(lines, spans), start=1)
@@ -123,7 +124,7 @@ def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bo
                  hover_index: int | None = None, pick_open: bool = False) -> None:
     """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_task_card(task, pick_open)
-    spans = card_spans(task, hover_index, pick_open)
+    spans = card_spans(task, hover_index, pick_open, lines=lines)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -165,7 +166,7 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask) -> None:
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
     lines = render_task_card(task)
-    spans = card_spans(task)
+    spans = card_spans(task, lines=lines)
     console.append(
         lines[2],
         component_id=card_line_id(task.task_id, 3),
@@ -181,7 +182,7 @@ def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
     if card_line_id(task.task_id, 1) not in console._progress_lines:
         return
     lines = render_task_card(task, False)
-    spans = card_spans(task, None, False)
+    spans = card_spans(task, None, False, lines=lines)
     console.finalize_lines([
         (card_line_id(task.task_id, n), line, list(line_spans), False)
         for n, (line, line_spans) in enumerate(zip(lines, spans), start=1)
