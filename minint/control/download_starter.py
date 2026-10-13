@@ -111,29 +111,16 @@ class DownloadStarter:
                         win.task_manager.abort_task(_t.task_id)
                     except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
                         pass
-                    try:
-                        from minint.ui.task_card_console import (
-                            finalize_task_card,
-                            refresh_batch_card,
-                        )
+                    from minint.control.card_events import emit_card, pick_open_of
 
-                        finalize_task_card(win.console, _t)
+                    emit_card("finalize", task_id=_t.task_id)
+                    try:
                         _ob = win.task_manager.batch_of_task(_t.task_id)
-                        if _ob is not None:
-                            _pick = False
-                            try:
-                                _pick_fn = getattr(win, "_batch_pick_open", None)
-                                if callable(_pick_fn):
-                                    _pick = bool(_pick_fn(_ob.batch_id))
-                            except Exception:  # noqa: BLE001, S110 — 판정 무시
-                                pass
-                            refresh_batch_card(
-                                win.console, _ob,
-                                win.task_manager.batch_members(_ob.batch_id),
-                                pick_open=_pick,
-                            )
-                    except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-                        pass
+                    except Exception:  # noqa: BLE001 — 조회 실패 무시
+                        _ob = None
+                    if _ob is not None:
+                        emit_card("refresh", batch_id=_ob.batch_id,
+                                  pick_open=pick_open_of(win, "batch", _ob.batch_id))
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
 
@@ -283,23 +270,10 @@ class DownloadStarter:
                                 "title": _pl_title, "url": _pl_url}
                     except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
                         pass
-                try:
-                    from minint.ui.task_card_console import refresh_batch_card
+                from minint.control.card_events import emit_card, pick_open_of
 
-                    _pick = False
-                    try:
-                        _pick_fn = getattr(win, "_batch_pick_open", None)
-                        if callable(_pick_fn):
-                            _pick = bool(_pick_fn(_batch_id))
-                    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 닫힘
-                        pass
-                    refresh_batch_card(
-                        win.console, _adopted,
-                        win.task_manager.batch_members(_batch_id),
-                        pick_open=_pick,
-                    )
-                except Exception:  # noqa: BLE001, S110 — 모프 실패 무시
-                    pass
+                emit_card("refresh", batch_id=_batch_id,
+                          pick_open=pick_open_of(win, "batch", _batch_id))
         except Exception:  # noqa: BLE001 — 입양 실패 시 기존 경로
             _adopted = None
             _batch_id = None
@@ -388,9 +362,9 @@ class DownloadStarter:
                 worker_cfg["member_map"] = {
                     t.url: t.task_id for t in started_tasks if t.url
                 }
-                try:
-                    from minint.ui.task_card_console import seed_batch_card
+                from minint.control.card_events import emit_card
 
+                try:
                     _data = getattr(win, "extracted_data", None) or {}
                     if _data.get("is_playlist") and str(_data.get("title") or ""):
                         _title = str(_data.get("title"))
@@ -413,11 +387,9 @@ class DownloadStarter:
                             }
                     except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
                         pass
-                    seed_batch_card(
-                        win.console,
-                        win.task_manager.get_batch(_batch_id),
-                        started_tasks,
-                    )
+                    from minint.control.card_events import emit_card as _emit
+
+                    _emit("seed", batch_id=_batch_id)
                 except Exception:  # noqa: BLE001 — 배치 실패 시 단일 경로 유지
                     _batch_id = None
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
@@ -453,11 +425,8 @@ class DownloadStarter:
             audio_desc="",
             live_session_stats=win._live_session_stats,
         )
-        # [TaskCard] 기동 시 카드 4줄 시드 — 배치는 부모 카드만 (단일 카드 중복 방지)
+        # [TaskCard] 기동 시 카드 3줄 시드 — 배치는 부모 카드만 (단일 카드 중복 방지)
         if started_task is not None and _batch_id is None:
-            try:
-                from minint.ui.task_card_console import seed_task_card
+            from minint.control.card_events import emit_card
 
-                seed_task_card(win.console, started_task)
-            except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
-                pass
+            emit_card("seed", task_id=started_task.task_id)

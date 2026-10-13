@@ -84,37 +84,24 @@ class DownloadRetrier:
                     continue
                 if float(getattr(b, "retry_wait_until", 0.0) or 0.0) > 0:
                     b.retry_wait_until = 0.0
-                    try:
-                        from minint.ui.task_card_console import refresh_batch_card
+                    from minint.control.card_events import emit_card, pick_open_of
 
-                        _pick = False
-                        try:
-                            _pick_fn = getattr(win, "_batch_pick_open", None)
-                            if callable(_pick_fn):
-                                _pick = bool(_pick_fn(b.batch_id))
-                        except Exception:  # noqa: BLE001, S110 — 판정 무시
-                            pass
-                        refresh_batch_card(
-                            win.console, b, tm.batch_members(b.batch_id),
-                            pick_open=_pick)
-                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                        pass
+                    emit_card("refresh", batch_id=b.batch_id,
+                              pick_open=pick_open_of(win, "batch", b.batch_id))
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
         if batch_id is not None:
             return
-        try:
-            from minint.ui.task_card_console import refresh_task_card
+        from minint.control.card_events import emit_card, pick_open_of
 
+        try:
             for t in tm.list_tasks() or []:
                 try:
                     if float(getattr(t, "retry_wait_until", 0.0) or 0.0) <= 0:
                         continue
                     t.retry_wait_until = 0.0
-                    refresh_task_card(
-                        win.console, t,
-                        pick_open=win._task_pick_open(t.task_id)
-                        if hasattr(win, "_task_pick_open") else False)
+                    emit_card("refresh", task_id=t.task_id,
+                              pick_open=pick_open_of(win, "task", t.task_id))
                 except Exception:  # noqa: BLE001 — 항목 실패 무시
                     continue
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
@@ -173,18 +160,13 @@ class DownloadRetrier:
             except Exception:  # noqa: BLE001 — 항목 실패 무시
                 continue
         if singles:
-            try:
-                from minint.ui.task_card_console import refresh_task_card
-            except Exception:  # noqa: BLE001 — 임포트 실패 시 단독 예약 없음
-                refresh_task_card = None
+            from minint.control.card_events import emit_card, pick_open_of
+
             for t in singles:
                 try:
                     t.retry_wait_until = now + float(self._coord.RETRY_WAIT_SEC)
-                    if refresh_task_card is not None:
-                        refresh_task_card(
-                            win.console, t,
-                            pick_open=win._task_pick_open(t.task_id)
-                            if hasattr(win, "_task_pick_open") else False)
+                    emit_card("refresh", task_id=t.task_id,
+                              pick_open=pick_open_of(win, "task", t.task_id))
                 except Exception:  # noqa: BLE001 — 항목 실패 무시
                     continue
             try:
@@ -193,10 +175,8 @@ class DownloadRetrier:
                 pass
         if not per_batch:
             return scheduled
-        try:
-            from minint.ui.task_card_console import refresh_batch_card
-        except Exception:  # noqa: BLE001 — 임포트 실패 시 예약 없음
-            return scheduled
+        from minint.control.card_events import emit_card, pick_open_of
+
         for bid in per_batch:
             try:
                 b = tm.get_batch(bid)
@@ -204,15 +184,8 @@ class DownloadRetrier:
                     continue
                 b.retry_wait_until = now + float(self._coord.RETRY_WAIT_SEC)
                 scheduled.add(bid)
-                _pick = False
-                try:
-                    _pick_fn = getattr(win, "_batch_pick_open", None)
-                    if callable(_pick_fn):
-                        _pick = bool(_pick_fn(bid))
-                except Exception:  # noqa: BLE001, S110 — 판정 무시
-                    pass
-                refresh_batch_card(win.console, b, tm.batch_members(bid),
-                                   pick_open=_pick)
+                emit_card("refresh", batch_id=bid,
+                          pick_open=pick_open_of(win, "batch", bid))
             except Exception:  # noqa: BLE001 — 배치 실패 무시
                 continue
         if scheduled:
@@ -236,33 +209,21 @@ class DownloadRetrier:
             except Exception:  # noqa: BLE001, S110 — 정지 실패 무시
                 pass
             return
-        try:
-            from minint.ui.task_card_console import refresh_batch_card
-        except Exception:  # noqa: BLE001 — 임포트 실패 시 발화만
-            refresh_batch_card = None
+        from minint.control.card_events import emit_card, pick_open_of
+
         for b in waiting:
             try:
                 import time as _time
 
                 if _time.monotonic() >= float(b.retry_wait_until or 0.0):
                     self._fire_retry(b.batch_id)
-                elif refresh_batch_card is not None and tm is not None:
-                    _pick = False
-                    try:
-                        _pick_fn = getattr(win, "_batch_pick_open", None)
-                        if callable(_pick_fn):
-                            _pick = bool(_pick_fn(b.batch_id))
-                    except Exception:  # noqa: BLE001, S110 — 판정 무시
-                        pass
-                    refresh_batch_card(
-                        win.console, b, tm.batch_members(b.batch_id),
-                        pick_open=_pick)
+                elif tm is not None:
+                    emit_card("refresh", batch_id=b.batch_id,
+                              pick_open=pick_open_of(win, "batch", b.batch_id))
             except Exception:  # noqa: BLE001 — 배치 실패 무시
                 continue
-        try:
-            from minint.ui.task_card_console import refresh_task_card
-        except Exception:  # noqa: BLE001 — 임포트 실패 시 발화만
-            refresh_task_card = None
+        from minint.control.card_events import emit_card, pick_open_of
+
         for t in waiting_singles:
             try:
                 import time as _time
@@ -270,11 +231,9 @@ class DownloadRetrier:
                 if _time.monotonic() >= float(
                         getattr(t, "retry_wait_until", 0.0) or 0.0):
                     self._fire_single_retry(t.task_id)
-                elif refresh_task_card is not None:
-                    refresh_task_card(
-                        win.console, t,
-                        pick_open=win._task_pick_open(t.task_id)
-                        if hasattr(win, "_task_pick_open") else False)
+                else:
+                    emit_card("refresh", task_id=t.task_id,
+                              pick_open=pick_open_of(win, "task", t.task_id))
             except Exception:  # noqa: BLE001 — 단독 실패 무시
                 continue
 
@@ -319,19 +278,10 @@ class DownloadRetrier:
                       if t.state == TaskState.FAILED and t.url
                       and str(getattr(t, "error_code", "") or "") in self._coord.RETRYABLE_CODES]
             if not failed:
-                try:
-                    from minint.ui.task_card_console import refresh_batch_card
+                from minint.control.card_events import emit_card, pick_open_of
 
-                    _pick = False
-                    try:
-                        _pick_fn = getattr(win, "_batch_pick_open", None)
-                        if callable(_pick_fn):
-                            _pick = bool(_pick_fn(batch_id))
-                    except Exception:  # noqa: BLE001, S110 — 판정 무시
-                        pass
-                    refresh_batch_card(win.console, b, members, pick_open=_pick)
-                except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                    pass
+                emit_card("refresh", batch_id=batch_id,
+                          pick_open=pick_open_of(win, "batch", batch_id))
                 return
             try:
                 b.retry_pass = int(getattr(b, "retry_pass", 0) or 0) + 1
@@ -343,13 +293,9 @@ class DownloadRetrier:
                 getattr(b, "a_id", None) or "auto",
             )
             # 마감됐던 카드를 생방송으로 복귀 (추적 재개).
-            try:
-                from minint.ui.task_card_console import seed_batch_card
+            from minint.control.card_events import emit_card
 
-                _nb = tm.get_batch(batch_id)
-                if _nb is not None:
-                    seed_batch_card(win.console, _nb, tm.batch_members(batch_id))
-            except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
-                pass
+            if tm.get_batch(batch_id) is not None:
+                emit_card("seed", batch_id=batch_id)
         except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
             pass

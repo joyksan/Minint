@@ -137,6 +137,8 @@ class TestActionBarToTaskManagerWiring:
         assert task.title == "싱글 비디오"
 
         # 2b) READY 카드 시드 — 빈 트랙 + 7버튼 3줄
+        # [X-1] 시드가 버스로 와서 비동기 — 한 번 더 펌프한다.
+        qapp.processEvents()
         card_ids = {
             e.get("component_id")
             for e in win.console._buffer

@@ -126,9 +126,9 @@ class AnalyzeCoordinator:
             task = win.task_manager.get_task(task_id)
             if task is None:
                 return
-            from minint.ui.task_card_console import seed_task_card
+            from minint.control.card_events import emit_card
 
-            seed_task_card(win.console, task)
+            emit_card("seed", task_id=task.task_id)
         except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
             pass
 
@@ -382,12 +382,9 @@ class AnalyzeCoordinator:
                     if not t.url or not _gurl:
                         continue
                     if same_target(t.url, _gurl):
-                        try:
-                            from minint.ui.task_card_console import remove_task_card
+                        from minint.control.card_events import emit_card
 
-                            remove_task_card(win.console, t)
-                        except Exception:  # noqa: BLE001, S110 — 회수 실패 무시
-                            pass
+                        emit_card("remove", task_id=t.task_id)
                         try:
                             win._remove_owned_spec_line("task", t.task_id)
                         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
@@ -609,9 +606,9 @@ class AnalyzeCoordinator:
                     pass
                 # [목록 배치 헤드] 멤버 없이 배치만 — 표시 SSOT.
                 # 멤버 태스크는 다운로드 기동 때 만든다.
-                try:
-                    from minint.ui.task_card_console import seed_batch_card
+                from minint.control.card_events import emit_card
 
+                try:
                     bid = win.task_manager.create_batch(
                         [],
                         title=title,
@@ -625,7 +622,7 @@ class AnalyzeCoordinator:
                     )
                     batch = win.task_manager.get_batch(bid)
                     if batch is not None:
-                        seed_batch_card(win.console, batch, [])
+                        emit_card("seed", batch_id=bid)
                 except Exception:  # noqa: BLE001, S110
                     pass
             win.update_ui_state()

@@ -485,6 +485,8 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Phase 3 / Task 3.1-3.2] DownloadFinished 이벤트 버스 구독.
         # Controller/View 직결 제거로 MainWindow가 버스를 구독해 UI 상태를 스스로 갱신한다.
         _bus_mod.on(_bus_mod.DownloadFinished, self._on_bus_download_finished)
+        # [X-1] 카드 view 조작 구독 — control은 TaskCardEvent로만 요청한다.
+        _bus_mod.on(_bus_mod.TaskCardEvent, self._on_bus_task_card)
         # [v4.0.0 Phase 6 / Task 6.1] 분석 도메인 이벤트 버스 구독
         _bus_mod.on(_bus_mod.AnalyzeResult, self._on_bus_analyze_result)
         _bus_mod.on(_bus_mod.AnalyzeError, self._on_bus_analyze_error)
@@ -1622,6 +1624,7 @@ class MainWindow(QMainWindow):
             bus = _bus_mod.get_bus()
             for _et, _h in (
                 (_bus_mod.DownloadFinished, self._on_bus_download_finished),
+                (_bus_mod.TaskCardEvent, self._on_bus_task_card),
                 (_bus_mod.AnalyzeResult, self._on_bus_analyze_result),
                 (_bus_mod.AnalyzeError, self._on_bus_analyze_error),
                 (_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity),
@@ -4869,6 +4872,65 @@ class MainWindow(QMainWindow):
 
     def _on_bus_download_finished(self, event) -> None:
         self.download_coord._on_bus_download_finished(event)
+
+    def _on_bus_task_card(self, event) -> None:
+        """X-1 카드 view 구독 — ID만 받아 task_manager에서 해소 후 조판한다.
+
+        control은 ui를 모른다. 핸들러 예외는 버스를 깨지 않게 여기서 삼킨다
+        (기존 호출부 UI 예외 무시와 동일).
+        """
+        try:
+            from minint.core.event_bus import TaskCardEvent
+            if not isinstance(event, TaskCardEvent):
+                return
+            from minint.ui.task_card_console import (
+                finalize_batch_card,
+                finalize_task_card,
+                refresh_batch_card,
+                refresh_task_card,
+                remove_task_card,
+                seed_batch_card,
+                seed_task_card,
+            )
+            tm = getattr(self, "task_manager", None)
+            if tm is None:
+                return
+            if event.batch_id:
+                try:
+                    batch = tm.get_batch(event.batch_id)
+                except Exception:  # noqa: BLE001 — 조회 실패 무시
+                    batch = None
+                if batch is None:
+                    return
+                members = tm.batch_members(event.batch_id)
+                if event.op == "seed":
+                    seed_batch_card(self.console, batch, members)
+                elif event.op == "refresh":
+                    refresh_batch_card(
+                        self.console, batch, members,
+                        pick_open=bool(event.pick_open))
+                elif event.op == "finalize":
+                    finalize_batch_card(self.console, batch, members)
+                return
+            if not event.task_id:
+                return
+            try:
+                task = tm.get_task(event.task_id)
+            except Exception:  # noqa: BLE001 — 조회 실패 무시
+                task = None
+            if task is None:
+                return
+            if event.op == "seed":
+                seed_task_card(self.console, task)
+            elif event.op == "refresh":
+                refresh_task_card(
+                    self.console, task, pick_open=bool(event.pick_open))
+            elif event.op == "finalize":
+                finalize_task_card(self.console, task)
+            elif event.op == "remove":
+                remove_task_card(self.console, task)
+        except Exception:  # noqa: BLE001, S110 — 구독 실패 무시
+            pass
 
     def _on_retry_tick(self) -> None:
         """재시도 카운트다운 1초 틱 — 코디네이터에 위임 (win 소유 타이머)."""

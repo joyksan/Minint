@@ -245,23 +245,16 @@ class DownloadCoordinator:
                     if t.state == TaskState.DOWNLOADING:
                         _task_owned = True
                         win.task_manager.abort_task(t.task_id)
-                        try:
-                            from minint.ui.task_card_console import (
-                                finalize_batch_card,
-                                finalize_task_card,
-                            )
+                        from minint.control.card_events import emit_card
 
-                            finalize_task_card(win.console, t)
+                        emit_card("finalize", task_id=t.task_id)
+                        try:
                             _b = win.task_manager.batch_of_task(t.task_id)
-                            if _b is not None and _b.batch_id not in _ab_bids:
-                                _ab_bids.add(_b.batch_id)
-                                finalize_batch_card(
-                                    win.console,
-                                    _b,
-                                    win.task_manager.batch_members(_b.batch_id),
-                                )
-                        except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-                            pass
+                        except Exception:  # noqa: BLE001 — 조회 실패 무시
+                            _b = None
+                        if _b is not None and _b.batch_id not in _ab_bids:
+                            _ab_bids.add(_b.batch_id)
+                            emit_card("finalize", batch_id=_b.batch_id)
             from minint.foundation.diagnostics.log_emitter_service import emit_dl
             from minint.pipeline.progress_emitter_service import (
                 dl_slot_for_epoch,
@@ -368,38 +361,18 @@ class DownloadCoordinator:
                 if t.state == TaskState.DOWNLOADING:
                     _task_owned = True
                     win.task_manager.pause_task(t.task_id)
-                    try:
-                        from minint.ui.task_card_console import (
-                            refresh_batch_card,
-                            refresh_task_card,
-                        )
+                    from minint.control.card_events import emit_card, pick_open_of
 
-                        _topen = False
-                        try:
-                            _topen_fn = getattr(win, "_task_pick_open", None)
-                            if callable(_topen_fn):
-                                _topen = bool(_topen_fn(t.task_id))
-                        except Exception:  # noqa: BLE001, S110 — 판정 무시
-                            pass
-                        refresh_task_card(win.console, t, pick_open=_topen)
+                    emit_card("refresh", task_id=t.task_id,
+                              pick_open=pick_open_of(win, "task", t.task_id))
+                    try:
                         _b = win.task_manager.batch_of_task(t.task_id)
-                        if _b is not None and _b.batch_id not in _pz_bids:
-                            _pz_bids.add(_b.batch_id)
-                            _pick = False
-                            try:
-                                _pick_fn = getattr(win, "_batch_pick_open", None)
-                                if callable(_pick_fn):
-                                    _pick = bool(_pick_fn(_b.batch_id))
-                            except Exception:  # noqa: BLE001, S110 — 판정 무시
-                                pass
-                            refresh_batch_card(
-                                win.console,
-                                _b,
-                                win.task_manager.batch_members(_b.batch_id),
-                                pick_open=_pick,
-                            )
-                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                        pass
+                    except Exception:  # noqa: BLE001 — 조회 실패 무시
+                        _b = None
+                    if _b is not None and _b.batch_id not in _pz_bids:
+                        _pz_bids.add(_b.batch_id)
+                        emit_card("refresh", batch_id=_b.batch_id,
+                                  pick_open=pick_open_of(win, "batch", _b.batch_id))
         from minint.foundation.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
@@ -584,12 +557,9 @@ class DownloadCoordinator:
         except Exception:  # noqa: BLE001 — 예약 실패 시 전량 마감
             _waiting = set()
         if closed_tasks:
-            try:
-                from minint.ui.task_card_console import (
-                    finalize_batch_card,
-                    finalize_task_card,
-                )
+            from minint.control.card_events import emit_card
 
+            try:
                 seen_batches: set = set()
                 for t in closed_tasks:
                     # 재시도 대기 태스크는 굳히지 않는다 — 생방송 유지 + 카운트다운.
@@ -604,7 +574,7 @@ class DownloadCoordinator:
                         _skip_finalize = False
                     if _skip_finalize:
                         continue
-                    finalize_task_card(win.console, t)
+                    emit_card("finalize", task_id=t.task_id)
                     try:
                         batch = win.task_manager.batch_of_task(t.task_id)
                     except Exception:  # noqa: BLE001 — 조회 실패 무시
@@ -613,11 +583,7 @@ class DownloadCoordinator:
                         seen_batches.add(batch.batch_id)
                         if batch.batch_id in _waiting:
                             continue
-                        finalize_batch_card(
-                            win.console,
-                            batch,
-                            win.task_manager.batch_members(batch.batch_id),
-                        )
+                        emit_card("finalize", batch_id=batch.batch_id)
             except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
                 pass
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)

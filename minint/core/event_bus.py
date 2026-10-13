@@ -130,6 +130,21 @@ class DownloadFinished:
     fail_count: int = 0
 
 
+@dataclass(frozen=True)
+class TaskCardEvent:
+    """카드 view 조작 요청 (X-1 소유 역전) — op만 싣고 객체는 view가 해소.
+
+    control은 task_id/batch_id + pick_open만 싣는다. task/batch 객체·
+    console·spans는 view(main_window 구독자)가 task_manager에서 해소한다.
+    op: seed | refresh | finalize | remove.
+    """
+
+    op: str = ""
+    task_id: str = ""
+    batch_id: str = ""
+    pick_open: bool = False
+
+
 # ── 버스 본체 ─────────────────────────────────────────────────────
 
 _EVENT_TYPES: tuple = (
@@ -145,6 +160,7 @@ _EVENT_TYPES: tuple = (
     AnalyzeError,
     AnalyzeActivity,
     DownloadFinished,
+    TaskCardEvent,
 )
 
 
