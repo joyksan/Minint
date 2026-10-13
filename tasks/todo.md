@@ -412,3 +412,28 @@ uv run ruff check minint/ scripts/ tests/
   run_analysis에서 YT URL이면 추출과 병렬로 `ensure_ready("gate")` 1회.
   ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음. 체인 무손상, 치지직 제외.
   PO 서버 상시(200MB 상주) 대신 선택.
+
+## 부록: 사고 사례 → 가드레일 (Phase S–W 실측)
+
+> 한 줄 요약: 삭제·이동 전 실측, 비교는 worktree/`git show`, edit 후 import 확인.
+
+1. ** чужой stash pop 충돌** (`log_history.py`): bare `pop`이 타 세션 스태시를 끌어옴.
+   → `pop` 전 `stash list` 확인. baseline 비교는 `git show HEAD:path` → /tmp + ruff/pytest, stash 사용 금지.
+2. **G-2 `win` 바인딩 버그**: 이관 메서드가 `win`을 첫 인자로 → 인스턴스가 바인딩돼 {} 반환.
+   → house 패턴 (`def m(self,...)` + `win = self.win`) 고정. 덕타입 직접호출로 먼저 검증 후 스위트.
+3. **G-2 중복이관** (paste≠cut, 600줄): diff stat 비대칭 (+724/-117)으로 발각.
+   → 이동 후 `git diff --stat` 대칭 확인 (+N≈-N+위임) 필수. 경계 첫/끝줄 출력 검증.
+4. **edit def줄 삼킴** (`youtube_playlist_id`, docstring 조기종결): oldString 경계 실수 2건.
+   → edit마다 `import` + 스모크 assert. 동일 파일 연속 edit 시 중간 확인.
+5. **surgical re-mark 파손** (True/False 교대, 오버레이 표 상실): reflow 0회만 보고 통과 착각.
+   → userData 변이 공유헬퍼는 텍스트+표식 둘 다 단언 (marks intact + 내용 일치).
+6. **과잉 단언** (L1 trailing-space): 기존 drift를 신규모양으로 오인.
+   → 구경로 vs 신경로 출력 동일 비교로 한정. 기존 drift는 범위 밖.
+7. **삭제 범위 오판** 4건 (`binary.py` live, PotState·파사드 사용 중, R-14 호출 10+곳, P-3 비동기):
+   → 삭제 전 `grep 호출부 (prod+tests)` 실측. 스코핑 에이전트 주장도 예외 없음.
+8. **W-2 테스트 잔재** (`_FakeMain`, pause fake): 폴백 제거 시 테스트 더블이 깨짐 8건.
+   → 방어코드 제거 후 테스트 더블 grep (`SimpleNamespace`, `Fake*`) + 해당 스위트 즉시 실행.
+9. **감사 오탐 기각 2건**: C-2 alias 덮어쓰기 (중복집계 방지 설계), tick O(V²) 불발 (200멤버 0.5ms).
+   → 지적은 설계주석과 먼저 대조, 재현 측정 후 기각/수리. 기각 사유 기록.
+10. **간헐·환경 불량 목록** (pick_anchor 1건, chzzk offline, ErrorCard 2건, overlay 8건):
+    → worktree(HEAD detach)로 baseline 대조. 목록 유지, 재발 시 추가.
