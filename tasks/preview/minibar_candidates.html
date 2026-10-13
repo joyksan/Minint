@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Minibar 후보 — A/B/C/D 1:1</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:820px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12px; line-height:1.7; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#E0AF68; } .err { color:#FF5555; }
+  .val { color:#C0CAF5; } .tag { color:#7AA2F7; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">A6 MINIBAR / TUI</div>
+  <h1>미니바 후보 <span class="accent">→</span> 현행 1:1 매칭표</h1>
+  <p class="intro">실측 글리프(<code>━ ╸ ┈</code> + 바운스, repo 함수 출력 그대로). 색은 theme 정본
+  (<code>#E5E5E5/#00D8B4/#383838</code>). 폭 절약분은 CJK 2칸 기준 약 2배로 환산.
+  바운스는 정지 3프레임 — 실물은 틱마다 이동.</p>
+  <div class="meta">
+    <span class="pill">현행 L3 <strong>22폭 + pct + word</strong></span>
+    <span class="pill">B/C 미니 <strong>10폭 (−12칸 ≈ CJK 6자)</strong></span>
+    <span class="pill">D <strong>R-M4 l3_mode 합동</strong></span>
+  </div>
+
+  <h2>A. 현행 유지 <span class="badge b-keep">기준선</span></h2>
+  <p class="sub">22폭 + pct + word. 정보 손실 0, 폭 최대. 변경 없음.</p>
+  <table><tr><th>상태</th><th>TUI</th></tr>
+  <tr><td>0%</td><td class="tui"><span class="bf"></span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · downloading... · [abc123]</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━━━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  37% · 12.4M/s · [abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · [abc123]</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="warn">━━━━━━━━━╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  45% · paused · [abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="err"> · DL FAILED: unavailable (check F12) · [abc123]</span></td></tr>
+  <tr><td>live</td><td class="tui"><span class="be">──────</span><span class="bf">━━━━</span><span class="be">────────────</span><span class="val"> · recording · [75cbf18]</span></td></tr>
+  <tr><td>probing</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · probing server... · [abc123]</span></td></tr>
+  </table>
+
+  <h2>B. 미니 10폭 + pct 유지 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">바만 10폭으로. pct·word 전부 유지 — 정보 손실 0, −12칸. 최소 변경.</p>
+  <table><tr><th>상태</th><th>TUI</th></tr>
+  <tr><td>0%</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · downloading... · [abc123]</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈</span><span class="val">  37% · 12.4M/s · [abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · [abc123]</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="warn">━━━━╸</span><span class="be">┈┈┈┈┈</span><span class="val">  45% · paused · [abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="err"> · DL FAILED: unavailable (check F12) · [abc123]</span></td></tr>
+  <tr><td>live</td><td class="tui"><span class="be">──────</span><span class="bf">━━━━</span><span class="val"> · recording · [75cbf18]</span></td></tr>
+  <tr><td>probing</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · probing server... · [abc123]</span></td></tr>
+  </table>
+
+  <h2>C. 미니 10폭 + pct 제거 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">바 10폭 + word만. pct는 바가 말한다 (100%는 done word가 말한다). −12칸 + pct 4칸 추가 절약.
+  대가: 정확한 %를 읽을 수 없음 (바目視만).</p>
+  <table><tr><th>상태</th><th>TUI</th></tr>
+  <tr><td>0%</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="val"> downloading... · [abc123]</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈</span><span class="val"> 12.4M/s · [abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span><span class="val"> done (14.2 MB) · [abc123]</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="warn">━━━━╸</span><span class="be">┈┈┈┈┈</span><span class="val"> paused · [abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="err"> · DL FAILED: unavailable (check F12) · [abc123]</span></td></tr>
+  <tr><td>live</td><td class="tui"><span class="be">──────</span><span class="bf">━━━━</span><span class="val"> · recording · [75cbf18]</span></td></tr>
+  <tr><td>probing</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈</span><span class="val"> probing server... · [abc123]</span></td></tr>
+  </table>
+
+  <h2>D. C + probing indeterminate <span class="badge b-rec">추천</span></h2>
+  <p class="sub">C에 probing 바운스 추가 — R-M4 <code>l3_mode</code> 합동 (live 외 unknown/probing도 INDETERMINATE).
+  "0% 빈 바 + probing" 거짓말(0%가 진행처럼 읽힘) 해소. 바운스 프레임:</p>
+  <table><tr><th>상태</th><th>TUI</th></tr>
+  <tr><td>probing f0</td><td class="tui"><span class="bf">━━━━</span><span class="be">──────</span><span class="val"> probing server... · [abc123]</span></td></tr>
+  <tr><td>probing f6</td><td class="tui"><span class="be">──────</span><span class="bf">━━━━</span><span class="val"> probing server... · [abc123]</span></td></tr>
+  <tr><td>probing f12</td><td class="tui"><span class="bf">━━━━</span><span class="be">──────</span><span class="val"> probing server... · [abc123]</span></td></tr>
+  <tr><td>그 외</td><td class="tui"><span class="dim">C와 동일 (37%/done/paused/failed/live)</span></td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>안</th><th>절약</th><th>잃는 것</th><th>공수</th></tr>
+  <tr><td>A 현행</td><td class="note">0</td><td class="note">없음</td><td class="note">0 (U-4 취소)</td></tr>
+  <tr><td>B 미니+pct</td><td class="note">12칸/줄</td><td class="note">없음 (바 눈금만 성김)</td><td class="note">S (폭 상수 2곳 + 스냅샷)</td></tr>
+  <tr><td>C 미니-pct</td><td class="note">16칸/줄</td><td class="note">정확 % 판독 (F12에 남음)</td><td class="note">S (B + pct 분기 삭제)</td></tr>
+  <tr><td>D C+바운스</td><td class="note">16칸/줄</td><td class="note">위와 동일</td><td class="note">M (C + probing 분기 + 틱 스텝 운반)</td></tr>
+  </table>
+  <footer>바 문자열은 repo 함수 실측 출력 그대로 (22/10폭, 바운스 3프레임). 색은 theme 정본.
+  paused 노랑(#E0AF68)·failed 빨강은 현행 유지 가정. 결정 후 U-4 착수.</footer>
+</main>
+</body>
+</html>

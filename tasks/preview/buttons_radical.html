@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>버튼 파격안 — ASCII·툴팁 제거</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:920px; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:940px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; }
+  .card { background:#0d0d0d; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin:10px 0 4px; max-width:800px; }
+  .card h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; }
+  .info { color:#b0b6bc; } .quiet { color:#808592; } .mint { color:#4ec9b0; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">BUTTONS RADICAL / NO ASCII · NO TOOLTIP</div>
+  <h1>버튼 파격안 <span class="accent">→</span> 기호·툴팁 전폐, 텍스트만</h1>
+  <p class="intro">실측 전제: 카드 기호(<code>[R] [/] [=] [url] [fmt] [x]</code>)는 단축키가 아니라
+  <strong>클릭 토큰</strong>이었다 (P/R/X 키바인딩 없음 — 실측). 지워도 잃는 기능 0.
+  툴팁 배선(<code>tooltip_for</code> + hover 2곳)도 함께 삭제. 남는 규칙은 hover 민트·noop 딤뿐.
+  primary는 상태별: <code>Start / Pause / Resume / Open / Retry</code>.</p>
+
+  <h2>B-1. 풀워드 브라켓 <span class="badge b-alt">안전한 파격</span></h2>
+  <p class="sub">브라켓 = "눌리는 것" 어포던스 유지, 안만 단어. 71자. zone·테스트는 라벨 교체 수준.</p>
+  <div class="card"><h3>downloading</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="info">[Pause] [Retry] [Folder] [Log] [Copy URL] [Format] [Remove]</span></div></div>
+
+  <h2>B-2. 플랫 파이프 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">브라켓 제거 — 링크형. 69자, 가장 조용. 대가: 클릭 가능 표시가 hover에만 의존 (첫눈 affordance 최하).</p>
+  <div class="card"><h3>downloading</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="info">Pause | Retry | Folder | Log | Copy URL | Format | Remove</span></div></div>
+
+  <h2>B-3. 상태별 최소 버튼 <span class="badge b-rec">추천 (진짜 파격)</span></h2>
+  <p class="sub">죽은 버튼은 딤 처리 대신 <strong>숨긴다</strong> — 기존 noop 판정이 이미 "죽음"을 안다.
+  Format은 다운로드 전만, Retry는 실패·일시정지 때만. 줄이 짧아지고 읽을 게 준다.
+  대가: 상태별 폭 지터 + "Format 어디감?" (hover할 때 없음 — 다운로드 전 카드에만 있음).</p>
+  <table><tr><th>상태</th><th>L4</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="info">[Start] [Format] [Folder] [Log] [Copy URL] [Remove]</span></td></tr>
+  <tr><td>downloading</td><td class="tui"><span class="info">[Pause] [Folder] [Log] [Copy URL] [Remove]</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="info">[Resume] [Retry] [Folder] [Log] [Copy URL] [Remove]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="info">[Retry] [Folder] [Log] [Copy URL] [Remove]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="info">[Open] [Folder] [Log] [Copy URL] [Remove]</span></td></tr>
+  </table>
+
+  <h2>B-4. 한글 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">크롬(버튼)은 한글, 로그 msg는 영문 유지 — 층위 분리. 사용자 한국어 기준 가장 직독.
+  대가: 영문 툴팁·F키와 언어 혼재 + CJK 2폭이라 컬럼 계산 주의 (기존 <code>display_width</code> 있음).</p>
+  <div class="card"><h3>downloading</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="info">[일시정지] [재시도] [폴더] [로그] [URL 복사] [포맷] [삭제]</span></div></div>
+
+  <h2>B-5. 소문자 플랫 (극한) <span class="badge b-alt">대안</span></h2>
+  <p class="sub">브라켓·파이프·대문자 전부 제거 — <code>ls</code>급. base 딤, hover 민트.
+  대가: B-2보다 더 약한 affordance. 미니멀 극한 실험용.</p>
+  <div class="card"><h3>downloading</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="quiet">pause retry folder log copy url format remove</span></div></div>
+
+  <h2>탈락안</h2>
+  <table><tr><th>안</th><th>탈락 사유</th></tr>
+  <tr><td>번호 단축키 (<code>1:Start</code>)</td><td class="note">없는 바인딩을 발명 — 스코프 크립. 클릭 토큰에 번호는 안내가 아니라 짐</td></tr>
+  <tr><td>유니코드 심볼 (<code>▶ ⟳ ⚙</code>)</td><td class="note"><code>✔</code> 뭉개짐 전례 — 심볼마다 Cascadia 실측 필요. 텍스트로 충분하면 도박 안 함</td></tr>
+  <tr><td><code>[···]</code> 오버플로우</td><td class="note">팝업 신축 = 과잉 공학. 7슬롯은 한 줄에 듦</td></tr>
+  <tr><td>한영 혼합 (<code>[시작] [Retry]</code>)</td><td class="note">둘 중 하나. 혼합은 결정 회피</td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>안</th><th>폭 (dl)</th><th>파급</th><th>비고</th></tr>
+  <tr><td>B-1 브라켓</td><td class="note">71자</td><td class="note">M (라벨·zone·문자열 단언)</td><td class="note">+ 툴팁 삭제 S (공통)</td></tr>
+  <tr><td>B-2 파이프</td><td class="note">69자</td><td class="note">M (동일)</td><td class="note">affordance 최하</td></tr>
+  <tr><td>B-3 상태별 최소</td><td class="note">45~60자</td><td class="note">M+ (상태별 슬롯 + noop→숨김)</td><td class="note">noop 딤 로직 삭제 가능</td></tr>
+  <tr><td>B-4 한글</td><td class="note">~72컬럼</td><td class="note">M (동일) + 언어 결정</td><td class="note">직독 최고</td></tr>
+  <tr><td>B-5 소문자</td><td class="note">55자</td><td class="note">M (동일)</td><td class="note">실험용</td></tr>
+  </table>
+  <footer>공통: 툴팁 배선 삭제 (<code>tooltip_for</code> + hover 2곳 + 테스트 2건).
+  hover 민트·[x] 빨강 규칙은 전안 유지. 배치 6번째는 <code>[Pick]/Pick/[선택]/pick</code>으로 각안 추종.
+  결정 후 U-4에 합류.</footer>
+</main>
+</body>
+</html>

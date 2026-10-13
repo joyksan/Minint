@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>배치 L3 bar-only 후보</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:860px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12px; line-height:1.7; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#E0AF68; } .err { color:#FF5555; }
+  .val { color:#C0CAF5; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">A6 MINIBAR / BATCH L3</div>
+  <h1>배치 L3 bar-only <span class="accent">→</span> 현행 1:1</h1>
+  <p class="intro">전제 확인: 배치 다운로드는 직렬 + 상태는 L2(카운트)·버튼에 표시 +
+  live는 단독 힌트라 배치 제외 (<code>live_hint = len(targets) == 1</code>).
+  L3 pct·word·tails·speed·cause는 전부 중복이므로 바만 남긴다.
+  실패·비활성은 바 색으로. 바 문자열은 repo 함수 실측 출력.</p>
+  <div class="meta">
+    <span class="pill">상태색 <strong>정본 / 노랑(paused·retry) / 빨강(failed) / dim(ready)</strong></span>
+    <span class="pill">live <strong>제외 (배치 불가)</strong></span>
+    <span class="pill">단독 카드 L3 <strong>범위 밖 (word 유지)</strong></span>
+  </div>
+
+  <h2>A. 현행 <span class="badge b-keep">기준선</span></h2>
+  <p class="sub">bar + pct + word + tails. L2·버튼·F12와 3중복.</p>
+  <table><tr><th>상태</th><th>TUI L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · ready · [batch]</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━━━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  37% · downloading... · 12.4M/s · [batch]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> 100% · done (success: 3) · [batch]</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="warn">━━━━━━━━━╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  45% · paused · [batch]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="err"> · BATCH FAILED: unavailable (retry) · [batch]</span></td></tr>
+  <tr><td>retry-wait</td><td class="tui"><span class="warn">━━━</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  12% · retry in 42s (attempt 2/3) · [batch]</span></td></tr>
+  </table>
+
+  <h2>B. bar-only 10폭 + retry는 펄스 <span class="badge b-rec">추천</span></h2>
+  <p class="sub">배치 L3는 바만. retry-wait도 텍스트 없이 warn 펄스 (기존 바운스 인프라).
+  카운트다운 텍스트는 TUI에서 소멸 (F12 스케줄 기록은 유지). L3 완전 고정폭.</p>
+  <table><tr><th>상태</th><th>배치 L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">┈┈┈┈┈┈┈┈┈┈</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span></td></tr>
+  <tr><td>paused</td><td class="tui"><span class="warn">━━━━╸┈┈┈┈┈</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">┈┈┈┈┈┈┈┈┈┈</span></td></tr>
+  <tr><td>retry-wait f0</td><td class="tui"><span class="warn">━━━━━━┈┈┈┈</span></td></tr>
+  <tr><td>retry-wait f6</td><td class="tui"><span class="warn">┈┈━━━━━━┈┈</span></td></tr>
+  <tr><td>retry-wait f12</td><td class="tui"><span class="warn">┈┈┈┈━━━━━━</span></td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>안</th><th>절약</th><th>잃는 것</th><th>공수</th></tr>
+  <tr><td>A 현행</td><td class="note">0</td><td class="note">없음</td><td class="note">0</td></tr>
+  <tr><td>B bar-only 10폭</td><td class="note">~40칸/줄 (22→10 + suffix 삭제)</td><td class="note">없음 (retry는 warn 펄스로)</td><td class="note">S (L3 축소 + pulse 분기)</td></tr>
+  </table>
+  <footer>색 매핑: 정본(흰/민트) · paused·retry 노랑 · failed 빨강 · ready dim.
+  failed 원인 텍스트는 결론줄·F12·멤버 카드가 유지. 단독 카드 L3는 범위 밖.
+  L3 고정폭(10)으로 제목 세로정렬 복원. 결정 후 U-4 착수 (배치 L3만).</footer>
+</main>
+</body>
+</html>

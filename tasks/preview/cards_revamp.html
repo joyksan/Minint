@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>카드 리디자인 — 단일·배치 + L4·F키</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:900px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:920px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; }
+  .card { background:#0d0d0d; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin:10px 0 4px; max-width:800px; }
+  .card h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; }
+  .sdim { color:#808592; } .sub2 { color:#565F89; } .btn { color:#929AB5; }
+  .key { color:#e5c07b; } .sep { color:#414868; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">CARD REDESIGN / SINGLE + BATCH</div>
+  <h1>수정 카드 디자인 <span class="accent">→</span> 단일·배치 최종 후보</h1>
+  <p class="intro">반영: B 글리프(헤드는 진행중에만) · L4 라벨 · F키 순서.
+  색은 theme 정본. 바 문자열은 실측 규칙 (<code>round(frac×10)</code>).
+  카드 내 버튼 색·L1 84자 예산·clamp 동작은 현행 유지.</p>
+  <div class="meta">
+    <span class="pill">단독 L3 <strong>S-B (10폭 + pct·speed·word·tid 유지)</strong></span>
+    <span class="pill">배치 L3 <strong>bar-only 10폭 + warn 펄스</strong></span>
+    <span class="pill">L4 <strong>라벨 확정, 구분자만 선택</strong></span>
+    <span class="pill">F키 <strong>순서 + Path 개명</strong></span>
+  </div>
+
+  <h2>1. F키 <span class="badge b-rec">무조건 수용</span></h2>
+  <table><tr><th></th><th>표기</th></tr>
+  <tr><td>현행</td><td class="tui"><span class="key">F1 Change</span> · <span class="key">F2 Open</span> · <span class="key">F12 Log</span> · <span class="key">F3 Settings</span> <span class="note">← 순서 꼬임 + Change 대상 불명</span></td></tr>
+  <tr><td>제안</td><td class="tui"><span class="key">F1 Path</span> · <span class="key">F2 Open</span> · <span class="key">F3 Settings</span> · <span class="key">F12 Log</span> <span class="note">← 순서 정렬 + Path(저장경로) 명시</span></td></tr>
+  </table>
+  <p class="sub">공수 S — <code>main_window.py</code> 4줄, 테스트 참조 0건. Open은 "저장폴더 열기"라 F1/F2가 Path 한 쌍으로 읽힘.</p>
+
+  <h2>2. L4 라벨 — 구분자 2종</h2>
+  <p class="sub">기호→라벨 매핑: <code>[&gt;] Start · [P] Pause · [R] Retry · [/] Dir · [=] Log · [url] Copy · [fmt] Format · [lst] Pick · [sav] Save · [x] Del</code>.
+  paused의 <code>[&gt;]</code>는 Resume (액션은 기존 start 그대로, 라벨만 구분).
+  failed <code>[&gt;] Retry</code>와 <code>[R] Retry</code> 중복은 예시와 동일하게 유지 (전자는 다운로드 재시도, 후자는 실패분 재시도).</p>
+  <table><tr><th>안</th><th>L4 (downloading)</th><th>폭</th></tr>
+  <tr><td>A <code>|</code> 구분</td><td class="tui"><span class="btn">[P] Pause</span> <span class="sep">|</span> <span class="btn">[R] Retry</span> <span class="sep">|</span> <span class="btn">[/] Dir</span> <span class="sep">|</span> <span class="btn">[=] Log</span> <span class="sep">|</span> <span class="btn">[url] Copy</span> <span class="sep">|</span> <span class="btn">[fmt] Format</span> <span class="sep">|</span> <span class="btn">[x] Del</span></td><td class="note">91자</td></tr>
+  <tr><td>B 공백 구분 <span class="badge b-rec">추천</span></td><td class="tui"><span class="btn">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></td><td class="note">79자</td></tr>
+  </table>
+  <p class="sub">B 추천: 현행 <code>BUTTON_GAP</code> 그대로라 클릭 zone 로직 손댐 없음 + 800px 안쪽 여유.
+  hover 툴팁은 유지 (라벨이 1차, 툴팁이 2차 설명).</p>
+
+  <h2>3. 단독 카드 — 상태별 (S-B L3 + L4-B)</h2>
+  <div class="card"><h3>ready</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Studio 4SHOP] · 지하 70m에 승강장이 있는…</span>
+<span class="val">            </span><span class="res">▪ 1080p60 VOD</span><span class="sdim"> · mp4 · opus 128k</span>
+<span class="val">            </span><span class="dim">━━━━━━━━━━</span><span class="val">   0% · ready · </span><span class="dim">[k9Xm2P80aL]</span>
+<span class="val">            </span><span class="btn">[&gt;] Start [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <div class="card"><h3>downloading 37% — 유일하게 헤드 민트</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Chill Beats] · Lo-fi 코딩 음악 24시간…</span>
+<span class="val">            </span><span class="res">▪ 1080p30 VOD</span><span class="sdim"> · mp4 · aac 128k</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="btn">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <div class="card"><h3>paused 45% — 헤드 없음, warn 모노</h3><div class="tui"><span class="dim">CHZZK     </span><span class="val">[스트리머A] · 2026-10-10 다시보기 풀버전</span>
+<span class="val">            </span><span class="res">▪ 1080p60 LIVE</span><span class="sdim"> · hls · aac 192k</span>
+<span class="val">            </span><span class="warn">━━━━</span><span class="be">━━━━━━</span><span class="val">  45% · paused · </span><span class="dim">[chz_9921]</span>
+<span class="val">            </span><span class="btn">[&gt;] Resume [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <div class="card"><h3>done</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[psyquokka] · RIP in Peace SpiderBae…</span>
+<span class="val">            </span><span class="res">▪ 1920p24 SHORTS</span><span class="sdim"> · mp4 · opus 137k</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · </span><span class="dim">[nmHCDonvOSY]</span>
+<span class="val">            </span><span class="btn">[&gt;] Open [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <div class="card"><h3>failed</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Unknown] · Private / Deleted Video</span>
+<span class="val">            </span><span class="res">▪ -- VOD</span><span class="sdim"> · unavailable</span>
+<span class="val">            </span><span class="err">━━━━━━━━━━</span><span class="err"> · DL FAILED: unavailable · </span><span class="dim">[err_403]</span>
+<span class="val">            </span><span class="btn">[&gt;] Retry [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <div class="card"><h3>retry-wait — 바는 empty, 카운트다운 유지 (단독 계약)</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Unknown] · Private / Deleted Video</span>
+<span class="val">            </span><span class="res">▪ -- VOD</span><span class="sdim"> · unavailable</span>
+<span class="val">            </span><span class="be">━━━━━━━━━━</span><span class="warn"> · retry in 42s (attempt 2/3) · </span><span class="dim">[err_403]</span>
+<span class="val">            </span><span class="btn">[&gt;] Retry [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+
+  <h2>4. 배치 카드 — 상태별 (bar-only + L4-B)</h2>
+  <div class="card"><h3>downloading 4/12 — 헤드 있음 (진행중)</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상 제목이 여기에…</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span>
+<span class="val">            </span><span class="btn">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [lst] Pick [x] Del</span></div></div>
+  <div class="card"><h3>paused — warn 모노, 헤드 없음</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상 제목이 여기에…</span>
+<span class="val">            </span><span class="warn">━━━━</span><span class="be">━━━━━━</span>
+<span class="val">            </span><span class="btn">[&gt;] Resume [R] Retry [/] Dir [=] Log [url] Copy [lst] Pick [x] Del</span></div></div>
+  <div class="card"><h3>done — L2 카운트가 말한다</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 12 Videos · 12 selected · 48:20</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━</span>
+<span class="val">            </span><span class="btn">[&gt;] Open [R] Retry [/] Dir [=] Log [url] Copy [lst] Pick [x] Del</span></div></div>
+  <div class="card"><h3>failed — 빨강 모노 (원인은 결론·F12·멤버카드)</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 12 Videos · 12 selected</span>
+<span class="val">            </span><span class="err">━━━━━━━━━━</span>
+<span class="val">            </span><span class="btn">[&gt;] Retry [R] Retry [/] Dir [=] Log [url] Copy [lst] Pick [x] Del</span></div></div>
+  <div class="card"><h3>retry-wait — warn 펄스 (텍스트 0, L3 완전 고정폭)</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상 제목이 여기에…</span>
+<span class="val">            </span><span class="warn">━━━━</span><span class="be">━━━━━━</span><br><span class="val">            </span><span class="be">━━━</span><span class="warn">━━━━</span><span class="be">━━━</span> <span class="note">← f0 / f3 (틱 이동)</span>
+<span class="val">            </span><span class="btn">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [lst] Pick [x] Del</span></div></div>
+
+  <h2>5. Bar 넓이 — 버튼 영역까지? <span class="badge b-rec">W-2 추천</span></h2>
+  <p class="sub">전제: 넓이는 전 카드·전 상태 고정 (가변폭은 제목 세로정렬을 깬다).
+  L4 길이는 버튼안 확정 전이라 "딱 맞춤"은 불가 — 고정 64로 L4(69~91자) 안쪽에 둔다.
+  넓을수록 해상도↑ (10폭=10% 단위 → 64폭≈1.6%). 펄스 블록은 폭 비례 확대 (40→6, 64→8).</p>
+  <table><tr><th>안</th><th>downloading 37%</th><th>failed</th></tr>
+  <tr><td>W-0 10 고정 (확정안)</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span></td><td class="tui"><span class="err">━━━━━━━━━━</span></td></tr>
+  <tr><td>W-1 40</td><td class="tui"><span class="bf">━━━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━</span></td><td class="tui"><span class="err">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></td></tr>
+  <tr><td>W-2 64 <span class="badge b-rec">추천</span></td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></td><td class="tui"><span class="err">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></td></tr>
+  </table>
+  <div class="card"><h3>W-2 카드 목업 (batch downloading, L4-B)</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상 제목이 여기에…</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━━━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span class="val">            </span><span class="btn">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></div></div>
+  <p class="sub">W-2 추천 이유: L3 우단이 L4와 나란히 끝나 "의도된 폭"으로 읽힘 (리뷰 지적 정면 해소) + 빨강 全폭 실패 신호.
+  주의: ready 딤 全폭은 카드 구분선과 겹쳐 보여 구분선 쪽 조정 필요 (후속).
+  단독 L3도 동일 64 (pct·speed 뒤에 — L3 최장 64+12+~30=106자라 좁은 창 clamp 경계, W-1 폴백 가능).</p>
+
+  <h2>7. 버튼 우측 배치 <span class="badge b-rec">R-2 추천</span></h2>
+  <p class="sub">우측=고정컬럼 패딩 (진짜 우측 정렬은 불가 — 창마다 폭이 달라 clamp가 꼬리를 자름).
+  수확: 카드 4줄→3줄 (L4 소멸, 한 화면 카드 +25%) + 버튼이 짧은 줄에 있어 clamp 생존율 최고.
+  버튼 25자 실측 → 12 + 필드44 + 2 + 25 = 83컬럼, viewport 동적 예산 안쪽 (800px 창에서 약 100컬럼).</p>
+  <div class="card"><h3>R-1: L1 행 우측 — 제목 84→44자 절단 (대가 큼)</h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Studio 4SHOP] · 지하 70m에 승강장이…</span><span class="val">  </span><span class="info">» | R | / | L | C | O | X</span>
+<span class="val">            </span><span class="res">▪ 1080p60 VOD</span><span class="sdim"> · mp4 · opus 128k</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[k9Xm2P80aL]</span></div></div>
+  <div class="card"><h3>R-2: L2 행 우측 — L1 84자 유지 <span class="badge b-rec">추천</span></h3><div class="tui"><span class="dim">YOUTUBE   </span><span class="val">[Studio 4SHOP] · 지하 70m에 승강장이 있는 일본의 기묘한 역…</span>
+<span class="val">            </span><span class="res">▪ 1080p60 VOD</span><span class="sdim"> · mp4 · opus</span><span class="val">              </span><span class="info">» | R | / | L | C | O | X</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[k9Xm2P80aL]</span></div></div>
+  <table><tr><th>안</th><th>줄 수</th><th>대가</th><th>파급</th></tr>
+  <tr><td>R-0 L4 유지</td><td class="note">4줄</td><td class="note">없음</td><td class="note">0</td></tr>
+  <tr><td>R-1 L1 우측</td><td class="note">3줄</td><td class="note">제목 반토막 (84→44)</td><td class="note">M (L1 절단 + zone)</td></tr>
+  <tr><td>R-2 L2 우측</td><td class="note">3줄</td><td class="note">L2 긴 스펙 절단 (드묾, … 처리)</td><td class="note">M (L2 패딩 절단 + zone)</td></tr>
+  </table>
+  <p class="sub">R-2 세부: L2 내용물이 44 초과면 버튼 전에 … 절단 (버튼 열 고정 — <code>cap_title</code> 재사용).
+  배치 L2 (<code>[4/12] 현재 제목…</code>)도 동일 규칙. L4 관련 코드·테스트는 삭제 쪽으로 정리.</p>
+
+  <h2>8. 예시 3지적에 대한 검토 결론</h2>
+  <table><tr><th>지적</th><th>판정</th><th>사유</th></tr>
+  <tr><td>오른쪽 여백 — 진행률 우측 정렬</td><td class="note"><strong>기각</strong> (대신 L3 지표 인접)</td><td class="note">clamp가 꼬리부터 자르므로 우측 고정 정보가 좁은 창에서 먼저 죽는다.
+  수치(bar·pct·speed)는 바 바로 옆이 생존율 최고 — 현행 순서 유지. 빈칸感은 L4 라벨(+~40자)로 완화</td></tr>
+  <tr><td>오른쪽 여백 — 제목 폭 제한 / max-width</td><td class="note"><strong>수용</strong> (현행 유지)</td><td class="note">L1 84자 예산이 이미 "긴 한 줄 방지" 캡. 의도적 폭 그 자체는 텍스트 TUI의 정상형 — 별도 max-width 불필요</td></tr>
+  <tr><td>액션 의미 불명</td><td class="note"><strong>수용</strong> (L4-B)</td><td class="note">호버 툴팁만으론 부족 — 상시 라벨로. 키는 유지(단축키·클릭 zone·테스트 연속성)</td></tr>
+  <tr><td>F키 순서·명칭</td><td class="note"><strong>수용</strong></td><td class="note">F1 Path · F2 Open · F3 Settings · F12 Log. 테스트 참조 0건</td></tr>
+  <tr><td>예시의 CSS 바·색 (파랑 진행·초록 완료 등)</td><td class="note"><strong>기각</strong></td><td class="note">QTextBrowser 텍스트 렌더라 CSS 바 불가. 완료 초록·진행 파랑은 theme 확정 팔레트와 충돌 — 흰/민트 유지</td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>항목</th><th>공수</th><th>파급</th></tr>
+  <tr><td>F키 순서+개명</td><td class="note">S (4줄)</td><td class="note">0 (테스트 참조 없음)</td></tr>
+  <tr><td>L4 라벨 B (단일·배치)</td><td class="note">S (라벨 테이블 1곳 + zone 불변)</td><td class="note">M (버튼 문자열 단언 ~10건 갱신)</td></tr>
+  <tr><td>B 글리프 + S-B + 배치 bar-only</td><td class="note">S~M</td><td class="note">M (글리프 단언 5건 + L3 스냅샷)</td></tr>
+  <tr><td>Bar 64폭 (W-2)</td><td class="note">S (상수 1곳 + 펄스 블록 비례)</td><td class="note">S (L3 스냅샷 — 위와 합동)</td></tr>
+  </table>
+  <footer>L4-B 최장 79+12=91자 — 800px(약 100+컬럼) 안쪽. A안 91+12=103자는 좁은 창 clamp 경계라 B 추천.
+  결정 후 U-4 착수 (F키·L4·L3·글리프 일괄).</footer>
+</main>
+</body>
+</html>

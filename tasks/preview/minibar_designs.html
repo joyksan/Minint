@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bar 디자인 대체 후보 — 미니멀 4종</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:880px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:900px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:13px; line-height:1.7; }
+  .card { background:#0d0d0d; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin:10px 0 4px; max-width:800px; }
+  .card .tui { font-size:13px; line-height:1.65; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .thin { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .sdim { color:#808592; } .sub2 { color:#565F89; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .b-no { color:#E06C75; background:#E06C7514; border:1px solid #E06C7544; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">A6 MINIBAR / GLYPH REDESIGN</div>
+  <h1>Bar 디자인 대체 후보 <span class="accent">→</span> 미니멀 4종</h1>
+  <p class="intro">전제: 배치 L3 bar-only 10폭 고정, pct·word·suffix 삭제, 상태는 바 색으로
+  (정본 / paused·retry 노랑 / failed 빨강 / ready 딤). A안 문자열·펄스는 repo 함수 실측 출력 그대로.
+  색은 theme 정본 (<code>#E5E5E5 / #383838 / #00D8B4 / #e5c07b / #E06C75</code>).
+  전부 Box Drawing·Block 계열이라 Cascadia Mono 폴백 위험 없음 (이모지 0).</p>
+  <div class="meta">
+    <span class="pill">폭 <strong>10 고정</strong> (800px 예산·제목 정렬)</span>
+    <span class="pill">10폭 해상도 <strong>10% 단위</strong> — 37%와 45% 동일形 (실측 확인)</span>
+    <span class="pill">펄스 <strong>warn 바운스 재사용</strong></span>
+  </div>
+
+  <h2>A. 현행 Sleek Dash &amp; Head <span class="badge b-keep">기준선</span></h2>
+  <p class="sub">3글리프 (<code>━ ╸ ┈</code>) + 3색. 헤드 민트가 상태색(paused 노랑 덧칠)과 충돌 —
+  분기가 있어야 함. 10폭에서 헤드 1칸은 노이즈.</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">┈┈┈┈┈┈┈┈┈┈</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━╸</span><span class="be">┈┈┈┈┈┈</span> <span class="note">← mint→warn 덧칠 분기 필요</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">┈┈┈┈┈┈┈┈┈┈</span></td></tr>
+  <tr><td>retry f0/f3</td><td class="tui"><span class="warn">━━━━──────</span><br><span class="warn">───━━━━───</span></td></tr>
+  </table>
+  <div class="card"><div class="tui"><span class="lead">▪ PLAYLIST 배치 · 긴 제목은 여기서 잘리고…</span>
+<span class="sdim">▪ 4/12 · fin 3 fail 0</span><span class="val"> | 현재 영상 제목이 여기에</span>
+<span class="bf">━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈</span>
+<span class="val">[⏸ pause] [⏭ skip] [✕ cancel]</span></div></div>
+
+  <h2>B. 모노라인 + 진행중 헤드 <span class="badge b-rec">확정</span></h2>
+  <p class="sub">기본 1글리프 (<code>━</code>) + 2색. 헤드 민트(<code>╸</code>)는
+  <strong>진행중(DOWNLOADING)에만</strong> — 헤드 = "살아있다"는 신호.
+  paused·failed·ready·retry·done은 모노 (filled 색만 swap, 덧칠 분기 없음).</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">━━━━━━━━━━</span></td></tr>
+  <tr><td>37% 진행중</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span> <span class="note">← 유일한 헤드</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━━</span><span class="be">━━━━━━</span> <span class="note">← 헤드 없음</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">━━━━━━━━━━</span></td></tr>
+  <tr><td>retry f0/f3</td><td class="tui"><span class="warn">━━━━</span><span class="be">━━━━━━</span><br><span class="be">━━━</span><span class="warn">━━━━</span><span class="be">━━━</span> <span class="note">← 같은 글리프 warn 블록 이동</span></td></tr>
+  </table>
+  <div class="card"><div class="tui"><span class="lead">▪ PLAYLIST 배치 · 긴 제목은 여기서 잘리고…</span>
+<span class="sdim">▪ 4/12 · fin 3 fail 0</span><span class="val"> | 현재 영상 제목이 여기에</span>
+<span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span>
+<span class="val">[⏸ pause] [⏭ skip] [✕ cancel]</span></div></div>
+
+  <h2>S. 단독 카드 L3 — bar 리디자인 후보</h2>
+  <p class="sub">단독 L3는 상태줄 역할 (L2가 스펙줄이라 배치처럼 bar-only 불가 — word·tid 유지).
+  바만 B 규칙으로 교체. live 바운스·retry 카운트다운 계약은 손댐 없음.
+  S-B가 정보 손실 0의 최소 변경.</p>
+
+  <h2>S-A. 현행 22폭 <span class="badge b-keep">기준선</span></h2>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">   0% · ready · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>dl 37%</td><td class="tui"><span class="bf">━━━━━━━</span><span class="bh">╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━━━━━━━╸</span><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="val">  45% · paused · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="err"> · DL FAILED: unavailable · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>retry</td><td class="tui"><span class="be">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span class="warn"> · retry in 42s (attempt 2/3) · </span><span class="dim">[abc123]</span></td></tr>
+  </table>
+
+  <h2>S-B. 10폭 + B 규칙 (정보 동일) <span class="badge b-rec">추천</span></h2>
+  <p class="sub">바만 교체 — pct·speed·word·tid 전부 유지. 배치 L3와 동일 글리프로 카드 타입 간 통일.
+  헤드는 진행중(dl 행)에만.</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">━━━━━━━━━━</span><span class="val">   0% · ready · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>dl 37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━━</span><span class="be">━━━━━━</span><span class="val">  45% · paused · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">━━━━━━━━━━</span><span class="err"> · DL FAILED: unavailable · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>retry</td><td class="tui"><span class="be">━━━━━━━━━━</span><span class="warn"> · retry in 42s (attempt 2/3) · </span><span class="dim">[abc123]</span></td></tr>
+  </table>
+  <div class="card"><div class="tui"><span class="lead">▪ 1080p30 · 영상 제목이 여기에…</span>
+<span class="sdim">▪ mp4 · 14.2 MB</span>
+<span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[abc123]</span>
+<span class="val">[⏸ pause] [↻ retry] [✕ cancel]</span></div></div>
+
+  <h2>S-C. S-B + pct 제거 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">pct는 바와 중복이므로 삭제 — 정확한 %는 F12에. 대가: 10폭 해상도(10% 단위)라
+  37%와 45%가 같은 바. speed·word·tid는 유지.</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">━━━━━━━━━━</span><span class="val"> ready · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>dl 37%</td><td class="tui"><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val"> 12.4M/s · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━━</span><span class="be">━━━━━━</span><span class="val"> paused · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span><span class="val"> done (14.2 MB) · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">━━━━━━━━━━</span><span class="err"> · DL FAILED: unavailable · </span><span class="dim">[abc123]</span></td></tr>
+  <tr><td>retry</td><td class="tui"><span class="be">━━━━━━━━━━</span><span class="warn"> · retry in 42s (attempt 2/3) · </span><span class="dim">[abc123]</span></td></tr>
+  </table>
+
+  <h2>판정표 — 단독 L3</h2>
+  <table><tr><th>안</th><th>절약</th><th>잃는 것</th><th>공수</th></tr>
+  <tr><td>S-A 현행</td><td class="note">0</td><td class="note">없음</td><td class="note">0 (단 배치와 글리프 불일치)</td></tr>
+  <tr><td>S-B 10폭 B규칙</td><td class="note">12칸/줄</td><td class="note">없음</td><td class="note">S (BAR_WIDTH 1곳 — 배치·단독 공유)</td></tr>
+  <tr><td>S-C +pct 제거</td><td class="note">16칸/줄</td><td class="note">정확 % 판독 (F12 잔류)</td><td class="note">S (S-B + pct 분기)</td></tr>
+  </table>
+
+  <h2>C. 헤어라인 트랙 — filled 강조, empty 후퇴 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">2글리프 (<code>━ / ─</code>). empty가 얇은 실선이라 ┈ 점선보다 조용함.
+  대가: empty가 배경에 묻혀 ready/0% 식별이 B보다 약함. 헤드 없음.</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">──────────</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">━━━━</span><span class="thin">──────</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">━━━━━━━━━━</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">━━━━</span><span class="thin">──────</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">──────────</span> <span class="note">← 얇아서 빨강 존재감 약함</span></td></tr>
+  <tr><td>retry f0/f3</td><td class="tui"><span class="warn">━━━━──────</span><br><span class="warn">───━━━━───</span> <span class="note">← 기존 바운스 그대로</span></td></tr>
+  </table>
+  <div class="card"><div class="tui"><span class="lead">▪ PLAYLIST 배치 · 긴 제목은 여기서 잘리고…</span>
+<span class="sdim">▪ 4/12 · fin 3 fail 0</span><span class="val"> | 현재 영상 제목이 여기에</span>
+<span class="bf">━━━━</span><span class="thin">──────</span>
+<span class="val">[⏸ pause] [⏭ skip] [✕ cancel]</span></div></div>
+
+  <h2>D. 블록 — 고대비, 저시력 친화 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">2글리프 (<code>█ / ░</code>). 작은 크기에서도 진행 구분이 가장 명확.
+  대가: 픽셀 무게 최대 — "미니멀" 역행, 카드 목록에서 가장 시끄러움. 헤드 없음.</p>
+  <table><tr><th>상태</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="dim">░░░░░░░░░░</span></td></tr>
+  <tr><td>37%</td><td class="tui"><span class="bf">████</span><span class="be">░░░░░░</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="bf">██████████</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="warn">████</span><span class="be">░░░░░░</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="err">░░░░░░░░░░</span></td></tr>
+  <tr><td>retry f0/f3</td><td class="tui"><span class="warn">████░░░░░░</span><br><span class="be">░░░</span><span class="warn">████</span><span class="be">░░░</span></td></tr>
+  </table>
+  <div class="card"><div class="tui"><span class="lead">▪ PLAYLIST 배치 · 긴 제목은 여기서 잘리고…</span>
+<span class="sdim">▪ 4/12 · fin 3 fail 0</span><span class="val"> | 현재 영상 제목이 여기에</span>
+<span class="bf">████</span><span class="be">░░░░░░</span>
+<span class="val">[⏸ pause] [⏭ skip] [✕ cancel]</span></div></div>
+
+  <h2>탈락안</h2>
+  <table><tr><th>안</th><th>탈락 사유</th></tr>
+  <tr><td>무트랙 (filled만 + 공백)</td><td class="note">0% = 빈 줄. ready/failed가 둘 다 공백이라 색조차 안 보임 — 상태색 전제와 정면 충돌</td></tr>
+  <tr><td>도트 (<code>● ·</code>)</td><td class="note">Cascadia Mono에서 전각/반각 폭 혼재 + 동그라미 계열 폴백 이력(✔ 뭉개짐)과 동형 리스크</td></tr>
+  <tr><td>브라켓 ASCII (<code>[===---]</code>)</td><td class="note">10폭 중 2칸을 괄호가 먹음 + 레트로 게임 톤 — TUI 미니멀과 어긋남</td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>안</th><th>글리프 / 색</th><th>구현</th><th>테스트 파급</th><th>비고</th></tr>
+  <tr><td>A 현행</td><td class="note">3 / 3</td><td class="note">0</td><td class="note">0</td><td class="note">paused 덧칠 분기 유지</td></tr>
+  <tr><td>B 모노+진행헤드</td><td class="note"><strong>1+head / 2</strong></td><td class="note">S (head=진행중 조건 1곳)</td><td class="note">M (글리프 단언 5건 갱신)</td><td class="note">헤드=살아있다 신호</td></tr>
+  <tr><td>C 헤어라인</td><td class="note">2 / 2</td><td class="note">S (B와 동형)</td><td class="note">M (동일)</td><td class="note">empty 시인성 최하</td></tr>
+  <tr><td>D 블록</td><td class="note">2 / 2</td><td class="note">S (B와 동형)</td><td class="note">M (동일)</td><td class="note">가장 시끄러움</td></tr>
+  </table>
+  <footer>A안 바·펄스 문자열은 repo 함수 실측. B/C/D 바는 동일 라운딩 규칙 (<code>round(frac×10)</code>) 적용.
+  글리프 교체 시 <code>_log_bar</code> 공유라 F12/파일 표기도 함께 바뀜 (길이·분해능 동일, 포렌식 무해).
+  단독 S-B는 <code>BAR_WIDTH</code> 1곳 변경으로 배치·단독 동시 10폭 (공유 상수 실측).
+  결정 후 U-4 착수 (배치 L3 bar-only + 단독 L3 S안 + B 글리프).</footer>
+</main>
+</body>
+</html>

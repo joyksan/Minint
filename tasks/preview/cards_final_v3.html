@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>카드 최종 v3 — L3 버튼 + L2 에러우측 (스크린샷 반영)</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:940px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:940px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; }
+  .frame800 { max-width:800px; border:1px dashed #414868; border-radius:4px; padding:8px; margin:10px 0 4px; }
+  .frame800 h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .ruler { color:#414868; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; } .sub2 { color:#565F89; }
+  .info { color:#b0b6bc; } .key { color:#e5c07b; } .tagyt { color:#FF5252; } .tagchz { color:#00E59A; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">CARD FINAL v3 / SCREENSHOT-BASED</div>
+  <h1>카드 최종 v3 <span class="accent">→</span> 버튼 L3행·에러 L2 우측</h1>
+  <p class="intro">스크린샷(실측) 반영: 태그 거터 + 격자선 유지, 4줄→3줄(L4 소멸).
+  L3 = bar + suffix + 버튼 우측끝. L2 우측 = 상태 메시지존 (failed 에러 / retry 카운트다운만, 평시 빔).
+  우측끝 100. 단독·배치 bar22 통일 (BAR_WIDTH 변경 없음) · 양끝 pct 생략.</p>
+  <div class="meta">
+    <span class="pill">우측 끝 <strong>100 고정</strong> (스크립트 검증 14/14줄)</span>
+    <span class="pill">단독 L3 최악(ETA) <strong>97</strong> · 배치 L3 <strong>59</strong> · L2 에러 <strong>95</strong></span>
+    <span class="pill">에러 초과 시 <strong>스펙절단·에러유지</strong> 규칙</span>
+  </div>
+
+  <h2>1. 단독 downloading + ETA (최악줄, 800px 프레임 + 자)</h2>
+  <div class="frame800"><h3>800px frame · ruler 100col</h3><div class="tui"><span class="ruler">         1         2         3         4         5         6         7         8         9        100
+1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890</span>
+<span class="tagyt">YOUTUBE   </span><span class="val">[Chill Beats] · Lo-fi 코딩 음악 24시간 플레이리스트</span>
+<span class="val">            </span><span class="res">▪ 1080p30 VOD AVC 4.1M · AAC 128k (137+140)</span>
+<span class="val">            </span><span class="bf">━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━</span><span class="val">  42% · 8.4M/s · 00:31 · </span><span class="dim">[BBBBBBBBBBB]</span><span class="val">   </span><span class="info">P | R | / | L | C | O | X</span></div></div>
+
+  <h2>2. 단독 failed — 에러는 L2 우측, L3는 빨강바 + tid</h2>
+  <div class="frame800"><h3>800px frame</h3><div class="tui"><span class="tagyt">YOUTUBE   </span><span class="val">[Studio 4SHOP] · 실패한 영상</span>
+<span class="val">            </span><span class="res">▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)</span><span class="val">     </span><span class="err"> · DL FAILED: HTTP Error 403: Forbidden</span>
+<span class="val">            </span><span class="err">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> · </span><span class="dim">[EEEEEEEEEEE]</span><span class="val">                         </span><span class="info">» | R | / | L | C | O | X</span></div></div>
+
+  <h2>3. 단독 retry — 카운트다운도 L2 우측 (L3는 빈 바)</h2>
+  <div class="frame800"><h3>800px frame</h3><div class="tui"><span class="tagyt">YOUTUBE   </span><span class="val">[Studio 4SHOP] · 실패한 영상</span>
+<span class="val">            </span><span class="res">▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)</span><span class="val">               </span><span class="warn"> · retry in 42s (attempt 2/3)</span>
+<span class="val">            </span><span class="be">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> · </span><span class="dim">[EEEEEEEEEEE]</span><span class="val">                         </span><span class="info">» | R | / | L | C | O | X</span></div></div>
+
+  <h2>4. 단독 상태별 (L1 동일)</h2>
+  <table><tr><th>상태</th><th>L2</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="val">            </span><span class="res">▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)</span></td><td class="tui"><span class="val">            </span><span class="dim">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> · ready · </span><span class="dim">[AAAAAAAAAAA]</span><span class="val">                 </span><span class="info">» | R | / | L | C | O | X</span></td></tr>
+  <tr><td>paused 67%</td><td class="tui"><span class="val">            </span><span class="res">▪ 720p60 VOD VP9 2.1M · OPUS 128k (401+251)</span></td><td class="tui"><span class="val">            </span><span class="warn">━━━━━━━━━━━━━━━</span><span class="be">━━━━━━━</span><span class="val">  67% · paused · </span><span class="dim">[CCCCCCCCCCC]</span><span class="val">           </span><span class="info">» | R | / | L | C | O | X</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="val">            </span><span class="res">▪ 2160p60 VOD AV1 12M · OPUS 128k (401+251)</span></td><td class="tui"><span class="val">            </span><span class="bf">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> · finished (700.0 MB) · </span><span class="dim">[DDDDDDDDDDD]</span><span class="val">   </span><span class="info">» | R | / | L | C | O | X</span></td></tr>
+  <tr><td>live rec</td><td class="tui"><span class="val">            </span><span class="res">▪ 1080p LIVE AVC · AAC (1080p)</span></td><td class="tui"><span class="val">            </span><span class="be">━━━━━━</span><span class="bf">━━━━</span><span class="be">━━━━━━━━━━━━</span><span class="val"> · recording · </span><span class="dim">[xxx]</span><span class="val">                     </span><span class="info">P | R | / | L | C | O | X</span></td></tr>
+  </table>
+
+  <h2>5. 배치 downloading 59%</h2>
+  <div class="frame800"><h3>800px frame</h3><div class="tui"><span class="tagyt">YOUTUBE   </span><span class="lead">Lo-fi Playlist</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 3/4 · fin 2 fail 0 · 멤버 2</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━</span><span class="val">                                         </span><span class="info">P | R | / | L | C | O | X</span></div></div>
+
+  <h2>6. 배치 상태별</h2>
+  <table><tr><th>상태</th><th>L2</th><th>L3</th></tr>
+  <tr><td>paused</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 3/4 · fin 2 fail 0 · 멤버 2</span></td><td class="tui"><span class="val">            </span><span class="warn">━━━━━━━━━━━━━</span><span class="be">━━━━━━━━━</span><span class="val">                                         </span><span class="info">» | R | / | L | C | O | X</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 4 Videos · 0 selected</span><span class="val">                          </span><span class="err"> · BATCH FAILED: unavailable</span></td><td class="tui"><span class="val">            </span><span class="err">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val">                                         </span><span class="info">» | R | / | L | C | O | X</span></td></tr>
+  <tr><td>retry pulse</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 3/4 · fin 2 fail 0 · 멤버 2</span></td><td class="tui"><span class="val">            </span><span class="be">━━━</span><span class="warn">━━━━</span><span class="be">━━━━━━━━━━━━━━━</span><span class="val">                                         </span><span class="info">P | R | / | L | C | O | X</span></td></tr>
+  </table>
+
+  <h2>7. 폭 예산표 (우측끝 96)</h2>
+  <table><tr><th>줄</th><th>내용+버튼</th><th>판정</th></tr>
+  <tr><td>단독 L3 최악 (ETA)</td><td class="note">12+22+38+25 = 97</td><td class="note">여유 3 (800 실측 ~105)</td></tr>
+  <tr><td>단독 L3 live</td><td class="note">12+22+15+25 = 79</td><td class="note">여유 21 (바운스 현행 22 유지)</td></tr>
+  <tr><td>배치 L3 (22)</td><td class="note">12+22+25 = 59</td><td class="note">여유 41 (갯수 카운트가 정밀 담당)</td></tr>
+  <tr><td>L2 에러 typical</td><td class="note">12+44+37 = 95</td><td class="note">여유 1 — 초과 시 스펙절단·에러유지</td></tr>
+  <tr><td>L2 retry</td><td class="note">12+44+30 = 85</td><td class="note">여유 11</td></tr>
+  </table>
+  <footer>규칙 3종: ① L2 우측존은 failed 에러·retry 카운트다운만 (평시 빔).
+  ② 에러 초과 시 스펙을 … 절단, 에러는 최대 44자까지 유지(F12 원문).
+  ③ bar22 통일 — 상수 변경 없음. pct(단독)·갯수(배치)가 정밀 담당, 바는 glance용. 양끝 pct 생략.
+  결정 후 U-4 착수.</footer>
+</main>
+</body>
+</html>

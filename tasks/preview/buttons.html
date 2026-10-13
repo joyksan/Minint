@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>버튼 디자인 후보 — L4</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:900px; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:920px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; }
+  .card { background:#0d0d0d; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin:10px 0 4px; max-width:800px; }
+  .card h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; }
+  .info { color:#b0b6bc; } .keyblue { color:#7AA2F7; } .mint { color:#4ec9b0; }
+  .labdim { color:#808592; } .sep { color:#414868; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-alt { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">BUTTONS / L4</div>
+  <h1>버튼 디자인 후보 <span class="accent">→</span> 텍스트는 고정, 색·구분자만</h1>
+  <p class="intro">전제: QTextBrowser 텍스트 렌더 — CSS 버튼 불가. 클릭 zone은 문자 오프셋이라
+  토큰 문자열이 바뀌면 zone·테스트가 함께 바뀜. 라벨 매핑은 확정안 그대로
+  (<code>Start/Pause/Resume/Open/Retry · Retry · Dir · Log · Copy · Format/Pick/Save · Del</code>).
+  현행 색: 평시 <code>info #b0b6bc</code>, hover 민트 (<code>[x]</code>만 빨강), noop 딤.</p>
+
+  <h2>K-0. 라벨 단일색 <span class="badge b-keep">기준선 (확정안 L4-B)</span></h2>
+  <p class="sub">토큰 전체 <code>info</code> 단일. 텍스트 변경만, 색 로직 0.</p>
+  <table><tr><th>상태</th><th>L4</th></tr>
+  <tr><td>평시</td><td class="tui"><span class="info">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></td></tr>
+  <tr><td>hover [fmt]</td><td class="tui"><span class="info">[P] Pause [R] Retry [/] Dir [=] Log [url] Copy </span><span class="mint">[fmt] Format</span><span class="info"> [x] Del</span></td></tr>
+  <tr><td>noop 예 (ready의 [R])</td><td class="tui"><span class="info">[&gt;] Start </span><span class="labdim">[R] Retry</span><span class="info"> [/] Dir [=] Log [url] Copy [fmt] Format [x] Del</span></td></tr>
+  </table>
+
+  <h2>K-1a. 라벨 딤 (키만 살림) <span class="badge b-rec">추천</span></h2>
+  <p class="sub">텍스트 동일 — 키 <code>info</code>, 라벨만 <code>dim #808592</code>로.
+  새 hue 0, zone·문자열 단언·테스트 파급 0 (spans 분할만). hover는 현행대로 토큰 전체 민트.</p>
+  <div class="card"><h3>downloading, 평시</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="bf">━━━</span><span class="bh">╸</span><span class="be">━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span>
+<span class="val">            </span><span class="info">[P]</span> <span class="labdim">Pause</span><span class="info"> [R]</span> <span class="labdim">Retry</span><span class="info"> [/]</span> <span class="labdim">Dir</span><span class="info"> [=]</span> <span class="labdim">Log</span><span class="info"> [url]</span> <span class="labdim">Copy</span><span class="info"> [fmt]</span> <span class="labdim">Format</span><span class="info"> [x]</span> <span class="labdim">Del</span></div></div>
+  <table><tr><th>상태</th><th>L4</th></tr>
+  <tr><td>hover [x]</td><td class="tui"><span class="info">[P]</span> <span class="labdim">Pause</span><span class="info"> [R]</span> <span class="labdim">Retry</span><span class="info"> [/]</span> <span class="labdim">Dir</span><span class="info"> [=]</span> <span class="labdim">Log</span><span class="info"> [url]</span> <span class="labdim">Copy</span><span class="info"> [fmt]</span> <span class="labdim">Format</span> <span class="err">[x] Del</span></td></tr>
+  </table>
+
+  <h2>K-1b. 키 블루 강조 <span class="badge b-alt">대안</span></h2>
+  <p class="sub">키 <code>accent #7AA2F7</code> (링크 어포던스), 라벨 딤. 클릭 가능함이 가장 잘 읽힘.
+  대가: 카드에 파랑 1hue 추가 (KIND 태그 파랑과 동형 — 같은 "눌리는 것" 어휘라 충돌은 아님).
+  텍스트 동일이라 파급은 K-1a와 동일.</p>
+  <table><tr><th>상태</th><th>L4</th></tr>
+  <tr><td>평시</td><td class="tui"><span class="keyblue">[P]</span> <span class="labdim">Pause</span> <span class="keyblue">[R]</span> <span class="labdim">Retry</span> <span class="keyblue">[/]</span> <span class="labdim">Dir</span> <span class="keyblue">[=]</span> <span class="labdim">Log</span> <span class="keyblue">[url]</span> <span class="labdim">Copy</span> <span class="keyblue">[fmt]</span> <span class="labdim">Format</span> <span class="keyblue">[x]</span> <span class="labdim">Del</span></td></tr>
+  </table>
+
+  <h2>K-2. 콜론형 <span class="badge b-alt">대안 (문자열 변경)</span></h2>
+  <p class="sub">62자 — 최단. 터미널 네이티브 (<code>vim :w</code>류) 문법.
+  대가: 토글 <code>&gt;:Start</code>가 기호로 읽힘 + <code>[url]/[fmt]</code>는 단축키가 없는데
+  키인 척함 (클릭 전용을 키처럼 표기 — 정직성 위반). 문자열·zone·테스트 전부 변경.</p>
+  <table><tr><th>상태</th><th>L4</th></tr>
+  <tr><td>평시</td><td class="tui"><span class="info">P:Pause R:Retry /:Dir =:Log url:Copy fmt:Format x:Del</span></td></tr>
+  </table>
+
+  <h2>탈락안</h2>
+  <table><tr><th>안</th><th>탈락 사유</th></tr>
+  <tr><td>소문자 (<code>[p] pause</code>)</td><td class="note">하단 도움말 <code>P · R · X</code> 대문자와 불일치 — 같은 키 두 표기</td></tr>
+  <tr><td>〈〉·유니코드 괄호</td><td class="note">Cascadia 폭 검증 안 됨 + 클릭 zone 탐색문자 교체 (테스트 전부)</td></tr>
+  <tr><td><code>P/Pause</code> 슬래시형</td><td class="note"><code>/</code> 키와 충돌 — 파싱·가독 둘 다 사망</td></tr>
+  <tr><td>배경 반전 버튼</td><td class="note">QTextBrowser 텍스트라 배경 블록 = 테이블 공사. 7슬롯 × 상태 = 과잉</td></tr>
+  </table>
+
+  <h2>판정표</h2>
+  <table><tr><th>안</th><th>새 hue</th><th>문자열 변경</th><th>테스트 파급</th></tr>
+  <tr><td>K-0 단일색</td><td class="note">0</td><td class="note">유 (라벨 추가 시)</td><td class="note">M (문자열 단언 ~10건)</td></tr>
+  <tr><td>K-1a 라벨딤</td><td class="note"><strong>0</strong></td><td class="note">K-0과 동일 (색만 추가 분할)</td><td class="note">M (동일 — 색 단언 추가 없음)</td></tr>
+  <tr><td>K-1b 키블루</td><td class="note">1 (기존 accent 재사용)</td><td class="note">K-0과 동일</td><td class="note">M (동일)</td></tr>
+  <tr><td>K-2 콜론</td><td class="note">0</td><td class="note">대폭 (<code>&gt;:Start</code> 등)</td><td class="note">L (zone·클릭·호버 전부)</td></tr>
+  </table>
+  <footer>K-1a/b는 라벨 문자열 확정 시 따라가며, 색 분할만 얹는다 — 라벨 없이 단독 적용 불가.
+  hover·noop 규칙은 네 안 공통 유지. 결정 후 U-4에 합류.</footer>
+</main>
+</body>
+</html>

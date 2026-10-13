@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>카드 최종 통합안 v2 — 우측 버튼 + 800 하드핏</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:940px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:940px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; }
+  .card { background:#0d0d0d; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin:10px 0 4px; max-width:860px; }
+  .card h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .frame800 { max-width:800px; border:1px dashed #414868; border-radius:4px; padding:8px; margin:10px 0 4px; }
+  .frame800 h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .ruler { color:#414868; }
+  .bf { color:#E5E5E5; } .bh { color:#00D8B4; } .be { color:#383838; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; } .sub2 { color:#565F89; }
+  .info { color:#b0b6bc; } .key { color:#e5c07b; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-rec { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .note { color:var(--dim); font-size:11px; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+  code { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">CARD FINAL v2 / NO-TRUNCATE ASSUMED</div>
+  <h1>카드 최종 통합안 <span class="accent">→</span> 우측 버튼 + 800 하드핏</h1>
+  <p class="intro">가정: 버퍼·truncate 제거 → 잘림 표시(…) 없음, 넘치면 위젯 끝에서 클립(보이지도 눌리지도 않음).
+  그래서 800px 하드핏이 필수. 자(ruler) 100컬럼 기준 실측 폭 표기.
+  통합 결정: F키 정렬 · S-4 파이프(<code>» | R | / | L | C | O | X</code>) · <strong>R-3(L2 우측끝 고정 96)</strong> ·
+  B 글리프(헤드 진행시에만) · bar <strong>40 통일</strong> (W-2 64는 단독 suffix와 합해 106자로 불가 → W-1로 수렴).</p>
+  <div class="meta">
+    <span class="pill">카드 <strong>3줄</strong> (L4 소멸)</span>
+    <span class="pill">우측 끝 <strong>96 고정</strong> (L1 최대폭과 일치)</span>
+    <span class="pill">L2 내용 캡 <strong>59</strong> (96−12−25)</span>
+    <span class="pill">범례 <strong>1줄 (F키 행 하단 고정)</strong></span>
+  </div>
+
+  <h2>1. F키 + 범례</h2>
+  <table><tr><th></th><th>표기</th></tr>
+  <tr><td>F키</td><td class="tui"><span class="key">F1 Path</span> · <span class="key">F2 Open</span> · <span class="key">F3 Settings</span> · <span class="key">F12 Log</span></td></tr>
+  <tr><td>버튼 범례 (신규 1줄)</td><td class="tui"><span class="dim">»:Start P:Pause R:Retry /:Folder L:Log C:Copy O:Format X:Remove</span></td></tr>
+  </table>
+
+  <h2>2. 단독 카드 — downloading 37% (800px 프레임 + 자)</h2>
+  <div class="frame800"><h3>800px frame · ruler 100col</h3><div class="tui"><span class="ruler">         1         2         3         4         5         6         7         8         9        100
+1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890</span>
+<span class="dim">YOUTUBE   </span><span class="val">[Chill Beats] · Lo-fi 코딩 음악 24시간 플레이리스트…</span>
+<span class="val">            </span><span class="res">▪ 1080p30 VOD</span><span class="sdim"> · mp4 · aac 128k</span><span class="val">                             </span><span class="info">P | R | / | L | C | O | X</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━</span><span class="val">  37% · 12.4M/s · </span><span class="dim">[chill_001]</span></div></div>
+
+  <h2>3. 단독 카드 — 상태별 L2/L3 (L1 동일)</h2>
+  <table><tr><th>상태</th><th>L2 + 버튼</th><th>L3</th></tr>
+  <tr><td>ready</td><td class="tui"><span class="val">            </span><span class="res">▪ 1080p60</span><span class="sdim"> · mp4</span><span class="val">                                            </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="dim">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><span class="val">   0% · ready · </span><span class="dim">[id]</span></td></tr>
+  <tr><td>paused 45%</td><td class="tui"><span class="val">            </span><span class="res">▪ 1080p60</span><span class="sdim"> · hls</span><span class="val">                                            </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="warn">━━━━━━━━━━━━━━━━━━</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━</span><span class="val">  45% · paused · </span><span class="dim">[id]</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="val">            </span><span class="res">▪ 1920p24</span><span class="sdim"> · mp4</span><span class="val">                                            </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><span class="val"> 100% · done (14.2 MB) · </span><span class="dim">[id]</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="val">            </span><span class="res">▪ --</span><span class="sdim"> · unavailable</span><span class="val">                                         </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="err">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><span class="err"> · DL FAILED: unavailable · </span><span class="dim">[id]</span></td></tr>
+  <tr><td>retry</td><td class="tui"><span class="val">            </span><span class="res">▪ --</span><span class="sdim"> · unavailable</span><span class="val">                                         </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><span class="warn"> · retry in 42s (attempt 2/3) · </span><span class="dim">[id]</span></td></tr>
+  </table>
+
+  <h2>4. 배치 카드 — downloading 4/12 (800px 프레임)</h2>
+  <div class="frame800"><h3>800px frame</h3><div class="tui"><span class="lead">▪ PLAYLIST Lo-fi 모음 12선</span>
+<span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상 제목이 여기에…</span><span class="val">                 </span><span class="info">P | R | / | L | C | O | X</span>
+<span class="val">            </span><span class="bf">━━━━━━━━━━━━━━</span><span class="bh">╸</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━━━━</span></div></div>
+
+  <h2>5. 배치 카드 — 상태별</h2>
+  <table><tr><th>상태</th><th>L2 + 버튼</th><th>L3</th></tr>
+  <tr><td>paused</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상…</span><span class="val">                               </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="warn">━━━━━━━━━━━━━━━━━━</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━</span></td></tr>
+  <tr><td>done</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 12 Videos · 12 selected</span><span class="val">                       </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="bf">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></td></tr>
+  <tr><td>failed</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">▪ 12 Videos · 12 selected</span><span class="val">                       </span><span class="info">» | R | / | L | C | O | X</span></td><td class="tui"><span class="err">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span></td></tr>
+  <tr><td>retry f0/f3</td><td class="tui"><span class="val">            </span><span class="sub2">PLAYLIST   </span><span class="val">[4/12] 현재 영상…</span><span class="val">                               </span><span class="info">P | R | / | L | C | O | X</span></td><td class="tui"><span class="warn">━━━━━━━━━━━━━━━━━━</span><span class="be">━━━━━━━━━━━━━━━━━━━━━━</span><br><span class="be">━━━━━━</span><span class="warn">━━━━━━━━</span><span class="be">━━━━━━━━━━━━━━━━━━</span></td></tr>
+  </table>
+
+  <h2>6. 폭 예산표 (100컬럼 자 기준)</h2>
+  <table><tr><th>줄</th><th>폭</th><th>여유</th></tr>
+  <tr><td>L1 최대 (84 + 접두12)</td><td class="note">96</td><td class="note">4 — 그대로 (자 내)</td></tr>
+  <tr><td>R-3 L2 버튼 우측끝 고정</td><td class="note">96 (= L1 최대폭)</td><td class="note">0 — L2 내용 캡 59</td></tr>
+  <tr><td>단독 L3 (40 + suffix~29 + 접두12)</td><td class="note">~81</td><td class="note">19</td></tr>
+  <tr><td>배치 L3 (40 + 접두12)</td><td class="note">52</td><td class="note">48</td></tr>
+  <tr><td>범례 1줄</td><td class="note">~60</td><td class="note">40</td></tr>
+  </table>
+  <footer>no-truncate 하드핏 결과: W-2(64) 탈락 → 40 통일. L2 44 초과분은 버튼 전에 … 절단 유지
+  (문자열 레벨 cap — 렌더 clamp가 아니라 조판 예산). L4 코드·테스트는 삭제 쪽 정리.
+  결정 후 U-4 착수 (F키·범례·S-4·R-2·B40·bar-only 일괄).</footer>
+</main>
+</body>
+</html>
