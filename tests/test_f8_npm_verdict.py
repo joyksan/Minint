@@ -6,27 +6,17 @@ npm 무결성 규칙이 manifest 표와 `bundled_npm_ok()` 함수 두 곳에 살
 표에 일원화했으므로, 부활과 우회를 모두 막는다.
 """
 
-import ast
 from pathlib import Path
-
-_REPO = Path(__file__).resolve().parent.parent
-
-
-def _defined_functions(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {
-        n.name
-        for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
 
 
 class TestNoDuplicateNpmVerdict:
     """중복 판정 0건 — 정의도 재수출도 남지 않는다."""
 
     def test_definition_gone(self):
-        assert "bundled_npm_ok" not in _defined_functions(
-            _REPO / "minint/infra/node_provider_service.py"
+        import minint.infra.node_provider_service as node_provider
+
+        assert not hasattr(node_provider, "bundled_npm_ok"), (
+            "bundled_npm_ok 부활 — npm 판정은 manifest 표 단일 출처다"
         )
 
     def test_facade_reexport_gone(self):
