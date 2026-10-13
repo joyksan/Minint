@@ -604,3 +604,26 @@ uv run ruff check minint/ scripts/ tests/
 22. **C-10 triage 분기점**: 행위 전환이 답이 아닌 경우 — import-ban·spec·배치·paint·배선은
     정적 게이트로 유지 (실행 단언 불가·불필요). 무음 pass 54건은 teardown 정석으로 유지.
     sham = 행위 대체가능한데 텍스트 단언한 것만.
+23. **공유 main reset 증발 2회** (16:24·17:06, Phase R 등록 소실 → 재등록):
+    병렬 세션 `reset --hard`가 미커밋 todo를 쓸어감. untracked(M0 파일)는 생존.
+    → 작업 전 `git log` HEAD 확인 + 편집 후 즉시 커밋. 공유 브랜치 reset 금지.
+24. **stash todo 오염** (stash@{0}에 미커밋 todo 7줄混入):
+    → 복원 시 파일별 checkout, todo는 제외 (현재 todo가 상위호환인지 diff 확인).
+25. **M1 패치점 회귀漏れ** (cancel 4건 AttributeError):
+    라우팅 이동 후 `_DISPATCH_TABLE`만 보고 `disp._download_vod` 패치를 놓침.
+    → 이동 시 `patch(`/`monkeypatch`/`setattr` + 심볼 전수 grep. 테이블·함수·패치 3종.
+26. **edit 경계 실수 재발** (def줄 합침, 즉시 diff로 복원):
+    → #4 동형. edit 후 `git diff --stat` 즉시 확인은 생략 불가.
+27. **`ruff --fix` 전 baseline 대조**: stdin 방식(`git show HEAD:f | ruff --stdin-filename`)으로
+    신규/기존 분리. 기존 위반은 손대지 않음 (동봉 금지는 아니나 의도적일 때만).
+28. **live_recorder 중복 오판 기각**: TUI 슬롯줄(`is_progress`)은 dispatcher가
+    파일에서 제외 (`to_f12 = not is_progress`) — 별도 F12건이 유일 기록이라 정당.
+    → #9 동형. 지적 전 버스·생명주기 규칙과 먼저 대조.
+29. **보고서 문언 편차 선언** (Checkpoint `CHZ 0건` vs 표시 약칭 잔류):
+    문언-설계 충돌 시 intent(라우팅 심볼 0건) 기록·편차 선언 후 진행. 문자 그대로 강행 금지.
+30. **M0 계약 개정 2회** (download 서명·classify stub):
+    → 계약 개정 시 테스트·문서 동반 개정 + 커밋 메시지에 명시. stub는 흡수 마일스톤 기재.
+31. **발행점 가공 채널 오염** (E-1 캡이 F12까지 절단):
+    → 단일 msg 채널 가공은 TUI/F12/file 전 영향. 분리 필요시 이중 필드 (`tui_msg` 선례).
+32. **Qt+bus 테스트 flush 규칙**: publish 비동기라 `flush()+processEvents()` 후 단언.
+    없으면 StopIteration·텍스트 미반영 혼선 (Flaky 오인 금지).
