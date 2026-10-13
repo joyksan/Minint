@@ -29,8 +29,6 @@ def _fresh(monkeypatch, tmp_path, first_run: bool):
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(base))
     monkeypatch.setattr(updater, "is_first_run", lambda: first_run)
     updater._FIRST_RUN = None
-    updater._DEPS_INTEGRITY_CACHE["result"] = None
-    updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
 
     monkeypatch.setattr("minint.infra.ytdlp.binary.yt_dlp_path", lambda: None)
     monkeypatch.setattr("minint.infra.components_registry.ffmpeg_exe", lambda: None)

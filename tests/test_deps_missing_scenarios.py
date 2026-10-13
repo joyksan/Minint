@@ -34,8 +34,6 @@ def _clear_caches():
     모두 다루므로 매 케이스마다 리셋한다.
     """
     updater._FIRST_RUN = None
-    updater._DEPS_INTEGRITY_CACHE["result"] = None
-    updater._DEPS_INTEGRITY_CACHE["timestamp"] = 0.0
     import minint.infra.node_provider_service as nodep
     from minint.infra.ytdlp import inprocess
 

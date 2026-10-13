@@ -13,7 +13,6 @@ import json
 import os
 import shutil
 import subprocess
-import time
 import urllib.request
 
 from minint.core.diagnostics.raw_log_handler import log_f12_net
@@ -31,7 +30,7 @@ PACKAGES = [("ytdlp", "yt-dlp", "yt-dlp-nightly")]
 
 _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 
-# verify_deps_integrity 캐싱 — **제거했다** (ADR-019).
+# verify_deps_integrity 캐싱 — **제거済み** (ADR-019).
 #
 # [결함 — 실측 2026-09-30, 자가치유 매트릭스가 잡아냄]
 # 종전에 TTL 30초 캐시가 있었다. 목적은 "TUI 재그리기 지연 방지"였다.
@@ -45,8 +44,6 @@ _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 # 비용이 얼마였나 — 실측: 마커 판정만으로 1ms대. 캐시가 아끼던 것은
 # 측정 불가한 수준이었고, 대가는 heal 정지였다. 그래서 캐시를 없앤다.
 # 재사용이 필요하면 호출부가 결과를 **직접** 재사용하면 된다(§5 불변식).
-_DEPS_INTEGRITY_CACHE = {"timestamp": 0.0, "result": None}
-_DEPS_INTEGRITY_TTL = 0.0  # seconds — 무효화됨(과거 값의 잔재, 판정에 미사용)
 
 
 def startup_state():
@@ -568,11 +565,6 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
     해시·실행 검증은 `Verifier`가 **수급 직후** 1회 수행한다 —
     여기서 매 기동마다 하면 ffmpeg 21MB + node 113MB 읽기로 190ms 이상 든다.
     """
-    # 캐시 확인 — TTL 내면 캐시된 결과 반환 (중복 검증 방지)
-    now = time.time()
-    if _DEPS_INTEGRITY_CACHE["result"] is not None and (now - _DEPS_INTEGRITY_CACHE["timestamp"]) < _DEPS_INTEGRITY_TTL:
-        return _DEPS_INTEGRITY_CACHE["result"]
-
     from pathlib import Path
 
     from minint.infra import components_registry as components
@@ -691,9 +683,6 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         missing.append(f"bgutil (check error: {e})")
 
     result = (len(missing) == 0, missing)
-    # 캐시 저장
-    _DEPS_INTEGRITY_CACHE["timestamp"] = time.time()
-    _DEPS_INTEGRITY_CACHE["result"] = result
     return result
 
 
