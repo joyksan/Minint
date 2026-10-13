@@ -221,7 +221,7 @@ class ConciseLogConsole(LogBufferMixin, LogRenderMixin):
         #    비트리 일반 라인(pip 출력 등)은 예산 폭을 넘기면 여기서 wrap한다 —
         #    NoWrap 콘솔에서 화면 초과분이 가로로 흘러버리는 것을 방지.
         #    [리플로우] 렌더 시점 예산으로 msg를 잘라서 그린다 (원본은 버퍼 보존).
-        inserted = self._insert_clamped(
+        inserted = self._insert_lines(
             cursor, clean_msg, is_status, is_error, fg_color, bool(no_wrap), verdict,
             bool(verbatim), row_ids, spans, media_ref, line_spans, component_id,
         )

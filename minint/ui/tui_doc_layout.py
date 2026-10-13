@@ -122,7 +122,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         창을 줄이는 드래그 중 viewport 폭이 줄면 QTextLayout이 같은 블록에
         2줄 이상을 만들고, draw()가 후속 줄을 아래로 이어 그리면서 다음 행의
         TAG 영역과 겹쳐 글리프가 깨졌다(리사이즈 겹글리프 실측).
-        넘침분은 콘솔의 `_render_clamp`(… 절단)+reflow가 담당하므로,
+        넘침분은 위젯 끝 클립 + reflow가 담당하므로(E-3 렌더 절단 삭제),
         여기서 줄을 나누면 기하 계약(1 block = 1 row)이 깨진다.
         """
         layout = block.layout()
@@ -158,7 +158,7 @@ class TuiTextDocumentLayout(QAbstractTextDocumentLayout):
         [단일 줄] 블록당 첫 줄만 그린다. _layout_lines의 NoWrap으로
         항상 1줄이지만, 명시적 줄구분자(U+2028) 포함 텍스트 등 예외적
         후속 줄이 다음 행을 덮쓰는 것을 원천 차단한다(겹글리프 방어).
-        넘침분 표시는 콘솔 `_render_clamp`(… 절단)의 몫이다.
+        넘침분은 위젯 끝에서 클립된다(E-3) — 초과분은 발행점 캡(E-1)의 몫이다.
         """
         doc = self._doc
         if doc is None or doc.isEmpty():

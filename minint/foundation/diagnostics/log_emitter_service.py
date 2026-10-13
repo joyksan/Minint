@@ -115,7 +115,7 @@ def _flow_lines(line, no_wrap=False):
     """라인 분할 규칙 — Single-Line TUI는 wrap하지 않는다.
 
     *  no_wrap=True(LogEvent 경유 컬럼/프리포맷 라인): 그대로 한 줄 —
-       예산 초과분은 ConciseLogConsole._render_clamp가 '…'로 절단한다.
+       예산 초과분은 발행점 캡(E-1)이 '…'로 절단한다 (E-3 렌더 절단 삭제).
        (트리 조판 줄은 자식 줄 예산 산정용으로 내부 wrap 유지)
     *  no_wrap=False(큐 호환 bare 문자열·yt-dlp/pip 출력 등 비트리 일반
        라인): 예산 폭으로 wrap한다.

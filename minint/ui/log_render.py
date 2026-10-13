@@ -8,7 +8,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QTextBlockUserData, QTextCharFormat
 
 from minint.foundation.diagnostics.log_emitter_service import _flow_lines
-from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
 from minint.ui.theme import (
     LOG_COLOR_ACCENT,
     LOG_COLOR_BAR_EMPTY,
@@ -41,7 +41,6 @@ from minint.ui.theme import (
     LOG_COLOR_WARN,
 )
 
-RIGHT_PADDING_PX = 20  # 픽셀 기반 절단 시 viewport 우측에 남기는 가독성 여백 (한글 1자 너비)
 
 class _VerbatimMark(QTextBlockUserData):
     """완성 조판 블록 표시 — 그리드 오버레이가 덕타이핑으로 읽는다.
@@ -85,7 +84,7 @@ class LogRenderMixin:
         """
         if e.get("is_separator"):
             return 0
-        return self._insert_clamped(
+        return self._insert_lines(
             cursor, e["msg"], e.get("is_status", False), e.get("is_error", False),
             e.get("fg_color"), e.get("no_wrap", False), e.get("verdict"),
             bool(e.get("verbatim", False)), e.get("row_ids"), e.get("spans"),
@@ -93,67 +92,23 @@ class LogRenderMixin:
             mark=mark,
         )
 
-    def _render_clamp(self, line):
-        """렌더 시점 절단 — 헤더는 두고 msg만 viewport 우측까지 픽셀 정렬.
-
-        원본(msg 전체)은 _buffer에 보존되고, 이 함수는 화면 표시만
-        viewport 픽셀 폭에 맞춰 **오른쪽을** 자른다. 핵심은 display_width
-        (east_asian_width 기반 문자 단위 추정)가 아니라 fontMetrics의
-        horizontalAdvance로 *실제 픽셀 폭*을 재는 것이다 — Cascadia Mono는
-        한글 2칸·latin 1칸이 섞여 있고, 문자 단위 추론만으로는 짤림 위치가
-        들쭉날쭉해진다. 픽셀 단위 절단으로 한영 혼용에 무관하게 viewport
-        우측에서 일정하게 끝난다.
-
-        [잘리는 건 msg의 오른쪽뿐이다] 헤더는 컬럼 앵커라 절대 자르지 않고,
-        잘림 표시 `…`도 **끝**에 붙인다 — 잘린 것이 오른쪽이므로 표시도
-        오른쪽에 있어야 화면이 거짓말하지 않는다(→ _truncate_tail).
-
-        우측에는 RIGHT_PADDING_PX 만큼 가독성 여백을 남긴다 — 글자
-        가장자리가 프레임에 붙는 것을 막아 위 압박감을 줄인다.
-        """
-        fm = self.te.fontMetrics()
-        viewport_px = self.te.viewport().width()
-        if viewport_px <= 0:
-            # 위젯이 아직 실측되지 않은 시점(초기화 직후) — 보수적으로 원본 유지
-            return line
-        # [헤더 경계는 문자 수로 확정한다 — 여기서 하드코딩이 맞다]
-        # 헤더는 5+3+5+3+5 = **21자 고정폭**이고 그 값은 core가 단독 소유한다
-        # (core/log_event.TUI_HEADER_CHARS). 같은 값이 필요한 곳이 세 군데다:
-        #   - core/log_emitter._blank_header() : 헤더를 공백으로 지우되 폭은 유지
-        #   - ui/tui_grid.py                  : QPainter가 그리는 세로 열 경계
-        #   - 여기                            : 헤더/msg 경계
-        # [v4.0.0][13] 타임스탬프 제거 — 종전 11+5+3+5+3+5 = 32자였다.
-        # v3.13.0이 구분자 글리프 '│'를 공백 TUI_COLUMN_GAP(3)으로 바꿔서
-        # **헤더를 찾을 문자열(" │ ")이 더 이상 존재하지 않는다.** 그래서
-        # rpartition(" │ ")은 매칭에 실패하고, 헤더가 msg로 밀려 통째로 잘린다.
-        # 헤더는 4컬럼 배치의 앵커이므로 이건 화면 배치 전체가 무너지는 결함이다.
-        prefix_end = TUI_HEADER_CHARS + TUI_COLUMN_GAP
-        if len(line) <= prefix_end:
-            # 헤더만 있는 라인(MSG 없음) — 통째로 자른다
-            return _truncate_tail(line, viewport_px - RIGHT_PADDING_PX, fm)
-        head = line[:TUI_HEADER_CHARS]
-        gap = line[TUI_HEADER_CHARS:prefix_end]
-        # 예산은 헤더+구분 슬롯까지의 **실측 폭**으로 뺀다. 헤더가 앵커라
-        # msg가 줄어드는 것은 괜찮고, 헤더가 잘리는 것은 안 된다.
-        prefix_px = fm.horizontalAdvance(head + gap)
-        msg_budget_px = viewport_px - prefix_px - RIGHT_PADDING_PX
-        return head + gap + _truncate_tail(line[prefix_end:], msg_budget_px, fm)
-
-    def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                        verdict=None, verbatim=False, row_ids=None, spans=None,
-                        media_ref: str | None = None, line_spans=None,
-                        component_id: str | None = None, mark: bool = True):
-        """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
+    def _insert_lines(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
+                      verdict=None, verbatim=False, row_ids=None, spans=None,
+                      media_ref: str | None = None, line_spans=None,
+                      component_id: str | None = None, mark: bool = True):
+        """한 로그(다중 줄 허용)를 그대로 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
         no_wrap 플래그를 _flow_lines에 그대로 전달한다.
         [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
+        [E-3] 렌더 클램프 삭제 — 초과분은 발행점 캡(E-1)이 맡고, 나머지는
+        위젯 끝에서 클립된다. spans는 줄과 1:1이라 fit이 필요 없다.
         [verbatim] 완성 조판 블록이면 색·구조 추론을 건너뛰고 중립색으로 찍으며,
         삽입 블록에 표시를 남겨 그리드 오버레이가 건너뛰게 한다.
         [row_ids] 삽입 줄과 1:1 대응하는 행 번호 (pick 표 클릭 매핑용).
         wrap 등으로 개수가 어긋나면 무시한다.
         [line_spans] 줄별 [(텍스트, 역할)] — pick 표 선택 구간 민트용.
-        lines와 1:1. 클램프 절단과 어긋나면 그 줄은 중립으로 둔다.
+        lines와 1:1이다.
         """
         inserted = 0
         lines = msg.split("\n")
@@ -171,17 +126,13 @@ class LogRenderMixin:
                     except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
                         pass
                 inserted += 1
-                line = self._render_clamp(line)
                 seg = (line_spans[li] if line_spans is not None
                        and li < len(line_spans) else None)
                 li += 1
-                fitted, ell = _fit_spans(seg, line) if seg is not None else (None, False)
-                if fitted is not None:
+                if seg is not None:
                     # [U18] 줄별 구간 색 — 좌우 선택을 따로 칠한다.
-                    for text, color in _spans_to_segments(fitted):
+                    for text, color in _spans_to_segments(seg):
                         self._insert_text(cursor, text, color)
-                    if ell:
-                        self._insert_text(cursor, "…", LOG_COLOR_VALUE)
                 elif verbatim:
                     # [U14] 선택행 민트 — line_spans 없는 구 경로 폴백.
                     color = (LOG_COLOR_ACCENT if line.startswith("> ")
@@ -229,58 +180,6 @@ class LogRenderMixin:
         fmt.setFont(self.te.font())
         fmt.setForeground(QColor(color))
         cursor.insertText(text, fmt)
-
-def _truncate_tail(text, budget_px, fm):
-    """msg를 **오른쪽에서** 자른다 — 앞(컬럼 앵커)은 절대 자르지 않는다.
-
-    [방향 — 레거시가 맞다] 잘리는 것은 **끝(tail)** 이고 `…`도 **끝**에
-    붙는다. 0aff1be가 "시간이 거꾸로 흐르지 않는다"는 이유로 앞자르기를
-    도입했지만, 그것은 잘린 방향과 표시 위치가 어긋난 계약이었다.
-      1. **컬럼 정렬**: 헤더가 고정폭이라 앞부분이 앵커다. 앞을 자르면
-         STAGE/STATUS/SCOPE 열이 밀려 TuiGridOverlay의 세로줄과
-         format_tree_item의 콜론 정렬이 깨진다.
-      2. **F12가 원문 창고**: 잘린 오른쪽은 §12-47에 따라 F12에서 전량
-         읽을 수 있다. TUI 한 줄에 다 담으려 하지 않아도 된다.
-    [한계 — 명시] 로그에서 오류 원인은 줄 끝에 온다
-    (`ERROR: connection refused at 10.0.0.5:5432`). 오른쪽을 자르면 그 원인은
-    TUI에 안 보인다. 이건 방향을 뒤집어 고치는 게 아니라 1줄 규격의 본질적
-    한계다 — 중간 생략 표기는 2줄을 요구하고, F12가 그 해법이다.
-
-    [폭 측정] fontMetrics.horizontalAdvance로 **실제 픽셀 폭**을 잰다 —
-    한글 2칸/latin 1칸이 섞여 있어 문자 수로 추론하면 짤림 위치가
-    들쭉날쭉해진다.
-
-    [v3.13.0 perf] O(N²) → O(N).
-      이전 구현은 문자 1개마다 `"".join(out) + ch + "…"`로 문자열을 새로
-      만들어 처음부터 다시 재었다(실측 17,884µs). 이제는 글자별 폭을 누적해
-      한 번만 훑고(530µs), 힌팅 오차만큼만 뒤에서 되돌린다.
-    """
-    if budget_px <= 0:
-        return ""
-    ellipsis_px = fm.horizontalAdvance("…")
-    if budget_px <= ellipsis_px:
-        return "…"
-    # [레거시 대비 개선] 전체가 들어가면 `…` 없이 원문을 그대로 보여준다.
-    # 레거시는 매 문자마다 "지금까지 + ch + …"를 재다가 잘리면 잘린 줄에도
-    # `…`를 붙였다 — 한 글자도 못 보인 빈_tail에 '잘림'을 표시한 셈이다.
-    # 측정을 한 번만 하므로 평상시(대부분의 로그) 비용도 O(1)이다.
-    if fm.horizontalAdvance(text) <= budget_px:
-        return text
-
-    limit = budget_px - ellipsis_px
-    out, w = [], 0
-    for ch in text:
-        cw = fm.horizontalAdvance(ch)
-        if w + cw > limit:
-            break
-        out.append(ch)
-        w += cw
-    # [가법 보정] 글자별 폭의 합이 실제 advance와 정확히 같지 않다(힌팅).
-    # 실측: 합 567px vs 실제 574px. 초과분만 뒤에서 되돌린다 — 보통 0~2회.
-    while out and fm.horizontalAdvance("".join(out) + "…") > budget_px:
-        out.pop()
-    result = "".join(out)
-    return result + "…" if result else "…"
 
 
 def _dim_hex(hex_color: str, factor: float = 0.5) -> str:
@@ -357,31 +256,6 @@ def _spans_to_segments(spans):
     return [(text, _role_color(role)) for text, role in spans if text]
 
 
-def _fit_spans(seg, line):
-    """spans를 클램프된 줄에 맞춘다 — returns (spans|None, ellipsis?).
-
-    [왜 필요한가] 줄별 spans는 발행 시점 전체 폭으로 조판되지만,
-    `_render_clamp`가 뷰포트 예산에서 꼬리를 `…`로 자를 수 있다.
-    그대로 두면 줄과 어긋나 색이 통째로 틀어지므로, 보이는 만큼만
-    잘라낸다. 끝내 맞지 않으면 None (중립 폴백).
-    """
-    joined = "".join(t for t, _r in seg)
-    if joined == line:
-        return seg, False
-    if line.endswith("…") and joined.startswith(line[:-1]):
-        keep = len(line) - 1
-        out, n = [], 0
-        for text, role in seg:
-            if n + len(text) <= keep:
-                out.append((text, role))
-                n += len(text)
-            else:
-                if n < keep:
-                    out.append((text[:keep - n], role))
-                break
-        return out, True
-    return None, False
-
 
 def _line_segments(line, is_error, is_status=False, verdict=None, spans=None):
     """간결 로그 한 줄의 색 위계 — 구조는 딤, 값은 화이트, 상태만 액센트.
@@ -443,8 +317,8 @@ def _log_line_segments(line, verdict=None):
 
     [_status_field() 삭제] STATUS 슬롯([8:13])을 잘라 태그를 읽던 함수가
     함께 제거됐다. 그 슬롯 자체는 계약이다 — TuiGridOverlay가 그 x좌표에
-    세로줄을 그리고 _render_clamp()가 21자로 헤더를 자른다. **위치 계약은
-    남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
+    세로줄을 그린다. **위치 계약은 남기고, 거기서 값을 읽어 판정하던 것만 없앴다.**
+    [E-3] 렌더 클램프도 삭제 — 초과분은 발행점 캡(E-1)이 자른다.
 
     [verdict가 None인 경우] 판정 정보가 이 지점에 오기 전(경량 문자열 경로)
     이다. 그때는 **중립 색으로 두고 태그 문자열로 색을 추정하지 않는다.**

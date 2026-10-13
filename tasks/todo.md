@@ -290,9 +290,9 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **E-2** 발행점 스로틀 (완료): VOD 틱 1Hz + 동내용 억제 + 하트비트 게이트内.
   ingestion(속도창)은 매 콜백 유지. live 펄스 10Hz 유지(단일 in-place 라인).
   실측: 5동시×10Hz×10s=505 hook → 게이지46+비트46 (구 1010, ~11×). 분석틱은 기존 1Hz 유지.
-- [ ] **E-3** 클램프·예산 삭제 (조건부): D-1 삭제는 E-1 선행 시 수용.
-  D-8 정적 56은 와이드 회귀 (현행 동적 `max(40,cols)`는 와이드 펼침용) —
-  1536px+ 스모크 추가 시에만 수용.
+- [x] **E-3** 클램프 삭제 (완료, D-1만): `_render_clamp`·`_truncate_tail`·`_fit_spans`·
+  `RIGHT_PADDING_PX` 삭제 + `_insert_lines` 직삽 + TestNoRenderTruncation.
+  D-8 정적56은 미수행 (동적 `max(40,cols)` 와이드 펼침 유지 — 회귀 방지).
 - [ ] **E-4'** 버퍼 삭제 picker 분리 (원안 D-2 기각·대체):
   로그 버퍼부 (`_buffer`·`_progress_lines`·reflow·collapse·tail 버퍼부)만 삭제.
   `replace/insert_after_component`는 picker 전용 primitives로 유지

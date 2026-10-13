@@ -528,136 +528,39 @@ class TestConsoleFrameRemoved:
 
 
 
-class TestTruncateTail:
-    """[v3.13.0] msg는 **오른쪽에서** 잘린다 — 헤더(컬럼 앵커)는 절대 안 잘린다.
-
-    [픽스처 규칙 — 중요] '│' 구분자가 들어간 라인은 구 형식이다.
-    지금 에미터가 내놓는 문자열에는 '│'가 없고 헤더는 공백 고정폭 8자(TAG)다.
-    그런 픽스처로 회귀 테스트를 쓰면 헤더 경계가 어긋나도 통과해버린다.
-    그래서 픽스처를 손으로 쓰지 않고 SSOT인 core.log_emitter.format_log_line로 만들어야 진짜를 잡는다.
-    """
+class TestNoRenderTruncation:
+    """E-3 렌더 절단 삭제 — 초과분은 발행점 캡(E-1)이 맡고 렌더는 그대로 둔다."""
 
     TITLE = ("[철도경전신문] · 역시전 개발, 우린 시작도 못하는 중요한 일, "
              "지금 시작해야 합니다 — 2026년 9월 28일")
-    ERR = ("analysis failed → ERROR: connection refused at "
-           "10.0.0.5:5432 (database down)")
 
     def _line(self, stage="ANAL", status="OK", scope="YT", msg=None):
         from minint.foundation.diagnostics.log_emitter_service import format_log_line
         return format_log_line(stage=stage, status=status, scope=scope,
                                msg=self.TITLE if msg is None else msg)
 
-    def _render(self, qapp, line, width=1000):
+    def _appended(self, qapp, line, width=1000):
+        from PySide6.QtWidgets import QTextEdit
+
         from minint.ui.log_console import ConciseLogConsole
         c = ConciseLogConsole(QTextEdit())
         c.te.resize(width, 400)
         qapp.processEvents()
-        return c._render_clamp(line)
-
-    def _fm(self):
-        from PySide6.QtGui import QFontMetrics
-
-        from minint.ui.theme import get_tui_font
-        return QFontMetrics(get_tui_font(10))
-
-    def test_header_is_never_cut_even_when_msg_is_huge(self, qapp):
-        """헤더 8자 + 구분 슬롯 3칸은 예산이 아무리 작아도 온전하다.
-
-        [BUG-7 회귀] 헤더 경계를 ' │ '로 찾으면 헤더가 msg로 밀려 통째로
-        잘린다. 헤더는 단일 TAG 앵커이므로 어떤 경우에도 잘리지 않아야 한다.
-        """
-        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
-        line = self._line(msg=self.TITLE * 20)
-        for width in (120, 300, 600, 1000):
-            out = self._render(qapp, line, width=width)
-            assert out[:TUI_HEADER_CHARS] == line[:TUI_HEADER_CHARS], (
-                f"헤더가 잘렸다 @{width}px: {out[:40]!r}"
-            )
-            assert (out[TUI_HEADER_CHARS:TUI_HEADER_CHARS + TUI_COLUMN_GAP]
-                    == " " * TUI_COLUMN_GAP), (
-                f"구분 슬롯 파괴 @{width}px: {out!r}"
-            )
-
-    def test_truncates_the_right_and_keeps_the_left(self, qapp):
-        """좁은 예산: **오른쪽**이 잘리고 `…`는 **끝**에 붙는다.
-
-        [0aff1be 회귀] 그 버전은 `reversed()`로 앞에서 잘라 `…`를 앞에
-        붙였다. 잘린 방향과 표시 위치가 어긋난 계약이다.
-        """
-        from minint.ui import log_console as LC
-        fm = self._fm()
-        msg = self.TITLE
-        out = LC._truncate_tail(msg, 200, fm)
-        assert out.startswith("[철도경전신문]"), f"왼쪽이 잘렸다: {out!r}"
-        assert out.endswith("…"), f"`…`가 끝이 아니다: {out!r}"
-        assert msg.startswith(out[:-1]), f"원본의 접두사가 아니다: {out!r}"
-        assert fm.horizontalAdvance(out) <= 200, (
-            f"예산 초과: {fm.horizontalAdvance(out)}px > 200px {out!r}"
-        )
-
-    def test_wide_budget_shows_original_without_ellipsis(self, qapp):
-        """전체가 예산 안이면 `…` 없이 원문 그대로 — '잘림'이 아니라 정직."""
-        from minint.ui import log_console as LC
-        fm = self._fm()
-        out = LC._truncate_tail(self.TITLE, 4000, fm)
-        assert out == self.TITLE, f"충분한 예산인데 변했다: {out!r}"
-        assert "…" not in out, f"충분한 예산인데 절단 표시가 있다: {out!r}"
-
-    def test_error_tail_is_cut_not_the_front(self, qapp):
-        """오류 원인은 줄 끝에 온다 — 오른쪽을 자르면 TUI에 안 보인다.
-
-        [한계 — 명시] 이건 방향을 뒤집어 고칠 문제가 아니라 1줄 규격의
-        본질적 한계다. 중간 생략 표기는 2줄을 요구하고, F12(§12-47)가
-        전문 창고다. TUI가 없는 정보를 만들어내지 않는 게 우선이다.
-        """
-        from minint.ui import log_console as LC
-        fm = self._fm()
-        out = LC._truncate_tail(self.ERR, 200, fm)
-        assert out.startswith("analysis failed"), f"왼쪽이 잘렸다: {out!r}"
-        assert "10.0.0.5:5432" not in out, (
-            f"오른쪽이 잘리지 않았다 (방향 뒤집힘): {out!r}"
-        )
-
-    def test_degenerate_budgets(self, qapp):
-        """예산이 0 이하거나 '…' 한 글자도 못 담으면 안전하게 물러난다."""
-        from minint.ui import log_console as LC
-        fm = self._fm()
-        assert LC._truncate_tail(self.TITLE, 0, fm) == ""
-        assert LC._truncate_tail(self.TITLE, -5, fm) == ""
-        assert LC._truncate_tail(self.TITLE, fm.horizontalAdvance("…"), fm) == "…"
-        assert LC._truncate_tail("", 500, fm) == ""
-
-    def test_short_line_is_not_truncated(self, qapp):
-        """예산 안의 짧은 줄에는 `…`가 붙지 않는다(잘림 아님)."""
-        line = self._line(stage="SYS", status="OK", scope="MAIN", msg="준비 완료")
-        out = self._render(qapp, line)
-        assert "…" not in out, f"짧은 줄이 잘렸다: {out!r}"
-        assert out == line, f"짧은 줄이 변했다: {out!r}"
-        assert "준비 완료" in out
-
-    def test_truncation_is_linear(self, qapp):
-        """[perf] O(N²) → O(N) 선형 누적.
-
-        이전 구현은 문자 1개마다 `"".join(out) + ch + "…"`로 문자열을 새로
-        만들어 처음부터 다시 재었다(O(N²)). 이제는 글자별 폭을 누적해 한 번만
-        훑고, 힌팅 오차만큼만 뒤에서 되돌린다.
-        """
-        import time
-
-        from minint.ui.log_console import ConciseLogConsole
-        c = ConciseLogConsole(QTextEdit())
-        c.te.resize(1200, 400)
+        c.append(line, is_status=False, no_wrap=True)
         qapp.processEvents()
-        big = self._line(msg=self.TITLE + "추가 본문 " * 40)
-        c._render_clamp(big)                     # 워밍
-        samples = []
-        for _ in range(3):
-            t0 = time.perf_counter()
-            for _ in range(200):
-                c._render_clamp(big)
-            samples.append((time.perf_counter() - t0) / 200 * 1e6)
-        med = sorted(samples)[1]
-        assert med < 1500, f"절단이 아직 느리다: {med:.0f} µs/op (기준 3,334)"
+        return c.te.toPlainText().replace("\u00a0", " ")
+
+    def test_long_line_passes_through_uncut(self, qapp):
+        """아무리 길어도 렌더가 자르지 않는다 — … 는 발행점 캡의 몫."""
+        line = self._line(msg=self.TITLE * 20)
+        doc = self._appended(qapp, line)
+        assert line in doc, f"장문이 렌더에서 잘렸다: {doc[-60:]!r}"
+
+    def test_short_line_unchanged(self, qapp):
+        line = self._line(stage="SYS", status="OK", scope="MAIN", msg="준비 완료")
+        doc = self._appended(qapp, line)
+        assert "…" not in doc, f"짧은 줄에 절단 표시: {doc!r}"
+        assert line in doc, f"짧은 줄이 변했다: {doc!r}"
 
 
 class TestStatusFlagIsDerived:
