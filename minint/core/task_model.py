@@ -236,3 +236,17 @@ class DownloadTask:
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "finished_at": self.finished_at.isoformat() if self.finished_at else None,
         }
+
+
+def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
+                   was_paused: bool = False) -> bool:
+    """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
+
+    중단 재개(abort→resume)·일시중지 계속(pause→resume) 또는 전패 실패
+    재시도(fail→retry)면 같은 슬롯을 제자리 갱신한다 (4줄 유지).
+    성공·스킵·부분실패 뒤는 새 배치다 —
+    스킵은 닫힌 것으로 보고 다음 Start가 새 줄을 낸다 (쌓임이 증거).
+    """
+    if last_key is None or key != last_key or seq != last_seq:
+        return False
+    return bool(was_aborted or was_failed or was_paused)
