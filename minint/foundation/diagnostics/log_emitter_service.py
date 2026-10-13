@@ -455,7 +455,8 @@ def format_log_line_for_event(event):
     scope = event.scope
     # [A10] TUI 텍스트는 spans 합으로 — action이 TUI에만 보인다.
     # F12/파일 경로는 msg를 직접 쓰므로 action이 없다(자기지시문 분리).
-    msg = event.msg
+    # [E-1b] TUI는 캡본, F12/파일은 msg 원문 — 동일 이벤트 이중 투영.
+    msg = event.tui_msg or event.msg
     spans = getattr(event, "spans", None)
     if spans:
         spans_text = "".join(t for t, _r in spans)
@@ -540,13 +541,13 @@ def emit_event(stage, status, scope="-", msg="", is_status=False, is_error=False
 
 
 def emit_dl(status, scope="", msg="", speed="", pct=None, bar_frac=None,
-            stage="DL", is_status=False, is_error=False):
+            stage="DL", is_status=False, is_error=False, tui_msg=""):
     """DL 진행률/완료 이벤트."""
     from minint.foundation.diagnostics.log_event import LogEvent  # lazy import
     return LogEvent(
         stage=stage, status=status, scope=scope, msg=msg,
         speed=speed, pct=pct, bar_frac=bar_frac,
-        is_status=is_status, is_error=is_error,
+        is_status=is_status, is_error=is_error, tui_msg=tui_msg,
     )
 
 

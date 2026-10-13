@@ -142,16 +142,21 @@ def format_live_session_summary(
     return f"{prefix} ({' '.join(parts)})"
 
 
-def _with_title(ctx, title, state: str) -> str:
-    """제목 부착 결론 — 멀티면 제목을 붙인다 (R-5b)."""
+def _with_title(ctx, title, state: str) -> tuple[str, str]:
+    """제목 부착 결론 — 멀티면 제목을 붙인다 (R-5b).
+
+    (원문, TUI 캡) 쌍 반환 — msg는 원문(F12/파일), tui_msg는 캡(TUI).
+    단일이면 제목 없이 state만 (쌍 동일).
+    """
     from minint.pipeline.progress_emitter_service import (
         _is_multi as _pe_is_multi,
     )
 
     if title and _pe_is_multi(ctx):
         # [E-1] 결론 내용 예산 84 (96 - 태그헤드 12) — 초과분 ….
-        return f"{cap_title(title, 84 - display_width(f' · {state}'))} · {state}"
-    return state
+        short = f"{cap_title(title, 84 - display_width(f' · {state}'))} · {state}"
+        return f"{title} · {state}", short
+    return state, state
 
 
 def _report_failed_targets(ctx, total, failed_targets) -> None:
@@ -271,10 +276,11 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
                 _rate = 0.0
             _ab = _live_abort_event(ctx, _rate)
         else:
+            _wt_full, _wt_tui = _with_title(ctx, _title, "user canceled")
             _ab = emit_dl(
                 status="ABORT",
                 scope=platform_of_ctx(ctx),
-                msg=_with_title(ctx, _title, "user canceled"),
+                msg=_wt_full, tui_msg=_wt_tui,
                 speed=_speed,
                 pct=_last_pct,
                 bar_frac=_frac,
@@ -315,10 +321,11 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
             )
             _pz.is_continuation = True
         else:
+            _wt_full, _wt_tui = _with_title(ctx, _title, "paused")
             _pz = emit_dl(
                 status="RUN",
                 scope=platform_of_ctx(ctx),
-                msg=_with_title(ctx, _title, "paused"),
+                msg=_wt_full, tui_msg=_wt_tui,
                 speed=_speed,
                 pct=_last_pct,
                 bar_frac=_frac,
@@ -367,10 +374,11 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
             )
             _er.is_continuation = True
         else:
+            _wt_full, _wt_tui = _with_title(ctx, _title, _summary)
             _er = emit_dl(
                 status="FAIL",
                 scope=platform_of_ctx(ctx),
-                msg=_with_title(ctx, _title, _summary),
+                msg=_wt_full, tui_msg=_wt_tui,
                 speed=_speed,
                 pct=_last_pct,
                 bar_frac=_frac,

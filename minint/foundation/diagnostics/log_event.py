@@ -85,6 +85,9 @@ class LogEvent:
     # F12 원문이 뒤섞였다. 값은 필드로만 전달한다 (pct/speed/bar_frac와 동일).
     nm: str = ""
     msg: str = ""
+    # [E-1b] TUI 표시용 msg — 빈 문자열이면 msg 사용. F12/파일은 msg 원문.
+    # _with_title이 (원문, 캡) 쌍으로 발행한다. spans와 동시 사용 금지 (현 발행처 0건).
+    tui_msg: str = ""
     is_status: bool = False
     is_error: bool = False
     # [P3-17] 상세 원문 — TUI용 msg와 **분리**되어,F12 보존용으로 실린다.
