@@ -94,7 +94,7 @@ class TuiGridOverlay:
         #   idx 9-11  "   "  ← 슬롯 1, 선은 idx 10
         #   idx 12+   MSG
         # 헤더가 전부 ASCII라 뒤에 어떤 글리프가 오든 이 경계는 고정이다.
-        from minint.core.diagnostics.log_event import TUI_COLUMN_WIDTH
+        from minint.foundation.diagnostics.log_event import TUI_COLUMN_WIDTH
         xs = []
         idx = 0
         for _ in range(self.column_count):

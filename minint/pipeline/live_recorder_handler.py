@@ -16,14 +16,14 @@ import threading
 import time
 from contextlib import suppress
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.media import (
-    cleanup_temp_files,
     format_bytes,
 )
-from minint.core.site_detector import platform_of_ctx
-from minint.core.text_parser import (
+from minint.foundation.file_utils import cleanup_temp_files
+from minint.foundation.site_detector import platform_of_ctx
+from minint.foundation.text_parser import (
     _FILENAME_STEM_BUDGET,
     fit_filename_stem,
     get_filename_template,
@@ -533,7 +533,7 @@ def _live_tick_event(ctx, fname: str, rate: float, step: int):
     - 속도: _log_speed (8폭 우측 정렬)
     - 상태: 'recording' 단일 표기 (제목은 상단 1행에 이미 존재하므로 중복 배제)
     """
-    from minint.core.diagnostics.log_emitter_service import (
+    from minint.foundation.diagnostics.log_emitter_service import (
         _log_speed,
         make_bouncing_bar,
     )
@@ -562,7 +562,7 @@ def _live_abort_event(ctx, rate: float = 0.0):
     재시작 근거(펄스)가 사라진다. 마지막 스텝의 바운스를 그대로
     두고 상태만 바꾼다 — 재시작 틱이 같은 슬롯을 다시 굴린다.
     """
-    from minint.core.diagnostics.log_emitter_service import (
+    from minint.foundation.diagnostics.log_emitter_service import (
         make_bouncing_bar,
     )
 
@@ -699,7 +699,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
         # 매 ffmpeg 로그마다 UnboundLocalError가 나 stderr가 통째로 유실됐다.
         # 모듈 전역 raw_log(21줄)를 그대로 쓰도록 지역 import를 제거한다.
         # [U20] TUI 홍수 차단 — stderr는 F12/파일에만. TUI는 펄스 슬롯 한 줄.
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         for raw in iter(proc.stderr.readline, b""):
             if raw:
                 try:
@@ -838,8 +838,8 @@ def _try_watchdog_heartbeat(ctx, last_heartbeat_time):
             try:
                 wd.heartbeat()
             except Exception as e:  # noqa: BLE001 — 개별 워치독 하트비트 실패는 raw 버스 기록
-                from minint.core.diagnostics import raw_log_handler as raw_log
-                from minint.core.diagnostics.log_emitter_service import (
+                from minint.foundation.diagnostics import raw_log_handler as raw_log
+                from minint.foundation.diagnostics.log_emitter_service import (
                     emit_error_standard,
                 )
                 raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_try_watchdog_heartbeat error", f"{type(e).__name__}: {e}"), to_tui=False)

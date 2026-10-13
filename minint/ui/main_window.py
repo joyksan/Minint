@@ -35,19 +35,19 @@ from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
-from minint.core import config
+from minint.foundation import config
 from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
-from minint.core.diagnostics import (
+from minint.foundation.diagnostics import (
     error_log_handler as log_error,
 )
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics import (
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import (
     log_history,
 )
-from minint.core.diagnostics import (
+from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
 from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
@@ -742,7 +742,7 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001, S110 — 추적분 정리 실패 무시
             pass
         try:
-            from minint.core.diagnostics import raw_log_handler as raw_log
+            from minint.foundation.diagnostics import raw_log_handler as raw_log
             from minint.infra.pot_server_service import reap_bgutil_orphans
 
             reap_bgutil_orphans(
@@ -755,8 +755,8 @@ class MainWindow(QMainWindow):
             # [A5] 파일 + 버스(audit_only) 병행 — 종료 경로는 버스가 살아있어
             # (shutdown은 closeEvent 말미) F12 추적이 끊기지 않는다.
             try:
-                from minint.core.diagnostics import log_history
-                from minint.core.diagnostics.log_event import LogEvent
+                from minint.foundation.diagnostics import log_history
+                from minint.foundation.diagnostics.log_event import LogEvent
 
                 log_history.log(
                     f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
@@ -1624,7 +1624,7 @@ class MainWindow(QMainWindow):
             # 호출되면 `Signal source has been deleted`가 터진다. 소멸 중
             # C++ 경합과 겹치면 fail-fast로 번질 수 있어 여기서 끊는다.
             try:
-                from minint.core.diagnostics import raw_log_handler as _raw
+                from minint.foundation.diagnostics import raw_log_handler as _raw
 
                 _bridge = getattr(self, "_gui_bridge", None)
                 if _bridge is not None:
@@ -1836,7 +1836,7 @@ class MainWindow(QMainWindow):
             url = self.action_bar.url_input.text().strip()
         if not url:
             return ""
-        from minint.core.site_detector import _dl_platform, _short_platform
+        from minint.foundation.site_detector import _dl_platform, _short_platform
         u = url.split()[0].lower() if url else ""
         if "chzzk.naver.com" in u:
             return "CHZ"
@@ -2080,8 +2080,8 @@ class MainWindow(QMainWindow):
         stale_only면 재검사 대상행만 (`_stale_enrich_rows`) — [R] 연쇄용.
         _after가 있으면 완료 후 1회 호출한다 (재시작 연쇄).
         """
-        from minint.core.diagnostics import log_emitter_service as _le
-        from minint.core.diagnostics import raw_log_handler as _raw
+        from minint.foundation.diagnostics import log_emitter_service as _le
+        from minint.foundation.diagnostics import raw_log_handler as _raw
 
         tm = getattr(self, "task_manager", None)
         batch = tm.get_batch(batch_id) if tm is not None else None
@@ -2704,7 +2704,7 @@ class MainWindow(QMainWindow):
             # [이중 기동 차단 — 실측] 대기 중 수동 시작이면 보류분은 폐기한다.
             # 현재 다운로드가 우선이고, 옛 타겟 발화는 좀비 워커를 낳는다.
             try:
-                from minint.core.diagnostics.log_event import LogEvent
+                from minint.foundation.diagnostics.log_event import LogEvent
 
                 raw_log.raw(
                     "dl",

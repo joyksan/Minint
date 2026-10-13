@@ -75,8 +75,8 @@ def probe_server(host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=1.5) -> ProbeResu
             return ProbeResult(False, ProbeState.DOWN)
     except Exception as e:  # noqa: BLE001 — 그 외 probe 예외는 raw 버스 로깅 후 down
         # [Silent fallback 제거] 예외를 삼키지 않고 로그 후 down 반환
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         raw_log.raw("POT", emit_error_standard("POT", "POT", "probe_server error", f"{type(e).__name__}: {e}"), to_tui=False)
         return ProbeResult(False, ProbeState.DOWN, f"error: {type(e).__name__}")
 

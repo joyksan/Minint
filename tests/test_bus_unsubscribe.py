@@ -17,7 +17,7 @@ def test_main_window_unsubscribes_on_destroy(qapp):
     bus = bus_mod.get_bus()
     before = dict(bus.subscriber_counts)
     before_disp = bus._dispatcher
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     def _raw_counts():
         d = raw_mod._dispatcher

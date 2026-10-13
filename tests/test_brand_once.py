@@ -6,11 +6,11 @@ is_continuation 선언으로 TAG를 비운다 (렌더 추론 금지 — 발행�
 F12/파일 토큰은 영향 없이 scope를 유지한다.
 """
 
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     f12_token,
     format_log_line_for_event,
 )
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def _line(**kw):

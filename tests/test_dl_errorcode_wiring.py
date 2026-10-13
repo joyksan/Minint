@@ -1,7 +1,7 @@
 """DL 경로 ErrorCode 배선 테스트 — failed_targets가 AnalysisError를 들고 finalizer가 code로 분기."""
 from types import SimpleNamespace
 
-from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode, classify
+from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode, classify
 from minint.pipeline.finalizer_handler import finalize
 from minint.pipeline.target_downloader.error import _emit_error_log
 
@@ -165,7 +165,7 @@ class TestRetryableUsesCodes:
         최종 줄이 generic한 "download failed"가 됐다. 정상 경로에선
         "bot check → retry with PO token"이 나간다.
         """
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             ErrorCode,
             classify,
         )
@@ -218,7 +218,7 @@ class TestPrivateSplit:
     """[T-14] 비공개 단독 코드 — 삭제 뭉뚱그림과 분리."""
 
     def test_private_vs_deleted(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             ErrorCode,
             classify,
         )
@@ -230,7 +230,7 @@ class TestPrivateSplit:
         assert classify("This video has been removed").code is ErrorCode.UNAVAILABLE
 
     def test_private_summary_and_guidance(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             GUIDANCE_ONLY_CODES,
             ErrorCode,
             classify,

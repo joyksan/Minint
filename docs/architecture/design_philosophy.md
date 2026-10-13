@@ -11,23 +11,31 @@
 
 ## 1. 계층 경계 및 의존성 격리
 
-### 1.1 6대 계층 단방향 흐름
+### 1.1 7대 계층 단방향 흐름 (W-16 foundation 승격)
 
 ```
 UI (ui/) → Control (control/) → Workers (workers/)
          → Pipeline (pipeline/) → Core (core/) → Infra (infra/)
+                                                        ↘ 모두 ↓
+                                              Foundation (foundation/)
 ```
 
-이 흐름은 **데이터 흐름이 아니라 허용 의존성 방향**이다.  
+이 흐름은 **데이터 흐름이 아니라 허용 의존성 방향**이다.
 하위 계층은 상위 계층을 절대 import하지 않는다.
+
+[foundation] logging·설정·경로·플랫폼감별·문자열 소품은 어느 계층도
+소유하지 않는 최하 기반이다. 전 계층이 하향 참조한다.
+`diagnostics/`·`config`·`text_parser`·`speed_window`·`site_detector`·
+`file_utils`가 `core/`에서 여기로 왔다 (W-16) — `core/` 순수성은
+`cookies.py` lazy 1건만 남고 회복됐다 (chzzk 체인, 별도 해소 예정).
 
 | 계층 | 허용 의존 | 금지 의존 |
 | :--- | :--- | :--- |
-| `core/` | `core/` 내부 · stdlib | `infra/` `control/` `pipeline/` `ui/` `workers/` |
-| `infra/` | `core/` `infra/` · stdlib · 외부 패키지 | `ui/` `workers/` |
-| `control/` | `core/` `infra/` `control/` · PySide6 | `ui/` |
-| `pipeline/` | `core/` `infra/` `pipeline/` | `ui/` `workers/` |
-| `workers/` | `core/` `infra/` `pipeline/` · PySide6(Qt) | `ui/` 위젯 직접 접근 |
+| `core/` | `core/` 내부 · `foundation/` · stdlib | `infra/` `control/` `pipeline/` `ui/` `workers/` |
+| `infra/` | `foundation/` `infra/` · stdlib · 외부 패키지 | `core/` `ui/` `workers/` |
+| `control/` | `core/` `infra/` `foundation/` `control/` · PySide6 | `ui/` |
+| `pipeline/` | `core/` `infra/` `foundation/` `pipeline/` | `ui/` `workers/` |
+| `workers/` | `core/` `infra/` `foundation/` `pipeline/` · PySide6(Qt) | `ui/` 위젯 직접 접근 |
 | `ui/` | 전 계층 | — (최상위) |
 
 ### 1.2 계층 위반은 CI가 종료코드 1로 차단한다

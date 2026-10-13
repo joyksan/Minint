@@ -7,9 +7,9 @@
 
 from types import SimpleNamespace
 
-from minint.core.diagnostics import raw_log_handler as raw_log_mod
-from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.foundation.diagnostics import raw_log_handler as raw_log_mod
+from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
+from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 from minint.pipeline import finalizer_handler
 
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, Signal
 
-from minint.core.site_detector import _DOMAIN_EXTRACTORS
+from minint.foundation.site_detector import _DOMAIN_EXTRACTORS
 from minint.core.url_normalizer import normalize_target_url
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
@@ -452,7 +452,7 @@ class MediaController(QObject):
         try:
             if getattr(worker, "_gen", None) != getattr(self, "_dl_gen", None):
                 try:
-                    from minint.core.diagnostics.raw_log_handler import (
+                    from minint.foundation.diagnostics.raw_log_handler import (
                         log_f12_net,
                     )
 

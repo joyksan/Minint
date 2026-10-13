@@ -35,7 +35,7 @@ def test_verify_failure_emits_once_with_detail(tmp_path):
     with (
         patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
         patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
-        patch("minint.core.diagnostics.raw_log_handler.raw") as mock_raw,
+        patch("minint.foundation.diagnostics.raw_log_handler.raw") as mock_raw,
         patch(
             "minint.infra.provisioning.executor.log_f12_net",
             side_effect=lambda *a, **k: fails.append((a, k)),

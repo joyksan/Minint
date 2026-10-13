@@ -22,14 +22,14 @@
 import os
 import time
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_dl,
     emit_event,
 )
 from minint.core.media import cli_format_desc, format_bytes
-from minint.core.site_detector import platform_of_ctx
-from minint.core.speed_window import format_speed
+from minint.foundation.site_detector import platform_of_ctx
+from minint.foundation.speed_window import format_speed
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
 
 
@@ -498,7 +498,7 @@ def emit_member_done(ctx, url: str) -> None:
     if not _slot.startswith("dl_task_"):
         return
     try:
-        from minint.core.site_detector import _dl_platform
+        from minint.foundation.site_detector import _dl_platform
 
         _ev = emit_event("DL", "DONE", _dl_platform(url), "done")
     except Exception:  # noqa: BLE001 — 발행 실패 시 생략

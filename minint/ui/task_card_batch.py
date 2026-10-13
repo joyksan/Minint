@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
     _log_speed,
@@ -208,7 +208,7 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
         lines = render_batch_card(batch, members, pick_open)
     bstate = batch_visual_state(members)
     try:
-        from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
+        from minint.foundation.diagnostics.log_emitter_service import tag_display, tag_role
 
         _disp = tag_display(getattr(batch, "platform", "") or "")
     except Exception:  # noqa: BLE001 — 플랫폼 실패 시 공백 거터
@@ -440,7 +440,7 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
     """배치 카드 4줄 — L1 거터 KIND + 제목, L2 개수/진행, 전부 접두 포함."""
     bstate = batch_visual_state(members)
     try:
-        from minint.core.diagnostics.log_emitter_service import tag_display
+        from minint.foundation.diagnostics.log_emitter_service import tag_display
 
         _disp = tag_display(getattr(batch, "platform", "") or "")
     except Exception:  # noqa: BLE001 — 플랫폼 실패 시 공백 거터

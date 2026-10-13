@@ -10,15 +10,15 @@ import re
 import subprocess
 import time
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_error_standard,
     emit_event,
 )
 
 # [ADR-020] 자가치유 진단은 F12 원문 창고로 — heal이 왜 돌았는지
 # 사용자가 그대로 볼 수 있어야 한다. "왜 다시 받네요"를 답할 수 있어야 한다.
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 
 # [ADR-016] yt_dlp를 직접 import하지 않는다. 실행은 인프라가 소유한다 —
 # 앱 코드가 `YoutubeDL`을 직접 부르면 그 지점마다 판정·실행 분기가 생기고,
@@ -401,7 +401,7 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
     def _log(msg):
         # [A] TUI 침묵 — POT 내부 진단(기동/대기/마감)은 F12 전용이다.
         # TUI용 "starting..."은 main_window gate 경로(gated일 때만)가 맡는다.
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         if isinstance(msg, LogEvent):
             raw_log.raw("dl", msg, to_tui=False)

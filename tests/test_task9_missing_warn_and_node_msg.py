@@ -19,7 +19,7 @@ def test_missing_warn_dedups_identical_redelivery():
     coord = _bare_coord()
     calls = []
     with patch(
-        "minint.core.diagnostics.raw_log_handler.raw",
+        "minint.foundation.diagnostics.raw_log_handler.raw",
         side_effect=lambda *a, **k: calls.append((a, k)),
     ):
         coord._on_missing_detected(["ffmpeg"])

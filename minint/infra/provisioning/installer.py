@@ -13,7 +13,7 @@
 """
 from pathlib import Path
 
-from minint.core import config
+from minint.foundation import config
 from minint.infra.provisioning.committer import Committer
 from minint.infra.provisioning.executor import Executor, ProvisionResult
 from minint.infra.provisioning.planner import Planner, ProvisionPlan

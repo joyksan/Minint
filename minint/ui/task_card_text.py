@@ -13,14 +13,14 @@ Spans 역할 어휘는 `log_console._ROLE_COLORS`를 따른다. 단 `info` 역�
 """
 from __future__ import annotations
 
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
     _log_speed,
     bar_spans,
     make_bouncing_bar,
 )
-from minint.core.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.core.task_model import DownloadTask, TaskState
 
 BAR_WIDTH = 22
@@ -758,7 +758,7 @@ def _header(task: DownloadTask) -> tuple[str, str]:
     분석 3줄 facet과 같은 규격: 1행만 태그, 2~4행은 공백 continuation.
     색 역할은 발행 데이터(platform)에서 직접 — 렌더 추론 금지.
     """
-    from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
+    from minint.foundation.diagnostics.log_emitter_service import tag_display, tag_role
 
     disp = tag_display(task.platform or "")
     if not disp:

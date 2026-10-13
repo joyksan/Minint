@@ -32,14 +32,14 @@ from minint.core.client_opts import (
     _dedupe_by_label,
 )
 from minint.core.content_type import detect_content_type
-from minint.core.diagnostics import error_log_handler as log_error
+from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.core.media import (
     audio_quality_key,
     format_dropdown_label,
     get_video_codec_rank,
     keep_original_audio_only,
 )
-from minint.core.text_parser import clean_ansi
+from minint.foundation.text_parser import clean_ansi
 from minint.core.url_normalizer import normalize_target_url
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 
@@ -275,7 +275,7 @@ class AnalyzeWorker(QThread):
 
         [B4] 마커는 `log_error.classify_bot_block` 단일 출처에 위임한다.
         """
-        from minint.core.diagnostics.error_log_handler import classify_bot_block
+        from minint.foundation.diagnostics.error_log_handler import classify_bot_block
         return classify_bot_block(ex)
 
     def _extract_youtube(self, url):
@@ -342,7 +342,7 @@ class AnalyzeWorker(QThread):
             yt_args = ydl_opts.get("extractor_args", {}).get("youtube", {})
             skipped = [s for s in (yt_args.get("skip") or []) if s in ("hls", "dash")]
             if skipped and log_error.classify(clean_ansi(str(ex))).code is log_error.ErrorCode.NO_FORMATS:
-                from minint.core.diagnostics.raw_log_handler import log_f12_net
+                from minint.foundation.diagnostics.raw_log_handler import log_f12_net
                 log_f12_net("[analyze] manifest-skip hid all formats — retrying with manifests (live?)")
                 yt_args["skip"] = [s for s in (yt_args.get("skip") or []) if s not in ("hls", "dash")]
                 info = ytdlp_runner.extract_info(url, ydl_opts)
@@ -363,7 +363,7 @@ class AnalyzeWorker(QThread):
         try:
             return self._extract_youtube(url)
         except Exception as error:
-            from minint.core.diagnostics.raw_log_handler import log_f12_net
+            from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 
             # [D3] 재수급 무음 해소 — 개시/마감 F12 1줄씩. log_func=None이라
             # 수급 자체는 조용하고, 여기 개시·마감만 추적 가능하게 남긴다.
@@ -476,8 +476,8 @@ class AnalyzeWorker(QThread):
         """
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         jobs = []
         for e in entries:
@@ -688,7 +688,7 @@ class AnalyzeWorker(QThread):
         return box.get("info")
 
     def run(self):
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
         raw_log.raw("analyze", f"--- [format analysis start] {self.target_url} ---")
         # 분석 시작 통보 — 뷰 워치독 수명 연장
         self.activity.emit()

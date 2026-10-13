@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_component
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def test_retired_slot_ticks_dropped_from_tui():
@@ -311,7 +311,7 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     (analyzing...가 분석 카드 결과줄을 먹음). Single-Line In-Place는
     TUI concise가 전담, F12 버퍼·다이얼로그는 전량 적재한다.
     """
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui.main_window import MainWindow
 
     class FakeWin:
@@ -388,8 +388,8 @@ def test_f12_full_history_excludes_progress_ticks():
     [변경 후] 진행 틱은 TUI 전용이므로 ring에도 들어가지 않는다.
     원문(CLI/Network)만 담는다.
     """
-    from minint.core.diagnostics import raw_log_handler as raw_log
-    from minint.core.diagnostics.log_emitter_service import emit_component
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics.log_emitter_service import emit_component
 
     seen = []
     fn = lambda ev, is_status: seen.append(ev)

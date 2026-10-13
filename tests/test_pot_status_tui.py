@@ -33,7 +33,7 @@ def test_probing_line_stays_f12_only(monkeypatch, qapp):
     """worker probing/starting은 F12 감사줄 전용 — TUI 게이트 진실은 카드 L3."""
     calls = []
     monkeypatch.setattr(
-        "minint.core.diagnostics.raw_log_handler.raw",
+        "minint.foundation.diagnostics.raw_log_handler.raw",
         lambda *a, **k: calls.append((a, k)),
     )
     worker = _run_gate_success(monkeypatch)
@@ -48,7 +48,7 @@ def test_probing_line_stays_f12_only(monkeypatch, qapp):
 def _pot_status_calls(monkeypatch, status):
     calls = []
     monkeypatch.setattr(
-        "minint.core.diagnostics.raw_log_handler.raw",
+        "minint.foundation.diagnostics.raw_log_handler.raw",
         lambda *a, **k: calls.append((a, k)),
     )
     StartupCoordinator._on_pot_status(SimpleNamespace(), status)

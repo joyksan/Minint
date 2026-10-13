@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 
 _CHUNK_SIZE = 64 * 1024
 _USER_AGENT = "Minint-Provisioner/1.0"

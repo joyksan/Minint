@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.error_log_handler import (
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.error_log_handler import (
     ErrorCode,
     classify,
 )
-from minint.core.diagnostics.log_emitter_service import emit_event
-from minint.core.site_detector import _dl_platform
+from minint.foundation.diagnostics.log_emitter_service import emit_event
+from minint.foundation.site_detector import _dl_platform
 
 if TYPE_CHECKING:
     from minint.pipeline.classifier_service import ClassifiedTarget

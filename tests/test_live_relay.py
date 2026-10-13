@@ -9,7 +9,7 @@
 import sys
 import threading
 
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.dl_context import DownloadContext
 
 
@@ -84,7 +84,7 @@ def test_bounce_tick_composes_without_brand():
     from types import SimpleNamespace
 
     import minint.pipeline.live_recorder_handler as lr
-    from minint.core.diagnostics.log_emitter_service import (
+    from minint.foundation.diagnostics.log_emitter_service import (
         format_log_line_for_event,
         make_bouncing_bar,
     )
@@ -139,7 +139,7 @@ def test_live_abort_freezes_pulse_slot(tmp_path):
 def test_remux_never_overwrites_previous(tmp_path, monkeypatch):
     """재녹화 덮어쓰기 방지 — 기존 최종물이 있으면 (1) 접미사."""
     import minint.pipeline.live_recorder_handler as lr
-    from minint.core.speed_window import SpeedWindow
+    from minint.foundation.speed_window import SpeedWindow
     from minint.pipeline.dl_context import DownloadContext
 
     first = tmp_path / "live.mp4"

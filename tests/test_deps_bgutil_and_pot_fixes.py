@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from minint.control.startup_coordinator import StartupCoordinator
-from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.infra import os_platform as platform
 from minint.infra.provisioning.executor import Executor
 from minint.infra.provisioning.planner import ProvisionPlan
@@ -121,7 +121,7 @@ def test_log_f12_cli_two_phase_no_cmd_duplication():
         # declaring unused named parameters (avoids Pylance "not accessed" hints).
         emitted.append((tag, event))
 
-    with patch("minint.core.diagnostics.raw_log_handler.raw", side_effect=mock_raw):
+    with patch("minint.foundation.diagnostics.raw_log_handler.raw", side_effect=mock_raw):
         raw_log.log_f12_cli("node compile.js", None, stage="POT", tag="pot-cli")
         raw_log.log_f12_cli(None, "compiled successfully", stage="POT", tag="pot-cli")
 

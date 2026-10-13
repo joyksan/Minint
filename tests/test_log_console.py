@@ -5,7 +5,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     _flow_lines,
     format_log_line,
 )
@@ -135,7 +135,7 @@ class TestResizeBudgetPath:
         te.resize(640, 480)
         update_tree_budget(te)
 
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.TREE_TOTAL_WIDTH >= 40
 
     def test_console_on_resize_smoke(self, qapp):
@@ -257,12 +257,12 @@ class TestTagVocabulary:
 
     def test_main_is_blank(self):
         """MAIN 블랭크화 — 시스템 고지는 태그 없이."""
-        from minint.core.diagnostics.log_emitter_service import tag_display, tag_role
+        from minint.foundation.diagnostics.log_emitter_service import tag_display, tag_role
         assert tag_display("MAIN") == ""
         assert tag_role("MAIN") is None
 
     def test_display_full_names(self):
-        from minint.core.diagnostics.log_emitter_service import tag_display
+        from minint.foundation.diagnostics.log_emitter_service import tag_display
         assert tag_display("YT") == "YOUTUBE"
         assert tag_display("CHZ") == "CHZZK"
         assert tag_display("CHZZK") == "CHZZK"  # 중복 통일
@@ -273,12 +273,12 @@ class TestTagVocabulary:
         assert tag_display("") == ""
 
     def test_display_width_cap(self):
-        from minint.core.diagnostics.log_emitter_service import tag_display
+        from minint.foundation.diagnostics.log_emitter_service import tag_display
         for raw in ("YT", "CHZZK", "youtube", "bgutil", "UNKNOWNXYZ"):
             assert len(tag_display(raw)) <= 8, f"8자 초과: {raw}"
 
     def test_tag_roles_brand_only(self):
-        from minint.core.diagnostics.log_emitter_service import tag_role
+        from minint.foundation.diagnostics.log_emitter_service import tag_role
         assert tag_role("YT") == "tag_youtube"
         assert tag_role("CHZ") == "tag_chzzk"
         assert tag_role("TW") == "tag_twitch"
@@ -289,10 +289,10 @@ class TestTagVocabulary:
 
     def test_error_keeps_brand_tag(self):
         """에러줄도 브랜드 태그는 유지, msg만 빨강."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             format_log_line_for_event,
         )
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.log_console import _line_segments
         from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE
         e = LogEvent(stage="DL", status="FAIL", scope="YT",
@@ -305,10 +305,10 @@ class TestTagVocabulary:
 
     def test_degraded_overrides_whole_line(self):
         """복구줄은 전행 주황이 덮어쓴다 (브랜드 포함)."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             format_log_line_for_event,
         )
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.log_console import _line_segments
         from minint.ui.theme import LOG_COLOR_WARN
         e = LogEvent(stage="DEPS", status="WARN", scope="YT",

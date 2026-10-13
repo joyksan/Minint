@@ -1,7 +1,7 @@
 """긴 제목 파일명 예산 — 바이트 상한·접미사 보존·초과 재시도 판정."""
 import os
 
-from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
+from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
 from minint.pipeline.target_downloader.naming import _chzzk_filename
 
 

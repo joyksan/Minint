@@ -11,7 +11,7 @@ from minint.core.client_opts import (
     _apply_post_opts,
     _concurrent_fragments,
 )
-from minint.core.text_parser import get_filename_template
+from minint.foundation.text_parser import get_filename_template
 from minint.pipeline.target_downloader.container import (
     FALLBACK_CONTAINER,
     container_supports,

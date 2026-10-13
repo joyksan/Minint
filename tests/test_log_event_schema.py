@@ -3,7 +3,7 @@
 
 import pytest
 
-from minint.core.diagnostics.log_event import LogEvent, safe_log_msg
+from minint.foundation.diagnostics.log_event import LogEvent, safe_log_msg
 
 
 def test_log_event_default_fields():
@@ -71,7 +71,7 @@ def test_log_event_layer_module_fields():
 
 def test_sanitize_module_name_abbreviations():
     """[v4.0.0 Plan 11] 역할 접미사 제거 및 표준 축약어 치환 검증."""
-    from minint.core.diagnostics.log_event import sanitize_module_name
+    from minint.foundation.diagnostics.log_event import sanitize_module_name
 
     assert sanitize_module_name("progress_emitter_service") == "progress_emit"
     assert sanitize_module_name("media_library") == "media_lib"

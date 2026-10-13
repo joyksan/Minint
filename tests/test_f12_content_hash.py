@@ -146,7 +146,7 @@ class TestVerifyContent:
 
 class TestOrchestratorHook:
     def _setup(self, monkeypatch, tmp_path, tree_files):
-        from minint.core import config as config_mod
+        from minint.foundation import config as config_mod
         from minint.infra.provisioning import orchestrator as orch_mod
         from minint.infra.provisioning.manifest import hash_content_markers
 
@@ -191,7 +191,7 @@ class TestOrchestratorHook:
     def test_unrecorded_silent(self, monkeypatch, tmp_path):
         from types import SimpleNamespace
 
-        from minint.core import config as config_mod
+        from minint.foundation import config as config_mod
         from minint.infra.provisioning import orchestrator as orch_mod
 
         dest = tmp_path / "plug"

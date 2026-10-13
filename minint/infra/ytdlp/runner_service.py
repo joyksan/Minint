@@ -31,7 +31,7 @@ import subprocess
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 
 from . import inprocess as ytdlp_inprocess
 from .binary import yt_dlp_path

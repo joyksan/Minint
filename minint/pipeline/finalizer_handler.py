@@ -10,9 +10,9 @@
 import os
 import re
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_event import LogEvent
-from minint.core.site_detector import platform_of_ctx
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import (
     _BATCH_RESULT_ID,
     batch_slot,
@@ -153,7 +153,7 @@ def _with_title(ctx, title, state: str) -> str:
 
 def _report_failed_targets(ctx, total, failed_targets) -> None:
     """실패 기록 (R-5b) — failed_urls.txt + 미보고분 F12 1줄씩."""
-    from minint.core.diagnostics.error_log_handler import AnalysisError
+    from minint.foundation.diagnostics.error_log_handler import AnalysisError
 
     if ctx.state["canceled"] and ctx.live_partially_saved:
         ctx.live_partially_saved = False
@@ -288,7 +288,7 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
         # 남아 있어 재시작이 중단점에서 이어받는다. live+paused는 UI에서
         # abort로 우회하므로 올 수 없지만, 와도 펄스를 살린다 (안전측).
         if _is_live:
-            from minint.core.diagnostics.log_emitter_service import (
+            from minint.foundation.diagnostics.log_emitter_service import (
                 _log_speed,
                 make_bouncing_bar,
             )
@@ -339,7 +339,7 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
             except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
                 _summary = "error"
         if _is_live:
-            from minint.core.diagnostics.log_emitter_service import (
+            from minint.foundation.diagnostics.log_emitter_service import (
                 _log_speed,
                 make_bouncing_bar,
             )

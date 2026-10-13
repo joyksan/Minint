@@ -75,7 +75,7 @@ class TestSpecEmitsManifest:
 
         data = json.loads((app_dir / "payload.manifest.json").read_text(encoding="utf-8"))
 
-        from minint.core.config import APP_VERSION
+        from minint.foundation.config import APP_VERSION
 
         assert data["app_version"] == APP_VERSION
 

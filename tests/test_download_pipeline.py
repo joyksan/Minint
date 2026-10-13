@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 import minint
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_dl,
     emit_err,
     format_log_line_for_event,
@@ -289,7 +289,7 @@ class TestPotProviderFacade:
 
         구 병렬-분리 계약(full_only 존재)은 v3.3.0에서 폐기 — 채널은 to_tui 1비트.
         """
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
         concise_got, full_got = [], []
         raw_log.subscribe_concise(lambda m, is_status=False, is_error=False: concise_got.append(m))
         raw_log.subscribe_full(lambda m, t=None: full_got.append(m))

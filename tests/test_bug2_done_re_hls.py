@@ -49,7 +49,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
                                         "speed": lambda s: 0.0,
                                         "reset": lambda s: None})()
 
-        import minint.core.diagnostics.raw_log_handler as raw_log
+        import minint.foundation.diagnostics.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -78,7 +78,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
                                         "speed": lambda s: 0.0,
                                         "reset": lambda s: None})()
 
-        import minint.core.diagnostics.raw_log_handler as raw_log
+        import minint.foundation.diagnostics.raw_log_handler as raw_log
 
         orig = raw_log.raw
         raw_log.raw = lambda *a, **k: captured.append(k)
@@ -111,7 +111,7 @@ class TestYtdlpSignalIsTheOnlyJudge:
             ctx.speed_win = type("SW", (), {"add": lambda s, v: None,
                                             "speed": lambda s: 0.0,
                                             "reset": lambda s: None})()
-            import minint.core.diagnostics.raw_log_handler as raw_log
+            import minint.foundation.diagnostics.raw_log_handler as raw_log
 
             orig = raw_log.raw
             raw_log.raw = lambda *a, _cap=captured, **k: _cap.append(k)

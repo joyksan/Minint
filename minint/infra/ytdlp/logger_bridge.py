@@ -28,7 +28,7 @@ yt-dlp이 진행을 두 경로로 낸다:
 import re
 import threading
 
-from minint.core.text_parser import clean_ansi
+from minint.foundation.text_parser import clean_ansi
 
 # [P3-10] **완료(100%)는 진행이 아니다** — 마감이 히스토리로 남아야 한다.
 # [P3-10] 진행 하트비트의 소유자 ID — **단일 출처**.
@@ -140,8 +140,8 @@ class YtLoggerBridge:
         )
 
     def _emit_non_progress(self, clean_msg: str, level: str) -> None:
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         status = {
             "warning": "WARN",
             "error": "FAIL",
@@ -165,7 +165,7 @@ class YtLoggerBridge:
         )
         if level == "warning" and not demote:
             try:
-                from minint.core.diagnostics.error_log_handler import (
+                from minint.foundation.diagnostics.error_log_handler import (
                     ErrorCode,
                     classify,
                 )

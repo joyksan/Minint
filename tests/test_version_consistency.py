@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 import minint
-from minint.core import config
+from minint.foundation import config
 
 
 def _repo_root() -> Path:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
-from minint.core import config
+from minint.foundation import config
 
 
 def get_writable_base() -> str:

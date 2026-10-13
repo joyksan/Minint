@@ -105,7 +105,7 @@ def test_duration_negative_warning_stays_off_tui(monkeypatch):
     duration 미상은 라이브의 정상 상태이며 yt-dlp이 필드를 걷고
     계속 받는다. TUI 경고줄은 "고장"으로 오독된다 (YouTube 라이브 실측).
     """
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     seen = []
     monkeypatch.setattr(
@@ -132,7 +132,7 @@ def test_extraction_warnings_stay_off_tui(monkeypatch):
     걸려 결론 1줄로 표면화되므로 (SSL→NETWORK, Only-images→NO_FORMATS)
     중간 경고는 F12/파일 격리로 충분하다.
     """
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     seen = []
     monkeypatch.setattr(
@@ -150,7 +150,7 @@ def test_extraction_warnings_stay_off_tui(monkeypatch):
 
 def test_no_title_warning_stays_off_tui(monkeypatch):
     """제목 폴백 경고는 TUI에 올리지 않는다 — 카드가 영상 ID로 대신한다."""
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     seen = []
     monkeypatch.setattr(

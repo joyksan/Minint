@@ -1,6 +1,6 @@
 """A9: to_tui 명시 최소화 — 브리지는 evt 속성대로 자동 판정에 맡긴다."""
 
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def test_provision_bridge_does_not_force_to_tui(monkeypatch):
@@ -58,7 +58,7 @@ class _FakeMirrorTarget:
 
 
 def _error_event():
-    from minint.core.diagnostics.log_emitter_service import emit_error_standard
+    from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
     return emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)")
 
 

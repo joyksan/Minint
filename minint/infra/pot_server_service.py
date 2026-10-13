@@ -19,14 +19,14 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from minint.core.diagnostics import ProgressBar
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics import ProgressBar
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_component,
 )
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     make_bouncing_bar as _make_bouncing_bar,
 )
-from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 from minint.infra import archiver
 from minint.infra.dep_fault_signal import _EXEC_BROKEN
 from minint.infra.node_provider_service import (
@@ -773,7 +773,7 @@ def ensure_node_server(
     # 해시 루트는 설치 루트(server_home) — 표식이 상대 경로이기 때문.
     # 실패해도 빌드 성공을 막지 않는다 (F12 진단 기록만).
     try:
-        from minint.core.config import writable_base
+        from minint.foundation.config import writable_base
         from minint.infra.provisioning.manifest import (
             ProvisionManifest,
             hash_content_markers,

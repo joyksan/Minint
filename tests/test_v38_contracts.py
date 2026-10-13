@@ -87,7 +87,7 @@ class TestEnvironmentIsolation:
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
     def test_ffmpeg_exe_returns_none_without_cache(self, monkeypatch, tmp_path):
         # [격리 계약] 시스템 ffmpeg가 있더라도 캐시가 비면 None.
-        from minint.core import config
+        from minint.foundation import config
         monkeypatch.setattr(config, "writable_base", lambda: str(tmp_path / "empty"))
         assert components.ffmpeg_exe() is None
 
@@ -258,7 +258,7 @@ class TestFailSingleEmission:
         assert len(failed) == 1
         url, err = failed[0]
         assert url == "https://youtu.be/x"
-        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
         assert isinstance(err, AnalysisError)
         assert err.code == ErrorCode.DOWNLOAD_FAILED  # fallback
         assert err.detail == "bot block"
@@ -289,8 +289,8 @@ class TestAnalyzeErrorResetAndCookiePopup:
         """
         body = self._body()
         assert "CookieSelectDialog" not in body, "강제 쿠키 팝업이 남아 있다"
-        from minint.core.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
-        from minint.core.diagnostics import error_log_handler as log_error
+        from minint.foundation.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
+        from minint.foundation.diagnostics import error_log_handler as log_error
         assert log_error.ErrorCode.AUTH_EXPIRED in GUIDANCE_ONLY_CODES
         assert log_error.ErrorCode.AGE_RESTRICTED in GUIDANCE_ONLY_CODES
 
@@ -327,7 +327,7 @@ class TestAnalTuiSpec:
         (실측: /shorts/ 경로가 213초 VOD, /watch/ 경로가 실제 Shorts).
         판별 결과는 결과 마감 줄(AVAIL)이 알린다.
         """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
         for kind in ("shorts", "clip", "vod", "live", "playlist", "channel"):
             assert log_emitter.analysis_start_msg(kind) == "analyzing...", (
                 f"분석 중 종류를 예측했다: {kind}"
@@ -344,7 +344,7 @@ class TestAnalTuiSpec:
         한 축에 섞었다. 3줄 모두 '그 플랫폼의 메타데이터'이므로 YT/CHZ가
         정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
         """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
         src = _read("minint/ui/main_window.py")
         # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
         # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
@@ -370,8 +370,8 @@ class TestAnalTuiSpec:
 
         F12/파일 타임스탬프는 별도 조판 경로라 TUI에서 빼도 안전하다.
         """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
         e = LogEvent(stage="ANAL", status="OK", scope="YT", msg="hello")
         line = log_emitter.format_log_line_for_event(e)
@@ -388,8 +388,8 @@ class TestAnalTuiSpec:
 
     def test_tui_header_is_scope_only_every_line(self, qapp):
         """헤더/MSG 경계가 TAG(9)로 확정 — stage/status는 F12 전용."""
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics.log_event import (
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics.log_event import (
             TUI_COLUMN_GAP,
             TUI_COLUMN_WIDTH,
             TUI_HEADER_CHARS,
@@ -406,7 +406,7 @@ class TestAnalTuiSpec:
             line = log_emitter.format_log_line_for_event(
                 LogEvent(stage=stage, status=status, scope=scope, msg="payload")
             )
-            from minint.core.diagnostics.log_emitter_service import tag_display
+            from minint.foundation.diagnostics.log_emitter_service import tag_display
             assert line[:TUI_COLUMN_WIDTH].strip() == tag_display(scope), f"TAG {scope}"
             # 구분 슬롯 3칸은 공백이어야 한다 (BUG-7: '│' 금지)
             assert line[TUI_HEADER_CHARS:msg_start] == " " * TUI_COLUMN_GAP, (
@@ -421,8 +421,8 @@ class TestAnalTuiSpec:
         타임스탬프가 사라졌으므로 '타임스탬프는 남긴다'는 예외도 함께
         삭제된다. 남길 앵커가 더는 없다 — 헤더 전체를 비운다.
         """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
 
         head = LogEvent(stage="ANAL", status="OK", scope="YT", msg="title")
         cont = LogEvent(stage="ANAL", status="OK", scope="YT", msg="spec",
@@ -447,8 +447,8 @@ class TestAnalTuiSpec:
         상태가 다르면(OK/RUN/WARN/FAIL) 서로 다른 사건이므로 헤더가 있어야
         읽힌다. 발행자가 플래그를 주지 않음으로써 보장된다.
         """
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS, LogEvent
         for status, msg in (
             ("RUN", "analyzing..."),
             ("WARN", "chzzk live offline (CLOSE) - live/21344306"),
@@ -482,7 +482,7 @@ class TestAnalTuiSpec:
 
     def test_done_msg_constant_is_legacy(self):
         """analysis_done_msg는 남겨두되 TUI에서 더는 쓰지 않는다."""
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
         assert log_emitter.analysis_done_msg() == "analyzing complete!"
 
     def test_stop_analysis_anim_overwrites_progress_line(self):
@@ -542,7 +542,7 @@ class TestErrorLogFormat:
 
     def test_error_log_format_regex(self):
         """TUI 포맷 검증: TAG(5) MSG — 단일 태그 고정폭."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -566,7 +566,7 @@ class TestErrorLogFormat:
         assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert len(evt.msg) <= 55
 
@@ -576,14 +576,14 @@ class TestErrorLogFormat:
         msg만 단언하면 절단된 꼬리가 F12에서도 증발해도 테스트가 침묵한다.
         긴 원인은 msg에서 잘리더라도 detail에 전량이 남아야 한다.
         """
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         long_cause = "E" * 200
         evt = emit_error_standard("DL", "YT", long_cause, "")
         assert len(evt.msg) <= 55
         assert evt.detail == long_cause
 
     def test_forbidden_patterns_absent(self):
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         msg = str(evt.msg)
@@ -591,7 +591,7 @@ class TestErrorLogFormat:
             assert f not in msg, f"금지 패턴 {f} 발견: {msg}"
 
     def test_cause_action_keywords_standardized(self):
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             _normalize_action,
             _normalize_cause,
         )
@@ -610,21 +610,21 @@ class TestErrorLogFormat:
         assert _normalize_action("random action") == ""
 
     def test_emit_error_standard_returns_logevent(self):
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_event import LogEvent
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent)
         assert evt.stage == "DEPS" and evt.scope == "FFMP" and evt.status == "FAIL" and evt.is_error is True
 
     def test_emit_error_warn_returns_logevent(self):
-        from minint.core.diagnostics.log_emitter_service import emit_error_warn
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_warn
+        from minint.foundation.diagnostics.log_event import LogEvent
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent) and evt.status == "WARN"
         # Note: 현재 구현은 is_error=True로 고정되어 있음 (emit_error_standard에서 하드코딩)
 
     def test_emit_error_warn_default_status(self):
-        from minint.core.diagnostics.log_emitter_service import emit_error_warn
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_warn
         evt = emit_error_warn("DEPS", "FFMP", "cached not working", "retry mirror (1/3)")
         assert evt.status == "WARN"
 
@@ -638,7 +638,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_delimiter_is_sanitized(self):
         """MSG에 '│'가 포함돼도 컬럼 포맷이 깨지지 않는다."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -648,7 +648,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_newline_is_sanitized(self):
         """MSG에 개행 포함 시 단일 라인 유지."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -659,7 +659,7 @@ class TestErrorLogFormat:
 
     def test_msg_contains_multiple_delimiters(self):
         """MSG에 다중 '│'가 포함돼도 헤더가 보존된다."""
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             emit_error_standard,
             format_log_line_for_event,
         )
@@ -669,7 +669,7 @@ class TestErrorLogFormat:
 
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
-        from minint.core.diagnostics.log_emitter_service import format_log_line
+        from minint.foundation.diagnostics.log_emitter_service import format_log_line
         from minint.ui.log_console import TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
@@ -717,7 +717,7 @@ class TestF12CliNetHelpers:
         return tui, full
 
     def test_log_f12_cli_emits_prompt_and_truncated_output(self):
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         output = "2026.8.19\nline2\nline3\nline4\nline5\nline6\nline7"
         raw_log.log_f12_cli("yt-dlp --version", output)
@@ -734,7 +734,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_log_f12_net_never_reaches_tui(self):
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_net("GET https://example.invalid/x -> /tmp/x")
         raw_log.flush()
@@ -742,7 +742,7 @@ class TestF12CliNetHelpers:
         assert tui == []
 
     def test_helpers_ignore_empty_input(self):
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
         tui, full = self._capture(raw_log)
         raw_log.log_f12_cli("", "body")
         raw_log.log_f12_net("")

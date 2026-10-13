@@ -162,7 +162,7 @@ class ProgressBar:
         raw_log.raw("provisioning", event, to_tui=is_status, is_error=False)
         if self.log_func:
             self.log_func(event)
-from minint.core.speed_window import format_speed
+from minint.foundation.speed_window import format_speed
 
 from . import raw_log_handler as raw_log
 from .log_emitter_service import emit_progress

@@ -8,7 +8,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.foundation.diagnostics.log_emitter_service import emit_component
 from minint.pipeline.target_downloader.error import _emit_skip_log
 from minint.pipeline.target_downloader.youtube_vod import (
     _emit_vod_success,

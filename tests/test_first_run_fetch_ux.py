@@ -12,8 +12,8 @@
   5. FETCH는 표준 status에 포함된다 (§12 계약)
 """
 
-from minint.core.diagnostics.log_emitter_service import format_log_line
-from minint.core.diagnostics.log_event import STATUSES
+from minint.foundation.diagnostics.log_emitter_service import format_log_line
+from minint.foundation.diagnostics.log_event import STATUSES
 from minint.infra import updater
 from minint.ui.log_console import _log_line_segments
 from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE, LOG_COLOR_WARN

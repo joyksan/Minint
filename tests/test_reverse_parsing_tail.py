@@ -3,7 +3,7 @@
 
 def test_dead_parsers_are_gone():
     """죽은 판정기 삭제 — import 자체가 실패해야 한다."""
-    import minint.core.diagnostics.log_emitter_service as le
+    import minint.foundation.diagnostics.log_emitter_service as le
     import minint.pipeline.progress_emitter_service as pe
     import minint.pipeline.target_downloader.naming as nm
     import minint.ui.log_console as lc

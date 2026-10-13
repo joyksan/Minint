@@ -7,8 +7,8 @@ from contextlib import suppress
 
 from minint.core import chzzk_client as chzzk_api
 from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_event
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.pipeline.target_downloader import error as td_error
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
 from minint.pipeline.target_downloader.naming import _chzzk_filename
@@ -22,7 +22,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
       취소 후에도 백그라운드로 계속 받아 400MB+로 자람)
     - 취소 시 부분 파일 삭제 후 UserCanceledDownload (dispatch가 ABORT 마감)
     """
-    from minint.core.diagnostics.log_emitter_service import make_bouncing_bar
+    from minint.foundation.diagnostics.log_emitter_service import make_bouncing_bar
     from minint.core.media import format_bytes
     from minint.pipeline.progress_emitter_service import (
         UserCanceledDownload,
@@ -174,7 +174,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             # [브랜드 1회] 위에 분석 카드 브랜드 — 진행틱은 후속줄.
                             evt.is_continuation = True
                         else:
-                            from minint.core.diagnostics.log_emitter_service import (
+                            from minint.foundation.diagnostics.log_emitter_service import (
                                 _log_speed,
                             )
 

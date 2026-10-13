@@ -63,7 +63,7 @@ def _open_list(win, batch):
 
 class TestTickPreservesPick:
     def test_progress_tick_keeps_sav(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.task_card_console import batch_line_id
 
         batch, _m1, _m2 = _batch_env(win)
@@ -88,7 +88,7 @@ class TestTickPreservesPick:
         assert "[sav]" in l4["msg"], "틱이 [sav]를 [lst]로 덮으면 클릭이 죽는다"
 
     def test_done_absorb_keeps_sav(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.task_card_console import batch_line_id
 
         batch, m1, _m2 = _batch_env(win)

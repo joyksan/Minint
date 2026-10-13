@@ -25,7 +25,7 @@ def _handle_for(day: str):
         if _HANDLE.get("day") == day and _HANDLE.get("file") is not None:
             return _HANDLE["file"]
         _close_handle()
-        from minint.core import config
+        from minint.foundation import config
 
         path = os.path.join(config.LOG_DIR, f"minint_{day}.log")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -112,7 +112,7 @@ def exception(tag, t=None, v=None, tb=None):
 def _prune():
     """KEEP_DAYS 초과 히스토리 파일 삭제 (세션 시작 시 1회)."""
     try:
-        from minint.core import config
+        from minint.foundation import config
         d = config.LOG_DIR
         cutoff = (_now() - datetime.timedelta(days=KEEP_DAYS)).timestamp()
         with _LOCK:

@@ -9,8 +9,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_state import StartupState
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 
 # [v4.0.0 Phase 2] 기동 타이머 상수 — MainWindow에서 이관.
 # 500ms: MainWindow.__init__ 중에는 Qt 이벤트 루프가 돌지 않으므로 deps 검사를
@@ -159,7 +159,7 @@ class StartupCoordinator(QObject):
         if nameset and nameset == getattr(self, "_missing_warned", None):
             return
         self._missing_warned = nameset
-        from minint.core.diagnostics.log_emitter_service import emit_error_warn
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_warn
         for name in names or ():
             scope, cause = self._MISSING_LABEL.get(
                 name, ("-", f"{name} missing")
@@ -179,8 +179,8 @@ class StartupCoordinator(QObject):
 
     def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False):
         """READY/READY 경고 등 기동 라인을 LogEvent로 동봉해 버스로 발행."""
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "startup",
             LogEvent(stage=stage, status=status, scope="MAIN", msg=msg,
@@ -409,8 +409,8 @@ class StartupCoordinator(QObject):
         # View 포워드가 아니라 **표기**가 이 메서드의 역할이다 (X-BUS-2 #6).
         # [토글 계약] 시동 → 가동 → lazy 대기 전환이 메인/풀 로그에 모두 기록된다
         # (앱 동작 전량 기록 원칙 — HANDOVER §9).
-        from minint.core.diagnostics.log_emitter_service import emit_event
-        from minint.core.diagnostics.raw_log_handler import raw
+        from minint.foundation.diagnostics.log_emitter_service import emit_event
+        from minint.foundation.diagnostics.raw_log_handler import raw
         _POT_TOGGLE = {
             "prewarm":  ("RUN",  "server staging..."),
             "starting": ("RUN",  "server starting..."),
@@ -479,7 +479,7 @@ class StartupCoordinator(QObject):
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
                 if self._env_summary:
-                    from minint.core.diagnostics.raw_log_handler import log_f12_net
+                    from minint.foundation.diagnostics.raw_log_handler import log_f12_net
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
                 # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
                 # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.

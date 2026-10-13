@@ -1,7 +1,7 @@
 """분석 TUI 계약 — 생기 틱 + 카드리스 보존 + 정규 링크 재시도 + 분석時 예열."""
 import re
 
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def _win(qapp):
@@ -33,7 +33,7 @@ def test_retry_uses_normalized_link(qapp):
 
     import minint.ui.main_window as main_module
     from minint.control.gate_state import GateState
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
 
     raw = "https://www.youtube.com/watch?v=Rd78fHWs1j8&pp=xyz&si=abc"
     seen = {}
@@ -84,7 +84,7 @@ def test_bot_check_cardless_still_prints(qapp):
 
 
 def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     win = _win(qapp)
     try:
@@ -114,7 +114,7 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
 
 def test_tick_msg_shapes():
     """틱 조립식 — n/m 먼저, 경과초 나중, 빠진 토큰 생략."""
-    from minint.core.diagnostics.log_emitter_service import analysis_tick_msg
+    from minint.foundation.diagnostics.log_emitter_service import analysis_tick_msg
 
     assert analysis_tick_msg(None, None, 1) == "analyzing... · 1s"
     assert analysis_tick_msg(0, 3, None) == "analyzing... · (0/3)"
@@ -123,7 +123,7 @@ def test_tick_msg_shapes():
 
 def test_poll_coexists_nm_with_secs(qapp):
     """폴링 틱이 보관된 (n/m)과 경과초를 한 줄에 공존 조립한다."""
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     win = _win(qapp)
     try:

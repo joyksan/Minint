@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import minint.core.diagnostics.raw_log_handler as raw_log
-from minint.core.speed_window import SpeedWindow
+import minint.foundation.diagnostics.raw_log_handler as raw_log
+from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.progress_emitter_service import (
     _normalized_pct,
     emit_progress_tick,

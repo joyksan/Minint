@@ -9,7 +9,7 @@ import pytest
 
 
 def _make_ctx():
-    from minint.core.speed_window import SpeedWindow
+    from minint.foundation.speed_window import SpeedWindow
     from minint.pipeline.classifier_service import (
         ClassifiedTarget,
         ContentKind,

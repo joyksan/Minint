@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor, QTextBlockUserData, QTextCharFormat
 
-from minint.core.diagnostics.log_emitter_service import _flow_lines
-from minint.core.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+from minint.foundation.diagnostics.log_emitter_service import _flow_lines
+from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.ui.theme import (
     LOG_COLOR_ACCENT,
     LOG_COLOR_BAR_EMPTY,

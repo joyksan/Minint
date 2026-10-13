@@ -1,5 +1,6 @@
 ### site_detector.py - 다운로더 플랫폼/도메인 감별
 """URL 및 메타데이터 기반 플랫폼(추출기) 식별 순수 함수."""
+import re
 
 _DOMAIN_EXTRACTORS = [
     # (도메인 패턴, extractor 이름)
@@ -87,12 +88,69 @@ def platform_of_ctx(ctx) -> str:
     return _dl_platform(getattr(ctx, "current_url", "") or "")
 
 
+_EXTRACTOR_SHORT_STATIC = {
+    # 영상 플랫폼 (공식/통용 축약)
+    "youtube": "YT",
+    "twitch": "TW",
+    "instagram": "IG",
+    "tiktok": "TIKT",
+    "facebook": "FB",
+    "twitter": "X",
+    "x": "X",
+    "naver": "NAV",
+    "afreecaTV": "AFTV",
+    "chzzk": "CHZ",
+    "bilibili": "BILI",
+    "dailymotion": "DM",
+    "vimeo": "VM",
+    "rumble": "RM",
+    "odysee": "ODY",
+    "peertube": "PT",
+    # 음악/오디오
+    "soundcloud": "SC",
+    "spotify": "SP",
+    "bandcamp": "BC",
+    "mixcloud": "MC",
+    # 커뮤니티/포럼 (한국)
+    "fmkorea": "FM",
+    "theqoo": "TQ",
+    "clien": "CL",
+    "dcinside": "DC",
+    "mlbpark": "MP",
+    # 기타
+    "reddit": "RD",
+    "tumblr": "TB",
+    "pornhub": "PH",
+    "xvideos": "XV",
+    "youku": "YK",
+    "iqiyi": "IQ",
+}
+
+def platform_short(extractor):
+    """yt-dlp extractor 이름 → 3~4글자 축약기호.
+
+    규칙:
+    1. 정적 매핑 테이블 우선 (공식 브랜드 축약)
+    2. 없으면 추출기명에서 특수문자 제거 후 앞 3~4글자 대문자
+    3. 2글자 이하면 그대로 대문자
+    """
+    if not extractor:
+        return "???"
+    ext = extractor.strip().lower()
+    if ext in _EXTRACTOR_SHORT_STATIC:
+        return _EXTRACTOR_SHORT_STATIC[ext]
+    # 동적 생성: 언더스코어/하이픈 제거 후 앞 4글자
+    clean = re.sub(r"[_\-\s]+", "", ext)
+    if len(clean) <= 4:
+        return clean.upper()
+    return clean[:4].upper()
+
+
 def _short_platform(p):
-    """플랫폼 문자열을 TUI 컬럼 폭에 맞게 축약 (media.platform_short 위임)."""
+    """플랫폼 문자열을 TUI 컬럼 폭에 맞게 축약 (로컬 정본)."""
     if not p or p == "-":
         return "-"
     try:
-        from minint.core.media import platform_short
         return platform_short(p)
-    except ImportError:
+    except Exception:  # noqa: BLE001 — 판정 실패 시 절단 폴백
         return str(p)[:8]

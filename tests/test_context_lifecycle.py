@@ -2,7 +2,7 @@
 from unittest.mock import Mock
 
 import minint.pipeline.progress_emitter_service as progress
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.dl_context import DownloadContext
 from minint.workers import downloader
 

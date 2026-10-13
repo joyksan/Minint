@@ -543,7 +543,7 @@ class TestTruncateTail:
            "10.0.0.5:5432 (database down)")
 
     def _line(self, stage="ANAL", status="OK", scope="YT", msg=None):
-        from minint.core.diagnostics.log_emitter_service import format_log_line
+        from minint.foundation.diagnostics.log_emitter_service import format_log_line
         return format_log_line(stage=stage, status=status, scope=scope,
                                msg=self.TITLE if msg is None else msg)
 

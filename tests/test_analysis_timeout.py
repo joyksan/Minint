@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, Signal
 import minint.control.controller as controller_module
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
-from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
 
 
 class _StubAnalyzer(QObject):
@@ -337,7 +337,7 @@ def test_run_analysis_kills_pending_debounce_echo():
 
 def test_guidance_errors_skip_card_and_popup():
     """안내 전용 오류(LL/WL/사적 플리) — 카드 없이 TUI 1줄, 팝업 없음."""
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
 
     for url, code, want_summary, want_f12 in [
         ("https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL",
@@ -645,7 +645,7 @@ def test_late_bus_result_after_finished_is_processed(qapp):
 
             # 버스 결과 후착 (재생목록 payload — 마감은 F12 감사로만 간다).
             # [v4.0.0 카드 단일화] 구 2줄 분석 카드는 TUI에 찍지 않는다.
-            from minint.core.diagnostics import raw_log_handler as raw_mod
+            from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
             got: list = []
             def _full_cb(ev, t=None):

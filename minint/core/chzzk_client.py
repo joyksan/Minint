@@ -5,9 +5,9 @@ import urllib.error
 import urllib.request
 from urllib.parse import urljoin
 
-from minint.core import SHORT_API_TIMEOUT
 from minint.core.cookies import get_browser_cookies
 from minint.core.media import get_video_codec_rank
+from minint.foundation.config import SHORT_API_TIMEOUT
 
 # [S-8] 응답 상한 — read(MAX+1)로 초과 거부 (무제한 read 금지).
 _MAX_API_BYTES = 5 * 1024 * 1024
@@ -99,8 +99,8 @@ def analyze_chzzk_clip_api(target_url):
         channel_name = owner.get("channelName") or d_data.get("channelName")
     except Exception as e:  # noqa: BLE001 — 세부 정보 폴백(제목=ID)으로 계속 진행
         # [증거 남김] 세부 정보 폴백(제목=ID 표기)으로 계속 진행 — 원인은 히스토리에.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -182,8 +182,8 @@ def analyze_chzzk_clip_api(target_url):
                 )
     except Exception as e:  # noqa: BLE001 — play-info 실패는 raw 버스 로깅
         # [증거 남김] play-info 실패 → formats 비어 상위에서 RuntimeError fail-fast.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -325,8 +325,8 @@ def analyze_chzzk_vod_api(target_url):
                         )
     except Exception as e:  # noqa: BLE001 — VOD API 실패는 raw 버스 로깅
         # [증거 남김] VOD API 실패 → formats 비어 상위에서 RuntimeError fail-fast.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -564,8 +564,8 @@ def analyze_chzzk_live_api(target_url):
         live_id_out = info.get("live_id") or live_id
     except Exception as e:  # noqa: BLE001 — live API 전체 실패는 raw 버스 로깅
         # [증거 남김] live API 실패 → formats 비어 상위에서 fail-fast.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "chzzk",
             LogEvent(
@@ -577,8 +577,8 @@ def analyze_chzzk_live_api(target_url):
         )
 
     if not video_formats and live_status != "PROGRESS":
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         # [v3.13.0 BUG-8] 종료 감지를 TUI에 노출한다.
         #
         # [배경] 감지 로직(_parse_live_status)은 정확히 동작한다 — 실측으로

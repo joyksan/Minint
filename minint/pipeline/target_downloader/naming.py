@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from minint.core.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
+from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
 
 
 def sanitize_path_part(val, fallback: str = "untitled") -> str:

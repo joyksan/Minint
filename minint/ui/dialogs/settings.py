@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from minint.core import config
+from minint.foundation import config
 from minint.core.cookies import get_browser_cookies
 from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
@@ -526,8 +526,8 @@ class SettingsDialog(QDialog):
             names = {"cookie_file": "Cookies.txt"}
             src_name = names.get(dlg.selected_type, dlg.selected_type)
             # [v4.0.0 Zero Redundancy] 쿠키 소스 변경은 F12/파일에만 감사 로그로 기록
-            from minint.core.diagnostics import raw_log_handler as raw_log
-            from minint.core.diagnostics.log_event import LogEvent
+            from minint.foundation.diagnostics import raw_log_handler as raw_log
+            from minint.foundation.diagnostics.log_event import LogEvent
             raw_log.raw(
                 "cook",
                 LogEvent(stage="AUTH", status="OK", scope="COOK", msg=f"cookie source active: {src_name}", audit_only=True),
@@ -546,8 +546,8 @@ class SettingsDialog(QDialog):
         self.cfg["cookie_file_path"] = ""
         self.save_cfg()
         self._refresh_cookie_status()
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "cook",
             LogEvent(stage="AUTH", status="OK", scope="COOK", msg="cookie cleared", audit_only=True),
@@ -575,8 +575,8 @@ class SettingsDialog(QDialog):
         self.cfg[key] = value
         self.save_cfg()
         # [v4.0.0 Zero Redundancy] 설정 변경은 UI에 이미 반영되므로 TUI 배제, F12/파일에만 감사 로그 기록
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "cfg",
             LogEvent(stage="SYS", status="OK", scope="CFG", msg=f"set {key}={value}", audit_only=True),

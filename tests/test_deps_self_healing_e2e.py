@@ -1,7 +1,7 @@
 import errno
 from pathlib import Path
 
-from minint.core import config
+from minint.foundation import config
 from minint.infra import updater
 from minint.infra.provisioning.auditor import ComponentHealth, HealthAuditor
 from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest
@@ -37,7 +37,7 @@ def test_blocking_summary_is_recovery_warn_not_hard_fail(monkeypatch):
     heal이 복구하는 "복구중"이다. 게이트 차단 사실은 blocking=True
     플래그가 싣는다. F12 원문·상세행은 그대로 보존된다.
     """
-    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
     from minint.workers.updater import UpdateWorker
 
     captured = []
@@ -85,7 +85,7 @@ def test_orchestrator_repair_lifecycle_is_f12_only(monkeypatch):
     올리면 8줄 팽창이 된다. Zero Redundancy — F12 원문으로 격리한다.
     n+2 슬롯 중 aggregate 2줄은 F12에서, 컴포넌트 n줄은 progress 경로에서.
     """
-    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
     from minint.infra.provisioning.orchestrator import DependencyOrchestrator
     from minint.infra.provisioning.verdict import State
 

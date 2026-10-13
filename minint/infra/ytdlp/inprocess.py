@@ -47,7 +47,7 @@ import importlib
 from pathlib import Path
 from typing import Any
 
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 
 # import 캐시 — 한 번 성공하면 다시 시도하지 않는다(성공 판정 재실행 방지).
 # 실패는 캐시하지 않는다: 재수급 직후 같은 프로세스에서 복구돼야 한다.
@@ -66,7 +66,7 @@ def _overlay_ready() -> bool:
     import glob
     import os
 
-    from minint.core.config import yt_dlp_package_dir
+    from minint.foundation.config import yt_dlp_package_dir
 
     try:
         path = yt_dlp_package_dir()
@@ -95,7 +95,7 @@ def bootstrap() -> str:
     import os
     import sys
 
-    from minint.core.config import yt_dlp_package_dir, ytdlp_plugins_dir
+    from minint.foundation.config import yt_dlp_package_dir, ytdlp_plugins_dir
 
     try:
         path = os.path.abspath(yt_dlp_package_dir())
@@ -290,7 +290,7 @@ def package_entry() -> Path | None:
     if origin:
         return Path(origin)
     # 모듈이 없으면 설정 경로에서 구성 (설치 전 판정용)
-    from minint.core.config import yt_dlp_package_dir
+    from minint.foundation.config import yt_dlp_package_dir
 
     p = Path(yt_dlp_package_dir()) / "yt_dlp" / "__init__.py"
     return p

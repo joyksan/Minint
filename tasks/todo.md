@@ -210,7 +210,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   tick 흡수 이관. cookies.py 유보 (체인 과대, 台帳).
 - [x] **W-15** Read M12 + coord 분할 (완료): log mixin 3종 +
   starter/retrier 분리. 1000줄 초과 main_window만 잔류 (페널티 −8→0).
-- [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
+- [x] **W-16** Arch Phase 4 (완료): foundation 이전으로 infra→core 0건.
+  dead remux 삭제. cookies.py만 잔류. 최종 재채점은 W-18.
 - [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).
 - [ ] **W-18** 문서·414·최종 재채점.
 

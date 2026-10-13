@@ -5,7 +5,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from minint.core.diagnostics.raw_log_handler import log_f12_cli
+from minint.foundation.diagnostics.raw_log_handler import log_f12_cli
 from minint.infra.os_platform import (
     bundled_lib_dirs,
     exe_suffix,

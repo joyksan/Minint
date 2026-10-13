@@ -1,5 +1,5 @@
 """cleanup 모듈 테스트."""
-from minint.core import config
+from minint.foundation import config
 from minint.infra import cleaner as cleanup
 
 

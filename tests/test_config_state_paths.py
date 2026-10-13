@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from minint.core import config
+from minint.foundation import config
 
 
 class TestPathUnification:

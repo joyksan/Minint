@@ -2,8 +2,8 @@
 
 MainWindow는 이 모듈 함수에 (fake-self 호환) 바인딩으로 위임한다.
 """
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def clear_concise_progress(self, component_id):

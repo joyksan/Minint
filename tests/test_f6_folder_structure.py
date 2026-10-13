@@ -32,7 +32,7 @@ class TestComponentFolderMapping:
 
     def test_plugins_dir_matches_registry(self):
         """config 폴더 SSOT와 registry 경로가 같은 곳을 본다."""
-        from minint.core import config as config_mod
+        from minint.foundation import config as config_mod
 
         rel = _registry()["ytdlp_plugins"].install_rel_path
         assert Path(config_mod.ytdlp_plugins_dir()).name == Path(rel).name

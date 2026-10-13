@@ -25,6 +25,6 @@ def test_format_button_emits(qapp):
 
 def test_pick_format_key_removed():
     """기본 설정에 pick_format 없음."""
-    from minint.core.config import default_config
+    from minint.foundation.config import default_config
 
     assert "pick_format" not in default_config()

@@ -9,7 +9,7 @@ from collections import deque
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from minint.core.diagnostics.log_event import LogEvent, sanitize_module_name
+from minint.foundation.diagnostics.log_event import LogEvent, sanitize_module_name
 from minint.ui.dialogs.verbose_log import VerboseLogWindow, _VerboseLogView
 from minint.ui.log_mirror import mirror_event_full
 

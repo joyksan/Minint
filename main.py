@@ -35,7 +35,7 @@ _cleanup.cleanup_on_startup()
 #   없는데 포트를 잡고 있는 프로세스는 어떤 실행 파일로 떴는지 확인할 수 없어
 #   재현도, 검증도 불가능하다. 다음 세션의 스폰을 막으므로 여기서 죽인다.
 try:
-    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
     from minint.infra.pot_server_service import ensure_pot_server_terminated
 
     ensure_pot_server_terminated(
@@ -47,7 +47,7 @@ except Exception:  # noqa: BLE001, S110 — 회수 실패는 기동을 막지 �
 # [경로 이관 v3.12.7] 옛 위치(dev=<repo>/, frozen=exe옆)의 설정·로그를
 # 앱 상태 루트(~/.config/minint)로 1회성 이관. 순서상 cleanup 뒤 — 잔재 정리가
 # 먼저 끝나야 옮길 로그가 깔끔하다. 실패해도 기동은 계속된다.
-from minint.core import config as _config
+from minint.foundation import config as _config
 
 _config.migrate_legacy_state()
 

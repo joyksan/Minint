@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication, QIcon, QImage
 
-from minint.core import config
+from minint.foundation import config
 
 _REPO = Path(__file__).resolve().parent.parent
 

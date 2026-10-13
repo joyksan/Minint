@@ -110,7 +110,7 @@ def test_new_analysis_cuts_running_batch(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -150,7 +150,7 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     def _bars(win):
         raw_mod.flush(timeout=2.0)
@@ -195,8 +195,8 @@ def test_batch_bars_render_once_each_in_document(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror as lm
 
     def _bars(win):
@@ -251,7 +251,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     def _bars(win):
         raw_mod.flush(timeout=2.0)
@@ -294,7 +294,7 @@ def test_four_batches_keep_own_bars(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     urls = [f"https://youtu.be/vid{i}0000000" for i in range(4)]
 
@@ -305,7 +305,7 @@ def test_four_batches_keep_own_bars(qapp):
                 if (e.get("component_id") or "").startswith("dl_progress")]
 
     def _tick(win, cid, msg):
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui import log_mirror as lm
 
         lm.render_concise(
@@ -353,8 +353,8 @@ def test_close_then_new_batch_bar_does_not_stick(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror as lm
 
     def _tick(win, cid, msg):
@@ -417,7 +417,7 @@ def test_reanalysis_after_cancel_keeps_boundary(qapp):
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -457,7 +457,7 @@ def test_reanalysis_after_cancel_keeps_boundary(qapp):
 def test_backstop_repairs_killed_flag(qapp):
     """동기 separator 누락 시뮬레이션 — 렌더 백스톱이 개행을 보충한다."""
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror as lm
 
     with patch.object(main_module.MainWindow, "_start_update_check",

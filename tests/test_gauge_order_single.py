@@ -29,7 +29,7 @@
 필드로 실어 보내며, 렌더러(`format_log_line`)가 조립한다 — 출력은 바이트 동일.
 """
 
-from minint.core.diagnostics.log_emitter_service import emit_progress, format_log_line
+from minint.foundation.diagnostics.log_emitter_service import emit_progress, format_log_line
 from minint.infra.provisioning.executor import Executor
 
 BAR = "━"
@@ -95,7 +95,7 @@ class TestExecutorNoLongerFormatsGauge:
 
     def test_nm_travels_in_field_not_msg(self):
         """NM은 필드로 간다 — 렌더 결과에는 있고 msg에는 없다 (Task 20)."""
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         ev = LogEvent(stage="DEPS", status="FETCH", scope="NODE",
                       msg="extracting...", nm="47.6/47.6 MB")
         assert "47.6" not in ev.msg
@@ -123,7 +123,7 @@ class TestBothPathsAgree:
         렌더러의 `s[-8:]` 절단에 걸려 `3.2 MB/s`로 숫자가 바뀌었다 —
         실측으로 확인한 거짓 정보). 여기서도 같은 함수를 쓴다.
         """
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         speed = Executor._format_speed(43.2 * 1024 * 1024)
         ev = LogEvent(

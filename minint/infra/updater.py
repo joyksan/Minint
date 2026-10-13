@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import urllib.request
 
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.os_platform import spawn_kwargs
 
 # (log_label, pypi_name, pypi_nightly) — log_label is shown in the DEPS PLATFORM column
@@ -50,7 +50,7 @@ def startup_state():
     """Resolve startup meaning from manifest and local artifact facts."""
     from pathlib import Path
 
-    from minint.core import config
+    from minint.foundation import config
     from minint.infra.provisioning.auditor import HealthAuditor
     from minint.infra.provisioning.manifest import ProvisionManifest
     from minint.infra.provisioning.state_resolver import StartupStateResolver
@@ -184,8 +184,8 @@ def latest_version(pypi_name, timeout=1.5):
             data = fut.result(timeout=timeout + 0.5)
             return (data.get("info") or {}).get("version")
     except Exception as e:  # noqa: BLE001 — PyPI 조회 실패는 None 폴백 (판정 유지)
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "latest_version PyPI fetch error", f"{type(e).__name__}: {e}"), to_tui=False)
         return None
 
@@ -202,8 +202,8 @@ def is_outdated(current, latest):
     try:
         return _ver_tuple(latest) > _ver_tuple(current)
     except Exception as e:  # noqa: BLE001 — 버전 비교 실패는 False (업데이트 미표시)
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "is_outdated version compare error", f"{type(e).__name__}: {e}"), to_tui=False)
         return False
 
@@ -213,8 +213,8 @@ def is_version_equal(v1: str, v2: str) -> bool:
     try:
         return _ver_tuple(v1) == _ver_tuple(v2)
     except Exception as e:  # noqa: BLE001 — 버전 비교 실패는 False (동일 아님)
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "is_version_equal version compare error", f"{type(e).__name__}: {e}"), to_tui=False)
         return False
 
@@ -783,7 +783,7 @@ def cli_raw(label, *args, timeout=15):
     return " ".join(full_cmd), out
 
 
-from minint.core.text_parser import (
+from minint.foundation.text_parser import (
     truncate_for_full_log as truncate_for_full_log,
 )
 

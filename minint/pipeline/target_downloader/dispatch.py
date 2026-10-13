@@ -133,7 +133,7 @@ def _cleanup_canceled_tmp(ctx) -> None:
     if not tmp:
         return
     try:
-        from minint.core.media import cleanup_temp_files
+        from minint.foundation.file_utils import cleanup_temp_files
 
         cleanup_temp_files(tmp)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시

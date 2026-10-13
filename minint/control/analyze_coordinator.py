@@ -10,9 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 from minint.core.content_type import _media_kind_for_display
-from minint.core.diagnostics import error_log_handler as log_error
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics import error_log_handler as log_error
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import InvalidStateTransitionError, TaskState
 from minint.core.task_model import needs_pot as _needs_pot
 from minint.core.url_normalizer import same_target
@@ -76,7 +76,7 @@ class AnalyzeCoordinator:
             return False
         # [F12 전용] 재시도 안내는 카드·FAIL 요약이 맡는다 — TUI 중복 방지.
         # 저수준 POT 가동 내역은 상세 로그로만 간다.
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         raw_log.raw(
             "pot",
@@ -174,8 +174,8 @@ class AnalyzeCoordinator:
             try:
                 import time as _time
 
-                from minint.core.diagnostics import log_emitter_service as _le
-                from minint.core.diagnostics import raw_log_handler as _raw
+                from minint.foundation.diagnostics import log_emitter_service as _le
+                from minint.foundation.diagnostics import raw_log_handler as _raw
 
                 _n = max(0, int(_time.monotonic() - _t0))
                 _nm = getattr(win, "_analysis_tick_nm", None)

@@ -219,7 +219,7 @@ def test_analyzer_worker_normalizes_video_url():
 
 def test_analyzer_worker_blocks_system_list_precard():
     """LL/WL은 네트워크 전에 차단 사건으로 — 카드 이전 문지기."""
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
     from minint.core.url_normalizer import system_blocked_list
 
     assert system_blocked_list(
@@ -273,7 +273,7 @@ def test_classify_intent_kinds():
 
 def test_private_playlist_markers():
     """사적 플리 yt-dlp 원문 → PRIVATE_PLAYLIST (F12 원문 보존)."""
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
 
     err = log_error.classify(
         "ERROR: [youtube:tab] PLUQKJP1sVuN: This playlist is private, "

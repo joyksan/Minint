@@ -11,10 +11,10 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component
-from minint.core.diagnostics.log_event import LogEvent
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_component
+from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.archiver import safe_extract_tar, safe_extract_zip
 from minint.infra.os_platform import astrip_macos_quarantine, strip_macos_quarantine
 from minint.infra.provisioning.downloader import DownloadTask, ParallelDownloader
@@ -523,7 +523,7 @@ class Executor:
     @staticmethod
     def _format_speed(bps: float) -> str:
         """속도 표기는 `core.speed_window.format_speed`가 단일 진실 (U-SPEED)."""
-        from minint.core.speed_window import format_speed
+        from minint.foundation.speed_window import format_speed
 
         return format_speed(bps)
 
@@ -645,7 +645,7 @@ class Executor:
         `return`으로 바뀌었을 뿐 분기·발행·계약은 동일하다.
         """
         # [v3.13.0 P3-6] DEPS 실패는 예외 원문 대신 분류 요약을 TUI에 낸다.
-        from minint.core.diagnostics import error_log_handler as log_error
+        from minint.foundation.diagnostics import error_log_handler as log_error
 
         comp_id = f"deps_{plan.component}"
         scope = _to_scope(plan.component)

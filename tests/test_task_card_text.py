@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from minint.core.diagnostics.log_emitter_service import _log_bar
+from minint.foundation.diagnostics.log_emitter_service import _log_bar
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.task_card_batch import (
     batch_button_zones,

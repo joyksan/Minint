@@ -42,7 +42,7 @@ ffprobe 실측 (2026-09-30):
 → 컨테이너 폴백 체인은 **mkv까지만**이고, 그 다음은 사용자에게
    알리지 자동 확장하지 않는다. 조용히 화질/용량을 깎는 쪽이 나쁘다.
 """
-from minint.core.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.pipeline.target_downloader import container as container_mod
 
 
@@ -88,7 +88,7 @@ class TestErrorDetailSurvives:
         LOGGING_POLICY §47: "TUI는 요약, F12에 원문 보존."
         원문 하나를 두 채널이 함께 보면 F12로 진단하러 갈 필요가 없다.
         """
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         tui, full = [], []
         disp = raw_log._dispatcher
@@ -237,7 +237,7 @@ class TestContainerOptionIsHonest:
         설정창 드롭다운은 mkv를 첫 항목으로 노출하지만 실제 기본값은 mp4다.
         이 불일치는 이번 작업 범위 밖이므로 **기존 계약을 고정**만 한다.
         """
-        from minint.core import config
+        from minint.foundation import config
 
         assert config.default_config()["container"] == "mp4"
 

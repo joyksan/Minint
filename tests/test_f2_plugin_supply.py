@@ -131,7 +131,7 @@ class TestBootstrapPutsPluginsOnPath:
     def test_plugins_dir_on_syspath(self, tmp_path, monkeypatch):
         import sys
 
-        from minint.core import config as config_mod
+        from minint.foundation import config as config_mod
         from minint.infra.ytdlp import inprocess as inproc
 
         overlay = tmp_path / "yt-dlp"

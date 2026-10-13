@@ -254,7 +254,7 @@ class _RawDispatcher:
                 # 파일에도 F12와 같은 어휘 토큰을 병행 — 세 채널이 같은 단어로 grep된다.
                 layer = getattr(event, "layer", "") or "SYS"
                 module = getattr(event, "module", "") or "-"
-                from minint.core.diagnostics.log_emitter_service import f12_token
+                from minint.foundation.diagnostics.log_emitter_service import f12_token
                 log_history.log(
                     f"[{getattr(event, 'tag', 'raw')}] [{layer}/{module}] "
                     f"[{f12_token(event)}] {body}",
@@ -415,7 +415,7 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
             to_tui=False,
         )
     if output:
-        from minint.core.text_parser import truncate_for_full_log
+        from minint.foundation.text_parser import truncate_for_full_log
         clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
         for line in clean_out.splitlines():
             raw(

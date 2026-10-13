@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from PySide6.QtWidgets import QApplication
 
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 from minint.ui import log_mirror as lm
 from minint.ui.log_console import ConciseLogConsole, GridTextEdit
 

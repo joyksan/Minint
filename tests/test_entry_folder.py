@@ -88,7 +88,7 @@ def test_outtmpl_plain_without_playlist_or_setting(tmp_path):
 
 
 def test_config_default_off():
-    from minint.core import config as config_mod
+    from minint.foundation import config as config_mod
 
     assert config_mod.default_config()["playlist_index_prefix"] is False
 

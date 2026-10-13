@@ -13,7 +13,7 @@ from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.speed_window import SpeedWindow
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.pipeline import live_recorder_handler as live_recorder
 from minint.pipeline.dl_context import DownloadContext
@@ -332,7 +332,7 @@ def test_record_live_stream_cancel_during_read(monkeypatch, tmp_path):
 
 def test_live_tick_carries_bounce_bar_not_percent():
     """분모 없는 라이브 진행은 바운스 바 + 속도 + recording 상태이다 (제목/파일명 중복 없음, % 없음)."""
-    from minint.core.diagnostics.log_emitter_service import (
+    from minint.foundation.diagnostics.log_emitter_service import (
         format_log_line_for_event,
     )
     from minint.pipeline import live_recorder_handler as live_recorder
@@ -361,7 +361,7 @@ def test_live_tick_updates_slot_and_skips_f12(monkeypatch, tmp_path):
     from io import BytesIO
     from unittest.mock import Mock
 
-    from minint.core.speed_window import SpeedWindow
+    from minint.foundation.speed_window import SpeedWindow
     from minint.pipeline import live_recorder_handler as live_recorder
     from minint.pipeline.dl_context import DownloadContext
     from minint.pipeline.progress_emitter_service import _DL_PROGRESS_ID
@@ -506,7 +506,7 @@ def test_record_live_stream_resets_tick_step_on_start(monkeypatch, tmp_path):
     monkeypatch.setattr(live_recorder.subprocess, "Popen", Mock(return_value=proc))
     monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
 
-    from minint.core.speed_window import SpeedWindow
+    from minint.foundation.speed_window import SpeedWindow
 
     ctx = DownloadContext(
         cfg={"download_path": str(tmp_path), "container": "mp4"},
@@ -629,7 +629,7 @@ def test_record_live_stream_updates_conclusion_on_first_chunk(tmp_path, monkeypa
     from unittest.mock import Mock
 
     import minint.pipeline.live_recorder_handler as live_recorder
-    from minint.core.speed_window import SpeedWindow
+    from minint.foundation.speed_window import SpeedWindow
     from minint.pipeline.finalizer_handler import _BATCH_RESULT_ID
 
     proc = Mock()

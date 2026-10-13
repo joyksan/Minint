@@ -7,7 +7,7 @@
   venv에 두 번째 사본이 있으면 판정과 실행이 갈라진다(ADR-007 3중 중복).
 """
 
-from minint.core import config as config_mod
+from minint.foundation import config as config_mod
 from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
 _PLATFORMS = ("darwin", "win32", "linux")

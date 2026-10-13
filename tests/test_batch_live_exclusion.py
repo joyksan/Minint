@@ -1,7 +1,7 @@
 """배치 기동 실행 제외 — live·unreachable는 목록 유지, 실행만 제외."""
 from unittest.mock import patch
 
-from minint.core.diagnostics import raw_log_handler as raw_mod
+from minint.foundation.diagnostics import raw_log_handler as raw_mod
 from minint.ui.main_window import MainWindow
 
 

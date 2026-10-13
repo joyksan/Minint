@@ -12,11 +12,11 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from minint.core import config
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation import config
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_error_standard,
 )
-from minint.core.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.provisioning.manifest import ProvisionManifest
 from minint.infra.provisioning.resolver import (
     MIRROR_REGISTRY,
@@ -175,7 +175,7 @@ class Planner:
                 # F12에 남지 않았다 (시도 순서·근거 공백).
                 log_f12_net(f"mirror {mirror.name} yielded nothing for {spec.name} — trying next")
             except Exception as e:  # noqa: BLE001 — 개별 미러 조회 실패는 다음 미러로 폴백
-                from minint.core.diagnostics import raw_log_handler as raw_log
+                from minint.foundation.diagnostics import raw_log_handler as raw_log
                 raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", f"_fetch_latest mirror {mirror.name} error", f"{type(e).__name__}: {e}"), to_tui=False)
                 log_f12_net(f"mirror {mirror.name} query error for {spec.name}: {e}", is_error=True)
         return None, None, None, None, None
@@ -394,7 +394,7 @@ class Planner:
             except ValueError:
                 return None
         except Exception as e:  # noqa: BLE001 — SHASUMS 조회 실패는 None (무검증 채택 금지)
-            from minint.core.diagnostics import raw_log_handler as raw_log
+            from minint.foundation.diagnostics import raw_log_handler as raw_log
             raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "_fetch_nodejs_sha256 error", f"{type(e).__name__}: {e}"), to_tui=False)
         return None
 
@@ -526,7 +526,7 @@ class Planner:
             return built_server_js(), True
         if name == "ytdlp_plugins":
             # [F2] 플러그인 대표 경로 — 수급 폴더 SSOT(config). 없으면 결함.
-            from minint.core.config import ytdlp_plugins_dir
+            from minint.foundation.config import ytdlp_plugins_dir
 
             return Path(ytdlp_plugins_dir()), True
         # 이 표에 없는 컴포넌트는 기준을 모른다

@@ -49,7 +49,7 @@ class TestResolveMirrorPath:
     def test_subpackage_prefix_is_applied(self):
         mod = _load_sync_mirrors()
         # Phase 4에서 이동한 모듈의 현행 규칙
-        assert mod.resolve_mirror_path("minint.core.diagnostics.log_history").name == (
+        assert mod.resolve_mirror_path("minint.foundation.diagnostics.log_history").name == (
             "diagnostics_log_history.md"
         )
         assert mod.resolve_mirror_path("minint.infra.ytdlp.runner_service").name == (
@@ -65,11 +65,11 @@ class TestResolveMirrorPath:
     def test_flat_and_init_rules_preserved(self):
         """기존 flat 규칙과 `__init__` 별칭 규칙이 깨지지 않아야 한다."""
         mod = _load_sync_mirrors()
-        assert mod.resolve_mirror_path("minint.core.config").name == "config.md"
+        assert mod.resolve_mirror_path("minint.foundation.config").name == "config.md"
         assert mod.resolve_mirror_path("minint.__init__").name == "pkg_init.md"
         assert mod.resolve_mirror_path("minint.core.__init__").name == "core_init.md"
         assert (
-            mod.resolve_mirror_path("minint.core.diagnostics.__init__").name
+            mod.resolve_mirror_path("minint.foundation.diagnostics.__init__").name
             == "diagnostics_init.md"
         )
 
@@ -85,7 +85,7 @@ class TestFindOrphanMirrors:
         (tmp_path / "log_history.md").write_text("from chzzktube.core import config")
         # 현행 이름 (= 계속 생성되는 파일)
         (tmp_path / "diagnostics_log_history.md").write_text(
-            "from minint.core import config"
+            "from minint.foundation import config"
         )
 
         orphans = {p.name for p in mod.find_orphan_mirrors()}

@@ -36,7 +36,7 @@ def test_enrich_slot_and_verb_params():
     w._expand_one_playlist = lambda ref: []
     entries = [{"title": "", "url": "https://youtu.be/aaa111BBB22"}]
     seen = []
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     with patch.object(
         raw_mod, "raw", lambda *a, **k: seen.append((a, k))
@@ -120,7 +120,7 @@ def test_start_enrich_applies_and_refreshes(qapp, monkeypatch):
     """기동→완료: entries 교체 + 카드 refresh + 슬롯 정리."""
     import time as _time
 
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     _fake_enrich(monkeypatch)
     win = _win(qapp)
@@ -147,8 +147,8 @@ def test_start_enrich_applies_and_refreshes(qapp, monkeypatch):
 
 
 def test_guard_drops_inactive_txt_slot(qapp):
-    from minint.core.diagnostics import raw_log_handler as raw_mod
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     win = _win(qapp)
     try:

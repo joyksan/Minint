@@ -9,9 +9,9 @@
 from collections import deque
 from unittest.mock import patch
 
-from minint.core.diagnostics import log_history
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics import log_history
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def test_raw_bus_overflow_is_bounded_and_summarized_once():

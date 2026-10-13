@@ -33,7 +33,7 @@ def win(qapp):
 
 
 def _log_fail_event(component_id, msg="bot blocked"):
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     return LogEvent(
         stage="DL", status="FAIL", scope="YT", msg=msg,

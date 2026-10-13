@@ -66,7 +66,7 @@ def test_main_pot_reaper_import_path():
     """[C-6] main.py 좀비 회수 임포트가 실제로 해석된다."""
     import importlib
 
-    raw_log = importlib.import_module("minint.core.diagnostics.raw_log_handler")
+    raw_log = importlib.import_module("minint.foundation.diagnostics.raw_log_handler")
     assert callable(raw_log.raw)
     svc = importlib.import_module("minint.infra.pot_server_service")
     assert callable(svc.ensure_pot_server_terminated)

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from minint.core.diagnostics.log_emitter_service import emit_event
+from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.ui.main_window import MainWindow
 
 

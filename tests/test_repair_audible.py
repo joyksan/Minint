@@ -11,7 +11,7 @@ def _worker(monkeypatch):
     w.target_url = "https://youtu.be/abcDEFghijk"
     calls = []
     monkeypatch.setattr(
-        "minint.core.diagnostics.raw_log_handler.log_f12_net",
+        "minint.foundation.diagnostics.raw_log_handler.log_f12_net",
         lambda *a, **k: calls.append((a, k)),
     )
     return w, calls

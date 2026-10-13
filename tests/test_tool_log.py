@@ -15,7 +15,7 @@ def test_double_timestamp_absent():
     """
     import re
 
-    from minint.core.diagnostics.log_emitter_service import format_log_line
+    from minint.foundation.diagnostics.log_emitter_service import format_log_line
     line = format_log_line(stage="DL", status="RUN", scope="YT",
                            pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
     ts = re.findall(r"\[\d{2}:\d{2}:\d{2}\]", line)
@@ -39,7 +39,7 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
     import re
     from collections import deque
 
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror
 
     class _FakeMain:
@@ -70,7 +70,7 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
 def test_f12_raw_msg_no_double_stamp():
     """F12 원문 보존 — 컬럼 문자열이 아닌 msg 원문이 적재된다."""
     import minint.ui.main_window as main_module
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     class _FakeMain:
         def __init__(self):
@@ -134,7 +134,7 @@ def test_concurrent_fragments_fit():
 def test_streamlink_fully_removed():
     """[v3.10.0] Streamlink 완전 제거 — 실행 인자/설정 키/재수출/의존성 부재."""
     import minint.pipeline.target_downloader as td
-    from minint.core import config
+    from minint.foundation import config
 
     # 1. target_downloader 재수출 및 실체 제거
     assert not hasattr(td, "_download_streamlink")

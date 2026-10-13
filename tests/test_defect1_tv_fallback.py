@@ -7,7 +7,7 @@ yt-dlp 순정 단일 auto 호출 위임. 빈 스텁 테스트를 실제 계약 �
 import pytest
 
 import minint.pipeline.target_downloader as td
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.dl_context import DownloadContext
 
 

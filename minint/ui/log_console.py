@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QTextEdit
 
-from minint.core.diagnostics.log_event import (  # noqa: F401 — 상동
+from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
 )
@@ -849,7 +849,7 @@ def update_tree_budget(text_edit):
     상한(100)을 두지 않는다 — 창을 가로로 늘리면 잘려 보이던 로그가
     유연하게 펼쳐진다. 초과분은 format_log_line의 '…' 절단이 처리한다.
     """
-    from minint.core.diagnostics import log_emitter_service as log_emitter
+    from minint.foundation.diagnostics import log_emitter_service as log_emitter
     char_w = text_edit.fontMetrics().horizontalAdvance(" ")
     if char_w > 0:
         # document margin(8px × 2) + QSS 프레임 여백을 제외한 실제 텍스트 폭

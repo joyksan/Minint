@@ -10,7 +10,7 @@ import os
 import tempfile
 from dataclasses import asdict, dataclass
 
-from minint.core import config
+from minint.foundation import config
 
 
 @dataclass

@@ -78,8 +78,8 @@ class TestTickTitle:
     def test_tick_carries_structured_title(self, monkeypatch) -> None:
         from unittest.mock import Mock
 
-        import minint.core.diagnostics.raw_log_handler as raw_mod
-        from minint.core.diagnostics.log_event import LogEvent
+        import minint.foundation.diagnostics.raw_log_handler as raw_mod
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.pipeline import progress_emitter_service as pe
         from minint.pipeline.dl_context import DownloadContext
 
@@ -117,8 +117,8 @@ class TestTickTitle:
     def test_tick_without_info_title_stays_empty(self, monkeypatch) -> None:
         from unittest.mock import Mock
 
-        import minint.core.diagnostics.raw_log_handler as raw_mod
-        from minint.core.diagnostics.log_event import LogEvent
+        import minint.foundation.diagnostics.raw_log_handler as raw_mod
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.pipeline import progress_emitter_service as pe
         from minint.pipeline.dl_context import DownloadContext
 

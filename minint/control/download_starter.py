@@ -9,8 +9,8 @@ import copy
 from typing import Any
 
 from minint.control.controller import _is_valid_url
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import TaskState, _is_same_batch
 from minint.core.task_model import needs_pot as _needs_pot
 from minint.core.url_normalizer import same_target
@@ -165,7 +165,7 @@ class DownloadStarter:
 
         # [라이브 초기 시드 — 0% 빈 바 플래시 완전 제거]
         if live_hint:
-            from minint.core.diagnostics.log_emitter_service import (
+            from minint.foundation.diagnostics.log_emitter_service import (
                 make_bouncing_bar,
             )
             _bar = make_bouncing_bar(0)

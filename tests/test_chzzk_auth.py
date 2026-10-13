@@ -62,7 +62,7 @@ def test_analyze_worker_maps_auth_error_to_cookie_message(monkeypatch):
     worker.run()
 
     # [v3.13.0 BUG-27] error_occurred는 **분류된 사건**을 보낸다(str 아님).
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
     assert len(captured) == 1
     assert isinstance(captured[0], log_error.AnalysisError)
     assert captured[0].code is log_error.ErrorCode.AUTH_EXPIRED, (

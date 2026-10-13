@@ -21,8 +21,8 @@
 사용자는 아무것도 못 한다(설정·로그·수동 정리조차). 그래서 graceful
 degrade 한다: 경고 1줄(F12에 근거) + 안내창 1회, 앱은 계속.
 """
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_error_standard
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 
 # TUI 한 줄 — `<간결 원인> → <진행/액션>` 규격(§6.2-6), 55자 내외(§6.2-3).
 # 조합(`→`)은 emit_error_standard가 만든다 — 내 문자열에는 넣지 않는다.
@@ -58,7 +58,7 @@ def report_startup_integrity(report, log_func=None) -> bool:
         bool: 손상이 있으면 True (안내창 띄울 조건).
     """
     emit = log_func or (lambda event, to_tui=False: raw_log.raw("payload", event, to_tui=to_tui))
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     if report.unverified:
         # dev이거나 매니페스트가 없는 배포판 — 경고도 하지 않는다.

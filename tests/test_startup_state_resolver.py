@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from minint.core import config
+from minint.foundation import config
 from minint.infra import updater
 from minint.infra.provisioning.auditor import ComponentHealth, HealthReport
 from minint.infra.provisioning.manifest import ComponentRecord, ProvisionManifest

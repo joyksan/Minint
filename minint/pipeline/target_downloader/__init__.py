@@ -23,7 +23,7 @@
 
 # 라이브 레코더 (기존 td._lr 호환용)
 import minint.pipeline.live_recorder_handler as _lr
-from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.infra.ytdlp.inprocess import download_error_class as _download_error_class
 
 # 치지직

@@ -7,7 +7,7 @@ import pytest
 
 import minint.core.chzzk_client as api
 import minint.pipeline.target_downloader as td
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.dl_context import DownloadContext
 
 

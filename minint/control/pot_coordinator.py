@@ -7,12 +7,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_component,
     emit_error_standard,
 )
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 def _provision_ffmpeg_sync(log_func):
@@ -99,8 +99,8 @@ class _POTWorker(QThread):
             import traceback
             tb = traceback.format_exc()
             self.outcome = (False, f"crash: {e}")
-            from minint.core.diagnostics import raw_log_handler as raw_log
-            from minint.core.diagnostics.raw_log_handler import log_f12_net
+            from minint.foundation.diagnostics import raw_log_handler as raw_log
+            from minint.foundation.diagnostics.raw_log_handler import log_f12_net
             raw_log.raw("POT", emit_error_standard("POT", "POT", "POT worker crashed", f"{type(e).__name__}: {e}"), to_tui=False)
             log_f12_net(f"POT worker exception:\n{tb}", is_error=True, stage="POT", tag="pot-net")
         finally:

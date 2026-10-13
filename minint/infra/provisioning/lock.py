@@ -69,8 +69,8 @@ def provisioning_lock(timeout: float = MAX_WAIT_SEC):
     acquired = _LOCK.acquire(timeout=timeout)
     waited = time.monotonic() - start
     if waited > 0.5:
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         raw_log.raw(
             "DEPS",
@@ -85,8 +85,8 @@ def provisioning_lock(timeout: float = MAX_WAIT_SEC):
     if not acquired:
         # timeout 경과 — 그래도 진입한다. 이 지점에서 막으면
         # "수급이 시작조차 안 됐다"는 더 나쁜 상태가 된다.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         raw_log.raw(
             "DEPS",

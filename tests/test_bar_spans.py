@@ -2,8 +2,8 @@
 
 
 def _tui_line(pct):
-    from minint.core.diagnostics.log_emitter_service import format_log_line_for_event
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_emitter_service import format_log_line_for_event
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     evt = LogEvent(stage="DL", status="RUN", scope="YT", msg="",
                    pct=float(pct), bar_frac=float(pct) / 100.0)
@@ -32,8 +32,8 @@ def test_bar_colors_without_scanning():
 
 def test_filename_glyph_does_not_break_bar():
     """파일명에 바 글리프가 있어도 바 구간이 깨지지 않는다."""
-    from minint.core.diagnostics.log_emitter_service import format_log_line_for_event
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_emitter_service import format_log_line_for_event
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui.log_console import _line_segments
     from minint.ui.theme import LOG_COLOR_BAR_HEAD
 
@@ -66,7 +66,7 @@ def test_render_concise_does_not_duplicate_line():
             t.captured.append((line, k.get("spans")))
 
     t.console = C()
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
     evt = LogEvent(stage="DL", status="RUN", scope="YT", msg="",
                    pct=50.0, bar_frac=0.5)
     lm.render_concise(t, evt)

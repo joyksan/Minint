@@ -50,9 +50,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
+from minint.foundation.diagnostics.log_event import LogEvent
 from minint.pipeline import finalizer_handler as finalizer
 from minint.pipeline import progress_emitter_service as pe
 
@@ -417,7 +417,7 @@ class TestSingleTargetConclusionShownOnTui:
     """
 
     def _conclusion_kw(self, monkeypatch, total, failed, ok, canceled=False):
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         calls = []
         monkeypatch.setattr(
@@ -429,7 +429,7 @@ class TestSingleTargetConclusionShownOnTui:
         return line[-1]
 
     def test_single_fail_goes_to_tui(self, monkeypatch):
-        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
 
         _, kw = self._conclusion_kw(
             monkeypatch, 1,
@@ -441,7 +441,7 @@ class TestSingleTargetConclusionShownOnTui:
         assert kw.get("to_tui") is True
 
     def test_multi_target_stays_on_tui(self, monkeypatch):
-        from minint.core.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
 
         _, kw = self._conclusion_kw(
             monkeypatch, 2,

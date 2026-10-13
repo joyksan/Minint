@@ -1,72 +1,11 @@
 ### media.py - 순수 미디어 처리 헬퍼 (해상도 라벨 / 임시파일 정리 / FFmpeg 리먹싱 / 코덱 랭킹)
-import glob
-import os
 import re
-import subprocess
 
 # 침묵 실패(리먹싱 등)의 증거 기록용 — raw 버스 단일 경유로 이관됨(v3.3.0)
 
 ### 사이트 축약기호 매핑 (extractor → 3~4글자 약자)
 # 공식 브랜드 축약 우선, 없으면 도메인 앞글자 추출
 # 로그 PLATFORM 컬럼에 표시됨 (예: [DEPS] YT, [DL] CHZ)
-_EXTRACTOR_SHORT_STATIC = {
-    # 영상 플랫폼 (공식/통용 축약)
-    "youtube": "YT",
-    "twitch": "TW",
-    "instagram": "IG",
-    "tiktok": "TIKT",
-    "facebook": "FB",
-    "twitter": "X",
-    "x": "X",
-    "naver": "NAV",
-    "afreecaTV": "AFTV",
-    "chzzk": "CHZ",
-    "bilibili": "BILI",
-    "dailymotion": "DM",
-    "vimeo": "VM",
-    "rumble": "RM",
-    "odysee": "ODY",
-    "peertube": "PT",
-    # 음악/오디오
-    "soundcloud": "SC",
-    "spotify": "SP",
-    "bandcamp": "BC",
-    "mixcloud": "MC",
-    # 커뮤니티/포럼 (한국)
-    "fmkorea": "FM",
-    "theqoo": "TQ",
-    "clien": "CL",
-    "dcinside": "DC",
-    "mlbpark": "MP",
-    # 기타
-    "reddit": "RD",
-    "tumblr": "TB",
-    "pornhub": "PH",
-    "xvideos": "XV",
-    "youku": "YK",
-    "iqiyi": "IQ",
-}
-
-def platform_short(extractor):
-    """yt-dlp extractor 이름 → 3~4글자 축약기호.
-
-    규칙:
-    1. 정적 매핑 테이블 우선 (공식 브랜드 축약)
-    2. 없으면 추출기명에서 특수문자 제거 후 앞 3~4글자 대문자
-    3. 2글자 이하면 그대로 대문자
-    """
-    if not extractor:
-        return "???"
-    ext = extractor.strip().lower()
-    if ext in _EXTRACTOR_SHORT_STATIC:
-        return _EXTRACTOR_SHORT_STATIC[ext]
-    # 동적 생성: 언더스코어/하이픈 제거 후 앞 4글자
-    clean = re.sub(r"[_\-\s]+", "", ext)
-    if len(clean) <= 4:
-        return clean.upper()
-    return clean[:4].upper()
-
-### 코덱 품질 랭킹 데이터 테이블 (높을수록 우선순위 높음)
 _VIDEO_CODEC_RANKS = [
     (("av01", "av1"), 3),
     (("vp09", "vp9"), 2),
@@ -715,106 +654,6 @@ def format_bytes(size):
             return f"{size:.2f} {unit}"
         size /= 1024.0
     return f"{size:.2f} PB"
-
-def cleanup_temp_files(filepath):
-    """작업 중단 시 .part, .ytdl, .f*** 스트림 조각 및 임시 썸네일 일괄 삭제.
-
-    [cleanup.py 통합] .f251 등 yt-dlp 스트림 조각(f코드)과 mp4/webm 등
-    출력 확장자를 정규식으로 먼저 벗겨 base 경로를 산정한다 — splitext만
-    쓰는 구버전은 '제목.f251.mp4' 형태의 조각을 잡지 못했다.
-    """
-    if not filepath:
-        return
-    try:
-        dir_name = os.path.dirname(filepath)
-        file_name = os.path.basename(filepath)
-
-        # f코드 검출 및 제거 (예: .f251, .f137, .f401)
-        file_name_clean = re.sub(r"\.f\d+.*$", "", file_name)
-
-        # 일반 확장자 제거 (예: .part, .ytdl, .webm, .mp4)
-        file_name_clean = re.sub(
-            r"\.(part|ytdl|temp|mp4|webm|mkv|3gp|flv|ts)$",
-            "",
-            file_name_clean,
-            flags=re.IGNORECASE,
-        )
-
-        base_path = os.path.join(dir_name, file_name_clean)
-        # [D — 실측 2026-10-08] glob 패턴에 `[` `]`가 그대로 실리면 문자
-        # 클래스로 해석돼 0건이 나온다. 영상 제목은 `[26.10.01] … [xfjwwR_SNYM]`
-        # 처럼 대괄호를 자주 담고 그래서, 취소 후 241MB `.part`가 남았다.
-        # `escape`는 경로를 **리터럴**로 만든다 — 우리가 원하는 동작이다.
-        # (반대로 `_combined_cells`의 ID 폭 산출은 escape가 아니다 — 거긴
-        #  문자열 폭만 재고 glob을 타지 않는다.)
-        search_pattern = glob.escape(base_path) + "*"
-
-        for target in glob.glob(search_pattern):
-            base = os.path.basename(target)
-            # [T5] 취소 잔여 2종 추가 — `-Frag`(DASH/HLS 조각, audio opus 포함)와
-            # 미병합 `.fNNN` 스트림 고아. 둘 다 최종 산출물에 올 수 없는 이름이다
-            # (최종물은 `[id].ext`로 끝나고 PP 출력에 f코드가 없다 — R1).
-            if (target.endswith(
-                (
-                    ".part",
-                    ".ytdl",
-                    ".temp",
-                    "_temp.ts",
-                    "_temp_thumb.jpg",
-                    ".webp",
-                    ".jpg",
-                    ".png",
-                )
-            ) or "-Frag" in base
-                    or re.search(r"\.f\d+\.(mp4|webm|mkv|m4a|opus|m4v|mov|flv|ts)$",
-                                 base, re.IGNORECASE)
-                    ) and os.path.exists(target):
-                try:
-                    os.remove(target)
-                except OSError:
-                    pass
-    except OSError:
-        pass
-
-def remux_live_to_container(ts_path, container_setting="mp4"):
-    if not ts_path or not os.path.exists(ts_path):
-        return None
-    target_ext = container_setting.lower()
-    if target_ext not in ["mp4", "mkv"]:
-        target_ext = "mp4"
-
-    out_path = os.path.splitext(ts_path)[0] + f".{target_ext}"
-    try:
-        from minint.infra.components_registry import ffmpeg_bin
-
-        _ff = ffmpeg_bin()
-    except RuntimeError:
-        return None
-    cmd = [_ff, "-y", "-i", ts_path, "-c", "copy", out_path]
-
-    try:
-        subprocess.run(cmd, capture_output=True, check=True, timeout=120)
-        if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
-            os.remove(ts_path)
-            return out_path
-    except Exception as e:  # noqa: BLE001 — remux 실패는 raw 버스 로깅
-        # [증거 남김] windowed 빌드에선 print가 소멸하므로 히스토리에 기록 —
-        # 임시 ts는 실패 시 보존되므로 사용자가 재시도할 수 있다.
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
-        raw_log.raw(
-            "media",
-            LogEvent(
-                stage="MERG", status="FAIL", scope="FFMP",
-                msg=f"live remux failed - ts kept ({os.path.basename(ts_path)}): "
-                f"{type(e).__name__}: {e}",
-                is_error=True,
-            ),
-            to_tui=False,
-        )
-
-    return ts_path
-
 
 def format_total_duration(total_secs) -> str:
     """재생목록 총재생시간 — "18m 12s" / "40m" / "1h 5m" / "45s". 0 단위 생략."""

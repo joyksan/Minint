@@ -9,7 +9,7 @@ MainWindow 인스턴스 생성은 헤드리스 스모크 범위라, 여기서는
 from types import SimpleNamespace
 
 import minint.ui.main_window as main_module
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 
 
 class _FakeMain:

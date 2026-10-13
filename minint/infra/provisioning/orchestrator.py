@@ -6,8 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_component
 from minint.infra.provisioning.verdict import State
 
 
@@ -100,7 +100,7 @@ class DependencyOrchestrator:
         try:
             from pathlib import Path
 
-            from minint.core.config import writable_base
+            from minint.foundation.config import writable_base
             from minint.infra.provisioning.manifest import (
                 ProvisionManifest,
                 verify_content,

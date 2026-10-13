@@ -25,7 +25,7 @@ F12에는 이렇게 남았다:
 """
 import pytest
 
-from minint.core.diagnostics.error_log_handler import (
+from minint.foundation.diagnostics.error_log_handler import (
     ErrorCode,
     classify,
     summarize,
@@ -113,7 +113,7 @@ class TestRulesTableIsWellFormed:
         실측: `VERIFICATION_TIMEOUT`이 174행과 204행에 있었다. 두 번째는
         도달 불가능한 죽은 코드다. 죽은 항목은 규칙이 아니라 오해다.
         """
-        from minint.core.diagnostics.error_log_handler import _RULES
+        from minint.foundation.diagnostics.error_log_handler import _RULES
 
         codes = [code for code, _ in _RULES]
         duplicates = {c for c in codes if codes.count(c) > 1}
@@ -126,7 +126,7 @@ class TestRulesTableIsWellFormed:
         `ABORTED`는 사용자 취소라 빈 액션이 맞다. 그 외에 비면 그건
         표가 아니라 우연이다.
         """
-        from minint.core.diagnostics.error_log_handler import _TUI_ACTION
+        from minint.foundation.diagnostics.error_log_handler import _TUI_ACTION
 
         missing = [
             str(c.value)

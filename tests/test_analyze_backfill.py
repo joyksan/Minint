@@ -17,7 +17,7 @@ def _entries():
 
 
 def _patch_raw(monkeypatch, seen):
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
     monkeypatch.setattr(
         raw_mod, "raw", lambda *a, **k: seen.append((a, k)))
 

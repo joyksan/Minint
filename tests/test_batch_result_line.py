@@ -149,7 +149,7 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
     시드 → 닫기 → 시드 순서로 돌려 옛 줄이 사라지고 새 줄이
     끝에 생기는지 본다.
     """
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror as lm
     from minint.ui.log_console import ConciseLogConsole, GridTextEdit
 
@@ -180,7 +180,7 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
 def test_finalize_closes_bar_on_failure_and_live():
     """실패·취소는 바를 동결한다 — 그 시점 % 유지 + msg가 상태 (4줄 계약)."""
     import minint.pipeline.finalizer_handler as fin_mod
-    from minint.core.diagnostics.error_log_handler import (
+    from minint.foundation.diagnostics.error_log_handler import (
         AnalysisError,
         ErrorCode,
     )
@@ -308,7 +308,7 @@ def test_tick_speed_uses_single_truth(monkeypatch):
     import time
 
     import minint.pipeline.progress_emitter_service as pe
-    from minint.core.speed_window import SpeedWindow, format_speed
+    from minint.foundation.speed_window import SpeedWindow, format_speed
 
     ctx = _tick_ctx()
     ctx.speed_win = SpeedWindow()
@@ -652,7 +652,7 @@ class TestSingleYtId:
         assert msgs == ["batch finished (success: 1)"], msgs
 
     def test_fail_keeps_prefix_and_retry(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -693,7 +693,7 @@ class TestHttpStatusDisplay:
     """[HTTP 상태 우선] 전부가 HTTP 에러면 코드 직시 + 결론 suffix 생략."""
 
     def test_ytdlp_403_inline(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -708,7 +708,7 @@ class TestHttpStatusDisplay:
         assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
 
     def test_chzzk_503_inline(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -723,7 +723,7 @@ class TestHttpStatusDisplay:
         assert concl == ["batch finished (success: 0, fail: 1)"], concl
 
     def test_mixed_keeps_retry_suffix(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -739,7 +739,7 @@ class TestHttpStatusDisplay:
         assert concl == ["batch finished (success: 0, fail: 2)"], concl
 
     def test_non_http_unchanged(self):
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )

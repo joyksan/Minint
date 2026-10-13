@@ -28,18 +28,18 @@ import urllib.request
 from enum import Enum
 from pathlib import Path
 
-from minint.core import (
+from minint.foundation import config
+from minint.foundation.config import (
     DOWNLOAD_TIMEOUT,
     READ_TIMEOUT,
     SHORT_API_TIMEOUT,
-    config,
 )
-from minint.core.diagnostics import (
+from minint.foundation.diagnostics import (
     ProgressBar,
     log_f12_cli,
     log_f12_net,
 )
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_component,
     emit_error_standard,
     emit_error_warn,

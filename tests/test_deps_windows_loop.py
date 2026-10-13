@@ -151,7 +151,7 @@ def test_committer_commits_plan_version(tmp_path):
 
 def test_cleanup_removes_cz_temp_directories(tmp_path):
     """cleanup_provisioning_artifacts removes cz_* folders."""
-    with patch("minint.core.config.writable_base", return_value=str(tmp_path)):
+    with patch("minint.foundation.config.writable_base", return_value=str(tmp_path)):
         cz_dir1 = tmp_path / "cz_node_1234"
         cz_dir1.mkdir()
         (cz_dir1 / "test.txt").write_text("data")
@@ -274,8 +274,8 @@ def test_executor_progress_format_and_persistence():
     만들고, NM은 `LogEvent.nm` 필드로 가서 렌더러가 조립한다.
     이 테스트는 그 **책임 분리**를 고정한다.
     """
-    from minint.core.diagnostics.log_emitter_service import format_log_line_for_event
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_emitter_service import format_log_line_for_event
+    from minint.foundation.diagnostics.log_event import LogEvent
     from minint.infra.provisioning.executor import Executor
 
     # 1. 텍스트는 MSG만 — NM·게이지·pct는 들어가지 않는다.
@@ -305,8 +305,8 @@ def test_downloader_max_concurrent_handles_all_components():
 
 def test_log_f12_cli_and_net_isolated_from_tui():
     """log_f12_cli and log_f12_net must emit LogEvent with to_tui=False."""
-    from minint.core.diagnostics import raw_log_handler as raw_log
-    from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 
     emitted = []
 

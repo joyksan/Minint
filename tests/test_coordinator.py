@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from minint.control.startup_coordinator import StartupCoordinator
-from minint.core.diagnostics.progress_bar import ProgressBar
+from minint.foundation.diagnostics.progress_bar import ProgressBar
 
 
 @pytest.fixture
@@ -541,7 +541,7 @@ class TestPotStatusBusWiring:
     def test_pot_status_wired_to_raw_bus(self):
         import time
 
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(
@@ -565,7 +565,7 @@ class TestPotStatusBusWiring:
     def test_pot_failed_maps_to_fail_status(self):
         import time
 
-        from minint.core.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         events = []
         raw_log.subscribe_concise(

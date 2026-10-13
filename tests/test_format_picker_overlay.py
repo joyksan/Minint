@@ -6,7 +6,7 @@
 
 from PySide6.QtWidgets import QApplication
 
-from minint.core.diagnostics.log_emitter_service import format_pick_menu
+from minint.foundation.diagnostics.log_emitter_service import format_pick_menu
 from minint.ui.components.format_picker_overlay import FormatPickerOverlay
 
 
@@ -132,7 +132,7 @@ def test_render_to_console_appends_directly_when_no_slot():
     console = _NoSlotConsole()
     ctrl.set_console(console)
     with patch(
-        "minint.core.diagnostics.raw_log_handler.raw", autospec=True
+        "minint.foundation.diagnostics.raw_log_handler.raw", autospec=True
     ) as raw_fn:
         ctrl.render_to_console()
         raw_fn.assert_not_called()

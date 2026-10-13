@@ -163,7 +163,7 @@ class TestActionBarToTaskManagerWiring:
         assert task.state == TaskState.DOWNLOADING
 
         # 4) 진행률 틱 반영 검증 (실 파이프라인처럼 component_id 귀속)
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         tick_ev = LogEvent(msg="downloading...", pct=55.0, speed="12 MB/s", is_progress=True)
         tick_ev.component_id = f"dl_task_{task.task_id}"
@@ -347,7 +347,7 @@ class TestCardActionDispatch:
         assert task.kind == "live"
 
     def test_live_tick_advances_step_and_suppressed(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask, TaskState
 
         task = DownloadTask(
@@ -387,7 +387,7 @@ class TestConclusionIntake:
     def test_success_conclusion_absorbed_and_suppressed(
         self, win, qapp, tmp_path
     ) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         task = self._downloading_task(win, "https://youtu.be/conc_intake", "t_conc")
         target = tmp_path / "vid.mp4"
@@ -407,7 +407,7 @@ class TestConclusionIntake:
         ]
 
     def test_error_conclusion_sets_error_msg(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         task = self._downloading_task(win, "https://youtu.be/conc_err", "t_err")
         cid = f"dl_task_{task.task_id}"
@@ -524,7 +524,7 @@ class TestBatchStartAndFinish:
         ]
 
     def test_member_tick_promotes_and_refreshes_batch(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask
         from minint.ui.task_card_console import seed_batch_card
 
@@ -733,7 +733,7 @@ class TestAnalyzeErrorCard:
     """분석 실패 카드 — 정규 요약 + analyzing 소비 + 배치 포맷 전파."""
 
     def test_error_msg_is_normalized_summary(self, win, qapp) -> None:
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -788,7 +788,7 @@ class TestAnalyzeErrorCard:
         assert "▪ 1/2 · fin 0 fail 0" in win.console.te.toPlainText()
 
     def test_empty_url_task_never_matches(self, win, qapp) -> None:
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -817,8 +817,8 @@ class TestAnalyzeErrorCard:
         ]
 
     def test_botcheck_retry_note_is_f12_only(self, win, qapp, monkeypatch) -> None:
-        import minint.core.diagnostics.raw_log_handler as raw_mod
-        from minint.core.diagnostics.error_log_handler import (
+        import minint.foundation.diagnostics.raw_log_handler as raw_mod
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -840,7 +840,7 @@ class TestAnalyzeErrorCard:
         assert all(k.get("to_tui") is False for _, k in pot_notes)
 
     def test_tick_title_fills_empty_task_title(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask, TaskState
         from minint.ui.task_card_console import seed_task_card
 
@@ -861,7 +861,7 @@ class TestAnalyzeErrorCard:
 
     def test_repeated_failure_shows_card_once_no_tui_line(self, win, qapp) -> None:
         """반복 실패는 bare 1줄로 — 카드 시드 없음, TUI 중복줄 없음."""
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )

@@ -1,4 +1,4 @@
-"""minint.core.diagnostics 서브패키지 Facade 및 인터페이스 정합화 테스트.
+"""minint.foundation.diagnostics 서브패키지 Facade 및 인터페이스 정합화 테스트.
 
 [DIR-20261002-ARCH-01 §2.1 & §2.3 준수]
 - Facade(__init__.py) 선택적 Re-export(옵션 B) 및 __all__ 목록 완전성 검증
@@ -7,7 +7,7 @@
 """
 import pathlib
 
-import minint.core.diagnostics as diag
+import minint.foundation.diagnostics as diag
 
 
 class TestDiagnosticsFacadeIntegrity:
@@ -15,7 +15,7 @@ class TestDiagnosticsFacadeIntegrity:
 
     def test_all_symbols_exist_in_facade(self):
         """__all__에 정의된 모든 심볼이 패키지 네임스페이스에 실제 존재하는지 확인."""
-        assert hasattr(diag, "__all__"), "minint.core.diagnostics에 __all__이 정의되어야 한다"
+        assert hasattr(diag, "__all__"), "minint.foundation.diagnostics에 __all__이 정의되어야 한다"
         assert len(diag.__all__) > 0
 
         for symbol in diag.__all__:
@@ -36,19 +36,19 @@ class TestDiagnosticsFacadeIntegrity:
 
     def test_reexported_classes_identity(self):
         """Facade에서 re-export된 클래스 및 열거형이 하위 모듈의 원본 객체와 동일한지 확인."""
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError as OrigAnalysisError,
         )
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics.error_log_handler import (
             ErrorCode as OrigErrorCode,
         )
-        from minint.core.diagnostics.log_event import (
+        from minint.foundation.diagnostics.log_event import (
             STAGES as OrigSTAGES,
         )
-        from minint.core.diagnostics.log_event import (
+        from minint.foundation.diagnostics.log_event import (
             STATUSES as OrigSTATUSES,
         )
-        from minint.core.diagnostics.log_event import (
+        from minint.foundation.diagnostics.log_event import (
             LogEvent as OrigLogEvent,
         )
 
@@ -60,15 +60,15 @@ class TestDiagnosticsFacadeIntegrity:
 
     def test_reexported_functions_identity(self):
         """Facade에서 re-export된 함수들이 하위 모듈의 원본 함수와 동일한지 확인."""
-        from minint.core.diagnostics.error_log_handler import classify as orig_classify
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.error_log_handler import classify as orig_classify
+        from minint.foundation.diagnostics.log_emitter_service import (
             emit_component as orig_emit_component,
         )
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             format_log_line as orig_format_log_line,
         )
-        from minint.core.diagnostics.log_history import log as orig_log
-        from minint.core.diagnostics.raw_log_handler import raw as orig_raw
+        from minint.foundation.diagnostics.log_history import log as orig_log
+        from minint.foundation.diagnostics.raw_log_handler import raw as orig_raw
 
         assert diag.classify is orig_classify
         assert diag.emit_component is orig_emit_component
@@ -81,14 +81,14 @@ class TestDiagnosticsInternalImportsCircularDefense:
     """[DIR-20261002-ARCH-01 §2.1 규약] 내부 모듈 간 참조 시 Facade 경유 금지 검증."""
 
     def test_no_internal_module_imports_from_init(self):
-        """diagnostics/ 내부 모듈들은 minint.core.diagnostics 패키지 레벨 임포트를 쓰지 않고
+        """diagnostics/ 내부 모듈들은 minint.foundation.diagnostics 패키지 레벨 임포트를 쓰지 않고
         상대 임포트를 써야 한다.
         """
         diag_dir = pathlib.Path(__file__).parent.parent / "minint" / "core" / "diagnostics"
         py_files = [f for f in diag_dir.glob("*.py") if f.name != "__init__.py"]
 
         forbidden_patterns = [
-            "from minint.core.diagnostics import",
+            "from minint.foundation.diagnostics import",
             "from minint.core import diagnostics",
         ]
 

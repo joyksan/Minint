@@ -57,7 +57,7 @@ def _epoch_freeze_entries(win) -> list:
 
 
 def _settle(qapp) -> None:
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     raw_mod.flush(timeout=2.0)
     QTest.qWait(200)
@@ -173,7 +173,7 @@ class TestRetryStaysOnCard:
 
 class TestPickMenuClearsStatus:
     def test_formats_status_cleared_on_table_open(self, win, qapp) -> None:
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
 
         url = "https://www.youtube.com/watch?v=fmtstatus1"
         win.action_bar.url_input.setText(url)
@@ -316,7 +316,7 @@ class TestTimeoutSeedsNoCard:
 
 class TestStartFlowLeavesNoStatus:
     def test_analyzed_start_flow_card_only(self, win, qapp) -> None:
-        from minint.core.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
 
         url = "https://youtu.be/startflow12"
         win.enqueue_urls_to_task_manager([url])

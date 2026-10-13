@@ -15,8 +15,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from minint.core.diagnostics.log_emitter_service import emit_component
-from minint.core.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.foundation.diagnostics.log_emitter_service import emit_component
+from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
 from minint.infra.paths import get_writable_base
 
 # ── 상수 ──────────────────────────────────────────────────────────────

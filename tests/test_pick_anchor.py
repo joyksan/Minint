@@ -179,9 +179,9 @@ class TestUnmatchedErrorClearsStatus:
     def test_no_orphan_analyzing(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics import raw_log_handler as raw_mod
-        from minint.core.diagnostics.error_log_handler import (
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
@@ -233,8 +233,8 @@ class TestPlaylistCard:
     def test_success_creates_batch_head_no_table(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import log_emitter_service as log_emitter
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         win.enqueue_urls_to_task_manager([url])
@@ -636,7 +636,7 @@ class TestXRemovesCard:
 
 class TestSkipAbsorb:
     def test_skip_event_marks_member_finished(self, win, qapp) -> None:
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.task_card_console import seed_batch_card
 
         url1 = "https://youtu.be/aaa111BBB22"
@@ -983,7 +983,7 @@ class TestOrphanSweep:
     def test_x_analyzing_clears_slot(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         url = "https://youtu.be/aaa111BBB22"
         t = _task(url, "t_an", "ANGONE")
@@ -1009,7 +1009,7 @@ class TestOrphanSweep:
             win._close_pick()
 
     def _tick(self, msg="(9/9)"):
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         return LogEvent(
             stage="ANAL", status="RUN", scope="YT",

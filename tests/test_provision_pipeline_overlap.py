@@ -79,7 +79,7 @@ def test_slow_first_plan_still_settles_fast_first_in_plan_order(tmp_path):
     with (
         patch.object(executor, "_extract_and_install", side_effect=fake_extract),
         patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
-        patch("minint.core.diagnostics.raw_log_handler.raw") as mock_raw,
+        patch("minint.foundation.diagnostics.raw_log_handler.raw") as mock_raw,
     ):
         mock_v.return_value = MagicMock(success=True, version="1.0")
         results = asyncio.run(executor.provision(plans))

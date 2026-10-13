@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from minint.core.config import yt_dlp_package_dir
+from minint.foundation.config import yt_dlp_package_dir
 from minint.infra.provisioning.resolver import MIRROR_REGISTRY, ComponentType
 
 
@@ -76,7 +76,7 @@ class TestInstallPathContract:
         설치 위치와 달라진다. 그 차이를 개발 중에 못 보면 **사용자 첫 기동에서만**
         터진다(ADR-011이 실제로 겪은 일).
         """
-        from minint.core import config
+        from minint.foundation import config
 
         monkeypatch.setattr(config, "is_frozen", lambda: True)
         # [Windows] 하드코딩 POSIX 경로는 os.path.join과 어긋난다 —
@@ -86,7 +86,7 @@ class TestInstallPathContract:
 
     def test_env_override_works(self, monkeypatch, tmp_path):
         """진단/CI용 환경변수 오버라이드 — 수급을 안 건드리고 시험할 수 있어야 한다."""
-        from minint.core import config
+        from minint.foundation import config
 
         monkeypatch.setenv("MININT_YTDLP_DIR", str(tmp_path / "custom"))
         assert config.yt_dlp_package_dir() == str(tmp_path / "custom")
@@ -121,7 +121,7 @@ class TestSingleExtractionPath:
             lambda whl, root, prefix: (calls.append(Path(root)), True)[1],
         )
         monkeypatch.setattr(
-            "minint.core.config.yt_dlp_package_dir",
+            "minint.foundation.config.yt_dlp_package_dir",
             lambda: str(tmp_path / "yt-dlp"),
         )
 
@@ -153,7 +153,7 @@ class TestSingleExtractionPath:
             lambda whl, root, prefix: False,
         )
         monkeypatch.setattr(
-            "minint.core.config.yt_dlp_package_dir",
+            "minint.foundation.config.yt_dlp_package_dir",
             lambda: str(tmp_path / "yt-dlp"),
         )
         plan = type("P", (), {
@@ -299,7 +299,7 @@ class TestPylibIsGone:
 
     def test_config_has_no_pylib_paths(self):
         """경로 SSOT에 `.pylib` 함수가 남아있으면 안 된다."""
-        from minint.core import config
+        from minint.foundation import config
 
         for name in ("pylib_overlay_path", "_pylib_root"):
             assert not hasattr(config, name), (
@@ -363,7 +363,7 @@ class TestRefreshOverlayContract:
         # str을 돌려주는 이유는 monkeypatch 계약(경로 함수는 str을 준다)이며,
         # Committer.__init__가 Path()로 감싼다 — 그 계약을 함께 검증한다.
         monkeypatch.setattr(
-            "minint.core.config.yt_dlp_package_dir", lambda: str(pkg)
+            "minint.foundation.config.yt_dlp_package_dir", lambda: str(pkg)
         )
 
         seen: list[str] = []

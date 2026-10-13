@@ -154,7 +154,7 @@ def test_snapshot_path_not_shared_tmp(monkeypatch, tmp_path):
     """[S-4] 전용 dir — 공유 /tmp 금지."""
     import tempfile
 
-    monkeypatch.setattr("minint.core.config.writable_base",
+    monkeypatch.setattr("minint.foundation.config.writable_base",
                         lambda: str(tmp_path / "state"))
     _p = pinned.snapshot_path()
     assert _p.startswith(str(tmp_path / "state"))
@@ -163,7 +163,7 @@ def test_snapshot_path_not_shared_tmp(monkeypatch, tmp_path):
 
 def test_cleanup_snapshot_removes(monkeypatch, tmp_path):
     """[S-4] 정리 — 종료·기동 시 스냅샷 삭제."""
-    monkeypatch.setattr("minint.core.config.writable_base",
+    monkeypatch.setattr("minint.foundation.config.writable_base",
                         lambda: str(tmp_path / "state"))
     _p = pinned.snapshot_path()
     os.makedirs(os.path.dirname(_p), exist_ok=True)

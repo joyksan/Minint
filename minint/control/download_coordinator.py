@@ -11,8 +11,8 @@ from typing import Any
 
 from minint.control.controller import MediaController
 from minint.control.gate_state import AppState
-from minint.core.diagnostics import log_emitter_service as log_emitter
-from minint.core.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import (
     TaskState,
     _is_same_batch,  # noqa: F401 — [W-15] 단일 출처 (하위 호환 재수출)
@@ -211,7 +211,7 @@ class DownloadCoordinator:
         if getattr(win, "_pending_download", None) is not None:
             win._pending_download = None
             try:
-                from minint.core.diagnostics.log_event import LogEvent
+                from minint.foundation.diagnostics.log_event import LogEvent
 
                 raw_log.raw(
                     "dl",
@@ -262,7 +262,7 @@ class DownloadCoordinator:
                                 )
                         except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
                             pass
-            from minint.core.diagnostics.log_emitter_service import emit_dl
+            from minint.foundation.diagnostics.log_emitter_service import emit_dl
             from minint.pipeline.progress_emitter_service import (
                 dl_slot_for_epoch,
             )
@@ -301,7 +301,7 @@ class DownloadCoordinator:
                 pass
 
             if _is_live:
-                from minint.core.diagnostics.log_emitter_service import (
+                from minint.foundation.diagnostics.log_emitter_service import (
                     make_bouncing_bar,
                 )
 
@@ -400,7 +400,7 @@ class DownloadCoordinator:
                             )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                         pass
-        from minint.core.diagnostics.log_emitter_service import emit_dl
+        from minint.foundation.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
         )

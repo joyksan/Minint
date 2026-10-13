@@ -14,13 +14,13 @@ import traceback
 
 from PySide6.QtCore import QThread, Signal
 
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import (
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import (
     emit_component,
     emit_error_standard,
     visibility_of,
 )
-from minint.core.diagnostics.log_event import LogEvent
+from minint.foundation.diagnostics.log_event import LogEvent
 from minint.infra import updater
 from minint.infra.provisioning.verdict import Gate
 

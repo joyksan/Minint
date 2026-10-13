@@ -29,7 +29,7 @@ def _with_analysis(win):
 
 def test_format_press_without_data_is_silent(qapp, monkeypatch):
     """데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어 정상 경로가 아니다."""
-    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
 
     win = _window(qapp)
     sent = []

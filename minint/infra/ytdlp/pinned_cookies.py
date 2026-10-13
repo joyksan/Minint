@@ -126,7 +126,7 @@ def snapshot_path() -> str:
     호출마다 덮어쓴다 (축적 없음). yt-dlp는 기동 시 1회 로드라
     동시 워커 덮어쓰기에 안전하다.
     """
-    from minint.core import config
+    from minint.foundation import config
 
     return os.path.join(config.writable_base(), "cookies",
                         "minint-cookies-pinned.txt")

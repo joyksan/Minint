@@ -267,8 +267,8 @@ def _batch_announce_excluded(win, batch, counts) -> None:
     if not any(counts.values()):
         return
     try:
-        from minint.core.diagnostics import log_emitter_service as _le
-        from minint.core.diagnostics import raw_log_handler as _raw
+        from minint.foundation.diagnostics import log_emitter_service as _le
+        from minint.foundation.diagnostics import raw_log_handler as _raw
 
         _bits = []
         if counts["live"]:

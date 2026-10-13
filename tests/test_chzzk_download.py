@@ -297,7 +297,7 @@ class TestChzzkBrandOnce:
         from types import SimpleNamespace
 
         import minint.pipeline.target_downloader.chzzk as chzzk_mod
-        from minint.core.diagnostics.log_emitter_service import (
+        from minint.foundation.diagnostics.log_emitter_service import (
             format_log_line_for_event,
         )
 
@@ -374,7 +374,7 @@ class TestChzzkBrandOnce:
 
     def test_live_offline_notice_blank(self, monkeypatch):
         import minint.core.chzzk_client as api
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         seen = []
         monkeypatch.setattr(

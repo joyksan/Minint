@@ -19,7 +19,7 @@ def test_normalize_keeps_logger():
 
 
 def _warn_to_tui(monkeypatch, text):
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     seen = []
     monkeypatch.setattr(
@@ -51,7 +51,7 @@ def test_ordinary_warning_goes_f12(monkeypatch):
 
 def test_info_goes_f12_only(monkeypatch):
     """추출 info 줄 — F12-only (터미널에 있던 것들)."""
-    from minint.core.diagnostics import raw_log_handler as raw_mod
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
     seen = []
     monkeypatch.setattr(

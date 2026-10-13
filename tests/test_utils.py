@@ -5,7 +5,7 @@
 - 캐리지 리턴(\r)은 제거하지 않는다 — yt-dlp progress tick 조립은
   YtLoggerBridge._flush_carriage가 담당한다 (분리된 책임).
 """
-from minint.core.text_parser import clean_ansi
+from minint.foundation.text_parser import clean_ansi
 
 
 def test_clean_ansi_strips_control_sequences():

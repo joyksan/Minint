@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from minint.core.diagnostics import error_log_handler as log_error
+from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.infra.provisioning import executor as ex_mod
 from minint.infra.provisioning.executor import Executor
 from minint.infra.provisioning.planner import ProvisionPlan

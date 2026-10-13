@@ -1,9 +1,9 @@
-"""minint.core.site_detector 단위 테스트 — URL 판정/축약 및 extractor_key 위임."""
+"""minint.foundation.site_detector 단위 테스트 — URL 판정/축약 및 extractor_key 위임."""
 from types import SimpleNamespace
 
 import pytest
 
-from minint.core.site_detector import (
+from minint.foundation.site_detector import (
     _dl_platform,
     _short_platform,
     platform_of_ctx,

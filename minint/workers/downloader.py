@@ -13,10 +13,10 @@ from PySide6.QtCore import QThread, Signal
 import minint.pipeline.finalizer_handler as _fin
 import minint.pipeline.progress_emitter_service as _pe
 import minint.pipeline.target_downloader as _td
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_error_warn
-from minint.core.site_detector import _dl_platform
-from minint.core.speed_window import SpeedWindow
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_error_warn
+from minint.foundation.site_detector import _dl_platform
+from minint.foundation.speed_window import SpeedWindow
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.watchdog import GATE_TIMEOUT_SEC, LivenessWatchdog
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
@@ -271,12 +271,12 @@ class DownloadWorker(QThread):
                 # [v3.8.1] 표준 에러 헬퍼로 변환 + [P1] 원문 분류 — TUI는
                 # 코드+액션 요약만, 원문은 detail(F12)로. 분류 불능은
                 # 폴백 코드 요약이 나간다 (RAW가 아니다 — detail이 산다).
-                from minint.core.diagnostics.error_log_handler import (
+                from minint.foundation.diagnostics.error_log_handler import (
                     _TUI_ACTION,
                     ErrorCode,
                     classify,
                 )
-                from minint.core.diagnostics.log_emitter_service import (
+                from minint.foundation.diagnostics.log_emitter_service import (
                     emit_error_standard,
                 )
                 raw = str(message or "")
@@ -354,7 +354,7 @@ class DownloadWorker(QThread):
                         or bool(getattr(ctx, "is_live_hint", False))
                     )
                     if is_live_item:
-                        from minint.core.diagnostics.log_emitter_service import (
+                        from minint.foundation.diagnostics.log_emitter_service import (
                             make_bouncing_bar,
                         )
                         _bar = make_bouncing_bar(0)

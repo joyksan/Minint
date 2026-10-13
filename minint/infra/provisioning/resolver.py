@@ -222,8 +222,8 @@ def get_platform_asset_filters() -> tuple[str, ...]:
         import platform as _platform
         machine = _platform.machine().lower()
     except Exception as e:  # noqa: BLE001 — arch 조회 실패는 raw 버스 로깅 후 빈 값 유지
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
         raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "get_platform_asset_filters error", f"{type(e).__name__}: {e}"), to_tui=False)
 
     if platform == "darwin":

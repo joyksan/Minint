@@ -541,8 +541,8 @@ class ProvisionManifest:
                     last_full_update=data.get("last_full_update", 0),
                 )
             except Exception as e:  # noqa: BLE001 — 매니페스트 손상 시 raw 버스 로깅 후 기본값
-                from minint.core.diagnostics import raw_log_handler as raw_log
-                from minint.core.diagnostics.log_emitter_service import (
+                from minint.foundation.diagnostics import raw_log_handler as raw_log
+                from minint.foundation.diagnostics.log_emitter_service import (
                     emit_error_standard,
                 )
                 raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "manifest load error", f"{type(e).__name__}: {e}"), to_tui=False)

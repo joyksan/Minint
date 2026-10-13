@@ -53,7 +53,7 @@ def test_enrich_ticks_share_single_slot():
         {"title": "V3", "url": "https://youtu.be/ccc333DDD44"},
     ]
     seen: list = []
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     with patch.object(
         raw_mod, "raw", lambda tag, ev, **k: seen.append((ev.msg, k))
@@ -84,7 +84,7 @@ def test_enrich_counts_all_rows():
         {"title": "V3", "url": "https://youtu.be/ccc333DDD44", "duration": 120},
     ]
     seen: list = []
-    import minint.core.diagnostics.raw_log_handler as raw_mod
+    import minint.foundation.diagnostics.raw_log_handler as raw_mod
 
     with patch.object(
         raw_mod, "raw", lambda tag, ev, **k: seen.append((ev.msg, k))
@@ -117,7 +117,7 @@ class TestZombieTick:
     """결과보다 늦게 도착한 enrich 틱은 슬롯을 되살리지 않는다."""
 
     def _tick(self, msg="(9/9)"):
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         return LogEvent(
             stage="ANAL", status="RUN", scope="YT",
@@ -129,7 +129,7 @@ class TestZombieTick:
     def test_late_tick_after_success_is_dropped(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         win.show()
         qapp.processEvents()
@@ -157,7 +157,7 @@ class TestZombieTick:
     def test_tick_while_analyzing_applies(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         win.show()
         qapp.processEvents()
@@ -173,7 +173,7 @@ class TestZombieTick:
 
 class TestPickStatusCleanup:
     def _pick_status(self, win):
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         win.append_concise_log(
             LogEvent(stage="ANAL", status="RUN", scope="YT",
@@ -182,7 +182,7 @@ class TestPickStatusCleanup:
         )
 
     def _tick(self, msg="(9/9)"):
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         return LogEvent(
             stage="ANAL", status="RUN", scope="YT",
@@ -195,7 +195,7 @@ class TestPickStatusCleanup:
         """씨드와 enrich 틱은 한 줄 — 이중 analyzing 금지 (실측)."""
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         win.show()
         win._startup_completed = True
@@ -226,8 +226,8 @@ class TestPickStatusCleanup:
     def test_error_clears_pick_status(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import error_log_handler as log_error
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import error_log_handler as log_error
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         win.show()
         win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
@@ -250,7 +250,7 @@ class TestPickStatusCleanup:
     def test_rerun_clears_superseded_status(self, win, qapp, monkeypatch) -> None:
         from PySide6.QtTest import QTest
 
-        from minint.core.diagnostics import raw_log_handler as raw_mod
+        from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         win.show()
         win._startup_completed = True

@@ -30,7 +30,7 @@ def _open(win):
 
 def test_error_while_open_closes_table(qapp):
     """분석 에러가 열려 있는 표를 덮지 않고 치운다."""
-    from minint.core.diagnostics import error_log_handler as log_error
+    from minint.foundation.diagnostics import error_log_handler as log_error
 
     win = _window(qapp)
     _open(win)

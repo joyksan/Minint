@@ -6,7 +6,7 @@ import glob
 import os
 import shutil
 
-from minint.core import config
+from minint.foundation import config
 
 
 def cleanup_provisioning_artifacts():
@@ -90,8 +90,8 @@ def cleanup_provisioning_artifacts():
 
     if purged_count > 0:
         # [v4.0.0 Zero Redundancy] 임시 파일 정리는 백그라운드 작업이므로 TUI 배제, F12/파일에만 기록
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        from minint.core.diagnostics.log_event import LogEvent
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         raw_log.raw(
             "clean",
@@ -140,7 +140,7 @@ def cleanup_download_tmps(download_dir, in_flight=None):
     from contextlib import suppress
 
     try:
-        from minint.core.media import cleanup_temp_files
+        from minint.foundation.file_utils import cleanup_temp_files
     except ImportError:  # 헬퍼 없으면 종료만은 진행
         cleanup_temp_files = None
     if download_dir and os.path.isdir(download_dir):
