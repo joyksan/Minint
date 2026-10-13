@@ -288,6 +288,36 @@ class StartupCoordinator(QObject):
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
                 pass
 
+    # ── 워커 팩토리 (A-8: ui→workers/infra import를 여기로) ──
+    def make_update_worker(self, win, *, upgrade: bool = False,
+                           stale_updates=None, channel=None,
+                           check_updates=None):
+        """UpdateWorker 생성 — cfg는 win에서 읽는다 (W-14).
+
+        수명주기(보관·연결·기동)는 호출부(view)가 계속 소유한다.
+        여기서 옮기는 것은 생성 책임뿐이다.
+        """
+        from minint.workers.updater import UpdateWorker
+
+        cfg = getattr(win, "cfg", None) or {}
+        if channel is None:
+            channel = cfg.get("update_channel", "stable")
+        if check_updates is None:
+            check_updates = cfg.get("auto_update_check", True)
+        return UpdateWorker(
+            win,
+            upgrade=upgrade,
+            stale_updates=[] if stale_updates is None else stale_updates,
+            channel=channel,
+            check_updates=check_updates,
+        )
+
+    def make_dependency_orchestrator(self):
+        """DependencyOrchestrator 생성 (W-14)."""
+        from minint.infra.provisioning.orchestrator import DependencyOrchestrator
+
+        return DependencyOrchestrator()
+
     def on_bus_pot_status(self, event) -> None:
         from minint.core.event_bus import PotStatus
 

@@ -106,19 +106,19 @@ def report_startup_integrity(report, log_func=None) -> bool:
     return True
 
 
-def show_integrity_dialog(parent=None):
+def show_integrity_dialog(parent, show_fn):
     """무결성 손상 안내창을 띄운다 — 앱 규격 그대로(영문·280×125·중앙).
 
     [왜 TuiNoticeDialog을 쓰는가] `show_info_message`가 기본 경로로
     위임하므로 규격이 자동 일치한다. 직접 QMessageBox를 만들면 스타일과
     크기가 어긋난다 — 실제로 dialogs.py 41-48이 그렇게 주석으로 고정한다.
+    [A-9] 표시 함수는 호출부가 주입한다 — control→ui 역참조 금지.
+    show_fn(parent, title, text, is_error=True) 규격이다.
 
     Returns:
         None — 확인만 받는 안내창이라 반환값이 없다.
     """
-    from minint.ui.dialogs import show_info_message
-
-    show_info_message(
+    show_fn(
         parent,
         integrity_dialog_title(),
         integrity_dialog_text(),

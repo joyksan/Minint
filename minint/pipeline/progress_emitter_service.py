@@ -194,15 +194,6 @@ def batch_progress_slot(batch_id: str) -> str:
     return f"dl_batch_{batch_id}"
 
 
-def batch_id_from_slot(component_id: str | None) -> str | None:
-    """배치 슬롯 ID → batch_id. 아니면 None."""
-    cid = str(component_id or "")
-    if cid.startswith("dl_batch_") and len(cid) > len("dl_batch_"):
-        return cid[len("dl_batch_"):]
-    if cid.startswith("card_batch_"):
-        body = cid[len("card_batch_"):].split("#l", 1)[0]
-        return body or None
-    return None
 
 
 def _task_of(ctx) -> str:

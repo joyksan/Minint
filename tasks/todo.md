@@ -206,7 +206,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   click 3건·retry 1건 기존불량. Arch P2 잔여(R-5)는 W-13으로.
 - [x] **W-13** Read M9–M11 (완료): R-5ab·R-4ab·R-3 흡수 이관.
   ErrorCard 2건 기존불량.
-- [ ] **W-14** Arch Phase 3 (→76) + tick 전이 위치 교정 (결함 아님, 台帳 #12).
+- [x] **W-14** Arch Phase 3 (완료): A-4 주입·A-6 탈Qt·A-9 절단·A-8 이관 +
+  tick 흡수 이관. cookies.py 유보 (체인 과대, 台帳).
 - [ ] **W-15** Read M12 (→99).
 - [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
 - [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).

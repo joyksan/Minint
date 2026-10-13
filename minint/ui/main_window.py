@@ -53,7 +53,6 @@ from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출�
 from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
-    DependencyOrchestrator,
     LifecycleState,
 )
 from minint.infra.provisioning.verdict import State
@@ -72,7 +71,6 @@ from minint.ui.dialogs import (
     SettingsDialog,
     VerboseLogWindow,
 )
-from minint.workers.updater import UpdateWorker
 
 try:
     import winsound
@@ -571,7 +569,8 @@ class MainWindow(QMainWindow):
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
-        self._dependency_orchestrator = DependencyOrchestrator()
+        self._dependency_orchestrator = \
+            self._startup_coord.make_dependency_orchestrator()
 
         # [v4.0.0 Phase 2] 기동 타이머를 Coordinator 소유로 시작한다.
         # 500ms deps 검사 / 700ms 무결성 / 1초 워치독 폴링이 여기서 예약된다.
@@ -1152,7 +1151,7 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
         try:
-            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import task_id_from_slot
             from minint.ui.task_card_batch import (
                 batch_hit,
@@ -1232,7 +1231,7 @@ class MainWindow(QMainWindow):
             return
         cid, _index = key
         try:
-            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import (
                 refresh_batch_card,
                 refresh_task_card,
@@ -1274,7 +1273,7 @@ class MainWindow(QMainWindow):
         try:
             from PySide6.QtWidgets import QToolTip
 
-            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import (
                 refresh_batch_card,
                 refresh_task_card,
@@ -2475,6 +2474,7 @@ class MainWindow(QMainWindow):
             show_integrity_dialog,
         )
         from minint.infra.payload_manifest import verify_deployment
+        from minint.ui.dialogs import show_info_message
 
         try:
             report = verify_deployment()
@@ -2482,7 +2482,7 @@ class MainWindow(QMainWindow):
             return
 
         if report_startup_integrity(report):
-            show_integrity_dialog(self)
+            show_integrity_dialog(self, show_info_message)
 
     def _retire_qthread(self, worker):
         if worker is None:
@@ -2507,11 +2507,8 @@ class MainWindow(QMainWindow):
     def _start_update_check(self):
         if hasattr(self, "update_worker"):
             self._retire_qthread(self.update_worker)
-        self.update_worker = UpdateWorker(
-            self,
-            upgrade=False,
-            channel=self.cfg.get("update_channel", "stable"),
-            check_updates=self.cfg.get("auto_update_check", True),
+        self.update_worker = self._startup_coord.make_update_worker(
+            self, upgrade=False,
         )
         self.update_worker.check_done.connect(self._on_update_check_done)
         # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
@@ -2578,11 +2575,8 @@ class MainWindow(QMainWindow):
         # 게이트는 닫힌 채로 — 수급 완료 시 _on_upgrade_done이 연다
         self._startup_coord.report_deps(False, "first run: provisioning")
 
-        self.update_worker = UpdateWorker(
-            self,
-            upgrade=True,
-            stale_updates=[],
-            channel=self.cfg.get("update_channel", "stable"),
+        self.update_worker = self._startup_coord.make_update_worker(
+            self, upgrade=True, stale_updates=[],
             check_updates=self.cfg.get("auto_update_check", True),
         )
         self.update_worker.upgrade_done.connect(self._on_upgrade_done)
@@ -2592,11 +2586,8 @@ class MainWindow(QMainWindow):
         """Repair startup dependencies through the existing progress pipeline."""
         self._stale_updates = False
         self._retire_qthread(self.update_worker)
-        self.update_worker = UpdateWorker(
-            self,
-            upgrade=True,
-            stale_updates=[],
-            channel=self.cfg.get("update_channel", "stable"),
+        self.update_worker = self._startup_coord.make_update_worker(
+            self, upgrade=True, stale_updates=[],
             check_updates=self.cfg.get("auto_update_check", True),
         )
         self.update_worker.upgrade_done.connect(self._on_upgrade_done)
@@ -2623,7 +2614,7 @@ class MainWindow(QMainWindow):
         self._stale_updates = True
 
         self._retire_qthread(self.update_worker)
-        self.update_worker = UpdateWorker(
+        self.update_worker = self._startup_coord.make_update_worker(
             self,
             upgrade=True,
             stale_updates=stale,
@@ -3097,7 +3088,7 @@ class MainWindow(QMainWindow):
                     pass
                 return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
-            from minint.pipeline.progress_emitter_service import batch_id_from_slot
+            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import (
                 refresh_batch_card,
                 refresh_task_card,
@@ -3146,28 +3137,14 @@ class MainWindow(QMainWindow):
                     return _lm.render_concise(self, event, is_status, is_error)
                 pct = getattr(event, "pct", None)
                 if pct is not None:
-                    # 멤버 DOWNLOADING 승격 — 배치 진행 중 첫 틱에서 올라탄다
-                    if task.state in (
-                        TaskState.QUEUED,
-                        TaskState.READY,
-                        TaskState.ANALYZING,
-                    ):
-                        try:
-                            task.transition_to(TaskState.DOWNLOADING)
-                        except Exception:  # noqa: BLE001 — 전이 실패 시 강제
-                            task.state = TaskState.DOWNLOADING
-                        self.task_manager.task_state_changed.emit(
-                            tid, TaskState.DOWNLOADING
-                        )
-                    # [구 단계 계승] hook 구조 제목 — 미분석 태스크 1행이 여기서 채워진다
-                    tick_title = str(getattr(event, "title", "") or "").strip()
-                    title_arrived = bool(tick_title and not task.title)
-                    if title_arrived:
-                        task.title = tick_title
-                    speed = str(getattr(event, "speed", "") or "")
-                    self.task_manager.update_task_progress(
-                        tid, pct=float(pct), speed=speed
+                    _abs = self.task_manager.absorb_tick_progress(
+                        tid, pct=float(pct),
+                        title=str(getattr(event, "title", "") or "").strip(),
+                        speed=str(getattr(event, "speed", "") or ""),
                     )
+                    if _abs is None:
+                        return _lm.render_concise(self, event, is_status, is_error)
+                    task, title_arrived = _abs
                     try:
                         batch = self.task_manager.batch_of_task(tid)
                         if batch is not None:
@@ -3189,43 +3166,19 @@ class MainWindow(QMainWindow):
                 else:
                     # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
                     # 문자열 파싱으로 값을 뽑지 않는다 (§12-48).
-                    # LIVE 펄스(분모 없는 녹화 틱)는 스텝만 전진시킨다.
-                    if (task.kind or "").upper() == "LIVE":
-                        task.live_step += 1
-                    ref = getattr(event, "media_ref", None)
-                    if ref:
-                        task.file_path = str(ref)
-                        try:
-                            task.file_size = int(os.path.getsize(ref))
-                        except OSError:
-                            pass
-                    if bool(getattr(event, "is_error", False)) and getattr(
-                        event, "msg", ""
-                    ):
-                        task.error_msg = str(event.msg)
                     try:
                         _ecode = str(getattr(event, "error_code", "") or "")
                     except Exception:  # noqa: BLE001 — 코드 조회 실패 무시
                         _ecode = ""
-                    if _ecode:
-                        try:
-                            task.error_code = _ecode
-                        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                            pass
-                    # [실패 즉시 전이] 멤버 실패는 배치 끝을 기다리지 않는다 —
-                    # 카드가 DOWNLOADING에 고착되면 고장으로 보인다.
-                    if bool(getattr(event, "is_error", False)) and task.state in (
-                        TaskState.DOWNLOADING,
-                        TaskState.READY,
-                        TaskState.QUEUED,
-                    ):
-                        try:
-                            task.transition_to(TaskState.FAILED)
-                        except InvalidStateTransitionError:
-                            task.state = TaskState.FAILED
-                        self.task_manager.task_state_changed.emit(
-                            tid, TaskState.FAILED
-                        )
+                    task = self.task_manager.absorb_tick_conclusion(
+                        tid,
+                        media_ref=str(getattr(event, "media_ref", None) or ""),
+                        msg=str(getattr(event, "msg", "") or ""),
+                        error_code=_ecode,
+                        is_error=bool(getattr(event, "is_error", False)),
+                    )
+                    if task is None:
+                        return _lm.render_concise(self, event, is_status, is_error)
                     try:
                         batch = self.task_manager.batch_of_task(tid)
                         if batch is not None:

@@ -66,7 +66,7 @@ class TestMemberSlots:
         assert pe.batch_slot(ctx) == "dl_batch_b7"
 
     def test_batch_slot_id_parsing(self) -> None:
-        from minint.pipeline.progress_emitter_service import batch_id_from_slot
+        from minint.ui.task_card_console import batch_id_from_slot
 
         assert batch_id_from_slot("dl_batch_b7") == "b7"
         assert batch_id_from_slot("card_batch_b7#l2") == "b7"

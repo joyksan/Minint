@@ -514,6 +514,76 @@ class TaskManager(QObject):
             self.task_state_changed.emit(task_id, TaskState.FAILED)
         return task
 
+    def absorb_tick_progress(self, task_id: str, *, pct: float,
+                             title: str = "",
+                             speed: str = "") -> tuple | None:
+        """진행 틱 흡수 (W-14) — DOWNLOADING 승격 + 제목 + 진행률.
+
+        (task, title_arrived) 반환. 매칭 없으면 None.
+        """
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        # 멤버 DOWNLOADING 승격 — 배치 진행 중 첫 틱에서 올라탄다
+        if task.state in (
+            TaskState.QUEUED,
+            TaskState.READY,
+            TaskState.ANALYZING,
+        ):
+            try:
+                task.transition_to(TaskState.DOWNLOADING)
+            except Exception:  # noqa: BLE001 — 전이 실패 시 강제
+                task.state = TaskState.DOWNLOADING
+            self.task_state_changed.emit(task_id, TaskState.DOWNLOADING)
+        # [구 단계 계승] hook 구조 제목 — 미분석 태스크 1행이 여기서 채워진다
+        title_arrived = bool(title and not task.title)
+        if title_arrived:
+            task.title = title
+        self.update_task_progress(task_id, pct=float(pct), speed=speed)
+        return task, title_arrived
+
+    def absorb_tick_conclusion(self, task_id: str, *, media_ref: str = "",
+                               msg: str = "", error_code: str = "",
+                               is_error: bool = False) -> DownloadTask | None:
+        """결론 틱 흡수 (W-14) — LIVE 스텝·경로·원인 기록 + 실패 즉시 전이.
+
+        경로는 원자 참조, 크기는 실측한다. 매칭 없으면 None.
+        """
+        import os as _os
+
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        # LIVE 펄스(분모 없는 녹화 틱)는 스텝만 전진시킨다.
+        if (task.kind or "").upper() == "LIVE":
+            task.live_step += 1
+        if media_ref:
+            task.file_path = str(media_ref)
+            try:
+                task.file_size = int(_os.path.getsize(media_ref))
+            except OSError:
+                pass
+        if is_error and msg:
+            task.error_msg = str(msg)
+        if error_code:
+            try:
+                task.error_code = str(error_code)
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+        # [실패 즉시 전이] 멤버 실패는 배치 끝을 기다리지 않는다 —
+        # 카드가 DOWNLOADING에 고착되면 고장으로 보인다.
+        if is_error and task.state in (
+            TaskState.DOWNLOADING,
+            TaskState.READY,
+            TaskState.QUEUED,
+        ):
+            try:
+                task.transition_to(TaskState.FAILED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.FAILED
+            self.task_state_changed.emit(task_id, TaskState.FAILED)
+        return task
+
     # ── 내부 스케줄러 및 워커 수명주기 ───────────────────────
     def _pump_queue(self) -> None:
         """대기열에서 여유 동시성 슬롯만큼 태스크를 꺼내어 기동한다."""

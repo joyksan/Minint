@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 from minint.ui import theme
 from minint.ui.dialogs.notice import show_info_message
 
@@ -71,6 +70,9 @@ class CookieSelectDialog(QDialog):
             try:
                 # [ADR-016] 브라우저 탐지·프로필 경로·암호화 형식은
                 # yt-dlp의 책임이다. 앱이 재현하면 판이 갈라진다.
+                # [A-8] ui→infra는 호출 시점에만 — 모듈 적재는 가볍게.
+                from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+
                 ytdlp_inprocess.extract_cookies_from_browser(b_type)
             except Exception as ex:  # noqa: BLE001
                 show_info_message(

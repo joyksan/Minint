@@ -79,7 +79,8 @@ class SettingsDialog(QDialog):
         if not callable(get_state):
             return True
         try:
-            from minint.ui.main_window import AppState
+            # [A-9] gate_state 직접 참조 — main_window 경유 순환 금지.
+            from minint.control.gate_state import AppState
 
             return get_state() == AppState.IDLE
         except Exception:  # noqa: BLE001 — 상태 조회 실패는 막지 않음

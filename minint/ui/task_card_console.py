@@ -123,6 +123,17 @@ def task_id_from_slot(component_id: str | None) -> str | None:
     return None
 
 
+def batch_id_from_slot(component_id: str | None) -> str | None:
+    """배치 슬롯 ID → batch_id. 아니면 None (A-8: ui 소유로 이관)."""
+    cid = str(component_id or "")
+    if cid.startswith("dl_batch_") and len(cid) > len("dl_batch_"):
+        return cid[len("dl_batch_"):]
+    if cid.startswith("card_batch_"):
+        body = cid[len("card_batch_"):].split("#l", 1)[0]
+        return body or None
+    return None
+
+
 def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool,
                  hover_index: int | None = None, pick_open: bool = False) -> None:
     """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""

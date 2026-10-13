@@ -516,3 +516,34 @@ class TestAbsorb:
         assert tm.absorb_skip("nope") is None
         assert tm.absorb_done("nope") is None
         assert tm.absorb_fail("nope") is None
+
+
+def test_absorb_tick_progress_promotes():
+    """[W-14] 틱 승격 + 제목 + 진행률."""
+    from minint.control.task_manager import TaskManager
+
+    tm = TaskManager(max_concurrent=2)
+    t = DownloadTask(url="https://youtu.be/tick00001", task_id="tt0",
+                     state=TaskState.QUEUED)
+    tm.add_task(t, auto_start=False)
+    got = tm.absorb_tick_progress("tt0", pct=10.0, title="T", speed="1M")
+    assert got is not None and got[0] is t and got[1] is True
+    assert t.state == TaskState.DOWNLOADING
+    assert t.title == "T"
+    assert tm.absorb_tick_progress("missing", pct=1.0) is None
+
+
+def test_absorb_tick_conclusion_fails():
+    """[W-14] 결론 실패 즉시 전이 + 원인 기록."""
+    from minint.control.task_manager import TaskManager
+
+    tm = TaskManager(max_concurrent=2)
+    t = DownloadTask(url="https://youtu.be/tick00002", task_id="tt1",
+                     state=TaskState.DOWNLOADING)
+    tm.add_task(t, auto_start=False)
+    got = tm.absorb_tick_conclusion("tt1", msg="net down",
+                                    error_code="E2", is_error=True)
+    assert got is t
+    assert t.state == TaskState.FAILED
+    assert t.error_msg == "net down"
+    assert tm.absorb_tick_conclusion("missing") is None
