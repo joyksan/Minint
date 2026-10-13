@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 STAGES = ("SYS", "DEPS", "ANAL", "DL", "LIVE", "MERG", "BATCH", "POT")
 STATUSES = (
     "READY", "RUN", "OK", "DONE", "SKIP", "WARN", "FAIL", "ABORT", "END", "FETCH",
+    "PAUSED",  # U-3 — 일시중지 RUN 위장 폐지 (F12 토큰은 "PAUSE" 5폭 절단)
 )
 # [v4.0.0 Plan 11] F12 3칼럼 관측성 표준 6대 계층 + 외부 스트림
 LAYERS = ("CORE", "INFRA", "PIPE", "UI", "CTRL", "WORK", "EXT")

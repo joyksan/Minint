@@ -312,7 +312,7 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
 
             _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
             _pz = emit_dl(
-                status="RUN",
+                status="PAUSED",
                 scope=platform_of_ctx(ctx),
                 speed="",
                 stage="LIVE",
@@ -323,7 +323,7 @@ def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
         else:
             _wt_full, _wt_tui = _with_title(ctx, _title, "paused")
             _pz = emit_dl(
-                status="RUN",
+                status="PAUSED",
                 scope=platform_of_ctx(ctx),
                 msg=_wt_full, tui_msg=_wt_tui,
                 speed=_speed,
