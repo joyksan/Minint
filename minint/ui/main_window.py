@@ -755,16 +755,11 @@ class MainWindow(QMainWindow):
             # [P3-18] 이전엔 `as e`만 받고 `pass`로 삼켰다(미사용 변수 F841).
             # POT 서버가 안 죽으면 **다음 실행**에서 포트 충돌로 이어지는데
             # 원인이 **아무 데에도 안 남았다.** 조용히 삼키지 않고 남긴다.
-            # [A5] 파일 + 버스(audit_only) 병행 — 종료 경로는 버스가 살아있어
-            # (shutdown은 closeEvent 말미) F12 추적이 끊기지 않는다.
+            # [A5] 버스(audit_only) 단일 발행 — 파일 기록은 dispatcher가 맡는다.
+            # 버스가 죽었을 때만 파일 직접 백업 (평시 중복 기록 금지, E-1b).
             try:
-                from minint.foundation.diagnostics import log_history
                 from minint.foundation.diagnostics.log_event import LogEvent
 
-                log_history.log(
-                    f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
-                    level="ERROR",
-                )
                 raw_log.raw(
                     "shutdown",
                     LogEvent(stage="SYS", status="FAIL", scope="POT",
@@ -773,8 +768,16 @@ class MainWindow(QMainWindow):
                              is_error=True, audit_only=True),
                     to_tui=False,
                 )
-            except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
-                pass
+            except Exception:  # noqa: BLE001 — 버스 사망 시 파일 직접 백업
+                try:
+                    from minint.foundation.diagnostics import log_history
+
+                    log_history.log(
+                        f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
+                        level="ERROR",
+                    )
+                except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
+                    pass
 
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화

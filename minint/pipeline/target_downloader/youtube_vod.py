@@ -406,9 +406,10 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
         if isinstance(msg, LogEvent):
             raw_log.raw("dl", msg, to_tui=False)
             return
+        # [E-1b] F12는 원문 — 잘라내지 않는다 (TUI 정제본과 분리).
         raw_log.raw(
             "dl",
-            _pe.emit_event("DL", "RUN", "POT", str(msg)[:80]),
+            _pe.emit_event("DL", "RUN", "POT", str(msg)),
             to_tui=False,
         )
 
