@@ -782,12 +782,6 @@ class Executor:
                 # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
                 # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
                 # 어긋난다(§12-48).
-                # [ADR-016] 단일 출처: 해제는 `_extract_pylib_whl` →
-                # `_extract_from_whl` → `safe_archive` 한 경로뿐이다.
-                # 여기서 `safe_extract_zip`을 또 부르면 **같은 whl을 두 번
-                # 해제**한다(지금 내가 한 실수). 결과는 우연히 맞지만
-                # 책임이 두 곳에 생기고, 한쪽이 고쳐지면 다른 쪽이 조용히
-                # 어긋난다(§12-48).
                 from minint.infra.updater import _extract_pylib_whl
 
                 # [F2] 해제 대상은 플랜의 설치 경로다. ytdlp는 오버레이와
@@ -820,15 +814,11 @@ class Executor:
                             )
                     return promoted
 
-            elif plan.archive_type == "tar.gz":
+            elif plan.archive_type in ("tar.gz", "tar.xz"):
                 with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    safe_extract_tar(archive, td, "r:gz")
-                    dest = plan.install_path
-                    return _promote_extracted_binaries(td, dest, plan.component)
-
-            elif plan.archive_type == "tar.xz":
-                with tempfile.TemporaryDirectory(prefix=f"cz_{plan.component}_") as td:
-                    safe_extract_tar(archive, td, "r:xz")
+                    safe_extract_tar(
+                        archive, td,
+                        {"tar.gz": "r:gz", "tar.xz": "r:xz"}[plan.archive_type])
                     dest = plan.install_path
                     return _promote_extracted_binaries(td, dest, plan.component)
 
