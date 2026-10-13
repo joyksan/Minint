@@ -820,7 +820,7 @@ def _line3(task: DownloadTask) -> str:
             tail = ["probing server..."]
         elif not tail and getattr(task, "gated", False):
             # 게이트 통과 후 첫 틱 전 — 서버는 뛰고 네트워크는 아직.
-            tail = ["server running - downloading..."]
+            tail = ["server running · downloading..."]
         elif not tail:
             tail = ["downloading..."]
         return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"

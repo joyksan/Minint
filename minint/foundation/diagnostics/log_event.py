@@ -68,7 +68,7 @@ TUI_COLUMN_WIDTH = 9
 TUI_COLUMN_GAP = 3
 TUI_HEADER_CHARS = (
     TUI_TIMESTAMP_CHARS + TUI_COLUMN_WIDTH
-)  # = 8
+)  # = 9
 
 
 @dataclass(slots=True)

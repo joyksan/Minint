@@ -227,8 +227,8 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
         left = f"▪ {pos}/{total} · fin {succ} fail {fail}"
         width = len(f"▪ {total}/{total} · fin {total} fail {total}")
         padded = f"{left:<{width}}"
-        spans_l2 = [(TUI_PREFIX, "value"), (padded, "lead"), (" | ", "subtle")]
-        tail_text = lines[1].split(" | ", 1)[1] if " | " in lines[1] else ""
+        spans_l2 = [(TUI_PREFIX, "value"), (padded, "lead"), (" · ", "subtle")]
+        tail_text = lines[1][len(TUI_PREFIX) + width + 3:]
         spans_l2 = spans_l2 + [(tail_text, "value")] if tail_text else spans_l2
     else:
         kind_head, kind_role = _kind_gutter(batch)
@@ -239,7 +239,12 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
 
     frac, suffix, role = _batch_l3_parts(batch, members)
     spans_l3: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
-    spans_l3.extend(bar_spans(frac, BAR_WIDTH))
+    # [A7] 단일카드와 동일 — PAUSED 바만 warn 착색 (텍스트는 value 유지).
+    _paused_bar = bstate == TaskState.PAUSED
+    for _text, _r in bar_spans(frac, BAR_WIDTH):
+        if _paused_bar and _r in ("bar_filled", "bar_head"):
+            _r = "warn"
+        spans_l3.append((_text, _r))
     spans_l3.append((f" {suffix}", role))
 
     spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
@@ -452,7 +457,7 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         pos, total, succ, fail = batch_counts(members)
         left = f"▪ {pos}/{total} · fin {succ} fail {fail}"
         width = len(f"▪ {total}/{total} · fin {total} fail {total}")
-        l2 = TUI_PREFIX + f"{left:<{width}} | {batch_current_title(members)}"
+        l2 = TUI_PREFIX + f"{left:<{width}} · {batch_current_title(members)}"
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED) and members:
         pos, total, cur, _s, _f, _k, _cf, _cs = _batch_progress(batch, members)
         l2body = f"[{pos}/{total}] {cur}" if total else ""

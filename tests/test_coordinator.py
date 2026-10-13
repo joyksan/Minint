@@ -74,7 +74,7 @@ class TestProgressBarMsgStandard:
     """
 
     # 최초 수급이 이미 쓰던 토큰 — 여기가 표준이다
-    TOKENS: ClassVar[set[str]] = {"starting", "downloading", "verifying", "completed", "failed"}
+    TOKENS: ClassVar[set[str]] = {"starting", "downloading...", "verifying", "completed", "failed"}
 
     def test_progress_tokens_are_the_standard(self):
         seen = []

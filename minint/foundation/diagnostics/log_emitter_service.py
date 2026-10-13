@@ -216,7 +216,7 @@ TAG_DISPLAY: dict[str, str] = {
 _TAG_ROLES: dict[str, str] = {
     "YOUTUBE": "tag_youtube", "CHZZK": "tag_chzzk",
     "TWITCH": "tag_twitch", "TIKTOK": "tag_tiktok",
-    "NAVER": "tag_naver", "AFREECA": "tag_soop",
+    "NAVER": "tag_naver", "AFREECA": "tag_soop", "SOOP": "tag_soop",
     "BILIBILI": "tag_bili", }
 
 
@@ -249,10 +249,10 @@ def tag_role(scope: str | None) -> str | None:
 
 
 def f12_token(event) -> str:
-    """F12/파일용 어휘 토큰 — stage(5) status(5) scope 표시명(8)."""
+    """F12/파일용 어휘 토큰 — stage(5) status(5) scope 표시명(9)."""
     stage = str(getattr(event, "stage", "SYS") or "SYS").upper()[:5].ljust(5)
     status = str(getattr(event, "status", "OK") or "OK").upper()[:5].ljust(5)
-    scope = tag_display(getattr(event, "scope", ""))[:8].ljust(8)
+    scope = tag_display(getattr(event, "scope", ""))[:9].ljust(9)
     return f"{stage} {status} {scope}"
 
 
@@ -358,8 +358,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
       TAG는 표시명 풀네임(YOUTUBE·CHZZK·YT-DLP·FFMPEG·BGUTIL…) — `TAG_DISPLAY`.
     - spec(deprecated): 비어 있지 않으면 MSG 전두부 태그로 흡수 — "[1080p30] msg".
       '-'·빈 값은 버린다. 새 발행점에서 spec= 전달 금지.
-    - 진행률 고정형: "[tag]  65% ·  12.4M/s [██████░░░░] · msg" —
-      PCT 3폭 우측 · SPEED 8폭 우측 · GAUGE 10블록 고정으로 지터링 방지.
+    - 진행률 고정형: "[tag]  65% ·  12.4M/s ━━━╸┈┈┈ · msg" —
+      PCT 3폭 우측 · SPEED 8폭 우측 · GAUGE ━/╸/┈ 16칸 고정으로 지터링 방지.
       extra가 비어 있으면 구분자 '·'도 찍지 않는다.
     - Zero Redundancy: msg 비어 있으면 꼬리 구분자(│) 미출력.
 

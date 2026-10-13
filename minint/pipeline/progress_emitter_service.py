@@ -353,7 +353,7 @@ def _is_multi(ctx) -> bool:
 def _state_msg(ctx, state: str, title: str = "") -> str:
     """진행줄 msg — 상태가 본체, 제목은 다중일 때만 구분용 접두.
 
-    단일: "downloading..." / "merging…" / "user canceled" / "<에러요약>".
+    단일: "downloading..." / "merging..." / "user canceled" / "<에러요약>".
     다중: "<제목> · <상태>" — 어느 영상이 그 상태인지 구분한다.
     """
     t = str(title or "").strip()

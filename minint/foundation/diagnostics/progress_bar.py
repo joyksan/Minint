@@ -122,8 +122,8 @@ class ProgressBar:
             pct = 0
             bar_frac = 0.0
 
-        # Minimal MSG for TUI: just "downloading"
-        msg = "downloading"
+        # Minimal MSG for TUI: just "downloading..." (DL과 동일 토큰 — A4)
+        msg = "downloading..."
         self._emit(pct, bar_frac, msg, speed=speed_str)
 
     def finish(self, status: str = "completed"):

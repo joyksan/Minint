@@ -576,7 +576,7 @@ class Executor:
                 "total_mb": 0.0,
             }
             init_event = emit_component(
-                "DEPS", "QUEUE", scope,
+                "DEPS", "QUEUED", scope,
                 self._fmt_progress(0, "", msg="waiting"),
                 is_status=True, is_error=False,
             )
