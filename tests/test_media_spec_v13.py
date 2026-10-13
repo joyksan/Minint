@@ -173,7 +173,7 @@ class TestAudioOnlyCard:
               "tbr": 9000, "vcodec": "av01"}]
         a = [{"format_id": "251", "abr": 141, "acodec": "opus", "asr": 48000}]
         line = "".join(t for t, _r in self._spans(v, a))
-        assert line == "▪ Audio only  VOD  · OPUS 141k · 48kHz (251)", f"{line!r}"
+        assert line == "▪ AUDIO ONLY  VOD  · OPUS 141k · 48kHz (251)", f"{line!r}"
 
     def test_audio_only_keeps_gold_roles_and_kind(self):
         from minint.ui.theme import LOG_COLOR_KIND_AUDIOONLY
@@ -186,7 +186,7 @@ class TestAudioOnlyCard:
         for text, role in spans:
             by_role.setdefault(role, []).append(text)
         gold = "".join(by_role.get("kind_audioonly", []))
-        assert "▪" in gold and "Audio only" in gold, f"{spans!r}"
+        assert "▪" in gold and "AUDIO ONLY" in gold, f"{spans!r}"
         assert any("SHORTS" in t for t, r in spans if r == "kind_shorts"), f"{spans!r}"
         assert LOG_COLOR_KIND_AUDIOONLY == "#e8a7c3"
 

@@ -9,8 +9,8 @@ from minint.core import chzzk_client as chzzk_api
 from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
-from minint.pipeline.target_downloader import error as td_error
 from minint.foundation.speed_window import format_speed
+from minint.pipeline.target_downloader import error as td_error
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
 from minint.pipeline.target_downloader.naming import _chzzk_filename
 
@@ -23,8 +23,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
       취소 후에도 백그라운드로 계속 받아 400MB+로 자람)
     - 취소 시 부분 파일 삭제 후 UserCanceledDownload (dispatch가 ABORT 마감)
     """
-    from minint.foundation.diagnostics.log_emitter_service import make_bouncing_bar
     from minint.core.media import format_bytes
+    from minint.foundation.diagnostics.log_emitter_service import make_bouncing_bar
     from minint.pipeline.progress_emitter_service import (
         UserCanceledDownload,
         UserPausedDownload,
@@ -167,7 +167,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         if total > 0:
                             pct = min(100.0, received * 100.0 / total)
                             # [4줄 계약] 바줄 msg는 상태 본체 — YT와 동일 규격.
-                            evt = emit_event("DL", "RUN", "CHZ",
+                            evt = emit_event("DL", "RUN", "CHZZK",
                                              _state_msg(ctx, "downloading...", fname))
                             evt.pct = pct
                             evt.bar_frac = min(pct / 100.0, 1.0)
@@ -185,7 +185,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             # 이미 가지므로 꼬리에서 제거.
                             step += 1
                             evt = emit_event(
-                                "DL", "RUN", "CHZ",
+                                "DL", "RUN", "CHZZK",
                                 f"{make_bouncing_bar(step)} · {format_bytes(received)} · {_log_speed(speed)} · downloading...")
                             evt.speed = ""
                             evt.is_status = True
@@ -201,7 +201,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                     _rate = ctx.speed_win.speed()
                 except Exception:  # noqa: BLE001 — 속도 실패 시 대시
                     _rate = 0
-                _done = emit_event("DL", "RUN", "CHZ",
+                _done = emit_event("DL", "RUN", "CHZZK",
                                    _state_msg(ctx, "done", fname))
                 _done.pct = 100.0
                 _done.bar_frac = 1.0

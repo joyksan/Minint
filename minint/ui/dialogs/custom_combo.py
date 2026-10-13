@@ -186,17 +186,22 @@ def _split_head_hint(text: str, hint: str | None, sep: str) -> tuple:
     return (*text.partition(sep),)
 
 
+#: 콤보 칩 전용 태그 (C3) — 로그 브랜드와 분리 소유.
+_COMBO_MARKS = (
+    ("YOUTUBE", "#FF5252"),
+    ("CHZZK", "#00E59A"),
+)
+
+
 def platform_tag_marks(platforms=None) -> tuple:
     """플랫폼 브랜드 칩 — (텍스트, 색) 순서 고정.
 
-    palette.html §2 브랜드색과 동기 (YOUTUBE 빨강·CHZZK 민트).
+    [C3] 콤보 전용 태그 — 로그 브랜드(theme.LOG_COLOR_TAG_*)와 분리 소유.
+    사이트별 파서 증가 시 여기만 확장한다. 초기값은 톤다운 브랜드와 동일.
     컨테이너 드롭다운 7종(비디오3·오디오4) 우측 정렬용.
     `platforms`가 주어지면 해당 플랫폼만 (순서 유지), 없으면 양쪽 전부.
     """
-    all_marks = (
-        ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
-        ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
-    )
+    all_marks = _COMBO_MARKS
     if not platforms:
         return all_marks
     want = {str(p or "").upper() for p in platforms}

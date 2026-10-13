@@ -382,7 +382,7 @@ def format_analysis_card_spans(
     asr 없으면 8칸 공백 (A안 폭 고정). ID는 실제 ID만 — 단독 `(251)`, 쌍 `(399·251)`.
 
     [A-1 오디오 전용행] `audio_only=True`면 비디오 슬롯을 내리고
-    `▪ Audio only  KIND · ACODEC abr asr (aid)`를 낸다 — `▪`·`Audio only`는
+    `▪ AUDIO ONLY  KIND · ACODEC abr asr (aid)`를 낸다 — `▪`·`AUDIO ONLY`는
     `kind_audioonly`(골드), KIND는 기존 종류색 유지. ID는 오디오만.
 
     [실측 수정 3b] `widths`가 있으면 그 폭을 쓴다 (`card_field_widths`로
@@ -428,10 +428,10 @@ def format_analysis_card_spans(
     spans: list[tuple[str, str]] = []
     audio_mode = bool(audio_only)
     if audio_mode:
-        # [A-1] 해상도 슬롯 대신 `Audio only` — KIND는 유지 (종류 구분자).
+        # [A-1] 해상도 슬롯 대신 `AUDIO ONLY` — KIND는 유지 (종류 구분자).
         # 비디오 목록이 있어도 보여주지 않는다 (받는 게 오디오뿐이므로).
         spans.append(("▪ ", "kind_audioonly"))
-        spans.append(("Audio only  ", "kind_audioonly"))
+        spans.append(("AUDIO ONLY  ", "kind_audioonly"))
     else:
         spans.append(("▪ ", "lead"))
         spans.append((_pad_to(res, w["res"]) + "  ", "lead"))

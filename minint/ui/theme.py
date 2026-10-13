@@ -275,7 +275,7 @@ LOG_COLOR_KIND_STREAMED = "#41A7B3"  # 테일틸 — STREAMED 전용 (종료 liv
 # [2026-10-11 사용자 지정] VOD 파랑(#7AA2F7)과 LIVE 민트(#00D8B4) 사이.
 # 치지직·유튜브 동일 공식. 비활성 live행 틴트도 이 색.
 LOG_COLOR_KIND_PLAYLIST = "#b4a7ff"  # 연보라 — Playlist 전용 (ID 에서 이관)
-LOG_COLOR_KIND_AUDIOONLY = "#e8a7c3"  # 핑크 — Audio only 모드 전용 (A-1)
+LOG_COLOR_KIND_AUDIOONLY = "#e8a7c3"  # 핑크 — AUDIO ONLY 모드 전용 (A-1)
 
 ### 프로그레스 바 3색 (A-F5 — 기존 값 단일 출처화)
 LOG_COLOR_BAR_FILLED = "#E5E5E5"

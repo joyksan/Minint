@@ -748,8 +748,9 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         title_role = "value" if on else "value_dim"
         marker = "> " if i == focus else "  "
         marker_role = "pick_sel" if i == focus else "value"
-        # [폭 맞춤] 괄호 닫고 빈칸 — `[video   ]`처럼 괄호 안 패딩 금지.
-        kind_cell = f"[{kind}]" + " " * (kind_w - len(kind))
+        # [폭 맞춤] 괄호 닫고 빈칸 — `[VIDEO   ]`처럼 괄호 안 패딩 금지.
+        # [D1] 종류셀은 대문 통일 (원값 소문과 무관, 길이 동일).
+        kind_cell = f"[{kind.upper()}]" + " " * (kind_w - len(kind))
         dur_cell = f"{dur_strs[i]:>{dur_w}}"
         head = f"{marker}[{mark}] {i + 1:02d} {kind_cell} {dur_cell}  "
         seg = [(marker, marker_role), (f"[{mark}] ", mark_role),

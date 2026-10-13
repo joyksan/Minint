@@ -82,14 +82,17 @@ def test_combo_hint_role(qapp):
 
 
 def test_platform_tag_marks_use_brand_colors():
-    """플랫폼 칩은 팔레트 브랜드색 — 순서 고정 (YOUTUBE, CHZZK)."""
-    from minint.ui import theme
-    from minint.ui.dialogs.custom_combo import platform_tag_marks
+    """플랫폼 칩은 콤보 전용 태그 — 순서 고정 (YOUTUBE, CHZZK), 로그 브랜드와 분리 소유 (C3)."""
+    from minint.ui.dialogs.custom_combo import _COMBO_MARKS, platform_tag_marks
 
+    assert platform_tag_marks() == _COMBO_MARKS
     assert platform_tag_marks() == (
-        ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
-        ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
+        ("YOUTUBE", "#FF5252"),
+        ("CHZZK", "#00E59A"),
     )
+    # [T1 핀] 로그 브랜드 톤다운 값 — 콤보와 별개로 고정.
+    from minint.ui import theme
+
     assert theme.LOG_COLOR_TAG_YOUTUBE == "#FF5252"
     assert theme.LOG_COLOR_TAG_CHZZK == "#00E59A"
 

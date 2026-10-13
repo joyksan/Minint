@@ -15,7 +15,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QFont, QFontDatabase, QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFileDialog,
     QFrame,
     QGroupBox,
@@ -35,8 +34,15 @@ from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
-from minint.foundation import config
 from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
+from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
+from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
+from minint.core.url_normalizer import (
+    normalize_target_url,
+    same_target,
+    strip_playlist_context,
+)
+from minint.foundation import config
 from minint.foundation.diagnostics import (
     error_log_handler as log_error,
 )
@@ -48,9 +54,6 @@ from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
-from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
-from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
-from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
     LifecycleState,
@@ -245,7 +248,7 @@ def _entry_is_disabled(e: dict) -> bool:
         if str(e.get("live_state") or "") in ("live", "ended", "upcoming"):
             return True
         return bool(e.get("unreachable"))
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 활성
+    except Exception:  # noqa: BLE001 — 판정 실패 시 활성
         return False
 
 
@@ -343,7 +346,7 @@ def _stale_enrich_rows(batch) -> list[dict]:
             if (not isinstance(e.get("duration"), (int, float))
                     and "live_state" not in e):
                 out.append(e)
-        except Exception:  # noqa: BLE001, S110 — 행 실패 무시
+        except Exception:  # noqa: BLE001 — 행 실패 무시
             continue
     return out
 
@@ -366,7 +369,7 @@ def _txt_pseudo_entries(urls: list) -> list[dict]:
         try:
             _is_pl = (ItemClassifier.classify_target_kind(_u) == "Playlist"
                        if ItemClassifier is not None else False)
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 video
+        except Exception:  # noqa: BLE001 — 판정 실패 시 video
             _is_pl = False
         # [제목 공란 유지] tick_title 백필(`not task.title` 조건)이
         # 실측 제목을 채운다. URL을 제목에 박으면 백필이 막힌다.
@@ -1151,13 +1154,15 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
         try:
-            from minint.ui.task_card_console import batch_id_from_slot
-            from minint.ui.task_card_console import task_id_from_slot
             from minint.ui.task_card_batch import (
                 batch_hit,
                 batch_noop,
                 batch_visual_state,
                 render_batch_button_row,
+            )
+            from minint.ui.task_card_console import (
+                batch_id_from_slot,
+                task_id_from_slot,
             )
             from minint.ui.task_card_text import (
                 hit_button,
@@ -1231,8 +1236,8 @@ class MainWindow(QMainWindow):
             return
         cid, _index = key
         try:
-            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import (
+                batch_id_from_slot,
                 refresh_batch_card,
                 refresh_task_card,
                 task_id_from_slot,
@@ -1273,16 +1278,16 @@ class MainWindow(QMainWindow):
         try:
             from PySide6.QtWidgets import QToolTip
 
-            from minint.ui.task_card_console import batch_id_from_slot
-            from minint.ui.task_card_console import (
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
             from minint.ui.task_card_batch import (
                 batch_button_zones,
                 batch_visual_state,
                 render_batch_button_row,
+            )
+            from minint.ui.task_card_console import (
+                batch_id_from_slot,
+                refresh_batch_card,
+                refresh_task_card,
+                task_id_from_slot,
             )
             from minint.ui.task_card_text import (
                 button_zones,
@@ -1848,7 +1853,7 @@ class MainWindow(QMainWindow):
         from minint.foundation.site_detector import _dl_platform, _short_platform
         u = url.split()[0].lower() if url else ""
         if "chzzk.naver.com" in u:
-            return "CHZ"
+            return "CHZZK"
         if "youtube.com" in u or "youtu.be" in u:
             return "YT"
         p = _dl_platform(url)
@@ -2014,7 +2019,7 @@ class MainWindow(QMainWindow):
         try:
             from minint.core.url_normalizer import system_blocked_list as _bl
             _blocked = _bl(url)
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 기존 흐름
+        except Exception:  # noqa: BLE001 — 판정 실패 시 기존 흐름
             _blocked = ""
         if _blocked:
             self.ctrl._set_analyzing(True)
@@ -2297,13 +2302,13 @@ class MainWindow(QMainWindow):
         try:
             pending = list(getattr(self, "_txt_stopping", None) or [])
             self._txt_stopping = []
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
             return
         for w in pending:
             try:
                 if w is not None and w.isRunning():
                     w.wait(int(timeout_ms))
-            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+            except Exception:  # noqa: BLE001 — 대기 실패 무시
                 continue
             try:
                 if w is not None and w.isRunning():
@@ -3097,8 +3102,8 @@ class MainWindow(QMainWindow):
                     pass
                 return None
         if hasattr(self, "task_manager") and getattr(event, "is_progress", False):
-            from minint.ui.task_card_console import batch_id_from_slot
             from minint.ui.task_card_console import (
+                batch_id_from_slot,
                 refresh_batch_card,
                 refresh_task_card,
                 task_id_from_slot,

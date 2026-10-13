@@ -104,7 +104,7 @@ def analyze_chzzk_clip_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="WARN", scope="CHZ",
+                stage="ANAL", status="WARN", scope="CHZZK",
                 msg=f"chzzk clip detail api failed (clip {clip_id}): {type(e).__name__}: {e}",
                 is_error=True,
             ),
@@ -187,7 +187,7 @@ def analyze_chzzk_clip_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="WARN", scope="CHZ",
+                stage="ANAL", status="WARN", scope="CHZZK",
                 msg=f"chzzk clip play-info api failed (clip {clip_id}): {type(e).__name__}: {e}",
                 is_error=True,
             ),
@@ -330,7 +330,7 @@ def analyze_chzzk_vod_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="WARN", scope="CHZ",
+                stage="ANAL", status="WARN", scope="CHZZK",
                 msg=f"chzzk vod api failed (video/{video_no}): {type(e).__name__}: {e}",
                 is_error=True,
             ),
@@ -569,7 +569,7 @@ def analyze_chzzk_live_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="WARN", scope="CHZ",
+                stage="ANAL", status="WARN", scope="CHZZK",
                 msg=f"chzzk live api failed (live/{live_id}): {type(e).__name__}: {e}",
                 is_error=True,
             ),
@@ -593,7 +593,7 @@ def analyze_chzzk_live_api(target_url):
         raw_log.raw(
             "chzzk",
             LogEvent(
-                stage="ANAL", status="OK", scope="CHZ",
+                stage="ANAL", status="OK", scope="CHZZK",
                 msg=f"offline ({str(live_status or '').lower()}) live/{live_id_out}",
                 is_error=False,
                 # [브랜드 1회] 위에 `analyzing...` 브랜드가 있으므로 후속줄로.

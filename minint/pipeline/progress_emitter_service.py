@@ -22,12 +22,12 @@
 import os
 import time
 
+from minint.core.media import cli_format_desc, format_bytes
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import (
     emit_dl,
     emit_event,
 )
-from minint.core.media import cli_format_desc, format_bytes
 from minint.foundation.site_detector import platform_of_ctx
 from minint.foundation.speed_window import format_speed
 from minint.infra.ytdlp.logger_bridge import PROGRESS_COMPONENT_ID
@@ -587,7 +587,7 @@ def emit_chzzk_header(ctx, ch_info, fmt):
     msg = f"chzzk - {title}"
     if fmt_desc:
         msg += f" ({fmt_desc})"
-    raw_log.raw("dl", emit_event("DL", "RUN", "CHZ", msg), to_tui=False)
+    raw_log.raw("dl", emit_event("DL", "RUN", "CHZZK", msg), to_tui=False)
     ctx._meta_logged = True
 
 

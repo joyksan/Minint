@@ -13,6 +13,7 @@ Spans 역할 어휘는 `log_console._ROLE_COLORS`를 따른다. 단 `info` 역�
 """
 from __future__ import annotations
 
+from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
@@ -21,7 +22,6 @@ from minint.foundation.diagnostics.log_emitter_service import (
     make_bouncing_bar,
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
-from minint.core.task_model import DownloadTask, TaskState
 
 BAR_WIDTH = 22
 BUTTON_GAP = " "
@@ -67,15 +67,15 @@ def _list_kind_word(task: DownloadTask) -> str:
 
 
 def _kind_gutter(task: DownloadTask) -> tuple[str, str]:
-    """L2 거터 — 10+4 규격 (PLAYLISTS 9자 + 1칸 여백, 세로줄과 간격)."""
+    """L2 거터 — 9+3 규격 (TUI_PREFIX 12폭과 일치, D5)."""
     word = _list_kind_word(task)
     if not word:
         return (TUI_PREFIX, "value")
-    return (f"{word[:9]:10s}    ", "kind_list")
+    return (f"{word[:9]:9s}   ", "kind_list")
 
 
 def _list_unit(task: DownloadTask) -> str:
-    """L2 단위어 — Playlists/Shorts 탭만 고유, 나머지는 videos."""
+    """L2 단위어 — Playlists/Shorts 탭만 고유, 나머지는 Videos (D1 대문 통일)."""
     try:
         if str(task.kind or "").strip().lower() == "page":
             tab = str(task.page_tab or "").strip().lower()
@@ -85,7 +85,7 @@ def _list_unit(task: DownloadTask) -> str:
                 return "Shorts"
     except Exception:  # noqa: BLE001, S110 — 파손 시 videos
         pass
-    return "videos"
+    return "Videos"
 
 
 def _list_video_urls(task: DownloadTask) -> list[str]:
@@ -178,6 +178,7 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
     return total, nsel, dur
 
 # 종류 → spans 역할 (theme LOG_COLOR_*와 1:1, media.py와 동일 매핑)
+# [D2] AUDIO는 subtle — 분석카드와 동일 (단일 dim 이원화 해소).
 _KIND_ROLE = {
     "VOD": "accent",
     "SHORTS": "kind_shorts",
@@ -185,6 +186,7 @@ _KIND_ROLE = {
     "LIVE": "kind_live",
     "STREAMED": "kind_streamed",
     "PLAYLIST": "kind_playlist",
+    "AUDIO": "subtle",
 }
 
 # 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
@@ -775,7 +777,7 @@ def _line1(task: DownloadTask) -> str:
 
 def _line2(task: DownloadTask) -> str:
     if _audio_only(task):
-        res = "Audio only"
+        res = "AUDIO ONLY"
     else:
         res = _res_label(task)
         # 해상도 열 고정 — 같은 태스크 안 선택 이동에 KIND가 밀리지 않는다.
@@ -916,7 +918,7 @@ def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bo
 
     kind = (task.kind or "").upper()
     if _audio_only(task):
-        l2_lead = "▪ Audio only "
+        l2_lead = "▪ AUDIO ONLY "
     else:
         _res = _res_label(task)
         try:
