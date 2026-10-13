@@ -220,7 +220,10 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
                      "Referer": "https://chzzk.naver.com/"},
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
-            data = resp.read()
+            # [S-8] 썸네일 10MB 상한 — 무제한 read 금지.
+            data = resp.read(10 * 1024 * 1024 + 1)
+            if len(data) > 10 * 1024 * 1024:
+                return False
         if not data:
             return False
         # [S-6] 공유 tmp + 예측 형제경로 폐지 — 오디오와 동디렉토리·난수명으로.

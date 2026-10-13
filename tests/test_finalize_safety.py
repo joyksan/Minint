@@ -95,3 +95,16 @@ def test_own_server_cmd_match():
     assert _is_own_server_cmd("node /x/bgutil_server.log") is True
     assert _is_own_server_cmd("/usr/bin/python app.py") is False
     assert _is_own_server_cmd("") is False
+
+
+def test_capped_read_rejects_oversize():
+    """[S-8] 상한 초과 응답 거부."""
+    import io
+
+    import pytest
+
+    from minint.core.chzzk_client import _capped_read
+
+    assert _capped_read(io.BytesIO(b"x" * 10), 10) == b"x" * 10
+    with pytest.raises(ValueError):
+        _capped_read(io.BytesIO(b"x" * 11), 10)

@@ -9,6 +9,18 @@ from minint.core import SHORT_API_TIMEOUT
 from minint.core.cookies import get_browser_cookies
 from minint.core.media import get_video_codec_rank
 
+# [S-8] 응답 상한 — read(MAX+1)로 초과 거부 (무제한 read 금지).
+_MAX_API_BYTES = 5 * 1024 * 1024
+_MAX_M3U8_BYTES = 5 * 1024 * 1024
+
+
+def _capped_read(res, limit: int) -> bytes:
+    """상한 읽기 — 초과 시 ValueError (호출부가 실패로 처리)."""
+    data = res.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"response exceeds {limit} bytes")
+    return data
+
 
 class ChzzkAuthError(Exception):
     """치지직 인증 실패(쿠키 만료/부재/권한 없음) — 상위에서 리커버리 유도용."""
@@ -40,7 +52,7 @@ def _chzzk_headers():
 def _get_json(url, headers):
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=SHORT_API_TIMEOUT) as res:
-        return json.loads(res.read().decode("utf-8"))
+        return json.loads(_capped_read(res, _MAX_API_BYTES).decode("utf-8"))
 
 
 def _get_json_with_auth_check(url, headers):
@@ -48,9 +60,14 @@ def _get_json_with_auth_check(url, headers):
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=SHORT_API_TIMEOUT) as res:
-            return json.loads(res.read().decode("utf-8"))
+            return json.loads(
+                _capped_read(res, _MAX_API_BYTES).decode("utf-8"))
     except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", "replace") if e.fp else ""
+        try:
+            body = _capped_read(e, _MAX_API_BYTES).decode("utf-8", "replace") \
+                if e.fp else ""
+        except ValueError:
+            body = ""
         if e.code in (401, 403):
             raise ChzzkAuthError(
                 f"chzzk auth failed (HTTP {e.code}): cookie expired or missing",
@@ -346,7 +363,8 @@ def _fetch_m3u8_streams(m3u8_url, headers, timeout=SHORT_API_TIMEOUT):
     """
     req = urllib.request.Request(m3u8_url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as res:
-        content = res.read().decode("utf-8", errors="replace")
+        content = _capped_read(res, _MAX_M3U8_BYTES).decode(
+            "utf-8", errors="replace")
 
     fmt_by_res = {}
     cur_bw = 0
