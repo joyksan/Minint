@@ -244,6 +244,28 @@ X-6 (문서 100+·최종채점) ───→ X-1..X-5 완료 후
   P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트.
 - [ ] **X-6** 문서 100+ 재작성 + SSOT 링크화 + 최종 채점 (목표: 전축 90+).
 
+## Phase R — 사이트·미디어 확장성 재설계 (전면 rewrite, 릴리스 전)
+
+> 근거: `tasks/reports/20261013_SITE_MEDIA_EXTENSIBILITY_REDESIGN_REPORT.md`.
+> 방침: 구조만 rewrite, 로직 동결 (행위는 E2E로 잠금).
+> Phase X와 관계: X-1 유지 (직교) · X-3은 M2 착수 시 취소 (흡수) ·
+> X-2/X-4 중 삭제 대상 겹침분 취소 (task_card_text·media 잔재).
+
+- [x] **M0** 계약 동결 (완료, `dc98b3f`): `sites/protocol.py` +
+  `media/kinds.py`·`variant.py` + `cards/spec.py` + 계약 테스트 3건 녹색.
+- [ ] **M1** 사이트 레지스트리 + 라우팅 교체: `registry`·`generic` 신설,
+  youtube·chzzk 껍데기 이식, dispatch·classifier·content_type 분기 삭제.
+  DoD: E2E 동일 + 미등록 URL→generic + `grep "CHZ\|_is_chzzk" minint/` 0건.
+- [ ] **M2** 다운로더 플러그인화 (X-3 흡수·대체): 쿠키·Referer·후처리 핸들러 격리,
+  구 모듈 삭제. DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브.
+- [ ] **M3** 미디어 단일리스트 (M3a 모델 / M3b 옵션·네이밍):
+  v/a 듀얼 → `variants/selected_ids`. DoD: `grep "v_list\|a_list" minint/` 0건.
+- [ ] **M4** 카드 스키마 구동화: 단일 렌더러, V/A 포매터 삭제.
+  DoD: 카드 스냅샷 동일 + 목업 IMAGE 렌더 1건.
+- [ ] **M5** 증명 (신규만): M5a 제3 사이트 1파일 추가 E2E + M5b IMAGE/GALLERY E2E.
+  기존파일 수정 ≤1(등록줄). 초과 시 M1/M3 회귀.
+- [ ] **M6** 삭제·문서 마감: shim·re-export 삭제 + 아키텍처 문서 1건.
+
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
