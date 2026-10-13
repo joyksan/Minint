@@ -522,7 +522,7 @@ class DownloadCoordinator:
                 ItemClassifier,
             )
             cls = ItemClassifier.classify(first, raw_info=info)
-            if cls.kind in (ContentKind.LIVE_YOUTUBE, ContentKind.LIVE_CHZZK):
+            if cls.kind is ContentKind.LIVE:
                 return [cls]
         except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지
             pass

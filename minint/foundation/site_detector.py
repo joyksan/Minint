@@ -70,6 +70,25 @@ def _dl_platform(url, info=None):
     return "EXT"  # 폴백: 미확인 외부 (M1 generic 흡수 예정)
 
 
+def resolve_site(url, extractor_key=None) -> str:
+    """사이트 키 판정 (M1) — 라우팅 단일 출처. kind 판정이 아니다.
+
+    extractor_key(추출기 플래그) 우선, 없으면 URL 도메인. 미등록 → "generic".
+    핸들러 객체 조회는 `sites/registry.resolve` (M5 증명용 등록점).
+    """
+    key = str(extractor_key or "").strip().lower()
+    if key.startswith("chzzk"):
+        return "chzzk"
+    if key.startswith("youtube"):
+        return "youtube"
+    u = str(url or "").lower()
+    if "chzzk.naver.com" in u:
+        return "chzzk"
+    if "youtube.com" in u or "youtu.be" in u:
+        return "youtube"
+    return "generic"
+
+
 def platform_of_ctx(ctx) -> str:
     """DownloadContext에서 플랫폼 추출기명을 얻는다 (extractor_key 우선).
 

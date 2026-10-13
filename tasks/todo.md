@@ -246,9 +246,11 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 
 - [x] **M0** 계약 동결 (완료, `dc98b3f`): `sites/protocol.py` +
   `media/kinds.py`·`variant.py` + `cards/spec.py` + 계약 테스트 3건 녹색.
-- [ ] **M1** 사이트 레지스트리 + 라우팅 교체: `registry`·`generic` 신설,
-  youtube·chzzk 껍데기 이식, dispatch·classifier·content_type 분기 삭제.
-  DoD: E2E 동일 + 미등록 URL→generic + `grep "CHZ\|_is_chzzk" minint/` 0건.
+- [x] **M1** 사이트 레지스트리 + 라우팅 교체 (완료): `registry`·`generic` +
+  youtube·chzzk 껍데기, dispatch 위임, ContentKind LIVE 단일화 + site.
+  DoD: resolve 7케이스 + 전환 테스트 green (신규 실패 0, 기존불량 3 유지).
+  Checkpoint 편차: `CHZ` 표시 약칭 잔류 (C1 설계) — 라우팅 심볼(`_is_chzzk`·
+  테이블·LIVE_*·조건분기)은 0건. protocol download 서명 개정 (M0 계약 수정).
 - [ ] **M2** 다운로더 플러그인화 (X-3 흡수·대체): 쿠키·Referer·후처리 핸들러 격리,
   구 모듈 삭제. DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브.
 - [ ] **M3** 미디어 단일리스트 (M3a 모델 / M3b 옵션·네이밍):

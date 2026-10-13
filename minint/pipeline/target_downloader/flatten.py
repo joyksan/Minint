@@ -140,6 +140,7 @@ def _classify_item(ctx, raw_target: ClassifiedTarget | str | dict) -> Classified
             kind=item.kind,
             capability=item.capability,
             platform_tag=item.platform_tag,
+            site=getattr(item, "site", ""),
             downloadable=False,
             needs_pot=item.needs_pot,
             skip_reason="age/member gated",

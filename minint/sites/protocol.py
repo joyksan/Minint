@@ -12,11 +12,19 @@ class SiteHandler(Protocol):
         ...
 
     def classify(self, url: str) -> str:
-        """kind 판정 (VOD/LIVE/CLIP/PLAYLIST…) — 도메인 `in` 체인 대체."""
+        """kind 판정 (VOD/LIVE/CLIP/PLAYLIST…) — 도메인 `in` 체인 대체.
+
+        M1: kind 판정은 classifier_service 소유 — 핸들러는 "" 반환.
+        M2에서 핸들러로 흡수 예정.
+        """
         ...
 
-    def download(self, url: str, dest: str) -> str:
-        """산출물 경로 반환. 쿠키·Referer·후처리는 핸들러 내부 (M2)."""
+    def download(self, ctx, item) -> bool | str:
+        """항목 다운로드 — dispatch가 위임한다 (M1).
+
+        ctx: DownloadContext, item: ClassifiedTarget. True/"skip"/False 규약.
+        쿠키·Referer·후처리는 핸들러 내부 (M2).
+        """
         ...
 
     def cookie_domains(self) -> tuple[str, ...]:

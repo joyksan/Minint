@@ -79,7 +79,8 @@ class TestLiveStateFromExtractorFlags:
             "https://chzzk.naver.com/live/75cbf180290530ff049e7b2f6ef1e411",
             {"live_status": "CLOSE", "formats": []},
         )
-        assert t.kind is ContentKind.LIVE_CHZZK
+        assert t.kind is ContentKind.LIVE
+        assert t.site == "chzzk"  # M1 — 라우팅은 kind+site로 (live 경로 유지)
 
 
 class TestYouTubeMetadataSSOT:
@@ -356,16 +357,16 @@ class TestChzzkFlagRouting:
             assert self._k(
                 f"https://chzzk.naver.com/live/x{abs(hash(st))}",
                 {"live_status": st, "formats": [{"height": 720, "vcodec": "h264"}]},
-            ) is ContentKind.LIVE_CHZZK, f"live_status={st}"
+            ) is ContentKind.LIVE, f"live_status={st}"
 
     def test_ended_live_stays_live_kind(self):
-        """[기존 계약 유지] 종료(live_status=CLOSE)도 LIVE_CHZZK로 유지."""
+        """[기존 계약 유지] 종료(live_status=CLOSE)도 LIVE로 유지."""
         from minint.pipeline.classifier_service import ContentKind
 
         assert self._k(
             "https://chzzk.naver.com/live/xyz",
             {"live_status": "CLOSE", "formats": []},
-        ) is ContentKind.LIVE_CHZZK
+        ) is ContentKind.LIVE
 
     def test_vod_url_with_live_flag_stays_live(self):
         """[핵심] /video/ 경로여도 live 플래그가 있으면 live다.
@@ -378,7 +379,7 @@ class TestChzzkFlagRouting:
         assert self._k(
             "https://chzzk.naver.com/video/123456",
             {"live_status": "PROGRESS", "formats": [{"height": 720, "vcodec": "h264"}]},
-        ) is ContentKind.LIVE_CHZZK
+        ) is ContentKind.LIVE
 
     def test_vod_without_flags_is_vod(self):
         """[실측] vod API는 live_status를 뱉지 않는다 → VOD."""

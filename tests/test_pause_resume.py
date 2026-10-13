@@ -56,17 +56,19 @@ def test_dispatch_paused_keeps_tmp(tmp_path):
     tmp = tmp_path / "v.mp4.part"
     tmp.write_bytes(b"partial-bytes")
 
-    def _raiser(ctx, url):
+    def _raiser(self, ctx, item):
         ctx._last_tmpfile = str(tmp)
         raise UserPausedDownload("paused by user")
 
-    item = SimpleNamespace(url="https://youtu.be/abcDEFghijk", kind="K",
+    from minint.pipeline.classifier_service import ContentKind
+
+    item = SimpleNamespace(url="https://youtu.be/abcDEFghijk", kind=ContentKind.VOD,
                            downloadable=True)
     ctx = SimpleNamespace()
     failed_targets = []
     with patch("minint.pipeline.target_downloader.flatten._classify_item",
                lambda c, i: item), \
-         patch.dict(disp_mod._DISPATCH_TABLE, {"K": _raiser}):
+         patch("minint.sites.youtube.YoutubeHandler.download", _raiser):
         assert disp_mod.download_target(
             ctx, item, failed_targets, skip_targets=[]) == "paused"
     assert tmp.read_bytes() == b"partial-bytes", ".part가 지워지면 안 됨"

@@ -1,6 +1,8 @@
 ### content_type.py - 콘텐츠 종류 판정 (VOD/Live/Clip/Shorts/Playlist 등)
 import re
 
+from minint.foundation.site_detector import resolve_site
+
 # [v3.13.0 BUG-18] YouTube 라이브 상태 값 (실측 기록).
 #   is_live / is_upcoming → 진행 중, was_live → 끝난 라이브의 다시보기.
 # [T-7] 판정은 아래에서 직접 열거한다 (진행/종료 분리).
@@ -23,7 +25,7 @@ def detect_content_type(url, info=None):
         return "video"
     u = str(url).lower()
 
-    if "chzzk.naver.com" in u:
+    if resolve_site(u) == "chzzk":
         if re.search(r"clips?/", u):
             return "clip"
         if re.search(r"video/\d+", u):
@@ -135,7 +137,7 @@ def detect_log_content_kind(url: str, info: dict | None = None) -> str:
     u = str(url).lower().strip()
 
     # 치지직 — 커스텀 경로(chzzk_api)로 직접 처리하므로 메타데이터 불필요
-    if "chzzk.naver.com" in u:
+    if resolve_site(u) == "chzzk":
         if re.search(r"clips?/", u):
             return "clip"
         if re.search(r"video/\d+", u):

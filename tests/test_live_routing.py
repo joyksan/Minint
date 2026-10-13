@@ -46,7 +46,7 @@ def test_single_live_attaches_info(qapp):
         assert len(got) == 1
         targets = got[0][0][0]
         assert len(targets) == 1
-        assert getattr(targets[0], "kind", None) == ContentKind.LIVE_YOUTUBE
+        assert getattr(targets[0], "kind", None) == ContentKind.LIVE
     finally:
         win.hide()
         win.deleteLater()
@@ -76,7 +76,7 @@ def test_chzzk_live_attaches_info(qapp):
         assert len(got) == 1
         targets = got[0][0][0]
         assert len(targets) == 1
-        assert getattr(targets[0], "kind", None) == ContentKind.LIVE_CHZZK
+        assert getattr(targets[0], "kind", None) == ContentKind.LIVE
     finally:
         win.hide()
         win.deleteLater()

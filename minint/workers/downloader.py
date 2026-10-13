@@ -350,7 +350,7 @@ class DownloadWorker(QThread):
                 try:
                     from minint.pipeline.classifier_service import ContentKind
                     is_live_item = (
-                        getattr(item, "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
+                        getattr(item, "kind", None) is ContentKind.LIVE
                         or bool(getattr(ctx, "is_live_hint", False))
                     )
                     if is_live_item:

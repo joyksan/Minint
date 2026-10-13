@@ -274,12 +274,12 @@ class TestDispatchFailedTargets:
         assert not hasattr(ctx, "failed_targets")
         failed = []
 
-        def _boom(ctx, url):
-            _emit_error_log(ctx, url, "boom", ctx.failed_targets)
+        def _boom(self, ctx, item):
+            _emit_error_log(ctx, item.url, "boom", ctx.failed_targets)
             return False
 
-        monkeypatch.setitem(
-            dispatch_mod._DISPATCH_TABLE, ContentKind.VOD, _boom)
+        monkeypatch.setattr(
+            "minint.sites.youtube.YoutubeHandler.download", _boom)
         item = ClassifiedTarget(
             url="https://youtu.be/x", title="t", kind=ContentKind.VOD,
             capability=StreamCapability(has_video=True, has_audio=True),

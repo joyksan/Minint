@@ -19,7 +19,7 @@ def live_item(ctx):
     return ClassifiedTarget(
         url=ctx.current_url,
         title="방송",
-        kind=ContentKind.LIVE_CHZZK,
+        kind=ContentKind.LIVE,
         capability=ItemClassifier.classify(ctx.current_url, raw_info={"is_live": True}).capability,
         platform_tag="CHZ",
         downloadable=True,

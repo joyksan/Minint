@@ -101,30 +101,23 @@ class TestPlatformExtractorKeySSOT:
 
         약어("CHZ")는 URL 도메인 테이블에서 유래해 경로에 의존했다.
         extractor_key는 yt-dlp가 직접 판별한 결과다.
+        (M1: _is_chzzk 삭제 → registry.resolve 단일 출처)
         """
-        from minint.pipeline.target_downloader.dispatch import _is_chzzk
+        from minint.sites.registry import resolve as _resolve
 
         # 약어는 YT지만 extractor_key가 chzzk면 치지직이다
-        item = SimpleNamespace(
-            platform_tag="YT",
-            metadata={"extractor_key": "chzzk:vod"},
-            url="https://chzzk.naver.com/video/1",
-        )
-        assert _is_chzzk(item) is True
+        assert _resolve(
+            "https://chzzk.naver.com/video/1", "chzzk:vod").key == "chzzk"
 
         # extractor_key가 youtube면 치지직이 아니다
-        item2 = SimpleNamespace(
-            platform_tag="CHZ",
-            metadata={"extractor_key": "Youtube"},
-            url="https://www.youtube.com/watch?v=x",
-        )
-        assert _is_chzzk(item2) is False
+        assert _resolve(
+            "https://www.youtube.com/watch?v=x", "Youtube").key == "youtube"
 
-        # extractor_key가 없으면(추출 전) platform_tag로 폴백
-        item3 = SimpleNamespace(
-            platform_tag="CHZ", metadata={}, url="https://chzzk.naver.com/video/1"
-        )
-        assert _is_chzzk(item3) is True
+        # extractor_key가 없으면(추출 전) URL로 폴백
+        assert _resolve("https://chzzk.naver.com/video/1", None).key == "chzzk"
+
+        # 미등록 URL은 generic (VOD 시도)
+        assert _resolve("https://unknown.example.com/v", None).key == "generic"
 
     def test_no_audio_flag_for_music_youtube(self):
         """[BUG-21] music.youtube.com에 '오디오 전용' 플래그가 없다.
@@ -169,7 +162,7 @@ class TestPlatformExtractorKeySSOT:
                 "formats": [{"height": 720, "vcodec": "h264", "acodec": "aac"}],
             },
         )
-        assert t.kind is not ContentKind.LIVE_CHZZK
+        assert t.kind is not ContentKind.LIVE
         assert t.platform_tag == "YT"
 
         # URL은 youtube인데 extractor_key는 chzzk:vod → 치지직 VOD
@@ -228,7 +221,7 @@ class TestPlatformExtractorKeySSOT:
         }
         assert IC.classify(
             "https://chzzk.naver.com/live/5b16ddd2a88d50b746affdfaa1e50ab0", live_info
-        ).kind is ContentKind.LIVE_CHZZK
+        ).kind is ContentKind.LIVE
 
     def test_channel_and_playlist_are_not_vod(self):
         """[BUG-25] 채널/재생목록은 VOD로 떨어지지 않는다.

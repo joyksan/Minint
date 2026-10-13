@@ -154,7 +154,7 @@ class DownloadStarter:
                 (win.extracted_data.get("info") or {}).get("is_live"))
         live_hint = len(targets) == 1 and bool(
             _info_live
-            or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
+            or getattr(targets[0], "kind", None) is ContentKind.LIVE
         )
         _task_owned = started_task is not None
 

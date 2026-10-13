@@ -15,11 +15,10 @@ from typing import Any
 
 
 class ContentKind(Enum):
-    """콘텐츠 종류 — 플랫폼 및 스트림 성격의 명확한 분리."""
+    """콘텐츠 종류 — 사이트축 분리 (M1). LIVE + site 필드로 판별한다."""
     VOD = auto()
     CLIP = auto()
-    LIVE_YOUTUBE = auto()
-    LIVE_CHZZK = auto()
+    LIVE = auto()
     PLAYLIST = auto()
     UNKNOWN = auto()
 
@@ -47,6 +46,7 @@ class ClassifiedTarget:
     kind: ContentKind
     capability: StreamCapability
     platform_tag: str
+    site: str = ""  # M1 — registry 키 (youtube/chzzk/generic), 라우팅용
     downloadable: bool = True
     needs_pot: bool = False
     skip_reason: str | None = None
@@ -237,6 +237,21 @@ class ItemClassifier:
     def classify(
         cls, url: str, raw_info: Mapping[str, Any] | None = None
     ) -> ClassifiedTarget:
+        """URL 및 메타데이터를 정밀 심사하여 ClassifiedTarget으로 변환.
+
+        site는 여기서 1회 부착한다 (M1 — 반환점 11곳 개별 수정 대신).
+        """
+        target = cls._classify_inner(url, raw_info)
+        from minint.foundation.site_detector import resolve_site
+
+        md = target.metadata or {}
+        target.site = resolve_site(url, md.get("extractor_key") or md.get("ie_key"))
+        return target
+
+    @classmethod
+    def _classify_inner(
+        cls, url: str, raw_info: Mapping[str, Any] | None = None
+    ) -> ClassifiedTarget:
         """URL 및 메타데이터를 정밀 심사하여 ClassifiedTarget으로 변환."""
         info = dict(raw_info or {})
         u = url.lower().strip()
@@ -314,7 +329,7 @@ class ItemClassifier:
             #   CHZZKVideo  live_status='was_live'  was_live=True   ← VOD인데 was_live!
             #   (video/15386663, '아시안게임 여자농구 결승', duration=6407)
             # 치지직 VOD도 "라이브에서 녹화된 영상"이라 was_live가 붙는다.
-            # 키 존재만 보면 VOD가 LIVE_CHZZK로 분류돼 커스텀 라이브 경로로
+            # 키 존재만 보면 VOD가 LIVE로 분류돼 커스텀 라이브 경로로
             # 흘러 다운로드가 실패한다.
             #
             # [正解 — 정규식 없이 extractor_key로 구별] yt-dlp가 extractor를
@@ -327,7 +342,7 @@ class ItemClassifier:
                 )
             if extractor_key.startswith("chzzklive"):
                 return ClassifiedTarget(
-                    url=url, title=title, kind=ContentKind.LIVE_CHZZK,
+                    url=url, title=title, kind=ContentKind.LIVE,
                     capability=StreamCapability(has_video=True, has_audio=True),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
@@ -341,7 +356,7 @@ class ItemClassifier:
             # [플래그 폴백] extractor_key가 없을 때(커스텀 API 응답)
             if info.get("live_status") or is_live:
                 return ClassifiedTarget(
-                    url=url, title=title, kind=ContentKind.LIVE_CHZZK,
+                    url=url, title=title, kind=ContentKind.LIVE,
                     capability=StreamCapability(has_video=True, has_audio=True),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
@@ -371,7 +386,7 @@ class ItemClassifier:
         # (100행 "[폴백 없음]")대로 플래그 없으면 판별 불가로 남긴다.
         if is_yt and is_live:
             return ClassifiedTarget(
-                url=url, title=title, kind=ContentKind.LIVE_YOUTUBE,
+                url=url, title=title, kind=ContentKind.LIVE,
                 capability=StreamCapability(has_video=True, has_audio=True, requires_auth=cookie_policy.needs_cookie),
                 platform_tag=platform, needs_pot=needs_pot, metadata=info,
             )
