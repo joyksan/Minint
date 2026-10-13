@@ -101,12 +101,12 @@ def test_log_click_reveals_file_or_folder(tmp_path, monkeypatch):
 
     f = tmp_path / "v.mp4"
     f.write_bytes(b"x" * 16)
-    click(fake, "v.mp4 (16 B)", str(f))
+    click(fake, str(f))
     assert calls == [str(f)]
 
-    click(fake, "v.mp4 (16 B)", str(tmp_path / "gone.mp4"))
+    click(fake, str(tmp_path / "gone.mp4"))
     assert calls[-1] == str(tmp_path)
 
     n = len(calls)
-    click(fake, "analyzing...", None)
+    click(fake, None)
     assert len(calls) == n

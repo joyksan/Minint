@@ -39,7 +39,7 @@ class GridTextEdit(QTextEdit):
     같은 계층에서 그릴 수 있다. 글리프로는 표현할 수 없는 것들이다.
     """
 
-    log_clicked = Signal(str, object)  # (line_text: str, target_path: str | None)
+    log_clicked = Signal(object)  # E-5c: target_path만 (line_text 죽음)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -94,9 +94,8 @@ class GridTextEdit(QTextEdit):
             cursor = self.cursorForPosition(event.pos())
             block = cursor.block()
             if block.isValid():
-                line_text = block.text()
                 target_path = self._extract_target_path(block)
-                self.log_clicked.emit(line_text, target_path)
+                self.log_clicked.emit(target_path)
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)

@@ -1526,7 +1526,7 @@ class MainWindow(QMainWindow):
 
         return created
 
-    def _on_log_clicked(self, _line_text, target_path) -> None:
+    def _on_log_clicked(self, target_path) -> None:
         """완료줄 클릭 → 파일 노출, 삭제됐으면 폴더로 폴백 (B2-배선)."""
         import os
 
