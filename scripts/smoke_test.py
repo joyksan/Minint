@@ -13,7 +13,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from minint.core.config import BASE_DIR
+from minint.foundation.config import BASE_DIR
 from minint.ui.dialogs import (
     CookieSelectDialog,
     CookieViewerDialog,

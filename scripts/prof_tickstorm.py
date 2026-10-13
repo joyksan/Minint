@@ -13,7 +13,7 @@ import time
 
 
 def _log_event(i, task_id, pct):
-    from minint.core.diagnostics.log_event import LogEvent
+    from minint.foundation.diagnostics.log_event import LogEvent
 
     return LogEvent(
         stage="DL", status="RUN", scope="YT",

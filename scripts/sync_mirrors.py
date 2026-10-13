@@ -76,21 +76,21 @@ MIRROR_MODULES = [
     # minint.core
     "minint.core.chzzk_client",
     "minint.core.client_opts",
-    "minint.core.config",
+    "minint.foundation.config",
     "minint.core.content_type",
     "minint.core.cookies",
     "minint.core.event_bus",
     "minint.core.media_library",
-    "minint.core.diagnostics.log_emitter_service",
-    "minint.core.diagnostics.error_log_handler",
-    "minint.core.diagnostics.log_event",
-    "minint.core.diagnostics.log_history",
-    "minint.core.diagnostics.progress_bar",
+    "minint.foundation.diagnostics.log_emitter_service",
+    "minint.foundation.diagnostics.error_log_handler",
+    "minint.foundation.diagnostics.log_event",
+    "minint.foundation.diagnostics.log_history",
+    "minint.foundation.diagnostics.progress_bar",
     "minint.core.media",
-    "minint.core.diagnostics.raw_log_handler",
-    "minint.core.site_detector",
-    "minint.core.speed_window",
-    "minint.core.text_parser",
+    "minint.foundation.diagnostics.raw_log_handler",
+    "minint.foundation.site_detector",
+    "minint.foundation.speed_window",
+    "minint.foundation.text_parser",
     # minint.infra
     "minint.infra.archiver",
     "minint.infra.cleaner",
@@ -116,7 +116,7 @@ MIRROR_MODULES = [
     # minint package inits
     "minint.control.__init__",
     "minint.core.__init__",
-    "minint.core.diagnostics.__init__",
+    "minint.foundation.diagnostics.__init__",
     "minint.infra.__init__",
     "minint.infra.ytdlp.__init__",
     "minint.pipeline.__init__",
@@ -146,7 +146,7 @@ def resolve_mirror_path(clean_name: str) -> Path:
     - minint.<leaf> (단일 세그먼트, e.g. core/config.py) → <leaf>.md (기존 flat 규칙 유지)
     - minint.infra.provisioning.<leaf> (프리미티브 충돌 회피) → provisioning_<leaf>.md
     - minint.infra.ytdlp.<leaf> (신설 패키지 충돌 회피) → ytdlp_<leaf>.md
-    - minint.core.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
+    - minint.foundation.diagnostics.<leaf> (신설 서브패키지) → diagnostics_<leaf>.md
     - minint.workers.<leaf> (infra 충돌 회피) → workers_<leaf>.md
       (e.g. workers.updater ↔ infra.updater, workers.downloader ↔ provisioning.downloader)
 
@@ -167,9 +167,9 @@ def resolve_mirror_path(clean_name: str) -> Path:
         return MIRRORS_DIR / "ytdlp_init.md"
     if clean_name.startswith("minint.infra.ytdlp."):
         return MIRRORS_DIR / f"ytdlp_{basename}.md"
-    if clean_name == "minint.core.diagnostics.__init__":
+    if clean_name == "minint.foundation.diagnostics.__init__":
         return MIRRORS_DIR / "diagnostics_init.md"
-    if clean_name.startswith("minint.core.diagnostics."):
+    if clean_name.startswith("minint.foundation.diagnostics."):
         return MIRRORS_DIR / f"diagnostics_{basename}.md"
     if clean_name == "minint.workers.__init__":
         return MIRRORS_DIR / "workers_init.md"

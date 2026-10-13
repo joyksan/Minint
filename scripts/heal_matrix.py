@@ -64,7 +64,7 @@ if str(REPO) not in sys.path:
 def _app_data_dir() -> Path:
     """앱 상태 루트 — config가 SSOT다(경로를 여기서 또 만들지 않는다)."""
     try:
-        from minint.core.config import app_data_dir
+        from minint.foundation.config import app_data_dir
 
         return Path(app_data_dir())
     except Exception:  # noqa: BLE001 — import 실패 시 표준 경로로 폴백
@@ -240,7 +240,7 @@ def l2_witness(path: Path) -> tuple[bool, str]:
 
 def l3_logs() -> list[str]:
     """L3 — raw_log 버스에서 완료 신호를 모은다."""
-    from minint.core.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
 
     return list(getattr(raw_log, "_DONE_CAPTURE", []))
 
@@ -515,7 +515,7 @@ def _dist_only(path: Path) -> str:
     `dist_only`/`no_data` 케이스가 "손상은 적용됐는데 판정이 그대로"로
     나와 0/4 실패했다. 본문 없이 메시지만 반환한다.
     """
-    from minint.core.config import yt_dlp_package_dir
+    from minint.foundation.config import yt_dlp_package_dir
 
     src = _source_for(path)
     if src is None:
@@ -991,7 +991,7 @@ def _run_l1_path(name, mode, backup: Path, target: Path,
 
 def _remove_data_dir(path: Path) -> str:
     """`.data` 디렉터리만 제거 — RECORD가 가리키는 부재."""
-    from minint.core.config import yt_dlp_package_dir
+    from minint.foundation.config import yt_dlp_package_dir
 
     root = Path(yt_dlp_package_dir())
     for d in root.glob("*.data"):
@@ -1234,7 +1234,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
         # `alt.exists()`는 False다. 존재 여부가 아니라 **경로**로 판정한다 —
         # 없는 파일이 정확한 증거다(그게 "코드가 없다"는 뜻이니까).
         if "dist-info" in str(witness_path):
-            from minint.core.config import yt_dlp_package_dir as _ydp2
+            from minint.foundation.config import yt_dlp_package_dir as _ydp2
 
             alt = Path(_ydp2()) / "yt_dlp" / "__init__.py"
             log(f"[증거 보정] dist-info → 패키지 코드: {alt.name} "
@@ -1252,7 +1252,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
         # 낭비한다. 게이트가 안 깨지는 게 **옳은** 동작이므로, 이 케이스는
         # "heal 대상 아님"을 검증한다.
         log("[전제] no_data는 heal 대상이 아님을 검증 (문서 전용 .data)")
-        from minint.core.config import yt_dlp_package_dir as _ydp
+        from minint.foundation.config import yt_dlp_package_dir as _ydp
 
         _remove_data_dir(target)
         # [검사 순서 — 실측 결함]
