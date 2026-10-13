@@ -1,4 +1,4 @@
-"""포맷 단일 리스트 원자 (M0 동결). v_list/a_list 듀얼 삭제 (M3) 후 유일 경로."""
+"""포맷 단일 리스트 원자 (M0 동결, M3a 확장). v_list/a_list 듀얼 삭제 (M3b) 후 유일 경로."""
 from dataclasses import dataclass, field
 
 from minint.media.kinds import MediaKind
@@ -12,3 +12,33 @@ class FormatVariant:
     ext: str
     label: str
     sort_keys: tuple = field(default_factory=tuple)
+    id: str = ""  # M3a — yt-dlp format_id (선택 키, 말미 추가)
+
+
+def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
+    """듀얼 → 단일 (M3a) — 순서 보존(v 전량 + a 전량), 내용 무변환.
+
+    렌더·선택은 기존 v/a를 그대로 본다. variants는 M4 렌더·M5 확장의 정본.
+    """
+    out: list[FormatVariant] = []
+    for d in list(v_list or []):
+        if not isinstance(d, dict):
+            continue
+        out.append(FormatVariant(
+            id=str(d.get("id") or ""),
+            kind=MediaKind.VIDEO,
+            ext=str(d.get("ext") or ""),
+            label=str(d.get("label") or ""),
+            sort_keys=(len(out),),
+        ))
+    for d in list(a_list or []):
+        if not isinstance(d, dict):
+            continue
+        out.append(FormatVariant(
+            id=str(d.get("id") or ""),
+            kind=MediaKind.AUDIO,
+            ext=str(d.get("ext") or ""),
+            label=str(d.get("label") or ""),
+            sort_keys=(len(out),),
+        ))
+    return out

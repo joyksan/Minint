@@ -682,8 +682,7 @@ class AnalyzeCoordinator:
                         t.info["audio_only"] = bool(win.cfg.get("audio_only", False))
                     except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
                         pass
-                    t.v_list = list(data.get("v_list") or [])
-                    t.a_list = list(data.get("a_list") or [])
+                    t.set_formats(data.get("v_list"), data.get("a_list"))
                     # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
                     try:
                         t.gated = bool(_needs_pot(info))

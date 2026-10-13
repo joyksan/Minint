@@ -168,8 +168,17 @@ class DownloadTask:
     info: dict = field(default_factory=dict)
     v_list: list = field(default_factory=list)
     a_list: list = field(default_factory=list)
+    variants: list = field(default_factory=list)  # M3a — 단일 정본 (M4 렌더·M5 확장)
     selected_v_id: str | None = None
     selected_a_id: str | None = None
+
+    def set_formats(self, v_list, a_list) -> None:
+        """포맷 적재 (M3a) — variants 정본 + v/a 호환 dual-write (M3b 삭제)."""
+        from minint.media.variant import variants_from_lists
+
+        self.v_list = list(v_list or [])
+        self.a_list = list(a_list or [])
+        self.variants = variants_from_lists(self.v_list, self.a_list)
     # 스킵 확정 ( avalready/중복·게이트 등) — FINISHED와 함께, tails 집계용
     skipped: bool = False
     # 실패 원인 코드 (ErrorCode.value) — L3 원인 표시용

@@ -1507,8 +1507,8 @@ class MainWindow(QMainWindow):
                 task.acodec = str(info.get("acodec") or "")
                 task.format_id = str(info.get("format_id") or "")
                 task.info = dict(info)
-                task.v_list = list(self.extracted_data.get("v_list") or [])
-                task.a_list = list(self.extracted_data.get("a_list") or [])
+                task.set_formats(self.extracted_data.get("v_list"),
+                                 self.extracted_data.get("a_list"))
                 try:
                     task.transition_to(TaskState.READY)
                 except InvalidStateTransitionError:
