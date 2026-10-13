@@ -137,15 +137,32 @@ class TestExecutorDelegatesToSingleSource:
     파일 단위로 검사하면 이 함정이 사라진다.
     """
 
-    def test_executor_uses_safe_archive(self):
-        import ast as _ast
-        from pathlib import Path as _Path
-
+    def test_executor_uses_safe_archive(self, monkeypatch, tmp_path):
+        """[행위] zip·tar.gz 해제는 단일 출처를 탄다 — 우회하면 안 된다."""
         from minint.infra.provisioning import executor
 
-        src = _Path(executor.__file__).read_text(encoding="utf-8")
-        body = _ast.unparse(_ast.parse(src))
-        assert "safe_extract_zip" in body and "safe_extract_tar" in body
+        calls = []
+        real_zip = executor.safe_extract_zip
+        real_tar = executor.safe_extract_tar
+        monkeypatch.setattr(
+            executor, "safe_extract_zip",
+            lambda *a, **k: calls.append("zip") or real_zip(*a, **k))
+        monkeypatch.setattr(
+            executor, "safe_extract_tar",
+            lambda *a, **k: calls.append("tar") or real_tar(*a, **k))
+
+        ex = Executor(tmp_path)
+        for archive_type, maker, member in (
+            ("zip", _evil_zip, "bin/tool"),
+            ("tar.gz", _evil_tar_gz, "bin/tool"),
+        ):
+            archive = tmp_path / f"good.{archive_type}"
+            maker(archive, member, b"x")
+            _extract(ex, _plan("node", archive_type, tmp_path / "dest"), archive)
+
+        assert sorted(calls) == ["tar", "zip"], (
+            f"단일 출처를 타지 않았다: {calls}"
+        )
 
     def test_executor_has_no_own_safety_helpers(self):
         """자체 방어선 헬퍼가 남아 있지 않다 — 단일 출처 원칙."""
