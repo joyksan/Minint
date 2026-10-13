@@ -225,11 +225,14 @@ class LogBufferMixin:
             self._rebuild_progress_index()
             idx = self._progress_lines.get(component_id)
         if idx is None:
-            # [재입양] 완료 잠금된 예전 엔트리를 살린다 — 같은 component로
-            # 새 엔트리를 쌓으면 reflow가 둘 다 그려 복제 카드가 된다
-            # (스냅샷 연속 누적 실측). 가장 마지막 잠금분을 깨운다.
+            # [재입양] 인덱스에 없는데 살아있는(`is_progress`) 예전 엔트리를
+            # 살린다 — 같은 component로 새 엔트리를 쌓으면 reflow가 둘 다
+            # 그려 복제 카드가 된다 (스냅샷 연속 누적 실측). 가장 마지막
+            # 생존분을 깨운다. detach/finalize로 굳은(`is_progress=False`)
+            # 엔트리는 살리지 않는다 — 새 틱은 반드시 새 줄이다.
             for _i in range(len(self._buffer) - 1, -1, -1):
-                if self._buffer[_i].get("component_id") == component_id:
+                if self._buffer[_i].get("component_id") == component_id \
+                        and self._buffer[_i].get("is_progress"):
                     idx = _i
                     break
         entry = {
