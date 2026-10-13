@@ -1,4 +1,3 @@
-import ast
 from pathlib import Path
 
 from minint.control import integrity_notice as notice
@@ -166,24 +165,19 @@ class TestStartupWiring:
             "View가 무결성 검증 신호를 구독하지 않는다"
         )
 
-    def test_integrity_failure_does_not_kill_app(self):
-        """검증기 예외가 앱을 죽이지 않는다 — 무결성 확인으로 못 뜨면 더 큰 실패다."""
+    def test_integrity_failure_does_not_kill_app(self, monkeypatch):
+        """[행위] 검증기 예외가 앱을 죽이지 않는다 — 조용히 귀환."""
+        from types import SimpleNamespace
+
+        from minint.infra import payload_manifest as _pm
         from minint.ui import main_window
 
-        tree = ast.parse(Path(main_window.__file__).read_text(encoding="utf-8"))
-        fn = next(
-            n
-            for n in ast.walk(tree)
-            if isinstance(n, ast.FunctionDef)
-            and n.name == "_verify_payload_integrity"
-        )
-        # verify_deployment 호출이 try 블록 **바깥 body's 서브트리**에 있어야 한다
-        try_nodes = [n for n in ast.walk(fn) if isinstance(n, ast.Try)]
-        assert try_nodes, "검증에 예외 가드가 없다 — 검증기 고장이 앱을 죽인다"
-        guarded = any(
-            "verify_deployment" in ast.unparse(t.body) for t in try_nodes
-        )
-        assert guarded, "verify_deployment가 try 블록 밖이다"
+        def _boom():
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(_pm, "verify_deployment", _boom)
+        fake = SimpleNamespace()
+        main_window.MainWindow._verify_payload_integrity(fake)
 
 
 class TestNoFalsePromise:

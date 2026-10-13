@@ -240,19 +240,6 @@ def test_analyzing_cleared_on_error():
     assert m.get_current_app_state() == "IDLE"
 
 
-def test_start_is_silent_while_analyzing():
-    """[분석 중 Start 잠금 — 2026-10-05] 분석 중 Start는 조용히 무반응.
-
-    종전엔 ANALYZING 분기가 `_auto_download_after_analyze = True`를 세우고
-    `start queued — downloading after analysis` 로그를 is_status로 냈다.
-    그 줄이 `analyzing...` 상태 줄을 덮어써 진행 표시가 사라졌다 (사용자 보고).
-    """
-    import inspect
-
-    src = inspect.getsource(main_module.MainWindow.toggle_download)
-    assert "_auto_download_after_analyze" not in src, "분석 중 Start가 큐잉한다"
-    # 주석까지 판정에 걸리지 않도록 emit_event 호출 페이로드만 본다.
-    assert '"start queued' not in src, "분석 중 큐잉 로그가 상태 줄을 덮어쓴다"
 
 
 def test_start_silent_while_analyzing_is_quiet():
@@ -268,12 +255,6 @@ def test_start_silent_while_analyzing_is_quiet():
     assert m.started == [], "분석 중 Start가 다운로드를 시작했다"
 
 
-def test_no_auto_download_consumption_after_analysis_success():
-    """분석 성공 시 자동 다운로드 소비 지점이 없다 — 큐잉이 사라졌으므로."""
-    import inspect
-
-    src = inspect.getsource(main_module.MainWindow.on_analyze_success)
-    assert "_auto_download_after_analyze" not in src
 
 
 def test_analyzing_start_button_locked_in_action_bar(qapp):
