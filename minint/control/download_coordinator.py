@@ -512,6 +512,12 @@ class DownloadCoordinator:
 
     def _schedule_retry_waits(self, closed_tasks: list) -> set:
         return self.retrier._schedule_retry_waits(closed_tasks)
+
+    def _fire_retry(self, batch_id: str) -> None:
+        return self.retrier._fire_retry(batch_id)
+
+    def _fire_single_retry(self, task_id: str) -> None:
+        return self.retrier._fire_single_retry(task_id)
     def on_download_finished(self, success_count: int, fail_count: int) -> None:
         """다운로드 완료 콜백 및 후속 처리."""
         win = self.win
