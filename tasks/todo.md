@@ -212,7 +212,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   starter/retrier 분리. 1000줄 초과 main_window만 잔류 (페널티 −8→0).
 - [x] **W-16** Arch Phase 4 (완료): foundation 이전으로 infra→core 0건.
   dead remux 삭제. cookies.py만 잔류. 최종 재채점은 W-18.
-- [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).
+- [x] **W-17** Corr M2/M3 (완료): 고아 삭제 + sham 13파일 전환/삭제.
+  정적 게이트 유지 (import-ban·spec·배치·paint). pass 54건 정당 기록.
 - [ ] **W-18** 문서·414·최종 재채점.
 
 ## 이월 백로그 (전신에서 — 순서 무관)
@@ -473,3 +474,7 @@ uv run ruff check minint/ scripts/ tests/
 11. **정규식 일괄 변환 함정** (sub_self keep-set 누락): 도입한 `self._coord`를
     후속 패턴이 재변환해 `self._coord._coord` 20건. 변환 후 `self\._` 잔류 grep 필수.
 | 21 | cookies.py core→infra 잔류 | 유보 (유일 잔존) | 체인: pipeline→chzzk_client.analyze_*→_headers→get_browser_cookies→importlib(infra). 주입 시 3계층 API 변경 6+곳 vs lazy 1줄 무해 동작. ui/foundation 이관 모두 방향 악화·위반 이동. 후속 요구: chzzk 인증 다음 수술 시 provider 주입 (analyze_*→_headers→cookies). S-4와 무관 별도 경로. |
+
+22. **C-10 triage 분기점**: 행위 전환이 답이 아닌 경우 — import-ban·spec·배치·paint·배선은
+    정적 게이트로 유지 (실행 단언 불가·불필요). 무음 pass 54건은 teardown 정석으로 유지.
+    sham = 행위 대체가능한데 텍스트 단언한 것만.
