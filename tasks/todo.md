@@ -206,7 +206,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   click 3건·retry 1건 기존불량. Arch P2 잔여(R-5)는 W-13으로.
 - [x] **W-13** Read M9–M11 (완료): R-5ab·R-4ab·R-3 흡수 이관.
   ErrorCard 2건 기존불량.
-- [ ] **W-14** Arch Phase 3 (→76).
+- [ ] **W-14** Arch Phase 3 (→76) + tick 전이 위치 교정 (결함 아님, 台帳 #12).
 - [ ] **W-15** Read M12 (→99).
 - [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
 - [ ] **W-17** Corr M2/M3: C-10 sham·pass 전환 (→100).
@@ -439,3 +439,30 @@ uv run ruff check minint/ scripts/ tests/
    → 지적은 설계주석과 먼저 대조, 재현 측정 후 기각/수리. 기각 사유 기록.
 10. **간헐·환경 불량 목록** (pick_anchor 1건, chzzk offline, ErrorCard 2건, overlay 8건):
     → worktree(HEAD detach)로 baseline 대조. 목록 유지, 재발 시 추가.
+
+## 부록: 범위밖 스킵台帳 (결함 판정 포함)
+
+> 판정 기준: 재현 측정 → 결함이면 언젠가 처리, 아니면 영구 제외. 미판정은 없음.
+
+| # | 항목 | 판정 | 근거·상태 |
+|---|---|---|---|
+| 1 | P-1 tick O(V²) | 아님 (불발) | 200멤버 0.5ms/tick 실측. 제외 |
+| 2 | QImage paint 할당 | 아님 | resize 전용 실측. 제외 |
+| 3 | `evaluate_cookie_policy`·`_needs_pot_promotion` | 아님 (중복 아님) | 반환·목적 상이. 제외 |
+| 4 | C-2 dispatch 덮어쓰기 | 아님 (의도 설계) | 중복집계 방지. 제외 |
+| 5 | `binary.py` 삭제안 | 전제 오판 | runner live 경로. 기각 (W-5) |
+| 6 | PotState·파사드 삭제안 | 전제 오판 | prod 사용 중. 기각 (W-2) |
+| 7 | R-14 인자 제거 | 비용>이득 | 호출 10+곳, `spec=` 실사용. 기각 (W-7) |
+| 8 | M5 ConsoleEntry | 효과 PARTIAL | 시그니처 잔류. 유보 (W-7) |
+| 9 | R-7 hoist | 미관만 | 450줄 순수이동, 점수 −3. 유보 (W-7) |
+| 10 | P-3 전면 비동기화 | 리스크>이득 | 유령방지+sham결합. 기각, 핑캐시만 (W-10) |
+| 11 | P-6/P-7 | 90과 무관 | headroom. 제외 |
+| 12 | tick 경로 전이 | 아님 (판정 견고) | 가드·순서·독립성 확인. 위치만 W-14로 이월 |
+| 13 | `_cells` | live | media_tables 내부 3곳. 유지 |
+| 14 | S-3 bgutil 예외 | 설계 | 무해시 구조. 유지 |
+| 15 | main_window 잔여 분할 | 범위밖 | 5024줄 잔류. W-14 이후 Phase G |
+| 16 | R-13 잔여 7속성 | PARTIAL 유지 | 효과 −1. 유보 |
+| 17 | S-2b capture 쓰기 | 잔류 (게이트内) | env=1에서만 도달. 기록만 |
+| 18 | M2 고아위젯 | W-17 이월 | 테스트 4파일 연계. 대기 |
+| 19 | C-10·414·문서 | W-17/W-18 | 대기 |
+| 20 | A-5 문서지름길 | W-16 결정 | 86 cap vs 93. 대기 |
