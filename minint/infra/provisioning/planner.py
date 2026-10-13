@@ -13,11 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from minint.core import config
-from minint.core.diagnostics import raw_log_handler as raw_log
 from minint.core.diagnostics.log_emitter_service import (
-    emit_component,
     emit_error_standard,
-    visibility_of,
 )
 from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.provisioning.manifest import ProvisionManifest
@@ -102,17 +99,13 @@ class Planner:
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
-        """raw_log 버스 단일 경유."""
-        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
-        evt.component_id = component_id
-        evt.is_progress = is_progress
-        if to_tui is None:
-            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
-            to_tui = visibility_of(evt)
-        raw_log.raw(
-            "provisioning", evt, to_tui=to_tui, is_error=is_error,
-            component_id=component_id, is_progress=is_progress,
-        )
+        """raw_log 버스 단일 경유 — 본체는 committer.emit_provisioning_event."""
+        from minint.infra.provisioning.committer import emit_provisioning_event
+
+        emit_provisioning_event(
+            stage, status, scope, msg, is_status=is_status,
+            is_error=is_error, component_id=component_id,
+            is_progress=is_progress, to_tui=to_tui)
 
     async def _fetch_json(self, url: str, *, headers: dict[str, str] | None = None):
         """Worker thread에서 동기 urllib JSON 요청을 수행한다."""

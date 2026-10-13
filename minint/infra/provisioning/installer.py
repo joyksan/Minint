@@ -14,8 +14,6 @@
 from pathlib import Path
 
 from minint.core import config
-from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
 from minint.infra.provisioning.committer import Committer
 from minint.infra.provisioning.executor import Executor, ProvisionResult
 from minint.infra.provisioning.planner import Planner, ProvisionPlan
@@ -112,14 +110,10 @@ class ProvisioningManager:
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False, to_tui: bool | None = None):
-        """raw_log 버스 단일 경유 — 발행자만 raw_log.raw() 호출 (이중 적재 방지)."""
-        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
-        evt.component_id = component_id
-        evt.is_progress = is_progress
-        if to_tui is None:
-            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
-            to_tui = visibility_of(evt)
-        raw_log.raw(
-            "provisioning", evt, to_tui=to_tui, is_error=is_error,
-            component_id=component_id, is_progress=is_progress,
-        )
+        """raw_log 버스 단일 경유 — 본체는 committer.emit_provisioning_event."""
+        from minint.infra.provisioning.committer import emit_provisioning_event
+
+        emit_provisioning_event(
+            stage, status, scope, msg, is_status=is_status,
+            is_error=is_error, component_id=component_id,
+            is_progress=is_progress, to_tui=to_tui)

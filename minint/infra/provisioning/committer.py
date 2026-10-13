@@ -9,7 +9,7 @@ from pathlib import Path
 
 from minint.core import config
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component
+from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
 from minint.infra.provisioning.manifest import (
     AcquisitionProvenance,
     ComponentRecord,
@@ -79,6 +79,40 @@ def purge_legacy_trash(base_dir: Path, bgutil_reprovisioned: bool = False) -> li
     return removed
 
 
+def emit_provisioning_event(stage, status, scope, msg, is_status=False,
+                            is_error=False, component_id: str | None = None,
+                            is_progress: bool = False,
+                            to_tui: bool | None = None,
+                            pct: int | None = None, speed: str = "",
+                            nm: str = "", detail: str = "",
+                            spans: tuple[tuple[str, str], ...] | None = None):
+    """provisioning 발행 단일 출처 (R-9) — 4 `_emit`의 본체.
+
+    executor superset이 정본이다 (pct 클램프·detail·visibility_of).
+    committer 구계약(to_tui=is_status)은 호출부가 명시 전달해 보존한다.
+    """
+    evt = emit_component(stage, status, scope, msg, is_status=is_status,
+                         is_error=is_error, spans=spans)
+    evt.component_id = component_id
+    evt.is_progress = is_progress
+    if detail:
+        evt.detail = detail
+    if pct is not None:
+        evt.pct = float(min(max(pct, 0), 100))
+        evt.bar_frac = min(pct / 100.0, 1.0)
+    if speed:
+        evt.speed = speed
+    if nm:
+        evt.nm = nm
+    if to_tui is None:
+        # [v3.13.0] status 문자열 집합 대신 공통 판정 함수.
+        to_tui = visibility_of(evt)
+    raw_log.raw(
+        "provisioning", evt, to_tui=to_tui, is_error=is_error,
+        component_id=component_id, is_progress=is_progress,
+    )
+
+
 class Committer:
     """commit 단계만 담당 — manifest 저장 + overlay/PATH 갱신."""
 
@@ -91,14 +125,11 @@ class Committer:
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,
               component_id: str | None = None, is_progress: bool = False):
-        """raw_log 버스 단일 경유."""
-        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error)
-        evt.component_id = component_id
-        evt.is_progress = is_progress
-        raw_log.raw(
-            "provisioning", evt, to_tui=is_status, is_error=is_error,
-            component_id=component_id, is_progress=is_progress,
-        )
+        """raw_log 버스 단일 경유 — 구계약(to_tui=is_status) 유지."""
+        emit_provisioning_event(
+            stage, status, scope, msg, is_status=is_status,
+            is_error=is_error, component_id=component_id,
+            is_progress=is_progress, to_tui=is_status)
 
 
     def commit(self, plans: list, results: list) -> None:

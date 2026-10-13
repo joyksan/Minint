@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.log_emitter_service import emit_component, visibility_of
+from minint.core.diagnostics.log_emitter_service import emit_component
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.archiver import safe_extract_tar, safe_extract_zip
@@ -495,28 +495,13 @@ class Executor:
         [Task 18] `detail` 파라미터 — 한 사건의 원문을 같은 발행에 실어
         `log_f12_net` 우회를 없앤다. `msg`=TUI 요약, `detail`=F12 원문.
         """
-        evt = emit_component(stage, status, scope, msg, is_status=is_status, is_error=is_error,
-                             spans=spans)
-        evt.component_id = component_id
-        evt.is_progress = is_progress
-        if detail:
-            evt.detail = detail
-        if pct is not None:
-            evt.pct = float(min(max(pct, 0), 100))
-            evt.bar_frac = min(pct / 100.0, 1.0)
-        if speed:
-            evt.speed = speed
-        # [Task 20] NM 부착 제거 — 값은 필드로, 조립은 렌더러가.
-        # 종전 `evt.msg = f"{nm:>14} · {evt.msg}"`는 TUI/F12 분리 위반.
-        if nm:
-            evt.nm = nm
-        if to_tui is None:
-            # [v3.13.0] status 문자열 집합 대신 공통 판정 함수 — 4곳 복제 해제.
-            to_tui = visibility_of(evt)
-        raw_log.raw(
-            "provisioning", evt, to_tui=to_tui, is_error=is_error,
-            component_id=component_id, is_progress=is_progress,
-        )
+        from minint.infra.provisioning.committer import emit_provisioning_event
+
+        emit_provisioning_event(
+            stage, status, scope, msg, is_status=is_status,
+            is_error=is_error, component_id=component_id,
+            is_progress=is_progress, to_tui=to_tui, pct=pct,
+            speed=speed, nm=nm, detail=detail, spans=spans)
 
     def _emit_via_log(self, event: LogEvent) -> bool:
         """Progress event를 기존 log_func 계약으로 한 번만 중계한다."""
