@@ -29,7 +29,7 @@ def sanitize_path_part(val, fallback: str = "untitled") -> str:
     return s
 
 
-def _chzzk_filename(ch_info, fmt, cfg):
+def _chzzk_filename(ch_info, fmt, cfg, media_kind: str = "vod"):
     """치지직 다운로드 파일명 — get_filename_template(cfg) 계약을 치지직 메타로 치환."""
     cfg = cfg or {}
     title = sanitize_path_part(
@@ -68,7 +68,16 @@ def _chzzk_filename(ch_info, fmt, cfg):
     # 접미사([id])는 잘라내지 않고 제목분만 줄인다(동명 식별 유지).
     fixed = len((prefix + suffix).encode("utf-8"))
     title = fit_filename_stem(title, max(16, _FILENAME_STEM_BUDGET - fixed))
-    return f"{prefix}{title}{suffix}.mp4"
+    # [M3b-a] 미디어별 기본 확장자 — 현행 전부 mp4 (동작 동일, M5 확장).
+    return f"{prefix}{title}{suffix}.{_media_ext(media_kind)}"
+
+
+# [M3b-a] 미디어별 확장자 테이블 — .mp4 고정 해제 (값은 현행 유지).
+_MEDIA_DEFAULT_EXT = {"vod": "mp4", "clip": "mp4", "live": "mp4", "audio": "mp3"}
+
+
+def _media_ext(kind) -> str:
+    return _MEDIA_DEFAULT_EXT.get(str(kind or "").strip().lower(), "mp4")
 
 
 def playlist_folder_name(title) -> str:

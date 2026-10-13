@@ -324,7 +324,7 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
     dl_dir = str((ctx.cfg or {}).get("download_path") or ".")
     os.makedirs(dl_dir, exist_ok=True)
     fmt_ext = {"ext": "mp4"}  # 치지직은 기본 mp4
-    out_path = os.path.join(dl_dir, _chzzk_filename(ch_info, fmt_ext, ctx.cfg))
+    out_path = os.path.join(dl_dir, _chzzk_filename(ch_info, fmt_ext, ctx.cfg, content_type))
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, fmt["url"], out_path):
@@ -422,7 +422,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
         ctx._live_src_acodec = fmt.get("acodec")
     except Exception:  # noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로
         pass
-    out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg))
+    out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg, "live"))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
     from minint.infra.components_registry import ffmpeg_bin
 

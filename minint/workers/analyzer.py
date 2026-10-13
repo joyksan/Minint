@@ -40,6 +40,7 @@ from minint.core.media import (
     keep_original_audio_only,
 )
 from minint.foundation.text_parser import clean_ansi
+from minint.media.variant import variants_from_lists
 from minint.core.url_normalizer import normalize_target_url
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 
@@ -825,7 +826,9 @@ class AnalyzeWorker(QThread):
                             "chzzk stream fail (cookie)"))
                     return
                 self.result_ready.emit(
-                    {"info": ch_info, "v_list": v_list, "a_list": a_list, "is_chzzk": True}
+                    {"info": ch_info, "v_list": v_list, "a_list": a_list,
+                     "variants": variants_from_lists(v_list, a_list),
+                     "is_chzzk": True}
                 )
             else:
                 # [v3.13.0 BUG-26] 채널/재생목록 판정을 URL 정규식에서
@@ -928,6 +931,7 @@ class AnalyzeWorker(QThread):
                         ],
                         "v_list": [],
                         "a_list": [],
+                        "variants": [],
                         "expanded": expanded,
                         "total_videos": (
                             len([e for e in entries
@@ -958,6 +962,7 @@ class AnalyzeWorker(QThread):
                             "info": info,
                             "v_list": v_list,
                             "a_list": a_list,
+                            "variants": variants_from_lists(v_list, a_list),
                             "is_chzzk": False,
                         }
                     )

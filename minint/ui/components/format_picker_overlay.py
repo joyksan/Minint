@@ -422,8 +422,13 @@ class FormatPickerController(QObject):
     COMPONENT_ID = "format-picker-table"
 
     def __init__(self, v_list: list, a_list: list, parent=None,
-                 audio_only: bool = False) -> None:
+                 audio_only: bool = False, variants=None) -> None:
         super().__init__(parent)
+        # [M3b-a] variants 정본 (주어지면 v/a 대신). M3b-b에서 구인자 삭제.
+        if variants is not None:
+            from minint.media.variant import split_variant_dicts
+
+            v_list, a_list = split_variant_dicts(variants)
         # [A-2] 오디오 전용 모드 — VIDEO열 없이 AUDIO열만. 비디오는 받지
         # 않으므로 v 행을 들고 있어도 표·선택·확정에서 쓰지 않는다.
         self._audio_only = bool(audio_only)
@@ -500,12 +505,16 @@ class FormatPickerController(QObject):
     def selected_audio_id(self) -> str:
         return self._a_rows[self._audio_index].id if self._a_rows else "auto"
 
-    def update_data(self, v_list: list, a_list: list) -> None:
+    def update_data(self, v_list: list, a_list: list, variants=None) -> None:
         """새 분석 세대로 표 데이터를 갈아끼운다 — 선택은 처음으로.
 
         on_analyze_success가 pick 표가 떠 있는 채로 도착했을 때 호출한다.
         옛 표+새 카드의 교차 오염 방지.
         """
+        if variants is not None:
+            from minint.media.variant import split_variant_dicts
+
+            v_list, a_list = split_variant_dicts(variants)
         self._v_rows = [] if self._audio_only else normalize_video_formats(v_list)
         self._a_rows = normalize_audio_formats(a_list)
         self._video_index = 0

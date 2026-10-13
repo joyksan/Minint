@@ -260,9 +260,11 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   코덱 프로브. X-3은 M2b 착수 시 취소.
 - [x] **M3a** variants carry (완료): FormatVariant.id + adapter +
   task.set_formats dual-write (2점). 렌더·선택 무변동, 신규 실패 0.
-- [ ] **M3b** 단일리스트 소비·삭제 (M4 이후, 네트워크 증명 필요):
-  selected_ids 배선·options/naming/dl_context 이관·v/a 삭제.
-  DoD: `grep "v_list\|a_list" minint/` 0건 + pick·다운로드 동일.
+- [x] **M3b-a** variants 방출·흡입 (완료): split helper + 분석 3점 방출 +
+  overlay variants 인자 + naming ext 테이블. 신규 실패 0.
+  (selected_ids는 YAGNI — M5 소비처와 함께. 다운로드경로는 스칼라라 대상 아님.)
+- [ ] **M3b-b** 소비 이관·삭제: 리더 전량 variants + v/a 키·필드·로컬 삭제.
+  DoD: `grep "v_list\\|a_list" minint/` 0건 + pick·다운로드 동일.
 - [x] **M4** 카드 스키마 구동화 (완료): variants 절단·KIND_ROLE→theme·
   l2 단일 출처·spec/render 계약 + IMAGE 목업. if-video/chzzk 0건 확인.
   V/A pick표는 M3b로 (deferred). 기존 카드 테스트 전량으로 스냅샷 대체.

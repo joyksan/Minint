@@ -46,3 +46,18 @@ def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
             meta=d,
         ))
     return out
+
+
+def split_variant_dicts(variants) -> tuple[list, list]:
+    """단일 → 듀얼 뷰 (M3b) — meta 참조, 복사 없음. 호출부 이전용."""
+    v_rows, a_rows = [], []
+    for v in list(variants or []):
+        meta = getattr(v, "meta", None)
+        if not isinstance(meta, dict):
+            continue
+        if v.kind == MediaKind.VIDEO:
+            v_rows.append(meta)
+        elif v.kind == MediaKind.AUDIO:
+            a_rows.append(meta)
+        # M5 종류(IMAGE/GALLERY)는 듀얼 뷰 없음
+    return v_rows, a_rows
