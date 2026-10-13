@@ -12,16 +12,14 @@ class ChzzkHandler:
         return ""  # kind 판정은 classifier_service (M2 흡수 예정)
 
     def download(self, ctx, item) -> bool | str:
-        from minint.pipeline.target_downloader.chzzk import (
-            _download_chzzk,
-            _download_chzzk_live,
-        )
+        # [M2a] 패키지 속성 경유 — 테스트 패치점 유지.
+        from minint.pipeline import target_downloader as td
 
         if item.kind == ContentKind.LIVE:
-            return _download_chzzk_live(ctx, item.url)
+            return td._download_chzzk_live(ctx, item.url)
         if item.kind == ContentKind.CLIP:
-            return _download_chzzk(ctx, item.url, "clip")
-        return _download_chzzk(ctx, item.url, "vod")
+            return td._download_chzzk(ctx, item.url, "clip")
+        return td._download_chzzk(ctx, item.url, "vod")
 
     def cookie_domains(self) -> tuple[str, ...]:
         return ()  # M2 — 현행 코드에 사이트별 상수 없음 (발명 금지)

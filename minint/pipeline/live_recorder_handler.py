@@ -204,6 +204,7 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
     import urllib.request
 
     from minint.infra.os_platform import spawn_kwargs
+    from minint.sites.chzzk import ChzzkHandler
 
     if not thumb_url or not audio_path or not os.path.isfile(audio_path):
         return False
@@ -224,7 +225,8 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
         req = urllib.request.Request(
             str(thumb_url),
             headers={"User-Agent": "Mozilla/5.0",
-                     "Referer": "https://chzzk.naver.com/"},
+                     # M2a — 핸들러 단일 출처
+                     "Referer": ChzzkHandler().referer()},
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             # [S-8] 썸네일 10MB 상한 — 무제한 read 금지.

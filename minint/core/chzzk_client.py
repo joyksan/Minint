@@ -41,9 +41,11 @@ def _chzzk_headers():
         if "naver.com" not in host and "chzzk" not in host:
             continue
         flat_cookies.update(names)
+    from minint.sites.chzzk import ChzzkHandler  # M2a — core→sites 해소는 M2b
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Referer": "https://chzzk.naver.com/",
+        "Referer": ChzzkHandler().referer(),  # M2a — 핸들러 단일 출처
     }
     if flat_cookies:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in flat_cookies.items())

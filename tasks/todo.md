@@ -241,7 +241,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 
 > 근거: `tasks/reports/20261013_SITE_MEDIA_EXTENSIBILITY_REDESIGN_REPORT.md`.
 > 방침: 구조만 rewrite, 로직 동결 (행위는 E2E로 잠금).
-> Phase X와 관계: X-1 유지 (직교) · X-3은 M2 착수 시 취소 (흡수) ·
+> Phase X와 관계: X-1 유지 (직교) · X-3은 M2b 착수 시 취소 (흡수) ·
 > X-2/X-4 중 삭제 대상 겹침분 취소 (task_card_text·media 잔재).
 
 - [x] **M0** 계약 동결 (완료, `dc98b3f`): `sites/protocol.py` +
@@ -251,8 +251,13 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   DoD: resolve 7케이스 + 전환 테스트 green (신규 실패 0, 기존불량 3 유지).
   Checkpoint 편차: `CHZ` 표시 약칭 잔류 (C1 설계) — 라우팅 심볼(`_is_chzzk`·
   테이블·LIVE_*·조건분기)은 0건. protocol download 서명 개정 (M0 계약 수정).
-- [ ] **M2** 다운로더 플러그인화 (X-3 흡수·대체): 쿠키·Referer·후처리 핸들러 격리,
-  구 모듈 삭제. DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브.
+- [x] **M2a** 플러그인 껍데기 (완료): Referer 단일 출처·핸들러 패키지 경유
+  (패치점 유지)·container→media 이동. M1 회귀 4건 수리.
+- [ ] **M2b** 다운로더 흡수·삭제 (X-3 흡수·대체, 네트워크 증명 필요):
+  쿠키 도메인 격리 (`pinned_cookies` allow → handler별)·`chzzk.py`·
+  `chzzk_client.py`·`cookies.py` 분산 소비처 삭제 후 구 모듈 삭제.
+  DoD: 치지직 mp3 후처리·유튜브 LIVE TS 동일 산출물 + 컨테이너별 실파일 +
+  코덱 프로브. X-3은 M2b 착수 시 취소.
 - [ ] **M3** 미디어 단일리스트 (M3a 모델 / M3b 옵션·네이밍):
   v/a 듀얼 → `variants/selected_ids`. DoD: `grep "v_list\|a_list" minint/` 0건.
 - [ ] **M4** 카드 스키마 구동화: 단일 렌더러, V/A 포매터 삭제.
@@ -308,13 +313,13 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 ## 통합 의존성 그래프 (X·R·T·U, 위상순 — 각 Phase内 그래프는 폐기)
 
 ```
-M0 ✓ ─→ U-1 ─→ E-1 ─→ M1 ─→ M2 ─→ M3 ─→ M4 ─→ M5 ─→ M6 ─→ U-2 → U-3 → U-4 ─→ TUI ─→ X-1 ─→ X-2 ─→ DOCS
+M0 ✓ ─→ U-1 ─→ E-1 ─→ M1 ─→ M2a ✓ ─→ M3 ─→ M4 ─→ M2b ─→ M5 ─→ M6 ─→ U-2 → U-3 → U-4 ─→ TUI ─→ X-1 ─→ X-2 ─→ DOCS
                                                         ├─→ X-4 ───────────→┤
                                                         └─→ X-5 ───────────→┘
                   │  TUI = E-2·E-3·E-5b·E-5c → E-4' → E-5 (X-4·X-5는 X-1/X-2와 병렬 가능,
                   │        도식은 단일스레드 실행 순서 — 어긋나도 무방)
                   │
-                  └──────── X-3: M2 착수 시 취소 (흡수) ────────────────┘
+                  └──────── X-3: M2b 착수 시 취소 (흡수) ───────────────┘
                          P-6 cap: 사용자 게이트 (X-5에서 분리, DOCS 전 결정)
                          DOCS = X-6 + T-E-6 + R 문서 + U-5 (1회 통합)
 ```
@@ -325,7 +330,8 @@ M0 ✓ ─→ U-1 ─→ E-1 ─→ M1 ─→ M2 ─→ M3 ─→ M4 ─→ M5 �
 | U-1 → E-1 | 독립 파일 (`site_detector` vs `text_parser`) — handover 순서 존중 |
 | E-1 → M1 | cap 헬퍼가 `foundation`에 먼저 있어야 M3/M4가 재사용 (호출부 1줄씩) |
 | M6 → U-2 | B1·D8은 카드·finalizer 최종 기준 (M2/M4 후) |
-| M1→M2→M3→M4→M5→M6 | 보고서 순서 고정 (앞이 뒤의 선행조건), M5 실패 시 M1/M3 회귀라 완결 우선 |
+| M1→M2a→M3→M4→M2b→M5→M6 | 보고서 순서 + M2 분할 (M2a 검증가능분 선행, M2b 실파일 증명) |
+| M4 → M2b | 핸들러 최종형에서 흡수·삭제, 증명은 M5 E2E와 합동 |
 | M4 → E-5b | 회귀 테스트는 신 렌더러 대상 (구 렌더 테스트는 M4에서 삭제됨) |
 | E-4' → E-5 | 미러 정리(은퇴슬롯·close_slot)는 버퍼 삭제 후 잔재만 다룸 |
 | E-5 → X-4 | ConsoleEntry·`format_log_line` 정리는 TUI 수술 후 최종 이름 기준 |

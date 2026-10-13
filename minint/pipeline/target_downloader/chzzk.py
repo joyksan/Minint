@@ -52,9 +52,11 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
         pass
 
+    from minint.sites.chzzk import ChzzkHandler
+
     headers = {
         "User-Agent": "Mozilla/5.0",
-        "Referer": "https://chzzk.naver.com/",
+        "Referer": ChzzkHandler().referer(),  # M2a — 핸들러 단일 출처
     }
     # [Range 이어받기 ③] 멈췄던 파일이 있으면 그 바이트부터 달라고 요청한다.
     # 서버가 206을 주면 이어받기, 200이면 처음부터 (wb로 덮기) — 둘 다 정상.

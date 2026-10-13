@@ -53,10 +53,11 @@ def test_try_download_reraises_cancel_without_heal(monkeypatch):
 def test_dispatch_cancel_returns_quietly(monkeypatch):
     from minint.pipeline.target_downloader import dispatch as disp
 
-    def _raising(ctx, url):
+    def _raising(self, ctx, item):
         raise pe.UserCanceledDownload("x")
 
-    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.sites.youtube.YoutubeHandler.download", _raising)
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.flatten._classify_item",
         lambda ctx, item: item,
@@ -163,12 +164,12 @@ def _raise_after_tick(ctx, part):
 
 def test_cancel_cleans_part_files(monkeypatch, tmp_path):
     """취소 시 VOD 임시 파일 삭제 — live는 제외."""
-    from minint.pipeline.target_downloader import dispatch as disp
 
-    def _raising(ctx, url, _part=tmp_path / "title.f394.mp4.part"):
+    def _raising(self, ctx, item, _part=tmp_path / "title.f394.mp4.part"):
         _raise_after_tick(ctx, _part)
 
-    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.sites.youtube.YoutubeHandler.download", _raising)
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.flatten._classify_item",
         lambda ctx, item: item,
@@ -193,15 +194,15 @@ def test_cancel_cleans_part_with_bracketed_title(monkeypatch, tmp_path):
     glob이 그 `[…]`를 문자 클래스로 읽어 0건이 나왔다. **취소만 실패하고
     조용했던** 경로라 기존 테스트가 못 잡았다. 같은 배선을 그대로 쓴다.
     """
-    from minint.pipeline.target_downloader import dispatch as disp
 
     part = tmp_path / "[26.10.01] 고인물을 이갈게...즈] [xfjwwR_SNYM].f399.mp4.part"
     part.write_bytes(b"x" * 16)
 
-    def _raising(ctx, url, _part=part):
+    def _raising(self, ctx, item, _part=part):
         _raise_after_tick(ctx, _part)
 
-    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.sites.youtube.YoutubeHandler.download", _raising)
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.flatten._classify_item",
         lambda ctx, item: item,
@@ -222,12 +223,12 @@ def test_cancel_cleans_part_with_bracketed_title(monkeypatch, tmp_path):
 
 def test_cancel_keeps_live_partials(monkeypatch, tmp_path):
     """라이브는 중단 시점 병합 저장 정책 — 정리 대상 아님."""
-    from minint.pipeline.target_downloader import dispatch as disp
 
-    def _raising(ctx, url):
+    def _raising(self, ctx, item):
         raise pe.UserCanceledDownload("x")
 
-    monkeypatch.setattr(disp, "_download_vod", _raising)
+    monkeypatch.setattr(
+        "minint.sites.youtube.YoutubeHandler.download", _raising)
     monkeypatch.setattr(
         "minint.pipeline.target_downloader.flatten._classify_item",
         lambda ctx, item: item,

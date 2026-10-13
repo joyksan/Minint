@@ -11,9 +11,10 @@ class GenericHandler:
         return ""  # kind 판정은 classifier_service (M2 흡수 예정)
 
     def download(self, ctx, item) -> bool | str:
-        from minint.pipeline.target_downloader.youtube_vod import _download_vod
+        # [M2a] 패키지 속성 경유 — 테스트 패치점 유지.
+        from minint.pipeline import target_downloader as td
 
-        return _download_vod(ctx, item.url)
+        return td._download_vod(ctx, item.url)
 
     def cookie_domains(self) -> tuple[str, ...]:
         return ()

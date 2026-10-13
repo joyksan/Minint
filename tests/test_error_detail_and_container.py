@@ -43,7 +43,7 @@ ffprobe 실측 (2026-09-30):
    알리지 자동 확장하지 않는다. 조용히 화질/용량을 깎는 쪽이 나쁘다.
 """
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
-from minint.pipeline.target_downloader import container as container_mod
+from minint.media import container as container_mod
 
 
 class TestErrorDetailSurvives:
@@ -139,7 +139,7 @@ class TestContainerCodecCompatibility:
 
     def test_vp9_never_merges_into_mp4(self):
         """[핵심] VP9 + Opus는 mp4에 담기지 않는다 → mkv로 병합해야 한다."""
-        from minint.pipeline.target_downloader.container import resolve_merge_container
+        from minint.media.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("mp4", "mp4"),
@@ -151,7 +151,7 @@ class TestContainerCodecCompatibility:
 
     def test_h264_av1_mp4_is_kept(self):
         """[무회귀] mp4 네이티브 조합은 mp4를 유지한다 (폴백 발동 금지)."""
-        from minint.pipeline.target_downloader.container import resolve_merge_container
+        from minint.media.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("avc1.640028", "mp4a.40.2"),
@@ -161,7 +161,7 @@ class TestContainerCodecCompatibility:
 
     def test_av1_in_mp4_is_kept(self):
         """[무회귀] AV1은 mp4 규격에 정식 포함된다(av01). 유지해야 한다."""
-        from minint.pipeline.target_downloader.container import resolve_merge_container
+        from minint.media.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("av01.0.08M.08", "mp4a.40.2"),
@@ -171,7 +171,7 @@ class TestContainerCodecCompatibility:
 
     def test_mkv_preference_is_respected(self):
         """[무회귀] 사용자가 mkv를 골랐으면 그대로 간다."""
-        from minint.pipeline.target_downloader.container import resolve_merge_container
+        from minint.media.container import resolve_merge_container
 
         got = resolve_merge_container(
             requested=("vp09.00.40.08", "opus"),
@@ -185,7 +185,7 @@ class TestContainerCodecCompatibility:
         "그렇다고 mkv안되면 webm 폴백 이런거도 넣지말고"
         → 컨테이너 폴백 체인은 **mkv까지만**이다. 조용히 확장하지 않는다.
         """
-        from minint.pipeline.target_downloader.container import resolve_merge_container
+        from minint.media.container import resolve_merge_container
 
         for pref in ("mp4", "mkv"):
             for codec in ("vp09.00.40.08", "av01.0.12M.08", "weird_unknown"):
