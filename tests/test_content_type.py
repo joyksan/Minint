@@ -448,16 +448,15 @@ class TestPlaylistCountUnit:
         assert self._unit_of(entries) == (2, "videos")
 
     def test_ui_consumes_count_unit(self):
-        """[계선] UI가 count_unit을 하드코딩 'videos'로 덮어쓰지 않는다."""
-        import inspect
+        """[행위] UI는 count_unit을 하드코딩 'videos'로 덮어쓰지 않는다."""
+        from minint.ui.main_window import _playlist_second_line
 
-        from minint.ui import main_window as main_module
-
-        src = inspect.getsource(main_module._playlist_second_line)
-        assert "count_unit" in src, "UI가 count_unit을 읽지 않는다"
-        assert 'f" ({count} videos)"' not in src, "단위가 하드코딩되어 있다"
-        # 구성 우선 — tracks/lists가 있으면 count_unit 폴백에 닿지 않는다.
-        assert "tracks" in src and "lists" in src
+        assert "11 tracks" in _playlist_second_line(
+            {"count": 11, "count_unit": "tracks"})
+        assert "11 videos" in _playlist_second_line({"count": 11})
+        # 구성 우선 — tracks가 있으면 count_unit 폴백에 닿지 않는다.
+        assert "11 tracks" not in _playlist_second_line(
+            {"tracks": 5, "count": 11, "count_unit": "tracks"})
 
 
 class TestDetectContentType:
