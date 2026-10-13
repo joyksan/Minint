@@ -414,3 +414,41 @@ class TestListClickChain:
         row = render_task_card(task)[2]
         assert "E" not in row.split("|")
         assert "O" in row
+
+
+class TestLongTitleClickHover:
+    """E-5b 장제목 회귀 — L1 캡이 L3 버튼 오프셋을 움직이지 않는다."""
+
+    TITLE_146 = ("지하 70m 승강장의 기묘한 역 도아이역 — 클램프 예산 초과용 장제목 샘플 "
+                 "abcdefghijklmnopqrstuvwxyz 0123456789 가나다라마바사아자차카타파하")
+
+    def test_long_title_keeps_l3_identical(self, qapp) -> None:
+        from minint.ui.task_card_text import render_task_card as _rt
+
+        short = _task(state=TaskState.DOWNLOADING)
+        long = _task(state=TaskState.DOWNLOADING, title=self.TITLE_146)
+        assert _rt(long)[2] == _rt(short)[2]
+        assert len(_rt(long)[2]) == 100
+
+    def test_long_title_click_and_hover(self, qapp) -> None:
+        task = _task(state=TaskState.DOWNLOADING, title=self.TITLE_146)
+        te = _seeded_te(task)
+        try:
+            calls: list = []
+            _fake_win(te, task, calls)
+            row = render_task_card(task)[2]
+            off = next(s for a, s, _e in button_zones(task.state) if a == "copy")
+            _click_at(te, _pos_in_zone(te, row, off, off + 1))
+            assert calls == [("copy", task.task_id)]
+        finally:
+            _close_te(te)
+        te, console = _seeded_hover_te(task, qapp)
+        try:
+            fake = _fake_hover_win(te, task, console)
+            row = render_task_card(task)[2]
+            zones = button_zones(task.state)
+            off = next(s for a, s, _e in zones if a == "pause")
+            _hover_at(te, _pos_in_zone(te, row, off, off + 1))
+            assert fake._hover_key is not None
+        finally:
+            _close_te(te)
