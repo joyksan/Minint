@@ -23,6 +23,7 @@ from minint.core.media import (
 )
 from minint.foundation.file_utils import cleanup_temp_files
 from minint.foundation.site_detector import platform_of_ctx
+from minint.foundation.speed_window import format_speed
 from minint.foundation.text_parser import (
     _FILENAME_STEM_BUDGET,
     fit_filename_stem,
@@ -539,7 +540,8 @@ def _live_tick_event(ctx, fname: str, rate: float, step: int):
     )
 
     bar = make_bouncing_bar(step)
-    speed_raw = f"{format_bytes(rate)}/s" if rate else "-"
+    # [A2] 속도도 U-SPEED (M/s 무공백) — VOD 틱과 동일.
+    speed_raw = format_speed(rate) if rate else "-"
     speed_fmt = _log_speed(speed_raw)
     # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
     # speed=""로 전달하여 format_log_line의 선두 게이지 중복 조립을 방지하고 msg로 일원화

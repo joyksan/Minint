@@ -10,6 +10,7 @@ from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_a
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.pipeline.target_downloader import error as td_error
+from minint.foundation.speed_window import format_speed
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
 from minint.pipeline.target_downloader.naming import _chzzk_filename
 
@@ -161,7 +162,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                             rate = ctx.speed_win.speed()
                         except Exception:  # noqa: BLE001 — 속도 실패가 수신을 막지 않음
                             rate = 0
-                        speed = f"{format_bytes(rate)}/s" if rate else "-"
+                        # [A2] U-SPEED (M/s 무공백) — VOD 틱과 동일.
+                        speed = format_speed(rate) if rate else "-"
                         if total > 0:
                             pct = min(100.0, received * 100.0 / total)
                             # [4줄 계약] 바줄 msg는 상태 본체 — YT와 동일 규격.
@@ -178,10 +180,13 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                                 _log_speed,
                             )
 
+                            # [A3] 무길이 펄스도 3토큰+상태어 — 분모가 없어 pct는
+                            # 거짓말이므로 수신량을 찍는다. fname은 opener/L1이
+                            # 이미 가지므로 꼬리에서 제거.
                             step += 1
                             evt = emit_event(
                                 "DL", "RUN", "CHZ",
-                                f"{make_bouncing_bar(step)} · {_log_speed(speed)} · {fname}")
+                                f"{make_bouncing_bar(step)} · {format_bytes(received)} · {_log_speed(speed)} · downloading...")
                             evt.speed = ""
                             evt.is_status = True
                             # [브랜드 1회] 위와 동일 — 펄스틱도 후속줄.
@@ -200,7 +205,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                                    _state_msg(ctx, "done", fname))
                 _done.pct = 100.0
                 _done.bar_frac = 1.0
-                _done.speed = f"{format_bytes(_rate)}/s" if _rate else "-"
+                _done.speed = format_speed(_rate) if _rate else "-"
                 _done.is_status = True
                 _done.is_continuation = True
                 raw_log.raw(

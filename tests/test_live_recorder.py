@@ -348,10 +348,10 @@ def test_live_tick_carries_bounce_bar_not_percent():
     assert evt.speed == ""
     # TUI 컬럼 라인 포맷 결과에서 속도가 중복되지 않고 선두 게이지 뒤에 1회만 나오는지 검증
     line = format_log_line_for_event(evt)
-    assert line.count("1.00 KB/s") == 1
+    assert line.count("1.0K/s") == 1
     # 순서: <BOUNCE_GAUGE> · <SPEED> · recording
     gauge_idx = line.find("─")
-    speed_idx = line.find("1.00 KB/s")
+    speed_idx = line.find("1.0K/s")
     rec_idx = line.find("recording")
     assert 0 <= gauge_idx < speed_idx < rec_idx
 
