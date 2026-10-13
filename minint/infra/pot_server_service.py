@@ -537,7 +537,10 @@ def _run_npm_install(
     )
 
     ret = _run_and_stream_log(
-        [*npm_cmd, "ci", "--include=dev", "--no-audit", "--no-fund"],
+        # [S-3] postinstall 임의 실행 차단. 네이티브 의존이면 깨질 수 있어
+        # 첫 빌드에서 실측 필요 — 깨지면 해당 패키지 한정 allowlist로.
+        [*npm_cmd, "ci", "--include=dev", "--no-audit", "--no-fund",
+         "--ignore-scripts"],
         server_dir,
         log_full_func=log_full,
         env=env,
@@ -599,7 +602,27 @@ def download_and_install_source(want_ver: str, log_func=None) -> None:
             component="bgutil source downloading", log_func=log_func
         ) as bar:
             bar.start()
-            urllib.request.urlretrieve(url, zpath)
+            # [S-3] urlretrieve 무타임아웃·무상한 폐지 — urlopen + 60s + 100MB cap.
+            # zipball은 상류 해시를 배포하지 않으므로 수신 sha를 F12에 기록한다
+            # (UNVERIFIED 잔류 — 실행 검증 + .version 추적이 보완한다).
+            import hashlib as _hashlib
+
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "Minint"})
+            _sha = _hashlib.sha256()
+            _size = 0
+            with urllib.request.urlopen(req, timeout=60) as resp, \
+                    open(zpath, "wb") as _f:
+                while True:
+                    _chunk = resp.read(1024 * 512)
+                    if not _chunk:
+                        break
+                    _size += len(_chunk)
+                    if _size > 100 * 1024 * 1024:
+                        raise RuntimeError("source zip exceeds 100MB cap")
+                    _sha.update(_chunk)
+                    _f.write(_chunk)
+            log_f12_net(f"src sha256: {_sha.hexdigest()} ({_size} bytes)")
             bar.finish("completed")
 
         extracted_dir = archiver.safe_extract_zip(zpath, tmp)

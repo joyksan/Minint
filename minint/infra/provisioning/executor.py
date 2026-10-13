@@ -688,6 +688,28 @@ class Executor:
                 plan.component, False, error=error_msg, action="fail", code=code,
             )
 
+        # [S-3] fail-closed — SERVER(bgutil)만 무해시를 허용한다. 해시 없는
+        # BINARY/PYTHON_PKG는 추출 전에 실패로 마감한다 (조용한 UNVERIFIED
+        # 승격 금지). planner가 정상이면 해시가 있어 평시 무영향이다.
+        try:
+            from minint.infra.provisioning.resolver import ComponentType
+
+            _need_hash = (
+                getattr(getattr(plan, "spec", None), "type", None)
+                is not ComponentType.SERVER
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 관대 (기존 동작)
+            _need_hash = False
+        if _need_hash and not plan.expected_sha256:
+            _err = (f"no sha256 source for {plan.component} "
+                    f"— refusing unverified install")
+            self._emit("DEPS", "FAIL", scope, _err,
+                       component_id=comp_id, is_progress=False, is_error=True,
+                       pct=pct, speed=speed, nm=nm, detail=_err)
+            return ProvisionResult(
+                plan.component, False, error=_err, action="fail",
+            )
+
         # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
         self._emit("DEPS", "FETCH", scope, "extracting...",
                    component_id=comp_id, is_progress=True, is_status=True,

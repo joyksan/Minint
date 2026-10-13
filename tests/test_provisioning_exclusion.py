@@ -254,3 +254,24 @@ class TestTimeoutDoesNotBlockForever:
         t1.join(timeout=5)
 
         assert entered.is_set(), "대기 상한 후에도 진입해야 한다"
+
+
+def test_settle_rejects_hashless_binary():
+    """[S-3] 해시 없는 BINARY는 추출 전 실패 — SERVER만 예외."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from minint.infra.provisioning import executor as _ex
+    from minint.infra.provisioning.resolver import ComponentType
+
+    ex = _ex.Executor.__new__(_ex.Executor)
+    ex._emit = lambda *a, **k: None
+    ex._active_progress = {}
+    plan = SimpleNamespace(
+        component="ffmpeg", expected_sha256=None,
+        spec=SimpleNamespace(type=ComponentType.BINARY))
+    dl = SimpleNamespace(success=True, error=None, exc=None,
+                         bytes_downloaded=10, task=SimpleNamespace(dest="/tmp/x"))
+    res = asyncio.run(ex._settle_download(plan, dl))
+    assert res.success is False
+    assert "sha256" in (res.error or "")
