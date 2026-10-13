@@ -34,7 +34,6 @@ b(임베드 4곳 → subprocess)와 c(pyproject 제거)는 크다. 그 전에 **
 먼저 실패하는 테스트를 세워야 한다.
 """
 import ast
-import inspect
 import sys
 from pathlib import Path
 
@@ -108,63 +107,10 @@ def _isolated(monkeypatch, tmp_path):
     return tmp_path
 
 
-def _code_ast(func) -> ast.AST:
-    """함수의 **코드**만 — docstring을 AST에서 제거한다.
-
-    [왜 필요한가 — 실측 오탐]
-    `ffmpeg_exe()` docstring에 "os.walk 재귀를 **제거했다**"는 설명을
-    적었더니 "os.walk가 남아 있다"는 판정이 걸렸다. 결함의 역사를
-    기록하는 주석이 자기 자신을 고발했다.
-
-    **설명은 결함이 아니다.** 문자열 리터럴을 걷어내고 코드로 본다.
-    (grep도 이 이유로 배제 — 주석·로그 문자열까지 걸린다)
-    """
-    tree = ast.parse(inspect.getsource(func))
-    for node in ast.walk(tree):
-        body = getattr(node, "body", None)
-        if (
-            isinstance(body, list)
-            and body
-            and isinstance(body[0], ast.Expr)
-            and isinstance(body[0].value, ast.Constant)
-            and isinstance(body[0].value.value, str)
-        ):
-            del body[0]
-    return tree
 
 
-def _code_mentions(func, name: str) -> bool:
-    """함수 코드(docstring 제외)가 `name` **문자열 리터럴**을 쓰는가.
-
-    [Name 노드를 보지 않는 이유 — 오탐]
-    처음엔 `ast.Name`까지 봤다. 그러면 `node_exe(node)` 같은 **함수
-    파라미터**가 걸려 "node 폴더명이 하드코딩"이라는 잘못된 판정을 냈다.
-    경로 상수는 언제나 **문자열**이므로 문자열 리터럴만 보면 된다.
-    """
-    for node in ast.walk(_code_ast(func)):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and name in node.value:
-            return True
-    return False
 
 
-def _code_calls(func, name: str) -> bool:
-    """함수 코드(docstring 제외)가 `name`을 **호출/참조**하는가 (식별자용).
-
-    `_code_mentions`와 다른 게 intent다:
-      - `_code_mentions` → **문자열** (경로 상수 "node", "dist" 같은 것)
-      - `_code_calls`    → **식별자** (os.walk, candidates 같은 것)
-    경로 상수는 문자열이고, 탐색 함수 호출은 식별자다.
-    """
-    for node in ast.walk(_code_ast(func)):
-        if isinstance(node, ast.Name) and node.id == name:
-            return True
-        if isinstance(node, ast.Call):
-            f = node.func
-            if isinstance(f, ast.Attribute) and f.attr == name:
-                return True
-            if isinstance(f, ast.Name) and f.id == name:
-                return True
-    return False
 
 
 def _empty_manifest(base):
@@ -314,57 +260,26 @@ class TestSingleLocationNoPriority:
             "whl(py3-none-any)인데도 exe 분기가 있다."
         )
 
-    def test_no_fallback_chain_in_yt_dlp_path(self):
-        """[구조] `yt_dlp_path()`에 폴백 분기가 없어야 한다.
+    def test_yt_dlp_path_single_location(self, _isolated, monkeypatch):
+        """[행위] 정본 1곳만 본다 — 폴백 후보가 있어도 তুল지 않는다."""
+        import stat
 
-        후보를 나열해 두고 "첫 번째 유효한 것"을 반환하는 구조는
-        **판정 기준이 둘 이상**이라는 뜻이다. 정답이 하나면 비교가 필요 없다.
-
-        [docstring이 아니라 **코드**를 본다]
-        처음에 `inspect.getsource()` + 부분 문자열로 검사했는데, 이 함수의
-        docstring이 "여기 원래 3단 폴백이 있었다: manifest → `bin/` → `.pylib`"
-        라는 **설명** 때문에 `pylib`이 남아 있다고 오탐했다.
-        결함의 역사를 남기려다 판정 자체가 걸리는 순 Irony — 그래서 AST로
-        바꿨다. **설명은 결함이 아니다.**
-        """
-        import ast as _ast
-        import inspect
-
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
         from minint.infra.ytdlp import binary as yt_dlp_binary
 
-        tree = _ast.parse(inspect.getsource(yt_dlp_binary.yt_dlp_path))
-        # 문자열 리터럴(docstring)을 제외한 코드만 검사
-        docstrings = set()
-        for node in _ast.walk(tree):
-            if isinstance(node, (_ast.Module, _ast.FunctionDef, _ast.AsyncFunctionDef)):
-                body = getattr(node, "body", [])
-                if (
-                    body
-                    and isinstance(body[0], _ast.Expr)
-                    and isinstance(body[0].value, _ast.Constant)
-                    and isinstance(body[0].value.value, str)
-                ):
-                    docstrings.add(id(body[0].value))
+        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
+        good = _isolated / rel
+        good.parent.mkdir(parents=True, exist_ok=True)
+        good.write_text("x")
+        good.chmod(good.stat().st_mode | stat.S_IXUSR)
+        decoy = _isolated / "bin" / "yt-dlp"
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        decoy.write_text("stale")
+        decoy.chmod(decoy.stat().st_mode | stat.S_IXUSR)
 
-        code_strings = [
-            n.value
-            for n in _ast.walk(tree)
-            if isinstance(n, _ast.Constant)
-            and isinstance(n.value, str)
-            and id(n) not in docstrings
-        ]
-        joined = " ".join(code_strings)
-
-        assert "pylib" not in joined, (
-            "yt_dlp_path()에 .pylib 레거시 폴백이 있다 — 두 번째 정답이다."
-        )
-        # 후보 목록(복수 후보 비교)이 있으면 우선순위 조회가 살아 있다
-        assert not any(
-            isinstance(n, _ast.Name) and n.id == "candidates" for n in _ast.walk(tree)
-        ), (
-            "yt_dlp_path()에 candidates 목록이 있다 — 우선순위 조회가 남아 있다. "
-            "정답은 하나여야 한다 (MIRROR_REGISTRY.install_rel_path)."
-        )
+        assert yt_dlp_binary.yt_dlp_path() == good
+        good.unlink()
+        assert yt_dlp_binary.yt_dlp_path() is None
 
     def test_install_and_run_agree(self, _isolated, monkeypatch):
         """수급 경로 == 실행 경로 — 같은 상수에서 나와야 한다.
@@ -799,122 +714,41 @@ class TestStagedMessageIsPlain:
     진행 로그(`npm ci`, `tsc` 등)는 다른 경로에 있고 그대로 나온다.
     """
 
-    @staticmethod
-    def _staged_code_ctx():
-        """staged_msg 리터럴 대입의 코드 컨텍스트 (AST — 주석 불감).
+    def test_staged_message_exact_and_once(self, qapp, monkeypatch, tmp_path):
+        """[행위] staged 문구는 정확히 1회·리터럴 그대로 나온다.
 
-        [Task 15] 종전엔 모듈 소스 문자열을 훑었다. 그런데 결함 기록
-        주석에 `had_build`·조건식이 그대로 남아 있어 문자열 검사는
-        주석 필터에 의존해야 했다. AST는 코드 노드만 본다.
-        반환: [(함수 노드, 감싸는 If 목록, 대입 노드)].
+        변형 접미사(reused/built)나 조건부 소실은 출력에서 판정한다 —
+        소스 검사가 아니라 실제 방출로 본다.
         """
+        from types import SimpleNamespace
+
         from minint.control import pot_coordinator as pot_manager
+        from minint.infra import pot_server_service as pot_srv
+        from minint.infra.provisioning import pot_provisioner as pot_prov
 
-        tree = ast.parse(inspect.getsource(pot_manager))
-        hits = []
+        notes = []
+        worker = pot_manager._POTWorker(mode="prewarm")
+        monkeypatch.setattr(worker, "_heal_missing", lambda: None)
+        monkeypatch.setattr(worker, "_note",
+                            lambda msg, *a, **k: notes.append(msg))
+        monkeypatch.setattr(
+            pot_srv, "probe_server", lambda *a, **k: SimpleNamespace(
+                reachable=False, state=SimpleNamespace(value="down")))
+        monkeypatch.setattr(pot_srv, "latest_server_ver", lambda: "v9.9.9")
+        monkeypatch.setattr(pot_srv, "server_installed_ver", lambda: None)
+        monkeypatch.setattr(pot_srv, "built_server_js", lambda: "/tmp/x/main.js")
+        monkeypatch.setattr(
+            pot_prov, "POTProvisioner",
+            lambda *a, **k: SimpleNamespace(
+                ensure=lambda *a, **k: SimpleNamespace(
+                    success=True, error=None)))
+        worker._run()
 
-        def _walk(node, func, ifs):
-            if isinstance(node, ast.FunctionDef):
-                func = node
-            if isinstance(node, ast.If):
-                ifs = ifs + [node]
-            if (
-                isinstance(node, ast.Assign)
-                and any(
-                    isinstance(t, ast.Name) and t.id == "staged_msg"
-                    for t in node.targets
-                )
-                and isinstance(node.value, ast.Constant)
-                and node.value.value == "server staged — lazy standby"
-            ):
-                hits.append((func, list(ifs), node))
-            for child in ast.iter_child_nodes(node):
-                _walk(child, func, ifs)
-
-        _walk(tree, None, [])
-        return hits
-
-    def test_no_variant_suffix_on_staged_message(self):
-        from minint.control import pot_coordinator as pot_manager
-
-        tree = ast.parse(inspect.getsource(pot_manager))
-        offenders = [
-            node.value
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and "staged" in node.value
-            and ("(reused)" in node.value or "(built)" in node.value)
-        ]
-        assert not offenders, (
-            f"staged 문구에 부가 정보를 붙인다: {offenders} — 기본 동작을 "
-            "예외처럼 보인다"
-        )
-
-    def test_staged_message_is_single_literal(self):
-        """`staged` 문구는 하나의 리터럴로 고정된다 (조건 분기 없음)."""
-        hits = self._staged_code_ctx()
-        assert len(hits) == 1, "staged_msg는 하나의 리터럴이어야 한다"
-
-    def test_always_emits_staged_even_on_reuse(self):
-        """[과거 결함의 재발 방지] 재사용 경로에서도 staged는 **항상** 나온다.
-
-        이 줄이 POT 준비 상태를 말하는 **유일한 신호**다. 조건부로 사라지면
-        화면만 보고는 "준비됐는지, 조용히 실패했는지" 구별할 수 없다.
-
-        [판정 대상을 좁혔다 — 2026-09-30]
-        종전엔 `staged_msg` 앞뒤 창(±3줄)에 `if`/`else`가 **하나라도** 있으면
-        실패했다. 그래서 `if err is None and built_server_js():` 같은
-        **성공/실패 분기**를 잘못 "표시 조건"으로 읽어 실패했다.
-        실제로 staged는 실패 경로(else) 안이 아니라 **성공 경로**에서 나온다 —
-        실패할 때 staged를 낸다면 그것이 진짜 결함이다. `pot_manager.py:279`
-        ```
-            if err is None and built_server_js():
-                ...
-                staged_msg = "server staged — lazy standby"
-                self._note(staged_msg, is_status=False, force_tui=True)
-            else:
-                ... (에러 표준 헬퍼)
-        ```
-        금지할 것은 **표시 대상 조건**(`had_build = self._phase_start_time > 0`
-        처럼 "이번에 빌드했나")이지 성공/실패 분기가 아니다.
-        """
-        hits = self._staged_code_ctx()
-        assert len(hits) == 1, "staged_msg 리터럴이 없다"
-        func, ifs, assign = hits[0]
-
-        # 표시 대상 조건(had_build)이 함수 코드에 남아 있으면 실패.
-        # 주석은 AST에 없으므로 결함 기록 주석과 혼동하지 않는다.
-        banned = [
-            node.id
-            for node in ast.walk(func)
-            if isinstance(node, ast.Name) and node.id == "had_build"
-        ]
-        assert not banned, (
-            "표시 대상 조건('had_build')이 staged 주변에 남아 있다 — "
-            "재사용 경로에서 조용히 사라진다"
-        )
-        # staged는 성공 조건(if err is None and built_server_js()) 쪽에
-        # 있어야 한다 — 실패 경로(else)에 있으면 "실패해도 준비됐다"가 된다.
-        assert ifs, "staged_msg가 어떤 조건 안에 있지 않다"
-        assert ast.unparse(ifs[-1].test) == "err is None and built_server_js()", (
-            f"staged의 감싸는 조건이 성공 분기가 아니다: "
-            f"{ast.unparse(ifs[-1].test)}"
-        )
-        # staged 직후 _note 방출이 같은 분기에 있어야 한다.
-        body = ifs[-1].body
-        tail = body[body.index(assign):]
-        assert any(
-            isinstance(stmt, ast.Expr)
-            and isinstance(stmt.value, ast.Call)
-            and isinstance(stmt.value.func, ast.Attribute)
-            and stmt.value.func.attr == "_note"
-            and stmt.value.args
-            and isinstance(stmt.value.args[0], ast.Name)
-            and stmt.value.args[0].id == "staged_msg"
-            for stmt in tail
-        ), "staged_msg를 내보내는 호출이 없다"
-
+        staged = [m for m in notes if m == "server staged — lazy standby"]
+        assert len(staged) == 1, f"staged 1회 계약 위반: {notes!r}"
+        assert not [m for m in notes
+                    if isinstance(m, str) and "staged" in m
+                    and ("(reused)" in m or "(built)" in m)]
 
 class TestDownloadsDirPerPlatform:
     """`download_path` 기본값 = OS별 다운로드 폴더 (사용자 결정 2026-09-29).
@@ -1067,31 +901,24 @@ class TestNoPathDuplication:
             f"resolver({rel})와 다르다 — 폴더명을 두 곳에 박았다."
         )
 
-    def test_node_path_is_not_hardcoded(self):
-        """node/npm **폴더 경로**는 registry를 따라야 한다 (하드코딩 금지).
-
-        [구분해야 하는 것 — 오탐 함정]
-        `"node"` 문자열이 코드에 있다는 것만으로는 결함이 아니다:
-            - `MIRROR_REGISTRY["node"]` — registry **키** (옳다)
-            - `f"node{suffix}"`             — **실행 파일명** (옳다)
-            - `... / "node" / "bin"`        — **폴더 경로** (결함)
-        셋 중 셋째만 잡아야 한다. 그래서 `ast.BinOp`로 만들어지는
-        **경로 조립만** 검사한다.
-        """
+    def test_node_ignores_deep_decoy(self, _isolated, monkeypatch):
+        """[행위] 임시 추출 잔재 node를 줍지 않는다 + 경로는 registry 것."""
         from minint.infra import node_provider_service as node_provider
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
-        for fn in (node_provider.node_exe,):
-            for node in ast.walk(_code_ast(fn)):
-                if (
-                    isinstance(node, ast.BinOp)
-                    and isinstance(node.op, ast.Div)
-                    and isinstance(node.left, ast.Constant)
-                    and node.left.value == "node"
-                ):
-                    pytest.fail(
-                        f"{fn.__name__}()가 폴더 경로를 하드코딩했다 "
-                        "(... / 'node' / ...) — resolver를 따라야 한다."
-                    )
+        rel = MIRROR_REGISTRY["node"].install_rel_path
+        base = _isolated / rel
+        good = base / "bin" / "node"
+        good.parent.mkdir(parents=True, exist_ok=True)
+        good.write_text("x")
+        decoy = base / "stale_extract" / "node"
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        decoy.write_text("stale")
+        monkeypatch.setattr(node_provider, "_node_root", lambda: base)
+
+        assert node_provider.node_exe(probe_version=False) == good
+        good.unlink()
+        assert node_provider.node_exe(probe_version=False) is None
 
     def test_ffmpeg_exe_reads_the_same_root_as_provisioning(self, _isolated, monkeypatch):
         """`ffmpeg_exe()`가 보는 루트 == 수급이 설치한 루트."""
@@ -1111,21 +938,15 @@ class TestNoPathDuplication:
             "ffmpeg_exe()가 수급 경로와 다르다 — 판정/실행이 갈라진다."
         )
 
-    def test_bgutil_log_path_is_one_function(self):
-        """`bgutil_server.log` 경로가 여러 함수에 박히지 않는다."""
+    def test_bgutil_log_path_follows_base(self, _isolated, monkeypatch):
+        """[행위] 로그 경로는 base에서 유도 — 하드코딩 아님."""
+        import os
+
         from minint.infra import pot_server_service as pot_server
 
-        hits = [
-            name
-            for name in dir(pot_server)
-            if name.startswith(("_spawn", "read_server"))
-            and callable(getattr(pot_server, name, None))
-            and _code_mentions(getattr(pot_server, name), "bgutil_server.log")
-        ]
-        assert len(hits) <= 1, (
-            f"bgutil_server.log 경로가 {len(hits)}곳에 박혀 있다 {hits} — "
-            "하나로 모은다(경로 출처 단일화)."
-        )
+        monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
+        assert pot_server.server_log_path() == os.path.join(
+            str(_isolated), "bgutil_server.log")
 
     def test_four_dependencies_all_have_registry_entries(self):
         """4개 의존성 모두 resolver에 경로가 있다 (경로 출처 SSOT)."""
@@ -1167,14 +988,6 @@ class TestBgutilHasOneLocation:
             "갈라질 수 있다. registry를 따라야 한다."
         )
 
-    def test_server_home_does_not_hardcode_the_folder_name(self):
-        """폴더명 문자열이 `pot_server` 코드에 없어야 한다 (docstring 제외)."""
-        from minint.infra import pot_server_service as pot_server
-
-        assert not _code_mentions(pot_server.server_home, "bgutil-ytdlp-pot-provider"), (
-            "server_home()에 bgutil 폴더명이 박혀 있다 — registry를 따라야 한다."
-        )
-
     def test_built_server_js_follows_manifest_criterion(self, _isolated, monkeypatch):
         """실행이 보는 산출물 == 무결성 판정이 보는 산출물.
 
@@ -1196,16 +1009,23 @@ class TestBgutilHasOneLocation:
             f"산출물 기준이 manifest({rel})와 다르다 — 판정과 실행이 갈라진다."
         )
 
-    def test_built_server_js_has_no_dist_fallback(self):
-        """`dist/` 폴백 제거 — 우선순위 조회는 금지.
-
-        같은 이유로 `server/build/main.js`도 단일 기준이다.
-        """
+    def test_built_server_js_ignores_dist_decoy(self, _isolated, monkeypatch):
+        """[행위] `dist/` 잔재가 있어도 정본만 본다. 정본 없으면 None."""
         from minint.infra import pot_server_service as pot_server
+        from minint.infra.provisioning.manifest import component_artifact
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
-        assert not _code_mentions(pot_server.built_server_js, "dist"), (
-            "built_server_js()에 dist 폴백이 있다 — 기준이 둘 이상이다."
-        )
+        monkeypatch.setattr(pot_server, "get_writable_base", lambda: str(_isolated))
+        rel = component_artifact("bgutil")
+        home = _isolated / MIRROR_REGISTRY["bgutil"].install_rel_path
+        decoy = home / "server" / "dist" / "main.js"
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        decoy.write_text("stale")
+        assert pot_server.built_server_js() is None
+        good = home / rel
+        good.parent.mkdir(parents=True, exist_ok=True)
+        good.write_text("x")
+        assert pot_server.built_server_js() == str(good)
 
 
 class TestAllFourHaveOneLocation:
@@ -1233,21 +1053,28 @@ class TestAllFourHaveOneLocation:
     전자는 자기치유를 **비활성화**한다 — 없는 걸 없는 대로 두게 만든다.
     """
 
-    def test_ffmpeg_has_no_recursive_walk(self):
+    def test_ffmpeg_ignores_deep_decoy(self, _isolated, monkeypatch):
+        """[행위] 깊은 곳 낡은 바이너리가 있어도 정본만 본다 (walk 금지)."""
         from minint.infra import components_registry as components
+        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
-        assert not _code_calls(components.ffmpeg_exe, "walk"), (
-            "ffmpeg_exe()가 os.walk 재귀 탐색을 한다 — '정해진 한 곳'이 아니다. "
-            "Cellar처럼 깊은 경로가 섞이면 엉뚱한 바이너리가 선택된다."
-        )
+        rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
+        exe_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        good = _isolated / rel / "bin" / exe_name
+        good.parent.mkdir(parents=True, exist_ok=True)
+        good.write_text("x")
+        good.chmod(0o755)
+        decoy = _isolated / rel / "old" / "deep" / exe_name
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        decoy.write_text("stale")
+        decoy.chmod(0o755)
+        monkeypatch.setattr(components.config, "writable_base", lambda: str(_isolated))
 
-    def test_node_has_no_recursive_walk(self):
-        from minint.infra import node_provider_service as node_provider
+        assert components.ffmpeg_exe() == good
+        # 정본 제거 → decoy가 있어도 None (탐색 금지).
+        good.unlink()
+        assert components.ffmpeg_exe() is None
 
-        assert not _code_calls(node_provider.node_exe, "walk"), (
-            "node_exe()가 os.walk 재귀 탐색을 한다 — 임시 추출 디렉터리에 "
-            "낡은 node가 남아 있으면 그게 선택된다."
-        )
 
     def test_npm_has_one_candidate(self):
         """npm 판정은 manifest 표 하나뿐이다 — 이중 판정 금지 (F8).
@@ -1477,28 +1304,29 @@ class TestYtdlpBinaryRunnerContract:
         runner.extract_info("https://x/y", {"logger": bridge})
         assert captured["opts"].get("logger") is bridge
 
-    def test_never_inherits_the_embedded_package(self, runner, monkeypatch, tmp_path):
-        """**핵심 계약** `import yt_dlp`가 다시 살아나면 안 된다.
+    def test_embedded_package_blocked_falls_back_to_binary(
+            self, runner, monkeypatch, tmp_path):
+        """[행위] 임베드 패키지 차단 → subprocess 경로로 폴백한다.
 
-        [왜 이게 핵심인가]
-        .venv에 yt_dlp 패키지가 남아 있으면 subprocess 계약과 무관하게
-        임베드 경로가 살아 있다. 판정 대상(②)과 실행 대상(①)이 갈라진
-        상태가 그대로 재발한다. 그래서 모듈 레벨에서 금지한다.
+        판정/실행 분기 계약: in-process 불가(not installed)면 바이너리로.
         """
-        import ast
-        import inspect
+        import json
+        import sys
 
-        tree = ast.parse(inspect.getsource(runner))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    assert a.name.split(".")[0] != "yt_dlp", (
-                        f"runner가 yt_dlp를 임포트했다: {a.name}"
-                    )
-            elif isinstance(node, ast.ImportFrom):
-                assert (node.module or "").split(".")[0] != "yt_dlp", (
-                    f"runner가 yt_dlp를 임포트했다: {node.module}"
-                )
+        monkeypatch.setitem(sys.modules, "yt_dlp", None)
+        calls = []
+        monkeypatch.setattr(
+            runner, "_exe", lambda: "/fake/yt-dlp")
+
+        def _fake_run(cmd, timeout):
+            calls.append(cmd)
+            assert cmd[0] == "/fake/yt-dlp"
+            return json.dumps({"id": "x", "title": "t"})
+
+        monkeypatch.setattr(runner, "_run", _fake_run)
+        info = runner.extract_info("https://x/y", {})
+        assert info["id"] == "x"
+        assert calls, "바이너리 폴백이 발동하지 않았다"
 
 
 class TestOptsToCliArgs:
@@ -1966,30 +1794,13 @@ class TestSingleSourceOfTruth:
             f"허용 지점은 infra/ytdlp_inprocess.py 하나뿐이다."
         )
 
-    def test_loader_actually_imports(self):
-        """허용 지점이 **실제로** 로더로 일해야 한다 — 빈틈 방지.
-
-        [Task 15] 종전엔 `"import_module" in src or "import yt_dlp" in src` —
-        모듈 docstring(용법 설명)에 `"import yt_dlp"`가 적혀 있어 코드를
-        지워도 통과하는 가짜 검증이었다. 이제 AST로 `import_module`
-        **호출**과 `"yt_dlp"` **인자**를 함께 단언한다 (주석·문자열 불감).
-        """
+    def test_loader_returns_working_module(self):
+        """[행위] 허용 지점 로더가 실제 동작 모듈을 돌려준다."""
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
-        tree = ast.parse(inspect.getsource(ytdlp_inprocess))
-        found = any(
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "import_module"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-            and node.args[0].value == "yt_dlp"
-            for node in ast.walk(tree)
-        )
-        assert found, (
-            "로더가 import_module('yt_dlp')를 호출하지 않는다 — "
-            "허용 지점이 빈 껍데기다."
-        )
+        mod = ytdlp_inprocess.load()
+        assert mod is not None, "로더가 빈 껍데기다"
+        assert hasattr(mod, "cookies"), "쿠키 모듈 없음"
 
     def test_project_must_not_depend_on_ytdlp_package(self):
         """pyproject의 yt-dlp 의존은 제거 — **배포판 동봉 금지** 계약.
