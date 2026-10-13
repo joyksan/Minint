@@ -7,73 +7,31 @@
 요청하므로, 앱은 토큰을 만져서는 안 된다 — 이중 주입은 토큰 충돌이다.
 """
 
-import ast
-from pathlib import Path
-
-_REPO = Path(__file__).resolve().parent.parent
-
-
-def _defined_functions(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {
-        n.name
-        for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
-
-
-def _imported_names(path: Path, module: str) -> set[str]:
-    """`from <module> import (...)` 이름 집합 — 실행 코드가 아니라 정의 참조."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    names: set[str] = set()
-    for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and n.module == module:
-            names.update(a.asname or a.name for a in n.names)
-    return names
-
-
 class TestDirectInjectionRemoved:
-    """직접 주입 3함수 삭제 — 정의도 재수출도 남지 않는다.
-
-    [방식] `test_no_dead_bundling_helpers_remain` 선례와 동일한 AST 정의
-    검사다. 주석 속 언급(역사 서술)은 허용하고 실행 정의를 본다.
-    """
+    """직접 주입 3함수 삭제 — 정의도 재수출도 남지 않는다 (런타임 판정)."""
 
     def test_apply_pot_opts_gone(self):
-        assert "_apply_pot_opts" not in _defined_functions(
-            _REPO / "minint/core/client_opts.py"
-        )
+        from minint.core import client_opts
+
+        assert not hasattr(client_opts, "_apply_pot_opts")
 
     def test_fetch_po_token_gone(self):
-        assert "fetch_po_token" not in _defined_functions(
-            _REPO / "minint/infra/po_client.py"
-        )
+        from minint.infra import po_client
+
+        assert not hasattr(po_client, "fetch_po_token")
 
     def test_clean_stale_plugin_gone(self):
-        assert "clean_stale_plugin" not in _defined_functions(
-            _REPO / "minint/infra/pot_server_service.py"
-        )
+        from minint.infra import pot_server_service
+
+        assert not hasattr(pot_server_service, "clean_stale_plugin")
 
     def test_facade_reexports_gone(self):
-        facade = _REPO / "minint/infra/pot_provider_service.py"
-        tree = ast.parse(facade.read_text(encoding="utf-8"))
-        exported: set[str] = set()
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Assign):
-                for t in n.targets:
-                    if getattr(t, "id", "") == "__all__":
-                        exported.update(
-                            e.value for e in n.value.elts
-                            if isinstance(e, ast.Constant)
-                        )
-        assert "fetch_po_token" not in exported
-        assert "clean_stale_plugin" not in exported
-        assert "fetch_po_token" not in _imported_names(
-            facade, "minint.infra.po_client"
-        )
-        assert "clean_stale_plugin" not in _imported_names(
-            facade, "minint.infra.pot_server_service"
-        )
+        import minint.infra.pot_provider_service as facade
+
+        assert "fetch_po_token" not in facade.__all__
+        assert "clean_stale_plugin" not in facade.__all__
+        assert not hasattr(facade, "fetch_po_token")
+        assert not hasattr(facade, "clean_stale_plugin")
 
 
 class _FakeCtx:
