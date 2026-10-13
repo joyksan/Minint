@@ -1,7 +1,7 @@
 ### test_pick_anchor.py - 포맷 표 카드 앵커 배치 + 카드 목록 우선 + 중복 제거
 """사진 제보 3종 수정 회귀 테스트.
 
-- 카드 O 표는 해당 카드 4행 바로 아래에 끼운다 (끝 append 금지).
+- 카드 O 표는 해당 카드 3행 바로 아래에 끼운다 (끝 append 금지).
   아래 카드들은 밀려나고 덮어쓰지 않는다.
 - 태스크가 포맷 목록을 들고 있으면 전역 세대와 무관하게 재분석 없이 연다.
 - youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다.
@@ -81,7 +81,7 @@ class TestInsertAfterComponent:
             qapp.processEvents()
 
             assert console.insert_after_component(
-                card_line_id("t_a", 4),
+                card_line_id("t_a", 3),
                 "PICK MARKER",
                 component_id="pick-test",
             ) is True
@@ -507,7 +507,7 @@ class TestPickTargetsSurviveOpen:
             qapp.processEvents()
             assert win._pick_targets == [ta.url]
             ctrl = win._format_picker_controller
-            assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
+            assert ctrl._anchor_component_id == card_line_id(ta.task_id, 3)
             doc = win.console.te.toPlainText()
             ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
@@ -1416,7 +1416,7 @@ class TestPickerRevealFromTop:
             buf = list(win.console._buffer)
             ids = [e.get("component_id") for e in buf]
             assert ids.index("entry-picker-table") == ids.index(
-                batch_line_id(bid, 4)) + 1
+                batch_line_id(bid, 3)) + 1
             # 카드 L1이 뷰포트 맨 위, #1 행은 그 아래 화면 안에.
             rel_l1, _v, maximum = self._block_rel(
                 win, component_id=batch_line_id(bid, 1))

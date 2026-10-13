@@ -105,7 +105,7 @@ QListWidget::item:hover {{ background-color: {BG_HOVER}; }}
 QListWidget::item:selected {{ background-color: #1d3a34; color: {ACCENT}; }}
 QSplitter::handle {{ background-color: {BORDER}; }}
 
-/* ── [v4.0.0 TaskCard] 4줄 고정 조판 및 순백 모노크롬 기호 버튼 스타일 ── */
+/* ── [v4.0.0 TaskCard] 3줄 고정 조판 ── */
 QFrame[tuiRole="task-card"] {{
     background-color: transparent;
     border: none;
@@ -573,7 +573,7 @@ BTN_GRID_QSS = BTN_NEUTRAL_QSS          # 쿠키 소스 그리드
 BTN_CLOSE_QSS = BTN_NEUTRAL_QSS         # 다이얼로그 닫기
 
 ### ── [v4.0.0 TaskCard] 4줄 고정 조판 및 순백 모노크롬 기호 버튼 SSOT ──
-TASK_CARD_H = int(4 * TUI_ROW_H)         # 72px 고정 높이 (ADR-17-02)
+TASK_CARD_H = int(3 * TUI_ROW_H)         # 54px 고정 높이 (U-4c1 L4 소멸)
 SYM_BTN_WHITE = "#ffffff"                # 순백 모노크롬 기본 기호색
 SYM_BTN_DIM = "#777777"                  # 딤 기호색
 

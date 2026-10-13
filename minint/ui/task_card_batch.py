@@ -9,26 +9,28 @@ from __future__ import annotations
 from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
-    _log_pct,
-    _log_speed,
     bar_spans,
+    make_bouncing_bar,
 )
 from minint.ui.task_card_text import (
     BAR_WIDTH,
     BUTTON_SEP,
+    BUTTONS_WIDTH,
+    CARD_RIGHT_EDGE,
     TUI_PREFIX,
     _button_role,
     _hit,
     _kind_gutter,
     _list_counts,
     _list_unit,
+    display_width,
     toggle_action,
     toggle_glyph,
 )
 
 # ── 배치 카드 (부모 1장) ──────────────────────────────────────
 # L1: 묶음 제목만 · L2: ▪ n/m · fin s fail f | 현재 제목(고정열)
-# L3: 바 + 상태어 · L4: 배치 버튼 (O 대신 E)
+# L3: 바 + 상태어 + 우측 고정 버튼 (O 대신 E)
 
 
 def _batch_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
@@ -38,17 +40,14 @@ def _batch_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]
 
 
 def render_batch_buttons(bstate: TaskState, pick_open: bool = False) -> str:
-    """배치 4행 버튼 문자열 (접두 없음)."""
+    """배치 L3 버튼 문자열 (접두 없음)."""
     return BUTTON_SEP.join(_batch_labels(bstate, pick_open))
 
 
-def render_batch_button_row(bstate: TaskState, pick_open: bool = False) -> str:
-    """콘솔에 찍히는 배치 4행 — 메시지 열 접두 포함."""
-    return TUI_PREFIX + render_batch_buttons(bstate, pick_open)
 
 
 def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """배치 4행 클릭 구간 — 접두 포함 오프셋 (U-4b 조판 산술)."""
+    """배치 L3 버튼 클릭 구간 — 우측 고정 오프셋 (U-4c1, 단일과 동일 상수)."""
     labels = _batch_labels(bstate, pick_open)
     actions = (
         toggle_action(bstate),
@@ -60,7 +59,7 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
         "abort",
     )
     zones = []
-    pos = len(TUI_PREFIX)
+    pos = CARD_RIGHT_EDGE - BUTTONS_WIDTH
     for label, action in zip(labels, actions):
         zones.append((action, pos, pos + len(label)))
         pos += len(label) + len(BUTTON_SEP)
@@ -68,7 +67,7 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
 
 
 def batch_hit(bstate: TaskState, offset: int, pick_open: bool = False) -> str | None:
-    """배치 4행 오프셋 → 액션."""
+    """배치 L3 오프셋 → 액션."""
     return _hit(batch_button_zones(bstate, pick_open), offset)
 
 
@@ -111,10 +110,14 @@ def batch_current_title(members: list[DownloadTask]) -> str:
     return ""
 
 
-def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str]:
-    """배치 L3 (frac, suffix, role) — 렌더·spans 공용 단일 출처."""
+def _batch_bar(batch, members: list[DownloadTask]) -> tuple[float, str, bool, int | None]:
+    """배치 L3 바 — (frac, role, head, pulse_step) 렌더·spans 공용 단일 출처 (U-4c3 bar-only).
+
+    suffix 텍스트는 없다: pct·word·tails·speed·cause는 L2·버튼·결론·F12가 가진다.
+    retry-wait는 warn 펄스(step=남은초, 1초 틱에 이동)로만 말한다.
+    """
     bstate = batch_visual_state(members)
-    # [재시도 대기] 자동 재시도 카운트다운 — 주황. 수동 조작이 끼면 취소된다.
+    # [재시도 대기] 카운트다운 텍스트 없이 warn 펄스 — 수동 조작이 끼면 취소된다.
     try:
         import time as _time
 
@@ -128,76 +131,55 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
             _done = succ + fail + skip
             _total = _t or 0
             _frac = (_done / _total) if _total else 0.0
-            _frac = max(0.0, min(1.0, _frac))
             import math as _math
 
             _ns = max(0, _math.ceil(_wait_until - _now))
-            _att = int(getattr(batch, "retry_pass", 0) or 0) + 1
-            _tails = _batch_tails(succ, skip, fail)
-            return _frac, (
-                f"{_log_pct(_frac * 100.0)} · retry in {_ns}s "
-                f"(attempt {_att + 1}/3){_tails}"
-            ), "warn"
+            return max(0.0, min(1.0, _frac)), "warn", False, _ns
         except Exception:  # noqa: BLE001, S110 — 계산 실패 시 기존 분기
             pass
     if bstate == TaskState.FINISHED:
-        if getattr(batch, "entries", None):
-            _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
-            tail = ("" if (not skip and not fail)
-                    else f" (success: {succ} skip: {skip} fail: {fail})")
-            return 1.0, f"{_log_pct(100)} · done{tail}", "value"
-        return 1.0, f"{_log_pct(100)} · done", "value"
+        return 1.0, "value", False, None
     if bstate == TaskState.FAILED:
-        _cause = _batch_failure_reason(members) or "member failed"
-        return 0.0, f"· BATCH FAILED: {_cause} (retry)", "error"
+        return 0.0, "error", False, None
     if bstate in (TaskState.DOWNLOADING, TaskState.PAUSED):
-        word = "downloading..." if bstate == TaskState.DOWNLOADING else "paused"
-        role = "value"
         try:
             _rpass = int(getattr(batch, "retry_pass", 0) or 0)
         except Exception:  # noqa: BLE001 — 계수 실패 시 0
             _rpass = 0
-        # [재시도 중] 자동 재시도 패스는 주황 — 포기(red)와 구분한다.
-        if bstate == TaskState.DOWNLOADING and _rpass > 0:
-            word = f"retrying... (attempt {_rpass + 1}/3)"
-            role = "warn"
         if getattr(batch, "entries", None):
-            _p, _t, _c, succ, fail, skip, cur_frac, cur_speed = _batch_progress(batch, members)
+            _p, _t, _c, succ, fail, skip, cur_frac, _cs = _batch_progress(batch, members)
             # [전체 바] 멤버 pct 그대로가 아니라 배치 전체 기준 — 멤버 교체 때
             # 0으로 후퇴하는 톱니를 없앤다. 완료분 + 현재분율.
-            # [U-SPEED] 속도는 _log_speed 단일 규격 (현재 멤버 값).
             _done = succ + fail + skip
             _total = _t or 0
             overall = ((_done + cur_frac) / _total) if _total else 0.0
-            overall = max(0.0, min(1.0, overall))
-            _spd = _log_speed(cur_speed)
-            _mid = f" · {_spd}" if _spd else ""
-            _tmsg = _batch_tails(succ, skip, fail)
-            _cause = _batch_failure_reason(members)
-            if _cause:
-                _tmsg += f" · {_cause}"
-            return overall, f"{_log_pct(overall * 100.0)}{_mid} · {word}{_tmsg}", role
-        # 구 배치도 전체 기준 (멤버 교체 톱니 동일).
-        _pos, _total, _s, _f = batch_counts(members)
-        _cf = 0.0
-        for _t in members or []:
-            if _t.state in (TaskState.DOWNLOADING, TaskState.PAUSED):
-                try:
-                    _cf = max(0.0, min(1.0, float(_t.progress_pct or 0.0) / 100.0))
-                except Exception:  # noqa: BLE001 — pct 파손 시 0
-                    _cf = 0.0
-                break
-        _overall = (((_pos - 1) + _cf) / _total) if _total else 0.0
-        _overall = max(0.0, min(1.0, _overall))
-        _cause = _batch_failure_reason(members)
-        _cmid = f" · {_cause}" if _cause else ""
-        return _overall, f"{_log_pct(_overall * 100.0)} · {word}{_cmid}", role
-    # [A1] HUD 계기판 — 대기도 0%를 찍는다 (pct 자리 비우기 금지).
-    return 0.0, f"{_log_pct(0.0)} · ready", "value"
+        else:
+            # 구 배치도 전체 기준 (멤버 교체 톱니 동일).
+            _pos, _total, _s, _f = batch_counts(members)
+            _cf = 0.0
+            for _t in members or []:
+                if _t.state in (TaskState.DOWNLOADING, TaskState.PAUSED):
+                    try:
+                        _cf = max(0.0, min(1.0, float(_t.progress_pct or 0.0) / 100.0))
+                    except Exception:  # noqa: BLE001 — pct 파손 시 0
+                        _cf = 0.0
+                    break
+            overall = (((_pos - 1) + _cf) / _total) if _total else 0.0
+        overall = max(0.0, min(1.0, overall))
+        _role = "warn" if (bstate == TaskState.PAUSED or _rpass > 0) else "value"
+        return overall, _role, bstate == TaskState.DOWNLOADING, None
+    # [A1] HUD 계기판 — 대기도 빈 바 (0% 텍스트 없음).
+    return 0.0, "value", False, None
+
+
+def _batch_failed_msg(batch, members: list[DownloadTask]) -> str:
+    """배치 실패 L2 우측 메시지 — 렌더·spans 공용 (U-4c3)."""
+    _cause = _batch_failure_reason(members) or "member failed"
+    return f"· BATCH FAILED: {_cause}"
 
 
 def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False, lines=None) -> tuple[list[tuple[str, str]], ...]:
-    """배치 4줄 spans — join하면 `render_batch_card`와 일치한다.
+    """배치 3줄 spans — join하면 `render_batch_card`와 일치한다.
 
     [W-6] lines를 받으면 재조판 생략 — 틱당 이중 렌더 제거용.
     """
@@ -236,28 +218,52 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
         body = lines[1].removeprefix(kind_head)
         if body:
             spans_l2.append((body, "dim"))
+    if bstate == TaskState.FAILED:
+        # [U-4c3] 경고존은 줄에서 뜯는다 (단일 출처) — join 계약 우선.
+        _msg = _batch_failed_msg(batch, members)
+        _l2body = lines[1][12:]
+        _base_text = "".join(t for t, _ in spans_l2[1:] if t)
+        if _l2body.startswith(_base_text):
+            _rest = _l2body[len(_base_text):]
+            if _rest.endswith(_msg):
+                _pad = _rest[:len(_rest) - len(_msg)]
+                if _pad:
+                    spans_l2.append((_pad, "value"))
+                spans_l2.append((_msg, "error"))
+            else:
+                spans_l2.append((_rest, "value"))
 
-    frac, suffix, role = _batch_l3_parts(batch, members)
+    frac, role, head, pulse = _batch_bar(batch, members)
     spans_l3: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
-    # [A7] 단일카드와 동일 — PAUSED 바만 warn 착색 (텍스트는 value 유지).
-    _paused_bar = bstate == TaskState.PAUSED
-    for _text, _r in bar_spans(frac, BAR_WIDTH):
-        if _paused_bar and _r in ("bar_filled", "bar_head"):
-            _r = "warn"
-        spans_l3.append((_text, _r))
-    spans_l3.append((f" {suffix}", role))
-
-    spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
-    row = lines[3]
+    if pulse is not None:
+        _bar_str = make_bouncing_bar(pulse, BAR_WIDTH)
+        spans_l3.append((_bar_str, "warn"))
+    else:
+        _bar_str = _log_bar(frac, BAR_WIDTH, head=head)
+        for _text, _r in bar_spans(frac, BAR_WIDTH, head=head):
+            if role == "error":
+                _r = "error"
+            elif role == "warn" and _r == "bar_filled":
+                _r = "warn"
+            spans_l3.append((_text, _r))
+    # 우측 고정 버튼 — pad는 value, 슬롯은 zone 오프셋 그대로 자른다.
+    _l3line = lines[2]
+    _btn_start = CARD_RIGHT_EDGE - BUTTONS_WIDTH
+    _left_end = len(TUI_PREFIX) + len(_bar_str)
+    _pos = _left_end
+    if _btn_start > _pos:
+        spans_l3.append((_l3line[_pos:_btn_start], "value"))
+        _pos = _btn_start
     for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
-        if i:
-            spans_l4.append((BUTTON_SEP, "value"))
-        spans_l4.append((row[start:end], _button_role(action, i == hover_index, pick_open)))
+        if start > _pos:
+            spans_l3.append((_l3line[_pos:start], "value"))
+        spans_l3.append((_l3line[start:end],
+                         _button_role(action, i == hover_index, pick_open)))
+        _pos = end
     return (
         spans_l1,
         spans_l2,
         spans_l3,
-        spans_l4,
     )
 
 
@@ -434,15 +440,10 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
     return pos, total, cur, succ, fail, skip, cur_frac, cur_speed
 
 
-def _batch_tails(succ: int, skip: int, fail: int) -> str:
-    """L3 꼬리 — 전부 0이면 생략 (노이즈 제거)."""
-    if not succ and not skip and not fail:
-        return ""
-    return f" · (success: {succ} skip: {skip} fail: {fail})"
 
 
-def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = False) -> tuple[str, str, str, str]:
-    """배치 카드 4줄 — L1 거터 KIND + 제목, L2 개수/진행, 전부 접두 포함."""
+def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = False) -> tuple[str, str, str]:
+    """배치 카드 3줄 — L1 거터 KIND + 제목, L2 개수/진행(+실패 메시지), L3 바+버튼."""
     bstate = batch_visual_state(members)
     try:
         from minint.foundation.diagnostics.log_emitter_service import tag_display
@@ -458,9 +459,17 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         left = f"▪ {pos}/{total} · fin {succ} fail {fail}"
         width = len(f"▪ {total}/{total} · fin {total} fail {total}")
         l2 = TUI_PREFIX + f"{left:<{width}} · {batch_current_title(members)}"
+        _cause = _batch_failure_reason(members)
+        if _cause:
+            l2 += f" · {_cause}"
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED) and members:
         pos, total, cur, _s, _f, _k, _cf, _cs = _batch_progress(batch, members)
         l2body = f"[{pos}/{total}] {cur}" if total else ""
+        # [U-4c3] 진행 중 실패 원인은 L2에 유지 — L3 bar-only라 여기 아니면
+        # FAILED될 때까지 사용자가 모른다 (배치에 멤버 카드가 없다).
+        _cause = _batch_failure_reason(members)
+        if _cause:
+            l2body += f" · {_cause}" if l2body else _cause
         kind_head, _krole = _kind_gutter(batch)
         l2 = kind_head + l2body
     else:
@@ -468,12 +477,31 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         l2body = f"▪ {total} {_list_unit(batch)} · {nsel} selected"
         if dur:
             l2body += f" · {dur}"
+        # [U-4c3] tails 후계 — L3 bar-only라 스킵·실패 수는 L2가 맡는다 (0이면 생략).
+        # FAILED는 우측 에러가 맡으므로 tails를 붙이지 않는다 (구 L3과 동일).
+        if getattr(batch, "entries", None) and bstate != TaskState.FAILED:
+            try:
+                _pp, _tt, _cc, _succ, _fail, _skip, _cf, _cs = _batch_progress(batch, members)
+            except Exception:  # noqa: BLE001 — 집계 실패 시 생략
+                _fail, _skip = 0, 0
+            if _skip:
+                l2body += f" · skip: {_skip}"
+            if _fail:
+                l2body += f" · fail: {_fail}"
         kind_head, _krole = _kind_gutter(batch)
         l2 = kind_head + l2body
-    frac, suffix, _role = _batch_l3_parts(batch, members)
-    bar = _log_bar(frac, BAR_WIDTH)
-    l3 = TUI_PREFIX + f"{bar} {suffix}"
-    return (l1, l2, l3, render_batch_button_row(bstate, pick_open))
+    if bstate == TaskState.FAILED:
+        # [U-4c3] 실패 원인은 L2 우측 메시지존 — L3는 빨강 바만.
+        _msg = _batch_failed_msg(batch, members)
+        _body = l2[12:]
+        _pad = CARD_RIGHT_EDGE - 12 - display_width(_body) - display_width(_msg)
+        l2 = l2 + " " * max(_pad, 1) + _msg
+    frac, _role, head, pulse = _batch_bar(batch, members)
+    bar = make_bouncing_bar(pulse, BAR_WIDTH) if pulse is not None else _log_bar(frac, BAR_WIDTH, head=head)
+    btns = render_batch_buttons(bstate, pick_open)
+    pad_len = CARD_RIGHT_EDGE - len(TUI_PREFIX) - display_width(bar) - BUTTONS_WIDTH
+    l3 = TUI_PREFIX + f"{bar}{' ' * max(pad_len, 1)}{btns}"
+    return (l1, l2, l3)
 
 
 # L3 원인 어휘 — ErrorCode.value → 짧은 토큰 (분류가 진실, 렌더는 매핑만).

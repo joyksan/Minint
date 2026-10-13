@@ -319,7 +319,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **U-1** C6 재구현 (완료): `site_detector.py:60,69` → `return "EXT"` + `test_fallback_ext`. M1이 generic으로 흡수.
 - [x] **U-2** B7+B1+D8 한 패스 (완료): B7 소문화 / B1 done 통일 (카드→결론→DEPS 순, installed/updated 제외) / D8 flatten (`summary()` strip + `_failure_reason` 제거, `{상태}: {원인} ({액션})`).
 - [x] **U-3** B8 PAUSED STATUS 신설 (완료): STATUSES + 최종 2점. F12 토큰 "PAUSE" 절단 고지.
-- [ ] **U-4** A6 미니바 redesign (R-M4 L3 indeterminate와 합동).
+- [x] **U-4** 카드 리디자인 v3 (완료): B모노바(헤드 진행시만)·S-4 파이프(»|R|/|L|C|O·E·S|X)·3줄카드(L3버튼·L2경고존·우측100)·F1 Path·범례. BAR_WIDTH 22 유지.
 - [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
 
 ## 통합 의존성 그래프 (X·R·T·U, 위상순 — 각 Phase内 그래프는 폐기)

@@ -146,9 +146,13 @@ class TestAutoRepass:
         batch, m1, m2 = self._failed_batch(win, qapp)
         coord = win.download_coord
         scheduled = coord._schedule_retry_waits([m1, m2])
+        from minint.ui.task_card_batch import render_batch_card
         assert scheduled == {batch.batch_id}
         assert batch.retry_wait_until > 0
-        assert "retry in" in win.console.te.toPlainText()
+        # [U-4c3] 배치 대기는 warn 펄스로만 — 카운트다운 텍스트 없음.
+        assert "retry in" not in win.console.te.toPlainText()
+        assert "─" in render_batch_card(
+            batch, [m1, m2])[2]
 
     def test_terminal_code_not_scheduled(self, win, qapp) -> None:
         batch, m1, m2 = self._failed_batch(win, qapp)
@@ -200,20 +204,17 @@ class TestAutoRepass:
                          state=TaskState.FAILED)
         m.error_code = "bot check"
         b.retry_wait_until = _time.monotonic() + 15.0
-        _frac, suffix, role = __import__(
-            "minint.ui.task_card_text", fromlist=["_batch_l3_parts"]
-        )._batch_l3_parts(b, [m])
-        assert "retry in" in suffix
+        from minint.ui.task_card_batch import _batch_bar
+        _frac, role, _head, pulse = _batch_bar(b, [m])
+        assert pulse is not None  # 카운트다운 대신 warn 펄스
         assert role == "warn"
         assert _role_color(role).lower() == "#e5c07b"
         m.state = TaskState.DOWNLOADING
         m.progress_pct = 10.0
         b.retry_wait_until = 0.0
         b.retry_pass = 1
-        _frac, suffix, role = __import__(
-            "minint.ui.task_card_text", fromlist=["_batch_l3_parts"]
-        )._batch_l3_parts(b, [m])
-        assert "retrying" in suffix
+        _frac, role, head, pulse = _batch_bar(b, [m])
+        assert pulse is None and head is True
         assert role == "warn"
         lines = render_batch_card(b, [m])
         spans = batch_card_spans(b, [m])

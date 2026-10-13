@@ -136,7 +136,7 @@ class TestActionBarToTaskManagerWiring:
         assert task.state == TaskState.READY
         assert task.title == "싱글 비디오"
 
-        # 2b) READY 카드 시드 — 빈 트랙 + 7버튼 4줄
+        # 2b) READY 카드 시드 — 빈 트랙 + 7버튼 3줄
         card_ids = {
             e.get("component_id")
             for e in win.console._buffer
@@ -146,7 +146,6 @@ class TestActionBarToTaskManagerWiring:
             f"card_{task.task_id}#l1",
             f"card_{task.task_id}#l2",
             f"card_{task.task_id}#l3",
-            f"card_{task.task_id}#l4",
         }
 
         # 3) 다운로드 시작 시 DOWNLOADING 전이 (+ worker_cfg 태스크 스탬프)
@@ -341,8 +340,8 @@ class TestCardActionDispatch:
         assert task.kind == "live"
 
     def test_live_tick_advances_step_and_suppressed(self, win, qapp) -> None:
-        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask, TaskState
+        from minint.foundation.diagnostics.log_event import LogEvent
 
         task = DownloadTask(
             url="https://chzzk.naver.com/live/abc",
@@ -478,7 +477,7 @@ class TestBatchStartAndFinish:
             for e in win.console._buffer
             if (e.get("component_id") or "").startswith("card_batch_")
         }
-        assert len(cids) == 4
+        assert len(cids) == 3  # U-4c1: 3줄 카드
         # 단일 카드는 첫 태스크에도 안 생긴다 (부모 카드만)
         assert not [
             e
@@ -518,8 +517,8 @@ class TestBatchStartAndFinish:
         ]
 
     def test_member_tick_promotes_and_refreshes_batch(self, win, qapp) -> None:
-        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.task_card_console import seed_batch_card
 
         tm = win.task_manager
@@ -544,7 +543,9 @@ class TestBatchStartAndFinish:
         assert ret is None
         assert tasks[1].state == TaskState.DOWNLOADING
         assert tasks[1].progress_pct == 32.0
-        assert "16%" in win.console.te.toPlainText()
+        # [U-4c3] 배치 pct 텍스트 없음 — 진행 중 헤드(╸)와 16% 채움으로 확인.
+        _doc = win.console.te.toPlainText()
+        assert "╸" in _doc and "16%" not in _doc
 
 
 class TestBatchActionDispatch:
@@ -792,11 +793,11 @@ class TestAnalyzeErrorCard:
         assert "▪ 1/2 · fin 0 fail 0" in win.console.te.toPlainText()
 
     def test_empty_url_task_never_matches(self, win, qapp) -> None:
+        from minint.core.task_model import DownloadTask, TaskState
         from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
         )
-        from minint.core.task_model import DownloadTask, TaskState
 
         ghost = DownloadTask(url="", task_id="ghost", state=TaskState.QUEUED)
         win.task_manager.add_task(ghost, auto_start=False)
@@ -844,8 +845,8 @@ class TestAnalyzeErrorCard:
         assert all(k.get("to_tui") is False for _, k in pot_notes)
 
     def test_tick_title_fills_empty_task_title(self, win, qapp) -> None:
-        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.core.task_model import DownloadTask, TaskState
+        from minint.foundation.diagnostics.log_event import LogEvent
         from minint.ui.task_card_console import seed_task_card
 
         t = DownloadTask(url="https://youtu.be/notitle_vid", task_id="t_notitle")

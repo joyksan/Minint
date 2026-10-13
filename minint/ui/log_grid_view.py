@@ -117,7 +117,7 @@ class GridTextEdit(QTextEdit):
                     else:
                         self.viewport().unsetCursor()
                     return
-                # 표 밖(카드 버튼 등) — 카드 호버·툴팁으로 폴백 ([sav] 저장 노출용).
+                # 표 밖(카드 버튼 등) — 카드 호버로 폴백 (S 저장 노출용).
             hover = getattr(self, "task_hover_handler", None)
             if hover is None or event.buttons() != Qt.MouseButton.NoButton:
                 self.viewport().unsetCursor()

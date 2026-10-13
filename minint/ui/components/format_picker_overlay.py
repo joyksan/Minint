@@ -29,7 +29,7 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
     """표 블록 적재 — 치환→앵커삽입→append 폴백 (R-8, 2 render_to_console 공용).
 
     전체 블록을 단일 component_id로 관리한다. 카드 앵커가 있으면 카드
-    4행 바로 아래에 끼우고 (아래 카드 밀림, 덮어쓰기 없음), 없으면 끝 append.
+    3행 바로 아래에 끼우고 (아래 카드 밀림, 덮어쓰기 없음), 없으면 끝 append.
     """
     try:
         replaced = console.replace_component(
@@ -439,7 +439,7 @@ class FormatPickerController(QObject):
         self._focus_column = "audio" if self._audio_only else "video"  # "video" or "audio"
         self._console = None
         self._parent_widget = None
-        # 카드 앵커 — 카드 [fmt]에서 열면 해당 카드 4행 component_id.
+        # 카드 앵커 — 카드 O에서 열면 해당 카드 3행 component_id.
         # 있으면 그 아래에 끼우고, 없으면 끝 append (기존 동작).
         self._anchor_component_id: str | None = None
         # 오픈 노출 목표 — 카드 L1 component_id. 있으면 카드 상단을

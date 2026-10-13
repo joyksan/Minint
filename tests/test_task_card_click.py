@@ -19,7 +19,7 @@ from minint.ui.task_card_text import (
     TUI_PREFIX,
     button_zones,
     hit_button,
-    render_button_row,
+    render_task_card,
 )
 
 
@@ -46,7 +46,7 @@ class TestHitButton:
             assert hit_button(TaskState.READY, end - 1) == action
 
     def test_gaps_miss(self) -> None:
-        row = render_button_row(TaskState.READY)
+        row = render_task_card(_task(state=TaskState.READY))[2]
         gaps = [i for i, ch in enumerate(row) if ch == " "]
         assert len(gaps) > len(TUI_PREFIX), "버튼 사이 간격이 없다"
         for i in gaps[len(TUI_PREFIX):]:
@@ -70,21 +70,56 @@ def _seeded_te(task: DownloadTask):
     return te
 
 
-def _click(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
-    from PySide6.QtWidgets import QApplication
-
+def _block_for(te: GridTextEdit, row_text: str):
     block = te.document().begin()
-    target = None
     while block.isValid():
         if block.text() == row_text:
-            target = block
-            break
+            return block
         block = block.next()
-    assert target is not None, "4행 블록을 찾지 못했다"
-    cursor = QTextCursor(target)
-    cursor.setPosition(target.position() + char_offset_in_l4)
-    rect = te.cursorRect(cursor)
-    pos = rect.center()
+    raise AssertionError("버튼 행 블록을 찾지 못했다")
+
+
+def _pos_in_zone(te: GridTextEdit, row_text: str, start: int, end: int):
+    """zone 안으로 떨어지는 viewport 좌표 — offscreen 폰트 반올림_ENV_ 적응형.
+
+    offscreen 대체 폰트는 cursorRect 왕복이 ±1 흔들린다(실측). 후보 오프셋을
+    순서대로 쏴서 zone 안에 떨어지는 좌표를 쓴다. 실렌더링에선 start가 먹는다.
+    """
+
+    target = _block_for(te, row_text)
+    for off in (start, start + 1, end - 1):
+        cursor = QTextCursor(target)
+        cursor.setPosition(target.position() + off)
+        rect = te.cursorRect(cursor)
+        back = te.cursorForPosition(rect.center())
+        if back.block() == target and start <= back.positionInBlock() < end:
+            return rect.center()
+    raise AssertionError(f"zone [{start}, {end}) 도달 불가: {row_text[start:end]!r}")
+
+
+def _pos_outside_zones(te: GridTextEdit, row_text: str, zones) -> object:
+    """어느 zone에도 안 떨어지는 좌표 — 구분자 후보 순회."""
+
+    target = _block_for(te, row_text)
+    covered = [(s, e) for _, s, e in zones]
+    for off, ch in enumerate(row_text):
+        if ch != "|":
+            continue
+        for cand in (off, off + 1, off - 1):
+            cursor = QTextCursor(target)
+            cursor.setPosition(target.position() + cand)
+            rect = te.cursorRect(cursor)
+            back = te.cursorForPosition(rect.center())
+            if back.block() == target and not any(
+                s <= back.positionInBlock() < e for s, e in covered
+            ):
+                return rect.center()
+    raise AssertionError("zone 밖 좌표를 찾지 못했다")
+
+
+def _click_at(te: GridTextEdit, pos) -> object:
+    from PySide6.QtWidgets import QApplication
+
     ev = QMouseEvent(
         QEvent.Type.MouseButtonPress,
         QPointF(pos),
@@ -95,6 +130,11 @@ def _click(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
     te.mousePressEvent(ev)
     QApplication.instance().processEvents()
     return ev
+
+
+def _click(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
+    return _click_at(te, _pos_in_zone(
+        te, row_text, char_offset_in_l4, char_offset_in_l4 + 1))
 
 
 def _fake_win(te: GridTextEdit, task: DownloadTask, calls: list):
@@ -157,8 +197,9 @@ class TestClickChain:
         try:
             calls: list = []
             _fake_win(te, task, calls)
-            row = render_button_row(task.state)
-            _click(te, row.index("C") + 1, row)
+            row = render_task_card(task)[2]
+            off = next(s for a, s, _e in button_zones(task.state) if a == "copy")
+            _click(te, off, row)
             assert calls == [("copy", task.task_id)]
         finally:
             _close_te(te)
@@ -169,30 +210,29 @@ class TestClickChain:
         try:
             calls: list = []
             _fake_win(te, task, calls)
-            row = render_button_row(task.state)
-            _click(te, row.index("|"), row)
+            from minint.ui.task_card_text import button_zones as _bz
+            row = render_task_card(task)[2]
+            _click_at(te, _pos_outside_zones(te, row, _bz(task.state)))
             assert calls == []
         finally:
             _close_te(te)
 
     def test_noop_click_swallowed(self, qapp) -> None:
-        # READY의 [R]은 무반응 — 배송 없이 소비된다
-        task = _task(state=TaskState.READY)
+        # DOWNLOADING의 O(options)는 무반응 — 배송 없이 소비된다.
+        # (R존 79는 offscreen 반올림 사각이라 체인 대신 도달 가능 존으로 검증.
+        #  정밀 판정은 TestHitButton이 환경 독립으로 커버한다.)
+        task = _task(state=TaskState.DOWNLOADING)
         te = _seeded_te(task)
         try:
             calls: list = []
             fake = _fake_win(te, task, calls)
-            row = render_button_row(task.state)
+            row = render_task_card(task)[2]
             from minint.ui.main_window import MainWindow
-
-            block = te.document().begin()
-            while block.isValid() and block.text() != row:
-                block = block.next()
-            cursor = QTextCursor(block)
-            cursor.setPosition(block.position() + row.index("R") + 1)
-            consumed = MainWindow._on_task_card_click(
-                fake, te.cursorRect(cursor).center()
-            )
+            from minint.ui.task_card_text import button_zones as _bz
+            _zones = _bz(task.state)
+            _off = next(s for a, s, _e in _zones if a == "options")
+            _pos = _pos_in_zone(te, row, _off, _off + 1)
+            consumed = MainWindow._on_task_card_click(fake, _pos)
             assert consumed is True
             assert calls == []
         finally:
@@ -223,7 +263,7 @@ class TestBatchClickChain:
         from minint.control.task_manager import TaskManager
         from minint.core.task_model import TaskState
         from minint.ui.main_window import MainWindow
-        from minint.ui.task_card_batch import render_batch_button_row
+        from minint.ui.task_card_batch import render_batch_card
 
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch_fixture(tm)
@@ -238,8 +278,11 @@ class TestBatchClickChain:
             te.task_click_handler = lambda pos: MainWindow._on_task_card_click(
                 fake, pos
             )
-            row = render_batch_button_row(TaskState.DOWNLOADING)
-            _click(te, row.index("E") + 1, row)
+            _bl = render_batch_card(batch, members)
+            row = _bl[2]
+            from minint.ui.task_card_batch import batch_button_zones as _bbz
+            _off = next(s for a, s, _e in _bbz(TaskState.DOWNLOADING) if a == "select")
+            _click(te, _off, row)
             assert calls == [("select", batch.batch_id)]
         finally:
             _close_te(te)
@@ -250,7 +293,7 @@ class TestBatchClickChain:
         from minint.control.task_manager import TaskManager
         from minint.core.task_model import TaskState
         from minint.ui.main_window import MainWindow
-        from minint.ui.task_card_batch import render_batch_button_row
+        from minint.ui.task_card_batch import render_batch_card
 
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch_fixture(tm)
@@ -265,28 +308,17 @@ class TestBatchClickChain:
             te.task_click_handler = lambda pos: MainWindow._on_task_card_click(
                 fake, pos
             )
-            row = render_batch_button_row(TaskState.DOWNLOADING)
-            _click(te, row.index("|"), row)
+            from minint.ui.task_card_batch import batch_button_zones as _bbz
+            row = render_batch_card(batch, members)[2]
+            _click_at(te, _pos_outside_zones(te, row, _bbz(TaskState.DOWNLOADING)))
             assert calls == []
         finally:
             _close_te(te)
 
 
-def _hover(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
+def _hover_at(te: GridTextEdit, pos) -> None:
     from PySide6.QtWidgets import QApplication
 
-    block = te.document().begin()
-    target = None
-    while block.isValid():
-        if block.text() == row_text:
-            target = block
-            break
-        block = block.next()
-    assert target is not None, "4행 블록을 찾지 못했다"
-    cursor = QTextCursor(target)
-    cursor.setPosition(target.position() + char_offset_in_l4)
-    rect = te.cursorRect(cursor)
-    pos = rect.center()
     ev = QMouseEvent(
         QEvent.Type.MouseMove,
         QPointF(pos),
@@ -296,7 +328,11 @@ def _hover(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
     )
     te.mouseMoveEvent(ev)
     QApplication.instance().processEvents()
-    return ev
+
+
+def _hover(te: GridTextEdit, char_offset_in_l4: int, row_text: str):
+    return _hover_at(te, _pos_in_zone(
+        te, row_text, char_offset_in_l4, char_offset_in_l4 + 1))
 
 
 def _fake_hover_win(te: GridTextEdit, task: DownloadTask, console: ConciseLogConsole):
@@ -333,11 +369,14 @@ class TestHoverChain:
         te, console = _seeded_hover_te(task, qapp)
         try:
             _fake_hover_win(te, task, console)
-            row = render_button_row(task.state)
-            _hover(te, row.index("O") + 1, row)
+            row = render_task_card(task)[2]
+            from minint.ui.task_card_text import button_zones as _bz
+            _zones = _bz(task.state)
+            _off = next(s for a, s, _e in _zones if a == "options")
+            _hover_at(te, _pos_in_zone(te, row, _off, _off + 1))
             l4 = next(
                 e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l4"
+                if e.get("component_id") == f"card_{task.task_id}#l3"
             )
             assert ("O", "pick_sel") in l4["spans"]
         finally:
@@ -348,14 +387,18 @@ class TestHoverChain:
         te, console = _seeded_hover_te(task, qapp)
         try:
             fake = _fake_hover_win(te, task, console)
-            row = render_button_row(task.state)
-            _hover(te, row.index("O") + 1, row)
+            row = render_task_card(task)[2]
+            from minint.ui.task_card_text import button_zones as _bz
+            _zones = _bz(task.state)
+            _off = next(s for a, s, _e in _zones if a == "options")
+            _hover_at(te, _pos_in_zone(te, row, _off, _off + 1))
             assert fake._hover_key is not None
-            _hover(te, row.index("|"), row)
+            from minint.ui.task_card_text import button_zones as _bzz
+            _hover_at(te, _pos_outside_zones(te, row, _bzz(task.state)))
             assert fake._hover_key is None
             l4 = next(
                 e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l4"
+                if e.get("component_id") == f"card_{task.task_id}#l3"
             )
             assert ("O", "info") in l4["spans"]
             assert all(role != "pick_sel" for _, role in l4["spans"])
@@ -368,6 +411,6 @@ class TestListClickChain:
         task = _task(state=TaskState.READY)
         zones = button_zones(task.state)
         assert "select" not in [a for a, _s, _e in zones]
-        row = render_button_row(task.state)
+        row = render_task_card(task)[2]
         assert "E" not in row.split("|")
         assert "O" in row

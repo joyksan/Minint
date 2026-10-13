@@ -43,14 +43,14 @@ def _act_pause(win, task, task_id) -> None:
 
 
 def _recall_card(win, task, task_id) -> None:
-    """카드 4줄 회수 — pick 앵커·카드·스펙줄 정리 (삭제 본체는 별도)."""
+    """카드 3줄 회수 — pick 앵커·카드·스펙줄 정리 (삭제 본체는 별도)."""
     try:
         from minint.ui.task_card_console import (
             card_line_id,
             remove_task_card,
         )
 
-        win._close_pick_if_anchored(card_line_id(task_id, 4))
+        win._close_pick_if_anchored(card_line_id(task_id, 3))
         remove_task_card(win.console, task)
         win._remove_owned_spec_line("task", task_id)
     except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
@@ -100,7 +100,7 @@ def _abort_paused(win, task, task_id) -> None:
 
 def _act_abort(win, task, task_id) -> None:
     # [④ 중단 stuck 해소] 상태별 분기 — DOWNLOADING은 코디네이터가.
-    # [x]는 히스토리 삭제 — 파일이 아니라 카드 4줄이 사라진다.
+    # [X]는 히스토리 삭제 — 파일이 아니라 카드 3줄이 사라진다.
     from minint.core.task_model import TaskState
 
     if task.state in (
@@ -357,7 +357,7 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
         t.state in (TaskState.DOWNLOADING, TaskState.PAUSED)
         for t in members
     )
-    # [x]는 히스토리 삭제 — 진행 중이면 워커 중단, 끝나면 카드 4줄이
+    # [X]는 히스토리 삭제 — 진행 중이면 워커 중단, 끝나면 카드 3줄이
     # 사라지고 빈자리는 다른 카드가 메운다 (파일 삭제 아님).
     if not active:
         # [T-3] enrich 중 파기면 드라이버 먼저 멈춘다.
@@ -371,7 +371,7 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
                 remove_batch_card,
             )
 
-            win._close_pick_if_anchored(batch_line_id(batch_id, 4))
+            win._close_pick_if_anchored(batch_line_id(batch_id, 3))
             remove_batch_card(win.console, batch)
         except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
             pass

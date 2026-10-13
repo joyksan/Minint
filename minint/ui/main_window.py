@@ -1048,7 +1048,7 @@ class MainWindow(QMainWindow):
         self._update_path_label()
         hlay.addWidget(self.path_label, 1)
 
-        self.btn_change = _tui_tag("F1 Change", "Change download folder (F1)", self.change_folder)
+        self.btn_change = _tui_tag("F1 Path", "Download folder (F1)", self.change_folder)
         self.btn_change.setObjectName("btn_change")
         self.btn_open = _tui_tag(
             "F2 Open",
@@ -1064,15 +1064,27 @@ class MainWindow(QMainWindow):
         self.v_line = _tui_sep()
         hlay.addWidget(self.v_line)
 
-        self.btn_full_log = _tui_tag("F12 Log", "Toggle full log window (F12)", self.toggle_verbose_log)
-        self.btn_full_log.setObjectName("btn_full_log")
+        # [U-4d] F키 순서 정렬 — F12가 꼬다리.
         self.btn_settings = _tui_tag("F3 Settings", "Open settings (F3)", self.open_settings)
         self.btn_settings.setObjectName("btn_settings")
-        hlay.addWidget(self.btn_full_log)
-        hlay.addWidget(_tui_sep())
+        self.btn_full_log = _tui_tag("F12 Log", "Toggle full log window (F12)", self.toggle_verbose_log)
+        self.btn_full_log.setObjectName("btn_full_log")
         hlay.addWidget(self.btn_settings)
+        hlay.addWidget(_tui_sep())
+        hlay.addWidget(self.btn_full_log)
 
         main_layout.addWidget(self.header_group)
+
+        # [U-4d] 버튼 범례 1줄 — S-4 기호 사전 (클릭 불가 고정 라벨).
+        from minint.ui.task_card_text import BUTTON_LEGEND
+
+        self.legend_label = QLabel(BUTTON_LEGEND)
+        self.legend_label.setObjectName("legend_label")
+        self.legend_label.setFont(theme.get_tui_font(10))
+        self.legend_label.setStyleSheet(
+            "color: #565F89; border: none; background: transparent; padding: 2px 0px;"
+        )
+        main_layout.addWidget(self.legend_label)
 
         # [v3.13.0] 1px 구분선 제거 — 헤더/액션바 아래 얇은 선이 로그 본문 위에
         # 걸쳐 "단절선"으로 읽혔다. 큐(작업 블록) 경계는 이미 콘솔의 개행
@@ -1145,10 +1157,10 @@ class MainWindow(QMainWindow):
     # ── [v4.0.0 TaskManager 백엔드 연동] ────────────────
 
     def _on_task_card_click(self, pos) -> bool:
-        """카드 4행 버튼 클릭 판정 — (pos) -> 소비 시 True.
+        """카드 L3 버튼 클릭 판정 — (pos) -> 소비 시 True.
 
         블록 userData의 카드 줄 ID에서 태스크/배치를 되돌리고, 블록 내
-        문자 오프셋으로 버튼 구간을 명중한다. 4행 본문과 다르면(클램프·
+        문자 오프셋으로 버튼 구간을 명중한다. L3 본문과 다르면(클램프·
         구행) 손대지 않는다. 무반응 액션은 조용히 삼킨다.
         """
         _clear_hover = getattr(self, "_clear_task_hover", None)
@@ -1162,7 +1174,7 @@ class MainWindow(QMainWindow):
                 batch_hit,
                 batch_noop,
                 batch_visual_state,
-                render_batch_button_row,
+                render_batch_card,
             )
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
@@ -1171,7 +1183,7 @@ class MainWindow(QMainWindow):
             from minint.ui.task_card_text import (
                 hit_button,
                 noop_actions,
-                render_button_row,
+                render_task_card,
             )
 
             te = self.te_concise
@@ -1194,7 +1206,7 @@ class MainWindow(QMainWindow):
                 _pick_open_fn = getattr(self, "_batch_pick_open", None)
                 _pick_open = (bool(_pick_open_fn(bid))
                               if callable(_pick_open_fn) else False)
-                if block.text() != render_batch_button_row(bstate, _pick_open):
+                if block.text() != render_batch_card(batch, members, _pick_open)[2]:
                     return False
                 action = batch_hit(bstate, cursor.positionInBlock(), _pick_open)
                 if action is None:
@@ -1214,7 +1226,7 @@ class MainWindow(QMainWindow):
                 return False
             _task_open = (self._task_pick_open(tid)
                           if callable(getattr(self, "_task_pick_open", None)) else False)
-            if block.text() != render_button_row(task.state, _task_open):
+            if block.text() != render_task_card(task, _task_open)[2]:
                 return False
             action = hit_button(task.state, cursor.positionInBlock(), _task_open)
             if action is None:
@@ -1283,7 +1295,7 @@ class MainWindow(QMainWindow):
             from minint.ui.task_card_batch import (
                 batch_button_zones,
                 batch_visual_state,
-                render_batch_button_row,
+                render_batch_card,
             )
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
@@ -1293,7 +1305,7 @@ class MainWindow(QMainWindow):
             )
             from minint.ui.task_card_text import (
                 button_zones,
-                render_button_row,
+                render_task_card,
             )
 
             te = self.te_concise
@@ -1314,7 +1326,7 @@ class MainWindow(QMainWindow):
                             _pick_open_fn = getattr(self, "_batch_pick_open", None)
                             _pick_open = (bool(_pick_open_fn(bid))
                                           if callable(_pick_open_fn) else False)
-                            if row == render_batch_button_row(bstate, _pick_open):
+                            if row == render_batch_card(batch, members, _pick_open)[2]:
                                 for i, (action, start, end) in enumerate(
                                     batch_button_zones(bstate, _pick_open)
                                 ):
@@ -1330,7 +1342,7 @@ class MainWindow(QMainWindow):
                                 if callable(getattr(self, "_task_pick_open", None))
                                 else False)
                             if (task is not None
-                                    and row == render_button_row(task.state, _task_open)):
+                                    and row == render_task_card(task, _task_open)[2]):
                                 for i, (action, start, end) in enumerate(
                                     button_zones(task.state, _task_open)
                                 ):
@@ -3175,7 +3187,9 @@ class MainWindow(QMainWindow):
                                 pick_open=self._task_pick_open(task.task_id),
                             )
                         else:
-                            update_task_bar(self.console, task)
+                            update_task_bar(
+                                self.console, task,
+                                pick_open=self._task_pick_open(task.task_id))
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
                         pass
                 else:
@@ -3601,7 +3615,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _batch_pick_open(self, batch_id: str | None) -> bool:
-        """해당 배치의 ENTRY 표가 열려 있는가 — [sav] 표시 판정 단일 출처."""
+        """해당 배치의 ENTRY 표가 열려 있는가 — S 표시 판정 단일 출처."""
         try:
             if not batch_id:
                 return False
@@ -3614,13 +3628,13 @@ class MainWindow(QMainWindow):
             return (
                 isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
-                == batch_line_id(batch_id, 4)
+                == batch_line_id(batch_id, 3)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
             return False
 
     def _task_pick_open(self, task_id: str | None) -> bool:
-        """해당 단일 카드의 포맷 표가 열려 있는가 — [sav] 표시 판정 단일 출처."""
+        """해당 단일 카드의 포맷 표가 열려 있는가 — S 표시 판정 단일 출처."""
         try:
             if not task_id:
                 return False
@@ -3635,7 +3649,7 @@ class MainWindow(QMainWindow):
                 isinstance(ctrl, FormatPickerController)
                 and not isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
-                == card_line_id(task_id, 4)
+                == card_line_id(task_id, 3)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
             return False
@@ -3736,7 +3750,7 @@ class MainWindow(QMainWindow):
             pass
         return None
 
-    def _pick_anchor_id(self, line: int = 4) -> str | None:
+    def _pick_anchor_id(self, line: int = 3) -> str | None:
         """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
         try:
             targets = getattr(self, "_pick_targets", None) or []
@@ -3776,19 +3790,19 @@ class MainWindow(QMainWindow):
         return None
 
     def _entry_anchor_ids(self) -> tuple[str | None, str | None]:
-        """ENTRY 앵커 (삽입 L4, 노출 L1) — 배치 우선, 태스크 폴백."""
+        """ENTRY 앵커 (삽입 L3, 노출 L1) — 배치 우선, 태스크 폴백."""
         try:
             from minint.ui.task_card_console import batch_line_id
 
             target = self._entry_target_batch()
             if target is not None:
                 return (
-                    batch_line_id(target.batch_id, 4),
+                    batch_line_id(target.batch_id, 3),
                     batch_line_id(target.batch_id, 1),
                 )
         except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
             pass
-        anchor = self._pick_anchor_id(4)
+        anchor = self._pick_anchor_id(3)
         if anchor is None:
             return None, None
         return anchor, self._pick_anchor_id(1)

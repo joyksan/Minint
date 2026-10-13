@@ -1,7 +1,7 @@
 ### test_task_card_console.py - 콘솔 카드 시드/갱신/마감 단위 테스트
-"""Slice 2b: 카드 4줄의 버퍼 수명주기 + 슬롯→태스크 역귀속.
+"""Slice 2b: 카드 3줄의 버퍼 수명주기 + 슬롯→태스크 역귀속.
 
-- 시드 1회 = 진행형 엔트리 4개, 문서에 4줄 렌더.
+- 시드 1회 = 진행형 엔트리 3개, 문서에 3줄 렌더.
 - 갱신(틱·상태)은 줄을 늘리지 않고 제자리에서 바뀐다.
 - 마감은 진행 추적을 풀고 내용은 보존한다.
 """
@@ -68,10 +68,10 @@ class TestSlotParsing:
 
 
 class TestSeed:
-    def test_seed_creates_four_progress_entries(self, qapp) -> None:
+    def test_seed_creates_three_progress_entries(self, qapp) -> None:
         console = _console()
         seed_task_card(console, _task())
-        assert len(_progress_entries(console)) == 4
+        assert len(_progress_entries(console)) == 3
 
     def test_seed_renders_all_lines(self, qapp) -> None:
         console = _console()
@@ -100,7 +100,7 @@ class TestRefresh:
         task.state = TaskState.DOWNLOADING
         task.update_progress(45.0, "14.8 MB/s")
         refresh_task_card(console, task)
-        assert len(_progress_entries(console)) == 4
+        assert len(_progress_entries(console)) == 3
 
     def test_refresh_updates_bar_in_place(self, qapp) -> None:
         console = _console()
@@ -113,14 +113,14 @@ class TestRefresh:
 
 
 class TestBarUpdate:
-    def test_bar_update_keeps_four_entries(self, qapp) -> None:
+    def test_bar_update_keeps_three_entries(self, qapp) -> None:
         console = _console()
         task = _task()
         seed_task_card(console, task)
         task.state = TaskState.DOWNLOADING
         task.update_progress(55.0, "12 MB/s")
         update_task_bar(console, task)
-        assert len(_progress_entries(console)) == 4
+        assert len(_progress_entries(console)) == 3
         l3 = next(
             e
             for e in console._buffer
@@ -157,22 +157,32 @@ class TestBatchLifecycle:
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch(tm)
         seed_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 3
         members[0].state = TaskState.DOWNLOADING
         members[0].update_progress(32.0)
         refresh_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
-        l3 = next(
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 3
+        # [U-4c3] L3 bar-only — 진행 수치는 바가 말한다 (모양 변화로 틱 확인).
+        l3_before = next(
             e
             for e in console._buffer
             if e.get("component_id") == batch_line_id(batch.batch_id, 3)
-        )
-        assert " 11%" in l3["msg"] and "downloading..." in l3["msg"]
+        )["msg"]
+        members[0].update_progress(90.0)
+        refresh_batch_card(console, batch, members)
+        l3_after = next(
+            e
+            for e in console._buffer
+            if e.get("component_id") == batch_line_id(batch.batch_id, 3)
+        )["msg"]
+        assert l3_before != l3_after
+        assert " 11%" not in l3_after and "downloading..." not in l3_after
         for t in members:
             t.state = TaskState.FINISHED
         finalize_batch_card(console, batch, members)
         assert [e for e in console._buffer if e.get("is_progress")] == []
-        assert "done" in console.te.toPlainText()
+        # [U-4c3] 완료는 full 바로 — "done" 텍스트 없음.
+        assert "━━━━━━━━━━━━━━━━━━━━━━" in console.te.toPlainText()
 
 
 class TestUnseededGuards:
