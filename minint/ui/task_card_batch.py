@@ -196,7 +196,8 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
         _cause = _batch_failure_reason(members)
         _cmid = f" · {_cause}" if _cause else ""
         return _overall, f"{_log_pct(_overall * 100.0)} · {word}{_cmid}", role
-    return 0.0, "· ready", "info"
+    # [A1] HUD 계기판 — 대기도 0%를 찍는다 (pct 자리 비우기 금지).
+    return 0.0, f"{_log_pct(0.0)} · ready", "value"
 
 
 def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None = None, pick_open: bool = False, lines=None) -> tuple[list[tuple[str, str]], ...]:

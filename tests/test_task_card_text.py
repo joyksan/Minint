@@ -339,7 +339,7 @@ class TestBatchCard:
         members[1].state = TaskState.DOWNLOADING
         l2 = render_batch_card(batch, members)[1]
         assert l2.startswith(f"{TUI_PREFIX}▪ 2/3 · fin 1 fail 0")
-        assert "| 영상1" in l2
+        assert "· 영상1" in l2
         assert "✓" not in l2 and "✕" not in l2
 
         big = self._members([TaskState.QUEUED] * 1492)
@@ -347,7 +347,7 @@ class TestBatchCard:
         big_batch.member_ids = [t.task_id for t in big]
         l2_small = render_batch_card(batch, members)[1]
         l2_big = render_batch_card(big_batch, big)[1]
-        assert l2_big.index("|") > l2_small.index("|")
+        assert l2_big.index("· 영상") > l2_small.index("· 영상")
 
     def test_l3_status_words(self) -> None:
         from minint.ui.task_card_batch import render_batch_card
@@ -557,7 +557,7 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH}   0% · ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
     def test_pot_gate_l3_matrix(self) -> None:
@@ -569,7 +569,7 @@ class TestCardLines:
         t.pot_wait = True
         assert _line3(t).endswith("· probing server... · [k9Xm2P80aL]")
         t.transition_to(TaskState.DOWNLOADING)
-        assert "server running - downloading..." in _line3(t)
+        assert "server running · downloading..." in _line3(t)
         assert t.pot_wait is False
         plain = _task(state=TaskState.DOWNLOADING)
         assert "downloading..." in _line3(plain)
@@ -794,7 +794,7 @@ class TestBatchListCard:
     def test_l3_no_id(self) -> None:
         b = _list_batch()
         l3 = render_batch_card(b, [])[2]
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · ready"
+        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH}   0% · ready"
         assert "[" not in l3
 
     def test_l4_select_buttons(self) -> None:

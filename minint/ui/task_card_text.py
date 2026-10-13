@@ -805,7 +805,7 @@ def _line3(task: DownloadTask) -> str:
             word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
                 st, "ready"
             )
-        return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
+        return f"{_log_bar(0.0, BAR_WIDTH)} {_log_pct(0.0)} · {word} · {tid}"
     if st == TaskState.DOWNLOADING:
         # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
         if (task.kind or "").upper() == "LIVE":
@@ -973,7 +973,8 @@ def _line3_spans(task: DownloadTask, line: str) -> list[tuple[str, str]]:
         if st == TaskState.FAILED and _retry_countdown(task) is not None:
             role = "warn"
         else:
-            role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "info"
+            # [A1] 대기계(queued/analyzing/ready)도 value — 진행줄과 동일 색.
+            role = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "value"
     rest = rest.removesuffix(" · ")
     if rest:
         spans.append((rest, role))
