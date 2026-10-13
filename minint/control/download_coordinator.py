@@ -230,8 +230,8 @@ class DownloadCoordinator:
                 pass
         win._start_download(targets, *win._start_ids_for(targets))
 
-    def _start_download(self, targets, v_id, a_id) -> None:
-        """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
+    def _validate_start_targets(self, targets) -> bool:
+        """기동 전 검증 (R-5a) — 재시도 취소 + URL 재검증. 불가면 False."""
         win = self.win
         # [명시 우선] 새 기동은 대기 중 자동 재시도를 취소한다 (좀비 방지).
         # _fire_retry는 자기 대기를 먼저 소비하므로 영향 없다.
@@ -250,6 +250,105 @@ class DownloadCoordinator:
                 False,
                 True,
             )
+            return False
+        return True
+
+    def _mark_start_tasks(self, targets, first_url):
+        """기동 태스크 DOWNLOADING 전이 (R-5a) — (첫 태스크, 명단) 반환.
+
+        [v4.0.0 TaskCard] 배치는 전원 매칭 (단일은 첫 URL과 동일 결과).
+        [재시도 계승] FAILED/ABORTED도 기동 명단에 — 빼면 재시도가
+        미매칭→epoch 종자로 빠져 카드 밖에 고아 줄을 낳는다.
+        """
+        win = self.win
+        _STARTABLE = (
+            TaskState.READY,
+            TaskState.QUEUED,
+            TaskState.PAUSED,
+            TaskState.FAILED,
+            TaskState.ABORTED,
+        )
+        started_task = None
+        started_tasks: list = []
+        if hasattr(win, "task_manager") and first_url:
+            try:
+                _urls = [getattr(x, "url", x) for x in (targets or [])]
+            except Exception:  # noqa: BLE001 — 목록 실패 시 첫 URL만
+                _urls = [first_url]
+            for t in win.task_manager.list_tasks():
+                if t.state not in _STARTABLE:
+                    continue
+                if not t.url:
+                    continue
+                if any(
+                    same_target(t.url, u) for u in _urls
+                ):
+                    try:
+                        t.transition_to(TaskState.DOWNLOADING)
+                    except Exception:  # noqa: BLE001
+                        t.state = TaskState.DOWNLOADING
+                    # 게이트 통과분 표시 — 틱 전 L3이 서버 상태를 말한다.
+                    # pot_wait 해제는 transition_to가 담당한다.
+                    try:
+                        if _needs_pot(getattr(t, "info", None)):
+                            t.gated = True
+                    except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
+                        pass
+                    win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
+                    started_tasks.append(t)
+            started_task = started_tasks[0] if started_tasks else None
+        return started_task, started_tasks
+
+    def _reap_orphan_downloads(self, started_tasks) -> None:
+        """고아 정리 (R-5a) — 이번 기동에 안 탄 DOWNLOADING은 죽은 워커분.
+
+        교체 스폰이 결론 신호를 가로채(세대 차단) 영원히 보고하지 않는다.
+        카드가 [P]에 고착되면 전 버튼이 죽은 것처럼 보인다 (실측).
+        PAUSED·FAILED·FINISHED는 손대지 않는다 (일시중지·재시도 무해).
+        """
+        win = self.win
+        if hasattr(win, "task_manager") and started_tasks is not None:
+            try:
+                _live_ids = {t.task_id for t in started_tasks}
+                for _t in win.task_manager.list_tasks():
+                    if _t.state != TaskState.DOWNLOADING:
+                        continue
+                    if _t.task_id in _live_ids:
+                        continue
+                    try:
+                        win.task_manager.abort_task(_t.task_id)
+                    except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
+                        pass
+                    try:
+                        from minint.ui.task_card_console import (
+                            finalize_task_card,
+                            refresh_batch_card,
+                        )
+
+                        finalize_task_card(win.console, _t)
+                        _ob = win.task_manager.batch_of_task(_t.task_id)
+                        if _ob is not None:
+                            _pick = False
+                            try:
+                                _pick_fn = getattr(win, "_batch_pick_open", None)
+                                if callable(_pick_fn):
+                                    _pick = bool(_pick_fn(_ob.batch_id))
+                            except Exception:  # noqa: BLE001, S110 — 판정 무시
+                                pass
+                            refresh_batch_card(
+                                win.console, _ob,
+                                win.task_manager.batch_members(_ob.batch_id),
+                                pick_open=_pick,
+                            )
+                    except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+                        pass
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+
+    def _start_download(self, targets, v_id, a_id) -> None:
+        """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
+        win = self.win
+        if not self._validate_start_targets(targets):
             return
 
         targets = win._attach_live_info(targets)
@@ -304,89 +403,9 @@ class DownloadCoordinator:
         win.ctrl.begin_download()
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
 
-        # [v4.0.0 TaskCard] 다운로드 시작 시 TaskManager 태스크 상태 DOWNLOADING 전이
-        # 배치는 전원 매칭 (단일은 첫 URL과 동일 결과)
-        # [재시도 계승] FAILED/ABORTED도 기동 명단에 — retry_task와 같은 집합.
-        # 상태머신은 FAILED/ABORTED→DOWNLOADING을 허용한다 (재시도). 빼면
-        # 재시도가 미매칭→epoch 종자로 빠져 카드 밖에 고아 줄을 낳는다.
-        _STARTABLE = (
-            TaskState.READY,
-            TaskState.QUEUED,
-            TaskState.PAUSED,
-            TaskState.FAILED,
-            TaskState.ABORTED,
-        )
-        started_task = None
-        started_tasks: list = []
-        if hasattr(win, "task_manager") and first_url:
-            try:
-                _urls = [getattr(x, "url", x) for x in (targets or [])]
-            except Exception:  # noqa: BLE001 — 목록 실패 시 첫 URL만
-                _urls = [first_url]
-            for t in win.task_manager.list_tasks():
-                if t.state not in _STARTABLE:
-                    continue
-                if not t.url:
-                    continue
-                if any(
-                    same_target(t.url, u) for u in _urls
-                ):
-                    try:
-                        t.transition_to(TaskState.DOWNLOADING)
-                    except Exception:  # noqa: BLE001
-                        t.state = TaskState.DOWNLOADING
-                    # 게이트 통과분 표시 — 틱 전 L3이 서버 상태를 말한다.
-                    # pot_wait 해제는 transition_to가 담당한다.
-                    try:
-                        if _needs_pot(getattr(t, "info", None)):
-                            t.gated = True
-                    except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-                        pass
-                    win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
-                    started_tasks.append(t)
-            started_task = started_tasks[0] if started_tasks else None
+        started_task, started_tasks = self._mark_start_tasks(targets, first_url)
 
-        # [고아 정리] 이번 기동에 안 탄 DOWNLOADING은 죽은 워커의 것이다 —
-        # 교체 스폰이 결론 신호를 가로채(세대 차단) 영원히 보고하지 않는다.
-        # 카드가 [P]에 고착되면 전 버튼이 죽은 것처럼 보인다 (실측).
-        # PAUSED·FAILED·FINISHED는 손대지 않는다 (일시중지·재시도 무해).
-        if hasattr(win, "task_manager") and started_tasks is not None:
-            try:
-                _live_ids = {t.task_id for t in started_tasks}
-                for _t in win.task_manager.list_tasks():
-                    if _t.state != TaskState.DOWNLOADING:
-                        continue
-                    if _t.task_id in _live_ids:
-                        continue
-                    try:
-                        win.task_manager.abort_task(_t.task_id)
-                    except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
-                        pass
-                    try:
-                        from minint.ui.task_card_console import (
-                            finalize_task_card,
-                            refresh_batch_card,
-                        )
-
-                        finalize_task_card(win.console, _t)
-                        _ob = win.task_manager.batch_of_task(_t.task_id)
-                        if _ob is not None:
-                            _pick = False
-                            try:
-                                _pick_fn = getattr(win, "_batch_pick_open", None)
-                                if callable(_pick_fn):
-                                    _pick = bool(_pick_fn(_ob.batch_id))
-                            except Exception:  # noqa: BLE001, S110 — 판정 무시
-                                pass
-                            refresh_batch_card(
-                                win.console, _ob,
-                                win.task_manager.batch_members(_ob.batch_id),
-                                pick_open=_pick,
-                            )
-                    except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-                        pass
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
+        self._reap_orphan_downloads(started_tasks)
 
         from minint.pipeline.classifier_service import ContentKind, ItemClassifier
 
