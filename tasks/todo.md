@@ -266,6 +266,33 @@ X-6 (문서 100+·최종채점) ───→ X-1..X-5 완료 후
   기존파일 수정 ≤1(등록줄). 초과 시 M1/M3 회귀.
 - [ ] **M6** 삭제·문서 마감: shim·re-export 삭제 + 아키텍처 문서 1건.
 
+## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
+
+> 원안: `tasks/[v4.0.0][20]tui_append_only_plan.md`. 실측 대조 결과 D-2 원안·
+> D-6/D-8 무조건 수용을 기각, 아래 개정으로만 진행. 순서: E-1 → R-M1..M4 →
+> E-2..E-6 (E-1 헬퍼를 R-M3/M4가 재사용, 렌더 변경 1회).
+> 전제: 전량 `pytest` 서브셋 (전체 스위트는 OOM) + `ruff` + 800px·와이드 스모크.
+
+- [ ] **E-1** 제목 cols 캡 (수용): cap 헬퍼는 `foundation/text_parser`행 순수함수 +
+  3점 호출 (카드 L1·`_with_title:143`·ENTRY 제목). DoD: 146자 표본 3경로 ≤예산.
+- [ ] **E-2** 발행점 스로틀 (조건부): 1줄/초 + 동내용 억제는 수용하나,
+  DoD에 "5동시 DL 10초 스팸 상한" 실측 추가 (5줄/초 스크롤 스팸이 대가).
+- [ ] **E-3** 클램프·예산 삭제 (조건부): D-1 삭제는 E-1 선행 시 수용.
+  D-8 정적 56은 와이드 회귀 (현행 동적 `max(40,cols)`는 와이드 펼침용) —
+  1536px+ 스모크 추가 시에만 수용.
+- [ ] **E-4'** 버퍼 삭제 picker 분리 (원안 D-2 기각·대체):
+  로그 버퍼부 (`_buffer`·`_progress_lines`·reflow·collapse·tail 버퍼부)만 삭제.
+  `replace/insert_after_component`는 picker 전용 primitives로 유지
+  (live 호출: `overlay.py:35,39,43,649`·`main_window.py:4776`, W-9 43ms).
+  근거: picker 표는 transient 오버레이지 로그 이중진실이 아님. 원안대로
+  삭제 = W-9 원상복구 (14s nav 재발).
+- [ ] **E-5** 미러·버스 정리 (수용): str 분기 삭제 + `format_target_url` 삭제
+  (호출부 0건 실측). 은퇴슬롯·close_slot 잔재 동행.
+- [ ] **E-5b/5c** 클릭 가드·죽은 페이로드 (수용): 가드 유지 + 회귀 테스트,
+  `line_text` 3곳 정리.
+- [ ] **E-6** 문서 (수용, 시기만 X-6/R-M6와 통합).
+- [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
+
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
