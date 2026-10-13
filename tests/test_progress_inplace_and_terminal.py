@@ -306,10 +306,13 @@ class TestGaugeNeverGoesBackwards:
         assert all(b >= a for a, b in zip(got, got[1:]))
 
     def test_never_decreases_even_with_inconsistent_totals(self, monkeypatch):
-        """[방어] total이 흔들려도 마지막 값보다 낮아지지 않는다.
+        """[방어 + E-2] total이 흔들려도 마지막 값보다 낮아지지 않는다.
 
         yt-dlp이 `total_bytes` → `total_bytes_estimate`로 넘어가면 분모가
         갑자기 바뀐다. 순수 계산만으로는 이 경우를 못 막는다.
+        [E-2] 정규화 결과가 표시와 동일하면(80% → 80%) 두 번째 틱은
+        발행되지 않고 1회로 합쳐진다 — 후퇴 관측 자체가 없다.
+        정규화 수학 자체는 `test_normalizer_itself_uses_previous_file`이 직접 커버.
         """
         clock = _ticks(4)
         monkeypatch.setattr(pe.time, "monotonic", lambda: next(clock))
@@ -327,9 +330,7 @@ class TestGaugeNeverGoesBackwards:
         })
 
         pcts = _pcts(seen)
-        assert pcts[1] >= pcts[0], (
-            f"분모가 커지니 게이지가 후퇴했다: {pcts[0]:.1f}% -> {pcts[1]:.1f}%"
-        )
+        assert pcts == [80.0], f"동내용 합침 실패: {pcts}"
 
     def test_no_previous_file_keeps_single_file_math(self, monkeypatch):
         """[무회귀] 파일 1개면 순수 done/total — 게이지가 억지로 올라가지 않는다."""

@@ -50,6 +50,8 @@ class DownloadContext:
 
     # 진행 틱 타임스탬프 (progress_emitter에서 사용)
     _last_tick_t: float = 0.0
+    # 직전 발행 틱 서명 (E-2 동내용 억제)
+    _last_tick_sig: object = None
 
     # 배치 진행 현황
     total_count: int = 0
@@ -146,6 +148,7 @@ class DownloadContext:
         self.current_file = None
         self._meta_logged = False
         self._last_tick_t = 0.0
+        self._last_tick_sig = None
         if self.speed_win:
             self.speed_win.reset()
 

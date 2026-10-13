@@ -372,10 +372,10 @@ def test_slot_update_stores_media_ref(qapp):
 
 
 def test_tick_interval_agile():
-    """P7 — 바 기민성 10Hz (2번: 작은 파일 0→100 순간이동 완화)."""
+    """E-2 — TUI 발행 1Hz (ingestion은 매 콜백, 바 기민성은 카드 틱이 담당)."""
     import minint.pipeline.progress_emitter_service as pe
 
-    assert pe._TICK_INTERVAL == 0.1
+    assert pe._TICK_INTERVAL == 1.0
 
 
 def test_advance_resets_bar_slot():

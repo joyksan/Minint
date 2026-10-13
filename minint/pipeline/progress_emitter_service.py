@@ -1,7 +1,7 @@
 ##### progress_emitter.py - DownloadWorker 진행률/헤더 emit 파이프라인
 """다운로드 진행률·완료·헤더 로그의 단일 출처.
 
-- VOD 진행 틱: yt-dlp hook → `ctx.speed_win`(10초 이동평균) → 0.1초 스로틀 컬럼 라인
+- VOD 진행 틱: yt-dlp hook → `ctx.speed_win`(10초 이동평균) → 1초 스로틀 컬럼 라인
 - 라이브 틱·마감: 릴레이 파이프 계수 → 동일 컬럼 규격 (용량 rjust(9) / 속도 rjust(11))
 - 헤더(다운로드/라이브/치지직): 제목·포맷 트리 조판, 통합 포맷은 오디오 가지 미표기
 - media.cli_format_desc 가 포맷 표기의 단일 출처.
@@ -132,7 +132,7 @@ def hook(ctx, d):
     return None
 
 
-_TICK_INTERVAL = 0.1  # VOD 틱 스로틀 — 10Hz로 바 기민성 확보 (2번)
+_TICK_INTERVAL = 1.0  # E-2 TUI 발행 1Hz — ingestion(속도창)은 매 콜백 유지
 
 # [P3-10] 진행 하트비트의 **소유자 ID**. TUI는 이 라인을 한 줄로 덮어쓰고,
 # F12는 아예 받지 않는다(HANDOVER §47 "F12 = 원문 창고, 진행률 제외").
@@ -363,7 +363,7 @@ def _state_msg(ctx, state: str, title: str = "") -> str:
 
 
 def emit_progress_tick(ctx, d):
-    """VOD 진행 틱 — 0.1초 스로틀, SpeedWindow 평균 속도, 컬럼 라인.
+    """VOD 진행 틱 — ingestion 매 콜백, 발행 1Hz + 동내용 억제, 컬럼 라인.
     [Watchdog] 다운로드 진행 시 게이트/분석 워치독 하트비트 연장."""
     # [Watchdog] 진행 이벤트 발생 시 메인 워치독 하트비트 (ctx에서 메인 윈도우 접근 불가하므로 raw_log 이벤트로 전달)
     # 실제 하트비트는 DownloadWorker.run()에서 _gate_watchdog/_analysis_watchdog에 직접 연결 권장
@@ -373,16 +373,10 @@ def emit_progress_tick(ctx, d):
     # TUI만 막고 F12(`to_f12`)은 열어둔다. `_dispatch`의 필터는
     # `not event.is_progress`이므로 이 플래그가 없으면 하트비트가 그대로
     # F12 구독자·`_full_events` 링·`log_history`에 쌓였다 (HANDOVER §47 위반).
-    raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
-    # 실제 워치독 하트비트는 DownloadWorker가 대상 진입 직전/직후에 호출한다.
-    # 이 모듈은 UI/워커 역참조 없이 진행 데이터만 처리한다.
+    # [E-2] 하트비트도 발행 게이트 안 — hook당 1회가 아니라 틱당 1회.
+    # 게이트 전(raw 발행)은 yt-dlp 콜백 빈도(수십Hz) 그대로 버스를 태웠다.
 
-    now = time.monotonic()
-    last = ctx._last_tick_t or 0
-    if last and now - last < _TICK_INTERVAL:
-        return
-    ctx._last_tick_t = now
-
+    # [ingestion — 항상] 속도창·정규화 상태는 매 콜백 갱신 (발행과 무관).
     done = float(d.get("downloaded_bytes") or 0)
     total = float(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
     filename = d.get("filename") or ""
@@ -425,6 +419,19 @@ def emit_progress_tick(ctx, d):
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
             pass
     tick_msg = _state_msg(ctx, "downloading...", title)
+    # [E-2 발행 게이트] 1Hz + 동내용 억제 — ingestion(위)은 매 콜백 살린다.
+    now = time.monotonic()
+    if now - (getattr(ctx, "_last_tick_t", 0) or 0) < _TICK_INTERVAL:
+        return
+    _sig = (tick_msg, round(pct, 1), speed_s)
+    if _sig == getattr(ctx, "_last_tick_sig", None):
+        return
+    try:
+        ctx._last_tick_t = now
+        ctx._last_tick_sig = _sig
+    except Exception:  # noqa: BLE001, S110 — 게이트 기록 실패 무시
+        pass
+    raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
     # [브랜드 1회] opener(분석카드·▪줄) 뒤의 후속줄은 블랭크.
     _tick = emit_dl(
         status="RUN",

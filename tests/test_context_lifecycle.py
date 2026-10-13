@@ -19,7 +19,7 @@ def test_next_target_emits_first_tick(monkeypatch):
     ctx._meta_logged = True
     ctx.add_error("retained batch error")
 
-    clock.return_value = 100.1
+    clock.return_value = 102.0  # E-2: TUI 발행 1Hz — 0.1초 틱은 게이트됨
     ctx.advance_target(2, "https://example.com/second")
     assert ctx.current_file is None
     assert ctx._meta_logged is False
