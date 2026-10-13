@@ -22,7 +22,8 @@ class ChzzkHandler:
         return td._download_chzzk(ctx, item.url, "vod")
 
     def cookie_domains(self) -> tuple[str, ...]:
-        return ()  # M2 — 현행 코드에 사이트별 상수 없음 (발명 금지)
+        # M2b — chzzk.naver.com ⊂ naver.com (접미사 매칭).
+        return ("naver.com",)
 
     def referer(self) -> str:
         return "https://chzzk.naver.com/"  # chzzk.py:57·live_recorder:227 현행값

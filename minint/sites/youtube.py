@@ -21,7 +21,8 @@ class YoutubeHandler:
         return td._download_vod(ctx, item.url)
 
     def cookie_domains(self) -> tuple[str, ...]:
-        return ()  # M2 — 현행 코드에 사이트별 상수 없음 (발명 금지)
+        # M2b — 핀고정 스냅샷 필터. 파티션 합집합 == 전역 allow (동작 동일).
+        return ("youtube.com", "youtu.be", "google.com")
 
     def referer(self) -> str:
         return ""  # M2 — 현행 유튜브 Referer 사용 없음

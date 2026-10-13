@@ -63,12 +63,14 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
         "socket_timeout": 30,
     }
     from minint.pipeline.dl_context import (
+        _site_cookie_domains,
         resolve_cookiefile,
         resolve_node_path,
     )
 
     _apply_cookie_opts(opts, ctx.cfg,
-                       cookiefile=resolve_cookiefile(ctx.cfg))
+                       cookiefile=resolve_cookiefile(
+                           ctx.cfg, _site_cookie_domains(ctx)))
     # 클라이언트 지정 없음 — yt-dlp 순정이 고른다.
     _apply_light_analysis_opts(opts)
     _apply_ejs_opts(opts, node_path=resolve_node_path())

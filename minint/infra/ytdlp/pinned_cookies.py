@@ -113,11 +113,15 @@ _COOKIE_HOST_ALLOW = (
 )
 
 
-def _is_allowed_host(host: str) -> bool:
-    """화이트리스트 판정 — 점 경계 매칭 (S-4)."""
+def _is_allowed_host(host: str, allow=None) -> bool:
+    """화이트리스트 판정 — 점 경계 매칭 (S-4).
+
+    allow가 비어 있으면 전역 4도메인 (M2b — 핸들러별 파티션, 합집합 동일).
+    """
     _h = str(host or "").strip().lower().lstrip(".")
+    _allow = allow if allow else _COOKIE_HOST_ALLOW
     return any(_h == _d or _h.endswith("." + _d)
-               for _d in _COOKIE_HOST_ALLOW)
+               for _d in _allow)
 
 
 def snapshot_path() -> str:
@@ -159,9 +163,11 @@ def cleanup_snapshot() -> None:
         pass
 
 
-def snapshot_pinned_cookies(browser: str, dest: str | None = None) -> tuple[int, str] | None:
+def snapshot_pinned_cookies(browser: str, dest: str | None = None,
+                            domains=None) -> tuple[int, str] | None:
     """핀고정 추출 → Netscape 파일. 성공 시 (kept행수, db경로), 실패 None.
 
+    domains가 비어 있으면 전역 allow (미확인 사이트·호환 경로).
     복호자·행 파서·jar는 provisioned yt-dlp 것을 빌린다.
     암호화 행 복호 실패는 스킵한다 (upstream과 동일).
     """
@@ -222,7 +228,7 @@ def snapshot_pinned_cookies(browser: str, dest: str | None = None) -> tuple[int,
                         _dom = getattr(cookie, "domain", "") or ""
                     except Exception:  # noqa: BLE001 — 도메인 판정 실패 시 버림
                         continue
-                    if not _is_allowed_host(_dom):
+                    if not _is_allowed_host(_dom, domains):
                         continue
                     jar.set_cookie(cookie)
                     kept += 1

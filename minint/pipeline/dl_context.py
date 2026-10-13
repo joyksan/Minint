@@ -171,12 +171,14 @@ def resolve_node_path():
         return None
 
 
-def resolve_cookiefile(cfg: dict | None) -> str | None:
+def resolve_cookiefile(cfg: dict | None, domains=None) -> str | None:
     """쿠키 스냅샷 해소 (A-4) — 핀고정 우선, 실패 시 None (레거시 폴백).
 
     [핀고정 스냅샷] browser dir newest-pickup은 컴포넌트 데코이 DB를
     고를 때가 있어 age 인증이 깨진다. 핀고정 추출→cookies.txt를
     먼저 시도하고, 실패해야 레거시 browser 모드로 떨어진다.
+
+    domains: 핸들러 쿠키 도메인 (M2b). None/빈값이면 전역 allow (호환).
     """
     try:
         browser = (cfg or {}).get("browser_cookie", "none")
@@ -187,7 +189,22 @@ def resolve_cookiefile(cfg: dict | None) -> str | None:
             snapshot_pinned_cookies,
         )
 
-        snap = snapshot_pinned_cookies(browser)
+        snap = snapshot_pinned_cookies(browser, domains=domains or None)
         return snapshot_path() if snap is not None else None
     except Exception:  # noqa: BLE001 — 스냅샷 실패는 레거시
+        return None
+
+
+def _site_cookie_domains(ctx) -> tuple | None:
+    """현 항목 사이트의 쿠키 도메인 (M2b) — 모르면 None (전역 allow)."""
+    try:
+        from minint.sites import registry as _sites_reg
+
+        _item = getattr(ctx, "current_item", None)
+        _site = str(getattr(_item, "site", "") or "")
+        _h = _sites_reg.HANDLERS.get(_site)
+        if _h is None:
+            return None
+        return tuple(_h.cookie_domains()) or None
+    except Exception:  # noqa: BLE001 — 판정 실패 시 전역 allow
         return None

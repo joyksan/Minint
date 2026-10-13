@@ -17,6 +17,7 @@ class GenericHandler:
         return td._download_vod(ctx, item.url)
 
     def cookie_domains(self) -> tuple[str, ...]:
+        # 미확인 사이트는 무제한 (전역 allow) — 필요한 쿠키를 모른다.
         return ()
 
     def referer(self) -> str:
