@@ -499,7 +499,7 @@ def test_probe_records_gate_markers(monkeypatch):
 
 
 def test_gate_badges():
-    from minint.ui.main_window import _entry_gate_badges
+    from minint.ui.pick_controller import _entry_gate_badges
 
     assert _entry_gate_badges({"availability": "premium_only"}) == ["MEMBERSHIP"]
     assert _entry_gate_badges({"availability": "subscriber_only"}) == ["MEMBERSHIP"]

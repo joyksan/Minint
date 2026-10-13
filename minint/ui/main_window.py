@@ -75,6 +75,7 @@ from minint.ui.dialogs import (
     SettingsDialog,
     VerboseLogWindow,
 )
+from minint.ui.pick_controller import PickController
 
 try:
     import winsound
@@ -179,125 +180,12 @@ def _playlist_second_line(data: dict) -> str:
     return f"▪ {comp}"
 
 
-def _entry_title(e: dict) -> str:
-    """ENTRY 표시 제목 — 실측 제목 > 정규 ID > URL 순.
-
-    죽은 행(PRIVATE·N/A·무제목)은 정규 ID만 (추측 제목 금지).
-    YT 11자·chzzk 숫자 ID. live 해시 등 불안정은 URL 유지.
-    """
-    try:
-        if not isinstance(e, dict):
-            return ""
-        _t = str(e.get("title") or "").strip()
-        if _t:
-            return _t
-        _u = str(e.get("url") or "").strip()
-        if not _u:
-            return ""
-        try:
-            from minint.core.url_normalizer import youtube_video_id
-
-            _vid = youtube_video_id(_u)
-        except Exception:  # noqa: BLE001 — 파싱 실패 시 하위 폴백
-            _vid = ""
-        if _vid:
-            return _vid
-        try:
-            import re as _re
-
-            _m = _re.search(r"chzzk\.naver\.com/video/(\d+)", _u)
-            if _m:
-                return _m.group(1)
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 URL 유지
-            pass
-        return _u
-    except Exception:  # noqa: BLE001 — 판정 실패 시 빈값
-        return ""
 
 
-def _entry_gate_badges(e: dict) -> list:
-    """게이트 뱃지 — MEMBERSHIP·ADULT. 활성 유지 (받을 길 있음).
-
-    원문 그대로 매칭 (분류는 표시층 몫). 색 신설 없음 (info 역할).
-    - MEMBERSHIP: availability premium_only/subscriber_only.
-    - ADULT: age_limit > 0 (needs_pot와 동일 기준).
-    """
-    out: list = []
-    try:
-        if not isinstance(e, dict):
-            return out
-        _av = str(e.get("availability") or "").strip().lower()
-        if _av in ("premium_only", "subscriber_only"):
-            out.append("MEMBERSHIP")
-        _al = e.get("age_limit")
-        if isinstance(_al, (int, float)) and _al > 0:
-            out.append("ADULT")
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 뱃지 없음
-        pass
-    return out
 
 
-def _entry_is_disabled(e: dict) -> bool:
-    """ENTRY 고정-비활성 — 진행중 live·종료(ended)·예정·2회 실패.
-
-    보여주되 체크 불가. 지금 못 받는 건 동일 취급 (나중에 받으려면 재분석).
-    판정 입력은 enrich 구조 표식만 (문자열 금지).
-    """
-    try:
-        if not isinstance(e, dict):
-            return False
-        if str(e.get("live_state") or "") in ("live", "ended", "upcoming"):
-            return True
-        return bool(e.get("unreachable"))
-    except Exception:  # noqa: BLE001 — 판정 실패 시 활성
-        return False
 
 
-def _entry_display_kind(e: dict, tab_url: str) -> str:
-    """ENTRY 표시 kind — probe된 종료행(over·수신 가능)은 STREAMED 승격.
-
-    live/upcoming/unreachable는 고정-비활성이라 kind 그대로 (dim·틸 처리).
-    single-card STREAMED 판정과 같은 원천(live_state) — 표시층만 공유.
-    """
-    from minint.pipeline.classifier_service import ItemClassifier
-
-    try:
-        kind = ItemClassifier.apply_tab_kind(
-            ItemClassifier.normalize_container(
-                (e or {}).get("url") or "", e),
-            tab_url)
-    except Exception:  # noqa: BLE001 — 분류 실패 시 video
-        kind = "video"
-    try:
-        _ls = str((e or {}).get("live_state") or "")
-        if kind == "video" and _ls == "over":
-            return "STREAMED"
-        # [T-19] 진행중 live 텍스트 — 민트 on-air. END 틸과 구분.
-        if _ls == "live":
-            return "LIVE"
-        # [T-18] 치지직 종료 — END 텍스트 (틸). dim 합성은 렌더가 담당.
-        if _ls == "ended":
-            return "END"
-        # [T-15] 단말 텍스트 — 비공개·삭제. 낱영상행 한정 (용기 진실 유지).
-        # 색 신설 없음 (subtle). 플리행은 dim + 개수 행이 말한다.
-        _ec = str((e or {}).get("error_code") or "")
-        if kind == "video" and _ec == "private video":
-            return "PRIVATE"
-        if kind == "video" and _ec in ("unavailable", "not found"):
-            return "N/A"
-    except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
-        pass
-    # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].
-    # 용기(낱영상)는 아는 사실, 존재·생방송·가용성은 모름 — 색은 그대로
-    # (의심은 종류가 아니라 표시만). 비활성행은 dim이 이미 말하므로 제외.
-    try:
-        if (kind == "video" and not _entry_is_disabled(e)
-                and not isinstance((e or {}).get("duration"), (int, float))
-                and "live_state" not in (e or {})):
-            return "video?"
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 원 kind
-        pass
-    return kind
 
 
 def _stale_enrich_rows(batch) -> list[dict]:
@@ -455,6 +343,7 @@ class MainWindow(QMainWindow):
         self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
         self.download_coord = DownloadCoordinator(self)
         self.analyze_coord = AnalyzeCoordinator(self)
+        self._pick_ctrl = PickController(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
@@ -1226,7 +1115,7 @@ class MainWindow(QMainWindow):
             task = self.task_manager.get_task(tid)
             if task is None:
                 return False
-            _task_open = (self._task_pick_open(tid)
+            _task_open = (self._pick_ctrl._task_pick_open(tid)
                           if callable(getattr(self, "_task_pick_open", None)) else False)
             if block.text() != render_task_card(task, _task_open)[2]:
                 return False
@@ -1270,7 +1159,7 @@ class MainWindow(QMainWindow):
                     return
                 refresh_batch_card(
                     self.console, batch, self.task_manager.batch_members(bid),
-                    pick_open=self._batch_pick_open(bid),
+                    pick_open=self._pick_ctrl._batch_pick_open(bid),
                 )
                 return
             tid = task_id_from_slot(cid)
@@ -1281,7 +1170,7 @@ class MainWindow(QMainWindow):
                 return
             refresh_task_card(
                 self.console, task,
-                pick_open=(self._task_pick_open(tid)
+                pick_open=(self._pick_ctrl._task_pick_open(tid)
                            if callable(getattr(self, "_task_pick_open", None)) else False),
             )
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
@@ -1340,7 +1229,7 @@ class MainWindow(QMainWindow):
                         if tid is not None:
                             task = self.task_manager.get_task(tid)
                             _task_open = (
-                                self._task_pick_open(tid)
+                                self._pick_ctrl._task_pick_open(tid)
                                 if callable(getattr(self, "_task_pick_open", None))
                                 else False)
                             if (task is not None
@@ -1369,12 +1258,12 @@ class MainWindow(QMainWindow):
                         self.console, batch,
                         self.task_manager.batch_members(bid),
                         hover_index=index,
-                        pick_open=self._batch_pick_open(bid),
+                        pick_open=self._pick_ctrl._batch_pick_open(bid),
                     )
             else:
                 task = self.task_manager.get_task(task_id_from_slot(cid))
                 if task is not None:
-                    _to = (self._task_pick_open(task.task_id)
+                    _to = (self._pick_ctrl._task_pick_open(task.task_id)
                            if callable(getattr(self, "_task_pick_open", None))
                            else False)
                     refresh_task_card(
@@ -1685,7 +1574,7 @@ class MainWindow(QMainWindow):
         # 모달 다이얼로그가 떠 있으면 양보한다.
         # [ENTRY Space] 전체토글은 ENTRY 전용 — 포맷 표에선 Space를 삼키지
         # 않는다 (버튼 키보드 확정이 죽는다). 컨트롤러 종류로 분기.
-        if event.type() == QEvent.Type.KeyPress and self._pick_active():
+        if event.type() == QEvent.Type.KeyPress and self._pick_ctrl._pick_active():
             from PySide6.QtWidgets import QApplication
 
             from minint.ui.components.format_picker_overlay import (
@@ -1709,8 +1598,8 @@ class MainWindow(QMainWindow):
         # super() 호출 대신 직접 반환한다 (기본 구현도 False다).
         return False
 
-    def _pick_active(self) -> bool:
-        return getattr(self, "_format_picker_controller", None) is not None
+    def _pick_active(self):
+        return self._pick_ctrl._pick_active()
 
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
@@ -2026,7 +1915,7 @@ class MainWindow(QMainWindow):
         # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
         # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
         # 닫아야 분석 중 표가 옛 세대로 오인되지 않는다.
-        self._close_pick()
+        self._pick_ctrl._close_pick()
         # [시스템 목록 차단 — 카드 이전] LL/WL은 사적 맥락이라 카드 스폰
         # 없이 안내만 낸다. 큐 경계 뒤에 두어 직전 안내(`drop_trailing_failures`)
         # 와 함께 중복을 막는다 — 경계 밖 발행이 2줄 중복의 원인이었다.
@@ -2229,7 +2118,7 @@ class MainWindow(QMainWindow):
                 pass
             refresh_batch_card(
                 self.console, batch, tm.batch_members(batch_id),
-                pick_open=self._batch_pick_open(batch_id),
+                pick_open=self._pick_ctrl._batch_pick_open(batch_id),
             )
         except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
             pass
@@ -2714,7 +2603,7 @@ class MainWindow(QMainWindow):
 
                         refresh_task_card(
                             con, t,
-                            pick_open=self._task_pick_open(t.task_id)
+                            pick_open=self._pick_ctrl._task_pick_open(t.task_id)
                             if hasattr(self, "_task_pick_open") else False,
                         )
                     except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
@@ -2941,7 +2830,7 @@ class MainWindow(QMainWindow):
         # [ESC 문구] 표가 열려 있으면 ESC는 표 취소다 — RUNNING이어도 Cancel.
         # 라우팅(_esc_action)과 같은 순서 (표 우선). 상태머신은 그대로.
         try:
-            if self._pick_active():
+            if self._pick_ctrl._pick_active():
                 self.action_bar.btn_esc.setEnabled(True)
                 self.action_bar.btn_esc.setText("ESC Cancel")
         except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
@@ -3040,11 +2929,11 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _sk_batch,
                             self.task_manager.batch_members(_sk_batch.batch_id),
-                            pick_open=self._batch_pick_open(_sk_batch.batch_id),
+                            pick_open=self._pick_ctrl._batch_pick_open(_sk_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _sk_task,
-                                        pick_open=self._task_pick_open(_sk_task.task_id))
+                                        pick_open=self._pick_ctrl._task_pick_open(_sk_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3072,11 +2961,11 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _dn_batch,
                             self.task_manager.batch_members(_dn_batch.batch_id),
-                            pick_open=self._batch_pick_open(_dn_batch.batch_id),
+                            pick_open=self._pick_ctrl._batch_pick_open(_dn_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _dn_task,
-                                        pick_open=self._task_pick_open(_dn_task.task_id))
+                                        pick_open=self._pick_ctrl._task_pick_open(_dn_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3109,11 +2998,11 @@ class MainWindow(QMainWindow):
                         refresh_batch_card(
                             self.console, _fl_batch,
                             self.task_manager.batch_members(_fl_batch.batch_id),
-                            pick_open=self._batch_pick_open(_fl_batch.batch_id),
+                            pick_open=self._pick_ctrl._batch_pick_open(_fl_batch.batch_id),
                         )
                     else:
                         refresh_task_card(self.console, _fl_task,
-                                        pick_open=self._task_pick_open(_fl_task.task_id))
+                                        pick_open=self._pick_ctrl._task_pick_open(_fl_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                     pass
                 return None
@@ -3182,17 +3071,17 @@ class MainWindow(QMainWindow):
                                 self.console,
                                 batch,
                                 self.task_manager.batch_members(batch.batch_id),
-                                pick_open=self._batch_pick_open(batch.batch_id),
+                                pick_open=self._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
                         elif title_arrived:
                             refresh_task_card(
                                 self.console, task,
-                                pick_open=self._task_pick_open(task.task_id),
+                                pick_open=self._pick_ctrl._task_pick_open(task.task_id),
                             )
                         else:
                             update_task_bar(
                                 self.console, task,
-                                pick_open=self._task_pick_open(task.task_id))
+                                pick_open=self._pick_ctrl._task_pick_open(task.task_id))
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
                         pass
                 else:
@@ -3218,12 +3107,12 @@ class MainWindow(QMainWindow):
                                 self.console,
                                 batch,
                                 self.task_manager.batch_members(batch.batch_id),
-                                pick_open=self._batch_pick_open(batch.batch_id),
+                                pick_open=self._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
                         else:
                             refresh_task_card(
                                 self.console, task,
-                                pick_open=self._task_pick_open(task.task_id),
+                                pick_open=self._pick_ctrl._task_pick_open(task.task_id),
                             )
                     except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
                         pass
@@ -3238,7 +3127,7 @@ class MainWindow(QMainWindow):
                             self.console,
                             batch,
                             self.task_manager.batch_members(bid),
-                            pick_open=self._batch_pick_open(bid),
+                            pick_open=self._pick_ctrl._batch_pick_open(bid),
                         )
                 except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
                     pass
@@ -3433,29 +3322,7 @@ class MainWindow(QMainWindow):
         self.download_coord.toggle_download()
 
     def _on_format_button(self):
-        """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
-        if self.get_current_app_state() == AppState.PICKING:
-            # [실측 수정 2] 선택기 오픈 중 Format("Select") 클릭 = 확정.
-            self._submit_pick()
-            return
-        url = getattr(self, "base_anim_url", "") or ""
-        data = getattr(self, "extracted_data", None) or {}
-        # [ENTRY] 플리·채널은 v/a 대신 entries로 Select 진입.
-        if self.get_current_app_state() == AppState.IDLE and data.get("is_playlist"):
-            try:
-                self._entry_batch_id = None
-            except Exception:  # noqa: BLE001, S110 — 무시
-                pass
-            if data.get("entries"):
-                self._open_entry(data)
-            return
-        if not url or not data.get("variants"):
-            # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
-            # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
-            return
-        if self.get_current_app_state() != AppState.IDLE:
-            return
-        self._start_pick_flow(url)
+        return self._pick_ctrl._on_format_button()
 
     def _start_download(self, targets, v_id, a_id):
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
@@ -3479,207 +3346,27 @@ class MainWindow(QMainWindow):
         self.download_coord._wait_pot_if_needed()
 
     def _start_pick_flow(self, url):
-        # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
-        # deep 재분석은 m3u8 간헐 hang + heartbeat 연장으로 "analyzing formats..."
-        # 영구 정지를 만들었다(20261007 리포트). HLS 변형은 표에서 빠진다.
-        data = getattr(self, "extracted_data", None) or {}
-        # [세대 가드] 새 분석이 진행 중이면 옛 캐시로 표를 내지 않는다 —
-        # 결과 도착 시 _pick_pending 경로로 새 세대가 표가 된다.
-        analyzing = bool(getattr(getattr(self, "ctrl", None), "analyzing", False))
-        # [카드 목록 우선] 태스크가 포맷 목록을 들고 있으면 전역 세대와
-        # 무관하게 재분석 없이 연다 — 카드 [fmt] 연타 스피너 해소.
-        if not analyzing and hasattr(self, "task_manager"):
-            try:
-                _t = self._task_matching_url(url)
-            except Exception:  # noqa: BLE001 — 매칭 실패 시 기존 경로
-                _t = None
-            if _t is not None and getattr(_t, "variants", None):
-                self._pick_targets = [url]
-                self._open_pick({
-                    "variants": list(_t.variants or []),
-                    "info": dict(getattr(_t, "info", None) or {}),
-                })
-                return
-        if (
-            getattr(self, "base_anim_url", "") == url
-            and data.get("variants")
-            and not analyzing
-        ):
-            self._pick_targets = [url]
-            self._open_pick(data)
-            return
-        self._pick_targets = [url]
-        # [실측 수정 1] preflight를 먼저 — 실패 시 보류·워치독·RUN줄 없이
-        # 조용히 돌아간다. 종전엔 보류가 남고 워치독이 만료 FAIL을 쐈다.
-        if not self._preflight_deps_check():
-            return
-        self._pick_pending = True
-        platform_tag = self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT"
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL",
-                status="RUN",
-                scope=platform_tag,
-                msg="analyzing formats...",
-                is_status=True,
-            ),
-            to_tui=True,
-        )
-        self._arm_analysis_watchdog()
-        self._analysis_seq += 1
-        self.ctrl.spawn_analyzer(url, self.cfg)
-        self.update_ui_state()
+        return self._pick_ctrl._start_pick_flow(url)
 
-    def _open_batch_entry(self, batch: list) -> None:
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
+    def _open_batch_entry(self, batch: list):
+        return self._pick_ctrl._open_batch_entry(batch)
+    def _refresh_entry_picker(self, data):
+        return self._pick_ctrl._refresh_entry_picker(data)
 
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
-        return coord._open_batch_entry(batch)
-    def _refresh_entry_picker(self, data) -> None:
-        """새 분석 도착 시 표 동기화 — ENTRY는 닫고 포맷 표는 교체 (X-1b).
+    def _open_entry(self, data):
+        return self._pick_ctrl._open_entry(data)
 
-        [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
-        새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
-        ENTRY 표는 갈아끼울 스펙이 없어 닫는다 (확정분은 seq 가드가 버린다).
-        picker 종류 지식은 view 소유 — control은 이 헬퍼만 호출한다.
-        """
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
+    def _open_pick(self, data):
+        return self._pick_ctrl._open_pick(data)
 
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is None:
-            return
-        try:
-            if isinstance(ctrl, EntryPickerController):
-                self._close_pick()
-            else:
-                ctrl.update_data(variants=data.get("variants"))
-                ctrl._data_seq = getattr(self, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 표 갱신 실패 무시
-            pass
+    def _close_pick(self):
+        return self._pick_ctrl._close_pick()
 
-    def _open_entry(self, data) -> None:
-        """ENTRY 진입 단일점 — _open_pick의 ENTRY 대응 (재진입 안전)."""
-        self._close_pick()
-        self._show_entry_menu(data)
+    def _batch_pick_open(self, batch_id: str | None):
+        return self._pick_ctrl._batch_pick_open(batch_id)
 
-    def _open_pick(self, data) -> None:
-        """선택기 진입 단일점 — 이미 열려 있으면 닫고 연다 (재진입 안전).
-
-        [실측 수정 3] 열기 경로(캐시 직접·분석 결과 보류)가 둘이라 둘째가
-        첫째 표를 고아로 남겼다. 진입이 하나면 그런 일이 구조적으로 없다.
-        [표적 보존] _close_pick이 _pick_targets를 비우므로, 진입 전 표적을
-        살려둔다 — 비워지면 앵커·실시간동기·확정이 엉뚱한 카드(보통 마지막
-        분석 URL)로 간다.
-        """
-        try:
-            _saved_targets = list(getattr(self, "_pick_targets", None) or [])
-        except Exception:  # noqa: BLE001 — 저장 실패 시 빈손
-            _saved_targets = []
-        self._close_pick()
-        if _saved_targets:
-            self._pick_targets = _saved_targets
-        self._show_pick_menu(data)
-
-    def _close_pick(self) -> None:
-        """선택기 종료 단일점 — 멱등. 참조·핸들러·플래그 전부 정리.
-
-        [실측 수정 3] 확정·취소·에러·새 분석 어디서 와도 같은 뒷정리다.
-        흩어진 해제가 하나라도 빠지면 표 유령 + 상태 desync가 된다.
-        """
-        ctrl = getattr(self, "_format_picker_controller", None)
-        try:
-            _anchor = getattr(ctrl, "_anchor_component_id", None) if ctrl is not None else None
-        except Exception:  # noqa: BLE001 — 앵커 조회 실패 무시
-            _anchor = None
-        if ctrl is not None:
-            try:
-                ctrl.remove_from_console()
-            except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-                pass
-            self._format_picker_controller = None
-        try:
-            _te = getattr(getattr(self, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = None
-        except Exception:  # noqa: BLE001, S110 — 기하 정리 실패 무시
-            pass
-        self._clear_pick_key_handler()
-        self.ctrl._set_picking(False)
-        self._pick_pending = False
-        self._pick_targets = []
-        # [sav 복원] 닫힌 표의 소유 카드 6슬롯을 [lst]로 되돌린다.
-        # 단일 카드 [sav]도 [fmt]로 되돌린다.
-        try:
-            _bid = None
-            _tid = None
-            if _anchor and str(_anchor).startswith("card_batch_"):
-                _bid = str(_anchor)[len("card_batch_"):].split("#l", 1)[0] or None
-            elif _anchor and str(_anchor).startswith("card_"):
-                _tid = str(_anchor)[len("card_"):].split("#l", 1)[0] or None
-            if _bid and hasattr(self, "task_manager"):
-                from minint.ui.task_card_console import refresh_batch_card
-
-                _b = self.task_manager.get_batch(_bid)
-                if _b is not None:
-                    refresh_batch_card(
-                        self.console, _b,
-                        self.task_manager.batch_members(_bid),
-                        pick_open=False,
-                    )
-            elif _tid and hasattr(self, "task_manager"):
-                from minint.ui.task_card_console import refresh_task_card
-
-                _t = self.task_manager.get_task(_tid)
-                if _t is not None:
-                    refresh_task_card(self.console, _t, pick_open=False)
-        except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-            pass
-
-    def _batch_pick_open(self, batch_id: str | None) -> bool:
-        """해당 배치의 ENTRY 표가 열려 있는가 — S 표시 판정 단일 출처."""
-        try:
-            if not batch_id:
-                return False
-            from minint.ui.components.format_picker_overlay import (
-                EntryPickerController,
-            )
-            from minint.ui.task_card_console import batch_line_id
-
-            ctrl = getattr(self, "_format_picker_controller", None)
-            return (
-                isinstance(ctrl, EntryPickerController)
-                and getattr(ctrl, "_anchor_component_id", None)
-                == batch_line_id(batch_id, 3)
-            )
-        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
-            return False
-
-    def _task_pick_open(self, task_id: str | None) -> bool:
-        """해당 단일 카드의 포맷 표가 열려 있는가 — S 표시 판정 단일 출처."""
-        try:
-            if not task_id:
-                return False
-            from minint.ui.components.format_picker_overlay import (
-                EntryPickerController,
-                FormatPickerController,
-            )
-            from minint.ui.task_card_console import card_line_id
-
-            ctrl = getattr(self, "_format_picker_controller", None)
-            return (
-                isinstance(ctrl, FormatPickerController)
-                and not isinstance(ctrl, EntryPickerController)
-                and getattr(ctrl, "_anchor_component_id", None)
-                == card_line_id(task_id, 3)
-            )
-        except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
-            return False
+    def _task_pick_open(self, task_id: str | None):
+        return self._pick_ctrl._task_pick_open(task_id)
 
     def _refresh_batch_live(self, batch_id: str) -> bool:
         """생방송 배치 갱신 — [sav]/[lst] 보존 (틱이 표를 덮지 않는다).
@@ -3699,24 +3386,14 @@ class MainWindow(QMainWindow):
 
             refresh_batch_card(
                 self.console, batch, tm.batch_members(batch_id),
-                pick_open=self._batch_pick_open(batch_id),
+                pick_open=self._pick_ctrl._batch_pick_open(batch_id),
             )
             return True
         except Exception:  # noqa: BLE001 — 갱신 실패 무시
             return False
 
-    def _close_pick_if_anchored(self, line4_id: str | None) -> None:
-        """제거되는 카드에 붙은 표면 닫는다 — 다른 카드 표는 유지."""
-        try:
-            if not line4_id:
-                return
-            ctrl = getattr(self, "_format_picker_controller", None)
-            if ctrl is not None and getattr(
-                ctrl, "_anchor_component_id", None
-            ) == line4_id:
-                self._close_pick()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
+    def _close_pick_if_anchored(self, line4_id: str | None):
+        return self._pick_ctrl._close_pick_if_anchored(line4_id)
 
     def _task_matching_url(self, url: str):
         """URL 매칭 태스크 — 카드 경로 공용 (부분일치 허용, 빈 URL 제외)."""
@@ -3777,693 +3454,41 @@ class MainWindow(QMainWindow):
             pass
         return None
 
-    def _pick_anchor_id(self, line: int = 3) -> str | None:
-        """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
-        try:
-            targets = getattr(self, "_pick_targets", None) or []
-            first = getattr(targets[0], "url", targets[0]) if targets else ""
-            t = self._task_matching_url(str(first or "")) if first else None
-            if t is None:
-                return None
-            from minint.ui.task_card_console import card_line_id
-
-            return card_line_id(t.task_id, line)
-        except Exception:  # noqa: BLE001 — 앵커 실패 시 끝 append
-            return None
+    def _pick_anchor_id(self, line: int=3):
+        return self._pick_ctrl._pick_anchor_id(line)
 
     def _entry_target_batch(self):
-        """ENTRY 소유 배치 — [lst] 연결 우선, base URL 매칭 폴백."""
-        try:
-            tm = getattr(self, "task_manager", None)
-            if tm is None:
-                return None
-            try:
-                link = getattr(self, "_entry_batch_id", None)
-                if link is not None:
-                    target = tm.get_batch(link)
-                    if target is not None:
-                        return target
-            except Exception:  # noqa: BLE001, S110 — 연결 조회 실패 무시
-                pass
-            curl = getattr(self, "base_anim_url", "") or ""
-            if not curl:
-                return None
-            for b in list(tm._batches.values()):
-                src = getattr(b, "source_url", "") or ""
-                if same_target(src, curl):
-                    return b
-        except Exception:  # noqa: BLE001, S110 — 해소 실패 시 없음
-            pass
-        return None
+        return self._pick_ctrl._entry_target_batch()
 
-    def _entry_anchor_ids(self) -> tuple[str | None, str | None]:
-        """ENTRY 앵커 (삽입 L3, 노출 L1) — 배치 우선, 태스크 폴백."""
-        try:
-            from minint.ui.task_card_console import batch_line_id
-
-            target = self._entry_target_batch()
-            if target is not None:
-                return (
-                    batch_line_id(target.batch_id, 3),
-                    batch_line_id(target.batch_id, 1),
-                )
-        except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
-            pass
-        anchor = self._pick_anchor_id(3)
-        if anchor is None:
-            return None, None
-        return anchor, self._pick_anchor_id(1)
+    def _entry_anchor_ids(self):
+        return self._pick_ctrl._entry_anchor_ids()
 
     def _show_pick_menu(self, data):
-        # [① 포맷 상태줄 정리] deep 진입의 'analyzing formats...'가 표 위에
-        # 고아로 남았다 — 표가 그 자리를 잇는다. 표를 그리기 전에 치운다
-        # (후에는 표 줄 때문에 last-상태 판정이 no-op이 된다).
-        # enrich (n/N) 슬롯도 함께 치운다 (S5 — pick 분석 enrich분).
-        try:
-            clear = getattr(getattr(self, "console", None), "clear_status_line", None)
-            if callable(clear):
-                clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        try:
-            _clear = getattr(self, "_clear_analysis_progress_slot", None)
-            if callable(_clear):
-                _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        from minint.media.variant import split_variant_dicts
+        return self._pick_ctrl._show_pick_menu(data)
 
-        v_rows, a_rows = split_variant_dicts(data.get("variants"))
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        if not v_rows and not a_rows:
-            raw_log.raw(
-                "anal",
-                LogEvent(
-                    stage="ANAL",
-                    status="FAIL",
-                    scope=platform_tag,
-                    msg="no formats for pick",
-                    is_error=True,
-                    # 위에 상태줄이 있었으므로 후속줄로 (헤더 공백 continuation).
-                    is_continuation=True,
-                ),
-                to_tui=True,
-            )
-            self.update_ui_state()
-            return
+    def _install_pick_devices(self, ctrl):
+        return self._pick_ctrl._install_pick_devices(ctrl)
 
-        from minint.ui.components.format_picker_overlay import FormatPickerController
+    def _show_entry_menu(self, data):
+        return self._pick_ctrl._show_entry_menu(data)
 
-        # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다 —
-        # V+A 한 파일이라 결합표가 진실이자 폭 예산이다. 오디오 모드는
-        # 컨트롤러가 AUDIO 단일열로 그린다 (A-2).
-        # [A-2] 오디오 전용 선택기 — AUDIO열만. 유튜브 라이브는 레코더가
-        # 오디오 전용을 못 받으므로 표를 내지 않는다 (A-3 범위 밖).
-        audio_only = bool(self.cfg.get("audio_only", False))
-        if not audio_only:
-            from minint.core.media import split_display_lists
+    def _on_entry_key(self, key, modifiers):
+        return self._pick_ctrl._on_entry_key(key, modifiers)
 
-            v_rows, a_rows = split_display_lists(v_rows, a_rows, False)
-        if audio_only and platform_tag == "YOUTUBE":
-            # [A-3] 판정 기준은 표의 대상 URL — 전역 분석 URL이 아닐 수 있다
-            # (카드 목록 우선 오픈 시 다른 세대 URL이다).
-            _kind_targets = getattr(self, "_pick_targets", None) or []
-            _kind_first = getattr(_kind_targets[0], "url", _kind_targets[0]) if _kind_targets else ""
-            kind = _media_kind_for_display(
-                str(_kind_first or "") or self.base_anim_url or "",
-                data.get("info") or {}, data)
-            if kind == "live":
-                raw_log.raw(
-                    "anal",
-                    LogEvent(
-                        stage="ANAL",
-                        status="SKIP",
-                        scope=platform_tag,
-                        msg="audio-only pick unavailable for live",
-                        # 위에 상태줄이 있었으므로 후속줄로 (헤더 공백 continuation).
-                        is_continuation=True,
-                    ),
-                    to_tui=True,
-                )
-                self.update_ui_state()
-                return
+    def _refresh_entry_spec(self):
+        return self._pick_ctrl._refresh_entry_spec()
 
-        self.ctrl._set_picking(True)
-        self.update_ui_state()
+    def _on_entry_confirmed(self, entries: list):
+        return self._pick_ctrl._on_entry_confirmed(entries)
 
-        # 포맷 선택 컨트롤러 생성 및 콘솔에 렌더링
-        ctrl = FormatPickerController(variants=data.get("variants"), audio_only=audio_only)
-        ctrl.set_console(self.console)
-        # [카드 앵커] 카드 [fmt]면 해당 카드 4행 아래에 표를 끼운다.
-        # 없으면(전역 Format 버튼) 끝 append — 기존 동작 유지.
-        try:
-            ctrl._anchor_component_id = self._pick_anchor_id()
-        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            pass
-        # [카드 상단 고정] 오픈 시 카드 L1을 뷰포트 맨 위에 둔다 (목록이 아닌 카드부터).
-        try:
-            ctrl._reveal_component_id = self._pick_anchor_id(1)
-        except Exception:  # noqa: BLE001, S110 — 노출 실패 시 표 상단 폴백
-            pass
-        ctrl.format_confirmed.connect(self._on_format_confirmed)
-        ctrl.format_cancelled.connect(self._on_format_cancelled)
-        self._format_picker_controller = ctrl
-        # [세대 각인] 이 표가 어느 분석 세대 것인지 기록 — 카드·선택 혼합 방지.
-        try:
-            ctrl._data_seq = getattr(self, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            pass
-        self._install_pick_devices(ctrl)
-        # [sav 표시] 단일 카드 [fmt]면 5슬롯을 [sav]로 — 닫힐 때 복원한다.
-        try:
-            _anchor = getattr(ctrl, "_anchor_component_id", None)
-            if (_anchor and str(_anchor).startswith("card_")
-                    and not str(_anchor).startswith("card_batch_")):
-                _tid = str(_anchor)[len("card_"):].split("#l", 1)[0] or None
-                if _tid and hasattr(self, "task_manager"):
-                    from minint.ui.task_card_console import refresh_task_card
+    def _on_entry_cancelled(self):
+        return self._pick_ctrl._on_entry_cancelled()
 
-                    _t = self.task_manager.get_task(_tid)
-                    if _t is not None:
-                        refresh_task_card(self.console, _t, pick_open=True)
-        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            pass
-        # [픽셀선] 수평선 기하를 오버레이에 건넨다 (스냅샷, 참조 없음).
-        # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(미렌더) 선 없음.
-        # 닫을 때 치운다.
-        try:
-            _te = getattr(getattr(self, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = ctrl.picker_rule_geometry()
-        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            pass
+    def _on_pick_click(self, pos):
+        return self._pick_ctrl._on_pick_click(pos)
 
-    def _install_pick_devices(self, ctrl) -> None:
-        """pick 입력 장치 설치 — 키 가로채기 + 클릭 + URL 잠금 + 포커스.
-
-        포맷 표·ENTRY 표 공용. 키 라우팅만 컨트롤러 종류로 갈린다
-        (ENTRY면 _on_entry_key). 해제는 _clear_pick_key_handler.
-        """
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
-
-        if getattr(self, "action_bar", None) is not None:
-            if isinstance(ctrl, EntryPickerController):
-                self.action_bar.pick_key_handler = self._on_entry_key
-            else:
-                self.action_bar.pick_key_handler = self._on_pick_key
-        # [전역 필터] 포커스가 버튼·콘솔 등에 있어도 키가 닿게 앱 단위로 설치.
-        # 해제는 _clear_pick_key_handler. 중복 설치 방지 플래그.
-        try:
-            if not getattr(self, "_pick_filter_installed", False):
-                QApplication.instance().installEventFilter(self)
-                self._pick_filter_installed = True
-        except Exception:  # noqa: BLE001, S110 — 설치 실패 시 기존 경로로
-            pass
-        # [pick 포커스 탈취] Tab을 누르기 전에는 url_input이 키를 삼킨다.
-        # 표가 뜨면 URL을 잠그고(편집 불가) 포커스를 본체로 가져온다.
-        # 해제(확정/취소/타임아웃)는 _clear_pick_key_handler가 담당한다.
-        try:
-            self.action_bar.url_input.setReadOnly(True)
-            from PySide6.QtCore import Qt as _Qt
-
-            self.setFocusPolicy(_Qt.FocusPolicy.StrongFocus)
-            self.setFocus()
-        except Exception:  # noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음
-            pass
-        te = getattr(getattr(self, "console", None), "te", None)
-        if te is not None:
-            te.pick_click_handler = self._on_pick_click
-            try:
-                te.pick_entry_mode = isinstance(ctrl, EntryPickerController)
-            except Exception:  # noqa: BLE001, S110 — 호버 모드 실패 무시
-                pass
-
-        # 초기 렌더링
-        ctrl.render_to_console()
-
-    def _show_entry_menu(self, data) -> None:
-        """ENTRY 선택 목록 오픈 — 플리·채널·txt 항목 체크리스트."""
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
-
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        raw_entries = data.get("entries") or []
-        tab_url = getattr(self, "base_anim_url", "") or ""
-        # [P10] 플리 행 시간 — 전개 멤버 합. 가져온 데이터 버리면 낭비.
-        # 전달 payload 우선, 없으면 저장 분석분 (배치 표는 url 매칭이라 stale 무해).
-        expanded = (data.get("expanded")
-                    or ((getattr(self, "extracted_data", None) or {})
-                        .get("expanded")) or {})
-        built = []
-        for e in raw_entries:
-            if not (e.get("url") or "").strip():
-                continue
-            kind = _entry_display_kind(e, tab_url)
-            dur = e.get("duration")
-            cnt = None
-            if kind == "Playlist":
-                mem = expanded.get(e.get("url") or "") or []
-                if not isinstance(dur, (int, float)):
-                    ds = [v.get("duration") for v in mem
-                          if isinstance(v.get("duration"), (int, float))]
-                    dur = int(sum(ds)) if ds else None
-                cnt = len(mem) or None
-            built.append({"title": _entry_title(e),
-                          "kind": kind,
-                          "duration": dur, "url": e.get("url"),
-                          "count": cnt,
-                          "badges": _entry_gate_badges(e),
-                          "disabled": _entry_is_disabled(e)})
-        entries = built
-        if not entries:
-            raw_log.raw(
-                "anal",
-                log_emitter.emit_error_standard(
-                    "ANAL", platform_tag, "no entries for pick", ""),
-                to_tui=True,
-            )
-            self.update_ui_state()
-            return
-
-        self.ctrl._set_picking(True)
-        self.update_ui_state()
-
-        # [확정분 반영] 소유 배치가 확정 선택을 들고 있으면 그대로 체크 —
-        # 빈손이면 전체선택 (기존 동작). 표가 쓴 expanded도 확정과 공유해
-        # 확정 시점 extracted_data 오염에 흔들리지 않는다.
-        _checked = None
-        try:
-            _tb = self._entry_target_batch()
-            _selset = {str(u or "") for u in (getattr(_tb, "selected", None) or []) if u}
-            if _tb is not None and _selset:
-                _idx = []
-                for _i, _e in enumerate(entries):
-                    _u = str(_e.get("url") or "")
-                    if str(_e.get("kind") or "") == "Playlist":
-                        _mem = [str(_v.get("url") or "")
-                                for _v in (expanded.get(_u) or [])
-                                if (_v.get("url") or "")]
-                        if _mem and all(_m in _selset for _m in _mem):
-                            _idx.append(_i)
-                    elif _u and _u in _selset:
-                        _idx.append(_i)
-                _checked = _idx
-        except Exception:  # noqa: BLE001 — 매핑 실패 시 전체선택
-            _checked = None
-        ctrl = EntryPickerController(entries, checked=_checked)
-        try:
-            ctrl._expanded = dict(expanded)
-        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            pass
-        ctrl.set_console(self.console)
-        ctrl.entry_confirmed.connect(self._on_entry_confirmed)
-        ctrl.entry_cancelled.connect(self._on_entry_cancelled)
-        self._format_picker_controller = ctrl
-        # [카드 앵커] 배치 [lst]이면 해당 카드 4행 아래에 표를 끼운다 —
-        # 카드 상단 고정 노출과 짝. 앵커 없으면 끝 append + 표 상단 폴백.
-        try:
-            _anchor, _reveal = self._entry_anchor_ids()
-            ctrl._anchor_component_id = _anchor
-            ctrl._reveal_component_id = _reveal
-        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            pass
-        try:
-            ctrl._data_seq = getattr(self, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            pass
-        self._install_pick_devices(ctrl)
-        ctrl.render_to_console()
-        # [픽셀선] ENTRY 구분선 실선 기하 전달 (렌더 뒤 — row_ids 기록 후).
-        # 스냅샷이라 참조 없음. 닫을 때 치운다.
-        try:
-            _te = getattr(getattr(self, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = ctrl.picker_rule_geometry()
-        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            pass
-        # [sav 표시] 소유 배치 카드 6슬롯을 [sav]로 — 닫힐 때 복원한다.
-        try:
-            _tb = self._entry_target_batch()
-            if _tb is not None and hasattr(self, "task_manager"):
-                from minint.ui.task_card_console import refresh_batch_card
-
-                refresh_batch_card(
-                    self.console, _tb,
-                    self.task_manager.batch_members(_tb.batch_id),
-                    pick_open=True,
-                )
-        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            pass
-
-    def _on_entry_key(self, key, modifiers) -> None:
-        """ENTRY 표 키 라우팅 — Space=전체토글, Enter=확정(다운로드 아님)."""
-        from PySide6.QtCore import Qt
-
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is None:
-            return
-        if key == Qt.Key.Key_Up:
-            ctrl.on_up()
-        elif key == Qt.Key.Key_Down:
-            ctrl.on_down()
-        elif key == Qt.Key.Key_Right:
-            ctrl.on_right()
-        elif key == Qt.Key.Key_Left:
-            ctrl.on_left()
-        elif key == Qt.Key.Key_Space:
-            ctrl.toggle_all()
-        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            ctrl.on_enter()
-            return
-        # [선택-카운트 실시간 연동] 체크 변경을 목록 카드 L2에 반영 (fmt와 동일).
-        self._refresh_entry_spec()
-
-    def _refresh_entry_spec(self) -> None:
-        """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.
-
-        표 체크 → 평탄 URL → 배치 selected → `▪ N · M selected · 시간`.
-        확정(enqueue·닫기)은 [sav]/Enter 때만 — 여기는 미리보기 갱신뿐이다.
-        """
-        try:
-            from minint.ui.components.format_picker_overlay import (
-                EntryPickerController,
-            )
-
-            ctrl = getattr(self, "_format_picker_controller", None)
-            if not isinstance(ctrl, EntryPickerController):
-                return
-            entries = list(getattr(ctrl, "entries", None) or [])
-            try:
-                checked = set(getattr(ctrl, "checked", None) or set())
-            except Exception:  # noqa: BLE001 — 집합화 실패 시 빈손
-                checked = set()
-            sel = [entries[i] for i in sorted(checked)
-                   if 0 <= i < len(entries)]
-            urls = [str(e.get("url") or "").strip() for e in sel
-                    if str(e.get("url") or "").strip()]
-            if not urls:
-                return
-            _exp = (dict(getattr(ctrl, "_expanded", None) or {})
-                    or ((getattr(self, "extracted_data", None) or {})
-                        .get("expanded")) or {})
-            durls: list = []
-            for e in sel:
-                u = str(e.get("url") or "").strip()
-                if not u:
-                    continue
-                if str(e.get("kind") or "") == "Playlist":
-                    mem = [str(v.get("url") or "").strip()
-                           for v in _exp.get(u) or []
-                           if str(v.get("url") or "").strip()]
-                    durls.extend(mem or [u])
-                else:
-                    durls.append(u)
-            if not durls:
-                return
-            tm = getattr(self, "task_manager", None)
-            if tm is None:
-                return
-            _target = None
-            try:
-                _link = getattr(self, "_entry_batch_id", None)
-                if _link is not None:
-                    _target = tm.get_batch(_link)
-            except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
-                _target = None
-            if _target is None:
-                _curl = getattr(self, "base_anim_url", "") or ""
-                for _b in list(tm._batches.values()):
-                    _src = getattr(_b, "source_url", "") or ""
-                    if _src and _curl and same_target(_src, _curl):
-                        _target = _b
-                        break
-            if _target is None:
-                return
-            _target.selected = list(durls)
-            from minint.ui.task_card_console import refresh_batch_card
-
-            refresh_batch_card(
-                self.console, _target,
-                tm.batch_members(_target.batch_id),
-                pick_open=self._batch_pick_open(_target.batch_id),
-            )
-        except Exception:  # noqa: BLE001, S110 — 미리보기 실패가 선택을 막지 않음
-            pass
-
-    def _on_entry_confirmed(self, entries: list) -> None:
-        """ENTRY 확정 — 저장만, 다운로드는 Start가 (U21과 동일)."""
-        ctrl = getattr(self, "_format_picker_controller", None)
-        self._close_pick()
-        urls = [e.get("url") for e in (entries or []) if e.get("url")]
-        if not urls:
-            self.update_ui_state()
-            return
-        # [T1] 다운로드는 비디오 단위 — 플리는 확정 시점 전개분으로 펼친다.
-        # 분석 세대가 확정분을 보증하므로 Start 때 재전개(43요청)가 불필요하고,
-        # 타겟별 바 리셋·n/145 분모·플리별 폴더가 덩달아 맞는다. 전개 실패분은
-        # 플리 URL로 폴백 (noplaylist 단일 수신, 구 동작).
-        # [표 출처 우선] 표를 만들 때 쓴 전개표가 진실 — 확정 사이
-        # extracted_data가 바뀌어도(재분석 등) 선택이 증발하지 않는다.
-        _exp = (dict(getattr(ctrl, "_expanded", None) or {})
-                or ((getattr(self, "extracted_data", None) or {})
-                    .get("expanded")) or {})
-        durls = []
-        for e in (entries or []):
-            u = (e.get("url") or "").strip()
-            if not u:
-                continue
-            if str(e.get("kind") or "") == "Playlist":
-                mem = [(v.get("url") or "").strip()
-                       for v in _exp.get(u) or [] if (v.get("url") or "").strip()]
-                durls.extend(mem or [u])
-            else:
-                durls.append(u)
-        try:
-            # source=확정 시점 입력 원문 (pick 중 읽기전용 잠금이라 불변).
-            # 플리 분석 흐름과 txt 배치 흐름이 여기서 합류한다.
-            try:
-                _source = self.action_bar.url_input.text().strip()
-            except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
-                _source = getattr(self, "base_anim_url", "")
-            self._confirmed_entries = {
-                "seq": getattr(self, "_extracted_seq", 0),
-                "source": _source,
-                "urls": urls,
-                "download_urls": durls,
-            }
-        except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-            pass
-        # 확정 video 총수 — Start 분모용. 표시줄은 카드 L2가 맡는다
-        # (레거시 확정 피드백줄 삭제 — 카드와 중복이라 고아만 낳았다).
-        try:
-            sel = list(entries or [])
-            play_urls = [e.get("url") for e in sel
-                         if str(e.get("kind") or "") == "Playlist" and e.get("url")]
-            if play_urls:
-                direct = sum(1 for e in sel
-                             if str(e.get("kind") or "") != "Playlist")
-                vids = direct + sum(len(_exp.get(u) or []) for u in play_urls)
-                try:
-                    self._confirmed_entries["video_total"] = vids
-                except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 계산 실패가 확정을 막지 않음
-            pass
-        # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
-        # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
-        # 종류는 탭 확정(shorts)만 단언하고 나머지는 표시 SSOT에 맡긴다.
-        # [S3] 목록 카드 selected 반영 — 분자·duration 동적 연동.
-        try:
-            if durls and hasattr(self, "enqueue_urls_to_task_manager"):
-                _titles = {}
-                _kinds = {}
-                for e in (entries or []):
-                    _u = (e.get("url") or "").strip()
-                    _t = (e.get("title") or "").strip()
-                    if _u and _t:
-                        _titles[_u] = _t
-                    if _u and str(e.get("kind") or "") == "shorts":
-                        _kinds[_u] = "shorts"
-                for _t in self.enqueue_urls_to_task_manager(durls):
-                    if not _t.title and _t.url in _titles:
-                        _t.title = _titles[_t.url]
-                    if not _t.kind and _t.url in _kinds:
-                        _t.kind = _kinds[_t.url]
-        except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
-            pass
-        # [S3] 확정 선택을 목록 배치에 반영 — 분자·duration 동적 연동.
-        # ENTRY를 배치 [lst]에서 열었으면 그 배치, 아니면 base 분석 URL의
-        # source_url 배치를 찾아 selected(평탄 URL)를 쓴다.
-        try:
-            if hasattr(self, "task_manager"):
-                from minint.ui.task_card_console import refresh_batch_card
-
-                _sel_urls = [str(u or "") for u in (durls or []) if u]
-                _target = None
-                try:
-                    _link = getattr(self, "_entry_batch_id", None)
-                    if _link is not None:
-                        _target = self.task_manager.get_batch(_link)
-                except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
-                    _target = None
-                if _target is None:
-                    _curl = getattr(self, "base_anim_url", "") or ""
-                    for _b in list(self.task_manager._batches.values()):
-                        _src = getattr(_b, "source_url", "") or ""
-                        if not _src or not _curl:
-                            continue
-                        if same_target(_src, _curl):
-                            _target = _b
-                            break
-                if _target is not None:
-                    try:
-                        _target.selected = list(_sel_urls)
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                    try:
-                        refresh_batch_card(
-                            self.console, _target,
-                            self.task_manager.batch_members(_target.batch_id),
-                            pick_open=self._batch_pick_open(_target.batch_id),
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                        pass
-        except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
-            pass
-        self.update_ui_state()
-
-    def _on_entry_cancelled(self) -> None:
-        """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
-        try:
-            self._confirmed_entries = None
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        try:
-            self._entry_batch_id = None
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        self._close_pick()
-        self.update_ui_state()
-
-    def _on_pick_click(self, pos) -> bool:
-        """pick 표 클릭 — 행+좌우를 선택에 반영한다."""
-        ctrl = getattr(self, "_format_picker_controller", None)
-        te = getattr(getattr(self, "console", None), "te", None)
-        if ctrl is None or te is None:
-            return False
-        try:
-            cursor = te.cursorForPosition(pos)
-            block = cursor.block()
-            if not block.isValid():
-                return False
-            ri = getattr(block.userData(), "row_index", None)
-            if ri is None:
-                return False
-            from minint.ui.components.format_picker_overlay import (
-                EntryPickerController,
-            )
-
-            if isinstance(ctrl, EntryPickerController):
-                # ENTRY: 체크박스 범위([•] 3칸, 블록 2~4)만 토글.
-                # 줄 통째 히트박스면 제목 클릭 실수로 선택이 뒤집힌다.
-                # 범위 밖 클릭은 포커스만 옮긴다.
-                in_box = 2 <= cursor.positionInBlock() < 5
-                if ri == "all":
-                    try:
-                        ctrl.focus_index = -1
-                    except Exception:  # noqa: BLE001, S110 — 포커스 실패 무시
-                        pass
-                    if in_box:
-                        ctrl.toggle_all()
-                        self._refresh_entry_spec()
-                    else:
-                        ctrl.sync_selection()
-                    return True
-                if isinstance(ri, bool) or not isinstance(ri, int):
-                    return False
-                if 0 <= ri < len(ctrl.entries):
-                    ctrl.focus_index = ri
-                    if in_box:
-                        ctrl.toggle_index(ri)
-                        self._refresh_entry_spec()
-                    return True
-                return False
-            from minint.core.media import picker_audio_start, picker_is_combined
-
-            if picker_is_combined(ctrl.video_rows, ctrl.audio_rows):
-                # 단일표 — 좌우 구분 없이 행 선택. 오디오열이 없다.
-                rows = ctrl.video_rows
-                if ri >= len(rows):
-                    return False
-                ctrl.focus_column = "video"
-                ctrl.video_index = ri
-                ctrl.sync_selection()
-                self._refresh_pick_spec()
-                return True
-            if getattr(ctrl, "_audio_only", False):
-                # [A-2] 단일열이라 좌우 구분 없음 — 행 클릭은 오디오 선택.
-                rows = ctrl.audio_rows
-                if ri >= len(rows):
-                    return False
-                ctrl.audio_index = ri
-                ctrl.sync_selection()
-                self._refresh_pick_spec()
-                return True
-            audio_start = picker_audio_start(ctrl.video_rows, ctrl.audio_rows)
-            cursor = te.cursorForPosition(pos)
-            if cursor.positionInBlock() >= audio_start:
-                rows = ctrl.audio_rows
-                if ri >= len(rows):
-                    return False
-                ctrl.focus_column = "audio"
-                ctrl.audio_index = ri
-            else:
-                rows = ctrl.video_rows
-                if ri >= len(rows):
-                    return False
-                ctrl.focus_column = "video"
-                ctrl.video_index = ri
-            ctrl.sync_selection()
-            self._refresh_pick_spec()
-            return True
-        except Exception:  # noqa: BLE001 — 클릭 실패는 기본 동작으로
-            return False
-
-    def _on_pick_key(self, key, modifiers) -> None:
-        """pick 표 표시 중 url_input 키 가로채기 — 컨트롤러로 라우팅."""
-        from PySide6.QtCore import Qt
-
-        from minint.ui.components.format_picker_overlay import (
-            EntryPickerController,
-        )
-
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is None:
-            return
-        if isinstance(ctrl, EntryPickerController):
-            # ENTRY는 _on_entry_key가 담당 — 여기로 오면 무시 (카드 갱신도 없음).
-            return
-        shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
-        if key == Qt.Key.Key_Tab:
-            ctrl.on_backtab() if shift else ctrl.on_tab()
-        elif key == Qt.Key.Key_Left:
-            ctrl.on_left()
-        elif key == Qt.Key.Key_Right:
-            ctrl.on_right()
-        elif key == Qt.Key.Key_Up:
-            ctrl.on_up()
-        elif key == Qt.Key.Key_Down:
-            ctrl.on_down()
-        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            ctrl.on_enter()
-            return
-        # [선택-메타 실시간 연동] 이동마다 분석 카드 2행을 현재 선택으로 갱신.
-        self._refresh_pick_spec()
+    def _on_pick_key(self, key, modifiers):
+        return self._pick_ctrl._on_pick_key(key, modifiers)
 
     def _note_spec_owner_for_url(self, url: str | None) -> None:
         """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
@@ -4515,214 +3540,29 @@ class MainWindow(QMainWindow):
             try:
                 _note = getattr(self, "_note_spec_owner_for_url", None)
                 if callable(_note):
-                    _note(self._pick_first_url())
+                    _note(self._pick_ctrl._pick_first_url())
             except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
                 pass
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
             pass
 
-    def _pick_first_url(self) -> str:
-        """픽 대상 선두 URL — _pick_targets 우선, 없으면 현 분석/입력 URL."""
-        targets = getattr(self, "_pick_targets", None) or []
-        if targets:
-            first = getattr(targets[0], "url", targets[0])
-            if first:
-                return str(first)
-        base = getattr(self, "base_anim_url", "") or ""
-        if base:
-            return str(base)
-        try:
-            url = self.action_bar.url_input.text().strip()
-        except Exception:  # noqa: BLE001 — 입력창 접근 실패 시 빈값
-            url = ""
-        return str(url or "")
+    def _pick_first_url(self):
+        return self._pick_ctrl._pick_first_url()
 
-    def _sync_pick_ids_to_tasks(self, v_id: str, a_id: str, first_url: str = "") -> None:
-        """픽 ID를 매칭 태스크·배치에 기록하고 카드를 갱신한다 (확정/실시간 공용)."""
-        if not first_url:
-            pick_first = getattr(self, "_pick_first_url", None)
-            if callable(pick_first):
-                first_url = pick_first()
-            else:  # 최소 계약 테스트용 SimpleNamespace 호환 — 타깃 직접 해석
-                targets = getattr(self, "_pick_targets", None) or []
-                if targets:
-                    first_url = str(getattr(targets[0], "url", targets[0]) or "")
-        if not first_url or not hasattr(self, "task_manager"):
-            return
-        try:
-            from minint.ui.task_card_text import _resolve_pick_ids
-        except Exception:  # noqa: BLE001 — 임포트 실패 시 원값
-            _resolve_pick_ids = None
-        for t in self.task_manager.list_tasks():
-            if not t.url:
-                continue
-            if same_target(t.url, first_url):
-                if _resolve_pick_ids is not None:
-                    try:
-                        from minint.media.variant import split_variant_dicts
+    def _sync_pick_ids_to_tasks(self, v_id: str, a_id: str, first_url: str=''):
+        return self._pick_ctrl._sync_pick_ids_to_tasks(v_id, a_id, first_url)
 
-                        _rv, _ra = _resolve_pick_ids(
-                            *split_variant_dicts(t.variants), v_id, a_id
-                        )
-                    except Exception:  # noqa: BLE001 — 분해 실패 시 원값
-                        _rv, _ra = v_id, a_id
-                else:
-                    _rv, _ra = v_id, a_id
-                t.selected_v_id = _rv
-                t.selected_a_id = _ra
-                try:
-                    from minint.ui.task_card_console import refresh_task_card
-
-                    refresh_task_card(self.console, t,
-                                        pick_open=self._task_pick_open(t.task_id))
-                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    pass
-        try:
-            from minint.ui.task_card_console import refresh_batch_card
-
-            seen: set = set()
-            for t in self.task_manager.list_tasks():
-                batch = self.task_manager.batch_of_task(t.task_id)
-                if batch is None or batch.batch_id in seen:
-                    continue
-                if not batch.source_url:
-                    continue
-                if batch.source_url == first_url or (
-                    first_url
-                    and (
-                        batch.source_url in first_url
-                        or first_url in batch.source_url
-                    )
-                ):
-                    seen.add(batch.batch_id)
-                    members = self.task_manager.batch_members(batch.batch_id)
-                    for m in members:
-                        if _resolve_pick_ids is not None:
-                            try:
-                                from minint.media.variant import split_variant_dicts
-
-                                _mrv, _mra = _resolve_pick_ids(
-                                    *split_variant_dicts(m.variants), v_id, a_id
-                                )
-                            except Exception:  # noqa: BLE001 — 분해 실패 시 원값
-                                _mrv, _mra = v_id, a_id
-                        else:
-                            _mrv, _mra = v_id, a_id
-                        m.selected_v_id = _mrv
-                        m.selected_a_id = _mra
-                    refresh_batch_card(
-                        self.console, batch, members,
-                        pick_open=self._batch_pick_open(batch.batch_id),
-                    )
-        except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
-            pass
-
-    def _clear_pick_key_handler(self) -> None:
-        """pick 입력 장치 해제 — 키 가로채기 + 클릭 + URL 잠금 해제 + 본체 포커스."""
-        if getattr(self, "action_bar", None) is not None:
-            self.action_bar.pick_key_handler = None
-            try:
-                self.action_bar.url_input.setReadOnly(False)
-                self.action_bar.url_input.deselect()
-            except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-                pass
-        try:
-            self.setFocus()
-        except Exception:  # noqa: BLE001, S110 — 포커스 이동 실패 무시
-            pass
-        try:
-            app = QApplication.instance()
-            if app is not None:
-                app.removeEventFilter(self)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
-        try:
-            self._pick_filter_installed = False
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        te = getattr(getattr(self, "console", None), "te", None)
-        if te is not None:
-            try:
-                te.pick_click_handler = None
-                te.pick_entry_mode = False
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
+    def _clear_pick_key_handler(self):
+        return self._pick_ctrl._clear_pick_key_handler()
 
     def _start_ids_for(self, targets):
-        """Start 시 포맷 ID — Select 저장 선택이 같은 URL이면 그것을 쓴다.
+        return self._pick_ctrl._start_ids_for(targets)
 
-        [U21] Select는 선택일 뿐 다운로드가 아니다. 확정은 여기서
-        읽을 수 있게 보관만 하고, Start를 눌러야 내려받는다.
-        URL이 바뀌면 저장은 무시하고 auto (엉뚱한 ID 매칭 금지).
-        """
-        pick = getattr(self, "_picked_format", None) or {}
-        if not pick:
-            return ("auto", "auto")
-        first = getattr(targets[0], "url", targets[0]) if targets else ""
-        if pick.get("url") and first and pick["url"] != first:
-            return ("auto", "auto")
-        return (pick.get("v") or "auto", pick.get("a") or "auto")
+    def _on_format_confirmed(self, v_id: str, a_id: str):
+        return self._pick_ctrl._on_format_confirmed(v_id, a_id)
 
-    def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
-        targets = getattr(self, "_pick_targets", None)
-        if not targets and hasattr(self, "action_bar"):
-            url = self.action_bar.url_input.text().strip()
-            if url:
-                targets = [url]
-        # [실측 수정 3] 뒷정리는 단일 종료점 — targets를 먼저 읽는다.
-        self._close_pick()
-
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
-        raw_log.raw(
-            "dl",
-            LogEvent(
-                stage="DL",
-                status="OK",
-                scope=platform_tag,
-                msg=f"picked {v_id} · {a_id}",
-            ),
-            to_tui=False,
-        )
-        # [U21] 확정은 저장만 — 다운로드는 Start가 담당한다.
-        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
-        if first_url:
-            try:
-                self._picked_format = {
-                    "url": first_url, "v": v_id, "a": a_id}
-            except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-                pass
-        # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 실시간(_refresh_pick_spec)과
-        # 같은 헬퍼로. 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
-        # 최소 계약 테스트(SimpleNamespace) 호환 — 헬퍼 없으면 저장까지만 수행.
-        sync = getattr(self, "_sync_pick_ids_to_tasks", None)
-        if callable(sync):
-            sync(v_id, a_id, first_url)
-        # [고아 추적] 확정줄 소유 태스크 — [x] 때 함께 치운다.
-        try:
-            _note = getattr(self, "_note_spec_owner_for_url", None)
-            if callable(_note):
-                _note(first_url)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            pass
-        self.update_ui_state()
-
-    def _on_format_cancelled(self) -> None:
-        # [실측 수정 3] 뒷정리는 단일 종료점.
-        self._close_pick()
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        raw_log.raw(
-            "dl",
-            LogEvent(
-                stage="DL",
-                status="ABORT",
-                scope=platform_tag,
-                msg="format pick canceled",
-                is_error=True,
-            ),
-            to_tui=False,
-        )
-        self.update_ui_state()
+    def _on_format_cancelled(self):
+        return self._pick_ctrl._on_format_cancelled()
 
     def refresh_analysis_card(self):
         """설정(audio_only) 토글 시 재렌더 — IDLE+분석済み 한정.
@@ -4741,7 +3581,7 @@ class MainWindow(QMainWindow):
         if not (v_rows or a_rows):
             return
         url = getattr(self, "base_anim_url", "") or ""
-        v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
+        v_id, a_id = self._pick_ctrl._start_ids_for([url]) if url else ("auto", "auto")
         if (not v_id or v_id == "auto") and v_rows:
             v_id = str(v_rows[0].get("format_id") or v_rows[0].get("id") or "")
         if (not a_id or a_id == "auto") and a_rows:
@@ -4830,18 +3670,10 @@ class MainWindow(QMainWindow):
             replace_component(self._spec_component_id(), display, spans=full_spans)
 
     def _submit_pick(self):
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is not None:
-            ctrl.on_enter()
-            return
-        self.ctrl._set_picking(False)
+        return self._pick_ctrl._submit_pick()
 
     def _cancel_pick(self):
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is not None:
-            ctrl.on_escape()
-            return
-        self._on_format_cancelled()
+        return self._pick_ctrl._cancel_pick()
 
 
     def _close_dl_batch(self):

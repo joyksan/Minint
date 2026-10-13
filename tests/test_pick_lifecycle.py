@@ -7,6 +7,14 @@
 - 재진입은 안전하다: 열린 채 열면 옛 표를 먼저 치운다.
 """
 from minint.media.variant import variants_from_lists
+from minint.ui.pick_controller import PickController
+
+
+def _with_ctrl(fake):
+    """fake win에 PickController 부착 (unbound MainWindow pick 호출용)."""
+    fake._pick_ctrl = PickController(fake)
+    return fake
+    return fake
 
 
 def _window(qapp):
@@ -86,14 +94,15 @@ def test_confirm_stores_pick_without_downloading():
 
     fake = SimpleNamespace(
         _pick_targets=["https://chzzk.naver.com/video/1"],
-        _close_pick=Mock(),
         _platform_of_url=lambda: "CHZ",
         _replace_analysis_stream_spec=Mock(),
         update_ui_state=Mock(),
         _start_download=Mock(),
     )
+    _with_ctrl(fake)
+    fake._pick_ctrl._close_pick = Mock()
     main_module.MainWindow._on_format_confirmed(fake, "PD_720P", "auto")
-    fake._close_pick.assert_called_once()
+    fake._pick_ctrl._close_pick.assert_called_once()
     fake._start_download.assert_not_called()
     assert fake._picked_format == {
         "url": "https://chzzk.naver.com/video/1", "v": "PD_720P", "a": "auto"}
@@ -108,9 +117,10 @@ def test_start_ids_prefers_stored_pick_for_same_url():
     fake = SimpleNamespace(_picked_format={
         "url": "https://chzzk.naver.com/video/1",
         "v": "PD_720P", "a": "auto"})
+    _with_ctrl(fake)
     assert main_module.MainWindow._start_ids_for(
         fake, ["https://chzzk.naver.com/video/1"]) == ("PD_720P", "auto")
     assert main_module.MainWindow._start_ids_for(
         fake, ["https://youtu.be/other"]) == ("auto", "auto")
     assert main_module.MainWindow._start_ids_for(
-        SimpleNamespace(), ["https://youtu.be/x"]) == ("auto", "auto")
+        _with_ctrl(SimpleNamespace()), ["https://youtu.be/x"]) == ("auto", "auto")

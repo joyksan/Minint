@@ -64,6 +64,9 @@ class _TimeoutFake:
     """`_on_analysis_timeout`만 실제 구현으로 바인딩한 대역."""
 
     def __init__(self, analyzing=True):
+        from minint.ui.pick_controller import PickController
+
+        self._pick_ctrl = PickController(self)
         self.abandoned = 0
         self.logs = []
         self.ui_updates = 0
@@ -205,6 +208,9 @@ class _ArmFake:
     """스폰 3곳의 무장 계약 검증용 대역."""
 
     def __init__(self):
+        from minint.ui.pick_controller import PickController
+
+        self._pick_ctrl = PickController(self)
         self.resets = []
         self.spawns = []
         self.cfg = {}

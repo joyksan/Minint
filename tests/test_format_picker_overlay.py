@@ -63,6 +63,14 @@ def _sample_formats():
     return v_list, a_list
 
 
+def _with_pick_ctrl(fake):
+    """fake win에 PickController 부착 — unbound MainWindow pick 호출용."""
+    from minint.ui.pick_controller import PickController
+
+    fake._pick_ctrl = PickController(fake)
+    return fake
+
+
 def _ctrl_for(v_list, a_list, **kw):
     from minint.media.variant import variants_from_lists
 
@@ -227,6 +235,7 @@ def test_pick_click_selects_row_and_side():
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
         _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
     )
+    fake = _with_pick_ctrl(fake)
     clicked.update(ri=2, x=5)
     assert main_module.MainWindow._on_pick_click(fake, object()) is True
     assert (ctrl.focus_column, ctrl.video_index) == ("video", 2)
@@ -277,6 +286,7 @@ def test_pick_click_ignores_non_data_and_overflow():
         _replace_analysis_stream_spec=lambda v, a, p: None,
         _refresh_pick_spec=lambda: None,
     )
+    fake = _with_pick_ctrl(fake)
     state.update(ri=None, x=5)
     assert main_module.MainWindow._on_pick_click(fake, object()) is False
     state.update(ri=9999, x=5)
@@ -305,6 +315,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
         _on_pick_key=lambda k, m: main_module.MainWindow._on_pick_key(fake, k, m),
         _pick_active=lambda: main_module.MainWindow._pick_active(fake),
     )
+    fake = _with_pick_ctrl(fake)
     other_widget = SimpleNamespace()
     ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert main_module.MainWindow.eventFilter(fake, other_widget, ev) is True
@@ -448,6 +459,7 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a, p)),
         _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
     )
+    fake = _with_pick_ctrl(fake)
     assert ctrl.focus_column == "video"
     main_module.MainWindow._on_pick_key(fake, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert ctrl.focus_column == "audio"
@@ -463,6 +475,7 @@ def test_refresh_pick_spec_noops_without_controller():
     import minint.ui.main_window as main_module
 
     fake = SimpleNamespace(_format_picker_controller=None)
+    fake = _with_pick_ctrl(fake)
     main_module.MainWindow._refresh_pick_spec(fake)
 
 
@@ -654,6 +667,7 @@ def test_entry_click_toggles_row_and_all():
         te, _ = _fake_te_for(ri)
         fake = SimpleNamespace(_format_picker_controller=ctrl,
                                console=SimpleNamespace(te=te))
+        fake = _with_pick_ctrl(fake)
         return main_module.MainWindow._on_pick_click(fake, object())
 
     assert run_click(1) is True
@@ -661,6 +675,7 @@ def test_entry_click_toggles_row_and_all():
     holder["te"], _ = _fake_te_for("all")
     fake = SimpleNamespace(_format_picker_controller=ctrl,
                            console=SimpleNamespace(te=holder["te"]))
+    fake = _with_pick_ctrl(fake)
     assert main_module.MainWindow._on_pick_click(fake, object()) is True
     assert ctrl.checked == {0, 1, 2}  # 부분→전체
     assert main_module.MainWindow._on_pick_click(fake, object()) is True
@@ -681,6 +696,7 @@ def test_entry_key_routing():
     confirmed = []
     ctrl.entry_confirmed.connect(confirmed.append)
     fake = SimpleNamespace(_format_picker_controller=ctrl)
+    fake = _with_pick_ctrl(fake)
     key = main_module.MainWindow._on_entry_key
     key(fake, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
     assert ctrl.focus_index == 1
@@ -725,6 +741,7 @@ def _entry_fake():
         _platform_of_url=lambda *a: "YT",
         _spec_component_id=lambda: "spec-7",
     )
+    fake = _with_pick_ctrl(fake)
     # 실메서드 바인딩 — 시그널 연결·종료 경로가 실코드로 돈다.
     fake._on_entry_confirmed = lambda entries: (
         main_module.MainWindow._on_entry_confirmed(fake, entries))
@@ -833,6 +850,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
     )
+    fake = _with_pick_ctrl(fake)
     fake._start_download = lambda targets, v, a: started.append(targets)
     fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)
     fake._split_batch_lines = lambda raw: (
@@ -908,6 +926,7 @@ def test_split_batch_lines_drops_invalid_quietly(tmp_path):
     from types import SimpleNamespace
 
     fake = SimpleNamespace()
+    fake = _with_pick_ctrl(fake)
     split = lambda raw: main_module.MainWindow._split_batch_lines(fake, raw)
     assert split("https://youtu.be/a\nhello\n\n# c\nwww.youtu.be/b") == [
         "https://youtu.be/a", "https://www.youtu.be/b"]
@@ -944,6 +963,7 @@ def test_toggle_multi_opens_entry_not_download():
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
     )
+    fake = _with_pick_ctrl(fake)
     fake._start_download = lambda t, v, a: started.append(t)
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
@@ -976,6 +996,7 @@ def test_toggle_single_invalid_still_fails():
         append_concise_log=lambda m, *a, **k: logs.append(m),
         update_ui_state=lambda: None,
     )
+    fake = _with_pick_ctrl(fake)
     fake._start_download = lambda t, v, a: None
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
@@ -1000,7 +1021,8 @@ def test_format_button_routes_playlist_to_entry():
             {"title": "a", "url": "https://youtu.be/a"}]},
         get_current_app_state=lambda: AppState.IDLE,
     )
-    fake._open_entry = lambda data: opened.append(data)
+    fake = _with_pick_ctrl(fake)
+    fake._pick_ctrl._open_entry = lambda data: opened.append(data)
     main_module.MainWindow._on_format_button(fake)
     assert opened and opened[0]["is_playlist"] is True
 
@@ -1030,6 +1052,7 @@ def test_entry_click_outside_box_moves_focus_only():
     te._pos = 20  # 제목 영역
     fake = SimpleNamespace(_format_picker_controller=ctrl,
                            console=SimpleNamespace(te=te))
+    fake = _with_pick_ctrl(fake)
     assert main_module.MainWindow._on_pick_click(fake, object()) is True
     assert ctrl.focus_index == 1
     assert ctrl.checked == {0, 1, 2}  # 토글 안 됨
@@ -1038,6 +1061,7 @@ def test_entry_click_outside_box_moves_focus_only():
     te2._pos = 30  # 가이드 본문
     fake2 = SimpleNamespace(_format_picker_controller=ctrl,
                             console=SimpleNamespace(te=te2))
+    fake2 = _with_pick_ctrl(fake2)
     assert main_module.MainWindow._on_pick_click(fake2, object()) is True
     assert ctrl.checked == {0, 1, 2}  # 전체토글 안 됨
 

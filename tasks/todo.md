@@ -228,6 +228,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [ ] **X-2** God 분할: entry/pick/download/view 잔재 → 컨트롤러.
   main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
   X-1 선행 (이벤트가 있어야 view가 얇아진다).
+  - [x] **X-2a** PickController (31메서드+헬퍼, win delegate, 상태는 win 유지).
 - [ ] **X-3** cookies provider 주입: M2b 흡수로 취소 (도메인이 핸들러 소유).
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
 - [x] **X-4** Read 잔류 (완료, 실체분만): `format_log_line` spec 인자 삭제.

@@ -57,6 +57,9 @@ class _FakeMain:
     """MainWindow의 분석/상태 머신/URL 변경 메서드를 실제로 바인딩할 대역."""
 
     def __init__(self, url="https://youtu.be/abcDEFghijk"):
+        from minint.ui.pick_controller import PickController
+
+        self._pick_ctrl = PickController(self)
         self.ctrl = MediaController(self)
         from minint.control.download_coordinator import DownloadCoordinator
 

@@ -1,5 +1,5 @@
 """ENTRY 고정-비활성 — 진행중 live·도달 불가는 보여주되 체크 불가."""
-from minint.ui.main_window import _entry_is_disabled
+from minint.ui.pick_controller import _entry_is_disabled
 
 
 def test_disabled_predicate():
@@ -66,7 +66,7 @@ def test_explicit_checked_filters_disabled(qapp):
 
 
 def test_display_kind_promotes_over_to_streamed():
-    from minint.ui.main_window import _entry_display_kind
+    from minint.ui.pick_controller import _entry_display_kind
 
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube"}, "") == "video?"
@@ -81,7 +81,7 @@ def test_display_kind_promotes_over_to_streamed():
 
 
 def test_display_kind_unverified_marker():
-    from minint.ui.main_window import _entry_display_kind
+    from minint.ui.pick_controller import _entry_display_kind
 
     # 미검증 active행은 [video?] — 용기는 알되 존재·생방송·가용성은 모름.
     assert _entry_display_kind({"url": "u", "ie_key": "Youtube"}, "") == "video?"
@@ -99,27 +99,27 @@ def test_display_kind_unverified_marker():
 
 
 def test_display_kind_ended_end():
-    from minint.ui.main_window import _entry_display_kind
+    from minint.ui.pick_controller import _entry_display_kind
 
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube", "live_state": "ended"}, "") == "END"
 
 
 def test_disabled_includes_ended():
-    from minint.ui.main_window import _entry_is_disabled
+    from minint.ui.pick_controller import _entry_is_disabled
 
     assert _entry_is_disabled({"url": "u", "live_state": "ended"}) is True
 
 
 def test_display_kind_live_text():
-    from minint.ui.main_window import _entry_display_kind
+    from minint.ui.pick_controller import _entry_display_kind
 
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube", "live_state": "live"}, "") == "LIVE"
 
 
 def test_display_kind_terminal_texts():
-    from minint.ui.main_window import _entry_display_kind
+    from minint.ui.pick_controller import _entry_display_kind
 
     assert _entry_display_kind(
         {"url": "u", "ie_key": "Youtube",
@@ -153,7 +153,7 @@ def test_terminal_roles_dim():
 
 
 def test_entry_title_id_only():
-    from minint.ui.main_window import _entry_title
+    from minint.ui.pick_controller import _entry_title
 
     assert _entry_title({"title": "실측", "url": "u"}) == "실측"
     assert _entry_title(
