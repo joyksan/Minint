@@ -11,8 +11,10 @@ import os
 import re
 
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import display_width
 from minint.foundation.diagnostics.log_event import LogEvent
 from minint.foundation.site_detector import platform_of_ctx
+from minint.foundation.text_parser import cap_title
 from minint.pipeline.progress_emitter_service import (
     _BATCH_RESULT_ID,
     batch_slot,
@@ -147,7 +149,8 @@ def _with_title(ctx, title, state: str) -> str:
     )
 
     if title and _pe_is_multi(ctx):
-        return f"{title} · {state}"
+        # [E-1] 결론 내용 예산 84 (96 - 태그헤드 12) — 초과분 ….
+        return f"{cap_title(title, 84 - display_width(f' · {state}'))} · {state}"
     return state
 
 

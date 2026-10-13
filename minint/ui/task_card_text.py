@@ -19,9 +19,11 @@ from minint.foundation.diagnostics.log_emitter_service import (
     _log_pct,
     _log_speed,
     bar_spans,
+    display_width,
     make_bouncing_bar,
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+from minint.foundation.text_parser import cap_title
 
 BAR_WIDTH = 22
 BUTTON_GAP = " "
@@ -771,8 +773,10 @@ def _header(task: DownloadTask) -> tuple[str, str]:
 def _line1(task: DownloadTask) -> str:
     author = f"[{task.author}]" if task.author else ""
     # 제목 모르면 영상 ID — URL 원문·내부 ID는 display_id가 순서대로 폴백한다
-    title = task.title or display_id(task)
-    return f"{author} · {title}" if author else title
+    # [E-1] L1 내용 예산 84 (96 - 태그헤드 12) — 초과분 … (task.title 원본 유지).
+    prefix = f"{author} · " if author else ""
+    title = cap_title(task.title or display_id(task), 84 - display_width(prefix))
+    return f"{prefix}{title}"
 
 
 def _line2(task: DownloadTask) -> str:

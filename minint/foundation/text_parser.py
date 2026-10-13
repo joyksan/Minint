@@ -69,3 +69,25 @@ def truncate_for_full_log(out, max_lines=6, max_width=160):
     return "\n".join(lines)
 
 
+def cap_title(title, budget_cols) -> str:
+    """제목 cols 캡 (E-1) — 초과분은 … 1자, CJK 보수폭이라 안전측.
+
+    발행점 3곳(카드 L1·_with_title·ENTRY 제목)이 공유. 예산은 호출부가
+    96 - 헤드실폭으로 계산한다. 원본 객체는 건드리지 않는다(표시 문자열만).
+    """
+    from minint.foundation.diagnostics.log_emitter_service import display_width
+
+    t = str(title or "")
+    budget = max(int(budget_cols), 1)
+    if display_width(t) <= budget:
+        return t
+    ell_w = display_width("…")
+    out, w = [], 0
+    for ch in t:
+        if w + display_width(ch) + ell_w > budget:
+            break
+        out.append(ch)
+        w += display_width(ch)
+    return "".join(out) + "…"
+
+

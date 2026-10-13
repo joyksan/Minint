@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from minint.foundation.text_parser import cap_title
+
 
 def picker_asr_text(value) -> str:
     """선택 표 ASR 셀 표기 — `48kHz` / `44.1kHz` / `-`.
@@ -771,7 +773,8 @@ def format_entry_table(entries, checked=None, focus: int = 0):
             cnt_cell = f"{cnt_strs[i]:>{cnt_w}}"
             head += f"{cnt_cell}  "
             seg.append((f"{cnt_cell}  ", "dim"))
-        title = str(e.get("title") or "(untitled)")
+        # [E-1] ENTRY 제목 예산 = 96 - 헤드실폭 — 초과분 ….
+        title = cap_title(str(e.get("title") or "(untitled)"), 96 - _display_width(head))
         line = head + title
         seg.append((title, title_role))
         emit(line, seg, i)
