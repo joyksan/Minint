@@ -426,6 +426,94 @@ class TaskManager(QObject):
         }
         self.task_progress.emit(task_id, payload)
 
+    def absorb_skip(self, task_id: str) -> DownloadTask | None:
+        """SKIP 흡수 (R-11/M11) — 멤버 조용히 FINISHED+skipped.
+
+        매칭 없으면 None (호출부는 기존대로 인쇄한다).
+        """
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        try:
+            task.skipped = True
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
+        if task.state != TaskState.FINISHED:
+            try:
+                task.transition_to(TaskState.FINISHED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.FINISHED
+            self.task_state_changed.emit(task_id, TaskState.FINISHED)
+        return task
+
+    def absorb_done(self, task_id: str, *,
+                    media_ref: str = "") -> DownloadTask | None:
+        """완료 흡수 (R-11/M11) — 멤버 1건 성공 조용히 FINISHED.
+
+        스킵과 달리 skipped 플래그는 세우지 않는다. 제목은 틱 경로가
+        맡으므로 여기서 손대지 않는다. 매칭 없으면 None.
+        """
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        try:
+            self.update_task_progress(task_id, pct=100.0, speed="")
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
+        try:
+            if media_ref:
+                task.file_path = str(media_ref)
+                try:
+                    import os as _os
+
+                    task.file_size = int(_os.path.getsize(media_ref))
+                except OSError:
+                    pass
+        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            pass
+        if task.state in (
+            TaskState.DOWNLOADING,
+            TaskState.READY,
+            TaskState.QUEUED,
+        ):
+            try:
+                task.transition_to(TaskState.FINISHED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.FINISHED
+            self.task_state_changed.emit(task_id, TaskState.FINISHED)
+        return task
+
+    def absorb_fail(self, task_id: str, *, msg: str = "",
+                    error_code: str = "") -> DownloadTask | None:
+        """실패 흡수 (R-11/M11) — 귀속 실패 조용히 FAILED + 원인 기록.
+
+        매칭 없으면 None (호출부는 기존대로 인쇄한다).
+        """
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        if msg:
+            try:
+                task.error_msg = str(msg)
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+        if error_code:
+            try:
+                task.error_code = str(error_code)
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+        if task.state in (
+            TaskState.DOWNLOADING,
+            TaskState.READY,
+            TaskState.QUEUED,
+        ):
+            try:
+                task.transition_to(TaskState.FAILED)
+            except InvalidStateTransitionError:
+                task.state = TaskState.FAILED
+            self.task_state_changed.emit(task_id, TaskState.FAILED)
+        return task
+
     # ── 내부 스케줄러 및 워커 수명주기 ───────────────────────
     def _pump_queue(self) -> None:
         """대기열에서 여유 동시성 슬롯만큼 태스크를 꺼내어 기동한다."""

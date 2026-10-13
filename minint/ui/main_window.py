@@ -3010,21 +3010,9 @@ class MainWindow(QMainWindow):
             )
 
             _sk_tid = task_id_from_slot(getattr(event, "component_id", None))
-            _sk_task = (self.task_manager.get_task(_sk_tid)
-                        if _sk_tid is not None else None)
+            _sk_task = self.task_manager.absorb_skip(_sk_tid) \
+                if _sk_tid is not None else None
             if _sk_task is not None:
-                try:
-                    _sk_task.skipped = True
-                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                    pass
-                if _sk_task.state != TaskState.FINISHED:
-                    try:
-                        _sk_task.transition_to(TaskState.FINISHED)
-                    except InvalidStateTransitionError:
-                        _sk_task.state = TaskState.FINISHED
-                    self.task_manager.task_state_changed.emit(
-                        _sk_tid, TaskState.FINISHED
-                    )
                 try:
                     _sk_batch = self.task_manager.batch_of_task(_sk_tid)
                     if _sk_batch is not None:
@@ -3052,32 +3040,11 @@ class MainWindow(QMainWindow):
             )
 
             _dn_tid = task_id_from_slot(getattr(event, "component_id", None))
-            _dn_task = (self.task_manager.get_task(_dn_tid)
-                        if _dn_tid is not None else None)
+            _dn_task = self.task_manager.absorb_done(
+                _dn_tid,
+                media_ref=str(getattr(event, "media_ref", None) or ""),
+            ) if _dn_tid is not None else None
             if _dn_task is not None:
-                try:
-                    self.task_manager.update_task_progress(
-                        _dn_tid, pct=100.0, speed="")
-                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                    pass
-                try:
-                    _ref = getattr(event, "media_ref", None)
-                    if _ref:
-                        _dn_task.file_path = str(_ref)
-                except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                    pass
-                if _dn_task.state in (
-                    TaskState.DOWNLOADING,
-                    TaskState.READY,
-                    TaskState.QUEUED,
-                ):
-                    try:
-                        _dn_task.transition_to(TaskState.FINISHED)
-                    except InvalidStateTransitionError:
-                        _dn_task.state = TaskState.FINISHED
-                    self.task_manager.task_state_changed.emit(
-                        _dn_tid, TaskState.FINISHED
-                    )
                 try:
                     _dn_batch = self.task_manager.batch_of_task(_dn_tid)
                     if _dn_batch is not None:
@@ -3106,35 +3073,15 @@ class MainWindow(QMainWindow):
             )
 
             _fl_tid = task_id_from_slot(getattr(event, "component_id", None))
-            _fl_task = (self.task_manager.get_task(_fl_tid)
-                        if _fl_tid is not None else None)
+            try:
+                _fl_code = str(getattr(event, "error_code", "") or "")
+            except Exception:  # noqa: BLE001 — 코드 조회 실패 무시
+                _fl_code = ""
+            _fl_task = self.task_manager.absorb_fail(
+                _fl_tid, msg=str(getattr(event, "msg", "") or ""),
+                error_code=_fl_code,
+            ) if _fl_tid is not None else None
             if _fl_task is not None:
-                if getattr(event, "msg", ""):
-                    try:
-                        _fl_task.error_msg = str(event.msg)
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                try:
-                    _fl_code = str(getattr(event, "error_code", "") or "")
-                except Exception:  # noqa: BLE001 — 코드 조회 실패 무시
-                    _fl_code = ""
-                if _fl_code:
-                    try:
-                        _fl_task.error_code = _fl_code
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                if _fl_task.state in (
-                    TaskState.DOWNLOADING,
-                    TaskState.READY,
-                    TaskState.QUEUED,
-                ):
-                    try:
-                        _fl_task.transition_to(TaskState.FAILED)
-                    except InvalidStateTransitionError:
-                        _fl_task.state = TaskState.FAILED
-                    self.task_manager.task_state_changed.emit(
-                        _fl_tid, TaskState.FAILED
-                    )
                 try:
                     _fl_batch = self.task_manager.batch_of_task(_fl_tid)
                     if _fl_batch is not None:

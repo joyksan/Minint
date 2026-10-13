@@ -477,3 +477,42 @@ def test_server_warm_caches_observation(monkeypatch):
     _dc._LAST_PING[0] = time.monotonic() - 6.0
     assert _dc._server_warm() is True
     assert len(calls) == 2
+
+
+class TestAbsorb:
+    """[W-13/M11] 결론 흡수 전이 parity — SKIP/DONE/FAIL + miss."""
+
+    def _tm(self):
+        from minint.control.task_manager import TaskManager
+
+        tm = TaskManager(max_concurrent=2)
+        t = DownloadTask(url="https://youtu.be/absorb0001", task_id="ta0",
+                         state=TaskState.DOWNLOADING)
+        tm.add_task(t, auto_start=False)
+        return tm, t
+
+    def test_absorb_skip(self) -> None:
+        tm, t = self._tm()
+        assert tm.absorb_skip("ta0") is t
+        assert t.state == TaskState.FINISHED
+        assert t.skipped is True
+
+    def test_absorb_done(self) -> None:
+        tm, t = self._tm()
+        assert tm.absorb_done("ta0", media_ref="/tmp/x.mp4") is t
+        assert t.state == TaskState.FINISHED
+        assert t.skipped is False
+        assert t.file_path == "/tmp/x.mp4"
+
+    def test_absorb_fail(self) -> None:
+        tm, t = self._tm()
+        assert tm.absorb_fail("ta0", msg="boom", error_code="E1") is t
+        assert t.state == TaskState.FAILED
+        assert t.error_msg == "boom"
+        assert t.error_code == "E1"
+
+    def test_absorb_miss_returns_none(self) -> None:
+        tm, _t = self._tm()
+        assert tm.absorb_skip("nope") is None
+        assert tm.absorb_done("nope") is None
+        assert tm.absorb_fail("nope") is None

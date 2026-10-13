@@ -204,7 +204,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   main_window 5911→5435. 바인딩·순환 2건 수리 (house 패턴·core 이관).
 - [x] **W-12** Read M8 (완료): task_card_batch 분할, text 1470→974.
   click 3건·retry 1건 기존불량. Arch P2 잔여(R-5)는 W-13으로.
-- [ ] **W-13** Read M9–M11 (→96).
+- [x] **W-13** Read M9–M11 (완료): R-5ab·R-4ab·R-3 흡수 이관.
+  ErrorCard 2건 기존불량.
 - [ ] **W-14** Arch Phase 3 (→76).
 - [ ] **W-15** Read M12 (→99).
 - [ ] **W-16** Arch Phase 4 A-5 (→93). 없으면 문서 재분류로 86 cap.
