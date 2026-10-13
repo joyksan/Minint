@@ -230,8 +230,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   X-1 선행 (이벤트가 있어야 view가 얇아진다).
 - [ ] **X-3** cookies provider 주입: M2b 흡수로 취소 (도메인이 핸들러 소유).
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
-- [ ] **X-4** Read 잔류: ConsoleEntry 묶음, nested hoist, GateState 잔여,
-  format_log_line 인자 정리 (호출부 포함, sham 테스트 동시 갱신).
+- [x] **X-4** Read 잔류 (완료, 실체분만): `format_log_line` spec 인자 삭제.
+  ConsoleEntry(부재)·nested hoist(지칭불명)·GateState(응집 유지)는 moot/keep으로 종결.
 - [ ] **X-5** Perf 잔류: reap/probe 워커행, verify 워커행, P-7 원라이너.
   P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트.
 - [ ] **X-6** 문서 100+ 재작성 + SSOT 링크화 + 최종 채점 (목표: 전축 90+).

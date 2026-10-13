@@ -4,8 +4,7 @@
 [계약 — TAG 단일 컬럼]
 - 발행자는 행동 근원(raw() 호출점)에서 LogEvent를 동봉해 전송한다.
   라벨링(stage/status/scope)은 태어난 곳에서 결정된다.
-- SPEC 컬럼 폐지: spec 필드는 deprecated — 렌더러가 [spec] 태그로 MSG에 흡수.
-  새 발행점에서 spec= 전달 금지.
+- SPEC 컬럼 폐지: spec 인자 삭제 (X-4) — 렌더러 흡수 코드와 함께 제거.
 - 채널 포함관계: history=전량, F12(full)=전량(⊇TUI), TUI(concise)=to_tui 선택.
   → "F12가 안 받는 로그"는 존재하지 않는다.
 - 콘텐츠 정규식(is_tui_line) 라우팅 제로 — 렌더링 책임은 구독자(View)에게.

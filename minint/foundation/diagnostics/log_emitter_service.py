@@ -323,7 +323,7 @@ def _log_bar(bar_frac, width=16, head=True):
     body = "━" * (fill_count - 1)
     return f"{body}╸{'━' * empty_count}"
 
-def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None,
+def format_log_line(stage, status, scope="", msg="", speed="", pct=None,
                     bar_frac=None, nm=""):
     """TUI 스타일 컬럼 로그 라인 — v4.0.0 단일 태그 미니멀 고정 정렬.
 
@@ -333,8 +333,6 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
     특징:
     - 고정 2칸: TAG(8) · MSG(가변). STAGE/STATUS는 F12/파일 전용 어휘로 격하.
       TAG는 표시명 풀네임(YOUTUBE·CHZZK·YT-DLP·FFMPEG·BGUTIL…) — `TAG_DISPLAY`.
-    - spec(deprecated): 비어 있지 않으면 MSG 전두부 태그로 흡수 — "[1080p30] msg".
-      '-'·빈 값은 버린다. 새 발행점에서 spec= 전달 금지.
     - 진행률 고정형: "[tag]  65% ·  12.4M/s ━━━╸━━━ · msg" —
       PCT 3폭 우측 · SPEED 8폭 우측 · GAUGE ━/╸ 16칸 고정으로 지터링 방지.
       extra가 비어 있으면 구분자 '·'도 찍지 않는다.
@@ -345,7 +343,6 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         status   : F12/파일 전용 어휘 — TUI에서는 렌더하지 않는다 (호출부 호환용).
         scope    : 발생지·대상 (엔진/플랫폼/MAIN — 5폭, media.platform_short 실측값)
         msg      : 영문 소문자 CLI 태그 (제목 등 데이터 제외하고 영문화)
-        spec     : deprecated — [tag] 흡수용으로만 사용, 신규 전달 금지
         speed    : 네트워크 속도 (예: 12.4M/s) — MSG 고정형으로 통합
         pct      : 진행률 (0~100, None 가능) — MSG 고정형으로 통합
         bar_frac : 진행 바 (0.0~1.0, None 가능) — MSG 고정형으로 통합
@@ -374,13 +371,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         # 표시명은 공용 tag_display() 단일 진실 — MAIN 블랭크 등 정책 반영.
         scope_s = tag_display(short)[:9].ljust(9)
 
-    # [SPEC 흡수] deprecated spec → MSG 전두부 [tag]. '-'·빈 값은 버린다.
-    tag = ""
-    spec_clean = str(spec or "").strip()
-    if spec_clean and spec_clean != "-":
-        tag = f"[{spec_clean[:24]}]"
-
-    # 진행률 고정형: [tag] + GAUGE(bar·pct·speed) + msg — None은 구분자와 함께 제거, 폭 고정.
+    # 진행률 고정형: GAUGE(bar·pct·speed) + msg — None은 구분자와 함께 제거, 폭 고정.
     # 게이지를 msg 문자열에 박아넣지 않는다 — 렌더러가 중복 조립한다.
     gauge_parts = []
     bar_s = _log_bar(bar_frac)
@@ -400,7 +391,7 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
         text = f"{nm_clean:>14}" + (f" · {msg_clean}" if msg_clean else "")
     else:
         text = msg_clean
-    head_parts = [p for p in (tag, gauge, text) if p]
+    head_parts = [p for p in (gauge, text) if p]
     # [2026-10-09] TUI는 단일 태그 컬럼으로 축소 — stage/status는 F12/파일 전용.
     head = scope_s
 
@@ -444,7 +435,6 @@ def format_log_line_for_event(event):
         status=event.status,
         scope=scope,
         msg=msg,
-        spec="",
         speed=event.speed,
         pct=event.pct,
         bar_frac=event.bar_frac,

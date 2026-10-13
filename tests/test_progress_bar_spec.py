@@ -119,13 +119,3 @@ class TestProgressBarSpec:
         line = format_log_line("DL", "RUN", "YT", "msg", pct=50, bar_frac=0.5)
         assert "M/s" not in line, f"SPEED가 없는데 잔재: {line!r}"
         assert "·" in line, "구분자는 남아 있어야 한다"
-
-    def test_spec_is_absorbed_as_msg_prefix(self):
-        """spec은 deprecated지만 MSG 선두 [tag]로 흡수되어 렌더된다 (HANDOVER §3.3).
-
-        즉 '구문 선행 [tag]'는 사라진 게 아니라 MSG 안으로 옮겨졌다.
-        신규 발행점은 spec= 전달 금지 — 본 규격은 기존 호환 경로다.
-        """
-        line = format_log_line("DL", "RUN", "YT", "plain", spec="1080p")
-        assert "[1080p]" in line, f"spec이 MSG 선두로 흡수되지 않음: {line!r}"
-        assert "· plain" in line, f"MSG 본문이 유실됨: {line!r}"
