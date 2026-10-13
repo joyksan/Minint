@@ -1538,7 +1538,8 @@ class MainWindow(QMainWindow):
         # 모달 다이얼로그가 떠 있으면 양보한다.
         # [ENTRY Space] 전체토글은 ENTRY 전용 — 포맷 표에선 Space를 삼키지
         # 않는다 (버튼 키보드 확정이 죽는다). 컨트롤러 종류로 분기.
-        if event.type() == QEvent.Type.KeyPress and self._pick_ctrl._pick_active():
+        # (delegate 경유 — fake override와 prod 동일 경로)
+        if event.type() == QEvent.Type.KeyPress and self._pick_active():
             from PySide6.QtWidgets import QApplication
 
             from minint.ui.components.format_picker_overlay import (
