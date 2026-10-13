@@ -6,6 +6,7 @@
   플래그가 전부 정리된다.
 - 재진입은 안전하다: 열린 채 열면 옛 표를 먼저 치운다.
 """
+from minint.media.variant import variants_from_lists
 
 
 def _window(qapp):
@@ -16,8 +17,7 @@ def _window(qapp):
     win.base_anim_url = "https://youtu.be/abcDEFghijk"
     win.extracted_data = {
         "info": {},
-        "v_list": [{"id": "399", "format_id": "399", "height": 1080}],
-        "a_list": [{"id": "251", "format_id": "251"}],
+        "variants": variants_from_lists([{"id": "399", "format_id": "399", "height": 1080}], [{"id": "251", "format_id": "251"}]),
     }
     win._extracted_seq = 1
     return win

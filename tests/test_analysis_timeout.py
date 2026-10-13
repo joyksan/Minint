@@ -412,7 +412,7 @@ class _EndFake:
         )
         self.ctrl = ctrl
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
-        self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self.extracted_data = {"info": None, "variants": []}
         self._pick_pending = False
         self._analysis_watchdog_active = True
         self._pot_retry_pending = False
@@ -479,7 +479,7 @@ class _EndFake:
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
-        self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self.extracted_data = {"info": None, "variants": []}
         pick_pending = getattr(self, "_pick_pending", False)
         self._pick_pending = False
         if pick_pending:

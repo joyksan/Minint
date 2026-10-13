@@ -29,10 +29,10 @@ class DownloadContext:
     v_sel: str = "auto"
     a_sel: str = "auto"
 
-    # 비디오 스펙 (v_list[0]에서 추출된 height/fps 등)
+    # 비디오 스펙 (대표 variants 행에서 추출된 height/fps 등)
     v_spec: dict[str, Any] = field(default_factory=dict)
 
-    # 오디오 설명 (a_list[0]에서 추출)
+    # 오디오 설명 (대표 variants 행에서 추출)
     audio_desc: str = ""
 
     # 로거 (YtLoggerBridge — raw 버스 직행 어댑터)

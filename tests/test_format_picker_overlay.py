@@ -6,7 +6,7 @@
 
 from PySide6.QtWidgets import QApplication
 
-from minint.foundation.diagnostics.log_emitter_service import format_pick_menu
+from minint.media.variant import variants_from_lists
 from minint.ui.components.format_picker_overlay import FormatPickerOverlay
 
 
@@ -63,11 +63,18 @@ def _sample_formats():
     return v_list, a_list
 
 
+def _ctrl_for(v_list, a_list, **kw):
+    from minint.media.variant import variants_from_lists
+
+    return FormatPickerOverlay(
+        variants=variants_from_lists(v_list, a_list), **kw)
+
+
 def test_format_picker_controller_init_and_format_lines():
     """컨트롤러 초기화 및 포맷 선택 표 문자열 생성 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     # 행 모델 검증
     assert len(ctrl.video_rows) == 3
@@ -117,7 +124,7 @@ def test_render_to_console_appends_directly_when_no_slot():
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     class _NoSlotConsole:
         def __init__(self):
@@ -181,7 +188,7 @@ def test_pick_click_selects_row_and_side():
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     clicked = {}
 
@@ -234,7 +241,7 @@ def test_pick_click_ignores_non_data_and_overflow():
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     class _FakeBlock:
         def __init__(self, ri):
@@ -287,7 +294,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
     fake = SimpleNamespace(
         _format_picker_controller=ctrl,
@@ -310,7 +317,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
 def test_format_picker_controller_empty_fallbacks():
     """빈 목록 입력 시 fallback (none/auto) 행이 문자열로 조판되는지 검증."""
     _ensure_qapp()
-    ctrl = FormatPickerOverlay([], [])
+    ctrl = FormatPickerOverlay(variants=[])
 
     assert len(ctrl.video_rows) == 1
     assert ctrl.video_rows[0].id == "none"
@@ -330,7 +337,7 @@ def test_format_picker_controller_selection_and_signals():
     """선택 상태 변경 및 confirm/cancel 시그널 방출 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     confirmed = []
     cancelled = []
@@ -361,7 +368,7 @@ def test_format_picker_controller_keyboard_navigation():
     """키보드 액션 메서드( Tab/Up/Down/Enter/Esc ) 검증."""
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
 
     confirmed = []
     cancelled = []
@@ -406,21 +413,10 @@ def test_format_picker_controller_keyboard_navigation():
     assert cancelled == [True]
 
 
-def test_format_pick_menu_legacy_shim():
-    """레거시 format_pick_menu 함수의 하위 호환 동작 검증."""
-    v_list, a_list = _sample_formats()
-    lines = format_pick_menu(v_list, a_list)
-
-    assert "video formats" in lines
-    assert "audio formats" in lines
-    assert any("616" in line for line in lines)
-    assert any("251" in line for line in lines)
-
-
 def test_format_picker_is_not_qwidget():
     """FormatPickerController는 QWidget이 아니다 (windowModality 등 없음)."""
     _ensure_qapp()
-    ctrl = FormatPickerOverlay(*_sample_formats())
+    ctrl = _ctrl_for(*_sample_formats())
 
     # QWidget 메서드/속성이 없어야 함
     assert not hasattr(ctrl, "windowModality")
@@ -444,7 +440,7 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
-    ctrl = FormatPickerOverlay(v_list, a_list)
+    ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
     fake = SimpleNamespace(
         _format_picker_controller=ctrl,
@@ -1082,7 +1078,8 @@ def test_space_routing_entry_only():
 
     # 포맷 표에선 Space素通り (버튼 키보드 확정 유지).
     ui._format_picker_controller = FormatPickerController(
-        [{"id": "137", "height": 1080}], [])
+        variants=variants_from_lists(
+            [{"id": "137", "height": 1080}], []))
     assert main_module.MainWindow.eventFilter(
         ui, object(), _FakeEvent(Qt.Key.Key_Space)) is False
 

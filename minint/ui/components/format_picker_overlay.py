@@ -134,14 +134,14 @@ def _audio_bitrate_text(value) -> str:
     return f"{br}k"
 
 
-def normalize_video_formats(v_list) -> list:
+def normalize_video_formats(video_rows) -> list:
     """yt-dlp 비디오 포맷 dict -> `FormatRow` 리스트.
 
     빈 입력 시 `id == "none"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
     스토리보드(`sb0`, mhtml — 다운로드 불가)는 표에서 제외한다 (D1).
     """
     rows = []
-    for idx, f in enumerate(v_list or []):
+    for idx, f in enumerate(video_rows or []):
         f = f or {}
         if str(f.get("format_note") or "") == "storyboard" or str(f.get("ext") or "") == "mhtml":
             continue
@@ -176,13 +176,13 @@ def normalize_video_formats(v_list) -> list:
     return rows
 
 
-def normalize_audio_formats(a_list) -> list:
+def normalize_audio_formats(audio_rows) -> list:
     """yt-dlp 오디오 포맷 dict -> `FormatRow` 리스트.
 
     빈 입력 시 `id == "auto"` fallback 행을 반환한다. 원본 dict는 수정하지 않는다.
     """
     rows = []
-    for idx, f in enumerate(a_list or []):
+    for idx, f in enumerate(audio_rows or []):
         f = f or {}
         fid = str(f.get("format_id") or f.get("id") or "?")
         raw_acodec = str(f.get("acodec") or "")
@@ -421,19 +421,18 @@ class FormatPickerController(QObject):
 
     COMPONENT_ID = "format-picker-table"
 
-    def __init__(self, v_list: list, a_list: list, parent=None,
-                 audio_only: bool = False, variants=None) -> None:
-        super().__init__(parent)
-        # [M3b-a] variants 정본 (주어지면 v/a 대신). M3b-b에서 구인자 삭제.
-        if variants is not None:
-            from minint.media.variant import split_variant_dicts
+    def __init__(self, variants=None, parent=None,
+                 audio_only: bool = False) -> None:
+        from minint.media.variant import split_variant_dicts
 
-            v_list, a_list = split_variant_dicts(variants)
+        super().__init__(parent)
+        # [M3b-b] variants 단일 입력 — 듀얼 인자 삭제.
+        video_rows, audio_rows = split_variant_dicts(variants)
         # [A-2] 오디오 전용 모드 — VIDEO열 없이 AUDIO열만. 비디오는 받지
         # 않으므로 v 행을 들고 있어도 표·선택·확정에서 쓰지 않는다.
         self._audio_only = bool(audio_only)
-        self._v_rows = [] if self._audio_only else normalize_video_formats(v_list)
-        self._a_rows = normalize_audio_formats(a_list)
+        self._v_rows = [] if self._audio_only else normalize_video_formats(video_rows)
+        self._a_rows = normalize_audio_formats(audio_rows)
         self._video_index = 0
         self._audio_index = 0
         # 단일열이라 포커스는 오디오 고정 — 좌우 이동 없음.
@@ -505,18 +504,17 @@ class FormatPickerController(QObject):
     def selected_audio_id(self) -> str:
         return self._a_rows[self._audio_index].id if self._a_rows else "auto"
 
-    def update_data(self, v_list: list, a_list: list, variants=None) -> None:
+    def update_data(self, variants=None) -> None:
         """새 분석 세대로 표 데이터를 갈아끼운다 — 선택은 처음으로.
 
         on_analyze_success가 pick 표가 떠 있는 채로 도착했을 때 호출한다.
         옛 표+새 카드의 교차 오염 방지.
         """
-        if variants is not None:
-            from minint.media.variant import split_variant_dicts
+        from minint.media.variant import split_variant_dicts
 
-            v_list, a_list = split_variant_dicts(variants)
-        self._v_rows = [] if self._audio_only else normalize_video_formats(v_list)
-        self._a_rows = normalize_audio_formats(a_list)
+        video_rows, audio_rows = split_variant_dicts(variants)
+        self._v_rows = [] if self._audio_only else normalize_video_formats(video_rows)
+        self._a_rows = normalize_audio_formats(audio_rows)
         self._video_index = 0
         self._audio_index = 0
         self._focus_column = "video"
@@ -730,7 +728,7 @@ class EntryPickerController(FormatPickerController):
     entry_cancelled = Signal()
 
     def __init__(self, entries: list, parent=None, checked=None) -> None:
-        super().__init__([], [], parent)
+        super().__init__(variants=[], parent=parent)
         self._entries = list(entries or [])
         try:
             self._disabled = {i for i, e in enumerate(self._entries)

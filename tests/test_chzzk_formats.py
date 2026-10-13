@@ -8,6 +8,7 @@
 """
 
 import minint.core.chzzk_client as chzzk
+from minint.media.variant import variants_from_lists
 
 
 def _urlopen_manifest(monkeypatch, text):
@@ -248,10 +249,11 @@ def test_combined_controller_tab_is_noop():
     QApplication.instance() or QApplication([])
     v, _a = _combined_rows()
     ctrl = FormatPickerController(
-        [{"format_id": r.id, "height": 1080 if "1080" in r.id else 144,
-          "fps": 60 if "1080" in r.id else 30, "tbr": 100,
-          "vcodec": "avc1", "acodec": "mp4a.40.2",
-          "ext": "mp4", "protocol": "m3u8"} for r in v], [])
+        variants=variants_from_lists(
+            [{"format_id": r.id, "height": 1080 if "1080" in r.id else 144,
+              "fps": 60 if "1080" in r.id else 30, "tbr": 100,
+              "vcodec": "avc1", "acodec": "mp4a.40.2",
+              "ext": "mp4", "protocol": "m3u8"} for r in v], []))
     assert ctrl.is_combined is True
     ctrl.on_tab()
     ctrl.on_right()
@@ -313,10 +315,13 @@ def test_vod_real_audio_wins_over_derived(qapp, monkeypatch):
     w.result_ready.connect(got.append)
     w.run()
     data = got[0]
-    assert [e["id"] for e in data["a_list"]] == ["MP4A02_128"]
-    assert data["a_list"][0]["abr"] == 128
-    assert data["a_list"][0]["asr"] == 48000
-    assert all("muxed_src" not in e for e in data["a_list"])
+    from minint.media.variant import split_variant_dicts
+
+    _rv, ra = split_variant_dicts(data["variants"])
+    assert [e["id"] for e in ra] == ["MP4A02_128"]
+    assert ra[0]["abr"] == 128
+    assert ra[0]["asr"] == 48000
+    assert all("muxed_src" not in e for e in ra)
 
 
 def test_normal_mode_chzzk_picker_is_combined():

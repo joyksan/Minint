@@ -73,7 +73,7 @@ def audio_lang_tag(lang) -> str | None:
     return code if re.fullmatch(r"[a-z]{2,3}", code) else None
 
 
-def keep_original_audio_only(a_list: list) -> list:
+def keep_original_audio_only(audio_rows: list) -> list:
     """오디오 트랙 원본만.
 
     1순위: `language_preference == 10` (yt-dlp 원본 표식).
@@ -83,7 +83,7 @@ def keep_original_audio_only(a_list: list) -> list:
     대시 없는 구형 ID·비숫자 접미사(`251-drc`)는 단일 취급 — 그대로 둔다.
     입력 순서를 유지한다 (정렬 결과 보존).
     """
-    items = list(a_list or [])
+    items = list(audio_rows or [])
     groups: dict = {}
     for item in items:
         fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
@@ -296,7 +296,7 @@ _CARD_WIDTH_FLOORS = {
 }
 
 
-def card_field_widths(v_list: list, a_list: list) -> dict:
+def card_field_widths(video_rows: list, audio_rows: list) -> dict:
     """분석별 카드 열폭 — 목록 전체의 필드별 최대 표시폭 (하한 포함).
 
     [실측 수정 3b] 상수폭(res7·codec4·…)은 `HE-AAC v1`(8자)·`139-drc`(7자)
@@ -306,7 +306,7 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
     """
     widths = dict(_CARD_WIDTH_FLOORS)
     res_w, vc_w, vb_w, ac_w, ab_w, asr_w = (7, 4, 5, 4, 5, 8)
-    for item in v_list or []:
+    for item in video_rows or []:
         try:
             height = int(item.get("height") or 0)
         except (TypeError, ValueError):
@@ -325,7 +325,7 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
         if vac and str(vac).lower() not in ("none", ""):
             ac_w = max(ac_w, _display_width(short_codec(vac)))
         asr_w = max(asr_w, _display_width(_asr_text(_item_asr(item))))
-    for item in a_list or []:
+    for item in audio_rows or []:
         acodec = item.get("acodec")
         if str(acodec or "").lower() in ("none", ""):
             acodec = None
@@ -344,16 +344,16 @@ def card_field_widths(v_list: list, a_list: list) -> dict:
     # ID 구간 — 최장 (v·a) 쌍 + 괄호. 단독도 같은 자릿수로 맞춘다.
     # [표시 단축] 폭은 화면에 나가는 짧은 ID 기준 — 원본은 행 데이터에 산다.
     max_v = max(
-        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in v_list or []] or [0]
+        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in video_rows or []] or [0]
     )
     max_a = max(
-        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in a_list or []] or [0]
+        [_display_width(short_display_id(i.get("format_id") or i.get("id") or "")) for i in audio_rows or []] or [0]
     )
     widths["ids"] = max_v + (1 if max_v and max_a else 0) + max_a + 2
     return widths
 
 
-def split_display_lists(v_list: list, a_list: list, audio_only: bool = False):
+def split_display_lists(video_rows: list, audio_rows: list, audio_only: bool = False):
     """표시용 목록 — 일반 모드에서 합성 파생 오디오는 뺀다.
 
     치지직 합성 진입은 V+A가 한 파일이라 일반 모드 표시는 결합표가 진실이자
@@ -362,13 +362,13 @@ def split_display_lists(v_list: list, a_list: list, audio_only: bool = False):
     게이트는 표시 시점에만 둔다. 폭 산정은 전체 목록 기준(3b 규칙) 유지.
     """
     if audio_only:
-        return v_list, a_list
-    return v_list, [a for a in (a_list or []) if not (a or {}).get("muxed_src")]
+        return video_rows, audio_rows
+    return video_rows, [a for a in (audio_rows or []) if not (a or {}).get("muxed_src")]
 
 
 def format_analysis_card_spans(
-    v_list: list,
-    a_list: list,
+    video_rows: list,
+    audio_rows: list,
     media_kind: str = "",
     availability: str = "",
     widths: dict | None = None,
@@ -395,8 +395,8 @@ def format_analysis_card_spans(
     w["ids"] = 0
     if widths:
         w.update(widths)
-    top_v = v_list[0] if v_list else None
-    top_a = a_list[0] if a_list else None
+    top_v = video_rows[0] if video_rows else None
+    top_a = audio_rows[0] if audio_rows else None
 
     height = int(top_v.get("height") or 0) if top_v else 0
     fps = top_v.get("fps") if top_v else 0
@@ -501,8 +501,8 @@ def format_analysis_card_spans(
 
 
 def format_analysis_card(
-    v_list: list,
-    a_list: list,
+    video_rows: list,
+    audio_rows: list,
     media_kind: str = "",
     availability: str = "",
     audio_only: bool = False,
@@ -511,7 +511,7 @@ def format_analysis_card(
     return "".join(
         text
         for text, _role in format_analysis_card_spans(
-            v_list, a_list, media_kind=media_kind, availability=availability,
+            video_rows, audio_rows, media_kind=media_kind, availability=availability,
             audio_only=audio_only,
         )
     )

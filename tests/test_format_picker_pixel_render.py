@@ -388,12 +388,15 @@ class TestAudioOnlyPicker:
             FormatPickerController,
         )
 
-        # 컨트롤러는 raw dict를 받는다 (내부에서 정규화).
+        # 컨트롤러는 variants를 받는다 (내부에서 정규화).
         v_raw = [{"format_id": "401", "height": 2160, "fps": 60,
                   "vcodec": "av01", "ext": "mp4", "tbr": 9000}]
         a_raw = [{"format_id": "251", "abr": 141, "acodec": "opus",
                   "ext": "webm", "asr": 48000}]
-        ctrl = FormatPickerController(v_raw, a_raw, audio_only=True)
+        from minint.media.variant import variants_from_lists
+
+        ctrl = FormatPickerController(
+            variants=variants_from_lists(v_raw, a_raw), audio_only=True)
         assert ctrl._v_rows == []
         assert ctrl.focus_column == "audio"
         assert ctrl.selected_video_id == ""

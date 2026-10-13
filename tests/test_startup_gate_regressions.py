@@ -21,6 +21,7 @@ from PySide6.QtCore import QCoreApplication
 
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
+from minint.media.variant import variants_from_lists
 from minint.workers.updater import UpdateWorker
 
 # 게이트 하드닝 상수 — 소스와 값이 어긋나면 테스트가 즉시 잡아낸다.
@@ -157,8 +158,7 @@ class _DlFake:
         self.action_bar = SimpleNamespace(url_input=self.url_input)
         self.extracted_data = {
             "info": {"age_limit": 19, "availability": "needs_auth", "is_live": False},
-            "v_list": [],
-            "a_list": [],
+            "variants": variants_from_lists([], []),
         }
         self.cfg = {"pick_format": False}
         self._pending_download = None

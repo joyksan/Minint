@@ -368,7 +368,7 @@ class AnalyzeCoordinator:
         win._disarm_analysis_watchdog()
         win.ctrl._set_analyzing(False)
         win._analysis_failed = True
-        win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        win.extracted_data = {"info": None, "variants": []}
         win._extracted_seq = getattr(win, "_analysis_seq", 0)
 
         # [안내 전용 — 카드 없음] 재시도 버튼이 무의미한 입력·상태
@@ -648,7 +648,7 @@ class AnalyzeCoordinator:
                 if isinstance(ctrl, EntryPickerController):
                     win._close_pick()
                 else:
-                    ctrl.update_data(data.get("v_list", []), data.get("a_list", []))
+                    ctrl.update_data(variants=data.get("variants"))
                     ctrl._data_seq = getattr(win, "_extracted_seq", 0)
             except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
                 pass
@@ -682,7 +682,7 @@ class AnalyzeCoordinator:
                         t.info["audio_only"] = bool(win.cfg.get("audio_only", False))
                     except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
                         pass
-                    t.set_formats(data.get("v_list"), data.get("a_list"))
+                    t.variants = list(data.get("variants") or [])
                     # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
                     try:
                         t.gated = bool(_needs_pot(info))

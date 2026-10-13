@@ -1,4 +1,4 @@
-"""포맷 단일 리스트 원자 (M0 동결, M3a 확장). v_list/a_list 듀얼 삭제 (M3b) 후 유일 경로."""
+"""포맷 단일 리스트 원자 (M0 동결, M3a 확장). M3b-b에서 유일 경로로 확정."""
 from dataclasses import dataclass, field
 
 from minint.media.kinds import MediaKind
@@ -16,14 +16,13 @@ class FormatVariant:
     meta: dict = field(default_factory=dict)  # M4 — 원본 행 참조 (코덱·BR 등)
 
 
-def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
-    """듀얼 → 단일 (M3a) — 순서 보존(v 전량 + a 전량), 내용 무변환.
+def variants_from_lists(video_rows, audio_rows) -> list[FormatVariant]:
+    """듀얼 → 단일 브리지 어댑터 — 분석 방출점·테스트에서 호출.
 
-    렌더·선택은 기존 v/a를 그대로 본다. variants는 M4 렌더·M5 확장의 정본.
-    meta는 원본 dict 참조 (복사 없음 — M3b 삭제 시 유일 출처).
+    순서 보존(v 전량 + a 전량), 내용 무변환. meta는 원본 dict 참조 (복사 없음).
     """
     out: list[FormatVariant] = []
-    for d in list(v_list or []):
+    for d in list(video_rows or []):
         if not isinstance(d, dict):
             continue
         out.append(FormatVariant(
@@ -34,7 +33,7 @@ def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
             sort_keys=(len(out),),
             meta=d,
         ))
-    for d in list(a_list or []):
+    for d in list(audio_rows or []):
         if not isinstance(d, dict):
             continue
         out.append(FormatVariant(

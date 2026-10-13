@@ -23,17 +23,22 @@ def test_chzzk_emission_carries_variants(monkeypatch):
          "url": "https://cdn.example/v1080.mp4", "ext": "mp4",
          "protocol": "https", "vcodec": "H.264", "acodec": "AAC"},
     ]
+    real = {"id": "MP4A02_128", "height": 0, "fps": 0, "bitrate": 128,
+            "abr": 128, "asr": 48000,
+            "url": "https://cdn.example/a.m4a", "ext": "m4a",
+            "protocol": "https", "vcodec": "none", "acodec": "mp4a.40.2"}
     monkeypatch.setattr(
         aw_mod, "analyze_chzzk_vod_api",
-        lambda url: {"title": "t", "formats": muxed})
+        lambda url: {"title": "t", "formats": muxed + [real]})
     got = []
     w = AnalyzeWorker("https://chzzk.naver.com/video/1", cfg={})
     w.result_ready.connect(got.append)
     w.run()
     data = got[0]
     assert "variants" in data
-    rv, ra = split_variant_dicts(data["variants"])
-    assert rv == data["v_list"] and ra == data["a_list"]
+    _rv, ra = split_variant_dicts(data["variants"])
+    assert [e["id"] for e in ra] == ["MP4A02_128"]
+    assert ra[0]["abr"] == 128 and ra[0]["asr"] == 48000
 
 
 def test_overlay_accepts_variants():
@@ -45,9 +50,8 @@ def test_overlay_accepts_variants():
     a = [{"format_id": "140", "abr": 128, "acodec": "mp4a.40.2",
           "ext": "m4a", "protocol": "https"}]
     vs = variants_from_lists(v, a)
-    c1 = FormatPickerController(v, a)
-    c2 = FormatPickerController([], [], variants=vs)
-    assert [(r.id, r.res) for r in c2._v_rows] == [(r.id, r.res) for r in c1._v_rows]
-    assert [(r.id, r.codec) for r in c2._a_rows] == [(r.id, r.codec) for r in c1._a_rows]
-    c2.update_data([], [], variants=vs)
-    assert [(r.id, r.res) for r in c2._v_rows] == [(r.id, r.res) for r in c1._v_rows]
+    c2 = FormatPickerController(variants=vs)
+    assert [r.id for r in c2._v_rows] == ["399"]
+    assert [r.id for r in c2._a_rows] == ["140"]
+    c2.update_data(variants=vs)
+    assert [r.id for r in c2._v_rows] == ["399"]

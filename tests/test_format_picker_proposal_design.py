@@ -155,7 +155,7 @@ def test_console_render_fragment_colors():
 
     QApplication.instance() or QApplication([])
     v_rows, a_rows = _youtube_vod_formats()
-    ctrl = FormatPickerController([], [])
+    ctrl = FormatPickerController(variants=[])
     ctrl._v_rows = v_rows
     ctrl._a_rows = a_rows
     ctrl.video_index = 0

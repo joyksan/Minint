@@ -8,6 +8,7 @@
 
 from PySide6.QtWidgets import QApplication
 
+from minint.media.variant import variants_from_lists
 from minint.ui.components.format_picker_overlay import FormatPickerController
 from minint.ui.log_console import ConciseLogConsole, GridTextEdit
 from minint.ui.theme import LOG_COLOR_ACCENT
@@ -49,7 +50,8 @@ def test_selected_row_is_mint_and_follows_move():
 
 
     QApplication.instance() or QApplication([])
-    ctrl = FormatPickerController(list(_VDICTS), [])
+    ctrl = FormatPickerController(
+        variants=variants_from_lists(list(_VDICTS), []))
     assert ctrl.is_combined is True
     console = ConciseLogConsole(GridTextEdit())
     ctrl.set_console(console)
@@ -103,7 +105,8 @@ def test_dual_mints_each_side_without_bleed():
 
 
     QApplication.instance() or QApplication([])
-    ctrl = FormatPickerController(list(_DUAL_V), list(_DUAL_A))
+    ctrl = FormatPickerController(
+        variants=variants_from_lists(list(_DUAL_V), list(_DUAL_A)))
     assert ctrl.is_combined is False
 
     te = GridTextEdit()
@@ -196,7 +199,8 @@ def test_picker_refresh_preserves_scroll():
          "ext": "mp4", "protocol": "m3u8"}
         for h in range(100, 100 + 40 * 24, 24)
     ]
-    ctrl = FormatPickerController(vdicts, [])
+    ctrl = FormatPickerController(
+        variants=variants_from_lists(vdicts, []))
     ctrl.set_console(console)
     ctrl.video_index = 20
     ctrl.render_to_console()
@@ -219,7 +223,8 @@ def test_keyboard_selection_scrolls_into_view():
          "ext": "mp4", "protocol": "m3u8"}
         for h in range(144, 144 + 40 * 36, 36)
     ]
-    ctrl = FormatPickerController(vdicts, [])
+    ctrl = FormatPickerController(
+        variants=variants_from_lists(vdicts, []))
     assert ctrl.is_combined is True
     ctrl.set_console(console)
     ctrl.render_to_console()

@@ -385,7 +385,9 @@ def _res_label(task: DownloadTask) -> str:
 
     이미 '1080p60'·'720p' 꼴이면 그대로 둔다.
     """
-    v = _pick_format(task.v_list, task.selected_v_id)
+    from minint.media.kinds import MediaKind
+
+    v = _pick_format(_variant_dicts(task, MediaKind.VIDEO), task.selected_v_id)
     if isinstance(v, dict):
         try:
             height = int(float(v.get("height") or 0))
@@ -405,18 +407,12 @@ def _res_label(task: DownloadTask) -> str:
 
 
 def _variant_dicts(task: DownloadTask, kind) -> list:
-    """variants 정본 → 원본 행 (M4). variants가 비어 있으면 v/a 호환 (M3b 삭제).
+    """variants 정본 → 원본 행 (M4). variants가 비어 있으면 빈 목록 (M3b-b).
 
-    meta는 set_formats 시 원본 dict 참조라 내용 동일 — 렌더 무변동.
+    meta는 variants 적재 시 원본 dict 참조라 내용 동일 — 렌더 무변동.
     """
-    rows = [v.meta for v in (getattr(task, "variants", None) or [])
+    return [v.meta for v in (getattr(task, "variants", None) or [])
             if v.kind == kind and isinstance(v.meta, dict)]
-    if rows:
-        return rows
-    from minint.media.kinds import MediaKind
-
-    src = task.v_list if kind == MediaKind.VIDEO else task.a_list
-    return [d for d in (src or []) if isinstance(d, dict)]
 
 
 def _pick_format(
@@ -459,7 +455,7 @@ def _dedup_fmt(fmt: str) -> str:
 
 
 def _resolve_pick_ids(
-    v_list: list | None, a_list: list | None, v_id: str, a_id: str
+    video_rows: list | None, audio_rows: list | None, v_id: str, a_id: str
 ) -> tuple[str, str]:
     """픽 확정 ID 정규화 — 결합형('303+249-drc')을 V/A로 분해한다.
 
@@ -481,8 +477,8 @@ def _resolve_pick_ids(
                     return cand
         return ""
 
-    v_hit = _find(v_list)
-    a_hit = _find(a_list)
+    v_hit = _find(video_rows)
+    a_hit = _find(audio_rows)
     return (v_hit or str(v_id or ""), a_hit or str(a_id or ""))
 
 

@@ -6,6 +6,7 @@
 - 열기→닫기→열기가 성립한다 (확정·취소 모두).
 - 분석 분기에서 preflight 실패 시 보류(_pick_pending)가 남지 않는다.
 """
+from minint.media.variant import variants_from_lists
 
 
 def _window(qapp):
@@ -14,7 +15,7 @@ def _window(qapp):
     win = MainWindow()
     win._startup_completed = True
     win.base_anim_url = "https://youtu.be/abcDEFghijk"
-    win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+    win.extracted_data = {"info": None, "variants": []}
     win._extracted_seq = 1
     return win
 
@@ -22,8 +23,7 @@ def _window(qapp):
 def _with_analysis(win):
     win.extracted_data = {
         "info": {},
-        "v_list": [{"id": "399", "format_id": "399", "height": 1080}],
-        "a_list": [{"id": "251", "format_id": "251"}],
+        "variants": variants_from_lists([{"id": "399", "format_id": "399", "height": 1080}], [{"id": "251", "format_id": "251"}]),
     }
 
 

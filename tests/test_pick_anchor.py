@@ -15,6 +15,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import DownloadTask, TaskState
+from minint.media.variant import variants_from_lists
 from minint.ui.log_console import ConciseLogConsole, GridTextEdit, _MediaRef
 from minint.ui.main_window import MainWindow
 from minint.ui.task_card_console import card_line_id, seed_task_card
@@ -60,8 +61,7 @@ def _close_te(te: GridTextEdit) -> None:
 def _task(url, tid, title="제목"):
     t = DownloadTask(url=url, task_id=tid, state=TaskState.READY)
     t.title = title
-    t.v_list = [{"format_id": "401", "height": 1080, "fps": 60}]
-    t.a_list = [{"format_id": "251", "acodec": "opus"}]
+    t.variants = variants_from_lists([{"format_id": "401", "height": 1080, "fps": 60}], [{"format_id": "251", "acodec": "opus"}])
     return t
 
 
@@ -120,7 +120,7 @@ class TestPickOpensUnderCard:
         try:
             win.action_bar.url_input.setText(ta.url)
             win._pick_targets = [ta.url]
-            win._show_pick_menu({"v_list": ta.v_list, "a_list": ta.a_list})
+            win._show_pick_menu({"variants": ta.variants})
             qapp.processEvents()
             doc = win.console.te.toPlainText()
             ia = doc.index("[sav] [x]")
@@ -143,8 +143,7 @@ class TestTaskListsOpenWithoutSpawn:
         win.base_anim_url = other
         win.extracted_data = {
             "info": {"title": "Other"},
-            "v_list": [{"format_id": "999"}],
-            "a_list": [],
+            "variants": variants_from_lists([{"format_id": "999"}], []),
         }
         t = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
         win.task_manager.add_task(t, auto_start=False)
@@ -293,8 +292,7 @@ class TestPlaylistCard:
         self._analyze(win, url)
         win._show_pick_menu(
             {
-                "v_list": [{"format_id": "401"}],
-                "a_list": [{"format_id": "251"}],
+                "variants": variants_from_lists([{"format_id": "401"}], [{"format_id": "251"}]),
             }
         )
         qapp.processEvents()
@@ -359,8 +357,10 @@ class TestPickerHruleOverlay:
         te.attach_grid()
         console = ConciseLogConsole(te)
         ctrl = FormatPickerController(
-            [{"format_id": "401", "height": 1080, "fps": 60, "vcodec": "av01"}],
-            [{"format_id": "251", "acodec": "opus", "abr": "128k"}],
+            variants=variants_from_lists(
+                [{"format_id": "401", "height": 1080, "fps": 60, "vcodec": "av01"}],
+                [{"format_id": "251", "acodec": "opus", "abr": "128k"}],
+            )
         )
         ctrl.set_console(console)
         ctrl.render_to_console()
@@ -417,7 +417,8 @@ class TestPickerHruleOverlay:
         )
 
         ctrl = FormatPickerController(
-            [{"format_id": "401"}], [{"format_id": "251"}]
+            variants=variants_from_lists(
+                [{"format_id": "401"}], [{"format_id": "251"}])
         )
         assert ctrl.picker_rule_geometry() is None
 
@@ -463,7 +464,7 @@ class TestPickerHruleOverlay:
         try:
             win.action_bar.url_input.setText(t.url)
             win._pick_targets = [t.url]
-            win._show_pick_menu({"v_list": t.v_list, "a_list": t.a_list})
+            win._show_pick_menu({"variants": t.variants})
             qapp.processEvents()
             geo = win.te_concise._grid_overlay.picker_geometry
             assert geo is not None and "row_ids" in geo
@@ -480,11 +481,10 @@ class TestPickTargetsSurviveOpen:
         from minint.ui.task_card_console import seed_task_card
 
         ta = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
-        ta.v_list = [
+        ta.variants = variants_from_lists([
             {"format_id": "401", "height": 2160, "fps": 60, "vcodec": "av01"},
             {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
-        ]
-        ta.a_list = [{"format_id": "251", "acodec": "opus"}]
+        ], [{"format_id": "251", "acodec": "opus"}])
         tb = _task("https://youtu.be/bbb222CCC33", "t_b", "B")
         win.task_manager.add_task(ta, auto_start=False)
         win.task_manager.add_task(tb, auto_start=False)
@@ -1438,10 +1438,10 @@ class TestPickerRevealFromTop:
         win.show()
         qapp.processEvents()
         t = _task("https://youtu.be/aaa111BBB22", "t_fmt", "FMT")
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": f"{401 + i}", "height": 1080 - i * 20, "fps": 60}
             for i in range(30)
-        ]
+        ], [])
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         for i in range(60):

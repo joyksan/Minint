@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import _log_bar
+from minint.media.variant import variants_from_lists
 from minint.ui.task_card_batch import (
     batch_button_zones,
     batch_card_spans,
@@ -76,8 +77,7 @@ class TestSpecCodecs:
         import re
 
         t = _task()
-        t.v_list = [{"format_id": "401", "vcodec": "av01.0.08M.08", "vbr": "2.8M"}]
-        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        t.variants = variants_from_lists([{"format_id": "401", "vcodec": "av01.0.08M.08", "vbr": "2.8M"}], [{"format_id": "251", "acodec": "opus", "abr": "128k"}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -88,10 +88,10 @@ class TestSpecCodecs:
         import re
 
         t = _task()
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "401", "vcodec": "avc1.640028", "vbr": "2.8M"},
             {"format_id": "399", "vcodec": "av01", "vbr": "1.3M"},
-        ]
+        ], [])
         t.selected_v_id = "399"
         t.format_id = ""
         t.vcodec = ""
@@ -102,14 +102,13 @@ class TestSpecCodecs:
 
     def test_selected_ids_win_over_stale_format_id(self) -> None:
         t = _task()
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "401", "vcodec": "av01", "vbr": "2.8M"},
             {"format_id": "303", "vcodec": "avc1", "vbr": "1.3M"},
-        ]
-        t.a_list = [
+        ], [
             {"format_id": "251", "acodec": "opus", "abr": "128k"},
             {"format_id": "249-drc", "acodec": "opus", "abr": "45k"},
-        ]
+        ])
         t.format_id = "401+251"
         t.selected_v_id = "303"
         t.selected_a_id = "249-drc"
@@ -121,8 +120,7 @@ class TestSpecCodecs:
 
     def test_asr_chunk_included(self) -> None:
         t = _task()
-        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}]
-        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}]
+        t.variants = variants_from_lists([{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}], [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -130,11 +128,10 @@ class TestSpecCodecs:
 
     def test_columns_stable_across_selection(self) -> None:
         t = _task()
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "401", "vcodec": "av01", "vbr": "2.8M", "height": 2160, "fps": 60},
             {"format_id": "399", "vcodec": "av01", "vbr": "359k", "height": 720, "fps": 30},
-        ]
-        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}]
+        ], [{"format_id": "251", "acodec": "opus", "abr": "128k", "asr": 48000}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -145,11 +142,10 @@ class TestSpecCodecs:
 
     def test_video_change_keeps_audio_and_id_columns(self) -> None:
         t = _task()
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "401", "vcodec": "av01", "vbr": "12.4M"},
             {"format_id": "399", "vcodec": "vp09", "vbr": "359k"},
-        ]
-        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        ], [{"format_id": "251", "acodec": "opus", "abr": "128k"}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -161,11 +157,10 @@ class TestSpecCodecs:
 
     def test_audio_change_keeps_id_column(self) -> None:
         t = _task()
-        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "12.4M"}]
-        t.a_list = [
+        t.variants = variants_from_lists([{"format_id": "401", "vcodec": "av01", "vbr": "12.4M"}], [
             {"format_id": "251", "acodec": "opus", "abr": "128k"},
             {"format_id": "140", "acodec": "mp4a.40.2", "abr": "64k"},
-        ]
+        ])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -176,8 +171,7 @@ class TestSpecCodecs:
 
     def test_none_codec_dropped(self) -> None:
         t = _task()
-        t.v_list = [{"format_id": "251", "vcodec": "none", "acodec": "opus"}]
-        t.a_list = []
+        t.variants = variants_from_lists([{"format_id": "251", "vcodec": "none", "acodec": "opus"}], [])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -235,8 +229,7 @@ class TestNormBr:
 
     def test_card_l2_normalizes(self) -> None:
         t = _task()
-        t.v_list = [{"format_id": "312", "vcodec": "avc1", "vbr": "5552k"}]
-        t.a_list = [{"format_id": "234", "acodec": "mp4a", "abr": "128k"}]
+        t.variants = variants_from_lists([{"format_id": "312", "vcodec": "avc1", "vbr": "5552k"}], [{"format_id": "234", "acodec": "mp4a", "abr": "128k"}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -261,10 +254,12 @@ class TestResLabel:
         from minint.ui.task_card_text import _res_label
 
         t = _task(resolution="")
-        t.v_list = [{"format_id": "312", "height": 1080, "fps": 60}]
+        t.variants = variants_from_lists(
+            [{"format_id": "312", "height": 1080, "fps": 60}], [])
         assert _res_label(t) == "1080p60"
         t2 = _task(resolution="")
-        t2.v_list = [{"format_id": "311", "height": 720}]
+        t2.variants = variants_from_lists(
+            [{"format_id": "311", "height": 720}], [])
         assert _res_label(t2) == "720p"
 
     def test_canonical_passthrough(self) -> None:
@@ -279,8 +274,7 @@ class TestAudioOnly:
     def test_lead_pink_kind_kept_video_dropped(self) -> None:
         t = _task(kind="VOD", state=TaskState.READY)
         t.info = {"audio_only": True}
-        t.v_list = [{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}]
-        t.a_list = [{"format_id": "251", "acodec": "opus", "abr": "128k"}]
+        t.variants = variants_from_lists([{"format_id": "401", "vcodec": "av01", "vbr": "2.8M"}], [{"format_id": "251", "acodec": "opus", "abr": "128k"}])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""
@@ -423,8 +417,7 @@ class TestNormBrZero:
 class TestDedupFmt:
     def test_combined_single_id(self) -> None:
         t = _task()
-        t.v_list = []
-        t.a_list = []
+        t.variants = variants_from_lists([], [])
         t.vcodec = "H264 5.6M"
         t.acodec = "AAC-LC"
         t.format_id = "hls-1080p+hls-1080p"
@@ -435,8 +428,7 @@ class TestDedupFmt:
     def test_picked_same_id_single(self) -> None:
         t = _task()
         combo = {"format_id": "hls-1080p", "vcodec": "avc1", "acodec": "mp4a"}
-        t.v_list = [combo]
-        t.a_list = [combo]
+        t.variants = variants_from_lists([combo], [combo])
         t.format_id = ""
         t.vcodec = ""
         t.acodec = ""

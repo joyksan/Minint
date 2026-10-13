@@ -476,7 +476,7 @@ class DownloadCoordinator:
             win.ctrl.request_cancel()
             if hasattr(win, "console") and hasattr(win.console, "clear_status_line"):
                 win.console.clear_status_line()
-            win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            win.extracted_data = {"info": None, "variants": []}
             win.base_anim_url = ""
             win._analysis_failed = False
             win.update_ui_state()

@@ -263,9 +263,9 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **M3b-a** variants 방출·흡입 (완료): split helper + 분석 3점 방출 +
   overlay variants 인자 + naming ext 테이블. 신규 실패 0.
   (selected_ids는 YAGNI — M5 소비처와 함께. 다운로드경로는 스칼라라 대상 아님.)
-- [ ] **M3b-b** 소비 이관·삭제: 리더 전량 variants + v/a 키·필드·로컬 삭제.
-  DoD: `grep "v_list\|a_list" minint/` 0건 + pick·다운로드 동일.
-  (확정 2026-10-13: selected_ids는 M5로 이관. M3b-b는 별도 커밋으로 분할.)
+- [x] **M3b-b** 소비 이관·삭제 (완료): 리더 전량 variants + v/a 키·필드·로컬 삭제.
+  `grep "v_list\|a_list" minint/` 0건. 신규 실패 0 (기존 20 유지).
+  selected_ids는 M5로 (YAGNI 확정).
 - [x] **M4** 카드 스키마 구동화 (완료): variants 절단·KIND_ROLE→theme·
   l2 단일 출처·spec/render 계약 + IMAGE 목업. if-video/chzzk 0건 확인.
   V/A pick표는 M3b로 (deferred). 기존 카드 테스트 전량으로 스냅샷 대체.
@@ -635,3 +635,13 @@ uv run ruff check minint/ scripts/ tests/
     → 단일 msg 채널 가공은 TUI/F12/file 전 영향. 분리 필요시 이중 필드 (`tui_msg` 선례).
 32. **Qt+bus 테스트 flush 규칙**: publish 비동기라 `flush()+processEvents()` 후 단언.
     없으면 StopIteration·텍스트 미반영 혼선 (Flaky 오인 금지).
+33. **ctor 시그니처 변경 파손** (EntryPickerController super().__init__ 위치인자):
+    테스트 18건 연쇄 실패. → 변경 시 `super().__init__` + 서브클래스 + 테스트 생성부 전수 grep.
+34. **스크립트 import docstring 함정** (3파일 NameError): docstring 안(0번줄 뒤)에
+    꽂힘. → 삽입 후 AST 파싱 검증 필수.
+35. **read 표시 들여쓰기 오독** (8 vs 실제 4): edit 연속 실패.
+    → `awk RLENGTH`/od 실측 후 수정.
+36. **부하 hang 오진 단축** (pick_lifecycle 전수): 단건 통과·전체 hang을
+    코드 회귀로 단정하고 추적 소모. 통제실험(worktree HEAD 동일상태)도
+    hang → 환경(메모리 고갈·스레드 경합) 확정. HANDOVER 경고를 믿을 것.
+    → 의심 시 worktree 대조 먼저, 코드는 그 다음.

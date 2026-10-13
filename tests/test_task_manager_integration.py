@@ -9,6 +9,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import TaskState
+from minint.media.variant import variants_from_lists
 from minint.ui.main_window import MainWindow
 
 
@@ -98,8 +99,7 @@ class TestActionBarToTaskManagerWiring:
                 "kind": "vod",
                 "format_id": "399+251",
             },
-            "v_list": [],
-            "a_list": [],
+            "variants": variants_from_lists([], []),
         }
         win.action_bar.url_input.setText(target_url)
         win.ctrl._set_analyzing(True)
@@ -127,8 +127,7 @@ class TestActionBarToTaskManagerWiring:
         # 2) 분석 완료 시 메타데이터와 READY 배지 전환
         mock_data = {
             "info": {"title": "싱글 비디오", "uploader": "유튜버", "resolution": "720p", "kind": "vod"},
-            "v_list": [],
-            "a_list": [],
+            "variants": variants_from_lists([], []),
         }
         win.ctrl._set_analyzing(True)
         win.on_analyze_success(mock_data)
@@ -221,11 +220,10 @@ class TestCardActionDispatch:
 
         url = "https://youtu.be/fmt_sync"
         t = DownloadTask(url=url, task_id="t_fmt", state=TaskState.READY)
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "312", "height": 1080, "fps": 60, "vcodec": "avc1"},
             {"format_id": "399", "height": 720, "fps": 30, "vcodec": "av01"},
-        ]
-        t.a_list = [{"format_id": "251", "acodec": "opus"}]
+        ], [{"format_id": "251", "acodec": "opus"}])
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
@@ -246,11 +244,10 @@ class TestCardActionDispatch:
 
         url = "https://youtu.be/fmt_combo"
         t = DownloadTask(url=url, task_id="t_combo", state=TaskState.READY)
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
             {"format_id": "399", "height": 720, "fps": 30, "vcodec": "av01"},
-        ]
-        t.a_list = [{"format_id": "249-drc", "acodec": "opus"}]
+        ], [{"format_id": "249-drc", "acodec": "opus"}])
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
@@ -271,14 +268,13 @@ class TestCardActionDispatch:
 
         url = "https://youtu.be/fmt_live"
         t = DownloadTask(url=url, task_id="t_live", state=TaskState.READY)
-        t.v_list = [
+        t.variants = variants_from_lists([
             {"format_id": "401", "height": 2160, "fps": 60, "vcodec": "av01"},
             {"format_id": "303", "height": 1080, "fps": 60, "vcodec": "avc1"},
-        ]
-        t.a_list = [
+        ], [
             {"format_id": "251", "acodec": "opus"},
             {"format_id": "249-drc", "acodec": "opus"},
-        ]
+        ])
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
@@ -318,8 +314,7 @@ class TestCardActionDispatch:
                     "uploader": "채널",
                     "media_type": "short",
                 },
-                "v_list": [],
-                "a_list": [],
+                "variants": variants_from_lists([], []),
             }
         )
         qapp.processEvents()
@@ -338,8 +333,7 @@ class TestCardActionDispatch:
         win.on_analyze_success(
             {
                 "info": {"title": "라이브", "uploader": "스트리머", "is_live": True},
-                "v_list": [],
-                "a_list": [],
+                "variants": variants_from_lists([], []),
             }
         )
         qapp.processEvents()

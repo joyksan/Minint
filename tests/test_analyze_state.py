@@ -17,6 +17,7 @@ import pytest
 
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
+from minint.media.variant import variants_from_lists
 
 
 class _FakeInput:
@@ -73,8 +74,7 @@ class _FakeMain:
         self.console = _FakeConsole()
         self.extracted_data = {
             "info": {"age_limit": 0, "availability": "public", "is_live": False},
-            "v_list": [],
-            "a_list": [],
+            "variants": variants_from_lists([], []),
             "yt_client": "auto",
         }
         self.cfg = {}
@@ -209,8 +209,7 @@ class _FakeMain:
 def _public_data():
     return {
         "info": {"age_limit": 0, "availability": "public", "is_live": False},
-        "v_list": [],
-        "a_list": [],
+        "variants": variants_from_lists([], []),
         "yt_client": "auto",
     }
 
@@ -271,12 +270,11 @@ def _pick_data():
     """포맷 고르기용 — v_list를 채워 _show_pick_menu가 메뉴 경로를 타게 한다."""
     return {
         "info": {"age_limit": 0, "availability": "public", "is_live": False},
-        "v_list": [
+        "variants": variants_from_lists([
             {"id": "137", "height": 1080, "fps": 30, "tbr": 3000,
              "vcodec": "avc1", "acodec": "mp4a", "proto": "https",
              "ext": "mp4", "label": "1080p H.264"},
-        ],
-        "a_list": [],
+        ], []),
         "yt_client": "auto",
     }
 
@@ -387,11 +385,11 @@ def test_open_table_rebuilds_on_newer_generation():
 
     m.ctrl._set_analyzing(True)
     data2 = _pick_data()
-    data2["v_list"] = [
+    data2["variants"] = variants_from_lists([
         {"id": "399", "height": 1080, "fps": 30, "tbr": 740,
          "vcodec": "av01", "acodec": "none", "proto": "https",
          "ext": "mp4", "label": "1080p AV1"},
-    ]
+    ], [])
     m.on_analyze_success(data2)
     assert [r.id for r in ctrl.video_rows] == ["399"]
     assert getattr(ctrl, "_data_seq", None) == m._extracted_seq
@@ -541,7 +539,7 @@ def test_toggle_download_chains_analysis_if_not_analyzed():
     """미분석 URL인 상태에서 Start(toggle_download) 호출 시 _start_download 대신 run_analysis 체이닝."""
     m = _FakeMain("https://youtu.be/abcDEFghijk")
     # 아직 분석되지 않음
-    m.extracted_data = {"info": None, "v_list": [], "a_list": []}
+    m.extracted_data = {"info": None, "variants": []}
     m.base_anim_url = ""
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
@@ -561,7 +559,7 @@ def test_toggle_download_chains_analysis_if_canceled():
     # ESC로 취소 실행
     main_module.MainWindow._esc_action(m)
 
-    assert m.extracted_data == {"info": None, "v_list": [], "a_list": []}
+    assert m.extracted_data == {"info": None, "variants": []}
     assert m.base_anim_url == ""
     assert m._analysis_failed is False
 
@@ -597,6 +595,6 @@ def test_url_clear_isolates_extracted_data_and_base_url():
 
     m.on_url_changed()
 
-    assert m.extracted_data == {"info": None, "v_list": [], "a_list": []}
+    assert m.extracted_data == {"info": None, "variants": []}
     assert m.base_anim_url == ""
 

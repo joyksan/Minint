@@ -418,7 +418,7 @@ class MainWindow(QMainWindow):
 
         # 다운로드 + 분석 세션 상태/워커는 컨트롤러가 소유 (ctrl.state 단일 참조)
         self.ctrl = MediaController(self)
-        self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self.extracted_data = {"info": None, "variants": []}
         # [세대 가드] 분석 기동마다 +1, 성공 시 extracted에 각인. pick 표·카드는
         # 같은 세대끼리만 섞는다 — 다른 분석 결과를 뒤섞으면 144p 카드에 1080p
         # 선택이 붙는 식의 교차 오염이 난다 (2026-10-07 실측).
@@ -1507,8 +1507,7 @@ class MainWindow(QMainWindow):
                 task.acodec = str(info.get("acodec") or "")
                 task.format_id = str(info.get("format_id") or "")
                 task.info = dict(info)
-                task.set_formats(self.extracted_data.get("v_list"),
-                                 self.extracted_data.get("a_list"))
+                task.variants = list(self.extracted_data.get("variants") or [])
                 try:
                     task.transition_to(TaskState.READY)
                 except InvalidStateTransitionError:
@@ -1752,7 +1751,7 @@ class MainWindow(QMainWindow):
 
         if not text:
             self._last_input_len = 0
-            self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+            self.extracted_data = {"info": None, "variants": []}
             self.base_anim_url = ""
             self._analysis_failed = False
             # [보류 stale 제거] 입력이 비면 POT 보류분은 무효 — 엉뚱한 URL 발화 방지.
@@ -1940,7 +1939,7 @@ class MainWindow(QMainWindow):
         if self._is_url_analyzed(url):
             return
         self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
-        self.extracted_data = {"info": None, "v_list": [], "a_list": []}
+        self.extracted_data = {"info": None, "variants": []}
         self._analysis_failed = False
         # [v3.12.8 BUG-1] 분석 단일 진입점.
         # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
@@ -2342,8 +2341,9 @@ class MainWindow(QMainWindow):
 
         data = self.extracted_data or {}
         info = data.get("info") or {}
-        v_list = data.get("v_list", [])
-        a_list = data.get("a_list", [])
+        from minint.media.variant import split_variant_dicts
+
+        v_rows, a_rows = split_variant_dicts(data.get("variants"))
         uploader = (
             info.get("channel_name")
             or info.get("uploader")
@@ -2419,11 +2419,11 @@ class MainWindow(QMainWindow):
             _audio_mode = bool(self.cfg.get("audio_only", False))
             # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다 —
             # V+A 한 파일이라 결합표가 진실이자 폭 예산이다.
-            _dv, _da = split_display_lists(v_list, a_list, _audio_mode)
+            _dv, _da = split_display_lists(v_rows, a_rows, _audio_mode)
             summary_spans = format_analysis_card_spans(
                 _dv, _da, media_kind=media_kind, availability=availability,
                 # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
-                widths=card_field_widths(v_list, a_list),
+                widths=card_field_widths(v_rows, a_rows),
                 # [A-1] 오디오 전용행 — 설정이 켜져 있으면 비디오를 보여주지 않는다.
                 audio_only=_audio_mode,
             )
@@ -2919,7 +2919,7 @@ class MainWindow(QMainWindow):
         _data = getattr(self, "extracted_data", None) or {}
         _has_pick = bool(
             getattr(self, "base_anim_url", "")
-            and (_data.get("v_list") or _data.get("a_list"))
+            and (_data.get("variants"))
         )
         # [ENTRY] 플리·채널은 v/a가 없어도 entries로 Select 진입.
         _has_entry = bool(
@@ -3436,7 +3436,7 @@ class MainWindow(QMainWindow):
             if data.get("entries"):
                 self._open_entry(data)
             return
-        if not url or not (data.get("v_list") or data.get("a_list")):
+        if not url or not data.get("variants"):
             # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
             # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
             return
@@ -3480,17 +3480,16 @@ class MainWindow(QMainWindow):
                 _t = self._task_matching_url(url)
             except Exception:  # noqa: BLE001 — 매칭 실패 시 기존 경로
                 _t = None
-            if _t is not None and (getattr(_t, "v_list", None) or getattr(_t, "a_list", None)):
+            if _t is not None and getattr(_t, "variants", None):
                 self._pick_targets = [url]
                 self._open_pick({
-                    "v_list": list(_t.v_list or []),
-                    "a_list": list(_t.a_list or []),
+                    "variants": list(_t.variants or []),
                     "info": dict(getattr(_t, "info", None) or {}),
                 })
                 return
         if (
             getattr(self, "base_anim_url", "") == url
-            and (data.get("v_list") or data.get("a_list"))
+            and data.get("variants")
             and not analyzing
         ):
             self._pick_targets = [url]
@@ -3815,10 +3814,11 @@ class MainWindow(QMainWindow):
                 _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
-        v_list = data.get("v_list", [])
-        a_list = data.get("a_list", [])
+        from minint.media.variant import split_variant_dicts
+
+        v_rows, a_rows = split_variant_dicts(data.get("variants"))
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        if not v_list and not a_list:
+        if not v_rows and not a_rows:
             raw_log.raw(
                 "anal",
                 LogEvent(
@@ -3846,7 +3846,7 @@ class MainWindow(QMainWindow):
         if not audio_only:
             from minint.core.media import split_display_lists
 
-            v_list, a_list = split_display_lists(v_list, a_list, False)
+            v_rows, a_rows = split_display_lists(v_rows, a_rows, False)
         if audio_only and platform_tag == "YOUTUBE":
             # [A-3] 판정 기준은 표의 대상 URL — 전역 분석 URL이 아닐 수 있다
             # (카드 목록 우선 오픈 시 다른 세대 URL이다).
@@ -3875,7 +3875,7 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
 
         # 포맷 선택 컨트롤러 생성 및 콘솔에 렌더링
-        ctrl = FormatPickerController(v_list, a_list, audio_only=audio_only)
+        ctrl = FormatPickerController(variants=data.get("variants"), audio_only=audio_only)
         ctrl.set_console(self.console)
         # [카드 앵커] 카드 [fmt]면 해당 카드 4행 아래에 표를 끼운다.
         # 없으면(전역 Format 버튼) 끝 append — 기존 동작 유지.
@@ -4522,8 +4522,10 @@ class MainWindow(QMainWindow):
             if same_target(t.url, first_url):
                 if _resolve_pick_ids is not None:
                     try:
+                        from minint.media.variant import split_variant_dicts
+
                         _rv, _ra = _resolve_pick_ids(
-                            t.v_list, t.a_list, v_id, a_id
+                            *split_variant_dicts(t.variants), v_id, a_id
                         )
                     except Exception:  # noqa: BLE001 — 분해 실패 시 원값
                         _rv, _ra = v_id, a_id
@@ -4560,8 +4562,10 @@ class MainWindow(QMainWindow):
                     for m in members:
                         if _resolve_pick_ids is not None:
                             try:
+                                from minint.media.variant import split_variant_dicts
+
                                 _mrv, _mra = _resolve_pick_ids(
-                                    m.v_list, m.a_list, v_id, a_id
+                                    *split_variant_dicts(m.variants), v_id, a_id
                                 )
                             except Exception:  # noqa: BLE001 — 분해 실패 시 원값
                                 _mrv, _mra = v_id, a_id
@@ -4694,16 +4698,17 @@ class MainWindow(QMainWindow):
         선두 포맷으로 그린다.
         """
         data = getattr(self, "extracted_data", None) or {}
-        v_list = data.get("v_list", [])
-        a_list = data.get("a_list", [])
-        if not (v_list or a_list):
+        from minint.media.variant import split_variant_dicts
+
+        v_rows, a_rows = split_variant_dicts(data.get("variants"))
+        if not (v_rows or a_rows):
             return
         url = getattr(self, "base_anim_url", "") or ""
         v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
-        if (not v_id or v_id == "auto") and v_list:
-            v_id = str(v_list[0].get("format_id") or v_list[0].get("id") or "")
-        if (not a_id or a_id == "auto") and a_list:
-            a_id = str(a_list[0].get("format_id") or a_list[0].get("id") or "")
+        if (not v_id or v_id == "auto") and v_rows:
+            v_id = str(v_rows[0].get("format_id") or v_rows[0].get("id") or "")
+        if (not a_id or a_id == "auto") and a_rows:
+            a_id = str(a_rows[0].get("format_id") or a_rows[0].get("id") or "")
         if not v_id and not a_id:
             return
         platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
@@ -4727,15 +4732,18 @@ class MainWindow(QMainWindow):
         """
         data = self.extracted_data or {}
         info = data.get("info") or {}
-        v_list = [
-            item for item in data.get("v_list", [])
+        from minint.media.variant import split_variant_dicts
+
+        v_rows, a_rows = split_variant_dicts(data.get("variants"))
+        sel_rows = [
+            item for item in v_rows
             if str(item.get("format_id") or item.get("id")) == v_id
         ]
-        a_list = [
-            item for item in data.get("a_list", [])
+        sel_a_rows = [
+            item for item in a_rows
             if str(item.get("format_id") or item.get("id")) == a_id
         ]
-        if not v_list and not a_list:
+        if not sel_rows and not sel_a_rows:
             return
         from minint.core.media import (
             card_field_widths,
@@ -4744,17 +4752,16 @@ class MainWindow(QMainWindow):
         )
 
         # [실측 수정 3b] 폭은 전체 목록에서 — 골라진 1건이 아니라 후보 전체다.
-        full = data.get("v_list", []) or []
-        full_a = data.get("a_list", []) or []
+        full, full_a = v_rows, a_rows
         # [A-1] 수동 선택 확정도 오디오 전용행을 유지한다.
         _audio_mode = bool(self.cfg.get("audio_only", False))
         # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다.
-        v_list, a_list = split_display_lists(v_list, a_list, _audio_mode)
-        if not v_list and not a_list:
+        v_rows, a_rows = split_display_lists(sel_rows, sel_a_rows, _audio_mode)
+        if not v_rows and not a_rows:
             return
         summary_spans = format_analysis_card_spans(
-            v_list,
-            a_list,
+            v_rows,
+            a_rows,
             media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
             availability=str(info.get("availability") or "").strip(),
             widths=card_field_widths(full, full_a),

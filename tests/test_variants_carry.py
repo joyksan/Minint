@@ -28,10 +28,10 @@ def test_adapter_empty_and_junk():
     assert [v.id for v in vs] == ["1"]
 
 
-def test_task_set_formats_dual_write():
+def test_task_variants_carry():
     t = DownloadTask(url="https://youtu.be/x", state=TaskState.QUEUED)
-    t.set_formats(V, A)
-    assert t.v_list == V and t.a_list == A  # 호환 유지
+    t.variants = variants_from_lists(V, A)
     assert len(t.variants) == 3
     assert all(isinstance(v, FormatVariant) for v in t.variants)
     assert t.variants[0].id == "399"
+    assert t.variants[0].meta == V[0]  # 원본 참조

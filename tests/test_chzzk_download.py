@@ -218,11 +218,14 @@ class TestChzzkAudioSplit:
         w.result_ready.connect(got.append)
         w.run()
         data = got[0]
-        assert [e["id"] for e in data["v_list"]] == ["720p", "1080p"]
+        from minint.media.variant import split_variant_dicts
+
+        rv, ra = split_variant_dicts(data["variants"])
+        assert [e["id"] for e in rv] == ["720p", "1080p"]
         # 오디오행은 같은 id, 코덱 facet만 — 비트레이트는 미상이라 비운다.
-        assert [e["id"] for e in data["a_list"]] == ["720p", "1080p"]
-        assert all(e["acodec"] == "AAC" for e in data["a_list"])
-        assert all(not e.get("abr") for e in data["a_list"])
+        assert [e["id"] for e in ra] == ["720p", "1080p"]
+        assert all(e["acodec"] == "AAC" for e in ra)
+        assert all(not e.get("abr") for e in ra)
 
     def test_pick_format_honors_audio_sel(self):
         """오디오 전용이면 a_sel 우선 — 같은 파일에 닿는다."""
@@ -415,8 +418,11 @@ class TestMuxedDisplayGate:
         w.result_ready.connect(got.append)
         w.run()
         data = got[0]
-        assert [e["id"] for e in data["a_list"]] == ["1080p"]
-        assert all(e.get("muxed_src") is True for e in data["a_list"])
+        from minint.media.variant import split_variant_dicts
+
+        _rv, ra = split_variant_dicts(data["variants"])
+        assert [e["id"] for e in ra] == ["1080p"]
+        assert all(e.get("muxed_src") is True for e in ra)
 
     def test_split_display_lists(self):
         from minint.core.media import split_display_lists

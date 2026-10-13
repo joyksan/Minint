@@ -143,15 +143,17 @@ def _is_audio_candidate(fmt) -> bool:
 
 
 def _split_youtube_av(formats, content_type):
-    """yt-dlp 포맷 목록 → (v_list, a_list). run()의 순수 변환부.
+    """yt-dlp 포맷 목록 → (video_rows, audio_rows). run()의 순수 변환부.
+
+    방출점(result_ready)에서 variants로 적재한다. 내부는 dict행 유지.
 
     [LIVE 단일화] YouTube Live는 오디오 분리 없이 단일 컬럼화(Combined Table)로
-    제공되므로 a_list를 생성하지 않는다.
+    제공되므로 오디오행을 생성하지 않는다.
     정렬(U22 코덱 랭크)·원본 유지(U23)·라벨 중복 제거까지 포함한다.
     네트워크·스레드 없이 돌므로 단위 테스트가 직접 본다.
     """
     is_live = str(content_type).upper() == "LIVE"
-    v_list, a_list = [], []
+    video_rows, audio_rows = [], []
 
     # [LIVE 오디오 코덱] 메타데이터에 명시된 오디오 코덱이 있으면 반영하고,
     # 메타데이터에 없거나 unknown이면 임의 추정 없이 정직하게 미상(-)을 유지한다.
@@ -181,7 +183,7 @@ def _split_youtube_av(formats, content_type):
                 eff_acodec = live_acodec or acodec
 
             # 비디오 드롭다운: 비디오 정보만 (오디오 코덱 생략)
-            v_list.append(
+            video_rows.append(
                 {
                     "id": fid,
                     "height": height,
@@ -199,7 +201,7 @@ def _split_youtube_av(formats, content_type):
                 }
             )
         elif not is_live and _is_audio_candidate(f):
-            a_list.append(
+            audio_rows.append(
                 {
                     "id": fid,
                     "abr": int(f.get("abr") or tbr or 0),
@@ -217,7 +219,7 @@ def _split_youtube_av(formats, content_type):
                 }
             )
 
-    v_list.sort(
+    video_rows.sort(
         key=lambda x: (
             x["height"],
             x["fps"],
@@ -230,13 +232,13 @@ def _split_youtube_av(formats, content_type):
     # 비트레이트만 보면 압축 효율이 좋은 코덱이 진다 (실측:
     # 140 129k AAC가 251 128k opus를 이기던 전도). yt-dlp
     # -F도 251을 최상단에 둔다. DRC 패널티는 랭크 안에 있다.
-    a_list.sort(key=audio_quality_key, reverse=True)
+    audio_rows.sort(key=audio_quality_key, reverse=True)
     # [U23] 원본 오디오만 — itag별 최대 접미사 생존.
-    a_list = keep_original_audio_only(a_list)
+    audio_rows = keep_original_audio_only(audio_rows)
 
-    v_list = _dedupe_by_label(v_list)
-    a_list = _dedupe_by_label(a_list)
-    return v_list, a_list
+    video_rows = _dedupe_by_label(video_rows)
+    audio_rows = _dedupe_by_label(audio_rows)
+    return video_rows, audio_rows
 
 
 class AnalyzeWorker(QThread):
@@ -730,8 +732,8 @@ class AnalyzeWorker(QThread):
                     else (analyze_chzzk_live_api(self.target_url) if m_live
                           else analyze_chzzk_vod_api(self.target_url))
                 )
-                v_list = []
-                a_list = []
+                video_rows = []
+                audio_rows = []
                 _derived_a = []
                 for fmt in ch_info.get("formats", []):
                     vcodec = fmt.get("vcodec", "")
@@ -756,7 +758,7 @@ class AnalyzeWorker(QThread):
                         "protocol": fmt.get("protocol") or "https",
                     }
                     if has_v:
-                        v_list.append({
+                        video_rows.append({
                             **base,
                             "label": format_dropdown_label(
                                 {
@@ -788,7 +790,7 @@ class AnalyzeWorker(QThread):
                     if has_a and not has_v:
                         # 오디오 전용 소스만 bitrate가 오디오 것이다.
                         a_row["abr"] = fmt.get("abr", fmt.get("bitrate", 0))
-                        a_list.append(a_row)
+                        audio_rows.append(a_row)
                     elif has_a:
                         # [A-3] 합성(muxed) 진입의 오디오 파생 — 같은 id로
                         # 같은 파일에 닿고 오디오 facet만 carrying한다.
@@ -802,9 +804,9 @@ class AnalyzeWorker(QThread):
                         _derived_a.append(a_row)
                 # [단일 트랙 우선] 진짜 오디오행이 있으면 파생은 버린다 —
                 # 같은 파일 가리키는 중복 선택지가 된다.
-                if not a_list:
-                    a_list = _derived_a
-                if not v_list and not a_list:
+                if not audio_rows:
+                    audio_rows = _derived_a
+                if not video_rows and not audio_rows:
                     # [v3.13.0 BUG-8/27] 원인별로 **분류된 사건**을 보낸다.
                     # 이전엔 사람이 읽을 문장("broadcast ended (CLOSE) - …")을
                     # 보내고 뷰가 그 문자열을 다시 읽어 POT 재시도 여부를
@@ -826,8 +828,8 @@ class AnalyzeWorker(QThread):
                             "chzzk stream fail (cookie)"))
                     return
                 self.result_ready.emit(
-                    {"info": ch_info, "v_list": v_list, "a_list": a_list,
-                     "variants": variants_from_lists(v_list, a_list),
+                    {"info": ch_info,
+                     "variants": variants_from_lists(video_rows, audio_rows),
                      "is_chzzk": True}
                 )
             else:
@@ -929,8 +931,6 @@ class AnalyzeWorker(QThread):
                              "url": e.get("url") or e.get("webpage_url")}
                             for e in entries
                         ],
-                        "v_list": [],
-                        "a_list": [],
                         "variants": [],
                         "expanded": expanded,
                         "total_videos": (
@@ -954,15 +954,13 @@ class AnalyzeWorker(QThread):
                     content_type = detect_content_type(self.target_url, info)
 
                     # [순수 변환] V/A 분할·정렬·유지는 위 헬퍼가 소유한다.
-                    v_list, a_list = _split_youtube_av(
+                    video_rows, audio_rows = _split_youtube_av(
                         info.get("formats", []), content_type)
 
                     self.result_ready.emit(
                         {
                             "info": info,
-                            "v_list": v_list,
-                            "a_list": a_list,
-                            "variants": variants_from_lists(v_list, a_list),
+                            "variants": variants_from_lists(video_rows, audio_rows),
                             "is_chzzk": False,
                         }
                     )

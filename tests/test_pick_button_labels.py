@@ -7,6 +7,7 @@
   확정/취소 후 "Format". 전부 6자라 고정폭이 필요 없다.
 - 선택기 오픈 중 Format 버튼 클릭도 확정(Select)과 같다.
 """
+from minint.media.variant import variants_from_lists
 
 
 def _bar(qapp):
@@ -71,8 +72,7 @@ def test_format_button_click_confirms_while_picking(qapp):
     win.base_anim_url = url
     win.extracted_data = {
         "info": {},
-        "v_list": [{"id": "399", "format_id": "399", "height": 1080}],
-        "a_list": [{"id": "251", "format_id": "251"}],
+        "variants": variants_from_lists([{"id": "399", "format_id": "399", "height": 1080}], [{"id": "251", "format_id": "251"}]),
     }
     win._extracted_seq = 1
     win._on_format_button()

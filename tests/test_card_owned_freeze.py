@@ -19,6 +19,7 @@ import pytest
 from PySide6.QtTest import QTest
 
 from minint.core.task_model import DownloadTask, TaskState
+from minint.media.variant import variants_from_lists
 from minint.pipeline.progress_emitter_service import dl_slot_for_epoch
 from minint.ui.main_window import MainWindow
 
@@ -127,7 +128,7 @@ class TestRedundantAnalysisSkipped:
         win.action_bar.url_input.setText(url)
         win.action_bar._analyze_timer.stop()
         win.base_anim_url = url
-        win.extracted_data = {"info": {"title": "T"}, "v_list": [], "a_list": []}
+        win.extracted_data = {"info": {"title": "T"}, "variants": []}
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
         called: list = []
         monkeypatch.setattr(
@@ -188,8 +189,7 @@ class TestPickMenuClearsStatus:
         try:
             win._show_pick_menu(
                 {
-                    "v_list": [{"format_id": "401", "height": 1080, "fps": 60}],
-                    "a_list": [{"format_id": "251", "acodec": "opus"}],
+                    "variants": variants_from_lists([{"format_id": "401", "height": 1080, "fps": 60}], [{"format_id": "251", "acodec": "opus"}]),
                 }
             )
             _settle(qapp)
@@ -341,8 +341,7 @@ class TestStartFlowLeavesNoStatus:
         win.on_analyze_success(
             {
                 "info": {"title": "VideoTitleX", "uploader": "ChanX"},
-                "v_list": [{"format_id": "401", "height": 1080, "fps": 60}],
-                "a_list": [{"format_id": "251", "acodec": "opus"}],
+                "variants": variants_from_lists([{"format_id": "401", "height": 1080, "fps": 60}], [{"format_id": "251", "acodec": "opus"}]),
             }
         )
         _settle(qapp)

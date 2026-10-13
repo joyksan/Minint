@@ -5,6 +5,7 @@ import pytest
 
 from minint.control.pot_coordinator import _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
+from minint.media.variant import variants_from_lists
 
 
 def _run_gate_success(monkeypatch):
@@ -185,8 +186,7 @@ class TestAnalyzeMarksGated:
         self._analyze(win, url)
         win.on_analyze_success({
             "info": {"title": "T", "age_limit": 18},
-            "v_list": [{"format_id": "399"}],
-            "a_list": [{"format_id": "251"}],
+            "variants": variants_from_lists([{"format_id": "399"}], [{"format_id": "251"}]),
         })
         qapp.processEvents()
         assert win.task_manager.get_task("t_gate").gated is True
@@ -199,8 +199,7 @@ class TestAnalyzeMarksGated:
         self._analyze(win, url)
         win.on_analyze_success({
             "info": {"title": "P"},
-            "v_list": [{"format_id": "401"}],
-            "a_list": [{"format_id": "251"}],
+            "variants": variants_from_lists([{"format_id": "401"}], [{"format_id": "251"}]),
         })
         qapp.processEvents()
         assert win.task_manager.get_task("t_plain").gated is False

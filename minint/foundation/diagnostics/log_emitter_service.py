@@ -150,30 +150,6 @@ def format_target_url(url, max_len=50):
     return format_tree_item("대상", url, branch="└─")
 
 
-def format_pick_menu(v_list, a_list, max_rows=40):
-    """[포맷 직접 고르기] 비디오/오디오 목록을 번호 매긴 선택 메뉴로 변환.
-
-    각 항목 라벨은 v/a 분석 워커가 만든 파이프 컬럼 식이므로
-    앞에 1-based 인덱스만 붙여 출력한다. UX 규칙 — 빈 입력 = 최고 품질,
-    'N' = 비디오 N, 'N.M' = 비디오 N + 오디오 M.
-    """
-    lines = []
-    if v_list:
-        lines.append("video formats")
-        for idx, f in enumerate(v_list[:max_rows], 1):
-            label = f.get("label") or f.get("id") or "?"
-            lines.append(f"  {idx:>2}  {label}")
-        if len(v_list) > max_rows:
-            lines.append(f"  ... {len(v_list) - max_rows} more")
-    if a_list:
-        lines.append("audio formats")
-        for idx, f in enumerate(a_list[:max_rows], 1):
-            label = f.get("label") or f.get("id") or "?"
-            lines.append(f"  {idx:>2}  {label}")
-        if len(a_list) > max_rows:
-            lines.append(f"  ... {len(a_list) - max_rows} more")
-    return lines
-
 ### ──────────────────────────────────────────────────────────────
 ### TAG 어휘 — TUI 단일 컬럼 표시명 + 브랜드 역할 (2026-10-09)
 ### ──────────────────────────────────────────────────────────────
