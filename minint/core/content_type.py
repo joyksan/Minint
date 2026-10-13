@@ -155,3 +155,29 @@ def detect_log_content_kind(url: str, info: dict | None = None) -> str:
         return "live"
 
     return "video"
+
+
+def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
+    """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
+
+    [v3.13.0] yt-dlp가 준 media_type/is_live 플래그를 **처음으로 화면에** 노출한다.
+    예전엔 이 정보가 classification(다운로드 라우팅)에만 쓰이고 로그는
+    'analyzing...' + '[public]'뿐이었다. 판정 로직을 또 만들지 않고
+    detect_log_content_kind()에 info를 넘겨 **기존 SSOT를 그대로 재사용**한다.
+
+    [왜 종료 줄에서만 가능한가]
+    run_analysis()은 추출 **직전**에 'analyzing...'을 찍으므로 이 시점에 info는
+    없다. 판별은 extract_info()가 끝난 뒤에야 확정된다.
+
+    [표기 규칙] 화면 폭을 아끼고 또렷하게:
+      playlist/channel → 개수를 첫 줄에 이미 보여주므로 여기선 생략
+      vod/shorts/live/clip → 그대로 (사용자가 아는 단어)
+    """
+    kind = detect_log_content_kind(url, info)
+    if kind in ("playlist", "channel"):
+        return ""          # 첫 줄에 " (43 playlists)" 로 이미 표현된다
+    if kind == "video":
+        # [폴백 없음] 판별 근거가 없으면 'video'는 없는 정보를 지어내는 값이다
+        # (dl_platform "폴백 없음" 계약). 영역을 넓혀 아는 단어만 남긴다.
+        return "vod" if not data.get("is_playlist") else ""
+    return kind

@@ -36,7 +36,7 @@ from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
 from minint.core import config
-from minint.core.content_type import detect_log_content_kind
+from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
 from minint.core.diagnostics import (
     error_log_handler as log_error,
 )
@@ -175,32 +175,6 @@ def _playlist_second_line(data: dict) -> str:
             dur = f"≈{dur}"
         return f"▪ {dur} · {comp}"
     return f"▪ {comp}"
-
-
-def _media_kind_for_display(url: str, info: dict, data: dict) -> str:
-    """ANAL 마감 줄(scope=AVAIL)에 찍을 미디어 종류 표기 (SSOT 위임).
-
-    [v3.13.0] yt-dlp가 준 media_type/is_live 플래그를 **처음으로 화면에** 노출한다.
-    예전엔 이 정보가 classification(다운로드 라우팅)에만 쓰이고 로그는
-    'analyzing...' + '[public]'뿐이었다. 판정 로직을 또 만들지 않고
-    detect_log_content_kind()에 info를 넘겨 **기존 SSOT를 그대로 재사용**한다.
-
-    [왜 종료 줄에서만 가능한가]
-    run_analysis()은 추출 **직전**에 'analyzing...'을 찍으므로 이 시점에 info는
-    없다. 판별은 extract_info()가 끝난 뒤에야 확정된다.
-
-    [표기 규칙] 화면 폭을 아끼고 또렷하게:
-      playlist/channel → 개수를 첫 줄에 이미 보여주므로 여기선 생략
-      vod/shorts/live/clip → 그대로 (사용자가 아는 단어)
-    """
-    kind = detect_log_content_kind(url, info)
-    if kind in ("playlist", "channel"):
-        return ""          # 첫 줄에 " (43 playlists)" 로 이미 표현된다
-    if kind == "video":
-        # [폴백 없음] 판별 근거가 없으면 'video'는 없는 정보를 지어내는 값이다
-        # (dl_platform "폴백 없음" 계약). 영역을 넓혀 아는 단어만 남긴다.
-        return "vod" if not data.get("is_playlist") else ""
-    return kind
 
 
 def _entry_title(e: dict) -> str:
@@ -3233,241 +3207,12 @@ class MainWindow(QMainWindow):
         return not bool(self.action_bar.url_input.text().strip())
 
     def on_analyze_success(self, data):
-        if self._is_stale_analyze_signal():
-            return
-        self._disarm_analysis_watchdog()
-        self.ctrl._set_analyzing(False)
-        # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
-        self._analysis_failed = False
-        self.extracted_data = data
-        self._extracted_seq = getattr(self, "_analysis_seq", 0)
-        # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
-        #
-        # [근본] POT 게이트 진단(is_status=True)이 analyzing 자리를 선점해
-        # 마감 라인이 덮어쓸 자리를 빼앗았다. 그 진단 라인을 F12로 격리
-        # (BUG-12)했으므로 이제 마감 라인이 그 자리를 온전히 차지한다.
-        #
-        # [결과 — 사용자가 요구한 최종 형태 v4.0.0 카드 단일화]
-        #   [ANAL RUN analyzing shorts...]      ← 분석 중(상태 줄)
-        #   (태스크 카드 4줄)                   ← analyzing 자리를 이어받는다
-        #   (개행)                              ← 큐 경계
-        # 분석이 끝나면 진행 중 문구는 카드 시드가 치운다. 구 2줄 분석
-        # 카드(제목·스펙)는 TUI에 찍지 않고 F12 감사로그로만 남긴다.
-        if data.get("is_playlist"):
-            self.stop_analysis_anim()
-            # [목록 카드] 목록 분석도 4줄 카드로 완성한다 — 침묵 금지.
-            # ENTRY 표는 자동 전개하지 않는다 (58줄 덤프 대신 카드가 표지다).
-            # 멤버 선택은 카드 [lst]/Select에서 연다. formats intent 보류는
-            # 여기서 해소한다 (목록에 포맷 표는 없다).
-            self._pick_pending = False
-            if hasattr(self, "task_manager"):
-                url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
-                info = data.get("info") or {}
-                entries = list(data.get("entries") or [])
-                expanded = dict(data.get("expanded") or {})
-                try:
-                    from minint.core.url_normalizer import (
-                        is_playlist_url,
-                        page_identity_key,
-                        page_tab_kind,
-                        youtube_playlist_id,
-                    )
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-                    _is_pl = is_playlist_url(url)
-                except Exception:  # noqa: BLE001
-                    _is_pl = False
-                kind = "playlist" if _is_pl else "page"
-                try:
-                    tab = "" if _is_pl else page_tab_kind(url)
-                except Exception:  # noqa: BLE001
-                    tab = ""
-                # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
-                try:
-                    for t in list(self.task_manager.list_tasks()):
-                        if not t.url or not url:
-                            continue
-                        if same_target(t.url, url):
-                            self.task_manager.remove_task(t.task_id)
-                except Exception:  # noqa: BLE001, S110
-                    pass
-                # [중복 배치 방지] 같은 목록 ID·페이지 키는 새로 만들지 않는다.
-                try:
-                    _dup = None
-                    if _is_pl:
-                        try:
-                            _pid = youtube_playlist_id(url)
-                        except Exception:  # noqa: BLE001 — ID 실패 시 중복 검사 스킵
-                            _pid = ""
-                        if _pid:
-                            for _b in list(self.task_manager._batches.values()):
-                                if getattr(_b, "kind", "") != "playlist":
-                                    continue
-                                try:
-                                    _bpid = youtube_playlist_id(
-                                        getattr(_b, "source_url", "") or "")
-                                except Exception:  # noqa: BLE001 — ID 실패 무시
-                                    _bpid = ""
-                                if _bpid and _bpid == _pid:
-                                    _dup = _b
-                                    break
-                    else:
-                        try:
-                            _pkey = page_identity_key(url)
-                        except Exception:  # noqa: BLE001 — 키 실패 시 스킵
-                            _pkey = ""
-                        if _pkey:
-                            for _b in list(self.task_manager._batches.values()):
-                                if getattr(_b, "kind", "") != "page":
-                                    continue
-                                try:
-                                    _bkey = page_identity_key(
-                                        getattr(_b, "source_url", "") or "")
-                                except Exception:  # noqa: BLE001 — 키 실패 무시
-                                    _bkey = ""
-                                if _bkey and _bkey == _pkey:
-                                    _dup = _b
-                                    break
-                    if _dup is not None:
-                        self.update_ui_state()
-                        return
-                except Exception:  # noqa: BLE001, S110 — 검사 실패 시 생성 계속
-                    pass
-                title = str(info.get("title") or data.get("title") or url)
-                try:
-                    platform = str(
-                        self._platform_of_url(url)
-                        if hasattr(self, "_platform_of_url")
-                        else ""
-                    )
-                except Exception:  # noqa: BLE001
-                    platform = ""
-                # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
-                try:
-                    for t in list(self.task_manager.list_tasks()):
-                        if not t.url or not url:
-                            continue
-                        if same_target(t.url, url):
-                            self.task_manager.remove_task(t.task_id)
-                except Exception:  # noqa: BLE001, S110
-                    pass
-                # [목록 배치 헤드] 멤버 없이 배치만 — 표시 SSOT.
-                # 멤버 태스크는 다운로드 기동 때 만든다.
-                try:
-                    from minint.ui.task_card_console import seed_batch_card
-
-                    bid = self.task_manager.create_batch(
-                        [],
-                        title=title,
-                        source_url=url,
-                        kind=kind,
-                        platform=platform,
-                        page_tab=tab,
-                        entries=entries,
-                        expanded=expanded,
-                        selected=[],
-                    )
-                    batch = self.task_manager.get_batch(bid)
-                    if batch is not None:
-                        seed_batch_card(self.console, batch, [])
-                except Exception:  # noqa: BLE001, S110
-                    pass
-            self.update_ui_state()
-            return
-        if getattr(self, "_pick_pending", False):
-            self._pick_pending = False
-            self._open_pick(data)
-            self.update_ui_state()
-            return
-        # [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
-        # 새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
-        # ENTRY 표는 갈아끼울 스펙이 없어 닫는다 (확정분은 seq 가드가 버린다).
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is not None:
-            try:
-                from minint.ui.components.format_picker_overlay import (
-                    EntryPickerController,
-                )
-
-                if isinstance(ctrl, EntryPickerController):
-                    self._close_pick()
-                else:
-                    ctrl.update_data(data.get("v_list", []), data.get("a_list", []))
-                    ctrl._data_seq = getattr(self, "_extracted_seq", 0)
-            except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
-                pass
-        self.stop_analysis_anim()
-        self._ensure_pot_for_info(data.get("info"))
-        self.update_ui_state()
-
-        # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이
-        if hasattr(self, "task_manager"):
-            url = getattr(self, "base_anim_url", "") or self.action_bar.url_input.text().strip()
-            info = data.get("info") or {}
-            for t in self.task_manager.list_tasks():
-                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
-                if not t.url or not url:
-                    continue
-                if same_target(t.url, url):
-                    t.title = str(info.get("title") or t.title or "")
-                    t.author = str(info.get("uploader") or t.author or "")
-                    t.platform = str(
-                        self._platform_of_url(url)
-                        if hasattr(self, "_platform_of_url")
-                        else (t.platform or "")
-                    )
-                    t.resolution = str(info.get("resolution") or t.resolution or "")
-                    # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
-                    # _media_kind_for_display가 info 플래그→labs 순으로 판정한다.
-                    t.kind = _media_kind_for_display(url, info, data) or t.kind or ""
-                    t.format_id = str(info.get("format_id") or t.format_id or "")
-                    t.info = dict(info)
-                    try:
-                        t.info["audio_only"] = bool(self.cfg.get("audio_only", False))
-                    except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                        pass
-                    t.v_list = list(data.get("v_list") or [])
-                    t.a_list = list(data.get("a_list") or [])
-                    # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
-                    try:
-                        t.gated = bool(_needs_pot(info))
-                        # 시드 시점에 게이트가 안 끝났으면 카드 L3가 probing을
-                        # 말한다 (plain ready 성급 표기 방지).
-                        t.pot_wait = bool(
-                            t.gated
-                            and hasattr(self, "_pot_manager")
-                            and self._pot_manager is not None
-                            and not self._pot_manager.is_ready()
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
-                        pass
-                    # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
-                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
-                        try:
-                            t.transition_to(TaskState.READY)
-                        except InvalidStateTransitionError:
-                            t.state = TaskState.READY
-                        self.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
-                    # 묵은 실패 요약줄이 있으면 치운다 — 성공이 덮은 자리다
-                    try:
-                        clear_slot = getattr(self.console, "clear_component", None)
-                        if callable(clear_slot):
-                            clear_slot(f"analfail_{t.task_id}")
-                    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                        pass
-                    # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
-                    # [순서 보장] F12 감사줄은 버스 큐(QueuedConnection)에 대기 중이라
-                    # 직접 append하면 새치기한다. singleShot(0)으로 큐를 비운 뒤
-                    # 시드한다 — 카드가 analyzing 상태줄 자리를 잇는다.
-                    try:
-                        from PySide6.QtCore import QTimer
-
-                        _tid = t.task_id
-                        QTimer.singleShot(
-                            0, lambda _tid=_tid: self._seed_task_card_later(_tid)
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-                        pass
-
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.on_analyze_success(data)
     def _seed_task_card_later(self, task_id: str) -> None:
         """지연 카드 시드 — singleShot(0)에서 호출된다.
 
@@ -3488,6 +3233,7 @@ class MainWindow(QMainWindow):
 
             coord = self.analyze_coord = AnalyzeCoordinator(self)
         return coord.on_analyze_error(err)
+
     def _retry_deps(self):
         """[v3.8.1] deps 에러 시 ENTER로 재시도 — 에러 상태 초기화 후 재시도."""
         # 에러 상태 초기화
