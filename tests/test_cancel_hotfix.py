@@ -94,6 +94,7 @@ def test_logger_percent_tick_skips_f12():
 def test_abort_logs_once_on_repeat_press():
     """[P7 개정] 취소 피드백은 바 슬롯 1회 — 새 줄 없음, 연타 무음."""
     import minint.ui.main_window as main_module
+    from minint.control.download_coordinator import DownloadCoordinator
 
     state = {"canceled": False}
     fake_ctrl = SimpleNamespace(
@@ -109,6 +110,7 @@ def test_abort_logs_once_on_repeat_press():
         append_concise_log=lambda *a, **k: (_ for _ in ()).throw(
             AssertionError("새 줄 금지")),
     )
+    fake.download_coord = DownloadCoordinator(fake)
     seen = []
     orig = main_module.raw_log.raw
     main_module.raw_log.raw = lambda *a, **k: seen.append((a, k))

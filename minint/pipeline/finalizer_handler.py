@@ -11,7 +11,6 @@ import os
 import re
 
 from minint.core.diagnostics import raw_log_handler as raw_log
-from minint.core.diagnostics.error_log_handler import AnalysisError
 from minint.core.diagnostics.log_event import LogEvent
 from minint.core.site_detector import platform_of_ctx
 from minint.pipeline.progress_emitter_service import (
@@ -141,17 +140,20 @@ def format_live_session_summary(
     return f"{prefix} ({' '.join(parts)})"
 
 
-def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, notify=True):
-    """완료 요약을 기록한다.
+def _with_title(ctx, title, state: str) -> str:
+    """제목 부착 결론 — 멀티면 제목을 붙인다 (R-5b)."""
+    from minint.pipeline.progress_emitter_service import (
+        _is_multi as _pe_is_multi,
+    )
 
-    워커는 notify=False로 호출하고 자체 finally에서 종료 신호를 발행한다.
-    notify=True는 기존 직접 호출자의 정상 마감 통지 호환용이다.
-    
-    Args:
-        skip_targets: List[Tuple[url, skip_reason]] - 스킵된 항목들 (선택적)
-    """
-    fail_count = len(failed_targets)
-    skip_count = len(skip_targets) if skip_targets else 0
+    if title and _pe_is_multi(ctx):
+        return f"{title} · {state}"
+    return state
+
+
+def _report_failed_targets(ctx, total, failed_targets) -> None:
+    """실패 기록 (R-5b) — failed_urls.txt + 미보고분 F12 1줄씩."""
+    from minint.core.diagnostics.error_log_handler import AnalysisError
 
     if ctx.state["canceled"] and ctx.live_partially_saved:
         ctx.live_partially_saved = False
@@ -200,6 +202,216 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
                 to_tui=False,
             )
 
+
+def _snapshot_bar_state(ctx) -> dict:
+    """바 스냅샷 (R-5b) — 동결 %·속도·제목·라이브 여부."""
+    try:
+        _last_pct = float(getattr(ctx, "_last_pct", 0.0) or 0.0)
+    except Exception:  # noqa: BLE001 — 기록 실패 시 0으로 동결
+        _last_pct = 0.0
+    _last_pct = max(0.0, min(_last_pct, 100.0))
+    try:
+        _speed = str(getattr(ctx, "_last_speed", "") or "")
+    except Exception:  # noqa: BLE001 — 속도 실패 시 빈칸
+        _speed = ""
+    try:
+        _title = str(getattr(ctx, "_last_title", "") or "")
+    except Exception:  # noqa: BLE001 — 제목 실패 시 상태만
+        _title = ""
+    # [라이브 분기] 분모 없는 펄스 슬롯에 pct 동결을 쏘면 펄스가
+    # pct 바로 덮여 재시작 근거가 사라진다 — 바운스를 살리고 msg만 바꾼다.
+    # _live_tick_step 기본값이 0이므로 유무가 아니라 양수·힌트로 본다.
+    try:
+        _live_steps = int(getattr(ctx, "_live_tick_step", 0) or 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 VOD로
+        _live_steps = 0
+    return {
+        "pct": _last_pct,
+        "frac": _last_pct / 100.0,
+        "speed": _speed,
+        "title": _title,
+        "live": bool(
+            getattr(ctx, "is_live_hint", False) or _live_steps > 0),
+    }
+
+
+def _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
+                            skip_targets, success_count, http_code) -> None:
+    """터미널 슬롯 동결 (R-5b) — 취소/일시중지/실패/스킵 4분기.
+
+    바는 그 시점 %에 멈추고 msg만 상태를 말한다. 성공이면 finished 틱이
+    이미 슬롯에 있어 손대지 않는다.
+    """
+    _last_pct = snap["pct"]
+    _frac = snap["frac"]
+    _speed = snap["speed"]
+    _title = snap["title"]
+    _is_live = snap["live"]
+    try:
+        _st = ctx.state
+        _paused = bool(_st.get("paused")
+                       if isinstance(_st, dict)
+                       else getattr(_st, "paused", False))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 일시중지 아님
+        _paused = False
+    if ctx.state["canceled"]:
+        # [취소 동결] 즉시 피드백(abort_download)이 이미 같은 슬롯을
+        # 갱신했으면 멱등 덮기, 없으면 여기서 보증한다.
+        if _is_live:
+            from minint.pipeline.live_recorder_handler import (
+                _live_abort_event,
+            )
+
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            _ab = _live_abort_event(ctx, _rate)
+        else:
+            _ab = emit_dl(
+                status="ABORT",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title(ctx, _title, "user canceled"),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+                is_error=True,
+            )
+            _ab.is_continuation = True
+        raw_log.raw(
+            "dl", _ab, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
+    elif _paused:
+        # [일시중지 동결] 취소와 같은 자리지만 중립으로 멈춘다 — .part가
+        # 남아 있어 재시작이 중단점에서 이어받는다. live+paused는 UI에서
+        # abort로 우회하므로 올 수 없지만, 와도 펄스를 살린다 (안전측).
+        if _is_live:
+            from minint.core.diagnostics.log_emitter_service import (
+                _log_speed,
+                make_bouncing_bar,
+            )
+
+            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+            _bar = make_bouncing_bar(_step)
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            from minint.core.media import format_bytes as _fb
+
+            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
+            _pz = emit_dl(
+                status="RUN",
+                scope=platform_of_ctx(ctx),
+                speed="",
+                stage="LIVE",
+                msg=f"{_bar} · {_spd} · paused",
+                is_status=True,
+            )
+            _pz.is_continuation = True
+        else:
+            _pz = emit_dl(
+                status="RUN",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title(ctx, _title, "paused"),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+            )
+            _pz.is_continuation = True
+        raw_log.raw(
+            "dl", _pz, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
+    elif fail_count > 0:
+        # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
+        # (403·WinError 10060 등). F12 원문은 위 FAIL줄이 맡는다.
+        # [HTTP 상태 우선] 전부가 HTTP 에러면 `http error NNN (check F12)` —
+        # 추측 요약(봇 차단 등)보다 측정값이 정직하다.
+        if http_code:
+            _summary = f"http error {http_code} (check F12)"
+        else:
+            try:
+                _summary = failed_targets[0][1].summary()
+            except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
+                _summary = "error"
+        if _is_live:
+            from minint.core.diagnostics.log_emitter_service import (
+                _log_speed,
+                make_bouncing_bar,
+            )
+
+            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+            _bar = make_bouncing_bar(_step)
+            try:
+                _rate = ctx.speed_win.speed()
+            except Exception:  # noqa: BLE001 — 속도 실패 시 0
+                _rate = 0.0
+            from minint.core.media import format_bytes as _fb
+
+            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
+            _er = emit_dl(
+                status="FAIL",
+                scope=platform_of_ctx(ctx),
+                speed="",
+                stage="LIVE",
+                msg=f"{_bar} · {_spd} · {_summary}",
+                is_status=True,
+                is_error=True,
+            )
+            _er.is_continuation = True
+        else:
+            _er = emit_dl(
+                status="FAIL",
+                scope=platform_of_ctx(ctx),
+                msg=_with_title(ctx, _title, _summary),
+                speed=_speed,
+                pct=_last_pct,
+                bar_frac=_frac,
+                is_status=True,
+                is_error=True,
+            )
+            _er.is_continuation = True
+        raw_log.raw(
+            "dl", _er, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
+    elif (skip_targets and success_count == 0 and not _is_live):
+        # [스킵 동결] 전부 스킵이면 바도 스킵 상태를 말한다. 0% 시드 그대로
+        # "downloading..."이 남으면 받은 것도 없는데 진행 중인 것처럼 보인다.
+        # 일부 성공+스킵은 마지막 틱이 말하고 결론이 셈한다 (덮지 않음).
+        _sk = emit_dl(
+            status="SKIP",
+            scope=platform_of_ctx(ctx),
+            msg="skip (already downloaded)",
+            speed=_speed,
+            pct=_last_pct,
+            bar_frac=_frac,
+            is_status=True,
+        )
+        _sk.is_continuation = True
+        raw_log.raw(
+            "dl", _sk, to_tui=True,
+            component_id=dl_slot(ctx), is_progress=True,
+        )
+
+def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, notify=True):
+    """완료 요약을 기록한다.
+
+    워커는 notify=False로 호출하고 자체 finally에서 종료 신호를 발행한다.
+    notify=True는 기존 직접 호출자의 정상 마감 통지 호환용이다.
+    
+    Args:
+        skip_targets: List[Tuple[url, skip_reason]] - 스킵된 항목들 (선택적)
+    """
+    fail_count = len(failed_targets)
+    skip_count = len(skip_targets) if skip_targets else 0
+
+    _report_failed_targets(ctx, total, failed_targets)
+
     # 결론: 취소→ABORT, 일시중지→RUN(중립 동결), 실패 있음→FAIL, 그 외→DONE.
     # 취소가 set이면 취소가 이긴다 (파괴 의도 우선 — hook과 동일).
     if ctx.state["canceled"]:
@@ -247,184 +459,15 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # 슬롯을 0부터 다시 갱신하므로 살려두어야 한다 (사용자 확정).
     # close_slot 제거 — 다음 시드가 옛 줄을 고치던 회귀와 반대로,
     # 제거하면 재시작 근거(동결 바)가 사라진다. 유지는 곧 재사용이다.
-    from minint.pipeline.progress_emitter_service import (
-        _is_multi as _pe_is_multi,
-    )
+    snap = _snapshot_bar_state(ctx)
+    _last_pct = snap["pct"]
+    _frac = snap["frac"]
+    _speed = snap["speed"]
+    _title = snap["title"]
+    _is_live = snap["live"]
 
-    try:
-        _last_pct = float(getattr(ctx, "_last_pct", 0.0) or 0.0)
-    except Exception:  # noqa: BLE001 — 기록 실패 시 0으로 동결
-        _last_pct = 0.0
-    _last_pct = max(0.0, min(_last_pct, 100.0))
-    _frac = _last_pct / 100.0
-    try:
-        _speed = str(getattr(ctx, "_last_speed", "") or "")
-    except Exception:  # noqa: BLE001 — 속도 실패 시 빈칸
-        _speed = ""
-    try:
-        _title = str(getattr(ctx, "_last_title", "") or "")
-    except Exception:  # noqa: BLE001 — 제목 실패 시 상태만
-        _title = ""
-
-    def _with_title(state: str) -> str:
-        if _title and _pe_is_multi(ctx):
-            return f"{_title} · {state}"
-        return state
-
-    # [라이브 분기] 분모 없는 펄스 슬롯에 pct 동결을 쏘면 펄스가
-    # pct 바로 덮여 재시작 근거가 사라진다 — 바운스를 살리고 msg만 바꾼다.
-    # _live_tick_step 기본값이 0이므로 유무가 아니라 양수·힌트로 본다.
-    try:
-        _live_steps = int(getattr(ctx, "_live_tick_step", 0) or 0)
-    except Exception:  # noqa: BLE001 — 판정 실패 시 VOD로
-        _live_steps = 0
-    _is_live = bool(
-        getattr(ctx, "is_live_hint", False) or _live_steps > 0
-    )
-
-    if ctx.state["canceled"]:
-        # [취소 동결] 즉시 피드백(abort_download)이 이미 같은 슬롯을
-        # 갱신했으면 멱등 덮기, 없으면 여기서 보증한다.
-        if _is_live:
-            from minint.pipeline.live_recorder_handler import (
-                _live_abort_event,
-            )
-
-            try:
-                _rate = ctx.speed_win.speed()
-            except Exception:  # noqa: BLE001 — 속도 실패 시 0
-                _rate = 0.0
-            _ab = _live_abort_event(ctx, _rate)
-        else:
-            _ab = emit_dl(
-                status="ABORT",
-                scope=platform_of_ctx(ctx),
-                msg=_with_title("user canceled"),
-                speed=_speed,
-                pct=_last_pct,
-                bar_frac=_frac,
-                is_status=True,
-                is_error=True,
-            )
-            _ab.is_continuation = True
-        raw_log.raw(
-            "dl", _ab, to_tui=True,
-            component_id=dl_slot(ctx), is_progress=True,
-        )
-    elif _paused:
-        # [일시중지 동결] 취소와 같은 자리지만 중립으로 멈춘다 — .part가
-        # 남아 있어 재시작이 중단점에서 이어받는다. live+paused는 UI에서
-        # abort로 우회하므로 올 수 없지만, 와도 펄스를 살린다 (안전측).
-        if _is_live:
-            from minint.core.diagnostics.log_emitter_service import (
-                _log_speed,
-                make_bouncing_bar,
-            )
-
-            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
-            _bar = make_bouncing_bar(_step)
-            try:
-                _rate = ctx.speed_win.speed()
-            except Exception:  # noqa: BLE001 — 속도 실패 시 0
-                _rate = 0.0
-            from minint.core.media import format_bytes as _fb
-
-            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
-            _pz = emit_dl(
-                status="RUN",
-                scope=platform_of_ctx(ctx),
-                speed="",
-                stage="LIVE",
-                msg=f"{_bar} · {_spd} · paused",
-                is_status=True,
-            )
-            _pz.is_continuation = True
-        else:
-            _pz = emit_dl(
-                status="RUN",
-                scope=platform_of_ctx(ctx),
-                msg=_with_title("paused"),
-                speed=_speed,
-                pct=_last_pct,
-                bar_frac=_frac,
-                is_status=True,
-            )
-            _pz.is_continuation = True
-        raw_log.raw(
-            "dl", _pz, to_tui=True,
-            component_id=dl_slot(ctx), is_progress=True,
-        )
-    elif fail_count > 0:
-        # [에러 동결] 바는 그 시점 %에 멈추고 msg가 에러를 말한다
-        # (403·WinError 10060 등). F12 원문은 위 FAIL줄이 맡는다.
-        # [HTTP 상태 우선] 전부가 HTTP 에러면 `http error NNN (check F12)` —
-        # 추측 요약(봇 차단 등)보다 측정값이 정직하다.
-        if _http_code:
-            _summary = f"http error {_http_code} (check F12)"
-        else:
-            try:
-                _summary = failed_targets[0][1].summary()
-            except Exception:  # noqa: BLE001 — 요약 실패 시 상태만
-                _summary = "error"
-        if _is_live:
-            from minint.core.diagnostics.log_emitter_service import (
-                _log_speed,
-                make_bouncing_bar,
-            )
-
-            _step = int(getattr(ctx, "_live_tick_step", 0) or 0)
-            _bar = make_bouncing_bar(_step)
-            try:
-                _rate = ctx.speed_win.speed()
-            except Exception:  # noqa: BLE001 — 속도 실패 시 0
-                _rate = 0.0
-            from minint.core.media import format_bytes as _fb
-
-            _spd = _log_speed(f"{_fb(_rate)}/s" if _rate else "-")
-            _er = emit_dl(
-                status="FAIL",
-                scope=platform_of_ctx(ctx),
-                speed="",
-                stage="LIVE",
-                msg=f"{_bar} · {_spd} · {_summary}",
-                is_status=True,
-                is_error=True,
-            )
-            _er.is_continuation = True
-        else:
-            _er = emit_dl(
-                status="FAIL",
-                scope=platform_of_ctx(ctx),
-                msg=_with_title(_summary),
-                speed=_speed,
-                pct=_last_pct,
-                bar_frac=_frac,
-                is_status=True,
-                is_error=True,
-            )
-            _er.is_continuation = True
-        raw_log.raw(
-            "dl", _er, to_tui=True,
-            component_id=dl_slot(ctx), is_progress=True,
-        )
-    elif (skip_targets and success_count == 0 and not _is_live):
-        # [스킵 동결] 전부 스킵이면 바도 스킵 상태를 말한다. 0% 시드 그대로
-        # "downloading..."이 남으면 받은 것도 없는데 진행 중인 것처럼 보인다.
-        # 일부 성공+스킵은 마지막 틱이 말하고 결론이 셈한다 (덮지 않음).
-        _sk = emit_dl(
-            status="SKIP",
-            scope=platform_of_ctx(ctx),
-            msg="skip (already downloaded)",
-            speed=_speed,
-            pct=_last_pct,
-            bar_frac=_frac,
-            is_status=True,
-        )
-        _sk.is_continuation = True
-        raw_log.raw(
-            "dl", _sk, to_tui=True,
-            component_id=dl_slot(ctx), is_progress=True,
-        )
+    _freeze_terminal_slot(ctx, snap, failed_targets, fail_count,
+                          skip_targets, success_count, _http_code)
     # 성공이면 finished 틱(100% done/merging…)이 이미 슬롯에 있다 — 손대지 않는다.
 
     # [P6 — 단일 결론도 TUI로] 개별 제목줄이 F12로 내려갔으므로 결론이

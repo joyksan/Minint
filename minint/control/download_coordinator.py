@@ -345,68 +345,13 @@ class DownloadCoordinator:
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
 
-    def _start_download(self, targets, v_id, a_id) -> None:
-        """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
+    def _seed_start_ticks(self, targets, first_url, started_task, _epoch):
+        """기동 틱 시드 (R-5b) — live 판정 + 2종 진행줄. live_hint 반환.
+
+        [TaskCard 중복 제거] 태스크 소유 다운로드는 카드가 진행줄을 갖는다 —
+        epoch 시드 2종을 생략한다. LIVE도 카드 녹화형으로 통일. 미매칭만 구 경로.
+        """
         win = self.win
-        if not self._validate_start_targets(targets):
-            return
-
-        targets = win._attach_live_info(targets)
-        try:
-            _key = tuple(getattr(t, "url", t) for t in targets)
-        except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)
-            _key = None
-
-        current_seq = (
-            int(getattr(win, "_analysis_seq", 0) or 0),
-            int(getattr(win, "_extracted_seq", 0) or 0),
-        )
-        last_key = getattr(win, "_last_dl_key", None)
-        last_seq = getattr(win, "_last_dl_seq", None)
-        was_aborted = getattr(win, "_last_dl_aborted", False)
-        was_failed = getattr(win, "_last_dl_failed", False)
-        was_paused = getattr(win, "_last_dl_paused", False)
-
-        is_same_batch = _is_same_batch(
-            last_key, last_seq, was_aborted, was_failed, _key, current_seq,
-            was_paused)
-
-        if not is_same_batch:
-            try:
-                _detach = getattr(getattr(win, "console", None),
-                                  "detach_batch_slots", None)
-                if callable(_detach):
-                    _detach()
-            except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
-                pass
-            try:
-                if getattr(win, "_dl_epoch_used", False):
-                    win._dl_epoch = int(getattr(win, "_dl_epoch", 0) or 0) + 1
-                else:
-                    win._dl_epoch_used = True
-                win._last_dl_key = _key
-                win._last_dl_seq = current_seq
-                win._last_dl_aborted = False
-                win._last_dl_failed = False
-                win._last_dl_paused = False
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
-        else:
-            win._last_dl_aborted = False
-            win._last_dl_failed = False
-            win._last_dl_paused = False
-
-        try:
-            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
-        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
-            _epoch = 0
-        win.ctrl.begin_download()
-        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
-
-        started_task, started_tasks = self._mark_start_tasks(targets, first_url)
-
-        self._reap_orphan_downloads(started_tasks)
-
         from minint.pipeline.classifier_service import ContentKind, ItemClassifier
 
         try:
@@ -419,8 +364,6 @@ class DownloadCoordinator:
             _info_live
             or getattr(targets[0], "kind", None) in (ContentKind.LIVE_CHZZK, ContentKind.LIVE_YOUTUBE)
         )
-        # [TaskCard 중복 제거] 태스크 소유 다운로드는 카드가 진행줄을 갖는다 —
-        # epoch 시드 2종을 생략한다. LIVE도 카드 녹화형으로 통일. 미매칭만 구 경로.
         _task_owned = started_task is not None
 
         from minint.pipeline.progress_emitter_service import (
@@ -492,13 +435,16 @@ class DownloadCoordinator:
                 component_id=batch_slot_for_epoch(_epoch),
                 is_progress=True,
             )
+        return live_hint
 
-        win.update_ui_state()
+    def _adopt_start_batch(self, started_tasks, targets, worker_cfg):
+        """배치 입양 (R-5b) — 시작 집합을 가장 좁게 품은 기존 배치.
 
-        worker_cfg = copy.deepcopy(win.cfg)
+        재생성 금지. entry 확정 subset 재기동도 같은 카드를 잇는다.
+        (입양 배치, 배치 ID) 반환 — 실패 시 (None, None).
+        """
+        win = self.win
         _batch_id = None
-        # [배치 입양] 시작 집합을 가장 좁게 품은 기존 배치 — 재생성 금지.
-        # entry 확정 subset 재기동도 같은 카드를 잇는다.
         try:
             from minint.ui.task_card_batch import _batch_selected_videos
 
@@ -564,6 +510,79 @@ class DownloadCoordinator:
                     pass
         except Exception:  # noqa: BLE001 — 입양 실패 시 기존 경로
             _adopted = None
+            _batch_id = None
+        return _adopted, _batch_id
+
+    def _start_download(self, targets, v_id, a_id) -> None:
+        """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동."""
+        win = self.win
+        if not self._validate_start_targets(targets):
+            return
+
+        targets = win._attach_live_info(targets)
+        try:
+            _key = tuple(getattr(t, "url", t) for t in targets)
+        except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)
+            _key = None
+
+        current_seq = (
+            int(getattr(win, "_analysis_seq", 0) or 0),
+            int(getattr(win, "_extracted_seq", 0) or 0),
+        )
+        last_key = getattr(win, "_last_dl_key", None)
+        last_seq = getattr(win, "_last_dl_seq", None)
+        was_aborted = getattr(win, "_last_dl_aborted", False)
+        was_failed = getattr(win, "_last_dl_failed", False)
+        was_paused = getattr(win, "_last_dl_paused", False)
+
+        is_same_batch = _is_same_batch(
+            last_key, last_seq, was_aborted, was_failed, _key, current_seq,
+            was_paused)
+
+        if not is_same_batch:
+            try:
+                _detach = getattr(getattr(win, "console", None),
+                                  "detach_batch_slots", None)
+                if callable(_detach):
+                    _detach()
+            except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
+                pass
+            try:
+                if getattr(win, "_dl_epoch_used", False):
+                    win._dl_epoch = int(getattr(win, "_dl_epoch", 0) or 0) + 1
+                else:
+                    win._dl_epoch_used = True
+                win._last_dl_key = _key
+                win._last_dl_seq = current_seq
+                win._last_dl_aborted = False
+                win._last_dl_failed = False
+                win._last_dl_paused = False
+            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                pass
+        else:
+            win._last_dl_aborted = False
+            win._last_dl_failed = False
+            win._last_dl_paused = False
+
+        try:
+            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+            _epoch = 0
+        win.ctrl.begin_download()
+        first_url = getattr(targets[0], "url", targets[0]) if targets else ""
+
+        started_task, started_tasks = self._mark_start_tasks(targets, first_url)
+
+        self._reap_orphan_downloads(started_tasks)
+
+        live_hint = self._seed_start_ticks(
+            targets, first_url, started_task, _epoch)
+
+        win.update_ui_state()
+
+        worker_cfg = copy.deepcopy(win.cfg)
+        _adopted, _batch_id = self._adopt_start_batch(
+            started_tasks, targets, worker_cfg)
         try:
             worker_cfg["_slot_epoch"] = _epoch
             # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
