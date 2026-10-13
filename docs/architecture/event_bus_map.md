@@ -10,7 +10,7 @@
 > `StartupCoordinator`다(§변경 사항 참조). `MainWindow`는
 > `update_check_due`/`integrity_check_due`/`watchdog_poll` 신호만 구독한다.
 > 아래 배선도의 `main.py` 박스는 역사적 표기이며, 실제 배선 중심은
-> `minint/ui/main_window.py`(2,170줄, `.connect()` 27건)다.
+> `minint/ui/main_window.py`(3,658줄, X-2a/b 분할 후)다.
 > `_POTWorker`는 `workers/` 소속이 아니라 `minint/control/pot_coordinator.py`
 > 내부 클래스다(`pot_coordinator.py:41`, `POTCoordinator`는 `:557`).
 > `control/pot_manager.py`는 re-export shim이다. `workers/` 디렉터리에는
@@ -179,6 +179,7 @@ flowchart TD
 
     %% --- 3. EventBus → View (v4.0.0 신설) ---
     BUS -.->| "DownloadFinished (E13)" | MW
+    BUS -.->| "TaskCardEvent seed/refresh/finalize/remove (E14, X-1)" | MW
 
     %% --- 4. View 업데이트 신호 (Qt Signal) ---
     SC -.->| "ready_emitted/ui_unlocked" | MW
@@ -265,6 +266,7 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | E11 | `AnalyzeError(error)` | `controller.py:162` | `main_window.py:224` | 일반 |
 | E12 | `AnalyzeActivity()` | `controller.py:171` | `main_window.py:225` | 일반 |
 | E13 | `DownloadFinished(success, fail)` | `controller.py:294` | `main_window.py:221` | 일반 |
+| E14 | `TaskCardEvent(op, task_id, batch_id, pick_open)` | `control/card_events.py` (starter/retrier/coordinator/analyzer) | `main_window.py` `_on_bus_task_card` | 일반 |
 
 > **실측 교정 (2026-10-13, W-18).** E3·E5 구독 확인, E7 삭제 확인:
 > - **E3 `StaleFound`**: `main_window.py:490` 구독 (`_on_bus_stale_found`).
@@ -322,6 +324,10 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | `infra/updater.py` | L2 | `check_deps()` 판정(verdict enum) | 반환값·`raw_log` |
 | `infra/pot_server_service.py`·`node_provider_service.py` | L2 | POT 서버 수명주기, node 런타임 요구 충족 | `raw_log`·프로브 결과 |
 | `ui/main_window.py` | L4 | 버스 구독(EventBus+raw_log), 워치독 판정(_poll_watchdogs), 분석 타이머 | 시그널 구독 → UI 갱신 |
+| `ui/pick_controller.py` | L4 | ENTRY/포맷 선택기 로직 (X-2a, MainWindow에서 이관, 상태는 win) | win delegate → controller |
+| `ui/enrich_controller.py` | L4 | TXT enrich 워커 수명주기 (X-2b, 동 패턴) | win delegate → controller |
+| `ui/task_card_console.py` | L4 | 카드 시드/갱신/마감 배선 + 존재 원장(`_CardLedger`, E-4'') | TaskCardEvent 해소 지점 |
+| `control/card_events.py` | L3 | 카드 조작 발행 헬퍼 (X-1, `emit_card`/`pick_open_of`) | TaskCardEvent 발행 |
 | `core/diagnostics/progress_bar.py` | L1 | **진행 바 정본**(`pct`/`bar_frac`/`speed`, msg는 상태 토큰) | `emit_progress`→`raw_log` |
 | `ui/components/action_bar.py` | L4 | 사용자 입력 → 시그널 | 5종 시그널 |
 | `core/diagnostics/raw_log_handler.py` | L1 | 단일 진실 버스(history⊇F12⊇TUI) | 자체 구독(큐) |

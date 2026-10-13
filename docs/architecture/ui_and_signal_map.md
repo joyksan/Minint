@@ -18,18 +18,19 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
   - 1px 글리프 틈새 방지 자간 압축(`AbsoluteSpacing 0.0`)
 - **렌더링 번짐 및 리사이즈 안정화**: `QTextEdit` 덮어쓰기 시 글자 뭉개짐을 유발하는 `WA_OpaquePaintEvent` 플래그를 완전 제거하고, 창 크기 조절 시 연속 `clear()`로 인한 텍스트 증발을 방지하는 60ms 디바운스 리플로우 적용.
 
-### 1.2 Sleek Dash & Head 프로그레스 바 (프레임리스 16칸 투톤)
+### 1.2 모노라인 프로그레스 바 (U-4, 22칸 고정폭)
 
-- **글리프 규격**:
+- **글리프 규격** (형태 1종·색 2종):
   - Filled Track: `━` (U+2501, `#E5E5E5`)
-  - Indicator Head: `╸` (U+2578, `#00D8B4`)
-  - Empty Track: `┈` (U+2508, `#383838`)
-- 대괄호 없이 부드럽게 이어지는 16칸 고정폭 투톤 게이지.
+  - Indicator Head: `╸` (U+2578, `#00D8B4`) — 진행 중(DOWNLOADING)에만
+  - Empty Track: `━` (U+2501, `#383838`, 동형·색 구분)
+- 일시중지·실패·대기는 헤드 없이 filled 색만 교체 (warn/빨강/딤).
 
 ### 1.3 Flat TUI 3-Layer 구조 (모던 프레임리스)
 
 1. **Configuration Bar (상단)**:
-   - 저장 경로와 단축키 배지 (`F1 Change · F2 Open · F12 Log · F3 Settings`).
+   - 저장 경로와 단축키 배지 (`F1 Path · F2 Open · F3 Settings · F12 Log`).
+   - 그 아래 버튼 범례 1줄 (`»:Go P:Pause R:Retry /:Folder L:Log C:Copy O:Format E:Pick S:Save X:Remove`).
    - 대괄호와 파이프를 제거하고 미들 닷(`·`) 분할. 단축키 버튼은 파스텔 톤(`#ce9178`, hover `#ffffff`).
 2. **Input & Action Bar (중간)**:
    - 프롬프트(`>`) 기반 URL 입력창. `F4 Load .txt · ESC Clear · ↵ Start`.
@@ -53,9 +54,8 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 - **책임**: TUI 규격에 맞춘 메인 콘솔의 **순수 렌더링 엔진**.
 - **Single-Line In-Place Status**: `findBlockByNumber()`와 `QTextCursor` 기반으로 $O(1)$ 타깃형 제자리 블록 치환 수행 (기존 `reflow()` O(N) 전면 폐기). 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
-- **NoWrap과 Pixel-perfect Clamp**: `QTextEdit`의 자체 자동 줄바꿈을 끄고(`NoWrap`), `fontMetrics().horizontalAdvance()`를 사용해 실제 픽셀 폭 단위로 예산 측정 후 초과 시 `…`으로 정밀 절단함.
-  - **절단 방향은 오른쪽(tail)**: 헤더 21자 고정폭이 컬럼 앵커이므로 앞은 절대 자르지 않으며, 잘림 표시 `…`도 끝에 붙음.
-  - 헤더/msg 경계는 `TUI_HEADER_CHARS`(21) + `TUI_COLUMN_GAP`(3) = **문자 위치**로 확정.
+- **NoWrap + 발행점 캡 (E-1/E-3)**: `QTextEdit`의 자체 자동 줄바꿈을 끄고(`NoWrap`), 초과분은 발행점 cols 캡이 `…`로 자른다. 렌더 클램프(`_render_clamp`·`_truncate_tail`·`_fit_spans`)는 E-3에서 삭제 — 나머지는 위젯 끝에서 클립된다.
+  - **카드 우측 고정**: 버튼열 75~100컬럼, L3행 폭 100 (800px 최소 예산). 존재 진실은 `_CardLedger` (E-4'').
   - **[v4.0.0][13]** 타임스탬프는 TUI에서 제거되었다(`TUI_TIMESTAMP_CHARS = 0`). TUI는 지금 이 순간을 보여주는 화면이고, 시각은 F12/로그 파일이 담당한다.
 
 ### 2.1-a `ui/components/format_picker_overlay.py` (`FormatPickerController`)
@@ -75,6 +75,13 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 - **ActionBar**: URL 입력창, 실시간 정규식 사전 검증(Soft Warning), 디바운스, 다운로드/분석 액션 트리거 담당.
   (`HeaderBar`는 C-DEAD-UI에서 삭제 — main_window가 헤더를 인라인 구축.)
+
+### 2.4 컨트롤러 분리 (X-2a/b) + 3줄 카드 (U-4)
+
+- **`ui/pick_controller.py` (`PickController`)**: ENTRY/포맷 선택기 로직 네임스페이스. 상태는 win 소유, `MainWindow` 동명 메서드는 얇은 delegate (`download_coord` 선례와 동일).
+- **`ui/enrich_controller.py` (`EnrichController`)**: TXT enrich 워커 수명주기. 동일 패턴.
+- **3줄 카드**: L1 제목 · L2 스펙(+실패/재시도 경고존) · L3 바+지표+우측 고정 버튼 (`» | R | / | L | C | O·E·S | X`). 클릭 zone도 75~100 고정.
+- **존재 원장**: `_CardLedger` (`ui/task_card_console.py`) — refresh/finalize/remove 판정이 콘솔 렌더 인덱스가 아니라 원장을 본다.
 
 ---
 

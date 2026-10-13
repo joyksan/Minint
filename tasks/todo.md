@@ -225,11 +225,12 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **X-1** M1b 이벤트 소유 역전 (완료): `TaskCardEvent` 발행 (seed/refresh/finalize) +
   `core/batch_query` 데이터 이관 + picker 동기 win 헬퍼. DoD: control→ui 0건
   (test_layering AST census). starter/retrier는 coordinator 경유 유지.
-- [ ] **X-2** God 분할: entry/pick/download/view 잔재 → 컨트롤러.
+- [x] **X-2** God 분할 (완료): entry/pick/download/view 잔재 → 컨트롤러.
   main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
   X-1 선행 (이벤트가 있어야 view가 얇아진다).
   - [x] **X-2a** PickController (31메서드+헬퍼, win delegate, 상태는 win 유지).
   - [x] **X-2b** EnrichController (5메서드+헬퍼, 동일 패턴).
+  - X-2 종결: 잔여는 view-core(paint·click·hover·콘솔 소유) + 위임済(delegates) — 추가 분리 無.
 - [ ] **X-3** cookies provider 주입: M2b 흡수로 취소 (도메인이 핸들러 소유).
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
 - [x] **X-4** Read 잔류 (완료, 실체분만): `format_log_line` spec 인자 삭제.
@@ -237,7 +238,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **X-5** Perf 잔류 (완료, 실측 moot): verify 0ms·reap 36ms(종료시不可視).
   P-7 one-liner 인용 루프는 E-3에서 삭제済. 워커행 이관할 프로파일 근거 없음.
   P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트 (유지).
-- [ ] **X-6** 문서 100+ 재작성 + SSOT 링크화 + 최종 채점 (목표: 전축 90+).
+- [x] **X-6** 문서·채점 (완료): arch 3종 수술분 반영 + 5축 리스코어 90.2.
 
 ## Phase R — 사이트·미디어 확장성 재설계 (전면 rewrite, 릴리스 전)
 

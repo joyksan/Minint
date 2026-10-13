@@ -68,7 +68,8 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
 | `ui/__init__.py` | 패키지 선언 | UI 서브패키지 노출 |
-| `ui/main_window.py` | `MainWindow` | 메인 윈도우 UI 조립, 이벤트 루프 연결, `_GuiLogBridge` 중계 |
+| `ui/main_window.py` | `MainWindow` (3,658줄, X-2a/b) | 메인 윈도우 UI 조립, 이벤트 루프 연결, `_GuiLogBridge` 중계 |
+| `ui/task_card_console.py` | 카드 배선 + `_CardLedger` | 3줄 카드 시드/갱신/마감, 존재 원장 (E-4'') |
 | `ui/dialogs/` | 패키지 Facade (`__init__.py` 재수출) | 단일 모듈→8파일 패키지, 구 임포트 경로 100% 호환 |
 | `ui/dialogs/settings.py` | `SettingsDialog` | 사용자 설정 대화상자 |
 | `ui/dialogs/cookie.py` | `CookieSelectDialog`, `CookieViewerDialog` | 쿠키 선택·조회 대화상자 |
@@ -78,11 +79,12 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `ui/dialogs/verbose_log.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창 |
 | `ui/dialogs/custom_combo.py` | `CustomComboBox` | 고정폭 콤보박스 위젯 |
 | `ui/theme.py` | `Theme`, `apply_theme` | QSS 스타일시트, 모노스페이스 폰트, 팔레트 단일 진실 |
-| `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판, 렌더 클램프, ANSI 컬러 렌더링 |
+| `ui/log_console.py` | `ConciseLogConsole` | 메인 TUI 콘솔 조판(E-3 직삽), ANSI 컬러 렌더링 |
 | `ui/log_mirror.py` | `VerboseLogWindow` | F12 상세 로그 팝업 창, 원문 append 및 제자리 갱신 |
 | `ui/tui_grid.py` | `TuiGridOverlay` | TUI 문자열 그리드 조판 및 픽셀/컬럼 매핑 보조 |
 | `ui/components/__init__.py` | 컴포넌트 선언 | ActionBar 재수출 Facade |
 | `ui/components/action_bar.py` | `ActionBar` | 다운로드/분석/취소 버튼 및 URL 입력창 바인딩 위젯 |
+| `ui/pick_controller.py` | `PickController` | ENTRY/포맷 선택기 로직 (X-2a) |
 | `ui/components/format_picker_overlay.py` | `FormatPickerOverlay` | 콘솔 viewport 내부 포맷 선택 lifecycle, 선택 ID signal, 분석 stream spec 제자리 갱신 연결 |
 
 ### 2.2 제어 계층 (`minint/control/`, 9개 모듈)
@@ -98,6 +100,9 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `control/event_bridge.py` | `QtEventBridge` | EventBus→Qt QueuedConnection 스레드 안전 디스패치 (`_dispatch_signal`) |
 | `control/gate_state.py` | `GateState` | UI 입력 가능 여부 및 의존성/POT 준비 상태 평가 |
 | `control/integrity_notice.py` | `show_integrity_alert` | 배포판 페이로드 무결성 손상 경고 조판 |
+| `control/card_events.py` | `emit_card`/`pick_open_of` | 카드 조작 발행 (X-1, TaskCardEvent) |
+| `control/download_coordinator.py` | `DownloadCoordinator` | 다운로드 수명주기 (X-1: ui import 0) |
+| `control/analyze_coordinator.py` | `AnalyzeCoordinator` | 분석 오케스트레이션 (X-1: ui import 0) |
 
 ### 2.3 워커 계층 (`minint/workers/`, 4개 모듈)
 
@@ -135,8 +140,9 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/__init__.py` | 코어 선언 | 코어 도메인 진입점 재수출 |
 | `core/config.py` | `default_config`, `APP_VERSION` | 설정 기본값(21개 키), 경로 계약 SSOT |
 | `core/client_opts.py` | `apply_client_opts` | yt-dlp 런타임 옵션 빌더 및 병렬 단편화 설정 SSOT |
-| `core/event_bus.py` | `EventBus` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
+| `core/event_bus.py` | `EventBus` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event, X-1 TaskCardEvent) |
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
+| `core/batch_query.py` | 배치 데이터 조회 | ui→core 이관 순수 함수 (X-1b) |
 | `core/media_library.py` | `MediaRecord`, `load_library` | 다운로드 아카이브 라이브러리 스키마 및 원자적 영속화 (`library.json` SSOT) |
 | `core/chzzk_client.py` | — | M2b-2 이전 → `sites/chzzk_api.py` |
 | `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
