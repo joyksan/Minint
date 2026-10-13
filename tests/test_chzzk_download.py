@@ -47,7 +47,7 @@ def _vod_info():
 
 def test_vod_download_uses_best_format_url(monkeypatch, tmp_path):
     """포맷 url로 받는다 — 최상위 stream_url 요구 금지."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api", lambda url: _vod_info())
@@ -62,7 +62,7 @@ def test_vod_download_uses_best_format_url(monkeypatch, tmp_path):
 
 def test_vod_download_honors_picked_id(monkeypatch, tmp_path):
     """선택된 포맷 id가 있으면 그것을 받는다."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api", lambda url: _vod_info())
@@ -79,7 +79,7 @@ def test_vod_download_honors_picked_id(monkeypatch, tmp_path):
 
 def test_no_usable_format_skips_honestly(monkeypatch, tmp_path):
     """받을 URL이 정말 없으면 스킵 — 침묵 실패가 아니라 명시."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api",
@@ -94,7 +94,7 @@ def test_live_url_falls_back_to_live_handler(monkeypatch, tmp_path):
     핸들러는 API 판정(PROGRESS)이 나올 때만 라이브로 간다 — 추측이 아니라
     확인 후 위임이다.
     """
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api",
@@ -112,7 +112,7 @@ def test_live_url_falls_back_to_live_handler(monkeypatch, tmp_path):
 
 def test_ended_live_skips_not_fails(monkeypatch, tmp_path):
     """종료된 라이브는 FAIL이 아니라 스킵이다 — 다시보기가 없으니까."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api",
@@ -129,7 +129,7 @@ def test_output_lands_in_download_path(monkeypatch, tmp_path):
     """출력은 download_path 안 — CWD 낙하 금지 (실측: 프로젝트 폴더행)."""
     import os
 
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     monkeypatch.setattr(
         chzzk_mod, "analyze_chzzk_vod_api",
@@ -153,7 +153,7 @@ def test_http_download_canceled_before_start(tmp_path):
     """시작 전 취소면 네트워크 손도 안 대고 부분도 지운다."""
     from types import SimpleNamespace
 
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
     from minint.pipeline.progress_emitter_service import UserCanceledDownload
 
     out = tmp_path / "partial.mp4"
@@ -172,7 +172,7 @@ def test_http_download_writes_bytes_and_ticks(tmp_path, monkeypatch):
     """정상 수신은 파일에 실기록 + 속도창에 누적한다."""
     from types import SimpleNamespace
 
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     payload = [b"ab" * 1000, b"cd" * 1000, b""]
 
@@ -229,7 +229,7 @@ class TestChzzkAudioSplit:
 
     def test_pick_format_honors_audio_sel(self):
         """오디오 전용이면 a_sel 우선 — 같은 파일에 닿는다."""
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="720p")
@@ -238,7 +238,7 @@ class TestChzzkAudioSplit:
 
     def test_pick_format_keeps_video_priority_normally(self):
         """일반 모드는 기존대로 비디오 선택 우선."""
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(cfg={}, v_sel="720p", a_sel="1080p")
         fmt = chzzk_mod._pick_chzzk_format(ctx, _muxed_formats())
@@ -246,7 +246,7 @@ class TestChzzkAudioSplit:
 
     def test_live_selection_honors_audio_sel(self):
         """라이브 선택도 오디오 전용이면 a_sel 우선."""
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(
             cfg={"audio_only": True, "max_video_res": "none"},
@@ -299,7 +299,7 @@ class TestChzzkBrandOnce:
         import time
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
         from minint.foundation.diagnostics.log_emitter_service import (
             format_log_line_for_event,
         )
@@ -346,7 +346,7 @@ class TestChzzkBrandOnce:
             assert line[:8].strip() == "", f"틱에 브랜드 잔존: {line!r}"
 
     def test_completed_blank(self, monkeypatch, tmp_path):
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
@@ -445,7 +445,7 @@ class TestChzzkFinishTick:
         import time
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         clock = [1000.0]
         monkeypatch.setattr(time, "monotonic", lambda: clock[0])
@@ -500,7 +500,7 @@ class TestChzzkAudioAutoPick:
     def test_audio_only_auto_prefers_audio(self):
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
@@ -510,7 +510,7 @@ class TestChzzkAudioAutoPick:
     def test_normal_auto_prefers_video(self):
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(cfg={}, v_sel="auto", a_sel="auto")
         fmt = chzzk_mod._pick_chzzk_format(ctx, self._formats())
@@ -519,7 +519,7 @@ class TestChzzkAudioAutoPick:
     def test_audio_only_falls_back_without_audio_entry(self):
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
@@ -532,7 +532,7 @@ class TestChzzkAudioAutoPick:
     def test_audio_only_none_without_any_audio(self):
         from types import SimpleNamespace
 
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         ctx = SimpleNamespace(
             cfg={"audio_only": True}, v_sel="auto", a_sel="auto")
@@ -565,7 +565,7 @@ class TestVodAudioPostStep:
 
     def test_audio_only_remuxes_to_mp3(self, monkeypatch, tmp_path):
         import minint.pipeline.live_recorder_handler as lr
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: self._audio_info())
@@ -598,7 +598,7 @@ class TestVodAudioPostStep:
 
     def test_remux_failure_keeps_original(self, monkeypatch, tmp_path):
         import minint.pipeline.live_recorder_handler as lr
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: self._audio_info())
@@ -627,7 +627,7 @@ class TestVodMkvRemux:
 
     def test_normal_mkv_goes_through_post_step(self, monkeypatch, tmp_path):
         import minint.pipeline.live_recorder_handler as lr
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
@@ -660,7 +660,7 @@ class TestVodMkvRemux:
 
     def test_normal_mp4_skips_post_step(self, monkeypatch, tmp_path):
         import minint.pipeline.live_recorder_handler as lr
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
@@ -690,7 +690,7 @@ class TestVodMkvRemux:
     def test_normal_webm_remuxes_to_mkv(self, monkeypatch, tmp_path):
         """일반 webm은 mkv에 담는다 — H.264 비표준. cfg는 복원된다."""
         import minint.pipeline.live_recorder_handler as lr
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         monkeypatch.setattr(
             chzzk_mod, "analyze_chzzk_vod_api", lambda url: {
@@ -727,7 +727,7 @@ class TestChzzkCoverAttach:
     """[커버] 치지직 오디오 썸네일 — mp3/mkv만, 조용히."""
 
     def test_thumb_url_key_order(self):
-        import minint.pipeline.target_downloader.chzzk as chzzk_mod
+        import minint.sites.chzzk_downloader as chzzk_mod
 
         assert chzzk_mod._chzzk_thumb_url(
             {"thumbnailUrl": "https://x/t.jpg"}) == "https://x/t.jpg"
@@ -850,7 +850,7 @@ def test_pot_promotion_lives_again():
     """[C-4] 승격 사문화 종결 — 1080 요청 + 저화질만 = 승격 발동."""
     from types import SimpleNamespace
 
-    from minint.pipeline.target_downloader.youtube_vod import (
+    from minint.sites.youtube_vod import (
         _needs_pot_promotion,
     )
 
@@ -886,7 +886,7 @@ def test_ffmpeg_bin_requires_provisioning(monkeypatch):
 def test_probe_local_no_path_fallback(monkeypatch):
     """[S-5] ffprobe 미수급이면 which 폴백 없이 None."""
     from minint.infra import components_registry as _reg
-    from minint.pipeline.target_downloader import youtube_vod as _vod
+    from minint.sites import youtube_vod as _vod
 
     monkeypatch.setattr(_reg, "ffprobe_exe", lambda: None)
     assert _vod._probe_local("/nonexistent.mp4") is None

@@ -26,8 +26,40 @@ import minint.pipeline.live_recorder_handler as _lr
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.infra.ytdlp.inprocess import download_error_class as _download_error_class
 
-# 치지직
-from .chzzk import _download_chzzk, _download_chzzk_live, _http_download
+# [M2b-3] sites 소유 모듈은 지연 적재 (PEP 562) — eager import는
+# sites→td→sites 순환을 만든다 (test_heal_wiring 실측). td 진입·sites
+# 진입 어느 쪽이 먼저여도 성립한다. M6에서 shim과 함께 정리.
+_LAZY_ATTRS = {
+    "_download_chzzk": "chzzk_downloader",
+    "_download_chzzk_live": "chzzk_downloader",
+    "_http_download": "chzzk_downloader",
+    "_chzzk_filename": "chzzk_downloader",
+    "_download_youtube_live": "youtube_live",
+    "_download_vod": "youtube_vod",
+    "_emit_vod_success": "youtube_vod",
+    "_ensure_pot_server_ready": "youtube_vod",
+    "_max_requested_height": "youtube_vod",
+    "_needs_pot_promotion": "youtube_vod",
+}
+_LAZY_SUBMODULES = {
+    "youtube_vod": "youtube_vod",
+    "youtube_live": "youtube_live",
+    "chzzk": "chzzk_downloader",
+}
+
+
+def __getattr__(name: str):
+    import importlib
+    import sys
+
+    if name in _LAZY_SUBMODULES:
+        mod = importlib.import_module(f"minint.sites.{_LAZY_SUBMODULES[name]}")
+        sys.modules[f"{__name__}.{name}"] = mod
+        return mod
+    if name in _LAZY_ATTRS:
+        mod = importlib.import_module(f"minint.sites.{_LAZY_ATTRS[name]}")
+        return getattr(mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # 메인 디스패처
 from .dispatch import download_target
@@ -40,24 +72,9 @@ from .error import (
 
 # 평탄화
 from .flatten import _classify_item, _flatten, _normalize_single_item, expand_targets
-from .naming import (
-    _chzzk_filename,
-)
 
 # yt-dlp 옵션
 from .options import _format_selector, _has_configured_cookies, _make_ytdl_opts
-
-# 유튜브 라이브
-from .youtube_live import _download_youtube_live
-
-# 유튜브 VOD
-from .youtube_vod import (
-    _download_vod,
-    _emit_vod_success,
-    _ensure_pot_server_ready,
-    _max_requested_height,
-    _needs_pot_promotion,
-)
 
 # [ADR-016] 예외 클래스도 인프라가 소유한다. 앱 코드가 `import yt_dlp`를 하지
 # 않도록 `youtube_vod`가 직접 참조하지 않고 여기서 한 번만 노출한다.

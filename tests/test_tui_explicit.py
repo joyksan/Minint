@@ -5,7 +5,7 @@ from minint.foundation.diagnostics.log_event import LogEvent
 
 def test_provision_bridge_does_not_force_to_tui(monkeypatch):
     """heal 브리지가 to_tui를 강제하지 않는다 (V2 과노출 해소)."""
-    from minint.pipeline.target_downloader import youtube_vod as vod_mod
+    from minint.sites import youtube_vod as vod_mod
 
     calls = []
     monkeypatch.setattr(
@@ -24,7 +24,7 @@ def test_provision_bridge_does_not_force_to_tui(monkeypatch):
 
 def test_provision_bridge_preserves_progress_flags(monkeypatch):
     """자동 판정에 맡겨도 진행 플래그는 보존된다."""
-    from minint.pipeline.target_downloader import youtube_vod as vod_mod
+    from minint.sites import youtube_vod as vod_mod
 
     calls = []
     monkeypatch.setattr(

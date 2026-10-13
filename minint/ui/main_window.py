@@ -54,6 +54,7 @@ from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.site_detector import resolve_site
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.provisioning.orchestrator import (
     LifecycleState,
@@ -376,7 +377,7 @@ def _txt_pseudo_entries(urls: list) -> list[dict]:
         # 표시는 ENTRY built가 url로 폴백한다.
         # [clip 표식] 치지직 클립행 — kind만 clip으로, enrich는 우회한다
         # (yt-dlp가 chzzk custom 경로를 못 풀어 unreachable 오표식 방지).
-        _is_clip = ("chzzk.naver.com" in _u.lower()
+        _is_clip = (resolve_site(_u) == "chzzk"
                      and ("/clips/" in _u or "/clip/" in _u))
         out.append({"title": "",
                     "ie_key": "YoutubeTab" if _is_pl else "Youtube",

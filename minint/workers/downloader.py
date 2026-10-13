@@ -28,7 +28,7 @@ from minint.pipeline.target_downloader.error import _emit_error_log
 # subprocess**이고, 플러그인 로딩 경로는 exe 옆 `yt-dlp-plugins/`로
 # 한정된다(ADR-008). P3-15d에서 그 경로로 배선한다.
 # [여기서 YoutubeDL을 만들지 않는 이유] 이 워커는 분석 결과로 **옵션**을
-# 만들고, 실제 실행은 `target_downloader.youtube_vod`가 한다. 이 모듈은
+# 만들고, 실제 실행은 `sites.youtube_vod`가 한다. 이 모듈은
 # yt_dlp를 호출하지 않는다.
 
 def _commit_to_media_library(ctx, item) -> None:

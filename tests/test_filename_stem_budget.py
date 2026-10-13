@@ -2,7 +2,7 @@
 import os
 
 from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
-from minint.pipeline.target_downloader.naming import _chzzk_filename
+from minint.sites.chzzk_downloader import _chzzk_filename
 
 
 def test_fit_keeps_short_names():
@@ -33,7 +33,7 @@ def test_chzzk_long_title_keeps_suffix_within_budget():
 
 
 def test_is_name_too_long():
-    from minint.pipeline.target_downloader.youtube_vod import _is_name_too_long
+    from minint.sites.youtube_vod import _is_name_too_long
 
     assert _is_name_too_long(OSError(36, "File name too long"))
     assert _is_name_too_long(OSError(63, "File name too long"))

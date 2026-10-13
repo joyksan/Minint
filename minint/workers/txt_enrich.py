@@ -6,6 +6,8 @@ TXT는 컨테이너가 없어 flat 첫응답이 없다 — 행마다 1응답씩 
 """
 from PySide6.QtCore import QThread, Signal
 
+from minint.foundation.site_detector import resolve_site
+
 TXT_PROGRESS_PREFIX = "txt-progress#"
 
 
@@ -13,7 +15,7 @@ def is_chzzk_row(url: str) -> bool:
     """치지직 행 — yt-dlp probe 불가(tvcast 구경로만 지원)라 enrich 제외.
     T-18(chzzk API enrich)이 메운다. 그전까지 껍데기 유지·활성."""
     try:
-        return "chzzk.naver.com" in str(url or "").lower()
+        return resolve_site(url) == "chzzk"
     except Exception:  # noqa: BLE001 — 판정 실패 시 enrich (안전측)
         return False
 
@@ -70,7 +72,7 @@ class TxtEnrichWorker(QThread):
                     continue
                 u = str(e.get("url") or "")
                 low = u.lower()
-                if "chzzk.naver.com" not in low or "/live/" not in low:
+                if resolve_site(u) != "chzzk" or "/live/" not in low:
                     continue
                 try:
                     info = analyze_chzzk_live_api(u)

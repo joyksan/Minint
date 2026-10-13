@@ -229,7 +229,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [ ] **X-2** God 분할: entry/pick/download/view 잔재 → 컨트롤러.
   main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
   X-1 선행 (이벤트가 있어야 view가 얇아진다).
-- [ ] **X-3** cookies provider 주입: analyze_* 시그니처 → _headers → cookies.
+- [ ] **X-3** cookies provider 주입: M2b 흡수로 취소 (도메인이 핸들러 소유).
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
 - [ ] **X-4** Read 잔류: ConsoleEntry 묶음, nested hoist, GateState 잔여,
   format_log_line 인자 정리 (호출부 포함, sham 테스트 동시 갱신).
@@ -253,11 +253,12 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   테이블·LIVE_*·조건분기)은 0건. protocol download 서명 개정 (M0 계약 수정).
 - [x] **M2a** 플러그인 껍데기 (완료): Referer 단일 출처·핸들러 패키지 경유
   (패치점 유지)·container→media 이동. M1 회귀 4건 수리.
-- [ ] **M2b** 다운로더 흡수·삭제 (X-3 흡수·대체, 네트워크 증명 필요):
-  쿠키 도메인 격리 (`pinned_cookies` allow → handler별)·`chzzk.py`·
-  `chzzk_client.py`·`cookies.py` 분산 소비처 삭제 후 구 모듈 삭제.
-  DoD: 치지직 mp3 후처리·유튜브 LIVE TS 동일 산출물 + 컨테이너별 실파일 +
-  코덱 프로브. X-3은 M2b 착수 시 취소.
+- [x] **M2b** 다운로더 플러그인화 (완료): M2b-1 쿠키 격리 + M2b-2 chzzk_api 이전 +
+  M2b-3 모듈 이전 (youtube_vod/live·chzzk→sites, td PEP 562 lazy).
+  X-3 취소 (흡수 완료). 실측: chzzk API 실호출 (동일 영상·제목 일치).
+  artifact 증명(mp3/TS 실파일)은 M5 E2E로 이관. cookies.py는 infra로 잔류
+  (브라우저 기계론, 사이트 지식 아님 — 편차 기록).
+  잔류 사이트 분기: main_window 태그 fast-path·flatten 플레이형상 (표시·kind용).
 - [x] **M3a** variants carry (완료): FormatVariant.id + adapter +
   task.set_formats dual-write (2점). 렌더·선택 무변동, 신규 실패 0.
 - [x] **M3b-a** variants 방출·흡입 (완료): split helper + 분석 3점 방출 +
@@ -642,6 +643,9 @@ uv run ruff check minint/ scripts/ tests/
 35. **read 표시 들여쓰기 오독** (8 vs 실제 4): edit 연속 실패.
     → `awk RLENGTH`/od 실측 후 수정.
 36. **부하 hang 오진 단축** (pick_lifecycle 전수): 단건 통과·전체 hang을
-    코드 회귀로 단정하고 추적 소모. 통제실험(worktree HEAD 동일상태)도
-    hang → 환경(메모리 고갈·스레드 경합) 확정. HANDOVER 경고를 믿을 것.
+    코드 회귀로 단정하고 추적 소모. 통제실험(worktree HEAD 동일 hang)으로
+    환경(메모리 고갈·스레드 경합) 확정. HANDOVER 경고를 믿을 것.
     → 의심 시 worktree 대조 먼저, 코드는 그 다음.
+37. **모듈 이전 순환 import** (td↔sites): sites-first 진입 시 td:57 부분초기화
+    붕괴. → 패키지 `__init__` PEP 562 lazy (어느 진입 순서도 성립).
+    patch 문자열·서브모듈 import·직접 import 3종 전부 검증.
