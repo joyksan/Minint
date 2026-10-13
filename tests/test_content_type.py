@@ -514,11 +514,11 @@ class TestStreamedDisplayKind:
         import re
 
         from minint.ui.log_console import _role_color
-        from minint.ui.task_card_text import _KIND_ROLE
+        from minint.ui.theme import KIND_ROLE
         from minint.ui.theme import LOG_COLOR_KIND_STREAMED
 
         assert re.fullmatch(r"#[0-9a-fA-F]{6}", LOG_COLOR_KIND_STREAMED)
-        assert _KIND_ROLE["STREAMED"] == "kind_streamed"
+        assert KIND_ROLE["STREAMED"] == "kind_streamed"
         assert _role_color("kind_streamed") == LOG_COLOR_KIND_STREAMED
 
     def test_entry_end_row_tints_teal(self):

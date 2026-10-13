@@ -22,7 +22,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from minint.pipeline.target_downloader import youtube_vod as yv
+from minint.sites import youtube_vod as yv
 
 
 def _ctx():

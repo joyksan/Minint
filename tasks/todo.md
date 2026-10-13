@@ -274,7 +274,9 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   M5b fetch.py (urllib+zip) + E2E 6건 green. 기존파일 수정은 registry 1곳.
   편차: item.site는 "generic" 유지 (라우팅은 match, BUG-20 key-우선 보존).
   초과 시 M1/M3 회귀 (미발생).
-- [ ] **M6** 삭제·문서 마감: shim·re-export 삭제 + 아키텍처 문서 1건.
+- [x] **M6** 삭제·문서 마감 (완료): td PEP 562 shim 삭제 + youtube_live 삭제 +
+  `_KIND_ROLE` 별칭 삭제 + 패치점 sites/* 이동 + 아키텍처 문서 1건.
+  신규 실패 0 (test_tool_log 1건 부활 — 구경로 테스트 갱신).
 
 ## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
 

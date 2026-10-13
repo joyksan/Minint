@@ -23,12 +23,17 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
        │ (Context passing & Pipeline Invocation)
        ▼
 [Layer 2: Pipeline Layer] (minint/pipeline/)
-  └── target_downloader/ (chzzk, youtube_vod, youtube_live, dispatch, flatten, error, naming, options, container)
+  └── target_downloader/ (dispatch, flatten, error, naming, options) — 사이트 구현은 sites/ 소유 (M2b-3)
   └── progress_emitter_service, live_recorder_handler, finalizer_handler, dl_context
-       │
+       │         ┌─ [Site Plugins] (minint/sites/) — M1~M6, 유일한 사이트 지식 보유처
+       │         │   protocol, registry, youtube, chzzk, generic, twitch (M5a)
+       │         │   youtube_vod, chzzk_downloader, chzzk_api (M2b-3 이전)
+       ├─────────┤
+       │         └─ [Media] (minint/media/) — M3~M5, 미디어 종류 추상화
+       │             kinds, variant, container (M2a 이전), fetch (M5b)
        ▼
 [Layer 1: Core Domain] (minint/core/)
-  └── event_bus, media, media_tables, chzzk_client, cookies, content_type, playlist
+  └── event_bus, media, media_tables, cookies, content_type, playlist
   └── task_model (needs_pot·_is_same_batch 단일 출처)
        │
        ▼
@@ -114,16 +119,14 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `pipeline/live_recorder_handler.py` | `LiveRecorderHandler` | 치지직/외부 실시간 HLS 스트림 FFmpeg 캡처 및 리먹싱 |
 | `pipeline/finalizer_handler.py` | `FinalizerHandler` | 작업 완료/실패 마감 처리 및 단일 TUI 요약 발행 |
 | `pipeline/progress_emitter_service.py` | `ProgressEmitterService` | yt-dlp 훅을 TUI/F12 LogEvent 규격으로 변환/중계 |
-| `pipeline/target_downloader/__init__.py` | 다운로더 패키지 선언 | 타깃별 다운로드 전략 Facade |
-| `pipeline/target_downloader/dispatch.py` | `dispatch_download` | 플랫폼/미디어 타입별 적정 다운로더로 라우팅 |
-| `pipeline/target_downloader/chzzk.py` | `download_chzzk` | 치지직 VOD 및 클립 전용 다운로드 파이프라인 |
-| `pipeline/target_downloader/youtube_vod.py` | `download_youtube_vod` | 유튜브 VOD 3계층 우회 다운로드 파이프라인 |
-| `pipeline/target_downloader/youtube_live.py` | `download_youtube_live` | 유튜브 실시간 스트림 캡처 파이프라인 |
-| `pipeline/target_downloader/options.py` | `build_ytdl_opts` | yt-dlp 실행 옵션(쿠키, 포맷, 병합기) 조립 |
+| `pipeline/target_downloader/__init__.py` | 다운로더 패키지 선언 | dispatch·공유 플러밍 Facade (M6: sites 소유물 shim 삭제) |
+| `pipeline/target_downloader/dispatch.py` | `download_target` | registry 핸들러 위임 라우팅 (M1) |
+| `pipeline/target_downloader/options.py` | yt-dlp 옵션 조립 | 포맷·병합·쿠키 옵션 (핸들러 도메인 전달, M2b-1) |
 | `pipeline/target_downloader/naming.py` | `sanitize_filename` | 파일명 새니타이징 및 번호 매기기 정책 |
-| `pipeline/target_downloader/container.py` | `remux_container` | MP4/MKV 컨테이너 변환 및 오디오 추출 |
 | `pipeline/target_downloader/flatten.py` | `flatten_playlist` | 재생목록 및 다중 타깃 평탄화 |
 | `pipeline/target_downloader/error.py` | `handle_dl_error` | 다운로드 예외 정규화 및 분류 |
+| `sites/` | 사이트 플러그인 | M1~M6 유일 지식 보유처 (표 §1 참조) |
+| `media/` | 미디어 추상화 | M3~M5 kinds·variant·container·fetch |
 
 ### 2.5 코어 도메인 계층 (`minint/core/`, 22개 모듈)
 
@@ -135,19 +138,19 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/event_bus.py` | `EventBus` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event) |
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
 | `core/media_library.py` | `MediaRecord`, `load_library` | 다운로드 아카이브 라이브러리 스키마 및 원자적 영속화 (`library.json` SSOT) |
-| `core/chzzk_client.py` | `ChzzkClient` | 치지직 공식 API 클라이언트 (인증, 클립, VOD, 라이브 정보) |
+| `core/chzzk_client.py` | — | M2b-2 이전 → `sites/chzzk_api.py` |
 | `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
-| `core/site_detector.py` | `detect_platform` | 입력 URL 도메인 판정 및 플랫폼 코드 식별 |
+| `core/site_detector.py` | — | W-16 이전 → `foundation/site_detector.py` |
 | `core/content_type.py` | `detect_content_type` | VOD / 클립 / 라이브 / 재생목록 콘텐츠 종류 식별 |
-| `core/speed_window.py` | `SpeedWindow` | 다운로드 속도 측정용 슬라이딩 윈도우 |
-| `core/text_parser.py` | `clean_ansi`, `truncate_tail` | 콘솔 문자열 정제, ANSI 이스케이프 제거, 말줄임표 처리 |
-| `core/diagnostics/__init__.py` | 진단 패키지 선언 | 진단/로깅 Facade (`__all__` 캡슐화) |
-| `core/diagnostics/log_event.py` | `LogEvent`, `STAGE`, `STATUS` | 4컬럼 로그 표준 봉투 데이터클래스 및 규격 상수 SSOT |
-| `core/diagnostics/log_history.py` | `LogHistory` | 메모리 링 버퍼 및 디스크 로그 파일 기록기 |
-| `core/diagnostics/raw_log_handler.py` | `RawLogHandler`, `raw` | 전체 로그 수신 및 TUI/F12 분기 디스패처 단일 진입점 |
-| `core/diagnostics/error_log_handler.py` | `emit_error_standard` | 표준화된 4컬럼 에러 로그 포맷팅 및 발행 |
-| `core/diagnostics/log_emitter_service.py` | `format_log_line` | 16블록 선두 게이지 및 TUI 콘솔 문자열 조판기 |
-| `core/diagnostics/progress_bar.py` | `render_bar` | Sleek Dash & Head 프레임리스 게이지 바 렌더링 헬퍼 |
+| `core/speed_window.py` | — | W-16 이전 → `foundation/speed_window.py` |
+| `core/text_parser.py` | — | W-16 이전 → `foundation/text_parser.py` |
+| `core/diagnostics/__init__.py` | — | W-16 이전 → `foundation/diagnostics/` (이하 동일) |
+| `foundation/diagnostics/log_event.py` | `LogEvent`, `STAGE`, `STATUS` | 4컬럼 로그 표준 봉투 데이터클래스 및 규격 상수 SSOT |
+| `foundation/diagnostics/log_history.py` | `LogHistory` | 메모리 링 버퍼 및 디스크 로그 파일 기록기 |
+| `foundation/diagnostics/raw_log_handler.py` | `RawLogHandler`, `raw` | 전체 로그 수신 및 TUI/F12 분기 디스패처 단일 진입점 |
+| `foundation/diagnostics/error_log_handler.py` | `emit_error_standard` | 표준화된 4컬럼 에러 로그 포맷팅 및 발행 |
+| `foundation/diagnostics/log_emitter_service.py` | `format_log_line` | 16블록 선두 게이지 및 TUI 콘솔 문자열 조판기 |
+| `foundation/diagnostics/progress_bar.py` | `render_bar` | Sleek Dash & Head 프레임리스 게이지 바 렌더링 헬퍼 |
 
 ### 2.6 인프라 계층 (`minint/infra/`, 37개 모듈)
 

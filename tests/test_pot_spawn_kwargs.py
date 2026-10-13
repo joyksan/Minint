@@ -8,7 +8,7 @@ unexpected keyword argument 'log_func'`로 POT 서버 기동이 즉사했다.
 
 def test_ensure_pot_ready_survives_spawn_path(monkeypatch):
     """서버 미기동 + 빌드 존재 → 스폰 경로가 TypeError 없이 끝난다."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
     from minint.infra import po_client
     from minint.infra import pot_server_service as srv
 

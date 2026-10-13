@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from minint.foundation.diagnostics.log_emitter_service import emit_component
 from minint.pipeline.target_downloader.error import _emit_skip_log
-from minint.pipeline.target_downloader.youtube_vod import (
+from minint.sites.youtube_vod import (
     _emit_vod_success,
     _provision_log_func,
 )
@@ -27,7 +27,7 @@ def _item():
 def test_vod_success_emits_once_without_crash():
     calls = []
     with patch(
-        "minint.pipeline.target_downloader.youtube_vod.raw_log", autospec=True
+        "minint.sites.youtube_vod.raw_log", autospec=True
     ) as raw_mod:
         raw_mod.raw.side_effect = lambda *a, **k: calls.append((a, k))
         _emit_vod_success(_ctx(), {"title": "t"})
@@ -51,7 +51,7 @@ def test_provision_bridge_emits_without_crash():
     emit = _provision_log_func()
     evt = emit_component("DEPS", "RUN", "YTDL", "x")
     with patch(
-        "minint.pipeline.target_downloader.youtube_vod.raw_log", autospec=True
+        "minint.sites.youtube_vod.raw_log", autospec=True
     ) as raw_mod:
         raw_mod.raw.side_effect = lambda *a, **k: calls.append((a, k))
         emit(evt, is_status=True)

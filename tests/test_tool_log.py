@@ -158,10 +158,10 @@ def test_streamlink_fully_removed():
         r"streamlink_quality",    # 설정 키
         r"cmd\s*=\s*\[\s*[\"']streamlink",
     )
-    for rel in ("minint/pipeline/target_downloader/youtube_live.py",
+    for rel in ("minint/sites/youtube.py",
                 "minint/pipeline/target_downloader/dispatch.py",
                 "minint/pipeline/target_downloader/__init__.py",
-                "minint/core/config.py",
+                "minint/foundation/config.py",
                 "minint/ui/dialogs/settings.py",
                 "minint/infra/updater.py"):
         with open(os.path.join(root, rel), encoding="utf-8") as f:

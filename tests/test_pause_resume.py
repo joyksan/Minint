@@ -78,7 +78,7 @@ def test_dispatch_paused_keeps_tmp(tmp_path):
 def test_try_download_reraises_paused(monkeypatch):
     """heal·재시도가 paused를 삼키지 않는다."""
     import minint.pipeline.progress_emitter_service as pe
-    import minint.pipeline.target_downloader.youtube_vod as vod_mod
+    import minint.sites.youtube_vod as vod_mod
 
     monkeypatch.setattr(vod_mod, "_make_ytdl_opts", lambda ctx, o, u: {})
     monkeypatch.setattr(
@@ -91,7 +91,7 @@ def test_try_download_reraises_paused(monkeypatch):
 def test_chzzk_pause_no_delete(tmp_path):
     """치지직 pause → 부분 삭제 없이 전파 (이어받기는 Range 후속 작업)."""
     import minint.pipeline.progress_emitter_service as pe
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     out = tmp_path / "v.mp4"
     out.write_bytes(b"partial-bytes")
@@ -368,7 +368,7 @@ def _range_resp(status, chunks, headers):
 
 def test_chzzk_range_resume_appends(tmp_path, monkeypatch):
     """206이면 부분 뒤에 붙인다 — 중단점부터 이어받기."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     out = tmp_path / "v.mp4"
     out.write_bytes(b"AA")
@@ -389,7 +389,7 @@ def test_chzzk_range_resume_appends(tmp_path, monkeypatch):
 
 def test_chzzk_range_ignored_restarts(tmp_path, monkeypatch):
     """200이면 Range 무시 — 처음부터 덮어쓴다 (둘 다 정상)."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     out = tmp_path / "v.mp4"
     out.write_bytes(b"STALE")
@@ -409,7 +409,7 @@ def test_chzzk_range_ignored_restarts(tmp_path, monkeypatch):
 
 def test_chzzk_range_416_means_done(tmp_path, monkeypatch):
     """416이면 이미 다 받은 것 — 끝난 것으로 본다."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     out = tmp_path / "v.mp4"
     out.write_bytes(b"FULL")
@@ -425,7 +425,7 @@ def test_chzzk_range_416_means_done(tmp_path, monkeypatch):
 
 def test_chzzk_first_download_sends_no_range(tmp_path, monkeypatch):
     """첫 수신엔 Range를 안 붙인다."""
-    import minint.pipeline.target_downloader.chzzk as chzzk_mod
+    import minint.sites.chzzk_downloader as chzzk_mod
 
     out = tmp_path / "v.mp4"
     sent = {}

@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 def test_vod_success_goes_to_f12_only():
     """개별 제목줄 TUI 강등 — F12 원문은 유지."""
-    import minint.pipeline.target_downloader.youtube_vod as vod_mod
+    import minint.sites.youtube_vod as vod_mod
 
     seen = []
     ctx = SimpleNamespace(cfg={"download_path": "/tmp"})
@@ -533,7 +533,7 @@ def test_merge_level_skip_without_hooks(monkeypatch, tmp_path):
     """
     from types import SimpleNamespace
 
-    import minint.pipeline.target_downloader.youtube_vod as vod_mod
+    import minint.sites.youtube_vod as vod_mod
 
     f = tmp_path / "v.mp4"
     f.write_bytes(b"x")

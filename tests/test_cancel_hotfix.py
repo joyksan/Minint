@@ -29,7 +29,7 @@ def test_hook_passes_through_when_not_canceled(monkeypatch):
 
 
 def test_try_download_reraises_cancel_without_heal(monkeypatch):
-    import minint.pipeline.target_downloader.youtube_vod as vod
+    import minint.sites.youtube_vod as vod
 
     def _boom(url, opts):
         raise pe.UserCanceledDownload("x")
@@ -305,7 +305,7 @@ def test_pp_gate_counts_cancel_not_success(monkeypatch):
     from unittest.mock import patch
 
     import minint.pipeline.progress_emitter_service as pe_mod
-    import minint.pipeline.target_downloader.youtube_vod as vod
+    import minint.sites.youtube_vod as vod
 
     ctx = SimpleNamespace(state={"canceled": True}, _pp_last_file=None)
     with patch.object(pe_mod.raw_log, "raw") as raw_mock:

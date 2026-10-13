@@ -24,7 +24,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.foundation.text_parser import cap_title
-from minint.ui.theme import KIND_ROLE as _KIND_ROLE
+from minint.ui.theme import KIND_ROLE
 
 BAR_WIDTH = 22
 BUTTON_GAP = " "
@@ -182,7 +182,7 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
 
 # 종류 → spans 역할 정본은 theme.KIND_ROLE (위 import) — D2 매핑 동일.
 # [M4] 기지 종류 집합 — 외부는 variants 경로 (M5). "" (레거시 무종류) 포함.
-_KNOWN_KINDS = frozenset(_KIND_ROLE) | {""}
+_KNOWN_KINDS = frozenset(KIND_ROLE) | {""}
 
 # 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
 _FORMAT_LIVE_STATES = frozenset(
@@ -819,7 +819,7 @@ def l2_segments(task: DownloadTask) -> list[tuple[str, str]]:
     codecs, fmt = _spec_parts(task)
     segs = [
         (l2_lead, "kind_audioonly" if _audio_only(task) else "res"),
-        (l2_kind, _KIND_ROLE.get(kind, "dim")),
+        (l2_kind, KIND_ROLE.get(kind, "dim")),
         (codecs + " " if fmt and codecs else codecs, "dim"),
     ]
     if fmt:

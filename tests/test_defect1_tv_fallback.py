@@ -184,13 +184,15 @@ class TestDownloadVodTerminalFailFast:
         # 예전처럼 `youtube_vod.yt_dlp.YoutubeDL`을 patch하면 모듈이 없어서
         # AttributeError/ImportError로 새 테스트가 조용히 실패한다.
         monkeypatch.setattr(
-            "minint.pipeline.target_downloader.youtube_vod._yt_download", _fail
+            "minint.sites.youtube_vod._yt_download", _fail
         )
         # POT 서버 체크 건너뛰기 (터미널 에러는 POT 재시도 전에 즉시 전파되어야 함)
-        monkeypatch.setattr("minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready", lambda ctx, timeout=60.0: False)
+        monkeypatch.setattr("minint.sites.youtube_vod._ensure_pot_server_ready", lambda ctx, timeout=60.0: False)
+
+        from minint.sites.youtube_vod import _download_vod
 
         with pytest.raises(td.YtDownloadError, match="Private video"):
-            td._download_vod(ctx, "https://youtu.be/private")
+            _download_vod(ctx, "https://youtu.be/private")
 
 
 class TestHttpDownloadWatchdogHeartbeat:
@@ -200,7 +202,6 @@ class TestHttpDownloadWatchdogHeartbeat:
         """5초마다 워치독 하트비트 호출 — 테스트용 0.5초 간격으로 단축."""
         import time
 
-        import minint.pipeline.target_downloader as td
         import minint.pipeline.target_downloader.error as td_error
 
         # [테스트용] 모듈 내 상수 단축 (5초 → 0.05초로 안전 경화, 자동 복원)
@@ -236,10 +237,12 @@ class TestHttpDownloadWatchdogHeartbeat:
                 heartbeats.append(time.monotonic())
         ctx._download_watchdog = FakeWatchdog()
 
-        monkeypatch.setattr("minint.pipeline.target_downloader.chzzk.urllib.request.urlopen", lambda req, timeout=None: SlowResponse())
+        monkeypatch.setattr("minint.sites.chzzk_downloader.urllib.request.urlopen", lambda req, timeout=None: SlowResponse())
 
         out_path = tmp_path / "test.mp4"
-        td._http_download(ctx, "https://example.com/video.mp4", str(out_path))
+        from minint.sites.chzzk_downloader import _http_download
+
+        _http_download(ctx, "https://example.com/video.mp4", str(out_path))
 
         # 0.5초 간격으로 하트비트 호출되었는지 (최소 2회: 1.2초 / 0.5초)
         assert len(heartbeats) >= 2, f"워치독 하트비트가 호출되지 않음: {len(heartbeats)}회"

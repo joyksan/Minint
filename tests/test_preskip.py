@@ -38,7 +38,7 @@ def _final(tmp_path, name="[t] Title [jn4SrymuA7U].mkv", size=100):
 
 class TestScanFinals:
     def test_hit(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -46,7 +46,7 @@ class TestScanFinals:
         assert _already_have_final(_ctx(tmp_path), VID_URL) == want
 
     def test_fragment_excluded(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -55,7 +55,7 @@ class TestScanFinals:
         assert _already_have_final(_ctx(tmp_path), VID_URL) is None
 
     def test_zero_byte_excluded(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -63,7 +63,7 @@ class TestScanFinals:
         assert _already_have_final(_ctx(tmp_path), VID_URL) is None
 
     def test_audio_only_skipped(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -72,7 +72,7 @@ class TestScanFinals:
             _ctx(tmp_path, audio_only=True), VID_URL) is None
 
     def test_non_youtube_none(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -80,7 +80,7 @@ class TestScanFinals:
             _ctx(tmp_path), "https://example.com/v") is None
 
     def test_missing_folder_none(self, tmp_path) -> None:
-        from minint.pipeline.target_downloader.youtube_vod import (
+        from minint.sites.youtube_vod import (
             _already_have_final,
         )
 
@@ -91,7 +91,7 @@ class TestSinglesBypass:
     def test_bare_ctx_proceeds_despite_file(
             self, tmp_path, monkeypatch) -> None:
         """배치 맥락 없으면 파일이 있어도 yt-dlp이 맡는다."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _final(tmp_path)
         ctx = _ctx(tmp_path)
@@ -104,7 +104,7 @@ class TestSinglesBypass:
         assert called == [VID_URL]
 
     def test_member_context_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _final(tmp_path)
         ctx = _ctx(tmp_path)
@@ -128,7 +128,7 @@ class TestSinglesBypass:
 class TestScanParts:
     def test_part_only_proceeds(self, tmp_path, monkeypatch) -> None:
         """완품 없이 조각만 있으면 진행 (이어받기)."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         folder = tmp_path / "PL"
         folder.mkdir(exist_ok=True)
@@ -145,7 +145,7 @@ class TestScanParts:
         assert called == [VID_URL]
 
     def test_scan_parts_lists_temps(self, tmp_path) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         folder = tmp_path / "PL"
         folder.mkdir(exist_ok=True)
@@ -157,7 +157,7 @@ class TestScanParts:
 
     def test_final_wins_over_part(self, tmp_path, monkeypatch) -> None:
         """완품 있으면 조각은 무시하고 스킵."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         folder = tmp_path / "PL"
         folder.mkdir(exist_ok=True)

@@ -49,7 +49,8 @@ def test_m5a_twitch_download_delegates_to_vod(monkeypatch, tmp_path):
         got["url"] = url
         return True
 
-    monkeypatch.setattr(td, "_download_vod", _fake_vod)
+    monkeypatch.setattr(
+        "minint.sites.youtube_vod._download_vod", _fake_vod)
     from minint.sites.registry import resolve
 
     handler = resolve("https://www.twitch.tv/videos/123", None)
@@ -69,7 +70,8 @@ def test_m5a_dispatch_end_to_end_to_card(monkeypatch, tmp_path):
     def _fake_vod(ctx, url):
         return True
 
-    monkeypatch.setattr(td, "_download_vod", _fake_vod)
+    monkeypatch.setattr(
+        "minint.sites.youtube_vod._download_vod", _fake_vod)
     url = "https://www.twitch.tv/videos/123"
     item = ItemClassifier.classify(url, {"extractor_key": "TwitchVod"})
     assert item.kind.name == "VOD"

@@ -141,7 +141,9 @@ class TestLayer3PotReadiness:
         monkeypatch.setattr(
             "minint.infra.po_client.server_ping", lambda *a, **k: True
         )
-        assert _td._ensure_pot_server_ready(ctx) is True
+        from minint.sites.youtube_vod import _ensure_pot_server_ready
+
+        assert _ensure_pot_server_ready(ctx) is True
 
     def test_ensure_pot_ready_returns_false_when_build_busy(self, monkeypatch):
         ctx = _FakeCtx()
@@ -153,7 +155,9 @@ class TestLayer3PotReadiness:
             "minint.infra.pot_server_service.acquire_prewarm_lock",
             lambda timeout=0, log_func=None: None,  # 빌드 점유 중
         )
-        assert _td._ensure_pot_server_ready(ctx) is False
+        from minint.sites.youtube_vod import _ensure_pot_server_ready
+
+        assert _ensure_pot_server_ready(ctx) is False
 
 
 class TestIntermediateStreamHiding:

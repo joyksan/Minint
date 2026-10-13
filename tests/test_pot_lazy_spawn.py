@@ -35,7 +35,7 @@ def _make_ctx():
 
 def test_public_success_never_touches_pot(monkeypatch):
     """정상 public 1회 성공 — ensure 호출 0건 (10초 대기 제거)."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     ctx = _make_ctx()
     calls = {"ensure": 0}
@@ -49,11 +49,11 @@ def test_public_success_never_touches_pot(monkeypatch):
         return True, {"title": "t", "formats": []}
 
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready",
+        "minint.sites.youtube_vod._ensure_pot_server_ready",
         lambda ctx, timeout=60.0: (calls.__setitem__("ensure", calls["ensure"] + 1), True)[1],
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._try_download",
+        "minint.sites.youtube_vod._try_download",
         _ok_with_bytes,
     )
     assert yv._download_vod(ctx, "https://youtu.be/xhDSaqgNtVQ") is True
@@ -62,7 +62,7 @@ def test_public_success_never_touches_pot(monkeypatch):
 
 def test_bot_failure_promotes_reactively_once(monkeypatch):
     """봇 차단 실패 + 서버 다운 — 기동 1회 + 재시도 1회 후 성공."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     ctx = _make_ctx()
     calls = {"ensure": 0, "tries": 0}
@@ -79,15 +79,15 @@ def test_bot_failure_promotes_reactively_once(monkeypatch):
         return True, {"title": "t", "formats": []}
 
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._try_download",
+        "minint.sites.youtube_vod._try_download",
         _fail_once_then_ok,
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._pot_alive",
+        "minint.sites.youtube_vod._pot_alive",
         lambda: False,
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready",
+        "minint.sites.youtube_vod._ensure_pot_server_ready",
         lambda ctx, timeout=60.0: (calls.__setitem__("ensure", calls["ensure"] + 1), True)[1],
     )
     assert yv._download_vod(ctx, "https://youtu.be/xhDSaqgNtVQ") is True
@@ -97,7 +97,7 @@ def test_bot_failure_promotes_reactively_once(monkeypatch):
 
 def test_bot_failure_no_retry_when_server_already_up(monkeypatch):
     """서버가 이미 떠 있으면 무의미한 재시도를 하지 않는다."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     ctx = _make_ctx()
     calls = {"ensure": 0, "tries": 0}
@@ -109,13 +109,13 @@ def test_bot_failure_no_retry_when_server_already_up(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._try_download", _always_bot
+        "minint.sites.youtube_vod._try_download", _always_bot
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._pot_alive", lambda: True
+        "minint.sites.youtube_vod._pot_alive", lambda: True
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready",
+        "minint.sites.youtube_vod._ensure_pot_server_ready",
         lambda ctx, timeout=60.0: (calls.__setitem__("ensure", calls["ensure"] + 1), True)[1],
     )
     assert yv._download_vod(ctx, "https://youtu.be/xhDSaqgNtVQ") is False
@@ -125,17 +125,17 @@ def test_bot_failure_no_retry_when_server_already_up(monkeypatch):
 
 def test_terminal_error_never_promotes(monkeypatch):
     """비공개(터미널)는 기동 없이 즉시 전파."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     ctx = _make_ctx()
     calls = {"ensure": 0}
 
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._try_download",
+        "minint.sites.youtube_vod._try_download",
         lambda ctx, url: (False, RuntimeError("ERROR: [youtube] Private video")),
     )
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod._ensure_pot_server_ready",
+        "minint.sites.youtube_vod._ensure_pot_server_ready",
         lambda ctx, timeout=60.0: (calls.__setitem__("ensure", calls["ensure"] + 1), True)[1],
     )
     with pytest.raises(RuntimeError, match="Private video"):
@@ -145,13 +145,13 @@ def test_terminal_error_never_promotes(monkeypatch):
 
 def test_ensure_logs_are_f12_only(monkeypatch):
     """[A] 기동 진단에 to_tui=True 잔재 0건 — 문자열·LogEvent 양쪽."""
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
     from minint.infra import po_client
     from minint.infra import pot_server_service as srv
 
     sent = []
     monkeypatch.setattr(
-        "minint.pipeline.target_downloader.youtube_vod.raw_log",
+        "minint.sites.youtube_vod.raw_log",
         type("R", (), {"raw": staticmethod(lambda tag, ev, **k: sent.append(k.get("to_tui")))})(),
     )
     monkeypatch.setattr(po_client, "server_ping", lambda *a, **k: True)

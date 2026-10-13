@@ -46,7 +46,7 @@ def _drop(folder, name, size=100):
 
 
 def _boom(monkeypatch):
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     def _boom(c, u):
         raise AssertionError("must not run yt-dlp")
@@ -55,7 +55,7 @@ def _boom(monkeypatch):
 
 
 def _pass(monkeypatch):
-    import minint.pipeline.target_downloader.youtube_vod as yv
+    import minint.sites.youtube_vod as yv
 
     called = []
     monkeypatch.setattr(
@@ -66,13 +66,13 @@ def _pass(monkeypatch):
 
 class TestTitleCore:
     def test_uploader_prefix(self) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         assert yv._title_core(FILE_UP, "jn4SrymuA7U", CFG_UP) == (
             "mikazuki bigwave - just u and me (feat. hatsune miku)")
 
     def test_date_and_index_prefix(self) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         cfg = dict(CFG_UP, playlist_index_prefix=True)
         assert yv._title_core(
@@ -84,7 +84,7 @@ class TestTitleCore:
             "jn4SrymuA7U", cfg2) == "t"
 
     def test_res_suffix(self) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         cfg = {"filename_prefix": "none", "filename_suffix": "id_res"}
         assert yv._title_core(
@@ -94,12 +94,12 @@ class TestTitleCore:
             {"filename_prefix": "none", "filename_suffix": "id"}) is None
 
     def test_sanitize_folded(self) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         assert yv._normalize_title("A⧸B？ \"Q\"") == 'a/b? "q"'
 
     def test_plain_core(self) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         assert yv._title_core(
             "[U] Other [jn4SrymuA7U].mkv", "jn4SrymuA7U",
@@ -108,7 +108,7 @@ class TestTitleCore:
 
 class TestNameRule:
     def test_same_title_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info())
@@ -116,7 +116,7 @@ class TestNameRule:
         assert yv._download_vod(ctx, URL) == "skip"
 
     def test_retitle_proceeds(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(title="Completely Different Name"))
@@ -126,7 +126,7 @@ class TestNameRule:
         assert called == [URL]
 
     def test_moved_same_name_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "elsewhere", FILE_UP)
         new = _drop(tmp_path / "PL", FILE_UP)
@@ -137,7 +137,7 @@ class TestNameRule:
 
     def test_foreign_other_title_proceeds(
             self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", "[Hitomi] Something Else [jn4SrymuA7U].mkv")
         ctx = _tctx(tmp_path, _info())
@@ -147,7 +147,7 @@ class TestNameRule:
         assert called == [URL]
 
     def test_ambiguous_multi_proceeds(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         _drop(tmp_path / "PL", f"[01] {FILE_UP}")
@@ -158,7 +158,7 @@ class TestNameRule:
         assert called == [URL]
 
     def test_bare_url_ignores_title(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", "[Whatever] [jn4SrymuA7U].mkv")
         ctx = _tctx(tmp_path)  # flat 정보 없음 — 동명 판정 생략
@@ -168,7 +168,7 @@ class TestNameRule:
 
 class TestDurationQuarantine:
     def test_short_file_quarantined(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         path = _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(duration=240))
@@ -184,7 +184,7 @@ class TestDurationQuarantine:
 
     def test_broken_header_quarantined(
             self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         path = _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(duration=240))
@@ -199,7 +199,7 @@ class TestDurationQuarantine:
 
     def test_quarantine_loop_guarded(self, tmp_path, monkeypatch) -> None:
         """격리 전적 있으면 또 안 치운다 — flat 오차 무한 루프 방지."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         path = _drop(tmp_path / "PL", FILE_UP)
         with open(path + ".bad", "wb") as f:
@@ -215,7 +215,7 @@ class TestDurationQuarantine:
         assert os.path.exists(path)  # 원본 유지
 
     def test_matching_duration_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(duration=240))
@@ -227,7 +227,7 @@ class TestDurationQuarantine:
 
     def test_probe_missing_skips(self, tmp_path, monkeypatch) -> None:
         """ffprobe 부재는 미확인 취급 — 스킵 (입증 불가)."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(duration=240))
@@ -236,7 +236,7 @@ class TestDurationQuarantine:
         assert yv._download_vod(ctx, URL) == "skip"
 
     def test_probe_unit_missing_binary(self, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         monkeypatch.setattr(yv.shutil, "which", lambda *a, **k: None)
         assert yv._probe_local("/nope.mkv") is None
@@ -245,7 +245,7 @@ class TestDurationQuarantine:
 class TestSubsHeal:
     def test_heal_proceeds(self, tmp_path, monkeypatch) -> None:
         """자막 있음はず인데 파일에 없으면 진행 (파일은 유지)."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         path = _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(has_subs=True), embed_subtitles=True)
@@ -259,7 +259,7 @@ class TestSubsHeal:
         assert os.path.exists(path)  # 격리 아님
 
     def test_settled_absent_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(has_subs=False), embed_subtitles=True)
@@ -268,7 +268,7 @@ class TestSubsHeal:
 
     def test_unknown_skips(self, tmp_path, monkeypatch) -> None:
         """probe 안 뜬 영상 미상은 스킵 — 매번 추출 방지."""
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(tmp_path, _info(has_subs=None), embed_subtitles=True)
@@ -278,7 +278,7 @@ class TestSubsHeal:
 
 class TestLiveChatGate:
     def test_missing_proceeds(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(
@@ -293,7 +293,7 @@ class TestLiveChatGate:
         assert called == [URL]
 
     def test_present_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         _drop(tmp_path / "PL", "[t] X [jn4SrymuA7U].live_chat.json", size=10)
@@ -307,7 +307,7 @@ class TestLiveChatGate:
         assert yv._download_vod(ctx, URL) == "skip"
 
     def test_flag_false_skips(self, tmp_path, monkeypatch) -> None:
-        import minint.pipeline.target_downloader.youtube_vod as yv
+        import minint.sites.youtube_vod as yv
 
         _drop(tmp_path / "PL", FILE_UP)
         ctx = _tctx(
