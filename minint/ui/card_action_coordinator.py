@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from minint.infra.os_platform import reveal_in_file_manager as _open
+
 
 def handle_card_action(win: Any, action: str, task_id: str) -> None:
     """단일 카드 액션 진입점 — 미지 액션·부재 태스크는 무시."""
@@ -149,8 +151,6 @@ def _act_folder(win, task, task_id) -> None:
             task.file_path = folder
     else:
         path = task.file_path or win.cfg.get("download_path", "")
-        from minint.infra.os_platform import reveal_in_file_manager as _open
-
         _open(path)
 
 
@@ -209,4 +209,266 @@ _CARD_ACTIONS = {
     "play": _act_play,
     "options": _act_options,
     "save": _act_save,
+}
+
+
+def handle_batch_action(win: Any, action: str, batch_id: str) -> None:
+    """배치 카드 액션 진입점 — 미지 액션·부재 배치·TM 부재는 무시."""
+    tm = getattr(win, "task_manager", None)
+    if tm is None:
+        return
+    try:
+        batch = tm.get_batch(batch_id)
+    except Exception:  # noqa: BLE001 — 조회 실패 무시
+        return
+    if batch is None:
+        return
+    fn = _BATCH_ACTIONS.get(action)
+    if fn is None:
+        return
+    fn(win, tm, batch, batch_id)
+
+
+def _batch_excluded_urls(batch) -> tuple[list, dict]:
+    """[T-2] 고정-비활성 실행 제외 — live·ended·upcoming·dead 분리."""
+    from minint.ui.task_card_batch import _batch_selected_videos
+
+    vids = _batch_selected_videos(batch)
+    counts = {"live": 0, "ended": 0, "upcoming": 0, "dead": 0}
+    try:
+        _flagged: dict = {}
+        for _e in list(getattr(batch, "entries", None) or []):
+            if not isinstance(_e, dict) or not _e.get("url"):
+                continue
+            _ls = str(_e.get("live_state") or "")
+            if _ls == "live":
+                _flagged[str(_e.get("url"))] = "live"
+            elif _ls == "ended":
+                _flagged[str(_e.get("url"))] = "ended"
+            elif _ls == "upcoming":
+                _flagged[str(_e.get("url"))] = "upcoming"
+            elif bool(_e.get("unreachable")):
+                _flagged[str(_e.get("url"))] = "dead"
+        if _flagged:
+            _kept = []
+            for _u in vids:
+                _f = _flagged.get(str(_u or ""))
+                if _f in counts:
+                    counts[_f] += 1
+                else:
+                    _kept.append(_u)
+            vids = _kept
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
+        pass
+    return vids, counts
+
+
+def _batch_announce_excluded(win, batch, counts) -> None:
+    if not any(counts.values()):
+        return
+    try:
+        from minint.core.diagnostics import log_emitter_service as _le
+        from minint.core.diagnostics import raw_log_handler as _raw
+
+        _bits = []
+        if counts["live"]:
+            _bits.append(f"live {counts['live']} excluded")
+        if counts["ended"]:
+            _bits.append(f"ended {counts['ended']} excluded")
+        if counts["upcoming"]:
+            _bits.append(f"upcoming {counts['upcoming']} excluded")
+        if counts["dead"]:
+            _bits.append(f"{counts['dead']} unreachable")
+        _msg = " · ".join(_bits) + " (single input)"
+        _ev = _le.emit_event(
+            "BATCH", "SKIP",
+            getattr(batch, "platform", "") or "YT", _msg)
+        _ev.is_continuation = True
+        win.append_concise_log(_ev, False, False)
+        _raw.raw(
+            "batch",
+            _le.emit_event(
+                "BATCH", "SKIP",
+                getattr(batch, "platform", "") or "YT",
+                f"{_msg} :: {batch.batch_id}"),
+            to_tui=False)
+    except Exception:  # noqa: BLE001, S110 — 고지 실패 무시
+        pass
+
+
+def _bact_start(win, tm, batch, batch_id) -> None:
+    # [배치 기동] selected 멤버 URL로 직접 기동 — 입력 우회.
+    # entries 없는 구 배치는 기존 토글 경로 유지.
+    try:
+        vids, counts = _batch_excluded_urls(batch)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 토글 폴백
+        vids, counts = [], {}
+    _batch_announce_excluded(win, batch, counts)
+    if not vids:
+        # 전원 제외면 토글 폴백 금지 — 빈손 분석으로 엉뚱한 카드가 난다.
+        if any((counts or {}).values()):
+            return
+        try:
+            win.toggle_download()
+        except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+            pass
+        return
+    try:
+        tasks = win.enqueue_urls_to_task_manager(vids)
+        try:
+            _tmap: dict = {}
+            for _e in list(getattr(batch, "entries", None) or []):
+                if isinstance(_e, dict) and _e.get("url"):
+                    _tmap[str(_e.get("url"))] = str(_e.get("title") or "")
+            for _vids in (getattr(batch, "expanded", None) or {}).values():
+                for _v in _vids or []:
+                    if isinstance(_v, dict) and _v.get("url"):
+                        _tmap.setdefault(str(_v.get("url")), str(_v.get("title") or ""))
+            for _t in tasks or []:
+                if not _t.title and _t.url in _tmap and _tmap[_t.url]:
+                    _t.title = _tmap[_t.url]
+        except Exception:  # noqa: BLE001, S110 — 제목 실패 무시
+            pass
+        win._start_download(
+            vids, getattr(batch, "v_id", None) or "auto",
+            getattr(batch, "a_id", None) or "auto",
+        )
+    except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+        pass
+
+
+def _bact_pause(win, tm, batch, batch_id) -> None:
+    # 대기 중 자동 재시도는 사용자 중지가 이긴다.
+    try:
+        win.download_coord._cancel_retry_waits(batch_id)
+    except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+        pass
+    try:
+        win.download_coord.pause_download()
+    except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
+        pass
+
+
+def _bact_abort(win, tm, batch, batch_id) -> None:
+    from minint.core.task_model import TaskState
+
+    members = tm.batch_members(batch_id)
+    active = any(
+        t.state in (TaskState.DOWNLOADING, TaskState.PAUSED)
+        for t in members
+    )
+    # [x]는 히스토리 삭제 — 진행 중이면 워커 중단, 끝나면 카드 4줄이
+    # 사라지고 빈자리는 다른 카드가 메운다 (파일 삭제 아님).
+    if not active:
+        # [T-3] enrich 중 파기면 드라이버 먼저 멈춘다.
+        try:
+            win._stop_txt_enrich(batch_id)
+        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            pass
+        try:
+            from minint.ui.task_card_console import (
+                batch_line_id,
+                remove_batch_card,
+            )
+
+            win._close_pick_if_anchored(batch_line_id(batch_id, 4))
+            remove_batch_card(win.console, batch)
+        except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
+            pass
+        try:
+            if getattr(win, "_entry_batch_id", None) == batch_id:
+                win._entry_batch_id = None
+        except Exception:  # noqa: BLE001, S110 — 연결 정리 실패 무시
+            pass
+        try:
+            tm.discard_batch(batch_id)
+        except Exception:  # noqa: BLE001, S110 — 파기 실패 무시
+            pass
+    else:
+        try:
+            win.download_coord.abort_download()
+        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            pass
+
+
+def _bact_retry(win, tm, batch, batch_id) -> None:
+    # [완주 후 전체 재기동] 실패분만이 아니라 멤버 전원 — 수신済み는
+    # 시작부 프리필터가 스킵한다. 다운 중 호출은 noop이 막는다.
+    win._restart_batch_download(batch, refresh_first=True)
+
+
+def _bact_select(win, tm, batch, batch_id) -> None:
+    # [목록 ENTRY] 배치 보유 entries로 연다 (제목·시간 보존).
+    # 없으면(구 배치) 멤버 URL로 폴백한다.
+    try:
+        win._entry_batch_id = batch.batch_id
+    except Exception:  # noqa: BLE001, S110 — 연결 실패 무시
+        pass
+    try:
+        _bent = list(getattr(batch, "entries", None) or [])
+        if _bent:
+            win._open_entry({
+                "entries": _bent,
+                "expanded": dict(getattr(batch, "expanded", None) or {}),
+            })
+            return
+    except Exception:  # noqa: BLE001, S110 — 보유분 실패 시 폴백
+        pass
+    try:
+        urls = [t.url for t in tm.batch_members(batch_id) if t.url]
+        if urls:
+            win._open_batch_entry(list(urls))
+    except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+        pass
+
+
+def _bact_save(win, tm, batch, batch_id) -> None:
+    # [sav] 저장 확정 — 이 배치 표가 열려 있을 때만 동작한다.
+    try:
+        if win._batch_pick_open(batch_id):
+            ctrl = getattr(win, "_format_picker_controller", None)
+            if ctrl is not None and hasattr(ctrl, "on_enter"):
+                ctrl.on_enter()
+    except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
+        pass
+
+
+def _bact_folder_play(win, tm, batch, batch_id) -> None:
+    # [③ 배치 play] 배치 재생은 없다 — 전체완료 [>]는 폴더로 간다.
+    try:
+        _open(win.cfg.get("download_path", ""))
+    except Exception:  # noqa: BLE001, S110 — 탐색기 실패 무시
+        pass
+
+
+def _bact_log(win, tm, batch, batch_id) -> None:
+    try:
+        win.toggle_verbose_log()
+    except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
+        pass
+
+
+def _bact_copy(win, tm, batch, batch_id) -> None:
+    try:
+        from PySide6.QtWidgets import QApplication
+
+        members = tm.batch_members(batch_id)
+        QApplication.clipboard().setText(
+            batch.source_url or (members[0].url if members else "")
+        )
+    except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
+        pass
+
+
+_BATCH_ACTIONS = {
+    "start": _bact_start,
+    "pause": _bact_pause,
+    "abort": _bact_abort,
+    "retry": _bact_retry,
+    "select": _bact_select,
+    "save": _bact_save,
+    "folder": _bact_folder_play,
+    "play": _bact_folder_play,
+    "log": _bact_log,
+    "copy": _bact_copy,
 }

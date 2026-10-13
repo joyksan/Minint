@@ -202,7 +202,6 @@ class TestPickMenuClearsStatus:
 
 class TestBatchPlayOpensFolder:
     def test_finished_batch_play_opens_folder(self, win, qapp, monkeypatch) -> None:
-        import minint.ui.main_window as main_module
         from minint.ui.task_card_batch import batch_noop
 
         members = [
@@ -224,8 +223,11 @@ class TestBatchPlayOpensFolder:
         )
         assert "play" not in batch_noop(TaskState.FINISHED, False)
         calls: list = []
+        # [W-13] 폴더 열기 seam이 card_action_coordinator로 이동.
+        import minint.ui.card_action_coordinator as _cac
+
         monkeypatch.setattr(
-            main_module, "_open_windows_explorer", lambda p: calls.append(p)
+            _cac, "_open", lambda p: calls.append(p)
         )
         win._on_batch_action("play", bid)
         assert calls == [win.cfg.get("download_path", "")]
