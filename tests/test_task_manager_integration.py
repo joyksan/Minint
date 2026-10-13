@@ -733,6 +733,11 @@ class TestAnalyzeErrorCard:
     """분석 실패 카드 — 정규 요약 + analyzing 소비 + 배치 포맷 전파."""
 
     def test_error_msg_is_normalized_summary(self, win, qapp) -> None:
+        """안내 전용 실패(UNAVAILABLE)는 태스크 회수 + 정규 요약 bare 1줄.
+
+        (a) 처분 — FAILED 전이 대신 제거가 현행. 정규화 의도는 TUI bare줄로
+        이식한다: 저수준 원문(AnalysisError(/ErrorCode/detail) 노출 금지.
+        """
         from minint.foundation.diagnostics.error_log_handler import (
             AnalysisError,
             ErrorCode,
@@ -743,7 +748,6 @@ class TestAnalyzeErrorCard:
         target_url = "https://youtu.be/private_vid"
         win.enqueue_urls_to_task_manager([target_url])
         qapp.processEvents()
-        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
 
         win.action_bar.url_input.setText(target_url)
         win.ctrl._set_analyzing(True)
@@ -751,11 +755,17 @@ class TestAnalyzeErrorCard:
         err = AnalysisError(code=ErrorCode.UNAVAILABLE, detail="raw low-level text")
         win.on_analyze_error(err)
         qapp.processEvents()
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
-        assert task.state == TaskState.FAILED
-        assert task.error_msg == err.summary()
-        assert "AnalysisError(" not in task.error_msg
-        assert "ErrorCode" not in task.error_msg
+        raw_log.flush()
+        qapp.processEvents()
+
+        assert not [t for t in win.task_manager.list_tasks() if t.url == target_url]
+        text = win.console.te.toPlainText()
+        assert err.summary() in text
+        assert "AnalysisError(" not in text
+        assert "ErrorCode" not in text
+        assert "raw low-level text" not in text
 
     def test_format_confirm_reaches_batch_members(self, win, qapp) -> None:
         from minint.core.task_model import DownloadTask
@@ -878,10 +888,15 @@ class TestAnalyzeErrorCard:
                 AnalysisError(code=ErrorCode.UNAVAILABLE, detail="x")
             )
             qapp.processEvents()
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
-        task = next(t for t in win.task_manager.list_tasks() if t.url == target_url)
-        cid = f"analfail_{task.task_id}"
-        assert len([e for e in win.console._buffer if e.get("component_id") == cid]) == 0
+        raw_log.flush()
+        qapp.processEvents()
+
+        task = [t for t in win.task_manager.list_tasks() if t.url == target_url]
+        assert not task  # (a) 처분 — 반복 실패도 회수, FAILED 잔류 없음
+        assert not [e for e in win.console._buffer
+                    if str(e.get("component_id") or "").startswith("analfail_")]
         text = win.console.te.toPlainText()
         assert "unavailable (check logs (F12))" in text
         assert text.count("unavailable (check logs (F12))") == 1

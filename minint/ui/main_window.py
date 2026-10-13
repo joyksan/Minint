@@ -1913,6 +1913,8 @@ class MainWindow(QMainWindow):
         url = self.action_bar.url_input.text().strip()
         if not url:
             return
+        # [E-2 부분] 새 분석 시도는 안내 중복 억제 키를 리셋한다.
+        self._last_guidance_key = None
         cleaned = normalize_target_url(url)
         if cleaned != url:
             url = cleaned

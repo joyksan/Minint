@@ -400,6 +400,17 @@ class AnalyzeCoordinator:
             win.stop_analysis_anim(ok=False)
             win.update_ui_state()
             _platform = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
+            # [F12 원문 보존] 앱 책임 차단(LL/WL)은 detail이 없어 조용히
+            # 넘어가고, yt-dlp 책임(사적 플리)은 원문이 남는다.
+            # TUI 억제와 무관하게 매회 기록한다 (forensic append-only).
+            if err.detail:
+                raw_log.raw("anal-error", err.detail, to_tui=False)
+            # [E-2 부분] 동일 안내 연속 중복 억제 — 메모리 키 비교 (문서 역독 금지).
+            # 재시도·반복 실패가 같은 bare줄을 쌓지 않는다. F12는 위에서 보존.
+            _gkey = (_gurl, err.summary())
+            if getattr(win, "_last_guidance_key", None) == _gkey:
+                return
+            win._last_guidance_key = _gkey
             # [독립 블록] 안내줄은 브랜드 태그를 직접 단다 — analyzing...
             # 시드를 거치지 않으므로 후속줄(공백 거터)이면 브랜드가 없다.
             _g_ev = log_emitter.emit_event("ANAL", "FAIL", _platform, err.summary())
@@ -411,10 +422,6 @@ class AnalyzeCoordinator:
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
             win.append_concise_log(_g_ev, False, True)
-            # [F12 원문 보존] 앱 책임 차단(LL/WL)은 detail이 없어 조용히
-            # 넘어가고, yt-dlp 책임(사적 플리)은 원문이 남는다.
-            if err.detail:
-                raw_log.raw("anal-error", err.detail, to_tui=False)
             return
 
         # [v4.0.0 TaskCard] 분석 실패 시 TaskManager 내 해당 태스크 FAILED 전이.
@@ -488,6 +495,7 @@ class AnalyzeCoordinator:
         win.ctrl._set_analyzing(False)
         # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
         win._analysis_failed = False
+        win._last_guidance_key = None  # E-2 부분 — 새 결과는 억제 키 리셋
         win.extracted_data = data
         win._extracted_seq = getattr(win, "_analysis_seq", 0)
         # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
