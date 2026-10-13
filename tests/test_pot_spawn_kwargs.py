@@ -6,38 +6,6 @@ unexpected keyword argument 'log_func'`로 POT 서버 기동이 즉사했다.
 불일치다. 시그니처는 코드로 고정한다.
 """
 
-import ast
-from pathlib import Path
-
-_REPO = Path(__file__).resolve().parent.parent
-
-
-def test_no_log_func_kwarg_to_spawn_existing():
-    """`_spawn_existing(log_func=…)` 호출 0건 — 규약은 `log_full_func`."""
-    tree = ast.parse(
-        (_REPO / "minint/pipeline/target_downloader/youtube_vod.py").read_text(
-            encoding="utf-8"
-        )
-    )
-    bad = [
-        n.lineno
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Call)
-        and getattr(getattr(n.func, "value", None), "id", "") == ""
-        and getattr(n.func, "attr", "") == "_spawn_existing"
-        for kw in n.keywords
-        if kw.arg == "log_func"
-    ]
-    # attr 호출(`_spawn_existing(...)`) 중 log_func 키워드 사용 금지.
-    # (위 collect는 Name 직접 호출을 제외하므로 아래 직접 검사를 병행한다.)
-    src = (_REPO / "minint/pipeline/target_downloader/youtube_vod.py").read_text(
-        encoding="utf-8"
-    )
-    assert "_spawn_existing(log_func=" not in src, (
-        f"잘못된 키워드 호출 잔존 (AST 후보 줄: {bad})"
-    )
-
-
 def test_ensure_pot_ready_survives_spawn_path(monkeypatch):
     """서버 미기동 + 빌드 존재 → 스폰 경로가 TypeError 없이 끝난다."""
     import minint.pipeline.target_downloader.youtube_vod as yv
