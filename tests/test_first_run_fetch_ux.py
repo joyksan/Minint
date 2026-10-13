@@ -142,6 +142,42 @@ class TestFetchRendering:
         assert "SETUP" in line, f"SETUP이 잘렸다: {line}"
 
 
+def _run_do_check(monkeypatch, *, first_run, rows):
+    """UpdateWorker._do_check를 실행하고 (raw 이벤트, deps_failed)를 돌려준다.
+
+    [행위 포획] AST가 보던 "first_run 분기"를 실제 방출로 본다 —
+    소스 구조가 바뀌어도 방출이 같으면 통과한다.
+    """
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.infra import updater as infra_updater
+    from minint.workers.updater import UpdateWorker
+
+    seen = []
+    monkeypatch.setattr(
+        raw_log, "raw", lambda tag, ev, **kw: seen.append((tag, ev, kw)))
+    monkeypatch.setattr(
+        infra_updater, "check_deps", lambda log_func=None: list(rows))
+    monkeypatch.setattr(infra_updater, "is_first_run", lambda: first_run)
+    worker = UpdateWorker(check_updates=False)
+    failed = []
+    worker.deps_failed.connect(failed.append)
+    worker._do_check()
+    return seen, (failed[0] if failed else None)
+
+
+def _missing_rows():
+    """첫 실행 미설치 행 — 게이트는 BLOCK(수급 대상)."""
+    from minint.infra.provisioning.verdict import Gate
+
+    return [
+        ("ytdlp", "FETCH", "not installed", Gate.BLOCK, ""),
+        ("ffmpeg", "FETCH", "not installed", Gate.BLOCK, ""),
+        ("node", "FETCH", "not installed", Gate.BLOCK, ""),
+        ("bgutil", "FETCH", "not installed", Gate.BLOCK, ""),
+        ("pot", "FETCH", "not built", Gate.BLOCK, ""),
+    ]
+
+
 class TestFirstRunProgressBar:
     """[핵심 UX] 첫 실행은 검사 라인 없이 곧바로 progress bar(수급)로 간다.
 
@@ -149,81 +185,82 @@ class TestFirstRunProgressBar:
     곧바로 진행률이 보이면 "무엇이 진행 중인지"가 사실로 보인다.
     """
 
-    def test_first_run_emits_no_component_lines(self):
-        """첫 실행엔 컴포넌트 검사 라인을 발행하지 않는다 (헤더 1줄만).
-
-        [v3.13.0] 종전엔 소스 문자열 `"else:\n    for label, status, ver in
-        results:"`를 검사했다. 튜플이 3→4로 바뀌자 깨졌고, 사실 이 검사는
-        **구현의 들여쓰기**를 계약으로 묶는다 — refactor만으로 깨진다.
-
-        대신 컴포넌트 루프가 `else`(=not first_run) 분기에 **묶여 있는지**를
-        AST로 본다. 분기 밖으로 나가면 first_run에도 검사 라인이 나온다.
-        """
-        import ast
-        import inspect
-        import textwrap
-
-        from minint.workers.updater import UpdateWorker
-
-        tree = ast.parse(textwrap.dedent(
-            inspect.getsource(UpdateWorker._do_check)
-        ))
-        func = next(n for n in ast.walk(tree)
-                    if isinstance(n, ast.FunctionDef))
-
-        if_first_run = None
-        for node in ast.walk(func):
-            if (isinstance(node, ast.If)
-                    and "first_run" in ast.dump(node.test)):
-                if_first_run = node
-                break
-        assert if_first_run is not None, "first_run 분기가 없다"
-
-        # else 블록 안에 컴포넌트 발행(for ... in results)이 있어야 한다
-        else_block = if_first_run.orelse
-        assert else_block, (
-            "컴포넌트 루프가 not-first-run 분기에 묶여 있지 않다 — "
-            "첫 실행에 검사 라인이 그대로 나온다"
+    def test_first_run_emits_only_header(self, monkeypatch):
+        """[행위] 첫 실행엔 헤더 1줄만 — 검사 라인이 나오면 공포다."""
+        seen, failed = _run_do_check(
+            monkeypatch, first_run=True, rows=_missing_rows())
+        assert failed is None, (
+            f"첫 실행은 장애가 아니라 예정된 수급이다: {failed}"
         )
-        has_loop = any(
-            isinstance(n, (ast.For, ast.comprehension))
-            for stmt in else_block
-            for n in ast.walk(stmt)
-        )
-        assert has_loop, "else 분기에 컴포넌트 발행 루프가 없다"
+        deps = [(tag, ev) for tag, ev, _kw in seen if tag == "deps"]
+        assert len(deps) == 1, f"헤더 1줄 계약 위반: {deps!r}"
+        _tag, ev = deps[0]
+        assert ev.msg == "first launch - fetching dependencies", ev.msg
+        assert ev.scope == "SETUP", ev.scope
 
-    def test_first_run_starts_provisioning(self):
-        """첫 실행은 _start_first_run_provisioning으로 분기한다."""
-        src = __import__("inspect").getsource(
-            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
-            ._on_update_check_done
+    def test_not_first_run_emits_component_lines(self, monkeypatch):
+        """[행위] 평소 기동엔 컴포넌트 검사 라인이 나온다 (분기 반대편)."""
+        seen, failed = _run_do_check(
+            monkeypatch, first_run=False, rows=_missing_rows())
+        assert set(failed or []) == {"ytdlp", "ffmpeg", "node", "bgutil", "pot"}
+        scopes = {ev.scope for tag, ev, _kw in seen
+                  if tag == "deps" and hasattr(ev, "scope")}
+        assert {"YTDL", "FFMP", "NODE"} <= scopes, (
+            f"컴포넌트 검사 라인이 없다: {scopes}"
         )
-        assert "is_first_run()" in src, "is_first_run 분기가 없다"
-        assert "_start_first_run_provisioning()" in src, (
-            "첫 실행이 수급을 즉시 시작하지 않는다 — progress bar가 뜨지 않는다"
-        )
+
+    def test_first_run_starts_provisioning(self, monkeypatch):
+        """[행위] 첫 실행 완료 신호 → 즉시 수급 분기 (검사 표시 없음)."""
+        from minint.infra import updater as infra_updater
+        from minint.ui.main_window import MainWindow
+
+        started = []
+        monkeypatch.setattr(infra_updater, "is_first_run", lambda: True)
+        monkeypatch.setattr(MainWindow, "_start_first_run_provisioning",
+                            lambda self: started.append(True))
+        # 다른 속성 없이 — 조기 반환이면 아무것도 닿지 않는다
+        MainWindow.__new__(MainWindow)._on_update_check_done([])
+        assert started == [True], "첫 실행이 수급을 즉시 시작하지 않는다"
+
+    def _first_run_window(self):
+        """실제 _start_first_run_provisioning을 돌리는 최소 스텁 창."""
+        from unittest.mock import Mock
+
+        from minint.ui.main_window import MainWindow
+
+        w = MainWindow.__new__(MainWindow)
+        w.update_worker = Mock()
+        w._stale_updates = True
+        w._retire_qthread = Mock()
+        w._dependency_orchestrator = Mock()
+        w._startup_coord = Mock()
+        connected = []
+        worker = Mock()
+        worker.upgrade_done.connect = lambda slot: connected.append(slot)
+        worker.start = Mock()
+        w._startup_coord.make_update_worker = Mock(return_value=worker)
+        w.cfg = {"auto_update_check": True}
+        return w, connected
 
     def test_first_run_keeps_gate_closed(self):
-        """수급이 끝나기 전까지 게이트는 닫혀 있다 (입력 잠금 유지)."""
-        src = __import__("inspect").getsource(
-            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
-            ._start_first_run_provisioning
-        )
-        assert 'report_deps(False' in src, (
-            "첫 실행 수급 중 게이트를 열면 안 된다 — 의존성 없이 입력을 받게 된다"
-        )
-        # 게이트를 여는 report_upgrade(True)는 없어야 한다
-        assert 'report_upgrade(True' not in src, (
-            "첫 실행 수급 전에 게이트를 열어선 안 된다"
-        )
+        """[행위] 수급이 끝나기 전까지 게이트는 닫혀 있다 (입력 잠금 유지)."""
+        from minint.infra.provisioning.verdict import State
+
+        w, _connected = self._first_run_window()
+        w._start_first_run_provisioning()
+        w._startup_coord.report_deps.assert_called_once_with(
+            False, "first run: provisioning")
+        assert w._dependency_orchestrator.begin_repair.call_args.args[0] is State.FIRST_RUN
+        for call in w._startup_coord.report_upgrade.call_args_list:
+            assert not call.args or call.args[0] is not True, (
+                "첫 실행 수급 전에 게이트를 열면 안 된다 — 의존성 없이 입력을 받게 된다"
+            )
 
     def test_first_run_connects_upgrade_done(self):
-        """수급 완료 시 _on_upgrade_done이 연결돼야 게이트가 열린다."""
-        src = __import__("inspect").getsource(
-            __import__("minint.ui.main_window", fromlist=["x"]).MainWindow
-            ._start_first_run_provisioning
-        )
-        assert "upgrade_done.connect(self._on_upgrade_done)" in src, (
+        """[행위] 수급 완료 시 _on_upgrade_done이 연결돼야 게이트가 열린다."""
+        w, connected = self._first_run_window()
+        w._start_first_run_provisioning()
+        assert connected == [w._on_upgrade_done], (
             "upgrade_done 미연결 — 수급 후 게이트가 영원히 닫힌다"
         )
 
@@ -237,32 +274,27 @@ class TestFetchContract:
             f"FETCH가 표준 status가 아니다. 현재: {STATUSES}"
         )
 
-    def test_fetch_is_gate_blocking(self):
-        """게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
+    def test_fetch_is_gate_blocking(self, monkeypatch):
+        """[행위] 게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
 
-        [v3.13.0] 종전 테스트는 `_do_check` 소스 안에 문자열 `("FAIL","FETCH")`
-        가 있는지를 검사했다. 소스 문자열 검사는 **구현을 계약으로 굳히는**
-        반대다 — 판정 방식을 고치면(문자열 → verdict) 계약이 깨진 것처럼 보인다.
-
-        이제 계약은 "게이트가 verdict(block/rebuild)로 닫힌다"다.
+        status를 OK로 속여도 gate가 BLOCK/REBUILD면 차단된다.
+        문자열 판정으로 되돌아가면 이 테스트가 실패한다 (§12-48).
         """
-        from minint.workers import updater as uw
+        from minint.infra.provisioning.verdict import Gate
 
-        src = __import__("inspect").getsource(uw.UpdateWorker._do_check)
-        assert 'status in ("FAIL", "FETCH")' not in src, (
-            "status 문자열 판정으로 되돌아갔다 — 표기가 판정식 됨(§12-48)"
+        rows = [
+            ("ytdlp", "OK", "v2026.08", Gate.BLOCK, "2026.08"),
+            ("bgutil", "OK", "built", Gate.REBUILD, "1.0"),
+            ("ffmpeg", "OK", "7.1", Gate.OK, "7.1"),
+            ("node", "OK", "v22", Gate.OK, "v22"),
+            ("pot", "OK", "ready", Gate.OK, ""),
+        ]
+        _seen, failed = _run_do_check(monkeypatch, first_run=False, rows=rows)
+        assert set(failed or []) == {"ytdlp", "bgutil"}, (
+            f"verdict 기반 게이트가 아니다: {failed}"
         )
-        assert "gate_failures" in src, (
-            "verdict 기반 게이트가 없다 — rebuild 결함이 통과되어 "
-            "'build needed'인데 'Environment ready'가 나온다"
-        )
+        clear = [(lbl, "OK", "v1", Gate.OK, "1") for lbl, *_ in rows]
+        _seen2, failed2 = _run_do_check(monkeypatch, first_run=False, rows=clear)
+        assert failed2 == [], f"정상인데 게이트가 닫혔다: {failed2}"
 
-    def test_first_run_header_emitted(self):
-        """첫 실행에는 컨텍스트 헤더 1줄이 발행된다."""
-        from minint.workers.updater import UpdateWorker
-
-        src = __import__("inspect").getsource(UpdateWorker._do_check)
-        assert "first launch - fetching dependencies" in src, (
-            "첫 실행 컨텍스트 헤더가 없다 — '무엇을 준비 중인지' 알 수 없다"
-        )
-        assert "SETUP" in src, "헤더 scope이 SETUP이 아니다"
+    
