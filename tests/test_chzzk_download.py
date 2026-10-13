@@ -376,7 +376,7 @@ class TestChzzkBrandOnce:
                     if k.get("to_tui") and "completed:" in (ev.msg or "")]
 
     def test_live_offline_notice_blank(self, monkeypatch):
-        import minint.core.chzzk_client as api
+        import minint.sites.chzzk_api as api
         from minint.foundation.diagnostics import raw_log_handler as raw_mod
 
         seen = []
@@ -738,7 +738,7 @@ class TestChzzkCoverAttach:
         assert chzzk_mod._chzzk_thumb_url(None) == ""
 
     def test_vod_info_carries_thumbnail(self, monkeypatch):
-        import minint.core.chzzk_client as api
+        import minint.sites.chzzk_api as api
 
         def _fake(url, headers):
             if "videos/" in url:

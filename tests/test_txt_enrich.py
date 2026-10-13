@@ -243,7 +243,7 @@ def test_entry_clip_role():
 
 def test_driver_resolves_chzzk_lives(monkeypatch):
     """T-18: live-detail 분기 — OPEN은 live, CLOSE는 제목+ended+unreachable."""
-    import minint.core.chzzk_client as chz
+    import minint.sites.chzzk_api as chz
     from minint.workers.txt_enrich import TxtEnrichWorker
 
     def fake_live_api(url):

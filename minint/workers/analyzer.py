@@ -18,7 +18,7 @@ import threading
 # 필요 없다. [TODO] P3-15d에서 exe 옆 경로로 배선한다.
 from PySide6.QtCore import QThread, Signal
 
-from minint.core.chzzk_client import (
+from minint.sites.chzzk_api import (
     ChzzkAuthError,
     analyze_chzzk_clip_api,
     analyze_chzzk_live_api,

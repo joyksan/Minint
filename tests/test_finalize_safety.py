@@ -103,7 +103,7 @@ def test_capped_read_rejects_oversize():
 
     import pytest
 
-    from minint.core.chzzk_client import _capped_read
+    from minint.sites.chzzk_api import _capped_read
 
     assert _capped_read(io.BytesIO(b"x" * 10), 10) == b"x" * 10
     with pytest.raises(ValueError):

@@ -7,7 +7,7 @@
 - VOD/클립 dict에 ext/protocol이 없어 통합표 열을 채울 수 없었다.
 """
 
-import minint.core.chzzk_client as chzzk
+import minint.sites.chzzk_api as chzzk
 from minint.media.variant import variants_from_lists
 
 

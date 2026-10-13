@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import minint.core.chzzk_client as api
+import minint.sites.chzzk_api as api
 import minint.pipeline.target_downloader as td
 from minint.foundation.speed_window import SpeedWindow
 from minint.pipeline.dl_context import DownloadContext

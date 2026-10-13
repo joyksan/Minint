@@ -37,8 +37,14 @@ def _chzzk_headers():
     필요하므로 해당 도메인만 골라 Cookie 헤더를 구성한다.
     """
     flat_cookies = {}
+    # [M2b-2] 쿠키 도메인은 핸들러 단일 출처 (naver 계열).
+    from minint.sites.chzzk import ChzzkHandler
+
+    _allow = tuple(ChzzkHandler().cookie_domains())
     for host, names in get_browser_cookies().items():
-        if "naver.com" not in host and "chzzk" not in host:
+        _h = str(host or "").lower()
+        if not any(_h == _d or _h.endswith("." + _d) for _d in _allow) \
+                and "chzzk" not in _h:
             continue
         flat_cookies.update(names)
     from minint.sites.chzzk import ChzzkHandler  # M2a — core→sites 해소는 M2b

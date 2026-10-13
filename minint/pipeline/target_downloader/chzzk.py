@@ -5,8 +5,8 @@ import time
 import urllib.request
 from contextlib import suppress
 
-from minint.core import chzzk_client as chzzk_api
-from minint.core.chzzk_client import analyze_chzzk_clip_api, analyze_chzzk_vod_api
+from minint.sites import chzzk_api
+from minint.sites.chzzk_api import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.foundation.speed_window import format_speed

@@ -59,7 +59,7 @@ class TxtEnrichWorker(QThread):
         행별 격리 — 1행 실패가 나머지를 막지 않는다.
         """
         try:
-            from minint.core.chzzk_client import analyze_chzzk_live_api
+            from minint.sites.chzzk_api import analyze_chzzk_live_api
         except Exception:  # noqa: BLE001 — 임포트 실패 시 전행 껍데기
             return
         for e in list(self._entries or []):
