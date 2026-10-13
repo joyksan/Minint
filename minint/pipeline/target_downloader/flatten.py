@@ -62,10 +62,16 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
         "noplaylist": False,
         "socket_timeout": 30,
     }
-    _apply_cookie_opts(opts, ctx.cfg)
+    from minint.pipeline.dl_context import (
+        resolve_cookiefile,
+        resolve_node_path,
+    )
+
+    _apply_cookie_opts(opts, ctx.cfg,
+                       cookiefile=resolve_cookiefile(ctx.cfg))
     # 클라이언트 지정 없음 — yt-dlp 순정이 고른다.
     _apply_light_analysis_opts(opts)
-    _apply_ejs_opts(opts)
+    _apply_ejs_opts(opts, node_path=resolve_node_path())
 
     # [P3-15b] `with YoutubeDL(opts) as ydl: ydl.extract_info(url, download=False)`
     # → 바이너리 subprocess 한 번. `with`는 yt_dlp 리소스 정리뿐이었는데

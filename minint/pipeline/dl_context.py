@@ -148,3 +148,46 @@ class DownloadContext:
         self._last_tick_t = 0.0
         if self.speed_win:
             self.speed_win.reset()
+
+def resolve_ffmpeg_location():
+    """ffmpeg 해소 (A-4) — pipeline이 infra를 본다. 미수급이면 None."""
+    try:
+        from minint.infra.components_registry import ffmpeg_exe
+
+        _p = ffmpeg_exe()
+        return str(_p) if _p else None
+    except Exception:  # noqa: BLE001 — 해석 실패는 미설치 취급
+        return None
+
+
+def resolve_node_path():
+    """node 해소 (A-4) — 미수급이면 None (deno 폴백)."""
+    try:
+        from minint.infra.node_provider_service import node_exe
+
+        _p = node_exe()
+        return str(_p) if _p else None
+    except Exception:  # noqa: BLE001 — 탐색 실패 무시
+        return None
+
+
+def resolve_cookiefile(cfg: dict | None) -> str | None:
+    """쿠키 스냅샷 해소 (A-4) — 핀고정 우선, 실패 시 None (레거시 폴백).
+
+    [핀고정 스냅샷] browser dir newest-pickup은 컴포넌트 데코이 DB를
+    고를 때가 있어 age 인증이 깨진다. 핀고정 추출→cookies.txt를
+    먼저 시도하고, 실패해야 레거시 browser 모드로 떨어진다.
+    """
+    try:
+        browser = (cfg or {}).get("browser_cookie", "none")
+        if browser in ("none", "auto", "cookie_file"):
+            return None
+        from minint.infra.ytdlp.pinned_cookies import (
+            snapshot_path,
+            snapshot_pinned_cookies,
+        )
+
+        snap = snapshot_pinned_cookies(browser)
+        return snapshot_path() if snap is not None else None
+    except Exception:  # noqa: BLE001 — 스냅샷 실패는 레거시
+        return None

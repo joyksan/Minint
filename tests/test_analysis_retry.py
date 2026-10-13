@@ -37,13 +37,11 @@ def _worker():
     )
 
 
-def test_ejs_opts_injects_node_runtime(monkeypatch):
+def test_ejs_opts_injects_node_runtime():
     # [v3.12.8] node_exe()는 실제로 Path를 반환한다.
     # yt-dlp opts는 str 계약이라 경계에서 정규화되어야 한다.
-    monkeypatch.setattr(
-        "minint.infra.node_provider_service.node_exe", lambda: Path("/fake/bin/node")
-    )
-    opts = client_opts._apply_ejs_opts({})
+    # [A-4] 경로는 호출부가 주입 — 리졸버를 직접 보지 않는다.
+    opts = client_opts._apply_ejs_opts({}, node_path=Path("/fake/bin/node"))
     node_path = opts["js_runtimes"]["node"]["path"]
     # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
     assert Path(node_path) == Path("/fake/bin/node")
@@ -53,8 +51,7 @@ def test_ejs_opts_injects_node_runtime(monkeypatch):
     assert opts["remote_components"] == ["ejs:github"]
 
 
-def test_ejs_opts_without_node_keeps_defaults(monkeypatch):
-    monkeypatch.setattr("minint.infra.node_provider_service.node_exe", lambda: None)
+def test_ejs_opts_without_node_keeps_defaults():
     opts = client_opts._apply_ejs_opts({})
     assert "js_runtimes" not in opts
     assert opts["remote_components"] == ["ejs:github"]

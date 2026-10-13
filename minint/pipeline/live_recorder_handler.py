@@ -93,10 +93,16 @@ def download_youtube_live(ctx, url):
         _apply_ejs_opts,
         _apply_ffmpeg_opts,
     )
+    from minint.pipeline.dl_context import (
+        resolve_cookiefile,
+        resolve_ffmpeg_location,
+        resolve_node_path,
+    )
 
-    _apply_cookie_opts(opts, ctx.cfg)
-    _apply_ejs_opts(opts)
-    _apply_ffmpeg_opts(opts)
+    _apply_cookie_opts(opts, ctx.cfg,
+                       cookiefile=resolve_cookiefile(ctx.cfg))
+    _apply_ejs_opts(opts, node_path=resolve_node_path())
+    _apply_ffmpeg_opts(opts, ffmpeg_location=resolve_ffmpeg_location())
 
     # [ADR-016] 실행은 인프라가 소유한다 — 직접 `import yt_dlp` 금지.
     info = ytdlp_runner.extract_info(url, opts)

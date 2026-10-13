@@ -187,11 +187,18 @@ def _make_ytdl_opts(ctx, fmt, url):
         "concurrent_fragment_downloads": _concurrent_fragments(ctx.cfg),
     }
 
-    _apply_cookie_opts(opts, ctx.cfg)
+    from minint.pipeline.dl_context import (
+        resolve_cookiefile,
+        resolve_ffmpeg_location,
+        resolve_node_path,
+    )
+
+    _apply_cookie_opts(opts, ctx.cfg,
+                       cookiefile=resolve_cookiefile(ctx.cfg))
     # 클라이언트 지정 없음 — yt-dlp 순정 체인이 고른다.
-    _apply_ffmpeg_opts(opts)
+    _apply_ffmpeg_opts(opts, ffmpeg_location=resolve_ffmpeg_location())
     _apply_post_opts(opts, ctx.cfg)
-    _apply_ejs_opts(opts)
+    _apply_ejs_opts(opts, node_path=resolve_node_path())
 
     return opts
 

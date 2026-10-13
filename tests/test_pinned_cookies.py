@@ -106,7 +106,9 @@ def test_snapshot_empty_or_broken_returns_none(monkeypatch, tmp_path):
 
 
 def test_apply_cookie_opts_prefers_snapshot(monkeypatch):
+    """[A-4] 스냅샷 정책은 pipeline 리졸버가 — client_opts는 주입만."""
     from minint.core.client_opts import _apply_cookie_opts
+    from minint.pipeline.dl_context import resolve_cookiefile
 
     monkeypatch.setattr(
         "minint.infra.ytdlp.pinned_cookies.snapshot_pinned_cookies",
@@ -116,19 +118,24 @@ def test_apply_cookie_opts_prefers_snapshot(monkeypatch):
         "minint.infra.ytdlp.pinned_cookies.snapshot_path",
         lambda: "/tmp/snap.txt",
     )
-    opts = _apply_cookie_opts({}, {"browser_cookie": "chrome"})
+    opts = _apply_cookie_opts(
+        {}, {"browser_cookie": "chrome"},
+        cookiefile=resolve_cookiefile({"browser_cookie": "chrome"}))
     assert opts.get("cookiefile") == "/tmp/snap.txt"
     assert "cookiesfrombrowser" not in opts
 
 
 def test_apply_cookie_opts_falls_back_to_legacy(monkeypatch):
     from minint.core.client_opts import _apply_cookie_opts
+    from minint.pipeline.dl_context import resolve_cookiefile
 
     monkeypatch.setattr(
         "minint.infra.ytdlp.pinned_cookies.snapshot_pinned_cookies",
         lambda browser: None,
     )
-    opts = _apply_cookie_opts({}, {"browser_cookie": "chrome"})
+    opts = _apply_cookie_opts(
+        {}, {"browser_cookie": "chrome"},
+        cookiefile=resolve_cookiefile({"browser_cookie": "chrome"}))
     assert opts.get("cookiesfrombrowser") == ("chrome",)
     assert "cookiefile" not in opts
 

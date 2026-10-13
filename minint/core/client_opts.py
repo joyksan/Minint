@@ -3,34 +3,21 @@
 import os
 
 
-def _apply_ffmpeg_opts(opts):
+def _apply_ffmpeg_opts(opts, ffmpeg_location=None):
     """ffmpeg 경로를 ydl_opts에 반영 (Windows/macOS/Linux 호환).
 
     [v3.8.0 격리] 시스템 PATH 탐색(shutil.which) 금지 — 앱 전용 캐시
     (writable_base()/ffmpeg)에서 수급된 바이너리만 단일 참조한다.
 
-    [경계 정규화 v3.12.8] ffmpeg_exe()는 Path를 반환한다(Path.exists() 판정이
-    필요하므로). 그런데 yt-dlp `ydl_opts`는 ffmpeg_location을 str로 가정하고
-    내부에서 `.decode()`를 호출한다 — Path를 그대로 주입하면
-    `'PosixPath' object has no attribute 'decode'`로 죽는다.
-
-    **외부 라이브러리 경계에서는 항상 str로 정규화한다.** 앱 전용 resolver의
-    반환 타입(Path)이 외부 계약(str)으로 변환되는 유일한 지점이다.
+    [A-4] 경로는 호출부가 해소해 주입한다 — core는 infra를 모른다.
+    None이면 미주입 (미수급과 동일 취급, 기존 동작 유지).
     """
     # 이미 ffmpeg_location이 설정되어 있으면 스킵
     if "ffmpeg_location" in opts:
         return opts
-    try:
-        import importlib
-        components_registry = importlib.import_module("minint.infra.components_registry")
-        ffmpeg_path = components_registry.ffmpeg_exe()
-    except Exception as e:  # noqa: BLE001 — ffmpeg 해석 실패는 미설치로 (옵션 미주입)
-        from minint.core.diagnostics import raw_log_handler as raw_log
-        raw_log.raw("opts", f"ffmpeg resolver failed: {type(e).__name__}", is_error=True, to_tui=False)
-        ffmpeg_path = None
-    if ffmpeg_path:
+    if ffmpeg_location:
         # [중요] Path → str 정규화. yt-dlp opts는 str 계약이다.
-        opts["ffmpeg_location"] = str(ffmpeg_path)
+        opts["ffmpeg_location"] = str(ffmpeg_location)
     return opts
 
 
@@ -130,58 +117,40 @@ def _concurrent_fragments(cfg):
     return max(1, min(n, 16))
 
 
-def _apply_cookie_opts(opts, cfg):
-    """브라우저 쿠키 설정을 ydl_opts에 반영 (4곳 중복 제거 공통 헬퍼)."""
+def _apply_cookie_opts(opts, cfg, cookiefile=None):
+    """브라우저 쿠키 설정을 ydl_opts에 반영 (4곳 중복 제거 공통 헬퍼).
+
+    [A-4] 스냅샷 생성은 호출부(pipeline)가 맡는다 — core는 infra를 모른다.
+    cookiefile이 주어지면 그대로 쓰고, 없으면 레거시 browser 모드다.
+    """
+    if cookiefile:
+        opts["cookiefile"] = str(cookiefile)
+        return opts
     browser = cfg.get("browser_cookie", "none")
     if browser not in ["none", "auto", "cookie_file"]:
-        # [핀고정 스냅샷] browser dir newest-pickup은 컴포넌트 데코이 DB를
-        # 고를 때가 있어(39행) age 인증이 깨진다. 핀고정 추출→cookies.txt를
-        # 먼저 시도하고, 실패해야 레거시 browser 모드로 떨어진다.
-        try:
-            from minint.infra.ytdlp.pinned_cookies import snapshot_pinned_cookies
-
-            snap = snapshot_pinned_cookies(browser)
-        except Exception:  # noqa: BLE001 — 스냅샷 실패는 레거시
-            snap = None
-        if snap is not None:
-            from minint.infra.ytdlp.pinned_cookies import snapshot_path
-
-            opts["cookiefile"] = snapshot_path()
-            return opts
         opts["cookiesfrombrowser"] = (browser,)
     elif browser == "cookie_file" and os.path.exists(cfg.get("cookie_file_path", "")):
         opts["cookiefile"] = cfg["cookie_file_path"]
     return opts
 
 
-def _apply_ejs_opts(opts):
+def _apply_ejs_opts(opts, node_path=None):
     """YouTube JS 챌린지(n-sig) 솔버 실행 환경 구성.
 
-    1) js_runtimes: node 명시 주입 — [근본 수정] yt-dlp의 기본 JS 런타임은
-       'deno'뿐이고 PATH 탐색으로만 node를 찾는다. 이 앱은 node를
-       writable_base()/node(포터블)에 자체 수급하므로 PATH에 없고,
-       결과적으로 n-challenge solving이 실패해 web 계열 포맷이 증발했다
-       ("No video formats found" → 회전 실패로 이어짐). node_exe()로
-       탐색한 실행 파일을 js_runtimes={'node': {'path': ...}}로 명시 주입해
-       해결한다. node가 없으면 기본값(deno) 유지.
+    1) js_runtimes: node 명시 주입 — [A-4] 경로는 호출부가 해소한다.
+       node가 없으면 기본값(deno) 유지.
     2) remote_components: ejs:github 허용 — GitHub에서 챌린지 솔버 스크립트
        자동 수급(yt-dlp-ejs PyPI 패키지 미설치 환경에서 필수).
     """
-    try:
-        import importlib
-        node_provider_service = importlib.import_module("minint.infra.node_provider_service")
-        node = node_provider_service.node_exe()
-        if node:
-            opts.setdefault("js_runtimes", {})
-            if "node" not in opts["js_runtimes"]:
-                # [경계 정규화 v3.12.8] node_exe()는 Path를 반환한다.
-                # yt-dlp는 js_runtimes[...]['path']를 str로 가정하고
-                # 내부에서 .decode()를 호출한다 — Path를 그대로 주입하면
-                # 'PosixPath' object has no attribute 'decode'로 죽는다.
-                # ffmpeg_location과 동일한 경계 규칙: 외부 opts는 항상 str.
-                opts["js_runtimes"]["node"] = {"path": str(node)}
-    except Exception:  # noqa: BLE001, S110 — 탐색 실패 시 기본(deno) 폴백
-        pass
+    if node_path:
+        opts.setdefault("js_runtimes", {})
+        if "node" not in opts["js_runtimes"]:
+            # [경계 정규화 v3.12.8] node_exe()는 Path를 반환한다.
+            # yt-dlp는 js_runtimes[...]['path']를 str로 가정하고
+            # 내부에서 .decode()를 호출한다 — Path를 그대로 주입하면
+            # 'PosixPath' object has no attribute 'decode'로 죽는다.
+            # ffmpeg_location과 동일한 경계 규칙: 외부 opts는 항상 str.
+            opts["js_runtimes"]["node"] = {"path": str(node_path)}
     if "remote_components" not in opts:
         opts["remote_components"] = []
     if "ejs:github" not in opts["remote_components"]:
