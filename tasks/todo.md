@@ -293,7 +293,10 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **E-3** 클램프 삭제 (완료, D-1만): `_render_clamp`·`_truncate_tail`·`_fit_spans`·
   `RIGHT_PADDING_PX` 삭제 + `_insert_lines` 직삽 + TestNoRenderTruncation.
   D-8 정적56은 미수행 (동적 `max(40,cols)` 와이드 펼침 유지 — 회귀 방지).
-- [ ] **E-4'** 버퍼 삭제 picker 분리 (원안 D-2 기각·대체):
+- [x] **E-4'** 존재원장 분리 (완료, U-4''): `_CardLedger` — refresh/finalize/remove 존재
+  판정이 `_progress_lines`가 아니라 카드 원장을 본다 (악의 고리 절단).
+  버퍼 본체 삭제는 폐기 — surgical 카드·picker primitives가 렌더 위치표로 의존.
+  클릭 신선도 가드(`block.text()`)는 E-5b 결정대로 유지.
   로그 버퍼부 (`_buffer`·`_progress_lines`·reflow·collapse·tail 버퍼부)만 삭제.
   `replace/insert_after_component`는 picker 전용 primitives로 유지
   (live 호출: `overlay.py:35,39,43,649`·`main_window.py:4776`, W-9 43ms).

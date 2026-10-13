@@ -201,6 +201,48 @@ class TestUnseededGuards:
         ]
 
 
+class TestCardLedger:
+    """U-4'' 존재 원장 — 카드 생사는 렌더 인덱스가 아니라 원장이 안다."""
+
+    def test_seed_registers_finalize_drops(self, qapp) -> None:
+        from minint.ui.task_card_console import _card_root, _ledger
+
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        assert _card_root(task.task_id) in _ledger(console)
+        finalize_task_card(console, task)
+        assert _card_root(task.task_id) not in _ledger(console)
+        # 마감 후 갱신·재마감은 무반응 (히스토리 되살리기 금지).
+        n = len(console._buffer)
+        refresh_task_card(console, task)
+        finalize_task_card(console, task)
+        assert len(console._buffer) == n
+
+    def test_remove_drops(self, qapp) -> None:
+        from minint.ui.task_card_console import (
+            _card_root,
+            _ledger,
+            remove_task_card,
+        )
+
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        assert remove_task_card(console, task) is True
+        assert _card_root(task.task_id) not in _ledger(console)
+
+    def test_reseed_after_finalize(self, qapp) -> None:
+        from minint.ui.task_card_console import _card_root, _ledger
+
+        console = _console()
+        task = _task()
+        seed_task_card(console, task)
+        finalize_task_card(console, task)
+        seed_task_card(console, task)
+        assert _card_root(task.task_id) in _ledger(console)
+
+
 class TestFinalize:
     def test_finalize_locks_history(self, qapp) -> None:
         console = _console()
