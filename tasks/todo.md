@@ -187,7 +187,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **W-1** Corr M1: C-9 중복 2건 병합 (완료).
 - [x] **W-2** Arch M0 (정정): 위임 11곳 직접 접근만.
   PotState·파사드 삭제 기각 (prod 사용 중 실측). A-7 doc 잔류는 W-18로.
-- [ ] **W-3** Sec M1: S-2b eval 삭제 (→77). 결정: 삭제 (툴링 무손상 실측).
+- [x] **W-3** Sec M1: S-2b eval 삭제 + frozen 2중 게이트 (완료).
 - [ ] **W-4** Sec M2: S-5 핀고정 + ffprobe_exe (→85).
 - [ ] **W-5** Read M1: R-1 binary.py 삭제 (→64).
 - [ ] **W-6** Perf M1/M2: 틱 단일화 + O(V) (→69).

@@ -5797,11 +5797,17 @@ def _excepthook_with_bus(t, v, tb):
 def _maybe_start_pilot(win) -> bool:
     """Qt-Pilot 수신 대기 시작 (개발 세션 전용 — 기본 OFF).
 
-    [S-2] 무인증 로컬 eval 바인딩이라 prod 기본 기동 금지.
+    [S-2] 무인증 로컬 바인딩이라 prod 기본 기동 금지.
     세션 실측이 필요하면 MININT_ENABLE_PILOT=1 로 기동한다.
+    [S-2b] 번들(frozen)에선 env=1이어도 기동하지 않는다 — 2중 게이트.
     """
     if os.environ.get("MININT_ENABLE_PILOT") != "1":
         return False
+    try:
+        if config.is_frozen():
+            return False
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 env 게이트만
+        pass
     try:
         from app_pilot_hook import QtPilotHook
         win._pilot_hook = QtPilotHook(win)

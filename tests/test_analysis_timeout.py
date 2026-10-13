@@ -760,3 +760,21 @@ def test_pilot_hook_gated_on_with_env(monkeypatch):
     assert mw._maybe_start_pilot(win) is True
     assert calls == [win]
     assert win._pilot_hook is not None
+
+
+def test_pilot_hook_has_no_eval():
+    """[S-2b] eval 분기 삭제 — 선언형 액션만 남는다."""
+    import pathlib
+
+    src = pathlib.Path("scripts/app_pilot_hook.py").read_text(encoding="utf-8")
+    assert "action == \"eval\"" not in src
+    assert "eval(code" not in src
+
+
+def test_pilot_gate_frozen_closed(monkeypatch):
+    """[S-2b] frozen에선 env=1이어도 미기동."""
+    import minint.ui.main_window as _mw
+
+    monkeypatch.setenv("MININT_ENABLE_PILOT", "1")
+    monkeypatch.setattr(_mw.config, "is_frozen", lambda: True)
+    assert _mw._maybe_start_pilot(object()) is False

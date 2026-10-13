@@ -160,14 +160,8 @@ class QtPilotHook(QObject):
             else:
                 response = {"status": "error", "message": "Widget not found"}
 
-        elif action == "eval":
-            code = cmd.get("code", "")
-            try:
-                env = {"win": self.window, "app": QApplication.instance()}
-                res = eval(code, env)
-                response["result"] = str(res)
-            except Exception as e:  # noqa: BLE001 — 원격 eval 실행 예외 포획
-                response = {"status": "error", "message": str(e)}
+        # [S-2b] eval 분기 삭제 — 무인증 로컬 RCE. 세션 도구는
+        # dump/click/type 등 선언형 액션만 쓴다 (송신처 0건 실측).
 
         elif action == "resize":
             w = cmd.get("width", 900)
