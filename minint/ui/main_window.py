@@ -3538,6 +3538,30 @@ class MainWindow(QMainWindow):
 
             coord = self.analyze_coord = AnalyzeCoordinator(self)
         return coord._open_batch_entry(batch)
+    def _refresh_entry_picker(self, data) -> None:
+        """새 분석 도착 시 표 동기화 — ENTRY는 닫고 포맷 표는 교체 (X-1b).
+
+        [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
+        새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
+        ENTRY 표는 갈아끼울 스펙이 없어 닫는다 (확정분은 seq 가드가 버린다).
+        picker 종류 지식은 view 소유 — control은 이 헬퍼만 호출한다.
+        """
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        ctrl = getattr(self, "_format_picker_controller", None)
+        if ctrl is None:
+            return
+        try:
+            if isinstance(ctrl, EntryPickerController):
+                self._close_pick()
+            else:
+                ctrl.update_data(variants=data.get("variants"))
+                ctrl._data_seq = getattr(self, "_extracted_seq", 0)
+        except Exception:  # noqa: BLE001, S110 — 표 갱신 실패 무시
+            pass
+
     def _open_entry(self, data) -> None:
         """ENTRY 진입 단일점 — _open_pick의 ENTRY 대응 (재진입 안전)."""
         self._close_pick()

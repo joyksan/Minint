@@ -231,7 +231,7 @@ def handle_batch_action(win: Any, action: str, batch_id: str) -> None:
 
 def _batch_excluded_urls(batch) -> tuple[list, dict]:
     """[T-2] 고정-비활성 실행 제외 — live·ended·upcoming·dead 분리."""
-    from minint.ui.task_card_batch import _batch_selected_videos
+    from minint.core.batch_query import _batch_selected_videos
 
     vids = _batch_selected_videos(batch)
     counts = {"live": 0, "ended": 0, "upcoming": 0, "dead": 0}

@@ -187,6 +187,9 @@ class _FakeMain:
     def _close_pick(self):
         main_module.MainWindow._close_pick(self)
 
+    def _refresh_entry_picker(self, data):
+        main_module.MainWindow._refresh_entry_picker(self, data)
+
     def _spec_component_id(self):
         return main_module.MainWindow._spec_component_id(self)
 

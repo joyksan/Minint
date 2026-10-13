@@ -222,10 +222,9 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 > 전제: W-18 완료 (89.8). 목표는 잔류 0건. P-6 cap만 사용자 결정 게이트.
 > 순서: 아래 **통합 그래프** (X 단독 그래프 폐기 — R/T와 얽힘).
 
-- [ ] **X-1** M1b 이벤트 소유 역전: DownloadCoordinator 18 ui import →
-  `TaskCardEvent` 발행 (seed/refresh/finalize), view 구독.
-  analyze_coordinator ui import (seed 등) 동일 버스로.
-  starter/retrier는 coordinator 경유 유지. DoD: control→ui 0건 census.
+- [x] **X-1** M1b 이벤트 소유 역전 (완료): `TaskCardEvent` 발행 (seed/refresh/finalize) +
+  `core/batch_query` 데이터 이관 + picker 동기 win 헬퍼. DoD: control→ui 0건
+  (test_layering AST census). starter/retrier는 coordinator 경유 유지.
 - [ ] **X-2** God 분할: entry/pick/download/view 잔재 → 컨트롤러.
   main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
   X-1 선행 (이벤트가 있어야 view가 얇아진다).

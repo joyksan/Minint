@@ -632,23 +632,13 @@ class AnalyzeCoordinator:
             win._open_pick(data)
             win.update_ui_state()
             return
-        # [세대 혼합 방지] pick 표가 떠 있는 채로 새 분석이 오면 표 데이터를
-        # 새 세대로 갈아끼운다 — 옛 표+새 카드의 교차 오염을 구조 차단.
-        # ENTRY 표는 갈아끼울 스펙이 없어 닫는다 (확정분은 seq 가드가 버린다).
-        ctrl = getattr(win, "_format_picker_controller", None)
-        if ctrl is not None:
-            try:
-                from minint.ui.components.format_picker_overlay import (
-                    EntryPickerController,
-                )
-
-                if isinstance(ctrl, EntryPickerController):
-                    win._close_pick()
-                else:
-                    ctrl.update_data(variants=data.get("variants"))
-                    ctrl._data_seq = getattr(win, "_extracted_seq", 0)
-            except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
-                pass
+        # [세대 혼합 방지] pick 표 동기화는 view 헬퍼가 맡는다 (X-1b).
+        try:
+            _refresh = getattr(win, "_refresh_entry_picker", None)
+            if callable(_refresh):
+                _refresh(data)
+        except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
+            pass
         win.stop_analysis_anim()
         win._ensure_pot_for_info(data.get("info"))
         win.update_ui_state()

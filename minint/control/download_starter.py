@@ -225,7 +225,7 @@ class DownloadStarter:
         win = self._coord.win
         _batch_id = None
         try:
-            from minint.ui.task_card_batch import _batch_selected_videos
+            from minint.core.batch_query import _batch_selected_videos
 
             _want = {getattr(t, "url", t) for t in (started_tasks or []) if getattr(t, "url", t)}
             _adopted = None
@@ -258,7 +258,7 @@ class DownloadStarter:
                     # item metadata.playlist를 읽는다. 단일 다운로드는 평시 경로.
                     # 중첩(페이지 하위 플리)은 멤버별 2단, 그 외 배치 1단 폴백.
                     try:
-                        from minint.ui.task_card_batch import batch_playlist_map
+                        from minint.core.batch_query import batch_playlist_map
 
                         _pmap = batch_playlist_map(_adopted)
                         if _pmap:
@@ -404,7 +404,7 @@ class DownloadStarter:
                 except Exception:  # noqa: BLE001 — 조회 실패 무시
                     _ib = None
             if _ib is not None:
-                from minint.ui.task_card_batch import batch_member_info
+                from minint.core.batch_query import batch_member_info
 
                 _mi = batch_member_info(_ib)
                 if _mi:
