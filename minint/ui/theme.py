@@ -260,6 +260,18 @@ LOG_COLOR_ACCENT_ALT = ACCENT_ALT
 LOG_COLOR_FORMAT_ID = "#b4a7ff"  # 라벤더 — 스펙 줄 format_id 전용
 LOG_COLOR_CHECK = "#00D8B4"  # 민트 — ENTRY 체크박스 전용 (별칭 재사용 금지)
 
+# 종류 → spans 역할 (M4 — task_card_text에서 이관, 카드 스타일 단일 출처).
+# 렌더러는 매핑만 한다 (if kind 분기 금지).
+KIND_ROLE = {
+    "VOD": "accent",
+    "SHORTS": "kind_shorts",
+    "CLIP": "kind_shorts",
+    "LIVE": "kind_live",
+    "STREAMED": "kind_streamed",
+    "PLAYLIST": "kind_playlist",
+    "AUDIO": "subtle",
+}
+
 ### 미디어 종류색 (2026-10-09 — pick `.t-*` 어휘를 카드로 확장)
 #
 # pick 미리보기(entry_pick_preview.html)가 이미 종류별 색을 쓰므로 카드도

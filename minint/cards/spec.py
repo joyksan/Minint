@@ -12,6 +12,7 @@ class L3Mode(enum.Enum):
 class CardField:
     key: str
     label: str
+    role: str = ""  # M4 — spans 역할 (미지정 시 렌더 기본)
 
 
 @dataclass(frozen=True)

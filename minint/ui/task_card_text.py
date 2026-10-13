@@ -24,6 +24,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.foundation.text_parser import cap_title
+from minint.ui.theme import KIND_ROLE as _KIND_ROLE
 
 BAR_WIDTH = 22
 BUTTON_GAP = " "
@@ -179,17 +180,9 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
         pass
     return total, nsel, dur
 
-# 종류 → spans 역할 (theme LOG_COLOR_*와 1:1, media.py와 동일 매핑)
-# [D2] AUDIO는 subtle — 분석카드와 동일 (단일 dim 이원화 해소).
-_KIND_ROLE = {
-    "VOD": "accent",
-    "SHORTS": "kind_shorts",
-    "CLIP": "kind_shorts",
-    "LIVE": "kind_live",
-    "STREAMED": "kind_streamed",
-    "PLAYLIST": "kind_playlist",
-    "AUDIO": "subtle",
-}
+# 종류 → spans 역할 정본은 theme.KIND_ROLE (위 import) — D2 매핑 동일.
+# [M4] 기지 종류 집합 — 외부는 variants 경로 (M5). "" (레거시 무종류) 포함.
+_KNOWN_KINDS = frozenset(_KIND_ROLE) | {""}
 
 # 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
 _FORMAT_LIVE_STATES = frozenset(
@@ -411,6 +404,21 @@ def _res_label(task: DownloadTask) -> str:
     return raw or "-"
 
 
+def _variant_dicts(task: DownloadTask, kind) -> list:
+    """variants 정본 → 원본 행 (M4). variants가 비어 있으면 v/a 호환 (M3b 삭제).
+
+    meta는 set_formats 시 원본 dict 참조라 내용 동일 — 렌더 무변동.
+    """
+    rows = [v.meta for v in (getattr(task, "variants", None) or [])
+            if v.kind == kind and isinstance(v.meta, dict)]
+    if rows:
+        return rows
+    from minint.media.kinds import MediaKind
+
+    src = task.v_list if kind == MediaKind.VIDEO else task.a_list
+    return [d for d in (src or []) if isinstance(d, dict)]
+
+
 def _pick_format(
     items: list | None, selected: str | None
 ) -> dict | None:
@@ -568,8 +576,10 @@ def _task_col_widths(task: DownloadTask) -> dict:
     except Exception:  # noqa: BLE001 — 폭 실패 시 무폭 조판
         return widths
     try:
-        v_items = list(task.v_list or [])
-        a_items = list(task.a_list or [])
+        from minint.media.kinds import MediaKind
+
+        v_items = _variant_dicts(task, MediaKind.VIDEO)
+        a_items = _variant_dicts(task, MediaKind.AUDIO)
     except Exception:  # noqa: BLE001 — 목록 파손 시 무폭 조판
         return widths
     for it in v_items:
@@ -641,8 +651,11 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     라벤더(format_id)로 칠한다.
     """
     audio_only = _audio_only(task)
-    v = None if audio_only else _pick_format(task.v_list, task.selected_v_id)
-    a = _pick_format(task.a_list, task.selected_a_id)
+    from minint.media.kinds import MediaKind
+
+    v = None if audio_only else _pick_format(
+        _variant_dicts(task, MediaKind.VIDEO), task.selected_v_id)
+    a = _pick_format(_variant_dicts(task, MediaKind.AUDIO), task.selected_a_id)
     # 목록 없는 레거시 태스크는 기존 문자열 경로 그대로 (폭·asr 없음).
     if not isinstance(v, dict) and not isinstance(a, dict):
         v_part = _codec_part(v, "vcodec", "vbr", "tbr") if v else (task.vcodec or "")
@@ -779,24 +792,70 @@ def _line1(task: DownloadTask) -> str:
     return f"{prefix}{title}"
 
 
-def _line2(task: DownloadTask) -> str:
-    if _audio_only(task):
-        res = "AUDIO ONLY"
-    else:
-        res = _res_label(task)
-        # 해상도 열 고정 — 같은 태스크 안 선택 이동에 KIND가 밀리지 않는다.
-        if res:
-            widths = _task_col_widths(task)
-            if widths.get("res"):
-                try:
-                    from minint.core.media import _pad_to
+def l2_segments(task: DownloadTask) -> list[tuple[str, str]]:
+    """L2 세그먼트 단일 출처 (M4) — 텍스트(_line2)와 spans(card_spans) 공유.
 
-                    res = _pad_to(res, widths["res"])
-                except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-                    pass
+    기지 종류는 기존 조판 그대로. 미지 종류(image/gallery…)는 variants
+    라벨 나열로 깨짐 없이 렌더한다 (M5) — variants 없으면 기존 경로.
+    """
     kind = (task.kind or "").upper()
-    parts = [f"▪ {res}", kind, _spec_codecs(task)]
-    return " ".join(p for p in parts if p)
+    if kind not in _KNOWN_KINDS:
+        fields = [v.label for v in (getattr(task, "variants", None) or []) if v.label]
+        if fields:
+            return [
+                (f"▪ {' · '.join(fields)} ", "res"),
+                (f"{kind} " if kind else "", "dim"),
+            ]
+    if _audio_only(task):
+        l2_lead = "▪ AUDIO ONLY "
+    else:
+        _res = _res_label(task)
+        try:
+            _w = _task_col_widths(task).get("res", 0) or 0
+            if _w:
+                from minint.core.media import _pad_to as _lead_pad
+
+                _res = _lead_pad(_res, _w)
+        except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+            pass
+        l2_lead = f"▪ {_res} "
+    l2_kind = f"{kind} " if kind else ""
+    codecs, fmt = _spec_parts(task)
+    segs = [
+        (l2_lead, "kind_audioonly" if _audio_only(task) else "res"),
+        (l2_kind, _KIND_ROLE.get(kind, "dim")),
+        (codecs + " " if fmt and codecs else codecs, "dim"),
+    ]
+    if fmt:
+        segs.append((fmt, "format_id"))
+    return segs
+
+
+def _line2(task: DownloadTask) -> str:
+    # [M4] 텍스트는 spec→render 단일 규칙 — spans(l2_segments)와 byte 동일.
+    from minint.cards.render import render_l2
+
+    return render_l2(spec_for_task(task))
+
+
+def spec_for_task(task: DownloadTask):
+    """CardSpec 조립 (M4) — M5 확장의 계약 객체.
+
+    fields는 l2_segments 단일 출처 (label+role). actions는 M5 (L4는
+    클릭 geometry 때문에 render_buttons 유지).
+    """
+    from minint.cards.render import l3_mode
+    from minint.cards.spec import CardField, CardSpec
+
+    return CardSpec(
+        title=_line1(task),
+        fields=tuple(
+            CardField(key=f"f{i}", label=t, role=r)
+            for i, (t, r) in enumerate(l2_segments(task)) if t
+        ),
+        l3=l3_mode(task.state == TaskState.DOWNLOADING,
+                   (task.kind or "").upper() == "LIVE"),
+    )
 
 
 def _line3(task: DownloadTask) -> str:
@@ -920,29 +979,8 @@ def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bo
     if lines is None:
         lines = render_task_card(task, pick_open)
 
-    kind = (task.kind or "").upper()
-    if _audio_only(task):
-        l2_lead = "▪ AUDIO ONLY "
-    else:
-        _res = _res_label(task)
-        try:
-            _w = _task_col_widths(task).get("res", 0) or 0
-            if _w:
-                from minint.core.media import _pad_to as _lead_pad
-
-                _res = _lead_pad(_res, _w)
-        except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-            pass
-        l2_lead = f"▪ {_res} "
-    l2_kind = f"{kind} " if kind else ""
-    codecs, fmt = _spec_parts(task)
-    spans_l2 = [
-        (l2_lead, "kind_audioonly" if _audio_only(task) else "res"),
-        (l2_kind, _KIND_ROLE.get(kind, "dim")),
-        (codecs + " " if fmt and codecs else codecs, "dim"),
-    ]
-    if fmt:
-        spans_l2.append((fmt, "format_id"))
+    # [M4] L2 세그먼트 단일 출처 — 텍스트(_line2)와 spans 공유.
+    spans_l2 = l2_segments(task)
 
     l3, l4 = lines[2], lines[3]
     zones = button_zones(st, pick_open)

@@ -13,12 +13,14 @@ class FormatVariant:
     label: str
     sort_keys: tuple = field(default_factory=tuple)
     id: str = ""  # M3a — yt-dlp format_id (선택 키, 말미 추가)
+    meta: dict = field(default_factory=dict)  # M4 — 원본 행 참조 (코덱·BR 등)
 
 
 def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
     """듀얼 → 단일 (M3a) — 순서 보존(v 전량 + a 전량), 내용 무변환.
 
     렌더·선택은 기존 v/a를 그대로 본다. variants는 M4 렌더·M5 확장의 정본.
+    meta는 원본 dict 참조 (복사 없음 — M3b 삭제 시 유일 출처).
     """
     out: list[FormatVariant] = []
     for d in list(v_list or []):
@@ -30,6 +32,7 @@ def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
             ext=str(d.get("ext") or ""),
             label=str(d.get("label") or ""),
             sort_keys=(len(out),),
+            meta=d,
         ))
     for d in list(a_list or []):
         if not isinstance(d, dict):
@@ -40,5 +43,6 @@ def variants_from_lists(v_list, a_list) -> list[FormatVariant]:
             ext=str(d.get("ext") or ""),
             label=str(d.get("label") or ""),
             sort_keys=(len(out),),
+            meta=d,
         ))
     return out
