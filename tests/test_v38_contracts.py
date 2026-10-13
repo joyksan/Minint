@@ -77,7 +77,11 @@ class TestEnvironmentIsolation:
     def test_client_opts_ffmpeg_is_isolated(self):
         src = _read("minint/core/client_opts.py")
         assert "shutil.which(" not in src
-        assert "ffmpeg_exe" in src
+        # [A-4] 해석은 파이프라인이 주입 — core는 infra를 모른다.
+        assert "ffmpeg_exe" not in src
+        from minint.pipeline.dl_context import resolve_ffmpeg_location
+
+        assert callable(resolve_ffmpeg_location)
 
     def test_pot_server_npm_is_isolated(self):
         src = _read("minint/infra/pot_server_service.py")
@@ -95,8 +99,7 @@ class TestEnvironmentIsolation:
     def test_apply_ffmpeg_opts_uses_isolated_resolver(self, monkeypatch):
         # [v3.12.8] ffmpeg_exe()는 실제로 Path를 반환한다.
         # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
-        opts = client_opts._apply_ffmpeg_opts({})
+        opts = client_opts._apply_ffmpeg_opts({}, ffmpeg_location=Path("/iso/ffmpeg"))
         # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
         assert Path(opts["ffmpeg_location"]) == Path("/iso/ffmpeg")
         assert isinstance(opts["ffmpeg_location"], str), (
@@ -104,8 +107,7 @@ class TestEnvironmentIsolation:
         )
 
     def test_apply_ffmpeg_opts_omits_when_no_cache(self, monkeypatch):
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: None)
-        opts = client_opts._apply_ffmpeg_opts({})
+        opts = client_opts._apply_ffmpeg_opts({}, ffmpeg_location=None)
         assert "ffmpeg_location" not in opts
 
 
@@ -282,8 +284,31 @@ class TestAnalyzeErrorResetAndCookiePopup:
         return m.group(0)
 
     def test_on_analyze_error_resets_extracted_data(self):
-        expected = 'self.extracted_data = {"info": None, "v_list": [], "a_list": []}'
-        assert expected in self._body()
+        from types import SimpleNamespace
+
+        from minint.control.analyze_coordinator import AnalyzeCoordinator
+        from minint.foundation.diagnostics import error_log_handler as log_error
+        from minint.ui.pick_controller import PickController
+
+        win = SimpleNamespace(
+            extracted_data={"info": {"title": "x"}, "variants": [1]},
+            _analysis_seq=7,
+            _is_stale_analyze_signal=lambda: False,
+            _disarm_analysis_watchdog=lambda: None,
+            ctrl=SimpleNamespace(_set_analyzing=lambda v: None,
+                                 _set_picking=lambda v: None),
+            action_bar=SimpleNamespace(
+                url_input=SimpleNamespace(text=lambda: "")),
+            stop_analysis_anim=lambda ok=True: None,
+            update_ui_state=lambda: None,
+            _platform_of_url=lambda *a: "-",
+            append_concise_log=lambda *a, **k: None,
+        )
+        win._pick_ctrl = PickController(win)
+        win._close_pick = lambda: win._pick_ctrl._close_pick()
+        AnalyzeCoordinator(win).on_analyze_error(
+            log_error.classify("network error"))
+        assert win.extracted_data == {"info": None, "variants": []}
 
     def test_cookie_failures_are_guidance_not_popup(self):
         """[정책] 연령·인증 실패는 강제 팝업 없이 안내줄로 설정(F3)을 가리킨다.
@@ -514,20 +539,8 @@ class TestAnalTuiSpec:
         )
         assert "availability" in code
 
-    def test_apply_ffmpeg_opts_uses_isolated_resolver(self, monkeypatch):
-        # [v3.12.8] ffmpeg_exe()는 실제로 Path를 반환한다.
-        # yt-dlp opts는 str 계약이므로 경계에서 정규화되어야 한다.
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: Path("/iso/ffmpeg"))
-        opts = client_opts._apply_ffmpeg_opts({})
-        # [Windows] str(Path)는 OS 구분자를 따른다 — 값 동등은 Path로 본다.
-        assert Path(opts["ffmpeg_location"]) == Path("/iso/ffmpeg")
-        assert isinstance(opts["ffmpeg_location"], str), (
-            f"yt-dlp opts는 str 계약이다: {type(opts['ffmpeg_location'])}"
-        )
-
     def test_apply_ffmpeg_opts_omits_when_no_cache(self, monkeypatch):
-        monkeypatch.setattr(components, "ffmpeg_exe", lambda: None)
-        opts = client_opts._apply_ffmpeg_opts({})
+        opts = client_opts._apply_ffmpeg_opts({}, ffmpeg_location=None)
         assert "ffmpeg_location" not in opts
 
 

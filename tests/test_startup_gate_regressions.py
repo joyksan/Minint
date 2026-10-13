@@ -146,6 +146,11 @@ class _DlFake:
     """`get_current_app_state`/`toggle_download`만 실제 구현으로 바인딩한 대역."""
 
     def __init__(self):
+        from minint.control.download_coordinator import DownloadCoordinator
+        from minint.ui.pick_controller import PickController
+
+        self._pick_ctrl = PickController(self)
+        self.download_coord = DownloadCoordinator(self)
         self.ctrl = MediaController(self)
         self._startup_completed = True
         self._pot_manager = SimpleNamespace(
@@ -224,7 +229,6 @@ def test_pot_prewarm_starts_regardless_of_bgutil_status(monkeypatch):
     논리적으로 모순이다 — 필요한 것의 공급 경로를 조건으로 막았다.
     """
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
 
     ensure_calls = []
     fake._pot_manager = SimpleNamespace(
@@ -244,7 +248,6 @@ def test_pot_prewarm_starts_regardless_of_bgutil_status(monkeypatch):
 def test_pot_prewarm_not_started_twice(monkeypatch):
     """[중복 방지] prewarm은 한 번만 시작한다 (엔진 내부 락도 있지만 이중 방어)."""
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
 
     ensure_calls = []
     fake._pot_manager = SimpleNamespace(
@@ -266,7 +269,6 @@ def test_check_done_gate_ignores_stale_entirely(monkeypatch):
     check_done은 인자를 아예 쓰지 않는다.
     """
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
     # 이전 계약으로는 stale이 여기까지 들어왔다. 지금은 무시되어야 한다.
     fake._on_update_check_done([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
     assert fake._startup_coord.report_deps.call_count == 1
@@ -281,7 +283,6 @@ def test_check_done_gate_ignores_stale_entirely(monkeypatch):
 def test_stale_found_starts_upgrade_worker(monkeypatch):
     """[Perf] PyPI 조회가 stale을 찾으면 수급 워커를 시작한다 (게이트 열린 뒤)."""
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
     fake._on_stale_found([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
     assert fake._stale_updates is True
     # 게이트는 stale_found에서 다시 열지 않는다 (이미 열려 있음)
@@ -291,7 +292,6 @@ def test_stale_found_starts_upgrade_worker(monkeypatch):
 def test_stale_found_ignores_not_installed(monkeypatch):
     """[Perf] 'not installed'는 갱신 대상이 아니다 — 워커를 띄우지 않는다."""
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
     fake._on_stale_found([("ytdlp", "yt-dlp", "not installed", "2026.8.19")])
     # 갱신 대상이 없으면 상태를 바꾸지 않는다 (게이트는 이미 열려 있으므로 무의미)
     assert fake._stale_updates is None
@@ -301,7 +301,6 @@ def test_stale_found_ignores_not_installed(monkeypatch):
 def test_stale_found_empty_is_noop(monkeypatch):
     """[Perf] stale이 없으면 아무 것도 하지 않는다 (정상 경로)."""
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
     fake._on_stale_found([])
     assert fake._stale_updates is None
     assert fake.logs == []
@@ -309,7 +308,6 @@ def test_stale_found_empty_is_noop(monkeypatch):
 
 def test_check_done_reports_deps_true_when_clean(monkeypatch):
     fake = _CheckDoneFake()
-    monkeypatch.setattr(main_module, "UpdateWorker", _WorkerStub)
     fake._on_update_check_done([])
     ok_arg, msg_arg = fake._startup_coord.report_deps.call_args[0]
     assert (ok_arg, msg_arg) == (True, "deps ok")

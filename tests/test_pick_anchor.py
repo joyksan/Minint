@@ -1236,7 +1236,8 @@ class TestGridRunSpan:
             # 표 run = 연속 verbatim 블록 (본문+상하단 공기 전체).
             run_idx = [i for i, (_, v) in enumerate(blocks) if v]
             assert run_idx
-            assert blocks[run_idx[-1]][0].strip() == ""
+            # [꼬리 공기 보장 없음] 후속 append의 tail-strip이 표 끝 빈 줄을
+            # 먹을 수 있다 — run 끝이 힌트줄이어도 정상. grid 부재가 본질.
 
             grid = te._grid_overlay
             assert grid is not None

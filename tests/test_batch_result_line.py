@@ -469,6 +469,9 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
         ctrl=ctrl, _platform_of_url=lambda *a: "YT",
         append_concise_log=Mock(side_effect=AssertionError("새 줄 금지")),
     )
+    from minint.control.download_coordinator import DownloadCoordinator
+
+    fake.download_coord = DownloadCoordinator(fake)
     with patch.object(main_module.raw_log, "raw",
                       lambda tag, ev, **k: seen.append((ev, k))):
         main_module.MainWindow.abort_download(fake)
@@ -756,22 +759,22 @@ class TestSameBatch:
     """`_is_same_batch` — 슬롯 재사용 판정 단일 출처."""
 
     def test_abort_resume_reuses(self):
-        from minint.ui.main_window import _is_same_batch
+        from minint.core.task_model import _is_same_batch
 
         assert _is_same_batch(("u",), (1, 2), True, False, ("u",), (1, 2)) is True
 
     def test_failed_retry_reuses(self):
-        from minint.ui.main_window import _is_same_batch
+        from minint.core.task_model import _is_same_batch
 
         assert _is_same_batch(("u",), (1, 2), False, True, ("u",), (1, 2)) is True
 
     def test_success_skip_partial_open_new(self):
-        from minint.ui.main_window import _is_same_batch
+        from minint.core.task_model import _is_same_batch
 
         assert _is_same_batch(("u",), (1, 2), False, False, ("u",), (1, 2)) is False
 
     def test_key_or_seq_change_opens_new(self):
-        from minint.ui.main_window import _is_same_batch
+        from minint.core.task_model import _is_same_batch
 
         assert _is_same_batch(("u",), (1, 2), False, True, ("v",), (1, 2)) is False
         assert _is_same_batch(("u",), (1, 2), True, False, ("u",), (1, 3)) is False

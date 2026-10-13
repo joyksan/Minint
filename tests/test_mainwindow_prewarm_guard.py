@@ -29,6 +29,8 @@ def _stub_self(**over):
         ),
         "_pot_manager": _pot_recorder(),
         "update_ui_state": lambda: None,
+        "_retire_qthread": lambda worker: None,
+        "update_worker": None,
     }
     base.update(over)
     return SimpleNamespace(**base)
@@ -52,10 +54,12 @@ def test_upgrade_done_starts_prewarm_once():
 
 
 def test_heal_path_does_not_report_upgrade():
-    """heal 경로(deps 실패)는 report_upgrade를 호출하지 않음 (T6).
+    """heal 경로(deps 실패)는 upgrade 완료(True)를 보고하지 않음 (T6).
 
-    현 코드는 조기 return(1298/1304)으로 막혀 있다 — 이 테스트는
-    그 구조를 고정한다 (회귀 시 heal 중 판정 초기화 방지).
+    현 계약: 페이즈는 정직하게 마감한다 — `report_upgrade(False, "")`.
+    수리 중이면 이후 `_on_upgrade_done`이 정정하고, 수리 거절이면
+    이 보고가 페이즈 유일 종료다 (미보고 hang 방지). 초기화 파괴 없음은
+    repair 상태 미변경으로 보장 (report_upgrade는 upgrade/deps 플래그만).
     """
     import minint.infra.updater as updater_mod
 
@@ -76,7 +80,7 @@ def test_heal_path_does_not_report_upgrade():
         MainWindow._on_update_check_done(self_)
     finally:
         updater_mod.is_first_run = orig_first_run
-    assert calls == [], f"heal 중 report_upgrade 호출됨: {calls}"
+    assert calls == [(False, "")], f"heal 보고가 정직하지 않다: {calls}"
 
 
 def test_upgrade_done_reports_state_machine_kind():

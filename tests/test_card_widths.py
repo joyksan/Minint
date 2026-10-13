@@ -122,7 +122,7 @@ def test_picker_column_width_matches_rendered_id():
     `_dual_audio_cells`가 `251`로 폭을 재고 렌더는 `251-21`을 쓰면
     ID 열이 3자 넘쳐 다음 열이 밀린다. 폭 산출과 렌더가 같은 출처를 쓴다.
     """
-    from minint.core.media import _dual_audio_cells, picker_dual_widths
+    from minint.core.media_tables import _dual_audio_cells, picker_dual_widths
     from minint.ui.components.format_picker_overlay import FormatRow
 
     a_rows = [FormatRow(id="251-21", bitrate="123k", codec="OPUS", ext="webm")]
@@ -184,7 +184,7 @@ def test_cleanup_escapes_glob_metachars_in_title(tmp_path):
     """
     import os
 
-    from minint.core.media import cleanup_temp_files
+    from minint.foundation.file_utils import cleanup_temp_files
 
     title = "[26.10.01] 고인물을 이갈게...즈] [xfjwwR_SNYM]"
     frag = tmp_path / f"{title}.f399.mp4.part"
@@ -203,7 +203,7 @@ def test_cleanup_escapes_glob_metachars_in_title(tmp_path):
 
 def test_cleanup_still_handles_plain_titles(tmp_path):
     """[D] 메타문자 없는 제목 — 종전 동작 유지 (회귀 방어)."""
-    from minint.core.media import cleanup_temp_files
+    from minint.foundation.file_utils import cleanup_temp_files
 
     plain = tmp_path / "simple title [x] f251.webm"
     frag = tmp_path / "simple-title.f399.mp4.part"
@@ -216,7 +216,7 @@ def test_cleanup_still_handles_plain_titles(tmp_path):
 
 def test_cleanup_removes_frag_and_orphan_streams(tmp_path):
     """T5 — 취소 잔여: `-Frag` 조각 + 미병합 `.fNNN` 고아. 완성물은 유지."""
-    from minint.core.media import cleanup_temp_files
+    from minint.foundation.file_utils import cleanup_temp_files
 
     base = "Rubato [2BgWMrUaUM]"
     part = tmp_path / f"{base}.webm.part"

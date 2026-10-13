@@ -507,7 +507,7 @@ def test_entry_table_contract():
             assert "".join(t for t, _ in sp) == ln
     text = "\n".join(lines)
     assert "[•] 01" in text and "[•] 02" in text  # 디폴트 전체선택
-    assert "[video" in text and "[Playlist" in text
+    assert "[VIDEO" in text and "[PLAYLIST" in text
 
 
 def test_entry_table_tiling_with_all_focus():
@@ -832,6 +832,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
+    from minint.control.download_coordinator import DownloadCoordinator
     from minint.control.gate_state import AppState
 
     _ensure_qapp()
@@ -851,6 +852,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
         update_ui_state=lambda: None,
     )
     fake = _with_pick_ctrl(fake)
+    fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda targets, v, a: started.append(targets)
     fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)
     fake._split_batch_lines = lambda raw: (
@@ -963,11 +965,15 @@ def test_toggle_multi_opens_entry_not_download():
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
     )
+    from minint.control.download_coordinator import DownloadCoordinator
+
     fake = _with_pick_ctrl(fake)
+    fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda t, v, a: started.append(t)
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
         main_module.MainWindow._split_batch_lines(fake, raw))
+    fake._pick_ctrl._open_batch_entry = lambda batch: opened.append(batch)
     fake._open_batch_entry = lambda batch: opened.append(batch)
     main_module.MainWindow.toggle_download(fake)
     assert started == []
@@ -996,12 +1002,15 @@ def test_toggle_single_invalid_still_fails():
         append_concise_log=lambda m, *a, **k: logs.append(m),
         update_ui_state=lambda: None,
     )
+    from minint.control.download_coordinator import DownloadCoordinator
+
     fake = _with_pick_ctrl(fake)
+    fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda t, v, a: None
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
         main_module.MainWindow._split_batch_lines(fake, raw))
-    fake._open_batch_entry = lambda batch: None
+    fake._pick_ctrl._open_batch_entry = lambda batch: None
     main_module.MainWindow.toggle_download(fake)
     assert any("invalid url" in str(getattr(m, "msg", m)) for m in logs)
 
@@ -1092,6 +1101,7 @@ def test_space_routing_entry_only():
 
     ui = SimpleNamespace(
         action_bar=SimpleNamespace(url_input=SimpleNamespace()))
+    ui = _with_pick_ctrl(ui)
     ui._format_picker_controller = _entry_ctrl(3)
     ui._on_entry_key = lambda k, m: main_module.MainWindow._on_entry_key(ui, k, m)
     ui._on_pick_key = lambda k, m: main_module.MainWindow._on_pick_key(ui, k, m)
