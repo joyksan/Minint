@@ -231,34 +231,92 @@ class TestMissingWarnPropagation:
 
     ORDER: ClassVar[list[str]] = ["header", "missing_warn", "heal_bar", "ready"]
 
-    def test_worker_detects_but_does_not_warn(self, ):
-        """워커는 감지만 한다 — `emit_error_warn`을 직접 부르면 안 된다."""
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
-        assert "emit_error_warn" not in pot, (
-            "감지 지점(POTManager)이 WARN 문구를 만든다 — 표기는 StartupCoordinator 단독"
-        )
-        # 감지와 heal은 별개 함수여야 한다 (순서 계약)
-        assert "def _detect_missing" in pot and "def _heal_missing" in pot, (
-            "감지와 heal이 한 함수다 — 그러면 WARN이 진행 바 뒤에 온다"
-        )
-        assert "self._detect_missing()" in pot and "self._heal_missing()" in pot
+    def _all_missing(self, monkeypatch):
+        """네 의존성 전부 누락 + 방출 포획 — 감지 전용 픽스처."""
+        from minint.control import pot_coordinator as pot
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
-    def test_coordinator_owns_warn_text(self):
-        """표준 WARN 문구 SSOT는 StartupCoordinator다."""
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        coord = (root / "minint" / "control"
-                 / "startup_coordinator.py").read_text(encoding="utf-8")
-        assert "_MISSING_LABEL" in coord, "누락 문구 표가 없다"
-        assert "_on_missing_detected" in coord
-        assert "emit_error_warn" in coord, (
-            "누락 고지는 WARN(status=WARN)이어야 한다 — 주황색 계약"
+        worker = pot._POTWorker(mode="prewarm")
+        monkeypatch.setattr(
+            "minint.infra.node_provider_service.node_exe", lambda *a, **k: None)
+        monkeypatch.setattr(
+            "minint.infra.ytdlp.inprocess.package_entry", lambda: None)
+        monkeypatch.setattr(
+            "minint.infra.components_registry.ffmpeg_exe", lambda: None)
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.built_server_js", lambda: None)
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.bgutil_source_present",
+            lambda: False)
+        seen = []
+        monkeypatch.setattr(
+            raw_log, "raw", lambda *a, **k: seen.append((a, k)))
+        return worker, seen
+
+    def test_worker_detects_but_does_not_warn(self, monkeypatch):
+        """[행위] 워커는 감지만 한다 — WARN 문구를 직접 내면 안 된다."""
+        worker, seen = self._all_missing(monkeypatch)
+        worker._detect_missing()
+        assert sorted(worker.missing) == ["bgutil", "ffmpeg", "node", "ytdlp"]
+        assert seen == [], f"감지 지점이 문구를 만들었다: {seen!r}"
+
+    def test_detect_runs_before_heal(self, monkeypatch):
+        """[행위] 감지와 heal은 분리돼 순서대로 돈다 — WARN이 바보다 먼저."""
+        from types import SimpleNamespace
+
+        from minint.control import pot_coordinator as pot
+        from minint.infra.provisioning import pot_provisioner as pot_prov
+
+        worker = pot._POTWorker(mode="prewarm")
+        order = []
+        monkeypatch.setattr(
+            worker, "_detect_missing", lambda: order.append("detect"))
+        monkeypatch.setattr(
+            worker, "_heal_missing", lambda: order.append("heal"))
+        monkeypatch.setattr(
+            worker, "_collect_env_summary", lambda: "stub")
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.probe_server",
+            lambda *a, **k: SimpleNamespace(
+                reachable=False, state=SimpleNamespace(value="down")))
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.latest_server_ver",
+            lambda: "v9.9.9")
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.server_installed_ver",
+            lambda: None)
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.built_server_js",
+            lambda: "/tmp/x/main.js")
+        monkeypatch.setattr(
+            pot_prov, "POTProvisioner",
+            lambda *a, **k: SimpleNamespace(
+                ensure=lambda *a, **k: SimpleNamespace(
+                    success=True, error=None)))
+        worker.run()
+        assert order == ["detect", "heal"], (
+            f"감지와 heal이 한 함수다 — WARN이 진행 바 뒤에 온다: {order}"
         )
-        # 누락 고지는 숨기지 않는다 (TUI에 반드시 오른다)
-        body = coord.split("def _on_missing_detected", 1)[1].split("\n    def ", 1)[0]
-        assert "to_tui=True" in body, "누락 고지가 TUI에서 숨겨진다"
+
+    def test_coordinator_owns_warn_text(self, monkeypatch):
+        """[행위] 표준 WARN 문구는 StartupCoordinator가 낸다 (전 의존성)."""
+        from unittest.mock import Mock
+
+        import minint.control.startup_coordinator as sc
+
+        for dep in StartupCoordinator._MISSING_LABEL:
+            seen = []
+
+            def _raw(tag, ev, _seen=seen, **kw):
+                _seen.append((tag, ev, kw))
+
+            monkeypatch.setattr(sc.raw_log, "raw", _raw)
+            StartupCoordinator(Mock())._on_missing_detected([dep])
+            assert seen, f"{dep}: 누락 WARN이 버스로 발행되지 않았다"
+            _tag, ev, kw = seen[0]
+            assert ev.status == "WARN", f"{dep}: 주황색 WARN이 아니다"
+            assert dep in str(ev.msg), f"{dep}: 이름이 표기에 없다: {ev.msg!r}"
+            assert kw.get("to_tui") is True, f"{dep}: TUI에서 숨겨진다"
 
     def test_missing_warn_reaches_tui_before_heal(self):
         """누락 WARN이 실제로 TUI로 나가며, heal보다 먼저 온다.
@@ -312,28 +370,67 @@ class TestMissingWarnPropagation:
         # OK는 truthy다 — falsy 판정(`if err:`)이 성공을 실패로 바꾸는 이유.
         assert bool(FfmpegErr.OK) is True
 
-    def test_callers_use_explicit_ok_comparison(self):
-        """호출부는 `not`/`if err:` falsy 판정이 아니라 명시 비교를 써야 한다.
+    def _heal_notes(self, monkeypatch, *, mode, missing):
+        """heal 경로의 _note 기록을 돌려준다 — 성공 코드는 OK(truthy)."""
+        from minint.control import pot_coordinator as pot
+        from minint.infra import components_registry as components
 
-        [주의] 주석은 검사 대상이 아니다. 설명 문서("종전 `if ff_err:`였다")가
-        금지 패턴을 그대로 담고 있어 소스 문자열 매칭으로는 구분되지 않는다.
-        코드 라인만 남겨 검사한다.
+        worker = pot._POTWorker(mode=mode)
+        worker.missing = list(missing)
+        notes = []
+        monkeypatch.setattr(
+            worker, "_note", lambda *a, **k: notes.append((a, k)))
+        monkeypatch.setattr(
+            pot, "_provision_ffmpeg_sync",
+            lambda log_func: components.FfmpegErr.OK)
+        return worker, notes
+
+    @pytest.mark.parametrize("mode", ["prewarm", "gate"])
+    def test_ok_is_read_as_success_on_both_heal_paths(
+            self, monkeypatch, mode):
+        """[행위] 성공 코드(OK, truthy)를 실패로 오판하지 않는다 (ADR-020).
+
+        종전 `if not ensure_ffmpeg()`은 성공(None)을 실패로 읽어 heal 직후
+        `ffmpeg missing → check network`를 띄웠다. 두 heal 경로(prewarm/
+        gate)가 같은 계약을 공유해야 한다.
         """
-        from pathlib import Path
-        src = (Path(__file__).resolve().parents[1]
-               / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
-        code = [ln.split("#", 1)[0] for ln in src.splitlines()]
-        code = "\n".join(code)
+        from types import SimpleNamespace
 
-        assert "if not components.ensure_ffmpeg(" not in code, (
-            "falsy 판정은 FfmpegErr.OK(truthy)을 실패로 읽는다 — ADR-020 위반"
+        worker, notes = self._heal_notes(
+            monkeypatch, mode=mode, missing=["ffmpeg"])
+        if mode == "gate":
+            monkeypatch.setattr(worker, "_heal_missing", lambda: None)
+            monkeypatch.setattr(
+                "minint.infra.pot_server_service.probe_server",
+                lambda *a, **k: SimpleNamespace(
+                    reachable=False, state=SimpleNamespace(value="down")))
+            monkeypatch.setattr(
+                "minint.infra.pot_server_service.latest_server_ver",
+                lambda: "v9.9.9")
+            monkeypatch.setattr(
+                "minint.infra.pot_server_service.server_installed_ver",
+                lambda: None)
+            monkeypatch.setattr(
+                "minint.infra.pot_server_service.built_server_js",
+                lambda: "/tmp/x/main.js")
+            monkeypatch.setattr(
+                "minint.infra.pot_server_service._spawn_existing",
+                lambda *a, **k: object())
+            worker._run()
+        else:
+            worker._heal_missing()
+
+        events = [a[0] for a, _k in notes if a and hasattr(a[0], "msg")]
+        assert not [e for e in events if getattr(e, "is_error", False)], (
+            f"{mode}: OK를 실패로 읽었다: {[e.msg for e in events]}"
         )
-        assert "if ff_err:" not in code, (
-            "`if ff_err:`는 OK를 실패로 읽는다 — `is not FfmpegErr.OK`를 쓸 것"
+        restored = [e for e in events if e.msg == "ffmpeg restored"]
+        assert len(restored) == 1, (
+            f"{mode}: 복구 마감이 없다: {[e.msg for e in events]}"
         )
-        assert code.count("is not components.FfmpegErr.OK") == 2, (
-            "prewarm/gate 두 heal 경로가 같은 계약을 공유해야 한다"
-        )
+        assert getattr(restored[0], "close_slot", False) is True
+        assert all(len(a) <= 3 and not k.get("force_tui", False)
+                   for a, k in notes), f"{mode}: 성공 문구가 force_tui를 탄다"
 
 
 class TestForceUnlock:
@@ -360,17 +457,29 @@ class TestReadyElevationOwnership:
     StartupCoordinator가 단독으로 낸다.
     """
 
-    def test_update_worker_does_not_emit_environment_ready(self):
-        """하위 워커 소스에 READY 발행이 남아 있으면 안 된다 (권한 역전 회귀)."""
-        from pathlib import Path
-        src = (Path(__file__).resolve().parents[1]
-               / "minint" / "workers" / "updater.py").read_text(encoding="utf-8")
-        # to_tui=True 로 붙은 ready 표기가 남아 있으면 하위에서 다시 낸다
-        assert 'msg="Environment ready"' not in src, (
-            "UpdateWorker가 Environment ready를 직접 발행한다 — "
-            "READY는 StartupCoordinator 단독 권한이다 (heal 이전 판정)"
+    def test_update_worker_does_not_emit_environment_ready(
+            self, monkeypatch):
+        """[행위] 하위 워커는 READY를 내지 않는다 — 근거만 올린다 (권한 단독)."""
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.infra import updater as infra_updater
+        from minint.infra.provisioning.verdict import Gate
+        from minint.workers.updater import UpdateWorker
+
+        seen = []
+        monkeypatch.setattr(
+            raw_log, "raw", lambda tag, ev, **kw: seen.append((tag, ev)))
+        rows = [(lbl, "OK", "v1", Gate.OK, "1")
+                for lbl in ("ytdlp", "ffmpeg", "node", "bgutil", "pot")]
+        monkeypatch.setattr(
+            infra_updater, "check_deps", lambda log_func=None: list(rows))
+        monkeypatch.setattr(infra_updater, "is_first_run", lambda: False)
+        worker = UpdateWorker(check_updates=False)
+        worker._do_check()
+        texts = [str(getattr(ev, "msg", ev)) for _tag, ev in seen]
+        assert "Environment ready" not in texts, (
+            f"UpdateWorker가 READY를 직접 발행한다: {texts}"
         )
-        assert "env_summary" in src, "판정 근거(summary)를 상위로 넘겨야 한다"
+        assert worker.env_summary, "판정 근거(summary)를 상위로 넘겨야 한다"
 
     def test_ready_waits_for_pot_signal(self, coord):
         """deps만 도착하고 heal(prewarm) 신호가 없으면 READY가 나오지 않는다."""
@@ -390,44 +499,64 @@ class TestReadyElevationOwnership:
         coord.report_deps(True, "deps ok")
         assert coord._ready_emitted is True
 
-    def test_env_summary_collected_in_worker_thread_not_gui(self):
-        """[스레드 계약] deps 재검사는 heal을 수행한 **워커**가 한다.
+    def test_recheck_runs_in_worker(self, monkeypatch):
+        """[행위] heal 후 근거는 워커가 모은다 — subprocess는 백그라운드 몫."""
+        from minint.control import pot_coordinator as pot
+        from minint.infra import updater as infra_updater
+        from minint.infra.provisioning.verdict import Gate
 
-        [설계] deps 검사는 subprocess를 쓴다. 이를 GUI 스레드(시그널 슬롯)
-        에서 동기 호출하면 **창이 멈춘다** — 수 초 지연보다 프리즈가 나쁘다.
-        그래서 재검사는 `_POTWorker.run()`(백그라운드 QThread) 안에서 끝나고,
-        GUI는 신호로 받은 문자열만 쓴다. 수 초 비용은 워커가 치른다.
+        calls = []
+        monkeypatch.setattr(
+            infra_updater, "check_deps",
+            lambda log_func=None: calls.append(True) or [
+                ("ytdlp", "OK", "v2026.8", Gate.OK, "2026.8")])
+        worker = pot._POTWorker(mode="prewarm")
+        monkeypatch.setattr(worker, "_dbg", lambda *a: None)
+        summary = worker._collect_env_summary()
+        assert calls == [True] and "ytdlp" in summary, (
+            f"워커가 근거를 모으지 못했다: {summary!r}"
+        )
 
-        [이유 — 실측] deps 첫 검사는 heal **이전**에 끝나므로 근거가 손상 당시
-        상태로 남는다("ffmpeg not installed"). heal 뒤 재검사가 있어야 READY가
-        사실로 말할 수 있다 — 사용자가 치른 대가(수 초)는 정확성 구매다.
-        """
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
-        coord = (root / "minint" / "control"
-                 / "startup_coordinator.py").read_text(encoding="utf-8")
+    def _run_with_outcome(self, monkeypatch, ok):
+        """outcome이 ok인 run() 한 회 — (재검사 호출, finished 신호)을 돌려준다."""
+        from minint.control import pot_coordinator as pot
 
-        # 재검사 함수는 워커(QThread)에 있고, run() 안에서만 호출된다
-        assert "def _collect_env_summary" in pot, "재검사 함수가 워커에 없다"
-        run_body = pot.split("def run(self):", 1)[1].split("def _cleanup", 1)[0]
-        assert "_collect_env_summary()" in run_body, (
-            "재검사가 워커 run() 안에서 일어나지 않는다 — GUI 스레드로 새면 창이 멈춘다"
-        )
-        # Coordinator는 재검사하지 **않는다** (슬롯에서 돌리면 안 된다)
-        # [정밀도] 주석은 검사 대상이 아니다. 설계 문서가 재검사 함수를 언급하고
-        # 있어 코드 라인만 남겨 검사한다.
-        coord_code = "\n".join(ln.split("#", 1)[0] for ln in coord.splitlines())
-        assert "_collect_env_summary" not in coord_code, (
-            "Coordinator가 재검사한다 — GUI 스레드 슬롯이므로 창이 멈춘다"
-        )
-        assert "check_deps(" not in coord_code, (
-            "GUI 스레드 슬롯에서 check_deps()를 부른다 — 창 프리즈"
-        )
-        # 신호가 근거를 실어 나른다
-        assert "env_summary or self._staged_env_summary" in pot, (
-            "prewarm이 모은 근거가 gate로 이어지지 않는다"
-        )
+        worker = pot._POTWorker(mode="prewarm")
+        calls = []
+        monkeypatch.setattr(worker, "_detect_missing", lambda: None)
+        monkeypatch.setattr(worker, "_heal_missing", lambda: None)
+        monkeypatch.setattr(
+            worker, "_run",
+            lambda: setattr(worker, "outcome", (ok, "m")))
+        monkeypatch.setattr(
+            worker, "_collect_env_summary",
+            lambda: calls.append(True) or "rechecked")
+        got = []
+        worker.finished_signal.connect(lambda o, m, e: got.append((o, m, e)))
+        worker.run()
+        return calls, got
+
+    def test_worker_run_rechecks_only_after_success(self, monkeypatch):
+        """[행위] run()은 성공 때만 재검사하고 근거를 신호에 실어 보낸다."""
+        calls, got = self._run_with_outcome(monkeypatch, True)
+        assert calls == [True], "성공했는데 재검사를 안 했다"
+        assert got == [(True, "m", "rechecked")], f"근거 전달이 틀렸다: {got}"
+        calls, got = self._run_with_outcome(monkeypatch, False)
+        assert calls == [], "실패했는데 재검사를 했다"
+        assert got == [(False, "m", "")], f"근거 전달이 틀렸다: {got}"
+
+    def test_coordinator_does_not_reinspect(self, monkeypatch, coord):
+        """[행위] Coordinator는 재검사하지 않는다 — 슬롯이면 창이 멈춘다."""
+        from minint.infra import updater as infra_updater
+
+        def _boom(log_func=None):
+            raise AssertionError("GUI 슬롯에서 check_deps 호출 — 창 프리즈")
+
+        monkeypatch.setattr(infra_updater, "check_deps", _boom)
+        coord.report_deps(True, "deps ok", summary="ytdlp 2026.8")
+        coord.report_pot(True, "staged", env_summary="ytdlp 2026.8 · ffmpeg 9.0.2")
+        assert coord._ready_emitted is True
+        assert coord._env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2"
 
     def test_recheck_reflects_healed_state(self, coord):
         """워커가 실어 준 heal 후 근거가 READY **근거**로 채택된다."""
@@ -468,42 +597,49 @@ class TestReadyElevationOwnership:
             f"READY 표기에 요약이 섞였다 (표기 회귀): {captured}"
         )
 
-    def test_heal_details_are_f12_only(self):
-        """[F12 격리] heal 세부는 TUI를 오염시키지 않는다.
-
-        [사용자 지적 2026-10-01]
-            SYS  READY MAIN Environment ready  (ytdlp ... · ffmpeg 9.0.2 · ...)  ← 요약 회귀
-            DEPS OK     FFMP bootstrapped from host (/opt/homebrew/bin)          ← 절대경로
-            DEPS OK     FFMP ffmpeg restored                                     ← heal 내부
-        셋 다 TUI가 아니라 F12여야 한다. TUI는 READY 한 줄로 충분하다.
-
-        [정밀도] `force_tui`는 **진행 상태**(`node repaired` 등)에는 정당하다.
-        그렇다고 heal **성공 문구**까지 TUI로 오르면 안 된다 — 그래서
-        "성공 문구가 force_tui를 받는가"를 본다.
-        """
+    def test_host_promotion_path_stays_in_f12(self, monkeypatch, tmp_path):
+        """[행위] 호스트 승격(절대경로)은 F12로만 — TUI에 오르면 안 된다."""
         from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        comp = (root / "minint" / "infra" / "components_registry.py").read_text(encoding="utf-8")
-        pot = (root / "minint" / "control" / "pot_coordinator.py").read_text(encoding="utf-8")
 
-        # ① 호스트 승격(절대경로 포함)은 F12 경로로만
-        assert "log_f12_net(f\"bootstrapped from host" in comp, (
-            "bootstrapped from host가 TUI 경로(_ffmpeg_done_event)로 나간다"
-        )
-        assert "log(_ffmpeg_done_event(f\"bootstrapped from host" not in comp, (
-            "절대경로가 TUI로 나간다 — F12 격리 계약 위반"
-        )
+        from minint.infra import components_registry as components
 
-        # ② heal 성공 문구는 force_tui 없이 F12로만 (두 heal 경로 모두)
-        restored_blocks = pot.split('"ffmpeg restored",')
-        assert len(restored_blocks) == 3, (
-            f"ffmpeg restored 발생 지점이 2개여야 한다: {len(restored_blocks) - 1}개"
-        )
-        for tail in restored_blocks[1:]:
-            head = tail.split("), False", 1)[0]
-            assert "force_tui" not in head, (
-                f"heal 성공 문구가 force_tui로 TUI에 올라간다: {head!r}"
-            )
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return '{"bottle": {"stable": {"files": {}}}}'
+
+        monkeypatch.setattr(
+            "urllib.request.urlopen", lambda *a, **k: _Resp())
+        real_is_file = Path.is_file
+        hosts = ("/opt/homebrew/bin/ffmpeg", "/opt/homebrew/bin/ffprobe")
+        monkeypatch.setattr(
+            Path, "is_file",
+            lambda self: str(self) in hosts or real_is_file(self))
+        monkeypatch.setattr(
+            components, "_verify_ffmpeg", lambda *a, **k: True)
+        monkeypatch.setattr(components, "_ffmpeg_root", lambda: tmp_path)
+        monkeypatch.setattr(
+            components, "_wire_ffmpeg_path", lambda *a, **k: None)
+        monkeypatch.setattr(
+            "shutil.copy2", lambda src, dst: Path(dst).write_bytes(b"x"))
+        tui, f12 = [], []
+        monkeypatch.setattr(
+            components, "log_f12_net",
+            lambda *a, **k: f12.append(str(a[0])))
+
+        res = components._ensure_ffmpeg_macos(tui.append, False)
+
+        assert res is components.FfmpegErr.OK
+        assert any("bootstrapped from host (/opt/homebrew/bin)" in m
+                   for m in f12), f12
+        tui_text = " ".join(str(getattr(e, "msg", e)) for e in tui)
+        assert "bootstrapped from host" not in tui_text, tui_text
+        assert "/opt/homebrew" not in tui_text, tui_text
 
 
     def test_heal_failure_blocks_ready(self, coord):
