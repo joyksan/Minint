@@ -39,9 +39,9 @@ def detect_content_type(url, info=None):
     ):
         # [T-23] 생사 판정은 정규화에 위임 — 원시 is_live 직접 독해 금지.
         try:
-            from minint.pipeline.classifier_service import ItemClassifier
+            from minint.foundation.site_detector import resolve_live_state
 
-            if ItemClassifier.resolve_live_state(info) == "live":
+            if resolve_live_state(info) == "live":
                 return "live"
         except Exception:  # noqa: BLE001 — 판정 실패 시 하위 폴백
             if info.get("is_live"):
@@ -85,10 +85,10 @@ def _yt_kind_from_info(info: dict) -> str | None:
     여기서 다시 읽지 않는다. 종료 표기는 증거 비트로만 (`was_live`),
     `over` 뭉뚱그림(not_live 포함)으로는 STREAMED를 매기지 않는다.
     """
-    from minint.pipeline.classifier_service import ItemClassifier
+    from minint.foundation.site_detector import resolve_live_state
 
     try:
-        _live = ItemClassifier.resolve_live_state(info)
+        _live = resolve_live_state(info)
     except Exception:  # noqa: BLE001 — 판정 실패 시 하위 폴백
         _live = "unknown"
     # 1. 라이브 소거 (가장 강한 플래그)
@@ -100,7 +100,9 @@ def _yt_kind_from_info(info: dict) -> str | None:
     # [T-7] 종료 live는 아카이브 — LIVE 표기 금지, 폴백도 없음.
     # 라우팅(ContentKind 별개)은 VOD로 가고, 표기는 STREAMED로 남는다.
     try:
-        _was = ItemClassifier.was_ever_live(info)
+        from minint.foundation.site_detector import was_ever_live
+
+        _was = was_ever_live(info)
     except Exception:  # noqa: BLE001 — 판정 실패 시 미표식
         _was = False
     if _was:

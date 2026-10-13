@@ -77,58 +77,29 @@ class ItemClassifier:
         "needs_auth", "premium_only", "private"
     })
 
-    # 이모지/기호를 제외한 라이브 상태 어휘.
-    # yt-dlp 표준(is_live/was_live/not_live…) + 커스텀 치지직 API
-    # (PROGRESS/CLOSE/UNKNOWN) 두 체계를 함께 정규화한다 — 둘 다 추출기가
-    # 준 값이므로 같은 SSOT 경로로 취급하는 것이 맞다.
-    _LIVE_ACTIVE = frozenset({"is_live", "live", "progress", "open"})
-    _LIVE_OVER = frozenset({
-        "was_live", "post_live", "not_live", "ended", "archived",
-        "close", "closed", "stopped", "finished",
-    })
-    _LIVE_UPCOMING = frozenset({
-        "is_upcoming", "upcoming", "scheduled", "wait",
-    })
+    # 라이브 상태 어휘·판정 정본은 foundation.site_detector (W-18).
+    # 여기서 재선언 금지 (core→pipeline 역참조 + 드리프트 원천).
 
     @classmethod
     def was_ever_live(cls, info: Mapping[str, Any] | None) -> bool:
         """종료-live 증거 비트 — STREAMED 표기용 (T-23).
 
-        `live_status == "was_live"` 또는 `was_live` 참. `post_live`·
-        `not_live`는 제외한다 (처리중·일반 VOD와 섞이면 STREAMED 오표식).
-        resolve("over")와 분리된 한 비트 — 합성은 표시층 몫이다.
+        정본은 foundation.site_detector — 여기는 호환 위임이다.
         """
-        if not isinstance(info, Mapping):
-            return False
-        try:
-            if str(info.get("live_status") or "").strip().lower() == "was_live":
-                return True
-            return bool(info.get("was_live"))
-        except Exception:  # noqa: BLE001 — 판정 실패 시 거짓(안전측)
-            return False
+        from minint.foundation.site_detector import was_ever_live
+
+        return was_ever_live(info)
 
     @classmethod
     def resolve_live_state(cls, info: Mapping[str, Any] | None) -> str:
         """추출기 플래그로부터 라이브 상태를 판정한다 (SSOT).
 
+        정본은 foundation.site_detector — 여기는 호환 위임이다.
         반환: "live" | "over" | "upcoming" | "unknown"
-
-        [T-22] 포함관계 판정 — `live_status` 5상태 집합만 본다.
-        `is_live` 불리언 폴백을 제거했다: 단독 불리언은 진행/종료를
-        뭉뚱그려 없는 정보를 있는 것처럼 만들었다 (예: live_status 없이
-        `is_live=false` → over 단정). 없으면 "unknown" — 호출자가
-        명시적으로 처리한다.
         """
-        if not info:
-            return "unknown"
-        status = str(info.get("live_status") or "").strip().lower()
-        if status in cls._LIVE_ACTIVE:
-            return "live"
-        if status in cls._LIVE_OVER:
-            return "over"
-        if status in cls._LIVE_UPCOMING:
-            return "upcoming"
-        return "unknown"
+        from minint.foundation.site_detector import resolve_live_state
+
+        return resolve_live_state(info)
 
     @classmethod
     def classify_entry_kind(cls, entry: Mapping[str, Any] | None) -> str:

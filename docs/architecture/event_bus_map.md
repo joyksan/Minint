@@ -254,11 +254,11 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | --- | --- | --- | --- | --- |
 | E1 | `DepsChecked(stale, env_summary)` | `updater.py:258` | `startup_coordinator.py:258` | deps |
 | E2 | `DepsFailed(labels)` | `updater.py:257` | `startup_coordinator.py:259` | deps |
-| E3 | `StaleFound(stale)` | `updater.py:276` | **미구독** | deps |
+| E3 | `StaleFound(stale)` | `updater.py:276` | `main_window.py:490` 구독 | deps |
 | E4 | `UpgradeDone(ok, summary)` | `updater.py:374` | `startup_coordinator.py:260` | deps |
-| E5 | `PotStatus(status)` | `pot_coordinator.py:667,717` | **미구독** | deps |
+| E5 | `PotStatus(status)` | `pot_coordinator.py:667,717` | `startup_coordinator.py:266` 구독 | deps |
 | E6 | `PotFinished(ok, msg, env_summary)` | `pot_coordinator.py:718` (Qt Signal `:709` 병렬 유지) | `startup_coordinator.py:261` | deps |
-| E7 | `PotProgress()` | `pot_coordinator.py:627` | **미구독** | deps |
+| E7 | `PotProgress()` | 삭제됨 (발행·정의 0건) | — | deps |
 | E8 | `DepsMissing(names)` | `pot_coordinator.py:618` | `startup_coordinator.py:262` | deps |
 | E9 | `StartupUnlocked()` | `startup_coordinator.py:404` | **미구독** | deps |
 | E10 | `AnalyzeResult(payload)` | `controller.py:151` | `main_window.py:223` | 일반 |
@@ -266,16 +266,13 @@ signal-to-signal `.connect`로 통과시키는 지점이다.
 | E12 | `AnalyzeActivity()` | `controller.py:171` | `main_window.py:225` | 일반 |
 | E13 | `DownloadFinished(success, fail)` | `controller.py:294` | `main_window.py:221` | 일반 |
 
-> **실측 교정 (2026-10-06).** 전수 grep(`grep -rn '_bus_mod\.emit\|_bus_mod\.on'`) 결과:
-> - **E3 `StaleFound`**: `updater.py:276`에서 발행됨. 구독자는 없음.
-> - **E5 `PotStatus`**: `pot_coordinator.py:667`(기동 시 토큰), `:717`(완료 시 토큰) 2곳에서
->   발행됨. 구독자는 없음(상태 표기는 Qt Signal `pot_status_changed` 릴레이 경로 사용).
-> - **E10–E12 `AnalyzeResult/AnalyzeError/AnalyzeActivity`**: `controller.py:151,162,171`에서
->   발행되고, `main_window.py:223-225`에서 구독됨 (`_on_bus_analyze_result/error/activity`).
-> - **진짜 미구독**: **E3·E5·E7·E9** 4건만 구독자 0명(E7 `PotProgress` 발행은 `:627`).
->   `main_window.py:221`은 `DownloadFinished`(E13) 구독이다.
-> - 실제 구독: **9건** (E1/E2/E4/E6/E8 → StartupCoordinator `startup_coordinator.py:258-262`,
->   E10/E11/E12/E13 → MainWindow `main_window.py:221,223-225`).
+> **실측 교정 (2026-10-13, W-18).** E3·E5 구독 확인, E7 삭제 확인:
+> - **E3 `StaleFound`**: `main_window.py:490` 구독 (`_on_bus_stale_found`).
+> - **E5 `PotStatus`**: `startup_coordinator.py:266` 구독 (`on_bus_pot_status`).
+> - **E7 `PotProgress`**: 정의·발행 모두 소멸 — 행 유지(기록용).
+> - **진짜 미구독**: **E9** 1건 (`StartupUnlocked`).
+>
+> 구 기록 (2026-10-06): E3·E5·E7·E9 미구독 — E3·E5는 이후 구독 연결됨.
 >
 > **주의: §3 시그널 인벤토리의 `파일:라인`은 2026-10-01 기준이며, 코드 성장으로 인해 현재 라인 번호와 차이가 있을 수 있다.**
 > 주요 오차: `updater.py` ±1, `main_window.py` +13~+14, `startup_coordinator.py` +109, `controller.py` +2~+40.

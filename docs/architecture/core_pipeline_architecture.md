@@ -28,21 +28,26 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
        │
        ▼
 [Layer 1: Core Domain] (minint/core/)
-  └── config, event_bus, media, chzzk_client, cookies, site_detector, content_type, playlist, speed_window
-  └── diagnostics/ (log_event, log_history, raw_log_handler, error_log_handler, log_emitter_service, progress_bar)
+  └── event_bus, media, media_tables, chzzk_client, cookies, content_type, playlist
+  └── task_model (needs_pot·_is_same_batch 단일 출처)
        │
        ▼
 [Layer 0: Infra Layer] (minint/infra/)
   └── po_client, watchdog, node_provider_service, pot_server_service, pot_provider_service, components_registry, updater, archiver, cleaner, os_platform, paths
   └── provisioning/ (planner, executor, committer, bridge, installer, manifest, resolver, verifier, downloader, verdict, lock, orchestrator, state_resolver, auditor, pot_provisioner, models, channel_transition)
   └── ytdlp/ (binary, inprocess, logger_bridge, runner_service)
+       │
+       ▼
+[Layer -1: Foundation] (minint/foundation/) — W-16 승격, design_philosophy §1.1 참조
+  └── diagnostics/ (log_event, log_history, raw_log_handler, error_log_handler, log_emitter_service, progress_bar)
+  └── config, text_parser, speed_window, site_detector, file_utils
 ```
 
-### 1.1 계층별 단방향 의존성 규칙
+### 1.1 계층별 단방향 의존성 규칙 (W-16 foundation 승격 반영)
 
-- **상위 → 하위 단방향 참조**: UI → Control → Workers → Pipeline → Core → Infra 순서로만 의존성이 흘러야 함.
-- **Core 계층의 순수성**: `core/`는 비즈니스 로직의 중심으로, `infra/`나 `ui/` 등 하위/구현 세부 계층을 런타임에 역참조하지 않음.
-- **Infra → UI 역참조 0건**: 시스템 프로비저닝이나 외부 툴 연동 계층이 UI 위젯이나 렌더러를 직접 참조하는 결함은 차단됨 (`core/diagnostics/progress_bar.py`로 뷰 비의존 격리).
+- **상위 → 하위 단방향 참조**: UI → Control → Workers → Pipeline → Core → Infra → Foundation 순서로만 의존성이 흘러야 함. Foundation은 전 계층이 하향 참조한다.
+- **Core 계층의 순수성**: `core/`는 비즈니스 로직의 중심으로, `infra/`나 `ui/` 등 하위/구현 세부 계층을 런타임에 역참조하지 않음 (`cookies.py` lazy 1건 잔류 — chzzk 체인).
+- **Infra → UI 역참조 0건**: 시스템 프로비저닝이나 외부 툴 연동 계층이 UI 위젯이나 렌더러를 직접 참조하는 결함은 차단됨 (`foundation/diagnostics/progress_bar.py`로 뷰 비의존 격리).
 - **Loose Coupling (EventBus)**: 전역 상태 전달 및 모듈 간 통신은 `core/event_bus.py`의 13종 도메인 이벤트를 매개로 수행하여 결합도를 최소화함.
 
 ---
