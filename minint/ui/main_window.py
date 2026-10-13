@@ -1296,6 +1296,7 @@ class MainWindow(QMainWindow):
         # [P-6] 중복 검사용 색인 1회 구축 — URL당 전수 스캔 O(U×T) 제거.
         _by_url: dict = {}
         _by_vid: dict = {}
+        _index_ok = True
         try:
             for _t in self.task_manager.list_tasks():
                 if getattr(_t, "url", None):
@@ -1308,6 +1309,8 @@ class MainWindow(QMainWindow):
                         _by_vid.setdefault(_v, _t)
         except Exception:  # noqa: BLE001 — 색인 실패 시 건별 대조로 폴백
             _by_url = {}
+            _by_vid = {}
+            _index_ok = False
 
         for u in urls:
             u_clean = u.strip()
@@ -1320,14 +1323,14 @@ class MainWindow(QMainWindow):
             # [중복 카드 방지] 전 상태 매칭 — 끝난 것도 재사용한다.
             # 겹치면 새로 만들지 않는다 (단독·목록 공통).
             existing = _by_url.get(u_clean)
-            if existing is None and _by_url:
+            if existing is None and _index_ok:
                 try:
                     vid_clean = youtube_video_id(u_clean)
                 except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
                     vid_clean = ""
                 if vid_clean:
                     existing = _by_vid.get(vid_clean)
-            elif existing is None:
+            if existing is None and not _index_ok:
                 # 색인 실패 폴백 — 건별 대조.
                 for _t in self.task_manager.list_tasks():
                     if _t.url == u_clean:
@@ -1365,6 +1368,15 @@ class MainWindow(QMainWindow):
                     task.state = TaskState.READY
 
             self.task_manager.add_task(task, auto_start=False)
+            # [호출内 중복] 이번 호출에서 만든 것도 색인 — 혼합형 붙여넣기가 1장으로 합쳐진다.
+            _by_url.setdefault(u_clean, task)
+            if _index_ok:
+                try:
+                    _nv = youtube_video_id(u_clean)
+                except Exception:  # noqa: BLE001 — ID 실패 시 무시
+                    _nv = ""
+                if _nv:
+                    _by_vid.setdefault(_nv, task)
             created.append(task)
 
         return created
