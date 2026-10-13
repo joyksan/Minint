@@ -2,6 +2,7 @@
 """URL 및 메타데이터 기반 플랫폼(추출기) 식별 순수 함수."""
 import re
 from collections.abc import Mapping
+
 _DOMAIN_EXTRACTORS = [
     # (도메인 패턴, extractor 이름)
     ("chzzk.naver.com", "chzzk"),
@@ -54,10 +55,10 @@ def _dl_platform(url, info=None):
 
     info가 없을 때(추출 전 로그)만 도메인 테이블로 추정한다 — 이때는
     판정 근거가 URL밖에 없으므로 근거 없는 지어내기를 하지 않고
-    "youtube"로 둔다(yt-dlp 범용 처리).
+    "EXT"로 둔다(미확인 외부 — youtube 단정은 거짓말, U-1).
     """
     if not url:
-        return "youtube"
+        return "EXT"
     if info and isinstance(info, dict):
         key = str(info.get("extractor_key") or info.get("ie_key") or "").strip()
         if key:
@@ -66,7 +67,7 @@ def _dl_platform(url, info=None):
     for pattern, extractor in _DOMAIN_EXTRACTORS:
         if pattern in u:
             return extractor
-    return "youtube"  # 폴백: yt-dlp가 자동 감지
+    return "EXT"  # 폴백: 미확인 외부 (M1 generic 흡수 예정)
 
 
 def platform_of_ctx(ctx) -> str:

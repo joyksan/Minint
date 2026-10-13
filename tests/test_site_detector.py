@@ -36,9 +36,9 @@ class TestDlPlatform:
     def test_detect(self, url, expected):
         assert _dl_platform(url) == expected
 
-    def test_fallback_youtube(self):
-        # 알 수 없는 도메인은 youtube로 폴백
-        assert _dl_platform("https://unknown.example.com/video") == "youtube"
+    def test_fallback_ext(self):
+        # 알 수 없는 도메인은 EXT로 폴백 (youtube 단정 금지, U-1)
+        assert _dl_platform("https://unknown.example.com/video") == "EXT"
 
 
 class TestPlatformExtractorKeySSOT:

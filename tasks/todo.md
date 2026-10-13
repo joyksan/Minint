@@ -297,7 +297,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 > (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
 
 - [x] **U-0** handover 복원 (완료, `c6e5f54`): C1·D1·D2·D4·D5 + ruff --fix 17 + 124 green. C3는 keep 확정 (2칩 정확).
-- [ ] **U-1** C6 재구현: `site_detector.py:60,69` → `return "EXT"` + `test_fallback_ext`. M1이 generic으로 흡수.
+- [x] **U-1** C6 재구현 (완료): `site_detector.py:60,69` → `return "EXT"` + `test_fallback_ext`. M1이 generic으로 흡수.
 - [ ] **U-2** B7+B1+D8 한 패스: B7 소문화 / B1 done 통일 (카드→결론→DEPS 순, installed/updated 제외) / D8 flatten (`summary()` strip + `_failure_reason` 제거, `{상태}: {원인} ({액션})`).
 - [ ] **U-3** B8 PAUSED STATUS 신설.
 - [ ] **U-4** A6 미니바 redesign (R-M4 L3 indeterminate와 합동).
