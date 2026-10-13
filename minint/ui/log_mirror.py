@@ -129,13 +129,9 @@ def render_concise(self, event, is_status=False, is_error=False):
             else:
                 spans = None
     else:
-        line = str(event)
-        no_wrap = False
-        component_id = None
-        is_progress = False
-        verdict = None
-        verbatim = False
-        spans = None
+        # [E-5/D-5] bare str는 버스(raw)가 LogEvent로 감싸므로 여기 오지 않는다.
+        # 오면 결함 — 조용히 버린다 (F12 원본은 버스가 보존, TUI에 bare 금지).
+        return
     if len(line) > 4096:
         line = line[:4096] + "…"
     # [R3 부활금지] 은퇴한 batch 슬롯의 틱·결론은 TUI에 반영하지 않는다 —

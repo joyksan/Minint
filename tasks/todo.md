@@ -302,8 +302,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   (live 호출: `overlay.py:35,39,43,649`·`main_window.py:4776`, W-9 43ms).
   근거: picker 표는 transient 오버레이지 로그 이중진실이 아님. 원안대로
   삭제 = W-9 원상복구 (14s nav 재발).
-- [ ] **E-5** 미러·버스 정리 (수용): str 분기 삭제 + `format_target_url` 삭제
-  (호출부 0건 실측). 은퇴슬롯·close_slot 잔재 동행.
+- [x] **E-5** 미러·버스 정리 (완료, 안전분): str 분기 삭제 + `format_target_url` 삭제.
+  은퇴슬롯·close_slot은 잔재가 아니라 live (pot 복구·R3 좀비 방어) — 유지로 정정.
 - [ ] **E-5b/5c** 클릭 가드·죽은 페이로드 (완료): 가드 유지 + 장제목 회귀 테스트,
   `line_text` 3곳 정리.
 - [ ] **E-6** 문서 (수용, 시기만 X-6/R-M6와 통합).

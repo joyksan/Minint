@@ -95,3 +95,14 @@ def test_close_slot_removes_progress_without_line():
     # 미추적 슬롯 닫기도 조용함
     lm.render_concise(fake, closer, False)
     assert len(console._buffer) == 0
+
+
+def test_bare_str_is_dropped_not_rendered():
+    """E-5/D-5 bare str는 버스가 감싸므로 미러에 오지 않는다 — 와도 버린다."""
+    _te, console = _console()
+    fake = SimpleNamespace(console=console)
+    n = len(console._buffer)
+    lm.render_concise(fake, "bare string", False)
+    lm.render_concise(fake, "", False)
+    assert len(console._buffer) == n
+    assert "bare string" not in console.te.toPlainText()

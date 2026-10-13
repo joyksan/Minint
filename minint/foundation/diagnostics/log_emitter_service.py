@@ -145,11 +145,6 @@ def format_tree_item(label, value, branch="├─", indent=" "):
     return out
 
 
-def format_target_url(url, max_len=50):
-    """URL을 트리 가지 형태로 출력. 길면 '│' 세로줄로 이어지는 정렬된 줄바꿈."""
-    return format_tree_item("대상", url, branch="└─")
-
-
 ### ──────────────────────────────────────────────────────────────
 ### TAG 어휘 — TUI 단일 컬럼 표시명 + 브랜드 역할 (2026-10-09)
 ### ──────────────────────────────────────────────────────────────
