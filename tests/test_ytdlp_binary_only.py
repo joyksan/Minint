@@ -1323,7 +1323,9 @@ class TestYtdlpBinaryRunnerContract:
         """P3-15b: subprocess 실행 모듈이 존재해야 한다 (CLI 경로 계약 유지)."""
         assert hasattr(runner, "extract_info"), "extract_info 계약이 없다"
         assert hasattr(runner, "download"), "download 계약이 없다"
-        assert hasattr(runner, "extract_cookies"), "extract_cookies 계약이 없다"
+        # [S-6] extract_cookies(C형 전역 덤프) 삭제 — S-4 핀고정 스냅샷이
+        # 유일 경로다. 전역 덤프 진입점이 없음을 계약으로 고정한다.
+        assert not hasattr(runner, "extract_cookies"), "전역 덤프 부활 금지"
 
     def test_extract_info_runs_the_binary(self, runner, monkeypatch, tmp_path):
         """A형: in-process가 불가하면 subprocess 바이너리 경로가 동작한다.

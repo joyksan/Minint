@@ -223,12 +223,18 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
             data = resp.read()
         if not data:
             return False
-        fd, thumb_path = tempfile.mkstemp(suffix=".jpg", prefix="chzzk_thumb_")
+        # [S-6] 공유 tmp + 예측 형제경로 폐지 — 오디오와 동디렉토리·난수명으로.
+        # os.replace 원자성은 동일 fs라 유지된다. mkstemp 기본 0600.
+        _dd = os.path.dirname(os.path.abspath(audio_path)) or "."
+        fd, thumb_path = tempfile.mkstemp(
+            suffix=".jpg", prefix="chzzk_thumb_", dir=_dd)
         os.close(fd)
         try:
             with open(thumb_path, "wb") as f:
                 f.write(data)
-            staging = thumb_path + f".{ext}"
+            fd2, staging = tempfile.mkstemp(
+                suffix=f".{ext}", prefix="chzzk_cover_", dir=_dd)
+            os.close(fd2)
             if ext == "mp3":
                 cmd = [_ff, "-y", "-i", audio_path, "-i", thumb_path,
                        "-c", "copy", "-map", "0:0", "-map", "1:0",

@@ -163,7 +163,19 @@ def _exe() -> str:
 
 def _run(cmd: list[str], timeout: int) -> str:
     """명령을 실행하고 stdout을 돌려준다. 실패는 YtdlpError로."""
-    log_f12_cli(" ".join(cmd[:3]) + " ...", " ".join(cmd[3:])[:200])
+    # [S-6] --cookies 값 마스킹 — 경로가 F12에 남지 않는다.
+    _logged: list[str] = []
+    _mask_next = False
+    for _p in list(cmd[3:]):
+        if _mask_next:
+            _logged.append("***")
+            _mask_next = False
+        elif _p == "--cookies":
+            _logged.append(_p)
+            _mask_next = True
+        else:
+            _logged.append(_p)
+    log_f12_cli(" ".join(cmd[:3]) + " ...", " ".join(_logged)[:200])
     try:
         r = subprocess.run(
             cmd,
@@ -451,52 +463,12 @@ def download(url: str, outtmpl: str, extra_args: list[str] | None = None) -> Non
     _run(cmd, TIMEOUT_DOWNLOAD)
 
 
-def extract_cookies(browser: str, profile: str | None = None) -> str | None:
-    """C형 — 브라우저 쿠키를 Netscape 포맷 파일로 받는다.
-
-    [설계] 앱이 `yt_dlp.cookies.extract_cookies_from_browser`를 직접 호출하던
-    것을 **yt-dlp CLI로 위임**한다. 브라우저 탐지(프로필 경로·암호화 형식)는
-    yt-dlp의 책임이며, 앱이 재현하면 판이 갈라진다.
-
-    [반환] 쿠키 파일 경로. 실패하면 None (쿠키는 선택 사항이다).
-    """
-    import os
-    import tempfile
-    from pathlib import Path
-
-    # [쿠키는 선택 사항] 임시 파일을 못 만들어도 앱은 계속된다.
-    try:
-        fd, out = tempfile.mkstemp(prefix="minint_cookies_", suffix=".txt")
-        os.close(fd)  # POSIX는 즉시 닫는다 — 이후 yt-dlp가 새로 쓴다
-    except OSError as e:
-        log_f12_net(f"[ytdlp] cookie temp file failed: {e}", is_error=True)
-        return None
-
-    # 브라우저가 로케일/프로필을 가진다: `chrome:Profile 1`
-    spec = f"{browser}:{profile}" if profile else browser
-    cmd = [
-        _exe(), "--cookies-from-browser", spec,
-        "--cookies", out,
-        "--simulate", _DUMMY_URL,
-    ]
-    try:
-        _run(cmd, TIMEOUT_EXTRACT)
-    except YtdlpError as e:
-        log_f12_net(f"[ytdlp] cookie extract failed: {e.code}", is_error=True)
-        try:
-            Path(out).unlink(missing_ok=True)
-        except OSError:
-            pass
-        return None
-    return out
-
-
-# `--simulate`용 더미 URL — 쿠키만 뽑고 아무것도 받지 않는다.
-_DUMMY_URL = "https://www.youtube.com/"
+# [S-6] `extract_cookies` (C형 CLI 전역 덤프) 삭제 — S-4 핀고정 스냅샷이
+# 유일 경로다. 전 도메인 덤프 + 공유 tmp 배치는 호출부 0건인 채로
+# 화이트리스트를 우회하는 사체였으므로 살리지 않고 지운다.
 __all__ = [
     "YtdlpError",
     "classify_cli_stderr",
     "download",
-    "extract_cookies",
     "extract_info",
 ]
