@@ -75,6 +75,7 @@ from minint.ui.dialogs import (
     SettingsDialog,
     VerboseLogWindow,
 )
+from minint.ui.enrich_controller import EnrichController, _stale_enrich_rows
 from minint.ui.pick_controller import PickController
 
 try:
@@ -188,56 +189,6 @@ def _playlist_second_line(data: dict) -> str:
 
 
 
-def _stale_enrich_rows(batch) -> list[dict]:
-    """재검사 대상행 — 미검증·실패·상태변화 가능행만. (순수, Qt 무의존)
-
-    - video행: 길이도 probe 표식도 없음 → 미검증.
-    - unreachable행: 부활 확인 (재시도 1회분).
-    - Playlist행: 전개분 없음 → 미전개.
-    - live/upcoming행: 상태 전이(live→종료) 확인.
-    - chzzk-live행: API 재확인 (安価).
-    - chzzk其他행·종료(ended)행·검증済み행: 제외 (불변).
-    """
-    try:
-        from minint.workers.txt_enrich import is_chzzk_row
-    except Exception:  # noqa: BLE001 — 임포트 실패 시 빈손
-        return []
-    try:
-        entries = list(getattr(batch, "entries", None) or [])
-        expanded = getattr(batch, "expanded", None) or {}
-    except Exception:  # noqa: BLE001 — 조회 실패 시 빈손
-        return []
-    out = []
-    for e in entries:
-        try:
-            if not isinstance(e, dict):
-                continue
-            u = str(e.get("url") or "")
-            if not u:
-                continue
-            if is_chzzk_row(u):
-                if "/live/" in u.lower():
-                    out.append(e)
-                continue
-            if bool(e.get("unreachable")):
-                out.append(e)
-                continue
-            _ls = str(e.get("live_state") or "")
-            if _ls in ("live", "upcoming"):
-                out.append(e)
-                continue
-            if _ls == "ended":
-                continue
-            if str(e.get("kind") or "") == "Playlist":
-                if u not in (expanded or {}):
-                    out.append(e)
-                continue
-            if (not isinstance(e.get("duration"), (int, float))
-                    and "live_state" not in e):
-                out.append(e)
-        except Exception:  # noqa: BLE001 — 행 실패 무시
-            continue
-    return out
 
 
 def _txt_pseudo_entries(urls: list) -> list[dict]:
@@ -344,6 +295,7 @@ class MainWindow(QMainWindow):
         self.download_coord = DownloadCoordinator(self)
         self.analyze_coord = AnalyzeCoordinator(self)
         self._pick_ctrl = PickController(self)
+        self._enrich_ctrl = EnrichController(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
@@ -687,7 +639,7 @@ class MainWindow(QMainWindow):
         self._terminate_pot_server()
         # [T-3] TXT enrich 중단 — 대기 없이 플래그만 (스레드 스스로 종료).
         try:
-            self._stop_all_txt_enrich()
+            self._enrich_ctrl._stop_all_txt_enrich()
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
             pass
 
@@ -776,7 +728,7 @@ class MainWindow(QMainWindow):
             # [A-2] TXT enrich 종료 대기 — 취소 플래그는 closeEvent 진입 시
             # 이미 발송済み, 여기서 bounded wait로 회수한다.
             try:
-                self._wait_txt_stopping()
+                self._enrich_ctrl._wait_txt_stopping()
             except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
                 pass
 
@@ -1302,7 +1254,7 @@ class MainWindow(QMainWindow):
         if refresh_first:
             try:
                 if _stale_enrich_rows(batch):
-                    self._start_txt_enrich(
+                    self._enrich_ctrl._start_txt_enrich(
                         _bid, stale_only=True,
                         _after=lambda _b=batch: self._restart_batch_download(
                             _b, refresh_first=False))
@@ -1481,7 +1433,7 @@ class MainWindow(QMainWindow):
                                 # [T-3] enrich 기동 — 헤드는 즉시 landed, 진실은
                                 # 점진 refresh. (0/m) 선행은 분모 공짜(줄 수).
                                 try:
-                                    self._start_txt_enrich(_bid)
+                                    self._enrich_ctrl._start_txt_enrich(_bid)
                                 except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
                                     pass
                 except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
@@ -1989,245 +1941,20 @@ class MainWindow(QMainWindow):
         return coord.clear_analysis_progress_slot()
 
     # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
-    def _start_txt_enrich(self, batch_id: str, stale_only: bool = False,
-                          _after=None) -> None:
-        """enrich 기동 — (0/m) 선행 후 백그라운드 enrich.
+    def _start_txt_enrich(self, batch_id: str, stale_only: bool=False, _after=None):
+        return self._enrich_ctrl._start_txt_enrich(batch_id, stale_only, _after)
 
-        분모는 줄 수라 공짜다. 헤드는 이미 landed, 완료 시 refresh한다
-        (재시드 아님). 중복 기동이면旧 워커를 먼저 멈춘다.
-        stale_only면 재검사 대상행만 (`_stale_enrich_rows`) — [R] 연쇄용.
-        _after가 있으면 완료 후 1회 호출한다 (재시작 연쇄).
-        """
-        from minint.foundation.diagnostics import log_emitter_service as _le
-        from minint.foundation.diagnostics import raw_log_handler as _raw
+    def _on_txt_enrich_finished(self, batch_id, entries, expanded, gen=0):
+        return self._enrich_ctrl._on_txt_enrich_finished(batch_id, entries, expanded, gen)
 
-        tm = getattr(self, "task_manager", None)
-        batch = tm.get_batch(batch_id) if tm is not None else None
-        if batch is None:
-            return
-        entries = list(getattr(batch, "entries", None) or [])
-        if not entries:
-            return
-        from minint.workers.txt_enrich import (
-            TxtEnrichWorker,
-            is_chzzk_row,
-            txt_slot_id,
-        )
+    def _stop_txt_enrich(self, batch_id: str):
+        return self._enrich_ctrl._stop_txt_enrich(batch_id)
 
-        # [chzzk 우회] yt-dlp probe가 chzzk custom 경로를 못 풀어
-        # 전원 unreachable 오표식된다. T-18 API enrich까지 껍데기 유지·활성.
-        # 분모는 enrich 대상만 (치지직행 제외).
-        # stale_only([R] 연쇄): 재검사 대상행만 — 나머지는 스냅샷 고정 존중.
-        if stale_only:
-            targets = _stale_enrich_rows(batch)
-        else:
-            targets = entries
-        driven = [e for e in targets
-                  if isinstance(e, dict)
-                  and not is_chzzk_row(e.get("url") or "")]
-        _has_chz_live = any(
-            isinstance(e, dict)
-            and is_chzzk_row(str(e.get("url") or ""))
-            and "/live/" in str(e.get("url") or "").lower()
-            for e in targets)
-        if not driven and not _has_chz_live:
-            return
-        self._stop_txt_enrich(batch_id)
-        try:
-            _gen = getattr(self, "_txt_gen", None)
-            if _gen is None:
-                _gen = self._txt_gen = {}
-            gen = int(_gen.get(batch_id, 0) or 0) + 1
-            _gen[batch_id] = gen
-        except Exception:  # noqa: BLE001 — 세대 실패 시 1 (가드 무력화, 구 동작)
-            gen = 1
-        worker = TxtEnrichWorker(
-            batch_id, targets, getattr(self, "cfg", None) or {}, gen=gen)
-        if _after is not None:
-            try:
-                _aft = getattr(self, "_txt_after", None)
-                if _aft is None:
-                    _aft = self._txt_after = {}
-                _aft[batch_id] = _after
-            except Exception:  # noqa: BLE001, S110 — 연쇄 등록 실패 무시
-                pass
-        worker.finished_enrich.connect(self._on_txt_enrich_finished)
-        try:
-            _regs = getattr(self, "_txt_enrichers", None)
-            if _regs is None:
-                _regs = self._txt_enrichers = {}
-            _regs[batch_id] = worker
-            _act = getattr(self, "_txt_enrich_active", None)
-            if _act is None:
-                _act = self._txt_enrich_active = set()
-            _act.add(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 등록 실패 시 기동 계속
-            pass
-        _ev = _le.emit_event(
-            "ANAL", "RUN", "YT",
-            _le.analysis_tick_msg(0, len(driven), None, "loading..."),
-            is_status=True)
-        _raw.raw("txt", _ev, component_id=txt_slot_id(batch_id),
-                 is_progress=True)
-        worker.finished.connect(
-            lambda: getattr(self, "_txt_enrichers", {}).pop(batch_id, None))
-        try:
-            worker.finished.connect(worker.deleteLater)
-        except Exception:  # noqa: BLE001, S110 — 정리 연결 실패 무시
-            pass
-        worker.start()
+    def _stop_all_txt_enrich(self):
+        return self._enrich_ctrl._stop_all_txt_enrich()
 
-    def _on_txt_enrich_finished(self, batch_id, entries, expanded, gen=0) -> None:
-        """enrich 인도 — 전개 병합 + 카드 refresh + 슬롯 정리.
-
-        entries는 배치와 공유된 동일 객체라 제자리 반영済み — 대입하지
-        않는다 (우회행 삭제 버그 방지). 취소분도 부분 그대로 refresh한다.
-        배치가 없으면 버린다 (슬롯 잔류 포함).
-        [A-1] 세대가 현행과 다르면旧 인도로 버린다 — 슬롯·_after도
-        건드리지 않는다 (신 워커 소유).
-        """
-        from minint.ui.task_card_console import refresh_batch_card
-        from minint.workers.txt_enrich import txt_slot_id
-
-        try:
-            _cur = int((getattr(self, "_txt_gen", None) or {}).get(batch_id, 0) or 0)
-        except Exception:  # noqa: BLE001 — 조회 실패 시 현행으로 간주
-            _cur = int(gen or 0)
-        if int(gen or 0) != _cur:
-            return
-        try:
-            getattr(self, "_txt_enrich_active", set()).discard(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
-        try:
-            remove = getattr(getattr(self, "console", None),
-                             "remove_component", None)
-            if callable(remove):
-                remove(txt_slot_id(batch_id))
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        try:
-            tm = getattr(self, "task_manager", None)
-            batch = tm.get_batch(batch_id) if tm is not None else None
-            if batch is None:
-                return
-            try:
-                batch.expanded = {**(getattr(batch, "expanded", None) or {}),
-                                  **(expanded or {})}
-            except Exception:  # noqa: BLE001, S110 — 전개 병합 실패 무시
-                pass
-            refresh_batch_card(
-                self.console, batch, tm.batch_members(batch_id),
-                pick_open=self._pick_ctrl._batch_pick_open(batch_id),
-            )
-        except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
-            pass
-        # [R] 연쇄 — 등록된 1회 콜백을 소비한다.
-        try:
-            _cb = getattr(self, "_txt_after", {}).pop(batch_id, None)
-        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            _cb = None
-        if callable(_cb):
-            try:
-                _cb()
-            except Exception:  # noqa: BLE001, S110 — 연쇄 실패 무시
-                pass
-
-    def _stop_txt_enrich(self, batch_id: str) -> None:
-        """드라이버 중단 — 최대 probe 1회 뒤 스레드가 스스로 끝난다."""
-        # [A-1] 세대 무효화 — 중단 후 늦게 도착한旧 인도는 버려진다.
-        try:
-            _gen = getattr(self, "_txt_gen", None)
-            if _gen is None:
-                _gen = self._txt_gen = {}
-            _gen[batch_id] = int(_gen.get(batch_id, 0) or 0) + 1
-        except Exception:  # noqa: BLE001, S110 — 무효화 실패 무시
-            pass
-        try:
-            worker = getattr(self, "_txt_enrichers", {}).pop(batch_id, None)
-        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            worker = None
-        try:
-            getattr(self, "_txt_after", {}).pop(batch_id, None)
-        except Exception:  # noqa: BLE001, S110 — 연쇄 파기 실패 무시
-            pass
-        try:
-            getattr(self, "_txt_enrich_active", set()).discard(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
-        # [A-1] 진행 슬롯은 중단 시점이 치운다 — 늦은旧 인도가 버려져도 잔류 없음.
-        try:
-            from minint.workers.txt_enrich import txt_slot_id
-
-            remove = getattr(getattr(self, "console", None),
-                             "remove_component", None)
-            if callable(remove):
-                remove(txt_slot_id(batch_id))
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        if worker is None:
-            return
-        try:
-            worker.stop()
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
-
-    def _stop_all_txt_enrich(self) -> None:
-        """창 종료용 — 대기 없이 취소 플래그만 (스레드는 스스로 종료).
-
-        [A-2] 중단 핸들은 `_txt_stopping`에 보관 — 종료 확정 시
-        `_wait_txt_stopping`이 bounded wait로 회수한다 (좀비 패턴 회피).
-        """
-        try:
-            workers = list(getattr(self, "_txt_enrichers", {}).values())
-        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            workers = []
-        try:
-            ids = list(getattr(self, "_txt_enrichers", {}).keys())
-        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            ids = []
-        for _bid in ids:
-            try:
-                self._stop_txt_enrich(_bid)
-            except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
-                pass
-        try:
-            self._txt_stopping = [w for w in workers if w is not None]
-        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            pass
-
-    def _wait_txt_stopping(self, timeout_ms: int = 1500) -> None:
-        """[A-2] 종료 대기 — 취소된 TXT 워커 bounded wait.
-
-        취소 플래그 후 최대 probe 1회면 끝나므로 보통 즉시 반환한다.
-        타임아웃을 넘긴 워커는 WARN 1줄만 남기고 강제 종료한다
-        (terminate 금지 — 좀비 QThread 경고 방지용 대기일 뿐).
-        """
-        try:
-            pending = list(getattr(self, "_txt_stopping", None) or [])
-            self._txt_stopping = []
-        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
-            return
-        for w in pending:
-            try:
-                if w is not None and w.isRunning():
-                    w.wait(int(timeout_ms))
-            except Exception:  # noqa: BLE001 — 대기 실패 무시
-                continue
-            try:
-                if w is not None and w.isRunning():
-                    raw_log.raw(
-                        "shutdown",
-                        LogEvent(
-                            stage="SYS", status="WARN",
-                            msg="shutdown: txt enrich worker not stopped "
-                                "(1.5s) — forcing exit",
-                            is_error=False,
-                        ),
-                        to_tui=False,
-                    )
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
+    def _wait_txt_stopping(self, timeout_ms: int=1500):
+        return self._enrich_ctrl._wait_txt_stopping(timeout_ms)
 
     def stop_analysis_anim(self, ok=True):
         try:

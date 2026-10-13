@@ -285,7 +285,7 @@ def test_stale_rows_selection():
     """재검사 대상행 선정 — 미검증·실패·상태변화행만."""
     from types import SimpleNamespace
 
-    from minint.ui.main_window import _stale_enrich_rows
+    from minint.ui.enrich_controller import _stale_enrich_rows
 
     batch = SimpleNamespace(
         entries=[
