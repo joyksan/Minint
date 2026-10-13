@@ -200,8 +200,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   nav 14s→43ms·0회, 표식 파손 1건 수리 후 pick_anchor 녹색.
 - [x] **W-10** 소형 배치 (완료): Sec M4/M5/M6 + Perf M6/M7 + 핑 캐시.
   P-3 전면 비동기화 기각 (reap 유령방지·sham 결합 — 분석 기록).
-- [~] **W-11** Arch Phase 1: G-2 완결 (진행 중): entry 4종 이관.
-  +W-2 잔재 (_FakeMain coord) 수리. overlay 8건·ErrorCard 2건 기존불량.
+- [x] **W-11** Arch Phase 1: G-2 완결 (완료): entry·error·success 이관.
+  main_window 5911→5435. 바인딩·순환 2건 수리 (house 패턴·core 이관).
 - [ ] **W-12** Read M8 + Arch Phase 2 (동일 무브 1회, →43/85).
 - [ ] **W-13** Read M9–M11 (→96).
 - [ ] **W-14** Arch Phase 3 (→76).
