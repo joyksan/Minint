@@ -460,3 +460,20 @@ def test_same_target_contract():
         "https://www.youtube.com/watch?v=abcDEFghijk&t=10s",
         "https://www.youtube.com/watch?v=abcDEFghijk") is True
     assert same_target("", "https://youtu.be/abcDEFghijk") is False
+
+
+def test_server_warm_caches_observation(monkeypatch):
+    """[W-10/P-3] 5s 내 재핑 없음 + 만료 후 재관측."""
+    import time
+
+    import minint.control.download_coordinator as _dc
+
+    calls = []
+    monkeypatch.setattr(_dc, "server_ping", lambda: calls.append(1) or True)
+    _dc._LAST_PING[0] = 0.0
+    assert _dc._server_warm() is True
+    assert _dc._server_warm() is True
+    assert len(calls) == 1
+    _dc._LAST_PING[0] = time.monotonic() - 6.0
+    assert _dc._server_warm() is True
+    assert len(calls) == 2

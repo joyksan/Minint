@@ -28,6 +28,28 @@ except ImportError:
 _logger = logging.getLogger(__name__)
 
 
+# [W-10/P-3] 게이트 핑 관측 캐시 (5s) — 판정이 아니라 사실이라 stale 무해.
+# stale-True면 다운로드가 시끄럽게 실패하고 재시도 경로가 받는다.
+# stale-False면 ensure_ready가 중복 기동하나 멱등이라 무해하다.
+_LAST_PING: list = [0.0, False]
+
+
+def _server_warm() -> bool:
+    """서버 생존 — 5s 내 관측 재사용, 없으면 1s 핑 1회."""
+    try:
+        import time as _time
+
+        now = _time.monotonic()
+        if now - float(_LAST_PING[0]) < 5.0:
+            return bool(_LAST_PING[1])
+        ok = bool(server_ping())
+        _LAST_PING[0] = now
+        _LAST_PING[1] = ok
+        return ok
+    except Exception:  # noqa: BLE001 — 관측 실패 시 미기동 취급
+        return False
+
+
 def _is_same_batch(last_key, last_seq, was_aborted, was_failed, key, seq,
                    was_paused: bool = False) -> bool:
     """같은 배치 재진입인가 — 슬롯 재사용 판정 단일 출처.
@@ -875,7 +897,7 @@ class DownloadCoordinator:
         if not _needs_pot(info):
             return
 
-        if server_ping():
+        if _server_warm():
             win._pot_manager.use_existing()
             return
 
