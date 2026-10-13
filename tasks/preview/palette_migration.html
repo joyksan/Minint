@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Palette Migration — Current vs Tokyo Night 1:1</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:26px; letter-spacing:-.03em; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:760px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 26px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:30px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; }
+  th { color:var(--dim); font-size:10px; letter-spacing:.08em; }
+  tr:last-child td { border-bottom:none; }
+  .sw { display:inline-block; width:34px; height:18px; border-radius:4px; border:1px solid #ffffff22; vertical-align:middle; margin-right:8px; }
+  .hex { color:var(--muted); }
+  .role { color:var(--text); }
+  .use, .note { color:var(--dim); font-size:11px; }
+  .badge { display:inline-block; border-radius:5px; padding:2px 7px; font-size:10px; white-space:nowrap; }
+  .b-done { color:#9ECE6A; background:#9ECE6A14; border:1px solid #9ECE6A44; }
+  .b-cand { color:#7AA2F7; background:#7AA2F714; border:1px solid #7AA2F744; }
+  .b-keep { color:#737AA2; background:#737AA214; border:1px solid #737AA244; }
+  .b-link { color:#BB9AF7; background:#BB9AF714; border:1px solid #BB9AF744; }
+  .warn { color:#E0AF68; }
+  .arrow { color:var(--dim); padding:0 2px; }
+  .site { color:var(--dim); font-size:10px; max-width:190px; }
+  .site.out { color:#E0AF68; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+  .card h3 { font-size:12px; margin:0 0 4px; color:#7DCFFF; font-weight:500; }
+  .card p, .card li { color:var(--muted); margin:2px 0; font-size:11px; }
+  .card ul { margin:4px 0 0; padding-left:18px; }
+  .rec { color:#9ECE6A; }
+  code { color:#7DCFFF; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">PALETTE MIGRATION / TOKYO NIGHT</div>
+  <h1>현행 팔레트 <span class="accent">→</span> 이주 매칭표</h1>
+  <p class="intro">좌: 현행 앱 실제 사용 색상 (<code>minint/</code> 전수 grep, <code>.bak</code> 사체 제외). 우: Tokyo Night 이주 후보. 상태 <b>확정</b>만 T1 적용, <b>후보</b>는 T2 육안 확정 전, <b>유지</b>·<b>연동</b>은 손대지 않음.</p>
+  <div class="meta">
+    <span class="pill">현행 <strong id="p-rows">- ROWS</strong></span>
+    <span class="pill">상태 <strong id="p-stat">-</strong></span>
+    <span class="pill">SSOT 밖 하드코딩 <strong id="p-out">-</strong></span>
+    <span class="pill">브랜드 확정 <strong>#FF5252 / #00E59A</strong></span>
+  </div>
+
+  <h2>0. 실행 단계</h2>
+  <p class="sub">값 교체 전에 하드코딩을 상수로 모으면 이후 교체는 theme.py 한 곳에서 끝납니다.</p>
+  <div class="card"><h3>P1 · 하드코딩 → 상수 집약 (색 불변, 리팩터만)</h3>
+    <ul>
+      <li><code>theme.py</code> QSS 안의 <code>#4ec9b0</code>(14곳)·<code>#d4d4d4</code>·<code>#333333</code>·<code>#555555</code> 등을 <code>{ACCENT}</code>, <code>{FG_HINT}</code>, <code>{BORDER_STRONG}</code> 같은 상수 참조로 치환</li>
+      <li>DoD: 치환 전후 렌더 동일 (grep 건수 감소 + 스냅샷/수동 육안)</li>
+    </ul></div>
+  <div class="card"><h3>P2 · SSOT 밖 잔류 해소</h3>
+    <ul>
+      <li><code>dialogs/settings.py</code>(≥16곳)·<code>custom_combo.py</code>(6)·<code>notice.py</code>·<code>deps_provisioning.py</code> → theme 상수 import</li>
+      <li><code>action_bar.py</code>, <code>main_window.py</code>, <code>media.py</code>, <code>tui_grid.py</code>, <code>task_card_text.py</code>, <code>verbose_log.py</code> 각 1~3곳</li>
+      <li>DoD: <code>grep -rnE '#[0-9a-fA-F]{6}' minint --include='*.py'</code> 결과가 <code>theme.py</code>(상수 정의부)와 주석 외 0건</li>
+    </ul></div>
+  <div class="card"><h3>P3 · 후보 교체 (아래 결정 안건 확정 후)</h3>
+    <ul>
+      <li>상수 정의부만 수정: BG/FG/BORDER → ACCENT/WARN/ERROR → SUCCESS 합동 → KIND/배지</li>
+      <li>그룹 단위로 커밋 · 매 그룹마다 육안 확인 + 텍스트 대비 4.5:1 점검(본문) / 3:1(UI 경계)</li>
+    </ul></div>
+  <div class="card"><h3>P4 · 정리</h3>
+    <ul><li>이 표의 상태를 확정으로 갱신, <code>palette.html</code> adopted 등록, 사체 <code>.bak</code> 제거 여부 판단</li></ul></div>
+
+  <h2>1. 결정 안건 (⚠ 항목 구체안)</h2>
+  <p class="sub">각 안건에 권고안을 먼저 적었습니다. 육안 확인 후 뒤집어도 됩니다.</p>
+  <div class="card"><h3>D1 · SUCCESS 합동 — #00D8B4 → #9ECE6A (7곳)</h3>
+    <p>대상: SUCCESS · FETCH · CHECK · BAR_HEAD · KIND_LIVE · TAG_CHZ gutter (+ 별칭 추종)</p>
+    <p class="rec">권고: 전부 Tokyo Green 일괄 교체. 민트가 사라지면 CHZZK 브랜드(#00E59A)와 계열 혼동도 줄어듭니다.</p>
+    <p>위험: LIVE와 SUCCESS가 같은 색이라 의미 중복 → 이미 현행에서도 동일하므로 회귀 아님.</p></div>
+  <div class="card"><h3>D2 · ERROR #F7768E vs YT #FF5252</h3>
+    <p class="rec">권고: ERROR=#F7768E(핑크 계열), YT=#FF5252(순빨강 계열) 유지. 채도·색상각이 달라 분리됨 — 인접 배치 화면(카드 거터 옆 에러 행) 1건 육안.</p></div>
+  <div class="card"><h3>D3 · danger 5종 통합 시 상태 구분</h3>
+    <p class="rec">권고: hover=#351F2A, pressed는 별도 값 유지(구분 소실 방지). 현행 #3A1515/#3A2525/#331818 → 전부 #351F2A, #2A0F0F/#2A1515 → pressed 1종.</p></div>
+  <div class="card"><h3>D4 · 입력 선택영역 #264F78</h3>
+    <p class="rec">권고: #3D59A1(Deep Blue) 먼저 시도. 글자 대비 부족하면 Tokyo 공식 선택색 #283457로 대체.</p></div>
+  <div class="card"><h3>D5 · ACCENT_ALT / SHORTS 주황</h3>
+    <p class="rec">권고: #FF9E64 일괄 (SHORTS 연동). 액센트 블루와 인접 시 충돌 없는지만 확인.</p></div>
+
+  <h2>2. 매칭표</h2>
+  <p class="sub">“사용처”는 <code>minint/**/*.py</code> hex 전수 grep 건수(파일×횟수). 주황색은 SSOT(theme.py) 밖 하드코딩 포함.</p>
+  <div id="root"></div>
+  <footer>출처: <code>minint/ui/theme.py</code> SSOT + QSS 하드코딩 + <code>dialogs/*.py</code> 및 기타 모듈 잔류(settings 16+, custom_combo 6, notice 2, deps 1, action_bar/main_window/media/tui_grid/task_card_text/verbose_log 각 1~3). <code>format_picker_overlay.py.bak</code>의 GitHub식 색상 8종은 사체라 제외. <code>#FF5555</code>·<code>#7B7C7D</code>는 주석 속 언급뿐이라 표에서 제외.</footer>
+</main>
+<script>
+const groups = [
+{title:"A. 배경 · 표면 · 테두리", sub:"BG_* SSOT + QSS 하드코딩 그레이", rows:[
+ ["BG_WINDOW","#0D0D0D","메인/다이얼로그/콘솔 배경","#0D0D0D","done","preview와 동일 — 확정"],
+ ["BG_CONSOLE","#0D0D0D","콘솔 배경 (BG_WINDOW와 동값)","#0D0D0D","done","확정"],
+ ["BG_SURFACE","#1A1A1A","패널·버튼·입력 배경","#12141B","cand","Surface 01"],
+ ["BG_HOVER","#252526","호버 배경","#202435","cand","Surface 03 (Surface 01보다 밝게)"],
+ ["BORDER","#282828","기본 테두리·스크롤바","#242838","cand","Border Subtle. 강한 테두리는 #343A52"],
+ ["#161616","#161616","settings 패널·버튼 배경","#181B25","cand","Surface 02"],
+ ["#141414","#141414","고스트 버튼 배경","#12141B","cand","Surface 01로 통합"],
+ ["#2A2A2A","#2A2A2A","settings 테두리·체크박스","#242838","cand","Border Subtle"],
+ ["#333333","#333333","입력 밑줄·스크롤바·pressed","#343A52","cand","Border"],
+ ["#555555","#555555","disabled·placeholder·스크롤호버","#565F89","cand","Steel Blue (텍스트용). 면 호버는 #414868"],
+ ["#444444","#444444","콘솔 스크롤호버","#414868","cand","Border Strong"],
+ ["#202020","#202020","카드 하단 dashed 구분선","#292D3E","cand","Divider"],
+ ["#1D3A34","#1D3A34","리스트 선택행 배경","#192B3A","cand","Info Soft"],
+ ["#264F78","#264F78","입력 선택영역","#3D59A1","cand","Deep Blue — 육안 확인"],
+ ["badge-ready bg","#1A2924","READY 뱃지 배경","#253724","cand","Success Soft"],
+ ["badge-run bg","#162438","RUN 뱃지 배경","#192B3A","cand","Info Soft"],
+ ["badge-done bg","#142E26","DONE 뱃지 배경","#253724","cand","Success Soft로 통합"],
+ ["badge-pause bg","#332B16","PAUSE 뱃지 배경","#35291D","cand","Warning Soft"],
+ ["badge-fail bg","#361C1E","FAIL 뱃지 배경","#351F2A","cand","Error Soft"],
+ ["danger hover","#3A1515","종료/삭제 버튼 호버","#351F2A","cand","Error Soft로 5종 단순화 (아래 참조)"],
+ ["danger pressed","#2A0F0F","종료 버튼 pressed","유지","keep","단순화 후에도 눌림 구분 필요시 유지"],
+ ["danger-dim","#331818","dim 기호 hover","#351F2A","cand","위와 통합"],
+ ["danger-alt","#3A2525 / #2A1515","DANGER 버튼 hover/pressed","#351F2A","cand","위와 통합 — hover/pressed 구분 소실, 육안 확인"],
+ ["danger border","#5A1D1D","종료 버튼 테두리","#DB4B4B","cand","Tokyo Red"],
+ ["action hover","#2A3A35","액센트 버튼 호버 (teal)","#162438","cand","액센트가 블루로 바뀌므로 dark blue로"],
+ ["action pressed","#1A2A25","액센트 버튼 pressed","유지","keep","구분 유지"] ]},
+{title:"B. 텍스트", sub:"FG_* + VALUE/INFO + 하드코딩 텍스트", rows:[
+ ["FG_TEXT","#CCCCCC","기본 전경","#C0CAF5","cand","Text Primary"],
+ ["FG_DIM","#888888","딤 텍스트","#737AA2","cand","Text Muted"],
+ ["LOG_COLOR_VALUE","#E8EAED","트리 값·일반 텍스트","#D5DDF7","cand","Light Silver (FG보다 밝게 순서 유지)"],
+ ["LOG_COLOR_INFO","#B0B6BC","정보성 헤더","#A9B1D6","cand","Text Secondary"],
+ ["#D4D4D4","#D4D4D4","힌트·체크박스·콘솔","#A9B1D6","cand","위와 통합"],
+ ["#DCDCDC","#DCDCDC","입력 텍스트","#C0CAF5","cand","FG_TEXT와 통합"],
+ ["#E3E3E3","#E3E3E3","다이얼로그 라벨 3건 (notice·deps)","#C0CAF5","cand","위와 통합 — dialogs 잔류 해소"],
+ ["리드 순백","#FFFFFF","해상도·기호·KIND 태그","유지","keep","21:1 의도적 고대비 — Tokyo에 동급 없음"],
+ ["SYM_BTN_DIM","#777777","딤 기호","#737AA2","cand","Text Muted"],
+ ["LOG_COLOR_CARD_DIM","#808592","코덱·BR","유지","keep","근접 #828BB8과 ΔE 소 — 자산 유지"],
+ ["LOG_COLOR_CARD_RES","#A9B8D0","단일 리드","유지","keep","사용자 확정 custom"]]},
+{title:"C. 액센트 · 상태", sub:"ACCENT/SUCCESS/WARN/ERROR + 별칭·게이지", rows:[
+ ["ACCENT","#4EC9B0","액센트 (청록)","#7AA2F7","cand","Tokyo Blue — TUI 대표색 교체"],
+ ["ACCENT_ALT","#CE9178","보조 (주황)","#FF9E64","cand","Tokyo Orange. SHORTS도 연동 — 육안 확인"],
+ ["SUCCESS","#00D8B4","성공 민트","#9ECE6A","cand","⚠ Tokyo Green. FETCH(별칭 자동추종)·LIVE·CHECK·BAR_HEAD 합동 결정 필요"],
+ ["WARN","#E5C07B","경고 옐로","#E0AF68","cand","Tokyo Yellow (거의 동색)"],
+ ["ERROR","#E06C75","에러 레드","#F7768E","cand","⚠ Tokyo Pink. YT 태그 #FF5252와 채도 분리 — T2 육안 필수"],
+ ["LOG_COLOR_FETCH","#00D8B4","수집 중 (=SUCCESS 별칭)","연동","link","SUCCESS 값 변경 시 자동 추종"],
+ ["LOG_COLOR_QUEUE","#707070","대기 딤드그레이","유지","keep","의도적 무채색 — Tokyo에 편입 안 함"],
+ ["LOG_COLOR_CHECK","#00D8B4","ENTRY 체크박스","연동","link","SUCCESS 합동 결정에 포함"],
+ ["LOG_COLOR_FORMAT_ID","#B4A7FF","포맷 ID 라벤더","유지","keep","ΔE 분석 자산 — Tokyo #BB9AF7와 별개 유지"],
+ ["LOG_COLOR_BAR_FILLED","#E5E5E5","게이지 채움","유지","keep","무채색 유지"],
+ ["LOG_COLOR_BAR_HEAD","#00D8B4","게이지 헤드","연동","link","SUCCESS 합동 결정에 포함"],
+ ["LOG_COLOR_BAR_EMPTY","#383838","게이지 트랙","유지","keep","무채색 유지"],
+ ["danger text","#FF7777","danger hover 글자","#F7768E","cand","Tokyo Pink (ERROR 후보와 합동)"]]},
+{title:"D. 종류 · 카드", sub:"KIND_* + CARD_* (일부는 이미 Tokyo)", rows:[
+ ["KIND_SHORTS","#CE9178","SHORTS 주황","연동","link","ACCENT_ALT와 합동"],
+ ["KIND_LIVE","#00D8B4","LIVE 민트","연동","link","SUCCESS 합동 결정에 포함"],
+ ["KIND_STREAMED","#41A7B3","STREAMED 테일틸","#73DACA","cand","⚠ Tokyo Teal. CHZZK #00E59A와 계열 근접 — 육안 확인"],
+ ["KIND_PLAYLIST","#B4A7FF","Playlist 연보라","유지","keep","FORMAT_ID와 합동 — ID 이관 이력 유지"],
+ ["KIND_AUDIOONLY","#E8A7C3","오디오전용 핑크","유지","keep","사용자 지정 custom"],
+ ["CARD_ACCENT","#7AA2F7","카드 강조","유지","keep","이미 Tokyo Blue"],
+ ["CARD_SUBTLE","#565F89","카드 상태","유지","keep","이미 Tokyo Steel"],
+ ["CARD_STRUCT","#5F6A72","트리 글리프","#565F89","cand","위와 통합"],
+ ["TAG_YT gutter","#E06C75","거터 YT (에러동색)","연동","link","ERROR 합동 결정에 포함"],
+ ["TAG_CHZ gutter","#00D8B4","거터 CHZZK","연동","link","SUCCESS 합동 결정에 포함"]]},
+{title:"E. 플랫폼 브랜드", sub:"TAG_* — 2종 확정, 5종 유지", rows:[
+ ["TAG_YOUTUBE","#FF0000","YouTube 태그·콤보칩","#FF5252","done","톤다운 확정 (bg 6.09)"],
+ ["TAG_CHZZK","#00FFA3","Chzzk 태그·콤보칩","#00E59A","done","톤다운 확정 (bg 11.73)"],
+ ["TAG_TWITCH","#9146FF","Twitch 칩","유지","keep","토큰 한정 허용 유지"],
+ ["TAG_TIKTOK","#25F4EE","TikTok 칩","유지","keep","톤다운은 백로그"],
+ ["TAG_NAVER","#03C75A","Naver 칩","유지","keep","—"],
+ ["TAG_SOOP","#0080FF","SOOP 칩","유지","keep","톤다운은 백로그"],
+ ["TAG_BILI","#FB7299","bilibili 칩","유지","keep","—"]]}
+];
+const SITES = {"#0080ff":"theme×1","#00d8b4":"theme×10","#00ffa3":"theme×1","#03c75a":"theme×1","#0d0d0d":"settings×2, theme×8","#141414":"settings×2, theme×2","#142e26":"theme×1","#161616":"theme×2","#162438":"theme×1","#1a1a1a":"settings×1, theme×6","#1a2924":"theme×1","#1a2a25":"theme×1","#1d3a34":"settings×1, theme×1","#202020":"theme×2","#252526":"theme×2","#25f4ee":"theme×1","#264f78":"theme×2","#282828":"settings×1, theme×1","#2a0f0f":"theme×1","#2a1515":"theme×1","#2a2a2a":"theme×3","#2a3a35":"theme×1","#331818":"theme×2","#332b16":"theme×1","#333333":"action_bar×1, theme×11","#361c1e":"theme×1","#383838":"theme×1","#3a1515":"theme×1","#3a2525":"theme×1","#41a7b3":"theme×2","#444444":"theme×1","#4ec9b0":"custom_combo×3, settings×3, theme×14","#555555":"main_window×1, settings×1, theme×10","#565f89":"media×1, theme×1","#5a1d1d":"theme×1","#5f6a72":"theme×4, tui_grid×1","#707070":"theme×1","#777777":"theme×2","#7aa2f7":"theme×4","#808592":"theme×3","#888888":"settings×1, theme×1, verbose_log×1","#9146ff":"theme×1","#a9b8d0":"theme×2","#b0b6bc":"task_card_text×1, theme×1","#b4a7ff":"theme×2","#cccccc":"theme×3, verbose_log×1","#ce9178":"settings×1, theme×4","#d4d4d4":"custom_combo×3, settings×7, theme×3","#dcdcdc":"theme×2","#e06c75":"theme×4","#e3e3e3":"deps_provisioning×1, notice×2","#e5c07b":"theme×4","#e5e5e5":"theme×1","#e8a7c3":"theme×3","#e8eaed":"theme×2, tui_grid×1, verbose_log×1","#fb7299":"theme×1","#ff0000":"theme×3","#ff7777":"theme×2","#ffffff":"theme×13"};
+const siteOf = cur => cur.split(/\s*\/\s*/).map(h => SITES[h.toLowerCase()]).filter(Boolean).join(" | ") || "—";
+const bmap = {done:["확정","b-done"], cand:["후보","b-cand"], keep:["유지","b-keep"], link:["연동","b-link"]};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const root = document.getElementById("root");
+groups.forEach(g => {
+  const h = document.createElement("h2"); h.textContent = g.title; root.appendChild(h);
+  const p = document.createElement("p"); p.className = "sub"; p.textContent = g.sub; root.appendChild(p);
+  const t = document.createElement("table");
+  t.innerHTML = "<tr><th>역할</th><th>현행</th><th></th><th>이주 후보</th><th>상태</th><th>사용처</th><th>비고</th></tr>";
+  g.rows.forEach(([role, cur, use, target, st, note]) => {
+    const [label, cls] = bmap[st];
+    const isKeep = target === "유지" || target === "연동";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="role">${esc(role)}<div class="use">${esc(use)}</div></td>`
+      + `<td><span class="sw" style="background:${esc(cur)}"></span><span class="hex">${esc(cur)}</span></td>`
+      + `<td class="arrow">→</td>`
+      + `<td>${isKeep ? `<span class="use">${esc(target)}</span>` : `<span class="sw" style="background:${esc(target)}"></span><span class="hex">${esc(target)}</span>`}</td>`
+      + `<td><span class="badge ${cls}">${label}</span></td>`
+      + `<td class="site${/settings|custom_combo|notice|deps|action_bar|main_window|media|tui_grid|task_card|verbose/.test(siteOf(cur)) ? " out" : ""}">${esc(siteOf(cur))}</td>`
+      + `<td class="note">${esc(note)}</td>`;
+    t.appendChild(tr);
+  });
+  root.appendChild(t);
+});
+const all = groups.flatMap(g => g.rows), cnt = {done:0,cand:0,keep:0,link:0};
+all.forEach(r => cnt[r[4]]++);
+document.getElementById("p-rows").textContent = all.length + " ROWS";
+document.getElementById("p-stat").textContent = `확정 ${cnt.done} · 후보 ${cnt.cand} · 유지 ${cnt.keep} · 연동 ${cnt.link}`;
+document.getElementById("p-out").textContent = all.filter(r => /settings|custom_combo|notice|deps|action_bar|main_window|media|tui_grid|task_card|verbose/.test(siteOf(r[1]))).length + " ROWS";
+</script>
+</body>
+</html>

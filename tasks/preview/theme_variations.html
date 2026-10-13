@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Theme Variations — Tokyo Night 5종 배합</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0D0D0D; color:#C0CAF5; font-family:ui-monospace,"JetBrains Mono","Cascadia Mono",Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:26px; letter-spacing:-.03em; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:#A9B1D6; max-width:800px; }
+  .intro b { color:#C0CAF5; font-weight:500; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid #242838; background:#12141B; border-radius:999px; padding:4px 10px; font-size:10px; color:#A9B1D6; }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  .theme { margin-top:28px; }
+  .theme-head { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; flex-wrap:wrap; }
+  .theme-head h2 { font-size:15px; margin:0; }
+  .theme-head h2 .num { color:#737AA2; font-weight:400; margin-right:8px; }
+  .theme-head p { margin:0; color:#737AA2; font-size:11px; }
+  .swatches { display:flex; gap:6px; margin-left:auto; }
+  .swatches span { width:22px; height:14px; border-radius:3px; border:1px solid #ffffff22; display:inline-block; }
+  .win { border:1px solid var(--bd); border-radius:12px; overflow:hidden; background:var(--bg); }
+  .winbar { display:flex; align-items:center; gap:6px; padding:10px 14px; background:var(--sf); border-bottom:1px solid var(--bd); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--bd); }
+  .path { color:var(--mt); margin-left:8px; font-size:11px; }
+  .path b { color:var(--tx); font-weight:400; }
+  .frow { display:flex; gap:8px; padding:12px 14px 0; flex-wrap:wrap; align-items:center; }
+  .url { flex:1; min-width:220px; border-bottom:1px solid var(--bd); color:var(--mt); padding:4px 2px; }
+  .url b { color:var(--tx); font-weight:400; }
+  .btn { border:1px solid var(--bd); background:var(--sf); color:var(--a2); border-radius:6px; padding:5px 12px; font-size:11px; }
+  .btn.hot { border-color:var(--ac); color:var(--ac); }
+  .btn.ghost { color:var(--mt); }
+  .con { margin:12px 14px 14px; background:#0D0D0D; border:1px solid var(--bd); border-radius:8px; padding:12px 14px; font-size:12px; }
+  .con div { white-space:pre-wrap; }
+  .tag { display:inline-block; width:74px; }
+  .badges { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  .badge { border-radius:4px; padding:2px 8px; font-size:11px; font-weight:600; }
+  footer { margin-top:34px; padding-top:14px; border-top:1px solid #242838; color:#737AA2; font-size:10px; }
+  code { color:#A9B1D6; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">THEME VARIATIONS / TOKYO NIGHT</div>
+  <h1>색 배합 5종 <span class="accent">→</span> 동일 화면 비교</h1>
+  <p class="intro">같은 목업(메인 윈도우)에 5가지 배합을 입혔습니다. 슬롯은 고정: <b>accent</b>=링크·Start·게이지 헤드, <b>accent2</b>=F1~F4·Format 버튼, 브랜드 태그(YT <b>#FF5252</b>/CHZZK <b>#00E59A</b>)는 전 테마 고정. AFTER 지적(민트→블루인데 버튼 주황 잔류)은 <b>T1 Abyss Blue</b>에서 주황→퍼플로 해소한 안을 포함합니다.</p>
+  <div class="meta">
+    <span class="pill">목업 동일 <strong>5종</strong></span>
+    <span class="pill">출처 <strong>tokyo_night.html 72토큰</strong></span>
+  </div>
+  <div id="root"></div>
+  <footer>게이지 글리프 <code>━╸┈</code> ·控制台 샘플은 실제 TUI 어휘 (<code>downloading...</code>·<code>0% · ready</code>·<code>done</code>·<code>download failed (retry)</code>).</footer>
+</main>
+<script>
+const THEMES = [
+ {id:"T1", name:"Abyss Blue", desc:"accent 블루 #7AA2F7 · 민트 #73DACA 유지 · F키 주황→퍼플 #BB9AF7 (AFTER 지적 해소안)",
+  c:{bg:"#0D0D0D",sf:"#12141B",bd:"#242838",tx:"#C0CAF5",mt:"#737AA2",ac:"#7AA2F7",a2:"#BB9AF7",ok:"#9ECE6A",io:"#7DCFFF",wn:"#E0AF68",er:"#F7768E"}},
+ {id:"T2", name:"Mint Terminal", desc:"현행 계승 — accent 청록 #73DACA · 보조 블루 #7AA2F7 · F키 Tokyo 오렌지 #FF9E64",
+  c:{bg:"#0D0D0D",sf:"#12141B",bd:"#242838",tx:"#C0CAF5",mt:"#737AA2",ac:"#73DACA",a2:"#FF9E64",ok:"#9ECE6A",io:"#7DCFFF",wn:"#E0AF68",er:"#F7768E"}},
+ {id:"T3", name:"Violet Dusk", desc:"accent 퍼플 #BB9AF7 · 보조 시안 #7DCFFF · F키 앰버 #E0AF68 — 저채도 야간형",
+  c:{bg:"#0D0D0D",sf:"#1A1B26",bd:"#242838",tx:"#C0CAF5",mt:"#7A6AA6",ac:"#BB9AF7",a2:"#E0AF68",ok:"#9ECE6A",io:"#7DCFFF",wn:"#F2C97D",er:"#F7768E"}},
+ {id:"T4", name:"Ember", desc:"accent 오렌지 #FF9E64 · 보조 핑크 #F7768E · F키 청록 #73DACA — 웜톤 반전형",
+  c:{bg:"#0D0D0D",sf:"#181B25",bd:"#343A52",tx:"#D5DDF7",mt:"#737AA2",ac:"#FF9E64",a2:"#73DACA",ok:"#9ECE6A",io:"#7DCFFF",wn:"#E0AF68",er:"#DB4B4B"}},
+ {id:"T5", name:"Forest Signal", desc:"accent 그린 #9ECE6A · 보조 딥시안 #2AC3DE · F키 퍼플 #BB9AF7 — 상태색 중심형",
+  c:{bg:"#0D0D0D",sf:"#12141B",bd:"#242838",tx:"#C0CAF5",mt:"#737AA2",ac:"#9ECE6A",a2:"#BB9AF7",ok:"#B9E58A",io:"#2AC3DE",wn:"#E0AF68",er:"#F7768E"}},
+];
+const YT = "#FF5252", CHZ = "#00E59A";
+const root = document.getElementById("root");
+THEMES.forEach(t => {
+  const c = t.c;
+  const sec = document.createElement("section");
+  sec.className = "theme";
+  sec.innerHTML =
+   `<div class="theme-head"><h2><span class="num">${t.id}</span>${t.name}</h2><p>${t.desc}</p>` +
+   `<div class="swatches">${[c.ac,c.a2,c.ok,c.io,c.wn,c.er].map(h=>`<span style="background:${h}"></span>`).join("")}</div></div>` +
+   `<div class="win" style="--bg:${c.bg};--sf:${c.sf};--bd:${c.bd};--tx:${c.tx};--mt:${c.mt};--ac:${c.ac};--a2:${c.a2}">` +
+   `<div class="winbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="path">Path <b>/Users/minint/Downloads</b></span></div>` +
+   `<div class="frow"><span class="url">URL, playlist, or channel URL… <b>https://youtu.be/xyzXYZxyzx1</b></span>` +
+   `<span class="btn">F1 Change</span><span class="btn">F2 Open</span><span class="btn">F3 Log</span><span class="btn">F4 txt</span></div>` +
+   `<div class="frow"><span class="btn">Format</span><span class="btn ghost">ESC Clear</span><span class="btn hot">→ Start</span></div>` +
+   `<div class="con">` +
+   `<div><span class="tag" style="color:${YT}">YOUTUBE</span><span style="color:#E5E5E5">━━━━━━━</span><span style="color:${c.ac}">╸</span><span style="color:#383838">┈┈┈┈┈┈</span><span style="color:${c.tx}"> ·  65% · 8.4M/s · downloading...</span></div>` +
+   `<div><span class="tag" style="color:${CHZ}">CHZZK</span><span style="color:#383838">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</span><span style="color:${c.tx}"> ·   0% · ready</span></div>` +
+   `<div><span style="color:${c.mt}">DL&nbsp;&nbsp;DONE&nbsp;&nbsp;</span><span style="color:${CHZ}">CHZZK&nbsp;&nbsp;&nbsp;</span><span style="color:${c.tx}">done (142.5 MB)</span></div>` +
+   `<div><span style="color:${c.er}">DL&nbsp;&nbsp;FAIL&nbsp;&nbsp;</span><span style="color:${YT}">YOUTUBE&nbsp;</span><span style="color:${c.er}">download failed (retry)</span></div>` +
+   `<div><span style="color:${c.mt}">ANAL RUN&nbsp;&nbsp;</span><span style="color:${YT}">YOUTUBE&nbsp;</span><span style="color:${c.tx}">analyzing... · (2/3) · 12s</span></div>` +
+   `<div style="color:${c.tx}">▪ 1080p60 <span style="color:${c.ac}">VOD</span> <span style="color:${c.mt}">AV1 2.8M · OPUS 128k</span> <span style="color:${c.a2}">(401+251)</span></div>` +
+   `<div class="badges">` +
+   `<span class="badge" style="color:${c.ac};background:${c.ac}1A">READY</span>` +
+   `<span class="badge" style="color:${c.io};background:${c.io}1A">DOWNLOADING</span>` +
+   `<span class="badge" style="color:${c.ok};background:${c.ok}1A">DONE</span>` +
+   `<span class="badge" style="color:${c.wn};background:${c.wn}1A">PAUSED</span>` +
+   `<span class="badge" style="color:${c.er};background:${c.er}1A">FAILED</span></div>` +
+   `</div></div>`;
+  root.appendChild(sec);
+});
+</script>
+</body>
+</html>
