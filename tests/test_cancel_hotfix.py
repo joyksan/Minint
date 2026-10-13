@@ -270,7 +270,7 @@ def test_finalize_cancel_emits_no_abort_line():
     assert all(k.get("component_id") for _, k in seen), seen
     msgs = [getattr(e, "msg", "") for e, _ in seen]
     assert any("user canceled" in m for m in msgs), msgs
-    assert any("batch finished" in m for m in msgs)
+    assert any("batch done" in m for m in msgs)
 
 
 def test_cancel_sync_killchain():

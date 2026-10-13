@@ -537,17 +537,17 @@ def test_format_live_session_summary():
     # 3. 유저 중단 1회
     assert (
         format_live_session_summary(is_end_stream=False, partial_saved=1)
-        == "finished (partial saved: 1)"
+        == "done (partial saved: 1)"
     )
     # 4. 재개 후 다시 중단 (2회)
     assert (
         format_live_session_summary(is_end_stream=False, partial_saved=2)
-        == "finished (partial saved: 2)"
+        == "done (partial saved: 2)"
     )
     # 5. 재개 후 중단인데 실패 섞임
     assert (
         format_live_session_summary(is_end_stream=False, partial_saved=2, fail=1)
-        == "finished (partial saved: 2 fail: 1)"
+        == "done (partial saved: 2 fail: 1)"
     )
     # 6. 중단(3회) 후 재개하여 방송 종료까지 녹화
     assert (

@@ -31,7 +31,7 @@ def test_followers_blank_tag():
         {"msg": "", "pct": 0.0, "bar_frac": 0.0, "is_continuation": True},
         {"msg": "65% tick", "pct": 65.0, "bar_frac": 0.65,
          "is_continuation": True},
-        {"msg": "batch finished (success: 1)", "is_continuation": True},
+        {"msg": "batch done (success: 1)", "is_continuation": True},
         {"msg": '"duration" field is negative, there is an error in extractor',
          "is_continuation": True},
     ):

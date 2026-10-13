@@ -231,7 +231,7 @@ def test_worker_run_breaks_on_paused(qapp):
     ):
         worker.run()
     concl = [getattr(ev, "msg", "") or "" for ev, k in seen]
-    assert not any("batch finished" in m for m in concl), seen
+    assert not any("batch done" in m for m in concl), seen
     assert any("batch paused" in m for m in concl), seen
 
 

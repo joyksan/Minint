@@ -75,7 +75,7 @@ def test_ready_uses_changed_counts():
     coord.report_deps(True, "deps ok")
     coord.report_upgrade(True, "0 components provisioned", changed=0, failed=0)
     coord.report_pot(True, "staged")
-    assert captured == ["Environment ready"], f"0건 합성 금지: {captured}"
+    assert captured == ["environment ready"], f"0건 합성 금지: {captured}"
 
     coord2 = StartupCoordinator(Mock())
     captured2 = []

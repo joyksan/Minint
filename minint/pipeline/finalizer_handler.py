@@ -125,12 +125,12 @@ def format_live_session_summary(
     """라이브 세션 결론 라인 조판.
 
     - 스트림 종료 완주: 'end live stream'
-    - 유저 중단 / 일반 완료: 'finished'
+    - 유저 중단 / 일반 완료: 'done'
     - 통계 포맷:
       - 부분저장/실패가 없는 정상 완주: (success: 1)
       - 부분저장/실패가 있는 경우: (partial saved: N, fail: M)
     """
-    prefix = "end live stream" if is_end_stream else "finished"
+    prefix = "end live stream" if is_end_stream else "done"
     parts = []
     if partial_saved > 0:
         parts.append(f"partial saved: {partial_saved}")
@@ -198,13 +198,13 @@ def _report_failed_targets(ctx, total, failed_targets) -> None:
             # [C3] TUI=summary, F12=detail 단일 발행 — summary만 보내면 원문 증발.
             # emit_error_standard(summary, "")는 cause 정규화로 액션을 버리고
             # detail=""이라 F12에 코드만 남았다 (실측: 404 원문 58자 소실).
-            summary = reason.summary()  # "<원인> (<액션>)" 형식 (F12 기록용)
+            # [D8] F12 msg는 장식 없는 원인 코드 — TUI 요약과 분리.
             raw_log.raw(
                 "dl",
                 LogEvent(
                     stage="DL", status="FAIL",
                     scope=platform_of_ctx(ctx),
-                    msg=summary, detail=reason.detail,
+                    msg=reason.code.value, detail=reason.detail,
                     is_error=True,
                 ),
                 to_tui=False,
@@ -454,9 +454,9 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # 슬롯 쪽은 HTTP면 `(Error NNN · check F12)`, 아니면 원인 요약이 F12를
     # 가리킨다 — 결론 중복 안내가 필요 없다.
     _http_code = _all_http_status(failed_targets) if fail_count else ""
-    # [일시중지 결론] 끝난 게 아니라 멈춘 것이므로 "finished"가 아니라
+    # [일시중지 결론] 끝난 게 아니라 멈춘 것이므로 "done"이 아니라
     # "paused"라고 말한다. 재시작이 같은 슬롯을 덮어 진짜 결론으로 바꾼다.
-    _concl_head = "batch paused" if _paused else "batch finished"
+    _concl_head = "batch paused" if _paused else "batch done"
     msg = _concl_head + " (" + ", ".join(msg_parts) + ")"
     _ytid = _single_yt_id(ctx, total)
     if _ytid:
@@ -484,7 +484,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     # [P6 — 단일 결론도 TUI로] 개별 제목줄이 F12로 내려갔으므로 결론이
     # 유일한 마감 줄이다. "3연타" 우려는 개별줄 강등으로 해소済.
     # [브랜드 1회] opener 뒤의 후속줄은 블랭크.
-    # [4줄 계약 — 결론 슬롯] batch finished도 슬롯으로 내서 재시작 때
+    # [4줄 계약 — 결론 슬롯] batch done도 슬롯으로 내서 재시작 때
     # 다시 갱신한다. is_progress=True라 _update_progress_line 경로로
     # 제자리 갱신되며 사라지지 않는다 (성공 마감 제거 금지).
     # [라이브 결론 특화] 단일 라이브는 batch 문구 대신 live 스트림 세션 통계(partial saved / fail / success) 적용

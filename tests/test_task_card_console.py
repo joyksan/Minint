@@ -172,7 +172,7 @@ class TestBatchLifecycle:
             t.state = TaskState.FINISHED
         finalize_batch_card(console, batch, members)
         assert [e for e in console._buffer if e.get("is_progress")] == []
-        assert "finished" in console.te.toPlainText()
+        assert "done" in console.te.toPlainText()
 
 
 class TestUnseededGuards:
@@ -201,7 +201,7 @@ class TestFinalize:
         finalize_task_card(console, task)
         assert _progress_entries(console) == []
         doc = console.te.toPlainText()
-        assert "finished (14.2 MB)" in doc
+        assert "done (14.2 MB)" in doc
         assert "[>] [R] [/] [=] [url] [fmt] [x]" in doc
 
 

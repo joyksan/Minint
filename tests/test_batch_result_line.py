@@ -112,7 +112,7 @@ def test_finalize_closes_slot_and_shows_single_conclusion():
     assert not [1 for c, _ in by_cid if c], "4줄 계약 — close_slot 금지"
     conclusions = [(e.msg, k.get("to_tui"), k.get("component_id"),
                     k.get("is_progress")) for e, k in seen
-                   if "batch finished" in (e.msg or "")]
+                   if "batch done" in (e.msg or "")]
     assert conclusions and conclusions[0][1] is True, "단일 결론 TUI 미표시"
     assert conclusions[0][2] == "batch-result", "결론 슬롯화 없음"
     assert conclusions[0][3] is True, "결론 슬롯 미추적 — 재시작 갱신 불가"
@@ -529,7 +529,7 @@ def test_merge_level_skip_without_hooks(monkeypatch, tmp_path):
 
     최종 산출물이 있으면 yt-dlp이 로거 한 줄만 내고 hook을 안 쏜다
     (YoutubeDL.py existing_video_file 경로, 실측). TUI는
-    `batch finished (success: 0, skip: 1)`이어야지 success:1이 아니다.
+    `batch done (success: 0, skip: 1)`이어야지 success:1이 아니다.
     """
     from types import SimpleNamespace
 
@@ -582,7 +582,7 @@ def test_finalize_pure_skip_freezes_bar(monkeypatch):
               if k.get("component_id")}
     assert "dl_progress" in by_cid
     assert "skip" in (by_cid["dl_progress"][0].msg or "")
-    concl = [ev for ev, k in seen if "batch finished" in (ev.msg or "")]
+    concl = [ev for ev, k in seen if "batch done" in (ev.msg or "")]
     assert concl and "skip: 1" in concl[0].msg, [e.msg for e in concl]
     assert "success: 0" in concl[0].msg
 
@@ -632,24 +632,24 @@ class TestSingleYtId:
             raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
             fin_mod.finalize(ctx, total, failed or [], ok,
                              skip_targets=[], notify=False)
-        return [e.msg for e, k in seen if "batch finished" in (e.msg or "")]
+        return [e.msg for e, k in seen if "batch done" in (e.msg or "")]
 
     def test_single_youtube_prefixes_id(self):
         msgs = self._msgs("https://www.youtube.com/watch?v=kW4nifkpgFY", 1)
-        assert msgs == ["[kW4nifkpgFY] batch finished (success: 1)"], msgs
+        assert msgs == ["[kW4nifkpgFY] batch done (success: 1)"], msgs
 
     def test_short_url_form(self):
         msgs = self._msgs("https://youtu.be/kW4nifkpgFY", 1)
-        assert msgs == ["[kW4nifkpgFY] batch finished (success: 1)"], msgs
+        assert msgs == ["[kW4nifkpgFY] batch done (success: 1)"], msgs
 
     def test_multi_target_has_no_prefix(self):
         msgs = self._msgs(
             "https://www.youtube.com/watch?v=kW4nifkpgFY", 3, ok=3)
-        assert msgs == ["batch finished (success: 3)"], msgs
+        assert msgs == ["batch done (success: 3)"], msgs
 
     def test_non_youtube_has_no_prefix(self):
         msgs = self._msgs("https://chzzk.naver.com/video/12345", 1)
-        assert msgs == ["batch finished (success: 1)"], msgs
+        assert msgs == ["batch done (success: 1)"], msgs
 
     def test_fail_keeps_prefix_and_retry(self):
         from minint.foundation.diagnostics.error_log_handler import (
@@ -662,7 +662,7 @@ class TestSingleYtId:
             [("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], ok=0)
         assert msgs == [
-            "[kW4nifkpgFY] batch finished (success: 0, fail: 1)"
+            "[kW4nifkpgFY] batch done (success: 0, fail: 1)"
         ], msgs
 
 
@@ -685,7 +685,7 @@ def _fail_msgs(url, reasons, total=1, ok=0):
         fin_mod.finalize(ctx, total, reasons, ok, skip_targets=[], notify=False)
     slot = [e.msg for e, k in seen
             if k.get("component_id") == "dl_progress"]
-    concl = [e.msg for e, k in seen if "batch finished" in (e.msg or "")]
+    concl = [e.msg for e, k in seen if "batch done" in (e.msg or "")]
     return slot, concl
 
 
@@ -705,7 +705,7 @@ class TestHttpStatusDisplay:
                             "ERROR: unable to download video data: "
                             "HTTP Error 403: Forbidden"))])
         assert slot == ["http error 403 (check F12)"], slot
-        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
+        assert concl == ["[kW4nifkpgFY] batch done (success: 0, fail: 1)"], concl
 
     def test_chzzk_503_inline(self):
         from minint.foundation.diagnostics.error_log_handler import (
@@ -720,7 +720,7 @@ class TestHttpStatusDisplay:
                             "http stream error: HTTP Error 503: "
                             "Service Unavailable"))])
         assert slot == ["http error 503 (check F12)"], slot
-        assert concl == ["batch finished (success: 0, fail: 1)"], concl
+        assert concl == ["batch done (success: 0, fail: 1)"], concl
 
     def test_mixed_keeps_retry_suffix(self):
         from minint.foundation.diagnostics.error_log_handler import (
@@ -736,7 +736,7 @@ class TestHttpStatusDisplay:
              ("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))],
             total=2)
-        assert concl == ["batch finished (success: 0, fail: 2)"], concl
+        assert concl == ["batch done (success: 0, fail: 2)"], concl
 
     def test_non_http_unchanged(self):
         from minint.foundation.diagnostics.error_log_handler import (
@@ -749,7 +749,7 @@ class TestHttpStatusDisplay:
             [("https://youtu.be/kW4nifkpgFY",
               AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))])
         assert slot == ["download failed (retry (F12))"], slot
-        assert concl == ["[kW4nifkpgFY] batch finished (success: 0, fail: 1)"], concl
+        assert concl == ["[kW4nifkpgFY] batch done (success: 0, fail: 1)"], concl
 
 
 class TestSameBatch:
@@ -923,7 +923,7 @@ class TestConclusionMediaRef:
         with patch.object(fin_mod.raw_log, "raw") as raw_mock:
             raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
             fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
-        concl = [e for e, k in seen if "batch finished" in (e.msg or "")]
+        concl = [e for e, k in seen if "batch done" in (e.msg or "")]
         assert concl and getattr(concl[0], "media_ref", None) == "/tmp/a.mp3"
 
     def test_no_ref_without_path(self):
@@ -943,5 +943,5 @@ class TestConclusionMediaRef:
         with patch.object(fin_mod.raw_log, "raw") as raw_mock:
             raw_mock.side_effect = lambda tag, ev, **k: seen.append((ev, k))
             fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
-        concl = [e for e, k in seen if "batch finished" in (e.msg or "")]
+        concl = [e for e, k in seen if "batch done" in (e.msg or "")]
         assert concl and getattr(concl[0], "media_ref", None) is None

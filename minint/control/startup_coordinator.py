@@ -464,8 +464,8 @@ class StartupCoordinator(QObject):
             if self._state.can_emit_ready():
                 self._state.mark_ready_emitted()
                 # [표기 계약 — v3.13.0 + TUI 3줄 합성]
-                # 정상 기동: `Environment ready` 한 줄만 (기존 계약 유지).
-                # heal·update·fetch 시(수급 요약 있음): `{동사} {summary} — Environment ready`
+                # 정상 기동: `environment ready` 한 줄만 (B7 소문화).
+                # heal·update·fetch 시(수급 요약 있음): `{동사} {summary} — environment ready`
                 # 한 줄에 합성한다. 단독 `update ...` 줄 + READY 줄의 2줄 팽창을 막는다.
                 # 버전 요약(env_summary)은 정보 밀도를 해치므로 합성하지 않고 F12 전용.
                 update_summary = (self._upgrade_summary or "").strip()
@@ -474,7 +474,7 @@ class StartupCoordinator(QObject):
                 if update_summary and (self._upgrade_changed > 0 or self._upgrade_failed > 0):
                     ready_msg = f"{self._upgrade_kind} {update_summary}, ready"
                 else:
-                    ready_msg = "Environment ready"
+                    ready_msg = "environment ready"
                 self._emit("SYS", "READY", ready_msg, ready=True)
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.

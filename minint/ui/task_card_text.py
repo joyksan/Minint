@@ -709,21 +709,13 @@ def _spec_codecs(task: DownloadTask) -> str:
     return codecs
 
 
-def _failure_reason(task: DownloadTask) -> str:
-    """실패 사유 — error_msg 우선, 없으면 상태별 짧은 사유 (빈 상태어 금지).
-
-    error_msg 없이 FAILED가 되면 폴백이 상태어 자기자신('failed')을 찍어
-    'DL FAILED: failed' 중복이 됐다. 사유는 분류 코드나 액션 힌트여야 한다.
-    [U+200B] error_msg가 공백·개행은 아니지만 화면에 안 보이는 문자
-    (zero-width·ANSI 잔해)만 들고 있으면 truthy라 그대로 찍혀
-    'DL FAILED:  ·' 빈 줄이 된다 (실측). 가시 문자 기준으로 판정한다.
-    """
-    err = _visible_text(getattr(task, "error_msg", "") or "")
-    if err:
-        return err
-    if task.state == TaskState.ABORTED:
-        return "user canceled"
-    return "unknown error → check logs (F12)"
+# [D8] 실패 폴백 — error_msg 없으면 상태어 (빈 상태어 금지).
+# _failure_reason 삭제 — 분기 대신 데이터 테이블. 사유는 분류 코드나
+# 액션 힌트여야 한다 (상태어 자기자신 중복 금지).
+# [U+200B] error_msg 가시 문자 판정은 _visible_text가 맡는다.
+_TASK_FAIL_FALLBACK = {
+    TaskState.ABORTED: "user canceled",
+}
 
 
 def _retry_countdown(task: DownloadTask) -> tuple[int, int] | None:
@@ -887,9 +879,9 @@ def _line3(task: DownloadTask) -> str:
         return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
     if st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)
-        word = f"finished ({size})" if size else "finished"
+        word = f"done ({size})" if size else "done"
         if getattr(task, "skipped", False):
-            word = "finished (skipped)"
+            word = "done (skipped)"
         return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word} · {tid}"
     if st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
@@ -900,7 +892,11 @@ def _line3(task: DownloadTask) -> str:
     if _cd is not None:
         _ns, _att = _cd
         return f"{_log_bar(0.0, BAR_WIDTH)} · retry in {_ns}s (attempt {_att}/3) · {tid}"
-    err = _failure_reason(task)
+    err = _visible_text(getattr(task, "error_msg", "") or "")
+    if not err:
+        # [D8] 상태별 폴백 — error_msg 없으면 상태어 (데이터 테이블, 분기 금지).
+        err = _TASK_FAIL_FALLBACK.get(
+            task.state, "unknown error → check logs (F12)")
     return f"{_log_bar(0.0, BAR_WIDTH)} · DL {st.value}: {err} · {tid}"
 
 

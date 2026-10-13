@@ -49,7 +49,7 @@ def test_detach_freezes_old_and_opens_new(qapp):
     _te, console = _console()
     console.append("bar 15%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    console.append("batch finished (success: 1)", False, False, None, True,
+    console.append("batch done (success: 1)", False, False, None, True,
                    component_id="batch-result", is_progress=True)
     console.detach_batch_slots()
     console.append("bar 0%", False, False, None, True,

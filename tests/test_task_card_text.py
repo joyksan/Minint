@@ -354,7 +354,7 @@ class TestBatchCard:
         assert " 32%" in l3
         for t in members:
             t.state = TaskState.FINISHED
-        assert "finished" in render_batch_card(batch, members)[2]
+        assert "done" in render_batch_card(batch, members)[2]
 
     def test_batch_zones_have_select(self) -> None:
         from minint.ui.task_card_batch import batch_button_zones, batch_hit
@@ -599,7 +599,7 @@ class TestCardLines:
     def test_finished_card(self) -> None:
         t = _task(state=TaskState.FINISHED, file_size=14889779)
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH} 100% · finished (14.2 MB) · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH} 100% · done (14.2 MB) · [k9Xm2P80aL]"
 
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
@@ -935,7 +935,7 @@ class TestBatchListCard:
     def test_single_skipped_line(self) -> None:
         t = _task(state=TaskState.FINISHED)
         t.skipped = True
-        assert "finished (skipped)" in render_task_card(t)[2]
+        assert "done (skipped)" in render_task_card(t)[2]
 
     def test_single_speed_uses_log_spec(self) -> None:
         t = _task(state=TaskState.DOWNLOADING)

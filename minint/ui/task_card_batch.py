@@ -149,8 +149,8 @@ def _batch_l3_parts(batch, members: list[DownloadTask]) -> tuple[float, str, str
             _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
             tail = ("" if (not skip and not fail)
                     else f" (success: {succ} skip: {skip} fail: {fail})")
-            return 1.0, f"{_log_pct(100)} · finished{tail}", "value"
-        return 1.0, f"{_log_pct(100)} · finished", "value"
+            return 1.0, f"{_log_pct(100)} · done{tail}", "value"
+        return 1.0, f"{_log_pct(100)} · done", "value"
     if bstate == TaskState.FAILED:
         _cause = _batch_failure_reason(members) or "member failed"
         return 0.0, f"· BATCH FAILED: {_cause} (retry)", "error"

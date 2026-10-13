@@ -444,7 +444,7 @@ class TestReadyElevationOwnership:
 
     [배경 — 실측 결함]
     ffmpeg 바이너리를 지우고 앱을 띄우면 이 순서로 나왔다:
-        00:49:01  SYS  OK  MAIN  Environment ready     ← heal **전**
+        00:49:01  SYS  OK  MAIN  environment ready     ← heal **전**
         00:49:0x  DEPS FFMP ffmpeg missing — restoring  ← heal **중**
         00:49:0x  DEPS FFMP ffmpeg restored            ← heal **후**
     "준비됐다"가 "복구 중"보다 앞에 있었다. 더 나쁜 것은 F12 요약이
@@ -476,7 +476,7 @@ class TestReadyElevationOwnership:
         worker = UpdateWorker(check_updates=False)
         worker._do_check()
         texts = [str(getattr(ev, "msg", ev)) for _tag, ev in seen]
-        assert "Environment ready" not in texts, (
+        assert "environment ready" not in texts, (
             f"UpdateWorker가 READY를 직접 발행한다: {texts}"
         )
         assert worker.env_summary, "판정 근거(summary)를 상위로 넘겨야 한다"
@@ -576,11 +576,11 @@ class TestReadyElevationOwnership:
         assert coord._ready_emitted is True
 
     def test_ready_is_bare_line_without_module_summary(self):
-        """[표기 계약] TUI READY는 `Environment ready` **한 줄만**.
+        """[표기 계약] TUI READY는 `environment ready` **한 줄만**.
 
         [2026-10-01 표기 회귀] heal 직후 deps를 재검사해 요약을 READY에
         동봉했더니 TUI가 이렇게 됐다(사용자 지적):
-            SYS READY MAIN Environment ready  (ytdlp 2026.8.19 · ffmpeg 9.0.2 · ...)
+            SYS READY MAIN environment ready  (ytdlp 2026.8.19 · ffmpeg 9.0.2 · ...)
         v3.13.0 계약은 "버전 요약은 정보 밀도를 해쳐 TUI를 오염시키므로
         F12 전용"이다. deps 요약은 **값으로만** 받고 표기는 고정한다.
         """
@@ -589,11 +589,11 @@ class TestReadyElevationOwnership:
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
         coord.report_pot(True, "staged")
-        assert captured == ["Environment ready"], (
+        assert captured == ["environment ready"], (
             f"READY 표기에 요약이 섞였다 (표기 회귀): {captured}"
         )
         coord.report_pot(True, "staged")
-        assert captured == ["Environment ready"], (
+        assert captured == ["environment ready"], (
             f"READY 표기에 요약이 섞였다 (표기 회귀): {captured}"
         )
 
@@ -649,7 +649,7 @@ class TestReadyElevationOwnership:
         assert coord._ready_emitted is False
 
     def test_ready_event_carries_ready_flag(self):
-        """LogEvent.ready 계약 — 'Environment ready'는 이 플래그에서만 나온다."""
+        """LogEvent.ready 계약 — 'environment ready'는 이 플래그에서만 나온다."""
         coord = StartupCoordinator(Mock())
         seen = []
         coord._emit = lambda stage, status, msg, **kw: seen.append(kw)
@@ -768,7 +768,7 @@ class TestDepsGateSemantics:
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
         coord.report_pot(True, "staged")
-        assert captured == ["Environment ready"], f"정상 기동 합성 금지: {captured}"
+        assert captured == ["environment ready"], f"정상 기동 합성 금지: {captured}"
 
 
 class TestForceUnlockRemoved:

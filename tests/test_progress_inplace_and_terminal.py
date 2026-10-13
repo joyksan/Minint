@@ -8,7 +8,7 @@ F12 범람은 막혔지만 **TUI 쪽 결함 셋이 그대로 남았다**:
 ```
 [03:03:29] DL  RUN  YTDL  [download]  0.0% of 3.35MiB at Unknown B/s ETA Unknown
 [03:03:30] MERG RUN  FFMP  merging
-[03:03:30] DL  FAIL YT   ______ · 100% · batch finished (success: 0, fail: 1)
+[03:03:30] DL  FAIL YT   ______ · 100% · batch done (success: 0, fail: 1)
 ```
 
 **결함 A — 진행 틱이 히스토리에 append된다.**
@@ -354,7 +354,7 @@ class TestFailedBatchHasNoGauge:
     """[사용자 지적 3] FAIL인데 100% 바가 나가지 않는다.
 
     [왜] 100% 게이지는 "이 배치는 끝까지 성공했다"의 증거다. FAIL/ABORT
-    행에 붙으면 사용자는 성공으로 읽는다. 결론 라인은 `batch finished
+    행에 붙으면 사용자는 성공으로 읽는다. 결론 라인은 `batch done
     (success: 0, fail: 1)` 자체로 충분하다.
     """
 
@@ -372,7 +372,7 @@ class TestFailedBatchHasNoGauge:
 
         finalizer.finalize(ctx, total, failed, ok)
 
-        terminal = [e for e in seen if "batch finished" in (e.msg or "")]
+        terminal = [e for e in seen if "batch done" in (e.msg or "")]
         assert terminal, "결론 라인이 없다"
         line = terminal[-1]
         assert line.pct is None, (
@@ -391,7 +391,7 @@ class TestFailedBatchHasNoGauge:
 
         finalizer.finalize(ctx, 2, [], 2)
 
-        line = [e for e in seen if "batch finished" in (e.msg or "")][-1]
+        line = [e for e in seen if "batch done" in (e.msg or "")][-1]
         assert line.status == "DONE"
         assert line.pct is None
         assert line.bar_frac is None
@@ -404,8 +404,8 @@ class TestFailedBatchHasNoGauge:
 
         finalizer.finalize(ctx, 1, [("https://x", AnalysisError(ErrorCode.DOWNLOAD_FAILED, "boom"))], 0)
 
-        line = [e for e in seen if "batch finished" in (e.msg or "")][-1]
-        assert line.msg == "[abcDEFghijk] batch finished (success: 0, fail: 1)"
+        line = [e for e in seen if "batch done" in (e.msg or "")][-1]
+        assert line.msg == "[abcDEFghijk] batch done (success: 0, fail: 1)"
         assert line.is_error is True
 
 
@@ -424,7 +424,7 @@ class TestSingleTargetConclusionShownOnTui:
             raw_log, "raw", lambda tag, ev, **kw: calls.append((ev, kw)))
         ctx = _dl_ctx(state={"canceled": canceled, "skip": False})
         finalizer.finalize(ctx, total, failed, ok)
-        line = [(e, kw) for e, kw in calls if "batch finished" in (e.msg or "")]
+        line = [(e, kw) for e, kw in calls if "batch done" in (e.msg or "")]
         assert line, "결론 이벤트 자체가 사라졌다 (F12 기록 유지 위반)"
         return line[-1]
 
