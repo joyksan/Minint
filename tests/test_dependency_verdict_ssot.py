@@ -203,42 +203,37 @@ class TestPackageMembers:
 
 
 class TestNoSecondTable:
-    """[재발 방지] `intact=` 인자가 남으면 다른 기준이 다시 끼어든다."""
+    """[재발 방지] 두 번째 판정 기준이 끼어들 수 없다 — 결과로 본다."""
 
-    def test_updater_does_not_pass_intact_argument(self):
-        """`intact=` 인자가 실제 **호출부**에 남아 있지 않다.
+    def test_ffprobe_absence_is_fail_not_ok(self, monkeypatch, tmp_path):
+        """[행위] ffprobe만 지우면 updater 판정은 FAIL이다 (P3-8 실측 재현).
 
-        [실측으로 고친 함정] 첫 판정은 파일 텍스트에서 `"intact=None"`을
-        찾는 단순 검사였다. 그런데 그 문자열이 **docstring의 설명문**에
-        남아 있어 코드가 이미 고쳐졌는데도 계속 실패했다. 설명은 남겨도
-        되지만 호출부 인자는 남아 있으면 안 된다 — 그래서 ast로 실제
-        `Call`의 키워드 인자만 검사한다.
+        종전엔 `_resolve_component(intact=None)`이 디렉터리 존재만 보고
+        OK를 냈다 — manifest SSOT(재수급)와 갈라졌다. 두 번째 기준이
+        부활하면 이 테스트가 실패한다.
         """
-        import ast
+        import stat
 
-        from minint.infra import updater
+        from minint.infra import paths, updater
+        from minint.infra.provisioning.verdict import Gate
 
-        tree = ast.parse(Path(updater.__file__).read_text(encoding="utf-8"))
-        offenders = [
-            f"line {n.lineno}: {ast.unparse(n)[:70]}"
-            for n in ast.walk(tree)
-            if isinstance(n, ast.Call)
-            for kw in n.keywords
-            if kw.arg == "intact"
-        ]
-        assert not offenders, (
-            f"intact= 인자가 실제 호출에 남아 있다: {offenders}"
+        _state(tmp_path, "ffmpeg", "ffmpeg", "9.0.2", {"bin/ffmpeg": ""})
+        exe = tmp_path / "ffmpeg" / "bin" / "ffmpeg"
+        exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+        monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
+        monkeypatch.setattr(
+            "minint.infra.pot_provider_service.node_exe",
+            lambda *a, **k: None)
+        monkeypatch.setattr(
+            "minint.infra.po_client.server_ping", lambda *a, **k: False)
+        monkeypatch.setattr(
+            "minint.infra.pot_server_service.pot_readiness",
+            lambda *a, **k: (False, "not built"))
+
+        rows = {label: (status, msg, gate)
+                for label, status, msg, gate, _ver in updater.check_deps()}
+        status, msg, gate = rows["ffmpeg"]
+        assert status == "FAIL" and gate is Gate.BLOCK, (
+            f"ffprobe 부재를 OK로 뭉갰다: {status}/{msg}"
         )
-
-    def test_resolve_component_signature_has_no_intact_param(self):
-        """인자 자체를 없앤다 — 다른 기준이 끼어들 수 없게."""
-        import inspect
-
-        from minint.infra import updater
-
-        # 중첩 함수라 직접 접근이 안 된다 — 소스로 확인
-        src = inspect.getsource(updater._check_deps_uncached)
-        assert "def _resolve_component(label, resolve, version_of, probe)" in src, (
-            "_resolve_component이 아직 intact 인자를 받는다 — "
-            "판정 단위가 두 개다"
-        )
+        assert "ffprobe" in msg, f"결손 구성원이 표기에 없다: {msg}"
