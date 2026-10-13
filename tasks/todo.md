@@ -270,8 +270,10 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **M4** 카드 스키마 구동화 (완료): variants 절단·KIND_ROLE→theme·
   l2 단일 출처·spec/render 계약 + IMAGE 목업. if-video/chzzk 0건 확인.
   V/A pick표는 M3b로 (deferred). 기존 카드 테스트 전량으로 스냅샷 대체.
-- [ ] **M5** 증명 (신규만): M5a 제3 사이트 1파일 추가 E2E + M5b IMAGE/GALLERY E2E.
-  기존파일 수정 ≤1(등록줄). 초과 시 M1/M3 회귀.
+- [x] **M5** 증명 (완료): M5a twitch.py 1파일 + registry 등록·match 1곳 +
+  M5b fetch.py (urllib+zip) + E2E 6건 green. 기존파일 수정은 registry 1곳.
+  편차: item.site는 "generic" 유지 (라우팅은 match, BUG-20 key-우선 보존).
+  초과 시 M1/M3 회귀 (미발생).
 - [ ] **M6** 삭제·문서 마감: shim·re-export 삭제 + 아키텍처 문서 1건.
 
 ## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
