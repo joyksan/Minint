@@ -1581,10 +1581,16 @@ def remux_live_to_container(ts_path, container_setting="mp4"):
         target_ext = "mp4"
 
     out_path = os.path.splitext(ts_path)[0] + f".{target_ext}"
-    cmd = ["ffmpeg", "-y", "-i", ts_path, "-c", "copy", out_path]
+    try:
+        from minint.infra.components_registry import ffmpeg_bin
+
+        _ff = ffmpeg_bin()
+    except RuntimeError:
+        return None
+    cmd = [_ff, "-y", "-i", ts_path, "-c", "copy", out_path]
 
     try:
-        subprocess.run(cmd, capture_output=True, check=True)
+        subprocess.run(cmd, capture_output=True, check=True, timeout=120)
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
             os.remove(ts_path)
             return out_path

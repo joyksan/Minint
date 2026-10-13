@@ -622,6 +622,34 @@ def ffmpeg_exe() -> Path | None:
     return None
 
 
+def ffprobe_exe() -> Path | None:
+    """ffprobe 실행 파일 경로 — ffmpeg_exe 쌍둥이 (S-5).
+
+    같은 배포물(`bin/ffprobe`), 같은 격리 규칙 (PATH 폴백 없음).
+    """
+    from minint.infra.os_platform import exe_suffix
+
+    exe_name = f"ffprobe{exe_suffix()}"
+    dest = _ffmpeg_root()
+    local = dest / "bin" / exe_name
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
+    return None
+
+
+def ffmpeg_bin() -> str:
+    """ffmpeg 경로 문자열 — 없으면 RuntimeError (S-5).
+
+    bare `"ffmpeg"` PATH 실행 금지: 격리 캐시 미수급이면 실패가 맞다
+    (수급은 ensure_ffmpeg 담당). 호출부 계약에 맞춰 처리할 것 —
+    raise 허용이면 그대로, None/False 계약이면 잡아서 반환한다.
+    """
+    _p = ffmpeg_exe()
+    if _p is None:
+        raise RuntimeError("ffmpeg not provisioned (repair dependencies)")
+    return str(_p)
+
+
 def _wire_ffmpeg_path(bin_dir):
     """수급/캐시된 ffmpeg bin을 프로세스 PATH 선두에 연결.
 

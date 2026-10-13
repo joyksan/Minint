@@ -7,7 +7,6 @@
 """
 import os
 import re
-import shutil
 import subprocess
 import time
 
@@ -127,11 +126,13 @@ def _probe_local(path: str) -> dict | None:
     try:
         import json as _json
 
-        probe = shutil.which("ffprobe")
-        if not probe:
+        from minint.infra.components_registry import ffprobe_exe
+
+        probe = ffprobe_exe()
+        if probe is None:
             return None
         r = subprocess.run(
-            [probe, "-v", "error", "-show_entries",
+            [str(probe), "-v", "error", "-show_entries",
              "format=duration:stream=codec_type", "-of", "json", path],
             capture_output=True, timeout=20, check=False)
         if int(getattr(r, "returncode", 1) or 0) != 0:

@@ -863,3 +863,24 @@ def test_pot_promotion_lives_again():
         SimpleNamespace(v_spec={}), _info([720])) is False
     assert _needs_pot_promotion(
         SimpleNamespace(v_spec=None), _info([720])) is False
+
+
+def test_ffmpeg_bin_requires_provisioning(monkeypatch):
+    """[S-5] 미수급이면 PATH 실행 대신 실패."""
+    from minint.infra import components_registry as _reg
+
+    assert _reg.ffprobe_exe() is None or _reg.ffprobe_exe().is_file()
+    monkeypatch.setattr(_reg, "ffmpeg_exe", lambda: None)
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        _reg.ffmpeg_bin()
+
+
+def test_probe_local_no_path_fallback(monkeypatch):
+    """[S-5] ffprobe 미수급이면 which 폴백 없이 None."""
+    from minint.infra import components_registry as _reg
+    from minint.pipeline.target_downloader import youtube_vod as _vod
+
+    monkeypatch.setattr(_reg, "ffprobe_exe", lambda: None)
+    assert _vod._probe_local("/nonexistent.mp4") is None

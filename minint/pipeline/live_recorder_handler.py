@@ -122,7 +122,9 @@ def download_youtube_live(ctx, url):
     )
 
     temp_ts, _, _ = prepare_live_paths(ctx, out_file)
-    cmd = ["ffmpeg", "-extension_picky", "0", "-y"]
+    from minint.infra.components_registry import ffmpeg_bin
+
+    cmd = [ffmpeg_bin(), "-extension_picky", "0", "-y"]
     for u in stream_urls:
         cmd.extend(["-i", u])
     cmd.extend(["-c", "copy", "-f", "mpegts", "pipe:1"])
@@ -201,6 +203,13 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
     ext = os.path.splitext(audio_path)[1].lstrip(".").lower()
     if ext not in ("mp3", "mkv"):
         return False
+    # [S-5] 미수급이면 조용히 스킵 — 커버 실패가 다운로드를 깨지 않는다.
+    try:
+        from minint.infra.components_registry import ffmpeg_bin
+
+        _ff = ffmpeg_bin()
+    except RuntimeError:
+        return False
     # [C-1] finally 참조 전 선행 초기화 — 다운로드 실패 시 미바인드 NameError 방지.
     thumb_path = ""
     staging = ""
@@ -221,14 +230,14 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
                 f.write(data)
             staging = thumb_path + f".{ext}"
             if ext == "mp3":
-                cmd = ["ffmpeg", "-y", "-i", audio_path, "-i", thumb_path,
+                cmd = [_ff, "-y", "-i", audio_path, "-i", thumb_path,
                        "-c", "copy", "-map", "0:0", "-map", "1:0",
                        "-write_id3v1", "1", "-id3v2_version", "3",
                        "-metadata:s:v", "title=Album cover",
                        "-metadata:s:v", "comment=Cover (front)", staging]
             else:
                 # [mkv] yt-dlp 처방 그대로 — 단일 입력 + attach 경로.
-                cmd = ["ffmpeg", "-y", "-i", audio_path,
+                cmd = [_ff, "-y", "-i", audio_path,
                        "-c", "copy",
                        "-attach", thumb_path,
                        "-metadata:s", "mimetype=image/jpeg",
@@ -292,6 +301,13 @@ def _remux_live_output(ctx, out_file):
 
     if not out_file or not os.path.isfile(out_file) or not os.path.getsize(out_file):
         return None
+    # [S-5] 미수급이면 원본 보존 후 None — 실패와 동일 계약.
+    try:
+        from minint.infra.components_registry import ffmpeg_bin
+
+        _ff = ffmpeg_bin()
+    except RuntimeError:
+        return None
     audio_target = _live_audio_target(ctx)
     if audio_target is None:
         target_ext = str(ctx.cfg.get("container", "mp4") or "mp4").lower()
@@ -311,9 +327,9 @@ def _remux_live_output(ctx, out_file):
     fd, staging = tempfile.mkstemp(suffix=f".{target_ext}", dir=os.path.dirname(out_file) or ".")
     os.close(fd)
     if audio_cmd is None:
-        cmd = ["ffmpeg", "-y", "-i", out_file, "-c", "copy", staging]
+        cmd = [_ff, "-y", "-i", out_file, "-c", "copy", staging]
     else:
-        cmd = ["ffmpeg", "-y", "-i", out_file, *audio_cmd, staging]
+        cmd = [_ff, "-y", "-i", out_file, *audio_cmd, staging]
     if audio_cmd is not None:
         # [변환 표시] 100% 뒤 인코딩 시간 동안 화면이 얼어붙는다 (실측) —
         # 같은 슬롯에 `merging...`을 박고 바는 100%로 둔다.
