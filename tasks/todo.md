@@ -217,6 +217,33 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **W-18** 문서·414·최종 재채점 (완료): 34.6→59.4→**89.8**
   (100/92/69/100/88). 414台帳: 448건 중 394 정당·54 teardown. 보고서 FINAL.
 
+## Phase X — 부채 완납 (점수 무관, 전량 해소)
+
+> 전제: W-18 완료 (89.8). 목표는 잔류 0건. P-6 cap만 사용자 결정 게이트.
+
+```
+X-1 (M1b: control→ui 4→0) ─→ X-2 (God 분할, 이벤트 소유 전제)
+X-3 (cookies 주입) ─────────→ 단독 (chzzk 체인)
+X-4 (R-6·R-7·R-13·R-14) ────→ 단독
+X-5 (P-3·P-6·P-7) ──────────→ P-6 cap만 사용자 결정 게이트
+X-6 (문서 100+·최종채점) ───→ X-1..X-5 완료 후
+```
+
+- [ ] **X-1** M1b 이벤트 소유 역전: DownloadCoordinator 18 ui import →
+  `TaskCardEvent` 발행 (seed/refresh/finalize), view 구독.
+  analyze_coordinator ui import (seed 등) 동일 버스로.
+  starter/retrier는 coordinator 경유 유지. DoD: control→ui 0건 census.
+- [ ] **X-2** God 분할: entry/pick/download/view 잔재 → 컨트롤러.
+  main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
+  X-1 선행 (이벤트가 있어야 view가 얇아진다).
+- [ ] **X-3** cookies provider 주입: analyze_* 시그니처 → _headers → cookies.
+  호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
+- [ ] **X-4** Read 잔류: ConsoleEntry 묶음, nested hoist, GateState 잔여,
+  format_log_line 인자 정리 (호출부 포함, sham 테스트 동시 갱신).
+- [ ] **X-5** Perf 잔류: reap/probe 워커행, verify 워커행, P-7 원라이너.
+  P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트.
+- [ ] **X-6** 문서 100+ 재작성 + SSOT 링크화 + 최종 채점 (목표: 전축 90+).
+
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.

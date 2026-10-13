@@ -8,6 +8,41 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-13 — v4.0.0 : 5축 부채 해소 Phase S–W (fix · refactor · perf)
+
+#### 정확성 (Correctness 16→100)
+
+- finalize 유실 종결 (`skip_targets` 선행 초기화 + `failed_targets` 정식 필드 + ctx-None時 최소 ctx 결론).
+- SessionState 스냅샷 생성자 흡수 (하류 16곳 무수정 호환).
+- POT 승격 부활 (`ctx.v_spec` 판독 + 문자열 높이 파싱 + coordinator 운반).
+- 빈 entries 가드, main.py 좀비회수 경로 교정, PAUSED→READY + 완료판정 교정.
+- URL 매칭 `same_target` 단일 출처 13곳 (정규화→영상ID, 양방향 오판 해소).
+- 데드분기·상수 병합 (C-9).
+
+#### 보안 (Security 39→100)
+
+- 파일명 살균 중앙화 + uploader·id·date 잔류 수리 (S-1).
+- 파일럿 게이트 (env OFF) + `eval` 분기 삭제 + frozen 2중 게이트 (S-2/S-2b).
+- 쿠키 격리 (전용dir + 0600 + 4도메인 + 양단 정리) + 전역덤프 삭제 (S-4/S-6).
+- ffmpeg/ffprobe 핀고정, fail-closed 수급, kill 전 자사대조, read 상한 (S-3/5/7/8).
+
+#### 성능 (Performance 59→88)
+
+- 마감/삭제 reflow 4→1회 (1.4s→0.35s), 틱 단일조판, 피커 surgical (14s→43ms).
+- L3 전용 렌더, 로그 상주핸들 + caller 캐시, 핑 관측캐시, 중복색인.
+
+#### 구조 (Architecture 19→69 · Readability 48→92)
+
+- G-2: entry·error·success AnalyzerCoordinator 이관 (main_window 5911→4977).
+- 카드/배치 액션 테이블, finalize·start 분할, 결론·틱 흡수 TaskManager 이관.
+- media_tables·task_card_batch·log mixin·starter/retrier 분할.
+- foundation 승격 (infra→core 0건), live-state SSOT, needs_pot 단일 출처.
+- sham 13파일 행위 전환, 고아 위젯 삭제, 가드레일·스킵台帳 22건.
+
+#### 측정
+
+- 34.6 → 59.4 → 89.8 (100/92/69/100/88). 보고서 `tasks/reports/20261013_5AXIS_FINAL_REPORT.md`.
+
 ### 2026-10-11 — v4.0.0 : 죽은 행 ID 제목·`[video?]` (feat)
 
 #### 변경
