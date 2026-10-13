@@ -234,3 +234,51 @@ class TestP1SingleReflow:
             lambda self: calls.append(1), raising=False)
         assert remove_task_card(console, _task()) is True
         assert calls == [1]
+
+
+class TestPickerSurgical:
+    """[W-9/P-1b] 피커 K블록 제자리 치환 — reflow 0회 + 표식 보존."""
+
+    def _picker(self, qapp, monkeypatch, k=8):
+        from minint.ui.log_console import ConciseLogConsole
+
+        te = QTextEdit()
+        te.resize(1600, 900)
+        console = ConciseLogConsole(te)
+        for i in range(200):
+            console.append(f"history {i:03d} filler")
+        lines = [f"  row {i}" for i in range(k)]
+        console.append(
+            "\n".join(lines), no_wrap=True, component_id="pick",
+            is_progress=False, verbatim=True, row_ids=list(range(k)),
+            line_spans=[[(x, "value")] for x in lines])
+        calls = []
+        monkeypatch.setattr(
+            ConciseLogConsole, "reflow",
+            lambda self: (calls.append(1), None)[1], raising=False)
+        return console, calls
+
+    def _marks(self, console):
+        out = []
+        blk = console.te.document().begin()
+        while blk.isValid():
+            ud = blk.userData()
+            if type(ud).__name__ == "_VerbatimMark":
+                out.append((getattr(ud, "row_index", "?"),
+                            getattr(ud, "component_id", "?")))
+            blk = blk.next()
+        return out
+
+    def test_nav_no_reflow_marks_kept(self, qapp, monkeypatch) -> None:
+        console, calls = self._picker(qapp, monkeypatch)
+        ls = [(f"> row {i}" if i == 3 else f"  row {i}") for i in range(8)]
+        console.replace_component(
+            "pick", "\n".join(ls), line_spans=[[(x, "value")] for x in ls])
+        assert calls == []
+        assert "> row 3" in console.te.toPlainText()
+        assert self._marks(console) == [(i, "pick") for i in range(8)]
+
+    def test_k_change_falls_back(self, qapp, monkeypatch) -> None:
+        console, calls = self._picker(qapp, monkeypatch)
+        console.replace_component("pick", "a\nb\nc")
+        assert calls == [1]

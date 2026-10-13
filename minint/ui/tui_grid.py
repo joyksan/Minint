@@ -214,24 +214,47 @@ class TuiGridOverlay:
                 return None, False
             return ud.row_index, True
 
-        blk = doc.begin()
+        blk = self._first_visible_block()
+        if blk is None or not blk.isValid():
+            blk = doc.begin()
+        # [W-9] 런 중간 진입이면 시작으로 되감기 — 문서두 스캔 제거.
+        try:
+            while True:
+                _p = blk.previous()
+                if not _p.isValid():
+                    break
+                _ud = _p.userData()
+                if _ud is None or getattr(_ud, "verbatim", False) is not True:
+                    break
+                if not hasattr(_ud, "row_index"):
+                    break
+                blk = _p
+        except Exception:  # noqa: BLE001, S110 — 되감기 실패 시 현 위치
+            pass
+        viewport_bottom = self.te.viewport().height()
         while blk.isValid():
             run: list = []
             while blk.isValid():
                 ri, marked = _mark_row_index(blk)
                 if not marked:
                     break
-                try:
-                    r = layout.blockBoundingRect(blk)
-                except Exception:  # noqa: BLE001 — rect 실패 무시
-                    r = None
-                if r is None:
-                    break
-                run.append((ri, blk.text(), r.top() - scroll_y, r.bottom() - scroll_y))
+                run.append((ri, blk))
                 blk = blk.next()
-            if [ri for ri, _, _, _ in run] == want and run:
-                return run
-            blk = blk.next() if not run else blk
+            if run and [ri for ri, _ in run] == want:
+                # 일치 런만 rect — 아래 화면 밖에서 중단한다.
+                out = []
+                for ri, _b in run:
+                    try:
+                        r = layout.blockBoundingRect(_b)
+                    except Exception:  # noqa: BLE001 — rect 실패 무시
+                        continue
+                    _t, _bo = r.top() - scroll_y, r.bottom() - scroll_y
+                    if _t > viewport_bottom:
+                        break
+                    out.append((ri, _b.text(), _t, _bo))
+                return out
+            if blk.isValid():
+                blk = blk.next() if not run else blk
         return []
 
     def _picker_hrule_segments(self) -> list:

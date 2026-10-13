@@ -196,7 +196,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   M2→W-17 이월, M5·R-14 기각 (비용>이득). media.py 1654→863.
 - [x] **W-8** Sec M3: fail-closed + ignore-scripts (완료).
   binary.py residual은 실행검증 패턴으로 유지 (urlopen済み).
-- [ ] **W-9** Perf M3/M4: 피커 surgical + viewport (→82).
+- [x] **W-9** Perf M3/M4: 피커 surgical + viewport (완료).
+  nav 14s→43ms·0회, 표식 파손 1건 수리 후 pick_anchor 녹색.
 - [ ] **W-10** Perf M5/M6/M7 + Sec M4/M5/M6 소형 배치 (→94/100).
 - [ ] **W-11** Arch Phase 1: G-2 완결 (→35).
 - [ ] **W-12** Read M8 + Arch Phase 2 (동일 무브 1회, →43/85).

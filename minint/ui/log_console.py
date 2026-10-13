@@ -67,9 +67,13 @@ class _VerbatimMark(QTextBlockUserData):
 
     verbatim = True
 
-    def __init__(self, row_index: int | None = None) -> None:
+    def __init__(self, row_index: int | None = None,
+                 component_id: str | None = None) -> None:
         super().__init__()
         self.row_index = row_index
+        # [W-9] 표 블록 귀속 — surgical 치환이 런을 찾는 키.
+        # 오버레이는 verbatim/row_index만 읽으므로 무해하다.
+        self.component_id = component_id
 
 
 class _MediaRef(QTextBlockUserData):
@@ -546,18 +550,98 @@ class ConciseLogConsole:
         except Exception:  # noqa: BLE001 — 삽입 실패는 append 폴백
             return False
 
+    def _surgical_replace(self, component_id: str, entry: dict,
+                          old_msg: str | None) -> bool:
+        """다중 블록 제자리 치환 — 피커 키press 경로용 (W-9, P-1b).
+
+        피커 표는 버퍼 1엔트리→문서 K블록 연속 런이다 (verbatim 표식은
+        K블록 전부에 귀속 ID를 든다). 끝 블록부터 K개를 한 줄씩 갈아낀다.
+        줄 수 변경·빈줄 불일치·탐색 실패면 False (reflow 폴백).
+        verbatim 표식은 손대지 않는다 — reflow 경로와 동일한 표식이라
+        새로 어긋날 수 없다.
+        """
+        try:
+            new_lines = str(entry.get("msg") or "").split("\n")
+            old_k = str(old_msg or "").count("\n") + 1
+            if len(new_lines) != old_k or not entry.get("no_wrap"):
+                return False
+            doc = self.te.document()
+            blk = doc.lastBlock()
+            last = None
+            for _ in range(self._SURGICAL_SCAN_CAP):
+                if not blk.isValid():
+                    break
+                if getattr(blk.userData(), "component_id", None) == component_id:
+                    last = blk
+                    break
+                blk = blk.previous()
+            if last is None:
+                return False
+            # 런 시작 — 끝에서 K-1칸 뒤. 경계(이전 블록 타 ID) 확인.
+            first = last
+            for _ in range(old_k - 1):
+                _p = first.previous()
+                if not _p.isValid():
+                    return False
+                first = _p
+            _prev = first.previous()
+            if (_prev.isValid() and getattr(
+                    _prev.userData(), "component_id", None) == component_id):
+                return False
+            before = doc.blockCount()
+            _ls = entry.get("line_spans")
+            cursor = QTextCursor(doc)
+            cursor.beginEditBlock()
+            try:
+                _b = first
+                for _i, _line in enumerate(new_lines):
+                    if not _b.isValid():
+                        return False
+                    _pos, _len = _b.position(), _b.length()
+                    if _line == "" and _len < 2:
+                        _b = _b.next()
+                        continue
+                    if _len < 2:
+                        return False
+                    cursor.setPosition(_pos)
+                    cursor.setPosition(
+                        _pos + _len - 1, QTextCursor.MoveMode.KeepAnchor)
+                    cursor.removeSelectedText()
+                    cursor.setPosition(_pos)
+                    _sub = dict(entry)
+                    _sub["msg"] = _line
+                    # [W-9] userData 보존 — _render_entry가 첫 줄에 표식을
+                    # 덧씌우면 verbatim run이 깨져 오버레이가 표를 잃는다.
+                    _sub["media_ref"] = None
+                    _sub["component_id"] = None
+                    _sub["line_spans"] = (
+                        _ls[_i:_i + 1] if isinstance(_ls, list)
+                        and _i < len(_ls) else None)
+                    if self._render_entry(cursor, _sub, mark=False) != 1:
+                        return False
+                    _b = _b.next()
+            finally:
+                cursor.endEditBlock()
+            if doc.blockCount() != before:
+                self.reflow()  # tripwire — 어긋나면 전체로 치유
+            return True
+        except Exception:  # noqa: BLE001 — surgical 실패는 reflow가 받는다
+            return False
+
     def replace_component(self, component_id: str, msg: str, *, is_error: bool = False,
                             spans=None, line_spans=None) -> bool:
         """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
         for entry in self._buffer:
             if entry.get("component_id") == component_id:
+                old_msg = entry.get("msg")
                 entry["msg"] = str(msg)
                 entry["is_error"] = is_error
                 if spans is not None:
                     entry["spans"] = list(spans)
                 if line_spans is not None:
                     entry["line_spans"] = list(line_spans)
-                self.reflow()
+                if not self._surgical_replace(component_id, entry, old_msg):
+                    self.reflow()
                 return True
         return False
 
@@ -881,8 +965,12 @@ class ConciseLogConsole:
         except Exception:  # noqa: BLE001 — surgical 실패는 reflow가 받는다
             return False
 
-    def _render_entry(self, cursor, e: dict) -> int:
-        """버퍼 항목 1건 렌더 — reflow·surgical 공유 단일 출처 (S1)."""
+    def _render_entry(self, cursor, e: dict, *, mark: bool = True) -> int:
+        """버퍼 항목 1건 렌더 — reflow·surgical 공유 단일 출처 (S1).
+
+        mark=False면 verbatim 재표식을 건너뛴다 (surgical 제자리 치환용 —
+        기존 표식을 살린다).
+        """
         if e.get("is_separator"):
             return 0
         return self._insert_clamped(
@@ -890,6 +978,7 @@ class ConciseLogConsole:
             e.get("fg_color"), e.get("no_wrap", False), e.get("verdict"),
             bool(e.get("verbatim", False)), e.get("row_ids"), e.get("spans"),
             e.get("media_ref"), e.get("line_spans"), e.get("component_id"),
+            mark=mark,
         )
 
     def add_task_separator(self):
@@ -1172,7 +1261,7 @@ class ConciseLogConsole:
     def _insert_clamped(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
                         verdict=None, verbatim=False, row_ids=None, spans=None,
                         media_ref: str | None = None, line_spans=None,
-                        component_id: str | None = None):
+                        component_id: str | None = None, mark: bool = True):
         """한 로그(다중 줄 허용)를 렌더 클램프 후 삽입. (삽입 블록 수 반환)
 
         append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
@@ -1224,13 +1313,14 @@ class ConciseLogConsole:
                         line, is_error, is_status, verdict, spans
                     ):
                         self._insert_text(cursor, seg_text, color)
-        if verbatim:
+        if verbatim and mark:
             rows = list(row_ids) if row_ids is not None else []
-            self._mark_verbatim_blocks(cursor, inserted, rows or None)
+            self._mark_verbatim_blocks(cursor, inserted, rows or None,
+                                       component_id)
         return inserted
 
     @staticmethod
-    def _mark_verbatim_blocks(cursor, count, row_ids=None):
+    def _mark_verbatim_blocks(cursor, count, row_ids=None, component_id=None):
         """최근 삽입된 블록에 verbatim 표시 — 오버레이가 덕타이핑으로 읽는다."""
         try:
             ids = list(row_ids) if row_ids is not None else []
@@ -1242,7 +1332,8 @@ class ConciseLogConsole:
             for n in range(max(0, int(count))):
                 if not blk.isValid():
                     break
-                blk.setUserData(_VerbatimMark(ids[n] if ids else None))
+                blk.setUserData(_VerbatimMark(ids[n] if ids else None,
+                                             component_id))
                 blk = blk.previous()
         except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
             pass
