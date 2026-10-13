@@ -286,10 +286,27 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [ ] **E-6** 문서 (수용, 시기만 X-6/R-M6와 통합).
 - [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
 
-## 통합 의존성 그래프 (X·R·T, 위상순 — 각 Phase内 그래프는 폐기)
+## Phase U — TUI 표현통일 잔여 (handover 계승, 2026-10-13)
+
+> 근거: `tasks/preview/expression_unification.html` (census 30: 제안14·요결정9·유지7) + 병렬세션 HANDOVER.
+> 결정충돌 4건은 handover 승인으로 HTML keep 폐기: **B8** (STATUS 신설) ·
+> **A6** (미니바) · **C6** (EXT 폴백) · **D8** (에러 flatten).
+> D8 정의충돌 해소: HTML-D8 (화살표→ keep) 유지 유효 + handover-D8 (flatten) 신규 — 양립, 별개 작업.
+> B2 확정: 코드 변경 없음 (본문 FAILED 통일, STATUS FAIL 유지).
+> 환경注: test_analysis_queue 전체·test_pick_lifecycle Qt 4건 묶음 hang
+> (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
+
+- [x] **U-0** handover 복원 (완료, `c6e5f54`): C1·D1·D2·D4·D5 + ruff --fix 17 + 124 green. C3는 keep 확정 (2칩 정확).
+- [ ] **U-1** C6 재구현: `site_detector.py:60,69` → `return "EXT"` + `test_fallback_ext`. M1이 generic으로 흡수.
+- [ ] **U-2** B7+B1+D8 한 패스: B7 소문화 / B1 done 통일 (카드→결론→DEPS 순, installed/updated 제외) / D8 flatten (`summary()` strip + `_failure_reason` 제거, `{상태}: {원인} ({액션})`).
+- [ ] **U-3** B8 PAUSED STATUS 신설.
+- [ ] **U-4** A6 미니바 redesign (R-M4 L3 indeterminate와 합동).
+- [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
+
+## 통합 의존성 그래프 (X·R·T·U, 위상순 — 각 Phase内 그래프는 폐기)
 
 ```
-M0 ✓ ─→ E-1 ─→ M1 ─→ M2 ─→ M3 ─→ M4 ─→ M5 ─→ M6 ─→ TUI ─→ X-1 ─→ X-2 ─→ DOCS
+M0 ✓ ─→ U-1 ─→ E-1 ─→ M1 ─→ M2 ─→ M3 ─→ M4 ─→ M5 ─→ M6 ─→ U-2 → U-3 → U-4 ─→ TUI ─→ X-1 ─→ X-2 ─→ DOCS
                                                         ├─→ X-4 ───────────→┤
                                                         └─→ X-5 ───────────→┘
                   │  TUI = E-2·E-3·E-5b·E-5c → E-4' → E-5 (X-4·X-5는 X-1/X-2와 병렬 가능,
@@ -297,20 +314,24 @@ M0 ✓ ─→ E-1 ─→ M1 ─→ M2 ─→ M3 ─→ M4 ─→ M5 ─→ M6 �
                   │
                   └──────── X-3: M2 착수 시 취소 (흡수) ────────────────┘
                          P-6 cap: 사용자 게이트 (X-5에서 분리, DOCS 전 결정)
-                         DOCS = X-6 + T-E-6 + R 문서 (1회 통합)
+                         DOCS = X-6 + T-E-6 + R 문서 + U-5 (1회 통합)
 ```
 
 | 간선 | 이유 |
 |---|---|
+| M0 → U-1 | C6 2줄+테스트 (handover 유실분, M1이 generic으로 흡수 — 선행 고정) |
+| U-1 → E-1 | 독립 파일 (`site_detector` vs `text_parser`) — handover 순서 존중 |
 | E-1 → M1 | cap 헬퍼가 `foundation`에 먼저 있어야 M3/M4가 재사용 (호출부 1줄씩) |
+| M6 → U-2 | B1·D8은 카드·finalizer 최종 기준 (M2/M4 후) |
 | M1→M2→M3→M4→M5→M6 | 보고서 순서 고정 (앞이 뒤의 선행조건), M5 실패 시 M1/M3 회귀라 완결 우선 |
 | M4 → E-5b | 회귀 테스트는 신 렌더러 대상 (구 렌더 테스트는 M4에서 삭제됨) |
 | E-4' → E-5 | 미러 정리(은퇴슬롯·close_slot)는 버퍼 삭제 후 잔재만 다룸 |
 | E-5 → X-4 | ConsoleEntry·`format_log_line` 정리는 TUI 수술 후 최종 이름 기준 |
 | M6 → TUI·X-1 | shim 삭제 후 최종 import 기준에서 작업 (재작업 방지) |
 | M6 → X-5 | reap·verify는 provisioning·workers 최종 기준 (R-M2/M3 후) |
+| U-4 → TUI | 바·STATUS 확정 후 미러 정리 (E-2 스팸상한·E-5가 최종형 기준) |
 | X-1 → X-2 | 기존 전제 유지 (이벤트가 있어야 view가 얇아진다) |
-| 전트랙 → DOCS | 문서 3종(X-6·E-6·R)은 1회 통합 마감 |
+| 전트랙 → DOCS | 문서 4종(X-6·E-6·R·U-5)은 1회 통합 마감 |
 | R 全 → main_window 동결 | M0~M6 중 main_window 금지 (보고서 §3) — X-1 view 배선도 M6 이후 |
 
 ## 이월 백로그 (전신에서 — 순서 무관)
