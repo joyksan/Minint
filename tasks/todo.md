@@ -264,7 +264,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   overlay variants 인자 + naming ext 테이블. 신규 실패 0.
   (selected_ids는 YAGNI — M5 소비처와 함께. 다운로드경로는 스칼라라 대상 아님.)
 - [ ] **M3b-b** 소비 이관·삭제: 리더 전량 variants + v/a 키·필드·로컬 삭제.
-  DoD: `grep "v_list\\|a_list" minint/` 0건 + pick·다운로드 동일.
+  DoD: `grep "v_list\|a_list" minint/` 0건 + pick·다운로드 동일.
+  (확정 2026-10-13: selected_ids는 M5로 이관. M3b-b는 별도 커밋으로 분할.)
 - [x] **M4** 카드 스키마 구동화 (완료): variants 절단·KIND_ROLE→theme·
   l2 단일 출처·spec/render 계약 + IMAGE 목업. if-video/chzzk 0건 확인.
   V/A pick표는 M3b로 (deferred). 기존 카드 테스트 전량으로 스냅샷 대체.
