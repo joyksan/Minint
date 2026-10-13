@@ -42,56 +42,44 @@ def test_no_personal_account_mirror():
     assert not any("joyksan" in u for u in urls), f"개인 계정 URL 잔존: {urls}"
 
 
-def test_macos_skip_is_not_hardcoded_to_one_mirror_name():
-    """[RED→GREEN] darwin skip이 미러 이름 문자열 비교에 묶여 있지 않다.
+def test_macos_skip_follows_attribute_not_name(monkeypatch, tmp_path):
+    """[행위] darwin skip은 no_darwin 속성으로 — 이름을 바꿔도 산다.
 
-    [결함 구조] 종전 코드:
-        if sys.platform == "darwin" and mirror.name == "github_btb":
-            continue
-
-    이것은 **미러 하나를 건너뛰는 규칙**을 **그 미러의 이름**으로 구현한
-    것이다. 정적 미러를 추가하면 여기에 이름을 또 하나 적어야 하고,
-    이름을 바꾸면 조용히 깨진다. "BtbN은 darwin 자산을 없다"는 **속성**으로
-    판단해야 이름이 바뀌어도 계약이 산다.
-
-    [실측으로 고친 함정] 처음엔 `inspect.getsource`로 함수 **본문 문자열**을
-    검사했다. 그랬더니 위치를 주석한 **설명 문장**이 `github_btb`를
-    포함해 있어 "하드코딩이 남아 있다"고 오진했다. 문자열이 아니라
-    **실제 비교식**이 살아 있는지를 봐야 한다 — `ast`로 비교 연산을
-    찾아 `mirror.name` 대입이 사라졌는지 검사한다.
+    개명한 정적 미러(no_darwin=True)는 건너뛰고, 속성이 없는 BtbN은
+    시도해야 한다. 이름 비교로 되돌아가면 시도 목록이 뒤집혀 실패한다.
     """
-    import ast
-    import inspect
+    import asyncio
 
-    tree = ast.parse(inspect.getsource(Planner._fetch_latest).lstrip())
-    # darwin skip 규칙에 미러 **이름** 직접 비교가 남아 있는지 검사한다.
-    # (주석은 AST에 없으므로 설명 문장에 오진하지 않는다)
-    # [범위] `sys.platform == "darwin"` 조건과 같은 `if` 안에 있는
-    # `mirror.name` 비교만 본다. pypi/homebrew/nodejs.org 같은 fetch 분기용
-    # 디스패치는 skip 규칙이 아니라 별개 책임이므로 검사 대상이 아니다.
-    name_comparisons = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
-            continue
-        test_src = ast.dump(node.test)
-        if "darwin" not in test_src:
-            continue
-        for sub in ast.walk(node.test):
-            if isinstance(sub, ast.Compare) and any(
-                isinstance(c, ast.Attribute) and c.attr == "name"
-                for c in [sub.left, *sub.comparators]
-            ):
-                name_comparisons.append(sub)
-    assert not name_comparisons, (
-        "darwin skip이 미러 이름 비교로 남아 있다 — "
-        f"속성(mirror.no_darwin) 기반 판정으로 교체해야 한다: "
-        f"{[ast.dump(n) for n in name_comparisons]}"
+    from minint.infra.provisioning.resolver import (
+        ComponentSpec,
+        ComponentType,
+        Mirror,
     )
-    # 반대로 속성 판정은 실제로 존재해야 한다 (빈 몸통 통과 방지)
-    assert any(
-        isinstance(node, ast.Attribute) and node.attr == "no_darwin"
-        for node in ast.walk(tree)
-    ), "no_darwin 속성 판정이 없다 — skip 규칙이 사라졌다"
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    tried = []
+
+    async def _fake_github(self, spec, mirror):
+        tried.append(mirror.name)
+        return ("9.0", "https://x/f", "sha", mirror.name, "macos")
+
+    monkeypatch.setattr(Planner, "_fetch_from_github", _fake_github)
+    spec = ComponentSpec(
+        name="ffmpeg", type=ComponentType.BINARY,
+        mirrors=(
+            Mirror("github_renamed_static", "https://x", priority=1,
+                   no_darwin=True),
+            Mirror("github_btb", "https://y", priority=2),
+        ),
+        verify_cmd=("ffmpeg", "-version"),
+        install_rel_path="ffmpeg/bin/ffmpeg",
+    )
+    res = asyncio.run(
+        Planner(tmp_path, log_func=lambda *a, **k: None)._fetch_latest(spec))
+    assert tried == ["github_btb"], (
+        f"속성 기반 skip이 아니다 — 시도 목록: {tried}"
+    )
+    assert res[0] == "9.0" and res[3] == "github_btb", res
 
 
 def test_ffmpeg_mirror_chain_keeps_btbn_for_win_linux():
