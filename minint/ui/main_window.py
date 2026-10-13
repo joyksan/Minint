@@ -1432,6 +1432,24 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "task_manager"):
             return created
 
+        from minint.core.url_normalizer import youtube_video_id
+
+        # [P-6] 중복 검사용 색인 1회 구축 — URL당 전수 스캔 O(U×T) 제거.
+        _by_url: dict = {}
+        _by_vid: dict = {}
+        try:
+            for _t in self.task_manager.list_tasks():
+                if getattr(_t, "url", None):
+                    _by_url.setdefault(_t.url, _t)
+                    try:
+                        _v = youtube_video_id(_t.url or "")
+                    except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
+                        _v = ""
+                    if _v:
+                        _by_vid.setdefault(_v, _t)
+        except Exception:  # noqa: BLE001 — 색인 실패 시 건별 대조로 폴백
+            _by_url = {}
+
         for u in urls:
             u_clean = u.strip()
             if not u_clean:
@@ -1440,31 +1458,22 @@ class MainWindow(QMainWindow):
             # [중복 카드 방지] 문자열 동등 + 유튜브 영상 ID 동등.
             # youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다
             # (플레이리스트 전개·붙여넣기가 형식을 섞어 내놓는다).
-            try:
-                from minint.core.url_normalizer import youtube_video_id
-
-                vid_clean = youtube_video_id(u_clean)
-            except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
-                vid_clean = ""
-
-            existing = None
-            for _t in self.task_manager.list_tasks():
-                # [중복 카드 방지] 전 상태 매칭 — 끝난 것도 재사용한다.
-                # 겹치면 새로 만들지 않는다 (단독·목록 공통).
-                if _t.url == u_clean:
-                    existing = _t
-                    break
-                if not vid_clean:
-                    continue
+            # [중복 카드 방지] 전 상태 매칭 — 끝난 것도 재사용한다.
+            # 겹치면 새로 만들지 않는다 (단독·목록 공통).
+            existing = _by_url.get(u_clean)
+            if existing is None and _by_url:
                 try:
-                    from minint.core.url_normalizer import youtube_video_id as _vid
-
-                    _match = bool(_vid(_t.url or "") == vid_clean)
-                except Exception:  # noqa: BLE001 — ID 실패 시 다름
-                    _match = False
-                if _match:
-                    existing = _t
-                    break
+                    vid_clean = youtube_video_id(u_clean)
+                except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
+                    vid_clean = ""
+                if vid_clean:
+                    existing = _by_vid.get(vid_clean)
+            elif existing is None:
+                # 색인 실패 폴백 — 건별 대조.
+                for _t in self.task_manager.list_tasks():
+                    if _t.url == u_clean:
+                        existing = _t
+                        break
             if existing:
                 created.append(existing)
                 continue
