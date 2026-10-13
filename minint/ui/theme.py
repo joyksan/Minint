@@ -149,8 +149,8 @@ QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
 }}
 
 /* ── 카드 내부 요소 전용 타이포그래피 및 배지 ── */
-QLabel[tuiRole="gutter-yt"] {{ color: #e06c75; font-weight: bold; }}
-QLabel[tuiRole="gutter-chz"] {{ color: #00d8b4; font-weight: bold; }}
+QLabel[tuiRole="gutter-yt"] {{ color: #ff5252; font-weight: bold; }}
+QLabel[tuiRole="gutter-chz"] {{ color: #00e59a; font-weight: bold; }}
 QLabel[tuiRole="gutter-default"] {{ color: #5f6a72; font-weight: bold; }}
 QLabel[tuiRole="sep"] {{ color: #5f6a72; }}
 QLabel[tuiRole="card-lead"] {{ color: #ffffff; }}
@@ -286,9 +286,12 @@ LOG_COLOR_BAR_EMPTY = "#383838"
 # [2026-10-09] TUI 단일 태그 컬럼 브랜드색 — 태그 토큰에만, verdict 중립줄에만.
 # 에러줄은 태그 브랜드 유지 + 본문 에러레드, 복구줄은 전행 주황이 덮어쓴다.
 # 겹침 허용: 컬럼 위치 + 태그 텍스트가 함께 식별하므로 hue 근접은 무해.
-# 단 에러레드 계열(#FF5555/#E06C75/#FF0000)은 YOUTUBE에만 (오도 방지).
-LOG_COLOR_TAG_YOUTUBE = "#FF0000"   # YouTube 브랜드 — bg 4.86:1
-LOG_COLOR_TAG_CHZZK = "#00FFA3"     # Chzzk 브랜드 그린 — bg 14.65:1
+# 단 에러레드 계열(#FF5555/#E06C75)은 YOUTUBE 태그에만 (오도 방지).
+# [2026-10-13] YT/CHZZK 톤다운 (Tokyo Night 조화, 사용자 확정):
+# YT #FF0000→#FF5252 (bg 6.09, ERROR #E06C75와 채도 분리),
+# CHZZK #00FFA3→#00E59A (bg 11.73, 네온 glare 완화).
+LOG_COLOR_TAG_YOUTUBE = "#FF5252"   # YouTube 톤다운 — bg 6.09:1
+LOG_COLOR_TAG_CHZZK = "#00E59A"     # Chzzk 톤다운 — bg 11.73:1
 LOG_COLOR_TAG_TWITCH = "#9146FF"    # Twitch 브랜드 — bg 4.2:1 (토큰 한정 허용)
 LOG_COLOR_TAG_TIKTOK = "#25F4EE"    # TikTok 시안
 LOG_COLOR_TAG_NAVER = "#03C75A"     # Naver 그린

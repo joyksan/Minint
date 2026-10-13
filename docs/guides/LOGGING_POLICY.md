@@ -138,7 +138,7 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 
 | 역할 | TAG 표시명 | 원값 | 브랜드색 |
 | --- | --- | --- | --- |
-| **SITE** | `YOUTUBE`, `CHZZK`, `TWITCH`, `TIKTOK`, `NAVER`, `AFREECA`, `FACEBOOK`, `BILIBILI` | `YT`, `CHZ`/`CHZZK`, `TW`, `TIKT`, `NAV`, `AFTV`, `FB`, `BILI` | 유튜브 `#FF0000` · 치지직 `#00FFA3` · 트위치 `#9146FF` · 틱톡 `#25F4EE` · 네이버 `#03C75A` · SOOP `#0080FF` · 빌리빌리 `#FB7299` · 페북 `#1877F2` |
+| **SITE** | `YOUTUBE`, `CHZZK`, `TWITCH`, `TIKTOK`, `NAVER`, `AFREECA`, `FACEBOOK`, `BILIBILI` | `YT`, `CHZ`/`CHZZK`, `TW`, `TIKT`, `NAV`, `AFTV`, `FB`, `BILI` | 유튜브 `#FF5252`(톤다운, 순수 `#FF0000`) · 치지직 `#00E59A`(톤다운, 순수 `#00FFA3`) · 트위치 `#9146FF` · 틱톡 `#25F4EE` · 네이버 `#03C75A` · SOOP `#0080FF` · 빌리빌리 `#FB7299` · 페북 `#1877F2` |
 | **SITE (예외)** | `IG`, `X`, `FACEBOOK` 등 | 그대로 | 흰색 — 8자 상한 초과(`INSTAGRAM` 9자), 브랜드 무색, 또는 근접충돌(SOUP-FB Δ28) |
 | **ENGINE** | `YT-DLP`, `FFMPEG`, `BGUTIL`, `NODE`, `POT` | `YTDL`, `FFMP`, `BGUT`, `NODE`, `POT` | 흰색 — 브랜드색은 SITE 8종만 |
 | **JOB** | `LIVE`, `HEAL`, `SETUP` | 그대로 | 흰색 |

@@ -90,8 +90,8 @@ def test_platform_tag_marks_use_brand_colors():
         ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
         ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
     )
-    assert theme.LOG_COLOR_TAG_YOUTUBE == "#FF0000"
-    assert theme.LOG_COLOR_TAG_CHZZK == "#00FFA3"
+    assert theme.LOG_COLOR_TAG_YOUTUBE == "#FF5252"
+    assert theme.LOG_COLOR_TAG_CHZZK == "#00E59A"
 
 
 def test_platform_tags_paint_without_crash(qapp):
