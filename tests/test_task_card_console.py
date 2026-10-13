@@ -89,7 +89,7 @@ class TestSeed:
         seed_task_card(console, task)
         doc = console.te.toPlainText()
         assert "analyzing..." not in doc
-        assert "[>]" in doc
+        assert "»" in doc
 
 
 class TestRefresh:
@@ -202,7 +202,7 @@ class TestFinalize:
         assert _progress_entries(console) == []
         doc = console.te.toPlainText()
         assert "done (14.2 MB)" in doc
-        assert "[>] [R] [/] [=] [url] [fmt] [x]" in doc
+        assert "» | R | / | L | C | O | X" in doc
 
 
 class TestP1SingleReflow:

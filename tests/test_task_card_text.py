@@ -28,7 +28,6 @@ from minint.ui.task_card_text import (
     render_task_card,
     toggle_action,
     toggle_glyph,
-    tooltip_for,
 )
 
 
@@ -370,8 +369,8 @@ class TestBatchCard:
             "select",
             "abort",
         ]
-        row = TUI_PREFIX + "[P] [R] [/] [=] [url] [lst] [x]"
-        assert batch_hit(TaskState.DOWNLOADING, row.index("[lst]") + 1) == "select"
+        row = TUI_PREFIX + "P | R | / | L | C | E | X"
+        assert batch_hit(TaskState.DOWNLOADING, row.index("E")) == "select"
 
     def test_batch_noop(self) -> None:
         from minint.ui.task_card_batch import batch_noop
@@ -462,7 +461,7 @@ class TestResolvePickIds:
 
 class TestToggle:
     def test_downloading_shows_pause(self) -> None:
-        assert toggle_glyph(TaskState.DOWNLOADING) == "[P]"
+        assert toggle_glyph(TaskState.DOWNLOADING) == "P"
         assert toggle_action(TaskState.DOWNLOADING) == "pause"
 
     def test_others_show_go(self) -> None:
@@ -472,7 +471,7 @@ class TestToggle:
             TaskState.READY,
             TaskState.PAUSED,
         ):
-            assert toggle_glyph(st) == "[>]"
+            assert toggle_glyph(st) == "»"
 
     def test_toggle_action_per_state(self) -> None:
         assert toggle_action(TaskState.READY) == "start"
@@ -484,13 +483,13 @@ class TestToggle:
 
 class TestButtonsRow:
     def test_ready_row(self) -> None:
-        assert render_buttons(TaskState.READY) == "[>] [R] [/] [=] [url] [fmt] [x]"
+        assert render_buttons(TaskState.READY) == "» | R | / | L | C | O | X"
 
     def test_downloading_row(self) -> None:
-        assert render_buttons(TaskState.DOWNLOADING) == "[P] [R] [/] [=] [url] [fmt] [x]"
+        assert render_buttons(TaskState.DOWNLOADING) == "P | R | / | L | C | O | X"
 
     def test_finished_paused_failed_rows(self) -> None:
-        expected = "[>] [R] [/] [=] [url] [fmt] [x]"
+        expected = "» | R | / | L | C | O | X"
         for st in (TaskState.FINISHED, TaskState.PAUSED, TaskState.FAILED):
             assert render_buttons(st) == expected
 
@@ -509,7 +508,7 @@ class TestButtonZones:
             "abort",
         ]
         for action, start, end in zones:
-            assert row[start:end] in ("[>]", "[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
+            assert row[start:end] in ("»", "R", "/", "L", "C", "O", "X")
         spans = sorted(zones, key=lambda z: z[1])
         for (_, _, e1), (_, s2, _) in zip(spans, spans[1:]):
             assert e1 <= s2
@@ -517,7 +516,7 @@ class TestButtonZones:
     def test_downloading_toggle_zone_is_pause(self) -> None:
         row = render_button_row(TaskState.DOWNLOADING)
         action, start, end = button_zones(TaskState.DOWNLOADING)[0]
-        assert (action, row[start:end]) == ("pause", "[P]")
+        assert (action, row[start:end]) == ("pause", "P")
 
 
 class TestNoop:
@@ -550,7 +549,7 @@ class TestCardLines:
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
         assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH}   0% · ready · [k9Xm2P80aL]"
-        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
+        assert l4 == f"{TUI_PREFIX}» | R | / | L | C | O | X"
 
     def test_pot_gate_l3_matrix(self) -> None:
         """게이트 L3 상태기계 — READY/대기/기동/진행."""
@@ -673,25 +672,20 @@ class TestCardSpans:
         assert {role for _, role in card_spans(t)[3]} == {"info", "value"}
 
 
-class TestTooltip:
-    def test_toggle_labels_by_action(self) -> None:
-        assert tooltip_for("start", "[>]") == "Start download"
-        assert tooltip_for("pause", "[P]") == "Pause download"
-        assert tooltip_for("play", "[>]") == "Play file"
-        assert tooltip_for("retry", "[>]") == "Retry download"
+class TestS4Labels:
+    """U-4b S-4 파이프 베어 — 툴팁 없이 라벨이 자명하다."""
 
-    def test_fixed_buttons(self) -> None:
-        assert tooltip_for("retry", "[R]") == "Retry failed items"
-        assert tooltip_for("folder", "[/]") == "Open folder"
-        assert tooltip_for("log", "[=]") == "Show log"
-        assert tooltip_for("copy", "[url]") == "Copy URL"
-        assert tooltip_for("options", "[fmt]") == "Choose format"
-        assert tooltip_for("select", "[lst]") == "Select entries"
-        assert tooltip_for("abort", "[x]") == "Remove"
+    def test_toggle_glyph(self) -> None:
+        assert toggle_glyph(TaskState.DOWNLOADING) == "P"
+        assert toggle_glyph(TaskState.READY) == "»"
 
-    def test_unknown_is_empty(self) -> None:
-        assert tooltip_for("nope", "[?]") == ""
-        assert tooltip_for("", "") == ""
+    def test_legend_is_ssot(self) -> None:
+        from minint.ui.task_card_text import BUTTON_LEGEND
+
+        assert BUTTON_LEGEND == "»:Go P:Pause R:Retry /:Folder L:Log C:Copy O:Format E:Pick S:Save X:Remove"
+
+    def test_pick_open_swaps_o_to_s(self) -> None:
+        assert render_buttons(TaskState.READY, True) == "» | R | / | L | C | S | X"
 
 
 class TestHoverSpans:
@@ -703,7 +697,7 @@ class TestHoverSpans:
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "options")
         spans = card_spans(t, idx)
         l4 = [s for s in spans[3] if s[0]]
-        assert ("[fmt]", "pick_sel") in l4
+        assert ("O", "pick_sel") in l4
         assert {role for _, role in l4} <= {"pick_sel", "info", "value"}
         lines = render_task_card(t)
         assert "".join(text for text, _ in spans[3]) == lines[3]
@@ -717,14 +711,14 @@ class TestHoverSpans:
         zones = batch_button_zones(_ST.READY)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
         spans = batch_card_spans(batch, members, idx)
-        assert ("[lst]", "pick_sel") in spans[3]
+        assert ("E", "pick_sel") in spans[3]
 
     def test_sav_toggle_labels_and_save_zone(self) -> None:
         from minint.core.task_model import TaskState as _ST
         from minint.ui.task_card_text import hit_button
 
         row = render_button_row(_ST.READY, True)
-        assert "[sav]" in row and "[fmt]" not in row
+        assert " | S | " in row and " | O | " not in row
         zones = button_zones(_ST.READY, True)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
         assert hit_button(_ST.READY, zones[idx][1], True) == "save"
@@ -738,11 +732,11 @@ class TestHoverSpans:
         sav = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
         abt = next(i for i, (a, _s, _e) in enumerate(zones) if a == "abort")
         spans = card_spans(t, None, True)
-        assert ("[sav]", "pick_sel") in spans[3]
+        assert ("S", "pick_sel") in spans[3]
         spans = card_spans(t, abt, True)
-        assert ("[x]", "error") in spans[3]
+        assert ("X", "error") in spans[3]
         spans = card_spans(t, sav, True)
-        assert ("[sav]", "pick_sel") in spans[3]
+        assert ("S", "pick_sel") in spans[3]
         lines = render_task_card(t, True)
         assert "".join(text for text, _ in spans[3]) == lines[3]
 
@@ -793,7 +787,7 @@ class TestBatchListCard:
     def test_l4_select_buttons(self) -> None:
         b = _list_batch()
         l4 = render_batch_card(b, [])[3]
-        assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [lst] [x]"
+        assert l4 == f"{TUI_PREFIX}» | R | / | L | C | E | X"
 
     def test_sav_label_and_zone(self) -> None:
         from minint.core.task_model import TaskState as _ST
@@ -801,16 +795,15 @@ class TestBatchListCard:
         b = _list_batch()
         lines = render_batch_card(b, [], True)
         l4 = lines[3]
-        assert "[sav]" in l4
-        assert "[lst]" not in l4
+        assert " | S | " in l4
+        assert " | E | " not in l4
         spans = batch_card_spans(b, [], None, True)
         for line, sp in zip(lines, spans):
             assert "".join(text for text, _ in sp) == line
         zones = batch_button_zones(_ST.READY, True)
         sav = next(z for z in zones if z[0] == "save")
-        assert l4[sav[1]:sav[2]] == "[sav]"
-        assert batch_hit(_ST.READY, sav[1] + 1, True) == "save"
-        assert tooltip_for("save", "[sav]") == "Save selection"
+        assert l4[sav[1]:sav[2]] == "S"
+        assert batch_hit(_ST.READY, sav[1], True) == "save"
         plain = batch_button_zones(_ST.READY, False)
         assert "save" not in [a for a, _s, _e in plain]
 

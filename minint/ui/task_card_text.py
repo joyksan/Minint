@@ -27,26 +27,32 @@ from minint.foundation.text_parser import cap_title
 from minint.ui.theme import KIND_ROLE
 
 BAR_WIDTH = 22
-BUTTON_GAP = " "
+BUTTON_SEP = " | "
+
+# 버튼 범례 SSOT (U-4d F키 행 하단 고정 라벨이 그대로 쓴다).
+# »는 primary(상태별 Start/Resume/Open/Retry)라 Go로, O/E는 단일/배치 picker로 갈린다.
+BUTTON_LEGEND = "»:Go P:Pause R:Retry /:Folder L:Log C:Copy O:Format E:Pick S:Save X:Remove"
 
 # 메시지 열 접두 — TUI 헤더(태그 8 + 슬롯 3) 공백幅. 카드 4줄 전부 이 열에
 # 맞춘다. 격자 오버레이가 슬롯 한가운데 선을 긋는데, 0열 시작이면 선을
 # 침범한다. 클릭 구간도 이 접두를 포함한 오프셋이다.
 TUI_PREFIX = " " * (TUI_HEADER_CHARS + TUI_COLUMN_GAP)
 
-# 4행 고정 슬롯: [토글] [R] [/] [=] [url] [fmt] [x] (단일 공백 구분)
-_FIXED_BUTTONS = ("[R]", "[/]", "[=]", "[url]", "[fmt]", "[x]")
+# 4행 고정 슬롯: primary(»/P) | R | / | L | C | O·E·S | X — " | " 구분.
+# O=포맷(단일) · E=선택(배치) · S=저장 확정(pick_open) — »/P 선례로 글자 교체.
+_FIXED_BUTTONS = ("R", "/", "L", "C", "O", "X")
 _BUTTON_ACTION = {
-    "[R]": "retry",
-    "[/]": "folder",
-    "[=]": "log",
-    "[url]": "copy",
-    "[fmt]": "options",
-    "[sav]": "save",
-    "[x]": "abort",
+    "R": "retry",
+    "/": "folder",
+    "L": "log",
+    "C": "copy",
+    "O": "options",
+    "E": "select",
+    "S": "save",
+    "X": "abort",
 }
 
-# 목록 kind — L1 거터 KIND + [lst] 버튼 + id 없는 L3 (다중다운로드 헤드).
+# 목록 kind — L1 거터 KIND + E 버튼 + id 없는 L3 (다중다운로드 헤드).
 _LIST_KINDS = frozenset({"playlist", "page", "txt"})
 
 
@@ -184,7 +190,7 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
 # [M4] 기지 종류 집합 — 외부는 variants 경로 (M5). "" (레거시 무종류) 포함.
 _KNOWN_KINDS = frozenset(KIND_ROLE) | {""}
 
-# 분석 단계 상태 — [fmt]가 실제로 동작하는 구간
+# 분석 단계 상태 — O가 실제로 동작하는 구간
 _FORMAT_LIVE_STATES = frozenset(
     {TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY}
 )
@@ -195,8 +201,8 @@ _RETRY_DEAD_STATES = frozenset(
 
 
 def toggle_glyph(state: TaskState) -> str:
-    """1슬롯 토글 글리프 — 다운로드 중에만 [P], 나머지는 [>]."""
-    return "[P]" if state == TaskState.DOWNLOADING else "[>]"
+    """1슬롯 primary 글리프 — 다운로드 중에만 P, 나머지는 » (입력 프롬프트 > 회피)."""
+    return "P" if state == TaskState.DOWNLOADING else "»"
 
 
 def toggle_action(state: TaskState) -> str:
@@ -211,14 +217,14 @@ def toggle_action(state: TaskState) -> str:
 
 
 def _single_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
-    """5슬롯은 표가 열려 있으면 [sav](저장), 닫혀 있으면 [fmt](포맷)."""
-    fifth = "[sav]" if pick_open else "[fmt]"
-    return (toggle_glyph(state), "[R]", "[/]", "[=]", "[url]", fifth, "[x]")
+    """5슬롯은 표가 열려 있으면 S(저장), 닫혀 있으면 O(포맷)."""
+    fifth = "S" if pick_open else "O"
+    return (toggle_glyph(state), "R", "/", "L", "C", fifth, "X")
 
 
 def render_buttons(state: TaskState, pick_open: bool = False) -> str:
-    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, 단일 공백 구분 (접두 없음)."""
-    return BUTTON_GAP.join(_single_labels(state, pick_open))
+    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, " | " 구분 (접두 없음)."""
+    return BUTTON_SEP.join(_single_labels(state, pick_open))
 
 
 def render_button_row(state: TaskState, pick_open: bool = False) -> str:
@@ -230,22 +236,22 @@ def button_zones(state: TaskState, pick_open: bool = False) -> tuple[tuple[str, 
     """4행 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장.
 
     콘솔 행(접두 포함) 기준 오프셋이다. positionInBlock과 직결된다.
+    [U-4b] 문자열 역탐색(row.index) 대신 조판 산술 — 단일문자 슬롯은
+    앞 슬롯 글자와 겹쳐 index가 엉뚱한 곳을 찌른다.
     """
-    row = render_button_row(state, pick_open)
     labels = _single_labels(state, pick_open)
     actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in labels[1:]))
     zones = []
-    pos = 0
+    pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
-        start = row.index(label, pos)
-        zones.append((action, start, start + len(label)))
-        pos = start + len(label)
+        zones.append((action, pos, pos + len(label)))
+        pos += len(label) + len(BUTTON_SEP)
     return tuple(zones)
 
 
 def _button_role(action: str, hovered: bool, pick_open: bool = False) -> str:
-    """버튼 텍스트 역할 — 배경 없이 전경만. 호버는 [x]만 빨강(error),
-    나머지는 민트(pick_sel). 열린 표의 [sav]는 평시에도 민트다."""
+    """버튼 텍스트 역할 — 배경 없이 전경만. 호버는 X만 빨강(error),
+    나머지는 민트(pick_sel). 열린 표의 S는 평시에도 민트다."""
     if hovered:
         return "error" if action == "abort" else "pick_sel"
     if pick_open and action == "save":
@@ -264,50 +270,6 @@ def _hit(
         if start <= offset < end:
             return action
     return None
-
-
-# 호버 영문 툴팁 — (액션, 라벨). 토글 1슬롯은 액션으로 갈린다
-# ([>] retry=재시도 시작 vs [R] retry=실패분 재시도).
-_TOGGLE_TIPS = {
-    "start": "Start download",
-    "pause": "Pause download",
-    "play": "Play file",
-    "retry": "Retry download",
-}
-_BUTTON_TIPS = {
-    "[R]": "Retry failed items",
-    "[/]": "Open folder",
-    "[=]": "Show log",
-    "[url]": "Copy URL",
-    "[fmt]": "Choose format",
-    "[lst]": "Select entries",
-    "[sav]": "Save selection",
-    "[x]": "Remove",
-}
-_ACTION_TIPS = {
-    "start": "Start download",
-    "pause": "Pause download",
-    "play": "Play file",
-    "retry": "Retry",
-    "folder": "Open folder",
-    "log": "Show log",
-    "copy": "Copy URL",
-    "options": "Choose format",
-    "select": "Select entries",
-    "save": "Save selection",
-    "abort": "Remove",
-}
-
-
-def tooltip_for(action: str, label: str = "") -> str:
-    """호버 영문 툴팁 — 라벨 모르면 액션으로, 둘 다 모르면 빈 문자열."""
-    if label in ("[>]", "[P]"):
-        return _TOGGLE_TIPS.get(action, "")
-    if label in _BUTTON_TIPS:
-        return _BUTTON_TIPS[label]
-    return _ACTION_TIPS.get(action, "")
-
-
 
 
 def noop_actions(state: TaskState) -> frozenset[str]:
@@ -905,7 +867,7 @@ def render_task_card(task: DownloadTask, pick_open: bool = False) -> tuple[str, 
 
     1행은 거터 태그 + 제목, 2~4행은 공백 continuation — 분석 facet과
     같은 규격이라 격자·x좌표가 어긋나지 않는다.
-    pick_open이면 4행 5슬롯이 [fmt] 대신 [sav]다.
+    pick_open이면 4행 5슬롯이 O 대신 S다.
     """
     header, _role = _header(task)
     return (
@@ -957,8 +919,8 @@ def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bo
     [W-6] lines를 받으면 재조판 생략 — 틱당 이중 렌더 제거용.
 
     hover_index: 호버 중인 4행 버튼 슬롯 번호 — 해당 구간만 전경
-    하이라이트 (텍스트 불변, join 일치 유지). [x]는 빨강(error).
-    pick_open: 표가 열려 있으면 [sav] 슬롯을 평시 민트로 둔다.
+    하이라이트 (텍스트 불변, join 일치 유지). X는 빨강(error).
+    pick_open: 표가 열려 있으면 S 슬롯을 평시 민트로 둔다.
     """
     st = task.state
     if lines is None:
@@ -972,7 +934,7 @@ def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bo
     spans_l4 = [(TUI_PREFIX, "value")]
     for i, (action, start, end) in enumerate(zones):
         if i:
-            spans_l4.append((BUTTON_GAP, "value"))
+            spans_l4.append((BUTTON_SEP, "value"))
         spans_l4.append((l4[start:end], _button_role(action, i == hover_index, pick_open)))
 
     l2_spans = [(TUI_PREFIX, "value")] + [s for s in spans_l2 if s[0]]

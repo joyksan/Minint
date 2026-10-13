@@ -1,4 +1,4 @@
-"""다운로드 중 목록 열기 보존 — 틱이 [sav]를 덮지 않고, ESC는 표 취소."""
+"""다운로드 중 목록 열기 보존 — 틱이 S를 덮지 않고, ESC는 표 취소."""
 
 import pytest
 
@@ -73,7 +73,7 @@ class TestTickPreservesPick:
         l4 = next(
             e for e in win.console._buffer
             if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert "[sav]" in l4["msg"]
+        assert " | S | " in l4["msg"]
 
         tick = LogEvent(msg="downloading...", pct=55.0, speed="3.0M/s",
                         is_progress=True)
@@ -85,7 +85,7 @@ class TestTickPreservesPick:
         l4 = next(
             e for e in win.console._buffer
             if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert "[sav]" in l4["msg"], "틱이 [sav]를 [lst]로 덮으면 클릭이 죽는다"
+        assert " | S | " in l4["msg"], "틱이 S를 E로 덮으면 클릭이 죽는다"
 
     def test_done_absorb_keeps_sav(self, win, qapp) -> None:
         from minint.foundation.diagnostics.log_event import LogEvent
@@ -102,7 +102,7 @@ class TestTickPreservesPick:
         l4 = next(
             e for e in win.console._buffer
             if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert "[sav]" in l4["msg"]
+        assert " | S | " in l4["msg"]
 
 
 class TestEscPickFirst:

@@ -1,9 +1,9 @@
 ### test_task_card_click.py - 카드 4행 버튼 클릭 배선 단위 테스트
-"""Slice 3: 4행 ASCII 버튼 클릭 → (task_id, action) 판정·배송.
+"""Slice 3: 4행 S-4 버튼 클릭 → (task_id, action) 판정·배송.
 
 - `hit_button()`: 문자 오프셋 → 액션 순수 판정.
-- 실제 `mousePressEvent` 체인: 카드 시드 → [url] 명중 클릭 → copy 배송,
-  간격 클릭 무반응, 무반응 액션 조용히 삼킴.
+- 실제 `mousePressEvent` 체인: 카드 시드 → C 명중 클릭 → copy 배송,
+  구분자 클릭 무반응, 무반응 액션 조용히 삼킴.
 """
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ class TestClickChain:
             calls: list = []
             _fake_win(te, task, calls)
             row = render_button_row(task.state)
-            _click(te, row.index("[url]") + 1, row)
+            _click(te, row.index("C") + 1, row)
             assert calls == [("copy", task.task_id)]
         finally:
             _close_te(te)
@@ -170,7 +170,7 @@ class TestClickChain:
             calls: list = []
             _fake_win(te, task, calls)
             row = render_button_row(task.state)
-            _click(te, row.index("] [") + 1, row)
+            _click(te, row.index("|"), row)
             assert calls == []
         finally:
             _close_te(te)
@@ -189,7 +189,7 @@ class TestClickChain:
             while block.isValid() and block.text() != row:
                 block = block.next()
             cursor = QTextCursor(block)
-            cursor.setPosition(block.position() + row.index("[R]") + 1)
+            cursor.setPosition(block.position() + row.index("R") + 1)
             consumed = MainWindow._on_task_card_click(
                 fake, te.cursorRect(cursor).center()
             )
@@ -239,7 +239,7 @@ class TestBatchClickChain:
                 fake, pos
             )
             row = render_batch_button_row(TaskState.DOWNLOADING)
-            _click(te, row.index("[lst]") + 1, row)
+            _click(te, row.index("E") + 1, row)
             assert calls == [("select", batch.batch_id)]
         finally:
             _close_te(te)
@@ -266,7 +266,7 @@ class TestBatchClickChain:
                 fake, pos
             )
             row = render_batch_button_row(TaskState.DOWNLOADING)
-            _click(te, row.index("] [") + 1, row)
+            _click(te, row.index("|"), row)
             assert calls == []
         finally:
             _close_te(te)
@@ -327,50 +327,39 @@ def _seeded_hover_te(task: DownloadTask, qapp):
 
 
 class TestHoverChain:
-    def test_fmt_hover_shows_tooltip_and_highlight(self, qapp) -> None:
-        from PySide6.QtWidgets import QToolTip
-
+    def test_o_hover_highlights_without_tooltip(self, qapp) -> None:
+        # [U-4b] 툴팁 폐지 — hover는 하이라이트만 남는다.
         task = _task()
         te, console = _seeded_hover_te(task, qapp)
         try:
             _fake_hover_win(te, task, console)
             row = render_button_row(task.state)
-            _hover(te, row.index("[fmt]") + 1, row)
-            assert QToolTip.text() == "Choose format"
+            _hover(te, row.index("O") + 1, row)
             l4 = next(
                 e for e in console._buffer
                 if e.get("component_id") == f"card_{task.task_id}#l4"
             )
-            assert ("[fmt]", "pick_sel") in l4["spans"]
+            assert ("O", "pick_sel") in l4["spans"]
         finally:
-            from PySide6.QtWidgets import QToolTip as _QTT
-
-            _QTT.hideText()
             _close_te(te)
 
     def test_gap_hover_clears(self, qapp) -> None:
-        from PySide6.QtWidgets import QToolTip
-
         task = _task()
         te, console = _seeded_hover_te(task, qapp)
         try:
             fake = _fake_hover_win(te, task, console)
             row = render_button_row(task.state)
-            _hover(te, row.index("[fmt]") + 1, row)
-            assert QToolTip.text() == "Choose format"
+            _hover(te, row.index("O") + 1, row)
             assert fake._hover_key is not None
-            _hover(te, row.index("] [") + 1, row)
+            _hover(te, row.index("|"), row)
             assert fake._hover_key is None
             l4 = next(
                 e for e in console._buffer
                 if e.get("component_id") == f"card_{task.task_id}#l4"
             )
-            assert ("[fmt]", "info") in l4["spans"]
+            assert ("O", "info") in l4["spans"]
             assert all(role != "pick_sel" for _, role in l4["spans"])
         finally:
-            from PySide6.QtWidgets import QToolTip as _QTT
-
-            _QTT.hideText()
             _close_te(te)
 
 
@@ -380,5 +369,5 @@ class TestListClickChain:
         zones = button_zones(task.state)
         assert "select" not in [a for a, _s, _e in zones]
         row = render_button_row(task.state)
-        assert "[lst]" not in row
-        assert "[fmt]" in row
+        assert "E" not in row.split("|")
+        assert "O" in row

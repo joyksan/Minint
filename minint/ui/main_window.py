@@ -1274,14 +1274,12 @@ class MainWindow(QMainWindow):
             pass
 
     def _on_task_hover(self, pos) -> bool:
-        """카드 4행 호버 — 하이라이트+영문 툴팁. 구역 안이면 True.
+        """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True.
 
         클릭 판정과 같은 구조 판독(userData+오프셋)이라 파싱이 없다.
         같은 구역이면 재도색·재표시 없이 True만 돌린다.
         """
         try:
-            from PySide6.QtWidgets import QToolTip
-
             from minint.ui.task_card_batch import (
                 batch_button_zones,
                 batch_visual_state,
@@ -1296,7 +1294,6 @@ class MainWindow(QMainWindow):
             from minint.ui.task_card_text import (
                 button_zones,
                 render_button_row,
-                tooltip_for,
             )
 
             te = self.te_concise
@@ -1348,7 +1345,7 @@ class MainWindow(QMainWindow):
                 _clear_hover()
             if hit is None:
                 return False
-            cid, index, action, label = hit
+            cid, index, _action, _label = hit
             self._hover_key = key
             bid = batch_id_from_slot(cid)
             if bid is not None:
@@ -1370,9 +1367,7 @@ class MainWindow(QMainWindow):
                         self.console, task, hover_index=index,
                         pick_open=_to,
                     )
-            tip = tooltip_for(action, label)
-            if tip:
-                QToolTip.showText(te.mapToGlobal(pos), tip, te)
+            # [U-4b] 카드 툴팁 폐지 — S-4 라벨이 자명하다. hover 하이라이트만 유지.
             return True
         except Exception:  # noqa: BLE001 — 호버 판정 실패는 무반응
             return False

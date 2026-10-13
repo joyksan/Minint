@@ -6,16 +6,16 @@
 """
 from __future__ import annotations
 
+from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     _log_pct,
     _log_speed,
     bar_spans,
 )
-from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.task_card_text import (
     BAR_WIDTH,
-    BUTTON_GAP,
+    BUTTON_SEP,
     TUI_PREFIX,
     _button_role,
     _hit,
@@ -28,20 +28,18 @@ from minint.ui.task_card_text import (
 
 # ── 배치 카드 (부모 1장) ──────────────────────────────────────
 # L1: 묶음 제목만 · L2: ▪ n/m · fin s fail f | 현재 제목(고정열)
-# L3: 바 + 상태어 · L4: 배치 버튼 ([fmt] 대신 [lst])
-
-_BATCH_SIXTH = ("[lst]", "select")
+# L3: 바 + 상태어 · L4: 배치 버튼 (O 대신 E)
 
 
 def _batch_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
-    """6슬롯은 표가 열려 있으면 [sav](저장), 닫혀 있으면 [lst](선택)."""
-    sixth = "[sav]" if pick_open else "[lst]"
-    return (toggle_glyph(bstate), "[R]", "[/]", "[=]", "[url]", sixth, "[x]")
+    """6슬롯은 표가 열려 있으면 S(저장), 닫혀 있으면 E(선택)."""
+    sixth = "S" if pick_open else "E"
+    return (toggle_glyph(bstate), "R", "/", "L", "C", sixth, "X")
 
 
 def render_batch_buttons(bstate: TaskState, pick_open: bool = False) -> str:
     """배치 4행 버튼 문자열 (접두 없음)."""
-    return BUTTON_GAP.join(_batch_labels(bstate, pick_open))
+    return BUTTON_SEP.join(_batch_labels(bstate, pick_open))
 
 
 def render_batch_button_row(bstate: TaskState, pick_open: bool = False) -> str:
@@ -50,7 +48,7 @@ def render_batch_button_row(bstate: TaskState, pick_open: bool = False) -> str:
 
 
 def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """배치 4행 클릭 구간 — 접두 포함 오프셋."""
+    """배치 4행 클릭 구간 — 접두 포함 오프셋 (U-4b 조판 산술)."""
     labels = _batch_labels(bstate, pick_open)
     actions = (
         toggle_action(bstate),
@@ -61,13 +59,11 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
         "save" if pick_open else "select",
         "abort",
     )
-    row = TUI_PREFIX + BUTTON_GAP.join(labels)
     zones = []
-    pos = 0
+    pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
-        start = row.index(label, pos)
-        zones.append((action, start, start + len(label)))
-        pos = start + len(label)
+        zones.append((action, pos, pos + len(label)))
+        pos += len(label) + len(BUTTON_SEP)
     return tuple(zones)
 
 
@@ -209,7 +205,10 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
         lines = render_batch_card(batch, members, pick_open)
     bstate = batch_visual_state(members)
     try:
-        from minint.foundation.diagnostics.log_emitter_service import tag_display, tag_role
+        from minint.foundation.diagnostics.log_emitter_service import (
+            tag_display,
+            tag_role,
+        )
 
         _disp = tag_display(getattr(batch, "platform", "") or "")
     except Exception:  # noqa: BLE001 — 플랫폼 실패 시 공백 거터
@@ -252,7 +251,7 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
     row = lines[3]
     for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
         if i:
-            spans_l4.append((BUTTON_GAP, "value"))
+            spans_l4.append((BUTTON_SEP, "value"))
         spans_l4.append((row[start:end], _button_role(action, i == hover_index, pick_open)))
     return (
         spans_l1,

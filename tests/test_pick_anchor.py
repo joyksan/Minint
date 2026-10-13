@@ -1,7 +1,7 @@
 ### test_pick_anchor.py - 포맷 표 카드 앵커 배치 + 카드 목록 우선 + 중복 제거
 """사진 제보 3종 수정 회귀 테스트.
 
-- 카드 [fmt] 표는 해당 카드 4행 바로 아래에 끼운다 (끝 append 금지).
+- 카드 O 표는 해당 카드 4행 바로 아래에 끼운다 (끝 append 금지).
   아래 카드들은 밀려나고 덮어쓰지 않는다.
 - 태스크가 포맷 목록을 들고 있으면 전역 세대와 무관하게 재분석 없이 연다.
 - youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다.
@@ -86,7 +86,7 @@ class TestInsertAfterComponent:
                 component_id="pick-test",
             ) is True
             doc = te.toPlainText()
-            ia = doc.index("[fmt] [x]", doc.index("A"))
+            ia = doc.index("O | X", doc.index("A"))
             im = doc.index("PICK MARKER")
             ib = doc.index("B", im)
             assert ia < im < ib
@@ -123,7 +123,7 @@ class TestPickOpensUnderCard:
             win._show_pick_menu({"variants": ta.variants})
             qapp.processEvents()
             doc = win.console.te.toPlainText()
-            ia = doc.index("[sav] [x]")
+            ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
             assert ia < im < ib
@@ -265,7 +265,7 @@ class TestPlaylistCard:
         assert "PL Title" in text
         assert "analyzing" not in text
         assert "PLAYLIST" in text
-        assert "[lst]" in text
+        assert " | E | X" in text
 
     def test_page_creates_batch_with_tab(self, win, qapp) -> None:
         url = "https://www.youtube.com/@nbuna/videos"
@@ -509,7 +509,7 @@ class TestPickTargetsSurviveOpen:
             ctrl = win._format_picker_controller
             assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
             doc = win.console.te.toPlainText()
-            ia = doc.index("[sav] [x]")
+            ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
             assert ia < im < ib
@@ -791,20 +791,20 @@ class TestSavToggle:
         win.base_anim_url = batch.source_url
         win.extracted_data = {"info": {}, "expanded": {}}
         try:
-            assert "[lst]" in win.console.te.toPlainText()
+            assert "E | X" in win.console.te.toPlainText()
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            assert "[sav]" in win.console.te.toPlainText()
+            assert "S | X" in win.console.te.toPlainText()
             ctrl = win._format_picker_controller
             ctrl.toggle_index(1)
-            # [sav] 클릭 = 저장 확정.
+            # S 클릭 = 저장 확정.
             win._on_batch_action("save", bid)
             qapp.processEvents()
             assert win._format_picker_controller is None
             assert batch.selected == [url1]
             text = win.console.te.toPlainText()
-            assert "[lst]" in text
-            assert "[sav]" not in text
+            assert "E | X" in text
+            assert "S | X" not in text
             assert "1 selected" in text
         finally:
             win._close_pick()
