@@ -19,7 +19,6 @@ P3-5에서 commit 정리를 "자기 호출이 만든 컴포넌트만"으로 좁�
 두 호출이 **같은 컴포넌트**(node)를 다룬다면 여전히 겹친다.
 같은 경로를 쓰는 두 작업자가 있으면 정리 규칙으로는 못 막는다.
 """
-import ast
 import threading
 import time
 from pathlib import Path
@@ -40,19 +39,17 @@ class TestLockIsProcessWide:
             assert plock.is_busy() is True
         assert plock.is_busy() is False
 
-    def test_is_busy_has_no_side_effect(self):
-        """술어가 로그를 남기면 호출자가 재시도 횟수를 예측할 수 없다."""
-        tree = ast.parse(Path(plock.__file__).read_text(encoding="utf-8"))
-        for fn in tree.body:
-            if isinstance(fn, ast.FunctionDef) and fn.name == "is_busy":
-                called = [
-                    n.func.id
-                    for n in ast.walk(fn)
-                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                ]
-                assert "raw" not in called, "is_busy()가 로그를 남긴다 — 순수 술어야 한다"
-                return
-        raise AssertionError("is_busy를 찾지 못했다")
+    def test_is_busy_has_no_side_effect(self, monkeypatch):
+        """[행위] 순수 술어다 — 호출해도 로그가 남지 않는다."""
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+        seen = []
+        monkeypatch.setattr(
+            raw_log, "raw", lambda *a, **k: seen.append((a, k)))
+        assert plock.is_busy() is False
+        with plock.provisioning_lock():
+            assert plock.is_busy() is True
+        assert seen == [], f"is_busy()가 로그를 남긴다: {seen!r}"
 
 
 class TestMutualExclusion:
@@ -116,61 +113,48 @@ class TestMutualExclusion:
 class TestEveryEntryPointIsLocked:
     """[핵심] 수급 진입점 **여러 곳 모두** 잠근다 — 하나만 잠그면 겹친다."""
 
-    def test_ensure_all_takes_the_lock(self):
-        import inspect
-
+    def _inside_lock_spy(self, monkeypatch):
+        """resolve를 가로채 잠금 안 여부를 기록한다 — 계획 없음(무부작용)."""
         from minint.infra.provisioning.installer import ProvisioningManager
 
-        src = inspect.getsource(ProvisioningManager.ensure_all)
-        assert "provisioning_lock" in src, (
-            "ensure_all이 잠금을 타지 않는다 — UpdateWorker 경로가 그대로 돌다"
-        )
+        inside = []
 
-    def test_single_component_bridge_takes_the_lock(self):
-        import inspect
+        async def spy(self, *a, **kw):
+            inside.append(plock.is_busy())
+            return []
 
+        monkeypatch.setattr(ProvisioningManager, "resolve", spy)
+        return inside
+
+    def test_single_component_bridge_takes_the_lock(self, monkeypatch):
+        """[행위] heal 경로도 잠금 안에서 판정한다 — UpdateWorker와 겹치지 않게."""
         from minint.infra.provisioning import bridge
 
-        src = inspect.getsource(bridge.provision_component_sync)
-        assert "provisioning_lock" in src, (
-            "provision_component_sync가 잠금을 타지 않는다 — heal 경로가 "
-            "UpdateWorker와 겹친다 (실측 재현됨)"
+        inside = self._inside_lock_spy(monkeypatch)
+        res = bridge.provision_component_sync("node", log_func=lambda *a, **k: None)
+        assert res is None, "계획 없음 — 앞선 호출이 복구했거나 이미 최신이다"
+        assert inside == [True], (
+            f"잠금 밖에서 판정했다: {inside} — 다운로드가 동시 실행될 수 있다"
         )
 
-    def test_provision_all_sync_reaches_the_lock(self):
-        """[실측으로 정정한 단언]
-
-        첫 시도는 `provision_all_sync`가 `provisioning_lock`를 **직접**
-        가져야 한다고 요구했다. 그런데 이 함수는 `ensure_all()`을 호출하고,
-        그 안에 잠금이 있다 — 즉 **간접적으로 보호된다.** 잠금을 직접
-        요구하면 올바른 코드도 실패한다.
-        """
-        import inspect
-
+    def test_provision_all_sync_reaches_the_lock(self, monkeypatch):
+        """[행위] 전체 수급은 잠금 있는 경로(ensure_all→resolve)를 거친다."""
         from minint.infra.provisioning import bridge
 
-        src = inspect.getsource(bridge.provision_all_sync)
-        assert "ensure_all" in src, (
-            "provision_all_sync가 잠금 있는 경로(ensure_all)를 거치지 않는다"
+        inside = self._inside_lock_spy(monkeypatch)
+        assert bridge.provision_all_sync(log_func=lambda *a, **k: None) == []
+        assert inside and all(inside), (
+            f"잠금 있는 경로를 거치지 않는다: {inside}"
         )
 
-    def test_resolve_all_sync_takes_the_lock(self):
-        """[실제 구멍] `resolve_all_sync`는 잠금을 탄다.
-
-        `ensure_all`을 거치지 않고 `mgr.resolve()`를 직접 호출한다.
-        resolve는 "무엇이 필요한가"만 판정하지만 `ProvisioningManifest.save`
-        경로와 겹칠 수 있고, 가장 중요한 것은 **앞선 수급이 끝나길
-        기다리지 않고** 같은 시점에 판정한다는 점이다. 대기한 뒤 판정해야
-        앞선 호출의 결과를 반영한다.
-        """
-        import inspect
-
+    def test_resolve_all_sync_takes_the_lock(self, monkeypatch):
+        """[행위] 판정도 잠금을 탄다 — 앞선 수급과 동시에 판정하면 안 된다."""
         from minint.infra.provisioning import bridge
 
-        src = inspect.getsource(bridge.resolve_all_sync)
-        assert "provisioning_lock" in src, (
-            "resolve_all_sync가 잠금을 타지 않는다 — 앞선 수급과 "
-            "동시에 판정한다"
+        inside = self._inside_lock_spy(monkeypatch)
+        assert bridge.resolve_all_sync() == []
+        assert inside == [True], (
+            f"잠금 밖에서 판정했다: {inside} — 앞선 수급 결과를 반영 못 한다"
         )
 
     def test_resolve_runs_inside_the_lock(self):
