@@ -232,8 +232,9 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
 - [x] **X-4** Read 잔류 (완료, 실체분만): `format_log_line` spec 인자 삭제.
   ConsoleEntry(부재)·nested hoist(지칭불명)·GateState(응집 유지)는 moot/keep으로 종결.
-- [ ] **X-5** Perf 잔류: reap/probe 워커행, verify 워커행, P-7 원라이너.
-  P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트.
+- [x] **X-5** Perf 잔류 (완료, 실측 moot): verify 0ms·reap 36ms(종료시不可視).
+  P-7 one-liner 인용 루프는 E-3에서 삭제済. 워커행 이관할 프로파일 근거 없음.
+  P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트 (유지).
 - [ ] **X-6** 문서 100+ 재작성 + SSOT 링크화 + 최종 채점 (목표: 전축 90+).
 
 ## Phase R — 사이트·미디어 확장성 재설계 (전면 rewrite, 릴리스 전)
