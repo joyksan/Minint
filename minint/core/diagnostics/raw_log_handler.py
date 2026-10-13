@@ -35,8 +35,15 @@ LAYER_PREFIX_MAP: dict[str, str] = {
 }
 
 
+_CALLER_CACHE: dict = {}
+
+
 def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
-    """[v4.0.0 Plan 11] 호출자 프레임을 역추적하여 (layer, module)을 자동 감지한다."""
+    """[v4.0.0 Plan 11] 호출자 프레임을 역추적하여 (layer, module)을 자동 감지한다.
+
+    [W-10/P-5] f_code 캐시 — 판정은 코드 객체에만 의존하므로 한 번 본
+    호출처는 dict 1회로 끝난다. 호출처는 정적 코드 위치라 무한 증가 없다.
+    """
     try:
         cur_file = os.path.abspath(__file__)
         for depth in range(1, max_depth):
@@ -44,7 +51,11 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
                 frame = sys._getframe(depth)
             except ValueError:
                 break
-            filename = frame.f_code.co_filename
+            code = frame.f_code
+            hit = _CALLER_CACHE.get(code)
+            if hit is not None:
+                return hit
+            filename = code.co_filename
             # raw_log_handler.py 내부 호출은 건너뜀
             if os.path.abspath(filename) == cur_file:
                 continue
@@ -57,7 +68,9 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
                 layer = LAYER_PREFIX_MAP.get(layer_key, "EXT")
                 raw_mod = parts[-1]
                 module = sanitize_module_name(raw_mod)
-                return layer, module
+                res = (layer, module)
+                _CALLER_CACHE[code] = res
+                return res
 
             # 2. 파일 경로 기반 검사 (직접 실행이나 __main__인 경우)
             norm_path = os.path.normpath(filename).replace("\\", "/")
@@ -69,13 +82,18 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
                 layer = LAYER_PREFIX_MAP.get(layer_key, "EXT")
                 base_file = os.path.splitext(parts[-1])[0]
                 module = sanitize_module_name(base_file)
-                return layer, module
+                res = (layer, module)
+                _CALLER_CACHE[code] = res
+                return res
 
             # minint 외부(예: main.py, scripts, tests) 호출
             base_file = os.path.splitext(os.path.basename(filename))[0]
             if base_file == "main":
-                return "UI", "main"
-            return "EXT", sanitize_module_name(base_file)
+                res = ("UI", "main")
+            else:
+                res = ("EXT", sanitize_module_name(base_file))
+            _CALLER_CACHE[code] = res
+            return res
     except Exception:  # noqa: BLE001, S110 — 호출 프레임 역추적 실패 시 안전 폴백
         pass
     return "EXT", "-"

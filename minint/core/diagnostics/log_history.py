@@ -15,16 +15,44 @@ import threading
 
 KEEP_DAYS = 30
 _LOCK = threading.Lock()
+# [W-10/P-5] 일자별 상주 핸들 (line-buffered) — 건당 open/makedirs 제거.
+_HANDLE: dict = {"day": "", "file": None}
+
+
+def _handle_for(day: str):
+    """해당 일자 핸들 — 날짜 바뀌면 교체한다. 실패 시 None."""
+    try:
+        if _HANDLE.get("day") == day and _HANDLE.get("file") is not None:
+            return _HANDLE["file"]
+        _close_handle()
+        from minint.core import config
+
+        path = os.path.join(config.LOG_DIR, f"minint_{day}.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        _f = open(  # noqa: SIM115 — 일자 상주 핸들 (session_end가 닫는다)
+            path, "a", encoding="utf-8", buffering=1)
+        _HANDLE["day"] = day
+        _HANDLE["file"] = _f
+        return _f
+    except Exception:  # noqa: BLE001 — 핸들 실패 시 호출부가 스킵
+        return None
+
+
+def _close_handle() -> None:
+    try:
+        _f = _HANDLE.get("file")
+        _HANDLE["file"] = None
+        _HANDLE["day"] = ""
+        if _f is not None:
+            _f.close()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
 
 def _now():
     # 로그 타임스탬프는 로컬 타임존 aware로 — naive와 포맷 출력은 동일하고,
     # DST 경계 등에서 파일명/정리 cutoff 비교가 모호해지는 것을 방지한다.
     # (dialogs.py의 파일명 미리보기와 동일한 패턴)
     return datetime.datetime.now().astimezone()
-
-def _log_path(now):
-    from minint.core import config
-    return os.path.join(config.LOG_DIR, f"minint_{now:%Y-%m-%d}.log")
 
 def log(msg, level="INFO", **kwargs):
     """한 건(다중 줄 허용)을 오늘 히스토리 파일에 타임스탬프로 기록."""
@@ -36,10 +64,10 @@ def log(msg, level="INFO", **kwargs):
             if l.strip()
         ] or [""]
         with _LOCK:
-            path = _log_path(now)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "a", encoding="utf-8") as f:
-                f.writelines(f"[{now:%Y-%m-%d %H:%M:%S}] [{level:<5}] {l}\n" for l in lines)
+            _f = _handle_for(f"{now:%Y-%m-%d}")
+            if _f is None:
+                return
+            _f.writelines(f"[{now:%Y-%m-%d %H:%M:%S}] [{level:<5}] {l}\n" for l in lines)
     except Exception:  # noqa: BLE001, S110 — 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
         pass  # 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
 
@@ -59,6 +87,14 @@ def session_begin(app_name, app_version):
 def session_end():
     """실행 세션 종료 마커 기록."""
     log("===== 세션 종료 =====", "BOOT")
+    with _LOCK:
+        try:
+            _f = _HANDLE.get("file")
+            if _f is not None:
+                _f.flush()
+        except Exception:  # noqa: BLE001, S110 — 플러시 실패 무시
+            pass
+        _close_handle()
 
 def exception(tag, t=None, v=None, tb=None):
     """미처리 예외 전체 트레이스백 기록. 인자 없이 except 블록 내에서도 호출 가능."""
