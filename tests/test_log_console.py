@@ -257,7 +257,10 @@ class TestTagVocabulary:
 
     def test_main_is_blank(self):
         """MAIN 블랭크화 — 시스템 고지는 태그 없이."""
-        from minint.foundation.diagnostics.log_emitter_service import tag_display, tag_role
+        from minint.foundation.diagnostics.log_emitter_service import (
+            tag_display,
+            tag_role,
+        )
         assert tag_display("MAIN") == ""
         assert tag_role("MAIN") is None
 
@@ -346,14 +349,14 @@ class TestProgressLineSpansPreservation:
             ("YOUTUBE ", "tag_youtube"),
             ("━━━━", "bar_filled"),
             ("╸", "bar_head"),
-            ("┈┈┈┈┈┈┈┈┈┈┈", "bar_empty"),
+            ("━━━━━━━━━━━", "bar_empty"),
             (" ·  28% ·   3.2M/s · title.mp4", "value"),
         ]
         verdict = {"tag": "tag_youtube", "is_error": False}
 
         # 1. 진행률 등록 (첫 틱)
         console.append(
-            "YOUTUBE ━━━━╸┈┈┈┈┈┈┈┈┈┈┈ ·  28% ·   3.2M/s · title.mp4",
+            "YOUTUBE ━━━━╸━━━━━━━━━━━ ·  28% ·   3.2M/s · title.mp4",
             component_id="dl_task_1",
             is_progress=True,
             spans=spans,
@@ -370,11 +373,11 @@ class TestProgressLineSpansPreservation:
             ("YOUTUBE ", "tag_youtube"),
             ("━━━━━━━", "bar_filled"),
             ("╸", "bar_head"),
-            ("┈┈┈┈┈┈┈┈", "bar_empty"),
+            ("━━━━━━━━", "bar_empty"),
             (" ·  50% ·   4.5M/s · title.mp4", "value"),
         ]
         console.append(
-            "YOUTUBE ━━━━━━━╸┈┈┈┈┈┈┈┈ ·  50% ·   4.5M/s · title.mp4",
+            "YOUTUBE ━━━━━━━╸━━━━━━━━ ·  50% ·   4.5M/s · title.mp4",
             component_id="dl_task_1",
             is_progress=True,
             spans=spans_updated,
@@ -413,17 +416,17 @@ class TestProgressLineSpansPreservation:
             ("YOUTUBE ", "tag_youtube"),
             ("━━━━", "bar_filled"),
             ("╸", "bar_head"),
-            ("┈┈┈┈┈┈┈┈┈┈┈", "bar_empty"),
+            ("━━━━━━━━━━━", "bar_empty"),
             (" ·  28%", "value"),
         ]
-        line = "YOUTUBE ━━━━╸┈┈┈┈┈┈┈┈┈┈┈ ·  28%"
+        line = "YOUTUBE ━━━━╸━━━━━━━━━━━ ·  28%"
         segs = _line_segments(line, is_error=False, is_status=False, verdict=None, spans=spans)
 
         assert segs == [
             ("YOUTUBE ", LOG_COLOR_TAG_YOUTUBE),
             ("━━━━", LOG_COLOR_BAR_FILLED),
             ("╸", LOG_COLOR_BAR_HEAD),
-            ("┈┈┈┈┈┈┈┈┈┈┈", LOG_COLOR_BAR_EMPTY),
+            ("━━━━━━━━━━━", LOG_COLOR_BAR_EMPTY),
             (" ·  28%", LOG_COLOR_VALUE),
         ]
         # 민트 헤드 색상이 정확히 #00D8B4 인지 검증

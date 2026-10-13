@@ -259,26 +259,32 @@ def _log_speed(speed):
     return s.rjust(8) if len(s) <= 8 else s
 
 
-def bar_spans(bar_frac, width=16) -> tuple:
-    """바 구간 토큰 분해 — 조립자가 아는 구성 그대로 (A-F5).
+def bar_spans(bar_frac, width=16, head=True) -> tuple:
+    """바 구간 토큰 분해 — 조립자가 아는 구성 그대로 (A-F5, U-4 모노).
 
-    `_log_bar`와 같은 입력·같은 폭으로 나누므로 문자열을 다시 뜯지 않는다.
-    역할: `bar_filled` · `bar_head` · `bar_empty`.
+    `_log_bar`와 같은 입력·같은 폭·같은 head로 나누므로 문자열을 다시 뜯지 않는다.
+    역할: `bar_filled` · `bar_head`(head=True 중간만) · `bar_empty`.
+    [U-4] empty가 filled와 동형(━)이라 글리프 카운트로 가를 수 없다 —
+    frac 연산으로 위치를 구한다.
     """
-    gauge = _log_bar(bar_frac, width)
+    gauge = _log_bar(bar_frac, width, head=head)
     if not gauge:
         return ()
-    filled = gauge.count("━")
-    head = gauge.count("╸")
-    empty = gauge.count("┈")
-    out = []
-    if filled:
-        out.append(("━" * filled, "bar_filled"))
-    if head:
-        out.append(("╸" * head, "bar_head"))
-    if empty:
-        out.append(("┈" * empty, "bar_empty"))
-    return tuple(out)
+    try:
+        fill = round(min(max(float(bar_frac), 0.0), 1.0) * width)
+    except (TypeError, ValueError):
+        return ()
+    if fill <= 0:
+        return (("━" * width, "bar_empty"),)
+    if fill >= width:
+        return (("━" * width, "bar_filled"),)
+    if not head:
+        return (("━" * fill, "bar_filled"), ("━" * (width - fill), "bar_empty"))
+    return (
+        ("━" * (fill - 1), "bar_filled"),
+        ("╸", "bar_head"),
+        ("━" * (width - fill), "bar_empty"),
+    )
 
 
 def make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
@@ -296,14 +302,17 @@ def make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
     return "─" * pos + "━" * block_size + "─" * (span - pos)
 
 
-def _log_bar(bar_frac, width=16):
-    """텍스트 진행 바 (Sleek Dash & Head 프레임리스 v3.12.5).
+def _log_bar(bar_frac, width=16, head=True):
+    """텍스트 진행 바 (U-4 모노라인 — 구 Sleek Dash & Head v3.12.5 계승).
 
     글리프 사양:
     - Filled Track: '━' (U+2501)
-    - Indicator Head: '╸' (U+2578)
-    - Empty Track: '┈' (U+2508)
-    - 고정폭: 16칸
+    - Indicator Head: '╸' (U+2578) — head=True(기본)이고 중간 구간일 때만
+    - Empty Track: '━' (U+2501, filled와 동형·색으로만 구분)
+    - 고정폭: width칸 (기본 16)
+
+    [U-4] empty가 '┈'에서 '━'로 — 형태 1종·색 2종. 상태색 치환(paused warn
+    등)이 헤드 민트와 충돌하지 않는다. head=False면 헤드 없이 모노.
     """
     if bar_frac is None:
         return ""
@@ -314,13 +323,10 @@ def _log_bar(bar_frac, width=16):
     fill_count = round(frac * width)
     empty_count = width - fill_count
 
-    if fill_count <= 0:
-        return "┈" * width
-    elif fill_count >= width:
+    if fill_count <= 0 or fill_count >= width or not head:
         return "━" * width
-    else:
-        body = "━" * (fill_count - 1)
-        return f"{body}╸{'┈' * empty_count}"
+    body = "━" * (fill_count - 1)
+    return f"{body}╸{'━' * empty_count}"
 
 def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None,
                     bar_frac=None, nm=""):
@@ -334,8 +340,8 @@ def format_log_line(stage, status, scope="", msg="", spec="", speed="", pct=None
       TAG는 표시명 풀네임(YOUTUBE·CHZZK·YT-DLP·FFMPEG·BGUTIL…) — `TAG_DISPLAY`.
     - spec(deprecated): 비어 있지 않으면 MSG 전두부 태그로 흡수 — "[1080p30] msg".
       '-'·빈 값은 버린다. 새 발행점에서 spec= 전달 금지.
-    - 진행률 고정형: "[tag]  65% ·  12.4M/s ━━━╸┈┈┈ · msg" —
-      PCT 3폭 우측 · SPEED 8폭 우측 · GAUGE ━/╸/┈ 16칸 고정으로 지터링 방지.
+    - 진행률 고정형: "[tag]  65% ·  12.4M/s ━━━╸━━━ · msg" —
+      PCT 3폭 우측 · SPEED 8폭 우측 · GAUGE ━/╸ 16칸 고정으로 지터링 방지.
       extra가 비어 있으면 구분자 '·'도 찍지 않는다.
     - Zero Redundancy: msg 비어 있으면 꼬리 구분자(│) 미출력.
 

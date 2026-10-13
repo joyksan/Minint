@@ -549,7 +549,7 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH}   0% · ready · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH}   0% · ready · [k9Xm2P80aL]"
         assert l4 == f"{TUI_PREFIX}[>] [R] [/] [=] [url] [fmt] [x]"
 
     def test_pot_gate_l3_matrix(self) -> None:
@@ -604,13 +604,14 @@ class TestCardLines:
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
         _, _, l3, _ = render_task_card(t)
-        assert l3.startswith(TUI_PREFIX + _log_bar(0.38, BAR_WIDTH))
+        # [U-4 모노] 일시중지는 헤드 없이 filled만 warn.
+        assert l3.startswith(TUI_PREFIX + _log_bar(0.38, BAR_WIDTH, head=False))
         assert "paused" in l3
 
     def test_failed_card(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
         _, _, l3, _ = render_task_card(t)
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH} · DL FAILED: HTTP 403 · [k9Xm2P80aL]"
 
     def test_failed_empty_reason_never_repeats_state(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="")
@@ -786,7 +787,7 @@ class TestBatchListCard:
     def test_l3_no_id(self) -> None:
         b = _list_batch()
         l3 = render_batch_card(b, [])[2]
-        assert l3 == f"{TUI_PREFIX}{'┈' * BAR_WIDTH}   0% · ready"
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH}   0% · ready"
         assert "[" not in l3
 
     def test_l4_select_buttons(self) -> None:

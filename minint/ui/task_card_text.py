@@ -884,7 +884,7 @@ def _line3(task: DownloadTask) -> str:
             word = "done (skipped)"
         return f"{_log_bar(1.0, BAR_WIDTH)} {_log_pct(100)} · {word} · {tid}"
     if st == TaskState.PAUSED:
-        bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
+        bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH, head=False)
         return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
     # [단독 재시도 대기] 빨강 즉시 금지 — 403 원인 불명이라 카운트다운 먼저.
     # 배치 재시도 줄과 동일 규격 (attempt 분모 3 = MAX_AUTO_RETRY_PASSES 2 + 초회).
@@ -943,17 +943,10 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
             out.append(("─" * trail, "bar_empty"))
         return out
     if st == TaskState.PAUSED:
-        gauge = _log_bar(frac, BAR_WIDTH)
-        filled = gauge.count("━")
-        head = gauge.count("╸")
-        empty = gauge.count("┈")
+        # [U-4 모노] 헤드 없이 filled만 warn — empty는 ━ 동형 유지.
         out = []
-        if filled:
-            out.append(("━" * filled, "warn"))
-        if head:
-            out.append(("╸" * head, "warn"))
-        if empty:
-            out.append(("┈" * empty, "bar_empty"))
+        for _text, _r in bar_spans(frac, BAR_WIDTH, head=False):
+            out.append((_text, "warn" if _r == "bar_filled" else _r))
         return out
     return list(bar_spans(frac, BAR_WIDTH))
 

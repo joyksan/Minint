@@ -65,21 +65,33 @@ class TestProgressBarSpec:
             )
 
     def test_gauge_glyphs_are_sleek_dash_head(self):
-        """[핵심] 글리프는 ━(U+2501) · ╸(U+2578) · ┈(U+2508).
+        """[핵심] 글리프는 ━(U+2501) · ╸(U+2578, head 기본).
 
+        [U-4 모노] empty 트랙이 ┈(U+2508)에서 ━와 동형으로 — 형태 1종·색 2종.
         문서의 [██████░░░░](제곱 브라켓)는 레거시다.
         """
-        assert _log_bar(0.0) == "┈" * 16, "0%는 Empty 트랙이어야 한다"
+        assert _log_bar(0.0) == "━" * 16, "0%는 Empty 트랙이어야 한다"
         assert _log_bar(1.0) == "━" * 16, "100%는 Filled 트랙이어야 한다"
         mid = _log_bar(0.5)
         assert "╸" in mid, "중간에 Head(╸)가 없다"
+        assert "┈" not in mid, "U-4 모노: ┈ 잔재가 있다"
         assert "[" not in mid and "█" not in mid, "제곱 브라켓은 레거시 글리프다"
+
+    def test_gauge_head_opt_out_is_mono(self):
+        """head=False면 헤드 없이 전 구간 ━ (spans는 2토큰)."""
+        from minint.foundation.diagnostics.log_emitter_service import bar_spans
+
+        assert "╸" not in _log_bar(0.5, head=False)
+        assert _log_bar(0.5, head=False) == "━" * 16
+        spans = bar_spans(0.5, 16, head=False)
+        assert [r for _, r in spans] == ["bar_filled", "bar_empty"]
+        assert "".join(t for t, _ in spans) == "━" * 16
 
     def test_gauge_none_is_empty(self):
         assert _log_bar(None) == ""
 
     def test_gauge_clamps_out_of_range(self):
-        assert _log_bar(-1.0) == "┈" * 16
+        assert _log_bar(-1.0) == "━" * 16
         assert _log_bar(2.0) == "━" * 16
 
     def test_field_order_is_gauge_pct_speed_msg(self):
