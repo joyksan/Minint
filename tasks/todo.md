@@ -76,9 +76,7 @@
 ## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
 
 - [x] **I-1'** (완료 `71b06095`): 표 조판 15종 → `core/media_tables.py`, `media.py` 735→351줄. re-export 유지.
-- [ ] **I-2'**: `ui/task_card_text.py` (code 1049) — 배치측만
-  `ui/task_card_batch.py`로 (T-BATCH ~478, ~550 code). 단일+공유 잔류
-  (~570 code). `task_card_text`에서 re-export.
+- [x] **I-2'** (완료 `1dc91c3f`): 목록 헬퍼 5종 → `task_card_batch.py`, text 1021→890줄. 상수 유실·대량삭제 사고 2건 수습.
   DoD: task_card_* 테스트 전량.
 - [ ] 제외 — `scripts/heal_matrix.py` (1671): 단일 목적 E2E 드라이버, 정책 범위 `minint/` 한정.
 
