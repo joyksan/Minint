@@ -60,10 +60,13 @@
   - [G-3F 완료]: spec 소유 5종 + stream 교체 + batch entry 3종 → `PickController` (`975f8264`, `622bc8c3`, `f2574b82`). win 40종 전수 delegate 실측.
   - [G-3E 완료]: G-3F에 포함 (ENTRY 본체는 X-2a 이전済, 잔량 batch 3종 동행).
 - [ ] **G-CARD** (잔량: 클릭/호버 3종 → Y-3/Y-4에서 대체·삭제, 이동 없음): 카드 액션·enqueue·txt/배치 타깃.
+  - [완료]: enqueue (`c654d2e7`) · txt 적재 (`395a3c35`). action/batch 위임済.
 - [ ] **G-4 G-STARTUP** (code ~217 → `StartupCoordinator`, ~350 raw): 기동·수급·업데이트 스레드. 주의: `update_worker`·`_pot_manager` 생성 주체 + Qt 소유권은 win 잔류 (D-GOD-SEAM).
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
+  - [진행]: starter 3종 (`42ab3ef9`) · check 핸들러 3종 (`812a6275`) · verify+deps (`d2147e08`) · pot_finished (`6985a212`). 잔량: `_retry_deps`·view수명 5종(잔류 확정).
 - [ ] **G-RENDER** (code ~323 → `ConciseRenderService`, ~450 raw, 신규): `_render_concise` + 미러 + verbose 토글 + 분석 카드 + 구분자. consumers가 다 굳은 뒤 마지막에 (이중 손댐 방지).
   DoD: render/concise/separator 테스트 전량.
+  - [진행]: 분석카드 재렌더 → PickController (`b550ac2f`). mirror/append/toggle/separator 잔류 확정. 잔량: `_render_concise` 234줄.
 - [ ] **G-5 G-SHELL 확정**: 잔류 ~1000 code가 shell인지 제2 god인지 판정. shell이면 완료 선언, 아니면 G-6 분기. `download_coordinator` 재판정 병행.
 
 ---
