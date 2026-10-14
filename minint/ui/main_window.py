@@ -1238,6 +1238,12 @@ class MainWindow(QMainWindow):
 
         handle_card_action(self, action, task_id)
 
+    def clear_finished_tasks(self) -> int:
+        """완료 카드 일괄 회수 — 설정 대화상자의 수동 정리 버튼용."""
+        from minint.ui.card_action_coordinator import clear_finished
+
+        return clear_finished(self)
+
     def _restart_batch_download(self, batch, refresh_first: bool = True) -> None:
         """배치 전체 재기동 — 수신済み는 시작부 프리필터가 스킵한다.
 
@@ -3543,6 +3549,16 @@ class MainWindow(QMainWindow):
                     self.console, task, pick_open=bool(event.pick_open))
             elif event.op == "finalize":
                 finalize_task_card(self.console, task)
+                # [안1] 완료 즉시 제거 토글 (기본 OFF) — 켜져 있으면 카드 회수.
+                try:
+                    if bool(self.cfg.get("auto_remove_finished", False)):
+                        from minint.ui.card_action_coordinator import (
+                            handle_card_action,
+                        )
+
+                        handle_card_action(self, "abort", event.task_id)
+                except Exception:  # noqa: BLE001, S110 — 자동 제거 실패 무시
+                    pass
             elif event.op == "remove":
                 remove_task_card(self.console, task)
         except Exception:  # noqa: BLE001, S110 — 구독 실패 무시

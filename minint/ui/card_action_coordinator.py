@@ -23,6 +23,27 @@ def handle_card_action(win: Any, action: str, task_id: str) -> None:
     fn(win, task, task_id)
 
 
+def clear_finished(win: Any) -> int:
+    """완료 카드 일괄 회수 (Hitomi식 수동 정리) — 회수 건수 반환."""
+    from minint.core.task_model import TaskState
+
+    if not hasattr(win, "task_manager"):
+        return 0
+    try:
+        ids = [t.task_id for t in win.task_manager.list_tasks()
+               if t.state == TaskState.FINISHED]
+    except Exception:  # noqa: BLE001 — 조회 실패 시 0건
+        return 0
+    n = 0
+    for tid in ids:
+        try:
+            handle_card_action(win, "abort", tid)
+            n += 1
+        except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
+            pass
+    return n
+
+
 def _act_start_retry(win, task, task_id) -> None:
     # 입력에 URL을 걸고 토글 — 미분석이면 분석 체이닝, 분석済み면 시작.
     try:

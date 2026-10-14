@@ -54,3 +54,28 @@ def test_absorb_done_records(tmp_path, monkeypatch):
     assert mod._default.check("https://www.youtube.com/watch?v=aaa111BBB22") is True
     mod._default.close()
     mod._default = None
+
+
+def test_clear_finished_removes_only_finished(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.card_action_coordinator import clear_finished
+
+    monkeypatch.setattr(mod, "_default", DownloadArchive(tmp_path / "a.db"))
+    try:
+        tm = TaskManager()
+        done = DownloadTask(url="https://youtu.be/aaa111BBB22",
+                            state=TaskState.QUEUED)
+        wait = DownloadTask(url="https://youtu.be/bbb222CCC33",
+                            state=TaskState.QUEUED)
+        tm.add_task(done, auto_start=False)
+        tm.add_task(wait, auto_start=False)
+        tm.absorb_done(done.task_id)
+        n = clear_finished(SimpleNamespace(task_manager=tm))
+        assert n == 1
+        assert [t.task_id for t in tm.list_tasks()] == [wait.task_id]
+    finally:
+        mod._default.close()
+        mod._default = None

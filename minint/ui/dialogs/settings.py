@@ -299,6 +299,7 @@ class SettingsDialog(QDialog):
         self.chk_fast = QCheckBox("Fast segmented download (multi-thread)")
         self.chk_auto_open = QCheckBox("Open download folder on finish")
         self.chk_sound = QCheckBox("Play notification sound on complete")
+        self.chk_autoremove = QCheckBox("Auto-remove finished cards")
 
         self.chk_sub.toggled.connect(self._on_embed_subtitles_toggled)
         self.chk_thumb.toggled.connect(lambda v: self._apply_change("embed_thumbnail", v))
@@ -308,6 +309,7 @@ class SettingsDialog(QDialog):
         self.chk_fast.toggled.connect(lambda v: self._apply_change("fast_download", v))
         self.chk_auto_open.toggled.connect(lambda v: self._apply_change("auto_open_folder", v))
         self.chk_sound.toggled.connect(lambda v: self._apply_change("play_sound", v))
+        self.chk_autoremove.toggled.connect(lambda v: self._apply_change("auto_remove_finished", v))
 
         chk_grid = QHBoxLayout()
         chk_col1 = QVBoxLayout()
@@ -319,7 +321,7 @@ class SettingsDialog(QDialog):
             w.setStyleSheet("color: #d4d4d4; font-size: 11px;")
             chk_col1.addWidget(w)
 
-        for w in [self.chk_dedup, self.chk_fast, self.chk_auto_open, self.chk_sound]:
+        for w in [self.chk_dedup, self.chk_fast, self.chk_auto_open, self.chk_sound, self.chk_autoremove]:
             w.setStyleSheet("color: #d4d4d4; font-size: 11px;")
             chk_col2.addWidget(w)
 
@@ -327,6 +329,12 @@ class SettingsDialog(QDialog):
         chk_grid.addSpacing(14)
         chk_grid.addLayout(chk_col2)
         layout.addLayout(chk_grid)
+
+        # [안1] 완료 카드 수동 일괄 정리 — 아카이브(히스토리)는 유지, 카드만 회수.
+        self.btn_clear_finished = QPushButton("[ Clear finished cards ]")
+        self.btn_clear_finished.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+        self.btn_clear_finished.clicked.connect(self._on_clear_finished)
+        layout.addWidget(self.btn_clear_finished)
 
         # ── 4. AUTOMATION & UPDATE ──
         layout.addSpacing(6)
@@ -484,8 +492,18 @@ class SettingsDialog(QDialog):
         self.chk_fast.setChecked(self.cfg.get("fast_download", True))
         self.chk_auto_open.setChecked(self.cfg.get("auto_open_folder", True))
         self.chk_sound.setChecked(self.cfg.get("play_sound", True))
+        self.chk_autoremove.setChecked(self.cfg.get("auto_remove_finished", False))
         self.chk_auto_update.setChecked(self.cfg.get("auto_update_check", True))
         self.update_filename_preview()
+
+    def _on_clear_finished(self):
+        """완료 카드 일괄 회수 — 건수를 버튼에 1회 표시."""
+        try:
+            win = getattr(self, "parent_win", None)
+            n = win.clear_finished_tasks() if win is not None else 0
+            self.btn_clear_finished.setText(f"[ Cleared {n} finished ]")
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
 
     def view_cookie(self):
         cookie_src = self.cfg.get("browser_cookie", "none")
