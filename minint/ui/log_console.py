@@ -37,7 +37,7 @@ class ConciseLogConsole:
         self.store = LogStore()
         self.view.setModel(self.store.model)
         self.view.setItemDelegate(RowDelegate(self.view))
-        StickyFollower(self.view)
+        self._sticky = StickyFollower(self.view)
         self._buffer: deque = deque(maxlen=4096)
         self._row_counts: deque = deque(maxlen=4096)
         self.last_status_block_count = 1

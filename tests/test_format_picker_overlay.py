@@ -190,6 +190,35 @@ def test_pick_key_handler_forwards_arrows_to_callback():
     assert bar.eventFilter(bar.url_input, ev2) is False
 
 
+def _seeded_pick_view(ctrl):
+    """ctrl 표를 실제 console에 렌더 + 좌표 계산."""
+    from minint.ui.log_console import ConciseLogConsole
+
+    console = ConciseLogConsole()
+    view = console.view
+    view.resize(1600, 900)
+    view.show()
+    ctrl.set_console(console)
+    ctrl.render_to_console()
+    return view, console
+
+
+def _pos_for_row_id(view, console, row_id, col=5):
+    from PySide6.QtCore import QPoint
+
+    from minint.ui.log_row_view import ROW_ROLE
+    from minint.ui.row_interact import char_width_of
+
+    m = console.view.model()
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        if r.verbatim and r.row_id == row_id:
+            rect = view.visualRect(m.index(i, 0))
+            return QPoint(int(rect.x() + col * char_width_of(view.font())),
+                          rect.center().y())
+    raise AssertionError(f"row_id {row_id!r} 없음")
+
+
 def test_pick_click_selects_row_and_side():
     """클릭 매핑 — 행 번호+좌우로 선택+포커스, 카드 갱신까지."""
     from types import SimpleNamespace
@@ -197,47 +226,21 @@ def test_pick_click_selects_row_and_side():
     _ensure_qapp()
     v_list, a_list = _sample_formats()
     ctrl = _ctrl_for(v_list, a_list)
-
-    clicked = {}
-
-    class _FakeBlock:
-        def __init__(self, ri):
-            self._ud = SimpleNamespace(row_index=ri, verbatim=True)
-
-        def isValid(self):
-            return True
-
-        def userData(self):
-            return self._ud
-
-    class _FakeCursor:
-        def __init__(self, block, pos):
-            self._block = block
-            self._pos = pos
-
-        def block(self):
-            return self._block
-
-        def positionInBlock(self):
-            return self._pos
-
-    class _FakeTe:
-        def cursorForPosition(self, pos):
-            return _FakeCursor(_FakeBlock(clicked["ri"]), clicked["x"])
+    view, console = _seeded_pick_view(ctrl)
 
     import minint.ui.main_window as main_module
 
     refreshed = []
     fake = SimpleNamespace(
         _format_picker_controller=ctrl,
-        console=SimpleNamespace(te=_FakeTe()),
+        console=console,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
         _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
     )
     fake = _with_pick_ctrl(fake)
-    clicked.update(ri=2, x=5)
-    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    pos = _pos_for_row_id(view, console, 2, col=5)
+    assert main_module.MainWindow._on_pick_click(fake, pos) is True
     assert (ctrl.focus_column, ctrl.video_index) == ("video", 2)
     assert refreshed
 
@@ -246,51 +249,26 @@ def test_pick_click_ignores_non_data_and_overflow():
     """데이터행 아니면 클릭 통과, 범위 밖이면 무시."""
     from types import SimpleNamespace
 
+    from PySide6.QtCore import QPoint
+
     import minint.ui.main_window as main_module
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
     ctrl = _ctrl_for(v_list, a_list)
-
-    class _FakeBlock:
-        def __init__(self, ri):
-            self._ud = SimpleNamespace(row_index=ri, verbatim=True)
-
-        def isValid(self):
-            return True
-
-        def userData(self):
-            return self._ud
-
-    class _FakeCursor:
-        def __init__(self, block, pos):
-            self._block = block
-            self._pos = pos
-
-        def block(self):
-            return self._block
-
-        def positionInBlock(self):
-            return self._pos
-
-    state = {"ri": None, "x": 0}
-
-    class _FakeTe:
-        def cursorForPosition(self, pos):
-            return _FakeCursor(_FakeBlock(state["ri"]), state["x"])
-
+    _view, console = _seeded_pick_view(ctrl)
     fake = SimpleNamespace(
         _format_picker_controller=ctrl,
-        console=SimpleNamespace(te=_FakeTe()),
+        console=console,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: None,
         _refresh_pick_spec=lambda: None,
     )
     fake = _with_pick_ctrl(fake)
-    state.update(ri=None, x=5)
-    assert main_module.MainWindow._on_pick_click(fake, object()) is False
-    state.update(ri=9999, x=5)
-    assert main_module.MainWindow._on_pick_click(fake, object()) is False
+    # 비데이터행(헤더 행) 클릭은 통과.
+    assert main_module.MainWindow._on_pick_click(fake, QPoint(-10, -10)) is False
+    # 범위 밖(문서 끝 아래)은 무시.
+    assert main_module.MainWindow._on_pick_click(fake, QPoint(5, 100000)) is False
 
 
 def test_app_wide_filter_routes_keys_regardless_of_focus():
@@ -619,40 +597,6 @@ def _entry_ctrl(n=3):
     return EntryPickerController(entries)
 
 
-def _fake_te_for(ri):
-    from types import SimpleNamespace
-
-    class _FakeBlock:
-        def __init__(self, ri):
-            self._ud = SimpleNamespace(row_index=ri)
-
-        def isValid(self):
-            return True
-
-        def userData(self):
-            return self._ud
-
-    class _FakeCursor:
-        def __init__(self, block, pos=3):
-            self._block = block
-            self._pos = pos
-
-        def block(self):
-            return self._block
-
-        def positionInBlock(self):
-            return self._pos
-
-    class _FakeTe:
-        def __init__(self, pos=3):
-            self._pos = pos
-
-        def cursorForPosition(self, pos):
-            return _FakeCursor(_FakeBlock(ri), self._pos)
-
-    return _FakeTe(), ri
-
-
 def test_entry_click_toggles_row_and_all():
     """ENTRY 클릭 — 행 토글+포커스, all줄 전체토글."""
     from types import SimpleNamespace
@@ -661,26 +605,31 @@ def test_entry_click_toggles_row_and_all():
 
     _ensure_qapp()
     ctrl = _entry_ctrl(3)
-    holder = {}
+    view, console = _seeded_pick_view(ctrl)
 
-    def run_click(ri):
-        te, _ = _fake_te_for(ri)
+    def run_click(ri, col=3):
         fake = SimpleNamespace(_format_picker_controller=ctrl,
-                               console=SimpleNamespace(te=te))
+                               console=console)
         fake = _with_pick_ctrl(fake)
-        return main_module.MainWindow._on_pick_click(fake, object())
+        return main_module.MainWindow._on_pick_click(
+            fake, _pos_for_row_id(view, console, ri, col=col))
 
     assert run_click(1) is True
     assert ctrl.checked == {0, 2} and ctrl.focus_index == 1
-    holder["te"], _ = _fake_te_for("all")
-    fake = SimpleNamespace(_format_picker_controller=ctrl,
-                           console=SimpleNamespace(te=holder["te"]))
-    fake = _with_pick_ctrl(fake)
-    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    fake_all = SimpleNamespace(_format_picker_controller=ctrl,
+                               console=console)
+    fake_all = _with_pick_ctrl(fake_all)
+    assert main_module.MainWindow._on_pick_click(
+        fake_all, _pos_for_row_id(view, console, "all", col=3)) is True
     assert ctrl.checked == {0, 1, 2}  # 부분→전체
-    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    assert main_module.MainWindow._on_pick_click(
+        fake_all, _pos_for_row_id(view, console, "all", col=3)) is True
     assert ctrl.checked == set()  # 전체→해제
-    assert run_click(99) is False  # 범위 밖
+    # 범위 밖 행은 무시.
+    from PySide6.QtCore import QPoint
+
+    assert main_module.MainWindow._on_pick_click(
+        fake_all, QPoint(5, 100000)) is False
 
 
 def test_entry_key_routing():
@@ -1057,23 +1006,20 @@ def test_entry_click_outside_box_moves_focus_only():
 
     _ensure_qapp()
     ctrl = _entry_ctrl(3)
-    te, _ = _fake_te_for(1)
-    te._pos = 20  # 제목 영역
-    fake = SimpleNamespace(_format_picker_controller=ctrl,
-                           console=SimpleNamespace(te=te))
-    fake = _with_pick_ctrl(fake)
-    assert main_module.MainWindow._on_pick_click(fake, object()) is True
+    view, console = _seeded_pick_view(ctrl)
+
+    def run_click(ri, col):
+        fake = SimpleNamespace(_format_picker_controller=ctrl,
+                               console=console)
+        fake = _with_pick_ctrl(fake)
+        return main_module.MainWindow._on_pick_click(
+            fake, _pos_for_row_id(view, console, ri, col=col))
+
+    assert run_click(1, 20) is True  # 제목 영역
     assert ctrl.focus_index == 1
     assert ctrl.checked == {0, 1, 2}  # 토글 안 됨
-
-    te2, _ = _fake_te_for("all")
-    te2._pos = 30  # 가이드 본문
-    fake2 = SimpleNamespace(_format_picker_controller=ctrl,
-                            console=SimpleNamespace(te=te2))
-    fake2 = _with_pick_ctrl(fake2)
-    assert main_module.MainWindow._on_pick_click(fake2, object()) is True
+    assert run_click("all", 30) is True  # 가이드 본문
     assert ctrl.checked == {0, 1, 2}  # 전체토글 안 됨
-
 
 def test_space_routing_entry_only():
     """Space — ENTRY에서만 소비+전체토글, 포맷 표에선素通り."""

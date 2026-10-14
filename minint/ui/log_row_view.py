@@ -188,10 +188,19 @@ class StickyFollower(QObject):
             except Exception:  # noqa: BLE001, S110 — 연결 실패 시 미추적
                 pass
 
-    def _on_inserted(self, _parent, _first, _last) -> None:
+    def _on_inserted(self, _parent, first: int, last: int) -> None:
         try:
+            from PySide6.QtWidgets import QApplication
+
+            from minint.ui.theme import TUI_ROW_H
+
             sb = self._view.verticalScrollBar()
-            if sb.value() + 2 >= sb.maximum():
+            # 삽입 전 바닥이었는지 — 새 행 높이만큼 되감아 판정한다.
+            added = max(0, last - first + 1) * TUI_ROW_H
+            if sb.value() + 2 + added >= sb.maximum():
+                app = QApplication.instance()
+                if app is not None:
+                    app.processEvents()
                 self._view.scrollToBottom()
         except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
             pass

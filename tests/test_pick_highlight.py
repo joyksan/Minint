@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from minint.media.variant import variants_from_lists
 from minint.ui.components.format_picker_overlay import FormatPickerController
-from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.log_console import ConciseLogConsole
 from minint.ui.theme import LOG_COLOR_ACCENT
 
 _VDICTS = [
@@ -24,25 +24,16 @@ _VDICTS = [
 
 
 def _mint_texts(console):
+    from minint.ui.log_row_view import ROW_ROLE
 
-    doc = console.te.document()
-    blk = doc.begin()
+    m = console.view.model()
     hits = []
-    while blk.isValid():
-        text = blk.text()
-        if text.strip():
-            it = blk.begin()
-            mint_here = []
-            while not it.atEnd():
-                frag = it.fragment()
-                if frag.isValid():
-                    fg = frag.charFormat().foreground().color().name()
-                    if fg == LOG_COLOR_ACCENT:
-                        mint_here.append(frag.text())
-                it += 1
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        if r.text.strip():
+            mint_here = "".join(t for t, c in r.spans if c == LOG_COLOR_ACCENT)
             if mint_here:
-                hits.append("".join(mint_here))
-        blk = blk.next()
+                hits.append(mint_here)
     return hits
 
 
@@ -53,7 +44,7 @@ def test_selected_row_is_mint_and_follows_move():
     ctrl = FormatPickerController(
         variants=variants_from_lists(list(_VDICTS), []))
     assert ctrl.is_combined is True
-    console = ConciseLogConsole(GridTextEdit())
+    console = ConciseLogConsole()
     ctrl.set_console(console)
     ctrl.render_to_console()
 
@@ -82,21 +73,14 @@ _DUAL_A = [
 
 
 def _block_fragments(console):
-    """블록별 [(텍스트, 전경색)] — 좌우 구간 색 판정용."""
-    doc = console.te.document()
-    blk = doc.begin()
+    """행별 [(텍스트, 전경색)] — 좌우 구간 색 판정용."""
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = console.view.model()
     out = []
-    while blk.isValid():
-        frags = []
-        it = blk.begin()
-        while not it.atEnd():
-            frag = it.fragment()
-            if frag.isValid():
-                fg = frag.charFormat().foreground().color().name()
-                frags.append((frag.text(), fg))
-            it += 1
-        out.append((blk.text(), frags))
-        blk = blk.next()
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        out.append((r.text, list(r.spans)))
     return out
 
 
@@ -109,10 +93,9 @@ def test_dual_mints_each_side_without_bleed():
         variants=variants_from_lists(list(_DUAL_V), list(_DUAL_A)))
     assert ctrl.is_combined is False
 
-    te = GridTextEdit()
-    te.resize(2000, 800)  # 오프스크린 기본 폭에선 장표가 클램프된다
-    te.show()
-    console = ConciseLogConsole(te)
+    console = ConciseLogConsole()
+    console.view.resize(2000, 800)  # 오프스크린 기본 폭에선 장표가 클램프된다
+    console.view.show()
     ctrl.set_console(console)
 
     ctrl.video_index = 0
@@ -171,12 +154,11 @@ def test_original_audio_only_keeps_max_suffix():
 
 
 def _tall_console(line_count=120):
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
 
-    te = GridTextEdit()
-    te.resize(1200, 300)
-    te.show()
-    console = ConciseLogConsole(te)
+    console = ConciseLogConsole()
+    console.view.resize(1200, 300)
+    console.view.show()
     for i in range(line_count):
         console.append(f"filler line {i:03d}", False, False, None, True)
     return console
@@ -187,12 +169,11 @@ def test_picker_refresh_preserves_scroll():
     from minint.ui.components.format_picker_overlay import (
         FormatPickerController,
     )
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
 
-    te = GridTextEdit()
-    te.resize(1200, 300)
-    te.show()
-    console = ConciseLogConsole(te)
+    console = ConciseLogConsole()
+    console.view.resize(1200, 300)
+    console.view.show()
     vdicts = [
         {"format_id": f"hls-{h}p", "height": h, "fps": 30, "tbr": 500,
          "vcodec": "avc1", "acodec": "mp4a.40.2",
@@ -204,10 +185,10 @@ def test_picker_refresh_preserves_scroll():
     ctrl.set_console(console)
     ctrl.video_index = 20
     ctrl.render_to_console()
-    sb = console.te.verticalScrollBar()
+    sb = console.view.verticalScrollBar()
     before = sb.value()
     ctrl.on_down()  # 21행 — 이웃이라 뷰포트 안에 있다
-    assert console.te.verticalScrollBar().value() == before
+    assert console.view.verticalScrollBar().value() == before
 
 
 def test_keyboard_selection_scrolls_into_view():
@@ -233,42 +214,45 @@ def test_keyboard_selection_scrolls_into_view():
         ctrl.on_down()
     assert ctrl.video_index == len(vdicts) - 1
 
-    doc = console.te.document()
-    blk = doc.begin()
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = console.view.model()
     found = None
-    while blk.isValid():
-        ud = blk.userData()
-        if (getattr(ud, "verbatim", False)
-                and getattr(ud, "row_index", None) == ctrl.video_index):
-            found = blk
-        blk = blk.next()
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        if r.verbatim and r.row_id == ctrl.video_index:
+            found = i
     assert found is not None
-    sb = console.te.verticalScrollBar()
-    rect = doc.documentLayout().blockBoundingRect(found)
-    top = rect.top() - sb.value()
-    vh = console.te.viewport().height()
+    rect = console.view.visualRect(m.index(found, 0))
+    top = rect.top()
+    vh = console.view.viewport().height()
     assert 0 <= top <= vh, f"선택행이 뷰포트 밖: top={top} vh={vh}"
 
 
 def test_append_sticks_only_at_bottom():
     """밑에 붙어 있을 때만 따라가고, 올라가 있으면 가만히 (U26)."""
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
 
-    te = GridTextEdit()
-    te.resize(1200, 300)
-    te.show()
-    console = ConciseLogConsole(te)
-    sb = console.te.verticalScrollBar()
+    console = ConciseLogConsole()
+    console.view.resize(1200, 300)
+    console.view.show()
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    sb = console.view.verticalScrollBar()
     for i in range(150):
         console.append(f"filler line {i:03d}", False, False, None, True)
+    app.processEvents()
     assert sb.value() == sb.maximum()
 
     sb.setValue(sb.maximum() // 2)
     mid = sb.value()
     assert 0 < mid < sb.maximum()
     console.append("background log while reading", False, False, None, True)
+    app.processEvents()
     assert sb.value() == mid
 
     sb.setValue(sb.maximum())
     console.append("fresh log at bottom", False, False, None, True)
+    app.processEvents()
     assert sb.value() == sb.maximum()
