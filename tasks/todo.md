@@ -100,6 +100,9 @@
 - [ ] **Y-1** 행 모델 스키마: 버퍼 엔트리 dict → 불변 Row (segments·verbatim·row_ids·component, 발행 확정).
 - [ ] **Y-2** QListView + delegate 외형 이식 (theme·폰트·3줄 카드·S-4 버튼열, ROW_H 고정).
   - 레이아웃 변경 (2026-10-14 합의): L4 버튼 + L3 msg 복귀 (4줄 카드).
+  - L3 순서: 바 · [id] · msg (id가 주어, msg가 뒤 — 2026-10-14 합의).
+  - L4 버튼안 (2026-10-14 확정): `> | R | / | L | C | O | X` — primary 글리프만 `»`→`>` 교체, 슬롯 유지. path 프롬프트 `>`와 색 분리로 구분 (중복 우려 기각).
+  - 히트박스: 하이라이팅(전경色)은 그대로, 클릭 zone만 폰트박스 단위로 확대 (2026-10-14 합의).
   - 에러 원문 id 스트립 금지 — L3 `[id]`와 중복돼도 원문 보존 (2026-10-14 합의).
 - [ ] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지.
 - [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
