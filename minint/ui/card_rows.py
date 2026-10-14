@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from minint.core.task_model import TaskState
 from minint.ui.log_rows import Row
-from minint.ui.task_card_console import card_line_id
+from minint.ui.task_card_batch import (
+    _batch_bar,
+    _batch_labels,
+    batch_actions,
+    batch_card_spans,
+    render_batch_card,
+)
+from minint.ui.task_card_console import batch_line_id, card_line_id
 from minint.ui.task_card_text import (
     _BUTTON_ACTION,
     BUTTON_SEP,
@@ -90,5 +97,72 @@ def card_to_rows(task, pick_open: bool = False,
         rows.append(Row(
             text=tx, spans=tuple(sp),
             component_id=card_line_id(task.task_id, n),
+            card_id=cid, key=first_key + n - 1))
+    return rows
+
+
+def _bl4_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """배치 L4 슬롯 — 선두만 `>` (6슬롯 E/S 체계 유지)."""
+    labels = _batch_labels(bstate, pick_open)
+    first = ">" if labels[0] == "»" else labels[0]
+    return (first, *labels[1:])
+
+
+def bl4_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
+    """배치 L4 클릭 구간 — 행 오프셋 (메시지열 시작 기준)."""
+    labels = _bl4_labels(bstate, pick_open)
+    actions = batch_actions(bstate, pick_open)
+    zones = []
+    pos = len(TUI_PREFIX)
+    for label, action in zip(labels, actions):
+        zones.append((action, pos, pos + len(label)))
+        pos += len(label) + len(BUTTON_SEP)
+    return tuple(zones)
+
+
+def batch_to_rows(batch, members: list, pick_open: bool = False,
+                  first_key: int = 0) -> list[Row]:
+    """배치 4줄 카드 → Row (L1/L2 재사용, L3 바-only, L4 버튼)."""
+    from minint.foundation.diagnostics.log_emitter_service import (
+        BAR_WIDTH,
+        bar_spans,
+        make_bouncing_bar,
+    )
+    from minint.ui.task_card_batch import _log_bar, batch_visual_state
+    from minint.ui.task_card_text import _button_role
+
+    lines = render_batch_card(batch, members, pick_open)
+    spans3 = batch_card_spans(batch, members, None, pick_open, lines=lines)
+    frac, role, head, pulse = _batch_bar(batch, members)
+    l3_spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    if pulse is not None:
+        _bar_str = make_bouncing_bar(pulse, BAR_WIDTH)
+        l3_spans.append((_bar_str, "warn"))
+    else:
+        _bar_str = _log_bar(frac, BAR_WIDTH, head=head)
+        for _text, _r in bar_spans(frac, BAR_WIDTH, head=head):
+            if role == "error":
+                _r = "error"
+            elif role == "warn" and _r == "bar_filled":
+                _r = "warn"
+            l3_spans.append((_text, _r))
+    l3_text = TUI_PREFIX + _bar_str
+    bstate = batch_visual_state(members)
+    labels = _bl4_labels(bstate, pick_open)
+    l4_text = TUI_PREFIX + BUTTON_SEP.join(labels)
+    l4_spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    _acts = batch_actions(bstate, pick_open)
+    for i, lab in enumerate(labels):
+        if i:
+            l4_spans.append((BUTTON_SEP, "value"))
+        l4_spans.append((lab, _button_role(_acts[i], False, pick_open)))
+    cid = f"batch:{batch.batch_id}"
+    texts = [lines[0], lines[1], l3_text, l4_text]
+    all_spans = [spans3[0], spans3[1], l3_spans, l4_spans]
+    rows = []
+    for n, (tx, sp) in enumerate(zip(texts, all_spans), start=1):
+        rows.append(Row(
+            text=tx, spans=tuple(sp),
+            component_id=batch_line_id(batch.batch_id, n),
             card_id=cid, key=first_key + n - 1))
     return rows

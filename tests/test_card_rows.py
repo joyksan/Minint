@@ -1,6 +1,7 @@
 """Y-2b 4줄 카드 — 구조·합치·zone (Qt 불필요)."""
 from minint.core.task_model import DownloadTask, TaskState
-from minint.ui.card_rows import card_to_rows, l4_zones
+from minint.ui.card_rows import batch_to_rows, bl4_zones, card_to_rows, l4_zones
+from minint.ui.task_card_batch import batch_visual_state
 
 
 def _task(state=TaskState.READY, **kw):
@@ -61,3 +62,31 @@ def test_failed_l3_no_buttons():
     l3 = rows[2]
     assert "".join(t for t, _r in l3.spans) == l3.text
     assert "[aaa111BBB22]" in l3.text
+
+
+def _batch():
+    from minint.control.task_manager import TaskManager
+
+    tm = TaskManager()
+    bid = tm.create_batch(
+        [], title="PL", source_url="https://youtu.be/aaa111BBB22",
+        kind="playlist", platform="YOUTUBE",
+        entries=[{"title": "V1", "url": "https://youtu.be/aaa111BBB22"}],
+        expanded={}, selected=[])
+    return tm.get_batch(bid)
+
+
+def test_batch_four_rows():
+    b = _batch()
+    rows = batch_to_rows(b, [])
+    assert len(rows) == 4
+    assert all(r.card_id == f"batch:{b.batch_id}" for r in rows)
+    assert [r.component_id for r in rows] == [
+        f"card_batch_{b.batch_id}#l{n}" for n in (1, 2, 3, 4)]
+    for r in rows:
+        assert "".join(t for t, _s in r.spans) == r.text, r.text
+    l4 = rows[3]
+    assert l4.text.strip().startswith("> | R | / | L | C |"), l4.text
+    zones = bl4_zones(batch_visual_state([]))
+    assert [a for a, _s, _e in zones][1:] == [
+        "retry", "folder", "log", "copy", "select", "abort"]

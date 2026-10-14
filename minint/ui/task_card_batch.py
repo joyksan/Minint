@@ -171,10 +171,9 @@ def render_batch_buttons(bstate: TaskState, pick_open: bool = False) -> str:
 
 
 
-def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """배치 L3 버튼 클릭 구간 — 우측 고정 오프셋 (U-4c1, 단일과 동일 상수)."""
-    labels = _batch_labels(bstate, pick_open)
-    actions = (
+def batch_actions(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """배치 7슬롯 액션 (6슬롯은 S/E 체계)."""
+    return (
         toggle_action(bstate),
         "retry",
         "folder",
@@ -183,6 +182,12 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
         "save" if pick_open else "select",
         "abort",
     )
+
+
+def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
+    """배치 L3 버튼 클릭 구간 — 우측 고정 오프셋 (U-4c1, 단일과 동일 상수)."""
+    labels = _batch_labels(bstate, pick_open)
+    actions = batch_actions(bstate, pick_open)
     zones = []
     pos = CARD_RIGHT_EDGE - BUTTONS_WIDTH
     for label, action in zip(labels, actions):
