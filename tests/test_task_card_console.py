@@ -23,9 +23,20 @@ from minint.ui.task_card_text import render_task_card
 
 
 def _console() -> ConciseLogConsole:
-    te = QTextEdit()
-    te.resize(1600, 900)
-    return ConciseLogConsole(te)
+    console = ConciseLogConsole()
+    console.view.resize(1600, 900)
+    return console
+
+
+def _sig_counts(console):
+    """모델 시그널 계수기 — (removed, inserted, changed, layout)."""
+    m = console.view.model()
+    c = {"removed": 0, "inserted": 0, "changed": 0, "layout": 0}
+    m.rowsRemoved.connect(lambda *a: c.__setitem__("removed", c["removed"] + 1))
+    m.rowsInserted.connect(lambda *a: c.__setitem__("inserted", c["inserted"] + 1))
+    m.dataChanged.connect(lambda *a: c.__setitem__("changed", c["changed"] + 1))
+    m.layoutChanged.connect(lambda *a: c.__setitem__("layout", c["layout"] + 1))
+    return c
 
 
 def _task(**kwargs) -> DownloadTask:
@@ -77,7 +88,7 @@ class TestSeed:
         console = _console()
         task = _task()
         seed_task_card(console, task)
-        doc = console.te.toPlainText()
+        doc = "\n".join(console.text_lines())
         for line in render_task_card(task):
             assert line in doc
 
@@ -85,9 +96,9 @@ class TestSeed:
         console = _console()
         task = _task(state=TaskState.READY)
         console.append("analyzing...", is_status=True)
-        assert "analyzing..." in console.te.toPlainText()
+        assert "analyzing..." in "\n".join(console.text_lines())
         seed_task_card(console, task)
-        doc = console.te.toPlainText()
+        doc = "\n".join(console.text_lines())
         assert "analyzing..." not in doc
         assert "»" in doc
 
@@ -109,7 +120,7 @@ class TestRefresh:
         task.state = TaskState.DOWNLOADING
         task.update_progress(45.0, "14.8 MB/s")
         refresh_task_card(console, task)
-        assert "45%" in console.te.toPlainText()
+        assert "45%" in "\n".join(console.text_lines())
 
 
 class TestBarUpdate:
@@ -182,7 +193,7 @@ class TestBatchLifecycle:
         finalize_batch_card(console, batch, members)
         assert [e for e in console._buffer if e.get("is_progress")] == []
         # [U-4c3] 완료는 full 바로 — "done" 텍스트 없음.
-        assert "━━━━━━━━━━━━━━━━━━━━━━" in console.te.toPlainText()
+        assert "━━━━━━━━━━━━━━━━━━━━━━" in "\n".join(console.text_lines())
 
 
 class TestUnseededGuards:
@@ -252,7 +263,7 @@ class TestFinalize:
         task.file_size = 14889779
         finalize_task_card(console, task)
         assert _progress_entries(console) == []
-        doc = console.te.toPlainText()
+        doc = "\n".join(console.text_lines())
         assert "done (14.2 MB)" in doc
         assert "» | R | / | L | C | O | X" in doc
 
@@ -267,12 +278,11 @@ class TestP1SingleReflow:
         task = _task()
         seed_task_card(console, task)
         task.state = TaskState.FINISHED
-        calls = []
-        monkeypatch.setattr(
-            ConciseLogConsole, "reflow",
-            lambda self: calls.append(1), raising=False)
+        calls = _sig_counts(console)
         finalize_task_card(console, task)
-        assert calls == [1]
+        assert calls["layout"] == 0
+        assert calls["removed"] == 0 and calls["inserted"] == 0
+        assert calls["changed"] == 3
         assert _progress_entries(console) == []
 
     def test_remove_single_reflow(self, qapp, monkeypatch) -> None:
@@ -280,23 +290,19 @@ class TestP1SingleReflow:
 
         console = _console()
         seed_task_card(console, _task())
-        calls = []
-        monkeypatch.setattr(
-            ConciseLogConsole, "reflow",
-            lambda self: calls.append(1), raising=False)
+        calls = _sig_counts(console)
         assert remove_task_card(console, _task()) is True
-        assert calls == [1]
+        assert calls["layout"] == 0
+        assert calls["removed"] >= 1 and calls["inserted"] == 0
 
 
 class TestPickerSurgical:
     """[W-9/P-1b] 피커 K블록 제자리 치환 — reflow 0회 + 표식 보존."""
 
-    def _picker(self, qapp, monkeypatch, k=8):
+    def _picker(self, qapp, k=8):
         from minint.ui.log_console import ConciseLogConsole
 
-        te = QTextEdit()
-        te.resize(1600, 900)
-        console = ConciseLogConsole(te)
+        console = ConciseLogConsole()
         for i in range(200):
             console.append(f"history {i:03d} filler")
         lines = [f"  row {i}" for i in range(k)]
@@ -304,36 +310,34 @@ class TestPickerSurgical:
             "\n".join(lines), no_wrap=True, component_id="pick",
             is_progress=False, verbatim=True, row_ids=list(range(k)),
             line_spans=[[(x, "value")] for x in lines])
-        calls = []
-        monkeypatch.setattr(
-            ConciseLogConsole, "reflow",
-            lambda self: (calls.append(1), None)[1], raising=False)
+        calls = _sig_counts(console)
         return console, calls
 
     def _marks(self, console):
-        out = []
-        blk = console.te.document().begin()
-        while blk.isValid():
-            ud = blk.userData()
-            if type(ud).__name__ == "_VerbatimMark":
-                out.append((getattr(ud, "row_index", "?"),
-                            getattr(ud, "component_id", "?")))
-            blk = blk.next()
-        return out
+        from minint.ui.log_row_view import ROW_ROLE
 
-    def test_nav_no_reflow_marks_kept(self, qapp, monkeypatch) -> None:
-        console, calls = self._picker(qapp, monkeypatch)
+        out = []
+        m = console.view.model()
+        for i in range(m.rowCount()):
+            r = m.data(m.index(i, 0), ROW_ROLE)
+            if r.verbatim:
+                out.append((r.row_id, r.component_id))
+        return [x for x in out if x[1] == "pick"]
+
+    def test_nav_no_reflow_marks_kept(self, qapp) -> None:
+        console, calls = self._picker(qapp)
         ls = [(f"> row {i}" if i == 3 else f"  row {i}") for i in range(8)]
         console.replace_component(
             "pick", "\n".join(ls), line_spans=[[(x, "value")] for x in ls])
-        assert calls == []
-        assert "> row 3" in console.te.toPlainText()
+        assert calls["inserted"] == 0 and calls["removed"] == 0
+        assert calls["layout"] == 0
+        assert "> row 3" in "\n".join(console.text_lines())
         assert self._marks(console) == [(i, "pick") for i in range(8)]
 
-    def test_k_change_falls_back(self, qapp, monkeypatch) -> None:
-        console, calls = self._picker(qapp, monkeypatch)
+    def test_k_change_falls_back(self, qapp) -> None:
+        console, calls = self._picker(qapp)
         console.replace_component("pick", "a\nb\nc")
-        assert calls == [1]
+        assert calls["removed"] >= 1 and calls["inserted"] >= 1
 
 
 def test_l3_matches_full_card(qapp) -> None:

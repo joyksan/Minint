@@ -47,17 +47,21 @@ class ConciseLogConsole:
         return sum(list(self._row_counts)[:entry_idx])
 
     def _sync_rows_for_entry(self, entry_idx: int) -> None:
-        """버퍼 엔트리 교체 → 대응 행 재빌드."""
+        """버퍼 엔트리 교체 → 대응 행 재빌드 (동일 줄 수면 제자리 갱신)."""
         start = self._model_index_of_entry(entry_idx)
         old_n = self._row_counts[entry_idx]
         entry = self._buffer[entry_idx]
         new_rows = entry_to_rows(entry, first_key=self.store._next_key)
         self.store._next_key += len(new_rows)
         model = self.store.model
-        if old_n:
-            model.remove_rows_at(start, old_n)
-        if new_rows:
-            model.insert_rows(start, new_rows)
+        if old_n == len(new_rows):
+            for k, row in enumerate(new_rows):
+                model.update_row(start + k, row)
+        else:
+            if old_n:
+                model.remove_rows_at(start, old_n)
+            if new_rows:
+                model.insert_rows(start, new_rows)
         self._row_counts[entry_idx] = len(new_rows)
 
     def _drop_entries(self, n: int) -> None:
