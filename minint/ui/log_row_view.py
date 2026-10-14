@@ -216,6 +216,13 @@ class LogListView(QListView):
         self._pick_press: tuple[int, int] | None = None
         self.setMouseTracking(True)
         self.setUniformItemSizes(True)
+        # [Y-2c4] 픽셀 스크롤 — 기본 행 단위(ScrollPerItem)는 maximum이
+        # 행 개수라 핀고정·스티키 산술이 깨진다. QTextEdit과 동일 의미.
+        self.setVerticalScrollMode(
+            self.ScrollMode.ScrollPerPixel)
+        from PySide6.QtWidgets import QFrame as _QF
+
+        self.setFrameStyle(_QF.Shape.NoFrame)
         self.setSelectionMode(
             self.SelectionMode.ExtendedSelection)
         try:

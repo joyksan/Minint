@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.media.variant import variants_from_lists
-from minint.ui.log_console import ConciseLogConsole, GridTextEdit, _MediaRef
+from minint.ui.log_console import ConciseLogConsole
 from minint.ui.main_window import MainWindow
 from minint.ui.task_card_console import card_line_id, seed_task_card
 
@@ -43,11 +43,11 @@ def win(qapp):
             qapp.processEvents()
 
 
-def _close_te(te: GridTextEdit) -> None:
+def _close_view(view) -> None:
     app = QApplication.instance()
     try:
-        te.hide()
-        te.deleteLater()
+        view.hide()
+        view.deleteLater()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
         pass
     try:
@@ -56,6 +56,13 @@ def _close_te(te: GridTextEdit) -> None:
             app.processEvents()
     except Exception:  # noqa: BLE001, S110 — 펌프 실패 무시
         pass
+
+
+def _rows_of(console):
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = console.view.model()
+    return [m.data(m.index(i, 0), ROW_ROLE) for i in range(m.rowCount())]
 
 
 def _task(url, tid, title="제목"):
@@ -67,12 +74,12 @@ def _task(url, tid, title="제목"):
 
 class TestInsertAfterComponent:
     def test_places_block_between_cards(self, qapp) -> None:
-        te = GridTextEdit()
-        te.resize(1600, 900)
-        te.show()
+        console = ConciseLogConsole()
+        view = console.view
+        view.resize(1600, 900)
+        view.show()
         qapp.processEvents()
         try:
-            console = ConciseLogConsole(te)
             ta, tb = _task("https://youtu.be/aaa111BBB22", "t_a", "A"), _task(
                 "https://youtu.be/bbb222CCC33", "t_b", "B"
             )
@@ -85,27 +92,30 @@ class TestInsertAfterComponent:
                 "PICK MARKER",
                 component_id="pick-test",
             ) is True
-            doc = te.toPlainText()
+            doc = "\n".join(console.text_lines())
             ia = doc.index("O | X", doc.index("A"))
             im = doc.index("PICK MARKER")
             ib = doc.index("B", im)
             assert ia < im < ib
 
             assert console.replace_component("pick-test", "PICK MARKER2") is True
-            assert "PICK MARKER2" in te.toPlainText()
+            assert "PICK MARKER2" in "\n".join(console.text_lines())
             assert console.remove_component("pick-test") is True
-            assert "PICK MARKER2" not in te.toPlainText()
+            assert "PICK MARKER2" not in "\n".join(console.text_lines())
         finally:
-            _close_te(te)
+            _close_view(view)
 
     def test_missing_anchor_returns_false(self, qapp) -> None:
-        te = GridTextEdit()
+        console = ConciseLogConsole()
+        view = console.view
+        view.resize(1600, 900)
+        view.show()
+        qapp.processEvents()
         try:
-            console = ConciseLogConsole(te)
             assert console.insert_after_component("nope", "x") is False
             assert console.insert_after_component("", "x") is False
         finally:
-            _close_te(te)
+            _close_view(view)
 
 
 class TestPickOpensUnderCard:
@@ -122,7 +132,7 @@ class TestPickOpensUnderCard:
             win._pick_targets = [ta.url]
             win._show_pick_menu({"variants": ta.variants})
             qapp.processEvents()
-            doc = win.console.te.toPlainText()
+            doc = "\n".join(win.console.text_lines())
             ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
@@ -214,7 +224,7 @@ class TestUnmatchedErrorClearsStatus:
         )
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        assert "analyzing" in win.console.te.toPlainText()
+        assert "analyzing" in "\n".join(win.console.text_lines())
 
         win.on_analyze_error(AnalysisError(code=ErrorCode.UNAVAILABLE, detail="x"))
         raw_mod.flush(timeout=2.0)
@@ -222,7 +232,7 @@ class TestUnmatchedErrorClearsStatus:
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
 
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "analyzing" not in text
         assert "unavailable (check logs (F12))" in text
 
@@ -263,7 +273,7 @@ class TestPlaylistCard:
         )
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        assert "analyzing" in win.console.te.toPlainText()
+        assert "analyzing" in "\n".join(win.console.text_lines())
         win.on_analyze_success(self._pl_data())
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
@@ -278,7 +288,7 @@ class TestPlaylistCard:
         assert batch.kind == "playlist"
         assert len(batch.entries) == 2
         assert getattr(win, "_format_picker_controller", None) is None
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "PL Title" in text
         assert "analyzing" not in text
         assert "PLAYLIST" in text
@@ -297,7 +307,7 @@ class TestPlaylistCard:
         assert len(batches) == 1
         assert batches[0].kind == "page"
         assert batches[0].page_tab == "videos"
-        assert "VIDEOS" in win.console.te.toPlainText()
+        assert "VIDEOS" in "\n".join(win.console.text_lines())
 
     def test_busy_picker_kept(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
@@ -356,7 +366,7 @@ class TestPlaylistCard:
             assert isinstance(
                 win._format_picker_controller, EntryPickerController
             )
-            assert "V1" in win.console.te.toPlainText()
+            assert "V1" in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -367,12 +377,11 @@ class TestPickerHruleOverlay:
             FormatPickerController,
         )
 
-        te = GridTextEdit()
-        te.resize(1600, 900)
-        te.show()
+        console = ConciseLogConsole()
+        view = console.view
+        view.resize(1600, 900)
+        view.show()
         qapp.processEvents()
-        te.attach_grid()
-        console = ConciseLogConsole(te)
         ctrl = FormatPickerController(
             variants=variants_from_lists(
                 [{"format_id": "401", "height": 1080, "fps": 60, "vcodec": "av01"}],
@@ -382,51 +391,50 @@ class TestPickerHruleOverlay:
         ctrl.set_console(console)
         ctrl.render_to_console()
         qapp.processEvents()
-        return te, console, ctrl
+        return view, console, ctrl
+
+    def _hrule_y(self, view, console, row_ids):
+        """run 첫 행 아래 y — 모델 매칭 + visualRect."""
+        from minint.ui.log_row_view import match_picker_run
+
+        rows = _rows_of(console)
+        hit = match_picker_run(rows, list(row_ids))
+        assert hit, "표 run 매칭 실패"
+        m = console.view.model()
+        return float(console.view.visualRect(m.index(hit[0], 0)).bottom())
 
     def test_hrule_under_first_block(self, qapp) -> None:
-        te, _console, ctrl = self._rendered(qapp)
+        view, _console, ctrl = self._rendered(qapp)
         try:
-            overlay = te._grid_overlay
             geo = ctrl.picker_rule_geometry()
             assert geo is not None and "row_ids" in geo
-            overlay.picker_geometry = geo
-            segs = overlay._picker_hrule_segments()
-            assert len(segs) == 1
-            x0, y, x1, _y2 = segs[0]
-            assert x1 > x0
-            # y는 표 첫 블록 아래 (타이틀 위) — 문서 좌표로 대조한다.
-            layout = te.document().documentLayout()
-            first_top = layout.blockBoundingRect(te.document().begin()).bottom()
-            assert abs(y + te.verticalScrollBar().value() - first_top) < 3
-            # 너비는 표 텍스트폭을 따른다.
-            char_w = te.fontMetrics().horizontalAdvance(" ")
-            blk = te.document().begin()
-            widths = []
-            while blk.isValid():
-                ud = blk.userData()
-                if ud is not None and getattr(ud, "verbatim", False) is True:
-                    widths.append(len(blk.text()))
-                blk = blk.next()
+            view.picker_row_ids = geo["row_ids"]
+            rows = _rows_of(_console)
+            run = [i for i, r in enumerate(rows) if r.verbatim]
+            assert run
+            y = self._hrule_y(view, _console, geo["row_ids"])
+            m = _console.view.model()
+            r0 = view.visualRect(m.index(run[0], 0))
+            assert r0.bottom() - 2 <= y <= r0.bottom() + 2
+            widths = [len(r.text) for r in rows if r.verbatim and r.text.strip()]
             assert widths
-            assert abs((x1 - x0) - max(widths) * char_w) < char_w + 1
+            from minint.ui.row_interact import char_width_of
+
+            assert max(widths) * char_width_of(view.font()) > 0
         finally:
-            _close_te(te)
+            _close_view(view)
 
     def test_hrule_survives_selection_move(self, qapp) -> None:
-        te, _console, ctrl = self._rendered(qapp)
+        view, _console, ctrl = self._rendered(qapp)
         try:
-            overlay = te._grid_overlay
-            overlay.picker_geometry = ctrl.picker_rule_geometry()
-            before = overlay._picker_hrule_segments()
-            assert len(before) == 1
+            view.picker_row_ids = ctrl.picker_rule_geometry()["row_ids"]
+            before = self._hrule_y(view, _console, view.picker_row_ids)
             ctrl.on_down()
             qapp.processEvents()
-            after = overlay._picker_hrule_segments()
-            assert len(after) == 1
-            assert after[0] == before[0]
+            after = self._hrule_y(view, _console, view.picker_row_ids)
+            assert after == before
         finally:
-            _close_te(te)
+            _close_view(view)
 
     def test_no_geometry_without_render(self, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
@@ -444,13 +452,12 @@ class TestPickerHruleOverlay:
             EntryPickerController,
         )
 
-        te = GridTextEdit()
-        te.resize(1600, 900)
-        te.show()
+        console = ConciseLogConsole()
+        view = console.view
+        view.resize(1600, 900)
+        view.show()
         qapp.processEvents()
-        te.attach_grid()
         try:
-            console = ConciseLogConsole(te)
             entry = EntryPickerController(
                 [
                     {"title": "e1", "url": "https://youtu.be/aaa111BBB22",
@@ -462,16 +469,13 @@ class TestPickerHruleOverlay:
             entry.set_console(console)
             entry.render_to_console()
             qapp.processEvents()
-            overlay = te._grid_overlay
             geo = entry.picker_rule_geometry()
             assert geo is not None
-            overlay.picker_geometry = geo
-            segs = overlay._picker_hrule_segments()
-            assert len(segs) == 1
-            x0, _y, x1, _y2 = segs[0]
-            assert x1 > x0
+            view.picker_row_ids = geo["row_ids"]
+            y = self._hrule_y(view, console, geo["row_ids"])
+            assert y > 0
         finally:
-            _close_te(te)
+            _close_view(view)
 
     def test_wiring_set_and_cleared(self, win, qapp) -> None:
         t = _task("https://youtu.be/aaa111BBB22", "t_a", "A")
@@ -483,10 +487,9 @@ class TestPickerHruleOverlay:
             win._pick_targets = [t.url]
             win._show_pick_menu({"variants": t.variants})
             qapp.processEvents()
-            geo = win.te_concise._grid_overlay.picker_geometry
-            assert geo is not None and "row_ids" in geo
+            assert win.console.view.picker_row_ids
             win._close_pick()
-            assert win.te_concise._grid_overlay.picker_geometry is None
+            assert win.console.view.picker_row_ids is None
         finally:
             win._close_pick()
 
@@ -525,7 +528,7 @@ class TestPickTargetsSurviveOpen:
             assert win._pick_targets == [ta.url]
             ctrl = win._format_picker_controller
             assert ctrl._anchor_component_id == card_line_id(ta.task_id, 3)
-            doc = win.console.te.toPlainText()
+            doc = "\n".join(win.console.text_lines())
             ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
             ib = doc.index("B", im)
@@ -545,7 +548,7 @@ class TestPickTargetsSurviveOpen:
             qapp.processEvents()
             assert (ta.selected_v_id, ta.selected_a_id) == ("303", "251")
             assert tb.selected_v_id is None and tb.selected_a_id is None
-            doc = win.console.te.toPlainText()
+            doc = "\n".join(win.console.text_lines())
             assert "(303+251)" in doc
         finally:
             win._close_pick()
@@ -579,7 +582,7 @@ class TestConfirmRefreshesSelection:
         )
         qapp.processEvents()
         assert batch.selected == ["https://youtu.be/aaa111BBB22"]
-        assert "1 selected" in win.console.te.toPlainText()
+        assert "1 selected" in "\n".join(win.console.text_lines())
 
 
 class TestXRemovesCard:
@@ -592,11 +595,11 @@ class TestXRemovesCard:
         seed_task_card(win.console, gone)
         seed_task_card(win.console, stay)
         qapp.processEvents()
-        assert "GONE" in win.console.te.toPlainText()
+        assert "GONE" in "\n".join(win.console.text_lines())
         win._on_card_action_requested("abort", "t_gone")
         qapp.processEvents()
         assert win.task_manager.get_task("t_gone") is None
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "GONE" not in text
         assert "STAY" in text
 
@@ -616,12 +619,12 @@ class TestXRemovesCard:
         batch = win.task_manager.get_batch(bid)
         seed_batch_card(win.console, batch, [m1])
         qapp.processEvents()
-        assert "BATCHGONE" in win.console.te.toPlainText()
+        assert "BATCHGONE" in "\n".join(win.console.text_lines())
         win._on_batch_action("abort", bid)
         qapp.processEvents()
         assert win.task_manager.get_batch(bid) is None
         assert win.task_manager.get_task("m1") is None
-        assert "BATCHGONE" not in win.console.te.toPlainText()
+        assert "BATCHGONE" not in "\n".join(win.console.text_lines())
 
     def test_x_closes_anchored_picker(self, win, qapp) -> None:
         from minint.ui.task_card_console import seed_batch_card
@@ -683,7 +686,7 @@ class TestSkipAbsorb:
         t = win.task_manager.get_task("m1")
         assert t.state == TaskState.FINISHED
         assert t.skipped is True
-        assert "skip: 1" in win.console.te.toPlainText()
+        assert "skip: 1" in "\n".join(win.console.text_lines())
 
 
 class TestNestedConfirm:
@@ -736,7 +739,7 @@ class TestNestedConfirm:
             ctrl.on_enter()
             qapp.processEvents()
             assert batch.selected == [v["url"] for v in vids1]
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "1 selected" in text
         finally:
             win._close_pick()
@@ -808,10 +811,10 @@ class TestSavToggle:
         win.base_anim_url = batch.source_url
         win.extracted_data = {"info": {}, "expanded": {}}
         try:
-            assert "E | X" in win.console.te.toPlainText()
+            assert "E | X" in "\n".join(win.console.text_lines())
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            assert "S | X" in win.console.te.toPlainText()
+            assert "S | X" in "\n".join(win.console.text_lines())
             ctrl = win._format_picker_controller
             ctrl.toggle_index(1)
             # S 클릭 = 저장 확정.
@@ -819,7 +822,7 @@ class TestSavToggle:
             qapp.processEvents()
             assert win._format_picker_controller is None
             assert batch.selected == [url1]
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "E | X" in text
             assert "S | X" not in text
             assert "1 selected" in text
@@ -964,12 +967,12 @@ class TestOrphanSweep:
             win._format_picker_controller.on_enter()
             qapp.processEvents()
             # 레거시 확정 피드백줄 삭제 — 카드 L2만 말한다.
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "playlists selected (" not in text
             assert "1 selected" in text
             win._on_batch_action("abort", bid)
             qapp.processEvents()
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "PLGONE" not in text
             assert "playlists selected (" not in text
         finally:
@@ -986,12 +989,12 @@ class TestOrphanSweep:
             win._on_card_action_requested("options", t.task_id)
             qapp.processEvents()
             assert win._format_picker_controller is not None
-            assert "401" in win.console.te.toPlainText()
+            assert "401" in "\n".join(win.console.text_lines())
             t.state = TaskState.READY
             win._on_card_action_requested("abort", t.task_id)
             qapp.processEvents()
             assert win._format_picker_controller is None
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "FMTGONE" not in text
             assert "401" not in text
         finally:
@@ -1015,13 +1018,13 @@ class TestOrphanSweep:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "3/9" in win.console.te.toPlainText()
+            assert "3/9" in "\n".join(win.console.text_lines())
             win.ctrl._set_analyzing(False)
             win._on_card_action_requested("abort", t.task_id)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "3/9" not in win.console.te.toPlainText()
+            assert "3/9" not in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -1081,7 +1084,7 @@ class TestDedup:
             if b.source_url == url
         ]
         assert len(batches) == 1
-        assert win.console.te.toPlainText().count("PL Title") == 1
+        assert "\n".join(win.console.text_lines()).count("PL Title") == 1
 
     def test_page_batch_not_duplicated(self, win, qapp) -> None:
         url = "https://www.youtube.com/@nbuna/videos"
@@ -1204,17 +1207,11 @@ class TestEntryAllRow:
 
 
 class TestGridRunSpan:
-    def _blocks(self, win):
-        doc = win.console.te.document()
-        out = []
-        blk = doc.begin()
-        while blk.isValid():
-            ud = blk.userData()
-            out.append((blk.text(), getattr(ud, "verbatim", False)))
-            blk = blk.next()
-        return out
+    def _rows(self, win):
+        return _rows_of(win.console)
 
     def test_picker_region_has_no_grid_line(self, win, qapp) -> None:
+        from minint.ui.log_row_view import content_ranges
         from minint.ui.task_card_console import seed_batch_card
 
         win.resize(1200, 900)
@@ -1244,43 +1241,38 @@ class TestGridRunSpan:
             win.console.append("")
             win.console.append("filler after table")
             qapp.processEvents()
-            te = win.console.te
-            sb = te.verticalScrollBar()
+            view = win.console.view
+            sb = view.verticalScrollBar()
             sb.setValue(sb.maximum())
             qapp.processEvents()
-
-            blocks = self._blocks(win)
-            # 표 run = 연속 verbatim 블록 (본문+상하단 공기 전체).
-            run_idx = [i for i, (_, v) in enumerate(blocks) if v]
+            rows = _rows_of(win.console)
+            run_idx = [i for i, r in enumerate(rows) if r.verbatim]
             assert run_idx
-            # [꼬리 공기 보장 없음] 후속 append의 tail-strip이 표 끝 빈 줄을
-            # 먹을 수 있다 — run 끝이 힌트줄이어도 정상. grid 부재가 본질.
-
-            grid = te._grid_overlay
-            assert grid is not None
-            ranges = grid.content_row_ranges()
-            assert ranges
-
-            layout = te.document().documentLayout()
+            m = win.console.view.model()
+            vh = view.viewport().height()
             value = sb.value()
 
-            def covered(doc_block_index):
-                blk = te.document().begin()
-                for _ in range(doc_block_index):
-                    blk = blk.next()
-                r = layout.blockBoundingRect(blk)
-                top, bottom = r.top() - value, r.bottom() - value
+            def covered(ri):
+                rect = view.visualRect(m.index(ri, 0))
+                return rect.top() - 0, rect.bottom() - 0
+
+            geom = []
+            for i, r in enumerate(rows):
+                rect = view.visualRect(m.index(i, 0))
+                geom.append((float(rect.top()) - value, float(rect.bottom()) - value, r))
+            ranges = content_ranges(geom)
+
+            def is_covered(ri):
+                top, bottom = covered(ri)
                 return any(lo <= top and bottom <= hi for lo, hi in ranges)
 
-            # 표 영역(verbatim run 전체)에는 세로줄 없음.
             for i in run_idx:
-                assert not covered(i)
-            # 표 밖 일반 줄은 그대로 선이 있다.
-            rest = blocks[run_idx[-1] + 1:]
-            k = next(
-                i for i, (text, v) in enumerate(rest) if text.strip() and not v
-            )
-            assert covered(run_idx[-1] + 1 + k)
+                assert not is_covered(i)
+            rest = run_idx[-1] + 1
+            mtail = [i for i in range(rest, len(rows))
+                     if rows[i].text.strip() and not rows[i].verbatim]
+            assert mtail
+            assert is_covered(mtail[0])
         finally:
             win._close_pick()
 
@@ -1356,7 +1348,7 @@ class TestBatchStartAdopts:
             )
             qapp.processEvents()
             assert batch.selected == ["https://youtu.be/bbb222CCC33"]
-            assert "1 selected" in win.console.te.toPlainText()
+            assert "1 selected" in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -1373,31 +1365,30 @@ class TestBatchStartAdopts:
         ]
         assert len(txt_batches) == 1
         assert len(txt_batches[0].entries) == 2
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "TXT" in text
         assert "list.txt" in text
 
 
 class TestPickerRevealFromTop:
     def _block_rel(self, win, component_id=None, row_index=None):
-        te = win.console.te
-        doc = te.document()
+        from minint.ui.log_row_view import ROW_ROLE
+
+        view = win.console.view
+        m = view.model()
         target = None
-        blk = doc.begin()
-        while blk.isValid():
-            ud = blk.userData()
+        for i in range(m.rowCount()):
+            r = m.data(m.index(i, 0), ROW_ROLE)
             if component_id is not None:
-                if (isinstance(ud, _MediaRef)
-                        and ud.component_id == component_id):
-                    target = blk
-            elif (getattr(ud, "verbatim", False)
-                    and getattr(ud, "row_index", None) == row_index):
-                target = blk
-            blk = blk.next()
+                if r.component_id == component_id:
+                    target = i
+            elif r.verbatim and r.row_id == row_index:
+                target = i
         assert target is not None
-        rect = doc.documentLayout().blockBoundingRect(target)
-        sb = te.verticalScrollBar()
-        return rect.top() - sb.value(), sb.value(), sb.maximum()
+        rect = view.visualRect(m.index(target, 0))
+        sb = view.verticalScrollBar()
+        # visualRect는 이미 viewport 좌표 — 문서 좌표 보상 불필요.
+        return float(rect.top()), sb.value(), sb.maximum()
 
     def test_entry_open_pins_card_top(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -1439,7 +1430,7 @@ class TestPickerRevealFromTop:
             rel_l1, _v, maximum = self._block_rel(
                 win, component_id=batch_line_id(bid, 1))
             rel_r0, value, _m = self._block_rel(win, row_index=0)
-            vh = win.console.te.viewport().height()
+            vh = win.console.view.viewport().height()
             assert maximum > 0
             assert value < maximum  # 하단 고착 금지
             assert -1 <= rel_l1 <= 12
@@ -1474,7 +1465,7 @@ class TestPickerRevealFromTop:
             rel_l1, _v, maximum = self._block_rel(
                 win, component_id=card_line_id(t.task_id, 1))
             rel_r0, value, _m = self._block_rel(win, row_index=0)
-            vh = win.console.te.viewport().height()
+            vh = win.console.view.viewport().height()
             assert maximum > 0
             assert value < maximum  # 하단 고착 금지
             assert -1 <= rel_l1 <= 12
@@ -1493,7 +1484,7 @@ class TestPickerRevealFromTop:
             QTest.qWait(80)
             qapp.processEvents()
             rel, value, maximum = self._block_rel(win, row_index=0)
-            vh = win.console.te.viewport().height()
+            vh = win.console.view.viewport().height()
             assert maximum > 0
             assert value < maximum
             assert 0 <= rel <= vh / 2

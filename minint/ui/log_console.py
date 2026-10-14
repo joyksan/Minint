@@ -245,13 +245,21 @@ class ConciseLogConsole:
             model = self.store.model
             if not (0 <= idx < model.rowCount()):
                 return False
+            if top:
+                # 고정행 — 인덱스 산술이 정확하다 (레이아웃 의존 없음).
+                from PySide6.QtWidgets import QApplication
+
+                from minint.ui.theme import TUI_ROW_H
+
+                app = QApplication.instance()
+                self.view.scrollTo(model.index(idx, 0))
+                if app is not None:
+                    app.processEvents()
+                sb = self.view.verticalScrollBar()
+                sb.setValue(max(0, min(int(idx * TUI_ROW_H), sb.maximum())))
+                return True
             mi = model.index(idx, 0)
             self.view.scrollTo(mi)
-            if top:
-                rect = self.view.visualRect(mi)
-                self.view.verticalScrollBar().setValue(
-                    max(0, self.view.verticalScrollBar().value()
-                        + rect.top()))
             return True
         except Exception:  # noqa: BLE001 — 스크롤 실패가 선택을 막지 않음
             return False
