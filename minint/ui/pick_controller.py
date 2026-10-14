@@ -1010,6 +1010,34 @@ class PickController:
             pass
         return None
 
+    def refresh_analysis_card(self):
+        """설정(audio_only) 토글 시 재렌더 — IDLE+분석済み 한정.
+
+        [v4.0.0 카드 단일화] 구 2줄 분석 카드는 발행하지 않으므로 이 경로는
+        조용히 끝난다 (신규 TUI 줄을 만들지 않는다). 토글의 실제 효과는
+        이후 분석·다운로드에 반영된다. 호출부(설정 다이얼로그 게이트)가
+        IDLE을 보증한다. 여기서도 분석 데이터 유무만 본다 — 상태 판정은
+        게이트가 소유한다. 저장된 선택이 현 URL 것이면 그것을, 아니면
+        선두 포맷으로 그린다.
+        """
+        win = self.win
+        data = getattr(win, "extracted_data", None) or {}
+        from minint.media.variant import split_variant_dicts
+
+        v_rows, a_rows = split_variant_dicts(data.get("variants"))
+        if not (v_rows or a_rows):
+            return
+        url = getattr(win, "base_anim_url", "") or ""
+        v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
+        if (not v_id or v_id == "auto") and v_rows:
+            v_id = str(v_rows[0].get("format_id") or v_rows[0].get("id") or "")
+        if (not a_id or a_id == "auto") and a_rows:
+            a_id = str(a_rows[0].get("format_id") or a_rows[0].get("id") or "")
+        if not v_id and not a_id:
+            return
+        platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
+        win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+
     def _refresh_entry_spec(self) -> None:
         """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.
 
