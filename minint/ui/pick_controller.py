@@ -908,6 +908,108 @@ class PickController:
             # 여기서 append로 새로 만들면 구 카드가 되살아난다.
             replace_component(win._spec_component_id(), display, spans=full_spans)
 
+    def _split_batch_lines(self, raw: str) -> list:
+        """배치 입력 줄 분해 — 유효 URL만, 무효는 조용히 제거 (ENTRY-4).
+
+        parse_targets는 한 줄이라도 비URL이면 전체를 거부하는데, txt·붙여넣기
+        배치는 어중간한 줄이 섞이는 게 정상이라 여기서 먼저 건진다.
+        전량 무효면 [] (조용히 귀환 — 빨간 줄 없음).
+        """
+        import os as _os
+
+        from minint.control.controller import _is_valid_url
+        if _os.path.isfile(raw) and raw.lower().endswith(".txt"):
+            try:
+                with open(raw, "r", encoding="utf-8") as f:
+                    lines = [ln.strip() for ln in f]
+            except OSError:
+                return []
+        else:
+            lines = [ln.strip() for ln in raw.splitlines()]
+        out = []
+        for ln in lines:
+            if not ln or ln.startswith("#"):
+                continue
+            if ln.startswith("www."):
+                ln = "https://" + ln
+            if _is_valid_url(ln):
+                out.append(ln)
+        return out
+
+    def _refresh_batch_live(self, batch_id: str) -> bool:
+        win = self.win
+        """생방송 배치 갱신 — [sav]/[lst] 보존 (틱이 표를 덮지 않는다).
+
+        틱·일시중지·재시도 경로가 pick_open 기본값(False)으로 고치면
+        열린 표와 버튼 행이 어긋나 클릭이 죽는다 (실측). 소유 배치의
+        표 상태를 읽어 그대로 다시 그린다.
+        """
+        try:
+            tm = getattr(win, "task_manager", None)
+            if tm is None:
+                return False
+            batch = tm.get_batch(batch_id)
+            if batch is None:
+                return False
+            from minint.ui.task_card_console import refresh_batch_card
+
+            refresh_batch_card(
+                win.console, batch, tm.batch_members(batch_id),
+                pick_open=self._batch_pick_open(batch_id),
+            )
+            return True
+        except Exception:  # noqa: BLE001 — 갱신 실패 무시
+            return False
+
+    def _batch_for_source_url(self, url: str):
+        win = self.win
+        """입력 URL의 소유 목록 배치 — Start 확장용 (playlist/page만).
+
+        원 URL 단일 호출은 카드 추적·멤버 재시도를 우회한다 (실측:
+        플레이리스트 원 URL 기동이 배치 카드를 영원히 얼림). entries가
+        있는 배치만 반환한다. 없으면 None (기존 단일 경로).
+        """
+        try:
+            tm = getattr(win, "task_manager", None)
+            if tm is None or not url:
+                return None
+            from minint.core.url_normalizer import (
+                page_identity_key,
+                youtube_playlist_id,
+            )
+
+            for b in list(tm._batches.values()):
+                try:
+                    kind = str(getattr(b, "kind", "") or "")
+                    if kind not in ("playlist", "page"):
+                        continue
+                    if not (getattr(b, "entries", None) or []):
+                        continue
+                    src = str(getattr(b, "source_url", "") or "")
+                    if not src:
+                        continue
+                    if kind == "playlist":
+                        try:
+                            _pid = youtube_playlist_id(url)
+                            _bpid = youtube_playlist_id(src)
+                        except Exception:  # noqa: BLE001 — ID 실패 시 다름
+                            continue
+                        if _pid and _pid == _bpid:
+                            return b
+                    else:
+                        try:
+                            _pkey = page_identity_key(url)
+                            _bkey = page_identity_key(src)
+                        except Exception:  # noqa: BLE001 — 키 실패 시 다름
+                            continue
+                        if _pkey and _pkey == _bkey:
+                            return b
+                except Exception:  # noqa: BLE001 — 배치 파손 스킵
+                    continue
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+            pass
+        return None
+
     def _refresh_entry_spec(self) -> None:
         """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.
 
