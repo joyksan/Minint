@@ -116,8 +116,17 @@ class _CheckDoneFake:
     """
 
     def __init__(self):
+        import types
+
+        from minint.control.startup_coordinator import StartupCoordinator
+
         self.cfg = {"update_channel": "stable", "auto_update_check": True}
         self._startup_coord = Mock()
+        # [Seam G-4] 핸들러 본체는 coordinator — Mock에는 report 계열만 두고
+        # 핸들러 3종은 진짜 로직을 바인딩한다 (win 표면은 이 fake 그대로 검증).
+        for _name in ("on_update_check_done", "on_stale_found", "on_upgrade_done"):
+            setattr(self._startup_coord, _name, types.MethodType(
+                getattr(StartupCoordinator, _name), self._startup_coord))
         self._pot_manager = SimpleNamespace(ensure_ready=lambda m: None)
         self.update_worker = None
         self.logs = []

@@ -33,7 +33,17 @@ def _stub_self(**over):
         "update_worker": None,
     }
     base.update(over)
-    return SimpleNamespace(**base)
+    self_ = SimpleNamespace(**base)
+    # [Seam G-4] 핸들러 본체는 coordinator — report 계열은 이 stub 그대로 두고
+    # 핸들러만 진짜 로직을 바인딩한다.
+    import types
+
+    from minint.control.startup_coordinator import StartupCoordinator
+
+    for _name in ("on_update_check_done", "on_upgrade_done"):
+        setattr(self_._startup_coord, _name, types.MethodType(
+            getattr(StartupCoordinator, _name), self_._startup_coord))
+    return self_
 
 
 def test_upgrade_done_does_not_restart_prewarm():

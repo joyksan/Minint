@@ -337,6 +337,115 @@ class StartupCoordinator(QObject):
         win.update_worker.upgrade_done.connect(win._on_upgrade_done)
         win.update_worker.start()
 
+    def on_update_check_done(self, win, _stale_placeholder=None):
+        """로컬 deps 검사 완료 — READY 게이트를 즉시 연다.
+
+        [Perf] 게이트는 "검사를 끝냈는가"만 요구하므로 PyPI 조회 결과를 기다리지 않는다.
+        네트워크 조회는 UpdateWorker가 stale_found로 별도 발행한다.
+        """
+        # [PLAN-20261005-DEPS-13 Task 2.1 / ADR-028]
+        # heal 트리거는 판정 결과를 소비한다 — 재판정하지 않는다.
+        # UpdateWorker._do_check가 이미 Gate.BLOCK 사실을 _deps_failed에 실었다.
+        # MainWindow가 startup_state()를 재호출하면 워커 판정과 갈라져
+        # 이중 진실이 된다. FIRST_RUN은 manifest 부재 기준이라 재사용이 타당하다.
+        from minint.infra.provisioning.verdict import State
+        from minint.infra.updater import is_first_run
+
+        # [First run] 첫 실행은 검사 결과(not installed 등)를 띄우지 않고
+        # 곧바로 수급(progress bar)을 시작한다. 의존성 라인 대신 진행률이
+        # 바로 보이는 것이 정직하고, "고장났다"는 오해를 만들지 않는다.
+        if is_first_run():
+            self.start_first_run_provisioning(win, )
+            return
+
+        win._stale_updates = False
+        win._retire_qthread(win.update_worker)
+
+        # [READY 승격 2026-10-01] deps 검사는 heal **이전**이다. 여기서 READY를
+        # 내면 "준비됐다"가 "복구 중"보다 앞서므로, 요약(근거)만 넘기고
+        # 결론은 StartupCoordinator가 deps+pot 신호를 모두 본 뒤 낸다.
+        env_summary = getattr(win.update_worker, "env_summary", "") or ""
+        if getattr(win, "_deps_failed", []):
+            self.report_deps(
+                False, "deps fail: " + ", ".join(win._deps_failed),
+                summary=env_summary,
+            )
+            # deps 실패 시: 수리 후 _on_upgrade_done에서 prewarm 시작
+            if win._dependency_orchestrator.begin_repair(State.DAMAGE):
+                self.start_repair_provisioning(win, )
+        else:
+            self.report_deps(True, "deps ok", summary=env_summary)
+            # deps 정상 시: 즉시 prewarm 시작 (수리 없음 → upgrade_done 없음)
+            if not win._pot_prewarm_started:
+                win._pot_prewarm_started = True
+                win._pot_manager.ensure_ready("prewarm")
+
+        self.report_upgrade(not getattr(win, "_deps_failed", []), "")  # 수리 필요 없으면 즉시 완료
+
+    def on_stale_found(self, win, stale):
+        """PyPI 조회 완료 — 갱신 대상이 있으면 수급 워커를 시작한다.
+
+        게이트는 이미 열려 있다. 갱신은 사용자가 현재 작업에 방해받지 않도록
+        백그라운드로 진행되며, 진행률은 진행률 바로 표시된다.
+        """
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+
+        real_stale = [s for s in (stale or []) if s[2] and s[2] != "not installed"]
+        if not real_stale:
+            return
+
+        for label, _, cur, latest in real_stale:
+            win.append_concise_log(
+                log_emitter.emit_event(
+                    "DEPS", "RUN", label.upper(), f"update {cur} to {latest} (wait)"
+                ),
+                is_status=False,
+                is_error=False,
+            )
+        win._stale_updates = True
+
+        win._retire_qthread(win.update_worker)
+        win.update_worker = self.make_update_worker(
+            win,
+            upgrade=True,
+            stale_updates=stale,
+            channel=win.cfg.get("update_channel", "stable"),
+            check_updates=win.cfg.get("auto_update_check", True),
+        )
+        win.update_worker.upgrade_done.connect(win._on_upgrade_done)
+        # [P5] 수급 진행 하트비트 → 폴백 타이머 연장
+        win.update_worker.start()
+
+    def on_upgrade_done(self, win, ok: bool, summary: str, changed: int = 0, failed: int = 0):
+        """업그레이드 완료 수신 — 실패 목록 리셋 및 prewarm 순차 실행."""
+        from minint.infra.provisioning.orchestrator import LifecycleState
+
+        # [수급 동사] orchestrator 상태 기계가 무엇을 돌렸는지 안다 —
+        # PROVISIONING=첫수급(fetch), REPAIRING=복구(heal), 그 외=갱신(update).
+        # complete_repair()가 상태를 되돌리기 전에 읽는다.
+        orch_state = getattr(win._dependency_orchestrator, "state", None)
+        kind = {
+            LifecycleState.PROVISIONING: "fetch",
+            LifecycleState.REPAIRING: "heal",
+        }.get(orch_state, "update")
+        if win._dependency_orchestrator.state in {
+            LifecycleState.PROVISIONING,
+            LifecycleState.REPAIRING,
+        }:
+            win._dependency_orchestrator.complete_repair(ok)
+        if ok:
+            win._deps_failed = []
+        self.report_upgrade(ok, summary, kind=kind,
+                                           changed=changed, failed=failed)
+        # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
+        # [Task 5] deps-ok 경로(1324)와 동일한 가드 — 이미 시작했으면 재호출 금지.
+        # 종전엔 가드 없이 `ensure_ready`를 직접 불러 이중 기동이 가능했다
+        # (coordinator 내부 가드가 흡수했으나 flag 계약이 어긋나 있었다).
+        if ok and not win._pot_prewarm_started:
+            win._pot_prewarm_started = True
+            win._pot_manager.ensure_ready("prewarm")
+        win.update_ui_state()
+
     def make_update_worker(self, win, *, upgrade: bool = False,
                            stale_updates=None, channel=None,
                            check_updates=None):

@@ -211,21 +211,30 @@ class TestFirstRunProgressBar:
 
     def test_first_run_starts_provisioning(self, monkeypatch):
         """[행위] 첫 실행 완료 신호 → 즉시 수급 분기 (검사 표시 없음)."""
+        import types
+        from unittest.mock import Mock
+
+        from minint.control.startup_coordinator import StartupCoordinator
         from minint.infra import updater as infra_updater
         from minint.ui.main_window import MainWindow
 
         started = []
         monkeypatch.setattr(infra_updater, "is_first_run", lambda: True)
-        monkeypatch.setattr(MainWindow, "_start_first_run_provisioning",
-                            lambda self: started.append(True))
         # 다른 속성 없이 — 조기 반환이면 아무것도 닿지 않는다
-        MainWindow.__new__(MainWindow)._on_update_check_done([])
+        w = MainWindow.__new__(MainWindow)
+        w._startup_coord = Mock()
+        w._startup_coord.on_update_check_done = types.MethodType(
+            StartupCoordinator.on_update_check_done, w._startup_coord)
+        w._startup_coord.start_first_run_provisioning = lambda win: started.append(True)
+        w._on_update_check_done([])
         assert started == [True], "첫 실행이 수급을 즉시 시작하지 않는다"
 
     def _first_run_window(self):
-        """실제 _start_first_run_provisioning을 돌리는 최소 스텁 창."""
+        """실제 start_first_run_provisioning을 돌리는 최소 스텁 창."""
+        import types
         from unittest.mock import Mock
 
+        from minint.control.startup_coordinator import StartupCoordinator
         from minint.ui.main_window import MainWindow
 
         w = MainWindow.__new__(MainWindow)
@@ -234,6 +243,10 @@ class TestFirstRunProgressBar:
         w._retire_qthread = Mock()
         w._dependency_orchestrator = Mock()
         w._startup_coord = Mock()
+        # [Seam G-4] 수급 기동 본체는 coordinator — Mock에는 report 계열만 두고
+        # 기동만 진짜 로직을 바인딩한다.
+        w._startup_coord.start_first_run_provisioning = types.MethodType(
+            StartupCoordinator.start_first_run_provisioning, w._startup_coord)
         connected = []
         worker = Mock()
         worker.upgrade_done.connect = lambda slot: connected.append(slot)
