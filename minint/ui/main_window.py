@@ -7,7 +7,6 @@ from PySide6.QtCore import (
     QEvent,
     QObject,
     Qt,
-    QThread,
     QTimer,
     Signal,
     qInstallMessageHandler,
@@ -1634,17 +1633,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _start_update_check(self):
-        if hasattr(self, "update_worker"):
-            self._retire_qthread(self.update_worker)
-        self.update_worker = self._startup_coord.make_update_worker(
-            self, upgrade=False,
-        )
-        self.update_worker.check_done.connect(self._on_update_check_done)
-        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
-        # Qt stale_found 직결은 D-ORPHAN/X-BUS-2에서 버스 구독으로 완전히 이관.
-        # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
-        self.update_worker.deps_failed.connect(self._on_deps_failed)
-        self.update_worker.start(QThread.Priority.LowPriority)
+        return self._startup_coord.start_update_check(self)
 
     def _on_update_check_done(self, _stale_placeholder=None):
         """로컬 deps 검사 완료 — READY 게이트를 즉시 연다.
@@ -1691,36 +1680,10 @@ class MainWindow(QMainWindow):
         self._startup_coord.report_upgrade(not getattr(self, "_deps_failed", []), "")  # 수리 필요 없으면 즉시 완료
 
     def _start_first_run_provisioning(self):
-        """첫 실행 — 수급(progress bar)을 즉시 시작한다.
-
-        [설계] 게이트를 즉시 열지 않는다. 의존성을 받아야 입력을 쓸 수 있으므로
-        upgrade_done이 도착해야 열린다. 진행률은 UpdateWorker의 _provision_cb가
-        진행률 바로 발행한다(yt-dlp/ffmpeg/node 각각 component_id로 제자리 갱신).
-        """
-        self._stale_updates = False
-        self._retire_qthread(self.update_worker)
-        self._dependency_orchestrator.begin_repair(State.FIRST_RUN)
-
-        # 게이트는 닫힌 채로 — 수급 완료 시 _on_upgrade_done이 연다
-        self._startup_coord.report_deps(False, "first run: provisioning")
-
-        self.update_worker = self._startup_coord.make_update_worker(
-            self, upgrade=True, stale_updates=[],
-            check_updates=self.cfg.get("auto_update_check", True),
-        )
-        self.update_worker.upgrade_done.connect(self._on_upgrade_done)
-        self.update_worker.start()
+        return self._startup_coord.start_first_run_provisioning(self)
 
     def _start_repair_provisioning(self):
-        """Repair startup dependencies through the existing progress pipeline."""
-        self._stale_updates = False
-        self._retire_qthread(self.update_worker)
-        self.update_worker = self._startup_coord.make_update_worker(
-            self, upgrade=True, stale_updates=[],
-            check_updates=self.cfg.get("auto_update_check", True),
-        )
-        self.update_worker.upgrade_done.connect(self._on_upgrade_done)
-        self.update_worker.start()
+        return self._startup_coord.start_repair_provisioning(self)
 
     def _on_stale_found(self, stale):
         """PyPI 조회 완료 — 갱신 대상이 있으면 수급 워커를 시작한다.

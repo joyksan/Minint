@@ -289,6 +289,54 @@ class StartupCoordinator(QObject):
                 pass
 
     # ── 워커 팩토리 (A-8: ui→workers/infra import를 여기로) ──
+    def start_update_check(self, win):
+        from PySide6.QtCore import QThread
+
+        if hasattr(win, "update_worker"):
+            win._retire_qthread(win.update_worker)
+        win.update_worker = self.make_update_worker(
+            win, upgrade=False,
+        )
+        win.update_worker.check_done.connect(win._on_update_check_done)
+        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
+        # Qt stale_found 직결은 D-ORPHAN/X-BUS-2에서 버스 구독으로 완전히 이관.
+        # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
+        win.update_worker.deps_failed.connect(win._on_deps_failed)
+        win.update_worker.start(QThread.Priority.LowPriority)
+
+    def start_first_run_provisioning(self, win):
+        """첫 실행 — 수급(progress bar)을 즉시 시작한다.
+        [설계] 게이트를 즉시 열지 않는다. 의존성을 받아야 입력을 쓸 수 있으므로
+        upgrade_done이 도착해야 열린다. 진행률은 UpdateWorker의 _provision_cb가
+        진행률 바로 발행한다(yt-dlp/ffmpeg/node 각각 component_id로 제자리 갱신).
+        """
+        from minint.infra.provisioning.verdict import State
+
+        win._stale_updates = False
+        win._retire_qthread(win.update_worker)
+        win._dependency_orchestrator.begin_repair(State.FIRST_RUN)
+
+        # 게이트는 닫힌 채로 — 수급 완료 시 _on_upgrade_done이 연다
+        self.report_deps(False, "first run: provisioning")
+
+        win.update_worker = self.make_update_worker(
+            win, upgrade=True, stale_updates=[],
+            check_updates=win.cfg.get("auto_update_check", True),
+        )
+        win.update_worker.upgrade_done.connect(win._on_upgrade_done)
+        win.update_worker.start()
+
+    def start_repair_provisioning(self, win):
+        """Repair startup dependencies through the existing progress pipeline."""
+        win._stale_updates = False
+        win._retire_qthread(win.update_worker)
+        win.update_worker = self.make_update_worker(
+            win, upgrade=True, stale_updates=[],
+            check_updates=win.cfg.get("auto_update_check", True),
+        )
+        win.update_worker.upgrade_done.connect(win._on_upgrade_done)
+        win.update_worker.start()
+
     def make_update_worker(self, win, *, upgrade: bool = False,
                            stale_updates=None, channel=None,
                            check_updates=None):
