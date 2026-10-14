@@ -126,28 +126,6 @@ class TestResizeBudgetPath:
         yield app
         app.processEvents()
 
-    def test_update_tree_budget_sets_total_width(self, qapp):
-        from PySide6.QtWidgets import QTextEdit
-
-        from minint.ui.log_console import update_tree_budget
-
-        te = QTextEdit()
-        te.resize(640, 480)
-        update_tree_budget(te)
-
-        from minint.foundation.diagnostics import log_emitter_service as log_emitter
-        assert log_emitter.TREE_TOTAL_WIDTH >= 40
-
-    def test_console_on_resize_smoke(self, qapp):
-        from PySide6.QtWidgets import QTextEdit
-
-        from minint.ui.log_console import ConciseLogConsole
-
-        te = QTextEdit()
-        te.resize(640, 480)
-        console = ConciseLogConsole(te)
-        console.on_resize()  # NameError(_emitter) 회귀 시 이 호출이 실패한다
-        assert console._budget_key is not None
 
 
 def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):

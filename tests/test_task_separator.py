@@ -40,7 +40,7 @@ class TestTaskQueueSeparator:
         c.add_task_separator()
         c.append("로그 B")
 
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         # [0]=A, [1]=개행, [2]=B, 이후는 tail padding
         assert lines[0].strip() == "로그 A"
         assert lines[1] == "", f"구분자가 개행 1줄이 아니다: {lines[1]!r}"
@@ -115,9 +115,9 @@ class TestTaskQueueSeparator:
         c.append("마지막")
 
         n_sep = _sep_count(c)
-        lines = c.te.toPlainText().split("\n")
-        # 마지막 tail padding 2줄을 제외한 빈 줄이 구분자 수와 같아야 한다
-        mid_blanks = sum(1 for line in lines[:-2] if not line)
+        lines = "\n".join(c.text_lines()).split("\n")
+        # tail padding 없음 — 빈 줄은 구분자와 동치다.
+        mid_blanks = sum(1 for line in lines if not line)
         assert mid_blanks == n_sep, (
             f"버퍼({n_sep})와 렌더({mid_blanks}) 불일치 — 개행 손실/중복"
         )
@@ -145,7 +145,7 @@ class TestTaskQueueSeparator:
         c.remove_last_blocks(1)
 
         c.append("analyzing shorts...")         # 3번째 분석 시작
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         idx = next(i for i, ln in enumerate(lines) if "analyzing shorts" in ln)
         assert lines[idx - 1] == "", (
             f"큐 경계 개행이 사라졌다 — reanalyzing 앞 줄: {lines[idx-1]!r}\n"
@@ -186,7 +186,7 @@ class TestTaskQueueSeparator:
             c.remove_last_blocks(block_count)
 
         c.append("analyzing shorts...")   # 재분석 시작
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         idx = next(i for i, ln in enumerate(lines) if "analyzing shorts" in ln)
         assert lines[idx - 1] == "", (
             f"재분석 전에 큐 경계 개행이 없다 — 앞줄={lines[idx-1]!r}\n"
@@ -226,7 +226,7 @@ class TestTaskQueueSeparator:
         c.remove_last_blocks(c.count_blocks_back_to(c.last_content_block_text()))
         c.append("analyzing shorts...", is_status=True)
 
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         assert sum(1 for ln in lines if "2160p25" in ln) == 0, (
             f"직전 분석 결과가 남았다: {lines!r}"
         )
@@ -257,7 +257,7 @@ class TestTaskQueueSeparator:
         )
 
         c.reflow()   # 리사이즈 시 호출되는 재구성
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         assert not any("2160p25" in ln for ln in lines), (
             f"reflow 후 철회 결과가 되살아났다: {lines!r}"
         )
@@ -274,7 +274,7 @@ class TestTaskQueueSeparator:
         c.add_task_separator()
         c.append("로그 B")
 
-        lines = c.te.toPlainText().split("\n")
+        lines = "\n".join(c.text_lines()).split("\n")
         # [0]=A, [1]=separator, [2]=B, [3][4]=tail padding
         assert lines[0].strip() == "로그 A"
         assert lines[1] == "", f"separator 바로 다음이 비어야 한다: {lines[1]!r}"
@@ -294,8 +294,8 @@ class TestTaskQueueSeparator:
             c.append("B")
 
         def blanks(c):
-            lines = c.te.toPlainText().split("\n")
-            return sum(1 for line in lines[:-2] if not line)
+            lines = "\n".join(c.text_lines()).split("\n")
+            return sum(1 for line in lines if not line)
 
         assert blanks(with_sep) == blanks(without) + 1, (
             f"separator가 1줄보다 많이 차지한다: "
@@ -360,7 +360,7 @@ class TestQueueBoundaryPolicy:
             f"반복 실패에서 큐 경계가 사라졌다: {_sep_count(c)}개 (기대 3)"
         )
         # 실패 줄은 살아있다 (개행은 큐를 나누지 로그를 지우지 않는다)
-        assert c.te.toPlainText().count("ANAL FAIL") == 3
+        assert "\n".join(c.text_lines()).count("ANAL FAIL") == 3
 
     def test_success_then_failure_is_separated(self, qapp):
         """[회귀] 성공 → 실패 전환에서도 개행이 유지된다."""
@@ -391,27 +391,26 @@ class TestRowHeightInvariant:
     LINE_HALF = "[04:40:57] ANAL   OK    YT    [rural] ｶﾀｶﾅ release"
 
     def _block_heights(self, qapp, lines):
-        from PySide6.QtWidgets import QTextEdit
+        from PySide6.QtWidgets import QStyleOptionViewItem
 
         from minint.ui.log_console import ConciseLogConsole
+        from minint.ui.log_row_view import RowDelegate
 
-        c = ConciseLogConsole(QTextEdit())
-        c.te.resize(1600, 400)
-        c.te.show()
+        c = ConciseLogConsole()
+        c.view.resize(1600, 400)
+        c.view.show()
         qapp.processEvents()
         for line in lines:
             c.append(line)
         qapp.processEvents()
-        doc = c.te.document()
-        lay = doc.documentLayout()
-        out, blk = [], doc.begin()
-        while blk.isValid():
-            # [LAY-4b] TUI 기하 기준 — QTextLayout.boundingRect(글리프 bounds)가
-            # 아니라 레이아웃이 산출한 행 rect다. 축소 삭제 후 글리프 bounds는
-            # 제각각이나 행 geometry는 균일하다 (§12).
-            out.append(round(lay.blockBoundingRect(blk).height(), 2))
-            blk = blk.next()
-        c.te.close()
+        d = RowDelegate()
+        opt = QStyleOptionViewItem()
+        opt.rect.setWidth(1600)
+        m = c.view.model()
+        # [Y-2c4] 행 높이는 delegate sizeHint가 소유 — 글리프와 무관하게 균일.
+        out = [d.sizeHint(opt, m.index(i, 0)).height()
+               for i in range(m.rowCount())]
+        c.view.close()
         return out
 
     def test_emoji_does_not_change_row_height(self, qapp):
@@ -550,11 +549,11 @@ class TestNoRenderTruncation:
 
         from minint.ui.log_console import ConciseLogConsole
         c = ConciseLogConsole(QTextEdit())
-        c.te.resize(width, 400)
+        c.view.resize(width, 400)
         qapp.processEvents()
         c.append(line, is_status=False, no_wrap=True)
         qapp.processEvents()
-        return c.te.toPlainText().replace("\u00a0", " ")
+        return "\n".join(c.text_lines()).replace("\u00a0", " ")
 
     def test_long_line_passes_through_uncut(self, qapp):
         """아무리 길어도 렌더가 자르지 않는다 — … 는 발행점 캡의 몫."""
@@ -695,8 +694,8 @@ class TestStatusLineResurrect:
             "ANAL OK [채널] · 제목",
         ], [e["msg"] for e in c._buffer]
         # [핵심 불변식] 버퍼와 문서가 같은 내용을 보여야 한다.
-        assert "analyzing..." not in c.te.toPlainText(), "진행 줄이 남았다"
-        assert "[채널] · 제목" in c.te.toPlainText()
+        assert "analyzing..." not in "\n".join(c.text_lines()), "진행 줄이 남았다"
+        assert "[채널] · 제목" in "\n".join(c.text_lines())
 
     def test_no_separator_between_progress_and_result(self, qapp):
         """[BUG-25] 개행은 '분석 기동'에서만 — 결과 뒤가 아니다.
@@ -747,7 +746,7 @@ class TestStatusLineResurrect:
         assert not any("analyzing" in k for k in kinds), kinds
 
         # [문서 검증] 화면에도 analyzing이 남지 않는다.
-        assert "analyzing" not in c.te.toPlainText()
+        assert "analyzing" not in "\n".join(c.text_lines())
 
     def test_reflow_does_not_resurrect_progress_line(self, qapp):
         """리플로우 후에도 'analyzing...'이 없다."""
@@ -757,7 +756,7 @@ class TestStatusLineResurrect:
         c.reflow()
         after = [e["msg"] for e in c._buffer]
         assert before == after, "리플로우가 버퍼를 바꿨다"
-        text = c.te.toPlainText()
+        text = "\n".join(c.text_lines())
         assert "analyzing..." not in text, "진행 줄이 되살아났다"
         assert "[채널] · 제목" in text
 
@@ -771,12 +770,12 @@ class TestStatusLineResurrect:
         c = self._seed(qapp)
         c.append("ANAL OK [채널] · 제목", is_status=True)
         c.append("ANAL OK [public]", is_status=True)
-        first = c.te.toPlainText()
+        first = "\n".join(c.text_lines())
         c.reflow()
-        assert c.te.toPlainText() == first, "리플로우가 화면을 되돌렸다"
+        assert "\n".join(c.text_lines()) == first, "리플로우가 화면을 되돌렸다"
         c.reflow()
-        assert c.te.toPlainText() == first, "리플로우가 멱등하지 않다"
-        assert "analyzing..." not in c.te.toPlainText()
+        assert "\n".join(c.text_lines()) == first, "리플로우가 멱등하지 않다"
+        assert "analyzing..." not in "\n".join(c.text_lines())
 
     def test_separator_survives_status_compression(self, qapp):
         """상태 줄 압축이 큐 경계 개행을 삼키지 않는다."""
@@ -814,14 +813,14 @@ class TestStatusLineResurrect:
         c.append("CHZZK [한동숙]", is_status=True)
 
         # 동기 문서 검증 (리플로우 전)
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n", (
-            f"리플로우 전 개행 누락: {c.te.toPlainText()!r}"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]", (
+            f"리플로우 전 개행 누락: {"\n".join(c.text_lines())!r}"
         )
 
         # 리플로우 후 검증 (일치성)
         c.reflow()
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n", (
-            f"리플로우 후 개행 불일치: {c.te.toPlainText()!r}"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]", (
+            f"리플로우 후 개행 불일치: {"\n".join(c.text_lines())!r}"
         )
 
     def test_drop_trailing_failures_then_reanalysis_preserves_separator(self, qapp):
@@ -838,9 +837,9 @@ class TestStatusLineResurrect:
         c.append("analyzing 2...", is_status=True)
         c.append("CHZZK [한동숙]", is_status=True)
 
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]"
         c.reflow()
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]"
 
     def test_multiple_cancels_leave_single_separator(self, qapp):
         """연속 취소 후 최종 분석 완료 시 개행이 정확히 1줄만 남는다."""
@@ -858,9 +857,9 @@ class TestStatusLineResurrect:
         c.append("analyzing final...", is_status=True)
         c.append("CHZZK [한동숙]", is_status=True)
 
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]"
         c.reflow()
-        assert c.te.toPlainText() == "READY\n\nCHZZK [한동숙]\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nCHZZK [한동숙]"
 
     def test_reflow_between_separator_and_append_preserves_blank(self, qapp):
         """separator 삽입 후 append 직전에 reflow가 돌아도 개행이 유지된다."""
@@ -871,7 +870,7 @@ class TestStatusLineResurrect:
         c.append("analyzing...", is_status=True)
         c.append("RESULT", is_status=True)
 
-        assert c.te.toPlainText() == "READY\n\nRESULT\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nRESULT"
         c.reflow()
-        assert c.te.toPlainText() == "READY\n\nRESULT\n\n"
+        assert "\n".join(c.text_lines()) == "READY\n\nRESULT"
 

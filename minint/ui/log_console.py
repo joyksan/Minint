@@ -31,7 +31,11 @@ class ConciseLogConsole:
     """간결 로그 패널 — 엔트리 기록 + 행 모델 소유."""
 
     def __init__(self, view=None):
-        self.view = view if view is not None else LogListView()
+        from minint.ui.log_row_view import LogListView as _LV
+
+        # [Y-2c4] 구 하네스(QTextEdit 전달)는 뷰로 쓰지 않고 버린다 —
+        # 모델 기반이라 문서 위젯이 필요 없다. prod는 view=None/QListView.
+        self.view = view if isinstance(view, _LV) else _LV()
         self.store = LogStore()
         self.view.setModel(self.store.model)
         self.view.setItemDelegate(RowDelegate(self.view))
@@ -376,8 +380,18 @@ class ConciseLogConsole:
                 return r.text
         return ""
 
+    def text_lines(self) -> list[str]:
+        """문서 toPlainText 대응 — 행 텍스트 목록 (테스트·진단용)."""
+        model = self.store.model
+        out = []
+        for i in range(model.rowCount()):
+            r = model.data(model.index(i, 0), ROW_ROLE)
+            if isinstance(r, Row):
+                out.append(r.text)
+        return out
+
     def count_rows_back_to(self, target_text: str) -> int:
-        """뒤에서 목표 텍스트까지 행 수 (큐 경계 검사емости)."""
+        """뒤에서 목표 텍스트까지 행 수 (큐 경계 검사용)."""
         model = self.store.model
         n = 0
         for i in range(model.rowCount() - 1, -1, -1):
@@ -389,10 +403,43 @@ class ConciseLogConsole:
                 return n
         return n
 
+    # ── 구 문서명 호환 별칭 (Y-2c4 하네스 이식용) ──
+    def remove_last_blocks(self, count: int) -> None:
+        self.remove_last_rows(count)
+
+    def count_blocks_back_to(self, target_text: str) -> int:
+        return self.count_rows_back_to(target_text)
+
     def remove_last_rows(self, count: int) -> None:
-        total = self.store.model.rowCount()
-        if count > 0 and total:
-            self.store.model.remove_rows_at(max(0, total - count), min(count, total))
+        """마지막 count개 행 제거 — trailing separator 1개는 보호 (BUG-16).
+
+        구 `remove_last_blocks` 동치: keep_one 빈칸이 제거를 흡수하던 것을
+        separator 행 보호로 대체. 엔트리 단위 절단 (버퍼·행 동기).
+        첫 엔트리는 항상 남긴다.
+        """
+        if count <= 0 or not self._buffer:
+            return
+        buf = list(self._buffer)
+        protect = 1 if buf[-1].get("is_separator") else 0
+        n = min(count, len(buf) - protect - 1)
+        if n <= 0:
+            return
+        # 뒤에서 protect를 남기고 n엔트리 제거.
+        cut = sorted(range(len(buf) - protect - n, len(buf) - protect))
+        keep = [i for i in range(len(buf)) if i not in cut]
+        counts = list(self._row_counts)
+        pos = 0
+        spans = []
+        for i in range(len(buf)):
+            spans.append((pos, counts[i]))
+            pos += counts[i]
+        model = self.store.model
+        for i in sorted([c for c in cut], reverse=True):
+            start, k = spans[i]
+            if k:
+                model.remove_rows_at(start, k)
+        self._buffer = deque((buf[i] for i in keep), maxlen=4096)
+        self._row_counts = deque((counts[i] for i in keep), maxlen=4096)
 
     # ── finalize · 제거 (P-1 일괄) ────────────────────────
     def finalize_lines(self, items) -> int:

@@ -72,8 +72,7 @@ def test_detach_freezes_stray_duplicates(qapp):
     _te, console = _console()
     console.append("bar old", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    # 추적 인덱스를 옛 곳으로 어긋나게 (stale 시뮬레이션).
-    console._progress_lines["dl_progress"] = 999
+    # [Y-2c4] 인덱스 Karteileiche 삭제 — 동결은 스캔이라 어긋날 인덱스가 없다.
     console.detach_batch_slots()
     hots = [e for e in console._buffer
             if e.get("component_id") == "dl_progress"
@@ -228,13 +227,13 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 _tick(win, "dl_progress#1", "BBB-marker-2")
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(200)
-                text = win.te_concise.toPlainText()
+                text = "\n".join(win.console.text_lines())
                 assert text.count("AAA-marker-1") == 1, text
                 assert text.count("BBB-marker-2") == 1, text
                 assert text.index("AAA-marker-1") < text.index("BBB-marker-2")
                 # reflow(창 조절) 후에도 개수가 그대로여야 한다.
                 win.console.reflow()
-                text2 = win.te_concise.toPlainText()
+                text2 = "\n".join(win.console.text_lines())
                 assert text2.count("AAA-marker-1") == 1, text2
                 assert text2.count("BBB-marker-2") == 1, text2
         finally:

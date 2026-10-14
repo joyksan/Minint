@@ -10,56 +10,56 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
-from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.log_console import ConciseLogConsole
 
 
 def _console():
     app = QApplication.instance() or QApplication([])
-    te = GridTextEdit()
-    te.resize(1200, 700)
-    te.show()
+    console = ConciseLogConsole()
+    console.view.resize(1200, 700)
+    console.view.show()
     app.processEvents()
-    return app, te, ConciseLogConsole(te)
+    return app, console
 
 
-def _close(app, te):
+def _close(app, console):
     try:
-        te.hide()
-        te.deleteLater()
+        console.view.hide()
+        console.view.deleteLater()
     finally:
         app.processEvents()
 
 
 class TestBufferBound:
     def test_remove_preserves_deque(self) -> None:
-        app, te, console = _console()
+        app, console = _console()
         try:
             console.append("line-a", component_id="c-a", is_progress=True)
             console.append("line-b", component_id="c-b", is_progress=True)
             assert console.remove_component("c-a") is True
             assert isinstance(console._buffer, deque)
             assert console._buffer.maxlen == 4096
-            text = te.toPlainText()
+            text = "\n".join(console.text_lines())
             assert "line-a" not in text
             assert "line-b" in text
             # 생존 슬롯 틱이 계속 먹는다 (추적 일관).
             console.append("line-b2", component_id="c-b", is_progress=True)
-            assert "line-b2" in te.toPlainText()
+            assert "line-b2" in "\n".join(console.text_lines())
         finally:
-            _close(app, te)
+            _close(app, console)
 
     def test_clear_preserves_deque(self) -> None:
-        app, te, console = _console()
+        app, console = _console()
         try:
             console.append("prog", component_id="c-p", is_progress=True)
             assert console.clear_component("c-p") is True
             assert isinstance(console._buffer, deque)
             assert console._buffer.maxlen == 4096
         finally:
-            _close(app, te)
+            _close(app, console)
 
     def test_full_buffer_still_evicts_after_remove(self) -> None:
-        app, te, console = _console()
+        app, console = _console()
         try:
             console._buffer = deque(maxlen=6)
             for i in range(6):
@@ -70,9 +70,9 @@ class TestBufferBound:
                 console.append(f"fill-{i}")
             assert len(console._buffer) <= 6
             console.append("prog2", component_id="c-p", is_progress=True)
-            assert "prog2" in te.toPlainText()
+            assert "prog2" in "\n".join(console.text_lines())
         finally:
-            _close(app, te)
+            _close(app, console)
 
 
 class TestBuriedCardNoReflow:
@@ -85,7 +85,7 @@ class TestBuriedCardNoReflow:
         from minint.core.task_model import BatchGroup, DownloadTask, TaskState
         from minint.ui.task_card_console import refresh_batch_card, seed_batch_card
 
-        app, te, console = _console()
+        app, console = _console()
         try:
             batch = BatchGroup(
                 title="BURIED", platform="YOUTUBE", kind="playlist",
@@ -110,6 +110,6 @@ class TestBuriedCardNoReflow:
             finally:
                 ConciseLogConsole.reflow = orig
             assert calls["reflow"] == 0
-            assert "42%" in te.toPlainText()
+            assert "42%" in "\n".join(console.text_lines())
         finally:
-            _close(app, te)
+            _close(app, console)
