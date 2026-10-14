@@ -485,6 +485,60 @@ class StartupCoordinator(QObject):
                 to_tui=False,
             )
 
+    def on_pot_finished(self, win, ok: bool, msg: str):
+        # [v4.0.0 Phase 2] gate 워치독 해제 제거 — 회로 자체가 사라졌다.
+        # [카드 구독] 게이트 종료는 대기 카드를 갱신한다 — TUI 게이트
+        # 진실은 카드 단일 (상태줄 은퇴). 성공이면 probing→ready로 뒤집고,
+        # 실패면 대기 표시를 내린다. 시드 안 된 카드는 가드가 건너뛴다.
+        # (pot_wait 기준 — gated는 판정 보관이라 건드리지 않는다.)
+        try:
+            tm = getattr(win, "task_manager", None)
+            con = getattr(win, "console", None)
+            tasks = tm.list_tasks() if tm is not None and hasattr(tm, "list_tasks") else []
+            for t in tasks:
+                if not getattr(t, "pot_wait", False):
+                    continue
+                t.pot_wait = False
+                if ok and con is not None:
+                    try:
+                        from minint.ui.task_card_console import refresh_task_card
+
+                        refresh_task_card(
+                            con, t,
+                            pick_open=win._pick_ctrl._task_pick_open(t.task_id)
+                            if hasattr(win, "_task_pick_open") else False,
+                        )
+                    except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
+                        continue
+        except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
+            pass
+        # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
+        if ok and win._ensure_gate_state().pot_retry_pending:
+            win._run_pending_retry()
+            return
+        pending = getattr(win, "_pending_download", None)
+        if pending is None or not ok or not win._pot_manager.is_ready():
+            return
+        # 보류 소비를 먼저 — 아래 분기에서 복귀해도 이중 발화하지 않는다.
+        win._pending_download = None
+        if getattr(getattr(win, "ctrl", None), "running", False):
+            # [이중 기동 차단 — 실측] 대기 중 수동 시작이면 보류분은 폐기한다.
+            # 현재 다운로드가 우선이고, 옛 타겟 발화는 좀비 워커를 낳는다.
+            try:
+                from minint.foundation.diagnostics.log_event import LogEvent
+
+                raw_log.raw(
+                    "dl",
+                    LogEvent(stage="DL", status="SKIP", scope="POT",
+                             msg="stale queued download dropped — manual start wins"),
+                    to_tui=False,
+                )
+            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                pass
+            return
+        targets, v_id, a_id = pending
+        win._start_download(targets, v_id, a_id)
+
     def make_update_worker(self, win, *, upgrade: bool = False,
                            stale_updates=None, channel=None,
                            check_updates=None):

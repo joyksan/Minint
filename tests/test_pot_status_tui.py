@@ -141,6 +141,14 @@ def test_pot_fail_clears_pot_wait(qapp):
         task_manager=tm,
         _pot_manager=SimpleNamespace(is_ready=lambda: False),
     )
+    import types
+
+    from minint.control.startup_coordinator import StartupCoordinator
+
+    # [Seam G-4] pot_finished 본체는 coordinator — 이 fake는 뷰 표면만 둔다.
+    fake._startup_coord = SimpleNamespace()
+    fake._startup_coord.on_pot_finished = types.MethodType(
+        StartupCoordinator.on_pot_finished, fake._startup_coord)
     main_module.MainWindow._on_pot_finished(fake, False, "boom")
     assert tm.get_task("t1").pot_wait is False
 

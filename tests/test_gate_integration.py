@@ -14,8 +14,16 @@ from minint.foundation.diagnostics.log_event import LogEvent
 
 class _FakeMain:
     def __init__(self):
+        import types
+
+        from minint.control.startup_coordinator import StartupCoordinator
+
         self._pending_download = None
         self._pot_manager = SimpleNamespace(is_ready=lambda: True)
+        # [Seam G-4] pot_finished 본체는 coordinator — report 계열 없이 핸들러만 바인딩.
+        self._startup_coord = SimpleNamespace()
+        self._startup_coord.on_pot_finished = types.MethodType(
+            StartupCoordinator.on_pot_finished, self._startup_coord)
         # [Followup-3/6] gate 워치독·봇 체크 재시도 계약 대역
         self._gate_watchdog = SimpleNamespace(stop=lambda: None, start=lambda ms: None)
         self.watchdog_stopped = 0
