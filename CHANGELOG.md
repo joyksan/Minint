@@ -15,6 +15,8 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - 혼합형 붙여넣기 중복 카드 — enqueue 호출内 색인 갱신 + `_index_ok` (`6afa63a8`).
 - detach 부활 — 재입양이 frozen 엔트리 스킵 (`1834e3db`).
 - retry 위임 누락 2건 + eventFilter pick delegate 경유 (`7802f70f`, `bcf6c77b`).
+- picker hrule 소실 — strip이 표 꼬리 공기 보존 + 삽입점 가드 + prefix 매칭 (`586a9258`, 회귀 `test_grid_hrule_persist.py`).
+- ruff 잔재 — m5 죽은 import 2건 삭제 (사이드이펙트 아님 실측), 신규 S110/RUF059 정리.
 
 #### 테스트 (test)
 
