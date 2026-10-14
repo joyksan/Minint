@@ -324,15 +324,21 @@ class TestQueueBoundaryPolicy:
         결과 뒤에는 개행이 사라졌다(실측 2026-09-28, 사용자 스크린샷).
         개행을 '분석 기동'으로 옮기면 판정이 필요 없어진다.
         """
+        from minint.control import analyze_coordinator as ac
         from minint.ui import main_window as mw
 
+        with open(ac.__file__, encoding="utf-8") as f:
+            csrc = f.read()
         with open(mw.__file__, encoding="utf-8") as f:
-            src = f.read()
-        # run_analysis 1곳에만 남아야 한다
-        assert src.count("self.add_concise_task_separator()") == 1, (
+            msrc = f.read()
+        # [Seam G-2] 기동 본체는 coordinator — 단일 원점은 그곳 1곳이다.
+        assert csrc.count("add_concise_task_separator()") == 1, (
             "큐 경계 호출이 여러 곳이다 — 단일 신호 계약 위반"
         )
-        run_src = inspect.getsource(mw.MainWindow.run_analysis)
+        assert msrc.count("self.add_concise_task_separator()") == 0, (
+            "구 원점이 잔류 — 이동 미완"
+        )
+        run_src = inspect.getsource(ac.AnalyzeCoordinator.run_analysis)
         assert "add_concise_task_separator()" in run_src, (
             "분석 기동에서 개행이 없다 — 큐 경계의 출발점"
         )

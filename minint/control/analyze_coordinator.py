@@ -15,7 +15,7 @@ from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import InvalidStateTransitionError, TaskState
 from minint.core.task_model import needs_pot as _needs_pot
-from minint.core.url_normalizer import same_target
+from minint.core.url_normalizer import normalize_target_url, same_target
 
 
 class AnalyzeCoordinator:
@@ -122,8 +122,6 @@ class AnalyzeCoordinator:
         # [정규 링크 재시도] 입력 폼 드리프트 방지 — 기존 정규화로 해소한
         # 링크로 스케줄한다 (매칭 폴백 없음).
         try:
-            from minint.core.url_normalizer import normalize_target_url
-
             _norm = normalize_target_url(url)
             if _rlink_stripped := (_norm or "").strip():
                 url = _rlink_stripped
@@ -192,6 +190,179 @@ class AnalyzeCoordinator:
             emit_card("seed", task_id=task.task_id)
         except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
             pass
+
+    def run_analysis(self):
+        """[Seam G-2] 분석 기동 단일 진입점 — 디바운스·가드·시드·스폰."""
+        win = self.win
+        url = win.action_bar.url_input.text().strip()
+        if not url:
+            return
+        # [E-2 부분] 새 분석 시도는 안내 중복 억제 키를 리셋한다.
+        win._last_guidance_key = None
+        cleaned = normalize_target_url(url)
+        if cleaned != url:
+            url = cleaned
+            # [에코 차단] 재기입이 textChanged를 쏴 디바운스 타이머를 다시
+            # 걸면 같은 URL이 2회 돈다. 시그널을 잠그고 쓴다 (검증 스타일은
+            # 이미 valid라 손해 없음).
+            try:
+                _inp = win.action_bar.url_input
+                _inp.blockSignals(True)
+                try:
+                    _inp.setText(url)
+                finally:
+                    _inp.blockSignals(False)
+            except Exception:  # noqa: BLE001, S110 — 재기입 실패 시 기존 텍스트로 진행
+                pass
+        if not win._preflight_deps_check():
+            return
+        # [v4.0.0 카드 단일화] 이미 분석된 URL은 재분석하지 않는다.
+        # 카드 Start의 setText·Enter가 디바운스를 다시 쏴도 같은 분석을
+        # 반복하지 않는다. 반복은 analyzing 유령 + 실행 중 절단(abort)을
+        # 유발해 재생 큐에 섞여나왔다. 실패·미분석은 _is_url_analyzed가
+        # False라 그대로 진행한다. 강제 재분석은 spawn 직접 경로가 맡는다.
+        if win._is_url_analyzed(url):
+            return
+        win._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
+        win.extracted_data = {"info": None, "variants": []}
+        win._analysis_failed = False
+        # [v3.12.8 BUG-1] 분석 단일 진입점.
+        # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
+        # keyPressEvent)에서 불린다. 디바운스 타이머가 살아 있는 중에 Enter를
+        # 누르면 즉시 경로와 지연 경로가 둘 다 실행되어
+        # 'analyzing ...'가 2줄, F12에 워커 기동 2회가 찍혔다.
+        # 진행 중인 분석을 다시 시작하지 않도록 가드로 막는다.
+        if getattr(getattr(win.ctrl, "state", None), "analyzing", False):
+            return
+        # [이중 기동 차단 — 확정 진입] 보류 중인 디바운스 에코를 죽인다.
+        # Enter(즉시)+타이머(지연) 2경로가 같은 URL을 두 번 돌리면 TUI는
+        # 깜빡이고 F12는 append-only라 2줄이 영구 남는다. 소비(drop)로는
+        # TUI만 가려질 뿐 발행 자체를 막지 못한다. 확정된 여기서 끈다.
+        try:
+            _tm = getattr(getattr(win, "action_bar", None), "_analyze_timer", None)
+            if _tm is not None:
+                _tm.stop()
+        except Exception:  # noqa: BLE001, S110 — 타이머 정지 실패 무시
+            pass
+        # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
+        #
+        # [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제
+        # 가동을 플래그화하는 거임. 그러면 이전 레거시 개행 로직들은 싹 지워도
+        # 되는 거임. analyzing... 은 개행된 다음 줄에 등장한 뒤 덮어씌워지기만
+        # 하면 되고. 개행 여부 판단은 로그가 몇 줄이냐? 뭐로 시작하냐? 가 아니라
+        # 로직에서 내보내는 신호 그 자체로 가는 게 맞음."
+        #
+        # [계약] 큐 경계(개행 1줄)는 **분석이 실제로 도는 이 지점 하나**에서만
+        # 만들어진다. 그 이전에는 종료 지점(on_analyze_success / on_analyze_error
+        # / on_download_finished)에 개행을 넣었으나, 거기서는 판정이 필요했다:
+        #   · separator는 동기로 도는데 결과 3줄은 비동기(raw_log → 데몬
+        #     디스패처 → QueuedConnection)로 도착한다.
+        #   · 그래서 '직전 줄이 상태 줄인가'로 문을 걸어야 했고, 그 판정이
+        #     **ANAL 결과 줄 수에 의존**해 버그를 냈다.
+        #     실측(2026-09-28): 재생목록(2줄) 사이 개행이 사라졌다.
+        #       [nbuna Playlists]  ← 개행 없음 →  [nbuna Releases]
+        #     단일 미디어(3줄)는 마지막이 AVAIL(일반 줄)이라 우연히 통과했다.
+        #   → 개행을 '시작'으로 옮기면 판정 자체가 필요 없어진다.
+        #
+        # [동시 큐 처리] 분석과 다운로드가 겹치면 새 분석이 도는 배치를
+        # 먼저 끊는다 (아래 배치 절단). 끊긴 옛 배치는 제자리에서
+        # 마감되므로 큐 경계가 의미를 잃지 않는다.
+        # [P4] 직전 실패 블록 제거 — 새 분석이 오면 FAIL 줄은 덮어쓴다.
+        # 구분자 삽입보다 먼저 (구분자에서 멈추므로). 큐 경계 개행은 유지.
+        # F12는 별도 저장이라 유지.
+        try:
+            if hasattr(win, "console") and hasattr(win.console, "drop_trailing_failures"):
+                win.console.drop_trailing_failures()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패가 기동을 막지 않음
+            pass
+        # [배치 절단 — 사용자 확정 2026-10-10] 새 분석이 오면 도는 배치는
+        # 끊는다. URL 재입력인데 이전 배치가 계속 돌면 슬롯이 뒤섞인다
+        # (실측: 44% 바 위에 새 카드가 붙고 옛 워커가 살아남음).
+        # abort_download가 즉시 옛 바에 user canceled를 박고, 마무리는
+        # 워커가 옛 슬롯 제자리에 한다 (separator에서는 굳히지 않음).
+        # Start는 IDLE에서만 되므로 분석이 다운로드를 가로채지 않는다.
+        # (기존 `downloading` attr 검사는 존재하지 않는 속성이라 항상
+        # False였다 — running으로 본다.)
+        if getattr(getattr(win, "ctrl", None), "running", False):
+            try:
+                win.abort_download()
+            except Exception:  # noqa: BLE001, S110 — 절단 실패 무시
+                pass
+        # [pick 상태줄 정리] 대체된 pick 분석의 죽은 줄을 치운다 —
+        # 새 씨드는 슬롯이라 상태줄을 덮지 못한다.
+        try:
+            _cs = getattr(getattr(win, "console", None), "clear_status_line", None)
+            if callable(_cs):
+                _cs()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        win.add_concise_task_separator()
+        # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
+        # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
+        # 닫아야 분석 중 표가 옛 세대로 오인되지 않는다.
+        win._pick_ctrl._close_pick()
+        # [시스템 목록 차단 — 카드 이전] LL/WL은 사적 맥락이라 카드 스폰
+        # 없이 안내만 낸다. 큐 경계 뒤에 두어 직전 안내(`drop_trailing_failures`)
+        # 와 함께 중복을 막는다 — 경계 밖 발행이 2줄 중복의 원인이었다.
+        # 안내줄은 독립 블록이라 브랜드 태그를 직접 단다 (시드 없음).
+        try:
+            from minint.core.url_normalizer import system_blocked_list as _bl
+            _blocked = _bl(url)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 기존 흐름
+            _blocked = ""
+        if _blocked:
+            win.ctrl._set_analyzing(True)
+            _code = (log_error.ErrorCode.LIKED_LIST if _blocked == "LL"
+                     else log_error.ErrorCode.WATCH_LATER)
+            win.on_analyze_error(log_error.AnalysisError(_code, ""))
+            win.update_ui_state()
+            return
+        # [v3.13.0 BUG-17] 분석 결과 블록 철회를 **삭제**했다.
+        #
+        # [근본 — 판정식 철회가 안 먹은 이유]
+        #   철회는 "기준 라인과 마지막 내용이 같은지"를 검사해 맞으면 지웠다.
+        #   그런데 그 기준 라인을 *기억*하는 상태(3개 변수)와 버퍼를 세는
+        #   책임이 MainWindow과 LogConsole에 나뉘어 있었다. 창을 조절하면
+        #   reflow()가 버퍼로 문서를 통째로 재구성하는데, 그 시점에 상태
+        #   변수(_analysis_block_active 등)가 문서와 어긋나 철회가 통째로
+        #   스킵되거나, 되살아난 'analyzing...'이 튀어나왔다(사용자 화면).
+        #
+        #   판정식이 세 군데(_analysis_* 3변수 + count_blocks_back_to +
+        #   remove_last_blocks)에 흩어져 있어 어느 하나만 어긋나도 깨진다.
+        #   "지금 몇 블록을 지울지"를 기억해야 한다는 발상 자체가 원인이었다.
+        #
+        # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
+        #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
+        #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
+        win._seed_analysis_status(url)
+        win._arm_analysis_watchdog()
+        win._analysis_seq += 1
+        # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
+        if hasattr(win, "enqueue_urls_to_task_manager"):
+            tasks = win.enqueue_urls_to_task_manager([url])
+            for t in tasks:
+                if t.state in (TaskState.QUEUED, TaskState.READY,
+                               TaskState.FAILED, TaskState.ABORTED,
+                               TaskState.FINISHED):
+                    try:
+                        t.transition_to(TaskState.ANALYZING)
+                    except Exception:  # noqa: BLE001
+                        t.state = TaskState.ANALYZING
+                    if hasattr(win, "task_manager"):
+                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.ANALYZING)
+        win.ctrl.spawn_analyzer(url, win.cfg)
+        # [분석時 예열] YT면 POT 서버를 추출과 병렬로 깨운다 — PO 시점(~28초)
+        # 안에 준비돼 1회차 폐기를 없앤다. ready/busy면 무손상 스킵, 실패해도
+        # 분석은 계속 가고 봇체크→게이트 폴백이 받는다. 체인 무손상.
+        # 치지직은 PO가 없어 예열하지 않는다.
+        try:
+            _pm = getattr(win, "_pot_manager", None)
+            if (_pm is not None and win._platform_of_url(url) == "YT"
+                    and not _pm.is_ready() and not _pm.is_busy()):
+                _pm.ensure_ready("gate")
+        except Exception:  # noqa: BLE001, S110 — 예열 실패는 폴백에 위임
+            pass
+        win.update_ui_state()
 
     def clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
