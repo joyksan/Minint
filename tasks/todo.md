@@ -5,7 +5,8 @@
 > 원칙: 전신과 동일 (항목 착수 전 전수 grep → 수정 → `pytest` + `ruff` → 1 Task = 1 커밋, 코드·문서 동시).
 > 분할 추가 원칙: **이동만, 로직 변경 금지** — 동작 보존이 깨지면(테스트 실패) 중단하고 실측한다.
 >
-> ## 리스크 수용도 (릴리스 전제): 원자적 실행이면 중 리스크까지 감수한다.
+> ## 리스크 수용도 (릴리스 전제): 원자적 실행이면 중 리스크까지 감수한다
+>
 > - 수용: 항목당 1커밋 + 전량 pytest + ruff. 깨지면 해당 커밋만 revert.
 > - 불수용: 무음 데이터 손실형, 양 OS 미검증 플랫폼 분기, 사용자 가시 회귀 중 복구 불가형.
 > - 베이스라인: 1471 passed, 21 skipped, ruff clean (2026-10-08).
@@ -14,9 +15,8 @@
 
 ## 0. God-object 실측 (2026-10-11 갱신 — code = 빈줄·`#`·docstring 제외)
 
-
 | 파일 | total | code | 판정 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `minint/ui/main_window.py` | 5289 | 3934 | **분할 대상** — 아래 6 seams + shell |
 | `minint/ui/task_card_text.py` | 1382 | 1049 | **분할 대상** — 배치측 이관 (I-2') |
 | `minint/control/download_coordinator.py` | 1210 | 1024 | 제외 (G-1 신생·단일 책임 — G-5에서 재판정) |
@@ -34,7 +34,7 @@
 ### MainWindow seams (메서드 기준 실측, code 줄)
 
 | Seam | 메서드군 | code |
-|---|---|---|
+| --- | --- | --- |
 | G-ANALYZE | `_ensure_pot_for_info`·`_preflight_deps_check`·`_platform_of_url`·`_is_url_analyzed`·`run_analysis`·`_clear_analysis_progress_slot`·`stop_analysis_anim`·`_clear_analysis_status_later`·`_arm/_disarm_analysis_watchdog`·`_on_analysis_timeout`·`_maybe_retry_analysis`·`_run_pending_retry`·`_is_stale_analyze_signal`·`on_analyze_success`·`_seed_task_card_later`·`on_analyze_error`·`_retry_deps` | ~635 |
 | G-PICK-FMT | `_start_pick_flow`·`_open_pick`·`_close_pick`·`_task_pick_open`·`_pick_anchor_id`·`_task_matching_url`·`_show_pick_menu`·`_install_pick_devices`·`_on_pick_click/key`·`_note/remove_owned_spec`·`_refresh_pick_spec`·`_pick_first_url`·`_sync_pick_ids_to_tasks`·`_clear_pick_key_handler`·`_start_ids_for`·`_on_format_confirmed/cancelled`·`_spec_component_id`·`_replace_analysis_stream_spec`·`_submit/cancel_pick`·`_close_dl_batch` | ~656 |
 | G-PICK-ENTRY | `_open_batch_entry`·`_open_entry`·`_batch_pick_open`·`_refresh_batch_live`·`_close_pick_if_anchored`·`_batch_for_source_url`·`_entry_target_batch`·`_entry_anchor_ids`·`_show_entry_menu`·`_on_entry_key`·`_refresh_entry_spec`·`_on_entry_confirmed/cancelled` | ~434 |
@@ -51,15 +51,12 @@
 
 ## Phase G — MainWindow 분할 (순서: 의존 적은 것부터, 2026-10-11 재편)
 
-
-- [ ] **G-2 G-ANALYZE** (code ~635 → `AnalyzeCoordinator`, ~800 raw): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
+- [ ] **G-2 G-ANALYZE** (잔량: `_retry_deps`→G-4, `_platform_of_url` 공유헬퍼): 분석 흐름.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
   - [step 1 완료]: `AnalyzeCoordinator` 골격 + arm/disarm/clear 3종 이전 (위임 껍데기, 호출부 무손상).
   - [step 2 완료]: poll + timeout 이전. 다형성(win 경유 호출) 유지 — 대역 오버라이드 착신 보장.
   - [step 3 완료]: retry·pending·seed 이전. 위임 껍데기, 호출부 무손상.
-  - [ ] **G-2a 이벤트 전파화** (2026-10-11 합의): `on_analyze_success`가 카드 시드·태스크 매칭을
-    직접 배선하지 않고 상태머신(TaskManager 전이)으로 전파, 뷰는 구독으로 반응.
-    T-3 운전사는 현행 패턴(전이 + seed 직접) 유지 — 이 리팩터가 T-3 선행조건이 아님.
+  - [step 4 완료]: preflight·pot게이트·run 본체·predicate 4종·stop_anim 이전 + G-2a adopt (`f4dfe9f8`, `analysis_adopted` 구독).
 - [ ] **G-3F G-PICK-FMT** (code ~656 → `PickFormatCoordinator`, ~850 raw): 포맷 표 수명·동기·확정. 주의: `_format_picker_controller` 수명 — win이 소유.
   DoD: pick 테스트 전량 + 수동 pick 1건.
 - [ ] **G-3E G-PICK-ENTRY** (code ~434 → `PickEntryCoordinator`, ~600 raw): ENTRY 표·배치 selected 연동. 주의: `_entry_batch_id` 연결 — win이 소유.
@@ -76,7 +73,6 @@
 
 ## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
 
-
 - [ ] **I-1'**: `core/media.py` (code 1016) — 표 조판만 `core/media_tables.py`로
   (M-TABLES ~368 + M-ENTRY ~77 + 공유 행헬퍼, ~520 code). M-FORMAT(~242)·
   M-ANALYSIS(~148)·M-FILE(~108)은 잔류 (~570 code). 테스트의
@@ -91,7 +87,6 @@
 ---
 
 ## Phase Y — 렌더 가상화 (릴리스 전 rewrite, 2026-10-14 합의)
-
 
 > 원칙: 릴리스 전 특권 — 기능·결함 없이 아키텍처 순수성만. QTextDocument가
 > 저장소+뷰를 겸하는 원죄 제거 → Model/View 정석. 4096 링·userData 표식·
@@ -112,7 +107,6 @@
 
 ## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
 
-
 > 원안: `tasks/[v4.0.0][20]tui_append_only_plan.md`. 실측 대조 결과 D-2 원안·
 > D-6/D-8 무조건 수용을 기각, 아래 개정으로만 진행.
 > 순서: 아래 **통합 그래프** (구 "E-1 → R-M1..M4 → E-2..E-6" 폐기).
@@ -122,7 +116,6 @@
 - [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
 
 ## Phase U — TUI 표현통일 잔여 (handover 계승, 2026-10-13)
-
 
 > 근거: `tasks/preview/expression_unification.html` (census 30: 제안14·요결정9·유지7) + 병렬세션 HANDOVER.
 > 결정충돌 4건은 handover 승인으로 HTML keep 폐기: **B8** (STATUS 신설) ·
@@ -136,7 +129,6 @@
 
 ## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
 
-
 - [ ] **Plan [18] TUI History Explorer & SQLite Archive**:
   - `HistoryStore` 무의존성 고속 SQLite 스토리지 (`minint/core/history_store.py`)
   - `HistoryLayoutEngine` 3-패널 모노스페이스 텍스트 조판 (아스키 `│` 배제, 공백 분할)
@@ -144,7 +136,6 @@
   - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
 
 ## Phase A — 오디오만 다운로드 풀스택 (2026-10-10 사용자 지정)
-
 
 > 배경: `audio_only`+`container(mp3/m4a/webm)` 풀스택은 YouTube-VOD 전용으로만
 > 배선돼 있음 (`options.py`+`client_opts.py:54-61`). YouTube-LIVE는 미배선,
@@ -161,7 +152,6 @@
 ---
 
 ## Phase T — TXT/배치 분석·live 정책 (2026-10-11 합의)
-
 
 > 원칙: §10.6 (의도 추측 금지·진행 HUD 표시). 1 Task = 1 커밋, 실패 스폰 제거(`2f4a3c9`)·§10.6 기록(`2e52936`) 완료済.
 
@@ -227,7 +217,6 @@
 
 ## Phase V — 2차 감사·재평가 (5축 라운드 2)
 
-
 > 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
 
 - [ ] **레이어 재작업** (설계 후): control→ui·core→infra 역참조 해소 + G/I 분할 연계.
@@ -238,7 +227,6 @@
 
 ## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
 
-
 > 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
 > `20261012_DOC_5AXIS_AUDIT_REPORT.md`(문서 27.2). 표본 P0·P1 전건 실측 일치
 > 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
@@ -248,7 +236,6 @@
   414건 블랭킷 정리 (접촉 시) · sham 테스트 전량 전환 (건별).
 
 ## 이월 백로그 (전신에서 — 순서 무관)
-
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
 - [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
@@ -272,7 +259,7 @@ DOCS = E-6 + U-5 (1회 통합)
 ```
 
 | 간선 | 이유 |
-|---|---|
+| --- | --- |
 | G-3F/E → G-CARD | PICK 진입점 위임 안정 (G-CARD 주의) |
 | G-* → G-RENDER | consumers가 다 굳은 뒤 마지막 (이중 손댐 방지) |
 | G → G-5 | shell 판정은 분할 완료 후 |
@@ -285,7 +272,6 @@ DOCS = E-6 + U-5 (1회 통합)
 
 ## 검증 명령어
 
-
 ```bash
 uv run pytest tests/ -q
 uv run ruff check minint/ scripts/ tests/
@@ -295,10 +281,9 @@ uv run ruff check minint/ scripts/ tests/
 
 ## 부록: 사고 사례 → 가드레일 (Phase S–W 실측)
 
-
 > 한 줄 요약: 삭제·이동 전 실측, 비교는 worktree/`git show`, edit 후 import 확인.
 
-1. ** чужой stash pop 충돌** (`log_history.py`): bare `pop`이 타 세션 스태시를 끌어옴.
+1. **чужой stash pop 충돌** (`log_history.py`): bare `pop`이 타 세션 스태시를 끌어옴.
    → `pop` 전 `stash list` 확인. baseline 비교는 `git show HEAD:path` → /tmp + ruff/pytest, stash 사용 금지.
 2. **G-2 `win` 바인딩 버그**: 이관 메서드가 `win`을 첫 인자로 → 인스턴스가 바인딩돼 {} 반환.
    → house 패턴 (`def m(self,...)` + `win = self.win`) 고정. 덕타입 직접호출로 먼저 검증 후 스위트.
@@ -321,11 +306,10 @@ uv run ruff check minint/ scripts/ tests/
 
 ## 부록: 범위밖 스킵台帳 (결함 판정 포함)
 
-
 > 판정 기준: 재현 측정 → 결함이면 언젠가 처리, 아니면 영구 제외. 미판정은 없음.
 
 | # | 항목 | 판정 | 근거·상태 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | P-1 tick O(V²) | 아님 (불발) | 200멤버 0.5ms/tick 실측. 제외 |
 | 2 | QImage paint 할당 | 아님 | resize 전용 실측. 제외 |
 | 3 | `evaluate_cookie_policy`·`_needs_pot_promotion` | 아님 (중복 아님) | 반환·목적 상이. 제외 |
@@ -347,46 +331,46 @@ uv run ruff check minint/ scripts/ tests/
 | 19 | C-10·414·문서 | W-17/W-18 | 대기 |
 | 20 | A-5 문서지름길 | W-16 결정 | 86 cap vs 93. 대기 |
 
-11. **정규식 일괄 변환 함정** (sub_self keep-set 누락): 도입한 `self._coord`를
+ 1. **정규식 일괄 변환 함정** (sub_self keep-set 누락): 도입한 `self._coord`를
     후속 패턴이 재변환해 `self._coord._coord` 20건. 변환 후 `self\._` 잔류 grep 필수.
-| 21 | cookies.py core→infra 잔류 | 유보 (유일 잔존) | 체인: pipeline→chzzk_client.analyze_*→_headers→get_browser_cookies→importlib(infra). 주입 시 3계층 API 변경 6+곳 vs lazy 1줄 무해 동작. ui/foundation 이관 모두 방향 악화·위반 이동. 후속 요구: chzzk 인증 다음 수술 시 provider 주입 (analyze_*→_headers→cookies). S-4와 무관 별도 경로. |
+| 21 | cookies.py core→infra 잔류 | 유보 (유일 잔존) | 체인: pipeline→chzzk_client.analyze_*→*headers→get_browser_cookies→importlib(infra). 주입 시 3계층 API 변경 6+곳 vs lazy 1줄 무해 동작. ui/foundation 이관 모두 방향 악화·위반 이동. 후속 요구: chzzk 인증 다음 수술 시 provider 주입 (analyze**→_headers→cookies). S-4와 무관 별도 경로. |
 
-22. **C-10 triage 분기점**: 행위 전환이 답이 아닌 경우 — import-ban·spec·배치·paint·배선은
+ 2. **C-10 triage 분기점**: 행위 전환이 답이 아닌 경우 — import-ban·spec·배치·paint·배선은
     정적 게이트로 유지 (실행 단언 불가·불필요). 무음 pass 54건은 teardown 정석으로 유지.
     sham = 행위 대체가능한데 텍스트 단언한 것만.
-23. **공유 main reset 증발 2회** (16:24·17:06, Phase R 등록 소실 → 재등록):
+ 3. **공유 main reset 증발 2회** (16:24·17:06, Phase R 등록 소실 → 재등록):
     병렬 세션 `reset --hard`가 미커밋 todo를 쓸어감. untracked(M0 파일)는 생존.
     → 작업 전 `git log` HEAD 확인 + 편집 후 즉시 커밋. 공유 브랜치 reset 금지.
-24. **stash todo 오염** (stash@{0}에 미커밋 todo 7줄混入):
+ 4. **stash todo 오염** (stash@{0}에 미커밋 todo 7줄混入):
     → 복원 시 파일별 checkout, todo는 제외 (현재 todo가 상위호환인지 diff 확인).
-25. **M1 패치점 회귀漏れ** (cancel 4건 AttributeError):
+ 5. **M1 패치점 회귀漏れ** (cancel 4건 AttributeError):
     라우팅 이동 후 `_DISPATCH_TABLE`만 보고 `disp._download_vod` 패치를 놓침.
     → 이동 시 `patch(`/`monkeypatch`/`setattr` + 심볼 전수 grep. 테이블·함수·패치 3종.
-26. **edit 경계 실수 재발** (def줄 합침, 즉시 diff로 복원):
+ 6. **edit 경계 실수 재발** (def줄 합침, 즉시 diff로 복원):
     → #4 동형. edit 후 `git diff --stat` 즉시 확인은 생략 불가.
-27. **`ruff --fix` 전 baseline 대조**: stdin 방식(`git show HEAD:f | ruff --stdin-filename`)으로
+ 7. **`ruff --fix` 전 baseline 대조**: stdin 방식(`git show HEAD:f | ruff --stdin-filename`)으로
     신규/기존 분리. 기존 위반은 손대지 않음 (동봉 금지는 아니나 의도적일 때만).
-28. **live_recorder 중복 오판 기각**: TUI 슬롯줄(`is_progress`)은 dispatcher가
+ 8. **live_recorder 중복 오판 기각**: TUI 슬롯줄(`is_progress`)은 dispatcher가
     파일에서 제외 (`to_f12 = not is_progress`) — 별도 F12건이 유일 기록이라 정당.
     → #9 동형. 지적 전 버스·생명주기 규칙과 먼저 대조.
-29. **보고서 문언 편차 선언** (Checkpoint `CHZ 0건` vs 표시 약칭 잔류):
+ 9. **보고서 문언 편차 선언** (Checkpoint `CHZ 0건` vs 표시 약칭 잔류):
     문언-설계 충돌 시 intent(라우팅 심볼 0건) 기록·편차 선언 후 진행. 문자 그대로 강행 금지.
-30. **M0 계약 개정 2회** (download 서명·classify stub):
+10. **M0 계약 개정 2회** (download 서명·classify stub):
     → 계약 개정 시 테스트·문서 동반 개정 + 커밋 메시지에 명시. stub는 흡수 마일스톤 기재.
-31. **발행점 가공 채널 오염** (E-1 캡이 F12까지 절단):
+11. **발행점 가공 채널 오염** (E-1 캡이 F12까지 절단):
     → 단일 msg 채널 가공은 TUI/F12/file 전 영향. 분리 필요시 이중 필드 (`tui_msg` 선례).
-32. **Qt+bus 테스트 flush 규칙**: publish 비동기라 `flush()+processEvents()` 후 단언.
+12. **Qt+bus 테스트 flush 규칙**: publish 비동기라 `flush()+processEvents()` 후 단언.
     없으면 StopIteration·텍스트 미반영 혼선 (Flaky 오인 금지).
-33. **ctor 시그니처 변경 파손** (EntryPickerController super().__init__ 위치인자):
+13. **ctor 시그니처 변경 파손** (EntryPickerController super().**init** 위치인자):
     테스트 18건 연쇄 실패. → 변경 시 `super().__init__` + 서브클래스 + 테스트 생성부 전수 grep.
-34. **스크립트 import docstring 함정** (3파일 NameError): docstring 안(0번줄 뒤)에
+14. **스크립트 import docstring 함정** (3파일 NameError): docstring 안(0번줄 뒤)에
     꽂힘. → 삽입 후 AST 파싱 검증 필수.
-35. **read 표시 들여쓰기 오독** (8 vs 실제 4): edit 연속 실패.
+15. **read 표시 들여쓰기 오독** (8 vs 실제 4): edit 연속 실패.
     → `awk RLENGTH`/od 실측 후 수정.
-36. **부하 hang 오진 단축** (pick_lifecycle 전수): 단건 통과·전체 hang을
+16. **부하 hang 오진 단축** (pick_lifecycle 전수): 단건 통과·전체 hang을
     코드 회귀로 단정하고 추적 소모. 통제실험(worktree HEAD 동일 hang)으로
     환경(메모리 고갈·스레드 경합) 확정. HANDOVER 경고를 믿을 것.
     → 의심 시 worktree 대조 먼저, 코드는 그 다음.
-37. **모듈 이전 순환 import** (td↔sites): sites-first 진입 시 td:57 부분초기화
+17. **모듈 이전 순환 import** (td↔sites): sites-first 진입 시 td:57 부분초기화
     붕괴. → 패키지 `__init__` PEP 562 lazy (어느 진입 순서도 성립).
     patch 문자열·서브모듈 import·직접 import 3종 전부 검증.
