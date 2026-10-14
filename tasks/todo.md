@@ -75,11 +75,7 @@
 
 ## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
 
-- [ ] **I-1'**: `core/media.py` (code 1016) — 표 조판만 `core/media_tables.py`로
-  (M-TABLES ~368 + M-ENTRY ~77 + 공유 행헬퍼, ~520 code). M-FORMAT(~242)·
-  M-ANALYSIS(~148)·M-FILE(~108)은 잔류 (~570 code). 테스트의
-  `minint.core.media` 직접 참조는 re-export shim으로 유지.
-  DoD: media/pick/entry/spec 계열 테스트 전량.
+- [x] **I-1'** (완료 `71b06095`): 표 조판 15종 → `core/media_tables.py`, `media.py` 735→351줄. re-export 유지.
 - [ ] **I-2'**: `ui/task_card_text.py` (code 1049) — 배치측만
   `ui/task_card_batch.py`로 (T-BATCH ~478, ~550 code). 단일+공유 잔류
   (~570 code). `task_card_text`에서 re-export.
