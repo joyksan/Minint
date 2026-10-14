@@ -58,7 +58,7 @@
     매니페스트 재열거. 분석 옵션을 다운로드에 재사용 금지. **포맷 선택 UI 도입 시에도 분석 결과의 v_list/a_list를 다운로드
     포맷으로 직접 신뢰 금지** — 다운로드 경로에서 재열거된 `info` 기준으로 다시 매칭해야 함.
 - [ ] 11. **로그 단일 진입 (v3.3.0)**: 모든 로그는 `raw_log.raw(tag, msg, is_status, is_error, to_tui)` 경유. `log_history.log` 직접 호출·`log_bus` 부활·워커 로그 시그널(`line/full/log_concise/log_full`) 신설 금지. history 적재는 raw 내부 1회가 유일 — 구독자(`_render_concise`/`_mirror_event_full`)에서 history 호출 금지.
-- [ ] 12. **플래그 라우팅 (v3.3.0)**: TUI 노출은 `to_tui` 비트, 줄바꿈은 `no_wrap` 플래그로만 결정. 렌더 레이어(`log_console.append`→`_insert_clamped`→`_flow_lines`→`_render_clamp`)에서 문자열 콘텐츠 판정(정규식·`is_tui_line`·`startswith` 분기) 부활 금지. `is_tui_line`은 호환 shim — 호출부 신설 금지.
+- [ ] 12. **플래그 라우팅 (v3.3.0, E-3 개정)**: TUI 노출은 `to_tui` 비트, 줄바꿈은 `no_wrap` 플래그로만 결정. 렌더 레이어(`log_console.append`→`_insert_lines`→`_flow_lines`)에서 문자열 콘텐츠 판정(정규식·`is_tui_line`·`startswith` 분기) 부활 금지. 렌더 클램프(`_render_clamp`·`_truncate_tail`·`_fit_spans`)는 E-3에서 삭제 — 초과분은 발행점 캡(E-1)이 자른다. `is_tui_line`은 호환 shim — 호출부 신설 금지.
 - [x] 12-a. **TUI 조판 소유권 (v4.0.0)**: 분석 카드의 4컬럼 문자열은 `core.media.format_clean_stream_spec()`이 소유한다. 포맷 선택기 역시 Qt layout, `QListWidget` item geometry, QSS padding/selection을 조판 SSOT로 사용하지 않는다. **구현 완료**: `FormatPickerController(QObject)`가 위젯·픽셀 렌더링 없이 `minint.core.media.format_picker_lines()` 순수 문자열 포매터로 콘솔 버퍼(`component_id="format-picker-table"`)에 제자리 치환(`ConciseLogConsole.replace_component`)한다. 앱 geometry 모델(`format_picker_overlay.py`의 `ColumnSpec`, `compute_*` 함수)이 컬럼·행·hit-test 좌표를 계산하고, Qt는 입력 이벤트 전달만 담당한다.
 - [ ] 13. **신호-보고 분리 (v3.3.0)**: `check_done(list)` 등 결과 Signal은 Main이 중계 후 `report_*` 호출. Worker→Coordinator 직결 금지(시그널 교통 정리 — `check_done` 시그니처가 `(bool,str)`이 아니라 직결 시 오동작).
 - [ ] 14. **READY 멱등 (v3.3.1 갱신)**: READY 발산은 `StartupState.can_emit_ready()`(= `deps_ok ∧ upgrade_done ∧ pot_ready ∧ ¬ready_emitted`) 게이트 경유 1회. 우회 직접 `ready_emitted.emit` 금지. `pot_ready`는 `report_pot`이 **상태 토큰**("staged"/"ready"/"standby")만 True로 세운다. **`deps_ok`의 의미는 "의존성 검사 단계 완료"** — stale(업데이트 대상) 존재는 게이트 사유가 아니며 `report_deps(True, …)`가 정본이다(v3.5.2 수리: 종전 `not bool(stale)` 보고가 업데이트가 있는 모든 기동을 15초 폴백으로 몰았다).
@@ -229,7 +229,7 @@
   - [함정] 진행 슬롯은 같은 블록을 덮어쓰므로 시드 1회만 비워도 되지만, 틱 합성줄도 동일하게 비운다 — 슬롯 재생성 시 태그가 부활하는 것을 차단한다.
 - [ ] 71. **문서 레이아웃은 줄을 나누지 않는다 — 1 block = 1 row (2026-10-10 실측)**: `TuiTextDocumentLayout`의 행 기하는 `y = row * ROW_H` 고정이고, 블록당 시각 행은 정확히 1개다. viewport가 좁아져 QTextLayout이 같은 블록에 2줄 이상을 만들면 후속 줄이 다음 행 TAG 영역에 겹쳐 그려져 글리프가 깨진다(녹음 2026-10-10 032448.mp4 — 리사이즈 드래그 중 YOUTUBE 장제목 줄 겹침 실측, 구 코드에서 협폭 시 1블록이 3줄로 쪼개짐).
   - `QTextEdit(NoWrap)` 설정은 커스텀 레이아웃의 수동 `createLine` 루프에 적용되지 않는다 — `_layout_lines`에서 블록 `textOption`에 NoWrap을 직접 박아 줄 나눔 자체를 막는다. `draw()`는 첫 줄만 그린다(`QTextLayout.draw()`는 전체 줄을 다 그리므로 줄별 루프는 N배 중복 그리기다).
-  - 넘침분 표시는 레이아웃의 일이 아니다 — 콘솔 `_render_clamp`(… 절단)+`reflow`가 담당하고, F12/파일이 원문을 보존한다. 레이아웃에서 줄을 나누는 회귀 금지.
+  - 넘침분 표시는 레이아웃의 일이 아니다 — 초과분은 발행점 캡(E-1)이 자르고, 나머지는 위젯 끝에서 클립되며, F12/파일이 원문을 보존한다. 레이아웃에서 줄을 나누는 회귀 금지.
   - [회귀 방지] `tests/test_tui_doc_layout.py`(협폭 1줄 불변식 + draw 단일줄 구조 단언, viewport 실협폭 가드 포함).
 - [ ] 72. **버퍼 구분자와 화면 개행 플래그 동기화 불변식 (2026-10-10 실측)**:
   - **증상**: 분석 도중 취소(ESC 또는 URL 입력창 초기화/수정) 후 다시 URL을 입력해 분석을 시작하면 직전 작업과 새 분석 결과 사이의 공백 개행(1줄)이 사라지고, Start 버튼을 누르거나 창 리사이즈 등으로 `reflow()`가 돌면 개행이 뒤늦게 되살아남 (실측: `SYS RUN MAIN Environment ready` 바로 아래에 `CHZZK [한동숙]`이 공백 없이 붙음).
@@ -307,11 +307,21 @@
     - 동시 다운로드 상한(`max_concurrent`, 기본 2) 제어 및 독립 큐잉.
     - 각 `DownloadTask`는 고유 ID를 가지며 워커(`DownloadWorker`)와 1:1 매핑. 개별 abort/pause/진행률 갱신 신호는 타 태스크와 완전히 격리됨.
     - 작업 완료/취소 시 좀비 수거(`_reap_zombie`) 및 대기열(`QUEUED`) 자동 소비.
-  - **TaskCardWidget UI 불변식**:
-    - 4줄 고정 높이 72px 레이아웃 유지 (`setFixedHeight(72)`), 스크롤 영역(`TaskListView`) 내 안착.
-    - 인라인 QSS 0건 불변식: 모든 카드 배지/거터/텍스트 스타일은 `theme.py`의 `tuiRole` 단일 출처.
-    - 모노크롬 순백 기호 버튼 액션 배선: `▷`(시작/재개), `❙❙`(일시정지), `↗`(폴더 열기/탐색기 선택), `▶`(재생), `✕`(제거/중단).
+  - **TaskCard UI 불변식 (U-4 개정)**:
+    - 3줄 고정 카드 (L1 제목 · L2 스펙+경고존 · L3 바+지표+우측 고정 버튼), `TASK_CARD_H = 3 * TUI_ROW_H`.
+    - S-4 파이프 버튼 (`» | R | / | L | C | O·E·S | X`), 버튼열 75~100컬럼 고정 — 클릭 zone도 고정 오프셋.
+    - 존재 진실은 `_CardLedger` — 콘솔 렌더 인덱스(`_progress_lines`)로 카드 생사를 판정 금지.
   - [회귀 방지] `tests/test_task_model.py`, `tests/test_task_manager.py`, `tests/test_task_card_widget.py`, `tests/test_task_list_view.py`, `tests/test_task_manager_integration.py`, `tests/test_ui_button_wiring.py`, `tests/test_multi_download_concurrency.py`.
+- [ ] 78. **이동 후 패치점 전수 (M1 실측)**: 심볼 이동 시 `patch(`/`monkeypatch`/`setattr` + 심볼 grep으로 패치점 전수 갱신. 테이블·함수·테스트더블 3종. 위반 시 조용한 회귀.
+- [ ] 79. **발행점 가공 삼중 확인 (E-1 실측)**: msg 가공 시 TUI/F12/file 영향 확인. 분리 필요시 이중 필드. 위반 시 forensic 유실.
+- [ ] 80. **동일 내용 연속 억제 (안내 중복 실측)**: 메모리 키 비교, 문서 역독 금지, F12는 매회 보존, 리셋점(새 시도·성공) 명시. 위반 시 TUI 스팸.
+- [ ] 81. **파일 직접 기록 금지 (POT 중복 실측)**: dispatcher가 기록하므로 직접 기록은 버스 사망 백업으로만. 위반 시 파일 중복.
+- [ ] 82. **폭 함수 단일 출처**: 의미 동일 폭 함수 발견 시 즉시 단일화. 위반 시 드리프트.
+- [ ] 83. **ruff 신규 위반 금지**: `--fix` 전 worktree-HEAD baseline 대조. 기존분 방치, 신규분만 수정. 위반 시 무관 churn.
+- [ ] 84. **계층 미등록 디렉터리 주의**: census 미집계 디렉터리(`sites/` 등)는 역참조 은폐 가능 — lazy 잔류 명시. 위반 시 은폐.
+- [ ] 85. **계약 stub 일자 명시**: stub는 흡수 마일스톤과 함께 기재. 위반 시 죽은 계약 방치.
+- [ ] 86. **보고서 문언 편차 선언**: 문자-설계 충돌 시 intent 기록 후 진행.
+- [ ] 87. **슬롯 이벤트 파일 제외 인지** (`to_f12 = not is_progress`): 진행줄 파일 부재는 결함 아님. 중복 발행으로 "해결" 금지.
 
 
 

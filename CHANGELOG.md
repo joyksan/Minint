@@ -8,6 +8,23 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-14 — v4.0.0 : 기존실패 해소·가드레일 승격 (fix · test · docs)
+
+#### 수정 (fix)
+
+- 혼합형 붙여넣기 중복 카드 — enqueue 호출内 색인 갱신 + `_index_ok` (`6afa63a8`).
+- detach 부활 — 재입양이 frozen 엔트리 스킵 (`1834e3db`).
+- retry 위임 누락 2건 + eventFilter pick delegate 경유 (`7802f70f`, `bcf6c77b`).
+
+#### 테스트 (test)
+
+- stale ~30건 갱신 (행위 변경 없음): card_widths/v38/batch_result/overlay/startup/prewarm/grid (`3abc13e5`).
+
+#### 문서 (docs)
+
+- 기존실패 분석 리포트 `tasks/reports/20261014_PREEXISTING_FAILURE_ANALYSIS_REPORT.md` (`4539d9c0`).
+- 가드레일 78–87 승격 (staging 전량 해소).
+
 ### 2026-10-13 — v4.0.0 : 5축 부채 해소 Phase S–W (fix · refactor · perf)
 
 #### 정확성 (Correctness 16→100)
