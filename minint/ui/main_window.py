@@ -252,6 +252,11 @@ class MainWindow(QMainWindow):
         self._pick_ctrl = PickController(self)
         self._enrich_ctrl = EnrichController(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
+        # [G-2a] 분석 귀속 뷰 반응 — 카드 시드·슬롯 정리는 구독으로만 온다.
+        try:
+            self.task_manager.analysis_adopted.connect(self._on_analysis_adopted_view)
+        except Exception:  # noqa: BLE001, S110 — 구 TaskManager 호환
+            pass
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
         self._txt_enrichers: dict = {}
@@ -1187,6 +1192,26 @@ class MainWindow(QMainWindow):
         from minint.ui.card_action_coordinator import clear_finished
 
         return clear_finished(self)
+
+    def _on_analysis_adopted_view(self, task_id: str) -> None:
+        """[G-2a] 분석 귀속 뷰 반응 — 묵은 실패줄 정리 + READY 카드 시드 예약."""
+        # 묵은 실패 요약줄이 있으면 치운다 — 성공이 덮은 자리다.
+        try:
+            clear_slot = getattr(self.console, "clear_component", None)
+            if callable(clear_slot):
+                clear_slot(f"analfail_{task_id}")
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        # [순서 보장] F12 감사줄은 버스 큐에 대기 중이라 직접 append하면
+        # 새치기한다. singleShot(0)으로 큐를 비운 뒤 시드한다.
+        try:
+            from PySide6.QtCore import QTimer
+
+            QTimer.singleShot(
+                0, lambda _tid=task_id: self._seed_task_card_later(_tid)
+            )
+        except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
+            pass
 
     def _restart_batch_download(self, batch, refresh_first: bool = True) -> None:
         """배치 전체 재기동 — 수신済み는 시작부 프리필터가 스킵한다.

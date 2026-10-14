@@ -22,7 +22,9 @@ from minint.core.task_model import (
     DownloadTask,
     InvalidStateTransitionError,
     TaskState,
+    needs_pot,
 )
+from minint.core.url_normalizer import same_target
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,7 @@ class TaskManager(QObject):
     task_progress = Signal(str, dict)        # (task_id: str, payload: dict)
     task_finished = Signal(str, int, int)    # (task_id: str, success: int, fail: int)
     all_tasks_finished = Signal()             # 큐와 실행 풀이 모두 비었을 때 방출
+    analysis_adopted = Signal(str)            # (task_id) 분석 귀속+READY — 뷰는 구독으로 반응 (G-2a)
 
     def __init__(
         self,
@@ -425,6 +428,60 @@ class TaskManager(QObject):
             "file_name": file_name or task.file_path,
         }
         self.task_progress.emit(task_id, payload)
+
+    def adopt_analysis_result(self, url: str, *, info: dict | None = None,
+                              variants: list | None = None, platform: str = "",
+                              kind: str = "", audio_only: bool = False,
+                              pot_ready: bool = True) -> str | None:
+        """[G-2a] 분석 결과 귀속 — 매칭·필드 채움·READY 전이를 상태머신이 수행.
+
+        카드 시드·슬롯 정리는 하지 않는다 — `analysis_adopted` 구독(뷰)이 반응.
+        매칭 없으면 None.
+        """
+        info = info or {}
+        variants = variants or []
+        task = None
+        try:
+            for t in self.list_tasks():
+                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
+                if not t.url or not url:
+                    continue
+                if same_target(t.url, url):
+                    task = t
+                    break
+        except Exception:  # noqa: BLE001 — 조회 실패 시 미귀속
+            return None
+        if task is None:
+            return None
+        task.title = str(info.get("title") or task.title or "")
+        task.author = str(info.get("uploader") or task.author or "")
+        task.platform = str(platform or task.platform or "")
+        task.resolution = str(info.get("resolution") or task.resolution or "")
+        # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
+        task.kind = str(kind or task.kind or "")
+        task.format_id = str(info.get("format_id") or task.format_id or "")
+        task.info = dict(info)
+        try:
+            task.info["audio_only"] = bool(audio_only)
+        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
+            pass
+        task.variants = list(variants)
+        # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
+        try:
+            task.gated = bool(needs_pot(info))
+            # 시드 시점에 게이트가 안 끝났으면 카드 L3가 probing을 말한다.
+            task.pot_wait = bool(task.gated and not pot_ready)
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
+            pass
+        # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
+        if task.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
+            try:
+                task.transition_to(TaskState.READY)
+            except InvalidStateTransitionError:
+                task.state = TaskState.READY
+            self.task_state_changed.emit(task.task_id, TaskState.READY)
+        self.analysis_adopted.emit(task.task_id)
+        return task.task_id
 
     def absorb_skip(self, task_id: str) -> DownloadTask | None:
         """SKIP 흡수 (R-11/M11) — 멤버 조용히 FINISHED+skipped.

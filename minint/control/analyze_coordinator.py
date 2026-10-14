@@ -1084,70 +1084,31 @@ class AnalyzeCoordinator:
         self.ensure_pot_for_info(data.get("info"))
         win.update_ui_state()
 
-        # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이
+        # [G-2a] 귀속·READY는 상태머신(TaskManager.adopt)이 수행 — 직접 배선 금지.
+        # 카드 시드·슬롯 정리는 analysis_adopted 구독(뷰)이 반응한다.
         if hasattr(win, "task_manager"):
             url = getattr(win, "base_anim_url", "") or win.action_bar.url_input.text().strip()
             info = data.get("info") or {}
-            for t in win.task_manager.list_tasks():
-                # 빈 URL 태스크는 매칭 제외 — "" in url이 True라 전 분석을 가로챈다
-                if not t.url or not url:
-                    continue
-                if same_target(t.url, url):
-                    t.title = str(info.get("title") or t.title or "")
-                    t.author = str(info.get("uploader") or t.author or "")
-                    t.platform = str(
-                        win._platform_of_url(url)
-                        if hasattr(win, "_platform_of_url")
-                        else (t.platform or "")
-                    )
-                    t.resolution = str(info.get("resolution") or t.resolution or "")
-                    # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
-                    # _media_kind_for_display가 info 플래그→labs 순으로 판정한다.
-                    t.kind = _media_kind_for_display(url, info, data) or t.kind or ""
-                    t.format_id = str(info.get("format_id") or t.format_id or "")
-                    t.info = dict(info)
-                    try:
-                        t.info["audio_only"] = bool(win.cfg.get("audio_only", False))
-                    except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                        pass
-                    t.variants = list(data.get("variants") or [])
-                    # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
-                    try:
-                        t.gated = bool(_needs_pot(info))
-                        # 시드 시점에 게이트가 안 끝났으면 카드 L3가 probing을
-                        # 말한다 (plain ready 성급 표기 방지).
-                        t.pot_wait = bool(
-                            t.gated
-                            and hasattr(win, "_pot_manager")
-                            and win._pot_manager is not None
-                            and not win._pot_manager.is_ready()
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
-                        pass
-                    # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
-                    if t.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
-                        try:
-                            t.transition_to(TaskState.READY)
-                        except InvalidStateTransitionError:
-                            t.state = TaskState.READY
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.READY)
-                    # 묵은 실패 요약줄이 있으면 치운다 — 성공이 덮은 자리다
-                    try:
-                        clear_slot = getattr(win.console, "clear_component", None)
-                        if callable(clear_slot):
-                            clear_slot(f"analfail_{t.task_id}")
-                    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                        pass
-                    # [TaskCard] READY 카드 시드 — 빈 트랙 + 7버튼 (후보 A)
-                    # [순서 보장] F12 감사줄은 버스 큐(QueuedConnection)에 대기 중이라
-                    # 직접 append하면 새치기한다. singleShot(0)으로 큐를 비운 뒤
-                    # 시드한다 — 카드가 analyzing 상태줄 자리를 잇는다.
-                    try:
-                        from PySide6.QtCore import QTimer
-
-                        _tid = t.task_id
-                        QTimer.singleShot(
-                            0, lambda _tid=_tid: win._seed_task_card_later(_tid)
-                        )
-                    except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-                        pass
+            try:
+                platform = str(
+                    win._platform_of_url(url)
+                    if hasattr(win, "_platform_of_url")
+                    else ""
+                )
+            except Exception:  # noqa: BLE001 — 판정 실패 시 빈값
+                platform = ""
+            # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
+            kind = _media_kind_for_display(url, info, data) or ""
+            try:
+                audio_only = bool(win.cfg.get("audio_only", False))
+            except Exception:  # noqa: BLE001 — 플래그 실패 무시
+                audio_only = False
+            try:
+                _pm = getattr(win, "_pot_manager", None)
+                pot_ready = _pm is not None and bool(_pm.is_ready())
+            except Exception:  # noqa: BLE001 — 판정 실패 시 미대기 취급
+                pot_ready = True
+            win.task_manager.adopt_analysis_result(
+                url, info=info, variants=data.get("variants") or [],
+                platform=platform, kind=kind, audio_only=audio_only,
+                pot_ready=pot_ready)

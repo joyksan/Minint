@@ -435,15 +435,39 @@ class TestFinishJudgment:
 
 
 def test_pot_gate_single_source():
-    """[R-2] 게이트 판정 단일 출처 — ui·control 별칭이 동일 함수."""
+    """[R-2] 게이트 판정 단일 출처 — control 별칭이 동일 함수."""
+    import minint.control.analyze_coordinator as _ac
     import minint.control.download_coordinator as _dc
-    import minint.ui.main_window as _mw
     from minint.core import task_model as _tm
 
     assert _dc._needs_pot is _tm.needs_pot
-    assert _mw._needs_pot is _tm.needs_pot
+    assert _ac._needs_pot is _tm.needs_pot
+    assert _tm.needs_pot is not None  # task_manager는 직접명 사용 (별칭 없음)
+    import minint.ui.main_window as _mw
+
     assert not hasattr(_mw, "_is_same_batch")  # 사본 삭제 (유일 호출부는 coordinator)
     assert callable(_dc._is_same_batch)
+
+
+def test_adopt_analysis_result_fills_and_emits():
+    """[G-2a] 귀속은 상태머신 — 필드 채움·READY·adopted 방출."""
+    tm = TaskManager()
+    t = DownloadTask(url="https://youtu.be/aaa111BBB22", state=TaskState.ANALYZING)
+    tm.add_task(t, auto_start=False)
+    seen = []
+    tm.analysis_adopted.connect(seen.append)
+    tid = tm.adopt_analysis_result(
+        "https://www.youtube.com/watch?v=aaa111BBB22",
+        info={"title": "T", "uploader": "U"},
+        variants=[{"id": "1"}],
+        platform="YT", kind="vod")
+    assert tid == t.task_id
+    assert (t.title, t.author, t.platform, t.kind) == ("T", "U", "YT", "vod")
+    assert t.variants == [{"id": "1"}]
+    assert t.state == TaskState.READY
+    assert seen == [t.task_id]
+    # 미매칭은 조용히 None.
+    assert tm.adopt_analysis_result("https://youtu.be/zzz999YYY00", info={}) is None
 
 
 def test_same_target_contract():
