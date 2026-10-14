@@ -40,7 +40,6 @@ from minint.core.media import (
 )
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.url_normalizer import (
-    same_target,
     strip_playlist_context,
 )
 from minint.foundation import config
@@ -2761,15 +2760,7 @@ class MainWindow(QMainWindow):
         return self._pick_ctrl._close_pick_if_anchored(line4_id)
 
     def _task_matching_url(self, url: str):
-        """URL 매칭 태스크 — 카드 경로 공용 (부분일치 허용, 빈 URL 제외)."""
-        if not url or not hasattr(self, "task_manager"):
-            return None
-        for t in self.task_manager.list_tasks():
-            if not t.url:
-                continue
-            if same_target(t.url, url):
-                return t
-        return None
+        return self._pick_ctrl._task_matching_url(url)
 
     def _batch_for_source_url(self, url: str):
         """입력 URL의 소유 목록 배치 — Start 확장용 (playlist/page만).
@@ -2856,60 +2847,13 @@ class MainWindow(QMainWindow):
         return self._pick_ctrl._on_pick_key(key, modifiers)
 
     def _note_spec_owner_for_url(self, url: str | None) -> None:
-        """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
-        try:
-            if not url or not hasattr(self, "_task_matching_url"):
-                return
-            t = self._task_matching_url(str(url))
-            if t is None:
-                return
-            self._spec_owner = (
-                self._spec_component_id(), "task", t.task_id)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            pass
+        return self._pick_ctrl._note_spec_owner_for_url(url)
 
     def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
-        """소유 확정줄 제거 — 현 세대 것이고 주인이 맞을 때만."""
-        try:
-            owner = getattr(self, "_spec_owner", None)
-            if not owner or len(owner) != 3:
-                return
-            spec_id, okind, oref = owner
-            if okind != kind or oref != ref:
-                return
-            if spec_id != self._spec_component_id():
-                return
-            remove = getattr(getattr(self, "console", None),
-                             "remove_component", None)
-            if callable(remove):
-                remove(spec_id)
-            self._spec_owner = None
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
+        return self._pick_ctrl._remove_owned_spec_line(kind, ref)
 
     def _refresh_pick_spec(self) -> None:
-        """pick 표 선택을 분석 카드 2행+태스크 카드에 실시간 반영한다 (동일 세대만)."""
-        ctrl = getattr(self, "_format_picker_controller", None)
-        if ctrl is None:
-            return
-        if getattr(ctrl, "_data_seq", None) != getattr(self, "_extracted_seq", None):
-            return
-        try:
-            platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-            v_id = getattr(ctrl, "selected_video_id", "")
-            a_id = getattr(ctrl, "selected_audio_id", "")
-            self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
-            sync = getattr(self, "_sync_pick_ids_to_tasks", None)
-            if callable(sync):
-                sync(v_id, a_id)
-            try:
-                _note = getattr(self, "_note_spec_owner_for_url", None)
-                if callable(_note):
-                    _note(self._pick_ctrl._pick_first_url())
-            except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-                pass
-        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
-            pass
+        return self._pick_ctrl._refresh_pick_spec()
 
     def _pick_first_url(self):
         return self._pick_ctrl._pick_first_url()
@@ -2957,12 +2901,7 @@ class MainWindow(QMainWindow):
         self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
 
     def _spec_component_id(self) -> str:
-        """분석 카드 2행의 component_id — 세대별 분리.
-
-        카드가 분석마다 새 엔트리로 쌓이는데 ID가 고정이라 replace가
-        첫 번째(옛 세대) 카드를 덮었다. 세대 접미사로 현 세대만 갱신된다.
-        """
-        return f"analysis-stream-spec-{getattr(self, '_extracted_seq', 0) or 0}"
+        return self._pick_ctrl._spec_component_id()
 
     def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
         """구 2줄 분석 카드 2행 제자리 갱신 — 슬롯이 있을 때만 (ENTRY 확정줄 공용).

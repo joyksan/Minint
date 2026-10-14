@@ -185,7 +185,7 @@ class PickController:
         # 무관하게 재분석 없이 연다 — 카드 [fmt] 연타 스피너 해소.
         if not analyzing and hasattr(self.win, "task_manager"):
             try:
-                _t = self.win._task_matching_url(url)
+                _t = self._task_matching_url(url)
             except Exception:  # noqa: BLE001 — 매칭 실패 시 기존 경로
                 _t = None
             if _t is not None and getattr(_t, "variants", None):
@@ -395,7 +395,7 @@ class PickController:
         try:
             targets = getattr(self.win, "_pick_targets", None) or []
             first = getattr(targets[0], "url", targets[0]) if targets else ""
-            t = self.win._task_matching_url(str(first or "")) if first else None
+            t = self._task_matching_url(str(first or "")) if first else None
             if t is None:
                 return None
             from minint.ui.task_card_console import card_line_id
@@ -755,6 +755,86 @@ class PickController:
             return
         # [선택-카운트 실시간 연동] 체크 변경을 목록 카드 L2에 반영 (fmt와 동일).
         self._refresh_entry_spec()
+
+    def _task_matching_url(self, url: str):
+        win = self.win
+        """URL 매칭 태스크 — 카드 경로 공용 (부분일치 허용, 빈 URL 제외)."""
+        if not url or not hasattr(win, "task_manager"):
+            return None
+        for t in win.task_manager.list_tasks():
+            if not t.url:
+                continue
+            if same_target(t.url, url):
+                return t
+        return None
+
+    def _note_spec_owner_for_url(self, url: str | None) -> None:
+        win = self.win
+        """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
+        try:
+            if not url or not hasattr(win, "_task_matching_url"):
+                return
+            t = win._task_matching_url(str(url))
+            if t is None:
+                return
+            win._spec_owner = (
+                win._spec_component_id(), "task", t.task_id)
+        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+            pass
+
+    def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
+        win = self.win
+        """소유 확정줄 제거 — 현 세대 것이고 주인이 맞을 때만."""
+        try:
+            owner = getattr(win, "_spec_owner", None)
+            if not owner or len(owner) != 3:
+                return
+            spec_id, okind, oref = owner
+            if okind != kind or oref != ref:
+                return
+            if spec_id != win._spec_component_id():
+                return
+            remove = getattr(getattr(win, "console", None),
+                             "remove_component", None)
+            if callable(remove):
+                remove(spec_id)
+            win._spec_owner = None
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
+    def _refresh_pick_spec(self) -> None:
+        win = self.win
+        """pick 표 선택을 분석 카드 2행+태스크 카드에 실시간 반영한다 (동일 세대만)."""
+        ctrl = getattr(win, "_format_picker_controller", None)
+        if ctrl is None:
+            return
+        if getattr(ctrl, "_data_seq", None) != getattr(win, "_extracted_seq", None):
+            return
+        try:
+            platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
+            v_id = getattr(ctrl, "selected_video_id", "")
+            a_id = getattr(ctrl, "selected_audio_id", "")
+            win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+            sync = getattr(win, "_sync_pick_ids_to_tasks", None)
+            if callable(sync):
+                sync(v_id, a_id)
+            try:
+                _note = getattr(win, "_note_spec_owner_for_url", None)
+                if callable(_note):
+                    _note(win._pick_ctrl._pick_first_url())
+            except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
+                pass
+        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
+            pass
+
+    def _spec_component_id(self) -> str:
+        win = self.win
+        """분석 카드 2행의 component_id — 세대별 분리.
+
+        카드가 분석마다 새 엔트리로 쌓이는데 ID가 고정이라 replace가
+        첫 번째(옛 세대) 카드를 덮었다. 세대 접미사로 현 세대만 갱신된다.
+        """
+        return f"analysis-stream-spec-{getattr(win, '_extracted_seq', 0) or 0}"
 
     def _refresh_entry_spec(self) -> None:
         """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.
