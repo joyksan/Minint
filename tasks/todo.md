@@ -338,6 +338,8 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 
 - [ ] **Y-1** 행 모델 스키마: 버퍼 엔트리 dict → 불변 Row (segments·verbatim·row_ids·component, 발행 확정).
 - [ ] **Y-2** QListView + delegate 외형 이식 (theme·폰트·3줄 카드·S-4 버튼열, ROW_H 고정).
+  - 레이아웃 변경 (2026-10-14 합의): L4 버튼 + L3 msg 복귀 (4줄 카드).
+  - 에러 원문 id 스트립 금지 — L3 `[id]`와 중복돼도 원문 보존 (2026-10-14 합의).
 - [ ] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지.
 - [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
 - [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
