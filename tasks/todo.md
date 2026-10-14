@@ -14,6 +14,7 @@
 
 ## 0. God-object 실측 (2026-10-11 갱신 — code = 빈줄·`#`·docstring 제외)
 
+
 | 파일 | total | code | 판정 |
 |---|---|---|---|
 | `minint/ui/main_window.py` | 5289 | 3934 | **분할 대상** — 아래 6 seams + shell |
@@ -50,6 +51,7 @@
 
 ## Phase G — MainWindow 분할 (순서: 의존 적은 것부터, 2026-10-11 재편)
 
+
 - [ ] **G-2 G-ANALYZE** (code ~635 → `AnalyzeCoordinator`, ~800 raw): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
   - [step 1 완료]: `AnalyzeCoordinator` 골격 + arm/disarm/clear 3종 이전 (위임 껍데기, 호출부 무손상).
@@ -72,15 +74,8 @@
 
 ---
 
-## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
-
-- [ ] **Plan [18] TUI History Explorer & SQLite Archive**:
-  - `HistoryStore` 무의존성 고속 SQLite 스토리지 (`minint/core/history_store.py`)
-  - `HistoryLayoutEngine` 3-패널 모노스페이스 텍스트 조판 (아스키 `│` 배제, 공백 분할)
-  - `TuiGridOverlay` QPainter 정수 픽셀 세로선 연동
-  - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
-
 ## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
+
 
 - [ ] **I-1'**: `core/media.py` (code 1016) — 표 조판만 `core/media_tables.py`로
   (M-TABLES ~368 + M-ENTRY ~77 + 공유 행헬퍼, ~520 code). M-FORMAT(~242)·
@@ -95,49 +90,8 @@
 
 ---
 
-## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
-
-> 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
-> `20261012_DOC_5AXIS_AUDIT_REPORT.md`(문서 27.2). 표본 P0·P1 전건 실측 일치
-> 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
-> 역전은 보류, 성능은 계측 후.
-
-- [ ] **보류**: 문서 100+건 재작성 (코드 안정 후) · A-2 이벤트버스 역전 (D-GOD-SEAM 충돌로 기각) ·
-  414건 블랭킷 정리 (접촉 시) · sham 테스트 전량 전환 (건별).
-
-## Phase V — 2차 감사·재평가 (5축 라운드 2)
-
-> 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
-
-- [ ] **레이어 재작업** (설계 후): control→ui·core→infra 역참조 해소 + G/I 분할 연계.
-- [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
-- [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
-- [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
-- [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
-
-## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
-
-> 원안: `tasks/[v4.0.0][20]tui_append_only_plan.md`. 실측 대조 결과 D-2 원안·
-> D-6/D-8 무조건 수용을 기각, 아래 개정으로만 진행.
-> 순서: 아래 **통합 그래프** (구 "E-1 → R-M1..M4 → E-2..E-6" 폐기 — R 완결 우선으로 변경).
-> 전제: 전량 `pytest` 서브셋 (전체 스위트는 OOM) + `ruff` + 800px·와이드 스모크.
-
-- [ ] **E-6** 문서 (수용, 시기만 X-6/R-M6와 통합).
-- [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
-
-## Phase U — TUI 표현통일 잔여 (handover 계승, 2026-10-13)
-
-> 근거: `tasks/preview/expression_unification.html` (census 30: 제안14·요결정9·유지7) + 병렬세션 HANDOVER.
-> 결정충돌 4건은 handover 승인으로 HTML keep 폐기: **B8** (STATUS 신설) ·
-> **A6** (미니바) · **C6** (EXT 폴백) · **D8** (에러 flatten).
-> D8 정의충돌 해소: HTML-D8 (화살표→ keep) 유지 유효 + handover-D8 (flatten) 신규 — 양립, 별개 작업.
-> B2 확정: 코드 변경 없음 (본문 FAILED 통일, STATUS FAIL 유지).
-> 환경注: test_analysis_queue 전체·test_pick_lifecycle Qt 4건 묶음 hang
-> (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
-
-- [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
-
 ## Phase Y — 렌더 가상화 (릴리스 전 rewrite, 2026-10-14 합의)
+
 
 > 원칙: 릴리스 전 특권 — 기능·결함 없이 아키텍처 순수성만. QTextDocument가
 > 저장소+뷰를 겸하는 원죄 제거 → Model/View 정석. 4096 링·userData 표식·
@@ -152,59 +106,41 @@
 - [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
 - [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
 
-## 통합 의존성 그래프 (X·R·T·U, 위상순 — 각 Phase内 그래프는 폐기)
+## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
 
-```
-M0 ✓ ─→ U-1 ─→ E-1 ─→ M1 ─→ M2a ✓ ─→ M3a ─→ M4 ─→ M3b ─→ M2b ─→ M5 ─→ M6 ─→ U-2 → U-3 → U-4 ─→ TUI ─→ X-1 ─→ X-2 ─→ DOCS
-                                                        ├─→ X-4 ───────────→┤
-                                                        └─→ X-5 ───────────→┘
-                  │  TUI = E-2·E-3·E-5b·E-5c → E-4' → E-5 (X-4·X-5는 X-1/X-2와 병렬 가능,
-                  │        도식은 단일스레드 실행 순서 — 어긋나도 무방)
-                  │
-                  └──────── X-3: M2b 착수 시 취소 (흡수) ───────────────┘
-                         P-6 cap: 사용자 게이트 (X-5에서 분리, DOCS 전 결정)
-                         DOCS = X-6 + T-E-6 + R 문서 + U-5 (1회 통합)
-```
 
-| 간선 | 이유 |
-|---|---|
-| M0 → U-1 | C6 2줄+테스트 (handover 유실분, M1이 generic으로 흡수 — 선행 고정) |
-| U-1 → E-1 | 독립 파일 (`site_detector` vs `text_parser`) — handover 순서 존중 |
-| E-1 → M1 | cap 헬퍼가 `foundation`에 먼저 있어야 M3/M4가 재사용 (호출부 1줄씩) |
-| M6 → U-2 | B1·D8은 카드·finalizer 최종 기준 (M2/M4 후) |
-| M1→M2a→M3a→M4→M3b→M2b→M5→M6 | 보고서 순서 + 분할 (검증가능분 선행, 증명 필요분 후행) |
-| M4 → M3b | 렌더 확정 후 소비 이관·삭제 (selected_ids 포함) |
-| M4 → M2b | 핸들러 최종형에서 흡수·삭제, 증명은 M5 E2E와 합동 |
-| M4 → E-5b | 회귀 테스트는 신 렌더러 대상 (구 렌더 테스트는 M4에서 삭제됨) |
-| E-4' → E-5 | 미러 정리(은퇴슬롯·close_slot)는 버퍼 삭제 후 잔재만 다룸 |
-| E-5 → X-4 | ConsoleEntry·`format_log_line` 정리는 TUI 수술 후 최종 이름 기준 |
-| M6 → TUI·X-1 | shim 삭제 후 최종 import 기준에서 작업 (재작업 방지) |
-| M6 → X-5 | reap·verify는 provisioning·workers 최종 기준 (R-M2/M3 후) |
-| U-4 → TUI | 바·STATUS 확정 후 미러 정리 (E-2 스팸상한·E-5가 최종형 기준) |
-| X-1 → X-2 | 기존 전제 유지 (이벤트가 있어야 view가 얇아진다) |
-| 전트랙 → DOCS | 문서 4종(X-6·E-6·R·U-5)은 1회 통합 마감 |
-| R 全 → main_window 동결 | M0~M6 중 main_window 금지 (보고서 §3) — X-1 view 배선도 M6 이후 |
+> 원안: `tasks/[v4.0.0][20]tui_append_only_plan.md`. 실측 대조 결과 D-2 원안·
+> D-6/D-8 무조건 수용을 기각, 아래 개정으로만 진행.
+> 순서: 아래 **통합 그래프** (구 "E-1 → R-M1..M4 → E-2..E-6" 폐기).
+> 전제: 전량 `pytest` 서브셋 (전체 스위트는 OOM) + `ruff` + 800px·와이드 스모크.
 
-## 이월 백로그 (전신에서 — 순서 무관)
+- [ ] **E-6** 문서 (수용, 시기만 DOCS와 통합).
+- [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
 
-- [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
-- [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
-- [ ] **B-G5-TEST**: 쿠키 게이트 단언 테스트 (G5 후보 상태 — 현재 없음).
-- [ ] **B-GUARD-PROMOTE**: G1–G13 후보 승격 심사 (전신 부록 참조). 실측 1건당 1항 원칙 유지.
-- [ ] **B-DEAD-COLOR**: `LOG_COLOR_QUEUE` (#707070) 미사용 상수 제거 — 전수 grep 무참조 확인됨(2026-10-09). theme 정의 + 문서 언급 정리.
+## Phase U — TUI 표현통일 잔여 (handover 계승, 2026-10-13)
 
----
 
-## 검증 명령어
+> 근거: `tasks/preview/expression_unification.html` (census 30: 제안14·요결정9·유지7) + 병렬세션 HANDOVER.
+> 결정충돌 4건은 handover 승인으로 HTML keep 폐기: **B8** (STATUS 신설) ·
+> **A6** (미니바) · **C6** (EXT 폴백) · **D8** (에러 flatten).
+> D8 정의충돌 해소: HTML-D8 (화살표→ keep) 유지 유효 + handover-D8 (flatten) 신규 — 양립, 별개 작업.
+> B2 확정: 코드 변경 없음 (본문 FAILED 통일, STATUS FAIL 유지).
+> 환경注: test_analysis_queue 전체·test_pick_lifecycle Qt 4건 묶음 hang
+> (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
 
-```bash
-uv run pytest tests/ -q
-uv run ruff check minint/ scripts/ tests/
-```
+- [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
 
----
+## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
+
+
+- [ ] **Plan [18] TUI History Explorer & SQLite Archive**:
+  - `HistoryStore` 무의존성 고속 SQLite 스토리지 (`minint/core/history_store.py`)
+  - `HistoryLayoutEngine` 3-패널 모노스페이스 텍스트 조판 (아스키 `│` 배제, 공백 분할)
+  - `TuiGridOverlay` QPainter 정수 픽셀 세로선 연동
+  - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
 
 ## Phase A — 오디오만 다운로드 풀스택 (2026-10-10 사용자 지정)
+
 
 > 배경: `audio_only`+`container(mp3/m4a/webm)` 풀스택은 YouTube-VOD 전용으로만
 > 배선돼 있음 (`options.py`+`client_opts.py:54-61`). YouTube-LIVE는 미배선,
@@ -221,6 +157,7 @@ uv run ruff check minint/ scripts/ tests/
 ---
 
 ## Phase T — TXT/배치 분석·live 정책 (2026-10-11 합의)
+
 
 > 원칙: §10.6 (의도 추측 금지·진행 HUD 표시). 1 Task = 1 커밋, 실패 스폰 제거(`2f4a3c9`)·§10.6 기록(`2e52936`) 완료済.
 
@@ -284,7 +221,76 @@ uv run ruff check minint/ scripts/ tests/
 - [실측] chzzk live-detail: CLOSE+제목+재생불가 (URL 실측済み).
   종료 URL≠VOD URL (다시보기는 신규 URL).
 
+## Phase V — 2차 감사·재평가 (5축 라운드 2)
+
+
+> 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
+
+- [ ] **레이어 재작업** (설계 후): control→ui·core→infra 역참조 해소 + G/I 분할 연계.
+- [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
+- [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
+- [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
+- [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
+
+## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
+
+
+> 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
+> `20261012_DOC_5AXIS_AUDIT_REPORT.md`(문서 27.2). 표본 P0·P1 전건 실측 일치
+> 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
+> 역전은 보류, 성능은 계측 후.
+
+- [ ] **보류**: 문서 100+건 재작성 (코드 안정 후) · A-2 이벤트버스 역전 (D-GOD-SEAM 충돌로 기각) ·
+  414건 블랭킷 정리 (접촉 시) · sham 테스트 전량 전환 (건별).
+
+## 이월 백로그 (전신에서 — 순서 무관)
+
+
+- [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
+- [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
+- [ ] **B-G5-TEST**: 쿠키 게이트 단언 테스트 (G5 후보 상태 — 현재 없음).
+- [ ] **B-GUARD-PROMOTE**: G1–G13 후보 승격 심사 (전신 부록 참조). 실측 1건당 1항 원칙 유지.
+- [ ] **B-DEAD-COLOR**: `LOG_COLOR_QUEUE` (#707070) 미사용 상수 제거 — 전수 grep 무참조 확인됨(2026-10-09). theme 정의 + 문서 언급 정리.
+
+---
+
+## 통합 의존성 그래프 (G·I·Y·T·U, 위상순 — 2026-10-14 재작성)
+
+```
+G-2 ┬→ G-3F ┐
+    └→ G-3E ┴→ G-CARD → G-4 → G-RENDER ─→ Y-1 → Y-2 → Y-3 → Y-4 → Y-5 ─→ DOCS
+I-1'·I-2' ━┛(G/I 연계)                                        ↑           ↑
+T(E-6·§4) ──────────────────────────────────────────────────┘           │
+U-5 ────────────────────────────────────────────────────────────────────┘
+
+P · A · T2 ═ 병렬 트랙 (순서 무관) / V · S ═ 코드 안정 후 / B ═ 이월 (순서 무관)
+DOCS = E-6 + U-5 (1회 통합)
+```
+
+| 간선 | 이유 |
+|---|---|
+| G-3F/E → G-CARD | PICK 진입점 위임 안정 (G-CARD 주의) |
+| G-* → G-RENDER | consumers가 다 굳은 뒤 마지막 (이중 손댐 방지) |
+| G → G-5 | shell 판정은 분할 완료 후 |
+| G/I 연계 | I-1'·I-2'는 G 분할과 연동 (V 레이어 재작업 전제) |
+| G-RENDER → Y-4 | 旧 경로 절단은 렌더 추출 후 (중간 이중 운용 금지) |
+| Y-1→Y-2→Y-3→Y-4→Y-5 | Phase Y 순서 고정 |
+| Y-4 → §4 재확인 | 역독 잔존 3곳이 삭제 대상과 겹침 — moot 가능 |
+| T·U → DOCS | E-6 + U-5 1회 통합 마감 |
+| V after 안정 | 코드 안정 후 (S 보류 해제 조건) |
+
+## 검증 명령어
+
+
+```bash
+uv run pytest tests/ -q
+uv run ruff check minint/ scripts/ tests/
+```
+
+---
+
 ## 부록: 사고 사례 → 가드레일 (Phase S–W 실측)
+
 
 > 한 줄 요약: 삭제·이동 전 실측, 비교는 worktree/`git show`, edit 후 import 확인.
 
@@ -310,6 +316,7 @@ uv run ruff check minint/ scripts/ tests/
     → worktree(HEAD detach)로 baseline 대조. 목록 유지, 재발 시 추가.
 
 ## 부록: 범위밖 스킵台帳 (결함 판정 포함)
+
 
 > 판정 기준: 재현 측정 → 결함이면 언젠가 처리, 아니면 영구 제외. 미판정은 없음.
 
