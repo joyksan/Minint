@@ -88,7 +88,7 @@
 > 저장소+뷰를 겸하는 원죄 제거 → Model/View 정석. 4096 링·userData 표식·
 > tail 회계·reflow 전량 삭제가 목표 (중간 이중 운용 금지 — 4번에 일괄 절단).
 
-- [ ] **Y-1** 행 모델 스키마: 버퍼 엔트리 dict → 불변 Row (segments·verbatim·row_ids·component, 발행 확정).
+- [x] **Y-1** (완료): 행 모델 스키마 + `entry_to_rows` (`log_rows.py`, Qt-free 8건). wrap은 빌드 확정 (고정폭) — Row 플래그 없음.
 - [ ] **Y-2** QListView + delegate 외형 이식 (theme·폰트·3줄 카드·S-4 버튼열, ROW_H 고정).
   - 레이아웃 변경 (2026-10-14 합의): L4 버튼 + L3 msg 복귀 (4줄 카드).
   - L3 순서: 바 · [id] · msg (id가 주어, msg가 뒤 — 2026-10-14 합의).
