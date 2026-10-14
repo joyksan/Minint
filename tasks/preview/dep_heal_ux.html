@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>의존성 heal UX — 분석차단+HUD / 다운·라이브 L3 msg</title>
+<style>
+  :root { --bg:#0D0D0D; --panel:#12141B; --border:#242838; --text:#C0CAF5; --muted:#A9B1D6; --dim:#737AA2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.6; }
+  .wrap { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:32px 0 60px; }
+  h1 { font-size:22px; margin:6px 0 8px; }
+  h1 .accent { color:#7AA2F7; }
+  .intro { color:var(--muted); max-width:940px; }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
+  .pill { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 10px; font-size:10px; color:var(--muted); }
+  .pill strong { color:#7DCFFF; font-weight:500; }
+  h2 { font-size:14px; margin:28px 0 4px; }
+  .sub { color:var(--dim); font-size:11px; margin:0 0 12px; max-width:940px; }
+  .tui { white-space:pre; font-size:12.5px; line-height:1.7; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px 16px; overflow-x:auto; }
+  .frame800 { max-width:800px; margin:10px 0 4px; }
+  .frame800 h3 { margin:0 0 6px; font-size:11px; color:var(--dim); font-weight:400; }
+  .tagyt { color:#FF5252; } .tagchz { color:#00E59A; }
+  .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
+  .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; }
+  .bar { color:#7AA2F7; } .barbg { color:#383838; } .ok { color:#9ECE6A; }
+  footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="pill" style="display:inline-block">DEP HEAL UX / 2026-10-14 합의안</div>
+  <h1>의존성 heal UX <span class="accent">→</span> 분석차단+HUD / 다운·라이브 L3 msg</h1>
+  <p class="intro">원칙: 분석은 의존성 없이 진행 불가 → 카드 차단(분석에러 동일 동작) + 1줄 error.
+  수급 HUD는 <code>minint v4.0.0</code> 아래 첫실행 문법 그대로, 종료 시 소멸. 그때까지 카드는 1줄 error 차단 유지.
+  다운로드·라이브는 카드 생존 + L3 msg에 error (재시도 가능 상태 유지).</p>
+  <div class="meta">
+    <span class="pill">분석: <strong>차단 + HUD</strong></span>
+    <span class="pill">다운·라이브: <strong>생존 + L3 msg</strong></span>
+    <span class="pill">HUD 문법 <strong>첫실행 동일</strong></span>
+  </div>
+
+  <h2>A. 분석 시 결함 — 차단 + HUD 등장</h2>
+  <p class="sub">yt-dlp 바이너리 파손 상태에서 분석 실행. 카드는 즉시 1줄 error 차단, HUD가 v4.0.0 아래에 등장.</p>
+  <div class="frame800"><h3>A-1 · 차단 + 수급 중</h3>
+<div class="tui"><span class="dim">[07:15:31] SYS   OK                Minint v4.0.0</span>
+<span class="dim">[07:15:33] DEPS  RUN   FFMP        </span><span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span><span class="val"> · fetching ffmpeg 45%</span>
+<span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
+          <span class="dim">│</span> <span class="err">· DL FAILED: yt-dlp not runnable — repairing</span>
+          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· blocked · [b-B_JeoG5Sw]</span>
+          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+
+  <div class="frame800"><h3>A-2 · HUD 소멸 후 (카드 차단 유지)</h3>
+<div class="tui"><span class="dim">[07:15:31] SYS   OK                Minint v4.0.0</span>
+<span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
+          <span class="dim">│</span> <span class="err">· DL FAILED: yt-dlp not runnable — repairing</span>
+          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· blocked · [b-B_JeoG5Sw]</span>
+          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+  <p class="sub">수급 성공 → 자동 재분석 (현행 heal 1회 재시도 유지). 수급 실패 → error 1줄이 최종 원인으로 교체 (<code>repair failed — F12</code>), R로 재시도.</p>
+
+  <h2>B. 다운로드 시 결함 — 카드 생존 + L3 msg</h2>
+  <p class="sub">병합 후 ffmpeg 파손 발견 등. 카드는 DOWNLOADING 유지, L3 msg에 error. 다운로드는 heal 후 1회 재시도.</p>
+  <div class="frame800"><h3>B-1 · L3 msg 에러</h3>
+<div class="tui"><span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
+          <span class="dim">│</span> <span class="res">▪ 1080p30 VOD AV1 977k · OPUS 132k · 48kHz (399+251-2)</span>
+          <span class="dim">│</span> <span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span> <span class="warn">· ffmpeg heal — retrying · [b-B_JeoG5Sw]</span>
+          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+
+  <h2>C. 라이브 녹화 시 결함 — 카드 생존 + L3 msg</h2>
+  <p class="sub">녹화 중이므로 차단 불가. L3 msg에 error, 녹화는 heal 후 계속 (세그먼트 유실분은 F12).</p>
+  <div class="frame800"><h3>C-1 · L3 msg 에러</h3>
+<div class="tui"><span class="tagchz">CHZZK</span> <span class="dim">│</span> <span class="val">[LIVE] 밤샘 코딩 — 3일차</span>
+          <span class="dim">│</span> <span class="res">▪ LIVE 1080p60 · AAC 128k</span>
+          <span class="dim">│</span> <span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span> <span class="warn">· REC 12:44 · ffmpeg heal — retrying</span>
+          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+
+  <footer>구현 메모: 분석 healer의 <code>log_func=None</code> → HUD 발행으로 교체 (TUI 진행줄 부착, 스레드 경계 검토 선행).
+  다운/라이브는 L3 msg 라우팅만 (emit 경로 존재). 차단 상태어: <code>blocked</code> (신규 STATUS 아님 — L3 msg 텍스트).</footer>
+</main>
+</body>
+</html>
