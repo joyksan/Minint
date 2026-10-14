@@ -74,6 +74,7 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
     spans_ls = list(line_spans) if line_spans is not None else []
     component_id = entry.get("component_id")
     total = _flow_count(msg, no_wrap)
+    zones = entry.get("zones")
     rows: list[Row] = []
     li = 0
     for idx, raw in enumerate(msg.split("\n")):
@@ -91,6 +92,7 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
                 media_ref=entry.get("media_ref"),
                 card_id=card_id_of(component_id),
                 status=bool(entry.get("is_status", False)),
+                zones=tuple(zones) if zones else (),
                 key=first_key + len(rows),
             ))
             li += 1

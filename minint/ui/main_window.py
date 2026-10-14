@@ -15,7 +15,6 @@ from PySide6.QtGui import QFont, QFontDatabase, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
-    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -902,28 +901,16 @@ class MainWindow(QMainWindow):
         clay.setContentsMargins(0, 0, 0, 0)
         clay.setSpacing(0)
 
-        # [v3.13.0 BUG-7] GridTextEdit — TUI 세로줄을 QPainter로 직접 그린다.
-        # 일반 QTextEdit는 '│' 글리프로 열을 그리는데, 그 글리프는 폰트
-        # 폴백에 종속되어 이모지/CJK가 섞인 줄에서만 행이 부풀어 세로줄이
-        # 끊겼다(실측 14px → 20px). 행 높이 고정·폰트 교체는 모두 무효였고
-        # (Qt가 레이아웃에서 재계산 / 폴백 자체가 동일), QPainter는
-        # 폰트·DPI·글리프와 무관하게 정수 픽셀 선을 보장한다.
-        self.te_concise = log_console.GridTextEdit()
+        # [Y-2c4] 가상화 뷰포트 — 보이는 행만 delegate가 그린다.
+        # 구 GridTextEdit/QTextDocument 경로는 삭제 (모델 키 기반).
+        self.te_concise = log_console.LogListView()
         self.te_concise.setObjectName("console_log")
-        self.te_concise.setReadOnly(True)
-        # Qt 기본 1px sunken frame 제거 — QSS `border: none`은 스타일시트
-        # border만 지우고 네이티브 프레임은 남긴다(실측: 로그 상단 y=194에
-        # 1664px 연속 선). v3.12.8에서 QFrame 선을 걷어냈으나 이것이 남았다.
-        self.te_concise.setFrameStyle(QFrame.Shape.NoFrame)
-        self.te_concise.document().setDocumentMargin(0)
-        # 격자 부착 — 열 3개(STATUS | SCOPE | MSG 앞). 지금은 세로줄만.
-        self.te_concise.attach_grid(column_count=1)
         # [B2-배선] 완료줄 클릭 → 해당 파일 노출. media_ref 원자 참조라
-        # 동명 오매칭이 없다. pick 표 행은 _MediaRef가 없어 무반응이다.
+        # 동명 오매칭이 없다. pick 표 행은 media_ref가 없어 무반응이다.
         self.te_concise.log_clicked.connect(self._on_log_clicked)
-        # [TaskCard] 4행 ASCII 버튼 클릭 → 태스크 액션 (pick 핸들러와 독립)
+        # [TaskCard] 버튼 클릭 → 태스크 액션 (pick 핸들러와 독립)
         self.te_concise.task_click_handler = self._on_task_card_click
-        # [TaskCard] 4행 호버 하이라이트+영문 툴팁 — 클릭 판정 재사용
+        # [TaskCard] 호버 하이라이트 — 클릭 판정 재사용
         self.te_concise.task_hover_handler = self._on_task_hover
         self.console = log_console.ConciseLogConsole(self.te_concise)
 
@@ -945,12 +932,7 @@ class MainWindow(QMainWindow):
     # ── [v4.0.0 TaskManager 백엔드 연동] ────────────────
 
     def _on_task_card_click(self, pos) -> bool:
-        """카드 L3 버튼 클릭 판정 — (pos) -> 소비 시 True.
-
-        블록 userData의 카드 줄 ID에서 태스크/배치를 되돌리고, 블록 내
-        문자 오프셋으로 버튼 구간을 명중한다. L3 본문과 다르면(클램프·
-        구행) 손대지 않는다. 무반응 액션은 조용히 삼킨다.
-        """
+        """카드 버튼 클릭 판정 — 모델 zone 판정 (Y-2c4)."""
         _clear_hover = getattr(self, "_clear_task_hover", None)
         if callable(_clear_hover):
             try:
@@ -958,31 +940,26 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
         try:
-            from minint.ui.task_card_batch import (
-                batch_hit,
-                batch_noop,
-                batch_visual_state,
-                render_batch_card,
-            )
+            from minint.ui.row_interact import char_width_of, col_at, hit_zone
+            from minint.ui.task_card_batch import batch_noop, batch_visual_state
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
                 task_id_from_slot,
             )
-            from minint.ui.task_card_text import (
-                hit_button,
-                noop_actions,
-                render_task_card,
-            )
+            from minint.ui.task_card_text import noop_actions
 
-            te = self.te_concise
-            cursor = te.cursorForPosition(pos)
-            block = cursor.block()
-            if not block.isValid():
+            view = self.console.view
+            _idx, row = view._row_at(pos)
+            if row is None or not getattr(row, "zones", None):
                 return False
-            cid = getattr(block.userData(), "component_id", None)
+            cid = getattr(row, "component_id", None)
             if not cid or not str(cid).startswith("card_"):
                 return False
             if not hasattr(self, "task_manager"):
+                return False
+            col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+            action = hit_zone(tuple(row.zones), col)
+            if action is None:
                 return False
             bid = batch_id_from_slot(cid)
             if bid is not None:
@@ -991,14 +968,6 @@ class MainWindow(QMainWindow):
                     return False
                 members = self.task_manager.batch_members(bid)
                 bstate = batch_visual_state(members)
-                _pick_open_fn = getattr(self, "_batch_pick_open", None)
-                _pick_open = (bool(_pick_open_fn(bid))
-                              if callable(_pick_open_fn) else False)
-                if block.text() != render_batch_card(batch, members, _pick_open)[2]:
-                    return False
-                action = batch_hit(bstate, cursor.positionInBlock(), _pick_open)
-                if action is None:
-                    return False
                 has_failed = any(
                     t.state == TaskState.FAILED for t in members
                 )
@@ -1011,13 +980,6 @@ class MainWindow(QMainWindow):
                 return False
             task = self.task_manager.get_task(tid)
             if task is None:
-                return False
-            _task_open = (self._pick_ctrl._task_pick_open(tid)
-                          if callable(getattr(self, "_task_pick_open", None)) else False)
-            if block.text() != render_task_card(task, _task_open)[2]:
-                return False
-            action = hit_button(task.state, cursor.positionInBlock(), _task_open)
-            if action is None:
                 return False
             if action in noop_actions(task.state):
                 return True
@@ -1074,69 +1036,27 @@ class MainWindow(QMainWindow):
             pass
 
     def _on_task_hover(self, pos) -> bool:
-        """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True.
-
-        클릭 판정과 같은 구조 판독(userData+오프셋)이라 파싱이 없다.
-        같은 구역이면 재도색·재표시 없이 True만 돌린다.
-        """
+        """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True."""
         try:
-            from minint.ui.task_card_batch import (
-                batch_button_zones,
-                batch_visual_state,
-                render_batch_card,
-            )
+            from minint.ui.row_interact import char_width_of, col_at
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
                 refresh_batch_card,
                 refresh_task_card,
                 task_id_from_slot,
             )
-            from minint.ui.task_card_text import (
-                button_zones,
-                render_task_card,
-            )
 
-            te = self.te_concise
-            cursor = te.cursorForPosition(pos)
-            block = cursor.block()
+            view = self.console.view
+            _idx, row = view._row_at(pos)
             hit = None
-            if block.isValid():
-                cid = getattr(block.userData(), "component_id", None)
+            if row is not None and getattr(row, "zones", None):
+                cid = getattr(row, "component_id", None)
                 if cid and str(cid).startswith("card_") and hasattr(self, "task_manager"):
-                    off = cursor.positionInBlock()
-                    row = block.text()
-                    bid = batch_id_from_slot(cid)
-                    if bid is not None:
-                        batch = self.task_manager.get_batch(bid)
-                        if batch is not None:
-                            members = self.task_manager.batch_members(bid)
-                            bstate = batch_visual_state(members)
-                            _pick_open_fn = getattr(self, "_batch_pick_open", None)
-                            _pick_open = (bool(_pick_open_fn(bid))
-                                          if callable(_pick_open_fn) else False)
-                            if row == render_batch_card(batch, members, _pick_open)[2]:
-                                for i, (action, start, end) in enumerate(
-                                    batch_button_zones(bstate, _pick_open)
-                                ):
-                                    if start <= off < end:
-                                        hit = (cid, i, action, row[start:end])
-                                        break
-                    else:
-                        tid = task_id_from_slot(cid)
-                        if tid is not None:
-                            task = self.task_manager.get_task(tid)
-                            _task_open = (
-                                self._pick_ctrl._task_pick_open(tid)
-                                if callable(getattr(self, "_task_pick_open", None))
-                                else False)
-                            if (task is not None
-                                    and row == render_task_card(task, _task_open)[2]):
-                                for i, (action, start, end) in enumerate(
-                                    button_zones(task.state, _task_open)
-                                ):
-                                    if start <= off < end:
-                                        hit = (cid, i, action, row[start:end])
-                                        break
+                    col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+                    for i, (action, start, end) in enumerate(row.zones):
+                        if start <= col < end:
+                            hit = (cid, i, action)
+                            break
             key = (hit[0], hit[1]) if hit is not None else None
             if key == getattr(self, "_hover_key", None):
                 return key is not None
@@ -1145,7 +1065,7 @@ class MainWindow(QMainWindow):
                 _clear_hover()
             if hit is None:
                 return False
-            cid, index, _action, _label = hit
+            cid, index, _action = hit
             self._hover_key = key
             bid = batch_id_from_slot(cid)
             if bid is not None:

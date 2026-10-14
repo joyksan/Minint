@@ -105,7 +105,7 @@ class ConciseLogConsole:
                component_id: str | None = None, is_progress: bool = False,
                verdict: dict | None = None, verbatim: bool = False,
                row_ids: list | None = None, spans=None, media_ref: str | None = None,
-               line_spans: list | None = None):
+               line_spans: list | None = None, zones=None):
         """로그 1건 — 진행 갱신·마감·일반 3경로 (기존 계약 유지)."""
         clean_msg = str(msg)
         if component_id and is_progress:
@@ -119,6 +119,7 @@ class ConciseLogConsole:
                 "spans": list(spans) if spans is not None else None,
                 "line_spans": list(line_spans) if line_spans is not None else None,
                 "media_ref": media_ref,
+                "zones": list(zones) if zones is not None else None,
             }
             idx = self._live_row_index(component_id)
             if idx is not None:
@@ -165,6 +166,7 @@ class ConciseLogConsole:
             "spans": list(spans) if spans is not None else None,
             "line_spans": list(line_spans) if line_spans is not None else None,
             "media_ref": media_ref,
+            "zones": list(zones) if zones is not None else None,
         }
         # 상태 줄 덮어쓰기 — 직전이 상태줄이면 교체한다 (단일 규칙).
         if is_status and self.last_log_was_status and len(self._buffer):
@@ -199,6 +201,7 @@ class ConciseLogConsole:
                 "spans": list(spans) if spans is not None else None,
                 "line_spans": list(line_spans) if line_spans is not None else None,
                 "media_ref": media_ref,
+                "zones": None,
             }
             try:
                 self._buffer.insert(ai + 1, entry)

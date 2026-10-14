@@ -299,10 +299,9 @@ class PickController:
                 pass
             self.win._format_picker_controller = None
         try:
-            _te = getattr(getattr(self.win, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = None
+            _view = getattr(getattr(self.win, "console", None), "view", None)
+            if _view is not None:
+                _view.picker_row_ids = None
         except Exception:  # noqa: BLE001, S110 — 기하 정리 실패 무시
             pass
         self._clear_pick_key_handler()
@@ -565,10 +564,13 @@ class PickController:
         # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(미렌더) 선 없음.
         # 닫을 때 치운다.
         try:
-            _te = getattr(getattr(self.win, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = ctrl.picker_rule_geometry()
+            _view = getattr(getattr(self.win, "console", None), "view", None)
+            if _view is not None:
+                try:
+                    _view.picker_row_ids = list(
+                        (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
+                except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
+                    pass
         except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
             pass
 
@@ -606,11 +608,11 @@ class PickController:
             self.win.setFocus()
         except Exception:  # noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음
             pass
-        te = getattr(getattr(self.win, "console", None), "te", None)
-        if te is not None:
-            te.pick_click_handler = self._on_pick_click
+        _view = getattr(getattr(self.win, "console", None), "view", None)
+        if _view is not None:
+            _view.pick_click_handler = self._on_pick_click
             try:
-                te.pick_entry_mode = isinstance(ctrl, EntryPickerController)
+                _view.pick_entry_mode = isinstance(ctrl, EntryPickerController)
             except Exception:  # noqa: BLE001, S110 — 호버 모드 실패 무시
                 pass
 
@@ -713,10 +715,13 @@ class PickController:
         # [픽셀선] ENTRY 구분선 실선 기하 전달 (렌더 뒤 — row_ids 기록 후).
         # 스냅샷이라 참조 없음. 닫을 때 치운다.
         try:
-            _te = getattr(getattr(self.win, "console", None), "te", None)
-            _grid = getattr(_te, "_grid_overlay", None) if _te is not None else None
-            if _grid is not None and hasattr(_grid, "picker_geometry"):
-                _grid.picker_geometry = ctrl.picker_rule_geometry()
+            _view = getattr(getattr(self.win, "console", None), "view", None)
+            if _view is not None:
+                try:
+                    _view.picker_row_ids = list(
+                        (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
+                except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
+                    pass
         except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
             pass
         # [sav 표시] 소유 배치 카드 6슬롯을 [sav]로 — 닫힐 때 복원한다.
@@ -1248,17 +1253,17 @@ class PickController:
     def _on_pick_click(self, pos) -> bool:
         """pick 표 클릭 — 행+좌우를 선택에 반영한다."""
         ctrl = getattr(self.win, "_format_picker_controller", None)
-        te = getattr(getattr(self.win, "console", None), "te", None)
-        if ctrl is None or te is None:
+        view = getattr(getattr(self.win, "console", None), "view", None)
+        if ctrl is None or view is None:
             return False
         try:
-            cursor = te.cursorForPosition(pos)
-            block = cursor.block()
-            if not block.isValid():
+            _idx, row = view._row_at(pos)
+            if row is None:
                 return False
-            ri = getattr(block.userData(), "row_index", None)
+            ri = row.row_id if row.verbatim else None
             if ri is None:
                 return False
+            col = view._col_at(row, pos.x() if hasattr(pos, "x") else 0)
             from minint.ui.components.format_picker_overlay import (
                 EntryPickerController,
             )
@@ -1267,7 +1272,7 @@ class PickController:
                 # ENTRY: 체크박스 범위([•] 3칸, 블록 2~4)만 토글.
                 # 줄 통째 히트박스면 제목 클릭 실수로 선택이 뒤집힌다.
                 # 범위 밖 클릭은 포커스만 옮긴다.
-                in_box = 2 <= cursor.positionInBlock() < 5
+                in_box = 2 <= col < 5
                 if ri == "all":
                     try:
                         ctrl.focus_index = -1
@@ -1310,8 +1315,7 @@ class PickController:
                 self.win._refresh_pick_spec()
                 return True
             audio_start = picker_audio_start(ctrl.video_rows, ctrl.audio_rows)
-            cursor = te.cursorForPosition(pos)
-            if cursor.positionInBlock() >= audio_start:
+            if col >= audio_start:
                 rows = ctrl.audio_rows
                 if ri >= len(rows):
                     return False
@@ -1479,11 +1483,12 @@ class PickController:
             self.win._pick_filter_installed = False
         except Exception:  # noqa: BLE001, S110 — 무시
             pass
-        te = getattr(getattr(self.win, "console", None), "te", None)
-        if te is not None:
+        _view = getattr(getattr(self.win, "console", None), "view", None)
+        if _view is not None:
             try:
-                te.pick_click_handler = None
-                te.pick_entry_mode = False
+                _view.pick_click_handler = None
+                _view.pick_entry_mode = False
+                _view.picker_row_ids = None
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
                 pass
 

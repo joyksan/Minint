@@ -14,10 +14,13 @@ from typing import TYPE_CHECKING
 
 from minint.core.task_model import BatchGroup, DownloadTask
 from minint.ui.task_card_batch import (
+    batch_button_zones,
     batch_card_spans,
+    batch_visual_state,
     render_batch_card,
 )
 from minint.ui.task_card_text import (
+    button_zones,
     card_spans,
     render_task_card,
     render_task_l3,
@@ -92,6 +95,7 @@ def _write_batch_lines(
     lines = render_batch_card(batch, members, pick_open)
     spans = batch_card_spans(batch, members, hover_index, pick_open,
                              lines=lines)
+    zones = batch_button_zones(batch_visual_state(members), pick_open)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -99,6 +103,7 @@ def _write_batch_lines(
             is_progress=is_progress,
             no_wrap=True,
             spans=list(line_spans),
+            zones=list(zones) if n == 3 else None,
         )
 
 
@@ -185,6 +190,7 @@ def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bo
     """카드 3줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_task_card(task, pick_open)
     spans = card_spans(task, hover_index, pick_open, lines=lines)
+    zones = button_zones(task.state, pick_open)
     for n, (line, line_spans) in enumerate(zip(lines, spans), start=1):
         console.append(
             line,
@@ -192,6 +198,7 @@ def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bo
             is_progress=is_progress,
             no_wrap=True,
             spans=list(line_spans),
+            zones=list(zones) if n == 3 else None,
         )
 
 
@@ -234,6 +241,7 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask,
         is_progress=True,
         no_wrap=True,
         spans=list(spans),
+        zones=list(button_zones(task.state, pick_open)),
     )
 
 
