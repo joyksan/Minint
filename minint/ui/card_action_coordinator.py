@@ -23,6 +23,130 @@ def handle_card_action(win: Any, action: str, task_id: str) -> None:
     fn(win, task, task_id)
 
 
+def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
+    """[Seam G-CARD] URL 목록 TaskManager 등록 — 중복/아카이브/메타 동기화."""
+    from minint.core.task_model import (
+        DownloadTask,
+        InvalidStateTransitionError,
+        TaskState,
+    )
+    from minint.foundation.diagnostics import log_emitter_service as log_emitter
+
+    """URL 목록을 TaskManager 큐에 등록하고 TaskListView 카드로 안착시킨다."""
+    created: list[DownloadTask] = []
+    if not hasattr(win, "task_manager"):
+        return created
+
+    from minint.core.url_normalizer import youtube_video_id
+
+    # [P-6] 중복 검사용 색인 1회 구축 — URL당 전수 스캔 O(U×T) 제거.
+    _by_url: dict = {}
+    _by_vid: dict = {}
+    _index_ok = True
+    try:
+        for _t in win.task_manager.list_tasks():
+            if getattr(_t, "url", None):
+                _by_url.setdefault(_t.url, _t)
+                try:
+                    _v = youtube_video_id(_t.url or "")
+                except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
+                    _v = ""
+                if _v:
+                    _by_vid.setdefault(_v, _t)
+    except Exception:  # noqa: BLE001 — 색인 실패 시 건별 대조로 폴백
+        _by_url = {}
+        _by_vid = {}
+        _index_ok = False
+
+    for u in urls:
+        u_clean = u.strip()
+        if not u_clean:
+            continue
+
+        # [중복 카드 방지] 문자열 동등 + 유튜브 영상 ID 동등.
+        # youtu.be/xxx와 watch?v=xxx는 같은 영상이라 1장으로 합친다
+        # (플레이리스트 전개·붙여넣기가 형식을 섞어 내놓는다).
+        # [중복 카드 방지] 전 상태 매칭 — 끝난 것도 재사용한다.
+        # 겹치면 새로 만들지 않는다 (단독·목록 공통).
+        existing = _by_url.get(u_clean)
+        if existing is None and _index_ok:
+            try:
+                vid_clean = youtube_video_id(u_clean)
+            except Exception:  # noqa: BLE001 — ID 실패 시 문자열 비교만
+                vid_clean = ""
+            if vid_clean:
+                existing = _by_vid.get(vid_clean)
+        if existing is None and not _index_ok:
+            # 색인 실패 폴백 — 건별 대조.
+            for _t in win.task_manager.list_tasks():
+                if _t.url == u_clean:
+                    existing = _t
+                    break
+        if existing:
+            created.append(existing)
+            continue
+
+        # [안1] 아카이브 적중 — 과거 완료분은 카드 없이 스킵 (중복방지 겸용).
+        try:
+            from minint.core.download_archive import get_archive
+
+            _archived = get_archive().check(u_clean)
+        except Exception:  # noqa: BLE001 — 조회 실패 시 정상 enqueue
+            _archived = False
+        if _archived:
+            try:
+                win.append_concise_log(
+                    log_emitter.emit_event(
+                        "DL", "SKIP", "MAIN",
+                        f"already downloaded: {u_clean}"),
+                    is_status=False,
+                    is_error=False,
+                )
+            except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
+                pass
+            continue
+
+        task = DownloadTask(url=u_clean, state=TaskState.QUEUED)
+        if hasattr(win, "_platform_of_url"):
+            try:
+                task.platform = str(win._platform_of_url(u_clean))
+            except Exception:  # noqa: BLE001, S110
+                pass
+
+        # 현재 분석 완료된 데이터와 동일한 URL이면 즉시 메타데이터 동기화
+        if (
+            getattr(win, "extracted_data", None)
+            and getattr(win, "base_anim_url", "") == u_clean
+        ):
+            info = win.extracted_data.get("info") or {}
+            task.title = str(info.get("title") or "")
+            task.author = str(info.get("uploader") or "")
+            task.resolution = str(info.get("resolution") or "")
+            task.kind = str(info.get("kind") or "vod")
+            task.vcodec = str(info.get("vcodec") or "")
+            task.acodec = str(info.get("acodec") or "")
+            task.format_id = str(info.get("format_id") or "")
+            task.info = dict(info)
+            task.variants = list(win.extracted_data.get("variants") or [])
+            try:
+                task.transition_to(TaskState.READY)
+            except InvalidStateTransitionError:
+                task.state = TaskState.READY
+
+        win.task_manager.add_task(task, auto_start=False)
+        # [호출内 중복] 이번 호출에서 만든 것도 색인 — 혼합형 붙여넣기가 1장으로 합쳐진다.
+        _by_url.setdefault(u_clean, task)
+        if _index_ok:
+            try:
+                _nv = youtube_video_id(u_clean)
+            except Exception:  # noqa: BLE001 — ID 실패 시 무시
+                _nv = ""
+            if _nv:
+                _by_vid.setdefault(_nv, task)
+        created.append(task)
+
+    return created
+
 def clear_finished(win: Any) -> int:
     """완료 카드 일괄 회수 (Hitomi식 수동 정리) — 회수 건수 반환."""
     from minint.core.task_model import TaskState
