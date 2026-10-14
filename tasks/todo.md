@@ -238,6 +238,7 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **X-5** Perf 잔류 (완료, 실측 moot): verify 0ms·reap 36ms(종료시不可視).
   P-7 one-liner 인용 루프는 E-3에서 삭제済. 워커행 이관할 프로파일 근거 없음.
   P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트 (유지).
+  → 2026-10-14 결정: 안1 (sqlite 무제한 아카이브 + UI 분리 + 수동삭제, LRU 폐기) — 조사 `tasks/reports/20261014_DOWNLOADER_HISTORY_RESEARCH.md`, 구현 `download_archive.py`.
 - [x] **X-6** 문서·채점 (완료): arch 3종 수술분 반영 + 5축 리스코어 90.2.
 
 ## Phase R — 사이트·미디어 확장성 재설계 (전면 rewrite, 릴리스 전)

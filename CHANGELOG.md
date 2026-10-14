@@ -17,6 +17,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - retry 위임 누락 2건 + eventFilter pick delegate 경유 (`7802f70f`, `bcf6c77b`).
 - picker hrule 소실 — strip이 표 꼬리 공기 보존 + 삽입점 가드 + prefix 매칭 (`586a9258`, 회귀 `test_grid_hrule_persist.py`).
 - ruff 잔재 — m5 죽은 import 2건 삭제 (사이드이펙트 아님 실측), 신규 S110/RUF059 정리.
+- 안1 아카이브 (`85e06536`, `613c6244`, `9b262ffa`, `208cd23e`): sqlite 무제한 완료 기록 + FINISHED 자동 기록, enqueue 적중 스킵, 완료 일괄삭제 + 자동제거 토글(기본 OFF). 표시상한 별도 없음 (4096-entry 링이 이미 상한). LRU-200 폐기.
 
 #### 테스트 (test)
 
