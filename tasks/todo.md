@@ -330,6 +330,19 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 - [x] **U-4** 카드 리디자인 v3 (완료): B모노바(헤드 진행시만)·S-4 파이프(»|R|/|L|C|O·E·S|X)·3줄카드(L3버튼·L2경고존·우측100)·F1 Path·범례. BAR_WIDTH 22 유지.
 - [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
 
+## Phase Y — 렌더 가상화 (릴리스 전 rewrite, 2026-10-14 합의)
+
+> 원칙: 릴리스 전 특권 — 기능·결함 없이 아키텍처 순수성만. QTextDocument가
+> 저장소+뷰를 겸하는 원죄 제거 → Model/View 정석. 4096 링·userData 표식·
+> tail 회계·reflow 전량 삭제가 목표 (중간 이중 운용 금지 — 4번에 일괄 절단).
+
+- [ ] **Y-1** 행 모델 스키마: 버퍼 엔트리 dict → 불변 Row (segments·verbatim·row_ids·component, 발행 확정).
+- [ ] **Y-2** QListView + delegate 외형 이식 (theme·폰트·3줄 카드·S-4 버튼열, ROW_H 고정).
+- [ ] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지.
+- [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
+- [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
+- [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
+
 ## 통합 의존성 그래프 (X·R·T·U, 위상순 — 각 Phase内 그래프는 폐기)
 
 ```
