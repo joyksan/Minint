@@ -43,6 +43,67 @@ class AnalyzeCoordinator:
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
         self.win._ensure_gate_state().disarm_analysis()
 
+    def preflight_deps_check(self) -> bool:
+        """[Seam G-2] 런타임 deps 무결성 사전 체크 — 실패 시 알림 후 False."""
+        from minint.infra.updater import verify_deps_integrity
+
+        win = self.win
+        ok, missing = verify_deps_integrity()
+        if not ok:
+            win.append_concise_log(
+                log_emitter.emit_event("DEPS", "FAIL", "DEPS", f"deps missing: {', '.join(missing)}"),
+                False,
+                True,
+            )
+            try:
+                from PySide6.QtWidgets import QWidget
+
+                from minint.ui.dialogs import TuiNoticeDialog
+                # 부모가 유효한 QWidget인지 확인 (테스트 mock 환경 방지)
+                if isinstance(win, QWidget):
+                    TuiNoticeDialog(
+                        win,
+                        title="Minint",
+                        text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
+                        ok_label="OK",
+                    ).exec()
+            except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
+                pass
+            return False
+        return True
+
+    def ensure_pot_for_info(self, info):
+        """[Seam G-2] 분석 info POT 게이트 진단 (F12 전용) + 필요 시 서버 기동."""
+        win = self.win
+        info = info or {}
+        platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
+        if platform_tag != "YT" or (getattr(win, "extracted_data", {}) or {}).get("is_playlist"):
+            return
+        needs_pot = _needs_pot(info)
+        age_limit = info.get("age_limit") or 0
+        availability = info.get("availability") or ""
+
+        # 의미 있는 게이트나 가용성 상태가 없는 일반 영상은 콘솔 로깅 억제
+        if not needs_pot and not availability and not age_limit:
+            return
+
+        # [v3.13.0 BUG-12] POT 게이트 진단은 **F12 전용**으로 격리한다.
+        raw_log.raw(
+            "pot-gate",
+            log_emitter.emit_event(
+                "POT", "RUN", "POT",
+                f"gated={needs_pot} age_limit={age_limit if info else '-'} availability={availability or '-'}"),
+            to_tui=False)
+
+        if needs_pot:
+            # [TUI 정책] 게이트 진행의 TUI 진실은 카드 L3 단일 — 상태줄 은퇴.
+            raw_log.raw(
+                "pot-gate",
+                log_emitter.emit_event("POT", "RUN", "POT", "starting..."),
+                to_tui=False,
+            )
+            win._pot_manager.ensure_ready("gate")
+
     def maybe_retry_analysis(self, err) -> bool:
         """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
 
@@ -108,7 +169,7 @@ class AnalyzeCoordinator:
             is_error=False,
         )
         win._arm_analysis_watchdog()
-        if not win._preflight_deps_check():
+        if not self.preflight_deps_check():
             return
         win._analysis_seq += 1
         win.ctrl.spawn_analyzer(url, win.cfg)
@@ -640,7 +701,7 @@ class AnalyzeCoordinator:
         except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
             pass
         win.stop_analysis_anim()
-        win._ensure_pot_for_info(data.get("info"))
+        self.ensure_pot_for_info(data.get("info"))
         win.update_ui_state()
 
         # [v4.0.0 TaskCard] 분석 성공 시 TaskManager 내 해당 태스크 메타데이터 채우기 및 READY 전이

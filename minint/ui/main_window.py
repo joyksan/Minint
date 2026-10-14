@@ -36,7 +36,6 @@ from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
 from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
-from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
 from minint.core.url_normalizer import (
     normalize_target_url,
     same_target,
@@ -1660,72 +1659,21 @@ class MainWindow(QMainWindow):
         # 입력 초기화만 수행하고 분석 트리거는 ActionBarWidget에 위임한다.
 
     def _ensure_pot_for_info(self, info):
-        info = info or {}
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        if platform_tag != "YT" or (getattr(self, "extracted_data", {}) or {}).get("is_playlist"):
-            return
-        needs_pot = _needs_pot(info)
-        age_limit = info.get("age_limit") or 0
-        availability = info.get("availability") or ""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-        # 의미 있는 게이트나 가용성 상태가 없는 일반 영상은 콘솔 로깅 억제
-        if not needs_pot and not availability and not age_limit:
-            return
-
-        event = LogEvent(
-            stage="POT",
-            status="RUN",
-            scope="POT",
-            msg=f"gated={needs_pot} age_limit={age_limit if info else '-'} availability={availability or '-'}",
-        )
-        # [v3.13.0 BUG-12] POT 게이트 진단은 **F12 전용**으로 격리한다.
-        #
-        # [근본] 이 라인은 내부 판정 상태(gated/age_limit/availability)를
-        # 그대로 노출하는 진단 로그다. 1) TUI의 정보 밀도를 해치고,
-        # 2) is_status=True라 'analyzing ...' 상태 줄 자리를 선점해
-        #    분석 완료 메시지가 그 위에 덮어써지지 못하게 만든다
-        #    (사용자 보고: "analyzing 덮어쓰기 적용 안됐음").
-        # 실제로 POT가 필요할지는 아래 needs_pot 분기가 별도로 사용자에게
-        # 알리므로("starting..."), 여기서는 F12에만 남겨 진단 가능성을 보존한다.
-        raw_log.raw("pot-gate", event, to_tui=False)
-
-        if needs_pot:
-            # [TUI 정책] 게이트 진행의 TUI 진실은 카드 L3 단일 — 상태줄 은퇴.
-            # "starting..." 상태줄은 카드 스폰 전후로 어긋나 고착한다 (실측).
-            # F12 감사줄은 유지하고, 카드 L3 probing이 대신 말한다.
-            raw_log.raw(
-                "pot-gate",
-                log_emitter.emit_event("POT", "RUN", "POT", "starting..."),
-                to_tui=False,
-            )
-            self._pot_manager.ensure_ready("gate")
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.ensure_pot_for_info(info)
 
     def _preflight_deps_check(self) -> bool:
         """런타임 deps 무결성 사전 체크 — 실패 시 사용자 알림 후 False 반환."""
-        from minint.infra.updater import verify_deps_integrity
-        ok, missing = verify_deps_integrity()
-        if not ok:
-            self.append_concise_log(
-                log_emitter.emit_event("DEPS", "FAIL", "DEPS", f"deps missing: {', '.join(missing)}"),
-                False,
-                True,
-            )
-            try:
-                from PySide6.QtWidgets import QWidget
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-                from minint.ui.dialogs import TuiNoticeDialog
-                # 부모가 유효한 QWidget인지 확인 (테스트 mock 환경 방지)
-                if isinstance(self, QWidget):
-                    TuiNoticeDialog(
-                        self,
-                        title="Minint",
-                        text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
-                        ok_label="OK",
-                    ).exec()
-            except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
-                pass
-            return False
-        return True
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.preflight_deps_check()
 
     def _platform_of_url(self, url: str | None = None) -> str:
         if url is None:
