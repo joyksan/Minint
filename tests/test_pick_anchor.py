@@ -173,6 +173,23 @@ class TestCanonicalDedup:
         assert len(win.task_manager.list_tasks()) == 1
         assert tasks[0].url == "https://youtu.be/aaa111BBB22"
 
+    def test_archived_url_skipped(self, win, qapp, tmp_path, monkeypatch) -> None:
+        import minint.core.download_archive as mod
+        from minint.core.download_archive import DownloadArchive
+
+        arch = DownloadArchive(tmp_path / "a.db")
+        arch.record("https://youtu.be/aaa111BBB22")
+        monkeypatch.setattr(mod, "_default", arch)
+        try:
+            tasks = win.enqueue_urls_to_task_manager(
+                ["https://www.youtube.com/watch?v=aaa111BBB22"])
+            qapp.processEvents()
+            # 과거 완료분 — 카드 없이 스킵.
+            assert tasks == []
+            assert win.task_manager.list_tasks() == []
+        finally:
+            arch.close()
+
 
 class TestUnmatchedErrorClearsStatus:
     def test_no_orphan_analyzing(self, win, qapp) -> None:

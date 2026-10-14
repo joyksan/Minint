@@ -1340,6 +1340,26 @@ class MainWindow(QMainWindow):
                 created.append(existing)
                 continue
 
+            # [안1] 아카이브 적중 — 과거 완료분은 카드 없이 스킵 (중복방지 겸용).
+            try:
+                from minint.core.download_archive import get_archive
+
+                _archived = get_archive().check(u_clean)
+            except Exception:  # noqa: BLE001 — 조회 실패 시 정상 enqueue
+                _archived = False
+            if _archived:
+                try:
+                    self.append_concise_log(
+                        log_emitter.emit_event(
+                            "DL", "SKIP", "MAIN",
+                            f"already downloaded: {u_clean}"),
+                        is_status=False,
+                        is_error=False,
+                    )
+                except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
+                    pass
+                continue
+
             task = DownloadTask(url=u_clean, state=TaskState.QUEUED)
             if hasattr(self, "_platform_of_url"):
                 try:
