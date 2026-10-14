@@ -27,6 +27,7 @@ class Row:
     card_id: str | None = None
     sep: bool = False
     status: bool = False
+    zones: tuple[tuple[str, int, int], ...] = ()
     key: int = -1
 
 

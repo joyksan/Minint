@@ -14,6 +14,7 @@ from minint.ui.task_card_batch import (
     _batch_labels,
     batch_actions,
     batch_card_spans,
+    batch_visual_state,
     render_batch_card,
 )
 from minint.ui.task_card_console import batch_line_id, card_line_id
@@ -93,11 +94,13 @@ def card_to_rows(task, pick_open: bool = False,
     texts = [lines[0], lines[1], l3_text, l4_text]
     all_spans = [spans3[0], spans3[1], l3_spans, l4_spans]
     rows = []
+    _zones = l4_zones(task, pick_open)
     for n, (tx, sp) in enumerate(zip(texts, all_spans), start=1):
         rows.append(Row(
             text=tx, spans=tuple(sp),
             component_id=card_line_id(task.task_id, n),
-            card_id=cid, key=first_key + n - 1))
+            card_id=cid, key=first_key + n - 1,
+            zones=_zones if n == 4 else ()))
     return rows
 
 
@@ -128,7 +131,7 @@ def batch_to_rows(batch, members: list, pick_open: bool = False,
         bar_spans,
         make_bouncing_bar,
     )
-    from minint.ui.task_card_batch import _log_bar, batch_visual_state
+    from minint.ui.task_card_batch import _log_bar
     from minint.ui.task_card_text import _button_role
 
     lines = render_batch_card(batch, members, pick_open)
@@ -160,9 +163,11 @@ def batch_to_rows(batch, members: list, pick_open: bool = False,
     texts = [lines[0], lines[1], l3_text, l4_text]
     all_spans = [spans3[0], spans3[1], l3_spans, l4_spans]
     rows = []
+    _zones = bl4_zones(batch_visual_state(members), pick_open)
     for n, (tx, sp) in enumerate(zip(texts, all_spans), start=1):
         rows.append(Row(
             text=tx, spans=tuple(sp),
             component_id=batch_line_id(batch.batch_id, n),
-            card_id=cid, key=first_key + n - 1))
+            card_id=cid, key=first_key + n - 1,
+            zones=_zones if n == 4 else ()))
     return rows
