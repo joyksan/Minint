@@ -105,4 +105,4 @@ class TestDoneAbsorb:
             batch, win.task_manager.batch_members(batch.batch_id))
         assert (pos, total, succ) == (2, 2, 1)
         assert cur == "V2"
-        assert "[2/2]" in win.console.te.toPlainText()
+        assert "[2/2]" in "\n".join(win.console.text_lines())

@@ -185,7 +185,7 @@ class TestPickMenuClearsStatus:
             False,
         )
         _settle(qapp)
-        assert "analyzing formats" in win.console.te.toPlainText()
+        assert "analyzing formats" in "\n".join(win.console.text_lines())
         try:
             win._show_pick_menu(
                 {
@@ -193,7 +193,7 @@ class TestPickMenuClearsStatus:
                 }
             )
             _settle(qapp)
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "analyzing formats" not in text
             assert "PICK FORMATS" in text
         finally:
@@ -285,7 +285,7 @@ class TestTimeoutSeedsNoCard:
         task = next(t for t in win.task_manager.list_tasks() if t.url == url)
         assert task.state == TaskState.FAILED
         assert task.error_msg == "analysis timeout (retry)"
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert text.count("analysis timeout (retry)") == 1
         assert not [
             e for e in win.console._buffer
@@ -306,7 +306,7 @@ class TestTimeoutSeedsNoCard:
         win._on_analysis_timeout()
         _settle(qapp)
         assert task.state == TaskState.FAILED
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert text.count("analysis timeout (retry)") == 1
         assert not [
             e for e in win.console._buffer
@@ -335,9 +335,9 @@ class TestStartFlowLeavesNoStatus:
         import time
 
         deadline = time.monotonic() + 5.0
-        while "analyzing" not in win.console.te.toPlainText() and time.monotonic() < deadline:
+        while "analyzing" not in "\n".join(win.console.text_lines()) and time.monotonic() < deadline:
             _settle(qapp)
-        assert "analyzing" in win.console.te.toPlainText()
+        assert "analyzing" in "\n".join(win.console.text_lines())
         win.on_analyze_success(
             {
                 "info": {"title": "VideoTitleX", "uploader": "ChanX"},
@@ -345,6 +345,6 @@ class TestStartFlowLeavesNoStatus:
             }
         )
         _settle(qapp)
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "analyzing" not in text
         assert "VideoTitleX" in text

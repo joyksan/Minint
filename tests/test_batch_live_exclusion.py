@@ -60,7 +60,7 @@ def test_start_drops_flagged_members(qapp, monkeypatch):
         assert sorted(started[0]) == [
             "https://youtu.be/aaa111BBB22", "https://youtu.be/bbb222CCC33"]
         assert toggled == []
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "live 1 excluded" in text
         assert "1 unreachable" in text
         assert "upcoming 1 excluded" in text
@@ -87,7 +87,7 @@ def test_start_all_excluded_never_toggles(qapp, monkeypatch):
         qapp.processEvents()
         assert started == []
         assert toggled == []
-        assert "live 1 excluded" in win.console.te.toPlainText()
+        assert "live 1 excluded" in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
 
@@ -106,7 +106,7 @@ def test_start_unflagged_batch_unchanged(qapp, monkeypatch):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert started == [["https://youtu.be/aaa111BBB22"]]
-        assert "excluded" not in win.console.te.toPlainText()
+        assert "excluded" not in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
 
@@ -129,6 +129,6 @@ def test_start_drops_ended(qapp, monkeypatch):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert started == [["https://youtu.be/aaa111BBB22"]]
-        assert "ended 1 excluded" in win.console.te.toPlainText()
+        assert "ended 1 excluded" in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
