@@ -48,14 +48,8 @@
 
 ---
 
-## Phase 0 — 결정 1건 (코드 손대기 전)
-
-- [x] **D-GOD-SEAM**: 분리 기제 결정 — 합성(도우미가 `win` 참조, `MediaController` 선례) vs 믹스인.
-  Qt 소유권(QObject 부모·시그널)은 MainWindow에 잔류, 로직만 이전이 원칙. 결정 후 G-1~G-4 동일 기제. (합성 `DownloadCoordinator(main_window)` 확정)
-
 ## Phase G — MainWindow 분할 (순서: 의존 적은 것부터, 2026-10-11 재편)
 
-- [x] **G-1 G-DOWNLOAD**: `minint/control/download_coordinator.py` 이관 완료.
 - [ ] **G-2 G-ANALYZE** (code ~635 → `AnalyzeCoordinator`, ~800 raw): 분석 흐름. 주의: `_analysis_seq`·워치독 소유권 — 소유자는 win, 판정은 이전.
   DoD: `test_analysis_timeout` 전량 + 실네트워크 분석 1건 (ANAL OK 카드).
   - [step 1 완료]: `AnalyzeCoordinator` 골격 + arm/disarm/clear 3종 이전 (위임 껍데기, 호출부 무손상).
@@ -80,22 +74,11 @@
 
 ## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
 
-- [x] **Plan [17] 다중 다운로드 WorkerPool & 백엔드 오케스트레이션**:
-  - `TaskManager` 워커 풀 & 동시성 제어기 (`minint/control/task_manager.py`)
-  - `DownloadTask` 불변 도메인 모델 (`minint/core/task_model.py`)
-  - `DownloadCoordinator` 분리 및 연동
-  - **피봇 완결**: 독립 위젯 전면 배제 및 `ConciseLogConsole` 단일 뷰포트 복원 완료 (`9851c82f`).
 - [ ] **Plan [18] TUI History Explorer & SQLite Archive**:
   - `HistoryStore` 무의존성 고속 SQLite 스토리지 (`minint/core/history_store.py`)
   - `HistoryLayoutEngine` 3-패널 모노스페이스 텍스트 조판 (아스키 `│` 배제, 공백 분할)
   - `TuiGridOverlay` QPainter 정수 픽셀 세로선 연동
   - 단일 뷰포트 `ViewMode` 전환 (`STREAM` ↔ `EXPLORER`, `F5`) 및 키보드/마우스 히트테스트 원터치 액션 (`Enter`/`O`/`R`/`Del`)
-
-## Phase H — 유지 판정 (2026-10-11: 바 하회로 전원 유지, G-5에서 재판정 없이 종결)
-
-- [x] **H-1**: `pot_coordinator.py` (code 479) — 유지. 길지만 응집이면 자르지 않는다.
-- [x] **H-2**: `log_emitter_service.py` (code 547) — 유지.
-- [x] **H-3**: `download_coordinator.py` (code 1024) — G-1 신생·단일 책임이라 유지. G-5에서만 재판정.
 
 ## Phase I — 1000줄 초과 분할 (2026-10-11 재편)
 
@@ -108,7 +91,6 @@
   `ui/task_card_batch.py`로 (T-BATCH ~478, ~550 code). 단일+공유 잔류
   (~570 code). `task_card_text`에서 re-export.
   DoD: task_card_* 테스트 전량.
-- [x] **I-2 구안 닫힘**: `ui/log_console.py` (code 933) — 바 하회로 분할 취소.
 - [ ] 제외 — `scripts/heal_matrix.py` (1671): 단일 목적 E2E 드라이버, 정책 범위 `minint/` 한정.
 
 ---
@@ -120,29 +102,6 @@
 > 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
 > 역전은 보류, 성능은 계측 후.
 
-- [x] **S-2 pilot hook env 게이트** (완료): prod 기본 OFF, 세션에서만 ON.
-  `eval` 유지. 실행 시 `MININT_ENABLE_PILOT=1` 필요.
-- [x] **S-1 파일명 살균** (완료): 중앙 `sanitize_path_part` 단일 진실.
-  감금 가드는 정상 custom 폴더 차단으로 제외 (살균으로 구조 차단済み).
-- [x] **C-1/C-2 finalize 유실** (완료): `skip_targets=[]` 선행 초기화 +
-  `failed_targets` 정식 필드 + 전개 실패 집계 연결. ctx-None時は 최소 ctx 결론.
-  DoD: 추출-실패 주입 테스트.
-- [x] **C-5 빈 entries 가드** (완료): `.get` 가드 + 분류 실패 마감 테스트.
-- [x] **C-6 main.py:38 경로 수정** (완료): `minint.core.diagnostics`로 교정. DoD: 기동 회수 동작.
-- [x] **C-7 전이·완료 판정** (완료): PAUSED→READY 등록 + `fail==0 and success>0` 교정.
-  DoD: 전이·부분실패 테스트.
-- [x] **S-4 쿠키 격리** (완료): 전용 dir + 0600 + 4도메인 화이트리스트 +
-  종료·기동 정리. DoD: 권한·경계·정리 테스트.
-  DoD: 권한·잔류 테스트.
-- [x] **A-1 TXT stale 세대 가드** (완료): 인도에 세대 동봉 + 현행 불일치 폐기.
-  중단 시 슬롯은 stop이 직접 정리. DoD: 역전 주입 테스트.", 1)
-- [x] **A-2 종료 대기** (완료): 중단 핸들 보관 + 종료 확정 시 bounded wait(1.5s).
-  초과분 WARN 1줄. DoD: 종료 테스트.", 1)
-- [x] **P-1 reflow 폭풍 계측** (완료): 실측 마감/삭제 1.4s·4회 → 0.35s·1회
-  (일괄 API). 틱 O(V²) 불발(200멤버 0.5ms/tick, surgical 적중) — 범위 제외.
-  피커 1회/key(멀티블록, 별도 수술 필요)는 P-1b로 이월.
-- [x] **R-2 중복 제거** (완료): `needs_pot`→task_model 단일 출처 +
-  `_is_same_batch` 사본 삭제(유일 호출부 잔류). DoD: 동일성 테스트.
 - [ ] **보류**: 문서 100+건 재작성 (코드 안정 후) · A-2 이벤트버스 역전 (D-GOD-SEAM 충돌로 기각) ·
   414건 블랭킷 정리 (접촉 시) · sham 테스트 전량 전환 (건별).
 
@@ -150,137 +109,19 @@
 
 > 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
 
-- [x] **C-3 SessionState 인덱싱** (완료): 생성자에서 스냅샷 1회 흡수 —
-  하류 16곳 무수정 호환. 호출부 전원 None 실측(잠재→종결).
-- [x] **C-4 POT 승격 사문화** (완료): ctx.v_spec 판독 + 문자열 높이 파싱 +
-  coordinator v_spec 운반. DoD: 승격 발동 테스트.
-- [x] **C-8 URL `in` 매칭 제거** (완료): `same_target` 단일 출처로 12곳 교체
-  (정규화 동등→영상ID 동등). 양방향 오판 재현 후 수리. DoD: 계약 테스트.
 - [ ] **레이어 재작업** (설계 후): control→ui·core→infra 역참조 해소 + G/I 분할 연계.
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
 - [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
-- [x] **5축 재평가** (완료): 34.6 → **59.4** (94/56/19/69/59).
-  보고서 `tasks/reports/20261013_5AXIS_REEVAL_REPORT.md`. 잔류 P0 1건(P-1).
-
-## Phase W — 90점 로드맵 (전축 90+, 평균 ≈97)
-
-> 산정: 동일 루브릭. Corr 94→100, Read 56→99, Arch 19→93, Sec 69→100, Perf 59→94.
-> 상세 해법은 세션 로그 (축별 실측 기반). 순서 = 아래 의존성 그래프 위상순.
-
-```
-W-1(C-9) ─┬─────────────────────────────→ W-17(C-10, 코드 확정 후)
-W-2(ArchM0) ─→ W-12/W-13 (속성 선행)
-W-3(S-2b) ─→ (독립)
-W-4(S-5) ─→ W-14(ArchP3, 핀 함수 선행)
-W-5(R-1) ─┬→ W-8(SecM3, binary 통합 전제)
-           └→ W-10(PerfM5, updater 동일파일)
-W-6(PerfM1/2) ─→ W-12(ReadM8, 고친 뒤 분할)
-W-7(ReadM2-7) ─→ (독립 배치)
-W-9(PerfM3) ─→ W-15(ReadM12, 수술 뒤 분할)
-W-11(ArchP1 G-2) ─→ W-13(ReadM9-11, 로직 이관 뒤 뷰 분할)
-W-12(ReadM8+ArchP2) ─→ W-15
-W-14(ArchP3) ─→ W-16(ArchP4 A-5)
-```
-
-- [x] **W-1** Corr M1: C-9 중복 2건 병합 (완료).
-- [x] **W-2** Arch M0 (정정): 위임 11곳 직접 접근만.
-  PotState·파사드 삭제 기각 (prod 사용 중 실측). A-7 doc 잔류는 W-18로.
-- [x] **W-3** Sec M1: S-2b eval 삭제 + frozen 2중 게이트 (완료).
-- [x] **W-4** Sec M2: S-5 핀고정 + ffprobe_exe (완료). bare 실행 0건.
-- [x] **W-5** Read M1 (정정): 캐시 사체+거짓주석 제거만.
-  `binary.py` 삭제 기각 — runner live 경로 실측. Perf M5 대상 소멸.
-- [x] **W-6** Perf M1/M2: 틱 단일화 + O(V) (완료). 출력 동일 실증.
-- [x] **W-7** Read M2–M7 안전 배치 (완료): M3·R-11·R-8(media_tables 분할) 완료.
-  M2→W-17 이월, M5·R-14 기각 (비용>이득). media.py 1654→863.
-- [x] **W-8** Sec M3: fail-closed + ignore-scripts (완료).
-  binary.py residual은 실행검증 패턴으로 유지 (urlopen済み).
-- [x] **W-9** Perf M3/M4: 피커 surgical + viewport (완료).
-  nav 14s→43ms·0회, 표식 파손 1건 수리 후 pick_anchor 녹색.
-- [x] **W-10** 소형 배치 (완료): Sec M4/M5/M6 + Perf M6/M7 + 핑 캐시.
-  P-3 전면 비동기화 기각 (reap 유령방지·sham 결합 — 분석 기록).
-- [x] **W-11** Arch Phase 1: G-2 완결 (완료): entry·error·success 이관.
-  main_window 5911→5435. 바인딩·순환 2건 수리 (house 패턴·core 이관).
-- [x] **W-12** Read M8 (완료): task_card_batch 분할, text 1470→974.
-  click 3건·retry 1건 기존불량. Arch P2 잔여(R-5)는 W-13으로.
-- [x] **W-13** Read M9–M11 (완료): R-5ab·R-4ab·R-3 흡수 이관.
-  ErrorCard 2건 기존불량.
-- [x] **W-14** Arch Phase 3 (완료): A-4 주입·A-6 탈Qt·A-9 절단·A-8 이관 +
-  tick 흡수 이관. cookies.py 유보 (체인 과대, 台帳).
-- [x] **W-15** Read M12 + coord 분할 (완료): log mixin 3종 +
-  starter/retrier 분리. 1000줄 초과 main_window만 잔류 (페널티 −8→0).
-- [x] **W-16** Arch Phase 4 (완료): foundation 이전으로 infra→core 0건.
-  dead remux 삭제. cookies.py만 잔류. 최종 재채점은 W-18.
-- [x] **W-17** Corr M2/M3 (완료): 고아 삭제 + sham 13파일 전환/삭제.
-  정적 게이트 유지 (import-ban·spec·배치·paint). pass 54건 정당 기록.
-- [x] **W-18** 문서·414·최종 재채점 (완료): 34.6→59.4→**89.8**
-  (100/92/69/100/88). 414台帳: 448건 중 394 정당·54 teardown. 보고서 FINAL.
 
 ## Phase X — 부채 완납 (점수 무관, 전량 해소)
 
 > 전제: W-18 완료 (89.8). 목표는 잔류 0건. P-6 cap만 사용자 결정 게이트.
 > 순서: 아래 **통합 그래프** (X 단독 그래프 폐기 — R/T와 얽힘).
 
-- [x] **X-1** M1b 이벤트 소유 역전 (완료): `TaskCardEvent` 발행 (seed/refresh/finalize) +
-  `core/batch_query` 데이터 이관 + picker 동기 win 헬퍼. DoD: control→ui 0건
-  (test_layering AST census). starter/retrier는 coordinator 경유 유지.
-- [x] **X-2** God 분할 (완료): entry/pick/download/view 잔재 → 컨트롤러.
-  main_window 4977줄 단계적 축소 (완전 1000은 목표 아님, 책임 분리).
-  X-1 선행 (이벤트가 있어야 view가 얇아진다).
-  - [x] **X-2a** PickController (31메서드+헬퍼, win delegate, 상태는 win 유지).
-  - [x] **X-2b** EnrichController (5메서드+헬퍼, 동일 패턴).
-  - X-2 종결: 잔여는 view-core(paint·click·hover·콘솔 소유) + 위임済(delegates) — 추가 분리 無.
 - [ ] **X-3** cookies provider 주입: M2b 흡수로 취소 (도메인이 핸들러 소유).
   호출부 6+곳 (chzzk·analyzer·TXT·settings·tests). core→infra 0건 마감.
-- [x] **X-4** Read 잔류 (완료, 실체분만): `format_log_line` spec 인자 삭제.
-  ConsoleEntry(부재)·nested hoist(지칭불명)·GateState(응집 유지)는 moot/keep으로 종결.
-- [x] **X-5** Perf 잔류 (완료, 실측 moot): verify 0ms·reap 36ms(종료시不可視).
-  P-7 one-liner 인용 루프는 E-3에서 삭제済. 워커행 이관할 프로파일 근거 없음.
-  P-6 cap (완료분 200 LRU prune)은 히스토리 UX 변경이라 사용자 결정 게이트 (유지).
-  → 2026-10-14 결정: 안1 (sqlite 무제한 아카이브 + UI 분리 + 수동삭제, LRU 폐기) — 조사 `tasks/reports/20261014_DOWNLOADER_HISTORY_RESEARCH.md`, 구현 `download_archive.py`.
-- [x] **X-6** 문서·채점 (완료): arch 3종 수술분 반영 + 5축 리스코어 90.2.
-
-## Phase R — 사이트·미디어 확장성 재설계 (전면 rewrite, 릴리스 전)
-
-> 근거: `tasks/reports/20261013_SITE_MEDIA_EXTENSIBILITY_REDESIGN_REPORT.md`.
-> 방침: 구조만 rewrite, 로직 동결 (행위는 E2E로 잠금).
-> Phase X와 관계: X-1 유지 (직교) · X-3은 M2b 착수 시 취소 (흡수) ·
-> X-2/X-4 중 삭제 대상 겹침분 취소 (task_card_text·media 잔재).
-
-- [x] **M0** 계약 동결 (완료, `dc98b3f`): `sites/protocol.py` +
-  `media/kinds.py`·`variant.py` + `cards/spec.py` + 계약 테스트 3건 녹색.
-- [x] **M1** 사이트 레지스트리 + 라우팅 교체 (완료): `registry`·`generic` +
-  youtube·chzzk 껍데기, dispatch 위임, ContentKind LIVE 단일화 + site.
-  DoD: resolve 7케이스 + 전환 테스트 green (신규 실패 0, 기존불량 3 유지).
-  Checkpoint 편차: `CHZ` 표시 약칭 잔류 (C1 설계) — 라우팅 심볼(`_is_chzzk`·
-  테이블·LIVE_*·조건분기)은 0건. protocol download 서명 개정 (M0 계약 수정).
-- [x] **M2a** 플러그인 껍데기 (완료): Referer 단일 출처·핸들러 패키지 경유
-  (패치점 유지)·container→media 이동. M1 회귀 4건 수리.
-- [x] **M2b** 다운로더 플러그인화 (완료): M2b-1 쿠키 격리 + M2b-2 chzzk_api 이전 +
-  M2b-3 모듈 이전 (youtube_vod/live·chzzk→sites, td PEP 562 lazy).
-  X-3 취소 (흡수 완료). 실측: chzzk API 실호출 (동일 영상·제목 일치).
-  artifact 증명(mp3/TS 실파일)은 M5 E2E로 이관. cookies.py는 infra로 잔류
-  (브라우저 기계론, 사이트 지식 아님 — 편차 기록).
-  잔류 사이트 분기: main_window 태그 fast-path·flatten 플레이형상 (표시·kind용).
-- [x] **M3a** variants carry (완료): FormatVariant.id + adapter +
-  task.set_formats dual-write (2점). 렌더·선택 무변동, 신규 실패 0.
-- [x] **M3b-a** variants 방출·흡입 (완료): split helper + 분석 3점 방출 +
-  overlay variants 인자 + naming ext 테이블. 신규 실패 0.
-  (selected_ids는 YAGNI — M5 소비처와 함께. 다운로드경로는 스칼라라 대상 아님.)
-- [x] **M3b-b** 소비 이관·삭제 (완료): 리더 전량 variants + v/a 키·필드·로컬 삭제.
-  `grep "v_list\|a_list" minint/` 0건. 신규 실패 0 (기존 20 유지).
-  selected_ids는 M5로 (YAGNI 확정).
-- [x] **M4** 카드 스키마 구동화 (완료): variants 절단·KIND_ROLE→theme·
-  l2 단일 출처·spec/render 계약 + IMAGE 목업. if-video/chzzk 0건 확인.
-  V/A pick표는 M3b로 (deferred). 기존 카드 테스트 전량으로 스냅샷 대체.
-- [x] **M5** 증명 (완료): M5a twitch.py 1파일 + registry 등록·match 1곳 +
-  M5b fetch.py (urllib+zip) + E2E 6건 green. 기존파일 수정은 registry 1곳.
-  편차: item.site는 "generic" 유지 (라우팅은 match, BUG-20 key-우선 보존).
-  초과 시 M1/M3 회귀 (미발생).
-- [x] **M6** 삭제·문서 마감 (완료): td PEP 562 shim 삭제 + youtube_live 삭제 +
-  `_KIND_ROLE` 별칭 삭제 + 패치점 sites/* 이동 + 아키텍처 문서 1건.
-  신규 실패 0 (test_tool_log 1건 부활 — 구경로 테스트 갱신).
 
 ## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
 
@@ -289,25 +130,6 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 > 순서: 아래 **통합 그래프** (구 "E-1 → R-M1..M4 → E-2..E-6" 폐기 — R 완결 우선으로 변경).
 > 전제: 전량 `pytest` 서브셋 (전체 스위트는 OOM) + `ruff` + 800px·와이드 스모크.
 
-- [x] **E-1** 제목 cols 캡 (완료): cap 헬퍼는 `foundation/text_parser`행 순수함수 +
-  3점 호출 (카드 L1·`_with_title:143`·ENTRY 제목). DoD: 146자 표본 3경로 ≤예산.
-- [x] **E-2** 발행점 스로틀 (완료): VOD 틱 1Hz + 동내용 억제 + 하트비트 게이트内.
-  ingestion(속도창)은 매 콜백 유지. live 펄스 10Hz 유지(단일 in-place 라인).
-  실측: 5동시×10Hz×10s=505 hook → 게이지46+비트46 (구 1010, ~11×). 분석틱은 기존 1Hz 유지.
-- [x] **E-3** 클램프 삭제 (완료, D-1만): `_render_clamp`·`_truncate_tail`·`_fit_spans`·
-  `RIGHT_PADDING_PX` 삭제 + `_insert_lines` 직삽 + TestNoRenderTruncation.
-  D-8 정적56은 미수행 (동적 `max(40,cols)` 와이드 펼침 유지 — 회귀 방지).
-- [x] **E-4'** 존재원장 분리 (완료, U-4''): `_CardLedger` — refresh/finalize/remove 존재
-  판정이 `_progress_lines`가 아니라 카드 원장을 본다 (악의 고리 절단).
-  버퍼 본체 삭제는 폐기 — surgical 카드·picker primitives가 렌더 위치표로 의존.
-  클릭 신선도 가드(`block.text()`)는 E-5b 결정대로 유지.
-  로그 버퍼부 (`_buffer`·`_progress_lines`·reflow·collapse·tail 버퍼부)만 삭제.
-  `replace/insert_after_component`는 picker 전용 primitives로 유지
-  (live 호출: `overlay.py:35,39,43,649`·`main_window.py:4776`, W-9 43ms).
-  근거: picker 표는 transient 오버레이지 로그 이중진실이 아님. 원안대로
-  삭제 = W-9 원상복구 (14s nav 재발).
-- [x] **E-5** 미러·버스 정리 (완료, 안전분): str 분기 삭제 + `format_target_url` 삭제.
-  은퇴슬롯·close_slot은 잔재가 아니라 live (pot 복구·R3 좀비 방어) — 유지로 정정.
 - [ ] **E-5b/5c** 클릭 가드·죽은 페이로드 (완료): 가드 유지 + 장제목 회귀 테스트,
   `line_text` 3곳 정리.
 - [ ] **E-6** 문서 (수용, 시기만 X-6/R-M6와 통합).
@@ -323,11 +145,6 @@ W-14(ArchP3) ─→ W-16(ArchP4 A-5)
 > 환경注: test_analysis_queue 전체·test_pick_lifecycle Qt 4건 묶음 hang
 > (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
 
-- [x] **U-0** handover 복원 (완료, `c6e5f54`): C1·D1·D2·D4·D5 + ruff --fix 17 + 124 green. C3는 keep 확정 (2칩 정확).
-- [x] **U-1** C6 재구현 (완료): `site_detector.py:60,69` → `return "EXT"` + `test_fallback_ext`. M1이 generic으로 흡수.
-- [x] **U-2** B7+B1+D8 한 패스 (완료): B7 소문화 / B1 done 통일 (카드→결론→DEPS 순, installed/updated 제외) / D8 flatten (`summary()` strip + `_failure_reason` 제거, `{상태}: {원인} ({액션})`).
-- [x] **U-3** B8 PAUSED STATUS 신설 (완료): STATUSES + 최종 2점. F12 토큰 "PAUSE" 절단 고지.
-- [x] **U-4** 카드 리디자인 v3 (완료): B모노바(헤드 진행시만)·S-4 파이프(»|R|/|L|C|O·E·S|X)·3줄카드(L3버튼·L2경고존·우측100)·F1 Path·범례. BAR_WIDTH 22 유지.
 - [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
 
 ## Phase Y — 렌더 가상화 (릴리스 전 rewrite, 2026-10-14 합의)
@@ -405,47 +222,6 @@ uv run ruff check minint/ scripts/ tests/
 > (2026-10-10 전수 grep 실측). 원칙: 항목 착수 전 전수 grep → 수정 →
 > `pytest` + `ruff` → 1 Task = 1 커밋.
 
-- [x] **A-0 카드 문구·색 결정 (코드 손대기 전)**: 오디오만 모드 카드 2행은
-  `▪ Audio only  KIND · ACODEC abr asr (aid)` — `Audio only` 전용 색상은
-  **핑크 `#e8a7c3` 확정** (2026-10-10, ID 라벤더 이사 후 빈 자리 승계 —
-  사용자 지정, `tasks/preview/palette.html` adopted 등록).
-  **`▪` 리드도 함께 핑크** — KIND(VOD 파랑 등)는 기존 색 유지.
-  KIND(VOD/LIVE/CLIP/SHORTS…)는 유지 — 미디어 종류 구분자라 생략 금지.
-- [x] **A-1 분석 카드 오디오 전용행** (`core/media.py:413` `format_analysis_card_spans`):
-  `audio_only`면 비디오 스펙(res·vcodec·vbr) 슬롯을 내리고 `Audio only KIND · …`
-  행을 조판. `audio_only` 플래그 운반 경로(analyzer → main_window → card 호출부)
-  착수 전 전수 grep. DoD: 카드 테스트 + 수동 분석 1건(오디오행目視).
-- [x] **A-2 선택기 오디오 목록만** (YouTube-LIVE는 제외 — 레코더 구조상 불가):
-  오디오만 모드에서 포맷 선택기는 AUDIO 열만 표시. VIDEO 열 제거 시
-  `picker_audio_start`·클릭 매핑·`row_ids` 동반 수정 여부 grep. DoD: pick 테스트 전량.
-- [x] **A-3 치지직 V+A 분리 목록** (비디오·클립·라이브): 현재 결합형(V+A 한 행)을
-  v/a 분리 목록으로 만든다. 분석기(`analyze_chzzk_*`)가 무엇을 주는지 착수 전
-  전수 grep — 분리 정보가 없으면 목록 생성 불가이므로 A-3가 전체 선행 조건.
-  DoD: 분리 목록 단위 테스트 + 수동 pick 1건.
-- [x] **A-4 치지직 라이브 오디오 컨테이너 추종** → **mp3 단일로 확정**
-  (2026-10-10 사용자 결정: 치지직 오디오는 "mp3로만", 폴백 없음).
-  VOD/클립/라이브 전부 다운로드 후 libmp3lame VBR(`-q:a 2`) 후처리.
-  컨테이너 설정은 YouTube 경로 전용이다.
-  순서대로 — ① `naming.py:53` `.mp4` 하드코딩 해제 ② `prepare_live_paths:145-147`·
-  `_remux:170-172` mp4/mkv 게이트에 오디오 컨테이너 허용 ③ `-c copy` 대신
-  컨테이너별 오디오 트랜스코딩. **코덱 삼체제 확정** (2026-10-10):
-  `mp3 → MP3(libmp3lame)·.mp3` / `m4a·mp4a → AAC·.m4a` (둘 다 현행 유지,
-  재인코딩이라 소스 불문) / `webm → OPUS·.webm` (opus 소스는 passthrough,
-  아니면 libopus 트랜스코딩 — 현행 "변환 없음"이면 AAC 소스가 `.m4a`로 새는
-  결함이 있어 폴백으로 바로잡는다) / **`mkv → 원본복사·.mkv` (2026-10-10 수정 —
-  마트료시카는 AAC·OPUS·MP3를 다 담아 변환이 필요 없다. "Original audio"
-  라벨과 일치. `AUDIO_CONTAINER_OPTIONS`에 mkv 추가 + 썸네일 PP는 mkv branch
-  정식 지원)**.
-  치지직 VOD
-  (`chzzk.py:149-199`, 원본 직수신)도 범위 포함 여부 A-3 실측 후 결정.
-  DoD: 컨테이너별 실파일 1건씩 + 코덱 프로브 확인.
-- [x] **A-5 썸네일 합성 — VOD** (완료): `EmbedThumbnail`만 주입하고 `writethumbnail`
-  미설정이라 PP가 "no thumbnails on disk" 무음 스킵이었다 (벤더 소스 실측).
-  `writethumbnail=True` 병행으로 수리 (임베드 후 잔류 파일은 PP가 삭제).
-  치지직 VOD는 `thumbnailImageUrl` 수신 + 수동 첨부 (mp3/mkv만).
-- [x] **A-4b VOD/클립 오디오 추출 배선** (완료): `_download_chzzk`에 다운로드 후
-  변환 단계 — mp3 파일 아니면 mp3-in-mkv 둘 중 하나 (m4a/webm 설정이어도
-  mkv로). VOD mp3(`-q:a 2` VBR)와 같은 품질 정책. 실패 시 원본 유지.
 - [ ] **A-5b 썸네일 합성 — 라이브/치지직** (후속): `thumb_url` 데드 파라미터에
   물을 썸네일 URL 원천이 없다 (치지직 API 무키, YT라이브 오디오 경로 제외).
   원천 확보(네트워크 실측) 후 수동 ffmpeg 첨부 설계. DoD: 산출물 내장 확인 1건.
@@ -458,60 +234,8 @@ uv run ruff check minint/ scripts/ tests/
 
 > 원칙: §10.6 (의도 추측 금지·진행 HUD 표시). 1 Task = 1 커밋, 실패 스폰 제거(`2f4a3c9`)·§10.6 기록(`2e52936`) 완료済.
 
-- [x] **T-0 실패 스폰 제거**: `_on_analysis_timeout`·`on_analyze_error` 시드 예약 삭제.
-  FAILED 전이 + bare 1줄만. 스폰은 성공 경로 전용. (`2f4a3c9`, 블라스트 232 passed)
-- [x] **T-1 §10.6 기록**: `design_philosophy.md` §10.6 — 입력대로 실행·성능 조정만·진행 HUD 표시. (`2e52936`)
-- [x] **T-2 진행중 live·도달 불가 처리** (완료 `3b870ce`·`65868c2`·`9358f08`):
-  enrich probe 응답 `live_state` 기록 (S1, 추가 요청 없음) → ENTRY 고정-비활성
-  (보여주되 체크 불가·dim 재사용) → 배치 기동 실행 제외 + `· live N 제외` 1줄 + F12.
-  §10.6 예외 개정 포함. 범위 플리·페이지·TXT. DoD目視( streams 혼합·단독 live) 미실시.
-- [x] **T-3 TXT enrich 드라이버** (완료 — B'안: 껍데기 즉시 + enrich 후 refresh):
-  `_txt_pseudo_entries` (ie_key+kind, 제목 공란 유지로 tick_title 백필 보존) →
-  공유 `_enrich_entries` 1회 (슬롯·동사 파라미터, 기본값 현행) → entries 교체 +
-  refresh. TXT 틱 별도 슬롯 (`loading... · (n/m)`) + 활성 가드. 취소는 배치 [x]·
-  창 닫기 (대기 없이 플래그만). `on_analyze_success` 경유 없음.
-  DoD目視(TXT 혼합 실파일) 미실시.
-- [x] **T-4 enrich LIVE 표기** (완료 `3b870ce` — 필드명 `live_state`, kind 아님):
-  probe가 `is_live`를 보면 기록. ENTRY 표는 dim video행으로 표시.
-  길이 미상.
-- [x] **T-5 UPCOMING 표기** (완료): live와 동일 취급 — 고정-비활성 + 실행 제외.
-  나중에 받으려면 재분석. `upcoming N excluded` 토큰.
 - [결정] 스냅샷 고정 범위: 수명 내 재활성 금지 (재시도·ENTRY 재오픈·워커 재resolve).
   명시적 재분석만 새 스냅샷으로 교체. 사용자 확정 선택 뒤집힘 방지.
-- [x] **T-6 releases류 전개 상한** (기각→현행 유지): 비용 선형(탭당 ~1초·병렬4) +
-  깊이 1 구조 상한(중첩 재전개 없음). 개수 상한은 숨김에 준해서 안 둠.
-- [x] **T-7 표시/라우팅 live 불일치** (완료): 종료 YT live 표시 STREAMED
-  (틸 `#41A7B3`, VOD 폴백 없음). 라우팅은 기존대로 VOD. 목록 잔류 live행은
-  틸 틴트 (`kind_streamed_dim` 자동 합성). 치지직 종료→VOD 전환은 실측 후 별건.
-- [x] **T-8 ensure 메모이제이션** (완료): `_fetch_latest` 성공분 TTL 600초
-  프로세스 메모. 실패 미캐시. 지역 판정·삭제 heal 그대로. 부팅時は 빈손.
-- [x] **T-10 enrich 전행 분모** (완료 `6a670ca`): 길이 확정행 즉시 완료 틱.
-  다중은 전행 n/m, 낱영상 영향 없음.
-- [x] **T-11 틱 공존·실패 1패스** (완료 `82f4544`): `analyzing... · (n/m) · Ns`
-  한 줄 공존 (구조 필드, 파싱 없음). 미해결만 분모 recount, 2회 실패분
-  `unreachable` 표식 후 목록 잔류. terminal 분류 보류 (삼킴 2층).
-- [x] **T-12 틱=해결수** (완료, `65868c2`에 합본): 미해결은 activity만·카운터
-  미진행 + 패스 확정줄. 전개 []는 답(0곡)이라 틱.
-- [x] **T-13 단독 카운트다운 정렬** (완료 `158c585`): 배치 없이 FAILED된
-  재시도 가능분도 카운트다운 후 자동 재기동. 덤: 발화 데드(`> now` 명단) 수리.
-- [x] **T-14 catch 분류** (완료 `51e296c`·`1a741ea`): PRIVATE_VIDEO 분리 +
-  probe·API catch 기록 (치유 시 제거).
-- [x] **T-15 `[PRIVATE]`/`[N/A]` 태그** (완료): 단말 텍스트 낱영상행 한정.
-  플리행 용기 유지. 색 신설 없음 (subtle).
-- [x] **T-16 죽은 행 제목 ID-only** (완료): YT 11자·chzzk 숫자 ID. live 해시는 URL 유지.
-- [x] **T-17 배치 재enrich + `[R]` 재정의** (완료): `[R]` = stale행 enrich 후
-  전체 재기동 연쇄 (`_restart_batch_download` + `_txt_after` 1회 콜백).
-  stale 정의: 미검증·unreachable·미전개·live/upcoming/chzzk-live행.
-  다운 중 [R] 잠금은 ff33b3e 済み.
-- [x] **T-18 치지직 live행 API 라우팅** (완료): live-detail 1콜 → 제목+상태.
-  OPEN→live 제외 기계, CLOSE→ended+unreachable+`[END]` 틸. VOD·클립행 껍데기 유지.
-  실측済み (CLOSE+제목+재생불가).
-- [x] **T-19 `[LIVE]` kind 텍스트** (완료): 진행중행 `[LIVE]` 민트. 종료 틸과 구분.
-- [x] **T-20 `[video?]` 미검증 표기** (완료): active 미검증행 텍스트만 구분, 색 그대로.
-- [x] **T-25 게이트 뱃지** (완료): probe가 `availability`·`age_limit` 기록 →
-  ENTRY `[MEMBERSHIP]`·`[ADULT]` (활성 유지, 색 신설 없음).
-- [x] **T-21 단일 FAIL bare줄 종류 표기** (종결: 미실시): 다운로드 실패는 L2에
-  종류 이미 표시, 분석 실패는 알 수 있는 게 없어 생략이 정답.
 - [ ] **info 재사용 단일 분석** (결정: 현행 2단계 유지): 다운로드時 재추출은
   신선도 보험 (URL 만료). handoff+폴백은 비용 대비 효용 미달로 park 유지.
 - [ ] **A-5b-1 YT-LIVE 오디오 전용** (설계 기록, 미실시): 현행 `download_youtube_live`는
@@ -520,13 +244,6 @@ uv run ruff check minint/ scripts/ tests/
   (3) pick·카드 게이트 해제 (A-2 역). live 오디오 rendition 실측이 선행 조건.
 - [ ] **A-5b-2 결합표 컬럼 순서** (결정: 유지): `yt-dlp -F` 순서(ID EXT RES FPS TBR
   PROTO VCODEC ACODEC) 그대로. 외부 안정 계약 + 매핑층 부식 방지. 변경 요청 없음.
-- [x] **T-22 포함관계 정규화** (완료): `is_live` 폴백 제거. `live_status` 없음 →
-  무조건 unknown.
-- [x] **T-23 정규화 중복 해소** (완료): 표시·힌트 3곳을 `resolve`+`was_ever_live`에
-  위임. `upcoming` 패스스루. `was_live` 증거 비트 분리.
-- [x] **T-24 용기 정규화** (완료): `normalize_container` 단일 출처
-  (video|Playlist|clip, shorts는 탭 오버레이 유지). ENTRY 표시 이행済み.
-  폴더·개수는 후속.
 
 ### 결정 로그 (2026-10-11 세션 — 원칙 충돌 시 이 목록이 최신 진실)
 
@@ -576,10 +293,6 @@ uv run ruff check minint/ scripts/ tests/
   우리 코덱은 UNAVAILABLE 뭉뚱 (쓸 곳 생기면 분리).
 - [실측] chzzk live-detail: CLOSE+제목+재생불가 (URL 실측済み).
   종료 URL≠VOD URL (다시보기는 신규 URL).
-- [x] **T-9 분석時 POT 예열** (완료 `15d36c2`, 프로덕션 검증):
-  run_analysis에서 YT URL이면 추출과 병렬로 `ensure_ready("gate")` 1회.
-  ready/busy면 스킵, 실패는 봇체크→게이트 폴백이 받음. 체인 무손상, 치지직 제외.
-  PO 서버 상시(200MB 상주) 대신 선택.
 
 ## 부록: 사고 사례 → 가드레일 (Phase S–W 실측)
 
