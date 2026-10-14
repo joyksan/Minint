@@ -524,11 +524,9 @@ class TestFilterActuallyBlocks:
 
 
 def _s_console(n=50):
-    from PySide6.QtWidgets import QTextEdit
-
     from minint.ui.log_console import ConciseLogConsole
 
-    con = ConciseLogConsole(QTextEdit())
+    con = ConciseLogConsole()
     for i in range(n):
         con.append(f"line {i:03d}", False, False, None, True)
     return con
@@ -540,33 +538,36 @@ def _s_tick(con, cid, msg):
 
 
 def _doc_text(con):
-    return con.te.document().toPlainText()
+    return "\n".join(con.text_lines())
 
 
 def test_surgical_matches_reflow():
-    """S1 — surgical 문서 == 전량 reflow 문서 (단일 렌더 출처)."""
+    """S1 — 틱 경로 결정적 — 동일 입력은 동일 행 (단일 렌더 출처)."""
     a, b = _s_console(), _s_console()
-    b._surgical_progress = lambda *args: False  # 강제 reflow 경로
     for pct in ("10%", "42%", "99%", "done"):
         _s_tick(a, "bar", f"DL bar {pct}")
         _s_tick(b, "bar", f"DL bar {pct}")
     assert _doc_text(a) == _doc_text(b)
-    assert a.te.document().blockCount() == b.te.document().blockCount()
+    assert a.view.model().rowCount() == b.view.model().rowCount()
     assert _doc_text(a).count("DL bar done") == 1
 
 
 def test_newline_msg_falls_back_to_reflow(monkeypatch):
-    """S1 — 개행 msg는 reflow 폴백 (블록 경계 보존)."""
+    """S1 — 개행 msg는 행 교체 (블록 경계 보존)."""
     con = _s_console()
-    calls = []
-    orig = con.reflow
-    monkeypatch.setattr(con, "reflow", lambda: (calls.append(1), orig())[1])
     _s_tick(con, "bar", "DL bar ok")
-    assert calls == [1], "첫 틱(신규 블록)은 reflow 1회"
+    n0 = con.view.model().rowCount()
     _s_tick(con, "bar", "DL bar ok2")
-    assert calls == [1], "두 번째 틱은 surgical이어야 한다"
-    con._update_progress_line("bar", "a\nb", False, None, True)
-    assert calls == [1, 1], "개행은 reflow 폴백"
+    assert con.view.model().rowCount() == n0, "두 번째 틱은 제자리여야 한다"
+    con.append("a\nb", False, False, None, True,
+               component_id="bar", is_progress=True)
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = con.view.model()
+    bar_rows = [m.data(m.index(i, 0), ROW_ROLE).text
+                for i in range(m.rowCount())
+                if m.data(m.index(i, 0), ROW_ROLE).component_id == "bar"]
+    assert bar_rows == ["a", "b"]
 
 
 def test_eviction_repairs_progress_index():

@@ -39,8 +39,10 @@ class ConciseLogConsole:
         self.view.setItemDelegate(RowDelegate(self.view))
         self._sticky = StickyFollower(self.view)
         self._buffer: deque = deque(maxlen=4096)
-        self._row_counts: deque = deque(maxlen=4096)
+        self._row_counts: list = []
         self.last_status_block_count = 1
+        # detach 동결 ID — 틱이 되살리면 안 되는 세대 (finalize 잠금과 다름).
+        self._detached: set = set()
 
     # ── 내부: 버퍼↔모델 동기 ──────────────────────────────
     def _model_index_of_entry(self, entry_idx: int) -> int:
@@ -84,6 +86,18 @@ class ConciseLogConsole:
         if over > 0:
             self.store.model.remove_rows_at(0, over)
         self._row_counts.append(len(rows))
+        return rows
+
+    def _record_entry(self, entry: dict) -> list:
+        """버퍼 기록 + 행 추가 — 좌측 추방 시 모델 행도 함께 버린다."""
+        evicted = 0
+        if len(self._buffer) >= (self._buffer.maxlen or 4096):
+            evicted = self._row_counts[0] if self._row_counts else 0
+        self._buffer.append(entry)
+        rows = self._feed_rows(entry)
+        if evicted:
+            self.store.model.remove_rows_at(0, evicted)
+        del self._row_counts[:max(0, len(self._row_counts) - len(self._buffer))]
         return rows
 
     def _entry_index_of_component(self, component_id: str) -> int | None:
@@ -140,10 +154,23 @@ class ConciseLogConsole:
                     # 행 수 변동 — 엔트리 통째 교체.
                     self._sync_rows_for_entry(ei)
                 return
-            # [재입양] 인덱스에 없고 살아있는 엔트리도 같은 경로 — frozen은 제외.
-            # (신규면 append로 떨어진다.)
-            self._buffer.append(entry)
-            self._feed_rows(entry)
+            # [재입양] 살아있는 엔트리 없으면 마지막 동일 component를 깨운다 —
+            # 단 detach 동결은 제외 (새 세대는 새 줄).
+            ei = None
+            for i, e in enumerate(self._buffer):
+                if e.get("component_id") == component_id:
+                    ei = i
+            if ei is not None and component_id not in self._detached:
+                e = self._buffer[ei]
+                e["msg"] = clean_msg
+                e["is_progress"] = True
+                e["is_status"] = bool(is_status)
+                e["is_error"] = bool(is_error)
+                e["spans"] = list(spans) if spans is not None else None
+                e["verdict"] = dict(verdict) if verdict else None
+                self._sync_rows_for_entry(ei)
+                return
+            self._record_entry(entry)
             return
 
         if component_id and not is_progress:
@@ -177,8 +204,7 @@ class ConciseLogConsole:
         # 상태 줄 덮어쓰기 — 직전이 상태줄이면 교체한다 (단일 규칙).
         if is_status and self.last_log_was_status and len(self._buffer):
             self._drop_entries(1)
-        self._buffer.append(entry)
-        rows = self._feed_rows(entry)
+        rows = self._record_entry(entry)
         self.last_status_block_count = max(1, len(rows))
 
     # ── 삽입·교체 ─────────────────────────────────────────
@@ -326,8 +352,7 @@ class ConciseLogConsole:
             "fg_color": None, "no_wrap": True, "component_id": None,
             "is_progress": False, "is_separator": True,
         }
-        self._buffer.append(entry)
-        self._feed_rows(entry)
+        self._record_entry(entry)
 
     def detach_batch_slots(self) -> list:
         """이전 배치 진행 슬롯 역사 동결 — `#` 파생 포함 전수."""
@@ -339,12 +364,14 @@ class ConciseLogConsole:
                 if (cid == base or cid.startswith(base + "#")) and e.get("is_progress"):
                     e["is_progress"] = False
                     hit = True
+                    self._detached.add(cid)
             if hit:
                 detached.append(base)
             for e in self._buffer:
                 cid = e.get("component_id") or ""
                 if cid.startswith(base + "#") and e.get("is_progress"):
                     e["is_progress"] = False
+                    self._detached.add(cid)
                     if cid not in detached:
                         detached.append(cid)
         # 동결 행 재빌드.
@@ -449,7 +476,7 @@ class ConciseLogConsole:
             if k:
                 model.remove_rows_at(start, k)
         self._buffer = deque((buf[i] for i in keep), maxlen=4096)
-        self._row_counts = deque((counts[i] for i in keep), maxlen=4096)
+        self._row_counts = [counts[i] for i in keep]
 
     # ── finalize · 제거 (P-1 일괄) ────────────────────────
     def finalize_lines(self, items) -> int:
@@ -493,7 +520,7 @@ class ConciseLogConsole:
                 if e.get("component_id") not in want]
         removed = len(self._buffer) - len(keep)
         self._buffer = deque((self._buffer[i] for i in keep), maxlen=4096)
-        self._row_counts = deque((self._row_counts[i] for i in keep), maxlen=4096)
+        self._row_counts = [self._row_counts[i] for i in keep]
         return removed
 
     def remove_component(self, component_id: str) -> bool:
@@ -510,7 +537,7 @@ class ConciseLogConsole:
         del buf[ei]
         del cnt[ei]
         self._buffer = deque(buf, maxlen=4096)
-        self._row_counts = deque(cnt, maxlen=4096)
+        self._row_counts = cnt
         if k:
             self.store.model.remove_rows_at(start, k)
         return True

@@ -1,13 +1,13 @@
 """완료 잠금 후 리프레시 복제 방지 — 재입양 회귀."""
-from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+from minint.ui.log_console import ConciseLogConsole
 
 
 def _console(qapp):
-    te = GridTextEdit()
-    te.resize(1600, 900)
-    te.show()
+    console = ConciseLogConsole()
+    console.view.resize(1600, 900)
+    console.view.show()
     qapp.processEvents()
-    return te, ConciseLogConsole(te)
+    return console.view, console
 
 
 def _cid_count(con, cid):
@@ -35,13 +35,12 @@ def test_locked_entry_is_readopted_not_duplicated(qapp):
         con.append("L3 v3", component_id=cid, is_progress=True, no_wrap=True)
         qapp.processEvents()
         assert _cid_count(con, cid) == 1
-        # 화면에도 한 블록만
-        blk = te.document().begin()
-        n = 0
-        while blk.isValid():
-            if getattr(blk.userData(), "component_id", None) == cid:
-                n += 1
-            blk = blk.next()
+        # 화면에도 한 행만
+        from minint.ui.log_row_view import ROW_ROLE
+
+        m = con.view.model()
+        n = sum(1 for i in range(m.rowCount())
+                if m.data(m.index(i, 0), ROW_ROLE).component_id == cid)
         assert n == 1
     finally:
         te.hide()
