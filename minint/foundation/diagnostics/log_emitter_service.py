@@ -254,7 +254,10 @@ def _log_speed(speed):
     return s.rjust(8) if len(s) <= 8 else s
 
 
-def bar_spans(bar_frac, width=16, head=True) -> tuple:
+BAR_WIDTH = 22  # 게이지 폭 단일 출처 — 카드·DEPS 공통.
+
+
+def bar_spans(bar_frac, width=BAR_WIDTH, head=True) -> tuple:
     """바 구간 토큰 분해 — 조립자가 아는 구성 그대로 (A-F5, U-4 모노).
 
     `_log_bar`와 같은 입력·같은 폭·같은 head로 나누므로 문자열을 다시 뜯지 않는다.
@@ -282,8 +285,8 @@ def bar_spans(bar_frac, width=16, head=True) -> tuple:
     )
 
 
-def make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
-    """16칸 트랙 위를 왕복하는 바운스 펄스 바 유니코드 문자열.
+def make_bouncing_bar(step: int, width: int = BAR_WIDTH, block_size: int = 4) -> str:
+    """22칸 트랙 위를 왕복하는 바운스 펄스 바 유니코드 문자열.
 
     [위치 — core가 소유] 진행률 표시이므로 infra(pot_server)와
     pipeline(live 녹화)이 함께 쓴다. 계층 역전 없이 양쪽이 본다.
@@ -297,14 +300,14 @@ def make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str:
     return "─" * pos + "━" * block_size + "─" * (span - pos)
 
 
-def _log_bar(bar_frac, width=16, head=True):
+def _log_bar(bar_frac, width=BAR_WIDTH, head=True):
     """텍스트 진행 바 (U-4 모노라인 — 구 Sleek Dash & Head v3.12.5 계승).
 
     글리프 사양:
     - Filled Track: '━' (U+2501)
     - Indicator Head: '╸' (U+2578) — head=True(기본)이고 중간 구간일 때만
     - Empty Track: '━' (U+2501, filled와 동형·색으로만 구분)
-    - 고정폭: width칸 (기본 16)
+    - 고정폭: width칸 (기본 BAR_WIDTH=22, 카드와 통일)
 
     [U-4] empty가 '┈'에서 '━'로 — 형태 1종·색 2종. 상태색 치환(paused warn
     등)이 헤드 민트와 충돌하지 않는다. head=False면 헤드 없이 모노.

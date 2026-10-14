@@ -15,6 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, '.')
 
 from minint.foundation.diagnostics.log_emitter_service import (
+    BAR_WIDTH,
     _log_bar,
     _log_pct,
     _log_speed,
@@ -58,10 +59,10 @@ class TestProgressBarSpec:
         assert _log_speed("12.40 MB/s") == "12.40 MB/s"
 
     def test_gauge_is_sixteen_blocks(self):
-        """[핵심] GAUGE는 고정 16블록 (문서 '10블록'은 레거시)."""
+        """[핵심] GAUGE는 고정 BAR_WIDTH블록 (카드·DEPS 통일)."""
         for frac in (0.0, 0.1, 0.5, 0.65, 0.99, 1.0):
-            assert len(_log_bar(frac)) == 16, (
-                f"frac={frac} 게이지 폭이 16이 아니다: {len(_log_bar(frac))}"
+            assert len(_log_bar(frac)) == BAR_WIDTH, (
+                f"frac={frac} 게이지 폭이 {BAR_WIDTH}이 아니다: {len(_log_bar(frac))}"
             )
 
     def test_gauge_glyphs_are_sleek_dash_head(self):
@@ -70,8 +71,8 @@ class TestProgressBarSpec:
         [U-4 모노] empty 트랙이 ┈(U+2508)에서 ━와 동형으로 — 형태 1종·색 2종.
         문서의 [██████░░░░](제곱 브라켓)는 레거시다.
         """
-        assert _log_bar(0.0) == "━" * 16, "0%는 Empty 트랙이어야 한다"
-        assert _log_bar(1.0) == "━" * 16, "100%는 Filled 트랙이어야 한다"
+        assert _log_bar(0.0) == "━" * BAR_WIDTH, "0%는 Empty 트랙이어야 한다"
+        assert _log_bar(1.0) == "━" * BAR_WIDTH, "100%는 Filled 트랙이어야 한다"
         mid = _log_bar(0.5)
         assert "╸" in mid, "중간에 Head(╸)가 없다"
         assert "┈" not in mid, "U-4 모노: ┈ 잔재가 있다"
@@ -82,17 +83,17 @@ class TestProgressBarSpec:
         from minint.foundation.diagnostics.log_emitter_service import bar_spans
 
         assert "╸" not in _log_bar(0.5, head=False)
-        assert _log_bar(0.5, head=False) == "━" * 16
-        spans = bar_spans(0.5, 16, head=False)
+        assert _log_bar(0.5, head=False) == "━" * BAR_WIDTH
+        spans = bar_spans(0.5, BAR_WIDTH, head=False)
         assert [r for _, r in spans] == ["bar_filled", "bar_empty"]
-        assert "".join(t for t, _ in spans) == "━" * 16
+        assert "".join(t for t, _ in spans) == "━" * BAR_WIDTH
 
     def test_gauge_none_is_empty(self):
         assert _log_bar(None) == ""
 
     def test_gauge_clamps_out_of_range(self):
-        assert _log_bar(-1.0) == "━" * 16
-        assert _log_bar(2.0) == "━" * 16
+        assert _log_bar(-1.0) == "━" * BAR_WIDTH
+        assert _log_bar(2.0) == "━" * BAR_WIDTH
 
     def test_field_order_is_gauge_pct_speed_msg(self):
         """순서는 GAUGE → PCT → SPEED → MSG (v3.13.0).

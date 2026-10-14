@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import (
+    BAR_WIDTH,
     _log_bar,
     _log_pct,
     _log_speed,
@@ -26,7 +27,6 @@ from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_C
 from minint.foundation.text_parser import cap_title
 from minint.ui.theme import KIND_ROLE
 
-BAR_WIDTH = 22
 BUTTON_SEP = " | "
 # 버튼열 우측끝 — 800px 최소 viewport(약 105컬럼) 안쪽, L1 예산(96)보다 4큼.
 # 우측 고정이므로 클릭 zone도 고정(BTN_START~100) — 행 문자열 역탐색 불필요.
