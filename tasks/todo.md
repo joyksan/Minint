@@ -57,10 +57,8 @@
   - [step 2 완료]: poll + timeout 이전. 다형성(win 경유 호출) 유지 — 대역 오버라이드 착신 보장.
   - [step 3 완료]: retry·pending·seed 이전. 위임 껍데기, 호출부 무손상.
   - [step 4 완료]: preflight·pot게이트·run 본체·predicate 4종·stop_anim 이전 + G-2a adopt (`f4dfe9f8`, `analysis_adopted` 구독).
-- [ ] **G-3F G-PICK-FMT** (code ~656 → `PickFormatCoordinator`, ~850 raw): 포맷 표 수명·동기·확정. 주의: `_format_picker_controller` 수명 — win이 소유.
-  DoD: pick 테스트 전량 + 수동 pick 1건.
-- [ ] **G-3E G-PICK-ENTRY** (code ~434 → `PickEntryCoordinator`, ~600 raw): ENTRY 표·배치 selected 연동. 주의: `_entry_batch_id` 연결 — win이 소유.
-  DoD: entry/pick-anchor 테스트 전량 + 수동 [lst]→[sav] 1건.
+  - [G-3F 완료]: spec 소유 5종 + stream 교체 + batch entry 3종 → `PickController` (`975f8264`, `622bc8c3`, `f2574b82`). win 40종 전수 delegate 실측.
+  - [G-3E 완료]: G-3F에 포함 (ENTRY 본체는 X-2a 이전済, 잔량 batch 3종 동행).
 - [ ] **G-CARD** (code ~667 → `CardActionCoordinator`, ~850 raw, 신규): 카드 클릭·호버·액션·enqueue·txt/배치 타깃. 주의: PICK 진입점 호출 — G-3F/E 먼저 (위임 안정).
   DoD: click/hover/anchor 테스트 전량 + 수동 버튼 전수.
 - [ ] **G-4 G-STARTUP** (code ~217 → `StartupCoordinator`, ~350 raw): 기동·수급·업데이트 스레드. 주의: `update_worker`·`_pot_manager` 생성 주체 + Qt 소유권은 win 잔류 (D-GOD-SEAM).
@@ -248,8 +246,8 @@
 ## 통합 의존성 그래프 (G·I·Y·T·U, 위상순 — 2026-10-14 재작성)
 
 ```
-G-2 ┬→ G-3F ┐
-    └→ G-3E ┴→ G-CARD → G-4 → G-RENDER ─→ Y-1 → Y-2 → Y-3 → Y-4 → Y-5 ─→ DOCS
+G-2 ┬→ G-3F ✓ ┐
+    └→ G-3E ✓ ┴→ G-CARD → G-4 → G-RENDER ─→ Y-1 → Y-2 → Y-3 → Y-4 → Y-5 ─→ DOCS
 I-1'·I-2' ━┛(G/I 연계)                                        ↑           ↑
 T(E-6·§4) ──────────────────────────────────────────────────┘           │
 U-5 ────────────────────────────────────────────────────────────────────┘
