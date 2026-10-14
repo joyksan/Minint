@@ -296,9 +296,10 @@ class TestAnalyzeErrorResetAndCookiePopup:
             _is_stale_analyze_signal=lambda: False,
             _disarm_analysis_watchdog=lambda: None,
             ctrl=SimpleNamespace(_set_analyzing=lambda v: None,
-                                 _set_picking=lambda v: None),
+                                 _set_picking=lambda v: None,
+                                 state=SimpleNamespace(analyzing=True)),
             action_bar=SimpleNamespace(
-                url_input=SimpleNamespace(text=lambda: "")),
+                url_input=SimpleNamespace(text=lambda: "https://youtu.be/x")),
             stop_analysis_anim=lambda ok=True: None,
             update_ui_state=lambda: None,
             _platform_of_url=lambda *a: "-",
@@ -516,7 +517,7 @@ class TestAnalTuiSpec:
 
     def test_stop_analysis_anim_overwrites_progress_line(self):
         """결과 줄(meta_msg)이 is_status=True — 진행 줄을 덮어쓴다."""
-        src = _read("minint/ui/main_window.py")
+        src = _read("minint/control/analyze_coordinator.py")
         m = re.search(r"def stop_analysis_anim.*?(?=\n    def )", src, re.DOTALL)
         body = m.group(0)
         # [주의] 정정 주석에 'scope="AVAIL"'이 남아 있어 코드만 검사한다(실측 오탐).

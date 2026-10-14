@@ -366,6 +366,39 @@ def split_display_lists(video_rows: list, audio_rows: list, audio_only: bool = F
     return video_rows, [a for a in (audio_rows or []) if not (a or {}).get("muxed_src")]
 
 
+def playlist_second_line(data: dict) -> str:
+    """재생목록 2행 — core 이관 (Seam G-2, pure)."""
+    """재생목록 2행 — "▪ 총재생시간 · 구성" (구성 항상 표시).
+
+    1행은 제목만, 개수·시간은 2행이 전담한다. duration이 일부 빠지면 ≈.
+    전부 없으면 시간 생략. 개수마저 없으면 "" (2행 생략).
+    """
+    tracks = int(data.get("tracks") or 0)
+    lists = int(data.get("lists") or 0)
+    parts = []
+    if tracks:
+        parts.append(f"{tracks} videos")
+    if lists:
+        parts.append(f"{lists} playlists")
+    if not parts:
+        # 레거시 payload 호환 — count/count_unit 폴백 (BUG-28).
+        count = int(data.get("count") or 0)
+        unit = str(data.get("count_unit") or "videos")
+        if count:
+            parts.append(f"{count} {unit}")
+    if not parts:
+        return ""
+    comp = " · ".join(parts)
+    total = data.get("total_duration")
+    dur = format_total_duration(total)
+    if dur:
+        known = int(data.get("durations_known") or 0)
+        total_units = int(data.get("durations_total") or (tracks + lists))
+        if known < total_units:
+            dur = f"≈{dur}"
+        return f"▪ {dur} · {comp}"
+    return f"▪ {comp}"
+
 def format_analysis_card_spans(
     video_rows: list,
     audio_rows: list,

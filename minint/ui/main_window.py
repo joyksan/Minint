@@ -35,6 +35,9 @@ from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
 from minint.core.content_type import _media_kind_for_display
+from minint.core.media import (
+    playlist_second_line as _playlist_second_line,  # noqa: F401 — 테스트 re-export shim
+)
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.url_normalizer import (
     same_target,
@@ -141,49 +144,6 @@ def _format_total_duration(total_secs) -> str:
     from minint.core.media import format_total_duration as _fmt
 
     return _fmt(total_secs)
-
-
-def _playlist_second_line(data: dict) -> str:
-    """재생목록 2행 — "▪ 총재생시간 · 구성" (구성 항상 표시).
-
-    1행은 제목만, 개수·시간은 2행이 전담한다. duration이 일부 빠지면 ≈.
-    전부 없으면 시간 생략. 개수마저 없으면 "" (2행 생략).
-    """
-    tracks = int(data.get("tracks") or 0)
-    lists = int(data.get("lists") or 0)
-    parts = []
-    if tracks:
-        parts.append(f"{tracks} videos")
-    if lists:
-        parts.append(f"{lists} playlists")
-    if not parts:
-        # 레거시 payload 호환 — count/count_unit 폴백 (BUG-28).
-        count = int(data.get("count") or 0)
-        unit = str(data.get("count_unit") or "videos")
-        if count:
-            parts.append(f"{count} {unit}")
-    if not parts:
-        return ""
-    comp = " · ".join(parts)
-    total = data.get("total_duration")
-    dur = _format_total_duration(total)
-    if dur:
-        known = int(data.get("durations_known") or 0)
-        total_units = int(data.get("durations_total") or (tracks + lists))
-        if known < total_units:
-            dur = f"≈{dur}"
-        return f"▪ {dur} · {comp}"
-    return f"▪ {comp}"
-
-
-
-
-
-
-
-
-
-
 
 
 def _txt_pseudo_entries(urls: list) -> list[dict]:
@@ -1738,139 +1698,13 @@ class MainWindow(QMainWindow):
         return self._enrich_ctrl._wait_txt_stopping(timeout_ms)
 
     def stop_analysis_anim(self, ok=True):
-        try:
-            _clear = getattr(self, "_clear_analysis_progress_slot", None)
-            if callable(_clear):
-                _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        if not ok:
-            return
+        """ANAL 마감 조판 — Coordinator 위임 껍데기."""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-        data = self.extracted_data or {}
-        info = data.get("info") or {}
-        from minint.media.variant import split_variant_dicts
-
-        v_rows, a_rows = split_variant_dicts(data.get("variants"))
-        uploader = (
-            info.get("channel_name")
-            or info.get("uploader")
-            or (info.get("channel") if isinstance(info.get("channel"), str) else (info.get("channel") or {}).get("channelName"))
-            or info.get("uploader_id")
-            or info.get("creator")
-            or ""
-        )
-        title = info.get("title") or data.get("title") or ""
-
-        # [v3.8.0 Hyper-Minimalist TUI] ANAL 마감 정갈 명세:
-        #   1) OK   채널 · 제목              — [채널명] · 제목   ('analyzing ...' 덮어씀)
-        #   2) OK   가용성(public/member 등) — POT 스코프 (YouTube 한정)
-        #   3) OK   대표 포맷(해상도/fps/비트레이트/코덱) — 실무 표준 정렬
-        availability = str(info.get("availability") or "").strip() or "-"
-        platform_tag = self._platform_of_url() if hasattr(self, "_platform_of_url") else "YT"
-        # [v3.13.0 BUG-21] 'analyzing {kind} complete!' 상태 줄을 **삭제**했다.
-        #
-        # [근본]
-        #   'analyzing shorts...' (RUN, is_status=True)   ← 진행 중 표시
-        #   'analyzing complete!'  (RUN, is_status=True)   ← 완료 표시 (레거시)
-        #   '[채널] · 제목'         (OK,  is_status 없음)  ← 결과
-        #
-        #   완료 줄이 is_status라 진행 줄을 덮어쓰지만, **결과 줄은 is_status가
-        #   아니라 새 줄로 추가**된다. 그래서 'analyzing complete!'이 화면에
-        #   남았다. 창을 조절하면 reflow()가 버퍼를 다시 그리며 그 줄이
-        #   튀어나왔다(사용자 화면).
-        #
-        #   완료 표시를 별도 줄로 만들면 "지금 분석 중인가, 끝났는가"를
-        #   문장으로 표현해야 하는데, TUI에서는 **결과가 나온 것 자체**가
-        #   완료 신호다. 진행 줄을 결과로 덮어쓰면 그一贯이 성립한다.
-        # [v4.0.0 카드 단일화] 구 2줄 분석 카드는 TUI에 찍지 않는다 — 1번
-        # 태스크 카드가 제목·스펙·진행을 모두 보여준다 (SSOT). 같은 내용은
-        # F12 감사로그로만 남긴다 (to_tui=False — history/F12=전량 계약).
-        # 'analyzing...' 상태줄은 카드 시드(seed_task_card→clear_status_line)가
-        # 치운다. is_status 플래그는 F12 기록용으로 유지한다.
-        if data.get("is_playlist"):
-            # 1행은 제목만 — 개수·시간은 2행이 전담한다.
-            meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "[playlist]")
-        else:
-            meta_msg = f"[{uploader}] · {title}" if (title and uploader) else (title or uploader or "unknown")
-        # [v3.13.0 BUG-26 · 헤더 생략] ANAL 결과 3줄은 **하나를 설명하는 세 facet**
-        # 이므로 scope를 전부 플랫폼(YT/CHZ)으로 통일하고, 2·3번째 줄은
-        # is_continuation=True로 헤더(STAGE/STATUS/SCOPE)를 공백으로 비운다.
-        #   1) [채널] · 제목
-        #   2) [shorts] [public]        ← 헤더 생략
-        #   3) [1920p60] · 522k · [AV1] ← 헤더 생략
-        # 판정은 뷰가 하지 않는다 — 여기(발행 로직)가 플래그로 **선언**한다.
-        raw_log.raw(
-            "anal",
-            LogEvent(
-                stage="ANAL", status="OK", scope=platform_tag,
-                # is_status=True — F12 기록용 플래그 유지. TUI 덮어쓰기는
-                # 카드 시드가 담당한다 (위 카드 단일화 주석).
-                msg=meta_msg, is_status=True, is_error=False,
-            ),
-            to_tui=False,
-        )
-        # [v4.0.0 Clean 2-Line 규격] 두 번째 줄: 해상도/비트레이트 │ 비디오코덱 │ 오디오코덱 │ 미디어종류(가용성)
-        # 1행(제목/채널)에 이어 2행은 is_continuation=True로 헤더를 생략하여 단정한 2줄 카드로 조판한다.
-        # 재생목록은 스펙 카드 대신 "▪ 총재생시간 · 구성" 줄을 낸다 (빈 카드 방지).
-        if data.get("is_playlist"):
-            summary_2nd_line = _playlist_second_line(data)
-            summary_spans = [(summary_2nd_line, "value")] if summary_2nd_line else []
-        else:
-            media_kind = _media_kind_for_display(self.base_anim_url or "", info, data)
-            from minint.core.media import (
-                card_field_widths,
-                format_analysis_card_spans,
-                split_display_lists,
-            )
-
-            _audio_mode = bool(self.cfg.get("audio_only", False))
-            # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다 —
-            # V+A 한 파일이라 결합표가 진실이자 폭 예산이다.
-            _dv, _da = split_display_lists(v_rows, a_rows, _audio_mode)
-            summary_spans = format_analysis_card_spans(
-                _dv, _da, media_kind=media_kind, availability=availability,
-                # [실측 수정 3b] 폭은 전체 목록에서 — 이후 선택 변경에 흔들리지 않는다.
-                widths=card_field_widths(v_rows, a_rows),
-                # [A-1] 오디오 전용행 — 설정이 켜져 있으면 비디오를 보여주지 않는다.
-                audio_only=_audio_mode,
-            )
-            summary_2nd_line = "".join(text for text, _role in summary_spans)
-        if summary_2nd_line.strip():
-            raw_log.raw(
-                "anal",
-                LogEvent(
-                    stage="ANAL",
-                    status="OK",
-                    scope=platform_tag,
-                    is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
-                    msg=summary_2nd_line,
-                    spans=tuple(summary_spans),
-                    component_id=self._spec_component_id(),
-                    is_error=False,
-                ),
-                to_tui=False,
-            )
-        # [작업 구분] 개행(큐 경계)은 on_analyze_success()가 stop_analysis_anim()
-        # 직후에 1회 삽입한다. 여기 넣으면 stop_analysis_anim 소스와 뒤섞여
-        # 호출 지점을 잃는다(실제로 v3.13.0 개발 중 잘못 배치된 이력이 있다).
-        # [v3.13.0 BUG-17] 분석 결과 블록 철회 상태를 **삭제**했다.
-        # 개행으로 큐를 나누고 'analyzing...'은 마감줄이 is_status로 덮어써서
-        # "몇 블록을 지울지"를 기억할 필요가 없다. 순수한 추가열.
-        # (BUG-20 — Irony: 남겨둔 철회 상태가 리사이즈 때 resurrect를 유발)
-        # [v4.0.0 카드 단일화] 마감줄이 TUI를 떠나(F12 전용) 덮어쓰기가
-        # 정리(clear)로 바뀌었다 — 아래 예약이 그 자리를 잇는다.
-        # [v4.0.0 카드 단일화] TUI 상태줄('analyzing...') 정리 예약.
-        # 구 마감줄이 그 자리를 덮는 대신 카드 시드가 잇는다 — 플리처럼
-        # 시드가 없는 분기도 있으므로 여기서 직접 예약한다. 버스 큐 뒤에
-        # 붙여 순서 보장 (카드 시드와 같은 singleShot(0) 계약).
-        try:
-            from PySide6.QtCore import QTimer
-
-            QTimer.singleShot(0, self._clear_analysis_status_later)
-        except Exception:  # noqa: BLE001, S110 — 정리 예약 실패 무시
-            pass
-
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.stop_analysis_anim(ok)
 
     def _clear_analysis_status_later(self) -> None:
         """Coordinator 위임 껍데기."""
