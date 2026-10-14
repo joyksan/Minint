@@ -59,8 +59,7 @@
   - [step 4 완료]: preflight·pot게이트·run 본체·predicate 4종·stop_anim 이전 + G-2a adopt (`f4dfe9f8`, `analysis_adopted` 구독).
   - [G-3F 완료]: spec 소유 5종 + stream 교체 + batch entry 3종 → `PickController` (`975f8264`, `622bc8c3`, `f2574b82`). win 40종 전수 delegate 실측.
   - [G-3E 완료]: G-3F에 포함 (ENTRY 본체는 X-2a 이전済, 잔량 batch 3종 동행).
-- [ ] **G-CARD** (code ~667 → `CardActionCoordinator`, ~850 raw, 신규): 카드 클릭·호버·액션·enqueue·txt/배치 타깃. 주의: PICK 진입점 호출 — G-3F/E 먼저 (위임 안정).
-  DoD: click/hover/anchor 테스트 전량 + 수동 버튼 전수.
+- [ ] **G-CARD** (잔량: 클릭/호버 3종 → Y-3/Y-4에서 대체·삭제, 이동 없음): 카드 액션·enqueue·txt/배치 타깃.
 - [ ] **G-4 G-STARTUP** (code ~217 → `StartupCoordinator`, ~350 raw): 기동·수급·업데이트 스레드. 주의: `update_worker`·`_pot_manager` 생성 주체 + Qt 소유권은 win 잔류 (D-GOD-SEAM).
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
 - [ ] **G-RENDER** (code ~323 → `ConciseRenderService`, ~450 raw, 신규): `_render_concise` + 미러 + verbose 토글 + 분석 카드 + 구분자. consumers가 다 굳은 뒤 마지막에 (이중 손댐 방지).
@@ -99,6 +98,7 @@
   - 히트박스: 하이라이팅(전경色)은 그대로, 클릭 zone만 폰트박스 단위로 확대 (2026-10-14 합의).
   - 에러 원문 id 스트립 금지 — L3 `[id]`와 중복돼도 원문 보존 (2026-10-14 합의).
 - [ ] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지.
+  - G-CARD 잔량 편입: `_on_task_card_click`·`_clear_task_hover`·`_on_task_hover` 대체·삭제 (이동 없음).
 - [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
 - [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
 - [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
