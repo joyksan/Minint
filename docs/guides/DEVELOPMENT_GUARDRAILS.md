@@ -324,6 +324,7 @@
 - [ ] 87. **슬롯 이벤트 파일 제외 인지** (`to_f12 = not is_progress`): 진행줄 파일 부재는 결함 아님. 중복 발행으로 "해결" 금지.
 - [ ] 88. **noqa 정직 (2026-10-14 실측)**: `noqa`는 실제 발화 코드만. S110은 except 본문이 `pass`일 때만, 대입·호출이면 BLE001만. `--fix`는 수정 파일·수정 행 범위로만 (전역 실행이 46건 noqa를 뜯은 실측). 위반 시 억제 주석이 거짓말을 한다.
 - [ ] 89. **기계 이전 3원칙 (2026-10-14 실측)**: sig 재조립은 원문 round-trip assert, 삽입 즉시 `ast.parse`, fake seam 메서드는 delegate 경유 (coordinator 직접 호출이 fake override를 우회 — overlay 2건 실측). 위반 시 `)):`·`self.self`류 파손 + 조용한 테스트 우회.
+- [ ] 90. **def 블록 절단 시 사이 코드 확인 (2026-10-14 실측)**: def→다음-def 절단은 사이 import·`__all__`·상수를 함께 삼킨다 (mid-file import 실측 유실). 절단 후 `git diff`에서 def외 삭제분 전수 확인. 위반 시 import 유실 + self-import.
 
 
 
