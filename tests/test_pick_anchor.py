@@ -1249,7 +1249,6 @@ class TestGridRunSpan:
             run_idx = [i for i, r in enumerate(rows) if r.verbatim]
             assert run_idx
             m = win.console.view.model()
-            vh = view.viewport().height()
             value = sb.value()
 
             def covered(ri):
