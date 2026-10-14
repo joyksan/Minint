@@ -245,7 +245,7 @@
   3) 컬럼 메트릭 회귀 (zone·폭 테스트 전수) + 와이드·800px 스모크 육안 승인.
 - [ ] **B-THEME-ROLES** (신규 2026-10-14): 테마 교체 없음 (Tokyo Night 유지).
   신 요소 역할 배정만 — `>` primary (accent blue 계열, path `>`와 분리), HUD 팝업 bar (기존 DEPS 게이지), `blocked` (error 적색 유지). Y-2b/c 구현 시 반영.
-- [ ] **B-THEME-SWAP** (후속·유보 2026-10-14): 테마 전체 교체는 Y-2 행 이식 완료 후. 후보 미정 (`theme_variations.html` 5종에서 선정).
+- [ ] **B-THEME-SWAP** (후속·유보 2026-10-14): 테마 전체 교체는 Y-2 행 이식 완료 후. `theme_shots_compare.html` 10종+alpha에서 선정.
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
 - [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
