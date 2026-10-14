@@ -240,11 +240,11 @@
 ## 이월 백로그 (전신에서 — 순서 무관)
 
 - [ ] **B-FONT-JB** JetBrains Mono 마이그레이션 (후보: Regular 400, `theme_shots_compare.html`):
-  1) 폰트 미설치 환경 실측 (현재 chain은 무음 폴백 — 없는 유저에겐 무의미한 전환).
-  2) 번들(OFL) vs 체인 교체 결정 — 번들이면 패키징·라이선스 고지.
-  3) `TUI_FONT_FAMILIES` 교체 + 컬럼 메트릭 회귀 (zone·폭 테스트 전수).
-  4) 와이드·800px 스모크 육안 승인.
-  조건: CJK·이모지 폴백 체인 유지 (Mono에 CJK 없음).
+  1) 번들 확정 — `assets/JetBrainsMono-2.304/fonts/ttf/` 존재 (OFL). `QFontDatabase.addApplicationFont` 기동 등록.
+  2) `TUI_FONT_FAMILIES` 선두 교체 (Cascadia→폴백 유지) + CJK·이모지 체인 유지.
+  3) 컬럼 메트릭 회귀 (zone·폭 테스트 전수) + 와이드·800px 스모크 육안 승인.
+- [ ] **B-THEME-ROLES** (신규 2026-10-14): 테마 교체 없음 (Tokyo Night 유지).
+  신 요소 역할 배정만 — `>` primary (accent blue 계열, path `>`와 분리), HUD 팝업 bar (기존 DEPS 게이지), `blocked` (error 적색 유지). Y-2b/c 구현 시 반영.
 
 - [ ] **B-STDLIB** (F-STDLIB 유보): os.path 20파일 → pathlib, 파일 단위. 조건: Windows 실기 검증.
 - [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
