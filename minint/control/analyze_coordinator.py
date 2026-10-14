@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from minint.core.content_type import _media_kind_for_display
+from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
 from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import InvalidStateTransitionError, TaskState
 from minint.core.task_model import needs_pot as _needs_pot
-from minint.core.url_normalizer import normalize_target_url, same_target
+from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
 
 
 class AnalyzeCoordinator:
@@ -191,6 +191,76 @@ class AnalyzeCoordinator:
         except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
             pass
 
+    def is_url_analyzed(self, url: str | None = None) -> bool:
+        """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
+        win = self.win
+        if url is None:
+            url = win.action_bar.url_input.text().strip() if hasattr(win, "action_bar") else ""
+        if not url:
+            return False
+        cleaned = strip_playlist_context(url)
+        base = getattr(win, "base_anim_url", "") or ""
+        base_cleaned = strip_playlist_context(base)
+        if not base or (base != url and base_cleaned != cleaned):
+            return False
+        if getattr(win, "_analysis_failed", False):
+            return False
+        data = getattr(win, "extracted_data", None) or {}
+        if not isinstance(data, dict):
+            return False
+        has_info = bool(data.get("info"))
+        has_entries = bool(data.get("is_playlist") or data.get("entries"))
+        return has_info or has_entries
+
+    def seed_analysis_status(self, url: str) -> None:
+        """분석 상태줄 시드 — analyzing... 1줄 (브랜드 홀더).
+
+        큐 경계 개행 이후에 부른다. 성공·실패 마감줄이 이 슬롯을
+        덮어쓰므로 좀비를 남기지 않는다. 차단 안내는 시드를 거치지 않고
+        독립 블록으로 브랜드를 직접 단다.
+        """
+        win = self.win
+        kind = detect_log_content_kind(url)
+        # [큐 경계 백스톱] opener에 새 큐 선언을 동봉한다 — 렌더가
+        # 동기 separator 누락 시 멱등하게 보충한다 (위 LogEvent 주석).
+        _anal_ev = log_emitter.emit_event(
+            "ANAL", "RUN",
+            win._platform_of_url(url) if hasattr(win, "_platform_of_url") else "YT",
+            log_emitter.analysis_start_msg(kind),
+        )
+        _anal_ev.new_queue = True
+        # [슬롯 씨드] enrich (n/N) 틱과 같은 슬롯 — 별개 줄이 아니라 제자리에서
+        # 이어진다. 성공/실패/좀비 틱 가드가 이 슬롯 하나만 본다.
+        _anal_ev.component_id = "analysis-progress"
+        _anal_ev.is_progress = True
+        win.append_concise_log(
+            _anal_ev,
+            is_status=True,
+            is_error=False,
+        )
+        win.base_anim_url = url
+
+    def is_stale_analyze_signal(self) -> bool:
+        """유령 분석 결과 판별 — 지운 뒤 "stream analyzed"가 한 번 더 뜨는 버그 차단."""
+        win = self.win
+        if not win.ctrl.state.analyzing:
+            return True
+        return not bool(win.action_bar.url_input.text().strip())
+
+    def clear_analysis_status_later(self) -> None:
+        """지연 상태줄 정리 — singleShot(0)에서 호출된다 (순서 보장).
+
+        카드 시드가 없는 분석(플레이리스트 마감)도 상태줄을 남기지 않는다.
+        시드가 있는 분기는 여기서 먼저 치우고 시드가 카드만 쓴다.
+        """
+        win = self.win
+        try:
+            clear = getattr(getattr(win, "console", None), "clear_status_line", None)
+            if callable(clear):
+                clear()
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+
     def run_analysis(self):
         """[Seam G-2] 분석 기동 단일 진입점 — 디바운스·가드·시드·스폰."""
         win = self.win
@@ -221,7 +291,7 @@ class AnalyzeCoordinator:
         # 반복하지 않는다. 반복은 analyzing 유령 + 실행 중 절단(abort)을
         # 유발해 재생 큐에 섞여나왔다. 실패·미분석은 _is_url_analyzed가
         # False라 그대로 진행한다. 강제 재분석은 spawn 직접 경로가 맡는다.
-        if win._is_url_analyzed(url):
+        if self.is_url_analyzed(url):
             return
         win._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
         win.extracted_data = {"info": None, "variants": []}
@@ -334,7 +404,7 @@ class AnalyzeCoordinator:
         # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
         #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
         #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
-        win._seed_analysis_status(url)
+        self.seed_analysis_status(url)
         win._arm_analysis_watchdog()
         win._analysis_seq += 1
         # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
@@ -595,7 +665,7 @@ class AnalyzeCoordinator:
         win = self.win
         if not isinstance(err, log_error.AnalysisError):
             err = log_error.classify(str(err))
-        if win._is_stale_analyze_signal():
+        if self.is_stale_analyze_signal():
             return
         win._disarm_analysis_watchdog()
         win.ctrl._set_analyzing(False)
@@ -718,7 +788,7 @@ class AnalyzeCoordinator:
 
     def on_analyze_success(self, data):
         win = self.win
-        if win._is_stale_analyze_signal():
+        if self.is_stale_analyze_signal():
             return
         win._disarm_analysis_watchdog()
         win.ctrl._set_analyzing(False)

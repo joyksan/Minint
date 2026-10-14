@@ -34,7 +34,7 @@ from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
-from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
+from minint.core.content_type import _media_kind_for_display
 from minint.core.task_model import DownloadTask, InvalidStateTransitionError, TaskState
 from minint.core.url_normalizer import (
     same_target,
@@ -1686,51 +1686,22 @@ class MainWindow(QMainWindow):
         return _short_platform(p)
 
     def _is_url_analyzed(self, url: str | None = None) -> bool:
-        """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
-        if url is None:
-            url = self.action_bar.url_input.text().strip() if hasattr(self, "action_bar") else ""
-        if not url:
-            return False
-        cleaned = strip_playlist_context(url)
-        base = getattr(self, "base_anim_url", "") or ""
-        base_cleaned = strip_playlist_context(base)
-        if not base or (base != url and base_cleaned != cleaned):
-            return False
-        if getattr(self, "_analysis_failed", False):
-            return False
-        data = getattr(self, "extracted_data", None) or {}
-        if not isinstance(data, dict):
-            return False
-        has_info = bool(data.get("info"))
-        has_entries = bool(data.get("is_playlist") or data.get("entries"))
-        return has_info or has_entries
+        """Coordinator 위임 껍데기."""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.is_url_analyzed(url)
 
     def _seed_analysis_status(self, url: str) -> None:
-        """분석 상태줄 시드 — analyzing... 1줄 (브랜드 홀더).
+        """Coordinator 위임 껍데기."""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-        큐 경계 개행 이후에 부른다. 성공·실패 마감줄이 이 슬롯을
-        덮어쓰므로 좀비를 남기지 않는다. 차단 안내는 시드를 거치지 않고
-        독립 블록으로 브랜드를 직접 단다.
-        """
-        kind = detect_log_content_kind(url)
-        # [큐 경계 백스톱] opener에 새 큐 선언을 동봉한다 — 렌더가
-        # 동기 separator 누락 시 멱등하게 보충한다 (위 LogEvent 주석).
-        _anal_ev = log_emitter.emit_event(
-            "ANAL", "RUN",
-            self._platform_of_url(url) if hasattr(self, "_platform_of_url") else "YT",
-            log_emitter.analysis_start_msg(kind),
-        )
-        _anal_ev.new_queue = True
-        # [슬롯 씨드] enrich (n/N) 틱과 같은 슬롯 — 별개 줄이 아니라 제자리에서
-        # 이어진다. 성공/실패/좀비 틱 가드가 이 슬롯 하나만 본다.
-        _anal_ev.component_id = "analysis-progress"
-        _anal_ev.is_progress = True
-        self.append_concise_log(
-            _anal_ev,
-            is_status=True,
-            is_error=False,
-        )
-        self.base_anim_url = url
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.seed_analysis_status(url)
 
     def run_analysis(self):
         """분석 기동 단일 진입점 — Coordinator 위임 껍데기."""
@@ -1902,18 +1873,13 @@ class MainWindow(QMainWindow):
 
 
     def _clear_analysis_status_later(self) -> None:
-        """지연 상태줄 정리 — singleShot(0)에서 호출된다 (순서 보장).
+        """Coordinator 위임 껍데기."""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
 
-        카드 시드가 없는 분석(플레이리스트 마감)도 상태줄을 남기지 않는다.
-        시드가 있는 분기는 여기서 먼저 치우고 시드가 카드만 쓴다.
-        """
-        try:
-            clear = getattr(getattr(self, "console", None), "clear_status_line", None)
-            if callable(clear):
-                clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.clear_analysis_status_later()
 
     def _verify_payload_integrity(self):
         """배포판 무결성 검증 — 손상이면 안내창. 앱은 계속 돈다.
@@ -2290,10 +2256,13 @@ class MainWindow(QMainWindow):
         return coord.run_pending_retry()
 
     def _is_stale_analyze_signal(self) -> bool:
-        """유령 분석 결과 판별 — 지운 뒤 "stream analyzed"가 한 번 더 뜨는 버그 차단."""
-        if not self.ctrl.state.analyzing:
-            return True
-        return not bool(self.action_bar.url_input.text().strip())
+        """Coordinator 위임 껍데기."""
+        coord = getattr(self, "analyze_coord", None)
+        if coord is None:
+            from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        return coord.is_stale_analyze_signal()
 
     def on_analyze_success(self, data):
         coord = getattr(self, "analyze_coord", None)
