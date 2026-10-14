@@ -67,7 +67,7 @@
 - [ ] **G-RENDER** (code ~323 → `ConciseRenderService`, ~450 raw, 신규): `_render_concise` + 미러 + verbose 토글 + 분석 카드 + 구분자. consumers가 다 굳은 뒤 마지막에 (이중 손댐 방지).
   DoD: render/concise/separator 테스트 전량.
   - [진행]: 분석카드 재렌더 → PickController (`b550ac2f`). mirror/append/toggle/separator 잔류 확정. 잔량: `_render_concise` 234줄.
-- [ ] **G-5 G-SHELL 확정**: 잔류 ~1000 code가 shell인지 제2 god인지 판정. shell이면 완료 선언, 아니면 G-6 분기. `download_coordinator` 재판정 병행.
+- [x] **G-5 G-SHELL 확정** (승인 2026-10-14): **SHELL — G-6 없음.**
   - [판정 2026-10-14]: **SHELL — 완료 선언, G-6 없음.** 5289→2470줄, code ≈1613, def 156 중 79가 위임 껍데기(≤3줄).
   - 잔류 명단: Qt 수명(init/setup/closeEvent/keys/retire/terminate/verbose) · 구독점(`_on_bus_*` 2종) · view-mouth (`append_concise_log`) · 계약점 (separator) · 호환심 (`_ensure_gate_state`) · 공유헬퍼 (`_platform_of_url`) · 교차글루 (`_restart_batch_download` — enrich+download 중재, 이전 시 control→ui 역참조 발생이라 잔류) · Y-bound (클릭/호버 3종).
 
