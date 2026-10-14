@@ -25,6 +25,7 @@
   .dim { color:#737AA2; } .warn { color:#e5c07b; } .err { color:#E06C75; }
   .val { color:#e8eaed; } .lead { color:#ffffff; } .res { color:#a9b8d0; } .sdim { color:#808592; }
   .bar { color:#7AA2F7; } .barbg { color:#383838; } .ok { color:#9ECE6A; }
+  .go { color:#7AA2F7; } .godim { color:#3D4A6B; }
   footer { margin-top:30px; padding-top:14px; border-top:1px solid var(--border); color:var(--dim); font-size:10px; }
 </style>
 </head>
@@ -43,20 +44,24 @@
 
   <h2>A. 분석 시 결함 — 차단 + HUD 등장</h2>
   <p class="sub">yt-dlp 바이너리 파손 상태에서 분석 실행. 카드는 즉시 1줄 error 차단, HUD가 v4.0.0 아래에 등장.</p>
-  <div class="frame800"><h3>A-1 · 차단 + 수급 중</h3>
+  <div class="frame800"><h3>A-1 · 차단 + 수급 중 (HUD 팝업: 헤더 2행 + bar + 카드와 1줄 분리)</h3>
 <div class="tui"><span class="dim">            Minint v4.0.0</span>
+<span class="warn">            healing ffmpeg…</span>
 <span class="val">FFMPEG      ━━━━━━╸━━━━━━━━━ ·  45% · fetching ffmpeg</span>
+
 <span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
           <span class="dim">│</span> <span class="err">· DL FAILED: yt-dlp not runnable — repairing</span>
-          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· blocked · [b-B_JeoG5Sw]</span>
-          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· [b-B_JeoG5Sw] · blocked</span>
+          <span class="dim">│</span> <span class="sdim"><span class="godim">  &gt;</span> | R | / | L | C | O | X</span></div></div>
 
   <div class="frame800"><h3>A-2 · HUD 소멸 후 (카드 차단 유지)</h3>
 <div class="tui"><span class="dim">            Minint v4.0.0</span>
+<span class="dim">            environment ready</span>
+
 <span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
           <span class="dim">│</span> <span class="err">· DL FAILED: yt-dlp not runnable — repairing</span>
-          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· blocked · [b-B_JeoG5Sw]</span>
-          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+          <span class="dim">│</span> <span class="barbg">──────────────────────</span> <span class="dim">· [b-B_JeoG5Sw] · blocked</span>
+          <span class="dim">│</span> <span class="sdim"><span class="godim">  &gt;</span> | R | / | L | C | O | X</span></div></div>
   <p class="sub">수급 성공 → 자동 재분석 (현행 heal 1회 재시도 유지). 수급 실패 → error 1줄이 최종 원인으로 교체 (<code>repair failed — F12</code>), R로 재시도.</p>
 
   <h2>B. 다운로드 시 결함 — 카드 생존 + L3 msg</h2>
@@ -64,8 +69,8 @@
   <div class="frame800"><h3>B-1 · L3 msg 에러</h3>
 <div class="tui"><span class="tagyt">YOUTUBE</span> <span class="dim">│</span> <span class="val">[OBS뉴스] · 급기야 베트남 현지 유학원서 …</span>
           <span class="dim">│</span> <span class="res">▪ 1080p30 VOD AV1 977k · OPUS 132k · 48kHz (399+251-2)</span>
-          <span class="dim">│</span> <span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span> <span class="warn">· ffmpeg heal — retrying · [b-B_JeoG5Sw]</span>
-          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+          <span class="dim">│</span> <span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span> <span class="warn">· [b-B_JeoG5Sw] · ffmpeg heal — retrying</span>
+          <span class="dim">│</span> <span class="sdim"><span class="go">  &gt;</span> | R | / | L | C | O | X</span></div></div>
 
   <h2>C. 라이브 녹화 시 결함 — 카드 생존 + L3 msg</h2>
   <p class="sub">녹화 중이므로 차단 불가. L3 msg에 error, 녹화는 heal 후 계속 (세그먼트 유실분은 F12).</p>
@@ -73,7 +78,7 @@
 <div class="tui"><span class="tagchz">CHZZK</span> <span class="dim">│</span> <span class="val">[LIVE] 밤샘 코딩 — 3일차</span>
           <span class="dim">│</span> <span class="res">▪ LIVE 1080p60 · AAC 128k</span>
           <span class="dim">│</span> <span class="bar">━━━━━━━━━━</span><span class="barbg">────────────</span> <span class="warn">· REC 12:44 · ffmpeg heal — retrying</span>
-          <span class="dim">│</span> <span class="sdim">  | R | / | L | C | O | X</span></div></div>
+          <span class="dim">│</span> <span class="sdim"><span class="go">  &gt;</span> | R | / | L | C | O | X</span></div></div>
 
   <footer>구현 메모: 분석 healer의 <code>log_func=None</code> → HUD 발행으로 교체 (TUI 진행줄 부착, 스레드 경계 검토 선행).
   다운/라이브는 L3 msg 라우팅만 (emit 경로 존재). 차단 상태어: <code>blocked</code> (신규 STATUS 아님 — L3 msg 텍스트).</footer>
