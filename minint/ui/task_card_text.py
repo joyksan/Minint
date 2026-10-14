@@ -504,7 +504,7 @@ def _res_of(item: dict | None) -> str:
 def _asr_raw_of(item: dict | None) -> str:
     """asr 토큰 — 구분자 없는 순수값 ('48kHz')."""
     try:
-        from minint.core.media import _item_asr
+        from minint.core.media_tables import _item_asr
 
         asr = _item_asr(item)
     except Exception:  # noqa: BLE001 — asr 없음
@@ -526,7 +526,7 @@ def _task_col_widths(task: DownloadTask) -> dict:
     """
     widths = {"res": 0, "vcodec": 0, "vbr": 0, "acodec": 0, "abr": 0, "asr": 0}
     try:
-        from minint.core.media import _display_width
+        from minint.core.media_tables import _display_width
     except Exception:  # noqa: BLE001 — 폭 실패 시 무폭 조판
         return widths
     try:
@@ -617,7 +617,7 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
         codecs = " · ".join(p for p in (v_part, a_part) if p)
         return codecs, _selected_fmt(task, v, a)
     try:
-        from minint.core.media import _pad_to
+        from minint.core.media_tables import _pad_to
     except Exception:  # noqa: BLE001 — 임포트 실패 시 무폭 조판
         _pad_to = None
     widths = _task_col_widths(task)
@@ -759,7 +759,7 @@ def l2_segments(task: DownloadTask) -> list[tuple[str, str]]:
         try:
             _w = _task_col_widths(task).get("res", 0) or 0
             if _w:
-                from minint.core.media import _pad_to as _lead_pad
+                from minint.core.media_tables import _pad_to as _lead_pad
 
                 _res = _lead_pad(_res, _w)
         except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문

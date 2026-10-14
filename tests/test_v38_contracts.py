@@ -375,7 +375,8 @@ class TestAnalTuiSpec:
         정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
         """
         from minint.foundation.diagnostics import log_emitter_service as log_emitter
-        src = _read("minint/ui/main_window.py")
+        # [Seam G-2] 마감 조판은 coordinator — 원점은 그곳 1곳이다.
+        src = _read("minint/control/analyze_coordinator.py")
         # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
         # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
         code = "\n".join(
