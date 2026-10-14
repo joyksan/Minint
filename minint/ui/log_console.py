@@ -625,7 +625,16 @@ class ConciseLogConsole(LogBufferMixin, LogRenderMixin):
             return cursor
         # 빈 칸이고 그것이 '지킬 개행'이 아니면 그 자리에 쓴다.
         # 그 외(내용이 있거나, 지킬 개행이거나)는 1줄을 더 연다.
+        # [grid-hrule] marked 빈 블록(표 꼬리 공기)은 재사용 금지 —
+        # 덮어쓰면 표 run이 깨져 hrule을 잃는다. 새 줄을 연다.
         if not doc.lastBlock().text() and not keep_blank:
+            try:
+                if getattr(doc.lastBlock().userData(),
+                           "verbatim", False) is True:
+                    cursor.insertBlock()
+                    return cursor
+            except Exception:  # noqa: BLE001, S110 — 표식 조회 실패 시 기존 경로
+                pass
             return cursor
         cursor.insertBlock()
         return cursor
@@ -797,6 +806,23 @@ class ConciseLogConsole(LogBufferMixin, LogRenderMixin):
             b = doc.lastBlock()
             if b.text():
                 break
+            # [grid-hrule] 여백이 아닌 빈 블록은 지우지 않는다.
+            # 텍스트 비어있음만 보고 지우면 표 꼬리 공기(verbatim 빈 블록)가
+            # 잘려 `_matched_picker_run`이 geometry와 불일치해 hrule을 잃는다.
+            # merge 경합도 함께 막는다 — 빈 블록 삭제는 아래 블록과의 merge라,
+            # 아래가 marked(verbatim 표식 등)면 그 표식까지 죽는다 (실측).
+            # 텍스트 블록 아래로의 merge는 표식을 살린다 (실측: _MediaRef 유지).
+            try:
+                if getattr(b.userData(), "verbatim", False) is True:
+                    break
+                _prev = b.previous()
+                if _prev.isValid() and not _prev.text():
+                    _pu = _prev.userData()
+                    if _pu is not None and getattr(
+                            _pu, "verbatim", False) is True:
+                        break
+            except Exception:  # noqa: BLE001, S110 — 표식 조회 실패 시 기존 경로
+                pass
             cursor = self.te.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
             cursor.movePosition(

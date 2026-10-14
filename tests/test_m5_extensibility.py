@@ -41,7 +41,6 @@ def test_m5a_twitch_resolves_without_touching_existing():
 
 
 def test_m5a_twitch_download_delegates_to_vod(monkeypatch, tmp_path):
-    import minint.pipeline.target_downloader as td
 
     got = {}
 
@@ -63,7 +62,6 @@ def test_m5a_twitch_download_delegates_to_vod(monkeypatch, tmp_path):
 
 def test_m5a_dispatch_end_to_end_to_card(monkeypatch, tmp_path):
     """분석(classify)→다운로드(dispatch)→카드(L1~L4) — twitch VOD."""
-    import minint.pipeline.target_downloader as td
     from minint.pipeline.classifier_service import ItemClassifier
     from minint.pipeline.target_downloader.dispatch import download_target
 

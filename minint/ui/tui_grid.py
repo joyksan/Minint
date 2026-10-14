@@ -240,8 +240,11 @@ class TuiGridOverlay:
                     break
                 run.append((ri, blk))
                 blk = blk.next()
-            if run and [ri for ri, _ in run] == want:
+            if run and ([ri for ri, _ in run] == want
+                       or (len(run) <= len(want) and want[:len(run)] == [ri for ri, _ in run])):
                 # 일치 런만 rect — 아래 화면 밖에서 중단한다.
+                # (뒷 조건: 꼬리 공기 절단 허용 — strip은 끝에서만 먹으므로
+                # 앞부분 일치는 같은 표다. 더 긴 런은 다른 표라 제외.)
                 out = []
                 for ri, _b in run:
                     try:
