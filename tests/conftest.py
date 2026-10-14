@@ -105,6 +105,23 @@ def isolate_raw_log() -> Generator[None, None, None]:
     raw_log.flush(timeout=0.2)
 
 
+@pytest.fixture(autouse=True)
+def isolate_archive(tmp_path) -> Generator[None, None, None]:
+    """테스트 간 완료 아카이브 격리 — 실측 DB 오염·교차 오염 방지."""
+    import minint.core.download_archive as mod
+
+    prev = mod._default
+    arch = mod.DownloadArchive(tmp_path / "archive.db")
+    mod._default = arch
+    try:
+        yield
+    finally:
+        try:
+            arch.close()
+        finally:
+            mod._default = prev
+
+
 def _reap_one_main_window(win) -> None:
     """창 1개의 잔여 타이머·워커를 조용히 회수한다 (raise 금지)."""
     # 1. stray spawn 차단 — 펜딩 디바운스가 teardown 펌핑에 발화 금지.
