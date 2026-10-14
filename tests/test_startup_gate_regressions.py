@@ -449,7 +449,10 @@ class _GateFake:
 
     def __init__(self, *, pot_busy=False, pot_ready=True, worker_running=False,
                  startup_completed=False, timer_active=True, url="https://youtu.be/abcDEFghijk"):
+        import types
         from unittest.mock import Mock
+
+        from minint.control.startup_coordinator import StartupCoordinator
 
         self._startup_completed = startup_completed
         self._pot_manager = SimpleNamespace(
@@ -462,6 +465,10 @@ class _GateFake:
         self.update_worker = SimpleNamespace(isRunning=lambda: worker_running)
         self._gate_watchdog = _FakeTimer(active=False)
         self._startup_coord = Mock()
+        # [Seam G-4] deps_failed 본체는 coordinator — Mock에는 report 계열만 두고
+        # 핸들러만 진짜 로직을 바인딩한다.
+        self._startup_coord.on_deps_failed = types.MethodType(
+            StartupCoordinator.on_deps_failed, self._startup_coord)
         self.url_input = _FakeInput(url)
         self.action_bar = SimpleNamespace(url_input=self.url_input)
         self._deps_failed = []

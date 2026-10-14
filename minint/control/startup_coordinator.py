@@ -446,6 +446,45 @@ class StartupCoordinator(QObject):
             win._pot_manager.ensure_ready("prewarm")
         win.update_ui_state()
 
+    def verify_payload_integrity(self, win):
+        """배포판 무결성 검증 — 손상이면 안내창. 앱은 계속 돈다.
+
+        [v3.13.0 P3-2] `integrity_notice`가 문구와 로깅을 소유한다.
+        이 메서드는 **오케스트레이션만** 한다 — 판정·문구·로그 계약이
+        흩어지면 세 군데가 서로 다른 말을 하게 된다.
+
+        [예외를 삼키는 이유] 검증기 고장으로 앱이 죽으면 안 된다. 무결성
+        확인을 시도하다 앱을 못 여는 것은 그 자체로 무결성 실패다.
+        """
+        from minint.control.integrity_notice import (
+            report_startup_integrity,
+            show_integrity_dialog,
+        )
+        from minint.infra.payload_manifest import verify_deployment
+        from minint.ui.dialogs import show_info_message
+
+        try:
+            report = verify_deployment()
+        except Exception:  # noqa: BLE001 — 검증 실패가 기동을 막으면 안 된다
+            return
+
+        if report_startup_integrity(report):
+            show_integrity_dialog(win, show_info_message)
+
+    def on_deps_failed(self, win, labels):
+        """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영하며 상세 로그(F12)로 격리."""
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+        win._deps_failed = list(labels or [])
+        if win._deps_failed:
+            raw_log.raw(
+                "deps",
+                log_emitter.emit_event("DEPS", "FAIL", "MAIN",
+                                       "deps fail: " + ", ".join(win._deps_failed)),
+                to_tui=False,
+            )
+
     def make_update_worker(self, win, *, upgrade: bool = False,
                            stale_updates=None, channel=None,
                            check_updates=None):
