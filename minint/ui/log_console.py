@@ -31,11 +31,9 @@ class ConciseLogConsole:
     """간결 로그 패널 — 엔트리 기록 + 행 모델 소유."""
 
     def __init__(self, view=None):
-        from minint.ui.log_row_view import LogListView as _LV
-
         # [Y-2c4] 구 하네스(QTextEdit 전달)는 뷰로 쓰지 않고 버린다 —
         # 모델 기반이라 문서 위젯이 필요 없다. prod는 view=None/QListView.
-        self.view = view if isinstance(view, _LV) else _LV()
+        self.view = view if isinstance(view, LogListView) else LogListView()
         self.store = LogStore()
         self.view.setModel(self.store.model)
         self.view.setItemDelegate(RowDelegate(self.view))
