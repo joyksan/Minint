@@ -861,6 +861,15 @@ def test_pot_promotion_lives_again():
     ctx1080 = SimpleNamespace(v_spec={"height": 1080})
     assert _needs_pot_promotion(ctx1080, _info([720, 480])) is True
     assert _needs_pot_promotion(ctx1080, _info([1080])) is False
+    # [2026-10-14 실측] height 명시 None (오디오·스토리보드) — 성공 다운로드를
+    # FAIL로 뒤집던 TypeError. None은 0으로 취급, 정상 포맷은 그대로 판정.
+    assert _needs_pot_promotion(
+        ctx1080, {"formats": [
+            {"height": None, "vcodec": "avc1.64001f"},
+            {"height": 1080, "vcodec": "avc1.640028"},
+        ]}) is False
+    assert _needs_pot_promotion(
+        ctx1080, {"formats": [{"height": None, "vcodec": "none"}]}) is True
     # 문자열 해상도 ("1920x1080")도 파싱된다.
     ctx_str = SimpleNamespace(v_spec={"height": "1920x1080"})
     assert _needs_pot_promotion(ctx_str, _info([720])) is True

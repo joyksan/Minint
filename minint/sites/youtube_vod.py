@@ -533,9 +533,12 @@ def _needs_pot_promotion(ctx, info: dict) -> bool:
         return False
 
     # 실제 획득한 포맷 확인
+    # (height 명시 None — yt-dlp가 오디오·스토리보드 등에 None을 넣는다.
+    #  .get 기본값은 키 부재에만 먹어서 None >= 1080 TypeError로 성공 다운로드를
+    #  FAIL로 뒤집었다 — 실측 2026-10-14. _parse_height는 None→0.)
     formats = info.get("formats") or []
     has_high = any(
-        f.get("height", 0) >= 1080 and f.get("vcodec") != "none"
+        _parse_height(f.get("height")) >= 1080 and f.get("vcodec") != "none"
         for f in formats
     )
     return not has_high
