@@ -1286,64 +1286,10 @@ class MainWindow(QMainWindow):
                 return
 
     def pick_txt_from_path(self, path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]
-            if lines:
-                self.action_bar.url_input.setText("\n".join(lines))
-                # [v4.0.0 TaskCard] 로드된 TXT URL 목록을 TaskManager 대기열 카드로 안착
-                created = self.enqueue_urls_to_task_manager(lines)
-                # [TXT 헤드] 목록 배치 카드 1장 — 멤버는 조용히, 표시는 카드가.
-                # 같은 파일은 헤드를 새로 만들지 않는다.
-                try:
-                    if hasattr(self, "task_manager") and created:
-                        _dup_txt = None
-                        try:
-                            for _b in list(self.task_manager._batches.values()):
-                                if (getattr(_b, "kind", "") == "txt"
-                                        and (getattr(_b, "source_url", "") or "") == path):
-                                    _dup_txt = _b
-                                    break
-                        except Exception:  # noqa: BLE001 — 검사 실패 시 생성 계속
-                            _dup_txt = None
-                        if _dup_txt is None:
-                            from minint.ui.task_card_console import seed_batch_card
+        """TXT 일괄 로드 — Coordinator 위임 껍데기."""
+        from minint.ui.card_action_coordinator import pick_txt_from_path
 
-                            _plats = {t.platform for t in created if t.platform}
-                            _bent = _txt_pseudo_entries(
-                                [t.url for t in created if t.url])
-                            _bid = self.task_manager.create_batch(
-                                [t.task_id for t in created],
-                                title=os.path.basename(path),
-                                source_url=path,
-                                kind="txt",
-                                platform=next(iter(_plats)) if len(_plats) == 1 else "",
-                                entries=_bent,
-                                expanded={},
-                                selected=[],
-                            )
-                            _batch = self.task_manager.get_batch(_bid)
-                            if _batch is not None:
-                                seed_batch_card(self.console, _batch, created)
-                                # [T-3] enrich 기동 — 헤드는 즉시 landed, 진실은
-                                # 점진 refresh. (0/m) 선행은 분모 공짜(줄 수).
-                                try:
-                                    self._enrich_ctrl._start_txt_enrich(_bid)
-                                except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
-                                    pass
-                except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
-                    pass
-                # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
-                raw_log.raw(
-                    "txt",
-                    LogEvent(stage="BATCH", status="OK", scope="TXT", msg=f"loaded {len(lines)} urls from {os.path.basename(path)}", audit_only=True),
-                )
-        except OSError:
-            self.append_concise_log(
-                log_emitter.emit_event("BATCH", "FAIL", "TXT", "failed to read txt file"),
-                is_status=False,
-                is_error=True,
-            )
+        return pick_txt_from_path(self, path)
 
     def _on_destroyed_unsubscribe(self, _obj=None) -> None:
         """창 소멸 시 전역 버스 구독·디스패처 해제 (누수 차단).
@@ -1543,6 +1489,20 @@ class MainWindow(QMainWindow):
 
             coord = self.analyze_coord = AnalyzeCoordinator(self)
         return coord.preflight_deps_check()
+
+    def _show_deps_missing_notice(self, missing) -> None:
+        """deps 누락 알림 다이얼로그 — 뷰 소유 (coordinator에서 호출)."""
+        from PySide6.QtWidgets import QWidget
+
+        from minint.ui.dialogs import TuiNoticeDialog
+        # 부모가 유효한 QWidget인지 확인 (테스트 mock 환경 방지)
+        if isinstance(self, QWidget):
+            TuiNoticeDialog(
+                self,
+                title="Minint",
+                text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
+                ok_label="OK",
+            ).exec()
 
     def _platform_of_url(self, url: str | None = None) -> str:
         if url is None:

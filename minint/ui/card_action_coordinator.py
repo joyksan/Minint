@@ -147,6 +147,73 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
 
     return created
 
+def pick_txt_from_path(win: Any, path) -> None:
+    """[Seam G-CARD] TXT 일괄 로드 — 입력 주입·헤드 배치·enrich 기동."""
+    import os as _os
+
+    from minint.foundation.diagnostics import log_emitter_service as log_emitter
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.foundation.diagnostics.log_event import LogEvent
+    from minint.ui.main_window import _txt_pseudo_entries
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]
+        if lines:
+            win.action_bar.url_input.setText("\n".join(lines))
+                # [v4.0.0 TaskCard] 로드된 TXT URL 목록을 TaskManager 대기열 카드로 안착
+            created = win.enqueue_urls_to_task_manager(lines)
+                # [TXT 헤드] 목록 배치 카드 1장 — 멤버는 조용히, 표시는 카드가.
+                # 같은 파일은 헤드를 새로 만들지 않는다.
+            try:
+                if hasattr(win, "task_manager") and created:
+                    _dup_txt = None
+                    try:
+                        for _b in list(win.task_manager._batches.values()):
+                            if (getattr(_b, "kind", "") == "txt"
+                                    and (getattr(_b, "source_url", "") or "") == path):
+                                _dup_txt = _b
+                                break
+                    except Exception:  # noqa: BLE001 — 검사 실패 시 생성 계속
+                        _dup_txt = None
+                    if _dup_txt is None:
+                        from minint.ui.task_card_console import seed_batch_card
+
+                        _plats = {t.platform for t in created if t.platform}
+                        _bent = _txt_pseudo_entries(
+                            [t.url for t in created if t.url])
+                        _bid = win.task_manager.create_batch(
+                            [t.task_id for t in created],
+                            title=_os.path.basename(path),
+                            source_url=path,
+                            kind="txt",
+                            platform=next(iter(_plats)) if len(_plats) == 1 else "",
+                            entries=_bent,
+                            expanded={},
+                            selected=[],
+                        )
+                        _batch = win.task_manager.get_batch(_bid)
+                        if _batch is not None:
+                            seed_batch_card(win.console, _batch, created)
+                                # [T-3] enrich 기동 — 헤드는 즉시 landed, 진실은
+                                # 점진 refresh. (0/m) 선행은 분모 공짜(줄 수).
+                            try:
+                                win._enrich_ctrl._start_txt_enrich(_bid)
+                            except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+                                pass
+            except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
+                pass
+                # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
+            raw_log.raw(
+                "txt",
+                LogEvent(stage="BATCH", status="OK", scope="TXT", msg=f"loaded {len(lines)} urls from {_os.path.basename(path)}", audit_only=True),
+            )
+    except OSError:
+        win.append_concise_log(
+            log_emitter.emit_event("BATCH", "FAIL", "TXT", "failed to read txt file"),
+            is_status=False,
+            is_error=True,
+        )
+
 def clear_finished(win: Any) -> int:
     """완료 카드 일괄 회수 (Hitomi식 수동 정리) — 회수 건수 반환."""
     from minint.core.task_model import TaskState

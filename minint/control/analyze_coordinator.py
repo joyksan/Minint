@@ -56,18 +56,11 @@ class AnalyzeCoordinator:
                 False,
                 True,
             )
+            # 다이얼로그는 뷰(win) 소유 — control→ui import 금지 (layering).
             try:
-                from PySide6.QtWidgets import QWidget
-
-                from minint.ui.dialogs import TuiNoticeDialog
-                # 부모가 유효한 QWidget인지 확인 (테스트 mock 환경 방지)
-                if isinstance(win, QWidget):
-                    TuiNoticeDialog(
-                        win,
-                        title="Minint",
-                        text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
-                        ok_label="OK",
-                    ).exec()
+                _show = getattr(win, "_show_deps_missing_notice", None)
+                if callable(_show):
+                    _show(missing)
             except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
                 pass
             return False
