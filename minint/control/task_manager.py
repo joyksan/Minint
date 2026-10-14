@@ -444,6 +444,13 @@ class TaskManager(QObject):
             except InvalidStateTransitionError:
                 task.state = TaskState.FINISHED
             self.task_state_changed.emit(task_id, TaskState.FINISHED)
+            # [안1] 완료 키 영속 — 재시작 후 중복방지 + 히스토리.
+            try:
+                from minint.core.download_archive import get_archive
+
+                get_archive().record(getattr(task, "url", "") or "")
+            except Exception:  # noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음
+                pass
         return task
 
     def absorb_done(self, task_id: str, *,
@@ -481,6 +488,13 @@ class TaskManager(QObject):
             except InvalidStateTransitionError:
                 task.state = TaskState.FINISHED
             self.task_state_changed.emit(task_id, TaskState.FINISHED)
+            # [안1] 완료 키 영속 — 재시작 후 중복방지 + 히스토리.
+            try:
+                from minint.core.download_archive import get_archive
+
+                get_archive().record(getattr(task, "url", "") or "")
+            except Exception:  # noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음
+                pass
         return task
 
     def absorb_fail(self, task_id: str, *, msg: str = "",
