@@ -10,6 +10,7 @@ from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
 
+from minint.foundation.diagnostics.log_event import TUI_COLUMN_WIDTH
 from minint.ui.log_rows import Row
 from minint.ui.theme import TUI_ROW_H, get_tui_font
 
@@ -117,3 +118,79 @@ class RowDelegate(QStyledItemDelegate):
                     pass
         finally:
             painter.restore()
+
+
+def vline_xs(char_w: float, viewport_width: int, margin: float,
+             column_count: int = 3) -> list[int]:
+    """격자 세로줄 x — TAG 9폭 + 슬롯 가운데 (compute_column_x 동치)."""
+    if char_w <= 0 or viewport_width <= 0:
+        return []
+    xs = []
+    idx = 0
+    for _ in range(column_count):
+        idx += TUI_COLUMN_WIDTH
+        idx += 1
+        xs.append(int(margin + idx * char_w + char_w // 2))
+        idx += 2
+    return [x for x in xs if 0 <= x < viewport_width]
+
+
+def content_ranges(geom: list[tuple[float, float, Row]]) -> list[tuple[float, float]]:
+    """텍스트 있는 비verbatim 행의 y 구간 — 빈 줄·표는 제외, 인접 chaining."""
+    ranges = []
+    for i, (top, bottom, row) in enumerate(geom):
+        if not row.text.strip() or row.verbatim:
+            continue
+        end = geom[i + 1][0] if i + 1 < len(geom) else bottom
+        lo, hi = max(top, 0.0), max(end, bottom)
+        if hi > lo:
+            ranges.append((lo, hi))
+    return ranges
+
+
+def match_picker_run(rows: list[Row], want: list) -> list[int]:
+    """verbatim run 인덱스 — row_id 완전일치, 꼬리 절단은 prefix 허용."""
+    if not want:
+        return []
+    n = len(rows)
+    i = 0
+    while i < n:
+        if not rows[i].verbatim:
+            i += 1
+            continue
+        j = i
+        while j < n and rows[j].verbatim:
+            j += 1
+        got = [r.row_id for r in rows[i:j]]
+        if got == want or (got and len(got) <= len(want)
+                           and want[:len(got)] == got):
+            return list(range(i, j))
+        i = j if j > i else i + 1
+    return []
+
+
+def rows_text(rows: list[Row]) -> str:
+    """복사 — 행 텍스트 결합."""
+    return "\n".join(r.text for r in rows)
+
+
+class StickyFollower(QObject):
+    """스티키 바텀 — 바닥에 있을 때만 새 행을 따라간다."""
+
+    def __init__(self, view, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._view = view
+        model = view.model()
+        if model is not None:
+            try:
+                model.rowsInserted.connect(self._on_inserted)
+            except Exception:  # noqa: BLE001, S110 — 연결 실패 시 미추적
+                pass
+
+    def _on_inserted(self, _parent, _first, _last) -> None:
+        try:
+            sb = self._view.verticalScrollBar()
+            if sb.value() + 2 >= sb.maximum():
+                self._view.scrollToBottom()
+        except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
+            pass
