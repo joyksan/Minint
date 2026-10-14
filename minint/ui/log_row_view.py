@@ -190,17 +190,18 @@ class StickyFollower(QObject):
 
     def _on_inserted(self, _parent, first: int, last: int) -> None:
         try:
-            from PySide6.QtWidgets import QApplication
-
             from minint.ui.theme import TUI_ROW_H
 
             sb = self._view.verticalScrollBar()
             # 삽입 전 바닥이었는지 — 새 행 높이만큼 되감아 판정한다.
             added = max(0, last - first + 1) * TUI_ROW_H
             if sb.value() + 2 + added >= sb.maximum():
-                app = QApplication.instance()
-                if app is not None:
-                    app.processEvents()
+                # 동기 레이아웃 후 이동 — processEvents 펌핑은 중첩
+                # delivery(틱→시드 역전)를 유발하므로 금지.
+                try:
+                    self._view.executeDelayedItemsLayout()
+                except Exception:  # noqa: BLE001, S110 — 미지원 시 생략
+                    pass
                 self._view.scrollToBottom()
         except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
             pass

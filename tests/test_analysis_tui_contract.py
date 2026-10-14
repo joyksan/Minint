@@ -71,14 +71,14 @@ def test_bot_check_cardless_still_prints(qapp):
         win.action_bar.url_input.setText("https://www.youtube.com/watch?v=zzzz0000000")
         win.base_anim_url = "https://www.youtube.com/watch?v=zzzz0000000"
         qapp.processEvents()
-        before = win.console.te.document().blockCount()
+        before = win.console.view.model().rowCount()
         win._render_concise(
             LogEvent(stage="DL", status="WARN", scope="YTDL",
                      msg="bot check (retry with PO token (F12))",
                      is_continuation=True),
             False, False)
         qapp.processEvents()
-        assert win.console.te.document().blockCount() > before
+        assert win.console.view.model().rowCount() > before
     finally:
         _close_win(qapp, win)
 
@@ -96,18 +96,18 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
         win._poll_watchdogs()
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert re.search(r"analyzing\.\.\. · \d+s", text), text[-200:]
-        before = win.console.te.document().blockCount()
+        before = win.console.view.model().rowCount()
         win._poll_watchdogs()
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        assert win.console.te.document().blockCount() == before
+        assert win.console.view.model().rowCount() == before
         win.ctrl._set_analyzing(False)
         win._poll_watchdogs()
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        assert win.console.te.document().blockCount() == before
+        assert win.console.view.model().rowCount() == before
     finally:
         _close_win(qapp, win)
 
@@ -142,7 +142,7 @@ def test_poll_coexists_nm_with_secs(qapp):
         win._poll_watchdogs()
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert re.search(r"analyzing\.\.\. · \(2/3\) · \d+s", text), text[-200:]
     finally:
         _close_win(qapp, win)
