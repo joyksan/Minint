@@ -6,9 +6,10 @@ QTextDocument(저장소+뷰 겸임)의 대체재. 행 데이터(Row, Y-1)와
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, Signal
+from PySide6.QtCore import QPoint as _QPoint
 from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
+from PySide6.QtWidgets import QListView, QStyledItemDelegate, QStyleOptionViewItem
 
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_WIDTH
 from minint.ui.log_rows import Row
@@ -194,3 +195,226 @@ class StickyFollower(QObject):
                 self._view.scrollToBottom()
         except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
             pass
+
+
+class LogListView(QListView):
+    """가상화 TUI 뷰포트 — 보이는 행만 delegate가 그린다.
+
+    핸들러 계약은 GridTextEdit과 동일 좌표(pos) 계약 — win 콜백 교체 없음.
+    pick press/release 동일행, 호버 커서, media_ref 클릭, Ctrl+C 복사.
+    """
+
+    log_clicked = Signal(object)  # 클릭 행 media_ref (E-5c 경로)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.pick_click_handler = None
+        self.task_click_handler = None
+        self.task_hover_handler = None
+        self.pick_entry_mode = False
+        self.picker_row_ids: list | None = None
+        self._pick_press: tuple[int, int] | None = None
+        self.setMouseTracking(True)
+        self.setUniformItemSizes(True)
+        self.setSelectionMode(
+            self.SelectionMode.ExtendedSelection)
+        try:
+            self.setFont(get_tui_font())
+        except Exception:  # noqa: BLE001, S110 — 폰트 실패 시 기본
+            pass
+
+    def _row_at(self, pos):
+        """viewport pos → (index, Row) — 무효면 (None, None)."""
+        try:
+            idx = self.indexAt(pos)
+            if not idx.isValid():
+                return None, None
+            row = idx.data(ROW_ROLE)
+            if not isinstance(row, Row):
+                return None, None
+            return idx.row(), row
+        except Exception:  # noqa: BLE001 — 조회 실패는 빈곳 취급
+            return None, None
+
+    def _col_at(self, row: Row, x: int) -> int:
+        from minint.ui.row_interact import char_width_of, col_at
+
+        try:
+            return col_at(row.text, char_width_of(self.font()), float(x))
+        except Exception:  # noqa: BLE001 — 측정 실패 시 0열
+            return 0
+
+    def _pick_row_at(self, pos):
+        """viewport 좌표의 pick 행 번호 — 데이터행 아니면 None."""
+        _i, row = self._row_at(pos)
+        if row is None or not row.verbatim or row.row_id is None:
+            return None
+        return row.row_id
+
+    def mousePressEvent(self, event) -> None:
+        try:
+            from PySide6.QtWidgets import QToolTip
+
+            QToolTip.hideText()
+        except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
+            pass
+        if event.button() == Qt.MouseButton.LeftButton:
+            task_handler = getattr(self, "task_click_handler", None)
+            if task_handler is not None:
+                try:
+                    if task_handler(event.pos()):
+                        event.accept()
+                        return
+                except Exception:  # noqa: BLE001, S110 — 막지 않음
+                    pass
+            handler = getattr(self, "pick_click_handler", None)
+            if handler is not None:
+                try:
+                    if self._pick_row_at(event.pos()) is not None:
+                        i, _r = self._row_at(event.pos())
+                        self._pick_press = (i, 0)
+                        super().mousePressEvent(event)
+                        event.accept()
+                        return
+                    if handler(event.pos()):
+                        event.accept()
+                        return
+                except Exception:  # noqa: BLE001, S110 — 막지 않음
+                    pass
+            super().mousePressEvent(event)
+            _i, row = self._row_at(event.pos())
+            if row is not None and getattr(row, "media_ref", None):
+                try:
+                    self.log_clicked.emit(row.media_ref)
+                except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
+                    pass
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        super().mouseMoveEvent(event)
+        try:
+            if getattr(self, "pick_click_handler", None) is not None:
+                if event.buttons() != Qt.MouseButton.NoButton:
+                    return
+                ri = self._pick_row_at(event.pos())
+                if ri is not None:
+                    from minint.ui.log_grid_view import pick_hover_pointer
+
+                    _i, row = self._row_at(event.pos())
+                    col = self._col_at(row, event.pos().x()) if row else 0
+                    if pick_hover_pointer(
+                            ri, col, bool(getattr(self, "pick_entry_mode", False))):
+                        self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+                    else:
+                        self.viewport().unsetCursor()
+                    return
+            hover = getattr(self, "task_hover_handler", None)
+            if hover is None or event.buttons() != Qt.MouseButton.NoButton:
+                self.viewport().unsetCursor()
+                return
+            try:
+                in_zone = bool(hover(event.pos()))
+            except Exception:  # noqa: BLE001 — 호버 실패는 기본 커서
+                in_zone = False
+            self.viewport().setCursor(
+                Qt.CursorShape.PointingHandCursor if in_zone
+                else Qt.CursorShape.ArrowCursor)
+        except Exception:  # noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음
+            pass
+
+    def mouseReleaseEvent(self, event) -> None:
+        press = getattr(self, "_pick_press", None)
+        self._pick_press = None
+        handler = getattr(self, "pick_click_handler", None)
+        if (event.button() == Qt.MouseButton.LeftButton and handler is not None
+                and press is not None):
+            try:
+                i, _r = self._row_at(event.pos())
+                if i is not None and i == press[0]:
+                    super().mouseReleaseEvent(event)
+                    try:
+                        if handler(event.pos()):
+                            event.accept()
+                            return
+                    except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+                        pass
+                    return
+            except Exception:  # noqa: BLE001, S110 — 판정 실패 무시
+                pass
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        try:
+            if (event.modifiers() & Qt.KeyboardModifier.ControlModifier
+                    and event.key() == Qt.Key.Key_C):
+                sel = [i for i in self.selectedIndexes() if i.isValid()]
+                if not sel:
+                    cur = self.currentIndex()
+                    sel = [cur] if cur.isValid() else []
+                if sel:
+                    from PySide6.QtWidgets import QApplication
+
+                    rows = [s.data(ROW_ROLE) for s in sorted(sel, key=lambda x: x.row())]
+                    QApplication.clipboard().setText(rows_text(
+                        [r for r in rows if isinstance(r, Row)]))
+                    event.accept()
+                    return
+        except Exception:  # noqa: BLE001, S110 — 복사 실패 무시
+            pass
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        try:
+            self._paint_grid()
+        except Exception:  # noqa: BLE001, S110 — 격자 실패가 본문을 막지 않음
+            pass
+
+    def _paint_grid(self) -> None:
+        from PySide6.QtGui import QPainter as _P
+
+        from minint.ui.theme import LOG_COLOR_VALUE as _grid_color
+
+        model = self.model()
+        if model is None:
+            return
+        vh = self.viewport().height()
+        vw = self.viewport().width()
+        try:
+            cw = float(self.fontMetrics().horizontalAdvance(" "))
+        except Exception:  # noqa: BLE001 — 측정 실패 시 중단
+            return
+        if cw <= 0:
+            return
+        p = _P(self.viewport())
+        try:
+            p.setPen(QColor(_grid_color))
+            xs = vline_xs(cw, vw, 0.0, 1)
+            # 보이는 행만 (전체 스캔 금지).
+            top_idx = self.indexAt(_QPoint(0, 0))
+            bot_idx = self.indexAt(_QPoint(0, max(0, vh - 1)))
+            r0 = top_idx.row() if top_idx.isValid() else 0
+            r1 = bot_idx.row() if bot_idx.isValid() else model.rowCount() - 1
+            vis: dict[int, Row] = {}
+            geom = []
+            for r in range(max(0, r0), min(model.rowCount(), r1 + 1)):
+                idx = model.index(r, 0)
+                rect = self.visualRect(idx)
+                row = idx.data(ROW_ROLE)
+                if isinstance(row, Row):
+                    vis[r] = row
+                    geom.append((float(rect.top()), float(rect.bottom()), row))
+            for x in xs:
+                for lo, hi in content_ranges(geom):
+                    p.drawLine(int(x), int(lo), int(x), int(hi))
+            # picker hrule — run 첫 행 아래.
+            want = getattr(self, "picker_row_ids", None)
+            if want:
+                keys = sorted(vis)
+                hit = match_picker_run([vis[k] for k in keys], list(want))
+                if hit:
+                    rect = self.visualRect(model.index(keys[hit[0]], 0))
+                    p.drawLine(0, int(rect.bottom()), vw, int(rect.bottom()))
+        finally:
+            p.end()
