@@ -34,7 +34,6 @@ from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.control.task_manager import TaskManager
-from minint.core.content_type import _media_kind_for_display
 from minint.core.media import (
     playlist_second_line as _playlist_second_line,  # noqa: F401 — 테스트 re-export shim
 )
@@ -2904,74 +2903,7 @@ class MainWindow(QMainWindow):
         return self._pick_ctrl._spec_component_id()
 
     def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
-        """구 2줄 분석 카드 2행 제자리 갱신 — 슬롯이 있을 때만 (ENTRY 확정줄 공용).
-
-        [v4.0.0 카드 단일화] 분석 카드 신규 발행은 stop_analysis_anim이
-        끊었으므로, 옛 슬롯이 없으면 조용히 끝낸다. 피커 이동·확정의
-        시각 반영은 태스크 카드(_sync_pick_ids_to_tasks)가 맡는다.
-        ENTRY 확정 요약줄이 같은 슬롯을 재사용하므로 replace 시도는 둔다.
-        """
-        data = self.extracted_data or {}
-        info = data.get("info") or {}
-        from minint.media.variant import split_variant_dicts
-
-        v_rows, a_rows = split_variant_dicts(data.get("variants"))
-        sel_rows = [
-            item for item in v_rows
-            if str(item.get("format_id") or item.get("id")) == v_id
-        ]
-        sel_a_rows = [
-            item for item in a_rows
-            if str(item.get("format_id") or item.get("id")) == a_id
-        ]
-        if not sel_rows and not sel_a_rows:
-            return
-        from minint.core.media import (
-            card_field_widths,
-            format_analysis_card_spans,
-            split_display_lists,
-        )
-
-        # [실측 수정 3b] 폭은 전체 목록에서 — 골라진 1건이 아니라 후보 전체다.
-        full, full_a = v_rows, a_rows
-        # [A-1] 수동 선택 확정도 오디오 전용행을 유지한다.
-        _audio_mode = bool(self.cfg.get("audio_only", False))
-        # [합성 결합표] 일반 모드면 파생 오디오는 표시에서 뺀다.
-        v_rows, a_rows = split_display_lists(sel_rows, sel_a_rows, _audio_mode)
-        if not v_rows and not a_rows:
-            return
-        summary_spans = format_analysis_card_spans(
-            v_rows,
-            a_rows,
-            media_kind=_media_kind_for_display(self.base_anim_url or "", info, data),
-            availability=str(info.get("availability") or "").strip(),
-            widths=card_field_widths(full, full_a),
-            audio_only=_audio_mode,
-        )
-        summary = "".join(text for text, _role in summary_spans)
-        replace_component = getattr(self.console, "replace_component", None)
-        if callable(replace_component):
-            # [컬럼 침범 방지] replace는 문자열을 그대로 덮으므로, continuation
-            # 공백 헤더를 여기서 입혀 넘긴다. 생 summary를 넘기면 0열 침범.
-            display = log_emitter.format_log_line_for_event(
-                LogEvent(
-                    stage="ANAL", status="OK", scope=platform_tag,
-                    is_continuation=True, msg=summary,
-                )
-            )
-            # [B5] spans 정합 — display는 헤더+msg이므로 헤더부를 value
-            # 토큰으로 앞에 붙인다. 접미사 불일치(절단 등)면 spans를 버리고
-            # 중립 렌더로 폴백한다 (어긋난 색보다 무색이 낫다).
-            if summary and display.endswith(summary):
-                full_spans = (
-                    [(display[:len(display) - len(summary)], "value")]
-                    + summary_spans
-                )
-            else:
-                full_spans = None
-            # 슬롯이 없으면(카드 단일화 이후 정상) 조용히 끝낸다 —
-            # 여기서 append로 새로 만들면 구 카드가 되살아난다.
-            replace_component(self._spec_component_id(), display, spans=full_spans)
+        return self._pick_ctrl._replace_analysis_stream_spec(v_id, a_id, platform_tag)
 
     def _submit_pick(self):
         return self._pick_ctrl._submit_pick()
