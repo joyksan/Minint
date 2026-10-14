@@ -42,6 +42,15 @@ class LogRowModel(QAbstractListModel):
         self._rows.extend(rows)
         self.endInsertRows()
 
+    def insert_rows(self, pos: int, rows: list[Row]) -> bool:
+        """중간 삽입 — pick 앵커 (뷰 동기화)."""
+        if not rows or not (0 <= pos <= len(self._rows)):
+            return False
+        self.beginInsertRows(QModelIndex(), pos, pos + len(rows) - 1)
+        self._rows[pos:pos] = rows
+        self.endInsertRows()
+        return True
+
     def update_row(self, index: int, row: Row) -> bool:
         """제자리 교체 — 진행 틱 (surgical, reflow 없음)."""
         if not (0 <= index < len(self._rows)):

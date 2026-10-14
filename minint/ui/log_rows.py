@@ -26,6 +26,7 @@ class Row:
     media_ref: str | None = None
     card_id: str | None = None
     sep: bool = False
+    status: bool = False
     key: int = -1
 
 
@@ -88,6 +89,7 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
                 live=bool(entry.get("is_progress", False)),
                 media_ref=entry.get("media_ref"),
                 card_id=card_id_of(component_id),
+                status=bool(entry.get("is_status", False)),
                 key=first_key + len(rows),
             ))
             li += 1
