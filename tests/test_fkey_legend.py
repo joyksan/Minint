@@ -1,4 +1,4 @@
-"""U-4d F키 순서 + 버튼 범례 — 정적 문자열 계약."""
+"""U-4d F키 순서 — 정적 문자열 계약."""
 from unittest.mock import patch
 
 
@@ -30,15 +30,5 @@ def test_fkey_order_path_open_settings_log(qapp):
         assert win.btn_open.text() == "F2 Open"
         assert win.btn_settings.text() == "F3 Settings"
         assert win.btn_full_log.text() == "F12 Log"
-    finally:
-        _close_win(qapp, win)
-
-
-def test_legend_matches_ssot(qapp):
-    from minint.ui.task_card_text import BUTTON_LEGEND
-
-    win = _win(qapp)
-    try:
-        assert win.legend_label.text() == BUTTON_LEGEND
     finally:
         _close_win(qapp, win)

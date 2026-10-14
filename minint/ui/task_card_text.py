@@ -33,10 +33,6 @@ BUTTON_SEP = " | "
 CARD_RIGHT_EDGE = 100
 BUTTONS_WIDTH = 25  # 1문자 7슬롯 + " | " 6개 (전 상태·pick 동일 — 계약 테스트가 보증)
 
-# 버튼 범례 SSOT (U-4d F키 행 하단 고정 라벨이 그대로 쓴다).
-# »는 primary(상태별 Start/Resume/Open/Retry)라 Go로, O/E는 단일/배치 picker로 갈린다.
-BUTTON_LEGEND = "»:Go P:Pause R:Retry /:Folder L:Log C:Copy O:Format E:Pick S:Save X:Remove"
-
 # 메시지 열 접두 — TUI 헤더(태그 8 + 슬롯 3) 공백幅. 카드 4줄 전부 이 열에
 # 맞춘다. 격자 오버레이가 슬롯 한가운데 선을 긋는데, 0열 시작이면 선을
 # 침범한다. 클릭 구간도 이 접두를 포함한 오프셋이다.

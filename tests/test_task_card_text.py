@@ -691,11 +691,6 @@ class TestS4Labels:
         assert toggle_glyph(TaskState.DOWNLOADING) == "P"
         assert toggle_glyph(TaskState.READY) == "»"
 
-    def test_legend_is_ssot(self) -> None:
-        from minint.ui.task_card_text import BUTTON_LEGEND
-
-        assert BUTTON_LEGEND == "»:Go P:Pause R:Retry /:Folder L:Log C:Copy O:Format E:Pick S:Save X:Remove"
-
     def test_pick_open_swaps_o_to_s(self) -> None:
         assert render_buttons(TaskState.READY, True) == "» | R | / | L | C | S | X"
 

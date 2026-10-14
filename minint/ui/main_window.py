@@ -918,17 +918,6 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(self.header_group)
 
-        # [U-4d] 버튼 범례 1줄 — S-4 기호 사전 (클릭 불가 고정 라벨).
-        from minint.ui.task_card_text import BUTTON_LEGEND
-
-        self.legend_label = QLabel(BUTTON_LEGEND)
-        self.legend_label.setObjectName("legend_label")
-        self.legend_label.setFont(theme.get_tui_font(10))
-        self.legend_label.setStyleSheet(
-            "color: #565F89; border: none; background: transparent; padding: 2px 0px;"
-        )
-        main_layout.addWidget(self.legend_label)
-
         # [v3.13.0] 1px 구분선 제거 — 헤더/액션바 아래 얇은 선이 로그 본문 위에
         # 걸쳐 "단절선"으로 읽혔다. 큐(작업 블록) 경계는 이미 콘솔의 개행
         # separator가 담당하므로 레이아웃 구분선은 중복 표현이다.
