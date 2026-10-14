@@ -93,6 +93,7 @@
   - [Y-2a 완료 `157d8e99`]: `LogRowModel` + `RowDelegate` (미배선, 5건).
   - [Y-2b 완료]: 4줄 카드 Row (`card_rows.py`, 5건) — L1/L2 재사용, L3 id-first 재배열, L4 `>` + zone.
   - [Y-2c1 완료]: `LogStore` (ingest·덮어쓰기·수술·링, 4건).
+  - [Y-2c2 완료]: `batch_to_rows` + `batch_actions` 추출 (6건).
   - 레이아웃 변경 (2026-10-14 합의): L4 버튼 + L3 msg 복귀 (4줄 카드).
   - L3 순서: 바 · [id] · msg (id가 주어, msg가 뒤 — 2026-10-14 합의).
   - L4 버튼안 (2026-10-14 확정): `> | R | / | L | C | O | X` — primary 글리프만 `»`→`>` 교체, 슬롯 유지. path 프롬프트 `>`와 색 분리로 구분 (중복 우려 기각).
