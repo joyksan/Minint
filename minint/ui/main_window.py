@@ -844,35 +844,31 @@ class MainWindow(QMainWindow):
         self._update_path_label()
         hlay.addWidget(self.path_label, 1)
 
-        self.btn_change = _tui_tag("F1 Path", "Download folder (F1)", self.change_folder)
+        # [L-dot] k:v 토큰 + 딤 닷 (공백 없음) — F1:Path·F2:Open·F3:Set·F4:.txt·F12:Log.
+        # 버튼 패딩도 걷어 토큰을 붙인다. hover·툴팁은 tui-tag 그대로.
+        _dot = '<font color="#555555">·</font>'
+        self.btn_change = _tui_tag("F1:Path" + _dot, "Download folder (F1)", self.change_folder)
         self.btn_change.setObjectName("btn_change")
         self.btn_open = _tui_tag(
-            "F2 Open",
+            "F2:Open" + _dot,
             "Open download folder (F2)",
             lambda: _open_windows_explorer(self.cfg["download_path"]),
         )
         self.btn_open.setObjectName("btn_open")
-        hlay.addWidget(self.btn_change)
-        hlay.addWidget(_tui_sep())
-        hlay.addWidget(self.btn_open)
-
-        # v_line: Change/Open과 Full Log/Settings 그룹 사이 미들 닷 시각 구분
-        self.v_line = _tui_sep()
-        hlay.addWidget(self.v_line)
+        hlay.setSpacing(0)
 
         # [U-4d] F키 순서 정렬 — F12가 꼬다리.
-        self.btn_settings = _tui_tag("F3 Settings", "Open settings (F3)", self.open_settings)
+        self.btn_settings = _tui_tag("F3:Set" + _dot, "Open settings (F3)", self.open_settings)
         self.btn_settings.setObjectName("btn_settings")
-        self.btn_full_log = _tui_tag("F12 Log", "Toggle full log window (F12)", self.toggle_verbose_log)
+        self.btn_full_log = _tui_tag("F12:Log", "Toggle full log window (F12)", self.toggle_verbose_log)
         self.btn_full_log.setObjectName("btn_full_log")
-        hlay.addWidget(self.btn_settings)
-        hlay.addWidget(_tui_sep())
-        self.btn_txt = _tui_tag("F4 .txt", "Load URL list from TXT (F4)",
+        self.btn_txt = _tui_tag("F4:.txt" + _dot, "Load URL list from TXT (F4)",
                                 self.pick_txt)
         self.btn_txt.setObjectName("btn_txt")
-        hlay.addWidget(self.btn_txt)
-        hlay.addWidget(_tui_sep())
-        hlay.addWidget(self.btn_full_log)
+        for _b in (self.btn_change, self.btn_open, self.btn_settings,
+                   self.btn_txt, self.btn_full_log):
+            _b.setStyleSheet("padding: 0px;")
+            hlay.addWidget(_b)
 
         main_layout.addWidget(self.header_group)
 
