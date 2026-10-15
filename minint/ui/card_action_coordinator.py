@@ -74,6 +74,7 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
     created: list[DownloadTask] = []
     if not hasattr(win, "task_manager"):
         return created
+    _skipped: list[str] = []
 
     from minint.core.url_normalizer import youtube_video_id
 
@@ -137,16 +138,8 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
         if _archived and not _intact_on_disk(win, u_clean):
             _archived = False
         if _archived:
-            try:
-                win.append_concise_log(
-                    log_emitter.emit_event(
-                        "DL", "SKIP", "MAIN",
-                        f"already downloaded: {u_clean}"),
-                    is_status=False,
-                    is_error=False,
-                )
-            except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
-                pass
+            # [스킵 합산] 건별 줄 대신 마지막에 1줄 — 58연타 스팸 방지.
+            _skipped.append(u_clean)
             continue
 
         task = DownloadTask(url=u_clean, state=TaskState.QUEUED)
@@ -188,6 +181,17 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
                 _by_vid.setdefault(_nv, task)
         created.append(task)
 
+    if _skipped:
+        try:
+            win.append_concise_log(
+                log_emitter.emit_event(
+                    "DL", "SKIP", "MAIN",
+                    f"{len(_skipped)} already downloaded (skipped)"),
+                is_status=False,
+                is_error=False,
+            )
+        except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
+            pass
     return created
 
 def pick_txt_from_path(win: Any, path) -> None:

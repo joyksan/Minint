@@ -709,3 +709,36 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     coord.win = win
     coord.toggle_download()
     assert started == []
+
+
+def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch):
+    """아카이브 스킵 — 건별 줄 대신 합산 1줄."""
+    import minint.core.download_archive as mod
+    from minint.control.task_manager import TaskManager
+    from minint.core.download_archive import DownloadArchive
+    from minint.ui.card_action_coordinator import enqueue_urls_to_task_manager
+
+    arch = DownloadArchive(tmp_path / "a.db")
+    for vid in ("Rd78fHWs1j8", "aaa111BBB22"):
+        arch.record(f"https://youtu.be/{vid}")
+    monkeypatch.setattr(mod, "_default", arch)
+    try:
+        seen = []
+        d = tmp_path / "dl"
+        d.mkdir()
+        for vid in ("Rd78fHWs1j8", "aaa111BBB22"):
+            (d / f"t [{vid}].mp4").write_bytes(b"x" * 8)
+        win = SimpleNamespace(
+            task_manager=TaskManager(max_concurrent=1),
+            cfg={"download_path": str(d)},
+            append_concise_log=lambda *a, **k: seen.append(a),
+            extracted_data=None, base_anim_url="",
+        )
+        out = enqueue_urls_to_task_manager(win, [
+            "https://www.youtube.com/watch?v=Rd78fHWs1j8",
+            "https://www.youtube.com/watch?v=aaa111BBB22"])
+        assert out == []
+        assert len(seen) == 1
+        assert "2 already downloaded (skipped)" in str(seen[0])
+    finally:
+        arch.close()

@@ -1192,6 +1192,18 @@ class PickController:
         try:
             # source=확정 시점 입력 원문 (pick 중 읽기전용 잠금이라 불변).
             # 플리 분석 흐름과 txt 배치 흐름이 여기서 합류한다.
+            # [중복 제거] 플리 전개+직접 선택이 같은 영상을 두 번 넣는다 —
+            # 순서 유지 dedup (아카이브 스킵줄 중복 방지).
+            try:
+                _seen = set()
+                _uniq = []
+                for _u in durls:
+                    if _u not in _seen:
+                        _seen.add(_u)
+                        _uniq.append(_u)
+                durls = _uniq
+            except Exception:  # noqa: BLE001, S110 — dedup 실패 시 원본 유지
+                pass
             try:
                 _source = self.win.action_bar.url_input.text().strip()
             except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
