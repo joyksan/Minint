@@ -112,12 +112,12 @@ class ActionBarWidget(QGroupBox):
         self.url_input.returnPressed.connect(self.download_requested.emit)
         self.btn_x = _create_tui_tag(
             "X",
-            "Clear input (Esc) — abort when running",
+            "",
             self.esc_requested.emit,
             "btn_x",
         )
         self.btn_x.setStyleSheet(
-            f"color: {theme.ACCENT}; border: none; background: transparent; padding: 0px;"
+            f"color: {theme.ACCENT_ALT}; border: none; background: transparent; padding: 0px;"
         )
         # 입력창 고정폭 — X를 고정 위치에 핀한다 (`>` __ ... __ X + 여백).
         try:
@@ -126,6 +126,14 @@ class ActionBarWidget(QGroupBox):
         except Exception:  # noqa: BLE001, S110 — 측정 실패 시 가변 유지
             pass
         ilay.addWidget(self.url_input)
+        # X 우측 이동 — 입력 끝에서 8폭 띄운 고정 위치.
+        try:
+            _gap = self.url_input.fontMetrics().horizontalAdvance("M") * 8
+            _sp = QLabel("")
+            _sp.setFixedWidth(max(0, int(_gap)))
+            ilay.addWidget(_sp)
+        except Exception:  # noqa: BLE001, S110 — 측정 실패 시 붙임
+            pass
         ilay.addWidget(self.btn_x)
         ilay.addStretch(1)
 
