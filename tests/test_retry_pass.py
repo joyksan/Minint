@@ -76,7 +76,7 @@ class TestPromptFailover:
         assert m1.state == TaskState.FAILED
         assert m1.error_code == "bot check"
         assert m2.state == TaskState.DOWNLOADING
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "bot check" in text
 
     def test_single_fail_flips(self, win, qapp) -> None:
@@ -92,7 +92,7 @@ class TestPromptFailover:
                             False, True)
         qapp.processEvents()
         assert t.state == TaskState.FAILED
-        assert "network error" in win.console.te.toPlainText()
+        assert "network error" in "\n".join(win.console.text_lines())
 
 
 class TestImmediateFailEvent:
@@ -150,7 +150,7 @@ class TestAutoRepass:
         assert scheduled == {batch.batch_id}
         assert batch.retry_wait_until > 0
         # [U-4c3] 배치 대기는 warn 펄스로만 — 카운트다운 텍스트 없음.
-        assert "retry in" not in win.console.te.toPlainText()
+        assert "retry in" not in "\n".join(win.console.text_lines())
         assert "─" in render_batch_card(
             batch, [m1, m2])[2]
 

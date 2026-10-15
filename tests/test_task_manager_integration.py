@@ -228,14 +228,14 @@ class TestCardActionDispatch:
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
-        assert "1080p60" in win.console.te.toPlainText()
+        assert "1080p60" in "\n".join(win.console.text_lines())
 
         win.action_bar.url_input.setText(url)
         win._on_format_confirmed("399", "251")
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("399", "251")
-        doc = win.console.te.toPlainText()
+        doc = "\n".join(win.console.text_lines())
         assert "720p30" in doc
         assert "(399+251)" in doc
 
@@ -258,7 +258,7 @@ class TestCardActionDispatch:
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
-        assert "(303+249-drc)" in win.console.te.toPlainText()
+        assert "(303+249-drc)" in "\n".join(win.console.text_lines())
 
     def test_pick_move_updates_task_card_live(self, win, qapp) -> None:
         """피커 이동(_refresh_pick_spec)이 Enter 없이 1번 카드 L2를 갱신한다."""
@@ -279,7 +279,7 @@ class TestCardActionDispatch:
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
-        assert "(401+251)" in win.console.te.toPlainText()
+        assert "(401+251)" in "\n".join(win.console.text_lines())
 
         win.action_bar.url_input.setText(url)
         win.base_anim_url = url
@@ -294,7 +294,7 @@ class TestCardActionDispatch:
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
-        assert "(303+249-drc)" in win.console.te.toPlainText()
+        assert "(303+249-drc)" in "\n".join(win.console.text_lines())
 
     def test_task_click_handler_installed(self, win) -> None:
         assert win.te_concise.task_click_handler == win._on_task_card_click
@@ -546,7 +546,7 @@ class TestBatchStartAndFinish:
         assert tasks[1].state == TaskState.DOWNLOADING
         assert tasks[1].progress_pct == 32.0
         # [U-4c3] 배치 pct 텍스트 없음 — 진행 중 헤드(╸)와 16% 채움으로 확인.
-        _doc = win.console.te.toPlainText()
+        _doc = "\n".join(win.console.text_lines())
         assert "╸" in _doc and "16%" not in _doc
 
 
@@ -758,7 +758,7 @@ class TestAnalyzeErrorCard:
         qapp.processEvents()
 
         assert not [t for t in win.task_manager.list_tasks() if t.url == target_url]
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert err.summary() in text
         assert "AnalysisError(" not in text
         assert "ErrorCode" not in text
@@ -792,7 +792,7 @@ class TestAnalyzeErrorCard:
             (t.selected_v_id, t.selected_a_id) == ("399", "251") for t in tasks
         )
         # 배치 L2는 카운트+제목 고정 — 포맷은 다운로드 시 _picked_format으로 탄다
-        assert "▪ 1/2 · fin 0 fail 0" in win.console.te.toPlainText()
+        assert "▪ 1/2 · fin 0 fail 0" in "\n".join(win.console.text_lines())
 
     def test_empty_url_task_never_matches(self, win, qapp) -> None:
         from minint.core.task_model import DownloadTask, TaskState
@@ -864,7 +864,7 @@ class TestAnalyzeErrorCard:
         qapp.processEvents()
 
         assert t.title == "뒤늦은제목"
-        assert "뒤늦은제목" in win.console.te.toPlainText()
+        assert "뒤늦은제목" in "\n".join(win.console.text_lines())
 
     def test_repeated_failure_shows_card_once_no_tui_line(self, win, qapp) -> None:
         """반복 실패는 bare 1줄로 — 카드 시드 없음, TUI 중복줄 없음."""
@@ -894,7 +894,7 @@ class TestAnalyzeErrorCard:
         assert not task  # (a) 처분 — 반복 실패도 회수, FAILED 잔류 없음
         assert not [e for e in win.console._buffer
                     if str(e.get("component_id") or "").startswith("analfail_")]
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "unavailable (check logs (F12))" in text
         assert text.count("unavailable (check logs (F12))") == 1
 

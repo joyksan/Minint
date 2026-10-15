@@ -223,11 +223,11 @@ class TestAnalyzeMarksGated:
         t.pot_wait = True
         seed_task_card(win.console, t)
         qapp.processEvents()
-        doc = win.console.te.toPlainText()
+        doc = "\n".join(win.console.text_lines())
         assert "probing server..." in doc
         win._on_pot_finished(True, "ok")
         qapp.processEvents()
         assert t.pot_wait is False
-        doc = win.console.te.toPlainText()
+        doc = "\n".join(win.console.text_lines())
         assert "probing server..." not in doc
         assert "· ready · [Rd78fHWs1j8]" in doc

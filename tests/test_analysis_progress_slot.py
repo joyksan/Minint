@@ -139,18 +139,18 @@ class TestZombieTick:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "8/9" in win.console.te.toPlainText()
+            assert "8/9" in "\n".join(win.console.text_lines())
             # 성공 — 슬롯 제거 (on_analyze_success 경로와 동일 순서).
             win.ctrl._set_analyzing(False)
             win._clear_analysis_progress_slot()
             qapp.processEvents()
-            assert "8/9" not in win.console.te.toPlainText()
+            assert "8/9" not in "\n".join(win.console.text_lines())
             # 결과보다 늦게 도착한 좀비 틱 — 부활 금지.
             win._render_concise(self._tick("(9/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "9/9" not in win.console.te.toPlainText()
+            assert "9/9" not in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -167,7 +167,7 @@ class TestZombieTick:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "3/9" in win.console.te.toPlainText()
+            assert "3/9" in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -215,7 +215,7 @@ class TestPickStatusCleanup:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert "analyzing" in text
             assert text.count("analyzing") == 1
         finally:
@@ -236,14 +236,14 @@ class TestPickStatusCleanup:
         raw_mod.flush(timeout=2.0)
         QTest.qWait(100)
         qapp.processEvents()
-        assert "analyzing formats" in win.console.te.toPlainText()
+        assert "analyzing formats" in "\n".join(win.console.text_lines())
         try:
             win.on_analyze_error(log_error.AnalysisError(
                 log_error.ErrorCode.UNAVAILABLE, "gone"))
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            assert "analyzing formats" not in win.console.te.toPlainText()
+            assert "analyzing formats" not in "\n".join(win.console.text_lines())
         finally:
             win._close_pick()
 
@@ -258,7 +258,7 @@ class TestPickStatusCleanup:
         raw_mod.flush(timeout=2.0)
         QTest.qWait(100)
         qapp.processEvents()
-        assert "analyzing formats" in win.console.te.toPlainText()
+        assert "analyzing formats" in "\n".join(win.console.text_lines())
         win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
         win.action_bar._analyze_timer.stop()
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
@@ -271,7 +271,7 @@ class TestPickStatusCleanup:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            text = win.console.te.toPlainText()
+            text = "\n".join(win.console.text_lines())
             assert text.count("analyzing") == 1
         finally:
             win.ctrl._set_analyzing(False)

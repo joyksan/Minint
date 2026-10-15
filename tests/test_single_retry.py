@@ -57,7 +57,7 @@ def test_single_schedules_countdown_not_red(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert t.retry_wait_until > _time.monotonic()
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "retry in" in text
         assert "attempt 1/3" in text
         assert "DL FAILED" not in text
@@ -75,7 +75,7 @@ def test_single_exhausted_goes_red(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert t.retry_wait_until <= 0
-        assert "DL FAILED" in win.console.te.toPlainText()
+        assert "DL FAILED" in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
 
@@ -89,7 +89,7 @@ def test_single_non_retryable_goes_red(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert t.retry_wait_until <= 0
-        assert "DL FAILED" in win.console.te.toPlainText()
+        assert "DL FAILED" in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
 
@@ -126,7 +126,7 @@ def test_single_cancel_restores_red(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         assert t.retry_wait_until <= 0
-        assert "DL FAILED" in win.console.te.toPlainText()
+        assert "DL FAILED" in "\n".join(win.console.text_lines())
     finally:
         _close_win(qapp, win)
 

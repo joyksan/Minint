@@ -1313,6 +1313,9 @@ class TestYtdlpBinaryRunnerContract:
         import json
         import sys
 
+        from minint.infra.ytdlp import inprocess as _inproc
+
+        _inproc.reset_cache()
         monkeypatch.setitem(sys.modules, "yt_dlp", None)
         calls = []
         monkeypatch.setattr(

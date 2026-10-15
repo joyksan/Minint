@@ -140,7 +140,7 @@ def test_start_enrich_applies_and_refreshes(qapp, monkeypatch):
         qapp.processEvents()
         assert batch.entries[0].get("duration") == 60
         assert batch.batch_id not in win._txt_enrich_active
-        text = win.console.te.toPlainText()
+        text = "\n".join(win.console.text_lines())
         assert "1m" in text or "60" in text or "f.txt" in text
     finally:
         _close_win(qapp, win)
@@ -154,14 +154,14 @@ def test_guard_drops_inactive_txt_slot(qapp):
     try:
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
-        before = win.console.te.document().blockCount()
+        before = win.console.view.model().rowCount()
         win._render_concise(
             LogEvent(stage="ANAL", status="RUN", scope="YT",
                      msg="loading... · (1/2)",
                      component_id="txt-progress#gone", is_progress=True),
             False, False)
         qapp.processEvents()
-        assert win.console.te.document().blockCount() == before
+        assert win.console.view.model().rowCount() == before
     finally:
         _close_win(qapp, win)
 
