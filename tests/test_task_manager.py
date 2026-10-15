@@ -642,3 +642,22 @@ def test_act_start_analyzed_uses_toggle_not_force():
     )
     _act_start(win, task, "t8")
     assert calls == ["https://youtu.be/x", "toggle"]
+
+
+def test_intact_check_gates_archive_skip(tmp_path):
+    """재생▶ 스킵은 온전품만 — 삭제·조각·0바이트는 통과."""
+    from types import SimpleNamespace
+
+    from minint.ui.card_action_coordinator import _intact_on_disk
+
+    url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+    win = SimpleNamespace(cfg={"download_path": str(tmp_path)})
+    assert _intact_on_disk(win, url) is False  # 빈 폴더
+    (tmp_path / "title [Rd78fHWs1j8].mp4.part").write_bytes(b"x" * 10)
+    assert _intact_on_disk(win, url) is False  # 조각 제외
+    (tmp_path / "title [Rd78fHWs1j8].mp4").write_bytes(b"")
+    assert _intact_on_disk(win, url) is False  # 0바이트 제외
+    (tmp_path / "title [Rd78fHWs1j8].mp4").write_bytes(b"x" * 10)
+    assert _intact_on_disk(win, url) is True  # 온전품
+    win_nocfg = SimpleNamespace(cfg={})
+    assert _intact_on_disk(win_nocfg, url) is True  # 판정불가→스킵 유지

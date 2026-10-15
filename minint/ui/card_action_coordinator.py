@@ -23,6 +23,44 @@ def handle_card_action(win: Any, action: str, task_id: str) -> None:
     fn(win, task, task_id)
 
 
+def _intact_on_disk(win: Any, url: str) -> bool:
+    """온전품 디스크 확인 — `[vid]` 포함·0바이트 초과·조각 제외.
+
+    판정 실패 시 True (기존 스킵 계약 유지 — 의혹은 yt-dlp 최종 판정).
+    재생▶ 스킵은 온전품만, 결함·삭제분은 통과가 원칙이나, 폴더·ID를
+    모르면 네트워크 절약 쪽으로 둔다.
+    """
+    try:
+        import os
+        import re
+
+        from minint.core.url_normalizer import youtube_video_id
+
+        vid = str(youtube_video_id(url or "") or "")
+        if not vid:
+            return True
+        folder = str((getattr(win, "cfg", None) or {}).get("download_path") or "")
+        if not folder or not os.path.isdir(folder):
+            return True
+        tag = f"[{vid}]"
+        for name in os.listdir(folder):
+            try:
+                if tag not in name:
+                    continue
+                if name.endswith((".part", ".ytdl", ".temp")):
+                    continue
+                if re.search(r"\.f\d+\.", name):
+                    continue
+                path = os.path.join(folder, name)
+                if os.path.isfile(path) and os.path.getsize(path) > 0:
+                    return True
+            except OSError:  # 항목 실패 무시
+                continue
+        return False
+    except Exception:  # noqa: BLE001 — 판정 실패 시 스킵 유지
+        return True
+
+
 def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
     """[Seam G-CARD] URL 목록 TaskManager 등록 — 중복/아카이브/메타 동기화."""
     from minint.core.task_model import (
@@ -87,11 +125,16 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
             continue
 
         # [안1] 아카이브 적중 — 과거 완료분은 카드 없이 스킵 (중복방지 겸용).
+        # 단 온전한 파일이 디스크에 있을 때만 — 삭제·결함이면 통과시켜
+        # yt-dlp 최종 판정(재수급·이어받기)에 맡긴다. 재생▶은 온전품만
+        # 건너뛴다 (R 강제 경로와 동일 계약).
         try:
             from minint.core.download_archive import get_archive
 
             _archived = get_archive().check(u_clean)
         except Exception:  # noqa: BLE001 — 조회 실패 시 정상 enqueue
+            _archived = False
+        if _archived and not _intact_on_disk(win, u_clean):
             _archived = False
         if _archived:
             try:
