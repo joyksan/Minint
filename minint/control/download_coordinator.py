@@ -221,6 +221,32 @@ class DownloadCoordinator:
                 )
             except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
                 pass
+        # [카드 우선] 타깃 전원이 카드 보유면 기동하지 않는다 — 카드 `>`
+        # (단일) / 배치 액션이 유일 기동점. 헤더는 입력·분석 진입까지만.
+        try:
+            from minint.ui.task_card_console import (
+                _batch_root,
+                _card_root,
+                _ledger,
+            )
+
+            _have = _tasks_for_urls(win, targets)
+            _urls = [getattr(x, "url", x) for x in (targets or [])]
+            if _urls and _have and len(_have) >= len(_urls):
+                def _rooted(t) -> bool:
+                    try:
+                        _b = win.task_manager.batch_of_task(t.task_id)
+                    except Exception:  # noqa: BLE001 — 조회 실패 시 단독 취급
+                        _b = None
+                    if _b is not None:
+                        return _batch_root(_b.batch_id) in _led
+                    return _card_root(t.task_id) in _led
+
+                _led = _ledger(win.console)
+                if all(_rooted(t) for t in _have):
+                    return
+        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 종전 경로
+            pass
         win._start_download(targets, *win._start_ids_for(targets))
 
     def _start_download(self, targets, v_id, a_id) -> None:

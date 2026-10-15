@@ -666,3 +666,46 @@ def test_intact_check_gates_archive_skip(tmp_path):
     assert _intact_on_disk(win, url) is True  # 온전품
     win_nocfg = SimpleNamespace(cfg={})
     assert _intact_on_disk(win_nocfg, url) is True  # 판정불가→스킵 유지
+
+
+def test_toggle_skips_download_for_carded_targets(qapp):
+    """헤더 토글 — 카드 보유 타깃은 기동 안 함 (카드 `>`가 유일)."""
+    from types import SimpleNamespace
+
+    from minint.control.download_coordinator import DownloadCoordinator
+    from minint.control.gate_state import AppState
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.log_console import ConciseLogConsole
+    from minint.ui.task_card_console import seed_task_card
+
+    url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+    tm = TaskManager(max_concurrent=1)
+    task = DownloadTask(url=url, task_id="tcard", resolution="1080p60")
+    task.state = TaskState.READY
+    tm.add_task(task)
+    console = ConciseLogConsole()
+    seed_task_card(console, task)
+    started = []
+    win = SimpleNamespace(
+        task_manager=tm, console=console, cfg={"remove_duplicates": False},
+        extracted_data={}, _analysis_failed=False,
+        get_current_app_state=lambda: AppState.IDLE,
+        _preflight_deps_check=lambda: True,
+        _confirmed_entry_targets=lambda: None,
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(text=lambda: url)),
+        _split_batch_lines=lambda raw: [raw],
+        _pick_ctrl=SimpleNamespace(_split_batch_lines=lambda raw: [raw]),
+        _batch_for_source_url=lambda u: None,
+        enqueue_urls_to_task_manager=lambda urls: [],
+        _is_url_analyzed=lambda u: True,
+        _pending_download=None,
+        _start_ids_for=lambda targets: ("auto", "auto"),
+        _start_download=lambda *a: started.append(a),
+        update_ui_state=lambda: None,
+    )
+    coord = DownloadCoordinator.__new__(DownloadCoordinator)
+    coord.win = win
+    coord.toggle_download()
+    assert started == []
