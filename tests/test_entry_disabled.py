@@ -169,3 +169,38 @@ def test_entry_title_id_only():
          "url": "https://chzzk.naver.com/live/abcdef1234567890abcdef12"}
     ) == "https://chzzk.naver.com/live/abcdef1234567890abcdef12"
     assert _entry_title({}) == ""
+
+
+def test_have_on_disk_predicate(tmp_path, monkeypatch):
+    """HAVE — 아카이브 적중 + 온전품일 때만 True."""
+    from types import SimpleNamespace
+
+    import minint.core.download_archive as mod
+    from minint.core.download_archive import DownloadArchive
+    from minint.ui.pick_controller import _entry_have_on_disk
+
+    url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
+    arch = DownloadArchive(tmp_path / "a.db")
+    monkeypatch.setattr(mod, "_default", arch)
+    d = tmp_path / "dl"
+    d.mkdir()
+    win = SimpleNamespace(cfg={"download_path": str(d)})
+    try:
+        assert _entry_have_on_disk(win, url) is False  # 미기록
+        arch.record(url)
+        assert _entry_have_on_disk(win, url) is False  # 파일 없음
+        (d / "t [Rd78fHWs1j8].mp4").write_bytes(b"x" * 8)
+        assert _entry_have_on_disk(win, url) is True  # 온전품
+        assert _entry_have_on_disk(win, "") is False
+    finally:
+        arch.close()
+
+
+def test_have_badge_renders(tmp_path):
+    """HAVE 뱃지가 행에 찍힌다 (최소 표시)."""
+    from minint.core.media_tables import format_entry_table
+
+    entries = [{"title": "A", "kind": "video", "duration": 60,
+                "url": "https://youtu.be/a1", "badges": ["HAVE"]}]
+    lines, _, spans = format_entry_table(entries)
+    assert "[HAVE]" in lines[4]

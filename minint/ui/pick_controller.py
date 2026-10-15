@@ -54,6 +54,22 @@ def _entry_title(e: dict) -> str:
         return ""
 
 
+def _entry_have_on_disk(win, url) -> bool:
+    """스킵 예정 — 아카이브 적중 + 온전품 (HAVE 뱃지·미체크용)."""
+    try:
+        from minint.core.download_archive import get_archive
+        from minint.ui.card_action_coordinator import _intact_on_disk
+
+        u = str(url or "").strip()
+        if not u:
+            return False
+        if not get_archive().check(u):
+            return False
+        return bool(_intact_on_disk(win, u))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 보유 아님
+        return False
+
+
 def _entry_gate_badges(e: dict) -> list:
     """게이트 뱃지 — MEMBERSHIP·ADULT. 활성 유지 (받을 길 있음).
 
@@ -693,11 +709,16 @@ class PickController:
                           if isinstance(v.get("duration"), (int, float))]
                     dur = int(sum(ds)) if ds else None
                 cnt = len(mem) or None
+            _have = _entry_have_on_disk(self.win, e.get("url"))
+            _badges = _entry_gate_badges(e)
+            if _have and "HAVE" not in _badges:
+                _badges = list(_badges) + ["HAVE"]
             built.append({"title": _entry_title(e),
                           "kind": kind,
                           "duration": dur, "url": e.get("url"),
                           "count": cnt,
-                          "badges": _entry_gate_badges(e),
+                          "badges": _badges,
+                          "have": _have,
                           "disabled": _entry_is_disabled(e)})
         entries = built
         if not entries:
@@ -736,6 +757,21 @@ class PickController:
         except Exception:  # noqa: BLE001 — 매핑 실패 시 전체선택
             _checked = None
         ctrl = EntryPickerController(entries, checked=_checked)
+        # [HAVE] 보유분은 미체크 기본 (활성화 가능) + 빈 미니바 선시.
+        # 소유 배치 확정분이 있으면 그 선택이 우선 (위 _checked).
+        if _checked is None:
+            try:
+                _have_idx = {i for i, e in enumerate(entries)
+                             if isinstance(e, dict) and e.get("have")}
+                if _have_idx:
+                    ctrl._checked = set(getattr(ctrl, "_checked", set())) - _have_idx
+            except Exception:  # noqa: BLE001, S110 — 실패 시 전체선택 유지
+                pass
+        try:
+            ctrl._progress = {str((e or {}).get("url") or ""): (0.0, "")
+                             for e in entries if (e or {}).get("url")}
+        except Exception:  # noqa: BLE001, S110 — 실패 시 컬럼 없음
+            pass
         try:
             ctrl._expanded = dict(expanded)
         except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
