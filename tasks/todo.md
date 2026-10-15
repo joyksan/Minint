@@ -106,8 +106,9 @@
     카드 섹션과 항상 1줄 분리. heal 종료 시 소멸 (2행으로 복귀).
   - 히트박스: 하이라이팅(전경色)은 그대로, 클릭 zone만 폰트박스 단위로 확대 (2026-10-14 합의).
   - 에러 원문 id 스트립 금지 — L3 `[id]`와 중복돼도 원문 보존 (2026-10-14 합의).
-- [ ] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지.
-  - G-CARD 잔량 편입: `_on_task_card_click`·`_clear_task_hover`·`_on_task_hover` 대체·삭제 (이동 없음).
+- [x] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지 (`19780fbf`+`68f7b1fe`).
+  - `pick_hover_pointer` → `row_interact` · 구 `GridTextEdit` 위젯 삭제 (209줄, 모델 클릭 E2E로 전환).
+  - G-CARD 잔량 해소: win 클릭/호버 3종은 모델 zone 경로로 대체 완료 (이동 없음).
 - [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
 - [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
 - [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
