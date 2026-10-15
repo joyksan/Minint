@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
+from types import SimpleNamespace
 
 from minint.control.task_manager import TaskManager
 from minint.core.task_model import DownloadTask, TaskState
@@ -623,3 +624,21 @@ def test_act_retry_analyzed_stays_in_card(qapp):
     )
     _act_start_retry(win, task, "t9")
     assert calls == [("t9", True)]
+
+
+def test_act_start_analyzed_uses_toggle_not_force():
+    """▶(분석済み) — 강제 없이 토글 정상 경로 (중복이면 스킵)."""
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.card_action_coordinator import _act_start
+
+    task = DownloadTask(url="https://youtu.be/x", task_id="t8",
+                        resolution="1080p60")
+    task.state = TaskState.READY
+    calls = []
+    win = SimpleNamespace(
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(setText=lambda v: calls.append(v))),
+        toggle_download=lambda: calls.append("toggle"),
+    )
+    _act_start(win, task, "t8")
+    assert calls == ["https://youtu.be/x", "toggle"]

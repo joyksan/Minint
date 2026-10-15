@@ -235,6 +235,18 @@ def clear_finished(win: Any) -> int:
     return n
 
 
+def _act_start(win, task, task_id) -> None:
+    # 재생 — 입력+토글 정상 경로 (중복이면 스킵).
+    try:
+        win.action_bar.url_input.setText(task.url)
+    except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
+        pass
+    try:
+        win.toggle_download()
+    except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+        pass
+
+
 def _act_start_retry(win, task, task_id) -> None:
     # 분석済み면 같은 카드에서 다시 받는다 (덮어쓰기, 스킵 우회).
     # 미분석이면 입력+토글 체이닝 (종전 경로).
@@ -428,7 +440,7 @@ def _act_save(win, task, task_id) -> None:
 
 
 _CARD_ACTIONS = {
-    "start": _act_start_retry,
+    "start": _act_start,
     "retry": _act_start_retry,
     "pause": _act_pause,
     "abort": _act_abort,
