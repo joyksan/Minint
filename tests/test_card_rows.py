@@ -49,7 +49,7 @@ def test_l4_primary_glyph_and_zones():
     assert len(zones) == 7
     # zone이 실제 글리프를 가리킨다 (끝은 분리자 흡수분).
     for _a, s, e in zones:
-        assert l4.text[s:s + 1].strip() in (">", "R", "/", "L", "C", "O", "X", "P", "S", "E")
+        assert l4.text[s:e].strip() in (">", "R", "/", "L", "C", "O", "X", "P", "S", "E")
 
 
 def test_l4_pick_open_swaps_o_to_s():

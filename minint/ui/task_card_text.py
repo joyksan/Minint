@@ -114,8 +114,12 @@ def button_zones(state: TaskState, pick_open: bool = False) -> tuple[tuple[str, 
     actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in labels[1:]))
     zones = []
     pos = len(TUI_PREFIX)
-    for label, action in zip(labels, actions):
-        zones.append((action, pos, pos + len(label)))
+    for n, (label, action) in enumerate(zip(labels, actions)):
+        # 히트박스: 획 + 양옆 공백까지 (파이프 `|` 1칸만 중립).
+        # 하이라이트는 획에만 — spans 불변.
+        start = pos - 1 if n > 0 else pos
+        end = pos + len(label) + 1
+        zones.append((action, start, end))
         pos += len(label) + len(BUTTON_SEP)
     return tuple(zones)
 
