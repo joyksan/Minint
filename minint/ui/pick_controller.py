@@ -396,7 +396,7 @@ class PickController:
             return (
                 isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
-                == batch_line_id(batch_id, 3)
+                == batch_line_id(batch_id, 4)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
             return False
@@ -417,7 +417,7 @@ class PickController:
                 isinstance(ctrl, FormatPickerController)
                 and not isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
-                == card_line_id(task_id, 3)
+                == card_line_id(task_id, 4)
             )
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘 취급
             return False
@@ -435,7 +435,7 @@ class PickController:
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
             pass
 
-    def _pick_anchor_id(self, line: int = 3) -> str | None:
+    def _pick_anchor_id(self, line: int = 4) -> str | None:
         """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
         try:
             targets = getattr(self.win, "_pick_targets", None) or []
@@ -482,12 +482,12 @@ class PickController:
             target = self._entry_target_batch()
             if target is not None:
                 return (
-                    batch_line_id(target.batch_id, 3),
+                    batch_line_id(target.batch_id, 4),
                     batch_line_id(target.batch_id, 1),
                 )
         except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
             pass
-        anchor = self._pick_anchor_id(3)
+        anchor = self._pick_anchor_id(4)
         if anchor is None:
             return None, None
         return anchor, self._pick_anchor_id(1)

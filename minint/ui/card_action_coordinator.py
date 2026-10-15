@@ -350,7 +350,7 @@ def _recall_card(win, task, task_id) -> None:
             remove_task_card,
         )
 
-        win._close_pick_if_anchored(card_line_id(task_id, 3))
+        win._close_pick_if_anchored(card_line_id(task_id, 4))
         remove_task_card(win.console, task)
         win._remove_owned_spec_line("task", task_id)
     except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
@@ -671,7 +671,7 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
                 remove_batch_card,
             )
 
-            win._close_pick_if_anchored(batch_line_id(batch_id, 3))
+            win._close_pick_if_anchored(batch_line_id(batch_id, 4))
             remove_batch_card(win.console, batch)
         except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
             pass

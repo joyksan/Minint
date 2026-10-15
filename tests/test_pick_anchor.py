@@ -88,7 +88,7 @@ class TestInsertAfterComponent:
             qapp.processEvents()
 
             assert console.insert_after_component(
-                card_line_id("t_a", 3),
+                card_line_id("t_a", 4),
                 "PICK MARKER",
                 component_id="pick-test",
             ) is True
@@ -184,6 +184,8 @@ class TestCanonicalDedup:
         assert tasks[0].url == "https://youtu.be/aaa111BBB22"
 
     def test_archived_url_skipped(self, win, qapp, tmp_path, monkeypatch) -> None:
+        import os
+
         import minint.core.download_archive as mod
         from minint.core.download_archive import DownloadArchive
 
@@ -191,12 +193,25 @@ class TestCanonicalDedup:
         arch.record("https://youtu.be/aaa111BBB22")
         monkeypatch.setattr(mod, "_default", arch)
         try:
+            # 온전품 있을 때만 스킵.
+            folder = win.cfg.get("download_path")
+            assert folder and os.path.isdir(folder)
+            probe = os.path.join(folder, "t [aaa111BBB22].mp4")
+            with open(probe, "wb") as f:
+                f.write(b"x" * 16)
+            try:
+                tasks = win.enqueue_urls_to_task_manager(
+                    ["https://www.youtube.com/watch?v=aaa111BBB22"])
+                qapp.processEvents()
+                assert tasks == []
+                assert win.task_manager.list_tasks() == []
+            finally:
+                os.remove(probe)
+            # 파일 없으면 스킵 안 함 (재수급).
             tasks = win.enqueue_urls_to_task_manager(
                 ["https://www.youtube.com/watch?v=aaa111BBB22"])
             qapp.processEvents()
-            # 과거 완료분 — 카드 없이 스킵.
-            assert tasks == []
-            assert win.task_manager.list_tasks() == []
+            assert len(tasks) == 1
         finally:
             arch.close()
 
@@ -527,7 +542,7 @@ class TestPickTargetsSurviveOpen:
             qapp.processEvents()
             assert win._pick_targets == [ta.url]
             ctrl = win._format_picker_controller
-            assert ctrl._anchor_component_id == card_line_id(ta.task_id, 3)
+            assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
             doc = "\n".join(win.console.text_lines())
             ia = doc.index("S | X")
             im = doc.index("PICK FORMATS")
@@ -1424,7 +1439,7 @@ class TestPickerRevealFromTop:
             buf = list(win.console._buffer)
             ids = [e.get("component_id") for e in buf]
             assert ids.index("entry-picker-table") == ids.index(
-                batch_line_id(bid, 3)) + 1
+                batch_line_id(bid, 4)) + 1
             # 카드 L1이 뷰포트 맨 위, #1 행은 그 아래 화면 안에.
             rel_l1, _v, maximum = self._block_rel(
                 win, component_id=batch_line_id(bid, 1))
