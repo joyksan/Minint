@@ -571,3 +571,55 @@ def test_absorb_tick_conclusion_fails():
     assert t.state == TaskState.FAILED
     assert t.error_msg == "net down"
     assert tm.absorb_tick_conclusion("missing") is None
+
+
+def test_force_retry_finished_skipped_redownloads():
+    """명시 R — FINISHED(스킵)도 같은 카드에서 다시 받는다."""
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+
+    cfgs = []
+
+    def factory(**kw):
+        w = MockWorker(**kw)
+        cfgs.append(kw.get("cfg", {}))
+        return w
+
+    tm = TaskManager(max_concurrent=1, worker_factory=factory)
+    t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0",
+                      resolution="1080p60")
+    t0.state = TaskState.FINISHED
+    t0.skipped = True
+    tm.add_task(t0)
+    assert tm.retry_task("t0") is False  # force 없으면 거부
+    assert tm.retry_task("t0", force=True) is True
+    t = tm.get_task("t0")
+    assert t.skipped is False
+    assert cfgs and cfgs[-1].get("force_redownload") is True
+    assert t.force_redownload is False  # spawn 시 cfg로 이동 후 내림
+
+
+def test_act_retry_analyzed_stays_in_card(qapp):
+    """R(분석済み) — 토글 재진입 없이 retry_task(force)로 카드 잔류."""
+    from types import SimpleNamespace
+
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.card_action_coordinator import _act_start_retry
+
+    task = DownloadTask(url="https://youtu.be/x", task_id="t9",
+                        resolution="1080p60")
+    task.state = TaskState.FINISHED
+    calls = []
+    fake_tm = SimpleNamespace(
+        retry_task=lambda tid, force=False: calls.append((tid, force)) or True)
+    fake_console = SimpleNamespace()
+    win = SimpleNamespace(
+        task_manager=fake_tm, console=fake_console,
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(setText=lambda v: (_ for _ in ()).throw(
+                AssertionError("toggle path taken")))),
+        toggle_download=lambda: (_ for _ in ()).throw(
+            AssertionError("toggle path taken")),
+    )
+    _act_start_retry(win, task, "t9")
+    assert calls == [("t9", True)]

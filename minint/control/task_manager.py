@@ -386,16 +386,26 @@ class TaskManager(QObject):
         self._pump_queue()
         return True
 
-    def retry_task(self, task_id: str) -> bool:
-        """실패하거나 중단된 태스크를 재시도한다."""
+    def retry_task(self, task_id: str, force: bool = False) -> bool:
+        """실패하거나 중단된 태스크를 재시도한다.
+
+        force면 FINISHED(완료·스킵)도 받아 같은 카드에서 다시 받는다 —
+        아카이브·nooverwrites 스킵 우회 (명시 R 전용, 자동 재시도 무관).
+        """
         task = self._tasks.get(task_id)
-        if task is None or task.state not in (TaskState.FAILED, TaskState.ABORTED):
+        if task is None:
+            return False
+        if not force and task.state not in (TaskState.FAILED, TaskState.ABORTED):
             return False
 
         try:
             task.transition_to(TaskState.READY)
         except InvalidStateTransitionError:
             task.state = TaskState.READY
+        task.force_redownload = bool(force)
+        task.skipped = False
+        task.error_msg = ""
+        task.update_progress(0.0, "", "")
         self.task_state_changed.emit(task_id, TaskState.READY)
 
         if task_id not in self._queue:
@@ -686,6 +696,9 @@ class TaskManager(QObject):
         worker_cfg = copy.deepcopy(self._cfg)
         if task.file_path and os.path.dirname(task.file_path):
             worker_cfg["download_path"] = os.path.dirname(task.file_path)
+        if getattr(task, "force_redownload", False):
+            worker_cfg["force_redownload"] = True
+            task.force_redownload = False
 
         targets = [task.url]
         v_sel = task.selected_v_id or "auto"

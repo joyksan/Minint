@@ -181,7 +181,8 @@ def _make_ytdl_opts(ctx, fmt, url):
         # "has already been downloaded"를 내면 브리지가 skip 줄을 발행하고,
         # _download_vod가 바이트 수신 없음을 확인해 "skip"으로 마감한다.
         # 부분(.part) 재개·재시도에는 영향 없다.
-        "nooverwrites": True,
+        # 명시 R 재시도(force_redownload)는 덮어쓴다.
+        "nooverwrites": not bool(ctx.cfg.get("force_redownload", False)),
         "retries": ctx.cfg.get("retries", 10),
         "fragment_retries": ctx.cfg.get("fragment_retries", 10),
         "concurrent_fragment_downloads": _concurrent_fragments(ctx.cfg),

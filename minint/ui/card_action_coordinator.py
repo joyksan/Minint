@@ -236,6 +236,23 @@ def clear_finished(win: Any) -> int:
 
 
 def _act_start_retry(win, task, task_id) -> None:
+    # 분석済み면 같은 카드에서 다시 받는다 (덮어쓰기, 스킵 우회).
+    # 미분석이면 입력+토글 체이닝 (종전 경로).
+    try:
+        analyzed = bool(getattr(task, "resolution", None)
+                        or getattr(task, "selected_v_id", None))
+        retry_ok = (analyzed and hasattr(win, "task_manager")
+                    and win.task_manager.retry_task(task_id, force=True))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 종전 경로
+        retry_ok = False
+    if retry_ok:
+        try:
+            from minint.ui.task_card_console import refresh_task_card
+
+            refresh_task_card(win.console, task)
+        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+            pass
+        return
     # 입력에 URL을 걸고 토글 — 미분석이면 분석 체이닝, 분석済み면 시작.
     try:
         win.action_bar.url_input.setText(task.url)

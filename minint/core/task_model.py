@@ -171,6 +171,9 @@ class DownloadTask:
     selected_a_id: str | None = None
     # 스킵 확정 ( avalready/중복·게이트 등) — FINISHED와 함께, tails 집계용
     skipped: bool = False
+    # 명시 R 재시도 — 아카이브·nooverwrites 스킵을 우회하고 덮어쓴다.
+    # _spawn_worker가 cfg로 옮긴 뒤 내린다 (자동 재시도는 영향 없음).
+    force_redownload: bool = False
     # 실패 원인 코드 (ErrorCode.value) — L3 원인 표시용
     error_code: str = ""
     # 단독 자동 재시도 — 배치 retry_wait_until/retry_pass와 동일 계약.

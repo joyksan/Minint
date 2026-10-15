@@ -69,3 +69,20 @@ def test_format_sort_pins_lang_first():
         logger=None, v_sel="auto", a_sel="auto")
 
     assert _make_ytdl_opts(ctx, {}, "https://youtu.be/x")["format_sort"] == ["lang"]
+
+
+def test_force_redownload_lifts_nooverwrites():
+    """명시 R — force 시 nooverwrites 해제 (덮어쓰기)."""
+    from types import SimpleNamespace
+
+    from minint.pipeline.target_downloader.options import _make_ytdl_opts
+
+    def _ctx(force):
+        return SimpleNamespace(
+            cfg={"download_path": "/tmp", "audio_only": False,
+                 "max_video_res": "none", "retries": 1, "fragment_retries": 1,
+                 "concurrent_fragments": 1, "force_redownload": force},
+            logger=None, v_sel="auto", a_sel="auto")
+
+    assert _make_ytdl_opts(_ctx(False), {}, "https://youtu.be/x")["nooverwrites"] is True
+    assert _make_ytdl_opts(_ctx(True), {}, "https://youtu.be/x")["nooverwrites"] is False
