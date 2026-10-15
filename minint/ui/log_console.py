@@ -11,9 +11,6 @@ from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
     TUI_COLUMN_GAP,
     TUI_HEADER_CHARS,
 )
-from minint.ui.log_grid_view import (
-    GridTextEdit,  # noqa: F401 — 구 import 경로 유지
-)
 from minint.ui.log_render import (
     _line_segments,  # noqa: F401 — 상동
     _log_line_segments,  # noqa: F401 — 상동

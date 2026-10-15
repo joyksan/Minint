@@ -56,7 +56,6 @@ def test_render_concise_does_not_duplicate_line():
         lines = None
 
         def __init__(self):
-            from minint.ui.log_console import GridTextEdit  # noqa
             self.captured = []
 
     t = T()

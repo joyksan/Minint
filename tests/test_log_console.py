@@ -129,21 +129,34 @@ class TestResizeBudgetPath:
 
 
 def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
-    """클릭은 블록 userData 원자 참조로 경로를 조회한다 (B2)."""
-    from PySide6.QtGui import QTextCursor
+    """행 media_ref 클릭 → log_clicked 방출 (B2, 모델 경로)."""
+    from PySide6.QtTest import QTest
 
-    from minint.ui.log_console import GridTextEdit, _MediaRef
+    from minint.ui.log_console import ConciseLogConsole
 
-    te = GridTextEdit()
-    te.setPlainText("Test Video Title.mp4 (10.5 MB)\n")
-    cursor = te.textCursor()
-    cursor.movePosition(QTextCursor.MoveOperation.Start)
-    cursor.block().setUserData(_MediaRef("C:/Downloads/Test Video Title.mp4"))
+    console = ConciseLogConsole()
+    view = console.view
+    view.resize(1600, 900)
+    view.show()
+    qapp.processEvents()
+    console.append("Test Video Title.mp4 (10.5 MB)",
+                   media_ref="C:/Downloads/Test Video Title.mp4")
+    console.append("plain line")
+    qapp.processEvents()
+    got = []
+    view.log_clicked.connect(got.append)
+    m = view.model()
+    idx = m.index(0, 0)
+    view.scrollTo(idx)
+    qapp.processEvents()
+    from PySide6.QtCore import Qt
 
-    block = te.document().firstBlock()
-    assert te._extract_target_path(block) == "C:/Downloads/Test Video Title.mp4"
-    # userData 없는 블록은 None — 렌더 텍스트 부분일치 오매칭 폐지.
-    assert te._extract_target_path(te.document().lastBlock()) is None
+    rect = view.visualRect(idx)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton,
+                     pos=rect.center())
+    qapp.processEvents()
+    assert got == ["C:/Downloads/Test Video Title.mp4"]
+    view.hide()
 
 def test_dead_string_branches_render_neutral():
     """R4: 사망 분기(`[v]`, `| 용량:`) 삭제 — 발행자 0건, 중립 폴백."""

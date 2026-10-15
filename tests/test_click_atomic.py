@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+from PySide6.QtCore import Qt
+
 
 def test_continuation_keeps_leading_spaces(qapp):
     """35공백 실내용이 절삭 없이 보존된다 (A-F6)."""
@@ -26,24 +28,58 @@ def test_multiline_continuation_blocks(qapp):
     assert lines[-2:] == ["first", "second"], lines
 
 
-def test_click_resolves_media_ref_atomically():
-    """블록 userData 경로를 그대로 반환한다 (A-F3)."""
-    from minint.ui.log_console import GridTextEdit, _MediaRef
+def test_click_resolves_media_ref_atomically(qapp):
+    """행 media_ref 클릭 → log_clicked이 경로 그대로 방출한다 (A-F3, 모델 경로)."""
+    from PySide6.QtTest import QTest
 
-    edit = GridTextEdit.__new__(GridTextEdit)
-    block = SimpleNamespace(
-        userData=lambda: _MediaRef("/dl/same name.mp4"),
-    )
-    assert edit._extract_target_path(block) == "/dl/same name.mp4"
+    from minint.ui.log_console import ConciseLogConsole
+
+    console = ConciseLogConsole()
+    view = console.view
+    view.resize(1600, 900)
+    view.show()
+    qapp.processEvents()
+    console.append("Test Video Title.mp4 (10.5 MB)",
+                   media_ref="/dl/same name.mp4")
+    console.append("plain line without ref")
+    qapp.processEvents()
+    got = []
+    view.log_clicked.connect(got.append)
+    m = view.model()
+    idx = m.index(0, 0)
+    view.scrollTo(idx)
+    qapp.processEvents()
+    rect = view.visualRect(idx)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    qapp.processEvents()
+    assert got == ["/dl/same name.mp4"]
+    view.hide()
 
 
-def test_click_without_ref_is_none():
-    """userData 없으면 None — 부분일치 오매칭 폐지 (A-F3)."""
-    from minint.ui.log_console import GridTextEdit
+def test_click_without_ref_is_none(qapp):
+    """media_ref 없는 행 클릭 → 무방응 (부분일치 오매칭 폐지, A-F3)."""
+    from PySide6.QtTest import QTest
 
-    edit = GridTextEdit.__new__(GridTextEdit)
-    block = SimpleNamespace(userData=lambda: None)
-    assert edit._extract_target_path(block) is None
+    from minint.ui.log_console import ConciseLogConsole
+
+    console = ConciseLogConsole()
+    view = console.view
+    view.resize(1600, 900)
+    view.show()
+    qapp.processEvents()
+    console.append("plain line without ref")
+    qapp.processEvents()
+    got = []
+    view.log_clicked.connect(got.append)
+    m = view.model()
+    idx = m.index(0, 0)
+    view.scrollTo(idx)
+    qapp.processEvents()
+    rect = view.visualRect(idx)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    qapp.processEvents()
+    assert got == []
+    view.hide()
 
 
 def test_set_content_applies_uniform_format(qapp):
