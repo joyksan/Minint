@@ -66,6 +66,7 @@ from minint.ui.dialogs import (
     VerboseLogWindow,
 )
 from minint.ui.enrich_controller import EnrichController, _stale_enrich_rows
+from minint.ui.log_journal import LogJournal
 from minint.ui.pick_controller import PickController
 
 try:
@@ -912,7 +913,8 @@ class MainWindow(QMainWindow):
         self.te_concise.task_click_handler = self._on_task_card_click
         # [TaskCard] 호버 하이라이트 — 클릭 판정 재사용
         self.te_concise.task_hover_handler = self._on_task_hover
-        self.console = log_console.ConciseLogConsole(self.te_concise)
+        self.console = log_console.ConciseLogConsole(
+            self.te_concise, journal=LogJournal())
 
         clay.addWidget(self.te_concise, 1)
         main_layout.addWidget(self.console_group, stretch=1)
