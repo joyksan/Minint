@@ -1898,13 +1898,6 @@ class MainWindow(QMainWindow):
                 self.pick_txt()
             event.accept()
             return
-        if key == Qt.Key.Key_F5:
-            # [일시중지] 실행 중 VOD만 멈추고 .part는 남긴다.
-            # 라이브는 abort로 우회한다. 그 외 상태에선 조용히 무시.
-            self.pause_download()
-            event.accept()
-            return
-
         # PICKING 상태에서 포맷 선택 컨트롤러로 키 라우팅
         state = self.get_current_app_state()
         if state == AppState.PICKING:
