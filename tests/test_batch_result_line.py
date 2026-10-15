@@ -151,10 +151,9 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
     """
     from minint.foundation.diagnostics.log_event import LogEvent
     from minint.ui import log_mirror as lm
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
 
-    te = GridTextEdit()
-    console = ConciseLogConsole(te)
+    console = ConciseLogConsole()
     fake = SimpleNamespace(console=console)
 
     def _tick(msg):

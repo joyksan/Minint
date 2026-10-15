@@ -160,9 +160,9 @@ def test_render_to_console_appends_directly_when_no_slot():
 def test_remove_component_deletes_entry_for_dynamic_position():
     """husk 제거 — 다음 표가 옛 자리에 튀어나오지 않고 끝에서 새로 난다."""
     _ensure_qapp()
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
 
-    console = ConciseLogConsole(GridTextEdit())
+    console = ConciseLogConsole()
     console.append("old line", False, False, None, True, component_id="format-picker-table")
     assert console.remove_component("format-picker-table") is True
     assert all(

@@ -367,7 +367,7 @@ def test_close_then_new_batch_bar_does_not_stick(qapp):
     def _text(win):
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        return win.te_concise.toPlainText()
+        return "\n".join(win.console.text_lines())
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -408,7 +408,7 @@ def _vod_data():
 
 
 def _texts(win):
-    return win.te_concise.toPlainText().split("\n")
+    return win.console.text_lines()
 
 
 def test_reanalysis_after_cancel_keeps_boundary(qapp):
