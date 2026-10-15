@@ -844,13 +844,13 @@ class MainWindow(QMainWindow):
         self._update_path_label()
         hlay.addWidget(self.path_label, 1)
 
-        # [L-dot] k:v 토큰 + 딤 닷 (공백 없음) — F1:Path·F2:Open·F3:Set·F4:.txt·F12:Log.
+        # [L-dot] k:v 토큰 + `·` (공백 없음) — F1:Path·F2:Open·F3:Set·F4:.txt·F12:Log.
         # 버튼 패딩도 걷어 토큰을 붙인다. hover·툴팁은 tui-tag 그대로.
-        _dot = '<font color="#555555">·</font>'
-        self.btn_change = _tui_tag("F1:Path" + _dot, "Download folder (F1)", self.change_folder)
+        # (QPushButton 리치는 `<` 시작만 인식 — 플레인 텍스트로 통일.)
+        self.btn_change = _tui_tag("F1:Path·", "Download folder (F1)", self.change_folder)
         self.btn_change.setObjectName("btn_change")
         self.btn_open = _tui_tag(
-            "F2:Open" + _dot,
+            "F2:Open·",
             "Open download folder (F2)",
             lambda: _open_windows_explorer(self.cfg["download_path"]),
         )
@@ -858,11 +858,11 @@ class MainWindow(QMainWindow):
         hlay.setSpacing(0)
 
         # [U-4d] F키 순서 정렬 — F12가 꼬다리.
-        self.btn_settings = _tui_tag("F3:Set" + _dot, "Open settings (F3)", self.open_settings)
+        self.btn_settings = _tui_tag("F3:Set·", "Open settings (F3)", self.open_settings)
         self.btn_settings.setObjectName("btn_settings")
         self.btn_full_log = _tui_tag("F12:Log", "Toggle full log window (F12)", self.toggle_verbose_log)
         self.btn_full_log.setObjectName("btn_full_log")
-        self.btn_txt = _tui_tag("F4:.txt" + _dot, "Load URL list from TXT (F4)",
+        self.btn_txt = _tui_tag("F4:.txt·", "Load URL list from TXT (F4)",
                                 self.pick_txt)
         self.btn_txt.setObjectName("btn_txt")
         for _b in (self.btn_change, self.btn_open, self.btn_settings,
