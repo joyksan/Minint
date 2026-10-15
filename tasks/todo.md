@@ -109,7 +109,10 @@
 - [x] **Y-3** 클릭 zone → 모델 role 이식 + grid 오버레이 viewport 페인트 유지 (`19780fbf`+`68f7b1fe`).
   - `pick_hover_pointer` → `row_interact` · 구 `GridTextEdit` 위젯 삭제 (209줄, 모델 클릭 E2E로 전환).
   - G-CARD 잔량 해소: win 클릭/호버 3종은 모델 zone 경로로 대체 완료 (이동 없음).
-- [ ] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (reflow·strip·padding·userData·_matched 스캔 삭제).
+- [x] **Y-4** 틱 `dataChanged` 전환 + 旧 경로 절단 (154 passed).
+  - 틱은 이미 `update_row`→`dataChanged` (Y-2c4에서 달성, 전환 작업 없음).
+  - 절단: `log_buffer.py` 삭제 (307줄, 참조 0) · `finalize_concise_progress` 삭제 (상시 False).
+  - 유지(편차): `reflow()`/`on_resize()` noop — 계약 테스트가 모델-신선도 불변식으로 고정 중, 삭제 시 6건 churn이라 존치.
 - [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
 - [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
 
