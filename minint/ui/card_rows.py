@@ -26,14 +26,11 @@ from minint.ui.task_card_text import (
     _button_role,
     _line3,
     card_spans,
-    display_id,
     render_task_card,
 )
 from minint.ui.task_card_text import (
     _l4_labels as _canonical_l4_labels,
 )
-
-_BAR_ROLES = ("bar_filled", "bar_head", "bar_empty")
 
 
 def _l4_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
@@ -49,25 +46,11 @@ def l4_zones(task, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
 
 
 def _l3_reordered(task, pick_open: bool = False) -> tuple[str, list[tuple[str, str]]]:
-    """L3 `바 · [id] · msg` — 현 spans 재배열 (텍스트 합치 일치 보장)."""
+    """L3 `바 · pct · 상태어 · [id]` — 정본이 이미 규격이라 그대로 반환한다."""
     from minint.ui.task_card_text import _line3_spans
 
     cur_line = TUI_PREFIX + _line3(task, pick_open)
-    runs = _line3_spans(task, cur_line, pick_open)
-    tid = f"[{display_id(task)}]"
-    ti = next((i for i, (t, _r) in enumerate(runs) if t == tid), None)
-    if ti is None or ti < 1 or runs[ti - 1] != (" · ", "subtle"):
-        # 폴백 — 재배열 불가면 현행 유지.
-        return cur_line, runs
-    pre = runs[1:ti - 1]
-    bar = [r for r in pre if r[1] in _BAR_ROLES]
-    mid = [r for r in pre if r not in bar and r[0]]
-    sep = (" · ", "subtle")
-    new_runs = [(TUI_PREFIX, "value")] + bar + [sep, runs[ti]]
-    if mid:
-        new_runs += [sep] + mid
-    new_runs = [r for r in new_runs if r[0]]
-    return "".join(t for t, _r in new_runs), new_runs
+    return cur_line, _line3_spans(task, cur_line, pick_open)
 
 
 def card_to_rows(task, pick_open: bool = False,

@@ -552,7 +552,7 @@ class TestCardLines:
         l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · [k9Xm2P80aL] · ready")
+        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · ready · [k9Xm2P80aL]")
         assert l4 == f"{TUI_PREFIX}> | R | / | L | C | O | X"
 
     def test_pot_gate_l3_matrix(self) -> None:
@@ -560,9 +560,9 @@ class TestCardLines:
         from minint.ui.task_card_text import _line3
 
         t = _task(state=TaskState.READY, gated=True)
-        assert "· [k9Xm2P80aL] · ready" in _line3(t)
+        assert "· ready · [k9Xm2P80aL]" in _line3(t)
         t.pot_wait = True
-        assert "· [k9Xm2P80aL] · probing server..." in _line3(t)
+        assert "· probing server... · [k9Xm2P80aL]" in _line3(t)
         t.transition_to(TaskState.DOWNLOADING)
         assert "server running · downloading..." in _line3(t)
         assert t.pot_wait is False
@@ -603,7 +603,7 @@ class TestCardLines:
     def test_finished_card(self) -> None:
         t = _task(state=TaskState.FINISHED, file_size=14889779)
         _, _, l3, l4 = render_task_card(t)
-        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · [k9Xm2P80aL] · done (14.2 MB)")
+        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · done (14.2 MB) · [k9Xm2P80aL]")
         assert l4 == f"{TUI_PREFIX}> | R | / | L | C | O | X"
 
     def test_paused_card(self) -> None:

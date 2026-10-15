@@ -715,7 +715,7 @@ def spec_for_task(task: DownloadTask):
 
 
 def _line3(task: DownloadTask, pick_open: bool = False) -> str:
-    """3행 본문 — 바 · [id] · msg (L4 컷오버: 버튼은 L4로, 접두 없음)."""
+    """3행 본문 — 바 · pct · 상태어 · [id] · msg (L4 컷오버: 버튼은 L4로, 접두 없음)."""
     tid = f"[{display_id(task)}]"
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
@@ -727,11 +727,11 @@ def _line3(task: DownloadTask, pick_open: bool = False) -> str:
             word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
                 st, "ready"
             )
-        return f"{_log_bar(0.0, BAR_WIDTH)} · {tid} · {word}"
+        return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
     elif st == TaskState.DOWNLOADING:
         # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
         if (task.kind or "").upper() == "LIVE":
-            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · {tid} · recording"
+            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
         tail = [p for p in (_log_speed(task.speed), task.eta) if p]
@@ -745,16 +745,16 @@ def _line3(task: DownloadTask, pick_open: bool = False) -> str:
             tail = ["server running · downloading..."]
         elif not tail:
             tail = ["downloading..."]
-        return f"{bar} {_log_pct(task.progress_pct)} · {tid} · {' · '.join(tail)}"
+        return f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
     elif st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)
         word = f"done ({size})" if size else "done"
         if getattr(task, "skipped", False):
             word = "done (skipped)"
-        return f"{_log_bar(1.0, BAR_WIDTH)} · {tid} · {word}"
+        return f"{_log_bar(1.0, BAR_WIDTH)} · {word} · {tid}"
     elif st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH, head=False)
-        return f"{bar} {_log_pct(task.progress_pct)} · {tid} · paused"
+        return f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
     # [단독 재시도 대기] 빨강 즉시 금지 — 403 원인 불명이라 카운트다운 먼저.
     # 배치 재시도 줄과 동일 규격 (attempt 분모 3 = MAX_AUTO_RETRY_PASSES 2 + 초회).
     # 여기 오면 위 elif가 다 비낀 상태(FAILED/ABORTED 등)다.
