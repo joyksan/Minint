@@ -867,6 +867,11 @@ class MainWindow(QMainWindow):
         self.btn_full_log.setObjectName("btn_full_log")
         hlay.addWidget(self.btn_settings)
         hlay.addWidget(_tui_sep())
+        self.btn_txt = _tui_tag("F4 .txt", "Load URL list from TXT (F4)",
+                                self.pick_txt)
+        self.btn_txt.setObjectName("btn_txt")
+        hlay.addWidget(self.btn_txt)
+        hlay.addWidget(_tui_sep())
         hlay.addWidget(self.btn_full_log)
 
         main_layout.addWidget(self.header_group)
@@ -1750,10 +1755,10 @@ class MainWindow(QMainWindow):
         self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick, has_entry=_has_entry)
         # [ESC 문구] 표가 열려 있으면 ESC는 표 취소다 — RUNNING이어도 Cancel.
         # 라우팅(_esc_action)과 같은 순서 (표 우선). 상태머신은 그대로.
+        # X 문구는 고정이라 활성만 맞춘다.
         try:
             if self._pick_ctrl._pick_active():
-                self.action_bar.btn_esc.setEnabled(True)
-                self.action_bar.btn_esc.setText("ESC Cancel")
+                self.action_bar.btn_x.setEnabled(True)
         except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
             pass
 
@@ -1761,6 +1766,7 @@ class MainWindow(QMainWindow):
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == AppState.IDLE)
         self.btn_settings.setEnabled(True)
+        self.btn_txt.setEnabled(state == AppState.IDLE)
 
         # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
@@ -1862,9 +1868,7 @@ class MainWindow(QMainWindow):
             event.accept()
             return
         if key == Qt.Key.Key_F4:
-            action_bar = getattr(self, "action_bar", None)
-            btn_txt = getattr(action_bar, "btn_txt", None) if action_bar else None
-            if btn_txt and btn_txt.isEnabled():
+            if getattr(self, "btn_txt", None) and self.btn_txt.isEnabled():
                 self.pick_txt()
             event.accept()
             return

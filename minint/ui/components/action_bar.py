@@ -8,7 +8,6 @@ import re
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -111,25 +110,24 @@ class ActionBarWidget(QGroupBox):
         self.url_input.acceptDrops()
         self.url_input.dropEvent = lambda e: self._on_url_drop(e.mimeData())
         self.url_input.returnPressed.connect(self.download_requested.emit)
-        ilay.addWidget(self.url_input, 1)
-
-        # 버튼들
-        self.btn_txt = _create_tui_tag(
-            "F4 .txt",
-            "Load URL list from TXT (F4)",
-            self._on_pick_txt,
-            "btn_txt",
-        )
-        ilay.addWidget(self.btn_txt)
-        ilay.addWidget(_create_tui_sep())
-
-        self.btn_esc = _create_tui_tag(
-            "[ ESC: Clear ]",
+        self.btn_x = _create_tui_tag(
+            "X",
             "Clear input (Esc) — abort when running",
             self.esc_requested.emit,
-            "btn_esc",
+            "btn_x",
         )
-        ilay.addWidget(self.btn_esc)
+        self.btn_x.setStyleSheet(
+            f"color: {theme.ACCENT}; border: none; background: transparent; padding: 0px;"
+        )
+        # 입력창 고정폭 — X를 고정 위치에 핀한다 (`>` __ ... __ X + 여백).
+        try:
+            _cw = self.url_input.fontMetrics().horizontalAdvance("M")
+            self.url_input.setFixedWidth(max(200, int(_cw * 64)))
+        except Exception:  # noqa: BLE001, S110 — 측정 실패 시 가변 유지
+            pass
+        ilay.addWidget(self.url_input)
+        ilay.addWidget(self.btn_x)
+        ilay.addStretch(1)
 
     def eventFilter(self, obj, event):
         if (
@@ -224,18 +222,6 @@ class ActionBarWidget(QGroupBox):
         if text:
             self.analyze_triggered.emit(text, False)
 
-    def _on_pick_txt(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select TXT File",
-            "",
-            "Text Files (*.txt);;All Files (*.*)",
-        )
-        if path:
-            norm_path = os.path.normpath(path)
-            self.url_input.setText(norm_path)
-            self.load_txt_requested.emit(norm_path)
-
     def _on_url_drop(self, mime_data) -> None:
         """드래그앤드롭 이벤트 처리 (.txt 파일 또는 URL)."""
         if not mime_data.hasUrls():
@@ -256,19 +242,7 @@ class ActionBarWidget(QGroupBox):
         """상태 전이에 따라 버튼 활성화 상태 갱신."""
         is_idle_or_picking = state in (AppState.IDLE, AppState.PICKING)
         self.url_input.setEnabled(is_idle_or_picking)
-        self.btn_txt.setEnabled(state in AppState.IDLE)
 
-        # ESC 버튼 상태 — 문구 전부 10폭 고정 ("Clear "/"Abort " 패딩).
-        # 9자·10자 혼재가 액션바를 흔든다 (실측 수정).
-        if state in AppState.STARTUP:
-            self.btn_esc.setEnabled(False)
-            self.btn_esc.setText("ESC Clear ")
-        elif state in AppState.RUNNING:
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Abort ")
-        elif state in (AppState.ANALYZING, AppState.PICKING):
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Cancel")
-        else:
-            self.btn_esc.setEnabled(True)
-            self.btn_esc.setText("ESC Clear ")
+        # X 상태 — 문구 고정 "X", 활성만 전환 (툴팁이 역할 설명).
+        # STARTUP에서만 잠금, 나머지는 상시 (Clear/Cancel/Abort는 _esc_action이 분기).
+        self.btn_x.setEnabled(state not in AppState.STARTUP)
