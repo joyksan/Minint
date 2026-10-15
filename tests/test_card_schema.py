@@ -49,7 +49,7 @@ def test_image_mock_renders_without_crash():
     assert segs and all(s[0] for s in segs)
     line = _line2(t)
     assert "4000x3000" in line and "800x600" in line
-    _l1, l2, _l3 = render_task_card(t)
+    _l1, l2, _l3, _l4 = render_task_card(t)
     assert l2.endswith(line) or line in l2
     spec = spec_for_task(t)
     assert spec.l3 == L3Mode.DETERMINATE

@@ -479,7 +479,7 @@ class TestBatchStartAndFinish:
             for e in win.console._buffer
             if (e.get("component_id") or "").startswith("card_batch_")
         }
-        assert len(cids) == 3  # U-4c1: 3줄 카드
+        assert len(cids) == 4  # L4: 4줄 카드
         # 단일 카드는 첫 태스크에도 안 생긴다 (부모 카드만)
         assert not [
             e

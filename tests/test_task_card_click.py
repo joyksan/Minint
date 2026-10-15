@@ -48,7 +48,7 @@ class TestHitButton:
             assert hit_button(TaskState.READY, end - 1) == action
 
     def test_gaps_miss(self) -> None:
-        row = render_task_card(_task(state=TaskState.READY))[2]
+        row = render_task_card(_task(state=TaskState.READY))[3]
         gaps = [i for i, ch in enumerate(row) if ch == " "]
         assert len(gaps) > len(TUI_PREFIX), "버튼 사이 간격이 없다"
         for i in gaps[len(TUI_PREFIX):]:
@@ -186,7 +186,7 @@ class TestClickChain:
         try:
             calls: list = []
             _fake_win(view, console, task, calls)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             off = next(s for a, s, _e in button_zones(task.state) if a == "copy")
             _click(view, off, row)
             assert calls == [("copy", task.task_id)]
@@ -200,7 +200,7 @@ class TestClickChain:
             calls: list = []
             _fake_win(view, console, task, calls)
             from minint.ui.task_card_text import button_zones as _bz
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             _click_at(view, _pos_outside_zones(view, row, _bz(task.state)))
             assert calls == []
         finally:
@@ -215,7 +215,7 @@ class TestClickChain:
         try:
             calls: list = []
             fake = _fake_win(view, console, task, calls)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             from minint.ui.main_window import MainWindow
             from minint.ui.task_card_text import button_zones as _bz
             _zones = _bz(task.state)
@@ -267,7 +267,7 @@ class TestBatchClickChain:
                 fake, pos
             )
             _bl = render_batch_card(batch, members)
-            row = _bl[2]
+            row = _bl[3]
             from minint.ui.task_card_batch import batch_button_zones as _bbz
             _off = next(s for a, s, _e in _bbz(TaskState.DOWNLOADING) if a == "select")
             _click(view, _off, row)
@@ -296,7 +296,7 @@ class TestBatchClickChain:
                 fake, pos
             )
             from minint.ui.task_card_batch import batch_button_zones as _bbz
-            row = render_batch_card(batch, members)[2]
+            row = render_batch_card(batch, members)[3]
             _click_at(view, _pos_outside_zones(view, row, _bbz(TaskState.DOWNLOADING)))
             assert calls == []
         finally:
@@ -355,14 +355,14 @@ class TestHoverChain:
         view, console = _seeded_hover_view(task, qapp)
         try:
             _fake_hover_win(view, task, console)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             from minint.ui.task_card_text import button_zones as _bz
             _zones = _bz(task.state)
             _off = next(s for a, s, _e in _zones if a == "options")
             _hover_at(view, _pos_in_zone(view, row, _off, _off + 1))
             l4 = next(
                 e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l3"
+                if e.get("component_id") == f"card_{task.task_id}#l4"
             )
             assert ("O", "pick_sel") in l4["spans"]
         finally:
@@ -373,7 +373,7 @@ class TestHoverChain:
         view, console = _seeded_hover_view(task, qapp)
         try:
             fake = _fake_hover_win(view, task, console)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             from minint.ui.task_card_text import button_zones as _bz
             _zones = _bz(task.state)
             _off = next(s for a, s, _e in _zones if a == "options")
@@ -384,7 +384,7 @@ class TestHoverChain:
             assert fake._hover_key is None
             l4 = next(
                 e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l3"
+                if e.get("component_id") == f"card_{task.task_id}#l4"
             )
             assert ("O", "info") in l4["spans"]
             assert all(role != "pick_sel" for _, role in l4["spans"])
@@ -397,7 +397,7 @@ class TestListClickChain:
         task = _task(state=TaskState.READY)
         zones = button_zones(task.state)
         assert "select" not in [a for a, _s, _e in zones]
-        row = render_task_card(task)[2]
+        row = render_task_card(task)[3]
         assert "E" not in row.split("|")
         assert "O" in row
 
@@ -414,7 +414,7 @@ class TestLongTitleClickHover:
         short = _task(state=TaskState.DOWNLOADING)
         long = _task(state=TaskState.DOWNLOADING, title=self.TITLE_146)
         assert _rt(long)[2] == _rt(short)[2]
-        assert len(_rt(long)[2]) == 100
+        assert _rt(long)[3] == _rt(short)[3]
 
     def test_long_title_click_and_hover(self, qapp) -> None:
         task = _task(state=TaskState.DOWNLOADING, title=self.TITLE_146)
@@ -422,7 +422,7 @@ class TestLongTitleClickHover:
         try:
             calls: list = []
             _fake_win(view, console, task, calls)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             off = next(s for a, s, _e in button_zones(task.state) if a == "copy")
             _click_at(view, _pos_in_zone(view, row, off, off + 1))
             assert calls == [("copy", task.task_id)]
@@ -431,7 +431,7 @@ class TestLongTitleClickHover:
         view, console = _seeded_hover_view(task, qapp)
         try:
             fake = _fake_hover_win(view, task, console)
-            row = render_task_card(task)[2]
+            row = render_task_card(task)[3]
             zones = button_zones(task.state)
             off = next(s for a, s, _e in zones if a == "pause")
             _hover_at(view, _pos_in_zone(view, row, off, off + 1))

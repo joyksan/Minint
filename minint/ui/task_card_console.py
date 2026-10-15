@@ -91,7 +91,7 @@ def _write_batch_lines(
     hover_index: int | None = None,
     pick_open: bool = False,
 ) -> None:
-    """배치 카드 3줄 기록 — 시드·갱신·마감 공용 본체."""
+    """배치 카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_batch_card(batch, members, pick_open)
     spans = batch_card_spans(batch, members, hover_index, pick_open,
                              lines=lines)
@@ -103,7 +103,7 @@ def _write_batch_lines(
             is_progress=is_progress,
             no_wrap=True,
             spans=list(line_spans),
-            zones=list(zones) if n == 3 else None,
+            zones=list(zones) if n == 4 else None,
         )
 
 
@@ -111,7 +111,7 @@ def seed_batch_card(
     console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
     pick_open: bool = False,
 ) -> None:
-    """배치 카드 3줄 시드 — 첫 기록은 무조건 쓴다 (꼬리 상태줄 정리 포함)."""
+    """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다 (꼬리 상태줄 정리 포함)."""
     try:
         clear = getattr(console, "clear_status_line", None)
         if callable(clear):
@@ -126,7 +126,7 @@ def refresh_batch_card(
     console: ConciseLogConsole, batch: BatchGroup, members: list[DownloadTask],
     hover_index: int | None = None, pick_open: bool = False,
 ) -> None:
-    """배치 카드 3줄 재조판 — 미시드는 무시한다."""
+    """배치 카드 4줄 재조판 — 미시드는 무시한다."""
     if _batch_root(batch.batch_id) not in _ledger(console):
         return
     _write_batch_lines(console, batch, members, True, hover_index, pick_open)
@@ -187,7 +187,7 @@ def batch_id_from_slot(component_id: str | None) -> str | None:
 
 def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bool,
                  hover_index: int | None = None, pick_open: bool = False) -> None:
-    """카드 3줄 기록 — 시드·갱신·마감 공용 본체."""
+    """카드 4줄 기록 — 시드·갱신·마감 공용 본체."""
     lines = render_task_card(task, pick_open)
     spans = card_spans(task, hover_index, pick_open, lines=lines)
     zones = button_zones(task.state, pick_open)
@@ -198,12 +198,12 @@ def _write_lines(console: ConciseLogConsole, task: DownloadTask, is_progress: bo
             is_progress=is_progress,
             no_wrap=True,
             spans=list(line_spans),
-            zones=list(zones) if n == 3 else None,
+            zones=list(zones) if n == 4 else None,
         )
 
 
 def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
-    """카드 3줄 시드 — 첫 기록은 무조건 쓴다.
+    """카드 4줄 시드 — 첫 기록은 무조건 쓴다.
 
     꼬리 상태줄(analyzing...)이 살아 있으면 먼저 치운다 — 카드 1행이
     그 자리를 잇는다. 상태가 아니면 no-op이다.
@@ -220,7 +220,7 @@ def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
 
 def refresh_task_card(console: ConciseLogConsole, task: DownloadTask,
                       hover_index: int | None = None, pick_open: bool = False) -> None:
-    """카드 3줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다.
+    """카드 4줄 재조판 — 틱·상태 변경 모두 이걸로 덮어쓴다.
 
     시드된 적 없는 카드면 손대지 않는다 (LIVE 등 구 경로 보호).
     """
@@ -231,7 +231,7 @@ def refresh_task_card(console: ConciseLogConsole, task: DownloadTask,
 
 def update_task_bar(console: ConciseLogConsole, task: DownloadTask,
                     pick_open: bool = False) -> None:
-    """3행(진행 바+버튼)만 제자리 갱신 — 고빈도 틱 경로용 (미시드는 무시)."""
+    """3행(바 · [id] · msg)만 제자리 갱신 — 고빈도 틱 경로용 (미시드는 무시)."""
     if _card_root(task.task_id) not in _ledger(console):
         return
     line, spans = render_task_l3(task, pick_open)
@@ -241,7 +241,6 @@ def update_task_bar(console: ConciseLogConsole, task: DownloadTask,
         is_progress=True,
         no_wrap=True,
         spans=list(spans),
-        zones=list(button_zones(task.state, pick_open)),
     )
 
 
@@ -260,16 +259,16 @@ def finalize_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
 
 
 def remove_task_card(console: ConciseLogConsole, task: DownloadTask) -> bool:
-    """카드 3줄 제거 — 히스토리 삭제 (X). 하나라도 지웠으면 True.
+    """카드 4줄 제거 — 히스토리 삭제 (X). 하나라도 지웠으면 True.
     [P-1] 일괄 제거, reflow 1회."""
     _ledger(console).drop(_card_root(task.task_id))
     return console.remove_components(
-        [card_line_id(task.task_id, n) for n in (1, 2, 3)]) > 0
+        [card_line_id(task.task_id, n) for n in (1, 2, 3, 4)]) > 0
 
 
 def remove_batch_card(console: ConciseLogConsole, batch) -> bool:
-    """배치 카드 3줄 제거 — 히스토리 삭제 (X). 하나라도 지웠으면 True.
+    """배치 카드 4줄 제거 — 히스토리 삭제 (X). 하나라도 지웠으면 True.
     [P-1] 일괄 제거, reflow 1회."""
     _ledger(console).drop(_batch_root(batch.batch_id))
     return console.remove_components(
-        [batch_line_id(batch.batch_id, n) for n in (1, 2, 3)]) > 0
+        [batch_line_id(batch.batch_id, n) for n in (1, 2, 3, 4)]) > 0

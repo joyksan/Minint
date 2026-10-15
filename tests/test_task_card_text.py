@@ -342,7 +342,7 @@ class TestBatchCard:
         assert l2_big.index("· 영상") > l2_small.index("· 영상")
 
     def test_l3_bar_only(self) -> None:
-        # [U-4c3] L3는 바 + 버튼만 — word·pct·tails 전부 제거.
+        # [U-4c3] L3는 바만 — word·pct·tails 전부 제거, 버튼은 L4로.
         from minint.ui.task_card_batch import render_batch_card
 
         batch, members = self._batch()
@@ -352,7 +352,7 @@ class TestBatchCard:
         assert "downloading..." not in l3
         assert "%" not in l3
         assert "╸" in l3  # 진행 중 헤드
-        assert l3.endswith("P | R | / | L | C | E | X")
+        assert render_batch_card(batch, members)[3].endswith("P | R | / | L | C | E | X")
         for t in members:
             t.state = TaskState.FINISHED
         l3 = render_batch_card(batch, members)[2]
@@ -500,7 +500,7 @@ class TestButtonsRow:
 
 class TestButtonZones:
     def test_zones_cover_buttons_in_order(self) -> None:
-        row = render_task_card(_task(state=TaskState.READY))[2]
+        row = render_task_card(_task(state=TaskState.READY))[3]
         zones = button_zones(TaskState.READY)
         assert [a for a, _, _ in zones] == [
             "start",
@@ -512,13 +512,13 @@ class TestButtonZones:
             "abort",
         ]
         for action, start, end in zones:
-            assert row[start:end] in ("»", "R", "/", "L", "C", "O", "X")
+            assert row[start:end] in (">", "R", "/", "L", "C", "O", "X")
         spans = sorted(zones, key=lambda z: z[1])
         for (_, _, e1), (_, s2, _) in zip(spans, spans[1:]):
             assert e1 <= s2
 
     def test_downloading_toggle_zone_is_pause(self) -> None:
-        row = render_task_card(_task(state=TaskState.DOWNLOADING))[2]
+        row = render_task_card(_task(state=TaskState.DOWNLOADING))[3]
         action, start, end = button_zones(TaskState.DOWNLOADING)[0]
         assert (action, row[start:end]) == ("pause", "P")
 
@@ -549,20 +549,20 @@ class TestNoop:
 
 class TestCardLines:
     def test_ready_card(self) -> None:
-        l1, l2, l3 = render_task_card(_task(state=TaskState.READY))
+        l1, l2, l3, l4 = render_task_card(_task(state=TaskState.READY))
         assert l1 == "YOUTUBE     [Studio 4SHOP] · 지하 70m 승강장의 기묘한 역 도아이역"
         assert l2 == f"{TUI_PREFIX}▪ 1080p60 VOD AV1 2.8M · OPUS 128k (401+251)"
-        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · ready · [k9Xm2P80aL]")
-        assert l3.endswith("» | R | / | L | C | O | X")
+        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · [k9Xm2P80aL] · ready")
+        assert l4 == f"{TUI_PREFIX}> | R | / | L | C | O | X"
 
     def test_pot_gate_l3_matrix(self) -> None:
         """게이트 L3 상태기계 — READY/대기/기동/진행."""
         from minint.ui.task_card_text import _line3
 
         t = _task(state=TaskState.READY, gated=True)
-        assert "· ready · [k9Xm2P80aL]" in _line3(t)
+        assert "· [k9Xm2P80aL] · ready" in _line3(t)
         t.pot_wait = True
-        assert "· probing server... · [k9Xm2P80aL]" in _line3(t)
+        assert "· [k9Xm2P80aL] · probing server..." in _line3(t)
         t.transition_to(TaskState.DOWNLOADING)
         assert "server running · downloading..." in _line3(t)
         assert t.pot_wait is False
@@ -594,44 +594,44 @@ class TestCardLines:
 
     def test_downloading_bar_matches_canonical(self) -> None:
         t = _task(state=TaskState.DOWNLOADING, progress_pct=45.0, speed="14.8 MB/s")
-        _, _, l3 = render_task_card(t)
+        _, _, l3, l4 = render_task_card(t)
         assert l3.startswith(TUI_PREFIX + _log_bar(0.45, BAR_WIDTH))
         assert "14.8 MB/s" in l3
         assert "[k9Xm2P80aL]" in l3
-        assert l3.endswith("P | R | / | L | C | O | X")
+        assert l4 == f"{TUI_PREFIX}P | R | / | L | C | O | X"
 
     def test_finished_card(self) -> None:
         t = _task(state=TaskState.FINISHED, file_size=14889779)
-        _, _, l3 = render_task_card(t)
-        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · done (14.2 MB) · [k9Xm2P80aL]")
-        assert l3.endswith("» | R | / | L | C | O | X")
+        _, _, l3, l4 = render_task_card(t)
+        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH} · [k9Xm2P80aL] · done (14.2 MB)")
+        assert l4 == f"{TUI_PREFIX}> | R | / | L | C | O | X"
 
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
-        _, _, l3 = render_task_card(t)
+        _, _, l3, l4 = render_task_card(t)
         # [U-4 모노] 일시중지는 헤드 없이 filled만 warn.
         assert l3.startswith(TUI_PREFIX + _log_bar(0.38, BAR_WIDTH, head=False))
         assert "paused" in l3
 
     def test_failed_card(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
-        _, l2, l3 = render_task_card(t)
+        _, l2, l3, l4 = render_task_card(t)
         # [U-4c2] 에러는 L2 경고존 — L3는 바 + tid만.
         assert f"{'━' * BAR_WIDTH} · [k9Xm2P80aL]" in l3
         assert "DL FAILED" not in l3
         assert "DL FAILED: HTTP 403" in l2
-        assert l3.endswith("» | R | / | L | C | O | X")
+        assert l4 == f"{TUI_PREFIX}> | R | / | L | C | O | X"
 
     def test_failed_empty_reason_never_repeats_state(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="")
-        _, l2, l3 = render_task_card(t)
+        _, l2, l3, l4 = render_task_card(t)
         assert "DL FAILED: failed" not in l2
         assert "unknown error → check logs (F12)" in l2
         assert "DL FAILED" not in l3
 
     def test_aborted_empty_reason_says_canceled(self) -> None:
         t = _task(state=TaskState.ABORTED, error_msg="")
-        _, l2, l3 = render_task_card(t)
+        _, l2, l3, l4 = render_task_card(t)
         assert "DL ABORTED: user canceled" in l2
         assert "DL ABORTED" not in l3
 
@@ -645,7 +645,7 @@ class TestCardLines:
         assert _header(_task())[0] == "YOUTUBE     "
         assert _header(_task())[1] == "tag_youtube"
         assert _header(_task(platform="")) == (TUI_PREFIX, "value")
-        l1, _, _ = render_task_card(_task(state=TaskState.READY))
+        l1, _, _, _ = render_task_card(_task(state=TaskState.READY))
         assert l1.startswith("YOUTUBE     [Studio 4SHOP]")
 
     def test_all_lines_align_to_message_column(self) -> None:
@@ -681,7 +681,7 @@ class TestCardSpans:
 
     def test_buttons_are_info_role(self) -> None:
         t = _task(state=TaskState.READY)
-        assert ("O", "info") in card_spans(t)[2]
+        assert ("O", "info") in card_spans(t)[3]
 
 
 class TestS4Labels:
@@ -703,16 +703,16 @@ class TestRightEdge:
             assert len(render_buttons(st)) == 25
             assert len(render_buttons(st, True)) == 25
 
-    def test_l3_right_edge(self) -> None:
+    def test_l4_buttons_at_head(self) -> None:
         for st in TaskState:
             t = _task(state=st, progress_pct=38.0, speed="1.0 MB/s")
-            l3 = render_task_card(t)[2]
-            assert len(l3) == 100, (st, len(l3))
-            assert l3[75:] == render_buttons(st)
+            l4 = render_task_card(t)[3]
+            assert l4.startswith(TUI_PREFIX)
+            assert l4[len(TUI_PREFIX):] == render_buttons(st).replace("»", ">", 1) if "»" in render_buttons(st) else l4[len(TUI_PREFIX):] == render_buttons(st)
 
     def test_l2_alert_right_edge(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
-        _, l2, _ = render_task_card(t)
+        _, l2, _, _ = render_task_card(t)
         assert len(l2) == 100, len(l2)
         assert "DL FAILED: HTTP 403" in l2
 
@@ -725,7 +725,7 @@ class TestHoverSpans:
         zones = button_zones(_ST.READY)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "options")
         spans = card_spans(t, idx)
-        l3s = [s for s in spans[2] if s[0]]
+        l3s = [s for s in spans[3] if s[0]]
         assert ("O", "pick_sel") in l3s
         assert {role for _, role in l3s} <= {"pick_sel", "info", "value", "bar_filled", "bar_head", "bar_empty", "dim", "subtle"}
         lines = render_task_card(t)
@@ -740,18 +740,18 @@ class TestHoverSpans:
         zones = batch_button_zones(_ST.READY)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "select")
         spans = batch_card_spans(batch, members, idx)
-        assert ("E", "pick_sel") in spans[2]
+        assert ("E", "pick_sel") in spans[3]
 
     def test_sav_toggle_labels_and_save_zone(self) -> None:
         from minint.core.task_model import TaskState as _ST
         from minint.ui.task_card_text import hit_button
 
-        row = render_task_card(_task(state=_ST.READY), True)[2]
+        row = render_task_card(_task(state=_ST.READY), True)[3]
         assert " | S | " in row and " | O | " not in row
         zones = button_zones(_ST.READY, True)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
         assert hit_button(_ST.READY, zones[idx][1], True) == "save"
-        assert render_task_card(_task(state=_ST.READY))[2] != row
+        assert render_task_card(_task(state=_ST.READY))[3] != row
 
     def test_sav_persistent_mint_and_abort_red_hover(self) -> None:
         from minint.core.task_model import TaskState as _ST
@@ -761,11 +761,11 @@ class TestHoverSpans:
         sav = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
         abt = next(i for i, (a, _s, _e) in enumerate(zones) if a == "abort")
         spans = card_spans(t, None, True)
-        assert ("S", "pick_sel") in spans[2]
+        assert ("S", "pick_sel") in spans[3]
         spans = card_spans(t, abt, True)
-        assert ("X", "error") in spans[2]
+        assert ("X", "error") in spans[3]
         spans = card_spans(t, sav, True)
-        assert ("S", "pick_sel") in spans[2]
+        assert ("S", "pick_sel") in spans[3]
         lines = render_task_card(t, True)
         assert "".join(text for text, _ in spans[2]) == lines[2]
 
@@ -810,14 +810,13 @@ class TestBatchListCard:
     def test_l3_no_id(self) -> None:
         b = _list_batch()
         l3 = render_batch_card(b, [])[2]
-        assert l3.startswith(f"{TUI_PREFIX}{'━' * BAR_WIDTH}")
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH}"
         assert "ready" not in l3
-        assert l3.endswith("» | R | / | L | C | E | X")
 
     def test_l4_select_buttons(self) -> None:
         b = _list_batch()
-        l3 = render_batch_card(b, [])[2]
-        assert l3.endswith("» | R | / | L | C | E | X")
+        l4 = render_batch_card(b, [])[3]
+        assert l4 == f"{TUI_PREFIX}> | R | / | L | C | E | X"
 
     def test_sav_label_and_zone(self) -> None:
         from minint.core.task_model import TaskState as _ST
@@ -825,14 +824,16 @@ class TestBatchListCard:
         b = _list_batch()
         lines = render_batch_card(b, [], True)
         l3 = lines[2]
-        assert " | S | " in l3
-        assert " | E | " not in l3
+        l4 = lines[3]
+        assert " | S | " in l4
+        assert " | E | " not in l4
+        assert "S" not in l3
         spans = batch_card_spans(b, [], None, True)
         for line, sp in zip(lines, spans):
             assert "".join(text for text, _ in sp) == line
         zones = batch_button_zones(_ST.READY, True)
         sav = next(z for z in zones if z[0] == "save")
-        assert l3[sav[1]:sav[2]] == "S"
+        assert l4[sav[1]:sav[2]] == "S"
         assert batch_hit(_ST.READY, sav[1], True) == "save"
         plain = batch_button_zones(_ST.READY, False)
         assert "save" not in [a for a, _s, _e in plain]
@@ -898,7 +899,7 @@ class TestBatchListCard:
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success" not in l3
         assert "downloading" not in l3
-        assert l3.endswith("P | R | / | L | C | E | X")
+        assert render_batch_card(b, [m1, m2])[3].endswith("P | R | / | L | C | E | X")
 
     def test_overall_bar_no_sawtooth(self) -> None:
         from minint.core.task_model import DownloadTask
@@ -956,7 +957,7 @@ class TestBatchListCard:
         assert l2 == f"{'PLAYLIST':9s}   [2/2] V2"
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success" not in l3
-        assert l3.endswith("P | R | / | L | C | E | X")
+        assert render_batch_card(b, [m1, m2])[3].endswith("P | R | / | L | C | E | X")
 
     def test_single_skipped_line(self) -> None:
         t = _task(state=TaskState.FINISHED)

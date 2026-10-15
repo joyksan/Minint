@@ -230,4 +230,4 @@ class TestAnalyzeMarksGated:
         assert t.pot_wait is False
         doc = "\n".join(win.console.text_lines())
         assert "probing server..." not in doc
-        assert "· ready · [Rd78fHWs1j8]" in doc
+        assert "· [Rd78fHWs1j8] · ready" in doc

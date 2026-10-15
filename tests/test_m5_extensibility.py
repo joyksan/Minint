@@ -84,7 +84,7 @@ def test_m5a_dispatch_end_to_end_to_card(monkeypatch, tmp_path):
     task.title = "twitch vod"
     task.platform = "TWITCH"
     task.kind = "vod"
-    l1, l2, l3 = render_task_card(task)
+    l1, l2, l3, l4 = render_task_card(task)
     assert "twitch vod" in l1 and l2.strip() and l3.strip()
 
 
@@ -111,7 +111,7 @@ def test_m5b_single_image_end_to_end(tmp_path):
     task.kind = "image"
     task.variants = [FormatVariant(
         id="full", kind=MediaKind.IMAGE, ext="png", label="800x600")]
-    l1, l2, l3 = render_task_card(task)
+    l1, l2, l3, l4 = render_task_card(task)
     assert "pic" in l1 and "800x600" in l2 and l3.strip()
 
 
@@ -139,7 +139,7 @@ def test_m5b_gallery_zip_end_to_end(tmp_path):
         FormatVariant(id="a", kind=MediaKind.IMAGE, ext="png", label="a"),
         FormatVariant(id="b", kind=MediaKind.IMAGE, ext="jpg", label="b"),
     ]
-    l1, l2, l3 = render_task_card(task)
+    l1, l2, l3, l4 = render_task_card(task)
     assert "gal" in l1 and "a" in l2 and "b" in l2
     assert l3.strip()
 

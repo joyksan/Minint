@@ -79,10 +79,10 @@ class TestSlotParsing:
 
 
 class TestSeed:
-    def test_seed_creates_three_progress_entries(self, qapp) -> None:
+    def test_seed_creates_four_progress_entries(self, qapp) -> None:
         console = _console()
         seed_task_card(console, _task())
-        assert len(_progress_entries(console)) == 3
+        assert len(_progress_entries(console)) == 4
 
     def test_seed_renders_all_lines(self, qapp) -> None:
         console = _console()
@@ -100,7 +100,7 @@ class TestSeed:
         seed_task_card(console, task)
         doc = "\n".join(console.text_lines())
         assert "analyzing..." not in doc
-        assert "»" in doc
+        assert ">" in doc
 
 
 class TestRefresh:
@@ -111,7 +111,7 @@ class TestRefresh:
         task.state = TaskState.DOWNLOADING
         task.update_progress(45.0, "14.8 MB/s")
         refresh_task_card(console, task)
-        assert len(_progress_entries(console)) == 3
+        assert len(_progress_entries(console)) == 4
 
     def test_refresh_updates_bar_in_place(self, qapp) -> None:
         console = _console()
@@ -124,14 +124,14 @@ class TestRefresh:
 
 
 class TestBarUpdate:
-    def test_bar_update_keeps_three_entries(self, qapp) -> None:
+    def test_bar_update_keeps_four_entries(self, qapp) -> None:
         console = _console()
         task = _task()
         seed_task_card(console, task)
         task.state = TaskState.DOWNLOADING
         task.update_progress(55.0, "12 MB/s")
         update_task_bar(console, task)
-        assert len(_progress_entries(console)) == 3
+        assert len(_progress_entries(console)) == 4
         l3 = next(
             e
             for e in console._buffer
@@ -168,11 +168,11 @@ class TestBatchLifecycle:
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch(tm)
         seed_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 3
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
         members[0].state = TaskState.DOWNLOADING
         members[0].update_progress(32.0)
         refresh_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 3
+        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
         # [U-4c3] L3 bar-only — 진행 수치는 바가 말한다 (모양 변화로 틱 확인).
         l3_before = next(
             e
@@ -265,7 +265,7 @@ class TestFinalize:
         assert _progress_entries(console) == []
         doc = "\n".join(console.text_lines())
         assert "done (14.2 MB)" in doc
-        assert "» | R | / | L | C | O | X" in doc
+        assert "> | R | / | L | C | O | X" in doc
 
 
 class TestP1SingleReflow:
@@ -282,7 +282,7 @@ class TestP1SingleReflow:
         finalize_task_card(console, task)
         assert calls["layout"] == 0
         assert calls["removed"] == 0 and calls["inserted"] == 0
-        assert calls["changed"] == 3
+        assert calls["changed"] == 4
         assert _progress_entries(console) == []
 
     def test_remove_single_reflow(self, qapp, monkeypatch) -> None:

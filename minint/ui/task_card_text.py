@@ -95,19 +95,25 @@ def render_buttons(state: TaskState, pick_open: bool = False) -> str:
     return BUTTON_SEP.join(_single_labels(state, pick_open))
 
 
+def _l4_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """L4 슬롯 — 선두만 `>` (P 토글 유지)."""
+    labels = _single_labels(state, pick_open)
+    first = ">" if labels[0] == "»" else labels[0]
+    return (first, *labels[1:])
+
+
 def button_zones(state: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """L3 버튼 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장.
+    """L4 버튼 클릭 구간 — (action, start, end) 문자 오프셋, 슬롯 순서 보장.
 
     콘솔 행(접두 포함) 기준 오프셋이다. positionInBlock과 직결된다.
+    [L4] 버튼이 L4 선두 고정이므로 zone도 선두 — 접두 끝에서 시작한다.
     [U-4b] 문자열 역탐색(row.index) 대신 조판 산술 — 단일문자 슬롯은
     앞 슬롯 글자와 겹쳐 index가 엉뚱한 곳을 찌른다.
-    [U-4c1] 버튼이 L3 우측 고정(CARD_RIGHT_EDGE 끝)이므로 zone도 고정 —
-    행 내용과 무관하게 75~100. L3 조판이 같은 상수를 쓴다.
     """
-    labels = _single_labels(state, pick_open)
+    labels = _l4_labels(state, pick_open)
     actions = (toggle_action(state), *(_BUTTON_ACTION[b] for b in labels[1:]))
     zones = []
-    pos = CARD_RIGHT_EDGE - BUTTONS_WIDTH
+    pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
         zones.append((action, pos, pos + len(label)))
         pos += len(label) + len(BUTTON_SEP)
@@ -705,7 +711,7 @@ def spec_for_task(task: DownloadTask):
 
 
 def _line3(task: DownloadTask, pick_open: bool = False) -> str:
-    """3행 본문 — 바·suffix + 우측 고정 버튼 (U-4c1, 접두 없음)."""
+    """3행 본문 — 바 · [id] · msg (L4 컷오버: 버튼은 L4로, 접두 없음)."""
     tid = f"[{display_id(task)}]"
     st = task.state
     if st in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
@@ -717,63 +723,67 @@ def _line3(task: DownloadTask, pick_open: bool = False) -> str:
             word = {TaskState.QUEUED: "queued", TaskState.ANALYZING: "analyzing..."}.get(
                 st, "ready"
             )
-        left = f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
+        return f"{_log_bar(0.0, BAR_WIDTH)} · {tid} · {word}"
     elif st == TaskState.DOWNLOADING:
         # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
         if (task.kind or "").upper() == "LIVE":
-            left = f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
-        else:
-            bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
-            # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
-            tail = [p for p in (_log_speed(task.speed), task.eta) if p]
-            if getattr(task, "pot_wait", False):
-                # 직접 대입 경유 등 transition_to를 우회한 잔재망 — DOWNLOADING인데
-                # 대기 플래그가 살아 있으면 probing을 올린다 (정상 경로는
-                # transition_to 진입 시 이미 내린다).
-                tail = ["probing server..."]
-            elif not tail and getattr(task, "gated", False):
-                # 게이트 통과 후 첫 틱 전 — 서버는 뛰고 네트워크는 아직.
-                tail = ["server running · downloading..."]
-            elif not tail:
-                tail = ["downloading..."]
-            left = f"{bar} {_log_pct(task.progress_pct)} · {' · '.join(tail)} · {tid}"
+            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · {tid} · recording"
+        bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
+        # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
+        tail = [p for p in (_log_speed(task.speed), task.eta) if p]
+        if getattr(task, "pot_wait", False):
+            # 직접 대입 경유 등 transition_to를 우회한 잔재망 — DOWNLOADING인데
+            # 대기 플래그가 살아 있으면 probing을 올린다 (정상 경로는
+            # transition_to 진입 시 이미 내린다).
+            tail = ["probing server..."]
+        elif not tail and getattr(task, "gated", False):
+            # 게이트 통과 후 첫 틱 전 — 서버는 뛰고 네트워크는 아직.
+            tail = ["server running · downloading..."]
+        elif not tail:
+            tail = ["downloading..."]
+        return f"{bar} {_log_pct(task.progress_pct)} · {tid} · {' · '.join(tail)}"
     elif st == TaskState.FINISHED:
         size = _fmt_size(task.file_size)
         word = f"done ({size})" if size else "done"
         if getattr(task, "skipped", False):
             word = "done (skipped)"
-        left = f"{_log_bar(1.0, BAR_WIDTH)} · {word} · {tid}"
+        return f"{_log_bar(1.0, BAR_WIDTH)} · {tid} · {word}"
     elif st == TaskState.PAUSED:
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH, head=False)
-        left = f"{bar} {_log_pct(task.progress_pct)} · paused · {tid}"
+        return f"{bar} {_log_pct(task.progress_pct)} · {tid} · paused"
     # [단독 재시도 대기] 빨강 즉시 금지 — 403 원인 불명이라 카운트다운 먼저.
     # 배치 재시도 줄과 동일 규격 (attempt 분모 3 = MAX_AUTO_RETRY_PASSES 2 + 초회).
     # 여기 오면 위 elif가 다 비낀 상태(FAILED/ABORTED 등)다.
     else:
         # [U-4c2] 에러·카운트다운은 L2 경고존이 맡는다 — L3는 바 + tid만.
-        left = f"{_log_bar(0.0, BAR_WIDTH)} · {tid}"
-    btns = render_buttons(task.state, pick_open)
-    pad_len = CARD_RIGHT_EDGE - len(TUI_PREFIX) - display_width(left) - BUTTONS_WIDTH
-    return f"{left}{" " * max(pad_len, 1)}{btns}"
+        return f"{_log_bar(0.0, BAR_WIDTH)} · {tid}"
 
 
-def render_task_card(task: DownloadTask, pick_open: bool = False) -> tuple[str, str, str]:
-    """태스크 카드 3줄 (1행 제목 · 2행 스펙 · 3행 진행+버튼).
+def _line4(task: DownloadTask, pick_open: bool = False) -> str:
+    """4행 버튼 — `> | R | / | L | C | O | X`, 선두만 `>` (접두 없음)."""
+    labels = _single_labels(task.state, pick_open)
+    first = ">" if labels[0] == "»" else labels[0]
+    return BUTTON_SEP.join((first, *labels[1:]))
 
-    1행은 거터 태그 + 제목, 2~3행은 공백 continuation — 분석 facet과
+
+def render_task_card(task: DownloadTask, pick_open: bool = False) -> tuple[str, str, str, str]:
+    """태스크 카드 4줄 (1행 제목 · 2행 스펙 · 3행 바·id·msg · 4행 버튼).
+
+    1행은 거터 태그 + 제목, 2~4행은 공백 continuation — 분석 facet과
     같은 규격이라 격자·x좌표가 어긋나지 않는다.
-    [U-4c1] L4 소멸 — 버튼은 L3 우측 고정. pick_open이면 L3 버튼 6슬롯이 O 대신 S다.
+    [L4] 버튼은 L4 선두 고정 (`>` + zone). pick_open이면 S 슬롯 체계 유지.
     """
     header, _role = _header(task)
     return (
         header + _line1(task),
         TUI_PREFIX + _line2_full(task),
         TUI_PREFIX + _line3(task, pick_open),
+        TUI_PREFIX + _line4(task, pick_open),
     )
 
 
 def render_task_l3(task: DownloadTask, pick_open: bool = False) -> tuple[str, list[tuple[str, str]]]:
-    """3행(진행 바+버튼) 전용 조판 — 고빈도 틱용 (W-10, P-4).
+    """3행(바 · [id] · msg) 전용 조판 — 고빈도 틱용 (W-10, P-4).
 
     L1·L2 및 `_task_col_widths` 재계산을 건너뛴다. 출력은
     `render_task_card`+`card_spans`의 3행과 동일하다.
@@ -808,11 +818,11 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
 
 
 def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bool = False, lines=None) -> tuple[list[tuple[str, str]], ...]:
-    """3줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다.
+    """4줄 spans — (텍스트, 역할). join하면 `render_task_card`와 일치한다.
 
     [W-6] lines를 받으면 재조판 생략 — 틱당 이중 렌더 제거용.
 
-    hover_index: 호버 중인 L3 버튼 슬롯 번호 — 해당 구간만 전경
+    hover_index: 호버 중인 L4 버튼 슬롯 번호 — 해당 구간만 전경
     하이라이트 (텍스트 불변, join 일치 유지). X는 빨강(error).
     pick_open: 표가 열려 있으면 S 슬롯을 평시 민트로 둔다.
     """
@@ -845,16 +855,17 @@ def card_spans(task: DownloadTask, hover_index: int | None = None, pick_open: bo
         ([_header(task), (_line1(task), "value")] if lines[0] else []),
         l2_spans,
         _line3_spans(task, l3, pick_open, hover_index),
+        _line4_spans(task, pick_open, hover_index),
     )
 
 
 def _line3_spans(task: DownloadTask, line: str, pick_open: bool = False,
                  hover_index: int | None = None) -> list[tuple[str, str]]:
-    """3행 spans — 바 구간 + 상태 텍스트 + 우측 고정 버튼 (접두 포함 행 기준)."""
+    """3행 spans — 바 구간 + [id] + msg (접두 포함 행 기준, 버튼 없음)."""
     st = task.state
     tid = f"[{display_id(task)}]"
     body = line.removeprefix(TUI_PREFIX)
-    head, sep, _ = body.partition(tid)
+    head, sep, tail = body.partition(tid)
     spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if st in (TaskState.DOWNLOADING, TaskState.PAUSED, TaskState.FINISHED):
         frac = 1.0 if st == TaskState.FINISHED else task.progress_pct / 100.0
@@ -875,16 +886,23 @@ def _line3_spans(task: DownloadTask, line: str, pick_open: bool = False,
     if sep:
         spans.append((" · ", "subtle"))
         spans.append((tid, "dim"))
-    # 우측 고정 버튼 — pad는 value, 슬롯은 zone 오프셋 그대로 자른다.
-    pos = len(TUI_PREFIX) + len(head) + len(tid)
-    btn_start = CARD_RIGHT_EDGE - BUTTONS_WIDTH
-    if btn_start > pos:
-        spans.append((line[pos:btn_start], "value"))
-        pos = btn_start
-    for i, (action, start, end) in enumerate(button_zones(st, pick_open)):
-        if start > pos:
-            spans.append((line[pos:start], "value"))
-        spans.append((line[start:end],
-                      _button_role(action, i == hover_index, pick_open)))
-        pos = end
+        if tail.startswith(" · "):
+            spans.append((" · ", "subtle"))
+            tail = tail[len(" · "):]
+        if tail:
+            mrole = "error" if st in (TaskState.FAILED, TaskState.ABORTED) else "value"
+            spans.append((tail, mrole))
     return [s for s in spans if s[0]]
+
+
+def _line4_spans(task: DownloadTask, pick_open: bool = False,
+                 hover_index: int | None = None) -> list[tuple[str, str]]:
+    """4행 spans — 선두 버튼 슬롯 (접두 포함 행 기준)."""
+    spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    labels = _l4_labels(task.state, pick_open)
+    for i, (action, _s, _e) in enumerate(button_zones(task.state, pick_open)):
+        if i:
+            spans.append((BUTTON_SEP, "value"))
+        spans.append((labels[i],
+                      _button_role(action, i == hover_index, pick_open)))
+    return spans

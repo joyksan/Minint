@@ -16,7 +16,6 @@ from minint.foundation.diagnostics.log_emitter_service import (
 from minint.ui.task_card_text import (
     BAR_WIDTH,
     BUTTON_SEP,
-    BUTTONS_WIDTH,
     CARD_RIGHT_EDGE,
     TUI_PREFIX,
     _button_role,
@@ -164,13 +163,6 @@ def _batch_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]
     return (toggle_glyph(bstate), "R", "/", "L", "C", sixth, "X")
 
 
-def render_batch_buttons(bstate: TaskState, pick_open: bool = False) -> str:
-    """배치 L3 버튼 문자열 (접두 없음)."""
-    return BUTTON_SEP.join(_batch_labels(bstate, pick_open))
-
-
-
-
 def batch_actions(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
     """배치 7슬롯 액션 (6슬롯은 S/E 체계)."""
     return (
@@ -184,12 +176,19 @@ def batch_actions(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]
     )
 
 
-def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """배치 L3 버튼 클릭 구간 — 우측 고정 오프셋 (U-4c1, 단일과 동일 상수)."""
+def _bl4_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
+    """배치 L4 슬롯 — 선두만 `>` (6슬롯 E/S 체계 유지)."""
     labels = _batch_labels(bstate, pick_open)
+    first = ">" if labels[0] == "»" else labels[0]
+    return (first, *labels[1:])
+
+
+def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
+    """배치 L4 버튼 클릭 구간 — 선두 오프셋 (단일과 동일 규격)."""
+    labels = _bl4_labels(bstate, pick_open)
     actions = batch_actions(bstate, pick_open)
     zones = []
-    pos = CARD_RIGHT_EDGE - BUTTONS_WIDTH
+    pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
         zones.append((action, pos, pos + len(label)))
         pos += len(label) + len(BUTTON_SEP)
@@ -376,24 +375,21 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
             elif role == "warn" and _r == "bar_filled":
                 _r = "warn"
             spans_l3.append((_text, _r))
-    # 우측 고정 버튼 — pad는 value, 슬롯은 zone 오프셋 그대로 자른다.
-    _l3line = lines[2]
-    _btn_start = CARD_RIGHT_EDGE - BUTTONS_WIDTH
-    _left_end = len(TUI_PREFIX) + len(_bar_str)
-    _pos = _left_end
-    if _btn_start > _pos:
-        spans_l3.append((_l3line[_pos:_btn_start], "value"))
-        _pos = _btn_start
+    # L4 버튼 — 선두 슬롯, zone 오프셋 그대로 자른다.
+    _l4line = lines[3]
+    spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
+    _pos = len(TUI_PREFIX)
     for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
         if start > _pos:
-            spans_l3.append((_l3line[_pos:start], "value"))
-        spans_l3.append((_l3line[start:end],
+            spans_l4.append((_l4line[_pos:start], "value"))
+        spans_l4.append((_l4line[start:end],
                          _button_role(action, i == hover_index, pick_open)))
         _pos = end
     return (
         spans_l1,
         spans_l2,
         spans_l3,
+        spans_l4,
     )
 
 
@@ -448,7 +444,7 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
 
 
 
-def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = False) -> tuple[str, str, str]:
+def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = False) -> tuple[str, str, str, str]:
     """배치 카드 3줄 — L1 거터 KIND + 제목, L2 개수/진행(+실패 메시지), L3 바+버튼."""
     bstate = batch_visual_state(members)
     try:
@@ -504,10 +500,9 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         l2 = l2 + " " * max(_pad, 1) + _msg
     frac, _role, head, pulse = _batch_bar(batch, members)
     bar = make_bouncing_bar(pulse, BAR_WIDTH) if pulse is not None else _log_bar(frac, BAR_WIDTH, head=head)
-    btns = render_batch_buttons(bstate, pick_open)
-    pad_len = CARD_RIGHT_EDGE - len(TUI_PREFIX) - display_width(bar) - BUTTONS_WIDTH
-    l3 = TUI_PREFIX + f"{bar}{' ' * max(pad_len, 1)}{btns}"
-    return (l1, l2, l3)
+    l3 = TUI_PREFIX + bar
+    l4 = TUI_PREFIX + BUTTON_SEP.join(_bl4_labels(bstate, pick_open))
+    return (l1, l2, l3, l4)
 
 
 # L3 원인 어휘 — ErrorCode.value → 짧은 토큰 (분류가 진실, 렌더는 매핑만).

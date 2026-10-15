@@ -11,11 +11,13 @@ from minint.core.task_model import TaskState
 from minint.ui.log_rows import Row
 from minint.ui.task_card_batch import (
     _batch_bar,
-    _batch_labels,
     batch_actions,
     batch_card_spans,
     batch_visual_state,
     render_batch_card,
+)
+from minint.ui.task_card_batch import (
+    _bl4_labels as _batch_l4_labels,
 )
 from minint.ui.task_card_console import batch_line_id, card_line_id
 from minint.ui.task_card_text import (
@@ -24,21 +26,21 @@ from minint.ui.task_card_text import (
     TUI_PREFIX,
     _button_role,
     _line3,
-    _single_labels,
     card_spans,
     display_id,
     render_task_card,
     toggle_action,
+)
+from minint.ui.task_card_text import (
+    _l4_labels as _canonical_l4_labels,
 )
 
 _BAR_ROLES = ("bar_filled", "bar_head", "bar_empty")
 
 
 def _l4_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
-    """L4 슬롯 — 선두만 `>` (P 토글 유지)."""
-    labels = _single_labels(state, pick_open)
-    first = ">" if labels[0] == "»" else labels[0]
-    return (first, *labels[1:])
+    """L4 슬롯 — 별칭 (`task_card_text._l4_labels`, 단일 출처)."""
+    return _canonical_l4_labels(state, pick_open)
 
 
 def l4_zones(task, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
@@ -105,10 +107,8 @@ def card_to_rows(task, pick_open: bool = False,
 
 
 def _bl4_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
-    """배치 L4 슬롯 — 선두만 `>` (6슬롯 E/S 체계 유지)."""
-    labels = _batch_labels(bstate, pick_open)
-    first = ">" if labels[0] == "»" else labels[0]
-    return (first, *labels[1:])
+    """배치 L4 슬롯 — 정본은 `task_card_batch._bl4_labels` (단일 출처)."""
+    return _batch_l4_labels(bstate, pick_open)
 
 
 def bl4_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
