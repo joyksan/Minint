@@ -14,7 +14,6 @@ from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
 from minint.ui.log_render import (
     _line_segments,  # noqa: F401 — 상동
     _log_line_segments,  # noqa: F401 — 상동
-    _MediaRef,  # noqa: F401 — 상동
     _role_color,  # noqa: F401 — 상동
     _spans_to_segments,  # noqa: F401 — 상동
 )

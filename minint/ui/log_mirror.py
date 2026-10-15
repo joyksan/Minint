@@ -24,37 +24,6 @@ def clear_concise_progress(self, component_id):
         return False
 
 
-def finalize_concise_progress(self, line, is_status, is_error, component_id):
-    """component_id로 추적 중인 TUI 진행 라인을 마감 이벤트로 확정한다."""
-    if not component_id:
-        return False
-    console = getattr(self, "console", None)
-    progress_lines = getattr(console, "_progress_lines", None)
-    buffer = getattr(console, "_buffer", None)
-    if not isinstance(progress_lines, dict) or buffer is None:
-        return False
-
-    index = progress_lines.get(component_id)
-    if not isinstance(index, int) or not (0 <= index < len(buffer)):
-        progress_lines.pop(component_id, None)
-        return False
-
-    entry = dict(buffer[index])
-    entry.update({
-        "msg": line,
-        "is_status": bool(is_status),
-        "is_error": bool(is_error),
-        "component_id": component_id,
-        "is_progress": False,
-    })
-    buffer[index] = entry
-    progress_lines.pop(component_id, None)
-    reflow = getattr(console, "reflow", None)
-    if callable(reflow):
-        reflow()
-    return True
-
-
 def _is_retired_slot(self, component_id) -> bool:
     """은퇴 슬롯 판정 — dl/batch 슬롯만 epoch 비교, 모르면 통과(안전측).
 
@@ -113,7 +82,7 @@ def render_concise(self, event, is_status=False, is_error=False):
         # A-F5형(spans 합 == line 전체): 그대로. F12/파일은 msg 기준.
         # 접미사 불일치면 spans를 버리고 중립 렌더로 폴백한다.
         spans = getattr(event, "spans", None)
-        # [B2] 클릭 원자 참조 — 블록 userData로 운반한다.
+        # [B2] 클릭 원자 참조 — Row.media_ref로 운반한다.
         media_ref = getattr(event, "media_ref", None)
         if spans is not None and not verbatim:
             msg_text = event.msg or ""
@@ -148,16 +117,12 @@ def render_concise(self, event, is_status=False, is_error=False):
                 _sep()
         except Exception:  # noqa: BLE001, S110 — 백스톱 실패 무시 (동기분 유지)
             pass
-    if component_id and not is_progress:
-        # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
-        # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면
-        # 기존 경로로 폴백한다.
-        if not is_error and clear_concise_progress(self, component_id):
-            return
-        if finalize_concise_progress(
-            self, line, is_status, is_error, component_id
-        ):
-            return
+    # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
+    # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면
+    # 기존 경로로 폴백한다.
+    if (component_id and not is_progress and not is_error
+            and clear_concise_progress(self, component_id)):
+        return
     try:
         self.console.append(
             line, is_status, is_error, no_wrap=no_wrap,
