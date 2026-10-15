@@ -64,9 +64,8 @@
 - [ ] **G-4 G-STARTUP** (code ~217 → `StartupCoordinator`, ~350 raw): 기동·수급·업데이트 스레드. 주의: `update_worker`·`_pot_manager` 생성 주체 + Qt 소유권은 win 잔류 (D-GOD-SEAM).
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
   - [진행]: starter 3종 (`42ab3ef9`) · check 핸들러 3종 (`812a6275`) · verify+deps (`d2147e08`) · pot_finished (`6985a212`). 잔량: `_retry_deps`·view수명 5종(잔류 확정).
-- [ ] **G-RENDER** (code ~323 → `ConciseRenderService`, ~450 raw, 신규): `_render_concise` + 미러 + verbose 토글 + 분석 카드 + 구분자. consumers가 다 굳은 뒤 마지막에 (이중 손댐 방지).
-  DoD: render/concise/separator 테스트 전량.
-  - [진행]: 분석카드 재렌더 → PickController (`b550ac2f`). mirror/append/toggle/separator 잔류 확정. 잔량: `_render_concise` 234줄.
+- [x] **G-RENDER** (닫힘 2026-10-15): 로직은 `ConciseRenderService`+`log_mirror`+컨트롤러에, win은 위임 껍데기·Qt수명(verbose)·계약점(separator)만 잔류 — G-5 잔류 명단과 일치, 이전할 것 없음.
+  - [진행]: 분석카드 재렌더 → PickController (`b550ac2f`). mirror/append/toggle/separator 잔류 확정. ~~잔량: `_render_concise` 234줄~~ — 실측상 서비스에 이미 있음, win은 3줄 껍데기.
 - [x] **G-5 G-SHELL 확정** (승인 2026-10-14): **SHELL — G-6 없음.**
   - [판정 2026-10-14]: **SHELL — 완료 선언, G-6 없음.** 5289→2470줄, code ≈1613, def 156 중 79가 위임 껍데기(≤3줄).
   - 잔류 명단: Qt 수명(init/setup/closeEvent/keys/retire/terminate/verbose) · 구독점(`_on_bus_*` 2종) · view-mouth (`append_concise_log`) · 계약점 (separator) · 호환심 (`_ensure_gate_state`) · 공유헬퍼 (`_platform_of_url`) · 교차글루 (`_restart_batch_download` — enrich+download 중재, 이전 시 control→ui 역참조 발생이라 잔류) · Y-bound (클릭/호버 3종).
