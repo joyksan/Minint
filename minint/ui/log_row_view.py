@@ -316,7 +316,7 @@ class LogListView(QListView):
                     return
                 ri = self._pick_row_at(event.pos())
                 if ri is not None:
-                    from minint.ui.log_grid_view import pick_hover_pointer
+                    from minint.ui.row_interact import pick_hover_pointer
 
                     _i, row = self._row_at(event.pos())
                     col = self._col_at(row, event.pos().x()) if row else 0

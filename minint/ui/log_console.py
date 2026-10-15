@@ -13,7 +13,6 @@ from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
 )
 from minint.ui.log_grid_view import (
     GridTextEdit,  # noqa: F401 — 구 import 경로 유지
-    pick_hover_pointer,  # noqa: F401 — 상동
 )
 from minint.ui.log_render import (
     _line_segments,  # noqa: F401 — 상동
@@ -25,6 +24,9 @@ from minint.ui.log_render import (
 from minint.ui.log_row_view import ROW_ROLE, LogListView, RowDelegate, StickyFollower
 from minint.ui.log_rows import Row, entry_to_rows
 from minint.ui.log_store import LogStore
+from minint.ui.row_interact import (
+    pick_hover_pointer,  # noqa: F401 — 상동
+)
 
 
 class ConciseLogConsole:

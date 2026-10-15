@@ -63,3 +63,17 @@ def char_width_of(font) -> float:
         return w if w > 0 else 7.0
     except Exception:  # noqa: BLE001 — 측정 실패 시 관성값
         return 7.0
+
+
+def pick_hover_pointer(ri, pos_in_block, entry_mode) -> bool:
+    """호버 포인터 판정 — 클릭 가능한 곳에만 손가락 커서.
+
+    ENTRY: 체크박스 범위([•] 3칸, 블록 문자 2~4)만. 줄 통째 히트박스 금지.
+    포맷 표: 데이터행 전체가 히트박스라 행이면 전부.
+    ri None/bool, 범위 밖은 False (기본 I빔 유지 — 텍스트 선택 방해 금지).
+    """
+    if ri is None or isinstance(ri, bool):
+        return False
+    if entry_mode:
+        return 2 <= pos_in_block < 5
+    return True
