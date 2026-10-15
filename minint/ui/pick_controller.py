@@ -11,7 +11,6 @@ from typing import Any
 
 from PySide6.QtWidgets import QApplication
 
-from minint.control.gate_state import AppState
 from minint.core.content_type import _media_kind_for_display
 from minint.core.url_normalizer import same_target
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
@@ -148,36 +147,21 @@ class PickController:
     def _pick_active(self) -> bool:
         return getattr(self.win, "_format_picker_controller", None) is not None
 
-    def _on_format_button(self):
-        """[E3] Format 버튼 — 현 분석에 pick flow. 분석 없으면 힌트."""
-        if self.win.get_current_app_state() == AppState.PICKING:
-            # [실측 수정 2] 선택기 오픈 중 Format("Select") 클릭 = 확정.
-            self._submit_pick()
-            return
-        url = getattr(self.win, "base_anim_url", "") or ""
-        data = getattr(self.win, "extracted_data", None) or {}
-        # [ENTRY] 플리·채널은 v/a 대신 entries로 Select 진입.
-        if self.win.get_current_app_state() == AppState.IDLE and data.get("is_playlist"):
-            try:
-                self.win._entry_batch_id = None
-            except Exception:  # noqa: BLE001, S110 — 무시
-                pass
-            if data.get("entries"):
-                self._open_entry(data)
-            return
-        if not url or not data.get("variants"):
-            # [실측 수정] 데이터 없으면 조용히 귀환 — 버튼이 잠겨 있어
-            # 정상 경로에서 도달하지 않는다. 빨간 힌트는 무례하다.
-            return
-        if self.win.get_current_app_state() != AppState.IDLE:
-            return
-        self._start_pick_flow(url)
-
     def _start_pick_flow(self, url):
         # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
         # deep 재분석은 m3u8 간헐 hang + heartbeat 연장으로 "analyzing formats..."
         # 영구 정지를 만들었다(20261007 리포트). HLS 변형은 표에서 빠진다.
         data = getattr(self.win, "extracted_data", None) or {}
+        # [ENTRY] 플리·채널은 v/a 대신 entries로 진입 — 현 분석 맥락일 때만
+        # (카드 O가 낡은 플리 데이터를 타면 엉뚱한 표가 열린다).
+        if (data.get("is_playlist") and data.get("entries")
+                and url == getattr(self.win, "base_anim_url", "")):
+            try:
+                self.win._entry_batch_id = None
+            except Exception:  # noqa: BLE001, S110 — 무시
+                pass
+            self._open_entry(data)
+            return
         # [세대 가드] 새 분석이 진행 중이면 옛 캐시로 표를 내지 않는다 —
         # 결과 도착 시 _pick_pending 경로로 새 세대가 표가 된다.
         analyzing = bool(getattr(getattr(self.win, "ctrl", None), "analyzing", False))

@@ -262,16 +262,6 @@ def test_start_silent_while_analyzing_is_quiet():
 
 
 
-def test_analyzing_start_button_locked_in_action_bar(qapp):
-    """ANALYZING에서 Start 버튼은 잠긴다 (action_bar 계약, 실행 기반)."""
-    from minint.ui.components.action_bar import ActionBarWidget
-
-    bar = ActionBarWidget()
-    bar.update_state("ANALYZING")
-    assert not bar.btn_enter.isEnabled(), "분석 중 Start 클릭은 막는다"
-    assert bar.btn_enter.text() == "↵ Start", bar.btn_enter.text()
-
-
 def _pick_data():
     """포맷 고르기용 — v_list를 채워 _show_pick_menu가 메뉴 경로를 타게 한다."""
     return {

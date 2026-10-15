@@ -36,9 +36,6 @@ from minint.core.media import (
     playlist_second_line as _playlist_second_line,  # noqa: F401 — 테스트 re-export shim
 )
 from minint.core.task_model import DownloadTask, TaskState
-from minint.core.url_normalizer import (
-    strip_playlist_context,
-)
 from minint.foundation import config
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import (
@@ -888,7 +885,6 @@ class MainWindow(QMainWindow):
         self.action_bar.download_requested.connect(self.toggle_download)
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
-        self.action_bar.format_requested.connect(self._on_format_button)
         main_layout.addWidget(self.action_bar)
 
         # Layer 3: Live Console Monitor
@@ -1767,32 +1763,6 @@ class MainWindow(QMainWindow):
         self.btn_settings.setEnabled(True)
 
         # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
-        # 둘 다 5자라 폰트가 안 밀린다. URL이 바뀌면 새 배치라 Start 그대로.
-        # 입력창 원문과 키(정규화됨) 비교라 strip도 맞춘다.
-        try:
-            if state == AppState.IDLE and getattr(self, "_last_dl_failed", False):
-                _key = getattr(self, "_last_dl_key", None) or ()
-                _inp = strip_playlist_context(
-                    self.action_bar.url_input.text().strip())
-                if len(_key) == 1 and _inp and _inp == _key[0]:
-                    self.action_bar.btn_enter.setText("↵ Retry")
-        except Exception:  # noqa: BLE001, S110 — 라벨 실패가 상태를 막지 않음
-            pass
-
-        # [일시중지→계속] paused 배치가 열려 있고 입력 URL이 같으면 Start→Resume.
-        # "↵ Resume"은 8자라 Start(7자)보다 1칸 넓지만 허용 (사용자 확정).
-        # 실패-재시도와 겹치면 Resume 우선 (더 나중의 사용자 의도).
-        # AppState는 늘리지 않는다 — IDLE+플래그+바로 paused가 다 드러난다.
-        try:
-            if state == AppState.IDLE and getattr(self, "_last_dl_paused", False):
-                _key = getattr(self, "_last_dl_key", None) or ()
-                _inp = strip_playlist_context(
-                    self.action_bar.url_input.text().strip())
-                if len(_key) == 1 and _inp and _inp == _key[0]:
-                    self.action_bar.btn_enter.setText("↵ Resume")
-        except Exception:  # noqa: BLE001, S110 — 라벨 실패가 상태를 막지 않음
-            pass
-
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
         # 모델리스라 다운로드 시작 후에도 설정창이 살아있을 수 있다.
         try:
@@ -1984,9 +1954,6 @@ class MainWindow(QMainWindow):
         return coord._confirmed_entry_targets()
     def toggle_download(self):
         self.download_coord.toggle_download()
-
-    def _on_format_button(self):
-        return self._pick_ctrl._on_format_button()
 
     def _start_download(self, targets, v_id, a_id):
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증

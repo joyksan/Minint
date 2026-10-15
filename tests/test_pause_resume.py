@@ -303,38 +303,6 @@ def _resume_win(qapp, url):
     return win
 
 
-def test_paused_batch_shows_resume_label(qapp):
-    """일시중지 배치 + 같은 URL → Start가 Resume으로 바뀐다."""
-    url = "https://youtu.be/abcDEFghijk"
-    win = _resume_win(qapp, url)
-    try:
-        win._last_dl_key = (url,)
-        win._last_dl_paused = True
-        win.update_ui_state()
-        assert win.action_bar.btn_enter.text() == "↵ Resume"
-        win.action_bar.url_input.setText("https://youtu.be/other1234567")
-        win.update_ui_state()
-        assert win.action_bar.btn_enter.text() == "↵ Start"
-    finally:
-        win.hide()
-        win.deleteLater()
-
-
-def test_resume_label_wins_over_retry(qapp):
-    """paused+failed 겹치면 Resume 우선 (더 나중의 사용자 의도)."""
-    url = "https://youtu.be/abcDEFghijk"
-    win = _resume_win(qapp, url)
-    try:
-        win._last_dl_key = (url,)
-        win._last_dl_failed = True
-        win._last_dl_paused = True
-        win.update_ui_state()
-        assert win.action_bar.btn_enter.text() == "↵ Resume"
-    finally:
-        win.hide()
-        win.deleteLater()
-
-
 def _range_ctx():
     from types import SimpleNamespace
 

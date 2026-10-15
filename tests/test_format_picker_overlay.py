@@ -763,20 +763,6 @@ def test_entry_cancel_forgets():
     assert fake._format_picker_controller is None
 
 
-def test_entry_label_is_select_static(qapp):
-    """ENTRY 라벨 — 플리 데이터 IDLE에 "Select" 단일 (토글 없음)."""
-    from minint.control.gate_state import AppState
-    from minint.ui.components.action_bar import ActionBarWidget
-
-    bar = ActionBarWidget()
-    bar.update_state(AppState.IDLE, has_pick=False, has_entry=True)
-    assert bar.btn_format.text() == "Select"
-    assert bar.btn_format.isEnabled()
-    bar.update_state(AppState.IDLE, has_pick=False, has_entry=False)
-    assert bar.btn_format.text() == "Format"
-    assert not bar.btn_format.isEnabled()
-
-
 def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     from types import SimpleNamespace
 
@@ -964,8 +950,8 @@ def test_toggle_single_invalid_still_fails():
     assert any("invalid url" in str(getattr(m, "msg", m)) for m in logs)
 
 
-def test_format_button_routes_playlist_to_entry():
-    """Select 버튼 — 플리 데이터 IDLE에 ENTRY 오픈."""
+def test_pick_flow_routes_playlist_to_entry():
+    """카드 O — 플리 데이터 IDLE에 ENTRY 오픈."""
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
@@ -981,7 +967,8 @@ def test_format_button_routes_playlist_to_entry():
     )
     fake = _with_pick_ctrl(fake)
     fake._pick_ctrl._open_entry = lambda data: opened.append(data)
-    main_module.MainWindow._on_format_button(fake)
+    fake._pick_ctrl._start_pick_flow(
+        "https://www.youtube.com/playlist?list=x")
     assert opened and opened[0]["is_playlist"] is True
 
 

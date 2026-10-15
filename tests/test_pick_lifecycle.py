@@ -32,7 +32,7 @@ def _window(qapp):
 
 
 def _open(win):
-    win._on_format_button()
+    win._start_pick_flow("https://youtu.be/abcDEFghijk")
     assert getattr(win, "_format_picker_controller", None) is not None
 
 
@@ -95,6 +95,7 @@ def test_confirm_stores_pick_without_downloading():
     fake = SimpleNamespace(
         _pick_targets=["https://chzzk.naver.com/video/1"],
         _platform_of_url=lambda: "CHZ",
+        extracted_data={},
         _replace_analysis_stream_spec=Mock(),
         update_ui_state=Mock(),
         _start_download=Mock(),

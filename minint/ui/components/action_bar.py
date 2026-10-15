@@ -66,7 +66,6 @@ class ActionBarWidget(QGroupBox):
     download_requested = Signal()
     esc_requested = Signal()
     load_txt_requested = Signal(str)
-    format_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("", parent)
@@ -124,16 +123,6 @@ class ActionBarWidget(QGroupBox):
         ilay.addWidget(self.btn_txt)
         ilay.addWidget(_create_tui_sep())
 
-        # [E3] Format 버튼 — 현 분석에 pick flow. Enter는 다운로드만.
-        self.btn_format = _create_tui_tag(
-            "Format",
-            "Pick format for current analysis",
-            self.format_requested.emit,
-            "btn_format",
-        )
-        ilay.addWidget(self.btn_format)
-        ilay.addWidget(_create_tui_sep())
-
         self.btn_esc = _create_tui_tag(
             "[ ESC: Clear ]",
             "Clear input (Esc) — abort when running",
@@ -141,15 +130,6 @@ class ActionBarWidget(QGroupBox):
             "btn_esc",
         )
         ilay.addWidget(self.btn_esc)
-        ilay.addWidget(_create_tui_sep())
-
-        self.btn_enter = _create_tui_tag(
-            "[ ENTER: Start ]",
-            "Start download (Enter)",
-            self.download_requested.emit,
-            "btn_enter",
-        )
-        ilay.addWidget(self.btn_enter)
 
     def eventFilter(self, obj, event):
         if (
@@ -273,30 +253,10 @@ class ActionBarWidget(QGroupBox):
 
     def update_state(self, state: str, has_deps_error: bool = False,
                        has_pick: bool = True, has_entry: bool = False) -> None:
-        """상태 전이에 따라 버튼 라벨 및 활성화 상태 갱신.
-
-        [실측 수정] Format 잠금: 분석 데이터가 없으면 버튼을 잠근다.
-        켜진 버튼이 무반응이면 사용자는 고장으로 본다. 빨간 힌트보다 잠금이
-        예의다. `has_pick` 기본값 True — 기존 호출부 동작 불변.
-        """
+        """상태 전이에 따라 버튼 활성화 상태 갱신."""
         is_idle_or_picking = state in (AppState.IDLE, AppState.PICKING)
         self.url_input.setEnabled(is_idle_or_picking)
         self.btn_txt.setEnabled(state in AppState.IDLE)
-        # [E3] Format 버튼 — 분석 결과 있을 때만 (IDLE + extracted).
-        # [실측 수정] PICKING 중에도 켠다 — "Select" 클릭이 마우스 확정이다.
-        # 꺼진 버튼의 클릭 배선은 도달 불가 코드가 된다.
-        # [ENTRY] 플리는 entries로 Select 진입 — 라벨도 "Select" 단일 (토글 없음).
-        self.btn_format.setEnabled(
-            (state in AppState.IDLE and (has_pick or has_entry))
-            or state in AppState.PICKING
-        )
-        # [실측 수정 2] Format 버튼이 상태머신이다: 평시 "Format" → 선택기
-        # 오픈 중 "Select" → 확정/취소 후 "Format". 전부 6자라 Start 버튼을
-        # 흔들지 않는다 (Start 개명 방식 폐기).
-        if state in AppState.PICKING or (state in AppState.IDLE and has_entry):
-            self.btn_format.setText("Select")
-        else:
-            self.btn_format.setText("Format")
 
         # ESC 버튼 상태 — 문구 전부 10폭 고정 ("Clear "/"Abort " 패딩).
         # 9자·10자 혼재가 액션바를 흔든다 (실측 수정).
@@ -312,28 +272,3 @@ class ActionBarWidget(QGroupBox):
         else:
             self.btn_esc.setEnabled(True)
             self.btn_esc.setText("ESC Clear ")
-
-        # ENTER 버튼 상태
-        if state in AppState.IDLE:
-            self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Start")
-        elif state in AppState.ANALYZING:
-            # [분석 중 Start 잠금 — 2026-10-05]
-            # 분석 중 Start/Enter는 무반응으로 잠긴다. 큐잉 로그
-            # (`start queued — downloading after analysis`)가 is_status라
-            # `analyzing...` 상태 줄을 덮어써 진행 표시가 사라졌다 (사용자 보고).
-            # 분석 완료 후 Start를 다시 누르면 의도대로 동작한다.
-            self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("↵ Start")
-        elif state in AppState.PICKING:
-            # [실측 수정 2] Start 고정 + 선택 중 잠금 — "↵ Select" 개명이
-            # 액션바를 흔든다. 확정은 Format 버튼("Select")과 Enter
-            # (_submit_pick 경유)가 맡고, Start 버튼 클릭은 막는다.
-            self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("↵ Start")
-        elif state in AppState.STARTUP and has_deps_error:
-            self.btn_enter.setEnabled(True)
-            self.btn_enter.setText("↵ Retry Setup")
-        else:
-            self.btn_enter.setEnabled(False)
-            self.btn_enter.setText("↵ Start")
