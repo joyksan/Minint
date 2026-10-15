@@ -17,7 +17,7 @@ def test_window_opens_and_renders_log():
             QTest.qWait(100)
             assert win.isVisible() and win.centralWidget() is not None
             win._render_concise(emit_event("SYS", "OK", "MAIN", "startup probe"))
-            assert "startup probe" in win.te_concise.toPlainText()
+            assert "startup probe" in "\n".join(win.console.text_lines())
         finally:
             if hasattr(win, "_pot_manager") and win._pot_manager:
                 win._pot_manager.cancel()
