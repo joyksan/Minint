@@ -423,3 +423,17 @@ class TestProgressLineSpansPreservation:
         # 민트 헤드 색상이 정확히 #00D8B4 인지 검증
         assert LOG_COLOR_BAR_HEAD.upper() == "#00D8B4"
 
+
+
+def test_error_slot_overwrites_one_line(qapp):
+    """카드 스폰 전 에러 슬롯 — 재시도→최종 실패도 1줄 (덮어쓰기)."""
+    from minint.ui.log_console import ConciseLogConsole
+
+    c = ConciseLogConsole()
+    c.append("ANALYSIS RETRYING: bot check - starting pot server...",
+             False, False, component_id="analysis-error", is_progress=False)
+    c.append("ANALYSIS ERROR: bot check - retry shortly (F12)",
+             False, True, component_id="analysis-error", is_progress=False)
+    lines = [e["msg"] for e in c._buffer
+             if e.get("component_id") == "analysis-error"]
+    assert lines == ["ANALYSIS ERROR: bot check - retry shortly (F12)"]

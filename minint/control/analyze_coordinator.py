@@ -884,9 +884,28 @@ class AnalyzeCoordinator:
         win.update_ui_state()
         platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
         # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
-        # 실패는 카드 없이 bare 요약줄 1개가 단독으로 말한다 (시드 없음).
-        _err_ev = log_emitter.emit_event("ANAL", "FAIL", platform_tag, err.summary())
+        # [카드 스폰 전 1줄] 재시도 중(주황, 슬롯 공유) → 최종 실패(빨강, 같은 슬롯
+        # 덮어쓰기). 슬롯 `analysis-error`가 중복 bare줄을 구조적으로 막는다.
+        if win._maybe_retry_analysis(err):
+            _err_ev = log_emitter.emit_event(
+                "ANAL", "RUN", platform_tag, err.precard_summary(retrying=True))
+            _err_ev.is_continuation = True
+            _err_ev.degraded = True
+            _err_ev.component_id = "analysis-error"
+            try:
+                clear = getattr(getattr(win, "console", None), "clear_status_line", None)
+                if callable(clear):
+                    clear()
+            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                pass
+            win.append_concise_log(_err_ev, False, False)
+            if err.detail:
+                raw_log.raw("anal-error", err.detail, to_tui=False)
+            return
+        _err_ev = log_emitter.emit_event(
+            "ANAL", "FAIL", platform_tag, err.precard_summary())
         _err_ev.is_continuation = True
+        _err_ev.component_id = "analysis-error"
         # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다.
         try:
             clear = getattr(getattr(win, "console", None), "clear_status_line", None)
@@ -913,9 +932,6 @@ class AnalyzeCoordinator:
         # [쿠키 안내 — 팝업 없음] 연령·인증 실패는 강제 다이얼로그 대신
         # 안내줄 "(set up account cookies)"로 설정(F3)을 가리킨다.
         # 쿠키를 넣은 사용자는 URL을 다시 입력 — 다음 카드가 올 때 소비된다.
-        # [Followup-6] 봇 체크/PO 토큰 사유면 POT 기동 후 1회 재시도를 큐잉한다.
-        if win._maybe_retry_analysis(err):
-            return
 
 
     def on_analyze_success(self, data):

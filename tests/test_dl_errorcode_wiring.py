@@ -72,10 +72,13 @@ class TestFinalizerUsesErrorCode:
         # 여기서는 에러 없이 실행되는지만 확인 (로그 출력 검증은 별도 테스트)
         finalize(ctx, total=1, failed_targets=[("https://youtu.be/x", err)], success_count=0, notify=False)
 
-    def test_finalizer_bot_check_produces_correct_summary(self):
-        """BOT_CHECK 코드면 'bot check → check network (F12)' 요약이 나온다."""
-        err = AnalysisError(ErrorCode.BOT_CHECK, "original error detail")
-        assert err.summary() == "bot check (retry with PO token (F12))"
+    def test_bot_check_precard_summary_three_part(self):
+        """카드 스폰 전 규격 — '<상태>: <원인> - <팁>' 3박자."""
+        err = AnalysisError(ErrorCode.BOT_CHECK, "detail")
+        assert err.precard_summary() == \
+            "ANALYSIS ERROR: bot check - retry shortly (F12)"
+        assert err.precard_summary(retrying=True) == \
+            "ANALYSIS RETRYING: bot check - starting pot server..."
 
     def test_finalizer_network_error_produces_correct_summary(self):
         err = AnalysisError(ErrorCode.NETWORK, "connection timeout")
@@ -163,7 +166,7 @@ class TestRetryableUsesCodes:
         태그 누락 시절엔 bot 분기 진입 직후 raw()가 TypeError를 내서,
         진짜 403이 `dispatch error: raw() missing...`으로 덮이고
         최종 줄이 generic한 "download failed"가 됐다. 정상 경로에선
-        "bot check → retry with PO token"이 나간다.
+        "ANALYSIS ERROR: bot check - retry shortly (F12)"가 나간다.
         """
         from minint.foundation.diagnostics.error_log_handler import (
             ErrorCode,
@@ -179,7 +182,7 @@ class TestRetryableUsesCodes:
         reason = classify(f"download failed: {err}",
                           fallback=ErrorCode.DOWNLOAD_FAILED)
         assert reason.code is ErrorCode.BOT_CHECK
-        assert reason.summary() == "bot check (retry with PO token (F12))"
+        assert reason.summary() == "bot check (retry shortly (F12))"
 
     def test_plain_error_is_not_retryable(self):
         from minint.pipeline.target_downloader.error import _is_retryable_bot_error

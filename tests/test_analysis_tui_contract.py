@@ -74,7 +74,7 @@ def test_bot_check_cardless_still_prints(qapp):
         before = win.console.view.model().rowCount()
         win._render_concise(
             LogEvent(stage="DL", status="WARN", scope="YTDL",
-                     msg="bot check (retry with PO token (F12))",
+                     msg="ANALYSIS ERROR: bot check - retry shortly (F12)",
                      is_continuation=True),
             False, False)
         qapp.processEvents()

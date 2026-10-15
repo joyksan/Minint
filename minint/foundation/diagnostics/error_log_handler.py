@@ -85,7 +85,7 @@ class ErrorCode(str, Enum):
 #             원문은 F12에 남으므로 TUI는 **무엇을 하고 무엇을 할지**만 말한다.
 _TUI_ACTION: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "check URL (F12)",
-    ErrorCode.BOT_CHECK: "retry with PO token (F12)",
+    ErrorCode.BOT_CHECK: "retry shortly (F12)",
     ErrorCode.AGE_RESTRICTED: "set up account cookies",
     ErrorCode.AUTH_EXPIRED: "set up account cookies",
     ErrorCode.BROADCAST_ENDED: "wait for next broadcast",
@@ -177,6 +177,16 @@ class AnalysisError:
         action = _TUI_ACTION.get(self.code, "")
         msg = f"{self.code.value} ({action})" if action else str(self.code.value)
         return msg[:_TUI_MAX_LEN]
+
+    def precard_summary(self, retrying: bool = False) -> str:
+        """카드 스폰 전 bare줄 — '<상태>: <원인> - <팁>' 3박자 (카드 L2와 동형).
+
+        재시도 중이면 주황 슬롯용 RETRYING, 유저 인계면 빨강 ERROR.
+        """
+        status = "ANALYSIS RETRYING" if retrying else "ANALYSIS ERROR"
+        tip = ("starting pot server..." if retrying
+               else (_TUI_ACTION.get(self.code, "") or "check logs (F12)"))
+        return f"{status}: {self.code.value} - {tip}"[:_TUI_MAX_LEN]
 
 
 # ── 분류 규칙 ──────────────────────────────────────────────────────────

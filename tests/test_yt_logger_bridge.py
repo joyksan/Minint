@@ -122,7 +122,7 @@ def test_duration_negative_warning_stays_off_tui(monkeypatch):
     seen.clear()
     b.warning("WARNING: [youtube] Sign in to confirm you're not a bot")
     assert seen and seen[-1][1].get("to_tui") is True, seen
-    assert seen[-1][0].msg == "bot check (retry with PO token (F12))", seen
+    assert seen[-1][0].msg == "bot check (retry shortly (F12))", seen
 
 
 def test_extraction_warnings_stay_off_tui(monkeypatch):

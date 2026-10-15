@@ -185,6 +185,19 @@ class ConciseLogConsole:
                     e["verdict"] = dict(verdict) if verdict else None
                     self._sync_rows_for_entry(ei)
                 return
+            # live 행이 없어도 버퍼 세대가 있으면 덮어쓴다 (에러 슬롯 —
+            # detach 동결은 제외, 무조건 1줄 보장).
+            ei = self._entry_index_of_component(component_id)
+            if ei is not None and component_id not in self._detached:
+                e = self._buffer[ei]
+                e["msg"] = clean_msg
+                e["is_progress"] = False
+                e["is_status"] = False
+                e["is_error"] = bool(is_error)
+                e["spans"] = list(spans) if spans is not None else None
+                e["verdict"] = dict(verdict) if verdict else None
+                self._sync_rows_for_entry(ei)
+                return
 
         entry = {
             "msg": clean_msg, "is_status": bool(is_status),
