@@ -173,7 +173,7 @@ class TestBatchLifecycle:
         members[0].update_progress(32.0)
         refresh_batch_card(console, batch, members)
         assert len([e for e in console._buffer if e.get("is_progress")]) == 4
-        # [U-4c3] L3 bar-only — 진행 수치는 바가 말한다 (모양 변화로 틱 확인).
+        # [배치 L3] 바 · pct · 상태어 — 틱으로 문자열이 바뀐다.
         l3_before = next(
             e
             for e in console._buffer
@@ -187,7 +187,7 @@ class TestBatchLifecycle:
             if e.get("component_id") == batch_line_id(batch.batch_id, 3)
         )["msg"]
         assert l3_before != l3_after
-        assert " 11%" not in l3_after and "downloading..." not in l3_after
+        assert " 11%" not in l3_after and "downloading..." in l3_after
         for t in members:
             t.state = TaskState.FINISHED
         finalize_batch_card(console, batch, members)

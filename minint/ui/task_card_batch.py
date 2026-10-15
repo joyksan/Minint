@@ -176,6 +176,19 @@ def batch_actions(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]
     )
 
 
+def _batch_speed(members: list[DownloadTask]) -> str:
+    """첫 진행 중 멤버 속도 (L3용, 없으면 빈값)."""
+    try:
+        for m in members or []:
+            if getattr(m, "state", None) == TaskState.DOWNLOADING:
+                _s = str(getattr(m, "speed", "") or "")
+                if _s:
+                    return _s
+    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈값
+        pass
+    return ""
+
+
 def _bl4_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
     """배치 L4 슬롯 — 선두만 `>` (6슬롯 E/S 체계 유지)."""
     labels = _batch_labels(bstate, pick_open)
@@ -379,6 +392,10 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
                 _r = "warn"
             spans_l3.append((_text, _r))
     # L4 버튼 — 선두 슬롯, zone 오프셋 그대로 자른다.
+    _l3line = lines[2]
+    _tail = _l3line[len(TUI_PREFIX) + len(_bar_str):]
+    if _tail:
+        spans_l3.append((_tail, "value"))
     spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     _blabs = _bl4_labels(bstate, pick_open)
     for i, (action, _s, _e) in enumerate(batch_button_zones(bstate, pick_open)):
@@ -501,7 +518,20 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         l2 = l2 + " " * max(_pad, 1) + _msg
     frac, _role, head, pulse = _batch_bar(batch, members)
     bar = make_bouncing_bar(pulse, BAR_WIDTH) if pulse is not None else _log_bar(frac, BAR_WIDTH, head=head)
-    l3 = TUI_PREFIX + bar
+    # [배치 L3] 바 · pct · 상태어 (단일과 동형, 버튼은 L4).
+    # 실패는 U-4c2로 바만 (원인은 L2 경고존).
+    if bstate == TaskState.DOWNLOADING:
+        _pct = f"{frac * 100:3.0f}%"
+        _spd = _batch_speed(members) or "downloading..."
+        l3 = TUI_PREFIX + f"{bar} {_pct} · {_spd}"
+    elif bstate == TaskState.PAUSED:
+        l3 = TUI_PREFIX + f"{bar} {frac * 100:3.0f}% · paused"
+    elif bstate == TaskState.FINISHED:
+        l3 = TUI_PREFIX + f"{bar} · done"
+    elif bstate in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.READY):
+        l3 = TUI_PREFIX + f"{bar} · ready"
+    else:
+        l3 = TUI_PREFIX + bar
     l4 = TUI_PREFIX + BUTTON_SEP.join(_bl4_labels(bstate, pick_open))
     return (l1, l2, l3, l4)
 

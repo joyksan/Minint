@@ -342,16 +342,15 @@ class TestBatchCard:
         assert l2_big.index("· 영상") > l2_small.index("· 영상")
 
     def test_l3_bar_only(self) -> None:
-        # [U-4c3] L3는 바만 — word·pct·tails 전부 제거, 버튼은 L4로.
+        # [배치 L3] 바 · pct · 상태어 (단일과 동형, 버튼은 L4).
         from minint.ui.task_card_batch import render_batch_card
 
         batch, members = self._batch()
         members[0].state = TaskState.DOWNLOADING
         members[0].progress_pct = 96.0
         l3 = render_batch_card(batch, members)[2]
-        assert "downloading..." not in l3
-        assert "%" not in l3
         assert "╸" in l3  # 진행 중 헤드
+        assert "%" in l3
         assert render_batch_card(batch, members)[3].endswith("P | R | / | L | C | E | X")
         for t in members:
             t.state = TaskState.FINISHED
@@ -810,8 +809,8 @@ class TestBatchListCard:
     def test_l3_no_id(self) -> None:
         b = _list_batch()
         l3 = render_batch_card(b, [])[2]
-        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH}"
-        assert "ready" not in l3
+        assert l3 == f"{TUI_PREFIX}{'━' * BAR_WIDTH} · ready"
+        assert "downloading" not in l3
 
     def test_l4_select_buttons(self) -> None:
         b = _list_batch()
@@ -898,7 +897,7 @@ class TestBatchListCard:
         assert l2 == f"{'PLAYLIST':9s}   [2/2] V2"
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success" not in l3
-        assert "downloading" not in l3
+        assert "75%" in l3 and "downloading..." in l3
         assert render_batch_card(b, [m1, m2])[3].endswith("P | R | / | L | C | E | X")
 
     def test_overall_bar_no_sawtooth(self) -> None:
@@ -940,7 +939,7 @@ class TestBatchListCard:
         m1.progress_pct = 10.0
         l3 = render_batch_card(b, [m1])[2]
         assert "(" not in l3
-        assert "downloading" not in l3
+        assert "downloading..." in l3
 
     def test_skip_tails_and_done(self) -> None:
         from minint.core.task_model import DownloadTask
@@ -985,8 +984,8 @@ class TestBatchListCard:
                           state=TaskState.DOWNLOADING)
         m2.progress_pct = 50.0
         m2.speed = "8.1M/s"
-        # [U-4c3] 속도는 L3에 안 나온다 — frac만 남는다.
+        # [배치 L3] 첫 진행 멤버 속도가 나온다 (단일과 동형).
         from minint.ui.task_card_batch import _batch_bar
         l3 = render_batch_card(b, [m1, m2])[2]
-        assert "8.1M/s" not in l3
+        assert "8.1M/s" in l3
         assert _batch_bar(b, [m1, m2])[0] == 0.75
