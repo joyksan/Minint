@@ -254,7 +254,7 @@ def _log_speed(speed):
     return s.rjust(8) if len(s) <= 8 else s
 
 
-BAR_WIDTH = 22  # 게이지 폭 단일 출처 — 카드·DEPS 공통.
+BAR_WIDTH = 24  # 게이지 폭 단일 출처 — 카드·DEPS 공통 (버튼대 25 = bar+공백).
 
 
 def bar_spans(bar_frac, width=BAR_WIDTH, head=True) -> tuple:
@@ -307,7 +307,7 @@ def _log_bar(bar_frac, width=BAR_WIDTH, head=True):
     - Filled Track: '━' (U+2501)
     - Indicator Head: '╸' (U+2578) — head=True(기본)이고 중간 구간일 때만
     - Empty Track: '━' (U+2501, filled와 동형·색으로만 구분)
-    - 고정폭: width칸 (기본 BAR_WIDTH=22, 카드와 통일)
+    - 고정폭: width칸 (기본 BAR_WIDTH=24, 카드와 통일)
 
     [U-4] empty가 '┈'에서 '━'로 — 형태 1종·색 2종. 상태색 치환(paused warn
     등)이 헤드 민트와 충돌하지 않는다. head=False면 헤드 없이 모노.
