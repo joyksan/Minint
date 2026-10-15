@@ -97,3 +97,30 @@ def test_refresh_entry_minibar_overlap_and_churn(qapp):
     win2 = SimpleNamespace(_format_picker_controller=None)
     pc.win = win2
     assert pc.refresh_entry_minibar(None, [m]) is False  # 미오픈
+
+
+def test_minibar_tick_bucket_skips_rerender(qapp):
+    """5% 버킷 — 버킷 내 틱은 표 재조판 없음."""
+    from types import SimpleNamespace
+
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.components.format_picker_overlay import EntryPickerController
+    from minint.ui.pick_controller import PickController
+
+    entries = [{"title": "A", "kind": "video", "duration": 60,
+                "url": "https://youtu.be/a1"}]
+    ctrl = EntryPickerController(entries)
+    rendered = []
+    ctrl.render_to_console = lambda: rendered.append(True)
+    win = SimpleNamespace(_format_picker_controller=ctrl)
+    pc = PickController.__new__(PickController)
+    pc.win = win
+    m = DownloadTask(url="https://youtu.be/a1", task_id="m1")
+    m.state = TaskState.DOWNLOADING
+    m.update_progress(51.0)
+    assert pc.refresh_entry_minibar(None, [m]) is True
+    m.update_progress(52.0)
+    assert pc.refresh_entry_minibar(None, [m]) is False
+    assert rendered == [True]
+    m.update_progress(58.0)
+    assert pc.refresh_entry_minibar(None, [m]) is True

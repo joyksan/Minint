@@ -196,12 +196,17 @@ class ConciseRenderService:
                     try:
                         batch = win.task_manager.batch_of_task(tid)
                         if batch is not None:
+                            _members = win.task_manager.batch_members(batch.batch_id)
                             refresh_batch_card(
                                 win.console,
                                 batch,
-                                win.task_manager.batch_members(batch.batch_id),
+                                _members,
                                 pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
+                            try:
+                                win._pick_ctrl.refresh_entry_minibar(batch, _members)
+                            except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                                pass
                         elif title_arrived:
                             refresh_task_card(
                                 win.console, task,
@@ -232,12 +237,17 @@ class ConciseRenderService:
                     try:
                         batch = win.task_manager.batch_of_task(tid)
                         if batch is not None:
+                            _members = win.task_manager.batch_members(batch.batch_id)
                             refresh_batch_card(
                                 win.console,
                                 batch,
-                                win.task_manager.batch_members(batch.batch_id),
+                                _members,
                                 pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
+                            try:
+                                win._pick_ctrl.refresh_entry_minibar(batch, _members)
+                            except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                                pass
                         else:
                             refresh_task_card(
                                 win.console, task,

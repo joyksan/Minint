@@ -362,6 +362,8 @@ class PickController:
                     _pct = float(getattr(m, "progress_pct", 0.0) or 0.0) / 100.0
                 except (TypeError, ValueError):
                     _pct = 0.0
+                # [틱 버킷] 5% 단위 양자화 — 틱당 표 재조판 방지.
+                _pct = round(max(0.0, min(1.0, _pct)) * 20.0) / 20.0
                 if st == TaskState.FAILED or st == TaskState.ABORTED:
                     progress[u] = (0.0, "error")
                 elif st == TaskState.PAUSED:
