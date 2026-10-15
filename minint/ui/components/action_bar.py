@@ -122,7 +122,7 @@ class ActionBarWidget(QGroupBox):
         # 입력창 고정폭 — X를 고정 위치에 핀한다 (`>` __ ... __ X + 여백).
         try:
             _cw = self.url_input.fontMetrics().horizontalAdvance("M")
-            self.url_input.setFixedWidth(max(200, int(_cw * 64)))
+            self.url_input.setFixedWidth(max(200, int(_cw * 72)))
         except Exception:  # noqa: BLE001, S110 — 측정 실패 시 가변 유지
             pass
         ilay.addWidget(self.url_input)
