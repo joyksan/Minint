@@ -49,13 +49,9 @@ class TestHitButton:
 
     def test_gaps_miss(self) -> None:
         row = render_task_card(_task(state=TaskState.READY))[3]
-        zones = button_zones(TaskState.READY)
-        strip_end = max(e for _, _, e in zones)
-        # 버튼대 전구간 명중 — 분리자도 흡수된다.
-        for i in range(len(TUI_PREFIX), strip_end):
-            assert hit_button(TaskState.READY, i) is not None
-        # 버튼대 밖(접두·여백)은 빗나간다.
-        for i in list(range(0, len(TUI_PREFIX))) + [strip_end + 2, strip_end + 10]:
+        gaps = [i for i, ch in enumerate(row) if ch == " "]
+        assert len(gaps) > len(TUI_PREFIX), "버튼 사이 간격이 없다"
+        for i in gaps[len(TUI_PREFIX):]:
             assert hit_button(TaskState.READY, i) is None
 
     def test_out_of_range_miss(self) -> None:

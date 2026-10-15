@@ -190,8 +190,7 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
     zones = []
     pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
-        # 히트박스: 글리프 + 뒤 분리자까지 흡수 — 버튼대 전구간 틈 없음.
-        zones.append((action, pos, pos + len(label) + len(BUTTON_SEP)))
+        zones.append((action, pos, pos + len(label)))
         pos += len(label) + len(BUTTON_SEP)
     return tuple(zones)
 
