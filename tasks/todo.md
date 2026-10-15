@@ -113,7 +113,10 @@
   - 틱은 이미 `update_row`→`dataChanged` (Y-2c4에서 달성, 전환 작업 없음).
   - 절단: `log_buffer.py` 삭제 (307줄, 참조 0) · `finalize_concise_progress` 삭제 (상시 False).
   - 유지(편차): `reflow()`/`on_resize()` noop — 계약 테스트가 모델-신선도 불변식으로 고정 중, 삭제 시 6건 churn이라 존치.
-- [ ] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (무한 히스토리 + 유한 RAM).
+- [x] **Y-5** 모델 뒤 sqlite 페이징 + 4096 링 삭제 (`591f2be4`, 10건).
+  - `log_journal.py` (LogJournal: append/count/read_recent/text_lines, 실패 침묵).
+  - `LogStore(cap, journal)` — 트림 시 저널 보관 후 윈도우 제거 (무손실 링). prod 배선 (MainWindow), 테스트 격리 (기본 None).
+  - 편차: 자동 fetchMore 스크롤백은 YAGNI (명시 읽기 API만). 콘솔 `_buffer` 엔트리 링은 live 수술용으로 유지 — 행 히스토리는 저널이 보장.
 - [ ] 실손실 1건 수용: 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션으로 대체 (F12 원문 유지).
 
 ## Phase T — TUI append-only ([20] 개정, 원안 일부 기각·조건부)
