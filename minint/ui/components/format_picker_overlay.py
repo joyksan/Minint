@@ -744,6 +744,8 @@ class EntryPickerController(FormatPickerController):
                              if 0 <= int(i) < len(self._entries)
                              and int(i) not in self._disabled}
         self._focus_index = 0
+        # [미니바] entry url → (frac, role). 배치 다운로드 중에만 채운다.
+        self._progress: dict = {}
 
     def _enabled(self, idx: int) -> bool:
         """고정-비활성(진행중 live·도달 불가)은 토글 불가."""
@@ -855,7 +857,8 @@ class EntryPickerController(FormatPickerController):
         from minint.core.media import format_entry_table
 
         lines, row_ids, line_spans = format_entry_table(
-            self._entries, checked=self._checked, focus=self._focus_index)
+            self._entries, checked=self._checked, focus=self._focus_index,
+            progress=getattr(self, "_progress", None) or None)
         self._last_row_ids = list(row_ids) if row_ids is not None else None
         _mount_table_block(
             self._console, self.COMPONENT_ID, lines, row_ids, line_spans,

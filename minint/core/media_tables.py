@@ -665,12 +665,35 @@ def _entry_mss(secs) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
-def format_entry_table(entries, checked=None, focus: int = 0):
+_MINI_W = 10  # 문서 B — 엔트리 미니바 고정폭
+
+
+def _mini_bar(frac: float, role: str) -> tuple[str, list]:
+    """미니바 10폭 (텍스트, spans) — bar-only, 상태색 (문서 B)."""
+    from minint.foundation.diagnostics.log_emitter_service import bar_spans
+
+    if role == "error":
+        return "━" * _MINI_W, [("━" * _MINI_W, "error")]
+    if role == "warn":
+        if frac <= 0:
+            return "━" * _MINI_W, [("━" * _MINI_W, "warn")]
+        parts = [(t, ("warn" if r == "bar_filled" else r))
+                 for t, r in bar_spans(frac, _MINI_W)]
+        return "".join(t for t, _ in parts), parts
+    if role == "dim" or frac <= 0:
+        return "━" * _MINI_W, [("━" * _MINI_W, "bar_empty")]
+    parts = list(bar_spans(frac, _MINI_W))
+    return "".join(t for t, _ in parts), parts
+
+
+def format_entry_table(entries, checked=None, focus: int = 0, progress=None):
     """ENTRY 선택 목록 줄 + 줄별 spans — 콘솔 렌더용 단일 출처.
 
     entries: [{title, kind("video"|"shorts"|"Playlist"), duration, url,
     count(플리 동영상 수, 없으면 생략)}].
     checked: 선택된 인덱스 집합 (None이면 전체선택). focus: 커서 행.
+    progress: {url: (frac 0..1, role)} — 미니바 10폭 컬럼 (문서 B).
+    없으면 컬럼 자체가 없다 (선택 UI 레이아웃 불변).
     returns: (lines, row_ids, line_spans). 데이터줄 row_id=인덱스,
     전체선택줄 row_id="all", 그 외 None. line_spans는 lines와 1:1.
     """
@@ -759,6 +782,22 @@ def format_entry_table(entries, checked=None, focus: int = 0):
         seg = [(marker, marker_role), (f"[{mark}] ", mark_role),
                (f"{i + 1:02d} ", num_role), (f"{kind_cell} ", kind_role),
                (f"{dur_cell}  ", dur_role)]
+        # [미니바] 진행 컬럼 — duration 뒤 고정 (문서 B, bar-only 10폭).
+        # progress 없으면 컬럼 자체가 없다.
+        try:
+            _pr = (progress or {}).get(str((e or {}).get("url") or ""))
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            _pr = None
+        if _pr is not None:
+            try:
+                _frac = max(0.0, min(1.0, float(_pr[0])))
+            except (TypeError, ValueError):
+                _frac = 0.0
+            _prole = str(_pr[1]) if len(_pr) > 1 and _pr[1] else ""
+            _bar = _mini_bar(_frac, _prole)
+            head += _bar[0] + "  "
+            seg.extend(_bar[1])
+            seg.append(("  ", "dim"))
         # [게이트 뱃지] MEMBERSHIP·ADULT — 활성 유지. 색 신설 없음(info).
         try:
             _badges = [str(b or "").strip().upper()

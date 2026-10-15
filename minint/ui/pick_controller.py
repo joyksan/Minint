@@ -320,6 +320,66 @@ class PickController:
         except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
             pass
 
+    def refresh_entry_minibar(self, batch, members: list) -> bool:
+        """열린 ENTRY 표가 이 배치와 겹치면 미니바 갱신 (absorb 구동).
+
+        progress 없으면 컬럼 없음 — 선택 UI 레이아웃 불변. 동일 서명이면
+        스킵 (틱당 표 재조판 금지). 겹침 없으면 False.
+        """
+        from minint.core.task_model import TaskState
+        from minint.ui.components.format_picker_overlay import (
+            EntryPickerController,
+        )
+
+        try:
+            ctrl = getattr(self.win, "_format_picker_controller", None)
+            if not isinstance(ctrl, EntryPickerController):
+                return False
+            urls = [str((e or {}).get("url") or "")
+                    for e in (getattr(ctrl, "_entries", None) or [])]
+            urls = [u for u in urls if u]
+            if not urls:
+                return False
+            mmap = {}
+            for m in members or []:
+                _u = str(getattr(m, "url", "") or "")
+                if _u:
+                    mmap[_u] = m
+            if not any(u in mmap or any(same_target(u, k) for k in mmap)
+                       for u in urls):
+                return False
+            progress = {}
+            for u in urls:
+                m = mmap.get(u)
+                if m is None:
+                    try:
+                        m = next(_m for _k, _m in mmap.items()
+                                 if same_target(u, _k))
+                    except StopIteration:
+                        continue
+                st = getattr(m, "state", None)
+                try:
+                    _pct = float(getattr(m, "progress_pct", 0.0) or 0.0) / 100.0
+                except (TypeError, ValueError):
+                    _pct = 0.0
+                if st == TaskState.FAILED or st == TaskState.ABORTED:
+                    progress[u] = (0.0, "error")
+                elif st == TaskState.PAUSED:
+                    progress[u] = (_pct, "warn")
+                elif st == TaskState.FINISHED:
+                    progress[u] = (1.0, "")
+                elif st == TaskState.DOWNLOADING:
+                    progress[u] = (_pct, "run")
+                else:
+                    progress[u] = (0.0, "")
+            if getattr(ctrl, "_progress", None) == progress:
+                return False
+            ctrl._progress = progress
+            ctrl.render_to_console()
+            return True
+        except Exception:  # noqa: BLE001 — 미니바 실패 무시
+            return False
+
     def _batch_pick_open(self, batch_id: str | None) -> bool:
         """해당 배치의 ENTRY 표가 열려 있는가 — S 표시 판정 단일 출처."""
         try:

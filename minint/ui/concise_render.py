@@ -45,6 +45,11 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_sk_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_sk_batch.batch_id),
                         )
+                        try:
+                            win._pick_ctrl.refresh_entry_minibar(
+                                _sk_batch, win.task_manager.batch_members(_sk_batch.batch_id))
+                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            pass
                     else:
                         refresh_task_card(win.console, _sk_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_sk_task.task_id))
@@ -77,6 +82,11 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_dn_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_dn_batch.batch_id),
                         )
+                        try:
+                            win._pick_ctrl.refresh_entry_minibar(
+                                _dn_batch, win.task_manager.batch_members(_dn_batch.batch_id))
+                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            pass
                     else:
                         refresh_task_card(win.console, _dn_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_dn_task.task_id))
@@ -114,6 +124,11 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_fl_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_fl_batch.batch_id),
                         )
+                        try:
+                            win._pick_ctrl.refresh_entry_minibar(
+                                _fl_batch, win.task_manager.batch_members(_fl_batch.batch_id))
+                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            pass
                     else:
                         refresh_task_card(win.console, _fl_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_fl_task.task_id))
