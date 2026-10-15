@@ -26,10 +26,10 @@ def _close_win(qapp, w):
 def test_fkey_order_path_open_settings_log(qapp):
     win = _win(qapp)
     try:
-        assert win.btn_change.text() == "F1:Path·"
-        assert win.btn_open.text() == "F2:Open·"
-        assert win.btn_settings.text() == "F3:Set·"
-        assert win.btn_txt.text() == "F4:.txt·"
-        assert win.btn_full_log.text() == "F12:Log"
+        assert win.btn_change.text() == "F1 Path"
+        assert win.btn_open.text() == "F2 Open"
+        assert win.btn_settings.text() == "F3 Settings"
+        assert win.btn_full_log.text() == "F12 Log"
+        assert win.action_bar.btn_txt.text() == ".txt"
     finally:
         _close_win(qapp, win)

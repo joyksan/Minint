@@ -844,31 +844,27 @@ class MainWindow(QMainWindow):
         self._update_path_label()
         hlay.addWidget(self.path_label, 1)
 
-        # [L-dot] k:v 토큰 + `·` (공백 없음) — F1:Path·F2:Open·F3:Set·F4:.txt·F12:Log.
-        # 버튼 패딩도 걷어 토큰을 붙인다. hover·툴팁은 tui-tag 그대로.
-        # (QPushButton 리치는 `<` 시작만 인식 — 플레인 텍스트로 통일.)
-        self.btn_change = _tui_tag("F1:Path·", "Download folder (F1)", self.change_folder)
+        self.btn_change = _tui_tag("F1 Path", "Download folder (F1)", self.change_folder)
         self.btn_change.setObjectName("btn_change")
         self.btn_open = _tui_tag(
-            "F2:Open·",
+            "F2 Open",
             "Open download folder (F2)",
             lambda: _open_windows_explorer(self.cfg["download_path"]),
         )
         self.btn_open.setObjectName("btn_open")
-        hlay.setSpacing(0)
+        hlay.addWidget(self.btn_change)
+        hlay.addWidget(_tui_sep())
+        hlay.addWidget(self.btn_open)
+        hlay.addWidget(_tui_sep())
 
         # [U-4d] F키 순서 정렬 — F12가 꼬다리.
-        self.btn_settings = _tui_tag("F3:Set·", "Open settings (F3)", self.open_settings)
+        self.btn_settings = _tui_tag("F3 Settings", "Open settings (F3)", self.open_settings)
         self.btn_settings.setObjectName("btn_settings")
-        self.btn_full_log = _tui_tag("F12:Log", "Toggle full log window (F12)", self.toggle_verbose_log)
+        self.btn_full_log = _tui_tag("F12 Log", "Toggle full log window (F12)", self.toggle_verbose_log)
         self.btn_full_log.setObjectName("btn_full_log")
-        self.btn_txt = _tui_tag("F4:.txt·", "Load URL list from TXT (F4)",
-                                self.pick_txt)
-        self.btn_txt.setObjectName("btn_txt")
-        for _b in (self.btn_change, self.btn_open, self.btn_settings,
-                   self.btn_txt, self.btn_full_log):
-            _b.setStyleSheet("padding: 0px;")
-            hlay.addWidget(_b)
+        hlay.addWidget(self.btn_settings)
+        hlay.addWidget(_tui_sep())
+        hlay.addWidget(self.btn_full_log)
 
         main_layout.addWidget(self.header_group)
 
@@ -886,6 +882,7 @@ class MainWindow(QMainWindow):
         self.action_bar.download_requested.connect(self.toggle_download)
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
+        self.action_bar.txt_requested.connect(self.pick_txt)
         main_layout.addWidget(self.action_bar)
 
         # Layer 3: Live Console Monitor
@@ -1762,7 +1759,7 @@ class MainWindow(QMainWindow):
         self.btn_open.setEnabled(True)
         self.btn_change.setEnabled(state == AppState.IDLE)
         self.btn_settings.setEnabled(True)
-        self.btn_txt.setEnabled(state == AppState.IDLE)
+        self.action_bar.btn_txt.setEnabled(state == AppState.IDLE)
 
         # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
@@ -1864,7 +1861,8 @@ class MainWindow(QMainWindow):
             event.accept()
             return
         if key == Qt.Key.Key_F4:
-            if getattr(self, "btn_txt", None) and self.btn_txt.isEnabled():
+            _txt = getattr(getattr(self, "action_bar", None), "btn_txt", None)
+            if _txt is not None and _txt.isEnabled():
                 self.pick_txt()
             event.accept()
             return
