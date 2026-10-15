@@ -190,7 +190,8 @@ def batch_button_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tupl
     zones = []
     pos = len(TUI_PREFIX)
     for label, action in zip(labels, actions):
-        zones.append((action, pos, pos + len(label)))
+        # 히트박스: 글리프 + 뒤 분리자까지 흡수 — 버튼대 전구간 틈 없음.
+        zones.append((action, pos, pos + len(label) + len(BUTTON_SEP)))
         pos += len(label) + len(BUTTON_SEP)
     return tuple(zones)
 
@@ -376,15 +377,13 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
                 _r = "warn"
             spans_l3.append((_text, _r))
     # L4 버튼 — 선두 슬롯, zone 오프셋 그대로 자른다.
-    _l4line = lines[3]
     spans_l4: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
-    _pos = len(TUI_PREFIX)
-    for i, (action, start, end) in enumerate(batch_button_zones(bstate, pick_open)):
-        if start > _pos:
-            spans_l4.append((_l4line[_pos:start], "value"))
-        spans_l4.append((_l4line[start:end],
+    _blabs = _bl4_labels(bstate, pick_open)
+    for i, (action, _s, _e) in enumerate(batch_button_zones(bstate, pick_open)):
+        if i:
+            spans_l4.append((BUTTON_SEP, "value"))
+        spans_l4.append((_blabs[i],
                          _button_role(action, i == hover_index, pick_open)))
-        _pos = end
     return (
         spans_l1,
         spans_l2,

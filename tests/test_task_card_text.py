@@ -512,15 +512,16 @@ class TestButtonZones:
             "abort",
         ]
         for action, start, end in zones:
-            assert row[start:end] in (">", "R", "/", "L", "C", "O", "X")
+            assert row[start:start + 1] in (">", "R", "/", "L", "C", "O", "X")
         spans = sorted(zones, key=lambda z: z[1])
+        assert spans[0][1] == len(TUI_PREFIX)
         for (_, _, e1), (_, s2, _) in zip(spans, spans[1:]):
-            assert e1 <= s2
+            assert e1 == s2, "버튼대 틈 존재"
 
     def test_downloading_toggle_zone_is_pause(self) -> None:
         row = render_task_card(_task(state=TaskState.DOWNLOADING))[3]
         action, start, end = button_zones(TaskState.DOWNLOADING)[0]
-        assert (action, row[start:end]) == ("pause", "P")
+        assert (action, row[start:start + 1]) == ("pause", "P")
 
 
 class TestNoop:
@@ -833,7 +834,7 @@ class TestBatchListCard:
             assert "".join(text for text, _ in sp) == line
         zones = batch_button_zones(_ST.READY, True)
         sav = next(z for z in zones if z[0] == "save")
-        assert l4[sav[1]:sav[2]] == "S"
+        assert l4[sav[1]:sav[1] + 1] == "S"
         assert batch_hit(_ST.READY, sav[1], True) == "save"
         plain = batch_button_zones(_ST.READY, False)
         assert "save" not in [a for a, _s, _e in plain]

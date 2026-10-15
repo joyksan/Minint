@@ -960,6 +960,8 @@ class MainWindow(QMainWindow):
             if not hasattr(self, "task_manager"):
                 return False
             col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+            if col >= len(row.text):
+                return False
             action = hit_zone(tuple(row.zones), col)
             if action is None:
                 return False
@@ -1055,6 +1057,8 @@ class MainWindow(QMainWindow):
                 cid = getattr(row, "component_id", None)
                 if cid and str(cid).startswith("card_") and hasattr(self, "task_manager"):
                     col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+                    if col >= len(row.text):
+                        col = -1
                     for i, (action, start, end) in enumerate(row.zones):
                         if start <= col < end:
                             hit = (cid, i, action)

@@ -49,9 +49,13 @@ class TestHitButton:
 
     def test_gaps_miss(self) -> None:
         row = render_task_card(_task(state=TaskState.READY))[3]
-        gaps = [i for i, ch in enumerate(row) if ch == " "]
-        assert len(gaps) > len(TUI_PREFIX), "버튼 사이 간격이 없다"
-        for i in gaps[len(TUI_PREFIX):]:
+        zones = button_zones(TaskState.READY)
+        strip_end = max(e for _, _, e in zones)
+        # 버튼대 전구간 명중 — 분리자도 흡수된다.
+        for i in range(len(TUI_PREFIX), strip_end):
+            assert hit_button(TaskState.READY, i) is not None
+        # 버튼대 밖(접두·여백)은 빗나간다.
+        for i in list(range(0, len(TUI_PREFIX))) + [strip_end + 2, strip_end + 10]:
             assert hit_button(TaskState.READY, i) is None
 
     def test_out_of_range_miss(self) -> None:
@@ -94,23 +98,6 @@ def _pos_in_zone(view, row_text: str, start: int, end: int):
     cw = char_width_of(view.font())
     x = int(rect.x() + (start + 0.5) * cw)
     return QPoint(x, rect.center().y())
-
-
-def _pos_outside_zones(view, row_text: str, zones) -> object:
-    """어느 zone에도 안 떨어지는 좌표 — 구분자 후보 순회."""
-    from PySide6.QtCore import QPoint
-
-    covered = [(s, e) for _, s, e in zones]
-    i = _row_index(view, row_text)
-    rect = view.visualRect(_model(view).index(i, 0))
-    cw = char_width_of(view.font())
-    for off, ch in enumerate(row_text):
-        if ch != "|":
-            continue
-        for cand in (off, off + 1, off - 1):
-            if not any(s <= cand < e for s, e in covered):
-                return QPoint(int(rect.x() + (cand + 0.5) * cw), rect.center().y())
-    raise AssertionError("zone 밖 좌표를 찾지 못했다")
 
 
 def _click_at(view, pos) -> object:
@@ -201,7 +188,9 @@ class TestClickChain:
             _fake_win(view, console, task, calls)
             from minint.ui.task_card_text import button_zones as _bz
             row = render_task_card(task)[3]
-            _click_at(view, _pos_outside_zones(view, row, _bz(task.state)))
+            _zones = _bz(task.state)
+            _past = max(e for _, _, e in _zones) + 5
+            _click_at(view, _pos_in_zone(view, row, _past, _past + 1))
             assert calls == []
         finally:
             _close_view(view)
@@ -297,7 +286,8 @@ class TestBatchClickChain:
             )
             from minint.ui.task_card_batch import batch_button_zones as _bbz
             row = render_batch_card(batch, members)[3]
-            _click_at(view, _pos_outside_zones(view, row, _bbz(TaskState.DOWNLOADING)))
+            _past = max(e for _, _, e in _bbz(TaskState.DOWNLOADING)) + 5
+            _click_at(view, _pos_in_zone(view, row, _past, _past + 1))
             assert calls == []
         finally:
             _close_view(view)
@@ -380,7 +370,8 @@ class TestHoverChain:
             _hover_at(view, _pos_in_zone(view, row, _off, _off + 1))
             assert fake._hover_key is not None
             from minint.ui.task_card_text import button_zones as _bzz
-            _hover_at(view, _pos_outside_zones(view, row, _bzz(task.state)))
+            _past = max(e for _, _, e in _bzz(task.state)) + 5
+            _hover_at(view, _pos_in_zone(view, row, _past, _past + 1))
             assert fake._hover_key is None
             l4 = next(
                 e for e in console._buffer

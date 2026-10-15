@@ -21,7 +21,6 @@ from minint.ui.task_card_batch import (
 )
 from minint.ui.task_card_console import batch_line_id, card_line_id
 from minint.ui.task_card_text import (
-    _BUTTON_ACTION,
     BUTTON_SEP,
     TUI_PREFIX,
     _button_role,
@@ -29,7 +28,6 @@ from minint.ui.task_card_text import (
     card_spans,
     display_id,
     render_task_card,
-    toggle_action,
 )
 from minint.ui.task_card_text import (
     _l4_labels as _canonical_l4_labels,
@@ -44,16 +42,10 @@ def _l4_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
 
 
 def l4_zones(task, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """L4 클릭 구간 — 행 오프셋 (메시지열 시작 기준)."""
-    labels = _l4_labels(task.state, pick_open)
-    actions = (toggle_action(task.state),
-               *(_BUTTON_ACTION[b] for b in labels[1:]))
-    zones = []
-    pos = len(TUI_PREFIX)
-    for label, action in zip(labels, actions):
-        zones.append((action, pos, pos + len(label)))
-        pos += len(label) + len(BUTTON_SEP)
-    return tuple(zones)
+    """L4 클릭 구간 — 정본은 `task_card_text.button_zones` (단일 출처)."""
+    from minint.ui.task_card_text import button_zones as _canonical_zones
+
+    return _canonical_zones(task.state, pick_open)
 
 
 def _l3_reordered(task, pick_open: bool = False) -> tuple[str, list[tuple[str, str]]]:
@@ -112,15 +104,10 @@ def _bl4_labels(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]:
 
 
 def bl4_zones(bstate: TaskState, pick_open: bool = False) -> tuple[tuple[str, int, int], ...]:
-    """배치 L4 클릭 구간 — 행 오프셋 (메시지열 시작 기준)."""
-    labels = _bl4_labels(bstate, pick_open)
-    actions = batch_actions(bstate, pick_open)
-    zones = []
-    pos = len(TUI_PREFIX)
-    for label, action in zip(labels, actions):
-        zones.append((action, pos, pos + len(label)))
-        pos += len(label) + len(BUTTON_SEP)
-    return tuple(zones)
+    """배치 L4 클릭 구간 — 정본은 `task_card_batch.batch_button_zones` (단일 출처)."""
+    from minint.ui.task_card_batch import batch_button_zones as _canonical_zones
+
+    return _canonical_zones(bstate, pick_open)
 
 
 def batch_to_rows(batch, members: list, pick_open: bool = False,
