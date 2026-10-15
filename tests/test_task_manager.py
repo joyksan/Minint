@@ -627,7 +627,7 @@ def test_act_retry_analyzed_stays_in_card(qapp):
 
 
 def test_act_start_analyzed_uses_toggle_not_force():
-    """▶(분석済み) — 강제 없이 토글 정상 경로 (중복이면 스킵)."""
+    """▶(분석済み) — 태스크 직접 기동, 입력 재진입 없음."""
     from minint.core.task_model import DownloadTask, TaskState
     from minint.ui.card_action_coordinator import _act_start
 
@@ -636,12 +636,17 @@ def test_act_start_analyzed_uses_toggle_not_force():
     task.state = TaskState.READY
     calls = []
     win = SimpleNamespace(
+        task_manager=SimpleNamespace(
+            start_task=lambda tid: calls.append(tid) or True),
+        console=SimpleNamespace(),
         action_bar=SimpleNamespace(
-            url_input=SimpleNamespace(setText=lambda v: calls.append(v))),
-        toggle_download=lambda: calls.append("toggle"),
+            url_input=SimpleNamespace(setText=lambda v: (_ for _ in ()).throw(
+                AssertionError("input re-entry")))),
+        toggle_download=lambda: (_ for _ in ()).throw(
+            AssertionError("toggle path taken")),
     )
     _act_start(win, task, "t8")
-    assert calls == ["https://youtu.be/x", "toggle"]
+    assert calls == ["t8"]
 
 
 def test_intact_check_gates_archive_skip(tmp_path):

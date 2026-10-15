@@ -279,7 +279,23 @@ def clear_finished(win: Any) -> int:
 
 
 def _act_start(win, task, task_id) -> None:
-    # 재생 — 입력+토글 정상 경로 (중복이면 스킵).
+    # 재생 — 분석済み면 태스크 직접 기동 (입력 재진입 없음, 새 카드 없음).
+    # 미분석이면 입력+토글 체이닝. 중복이면 정상 스킵 계약.
+    try:
+        analyzed = bool(getattr(task, "resolution", None)
+                        or getattr(task, "selected_v_id", None))
+        direct_ok = (analyzed and hasattr(win, "task_manager")
+                     and win.task_manager.start_task(task_id))
+    except Exception:  # noqa: BLE001 — 판정 실패 시 종전 경로
+        direct_ok = False
+    if direct_ok:
+        try:
+            from minint.ui.task_card_console import refresh_task_card
+
+            refresh_task_card(win.console, task)
+        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+            pass
+        return
     try:
         win.action_bar.url_input.setText(task.url)
     except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
