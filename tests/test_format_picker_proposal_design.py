@@ -145,7 +145,7 @@ def test_console_render_fragment_colors():
     """콘솔에 실제 적재 시 글자 단위 색상이 proposal 규약(#e8a7c3, #4ec9b0, #565F89 등)과 일치한다."""
     from PySide6.QtWidgets import QApplication
 
-    from minint.ui.log_console import ConciseLogConsole, GridTextEdit
+    from minint.ui.log_console import ConciseLogConsole
     from minint.ui.theme import (
         LOG_COLOR_ACCENT,
         LOG_COLOR_CARD_DIM,
@@ -162,28 +162,21 @@ def test_console_render_fragment_colors():
     ctrl.audio_index = 0
     ctrl.focus_column = "video"
 
-    te = GridTextEdit()
-    te.resize(2000, 800)
-    te.show()
-    console = ConciseLogConsole(te)
+    console = ConciseLogConsole()
+    console.view.resize(2000, 800)
+    console.view.show()
     ctrl.set_console(console)
     ctrl.render_to_console()
 
-    # 콘솔의 블록과 프래그먼트 수집
-    doc = te.document()
+    # 콘솔 행과 확정 spans 수집
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = console.view.model()
     blocks = []
-    blk = doc.firstBlock()
-    while blk.isValid():
-        it = blk.begin()
-        frags = []
-        while not it.atEnd():
-            frag = it.fragment()
-            if frag.isValid():
-                fg = frag.charFormat().foreground().color().name().lower()
-                frags.append((frag.text(), fg))
-            it += 1
-        blocks.append((blk.text(), frags))
-        blk = blk.next()
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        frags = [(t, c.lower()) for t, c in r.spans]
+        blocks.append((r.text, frags))
 
     # 1. 상단 요약 바 검증: [401+251]은 분홍(#e8a7c3), 본문은 subtle(#565f89)
     sum_blk = next((text, frags) for (text, frags) in blocks if "[401+251]" in text)
