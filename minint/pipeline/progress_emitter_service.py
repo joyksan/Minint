@@ -420,8 +420,13 @@ def emit_progress_tick(ctx, d):
             pass
     tick_msg = _state_msg(ctx, "downloading...", title)
     # [E-2 발행 게이트] 1Hz + 동내용 억제 — ingestion(위)은 매 콜백 살린다.
+    # [소용량] 5pct 이상 진행이면 0.1s 하한으로 조기 발행 — 작은 파일도
+    # 바가 움직인다. 상한 10Hz라 렌더(dataChanged 1행) 부담 없음.
     now = time.monotonic()
-    if now - (getattr(ctx, "_last_tick_t", 0) or 0) < _TICK_INTERVAL:
+    _last_t = getattr(ctx, "_last_tick_t", 0) or 0
+    _dt = now - _last_t
+    _dpct = abs(pct - float(getattr(ctx, "_last_tick_pct", 0.0) or 0.0))
+    if _dt < _TICK_INTERVAL and not (_dpct >= 5.0 and _dt >= 0.1):
         return
     _sig = (tick_msg, round(pct, 1), speed_s)
     if _sig == getattr(ctx, "_last_tick_sig", None):
@@ -429,6 +434,7 @@ def emit_progress_tick(ctx, d):
     try:
         ctx._last_tick_t = now
         ctx._last_tick_sig = _sig
+        ctx._last_tick_pct = pct
     except Exception:  # noqa: BLE001, S110 — 게이트 기록 실패 무시
         pass
     raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)

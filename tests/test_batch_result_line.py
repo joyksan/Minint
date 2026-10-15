@@ -947,3 +947,30 @@ class TestConclusionMediaRef:
             fin_mod.finalize(ctx, 1, [], 1, skip_targets=[], notify=False)
         concl = [e for e, k in seen if "batch done" in (e.msg or "")]
         assert concl and getattr(concl[0], "media_ref", None) is None
+
+
+def test_small_file_delta_gate_emits_within_second(monkeypatch):
+    """소용량 — 1초 안에 5pct 넘기면 조기 발행 (0→100 점프 방지)."""
+    import time
+
+    import minint.pipeline.progress_emitter_service as pe
+
+    ctx = _tick_ctx()
+    ctx.speed_win = SimpleNamespace(add=lambda *a: None,
+                                    reset=lambda: None,
+                                    speed=lambda: 0)
+    clock = {"t": 2000.0}
+
+    def _tick_time():
+        clock["t"] += 0.05
+        return clock["t"]
+
+    monkeypatch.setattr(time, "monotonic", _tick_time)
+    seen = []
+    monkeypatch.setattr(
+        pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
+    base = {"total_bytes": 18_000_000, "filename": "small.mp4"}
+    for done in (1_000_000, 5_000_000, 10_000_000, 15_000_000):
+        pe.emit_progress_tick(ctx, {**base, "downloaded_bytes": float(done)})
+    # 1Hz 게이트만이면 1건 — 델타 게이트로 3건 이상.
+    assert len(seen) >= 3, len(seen)
