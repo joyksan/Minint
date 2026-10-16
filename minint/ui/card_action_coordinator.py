@@ -182,13 +182,16 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
         created.append(task)
 
     if _skipped:
+        # [스킵 합산] TUI 줄 없음 — 배치 L2·완료줄이 집계한다. F12에만 남긴다.
         try:
-            win.append_concise_log(
+            from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+            raw_log.raw(
+                "dl",
                 log_emitter.emit_event(
                     "DL", "SKIP", "MAIN",
                     f"{len(_skipped)} already downloaded (skipped)"),
-                is_status=False,
-                is_error=False,
+                to_tui=False,
             )
         except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
             pass

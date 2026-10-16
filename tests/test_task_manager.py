@@ -711,19 +711,24 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     assert started == []
 
 
-def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch):
-    """아카이브 스킵 — 건별 줄 대신 합산 1줄."""
+def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch, qapp):
+    """아카이브 스킵 — TUI 줄 없음(F12만), 배치 L2·완료줄이 집계."""
     import minint.core.download_archive as mod
     from minint.control.task_manager import TaskManager
     from minint.core.download_archive import DownloadArchive
+    from minint.foundation.diagnostics import raw_log_handler as raw_mod
     from minint.ui.card_action_coordinator import enqueue_urls_to_task_manager
 
     arch = DownloadArchive(tmp_path / "a.db")
     for vid in ("Rd78fHWs1j8", "aaa111BBB22"):
         arch.record(f"https://youtu.be/{vid}")
     monkeypatch.setattr(mod, "_default", arch)
+    seen_tui, seen_f12 = [], []
+    _cc = lambda ev, *a: seen_tui.append(ev)
+    _fc = lambda ev, *a: seen_f12.append(ev)
+    raw_mod.subscribe_concise(_cc)
+    raw_mod.subscribe_full(_fc)
     try:
-        seen = []
         d = tmp_path / "dl"
         d.mkdir()
         for vid in ("Rd78fHWs1j8", "aaa111BBB22"):
@@ -731,14 +736,20 @@ def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch):
         win = SimpleNamespace(
             task_manager=TaskManager(max_concurrent=1),
             cfg={"download_path": str(d)},
-            append_concise_log=lambda *a, **k: seen.append(a),
             extracted_data=None, base_anim_url="",
         )
         out = enqueue_urls_to_task_manager(win, [
             "https://www.youtube.com/watch?v=Rd78fHWs1j8",
             "https://www.youtube.com/watch?v=aaa111BBB22"])
         assert out == []
-        assert len(seen) == 1
-        assert "2 already downloaded (skipped)" in str(seen[0])
+        raw_mod.flush(timeout=2.0)
+        qapp.processEvents()
+        assert not [e for e in seen_tui
+                    if "already downloaded" in str(getattr(e, "msg", e))]
+        assert any("2 already downloaded (skipped)" in str(getattr(e, "msg", e))
+                   for e in seen_f12)
     finally:
+        raw_mod.unsubscribe_concise(_cc)
+        raw_mod.unsubscribe_full(_fc)
+        raw_mod.flush(timeout=0.5)
         arch.close()

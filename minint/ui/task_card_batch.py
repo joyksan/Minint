@@ -485,6 +485,8 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
     elif bstate in (TaskState.DOWNLOADING, TaskState.PAUSED) and members:
         pos, total, cur, _s, _f, _k, _cf, _cs = _batch_progress(batch, members)
         l2body = f"[{pos}/{total}] {cur}" if total else ""
+        if _k:
+            l2body += f" · skip {_k}" if l2body else f"skip {_k}"
         # [U-4c3] 진행 중 실패 원인은 L2에 유지 — L3 bar-only라 여기 아니면
         # FAILED될 때까지 사용자가 모른다 (배치에 멤버 카드가 없다).
         _cause = _batch_failure_reason(members)

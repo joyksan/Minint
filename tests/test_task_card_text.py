@@ -953,7 +953,7 @@ class TestBatchListCard:
         m2.title = "V2"
         m2.progress_pct = 20.0
         l2 = render_batch_card(b, [m1, m2])[1]
-        assert l2 == f"{'PLAYLIST':9s}   [2/2] V2"
+        assert l2 == f"{'PLAYLIST':9s}   [2/2] V2 · skip 1"
         l3 = render_batch_card(b, [m1, m2])[2]
         assert "(success" not in l3
         assert render_batch_card(b, [m1, m2])[3].endswith("P | R | / | L | C | E | X")
