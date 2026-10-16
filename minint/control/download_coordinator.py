@@ -362,28 +362,7 @@ class DownloadCoordinator:
     def pause_download(self) -> None:
         """일시중지 — 바를 멈추고 .part는 남긴다 (F5)."""
         win = self.win
-        if not win.ctrl.running:
-            return
-        try:
-            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
-                if _ctx is not None else 0
-            _live = bool(
-                (getattr(_ctx, "is_live_hint", False)
-                 if _ctx is not None else False)
-                or _step > 0
-            )
-        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
-            _live = False
-        if _live:
-            win.abort_download()
-            return
-        win.ctrl.request_pause()
-        win._last_dl_paused = True
-        # [v4.0.0 TaskCard] 다운로드 일시정지 시 TaskManager 태스크 PAUSED 전이
-        # [TaskCard 단일 진실] 중단과 같은 규칙 — 태스크 소유면 카드가 동결줄을
-        # 가지므로 epoch 동결을 생략한다. 워커 결론(태스크 슬롯 흡수)은 그대로.
+        # [TaskCard 단일 진실] 태스크 소유는 ctrl과 무관하게 멈춘다.
         _task_owned = False
         if hasattr(win, "task_manager"):
             _pz_bids: set = set()
@@ -403,6 +382,30 @@ class DownloadCoordinator:
                         _pz_bids.add(_b.batch_id)
                         emit_card("refresh", batch_id=_b.batch_id,
                                   pick_open=pick_open_of(win, "batch", _b.batch_id))
+        if _task_owned:
+            return
+        if not win.ctrl.running:
+            return
+        try:
+            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
+                if _ctx is not None else 0
+            _live = bool(
+                (getattr(_ctx, "is_live_hint", False)
+                 if _ctx is not None else False)
+                or _step > 0
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
+            _live = False
+        if _live:
+            win.abort_download()
+            return
+        win.ctrl.request_pause()
+        win._last_dl_paused = True
+        # [v4.0.0 TaskCard] 태스크 소유는 위에서 처리済み — 여기는 구 경로만.
+        # 동결줄 규칙 동일: 태스크 소유면 카드가 동결줄을 가지므로 epoch 동결 생략.
+        _task_owned = False
         from minint.foundation.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
