@@ -54,7 +54,7 @@ def paint_metrics(view):
             from PySide6.QtGui import QFontMetrics
 
             return QFontMetrics(_font)
-    except Exception:  # noqa: BLE001 — 폴백은 뷰 메트릭
+    except Exception:  # noqa: BLE001, S110 — 폴백은 뷰 메트릭
         pass
     return view.fontMetrics()
 
