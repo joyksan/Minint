@@ -147,6 +147,7 @@ class UpdateWorker(QThread):
                         "DEPS", "WARN", "SETUP",
                         f"restoring components — {', '.join(blocking)}",
                         degraded=True,
+                        component_id="deps-restoring",
                     ),
                     to_tui=True,
                 )
@@ -158,6 +159,7 @@ class UpdateWorker(QThread):
                         "DEPS", "WARN", "SETUP",
                         f"components need rebuild — {', '.join(rebuild)}",
                         rebuild=True,
+                        component_id="deps-restoring",
                     ),
                     to_tui=True,
                 )

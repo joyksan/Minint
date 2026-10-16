@@ -100,8 +100,8 @@ def test_retry_deps_moved_to_coordinator(qapp):
     assert coord._state.deps_error_msg == ""
 
 
-def test_heal_success_retracts_update_failed(qapp):
-    """치유 성공 — 감사단 FAIL 줄 철회 (잔류 빨강 금지)."""
+def test_heal_success_consumes_restoring_keeps_fail(qapp):
+    """치유 성공 — 중간 restoring 소비, FAIL 잔류, ready만 남김."""
     from types import SimpleNamespace
 
     from minint.control.startup_coordinator import StartupCoordinator
@@ -116,11 +116,10 @@ def test_heal_success_retracts_update_failed(qapp):
     coord._upgrade_failed = 0
     coord._upgrade_summary = None
     console = ConciseLogConsole()
-    console.append("update failed (check logs (F12))", False, True,
-                   component_id="update-verdict")
+    console.append("restoring components — ffmpeg", False, False,
+                   component_id="deps-restoring")
+    console.append("update failed (check logs (F12))", False, True)
     qapp.processEvents()
-    assert any(e.get("component_id") == "update-verdict"
-               for e in console._buffer)
     orch = SimpleNamespace(state="IDLE", complete_repair=lambda ok: None)
     win = SimpleNamespace(
         _dependency_orchestrator=orch, _deps_failed=[],
@@ -132,5 +131,6 @@ def test_heal_success_retracts_update_failed(qapp):
     coord.on_upgrade_done(win, True, "1 components provisioned",
                           changed=1, failed=0)
     qapp.processEvents()
-    assert not [e for e in console._buffer
-                if e.get("component_id") == "update-verdict"]
+    msgs = [e.get("msg") for e in console._buffer]
+    assert not any("restoring components" in (m or "") for m in msgs)
+    assert any("update failed" in (m or "") for m in msgs)
