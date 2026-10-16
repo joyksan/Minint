@@ -1,5 +1,10 @@
 # 5대축 전수조사 리포트 (5-Axis Full Scan)
 
+> **[LEGACY — 2026-10-16 보관]** 후속 재평가(`20261012_5AXIS_FULL_SCAN_REPORT.md`,
+> `20261013_5AXIS_REEVAL_REPORT.md`·`20261013_5AXIS_FINAL_REPORT.md`,
+> `20261014_5AXIS_RESCORE_REPORT.md`)로 대체되어 종결 보관한다.
+> 사후 추적용으로만 보존한다.
+>
 > 문서 상태: 초안 (미조치, 검증용), 2026-10-08
 > 조사 대상: `minint/` 전체 (101개 `.py`), `main.py`, `tests/`
 > 조사 목적: 변경분 리뷰를 넘어 5대축(Correctness / Readability / Architecture / Security / Performance) 실측 결함 확정
