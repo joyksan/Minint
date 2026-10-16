@@ -63,10 +63,9 @@
   - [완료]: enqueue (`c654d2e7`) · txt 적재 (`395a3c35`). action/batch 위임済.
 - [x] **G-4 G-STARTUP** (`b08c960e`): 잔량 `_retry_deps` 이관 완료.
   win 잔류는 위임 껍데기 + Qt 소유권(스레드 수명·pot 프로세스·update worker 생성) — D-GOD-SEAM 정당.
-- [ ] **GATE-SPAWN 정문 단일화** (2026-10-16 실측): 스폰 3경로가
-  `controller.spawn_analyzer`로 수렴, `txt_enrich` 직접 생성 1건만 예외.
-  입력 게이트를 `run_analysis`가 아니라 `spawn_analyzer`로 내려야
-  파편화가 해소된다 (현 `_analyzable`은 1경로만 커버 — 땜질 상태).
+- [x] **GATE-SPAWN 정문 단일화** (`627f1cf5`): 게이트를 `spawn_analyzer`로
+  내림 — 3경로 전부 상속, 거부 시 워커 없이 INVALID_URL 버스. `txt_enrich`
+  직접 생성 1건은 예외로 남음.
 - [x] **HUD-HEAL dep-heal 팝업 공사** (2026-10-16): worker heal 신호 →
   bus → coordinator 시드·제거. 브랜드 헤더 아래 문서 블록, 종료 시 소멸.
   바는 정적형 (수급 pct 원천 없음 — 편차 기록).
