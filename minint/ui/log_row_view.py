@@ -254,10 +254,10 @@ class LogListView(QListView):
             return None, None
 
     def _col_at(self, row: Row, x: int) -> int:
-        from minint.ui.row_interact import char_width_of, col_at
+        from minint.ui.row_interact import col_at_px
 
         try:
-            return col_at(row.text, char_width_of(self.font()), float(x))
+            return col_at_px(row.text, self.fontMetrics(), float(x))
         except Exception:  # noqa: BLE001 — 측정 실패 시 0열
             return 0
 

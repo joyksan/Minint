@@ -11,7 +11,6 @@ from minint.core.task_model import DownloadTask, TaskState
 from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     bar_spans,
-    make_bouncing_bar,
 )
 from minint.ui.task_card_text import (
     BAR_WIDTH,
@@ -381,8 +380,8 @@ def batch_card_spans(batch, members: list[DownloadTask], hover_index: int | None
     frac, role, head, pulse = _batch_bar(batch, members)
     spans_l3: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if pulse is not None:
-        _bar_str = make_bouncing_bar(pulse, BAR_WIDTH)
-        spans_l3.append((_bar_str, "warn"))
+        _bar_str = _log_bar(0.0, BAR_WIDTH)
+        spans_l3.append((_bar_str, "bar_empty"))
     else:
         _bar_str = _log_bar(frac, BAR_WIDTH, head=head)
         for _text, _r in bar_spans(frac, BAR_WIDTH, head=head):
@@ -519,7 +518,7 @@ def render_batch_card(batch, members: list[DownloadTask], pick_open: bool = Fals
         _pad = CARD_RIGHT_EDGE - 12 - display_width(_body) - display_width(_msg)
         l2 = l2 + " " * max(_pad, 1) + _msg
     frac, _role, head, pulse = _batch_bar(batch, members)
-    bar = make_bouncing_bar(pulse, BAR_WIDTH) if pulse is not None else _log_bar(frac, BAR_WIDTH, head=head)
+    bar = _log_bar(0.0, BAR_WIDTH) if pulse is not None else _log_bar(frac, BAR_WIDTH, head=head)
     # [배치 L3] 바 · pct · 상태어 (단일과 동형, 버튼은 L4).
     # 실패는 U-4c2로 바만 (원인은 L2 경고존).
     if bstate == TaskState.DOWNLOADING:

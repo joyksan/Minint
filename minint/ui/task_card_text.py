@@ -21,7 +21,6 @@ from minint.foundation.diagnostics.log_emitter_service import (
     _log_speed,
     bar_spans,
     display_width,
-    make_bouncing_bar,
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 from minint.foundation.text_parser import cap_title
@@ -729,9 +728,10 @@ def _line3(task: DownloadTask, pick_open: bool = False) -> str:
             )
         return f"{_log_bar(0.0, BAR_WIDTH)} · {word} · {tid}"
     elif st == TaskState.DOWNLOADING:
-        # LIVE는 분모가 없어 %가 거짓말이다 — 바운스 펄스 + recording.
+        # LIVE는 분모가 없어 %가 거짓말이다 — 정적 바 + recording.
+        # 바운스 펄스는 리페인트 깜빡임 + 클릭 방해로 동결 (실측).
         if (task.kind or "").upper() == "LIVE":
-            return f"{make_bouncing_bar(task.live_step, BAR_WIDTH)} · recording · {tid}"
+            return f"{_log_bar(0.0, BAR_WIDTH)} · recording · {tid}"
         bar = _log_bar(task.progress_pct / 100.0, BAR_WIDTH)
         # [U-SPEED] 속도는 _log_speed 단일 규격 (8폭·M/s 무공백).
         tail = [p for p in (_log_speed(task.speed), task.eta) if p]
@@ -800,18 +800,7 @@ def _bar_spans_for(task: DownloadTask, frac: float) -> list[tuple[str, str]]:
     """게이지 spans — LIVE 녹화는 바운스 펄스, PAUSED만 warn 착색, 나머지는 정본."""
     st = task.state
     if st == TaskState.DOWNLOADING and (task.kind or "").upper() == "LIVE":
-        gauge = make_bouncing_bar(task.live_step, BAR_WIDTH)
-        mid = gauge.strip("─")
-        lead = len(gauge) - len(gauge.lstrip("─"))
-        out = []
-        if lead:
-            out.append(("─" * lead, "bar_empty"))
-        if mid:
-            out.append((mid, "bar_filled"))
-        trail = len(gauge) - lead - len(mid)
-        if trail:
-            out.append(("─" * trail, "bar_empty"))
-        return out
+        return list(bar_spans(0.0, BAR_WIDTH))
     if st == TaskState.PAUSED:
         # [U-4 모노] 헤드 없이 filled만 warn — empty는 ━ 동형 유지.
         out = []

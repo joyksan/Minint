@@ -12,6 +12,29 @@ from minint.foundation.diagnostics.log_emitter_service import display_width
 from minint.ui.log_rows import Row
 
 
+def col_at_px(text: str, metrics, x_px: float) -> int:
+    """x 픽셀 → 문자 컬럼 (실측 advance, 경계 반올림).
+
+    글리프 경계 ±반폭까지 같은 컬럼 — 폰트 실측이라 CJK·이모지·
+    가변폭도 어긋나지 않는다. `|` 구분자 위는 정확히 해당 컬럼.
+    """
+    try:
+        if x_px <= 0:
+            return 0
+        acc = 0.0
+        for col, ch in enumerate(text):
+            try:
+                w = float(metrics.horizontalAdvance(ch))
+            except Exception:  # noqa: BLE001 — 측정 실패 시 스킵
+                continue
+            if acc + w / 2 >= x_px:
+                return col
+            acc += w
+        return len(text)
+    except Exception:  # noqa: BLE001 — 실패 시末端
+        return len(text)
+
+
 def col_at(text: str, char_w: float, x_px: float) -> int:
     """x 픽셀 → 문자 컬럼 (CJK 2폭 가중, 반올림)."""
     if char_w <= 0 or x_px <= 0:

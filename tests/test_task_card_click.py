@@ -88,13 +88,16 @@ def _row_index(view, row_text: str) -> int:
 
 
 def _pos_in_zone(view, row_text: str, start: int, end: int):
-    """zone 안으로 떨어지는 viewport 좌표 — 직접 컬럼 매핑."""
+    """zone 안으로 떨어지는 viewport 좌표 — 실측 advance 매핑 (폰트 무관)."""
     from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QFontMetrics
 
     i = _row_index(view, row_text)
     rect = view.visualRect(_model(view).index(i, 0))
-    cw = char_width_of(view.font())
-    x = int(rect.x() + (start + 0.5) * cw)
+    fm = QFontMetrics(view.font())
+    pre = sum(fm.horizontalAdvance(c) for c in row_text[:start])
+    mid = fm.horizontalAdvance(row_text[start:start + 1]) / 2 if start < len(row_text) else 0
+    x = int(rect.x() + pre + mid)
     return QPoint(x, rect.center().y())
 
 

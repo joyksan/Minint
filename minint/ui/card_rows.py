@@ -99,7 +99,6 @@ def batch_to_rows(batch, members: list, pick_open: bool = False,
     from minint.foundation.diagnostics.log_emitter_service import (
         BAR_WIDTH,
         bar_spans,
-        make_bouncing_bar,
     )
     from minint.ui.task_card_batch import _log_bar
     from minint.ui.task_card_text import _button_role
@@ -109,8 +108,8 @@ def batch_to_rows(batch, members: list, pick_open: bool = False,
     frac, role, head, pulse = _batch_bar(batch, members)
     l3_spans: list[tuple[str, str]] = [(TUI_PREFIX, "value")]
     if pulse is not None:
-        _bar_str = make_bouncing_bar(pulse, BAR_WIDTH)
-        l3_spans.append((_bar_str, "warn"))
+        _bar_str = _log_bar(0.0, BAR_WIDTH)
+        l3_spans.append((_bar_str, "bar_empty"))
     else:
         _bar_str = _log_bar(frac, BAR_WIDTH, head=head)
         for _text, _r in bar_spans(frac, BAR_WIDTH, head=head):

@@ -202,7 +202,8 @@ class TestLiveBar:
         l3a = render_task_card(t)[2]
         t.live_step += 5
         l3b = render_task_card(t)[2]
-        assert l3a != l3b
+        # [펄스 동결] 바는 정적 — 리페인트 깜빡임 + 클릭 방해 제거.
+        assert l3a == l3b
         assert "recording" in l3b
 
     def test_live_spans_join_back(self) -> None:

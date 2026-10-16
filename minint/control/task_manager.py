@@ -464,7 +464,11 @@ class TaskManager(QObject):
         if task is None:
             return None
         task.title = str(info.get("title") or task.title or "")
-        task.author = str(info.get("uploader") or task.author or "")
+        # [표시 체인과 동일 폴백] 치지직 라이브 등은 channel_name만 있다.
+        _ch = info.get("channel")
+        if isinstance(_ch, dict):
+            _ch = _ch.get("channelName") or ""
+        task.author = str(info.get("uploader") or info.get("channel_name") or _ch or task.author or "")
         task.platform = str(platform or task.platform or "")
         task.resolution = str(info.get("resolution") or task.resolution or "")
         # 종류는 표시 SSOT에 위임 — URL 추측 금지 (BUG-18/19).
