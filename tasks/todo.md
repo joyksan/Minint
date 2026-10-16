@@ -67,6 +67,12 @@
   `controller.spawn_analyzer`로 수렴, `txt_enrich` 직접 생성 1건만 예외.
   입력 게이트를 `run_analysis`가 아니라 `spawn_analyzer`로 내려야
   파편화가 해소된다 (현 `_analyzable`은 1경로만 커버 — 땜질 상태).
+- [x] **HUD-HEAL dep-heal 팝업 공사** (2026-10-16): worker heal 신호 →
+  bus → coordinator 시드·제거. 브랜드 헤더 아래 문서 블록, 종료 시 소멸.
+  바는 정적형 (수급 pct 원천 없음 — 편차 기록).
+  `controller.spawn_analyzer`로 수렴, `txt_enrich` 직접 생성 1건만 예외.
+  입력 게이트를 `run_analysis`가 아니라 `spawn_analyzer`로 내려야
+  파편화가 해소된다 (현 `_analyzable`은 1경로만 커버 — 땜질 상태).
   DoD: 기동 테스트 전량 + 앱 재기동 수동 확인 (READY·F12).
   - [진행]: starter 3종 (`42ab3ef9`) · check 핸들러 3종 (`812a6275`) · verify+deps (`d2147e08`) · pot_finished (`6985a212`). 잔량: `_retry_deps`·view수명 5종(잔류 확정).
 - [x] **G-RENDER** (닫힘 2026-10-15): 로직은 `ConciseRenderService`+`log_mirror`+컨트롤러에, win은 위임 껍데기·Qt수명(verbose)·계약점(separator)만 잔류 — G-5 잔류 명단과 일치, 이전할 것 없음.

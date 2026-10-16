@@ -593,6 +593,52 @@ class AnalyzeCoordinator:
             pass
         win.update_ui_state()
 
+    def seed_heal_hud(self, component: str) -> bool:
+        """dep-heal HUD 시드 — 브랜드 헤더 아래 문서 블록 (카드와 1줄 분리).
+
+        바는 DEPS 게이지 규격 정적형 (수급 pct 원천 없음 — 텍스트 중심).
+        이미 있으면 False (중복 시드 금지).
+        """
+        win = self.win
+        try:
+            console = getattr(win, "console", None)
+            if console is None:
+                return False
+            if console._entry_index_of_component("dep-heal-hud") is not None:
+                return False
+            from minint.foundation.diagnostics.log_emitter_service import (
+                BAR_WIDTH,
+                bar_spans,
+            )
+
+            _comp = str(component or "deps")
+            _bar = "━" * BAR_WIDTH
+            _tag = _comp.upper()[:8]
+            _l1 = f"healing {_comp}…"
+            _l2 = f"{_tag:<10} {_bar} · repairing"
+            _spans = [[(_l1, "warn")],
+                      [(_tag + " " * (10 - len(_tag)) + " ", "value")] + list(bar_spans(0.0, BAR_WIDTH)) + [(" · repairing", "value")],
+                      None]
+            return bool(console.insert_after_component(
+                "brand-header",
+                _l1 + "\n" + _l2 + "\n",
+                component_id="dep-heal-hud",
+                no_wrap=True,
+                line_spans=_spans,
+            ))
+        except Exception:  # noqa: BLE001 — HUD 실패 무시
+            return False
+
+    def remove_heal_hud(self) -> bool:
+        """dep-heal HUD 제거 — 종료 시 소멸 (잔류 금지)."""
+        try:
+            console = getattr(self.win, "console", None)
+            if console is None:
+                return False
+            return bool(console.remove_component("dep-heal-hud"))
+        except Exception:  # noqa: BLE001 — 제거 실패 무시
+            return False
+
     def clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
         win = self.win

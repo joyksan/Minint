@@ -264,3 +264,26 @@ def test_invalid_url_spam_collapses_to_one_slot_line(qapp):
         assert n == 1
     finally:
         _close_win(qapp, win)
+
+
+def test_heal_hud_seed_and_remove(qapp):
+    """HUD-HEAL — 브랜드 아래 시드, 종료 시 소멸, 중복 시드 금지."""
+    from types import SimpleNamespace
+
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+    from minint.ui.log_console import ConciseLogConsole
+
+    console = ConciseLogConsole()
+    console.append("Minint v4.0.0", False, False, component_id="brand-header")
+    qapp.processEvents()
+    coord = AnalyzeCoordinator.__new__(AnalyzeCoordinator)
+    coord.win = SimpleNamespace(console=console)
+    assert coord.seed_heal_hud("deps") is True
+    assert coord.seed_heal_hud("deps") is False
+    lines = console.text_lines()
+    assert lines[1] == "healing deps…"
+    assert "repairing" in lines[2]
+    assert lines[3] == ""
+    assert coord.remove_heal_hud() is True
+    assert "healing deps…" not in console.text_lines()
+    assert coord.remove_heal_hud() is False

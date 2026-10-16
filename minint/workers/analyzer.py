@@ -269,6 +269,9 @@ class AnalyzeWorker(QThread):
     # [Watchdog] 무페이로드 진행 하트비트. 뷰가 소유한 분석 워치독 수명 연장 전용.
     # §5-21에 따라 문자열을 싣지 않으며, 만료 판정·복구는 뷰가 단독 수행한다.
     activity = Signal()
+    # [HUD-HEAL] dep 치유 개시·마감 — coordinator가 HUD 팝업을 시드·제거한다.
+    heal_started = Signal(str)  # component
+    heal_finished = Signal()
 
     def __init__(self, target_url, cfg, deep=False):
         super().__init__()
@@ -382,7 +385,7 @@ class AnalyzeWorker(QThread):
         """Retry extraction once after a centrally approved dependency repair."""
         try:
             return self._extract_youtube(url)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 — 전수 분류는 heal·호출부가 담당
             from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 
             # [D3] 재수급 무음 해소 — 개시/마감 F12 1줄씩. log_func=None이라
@@ -411,8 +414,15 @@ class AnalyzeWorker(QThread):
                     fault, _repair
                 )
             )
-            if not interceptor.intercept(error):
-                raise
+            try:
+                self.heal_started.emit("deps")
+                if not interceptor.intercept(error):
+                    raise
+            finally:
+                try:
+                    self.heal_finished.emit()
+                except Exception:  # noqa: BLE001, S110 — 종료 신호 실패 무시
+                    pass
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 

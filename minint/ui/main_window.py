@@ -285,6 +285,8 @@ class MainWindow(QMainWindow):
         _bus_mod.on(_bus_mod.AnalyzeResult, self._on_bus_analyze_result)
         _bus_mod.on(_bus_mod.AnalyzeError, self._on_bus_analyze_error)
         _bus_mod.on(_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity)
+        _bus_mod.on(_bus_mod.HealStarted, self._on_bus_heal_started)
+        _bus_mod.on(_bus_mod.HealFinished, self._on_bus_heal_finished)
         # [D-ORPHAN] StaleFound 버스 구독 — Qt stale_found 릴레이는 X-BUS-2에서 제거.
         # 동일 사건에 Qt+버스가 둘 다 나가므로 버스만 남기고 Qt 쪽을 끊는다.
         _bus_mod.on(_bus_mod.StaleFound, self._on_bus_stale_found)
@@ -338,10 +340,13 @@ class MainWindow(QMainWindow):
 
         self.init_ui()
 
-        # [v3.12.6] 기동 헤더 로그: 앱 식별자 및 단일 진실 버전 1줄 TUI 발행
+        # [v3.12.6] 기동 헤더 로그: 앱 식별자 및 단일 진실 버전 1줄 TUI 발행.
+        # component 고정 — dep-heal HUD가 이 줄 아래에 끼운다.
+        _brand_ev = LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"{APP_NAME} {APP_VERSION}", is_status=False)
+        _brand_ev.component_id = "brand-header"
         raw_log.raw(
             "SYS",
-            LogEvent(stage="SYS", status="OK", scope="MAIN", msg=f"{APP_NAME} {APP_VERSION}", is_status=False),
+            _brand_ev,
             to_tui=True,
         )
 
@@ -1227,6 +1232,8 @@ class MainWindow(QMainWindow):
                 (_bus_mod.AnalyzeResult, self._on_bus_analyze_result),
                 (_bus_mod.AnalyzeError, self._on_bus_analyze_error),
                 (_bus_mod.AnalyzeActivity, self._on_bus_analyze_activity),
+                (_bus_mod.HealStarted, self._on_bus_heal_started),
+                (_bus_mod.HealFinished, self._on_bus_heal_finished),
                 (_bus_mod.StaleFound, self._on_bus_stale_found),
                 (_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked),
             ):
@@ -2217,6 +2224,26 @@ class MainWindow(QMainWindow):
         from minint.core.event_bus import AnalyzeError
         if isinstance(event, AnalyzeError):
             self.on_analyze_error(event.error)
+
+    def _on_bus_heal_started(self, event) -> None:
+        from minint.core.event_bus import HealStarted
+        if isinstance(event, HealStarted):
+            coord = getattr(self, "analyze_coord", None)
+            if coord is None:
+                from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+                coord = self.analyze_coord = AnalyzeCoordinator(self)
+            coord.seed_heal_hud(event.component)
+
+    def _on_bus_heal_finished(self, event) -> None:
+        from minint.core.event_bus import HealFinished
+        if isinstance(event, HealFinished):
+            coord = getattr(self, "analyze_coord", None)
+            if coord is None:
+                from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+                coord = self.analyze_coord = AnalyzeCoordinator(self)
+            coord.remove_heal_hud()
 
     def _on_bus_analyze_activity(self, event) -> None:
         from minint.core.event_bus import AnalyzeActivity

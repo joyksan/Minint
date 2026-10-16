@@ -182,6 +182,8 @@ class MediaController(QObject):
         self.worker_analyze.result_ready.connect(self._emit_bus_analyze_result)
         self.worker_analyze.error_occurred.connect(self._emit_bus_analyze_error)
         self.worker_analyze.activity.connect(self._emit_bus_analyze_activity)
+        self.worker_analyze.heal_started.connect(self._emit_bus_heal_started)
+        self.worker_analyze.heal_finished.connect(self._emit_bus_heal_finished)
         self.worker_analyze.finished.connect(self._on_analyzer_finished)
         self.worker_analyze.start()
 
@@ -215,6 +217,25 @@ class MediaController(QObject):
 
             _bus_mod.emit(_bus_mod.AnalyzeActivity())
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
+            pass
+
+    @staticmethod
+    def _emit_bus_heal_started(component) -> None:
+        try:
+            from minint.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.HealStarted(
+                component=str(component or "")))
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
+            pass
+
+    @staticmethod
+    def _emit_bus_heal_finished() -> None:
+        try:
+            from minint.core import event_bus as _bus_mod
+
+            _bus_mod.emit(_bus_mod.HealFinished())
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
             pass
 
     def _terminate_analyzer(self):

@@ -123,6 +123,18 @@ class AnalyzeActivity:
 
 
 @dataclass(frozen=True)
+class HealStarted:
+    """dep 치유 시작 — HUD 팝업 시드용 (컴포넌트명 운반)."""
+
+    component: str = ""
+
+
+@dataclass(frozen=True)
+class HealFinished:
+    """dep 치유 종료 — HUD 팝업 제거용."""
+
+
+@dataclass(frozen=True)
 class DownloadFinished:
     """배치 다운로드 완료."""
 
@@ -159,6 +171,8 @@ _EVENT_TYPES: tuple = (
     AnalyzeResult,
     AnalyzeError,
     AnalyzeActivity,
+    HealStarted,
+    HealFinished,
     DownloadFinished,
     TaskCardEvent,
 )
