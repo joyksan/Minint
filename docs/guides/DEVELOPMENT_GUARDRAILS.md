@@ -327,6 +327,10 @@
 - [ ] 90. **def 블록 절단 시 사이 코드 확인 (2026-10-14 실측)**: def→다음-def 절단은 사이 import·`__all__`·상수를 함께 삼킨다 (mid-file import 실측 유실). 절단 후 `git diff`에서 def외 삭제분 전수 확인. 위반 시 import 유실 + self-import.
 - [ ] 91. **뷰 콜백에서 이벤트펌프 금지 (2026-10-14 실측)**: 모델 시그널 핸들러 내 `processEvents()`는 중첩 delivery로 순서 역전(틱→시드)을 유발한다. 레이아웃 강제는 `executeDelayedItemsLayout` + 직접 스크롤. 위반 시 시간 역행 렌더.
 - [ ] 92. **테마 SSOT (2026-10-16 실측)**: 색 hex 리터럴은 `theme.py`에만. 나머지 코드·QSS는 상수 경유 (`test_theme_ssot.py`가 `minint/{ui,core,control,foundation}` 전수 검사). 위반 시 테마 교체 때마다 전수 손댐.
+- [ ] 93. **삭제 전 신호 소비 3면 검사 (G13 승격, 2026-10-16 실측)**: 정의·emit·`.connect()`에 더해 인자 전달(`signal=` 인자)까지 grep + 삭제 후 런타임 테스트 존재. 하나라도 걸리면 삭제 금지 (취소 플래그·릴레이 오판 선례).
+- [ ] 94. **테스트 단언 심볼은 삭제 제외 (G1 승격, 2026-10-16 실측)**: 삭제 전 `tests/` 포함 전수 grep. 테스트가 직접 단언·호출하면 계약 유지 (`render_buttons` 유지·`render_batch_buttons` 삭제 선례).
+- [ ] 95. **카드 스폰 전 에러는 슬롯 1줄 (2026-10-16 실측)**: bare append 금지. `analysis-error`·`update-verdict` 슬롯 덮어쓰기로 연타 스팸 구조 차단. 위반 시 동일 문구 N줄 누적.
+- [ ] 96. **bare stash 금지 (2026-10-16 사고)**: HEAD 비교는 `git show HEAD:path`·worktree로. 빈 트리 `stash`+`pop`이 `stash@{0}`을 건드려 3파일 충돌 (실측). 위반 시 타 세션 유실.
 
 
 
