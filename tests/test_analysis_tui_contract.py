@@ -317,8 +317,6 @@ def test_heal_hud_absorbs_deps_progress(qapp):
 
 def test_spawn_refuses_garbage_with_bus_error(qapp):
     """정문 단일화 — spawn 거부 시 워커 없이 INVALID_URL 버스 발행."""
-    from types import SimpleNamespace
-
     from minint.control.controller import MediaController
     from minint.core import event_bus as bus
 
