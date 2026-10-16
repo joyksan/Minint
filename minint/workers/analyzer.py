@@ -56,6 +56,23 @@ from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultIntercep
 # MainWindow 종료 경로가 같은 값을 쓴다 (지연 import로 순환 방지).
 ANALYSIS_PROGRESS_ID = "analysis-progress"
 
+# 피드 탭 제목 — 받을 수 없는 추출 결과 (FEED 게이트).
+_FEED_TAB_TITLES = frozenset({"recommended", "home"})
+
+
+def _is_feed_tab(info) -> bool:
+    """피드 탭 판정 — 추출 결과 필드로만 (URL 문자열 금지)."""
+    try:
+        if not isinstance(info, dict):
+            return False
+        if str(info.get("_type") or "") != "playlist":
+            return False
+        if str(info.get("extractor_key") or "") != "YoutubeTab":
+            return False
+        return str(info.get("title") or "").strip().lower() in _FEED_TAB_TITLES
+    except Exception:  # noqa: BLE001 — 판정 실패 시 피드 아님
+        return False
+
 
 def _record_error_code(entry, ex) -> None:
     """probe 실패 코드 기록 — 발행 시점 1회 분류 (T-14).
@@ -884,6 +901,17 @@ class AnalyzeWorker(QThread):
                 #   탐색 비용을 **playlist가 아닐 때만** 지불하기 위해서였다.
                 info = self._extract_with_repair(self.target_url)
                 _t = str(info.get("_type") or "")
+
+                # [FEED 게이트 — BUG-26 후속] 추출 결과로 판정한다 (URL 추측 금지).
+                # 홈페이지·추천피드는 _type=playlist + YoutubeTab 추출기로
+                # 360건이 쏟아진다 — 받을 수 있는 콘텐츠가 아니라 분석을
+                # 여기서 끝낸다 (INVALID_URL, detail에 추출 정체 보존).
+                # 채널 탭(/videos 등)은 title이 채널명이라 통과한다.
+                if _is_feed_tab(info):
+                    self.error_occurred.emit(log_error.AnalysisError(
+                        log_error.ErrorCode.INVALID_URL,
+                        f"feed tab not downloadable (extractor=YoutubeTab title={info.get('title')})"))
+                    return
 
                 if _t == "playlist":
                     entries = [e for e in (info.get("entries") or []) if e]

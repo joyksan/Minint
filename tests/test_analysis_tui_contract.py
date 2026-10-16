@@ -211,3 +211,36 @@ def test_analysis_start_skips_pot_when_ready(qapp, monkeypatch):
         assert not [c for c in calls if c[0] == "ensure"]
     finally:
         _close_win(qapp, win)
+
+
+def test_homepage_and_feed_rejected_before_analyzer():
+    """홈페이지·추천피드·비URL은 분석기 기동 전 차단."""
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+    ok = AnalyzeCoordinator._analyzable
+    assert ok("https://www.youtube.com/watch?v=Rd78fHWs1j8") is True
+    assert ok("https://www.youtube.com/playlist?list=PLx") is True
+    assert ok("https://www.youtube.com/@ch/videos") is True
+    assert ok("https://youtube.com") is False
+    assert ok("https://youtube.com/") is False
+    assert ok("https://www.youtube.com/feed/recommended") is False
+    assert ok("youtube.com") is False
+    assert ok("asdfwerkzcv.lw,.l") is False
+    assert ok("") is False
+
+
+def test_feed_tab_judged_by_result_not_url():
+    """FEED 게이트 — 추출 결과 필드로만 판정 (URL 추측 금지)."""
+    from minint.workers.analyzer import _is_feed_tab
+
+    feed = {"_type": "playlist", "extractor_key": "YoutubeTab",
+            "title": "recommended"}
+    assert _is_feed_tab(feed) is True
+    assert _is_feed_tab({**feed, "title": "Home"}) is True
+    channel = {"_type": "playlist", "extractor_key": "YoutubeTab",
+               "title": "Some Channel - Videos"}
+    assert _is_feed_tab(channel) is False
+    assert _is_feed_tab({"_type": "playlist", "extractor_key": "Youtube",
+                         "title": "recommended"}) is False
+    assert _is_feed_tab({"_type": "video"}) is False
+    assert _is_feed_tab(None) is False

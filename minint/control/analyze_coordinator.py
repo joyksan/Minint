@@ -185,6 +185,27 @@ class AnalyzeCoordinator:
         except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
             pass
 
+    @staticmethod
+    def _analyzable(url: str) -> bool:
+        """분석 가능 입력 — .txt·URL만 통과, 홈페이지·피드·비URL 차단."""
+        import os
+        import urllib.parse
+
+        s = str(url or "").strip()
+        if not s:
+            return False
+        if os.path.isfile(s) and s.lower().endswith(".txt"):
+            return True
+        if not s.startswith(("http://", "https://")):
+            return False
+        try:
+            path = urllib.parse.urlparse(s).path.rstrip("/")
+        except ValueError:
+            return False
+        if path in ("", "/feed/recommended"):
+            return False
+        return True
+
     def is_url_analyzed(self, url: str | None = None) -> bool:
         """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
         win = self.win
@@ -424,6 +445,16 @@ class AnalyzeCoordinator:
         # 유발해 재생 큐에 섞여나왔다. 실패·미분석은 _is_url_analyzed가
         # False라 그대로 진행한다. 강제 재분석은 spawn 직접 경로가 맡는다.
         if self.is_url_analyzed(url):
+            return
+        # [입력 게이트] 홈페이지·피드·비URL은 분석기 전에 차단 —
+        # yt-dlp이 홈페이지 360건 플리로 전개하는 낭비 + 봇 노출 차단.
+        # .txt 경로는 enrich가 맡으므로 제외.
+        if not self._analyzable(url):
+            try:
+                self.on_analyze_error(log_error.AnalysisError(
+                    log_error.ErrorCode.INVALID_URL, url))
+            except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
+                pass
             return
         win._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
         win.extracted_data = {"info": None, "variants": []}
