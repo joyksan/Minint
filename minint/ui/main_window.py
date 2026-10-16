@@ -602,6 +602,16 @@ class MainWindow(QMainWindow):
             pass
 
         is_running = getattr(self.ctrl, "running", False)
+        # [TaskCard] 태스크 소유 다운로드도 감지 — ctrl만 보면 녹화가 비어 보인다.
+        try:
+            _tm_tasks = list(self.task_manager.list_tasks()) \
+                if hasattr(self, "task_manager") else []
+        except Exception:  # noqa: BLE001 — 조회 실패 시 없음
+            _tm_tasks = []
+        _tm_active = [t for t in _tm_tasks if t.state == TaskState.DOWNLOADING]
+        _recording = [t for t in _tm_active
+                      if str(getattr(t, "kind", "") or "").upper() == "LIVE"]
+        is_running = bool(is_running or _tm_active)
         
         # 2. 수급 중(UpdateWorker/POTManager) 감지
         is_upgrading = (
@@ -630,6 +640,9 @@ class MainWindow(QMainWindow):
                 is_upgrading=is_upgrading, 
                 is_pot_busy=is_pot_busy
             )
+        elif _recording:
+            # [녹화 중] Save & Exit — 부분 녹화 저장 후 종료.
+            dlg = ExitConfirmDialog(parent_dlg, is_running=True, save_exit=True)
         else:
             dlg = ExitConfirmDialog(parent_dlg, is_running=is_running)
 
@@ -646,6 +659,32 @@ class MainWindow(QMainWindow):
                 self.update_worker.cancel()
             if is_pot_busy and hasattr(self, "_pot_manager") and self._pot_manager is not None:
                 self._pot_manager.cancel()
+            # [녹화 저장] 활성 태스크 중단 — 부분 녹화는 워커가 묶는다.
+            # 잔류 ffmpeg 좀비 + 파일 핸들 방지. 3초 상한 대기.
+            if _tm_active and hasattr(self, "task_manager"):
+                try:
+                    import time as _time
+
+                    from PySide6.QtWidgets import QApplication
+
+                    for _t in _tm_active:
+                        try:
+                            self.task_manager.abort_task(_t.task_id)
+                        except Exception:  # noqa: BLE001, S110 — 개별 중단 실패 무시
+                            pass
+                    _deadline = _time.monotonic() + 3.0
+                    while _time.monotonic() < _deadline:
+                        try:
+                            _left = [t for t in self.task_manager.list_tasks()
+                                     if t.state == TaskState.DOWNLOADING]
+                        except Exception:  # noqa: BLE001 — 조회 실패 시 종료
+                            break
+                        if not _left:
+                            break
+                        QApplication.processEvents()
+                        _time.sleep(0.05)
+                except Exception:  # noqa: BLE001, S110 — 종료 대기 실패 무시
+                    pass
 
             if hasattr(self, "settings_dlg") and self.settings_dlg:
                 self.settings_dlg.close()
@@ -940,7 +979,7 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
         try:
-            from minint.ui.row_interact import char_width_of, col_at, hit_zone
+            from minint.ui.row_interact import col_at_px, hit_zone
             from minint.ui.task_card_batch import batch_noop, batch_visual_state
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
@@ -957,7 +996,7 @@ class MainWindow(QMainWindow):
                 return False
             if not hasattr(self, "task_manager"):
                 return False
-            col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+            col = col_at_px(row.text, view.fontMetrics(), float(pos.x()))
             if col >= len(row.text):
                 return False
             action = hit_zone(tuple(row.zones), col)
@@ -1040,7 +1079,7 @@ class MainWindow(QMainWindow):
     def _on_task_hover(self, pos) -> bool:
         """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True."""
         try:
-            from minint.ui.row_interact import char_width_of, col_at
+            from minint.ui.row_interact import col_at_px
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
                 refresh_batch_card,
@@ -1054,7 +1093,7 @@ class MainWindow(QMainWindow):
             if row is not None and getattr(row, "zones", None):
                 cid = getattr(row, "component_id", None)
                 if cid and str(cid).startswith("card_") and hasattr(self, "task_manager"):
-                    col = col_at(row.text, char_width_of(view.font()), float(pos.x()))
+                    col = col_at_px(row.text, view.fontMetrics(), float(pos.x()))
                     if col >= len(row.text):
                         col = -1
                     for i, (action, start, end) in enumerate(row.zones):

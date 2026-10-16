@@ -256,105 +256,108 @@ class DownloadCoordinator:
     def abort_download(self) -> None:
         """진행 중인 다운로드 중단 및 피드백 방출."""
         win = self.win
-        if win.ctrl.running:
-            if win.ctrl.state.canceled:
-                return
-            win.ctrl.request_cancel()
-            win._last_dl_aborted = True
-            # [v4.0.0 TaskCard] 다운로드 중단 시 TaskManager 태스크 ABORTED 전이
-            # [TaskCard 단일 진실] 태스크 소유 다운로드는 카드가 동결줄을 갖는다 —
-            # 기동부(_start_download `_task_owned`)와 같은 규칙으로 epoch 동결을
-            # 생략한다. 워커 결론(태스크 슬롯 흡수)은 그대로 온다.
-            _task_owned = False
-            if hasattr(win, "task_manager"):
-                _ab_bids: set = set()
-                for t in win.task_manager.list_tasks():
-                    if t.state == TaskState.DOWNLOADING:
-                        _task_owned = True
-                        win.task_manager.abort_task(t.task_id)
-                        from minint.control.card_events import emit_card
+        # [TaskCard 단일 진실] 태스크 소유 다운로드는 ctrl과 무관하게 중단한다 —
+        # 구 경로 게이트(`ctrl.running`)가 신 경로 중단을 막던 결함 수정.
+        # [v4.0.0 TaskCard] 다운로드 중단 시 TaskManager 태스크 ABORTED 전이.
+        # 태스크 소유 다운로드는 카드가 동결줄을 갖는다 — 기동부
+        # (_start_download `_task_owned`)와 같은 규칙으로 epoch 동결을
+        # 생략한다. 워커 결론(태스크 슬롯 흡수)은 그대로 온다.
+        _task_owned = False
+        if hasattr(win, "task_manager"):
+            _ab_bids: set = set()
+            for t in win.task_manager.list_tasks():
+                if t.state == TaskState.DOWNLOADING:
+                    _task_owned = True
+                    win.task_manager.abort_task(t.task_id)
+                    from minint.control.card_events import emit_card
 
-                        emit_card("finalize", task_id=t.task_id)
-                        try:
-                            _b = win.task_manager.batch_of_task(t.task_id)
-                        except Exception:  # noqa: BLE001 — 조회 실패 무시
-                            _b = None
-                        if _b is not None and _b.batch_id not in _ab_bids:
-                            _ab_bids.add(_b.batch_id)
-                            emit_card("finalize", batch_id=_b.batch_id)
-            from minint.foundation.diagnostics.log_emitter_service import emit_dl
-            from minint.pipeline.progress_emitter_service import (
-                dl_slot_for_epoch,
+                    emit_card("finalize", task_id=t.task_id)
+                    try:
+                        _b = win.task_manager.batch_of_task(t.task_id)
+                    except Exception:  # noqa: BLE001 — 조회 실패 무시
+                        _b = None
+                    if _b is not None and _b.batch_id not in _ab_bids:
+                        _ab_bids.add(_b.batch_id)
+                        emit_card("finalize", batch_id=_b.batch_id)
+        if not win.ctrl.running:
+            return
+        if win.ctrl.state.canceled:
+            return
+        win.ctrl.request_cancel()
+        win._last_dl_aborted = True
+        from minint.foundation.diagnostics.log_emitter_service import emit_dl
+        from minint.pipeline.progress_emitter_service import (
+            dl_slot_for_epoch,
+        )
+
+        try:
+            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
+            _epoch = 0
+
+        _pct = 0.0
+        _speed = ""
+        _title = ""
+        _total = 0
+        _is_live = False
+        _live_step = 0
+        try:
+            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+            _ctx = getattr(_w, "_ctx", None)
+            if _ctx is not None:
+                try:
+                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
+                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+                    _pct = 0.0
+                _speed = str(getattr(_ctx, "_last_speed", "") or "")
+                _title = str(getattr(_ctx, "_last_title", "") or "")
+                try:
+                    _total = int(getattr(_ctx, "total_count", 0) or 0)
+                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+                    _total = 0
+                _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
+                _is_live = bool(
+                    getattr(_ctx, "is_live_hint", False)
+                    or _live_step > 0
+                )
+        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
+            pass
+
+        if _is_live:
+            from minint.foundation.diagnostics.log_emitter_service import (
+                make_bouncing_bar,
             )
 
-            try:
-                _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
-            except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
-                _epoch = 0
-
-            _pct = 0.0
+            bar = make_bouncing_bar(_live_step)
+            _msg = f"{bar} · user canceled"
+            _pct = None
+            _bar_frac = None
             _speed = ""
-            _title = ""
-            _total = 0
-            _is_live = False
-            _live_step = 0
-            try:
-                _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
-                _ctx = getattr(_w, "_ctx", None)
-                if _ctx is not None:
-                    try:
-                        _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
-                    except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
-                        _pct = 0.0
-                    _speed = str(getattr(_ctx, "_last_speed", "") or "")
-                    _title = str(getattr(_ctx, "_last_title", "") or "")
-                    try:
-                        _total = int(getattr(_ctx, "total_count", 0) or 0)
-                    except Exception:  # noqa: BLE001 — 판정 실패 시 단일
-                        _total = 0
-                    _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
-                    _is_live = bool(
-                        getattr(_ctx, "is_live_hint", False)
-                        or _live_step > 0
-                    )
-            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-                pass
+        else:
+            _pct = max(0.0, min(_pct, 100.0))
+            _bar_frac = _pct / 100.0
+            _msg = "user canceled"
+            if _title.strip() and _total > 1:
+                _msg = f"{_title.strip()} · user canceled"
 
-            if _is_live:
-                from minint.foundation.diagnostics.log_emitter_service import (
-                    make_bouncing_bar,
-                )
-
-                bar = make_bouncing_bar(_live_step)
-                _msg = f"{bar} · user canceled"
-                _pct = None
-                _bar_frac = None
-                _speed = ""
-            else:
-                _pct = max(0.0, min(_pct, 100.0))
-                _bar_frac = _pct / 100.0
-                _msg = "user canceled"
-                if _title.strip() and _total > 1:
-                    _msg = f"{_title.strip()} · user canceled"
-
-            _ab = emit_dl(
-                status="ABORT",
-                scope=win._platform_of_url() if hasattr(win, "_platform_of_url") else "-",
-                msg=_msg,
-                speed=_speed,
-                pct=_pct,
-                bar_frac=_bar_frac,
-                is_error=True,
+        _ab = emit_dl(
+            status="ABORT",
+            scope=win._platform_of_url() if hasattr(win, "_platform_of_url") else "-",
+            msg=_msg,
+            speed=_speed,
+            pct=_pct,
+            bar_frac=_bar_frac,
+            is_error=True,
+        )
+        _ab.is_continuation = True
+        if not _task_owned:
+            raw_log.raw(
+                "dl",
+                _ab,
+                to_tui=True,
+                component_id=dl_slot_for_epoch(_epoch),
+                is_progress=True,
             )
-            _ab.is_continuation = True
-            if not _task_owned:
-                raw_log.raw(
-                    "dl",
-                    _ab,
-                    to_tui=True,
-                    component_id=dl_slot_for_epoch(_epoch),
-                    is_progress=True,
-                )
 
     def pause_download(self) -> None:
         """일시중지 — 바를 멈추고 .part는 남긴다 (F5)."""

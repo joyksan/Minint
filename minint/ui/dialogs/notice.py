@@ -46,9 +46,10 @@ def show_info_message(parent, title, text, detail=None, is_error=False):
 class ExitConfirmDialog(QDialog):
     """[교정] 컴팩트 280x125 규격, 칠흑 배경, 텍스트 완전 중앙 정렬"""
 
-    def __init__(self, parent=None, is_running=False):
+    def __init__(self, parent=None, is_running=False, save_exit=False):
         super().__init__(parent)
         self.is_running = is_running
+        self.save_exit = save_exit
         self.setWindowTitle("Minint")
         self.setFixedSize(280, 125)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
@@ -59,7 +60,10 @@ class ExitConfirmDialog(QDialog):
         vbox.setSpacing(14)
         vbox.setContentsMargins(16, 16, 16, 16)
 
-        msg = "⚠️ A download is in progress.\nStop and exit Minint?" if self.is_running else "Exit Minint?"
+        if save_exit:
+            msg = "🔴 Recording in progress.\nSave recording and exit Minint?"
+        else:
+            msg = "⚠️ A download is in progress.\nStop and exit Minint?" if self.is_running else "Exit Minint?"
 
         lbl = QLabel(msg)
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -70,7 +74,7 @@ class ExitConfirmDialog(QDialog):
         btn_box = QHBoxLayout()
         btn_box.setSpacing(8)
 
-        btn_exit = QPushButton("Exit")
+        btn_exit = QPushButton("Save & Exit" if save_exit else "Exit")
         btn_exit.setStyleSheet(theme.BTN_EXIT_DANGER_QSS)
         btn_exit.clicked.connect(lambda: self.done(1))
 
