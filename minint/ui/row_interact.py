@@ -12,6 +12,74 @@ from minint.foundation.diagnostics.log_emitter_service import display_width
 from minint.ui.log_rows import Row
 
 
+def zone_rects(text: str, zones, metrics) -> list:
+    """zone → 픽셀 rect [(action, x0, x1)] — 누적 advance, 드리프트 없음.
+
+    각 zone을 반자씩 넓히되 파이프 `|` 글리프는 침범 금지 (중립 유지).
+    """
+    n = len(text)
+    adv = []
+    for ch in text:
+        try:
+            adv.append(float(metrics.horizontalAdvance(ch)))
+        except Exception:  # noqa: BLE001 — 측정 실패 시 0폭
+            adv.append(0.0)
+    cum = [0.0]
+    for w in adv:
+        cum.append(cum[-1] + w)
+    out = []
+    for action, s, e in zones or ():
+        try:
+            s = max(0, min(int(s), n))
+            e = max(0, min(int(e), n))
+        except (TypeError, ValueError):
+            continue
+        if e <= s:
+            continue
+        x0, x1 = cum[s], cum[e]
+        if s > 0 and text[s - 1] != "|":
+            x0 -= adv[s - 1] / 2
+        if e < n and text[e] != "|":
+            x1 += adv[e] / 2
+        out.append((action, x0, x1))
+    return out
+
+
+def paint_metrics(view):
+    """그리기 폰트 메트릭 — delegate 페인트와 동일 폰트 (드리프트 방지)."""
+    try:
+        delegate = view.itemDelegate()
+        _font = getattr(delegate, "_font", None)
+        if _font is not None:
+            from PySide6.QtGui import QFontMetrics
+
+            return QFontMetrics(_font)
+    except Exception:  # noqa: BLE001 — 폴백은 뷰 메트릭
+        pass
+    return view.fontMetrics()
+
+
+def hit_zone_at(row, x_px: float, metrics) -> tuple:
+    """x 픽셀 → (zone 인덱스, 액션) (호버 하이라이트용)."""
+    try:
+        zones = tuple(getattr(row, "zones", None) or ())
+        if not zones:
+            return None, None
+        rects = zone_rects(row.text, zones, metrics)
+        for i, (action, x0, x1) in enumerate(rects):
+            if x0 <= float(x_px) < x1:
+                return i, action
+    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 무반응
+        pass
+    return None, None
+
+
+def hit_action_at(row, x_px: float, metrics) -> str | None:
+    """x 픽셀 → 액션 (zone rect 직접 판정)."""
+    _i, action = hit_zone_at(row, x_px, metrics)
+    return action
+
+
 def col_at_px(text: str, metrics, x_px: float) -> int:
     """x 픽셀 → 문자 컬럼 (실측 advance, 경계 반올림).
 

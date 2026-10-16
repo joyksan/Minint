@@ -979,7 +979,7 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
                 pass
         try:
-            from minint.ui.row_interact import col_at_px, hit_zone
+            from minint.ui.row_interact import hit_action_at, paint_metrics
             from minint.ui.task_card_batch import batch_noop, batch_visual_state
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
@@ -996,10 +996,7 @@ class MainWindow(QMainWindow):
                 return False
             if not hasattr(self, "task_manager"):
                 return False
-            col = col_at_px(row.text, view.fontMetrics(), float(pos.x()))
-            if col >= len(row.text):
-                return False
-            action = hit_zone(tuple(row.zones), col)
+            action = hit_action_at(row, float(pos.x()), paint_metrics(view))
             if action is None:
                 return False
             bid = batch_id_from_slot(cid)
@@ -1079,7 +1076,7 @@ class MainWindow(QMainWindow):
     def _on_task_hover(self, pos) -> bool:
         """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True."""
         try:
-            from minint.ui.row_interact import col_at_px
+            from minint.ui.row_interact import hit_zone_at, paint_metrics
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
                 refresh_batch_card,
@@ -1093,13 +1090,9 @@ class MainWindow(QMainWindow):
             if row is not None and getattr(row, "zones", None):
                 cid = getattr(row, "component_id", None)
                 if cid and str(cid).startswith("card_") and hasattr(self, "task_manager"):
-                    col = col_at_px(row.text, view.fontMetrics(), float(pos.x()))
-                    if col >= len(row.text):
-                        col = -1
-                    for i, (action, start, end) in enumerate(row.zones):
-                        if start <= col < end:
-                            hit = (cid, i, action)
-                            break
+                    _i, _a = hit_zone_at(row, float(pos.x()), paint_metrics(view))
+                    if _i is not None:
+                        hit = (cid, _i, _a)
             key = (hit[0], hit[1]) if hit is not None else None
             if key == getattr(self, "_hover_key", None):
                 return key is not None
