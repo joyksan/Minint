@@ -391,11 +391,13 @@ def shutdown(timeout: float = 1.0) -> None:
 
 
 def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: bool = False,
-                tag: str = "deps-cli", stage: str = "DEPS", scope: str = "CLI"):
+                tag: str = "deps-cli", stage: str = "DEPS", scope: str = "CLI",
+                max_lines: int | None = 6):
     """F12 상세로그 전용 CLI 실행 결과 발행 ($ cmdline + 원문 출력).
 
     - to_tui=False 강제: 메인 TUI 콘솔 오염을 완벽히 차단
-    - truncate_for_full_log 적용: 최대 6줄, 160자 제한
+    - truncate_for_full_log 적용: 최대 6줄, 160자 제한 (max_lines=None이면
+      configuration 제거만 하고 전량 — 버전 확인용).
     """
     if cmd == "":
         return
@@ -416,7 +418,7 @@ def log_f12_cli(cmd: str | None = None, output: str | None = None, is_error: boo
         )
     if output:
         from minint.foundation.text_parser import truncate_for_full_log
-        clean_out = truncate_for_full_log(output, max_lines=6, max_width=160)
+        clean_out = truncate_for_full_log(output, max_lines=max_lines, max_width=160)
         for line in clean_out.splitlines():
             raw(
                 tag,

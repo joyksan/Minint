@@ -689,6 +689,7 @@ def _verify_ffmpeg(ffmpeg_path, env_extra=None):
             f"{ffmpeg_path} -version",
             (out + err).strip(),
             is_error=(result.returncode != 0),
+            max_lines=None,
         )
         return result.returncode == 0
     except Exception as e:  # noqa: BLE001 — 검증 실행 자체의 예외(권한/경로 오류 등)는 실패 판정
