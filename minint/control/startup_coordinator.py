@@ -464,6 +464,13 @@ class StartupCoordinator(QObject):
             win._dependency_orchestrator.complete_repair(ok)
         if ok:
             win._deps_failed = []
+            # [verdict 철회] 치유 성공 — 감사단 FAIL 줄을 치운다.
+            try:
+                console = getattr(win, "console", None)
+                if console is not None:
+                    console.remove_component("update-verdict")
+            except Exception:  # noqa: BLE001, S110 — 철회 실패 무시
+                pass
         self.report_upgrade(ok, summary, kind=kind,
                                            changed=changed, failed=failed)
         # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
@@ -631,9 +638,11 @@ class StartupCoordinator(QObject):
                 self._state.set_deps(False)
                 if not self._state.deps_error_msg:
                     self._state.deps_error_msg = summary or "update failed"
+                # [verdict 슬롯] 치유 성공 시 철회한다 (감사단 확정 전 치유).
                 raw_log.raw(
                     "startup",
-                    emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)"),
+                    emit_error_standard("SYS", "MAIN", "update failed", "check logs (F12)",
+                                        component_id="update-verdict"),
                     to_tui=True,
                 )
             self._try_emit_ready()

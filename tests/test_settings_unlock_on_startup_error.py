@@ -98,3 +98,39 @@ def test_retry_deps_moved_to_coordinator(qapp):
     coord.retry_deps(win)
     assert toggled == []  # 무효 입력은 토글 안 탐
     assert coord._state.deps_error_msg == ""
+
+
+def test_heal_success_retracts_update_failed(qapp):
+    """치유 성공 — 감사단 FAIL 줄 철회 (잔류 빨강 금지)."""
+    from types import SimpleNamespace
+
+    from minint.control.startup_coordinator import StartupCoordinator
+    from minint.ui.log_console import ConciseLogConsole
+
+    coord = StartupCoordinator.__new__(StartupCoordinator)
+    from minint.control.startup_state import StartupState
+
+    coord._state = StartupState()
+    coord._env_summary = ""
+    coord._upgrade_changed = 0
+    coord._upgrade_failed = 0
+    coord._upgrade_summary = None
+    console = ConciseLogConsole()
+    console.append("update failed (check logs (F12))", False, True,
+                   component_id="update-verdict")
+    qapp.processEvents()
+    assert any(e.get("component_id") == "update-verdict"
+               for e in console._buffer)
+    orch = SimpleNamespace(state="IDLE", complete_repair=lambda ok: None)
+    win = SimpleNamespace(
+        _dependency_orchestrator=orch, _deps_failed=[],
+        _pot_prewarm_started=True, console=console,
+        update_ui_state=lambda: None)
+    import threading
+
+    coord._lock = threading.RLock()
+    coord.on_upgrade_done(win, True, "1 components provisioned",
+                          changed=1, failed=0)
+    qapp.processEvents()
+    assert not [e for e in console._buffer
+                if e.get("component_id") == "update-verdict"]
