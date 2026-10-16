@@ -190,6 +190,35 @@ class StartupCoordinator(QObject):
 
     # ── Worker → Coordinator 보고 ────────────────────────────
 
+    def retry_deps(self, win) -> None:
+        """[v3.8.1] deps 에러 시 ENTER로 재시도 — 에러 상태 초기화 후 재시도."""
+        # 에러 상태 초기화
+        self._state.deps_error_msg = ""
+        # URL 입력창에 포커스
+        win.action_bar.url_input.setFocus()
+        # deps 체크 재시도 (toggle_download와 유사하지만 에러 상태에서 호출)
+        try:
+            from minint.control.controller import MediaController
+
+            targets = MediaController.parse_targets(
+                win.action_bar.url_input.text().strip(),
+                dedup=win.cfg.get("remove_duplicates"),
+            )
+        except ValueError:
+            from minint.foundation.diagnostics import log_emitter_service as log_emitter
+
+            win.append_concise_log(
+                log_emitter.emit_event("ANAL", "FAIL", "-", "invalid url (fix url)"),
+                False,
+                True,
+            )
+            return
+        if not targets:
+            return
+        # deps 재시도 트리거
+        self.report_deps(False, "")  # 에러 상태 클리어용
+        win.toggle_download()
+
     def report_deps(self, ok: bool, msg: str = "", summary: str = ""):
         with self._lock:
             if summary:

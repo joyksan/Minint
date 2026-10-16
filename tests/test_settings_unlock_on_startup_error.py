@@ -72,3 +72,29 @@ def test_settings_accessible_during_startup_error(qapp):
                 win._pot_manager.cancel()
             win.deleteLater()
             qapp.processEvents()
+
+
+def test_retry_deps_moved_to_coordinator(qapp):
+    """G-4 잔량 — _retry_deps 로직이 StartupCoordinator에, win은 껍데기."""
+    import threading
+    from types import SimpleNamespace
+
+    from minint.control.startup_coordinator import StartupCoordinator
+    from minint.control.startup_state import StartupState
+
+    coord = StartupCoordinator.__new__(StartupCoordinator)
+    coord._state = StartupState()
+    coord._lock = threading.RLock()
+    coord._state.deps_error_msg = "x"
+    logged, toggled = [], []
+    win = SimpleNamespace(
+        action_bar=SimpleNamespace(url_input=SimpleNamespace(
+            text=lambda: "not a url",
+            setFocus=lambda: None)),
+        cfg={"remove_duplicates": False},
+        append_concise_log=lambda *a, **k: logged.append(a),
+        toggle_download=lambda: toggled.append(True),
+    )
+    coord.retry_deps(win)
+    assert toggled == []  # 무효 입력은 토글 안 탐
+    assert coord._state.deps_error_msg == ""
