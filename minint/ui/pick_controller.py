@@ -1112,18 +1112,70 @@ class PickController:
         from minint.media.variant import split_variant_dicts
 
         v_rows, a_rows = split_variant_dicts(data.get("variants"))
-        if not (v_rows or a_rows):
-            return
-        url = getattr(win, "base_anim_url", "") or ""
-        v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
-        if (not v_id or v_id == "auto") and v_rows:
-            v_id = str(v_rows[0].get("format_id") or v_rows[0].get("id") or "")
-        if (not a_id or a_id == "auto") and a_rows:
-            a_id = str(a_rows[0].get("format_id") or a_rows[0].get("id") or "")
-        if not v_id and not a_id:
-            return
-        platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
-        win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+        if v_rows or a_rows:
+            url = getattr(win, "base_anim_url", "") or ""
+            v_id, a_id = self._start_ids_for([url]) if url else ("auto", "auto")
+            if (not v_id or v_id == "auto") and v_rows:
+                v_id = str(v_rows[0].get("format_id") or v_rows[0].get("id") or "")
+            if (not a_id or a_id == "auto") and a_rows:
+                a_id = str(a_rows[0].get("format_id") or a_rows[0].get("id") or "")
+            if v_id or a_id:
+                platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
+                win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+        self.sync_audio_mode()
+
+    def sync_audio_mode(self) -> int:
+        """READY 카드 오디오 모드 실시간 연동 — 설정 토글 즉시 반영.
+
+        `task.info.audio_only`를 현 cfg로 맞추고 READY 카드(단일·배치)를
+        제자리 갱신. 선택 ID는 유지 (표시는 모드대로, 복귀 시 복원).
+        진행·완료분은 손대지 않는다. 갱신 카드 수 반환.
+        """
+        win = self.win
+        try:
+            tm = getattr(win, "task_manager", None)
+            console = getattr(win, "console", None)
+            if tm is None or console is None:
+                return 0
+            from minint.core.task_model import TaskState
+            from minint.ui.task_card_console import (
+                refresh_batch_card,
+                refresh_task_card,
+            )
+
+            _ao = bool((getattr(win, "cfg", None) or {}).get("audio_only", False))
+            n = 0
+            _done_batches: set = set()
+            for t in tm.list_tasks():
+                if t.state != TaskState.READY:
+                    continue
+                try:
+                    info = getattr(t, "info", None)
+                    if not isinstance(info, dict):
+                        continue
+                    if bool(info.get("audio_only", False)) == _ao:
+                        continue
+                    info["audio_only"] = _ao
+                except Exception:  # noqa: BLE001 — 플래그 실패 시 건너뜀
+                    continue
+                try:
+                    b = tm.batch_of_task(t.task_id)
+                except Exception:  # noqa: BLE001 — 조회 실패 시 단독 취급
+                    b = None
+                try:
+                    if b is not None and b.batch_id not in _done_batches:
+                        _done_batches.add(b.batch_id)
+                        refresh_batch_card(
+                            console, b, tm.batch_members(b.batch_id),
+                            pick_open=self._batch_pick_open(b.batch_id))
+                    elif b is None:
+                        refresh_task_card(console, t)
+                    n += 1
+                except Exception:  # noqa: BLE001, S110 — 카드 실패 무시
+                    pass
+            return n
+        except Exception:  # noqa: BLE001 — 동기 실패 무시
+            return 0
 
     def _refresh_entry_spec(self) -> None:
         """ENTRY 체크를 소유 배치 selected에 반영하고 카드 L2를 다시 그린다.

@@ -753,3 +753,34 @@ def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch, qapp)
         raw_mod.unsubscribe_full(_fc)
         raw_mod.flush(timeout=0.5)
         arch.close()
+
+
+def test_sync_audio_mode_updates_ready_cards(qapp):
+    """오디오 토글 — READY 카드 실시간 연동 (진행분 제외)."""
+    from minint.control.task_manager import TaskManager
+    from minint.core.task_model import DownloadTask, TaskState
+    from minint.ui.log_console import ConciseLogConsole
+    from minint.ui.pick_controller import PickController
+    from minint.ui.task_card_console import seed_task_card
+
+    tm = TaskManager(max_concurrent=1)
+    t = DownloadTask(url="https://youtu.be/x", task_id="t7",
+                     resolution="1080p60")
+    t.state = TaskState.READY
+    t.info = {"audio_only": False}
+    tm.add_task(t, auto_start=False)
+    d = DownloadTask(url="https://youtu.be/y", task_id="t8")
+    d.state = TaskState.DOWNLOADING
+    d.info = {"audio_only": False}
+    tm.add_task(d)
+    console = ConciseLogConsole()
+    seed_task_card(console, t)
+    qapp.processEvents()
+    win = SimpleNamespace(task_manager=tm, console=console,
+                          cfg={"audio_only": True})
+    pc = PickController.__new__(PickController)
+    pc.win = win
+    assert pc.sync_audio_mode() == 1
+    assert tm.get_task("t7").info["audio_only"] is True
+    assert tm.get_task("t8").info["audio_only"] is False
+    assert "AUDIO ONLY" in "\n".join(console.text_lines())
