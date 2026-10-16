@@ -141,12 +141,13 @@ class DownloadCoordinator:
                     dedup=win.cfg.get("remove_duplicates"),
                 )
             except ValueError:
-                # [v3.8.0 게이트] 비URL 임의 문자열 등 — 파이프라인 진입 전 1회 경고 후 중단.
-                win.append_concise_log(
-                    log_emitter.emit_event("ANAL", "FAIL", "-", "invalid url (fix url)"),
-                    False,
-                    True,
-                )
+                # [v3.8.0 게이트] 비URL 임의 문자열 등 — analysis-error 슬롯
+                # 덮어쓰기 (카드 스폰 전 1줄 정책, 연타 스팸 방지).
+                _ev = log_emitter.emit_event(
+                    "ANAL", "FAIL", "-", "invalid url (fix url)")
+                _ev.is_continuation = True
+                _ev.component_id = "analysis-error"
+                win.append_concise_log(_ev, False, True)
                 return
 
             # [미분석/취소 URL Start 체이닝 — 방안 A]

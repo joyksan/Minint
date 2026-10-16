@@ -244,3 +244,23 @@ def test_feed_tab_judged_by_result_not_url():
                          "title": "recommended"}) is False
     assert _is_feed_tab({"_type": "video"}) is False
     assert _is_feed_tab(None) is False
+
+
+def test_invalid_url_spam_collapses_to_one_slot_line(qapp):
+    """무효 입력 연타 — analysis-error 슬롯 1줄 (스팸 방지)."""
+    from minint.foundation.diagnostics.log_event import LogEvent
+
+    win = _win(qapp)
+    try:
+        for _ in range(3):
+            ev = LogEvent(stage="ANAL", status="FAIL", scope="-",
+                          msg="invalid url (fix url)")
+            ev.is_continuation = True
+            ev.component_id = "analysis-error"
+            win._render_concise(ev, False, True)
+        qapp.processEvents()
+        n = sum(1 for e in win.console._buffer
+                if e.get("component_id") == "analysis-error")
+        assert n == 1
+    finally:
+        _close_win(qapp, win)
