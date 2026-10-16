@@ -10,6 +10,7 @@ from minint.infra.os_platform import (
     bundled_lib_dirs,
     exe_suffix,
     is_macos,
+    sanitized_spawn_env,
     spawn_kwargs,
     strip_macos_quarantine,
 )
@@ -63,7 +64,7 @@ class Verifier:
                 [str(binary_path), *spec.verify_cmd[1:]],
                 capture_output=True, text=True, timeout=15,
                 cwd=bin_dir,
-                env=env,
+                env=sanitized_spawn_env(env),
                 encoding="utf-8",
                 errors="replace",
                 check=False,  # PLW1510: returncode로 VerifyResult 판정

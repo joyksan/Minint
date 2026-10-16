@@ -58,6 +58,20 @@ class UnsafeArchiveError(OSError):
     """
 
 
+# [G-8] 해제 상한 — 선언 크기 합이 2GB를 넘으면 폭탄으로 보고 거부한다.
+# 수급물(ffmpeg 190MB·node 100MB대·bgutil 소스)은 한참 아래다.
+_EXTRACTION_SIZE_CAP = 2 * 1024**3
+
+
+def _check_declared_size(total: int, archive) -> None:
+    """선언 크기 사전 검사 — 압축폭탄의 선언량은 정직하게 크다."""
+    if total > _EXTRACTION_SIZE_CAP:
+        _reject(
+            f"archive declares {total} bytes "
+            f"(cap {_EXTRACTION_SIZE_CAP}) — refusing: {archive}"
+        )
+
+
 def _reject(message: str) -> None:
     raise UnsafeArchiveError(message)
 
@@ -93,6 +107,8 @@ def safe_extract_zip(archive, dest_dir) -> Path:
     root = dest.resolve()
 
     with zipfile.ZipFile(archive) as zf:
+        _check_declared_size(
+            sum(m.file_size for m in zf.infolist()), archive)
         for member in zf.infolist():
             target = _resolve_inside(root, member.filename)
             if member.is_dir():
@@ -119,6 +135,8 @@ def safe_extract_tar(archive, dest_dir, mode: str = "r:*") -> Path:
     dest = Path(dest_dir)
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, mode) as tf:
+        _check_declared_size(
+            sum(m.size for m in tf.getmembers()), archive)
         try:
             tf.extractall(dest, filter="data")
         except tarfile.FilterError as e:

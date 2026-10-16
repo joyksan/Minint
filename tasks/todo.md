@@ -250,6 +250,24 @@
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
 - [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
 
+## Phase SEC — 보안 잔류 해소 (2026-10-16, 출처 `20261016_SECURITY_REAUDIT_REPORT.md`)
+
+> 순서: 1줄 수정부터. 각 항목 완료 시 `[x]` + 커밋 해시 기록.
+
+- [x] **G-1 스킴 게이트** — `core/url_normalizer.py` normalize 단일 초크 (`e10dbb38`).
+- [x] **G-5 frozen env 무시** — `foundation/config.py` 2곳 (`e10dbb38`).
+- [x] **G-7 `--proxy` 마스킹** — `infra/ytdlp/runner_service.py` (`e10dbb38`).
+- [x] **S-7 `ps` timeout** — `infra/pot_server_service.py:347-349`에 `timeout=5`. 수락: `check_output` 무타임아웃 0건.
+- [x] **URL userinfo 마스킹** — `runner_service.py` `_run` 로깅에 `://user:pass@` 스크럽. 수락: F12에 자격증명 0건.
+- [x] **normalize 사설호스트 차단** — `core/url_normalizer.py`에 IP/localhost 거부 (stdlib `ipaddress`, DNS 없음). 수락: `127.0.0.1`·`169.254.169.254`·`localhost` → ValueError.
+- [x] **S-1 최종방벽** — `live_recorder_handler.py:126-129`·`chzzk_downloader.py:325-328`에 `resolve().is_relative_to()` 가드. 수락: 탈출 시 다운로드 dir 내 폴백.
+- [x] **G-2 manifest 권한** — `manifest.py` save 시 0600 (다음 저장에 기존 파일도 교정). 수락: 타사용자 읽기 불가.
+- [x] **S-3 bgutil TOFU 핀** — 최초 수급 sha를 manifest에 기록, 이후 불일치 시 재수급+경고. 수락: 무통보 교체 불가.
+- [x] **G-3 리스너 신원 확인** — POT 사용 전 점유 PID가 자사 프로세스인지 대조. 수락: 타 프로세스 점유 시 사용 거부.
+- [x] **G-4 자식 env 살균** — ffmpeg/node/yt-dlp 스폰 env에서 `LD_PRELOAD`·`DYLD_*`·`PYTHON*` 제거 (`os_platform` 단일 초크). 수락: 위험 env 상속 0건.
+- [x] **G-8 디스크 프리플라이트** — 다운로드 전 여유공간 확인 + 아카이브 해제 상한. 수락: 가득 DoS 차단.
+- [x] **G-6 종결** — BtbN manifest 핀+S-3 TOFU로 대체, 수리 불가 사유 기록. 수락: 보고서에 명시.
+
 ## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
 
 > 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +

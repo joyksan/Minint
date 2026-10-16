@@ -70,6 +70,27 @@ def daemon_spawn_kwargs(use_no_window: bool = True) -> dict[str, Any]:
     return kw
 
 
+# [G-4] 자식에 물려주면 안 되는 코드 주입 env — 네이티브 자식(ffmpeg·
+# node·yt-dlp onefile)은 주입 라이브러리·PYTHONPATH를 그대로 물려받는다.
+_DANGEROUS_SPAWN_ENV = (
+    "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "PYTHONPATH", "PYTHONHOME",
+)
+
+
+def sanitized_spawn_env(base=None) -> dict:
+    """스폰용 env 복사본 — 주입 벡터만 제거하고 나머지는 그대로 (G-4).
+
+    base None이면 현재 environ 복사. `DYLD_FALLBACK_LIBRARY_PATH`는
+    유지한다 (bottle 동봉 lib 탐색용 폴백이지 강제 주입이 아님).
+    """
+    import os as _os
+
+    env = dict(base) if base is not None else dict(_os.environ)
+    for _k in _DANGEROUS_SPAWN_ENV:
+        env.pop(_k, None)
+    return env
+
+
 def bundled_lib_dirs(binary_path: str | Path) -> list[str]:
     """실행 파일 옆에 동봉된 `lib/` 탐색 (가드레일 §32 1차 — Task 17).
 

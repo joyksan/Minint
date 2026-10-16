@@ -22,6 +22,7 @@
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 import urllib.parse
 
@@ -33,6 +34,18 @@ _SCOPE_PARAMS = ("list", "index", "start_radio")
 
 # 차단 대상 사적 시스템 목록 — 단독 폴백 없이 거부한다.
 _BLOCKED_LISTS = ("LL", "WL")
+
+
+def _is_blocked_ip(host: str) -> bool:
+    """리터럴 IP가 비공개 범위인가 — DNS 없이 판정한다 (SEC)."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (
+        ip.is_private or ip.is_loopback or ip.is_link_local
+        or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+    )
 
 
 def _is_youtube_host(host: str) -> bool:
@@ -107,6 +120,11 @@ def normalize_target_url(url: str) -> str:
     _scheme = urllib.parse.urlparse(s).scheme.lower()
     if _scheme and _scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {_scheme}")
+    # [SEC] 사설호스트 거부 — SSRF(169.254.169.254 메타데이터 등) 차단.
+    # DNS 조회 없이 리터럴 IP·localhost만 본다 (순수 함수 유지).
+    _host = (urllib.parse.urlparse(s).hostname or "").lower()
+    if _host == "localhost" or _is_blocked_ip(_host):
+        raise ValueError(f"blocked host: {_host}")
     try:
         parsed = urllib.parse.urlparse(s)
         if not _is_youtube_host(parsed.netloc):

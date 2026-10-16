@@ -99,6 +99,7 @@ def download_youtube_live(ctx, url):
         resolve_ffmpeg_location,
         resolve_node_path,
     )
+    from minint.pipeline.target_downloader.naming import contain_in_dir
 
     _apply_cookie_opts(opts, ctx.cfg,
                        cookiefile=resolve_cookiefile(ctx.cfg))
@@ -123,7 +124,7 @@ def download_youtube_live(ctx, url):
     if not stream_urls:
         raise RuntimeError("live URL missing")
 
-    out_file = os.path.join(
+    out_file = contain_in_dir(
         ctx.cfg["download_path"],
         _cap_live_basename(get_filename_template(ctx.cfg), info),
     )
@@ -203,7 +204,7 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
     import tempfile
     import urllib.request
 
-    from minint.infra.os_platform import spawn_kwargs
+    from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
     from minint.sites.chzzk import ChzzkHandler
 
     if not thumb_url or not audio_path or not os.path.isfile(audio_path):
@@ -261,7 +262,8 @@ def attach_audio_thumbnail(ctx, audio_path, thumb_url) -> bool:
                        "-metadata:s", "mimetype=image/jpeg",
                        "-metadata:s", "filename=cover.jpg", staging]
             subprocess.run(cmd, capture_output=True, check=True,
-                           timeout=120, **spawn_kwargs())
+                           timeout=120, env=sanitized_spawn_env(),
+                           **spawn_kwargs())
             if not os.path.getsize(staging):
                 return False
             os.replace(staging, audio_path)
@@ -315,7 +317,7 @@ def _remux_live_output(ctx, out_file):
     [A-4b] 오디오 전용(chzzk)은 mp3 단일 — `-vn` libmp3lame VBR.
     플래그 없으면 기존 `-c copy` mp4/mkv 경로 그대로다.
     """
-    from minint.infra.os_platform import spawn_kwargs
+    from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
 
     if not out_file or not os.path.isfile(out_file) or not os.path.getsize(out_file):
         return None
@@ -362,7 +364,7 @@ def _remux_live_output(ctx, out_file):
         except Exception:  # noqa: BLE001, S110 — 표시 실패가 변환을 막지 않음
             pass
     try:
-        subprocess.run(cmd, capture_output=True, check=True, timeout=120, **spawn_kwargs())
+        subprocess.run(cmd, capture_output=True, check=True, timeout=120, env=sanitized_spawn_env(), **spawn_kwargs())
         if not os.path.getsize(staging):
             raise RuntimeError("empty remux output")
         os.replace(staging, out_path)
@@ -643,7 +645,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     - 네트워크 단절 시에도 메인 루프가 1초마다 취소/워치독 체크
     [결함 5 수리] 5초마다 워치독 하트비트 호출
     """
-    from minint.infra.os_platform import spawn_kwargs
+    from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
 
     try:
         proc = subprocess.Popen(
@@ -651,6 +653,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=False,
+            env=sanitized_spawn_env(),
             **spawn_kwargs(),
         )
     except Exception as ex:

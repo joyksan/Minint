@@ -192,11 +192,14 @@ def yt_dlp_version(exe_path: str | None = None) -> tuple[int, int, int] | None:
         return None
     cmd_str = f"{exe} --version"
     try:
+        from minint.infra.os_platform import sanitized_spawn_env
+
         result = subprocess.run(
             [str(exe), "--version"],
             capture_output=True, text=True, timeout=_VERSION_PROBE_TIMEOUT,
             encoding="utf-8", errors="replace",
             check=False,  # PLW1510: returncode==0 분기로 버전 판정
+            env=sanitized_spawn_env(),
         )
         output_str = result.stdout or result.stderr or ""
         log_f12_cli(cmd_str, output_str.strip())

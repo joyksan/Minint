@@ -38,8 +38,11 @@ from minint.infra.os_platform import (
     attach_to_parent_lifecycle,
     daemon_spawn_kwargs,
     is_windows,
+    sanitized_spawn_env,
 )
-from minint.infra.os_platform import kill_tree as kill_tree_platform
+from minint.infra.os_platform import (
+    kill_tree as kill_tree_platform,
+)
 from minint.infra.paths import get_writable_base
 from minint.infra.po_client import DEFAULT_PORT, probe_server
 
@@ -323,6 +326,54 @@ def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
     return killed
 
 
+def listener_is_own(port: int = DEFAULT_PORT) -> bool:
+    """리스너 전원이 자사(bgutil)인가 — adopted 사용 전 신원 확인 (G-3).
+
+    낯선 점유자가 하나라도 있으면 False — 타 프로세스 서버에 토큰
+    요청을 보내지 않는다. 리스너 없으면 True (스폰 경로로 진행).
+    조회 실패는 True (기존 동작 유지 — 판정 실패가 기동을 막지 않는다).
+    """
+    try:
+        if is_windows():
+            out = subprocess.check_output(
+                ["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+            pids = []
+            for line in out.splitlines():
+                if f":{port} " in line and "LISTENING" in line:
+                    parts = line.split()
+                    if parts and parts[-1].isdigit():
+                        pids.append(parts[-1])
+            lookups = [
+                (["powershell", "-NoProfile", "-Command",
+                  f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"], pid)
+                for pid in pids
+            ]
+        else:
+            out = subprocess.check_output(
+                ["lsof", "-ti", f":{port}"], text=True,
+                stderr=subprocess.DEVNULL, timeout=5,
+            )
+            pids = [p for p in out.strip().split() if p.isdigit()]
+            lookups = [
+                (["ps", "-o", "command=", "-p", pid], pid) for pid in pids
+            ]
+        if not pids:
+            return True
+        for cmd_argv, _pid in lookups:
+            try:
+                cmd = subprocess.check_output(
+                    cmd_argv, text=True, stderr=subprocess.DEVNULL, timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if not _is_own_server_cmd(cmd):
+                return False
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
 def reap_bgutil_orphans(log_func=None) -> bool:
     """bgutil 자식 판명분만 정리 — 종료 경로용 정밀 벨트.
 
@@ -346,7 +397,7 @@ def reap_bgutil_orphans(log_func=None) -> bool:
         try:
             cmd = subprocess.check_output(
                 ["ps", "-o", "command=", "-p", pid], text=True,
-                stderr=subprocess.DEVNULL)
+                stderr=subprocess.DEVNULL, timeout=5)
         except (OSError, subprocess.SubprocessError):
             continue
         if "bgutil" not in cmd:
@@ -492,7 +543,7 @@ def _run_and_stream_log(
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=env,
+            env=sanitized_spawn_env(env),
             **daemon_spawn_kwargs(use_no_window=use_no_window),
         )
         attach_to_parent_lifecycle(proc)
@@ -829,7 +880,7 @@ def _spawn_node_server(log_full_func=None) -> subprocess.Popen | None:
             cwd=os.path.dirname(js),
             stdout=log_file,
             stderr=log_file,
-            env=env,
+            env=sanitized_spawn_env(env),
             **daemon_spawn_kwargs(),
         )
         attach_to_parent_lifecycle(proc)

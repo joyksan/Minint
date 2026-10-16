@@ -13,7 +13,10 @@ from minint.foundation.speed_window import format_speed
 from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
 from minint.pipeline.target_downloader import error as td_error
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
-from minint.pipeline.target_downloader.naming import sanitize_path_part
+from minint.pipeline.target_downloader.naming import (
+    contain_in_dir,
+    sanitize_path_part,
+)
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:
@@ -325,7 +328,7 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
     dl_dir = str((ctx.cfg or {}).get("download_path") or ".")
     os.makedirs(dl_dir, exist_ok=True)
     fmt_ext = {"ext": "mp4"}  # 치지직은 기본 mp4
-    out_path = os.path.join(dl_dir, _chzzk_filename(ch_info, fmt_ext, ctx.cfg, content_type))
+    out_path = contain_in_dir(dl_dir, _chzzk_filename(ch_info, fmt_ext, ctx.cfg, content_type))
 
     # 4. HTTP 다운로드 실행
     if _http_download(ctx, fmt["url"], out_path):
@@ -406,8 +409,6 @@ def _select_chzzk_live_format(ctx, formats: list) -> dict:
 
 def _download_chzzk_live(ctx, url: str) -> bool:
     """치지직 API의 HLS 포맷을 FFmpeg stdout 릴레이로 녹화한다."""
-    import os
-
     import minint.pipeline.live_recorder_handler as _lr
     import minint.pipeline.progress_emitter_service as _pe
 
@@ -423,7 +424,7 @@ def _download_chzzk_live(ctx, url: str) -> bool:
         ctx._live_src_acodec = fmt.get("acodec")
     except Exception:  # noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로
         pass
-    out_file = os.path.join(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg, "live"))
+    out_file = contain_in_dir(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg, "live"))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
     from minint.infra.components_registry import ffmpeg_bin
 

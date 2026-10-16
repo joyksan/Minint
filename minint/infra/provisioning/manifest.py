@@ -574,6 +574,11 @@ class ProvisionManifest:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, path)
+        # [G-2] manifest는 수급 지시서다 — 타사용자 읽기 차단 (0600).
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
 
     def is_stale(self, name: str, latest_version: str, base_dir: Path | None = None) -> bool:
         """manifest 버전 vs 최신 버전 비교 및 **실제 사용 가능 여부** 확인.

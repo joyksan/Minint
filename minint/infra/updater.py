@@ -16,7 +16,7 @@ import subprocess
 import urllib.request
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_net
-from minint.infra.os_platform import spawn_kwargs
+from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
 
 # (log_label, pypi_name, pypi_nightly) — log_label is shown in the DEPS PLATFORM column
 # pypi_nightly: Nightly 채널 사용 시 설치할 PyPI 패키지명 (None이면 Stable only)
@@ -771,7 +771,7 @@ def cli_raw(label, *args, timeout=15):
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
-            env=env,
+            env=sanitized_spawn_env(env),  # [G-4] None이면 environ 복사 후 살균
             check=False,  # PLW1510: CLI 원문 수집 — 실패도 (cmdline, 원문)으로 반환 계약
             **spawn_kwargs(),
         )
@@ -824,6 +824,7 @@ def _ffmpeg_version_of(exe, timeout=3):
             errors="replace",
             timeout=timeout,
             check=False,  # PLW1510: returncode!=0 → None 반환 계약 (아래 분기)
+            env=sanitized_spawn_env(),  # [G-4]
             **spawn_kwargs(),
         )
         if out.returncode != 0:

@@ -676,11 +676,13 @@ def _verify_ffmpeg(ffmpeg_path, env_extra=None):
     if env_extra:
         env.update(env_extra)
     try:
+        from minint.infra.os_platform import sanitized_spawn_env
+
         result = subprocess.run(
             [str(ffmpeg_path), "-version"],
             capture_output=True,
             timeout=10,
-            env=env,
+            env=sanitized_spawn_env(env),
             check=False,  # PLW1510: returncode로 판정하므로 예외 대신 False 반환 계약 유지
         )
         out = (result.stdout or b"").decode("utf-8", errors="replace")

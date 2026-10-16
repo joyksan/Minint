@@ -710,6 +710,37 @@ class Executor:
                 plan.component, False, error=_err, action="fail",
             )
 
+        # [S-3 TOFU] SERVER(bgutil)는 상류 체크섬이 없어 최초 수급 값을
+        # 핀으로 삼는다. 버전 동일 + 해시 변경 = 무통보 교체 → 거부하고
+        # 기존 설치를 유지한다 (재수급 루프 방지: Fail이지 Retry가 아님).
+        try:
+            from minint.infra.provisioning.manifest import ProvisionManifest
+            from minint.infra.provisioning.resolver import ComponentType
+            from minint.infra.updater import is_version_equal
+
+            _is_server = (
+                getattr(getattr(plan, "spec", None), "type", None)
+                is ComponentType.SERVER
+            )
+        except Exception:  # noqa: BLE001 — 판정 실패 시 관대 (기존 동작)
+            _is_server = False
+        _computed = getattr(dl_result, "sha256", None)
+        if _is_server and _computed:
+            _rec = ProvisionManifest.load(self.base_dir).get_record(plan.component)
+            _prior_sha = getattr(_rec, "sha256", "") or ""
+            _prior_ver = getattr(_rec, "version", "") or ""
+            if (_prior_sha and _prior_ver
+                    and is_version_equal(_prior_ver, plan.version)
+                    and _prior_sha != _computed):
+                _err = (f"supply changed without version bump for {plan.component} "
+                        f"— refusing unverified replace (TOFU pin mismatch)")
+                self._emit("DEPS", "FAIL", scope, _err,
+                           component_id=comp_id, is_progress=False, is_error=True,
+                           pct=pct, speed=speed, nm=nm, detail=_err)
+                return ProvisionResult(
+                    plan.component, False, error=_err, action="fail",
+                )
+
         # 1. 추출 단계: bar, pct, speed, n/m 유지 + msg='extracting...'
         self._emit("DEPS", "FETCH", scope, "extracting...",
                    component_id=comp_id, is_progress=True, is_status=True,
@@ -790,7 +821,7 @@ class Executor:
         except Exception:  # noqa: BLE001 — 해시 기록 실패는 수급 성공을 막지 않음
             content_hashes = {}
         return ProvisionResult(
-            plan.component, True, version=plan.version, sha256=plan.expected_sha256 or "", action="update" if plan.is_update else "install",
+            plan.component, True, version=plan.version, sha256=plan.expected_sha256 or getattr(dl_result, "sha256", None) or "", action="update" if plan.is_update else "install",
             file_sha256=content_hashes,
         )
 

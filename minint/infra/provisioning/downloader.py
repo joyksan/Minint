@@ -170,7 +170,9 @@ class ParallelDownloader:
         log_f12_net(f"HTTP GET {task.url}")
 
         def sync_download() -> DownloadResult:
-            hasher = hashlib.sha256() if task.expected_sha256 else None
+            # [S-3 TOFU] 항상 해시한다 — SERVER 핀 재료. 대조는 expected
+            # 있을 때만 (UNVERIFIED 로그 계약은 아래 유지).
+            hasher = hashlib.sha256()
             try:
                 with urllib.request.urlopen(
                     request, timeout=self.base_timeout
@@ -186,6 +188,21 @@ class ParallelDownloader:
                     total = int(response.headers.get("Content-Length", 0))
                     status_code = getattr(response, "status", 200)
                     log_f12_net(f"HTTP {status_code} for {task.component} (Content-Length: {total} bytes)")
+                    if total > 0:
+                        # [G-8] 디스크 프리플라이트 — 길이 판명 시점에 여유 확인.
+                        # 다운로드+해제를 2배로 잡는다. 부족하면 시작하지 않는다.
+                        import shutil as _shutil
+
+                        try:
+                            _free = _shutil.disk_usage(part_path.parent).free
+                        except OSError:
+                            _free = -1
+                        if _free >= 0 and _free < total * 2:
+                            raise OSError(
+                                f"insufficient disk space for {task.component}: "
+                                f"need ~{total * 2 // (1024 * 1024)} MB, "
+                                f"have {_free // (1024 * 1024)} MB"
+                            )
                     downloaded = 0
                     start_time = time.monotonic()
                     last_cb_time = 0.0
@@ -225,8 +242,8 @@ class ParallelDownloader:
                     effective_total = total if total > 0 else downloaded
                     report(downloaded, effective_total, is_final=True)
 
-                computed_sha256 = hasher.hexdigest() if hasher is not None else None
-                if hasher is not None and computed_sha256 != task.expected_sha256:
+                computed_sha256 = hasher.hexdigest()
+                if task.expected_sha256 is not None and computed_sha256 != task.expected_sha256:
                     log_f12_net(
                         f"SHA256 mismatch for {task.component}: got {computed_sha256}, expected {task.expected_sha256}",
                         is_error=True,
@@ -236,13 +253,15 @@ class ParallelDownloader:
                         computed_sha256 or "",
                     )
                 part_path.replace(task.dest)
-                if computed_sha256 is None:
+                if task.expected_sha256 is None:
                     # [B-3 · v3.12.7] 무검증 수급을 조용히 통과시키지 않는다.
                     # 해시 소스가 없는 컴포넌트(bgutil 등)는 실행 검증과
                     # is_stale() 재확인으로만 방어된다 — 그 사실을 F12에 남긴다.
+                    # [S-3 TOFU] 계산값은 기록해 핀으로 쓴다.
                     log_f12_net(
                         f"[{task.component}] UNVERIFIED: no sha256 source "
-                        f"(install relies on execute-verify + is_stale only)"
+                        f"(install relies on execute-verify + is_stale only, "
+                        f"computed {computed_sha256[:16]}... TOFU-pinned)"
                     )
                 log_f12_net(
                     f"downloaded {task.component} -> {task.dest} "

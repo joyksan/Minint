@@ -374,6 +374,12 @@ class _POTWorker(QThread):
                 return
 
         if probe.reachable and build_js:
+            from minint.infra.pot_server_service import listener_is_own
+
+            # [G-3] 리스너 신원 확인 — 낯선 점유자의 서버는 adopted하지 않는다.
+            if not listener_is_own():
+                self.outcome = (False, "port held by foreign process — refusing adopted use")
+                return
             self.outcome = (True, f"pot server bound ({DEFAULT_HOST}:{DEFAULT_PORT})")
             return
         if probe.reachable:

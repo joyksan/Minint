@@ -333,3 +333,24 @@ class TestSchemeGate:
         ) == "https://youtu.be/bEwIW8Ldelk"
         # 스킴 없는 문자열은 기존 동작 유지 (UI 게이트가 담당)
         assert normalize_target_url("afqweqasd") == "afqweqasd"
+
+
+class TestBlockedHost:
+    """[SEC] 사설호스트는 normalize 진입에서 거부한다 (DNS 없이 리터럴만)."""
+
+    @pytest.mark.parametrize("bad", [
+        "http://127.0.0.1/watch?v=abc",
+        "http://localhost:4416/ping",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/x",
+        "http://192.168.1.1/x",
+        "http://[::1]/x",
+        "http://0.0.0.0/x",
+    ])
+    def test_rejects_private_host(self, bad):
+        with pytest.raises(ValueError):
+            normalize_target_url(bad)
+
+    def test_public_ip_and_domain_pass(self):
+        assert normalize_target_url("http://93.184.216.34/x") == "http://93.184.216.34/x"
+        assert normalize_target_url("https://chzzk.naver.com/video/123") == "https://chzzk.naver.com/video/123"

@@ -48,3 +48,11 @@ class TestCliArgMasking:
              "https://youtu.be/x"])
         assert "secret-cookies" not in detail
         assert "--cookies ***" in detail
+
+    def test_url_userinfo_scrubbed(self, monkeypatch):
+        detail = _logged_detail(
+            monkeypatch,
+            ["/exe/yt-dlp", "--newline", "--no-warnings", "-o", "out.mp4",
+             "https://user:s3cret@youtube.com/watch?v=x"])
+        assert "s3cret" not in detail
+        assert "://***@youtube.com" in detail

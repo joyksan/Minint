@@ -27,11 +27,13 @@ stderr 텍스트만 준다. 문자열로 추측하면 조용한 오판이 된다
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
+from minint.infra.os_platform import sanitized_spawn_env
 
 from . import inprocess as ytdlp_inprocess
 from .binary import yt_dlp_path
@@ -178,7 +180,9 @@ def _run(cmd: list[str], timeout: int) -> str:
             _logged.append("--proxy=***")
         else:
             _logged.append(_p)
-    log_f12_cli(" ".join(cmd[:3]) + " ...", " ".join(_logged)[:200])
+    # [SEC] URL 내장 자격증명 스크럽 — user:pass@host가 F12에 남지 않는다.
+    _detail = re.sub(r"(://)[^/\s@]+@", r"\1***@", " ".join(_logged))[:200]
+    log_f12_cli(" ".join(cmd[:3]) + " ...", _detail)
     try:
         r = subprocess.run(
             cmd,
@@ -188,6 +192,7 @@ def _run(cmd: list[str], timeout: int) -> str:
             encoding="utf-8",
             errors="replace",
             check=False,  # PLW1510: returncode 분기로 판정
+            env=sanitized_spawn_env(),  # [G-4] 주입 env 제거
         )
     except subprocess.TimeoutExpired as e:
         # [판정 실패] 미설치가 아님 — 재수급이 정답이 아닐 수 있다.

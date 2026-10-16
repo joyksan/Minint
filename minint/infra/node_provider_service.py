@@ -45,13 +45,14 @@ def node_major_version(node_path, timeout=10):
         return _node_ver_cache[node_path]
     major = None
     try:
-        from minint.infra.os_platform import spawn_kwargs
+        from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
 
         out = subprocess.run(
             [node_path, "--version"],
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=timeout, check=False,  # PLW1510: 파싱 실패는 None 반환 계약
+            env=sanitized_spawn_env(),
             **spawn_kwargs(),
         )
         version_out = (out.stdout or "").strip()

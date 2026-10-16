@@ -127,6 +127,7 @@ def _probe_local(path: str) -> dict | None:
         import json as _json
 
         from minint.infra.components_registry import ffprobe_exe
+        from minint.infra.os_platform import sanitized_spawn_env
 
         probe = ffprobe_exe()
         if probe is None:
@@ -134,7 +135,8 @@ def _probe_local(path: str) -> dict | None:
         r = subprocess.run(
             [str(probe), "-v", "error", "-show_entries",
              "format=duration:stream=codec_type", "-of", "json", path],
-            capture_output=True, timeout=20, check=False)
+            capture_output=True, timeout=20, check=False,
+            env=sanitized_spawn_env())
         if int(getattr(r, "returncode", 1) or 0) != 0:
             return {"ok": False, "duration": None, "has_subs": False}
         out = r.stdout

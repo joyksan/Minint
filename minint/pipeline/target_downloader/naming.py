@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 
 
@@ -25,6 +26,19 @@ def sanitize_path_part(val, fallback: str = "untitled") -> str:
     if not s or s in (".", ".."):
         return fallback
     return s
+
+
+def contain_in_dir(base_dir, name: str, fallback: str = "untitled") -> str:
+    """join + 최종방벽 — 살균을 뚫어도 디렉터리를 벗어나지 않는다 (S-1).
+
+    탈출 시도로 판정되면 basename만 취해 base 안에 둔다. abspath 기준
+    lexical 판정이라 symlink 해석 차이로 정상 경로가 튕기지 않는다.
+    """
+    base = os.path.abspath(base_dir or ".")
+    cand = os.path.normpath(os.path.join(base, str(name or fallback)))
+    if cand == base or cand.startswith(base + os.sep):
+        return cand
+    return os.path.join(base, os.path.basename(cand) or fallback)
 
 
 def playlist_folder_name(title) -> str:
