@@ -88,7 +88,7 @@
 > tail 회계·reflow 전량 삭제가 목표 (중간 이중 운용 금지 — 4번에 일괄 절단).
 
 - [x] **Y-1** (완료): 행 모델 스키마 + `entry_to_rows` (`log_rows.py`, Qt-free 8건). wrap은 빌드 확정 (고정폭) — Row 플래그 없음.
-- [ ] **Y-2** QListView + delegate 외형 이식 (theme·폰트·3줄 카드·S-4 버튼열, ROW_H 고정).
+- [x] **Y-2** QListView + delegate 외형 이식 (하위 전부 완료 — Y-2a~Y-5+L4).
   - [Y-2a 완료 `157d8e99`]: `LogRowModel` + `RowDelegate` (미배선, 5건).
   - [Y-2b 완료]: 4줄 카드 Row (`card_rows.py`, 5건) — L1/L2 재사용, L3 id-first 재배열, L4 `>` + zone.
   - [Y-2c1 완료]: `LogStore` (ingest·덮어쓰기·수술·링, 4건).
@@ -96,9 +96,9 @@
   - [Y-2c3a 완료]: Row zones 탑재 + hit/호버 헬퍼 (5건).
   - [Y-2c3b 완료]: grid 기하·스티키·복사 (5건).
   - [Y-2c4 완료 `92472429`+후속]: QListView 배선 + 스왑 테스트 수리 (319 passed, 가드레일 91).
-  - [L4 컷오버 완료 `0b77e5c1`]: 4줄 카드 (L3 바·[id]·msg + L4 `>` 선두 버튼, 423 passed). `render_batch_buttons` 삭제 (호출자 0).
+  - [L4 컷오버 완료 `0b77e5c1`]: 4줄 카드 (L3 바·pct·상태어·[id] + L4 `>` 선두 버튼, 423 passed). `render_batch_buttons` 삭제 (호출자 0).
   - 레이아웃 변경 (2026-10-14 합의): L4 버튼 + L3 msg 복귀 (4줄 카드).
-  - L3 순서: 바 · [id] · msg (id가 주어, msg가 뒤 — 2026-10-14 합의).
+  - L3 순서: 바 · pct · 상태어 · [id] (2026-10-15 확정, id-first 합의 대체).
   - L4 버튼안 (2026-10-14 확정): `> | R | / | L | C | O | X` — primary 글리프만 `»`→`>` 교체, 슬롯 유지. path 프롬프트 `>`와 색 분리로 구분 (중복 우려 기각).
   - 헤더 범례행 삭제済 (`b2eb2878`) — L4 glyph 단독, 별도 사전 없음.
   - HUD 팝업 섹션 (2026-10-14 합의): 위젯 추가 없음, 문서 내 블록.
@@ -160,7 +160,7 @@
 - [ ] **A-5b 썸네일 합성 — 라이브/치지직** (후속): `thumb_url` 데드 파라미터에
   물을 썸네일 URL 원천이 없다 (치지직 API 무키, YT라이브 오디오 경로 제외).
   원천 확보(네트워크 실측) 후 수동 ffmpeg 첨부 설계. DoD: 산출물 내장 확인 1건.
-- [ ] **비목표**: YouTube-LIVE 오디오만 (레코더가 `-c copy` TS 고정 — 별도 설계 필요),
+- [x] **비목표**: YouTube-LIVE 오디오만 (레코더가 `-c copy` TS 고정 — 별도 설계 필요),
   결합표(`yt-dlp -F` 순서) 열 변경.
 
 ---
@@ -171,13 +171,13 @@
 
 - [결정] 스냅샷 고정 범위: 수명 내 재활성 금지 (재시도·ENTRY 재오픈·워커 재resolve).
   명시적 재분석만 새 스냅샷으로 교체. 사용자 확정 선택 뒤집힘 방지.
-- [ ] **info 재사용 단일 분석** (결정: 현행 2단계 유지): 다운로드時 재추출은
+- [x] **info 재사용 단일 분석** (결정: 현행 2단계 유지): 다운로드時 재추출은
   신선도 보험 (URL 만료). handoff+폴백은 비용 대비 효용 미달로 park 유지.
 - [ ] **A-5b-1 YT-LIVE 오디오 전용** (설계 기록, 미실시): 현행 `download_youtube_live`는
   V+A URL → ffmpeg `-c copy` TS 파이프 → Python 기록. 오디오안은 (1) 셀렉터 `ba/b`
   단일 오디오 URL, (2) AAC→m4a·OPUS→webm copy, 그외 mp3 후변환(A-4b 재사용),
   (3) pick·카드 게이트 해제 (A-2 역). live 오디오 rendition 실측이 선행 조건.
-- [ ] **A-5b-2 결합표 컬럼 순서** (결정: 유지): `yt-dlp -F` 순서(ID EXT RES FPS TBR
+- [x] **A-5b-2 결합표 컬럼 순서** (결정: 유지): `yt-dlp -F` 순서(ID EXT RES FPS TBR
   PROTO VCODEC ACODEC) 그대로. 외부 안정 계약 + 매핑층 부식 방지. 변경 요청 없음.
 
 ### 결정 로그 (2026-10-11 세션 — 원칙 충돌 시 이 목록이 최신 진실)
