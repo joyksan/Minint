@@ -629,6 +629,47 @@ class AnalyzeCoordinator:
         except Exception:  # noqa: BLE001 — HUD 실패 무시
             return False
 
+    def update_heal_hud(self, pct: float = 0.0, speed: str = "",
+                        nm: str = "") -> bool:
+        """HUD 바 갱신 — DEPS 진행 슬롯 흡수 (카드 바와 동일 원리).
+
+        바 · pct · speed · nm. entry 통째 덮어쓰기 (행 수 불변).
+        """
+        win = self.win
+        try:
+            console = getattr(win, "console", None)
+            if console is None:
+                return False
+            if console._entry_index_of_component("dep-heal-hud") is None:
+                return False
+            from minint.foundation.diagnostics.log_emitter_service import (
+                BAR_WIDTH,
+                bar_spans,
+            )
+
+            _p = max(0.0, min(100.0, float(pct)))
+            _bar = "".join(t for t, _ in bar_spans(_p / 100.0, BAR_WIDTH))
+            _tail = f" {_p:3.0f}%"
+            if speed:
+                _tail += f" · {speed}"
+            if nm:
+                _tail += f" · {nm}"
+            _l1 = "healing deps…"
+            _l2 = f"DEPS       {_bar}{_tail}"
+            _runs = ([(_l1, "warn")],)
+            _b = ([("DEPS       ", "value")] + list(bar_spans(_p / 100.0, BAR_WIDTH))
+                  + [(_tail, "value")])
+            console.append(
+                _l1 + "\n" + _l2 + "\n",
+                component_id="dep-heal-hud",
+                is_progress=False,
+                no_wrap=True,
+                line_spans=[_runs[0], _b, None],
+            )
+            return True
+        except Exception:  # noqa: BLE001 — HUD 실패 무시
+            return False
+
     def remove_heal_hud(self) -> bool:
         """dep-heal HUD 제거 — 종료 시 소멸 (잔류 금지)."""
         try:

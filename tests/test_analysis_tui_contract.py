@@ -287,3 +287,29 @@ def test_heal_hud_seed_and_remove(qapp):
     assert coord.remove_heal_hud() is True
     assert "healing deps…" not in console.text_lines()
     assert coord.remove_heal_hud() is False
+
+
+def test_heal_hud_absorbs_deps_progress(qapp):
+    """HUD 바 — DEPS 진행 흡수 (pct·speed·nm, 카드 바와 동형)."""
+    from types import SimpleNamespace
+
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+    from minint.ui.log_console import ConciseLogConsole
+
+    console = ConciseLogConsole()
+    console.append("Minint v4.0.0", False, False, component_id="brand-header")
+    qapp.processEvents()
+    coord = AnalyzeCoordinator.__new__(AnalyzeCoordinator)
+    coord.win = SimpleNamespace(console=console)
+    assert coord.seed_heal_hud("deps") is True
+    assert coord.update_heal_hud(pct=45.0, speed="3.0M/s", nm="1.1/2.5 MB") is True
+    qapp.processEvents()
+    lines = console.text_lines()
+    assert " 45% · 3.0M/s · 1.1/2.5 MB" in lines[2]
+    # join 계약 — spans 합이 텍스트와 일치.
+    from minint.ui.log_row_view import ROW_ROLE
+
+    m = console.view.model()
+    for i in range(m.rowCount()):
+        r = m.data(m.index(i, 0), ROW_ROLE)
+        assert "".join(t for t, _ in r.spans) == r.text

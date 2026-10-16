@@ -18,6 +18,23 @@ class ConciseRenderService:
         win = self.win
         from minint.ui import log_mirror as _lm
 
+        # [HUD-HEAL] 치유 중 DEPS 진행은 HUD 바로 흡수 (별도 줄 금지).
+        try:
+            _cid = str(getattr(event, "component_id", None) or "")
+            if (_cid.startswith("deps_") and bool(getattr(event, "is_progress", False))
+                    and getattr(getattr(win, "console", None), "_buffer", None) is not None
+                    and any(e.get("component_id") == "dep-heal-hud"
+                            for e in win.console._buffer)):
+                coord = getattr(win, "analyze_coord", None)
+                if coord is not None and hasattr(coord, "update_heal_hud"):
+                    coord.update_heal_hud(
+                        pct=float(getattr(event, "pct", 0.0) or 0.0),
+                        speed=str(getattr(event, "speed", "") or ""),
+                        nm=str(getattr(event, "nm", "") or ""))
+                return None
+        except Exception:  # noqa: BLE001, S110 — HUD 흡수 실패 시 기존 경로
+            pass
+
         # [TaskCard 단일 진실] 태스크 슬롯 귀속 이벤트는 상태로 흡수하고
         # TUI 인쇄를 건너뛴다 — 카드는 상태에서 다시 그린다. F12·파일
         # 경로(_mirror_event_full)는 별도라 증거가 보존된다.

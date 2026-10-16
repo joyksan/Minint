@@ -182,6 +182,7 @@ class ConciseLogConsole:
                     e["is_status"] = False
                     e["is_error"] = bool(is_error)
                     e["spans"] = list(spans) if spans is not None else None
+                    e["line_spans"] = list(line_spans) if line_spans is not None else None
                     e["verdict"] = dict(verdict) if verdict else None
                     self._sync_rows_for_entry(ei)
                 return
@@ -195,6 +196,7 @@ class ConciseLogConsole:
                 e["is_status"] = False
                 e["is_error"] = bool(is_error)
                 e["spans"] = list(spans) if spans is not None else None
+                e["line_spans"] = list(line_spans) if line_spans is not None else None
                 e["verdict"] = dict(verdict) if verdict else None
                 self._sync_rows_for_entry(ei)
                 return
