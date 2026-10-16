@@ -137,4 +137,4 @@ class TestEscPickFirst:
             win, "get_current_app_state", lambda: AppState.RUNNING)
         win.update_ui_state()
         qapp.processEvents()
-        assert win.action_bar.btn_x.isEnabled()
+        assert win.action_bar.btn_esc.isEnabled()

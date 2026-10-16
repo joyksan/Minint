@@ -106,24 +106,29 @@ class ActionBarWidget(QGroupBox):
         self.url_input.acceptDrops()
         self.url_input.dropEvent = lambda e: self._on_url_drop(e.mimeData())
         self.url_input.returnPressed.connect(self.download_requested.emit)
-        self.btn_x = _create_tui_tag(
-            "X",
-            "",
+        self.btn_esc = _create_tui_tag(
+            "Esc Clear",
+            "Clear input (Esc) — cancel/abort by state",
             self.esc_requested.emit,
-            "btn_x",
+            "btn_esc",
         )
-        self.btn_x.setStyleSheet(
-            f"color: {theme.FG_DIM}; border: none; background: transparent; padding: 0px;"
+        self.btn_enter = _create_tui_tag(
+            "Enter Start",
+            "Start analysis (Enter) — downloads need card",
+            self.download_requested.emit,
+            "btn_enter",
         )
-        ilay.addWidget(self.url_input, 1)
-        ilay.addWidget(self.btn_x)
-        ilay.addWidget(_create_tui_sep())
         self.btn_txt = _create_tui_tag(
-            ".txt",
+            "Txt",
             "Load URL list from TXT (F4)",
             self.txt_requested.emit,
             "btn_txt",
         )
+        ilay.addWidget(self.url_input, 1)
+        ilay.addWidget(self.btn_esc)
+        ilay.addWidget(_create_tui_sep())
+        ilay.addWidget(self.btn_enter)
+        ilay.addWidget(_create_tui_sep())
         ilay.addWidget(self.btn_txt)
 
     def eventFilter(self, obj, event):
@@ -238,4 +243,6 @@ class ActionBarWidget(QGroupBox):
 
         # X 상태 — 문구 고정 "X", 활성만 전환 (툴팁이 역할 설명).
         # STARTUP에서만 잠금, 나머지는 상시 (Clear/Cancel/Abort는 _esc_action이 분기).
-        self.btn_x.setEnabled(state not in AppState.STARTUP)
+        self.btn_esc.setEnabled(state not in AppState.STARTUP)
+        self.btn_enter.setEnabled(state in AppState.IDLE)
+        self.btn_txt.setEnabled(state in AppState.IDLE)

@@ -30,6 +30,6 @@ def test_fkey_order_path_open_settings_log(qapp):
         assert win.btn_open.text() == "F2 Open"
         assert win.btn_settings.text() == "F3 Settings"
         assert win.btn_full_log.text() == "F12 Log"
-        assert win.action_bar.btn_txt.text() == ".txt"
+        assert win.action_bar.btn_txt.text() == "Txt"
     finally:
         _close_win(qapp, win)

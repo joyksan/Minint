@@ -1751,7 +1751,7 @@ class MainWindow(QMainWindow):
         # X 문구는 고정이라 활성만 맞춘다.
         try:
             if self._pick_ctrl._pick_active():
-                self.action_bar.btn_x.setEnabled(True)
+                self.action_bar.btn_esc.setEnabled(True)
         except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
             pass
 
