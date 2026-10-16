@@ -75,8 +75,7 @@ else:
     print("[spec] WARNING: yt_dlp_plugins 미발견 — PO 토큰 플러그인 없이 빌드됨")
 
 # 폰트 번들
-_datas.append(("assets/CascadiaMono-VariableFont_wght.ttf", "."))
-_datas.append(("assets/CascadiaMono-Italic-VariableFont_wght.ttf", "."))
+_datas.append(("assets/JetBrainsMono-VariableFont_wght.ttf", "."))
 _datas.append(("assets/NotoColorEmoji-Regular.ttf", "."))
 
 _hiddenimports = [

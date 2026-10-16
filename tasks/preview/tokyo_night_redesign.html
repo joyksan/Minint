@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minint v4.0.0 — Tokyo Night Curated Editorial Themes</title>
+  <style>
+    :root {
+      --bg: #0D0D0D;
+      --surface-1: #12141B;
+      --surface-2: #181B25;
+      --surface-3: #202435;
+      --navy: #1A1B26;
+      --border-subtle: #242838;
+      --border: #343A52;
+      --border-strong: #414868;
+      --text-primary: #C0CAF5;
+      --text-secondary: #A9B1D6;
+      --text-muted: #737AA2;
+      --text-disabled: #565F89;
+      --blue: #7AA2F7;
+      --cyan: #7DCFFF;
+      --purple: #BB9AF7;
+      --pink: #F7768E;
+      --green: #9ECE6A;
+      --yellow: #E0AF68;
+      --teal: #73DACA;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 40px 24px 90px;
+      background: #08090C;
+      color: var(--text-primary);
+      font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 1340px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      color: var(--text-muted);
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    h1 {
+      font-size: 28px;
+      letter-spacing: -0.8px;
+      margin: 8px 0 10px;
+      color: #F0F3FF;
+      font-weight: 600;
+    }
+
+    h1 span { color: var(--blue); }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin: 0 0 24px;
+      max-width: 960px;
+      line-height: 1.75;
+    }
+
+    /* Editorial Design Principles Box */
+    .principles {
+      background: var(--surface-1);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin-bottom: 24px;
+    }
+
+    .principles-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+      letter-spacing: 0.4px;
+    }
+
+    .principles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 12px;
+    }
+
+    .p-card {
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 11px;
+    }
+
+    .p-card b {
+      color: #F0F3FF;
+      display: block;
+      margin-bottom: 5px;
+      font-size: 11.5px;
+    }
+
+    .p-card span {
+      color: var(--text-muted);
+      line-height: 1.55;
+      display: block;
+    }
+
+    /* Brand Tag Comparison Strip */
+    .brand-box {
+      background: var(--surface-1);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 14px 20px;
+      margin-bottom: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      padding: 8px 14px;
+      border-radius: 8px;
+    }
+
+    .brand-label {
+      font-size: 10px;
+      color: var(--text-disabled);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-right: 4px;
+    }
+
+    /* Sticky Toolbar */
+    .toolbar {
+      position: sticky;
+      top: 10px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(18, 20, 27, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 28px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+    }
+
+    .toolbar-label {
+      color: var(--text-muted);
+      font-size: 11px;
+      margin-right: 4px;
+    }
+
+    .tab-btn {
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--border-strong);
+      color: #F0F3FF;
+    }
+
+    .tab-btn.active {
+      background: var(--surface-3);
+      border-color: var(--blue);
+      color: #F0F3FF;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .toolbar-right {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    /* Candidate Section */
+    .cand-card {
+      background: var(--surface-1);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 36px;
+    }
+
+    .cand-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .cand-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .cand-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: #F0F3FF;
+      margin: 0;
+    }
+
+    .cand-desc {
+      color: var(--text-muted);
+      font-size: 12px;
+      margin: 4px 0 0;
+      width: 100%;
+    }
+
+    /* Swatch Strip */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+
+    .sw-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 5px 8px;
+      cursor: pointer;
+    }
+
+    .sw-chip:hover {
+      border-color: var(--border-strong);
+    }
+
+    .sw-box {
+      width: 15px;
+      height: 15px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .sw-meta {
+      overflow: hidden;
+      line-height: 1.25;
+    }
+
+    .sw-role {
+      font-size: 10px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sw-hex {
+      font-size: 10px;
+      color: var(--text-disabled);
+    }
+
+    /* Mockup Layout */
+    .mock-grid {
+      display: grid;
+      grid-template-columns: 1.38fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .mock-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .tui-win {
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      padding: 12px 14px 16px;
+      font-size: 12px;
+      line-height: 18px;
+      overflow-x: auto;
+    }
+
+    .tui-win-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #181B25;
+      color: #565F89;
+      font-size: 10px;
+    }
+
+    .tui-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 0;
+      white-space: pre;
+    }
+
+    .tui-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0 8px;
+      white-space: pre;
+    }
+
+    .tui-url-line {
+      flex: 1;
+      padding-bottom: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tui-console {
+      position: relative;
+      padding-top: 4px;
+      white-space: pre;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .tui-row {
+      height: 18px;
+      display: block;
+      white-space: pre;
+    }
+
+    .tui-hrule {
+      border-bottom: 1px solid;
+      margin: 3px 0 4px;
+    }
+
+    /* Settings Dialog Mock */
+    .dlg-win {
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      padding: 14px 18px;
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .dlg-sec {
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 8px;
+      margin-bottom: 4px;
+    }
+
+    .dlg-sep {
+      height: 1px;
+      margin-bottom: 8px;
+    }
+
+    .dlg-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .dlg-key {
+      width: 110px;
+      flex-shrink: 0;
+    }
+
+    .dlg-combo {
+      flex: 1;
+      padding: 3px 10px;
+      border: 1px solid;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .dlg-popup {
+      margin-left: 120px;
+      margin-bottom: 8px;
+      border: 1px solid;
+    }
+
+    .dlg-popup-item {
+      padding: 4px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .dlg-chk-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      font-size: 11px;
+      margin: 6px 0 10px;
+    }
+
+    .dlg-btn-full {
+      width: 100%;
+      text-align: center;
+      padding: 4px 10px;
+      border: 1px solid;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .dlg-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      font-size: 11px;
+    }
+
+    .mini-dlg {
+      margin-top: 12px;
+      background: #0D0D0D;
+      border: 1px solid;
+      padding: 12px 16px;
+      text-align: center;
+    }
+
+    .mini-dlg-btns {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 10px;
+    }
+
+    .mini-dlg-btn {
+      padding: 3px 16px;
+      border: 1px solid;
+      font-size: 11px;
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translate(-50%, 10px);
+      background: var(--surface-3);
+      color: #F0F3FF;
+      border: 1px solid var(--blue);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s;
+      z-index: 100;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="eyebrow">TOKYO NIGHT EDITORIAL DIRECTION · 85 / 10 / 5 COLOR DISCIPLINE</div>
+    <h1>절제된 톤앤매너 &amp; 포인트 색분할 리디자인<span>.</span></h1>
+    <p class="subtitle">
+      알록달록한 무지개 배색을 걷어내고, 화면의 85%는 <b>Tokyo Night의 차가운 슬레이트·네이비 명도 위계(<code>#D5DDF7</code> → <code>#C0CAF5</code> → <code>#A9B1D6</code> → <code>#737AA2</code> → <code>#565F89</code>)</b>로 침착하게 눌러주었습니다.
+      시선이 가야 할 <b>핵심 인터랙션 1곳에만 포인트 컬러</b>를 주고, 눈을 찌르던 원색 브랜드 태그(`YOUTUBE`, `CHZZK` 등)도 팔레트의 저채도 톤으로 완벽히 매칭했습니다.
+    </p>
+
+    <div class="principles">
+      <div class="principles-title">✦ 프로페셔널 색감 설계 원칙 (무엇을 빼고 어디에 포인트를 주었는가)</div>
+      <div class="principles-grid">
+        <div class="p-card">
+          <b>1. 상단 바·버튼의 무채색/슬레이트 정돈 (색 빼기)</b>
+          <span><code>Path</code>, <code>F1~F12</code>, <code>X</code>, <code>.txt</code>, 평시 <code>&gt; | R | / | L | C | O | X</code>에 각기 다른 원색을 쓰지 않습니다. 모두 차분한 슬레이트 그레이(<code>#737AA2</code>~<code>#A9B1D6</code>)로 통일하고, 오직 <b>입력 프롬프트 <code>&gt;</code>와 포커스 밑줄</b>만 메인 포인트 색으로 빛나게 합니다.</span>
+        </div>
+        <div class="p-card">
+          <b>2. 카드 L2 스펙의 1-포인트 집중</b>
+          <span>해상도(<code>▪ 2160p60</code>)는 맑은 실버화이트, 코덱(<code>AV1 14.8M · OPUS</code>)은 뮤트 슬레이트(<code>#737AA2</code>)로 뒤로 물리고, <b>미디어 종류(<code>VOD</code>/<code>LIVE</code>)와 <code>(포맷 ID)</code></b>만 같은 쿨톤 계열 안에서 채도 차이를 두어 한눈에 핵심 스펙만 읽히게 설계했습니다.</span>
+        </div>
+        <div class="p-card">
+          <b>3. 브랜드 태그 톤다운 (Desaturated Brand Matching)</b>
+          <span>기존 형광 레드(<code>#FF5252</code>)와 형광 그린(<code>#00E59A</code>)이 다크 네이비 배경에서 홀로 튀던 문제를 해결했습니다. Tokyo Night 팔레트의 <b>뮤트 로즈/코랄(<code>#F7768E</code>·<code>#DB4B4B</code>)</b>과 <b>차분한 틸/세이지(<code>#73DACA</code>·<code>#41A6B5</code>)</b>로 채도를 낮춰 배경에 자연스럽게 녹아듭니다.</span>
+        </div>
+        <div class="p-card">
+          <b>4. 상태색(경고·에러)의 엄격한 격리</b>
+          <span>노랑(<code>#E0AF68</code>)과 레드/핑크(<code>#F7768E</code>·<code>#DB4B4B</code>)는 평시 UI 장식(F키, X 버튼 등)에서 완전히 추방했습니다. 따라서 화면에 웜톤(앰버/로즈)이 나타나는 순간 <b>"재시도 중이거나 에러가 발생했다"</b>는 신호가 0.1초 만에 전달됩니다.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="brand-box">
+      <div>
+        <div style="color:#F0F3FF;font-weight:600;margin-bottom:2px;">브랜드 거터 태그 톤다운 비교 (Brand Tag Desaturation)</div>
+        <div style="color:var(--text-muted);font-size:11px;">원색 네온 글레어를 걷어내고 Tokyo Night의 푸른 그림자 톤(Under-tone)과 조화させた 7대 플랫폼 태그</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <div class="brand-row">
+          <span class="brand-label">BEFORE (형광)</span>
+          <b style="color:#FF5252">YOUTUBE</b>
+          <b style="color:#00E59A">CHZZK</b>
+          <b style="color:#9146FF">TWITCH</b>
+          <b style="color:#25F4EE">TIKTOK</b>
+          <b style="color:#03C75A">NAVER</b>
+        </div>
+        <div class="brand-row" style="border-color:var(--border);">
+          <span class="brand-label" style="color:var(--blue)">AFTER (Tokyo Toned-Down)</span>
+          <b style="color:#D9687E">YOUTUBE</b>
+          <b style="color:#65C4B6">CHZZK</b>
+          <b style="color:#9D7CD8">TWITCH</b>
+          <b style="color:#41A6B5">TIKTOK</b>
+          <b style="color:#7DAA58">NAVER</b>
+          <b style="color:#7AA2F7">SOOP</b>
+          <b style="color:#E06C9F">BILI</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span class="toolbar-label">큐레이션 테마 (5종):</span>
+      <div id="theme-tabs" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <div class="toolbar-right">
+        <button class="tab-btn active" id="mode-all" onclick="setViewMode('all')">전체 나란히 비교</button>
+        <button class="tab-btn" id="mode-single" onclick="setViewMode('single')">1개씩 집중 감상</button>
+      </div>
+    </div>
+
+    <div id="candidates-root"></div>
+  </div>
+
+  <div id="toast">HEX copied!</div>
+
+  <script>
+    const CANDIDATES = [
+      {
+        id: "C1",
+        name: "Tokyo Indigo & Ice (정통 인디고 슬레이트 · 블루 단일 포인트)",
+        badge: "히마리 추천 1순위 · 시그니처",
+        desc: "전체 UI를 차분한 라벤더 슬레이트(#C0CAF5 · #737AA2 · #565F89)로 정돈하고, 오직 포커스/진행 헤드/선택 커서에만 Tokyo Blue(#7AA2F7)와 Ice Cyan(#7DCFFF)으로 포인트를 준 가장 세련된 정석 테마.",
+        t: {
+          bg: "#0D0D0D",
+          surf1: "#12141B",
+          surf2: "#181B25",
+          surf3: "#202435",
+          border_sub: "#242838",
+          border: "#343A52",
+          grid_line: "#242838",
+          /* Typography Hierarchy */
+          text_bright: "#D5DDF7",
+          text_val: "#C0CAF5",
+          text_sec: "#A9B1D6",
+          text_dim: "#737AA2",
+          text_sub: "#565F89",
+          /* Single Focal Point */
+          accent: "#7AA2F7",       /* 프롬프트, 포커스, 메인 포인트 */
+          accent_head: "#7DCFFF",  /* 게이지 헤드, 피커 활성 커서 */
+          format_id: "#A9B1D6",    /* 튀지 않는 라벤더 실버 ID */
+          /* Subtle Media Kinds (채도 억제한 쿨톤 중심) */
+          kind_vod: "#7AA2F7",
+          kind_live: "#73DACA",
+          kind_streamed: "#41A6B5",
+          kind_shorts: "#D19A66",
+          kind_playlist: "#9D7CD8",
+          kind_audio: "#C4A7E7",
+          /* Gauge Bar */
+          bar_fill: "#C0CAF5",
+          bar_empty: "#202435",
+          /* Toned-down Brands */
+          tag_yt: "#D9687E",       /* Rose-Red 톤다운 (Tokyo Pink + Deep Red 조화) */
+          tag_chz: "#65C4B6",      /* Muted Teal (형광기 제거) */
+          /* Semantic Status (평시 비노출) */
+          warn: "#E0AF68",
+          error: "#F7768E"
+        }
+      },
+      {
+        id: "C2",
+        name: "Silent Teal (모노크롬 슬레이트 + 도쿄 틸 원포인트)",
+        badge: "추천 2순위 · 미니멀 터미널",
+        desc: "기존 Minint의 청록 감성을 이어받되, 주황·보라·노랑 등 부가 색상을 전부 덜어내고 슬레이트 명도차(#D5DDF7~#565F89)와 차분한 Teal(#73DACA) 단 하나로만 호흡하는 극도로 정제된 테마.",
+        t: {
+          bg: "#0D0D0D",
+          surf1: "#12141B",
+          surf2: "#161925",
+          surf3: "#202435",
+          border_sub: "#242838",
+          border: "#343A52",
+          grid_line: "#242838",
+          text_bright: "#F0F3FF",
+          text_val: "#C0CAF5",
+          text_sec: "#A9B1D6",
+          text_dim: "#737AA2",
+          text_sub: "#565F89",
+          accent: "#73DACA",
+          accent_head: "#73DACA",
+          format_id: "#828BB8",
+          kind_vod: "#89B4FA",
+          kind_live: "#73DACA",
+          kind_streamed: "#41A6B5",
+          kind_shorts: "#D19A66",
+          kind_playlist: "#A9B1D6",
+          kind_audio: "#C4A7E7",
+          bar_fill: "#C0CAF5",
+          bar_empty: "#202435",
+          tag_yt: "#D46A7E",
+          tag_chz: "#73DACA",
+          warn: "#E0AF68",
+          error: "#F7768E"
+        }
+      },
+      {
+        id: "C3",
+        name: "Moonlit Lavender (소프트 라벤더 & 스틸 블루 톤온톤)",
+        badge: "톤온톤 무드 · 눈의 피로도 최저",
+        desc: "채도 높은 네온을 완전히 배제하고, Soft Blue(#A5C7FF)와 Lilac(#C4A7E7), Cool Gray(#828BB8)의 톤온톤(Tone-on-Tone) 그라데이션으로 설계해 장시간 켜두어도 눈이 편안한 테마.",
+        t: {
+          bg: "#0D0D0D",
+          surf1: "#12141B",
+          surf2: "#1A1B26",
+          surf3: "#24283B",
+          border_sub: "#242838",
+          border: "#343A52",
+          grid_line: "#242838",
+          text_bright: "#D5DDF7",
+          text_val: "#C0CAF5",
+          text_sec: "#A9B1D6",
+          text_dim: "#737AA2",
+          text_sub: "#565F89",
+          accent: "#BB9AF7",
+          accent_head: "#C4A7E7",
+          format_id: "#9D7CD8",
+          kind_vod: "#A5C7FF",
+          kind_live: "#73DACA",
+          kind_streamed: "#41A6B5",
+          kind_shorts: "#E0AF68",
+          kind_playlist: "#C4A7E7",
+          kind_audio: "#E06C9F",
+          bar_fill: "#C0CAF5",
+          bar_empty: "#24283B",
+          tag_yt: "#C96A82",
+          tag_chz: "#5FBAA8",
+          warn: "#E0AF68",
+          error: "#F7768E"
+        }
+      },
+      {
+        id: "C4",
+        name: "Editorial Ice (순수 쿨그레이 조판 · 마이크로 포인트)",
+        badge: "하이엔드 에디토리얼 · 색 최소주의",
+        desc: "게이지 바, 카드 스펙, 포맷 ID까지 모두 차가운 은백~스틸블루(#F0F3FF → #A9B1D6 → #737AA2 → #565F89)의 타이포그래피 명도만으로 구분하고, 오직 현재 포커스(`>`)와 브랜드 거터에만 최소한의 색을 남긴 디자인.",
+        t: {
+          bg: "#0D0D0D",
+          surf1: "#12141B",
+          surf2: "#181B25",
+          surf3: "#202435",
+          border_sub: "#242838",
+          border: "#343A52",
+          grid_line: "#202435",
+          text_bright: "#F0F3FF",
+          text_val: "#D5DDF7",
+          text_sec: "#A9B1D6",
+          text_dim: "#737AA2",
+          text_sub: "#565F89",
+          accent: "#89B4FA",
+          accent_head: "#F0F3FF",
+          format_id: "#828BB8",
+          kind_vod: "#A5C7FF",
+          kind_live: "#73DACA",
+          kind_streamed: "#828BB8",
+          kind_shorts: "#A9B1D6",
+          kind_playlist: "#A9B1D6",
+          kind_audio: "#A9B1D6",
+          bar_fill: "#D5DDF7",
+          bar_empty: "#202435",
+          tag_yt: "#C96374",
+          tag_chz: "#58B89C",
+          warn: "#E0AF68",
+          error: "#DB4B4B"
+        }
+      },
+      {
+        id: "C5",
+        name: "Warm Gold Accent on Deep Navy (네이비 베이스 · 앰버 골드 원포인트)",
+        badge: "클래식 아날로그 감성",
+        desc: "차가운 딥 네이비/슬레이트 텍스트 위계 위에, 진공관 앰프의 표시등처럼 따뜻한 Pale Gold / Tokyo Yellow(#E0AF68) 하나만을 포인트로 얹어 고급스러운 대비를 만든 테마.",
+        t: {
+          bg: "#0D0D0D",
+          surf1: "#12141B",
+          surf2: "#181B25",
+          surf3: "#202435",
+          border_sub: "#242838",
+          border: "#343A52",
+          grid_line: "#242838",
+          text_bright: "#F0F3FF",
+          text_val: "#C0CAF5",
+          text_sec: "#A9B1D6",
+          text_dim: "#737AA2",
+          text_sub: "#565F89",
+          accent: "#E0AF68",
+          accent_head: "#F2C97D",
+          format_id: "#828BB8",
+          kind_vod: "#7AA2F7",
+          kind_live: "#73DACA",
+          kind_streamed: "#41A6B5",
+          kind_shorts: "#E0AF68",
+          kind_playlist: "#A9B1D6",
+          kind_audio: "#D19A66",
+          bar_fill: "#C0CAF5",
+          bar_empty: "#202435",
+          tag_yt: "#D16A7A",
+          tag_chz: "#5EB8A6",
+          warn: "#FF9E64",
+          error: "#F7768E"
+        }
+      }
+    ];
+
+    function dimHex(hex, factor = 0.48) {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const br = 13, bg = 13, bb = 13;
+      const m = (c, base) => Math.round(base + (c - base) * factor).toString(16).padStart(2, "0");
+      return `#${m(r, br)}${m(g, bg)}${m(b, bb)}`;
+    }
+
+    function renderCandidate(c) {
+      const t = c.t;
+      const roleLabels = [
+        ["Point Accent (유일 강조)", t.accent],
+        ["Gauge Head / Cursor", t.accent_head],
+        ["Text Bright (리드 해상도)", t.text_bright],
+        ["Text Primary (제목/본문)", t.text_val],
+        ["Text Secondary (보조)", t.text_sec],
+        ["Text Muted (코덱/경로/F키)", t.text_dim],
+        ["Text Subtle (구분자/가이드)", t.text_sub],
+        ["Format ID (절제된 톤)", t.format_id],
+        ["Track Empty (네이비 트랙)", t.bar_empty],
+        ["Brand: YOUTUBE (톤다운)", t.tag_yt],
+        ["Brand: CHZZK (톤다운)", t.tag_chz],
+        ["Status: Warn / Error", t.error]
+      ];
+
+      const swatchesHtml = roleLabels.map(([role, hex]) => `
+        <div class="sw-chip" onclick="copyHex('${hex}')" title="클릭하여 ${hex} 복사">
+          <span class="sw-box" style="background:${hex}"></span>
+          <div class="sw-meta">
+            <div class="sw-role">${role}</div>
+            <div class="sw-hex">${hex}</div>
+          </div>
+        </div>
+      `).join("");
+
+      const dimVal = dimHex(t.text_val, 0.48);
+      const dimVod = dimHex(t.kind_vod, 0.48);
+      const dimSub = dimHex(t.text_sec, 0.45);
+
+      return `
+        <section class="cand-card" data-cand="${c.id}">
+          <div class="cand-head">
+            <span class="cand-badge">${c.id} · ${c.badge}</span>
+            <h2 class="cand-title">${c.name}</h2>
+            <p class="cand-desc">${c.desc}</p>
+          </div>
+
+          <div class="swatch-grid">${swatchesHtml}</div>
+
+          <div class="mock-grid">
+            <!-- LEFT: Main Window + Cards + Pickers -->
+            <div class="tui-win" style="border-color:${t.border};color:${t.text_val}">
+              <div class="tui-win-titlebar">
+                <span>Minint v4.0.0 — MainWindow (bg #0D0D0D)</span>
+                <span>85% Slate Hierarchy · 10% Point Accent · 5% Status</span>
+              </div>
+
+              <!-- Layer 1: Header (Toned down chrome - no rainbow F-keys!) -->
+              <div class="tui-header-row">
+                <div><span style="color:${t.text_sec};font-weight:bold">Path</span> <span style="color:${t.text_dim}">/Users/jskim/Downloads</span></div>
+                <div><span style="color:${t.text_dim}">F1 Path</span> <span style="color:${t.text_sub}">·</span> <span style="color:${t.text_dim}">F2 Open</span> <span style="color:${t.text_sub}">·</span> <span style="color:${t.text_dim}">F3 Settings</span> <span style="color:${t.text_sub}">·</span> <span style="color:${t.text_dim}">F12 Log</span></div>
+              </div>
+
+              <!-- Layer 2: ActionBar (Only '>' and focus line carry the Point Accent) -->
+              <div class="tui-input-row">
+                <b style="color:${t.accent}">&gt;</b>
+                <div class="tui-url-line" style="border-bottom:1px solid ${t.accent};color:${t.text_val}">https://www.youtube.com/watch?v=dc2dz6SPcTM</div>
+                <span style="color:${t.text_dim}">X</span>
+                <span style="color:${t.text_sub}">│</span>
+                <span style="color:${t.text_sec}">.txt</span>
+              </div>
+
+              <!-- Layer 3: Console -->
+              <div class="tui-console">
+<span class="tui-row"><span style="color:${t.text_dim}">Minint v4.0.0</span></span>
+<span class="tui-row"><span style="color:${t.text_sub}">environment ready</span></span>
+<span class="tui-row"></span>
+<span class="tui-row"><span style="color:${t.tag_yt};font-weight:bold">YOUTUBE  </span>   <span style="color:${t.text_val}">[grapefruit] · The Chameleon - Links (1995) [4K Remaster]</span></span>
+<span class="tui-row">            <span style="color:${t.text_bright}">▪ 2160p60 </span><span style="color:${t.kind_vod}">VOD </span><span style="color:${t.text_dim}">AV1  14.8M · OPUS 140k · 48kHz </span><span style="color:${t.format_id}">(401+251)</span></span>
+<span class="tui-row">            <span style="color:${t.bar_fill}">━━━━━━━━━━━━━━</span><span style="color:${t.accent_head}">╸</span><span style="color:${t.bar_empty}">━━━━━━━━━</span><span style="color:${t.text_val}">  62% ·  18.4M/s · 00:12</span><span style="color:${t.text_sub}"> · </span><span style="color:${t.text_sub}">[dc2dz6SPcTM]</span></span>
+<span class="tui-row">            <span style="color:${t.text_sec}">P</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">R</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">/</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">L</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">C</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">O</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">X</span></span>
+<span class="tui-row"></span>
+<span class="tui-row"><span style="color:${t.tag_chz};font-weight:bold">CHZZK    </span>   <span style="color:${t.text_val}">[한동숙] · 심야 라디오 &amp; 도쿄 나이트 토크 방송</span></span>
+<span class="tui-row">            <span style="color:${t.text_bright}">▪ 1080p60 </span><span style="color:${t.kind_live}">LIVE </span><span style="color:${t.text_dim}">H264 8.0M · AAC-LC 192k · 48kHz </span><span style="color:${t.format_id}">(hls-1080p)</span></span>
+<span class="tui-row">            <span style="color:${t.bar_empty}">─────</span><span style="color:${t.bar_fill}">━━━━━━</span><span style="color:${t.bar_empty}">─────────────</span><span style="color:${t.text_sec}"> · recording</span><span style="color:${t.text_sub}"> · </span><span style="color:${t.text_sub}">[a8f19c2e]</span></span>
+<span class="tui-row">            <span style="color:${t.text_sec}">P</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">R</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">/</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">L</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">C</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">O</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">X</span></span>
+<span class="tui-row"></span>
+<span class="tui-row"><span style="color:${t.tag_yt};font-weight:bold">YOUTUBE  </span>   <span style="color:${t.text_val}">[Tokyo Synth] · Midnight Drive Session #04</span></span>
+<span class="tui-row">            <span style="color:${t.text_bright}">▪ 1080p60 </span><span style="color:${t.kind_vod}">VOD </span><span style="color:${t.text_dim}">AV1  2.8M  · OPUS 128k · 48kHz </span><span style="color:${t.format_id}">(399+251)</span>     <span style="color:${t.warn}">· retry in 4s (1/3)</span></span>
+<span class="tui-row">            <span style="color:${t.bar_empty}">━━━━━━━━━━━━━━━━━━━━━━━━</span><span style="color:${t.text_sub}"> · </span><span style="color:${t.text_sub}">[9xK1mP0z]</span></span>
+<span class="tui-row">            <span style="color:${t.text_sec}">&gt;</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">R</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">/</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">L</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">C</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.accent_head};font-weight:bold">S</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">X</span></span>
+<div class="tui-hrule" style="border-color:${t.grid_line}"></div>
+<span class="tui-row">  <span style="color:${t.text_sec}">PICK FORMATS</span></span>
+<span class="tui-row">  <span style="color:${t.format_id}">[401+251] </span><span style="color:${t.text_sub}">2160p60 AV1 + OPUS 140k · Enter: confirm</span></span>
+<span class="tui-row"><span style="color:${t.accent_head}">▸ VIDEO FORMATS                     </span>   <span style="color:${t.text_sub}">  AUDIO FORMATS</span></span>
+<span class="tui-row"><span style="color:${t.text_sub}">  ID       RES    FPS BITRATE CODEC </span>   <span style="color:${t.text_sub}">  ID       BITRATE CODEC ASR</span></span>
+<span class="tui-row"><span style="color:${t.accent_head}">&gt; 401      2160p  60  14.8M   AV1   </span>   <span style="color:${t.accent_head}">  251      140k    OPUS  48kHz</span></span>
+<span class="tui-row"><span style="color:${t.text_val}">  399      1080p  60  2.8M    AV1   </span>   <span style="color:${t.text_val}">  140      129k    AAC   44.1kHz</span></span>
+<span class="tui-row"><span style="color:${t.text_val}">  299      1080p  60  4.2M    H264  </span>   <span style="color:${t.text_val}">  250      70k     OPUS  48kHz</span></span>
+<span class="tui-row"><span style="color:${t.text_sub}">  ↑↓ move · ←/→ side · Enter: confirm · ESC: cancel</span></span>
+<span class="tui-row"></span>
+<span class="tui-row"><span style="color:${t.tag_yt};font-weight:bold">YOUTUBE  </span>   <span style="color:${t.text_val}">[Millennium Archive] · Best of Atmospheric Drum &amp; Bass</span></span>
+<span class="tui-row"><span style="color:${t.text_sec}">PLAYLIST </span>   <span style="color:${t.text_bright}">▪ 3/4 Videos </span><span style="color:${t.text_dim}">· 19m 45s · fin 1 fail 0</span></span>
+<span class="tui-row">            <span style="color:${t.bar_fill}">━━━━</span><span style="color:${t.accent_head}">╸</span><span style="color:${t.bar_empty}">━━━━━</span><span style="color:${t.text_val}">  45% · downloading...</span></span>
+<span class="tui-row">            <span style="color:${t.text_sec}">P</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">R</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">/</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">L</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">C</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.accent_head};font-weight:bold">S</span><span style="color:${t.text_sub}"> | </span><span style="color:${t.text_dim}">X</span></span>
+<div class="tui-hrule" style="border-color:${t.grid_line}"></div>
+<span class="tui-row">  <span style="color:${t.text_sec}">PICK ENTRIES</span></span>
+<span class="tui-row">  <span style="color:${t.text_sub}">[ ] all (4) · space: toggle all · Enter: confirm</span></span>
+<span class="tui-row"><span style="color:${t.accent_head}">&gt; </span><span style="color:${t.accent}">[•] </span><span style="color:${t.text_val}">01 </span><span style="color:${t.kind_vod}">[VIDEO]   </span><span style="color:${t.text_dim}"> 6:12  </span><span style="color:${t.bar_fill}">━━━━━━━━━━</span>  <span style="color:${t.text_sec}">[HAVE] </span><span style="color:${t.text_val}">LTJ Bukem - Horizons</span></span>
+<span class="tui-row">  <span style="color:${t.accent}">[•] </span><span style="color:${t.text_val}">02 </span><span style="color:${t.kind_vod}">[VIDEO]   </span><span style="color:${t.text_dim}"> 7:45  </span><span style="color:${t.bar_fill}">━━━━</span><span style="color:${t.accent_head}">╸</span><span style="color:${t.bar_empty}">━━━━━</span>  <span style="color:${t.text_val}">Peshay - Vocal Tune</span></span>
+<span class="tui-row">  <span style="color:${t.accent}">[•] </span><span style="color:${t.text_val}">03 </span><span style="color:${t.kind_streamed}">[STREAMED]</span><span style="color:${t.text_dim}"> 5:48  </span><span style="color:${t.bar_empty}">━━━━━━━━━━</span>  <span style="color:${t.text_val}">Seba - Planetary Funk Alert</span></span>
+<span class="tui-row">  <span style="color:${dimSub}">[ ] </span><span style="color:${dimVal}">04 </span><span style="color:${dimVod}">[VIDEO]   </span><span style="color:${t.text_sub}"> 4:20  </span><span style="color:${t.bar_empty}">━━━━━━━━━━</span>  <span style="color:${dimVal}">Blu Mar Ten - Kosmos (Unchecked Dim)</span></span>
+<span class="tui-row"><span style="color:${t.text_sub}">  ↑↓ move · →select ←deselect · Enter: confirm · ESC: forget</span></span>
+              </div>
+            </div>
+
+            <!-- RIGHT: Settings Dialog (F3) + CustomComboBox + Notice Dialog -->
+            <div>
+              <div class="dlg-win" style="border-color:${t.border};color:${t.text_val}">
+                <div class="tui-win-titlebar">
+                  <span>Settings (F3) — Toned-Down Surface &amp; Single Accent</span>
+                  <span>surface: ${t.surf1} / border: ${t.border_sub}</span>
+                </div>
+
+                <div class="dlg-sec" style="color:${t.accent}">// CONTAINER &amp; FORMAT</div>
+                <div class="dlg-sep" style="background:${t.border_sub}"></div>
+
+                <div class="dlg-row">
+                  <span class="dlg-key" style="color:${t.text_dim}">Container</span>
+                  <div class="dlg-combo" style="background:${t.surf1};border-color:${t.accent};color:${t.text_val}">
+                    <span>mkv   ·  Full codec support</span>
+                    <span style="color:${t.accent}">▴</span>
+                  </div>
+                </div>
+
+                <!-- Opened CustomComboBox Popup -->
+                <div class="dlg-popup" style="background:${t.surf1};border-color:${t.border_sub}">
+                  <div class="dlg-popup-item" style="border:1px solid ${t.accent}">
+                    <div><span style="color:${t.accent}">mkv   ·  </span><span style="color:${t.text_sec}">Full codec support (Master)</span></div>
+                    <div style="font-size:10px"><span style="color:${t.tag_yt}">YOUTUBE</span> <span style="color:${t.tag_chz}">CHZZK</span></div>
+                  </div>
+                  <div class="dlg-popup-item">
+                    <div><span style="color:${t.text_val}">mp4   ·  </span><span style="color:${t.text_dim}">Standard video (No VP9/Opus)</span></div>
+                    <div style="font-size:10px"><span style="color:${t.tag_yt}">YOUTUBE</span> <span style="color:${t.tag_chz}">CHZZK</span></div>
+                  </div>
+                  <div class="dlg-popup-item">
+                    <div><span style="color:${t.text_val}">webm  ·  </span><span style="color:${t.text_dim}">Streaming format (Web native)</span></div>
+                    <div style="font-size:10px"><span style="color:${t.tag_yt}">YOUTUBE</span></div>
+                  </div>
+                </div>
+
+                <div class="dlg-row">
+                  <span class="dlg-key" style="color:${t.text_dim}">Max Resolution</span>
+                  <div class="dlg-combo" style="background:${t.surf1};border-color:${t.border_sub};color:${t.text_val}">
+                    <span>None (Source Max)</span>
+                    <span style="color:${t.text_dim}">▾</span>
+                  </div>
+                </div>
+
+                <div class="dlg-sec" style="color:${t.accent}">// COOKIE &amp; CLIENT</div>
+                <div class="dlg-sep" style="background:${t.border_sub}"></div>
+                <div class="dlg-row">
+                  <span class="dlg-key" style="color:${t.text_dim}">Cookie Source</span>
+                  <span style="color:${t.text_sec};font-size:11px;flex:1">cookies.txt (142 entries)</span>
+                  <span style="color:${t.text_dim};font-size:11px">[ View ] [ Load ] [ Reset ]</span>
+                </div>
+
+                <div class="dlg-sec" style="color:${t.accent}">// DOWNLOAD OPTIONS</div>
+                <div class="dlg-sep" style="background:${t.border_sub}"></div>
+                <div class="dlg-chk-grid" style="color:${t.text_val}">
+                  <div><span style="color:${t.accent}">[■]</span> Embed subtitles (SRT)</div>
+                  <div><span style="color:${t.accent}">[■]</span> Auto-remove duplicates</div>
+                  <div><span style="color:${t.accent}">[■]</span> Embed thumbnail</div>
+                  <div><span style="color:${t.accent}">[■]</span> Fast segmented download</div>
+                  <div><span style="color:${t.text_sub}">[ ]</span> Audio only</div>
+                  <div><span style="color:${t.text_sub}">[ ]</span> Auto-remove finished</div>
+                </div>
+
+                <div class="dlg-btn-full" style="background:${t.surf1};border-color:${t.border_sub};color:${t.text_sec}">
+                  [ Clear finished cards ]
+                </div>
+
+                <div class="dlg-sec" style="color:${t.accent}">// FILENAME TEMPLATE</div>
+                <div class="dlg-sep" style="background:${t.border_sub}"></div>
+                <div style="color:${t.text_sec};font-size:11px;margin-bottom:8px;">
+                  Preview : <span style="color:${t.accent}">2026-10-16 [Channel] title [dc2dz6SPcTM] [2160p].mkv</span>
+                </div>
+
+                <div class="dlg-sep" style="background:${t.border_sub}"></div>
+                <div class="dlg-footer">
+                  <span style="color:${t.text_sub}">Minint v4.0.0</span>
+                  <span style="color:${t.text_dim}">[ Close: Esc ]</span>
+                </div>
+              </div>
+
+              <!-- Exit / Notice Dialog Mock -->
+              <div class="mini-dlg" style="border-color:${t.border_sub}">
+                <div style="color:${t.text_val};font-size:11px">⚠️ A download is in progress.<br>Stop and exit Minint?</div>
+                <div class="mini-dlg-btns">
+                  <span class="mini-dlg-btn" style="border-color:${t.error};color:${t.error};background:#25161E">Exit</span>
+                  <span class="mini-dlg-btn" style="border-color:${t.border_sub};color:${t.text_sec};background:${t.surf1}">Cancel</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    const root = document.getElementById("candidates-root");
+    const tabsRoot = document.getElementById("theme-tabs");
+    let currentMode = "all";
+    let currentCand = "C1";
+
+    function init() {
+      tabsRoot.innerHTML = CANDIDATES.map((c, idx) => `
+        <button class="tab-btn ${idx === 0 ? 'active' : ''}" data-id="${c.id}" onclick="selectCand('${c.id}')">
+          <span class="dot" style="background:${c.t.accent}"></span>
+          ${c.id}: ${c.name.split(" (")[0]}
+        </button>
+      `).join("");
+
+      root.innerHTML = CANDIDATES.map(renderCandidate).join("");
+    }
+
+    function selectCand(id) {
+      currentCand = id;
+      document.querySelectorAll("#theme-tabs .tab-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.id === id);
+      });
+      if (currentMode === "single") {
+        updateVisibility();
+      } else {
+        const el = document.querySelector(`.cand-card[data-cand="${id}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function setViewMode(mode) {
+      currentMode = mode;
+      document.getElementById("mode-all").classList.toggle("active", mode === "all");
+      document.getElementById("mode-single").classList.toggle("active", mode === "single");
+      updateVisibility();
+    }
+
+    function updateVisibility() {
+      document.querySelectorAll(".cand-card").forEach(sec => {
+        if (currentMode === "all") {
+          sec.style.display = "block";
+        } else {
+          sec.style.display = sec.dataset.cand === currentCand ? "block" : "none";
+        }
+      });
+    }
+
+    let toastTimer;
+    function copyHex(hex) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(hex).catch(() => {});
+      }
+      const toast = document.getElementById("toast");
+      toast.textContent = `${hex} 복사 완료`;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1400);
+    }
+
+    init();
+  </script>
+</body>
+</html>

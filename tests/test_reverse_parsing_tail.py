@@ -87,14 +87,14 @@ def test_platform_tag_marks_use_brand_colors():
 
     assert platform_tag_marks() == _COMBO_MARKS
     assert platform_tag_marks() == (
-        ("YOUTUBE", "#FF5252"),
-        ("CHZZK", "#00E59A"),
+        ("YOUTUBE", "#C96374"),
+        ("CHZZK", "#58B89C"),
     )
-    # [T1 핀] 로그 브랜드 톤다운 값 — 콤보와 별개로 고정.
+    # [T1 핀] 로그 브랜드 톤다운 값 — 콤보와 별개로 고정 (C4 Editorial Ice).
     from minint.ui import theme
 
-    assert theme.LOG_COLOR_TAG_YOUTUBE == "#FF5252"
-    assert theme.LOG_COLOR_TAG_CHZZK == "#00E59A"
+    assert theme.LOG_COLOR_TAG_YOUTUBE == "#C96374"
+    assert theme.LOG_COLOR_TAG_CHZZK == "#58B89C"
 
 
 def test_platform_tags_paint_without_crash(qapp):

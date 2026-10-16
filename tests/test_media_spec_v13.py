@@ -188,7 +188,7 @@ class TestAudioOnlyCard:
         gold = "".join(by_role.get("kind_audioonly", []))
         assert "▪" in gold and "AUDIO ONLY" in gold, f"{spans!r}"
         assert any("SHORTS" in t for t, r in spans if r == "kind_shorts"), f"{spans!r}"
-        assert LOG_COLOR_KIND_AUDIOONLY == "#e8a7c3"
+        assert LOG_COLOR_KIND_AUDIOONLY.upper() == "#A9B1D6"
 
     def test_audio_only_hides_video_id(self):
         v = [{"format_id": "401", "height": 2160, "fps": 60,

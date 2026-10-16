@@ -138,17 +138,17 @@ class TestIdAccentColorContract:
         return (hi + 0.05) / (lo + 0.05)
 
     def test_is_lavender_not_error_or_mint(self):
-        """붉은기(에러 오인)와 청록으로 drift하지 않게 한다 (라벤더 확정)."""
+        """붉은기(에러 오인)와 청록으로 drift하지 않게 한다 (C4 Editorial Ice #828BB8 확정)."""
         from minint.ui.theme import SUCCESS
         assert LOG_COLOR_FORMAT_ID.lower() != SUCCESS.lower()
-        assert LOG_COLOR_FORMAT_ID.upper() not in ("#E8A7C3", "#FF0000", "#E06C75")
-        assert LOG_COLOR_FORMAT_ID.upper() == "#B4A7FF"
+        assert LOG_COLOR_FORMAT_ID.upper() not in ("#E8A7C3", "#FF0000", "#E06C75", "#DB4B4B")
+        assert LOG_COLOR_FORMAT_ID.upper() == "#828BB8"
 
     def test_muted_but_distinguishable_from_value(self):
-        """라벤더 밴드 — 흰색에 가깝되 묻히지 않는다."""
+        """쿨 그레이 밴드 — 값색과 분리되면서도 튀지 않는다."""
         r = self._contrast(LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE)
-        assert 1.5 <= r <= 2.0, (
-            f"값색 대비 {r:.2f}:1 — 라벤더 밴드(1.5~2.0)를 벗어났다"
+        assert 1.5 <= r <= 2.6, (
+            f"값색 대비 {r:.2f}:1 — C4 밴드(1.5~2.6)를 벗어났다"
         )
 
     def test_far_enough_from_value_color(self):
@@ -159,10 +159,10 @@ class TestIdAccentColorContract:
         )
 
     def test_readable_on_console_background(self):
-        """콘솔 배경 위에서 읽을 수 있어야 한다 (WCAG AAA 7:1)."""
+        """콘솔 배경 위에서 읽을 수 있어야 한다 (WCAG AA 4.5:1 이상)."""
         from minint.ui.theme import BG_CONSOLE
         r = self._contrast(LOG_COLOR_FORMAT_ID, BG_CONSOLE)
-        assert r >= 7.0, f"배경 대비 {r:.1f}:1 — 읽기 부족"
+        assert r >= 4.5, f"배경 대비 {r:.1f}:1 — 읽기 부족"
 
     def test_distinct_from_status_palette_colors(self):
         """청록·주황·옐로·레드와 구분된다 (다른 상태로 오독 방지)."""

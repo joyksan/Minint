@@ -52,14 +52,14 @@ def _setup_app():
     if not isinstance(app, QApplication):
         app = QApplication(sys.argv)
 
-    # 2. Cascadia Mono 가변 폰트 에셋 로드
-    font_path = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
+    # 2. JetBrains Mono 가변 폰트 에셋 로드
+    font_path = os.path.join(BASE_DIR, "assets", "JetBrainsMono-VariableFont_wght.ttf")
     if os.path.exists(font_path):
         QFontDatabase.addApplicationFont(font_path)
 
-    # [핵심 교정] 라틴(Cascadia Mono) + CJK(맑은 고딕) 다중 패밀리 체인 구축
+    # [핵심 교정] 라틴(JetBrains Mono) + CJK(맑은 고딕) 다중 패밀리 체인 구축
     font = QFont()
-    font.setFamilies(["Cascadia Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
+    font.setFamilies(["JetBrains Mono", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo"])
     font.setPointSize(11)
 
     # [한글 뭉개짐 방지] 힌팅을 완전 끄지 않고 수직 힌팅을 허용하여 한글 가독성 확보

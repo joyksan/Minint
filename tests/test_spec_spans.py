@@ -93,7 +93,7 @@ def test_card_roles_cover_design():
     assert "subtle" not in roles, roles
     cspans = format_analysis_card_spans([_v("398")], [_a("251")], media_kind="AUDIO")
     assert "subtle" in {r for _t, r in cspans}, cspans
-    assert LOG_COLOR_KIND_PLAYLIST.upper() == "#B4A7FF"
+    assert LOG_COLOR_KIND_PLAYLIST.upper() == "#A9B1D6"
 
 
 def test_card_role_colors():

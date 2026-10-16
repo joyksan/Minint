@@ -208,7 +208,7 @@ class TestAutoRepass:
         _frac, role, _head, pulse = _batch_bar(b, [m])
         assert pulse is not None  # 카운트다운 대신 warn 펄스
         assert role == "warn"
-        assert _role_color(role).lower() == "#e5c07b"
+        assert _role_color(role).lower() == "#e0af68"
         m.state = TaskState.DOWNLOADING
         m.progress_pct = 10.0
         b.retry_wait_until = 0.0

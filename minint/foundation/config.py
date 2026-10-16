@@ -323,7 +323,7 @@ def resolve_png_icon_path() -> str:
 
 ICON_PATH = resolve_icon_path()
 ICON_PNG_PATH = resolve_png_icon_path()
-FONT_PATH = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
+FONT_PATH = os.path.join(BASE_DIR, "assets", "JetBrainsMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
 
 def yt_dlp_package_dir() -> str:

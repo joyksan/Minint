@@ -13,7 +13,7 @@ ASSET = os.path.normpath(os.path.join(os.path.dirname(theme.__file__), "..", "..
 def test_noto_last_in_both_family_lists():
     for fams in (theme.TUI_FONT_FAMILIES, theme.TUI_FONT_FAMILIES_MACOS):
         assert fams[-1] == "Noto Color Emoji"
-        assert fams[0] == "Cascadia Mono"
+        assert fams[0] == "JetBrains Mono"
 
 
 def test_emoji_runs_resolve_to_noto_fit_row_and_stay_color(qapp):

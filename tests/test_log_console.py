@@ -420,8 +420,8 @@ class TestProgressLineSpansPreservation:
             ("━━━━━━━━━━━", LOG_COLOR_BAR_EMPTY),
             (" ·  28%", LOG_COLOR_VALUE),
         ]
-        # 민트 헤드 색상이 정확히 #00D8B4 인지 검증
-        assert LOG_COLOR_BAR_HEAD.upper() == "#00D8B4"
+        # C4 Editorial Ice 아이스 화이트 헤드 색상(#F0F3FF) 검증
+        assert LOG_COLOR_BAR_HEAD.upper() == "#F0F3FF"
 
 
 
