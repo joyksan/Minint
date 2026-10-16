@@ -457,6 +457,8 @@ class DownloadCoordinator:
 
         RUNNING+PICKING 동시에는 상태가 RUNNING이라 표가 열려도 abort로
         갔다 (실측). 표가 열려 있으면 cancel이 먼저다.
+        [카드 우선] 다운로드 중단은 카드 X가 담당 — ESC는 RUNNING에도
+        중단하지 않는다 (입력 청소만).
         """
         win = self.win
         try:
@@ -466,9 +468,7 @@ class DownloadCoordinator:
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 상태 분기
             pass
         state = win.get_current_app_state()
-        if state == AppState.RUNNING:
-            win.abort_download()
-        elif state == AppState.PICKING:
+        if state == AppState.PICKING:
             win._cancel_pick()
         elif state == AppState.ANALYZING:
             win._disarm_analysis_watchdog()

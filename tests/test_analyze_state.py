@@ -607,3 +607,28 @@ def test_clearing_input_clears_validation_underline(qapp):
     bar.url_input.setText("")
     qapp.processEvents()
     assert bar.url_input.property("validationState") in (None, "")
+
+
+def test_esc_never_aborts_download():
+    """ESC는 다운로드 중단 안 함 — 카드 X 영역 (입력 청소만)."""
+    from types import SimpleNamespace
+
+    from minint.control.download_coordinator import DownloadCoordinator
+    from minint.control.gate_state import AppState
+
+    aborted = []
+    closed = []
+    coord = DownloadCoordinator.__new__(DownloadCoordinator)
+    coord.win = SimpleNamespace(
+        _pick_active=lambda: False,
+        get_current_app_state=lambda: AppState.RUNNING,
+        abort_download=lambda: aborted.append(True),
+        action_bar=SimpleNamespace(
+            url_input=SimpleNamespace(
+                text=lambda: "https://youtu.be/x",
+                clear=lambda: None)),
+    )
+    coord.retrier = SimpleNamespace(
+        _close_dl_batch=lambda: closed.append(True))
+    coord._esc_action()
+    assert aborted == []
