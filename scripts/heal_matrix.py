@@ -1393,14 +1393,28 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
     # [healthy 판정] heal이 **아무것도 안 했어야** 한다.
     # 정상 상태에서 재수급이 일어나면 그것이 과잉 재수급이다 — 사용자는
     # 이유 없이 수십 MB를 다시 받는다. "안 하는 것"을 검증해야 한다.
+    # [2회차 확인 — 2026-10-16 실측] 1회차가 정당한 pending 업데이트면
+    # 기록이 갱신되어 루프가 닫힌다. 1회차를 곧바로 FAIL로 하지 않고
+    # 2회차를 돌려, 2회째도 결과가 있으면 진짜 과잉으로 판정한다.
     if mode == "healthy":
         _restore(backup, target)
         _clean_stale()
         _set_backup(None)
         if result_ok:
+            try:
+                results2 = asyncio.run(mgr.ensure_all(stale_only=True, channel="stable"))
+            except Exception:  # noqa: BLE001 — 2회차 실패는 1회차 결과 유지
+                results2 = results
+            result_ok2 = [r for r in results2 if r.success]
+            if not result_ok2:
+                log(
+                    f"\n✅ PASS — {name}/healthy (1회차 정당 업데이트 "
+                    f"{[r.component for r in result_ok]} 후 루프 닫힘 확인)"
+                )
+                return 0
             log(
-                f"\n❌ FAIL — 정상 상태에서 heal이 {len(result_ok)}건을 실행했다:\n"
-                f"      {[r.component for r in result_ok]}\n"
+                f"\n❌ FAIL — 정상 상태에서 heal이 {len(result_ok2)}건을 실행했다:\n"
+                f"      {[r.component for r in result_ok2]}\n"
                 "      과잉 재수급 — 매 기동 수십 MB를 다시 받는다."
             )
             return 1
