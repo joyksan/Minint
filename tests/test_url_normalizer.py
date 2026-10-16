@@ -1,5 +1,7 @@
 """URL 정규화 및 플레이리스트 의도 해소 테스트."""
 
+import pytest
+
 from minint.control.controller import MediaController
 from minint.core.url_normalizer import (
     normalize_target_url,
@@ -308,3 +310,26 @@ class TestYoutubeVideoId:
         assert youtube_video_id("https://chzzk.naver.com/video/12345") == ""
         assert youtube_video_id("") == ""
         assert youtube_video_id(None) == ""
+
+
+class TestSchemeGate:
+    """[G-1] 비-http(s) 스킴은 normalize 진입에서 거부한다 (단일 초크)."""
+
+    @pytest.mark.parametrize("bad", [
+        "file:///etc/passwd",
+        "file://C:/Windows/win.ini",
+        "javascript:alert(1)",
+        "data:text/html,<h1>x</h1>",
+        "ftp://youtu.be/abcDEFghijk",
+        "C:\\Users\\x\\video.mp4",
+    ])
+    def test_rejects_non_http_scheme(self, bad):
+        with pytest.raises(ValueError):
+            normalize_target_url(bad)
+
+    def test_http_and_schemeless_unchanged(self):
+        assert normalize_target_url(
+            "https://youtu.be/bEwIW8Ldelk?si=abc1234"
+        ) == "https://youtu.be/bEwIW8Ldelk"
+        # 스킴 없는 문자열은 기존 동작 유지 (UI 게이트가 담당)
+        assert normalize_target_url("afqweqasd") == "afqweqasd"

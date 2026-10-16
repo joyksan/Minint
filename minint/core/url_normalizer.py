@@ -102,6 +102,11 @@ def normalize_target_url(url: str) -> str:
     s = str(url or "").strip()
     if not s:
         return url
+    # [G-1] 스킴 allowlist — file://·data:·javascript: 등은 여기서 거부한다.
+    # 스킴 없는 문자열은 기존 동작 유지 (비교·게이트 전 입력은 UI 게이트가 담당).
+    _scheme = urllib.parse.urlparse(s).scheme.lower()
+    if _scheme and _scheme not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme: {_scheme}")
     try:
         parsed = urllib.parse.urlparse(s)
         if not _is_youtube_host(parsed.netloc):

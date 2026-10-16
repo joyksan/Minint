@@ -164,15 +164,18 @@ def _exe() -> str:
 def _run(cmd: list[str], timeout: int) -> str:
     """명령을 실행하고 stdout을 돌려준다. 실패는 YtdlpError로."""
     # [S-6] --cookies 값 마스킹 — 경로가 F12에 남지 않는다.
+    # [G-7] --proxy 값도 마스킹 — 자격증명 포함 URL이 평문 로깅된다.
     _logged: list[str] = []
     _mask_next = False
     for _p in list(cmd[3:]):
         if _mask_next:
             _logged.append("***")
             _mask_next = False
-        elif _p == "--cookies":
+        elif _p in ("--cookies", "--proxy"):
             _logged.append(_p)
             _mask_next = True
+        elif _p.startswith("--proxy="):
+            _logged.append("--proxy=***")
         else:
             _logged.append(_p)
     log_f12_cli(" ".join(cmd[:3]) + " ...", " ".join(_logged)[:200])

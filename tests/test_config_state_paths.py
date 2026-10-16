@@ -371,3 +371,27 @@ class TestManifestSSOT:
         deps = config.load_state_deps()
         assert "leak" not in deps, f"tmp 저장이 사용자 설정을 오염시켰다: {deps}"
         assert "existing" in deps, "사용자 deps가 사라졌다"
+
+
+class TestFrozenEnvGate:
+    """[G-5] frozen에선 코드 로딩 경로 env override 무시 (S-2b 패턴)."""
+
+    @pytest.mark.parametrize("var,fn", [
+        ("MININT_YTDLP_DIR", "yt_dlp_package_dir"),
+        ("MININT_YTDLP_PLUGINS_DIR", "ytdlp_plugins_dir"),
+    ])
+    def test_frozen_ignores_env_override(self, monkeypatch, var, fn):
+        monkeypatch.setenv(var, "/tmp/evil")
+        monkeypatch.setattr(config, "is_frozen", lambda: True)
+        got = getattr(config, fn)()
+        assert got != os.path.abspath("/tmp/evil")
+        assert got.startswith(config.writable_base())
+
+    @pytest.mark.parametrize("var,fn", [
+        ("MININT_YTDLP_DIR", "yt_dlp_package_dir"),
+        ("MININT_YTDLP_PLUGINS_DIR", "ytdlp_plugins_dir"),
+    ])
+    def test_dev_keeps_env_override(self, monkeypatch, var, fn):
+        monkeypatch.setenv(var, "/tmp/dev-overlay")
+        monkeypatch.setattr(config, "is_frozen", lambda: False)
+        assert getattr(config, fn)() == os.path.abspath("/tmp/dev-overlay")

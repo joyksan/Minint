@@ -350,7 +350,9 @@ def yt_dlp_package_dir() -> str:
     sys.path에는 **이 디렉터리 자체**를 넣는다(`yt_dlp`가 바로 보이기 때문).
     """
     env_override = os.environ.get("MININT_YTDLP_DIR")
-    if env_override:
+    # [G-5] frozen에선 env override 무시 — 악성 env로 yt-dlp import 경로
+    # 통째 변경 차단 (S-2b 2중 게이트 패턴). dev에선 override 유지.
+    if env_override and not is_frozen():
         return os.path.abspath(env_override)
     return os.path.join(writable_base(), "yt-dlp")
 
@@ -371,7 +373,8 @@ def ytdlp_plugins_dir() -> str:
     분리하면 manifest 표식이 각자 자기 폴더만 본다.
     """
     env_override = os.environ.get("MININT_YTDLP_PLUGINS_DIR")
-    if env_override:
+    # [G-5] frozen에선 env override 무시 — 상동.
+    if env_override and not is_frozen():
         return os.path.abspath(env_override)
     return os.path.join(yt_dlp_package_dir(), "yt-dlp-plugins")
 
