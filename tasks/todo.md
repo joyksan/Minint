@@ -250,7 +250,7 @@
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
 - [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
 
-## Phase SEC — 보안 잔류 해소 (2026-10-16, 출처 `20261016_SECURITY_REAUDIT_REPORT.md`)
+## Phase SEC — 보안 잔류 해소 (2026-10-16, 출처 `tasks/archive/20261016_SECURITY_REAUDIT_REPORT.md` — 종결됨)
 
 > 순서: 1줄 수정부터. 각 항목 완료 시 `[x]` + 커밋 해시 기록.
 
