@@ -19,9 +19,6 @@ from PySide6.QtWidgets import (
 from minint.control.gate_state import AppState
 from minint.ui import theme
 
-_ANALYZE_DEBOUNCE_MS = 300
-_BULK_INPUT_DELAY_MS = 600
-
 
 def _create_tui_tag(
     text: str, tooltip: str, slot=None, name: str | None = None
@@ -61,7 +58,6 @@ class ActionBarWidget(QGroupBox):
     """URL 입력, 디바운스 분석 트리거, 다운로드 및 취소 제어 바."""
 
     url_changed = Signal(str)
-    analyze_triggered = Signal(str, bool)  # (url, is_bulk)
     download_requested = Signal()
     esc_requested = Signal()
     txt_requested = Signal()
@@ -74,10 +70,9 @@ class ActionBarWidget(QGroupBox):
         self.style().unpolish(self)
         self.style().polish(self)
 
-        self._last_input_len = 0
+        # [명시 기동] 디바운스 타이머 폐지 — stop() 호출부 호환용으로만 유지.
         self._analyze_timer = QTimer(self)
         self._analyze_timer.setSingleShot(True)
-        self._analyze_timer.timeout.connect(self._on_debounce_timeout)
         # pick 표 표시 중 url_input 키 가로채기 콜백 — MainWindow가 설정/해제.
         # None이면 가로채지 않는다. (key, modifiers) -> None.
         self.pick_key_handler = None
@@ -118,7 +113,7 @@ class ActionBarWidget(QGroupBox):
             "btn_x",
         )
         self.btn_x.setStyleSheet(
-            f"color: {theme.ACCENT_ALT}; border: none; background: transparent; padding: 0px;"
+            f"color: {theme.FG_DIM}; border: none; background: transparent; padding: 0px;"
         )
         ilay.addWidget(self.url_input, 1)
         ilay.addWidget(self.btn_x)
@@ -173,8 +168,15 @@ class ActionBarWidget(QGroupBox):
         포커스 같은 나머지 스타일은 theme QSS가 계속 소유한다.
         """
         if status not in ("valid", "partial", "invalid"):
-            # 상태 없음 → 테마 QSS가 전부 담당(포커스 규칙 포함)
-            self.url_input.setStyleSheet("")
+            # 상태 없음 → 테마 QSS가 전부 담당(포커스 규칙 포함).
+            # 프로퍼티도 지워야 한다 — 남으면 validationState="invalid"
+            # 규칙이 계속 매칭돼 주황 밑줄이 잔류한다 (실측).
+            self.url_input.setStyleSheet(theme.INPUT_QSS)
+            for _prop in ("validationState", "validationColor",
+                          "validationWidth"):
+                self.url_input.setProperty(_prop, "")
+            self.url_input.style().unpolish(self.url_input)
+            self.url_input.style().polish(self.url_input)
             return
 
         color = {
@@ -197,32 +199,21 @@ class ActionBarWidget(QGroupBox):
         self._analyze_timer.stop()
 
         if not clean:
-            self._last_input_len = 0
             self._set_validation_style(None)
             return
-
-        prev_len = self._last_input_len
-        self._last_input_len = len(clean)
-        is_bulk = (len(clean) - prev_len) > 1
 
         is_url = bool(re.match(r"^(https?://|www\.)\S+", clean)) or clean.lower().endswith(".txt")
         is_partial = "://" in clean or bool(re.search(r"\S\.\S", clean))
 
+        # [명시 기동] 타이핑 자동 분석 폐지 — 분석은 Enter 명시 입력으로만.
+        # 유효성 밑줄 표시는 실시간 유지 (입력 피드백).
         if is_url:
             self._set_validation_style("valid")
-            delay = _BULK_INPUT_DELAY_MS if is_bulk else _ANALYZE_DEBOUNCE_MS
-            self._analyze_timer.start(delay)
         elif is_partial:
             self._set_validation_style("partial")
-            self._analyze_timer.start(_ANALYZE_DEBOUNCE_MS * 2)
         else:
             self._set_validation_style("invalid")
             self._analyze_timer.stop()
-
-    def _on_debounce_timeout(self) -> None:
-        text = self.url_input.text().strip()
-        if text:
-            self.analyze_triggered.emit(text, False)
 
     def _on_url_drop(self, mime_data) -> None:
         """드래그앤드롭 이벤트 처리 (.txt 파일 또는 URL)."""

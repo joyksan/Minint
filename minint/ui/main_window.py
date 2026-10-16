@@ -817,7 +817,7 @@ class MainWindow(QMainWindow):
             sep = QLabel("·")
             sep.setFont(theme.get_tui_font(10, QFont.Weight.Bold))
             sep.setStyleSheet(
-                "color: #555555; border: none; background: transparent; padding: 0px 2px; font-weight: bold;"
+                f"color: {theme.LOG_COLOR_CARD_SUBTLE}; border: none; background: transparent; padding: 0px 2px; font-weight: bold;"
             )
             return sep
 
@@ -878,7 +878,6 @@ class MainWindow(QMainWindow):
         # ═══════════════════════════════════════════════════════════════════
         self.action_bar = ActionBarWidget(self)
         self.action_bar.url_changed.connect(self.on_url_changed)
-        self.action_bar.analyze_triggered.connect(self.run_analysis)
         self.action_bar.download_requested.connect(self.toggle_download)
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
@@ -1316,7 +1315,8 @@ class MainWindow(QMainWindow):
     def _update_path_label(self):
         path = self.cfg.get("download_path", "")
         self.path_label.setText(
-            f"<span style='color:{theme.ACCENT}; font-weight:bold;'>Path</span> {path}"
+            f"<span style='color:{theme.LOG_COLOR_INFO}; font-weight:bold;'>Path</span> "
+            f"<span style='color:{theme.FG_DIM};'>{path}</span>"
         )
 
     def change_folder(self):
@@ -1381,8 +1381,8 @@ class MainWindow(QMainWindow):
         # 분석 단계: URL 파싱, 메타데이터 수집은 로컬/네트워크만으로 가능
         #
         # [v3.13.0 BUG-9] 여기서 더 이상 디바운스 타이머를 걸지 않는다.
-        # ActionBarWidget가 이미 자체 디바운스 타이머를 갖고 있어
-        # analyze_triggered 시그널로 run_analysis을 부른다(단일 진입점).
+        # ActionBarWidget 입력 변경은 on_url_changed가 받는다. 분석 기동은
+        # Enter 명시 입력(returnPressed→toggle)만 — 타이핑 자동 분석 폐지.
         # 양쪽이 각각 타이머를 걸면 같은 URL이 2경로로 분석된다.
         # 실측: 치지직 종료 라이브가
         #   [ANAL RUN analyzing live] [WARN offline] [FAIL ended]
@@ -1919,11 +1919,22 @@ class MainWindow(QMainWindow):
                 self._retry_deps()
                 event.accept()
                 return
-            # [v3.8.1] Setup 완료 후 ENTER로 다운로드 시작
+            # [v3.8.1] Setup 완료 후 ENTER로 다운로드 시작.
+            # [명시 기동] URL 입력 포커스일 때만 — 다른 조작 중 오타 방지.
             if self._startup_completed:
-                self.toggle_download()
-                event.accept()
-                return
+                try:
+                    from PySide6.QtWidgets import QApplication
+
+                    _fw = QApplication.focusWidget()
+                    _inp = getattr(getattr(self, "action_bar", None), "url_input", None)
+                    _focused = (_fw is not None and _inp is not None
+                                and _fw is _inp)
+                except Exception:  # noqa: BLE001 — 판정 실패 시 진행
+                    _focused = True
+                if _focused:
+                    self.toggle_download()
+                    event.accept()
+                    return
         super().keyPressEvent(event)
 
     def _split_batch_lines(self, raw: str) -> list:
@@ -2319,9 +2330,9 @@ def main() -> int:
     if os.path.exists(ICON_PATH):
         app.setWindowIcon(QIcon(ICON_PATH))
 
-    font_path = os.path.join(BASE_DIR, "assets", "CascadiaMono-VariableFont_wght.ttf")
+    font_path = os.path.join(BASE_DIR, "assets", "JetBrainsMono-VariableFont_wght.ttf")
     if os.path.exists(font_path):
-        # 전 OS 공통 — Cascadia Mono 통일. macOS도 번들 폰트로 Core Text가 그린다.
+        # 전 OS 공통 — JetBrains Mono 400 통일. macOS도 번들 폰트로 Core Text가 그린다.
         QFontDatabase.addApplicationFont(font_path)
 
     noto_path = os.path.join(BASE_DIR, "assets", "NotoColorEmoji-Regular.ttf")
@@ -2330,7 +2341,7 @@ def main() -> int:
         # 부재면 조용히 스킵하고 시스템 cascade로 (기존 동작 유지).
         QFontDatabase.addApplicationFont(noto_path)
 
-    # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+DemiBold). macOS: Core Text 위임.
+    # Windows: DirectWrite 보정(힌팅 해제+회색조 AA+Normal 400). macOS: Core Text 위임.
     font = theme.get_tui_font(10)
     app.setFont(font)
 

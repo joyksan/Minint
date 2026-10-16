@@ -202,9 +202,7 @@ class AnalyzeCoordinator:
             path = urllib.parse.urlparse(s).path.rstrip("/")
         except ValueError:
             return False
-        if path in ("", "/feed/recommended"):
-            return False
-        return True
+        return path not in ("", "/feed/recommended")
 
     def is_url_analyzed(self, url: str | None = None) -> bool:
         """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
@@ -460,11 +458,9 @@ class AnalyzeCoordinator:
         win.extracted_data = {"info": None, "variants": []}
         win._analysis_failed = False
         # [v3.12.8 BUG-1] 분석 단일 진입점.
-        # run_analysis은 3개 진입점(analyze_timer.timeout / analyze_triggered /
-        # keyPressEvent)에서 불린다. 디바운스 타이머가 살아 있는 중에 Enter를
-        # 누르면 즉시 경로와 지연 경로가 둘 다 실행되어
-        # 'analyzing ...'가 2줄, F12에 워커 기동 2회가 찍혔다.
-        # 진행 중인 분석을 다시 시작하지 않도록 가드로 막는다.
+        # run_analysis는 명시 경로(Enter·returnPressed·재시도)에서만 불린다.
+        # 타이핑 자동 분석은 폐지 — 진행 중인 분석을 다시 시작하지 않도록
+        # 가드로 막는다.
         if getattr(getattr(win.ctrl, "state", None), "analyzing", False):
             return
         # [이중 기동 차단 — 확정 진입] 보류 중인 디바운스 에코를 죽인다.

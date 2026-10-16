@@ -594,3 +594,16 @@ def test_url_clear_isolates_extracted_data_and_base_url():
     assert m.extracted_data == {"info": None, "variants": []}
     assert m.base_anim_url == ""
 
+
+
+def test_clearing_input_clears_validation_underline(qapp):
+    """입력 비우면 밑줄 하이라이트도 꺼진다 (프로퍼티 잔류 결함)."""
+    from minint.ui.components.action_bar import ActionBarWidget
+
+    bar = ActionBarWidget()
+    bar.url_input.setText("asdfwerkzcv")
+    qapp.processEvents()
+    assert bar.url_input.property("validationState") == "invalid"
+    bar.url_input.setText("")
+    qapp.processEvents()
+    assert bar.url_input.property("validationState") in (None, "")
