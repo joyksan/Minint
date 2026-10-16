@@ -170,8 +170,40 @@ class MediaController(QObject):
             self._state = replace(self._state, picking=val)
 
     # ── 분석 워커 생명주기 ──
-    def spawn_analyzer(self, url, cfg, deep=False):
-        """URL 분석 워커 생성 및 관리 (기존 분석 정상 종료 후 교체)."""
+    @staticmethod
+    def _analyzable(url: str) -> bool:
+        """분석 가능 입력 — .txt·URL만 통과, 홈페이지·피드·비URL 차단."""
+        import os
+        import urllib.parse
+
+        s = str(url or "").strip()
+        if not s:
+            return False
+        if os.path.isfile(s) and s.lower().endswith(".txt"):
+            return True
+        if not s.startswith(("http://", "https://")):
+            return False
+        try:
+            path = urllib.parse.urlparse(s).path.rstrip("/")
+        except ValueError:
+            return False
+        return path not in ("", "/feed/recommended")
+
+    def spawn_analyzer(self, url, cfg, deep=False) -> bool:
+        """URL 분석 워커 생성 및 관리 (기존 분석 정상 종료 후 교체).
+
+        [GATE-SPAWN] 입력 정문 — 전 스폰 경로가 여기로 수렴하므로
+        분석 가능 판정도 여기서 단독 소유한다. 불가면 워커 없이
+        INVALID_URL 에러를 버스로 발행하고 False.
+        """
+        from minint.control.controller import MediaController
+
+        if not MediaController._analyzable(url):
+            from minint.foundation.diagnostics import error_log_handler as log_error
+
+            self._emit_bus_analyze_error(log_error.AnalysisError(
+                log_error.ErrorCode.INVALID_URL, str(url or "")))
+            return False
         self._terminate_analyzer()
 
         url = normalize_target_url(url)
@@ -186,6 +218,7 @@ class MediaController(QObject):
         self.worker_analyze.heal_finished.connect(self._emit_bus_heal_finished)
         self.worker_analyze.finished.connect(self._on_analyzer_finished)
         self.worker_analyze.start()
+        return True
 
     # ── EventBus 발행 (v4.0.0 Phase 1 Task 1.3) ──────────────
     # 단일 경로 — Qt 릴레이 병행 발행은 X-BUS-2에서 제거했다.

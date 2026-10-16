@@ -215,9 +215,9 @@ def test_analysis_start_skips_pot_when_ready(qapp, monkeypatch):
 
 def test_homepage_and_feed_rejected_before_analyzer():
     """홈페이지·추천피드·비URL은 분석기 기동 전 차단."""
-    from minint.control.analyze_coordinator import AnalyzeCoordinator
+    from minint.control.controller import MediaController
 
-    ok = AnalyzeCoordinator._analyzable
+    ok = MediaController._analyzable
     assert ok("https://www.youtube.com/watch?v=Rd78fHWs1j8") is True
     assert ok("https://www.youtube.com/playlist?list=PLx") is True
     assert ok("https://www.youtube.com/@ch/videos") is True
@@ -313,3 +313,33 @@ def test_heal_hud_absorbs_deps_progress(qapp):
     for i in range(m.rowCount()):
         r = m.data(m.index(i, 0), ROW_ROLE)
         assert "".join(t for t, _ in r.spans) == r.text
+
+
+def test_spawn_refuses_garbage_with_bus_error(qapp):
+    """정문 단일화 — spawn 거부 시 워커 없이 INVALID_URL 버스 발행."""
+    from types import SimpleNamespace
+
+    from minint.control.controller import MediaController
+    from minint.core import event_bus as bus
+
+    ctrl = MediaController.__new__(MediaController)
+    ctrl._worker_ref_lock = __import__("threading").RLock()
+    ctrl.worker_analyze = None
+    seen = []
+
+    def _collect(ev):
+        seen.append(ev)
+
+    bus.on(bus.AnalyzeError, _collect)
+    try:
+        assert ctrl.spawn_analyzer("https://youtube.com", {}) is False
+        assert ctrl.worker_analyze is None
+        assert len(seen) == 1
+        from minint.foundation.diagnostics.error_log_handler import ErrorCode
+
+        assert seen[0].error.code is ErrorCode.INVALID_URL
+    finally:
+        try:
+            bus.off(bus.AnalyzeError, _collect)
+        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            pass
