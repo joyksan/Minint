@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QListView, QStyledItemDelegate, QStyleOptionViewIt
 
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_WIDTH
 from minint.ui.log_rows import Row
-from minint.ui.theme import TUI_ROW_H, get_tui_font
+from minint.ui.theme import LOG_COLOR_VALUE, TUI_ROW_H, get_tui_font
 
 ROW_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -105,7 +105,7 @@ class RowDelegate(QStyledItemDelegate):
             fm = painter.fontMetrics()
             x = option.rect.x()
             y = option.rect.y() + fm.ascent()
-            for text, color in row.spans or ((row.text, "#e8eaed"),):
+            for text, color in row.spans or ((row.text, LOG_COLOR_VALUE),):
                 if not text:
                     continue
                 try:

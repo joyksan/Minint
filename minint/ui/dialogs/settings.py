@@ -113,13 +113,13 @@ class SettingsDialog(QDialog):
         """1px 단색 TUI 구분선 생성."""
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
-        line.setStyleSheet("background-color: #1a1a1a; max-height: 1px; min-height: 1px; border: none;")
+        line.setStyleSheet(f"background-color: {theme.BORDER}; max-height: 1px; min-height: 1px; border: none;")
         return line
 
     def _sec_header(self, text):
         """아스키 스타일 섹션 헤더 라벨 생성."""
         lbl = QLabel(f"// {text}")
-        lbl.setStyleSheet("color: #4ec9b0; font-weight: bold; font-size: 11px; padding-top: 6px;")
+        lbl.setStyleSheet(f"color: {theme.ACCENT}; font-weight: bold; font-size: 11px; padding-top: 6px;")
         return lbl
 
     def _key_label(self, text, width=120):
@@ -129,12 +129,12 @@ class SettingsDialog(QDialog):
         썼는데, QSS `px`는 pt 기준이라 실제 렌더가 9px로 떨어졌다. 그
         결과 **라벨(9px) / 콤보 본문(12px) / 목록(11px)** 셋이 갈렸다.
         → QSS 폰트 지정을 **떼고** `theme.get_tui_font()`(TUI SSOT)을 쓴다.
-        QSS는 **색만** 남긴다. 이것이 "전부 Cascadia Mono로 통일"의 한 축이다.
+        QSS는 **색만** 남긴다. 이것이 "전부 JetBrains Mono로 통일"의 한 축이다.
         """
         lbl = QLabel(text)
         lbl.setFixedWidth(width)
         lbl.setFont(theme.get_tui_font(10))
-        lbl.setStyleSheet("color: #888888;")
+        lbl.setStyleSheet(f"color: {theme.FG_DIM};")
         return lbl
 
     def _make_combo(self, options, platform_tags=False):
@@ -146,19 +146,19 @@ class SettingsDialog(QDialog):
             텍스트가 드롭다운에서 순간 왼쪽으로 튄다.)
           - 모서리: `border-radius: 0` — 사용자 지시 "드롭다운 모서리는
             둥글게 하지말고 각지게 해"
-          - 선택 배경: **제거**. 청록 배경이 아니라 1px 청록 **테두리
+          - 선택 배경: **제거**. 청록 배경이 아니라 1px 액센트 **테두리
             상자**로 표시한다(delegate가 그린다). QSS의
             `selection-background-color: #1d3a34`는 뺀다.
         """
         cb = CustomComboBox()
-        cb.setStyleSheet("""
-            QComboBox { background-color: #141414; color: #d4d4d4; border: 1px solid #282828; border-radius: 0; padding: 3px 12px; }
-            QComboBox:hover { border-color: #4ec9b0; }
-            QComboBox::drop-down { border: none; width: 14px; }
-            QComboBox QAbstractItemView { background-color: #141414; color: #d4d4d4; border: none; border-radius: 0; outline: none; }
-            QComboBox QAbstractItemView::item { border: none; padding: 0px; }
-            QComboBox QAbstractItemView::item:selected { background: transparent; color: #d4d4d4; }
-            QComboBox QAbstractItemView::item:hover { background: transparent; }
+        cb.setStyleSheet(f"""
+            QComboBox {{ background-color: {theme.BG_SURFACE}; color: {theme.LOG_COLOR_VALUE}; border: 1px solid {theme.BORDER}; border-radius: 0; padding: 3px 12px; }}
+            QComboBox:hover {{ border-color: {theme.ACCENT}; }}
+            QComboBox::drop-down {{ border: none; width: 14px; }}
+            QComboBox QAbstractItemView {{ background-color: {theme.BG_SURFACE}; color: {theme.LOG_COLOR_VALUE}; border: none; border-radius: 0; outline: none; }}
+            QComboBox QAbstractItemView::item {{ border: none; padding: 0px; }}
+            QComboBox QAbstractItemView::item:selected {{ background: transparent; color: {theme.LOG_COLOR_VALUE}; }}
+            QComboBox QAbstractItemView::item:hover {{ background: transparent; }}
         """)
         for k, v in options:
             cb.addItem(v, k)
@@ -186,7 +186,7 @@ class SettingsDialog(QDialog):
         scroll.setStyleSheet(theme.SETTINGS_SCROLL_QSS)
 
         body = QWidget()
-        body.setStyleSheet("background-color: #0d0d0d;")
+        body.setStyleSheet(f"background-color: {theme.BG_WINDOW};")
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
 
@@ -273,7 +273,7 @@ class SettingsDialog(QDialog):
         r_cookie = QHBoxLayout()
         r_cookie.addWidget(self._key_label("Cookie Source"))
         self.lbl_cookie_status = QLabel(self._cookie_status_text())
-        self.lbl_cookie_status.setStyleSheet("color: #ce9178; font-size: 11px;")
+        self.lbl_cookie_status.setStyleSheet(f"color: {theme.ACCENT_ALT}; font-size: 11px;")
         r_cookie.addWidget(self.lbl_cookie_status, 1)
 
         self.cookie_buttons = []
@@ -318,11 +318,11 @@ class SettingsDialog(QDialog):
         chk_col2.setSpacing(6)
 
         for w in [self.chk_sub, self.chk_thumb, self.chk_chapters, self.chk_audio]:
-            w.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+            w.setStyleSheet(f"color: {theme.LOG_COLOR_VALUE}; font-size: 11px;")
             chk_col1.addWidget(w)
 
         for w in [self.chk_dedup, self.chk_fast, self.chk_auto_open, self.chk_sound, self.chk_autoremove]:
-            w.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+            w.setStyleSheet(f"color: {theme.LOG_COLOR_VALUE}; font-size: 11px;")
             chk_col2.addWidget(w)
 
         chk_grid.addLayout(chk_col1)
@@ -332,7 +332,7 @@ class SettingsDialog(QDialog):
 
         # [안1] 완료 카드 수동 일괄 정리 — 아카이브(히스토리)는 유지, 카드만 회수.
         self.btn_clear_finished = QPushButton("[ Clear finished cards ]")
-        self.btn_clear_finished.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+        self.btn_clear_finished.setStyleSheet(f"color: {theme.LOG_COLOR_VALUE}; font-size: 11px;")
         self.btn_clear_finished.clicked.connect(self._on_clear_finished)
         layout.addWidget(self.btn_clear_finished)
 
@@ -367,7 +367,7 @@ class SettingsDialog(QDialog):
         r_upd.addWidget(self.cb_update_channel, 1)
 
         self.chk_auto_update = QCheckBox("Check updates on launch")
-        self.chk_auto_update.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+        self.chk_auto_update.setStyleSheet(f"color: {theme.LOG_COLOR_VALUE}; font-size: 11px;")
         self.chk_auto_update.toggled.connect(lambda on: self._apply_change("auto_update_check", on))
         r_upd.addWidget(self.chk_auto_update)
         layout.addLayout(r_upd)
@@ -404,13 +404,13 @@ class SettingsDialog(QDialog):
         layout.addLayout(r_fn)
 
         self.chk_playlist_index = QCheckBox("Playlist index prefix [01]")
-        self.chk_playlist_index.setStyleSheet("color: #d4d4d4; font-size: 11px;")
+        self.chk_playlist_index.setStyleSheet(f"color: {theme.LOG_COLOR_VALUE}; font-size: 11px;")
         self.chk_playlist_index.toggled.connect(
             lambda on: self._apply_change("playlist_index_prefix", on))
         layout.addWidget(self.chk_playlist_index)
 
         self.lbl_filename_preview = QLabel("Preview : title.mp4")
-        self.lbl_filename_preview.setStyleSheet("color: #4ec9b0; font-size: 11px; padding-left: 120px;")
+        self.lbl_filename_preview.setStyleSheet(f"color: {theme.ACCENT}; font-size: 11px; padding-left: 120px;")
         layout.addWidget(self.lbl_filename_preview)
 
         self.cb_prefix.currentIndexChanged.connect(self.update_filename_preview)
@@ -423,12 +423,12 @@ class SettingsDialog(QDialog):
         outer.addWidget(self._tui_sep())
 
         footer = QWidget()
-        footer.setStyleSheet("background-color: #0d0d0d;")
+        footer.setStyleSheet(f"background-color: {theme.BG_WINDOW};")
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(18, 8, 18, 10)
 
         lbl_ver = QLabel(f"{config.APP_NAME} {config.APP_VERSION}")
-        lbl_ver.setStyleSheet("color: #555555; font-size: 11px;")
+        lbl_ver.setStyleSheet(f"color: {theme.LOG_COLOR_STRUCT}; font-size: 11px;")
         footer_layout.addWidget(lbl_ver)
 
         footer_layout.addStretch()

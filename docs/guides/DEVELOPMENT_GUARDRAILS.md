@@ -326,6 +326,7 @@
 - [ ] 89. **기계 이전 3원칙 (2026-10-14 실측)**: sig 재조립은 원문 round-trip assert, 삽입 즉시 `ast.parse`, fake seam 메서드는 delegate 경유 (coordinator 직접 호출이 fake override를 우회 — overlay 2건 실측). 위반 시 `)):`·`self.self`류 파손 + 조용한 테스트 우회.
 - [ ] 90. **def 블록 절단 시 사이 코드 확인 (2026-10-14 실측)**: def→다음-def 절단은 사이 import·`__all__`·상수를 함께 삼킨다 (mid-file import 실측 유실). 절단 후 `git diff`에서 def외 삭제분 전수 확인. 위반 시 import 유실 + self-import.
 - [ ] 91. **뷰 콜백에서 이벤트펌프 금지 (2026-10-14 실측)**: 모델 시그널 핸들러 내 `processEvents()`는 중첩 delivery로 순서 역전(틱→시드)을 유발한다. 레이아웃 강제는 `executeDelayedItemsLayout` + 직접 스크롤. 위반 시 시간 역행 렌더.
+- [ ] 92. **테마 SSOT (2026-10-16 실측)**: 색 hex 리터럴은 `theme.py`에만. 나머지 코드·QSS는 상수 경유 (`test_theme_ssot.py`가 `minint/{ui,core,control,foundation}` 전수 검사). 위반 시 테마 교체 때마다 전수 손댐.
 
 
 

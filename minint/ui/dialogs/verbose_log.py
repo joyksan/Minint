@@ -88,7 +88,7 @@ class VerboseLogWindow(QDialog):
 
         btn_row = QHBoxLayout()
         self.lbl_info = QLabel("")
-        self.lbl_info.setStyleSheet("color: #888888; font-size: 11px;")
+        self.lbl_info.setStyleSheet(f"color: {theme.FG_DIM}; font-size: 11px;")
         self.lbl_info.setFont(theme.get_tui_font(10))
         btn_close = QPushButton("[ Close: Esc ]")
         btn_close.setProperty("class", "tui-tag")

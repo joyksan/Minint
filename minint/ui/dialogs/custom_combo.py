@@ -96,8 +96,8 @@ class CustomComboBox(QComboBox):
     _ITEM_NUDGE_X = 1  # 텍스트 좌우 미세 보정 (px)
     _ITEM_NUDGE_Y = 1  # 텍스트 상하 미세 보정 (px)
     _POPUP_FRAME = 2  # Qt popup 컨테이너 좌우 프레임 합 (px)
-    _ACCENT = "#4ec9b0"  # 선택 상자 테두리 청록
-    _HINT_COLOR = "#d4d4d4"  # 설명 텍스트 (흰색 톤)
+    _ACCENT = theme.ACCENT  # 선택 상자 테두리 (테마 단일 출처)
+    _HINT_COLOR = theme.LOG_COLOR_VALUE  # 설명 텍스트 (테마 단일 출처)
     _DIM_HINT_SEP = "  ·  "  # 이름과 설명 사이 구분자
 
     def __init__(self, parent=None) -> None:
@@ -186,10 +186,10 @@ def _split_head_hint(text: str, hint: str | None, sep: str) -> tuple:
     return (*text.partition(sep),)
 
 
-#: 콤보 칩 전용 태그 (C3) — 로그 브랜드와 분리 소유.
+#: 콤보 칩 전용 태그 (C3) — 로그 브랜드와 분리 소유 (테마 단일 출처).
 _COMBO_MARKS = (
-    ("YOUTUBE", "#FF5252"),
-    ("CHZZK", "#00E59A"),
+    ("YOUTUBE", theme.LOG_COLOR_TAG_YOUTUBE),
+    ("CHZZK", theme.LOG_COLOR_TAG_CHZZK),
 )
 
 
@@ -262,12 +262,12 @@ class _TuiComboDelegate(QStyledItemDelegate):
             text_rect.moveTop(text_rect.top() + nudge_y)
         align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
-        name_color = QColor(self._const("_ACCENT", "#4ec9b0")) if selected else QColor("#d4d4d4")
+        name_color = QColor(self._const("_ACCENT", theme.ACCENT)) if selected else QColor(theme.LOG_COLOR_VALUE)
         painter.setPen(name_color)
         if found and tail:
             head_with_sep = head + "  ·  "
             painter.drawText(text_rect, align, head_with_sep)
-            painter.setPen(QColor(self._const("_HINT_COLOR", "#d4d4d4")))
+            painter.setPen(QColor(self._const("_HINT_COLOR", theme.LOG_COLOR_VALUE)))
             fm = QFontMetrics(self._item_font)
             sep_w = fm.horizontalAdvance(head_with_sep)
             painter.drawText(text_rect.adjusted(sep_w, 0, 0, 0), align, tail)
@@ -306,7 +306,7 @@ class _TuiComboDelegate(QStyledItemDelegate):
                 option.rect.x(), option.rect.y(),
                 min(option.rect.width(), vw), option.rect.height(),
             )
-            painter.setPen(QColor(self._const("_ACCENT", "#4ec9b0")))
+            painter.setPen(QColor(self._const("_ACCENT", theme.ACCENT)))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(box.adjusted(0, 0, -1, -1))
         painter.restore()

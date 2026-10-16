@@ -64,7 +64,7 @@ class ExitConfirmDialog(QDialog):
         lbl = QLabel(msg)
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setWordWrap(True)
-        lbl.setStyleSheet("font-size: 11px; color: #e3e3e3; line-height: 1.4;")
+        lbl.setStyleSheet(f"font-size: 11px; color: {theme.LOG_COLOR_VALUE}; line-height: 1.4;")
         vbox.addWidget(lbl)
 
         btn_box = QHBoxLayout()
@@ -108,7 +108,7 @@ class TuiNoticeDialog(QDialog):
         lbl = QLabel(text)
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setWordWrap(True)
-        lbl.setStyleSheet("font-size: 11px; color: #e3e3e3; line-height: 1.4;")
+        lbl.setStyleSheet(f"font-size: 11px; color: {theme.LOG_COLOR_VALUE}; line-height: 1.4;")
         vbox.addWidget(lbl)
 
         btn_box = QHBoxLayout()
