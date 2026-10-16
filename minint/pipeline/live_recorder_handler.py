@@ -74,6 +74,19 @@ def _cap_live_basename(template: str, info: dict) -> str:
     return template % safe
 
 
+def _live_thumb_url(info) -> str:
+    """라이브 info 썸네일 — 최고 해상도 http URL, 없으면 ""."""
+    try:
+        cands = [t for t in ((info or {}).get("thumbnails") or [])
+                 if isinstance(t, dict) and str(t.get("url") or "").startswith("http")]
+        if not cands:
+            return ""
+        cands.sort(key=lambda t: int(t.get("width") or 0) * int(t.get("height") or 0))
+        return str(cands[-1].get("url") or "")
+    except Exception:  # noqa: BLE001 — 판정 실패 시 없음
+        return ""
+
+
 def download_youtube_live(ctx, url):
     """유튜브 라이브 — yt-dlp로 포맷 URL만 추출 후 Python이 파일을 기록한다.
 
@@ -111,6 +124,12 @@ def download_youtube_live(ctx, url):
 
     if not info:
         raise RuntimeError("live info fail")
+
+    # [A-5b] 커버 원천 보관 — audio_only+embed 시 finalize에서 첨부.
+    try:
+        ctx._live_thumb_url = _live_thumb_url(info)
+    except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+        pass
 
     stream_urls = []
     if info.get("requested_formats"):
@@ -370,6 +389,13 @@ def _remux_live_output(ctx, out_file):
         os.replace(staging, out_path)
         if os.path.abspath(out_file) != os.path.abspath(out_path):
             os.remove(out_file)
+        # [A-5b 커버] 오디오 전용 + 썸네일 ON이면 커버 첨부 (mp3/mkv만, 조용히).
+        try:
+            if bool((getattr(ctx, "cfg", None) or {}).get("audio_only")) and getattr(ctx, "cfg", None).get("embed_thumbnail"):
+                attach_audio_thumbnail(
+                    ctx, out_path, getattr(ctx, "_live_thumb_url", "") or "")
+        except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
+            pass
         return out_path
     except Exception as ex:  # noqa: BLE001 — remux 실패 시 raw 버스 기록 후 None
         raw_log.raw(

@@ -86,3 +86,19 @@ def test_force_redownload_lifts_nooverwrites():
 
     assert _make_ytdl_opts(_ctx(False), {}, "https://youtu.be/x")["nooverwrites"] is True
     assert _make_ytdl_opts(_ctx(True), {}, "https://youtu.be/x")["nooverwrites"] is False
+
+
+def test_live_thumb_url_picks_largest_http():
+    """A-5b — info 썸네일 중 최대 해상도 http만."""
+    from minint.pipeline.live_recorder_handler import _live_thumb_url
+
+    info = {"thumbnails": [
+        {"url": "http://x/s.jpg", "width": 120, "height": 90},
+        {"url": "http://x/m.jpg", "width": 640, "height": 480},
+        {"url": "http://x/l.jpg", "width": 1280, "height": 720},
+        {"url": "file:///local.jpg", "width": 9999, "height": 9999},
+    ]}
+    assert _live_thumb_url(info) == "http://x/l.jpg"
+    assert _live_thumb_url({}) == ""
+    assert _live_thumb_url(None) == ""
+    assert _live_thumb_url({"thumbnails": "nope"}) == ""
