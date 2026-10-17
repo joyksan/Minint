@@ -318,7 +318,7 @@ class LogEvent:
 ## 6. 외부툴 설정 규칙
 
 - **설정 fit 규칙 (`client_opts`)**:
-  - 모든 외부툴 가변 설정은 `config.default_config()` 키가 유일한 스위치임.
+  - 모든 외부툴 가변 설정은 `foundation.config.default_config()` 키가 유일한 스위치임.
   - 새 키 추가 시: (1) `default_config` 기본값 (2) `_apply_*` 헬퍼 (3) `dialogs/settings.py` UI 3점 세트 동시 반영.
 
 ---

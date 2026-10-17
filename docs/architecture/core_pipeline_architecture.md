@@ -138,7 +138,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
 | `core/__init__.py` | 코어 선언 | 코어 도메인 진입점 재수출 |
-| `core/config.py` | `default_config`, `APP_VERSION` | 설정 기본값(21개 키), 경로 계약 SSOT |
+| `foundation/config.py` | `default_config`, `APP_VERSION` | 설정 기본값(21개 키), 경로 계약 SSOT |
 | `core/client_opts.py` | `apply_client_opts` | yt-dlp 런타임 옵션 빌더 및 병렬 단편화 설정 SSOT |
 | `core/event_bus.py` | `EventBus` | 제어 신호용 Pub/Sub 이벤트 버스 (13종 Event, X-1 TaskCardEvent) |
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
