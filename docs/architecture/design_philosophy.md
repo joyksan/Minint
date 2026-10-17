@@ -26,8 +26,9 @@ UI (ui/) → Control (control/) → Workers (workers/)
 [foundation] logging·설정·경로·플랫폼감별·문자열 소품은 어느 계층도
 소유하지 않는 최하 기반이다. 전 계층이 하향 참조한다.
 `diagnostics/`·`config`·`text_parser`·`speed_window`·`site_detector`·
-`file_utils`가 `core/`에서 여기로 왔다 (W-16) — `core/` 순수성은
-`cookies.py` lazy 1건만 남고 회복됐다 (chzzk 체인, 별도 해소 예정).
+`file_utils`가 `core/`에서 여기로 왔다 (W-16) — `core/` 순수성 회복 완료
+(2026-10-17: `cookies.py` → `infra/ytdlp/cookies.py` 이관으로 lazy 역참조 소거,
+`tests/test_layering.py::test_core_is_pure`가 정적+런타임 우회 0을 강제).
 
 | 계층 | 허용 의존 | 금지 의존 |
 | :--- | :--- | :--- |
