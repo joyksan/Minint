@@ -97,7 +97,7 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 `tasks/preview/expression_unification.html` census(30: 제안14·요결정9·유지7) 중 결정충돌 4건은 handover 승인으로 **HTML keep을 폐기**하고 아래로 확정했다.
 
 - **B8 (STATUS 신설) 기각**: 상태 열을 새로 만들지 않는다. 본문 `FAILED` 통일, `STATUS FAIL` 유지.
-- **A6 (미니바) 확정**: 배치 진행 10폭 bar-only 열. absorb + 틱(5% 버킷) 구동.
+- **A6 (미니바) 확정**: **entry picker** 미니바 10폭 bar-only 열 (`format_picker_overlay.py` / `media_tables.py` `_MINI_W=10`). absorb + 틱(5% 버킷) 구동. 배치 카드 L3과 무관 — L3는 pct·speed를 출력한다.
 - **C6 (EXT 폴백) 확정**: 확장자 폴백 규칙 유지.
 - **D8 (에러 flatten)**: HTML-D8(화살표 keep)과 handover-D8(flatten)은 별개 작업으로 양립. flatten은 신규 항목.
 - **B2**: 코드 변경 없음 (본문 FAILED 통일, STATUS FAIL 유지).
