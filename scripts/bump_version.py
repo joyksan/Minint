@@ -2,7 +2,7 @@
 import re
 import sys
 
-CONFIG_PATH = "minint/core/config.py"
+CONFIG_PATH = "minint/foundation/config.py"
 PYPROJECT_PATH = "pyproject.toml"
 
 try:

@@ -152,7 +152,7 @@ coll = COLLECT(
 try:
     import sys as _sys
     _sys.path.insert(0, SPECPATH)
-    from minint.core.config import APP_VERSION as _app_version
+    from minint.foundation.config import APP_VERSION as _app_version
     from minint.infra.payload_manifest import build_manifest, save_manifest
     import os.path as _ospath
 

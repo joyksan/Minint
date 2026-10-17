@@ -5,7 +5,7 @@ import sys
 
 
 def _repo_root():
-    """저장소 루트 — minint/core/config.py 기준 parents[2] 고정."""
+    """저장소 루트 — minint/foundation/config.py 기준 parents[2] 고정."""
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
