@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-import minint.sites.chzzk_api as api
 import minint.pipeline.target_downloader as td
+import minint.sites.chzzk_api as api
 from minint.pipeline.classifier_service import (
     ClassifiedTarget,
     ContentKind,

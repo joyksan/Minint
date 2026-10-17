@@ -18,7 +18,7 @@ def test_settle_download_failure_single_emit(tmp_path, monkeypatch):
         ex_mod, "log_f12_net", lambda *a, **k: f12_calls.append((a, k)),
     )
     ex = ex_mod.Executor(base_dir=Path(str(tmp_path)))
-    plan = SimpleNamespace(component="ffmpeg")
+    plan = SimpleNamespace(component="ffmpeg", expected_sha256="abc")
     dl_result = SimpleNamespace(success=False, error="boom-403", bytes_downloaded=0)
     res = asyncio.run(ex._settle_download(plan, dl_result))
     assert res.success is False
@@ -43,7 +43,7 @@ def test_settle_install_failure_single_emit(tmp_path, monkeypatch):
     ex = ex_mod.Executor(base_dir=Path(str(tmp_path)))
     plan = SimpleNamespace(
         component="ffmpeg", archive_type="zip",
-        install_path="/tmp/x", spec=SimpleNamespace(verify_cmd=""),
+        install_path="/tmp/x", expected_sha256="abc", spec=SimpleNamespace(verify_cmd=""),
     )
     dl_result = SimpleNamespace(
         success=True, error="", bytes_downloaded=10,
@@ -78,7 +78,7 @@ def test_provision_crash_single_emit(tmp_path, monkeypatch):
     plan = SimpleNamespace(
         component="ffmpeg", download_url="http://x/y.zip",
         version="9.0.2", archive_type="zip", install_path="/tmp/x",
-        expected_sha256=None, is_update=False,
+        expected_sha256="abc", is_update=False,
         spec=SimpleNamespace(verify_cmd=""),
     )
 

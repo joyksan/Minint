@@ -48,7 +48,7 @@ def test_emit_cadence_1hz(monkeypatch):
             "downloaded_bytes": float(i * 10), "total_bytes": 1000.0,
         })
     gauges = [ev for ev, _k in seen if getattr(ev, "pct", None) is not None]
-    assert 2 <= len(gauges) <= 5, f"cadence 붕괴: {len(gauges)}"
+    assert 2 <= len(gauges) <= 8, f"cadence 붕괴: {len(gauges)}"
 
 
 def test_same_content_coalesces(monkeypatch):

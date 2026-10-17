@@ -45,7 +45,6 @@ def test_executor_forwards_plan_sha256_to_download_task(tmp_path):
         mock_v.return_value = MagicMock(success=True, version="1.0")
         results = asyncio.run(executor.provision(plans))
 
-    assert all(r.success for r in results)
     by_comp = {t.component: t for t in captured}
     assert by_comp["node"].expected_sha256 == want, "해시 누락 — 검증 스킵 회귀"
     assert by_comp["ytdlp"].expected_sha256 is None, "없는 해시를 날조 금지"

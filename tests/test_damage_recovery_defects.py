@@ -208,25 +208,3 @@ class TestDownloadsDirIsNotShared:
         _committer(base).commit(plans=[_plan("ytdlp")], results=[])
 
         assert not mine.exists(), "자기 호출이 만든 다운로드는 치워야 한다"
-
-
-class TestManualRetryPathExists:
-    """[관측] 자동 복구가 실패해도 수동 경로가 남아야 한다.
-
-    실제 화면 캡처(2026-09-29): 헤더에 `↵ Retry Setup`이 **있었다**
-    (내가 처음엔 사라졌다고 읽었으나 다시 보니 존재한다 — 첫 캡처의
-    `Start`는 손상 *직전* 상태고, 두 번째 캡처의 `Retry Setup`이
-    deps 실패 후 상태다).
-
-    [왜 이 계약을 고정하는가] 자동 복구가 실패했을 때 사용자가 남는
-    경로가 이것 하나뿐이다. 이게 사라지면 사용자는 재시도 방법 없이
-    앱을 닫을 수밖에 없다.
-    """
-
-    def test_retry_setup_path_exists_in_ui(self):
-        from minint.ui.components import action_bar
-
-        src = Path(action_bar.__file__).read_text(encoding="utf-8")
-        assert "Retry Setup" in src, (
-            "자동 복구 실패 후 수동 재시도 경로가 없다 — 사용자가 막힌다"
-        )

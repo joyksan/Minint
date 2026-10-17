@@ -86,7 +86,7 @@ def test_executor_provision_emits_initial_zero_progress(tmp_path):
     spec_ytdlp = MIRROR_REGISTRY["ytdlp"]
     spec_bgutil = MIRROR_REGISTRY["bgutil"]
     plans = [
-        ProvisionPlan("ytdlp", spec_ytdlp, "m1", "1.0", "http://fake/ytdlp", None, tmp_path / "ytdlp", False, "zip"),
+        ProvisionPlan("ytdlp", spec_ytdlp, "m1", "1.0", "http://fake/ytdlp", "abc", tmp_path / "ytdlp", False, "zip"),
         ProvisionPlan("bgutil", spec_bgutil, "m1", "1.0", "http://fake/bgutil", None, tmp_path / "bgutil", False, "zip"),
     ]
 

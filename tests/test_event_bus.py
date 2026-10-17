@@ -139,7 +139,7 @@ def test_pot_status_and_stale_found_events(_qt):
     assert stale_found[0].stale[0][0] == "ytdlp"
 
 
-def test_all_12_events_registered():
-    """12종 도메인 이벤트가 모두 _EVENT_TYPES에 등록되어 있는지 검증."""
-    assert len(event_bus._EVENT_TYPES) == 12
+def test_all_events_registered():
+    """도메인 이벤트가 모두 _EVENT_TYPES에 등록되어 있는지 검증."""
+    assert len(event_bus._EVENT_TYPES) == 15
 
