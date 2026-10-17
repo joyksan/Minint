@@ -1,7 +1,7 @@
 # Minint 설계 철학 및 개발 방향성
 
 > **기준선**: v4.0.0 (2026-10-05)
-> **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0]rename_plan.md)  
+> **참조 plan**: [`[v4.0.0]architecture_module_layout_plan.md`](../../tasks/archive/[v4.0.0][2]architecture_module_layout_plan.md) · [`[v4.0.0]rename_plan.md`](../../tasks/archive/[v4.0.0][1]rename_plan.md)  
 > **관련 문서**: [`core_pipeline_architecture.md`](core_pipeline_architecture.md) · [`DEVELOPMENT_GUARDRAILS.md`](../guides/DEVELOPMENT_GUARDRAILS.md)
 
 이 문서는 **v4.0.0 대규모 아키텍처 개편을 통해 확립된 설계 철학**을 명문화한다.ㅎ  
