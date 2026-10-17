@@ -20,7 +20,7 @@ def test_verify_failure_emits_once_with_detail(tmp_path):
     assert spec.verify_cmd, "실행 검증 분기에 진입해야 한다"
     plan = ProvisionPlan(
         "node", spec, "m1", "v99-test", "http://fake/node",
-        None, tmp_path / "node", False, "zip",
+        "0" * 64, tmp_path / "node", False, "zip",
     )
 
     async def fake_download_stream(tasks):
