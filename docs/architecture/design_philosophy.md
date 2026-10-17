@@ -261,7 +261,7 @@ elif platform == "twitch":  # 새 플랫폼
 
 ## 6. 변경 원자성 — 개편의 방법론
 
-v4.0.0 개편이 현재 **1595 passed, 21 skipped**으로 검증되는 방법:
+v4.0.0 개편이 검증된 방법 (v4.0.0 개편 기준선 `1595 passed, 21 skipped` — 현재 기준선은 [HANDOVER.md](../HANDOVER.md) §버전 참조):
 
 ### 6.1 1 Task = 1 커밋, 2변수 동시 변경 금지
 
@@ -508,7 +508,7 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 
 ### 11.2 다음 아키텍처 리팩토링의 전제조건
 
-1. **현재 `1595 passed, 21 skipped` 기준선 유지**: 새 리팩토링은 이 기준선 위에서만 착수
+1. **현재 기준선 유지** (v4.0.0 개편 기준선 `1595 passed, 21 skipped` — 현재 기준선은 [HANDOVER.md](../HANDOVER.md) §버전 / [TESTING_GUIDE.md](../guides/TESTING_GUIDE.md) 참조): 새 리팩토링은 이 기준선 위에서만 착수
 2. **CI 게이트 통과 필수**: 계층 역참조 0건 상태를 깨는 커밋은 병합 불가
 3. **ADR-LOC 워닝 감소**: 현재 워닝 발생 모듈은 리팩토링 전 분리 완료
 
