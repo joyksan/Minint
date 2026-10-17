@@ -36,6 +36,27 @@
 
 ---
 
+## 0. SSOT 참조 (Single Source of Truth)
+
+중복 기록을 피하기 위해, 아래 사실은 **각 정본 문서 1곳**만 갱신합니다. 다른 문서는 링크로만 참조합니다.
+
+| 사실 | 정본 (SSOT) | 비고 |
+| :--- | :--- | :--- |
+| 모듈 소유·계층 경계·이관/삭제 이력 | [core_pipeline_architecture.md](architecture/core_pipeline_architecture.md) | `core/` 순수성 가드: `tests/test_layering.py` |
+| 코딩 규칙·불변식 (1–106) | [DEVELOPMENT_GUARDRAILS.md](guides/DEVELOPMENT_GUARDRAILS.md) | 가드레일 승격은 실측 1건당 1항 |
+| 설계 철학·방향성 | [design_philosophy.md](architecture/design_philosophy.md) | |
+| UI·시그널 계약 | [ui_and_signal_map.md](architecture/ui_and_signal_map.md) | |
+| 이벤트 버스 규격 | [event_bus_map.md](architecture/event_bus_map.md) | |
+| 의존성 수급·무결성 | [deps_architecture.md](architecture/deps_architecture.md) · [deps_integrity_flow.md](architecture/deps_integrity_flow.md) | |
+| 테스트 기준선·검증 방법 | [TESTING_GUIDE.md](guides/TESTING_GUIDE.md) | split-run 측정 (OOM 환경) |
+| 버전·릴리즈 이력 | [CHANGELOG.md](../CHANGELOG.md) + `scripts/bump_version.py` | |
+| 작업 백로그·잔여 항목 | [tasks/todo.md](../tasks/todo.md) | |
+| 의존성 상태 | `manifest.json` (런타임) | `dl_config.json`은 사용자 설정만 |
+
+> **원칙**: 수치·규칙·모듈 경로를 다른 문서에 복제하지 말고 위 정본을 링크한다. 갱신은 정본 1곳에서만.
+
+---
+
 ## 1. 프로젝트 개요
 
 ### 1.1 설계 철학 및 아키텍처 방향성 (Architecture & Readability)
