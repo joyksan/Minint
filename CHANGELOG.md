@@ -8,6 +8,18 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-17 — v4.0.0 : 테스트 정합·P-1b·DOCS (fix · docs)
+
+#### 수정 (fix)
+
+- 피커 표 제자리 치환 시 `row_ids` 동반 갱신 — 미니 진행바로 행 수가 변해도 클릭 매핑이 stale해지지 않는다 (P-1b, `tests/test_multiblock_replace.py`).
+- stale 테스트 정합: S-3 해시 게이트·이벤트 15종·G-4 delegate 경로·`_enrich_ctrl` 위임·ffprobe 해소·`reap_bgutil_orphans` 등 (테스트 20여 건).
+
+#### 문서 (docs)
+
+- `docs/architecture/ui_and_signal_map.md`: TUI 3폭(7/10/15px)·폴백 계약, 모델/뷰(QListView+`LogRowModel`+`LogStore`+`LogJournal`) append-only 현행화, 4줄 카드, U-5 표현 통일 결정 (§1.1-a·§2.1·§2.4·§2.5).
+- `docs/guides/DEVELOPMENT_GUARDRAILS.md`: 106 — 역독(`block.text()` 비교) 금지 승격.
+
 ### 2026-10-16 — v4.0.0 : 카드 정책·헤더 정리·미니바 (feat · fix · policy)
 
 #### 정책 (policy)
