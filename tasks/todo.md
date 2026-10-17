@@ -279,7 +279,7 @@
 
 ## 이월 백로그 (전신에서 — 순서 무관)
 
-- [ ] **B-FONT-JB** JetBrains Mono 마이그레이션 (후보: Regular 400, `theme_shots_compare.html`):
+- [x] **B-FONT-JB** JetBrains Mono 마이그레이션 (완료: theme.py TUI_FONT_FAMILIES + addApplicationFont, assets 번들) (후보: Regular 400, `theme_shots_compare.html`):
   1) 번들 확정 — `assets/JetBrainsMono-2.304/fonts/ttf/` 존재 (OFL). `QFontDatabase.addApplicationFont` 기동 등록.
   2) `TUI_FONT_FAMILIES` 선두 교체 (Cascadia→폴백 유지) + CJK·이모지 체인 유지.
   3) 컬럼 메트릭 회귀 (zone·폭 테스트 전수) + 와이드·800px 스모크 육안 승인.
@@ -291,7 +291,7 @@
 - [ ] **B-WIN** (G-8): Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
 - [ ] **B-G5-TEST**: 쿠키 게이트 단언 테스트 (G5 후보 상태 — 현재 없음).
 - [ ] **B-GUARD-PROMOTE**: G1–G13 후보 승격 심사 (전신 부록 참조). 실측 1건당 1항 원칙 유지.
-- [ ] **B-DEAD-COLOR**: `LOG_COLOR_QUEUE` (#707070) 미사용 상수 제거 — 전수 grep 무참조 확인됨(2026-10-09). theme 정의 + 문서 언급 정리.
+- [x] **B-DEAD-COLOR**: `LOG_COLOR_QUEUE` (#707070) 미사용 상수 제거 (코드 0건, 완료) — 전수 grep 무참조 확인됨(2026-10-09). theme 정의 + 문서 언급 정리.
 
 ---
 
