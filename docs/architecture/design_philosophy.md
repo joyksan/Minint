@@ -427,7 +427,7 @@ Qt 위젯(`QListWidget` 등)과 픽셀 렌더링(`paintEvent`·`setGeometry`)은
 좌표 계산을 소유하고, Qt는 입력 이벤트 전달만 담당한다.
 
 이 전환은 기존 분석 카드의
-`core.media.format_clean_stream_spec()` 순수 문자열 4컬럼 조판을 대체하지 않는다.
+`core.media.format_analysis_card()` 순수 문자열 4컬럼 조판을 대체하지 않는다.
 장래에 문자열 조판이 아닌 단일 `QPainter` 캔버스가 필요해지면 같은 geometry
 모델이 픽셀 출력을 계산하고 Qt는 출력·입력 전달만 맡는다 — 좌표 소유권은
 이미 앱에 있으므로 렌더링 방식 교체가 판정·로그 계약을 바꾸지 않는다.
