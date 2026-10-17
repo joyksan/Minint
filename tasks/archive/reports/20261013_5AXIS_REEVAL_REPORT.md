@@ -2,7 +2,7 @@
 
 > **일자**: 2026-10-13
 > **베이스라인**: `e50549f` (Phase S + Phase V 검증분 전량 반영 후)
-> **비교 대상**: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md` (@65868c2, 종합 34.6)
+> **비교 대상**: `tasks/archive/reports/20261012_5AXIS_FULL_SCAN_REPORT.md` (@65868c2, 종합 34.6)
 > **방법**: 동일 루브릭 (P0 −15 / P1 −8 / P2 −3 / P3 −1, 바닥 0점) + 동일 추가 페널티.
 > PARTIAL은 결함 잔류로 전액 감점 (원 보고서와 동일 엄격 기준).
 > 5축 병렬 실측 (코드 증거 기반, 항목별 file:line 확인).

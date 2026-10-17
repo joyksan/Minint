@@ -1,6 +1,6 @@
 # 발행점 to_tui 원값 전수표 (V2) — 2026-10-06
 
-> **전신**: `tasks/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` (가시성 판정본).
+> **전신**: `tasks/archive/reports/20261006_LOG_EMISSION_POINT_CENSUS.md` (가시성 판정본).
 > 본표는 호출부 리터럴 기준 (`to_tui=` 인자 원값) 목록에 발행 원문을 붙인 5열 표다.
 > **TUI/F12 열**: 디스패처 규칙의 정적 판독 결과 (래퍼 변환은 V1 참조 — 예: `_note` prewarm 숨김은 본표에 미반영).
 > `is_progress=True` → F12 미기록 / `audit_only`·DEBUG → TUI 미표시 / `log_f12_*` → TUI 미표시.

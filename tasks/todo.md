@@ -277,7 +277,7 @@
 
 ## Phase S — 5축 감사 반영 (2026-10-12, 팩트체크済み)
 
-> 출처: `tasks/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
+> 출처: `tasks/archive/reports/20261012_5AXIS_FULL_SCAN_REPORT.md`(코드 34.6) +
 > `20261012_DOC_5AXIS_AUDIT_REPORT.md`(문서 27.2). 표본 P0·P1 전건 실측 일치
 > 확인 (줄번호만 드리프트). 방향: 작은 근본 수정 먼저, 문서 재작성·대규모
 > 역전은 보류, 성능은 계측 후.

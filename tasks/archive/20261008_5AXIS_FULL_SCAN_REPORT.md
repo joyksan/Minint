@@ -1,7 +1,7 @@
 # 5대축 전수조사 리포트 (5-Axis Full Scan)
 
-> **[LEGACY — 2026-10-16 보관]** 후속 재평가(`20261012_5AXIS_FULL_SCAN_REPORT.md`,
-> `20261013_5AXIS_REEVAL_REPORT.md`·`20261013_5AXIS_FINAL_REPORT.md`,
+> **[LEGACY — 2026-10-16 보관]** 후속 재평가(`reports/20261012_5AXIS_FULL_SCAN_REPORT.md`,
+> `reports/20261013_5AXIS_REEVAL_REPORT.md`·`reports/20261013_5AXIS_FINAL_REPORT.md`,
 > `20261014_5AXIS_RESCORE_REPORT.md`)로 대체되어 종결 보관한다.
 > 사후 추적용으로만 보존한다.
 >

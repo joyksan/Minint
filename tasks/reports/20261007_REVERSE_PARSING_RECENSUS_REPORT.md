@@ -1,6 +1,6 @@
 # 역파싱 재조사 리포트 — 2026-10-07 (목록 B 완료 후)
 
-> **전신**: `20261006_REVERSE_PARSING_CENSUS.md` (확정 35건, 2026-10-06 실측)
+> **전신**: `../archive/reports/20261006_REVERSE_PARSING_CENSUS.md` (확정 35건, 2026-10-06 실측)
 > **방법**: 4영역 병렬 재스캔 (ui / core / pipeline+workers+control / infra) + 기존 35건 해소 대조
 > **잣대**: 렌더 판정 정규식/isdigit/고정슬라이스/`in line` 0건 (ingest 제외)
 > **정책**: `docs/guides/LOGGING_POLICY.md` §1 방법론·§5.2 제9원칙

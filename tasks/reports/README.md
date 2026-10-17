@@ -6,8 +6,7 @@
 
 | 파일 | 주제 |
 |---|---|
-| 20261002-AUDIT_RENAME_PLAN.md | 리네임 감사 계획 |
-| 20261002_AUDIT2_RENAME_PLAN.md | 리네임 감사 2차 |
+| 20261002_AUDIT2_RENAME_PLAN.md | 리네임 감사 2차 (1차 흡수) |
 | 20261003_ARCH_REVIEW_REPORT.md | 아키텍처 리뷰 |
 | 20261003_LINTER_AUDIT_REPORT.md | 린터 감사 |
 | 20261003_MEDIA_PARSER_RISK_AUDIT_REPORT.md | 미디어 파서 위험 감사 |
@@ -18,11 +17,9 @@
 | 20261004_TEST_ASSET_AND_SCRIPTS_AUDIT_REPORT.md | 테스트 자산·스크립트 감사 |
 | 20261004_UI_BUTTON_AND_SHORTCUT_WIRING_AUDIT_REPORT.md | UI 버튼·단축키 배선 감사 |
 | 20261005_DEPS_HEAL_WIRING_BREAK_REPORT.md | 의존성 치유 배선 단절 진단 |
-| 20261006_EMISSION_POINT_CENSUS.md | 발행점 census |
 | 20261006_EMISSION_POINT_CENSUS_V2.md | 발행점 census V2 (V1 흡수) |
 | 20261006_LOGGING_EMISSION_CENSUS.md | 로깅 발행 census |
 | 20261006_POST_BASELINE_DEFECT_AUDIT_REPORT.md | 베이스라인 이후 결함 감사 |
-| 20261006_REVERSE_PARSING_CENSUS.md | 역파싱 census |
 | 20261007_FORMAT_PICKER_DEEP_STALL_REPORT.md | 포맷 선택기 stall 진단 |
 | 20261007_FORMAT_PICKER_UI6_REPORT.md | 포맷 선택기 UI6 |
 | 20261007_REVERSE_PARSING_RECENSUS_REPORT.md | 역파싱 재census (census 흡수) |
@@ -30,10 +27,8 @@
 | 20261008_OVERENGINEERING_AUDIT_REPORT.md | 과잉설계 감사 |
 | 20261009_TUI_LOG_REPORT_REVIEW.md | TUI 로그 리포트 리뷰 |
 | 20261009_TUI_ROW_HEIGHT_REPORT.md | TUI 행 높이 리포트 |
-| 20261012_5AXIS_FULL_SCAN_REPORT.md | 5축 전수 스캔 |
 | 20261012_DOC_5AXIS_AUDIT_REPORT.md | 5축 문서 감사 |
 | 20261013_5AXIS_FINAL_REPORT.md | 5축 최종 리포트 (full scan 흡수) |
-| 20261013_5AXIS_REEVAL_REPORT.md | 5축 재평가 |
 | 20261013_SITE_MEDIA_EXTENSIBILITY_REDESIGN_REPORT.md | 사이트 미디어 확장성 재설계 |
 | 20261014_5AXIS_RESCORE_REPORT.md | 5축 재채점 (reeval 흡수) |
 | 20261014_DOWNLOADER_HISTORY_RESEARCH.md | 다운로더 히스토리 리서치 |
@@ -45,6 +40,11 @@
 |---|---|
 | 20260913_LEGACY_AUDIT_REPORT.md | pre-v4.0.0 베이스라인 감사 (2026-09-13). v4.0.0 개편으로 supersede |
 | 20260926_TEST_AUDIT_REPORT.md | pre-v4.0.0 테스트 감사 (2026-09-26). v4.0.0 개편으로 supersede |
+| 20261002-AUDIT_RENAME_PLAN.md | 2차 리네임 감사(`20261002_AUDIT2_RENAME_PLAN.md`)로 supersede |
+| 20261006_LOG_EMISSION_POINT_CENSUS.md | V2(`20261006_EMISSION_POINT_CENSUS_V2.md`)로 supersede |
+| 20261006_REVERSE_PARSING_CENSUS.md | 재census(`20261007_REVERSE_PARSING_RECENSUS_REPORT.md`)로 supersede |
+| 20261012_5AXIS_FULL_SCAN_REPORT.md | 최종(`20261013_5AXIS_FINAL_REPORT.md`)으로 supersede |
+| 20261013_5AXIS_REEVAL_REPORT.md | 재채점(`20261014_5AXIS_RESCORE_REPORT.md`)으로 supersede |
 
 ## 방향 문서 (tasks/directions/)
 
@@ -52,3 +52,5 @@
 |---|---|
 | DIR-20261002-ARCH-01.md | 아키텍처 방향 |
 | DIR-20261003-REBRAND-01.md | 리브랜드 방향 |
+EOF
+git add tasks/reports/README.md && git commit -q -m "docs(reports): superseded 5건 archive 이관 + README 인덱스 갱신" && git status --short
