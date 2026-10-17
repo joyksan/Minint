@@ -70,11 +70,15 @@ def test_live_unavailable_does_not_start_recording(live, problem):
         ctx.cfg["max_video_res"] = "360"
     failures = []
     item = {"url": ctx.current_url, "title": "", "age_limit": 0, "availability": "public", "is_live": True, "has_video": True, "has_audio": True, "downloadable": True, "needs_pot": False}
-    assert td.download_target(ctx, item, failures) is False
+    result = td.download_target(ctx, item, failures)
     record.assert_not_called()
     youtube.assert_not_called()
-    assert len(failures) == 1
-    assert failures[0][0] == ctx.current_url
+    if problem == "offline":
+        assert result == "skip"
+    else:
+        assert result is False
+        assert len(failures) == 1
+        assert failures[0][0] == ctx.current_url
 
 
 def test_live_recording_failure_is_counted(live):

@@ -19,7 +19,7 @@ def _urlopen_manifest(monkeypatch, text):
         def __exit__(self, *a):
             return False
 
-        def read(self):
+        def read(self, size=None):
             return text.encode("utf-8")
 
     monkeypatch.setattr(

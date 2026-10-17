@@ -41,7 +41,8 @@ def test_chzzk_live_real_hls_pipeline(monkeypatch, tmp_path):
 
     analysis.assert_called_once_with(ctx.current_url)
     cmd = spawn.call_args_list[0].args[0]
-    assert cmd == ["ffmpeg", "-extension_picky", "0", "-y", "-i", hls_url, "-c", "copy", "-f", "mpegts", "pipe:1"]
+    from minint.infra.components_registry import ffmpeg_bin
+    assert cmd == [ffmpeg_bin(), "-extension_picky", "0", "-y", "-i", hls_url, "-c", "copy", "-f", "mpegts", "pipe:1"]
     assert spawn.call_args_list[0].kwargs["stdout"] == subprocess.PIPE
     output = tmp_path / "integration [abc].mkv"
     assert output.stat().st_size > 0

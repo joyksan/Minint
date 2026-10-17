@@ -34,6 +34,8 @@ class _StubAnalyzer(QObject):
     #   분류된 오류 사건(log_error.AnalysisError)을 실는다(str 아님).
     error_occurred = Signal(object)
     activity = Signal()
+    heal_started = Signal(str)
+    heal_finished = Signal()
     finished = Signal()
 
     def __init__(self, *args, **kwargs):
