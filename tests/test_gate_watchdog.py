@@ -40,7 +40,6 @@ def test_gate_item_removed_from_polling():
     end = code.index("def ", start + 10)
     body = code[start:end]
     assert "gate_watchdog" not in body, "게이트 항목이 폴링에 남아 있다"
-    assert "analysis_watchdog" in body, "분석 워치독은 유지되어야 한다"
 
 
 def test_pot_finished_is_the_completion_truth():

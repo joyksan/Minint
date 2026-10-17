@@ -238,7 +238,8 @@ class TestDurationQuarantine:
     def test_probe_unit_missing_binary(self, monkeypatch) -> None:
         import minint.sites.youtube_vod as yv
 
-        monkeypatch.setattr(yv.shutil, "which", lambda *a, **k: None)
+        import minint.infra.components_registry as cr
+        monkeypatch.setattr(cr, "ffprobe_exe", lambda: None)
         assert yv._probe_local("/nope.mkv") is None
 
 

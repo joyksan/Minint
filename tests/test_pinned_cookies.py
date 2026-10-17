@@ -112,7 +112,7 @@ def test_apply_cookie_opts_prefers_snapshot(monkeypatch):
 
     monkeypatch.setattr(
         "minint.infra.ytdlp.pinned_cookies.snapshot_pinned_cookies",
-        lambda browser: (4, "/db/Cookies"),
+        lambda browser, domains=None: (4, "/db/Cookies"),
     )
     monkeypatch.setattr(
         "minint.infra.ytdlp.pinned_cookies.snapshot_path",

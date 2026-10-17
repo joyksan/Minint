@@ -6,7 +6,8 @@ from minint.ui import main_window as _mw
 
 
 def _self_ns(gen, batch=None):
-    return SimpleNamespace(
+    from minint.ui.enrich_controller import EnrichController
+    ns = SimpleNamespace(
         _txt_gen={"b1": gen},
         _txt_after={},
         _txt_enrich_active=set(),
@@ -16,6 +17,9 @@ def _self_ns(gen, batch=None):
             batch_members=lambda _bid: []) if batch is not None else None),
         _batch_pick_open=lambda _bid: False,
     )
+    ns._pick_ctrl = SimpleNamespace(_batch_pick_open=lambda _bid: False)
+    ns._enrich_ctrl = EnrichController(ns)
+    return ns
 
 
 def test_fresh_gen_merges_and_refreshes(monkeypatch):
@@ -68,12 +72,14 @@ def test_stop_all_stashes_for_bounded_wait():
     from minint.ui import main_window as _mw
 
     w = _FakeTxtWorker()
+    from minint.ui.enrich_controller import EnrichController
     _self = SimpleNamespace(
         _txt_enrichers={"b1": w},
         _txt_after={},
         _txt_enrich_active=set(),
         _txt_gen={},
     )
+    _self._enrich_ctrl = EnrichController(_self)
     def _fake_stop(_bid):
         _w = _self._txt_enrichers.pop(_bid, None)
         if _w is not None:
@@ -93,7 +99,9 @@ def test_wait_txt_stopping_waits_and_warns_on_hang(monkeypatch):
     warns = []
     monkeypatch.setattr(_mw.raw_log, "raw",
                         lambda *a, **k: warns.append(a), raising=False)
+    from minint.ui.enrich_controller import EnrichController
     _self = SimpleNamespace(_txt_stopping=[done, stuck])
+    _self._enrich_ctrl = EnrichController(_self)
     _mw.MainWindow._wait_txt_stopping(_self, 1500)
     assert done.waited == []  # 이미 끝남 — 대기 불필요
     assert stuck.waited == [1500]

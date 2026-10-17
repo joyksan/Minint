@@ -73,4 +73,5 @@ def test_npm_install_keeps_typescript_build_dependency(monkeypatch, tmp_path):
         "--include=dev",
         "--no-audit",
         "--no-fund",
+        "--ignore-scripts",
     ]]

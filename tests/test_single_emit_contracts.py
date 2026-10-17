@@ -56,7 +56,7 @@ def test_each_publisher_emits_fail_once():
         ):
             asyncio.run(ex._settle_download(
                 SimpleNamespace(component="ffmpeg", archive_type="zip",
-                                install_path="/x", spec=SimpleNamespace(verify_cmd="")),
+                                install_path="/x", expected_sha256="abc", spec=SimpleNamespace(verify_cmd="")),
                 SimpleNamespace(success=True, error="", bytes_downloaded=8,
                                 task=SimpleNamespace(dest="/x.zip")),
             ))
@@ -65,7 +65,7 @@ def test_each_publisher_emits_fail_once():
         ex = Executor(base_dir=base)
         spec = MIRROR_REGISTRY["node"]
         plan = ProvisionPlan("node", spec, "m1", "v99", "http://fake/n",
-                             None, base / "node", False, "zip")
+                             "abc", base / "node", False, "zip")
 
         async def _stream(tasks):
             from minint.infra.provisioning.downloader import DownloadResult
@@ -85,7 +85,7 @@ def test_each_publisher_emits_fail_once():
         ex = Executor(base_dir=base)
         plan2 = SimpleNamespace(component="ffmpeg", download_url="http://x/y",
                                 version="9", archive_type="zip", install_path="/x",
-                                expected_sha256=None, is_update=False,
+                                expected_sha256="abc", is_update=False,
                                 spec=SimpleNamespace(verify_cmd=""))
 
         async def _stream2(tasks):

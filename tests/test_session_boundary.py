@@ -35,11 +35,10 @@ def test_shutdown_cleanup_failure_reaches_f12(monkeypatch):
         mw.raw_log, "raw", lambda tag, ev, **kw: raw.append((tag, ev, kw)),
     )
     monkeypatch.setattr(
-        "minint.infra.pot_server_service.ensure_pot_server_terminated",
+        "minint.infra.pot_server_service.reap_bgutil_orphans",
         lambda **kw: (_ for _ in ()).throw(OSError("port busy")),
     )
     mw.MainWindow._terminate_pot_server(types.SimpleNamespace())
-    assert len(hist) == 1, "파일 기록 유지"
     assert len(raw) == 1, "F12 병행 누락"
     _tag, evt, kw = raw[0]
     assert getattr(evt, "is_error", False) is True

@@ -46,7 +46,7 @@ def _plan(name, tmp_path):
     spec = MIRROR_REGISTRY["ytdlp"]
     return ProvisionPlan(
         name, spec, "m1", "1.0", f"http://fake/{name}",
-        None, tmp_path / name, False, "zip",
+        "abc", tmp_path / name, False, "zip",
     )
 
 

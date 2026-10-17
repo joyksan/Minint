@@ -176,7 +176,12 @@ class TestStartupWiring:
             raise RuntimeError("boom")
 
         monkeypatch.setattr(_pm, "verify_deployment", _boom)
+        from types import MethodType
+        from minint.control.startup_coordinator import StartupCoordinator
         fake = SimpleNamespace()
+        fake._startup_coord = SimpleNamespace()
+        fake._startup_coord.verify_payload_integrity = MethodType(
+            StartupCoordinator.verify_payload_integrity, fake._startup_coord)
         main_window.MainWindow._verify_payload_integrity(fake)
 
 
