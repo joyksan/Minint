@@ -7,8 +7,10 @@ from unittest.mock import MagicMock
 def _worker(monkeypatch):
     import minint.workers.analyzer as az
 
-    w = az.AnalyzeWorker.__new__(az.AnalyzeWorker)
-    w.target_url = "https://youtu.be/abcDEFghijk"
+    # [왜 __new__를 버렸나] 초기화를 건너뛰면 shiboken 베이스가 없어
+    # `heal_started.emit()`(수리 개시 신호)이 "Signal source has been deleted"로
+    # 죽는다. 수리 경로가 신호를 얻게 된 뒤 대역이 낡았다 — 정식 생성자로.
+    w = az.AnalyzeWorker("https://youtu.be/abcDEFghijk", {}, deep=False)
     calls = []
     monkeypatch.setattr(
         "minint.foundation.diagnostics.raw_log_handler.log_f12_net",
