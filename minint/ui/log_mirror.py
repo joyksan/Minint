@@ -141,8 +141,8 @@ def mirror_event_full(self, event, is_status=False):
         detail = (getattr(event, "detail", "") or "").strip()
 
         prefix = log_emitter.f12_token(event)
-        # 3 tag(20자) + 구분 공백(3자) = 23자 인덴트
-        # mirror_full_log의 타임스탬프 공백(11자)과 결합 시 총 34자 인덴트를 구성.
+        # tag 폭(5+1+5+1+9 = 21자) + 구분 공백(3자) = 24자 인덴트.
+        # mirror_full_log의 타임스탬프 공백(11자)과 결합해 1행 본문 열에 정렬한다.
         prefix_indent = " " * (len(prefix) + 3)
 
         body_lines = str(body).split("\n")
@@ -201,7 +201,7 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
             stamped_lines = [f"[{ts}] {first}" if first else f"[{ts}]"]
 
         # 서브라인은 타임스탬프를 반복하지 않고 11자 공백으로 대체하여
-        # mirror_event_full의 23자 인덴트와 결합 시 총 34자 공백을 완성 (3 tag 이후 시작)
+        # mirror_event_full의 tag 인덴트와 결합, 1행 본문 열에 정렬한다.
         ts_indent = " " * 11
         for sub in raw_lines[1:]:
             stamped_lines.append(f"{ts_indent}{sub}")

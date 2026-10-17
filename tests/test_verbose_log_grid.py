@@ -78,7 +78,7 @@ def test_mirror_event_full_header_token(qapp):
 
 
 def test_mirror_event_full_detail_subline_indentation(qapp):
-    """detail 서브라인은 3 tag 이후(34자) 인덴트."""
+    """detail 서브라인은 3 tag 이후(1행 본문 열) 인덴트."""
     class FakeMain:
         def __init__(self):
             self._full_log_buf = deque(maxlen=100)
@@ -105,13 +105,15 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
     assert "INFRA" not in first_line
     assert "cleaner" not in first_line
 
-    # 서브라인: 34자 (11자 타임스탬프 + 23자 토큰 간격) 공백 인덴트.
-    assert sub_line.startswith(" " * 34)
-    assert sub_line[34:] == "HTTP 500 Internal Error"
+    # 서브라인은 1행 **본문 시작 열**에 정렬한다 (타임스탬프 11자 + 토큰 폭).
+    # 상수 하드코딩 금지 — tag 폭이 바뀌면 정렬이 깨진다.
+    body_col = first_line.index("connection failed")
+    assert sub_line[:body_col].strip() == ""
+    assert sub_line[body_col:] == "HTTP 500 Internal Error"
 
 
 def test_mirror_event_full_multiline_body_preserves_indent(qapp):
-    """[3 tag 인덴트] 본문 개행 시 서브라인은 34자 인덴트에 안착한다."""
+    """[3 tag 인덴트] 본문 개행 시 서브라인은 1행 본문 열에 안착한다."""
     class FakeMain:
         def __init__(self):
             self._full_log_buf = deque(maxlen=100)
@@ -138,12 +140,13 @@ def test_mirror_event_full_multiline_body_preserves_indent(qapp):
     assert (m.group(1), m.group(2), m.group(3)) == ("PIPE", "RUN", "YOUTUBE"), m.groups()
     assert m.group(4) == "fetching manifest", f"토큰 뒤 원문 없음: {lines[0]!r}"
 
-    # 2행, 3행: 34자 공백 인덴트.
+    # 2행, 3행: 1행 본문 시작 열에 정렬 (상수 하드코딩 금지).
+    body_col = lines[0].index("fetching manifest")
     for sub in lines[1:]:
-        assert sub.startswith(" " * 34)
+        assert sub[:body_col].strip() == ""
 
-    assert lines[1][34:] == "chunk 1 payload: ok"
-    assert lines[2][34:] == "chunk 2 payload: done"
+    assert lines[1][body_col:] == "chunk 1 payload: ok"
+    assert lines[2][body_col:] == "chunk 2 payload: done"
 
 
 def test_verbose_log_view_hanging_indent_and_no_horizontal_scroll(qapp):
