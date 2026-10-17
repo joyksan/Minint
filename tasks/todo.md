@@ -247,6 +247,13 @@
 - [x] **죽은 코드 정리**: `TuiTextDocumentLayout` 삭제 (`703765c5`, Y-2c4 이관 후 참조 0). `minint.core.config`→`foundation.config` 경로 정정 (`bdb3e907` — spec/매니페스트 발행 복구).
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
+      - [x] 2026-10-17 1차 5건 — 계약이 낡은 케이스(코드 정본 유지, 테스트만 현행화):
+        `test_member_tick_promotes_and_refreshes_batch`(배치 L3는 집계 pct·speed, `8d3e5859`),
+        `test_batch_bars_render_once_each_in_document`(은퇴 세대 틱 부활금지, `528c5900`),
+        `test_mirror_event_full_*` 2건(서브라인은 하드코딩 34자가 아니라 1행 본문 열 정렬, `24cfaebf`),
+        `test_verify_failure_emits_once_with_detail`(S-3 fail-closed 이후 더미 해시 필요, `1ba6fd6d`),
+        `test_schedule_sets_wait`(U-4 empty 트랙도 `━` — 글리프 아닌 role/pulse 계약, `f9df1a11`),
+        `test_repair_logs_begin_and_retry`(대역을 정식 생성자로 — shiboken 신호 초기화, `89336565`).
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
 - [x] **P-1b 피커 surgical** (후속): `replace_component(..., row_ids=...)` — 행 수 변동 시 클릭 매핑 신선도. `tests/test_multiblock_replace.py`.
 

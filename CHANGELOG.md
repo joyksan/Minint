@@ -37,6 +37,8 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - 세대 슬롯 계약 현행화 (`test_batch_bars_render_once_each_in_document`): 종전엔 fake self로 `_is_retired_slot`의 `_dl_epoch` 판정을 무력화해 은퇴 세대 틱까지 그렸다. 실 `MainWindow._render_concise` 경로로 쏘아 "은퇴 세대는 화면에 닿지 않음(R3 부활금지) · 라이브 세대는 1줄 · reflow 후 불변"을 검증.
 - F12 서브라인 인덴트 계약 정정 (`24cfaebf`): 테스트가 34자를 하드코딩했으나 tag 폭(5+1+5+1+9=21)+3 = 24자이고, 타임스탬프 11자와 합쳐 1행 **본문 열**에 정렬한다. 상수 대신 정렬 불변식을 단언하도록 고쳐 tag 폭 변화에 견디게 했다 (주석 2곳도 정정).
 - verify 실패 단일 발행 픽스처 (`1ba6fd6d`): S-3 fail-closed 도입 후 `expected_sha256=None` 플랜은 verify 분기 전에 `no sha256 source`로 마감돼 테스트가 엉뚱한 detail을 봤다 → 더미 해시를 넣어 실 verify 경로로 진입.
+- 배치 재시도 대기 판정 (`f9df1a11`): 테스트가 L3에서 `─` 글리프를 찾았으나 U-4에서 empty 트랙도 `━`로 통일(형태 1종·색 2종) → 대기는 `_batch_bar`의 `role="warn"` + `pulse_step`으로만 읽힌다. 글리프 단언을 계약 단언으로 교체.
+- AnalyzeWorker 대역 (`89336565`): `__new__`로 초기화를 건너뛰어 shiboken 베이스가 없었고, 수리 경로가 `heal_started.emit()`을 얻은 뒤 "Signal source has been deleted"로 죽었다 → 정식 생성자(`AnalyzeWorker(url, {}, deep=False)`).
 
 ### 2026-10-16 — v4.0.0 : 카드 정책·헤더 정리·미니바 (feat · fix · policy)
 
