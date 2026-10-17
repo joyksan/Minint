@@ -18,7 +18,16 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 #### 문서 (docs)
 
 - `docs/architecture/ui_and_signal_map.md`: TUI 3폭(7/10/15px)·폴백 계약, 모델/뷰(QListView+`LogRowModel`+`LogStore`+`LogJournal`) append-only 현행화, 4줄 카드, U-5 표현 통일 결정 (§1.1-a·§2.1·§2.4·§2.5).
-- `docs/guides/DEVELOPMENT_GUARDRAILS.md`: 106 — 역독(`block.text()` 비교) 금지 승격.
+- `docs/guides/DEVELOPMENT_GUARDRAILS.md`: 106 — 역독(`block.text()` 비교) 금지 승격. 59·71 — 행 기하 소유자를 `LogRowModel`/`RowDelegate`로 갱신.
+
+#### 아키텍처 (refactor)
+
+- control→ui 역참조 3건 역전 (`8bb75a85`): coordinator가 `win` 주입점(`_refresh_task_card`·`_show_info_message`·`_all_targets_have_cards`)을 duck-typing으로 호출. `test_layering` green.
+- `TuiTextDocumentLayout` 삭제 (`703765c5`) — Y-2c4 QListView 이관 후 참조 0 (273줄 + 테스트 231줄).
+
+#### 빌드 (fix)
+
+- `Minint.spec`·`scripts/bump_version.py`가 사라진 `minint.core.config` 대신 `minint.foundation.config`를 참조 — 매니페스트 발행·버전 범프 복구 (`bdb3e907`).
 
 ### 2026-10-16 — v4.0.0 : 카드 정책·헤더 정리·미니바 (feat · fix · policy)
 

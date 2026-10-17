@@ -243,7 +243,8 @@
 
 > 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
 
-- [ ] **레이어 재작업** (설계 후): control→ui·core→infra 역참조 해소 + G/I 분할 연계.
+- [~] **레이어 재작업**: control→ui 역참조 해소 완료 (`8bb75a85` — view 주입점 `_refresh_task_card`/`_show_info_message`/`_all_targets_have_cards`, `test_layering` green). core→infra 잔류 1건 (`cookies.py:57` importlib 지연) — 설계 후.
+- [x] **죽은 코드 정리**: `TuiTextDocumentLayout` 삭제 (`703765c5`, Y-2c4 이관 후 참조 0). `minint.core.config`→`foundation.config` 경로 정정 (`bdb3e907` — spec/매니페스트 발행 복구).
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
