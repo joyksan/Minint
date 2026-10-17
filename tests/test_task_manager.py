@@ -683,7 +683,12 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     tm = TaskManager(max_concurrent=1)
     task = DownloadTask(url=url, task_id="tcard", resolution="1080p60")
     task.state = TaskState.READY
-    tm.add_task(task)
+    # [누수 방지] auto_start=True면 실제 DownloadWorker(QThread)가 떠서
+    # 진짜 yt-dlp 다운로드를 시작한다 — 이 테스트는 게이트 판정만 본다.
+    # 회수되지 않은 워커 스레드가 다음 테스트와 겹치면 워커의 yt-dlp
+    # 플러그인 import 중 GC가 비-메인 스레드에서 돌아 SIGSEGV.
+    tm.add_task(task, auto_start=False)
+    assert tm.running_count == 0  # [누수 가드] 실 DownloadWorker 미기동
     console = ConciseLogConsole()
     seed_task_card(console, task)
     started = []
@@ -716,6 +721,7 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     coord.win = win
     coord.toggle_download()
     assert started == []
+    assert tm.running_count == 0  # [누수 가드] 게이트 통과 경로도 워커 미기동
 
 
 def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch, qapp):
