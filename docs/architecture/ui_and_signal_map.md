@@ -18,6 +18,13 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
   - 1px 글리프 틈새 방지 자간 압축(`AbsoluteSpacing 0.0`)
 - **렌더링 번짐 및 리사이즈 안정화**: `QTextEdit` 덮어쓰기 시 글자 뭉개짐을 유발하는 `WA_OpaquePaintEvent` 플래그를 완전 제거하고, 창 크기 조절 시 연속 `clear()`로 인한 텍스트 증발을 방지하는 60ms 디바운스 리플로우 적용.
 
+### 1.1-a TUI 3폭(3-width) 계약 (D-4, 2026-10-13 실측)
+
+- **폭 계약**: Cascadia Mono 10px 실측 기준 반각 7px · CJK 10px · 이모지 15px. 이 세 값을 폭 계산의 단일 기준으로 둔다.
+- **폴백 순서**: Cascadia Mono → CJK Gothic → Noto Color Emoji(말미 고정). 이모지만 SMP라 앞순위 Gothic이 CJK를 선점하지 않도록 말미에 둔다.
+- **폴백 차단 없음**: 미설치 폰트는 tofu(□)로라도 표시한다. 임의 대체로 폭 계약을 깨는 것보다 낫다.
+- **계산기는 보수적**: `display_width()`(순수) 기준. CJK는 실측 대비 −42px/표본으로 일찍 자르고(안전), 이모지는 +1px/개 오차가 있으나 cols 예산 절단은 안전 측으로 성립한다.
+
 ### 1.2 모노라인 프로그레스 바 (U-4, 22칸 고정폭)
 
 - **글리프 규격** (형태 1종·색 2종):
@@ -52,9 +59,10 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 ### 2.1 `ui/log_console.py` (`ConciseLogConsole`)
 
-- **책임**: TUI 규격에 맞춘 메인 콘솔의 **순수 렌더링 엔진**.
-- **Single-Line In-Place Status**: `findBlockByNumber()`와 `QTextCursor` 기반으로 $O(1)$ 타깃형 제자리 블록 치환 수행 (기존 `reflow()` O(N) 전면 폐기). 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
-- **NoWrap + 발행점 캡 (E-1/E-3)**: `QTextEdit`의 자체 자동 줄바꿈을 끄고(`NoWrap`), 초과분은 발행점 cols 캡이 `…`로 자른다. 렌더 클램프(`_render_clamp`·`_truncate_tail`·`_fit_spans`)는 E-3에서 삭제 — 나머지는 위젯 끝에서 클립된다.
+- **책임**: TUI 규격에 맞춘 메인 콘솔. **렌더 가상화(Y-2c4/Y-5)** 이후 `ConciseLogConsole`은 발행 → `LogStore` ingest 어댑터이고, 실제 행 렌더는 `QListView` + `LogRowModel` + `RowDelegate`가 담당한다.
+- **모델/뷰**: `LogStore`(행 저장소) → `LogRowModel` → `RowDelegate`. `ConciseLogConsole._buffer` 엔트리 링은 live 수술(제자리 컴포넌트 치환)용으로만 유지하고, 행 히스토리는 `LogJournal`(sqlite 페이징·무손실 링)이 보장한다.
+- **append-only + 제자리 갱신 (E-4/D-2)**: 전면 reflow·버퍼 재조판을 폐기했다. `reflow()`/`on_resize()`는 noop(계약 테스트가 모델-신선도 불변식으로 고정), 진행 틱은 `update_row` → `dataChanged` 1행. 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
+- **발행점 캡 (E-1/E-3)**: 초과분은 발행점 cols 캡이 `…`로 자른다. 렌더 클램프(`_render_clamp`·`_truncate_tail`·`_fit_spans`)는 E-3에서 삭제 — 나머지는 위젯 끝에서 클립된다.
   - **카드 우측 고정**: 버튼열 75~100컬럼, L3행 폭 100 (800px 최소 예산). 존재 진실은 `_CardLedger` (E-4'').
   - **[v4.0.0][13]** 타임스탬프는 TUI에서 제거되었다(`TUI_TIMESTAMP_CHARS = 0`). TUI는 지금 이 순간을 보여주는 화면이고, 시각은 F12/로그 파일이 담당한다.
 
@@ -63,6 +71,7 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 - **현재 책임**: 콘솔 버퍼에 포맷 선택 표를 순수 문자열 블록(`component_id="format-picker-table"`)으로 렌더링하고, 키보드/마우스 선택 상태(`video_index`, `audio_index`, `focus_column`)를 관리하며 `format_confirmed(str, str)` / `format_cancelled()` 시그널 계약을 제공한다.
 - **현재 표시 방식**: 위젯(`QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout`)과 픽셀 렌더링(`paintEvent`, `setGeometry`, `raise_`, `show`)을 완전히 제거. `minint.core.media.format_picker_lines()`가 모노스페이스 고정폭 문자열 표를 생성하고, `ConciseLogConsole.replace_component()`로 제자리 치환한다. 선택 lifecycle 로그(F12 전용)는 `raw_log.raw()`로 발행하며 TUI에는 분석 두 줄만 남긴다.
 - **구현 완료**: [`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md)에 따라 Qt layout/list item 조판을 제거하고 앱 소유 문자열 조판(`format_picker_lines()`) + 콘솔 버퍼 생명주기로 전환. 기존 분석 카드의 4컬럼 포매터(`format_clean_stream_spec()`)는 변경하지 않는다.
+- **P-1b (2026-10-17)**: `replace_component(..., row_ids=...)` — 표가 미니 진행바로 행 수 변동을 겪을 때 클릭 매핑(`row_ids`)을 함께 갱신한다. 구 행 매핑이 stale해지면 클릭이 엉뚱한 행을 가리킨다.
 
 ### 2.2 `ui/dialogs/` (패키지)
 
@@ -76,12 +85,23 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 - **ActionBar**: URL 입력창, 실시간 정규식 사전 검증(Soft Warning), 디바운스, 다운로드/분석 액션 트리거 담당.
   (`HeaderBar`는 C-DEAD-UI에서 삭제 — main_window가 헤더를 인라인 구축.)
 
-### 2.4 컨트롤러 분리 (X-2a/b) + 3줄 카드 (U-4)
+### 2.4 컨트롤러 분리 (X-2a/b) + 4줄 카드 (L4)
 
 - **`ui/pick_controller.py` (`PickController`)**: ENTRY/포맷 선택기 로직 네임스페이스. 상태는 win 소유, `MainWindow` 동명 메서드는 얇은 delegate (`download_coord` 선례와 동일).
 - **`ui/enrich_controller.py` (`EnrichController`)**: TXT enrich 워커 수명주기. 동일 패턴.
-- **3줄 카드**: L1 제목 · L2 스펙(+실패/재시도 경고존) · L3 바+지표+우측 고정 버튼 (`» | R | / | L | C | O·E·S | X`). 클릭 zone도 75~100 고정.
+- **4줄 카드 (L4 컷오버, 2026-10-15)**: L1 제목 · L2 스펙(+실패/재시도 경고존) · L3 바·pct·상태어·`[id]` · L4 `>` 선두 버튼 (`> | R | / | L | C | O | X`). 클릭 zone도 75~100 고정. (구 3줄 카드안은 대체됨.)
 - **존재 원장**: `_CardLedger` (`ui/task_card_console.py`) — refresh/finalize/remove 판정이 콘솔 렌더 인덱스가 아니라 원장을 본다.
+
+### 2.5 TUI 표현 통일 결정 (U-5, 2026-10-13)
+
+`tasks/preview/expression_unification.html` census(30: 제안14·요결정9·유지7) 중 결정충돌 4건은 handover 승인으로 **HTML keep을 폐기**하고 아래로 확정했다.
+
+- **B8 (STATUS 신설) 기각**: 상태 열을 새로 만들지 않는다. 본문 `FAILED` 통일, `STATUS FAIL` 유지.
+- **A6 (미니바) 확정**: 배치 진행 10폭 bar-only 열. absorb + 틱(5% 버킷) 구동.
+- **C6 (EXT 폴백) 확정**: 확장자 폴백 규칙 유지.
+- **D8 (에러 flatten)**: HTML-D8(화살표 keep)과 handover-D8(flatten)은 별개 작업으로 양립. flatten은 신규 항목.
+- **B2**: 코드 변경 없음 (본문 FAILED 통일, STATUS FAIL 유지).
+- **[19] 팔레트/폰트**: Tokyo Night 유지 — 역할 이관(B-THEME-ROLES)은 보류, 테마 교체 없음.
 
 ---
 

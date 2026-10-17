@@ -136,8 +136,8 @@
 > 순서: 아래 **통합 그래프** (구 "E-1 → R-M1..M4 → E-2..E-6" 폐기).
 > 전제: 전량 `pytest` 서브셋 (전체 스위트는 OOM) + `ruff` + 800px·와이드 스모크.
 
-- [ ] **E-6** 문서 (수용, 시기만 DOCS와 통합).
-- [ ] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지, 잔존 3곳 명시.
+- [x] **E-6** 문서 (수용, 시기만 DOCS와 통합) — `docs/architecture/ui_and_signal_map.md` §1.1-a(3폭)·§2.1(모델/뷰 append-only) 반영.
+- [x] **§4 역독 가드레일** 원문 승격 (수용): `block.text()` 비교 금지 — 가드레일 106. 잔존 `.text()`는 빈줄·표시 전달뿐(구 신선도 가드 3곳은 Y-3에서 소멸).
 
 ## Phase U — TUI 표현통일 잔여 (handover 계승, 2026-10-13)
 
@@ -149,7 +149,7 @@
 > 환경注: test_analysis_queue 전체·test_pick_lifecycle Qt 4건 묶음 hang
 > (단건 0.3s 통과, 부하 의심) — 한가할 때 재실행.
 
-- [ ] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합.
+- [x] **U-5** 문서: html 결정반영 + [19] changelog → DOCS에 통합 — `docs/architecture/ui_and_signal_map.md` §2.5 (B8/A6/C6/D8·[19] Tokyo Night 유지).
 
 ## Phase P — 핵심 기능 플랜 연계 (v4.0.0)
 
@@ -247,7 +247,7 @@
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
 - [ ] **414건 블랭킷 재검토**: 접촉 시 수정 원칙 유지 + 현황台帳.
-- [ ] **P-1b 피커 surgical** (후속): `replace_component` 멀티블록 제자리 치환.
+- [x] **P-1b 피커 surgical** (후속): `replace_component(..., row_ids=...)` — 행 수 변동 시 클릭 매핑 신선도. `tests/test_multiblock_replace.py`.
 
 ## Phase SEC — 보안 잔류 해소 (2026-10-16, 출처 `tasks/archive/20261016_SECURITY_REAUDIT_REPORT.md` — 종결됨)
 
