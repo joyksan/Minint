@@ -550,9 +550,9 @@ Minint 콘솔은 일반 문서 편집기가 아니라 **텍스트 편집기가 �
 | :--- | :--- | :--- |
 | 글리프를 어떻게 그릴지 | Font (번들·시스템) | 행 높이 결정 금지 |
 | shaping·폴백 | `QTextLayout` | 행 위치 결정 금지 |
-| 행이 어디에 있을지 | `TuiTextDocumentLayout` (`y = row * ROW_H`) | — |
-| 격자·마커·크롬 | QPainter overlay — 레이아웃 산출 geometry만 소비 (자체 계산 금지) | 독자 좌표계·직산식 금지 |
-| 편집·선택·스크롤·클립보드 | `QTextEdit` | geometry 결정 금지 |
+| 행이 어디에 있을지 | `LogRowModel`/`RowDelegate` (`theme.TUI_ROW_H`) | — |
+| 격자·마커·크롬 | QPainter overlay — 뷰모델 산출 geometry만 소비 (자체 계산 금지) | 독자 좌표계·직산식 금지 |
+| 편집·선택·스크롤·클립보드 | `QListView` | geometry 결정 금지 |
 
 ### 12.2 왜 — 실측이 stock 레이아웃의 한계를 확정했다
 
@@ -572,12 +572,12 @@ FixedHeight 14.0·24.0·삽입순서 변형·사후 sweep **전부 동일** (저
 ### 12.4 확장 — 화면 row와 텍스트 line의 분리
 
 TUI의 시각적 단위는 텍스트 line이 아니라 visual row다.
-문서의 QTextBlock·QTextLayout과 화면 row는 1:1 대응할 필요가 없으며, 그 매핑과 geometry는 TuiTextDocumentLayout이 소유한다.
+문서의 QTextBlock·QTextLayout과 화면 row는 1:1 대응할 필요가 없으며, 그 매핑과 geometry는 `LogRowModel`/`RowDelegate`가 소유한다.
 각 visual row는 고유한 y, height 및 수직 배치 정책을 가지며, rowHeight(block)와 같은 정책으로 헤더·항목 등 행별 geometry를 확장할 수 있다.
 gutter·selection rect·hover rect·grid·마커 등 TUI 구성요소는 이 visual-row 좌표계를 공통으로 사용한다.
 blockNumber()는 레이아웃 내부 구현에 활용할 수 있으나 화면 row 식별자의 아키텍처 계약으로 취급하지 않는다.
 따라서 향후 한 문서 block이 여러 visual row를 생성하거나 문서 구조와 화면 구조가 달라져도 텍스트 편집 계층과 TUI 행 기하 계층을 독립적으로 확장할 수 있다.
-거대 텍스트 엔진은 만들지 않으며, 필요한 visual-row 정책만 점진적으로 확장한다 (tasks/active/[v4.0.0][15]tui_row_layout_plan.md LAY-1~4).
+거대 텍스트 엔진은 만들지 않으며, 필요한 visual-row 정책만 점진적으로 확장한다 (tasks/archive/[v4.0.0][15]tui_row_layout_plan.md LAY-1~4 — QTextDocument 경로는 Y-2c4 QListView 이관으로 은퇴).
 
 ### 12.5 허용 — 폴백 잉크 상한은 폰트 선정으로 둔다 (§12.3 개정)
 
