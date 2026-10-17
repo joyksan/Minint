@@ -37,10 +37,10 @@ def zone_rects(text: str, zones, metrics) -> list:
         if e <= s:
             continue
         x0, x1 = cum[s], cum[e]
+        # 좌측 절반만 확장 — 우측 확장은 다음 슬롯/파이프를 삼켜 중심이
+        # 글리프보다 오른쪽으로 밀리는 결함 (retry +5px 실측).
         if s > 0 and text[s - 1] != "|":
             x0 -= adv[s - 1] / 2
-        if e < n and text[e] != "|":
-            x1 += adv[e] / 2
         out.append((action, x0, x1))
     return out
 
