@@ -33,7 +33,8 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
     """
     try:
         replaced = console.replace_component(
-            component_id, "\n".join(lines), line_spans=line_spans)
+            component_id, "\n".join(lines), line_spans=line_spans,
+            row_ids=row_ids)
     except TypeError:
         # 구 콘솔 API — 줄별 spans 없이 교체한다.
         replaced = console.replace_component(component_id, "\n".join(lines))

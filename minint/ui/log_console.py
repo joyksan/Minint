@@ -263,8 +263,14 @@ class ConciseLogConsole:
             return False
 
     def replace_component(self, component_id: str, msg: str, *, is_error: bool = False,
-                          spans=None, line_spans=None) -> bool:
-        """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다."""
+                          spans=None, line_spans=None, row_ids=None) -> bool:
+        """제자리 갱신형 컴포넌트 로그를 새 메시지로 교체한다.
+
+        행 수가 같으면 제자리 update, 다르면 범위 교체 — 동기화는
+        `_sync_rows_for_entry` 단일 출처. row_ids를 갱신하는 이유: 표가
+        행 수 변동(미니 진행바)을 겪으면 구 행 매핑이 stale해져 클릭이
+        엉뚱한 행을 가리킨다.
+        """
         ei = self._entry_index_of_component(component_id)
         if ei is None:
             return False
@@ -275,6 +281,8 @@ class ConciseLogConsole:
             e["spans"] = list(spans)
         if line_spans is not None:
             e["line_spans"] = list(line_spans)
+        if row_ids is not None:
+            e["row_ids"] = list(row_ids)
         self._sync_rows_for_entry(ei)
         return True
 
