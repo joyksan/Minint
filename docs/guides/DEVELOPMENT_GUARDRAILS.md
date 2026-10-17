@@ -42,7 +42,7 @@
 - [ ] 0. **표준 status**: `format_log_line`의 status로 허용되는 값: `OK / READY / RUN / DONE / ABORT / FAIL / END / SKIP / WARN / FETCH`(10종). **비표준 사용 금지**: `MISSING` / `?` / 그 외 표준 외 값 사용 금지. **msg 비어있으면 세로줄 누락됨**: `format_log_line`이 falsy msg를 무시하므로 `None`/`""` 대신 명시적 문자열 사용. (단, `FETCH`는 `_do_check`가 빈 문자열을 직접 넘겨 "Zero Redundancy"로 꼬리 구분자를 생략한다.)
   - **`FETCH` 의미 (v3.12.7 편입)**: "아직 없지만 곧 받는다". 첫 실행의 의존성 부재가 이에 해당하며 **흰색**으로 렌더링된다. `FAIL`(빨강)은 "받아야 했는데 못 받았다"=장애로 남는다.
   - **게이트는 `FETCH`도 차단한다**(`report_deps(False)`). 표기만 중립이고 동작은 `FAIL`과 동일 — 첫 실행에 입력을 열어선 안 된다.
-- [ ] 1. **state 딕셔너리 공유**: `MediaController.state`는 `DownloadWorker`에 참조 그대로 전달됨. 복사 금지.
+- [ ] 1. **state 전달 (v4.0.0 갱신)**: `DownloadWorker`는 `state_dict=None`으로 생성됨 — **참조 공유 없음**, 신호 기반 상태 사용 (`canceled/skip/paused` Signal + `live_session_stats`). 구 "MediaController.state 참조 그대로 전달·복사 금지" 계약은 폐기됨 (신호 기반으로 전환). `state_dict` 파라미터는 호환용으로만 남음.
 - [ ] 2. **단방향 쓰기**: `canceled/skip`는 UI 스레드만 쓰고, 워커는 읽기만. CPython GIL 하에서 원자적.
 - [ ] 3. **시그널만 통보**: 워커 → UI 통보는 절대 state가 아니라 Qt 시그널로만. 시그널 emit은 스레드 안전(QueuedConnection).
 - [ ] 4. **UI 위젯 직접 조작 금지**: 워커에서 UI 위젯 직접 조작 절대 금지. 반드시 시그널을 통해 View에 요청.
