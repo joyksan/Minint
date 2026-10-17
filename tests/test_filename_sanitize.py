@@ -1,9 +1,9 @@
 """S-1 파일명 살균 — 외부 메타데이터 경로 탈출 차단."""
 from minint.pipeline.target_downloader.naming import (
-    _chzzk_filename,
     playlist_folder_name,
     sanitize_path_part,
 )
+from minint.sites.chzzk_downloader import _chzzk_filename
 
 
 def test_traversal_neutralized():
@@ -41,7 +41,7 @@ def test_live_template_fields_sanitized():
 
 
 def test_chzzk_date_sanitized():
-    from minint.pipeline.target_downloader.naming import _chzzk_filename
+    from minint.sites.chzzk_downloader import _chzzk_filename
 
     name = _chzzk_filename(
         {"title": "t", "video_no": "1", "channel_name": "c",
