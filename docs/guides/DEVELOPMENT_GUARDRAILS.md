@@ -117,7 +117,7 @@
 
     **GitHub `digest` 필드는 신뢰하지 않는다** — 릴레이가 채우는 관찰 정보이며,
     공식 체크섬 파일(`SHA2-256SUMS` / `checksums.sha256`)만 단일 진실로 쓴다.
-- [ ] 28. **FFmpeg 동적 수급 계약과 아키텍처 매핑 (v3.8.4)**: `components.py`의 FFmpeg 수급은 공급자 API를 매 트랜잭션 재해석한다 — 버전·URL을 하드코딩하지 않음.
+- [ ] 28. **FFmpeg 동적 수급 계약과 아키텍처 매핑 (v3.8.4)**: `components_registry.py`의 FFmpeg 수급은 공급자 API를 매 트랜잭션 재해석한다 — 버전·URL을 하드코딩하지 않음.
 
     | 항목 | 계약 |
     | --- | --- |
@@ -201,7 +201,7 @@
   - [왜 — 실측] 종전 구조는 `Signal(str)` → 뷰의 `_needs_pot_retry(err_msg)`가 문자열을 다시 읽어 POT 재시도 여부를 정했다. 쿠키 팝업도 `"members-only" in err_msg`로 판단했다. 즉 **발행자가 문자로 뜻을 표현하고 소비자가 재해석**했고, 문구가 바뀌면 판정이 조용히 깨졌다.
   - [해결 — SRP] `core/diagnostics/error_log_handler.py` 신설. 그 모듈의 책임은 세 가지뿐이다: ① `ErrorCode` taxonomy ② 예외 원문 → 코드 매핑(`classify`) ③ 코드 → TUI 1줄(`AnalysisError.summary`). 포맷·버스·F12 저장은 그 모듈의 일이 아니다.
   - [TUI/F12 분리] TUI는 `'<원인> → <조치>'` 한 줄(≤55자), 원문은 `to_tui=False`로 F12에 전량 보존(§3-47). 실측: HTTP 404 줄이 **111자 → 62자**로 줄었다.
-  - [금지] `err_msg`/`ex_str`에 마커를 `in`으로 찾는 판정. `components.py`의 바이너리 판정(`if "gpl" not in low`)처럼 **입력 데이터**를 다루는 것은 범위 밖이나, **로그 출력을 읽어 행동을 정하는 것**은 금지다.
+  - [금지] `err_msg`/`ex_str`에 마커를 `in`으로 찾는 판정. `components_registry.py`의 바이너리 판정(`if "gpl" not in low`)처럼 **입력 데이터**를 다루는 것은 범위 밖이나, **로그 출력을 읽어 행동을 정하는 것**은 금지다.
   - [회귀 방지] `test_error_codes_cover_observed_failures` / `test_classify_keeps_original_for_f12` / `test_cookie_popup_covers_membership_and_age`(문자열 마커가 코드에 없음을 단언)가 고정한다.
 - [ ] 50. **취소 상태 live 공유 (2026-10-07 실측)**: `DownloadWorker.state` property는 매번 새 dict를 반환하지 않는다. `_live_state` 단일 객체를 공유하고 `_on_canceled`/`_on_skip`이 그 객체를 직접 갱신한다. ctx는 그 참조를 든다 — 스냅샷이면 hook 틱이 취소를 영원히 못 본다 (ESC 무반응 실측).
 - [ ] 51. **배치 분모 누적합 (2026-10-07 실측)**: `_done_base`에 완료 파일 total을 누적하고 매 틱 `(base+done)/(base+total)`로 합산한다. total 미상 시 직전값 동결, 결과는 `max(pct, _last_pct)` 클램프. 스위치 1틱만 합산하고 이후 per-file로 돌아가는 회귀 금지 (98~99% 동결 실측).
