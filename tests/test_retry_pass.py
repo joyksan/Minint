@@ -146,13 +146,17 @@ class TestAutoRepass:
         batch, m1, m2 = self._failed_batch(win, qapp)
         coord = win.download_coord
         scheduled = coord._schedule_retry_waits([m1, m2])
-        from minint.ui.task_card_batch import render_batch_card
+        from minint.ui.task_card_batch import _batch_bar
+
         assert scheduled == {batch.batch_id}
         assert batch.retry_wait_until > 0
         # [U-4c3] 배치 대기는 warn 펄스로만 — 카운트다운 텍스트 없음.
         assert "retry in" not in "\n".join(win.console.text_lines())
-        assert "─" in render_batch_card(
-            batch, [m1, m2])[2]
+        # [U-4] empty 트랙도 '━' (형태 1종·색 2종) — 대기는 글리프가 아니라
+        # role("warn") + pulse_step(남은 초)으로만 말한다.
+        _frac, _role, _head, _pulse = _batch_bar(batch, [m1, m2])
+        assert _role == "warn", (_role, _pulse)
+        assert _pulse is not None, (_role, _pulse)
 
     def test_terminal_code_not_scheduled(self, win, qapp) -> None:
         batch, m1, m2 = self._failed_batch(win, qapp)
