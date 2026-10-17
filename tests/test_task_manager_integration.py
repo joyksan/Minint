@@ -545,9 +545,13 @@ class TestBatchStartAndFinish:
         assert ret is None
         assert tasks[1].state == TaskState.DOWNLOADING
         assert tasks[1].progress_pct == 32.0
-        # [U-4c3] 배치 pct 텍스트 없음 — 진행 중 헤드(╸)와 16% 채움으로 확인.
+        # [A6] 배치 L3는 pct·speed를 낸다 — 단 멤버 pct가 아니라 **배치 집계**다.
+        # 멤버(32%)가 아니라 전체(1/2 → 16%)가 보여야 멤버 교체 시 바가 후퇴하지
+        # 않는다(bar-only는 entry picker 미니바의 규칙이지 배치 L3가 아니다).
         _doc = "\n".join(win.console.text_lines())
-        assert "╸" in _doc and "16%" not in _doc
+        assert "╸" in _doc, _doc
+        assert "16%" in _doc, _doc
+        assert "32%" not in _doc, _doc
 
 
 class TestBatchActionDispatch:
