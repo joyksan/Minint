@@ -243,7 +243,7 @@
 
 > 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
 
-- [~] **레이어 재작업**: control→ui 역참조 해소 완료 (`8bb75a85` — view 주입점 `_refresh_task_card`/`_show_info_message`/`_all_targets_have_cards`, `test_layering` green). core→infra 잔류 1건 (`cookies.py:57` importlib 지연) — 설계 후.
+- [x] **레이어 재작업**: control→ui 역참조 해소 (`8bb75a85` — view 주입점 `_refresh_task_card`/`_show_info_message`/`_all_targets_have_cards`). core→infra 역참조 해소 (`9fc33b55` — `cookies.py`→`infra/ytdlp/cookies.py`). `test_layering`이 control→ui·core→infra/ui 역참조 0을 강제.
 - [x] **죽은 코드 정리**: `TuiTextDocumentLayout` 삭제 (`703765c5`, Y-2c4 이관 후 참조 0). `minint.core.config`→`foundation.config` 경로 정정 (`bdb3e907` — spec/매니페스트 발행 복구).
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
@@ -384,7 +384,7 @@ uv run ruff check minint/ scripts/ tests/
 
  1. **정규식 일괄 변환 함정** (sub_self keep-set 누락): 도입한 `self._coord`를
     후속 패턴이 재변환해 `self._coord._coord` 20건. 변환 후 `self\._` 잔류 grep 필수.
-| 21 | cookies.py core→infra 잔류 | 유보 (유일 잔존) | 체인: pipeline→chzzk_client.analyze_*→*headers→get_browser_cookies→importlib(infra). 주입 시 3계층 API 변경 6+곳 vs lazy 1줄 무해 동작. ui/foundation 이관 모두 방향 악화·위반 이동. 후속 요구: chzzk 인증 다음 수술 시 provider 주입 (analyze**→_headers→cookies). S-4와 무관 별도 경로. |
+| 21 | cookies.py core→infra 잔류 | 해소 (2026-10-17) | `minint/infra/ytdlp/cookies.py`로 이관 — 실행 계층(L2)이 소유. 유보 시 안(주입 시 3계층 6+곳 / ui·foundation 이관)보다 작은 diff로 위반 소거. 재발 차단: `tests/test_layering.py::test_core_is_pure`. |
 
  2. **C-10 triage 분기점**: 행위 전환이 답이 아닌 경우 — import-ban·spec·배치·paint·배선은
     정적 게이트로 유지 (실행 단언 불가·불필요). 무음 pass 54건은 teardown 정석으로 유지.
