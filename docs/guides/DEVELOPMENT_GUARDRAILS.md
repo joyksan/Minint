@@ -221,7 +221,7 @@
 - [ ] 64. **진행바는 타겟별 + 비행 중 99.9 + finished 100 (2026-10-09)**: 타겟 전환에 0 리셋 (배치 누적 폐기 — 배치는 결과줄 몫), 타겟 내 단조, 분모 불명 동결 + 99.9 상한 (가짜 100 방지), 100은 finished 확정 틱이 찍는다. 바줄 제목 + 파일 전환 즉시 0 리셋 (전 파일 100 dwell 제거).
 - [ ] 65. **작업당 에러 표면 1개 + 방출점 전수 통일 (2026-10-09)**: 개별 ERROR·실패 요약은 F12로, 결론 1줄(`batch finished … → retry (F12)`)이 유일 표면. 모든 방출점은 `emit_error_standard(원인, 원문)` — 원문은 detail 보존, TUI는 원인→액션만. F-string 원문 덤프(`f"... error: {e}"`) 금지.
 - [ ] 66. **틱은 1블록만 고친다, reflow는 폴백 (2026-10-09 실측 S1)**: 4000줄 버퍼에서 틱당 reflow는 242ms(10Hz면 코어 24%) — 선형이라 세션이 길수록 악화된다. 진행줄은 userData component_id로 블록을 찾아 1블록만 재렌더한다. 렌더 함수는 reflow와 공유(`_render_entry`) — 두 경로가 어긋나는 순간 BUG-22류가 부활하므로 별도 렌더 금지. 개행 msg·미발견·예외는 reflow 폴백 + 블록수 tripwire.
-- [ ] 67. **버퍼 인덱스는 추방·필터 때 동반 수리한다 (2026-10-09 실측 S1)**: `deque(maxlen)` 추방과 슬롯 제거 필터는 저장된 진행줄 인덱스를 전부 어긋나게 한다 — 틱이 엉뚱한 항목을 덮쓴다. 추가 1곳(`_buffer_push`)·제거 2곳(close/remove 재주사)에서만 손대고, 어긋남을 가정해 miss 시 재주사로 치유한다. 인덱스를 3곳 이상에서 갱신하면 BUG-23류 복사본truth가 된다.
+- [ ] 67. **버퍼 인덱스는 추방·필터 때 동반 수리한다 (2026-10-09 실측 S1, 2026-10-18 갱신)**: `deque(maxlen)` 추방과 슬롯 제거 필터는 저장된 진행줄 인덱스를 전부 어긋나게 한다 — 틱이 엉뚱한 항목을 덮쓴다. 추가는 `_record_entry()`(push) 1곳, 재주사는 rebuild 3곳(`log_console.py:499/543/560`)에서만 손대고, 어긋남을 가정해 miss 시 재주사로 치유한다. 인덱스를 3곳 이상에서 갱신하면 BUG-23류 복사본truth가 된다. (구 `_buffer_push`/`_strip_tail_padding` 명칭은 리팩토링으로 사라짐 — 계약은 `test_task_separator.py`가 고정.)
 - [ ] 68. **좀비는 침묵한다 (2026-10-09 실측)**: 취소된 워커의 비행 중 완료분은 발행 금지 — `report()` 진입부 가드 + 시작 전 취소면 `(0/N)`도 금지. 늦은 틱이 새 세션 줄에 끼면 상태 블록 bookkeeping이 옛 위치에 고착된다 (연타 취소→재입력 재현). heartbeat 침묵도 동일 — 좀비가 새 세션 워치독을 연장하면 오탐을 막을 수 없다.
 - [ ] 69. **audio_only는 추출 후처리로 완성된다 (2026-10-09 실측)**: `bestaudio` 선택만으로는 원본(webm/opus)이 그대로 떨어진다. `FFmpegExtractAudio`를 컨테이너 선택과 연동한다 (mp3·m4a 변환, webm 원본 유지, 구 값은 mp3 폴백). UI 약속("extract MP3")과 후처리 분기는 같은 커밋에서 — 약속만 있고 분기가 없는 상태가 실측 결함이었다.
 - [ ] 70. **작업 블록 브랜드 1회 (2026-10-09 실측)**: 하나의 작업은 브랜드 태그를 한 번만 낸다. opener(분석 타이틀·▪ 배치줄)가 브랜드를 맡고 스펙·진행·경고·결론 후속줄은 `is_continuation=True` 선언으로 TAG를 비운다. 렌더러가 이전 줄을 읽어 묶는 추론 금지 (§12-48) — 판정은 발행자가 한다. F12/파일 토큰은 유지.
@@ -231,16 +231,13 @@
   - [구 경로] `TuiTextDocumentLayout`(Y-2c4에서 삭제)은 블록 `textOption`에 NoWrap을 직접 박아 줄 나눔을 막았다. 모델/뷰 이관 후에는 이 문제가 구조적으로 사라진다 — 위젯이 텍스트를 wrap하지 않는다.
   - 넘침분 표시는 뷰의 일이 아니다 — 초과분은 발행점 캡(E-1)이 자르고, 나머지는 위젯 끝에서 클립되며, F12/파일이 원문을 보존한다.
   - [회귀 방지] `tests/test_log_row_view.py`(delegate `sizeHint` 높이 == `TUI_ROW_H`, paint 스모크).
-- [ ] 72. **버퍼 구분자와 화면 개행 플래그 동기화 불변식 (2026-10-10 실측)**:
+- [ ] 72. **버퍼 구분자와 화면 개행 플래그 동기화 불변식 (2026-10-10 실측, 2026-10-18 갱신)**:
   - **증상**: 분석 도중 취소(ESC 또는 URL 입력창 초기화/수정) 후 다시 URL을 입력해 분석을 시작하면 직전 작업과 새 분석 결과 사이의 공백 개행(1줄)이 사라지고, Start 버튼을 누르거나 창 리사이즈 등으로 `reflow()`가 돌면 개행이 뒤늦게 되살아남 (실측: `SYS RUN MAIN Environment ready` 바로 아래에 `CHZZK [한동숙]`이 공백 없이 붙음).
-  - **원인 (버퍼 SSOT와 뷰 플래그 불일치)**:
-    1. 분석 취소 시 미완료 상태 줄(`analyzing...`, `is_status: True`)이 걷히며(`clear_status_line` 또는 `drop_trailing_failures`) 버퍼(`_buffer`) 꼬리에 미소비된 구분자(`is_separator: True`)가 고아로 남음.
-    2. 재분석 시 `add_task_separator()`는 버퍼 끝이 이미 구분자이므로 중복 삽입을 막기 위해 조기 반환(`return`)했으나, 이때 **다음 새 줄이 큐 경계 개행을 보존하도록 알리는 `_pending_blank = True` 플래그를 켜지 않음**.
-    3. 직후 새 분석 로그(`analyzing...`)가 `append()`될 때, `keep_blank = False`이므로 `_strip_tail_padding(keep_one=False)`가 문서 끝의 구분자 공백 블록까지 전부 여백으로 간주하고 지워버려 이전 작업 바로 아래에 붙임.
-    4. 반면 버퍼(`_buffer`)에는 `is_separator: True`가 온전히 보존되어 있었으므로, Start 클릭(새 진행 슬롯 렌더)이나 리사이즈 등으로 `reflow()`가 호출되면 버퍼를 읽어 문서를 처음부터 재구성하면서 공백 개행이 뒤늦게 나타남.
+  - **원인 (버퍼 SSOT와 뷰 플래그 불일치)**: 취소 시 미완료 상태 줄이 걷히며 버퍼 꼬리에 미소비된 구분자(`is_separator: True`)가 고아로 남고, 재분석 시 `add_concise_task_separator()`가 중복 삽입을 막기 위해 조기 반환하면서 후속 개행 보존 플래그를 켜지 않음 → `append()`가 문서 끝의 구분자 공백 블록까지 전부 여백으로 간주하고 지워버림. 버퍼에는 구분자가 온전히 남아 있어 `reflow()` 시 뒤늦게 개행이 나타남.
+    - [구현 갱신] 구 구현의 `_pending_blank`/`keep_blank`/`_strip_tail_padding`/`TAIL_PADDING_BLOCKS` 명칭은 리팩토링으로 사라짐. 현행 구현은 `add_concise_task_separator()` + `_record_entry()` + rebuild 3곳(`log_console.py:499/543/560`)이며, 계약은 `tests/test_task_separator.py`(38 passed)가 고정.
   - **불변식 및 해결 규칙**:
-    1. `add_task_separator()`는 버퍼 끝이 이미 구분자인 경우 버퍼 중복 추가는 건너뛰되, **반드시 `self._pending_blank = True`를 활성화**하여 후속 `append()`가 개행 1줄을 보존(`keep_one=True`)하도록 보장한다.
-    2. `reflow()` 완료 시점 및 `clear_status_line()` / `remove_last_blocks()` 직후에도 버퍼 끝이 구분자라면 `_pending_blank = True`를 유지하여 동기 렌더와 비동기 리플로우의 상태를 완전 동기화한다.
+    1. `add_concise_task_separator()`는 버퍼 끝이 이미 구분자인 경우 버퍼 중복 추가는 건너뛰되, **반드시 후속 `append()`가 개행 1줄을 보존**하도록 보장한다.
+    2. `reflow()` 완료 시점 및 `clear_status_line()` / `remove_last_blocks()` 직후에도 버퍼 끝이 구분자라면 동기 렌더와 비동기 리플로우의 상태를 완전 동기화한다.
     3. `_esc_action`에서 `AppState.ANALYZING` 상태일 때 워커 중단뿐 아니라 `console.clear_status_line()` 및 `update_ui_state()`를 즉시 호출하여 콘솔의 잔류 진행 줄과 UI 상태를 깔끔하게 정리한다.
   - [회귀 방지] `tests/test_task_separator.py` (`test_cancel_and_reanalysis_preserves_separator`, `test_drop_trailing_failures_then_reanalysis_preserves_separator`, `test_multiple_cancels_leave_single_separator`, `test_reflow_between_separator_and_append_preserves_blank`).
 - [ ] 73. **미분석/취소 URL Start 체이닝 및 분석 데이터 격리 (2026-10-10 실측)**:
