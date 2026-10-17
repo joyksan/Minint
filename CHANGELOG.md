@@ -34,6 +34,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - core→infra 역참조 소거 (`9fc33b55`): `minint/core/cookies.py` → `minint/infra/ytdlp/cookies.py`. 실행(yt-dlp)은 L2가 소유 — 유보안(주입 6+곳 변경)보다 작은 diff. `test_layering::test_core_is_pure`로 재발 차단.
 - 배치 L3 계약 정정 (`8d3e5859`): L3는 배치 **집계** pct·speed를 낸다 (bar-only는 entry picker 미니바 규칙) — 테스트를 코드에 맞춤.
 - 테스트 누수 제거 (`ea87b0e8`): `test_toggle_skips_download_for_carded_targets`가 `add_task` 기본 `auto_start=True`로 **실 DownloadWorker**를 띄워 회수되지 않고 남았다 → 다음 테스트 중 워커 스레드의 yt-dlp 플러그인 import에서 GC가 돌아 SIGSEGV(exit 139). `auto_start=False` + `running_count==0` 가드. 16회 연속 clean.
+- 세대 슬롯 계약 현행화 (`test_batch_bars_render_once_each_in_document`): 종전엔 fake self로 `_is_retired_slot`의 `_dl_epoch` 판정을 무력화해 은퇴 세대 틱까지 그렸다. 실 `MainWindow._render_concise` 경로로 쏘아 "은퇴 세대는 화면에 닿지 않음(R3 부활금지) · 라이브 세대는 1줄 · reflow 후 불변"을 검증.
 
 ### 2026-10-16 — v4.0.0 : 카드 정책·헤더 정리·미니바 (feat · fix · policy)
 

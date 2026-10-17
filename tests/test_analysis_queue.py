@@ -186,17 +186,23 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
 
 
 def test_batch_bars_render_once_each_in_document(qapp):
-    """문서 동기화 — 버퍼만 맞고 화면이 어긋나면 소용없다 (실측).
+    """세대 슬롯 — 라이브 세대 틱만 화면에 1번, 은퇴 세대 틱은 부활 금지.
 
-    세대 ID별 고유 문구 틱을 쏘고 화면 텍스트에 각각 정확히 1번씩
-    보이는지 본다. resize(reflow)가 줄을 되살리거나 삼키면 실패한다.
+    문서 동기화 — 버퍼만 맞고 화면이 어긋나면 소용없다 (실측).
+    `_start_download` 2회로 세대가 갈린 뒤(구 `dl_progress` 은퇴,
+    `dl_progress#1` 라이브) 각 틱을 **실 MainWindow 경로**로 쏜다.
+    resize(reflow)가 줄을 되살리거나 삼키면 실패한다.
+
+    [왜 실 경로인가] 종전엔 `SimpleNamespace(console=...)`을 self로 넘겨
+    `_is_retired_slot`이 `self._dl_epoch`을 0으로 읽게 만들어 은퇴 판정을
+    무력화했다. 그래서 은퇴한 세대의 틱까지 그려져 세대 순서 계약이 깨졌다.
+    프로덕션에 "은퇴 세대 틱 반영" 경로는 없다 (R3 부활금지).
     """
     from PySide6.QtTest import QTest
 
     import minint.ui.main_window as main_module
     from minint.foundation.diagnostics import raw_log_handler as raw_mod
     from minint.foundation.diagnostics.log_event import LogEvent
-    from minint.ui import log_mirror as lm
 
     def _bars(win):
         raw_mod.flush(timeout=2.0)
@@ -205,12 +211,9 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 if (e.get("component_id") or "").startswith("dl_progress")]
 
     def _tick(win, cid, msg):
-        lm.render_concise(
-            SimpleNamespace(console=win.console),
+        win._render_concise(
             LogEvent(stage="DL", status="RUN", scope="YT", msg=msg,
-                     component_id=cid, is_progress=True),
-            False,
-        )
+                     component_id=cid, is_progress=True))
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -223,19 +226,30 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 bars = _bars(win)
                 assert [b.get("component_id") for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
-                _tick(win, "dl_progress", "AAA-marker-1")
-                _tick(win, "dl_progress#1", "BBB-marker-2")
+                assert win._dl_epoch == 1, win._dl_epoch  # 2세대 = 구 세대 은퇴
+                rows_before = win.console.store.model.rowCount()
+
+                # 은퇴 세대(구 `dl_progress`) 틱 — 화면에 닿지 않는다.
+                _tick(win, "dl_progress", "RETIRED-marker")
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(200)
                 text = "\n".join(win.console.text_lines())
-                assert text.count("AAA-marker-1") == 1, text
-                assert text.count("BBB-marker-2") == 1, text
-                assert text.index("AAA-marker-1") < text.index("BBB-marker-2")
+                assert "RETIRED-marker" not in text, text
+                assert win.console.store.model.rowCount() == rows_before, text
+
+                # 라이브 세대(`dl_progress#1`) 틱 — 정확히 1줄.
+                _tick(win, "dl_progress#1", "LIVE-marker")
+                raw_mod.flush(timeout=2.0)
+                QTest.qWait(200)
+                text = "\n".join(win.console.text_lines())
+                assert text.count("LIVE-marker") == 1, text
+                assert "RETIRED-marker" not in text, text
+
                 # reflow(창 조절) 후에도 개수가 그대로여야 한다.
                 win.console.reflow()
                 text2 = "\n".join(win.console.text_lines())
-                assert text2.count("AAA-marker-1") == 1, text2
-                assert text2.count("BBB-marker-2") == 1, text2
+                assert text2.count("LIVE-marker") == 1, text2
+                assert "RETIRED-marker" not in text2, text2
         finally:
             win.hide()
             win.deleteLater()
