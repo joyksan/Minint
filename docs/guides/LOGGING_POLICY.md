@@ -195,7 +195,7 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 <BOUNCE_GAUGE> · <SPEED> · <MSG>
 ```
 
-- **SSOT 함수**: `minint.core.diagnostics.log_emitter_service.make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str`
+- **SSOT 함수**: `minint.foundation.diagnostics.log_emitter_service.make_bouncing_bar(step: int, width: int = 16, block_size: int = 4) -> str`
 - **글리프 규격**:
   - Track `─` (U+2500) 위를 4블록 펄스 헤드 `━` (U+2501)가 왕복(Bounce) 이동.
   - 고정 폭: 16블록 (`span = width - block_size = 12`, 왕복 주기 24틱).

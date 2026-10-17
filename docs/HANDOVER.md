@@ -3,7 +3,7 @@
 > 이 문서는 Minint 프로젝트의 전체 구조를 조망하고 필요한 공식 문서로 안내하는 **통합 지도(Index Map)**입니다.  
 > v4.0.0 아키텍처 개편에 따라 각 도메인별 세부 명세와 정책은 단일 책임 원칙(SRP)에 의해 `docs/` 하위 전문 문서로 분할 관리됩니다.
 
-- **버전**: `v4.0.0` (기준선: 2026-10-05, `1084 passed, 19 skipped, 1 warning`)
+- **버전**: `v4.0.0` (기준선: 2026-10-18, split-run · OOM 환경으로 전량 실행 불가 — `a–c 484p / d–f+s 697p / g–i 67p / l* 110p / m–o 106p / q–z 755p / t–v 456p` 합산, ruff clean(touched files; pre-existing I001 잔존))
 - **스택**: Python 3.12.14 (`.python-version` 고정) + PySide6 + yt-dlp + streamlink + FFmpeg + Node.js 22+
 - **진입점**: `main.py` (`uv run python main.py`)
 - **빌드**: PyInstaller (`Minint.spec`)
