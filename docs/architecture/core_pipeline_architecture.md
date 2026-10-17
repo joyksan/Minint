@@ -133,7 +133,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `sites/` | 사이트 플러그인 | M1~M6 유일 지식 보유처 (표 §1 참조) |
 | `media/` | 미디어 추상화 | M3~M5 kinds·variant·container·fetch |
 
-### 2.5 코어 도메인 계층 (`minint/core/`, 22개 모듈)
+### 2.5 코어 도메인 계층 (`minint/core/`, 11개 모듈)
 
 | 모듈 경로 | 주요 클래스/함수 | 책임 및 역할 |
 | --- | --- | --- |
@@ -144,6 +144,10 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/media.py` | `MediaFormat`, `FormatSelector` | 비디오/오디오 코덱 랭킹 및 포맷 품질 판정 |
 | `core/batch_query.py` | 배치 데이터 조회 | ui→core 이관 순수 함수 (X-1b) |
 | `core/media_library.py` | `MediaRecord`, `load_library` | 다운로드 아카이브 라이브러리 스키마 및 원자적 영속화 (`library.json` SSOT) |
+| `core/download_archive.py` | `DownloadArchive` | 완료 ID 영속 아카이브 (sqlite 무제한, 안1) |
+| `core/media_tables.py` | `format_picker_lines`, `format_analysis_card` | 포맷/ENTRY 선택 표 순수 문자열 조판 (R-8) |
+| `core/task_model.py` | `DownloadTask`, `TaskState` | 개별 다운로드 태스크 도메인 모델·상태 |
+| `core/url_normalizer.py` | `normalize_target_url` | URL 정규화 및 플레이리스트 의도 해소 순수 함수 |
 | `core/chzzk_client.py` | — | M2b-2 이전 → `sites/chzzk_api.py` |
 | `core/site_detector.py` | — | W-16 이전 → `foundation/site_detector.py` |
 | `core/content_type.py` | `detect_content_type` | VOD / 클립 / 라이브 / 재생목록 콘텐츠 종류 식별 |
