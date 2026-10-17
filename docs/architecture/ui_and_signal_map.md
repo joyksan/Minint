@@ -70,7 +70,7 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 - **현재 책임**: 콘솔 버퍼에 포맷 선택 표를 순수 문자열 블록(`component_id="format-picker-table"`)으로 렌더링하고, 키보드/마우스 선택 상태(`video_index`, `audio_index`, `focus_column`)를 관리하며 `format_confirmed(str, str)` / `format_cancelled()` 시그널 계약을 제공한다.
 - **현재 표시 방식**: 위젯(`QListWidget`, `QLabel`, `QFrame`, `QVBoxLayout`, `QHBoxLayout`)과 픽셀 렌더링(`paintEvent`, `setGeometry`, `raise_`, `show`)을 완전히 제거. `minint.core.media.format_picker_lines()`가 모노스페이스 고정폭 문자열 표를 생성하고, `ConciseLogConsole.replace_component()`로 제자리 치환한다. 선택 lifecycle 로그(F12 전용)는 `raw_log.raw()`로 발행하며 TUI에는 분석 두 줄만 남긴다.
-- **구현 완료**: [`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md)에 따라 Qt layout/list item 조판을 제거하고 앱 소유 문자열 조판(`format_picker_lines()`) + 콘솔 버퍼 생명주기로 전환. 기존 분석 카드의 4컬럼 포매터(`format_clean_stream_spec()`)는 변경하지 않는다.
+- **구현 완료**: [`[v4.0.0][12] 픽셀 렌더링 포맷 선택기 플랜`](../../tasks/active/[v4.0.0][12]pixel_rendered_format_picker_plan.md)에 따라 Qt layout/list item 조판을 제거하고 앱 소유 문자열 조판(`format_picker_lines()`) + 콘솔 버퍼 생명주기로 전환. 기존 분석 카드의 4컬럼 포매터(`format_analysis_card()`)는 변경하지 않는다.
 - **P-1b (2026-10-17)**: `replace_component(..., row_ids=...)` — 표가 미니 진행바로 행 수 변동을 겪을 때 클릭 매핑(`row_ids`)을 함께 갱신한다. 구 행 매핑이 stale해지면 클릭이 엉뚱한 행을 가리킨다.
 
 ### 2.2 `ui/dialogs/` (패키지)

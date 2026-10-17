@@ -245,7 +245,7 @@ F12 : [HH:MM:SS] STAGE STATUS SCOPE   MSG
 
 - 분석 진행 중 1행: `ANAL │ RUN │ <PLAT> │ analyzing...` 단일 문구 유지.
 - 2행 스펙 줄 조판 원칙: 비디오/오디오 스트림 태그(`[399 AV1 311k]`, `[251-0 OPUS 129k]`)는
-  UI 렌더러가 정규식으로 코덱 번호를 판별하지 않으며, `format_clean_stream_spec()` 단계에서
+  UI 렌더러가 정규식으로 코덱 번호를 판별하지 않으며, `format_analysis_card()` 단계에서
   포맷 ID와 일반 텍스트가 분리된 토큰 튜플(`spans`)로 발행된다. 렌더러는 역할 매핑만 수행한다.
 - 수동 포맷 선택 모드(`pick_format=True`) 활성화 시에도 TUI 콘솔 버퍼에 텍스트를 덤프하지 않으며, **Qt 네이티브 픽셀 오버레이(`FormatPickerOverlay`)**가 독립 위젯으로 렌더링된다. 선택 확정 시 2행의 스펙만 실시간 갱신되어 콘솔 텍스트 오염을 0%로 유지한다.
 
