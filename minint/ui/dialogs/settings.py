@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from minint.foundation import config
-from minint.core.cookies import get_browser_cookies
+from minint.infra.ytdlp.cookies import get_browser_cookies
 from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
 from minint.ui.dialogs.custom_combo import (

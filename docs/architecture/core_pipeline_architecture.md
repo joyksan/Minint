@@ -51,7 +51,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 ### 1.1 계층별 단방향 의존성 규칙 (W-16 foundation 승격 반영)
 
 - **상위 → 하위 단방향 참조**: UI → Control → Workers → Pipeline → Core → Infra → Foundation 순서로만 의존성이 흘러야 함. Foundation은 전 계층이 하향 참조한다.
-- **Core 계층의 순수성**: `core/`는 비즈니스 로직의 중심으로, `infra/`나 `ui/` 등 하위/구현 세부 계층을 런타임에 역참조하지 않음 (`cookies.py` lazy 1건 잔류 — chzzk 체인).
+- **Core 계층의 순수성**: `core/`는 비즈니스 로직의 중심으로, `infra/`나 `ui/` 등 하위/구현 세부 계층을 런타임에 역참조하지 않음 (2026-10-17: `cookies.py` → `infra/ytdlp/` 이관으로 lazy 1건까지 소거 — `tests/test_layering.py`가 역참조 0을 강제).
 - **Infra → UI 역참조 0건**: 시스템 프로비저닝이나 외부 툴 연동 계층이 UI 위젯이나 렌더러를 직접 참조하는 결함은 차단됨 (`foundation/diagnostics/progress_bar.py`로 뷰 비의존 격리).
 - **Loose Coupling (EventBus)**: 전역 상태 전달 및 모듈 간 통신은 `core/event_bus.py`의 13종 도메인 이벤트를 매개로 수행하여 결합도를 최소화함.
 
@@ -145,7 +145,6 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `core/batch_query.py` | 배치 데이터 조회 | ui→core 이관 순수 함수 (X-1b) |
 | `core/media_library.py` | `MediaRecord`, `load_library` | 다운로드 아카이브 라이브러리 스키마 및 원자적 영속화 (`library.json` SSOT) |
 | `core/chzzk_client.py` | — | M2b-2 이전 → `sites/chzzk_api.py` |
-| `core/cookies.py` | `extract_browser_cookies` | OS 브라우저 쿠키 추출 및 Netscape 포맷 변환 |
 | `core/site_detector.py` | — | W-16 이전 → `foundation/site_detector.py` |
 | `core/content_type.py` | `detect_content_type` | VOD / 클립 / 라이브 / 재생목록 콘텐츠 종류 식별 |
 | `core/speed_window.py` | — | W-16 이전 → `foundation/speed_window.py` |
@@ -176,6 +175,7 @@ v4.0.0 아키텍처 개편을 통해 시스템은 단방향 의존성 흐름을 
 | `infra/os_platform.py` | `get_platform_info` | OS/아키텍처 판별 및 플랫폼 전용 플래그(`CREATE_NO_WINDOW` 등) |
 | `infra/paths.py` | `writable_base`, `server_home` | 앱 캐시, 설정, 런타임 자산 경로 단일 출처 |
 | `infra/payload_manifest.py` | `verify_deployment` | 배포판 SHA-256 자가 증명 및 손상 진단 |
+| `infra/ytdlp/cookies.py` | `get_browser_cookies` | OS 브라우저 쿠키 추출 (yt-dlp 위임) — core에서 이관 (L1→L2 역참조 소거) |
 | `infra/provisioning/__init__.py` | 프로비저닝 선언 | 의존성 프로비저닝 Facade |
 | `infra/provisioning/planner.py` | `Planner` | 다운로드 대상 컴포넌트 릴리스 API 조회 및 계획 수립 |
 | `infra/provisioning/executor.py` | `Executor` | 병렬 다운로드 실행 및 실시간 진행률 발행 |

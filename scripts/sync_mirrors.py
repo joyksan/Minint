@@ -78,7 +78,6 @@ MIRROR_MODULES = [
     "minint.core.client_opts",
     "minint.foundation.config",
     "minint.core.content_type",
-    "minint.core.cookies",
     "minint.core.event_bus",
     "minint.core.media_library",
     "minint.foundation.diagnostics.log_emitter_service",
@@ -108,6 +107,7 @@ MIRROR_MODULES = [
     "minint.infra.updater",
     "minint.infra.watchdog",
     "minint.infra.ytdlp.binary",
+    "minint.infra.ytdlp.cookies",
     "minint.infra.ytdlp.logger_bridge",
     # [v3.13.2] yt-dlp 단일 출처/실행 경계 (ADR-016) — 직접 import 금지가
     # 핵심 계약이라 거울로 항상 감사할 수 있어야 한다.

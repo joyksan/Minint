@@ -9,6 +9,10 @@ yt-dlp의 extract_cookies_from_browser를 위임하여 브라우저별 경로 �
 [ADR-016] yt_dlp를 직접 import하지 않는다 — 실행은 인프라가 소유한다.
 앱 코드가 직접 부르면 venv의 yt_dlp를 집어삼킬 여지가 생기고,
 판정(우리 컴포넌트 폴더)과 실행(venv)이 갈라진다.
+
+[왜 core가 아니라 infra인가] 이 모듈은 OS 브라우저 접근·키체인·yt-dlp 실행을
+한다 — 순수 도메인이 아니다. core(L1)에 두면 core→infra 역방향 import가
+생긴다. 실행 계층(L2)이 소유해야 방향이 맞는다(`inprocess`와 같은 폴더).
 """
 
 from __future__ import annotations
@@ -53,9 +57,9 @@ def _extract(browser: str):
     아니라 "이 브라우저는 못 읽는다"다. 다음 후보로 넘어가야 한다.
     """
     try:
-        import importlib
-        ytdlp_inprocess = importlib.import_module("minint.infra.ytdlp.inprocess")
-        return ytdlp_inprocess.cookies_from_browser(browser)
+        from .inprocess import cookies_from_browser
+
+        return cookies_from_browser(browser)
     except Exception:  # noqa: BLE001 — 선택 사항 경로 (브라우저 실행 중·권한 거부)
         return None
 

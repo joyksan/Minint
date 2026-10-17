@@ -312,7 +312,7 @@ def cookies_from_browser(browser: str) -> list | None:
     """C형 — 쿠키 추출 후 **결과를 반환**. 미설치/미지원이면 None.
 
     [왜 이것이 별도로 있는가]
-    `core/cookies.py`는 추출된 쿠키 **딕셔너리**가 필요하다(반환값이 목적이면
+    `ytdlp/cookies.py`는 추출된 쿠키 **딕셔너리**가 필요하다(반환값이 목적이면
     예외 삼키기만 하면 되고, 성공 시 값이 필요하다). 위
     `extract_cookies_from_browser()`는 성공 시 값을 주지만 예외를 올린다.
     cookie 경로는 "없으면 빈 값"이 정상이라 예외를 삼킨다. 두 성격이 달라

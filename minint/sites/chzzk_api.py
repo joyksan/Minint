@@ -5,9 +5,9 @@ import urllib.error
 import urllib.request
 from urllib.parse import urljoin
 
-from minint.core.cookies import get_browser_cookies
 from minint.core.media import get_video_codec_rank
 from minint.foundation.config import SHORT_API_TIMEOUT
+from minint.infra.ytdlp.cookies import get_browser_cookies
 
 # [S-8] 응답 상한 — read(MAX+1)로 초과 거부 (무제한 read 금지).
 _MAX_API_BYTES = 5 * 1024 * 1024
