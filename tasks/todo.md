@@ -243,11 +243,11 @@
 
 > 전제: 수용항목(Phase S) 전량 완수 후. 같은 루브릭으로 review + 새 baseline 측정.
 
-- [x] **레이어 재작업**: control→ui 역참조 해소 (`8bb75a85` — view 주입점 `_refresh_task_card`/`_show_info_message`/`_all_targets_have_cards`). core→infra 역참조 해소 (`9fc33b55` — `cookies.py`→`infra/ytdlp/cookies.py`). `test_layering`이 control→ui·core→infra/ui 역참조 0을 강제.
+- [x] **레이어 재작업**: control→ui 역참조 해소 (`8bb75a85` — view 주입점 `_refresh_task_card`/`_show_info_message`/`_all_targets_have_cards`). core→infra 역참조 해소 (`9fc33b55` — `cookies.py`→`infra/ytdlp/cookies.py`). `test_layering`이 control→ui 및 core→{infra,control,pipeline,ui,workers} 역참조 0을 강제 (정적 + 런타임 importlib 우회).
 - [x] **죽은 코드 정리**: `TuiTextDocumentLayout` 삭제 (`703765c5`, Y-2c4 이관 후 참조 0). `minint.core.config`→`foundation.config` 경로 정정 (`bdb3e907` — spec/매니페스트 발행 복구).
 - [ ] **문서 정비** (코드 안정 후): 100+건 재작성, SSOT 링크화, 기준선 수치 갱신.
 - [ ] **거짓·인형극 테스트 전수조사**: 계약-설계 판별 후 거짓만 전환 (건별).
-      - [x] 2026-10-17 1차 5건 — 계약이 낡은 케이스(코드 정본 유지, 테스트만 현행화):
+      - [x] 2026-10-17 1차 6건 — 계약이 낡은 케이스(코드 정본 유지, 테스트만 현행화):
         `test_member_tick_promotes_and_refreshes_batch`(배치 L3는 집계 pct·speed, `8d3e5859`),
         `test_batch_bars_render_once_each_in_document`(은퇴 세대 틱 부활금지, `528c5900`),
         `test_mirror_event_full_*` 2건(서브라인은 하드코딩 34자가 아니라 1행 본문 열 정렬, `24cfaebf`),

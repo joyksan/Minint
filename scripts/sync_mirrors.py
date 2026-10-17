@@ -74,7 +74,6 @@ MIRROR_MODULES = [
     "minint.pipeline.target_downloader.youtube_live",
     "minint.pipeline.target_downloader.youtube_vod",
     # minint.core
-    "minint.core.chzzk_client",
     "minint.core.client_opts",
     "minint.foundation.config",
     "minint.core.content_type",
