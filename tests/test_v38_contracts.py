@@ -329,9 +329,15 @@ class TestUrlGateWiring:
     """Task 4-1 — 게이트가 파이프라인 진입 2중 방어선으로 배선됨."""
 
     def test_toggle_download_uses_gate(self):
-        src = _read("minint/ui/main_window.py")
-        assert "MediaController.parse_targets" in src
-        assert "invalid url (fix url)" in src
+        # [G4/106] 소스-grep을 사실 위치로 정정: 게이트는 파이프라인 진입
+        # (control coordinator)에서 호출된다 — 2차 방어선만 뷰에 남는다.
+        # 행위 계약 자체는 test_url_gate.py가 고정한다.
+        gate_src = (
+            _read("minint/control/download_coordinator.py")
+            + _read("minint/control/startup_coordinator.py")
+        )
+        assert "MediaController.parse_targets" in gate_src
+        assert "invalid url (fix url)" in _read("minint/ui/main_window.py")
 
     def test_start_download_has_second_defense(self):
         src = _read("minint/ui/main_window.py")

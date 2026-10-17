@@ -705,6 +705,13 @@ def test_toggle_skips_download_for_carded_targets(qapp):
         _start_download=lambda *a: started.append(a),
         update_ui_state=lambda: None,
     )
+    # [X-1] 카드 보유 판정은 View 주입점 — 실 로직을 대역에 바인딩한다.
+    import types as _types
+
+    from minint.ui.main_window import MainWindow
+
+    win._all_targets_have_cards = _types.MethodType(
+        MainWindow._all_targets_have_cards, win)
     coord = DownloadCoordinator.__new__(DownloadCoordinator)
     coord.win = win
     coord.toggle_download()

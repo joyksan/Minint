@@ -498,7 +498,6 @@ class StartupCoordinator(QObject):
             show_integrity_dialog,
         )
         from minint.infra.payload_manifest import verify_deployment
-        from minint.ui.dialogs import show_info_message
 
         try:
             report = verify_deployment()
@@ -506,7 +505,10 @@ class StartupCoordinator(QObject):
             return
 
         if report_startup_integrity(report):
-            show_integrity_dialog(win, show_info_message)
+            # [X-1] 표시 함수는 View가 주입한다 — control→ui import 금지.
+            show_fn = getattr(win, "_show_info_message", None)
+            if callable(show_fn):
+                show_integrity_dialog(win, show_fn)
 
     def on_deps_failed(self, win, labels):
         """[Followup-5] DEPS 검사 FAIL 목록 수신 — 게이트 판정에 반영하며 상세 로그(F12)로 격리."""
@@ -537,16 +539,13 @@ class StartupCoordinator(QObject):
                     continue
                 t.pot_wait = False
                 if ok and con is not None:
-                    try:
-                        from minint.ui.task_card_console import refresh_task_card
-
-                        refresh_task_card(
-                            con, t,
-                            pick_open=win._pick_ctrl._task_pick_open(t.task_id)
-                            if hasattr(win, "_task_pick_open") else False,
-                        )
-                    except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
-                        continue
+                    # [X-1] 카드 갱신은 View 주입점 — control→ui import 금지.
+                    refresh = getattr(win, "_refresh_task_card", None)
+                    if callable(refresh):
+                        try:
+                            refresh(t)
+                        except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
+                            continue
         except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
             pass
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.

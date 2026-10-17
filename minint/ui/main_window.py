@@ -1548,6 +1548,45 @@ class MainWindow(QMainWindow):
     def _verify_payload_integrity(self):
         return self._startup_coord.verify_payload_integrity(self)
 
+    # ── control→ui 주입점 (X-1 레이어 역전) ──────────────────────────
+    # control은 minint.ui를 import하지 않는다. 뷰 조작이 필요하면
+    # coordinator가 win(=MainWindow)의 이 헬퍼들을 duck-typing으로 부른다.
+    def _refresh_task_card(self, task, pick_open=False) -> None:
+        """카드 1장 갱신 — coordinator의 refresh 주입점."""
+        from minint.ui.task_card_console import refresh_task_card
+
+        if not pick_open and hasattr(self, "_task_pick_open"):
+            try:
+                pick_open = bool(self._task_pick_open(task.task_id))
+            except Exception:  # noqa: BLE001 — 조회 실패 시 닫힘 취급
+                pick_open = False
+        refresh_task_card(self.console, task, pick_open=pick_open)
+
+    def _show_info_message(self, parent, title, text, is_error=False) -> None:
+        """규격 안내창 표시 — coordinator의 주입점 (control→ui 금지)."""
+        from minint.ui.dialogs import show_info_message
+
+        show_info_message(parent, title, text, is_error=is_error)
+
+    def _all_targets_have_cards(self, tasks) -> bool:
+        """전 타깃이 콘솔 카드 보유인가 — 카드 우선 게이트 (ui 소유 판정)."""
+        from minint.ui.task_card_console import (
+            _batch_root,
+            _card_root,
+            _ledger,
+        )
+
+        led = _ledger(self.console)
+        for t in tasks:
+            try:
+                b = self.task_manager.batch_of_task(t.task_id)
+            except Exception:  # noqa: BLE001 — 조회 실패 시 단독 취급
+                b = None
+            root = _batch_root(b.batch_id) if b is not None else _card_root(t.task_id)
+            if root not in led:
+                return False
+        return True
+
     def _retire_qthread(self, worker):
         if worker is None:
             return
