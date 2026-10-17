@@ -39,6 +39,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 - verify 실패 단일 발행 픽스처 (`1ba6fd6d`): S-3 fail-closed 도입 후 `expected_sha256=None` 플랜은 verify 분기 전에 `no sha256 source`로 마감돼 테스트가 엉뚱한 detail을 봤다 → 더미 해시를 넣어 실 verify 경로로 진입.
 - 배치 재시도 대기 판정 (`f9df1a11`): 테스트가 L3에서 `─` 글리프를 찾았으나 U-4에서 empty 트랙도 `━`로 통일(형태 1종·색 2종) → 대기는 `_batch_bar`의 `role="warn"` + `pulse_step`으로만 읽힌다. 글리프 단언을 계약 단언으로 교체.
 - AnalyzeWorker 대역 (`89336565`): `__new__`로 초기화를 건너뛰어 shiboken 베이스가 없었고, 수리 경로가 `heal_started.emit()`을 얻은 뒤 "Signal source has been deleted"로 죽었다 → 정식 생성자(`AnalyzeWorker(url, {}, deep=False)`).
+- 순수성 가드 강화: `test_layering`이 core→{infra,control,pipeline,ui,workers} 정적 import **및** `importlib.import_module`/`__import__` 문자열 우회까지 검사. 리뷰가 지적한 "AST-only라 런타임 우회를 못 잡는다" 지적 해소. `scripts/sync_mirrors.py`에서 죽은 `minint.core.chzzk_client` 항목 1건 제거 (mirror 고아 1건 정리).
 
 ### 2026-10-16 — v4.0.0 : 카드 정책·헤더 정리·미니바 (feat · fix · policy)
 
