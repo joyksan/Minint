@@ -35,9 +35,7 @@ def _tui_text(msg: str) -> str:
     from minint.foundation.diagnostics.log_emitter_service import format_log_line
 
     ev = LogEvent(stage="DEPS", status="FAIL", scope="NODE", msg=msg)
-    return format_log_line(
-        stage=ev.stage, status=ev.status, scope=ev.scope, msg=ev.msg
-    )
+    return format_log_line(ev.scope, ev.msg)
 
 
 class TestDepsTuiStaysShort:

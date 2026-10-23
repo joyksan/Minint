@@ -40,10 +40,8 @@ BAR = "━"
 
 def _rendered(event) -> str:
     return format_log_line(
-        stage=event.stage,
-        status=event.status,
-        scope=event.scope,
-        msg=event.msg,
+        event.scope,
+        event.msg,
         speed=event.speed,
         pct=event.pct,
         bar_frac=event.bar_frac,
@@ -56,7 +54,7 @@ class TestGaugeOrderIsSingle:
 
     def test_renderer_uses_gauge_first(self):
         line = format_log_line(
-            "DL", "RUN", "YT", "video.mp4",
+            "YT", "video.mp4",
             speed="12.4M/s", pct=65, bar_frac=0.65,
         )
         i_gauge = line.index(BAR)
@@ -77,7 +75,7 @@ class TestGaugeOrderIsSingle:
 
     def test_omitted_field_drops_its_separator(self):
         """값이 없는 필드는 구분자까지 함께 제거된다 — '·  ·' 잔재 금지."""
-        line = format_log_line("DL", "RUN", "YT", "msg", bar_frac=0.5)
+        line = format_log_line("YT", "msg", bar_frac=0.5)
         assert "M/s" not in line
         assert " · · " not in line
 
@@ -159,7 +157,7 @@ class TestBothPathsAgree:
         """
         speed = Executor._format_speed(43.2 * 1024 * 1024)
         line = format_log_line(
-            "DEPS", "FETCH", "NODE", "x",
+            "NODE", "x",
             speed=speed, pct=100, bar_frac=1.0,
         )
         assert speed in line, f"속도가 잘렸다: {line!r} (기대 {speed!r})"

@@ -402,7 +402,7 @@ class TestAnalTuiSpec:
             "_emit_format_logs 가 되살아났다 — 스펙 줄 SSOT가 이갈린다"
         )
         # 미등록 scope는 잘리므로, 더 이상 AVAIL을 등록할 필요가 없다
-        line = log_emitter.format_log_line("ANAL", "OK", "AVAIL", "x")
+        line = log_emitter.format_log_line("AVAIL", "x")
         assert "AVAIL" in line, "AVAIL이 5자 절단 없이 통과한다 (하위 호환)"
 
     def test_tui_header_has_no_timestamp(self, qapp):
@@ -709,12 +709,12 @@ class TestErrorLogFormat:
         from minint.ui.log_console import TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
-        line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="no delimiter")
+        line = format_log_line("MAIN", msg="no delimiter")
         self._assert_header_intact(line, "일반 입력에서 컬럼 깨짐")
         assert line.endswith("no delimiter")
 
         # 빈 메시지 — MSG 컬럼은 생략되지만 헤더는 그대로 (설계상)
-        line = format_log_line(stage="SYS", status="OK", scope="MAIN", msg="")
+        line = format_log_line("MAIN", msg="")
         assert len(line) == TUI_HEADER_CHARS, f"빈 MSG에서 헤더 폭 변화: {line!r}"
         assert line == " " * TUI_HEADER_CHARS, f"MAIN 블랭크 실패: {line!r}"
 

@@ -122,12 +122,7 @@ class TestDiagnosticsWorkflowSmoke:
         assert isinstance(event, diag.LogEvent)
         assert event.component_id == "ffmpeg"
 
-        formatted = diag.format_log_line(
-            stage=event.stage,
-            status=event.status,
-            scope=event.scope,
-            msg=event.msg,
-        )
+        formatted = diag.format_log_line(event.scope, event.msg)
         assert "SETUP" in formatted
         assert "ffmpeg checking" in formatted
 

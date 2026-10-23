@@ -107,7 +107,7 @@ class TestProgressBarSpec:
         게이지 선두를 전제하므로 **GAUGE 선두가 표준**이다.
         게이지 중복(이중 출력)도 같은 원인에서 함께 사라졌다.
         """
-        line = format_log_line("DL", "RUN", "YT", "video.mp4",
+        line = format_log_line("YT", "video.mp4",
                                speed="12.4M/s", pct=65, bar_frac=0.65)
         i_gauge = line.index("━")
         i_pct = line.index("65%")
@@ -117,6 +117,6 @@ class TestProgressBarSpec:
 
     def test_omitted_field_drops_its_separator(self):
         """값이 없는 필드는 구분자까지 함께 제거된다 (' ·  · ' 이 shouldn't 생긴다)."""
-        line = format_log_line("DL", "RUN", "YT", "msg", pct=50, bar_frac=0.5)
+        line = format_log_line("YT", "msg", pct=50, bar_frac=0.5)
         assert "M/s" not in line, f"SPEED가 없는데 잔재: {line!r}"
         assert "·" in line, "구분자는 남아 있어야 한다"

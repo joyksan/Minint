@@ -326,7 +326,7 @@ def _log_bar(bar_frac, width=BAR_WIDTH, head=True):
     body = "━" * (fill_count - 1)
     return f"{body}╸{'━' * empty_count}"
 
-def format_log_line(stage, status, scope="", msg="", speed="", pct=None,
+def format_log_line(scope="", msg="", *, speed="", pct=None,
                     bar_frac=None, nm=""):
     """TUI 스타일 컬럼 로그 라인 — v4.0.0 단일 태그 미니멀 고정 정렬.
 
@@ -341,9 +341,12 @@ def format_log_line(stage, status, scope="", msg="", speed="", pct=None,
       extra가 비어 있으면 구분자 '·'도 찍지 않는다.
     - Zero Redundancy: msg 비어 있으면 꼬리 구분자(│) 미출력.
 
+    [R-14] stage/status 인자는 삭제했다 — TUI는 렌더하지 않고, F12/파일
+    경로는 `format_log_line_for_event(LogEvent)`가 event에서 직접 읽는다.
+    "호출부 호환용"으로 남겨둔 인자는 호출부가 계속 넘기는 것을 정당화했고,
+    결국 31곳이 죽은 값을 나르고 있었다.
+
     인자:
-        stage    : F12/파일 전용 어휘 — TUI에서는 렌더하지 않는다 (호출부 호환용).
-        status   : F12/파일 전용 어휘 — TUI에서는 렌더하지 않는다 (호출부 호환용).
         scope    : 발생지·대상 (엔진/플랫폼/MAIN — 5폭, media.platform_short 실측값)
         msg      : 영문 소문자 CLI 태그 (제목 등 데이터 제외하고 영문화)
         speed    : 네트워크 속도 (예: 12.4M/s) — MSG 고정형으로 통합
@@ -434,8 +437,6 @@ def format_log_line_for_event(event):
         if spans_text:
             msg = spans_text
     line = format_log_line(
-        stage=event.stage,
-        status=event.status,
         scope=scope,
         msg=msg,
         speed=event.speed,

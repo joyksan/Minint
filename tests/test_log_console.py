@@ -30,7 +30,7 @@ def _parts(line):
 
 class TestFormatLogLine:
     def test_basic_structure(self):
-        line = format_log_line(stage="DL", status="OK", scope="YT", msg="done")
+        line = format_log_line("YT", msg="done")
         parts = _parts(line)
         # 고정 2칸: [0]=SCOPE, [1]=MSG
         assert len(parts) == 2
@@ -39,44 +39,44 @@ class TestFormatLogLine:
 
     def test_timestamp_absent(self):
         """[v4.0.0][13] TUI 라인에 타임스탬프가 없다 — SCOPE가 첫 칸이다."""
-        line = format_log_line(stage="SYS", status="READY")
+        line = format_log_line()
         assert not line.startswith("["), f"타임스탬프가 첫 칸이다: {line!r}"
         assert line.startswith(("SYS", "     ")), f"SCOPE가 첫 칸이 아니다: {line!r}"
         # 시각 패턴이 라인 어디에도 없다
         assert "]" not in line.split("   ")[0], f"시각 잔존: {line!r}"
 
     def test_scope_5width(self):
-        line = format_log_line(stage="DEPS", status="OK", scope="YTDL")
+        line = format_log_line("YTDL")
         parts = _parts(line)
         assert parts[0] == "YT-DLP"
-        line2 = format_log_line(stage="DL", status="RUN", scope="YT")
+        line2 = format_log_line("YT")
         parts2 = _parts(line2)
         assert parts2[0] == "YOUTUBE"
 
     def test_progress_fixed_width(self):
         """PCT 3폭 · SPEED 8폭 고정 — 지터링 방지."""
-        line = format_log_line(stage="DL", status="RUN", scope="YT",
+        line = format_log_line("YT",
                                pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
         parts = _parts(line)
         assert len(parts) == 2
         assert "65%" in parts[-1]
         assert "12.4M/s" in parts[-1]
         # ' 65%'와 '100%' 모두 3폭 — 폭 고정 확인
-        line100 = format_log_line(stage="DL", status="RUN", scope="YT",
+        line100 = format_log_line("YT",
                                   pct=100.0, bar_frac=1.0, speed="9.1M/s", msg="t")
         assert "100%" in line100
 
     def test_no_trailing_separator_when_no_msg(self):
-        line = format_log_line(stage="DEPS", status="OK", scope="YTDL")
+        line = format_log_line("YTDL")
         assert not line.endswith("│")
 
     def test_short_scope(self):
-        line = format_log_line(stage="DEPS", status="OK", scope="youtube")
+        line = format_log_line("youtube")
         parts = _parts(line)
         assert parts[0] == "YOUTUBE"
 
     def test_no_trailing_separator_empty_scope(self):
-        line = format_log_line(stage="DEPS", status="OK", scope="")
+        line = format_log_line()
         assert not line.endswith("│")
 
 

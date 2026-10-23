@@ -82,7 +82,7 @@ class TestFetchRendering:
     """FETCH는 흰색, FAIL은 빨강 — 렌더링 레벨 검증."""
 
     def test_fetch_renders_white(self):
-        line = format_log_line("DEPS", "FETCH", "YTDL", "")
+        line = format_log_line("YTDL", "")
         # FETCH는 "곧 수급한다" — 결함이 아니므로 중립.
         color = _log_line_segments(line, {"is_error": False})[0][1]
         assert color not in (LOG_COLOR_ERROR, LOG_COLOR_WARN), (
@@ -96,7 +96,7 @@ class TestFetchRendering:
         문자열만 넘겨서 뷰가 태그를 파싱했다 — 그러면 "FAIL이면 빨강"이
         사실이 아니라 표기 규칙이 된다. 이제 빨강은 is_error가 실어 온 사실.
         """
-        line = format_log_line("DEPS", "FAIL", "YT", "not installed")
+        line = format_log_line("YT", "not installed")
         segs = _log_line_segments(line, {"is_error": True, "tag": "tag_youtube"})
         # [2026-10-09] 에러줄도 브랜드 태그는 유지, msg만 빨강.
         assert segs[0][1] == LOG_COLOR_TAG_YOUTUBE, f"태그 브랜드 소실: {segs}"
@@ -104,7 +104,7 @@ class TestFetchRendering:
 
     def test_rebuild_renders_warn(self):
         """[v3.13.0] rebuild(재구성 필요)는 경고 — 결함도 준비도 아닌 중간态."""
-        line = format_log_line("DEPS", "WARN", "BGUT", "build needed")
+        line = format_log_line("BGUT", "build needed")
         color = _log_line_segments(line, {"rebuild": True})[0][1]
         assert color == LOG_COLOR_WARN, f"rebuild가 경고가 아니다: {line}"
 
@@ -114,7 +114,7 @@ class TestFetchRendering:
         blocking 플래그는 빨강 렌더이므로 heal 요약에 실으면 안 된다.
         degraded 플래그가 주황을 탄다.
         """
-        line = format_log_line("DEPS", "WARN", "SETUP", "restoring components — ytdlp")
+        line = format_log_line("SETUP", "restoring components — ytdlp")
         color = _log_line_segments(line, {"degraded": True})[0][1]
         assert color == LOG_COLOR_WARN, f"복구중이 주황이 아니다: {line}"
 
@@ -125,7 +125,7 @@ class TestFetchRendering:
         사실만으로 빨강이라고 추정하면, 표기가 바뀌면(예: FETCH를 '준비됨'으로
         재표기) 색이 조용히 틀어진다. 추정하지 않는 편이 정직하다.
         """
-        fail_line = format_log_line("DEPS", "FAIL", "NODE", "x" * 40)
+        fail_line = format_log_line("NODE", "x" * 40)
         color = _log_line_segments(fail_line, None)[0][1]
         assert color not in (LOG_COLOR_ERROR, LOG_COLOR_WARN), (
             f"verdict 없이 태그만 보고 색을 추정했다: {fail_line}"
@@ -133,12 +133,12 @@ class TestFetchRendering:
 
     def test_fetch_not_caught_by_fail_pattern(self):
         """색상 판정이 ' │ FAIL ' 문자열이라 FETCH는 걸리지 않아야 한다."""
-        fetch = format_log_line("DEPS", "FETCH", "YTDL", "")
+        fetch = format_log_line("YTDL", "")
         assert " │ FAIL " not in fetch, f"FETCH 라인이 FAIL 패턴에 걸린다: {fetch}"
 
     def test_setup_scope_not_truncated(self):
         """SETUP은 5폭 안에 정확히 들어가야 한다 (SETU로 잘리면 안 된다)."""
-        line = format_log_line("DEPS", "RUN", "SETUP", "first launch")
+        line = format_log_line("SETUP", "first launch")
         assert "SETUP" in line, f"SETUP이 잘렸다: {line}"
 
 

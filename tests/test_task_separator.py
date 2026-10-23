@@ -541,8 +541,7 @@ class TestNoRenderTruncation:
 
     def _line(self, stage="ANAL", status="OK", scope="YT", msg=None):
         from minint.foundation.diagnostics.log_emitter_service import format_log_line
-        return format_log_line(stage=stage, status=status, scope=scope,
-                               msg=self.TITLE if msg is None else msg)
+        return format_log_line(scope, msg=self.TITLE if msg is None else msg)
 
     def _appended(self, qapp, line, width=1000):
         from PySide6.QtWidgets import QTextEdit

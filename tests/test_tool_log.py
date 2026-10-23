@@ -16,7 +16,7 @@ def test_double_timestamp_absent():
     import re
 
     from minint.foundation.diagnostics.log_emitter_service import format_log_line
-    line = format_log_line(stage="DL", status="RUN", scope="YT",
+    line = format_log_line("YT",
                            pct=65.0, bar_frac=0.65, speed="12.4M/s", msg="title")
     ts = re.findall(r"\[\d{2}:\d{2}:\d{2}\]", line)
     assert len(ts) == 0, f"TUI 라인에 시각이 남았다: {line!r}"
