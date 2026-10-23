@@ -228,7 +228,7 @@ def test_check_uses_configured_channel_for_stale_scan(monkeypatch):
 
     def fake_outdated(channel="stable"):
         seen_channel.append(channel)
-        return [("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")]
+        return [("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")], []
 
     monkeypatch.setattr(raw_log, "raw", lambda *a, **kw: None)
     monkeypatch.setattr("minint.infra.updater.check_deps", lambda **kw: [])
@@ -247,4 +247,33 @@ def test_check_uses_configured_channel_for_stale_scan(monkeypatch):
     assert seen_channel == ["nightly"]
     assert emitted == [[("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")]], (
         "check_done이 stale 목록을 실어야 코디네이터가 수급 여부를 판단한다"
+    )
+
+
+def test_unknown_lookup_is_not_reported_as_up_to_date(monkeypatch):
+    """[T-C11] 최신 버전 조회 실패는 '갱신 없음'이 아니다.
+
+    오프라인 기동에서 조회 실패를 조용히 건너뛰면 check_done이 빈 stale을
+    실어 오고, 코디네이터는 이를 '최신 확인 완료'로 읽어 근거 없이 READY를
+    연다. 실패는 별도 목록으로 보고돼 degraded 고지로 이어져야 한다.
+    """
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.workers.updater import UpdateWorker
+
+    def fake_outdated(channel="stable"):
+        return [], ["ytdlp"]
+
+    monkeypatch.setattr(raw_log, "raw", lambda *a, **kw: None)
+    monkeypatch.setattr("minint.infra.updater.check_deps", lambda **kw: [])
+    monkeypatch.setattr("minint.infra.updater.is_first_run", lambda: False)
+    monkeypatch.setattr("minint.infra.updater.outdated_packages", fake_outdated)
+
+    from PySide6.QtCore import QCoreApplication
+
+    app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+    worker = UpdateWorker(parent=None, upgrade=False, check_updates=True)
+    worker._do_check()
+
+    assert worker.unknown_updates == ["ytdlp"], (
+        "조회 실패를 버리면 오프라인 기동이 '최신'으로 둔갑한다"
     )

@@ -56,3 +56,23 @@ def test_ensure_all_turns_unresolved_into_failure():
     assert not any("up-to-date" in str(a) for a, _kw in emitted), (
         "미해석을 '최신'으로 발행하면 게이트가 빈손으로 열린다"
     )
+
+
+def test_outdated_packages_reports_unknown_when_lookup_fails(monkeypatch):
+    """[T-C11] 최신 버전 조회 실패는 '갱신 없음'이 아니다.
+
+    종전엔 `cur and latest` 단락에서 조회 실패가 조용히 사라져 오프라인
+    기동이 '최신 확인 완료'로 둔갑했다.
+    """
+    from minint.infra import updater
+
+    monkeypatch.setattr(
+        updater, "installed_version",
+        lambda name: "2026.1.1" if name == "yt-dlp" else None,
+    )
+    monkeypatch.setattr(updater, "latest_version", lambda name: None)
+
+    stale, unknown = updater.outdated_packages()
+
+    assert stale == []
+    assert unknown == ["ytdlp"], "조회 실패를 '갱신 없음'과 구분해야 한다"

@@ -20,6 +20,11 @@ class StartupState:
     ready_emitted: bool = False
     # [v3.8.1] deps 수급 실패 시 원본 에러 메시지 보관 — 폴백 제거로 에러 상태 영구 보관
     deps_error_msg: str = ""
+    # [T-C11] 최신 버전 판정 결과 — "fresh" | "unknown".
+    # "unknown"은 조회 실패(오프라인)다. 게이트를 닫지는 않는다(판정 불가 ≠ 판정
+    # 실패) — READY는 열되 degraded로 고지한다. 기본값 "fresh"는 검사 전
+    # (upgrade_done=False)에 관측되지 않으므로 무해하다.
+    freshness: str = "fresh"
     
     # 내부 동기화
     _lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
@@ -39,6 +44,10 @@ class StartupState:
             self.pot_status = status
             if ready is not None:
                 self.pot_ready = ready
+
+    def set_freshness(self, value: str) -> None:
+        with self._lock:
+            self.freshness = "unknown" if value == "unknown" else "fresh"
 
     def mark_ready_emitted(self) -> None:
         with self._lock:

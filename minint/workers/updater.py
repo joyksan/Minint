@@ -43,6 +43,8 @@ class UpdateWorker(QThread):
         # [READY 승격 2026-10-01] deps 검사 근거(version summary). 판정하지 않고
         # 상위(StartupCoordinator)에 넘길 **데이터**다 — 이 워커는 heal을 모른다.
         self.env_summary: str = ""
+        # [T-C11] 최신 버전을 조회하지 못한 컴포넌트 — '최신'과 구분한다.
+        self.unknown_updates: list[str] = []
 
     def cancel(self):
         self._cancelled = True
@@ -209,12 +211,18 @@ class UpdateWorker(QThread):
         # "최신·정합일 때만 ready" 계약이므로, PyPI 대조 결과를 check_done에
         # 실어 보내야 코디네이터가 수급 여부를 같은 시점에 결정할 수 있다.
         # (종전: check_done 먼저 → 나중에 StaleFound → READY가 수급보다 앞섰다.)
+        unknown: list[str] = []
         if self.check_updates:
-            for label, pypi_name, cur, latest in updater.outdated_packages(channel=self.channel):
+            stale_rows, unknown = updater.outdated_packages(channel=self.channel)
+            for label, pypi_name, cur, latest in stale_rows:
                 stale.append((label, pypi_name, cur, latest))
                 raw_log.raw("pypi", f"[stale] {label} {cur} -> {latest}")
+            for label in unknown:
+                raw_log.raw("pypi", f"[unknown] {label} latest lookup failed")
         else:
+            # 사용자가 검사를 끈 것은 '판정 불가'가 아니다 — unknown으로 고지하지 않는다.
             raw_log.raw("pypi", "pypi update check: disabled (auto_update_check=off)")
+        self.unknown_updates = list(unknown)
 
         # [첫 실행 예외] first_run=True일 때는 deps_failed를 **전송하지 않는다**.
         # 첫 실행은 "장애"가 아니라 "예정된 수급"이므로(모든 gate=REBUILD),
@@ -239,7 +247,8 @@ class UpdateWorker(QThread):
             if not first_run:
                 _bus_mod.emit(_bus_mod.DepsFailed(labels=tuple(gate_failures)))
             _bus_mod.emit(_bus_mod.DepsChecked(
-                stale=tuple(stale), env_summary=self.env_summary
+                stale=tuple(stale), env_summary=self.env_summary,
+                unknown=tuple(self.unknown_updates),
             ))
             # [F-01] 보조 경로 — 주 경로는 check_done(stale)이다. 구독자가
             # 먼저 도착해도 코디네이터가 중복 기동을 막는다(_stale_updates).

@@ -610,6 +610,29 @@ class TestReadyElevationOwnership:
             f"READY 표기에 요약이 섞였다 (표기 회귀): {captured}"
         )
 
+    def test_offline_ready_is_one_line_and_degraded(self):
+        """[T-C11] 최신 버전 조회 실패 — READY는 열되 조용히 넘어가지 않는다.
+
+        판정 불가(오프라인)는 판정 실패가 아니므로 게이트는 열린다. 그러나
+        "최신 확인 완료"라고 말할 근거도 없다 — 한 줄에 사유를 붙이고 주황으로
+        고지한다. 새 표기 기제를 만들지 않고 기존 degraded 플래그를 쓴다.
+        """
+        from unittest.mock import Mock
+
+        coord = StartupCoordinator(Mock())
+        captured = []
+        coord._emit = lambda stage, status, msg, **kw: captured.append((msg, kw))
+        coord._state.set_freshness("unknown")
+        coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
+        coord.report_pot(True, "staged")
+
+        assert coord._state.ready_emitted is True, "판정 불가는 게이트를 닫지 않는다"
+        assert len(captured) == 1, f"READY는 한 줄이다: {captured}"
+        msg, kw = captured[0]
+        assert msg == "environment ready (update check unavailable)"
+        assert kw.get("degraded") is True, "고지 없는 통과는 금지 — 주황이어야 한다"
+
     def test_host_promotion_path_stays_in_f12(self, monkeypatch, tmp_path):
         """[행위] 호스트 승격(절대경로)은 F12로만 — TUI에 오르면 안 된다."""
         from pathlib import Path

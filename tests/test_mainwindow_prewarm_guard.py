@@ -6,6 +6,7 @@ Qt가 필요 없다: 두 메서드 모두 스텁 가능한 속성만 쓴다.
 """
 from types import SimpleNamespace
 
+from minint.control.startup_state import StartupState
 from minint.ui.main_window import MainWindow
 
 
@@ -17,6 +18,8 @@ def _pot_recorder():
 
 
 def _stub_self(**over):
+    from minint.control.startup_state import StartupState
+
     base = {
         "_deps_failed": [],
         "_pot_prewarm_started": False,
@@ -24,6 +27,7 @@ def _stub_self(**over):
             state="IDLE", complete_repair=lambda ok: None,
         ),
         "_startup_coord": SimpleNamespace(
+            _state=StartupState(),
             report_upgrade=lambda ok, summary, kind=None, changed=0, failed=0: None,
             report_deps=lambda *a, **k: None,
         ),
@@ -80,6 +84,7 @@ def test_heal_path_does_not_report_upgrade():
         self_ = _stub_self(
             _deps_failed=["node"],
             _startup_coord=SimpleNamespace(
+                _state=StartupState(),
                 report_upgrade=lambda ok, summary, kind=None, changed=0, failed=0: calls.append((ok, summary)),
                 report_deps=lambda *a, **k: None,
             ),

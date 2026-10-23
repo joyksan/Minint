@@ -238,7 +238,16 @@ def is_version_equal(v1: str, v2: str) -> bool:
         return False
 
 def outdated_packages(channel="stable"):
-    """List of (label, pypi_name, cur, latest) needing update.
+    """최신 버전 대조 — `(stale, unknown)`.
+
+    stale: [(label, pypi_name, cur, latest)] — 갱신이 필요한 항목.
+    unknown: [label] — 최신 버전을 **조회하지 못한** 항목(오프라인·API 장애).
+
+    [판정 불가 ≠ 판정 성공] 종전엔 조회 실패를 조용히 건너뛰어 "갱신 없음"과
+    구분되지 않았다. 그러면 오프라인 기동이 "최신 확인 완료"로 둔갑해
+    READY가 근거 없이 열린다. 조회 실패는 별도로 돌려주고, 소비자가
+    degraded로 고지한다.
+
     channel: stable / nightly (yt-dlp-nightly / GitHub builds).
     미설치 상태는 check_deps가 FAIL로 처리하므로 stale 목록에 포함하지 않는다.
     """
@@ -247,11 +256,15 @@ def outdated_packages(channel="stable"):
         return ".".join(str(int(p)) for p in str(v).split("."))
 
     stale = []
+    unknown = []
     for label, pypi_name, pypi_nightly in PACKAGES:
         if channel == "nightly" and pypi_nightly:
             cur = installed_version(pypi_nightly) or installed_version(pypi_name)
             latest = latest_version(pypi_nightly)
-            if cur and latest and is_outdated(_norm(cur), _norm(latest)):
+            if not latest:
+                unknown.append(label)
+                continue
+            if cur and is_outdated(_norm(cur), _norm(latest)):
                 stale.append((label, pypi_name, _norm(cur), _norm(latest)))
             continue
         # stable channel: leftover nightly -> downgrade target
@@ -260,9 +273,12 @@ def outdated_packages(channel="stable"):
             continue
         cur = installed_version(pypi_name)
         latest = latest_version(pypi_name)
-        if cur and latest and is_outdated(_norm(cur), _norm(latest)):
+        if not latest:
+            unknown.append(label)
+            continue
+        if cur and is_outdated(_norm(cur), _norm(latest)):
             stale.append((label, pypi_name, _norm(cur), _norm(latest)))
-    return stale
+    return stale, unknown
 
 
 def summarize_env_versions(results) -> str:

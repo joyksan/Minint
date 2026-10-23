@@ -182,14 +182,16 @@ class StartupCoordinator(QObject):
 
     # ── 버스 발행 (근원 라벨링 단일 경유) ─────────────────────
 
-    def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False):
+    def _emit(self, stage, status, msg, is_status=False, is_error=False, ready=False,
+              degraded=False):
         """READY/READY 경고 등 기동 라인을 LogEvent로 동봉해 버스로 발행."""
         from minint.foundation.diagnostics import raw_log_handler as raw_log
         from minint.foundation.diagnostics.log_event import LogEvent
         raw_log.raw(
             "startup",
             LogEvent(stage=stage, status=status, scope="MAIN", msg=msg,
-                     is_status=is_status, is_error=is_error, ready=ready),
+                     is_status=is_status, is_error=is_error, ready=ready,
+                     degraded=degraded),
             to_tui=True,
         )
 
@@ -405,6 +407,10 @@ class StartupCoordinator(QObject):
         real_stale = _real_stale(stale)
         env_summary = getattr(win.update_worker, "env_summary", "") or ""
         deps_failed = list(getattr(win, "_deps_failed", []))
+        # [T-C11] 최신 버전 조회 실패는 '갱신 없음'이 아니다. 게이트는 닫지
+        # 않되(판정 불가 ≠ 판정 실패) READY에 근거 없음을 고지한다.
+        unknown = list(getattr(win.update_worker, "unknown_updates", []) or [])
+        self._state.set_freshness("unknown" if (unknown and not real_stale) else "fresh")
 
         if deps_failed:
             self.report_deps(
@@ -793,7 +799,12 @@ class StartupCoordinator(QObject):
                     ready_msg = f"{self._upgrade_kind} {update_summary}, ready"
                 else:
                     ready_msg = "environment ready"
-                self._emit("SYS", "READY", ready_msg, ready=True)
+                # [T-C11] 오프라인 기동 — 최신 버전을 확인하지 못했다. 게이트는
+                # 열되(판정 불가 ≠ 판정 실패) 조용히 넘어가지 않는다: 한 줄 + 주황.
+                degraded = self._state.freshness == "unknown"
+                if degraded:
+                    ready_msg = f"{ready_msg} (update check unavailable)"
+                self._emit("SYS", "READY", ready_msg, ready=True, degraded=degraded)
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
                 if self._env_summary:

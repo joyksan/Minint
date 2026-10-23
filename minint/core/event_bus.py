@@ -31,10 +31,15 @@ from enum import Enum
 
 @dataclass(frozen=True)
 class DepsChecked:
-    """UpdateWorker deps 검사 완료. stale 목록은 후속 upgrade 판단용 데이터다."""
+    """UpdateWorker deps 검사 완료. stale 목록은 후속 upgrade 판단용 데이터다.
+
+    `unknown`은 최신 버전을 조회하지 못한 컴포넌트다(오프라인·API 장애).
+    '갱신 없음'과 구분해야 오프라인 기동이 근거 없이 '최신'으로 둔갑하지 않는다.
+    """
 
     stale: tuple = ()
     env_summary: str = ""
+    unknown: tuple = ()
 
 
 @dataclass(frozen=True)
