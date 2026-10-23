@@ -5,8 +5,6 @@ import time
 import urllib.request
 from contextlib import suppress
 
-from minint.sites import chzzk_api
-from minint.sites.chzzk_api import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.foundation.speed_window import format_speed
@@ -17,6 +15,8 @@ from minint.pipeline.target_downloader.naming import (
     contain_in_dir,
     sanitize_path_part,
 )
+from minint.sites import chzzk_api
+from minint.sites.chzzk_api import analyze_chzzk_clip_api, analyze_chzzk_vod_api
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:

@@ -29,7 +29,10 @@
 필드로 실어 보내며, 렌더러(`format_log_line`)가 조립한다 — 출력은 바이트 동일.
 """
 
-from minint.foundation.diagnostics.log_emitter_service import emit_progress, format_log_line
+from minint.foundation.diagnostics.log_emitter_service import (
+    emit_progress,
+    format_log_line,
+)
 from minint.infra.provisioning.executor import Executor
 
 BAR = "━"

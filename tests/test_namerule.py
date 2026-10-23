@@ -236,9 +236,8 @@ class TestDurationQuarantine:
         assert yv._download_vod(ctx, URL) == "skip"
 
     def test_probe_unit_missing_binary(self, monkeypatch) -> None:
-        import minint.sites.youtube_vod as yv
-
         import minint.infra.components_registry as cr
+        import minint.sites.youtube_vod as yv
         monkeypatch.setattr(cr, "ffprobe_exe", lambda: None)
         assert yv._probe_local("/nope.mkv") is None
 

@@ -11,14 +11,14 @@ from typing import Any
 
 from minint.control.controller import MediaController
 from minint.control.gate_state import AppState
-from minint.foundation.diagnostics import log_emitter_service as log_emitter
-from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import (
     TaskState,
     _is_same_batch,  # noqa: F401 — [W-15] 단일 출처 (하위 호환 재수출)
 )
 from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출처
 from minint.core.url_normalizer import same_target  # [C-8] 매칭 단일 출처
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 

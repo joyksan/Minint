@@ -6,8 +6,8 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, Signal
 
-from minint.foundation.site_detector import _DOMAIN_EXTRACTORS
 from minint.core.url_normalizer import normalize_target_url
+from minint.foundation.site_detector import _DOMAIN_EXTRACTORS
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
 

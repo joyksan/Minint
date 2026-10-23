@@ -954,7 +954,6 @@ def test_pick_flow_routes_playlist_to_entry():
     """카드 O — 플리 데이터 IDLE에 ENTRY 오픈."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
     from minint.control.gate_state import AppState
 
     _ensure_qapp()

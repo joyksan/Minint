@@ -177,6 +177,7 @@ class TestStartupWiring:
 
         monkeypatch.setattr(_pm, "verify_deployment", _boom)
         from types import MethodType
+
         from minint.control.startup_coordinator import StartupCoordinator
         fake = SimpleNamespace()
         fake._startup_coord = SimpleNamespace()

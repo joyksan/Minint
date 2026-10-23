@@ -221,8 +221,8 @@ def test_analyzer_worker_normalizes_video_url():
 
 def test_analyzer_worker_blocks_system_list_precard():
     """LL/WL은 네트워크 전에 차단 사건으로 — 카드 이전 문지기."""
-    from minint.foundation.diagnostics import error_log_handler as log_error
     from minint.core.url_normalizer import system_blocked_list
+    from minint.foundation.diagnostics import error_log_handler as log_error
 
     assert system_blocked_list(
         "https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL") == "LL"

@@ -16,11 +16,11 @@ import threading
 import time
 from contextlib import suppress
 
-from minint.foundation.diagnostics import raw_log_handler as raw_log
-from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 from minint.core.media import (
     format_bytes,
 )
+from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 from minint.foundation.file_utils import cleanup_temp_files
 from minint.foundation.site_detector import platform_of_ctx
 from minint.foundation.speed_window import format_speed

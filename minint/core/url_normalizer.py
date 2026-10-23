@@ -88,7 +88,7 @@ def has_url_param(url: str, key: str) -> bool:
         query = urllib.parse.parse_qs(
             urllib.parse.urlparse(str(url or "")).query, keep_blank_values=True)
         return key in query
-    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 없음
+    except Exception:  # noqa: BLE001 — 파싱 실패 시 없음
         return False
 
 

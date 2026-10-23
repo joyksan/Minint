@@ -85,8 +85,8 @@ class TestEmitMemberDone:
 class TestDoneAbsorb:
     def test_done_flips_and_advances(self, win, qapp) -> None:
         from minint.foundation.diagnostics.log_event import LogEvent
-        from minint.ui.task_card_console import seed_batch_card
         from minint.ui.task_card_batch import _batch_progress
+        from minint.ui.task_card_console import seed_batch_card
 
         batch, m1, m2 = _batch_env(win)
         seed_batch_card(win.console, batch, [m1, m2])

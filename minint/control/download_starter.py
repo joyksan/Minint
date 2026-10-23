@@ -9,11 +9,11 @@ import copy
 from typing import Any
 
 from minint.control.controller import _is_valid_url
-from minint.foundation.diagnostics import log_emitter_service as log_emitter
-from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.core.task_model import TaskState, _is_same_batch
 from minint.core.task_model import needs_pot as _needs_pot
 from minint.core.url_normalizer import same_target
+from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from minint.foundation.diagnostics import raw_log_handler as raw_log
 
 
 class DownloadStarter:

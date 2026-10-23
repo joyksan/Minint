@@ -274,7 +274,9 @@ def test_executor_progress_format_and_persistence():
     만들고, NM은 `LogEvent.nm` 필드로 가서 렌더러가 조립한다.
     이 테스트는 그 **책임 분리**를 고정한다.
     """
-    from minint.foundation.diagnostics.log_emitter_service import format_log_line_for_event
+    from minint.foundation.diagnostics.log_emitter_service import (
+        format_log_line_for_event,
+    )
     from minint.foundation.diagnostics.log_event import LogEvent
     from minint.infra.provisioning.executor import Executor
 

@@ -278,8 +278,8 @@ def live(monkeypatch, tmp_path):
     """치지직 라이브 테스트용 전체 모킹 픽스처."""
     from unittest.mock import Mock, create_autospec
 
-    import minint.sites.chzzk_api as api
     import minint.pipeline.target_downloader as td
+    import minint.sites.chzzk_api as api
     from minint.pipeline.dl_context import DownloadContext
 
     formats = [

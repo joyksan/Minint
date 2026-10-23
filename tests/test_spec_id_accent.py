@@ -15,8 +15,8 @@
 구 파서가 탈락·누락시키던 것들이다. `-` 플레이스홀더는 값이 아니라 미강조.
 """
 
-from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
 from minint.core.media import format_analysis_card_spans
+from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
 from minint.ui.log_console import _line_segments
 from minint.ui.theme import LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE
 

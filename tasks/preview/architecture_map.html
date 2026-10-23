@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Minint v4.0.0 Architecture Map — Tokyo Night Atlas</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0D0D0D;
+      --card: #12141B;
+      --border: #242838;
+      --foreground: #C0CAF5;
+      --muted-foreground: #737AA2;
+      --primary: #7AA2F7;
+      --primary-foreground: #0D0D0D;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .layer-card { transition: all 0.18s ease; }
+    .layer-card.dimmed { opacity: 0.28; filter: grayscale(40%); }
+    .layer-card.active-node { box-shadow: 0 0 0 2px var(--primary); }
+    .layer-card.upstream-node { box-shadow: 0 0 0 2px #f59e0b; }
+    .layer-card.downstream-node { box-shadow: 0 0 0 2px #10b981; }
+    .mod-chip { transition: all 0.14s ease; }
+    .mod-chip:hover { transform: translateY(-1px); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6">
+
+  <!-- Header -->
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 mb-5 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="mono text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--primary)] font-semibold">
+            MININT v4.0.0 · ARCHITECTURE ATLAS
+          </span>
+          <span class="mono text-xs text-[var(--muted-foreground)]">2026-10-23 실측 기준 (Phase G · I · Y · V · SEC 반영)</span>
+        </div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight text-[var(--foreground)]">
+          Minint 시스템 아키텍처 인터랙티브 지도
+        </h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          7대 계층(L5~L-1) · 10개 서브패키지 · 129개 Python 모듈(44,254 LOC)의 단방향 의존성, MainWindow Seam 분할, TUI 렌더 가상화, EventBus 배전반을 한눈에 탐색합니다.
+        </p>
+      </div>
+
+      <!-- Global Stats Pills -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mono text-xs">
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">PACKAGES / FILES</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-0.5">10 pkgs · 129 files</div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">TOTAL LOC</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-0.5">44,254 lines</div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">EVENTBUS / SIGNALS</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-0.5">15 Events · 41 Signals</div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-[var(--muted-foreground)]">LAYERING GUARD</div>
+          <div class="text-sm font-bold text-emerald-400 mt-0.5">역참조 0건 (AST 검증)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mt-5 pt-4 border-t border-[var(--border)]">
+      <div class="flex flex-wrap gap-2" id="tab-buttons">
+        <button onclick="switchTab('layers')" id="tab-btn-layers" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--primary)] text-[var(--primary-foreground)]">
+          1. 계층 & 모듈 의존성 지도 (L5→L-1)
+        </button>
+        <button onclick="switchTab('seams')" id="tab-btn-seams" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]">
+          2. MainWindow Seam & TUI 가상화 (Phase G·Y)
+        </button>
+        <button onclick="switchTab('bus')" id="tab-btn-bus" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]">
+          3. 이중 버스 배전반 (EventBus 15종 · raw_log)
+        </button>
+        <button onclick="switchTab('flows')" id="tab-btn-flows" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]">
+          4. 3대 실행 파이프라인 & 보안 초크
+        </button>
+      </div>
+
+      <!-- Quick Filter -->
+      <div class="relative flex items-center">
+        <input
+          id="global-search"
+          type="text"
+          placeholder="모듈·클래스·이벤트 검색 (예: pick, pot, journal)..."
+          oninput="handleSearch(this.value)"
+          class="mono text-xs bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-lg px-3 py-1.5 w-64 md:w-72 focus:outline-none focus:border-[var(--primary)]"
+        />
+        <button onclick="clearSearch()" id="clear-search-btn" class="hidden absolute right-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] mono">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== TAB 1: LAYERED ARCHITECTURE ==================== -->
+  <section id="tab-layers" class="space-y-4">
+    <!-- Legend & Instruction Bar -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="font-semibold text-[var(--foreground)]">상호작용 안내:</span>
+        <span class="text-[var(--muted-foreground)]">패키지 카드 또는 개별 파일 칩을 클릭하면 <strong class="text-[var(--foreground)]">상위 호출자(Upstream)</strong>와 <strong class="text-[var(--foreground)]">하위 참조 대상(Downstream)</strong> 및 상세 명세가 우측 패널에 표시됩니다.</span>
+      </div>
+      <div class="flex items-center gap-3 mono">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--primary)] inline-block"></span>선택된 모듈</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Upstream (나를 import)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Downstream (내가 import)</span>
+        <button onclick="resetSelection()" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:text-[var(--primary)]">선택 초기화</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Left: 7-Tier Stack (8 cols) -->
+      <div class="lg:col-span-8 space-y-3" id="layer-stack"></div>
+
+      <!-- Right: Inspector Panel (4 cols, sticky) -->
+      <div class="lg:col-span-4 lg:sticky lg:top-4 space-y-4">
+        <div id="inspector-panel" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm"></div>
+
+        <!-- Layering Contract Box -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-bold mono uppercase tracking-wider text-[var(--foreground)]">
+              단방향 계층 불변식 (tests/test_layering.py)
+            </h3>
+            <span class="mono text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">PASS</span>
+          </div>
+          <ul class="space-y-2 text-xs text-[var(--muted-foreground)]">
+            <li class="flex gap-2">
+              <span class="text-emerald-400 mono font-bold">01</span>
+              <span><strong class="text-[var(--foreground)]">control → ui 역참조 0건:</strong> 뷰 갱신은 <code class="mono text-[var(--primary)]">TaskCardEvent</code> 버스로 발행하고, 데이터 조회는 <code class="mono">core.batch_query</code> 순수 함수로 해결 (X-1).</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="text-emerald-400 mono font-bold">02</span>
+              <span><strong class="text-[var(--foreground)]">core 순수 도메인 보장:</strong> <code class="mono">core/</code>는 <code class="mono">infra·control·pipeline·ui·workers</code>를 정적 import나 <code class="mono">importlib</code> 런타임 우회로도 절대 참조하지 않음 (<code class="mono">cookies.py</code>는 <code class="mono">infra/ytdlp/</code>로 이관 완료).</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="text-emerald-400 mono font-bold">03</span>
+              <span><strong class="text-[var(--foreground)]">foundation 무의존 바닥 계층:</strong> <code class="mono">foundation/</code>은 내부 <code class="mono">minint.*</code> import가 <strong>0건</strong>이며 전 계층이 안전하게 하향 참조함.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: SEAMS & TUI VIRTUALIZATION ==================== -->
+  <section id="tab-seams" class="hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Phase G: MainWindow Seam Decomposition -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="mono text-xs text-[var(--primary)] font-semibold">PHASE G · GOD-OBJECT DECOMPOSITION</span>
+            <h2 class="text-lg font-bold text-[var(--foreground)]">MainWindow 6-Seam 분할 구조 (5,289줄 → 2,442줄 Shell)</h2>
+          </div>
+          <span class="mono text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">위임 껍데기 79개 (≤3줄)</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mb-4">
+          믹스인(Mixin) 다중상속을 배제하고 <strong>합성(Composition) 컨트롤러/코디네이터</strong>로 분리했습니다. <code class="mono">MainWindow</code>는 Qt 스레드 수명주기·키 이벤트·버스 구독점과 얇은 위임 껍데기(delegate)만 보유합니다.
+        </p>
+
+        <div class="space-y-2.5" id="seam-cards"></div>
+      </div>
+
+      <!-- Phase Y: TUI Render Virtualization -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="mono text-xs text-emerald-400 font-semibold">PHASE Y · MODEL/VIEW RENDER VIRTUALIZATION</span>
+            <h2 class="text-lg font-bold text-[var(--foreground)]">TUI 콘솔 렌더 가상화 & 4줄 태스크 카드 아키텍처</h2>
+          </div>
+          <span class="mono text-xs px-2.5 py-1 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">QTextDocument 원죄 제거</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mb-4">
+          저장소와 뷰를 겸하던 구 <code class="mono">QTextEdit</code> + 4096 링 + 전면 리플로우(<code class="mono">reflow</code>)를 폐기하고, <strong>LogStore + SQLite LogJournal + QListView + RowDelegate</strong> 정석 파이프라인으로 전환했습니다.
+        </p>
+
+        <div class="space-y-3">
+          <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-bold text-[var(--primary)]">STEP 1 · 발행 & 조판 (Pure Strings & Spans)</span>
+              <span class="mono text-xs text-[var(--muted-foreground)]">log_rows.py · card_rows.py · task_card_text.py</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              로그 엔트리(<code class="mono">entry_to_rows</code>)와 단일/배치 카드(<code class="mono">card_rows.py</code>, <code class="mono">task_card_batch.py</code>)를 Qt 비의존 순수 <code class="mono">Row</code> 스키마(고정폭 스팬 + 클릭 <code class="mono">zones</code>)로 조판합니다.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-bold text-amber-400">STEP 2 · 어댑터 & 무손실 저장소 (Ingest & Lossless Ring)</span>
+              <span class="mono text-xs text-[var(--muted-foreground)]">log_console.py · log_store.py · log_journal.py</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              <code class="mono">ConciseLogConsole</code>은 <code class="mono">_CardLedger</code>(존재 원장)와 제자리 수술(<code class="mono">replace_component(..., row_ids=...)</code>)만 중계합니다. <code class="mono">LogStore</code> 윈도우에서 트림되는 과거 행은 <code class="mono">LogJournal</code>(SQLite)에 무손실 영속화됩니다.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-bold text-emerald-400">STEP 3 · 가상화 뷰포트 & 20Hz 단일행 갱신</span>
+              <span class="mono text-xs text-[var(--muted-foreground)]">log_row_view.py · tui_grid.py · row_interact.py</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              진행 틱은 <code class="mono">update_row → dataChanged</code>로 해당 1행만 20Hz(50ms) 스로틀 페인팅합니다. <code class="mono">row_interact.py</code>가 모델 role 기반 히트박스를 판정하고 <code class="mono">TuiGridOverlay</code>가 픽셀 정렬 그리드를 합성합니다.
+            </p>
+          </div>
+
+          <div class="p-4 rounded-lg border border-[var(--border)] bg-[#0D0D0D] text-[#C0CAF5] mono text-xs space-y-1">
+            <div class="text-[var(--muted-foreground)] mb-1.5 flex justify-between">
+              <span>[4줄 카드(L4 컷오버) 조판 규격 — 100 cols 기준]</span>
+              <span class="text-emerald-400">zone hit-test 활성</span>
+            </div>
+            <div><span class="text-slate-500">L1 │</span> <span class="text-sky-400">[YOUTUBE]</span> 초천재 해커 히마리의 아키텍처 강의 (4K 60fps)</div>
+            <div><span class="text-slate-500">L2 │</span> <span class="text-slate-300">mp4 · 2160p60 · av01+opus · ~412.8MB</span> <span class="text-amber-400">[warn/retry zone]</span></div>
+            <div><span class="text-slate-500">L3 │</span> <span class="text-slate-200">━━━━━━━━━━━━━━</span><span class="text-emerald-400">╸</span><span class="text-slate-700">━━━━━━━</span> <span class="text-slate-100">68% · 14.2M/s · downloading... · [dQw4w9WgXcQ]</span></div>
+            <div><span class="text-slate-500">L4 │</span> <span class="text-sky-400 font-bold">&gt;</span> <span class="text-slate-600">|</span> <span class="text-slate-300">R</span> <span class="text-slate-600">|</span> <span class="text-slate-300">/</span> <span class="text-slate-600">|</span> <span class="text-slate-300">L</span> <span class="text-slate-600">|</span> <span class="text-slate-300">C</span> <span class="text-slate-600">|</span> <span class="text-slate-300">O</span> <span class="text-slate-600">|</span> <span class="text-rose-400">X</span> <span class="text-slate-500 ml-4">(col 75~100 고정 액션 슬롯)</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: EVENTBUS & SIGNAL SWITCHBOARD ==================== -->
+  <section id="tab-bus" class="hidden space-y-5">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="mono text-xs font-bold text-[var(--primary)]">제어 버스 · core/event_bus.py (EventBus)</span>
+          <span class="mono text-xs px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">15 Frozen Dataclasses</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          상태 전이와 제어 신호만 전달합니다. 화면에 직접 그리지 않으며, GUI 환경에서는 <code class="mono">control/event_bridge.py (QtEventBridge)</code>가 <code class="mono">QueuedConnection</code>으로 메인 스레드 전달을 보장합니다.
+        </p>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="mono text-xs font-bold text-amber-400">로그 버스 · foundation/diagnostics/ (raw_log)</span>
+          <span class="mono text-xs px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">history ⊇ F12 ⊇ TUI</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          <code class="mono">LogEvent</code>를 파일/히스토리·F12 상세창·메인 TUI 콘솔로 라우팅합니다. <strong>"로그 버스와 제어 버스를 합치면 표시가 판정이 된다(§12-48)"</strong>는 원칙에 따라 엄격히 분리되어 있습니다.
+        </p>
+      </div>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-base font-bold text-[var(--foreground)]">EventBus 15종 제어 이벤트 배선도 (클릭하여 카테고리 필터링)</h2>
+        <div class="flex flex-wrap gap-1.5 mono text-xs" id="bus-filter-btns">
+          <button onclick="filterBus('all')" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">전체 (15)</button>
+          <button onclick="filterBus('startup')" class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">기동/수급 (8)</button>
+          <button onclick="filterBus('analyze')" class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">분석/치유 (5)</button>
+          <button onclick="filterBus('download')" class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">다운로드/카드 (2)</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] mono">
+              <th class="py-2.5 px-3">EVENT DATACLASS</th>
+              <th class="py-2.5 px-3">CATEGORY</th>
+              <th class="py-2.5 px-3">PAYLOAD FIELDS</th>
+              <th class="py-2.5 px-3">PUBLISHER (발행점)</th>
+              <th class="py-2.5 px-3">SUBSCRIBER (구독점)</th>
+              <th class="py-2.5 px-3">ARCHITECTURAL ROLE</th>
+            </tr>
+          </thead>
+          <tbody id="bus-table-body" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: EXECUTION FLOWS & SECURITY ==================== -->
+  <section id="tab-flows" class="hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <span class="mono text-xs text-amber-400 font-semibold">FLOW 01 · BOOT & SELF-HEALING</span>
+          <h3 class="text-base font-bold text-[var(--foreground)] mt-1 mb-3">기동 감사 · 3계층 판정 · READY 게이트</h3>
+          <ol class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">1. L0 기동 감사 (subprocess 0회)</strong>
+              <code class="mono">HealthAuditor</code>가 디스크 사실만 수집 → <code class="mono">StartupStateResolver</code>가 5상태(<code class="mono">FIRST_RUN / UPDATE / DAMAGE / READY / FAILED_LOCK</code>) 및 3값 Gate(<code class="mono">OK / REBUILD / BLOCK</code>) 판정.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">2. UpdateWorker & DependencyOrchestrator</strong>
+              손상/미설치 시 <code class="mono">Planner → Downloader → Installer → Verifier(L2) → Committer</code> 순으로 원자적 프로비저닝 및 <code class="mono">manifest.json</code>(0600) 갱신.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">3. POTCoordinator prewarm & Gate</strong>
+              deps 정상 직후 <code class="mono">ensure_ready("prewarm")</code>(빌드 스테이징, 프로세스 미기동). 연령제한/인증 필요 시에만 <code class="mono">mode="gate"</code>로 서버 스폰.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">4. StartupState.can_emit_ready()</strong>
+              <code class="mono">deps_ok ∧ pot_ready ∧ ¬ready_emitted ∧ ¬deps_error_msg</code> 충족 시 멱등 1회 <code class="mono">StartupUnlocked</code> 발행 → 입력 잠금 해제.
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <span class="mono text-xs text-[var(--primary)] font-semibold">FLOW 02 · ANALYSIS & PICKER</span>
+          <h3 class="text-base font-bold text-[var(--foreground)] mt-1 mb-3">정문 단일화 분석 · 포맷/ENTRY 선택기</h3>
+          <ol class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">1. URL 정규화 & 스폰 정문 (GATE-SPAWN)</strong>
+              <code class="mono">url_normalizer.normalize_target_url()</code>가 스킴·사설 IP(SSRF)를 차단하고, <code class="mono">controller.spawn_analyzer()</code> 단일 정문이 유효성을 검증.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">2. AnalyzeWorker & 침묵 워치독</strong>
+              in-process <code class="mono">yt-dlp</code> 또는 <code class="mono">chzzk_api</code>로 메타데이터 추출. <code class="mono">AnalyzeActivity</code> 하트비트로 45초 침묵 / 900초 절대 워치독 구동.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">3. AnalyzeCoordinator → TaskManager</strong>
+              성공 경로만 카드 시드(데이터 없이 카드 없음). 플레이리스트/TXT 배치는 스냅샷 고정 정책으로 실행 중 목록 흔들림 차단.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">4. PickController & FormatPickerOverlay</strong>
+              <code class="mono">media_tables.py</code>가 조판한 고정폭 표를 <code class="mono">replace_component(row_ids=...)</code>로 콘솔 내 제자리 렌더링.
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <span class="mono text-xs text-emerald-400 font-semibold">FLOW 03 · DOWNLOAD & FAULT ESCALATION</span>
+          <h3 class="text-base font-bold text-[var(--foreground)] mt-1 mb-3">멀티 워커 다운로드 · L1 런타임 자愈</h3>
+          <ol class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">1. DownloadCoordinator & 동시성 (5×4=20)</strong>
+              최대 동시 워커 5개 × fragment 4개 상한. <code class="mono">DownloadStarter</code>가 <code class="mono">DownloadContext</code> 불변 객체를 조립하여 <code class="mono">DownloadWorker</code> 스폰.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">2. Target Dispatch & Site Plugins</strong>
+              <code class="mono">pipeline/target_downloader/dispatch.py</code>가 <code class="mono">sites/registry.py</code>를 통해 <code class="mono">youtube_vod</code>, <code class="mono">chzzk_downloader</code>, <code class="mono">live_recorder_handler</code>로 라우팅.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">3. L1 RuntimeFaultInterceptor (ADR-020)</strong>
+              예외 발생 시 문자열이 아닌 구조 신호(<code class="mono">dep_fault_signal.analyze(ex)</code>)로 판정. 의존성 결함이면 <code class="mono">HealStarted</code> HUD 팝업과 함께 즉시 자愈 프로비저닝 발화.
+            </li>
+            <li class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <strong class="text-[var(--foreground)] mono block">4. 2층 재시도 & FinalizerHandler</strong>
+              조각 10회(yt-dlp 내부) + 작업 3회(<code class="mono">DownloadRetrier</code> 카운트다운). 마감 시 <code class="mono">DownloadArchive</code>(SQLite) 및 <code class="mono">media_library.py</code> 기록.
+            </li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <span class="mono text-xs text-rose-400 font-semibold">PHASE SEC · SECURITY CHOKE POINTS (2026-10-16 종결)</span>
+          <h2 class="text-base font-bold text-[var(--foreground)]">보안 방벽 및 격리 초크 포인트 (단일 지점 강제)</h2>
+        </div>
+        <span class="mono text-xs px-2.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30">13/13 Controls Active</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <div class="mono font-bold text-[var(--foreground)]">core/url_normalizer.py</div>
+          <p class="text-[var(--muted-foreground)] mt-1">허용 스킴(<code class="mono">http/https</code>) 외 차단 + <code class="mono">ipaddress</code> 기반 사설 IP·localhost·링크로컬 SSRF 단일 초크.</p>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <div class="mono font-bold text-[var(--foreground)]">infra/os_platform.py</div>
+          <p class="text-[var(--muted-foreground)] mt-1">자식 프로세스(ffmpeg/node/yt-dlp) 스폰 시 <code class="mono">LD_PRELOAD</code>·<code class="mono">DYLD_*</code>·<code class="mono">PYTHON*</code> 위험 환경변수 살균.</p>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <div class="mono font-bold text-[var(--foreground)]">infra/provisioning/manifest.py</div>
+          <p class="text-[var(--muted-foreground)] mt-1">매니페스트 <code class="mono">0600</code> 권한 강제 + bgutil TOFU(Trust On First Use) SHA 핀 검증으로 무통보 바이너리 교체 차단.</p>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <div class="mono font-bold text-[var(--foreground)]">runner_service & live_recorder</div>
+          <p class="text-[var(--muted-foreground)] mt-1">F12 로그 <code class="mono">--proxy</code> 및 <code class="mono">://user:pass@</code> 마스킹 + 저장 경로 <code class="mono">resolve().is_relative_to()</code> 경로 탈출 방벽.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const PACKAGES = [
+      {
+        id: "ui",
+        tier: "L5 · UI & Presentation",
+        tierBadge: "LAYER 5",
+        accent: "#38bdf8",
+        filesCount: 30,
+        loc: 13170,
+        imports: ["cards", "control", "core", "foundation", "infra", "media", "pipeline", "workers"],
+        summary: "모노스페이스 Flat TUI 뷰포트, QListView+RowDelegate 렌더 가상화(Phase Y), MainWindow Shell 및 UI 측 Seam 컨트롤러(Pick·Enrich·CardAction).",
+        rules: "최상위 표현 계층. 하위 control/core가 ui를 역참조하는 것은 AST 테스트로 금지됨.",
+        modules: [
+          { path: "ui/main_window.py", loc: 2442, role: "MainWindow Shell — Qt 수명주기, 버스 구독점(_on_bus_*), 79개 3줄 위임 껍데기", deps: ["control", "core", "foundation", "infra", "pipeline"] },
+          { path: "ui/pick_controller.py", loc: 1729, role: "G-3F/X-2a 포맷·ENTRY 선택기 수명주기 및 스펙 소유 컨트롤러", deps: ["control", "core", "foundation", "media", "pipeline"] },
+          { path: "ui/task_card_text.py", loc: 901, role: "단일 태스크 4줄 카드(L1~L4) 텍스트·스팬 순수 조판", deps: ["cards", "core", "foundation", "media"] },
+          { path: "ui/components/format_picker_overlay.py", loc: 892, role: "콘솔 버퍼 내 포맷/ENTRY 선택 표(replace_component) 및 미니 진행바 컨트롤러", deps: ["core", "media"] },
+          { path: "ui/card_action_coordinator.py", loc: 781, role: "G-CARD 카드 클릭 액션(>/R///L/C/O/X), URL enqueue, TXT 배치 적재 오케스트레이션", deps: ["control", "core", "foundation", "infra"] },
+          { path: "ui/dialogs/settings.py", loc: 699, role: "5대 기능 영역 빌더로 분할된 반응형 설정 대화상자", deps: ["control", "foundation", "infra"] },
+          { path: "ui/task_card_batch.py", loc: 580, role: "I-2' 배치/플레이리스트 카드 조판 헬퍼 5종", deps: ["core", "foundation"] },
+          { path: "ui/log_console.py", loc: 579, role: "ConciseLogConsole — 발행→LogStore ingest 어댑터 및 live 컴포넌트 치환", deps: ["foundation"] },
+          { path: "ui/theme.py", loc: 562, role: "Tokyo Night 팔레트, JetBrains Mono / Cascadia 3폭 폰트 체인, QSS 단일 진실", deps: ["infra"] },
+          { path: "ui/log_row_view.py", loc: 437, role: "Y-2a/c4 QListView + LogRowModel + RowDelegate 가상화 뷰포트", deps: ["foundation"] },
+          { path: "ui/tui_grid.py", loc: 383, role: "TuiGridOverlay — 픽셀 정렬 세로선 및 모노스페이스 컬럼/픽셀 매핑", deps: ["foundation"] },
+          { path: "ui/log_render.py", loc: 342, role: "로그 행 ANSI/스팬 컬러 렌더 헬퍼", deps: ["foundation"] },
+          { path: "ui/dialogs/custom_combo.py", loc: 312, role: "TUI 고정폭 커스텀 콤보박스 위젯", deps: [] },
+          { path: "ui/enrich_controller.py", loc: 309, role: "X-2b TXT 배치 백그라운드 enrich 워커 수명주기 컨트롤러", deps: ["foundation", "workers"] },
+          { path: "ui/concise_render.py", loc: 292, role: "G-RENDER 간결 로그 메시지 조판 서비스", deps: [] },
+          { path: "ui/task_card_console.py", loc: 274, role: "_CardLedger(카드 존재 원장) 및 카드 시드/갱신/마감 콘솔 배선", deps: ["core"] },
+          { path: "ui/log_mirror.py", loc: 267, role: "F12 상세 로그 미러링 및 제자리 진행줄 갱신", deps: ["foundation"] },
+          { path: "ui/components/action_bar.py", loc: 248, role: "프롬프트(>) URL 입력창, 정규식 사전 검증, 단축키 액션 바", deps: ["control"] },
+          { path: "ui/row_interact.py", loc: 170, role: "Y-3 Row 클릭 zone 히트테스트 및 호버 포인터 판정", deps: ["foundation"] },
+          { path: "ui/log_journal.py", loc: 149, role: "Y-5 SQLite 기반 로그 행 히스토리 무손실 페이징 저널", deps: ["foundation"] },
+          { path: "ui/card_rows.py", loc: 142, role: "Y-2b 4줄 카드 Row 스키마 변환기 (L1~L4 + 클릭 zone)", deps: ["core", "foundation"] },
+          { path: "ui/dialogs/verbose_log.py", loc: 137, role: "F12 상세 로그 팝업 윈도우", deps: [] },
+          { path: "ui/dialogs/notice.py", loc: 132, role: "TuiNoticeDialog / ExitConfirmDialog 모달 알림창", deps: [] },
+          { path: "ui/dialogs/cookie.py", loc: 123, role: "브라우저 쿠키 선택 및 뷰어 대화상자", deps: ["infra"] },
+          { path: "ui/log_rows.py", loc: 107, role: "Y-1 Qt-free 행 모델 스키마(Row) 및 entry_to_rows 변환", deps: ["foundation"] },
+          { path: "ui/log_store.py", loc: 86, role: "Y-2c1 인메모리 행 링 버퍼 + LogJournal 연동 저장소", deps: [] },
+          { path: "ui/dialogs/deps_provisioning.py", loc: 49, role: "의존성 수급 진행 보조 대화상자", deps: [] }
+        ]
+      },
+      {
+        id: "cards",
+        tier: "L5 · UI Card Specs",
+        tierBadge: "LAYER 5 (CARDS)",
+        accent: "#60a5fa",
+        filesCount: 3,
+        loc: 46,
+        imports: [],
+        summary: "태스크 카드 스펙 선언(spec.py) 및 순수 렌더 계약(render.py) 경량 패키지.",
+        rules: "내부 minint.* 의존성 0건. ui/task_card_text.py가 소비함.",
+        modules: [
+          { path: "cards/spec.py", loc: 29, role: "카드 표시용 불변 스펙 데이터 구조", deps: [] },
+          { path: "cards/render.py", loc: 17, role: "카드 스펙 텍스트 변환 헬퍼", deps: [] }
+        ]
+      },
+      {
+        id: "control",
+        tier: "L4 · Control & Orchestration",
+        tierBadge: "LAYER 4",
+        accent: "#a78bfa",
+        filesCount: 14,
+        loc: 5805,
+        imports: ["core", "foundation", "infra", "media", "pipeline", "workers"],
+        summary: "앱 상태 머신, 기동 게이트(StartupCoordinator), POT 서버 수명주기(POTCoordinator), 분석/다운로드 오케스트레이션 및 태스크 큐 관리.",
+        rules: "X-1 불변식: minint.ui를 절대 import하지 않음 (TaskCardEvent 버스로 단방향 발행).",
+        modules: [
+          { path: "control/analyze_coordinator.py", loc: 1209, role: "G-2 URL/배치 분석 흐름, 침묵 워치독, 재시도, 카드 시드 오케스트레이터", deps: ["core", "foundation", "infra", "media", "pipeline"] },
+          { path: "control/task_manager.py", loc: 795, role: "DownloadTask/Batch 생명주기, 상태 전이 머신, 동시성 큐 관리", deps: ["core", "infra", "workers"] },
+          { path: "control/startup_coordinator.py", loc: 788, role: "기동 타이머(500/700ms/1s), DEPS·POT 상태 취합, READY 발산, HUD heal 블록 제어", deps: ["core", "foundation", "infra", "workers"] },
+          { path: "control/pot_coordinator.py", loc: 692, role: "PO Token 서버 수명주기(prewarm/gate), _POTWorker 스폰, 토큰 캐시 통제", deps: ["core", "foundation", "infra"] },
+          { path: "control/download_coordinator.py", loc: 641, role: "G-1 다운로드 세션 시작/중단/배치 진행률 집계 및 완료 처리", deps: ["core", "foundation", "infra", "pipeline"] },
+          { path: "control/controller.py", loc: 590, role: "MediaController — spawn_analyzer 단일 정문(GATE-SPAWN) 및 워커 스폰·취소 제어", deps: ["core", "foundation", "infra", "workers"] },
+          { path: "control/download_starter.py", loc: 432, role: "다운로드 프리플라이트(디스크 여유공간 등) 및 워커 컨텍스트 조립·기동", deps: ["core", "foundation", "pipeline"] },
+          { path: "control/download_retrier.py", loc: 301, role: "403/일시 오류 카운트다운 재시도 스케줄러 (작업 3회 폴백층)", deps: ["core"] },
+          { path: "control/integrity_notice.py", loc: 135, role: "배포판 페이로드 무결성 손상 알림 메시지 조판", deps: ["foundation"] },
+          { path: "control/gate_state.py", loc: 91, role: "UI 입력 허용 여부 및 deps/pot 준비 상태 평가", deps: [] },
+          { path: "control/startup_state.py", loc: 66, role: "StartupState — can_emit_ready() 멱등 1회 판정 SSOT", deps: [] },
+          { path: "control/event_bridge.py", loc: 33, role: "QtEventBridge — EventBus 이벤트를 Qt QueuedConnection으로 메인 스레드 디스패치", deps: [] },
+          { path: "control/card_events.py", loc: 32, role: "X-1 emit_card(seed/refresh/finalize/remove) TaskCardEvent 발행기", deps: ["core"] }
+        ]
+      },
+      {
+        id: "workers",
+        tier: "L3 · Background Workers (QThread)",
+        tierBadge: "LAYER 3",
+        accent: "#34d399",
+        filesCount: 5,
+        loc: 1972,
+        imports: ["core", "foundation", "infra", "media", "pipeline", "sites"],
+        summary: "비동기 메타데이터 분석, 다운로드 실행, TXT 배치 enrich, 의존성 검사/수급을 수행하는 QThread 워커 계층.",
+        rules: "UI 위젯을 직접 건드리지 않으며 Qt Signal 또는 EventBus/raw_log로만 결과를 보고함.",
+        modules: [
+          { path: "workers/analyzer.py", loc: 1026, role: "AnalyzeWorker — 단일/플레이리스트 메타데이터 추출 및 하트비트 발행", deps: ["core", "foundation", "infra", "media", "pipeline", "sites"] },
+          { path: "workers/downloader.py", loc: 470, role: "DownloadWorker — 파이프라인 호출 및 런타임 결함 인터셉트 연동", deps: ["core", "foundation", "infra", "pipeline"] },
+          { path: "workers/updater.py", loc: 351, role: "UpdateWorker — 기동 시 L0 감사, 백그라운드 PyPI 조회, 프로비저닝 수급 실행", deps: ["core", "foundation", "infra"] },
+          { path: "workers/txt_enrich.py", loc: 125, role: "TxtEnrichWorker — TXT 배치 항목 백그라운드 메타데이터 보강", deps: ["foundation", "sites"] }
+        ]
+      },
+      {
+        id: "pipeline",
+        tier: "L2 · Download & Media Pipeline",
+        tierBadge: "LAYER 2 (PIPELINE)",
+        accent: "#fbbf24",
+        filesCount: 13,
+        loc: 3666,
+        imports: ["core", "foundation", "infra", "media", "sites"],
+        summary: "다운로드 컨텍스트 전달, 사이트 플러그인 디스패치, 실시간 스트림 레코딩(HLS/FFmpeg), 진행률 변환, 런타임 의존성 결함 인터셉트.",
+        rules: "사이트별 고유 지식은 sites/ 플러그인에 위임하고 파이프라인은 공통 실행 흐름만 관장함.",
+        modules: [
+          { path: "pipeline/live_recorder_handler.py", loc: 879, role: "실시간 스트림 FFmpeg 캡처·리먹싱 및 경로 탈출 방벽(is_relative_to)", deps: ["core", "foundation", "infra", "sites"] },
+          { path: "pipeline/progress_emitter_service.py", loc: 624, role: "yt-dlp 진행 훅을 TUI/F12 LogEvent 규격으로 스로틀 변환", deps: ["core", "foundation", "infra"] },
+          { path: "pipeline/finalizer_handler.py", loc: 534, role: "다운로드 완료/실패 마감, 아카이브 기록, 단일 TUI 요약 발행", deps: ["core", "foundation"] },
+          { path: "pipeline/classifier_service.py", loc: 489, role: "ItemClassifier — 미디어 항목 사전 분류 및 콘텐츠 규격 판정", deps: ["core", "foundation"] },
+          { path: "pipeline/target_downloader/flatten.py", loc: 259, role: "재생목록 및 다중 타깃 엔트리 평탄화", deps: ["core", "infra"] },
+          { path: "pipeline/target_downloader/options.py", loc: 218, role: "포맷·병합·컨테이너·쿠키 yt-dlp 옵션 조립기", deps: ["core", "foundation", "media"] },
+          { path: "pipeline/dl_context.py", loc: 213, role: "DownloadContext — 다운로드 트랜잭션 불변 컨텍스트", deps: ["infra", "sites"] },
+          { path: "pipeline/target_downloader/error.py", loc: 135, role: "다운로드 예외 정규화 및 실패 사유 분류", deps: ["foundation"] },
+          { path: "pipeline/target_downloader/dispatch.py", loc: 112, role: "download_target — sites.registry 기반 사이트 핸들러 라우팅", deps: ["foundation", "sites"] },
+          { path: "pipeline/target_downloader/naming.py", loc: 73, role: "파일명 새니타이징 및 번호 매기기 정책", deps: [] },
+          { path: "pipeline/fault_interceptor.py", loc: 60, role: "RuntimeFaultInterceptor — 런타임 예외 중 의존성 결함만 선별해 에스컬레이션", deps: ["infra"] }
+        ]
+      },
+      {
+        id: "sites",
+        tier: "L2 · Site Plugins (M1~M6)",
+        tierBadge: "LAYER 2 (SITES)",
+        accent: "#f59e0b",
+        filesCount: 10,
+        loc: 2204,
+        imports: ["core", "foundation", "infra", "pipeline"],
+        summary: "YouTube(VOD/Live/Shorts), 치지직(Live/VOD/Clip API), Twitch, Generic 사이트별 추출·다운로드 플러그인.",
+        rules: "유일한 사이트 도메인 지식 보유처. PEP 562 지연 로딩으로 pipeline과의 순환 참조를 방지함.",
+        modules: [
+          { path: "sites/youtube_vod.py", loc: 901, role: "YouTube VOD/Live 다운로드, PO Token 연동, 오디오 추출/썸네일 후처리", deps: ["core", "foundation", "infra", "pipeline"] },
+          { path: "sites/chzzk_api.py", loc: 626, role: "치지직 공개 API 메타데이터/live-detail/성인인증 상태 조회", deps: ["core", "foundation", "infra"] },
+          { path: "sites/chzzk_downloader.py", loc: 491, role: "치지직 VOD/클립/라이브 다운로더 및 경로 방벽", deps: ["core", "foundation", "infra", "pipeline"] },
+          { path: "sites/registry.py", loc: 39, role: "사이트 핸들러 레지스트리 및 URL 매칭", deps: ["foundation"] },
+          { path: "sites/protocol.py", loc: 36, role: "SitePlugin 프로토콜 인터페이스 정의", deps: [] },
+          { path: "sites/twitch.py", loc: 32, role: "Twitch 사이트 플러그인 어댑터", deps: ["pipeline"] },
+          { path: "sites/chzzk.py", loc: 28, role: "치지직 사이트 플러그인 엔트리", deps: ["pipeline"] },
+          { path: "sites/youtube.py", loc: 28, role: "YouTube 사이트 플러그인 엔트리", deps: ["pipeline"] },
+          { path: "sites/generic.py", loc: 23, role: "범용(Generic) yt-dlp 지원 사이트 폴백 플러그인", deps: [] }
+        ]
+      },
+      {
+        id: "media",
+        tier: "L2 · Media Abstraction",
+        tierBadge: "LAYER 2 (MEDIA)",
+        accent: "#fb923c",
+        filesCount: 5,
+        loc: 316,
+        imports: ["pipeline"],
+        summary: "미디어 종류(Video/Audio/Live), 컨테이너(mp4/mkv/webm/mp3/m4a), 포맷 변형(Variant) 추상화 계층.",
+        rules: "컨테이너·포맷 선택 규칙을 캡슐화하여 UI와 파이프라인에 제공.",
+        modules: [
+          { path: "media/container.py", loc: 156, role: "비디오/오디오 컨테이너 호환성 및 리먹싱 규칙", deps: [] },
+          { path: "media/fetch.py", loc: 80, role: "미디어 메타데이터 패치 헬퍼", deps: ["pipeline"] },
+          { path: "media/variant.py", loc: 62, role: "스트림 Variant 선택 모델", deps: [] },
+          { path: "media/kinds.py", loc: 18, role: "미디어 종류 열거형 및 판별", deps: [] }
+        ]
+      },
+      {
+        id: "core",
+        tier: "L1 · Pure Core Domain",
+        tierBadge: "LAYER 1 (PURE CORE)",
+        accent: "#c084fc",
+        filesCount: 11,
+        loc: 3213,
+        imports: ["foundation"],
+        summary: "순수 도메인 모델: EventBus(15종 제어 이벤트), 태스크 상태 모델, 포맷/ENTRY 표 조판기, URL 정규화(SSRF 방벽), 아카이브 스키마.",
+        rules: "test_core_is_pure 강제: foundation 외 어떠한 계층(infra, control, pipeline, ui, workers)도 참조 금지!",
+        modules: [
+          { path: "core/media_tables.py", loc: 1283, role: "I-1' format_picker_lines / format_analysis_card 순수 모노스페이스 표 조판기", deps: ["foundation"] },
+          { path: "core/media.py", loc: 351, role: "MediaFormat, FormatSelector — 코덱 랭킹 및 최적 화질/음질 판정", deps: [] },
+          { path: "core/url_normalizer.py", loc: 293, role: "URL 정규화, 플레이리스트 의도 해석, http/https 스킴 및 사설 IP 차단(SEC G-1)", deps: [] },
+          { path: "core/event_bus.py", loc: 256, role: "EventBus — 15종 불변 dataclass 제어 이벤트 Pub/Sub 버스", deps: [] },
+          { path: "core/task_model.py", loc: 254, role: "DownloadTask, TaskState, needs_pot, 배치 동일성 도메인 모델", deps: [] },
+          { path: "core/client_opts.py", loc: 200, role: "yt-dlp 클라이언트 런타임 옵션 및 동시 단편화(fragment 4) SSOT", deps: [] },
+          { path: "core/content_type.py", loc: 187, role: "URL/메타데이터 기반 콘텐츠 유형 분류", deps: ["foundation"] },
+          { path: "core/batch_query.py", loc: 132, role: "X-1b 배치 카드 상태 집계 및 조회 순수 함수", deps: [] },
+          { path: "core/download_archive.py", loc: 123, role: "SQLite 기반 다운로드 완료 ID 무제한 영속 아카이브", deps: ["foundation"] },
+          { path: "core/media_library.py", loc: 111, role: "library.json 미디어 레코드 스키마 및 원자적 저장", deps: ["foundation"] }
+        ]
+      },
+      {
+        id: "infra",
+        tier: "L0 · Infrastructure & Self-Healing Provisioning",
+        tierBadge: "LAYER 0 (INFRA)",
+        accent: "#f43f5e",
+        filesCount: 39,
+        loc: 10844,
+        imports: ["foundation"],
+        summary: "외부 런타임(yt-dlp in-process/binary, ffmpeg, node, bgutil POT 서버) 실행·감시 및 3계층 자기치유 프로비저닝 엔진.",
+        rules: "오직 foundation만 하향 참조함. UI나 Control을 알지 못하며 구조화된 Verdict/DepSignal만 반환.",
+        modules: [
+          { path: "infra/pot_server_service.py", loc: 901, role: "bgutil PO Token HTTP 서버 프로세스 관리, PID 신원 확인(SEC G-3), ps 타임아웃", deps: ["foundation"] },
+          { path: "infra/provisioning/executor.py", loc: 897, role: "프로비저닝 계획 실행기 (다운로드→해제→검증→커밋 오케스트레이션)", deps: ["foundation"] },
+          { path: "infra/updater.py", loc: 895, role: "외부 의존성 버전 확인 및 업데이트 판정 엔진", deps: ["foundation"] },
+          { path: "infra/components_registry.py", loc: 699, role: "yt-dlp, ffmpeg, node, bgutil 컴포넌트 경로 및 수급 명세 레지스트리", deps: ["foundation"] },
+          { path: "infra/provisioning/manifest.py", loc: 695, role: "manifest.json SSOT 관리, 0600 권한 강제(SEC G-2), bgutil TOFU 해시 핀(SEC S-3)", deps: ["foundation"] },
+          { path: "infra/provisioning/planner.py", loc: 580, role: "감사 결과 기반 수급/수리 액션 플랜 생성기", deps: ["foundation"] },
+          { path: "infra/ytdlp/runner_service.py", loc: 482, role: "yt-dlp 실행 경계, 예외 래핑(YtdlpError), --proxy 및 userinfo 로그 마스킹", deps: ["foundation"] },
+          { path: "infra/dep_fault_signal.py", loc: 374, role: "L1 런타임 예외 → 구조적 의존성 결함 신호(DepSignal) 분석기 (ADR-020)", deps: ["foundation"] },
+          { path: "infra/node_provider_service.py", loc: 352, role: "포터블 Node.js 런타임 경로 해석 및 실행 환경 제공", deps: ["foundation"] },
+          { path: "infra/os_platform.py", loc: 352, role: "OS별 표준 경로, 프로세스 스폰 시 위험 환경변수(LD_PRELOAD 등) 살균(SEC G-4)", deps: [] },
+          { path: "infra/ytdlp/inprocess.py", loc: 350, role: "ADR-016 유일한 yt_dlp in-process import 지점 및 sys.path 부트스트랩", deps: ["foundation"] },
+          { path: "infra/ytdlp/binary.py", loc: 312, role: "yt-dlp 바이너리 폴백 실행 헬퍼", deps: ["foundation"] },
+          { path: "infra/provisioning/committer.py", loc: 299, role: "스테이징 산출물 원자적 교체 및 롤백 커미터", deps: ["foundation"] },
+          { path: "infra/provisioning/verifier.py", loc: 297, role: "L2 수급 직후 바이너리/whl/bgutil 무결성 및 실행 검증기", deps: ["foundation"] },
+          { path: "infra/provisioning/verdict.py", loc: 293, role: "StartupState 5값 및 Gate(OK/REBUILD/BLOCK) 3값 enum 정의 (ADR-018)", deps: [] },
+          { path: "infra/provisioning/downloader.py", loc: 292, role: "컴포넌트 아카이브 스트리밍 다운로더 및 디스크 여유공간 프리플라이트(SEC G-8)", deps: ["foundation"] },
+          { path: "infra/provisioning/resolver.py", loc: 292, role: "릴리스 에셋 URL 및 체크섬 해석기", deps: ["foundation"] },
+          { path: "infra/ytdlp/logger_bridge.py", loc: 276, role: "yt-dlp 내부 로거를 Minint 진단 이벤트로 중계", deps: ["foundation"] },
+          { path: "infra/ytdlp/pinned_cookies.py", loc: 263, role: "쿠키 파일 스냅샷 핀 및 갱신 관리", deps: ["foundation"] },
+          { path: "infra/payload_manifest.py", loc: 257, role: "배포판 번들 페이로드 무결성 검증 매니페스트", deps: [] },
+          { path: "infra/provisioning/orchestrator.py", loc: 188, role: "DependencyOrchestrator — 기동/런타임 자愈 상태 머신", deps: ["foundation"] },
+          { path: "infra/cleaner.py", loc: 167, role: "임시 파일 및 구버전 스테이징 잔재 정리기", deps: ["foundation"] },
+          { path: "infra/archiver.py", loc: 166, role: "zip/tar.gz 안전 압축 해제기 (해제 상한 방어 포함)", deps: [] },
+          { path: "infra/ytdlp/cookies.py", loc: 133, role: "브라우저 쿠키 추출 및 검증 (2026-10-17 core→infra 이관 완료)", deps: [] },
+          { path: "infra/provisioning/auditor.py", loc: 73, role: "L0 HealthAuditor — subprocess 0회 디스크 존재/크기 빠른 감사", deps: [] }
+        ]
+      },
+      {
+        id: "foundation",
+        tier: "L-1 · Foundation & Diagnostics",
+        tierBadge: "LAYER -1 (FOUNDATION)",
+        accent: "#94a3b8",
+        filesCount: 12,
+        loc: 3011,
+        imports: [],
+        summary: "전 계층이 공유하는 무의존 바닥 계층: 설정(config.py), 진단 로그 버스(raw_log_handler, log_emitter_service), 사이트 감지기, 텍스트/속도 파서.",
+        rules: "minint 내부 import 0건! 어디서든 순환 참조 위험 없이 import 가능.",
+        modules: [
+          { path: "foundation/diagnostics/log_emitter_service.py", loc: 710, role: "도메인별 표준 로그 발행 서비스 (emit_component, emit_warn 등)", deps: [] },
+          { path: "foundation/config.py", loc: 464, role: "APP_VERSION, 21개 기본 설정 키, 경로 계약 SSOT, frozen env 무시 방벽(SEC G-5)", deps: [] },
+          { path: "foundation/diagnostics/raw_log_handler.py", loc: 455, role: "raw_log 버스 본체 — history ⊇ F12 ⊇ TUI 3단 라우팅", deps: [] },
+          { path: "foundation/diagnostics/error_log_handler.py", loc: 391, role: "오류 로그 포매팅 및 크래시 덤프 핸들러", deps: [] },
+          { path: "foundation/site_detector.py", loc: 227, role: "URL 기반 지원 사이트(YouTube/Chzzk/Twitch 등) 판별 순수 함수", deps: [] },
+          { path: "foundation/diagnostics/log_event.py", loc: 170, role: "LogEvent 불변 스키마 및 레벨/플랫폼 태그 규격", deps: [] },
+          { path: "foundation/diagnostics/progress_bar.py", loc: 168, role: "UI 비의존 모노라인 프로그레스 바(━/╸) 문자열 조판기", deps: [] },
+          { path: "foundation/diagnostics/log_history.py", loc: 131, role: "인메모리/파일 로그 히스토리 버퍼", deps: [] },
+          { path: "foundation/text_parser.py", loc: 93, role: "display_width(3폭 계산기) 및 문자열 절단/정렬 유틸리티", deps: [] },
+          { path: "foundation/speed_window.py", loc: 75, role: "다운로드 이동평균 속도 계산 및 12.4M/s 무공백 포매터", deps: [] },
+          { path: "foundation/file_utils.py", loc: 71, role: "원자적 파일 쓰기 및 파일시스템 유틸리티", deps: [] }
+        ]
+      }
+    ];
+
+    const SEAMS = [
+      { code: "G-ANALYZE", target: "control/analyze_coordinator.py", loc: "1,209L", desc: "URL 프리플라이트, POT 게이트, 침묵 워치독(45s/900s), 재시도, 분석 결과 카드 시드 오케스트레이션." },
+      { code: "G-PICK-FMT / ENTRY", target: "ui/pick_controller.py", loc: "1,729L", desc: "포맷 선택기 및 배치 ENTRY 선택기 오픈/클로즈, 키/클릭 바인딩, 스펙 소유권 및 스트림 교체." },
+      { code: "G-CARD", target: "ui/card_action_coordinator.py", loc: "781L", desc: "4줄 카드 버튼 액션(>/R///L/C/O/X), URL 큐 적재, TXT 파일 파싱 및 배치 타깃 생성." },
+      { code: "G-DOWNLOAD", target: "control/download_coordinator.py", loc: "641L", desc: "다운로드 시작/취소/일시중지, 배치 진행률 집계, 완료 이벤트 발행 (ui import 0건)." },
+      { code: "G-STARTUP", target: "control/startup_coordinator.py", loc: "788L", desc: "기동 타이머, DEPS 감사/수리, POT prewarm, READY 게이트 발산, HUD heal 팝업 블록." },
+      { code: "G-RENDER", target: "ui/concise_render.py + log_mirror.py", loc: "559L", desc: "간결 콘솔 메시지 조판 및 F12 상세 로그 미러링." },
+      { code: "G-SHELL (잔류)", target: "ui/main_window.py", loc: "2,442L", desc: "Qt 위젯 조립, 스레드 수명 관리, EventBus 구독점, 컨트롤러로 위임하는 79개 3줄 껍데기." }
+    ];
+
+    const BUS_EVENTS = [
+      { name: "DepsChecked", cat: "startup", fields: "stale: tuple, env_summary: str", pub: "workers/updater.py", sub: "control/startup_coordinator.py", role: "기동 시 의존성 감사 완료 보고 및 환경 요약 전달" },
+      { name: "DepsFailed", cat: "startup", fields: "labels: tuple", pub: "workers/updater.py", sub: "control/startup_coordinator.py", role: "손상/누락된 의존성 라벨 보고 → 자동 수리(repair) 트리거" },
+      { name: "StaleFound", cat: "startup", fields: "stale: tuple", pub: "workers/updater.py", sub: "ui/main_window.py", role: "READY 게이트와 무관하게 백그라운드 PyPI 구버전 갱신 워커 기동" },
+      { name: "UpgradeDone", cat: "startup", fields: "ok: bool, summary: str, changed: int, failed: int", pub: "workers/updater.py", sub: "control/startup_coordinator.py", role: "일괄 수급/업그레이드 완료 보고 및 READY 재판정" },
+      { name: "PotStatus", cat: "startup", fields: "status: str (PotState enum)", pub: "control/pot_coordinator.py", sub: "control/startup_coordinator.py", role: "POT 서버 상태(idle/prewarm/gate/staged/ready/failed) 전이 통지" },
+      { name: "PotFinished", cat: "startup", fields: "ok: bool, msg: str, env_summary: str", pub: "control/pot_coordinator.py", sub: "control/startup_coordinator.py", role: "POT prewarm 또는 gate 기동 완료 → pot_ready 승격" },
+      { name: "DepsMissing", cat: "startup", fields: "names: tuple", pub: "control/pot_coordinator.py", sub: "control/startup_coordinator.py", role: "POT 구동 중 누락 의존성 발견 시 표준 경고 조판 요청" },
+      { name: "StartupUnlocked", cat: "startup", fields: "(무페이로드)", pub: "control/startup_coordinator.py", sub: "ui/main_window.py", role: "READY 게이트 충족 시 멱등 1회 발산 → UI 입력 잠금 해제" },
+      { name: "AnalyzeResult", cat: "analyze", fields: "payload: dict", pub: "control/controller.py", sub: "ui/main_window.py → AnalyzeCoordinator", role: "메타데이터 분석 성공 데이터 전달 및 태스크 카드 시드" },
+      { name: "AnalyzeError", cat: "analyze", fields: "error: object", pub: "control/controller.py", sub: "ui/main_window.py → AnalyzeCoordinator", role: "구조화된 분석 오류 전달 (문자열 파싱 금지)" },
+      { name: "AnalyzeActivity", cat: "analyze", fields: "(무페이로드)", pub: "control/controller.py", sub: "ui/main_window.py → AnalyzeCoordinator", role: "분석 진행 하트비트 — 45초 침묵 워치독 타이머 연장" },
+      { name: "HealStarted", cat: "analyze", fields: "component: str", pub: "control/controller.py", sub: "ui/main_window.py → StartupCoordinator", role: "런타임 의존성 치유 시작 → 브랜드 헤더 아래 HUD 팝업 시드" },
+      { name: "HealFinished", cat: "analyze", fields: "(무페이로드)", pub: "control/controller.py", sub: "ui/main_window.py → StartupCoordinator", role: "런타임 의존성 치유 종료 → HUD 팝업 블록 즉시 소멸" },
+      { name: "DownloadFinished", cat: "download", fields: "success_count: int, fail_count: int", pub: "control/controller.py, download_coordinator.py", sub: "ui/main_window.py", role: "단일/배치 다운로드 세션 종료 통지 및 UI 상태 복귀" },
+      { name: "TaskCardEvent", cat: "download", fields: "op: str, task_id: str, batch_id: str, pick_open: bool", pub: "control/card_events.py", sub: "ui/main_window.py", role: "X-1 소유 역전 핵심 — control이 ui를 import하지 않고 카드(seed/refresh/finalize/remove) 조작 요청" }
+    ];
+
+    let selectedPkgId = "ui";
+    let selectedModulePath = null;
+    let searchQuery = "";
+
+    function getUpstreamPackages(pkgId) {
+      return PACKAGES.filter(p => p.imports.includes(pkgId)).map(p => p.id);
+    }
+
+    function renderLayers() {
+      const container = document.getElementById("layer-stack");
+      const selPkg = PACKAGES.find(p => p.id === selectedPkgId);
+      const upstreamIds = selectedPkgId ? getUpstreamPackages(selectedPkgId) : [];
+      const downstreamIds = selPkg ? selPkg.imports : [];
+
+      container.innerHTML = PACKAGES.map(pkg => {
+        const isSelected = pkg.id === selectedPkgId;
+        const isUpstream = upstreamIds.includes(pkg.id);
+        const isDownstream = downstreamIds.includes(pkg.id);
+
+        let stateClass = "";
+        let relBadge = "";
+        if (selectedPkgId) {
+          if (isSelected) {
+            stateClass = "active-node";
+            relBadge = `<span class="mono text-xs px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">SELECTED</span>`;
+          } else if (isUpstream) {
+            stateClass = "upstream-node";
+            relBadge = `<span class="mono text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/40">↑ UPSTREAM (호출자)</span>`;
+          } else if (isDownstream) {
+            stateClass = "downstream-node";
+            relBadge = `<span class="mono text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">↓ DOWNSTREAM (참조 대상)</span>`;
+          } else {
+            stateClass = "dimmed";
+          }
+        }
+
+        const filteredModules = pkg.modules.filter(m => {
+          if (!searchQuery) return true;
+          const q = searchQuery.toLowerCase();
+          return m.path.toLowerCase().includes(q) || m.role.toLowerCase().includes(q);
+        });
+
+        if (searchQuery && filteredModules.length === 0 && !pkg.id.includes(searchQuery.toLowerCase())) {
+          return "";
+        }
+
+        return `
+          <div
+            onclick="selectPackage('${pkg.id}')"
+            class="layer-card cursor-pointer bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm ${stateClass}"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2.5">
+                <span class="mono text-xs font-bold px-2.5 py-0.5 rounded" style="background:${pkg.accent}22; color:${pkg.accent}; border:1px solid ${pkg.accent}55;">
+                  ${pkg.tierBadge}
+                </span>
+                <h3 class="text-sm md:text-base font-bold mono text-[var(--foreground)]">
+                  minint/${pkg.id}/
+                </h3>
+                <span class="mono text-xs text-[var(--muted-foreground)]">
+                  (${pkg.filesCount} files · ${pkg.loc.toLocaleString()} LOC)
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${relBadge}
+              </div>
+            </div>
+
+            <p class="text-xs text-[var(--muted-foreground)] mb-3">${pkg.summary}</p>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${filteredModules.map(m => {
+                const isModSelected = selectedModulePath === m.path;
+                return `
+                  <button
+                    onclick="event.stopPropagation(); selectModule('${pkg.id}', '${m.path}')"
+                    class="mod-chip mono text-xs px-2.5 py-1 rounded-md border transition text-left ${
+                      isModSelected
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold"
+                        : "bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]"
+                    }"
+                    title="${m.role}"
+                  >
+                    <span>${m.path.slice(pkg.id.length + 1)}</span>
+                    <span class="opacity-60 ml-1">${m.loc}L</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById("inspector-panel");
+      const pkg = PACKAGES.find(p => p.id === selectedPkgId) || PACKAGES[0];
+      const upstreamIds = getUpstreamPackages(pkg.id);
+      const mod = selectedModulePath
+        ? pkg.modules.find(m => m.path === selectedModulePath)
+        : null;
+
+      panel.innerHTML = `
+        <div class="border-b border-[var(--border)] pb-3 mb-3">
+          <div class="flex items-center justify-between">
+            <span class="mono text-xs font-bold" style="color:${pkg.accent}">${pkg.tier}</span>
+            <span class="mono text-xs text-[var(--muted-foreground)]">${pkg.filesCount} files · ${pkg.loc.toLocaleString()}L</span>
+          </div>
+          <h2 class="text-lg font-bold mono text-[var(--foreground)] mt-0.5">
+            ${mod ? `minint/${mod.path}` : `minint/${pkg.id}/`}
+          </h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">
+            ${mod ? mod.role : pkg.summary}
+          </p>
+        </div>
+
+        ${mod ? `
+          <div class="mb-4 p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+            <div class="flex justify-between mono">
+              <span class="text-[var(--muted-foreground)]">파일 라인 수:</span>
+              <span class="font-bold text-[var(--foreground)]">${mod.loc} lines</span>
+            </div>
+            <div>
+              <span class="text-[var(--muted-foreground)] mono block mb-1">이 파일이 직접 import하는 패키지:</span>
+              <div class="flex flex-wrap gap-1">
+                ${mod.deps.length ? mod.deps.map(d => `
+                  <button onclick="selectPackage('${d}')" class="mono text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:underline">
+                    minint.${d}
+                  </button>
+                `).join("") : `<span class="mono text-xs text-[var(--muted-foreground)]">없음 (순수/독립 모듈)</span>`}
+              </div>
+            </div>
+            <button onclick="selectPackage('${pkg.id}')" class="mono text-xs text-[var(--primary)] hover:underline block pt-1">
+              ← minint/${pkg.id}/ 패키지 전체 보기로 돌아가기
+            </button>
+          </div>
+        ` : ""}
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <div class="mono text-[var(--muted-foreground)] mb-1">↑ UPSTREAM (이 패키지를 import하는 상위 계층: ${upstreamIds.length})</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${upstreamIds.length ? upstreamIds.map(id => `
+                <button onclick="selectPackage('${id}')" class="mono text-xs px-2.5 py-1 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:underline">
+                  minint.${id}
+                </button>
+              `).join("") : `<span class="mono text-xs text-[var(--muted-foreground)]">없음 (최상위 진입 계층)</span>`}
+            </div>
+          </div>
+
+          <div>
+            <div class="mono text-[var(--muted-foreground)] mb-1">↓ DOWNSTREAM (이 패키지가 import하는 하위 계층: ${pkg.imports.length})</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${pkg.imports.length ? pkg.imports.map(id => `
+                <button onclick="selectPackage('${id}')" class="mono text-xs px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:underline">
+                  minint.${id}
+                </button>
+              `).join("") : `<span class="mono text-xs text-[var(--muted-foreground)]">없음 (무의존 바닥 계층)</span>`}
+            </div>
+          </div>
+
+          <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+            <div class="mono font-semibold text-[var(--foreground)] mb-1">계층 아키텍처 규율</div>
+            <p class="text-[var(--muted-foreground)]">${pkg.rules}</p>
+          </div>
+
+          <div>
+            <div class="mono text-[var(--muted-foreground)] mb-1.5">패키지 내 주요 모듈 목록 (클릭하여 상세 보기)</div>
+            <div class="max-h-60 overflow-y-auto space-y-1 pr-1">
+              ${pkg.modules.map(m => `
+                <div
+                  onclick="selectModule('${pkg.id}', '${m.path}')"
+                  class="p-2 rounded border cursor-pointer transition ${
+                    selectedModulePath === m.path
+                      ? "border-[var(--primary)] bg-[var(--background)]"
+                      : "border-[var(--border)] bg-[var(--background)]/60 hover:border-[var(--primary)]"
+                  }"
+                >
+                  <div class="flex justify-between mono text-xs font-semibold text-[var(--foreground)]">
+                    <span>${m.path}</span>
+                    <span class="text-[var(--muted-foreground)]">${m.loc}L</span>
+                  </div>
+                  <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${m.role}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectPackage(pkgId) {
+      selectedPkgId = pkgId;
+      selectedModulePath = null;
+      renderLayers();
+    }
+
+    function selectModule(pkgId, modPath) {
+      selectedPkgId = pkgId;
+      selectedModulePath = modPath;
+      renderLayers();
+    }
+
+    function resetSelection() {
+      selectedPkgId = null;
+      selectedModulePath = null;
+      renderLayers();
+    }
+
+    function renderSeams() {
+      const container = document.getElementById("seam-cards");
+      container.innerHTML = SEAMS.map(s => `
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] flex flex-col gap-1">
+          <div class="flex items-center justify-between mono text-xs">
+            <span class="font-bold text-[var(--primary)]">${s.code}</span>
+            <span class="text-[var(--foreground)] font-semibold">${s.target} <span class="text-[var(--muted-foreground)]">(${s.loc})</span></span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">${s.desc}</p>
+        </div>
+      `).join("");
+    }
+
+    function renderBusTable(cat = "all") {
+      const tbody = document.getElementById("bus-table-body");
+      const items = cat === "all" ? BUS_EVENTS : BUS_EVENTS.filter(e => e.cat === cat);
+      tbody.innerHTML = items.map(e => {
+        const badgeColor =
+          e.cat === "startup" ? "text-amber-400 border-amber-500/30 bg-amber-500/10" :
+          e.cat === "analyze" ? "text-sky-400 border-sky-500/30 bg-sky-500/10" :
+          "text-emerald-400 border-emerald-500/30 bg-emerald-500/10";
+        return `
+          <tr class="hover:bg-[var(--background)]/60 transition">
+            <td class="py-2.5 px-3 mono font-bold text-[var(--foreground)]">${e.name}</td>
+            <td class="py-2.5 px-3"><span class="mono text-xs px-2 py-0.5 rounded border ${badgeColor}">${e.cat.toUpperCase()}</span></td>
+            <td class="py-2.5 px-3 mono text-[var(--muted-foreground)]">${e.fields}</td>
+            <td class="py-2.5 px-3 mono text-amber-400">${e.pub}</td>
+            <td class="py-2.5 px-3 mono text-emerald-400">${e.sub}</td>
+            <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${e.role}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function filterBus(cat) {
+      renderBusTable(cat);
+    }
+
+    function switchTab(tabId) {
+      ["layers", "seams", "bus", "flows"].forEach(id => {
+        const sec = document.getElementById(`tab-${id}`);
+        const btn = document.getElementById(`tab-btn-${id}`);
+        if (id === tabId) {
+          sec.classList.remove("hidden");
+          btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--primary)] text-[var(--primary-foreground)]";
+        } else {
+          sec.classList.add("hidden");
+          btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold mono transition bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]";
+        }
+      });
+    }
+
+    function handleSearch(val) {
+      searchQuery = val.trim();
+      const clearBtn = document.getElementById("clear-search-btn");
+      if (searchQuery) {
+        clearBtn.classList.remove("hidden");
+        switchTab("layers");
+      } else {
+        clearBtn.classList.add("hidden");
+      }
+      renderLayers();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById("global-search");
+      input.value = "";
+      handleSearch("");
+    }
+
+    renderLayers();
+    renderSeams();
+    renderBusTable("all");
+  </script>
+</body>
+</html>
+

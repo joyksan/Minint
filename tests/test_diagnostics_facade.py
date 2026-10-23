@@ -60,7 +60,9 @@ class TestDiagnosticsFacadeIntegrity:
 
     def test_reexported_functions_identity(self):
         """Facade에서 re-export된 함수들이 하위 모듈의 원본 함수와 동일한지 확인."""
-        from minint.foundation.diagnostics.error_log_handler import classify as orig_classify
+        from minint.foundation.diagnostics.error_log_handler import (
+            classify as orig_classify,
+        )
         from minint.foundation.diagnostics.log_emitter_service import (
             emit_component as orig_emit_component,
         )

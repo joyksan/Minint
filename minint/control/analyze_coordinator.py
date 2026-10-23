@@ -11,12 +11,16 @@ from typing import Any
 
 from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
 from minint.core.media import playlist_second_line
+from minint.core.task_model import InvalidStateTransitionError, TaskState
+from minint.core.task_model import needs_pot as _needs_pot
+from minint.core.url_normalizer import (
+    normalize_target_url,
+    same_target,
+    strip_playlist_context,
+)
 from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
-from minint.core.task_model import InvalidStateTransitionError, TaskState
-from minint.core.task_model import needs_pot as _needs_pot
-from minint.core.url_normalizer import normalize_target_url, same_target, strip_playlist_context
 
 
 class AnalyzeCoordinator:

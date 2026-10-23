@@ -18,12 +18,6 @@ import threading
 # 필요 없다. [TODO] P3-15d에서 exe 옆 경로로 배선한다.
 from PySide6.QtCore import QThread, Signal
 
-from minint.sites.chzzk_api import (
-    ChzzkAuthError,
-    analyze_chzzk_clip_api,
-    analyze_chzzk_live_api,
-    analyze_chzzk_vod_api,
-)
 from minint.core.client_opts import (
     _apply_cookie_opts,
     _apply_ejs_opts,
@@ -32,16 +26,15 @@ from minint.core.client_opts import (
     _dedupe_by_label,
 )
 from minint.core.content_type import detect_content_type
-from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.core.media import (
     audio_quality_key,
     format_dropdown_label,
     get_video_codec_rank,
     keep_original_audio_only,
 )
-from minint.foundation.text_parser import clean_ansi
-from minint.media.variant import variants_from_lists
 from minint.core.url_normalizer import normalize_target_url
+from minint.foundation.diagnostics import error_log_handler as log_error
+from minint.foundation.text_parser import clean_ansi
 from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 
 # [P3-15b] `yt_dlp` 패키지 임베드를 **바이너리 subprocess로** 교체했다.
@@ -50,7 +43,14 @@ from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 # / C형 쿠키. 오류는 ErrorCode로 정규화된다(문자열 추측 금지).
 from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+from minint.media.variant import variants_from_lists
 from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
+from minint.sites.chzzk_api import (
+    ChzzkAuthError,
+    analyze_chzzk_clip_api,
+    analyze_chzzk_live_api,
+    analyze_chzzk_vod_api,
+)
 
 # 분석 enrich 진행 슬롯 — (n/N) 틱을 1줄로 (종료 시 제거).
 # MainWindow 종료 경로가 같은 값을 쓴다 (지연 import로 순환 방지).
@@ -727,7 +727,7 @@ class AnalyzeWorker(QThread):
             import time as _time
 
             self._tick_t0 = _time.monotonic()
-        except Exception:  # noqa: BLE001, S110 — 시각 실패 시 n/m만
+        except Exception:  # noqa: BLE001 — 시각 실패 시 n/m만
             self._tick_t0 = None
 
         # [시스템 목록 차단 — 네트워크 전] LL/WL은 사적 맥락이라 단독
@@ -737,7 +737,7 @@ class AnalyzeWorker(QThread):
         try:
             from minint.core.url_normalizer import system_blocked_list as _blocked
             _bl = _blocked(self.target_url)
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 기존 흐름
+        except Exception:  # noqa: BLE001 — 판정 실패 시 기존 흐름
             _bl = ""
         if _bl:
             _code = (log_error.ErrorCode.LIKED_LIST if _bl == "LL"

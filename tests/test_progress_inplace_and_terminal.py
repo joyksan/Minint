@@ -430,7 +430,10 @@ class TestSingleTargetConclusionShownOnTui:
         return line[-1]
 
     def test_single_fail_goes_to_tui(self, monkeypatch):
-        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
 
         _, kw = self._conclusion_kw(
             monkeypatch, 1,
@@ -442,7 +445,10 @@ class TestSingleTargetConclusionShownOnTui:
         assert kw.get("to_tui") is True
 
     def test_multi_target_stays_on_tui(self, monkeypatch):
-        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
 
         _, kw = self._conclusion_kw(
             monkeypatch, 2,

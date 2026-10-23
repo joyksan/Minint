@@ -9,7 +9,10 @@ from pathlib import Path
 
 from minint.foundation import config
 from minint.foundation.diagnostics import raw_log_handler as raw_log
-from minint.foundation.diagnostics.log_emitter_service import emit_component, visibility_of
+from minint.foundation.diagnostics.log_emitter_service import (
+    emit_component,
+    visibility_of,
+)
 from minint.infra.provisioning.manifest import (
     AcquisitionProvenance,
     ComponentRecord,

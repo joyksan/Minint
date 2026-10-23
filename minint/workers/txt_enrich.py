@@ -94,7 +94,7 @@ class TxtEnrichWorker(QThread):
                 elif st == "CLOSE":
                     e["live_state"] = "ended"
                     e["unreachable"] = True
-            except Exception:  # noqa: BLE001, S110 — 행 실패 무시
+            except Exception:  # noqa: BLE001 — 행 실패 무시
                 continue
 
     def run(self) -> None:

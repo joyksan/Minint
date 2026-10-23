@@ -1,8 +1,9 @@
 ### test_task_manager.py - TaskManager 단위 테스트
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
 from types import SimpleNamespace
+
+from PySide6.QtCore import QObject, Signal
 
 from minint.control.task_manager import TaskManager
 from minint.core.task_model import DownloadTask, TaskState

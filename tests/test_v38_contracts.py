@@ -264,7 +264,10 @@ class TestFailSingleEmission:
         assert len(failed) == 1
         url, err = failed[0]
         assert url == "https://youtu.be/x"
-        from minint.foundation.diagnostics.error_log_handler import AnalysisError, ErrorCode
+        from minint.foundation.diagnostics.error_log_handler import (
+            AnalysisError,
+            ErrorCode,
+        )
         assert isinstance(err, AnalysisError)
         assert err.code == ErrorCode.DOWNLOAD_FAILED  # fallback
         assert err.detail == "bot block"
@@ -319,8 +322,8 @@ class TestAnalyzeErrorResetAndCookiePopup:
         """
         body = self._body()
         assert "CookieSelectDialog" not in body, "강제 쿠키 팝업이 남아 있다"
-        from minint.foundation.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
         from minint.foundation.diagnostics import error_log_handler as log_error
+        from minint.foundation.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
         assert log_error.ErrorCode.AUTH_EXPIRED in GUIDANCE_ONLY_CODES
         assert log_error.ErrorCode.AGE_RESTRICTED in GUIDANCE_ONLY_CODES
 
@@ -591,7 +594,9 @@ class TestErrorLogFormat:
         assert "│" not in line, "구분자 글리프가 남아 있다 (QPainter로 대체됨)"
 
     def test_error_msg_length_budget(self):
-        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import (
+            emit_error_standard,
+        )
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert len(evt.msg) <= 55
 
@@ -601,14 +606,18 @@ class TestErrorLogFormat:
         msg만 단언하면 절단된 꼬리가 F12에서도 증발해도 테스트가 침묵한다.
         긴 원인은 msg에서 잘리더라도 detail에 전량이 남아야 한다.
         """
-        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import (
+            emit_error_standard,
+        )
         long_cause = "E" * 200
         evt = emit_error_standard("DL", "YT", long_cause, "")
         assert len(evt.msg) <= 55
         assert evt.detail == long_cause
 
     def test_forbidden_patterns_absent(self):
-        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import (
+            emit_error_standard,
+        )
         forbidden = ["원인:", "해결:", "::", "dyld:", "URLError", "traceback", "fallback", "timeout"]
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         msg = str(evt.msg)
@@ -635,7 +644,9 @@ class TestErrorLogFormat:
         assert _normalize_action("random action") == ""
 
     def test_emit_error_standard_returns_logevent(self):
-        from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+        from minint.foundation.diagnostics.log_emitter_service import (
+            emit_error_standard,
+        )
         from minint.foundation.diagnostics.log_event import LogEvent
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         assert isinstance(evt, LogEvent)

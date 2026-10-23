@@ -15,7 +15,6 @@ from PySide6.QtGui import QMouseEvent
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.log_console import ConciseLogConsole
 from minint.ui.log_row_view import ROW_ROLE
-from minint.ui.row_interact import char_width_of
 from minint.ui.task_card_console import seed_task_card
 from minint.ui.task_card_text import (
     TUI_PREFIX,

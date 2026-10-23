@@ -3,8 +3,8 @@ import time as _time
 from unittest.mock import patch
 
 from minint.control.download_coordinator import DownloadCoordinator
-from minint.foundation.diagnostics import raw_log_handler as raw_mod
 from minint.core.task_model import DownloadTask, TaskState
+from minint.foundation.diagnostics import raw_log_handler as raw_mod
 from minint.ui.main_window import MainWindow
 
 

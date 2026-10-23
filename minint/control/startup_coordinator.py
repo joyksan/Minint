@@ -766,7 +766,9 @@ class StartupCoordinator(QObject):
                 # heal **후** deps 근거는 같은 순간 **F12로만** 흘린다. 근거는 사라지지
                 # 않고 TUI는 조용해진다 — v3.13.0의 노이즈 격리 계약.
                 if self._env_summary:
-                    from minint.foundation.diagnostics.raw_log_handler import log_f12_net
+                    from minint.foundation.diagnostics.raw_log_handler import (
+                        log_f12_net,
+                    )
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
                 # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
                 # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.
