@@ -25,6 +25,9 @@ seam(M1b) 경유로 정리된 뒤 재유입 없음.
 
 T-R4~R6(분할) 후 `main_window` 1개만 남는다 → T-A3의 "God ≤1" 충족.
 
+**[종결 2026-10-24]** 분할 완료 — `main_window` 2228줄 1개. 나머지는
+971(`media_tables`)·949(`analyze_coordinator`)·931(`pick_controller`)·927(`updater`).
+
 ## A-8p — entry 잔류: **실재 (P3)**
 
 정의가 어느 문서에도 없어 census를 새로 뜬다. "entry" = 앱 부트스트랩(진입).
