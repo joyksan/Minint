@@ -748,7 +748,7 @@ def test_silence_window_and_absolute_backstop():
 
 def test_pilot_hook_gated_off_by_default(monkeypatch):
     """[S-2] prod 기본 미바인드 — env 없을 때 포트 안 연다."""
-    import minint.ui.main_window as mw
+    import minint.entry as mw
 
     monkeypatch.delenv("MININT_ENABLE_PILOT", raising=False)
     assert mw._maybe_start_pilot(object()) is False
@@ -756,7 +756,7 @@ def test_pilot_hook_gated_off_by_default(monkeypatch):
 
 def test_pilot_hook_gated_on_with_env(monkeypatch):
     """[S-2] 세션 ON — env=1이면 기동 시도한다."""
-    import minint.ui.main_window as mw
+    import minint.entry as mw
 
     monkeypatch.setenv("MININT_ENABLE_PILOT", "1")
     calls = []
@@ -786,7 +786,7 @@ def test_pilot_hook_has_no_eval():
 
 def test_pilot_gate_frozen_closed(monkeypatch):
     """[S-2b] frozen에선 env=1이어도 미기동."""
-    import minint.ui.main_window as _mw
+    import minint.entry as _mw
 
     monkeypatch.setenv("MININT_ENABLE_PILOT", "1")
     monkeypatch.setattr(_mw.config, "is_frozen", lambda: True)

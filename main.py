@@ -1,7 +1,7 @@
 """Minint — 씬 런처 (루트 진입점).
 
 실행 계약:
-- `python main.py` (개발) — minint.ui.main_window.main() 호출
+- `python main.py` (개발) — minint.entry.main() 호출
 - PyInstaller `Analysis(['main.py'])` (번들) — 동일 진입점 자동 추적
 
 앱 본체는 minint/ 패키지에 계층별로 분리되어 있다.
@@ -51,7 +51,7 @@ from minint.foundation import config as _config
 
 _config.migrate_legacy_state()
 
-from minint.ui.main_window import main
+from minint.entry import main
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -2,13 +2,13 @@
 
 
 def _hook():
-    from minint.ui import main_window as mw
-    return mw._excepthook_with_bus
+    from minint import entry
+    return entry._excepthook_with_bus
 
 
 def test_hook_emits_fail_with_traceback(monkeypatch):
     """고의 예외 → F12용 traceback + TUI 1줄, 파일 기록 유지."""
-    import minint.ui.main_window as mw
+    import minint.entry as mw
 
     hist_calls, raw_calls = [], []
     monkeypatch.setattr(
@@ -39,7 +39,7 @@ def test_hook_emits_fail_with_traceback(monkeypatch):
 
 def test_hook_survives_bus_failure(monkeypatch):
     """버스 장애해도 훅이 예외를 전파하지 않는다 (안전성)."""
-    import minint.ui.main_window as mw
+    import minint.entry as mw
 
     monkeypatch.setattr(
         mw.log_history, "exception", lambda *a: None,
@@ -61,7 +61,7 @@ def test_hook_survives_bus_failure(monkeypatch):
 
 def test_hook_survives_history_failure(monkeypatch):
     """파일 기록 실패해도 버스 병행은 계속된다."""
-    import minint.ui.main_window as mw
+    import minint.entry as mw
 
     raw_calls = []
 
