@@ -209,14 +209,22 @@ class StartupCoordinator(QObject):
         예산(`repair_attempted`)은 자동 시도 상한이다. ENTER는 사람의
         결정이므로 리셋하고, 같은 워커 경로(진행률·게이트 단일 마감)로 돈다.
         """
+        from minint.infra.provisioning.orchestrator import LifecycleState
         from minint.infra.provisioning.verdict import State
+
+        orch = getattr(win, "_dependency_orchestrator", None)
+        if orch is None:
+            return
+        # 이미 수급 배치가 돌고 있으면 두 번째 배치를 띄우지 않는다. 예산을
+        # 리셋한 뒤 begin_repair를 다시 부르면 워커가 하나 더 생기고, 이전
+        # 워커는 _retire_qthread로 살아남아 같은 의존성을 두 번 받는다.
+        # 결론은 진행 중인 배치가 낸다.
+        if orch.state in (LifecycleState.PROVISIONING, LifecycleState.REPAIRING):
+            return
 
         self._state.deps_error_msg = ""
         self._state.set_deps(False)   # 수급이 끝나야 게이트가 열린다
         win.action_bar.url_input.setFocus()
-        orch = getattr(win, "_dependency_orchestrator", None)
-        if orch is None:
-            return
         orch.reset_retry_budget()
         if not orch.begin_repair(State.DAMAGE):
             return
