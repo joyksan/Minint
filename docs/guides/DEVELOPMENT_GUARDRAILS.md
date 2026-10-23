@@ -328,6 +328,8 @@
 - [ ] 94. **테스트 단언 심볼은 삭제 제외 (G1 승격, 2026-10-16 실측)**: 삭제 전 `tests/` 포함 전수 grep. 테스트가 직접 단언·호출하면 계약 유지 (`render_buttons` 유지·`render_batch_buttons` 삭제 선례).
 - [ ] 95. **카드 스폰 전 에러는 슬롯 1줄 (2026-10-16 실측)**: bare append 금지. `analysis-error`·`update-verdict` 슬롯 덮어쓰기로 연타 스팸 구조 차단. 위반 시 동일 문구 N줄 누적.
 - [ ] 96. **bare stash 금지 (2026-10-16 사고)**: HEAD 비교는 `git show HEAD:path`·worktree로. 빈 트리 `stash`+`pop`이 `stash@{0}`을 건드려 3파일 충돌 (실측). 위반 시 타 세션 유실.
+- [ ] 97. **killpg는 자기 그룹 금지 (2026-10-23 실측)**: `os.killpg` 전 `getpgid(자식) != getpgid(0)` 확인. `spawn_kwargs()`는 POSIX에서 세션을 분리하지 않으므로(`daemon_spawn_kwargs()`가 분리), 무조건 그룹 킬은 **앱 자신**을 SIGKILL한다 — 라이브 취소가 앱을 죽였고 "테스트 OOM"으로 2사이클 오진됐다. 위반 시 취소 1회 = 프로세스 그룹 전멸.
+- [ ] 98. **일괄 변환 금지 (2026-10-23 실측)**: N건 일괄 패턴 삽입 전 표본 3건을 실제 실행으로 검증하고, 삽입 심볼이 정의된 파일인지 확인한다. 486건 `logger.debug` 삽입이 `logger` 미정의 71파일에 `NameError`를 심어 테스트 412건을 깨뜨렸고, stdlib 로거는 미설정이라 전량 죽은 코드였다 (`53456d03` → revert `aacc604e`). 위반 시 "수리"가 회귀보다 나쁜 상태를 만든다.
 
 
 

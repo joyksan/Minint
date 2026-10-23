@@ -9,27 +9,32 @@
 >
 > - 수용: 항목당 1커밋 + 전량 pytest + ruff. 깨지면 해당 커밋만 revert.
 > - 불수용: 무음 데이터 손실형, 양 OS 미검증 플랫폼 분기, 사용자 가시 회귀 중 복구 불가형.
-> - 베이스라인: 1471 passed, 21 skipped, ruff clean (2026-10-08).
+> - 베이스라인: 2408 passed, 23 skipped, ruff 0 (2026-10-23).
 
 ---
 
-## 0. God-object 실측 (2026-10-11 갱신 — code = 빈줄·`#`·docstring 제외)
+## 0. God-object 실측 (2026-10-23 갱신 — code = 빈줄·`#`·docstring 제외)
 
 | 파일 | total | code | 판정 |
 | --- | --- | --- | --- |
-| `minint/ui/main_window.py` | 5289 | 3934 | **분할 대상** — 아래 6 seams + shell |
-| `minint/ui/task_card_text.py` | 1382 | 1049 | **분할 대상** — 배치측 이관 (I-2') |
-| `minint/control/download_coordinator.py` | 1210 | 1024 | 제외 (G-1 신생·단일 책임 — G-5에서 재판정) |
-| `minint/core/media.py` | 1627 | 1016 | **분할 대상** — 표 조판 이관 (I-1') |
-| `minint/ui/log_console.py` | 1607 | 933 | 제외 (바 하회 — I-2 닫힘) |
-| `minint/control/pot_coordinator.py` | 655 | 479 | 제외 (바 하회 — H-1은 유지 판정만) |
-| `minint/core/diagnostics/log_emitter_service.py` | 717 | 547 | 제외 (바 하회 — H-2는 유지 판정만) |
-| `minint/ui/components/format_picker_overlay.py` | 882 | 706 | 제외 (바 하회) |
-| `minint/pipeline/target_downloader/youtube_vod.py` | 866 | 692 | 제외 (바 하회) |
+| `minint/ui/main_window.py` | 2442 | 1662 | **분할 대상** — G-PICK 이관 완료, 잔여 seam |
+| `minint/ui/pick_controller.py` | 1729 | 1399 | **분할 대상** — G-PICK-FMT 이관 결과물 |
+| `minint/core/media_tables.py` | 1283 | 796 | 제외 (바 하회 — I-1' 완료) |
+| `minint/control/analyze_coordinator.py` | 1213 | 848 | 제외 (바 하회) |
+| `minint/workers/analyzer.py` | 1026 | 666 | 제외 (바 하회) |
+| `minint/ui/task_card_text.py` | 901 | 604 | 해제 (I-2' 완료) |
+| `minint/sites/youtube_vod.py` | 901 | — | 제외 (바 하회; 구 `pipeline/target_downloader/`) |
+| `minint/ui/components/format_picker_overlay.py` | 892 | 591 | 제외 (바 하회) |
+| `minint/control/pot_coordinator.py` | 692 | 486 | 제외 (바 하회 — H-1 유지 판정) |
+| `minint/control/download_coordinator.py` | 641 | 522 | 해제 (1210→641) |
+| `minint/ui/log_console.py` | 579 | 476 | 해제 (1607→579) |
+| `minint/core/media.py` | 351 | 251 | 해제 (1627→351, 표 조판 이관) |
+| `minint/foundation/diagnostics/log_emitter_service.py` | 710 | — | 제외 (바 하회; 구 `core/diagnostics/`) |
 
-> 2026-10-08 → 10-11 사이 main_window가 2699 → 5289로 불었다 (배치/ENTRY 플로우).
-> 구 seam 추정치(G-2~G-4 약 350줄)는 무효 — 아래 전부 재실측. win 잔여
-> 다운로드 메서드는 `DownloadCoordinator` 위임 껍데기라 shell 잔류가 정당.
+> 2026-10-11 → 10-23: main_window 5289 → **2442** (code 3934 → 1662), download_coordinator
+> 1210 → 641, media 1627 → 351, log_console 1607 → 579. 새 바 초과는 `pick_controller`
+> (G-PICK-FMT 이관처) 1개 — 이동만 하고 분할은 미착수.
+> code 1000줄 초과는 main_window·pick_controller 2개.
 
 ### MainWindow seams (메서드 기준 실측, code 줄)
 

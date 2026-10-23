@@ -1,7 +1,7 @@
 # TESTING_GUIDE.md — 테스트 자산 명세 및 검증 가이드
 
 > **상위 인덱스**: [HANDOVER.md](../HANDOVER.md)  
-> **현재 기준선**: 2026-10-18 · macOS · split-run (OOM 환경) · `a–c 484p / d–f+s 697p / g–i 67p / l* 110p / m–o 106p / q–z 755p / t–v 456p` (중복 가능) · ruff clean (touched files; pre-existing I001 잔존)  
+> **현재 기준선**: 2026-10-23 · macOS · 전 227파일 3분할(76/76/75) · `829p+15s / 681p+3s / 898p+5s` = **2408 passed, 23 skipped, 0 failed** · ruff **0** (`minint tests scripts main.py`)  
 > **관련 문서**: [DEVELOPMENT_GUARDRAILS.md](DEVELOPMENT_GUARDRAILS.md) │ [core_pipeline_architecture.md](../architecture/core_pipeline_architecture.md) │ [release-and-cicd.md](release-and-cicd.md)
 
 ---

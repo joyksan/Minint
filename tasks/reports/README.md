@@ -56,6 +56,7 @@
 | 20261012_DOC_5AXIS_AUDIT_REPORT.md | 5축 문서 감사 |
 | 20261013_5AXIS_FINAL_REPORT.md | 5축 최종 리포트 (full scan 흡수) |
 | 20261014_5AXIS_RESCORE_REPORT.md | 5축 재채점 (reeval 흡수) |
+| 20261023_5AXIS_PHASE_V_REPORT.md | **5축 2차 감사 (정본)** — kill_tree P0·무음 pass 종결·인형극 전수조사 |
 
 ## 기타
 
@@ -85,5 +86,3 @@
 |---|---|
 | DIR-20261002-ARCH-01.md | 아키텍처 방향 |
 | DIR-20261003-REBRAND-01.md | 리브랜드 방향 |
-EOF
-git add tasks/reports/README.md && git commit -q -m "docs(reports): README 인덱스를 토픽 그룹으로 재구성" && git status --short
