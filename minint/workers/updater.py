@@ -205,10 +205,17 @@ class UpdateWorker(QThread):
         # 기동 시 4회 subprocess(~500ms)는 F12 전용 정보에 기도를 대가로 지불할 값이 없다.
         # 필요 시 F12 열람 시점에 지연 수집한다.
         #
-        # [게이트 순서] deps_failed/check_done을 먼저 발행해 ready를 즉시 열고,
-        # 그 다음 PyPI 조회(네트워크)를 수행한다. 게이트는 "검사를 끝냈는가"만
-        # 물으므로 네트워크 왕복이 사용자 대기를 늘릴 이유가 없다.
-        #
+        # [Strict Serial Gateway — F-01] 갱신 판정을 게이트 공개 **전에** 끝낸다.
+        # "최신·정합일 때만 ready" 계약이므로, PyPI 대조 결과를 check_done에
+        # 실어 보내야 코디네이터가 수급 여부를 같은 시점에 결정할 수 있다.
+        # (종전: check_done 먼저 → 나중에 StaleFound → READY가 수급보다 앞섰다.)
+        if self.check_updates:
+            for label, pypi_name, cur, latest in updater.outdated_packages(channel=self.channel):
+                stale.append((label, pypi_name, cur, latest))
+                raw_log.raw("pypi", f"[stale] {label} {cur} -> {latest}")
+        else:
+            raw_log.raw("pypi", "pypi update check: disabled (auto_update_check=off)")
+
         # [첫 실행 예외] first_run=True일 때는 deps_failed를 **전송하지 않는다**.
         # 첫 실행은 "장애"가 아니라 "예정된 수급"이므로(모든 gate=REBUILD),
         # "deps fail" 경고가 TUI에 찍히는 것을 방지한다.
@@ -219,7 +226,7 @@ class UpdateWorker(QThread):
         #   block(미설치) + rebuild(재구성 필요) 모두 입력을 막는다.
         if not first_run:
             self.deps_failed.emit(gate_failures)
-        self.check_done.emit([])
+        self.check_done.emit(stale)
         # [v4.0.0 Phase 1] 같은 사실을 EventBus에도 던진다. Coordinator는
         # 버스를 구독하므로 MainWindow 같은 중앙 라우터 없이 보고가 닿는다.
         # 기존 Qt Signal은 Phase 1 기간 병렬 유지 — Task 1.2에서 View 쪽을
@@ -232,24 +239,12 @@ class UpdateWorker(QThread):
             if not first_run:
                 _bus_mod.emit(_bus_mod.DepsFailed(labels=tuple(gate_failures)))
             _bus_mod.emit(_bus_mod.DepsChecked(
-                stale=(), env_summary=self.env_summary
+                stale=tuple(stale), env_summary=self.env_summary
             ))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음
-            pass
-
-        if self.check_updates:
-            for label, pypi_name, cur, latest in updater.outdated_packages(channel=self.channel):
-                stale.append((label, pypi_name, cur, latest))
-                raw_log.raw("pypi", f"[stale] {label} {cur} -> {latest}")
-        else:
-            raw_log.raw("pypi", "pypi update check: disabled (auto_update_check=off)")
-
-        # 게이트가 열린 뒤에 갱신 필요를 알린다 — 수급 워커는 여기서야 시작된다.
-        try:
-            from minint.core import event_bus as _bus_mod
-
+            # [F-01] 보조 경로 — 주 경로는 check_done(stale)이다. 구독자가
+            # 먼저 도착해도 코디네이터가 중복 기동을 막는다(_stale_updates).
             _bus_mod.emit(_bus_mod.StaleFound(stale=tuple(stale)))
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음
             pass
 
     def _provision_cb(self, msg, is_status=False, is_error=False,

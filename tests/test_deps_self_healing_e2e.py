@@ -213,3 +213,38 @@ def test_runtime_fault_repairs_dependency_and_allows_one_retry(tmp_path):
     assert retries == 1
     assert interceptor.intercept(fault) is False
     assert retries == 1
+
+
+def test_check_uses_configured_channel_for_stale_scan(monkeypatch):
+    """[v4.0.0 Strict Serial Gateway] 갱신 판정은 설정된 채널로 대조한다.
+
+    nightly 옵션이 켜져 있으면 nightly 패키지가 "최신"의 기준이다 —
+    check_done이 실어 오는 stale 목록이 그 채널의 결과여야 한다.
+    """
+    from minint.foundation.diagnostics import raw_log_handler as raw_log
+    from minint.workers.updater import UpdateWorker
+
+    seen_channel = []
+
+    def fake_outdated(channel="stable"):
+        seen_channel.append(channel)
+        return [("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")]
+
+    monkeypatch.setattr(raw_log, "raw", lambda *a, **kw: None)
+    monkeypatch.setattr("minint.infra.updater.check_deps", lambda **kw: [])
+    monkeypatch.setattr("minint.infra.updater.is_first_run", lambda: False)
+    monkeypatch.setattr("minint.infra.updater.outdated_packages", fake_outdated)
+
+    from PySide6.QtCore import QCoreApplication
+
+    app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+    worker = UpdateWorker(parent=None, upgrade=False, check_updates=True,
+                          channel="nightly")
+    emitted = []
+    worker.check_done.connect(emitted.append)
+    worker._do_check()
+
+    assert seen_channel == ["nightly"]
+    assert emitted == [[("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")]], (
+        "check_done이 stale 목록을 실어야 코디네이터가 수급 여부를 판단한다"
+    )
