@@ -68,7 +68,49 @@ class AnalyzeCoordinator:
             except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
                 pass
             return False
+        self._recheck_updates_if_unknown()
         return True
+
+    def _recheck_updates_if_unknown(self) -> bool:
+        """[T-C14] 최신성 판정이 UNKNOWN인 기동 — 런타임에서 한 번 더 묻는다.
+
+        [왜 여기인가] 최신 버전 조회는 **세션당 1회**(기동)가 원칙이다. 매
+        분석마다 네트워크를 치면 진행 중 다운로드와 대역폭을 다툰다. 그런데
+        조회 실패(오프라인)는 판정이 아니라 **판정 불가**다 — 게이트는 열되
+        READY에 고지하고(`update check unavailable`), 이 경로가 판정을
+        되찾을 기회다. 재시도 자격은 UNKNOWN 하나뿐이다.
+
+        [IDLE 가드를 두지 않는 이유] 판정 중 수급이 다운로드를 방해하는지는
+        판단하지 않는다. yt_dlp는 이미 in-process로 import돼 있고 ffmpeg
+        subprocess는 inode를 쥔다 — 수급은 진행 중 다운로드를 깨지 않는다.
+        그래서 상태를 보고 미루지 않고, 한 줄로 알린 뒤 그냥 한다.
+        """
+        win = self.win
+        try:
+            coord = getattr(win, "_startup_coord", None)
+            state = getattr(coord, "_state", None)
+            if coord is None or state is None:
+                return False
+            if getattr(state, "freshness", "fresh") != "unknown":
+                return False
+            if getattr(win, "_update_recheck_started", False):
+                return False
+            worker = getattr(win, "update_worker", None)
+            if worker is not None and worker.isRunning():
+                return False
+            win._update_recheck_started = True
+            win.append_concise_log(
+                log_emitter.emit_event(
+                    "DEPS", "RUN", "MAIN",
+                    "update check unavailable — rechecking in background",
+                ),
+                False,
+                False,
+            )
+            coord.start_update_check(win)
+            return True
+        except Exception:  # noqa: BLE001 — 재확인 실패가 분석을 막지 않는다
+            return False
 
     def ensure_pot_for_info(self, info):
         """[Seam G-2] 분석 info POT 게이트 진단 (F12 전용) + 필요 시 서버 기동."""

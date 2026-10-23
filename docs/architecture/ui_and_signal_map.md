@@ -152,6 +152,10 @@ can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done ∧ ¬ready_emitted �
       [T-C13] 그 ENTER는 **수급 재기동**이다: `repair_attempted`·`runtime_repair_attempted`를
       리셋한 뒤 같은 워커 경로(`start_repair_provisioning`)를 다시 돈다. 예산은 **자동**
       시도 상한이며 수동 재시도를 잠그지 않는다 — 실패 문구도 "press ENTER to retry"다.
+  └─ [T-C14] offline(UNKNOWN)은 재확인 자격이 있다: 다음 `preflight_deps_check`가
+      `start_update_check`를 1회 띄우고("update check unavailable — rechecking in background")
+      판정을 되찾는다. 세션당 1회·UNKNOWN 한정. 다운로드 중이어도 미루지 않는다
+      (수급은 in-flight 다운로드를 깨지 않는다). ready_emitted는 그대로라 재발산 없음.
 
 [다운로드 게이트 — PO 필요 영상 (연령제한·프라이빗)]
 toggle_download: needs_pot = _needs_pot(info) (age_limit>0 ∨ availability∈{needs_auth,premium_only,...})
