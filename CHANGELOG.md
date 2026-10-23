@@ -12,6 +12,11 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 #### 수정 (fix)
 
+- **[Deps-21] 수리 착수 전 `update failed` 선발행** (`99100775`): deps 결손 기동에서 `report_upgrade(False)`가 수급 워커보다 먼저 실행돼 TUI가 실패를 선언한 뒤 `restoring`으로 되돌아갔다. 수리가 시작되면 종료 보고를 `on_upgrade_done`에 단독 위임하고, 시작하지 못한 경우(락·중복)에만 즉시 결론을 낸다.
+- **[Deps-21] 런타임 자愈 예산 분리** (`c642158f`): 기동 수리를 한 번 거친 인스턴스는 `repair_attempted`가 True로 남아 다운로드 중 ffmpeg 결함을 영구 거부했다. `runtime_repair_attempted`를 신설해 예산을 분리 — ADR-026의 "기동당 1회" 상한과 실패 시 `FAILED_LOCK`은 유지.
+- **[Deps-21] 첫 실행 EventBus `DepsFailed` 차단** (`7a439ae7`): Qt Signal에만 있던 `first_run` 가드가 버스 발행에는 없어, Coordinator 구독 경로로만 `deps fail` 경고가 샜다.
+- **[Deps-21] 수급 후 in-process `yt_dlp` 캐시 무효화** (`a4457dc8`): `reset_cache`가 플래그만 뒤집어 `sys.modules`의 옛 모듈을 계속 돌려줬다. 하위 모듈까지 제거하고 `_refresh_overlay`가 커밋 직후 호출 — 재시작 없이 갱신 결과가 반영된다.
+- **[Deps-21] PyPI 조회 상한 무효화** (`b0d7f07a`): `with ThreadPoolExecutor` 종료의 `shutdown(wait=True)`가 행(hang)한 조회를 기다려 0.6s 예산이 3.0s가 됐다. daemon 스레드 + `join(timeout+0.5)`로 상한을 강제 (기동 직렬화 대비).
 - **라이브 취소가 앱을 SIGKILL하던 결함** (`0cdf2ad7`): `spawn_kwargs()`는 POSIX에서 세션을 분리하지 않는데 `kill_tree`가 무조건 `killpg(getpgid(자식))`을 호출해 **자기 프로세스 그룹**을 죽였다. `test_live_relay`가 2사이클 동안 "OOM"으로 오진된 원인이며, 제품에서는 라이브 녹화 중 ESC 취소 = 앱 자기 종료였다. 자식 pgid == 부모 pgid면 그룹 킬 금지 + `proc.kill()` 폴백, 라이브 녹화는 `daemon_spawn_kwargs()`로 전용 세션 부여. `test_live_relay` 7 passed / 2.18s (수리 전 SIGKILL).
 - 테스트 4건 복구 (`90648077`): 절단된 스텁 2건(`test_no_orphan_when_all_current`·`test_verifier_never_touches_sys_path` — 본문이 `class` 직전에서 끊겨 단언이 0이었다), 무단언 인형극 2건(`test_history_is_bounded`·`test_finalizer_uses_analysiserror_code`).
 - B023 9건 구조 분리 (`43e19da9`): `test_analysis_timeout`의 루프 본문을 `check()`로 — 지연 호출 시 마지막 반복 변수를 잡는 잠복 결함 제거.
