@@ -8,11 +8,11 @@
     - yt-dlp: GitHub release에서 yt-dlp 바이너리 직접 다운로드 후 교체 (yt_dlp_binary 위임, .pylib 미사용)
     - 업데이트 실패 시 기존 버전 유지, 다음 실행 시 재시도
 *  네트워크 의존은 이 앱에서 본질적이다 (웹 미디어 추출기). """
-import concurrent.futures
 import json
 import os
 import shutil
 import subprocess
+import threading
 import urllib.request
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_net
@@ -26,7 +26,7 @@ from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
 PACKAGES = [("ytdlp", "yt-dlp", "yt-dlp-nightly")]
 # [주의] socket.setdefaulttimeout() 절대 사용 금지 — 프로세스 전체의 소켓 기본
 # 타임아웃을 오염시켜 yt-dlp 미디어 스트림 재시도 루프(0.0% 스톨)를 유발.
-# DNS hang 방어는 아래 latest_version의 ThreadPoolExecutor + urlopen(timeout)으로 충분.
+# DNS hang 방어는 아래 latest_version의 daemon 스레드 join 상한으로 충분.
 
 _PYPI_API = "https://pypi.org/pypi/{pkg}/json"
 
@@ -169,27 +169,40 @@ def latest_version(pypi_name, timeout=1.5):
 
     [v3.1.0 변경] 타임아웃 2초→1.5초로 단축. DEPS 로그 표시 시간을
     줄이기 위해. PyPI JSON API는 충분히 빠르므로 1.5초면 충분.
-    ThreadPoolExecutor는 DNS 레벨까지 카운트다운하므로 urlopen timeout
-    보다 0.5초만 버퍼로 부여.
+    조회는 **daemon 스레드**에서 돌리고 `join(timeout+0.5)`로 회수한다.
 
     [DNS hang defence] socket.setdefaulttimeout does not cover getaddrinfo;
-    ThreadPoolExecutor + future.result cuts at DNS level too.
+    방어는 호출 스레드의 join 상한이다. `ThreadPoolExecutor`를 쓰지 않는
+    이유: `with` 블록 종료가 `shutdown(wait=True)`로 걸려 행(hang)한 조회가
+    끝날 때까지 기동이 대기한다 (실측 0.6s 예산 → 3.0s). daemon 스레드는
+    프로세스 종료도 막지 않는다.
     """
-    def _fetch():
-        with urllib.request.urlopen(_PYPI_API.format(pkg=pypi_name), timeout=timeout) as resp:
-            return json.load(resp)
-    try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(_fetch)
-            data = fut.result(timeout=timeout + 0.5)
-            return (data.get("info") or {}).get("version")
-    except Exception as e:  # noqa: BLE001 — PyPI 조회 실패는 None 폴백 (판정 유지)
+    def _fetch(out):
+        try:
+            with urllib.request.urlopen(
+                _PYPI_API.format(pkg=pypi_name), timeout=timeout
+            ) as resp:
+                out.append(json.load(resp))
+        except Exception as e:  # noqa: BLE001 — 스레드 경계: 결과 없음으로 폴백
+            out.append(e)
+
+    out = []
+    worker = threading.Thread(target=_fetch, args=(out,), daemon=True)
+    worker.start()
+    worker.join(timeout + 0.5)
+    data = out[0] if out else None
+    if not isinstance(data, dict):
         from minint.foundation.diagnostics import raw_log_handler as raw_log
         from minint.foundation.diagnostics.log_emitter_service import (
             emit_error_standard,
         )
-        raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "latest_version PyPI fetch error", f"{type(e).__name__}: {e}"), to_tui=False)
+        detail = (
+            "no response within timeout" if data is None
+            else f"{type(data).__name__}: {data}"
+        )
+        raw_log.raw("DEPS", emit_error_standard("DEPS", "DEPS", "latest_version PyPI fetch error", detail), to_tui=False)
         return None
+    return (data.get("info") or {}).get("version")
 
 def _ver_tuple(version):
     """'2026.8.19' -> (2026, 8, 19) comparable tuple (non-digit chars dropped)."""
