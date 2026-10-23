@@ -341,12 +341,26 @@ def kill_tree(proc) -> None:
         except Exception as exc:  # noqa: BLE001 — Windows 폴백 kill 실패(이미 종료된 프로세스) = 멱등 정리
             _warn("kill() 폴백 실패 (이미 종료된 프로세스)", exc)
         return
+    # [자기 그룹 킬 금지] 자식이 부모와 같은 그룹이면 killpg는 **자기 자신**을
+    # SIGKILL한다. `spawn_kwargs()`는 세션을 분리하지 않으므로(라이브 녹화가
+    # 그 경로다) 취소 한 번이 앱 전체를 죽였다. 그룹이 분리된 자식만 그룹 킬한다.
     try:
-        _os.killpg(_os.getpgid(proc.pid), _signal.SIGKILL)
-    except Exception as exc:  # noqa: BLE001 — 그룹 킬 불가(단일 프로세스 등) → proc.kill() 폴백 수행
-        _warn("프로세스 그룹 킬 실패 — kill() 폴백 수행", exc)
+        _own_pgid = _os.getpgid(0)
+    except OSError:
+        _own_pgid = None
+    try:
+        _pgid = _os.getpgid(proc.pid)
+    except OSError as exc:  # 자식이 이미 회수됨 — 그룹 없음
+        _warn("프로세스 그룹 조회 실패 — kill() 폴백 수행", exc)
+        _pgid = None
+    if _pgid is not None and _pgid != _own_pgid:
         try:
-            proc.kill()
-        except Exception as kill_exc:  # noqa: BLE001 — POSIX 최후 수단 kill 실패(이미 종료) = 멱등 정리
-            _warn("kill() 폴백 실패 (이미 종료된 프로세스)", kill_exc)
+            _os.killpg(_pgid, _signal.SIGKILL)
+            return
+        except Exception as exc:  # noqa: BLE001 — 그룹 킬 불가(단일 프로세스 등) → proc.kill() 폴백 수행
+            _warn("프로세스 그룹 킬 실패 — kill() 폴백 수행", exc)
+    try:
+        proc.kill()
+    except Exception as kill_exc:  # noqa: BLE001 — POSIX 최후 수단 kill 실패(이미 종료) = 멱등 정리
+        _warn("kill() 폴백 실패 (이미 종료된 프로세스)", kill_exc)
 

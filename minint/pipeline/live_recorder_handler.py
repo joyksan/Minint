@@ -671,7 +671,10 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     - 네트워크 단절 시에도 메인 루프가 1초마다 취소/워치독 체크
     [결함 5 수리] 5초마다 워치독 하트비트 호출
     """
-    from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
+    # [세션 분리] 라이브 녹화는 장기 자식이다 — 전용 프로세스 그룹을 갖게 해야
+    # `kill_tree`의 POSIX 그룹 킬이 자식 트리만 정확히 회수한다.
+    # `spawn_kwargs()`(세션 미분리)로 띄우면 그룹 킬이 부모 그룹을 향한다.
+    from minint.infra.os_platform import daemon_spawn_kwargs, sanitized_spawn_env
 
     try:
         proc = subprocess.Popen(
@@ -680,7 +683,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
             stderr=subprocess.PIPE,
             text=False,
             env=sanitized_spawn_env(),
-            **spawn_kwargs(),
+            **daemon_spawn_kwargs(),
         )
     except Exception as ex:
         if not _retried and _intercept_runtime_fault(ctx, ex):
