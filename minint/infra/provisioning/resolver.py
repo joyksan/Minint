@@ -45,7 +45,13 @@ class ComponentSpec:
     install_rel_path: str          # "ffmpeg/bin/ffmpeg", "yt-dlp/"
     # 버전 해석 전략
     version_strategy: Literal["latest_stable", "latest_lts", "pinned", "channel"] = "latest_stable"
-    channel: str = "stable"        # "stable" | "nightly"
+    # [T-C12] nightly 배포판이 있는 컴포넌트만 채운다(예: yt-dlp → yt-dlp-nightly).
+    #
+    # [왜 `channel` 필드를 지웠나] 채널은 **요청**이지 스펙 속성이 아니다.
+    # 종전 `channel="stable"` 필드를 `resolve`가 `spec.channel != channel`로
+    # 필터해, nightly 요청이 모든 컴포넌트를 지워 **수급 0건**이 됐다.
+    # 필드가 "이 컴포넌트의 채널"을 뜻하는 것처럼 보인 것이 원인이다.
+    nightly_dist_name: str = ""
     # 플랫폼별 asset 필터 키워드
     asset_filters: tuple[str, ...] = ()
     # [F2] PYTHON_PKG 상류 배포명(PyPI project/dist-info 조회용).
@@ -69,9 +75,11 @@ MIRROR_REGISTRY: dict[str, ComponentSpec] = {
         # ABI·플랫폼 무관(`py3-none-any`)해 어느 환경에서나 성립한다.
         type=ComponentType.PYTHON_PKG,
         version_strategy="latest_stable",
+        nightly_dist_name="yt-dlp-nightly",
         mirrors=(
             # pypi 우선 — whl + sha256이 함께 온다(GitHub 릴리스 에셋은 없음).
-            Mirror("pypi", "https://pypi.org/pypi/yt-dlp/json", priority=0),
+            # `{pkg}`는 채널에 따라 `yt-dlp` / `yt-dlp-nightly`로 치환된다.
+            Mirror("pypi", "https://pypi.org/pypi/{pkg}/json", priority=0),
             # [마이그레이션 안전망] 기존 설치분을 그대로 쓸 수 있게 남겨둔다.
             Mirror("github_ytdl", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", priority=1),
         ),

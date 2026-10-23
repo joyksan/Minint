@@ -33,7 +33,7 @@ def test_second_resolve_hits_memo():
         p = _planner()
         calls = []
 
-        async def fake_fetch(spec):
+        async def fake_fetch(spec, channel="stable"):
             calls.append(1)
             return good
 
@@ -58,7 +58,7 @@ def test_failure_not_cached():
         p = _planner()
         calls = []
 
-        async def fake_fetch(spec):
+        async def fake_fetch(spec, channel="stable"):
             calls.append(1)
             return (None,) * 5
 
@@ -83,7 +83,7 @@ def test_ttl_expiry_refetches(monkeypatch):
         p = _planner()
         calls = []
 
-        async def fake_fetch(spec):
+        async def fake_fetch(spec, channel="stable"):
             calls.append(1)
             return ("1.0", "http://fake/pkg", None, "m", "zip")
 
@@ -99,29 +99,33 @@ def test_ttl_expiry_refetches(monkeypatch):
         _clear()
 
 
-def test_channel_keys_separate(monkeypatch):
-    """채널별 분리 — stable/nightly 혼용 오염 없음."""
+def test_channel_keys_separate():
+    """채널별 분리 — nightly 조회가 stable 캐시에 부딪히지 않는다.
+
+    [T-C12] 종전 키는 `spec.channel`(항상 "stable")이라 nightly 요청도
+    stable 캐시를 맞았다. 키는 **요청 채널**이어야 한다.
+    """
     _clear()
     try:
         p = _planner()
         calls = []
 
-        async def fake_fetch(spec):
-            calls.append(getattr(spec, "channel", "stable"))
-            return ("1.0", "http://fake/pkg", None, "m", "zip")
+        async def fake_fetch(spec, channel="stable"):
+            calls.append(channel)
+            ver = "9.9" if channel == "nightly" else "1.0"
+            return (ver, f"http://fake/{channel}", None, "m", "zip")
 
         async def run():
             with patch.object(Planner, "_fetch_latest",
                               AsyncMock(side_effect=fake_fetch)):
                 s = _spec()
-                await p._fetch_latest_memoized("t", s)
+                stable = await p._fetch_latest_memoized("t", s, "stable")
+                nightly = await p._fetch_latest_memoized("t", s, "nightly")
+                stable2 = await p._fetch_latest_memoized("t", s, "stable")
+            return stable, nightly, stable2
 
-        # frozen dataclass 채널 변경 불가 — 키 분리만 직접 검증.
-        planner_mod._RESOLVE_MEMO[("t", "nightly")] = (
-            9999999999.0, ("9.9", "http://fake/n", None, "m", "zip"))
-        asyncio.run(run())
-        assert calls == ["stable"]
-        assert planner_mod._RESOLVE_MEMO[("t", "stable")][1][0] == "1.0"
-        assert planner_mod._RESOLVE_MEMO[("t", "nightly")][1][0] == "9.9"
+        stable, nightly, stable2 = asyncio.run(run())
+        assert calls == ["stable", "nightly"], "채널이 캐시로 새면 안 된다"
+        assert stable[0] == "1.0" and nightly[0] == "9.9" and stable2 == stable
     finally:
         _clear()

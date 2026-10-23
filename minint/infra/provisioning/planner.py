@@ -75,27 +75,30 @@ class Planner:
         # [ADR-016] .pylib 대신 yt-dlp/ 컴포넌트 폴더를 오버레이 루트로 사용한다.
         self.overlay_root = Path(config.yt_dlp_package_dir())
 
-    async def _fetch_latest_memoized(self, name: str, spec):
+    async def _fetch_latest_memoized(self, name: str, spec, channel: str = "stable"):
         """resolve 메모 — 세션 내 gate 반복 resolve의 네트워크 중복 제거 (T-8).
 
         fetch 성공분만 TTL 600초. 실패는 캐시 안 함 (회복 시 즉시 재시도).
         지역 판정(`_needs_provision`·무결성)은 매번 그대로 돈다 —
         삭제 heal은 네트워크 없이도 동작한다. 릴리스 주기(일 단위) 대비
         TTL 내 신버전 미감지는 10분 지연에 불과하다 (부팅時は 캐시 빈손).
+
+        [T-C12] 키에 **요청 채널**을 넣는다. 종전 키는 `spec.channel`(항상
+        "stable")이라 nightly 조회가 stable 캐시에 부딪혔다.
         """
+        key = (name, channel)
         try:
-            hit = _RESOLVE_MEMO.get((name, getattr(spec, "channel", "stable")))
+            hit = _RESOLVE_MEMO.get(key)
             if hit is not None:
                 _at, _val = hit
                 if time.monotonic() - _at < _RESOLVE_MEMO_TTL:
                     return _val
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 fetch
             pass
-        val = await self._fetch_latest(spec)
+        val = await self._fetch_latest(spec, channel)
         try:
             if val and val[0] and val[1]:
-                _RESOLVE_MEMO[(name, getattr(spec, "channel", "stable"))] = (
-                    time.monotonic(), val)
+                _RESOLVE_MEMO[key] = (time.monotonic(), val)
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
             pass
         return val
@@ -142,7 +145,7 @@ class Planner:
             log_f12_net(f"HTTP GET failed ({url}): {e}", is_error=True)
             return None
 
-    async def _fetch_latest(self, spec: ComponentSpec):
+    async def _fetch_latest(self, spec: ComponentSpec, channel: str = "stable"):
         """미러 체인에서 최신 버전/URL/sha256/미러명/arch타입 조회."""
         for mirror in sorted(spec.mirrors, key=lambda m: m.priority):
             try:
@@ -157,7 +160,7 @@ class Planner:
                     continue
 
                 if mirror.name == "pypi":
-                    result = await self._fetch_from_pypi(spec, mirror)
+                    result = await self._fetch_from_pypi(spec, mirror, channel)
                 elif mirror.name == "homebrew":
                     result = await self._fetch_from_homebrew(spec, mirror)
                 elif "github" in mirror.name:
@@ -255,12 +258,17 @@ class Planner:
             return "zip"
         return "binary"
 
-    async def _fetch_from_pypi(self, spec, mirror):
-        """PyPI JSON API에서 최신 버전 + whl URL."""
-        data = await self._fetch_json(
-            # [F2] 상류 조회명은 dist_name (플러그인은 manifest 식별자와 다름).
-            mirror.url_template.format(pkg=getattr(spec, "dist_name", "") or spec.name)
-        )
+    async def _fetch_from_pypi(self, spec, mirror, channel: str = "stable"):
+        """PyPI JSON API에서 최신 버전 + whl URL.
+
+        [T-C12] 배포명은 **채널**이 정한다 — yt-dlp ↔ yt-dlp-nightly.
+        스펙의 `nightly_dist_name`이 비어 있으면 그 컴포넌트에 nightly
+        배포판이 없다는 뜻이므로 stable 이름을 그대로 쓴다.
+        """
+        dist = getattr(spec, "dist_name", "") or spec.name
+        if channel == "nightly" and getattr(spec, "nightly_dist_name", ""):
+            dist = spec.nightly_dist_name
+        data = await self._fetch_json(mirror.url_template.format(pkg=dist))
         if not data:
             return None, None, None, None, None
         version = data.get("info", {}).get("version")
@@ -402,7 +410,8 @@ class Planner:
         return None
 
     def _needs_provision(self, name: str, latest_ver: str,
-                           latest_sha256: str | None = None) -> bool:
+                           latest_sha256: str | None = None,
+                           channel: str = "stable") -> bool:
         """지금 받을 필요가 있는가 — **온전함 또는 최신성** 중 하나.
 
         [Task 28b · Q5 다이제스트 핀] 버전이 같아도 상류 산출물이 바뀌면
@@ -437,10 +446,22 @@ class Planner:
         **resolver의 실제 실행 파일 경로**에서 수행되기 때문이다.
         """
         if not self.manifest.is_stale(name, latest_ver, base_dir=self.base_dir):
+            # [T-C12] 채널 전환은 버전 비교로 잡히지 않는다 — nightly
+            # `2026.10.24.123456`은 stable `2026.10.24`보다 **수치로 크다**.
+            # 그래서 stable로 돌아와도 is_stale=False가 나와 다운그레이드가
+            # 영영 일어나지 않았다. 기록된 채널과 요청 채널이 다르면 받는다.
+            recorded = self.manifest.components.get(name)
+            if recorded is not None and getattr(recorded, "channel", "stable") != channel:
+                self._emit(
+                    "DEPS", "RUN", name.upper(),
+                    f"channel {getattr(recorded, 'channel', 'stable')} → {channel}",
+                    component_id=f"deps_{name}", is_progress=False,
+                    is_status=True,
+                )
+                return True
             # 최신이거나 설치 전 — 무결성만 확인한다.
             # 결손이면(is_stale가 느슨해서 놓쳤어도) 여기서 잡는다.
             if latest_sha256:
-                recorded = self.manifest.components.get(name)
                 recorded_sha = (getattr(recorded, "sha256", "") or "").lower()
                 if recorded_sha and recorded_sha != latest_sha256.lower():
                     self._emit(
@@ -551,11 +572,17 @@ class Planner:
         unresolved = []
 
         for name, spec in MIRROR_REGISTRY.items():
-            if spec.channel != channel:
-                continue
+            # [T-C12] 채널은 **요청**이다. 종전엔 `spec.channel != channel`로
+            # 걸러 nightly 요청이 전 컴포넌트를 지웠다(수급 0건). 채널을 가진
+            # 것은 ytdlp뿐이고, 나머지는 요청과 무관하게 stable 산출물이다.
+            plan_channel = (
+                "nightly"
+                if channel == "nightly" and getattr(spec, "nightly_dist_name", "")
+                else "stable"
+            )
 
             latest_ver, latest_url, sha256, mirror_name, archive_type = \
-                await self._fetch_latest_memoized(name, spec)
+                await self._fetch_latest_memoized(name, spec, channel)
             if not latest_ver or not latest_url:
                 self._emit(
                     "DEPS", "WARN", name.upper(), "no mirror resolved",
@@ -564,7 +591,8 @@ class Planner:
                 unresolved.append(name)
                 continue
 
-            if stale_only and not self._needs_provision(name, latest_ver, sha256):
+            if stale_only and not self._needs_provision(
+                    name, latest_ver, sha256, plan_channel):
                 continue
 
             if spec.type == ComponentType.PYTHON_PKG:
@@ -587,7 +615,7 @@ class Planner:
                 install_path=install_path,
                 is_update=name in self.manifest.components,
                 archive_type=archive_type,
-                channel=channel,
+                channel=plan_channel,
                 trigger="update" if name in self.manifest.components else "first_run",
                 previous_version=(
                     self.manifest.components[name].version
