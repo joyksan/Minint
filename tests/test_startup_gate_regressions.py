@@ -673,3 +673,51 @@ def test_bot_retry_schedules_once_and_blocks_loop(monkeypatch):
     assert fake.ensure_ready_calls == [("gate",)]
     assert fake._pot_retry_pending is True
     assert fake._pot_retry_done == {"https://youtu.be/abcDEFghijk"}
+
+# ── READY 게이트 진리표 (Strict Serial Gateway) ──────────────────
+# can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done
+#                    ∧ ¬ready_emitted ∧ ¬deps_error_msg
+# 8행 전수 — "최신·정합·수급 종료" 중 하나라도 빠지면 열리지 않는다.
+@pytest.mark.parametrize(
+    ("deps_ok", "pot_ready", "upgrade_done", "expected"),
+    [
+        (False, False, False, False),
+        (False, False, True, False),
+        (False, True, False, False),
+        (False, True, True, False),
+        (True, False, False, False),
+        (True, False, True, False),
+        (True, True, False, False),
+        (True, True, True, True),
+    ],
+)
+def test_ready_gate_truth_table(deps_ok, pot_ready, upgrade_done, expected):
+    from minint.control.startup_state import StartupState
+
+    state = StartupState()
+    state.set_deps(deps_ok)
+    state.set_pot("ready" if pot_ready else "standby", ready=pot_ready)
+    state.set_upgrade(upgrade_done)
+
+    assert state.can_emit_ready() is expected
+
+
+def test_ready_gate_blocked_by_latched_error_and_emission():
+    """FAIL 잔류와 멱등 1회는 진리표 밖의 잠금이다."""
+    from minint.control.startup_state import StartupState
+
+    ok = StartupState()
+    ok.set_deps(True)
+    ok.set_pot("ready", ready=True)
+    ok.set_upgrade(True)
+    assert ok.can_emit_ready() is True
+
+    err = StartupState()
+    err.set_deps(True)
+    err.set_pot("ready", ready=True)
+    err.set_upgrade(True)
+    err.deps_error_msg = "deps fail"
+    assert err.can_emit_ready() is False
+
+    ok.mark_ready_emitted()
+    assert ok.can_emit_ready() is False
