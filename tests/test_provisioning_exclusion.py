@@ -121,7 +121,7 @@ class TestEveryEntryPointIsLocked:
 
         async def spy(self, *a, **kw):
             inside.append(plock.is_busy())
-            return []
+            return [], []
 
         monkeypatch.setattr(ProvisioningManager, "resolve", spy)
         return inside

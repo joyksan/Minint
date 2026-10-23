@@ -29,8 +29,11 @@ class ProvisioningManager:
         self.executor = Executor(self.base_dir, log_func)
         self.committer = Committer(self.base_dir, log_func)
 
-    async def resolve(self, stale_only: bool = False, channel: str = "stable") -> list[ProvisionPlan]:
-        """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성 (Planner 위임)."""
+    async def resolve(self, stale_only: bool = False, channel: str = "stable") -> tuple[list[ProvisionPlan], list[str]]:
+        """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성 (Planner 위임).
+
+        `(plans, unresolved)` — 미해석 컴포넌트를 플랜 0건과 구분한다.
+        """
         return await self.planner.resolve(stale_only=stale_only, channel=channel)
 
     async def provision(self, plans: list[ProvisionPlan]) -> list[ProvisionResult]:
@@ -65,31 +68,46 @@ class ProvisioningManager:
         self.executor._on_progress(component, downloaded, total, speed_bps, eta_sec)
 
     async def _ensure_all_locked(self, stale_only: bool = True, channel: str = "stable") -> list[ProvisionResult]:
-        """잠금 구간 내부 — `ensure_all`의 실제 구현."""
-        plans = await self.resolve(stale_only=stale_only, channel=channel)
-        if not plans:
+        """잠금 구간 내부 — `ensure_all`의 실제 구현.
+
+        [판정 불가 ≠ 할 일 없음] 미해석 컴포넌트는 **실패 결과**로 환산해
+        돌려준다. 종전엔 플랜 0건으로 뭉개 "all components up-to-date"를
+        발행했고, 호출부는 빈 결과를 성공으로 읽어 `deps_error_msg`를 지운 뒤
+        아무것도 설치하지 않고 READY를 열었다.
+        """
+        plans, unresolved = await self.resolve(stale_only=stale_only, channel=channel)
+
+        if not plans and not unresolved:
             self._emit(
                 "DEPS", "SKIP", "DEPS", "all components up-to-date",
                 component_id="deps_SUMMARY", is_progress=False,
             )
             return []
 
-        update_comps = [p.component for p in plans if p.is_update]
-        install_comps = [p.component for p in plans if not p.is_update]
-        if update_comps and install_comps:
-            action_summary = f"updating {', '.join(update_comps)}, installing {', '.join(install_comps)}"
-        elif update_comps:
-            action_summary = f"updating {', '.join(update_comps)}"
-        else:
-            action_summary = f"installing {', '.join(install_comps)}"
+        results: list[ProvisionResult] = []
+        if plans:
+            update_comps = [p.component for p in plans if p.is_update]
+            install_comps = [p.component for p in plans if not p.is_update]
+            if update_comps and install_comps:
+                action_summary = f"updating {', '.join(update_comps)}, installing {', '.join(install_comps)}"
+            elif update_comps:
+                action_summary = f"updating {', '.join(update_comps)}"
+            else:
+                action_summary = f"installing {', '.join(install_comps)}"
 
-        self._emit(
-            "DEPS", "RUN", "DEPS", f"provisioning {len(plans)} components ({action_summary})",
-            component_id="deps_SUMMARY", is_progress=False,
-        )
+            self._emit(
+                "DEPS", "RUN", "DEPS", f"provisioning {len(plans)} components ({action_summary})",
+                component_id="deps_SUMMARY", is_progress=False,
+            )
 
-        results = await self.provision(plans)
-        await self.commit(plans, results)
+            results = await self.provision(plans)
+            await self.commit(plans, results)
+
+        if unresolved:
+            results += [
+                ProvisionResult(component=name, success=False, error="no mirror resolved")
+                for name in unresolved
+            ]
 
         ok_count = sum(1 for r in results if r.success)
         fail_count = len(results) - ok_count

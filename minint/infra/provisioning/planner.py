@@ -532,10 +532,20 @@ class Planner:
         # 이 표에 없는 컴포넌트는 기준을 모른다
         return None, False
 
-    async def resolve(self, stale_only: bool = False, channel: str = "stable") -> list[ProvisionPlan]:
-        """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성."""
+    async def resolve(self, stale_only: bool = False, channel: str = "stable") -> tuple[list[ProvisionPlan], list[str]]:
+        """모든 구성요소에 대해 최신 버전 확인 + 플랜 생성.
+
+        Returns:
+            `(plans, unresolved)` — `unresolved`는 최신 버전/URL을 확보하지
+            못한 컴포넌트다. **플랜 0건은 두 가지 뜻**을 가질 수 있다:
+            (a) 전부 최신, (b) 미러 해석 실패. 종전엔 둘을 구분하지 않아
+            (b)가 "all components up-to-date"로 발행됐고 호출부는 이를
+            성공으로 읽어 게이트를 **빈손으로** 열었다. 판정 불가는
+            판정 성공이 아니다 — 소비자가 구분할 수 있게 함께 돌려준다.
+        """
         self.manifest.last_check = time.time()
         plans = []
+        unresolved = []
 
         for name, spec in MIRROR_REGISTRY.items():
             if spec.channel != channel:
@@ -548,6 +558,7 @@ class Planner:
                     "DEPS", "WARN", name.upper(), "no mirror resolved",
                     component_id=f"deps_{name}", is_progress=False,
                 )
+                unresolved.append(name)
                 continue
 
             if stale_only and not self._needs_provision(name, latest_ver, sha256):
@@ -577,4 +588,4 @@ class Planner:
                 trigger="update" if name in self.manifest.components else "first_run",
             ))
 
-        return plans
+        return plans, unresolved

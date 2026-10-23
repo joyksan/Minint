@@ -57,9 +57,13 @@ def provision_component_sync(
 
         with provisioning_lock():
             mgr = ProvisioningManager(log_func=log_func)
-            plans = await mgr.resolve(stale_only=not force, channel=channel)
+            plans, unresolved = await mgr.resolve(stale_only=not force, channel=channel)
             target = [p for p in plans if p.component == component]
             if not target:
+                if component in unresolved:
+                    # 미해석을 "이미 최신"으로 오인하면 heal이 조용히 성공한다.
+                    return ProvisionResult(
+                        component=component, success=False, error="no mirror resolved")
                 return None  # 이미 최신 — 앞선 호출이 복구했을 수 있음
             results = await mgr.provision(target)
             await mgr.commit(target, results)
@@ -93,6 +97,7 @@ def resolve_all_sync(
     async def _run():
         with provisioning_lock():
             mgr = ProvisioningManager()
-            return await mgr.resolve(stale_only=stale_only, channel=channel)
+            plans, _unresolved = await mgr.resolve(stale_only=stale_only, channel=channel)
+            return plans
 
     return _run_sync(_run())
