@@ -79,6 +79,19 @@ class _ActivityBridge(YtLoggerBridge):
         super()._flush_carriage(msg, level)
 
 
+def _entry_of(entries, url):
+    """전개 url → 원 entries dict (코드 귀속용)."""
+    try:
+        for _e in entries:
+            if not isinstance(_e, dict):
+                continue
+            if (_e.get("url") or _e.get("webpage_url")) == url:
+                return _e
+    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
+        pass
+    return None
+
+
 class AnalyzeWorker(QThread):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 시그널 폐기.
     result_ready = Signal(dict)
@@ -315,6 +328,40 @@ class AnalyzeWorker(QThread):
             _record_error_code(entry, ex)
             raise
 
+    def _enrich_canceled(self) -> bool:
+        """enrich 취소 판정 — 워커 플래그 또는 Qt 중단 요청."""
+        return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
+
+    def _enrich_tick(self, n: int, m: int, verb: str, failed: int = 0,
+                     tick_verb: str | None = None):
+        """enrich 틱 1줄 — n/m 구조 운반 + 워커 경과초 공존 조립."""
+        from minint.foundation.diagnostics import log_emitter_service as log_emitter
+
+        try:
+            import time as _time
+
+            _t0 = getattr(self, "_tick_t0", None)
+            _secs = int(_time.monotonic() - _t0) if _t0 is not None else None
+        except Exception:  # noqa: BLE001 — 시각 실패 시 n/m만
+            _secs = None
+        _ev = log_emitter.emit_event(
+            "ANAL", "RUN", "YT",
+            log_emitter.analysis_tick_msg(n, m, _secs, tick_verb or verb, failed),
+            is_status=True)
+        _ev.progress_n = n
+        _ev.progress_m = m
+        return _ev
+
+    def _emit_progress(self, ev, slot_id) -> None:
+        """진행 이벤트를 TUI 슬롯에 1줄로 — slot_id 없으면 분석 기본 슬롯."""
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+        raw_log.raw(
+            "analyze", ev,
+            component_id=slot_id or ANALYSIS_PROGRESS_ID,
+            is_progress=True,
+        )
+
     def _enrich_entries(self, entries, slot_id=None, verb="analyzing..."):
         """통합 enrich — 전개+backfill 병렬 + 통합 `(n/N)` 틱.
 
@@ -327,8 +374,6 @@ class AnalyzeWorker(QThread):
         """
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
-        from minint.foundation.diagnostics import log_emitter_service as log_emitter
-        from minint.foundation.diagnostics import raw_log_handler as raw_log
 
         jobs = []
         for e in entries:
@@ -350,33 +395,8 @@ class AnalyzeWorker(QThread):
         if bool(getattr(self, "_canceled", False)):
             return {}
 
-        def _tick(n: int, m: int, failed: int = 0, tick_verb: str | None = None):
-            """enrich 틱 1줄 — n/m 구조 운반 + 워커 경과초 공존 조립."""
-            try:
-                import time as _time
-
-                _t0 = getattr(self, "_tick_t0", None)
-                _secs = int(_time.monotonic() - _t0) if _t0 is not None else None
-            except Exception:  # noqa: BLE001 — 시각 실패 시 n/m만
-                _secs = None
-            _ev = log_emitter.emit_event(
-                "ANAL", "RUN", "YT",
-                log_emitter.analysis_tick_msg(n, m, _secs, tick_verb or verb,
-                                              failed),
-                is_status=True)
-            _ev.progress_n = n
-            _ev.progress_m = m
-            return _ev
-
-        def _emit(ev) -> None:
-            raw_log.raw(
-                "analyze", ev,
-                component_id=slot_id or ANALYSIS_PROGRESS_ID,
-                is_progress=True,
-            )
-
         # [n/M 선행] 첫 probe 완료 전에도 분모를 보여준다.
-        _emit(_tick(0, total))
+        self._emit_progress(self._enrich_tick(0, total, verb), slot_id)
         out: dict = {}
         lock = threading.Lock()
         state = {"n": 0}
@@ -385,20 +405,10 @@ class AnalyzeWorker(QThread):
         # 구분 불가 — 정당 빈 플리도 1회 더 전개한다. 상한 1패스라 유한).
         failed_refs: list = []
 
-        def canceled():
-            return bool(getattr(self, "_canceled", False)) or self.isInterruptionRequested()
-
-        def _entry_of(url):
-            """전개 url → 원 entries dict (코드 귀속용)."""
-            try:
-                for _e in entries:
-                    if not isinstance(_e, dict):
-                        continue
-                    if (_e.get("url") or _e.get("webpage_url")) == url:
-                        return _e
-            except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
-                pass
-            return None
+        # [R-7] report/work/_run_jobs는 클로저로 남긴다 — out·lock·state·
+        # failed_refs(가변 공유 상태)를 함께 캡처한다. hoist하려면 상태 객체를
+        # 새로 만들어야 하고, 그건 이동이 아니라 재설계다.
+        canceled = self._enrich_canceled
 
         def _run_jobs(jobs, total, pass_verb):
             def report(resolved: bool = True):
@@ -420,7 +430,7 @@ class AnalyzeWorker(QThread):
                     state["n"] += 1
                     n = state["n"]
                     fails = len(failed_refs)
-                _emit(_tick(n, total, fails, pass_verb))
+                self._emit_progress(self._enrich_tick(n, total, pass_verb, fails), slot_id)
 
             def work(kind, ref):
                 if canceled():
@@ -431,9 +441,9 @@ class AnalyzeWorker(QThread):
                         if out[ref] == []:
                             with lock:
                                 failed_refs.append((kind, ref))
-                            _clear_error_code(_entry_of(ref))
+                            _clear_error_code(_entry_of(entries, ref))
                         else:
-                            _clear_error_code(_entry_of(ref))
+                            _clear_error_code(_entry_of(entries, ref))
                         report(True)
                     elif kind == "instant":
                         pass  # 길이 확정 — 네트워크 없이 완료 틱만.
@@ -452,7 +462,7 @@ class AnalyzeWorker(QThread):
                         failed_refs.append((kind, ref))
                     if kind == "expand":
                         # probe는 자가 기록 후 상승 — 전개분만 여기서 귀속.
-                        _record_error_code(_entry_of(ref), ex)
+                        _record_error_code(_entry_of(entries, ref), ex)
                     report(False)
 
             with ThreadPoolExecutor(max_workers=4,
@@ -472,19 +482,22 @@ class AnalyzeWorker(QThread):
         # 진행 중 틱의 토큰은 순서 경쟁이라 최종 진실 보장이 안 된다.
         if failed_refs and not canceled():
             with lock:
-                _emit(_tick(state["n"], total, len(failed_refs), verb))
+                self._emit_progress(
+                    self._enrich_tick(state["n"], total, verb, len(failed_refs)), slot_id)
         # [실패분 1패스] 미해결만 분모로 recount. 정당 빈 플리도 1회 포함.
         # 2회차도 미해결이면 미상으로 확정 (무한 재시도 금지).
         if failed_refs and not canceled():
             _retry_jobs = list(failed_refs)
             failed_refs.clear()
             state["n"] = 0
-            _emit(_tick(0, len(_retry_jobs), 0, "retrying..."))
+            self._emit_progress(
+                self._enrich_tick(0, len(_retry_jobs), "retrying..."), slot_id)
             _run_jobs(_retry_jobs, len(_retry_jobs), "retrying...")
             if failed_refs and not canceled():
                 with lock:
-                    _emit(_tick(state["n"], len(_retry_jobs),
-                                len(failed_refs), "retrying..."))
+                    self._emit_progress(
+                        self._enrich_tick(state["n"], len(_retry_jobs), "retrying...",
+                                          len(failed_refs)), slot_id)
             # [도달 불가 표식] 2회 실패분은 목록에 남기고 표시만 고정한다
             # (live 고정-비활성과 동일 렌더). 성공은 세션 완주 기준이라
             # 죽은 행이 있어도 세션은 성공이다. 원인 분류는 안 한다 —

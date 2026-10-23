@@ -36,6 +36,18 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from minint.ui import theme
 
 
+def _mark_row_index(block):
+    try:
+        ud = block.userData()
+    except Exception:  # noqa: BLE001 — userData 실패 무시
+        return None, False
+    if ud is None or getattr(ud, "verbatim", False) is not True:
+        return None, False
+    if not hasattr(ud, "row_index"):
+        return None, False
+    return ud.row_index, True
+
+
 class TuiGridOverlay:
     """QTextEdit 위에 TUI 격자를 덧그리는 오버레이.
 
@@ -202,17 +214,6 @@ class TuiGridOverlay:
             scroll_y = self.te.verticalScrollBar().value()
         except Exception:  # noqa: BLE001 — 스크롤 실패 시 빈값
             return []
-
-        def _mark_row_index(block):
-            try:
-                ud = block.userData()
-            except Exception:  # noqa: BLE001 — userData 실패 무시
-                return None, False
-            if ud is None or getattr(ud, "verbatim", False) is not True:
-                return None, False
-            if not hasattr(ud, "row_index"):
-                return None, False
-            return ud.row_index, True
 
         blk = self._first_visible_block()
         if blk is None or not blk.isValid():

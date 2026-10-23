@@ -257,6 +257,32 @@ class DownloadWorker(QThread):
         )
 
 
+    def _report_error(self, message) -> None:
+        # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
+        try:
+            # [v3.8.1] 표준 에러 헬퍼로 변환 + [P1] 원문 분류 — TUI는
+            # 코드+액션 요약만, 원문은 detail(F12)로. 분류 불능은
+            # 폴백 코드 요약이 나간다 (RAW가 아니다 — detail이 산다).
+            from minint.foundation.diagnostics.error_log_handler import (
+                _TUI_ACTION,
+                ErrorCode,
+                classify,
+            )
+            from minint.foundation.diagnostics.log_emitter_service import (
+                emit_error_standard,
+            )
+            raw = str(message or "")
+            err = classify(raw, fallback=ErrorCode.DOWNLOAD_FAILED)
+            ev = emit_error_standard(
+                "DL", _dl_platform(""),
+                err.code.value, _TUI_ACTION.get(err.code, ""),
+            )
+            if raw:
+                ev.detail = raw
+            raw_log.raw("dl", ev, to_tui=True)
+        except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
+            pass
+
     def run(self):
         """DownloadWorker 메인 스레드 — 세션 종료 통지는 반드시 정확히 한 번."""
         ctx = None
@@ -265,32 +291,6 @@ class DownloadWorker(QThread):
         # [C-1] finally 참조 전 선행 초기화 — extract/expand 실패 시
         # 미바인드 UnboundLocalError로 finalize가 유실됐다.
         skip_targets = []
-        def report_error(message):
-            # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
-            try:
-                # [v3.8.1] 표준 에러 헬퍼로 변환 + [P1] 원문 분류 — TUI는
-                # 코드+액션 요약만, 원문은 detail(F12)로. 분류 불능은
-                # 폴백 코드 요약이 나간다 (RAW가 아니다 — detail이 산다).
-                from minint.foundation.diagnostics.error_log_handler import (
-                    _TUI_ACTION,
-                    ErrorCode,
-                    classify,
-                )
-                from minint.foundation.diagnostics.log_emitter_service import (
-                    emit_error_standard,
-                )
-                raw = str(message or "")
-                err = classify(raw, fallback=ErrorCode.DOWNLOAD_FAILED)
-                ev = emit_error_standard(
-                    "DL", _dl_platform(""),
-                    err.code.value, _TUI_ACTION.get(err.code, ""),
-                )
-                if raw:
-                    ev.detail = raw
-                raw_log.raw("dl", ev, to_tui=True)
-            except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
-                pass
-
         try:
             # [Watchdog] 다운로드 시작 시 게이트 워치독 리셋
             self._download_watchdog.reset()
@@ -420,7 +420,7 @@ class DownloadWorker(QThread):
             # [B6] 1차 판정은 구조 신호 — 문자열 매칭("CANCELED_BY_USER"/한글) 폐지.
             if not self.state["canceled"]:
                 _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
-                report_error(str(ex))
+                self._report_error(str(ex))
         finally:
             try:
                 if ctx is not None:
@@ -440,7 +440,7 @@ class DownloadWorker(QThread):
                     _fin.finalize(_ectx, 0, failed_targets, success_count,
                                   skip_targets=skip_targets, notify=False)
             except Exception as ex:  # noqa: BLE001
-                report_error(f"finalization error: {ex}")
+                self._report_error(f"finalization error: {ex}")
             finally:
                 self.finished_all.emit(success_count, len(failed_targets))
 

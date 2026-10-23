@@ -81,6 +81,22 @@ def _batch_selected_videos(batch) -> list[str]:
     return out
 
 
+def _put(out: dict, u: str, src: dict) -> None:
+    try:
+        u = str(u or "")
+        if not u or u in out or not isinstance(src, dict):
+            return
+        out[u] = {
+            "title": str(src.get("title") or ""),
+            "duration": src.get("duration"),
+            "uploader": str(src.get("uploader") or ""),
+            "has_subs": src.get("has_subs"),
+            "has_live_chat": src.get("has_live_chat"),
+        }
+    except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
+        pass
+
+
 def batch_member_info(batch) -> dict[str, dict]:
     """URL → flat 정보 — 오프라인 프리필터 운반용 (추가 요청 없음).
 
@@ -104,29 +120,14 @@ def batch_member_info(batch) -> dict[str, dict]:
     picked = [e for e in entries
               if not sel_set or str(e.get("url") or "") in sel_set]
 
-    def _put(u: str, src: dict) -> None:
-        try:
-            u = str(u or "")
-            if not u or u in out or not isinstance(src, dict):
-                return
-            out[u] = {
-                "title": str(src.get("title") or ""),
-                "duration": src.get("duration"),
-                "uploader": str(src.get("uploader") or ""),
-                "has_subs": src.get("has_subs"),
-                "has_live_chat": src.get("has_live_chat"),
-            }
-        except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
-            pass
-
     for e in picked:
         if str(e.get("kind") or "") == "Playlist":
             for v in expanded.get(e.get("url") or "") or []:
                 if not isinstance(v, dict):
                     continue
-                _put(str(v.get("url") or ""), v)
+                _put(out, str(v.get("url") or ""), v)
         else:
-            _put(str(e.get("url") or ""), e)
+            _put(out, str(e.get("url") or ""), e)
     return out
 
 

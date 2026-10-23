@@ -663,6 +663,51 @@ def _kill_live_proc(proc, ctx, why: str) -> None:
         pass
 
 
+def _read_stdout(proc, stdout_queue) -> None:
+    # [0% 동결 수리] `read(n)`은 파이프에서 n바이트가 찰 때까지
+    # 반환하지 않는다 (BufferedReader가 n을 채우려 raw를 반복 호출).
+    # 저비트레이트·시작 구간에서 256KB가 안 모이면 틱도 바이트도
+    # 멈춘다 (0% 동결 실측). `read1(n)`은 가용한 만큼 즉시 돌려준다.
+    # EOF 계약(b"" 종료)은 동일하다.
+    _read1 = getattr(proc.stdout, "read1", None)
+    try:
+        while True:
+            chunk = _read1(_READ_CHUNK) if callable(_read1) else proc.stdout.read(_READ_CHUNK)
+            stdout_queue.put(chunk)
+            if not chunk:
+                break
+    except Exception as e:  # noqa: BLE001 — reader 스레드 예외는 raw 버스 기록 후 EOF
+        # [Silent fallback 제거] reader 스레드 예외 로그 후 EOF sentinel 주입
+        # [중복 import 제거] 모듈 전역 raw_log(21줄) 사용 — 지역 바인딩 회피
+        raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_read_stdout error", f"{type(e).__name__}: {e}"), to_tui=False)
+        stdout_queue.put(b"")
+
+
+def _drain_stderr(proc) -> None:
+    # stderr 는 별도 스레드로 실시간 상세 로그 유지 (버스 단일 경유)
+    # [F823 수리] 종전에는 이 함수 안 243줄에서만 `import ... as raw_log`를 해
+    # `raw_log`가 지역 변수로 바인딩됐다(LOAD_FAST_CHECK) → 아래 235줄 참조 시
+    # 매 ffmpeg 로그마다 UnboundLocalError가 나 stderr가 통째로 유실됐다.
+    # 모듈 전역 raw_log(21줄)를 그대로 쓰도록 지역 import를 제거한다.
+    # [U20] TUI 홍수 차단 — stderr는 F12/파일에만. TUI는 펄스 슬롯 한 줄.
+    from minint.foundation.diagnostics.log_event import LogEvent
+    for raw in iter(proc.stderr.readline, b""):
+        if raw:
+            try:
+                text = raw.decode("utf-8", "replace").strip()
+                if not _ffmpeg_stderr_kept(text):
+                    continue
+                raw_log.raw("ffmpeg",
+                            LogEvent(stage="LIVE", status="RUN",
+                                     scope="FFMP",
+                                     msg=text,
+                                  ),
+                            to_tui=False,
+                            )
+            except Exception as e:  # noqa: BLE001 — stderr 드레인 예외는 raw 버스 기록
+                raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_drain_stderr error", f"{type(e).__name__}: {e}"), to_tui=False)
+
+
 def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     """ffmpeg 자식 프로세스 녹화 — 릴레이 계측 + stderr 로그 + 취소 처리.
 
@@ -700,26 +745,9 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     # - reader 스레드가 블로킹 read를 담당하므로 네트워크 멈춤도 메인 UI를 막지 않음
     stdout_queue = queue.Queue()
 
-    def _read_stdout():
-        # [0% 동결 수리] `read(n)`은 파이프에서 n바이트가 찰 때까지
-        # 반환하지 않는다 (BufferedReader가 n을 채우려 raw를 반복 호출).
-        # 저비트레이트·시작 구간에서 256KB가 안 모이면 틱도 바이트도
-        # 멈춘다 (0% 동결 실측). `read1(n)`은 가용한 만큼 즉시 돌려준다.
-        # EOF 계약(b"" 종료)은 동일하다.
-        _read1 = getattr(proc.stdout, "read1", None)
-        try:
-            while True:
-                chunk = _read1(_READ_CHUNK) if callable(_read1) else proc.stdout.read(_READ_CHUNK)
-                stdout_queue.put(chunk)
-                if not chunk:
-                    break
-        except Exception as e:  # noqa: BLE001 — reader 스레드 예외는 raw 버스 기록 후 EOF
-            # [Silent fallback 제거] reader 스레드 예외 로그 후 EOF sentinel 주입
-            # [중복 import 제거] 모듈 전역 raw_log(21줄) 사용 — 지역 바인딩 회피
-            raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_read_stdout error", f"{type(e).__name__}: {e}"), to_tui=False)
-            stdout_queue.put(b"")
-
-    reader_t = threading.Thread(target=_read_stdout, daemon=True)
+    reader_t = threading.Thread(
+        target=_read_stdout, args=(proc, stdout_queue), daemon=True
+    )
     reader_t.start()
 
     ctx.speed_win.reset()
@@ -728,31 +756,9 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
     last_tick = 0.0
     last_watchdog_heartbeat = 0.0
 
-    def _drain_stderr():
-        # stderr 는 별도 스레드로 실시간 상세 로그 유지 (버스 단일 경유)
-        # [F823 수리] 종전에는 이 함수 안 243줄에서만 `import ... as raw_log`를 해
-        # `raw_log`가 지역 변수로 바인딩됐다(LOAD_FAST_CHECK) → 아래 235줄 참조 시
-        # 매 ffmpeg 로그마다 UnboundLocalError가 나 stderr가 통째로 유실됐다.
-        # 모듈 전역 raw_log(21줄)를 그대로 쓰도록 지역 import를 제거한다.
-        # [U20] TUI 홍수 차단 — stderr는 F12/파일에만. TUI는 펄스 슬롯 한 줄.
-        from minint.foundation.diagnostics.log_event import LogEvent
-        for raw in iter(proc.stderr.readline, b""):
-            if raw:
-                try:
-                    text = raw.decode("utf-8", "replace").strip()
-                    if not _ffmpeg_stderr_kept(text):
-                        continue
-                    raw_log.raw("ffmpeg",
-                                LogEvent(stage="LIVE", status="RUN",
-                                         scope="FFMP",
-                                         msg=text,
-                                      ),
-                                to_tui=False,
-                                )
-                except Exception as e:  # noqa: BLE001 — stderr 드레인 예외는 raw 버스 기록
-                    raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_drain_stderr error", f"{type(e).__name__}: {e}"), to_tui=False)
-
-    stderr_t = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_t = threading.Thread(
+        target=_drain_stderr, args=(proc,), daemon=True
+    )
     stderr_t.start()
 
     returncode = -1

@@ -32,6 +32,27 @@ def _run_sync(coro) -> object:
         return asyncio.run(coro)
 
 
+async def _provision_one(component, log_func, channel, force):
+    # [v3.13.0 P3-7] 단일 컴포넌트 heal도 같은 전역 잠금을 탄다.
+    # `ensure_all`(UpdateWorker)과 경합하지 않으려면 **여기도** 잠가야
+    # 한다 — 하나만 잠그면 다른 쪽이 그대로 겹친다.
+    from minint.infra.provisioning.lock import provisioning_lock
+
+    with provisioning_lock():
+        mgr = ProvisioningManager(log_func=log_func)
+        plans, unresolved = await mgr.resolve(stale_only=not force, channel=channel)
+        target = [p for p in plans if p.component == component]
+        if not target:
+            if component in unresolved:
+                # 미해석을 "이미 최신"으로 오인하면 heal이 조용히 성공한다.
+                return ProvisionResult(
+                    component=component, success=False, error="no mirror resolved")
+            return None  # 이미 최신 — 앞선 호출이 복구했을 수 있음
+        results = await mgr.provision(target)
+        await mgr.commit(target, results)
+        return results[0] if results else None
+
+
 def provision_component_sync(
     component: str,
     log_func=None,
@@ -49,27 +70,7 @@ def provision_component_sync(
     Returns:
         ProvisionResult (성공/실패) 또는 None (수급 대상 없음 = 이미 최신)
     """
-    async def _run():
-        # [v3.13.0 P3-7] 단일 컴포넌트 heal도 같은 전역 잠금을 탄다.
-        # `ensure_all`(UpdateWorker)과 경합하지 않으려면 **여기도** 잠가야
-        # 한다 — 하나만 잠그면 다른 쪽이 그대로 겹친다.
-        from minint.infra.provisioning.lock import provisioning_lock
-
-        with provisioning_lock():
-            mgr = ProvisioningManager(log_func=log_func)
-            plans, unresolved = await mgr.resolve(stale_only=not force, channel=channel)
-            target = [p for p in plans if p.component == component]
-            if not target:
-                if component in unresolved:
-                    # 미해석을 "이미 최신"으로 오인하면 heal이 조용히 성공한다.
-                    return ProvisionResult(
-                        component=component, success=False, error="no mirror resolved")
-                return None  # 이미 최신 — 앞선 호출이 복구했을 수 있음
-            results = await mgr.provision(target)
-            await mgr.commit(target, results)
-            return results[0] if results else None
-
-    return _run_sync(_run())
+    return _run_sync(_provision_one(component, log_func, channel, force))
 
 
 def provision_all_sync(

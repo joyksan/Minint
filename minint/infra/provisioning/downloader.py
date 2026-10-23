@@ -59,6 +59,117 @@ class ChecksumMismatchError(ValueError):
         )
 
 
+def _sync_download(self, task: DownloadTask, request, part_path, loop) -> DownloadResult:
+    # [S-3 TOFU] 항상 해시한다 — SERVER 핀 재료. 대조는 expected
+    # 있을 때만 (UNVERIFIED 로그 계약은 아래 유지).
+    hasher = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(
+            request, timeout=self.base_timeout
+        ) as response, part_path.open("wb") as output:
+            # Set per-read timeout on the underlying socket
+            try:
+                sock = response.fp.raw._sock
+                if sock is not None:
+                    sock.settimeout(_READ_TIMEOUT)
+            except AttributeError:
+                pass  # socket not accessible, continue without per-read timeout
+
+            total = int(response.headers.get("Content-Length", 0))
+            status_code = getattr(response, "status", 200)
+            log_f12_net(f"HTTP {status_code} for {task.component} (Content-Length: {total} bytes)")
+            if total > 0:
+                # [G-8] 디스크 프리플라이트 — 길이 판명 시점에 여유 확인.
+                # 다운로드+해제를 2배로 잡는다. 부족하면 시작하지 않는다.
+                import shutil as _shutil
+
+                try:
+                    _free = _shutil.disk_usage(part_path.parent).free
+                except OSError:
+                    _free = -1
+                if _free >= 0 and _free < total * 2:
+                    raise OSError(
+                        f"insufficient disk space for {task.component}: "
+                        f"need ~{total * 2 // (1024 * 1024)} MB, "
+                        f"have {_free // (1024 * 1024)} MB"
+                    )
+            downloaded = 0
+            start_time = time.monotonic()
+            last_cb_time = 0.0
+            last_cb_pct = -1
+
+            def report(d_bytes: int, t_bytes: int, is_final: bool = False):
+                nonlocal last_cb_time, last_cb_pct
+                if self.progress_cb is None:
+                    return
+                now = time.monotonic()
+                pct = int(d_bytes * 100 / t_bytes) if t_bytes > 0 else 0
+                if not is_final and (now - last_cb_time < 0.15) and (pct == last_cb_pct):
+                    return
+                elapsed = now - start_time
+                speed_bps = d_bytes / elapsed if elapsed > 0 else 0.0
+                eta_sec = (t_bytes - d_bytes) / speed_bps if (speed_bps > 0 and t_bytes > d_bytes) else 0.0
+                last_cb_time = now
+                last_cb_pct = pct
+                if asyncio.iscoroutinefunction(self.progress_cb):
+                    asyncio.run_coroutine_threadsafe(
+                        self.progress_cb(task.component, d_bytes, t_bytes, speed_bps, eta_sec),
+                        loop,
+                    )
+                else:
+                    self.progress_cb(task.component, d_bytes, t_bytes, speed_bps, eta_sec)
+
+            while True:
+                chunk = response.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                output.write(chunk)
+                downloaded += len(chunk)
+                if hasher is not None:
+                    hasher.update(chunk)
+                report(downloaded, total)
+
+            effective_total = total if total > 0 else downloaded
+            report(downloaded, effective_total, is_final=True)
+
+        computed_sha256 = hasher.hexdigest()
+        if task.expected_sha256 is not None and computed_sha256 != task.expected_sha256:
+            log_f12_net(
+                f"SHA256 mismatch for {task.component}: got {computed_sha256}, expected {task.expected_sha256}",
+                is_error=True,
+            )
+            raise ChecksumMismatchError(
+                task.component, task.expected_sha256 or "",
+                computed_sha256 or "",
+            )
+        part_path.replace(task.dest)
+        if task.expected_sha256 is None:
+            # [B-3 · v3.12.7] 무검증 수급을 조용히 통과시키지 않는다.
+            # 해시 소스가 없는 컴포넌트(bgutil 등)는 실행 검증과
+            # is_stale() 재확인으로만 방어된다 — 그 사실을 F12에 남긴다.
+            # [S-3 TOFU] 계산값은 기록해 핀으로 쓴다.
+            log_f12_net(
+                f"[{task.component}] UNVERIFIED: no sha256 source "
+                f"(install relies on execute-verify + is_stale only, "
+                f"computed {computed_sha256[:16]}... TOFU-pinned)"
+            )
+        log_f12_net(
+            f"downloaded {task.component} -> {task.dest} "
+            f"({downloaded / (1024 * 1024):.1f} MB, "
+            f"sha256: {computed_sha256[:16] if computed_sha256 else 'UNVERIFIED'})"
+        )
+        return DownloadResult(
+            task=task,
+            success=True,
+            bytes_downloaded=downloaded,
+            sha256=computed_sha256,
+        )
+    except BaseException as e:
+        self._remove_part_file(task)
+        log_f12_net(f"download stream error for {task.component}: {e}", is_error=True)
+        raise
+
+
 def _format_network_error(exc: BaseException) -> str:
     """네트워크/수급 에러를 사용자가 쉽게 파악할 수 있는 안내 문구로 변환."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -169,117 +280,9 @@ class ParallelDownloader:
         request = urllib.request.Request(task.url, headers=headers)
         log_f12_net(f"HTTP GET {task.url}")
 
-        def sync_download() -> DownloadResult:
-            # [S-3 TOFU] 항상 해시한다 — SERVER 핀 재료. 대조는 expected
-            # 있을 때만 (UNVERIFIED 로그 계약은 아래 유지).
-            hasher = hashlib.sha256()
-            try:
-                with urllib.request.urlopen(
-                    request, timeout=self.base_timeout
-                ) as response, part_path.open("wb") as output:
-                    # Set per-read timeout on the underlying socket
-                    try:
-                        sock = response.fp.raw._sock
-                        if sock is not None:
-                            sock.settimeout(_READ_TIMEOUT)
-                    except AttributeError:
-                        pass  # socket not accessible, continue without per-read timeout
-
-                    total = int(response.headers.get("Content-Length", 0))
-                    status_code = getattr(response, "status", 200)
-                    log_f12_net(f"HTTP {status_code} for {task.component} (Content-Length: {total} bytes)")
-                    if total > 0:
-                        # [G-8] 디스크 프리플라이트 — 길이 판명 시점에 여유 확인.
-                        # 다운로드+해제를 2배로 잡는다. 부족하면 시작하지 않는다.
-                        import shutil as _shutil
-
-                        try:
-                            _free = _shutil.disk_usage(part_path.parent).free
-                        except OSError:
-                            _free = -1
-                        if _free >= 0 and _free < total * 2:
-                            raise OSError(
-                                f"insufficient disk space for {task.component}: "
-                                f"need ~{total * 2 // (1024 * 1024)} MB, "
-                                f"have {_free // (1024 * 1024)} MB"
-                            )
-                    downloaded = 0
-                    start_time = time.monotonic()
-                    last_cb_time = 0.0
-                    last_cb_pct = -1
-
-                    def report(d_bytes: int, t_bytes: int, is_final: bool = False):
-                        nonlocal last_cb_time, last_cb_pct
-                        if self.progress_cb is None:
-                            return
-                        now = time.monotonic()
-                        pct = int(d_bytes * 100 / t_bytes) if t_bytes > 0 else 0
-                        if not is_final and (now - last_cb_time < 0.15) and (pct == last_cb_pct):
-                            return
-                        elapsed = now - start_time
-                        speed_bps = d_bytes / elapsed if elapsed > 0 else 0.0
-                        eta_sec = (t_bytes - d_bytes) / speed_bps if (speed_bps > 0 and t_bytes > d_bytes) else 0.0
-                        last_cb_time = now
-                        last_cb_pct = pct
-                        if asyncio.iscoroutinefunction(self.progress_cb):
-                            asyncio.run_coroutine_threadsafe(
-                                self.progress_cb(task.component, d_bytes, t_bytes, speed_bps, eta_sec),
-                                loop,
-                            )
-                        else:
-                            self.progress_cb(task.component, d_bytes, t_bytes, speed_bps, eta_sec)
-
-                    while True:
-                        chunk = response.read(_CHUNK_SIZE)
-                        if not chunk:
-                            break
-                        output.write(chunk)
-                        downloaded += len(chunk)
-                        if hasher is not None:
-                            hasher.update(chunk)
-                        report(downloaded, total)
-
-                    effective_total = total if total > 0 else downloaded
-                    report(downloaded, effective_total, is_final=True)
-
-                computed_sha256 = hasher.hexdigest()
-                if task.expected_sha256 is not None and computed_sha256 != task.expected_sha256:
-                    log_f12_net(
-                        f"SHA256 mismatch for {task.component}: got {computed_sha256}, expected {task.expected_sha256}",
-                        is_error=True,
-                    )
-                    raise ChecksumMismatchError(
-                        task.component, task.expected_sha256 or "",
-                        computed_sha256 or "",
-                    )
-                part_path.replace(task.dest)
-                if task.expected_sha256 is None:
-                    # [B-3 · v3.12.7] 무검증 수급을 조용히 통과시키지 않는다.
-                    # 해시 소스가 없는 컴포넌트(bgutil 등)는 실행 검증과
-                    # is_stale() 재확인으로만 방어된다 — 그 사실을 F12에 남긴다.
-                    # [S-3 TOFU] 계산값은 기록해 핀으로 쓴다.
-                    log_f12_net(
-                        f"[{task.component}] UNVERIFIED: no sha256 source "
-                        f"(install relies on execute-verify + is_stale only, "
-                        f"computed {computed_sha256[:16]}... TOFU-pinned)"
-                    )
-                log_f12_net(
-                    f"downloaded {task.component} -> {task.dest} "
-                    f"({downloaded / (1024 * 1024):.1f} MB, "
-                    f"sha256: {computed_sha256[:16] if computed_sha256 else 'UNVERIFIED'})"
-                )
-                return DownloadResult(
-                    task=task,
-                    success=True,
-                    bytes_downloaded=downloaded,
-                    sha256=computed_sha256,
-                )
-            except BaseException as e:
-                self._remove_part_file(task)
-                log_f12_net(f"download stream error for {task.component}: {e}", is_error=True)
-                raise
-
-        return await asyncio.to_thread(sync_download)
+        return await asyncio.to_thread(
+            _sync_download, self, task, request, part_path, loop
+        )
 
     @staticmethod
     def _remove_part_file(task: DownloadTask) -> None:

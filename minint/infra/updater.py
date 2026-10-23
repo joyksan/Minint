@@ -14,9 +14,11 @@ import shutil
 import subprocess
 import threading
 import urllib.request
+from pathlib import Path
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_net
 from minint.infra.os_platform import sanitized_spawn_env, spawn_kwargs
+from minint.infra.provisioning.verdict import Gate, State
 
 # (log_label, pypi_name, pypi_nightly) — log_label is shown in the DEPS PLATFORM column
 # pypi_nightly: Nightly 채널 사용 시 설치할 PyPI 패키지명 (None이면 Stable only)
@@ -333,6 +335,134 @@ def check_deps(log_func=None):
     return _check_deps_uncached(log_func)
 
 
+def _verdict_to_status(v) -> tuple[str, str, object, str]:
+    """Verdict → `(status, msg, Gate, version)`.
+
+    [R3] 버전은 구조로 별도 전달 — 소비자가 `" at "` split으로
+    버전을 뜯지 않는다. msg 합성은 표시용으로 유지한다.
+
+    [status 매핑 — 사용자가 보는 사실]
+        READY      → "OK"                      구동 준비
+        UPDATE     → "OK" + " (update avail)"  구동 가능, 갱신 권고
+        DAMAGE     → "FAIL" + 결손 목록        게이트 차단
+        FIRST_RUN  → _missing_status()         곧 수급 (설계된 상태)
+
+    [UPDATE를 OK로 두는 이유]
+    구버전이어도 **실행된다.** "not installed"로 내리면 사용자가 수백 MB의
+    재수급을 겪는다. 실행 가능성과 갱신 필요성을 **다른 신호**로 분리한다.
+
+    [UPDATE 표기를 msg에 넣는 이유 — 정직한 선택]
+    상태 문자는 TUI용이고 enum을 싣지 못한다. UPDATE만 `(update avail)`
+    을 붙인다. **판정은 Gate가 담당**하므로 이 문자열은 표시용일 뿐이고,
+    소비자가 이를 파싱해서는 안 된다(ADR-018 §경계 원칙).
+
+    [DAMAGE의 msg — 무엇이 없는지]
+    결손 파일명을 그대로 실린다. "설치 안 됨"만으로는 원인을 알 수 없고,
+    진단할 사람이 없다(ADR-013 §47).
+    """
+    if v.state is State.READY:
+        return "OK", f"{v.recorded_version} at {v.install_path}", v.gate, v.recorded_version or ""
+
+    if v.state is State.UPDATE:
+        note = "update available" if v.expected_version else "path changed"
+        return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate, v.recorded_version or ""
+
+    if v.state is State.DAMAGE:
+        if v.missing:
+            detail = ", ".join(v.missing[:3])
+            if len(v.missing) > 3:
+                detail += f" (+{len(v.missing) - 3})"
+            msg = f"incomplete install: {detail}"
+        else:
+            msg = "incomplete install"
+        # [문구 계약 — 유지] file gone은 **루트가 사라졌다**는 뜻이다.
+        # 구성원만 없는 결손(incomplete)과 구분해야 소비자가 알 수 있다.
+        # 둘을 같은 문자열로 뭉개면 "재다운로드"와 "파일 복구"가 같은
+        # 행동으로 보인다.
+        if v.missing == (v.install_path or "?",):
+            log_f12_net(
+                f"[{v.component}] file gone ({v.install_path})", is_error=True
+            )
+        else:
+            log_f12_net(
+                f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
+            )
+        return "FAIL", msg, v.gate, ""
+
+    # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
+    # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
+    # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
+    log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
+    return _missing_status(), "not installed", v.gate, ""
+
+
+def _verdict_of(manifest, base_path, name: str) -> object:
+    """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
+    from minint.infra.provisioning.verdict import verdict_from_manifest
+
+    return verdict_from_manifest(manifest, name, base_path)
+
+# 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
+
+
+def _resolve_component(manifest, base_path, label, resolve, version_of, probe):
+    """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
+
+    세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
+      1. resolver가 준 경로의 실존 확인
+      2. manifest에 기록된 버전 사용 (설치 시 검증 완료된 SSOT)
+      3. manifest에 버전이 없을 때만 probe()로 실제 버전 확보
+
+    [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
+    [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
+    실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
+
+    [ADR-017 배선 — 이 함수는 더 이상 판정하지 않는다]
+    종전엔 여기서 status 문자열을 직접 만들었고, 같은 질문에 ytdlp 쪽과
+    **다른 답**을 냈다. 이제 Verdict를 읽고 `_verdict_to_status`로
+    변환한다. 판정 로직은 `provisioning/verdict.py` **한 곳**에만 있다.
+
+    [이 함수가 남는 역할 — 두 가지뿐]
+      1. `resolve()` 로 **실제 파일 경로**를 얻는다 (deps의 상대경로가
+         아니라 resolver가 아는 실제 위치 — Cellar처럼 깊이 파인 경우)
+      2. deps에 버전이 **없을 때만** 실행해 버전을 확보한다 (fallback)
+
+    [무결성은 여기서 보지 않는다] `verdict.classify`가 본다. 이중 판정이
+    두 판정의 갈라짐(ADR-013 §48)을 부른다.
+
+    [intact 인자 제거 — v3.13.0 P3-8]
+    종전엔 `intact=` 인자로 컴포넌트마다 다른 기준을 넘겼다. 그 결과
+    **판정 단위가 두 개**가 됐다:
+        manifest.is_stale (SSOT)  : ffmpeg bin/ffmpeg + bin/ffprobe
+        updater (intact=None)     : 디렉터리 존재만
+    `ffmpeg/bin/ffprobe`만 지우면 한쪽은 재수급, 다른 쪽은 정상이었다(실측).
+    `intact=None`을 넘긴 근거 — ffmpeg은 정적 링크라 companion
+    라이브러리가 없다 — 는 틀렸다. ffmpeg/ffprobe는 짝이다.
+    """
+    try:
+        path = resolve()
+    except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
+        log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
+        return _missing_status(), "not installed", Gate.BLOCK, ""
+    if not path or not Path(path).exists():
+        log_f12_net(f"[{label}] not found in app cache", is_error=True)
+        return _missing_status(), "not installed", Gate.BLOCK, ""
+
+    rec = manifest.components.get(label)
+    if rec and rec.version:
+        # deps에 버전이 있다 — Verdict가 deps 기준으로 판정한다.
+        return _verdict_to_status(_verdict_of(manifest, base_path, label))
+
+    # 파일은 있으나 deps 미기록 — 상태는 FIRST_RUN이지만 **실제로는
+    # 돌 수 있다.** 여기서 실행해 버전을 확보해 기록을 채운다.
+    # (이 fallback이 없으면 고아 바이너리가 영영 "미설치"로 남는다)
+    log_f12_net(f"[{label}] manifest record missing -> probe for version")
+    ver = probe(path)
+    if not ver:
+        return _missing_status(), "not installed", Gate.BLOCK, ""
+    return "OK", f"{version_of(ver)} at {path}", "ok", str(ver)
+
+
 def _check_deps_uncached(log_func=None):
     """모든 의존성 체크 결과 리스트 반환 (캐시 없는 버전).
 
@@ -350,7 +480,6 @@ def _check_deps_uncached(log_func=None):
 
     from minint.infra.paths import get_writable_base
     from minint.infra.provisioning.manifest import ProvisionManifest
-    from minint.infra.provisioning.verdict import Gate, State
 
     # Manifest 한 번만 로드 (성능 최적화)
     base_path = Path(get_writable_base())
@@ -369,81 +498,6 @@ def _check_deps_uncached(log_func=None):
     #
     # [Gate는 enum이다 — ADR-018] 여기서 문자열을 만들지 않는다. 반환은
     # `Gate` enum이고, 문자열 변환은 `emit_component` 경계에서만 한다.
-    def _verdict_to_status(v) -> tuple[str, str, object, str]:
-        """Verdict → `(status, msg, Gate, version)`.
-
-        [R3] 버전은 구조로 별도 전달 — 소비자가 `" at "` split으로
-        버전을 뜯지 않는다. msg 합성은 표시용으로 유지한다.
-
-        [status 매핑 — 사용자가 보는 사실]
-            READY      → "OK"                      구동 준비
-            UPDATE     → "OK" + " (update avail)"  구동 가능, 갱신 권고
-            DAMAGE     → "FAIL" + 결손 목록        게이트 차단
-            FIRST_RUN  → _missing_status()         곧 수급 (설계된 상태)
-
-        [UPDATE를 OK로 두는 이유]
-        구버전이어도 **실행된다.** "not installed"로 내리면 사용자가 수백 MB의
-        재수급을 겪는다. 실행 가능성과 갱신 필요성을 **다른 신호**로 분리한다.
-
-        [UPDATE 표기를 msg에 넣는 이유 — 정직한 선택]
-        상태 문자는 TUI용이고 enum을 싣지 못한다. UPDATE만 `(update avail)`
-        을 붙인다. **판정은 Gate가 담당**하므로 이 문자열은 표시용일 뿐이고,
-        소비자가 이를 파싱해서는 안 된다(ADR-018 §경계 원칙).
-
-        [DAMAGE의 msg — 무엇이 없는지]
-        결손 파일명을 그대로 실린다. "설치 안 됨"만으로는 원인을 알 수 없고,
-        진단할 사람이 없다(ADR-013 §47).
-        """
-        if v.state is State.READY:
-            return "OK", f"{v.recorded_version} at {v.install_path}", v.gate, v.recorded_version or ""
-
-        if v.state is State.UPDATE:
-            note = "update available" if v.expected_version else "path changed"
-            return "OK", f"{v.recorded_version} at {v.install_path} ({note})", v.gate, v.recorded_version or ""
-
-        if v.state is State.DAMAGE:
-            if v.missing:
-                detail = ", ".join(v.missing[:3])
-                if len(v.missing) > 3:
-                    detail += f" (+{len(v.missing) - 3})"
-                msg = f"incomplete install: {detail}"
-            else:
-                msg = "incomplete install"
-            # [문구 계약 — 유지] file gone은 **루트가 사라졌다**는 뜻이다.
-            # 구성원만 없는 결손(incomplete)과 구분해야 소비자가 알 수 있다.
-            # 둘을 같은 문자열로 뭉개면 "재다운로드"와 "파일 복구"가 같은
-            # 행동으로 보인다.
-            if v.missing == (v.install_path or "?",):
-                log_f12_net(
-                    f"[{v.component}] file gone ({v.install_path})", is_error=True
-                )
-            else:
-                log_f12_net(
-                    f"[{v.component}] DAMAGE — missing: {v.missing}", is_error=True
-                )
-            return "FAIL", msg, v.gate, ""
-
-        # FIRST_RUN — 곧 수급한다. 설계된 상태지 장애가 아니다.
-        # [문구 계약 — 유지] no manifest record / not installed를 그대로 쓴다.
-        # 다른 소비자가 이 문자열에 걸려 있다. 상태 구분은 F12 로그가 담당한다.
-        log_f12_net(f"[{v.component}] FIRST_RUN — no manifest record")
-        return _missing_status(), "not installed", v.gate, ""
-
-    def _verdict_of(name: str) -> object:
-        """deps + registry + 산출물 → Verdict (구성원까지 정확하게)."""
-        from minint.infra.provisioning.verdict import verdict_from_manifest
-
-        return verdict_from_manifest(manifest, name, base_path)
-
-    # 공통 헬퍼: manifest에서 버전 읽기 + 파일 실존 확인
-    def _check_binary(name: str) -> tuple:
-        """의존성 하나를 Verdict로 판정 (L0 Fast-Path, subprocess 0회).
-
-        Returns: (status, msg) — 판정은 `_verdict_to_status`가 변환한다.
-        """
-        v = _verdict_of(name)
-        status, msg, _gate = _verdict_to_status(v)
-        return status, msg
 
     results = []
 
@@ -459,64 +513,7 @@ def _check_deps_uncached(log_func=None):
     # 게다가 이 기기에서 그 probe는 11.7초다(ADR-015). 12초를 써서
     # None을 돌려주는 게 전부였고, ADR-017에서 probe 자체를 폐기했다.
     label = "ytdlp"
-    results.append((label,) + _verdict_to_status(_verdict_of(label)))
-
-    def _resolve_component(label, resolve, version_of, probe):
-        """resolver 경로 + manifest 버전을 합쳐 (OK|미설치, msg, verdict) 반환.
-
-        세 컴포넌트(ffmpeg/node/bgutil)가 같은 모양이던 분기를 하나로 모은다:
-          1. resolver가 준 경로의 실존 확인
-          2. manifest에 기록된 버전 사용 (설치 시 검증 완료된 SSOT)
-          3. manifest에 버전이 없을 때만 probe()로 실제 버전 확보
-
-        [엣지케이스] 실패·예외만 F12에 남기고 정상 경로는 조용하다.
-        [verdict] 소비자가 status 문자열을 파싱하지 않도록 발행자가 사실을
-        실어 준다 — "ok"(준비) / "block"(게이트를 막는 결함).
-
-        [ADR-017 배선 — 이 함수는 더 이상 판정하지 않는다]
-        종전엔 여기서 status 문자열을 직접 만들었고, 같은 질문에 ytdlp 쪽과
-        **다른 답**을 냈다. 이제 Verdict를 읽고 `_verdict_to_status`로
-        변환한다. 판정 로직은 `provisioning/verdict.py` **한 곳**에만 있다.
-
-        [이 함수가 남는 역할 — 두 가지뿐]
-          1. `resolve()` 로 **실제 파일 경로**를 얻는다 (deps의 상대경로가
-             아니라 resolver가 아는 실제 위치 — Cellar처럼 깊이 파인 경우)
-          2. deps에 버전이 **없을 때만** 실행해 버전을 확보한다 (fallback)
-
-        [무결성은 여기서 보지 않는다] `verdict.classify`가 본다. 이중 판정이
-        두 판정의 갈라짐(ADR-013 §48)을 부른다.
-
-        [intact 인자 제거 — v3.13.0 P3-8]
-        종전엔 `intact=` 인자로 컴포넌트마다 다른 기준을 넘겼다. 그 결과
-        **판정 단위가 두 개**가 됐다:
-            manifest.is_stale (SSOT)  : ffmpeg bin/ffmpeg + bin/ffprobe
-            updater (intact=None)     : 디렉터리 존재만
-        `ffmpeg/bin/ffprobe`만 지우면 한쪽은 재수급, 다른 쪽은 정상이었다(실측).
-        `intact=None`을 넘긴 근거 — ffmpeg은 정적 링크라 companion
-        라이브러리가 없다 — 는 틀렸다. ffmpeg/ffprobe는 짝이다.
-        """
-        try:
-            path = resolve()
-        except Exception as e:  # noqa: BLE001 — resolver 실패는 미설치로 기록
-            log_f12_net(f"[{label}] resolver error: {type(e).__name__}: {e}", is_error=True)
-            return _missing_status(), "not installed", Gate.BLOCK, ""
-        if not path or not Path(path).exists():
-            log_f12_net(f"[{label}] not found in app cache", is_error=True)
-            return _missing_status(), "not installed", Gate.BLOCK, ""
-
-        rec = manifest.components.get(label)
-        if rec and rec.version:
-            # deps에 버전이 있다 — Verdict가 deps 기준으로 판정한다.
-            return _verdict_to_status(_verdict_of(label))
-
-        # 파일은 있으나 deps 미기록 — 상태는 FIRST_RUN이지만 **실제로는
-        # 돌 수 있다.** 여기서 실행해 버전을 확보해 기록을 채운다.
-        # (이 fallback이 없으면 고아 바이너리가 영영 "미설치"로 남는다)
-        log_f12_net(f"[{label}] manifest record missing -> probe for version")
-        ver = probe(path)
-        if not ver:
-            return _missing_status(), "not installed", Gate.BLOCK, ""
-        return "OK", f"{version_of(ver)} at {path}", "ok", str(ver)
+    results.append((label,) + _verdict_to_status(_verdict_of(manifest, base_path, label)))
 
     # 2. ffmpeg — 앱 전용 격리 캐시 단일 참조
     from minint.infra.components_registry import ffmpeg_exe
@@ -525,7 +522,7 @@ def _check_deps_uncached(log_func=None):
         return _ffmpeg_version_of(path)
 
     results.append(("ffmpeg",) + _resolve_component(
-        "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
+        manifest, base_path, "ffmpeg", ffmpeg_exe, lambda v: v, _probe_ffmpeg,
     ))
 
     # 3. node — 포터블 런타임. probe_version=False로 subprocess 없이 경로만 해석하고
@@ -541,7 +538,7 @@ def _check_deps_uncached(log_func=None):
     # 판정하는 구조였고, `bundled_npm_ok`(4개 후보 레이아웃)과 표(1개 경로)가
     # 어긋날 수 있었다. 표가 단일 기준이다.
     results.append(("node",) + _resolve_component(
-        "node",
+        manifest, base_path, "node",
         lambda: pot_provider.node_exe(probe_version=False),
         lambda v: f"v{str(v).lstrip('v').split('.')[0]}",
         _probe_node,
@@ -592,6 +589,49 @@ def _check_deps_uncached(log_func=None):
     return results
 
 
+def _integrity_check_binary(name: str, resolvers: dict) -> bool:
+    """[ADR-019] manifest는 **무결성 증거가 아니다** — 실행 경로로 판정한다.
+
+    [결함 — 실측 2026-09-30, 자가치유 매트릭스]
+    종전엔 manifest의 `install_path`에 `exists()`만 물었다. 그런데 그 값은
+    **디렉터리**다:
+        ffmpeg → "ffmpeg"     node  → "node"     ytdlp → "yt-dlp"
+    그래서 `ffmpeg/bin/`(ffmpeg·ffprobe 실행 파일)을 통째로 지워도
+    `ffmpeg/` 폴더가 남아 `exists()`가 True였다. 즉:
+        - DEPS 판정 = 정상 (틀림)
+        - 게이트 = 열림 (틀림)
+        - 자가치유 = **발동 안 함** (bin이 없는 ffmpeg으로 앱이 돈다)
+    드라이버가 "삭제 후에도 판정=True"를 잡아내기 전까지 이건 안 보였다.
+
+    [왜 "폴더가 있으면 정상"은 논리가 아니다]
+    파일이 있다는 건 아무것도 증명하지 않는다. 실행 파일이 있어야
+    "쓸 수 있는 패키지"다. 그 기준은 이미 `component_intact()`가
+    갖고 있으므로 **여기서 판정을 발명하지 않는다.**
+
+    [해법 — 해석기 + SSOT 판정]
+    해석기(`ffmpeg_exe()`/`node_exe()`)가 "정확히 어디에 있어야 하는가"를
+    주고, `component_intact()`가 "그 패키지가 온전한가"를 판정한다.
+    해석기가 None이면(설치 전)만 여기서 실패로 본다.
+    """
+    from minint.infra.provisioning.manifest import component_intact
+
+    # 해석기: 컴포넌트별 실제 실행 파일 경로
+    resolver = resolvers.get(name)
+    exe = None
+    if resolver is not None:
+        try:
+            exe = resolver()
+        except Exception as e:  # noqa: BLE001 — 해석 실패는 미설치로
+            log_f12_net(
+                f"{name} resolve failed: {type(e).__name__}: {e}", is_error=True
+            )
+            exe = None
+    if not exe or not Path(exe).exists():
+        return False
+    # 무결성: 디렉터리가 아니라 패키지 구성원으로 판정
+    return component_intact(name, Path(exe))
+
+
 def verify_deps_integrity() -> tuple[bool, list[str]]:
     """런타임 의존성 무결성 검증 — 주요 deps 존재/실행 가능 여부 확인.
 
@@ -604,10 +644,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
 
     from minint.infra import components_registry as components
     from minint.infra import pot_provider_service as pot_provider
-    from minint.infra.provisioning.manifest import (
-        component_intact,
-        missing_members,
-    )
+    from minint.infra.provisioning.manifest import missing_members
 
     missing = []
 
@@ -637,46 +674,6 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
 
     resolvers = {"ffmpeg": _res_ffmpeg, "node": _res_node, "ytdlp": _res_ytdlp}
 
-    def _check_binary(name: str, component_name: str) -> bool:
-        """[ADR-019] manifest는 **무결성 증거가 아니다** — 실행 경로로 판정한다.
-
-        [결함 — 실측 2026-09-30, 자가치유 매트릭스]
-        종전엔 manifest의 `install_path`에 `exists()`만 물었다. 그런데 그 값은
-        **디렉터리**다:
-            ffmpeg → "ffmpeg"     node  → "node"     ytdlp → "yt-dlp"
-        그래서 `ffmpeg/bin/`(ffmpeg·ffprobe 실행 파일)을 통째로 지워도
-        `ffmpeg/` 폴더가 남아 `exists()`가 True였다. 즉:
-            - DEPS 판정 = 정상 (틀림)
-            - 게이트 = 열림 (틀림)
-            - 자가치유 = **발동 안 함** (bin이 없는 ffmpeg으로 앱이 돈다)
-        드라이버가 "삭제 후에도 판정=True"를 잡아내기 전까지 이건 안 보였다.
-
-        [왜 "폴더가 있으면 정상"은 논리가 아니다]
-        파일이 있다는 건 아무것도 증명하지 않는다. 실행 파일이 있어야
-        "쓸 수 있는 패키지"다. 그 기준은 이미 `component_intact()`가
-        갖고 있으므로 **여기서 판정을 발명하지 않는다.**
-
-        [해법 — 해석기 + SSOT 판정]
-        해석기(`ffmpeg_exe()`/`node_exe()`)가 "정확히 어디에 있어야 하는가"를
-        주고, `component_intact()`가 "그 패키지가 온전한가"를 판정한다.
-        해석기가 None이면(설치 전)만 여기서 실패로 본다.
-        """
-        # 해석기: 컴포넌트별 실제 실행 파일 경로
-        resolver = resolvers.get(name)
-        exe = None
-        if resolver is not None:
-            try:
-                exe = resolver()
-            except Exception as e:  # noqa: BLE001 — 해석 실패는 미설치로
-                log_f12_net(
-                    f"{name} resolve failed: {type(e).__name__}: {e}", is_error=True
-                )
-                exe = None
-        if not exe or not Path(exe).exists():
-            return False
-        # 무결성: 디렉터리가 아니라 패키지 구성원으로 판정
-        return component_intact(name, Path(exe))
-
     # 1~3. yt-dlp / ffmpeg / node — 같은 판정 경로.
     #
     # [ADR-019] 종전엔 판정 실패마다 "not found in cache" 같은 **무의미한**
@@ -689,7 +686,7 @@ def verify_deps_integrity() -> tuple[bool, list[str]]:
         ("node", "node"),
     ):
         try:
-            if _check_binary(_name, _label):
+            if _integrity_check_binary(_name, resolvers):
                 continue
             # 왜 실패했는지 실루엣을 만든다
             _exe = resolvers[_name]()

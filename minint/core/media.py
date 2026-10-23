@@ -125,6 +125,27 @@ def _base_itag(fid: str) -> str:
     return m.group(1) if m else fid
 
 
+def _keep_original(item, groups) -> bool:
+    fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
+    group = groups[_base_itag(fid)]
+    prefs = [(x, _lang_pref(x)) for x in group]
+    if any(p == ORIGINAL_LANG_PREFERENCE for _, p in prefs):
+        return _lang_pref(item) == ORIGINAL_LANG_PREFERENCE
+    if any(p is not None for _, p in prefs):
+        best = max(p for _, p in prefs if p is not None)
+        return _lang_pref(item) == best
+    # 표식 전무 — 구 휴리스틱 (숫자 접미사 최대 생존).
+    m = re.match(r"^(\d+)-(\d+)$", fid)
+    if not m:
+        return True
+    nums = [int(re.match(r"^(\d+)-(\d+)$", str(
+        (x or {}).get("format_id") or (x or {}).get("id") or "")).group(2))
+        for x in group
+        if re.match(r"^(\d+)-(\d+)$", str(
+            (x or {}).get("format_id") or (x or {}).get("id") or ""))]
+    return bool(nums) and int(m.group(2)) == max(nums)
+
+
 def keep_original_audio_only(audio_rows: list) -> list:
     """오디오 트랙 원본만.
 
@@ -141,27 +162,7 @@ def keep_original_audio_only(audio_rows: list) -> list:
         fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
         groups.setdefault(_base_itag(fid), []).append(item)
 
-    def _keep(item) -> bool:
-        fid = str((item or {}).get("format_id") or (item or {}).get("id") or "")
-        group = groups[_base_itag(fid)]
-        prefs = [(x, _lang_pref(x)) for x in group]
-        if any(p == ORIGINAL_LANG_PREFERENCE for _, p in prefs):
-            return _lang_pref(item) == ORIGINAL_LANG_PREFERENCE
-        if any(p is not None for _, p in prefs):
-            best = max(p for _, p in prefs if p is not None)
-            return _lang_pref(item) == best
-        # 표식 전무 — 구 휴리스틱 (숫자 접미사 최대 생존).
-        m = re.match(r"^(\d+)-(\d+)$", fid)
-        if not m:
-            return True
-        nums = [int(re.match(r"^(\d+)-(\d+)$", str(
-            (x or {}).get("format_id") or (x or {}).get("id") or "")).group(2))
-            for x in group
-            if re.match(r"^(\d+)-(\d+)$", str(
-                (x or {}).get("format_id") or (x or {}).get("id") or ""))]
-        return bool(nums) and int(m.group(2)) == max(nums)
-
-    return [x for x in items if _keep(x)]
+    return [x for x in items if _keep_original(x, groups)]
 
 def codec_detail(codec):
     """코덱 상세 문자열('mp4a.40.2', 'avc1.640028') — 없으면 빈 값."""
