@@ -8,10 +8,20 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
-### 2026-10-24 — v4.0.0 : 의존성 직렬 게이트 (fix · docs)
+### 2026-10-24 — v4.0.0 : 의존성 직렬 게이트 (feat · fix · docs)
+
+#### 추가 (feat)
+
+- **[Deps-21] 수급 진행·결과를 HUD 블록 하나로** (`e1c9a745`): 종전 HUD는 분석 heal 전용이었고 기동 첫수급·갱신 진행은 `deps_<name>` 슬롯으로 **꼬리**에 쌓였다 — 카드가 있는 런타임에서는 카드 아래로 밀려 진행이 보이지 않았다. 첫 진행 이벤트가 브랜드 헤더 아래 HUD를 시드하고, 완료 스탬프는 그 **위**에 컴포넌트당 1줄로 쌓이며, 배치 종료(`on_upgrade_done`)에 바만 사라진다.
+- **[Deps-21] UNKNOWN 런타임 재확인** (`6631e3ad`): 최신 조회는 세션당 1회가 원칙이나, 조회 실패는 판정이 아니라 **판정 불가**다. `preflight_deps_check`가 UNKNOWN일 때 `start_update_check`를 1회 띄우고("update check unavailable — rechecking in background") 판정을 되찾는다. 다운로드 중이어도 미루지 않는다(수급은 in-flight 다운로드를 깨지 않는다).
 
 #### 수정 (fix)
 
+- **[Deps-21] nightly 옵션이 실제로 수급되게** (`0b5e9246`): `resolve`가 `spec.channel != channel`로 컴포넌트를 걸렀고 모든 스펙이 `channel="stable"`이었다 — nightly 요청은 **수급 0건**이었고 게이트는 빈 결과를 "할 일 없음"으로 읽어 열렸다. 채널을 **요청**으로 다룬다: `ComponentSpec.channel` 삭제, `nightly_dist_name` 신설(yt-dlp ↔ yt-dlp-nightly), 메모 키 `(name, 요청 채널)`, 기록 채널은 컴포넌트별 유효 채널. nightly→stable 복귀도 수급한다(nightly `2026.10.24.123456` > stable `2026.10.24`이라 `is_stale`이 False를 준다).
+- **[Deps-21] ENTER 재시도가 실제로 수급을 다시 돈다** (`5ac6a9f8`): 종전 `retry_deps`는 에러 문구만 지우고 `toggle_download()`로 무결성 재검사만 돌았다 — 같은 지점에서 다시 막혀 아무것도 수급하지 않았고, 사용자는 "restart app" 안내만 반복해서 보았다. `reset_retry_budget()`이 자동 예산을 되돌리고 같은 워커 경로(`start_repair_provisioning`)로 재기동한다. 실패 문구 7곳과 누락 안내창이 "press ENTER to retry"를 말한다.
+- **[Deps-21] 미해석 컴포넌트를 '최신'으로 오인하지 않는다** (`5b4df7d6`): `resolve`가 `(plans, unresolved)`를 돌려주고, 미해석은 `ProvisionResult(success=False)`가 된다 — "미러 없음"이 "최신"으로 통과하지 않는다.
+- **[Deps-21] 오프라인을 '최신'으로 오인하지 않는다** (`246c3e37`): `outdated_packages`가 `(stale, unknown)`을 돌려주고 READY에 `(update check unavailable)` + 주황으로 고지한다. 판정 불가 ≠ 판정 실패 — 게이트는 열되 조용히 넘어가지 않는다.
+- **[Deps-21] 수급 내역을 컴포넌트당 스탬프 1줄로** (`f76531d3`): `ProvisionPlan.previous_version`으로 `{comp} {prev} → {new}` / `{v} installed` / `{v} (reinstalled)`를 만든다. READY는 heal만 합성한다(갱신 내역은 이미 스탬프가 말한다).
 - **[Deps-21] 갱신 판정을 게이트 공개 전으로** (`2f24de99`): `check_done`을 PyPI 대조 **뒤에** 발행하고 stale 목록을 실어 보낸다. 종전에는 로컬 감사만 끝나면 게이트가 열려, 갱신 대상이 있는 정상 기동에서도 `environment ready`가 수급 진행 바보다 앞섰다(F-01). `DepsChecked`도 실제 stale을 싣는다.
 - **[Deps-21] Strict Serial Gateway** (`394509b4`): `can_emit_ready()`가 `upgrade_done`을 다시 요구한다 — **deps 정합 + 최신 버전 대조 + 수급 종료**가 모두 참일 때만 READY. v3.12.7의 "업그레이드는 READY와 무관" 결정을 뒤집는다. 수리와 갱신은 **한 워커**로 합쳐(`start_repair_provisioning(win, stale)`) 어느 한쪽이 끝난 순간 게이트가 열리는 경로를 없앴고, `_stale_updates`가 주·보조 경로의 중복 기동을 막는다. nightly 채널도 같은 게이트를 탄다(옵션 체크 시 nightly가 최신 기준).
 
