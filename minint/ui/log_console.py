@@ -6,6 +6,7 @@
 strip·padding·reflow·userData 표식은 삭제 (모델 키 기반으로 대체).
 """
 from collections import deque
+from typing import TypedDict, Unpack
 
 from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
     TUI_COLUMN_GAP,
@@ -23,6 +24,54 @@ from minint.ui.log_store import LogStore
 from minint.ui.row_interact import (
     pick_hover_pointer,  # noqa: F401 — 상동
 )
+
+
+class LogLine(TypedDict, total=False):
+    """줄 메타 — `append`/`insert_after_component`의 13개 인자를 한 덩어리로.
+
+    키는 `entry_to_rows`가 읽는 엔트리 키와 1:1이다. `total=False`인 이유는
+    호출부가 실제로 쓰는 키만 넘기기 때문 — 빠진 키의 기본값은 `_entry`가
+    채운다. 타입 검사기는 오타 키를 여기서 잡는다.
+    """
+
+    component_id: str | None
+    is_progress: bool
+    verdict: dict | None
+    verbatim: bool
+    row_ids: list | None
+    spans: list | None
+    media_ref: str | None
+    line_spans: list | None
+    zones: list | None
+
+
+def _entry(msg, is_status, is_error, fg_color, no_wrap, line: LogLine) -> dict:
+    """엔트리 dict 단일 생성점 — 세 경로(진행·마감·일반)와 insert가 공유한다.
+
+    종전에는 같은 14키 dict를 세 번 손으로 적었다. 한 곳이 빠지면 경로별로
+    다른 줄이 나왔다(예: 마감 경로만 line_spans 유실).
+    """
+    unknown = set(line) - set(LogLine.__annotations__)
+    if unknown:
+        raise TypeError(f"unknown line keys: {sorted(unknown)}")
+    return {
+        "msg": str(msg),
+        "is_status": bool(is_status),
+        "is_error": bool(is_error),
+        "fg_color": fg_color,
+        "no_wrap": bool(no_wrap),
+        "component_id": line.get("component_id"),
+        "is_progress": bool(line.get("is_progress", False)),
+        "verdict": dict(line["verdict"]) if line.get("verdict") else None,
+        "verbatim": bool(line.get("verbatim", False)),
+        "row_ids": list(line["row_ids"]) if line.get("row_ids") is not None else None,
+        "spans": list(line["spans"]) if line.get("spans") is not None else None,
+        "line_spans": (
+            list(line["line_spans"]) if line.get("line_spans") is not None else None
+        ),
+        "media_ref": line.get("media_ref"),
+        "zones": list(line["zones"]) if line.get("zones") is not None else None,
+    }
 
 
 class ConciseLogConsole:
@@ -120,25 +169,16 @@ class ConciseLogConsole:
 
     # ── append ────────────────────────────────────────────
     def append(self, msg, is_status=False, is_error=False, fg_color=None, no_wrap=False,
-               component_id: str | None = None, is_progress: bool = False,
-               verdict: dict | None = None, verbatim: bool = False,
-               row_ids: list | None = None, spans=None, media_ref: str | None = None,
-               line_spans: list | None = None, zones=None):
-        """로그 1건 — 진행 갱신·마감·일반 3경로 (기존 계약 유지)."""
-        clean_msg = str(msg)
+               **line: Unpack[LogLine]):
+        """로그 1건 — 진행 갱신·마감·일반 3경로.
+
+        메타는 `LogLine`(파라미터 객체)으로 받는다. 종전 13개 인자는 호출부가
+        위치 인자 5개 + 나머지 키워드로 쓰던 것을 그대로 수용한다.
+        """
+        entry = _entry(msg, is_status, is_error, fg_color, no_wrap, line)
+        component_id = entry["component_id"]
+        is_progress = entry["is_progress"]
         if component_id and is_progress:
-            entry = {
-                "msg": clean_msg, "is_status": bool(is_status),
-                "is_error": bool(is_error), "fg_color": fg_color,
-                "no_wrap": bool(no_wrap), "component_id": component_id,
-                "is_progress": True, "verdict": dict(verdict) if verdict else None,
-                "verbatim": bool(verbatim),
-                "row_ids": list(row_ids) if row_ids is not None else None,
-                "spans": list(spans) if spans is not None else None,
-                "line_spans": list(line_spans) if line_spans is not None else None,
-                "media_ref": media_ref,
-                "zones": list(zones) if zones is not None else None,
-            }
             idx = self._live_row_index(component_id)
             if idx is not None:
                 rows = entry_to_rows(entry, first_key=self.store._next_key)
@@ -160,12 +200,9 @@ class ConciseLogConsole:
                     ei = i
             if ei is not None and component_id not in self._detached:
                 e = self._buffer[ei]
-                e["msg"] = clean_msg
-                e["is_progress"] = True
-                e["is_status"] = bool(is_status)
-                e["is_error"] = bool(is_error)
-                e["spans"] = list(spans) if spans is not None else None
-                e["verdict"] = dict(verdict) if verdict else None
+                e.update({k: entry[k] for k in (
+                    "msg", "is_progress", "is_status", "is_error", "spans", "verdict",
+                )})
                 self._sync_rows_for_entry(ei)
                 return
             self._record_entry(entry)
@@ -177,13 +214,10 @@ class ConciseLogConsole:
                 ei = self._entry_index_of_component(component_id)
                 if ei is not None:
                     e = self._buffer[ei]
-                    e["msg"] = clean_msg
-                    e["is_progress"] = False
-                    e["is_status"] = False
-                    e["is_error"] = bool(is_error)
-                    e["spans"] = list(spans) if spans is not None else None
-                    e["line_spans"] = list(line_spans) if line_spans is not None else None
-                    e["verdict"] = dict(verdict) if verdict else None
+                    e.update({k: entry[k] for k in (
+                        "msg", "is_progress", "is_status", "is_error",
+                        "spans", "line_spans", "verdict",
+                    )})
                     self._sync_rows_for_entry(ei)
                 return
             # live 행이 없어도 버퍼 세대가 있으면 덮어쓴다 (에러 슬롯 —
@@ -191,31 +225,15 @@ class ConciseLogConsole:
             ei = self._entry_index_of_component(component_id)
             if ei is not None and component_id not in self._detached:
                 e = self._buffer[ei]
-                e["msg"] = clean_msg
-                e["is_progress"] = False
-                e["is_status"] = False
-                e["is_error"] = bool(is_error)
-                e["spans"] = list(spans) if spans is not None else None
-                e["line_spans"] = list(line_spans) if line_spans is not None else None
-                e["verdict"] = dict(verdict) if verdict else None
+                e.update({k: entry[k] for k in (
+                    "msg", "is_progress", "is_status", "is_error",
+                    "spans", "line_spans", "verdict",
+                )})
                 self._sync_rows_for_entry(ei)
                 return
 
-        entry = {
-            "msg": clean_msg, "is_status": bool(is_status),
-            "is_error": bool(is_error), "fg_color": fg_color,
-            "no_wrap": bool(no_wrap), "component_id": component_id,
-            "is_progress": bool(is_progress),
-            "verdict": dict(verdict) if verdict else None,
-            "verbatim": bool(verbatim),
-            "row_ids": list(row_ids) if row_ids is not None else None,
-            "spans": list(spans) if spans is not None else None,
-            "line_spans": list(line_spans) if line_spans is not None else None,
-            "media_ref": media_ref,
-            "zones": list(zones) if zones is not None else None,
-        }
         # 상태 줄 덮어쓰기 — 직전이 상태줄이면 교체한다 (단일 규칙).
-        if is_status and self.last_log_was_status and len(self._buffer):
+        if entry["is_status"] and self.last_log_was_status and len(self._buffer):
             self._drop_entries(1)
         rows = self._record_entry(entry)
         self.last_status_block_count = max(1, len(rows))
@@ -223,10 +241,7 @@ class ConciseLogConsole:
     # ── 삽입·교체 ─────────────────────────────────────────
     def insert_after_component(self, anchor_id: str, msg, is_status=False, is_error=False,
                                fg_color=None, no_wrap=False,
-                               component_id: str | None = None, is_progress: bool = False,
-                               verdict: dict | None = None, verbatim: bool = False,
-                               row_ids: list | None = None, spans=None, media_ref: str | None = None,
-                               line_spans: list | None = None) -> bool:
+                               **line: Unpack[LogLine]) -> bool:
         """앵커 줄 바로 아래에 엔트리 삽입 — pick 카드 앵커용."""
         try:
             if not anchor_id:
@@ -234,20 +249,8 @@ class ConciseLogConsole:
             ai = self._entry_index_of_component(anchor_id)
             if ai is None:
                 return False
-            clean_msg = str(msg)
-            entry = {
-                "msg": clean_msg, "is_status": bool(is_status),
-                "is_error": bool(is_error), "fg_color": fg_color,
-                "no_wrap": bool(no_wrap), "component_id": component_id,
-                "is_progress": bool(is_progress),
-                "verdict": dict(verdict) if verdict else None,
-                "verbatim": bool(verbatim),
-                "row_ids": list(row_ids) if row_ids is not None else None,
-                "spans": list(spans) if spans is not None else None,
-                "line_spans": list(line_spans) if line_spans is not None else None,
-                "media_ref": media_ref,
-                "zones": None,
-            }
+            entry = _entry(msg, is_status, is_error, fg_color, no_wrap, line)
+            entry["zones"] = None
             try:
                 self._buffer.insert(ai + 1, entry)
             except IndexError:
