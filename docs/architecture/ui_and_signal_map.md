@@ -139,8 +139,12 @@ POTCoordinator.ensure_ready(mode="gate")    # 기본값 "gate"; _POTWorker(mode=
  └─ gate 성공 시 _mode="ready" (prewarm의 "staged"와 구분 — 토큰 정합)
 
 [READY 게이트 — StartupState 멱등 1회]
-can_emit_ready() = deps_ok ∧ pot_ready ∧ ¬ready_emitted ∧ ¬deps_error_msg
-(startup_state.py:49 — [v3.12.7] upgrade_done은 게이트에서 제외, 업그레이드는 백그라운드 비동기)
+can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done ∧ ¬ready_emitted ∧ ¬deps_error_msg
+(startup_state.py:49 — [v4.0.0 Strict Serial Gateway 2026-10-24] upgrade_done = "수급 종료".
+ v3.12.7의 "업그레이드는 게이트와 무관"은 폐기: 갱신 대상이 있는 기동에서 READY가
+ 수급 진행 바보다 먼저 나갔다(F-01). deps 정합 + 최신 대조 + 수급 종료가 모두 참일 때만 ready.
+ 갱신 대상 없음 / check_done(stale=[]) / offline(대조 불가) → report_upgrade(True,"")가 즉시 세운다.
+ 수급 실패는 deps_error_msg로 계속 막는다 — FAIL 잔류, 폴백 없음.)
   ├─ 충족 시: raw("startup", READY, to_tui=True) 1건 + ui_unlocked() → 입력 잠금 해제
   └─ 폴백 없음 [v3.8.1]: 15초 강제 언락 회로(Main._force_unlock_input/force_unlock/report_ready 강제 경로)
       완전 제거 — main_window.py:283-286 타이머 예약 코드 주석 처리. deps 수급 실패 시
