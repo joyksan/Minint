@@ -303,6 +303,7 @@ class UpdateWorker(QThread):
         import asyncio
 
         from minint.infra.provisioning import ProvisioningManager
+        from minint.infra.provisioning.lock import ProvisioningBusy
         from minint.infra.provisioning.models import ComponentUpdateResult
 
         # ProvisioningManager 단일 파이프라인으로 ytdlp, ffmpeg, node, bgutil 4개 컴포넌트 일괄 병렬 수급
@@ -317,6 +318,14 @@ class UpdateWorker(QThread):
         try:
             # [대역폭 수호] stale_only=True로 이미 정상인 의존성의 불필요한 재수급 차단
             results = asyncio.run(mgr.ensure_all(stale_only=True, channel=self.channel))
+        except ProvisioningBusy:
+            # [F-06] 다른 수급 주체가 잠금을 쥐고 있다 — 이 워커는 양보한다.
+            # 실패로 보고하면 허위 빨간 줄이 되고(F-02 계열), 여기서 계속
+            # 기다리면 잠금 상한의 의미가 없다. READY는 `pot_ready`와
+            # 함께만 열리므로 이 보고가 조기 READY를 만들지 않는다.
+            raw_log.raw("deps", "provisioning lock busy — yielding", to_tui=False)
+            self.upgrade_done.emit(True, "", 0, 0)
+            return
         except Exception as e:  # noqa: BLE001 — 프로비저닝 예외는 raw 버스 + 거부 발행
             import traceback
             raw_log.raw("deps", f"provisioning error: {e}\n{traceback.format_exc()}", is_error=True)

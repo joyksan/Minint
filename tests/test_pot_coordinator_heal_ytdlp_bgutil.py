@@ -263,3 +263,55 @@ def test_detect_missing_skips_bridge_when_source_present_without_build(
     worker._heal_missing()
 
     assert "bgutil" not in calls, f"소스 재수급 발생: {calls}"
+
+def test_heal_missing_uses_one_provisioning_channel(monkeypatch):
+    """[F-06] heal의 네 컴포넌트가 **같은 채널**(bridge → ProvisioningManager)을 탄다.
+
+    독자 수급 루프가 다시 생기면 이 테스트가 잡는다 — 수급 계층 경계인
+    bridge를 가로채 호출된 컴포넌트 집합을 본다.
+    """
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["node", "ytdlp", "bgutil", "ffmpeg"]
+    worker._note = lambda *a, **k: None
+
+    from minint.infra.provisioning import bridge
+    from minint.infra.provisioning.executor import ProvisionResult
+
+    seen = []
+
+    def _fake(comp, log_func=None, **kw):
+        seen.append(comp)
+        return ProvisionResult(component=comp, success=True, version="1")
+
+    monkeypatch.setattr(bridge, "provision_component_sync", _fake)
+    # node는 사전 판정(버전·무결성)을 통과해야 bridge에 도달한다.
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.node_exe", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "minint.infra.node_provider_service.node_major_version", lambda *a, **k: None)
+
+    worker._heal_missing()
+
+    assert sorted(seen) == ["bgutil", "ffmpeg", "node", "ytdlp"], (
+        f"수급 채널이 갈라졌다: {seen}")
+
+
+def test_heal_missing_treats_none_as_no_action(monkeypatch):
+    """[F-06] None(이미 최신 또는 다른 주체가 수급 중)은 실패가 아니다.
+
+    종전엔 None을 "provision skipped" 실패로 적어 허위 빨간 줄을 냈다
+    (F-02 계열). 잠금 양보가 None으로 오므로 이 계약이 더 중요해졌다.
+    """
+    worker = _POTWorker(mode="prewarm")
+    worker.missing = ["ytdlp", "bgutil", "ffmpeg"]
+
+    notes = []
+    worker._note = lambda ev, to_tui=False, is_err=False: notes.append(
+        (ev, to_tui, is_err))
+
+    from minint.infra.provisioning import bridge
+    monkeypatch.setattr(bridge, "provision_component_sync", lambda *a, **k: None)
+
+    worker._heal_missing()
+
+    assert not [n for n in notes if n[2]], f"양보를 실패로 적었다: {notes}"

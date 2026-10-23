@@ -49,8 +49,18 @@ _LOCK = threading.Lock()
 # [값 근거] 최대 컴포넌트가 4개이고 node 47.6MB가 최대다. 순차 수급
 # 시 합성 대역폭(실측 25~45 MB/s)에서 4개 전체는 10초 안쪽이므로
 # 120초는 "무한 대기"를 "느린 다운로드"로 오판하지 않는 상한이다.
-# 초과해도 예외로 막지 않는다 — 기다린 쪽이 포기를 결정한다.
+# 초과하면 **양보한다**(예외) — 잠금 없이 진입하지 않는다.
 MAX_WAIT_SEC = 120.0
+
+
+class ProvisioningBusy(RuntimeError):
+    """다른 스레드가 수급 중이고 대기 상한을 넘겼다.
+
+    [F-06] 종전엔 이 상황에서 "그래도 진입"했다. 잠금을 잡지 않은 채
+    임계 구역에 들어가면 이 모듈이 존재하는 이유(동시 쓰기 차단)가
+    사라진다 — 상한을 넘긴 드문 경우에만 재현되는, 가장 찾기 어려운
+    종류의 버그다. 이제 호출부가 **양보**를 결정한다.
+    """
 
 
 @contextmanager
@@ -58,16 +68,37 @@ def provisioning_lock(timeout: float = MAX_WAIT_SEC):
     """프로비저닝 전역 배타 구간.
 
     Args:
-        timeout: 최대 대기 초. 초과해도 차단하지 않고 경고만 남긴다 —
-            프로비저닝을 **중단시키는 것**이 더 나쁘다(의존성 미설치 상태로
-            기동하는 것). 대기자가 포기할지는 호출부가 결정한다.
+        timeout: 최대 대기 초.
 
     Yields:
         대기한 초. 0이면 경합이 없었다.
+
+    Raises:
+        ProvisioningBusy: 상한 안에 잠금을 얻지 못했다. **임계 구역에
+            진입하지 않는다** — 호출부는 이 호출을 "양보"로 처리하고,
+            실제 수급은 잠금을 쥔 쪽의 결과를 기다린다.
     """
     start = time.monotonic()
     acquired = _LOCK.acquire(timeout=timeout)
     waited = time.monotonic() - start
+    if not acquired:
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.foundation.diagnostics.log_event import LogEvent
+
+        raw_log.raw(
+            "DEPS",
+            LogEvent(
+                stage="DEPS",
+                status="WARN",
+                scope="LOCK",
+                msg=f"provisioning lock wait exceeded {timeout:.0f}s — yielding",
+                is_error=True,
+                audit_only=True,
+            ),
+        )
+        raise ProvisioningBusy(
+            f"provisioning lock not acquired within {timeout:.0f}s"
+        )
     if waited > 0.5:
         from minint.foundation.diagnostics import raw_log_handler as raw_log
         from minint.foundation.diagnostics.log_event import LogEvent
@@ -82,28 +113,10 @@ def provisioning_lock(timeout: float = MAX_WAIT_SEC):
                 audit_only=True,
             ),
         )
-    if not acquired:
-        # timeout 경과 — 그래도 진입한다. 이 지점에서 막으면
-        # "수급이 시작조차 안 됐다"는 더 나쁜 상태가 된다.
-        from minint.foundation.diagnostics import raw_log_handler as raw_log
-        from minint.foundation.diagnostics.log_event import LogEvent
-
-        raw_log.raw(
-            "DEPS",
-            LogEvent(
-                stage="DEPS",
-                status="WARN",
-                scope="LOCK",
-                msg=f"provisioning lock wait exceeded {timeout:.0f}s — proceeding anyway",
-                is_error=True,
-                audit_only=True,
-            ),
-        )
     try:
         yield waited
     finally:
-        if acquired:
-            _LOCK.release()
+        _LOCK.release()
 
 
 def is_busy() -> bool:

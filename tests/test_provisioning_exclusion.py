@@ -207,17 +207,19 @@ class TestEveryEntryPointIsLocked:
         )
 
 
-class TestTimeoutDoesNotBlockForever:
-    def test_waiter_enters_after_timeout(self):
-        """대기 상한을 넘어도 진입한다 — 프로비저닝을 멈추지 않는다.
+class TestTimeoutYieldsInsteadOfEntering:
+    def test_waiter_does_not_enter_without_the_lock(self):
+        """[F-06] 대기 상한을 넘기면 **진입하지 않는다**.
 
-        [배치의 이유] 잠금을 못 잡고 **포기**하면 의존성 미설치 상태로
-        기동한다. 그건 "느린 다운로드"보다 훨씬 나쁜 상태다. 그래서
-        경고만 남기고 진행한다.
+        종전엔 "그래도 진입한다"였다 — 잠금을 잡지 않은 채 임계 구역에
+        들어가면 이 모듈이 막으려는 동시 쓰기(같은 `downloads/<comp>`를
+        두 스레드가 덮어쓰기)가 그대로 재현된다. 상한을 넘긴 드문
+        경우에만 나므로 가장 찾기 어려운 종류의 버그다.
         """
         release = threading.Event()
         entered = threading.Event()
         holder_entered = threading.Event()
+        caught = []
 
         def holder():
             with plock.provisioning_lock():
@@ -225,8 +227,11 @@ class TestTimeoutDoesNotBlockForever:
                 release.wait(timeout=3)
 
         def waiter():
-            with plock.provisioning_lock(timeout=0.05):
-                entered.set()
+            try:
+                with plock.provisioning_lock(timeout=0.05):
+                    entered.set()
+            except plock.ProvisioningBusy as e:
+                caught.append(str(e))
 
         t1 = threading.Thread(target=holder)
         t2 = threading.Thread(target=waiter)
@@ -237,7 +242,28 @@ class TestTimeoutDoesNotBlockForever:
         release.set()
         t1.join(timeout=5)
 
-        assert entered.is_set(), "대기 상한 후에도 진입해야 한다"
+        assert not entered.is_set(), "잠금 없이 임계 구역에 진입했다"
+        assert caught, "양보 신호(ProvisioningBusy)가 없다"
+
+    def test_bridge_yields_instead_of_raising(self, monkeypatch):
+        """브리지는 양보를 예외가 아니라 None(할 일 없음)으로 바꾼다."""
+        from minint.infra.provisioning import bridge
+        from minint.infra.provisioning import lock as _lock
+
+        class _BusyLock:
+            def acquire(self, timeout=None):
+                return False
+
+            def release(self):
+                pass
+
+            def locked(self):
+                return True
+
+        monkeypatch.setattr(_lock, "_LOCK", _BusyLock())
+        assert bridge.provision_component_sync("node") is None
+        assert bridge.provision_all_sync() == []
+        assert bridge.resolve_all_sync() == []
 
 
 def test_settle_rejects_hashless_binary():

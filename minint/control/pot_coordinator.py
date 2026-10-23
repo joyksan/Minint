@@ -235,14 +235,18 @@ class _POTWorker(QThread):
         if "ytdlp" in self.missing:
             # yt-dlp whl은 PYTHON_PKG — provision_component_sync bridge로 수급
             res = provision_component_sync("ytdlp", log_func=self._note)
-            if res is not None and res.success:
+            if res is None:
+                # [F-06] None = "할 일 없음"(이미 최신 또는 다른 주체가 수급 중).
+                # 종전엔 이걸 실패로 적어 허위 빨간 줄을 냈다(F-02 계열).
+                pass
+            elif res.success:
                 # [Task 23] `deps_ytdlp` 슬롯에서 마감 — executor 진행과 같은 행 (§2.5).
                 self._note(emit_component(
                     "DEPS", "OK", "YTDL", "ytdlp repaired",
                     component_id="deps_ytdlp",
                 ), False)
             else:
-                cause = res.error if res else "provision skipped"
+                cause = res.error or "unknown"
                 self._note(
                     emit_error_standard(
                         "DEPS", "YTDL", "ytdlp incomplete",
@@ -258,14 +262,17 @@ class _POTWorker(QThread):
             # + tsc)는 prewarm의 POTProvisioner.ensure()가 수행한다
             # (deps_architecture.md §3.3, design_philosophy.md §7.4).
             res = provision_component_sync("bgutil", log_func=self._note)
-            if res is not None and res.success:
+            if res is None:
+                # [F-06] None = "할 일 없음" — 실패가 아니다.
+                pass
+            elif res.success:
                 # [Task 23] `deps_bgutil` 슬롯에서 마감 — executor 진행과 같은 행 (§2.5).
                 self._note(emit_component(
                     "DEPS", "OK", "BGUT", "bgutil repaired",
                     component_id="deps_bgutil",
                 ), False)
             else:
-                cause = res.error if res else "provision skipped"
+                cause = res.error or "unknown"
                 self._note(
                     emit_error_standard(
                         "DEPS", "BGUT", "bgutil incomplete",
