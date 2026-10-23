@@ -922,7 +922,7 @@ class MainWindow(QMainWindow):
         # ═══════════════════════════════════════════════════════════════════
         self.action_bar = ActionBarWidget(self)
         self.action_bar.url_changed.connect(self.on_url_changed)
-        self.action_bar.download_requested.connect(self.toggle_download)
+        self.action_bar.download_requested.connect(self._on_download_requested)
         self.action_bar.esc_requested.connect(self._esc_action)
         self.action_bar.load_txt_requested.connect(self.pick_txt)
         self.action_bar.txt_requested.connect(self.pick_txt)
@@ -1786,6 +1786,16 @@ class MainWindow(QMainWindow):
     def _retry_deps(self):
         """[v3.8.1] deps 에러 시 ENTER로 재시도 — StartupCoordinator 위임 껍데기."""
         return self._startup_coord.retry_deps(self)
+
+    def _on_download_requested(self):
+        """[T-C13] ENTER 표면 단일 라우터 — 실패 중이면 재시도, 아니면 시작.
+
+        버튼 클릭과 url_input returnPressed가 같은 시그널을 쓴다. 분기를 두
+        곳에 두면 한쪽만 고치는 회귀가 나므로 여기서 한 번만 판정한다.
+        """
+        if getattr(self._startup_coord._state, "deps_error_msg", ""):
+            return self._retry_deps()
+        return self.toggle_download()
 
     def update_ui_state(self):
         state = self.get_current_app_state()
