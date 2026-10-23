@@ -202,5 +202,5 @@ def test_have_badge_renders(tmp_path):
 
     entries = [{"title": "A", "kind": "video", "duration": 60,
                 "url": "https://youtu.be/a1", "badges": ["HAVE"]}]
-    lines, _, spans = format_entry_table(entries)
+    lines, _, _spans = format_entry_table(entries)
     assert "[HAVE]" in lines[4]

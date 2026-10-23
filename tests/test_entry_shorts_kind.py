@@ -61,10 +61,10 @@ def test_entry_minibar_failed_red_and_done_full():
 
     entries = [{"title": "A", "kind": "video", "duration": 60,
                 "url": "https://youtu.be/a1"}]
-    lines, _, spans = format_entry_table(
+    _lines, _, spans = format_entry_table(
         entries, progress={"https://youtu.be/a1": (0.0, "error")})
     assert ("━" * 10, "error") in spans[4]
-    lines, _, spans = format_entry_table(
+    _lines, _, spans = format_entry_table(
         entries, progress={"https://youtu.be/a1": (1.0, "")})
     assert ("━" * 10, "bar_filled") in spans[4]
 

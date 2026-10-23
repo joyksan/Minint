@@ -225,9 +225,7 @@ def is_playlist_url(url: str) -> bool:
     if "youtube.com" not in low and "youtu.be" not in low:
         return False
     lst = youtube_playlist_id(s)
-    if not lst or lst in _BLOCKED_LISTS:
-        return False
-    return True
+    return bool(lst) and lst not in _BLOCKED_LISTS
 
 
 # 채널 탭 꼬리 → 탭명. bare home(/@h·/channel/ID·/user/x)은 FEATURED.

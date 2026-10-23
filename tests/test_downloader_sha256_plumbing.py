@@ -43,7 +43,7 @@ def test_executor_forwards_plan_sha256_to_download_task(tmp_path):
         patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
     ):
         mock_v.return_value = MagicMock(success=True, version="1.0")
-        results = asyncio.run(executor.provision(plans))
+        asyncio.run(executor.provision(plans))
 
     by_comp = {t.component: t for t in captured}
     assert by_comp["node"].expected_sha256 == want, "해시 누락 — 검증 스킵 회귀"

@@ -608,7 +608,7 @@ class TestCardLines:
 
     def test_paused_card(self) -> None:
         t = _task(state=TaskState.PAUSED, progress_pct=38.0)
-        _, _, l3, l4 = render_task_card(t)
+        _, _, l3, _l4 = render_task_card(t)
         # [U-4 모노] 일시중지는 헤드 없이 filled만 warn.
         assert l3.startswith(TUI_PREFIX + _log_bar(0.38, BAR_WIDTH, head=False))
         assert "paused" in l3
@@ -624,14 +624,14 @@ class TestCardLines:
 
     def test_failed_empty_reason_never_repeats_state(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="")
-        _, l2, l3, l4 = render_task_card(t)
+        _, l2, l3, _l4 = render_task_card(t)
         assert "DL FAILED: failed" not in l2
         assert "unknown error → check logs (F12)" in l2
         assert "DL FAILED" not in l3
 
     def test_aborted_empty_reason_says_canceled(self) -> None:
         t = _task(state=TaskState.ABORTED, error_msg="")
-        _, l2, l3, l4 = render_task_card(t)
+        _, l2, l3, _l4 = render_task_card(t)
         assert "DL ABORTED: user canceled" in l2
         assert "DL ABORTED" not in l3
 

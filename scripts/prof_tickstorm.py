@@ -141,8 +141,8 @@ def profile_buried(win, ticks=3):
 
     from minint.ui.task_card_console import refresh_batch_card
 
-    b1 = [b for b in win.task_manager._batches.values()
-          if b.title == "PROF"][0]
+    b1 = next(b for b in win.task_manager._batches.values()
+              if b.title == "PROF")
     m = win.task_manager.batch_members(b1.batch_id)
     from minint.core.task_model import TaskState
 
@@ -174,8 +174,8 @@ def storm_buried(win, ticks=20):
 
     from minint.ui.task_card_console import refresh_batch_card
 
-    b1 = [b for b in win.task_manager._batches.values()
-          if b.title == "PROF"][0]
+    b1 = next(b for b in win.task_manager._batches.values()
+              if b.title == "PROF")
     m = win.task_manager.batch_members(b1.batch_id)
     from minint.core.task_model import TaskState
 

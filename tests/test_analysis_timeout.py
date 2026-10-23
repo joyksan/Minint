@@ -347,29 +347,9 @@ def test_guidance_errors_skip_card_and_popup():
     """안내 전용 오류(LL/WL/사적 플리) — 카드 없이 TUI 1줄, 팝업 없음."""
     from minint.foundation.diagnostics import error_log_handler as log_error
 
-    for url, code, want_summary, want_f12 in [
-        ("https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL",
-         log_error.ErrorCode.LIKED_LIST,
-         '"Liked videos" are not supported', False),
-        ("https://www.youtube.com/playlist?list=WL",
-         log_error.ErrorCode.WATCH_LATER,
-         '"Watch later" are not supported', False),
-        ("https://www.youtube.com/playlist?list=PLPRIVATE123",
-         log_error.ErrorCode.PRIVATE_PLAYLIST,
-         "private/unknown playlist (set up account cookies)", True),
-        ("https://www.youtube.com/playlist?list=PLCIcKfHs",
-         log_error.ErrorCode.NOT_FOUND,
-         "not found (check URL (F12))", True),
-        ("https://www.youtube.com/watch?v=ZYXWVUTSRQP",
-         log_error.ErrorCode.ANALYSIS_FAILED,
-         "analysis failed (check logs (F12))", True),
-        ("https://www.youtube.com/watch?v=ABCDEFghijk",
-         log_error.ErrorCode.AGE_RESTRICTED,
-         "age restricted (set up account cookies)", True),
-        ("https://www.youtube.com/watch?v=ABCDEFghijk",
-         log_error.ErrorCode.AUTH_EXPIRED,
-         "auth expired (set up account cookies)", True),
-    ]:
+    def check(url, code, want_summary, want_f12):
+        # 케이스 본문을 함수로 분리한다 — 루프 안에서 lambda를 정의하면
+        # 지연 호출 시 마지막 반복의 지역변수를 잡는다 (B023).
         fake = _ArmFake()
         fake.url_input = _FakeInput(url)
         fake.action_bar = SimpleNamespace(url_input=fake.url_input)
@@ -401,6 +381,31 @@ def test_guidance_errors_skip_card_and_popup():
         assert len(appended) == 1 and appended[0].msg == want_summary, url
         assert appended[0].is_continuation is False, url  # 독립 블록 — 브랜드 직접
         assert f12 != [] if want_f12 else f12 == [], url
+
+    for url, code, want_summary, want_f12 in [
+        ("https://www.youtube.com/watch?v=k0ZyU1IFArU&list=LL",
+         log_error.ErrorCode.LIKED_LIST,
+         '"Liked videos" are not supported', False),
+        ("https://www.youtube.com/playlist?list=WL",
+         log_error.ErrorCode.WATCH_LATER,
+         '"Watch later" are not supported', False),
+        ("https://www.youtube.com/playlist?list=PLPRIVATE123",
+         log_error.ErrorCode.PRIVATE_PLAYLIST,
+         "private/unknown playlist (set up account cookies)", True),
+        ("https://www.youtube.com/playlist?list=PLCIcKfHs",
+         log_error.ErrorCode.NOT_FOUND,
+         "not found (check URL (F12))", True),
+        ("https://www.youtube.com/watch?v=ZYXWVUTSRQP",
+         log_error.ErrorCode.ANALYSIS_FAILED,
+         "analysis failed (check logs (F12))", True),
+        ("https://www.youtube.com/watch?v=ABCDEFghijk",
+         log_error.ErrorCode.AGE_RESTRICTED,
+         "age restricted (set up account cookies)", True),
+        ("https://www.youtube.com/watch?v=ABCDEFghijk",
+         log_error.ErrorCode.AUTH_EXPIRED,
+         "auth expired (set up account cookies)", True),
+    ]:
+        check(url, code, want_summary, want_f12)
 
 
 class _EndFake:
