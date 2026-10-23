@@ -792,21 +792,23 @@ class TestDepsGateSemantics:
         coord.report_upgrade(True, "1 components provisioned", changed=1)
         coord.report_upgrade(True, "1 components provisioned", changed=1)  # EventBus 재보고
         coord.report_pot(True, "staged")
-        assert captured == [("SYS", "READY", "update 1 components provisioned, ready")], (
+        assert captured == [("SYS", "READY", "environment ready")], (
             f"중복 보고가 TUI를 늘렸다: {captured}"
         )
 
-    def test_ready_synthesizes_update_summary_only_for_heal_or_update(self):
-        """[TUI 3줄] READY 합성은 heal·update 한정. 정상 기동은 기존 계약 유지."""
+    def test_ready_synthesizes_only_heal(self):
+        """[T-C11] READY 합성은 heal 한정 — update는 스탬프가 이미 말했다."""
         from unittest.mock import Mock
 
         coord = StartupCoordinator(Mock())
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
-        coord.report_upgrade(True, "")
+        coord.report_upgrade(True, "1 components provisioned", kind="heal", changed=1)
         coord.report_pot(True, "staged")
-        assert captured == ["environment ready"], f"정상 기동 합성 금지: {captured}"
+        assert captured == ["heal 1 components provisioned, ready"], (
+            f"heal 내역은 READY에 붙어야 한다: {captured}"
+        )
 
 
 class TestForceUnlockRemoved:
@@ -828,11 +830,22 @@ class TestForceUnlockRemoved:
         assert coord._ready_emitted is False
 
     @pytest.mark.parametrize(
-        ("kind", "verb"),
-        [("fetch", "fetch"), ("heal", "heal"), ("update", "update"), (None, "update")],
+        ("kind", "expected"),
+        [
+            ("fetch", "environment ready"),
+            ("heal", "heal 4 components provisioned, ready"),
+            ("update", "environment ready"),
+            (None, "environment ready"),
+        ],
     )
-    def test_ready_names_the_provision_kind(self, coord, kind, verb):
-        """READY 한 줄이 무엇을 했는지 말한다 — 첫수급을 update라 부르지 않는다."""
+    def test_ready_names_the_provision_kind(self, coord, kind, expected):
+        """[T-C11] 수급 내역은 컴포넌트 스탬프가 말한다 — READY는 heal만 합성한다.
+
+        fetch/update는 executor가 `old → new` 스탬프를 컴포넌트당 1줄 남긴다.
+        READY가 "update 4 components provisioned"를 또 말하면 같은 사실이 두 번
+        나오고, 정책(스탬프 아래 ready)과 어긋난다. heal은 버전 전이가 없어
+        스탬프가 없으므로 READY가 유일한 기록이다.
+        """
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append((stage, status, msg))
         coord.report_deps(True, "deps ok")
@@ -841,9 +854,7 @@ class TestForceUnlockRemoved:
         else:
             coord.report_upgrade(True, "4 components provisioned", kind=kind, changed=4)
         coord.report_pot(True, "staged")
-        assert captured == [("SYS", "READY", f"{verb} 4 components provisioned, ready")], (
-            f"동사가 틀렸다: {captured}"
-        )
+        assert captured == [("SYS", "READY", expected)], f"표기가 틀렸다: {captured}"
 
 
 class TestStrictSerialGateway:

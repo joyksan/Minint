@@ -44,6 +44,9 @@ class ProvisionPlan:
     archive_type: str  # "whl", "zip", "tar.gz", "tar.xz", "server"
     channel: str = "stable"
     trigger: str = "update"
+    # [T-C11] 갱신 전 버전 — 스탬프 줄의 전이 표기(`old → new`) 근거.
+    # 설치(첫 수급)는 None이다.
+    previous_version: str | None = None
 
 
 def _with_v_prefix(version: str) -> str:
@@ -586,6 +589,10 @@ class Planner:
                 archive_type=archive_type,
                 channel=channel,
                 trigger="update" if name in self.manifest.components else "first_run",
+                previous_version=(
+                    self.manifest.components[name].version
+                    if name in self.manifest.components else None
+                ),
             ))
 
         return plans, unresolved

@@ -807,7 +807,14 @@ class Executor:
         # `extracting...` 100%가 화석처럼 남는다(가드레일 §30, 12:01 첫실행
         # 실측). 실패 마감(is_error)은 이미 보인다 — 성공만 빠져 있었다.
         action_desc = "updated" if plan.is_update else "installed"
-        status_text = f"{plan.component} {action_desc}"
+        # [T-C11] 컴포넌트 1건 = 스탬프 1줄. 갱신은 전이를, 설치는 결과를 말한다.
+        prev = getattr(plan, "previous_version", None)
+        if prev and prev != plan.version:
+            status_text = f"{plan.component} {prev} → {plan.version}"
+        elif plan.is_update:
+            status_text = f"{plan.component} {plan.version} (reinstalled)"
+        else:
+            status_text = f"{plan.component} {plan.version} installed"
         self._emit("DEPS", "OK", scope, status_text, component_id=comp_id,
                    is_progress=False, is_status=True,
                    pct=100, speed=speed, nm=nm)

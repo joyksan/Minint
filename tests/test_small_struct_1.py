@@ -64,7 +64,12 @@ def test_cancel_needs_no_strings():
 
 
 def test_ready_uses_changed_counts():
-    """READY 합성은 구조 카운터로 — 요약 문자열을 읽지 않는다 (C-F6)."""
+    """READY 합성은 구조 카운터로 — 요약 문자열을 읽지 않는다 (C-F6).
+
+    [T-C11] 합성은 heal 한정이다. fetch/update는 executor가 컴포넌트당
+    스탬프 1줄을 남기므로 READY가 같은 내역을 반복하지 않는다. 판정 자체는
+    여전히 구조 카운터(changed/failed)로 한다 — 문자열 파싱 금지.
+    """
     from unittest.mock import Mock
 
     from minint.control.startup_coordinator import StartupCoordinator
@@ -73,7 +78,7 @@ def test_ready_uses_changed_counts():
     captured = []
     coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
     coord.report_deps(True, "deps ok")
-    coord.report_upgrade(True, "0 components provisioned", changed=0, failed=0)
+    coord.report_upgrade(True, "0 components provisioned", kind="heal", changed=0, failed=0)
     coord.report_pot(True, "staged")
     assert captured == ["environment ready"], f"0건 합성 금지: {captured}"
 
@@ -81,9 +86,9 @@ def test_ready_uses_changed_counts():
     captured2 = []
     coord2._emit = lambda stage, status, msg, **kw: captured2.append(msg)
     coord2.report_deps(True, "deps ok")
-    coord2.report_upgrade(True, "2 components provisioned", changed=2, failed=0)
+    coord2.report_upgrade(True, "2 components provisioned", kind="heal", changed=2, failed=0)
     coord2.report_pot(True, "staged")
-    assert captured2 == ["update 2 components provisioned, ready"], captured2
+    assert captured2 == ["heal 2 components provisioned, ready"], captured2
 
 
 def test_pot_status_is_enum():

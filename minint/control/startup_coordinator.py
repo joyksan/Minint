@@ -668,9 +668,8 @@ class StartupCoordinator(QObject):
                 # 업그레이드 성공 시 초기 미설치로 인한 deps 에러 리셋 및 정상화
                 self._state.set_deps(True)
                 self._state.deps_error_msg = ""
-                # [TUI 3줄] 단독 `update ...` 줄을 내지 않는다 — heal·update 시
-                # 수급 요약은 READY 한 줄에 합성된다. 정상 기동(summary 없음)은
-                # 기존 계약대로 `Environment ready` 한 줄만.
+                # [T-C11] update/fetch 내역은 executor가 컴포넌트당 스탬프 1줄로
+                # 이미 남겼다 — READY는 반복하지 않는다. heal만 READY에 붙는다.
             else:
                 self._state.set_deps(False)
                 if not self._state.deps_error_msg:
@@ -787,16 +786,15 @@ class StartupCoordinator(QObject):
         with self._lock:
             if self._state.can_emit_ready():
                 self._state.mark_ready_emitted()
-                # [표기 계약 — v3.13.0 + TUI 3줄 합성]
-                # 정상 기동: `environment ready` 한 줄만 (B7 소문화).
-                # heal·update·fetch 시(수급 요약 있음): `{동사} {summary} — environment ready`
-                # 한 줄에 합성한다. 단독 `update ...` 줄 + READY 줄의 2줄 팽창을 막는다.
-                # 버전 요약(env_summary)은 정보 밀도를 해치므로 합성하지 않고 F12 전용.
+                # [표기 계약 — T-C11] 스탬프와 READY의 역할 분리.
+                # fetch/update는 executor가 컴포넌트당 한 줄(`old → new`)을 이미
+                # 남겼다. READY가 그 내역을 다시 합성하면 같은 사실을 두 번 말한다.
+                # heal은 **버전 전이가 없다** — 스탬프가 없으므로 READY가 유일한
+                # 기록이다. 그래서 heal만 READY에 붙인다.
                 update_summary = (self._upgrade_summary or "").strip()
-                # [B6] 요약 문자열 `"0 components" not in` 판정 폐지 — 구조 필드로.
-                # changed>0(갱신됨) 또는 failed>0(실패 요약 있음)일 때만 합성한다.
-                if update_summary and (self._upgrade_changed > 0 or self._upgrade_failed > 0):
-                    ready_msg = f"{self._upgrade_kind} {update_summary}, ready"
+                if (self._upgrade_kind == "heal" and update_summary
+                        and (self._upgrade_changed > 0 or self._upgrade_failed > 0)):
+                    ready_msg = f"heal {update_summary}, ready"
                 else:
                     ready_msg = "environment ready"
                 # [T-C11] 오프라인 기동 — 최신 버전을 확인하지 못했다. 게이트는

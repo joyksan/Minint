@@ -109,6 +109,44 @@ def test_slow_first_plan_still_settles_fast_first_in_plan_order(tmp_path):
     )
 
 
+def test_update_stamp_names_the_version_transition(tmp_path):
+    """[T-C11] 갱신 스탬프는 컴포넌트당 1줄로 전이를 말한다.
+
+    READY는 더 이상 "update N components provisioned"를 합성하지 않는다.
+    수급 내역은 이 줄이 유일한 기록이므로 버전 전이가 여기 있어야 한다.
+    """
+    emitted = []
+    executor = Executor(base_dir=tmp_path, log_func=lambda ev, **kw: emitted.append(ev))
+    plan = ProvisionPlan(
+        "ytdlp", MIRROR_REGISTRY["ytdlp"], "pypi", "2026.10.24",
+        "http://fake/ytdlp", "abc", tmp_path / "ytdlp", True, "zip",
+        previous_version="2026.10.21",
+    )
+
+    async def fake_stream(tasks):
+        yield DownloadResult(tasks[0], True, bytes_downloaded=1024)
+
+    executor._downloader.download_as_completed = fake_stream
+
+    with (
+        patch.object(executor, "_extract_and_install", return_value=tmp_path / "installed"),
+        patch("minint.infra.provisioning.verifier.Verifier.verify") as mock_v,
+        patch("minint.foundation.diagnostics.raw_log_handler.raw") as mock_raw,
+    ):
+        mock_v.return_value = MagicMock(success=True, version="2026.10.24")
+        asyncio.run(executor.provision([plan]))
+
+    stamps = [
+        c.args[1].msg for c in mock_raw.call_args_list
+        if getattr(c.args[1], "status", "") == "OK"
+        and str(getattr(c.args[1], "component_id", "")).startswith("deps_")
+        and not getattr(c.args[1], "is_progress", False)
+    ]
+    assert stamps == ["ytdlp 2026.10.21 → 2026.10.24"], (
+        f"갱신 스탬프가 전이를 말하지 않는다: {stamps}"
+    )
+
+
 def test_one_failure_does_not_block_the_other(tmp_path):
     """한 컴포넌트 실패가 다른 쪽 extract·마감을 막지 않는다 (실패 격리)."""
     emitted = []
