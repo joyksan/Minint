@@ -64,15 +64,11 @@ MIRROR_MODULES = [
     "minint.pipeline.progress_emitter_service",
     # minint.pipeline.target_downloader (package)
     "minint.pipeline.target_downloader.__init__",
-    "minint.pipeline.target_downloader.chzzk",
-    "minint.pipeline.target_downloader.container",
     "minint.pipeline.target_downloader.dispatch",
     "minint.pipeline.target_downloader.error",
     "minint.pipeline.target_downloader.flatten",
     "minint.pipeline.target_downloader.options",
     "minint.pipeline.target_downloader.naming",
-    "minint.pipeline.target_downloader.youtube_live",
-    "minint.pipeline.target_downloader.youtube_vod",
     # minint.core
     "minint.core.client_opts",
     "minint.foundation.config",
