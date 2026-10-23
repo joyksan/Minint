@@ -67,6 +67,23 @@ def test_runtime_fault_enters_repairing_once():
     assert orchestrator.handle_runtime_fault(fault) is False
 
 
+def test_startup_repair_success_rearms_runtime_heal():
+    """[F-03] 기동 수리를 마친 인스턴스도 런타임 자가치유를 할 수 있어야 한다.
+
+    종전엔 `repair_attempted`가 기동 수리 후에도 True로 남아, 다운로드 중
+    ffmpeg가 죽어도 "이미 시도함"으로 복구를 영구 거부했다 (state는 READY인데
+    자愈만 막히는 자기모순).
+    """
+    orchestrator = DependencyOrchestrator()
+    fault = type("Fault", (), {"component": "ffmpeg"})()
+
+    assert orchestrator.begin_repair(State.DAMAGE) is True
+    assert orchestrator.complete_repair(True) is LifecycleState.READY
+
+    assert orchestrator.handle_runtime_fault(fault, lambda _fault: True) is True
+    assert orchestrator.state is LifecycleState.READY
+
+
 def test_runtime_fault_repair_callback_closes_successfully():
     orchestrator = DependencyOrchestrator()
     fault = type("Fault", (), {"component": "ffmpeg"})()

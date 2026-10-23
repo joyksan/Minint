@@ -32,6 +32,10 @@ class DependencyOrchestrator:
     emit: Callable[[LifecycleState, str], None] | None = None
     state: LifecycleState = LifecycleState.IDLE
     repair_attempted: bool = False
+    # [F-03] 런타임 수리 예산은 기동 예산과 별개다. 하나의 플래그를 공유하면
+    # 기동 수리를 마친 인스턴스가 다운로드 중 ffmpeg 결함을 영구 거부한다.
+    # 두 예산 모두 상한 1회이며 실패 시 FAILED_LOCK (ADR-026).
+    runtime_repair_attempted: bool = False
     history: list[LifecycleState] = field(default_factory=list)
 
     def begin_repair(self, startup_state: State) -> bool:
@@ -62,13 +66,13 @@ class DependencyOrchestrator:
         repair: Callable[[object], bool] | None = None,
     ) -> bool:
         """Reserve and execute one runtime-fault repair through the lifecycle."""
-        if self.state is LifecycleState.FAILED_LOCK or self.repair_attempted:
+        if self.state is LifecycleState.FAILED_LOCK or self.runtime_repair_attempted:
             self._transition(
                 LifecycleState.FAILED_LOCK,
                 "runtime fault repair already attempted",
             )
             return False
-        self.repair_attempted = True
+        self.runtime_repair_attempted = True
         component = getattr(fault, "component", "") or "dependency"
         self._transition(
             LifecycleState.REPAIRING,
@@ -134,7 +138,7 @@ class DependencyOrchestrator:
             pass
 
     def complete_repair(self, success: bool) -> LifecycleState:
-        """Close an in-flight startup repair without starting a second one."""
+        """Close an in-flight repair without starting a second one."""
         if self.state not in {
             LifecycleState.PROVISIONING,
             LifecycleState.REPAIRING,

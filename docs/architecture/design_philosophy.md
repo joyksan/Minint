@@ -366,7 +366,7 @@ Minint는 실행 환경을 오염시키지 않는 **Zero-Setup 격리 런타임*
 - `manifest.json`은 dependency 설치 상태의 유일한 SSOT이며, `dl_config.json`은 사용자 설정만 보유한다. 구 dependency 파일로의 migration/fallback은 지원하지 않는다.
 - `HealthAuditor`는 subprocess 없이 디스크 사실(결손·손상·0바이트·실행 파일 구조)을 수집하고, `StartupStateResolver`가 이를 `FIRST_RUN`·`READY`·`UPDATE`·`DAMAGE`로 해석한다.
 - `Verifier`는 provisioning 결과를 검증하고, `DependencyOrchestrator`는 provisioning/repair lifecycle을 관리한다. POT은 별도의 source/build fingerprint로 freshness를 판정한다.
-- 복구는 무제한 retry가 아니다. 기동당 하나의 repair attempt만 허용하며 실패하면 `FAILED_LOCK`으로 전이해 무한 재수급 루프를 차단한다.
+- 복구는 무제한 retry가 아니다. 기동 수리와 런타임 수리는 **각각** 1회로 상한되며, 실패하면 `FAILED_LOCK`으로 전이해 무한 재수급 루프를 차단한다. 두 예산은 분리되어 있어 기동 수리를 마친 인스턴스도 런타임 자가치유를 1회 수행할 수 있다.
 - 불일치나 손상이 감지되면 조용히 패닉을 일으키지 않고, 해당 아티팩트를 재수급하여 정상 상태로 자가 복구한다.
 
 ### 8.3 원자적 파일 교체 (Atomic Write)
