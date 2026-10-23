@@ -13,7 +13,7 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 #### 수정 (fix)
 
 - **[Deps-21] 갱신 판정을 게이트 공개 전으로** (`2f24de99`): `check_done`을 PyPI 대조 **뒤에** 발행하고 stale 목록을 실어 보낸다. 종전에는 로컬 감사만 끝나면 게이트가 열려, 갱신 대상이 있는 정상 기동에서도 `environment ready`가 수급 진행 바보다 앞섰다(F-01). `DepsChecked`도 실제 stale을 싣는다.
-- **[Deps-21] Strict Serial Gateway** (다음 커밋): `can_emit_ready()`가 `upgrade_done`을 다시 요구한다 — **deps 정합 + 최신 버전 대조 + 수급 종료**가 모두 참일 때만 READY. v3.12.7의 "업그레이드는 READY와 무관" 결정을 뒤집는다. 수리와 갱신은 **한 워커**로 합쳐(`start_repair_provisioning(win, stale)`) 어느 한쪽이 끝난 순간 게이트가 열리는 경로를 없앴고, `_stale_updates`가 주·보조 경로의 중복 기동을 막는다. nightly 채널도 같은 게이트를 탄다(옵션 체크 시 nightly가 최신 기준).
+- **[Deps-21] Strict Serial Gateway** (`394509b4`): `can_emit_ready()`가 `upgrade_done`을 다시 요구한다 — **deps 정합 + 최신 버전 대조 + 수급 종료**가 모두 참일 때만 READY. v3.12.7의 "업그레이드는 READY와 무관" 결정을 뒤집는다. 수리와 갱신은 **한 워커**로 합쳐(`start_repair_provisioning(win, stale)`) 어느 한쪽이 끝난 순간 게이트가 열리는 경로를 없앴고, `_stale_updates`가 주·보조 경로의 중복 기동을 막는다. nightly 채널도 같은 게이트를 탄다(옵션 체크 시 nightly가 최신 기준).
 
 
 #### 수정 (fix)
