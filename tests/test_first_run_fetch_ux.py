@@ -178,6 +178,38 @@ def _missing_rows():
     ]
 
 
+class TestFirstRunBusHonesty:
+    """[F-05] 첫 실행은 장애가 아니다 — 버스에도 실패를 싣지 않는다."""
+
+    def _capture(self, monkeypatch):
+        from minint.core import event_bus as bus
+
+        seen = []
+        monkeypatch.setattr(bus, "emit", lambda ev: seen.append(ev))
+        return bus, seen
+
+    def test_first_run_never_emits_deps_failed(self, monkeypatch):
+        """Qt Signal에만 있던 first_run 가드가 EventBus에는 없었다.
+
+        Coordinator는 버스로 보고를 받으므로, 이 구멍으로만 'deps fail'이 샜다.
+        """
+        bus, seen = self._capture(monkeypatch)
+        _run_do_check(monkeypatch, first_run=True, rows=_missing_rows())
+
+        assert not [e for e in seen if isinstance(e, bus.DepsFailed)]
+        assert [e for e in seen if isinstance(e, bus.DepsChecked)], (
+            "검사 완료 보고는 첫 실행에도 유지된다 (READY 근거)"
+        )
+
+    def test_regular_startup_emits_deps_failed(self, monkeypatch):
+        bus, seen = self._capture(monkeypatch)
+        _run_do_check(monkeypatch, first_run=False, rows=_missing_rows())
+
+        failed = [e for e in seen if isinstance(e, bus.DepsFailed)]
+        assert len(failed) == 1
+        assert set(failed[0].labels) == {"ytdlp", "ffmpeg", "node", "bgutil", "pot"}
+
+
 class TestFirstRunProgressBar:
     """[핵심 UX] 첫 실행은 검사 라인 없이 곧바로 progress bar(수급)로 간다.
 

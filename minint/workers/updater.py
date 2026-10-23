@@ -227,7 +227,10 @@ class UpdateWorker(QThread):
         try:
             from minint.core import event_bus as _bus_mod
 
-            _bus_mod.emit(_bus_mod.DepsFailed(labels=tuple(gate_failures)))
+            # [F-05] Qt Signal과 같은 가드를 버스에도 건다 — 첫 실행은 장애가
+            # 아니라 예정된 수급이므로 `deps fail` 경고를 내지 않는다.
+            if not first_run:
+                _bus_mod.emit(_bus_mod.DepsFailed(labels=tuple(gate_failures)))
             _bus_mod.emit(_bus_mod.DepsChecked(
                 stale=(), env_summary=self.env_summary
             ))
