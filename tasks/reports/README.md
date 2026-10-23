@@ -21,6 +21,7 @@
 | 20261004_DEPS_SELF_HEALING_AUDIT_REPORT.md | 의존성 자가치유 감사 |
 | 20261004_DEPS_SELF_HEALING_PLAN_AUDIT_REPORT.md | 의존성 자가치유 플랜 감사 |
 | 20261005_DEPS_HEAL_WIRING_BREAK_REPORT.md | 의존성 치유 배선 단절 진단 |
+| 20261023_DEPENDENCY_PROVISIONING_AUDIT_REPORT.md | **의존성 수급 결함 및 TUI 표기 정합성 감사 (정본)** — 6대 결함 규명·엄격 직렬화 게이트 |
 
 ## 로깅 / 진단
 
