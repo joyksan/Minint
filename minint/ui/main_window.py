@@ -319,9 +319,10 @@ class MainWindow(QMainWindow):
 
         # [워치독] 단일 진실 시간(monotonic) 기반 워치독 인스턴스들.
         # 기동 폴백은 워치독으로 감시하지 않는다 — 만료의 단일 기준은 아래 _fallback_timer.
-        self._gate_watchdog = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
+        # [R-13] 소유자는 GateState 하나다 — 창에 같은 객체를 한 번 더 두지 않는다.
+        _gate_wd = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
         # [D2] 절대 상한 — trickle heartbeat가 45초를 영원히 리셋해도 90초에 마감.
-        self._analysis_watchdog = LivenessWatchdog(
+        _analysis_wd = LivenessWatchdog(
             ANALYSIS_TIMEOUT_SEC, 0.0, deadline_sec=ANALYSIS_DEADLINE_SEC,
         )
         # [Watchdog] 워커의 무페이로드 진행 신호가 분석 워치독 수명을 연장한다.
@@ -370,7 +371,7 @@ class MainWindow(QMainWindow):
 
         # [Task 4-2] 게이트·분석 워치독 무장/해제 + POT 재시도 상태를
         # GateState 컨테이너로 통합 — 상태 변수 개별 초기화 금지(§6) 준수.
-        self._gate_state = GateState(self._gate_watchdog, self._analysis_watchdog)
+        self._gate_state = GateState(_gate_wd, _analysis_wd)
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
@@ -380,115 +381,6 @@ class MainWindow(QMainWindow):
         # [v4.0.0 Phase 2] 기동 타이머를 Coordinator 소유로 시작한다.
         # 500ms deps 검사 / 700ms 무결성 / 1초 워치독 폴링이 여기서 예약된다.
         self._startup_coord.begin_startup()
-
-    # ── GateState 호환 property ──────────────────────────────────────────
-    # 판정 로직 실체는 GateState 메서드. 여기는 데이터 위임 층만 담당.
-    @property
-    def _gate_watchdog_active(self) -> bool:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.gate_active
-        # fallback: old attribute (tests/mocks)
-        return bool(getattr(self, "_gate_watchdog_active_fallback", False))
-
-    @_gate_watchdog_active.setter
-    def _gate_watchdog_active(self, val: bool) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.gate_active = val
-        else:
-            # fallback: old attribute (tests/mocks)
-            self._gate_watchdog_active_fallback = val
-
-    @property
-    def _analysis_watchdog_active(self) -> bool:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.analysis_active
-        return bool(getattr(self, "_analysis_watchdog_active_fallback", False))
-
-    @_analysis_watchdog_active.setter
-    def _analysis_watchdog_active(self, val: bool) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.analysis_active = val
-        else:
-            self._analysis_watchdog_active_fallback = val
-
-    @property
-    def _pot_retry_pending(self) -> bool:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.pot_retry_pending
-        return bool(getattr(self, "_pot_retry_pending_fallback", False))
-
-    @_pot_retry_pending.setter
-    def _pot_retry_pending(self, val: bool) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.pot_retry_pending = val
-        else:
-            self._pot_retry_pending_fallback = val
-
-    @property
-    def _pot_retry_url(self):
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.pot_retry_url
-        return getattr(self, "_pot_retry_url_fallback", None)
-
-    @_pot_retry_url.setter
-    def _pot_retry_url(self, val) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.pot_retry_url = val
-        else:
-            self._pot_retry_url_fallback = val
-
-    @property
-    def _pot_retry_done(self):
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.pot_retry_done
-        return getattr(self, "_pot_retry_done_fallback", set())
-
-    @_pot_retry_done.setter
-    def _pot_retry_done(self, val) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.pot_retry_done = val
-        else:
-            self._pot_retry_done_fallback = val
-
-    @property
-    def _gate_watchdog(self):
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.gate_watchdog
-        return getattr(self, "_gate_watchdog_fallback", None)
-
-    @_gate_watchdog.setter
-    def _gate_watchdog(self, val) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.gate_watchdog = val
-        else:
-            self._gate_watchdog_fallback = val
-
-    @property
-    def _analysis_watchdog(self):
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            return gs.analysis_watchdog
-        return getattr(self, "_analysis_watchdog_fallback", None)
-
-    @_analysis_watchdog.setter
-    def _analysis_watchdog(self, val) -> None:
-        gs = getattr(self, "_gate_state", None)
-        if gs is not None:
-            gs.analysis_watchdog = val
-        else:
-            self._analysis_watchdog_fallback = val
 
     # ── 게이트·분석 워치독·재시도 메서드 (Thin Wrapper 금지: 실체는 gate_state) ──
     # [v4.0.0 Phase 2 / Task 2.3] 게이트 워치독 회로 제거 — B1/Q1 종결.
@@ -1644,10 +1536,9 @@ class MainWindow(QMainWindow):
         """
         if getattr(self, "_gate_state", None) is not None:
             return self._gate_state
-        # watchdog 인스턴스는 property일 수 있지만, 재귀 루프를 막기 위해
-        # property 내부가 또 _ensure_gate_state를 호출하기 전에 종료해야 한다.
-        # _gate_watchdog/_analysis_watchdog property는 자신의 _gate_state를
-        # 먼저 조회하므로, _gate_state가 없을 때만 인스턴스 dict로 폴백한다.
+        # [R-13] 실제 창은 언제나 _gate_state를 먼저 갖는다(위 조기 반환).
+        # 여기는 테스트 대역(SimpleNamespace) 전용 경로다 — 대역이 들고 있는
+        # 원시 속성에서 컨테이너를 재구성한다.
         # _analysis_watchdog_raw 키도 함께 확인한다 (테스트 대역 Raw 저장용).
         gs = GateState(
             self.__dict__.get("_gate_watchdog", None),
@@ -2332,7 +2223,6 @@ class MainWindow(QMainWindow):
         from minint.core.event_bus import AnalyzeActivity
         if (
             isinstance(event, AnalyzeActivity)
-            and hasattr(self, "_analysis_watchdog")
-            and hasattr(self._analysis_watchdog, "heartbeat")
+            and hasattr(self._gate_state.analysis_watchdog, "heartbeat")
         ):
-            self._analysis_watchdog.heartbeat()
+            self._gate_state.analysis_watchdog.heartbeat()

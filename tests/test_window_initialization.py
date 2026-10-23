@@ -46,24 +46,24 @@ assert ProbeWindow.init_calls == 1, ProbeWindow.init_calls
 assert window._startup_coord._watchdog_poll_timer.isActive()
 assert not hasattr(window, "_watchdog_poll_timer")
 assert not hasattr(window, "_fallback_timer")
-assert not window._gate_watchdog_active
+assert not window._gate_state.gate_active
 assert not hasattr(window, "_gate_watchdog_timer")
 assert not hasattr(window, "_fallback_watchdog")
-assert not window._analysis_watchdog_active
+assert not window._gate_state.analysis_active
 
-widgets = (window.action_bar.url_input, window._gate_watchdog)
-window._pot_retry_done.add("retained-url")
-window._pot_retry_pending = True
-window._pot_retry_url = "retained-url"
+widgets = (window.action_bar.url_input, window._gate_state.gate_watchdog)
+window._gate_state.pot_retry_done.add("retained-url")
+window._gate_state.pot_retry_pending = True
+window._gate_state.pot_retry_url = "retained-url"
 
 for _ in range(3):
     window._poll_watchdogs()
 
 assert ProbeWindow.init_calls == 1, ProbeWindow.init_calls
-assert (window.action_bar.url_input, window._gate_watchdog) == widgets
-assert window._pot_retry_done == {"retained-url"}, window._pot_retry_done
-assert window._pot_retry_pending is True
-assert window._pot_retry_url == "retained-url"
+assert (window.action_bar.url_input, window._gate_state.gate_watchdog) == widgets
+assert window._gate_state.pot_retry_done == {"retained-url"}
+assert window._gate_state.pot_retry_pending is True
+assert window._gate_state.pot_retry_url == "retained-url"
 
 QTimer.singleShot(700, app.quit)
 app.exec()
