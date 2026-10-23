@@ -152,6 +152,19 @@ can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done ∧ ¬ready_emitted �
       [T-C13] 그 ENTER는 **수급 재기동**이다: `repair_attempted`·`runtime_repair_attempted`를
       리셋한 뒤 같은 워커 경로(`start_repair_provisioning`)를 다시 돈다. 예산은 **자동**
       시도 상한이며 수동 재시도를 잠그지 않는다 — 실패 문구도 "press ENTER to retry"다.
+      진행 중(PROVISIONING/REPAIRING)에는 재시도가 **아무 일도 하지 않는다**: 예산 리셋도
+      begin_repair도 하지 않는다 — 두 배치가 겹치면 이전 워커가 _retire_qthread로 살아남아
+      같은 의존성을 두 번 받는다. 결론은 돌고 있는 배치가 낸다.
+
+[ENTER 라우팅 — 한 키, 세 역할 (keyPressEvent, 위에서부터 첫 일치)]
+ 1. PICKING  → `_format_picker_controller.on_enter()` (표 확정, 다운로드 아님)
+ 2. deps_error_msg 있음 → `retry_deps()` (기동·런타임 동일, 수급 재기동)
+ 3. `_startup_completed` ∧ url_input 포커스 → `toggle_download()`
+ 4. 그 외 → super() (무동작 — 다른 조작 중 오타 방지)
+ 잠금 표면(ActionBarWidget.update_state): STARTUP이면 url_input·btn_enter 비활성.
+ 실패 중에는 btn_enter만 살린다 — 라벨 "Retry Start"(11자, "Enter Start"와 같은 폭,
+ 모노스페이스라 바가 흔들리지 않는다), 클릭·returnPressed는 `_on_download_requested`
+ 단일 라우터를 거쳐 같은 판정(실패면 retry_deps, 아니면 toggle_download)을 쓴다.
   └─ [T-C14] offline(UNKNOWN)은 재확인 자격이 있다: 다음 `preflight_deps_check`가
       `start_update_check`를 1회 띄우고("update check unavailable — rechecking in background")
       판정을 되찾는다. 세션당 1회·UNKNOWN 한정. 다운로드 중이어도 미루지 않는다
