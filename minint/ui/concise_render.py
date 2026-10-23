@@ -8,6 +8,24 @@ from __future__ import annotations
 from typing import Any
 
 
+def _provision_hud(win: Any):
+    """수급 HUD 소유자 — 없으면 만든다 (기동 첫수급 때는 아직 없다).
+
+    HUD는 `AnalyzeCoordinator`가 소유한다(분석 heal과 같은 블록). 기동
+    수급은 분석 이전에 도므로 이 시점의 lazy 생성이 계약의 일부다.
+    """
+    coord = getattr(win, "analyze_coord", None)
+    if coord is None or not hasattr(coord, "update_heal_hud"):
+        from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+        coord = AnalyzeCoordinator(win)
+        try:
+            win.analyze_coord = coord
+        except Exception:  # noqa: BLE001, S110 — 보관 실패해도 이번 렌더는 산다
+            pass
+    return coord
+
+
 class ConciseRenderService:
     """concise 렌더 소유 — 합성 (win 참조)."""
 
@@ -18,21 +36,34 @@ class ConciseRenderService:
         win = self.win
         from minint.ui import log_mirror as _lm
 
-        # [HUD-HEAL] 치유 중 DEPS 진행은 HUD 바로 흡수 (별도 줄 금지).
+        # [HUD-HEAL · T-C15] 수급 진행은 HUD 블록 하나로 모은다 — 배치 시작에
+        # 시드하고(첫 진행 이벤트), 진행은 같은 줄을 덮는다. 꼬리에 쌓으면
+        # 카드 아래로 밀려 진행이 아예 보이지 않는다.
+        _cid = str(getattr(event, "component_id", None) or "")
         try:
-            _cid = str(getattr(event, "component_id", None) or "")
-            if (_cid.startswith("deps_") and bool(getattr(event, "is_progress", False))
-                    and getattr(getattr(win, "console", None), "_buffer", None) is not None
-                    and any(e.get("component_id") == "dep-heal-hud"
-                            for e in win.console._buffer)):
-                coord = getattr(win, "analyze_coord", None)
-                if coord is not None and hasattr(coord, "update_heal_hud"):
-                    coord.update_heal_hud(
-                        pct=float(getattr(event, "pct", 0.0) or 0.0),
-                        speed=str(getattr(event, "speed", "") or ""),
-                        nm=str(getattr(event, "nm", "") or ""))
-                return None
+            if _cid.startswith("deps_") and bool(getattr(event, "is_progress", False)):
+                coord = _provision_hud(win)
+                if coord is not None:
+                    coord.seed_heal_hud("deps")
+                    if coord.update_heal_hud(
+                            pct=float(getattr(event, "pct", 0.0) or 0.0),
+                            speed=str(getattr(event, "speed", "") or ""),
+                            nm=str(getattr(event, "nm", "") or "")):
+                        return None
         except Exception:  # noqa: BLE001, S110 — HUD 흡수 실패 시 기존 경로
+            pass
+
+        # [HUD-HEAL · T-C15] 수급 완료 스탬프도 같은 블록에 1줄 — 진행과 결과가
+        # 화면에서 갈라지지 않는다. 스탬프 실패는 꼬리 폴백(정보 손실 없음).
+        try:
+            if (_cid.startswith("deps_") and _cid != "deps_SUMMARY"
+                    and not getattr(event, "is_progress", False)
+                    and str(getattr(event, "status", "") or "") == "OK"):
+                coord = _provision_hud(win)
+                if coord is not None and coord.append_provision_stamp(
+                        str(getattr(event, "msg", "") or ""), _cid):
+                    return None
+        except Exception:  # noqa: BLE001, S110 — 스탬프 실패 시 기존 경로
             pass
 
         # [TaskCard 단일 진실] 태스크 슬롯 귀속 이벤트는 상태로 흡수하고

@@ -569,11 +569,54 @@ class AnalyzeCoordinator:
             pass
         win.update_ui_state()
 
+    # HUD 블록 — 브랜드 헤더 바로 아래. 스탬프는 HUD **위**에 쌓인다 (T-C15).
+    # 값은 마지막 스탬프의 component_id. 테스트는 `__new__`로 인스턴스를
+    # 만들므로(__init__ 미실행) 클래스 기본값이 필요하다.
+    _stamp_anchor = "brand-header"
+
+    def _hud_anchor(self, console) -> str:
+        """HUD 블록 삽입 앵커 — 마지막 스탬프, 없으면 브랜드 헤더.
+
+        [순서 계약] 브랜드 → 스탬프들(도착 순) → HUD. 진행은 HUD 한 줄이
+        덮고, 완료는 스탬프 한 줄이 남는다. 카드와는 항상 분리된다.
+        """
+        anchor = getattr(self, "_stamp_anchor", "brand-header")
+        if console._entry_index_of_component(anchor) is None:
+            return "brand-header"
+        return anchor
+
+    def append_provision_stamp(self, text: str, component_id: str) -> bool:
+        """수급 완료 스탬프 1줄 — HUD 블록에 넣는다 (꼬리 금지).
+
+        [왜 꼬리가 아닌가] 수급은 기동 중에도, 카드가 이미 있는 런타임에도
+        돈다. 꼬리에 붙이면 카드 **아래**로 밀려 완료가 늦게 보이고,
+        진행(HUD)과 결과(스탬프)가 화면에서 갈라진다.
+        """
+        win = self.win
+        try:
+            console = getattr(win, "console", None)
+            if console is None:
+                return False
+            anchor = self._hud_anchor(console)
+            ok = bool(console.insert_after_component(
+                anchor, str(text), component_id=component_id, is_status=True,
+                no_wrap=True,
+            ))
+            if ok:
+                self._stamp_anchor = component_id
+            return ok
+        except Exception:  # noqa: BLE001 — 스탬프 실패는 꼬리 폴백
+            return False
+
     def seed_heal_hud(self, component: str) -> bool:
-        """dep-heal HUD 시드 — 브랜드 헤더 아래 문서 블록 (카드와 1줄 분리).
+        """수급 HUD 시드 — 브랜드 헤더 아래 문서 블록 (카드와 1줄 분리).
 
         바는 DEPS 게이지 규격 정적형 (수급 pct 원천 없음 — 텍스트 중심).
         이미 있으면 False (중복 시드 금지).
+
+        [T-C15] 시드는 분석 heal 전용이 아니다 — 기동 첫수급·갱신 배치도
+        같은 블록을 쓴다. 그래서 문구는 동사 중립("provisioning")이고,
+        삽입 앵커는 마지막 스탬프(없으면 브랜드 헤더)다.
         """
         win = self.win
         try:
@@ -587,16 +630,14 @@ class AnalyzeCoordinator:
                 bar_spans,
             )
 
-            _comp = str(component or "deps")
             _bar = "━" * BAR_WIDTH
-            _tag = _comp.upper()[:8]
-            _l1 = f"healing {_comp}…"
-            _l2 = f"{_tag:<10} {_bar} · repairing"
+            _l1 = "provisioning deps…"
+            _l2 = f"DEPS       {_bar} · waiting"
             _spans = [[(_l1, "warn")],
-                      [(_tag + " " * (10 - len(_tag)) + " ", "value")] + list(bar_spans(0.0, BAR_WIDTH)) + [(" · repairing", "value")],
+                      [("DEPS       ", "value")] + list(bar_spans(0.0, BAR_WIDTH)) + [(" · waiting", "value")],
                       None]
             return bool(console.insert_after_component(
-                "brand-header",
+                self._hud_anchor(console),
                 _l1 + "\n" + _l2 + "\n",
                 component_id="dep-heal-hud",
                 no_wrap=True,
@@ -630,7 +671,7 @@ class AnalyzeCoordinator:
                 _tail += f" · {speed}"
             if nm:
                 _tail += f" · {nm}"
-            _l1 = "healing deps…"
+            _l1 = "provisioning deps…"
             _l2 = f"DEPS       {_bar}{_tail}"
             _runs = ([(_l1, "warn")],)
             _b = ([("DEPS       ", "value")] + list(bar_spans(_p / 100.0, BAR_WIDTH))

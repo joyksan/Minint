@@ -502,6 +502,12 @@ class StartupCoordinator(QObject):
                     console.remove_component("deps-restoring")
             except Exception:  # noqa: BLE001, S110 — 소비 실패 무시
                 pass
+        # [T-C15] 수급 배치 종료 — HUD 제거가 먼저다. 완료 후에도 바가 남아
+        # 있으면 "아직 받는 중"으로 읽히고, READY보다 앞서 사라져야 한다.
+        # 스탬프는 남는다(결과의 기록).
+        _hud = getattr(win, "analyze_coord", None)
+        if _hud is not None and hasattr(_hud, "remove_heal_hud"):
+            _hud.remove_heal_hud()
         self.report_upgrade(ok, summary, kind=kind,
                                            changed=changed, failed=failed)
         # upgrade 완료 후 prewarm 순차 실행 (빌드 완료 → pot_ready)
