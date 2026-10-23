@@ -149,6 +149,9 @@ can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done ∧ ¬ready_emitted �
   └─ 폴백 없음 [v3.8.1]: 15초 강제 언락 회로(Main._force_unlock_input/force_unlock/report_ready 강제 경로)
       완전 제거 — main_window.py:283-286 타이머 예약 코드 주석 처리. deps 수급 실패 시
       영구 잠금 유지, 사용자 재시도(ENTER) 대기. is_ready()는 ready_emitted 조회 전용(:64).
+      [T-C13] 그 ENTER는 **수급 재기동**이다: `repair_attempted`·`runtime_repair_attempted`를
+      리셋한 뒤 같은 워커 경로(`start_repair_provisioning`)를 다시 돈다. 예산은 **자동**
+      시도 상한이며 수동 재시도를 잠그지 않는다 — 실패 문구도 "press ENTER to retry"다.
 
 [다운로드 게이트 — PO 필요 영상 (연령제한·프라이빗)]
 toggle_download: needs_pot = _needs_pot(info) (age_limit>0 ∨ availability∈{needs_auth,premium_only,...})

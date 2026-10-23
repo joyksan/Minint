@@ -198,33 +198,29 @@ class StartupCoordinator(QObject):
     # ── Worker → Coordinator 보고 ────────────────────────────
 
     def retry_deps(self, win) -> None:
-        """[v3.8.1] deps 에러 시 ENTER로 재시도 — 에러 상태 초기화 후 재시도."""
-        # 에러 상태 초기화
+        """[v3.8.1 · T-C13] deps 에러 시 ENTER 재시도 — 수급 사이클을 다시 돈다.
+
+        [왜 `toggle_download()`가 아닌가] 종전엔 에러 문구만 지우고
+        `toggle_download()`를 불렀다. 그 경로는 `preflight_deps_check`에서
+        다시 막히고 안내창만 띄운다 — **수급이 일어나지 않으므로** 사용자는
+        "restart app" 안내만 반복해서 보았다. 재시도는 검사가 아니라
+        수급이어야 한다.
+
+        예산(`repair_attempted`)은 자동 시도 상한이다. ENTER는 사람의
+        결정이므로 리셋하고, 같은 워커 경로(진행률·게이트 단일 마감)로 돈다.
+        """
+        from minint.infra.provisioning.verdict import State
+
         self._state.deps_error_msg = ""
-        # URL 입력창에 포커스
+        self._state.set_deps(False)   # 수급이 끝나야 게이트가 열린다
         win.action_bar.url_input.setFocus()
-        # deps 체크 재시도 (toggle_download와 유사하지만 에러 상태에서 호출)
-        try:
-            from minint.control.controller import MediaController
-
-            targets = MediaController.parse_targets(
-                win.action_bar.url_input.text().strip(),
-                dedup=win.cfg.get("remove_duplicates"),
-            )
-        except ValueError:
-            from minint.foundation.diagnostics import log_emitter_service as log_emitter
-
-            win.append_concise_log(
-                log_emitter.emit_event("ANAL", "FAIL", "-", "invalid url (fix url)"),
-                False,
-                True,
-            )
+        orch = getattr(win, "_dependency_orchestrator", None)
+        if orch is None:
             return
-        if not targets:
+        orch.reset_retry_budget()
+        if not orch.begin_repair(State.DAMAGE):
             return
-        # deps 재시도 트리거
-        self.report_deps(False, "")  # 에러 상태 클리어용
-        win.toggle_download()
+        self.start_repair_provisioning(win)
 
     def report_deps(self, ok: bool, msg: str = "", summary: str = ""):
         with self._lock:

@@ -1457,7 +1457,7 @@ class MainWindow(QMainWindow):
             TuiNoticeDialog(
                 self,
                 title="Minint",
-                text=f"missing dependencies:\n{', '.join(missing)}\nrestart to auto-provision",
+                text=f"missing dependencies:\n{', '.join(missing)}\npress ENTER to retry",
                 ok_label="OK",
             ).exec()
 
@@ -1971,8 +1971,10 @@ class MainWindow(QMainWindow):
             event.accept()
             return
         if key == Qt.Key.Key_Return or key == Qt.Key.Key_Enter:
-            # [v3.8.1] deps 에러 시 ENTER로 재시도
-            if self._startup_coord._state.deps_error_msg and not self._startup_completed:
+            # [v3.8.1 · T-C13] deps 실패 상태에서 ENTER = 재시도(수급).
+            # 기동 중이든 런타임이든 같다 — 실패 문구가 "press ENTER to retry"를
+            # 말하므로 그 ENTER가 실제로 수급을 다시 돌려야 한다.
+            if self._startup_coord._state.deps_error_msg:
                 self._retry_deps()
                 event.accept()
                 return

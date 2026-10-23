@@ -58,6 +58,24 @@ def test_repair_can_be_completed_by_async_worker():
     assert orchestrator.begin_repair(State.DAMAGE) is False
 
 
+def test_manual_retry_resets_automatic_budget():
+    """[T-C13] 예산은 **자동** 시도 상한 — 사람의 재시도는 잠그지 않는다.
+
+    종전엔 예산이 소진되면 FAILED_LOCK이 영구 잔류해, ENTER를 눌러도
+    `begin_repair`가 거부했다. 재시도 경로가 없으니 사용자는 앱을 다시
+    띄우는 것 외에 방법이 없었다.
+    """
+    orchestrator = DependencyOrchestrator()
+
+    assert orchestrator.run(State.DAMAGE, lambda: False) is LifecycleState.FAILED_LOCK
+    assert orchestrator.begin_repair(State.DAMAGE) is False
+
+    orchestrator.reset_retry_budget()
+
+    assert orchestrator.state is LifecycleState.IDLE
+    assert orchestrator.begin_repair(State.DAMAGE) is True
+
+
 def test_runtime_fault_enters_repairing_once():
     orchestrator = DependencyOrchestrator()
     fault = type("Fault", (), {"component": "ffmpeg"})()

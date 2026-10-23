@@ -60,6 +60,19 @@ class DependencyOrchestrator:
         self._transition(repair_state, "provisioning dependencies")
         return True
 
+    def reset_retry_budget(self) -> None:
+        """[T-C13] 수동 재시도(ENTER) — 자동 예산을 되돌린다.
+
+        예산은 **자동** 시도 상한이다. 사람이 ENTER를 누른 것은 같은 자동
+        루프의 반복이 아니라 새 결정이므로, 상한이 사용자를 영구히 잠그면
+        안 된다. 종전에는 이 경로가 없어 ENTER가 `toggle_download()`로
+        무결성 재검사만 돌았고, 재검사는 다시 막혀 "restart app"만 반복했다.
+        """
+        self.repair_attempted = False
+        self.runtime_repair_attempted = False
+        if self.state is LifecycleState.FAILED_LOCK:
+            self._transition(LifecycleState.IDLE, "manual retry — budget reset")
+
     def handle_runtime_fault(
         self,
         fault: object,

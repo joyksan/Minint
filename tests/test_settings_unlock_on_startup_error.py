@@ -75,29 +75,44 @@ def test_settings_accessible_during_startup_error(qapp):
 
 
 def test_retry_deps_moved_to_coordinator(qapp):
-    """G-4 잔량 — _retry_deps 로직이 StartupCoordinator에, win은 껍데기."""
+    """T-C13 — ENTER 재시도는 검사가 아니라 **수급**이다.
+
+    종전엔 에러 문구만 지우고 `toggle_download()`로 무결성 재검사만 돌았다.
+    재검사는 같은 지점에서 다시 막히므로 아무것도 수급되지 않았고, 사용자는
+    "restart app" 안내만 반복해서 보았다. 예산(자동 상한)은 수동 재시도를
+    막지 않는다 — ENTER는 사람의 결정이다.
+    """
     import threading
     from types import SimpleNamespace
 
     from minint.control.startup_coordinator import StartupCoordinator
     from minint.control.startup_state import StartupState
+    from minint.infra.provisioning.orchestrator import (
+        DependencyOrchestrator,
+        LifecycleState,
+    )
 
     coord = StartupCoordinator.__new__(StartupCoordinator)
     coord._state = StartupState()
     coord._lock = threading.RLock()
-    coord._state.deps_error_msg = "x"
-    logged, toggled = [], []
+    coord._state.deps_error_msg = "deps fail"
+    orch = DependencyOrchestrator()
+    orch.repair_attempted = True          # 자동 예산 소진
+    orch.state = LifecycleState.FAILED_LOCK
+    started, toggled = [], []
+    coord.start_repair_provisioning = lambda win: started.append(True)
     win = SimpleNamespace(
-        action_bar=SimpleNamespace(url_input=SimpleNamespace(
-            text=lambda: "not a url",
-            setFocus=lambda: None)),
-        cfg={"remove_duplicates": False},
-        append_concise_log=lambda *a, **k: logged.append(a),
+        action_bar=SimpleNamespace(url_input=SimpleNamespace(setFocus=lambda: None)),
+        _dependency_orchestrator=orch,
         toggle_download=lambda: toggled.append(True),
     )
+
     coord.retry_deps(win)
-    assert toggled == []  # 무효 입력은 토글 안 탐
+
     assert coord._state.deps_error_msg == ""
+    assert orch.state is LifecycleState.REPAIRING
+    assert started == [True], "재시도는 수급 사이클을 다시 돌아야 한다"
+    assert toggled == [], "재시도는 검사(toggle)가 아니다"
 
 
 def test_heal_success_consumes_restoring_keeps_fail(qapp):

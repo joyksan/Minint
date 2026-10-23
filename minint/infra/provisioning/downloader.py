@@ -67,15 +67,15 @@ def _format_network_error(exc: BaseException) -> str:
         if exc.code == 403 or exc.code == 429:
             return f"HTTP {exc.code} Rate Limited by host — please try again in a few minutes"
         if exc.code >= 500:
-            return f"HTTP {exc.code} Server Error (mirror domain down) — try again later or restart app"
+            return f"HTTP {exc.code} Server Error (mirror domain down) — press ENTER to retry"
         return f"HTTP {exc.code} {exc.reason} — mirror request failed"
     if isinstance(exc, (socket.timeout, TimeoutError)):
-        return "download timed out (connection stalled) — check internet speed and restart app"
+        return "download timed out (connection stalled) — check internet speed, press ENTER to retry"
     if isinstance(exc, urllib.error.URLError):
         reason = getattr(exc, "reason", str(exc))
-        return f"network connection failed ({reason}) — check internet connection and restart app"
+        return f"network connection failed ({reason}) — check internet connection, press ENTER to retry"
     if isinstance(exc, ConnectionError):
-        return f"connection dropped ({exc}) — check network stability and restart app"
+        return f"connection dropped ({exc}) — check network stability, press ENTER to retry"
     if isinstance(exc, ChecksumMismatchError):
         return f"{exc} — corrupted download file removed, retry recommended"
     return f"{type(exc).__name__}: {exc}"

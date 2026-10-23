@@ -895,10 +895,10 @@ class Executor:
             return f"unknown archive type: {plan.archive_type}"
 
         except PermissionError as e:
-            return f"PermissionError: file locked or access denied ({e}) — close conflicting programs and restart app"
+            return f"PermissionError: file locked or access denied ({e}) — close conflicting programs, press ENTER to retry"
         except FileNotFoundError as e:
             return f"FileNotFoundError: required file missing ({e})"
         except OSError as e:
             if getattr(e, "winerror", None) == 32:
-                return "file in use by another process (WinError 32) — close background processes and restart app"
+                return "file in use by another process (WinError 32) — close background processes, press ENTER to retry"
             return f"{type(e).__name__}: {e}"
