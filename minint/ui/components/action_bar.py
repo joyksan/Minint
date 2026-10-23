@@ -247,10 +247,10 @@ class ActionBarWidget(QGroupBox):
         # [T-C13] 실패 상태의 ENTER는 재시도다 — 라벨을 바꾸고 **살린다**.
         # STARTUP은 입력 잠금 상태라 이 버튼이 유일한 재시도 표면이다(비활성이면
         # 물리 ENTER만 남아 클릭 표면이 죽는다). 라벨은 글자 수를 유지한다
-        # ("Enter Start" ↔ "Retry Start", 모노스페이스 11자) — 폭이 변하면
+        # ("Enter Start" ↔ "Enter Retry", 모노스페이스 11자) — 폭이 변하면
         # 바 전체가 흔들린다.
         retry = bool(has_deps_error)
-        self.btn_enter.setText("Retry Start" if retry else "Enter Start")
+        self.btn_enter.setText("Enter Retry" if retry else "Enter Start")
         self.btn_enter.setToolTip(
             "Retry dependency provisioning (Enter)" if retry
             else "Start analysis (Enter) — downloads need card"

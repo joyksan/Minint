@@ -1,4 +1,4 @@
-"""ENTER 재시도 표면 — 실패 시 라벨("Retry Start")과 클릭 라우팅 (T-C13).
+"""ENTER 재시도 표면 — 실패 시 라벨("Enter Retry")과 클릭 라우팅 (T-C13).
 
 STARTUP 잠금 상태에서 ENTER 버튼은 비활성이라, deps 실패 시 물리 ENTER만
 남는다. 실패 중에는 이 버튼 하나만 살려 재시도를 클릭 표면으로 노출한다.
@@ -43,7 +43,7 @@ def test_action_bar_lock_matrix_and_retry_label(qapp):
     bar.update_state(AppState.STARTUP, has_deps_error=True)
     assert not bar.url_input.isEnabled()
     assert bar.btn_enter.isEnabled()
-    assert bar.btn_enter.text() == "Retry Start"
+    assert bar.btn_enter.text() == "Enter Retry"
     assert len(bar.btn_enter.text()) == len("Enter Start")
 
     # 해금 — 입력·시작 열림, 라벨 복귀

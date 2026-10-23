@@ -162,7 +162,7 @@ can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done ∧ ¬ready_emitted �
  3. `_startup_completed` ∧ url_input 포커스 → `toggle_download()`
  4. 그 외 → super() (무동작 — 다른 조작 중 오타 방지)
  잠금 표면(ActionBarWidget.update_state): STARTUP이면 url_input·btn_enter 비활성.
- 실패 중에는 btn_enter만 살린다 — 라벨 "Retry Start"(11자, "Enter Start"와 같은 폭,
+ 실패 중에는 btn_enter만 살린다 — 라벨 "Enter Retry"(11자, "Enter Start"와 같은 폭,
  모노스페이스라 바가 흔들리지 않는다), 클릭·returnPressed는 `_on_download_requested`
  단일 라우터를 거쳐 같은 판정(실패면 retry_deps, 아니면 toggle_download)을 쓴다.
   └─ [T-C14] offline(UNKNOWN)은 재확인 자격이 있다: 다음 `preflight_deps_check`가
