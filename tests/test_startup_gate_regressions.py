@@ -324,6 +324,41 @@ def test_check_done_reports_deps_true_when_clean(monkeypatch):
     assert not hasattr(fake, "defer_fallback_timer")
 
 
+def test_deps_failure_does_not_report_before_repair_starts(monkeypatch):
+    """[F-02] 수리 착수 전에 `update failed`를 선발행하지 않는다.
+
+    종료 보고는 수급 워커가 끝난 뒤 `on_upgrade_done`이 단독으로 낸다.
+    여기서 FALSE를 내면 수리가 시작되기도 전에 TUI가 실패를 선언한다
+    (`update failed` → `restoring` → `restored` 순서 역전).
+    """
+    fake = _CheckDoneFake()
+    fake._deps_failed = ["ffmpeg"]
+    fake._dependency_orchestrator = SimpleNamespace(begin_repair=lambda _state: True)
+
+    fake._on_update_check_done([])
+
+    assert fake._startup_coord.report_deps.call_args[0][0] is False
+    assert fake._startup_coord.start_repair_provisioning.call_count == 1
+    assert fake._startup_coord.report_upgrade.call_count == 0
+
+
+def test_deps_failure_without_repair_reports_failure(monkeypatch):
+    """수리를 시작하지 못하면(락·중복 시도) 즉시 결론을 낸다 — 무한 대기 금지.
+
+    이 경로에는 upgrade_done을 보낼 워커가 없으므로 보고를 미루면 READY도
+    FAIL도 영영 나오지 않는다.
+    """
+    fake = _CheckDoneFake()
+    fake._deps_failed = ["ffmpeg"]
+    fake._dependency_orchestrator = SimpleNamespace(begin_repair=lambda _state: False)
+
+    fake._on_update_check_done([])
+
+    assert fake._startup_coord.start_repair_provisioning.call_count == 0
+    assert fake._startup_coord.report_upgrade.call_count == 1
+    assert fake._startup_coord.report_upgrade.call_args[0][0] is False
+
+
 # ── P2: 워커 크래시 종료 시그널 분기 ─────────────────────────────────
 
 

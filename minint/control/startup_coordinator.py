@@ -394,13 +394,16 @@ class StartupCoordinator(QObject):
         # 내면 "준비됐다"가 "복구 중"보다 앞서므로, 요약(근거)만 넘기고
         # 결론은 StartupCoordinator가 deps+pot 신호를 모두 본 뒤 낸다.
         env_summary = getattr(win.update_worker, "env_summary", "") or ""
-        if getattr(win, "_deps_failed", []):
+        deps_failed = list(getattr(win, "_deps_failed", []))
+        repair_started = False
+        if deps_failed:
             self.report_deps(
-                False, "deps fail: " + ", ".join(win._deps_failed),
+                False, "deps fail: " + ", ".join(deps_failed),
                 summary=env_summary,
             )
             # deps 실패 시: 수리 후 _on_upgrade_done에서 prewarm 시작
             if win._dependency_orchestrator.begin_repair(State.DAMAGE):
+                repair_started = True
                 self.start_repair_provisioning(win, )
         else:
             self.report_deps(True, "deps ok", summary=env_summary)
@@ -409,7 +412,12 @@ class StartupCoordinator(QObject):
                 win._pot_prewarm_started = True
                 win._pot_manager.ensure_ready("prewarm")
 
-        self.report_upgrade(not getattr(win, "_deps_failed", []), "")  # 수리 필요 없으면 즉시 완료
+        # [F-02] 수리 착수 전에는 결론을 내지 않는다 — 종료는 수급 워커의
+        # on_upgrade_done이 단독 보고한다. 여기서 FALSE를 내면 수리가 시작되기도
+        # 전에 `update failed`가 TUI에 선발행된다 (허위 FAIL).
+        # 수리가 시작되지 못한 경우(락·이미 시도)에만 즉시 결론을 낸다.
+        if not repair_started:
+            self.report_upgrade(not deps_failed, "")  # 수리 필요 없으면 즉시 완료
 
     def on_stale_found(self, win, stale):
         """PyPI 조회 완료 — 갱신 대상이 있으면 수급 워커를 시작한다.
