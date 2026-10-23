@@ -8,6 +8,29 @@ Minint 의 버전별 주요 변경사항을 기록한다.
 
 추가된 날짜 내림차순으로 작성한다.
 
+### 2026-10-23 — v4.0.0 : kill_tree P0·무음 pass 종결·인형극 테스트 (fix · revert · chore · docs)
+
+#### 수정 (fix)
+
+- **라이브 취소가 앱을 SIGKILL하던 결함** (`0cdf2ad7`): `spawn_kwargs()`는 POSIX에서 세션을 분리하지 않는데 `kill_tree`가 무조건 `killpg(getpgid(자식))`을 호출해 **자기 프로세스 그룹**을 죽였다. `test_live_relay`가 2사이클 동안 "OOM"으로 오진된 원인이며, 제품에서는 라이브 녹화 중 ESC 취소 = 앱 자기 종료였다. 자식 pgid == 부모 pgid면 그룹 킬 금지 + `proc.kill()` 폴백, 라이브 녹화는 `daemon_spawn_kwargs()`로 전용 세션 부여. `test_live_relay` 7 passed / 2.18s (수리 전 SIGKILL).
+- 테스트 4건 복구 (`90648077`): 절단된 스텁 2건(`test_no_orphan_when_all_current`·`test_verifier_never_touches_sys_path` — 본문이 `class` 직전에서 끊겨 단언이 0이었다), 무단언 인형극 2건(`test_history_is_bounded`·`test_finalizer_uses_analysiserror_code`).
+- B023 9건 구조 분리 (`43e19da9`): `test_analysis_timeout`의 루프 본문을 `check()`로 — 지연 호출 시 마지막 반복 변수를 잡는 잠복 결함 제거.
+
+#### 롤백 (revert)
+
+- `53456d03` 무음 `pass` 일괄 "수리" → `aacc604e`: 486건 `logger.debug`를 71파일에 삽입했으나 그중 70개에 `logger`·`import logging`이 없어 **예외 처리 중 `NameError`** (34 failed / 412 errors). `minint/`에 로깅 핸들러 설정이 0건이라 stdlib `debug`는 어디에도 출력되지 않는 죽은 코드였고, `# noqa: S110` 893건이 거짓이 됐다(가드레일 §88). revert 후 동일 배치 484 passed.
+
+#### 린트 (chore)
+
+- ruff 22 → **0** (`43e19da9`): RUF059 8 · B023 9 · RUF015 2 · SIM103 1 · ISC004 1 · F841 1.
+
+#### 문서 (docs)
+
+- `tasks/reports/20261023_5AXIS_PHASE_V_REPORT.md` 신규 — 5축 100/84/71/100/88 (평균 88.6). 무음 `pass` 3스냅샷 재계수로 C-10 종결(미문서화 광역 0건), 인형극 테스트 전수조사(2,298 함수).
+- `docs/guides/DEVELOPMENT_GUARDRAILS.md`: 97(killpg 자기 그룹 금지) · 98(일괄 변환 금지) 추가.
+- 기준선 SSOT 정정: `TESTING_GUIDE`·`todo` 1471 → **2408 passed / 23 skipped / ruff 0**, todo §0 God-object 표 재실측(main_window 5289→2442).
+- `tasks/reports/README.md`: 이전 편집이 남긴 heredoc 꼬리(`EOF`·git 명령 2줄) 제거 + Phase V 정본 등재.
+
 ### 2026-10-17 — v4.0.0 : 테스트 정합·P-1b·DOCS (fix · docs)
 
 #### 수정 (fix)
