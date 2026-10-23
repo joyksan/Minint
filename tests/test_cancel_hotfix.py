@@ -44,7 +44,6 @@ def test_try_download_reraises_cancel_without_heal(monkeypatch):
     try:
         vod._try_download(ctx, "https://youtu.be/abcDEFghijk")
     except pe.UserCanceledDownload:
-        logger.debug("silent pe.UserCanceledDownload", exc_info=True)
         pass
     else:
         raise AssertionError("취소가 상승하지 않음")

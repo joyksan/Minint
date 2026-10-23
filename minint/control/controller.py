@@ -136,7 +136,6 @@ class MediaController(QObject):
                 if _ctx is not None:
                     _ctx._last_speed = ""
             except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
                 pass
 
     def _set_paused(self, val: bool):
@@ -154,7 +153,6 @@ class MediaController(QObject):
                 if isinstance(_st, dict):
                     _st["paused"] = True
             except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
                 pass
 
     def _set_skip(self, val: bool):
@@ -234,7 +232,6 @@ class MediaController(QObject):
                 payload=dict(payload or {})
             ))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 분석 결과를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 분석 결과를 막지 않음", exc_info=True)
             pass
 
     @staticmethod
@@ -244,7 +241,6 @@ class MediaController(QObject):
 
             _bus_mod.emit(_bus_mod.AnalyzeError(error=error))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 오류 보고를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 오류 보고를 막지 않음", exc_info=True)
             pass
 
     @staticmethod
@@ -254,7 +250,6 @@ class MediaController(QObject):
 
             _bus_mod.emit(_bus_mod.AnalyzeActivity())
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음", exc_info=True)
             pass
 
     @staticmethod
@@ -265,7 +260,6 @@ class MediaController(QObject):
             _bus_mod.emit(_bus_mod.HealStarted(
                 component=str(component or "")))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패 무시", exc_info=True)
             pass
 
     @staticmethod
@@ -275,7 +269,6 @@ class MediaController(QObject):
 
             _bus_mod.emit(_bus_mod.HealFinished())
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패 무시", exc_info=True)
             pass
 
     def _terminate_analyzer(self):
@@ -302,14 +295,12 @@ class MediaController(QObject):
         try:
             w._canceled = True
         except Exception:  # noqa: BLE001, S110 — 세팅 실패 무시
-            logger.debug("noqa: BLE001, S110 — 세팅 실패 무시", exc_info=True)
             pass
         request = getattr(w, "requestInterruption", None)
         if callable(request):
             try:
                 request()
             except Exception:  # noqa: BLE001, S110 — 요청 실패 무시
-                logger.debug("noqa: BLE001, S110 — 요청 실패 무시", exc_info=True)
                 pass
         # 시그널 연결 해제
         if running:
@@ -317,14 +308,12 @@ class MediaController(QObject):
                 try:
                     sig.disconnect()
                 except (TypeError, AttributeError):
-                    logger.debug("silent (TypeError, AttributeError)", exc_info=True)
                     pass
         try:
             quit_method = getattr(w, "quit", None)
             if callable(quit_method):
                 quit_method()
         except Exception:  # noqa: BLE001, S110 — 무시
-            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
         with self._worker_ref_lock:
             try:
@@ -332,7 +321,6 @@ class MediaController(QObject):
                 if zombies is not None and w not in zombies:
                     zombies.append(w)
             except Exception:  # noqa: BLE001, S110 — 무시
-                logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
                 pass
             if self.worker_analyze is w:
                 self.worker_analyze = None
@@ -365,7 +353,6 @@ class MediaController(QObject):
                 if sender is not None and sender in zombies:
                     zombies.remove(sender)
             except Exception:  # noqa: BLE001, S110 — 무시
-                logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
                 pass
             cur = self.worker_analyze
             if sender is None or (sender is cur and cur is not None):
@@ -450,7 +437,6 @@ class MediaController(QObject):
                     if isinstance(_old_state, dict):
                         _old_state["canceled"] = True
                 except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
                     pass
                 for _sig_name, _slot_name in (
                     ("canceled_changed", "_on_canceled"),
@@ -463,7 +449,6 @@ class MediaController(QObject):
                         if _sig is not None and _slot is not None:
                             _sig.disconnect(_slot)
                     except Exception:  # noqa: BLE001, S110 — 미연결 해제 무시
-                        logger.debug("noqa: BLE001, S110 — 미연결 해제 무시", exc_info=True)
                         pass
                 try:
                     from minint.infra.os_platform import kill_tree
@@ -480,15 +465,12 @@ class MediaController(QObject):
                         try:
                             kill_tree(_p)
                         except OSError:
-                            logger.debug("silent OSError", exc_info=True)
                             pass
                     try:
                         old._live_proc = None
                     except Exception:  # noqa: BLE001, S110 — 핸들 정리 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 핸들 정리 실패 무시", exc_info=True)
                         pass
                 except Exception:  # noqa: BLE001, S110 — 킬 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 킬 실패 무시", exc_info=True)
                     pass
         self._dl_gen = int(getattr(self, "_dl_gen", 0) or 0) + 1
         w = DownloadWorker(
@@ -509,7 +491,6 @@ class MediaController(QObject):
         try:
             w._gen = int(getattr(self, "_dl_gen", 0) or 0)
         except Exception:  # noqa: BLE001, S110 — 세대 기록 실패 무시
-            logger.debug("noqa: BLE001, S110 — 세대 기록 실패 무시", exc_info=True)
             pass
         w.finished_all.connect(lambda _s, _f: self._forward_finished(w, _s, _f))
         self.worker_dl = w
@@ -534,11 +515,9 @@ class MediaController(QObject):
                         f"(gen {getattr(worker, '_gen', '?')})"
                     )
                 except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 진단 실패 무시", exc_info=True)
                     pass
                 return
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 발행(안전측)
-            logger.debug("noqa: BLE001, S110 — 판정 실패 시 발행(안전측)", exc_info=True)
             pass
         self._emit_bus_download_finished(success_count, fail_count)
 
@@ -551,7 +530,6 @@ class MediaController(QObject):
                 success_count=int(success_count), fail_count=int(fail_count)
             ))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음", exc_info=True)
             pass
 
     def begin_download(self):
@@ -605,10 +583,8 @@ class MediaController(QObject):
                     if z.isRunning():
                         z.wait(min(500, wait_ms))
                 except Exception:  # noqa: BLE001, S110 — 무시
-                    logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 무시
-            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
 
         # POT 서버 워커 정리는 POTCoordinator.cancel()이 담당 (MainWindow.closeEvent에서 호출)

@@ -111,13 +111,11 @@ class RowDelegate(QStyledItemDelegate):
                 try:
                     painter.setPen(QColor(str(color)))
                 except Exception:  # noqa: BLE001, S110 — 색 실패 시 기존 펜
-                    logger.debug("noqa: BLE001, S110 — 색 실패 시 기존 펜", exc_info=True)
                     pass
                 painter.drawText(x, y, text)
                 try:
                     x += fm.horizontalAdvance(text)
                 except Exception:  # noqa: BLE001, S110 — 폭 실패 시 겹침 감수
-                    logger.debug("noqa: BLE001, S110 — 폭 실패 시 겹침 감수", exc_info=True)
                     pass
         finally:
             painter.restore()
@@ -188,7 +186,6 @@ class StickyFollower(QObject):
             try:
                 model.rowsInserted.connect(self._on_inserted)
             except Exception:  # noqa: BLE001, S110 — 연결 실패 시 미추적
-                logger.debug("noqa: BLE001, S110 — 연결 실패 시 미추적", exc_info=True)
                 pass
 
     def _on_inserted(self, _parent, first: int, last: int) -> None:
@@ -204,11 +201,9 @@ class StickyFollower(QObject):
                 try:
                     self._view.executeDelayedItemsLayout()
                 except Exception:  # noqa: BLE001, S110 — 미지원 시 생략
-                    logger.debug("noqa: BLE001, S110 — 미지원 시 생략", exc_info=True)
                     pass
                 self._view.scrollToBottom()
         except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
-            logger.debug("noqa: BLE001, S110 — 스크롤 실패 무시", exc_info=True)
             pass
 
 
@@ -243,7 +238,6 @@ class LogListView(QListView):
         try:
             self.setFont(get_tui_font())
         except Exception:  # noqa: BLE001, S110 — 폰트 실패 시 기본
-            logger.debug("noqa: BLE001, S110 — 폰트 실패 시 기본", exc_info=True)
             pass
 
     def _row_at(self, pos):
@@ -280,7 +274,6 @@ class LogListView(QListView):
 
             QToolTip.hideText()
         except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
-            logger.debug("noqa: BLE001, S110 — 숨기기 실패 무시", exc_info=True)
             pass
         if event.button() == Qt.MouseButton.LeftButton:
             task_handler = getattr(self, "task_click_handler", None)
@@ -290,7 +283,6 @@ class LogListView(QListView):
                         event.accept()
                         return
                 except Exception:  # noqa: BLE001, S110 — 막지 않음
-                    logger.debug("noqa: BLE001, S110 — 막지 않음", exc_info=True)
                     pass
             handler = getattr(self, "pick_click_handler", None)
             if handler is not None:
@@ -305,7 +297,6 @@ class LogListView(QListView):
                         event.accept()
                         return
                 except Exception:  # noqa: BLE001, S110 — 막지 않음
-                    logger.debug("noqa: BLE001, S110 — 막지 않음", exc_info=True)
                     pass
             super().mousePressEvent(event)
             _i, row = self._row_at(event.pos())
@@ -313,7 +304,6 @@ class LogListView(QListView):
                 try:
                     self.log_clicked.emit(row.media_ref)
                 except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 발행 실패 무시", exc_info=True)
                     pass
             return
         super().mousePressEvent(event)
@@ -348,7 +338,6 @@ class LogListView(QListView):
                 Qt.CursorShape.PointingHandCursor if in_zone
                 else Qt.CursorShape.ArrowCursor)
         except Exception:  # noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음", exc_info=True)
             pass
 
     def mouseReleaseEvent(self, event) -> None:
@@ -366,11 +355,9 @@ class LogListView(QListView):
                             event.accept()
                             return
                     except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 토글 실패 무시", exc_info=True)
                         pass
                     return
             except Exception:  # noqa: BLE001, S110 — 판정 실패 무시
-                logger.debug("noqa: BLE001, S110 — 판정 실패 무시", exc_info=True)
                 pass
         super().mouseReleaseEvent(event)
 
@@ -391,7 +378,6 @@ class LogListView(QListView):
                     event.accept()
                     return
         except Exception:  # noqa: BLE001, S110 — 복사 실패 무시
-            logger.debug("noqa: BLE001, S110 — 복사 실패 무시", exc_info=True)
             pass
         super().keyPressEvent(event)
 
@@ -400,7 +386,6 @@ class LogListView(QListView):
         try:
             self._paint_grid()
         except Exception:  # noqa: BLE001, S110 — 격자 실패가 본문을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 격자 실패가 본문을 막지 않음", exc_info=True)
             pass
 
     def _paint_grid(self) -> None:

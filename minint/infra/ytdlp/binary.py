@@ -126,7 +126,6 @@ def _download_with_progress(url: str, dest: Path, log_func=None, label: str = ""
         try:
             tmp.unlink(missing_ok=True)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
         return False
 

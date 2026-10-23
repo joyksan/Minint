@@ -1,6 +1,5 @@
 ##### target_downloader/chzzk.py - 치지직 VOD/클립/라이브 다운로드
 """치지직 VOD/클립/라이브 직접 HTTP 스트림 다운로드."""
-import logging
 import os
 import time
 import urllib.request
@@ -18,8 +17,6 @@ from minint.pipeline.target_downloader.naming import (
 )
 from minint.sites import chzzk_api
 from minint.sites.chzzk_api import analyze_chzzk_clip_api, analyze_chzzk_vod_api
-
-logger = logging.getLogger(__name__)
 
 
 def _http_download(ctx, url: str, out_path: str) -> bool:
@@ -57,7 +54,6 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
     try:
         ctx._last_tmpfile = out_path
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
 
     from minint.sites.chzzk import ChzzkHandler
@@ -164,7 +160,6 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                                 try:
                                     wd.heartbeat()
                                 except Exception:  # noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속
-                                    logger.debug("noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속", exc_info=True)
                                     pass
                                 break
                     if now - last_tick >= 0.5:
@@ -347,7 +342,6 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
             try:
                 ctx._live_src_acodec = fmt.get("acodec") or "unknown"
             except Exception:  # noqa: BLE001, S110 — 전달 실패 시 기존 경로
-                logger.debug("noqa: BLE001, S110 — 전달 실패 시 기존 경로", exc_info=True)
                 pass
             _saved_container = _cfg.get("container", None)
             try:
@@ -361,7 +355,6 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
                 if _remuxed:
                     final_path = _remuxed
             except Exception:  # noqa: BLE001, S110 — 후처리 실패 시 원본 유지
-                logger.debug("noqa: BLE001, S110 — 후처리 실패 시 원본 유지", exc_info=True)
                 pass
             finally:
                 try:
@@ -370,7 +363,6 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
                     else:
                         _cfg["container"] = _saved_container
                 except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 복원 실패 무시", exc_info=True)
                     pass
         # [4줄 계약] `completed:` 줄 폐지 — 제목 3회 노출의 범인. 클릭 원자
         # 참조는 마감이 들고(finalizer 결론줄) 가므로 열기 기능은 유지된다.
@@ -382,12 +374,10 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
                 _lr2.attach_audio_thumbnail(
                     ctx, final_path, _chzzk_thumb_url(ch_info))
             except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
-                logger.debug("noqa: BLE001, S110 — 커버 실패 무시", exc_info=True)
                 pass
         try:
             ctx._last_out_path = final_path
         except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            logger.debug("noqa: BLE001, S110 — 보관 실패 무시", exc_info=True)
             pass
         return True
     else:
@@ -433,7 +423,6 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     try:
         ctx._live_src_acodec = fmt.get("acodec")
     except Exception:  # noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로
-        logger.debug("noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로", exc_info=True)
         pass
     out_file = contain_in_dir(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg, "live"))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)

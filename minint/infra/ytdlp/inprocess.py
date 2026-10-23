@@ -111,14 +111,12 @@ def bootstrap() -> str:
         if os.path.isdir(plugins) and plugins not in sys.path:
             sys.path.insert(1, plugins)
     except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
-        logger.debug("noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관", exc_info=True)
         pass
     try:
         import importlib
 
         importlib.invalidate_caches()
     except Exception:  # noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩에 영향 없음
-        logger.debug("noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩에 영향 없음", exc_info=True)
         pass
     return path
 

@@ -196,7 +196,6 @@ class TestEveryEntryPointIsLocked:
                     "생성자 계약이 바뀌었는지 확인"
                 )
             except Exception:  # noqa: BLE001, S110 — 네트워크 실패는 대상이 아니다 — 잠금 진입 여부만 본다
-                logger.debug("noqa: BLE001, S110 — 네트워크 실패는 대상이 아니다 — 잠금 진입 여부만 본다", exc_info=True)
                 pass
         finally:
             ProvisioningManager.resolve = real_resolve

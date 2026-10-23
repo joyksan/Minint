@@ -176,7 +176,6 @@ def _quarantine(path: str) -> bool:
                 to_tui=False,
             )
         except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-            logger.debug("noqa: BLE001, S110 — 진단 실패 무시", exc_info=True)
             pass
         return True
     except Exception:  # noqa: BLE001 — 격리 실패 무시
@@ -199,11 +198,9 @@ def _scan_parts(folder: str, vid: str) -> list:
                 if (low.endswith((".part", ".ytdl", ".temp"))
                         or ".part-" in low):
                     out.append(os.path.join(folder, name))
-            except OSError:
-                logger.debug("완료 파일 스캔 실패, 해당 항목 건너뜀", exc_info=True)
+            except OSError:  # 항목 실패 무시
                 continue
-    except OSError:
-        logger.debug("폴더 스캔 실패, 빈값 반환", exc_info=True)
+    except OSError:  # 폴더 실패 시 빈값
         pass
     return out
 
@@ -222,8 +219,7 @@ def _scan_finals(folder: str, vid: str, ext: str) -> list:
                     out.append(path)
             except OSError:  # 항목 실패 무시
                 continue
-    except OSError:
-        logger.debug("폴더 스캔 실패, 빈값 반환", exc_info=True)
+    except OSError:  # 폴더 실패 시 빈값
         pass
     return out
 
@@ -283,7 +279,6 @@ def _already_have(ctx, url: str) -> str | None:
                 if it and str(it).strip().lower() != "untitled":
                     expected = _normalize_title(it) or None
             except Exception:  # noqa: BLE001, S110 — 생략 계속
-                logger.debug("noqa: BLE001, S110 — 생략 계속", exc_info=True)
                 pass
 
         def _name_ok(path: str) -> bool:
@@ -375,7 +370,6 @@ def _already_have_final(ctx, url: str) -> str | None:
         found = _scan_finals(folder, vid, ext)
         return found[0] if found else None
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 다운로드 계속
-        logger.debug("noqa: BLE001, S110 — 판정 실패 시 다운로드 계속", exc_info=True)
         pass
     return None
 
@@ -427,7 +421,6 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
             try:
                 wd.heartbeat()
             except Exception:  # noqa: BLE001, S110 — 워치독 하트비트 실패는 무시 (POT 준비 계속)
-                logger.debug("noqa: BLE001, S110 — 워치독 하트비트 실패는 무시 (POT 준비 계속)", exc_info=True)
                 pass
 
     try:
@@ -603,7 +596,6 @@ def _provision_sync(label: str, component: str | None) -> bool:
         try:
             evt.is_continuation = True
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
             pass
         raw_log.raw("dl", evt, to_tui=False)
 
@@ -829,7 +821,6 @@ def _download_vod(ctx, url: str) -> bool | str:
     try:
         ctx._merge_expected = not bool(ctx.cfg.get("audio_only"))
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
     success, result = _try_download(ctx, url)
 

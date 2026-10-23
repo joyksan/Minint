@@ -24,7 +24,6 @@ def cleanup_provisioning_artifacts():
             try:
                 os.remove(part_file)
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
 
     # 2. node 아카이브 정리 (node_portable.zip/tar.gz)
@@ -35,7 +34,6 @@ def cleanup_provisioning_artifacts():
             elif os.path.isdir(archive):
                 shutil.rmtree(archive, ignore_errors=True)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
 
     # 3. pot prewarm 락 파일 정리
@@ -46,7 +44,6 @@ def cleanup_provisioning_artifacts():
             try:
                 os.remove(lock_file)
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
 
     # 4. ffmpeg 루트의 .part 파일 정리 (Homebrew bottle 다운로드 등)
@@ -56,20 +53,17 @@ def cleanup_provisioning_artifacts():
             try:
                 os.remove(part_file)
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
         # ffmpeg 아카이브 정리
         for archive in glob.glob(os.path.join(comp_root, "ffmpeg*.tar.xz")):
             try:
                 os.remove(archive)
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
         for archive in glob.glob(os.path.join(comp_root, "ffmpeg*.zip")):
             try:
                 os.remove(archive)
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
 
     # 5. 임의의 .part 파일 정리 (전역)
@@ -77,7 +71,6 @@ def cleanup_provisioning_artifacts():
         try:
             os.remove(part_file)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
 
     # 6. cz_* 임시 디렉터리 정리 (base 및 base 하위 디렉터리)
@@ -86,7 +79,6 @@ def cleanup_provisioning_artifacts():
             if os.path.isdir(cz_dir):
                 shutil.rmtree(cz_dir, ignore_errors=True)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
     for cz_dir in glob.glob(os.path.join(base, "*", "cz_*")):
         try:
@@ -94,7 +86,6 @@ def cleanup_provisioning_artifacts():
                 shutil.rmtree(cz_dir, ignore_errors=True)
                 purged_count += 1
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
 
     if purged_count > 0:
@@ -122,7 +113,6 @@ def cleanup_on_startup():
 
         cleanup_snapshot()  # [S-4] 비정상 종료 잔재 쿠키 회수
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 
@@ -134,7 +124,6 @@ def cleanup_on_shutdown():
 
         cleanup_snapshot()  # [S-4] 평문 쿠키 노출창 축소
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 
@@ -175,5 +164,4 @@ def cleanup_download_tmps(download_dir, in_flight=None):
                     with suppress(OSError):
                         cleanup_temp_files(in_flight)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass

@@ -116,7 +116,6 @@ def render_concise(self, event, is_status=False, is_error=False):
             if callable(_sep):
                 _sep()
         except Exception:  # noqa: BLE001, S110 — 백스톱 실패 무시 (동기분 유지)
-            logger.debug("noqa: BLE001, S110 — 백스톱 실패 무시 (동기분 유지)", exc_info=True)
             pass
     # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
     # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면
@@ -234,7 +233,6 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
             try:
                 win.append(stamped, is_status)
             except (AttributeError, RuntimeError):
-                logger.debug("silent (AttributeError, RuntimeError)", exc_info=True)
                 pass
     # 버퍼 미보유 대역(_FakeMain 등) 호환: 기존 _mirror_full_log 오버라이드 경유.
     _mirror_compat = getattr(type(self), "_mirror_full_log", None)
@@ -260,12 +258,10 @@ def _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg: str 
             return override(stamped.split("] ", 1)[-1] if "] " in stamped else stamped,
                             is_status)
         except TypeError:
-            logger.debug("silent TypeError", exc_info=True)
             pass
     win = getattr(self, "verbose_win", None)
     if win is not None and win.isVisible():
         try:
             win.append(stamped, is_status, component_id)
         except (AttributeError, RuntimeError, TypeError):
-            logger.debug("silent (AttributeError, RuntimeError, TypeError)", exc_info=True)
             pass

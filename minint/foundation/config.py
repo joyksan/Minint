@@ -194,7 +194,6 @@ def _xdg_user_dir(name: str) -> str | None:
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     except Exception:  # noqa: BLE001, S110 — 명령 없음/실패는 폴백으로 계속
-        logger.debug("noqa: BLE001, S110 — 명령 없음/실패는 폴백으로 계속", exc_info=True)
         pass
     return None
 
@@ -249,7 +248,6 @@ def migrate_legacy_state():
             shutil.move(legacy_logs, new_logs)
             moved.append("logs/")
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
     return moved
 

@@ -66,7 +66,6 @@ def test_cancel_idle_kills_tracked_proc(qapp):
         try:
             proc.kill()
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
 
 

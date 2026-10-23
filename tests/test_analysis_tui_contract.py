@@ -340,5 +340,4 @@ def test_spawn_refuses_garbage_with_bus_error(qapp):
         try:
             bus.off(bus.AnalyzeError, _collect)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
             pass

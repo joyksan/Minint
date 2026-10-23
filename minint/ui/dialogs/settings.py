@@ -95,7 +95,6 @@ class SettingsDialog(QDialog):
                 if w is not None:
                     w.setEnabled(enabled)
             except Exception:  # noqa: BLE001, S110 — 잠금 실패 무시
-                logger.debug("noqa: BLE001, S110 — 잠금 실패 무시", exc_info=True)
                 pass
 
     # ── 자체 방어적 위임 메서드 ───────────────────────────────
@@ -504,7 +503,6 @@ class SettingsDialog(QDialog):
             n = win.clear_finished_tasks() if win is not None else 0
             self.btn_clear_finished.setText(f"[ Cleared {n} finished ]")
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def view_cookie(self):
@@ -652,7 +650,6 @@ class SettingsDialog(QDialog):
             if callable(refresh):
                 refresh()
         except Exception:  # noqa: BLE001, S110 — 카드 실패가 설정을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 카드 실패가 설정을 막지 않음", exc_info=True)
             pass
 
     def _populate_container(self, audio_only: bool) -> None:

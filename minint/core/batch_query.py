@@ -57,7 +57,6 @@ def _batch_selected_videos(batch) -> list[str]:
     try:
         sel = list(batch.selected or [])
     except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
-        logger.debug("noqa: BLE001, S110 — 선택 파손 시 전체", exc_info=True)
         pass
     # [W-6] O(V²) 제거 — `in sel`·`not in out` 선형 탐색을 집합으로.
     sel_set = set(str(u or "") for u in sel)
@@ -100,7 +99,6 @@ def batch_member_info(batch) -> dict[str, dict]:
     try:
         sel = list(batch.selected or [])
     except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
-        logger.debug("noqa: BLE001, S110 — 선택 파손 시 전체", exc_info=True)
         pass
     sel_set = set(str(u or "") for u in sel)
     picked = [e for e in entries
@@ -119,7 +117,6 @@ def batch_member_info(batch) -> dict[str, dict]:
                 "has_live_chat": src.get("has_live_chat"),
             }
         except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
-            logger.debug("noqa: BLE001, S110 — 항목 실패 무시", exc_info=True)
             pass
 
     for e in picked:

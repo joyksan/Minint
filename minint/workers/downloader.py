@@ -105,7 +105,6 @@ def _report_batch_result(ctx, done, total, success, fail) -> None:
             is_progress=True,
         )
     except Exception:  # noqa: BLE001, S110 — 슬롯 실패가 다운로드를 막지 않음
-        logger.debug("noqa: BLE001, S110 — 슬롯 실패가 다운로드를 막지 않음", exc_info=True)
         pass
 
 
@@ -166,7 +165,6 @@ class DownloadWorker(QThread):
                 for _k in ("canceled", "skip", "paused"):
                     self._live_state[_k] = bool(getattr(state_dict, _k, False))
             except Exception:  # noqa: BLE001, S110 — 흡수 실패 시 기본값
-                logger.debug("noqa: BLE001, S110 — 흡수 실패 시 기본값", exc_info=True)
                 pass
             state_dict = None
         self._state_dict = state_dict
@@ -198,7 +196,6 @@ class DownloadWorker(QThread):
         try:
             self._live_state["canceled"] = bool(val)
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
             pass
 
     def _on_skip(self, val: bool):
@@ -206,7 +203,6 @@ class DownloadWorker(QThread):
         try:
             self._live_state["skip"] = bool(val)
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
             pass
 
     def _on_paused(self, val: bool):
@@ -214,7 +210,6 @@ class DownloadWorker(QThread):
         try:
             self._live_state["paused"] = bool(val)
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
             pass
 
     def extract(self):
@@ -294,7 +289,6 @@ class DownloadWorker(QThread):
                     ev.detail = raw
                 raw_log.raw("dl", ev, to_tui=True)
             except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
-                logger.debug("noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음", exc_info=True)
                 pass
 
         try:
@@ -392,7 +386,6 @@ class DownloadWorker(QThread):
                         is_progress=True,
                     )
                 except Exception:  # noqa: BLE001, S110 — 리셋 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 리셋 실패 무시", exc_info=True)
                     pass
                 result = _td.download_target(ctx, item, failed_targets, skip_targets)
                 if result is True:
@@ -400,14 +393,12 @@ class DownloadWorker(QThread):
                     try:
                         _commit_to_media_library(ctx, item)
                     except Exception:  # noqa: BLE001, S110
-                        logger.debug("noqa: BLE001, S110", exc_info=True)
                         pass
                     # [멤버 생방송] 항목 성공 즉시 DONE — 카드 [n/N] 전진.
                     # 없으면 전량 종료까지 [1/N] 고착 (실측).
                     try:
                         _pe.emit_member_done(ctx, url)
                     except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 발행 실패 무시", exc_info=True)
                         pass
                 elif result == "skip":
                     # download_target 내부에서 skip 로그 출력 및 skip_targets 수집 완료
@@ -420,12 +411,10 @@ class DownloadWorker(QThread):
         except _pe.UserCanceledDownload:
             # [B6] 취소는 실패가 아니다 — 전용 예외 우선 처리 (문자열 매칭 폐지).
             # hook이 취소를 raise하면 여기서 정리 없이 통과한다.
-            logger.debug("사용자 취소 — 다운로드 중단", exc_info=True)
             pass
         except _pe.UserPausedDownload:
             # [일시중지] 취소와 같은 탈출이지만 정리 없이 통과한다.
             # .part·조각을 지우지 않으므로 재시작이 중단점에서 이어받는다.
-            logger.debug("사용자 일시중지 — 다운로드 중단", exc_info=True)
             pass
         except Exception as ex:  # noqa: BLE001
             # [B6] 1차 판정은 구조 신호 — 문자열 매칭("CANCELED_BY_USER"/한글) 폐지.
@@ -437,7 +426,6 @@ class DownloadWorker(QThread):
                 if ctx is not None:
                     ctx.failed_urls = [u for u, *_ in failed_targets]
             except Exception:  # noqa: BLE001, S110 — 적재 실패 무시
-                logger.debug("noqa: BLE001, S110 — 적재 실패 무시", exc_info=True)
                 pass
             try:
                 if ctx is not None:
@@ -473,7 +461,6 @@ class DownloadWorker(QThread):
                 )
             except OSError:
                 # 프로세스가 이미 종료되었거나 권한 부족일 때만 안전하게 무시
-                logger.debug("라이브 녹화 프로세스 종료 실패(이미 종료/권한)", exc_info=True)
                 pass
         self._live_proc = None
 

@@ -99,7 +99,6 @@ class LogJournal:
             try:
                 self._conn.close()
             except sqlite3.Error:
-                logger.debug("silent sqlite3.Error", exc_info=True)
                 pass
             self._conn = None
 

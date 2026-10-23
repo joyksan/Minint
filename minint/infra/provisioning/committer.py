@@ -78,7 +78,6 @@ def purge_legacy_trash(base_dir: Path, bgutil_reprovisioned: bool = False) -> li
                 if not old.exists():
                     removed.append(_LEGACY_BGUTIL_DIRNAME)
         except OSError:
-            logger.debug("silent OSError", exc_info=True)
             pass
     return removed
 
@@ -225,7 +224,6 @@ class Committer:
                 if downloads_dir.is_dir() and not any(downloads_dir.iterdir()):
                     downloads_dir.rmdir()
             except OSError:
-                logger.debug("빈 다운로드 디렉토리 정리 실패", exc_info=True)
                 pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
@@ -271,7 +269,6 @@ class Committer:
                         sys.path.remove(pkey)
                     sys.path.insert(1, pkey)
             except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
-                logger.debug("noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관", exc_info=True)
                 pass
             importlib.invalidate_caches()
             self._emit(

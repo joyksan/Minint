@@ -95,7 +95,6 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
             _CALLER_CACHE[code] = res
             return res
     except Exception:  # noqa: BLE001, S110 — 호출 프레임 역추적 실패 시 안전 폴백
-        logger.debug("noqa: BLE001, S110 — 호출 프레임 역추적 실패 시 안전 폴백", exc_info=True)
         pass
     return "EXT", "-"
 
@@ -121,7 +120,6 @@ def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
             level="ERROR",
         )
     except Exception:  # noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다
-        logger.debug("noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다", exc_info=True)
         pass
 
 
@@ -135,7 +133,6 @@ def _log_subscriber_failure(kind: str, err: BaseException) -> None:
             level="WARN",
         )
     except Exception:  # noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)
-        logger.debug("noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)", exc_info=True)
         pass
 
 
@@ -173,7 +170,6 @@ class _RawDispatcher:
             try:
                 self._concise_subs.remove(fn)
             except ValueError:
-                logger.debug("silent ValueError", exc_info=True)
                 pass
 
     def unsubscribe_full(self, fn: Callable) -> None:
@@ -182,7 +178,6 @@ class _RawDispatcher:
             try:
                 self._full_subs.remove(fn)
             except ValueError:
-                logger.debug("silent ValueError", exc_info=True)
                 pass
 
     def publish(self, event: LogEvent, to_tui: bool | None = None) -> bool:
@@ -202,7 +197,6 @@ class _RawDispatcher:
             from . import log_history
             log_history.log(f"[raw-log] {_HISTORY_SUMMARY}", level="WARN")
         except Exception:  # noqa: BLE001, S110 — 버스 오버플로 기록 중 히스토리 실패는 격리
-            logger.debug("noqa: BLE001, S110 — 버스 오버플로 기록 중 히스토리 실패는 격리", exc_info=True)
             pass
         event = LogEvent(
             stage="SYS",
@@ -214,7 +208,6 @@ class _RawDispatcher:
         try:
             self._queue.put_nowait((event, True))
         except queue.Full:
-            logger.debug("silent queue.Full", exc_info=True)
             pass
 
     def _run(self) -> None:
@@ -268,7 +261,6 @@ class _RawDispatcher:
                     level="ERROR" if event.is_error else "INFO",
                 )
         except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음", exc_info=True)
             pass
 
         with self._lock:

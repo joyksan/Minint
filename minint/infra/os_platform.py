@@ -35,7 +35,6 @@ def _warn(scope: str, exc: BaseException) -> None:
             return
         print(f"[platform] {scope}: {type(exc).__name__}", file=stream)
     except Exception:  # noqa: BLE001, S110 — 진단 실패가 호출자 동작을 바꾸면 안 됨
-        logger.debug("noqa: BLE001, S110 — 진단 실패가 호출자 동작을 바꾸면 안 됨", exc_info=True)
         pass
 
 

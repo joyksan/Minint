@@ -91,7 +91,6 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
     try:
         _ev.detail = str(reason or "")
     except Exception:  # noqa: BLE001, S110 — detail 실패 무시
-        logger.debug("noqa: BLE001, S110 — detail 실패 무시", exc_info=True)
         pass
     raw_log.raw("dl", _ev, to_tui=True, component_id=_slot, is_progress=False)
     try:
@@ -102,7 +101,6 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
         if url:
             _rep.add(str(url))
     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-        logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
         pass
 
 

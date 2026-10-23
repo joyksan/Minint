@@ -133,7 +133,6 @@ def _reap_one_main_window(win) -> None:
             if timer is not None:
                 timer.stop()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
     # 1b. 기동 타이머 무력화 — 예약된 singleShot(500/700ms)이 teardown
     # 펌핑에 발화하면 실제 UpdateWorker·POT 워커가 떠서 종료 경합으로
@@ -146,7 +145,6 @@ def _reap_one_main_window(win) -> None:
                 if _poll is not None:
                     _poll.stop()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
             for _sig_name, _slot in (
                 ("update_check_due",
@@ -165,10 +163,8 @@ def _reap_one_main_window(win) -> None:
                             _warnings.simplefilter("ignore", RuntimeWarning)
                             _sig.disconnect(_slot)
                 except Exception:  # noqa: BLE001, S110 — 미연결 해제 무시
-                    logger.debug("noqa: BLE001, S110 — 미연결 해제 무시", exc_info=True)
                     pass
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     # 2. 분석 워커 협력 중단 (대기 없음 — 3에서 유한 대기).
     try:
@@ -176,7 +172,6 @@ def _reap_one_main_window(win) -> None:
         if ctrl is not None and hasattr(ctrl, "abandon_analysis"):
             ctrl.abandon_analysis()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     # 3. 실행 중 분석 워커 유한 대기 — terminate 금지 (§62).
     try:
@@ -185,16 +180,13 @@ def _reap_one_main_window(win) -> None:
             try:
                 w._canceled = True
             except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
                 pass
             try:
                 if w.isRunning():
                     w.wait(8000)
             except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
-                logger.debug("noqa: BLE001, S110 — 대기 실패 무시", exc_info=True)
                 pass
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     # 4. POT 워커 — prod closeEvent와 같은 cancel (유한 대기 내장).
     try:
@@ -202,7 +194,6 @@ def _reap_one_main_window(win) -> None:
         if pm is not None and hasattr(pm, "is_busy") and pm.is_busy():
             pm.cancel()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     # 5. update 워커 — 실행 중일 때만 정리.
     try:
@@ -213,7 +204,6 @@ def _reap_one_main_window(win) -> None:
             else:
                 uw.wait(5000)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     # 6. 버스 구독 해제 + 소멸 예약 — deleteLater만으로는 C++ 객체가 안 죽고
     # (펌핑 필요) 버스에 죽은 창 핸들러가 잔류한다. 해제 메서드를 직접
@@ -223,12 +213,10 @@ def _reap_one_main_window(win) -> None:
         if callable(unsub):
             unsub()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     try:
         win.deleteLater()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 
@@ -274,17 +262,14 @@ def reap_main_window_strays():
             if getattr(win, "_suite_reaped", False):
                 continue
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 회수 계속
-            logger.debug("noqa: BLE001, S110 — 조회 실패 시 회수 계속", exc_info=True)
             pass
         try:
             _reap_one_main_window(win)
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         try:
             win._suite_reaped = True
         except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            logger.debug("noqa: BLE001, S110 — 표시 실패 무시", exc_info=True)
             pass
 
 

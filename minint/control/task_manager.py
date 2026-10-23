@@ -277,7 +277,6 @@ class TaskManager(QObject):
                 try:
                     bridge.canceled_changed.emit(True)
                 except Exception:  # noqa: BLE001, S110 — 신호 발송 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 신호 발송 실패 무시", exc_info=True)
                     pass
 
             try:
@@ -285,7 +284,6 @@ class TaskManager(QObject):
                 if isinstance(st, dict):
                     st["canceled"] = True
             except Exception:  # noqa: BLE001, S110 — 플래그 세팅 실패 무시
-                logger.debug("noqa: BLE001, S110 — 플래그 세팅 실패 무시", exc_info=True)
                 pass
 
             try:
@@ -293,7 +291,6 @@ class TaskManager(QObject):
                 if callable(req):
                     req()
             except Exception:  # noqa: BLE001, S110 — 인터럽트 요청 실패 무시
-                logger.debug("noqa: BLE001, S110 — 인터럽트 요청 실패 무시", exc_info=True)
                 pass
 
             try:
@@ -309,17 +306,14 @@ class TaskManager(QObject):
                         try:
                             kill_tree(p)
                         except OSError:
-                            logger.debug("silent OSError", exc_info=True)
                             pass
                 worker._live_proc = None
             except Exception:  # noqa: BLE001, S110 — 킬 실패 무시
-                logger.debug("noqa: BLE001, S110 — 킬 실패 무시", exc_info=True)
                 pass
 
             try:
                 worker.finished_all.disconnect()
             except Exception:  # noqa: BLE001, S110 — 시그널 해제 실패 무시
-                logger.debug("noqa: BLE001, S110 — 시그널 해제 실패 무시", exc_info=True)
                 pass
 
             self._zombies.append(worker)
@@ -350,7 +344,6 @@ class TaskManager(QObject):
                 try:
                     bridge.paused_changed.emit(True)
                 except Exception:  # noqa: BLE001, S110 — 신호 발송 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 신호 발송 실패 무시", exc_info=True)
                     pass
 
             try:
@@ -358,13 +351,11 @@ class TaskManager(QObject):
                 if isinstance(st, dict):
                     st["paused"] = True
             except Exception:  # noqa: BLE001, S110 — 플래그 세팅 실패 무시
-                logger.debug("noqa: BLE001, S110 — 플래그 세팅 실패 무시", exc_info=True)
                 pass
 
             try:
                 worker.finished_all.disconnect()
             except Exception:  # noqa: BLE001, S110 — 시그널 해제 실패 무시
-                logger.debug("noqa: BLE001, S110 — 시그널 해제 실패 무시", exc_info=True)
                 pass
 
             self._zombies.append(worker)
@@ -487,7 +478,6 @@ class TaskManager(QObject):
         try:
             task.info["audio_only"] = bool(audio_only)
         except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            logger.debug("noqa: BLE001, S110 — 플래그 실패 무시", exc_info=True)
             pass
         task.variants = list(variants)
         # 게이트 판정 보관 — 카드 L3 게이트 진행 표시용.
@@ -496,7 +486,6 @@ class TaskManager(QObject):
             # 시드 시점에 게이트가 안 끝났으면 카드 L3가 probing을 말한다.
             task.pot_wait = bool(task.gated and not pot_ready)
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 미표시
-            logger.debug("noqa: BLE001, S110 — 판정 실패 시 미표시", exc_info=True)
             pass
         # 재시도 성공이면 FAILED에서도 부활한다 — 제목·포맷이 왔으니 READY가 맞다
         if task.state in (TaskState.QUEUED, TaskState.ANALYZING, TaskState.FAILED):
@@ -519,7 +508,6 @@ class TaskManager(QObject):
         try:
             task.skipped = True
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
         if task.state != TaskState.FINISHED:
             try:
@@ -533,7 +521,6 @@ class TaskManager(QObject):
 
                 get_archive().record(getattr(task, "url", "") or "")
             except Exception:  # noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음
-                logger.debug("noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음", exc_info=True)
                 pass
         return task
 
@@ -550,7 +537,6 @@ class TaskManager(QObject):
         try:
             self.update_task_progress(task_id, pct=100.0, speed="")
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
         try:
             if media_ref:
@@ -560,10 +546,8 @@ class TaskManager(QObject):
 
                     task.file_size = int(_os.path.getsize(media_ref))
                 except OSError:
-                    logger.debug("silent OSError", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
         if task.state in (
             TaskState.DOWNLOADING,
@@ -581,7 +565,6 @@ class TaskManager(QObject):
 
                 get_archive().record(getattr(task, "url", "") or "")
             except Exception:  # noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음
-                logger.debug("noqa: BLE001, S110 — 기록 실패가 전이를 막지 않음", exc_info=True)
                 pass
         return task
 
@@ -598,13 +581,11 @@ class TaskManager(QObject):
             try:
                 task.error_msg = str(msg)
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
         if error_code:
             try:
                 task.error_code = str(error_code)
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
         if task.state in (
             TaskState.DOWNLOADING,
@@ -666,7 +647,6 @@ class TaskManager(QObject):
             try:
                 task.file_size = int(_os.path.getsize(media_ref))
             except OSError:
-                logger.debug("silent OSError", exc_info=True)
                 pass
         if is_error and msg:
             task.error_msg = str(msg)
@@ -674,7 +654,6 @@ class TaskManager(QObject):
             try:
                 task.error_code = str(error_code)
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
         # [실패 즉시 전이] 멤버 실패는 배치 끝을 기다리지 않는다 —
         # 카드가 DOWNLOADING에 고착되면 고장으로 보인다.
@@ -799,7 +778,6 @@ class TaskManager(QObject):
                 if bool(z.isRunning()):
                     still_running.append(z)
             except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
-                logger.debug("noqa: BLE001, S110 — 상태 조회 실패 무시", exc_info=True)
                 pass
         self._zombies = still_running
 
@@ -814,5 +792,4 @@ class TaskManager(QObject):
                 if bool(z.isRunning()):
                     z.wait(wait_ms)
             except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
-                logger.debug("noqa: BLE001, S110 — 대기 실패 무시", exc_info=True)
                 pass

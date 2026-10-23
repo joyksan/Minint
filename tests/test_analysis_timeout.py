@@ -639,12 +639,10 @@ def test_late_bus_result_after_finished_is_processed(qapp):
             try:
                 win.action_bar._analyze_timer.stop()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
             try:
                 win.analyze_timer.stop()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
             win.ctrl._set_analyzing(True)
             win.base_anim_url = ""  # run_analysis가 세팅하는 anim URL 대역
@@ -690,14 +688,12 @@ def test_late_bus_result_after_finished_is_processed(qapp):
                 try:
                     raw_mod.unsubscribe_full(_full_cb)
                 except Exception:  # noqa: BLE001, S110 — 구독 해제 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 구독 해제 실패 무시", exc_info=True)
                     pass
         finally:
             try:
                 if getattr(win, "_pot_manager", None):
                     win._pot_manager.cancel()
             except Exception:  # noqa: BLE001, S110 — 정리 실패가 테스트를 막지 않음
-                logger.debug("noqa: BLE001, S110 — 정리 실패가 테스트를 막지 않음", exc_info=True)
                 pass
             win.hide()
             win.deleteLater()

@@ -48,7 +48,6 @@ def _entry_title(e: dict) -> str:
             if _m:
                 return _m.group(1)
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 URL 유지
-            logger.debug("noqa: BLE001, S110 — 판정 실패 시 URL 유지", exc_info=True)
             pass
         return _u
     except Exception:  # noqa: BLE001 — 판정 실패 시 빈값
@@ -89,7 +88,6 @@ def _entry_gate_badges(e: dict) -> list:
         if isinstance(_al, (int, float)) and _al > 0:
             out.append("ADULT")
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 뱃지 없음
-        logger.debug("noqa: BLE001, S110 — 판정 실패 시 뱃지 없음", exc_info=True)
         pass
     return out
 
@@ -143,7 +141,6 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
         if kind == "video" and _ec in ("unavailable", "not found"):
             return "N/A"
     except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
-        logger.debug("noqa: BLE001, S110 — 승격 실패 시 원 kind", exc_info=True)
         pass
     # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].
     # 용기(낱영상)는 아는 사실, 존재·생방송·가용성은 모름 — 색은 그대로
@@ -154,7 +151,6 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
                 and "live_state" not in (e or {})):
             return "video?"
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 원 kind
-        logger.debug("noqa: BLE001, S110 — 판정 실패 시 원 kind", exc_info=True)
         pass
     return kind
 
@@ -179,7 +175,6 @@ class PickController:
             try:
                 self.win._entry_batch_id = None
             except Exception:  # noqa: BLE001, S110 — 무시
-                logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
                 pass
             self._open_entry(data)
             return
@@ -261,7 +256,6 @@ class PickController:
                 ctrl.update_data(variants=data.get("variants"))
                 ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
         except Exception:  # noqa: BLE001, S110 — 표 갱신 실패 무시
-            logger.debug("noqa: BLE001, S110 — 표 갱신 실패 무시", exc_info=True)
             pass
 
     def _open_entry(self, data) -> None:
@@ -302,7 +296,6 @@ class PickController:
             try:
                 ctrl.remove_from_console()
             except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-                logger.debug("noqa: BLE001, S110 — 제거 실패 무시", exc_info=True)
                 pass
             self.win._format_picker_controller = None
         try:
@@ -310,7 +303,6 @@ class PickController:
             if _view is not None:
                 _view.picker_row_ids = None
         except Exception:  # noqa: BLE001, S110 — 기하 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기하 정리 실패 무시", exc_info=True)
             pass
         self._clear_pick_key_handler()
         self.win.ctrl._set_picking(False)
@@ -342,7 +334,6 @@ class PickController:
                 if _t is not None:
                     refresh_task_card(self.win.console, _t, pick_open=False)
         except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-            logger.debug("noqa: BLE001, S110 — 복원 실패 무시", exc_info=True)
             pass
 
     def refresh_entry_minibar(self, batch, members: list) -> bool:
@@ -458,7 +449,6 @@ class PickController:
             ) == line4_id:
                 self._close_pick()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def _pick_anchor_id(self, line: int = 4) -> str | None:
@@ -488,7 +478,6 @@ class PickController:
                     if target is not None:
                         return target
             except Exception:  # noqa: BLE001, S110 — 연결 조회 실패 무시
-                logger.debug("noqa: BLE001, S110 — 연결 조회 실패 무시", exc_info=True)
                 pass
             curl = getattr(self.win, "base_anim_url", "") or ""
             if not curl:
@@ -498,7 +487,6 @@ class PickController:
                 if same_target(src, curl):
                     return b
         except Exception:  # noqa: BLE001, S110 — 해소 실패 시 없음
-            logger.debug("noqa: BLE001, S110 — 해소 실패 시 없음", exc_info=True)
             pass
         return None
 
@@ -514,7 +502,6 @@ class PickController:
                     batch_line_id(target.batch_id, 1),
                 )
         except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
-            logger.debug("noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백", exc_info=True)
             pass
         anchor = self._pick_anchor_id(4)
         if anchor is None:
@@ -531,14 +518,12 @@ class PickController:
             if callable(clear):
                 clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         try:
             _clear = getattr(self.win, "_clear_analysis_progress_slot", None)
             if callable(_clear):
                 _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         from minint.media.variant import split_variant_dicts
 
@@ -608,13 +593,11 @@ class PickController:
         try:
             ctrl._anchor_component_id = self._pick_anchor_id()
         except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            logger.debug("noqa: BLE001, S110 — 앵커 실패 시 끝 append", exc_info=True)
             pass
         # [카드 상단 고정] 오픈 시 카드 L1을 뷰포트 맨 위에 둔다 (목록이 아닌 카드부터).
         try:
             ctrl._reveal_component_id = self._pick_anchor_id(1)
         except Exception:  # noqa: BLE001, S110 — 노출 실패 시 표 상단 폴백
-            logger.debug("noqa: BLE001, S110 — 노출 실패 시 표 상단 폴백", exc_info=True)
             pass
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
@@ -623,7 +606,6 @@ class PickController:
         try:
             ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            logger.debug("noqa: BLE001, S110 — 각인 실패 무시", exc_info=True)
             pass
         self._install_pick_devices(ctrl)
         # [sav 표시] 단일 카드 [fmt]면 5슬롯을 [sav]로 — 닫힐 때 복원한다.
@@ -639,7 +621,6 @@ class PickController:
                     if _t is not None:
                         refresh_task_card(self.win.console, _t, pick_open=True)
         except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            logger.debug("noqa: BLE001, S110 — 표시 실패 무시", exc_info=True)
             pass
         # [픽셀선] 수평선 기하를 오버레이에 건넨다 (스냅샷, 참조 없음).
         # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(미렌더) 선 없음.
@@ -651,10 +632,8 @@ class PickController:
                     _view.picker_row_ids = list(
                         (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
                 except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 기하 실패 무시", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기하 전달 실패 무시", exc_info=True)
             pass
 
     def _install_pick_devices(self, ctrl) -> None:
@@ -679,7 +658,6 @@ class PickController:
                 QApplication.instance().installEventFilter(self.win)
                 self.win._pick_filter_installed = True
         except Exception:  # noqa: BLE001, S110 — 설치 실패 시 기존 경로로
-            logger.debug("noqa: BLE001, S110 — 설치 실패 시 기존 경로로", exc_info=True)
             pass
         # [pick 포커스 탈취] Tab을 누르기 전에는 url_input이 키를 삼킨다.
         # 표가 뜨면 URL을 잠그고(편집 불가) 포커스를 본체로 가져온다.
@@ -691,7 +669,6 @@ class PickController:
             self.win.setFocusPolicy(_Qt.FocusPolicy.StrongFocus)
             self.win.setFocus()
         except Exception:  # noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음", exc_info=True)
             pass
         _view = getattr(getattr(self.win, "console", None), "view", None)
         if _view is not None:
@@ -699,7 +676,6 @@ class PickController:
             try:
                 _view.pick_entry_mode = isinstance(ctrl, EntryPickerController)
             except Exception:  # noqa: BLE001, S110 — 호버 모드 실패 무시
-                logger.debug("noqa: BLE001, S110 — 호버 모드 실패 무시", exc_info=True)
                 pass
 
         # 초기 렌더링
@@ -790,18 +766,15 @@ class PickController:
                 if _have_idx:
                     ctrl._checked = set(getattr(ctrl, "_checked", set())) - _have_idx
             except Exception:  # noqa: BLE001, S110 — 실패 시 전체선택 유지
-                logger.debug("noqa: BLE001, S110 — 실패 시 전체선택 유지", exc_info=True)
                 pass
         try:
             ctrl._progress = {str((e or {}).get("url") or ""): (0.0, "")
                              for e in entries if (e or {}).get("url")}
         except Exception:  # noqa: BLE001, S110 — 실패 시 컬럼 없음
-            logger.debug("noqa: BLE001, S110 — 실패 시 컬럼 없음", exc_info=True)
             pass
         try:
             ctrl._expanded = dict(expanded)
         except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            logger.debug("noqa: BLE001, S110 — 보관 실패 무시", exc_info=True)
             pass
         ctrl.set_console(self.win.console)
         ctrl.entry_confirmed.connect(self._on_entry_confirmed)
@@ -814,12 +787,10 @@ class PickController:
             ctrl._anchor_component_id = _anchor
             ctrl._reveal_component_id = _reveal
         except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            logger.debug("noqa: BLE001, S110 — 앵커 실패 시 끝 append", exc_info=True)
             pass
         try:
             ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
         except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            logger.debug("noqa: BLE001, S110 — 각인 실패 무시", exc_info=True)
             pass
         self._install_pick_devices(ctrl)
         ctrl.render_to_console()
@@ -832,10 +803,8 @@ class PickController:
                     _view.picker_row_ids = list(
                         (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
                 except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 기하 실패 무시", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            logger.debug("noqa: BLE001, S110 — 기하 전달 실패 무시", exc_info=True)
             pass
         # [sav 표시] 소유 배치 카드 6슬롯을 [sav]로 — 닫힐 때 복원한다.
         try:
@@ -849,7 +818,6 @@ class PickController:
                     pick_open=True,
                 )
         except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            logger.debug("noqa: BLE001, S110 — 표시 실패 무시", exc_info=True)
             pass
 
     def _on_entry_key(self, key, modifiers) -> None:
@@ -899,7 +867,6 @@ class PickController:
             win._spec_owner = (
                 win._spec_component_id(), "task", t.task_id)
         except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            logger.debug("noqa: BLE001, S110 — 추적 실패 무시", exc_info=True)
             pass
 
     def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
@@ -920,7 +887,6 @@ class PickController:
                 remove(spec_id)
             win._spec_owner = None
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def _refresh_pick_spec(self) -> None:
@@ -945,10 +911,8 @@ class PickController:
                 if callable(_note):
                     _note(win._pick_ctrl._pick_first_url())
             except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-                logger.debug("noqa: BLE001, S110 — 추적 실패 무시", exc_info=True)
                 pass
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음", exc_info=True)
             pass
 
     def _spec_component_id(self) -> str:
@@ -1130,7 +1094,6 @@ class PickController:
                 except Exception:  # noqa: BLE001 — 배치 파손 스킵
                     continue
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
-            logger.debug("noqa: BLE001, S110 — 조회 실패 시 없음", exc_info=True)
             pass
         return None
 
@@ -1209,7 +1172,6 @@ class PickController:
                         refresh_task_card(console, t)
                     n += 1
                 except Exception:  # noqa: BLE001, S110 — 카드 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 카드 실패 무시", exc_info=True)
                     pass
             return n
         except Exception:  # noqa: BLE001 — 동기 실패 무시
@@ -1285,7 +1247,6 @@ class PickController:
                 pick_open=self._batch_pick_open(_target.batch_id),
             )
         except Exception:  # noqa: BLE001, S110 — 미리보기 실패가 선택을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 미리보기 실패가 선택을 막지 않음", exc_info=True)
             pass
 
     def _on_entry_confirmed(self, entries: list) -> None:
@@ -1330,7 +1291,6 @@ class PickController:
                         _uniq.append(_u)
                 durls = _uniq
             except Exception:  # noqa: BLE001, S110 — dedup 실패 시 원본 유지
-                logger.debug("noqa: BLE001, S110 — dedup 실패 시 원본 유지", exc_info=True)
                 pass
             try:
                 _source = self.win.action_bar.url_input.text().strip()
@@ -1343,7 +1303,6 @@ class PickController:
                 "download_urls": durls,
             }
         except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음", exc_info=True)
             pass
         # 확정 video 총수 — Start 분모용. 표시줄은 카드 L2가 맡는다
         # (레거시 확정 피드백줄 삭제 — 카드와 중복이라 고아만 낳았다).
@@ -1358,10 +1317,8 @@ class PickController:
                 try:
                     self.win._confirmed_entries["video_total"] = vids
                 except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 저장 실패 무시", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 계산 실패가 확정을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 계산 실패가 확정을 막지 않음", exc_info=True)
             pass
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
@@ -1384,7 +1341,6 @@ class PickController:
                     if not _t.kind and _t.url in _kinds:
                         _t.kind = _kinds[_t.url]
         except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음", exc_info=True)
             pass
         # [S3] 확정 선택을 목록 배치에 반영 — 분자·duration 동적 연동.
         # ENTRY를 배치 [lst]에서 열었으면 그 배치, 아니면 base 분석 URL의
@@ -1414,7 +1370,6 @@ class PickController:
                     try:
                         _target.selected = list(_sel_urls)
                     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                         pass
                     try:
                         refresh_batch_card(
@@ -1423,10 +1378,8 @@ class PickController:
                             pick_open=self._batch_pick_open(_target.batch_id),
                         )
                     except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 갱신 실패 무시", exc_info=True)
                         pass
         except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
-            logger.debug("noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음", exc_info=True)
             pass
         self.win.update_ui_state()
 
@@ -1435,12 +1388,10 @@ class PickController:
         try:
             self.win._confirmed_entries = None
         except Exception:  # noqa: BLE001, S110 — 무시
-            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
         try:
             self.win._entry_batch_id = None
         except Exception:  # noqa: BLE001, S110 — 무시
-            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
         self._close_pick()
         self.win.update_ui_state()
@@ -1472,7 +1423,6 @@ class PickController:
                     try:
                         ctrl.focus_index = -1
                     except Exception:  # noqa: BLE001, S110 — 포커스 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 포커스 실패 무시", exc_info=True)
                         pass
                     if in_box:
                         ctrl.toggle_all()
@@ -1615,7 +1565,6 @@ class PickController:
                     refresh_task_card(self.win.console, t,
                                         pick_open=self._task_pick_open(t.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
                     pass
         try:
             from minint.ui.task_card_console import refresh_batch_card
@@ -1655,7 +1604,6 @@ class PickController:
                         pick_open=self._batch_pick_open(batch.batch_id),
                     )
         except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
-            logger.debug("noqa: BLE001, S110 — 배치 갱신 실패 무시", exc_info=True)
             pass
 
     def _clear_pick_key_handler(self) -> None:
@@ -1666,24 +1614,20 @@ class PickController:
                 self.win.action_bar.url_input.setReadOnly(False)
                 self.win.action_bar.url_input.deselect()
             except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-                logger.debug("noqa: BLE001, S110 — 복원 실패 무시", exc_info=True)
                 pass
         try:
             self.win.setFocus()
         except Exception:  # noqa: BLE001, S110 — 포커스 이동 실패 무시
-            logger.debug("noqa: BLE001, S110 — 포커스 이동 실패 무시", exc_info=True)
             pass
         try:
             app = QApplication.instance()
             if app is not None:
                 app.removeEventFilter(self.win)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
             pass
         try:
             self.win._pick_filter_installed = False
         except Exception:  # noqa: BLE001, S110 — 무시
-            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
         _view = getattr(getattr(self.win, "console", None), "view", None)
         if _view is not None:
@@ -1692,7 +1636,6 @@ class PickController:
                 _view.pick_entry_mode = False
                 _view.picker_row_ids = None
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                 pass
 
     def _start_ids_for(self, targets):
@@ -1738,7 +1681,6 @@ class PickController:
                 self.win._picked_format = {
                     "url": first_url, "v": v_id, "a": a_id}
             except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-                logger.debug("noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음", exc_info=True)
                 pass
         # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 실시간(_refresh_pick_spec)과
         # 같은 헬퍼로. 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
@@ -1752,7 +1694,6 @@ class PickController:
             if callable(_note):
                 _note(first_url)
         except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            logger.debug("noqa: BLE001, S110 — 추적 실패 무시", exc_info=True)
             pass
         self.win.update_ui_state()
 

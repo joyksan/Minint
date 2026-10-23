@@ -32,7 +32,6 @@ def _provision_ffmpeg_sync(log_func):
             try:
                 return components.FfmpegErr(code)
             except ValueError:
-                logger.debug("silent ValueError", exc_info=True)
                 pass
         err_msg = (res.error or "").lower()
         if "incompatible" in err_msg:
@@ -137,7 +136,6 @@ class _POTWorker(QThread):
             try:
                 kill_tree(self._server_proc)
             except Exception:  # noqa: BLE001, S110 — 서버 프로세스 정리 실패는 무시
-                logger.debug("noqa: BLE001, S110 — 서버 프로세스 정리 실패는 무시", exc_info=True)
                 pass
             self._server_proc = None
     
@@ -506,7 +504,6 @@ class POTCoordinator(QObject):
         try:
             self._retiring.remove(worker)
         except ValueError:
-            logger.debug("silent ValueError", exc_info=True)
             pass
 
     # ── EventBus 발행 (v4.0.0 Phase 1) ──────────────────────────
@@ -519,7 +516,6 @@ class POTCoordinator(QObject):
 
             _bus_mod.emit(_bus_mod.DepsMissing(names=tuple(names or ())))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 누락 보고를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 누락 보고를 막지 않음", exc_info=True)
             pass
 
 
@@ -562,7 +558,6 @@ class POTCoordinator(QObject):
             if reachable:
                 _srv.kill_process_on_port()
         except Exception:  # noqa: BLE001, S110 — 회수 실패는 워커 probe에 위임
-            logger.debug("noqa: BLE001, S110 — 회수 실패는 워커 probe에 위임", exc_info=True)
             pass
 
     def _start_worker_locked(self, mode: str) -> None:
@@ -584,7 +579,6 @@ class POTCoordinator(QObject):
 
             _bus_mod.emit(_bus_mod.PotStatus(status="starting" if mode == "gate" else "prewarm"))
         except Exception:  # noqa: BLE001, S110
-            logger.debug("noqa: BLE001, S110", exc_info=True)
             pass
 
     def _on_worker_finished(self, ok: bool, msg: str, env_summary: str = ""):
@@ -638,7 +632,6 @@ class POTCoordinator(QObject):
                 env_summary=env_summary or self._staged_env_summary,
             ))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음", exc_info=True)
             pass
 
     def _start_pending_gate(self):

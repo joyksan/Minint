@@ -69,7 +69,6 @@ def _tasks_for_urls(win, targets) -> list:
             if any(same_target(t.url, u) for u in urls):
                 out.append(t)
     except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈손
-        logger.debug("noqa: BLE001, S110 — 조회 실패 시 빈손", exc_info=True)
         pass
     return out
 
@@ -166,7 +165,6 @@ class DownloadCoordinator:
                     try:
                         win._on_batch_action("start", _bb.batch_id)
                     except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 기동 실패 무시", exc_info=True)
                         pass
                     return
                 if hasattr(win, "enqueue_urls_to_task_manager"):
@@ -223,7 +221,6 @@ class DownloadCoordinator:
                     to_tui=False,
                 )
             except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                logger.debug("noqa: BLE001, S110 — 진단 실패 무시", exc_info=True)
                 pass
         # [카드 우선] 타깃 전원이 카드 보유면 기동하지 않는다 — 카드 `>`
         # (단일) / 배치 액션이 유일 기동점. 헤더는 입력·분석 진입까지만.
@@ -236,7 +233,6 @@ class DownloadCoordinator:
                 if callable(check) and check(_have):
                     return
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 종전 경로
-            logger.debug("noqa: BLE001, S110 — 판정 실패 시 종전 경로", exc_info=True)
             pass
         win._start_download(targets, *win._start_ids_for(targets))
 
@@ -311,7 +307,6 @@ class DownloadCoordinator:
                     or _live_step > 0
                 )
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-            logger.debug("noqa: BLE001, S110 — 조회 실패 시 0 동결", exc_info=True)
             pass
 
         if _is_live:
@@ -426,7 +421,6 @@ class DownloadCoordinator:
                 except Exception:  # noqa: BLE001 — 판정 실패 시 단일
                     _total = 0
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-            logger.debug("noqa: BLE001, S110 — 조회 실패 시 0 동결", exc_info=True)
             pass
         _pct = max(0.0, min(_pct, 100.0))
         _msg = "paused"
@@ -464,7 +458,6 @@ class DownloadCoordinator:
                 win._cancel_pick()
                 return
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 상태 분기
-            logger.debug("noqa: BLE001, S110 — 판정 실패 시 상태 분기", exc_info=True)
             pass
         state = win.get_current_app_state()
         if state == AppState.PICKING:
@@ -524,7 +517,6 @@ class DownloadCoordinator:
             if cls.kind is ContentKind.LIVE:
                 return [cls]
         except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지
-            logger.debug("noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지", exc_info=True)
             pass
         return targets
 
@@ -559,7 +551,6 @@ class DownloadCoordinator:
             for _u in (getattr(_ctx, "failed_urls", None) or []):
                 failed_urls.add(str(_u))
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 배치 판정 폴백
-            logger.debug("noqa: BLE001, S110 — 조회 실패 시 배치 판정 폴백", exc_info=True)
             pass
         if hasattr(win, "task_manager"):
             for t in win.task_manager.list_tasks():
@@ -619,7 +610,6 @@ class DownloadCoordinator:
                             continue
                         emit_card("finalize", batch_id=batch.batch_id)
             except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-                logger.debug("noqa: BLE001, S110 — 마감 실패 무시", exc_info=True)
                 pass
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
                    and not getattr(win, "_last_dl_paused", False))
@@ -640,7 +630,6 @@ class DownloadCoordinator:
                 try:
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)
                 except OSError:
-                    logger.debug("silent OSError", exc_info=True)
                     pass
             if win.cfg.get("auto_open_folder"):
                 _open_windows_explorer(win.cfg["download_path"])

@@ -84,7 +84,6 @@ class TestRealWorkerOverlap:
                     if z.isRunning():
                         z.wait(5000)
                 except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                     pass
 
         assert ok, "워커가 시간 안에 끝나지 않았다"
@@ -168,7 +167,6 @@ class TestRealWorkerOverlap:
                     if w.isRunning():
                         w.wait(5000)
                 except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                     pass
 
         assert ok, "남은 워커가 시간 안에 끝나지 않았다"

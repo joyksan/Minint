@@ -142,16 +142,14 @@ def _secure_destination(dest: str) -> str:
     os.makedirs(_dir, mode=0o700, exist_ok=True)
     try:
         os.chmod(_dir, 0o700)
-    except OSError:
-        logger.debug("디렉토리 권한 설정 실패(소유 dir)", exc_info=True)
-        pass  # 권한 실패 시 진행(소유 dir)
+    except OSError:  # 권한 실패 시 진행(소유 dir)
+        pass
     try:
         _fd = os.open(dest, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
         os.close(_fd)
         os.chmod(dest, 0o600)
-    except OSError:
-        logger.debug("파일 생성/권한 설정 실패, jar.save에 위임", exc_info=True)
-        pass  # 생성 실패 시 jar.save에 위임
+    except OSError:  # 생성 실패 시 jar.save에 위임
+        pass
     return dest
 
 
@@ -162,7 +160,6 @@ def cleanup_snapshot() -> None:
         if os.path.isfile(_p):
             os.remove(_p)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 

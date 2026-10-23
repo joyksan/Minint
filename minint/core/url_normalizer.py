@@ -69,7 +69,6 @@ def _drop_params(url: str, params) -> str:
         new_query = urllib.parse.urlencode(kept, doseq=True)
         return urllib.parse.urlunparse(parsed._replace(query=new_query))
     except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
-        logger.debug("noqa: BLE001, S110 — 파싱 실패 시 원본 유지", exc_info=True)
         pass
     return s
 
@@ -147,7 +146,6 @@ def normalize_target_url(url: str) -> str:
             return strip_playlist_context(s)
         return strip_playlist_context(s)
     except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
-        logger.debug("noqa: BLE001, S110 — 파싱 실패 시 원본 유지", exc_info=True)
         pass
     return s
 
@@ -190,7 +188,6 @@ def same_target(a: str, b: str) -> bool:
         if normalize_target_url(sa) == normalize_target_url(sb):
             return True
     except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 ID로
-        logger.debug("noqa: BLE001, S110 — 정규화 실패 시 ID로", exc_info=True)
         pass
     try:
         va, vb = youtube_video_id(sa), youtube_video_id(sb)
@@ -211,7 +208,6 @@ def youtube_playlist_id(url: str) -> str:
             if str(v or "").strip():
                 return str(v).strip()
     except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 빈값
-        logger.debug("noqa: BLE001, S110 — 파싱 실패 시 빈값", exc_info=True)
         pass
     return ""
 

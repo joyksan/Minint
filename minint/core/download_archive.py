@@ -81,7 +81,6 @@ class DownloadArchive:
                 (key, time.time()))
             self._conn.commit()
         except sqlite3.Error:
-            logger.debug("silent sqlite3.Error", exc_info=True)
             pass
 
     def clear(self) -> int:
@@ -92,7 +91,6 @@ class DownloadArchive:
             self._connect().execute("DELETE FROM archive")
             self._conn.commit()
         except sqlite3.Error:
-            logger.debug("silent sqlite3.Error", exc_info=True)
             pass
         return n
 
@@ -104,7 +102,6 @@ class DownloadArchive:
             try:
                 self._conn.close()
             except sqlite3.Error:
-                logger.debug("silent sqlite3.Error", exc_info=True)
                 pass
             self._conn = None
 

@@ -30,7 +30,6 @@ class DownloadStarter:
         try:
             self._coord._cancel_retry_waits()
         except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-            logger.debug("noqa: BLE001, S110 — 취소 실패 무시", exc_info=True)
             pass
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
         bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
@@ -86,7 +85,6 @@ class DownloadStarter:
                         if _needs_pot(getattr(t, "info", None)):
                             t.gated = True
                     except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 표시 실패 무시", exc_info=True)
                         pass
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
                     started_tasks.append(t)
@@ -112,7 +110,6 @@ class DownloadStarter:
                     try:
                         win.task_manager.abort_task(_t.task_id)
                     except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 전이 실패 무시", exc_info=True)
                         pass
                     from minint.control.card_events import emit_card, pick_open_of
 
@@ -125,7 +122,6 @@ class DownloadStarter:
                         emit_card("refresh", batch_id=_ob.batch_id,
                                   pick_open=pick_open_of(win, "batch", _ob.batch_id))
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
 
     def _seed_start_ticks(self, targets, first_url, started_task, _epoch):
@@ -253,7 +249,6 @@ class DownloadStarter:
                     )
                     _adopted.selected = sorted(_want)
                 except Exception:  # noqa: BLE001, S110 — 귀속 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 귀속 실패 무시", exc_info=True)
                     pass
                 if len(targets or []) > 1 and len(started_tasks) > 1:
                     worker_cfg["member_map"] = {
@@ -274,7 +269,6 @@ class DownloadStarter:
                             worker_cfg["playlist"] = {
                                 "title": _pl_title, "url": _pl_url}
                     except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 폴더 실패 무시", exc_info=True)
                         pass
                 from minint.control.card_events import emit_card, pick_open_of
 
@@ -318,7 +312,6 @@ class DownloadStarter:
                 if callable(_detach):
                     _detach()
             except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
-                logger.debug("noqa: BLE001, S110 — 굳히기 실패 무시", exc_info=True)
                 pass
             try:
                 if getattr(win, "_dl_epoch_used", False):
@@ -331,7 +324,6 @@ class DownloadStarter:
                 win._last_dl_failed = False
                 win._last_dl_paused = False
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
         else:
             win._last_dl_aborted = False
@@ -394,7 +386,6 @@ class DownloadStarter:
                                 "url": str(first_url or "").strip(),
                             }
                     except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
-                        logger.debug("noqa: BLE001, S110 — 폴더 실패 무시", exc_info=True)
                         pass
                     from minint.control.card_events import emit_card as _emit
 
@@ -402,7 +393,6 @@ class DownloadStarter:
                 except Exception:  # noqa: BLE001 — 배치 실패 시 단일 경로 유지
                     _batch_id = None
         except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
-            logger.debug("noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)", exc_info=True)
             pass
         # [정보 운반] 오프라인 프리필터용 flat 저장자산 — 추가 요청 없음.
         # 제목·길이·업로더·자막 유무를 워커에 실어 디스크와 대조한다.
@@ -420,7 +410,6 @@ class DownloadStarter:
                 if _mi:
                     worker_cfg["member_info"] = _mi
         except Exception:  # noqa: BLE001, S110 — 운반 실패 무시
-            logger.debug("noqa: BLE001, S110 — 운반 실패 무시", exc_info=True)
             pass
         win.ctrl.spawn_worker(
             targets,

@@ -232,7 +232,6 @@ class UpdateWorker(QThread):
                 stale=(), env_summary=self.env_summary
             ))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음", exc_info=True)
             pass
 
         if self.check_updates:
@@ -248,7 +247,6 @@ class UpdateWorker(QThread):
 
             _bus_mod.emit(_bus_mod.StaleFound(stale=tuple(stale)))
         except Exception:  # noqa: BLE001, S110
-            logger.debug("noqa: BLE001, S110", exc_info=True)
             pass
 
     def _provision_cb(self, msg, is_status=False, is_error=False,
@@ -350,5 +348,4 @@ class UpdateWorker(QThread):
             _bus_mod.emit(_bus_mod.UpgradeDone(ok=bool(ok_overall), summary=summary,
                                               changed=n_changed, failed=len(failed)))
         except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음", exc_info=True)
             pass

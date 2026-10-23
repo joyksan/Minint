@@ -83,7 +83,6 @@ def _record_error_code(entry, ex) -> None:
         if isinstance(entry, dict):
             entry["error_code"] = log_error.classify(str(ex)).code.value
     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-        logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
         pass
 
 
@@ -93,7 +92,6 @@ def _clear_error_code(entry) -> None:
         if isinstance(entry, dict):
             entry.pop("error_code", None)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 
@@ -112,7 +110,6 @@ class _ActivityBridge(YtLoggerBridge):
         try:
             self._emit_activity()
         except Exception:  # noqa: BLE001, S110 — 하트비트 실패 무시
-            logger.debug("noqa: BLE001, S110 — 하트비트 실패 무시", exc_info=True)
             pass
         super()._flush_carriage(msg, level)
 
@@ -425,7 +422,6 @@ class AnalyzeWorker(QThread):
                 try:
                     self.heal_finished.emit()
                 except Exception:  # noqa: BLE001, S110 — 종료 신호 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 종료 신호 실패 무시", exc_info=True)
                     pass
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
@@ -475,7 +471,6 @@ class AnalyzeWorker(QThread):
                 entry["has_subs"] = bool(subs)
                 entry["has_live_chat"] = "live_chat" in subs
             except Exception:  # noqa: BLE001, S110 — 자막 기록 실패 무시
-                logger.debug("noqa: BLE001, S110 — 자막 기록 실패 무시", exc_info=True)
                 pass
             # [T-2 S1] live 표식 — 배치 실행 제외 판정용. 추가 요청 없음
             # (probe 응답 재사용). 판정은 resolve_live_state 단일 출처.
@@ -493,7 +488,6 @@ class AnalyzeWorker(QThread):
                 if isinstance(_al, (int, float)) and _al > 0:
                     entry["age_limit"] = _al
             except Exception:  # noqa: BLE001, S110 — 표식 실패 시 미표식
-                logger.debug("noqa: BLE001, S110 — 표식 실패 시 미표식", exc_info=True)
                 pass
             _clear_error_code(entry)
         except Exception as ex:  # 코드 기록 후 상위로 (재시도 수집)
@@ -582,7 +576,6 @@ class AnalyzeWorker(QThread):
                     if (_e.get("url") or _e.get("webpage_url")) == url:
                         return _e
             except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
-                logger.debug("noqa: BLE001, S110 — 조회 실패 시 없음", exc_info=True)
                 pass
             return None
 
@@ -597,7 +590,6 @@ class AnalyzeWorker(QThread):
                 try:
                     self.activity.emit()
                 except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 시그널 실패 무시", exc_info=True)
                     pass
                 # 틱은 해결된 것만 — 미해결은 카운터를 안 올린다.
                 # 전개 []는 답(0곡)이라 틱, probe 무응답은 activity만.
@@ -652,7 +644,6 @@ class AnalyzeWorker(QThread):
                     try:
                         fut.result()
                     except Exception:  # noqa: BLE001, S110 — 항목별 격리
-                        logger.debug("noqa: BLE001, S110 — 항목별 격리", exc_info=True)
                         pass
 
         _run_jobs(jobs, total, verb)
@@ -691,7 +682,6 @@ class AnalyzeWorker(QThread):
                                 _e["unreachable"] = True
                                 break
                 except Exception:  # noqa: BLE001, S110 — 표식 실패 무시
-                    logger.debug("noqa: BLE001, S110 — 표식 실패 무시", exc_info=True)
                     pass
         return out
 
@@ -709,7 +699,6 @@ class AnalyzeWorker(QThread):
             if not opts.get("logger"):
                 opts["logger"] = YtLoggerBridge()
         except Exception:  # noqa: BLE001, S110 — 브리지 주입 실패 시 기존 동작
-            logger.debug("noqa: BLE001, S110 — 브리지 주입 실패 시 기존 동작", exc_info=True)
             pass
         box: dict = {}
 

@@ -71,7 +71,6 @@ def _ledger(console: ConciseLogConsole) -> _CardLedger:
         try:
             console._card_ledger = led
         except Exception:  # noqa: BLE001, S110 — 부착 실패 시 호출 내 유효
-            logger.debug("noqa: BLE001, S110 — 부착 실패 시 호출 내 유효", exc_info=True)
             pass
     return led
 
@@ -118,7 +117,6 @@ def seed_batch_card(
         if callable(clear):
             clear()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     _ledger(console).seed(_batch_root(batch.batch_id))
     _write_batch_lines(console, batch, members, True, None, pick_open)
@@ -215,7 +213,6 @@ def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
         if callable(clear):
             clear()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     _ledger(console).seed(_card_root(task.task_id))
     _write_lines(console, task, True)
