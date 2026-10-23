@@ -80,6 +80,7 @@ class TestActionBarToTaskManagerWiring:
             try:
                 os.remove(txt_path)
             except OSError:
+                logger.debug("silent OSError", exc_info=True)
                 pass
 
     def test_analyze_success_syncs_metadata_and_transitions_to_ready(self, win, qapp) -> None:

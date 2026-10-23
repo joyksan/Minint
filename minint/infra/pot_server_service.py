@@ -148,6 +148,7 @@ def server_installed_ver() -> str | None:
                     if v:
                         return v
         except OSError:
+            logger.debug("silent OSError", exc_info=True)
             pass
 
     pkg_json = os.path.join(server_home(), "server", "package.json")
@@ -156,6 +157,7 @@ def server_installed_ver() -> str | None:
             with open(pkg_json, encoding="utf-8") as f:
                 return json.load(f).get("version")
         except (OSError, json.JSONDecodeError):
+            logger.debug("silent (OSError, json.JSONDecodeError)", exc_info=True)
             pass
     return None
 
@@ -218,6 +220,7 @@ def assign_to_job_object(proc) -> None:
         try:
             proc._ct_job = bool(assigned)
         except AttributeError:
+            logger.debug("silent AttributeError", exc_info=True)
             pass
 
 
@@ -227,6 +230,7 @@ def _kill(proc: subprocess.Popen | None) -> None:
         try:
             proc.kill()
         except OSError:
+            logger.debug("silent OSError", exc_info=True)
             pass
 
 
@@ -318,6 +322,7 @@ def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
                 os.kill(int(pid_str), 9)
                 killed = True
     except (OSError, subprocess.SubprocessError):
+        logger.debug("silent (OSError, subprocess.SubprocessError)", exc_info=True)
         pass
     if killed and log_func:
         log_func(f"[pot] terminated zombie process holding port {port}")
@@ -464,6 +469,7 @@ def release_prewarm_lock(sock: socket.socket | None, log_func=None) -> None:
         try:
             sock.close()
         except OSError:
+            logger.debug("silent OSError", exc_info=True)
             pass
         if log_func:
             log_func("[prewarm-lock] released")
@@ -591,6 +597,7 @@ def _run_and_stream_log(
             try:
                 proc_registry.remove(proc)
             except ValueError:
+                logger.debug("silent ValueError", exc_info=True)
                 pass
         if proc and proc.poll() is None:
             kill_tree_platform(proc)

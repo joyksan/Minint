@@ -315,6 +315,7 @@ class StartupCoordinator(QObject):
             try:
                 b.off(_et, _h)
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                 pass
 
     # ── 워커 팩토리 (A-8: ui→workers/infra import를 여기로) ──
@@ -471,6 +472,7 @@ class StartupCoordinator(QObject):
                 if console is not None:
                     console.remove_component("deps-restoring")
             except Exception:  # noqa: BLE001, S110 — 소비 실패 무시
+                logger.debug("noqa: BLE001, S110 — 소비 실패 무시", exc_info=True)
                 pass
         self.report_upgrade(ok, summary, kind=kind,
                                            changed=changed, failed=failed)
@@ -547,6 +549,7 @@ class StartupCoordinator(QObject):
                         except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
                             continue
         except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음", exc_info=True)
             pass
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
         if ok and win._ensure_gate_state().pot_retry_pending:
@@ -570,6 +573,7 @@ class StartupCoordinator(QObject):
                     to_tui=False,
                 )
             except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
+                logger.debug("noqa: BLE001, S110 — 진단 실패 무시", exc_info=True)
                 pass
             return
         targets, v_id, a_id = pending
@@ -688,6 +692,7 @@ class StartupCoordinator(QObject):
 
                 _bus_mod.emit(_bus_mod.StartupUnlocked())
             except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
+                logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음", exc_info=True)
                 pass
 
     # ── POTManager 시그널 핸들러 ──────────────────────────────
@@ -777,6 +782,7 @@ class StartupCoordinator(QObject):
 
                     _bus_mod.emit(_bus_mod.StartupUnlocked())
                 except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
+                    logger.debug("noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음", exc_info=True)
                     pass
 
     # ── 테스트 호환 프로퍼티 ──────────────────────────────────

@@ -175,7 +175,8 @@ def _report_failed_targets(ctx, total, failed_targets) -> None:
                 with open(ff_path, "w", encoding="utf-8") as f:
                     # failed_targets는 (url, AnalysisError) 튜플 — url만 추출
                     f.writelines(u + "\n" for u, _ in failed_targets)
-            except OSError:  # 실패 URL 목록 기록 실패는 최종 마감 로그가 대체
+            except OSError:
+                logger.debug("실패 URL 목록 기록 실패, 최종 마감 로그가 대체", exc_info=True)
                 pass
         try:
             _already = set(getattr(ctx, "_reported_failed", None) or set())
@@ -520,6 +521,7 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         if _ref:
             _concl.media_ref = str(_ref)
     except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
+        logger.debug("noqa: BLE001, S110 — 참조 실패 무시", exc_info=True)
         pass
     raw_log.raw(
         "dl",

@@ -49,6 +49,7 @@ class TxtEnrichWorker(QThread):
         try:
             self._inner._canceled = True
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
 
     def _resolve_chzzk_lives(self) -> None:
@@ -82,6 +83,7 @@ class TxtEnrichWorker(QThread):
 
                         _record_error_code(e, _ex)
                     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                        logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                         pass
                     continue
                 if not isinstance(info, dict):
@@ -103,10 +105,12 @@ class TxtEnrichWorker(QThread):
         try:
             self._inner._tick_t0 = _time.monotonic()
         except Exception:  # noqa: BLE001, S110 — 시각 실패 시 n/m만
+            logger.debug("noqa: BLE001, S110 — 시각 실패 시 n/m만", exc_info=True)
             pass
         try:
             self._resolve_chzzk_lives()
         except Exception:  # noqa: BLE001, S110 — 조회 실패 무시
+            logger.debug("noqa: BLE001, S110 — 조회 실패 무시", exc_info=True)
             pass
         try:
             rest = [e for e in (self._entries or [])
@@ -122,4 +126,5 @@ class TxtEnrichWorker(QThread):
                 self._batch_id, list(self._entries), dict(out or {}),
                 self._gen)
         except Exception:  # noqa: BLE001, S110 — 인도 실패 무시
+            logger.debug("noqa: BLE001, S110 — 인도 실패 무시", exc_info=True)
             pass

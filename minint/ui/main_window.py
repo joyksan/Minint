@@ -249,6 +249,7 @@ class MainWindow(QMainWindow):
         try:
             self.task_manager.analysis_adopted.connect(self._on_analysis_adopted_view)
         except Exception:  # noqa: BLE001, S110 — 구 TaskManager 호환
+            logger.debug("noqa: BLE001, S110 — 구 TaskManager 호환", exc_info=True)
             pass
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
@@ -545,6 +546,7 @@ class MainWindow(QMainWindow):
             if pm is not None and hasattr(pm, "cancel"):
                 pm.cancel()
         except Exception:  # noqa: BLE001, S110 — 추적분 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 추적분 정리 실패 무시", exc_info=True)
             pass
         try:
             from minint.foundation.diagnostics import raw_log_handler as raw_log
@@ -579,6 +581,7 @@ class MainWindow(QMainWindow):
                         level="ERROR",
                     )
                 except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
+                    logger.debug("noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)", exc_info=True)
                     pass
 
     def closeEvent(self, event):
@@ -599,6 +602,7 @@ class MainWindow(QMainWindow):
         try:
             self._enrich_ctrl._stop_all_txt_enrich()
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
 
         is_running = getattr(self.ctrl, "running", False)
@@ -671,6 +675,7 @@ class MainWindow(QMainWindow):
                         try:
                             self.task_manager.abort_task(_t.task_id)
                         except Exception:  # noqa: BLE001, S110 — 개별 중단 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 개별 중단 실패 무시", exc_info=True)
                             pass
                     _deadline = _time.monotonic() + 3.0
                     while _time.monotonic() < _deadline:
@@ -684,6 +689,7 @@ class MainWindow(QMainWindow):
                         QApplication.processEvents()
                         _time.sleep(0.05)
                 except Exception:  # noqa: BLE001, S110 — 종료 대기 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 종료 대기 실패 무시", exc_info=True)
                     pass
 
             if hasattr(self, "settings_dlg") and self.settings_dlg:
@@ -727,6 +733,7 @@ class MainWindow(QMainWindow):
             try:
                 self._enrich_ctrl._wait_txt_stopping()
             except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
+                logger.debug("noqa: BLE001, S110 — 대기 실패 무시", exc_info=True)
                 pass
 
             for name in ("update_worker",):
@@ -751,6 +758,7 @@ class MainWindow(QMainWindow):
                     if hasattr(self.ctrl.worker_dl, "kill_live_process"):
                         self.ctrl.worker_dl.kill_live_process()
                 except OSError:
+                    logger.debug("silent OSError", exc_info=True)
                     pass
 
             # 프로비저닝 아티팩트 정리 (종료 시)
@@ -770,6 +778,7 @@ class MainWindow(QMainWindow):
                 _cleanup.cleanup_download_tmps(
                     (self.cfg or {}).get("download_path") or "", _tmp)
             except Exception:  # noqa: BLE001, S110 — 정리 실패가 종료를 막지 않음
+                logger.debug("noqa: BLE001, S110 — 정리 실패가 종료를 막지 않음", exc_info=True)
                 pass
 
             # [v4.0.0 Zero Redundancy] 앱 정상 종료 마커 — 화면 지연(0ms) 없이 파일에 즉시 기록
@@ -977,6 +986,7 @@ class MainWindow(QMainWindow):
             try:
                 _clear_hover()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
         try:
             from minint.ui.row_interact import hit_action_at, paint_metrics
@@ -1033,6 +1043,7 @@ class MainWindow(QMainWindow):
 
             QToolTip.hideText()
         except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
+            logger.debug("noqa: BLE001, S110 — 숨기기 실패 무시", exc_info=True)
             pass
         key = getattr(self, "_hover_key", None)
         self._hover_key = None
@@ -1071,6 +1082,7 @@ class MainWindow(QMainWindow):
                            if callable(getattr(self, "_task_pick_open", None)) else False),
             )
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def _on_task_hover(self, pos) -> bool:
@@ -1153,6 +1165,7 @@ class MainWindow(QMainWindow):
             if callable(clear_slot):
                 clear_slot(f"analfail_{task_id}")
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         # [순서 보장] F12 감사줄은 버스 큐에 대기 중이라 직접 append하면
         # 새치기한다. singleShot(0)으로 큐를 비운 뒤 시드한다.
@@ -1163,6 +1176,7 @@ class MainWindow(QMainWindow):
                 0, lambda _tid=task_id: self._seed_task_card_later(_tid)
             )
         except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
+            logger.debug("noqa: BLE001, S110 — 시드 예약 실패 무시", exc_info=True)
             pass
 
     def _restart_batch_download(self, batch, refresh_first: bool = True) -> None:
@@ -1187,10 +1201,12 @@ class MainWindow(QMainWindow):
                             _b, refresh_first=False))
                     return
             except Exception:  # noqa: BLE001, S110 — 판정 실패 시 즉시 기동
+                logger.debug("noqa: BLE001, S110 — 판정 실패 시 즉시 기동", exc_info=True)
                 pass
         try:
             self.download_coord._cancel_retry_waits(_bid)
         except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+            logger.debug("noqa: BLE001, S110 — 취소 실패 무시", exc_info=True)
             pass
         try:
             _all_urls = [t.url for t in members if t.url]
@@ -1201,6 +1217,7 @@ class MainWindow(QMainWindow):
                 getattr(batch, "a_id", None) or "auto",
             )
         except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
+            logger.debug("noqa: BLE001, S110 — 재시작 실패 무시", exc_info=True)
             pass
 
     def _on_batch_action(self, action: str, batch_id: str) -> None:
@@ -1272,18 +1289,21 @@ class MainWindow(QMainWindow):
                 try:
                     bus.off(_et, _h)
                 except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                     pass
             try:
                 coord = getattr(self, "_startup_coord", None)
                 if coord is not None and hasattr(coord, "unsubscribe_bus"):
                     coord.unsubscribe_bus()
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                 pass
             try:
                 bridge = getattr(self, "_event_bridge", None)
                 if bridge is not None and bus._dispatcher == bridge.dispatch:
                     bus.set_dispatcher(None)
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                 pass
             # [raw_log 브릿지 해제] 죽은 브릿지의 emit이 디스패처 스레드에서
             # 호출되면 `Signal source has been deleted`가 터진다. 소멸 중
@@ -1296,8 +1316,10 @@ class MainWindow(QMainWindow):
                     _raw.unsubscribe_concise(_bridge.tui_signal.emit)
                     _raw.unsubscribe_full(_bridge.full_signal.emit)
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+                logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
                 pass
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def abort_download(self):
@@ -1605,6 +1627,7 @@ class MainWindow(QMainWindow):
         try:
             retired.remove(worker)
         except ValueError:
+            logger.debug("silent ValueError", exc_info=True)
             pass
 
     def _start_update_check(self):
@@ -1810,6 +1833,7 @@ class MainWindow(QMainWindow):
             if self._pick_ctrl._pick_active():
                 self.action_bar.btn_esc.setEnabled(True)
         except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
+            logger.debug("noqa: BLE001, S110 — 문구 실패 무시", exc_info=True)
             pass
 
         # HeaderBarWidget 버튼들만 직접 제어
@@ -1828,6 +1852,7 @@ class MainWindow(QMainWindow):
                 if callable(gate):
                     gate()
         except Exception:  # noqa: BLE001, S110 — 게이트 실패가 상태 갱신을 막지 않음
+            logger.debug("noqa: BLE001, S110 — 게이트 실패가 상태 갱신을 막지 않음", exc_info=True)
             pass
 
         # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
@@ -2273,10 +2298,12 @@ class MainWindow(QMainWindow):
 
                         handle_card_action(self, "abort", event.task_id)
                 except Exception:  # noqa: BLE001, S110 — 자동 제거 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 자동 제거 실패 무시", exc_info=True)
                     pass
             elif event.op == "remove":
                 remove_task_card(self.console, task)
         except Exception:  # noqa: BLE001, S110 — 구독 실패 무시
+            logger.debug("noqa: BLE001, S110 — 구독 실패 무시", exc_info=True)
             pass
 
     def _on_retry_tick(self) -> None:
@@ -2284,6 +2311,7 @@ class MainWindow(QMainWindow):
         try:
             self.download_coord._retry_tick()
         except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
+            logger.debug("noqa: BLE001, S110 — 틱 실패 무시", exc_info=True)
             pass
 
     def _on_bus_analyze_result(self, event) -> None:
@@ -2340,6 +2368,7 @@ def _excepthook_with_bus(t, v, tb):
     try:
         log_history.exception("미처리 예외", t, v, tb)
     except Exception:  # noqa: BLE001, S110 — 파일 기록 실패가 버스 병행을 막지 않음
+        logger.debug("noqa: BLE001, S110 — 파일 기록 실패가 버스 병행을 막지 않음", exc_info=True)
         pass
     try:
         import traceback as _tb
@@ -2353,10 +2382,12 @@ def _excepthook_with_bus(t, v, tb):
             evt.detail = detail
         raw_log.raw("sys", evt, to_tui=True)
     except Exception:  # noqa: BLE001, S110 — 버스 장애가 훅을 깨뜨리지 않음
+        logger.debug("noqa: BLE001, S110 — 버스 장애가 훅을 깨뜨리지 않음", exc_info=True)
         pass
     try:
         sys.__excepthook__(t, v, tb)
     except Exception:  # noqa: BLE001, S110 — 최후 출력 실패 무시
+        logger.debug("noqa: BLE001, S110 — 최후 출력 실패 무시", exc_info=True)
         pass
 
 
@@ -2373,6 +2404,7 @@ def _maybe_start_pilot(win) -> bool:
         if config.is_frozen():
             return False
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 env 게이트만
+        logger.debug("noqa: BLE001, S110 — 판정 실패 시 env 게이트만", exc_info=True)
         pass
     try:
         from app_pilot_hook import QtPilotHook

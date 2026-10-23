@@ -156,6 +156,7 @@ class ActionBarWidget(QGroupBox):
             try:
                 self.pick_key_handler(event.key(), event.modifiers())
             except Exception:  # noqa: BLE001, S110 — 키 처리가 입력을 막지 않음
+                logger.debug("noqa: BLE001, S110 — 키 처리가 입력을 막지 않음", exc_info=True)
                 pass
             return True
         return super().eventFilter(obj, event)

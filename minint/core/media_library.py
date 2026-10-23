@@ -91,6 +91,7 @@ def save_library(records: list[MediaRecord], library_path: str | None = None) ->
             try:
                 os.remove(tmp_path)
             except OSError:
+                logger.debug("silent OSError", exc_info=True)
                 pass
         raise
 

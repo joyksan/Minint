@@ -112,6 +112,7 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
                         "count": len(entries),
                     }
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
         targets.append(classified)
 
@@ -254,6 +255,7 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
                 if _pl_title or _pl_url:
                     _meta["playlist"] = {"title": _pl_title, "url": _pl_url}
             except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
+                logger.debug("noqa: BLE001, S110 — 항목 실패 무시", exc_info=True)
                 pass
 
     return expanded

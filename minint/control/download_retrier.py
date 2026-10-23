@@ -89,6 +89,7 @@ class DownloadRetrier:
                     emit_card("refresh", batch_id=b.batch_id,
                               pick_open=pick_open_of(win, "batch", b.batch_id))
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         if batch_id is not None:
             return
@@ -105,6 +106,7 @@ class DownloadRetrier:
                 except Exception:  # noqa: BLE001 — 항목 실패 무시
                     continue
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def _ensure_retry_ticker(self) -> None:
@@ -122,6 +124,7 @@ class DownloadRetrier:
             if not ticker.isActive():
                 ticker.start()
         except Exception:  # noqa: BLE001, S110 — 티커 실패 시 대기만 (발화는 다음 기회에)
+            logger.debug("noqa: BLE001, S110 — 티커 실패 시 대기만 (발화는 다음 기회에)", exc_info=True)
             pass
 
     def _schedule_retry_waits(self, closed_tasks: list) -> set:
@@ -172,6 +175,7 @@ class DownloadRetrier:
             try:
                 self._ensure_retry_ticker()
             except Exception:  # noqa: BLE001, S110 — 티커 실패 무시
+                logger.debug("noqa: BLE001, S110 — 티커 실패 무시", exc_info=True)
                 pass
         if not per_batch:
             return scheduled
@@ -207,6 +211,7 @@ class DownloadRetrier:
                 if ticker is not None and ticker.isActive():
                     ticker.stop()
             except Exception:  # noqa: BLE001, S110 — 정지 실패 무시
+                logger.debug("noqa: BLE001, S110 — 정지 실패 무시", exc_info=True)
                 pass
             return
         from minint.control.card_events import emit_card, pick_open_of
@@ -253,6 +258,7 @@ class DownloadRetrier:
             try:
                 t.retry_pass = int(getattr(t, "retry_pass", 0) or 0) + 1
             except Exception:  # noqa: BLE001, S110 — 계수 실패 무시
+                logger.debug("noqa: BLE001, S110 — 계수 실패 무시", exc_info=True)
                 pass
             self._coord._start_download(
                 [t.url],
@@ -260,6 +266,7 @@ class DownloadRetrier:
                 getattr(t, "selected_a_id", None) or "auto",
             )
         except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
+            logger.debug("noqa: BLE001, S110 — 발화 실패 무시", exc_info=True)
             pass
 
     def _fire_retry(self, batch_id: str) -> None:
@@ -286,6 +293,7 @@ class DownloadRetrier:
             try:
                 b.retry_pass = int(getattr(b, "retry_pass", 0) or 0) + 1
             except Exception:  # noqa: BLE001, S110 — 계수 실패 무시
+                logger.debug("noqa: BLE001, S110 — 계수 실패 무시", exc_info=True)
                 pass
             self._coord._start_download(
                 list(failed),
@@ -298,4 +306,5 @@ class DownloadRetrier:
             if tm.get_batch(batch_id) is not None:
                 emit_card("seed", batch_id=batch_id)
         except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
+            logger.debug("noqa: BLE001, S110 — 발화 실패 무시", exc_info=True)
             pass

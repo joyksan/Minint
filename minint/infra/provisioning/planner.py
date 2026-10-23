@@ -87,6 +87,7 @@ class Planner:
                 if time.monotonic() - _at < _RESOLVE_MEMO_TTL:
                     return _val
         except Exception:  # noqa: BLE001, S110 — 조회 실패 시 fetch
+            logger.debug("noqa: BLE001, S110 — 조회 실패 시 fetch", exc_info=True)
             pass
         val = await self._fetch_latest(spec)
         try:
@@ -94,6 +95,7 @@ class Planner:
                 _RESOLVE_MEMO[(name, getattr(spec, "channel", "stable"))] = (
                     time.monotonic(), val)
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
         return val
 

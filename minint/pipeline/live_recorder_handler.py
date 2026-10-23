@@ -129,6 +129,7 @@ def download_youtube_live(ctx, url):
     try:
         ctx._live_thumb_url = _live_thumb_url(info)
     except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+        logger.debug("noqa: BLE001, S110 — 보관 실패 무시", exc_info=True)
         pass
 
     stream_urls = []
@@ -381,6 +382,7 @@ def _remux_live_output(ctx, out_file):
             raw_log.raw("dl", _cv, to_tui=True,
                         component_id=dl_slot(ctx), is_progress=True)
         except Exception:  # noqa: BLE001, S110 — 표시 실패가 변환을 막지 않음
+            logger.debug("noqa: BLE001, S110 — 표시 실패가 변환을 막지 않음", exc_info=True)
             pass
     try:
         subprocess.run(cmd, capture_output=True, check=True, timeout=120, env=sanitized_spawn_env(), **spawn_kwargs())
@@ -395,6 +397,7 @@ def _remux_live_output(ctx, out_file):
                 attach_audio_thumbnail(
                     ctx, out_path, getattr(ctx, "_live_thumb_url", "") or "")
         except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
+            logger.debug("noqa: BLE001, S110 — 커버 실패 무시", exc_info=True)
             pass
         return out_path
     except Exception as ex:  # noqa: BLE001 — remux 실패 시 raw 버스 기록 후 None
@@ -660,6 +663,7 @@ def _kill_live_proc(proc, ctx, why: str) -> None:
                 f"{why} — check F12/process list",
             ), to_tui=False)
     except Exception:  # noqa: BLE001, S110 — 확인 실패 무시
+        logger.debug("noqa: BLE001, S110 — 확인 실패 무시", exc_info=True)
         pass
 
 

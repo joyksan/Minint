@@ -215,6 +215,7 @@ def node_exe(probe_version: bool = True) -> Path | None:
                 if not (mode & 0o111):
                     os.chmod(exe, mode | 0o755)
             except OSError:
+                logger.debug("silent OSError", exc_info=True)
                 pass
         # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
         return exe
@@ -349,4 +350,5 @@ def _prune_outdated_node_dirs():
             try:
                 _shutil.rmtree(full, ignore_errors=True)
             except OSError:
+                logger.debug("silent OSError", exc_info=True)
                 pass

@@ -57,6 +57,7 @@ def _http_get(url, timeout=READ_TIMEOUT):
             token = _ghcr_token("repository:homebrew/core/ffmpeg:pull")
             headers["Authorization"] = f"Bearer {token}"
         except Exception:  # noqa: BLE001, S110 — ghcr 토큰 실패는 무인증 요청으로 계속
+            logger.debug("noqa: BLE001, S110 — ghcr 토큰 실패는 무인증 요청으로 계속", exc_info=True)
             pass
     req = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(req, timeout=timeout)
@@ -285,6 +286,7 @@ def _atomic_install(binaries, dest_dir):
             try:
                 os.replace(str(backup), str(bin_dir))
             except OSError:
+                logger.debug("silent OSError", exc_info=True)
                 pass
     _rmtree(str(backup))
     return bin_dir
@@ -664,6 +666,7 @@ def _wire_ffmpeg_path(bin_dir):
             if bin_dir not in parts:
                 os.environ["PATH"] = os.pathsep.join([bin_dir] + parts)
     except Exception:  # noqa: BLE001, S110 — PATH 보강 실패는 무시 (원래 PATH 유지)
+        logger.debug("noqa: BLE001, S110 — PATH 보강 실패는 무시 (원래 PATH 유지)", exc_info=True)
         pass
 
 def _verify_ffmpeg(ffmpeg_path, env_extra=None):

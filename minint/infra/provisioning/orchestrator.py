@@ -131,6 +131,7 @@ class DependencyOrchestrator:
                     to_tui=False,
                 )
         except Exception:  # noqa: BLE001, S110 — 대조 실패는 heal을 막지 않음
+            logger.debug("noqa: BLE001, S110 — 대조 실패는 heal을 막지 않음", exc_info=True)
             pass
 
     def complete_repair(self, success: bool) -> LifecycleState:

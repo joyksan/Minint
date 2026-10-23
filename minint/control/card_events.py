@@ -16,6 +16,7 @@ def emit_card(op: str, task_id: str = "", batch_id: str = "",
             op=op, task_id=task_id, batch_id=batch_id,
             pick_open=pick_open))
     except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
+        logger.debug("noqa: BLE001, S110 — 발행 실패 무시", exc_info=True)
         pass
 
 
@@ -28,5 +29,6 @@ def pick_open_of(win, kind: str, _id: str) -> bool:
         if callable(fn):
             return bool(fn(_id))
     except Exception:  # noqa: BLE001, S110 — 판정 무시
+        logger.debug("noqa: BLE001, S110 — 판정 무시", exc_info=True)
         pass
     return False

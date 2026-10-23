@@ -52,6 +52,7 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
                 on_mounted()
                 return
         except TypeError:
+            logger.debug("silent TypeError", exc_info=True)
             pass
     append = getattr(console, "append", None)
     if callable(append):
@@ -62,7 +63,7 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
                 row_ids=row_ids, line_spans=line_spans,
             )
         except TypeError:
-            # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
+            logger.debug("구 콘솔 API - 표 삽입 불가", exc_info=True)
             pass
     on_mounted()
 
@@ -576,10 +577,12 @@ class FormatPickerController(QObject):
         try:
             self._reveal_now()
         except Exception:  # noqa: BLE001, S110 — 노출 실패가 렌더를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 노출 실패가 렌더를 막지 않음", exc_info=True)
             pass
         try:
             QTimer.singleShot(0, self._reveal_after_layout)
         except Exception:  # noqa: BLE001, S110 — 예약 실패 무시
+            logger.debug("noqa: BLE001, S110 — 예약 실패 무시", exc_info=True)
             pass
 
     def _reveal_row(self) -> int:
@@ -614,6 +617,7 @@ class FormatPickerController(QObject):
                 return
             self._reveal_now()
         except Exception:  # noqa: BLE001, S110 — 노출 실패 무시
+            logger.debug("noqa: BLE001, S110 — 노출 실패 무시", exc_info=True)
             pass
 
     def picker_rule_geometry(self) -> dict | None:
@@ -642,6 +646,7 @@ class FormatPickerController(QObject):
             else:
                 follow(self._audio_index)
         except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음", exc_info=True)
             pass
 
     def remove_from_console(self):
@@ -885,6 +890,7 @@ class EntryPickerController(FormatPickerController):
                     _fi = 0
                 follow("all" if _fi == -1 else _fi)
         except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음", exc_info=True)
             pass
 
 

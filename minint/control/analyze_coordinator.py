@@ -36,6 +36,7 @@ class AnalyzeCoordinator:
         try:
             win._analysis_tick_nm = None
         except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
+            logger.debug("noqa: BLE001, S110 — 보관 초기화 실패 무시", exc_info=True)
             pass
         try:
             import time as _time
@@ -66,6 +67,7 @@ class AnalyzeCoordinator:
                 if callable(_show):
                     _show(missing)
             except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
+                logger.debug("noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지", exc_info=True)
                 pass
             return False
         return True
@@ -126,8 +128,10 @@ class AnalyzeCoordinator:
                 try:
                     win.action_bar.url_input.setText(url)
                 except Exception:  # noqa: BLE001, S110 — 입력 반영 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 입력 반영 실패 무시", exc_info=True)
                     pass
         except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 원문 유지
+            logger.debug("noqa: BLE001, S110 — 정규화 실패 시 원문 유지", exc_info=True)
             pass
         if not gs.schedule_retry(url):
             return False
@@ -187,6 +191,7 @@ class AnalyzeCoordinator:
 
             emit_card("seed", task_id=task.task_id)
         except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
+            logger.debug("noqa: BLE001, S110 — 시드 실패 무시", exc_info=True)
             pass
 
     def is_url_analyzed(self, url: str | None = None) -> bool:
@@ -257,6 +262,7 @@ class AnalyzeCoordinator:
             if callable(clear):
                 clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def stop_analysis_anim(self, ok=True):
@@ -269,6 +275,7 @@ class AnalyzeCoordinator:
             if callable(_clear):
                 _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         if not ok:
             return
@@ -395,6 +402,7 @@ class AnalyzeCoordinator:
 
             QTimer.singleShot(0, win._clear_analysis_status_later)
         except Exception:  # noqa: BLE001, S110 — 정리 예약 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 예약 실패 무시", exc_info=True)
             pass
 
     def run_analysis(self):
@@ -419,6 +427,7 @@ class AnalyzeCoordinator:
                 finally:
                     _inp.blockSignals(False)
             except Exception:  # noqa: BLE001, S110 — 재기입 실패 시 기존 텍스트로 진행
+                logger.debug("noqa: BLE001, S110 — 재기입 실패 시 기존 텍스트로 진행", exc_info=True)
                 pass
         if not win._preflight_deps_check():
             return
@@ -448,6 +457,7 @@ class AnalyzeCoordinator:
             if _tm is not None:
                 _tm.stop()
         except Exception:  # noqa: BLE001, S110 — 타이머 정지 실패 무시
+            logger.debug("noqa: BLE001, S110 — 타이머 정지 실패 무시", exc_info=True)
             pass
         # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
         #
@@ -479,6 +489,7 @@ class AnalyzeCoordinator:
             if hasattr(win, "console") and hasattr(win.console, "drop_trailing_failures"):
                 win.console.drop_trailing_failures()
         except Exception:  # noqa: BLE001, S110 — 정리 실패가 기동을 막지 않음
+            logger.debug("noqa: BLE001, S110 — 정리 실패가 기동을 막지 않음", exc_info=True)
             pass
         # [배치 절단 — 사용자 확정 2026-10-10] 새 분석이 오면 도는 배치는
         # 끊는다. URL 재입력인데 이전 배치가 계속 돌면 슬롯이 뒤섞인다
@@ -492,6 +503,7 @@ class AnalyzeCoordinator:
             try:
                 win.abort_download()
             except Exception:  # noqa: BLE001, S110 — 절단 실패 무시
+                logger.debug("noqa: BLE001, S110 — 절단 실패 무시", exc_info=True)
                 pass
         # [pick 상태줄 정리] 대체된 pick 분석의 죽은 줄을 치운다 —
         # 새 씨드는 슬롯이라 상태줄을 덮지 못한다.
@@ -500,6 +512,7 @@ class AnalyzeCoordinator:
             if callable(_cs):
                 _cs()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         win.add_concise_task_separator()
         # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
@@ -566,6 +579,7 @@ class AnalyzeCoordinator:
                     and not _pm.is_ready() and not _pm.is_busy()):
                 _pm.ensure_ready("gate")
         except Exception:  # noqa: BLE001, S110 — 예열 실패는 폴백에 위임
+            logger.debug("noqa: BLE001, S110 — 예열 실패는 폴백에 위임", exc_info=True)
             pass
         win.update_ui_state()
 
@@ -662,12 +676,14 @@ class AnalyzeCoordinator:
         try:
             win._analysis_tick_nm = None
         except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
+            logger.debug("noqa: BLE001, S110 — 보관 초기화 실패 무시", exc_info=True)
             pass
         try:
             remove = getattr(getattr(win, "console", None), "remove_component", None)
             if callable(remove):
                 remove("analysis-progress")
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
 
     def poll_watchdogs(self):
@@ -711,6 +727,7 @@ class AnalyzeCoordinator:
                 _raw.raw("analyze", _ev, component_id="analysis-progress",
                          is_progress=True)
             except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
+                logger.debug("noqa: BLE001, S110 — 틱 실패 무시", exc_info=True)
                 pass
 
     def on_analysis_timeout(self):
@@ -734,6 +751,7 @@ class AnalyzeCoordinator:
             if callable(_clear):
                 _clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다 (카드·FAIL줄 고아 방지).
         try:
@@ -741,6 +759,7 @@ class AnalyzeCoordinator:
             if callable(_cs):
                 _cs()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         win.update_ui_state()
         # [P1] 타임아웃은 카드 없이 — 매칭 태스크를 FAILED로 닫고 bare
@@ -870,6 +889,7 @@ class AnalyzeCoordinator:
         try:
             win._entry_batch_id = None
         except Exception:  # noqa: BLE001, S110 — 무시
+            logger.debug("noqa: BLE001, S110 — 무시", exc_info=True)
             pass
         from minint.pipeline.classifier_service import ItemClassifier
 
@@ -912,10 +932,12 @@ class AnalyzeCoordinator:
                         try:
                             win._remove_owned_spec_line("task", t.task_id)
                         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                             pass
                         try:
                             win.task_manager.remove_task(t.task_id)
                         except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 제거 실패 무시", exc_info=True)
                             pass
             win._close_pick()
             win.stop_analysis_anim(ok=False)
@@ -941,6 +963,7 @@ class AnalyzeCoordinator:
                 if callable(clear):
                     clear()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
             win.append_concise_log(_g_ev, False, True)
             return
@@ -987,6 +1010,7 @@ class AnalyzeCoordinator:
                 if callable(clear):
                     clear()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+                logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
                 pass
             win.append_concise_log(_err_ev, False, False)
             if err.detail:
@@ -1002,6 +1026,7 @@ class AnalyzeCoordinator:
             if callable(clear):
                 clear()
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         # 실패는 항상 TUI bare 요약 1줄 — 카드 시드가 없으므로 분기 없다.
         win.append_concise_log(
@@ -1083,6 +1108,7 @@ class AnalyzeCoordinator:
                         if same_target(t.url, url):
                             win.task_manager.remove_task(t.task_id)
                 except Exception:  # noqa: BLE001, S110
+                    logger.debug("noqa: BLE001, S110", exc_info=True)
                     pass
                 # [중복 배치 방지] 같은 목록 ID·페이지 키는 새로 만들지 않는다.
                 try:
@@ -1125,6 +1151,7 @@ class AnalyzeCoordinator:
                         win.update_ui_state()
                         return
                 except Exception:  # noqa: BLE001, S110 — 검사 실패 시 생성 계속
+                    logger.debug("noqa: BLE001, S110 — 검사 실패 시 생성 계속", exc_info=True)
                     pass
                 title = str(info.get("title") or data.get("title") or url)
                 try:
@@ -1143,6 +1170,7 @@ class AnalyzeCoordinator:
                         if same_target(t.url, url):
                             win.task_manager.remove_task(t.task_id)
                 except Exception:  # noqa: BLE001, S110
+                    logger.debug("noqa: BLE001, S110", exc_info=True)
                     pass
                 # [목록 배치 헤드] 멤버 없이 배치만 — 표시 SSOT.
                 # 멤버 태스크는 다운로드 기동 때 만든다.
@@ -1164,6 +1192,7 @@ class AnalyzeCoordinator:
                     if batch is not None:
                         emit_card("seed", batch_id=bid)
                 except Exception:  # noqa: BLE001, S110
+                    logger.debug("noqa: BLE001, S110", exc_info=True)
                     pass
             win.update_ui_state()
             return
@@ -1178,6 +1207,7 @@ class AnalyzeCoordinator:
             if callable(_refresh):
                 _refresh(data)
         except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음", exc_info=True)
             pass
         win.stop_analysis_anim()
         self.ensure_pot_for_info(data.get("info"))

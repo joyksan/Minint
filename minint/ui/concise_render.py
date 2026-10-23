@@ -33,6 +33,7 @@ class ConciseRenderService:
                         nm=str(getattr(event, "nm", "") or ""))
                 return None
         except Exception:  # noqa: BLE001, S110 — HUD 흡수 실패 시 기존 경로
+            logger.debug("noqa: BLE001, S110 — HUD 흡수 실패 시 기존 경로", exc_info=True)
             pass
 
         # [TaskCard 단일 진실] 태스크 슬롯 귀속 이벤트는 상태로 흡수하고
@@ -66,11 +67,13 @@ class ConciseRenderService:
                             win._pick_ctrl.refresh_entry_minibar(
                                 _sk_batch, win.task_manager.batch_members(_sk_batch.batch_id))
                         except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 미니바 실패 무시", exc_info=True)
                             pass
                     else:
                         refresh_task_card(win.console, _sk_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_sk_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
                     pass
                 return None
         if (hasattr(win, "task_manager")
@@ -103,11 +106,13 @@ class ConciseRenderService:
                             win._pick_ctrl.refresh_entry_minibar(
                                 _dn_batch, win.task_manager.batch_members(_dn_batch.batch_id))
                         except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 미니바 실패 무시", exc_info=True)
                             pass
                     else:
                         refresh_task_card(win.console, _dn_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_dn_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
                     pass
                 return None
         if (hasattr(win, "task_manager")
@@ -145,11 +150,13 @@ class ConciseRenderService:
                             win._pick_ctrl.refresh_entry_minibar(
                                 _fl_batch, win.task_manager.batch_members(_fl_batch.batch_id))
                         except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                            logger.debug("noqa: BLE001, S110 — 미니바 실패 무시", exc_info=True)
                             pass
                     else:
                         refresh_task_card(win.console, _fl_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_fl_task.task_id))
                 except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
                     pass
                 return None
         if hasattr(win, "task_manager") and getattr(event, "is_progress", False):
@@ -183,6 +190,7 @@ class ConciseRenderService:
                     if isinstance(_pn, int) and isinstance(_pm, int):
                         win._analysis_tick_nm = (_pn, _pm)
                 except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 보관 실패 무시", exc_info=True)
                     pass
             # [T-3 좀비 틱 차단] TXT enrich 틱은 드라이버 활성 배치 것만 받는다.
             _tcid = str(getattr(event, "component_id", None) or "")
@@ -223,6 +231,7 @@ class ConciseRenderService:
                             try:
                                 win._pick_ctrl.refresh_entry_minibar(batch, _members)
                             except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                                logger.debug("noqa: BLE001, S110 — 미니바 실패 무시", exc_info=True)
                                 pass
                         elif title_arrived:
                             refresh_task_card(
@@ -234,6 +243,7 @@ class ConciseRenderService:
                                 win.console, task,
                                 pick_open=win._pick_ctrl._task_pick_open(task.task_id))
                     except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
+                        logger.debug("noqa: BLE001, S110 — 바 갱신 실패 무시", exc_info=True)
                         pass
                 else:
                     # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
@@ -264,6 +274,7 @@ class ConciseRenderService:
                             try:
                                 win._pick_ctrl.refresh_entry_minibar(batch, _members)
                             except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
+                                logger.debug("noqa: BLE001, S110 — 미니바 실패 무시", exc_info=True)
                                 pass
                         else:
                             refresh_task_card(
@@ -271,6 +282,7 @@ class ConciseRenderService:
                                 pick_open=win._pick_ctrl._task_pick_open(task.task_id),
                             )
                     except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+                        logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
                         pass
                 return None
             bid = batch_id_from_slot(cid)
@@ -286,6 +298,7 @@ class ConciseRenderService:
                             pick_open=win._pick_ctrl._batch_pick_open(bid),
                         )
                 except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
+                    logger.debug("noqa: BLE001, S110 — 갱신 실패 무시", exc_info=True)
                     pass
                 return None
 

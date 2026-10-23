@@ -506,6 +506,7 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
             try:
                 return _pad_to(text, w)
             except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+                logger.debug("noqa: BLE001, S110 — 패딩 실패 시 원문", exc_info=True)
                 pass
         return text
 
@@ -641,6 +642,7 @@ def l2_segments(task: DownloadTask) -> list[tuple[str, str]]:
 
                 _res = _lead_pad(_res, _w)
         except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
+            logger.debug("noqa: BLE001, S110 — 패딩 실패 시 원문", exc_info=True)
             pass
         l2_lead = f"▪ {_res} "
     l2_kind = f"{kind} " if kind else ""

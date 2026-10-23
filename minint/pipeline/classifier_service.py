@@ -202,6 +202,7 @@ class ItemClassifier:
                 if _v:
                     return "video"
             except Exception:  # noqa: BLE001, S110 — 판별 실패 시 하위 분기
+                logger.debug("noqa: BLE001, S110 — 판별 실패 시 하위 분기", exc_info=True)
                 pass
         if "playlist?list=" in low:
             return "Playlist"

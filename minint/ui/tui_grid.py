@@ -230,6 +230,7 @@ class TuiGridOverlay:
                     break
                 blk = _p
         except Exception:  # noqa: BLE001, S110 — 되감기 실패 시 현 위치
+            logger.debug("noqa: BLE001, S110 — 되감기 실패 시 현 위치", exc_info=True)
             pass
         viewport_bottom = self.te.viewport().height()
         while blk.isValid():
@@ -324,6 +325,7 @@ class TuiGridOverlay:
                 if b.isValid():
                     return b
             except (AttributeError, TypeError):
+                logger.debug("silent (AttributeError, TypeError)", exc_info=True)
                 pass
 
         # 폴백: cursorForPosition 사용
@@ -333,6 +335,7 @@ class TuiGridOverlay:
             if b.isValid():
                 return b
         except (AttributeError, TypeError):
+            logger.debug("silent (AttributeError, TypeError)", exc_info=True)
             pass
 
         # 최후 폴백: 문서 첫 블록부터

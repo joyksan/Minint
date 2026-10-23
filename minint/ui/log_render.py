@@ -124,6 +124,7 @@ class LogRenderMixin:
                         cursor.block().setUserData(
                             _MediaRef(media_ref, component_id))
                     except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
+                        logger.debug("noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음", exc_info=True)
                         pass
                 inserted += 1
                 seg = (line_spans[li] if line_spans is not None
@@ -168,6 +169,7 @@ class LogRenderMixin:
                                              component_id))
                 blk = blk.previous()
         except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음", exc_info=True)
             pass
 
     def _insert_text(self, cursor, text, color):

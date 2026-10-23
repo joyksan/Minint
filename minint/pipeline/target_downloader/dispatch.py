@@ -51,22 +51,27 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     try:
         ctx.failed_targets = failed_targets
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환 (위 리셋 블록과 동일)
+        logger.debug("noqa: BLE001, S110 — 구 ctx 호환 (위 리셋 블록과 동일)", exc_info=True)
         pass
     try:
         ctx._hook_skip_file = ""
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
     try:
         ctx._hook_seen_any = False
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
     try:
         ctx._downloaded_any = False
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
     try:
         ctx._last_tmpfile = None
     except Exception:  # noqa: BLE001, S110 — 상동
+        logger.debug("noqa: BLE001, S110 — 상동", exc_info=True)
         pass
     try:
         result = handler.download(ctx, item)
@@ -109,4 +114,5 @@ def _cleanup_canceled_tmp(ctx) -> None:
 
         cleanup_temp_files(tmp)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass

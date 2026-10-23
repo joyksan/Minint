@@ -57,6 +57,7 @@ def hook(ctx, d):
     try:
         ctx._hook_seen_any = True
     except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+        logger.debug("noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음", exc_info=True)
         pass
     status = d.get("status")
     # [skip 계약] 실제 바이트가 흐른 증거. 스킵된 파일에는 hook 이벤트가 없다.
@@ -64,6 +65,7 @@ def hook(ctx, d):
         try:
             ctx._downloaded_any = True
         except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+            logger.debug("noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음", exc_info=True)
             pass
     # [취소 정리] 현재 기록 중인 임시 파일 — 취소 시 cleanup 대상.
     tmp = d.get("tmpfilename") or d.get("filename")
@@ -71,6 +73,7 @@ def hook(ctx, d):
         try:
             ctx._last_tmpfile = tmp
         except Exception:  # noqa: BLE001, S110 — 상동
+            logger.debug("noqa: BLE001, S110 — 상동", exc_info=True)
             pass
     if status == "downloading":
         return emit_progress_tick(ctx, d)
@@ -81,6 +84,7 @@ def hook(ctx, d):
             if fpath:
                 ctx._last_finished_path = fpath
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
         # [B7/D-F5] skip 감지 — finished + 바이트 0. 로거 문자열 목격 불필요.
         # 파일 실존 확인은 소비(_download_vod)가 한다. 로거는 원문 통과만.
@@ -88,6 +92,7 @@ def hook(ctx, d):
             try:
                 ctx._hook_skip_file = fpath
             except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
+                logger.debug("noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음", exc_info=True)
                 pass
         if d.get("downloaded_bytes") or getattr(ctx, "_downloaded_any", False):
             # [P7] 파일 완료 확정 100 — 비행 중 99.9 상한과 짝을 이룬다.
@@ -95,6 +100,7 @@ def hook(ctx, d):
             try:
                 ctx._last_pct = 100.0
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass
             if getattr(ctx, "_merge_expected", False):
                 fin_msg = _state_msg(
@@ -220,6 +226,7 @@ def dl_slot(ctx) -> str:
                 if tid and same_target(url, current_url):
                     return task_dl_slot(tid)
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 하위 분기
+        logger.debug("noqa: BLE001, S110 — 판정 실패 시 하위 분기", exc_info=True)
         pass
     task_id = _task_of(ctx)
     if task_id:
@@ -313,6 +320,7 @@ def _normalized_pct(ctx, done, total, filename):
         else:
             ctx._pct_target_idx = cur_idx
     except Exception:  # noqa: BLE001, S110 — 마커 실패 시 계산 계속
+        logger.debug("noqa: BLE001, S110 — 마커 실패 시 계산 계속", exc_info=True)
         pass
     prev = getattr(ctx, "_prev_bytes", None)
     prev_file = getattr(ctx, "_prev_file", None)
@@ -322,11 +330,13 @@ def _normalized_pct(ctx, done, total, filename):
             try:
                 ctx._done_base = base + float(prev[1] or 0.0)
             except Exception:  # noqa: BLE001, S110 — 누적 실패 시 per-file로
+                logger.debug("noqa: BLE001, S110 — 누적 실패 시 per-file로", exc_info=True)
                 pass
         try:
             ctx._prev_file = filename
             ctx._prev_bytes = (done, total)
         except Exception:  # noqa: BLE001, S110 — 상동
+            logger.debug("noqa: BLE001, S110 — 상동", exc_info=True)
             pass
     base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
     if not (total or 0):
@@ -406,6 +416,7 @@ def emit_progress_tick(ctx, d):
     try:
         ctx._last_speed = speed_s
     except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+        logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
         pass
 
     # [4줄 계약] 바줄 msg는 상태가 본체 — 제목은 다중일 때만 구분용 접두.
@@ -417,6 +428,7 @@ def emit_progress_tick(ctx, d):
         try:
             ctx._last_title = title
         except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+            logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
             pass
     tick_msg = _state_msg(ctx, "downloading...", title)
     # [E-2 발행 게이트] 1Hz + 동내용 억제 — ingestion(위)은 매 콜백 살린다.
@@ -436,6 +448,7 @@ def emit_progress_tick(ctx, d):
         ctx._last_tick_sig = _sig
         ctx._last_tick_pct = pct
     except Exception:  # noqa: BLE001, S110 — 게이트 기록 실패 무시
+        logger.debug("noqa: BLE001, S110 — 게이트 기록 실패 무시", exc_info=True)
         pass
     raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
     # [브랜드 1회] opener(분석카드·▪줄) 뒤의 후속줄은 블랭크.
@@ -522,11 +535,13 @@ def emit_member_done(ctx, url: str) -> None:
         if _path:
             _ev.media_ref = str(_path)
     except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
+        logger.debug("noqa: BLE001, S110 — 참조 실패 무시", exc_info=True)
         pass
     try:
         raw_log.raw("dl", _ev, to_tui=True, component_id=_slot,
                     is_progress=False)
     except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
+        logger.debug("noqa: BLE001, S110 — 발행 실패 무시", exc_info=True)
         pass
 
 
@@ -569,6 +584,7 @@ def pp_hook(ctx, d):
     try:
         ctx._pp_final_size = size
     except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
+        logger.debug("noqa: BLE001, S110 — 구 ctx 호환", exc_info=True)
         pass
     raw_log.raw(
         "dl",

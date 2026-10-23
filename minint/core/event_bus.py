@@ -210,6 +210,7 @@ class EventBus:
         try:
             subs.remove(handler)
         except ValueError:
+            logger.debug("silent ValueError", exc_info=True)
             pass
 
     def emit(self, event: object) -> None:

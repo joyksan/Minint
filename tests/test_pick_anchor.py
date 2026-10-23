@@ -49,12 +49,14 @@ def _close_view(view) -> None:
         view.hide()
         view.deleteLater()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
     try:
         if app is not None:
             app.processEvents()
             app.processEvents()
     except Exception:  # noqa: BLE001, S110 — 펌프 실패 무시
+        logger.debug("noqa: BLE001, S110 — 펌프 실패 무시", exc_info=True)
         pass
 
 

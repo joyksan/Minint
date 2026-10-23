@@ -55,6 +55,7 @@ def paint_metrics(view):
 
             return QFontMetrics(_font)
     except Exception:  # noqa: BLE001, S110 — 폴백은 뷰 메트릭
+        logger.debug("noqa: BLE001, S110 — 폴백은 뷰 메트릭", exc_info=True)
         pass
     return view.fontMetrics()
 
@@ -70,6 +71,7 @@ def hit_zone_at(row, x_px: float, metrics) -> tuple:
             if x0 <= float(x_px) < x1:
                 return i, action
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 무반응
+        logger.debug("noqa: BLE001, S110 — 판정 실패 시 무반응", exc_info=True)
         pass
     return None, None
 

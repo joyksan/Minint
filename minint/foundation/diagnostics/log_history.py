@@ -46,6 +46,7 @@ def _close_handle() -> None:
         if _f is not None:
             _f.close()
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
         pass
 
 def _now():
@@ -69,6 +70,7 @@ def log(msg, level="INFO", **kwargs):
                 return
             _f.writelines(f"[{now:%Y-%m-%d %H:%M:%S}] [{level:<5}] {l}\n" for l in lines)
     except Exception:  # noqa: BLE001, S110 — 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
+        logger.debug("히스토리 기록 실패가 앱을 죽이지 않도록 흡수", exc_info=True)
         pass  # 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
 
 def session_begin(app_name, app_version):
@@ -93,6 +95,7 @@ def session_end():
             if _f is not None:
                 _f.flush()
         except Exception:  # noqa: BLE001, S110 — 플러시 실패 무시
+            logger.debug("noqa: BLE001, S110 — 플러시 실패 무시", exc_info=True)
             pass
         _close_handle()
 
@@ -126,6 +129,8 @@ def _prune():
                     if os.path.getmtime(p) < cutoff:
                         os.remove(p)
                 except OSError:
+                    logger.debug("silent OSError", exc_info=True)
                     pass
     except Exception:  # noqa: BLE001, S110 — 오래된 로그 정리 실패는 무시
+        logger.debug("noqa: BLE001, S110 — 오래된 로그 정리 실패는 무시", exc_info=True)
         pass

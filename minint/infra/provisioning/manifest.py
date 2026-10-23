@@ -578,6 +578,7 @@ class ProvisionManifest:
         try:
             os.chmod(path, 0o600)
         except OSError:
+            logger.debug("silent OSError", exc_info=True)
             pass
 
     def is_stale(self, name: str, latest_version: str, base_dir: Path | None = None) -> bool:

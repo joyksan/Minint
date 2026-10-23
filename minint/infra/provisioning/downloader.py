@@ -183,6 +183,7 @@ class ParallelDownloader:
                         if sock is not None:
                             sock.settimeout(_READ_TIMEOUT)
                     except AttributeError:
+                        logger.debug("Socket not accessible, continuing without per-read timeout", exc_info=True)
                         pass  # socket not accessible, continue without per-read timeout
 
                     total = int(response.headers.get("Content-Length", 0))
@@ -287,6 +288,8 @@ class ParallelDownloader:
         try:
             part_path.unlink()
         except FileNotFoundError:
+            logger.debug("silent FileNotFoundError", exc_info=True)
             pass
         except OSError:
+            logger.debug("silent OSError", exc_info=True)
             pass

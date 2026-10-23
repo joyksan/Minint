@@ -129,6 +129,7 @@ class EnrichController:
                     _aft = self.win._txt_after = {}
                 _aft[batch_id] = _after
             except Exception:  # noqa: BLE001, S110 — 연쇄 등록 실패 무시
+                logger.debug("noqa: BLE001, S110 — 연쇄 등록 실패 무시", exc_info=True)
                 pass
         worker.finished_enrich.connect(self._on_txt_enrich_finished)
         try:
@@ -141,6 +142,7 @@ class EnrichController:
                 _act = self.win._txt_enrich_active = set()
             _act.add(batch_id)
         except Exception:  # noqa: BLE001, S110 — 등록 실패 시 기동 계속
+            logger.debug("noqa: BLE001, S110 — 등록 실패 시 기동 계속", exc_info=True)
             pass
         _ev = _le.emit_event(
             "ANAL", "RUN", "YT",
@@ -153,6 +155,7 @@ class EnrichController:
         try:
             worker.finished.connect(worker.deleteLater)
         except Exception:  # noqa: BLE001, S110 — 정리 연결 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 연결 실패 무시", exc_info=True)
             pass
         worker.start()
 
@@ -177,6 +180,7 @@ class EnrichController:
         try:
             getattr(self.win, "_txt_enrich_active", set()).discard(batch_id)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
             pass
         try:
             remove = getattr(getattr(self.win, "console", None),
@@ -184,6 +188,7 @@ class EnrichController:
             if callable(remove):
                 remove(txt_slot_id(batch_id))
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         try:
             tm = getattr(self.win, "task_manager", None)
@@ -194,12 +199,14 @@ class EnrichController:
                 batch.expanded = {**(getattr(batch, "expanded", None) or {}),
                                   **(expanded or {})}
             except Exception:  # noqa: BLE001, S110 — 전개 병합 실패 무시
+                logger.debug("noqa: BLE001, S110 — 전개 병합 실패 무시", exc_info=True)
                 pass
             refresh_batch_card(
                 self.win.console, batch, tm.batch_members(batch_id),
                 pick_open=self.win._pick_ctrl._batch_pick_open(batch_id),
             )
         except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
+            logger.debug("noqa: BLE001, S110 — 반영 실패 무시", exc_info=True)
             pass
         # [R] 연쇄 — 등록된 1회 콜백을 소비한다.
         try:
@@ -210,6 +217,7 @@ class EnrichController:
             try:
                 _cb()
             except Exception:  # noqa: BLE001, S110 — 연쇄 실패 무시
+                logger.debug("noqa: BLE001, S110 — 연쇄 실패 무시", exc_info=True)
                 pass
 
     def _stop_txt_enrich(self, batch_id: str) -> None:
@@ -221,6 +229,7 @@ class EnrichController:
                 _gen = self.win._txt_gen = {}
             _gen[batch_id] = int(_gen.get(batch_id, 0) or 0) + 1
         except Exception:  # noqa: BLE001, S110 — 무효화 실패 무시
+            logger.debug("noqa: BLE001, S110 — 무효화 실패 무시", exc_info=True)
             pass
         try:
             worker = getattr(self.win, "_txt_enrichers", {}).pop(batch_id, None)
@@ -229,10 +238,12 @@ class EnrichController:
         try:
             getattr(self.win, "_txt_after", {}).pop(batch_id, None)
         except Exception:  # noqa: BLE001, S110 — 연쇄 파기 실패 무시
+            logger.debug("noqa: BLE001, S110 — 연쇄 파기 실패 무시", exc_info=True)
             pass
         try:
             getattr(self.win, "_txt_enrich_active", set()).discard(batch_id)
         except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
+            logger.debug("noqa: BLE001, S110 — 해제 실패 무시", exc_info=True)
             pass
         # [A-1] 진행 슬롯은 중단 시점이 치운다 — 늦은旧 인도가 버려져도 잔류 없음.
         try:
@@ -243,12 +254,14 @@ class EnrichController:
             if callable(remove):
                 remove(txt_slot_id(batch_id))
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 정리 실패 무시", exc_info=True)
             pass
         if worker is None:
             return
         try:
             worker.stop()
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
 
     def _stop_all_txt_enrich(self) -> None:
@@ -269,10 +282,12 @@ class EnrichController:
             try:
                 self._stop_txt_enrich(_bid)
             except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
+                logger.debug("noqa: BLE001, S110 — 개별 실패 무시", exc_info=True)
                 pass
         try:
             self.win._txt_stopping = [w for w in workers if w is not None]
         except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
+            logger.debug("noqa: BLE001, S110 — 보관 실패 무시", exc_info=True)
             pass
 
     def _wait_txt_stopping(self, timeout_ms: int = 1500) -> None:
@@ -306,4 +321,5 @@ class EnrichController:
                         to_tui=False,
                     )
             except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
+                logger.debug("noqa: BLE001, S110 — 기록 실패 무시", exc_info=True)
                 pass

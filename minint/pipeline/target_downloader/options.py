@@ -130,6 +130,7 @@ def _download_subdir(ctx) -> str:
         try:
             ctx.folder_cache = cache
         except Exception:  # noqa: BLE001, S110 — 캐시 저장 실패 무시
+            logger.debug("noqa: BLE001, S110 — 캐시 저장 실패 무시", exc_info=True)
             pass
     return cache[key]
 

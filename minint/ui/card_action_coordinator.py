@@ -147,6 +147,7 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
             try:
                 task.platform = str(win._platform_of_url(u_clean))
             except Exception:  # noqa: BLE001, S110
+                logger.debug("noqa: BLE001, S110", exc_info=True)
                 pass
 
         # 현재 분석 완료된 데이터와 동일한 URL이면 즉시 메타데이터 동기화
@@ -194,6 +195,7 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
                 to_tui=False,
             )
         except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
+            logger.debug("noqa: BLE001, S110 — 안내 실패 무시", exc_info=True)
             pass
     return created
 
@@ -249,8 +251,10 @@ def pick_txt_from_path(win: Any, path) -> None:
                             try:
                                 win._enrich_ctrl._start_txt_enrich(_bid)
                             except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+                                logger.debug("noqa: BLE001, S110 — 기동 실패 무시", exc_info=True)
                                 pass
             except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
+                logger.debug("noqa: BLE001, S110 — 헤드 실패 무시", exc_info=True)
                 pass
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
             raw_log.raw(
@@ -281,6 +285,7 @@ def clear_finished(win: Any) -> int:
             handle_card_action(win, "abort", tid)
             n += 1
         except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
+            logger.debug("noqa: BLE001, S110 — 개별 실패 무시", exc_info=True)
             pass
     return n
 
@@ -301,15 +306,18 @@ def _act_start(win, task, task_id) -> None:
 
             refresh_task_card(win.console, task)
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+            logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
             pass
         return
     try:
         win.action_bar.url_input.setText(task.url)
     except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
+        logger.debug("noqa: BLE001, S110 — 입력 실패 무시", exc_info=True)
         pass
     try:
         win.toggle_download()
     except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+        logger.debug("noqa: BLE001, S110 — 토글 실패 무시", exc_info=True)
         pass
 
 
@@ -329,16 +337,19 @@ def _act_start_retry(win, task, task_id) -> None:
 
             refresh_task_card(win.console, task)
         except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
+            logger.debug("noqa: BLE001, S110 — 카드 갱신 실패 무시", exc_info=True)
             pass
         return
     # 입력에 URL을 걸고 토글 — 미분석이면 분석 체이닝, 분석済み면 시작.
     try:
         win.action_bar.url_input.setText(task.url)
     except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
+        logger.debug("noqa: BLE001, S110 — 입력 실패 무시", exc_info=True)
         pass
     try:
         win.toggle_download()
     except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+        logger.debug("noqa: BLE001, S110 — 토글 실패 무시", exc_info=True)
         pass
 
 
@@ -346,6 +357,7 @@ def _act_pause(win, task, task_id) -> None:
     try:
         win.download_coord.pause_download()
     except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
+        logger.debug("noqa: BLE001, S110 — 중지 실패 무시", exc_info=True)
         pass
 
 
@@ -361,6 +373,7 @@ def _recall_card(win, task, task_id) -> None:
         remove_task_card(win.console, task)
         win._remove_owned_spec_line("task", task_id)
     except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
+        logger.debug("noqa: BLE001, S110 — 줄 제거 실패 무시", exc_info=True)
         pass
 
 
@@ -385,6 +398,7 @@ def _abort_analyzing(win, task, task_id) -> None:
             # 유기된 분석의 슬롯은 결과가 안 온다 — 여기서 닫는다.
             win._clear_analysis_progress_slot()
     except Exception:  # noqa: BLE001, S110 — 유기 실패 무시
+        logger.debug("noqa: BLE001, S110 — 유기 실패 무시", exc_info=True)
         pass
     _recall_card(win, task, task_id)
 
@@ -395,6 +409,7 @@ def _abort_paused(win, task, task_id) -> None:
         if getattr(getattr(win, "ctrl", None), "running", False):
             win.ctrl.request_cancel()
     except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+        logger.debug("noqa: BLE001, S110 — 취소 실패 무시", exc_info=True)
         pass
     try:
         win.task_manager.abort_task(task_id)
@@ -402,6 +417,7 @@ def _abort_paused(win, task, task_id) -> None:
 
         finalize_task_card(win.console, task)
     except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
+        logger.debug("noqa: BLE001, S110 — 마감 실패 무시", exc_info=True)
         pass
 
 
@@ -426,6 +442,7 @@ def _act_abort(win, task, task_id) -> None:
         try:
             win.download_coord.abort_download()
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
 
 
@@ -435,6 +452,7 @@ def _act_copy(win, task, task_id) -> None:
 
         QApplication.clipboard().setText(task.url)
     except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
+        logger.debug("noqa: BLE001, S110 — 클립보드 실패 무시", exc_info=True)
         pass
 
 
@@ -442,6 +460,7 @@ def _act_log(win, task, task_id) -> None:
     try:
         win.toggle_verbose_log()
     except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
+        logger.debug("noqa: BLE001, S110 — 로그창 실패 무시", exc_info=True)
         pass
 
 
@@ -470,6 +489,7 @@ def _act_play(win, task, task_id) -> None:
 
             play_file(task.file_path)
         except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
+            logger.debug("noqa: BLE001, S110 — 파일 열기 실패 무시", exc_info=True)
             pass
 
 
@@ -484,11 +504,13 @@ def _act_options(win, task, task_id) -> None:
             win._cancel_pick()
             return
     except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
+        logger.debug("noqa: BLE001, S110 — 상태 조회 실패 무시", exc_info=True)
         pass
     if hasattr(win, "_start_pick_flow"):
         try:
             win._start_pick_flow(task.url)
         except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+            logger.debug("noqa: BLE001, S110 — 선택기 실패 무시", exc_info=True)
             pass
 
 
@@ -502,6 +524,7 @@ def _act_save(win, task, task_id) -> None:
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
     except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
+        logger.debug("noqa: BLE001, S110 — 확정 실패 무시", exc_info=True)
         pass
 
 
@@ -566,6 +589,7 @@ def _batch_excluded_urls(batch) -> tuple[list, dict]:
                     _kept.append(_u)
             vids = _kept
     except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
+        logger.debug("noqa: BLE001, S110 — 판정 실패 시 제외 없음", exc_info=True)
         pass
     return vids, counts
 
@@ -600,6 +624,7 @@ def _batch_announce_excluded(win, batch, counts) -> None:
                 f"{_msg} :: {batch.batch_id}"),
             to_tui=False)
     except Exception:  # noqa: BLE001, S110 — 고지 실패 무시
+        logger.debug("noqa: BLE001, S110 — 고지 실패 무시", exc_info=True)
         pass
 
 
@@ -618,6 +643,7 @@ def _bact_start(win, tm, batch, batch_id) -> None:
         try:
             win.toggle_download()
         except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
+            logger.debug("noqa: BLE001, S110 — 토글 실패 무시", exc_info=True)
             pass
         return
     try:
@@ -635,12 +661,14 @@ def _bact_start(win, tm, batch, batch_id) -> None:
                 if not _t.title and _t.url in _tmap and _tmap[_t.url]:
                     _t.title = _tmap[_t.url]
         except Exception:  # noqa: BLE001, S110 — 제목 실패 무시
+            logger.debug("noqa: BLE001, S110 — 제목 실패 무시", exc_info=True)
             pass
         win._start_download(
             vids, getattr(batch, "v_id", None) or "auto",
             getattr(batch, "a_id", None) or "auto",
         )
     except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
+        logger.debug("noqa: BLE001, S110 — 기동 실패 무시", exc_info=True)
         pass
 
 
@@ -649,10 +677,12 @@ def _bact_pause(win, tm, batch, batch_id) -> None:
     try:
         win.download_coord._cancel_retry_waits(batch_id)
     except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
+        logger.debug("noqa: BLE001, S110 — 취소 실패 무시", exc_info=True)
         pass
     try:
         win.download_coord.pause_download()
     except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
+        logger.debug("noqa: BLE001, S110 — 중지 실패 무시", exc_info=True)
         pass
 
 
@@ -671,6 +701,7 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
         try:
             win._stop_txt_enrich(batch_id)
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
         try:
             from minint.ui.task_card_console import (
@@ -681,20 +712,24 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
             win._close_pick_if_anchored(batch_line_id(batch_id, 4))
             remove_batch_card(win.console, batch)
         except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
+            logger.debug("noqa: BLE001, S110 — 줄 제거 실패 무시", exc_info=True)
             pass
         try:
             if getattr(win, "_entry_batch_id", None) == batch_id:
                 win._entry_batch_id = None
         except Exception:  # noqa: BLE001, S110 — 연결 정리 실패 무시
+            logger.debug("noqa: BLE001, S110 — 연결 정리 실패 무시", exc_info=True)
             pass
         try:
             tm.discard_batch(batch_id)
         except Exception:  # noqa: BLE001, S110 — 파기 실패 무시
+            logger.debug("noqa: BLE001, S110 — 파기 실패 무시", exc_info=True)
             pass
     else:
         try:
             win.download_coord.abort_download()
         except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
+            logger.debug("noqa: BLE001, S110 — 중단 실패 무시", exc_info=True)
             pass
 
 
@@ -710,6 +745,7 @@ def _bact_select(win, tm, batch, batch_id) -> None:
     try:
         win._entry_batch_id = batch.batch_id
     except Exception:  # noqa: BLE001, S110 — 연결 실패 무시
+        logger.debug("noqa: BLE001, S110 — 연결 실패 무시", exc_info=True)
         pass
     try:
         _bent = list(getattr(batch, "entries", None) or [])
@@ -720,12 +756,14 @@ def _bact_select(win, tm, batch, batch_id) -> None:
             })
             return
     except Exception:  # noqa: BLE001, S110 — 보유분 실패 시 폴백
+        logger.debug("noqa: BLE001, S110 — 보유분 실패 시 폴백", exc_info=True)
         pass
     try:
         urls = [t.url for t in tm.batch_members(batch_id) if t.url]
         if urls:
             win._open_batch_entry(list(urls))
     except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
+        logger.debug("noqa: BLE001, S110 — 선택기 실패 무시", exc_info=True)
         pass
 
 
@@ -737,6 +775,7 @@ def _bact_save(win, tm, batch, batch_id) -> None:
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
     except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
+        logger.debug("noqa: BLE001, S110 — 확정 실패 무시", exc_info=True)
         pass
 
 
@@ -745,6 +784,7 @@ def _bact_folder_play(win, tm, batch, batch_id) -> None:
     try:
         _open(win.cfg.get("download_path", ""))
     except Exception:  # noqa: BLE001, S110 — 탐색기 실패 무시
+        logger.debug("noqa: BLE001, S110 — 탐색기 실패 무시", exc_info=True)
         pass
 
 
@@ -752,6 +792,7 @@ def _bact_log(win, tm, batch, batch_id) -> None:
     try:
         win.toggle_verbose_log()
     except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
+        logger.debug("noqa: BLE001, S110 — 로그창 실패 무시", exc_info=True)
         pass
 
 
@@ -764,6 +805,7 @@ def _bact_copy(win, tm, batch, batch_id) -> None:
             batch.source_url or (members[0].url if members else "")
         )
     except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
+        logger.debug("noqa: BLE001, S110 — 클립보드 실패 무시", exc_info=True)
         pass
 
 

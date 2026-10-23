@@ -66,6 +66,8 @@ def cleanup_temp_files(filepath):
                 try:
                     os.remove(target)
                 except OSError:
+                    logger.debug("silent OSError", exc_info=True)
                     pass
     except OSError:
+        logger.debug("silent OSError", exc_info=True)
         pass

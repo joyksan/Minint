@@ -223,6 +223,7 @@ class _TuiComboDelegate(QStyledItemDelegate):
         try:
             self._tag_font.setStyleStrategy(QFont.StyleStrategy.NoSubpixelAntialiasing)
         except Exception:  # noqa: BLE001, S110 — 미지원 Qt는 기본 AA 유지
+            logger.debug("noqa: BLE001, S110 — 미지원 Qt는 기본 AA 유지", exc_info=True)
             pass
 
     def _const(self, name: str, default):

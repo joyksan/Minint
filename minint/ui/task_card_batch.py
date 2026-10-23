@@ -60,6 +60,7 @@ def _list_unit(task: DownloadTask) -> str:
             if tab == "shorts":
                 return "Shorts"
     except Exception:  # noqa: BLE001, S110 — 파손 시 videos
+        logger.debug("noqa: BLE001, S110 — 파손 시 videos", exc_info=True)
         pass
     return "Videos"
 
@@ -148,6 +149,7 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
         ]
         dur = _sum(pseudo, {})
     except Exception:  # noqa: BLE001, S110 — 시간 실패 시 생략
+        logger.debug("noqa: BLE001, S110 — 시간 실패 시 생략", exc_info=True)
         pass
     return total, nsel, dur
 
@@ -184,6 +186,7 @@ def _batch_speed(members: list[DownloadTask]) -> str:
                 if _s:
                     return _s
     except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈값
+        logger.debug("noqa: BLE001, S110 — 조회 실패 시 빈값", exc_info=True)
         pass
     return ""
 
@@ -280,6 +283,7 @@ def _batch_bar(batch, members: list[DownloadTask]) -> tuple[float, str, bool, in
             _ns = max(0, _math.ceil(_wait_until - _now))
             return max(0.0, min(1.0, _frac)), "warn", False, _ns
         except Exception:  # noqa: BLE001, S110 — 계산 실패 시 기존 분기
+            logger.debug("noqa: BLE001, S110 — 계산 실패 시 기존 분기", exc_info=True)
             pass
     if bstate == TaskState.FINISHED:
         return 1.0, "value", False, None
@@ -424,6 +428,7 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
             if t.url:
                 by_url[t.url] = t
     except Exception:  # noqa: BLE001, S110 — 멤버 파손 시 0
+        logger.debug("noqa: BLE001, S110 — 멤버 파손 시 0", exc_info=True)
         pass
     succ = fail = skip = done = 0
     cur = ""
