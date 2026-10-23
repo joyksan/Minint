@@ -382,7 +382,7 @@ def _res_of(item: dict | None) -> str:
 def _asr_raw_of(item: dict | None) -> str:
     """asr 토큰 — 구분자 없는 순수값 ('48kHz')."""
     try:
-        from minint.core.media_tables import _item_asr
+        from minint.core.analysis_card import _item_asr
 
         asr = _item_asr(item)
     except Exception:  # noqa: BLE001 — asr 없음
