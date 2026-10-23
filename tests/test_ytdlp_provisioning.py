@@ -234,6 +234,19 @@ class TestVerifierDoesNotImport:
 
         _root = tmp_path / "yt-dlp"
         _make_whl(tmp_path / "y.whl")
+        _extract(tmp_path / "y.whl", _root)
+
+        from minint.infra.provisioning.verifier import Verifier
+
+        before = list(sys.path)
+        Verifier.verify_python_pkg(_spec(), _root)
+
+        assert sys.path == before, (
+            "verifier가 sys.path를 조작했다 — 주입 지점이 둘이 된다 (ADR-016: "
+            "bootstrap() 한 곳만 sys.path를 만진다)"
+        )
+
+
 class TestSelfHealCycle:
     """삭제 → 재수급 → 검증 → deps 갱신이 끊기지 않는다 (종단 계약)."""
 

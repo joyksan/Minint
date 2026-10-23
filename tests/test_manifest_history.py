@@ -103,7 +103,16 @@ class TestHistoryIsRecorded:
         for i in range(30):
             m.update_component(_rec("ytdlp", f"{i}.0"))
 
-        m.get_history("ytdlp")
+        history = m.get_history("ytdlp")
+
+        assert len(history) == ProvisionManifest.HISTORY_LIMIT, (
+            f"이력 상한이 안 걸린다: {len(history)}건 "
+            f"(상한 {ProvisionManifest.HISTORY_LIMIT})"
+        )
+        # 최신순 보관 — 상한을 넘긴 옛 기록(0.0~18.0)은 버려진다.
+        assert [r.version for r in history] == [
+            f"{i}.0" for i in range(28, 18, -1)
+        ], "가장 오래된 이력부터 버려지지 않았다 (FIFO 위반)"
 
 
 class TestHistoryPersistence:

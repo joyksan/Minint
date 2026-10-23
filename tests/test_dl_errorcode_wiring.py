@@ -66,15 +66,30 @@ class TestFinalizerUsesErrorCode:
             current_item=None,
         )
 
-    def test_finalizer_uses_analysiserror_code(self):
+    def test_finalizer_uses_analysiserror_code(self, monkeypatch):
         """finalizer가 err.code를 읽어 cause/action을 결정한다 (문자열 파싱 안 함)."""
+        from minint.pipeline import finalizer_handler as fh
+
         # BOT_CHECK로 분류된 에러
         err = AnalysisError(ErrorCode.BOT_CHECK, "ERROR: sign in to confirm you're not a bot")
         ctx = self._ctx([("https://youtu.be/x", err)])
 
-        # finalize는 raw_log.raw를 호출하므로 실제 호출을 모킹하거나 결과만 검증
-        # 여기서는 에러 없이 실행되는지만 확인 (로그 출력 검증은 별도 테스트)
-        finalize(ctx, total=1, failed_targets=[("https://youtu.be/x", err)], success_count=0, notify=False)
+        seen = []
+        monkeypatch.setattr(
+            fh.raw_log, "raw", lambda tag, ev, **k: seen.append(ev))
+
+        finalize(ctx, total=1, failed_targets=[("https://youtu.be/x", err)],
+                 success_count=0, notify=False)
+
+        fails = [e for e in seen if getattr(e, "status", "") == "FAIL"]
+        code_events = [e for e in fails if e.msg == ErrorCode.BOT_CHECK.value]
+        assert code_events, (
+            "finalizer가 code로 분기하지 않았다 — 문자열 파싱 7-way로 되돌아갔다: "
+            f"{[e.msg for e in fails]}"
+        )
+        assert code_events[0].detail == err.detail, (
+            "원문 detail이 F12로 가지 않았다 — cause 정규화가 원인을 삼켰다"
+        )
 
     def test_bot_check_precard_summary_three_part(self):
         """카드 스폰 전 규격 — '<상태>: <원인> - <팁>' 3박자."""

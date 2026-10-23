@@ -109,6 +109,17 @@ class TestFindOrphanMirrors:
         """현행 미러만 있으면 고아 0건 — 오탐이 없는지 확인."""
         mod = _load_sync_mirrors()
         monkeypatch.setattr(mod, "MIRRORS_DIR", tmp_path)
+        for name in mod.MIRROR_MODULES:
+            (tmp_path / mod.resolve_mirror_path(name).name).write_text("x")
+        (tmp_path / mod.BUNDLE_NAME).write_text("x")
+
+        orphans = mod.find_orphan_mirrors()
+
+        assert [p.name for p in orphans] == [], (
+            f"현행 미러를 고아로 오판했다 — 오탐 시 정상 미러가 삭제된다: {orphans}"
+        )
+
+
 class TestRealRepoHasNoOrphan:
     """실 저장소 상태 — CI에서 게이트로 작동하는지 실측."""
 
