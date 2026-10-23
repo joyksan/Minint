@@ -271,6 +271,13 @@ class Committer:
             except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
                 pass
             importlib.invalidate_caches()
+            # [F-04] path 갱신만으로는 이미 로드된 모듈이 옛 산출물을 계속
+            # 실행한다 — 같은 세션에서 갱신 결과가 반영되도록 캐시를 비운다.
+            # [ADR-018 아님] 위 계약은 *경로 진실*의 중복 금지다. 여기서는
+            # 경로를 묻지 않고 "캐시를 비우라"는 사실만 알린다.
+            from minint.infra.ytdlp import inprocess as ytdlp_inprocess
+
+            ytdlp_inprocess.reset_cache()
             self._emit(
                 "DEPS", "OK", "PY", f"overlay refreshed: {key}",
                 component_id="deps_PY", is_progress=False,

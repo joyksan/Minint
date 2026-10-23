@@ -403,6 +403,39 @@ class TestRefreshOverlayContract:
         )
         _sys.path[:] = before  # 전역 오염 방지
 
+    def test_overlay_refresh_drops_loaded_module_cache(self, tmp_path, monkeypatch):
+        """[F-04] 수급 후 **같은 세션**에서 새 산출물을 import해야 한다.
+
+        sys.path만 갱신하면 `sys.modules`와 in-process 모듈 캐시가 옛
+        `yt_dlp`를 계속 돌려준다 — 갱신이 끝나도 재시작 전까지 구버전이 실행된다.
+        """
+        import sys as _sys
+        import types
+
+        from minint.infra.provisioning.committer import Committer
+        from minint.infra.ytdlp import inprocess
+
+        pkg = tmp_path / "yt-dlp"
+        (pkg / "yt_dlp").mkdir(parents=True)
+        monkeypatch.setattr(
+            "minint.foundation.config.yt_dlp_package_dir", lambda: str(pkg)
+        )
+
+        stale = types.ModuleType("yt_dlp")
+        monkeypatch.setitem(_sys.modules, "yt_dlp", stale)
+        monkeypatch.setitem(_sys.modules, "yt_dlp.extractor", types.ModuleType("yt_dlp.extractor"))
+        monkeypatch.setattr(inprocess, "_MODULE", stale)
+        monkeypatch.setattr(inprocess, "_LOADED", True)
+
+        before = list(_sys.path)
+        Committer(tmp_path)._refresh_overlay()
+        _sys.path[:] = before  # 전역 오염 방지
+
+        assert inprocess._LOADED is False, "캐시 플래그가 살아 있다 — 재import가 일어나지 않는다"
+        assert inprocess._MODULE is None
+        assert "yt_dlp" not in _sys.modules, "sys.modules에 옛 모듈이 남아 재import가 막힌다"
+        assert "yt_dlp.extractor" not in _sys.modules, "하위 모듈도 함께 비워야 한다"
+
     def test_bootstrap_takes_no_arguments(self):
         """bootstrap() 시그니처는 인자 없다 — 호출부가 계약에 맞춰야 한다.
 

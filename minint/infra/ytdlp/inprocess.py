@@ -44,6 +44,7 @@ SSOT다. 실행 가능성은 "시도 후 실패"로 판정한다(`youtube_dl_cla
 from __future__ import annotations
 
 import importlib
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -164,10 +165,17 @@ def youtube_dl_class() -> Any:
 
 
 def reset_cache() -> None:
-    """모듈 캐시 초기화 — 테스트/자가치유 후 재시도용."""
+    """모듈 캐시 초기화 — 테스트/자가치유 후 재시도용.
+
+    [F-04] 플래그만 뒤집으면 `import_module`이 `sys.modules`의 옛 모듈을 그대로
+    돌려주므로 재수급 결과가 반영되지 않는다. 로드된 패키지와 하위 모듈을
+    함께 비워야 실제로 새 산출물이 import된다.
+    """
     global _LOADED, _MODULE
     _LOADED = False
     _MODULE = None
+    for name in [n for n in sys.modules if n == "yt_dlp" or n.startswith("yt_dlp.")]:
+        del sys.modules[name]
 
 
 # ── 실행 진입점 (앱 코드는 여기만 거친다) ──────────────────────────────
