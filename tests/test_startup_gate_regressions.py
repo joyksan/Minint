@@ -270,23 +270,22 @@ def test_pot_prewarm_not_started_twice(monkeypatch):
     assert ensure_calls == ["prewarm"], f"prewarm 중복 시작: {ensure_calls}"
 
 
-def test_check_done_gate_ignores_stale_entirely(monkeypatch):
-    """[Perf] 게이트는 stale과 무관하게 '검사 완료'=True로 보고한다.
+def test_check_done_defers_gate_when_stale(monkeypatch):
+    """[v4.0.0 Strict Serial Gateway] stale이 있으면 게이트를 열지 않는다.
 
-    [리뷰 지적 반영] stale은 더 이상 check_done으로 전달되지 않는다.
-    게이트(check_done)와 갱신 판단(stale_found)이 분리되었으므로,
-    check_done은 인자를 아예 쓰지 않는다.
+    check_done은 PyPI 대조 결과를 실어 오고, 갱신 대상이 있으면 수급 워커에
+    넘긴다. READY는 수급 종료(upgrade_done) 후에만 나간다.
     """
     fake = _CheckDoneFake()
-    # 이전 계약으로는 stale이 여기까지 들어왔다. 지금은 무시되어야 한다.
     fake._on_update_check_done([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
     assert fake._startup_coord.report_deps.call_count == 1
     ok_arg, msg_arg = fake._startup_coord.report_deps.call_args[0]
     assert ok_arg is True
     # stale 유무와 무관하게 동일 문구를 쓴다 (사용자에게 갱신 대기감을 주지 않는다)
     assert msg_arg == "deps ok"
-    # 게이트는 즉시 열려야 한다 — report_upgrade가 함께 발화된다
-    assert fake._startup_coord.report_upgrade.call_count == 1
+    # 수급이 시작되기 전 결론(READY)을 내지 않는다
+    assert fake._startup_coord.report_upgrade.call_count == 0
+    assert fake._stale_updates is True
 
 
 def test_stale_found_starts_upgrade_worker(monkeypatch):

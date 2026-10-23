@@ -21,6 +21,11 @@ _INTEGRITY_CHECK_DELAY_MS = 700
 _WATCHDOG_POLL_INTERVAL_MS = 1000
 
 
+def _real_stale(stale):
+    """수급이 실제로 필요한 stale 행만 — 'not installed'는 감사(FAIL)가 맡는다."""
+    return [s for s in (stale or ()) if s[2] and s[2] != "not installed"]
+
+
 class StartupCoordinator(QObject):
     """기동 시퀀스 게이트.
 
@@ -327,8 +332,9 @@ class StartupCoordinator(QObject):
             win, upgrade=False,
         )
         win.update_worker.check_done.connect(win._on_update_check_done)
-        # [Perf] 게이트는 check_done으로 즉시 열리고, PyPI 결과는 StaleFound 버스로 뒤따른다.
-        # Qt stale_found 직결은 D-ORPHAN/X-BUS-2에서 버스 구독으로 완전히 이관.
+        # [Strict Serial Gateway] check_done은 PyPI 대조까지 끝난 뒤 도착한다
+        # (stale 목록 동봉). Qt stale_found 직결은 X-BUS-2에서 버스로 이관됐고,
+        # 지금은 보조 경로다 — 중복 기동은 _stale_updates가 막는다.
         # [Followup-5] DEPS 검사 FAIL 목록 — 게이트 판정에 반영
         win.update_worker.deps_failed.connect(win._on_deps_failed)
         win.update_worker.start(QThread.Priority.LowPriority)
@@ -355,22 +361,29 @@ class StartupCoordinator(QObject):
         win.update_worker.upgrade_done.connect(win._on_upgrade_done)
         win.update_worker.start()
 
-    def start_repair_provisioning(self, win):
-        """Repair startup dependencies through the existing progress pipeline."""
-        win._stale_updates = False
+    def start_repair_provisioning(self, win, stale=()):
+        """Repair startup dependencies through the existing progress pipeline.
+
+        `stale`(갱신 대상)도 **같은 워커**에 넘긴다 — 수리와 갱신을 분리하면
+        한쪽이 끝난 순간 게이트가 열려 다른 쪽 수급 중에 READY가 나간다.
+        """
+        real_stale = _real_stale(stale)
+        win._stale_updates = bool(real_stale)
         win._retire_qthread(win.update_worker)
         win.update_worker = self.make_update_worker(
-            win, upgrade=True, stale_updates=[],
+            win, upgrade=True, stale_updates=real_stale,
             check_updates=win.cfg.get("auto_update_check", True),
         )
         win.update_worker.upgrade_done.connect(win._on_upgrade_done)
         win.update_worker.start()
 
-    def on_update_check_done(self, win, _stale_placeholder=None):
-        """로컬 deps 검사 완료 — READY 게이트를 즉시 연다.
+    def on_update_check_done(self, win, stale=None):
+        """검사 + 갱신 판정 완료 — 여기서 게이트의 **결론**이 정해진다.
 
-        [Perf] 게이트는 "검사를 끝냈는가"만 요구하므로 PyPI 조회 결과를 기다리지 않는다.
-        네트워크 조회는 UpdateWorker가 stale_found로 별도 발행한다.
+        [v4.0.0 Strict Serial Gateway — 2026-10-24]
+        `check_done`은 PyPI 대조 **뒤에** 도착한다(stale을 실어 온다). 따라서
+        이 시점에 "수급이 필요한가"를 알 수 있다. 필요한 경우 READY를 내지
+        않고 워커에 맡긴다 — READY는 수급 종료(`report_upgrade`) 후에만 열린다.
         """
         # [PLAN-20261005-DEPS-13 Task 2.1 / ADR-028]
         # heal 트리거는 판정 결과를 소비한다 — 재판정하지 않는다.
@@ -387,24 +400,23 @@ class StartupCoordinator(QObject):
             self.start_first_run_provisioning(win, )
             return
 
-        win._stale_updates = False
         win._retire_qthread(win.update_worker)
 
-        # [READY 승격 2026-10-01] deps 검사는 heal **이전**이다. 여기서 READY를
-        # 내면 "준비됐다"가 "복구 중"보다 앞서므로, 요약(근거)만 넘기고
-        # 결론은 StartupCoordinator가 deps+pot 신호를 모두 본 뒤 낸다.
+        real_stale = _real_stale(stale)
         env_summary = getattr(win.update_worker, "env_summary", "") or ""
         deps_failed = list(getattr(win, "_deps_failed", []))
-        repair_started = False
+
         if deps_failed:
             self.report_deps(
                 False, "deps fail: " + ", ".join(deps_failed),
                 summary=env_summary,
             )
-            # deps 실패 시: 수리 후 _on_upgrade_done에서 prewarm 시작
+            # deps 실패 시: 수리 후 _on_upgrade_done에서 prewarm 시작.
+            # 갱신 대상도 **같은 워커**가 처리한다 — 워커가 둘이면 게이트가
+            # 먼저 끝난 쪽에서 열려 수급 중 READY가 나간다.
             if win._dependency_orchestrator.begin_repair(State.DAMAGE):
-                repair_started = True
-                self.start_repair_provisioning(win, )
+                self.start_repair_provisioning(win, real_stale)
+                return
         else:
             self.report_deps(True, "deps ok", summary=env_summary)
             # deps 정상 시: 즉시 prewarm 시작 (수리 없음 → upgrade_done 없음)
@@ -415,20 +427,28 @@ class StartupCoordinator(QObject):
         # [F-02] 수리 착수 전에는 결론을 내지 않는다 — 종료는 수급 워커의
         # on_upgrade_done이 단독 보고한다. 여기서 FALSE를 내면 수리가 시작되기도
         # 전에 `update failed`가 TUI에 선발행된다 (허위 FAIL).
-        # 수리가 시작되지 못한 경우(락·이미 시도)에만 즉시 결론을 낸다.
-        if not repair_started:
-            self.report_upgrade(not deps_failed, "")  # 수리 필요 없으면 즉시 완료
+        if real_stale:
+            self.on_stale_found(win, real_stale)
+            return  # READY는 수급 종료 후에만 (Strict Serial Gateway)
+
+        # 갱신 대상 없음 = 최신·정합 확인 완료 → 게이트를 열어도 된다.
+        # (수리를 시작하지 못한 경우에도 이 줄이 유일한 종료 보고다.)
+        self.report_upgrade(not deps_failed, "")
 
     def on_stale_found(self, win, stale):
-        """PyPI 조회 완료 — 갱신 대상이 있으면 수급 워커를 시작한다.
+        """갱신 대상 확정 — 수급 워커를 시작한다 (이 기동에 1회).
 
-        게이트는 이미 열려 있다. 갱신은 사용자가 현재 작업에 방해받지 않도록
-        백그라운드로 진행되며, 진행률은 진행률 바로 표시된다.
+        [v4.0.0] 이 경로는 이제 **게이트를 열지 않는다**. READY는 워커의
+        upgrade_done → report_upgrade에서만 열린다.
         """
         from minint.foundation.diagnostics import log_emitter_service as log_emitter
 
-        real_stale = [s for s in (stale or []) if s[2] and s[2] != "not installed"]
+        real_stale = _real_stale(stale)
         if not real_stale:
+            return
+        # [F-01] 주 경로(check_done)와 보조 경로(StaleFound 버스)가 같은 사실을
+        # 두 번 전달한다 — 순서에 관계없이 워커는 하나만 띄운다.
+        if getattr(win, "_stale_updates", False):
             return
 
         for label, _, cur, latest in real_stale:
@@ -445,7 +465,7 @@ class StartupCoordinator(QObject):
         win.update_worker = self.make_update_worker(
             win,
             upgrade=True,
-            stale_updates=stale,
+            stale_updates=real_stale,
             channel=win.cfg.get("update_channel", "stable"),
             check_updates=win.cfg.get("auto_update_check", True),
         )
@@ -489,6 +509,9 @@ class StartupCoordinator(QObject):
         if ok and not win._pot_prewarm_started:
             win._pot_prewarm_started = True
             win._pot_manager.ensure_ready("prewarm")
+        # [Strict Serial Gateway] 수급이 끝났으므로 이 기동의 갱신 예약을 해제한다.
+        # (다음 검사에서 같은 stale을 다시 수급할 수 있게 — 락이 아니라 표식이다.)
+        win._stale_updates = False
         win.update_ui_state()
 
     def verify_payload_integrity(self, win):

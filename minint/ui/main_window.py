@@ -1610,8 +1610,8 @@ class MainWindow(QMainWindow):
     def _start_update_check(self):
         return self._startup_coord.start_update_check(self)
 
-    def _on_update_check_done(self, _stale_placeholder=None):
-        return self._startup_coord.on_update_check_done(self, _stale_placeholder=_stale_placeholder)
+    def _on_update_check_done(self, stale=None):
+        return self._startup_coord.on_update_check_done(self, stale)
 
     def _start_first_run_provisioning(self):
         return self._startup_coord.start_first_run_provisioning(self)

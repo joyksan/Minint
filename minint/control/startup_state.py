@@ -49,14 +49,22 @@ class StartupState:
     def can_emit_ready(self) -> bool:
         """READY 발산 조건 충족 여부.
 
-        [v3.12.7] upgrade_done 제거 — 업그레이드 여부는 READY 게이트와 무관.
-        deps 검사 완료 + POT prewarm 완료면 즉시 입력 잠금 해제.
-        업그레이드는 백그라운드에서 비동기 진행.
+        [v4.0.0 Strict Serial Gateway — 2026-10-24]
+        `upgrade_done`을 다시 게이트에 넣는다. v3.12.7은 "업그레이드는 READY와
+        무관"으로 분리했으나, 그 결과 갱신 대상이 있는 정상 기동에서
+        `environment ready`가 수급 진행 바보다 **먼저** 나갔다(F-01).
+        계약: **deps 정합 + 최신 버전 확인 + 수급 종료**가 모두 참일 때만 ready.
+
+        - 로컬 감사만 끝난 상태(deps_ok)로는 열리지 않는다.
+        - PyPI 조회 결과 갱신 대상이 없거나, 수급이 종료(성공/실패)되면
+          `report_upgrade`가 upgrade_done을 세운다.
+        - 실패는 deps_error_msg가 계속 막는다 (FAIL 잔류 정책).
         """
         with self._lock:
             return (
                 self.deps_ok
                 and self.pot_ready
+                and self.upgrade_done
                 and not self.ready_emitted
                 and not self.deps_error_msg  # [v3.8.1] deps 에러 있으면 READY 차단
             )

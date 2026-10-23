@@ -22,8 +22,13 @@ def coord():
 
 class TestReadyEmission:
     def test_ready_after_deps_and_pot(self, coord):
-        """deps 검사 완료 + POT prewarm 완료로 READY 개방 (upgrade 불필요)."""
+        """deps 정합 + POT prewarm + 수급 판정 종료로 READY 개방.
+
+        [v4.0.0 Strict Serial Gateway] upgrade_done(수급 종료·대상 없음 확인)이
+        게이트의 세 번째 입력이다 — 로컬 감사만으로는 열리지 않는다.
+        """
         coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
@@ -46,12 +51,14 @@ class TestReadyEmission:
 
     def test_ready_after_prewarm_staged(self, coord):
         coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
     def test_ready_after_pot_gate_ready_token(self, coord):
         # POTManager가 gate 완료 시 발행하는 "ready" 토큰으로 READY 개방
         coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
         assert coord._ready_emitted is True
 
@@ -484,6 +491,7 @@ class TestReadyElevationOwnership:
     def test_ready_waits_for_pot_signal(self, coord):
         """deps만 도착하고 heal(prewarm) 신호가 없으면 READY가 나오지 않는다."""
         coord.report_deps(True, "deps ok", summary="ffmpeg 7.1")
+        coord.report_upgrade(True, "")
         assert coord._ready_emitted is False, (
             "heal 신호 없이 READY가 났다 — deps 검사는 heal 이전이다"
         )
@@ -497,6 +505,8 @@ class TestReadyElevationOwnership:
         coord.report_pot(True, "staged")
         assert coord._ready_emitted is False
         coord.report_deps(True, "deps ok")
+        assert coord._ready_emitted is False, "수급 판정 전에 READY가 났다"
+        coord.report_upgrade(True, "")
         assert coord._ready_emitted is True
 
     def test_recheck_runs_in_worker(self, monkeypatch):
@@ -554,6 +564,7 @@ class TestReadyElevationOwnership:
 
         monkeypatch.setattr(infra_updater, "check_deps", _boom)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "staged", env_summary="ytdlp 2026.8 · ffmpeg 9.0.2")
         assert coord._ready_emitted is True
         assert coord._env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2"
@@ -571,6 +582,7 @@ class TestReadyElevationOwnership:
     def test_empty_recheck_keeps_previous_evidence(self, coord):
         """재검사 실패(빈 문자열)는 옛 근거를 **망가뜨리지 않는다**."""
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · node v22")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "staged", env_summary="")
         assert coord._env_summary == "ytdlp 2026.8 · node v22"
         assert coord._ready_emitted is True
@@ -588,6 +600,7 @@ class TestReadyElevationOwnership:
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "staged")
         assert captured == ["environment ready"], (
             f"READY 표기에 요약이 섞였다 (표기 회귀): {captured}"
@@ -654,6 +667,7 @@ class TestReadyElevationOwnership:
         seen = []
         coord._emit = lambda stage, status, msg, **kw: seen.append(kw)
         coord.report_deps(True, "deps ok")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "staged")
         assert any(kw.get("ready") for kw in seen), (
             "READY 이벤트가 LogEvent.ready 플래그를 세우지 않는다 (표기가 판정식이 됨)"
@@ -767,6 +781,7 @@ class TestDepsGateSemantics:
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append(msg)
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · ffmpeg not installed")
+        coord.report_upgrade(True, "")
         coord.report_pot(True, "staged")
         assert captured == ["environment ready"], f"정상 기동 합성 금지: {captured}"
 
@@ -806,3 +821,34 @@ class TestForceUnlockRemoved:
         assert captured == [("SYS", "READY", f"{verb} 4 components provisioned, ready")], (
             f"동사가 틀렸다: {captured}"
         )
+
+
+class TestStrictSerialGateway:
+    """[v4.0.0] "모든 의존성이 최신·정합일 때만 ready" — 게이트 3입력 계약.
+
+    deps 정합(로컬 감사)만으로는 열리지 않는다. 수급 판정(갱신 대조)이
+    끝나 수급할 것이 없거나 수급이 종료되어야 READY가 나간다.
+    """
+
+    def test_gate_stays_closed_until_provisioning_settles(self, coord):
+        coord.report_deps(True, "deps ok")
+        coord.report_pot(True, "staged")
+        assert coord._ready_emitted is False, "수급 판정 전에 READY가 나갔다"
+
+        coord.report_upgrade(True, "")
+        assert coord._ready_emitted is True
+
+    def test_update_failure_keeps_gate_closed(self, coord):
+        coord.report_deps(True, "deps ok")
+        coord.report_pot(True, "staged")
+        coord.report_upgrade(False, "update failed: ytdlp")
+        assert coord._ready_emitted is False
+        assert coord._state.deps_error_msg, "실패는 FAIL 잔류로 입력을 잠근다"
+
+    def test_settled_failure_reports_keep_gate_closed(self, coord):
+        """수리 실패 보고(ok=False)는 잠금을 유지한다 — 폴백 없음."""
+        coord.report_deps(False, "deps fail: ffmpeg")
+        coord.report_pot(True, "staged")
+        coord.report_upgrade(False, "heal failed: ffmpeg")
+        assert coord._ready_emitted is False
+        assert coord._state.deps_error_msg
