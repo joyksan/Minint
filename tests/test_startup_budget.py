@@ -119,3 +119,42 @@ class TestStartupBudget:
         assert worker.unknown_updates == ["ytdlp"], (
             "오프라인인데 unknown이 비었다 — '최신'으로 둔갑했다"
         )
+
+    def test_offline_worst_case_is_measured_not_inferred(self, monkeypatch, quiet_bus):
+        """[실측] 진짜 오프라인의 최악은 **소켓 타임아웃 1.5s**다.
+
+        종전 근거는 "join 상한이 2.0s니까 예산 안"이라는 추론이었다. 실제로
+        재보면 다르다 — 커널이 핸드셰이크만 받고 응답하지 않는 서버에 붙이면
+        소켓 타임아웃이 먼저 물고, join 상한(2.0s)은 DNS 행 방어로만 남는다.
+
+        실측(2026-10-24, 127.0.0.1 리스너 + accept 없음): 1,505~1,552ms.
+        예산 2.0s 대비 여유 0.45s — 상한이 아니라 측정이 근거여야 한다.
+        """
+        import socket
+
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)  # accept()하지 않는다 → 커널 백로그에 쌓이고 응답 없음
+        host, port = srv.getsockname()
+        monkeypatch.setattr(
+            updater_mod, "_PYPI_API",
+            f"http://{host}:{port}/pypi/{{pkg}}/json",
+        )
+        try:
+            worker = UpdateWorker()
+            t0 = time.perf_counter()
+            worker._do_check()
+            elapsed = time.perf_counter() - t0
+        finally:
+            srv.close()
+
+        assert elapsed < WARM_BUDGET_S, (
+            f"오프라인 기동 {elapsed:.2f}s — 예산 {WARM_BUDGET_S}s. "
+            "타임아웃이 늘었거나 재시도가 붙었다"
+        )
+        assert worker.unknown_updates == ["ytdlp"], (
+            "판정 불가를 '최신'으로 둔갑시켰다"
+        )
+        assert worker.stale_updates == [], (
+            "근거 없는 stale — 오프라인은 판정 실패가 아니다"
+        )
