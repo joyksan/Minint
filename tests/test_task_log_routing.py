@@ -107,6 +107,58 @@ class TestYtLoggerBridgeSlot:
         assert [e.msg for e in f12] == ["survives"]
 
 
+class TestLifecycleEmission:
+    """T-L4 — 시작/완료 표식이 전역과 카드 양쪽에 남는가."""
+
+    def test_seed_analysis_status_is_lifecycle_and_attributed(self):
+        from types import SimpleNamespace
+
+        from minint.control.analyze_coordinator import AnalyzeCoordinator
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+        captured = []
+        win = SimpleNamespace(
+            append_concise_log=lambda ev, *a, **k: captured.append(ev),
+            _platform_of_url=lambda *a, **k: "YT",
+            base_anim_url="",
+        )
+        AnalyzeCoordinator(win).seed_analysis_status(
+            "https://youtu.be/abcdefghijk", task_id="t7")
+        raw_log.flush(timeout=2)
+
+        ev = captured[0]
+        assert ev.task_id == "t7"
+        assert ev.lifecycle is True
+
+    def test_dl_start_is_lifecycle_and_attributed(self):
+        from types import SimpleNamespace
+
+        from minint.control.download_starter import DownloadStarter
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+
+        task_seen, f12 = [], []
+
+        def _t(tid, ev):
+            task_seen.append((tid, ev.msg, ev.lifecycle))
+
+        def _f(ev, is_status=False):
+            f12.append(ev)
+
+        raw_log.subscribe_task(_t)
+        raw_log.subscribe_full(_f)
+        try:
+            DownloadStarter(SimpleNamespace())._emit_dl_start(
+                SimpleNamespace(task_id="t9", platform="YT", title="T"))
+            raw_log.flush(timeout=2)
+        finally:
+            raw_log.unsubscribe_task(_t)
+            raw_log.unsubscribe_full(_f)
+
+        assert task_seen == [("t9", "download started · T", True)]
+        assert [e.task_id for e in f12] == ["t9"], (
+            "시작 표식이 전역 로그(F12)에서 사라졌다")
+
+
 class TestDispatchRouting:
     def setup_method(self):
         self.d = _RawDispatcher()

@@ -88,8 +88,35 @@ class DownloadStarter:
                         pass
                     win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
                     started_tasks.append(t)
+                    self._emit_dl_start(t)
             started_task = started_tasks[0] if started_tasks else None
         return started_task, started_tasks
+
+    def _emit_dl_start(self, task) -> None:
+        """[Per-task Log] 다운로드 시작 표식 — F12와 카드가 함께 받는 시작줄.
+
+        TUI에는 내지 않는다. 카드가 이미 DOWNLOADING을 말하고 있고,
+        HUD 줄 정책상 태스크별 시작줄은 소음이다.
+        """
+        try:
+            from minint.pipeline.progress_emitter_service import task_dl_slot
+
+            _ev = log_emitter.emit_dl(
+                status="RUN",
+                scope=str(getattr(task, "platform", "") or "-"),
+                msg=(
+                    "download started · "
+                    f"{getattr(task, 'title', '') or task.task_id}"
+                ),
+            )
+            _ev.task_id = task.task_id
+            _ev.lifecycle = True
+            raw_log.raw(
+                "dl", _ev, to_tui=False,
+                component_id=task_dl_slot(task.task_id),
+            )
+        except Exception:  # noqa: BLE001, S110 — 표식 실패가 기동을 막지 않음
+            pass
 
     def _reap_orphan_downloads(self, started_tasks) -> None:
         """고아 정리 (R-5a) — 이번 기동에 안 탄 DOWNLOADING은 죽은 워커분.

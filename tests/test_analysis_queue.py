@@ -117,7 +117,7 @@ def test_new_analysis_cuts_running_batch(qapp):
         try:
             from types import SimpleNamespace
 
-            def _fake_spawn(url, cfg, deep=False):
+            def _fake_spawn(url, cfg, deep=False, task_id=""):
                 win.ctrl.worker_analyze = SimpleNamespace(
                     isRunning=lambda: False)
                 win.ctrl._set_analyzing(True)
@@ -436,7 +436,7 @@ def test_reanalysis_after_cancel_keeps_boundary(qapp):
                        lambda self: None):
         win = main_module.MainWindow()
         try:
-            def _fake_spawn(url, cfg, deep=False):
+            def _fake_spawn(url, cfg, deep=False, task_id=""):
                 win.ctrl.worker_analyze = SimpleNamespace(
                     isRunning=lambda: False)
                 win.ctrl._set_analyzing(True)

@@ -513,6 +513,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
         is_error=fail_count > 0,
     )
     _concl.is_continuation = True
+    # [Per-task Log] 결론 = 이 태스크의 완료 표식. 진행물이라 F12가 원래
+    # 안 받지만, lifecycle은 예외로 전역에도 남긴다 — "끝났다"는 사실은
+    # 전역 로그의 몫이다. TUI 경로는 무접촉(is_progress 유지).
+    _concl.lifecycle = True
     # [B2] 클릭 원자 참조 — 치지직 `completed:` 줄 폐지로 여기로 이관.
     # 다운로드가 남긴 최종 경로가 있으면 결론줄 클릭이 파일을 연다.
     try:

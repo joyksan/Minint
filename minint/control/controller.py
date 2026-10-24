@@ -189,7 +189,7 @@ class MediaController(QObject):
             return False
         return path not in ("", "/feed/recommended")
 
-    def spawn_analyzer(self, url, cfg, deep=False) -> bool:
+    def spawn_analyzer(self, url, cfg, deep=False, task_id="") -> bool:
         """URL 분석 워커 생성 및 관리 (기존 분석 정상 종료 후 교체).
 
         [GATE-SPAWN] 입력 정문 — 전 스폰 경로가 여기로 수렴하므로
@@ -209,7 +209,7 @@ class MediaController(QObject):
         url = normalize_target_url(url)
         self._set_analyzing(True)
         with self._worker_ref_lock:
-            self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep)
+            self.worker_analyze = AnalyzeWorker(url, cfg, deep=deep, task_id=task_id)
         # [X-BUS-2] 워커 → EventBus 직결. Qt 릴레이 단계는 삭제되었다.
         self.worker_analyze.result_ready.connect(self._emit_bus_analyze_result)
         self.worker_analyze.error_occurred.connect(self._emit_bus_analyze_error)

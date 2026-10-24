@@ -88,7 +88,11 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         )
         self.win._arm_analysis_watchdog()
         self.win._analysis_seq += 1
-        self.win.ctrl.spawn_analyzer(url, self.win.cfg)
+        _tm = getattr(self.win, "task_manager", None)
+        self.win.ctrl.spawn_analyzer(
+            url, self.win.cfg,
+            task_id=_tm.task_id_for_url(url) if _tm is not None else "",
+        )
         self.win.update_ui_state()
 
     def _open_pick(self, data) -> None:

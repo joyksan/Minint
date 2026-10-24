@@ -165,7 +165,19 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         has_entries = bool(data.get("is_playlist") or data.get("entries"))
         return has_info or has_entries
 
-    def seed_analysis_status(self, url: str) -> None:
+    def _analysis_task_id(self) -> str:
+        """현재 분석 대상의 카드 ID — 없으면 "" (로그는 시스템으로 남는다)."""
+        win = self.win
+        tm = getattr(win, "task_manager", None)
+        url = getattr(win, "base_anim_url", "") or ""
+        if tm is None or not url:
+            return ""
+        try:
+            return tm.task_id_for_url(url)
+        except Exception:  # noqa: BLE001 — 조회 실패 시 미귀속
+            return ""
+
+    def seed_analysis_status(self, url: str, task_id: str = "") -> None:
         """분석 상태줄 시드 — analyzing... 1줄 (브랜드 홀더).
 
         큐 경계 개행 이후에 부른다. 성공·실패 마감줄이 이 슬롯을
@@ -182,6 +194,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             log_emitter.analysis_start_msg(kind),
         )
         _anal_ev.new_queue = True
+        # [Per-task Log] 분석 단계의 주인은 카드다 — 상세는 카드 로그로,
+        # 시작 표식(lifecycle)은 전역 로그에도 남는다.
+        _anal_ev.task_id = task_id or None
+        _anal_ev.lifecycle = True
         # [슬롯 씨드] enrich (n/N) 틱과 같은 슬롯 — 별개 줄이 아니라 제자리에서
         # 이어진다. 성공/실패/좀비 틱 가드가 이 슬롯 하나만 본다.
         _anal_ev.component_id = "analysis-progress"
@@ -267,6 +283,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                 # is_status=True — F12 기록용 플래그 유지. TUI 덮어쓰기는
                 # 카드 시드가 담당한다 (위 카드 단일화 주석).
                 msg=meta_msg, is_status=True, is_error=False,
+                # [Per-task Log] 결과 요약 = 이 태스크의 완료 표식.
+                task_id=self._analysis_task_id() or None,
+                lifecycle=True,
             ),
             to_tui=False,
         )
@@ -308,6 +327,8 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                     spans=tuple(summary_spans),
                     component_id=win._spec_component_id(),
                     is_error=False,
+                    # [Per-task Log] 스펙 상세 = 태스크 상세. 카드에만.
+                    task_id=self._analysis_task_id() or None,
                 ),
                 to_tui=False,
             )
@@ -473,9 +494,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # [해법] 큐는 **순수한 추가열**이다. URL을 입력하면 개행 하나를 넣고
         #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
         #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
-        self.seed_analysis_status(url)
         win._arm_analysis_watchdog()
         win._analysis_seq += 1
+        tasks = []
         # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
         if hasattr(win, "enqueue_urls_to_task_manager"):
             tasks = win.enqueue_urls_to_task_manager([url])
@@ -489,7 +510,11 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                         t.state = TaskState.ANALYZING
                     if hasattr(win, "task_manager"):
                         win.task_manager.task_state_changed.emit(t.task_id, TaskState.ANALYZING)
-        win.ctrl.spawn_analyzer(url, win.cfg)
+        # [Per-task Log] 방금 만든 카드의 분석 원문은 그 카드로 간다.
+        # 시작줄도 카드에 귀속시킨다 — 분석 단계 로그의 주인은 카드다.
+        _tid = tasks[0].task_id if tasks else ""
+        self.seed_analysis_status(url, task_id=_tid)
+        win.ctrl.spawn_analyzer(url, win.cfg, task_id=_tid)
         # [분석時 예열] YT면 POT 서버를 추출과 병렬로 깨운다 — PO 시점(~28초)
         # 안에 준비돼 1회차 폐기를 없앤다. ready/busy면 무손상 스킵, 실패해도
         # 분석은 계속 가고 봇체크→게이트 폴백이 받는다. 체인 무손상.
@@ -732,6 +757,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             "ANAL", "FAIL", platform_tag, err.precard_summary())
         _err_ev.is_continuation = True
         _err_ev.component_id = "analysis-error"
+        # [Per-task Log] 실패 요약 = 이 태스크의 완료 표식 — 전역에도 남는다.
+        _err_ev.task_id = self._analysis_task_id() or None
+        _err_ev.lifecycle = True
         # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다.
         try:
             clear = getattr(getattr(win, "console", None), "clear_status_line", None)

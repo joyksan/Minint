@@ -124,6 +124,26 @@ class TaskManager(QObject):
     def list_tasks(self) -> list[DownloadTask]:
         return list(self._tasks.values())
 
+    def task_id_for_url(self, url: str) -> str:
+        """URL로 살아 있는 태스크 ID 조회 — 재분석 경로의 로그 귀속용.
+
+        재분석은 카드가 이미 있는 경로다. 귀속을 못 찾으면 ""를 돌려주고
+        로그는 시스템 로그로 남는다 (로그를 잃는 것보다 낫다).
+        """
+        if not url:
+            return ""
+        try:
+            from minint.core.url_normalizer import same_target
+
+            for t in self.list_tasks():
+                if not t.url:
+                    continue
+                if t.url == url or same_target(t.url, url):
+                    return t.task_id
+        except Exception:  # noqa: BLE001 — 조회 실패 시 미귀속
+            return ""
+        return ""
+
     # ── 배치 그룹 ─────────────────────────────────────────────
     def create_batch(
         self,

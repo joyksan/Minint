@@ -67,8 +67,8 @@ class _ActivityBridge(YtLoggerBridge):
     하트비트 실패가 추출을 막지 않는다.
     """
 
-    def __init__(self, emit_activity):
-        super().__init__()
+    def __init__(self, emit_activity, slot_fn=None):
+        super().__init__(slot_fn=slot_fn)
         self._emit_activity = emit_activity
 
     def _flush_carriage(self, msg, level):
@@ -107,15 +107,26 @@ class AnalyzeWorker(QThread):
     heal_started = Signal(str)  # component
     heal_finished = Signal()
 
-    def __init__(self, target_url, cfg, deep=False):
+    def __init__(self, target_url, cfg, deep=False, task_id=""):
         super().__init__()
         self.target_url = normalize_target_url(target_url)
         self.cfg = copy.deepcopy(cfg) if isinstance(cfg, dict) else cfg
         self.deep = bool(deep)  # True → 매니페스트 열거 포함(포맷 직접 고르기). False → 경량(기본)
+        # [Per-task Log] 이 분석이 어느 카드의 것인가 — 원문은 카드 로그로.
+        # 분석 결과(성공/실패) 요약줄은 coordinator가 전역에 남긴다.
+        self.task_id = str(task_id or "")
         # [추출 하트비트] 본 추출 브리지만 activity 겸용 — probe 스레드용(505행)
         # 브리지는 wall-box 30초 + 완료 틱으로 충분해 손대지 않는다.
-        self.logger = _ActivityBridge(self.activity.emit)
+        self.logger = _ActivityBridge(self.activity.emit, slot_fn=self._log_slot)
         self._dependency_orchestrator = DependencyOrchestrator()
+
+    def _log_slot(self):
+        """추출 원문의 귀속 슬롯 — 태스크 미지정이면 시스템 로그."""
+        if not self.task_id:
+            return None
+        from minint.pipeline.progress_emitter_service import task_dl_slot
+
+        return task_dl_slot(self.task_id)
 
     # [순정 위임] yt-dlp 순정 클라이언트 로테이션 완전 위임 (web_embedded → tv_downgraded → web_safari → mweb → tv...)
     # 앱 레벨 수동 로테이션 제거 — 단일 auto 호출로 순정이 알아서 최적 클라 선택 + EJS 솔버 작동
@@ -271,6 +282,7 @@ class AnalyzeWorker(QThread):
                 "noplaylist": False, "socket_timeout": 30}
         _apply_cookie_opts(opts, self.cfg)
         _apply_light_analysis_opts(opts)
+        opts["logger"] = YtLoggerBridge(slot_fn=self._log_slot)
         info = self._probe_one(url, opts)
         return [
             {"title": v.get("title"),
@@ -296,6 +308,7 @@ class AnalyzeWorker(QThread):
                     "no_warnings": True, "retries": 1,
                     "extractor_retries": 1}
             _apply_cookie_opts(opts, self.cfg)
+            opts["logger"] = YtLoggerBridge(slot_fn=self._log_slot)
             info = self._probe_one(url, opts)
             dur = (info or {}).get("duration")
             if isinstance(dur, (int, float)):

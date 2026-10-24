@@ -101,7 +101,11 @@ class AnalysisAuxMixin:
         if not self.preflight_deps_check():
             return
         win._analysis_seq += 1
-        win.ctrl.spawn_analyzer(url, win.cfg)
+        _tm = getattr(win, "task_manager", None)
+        win.ctrl.spawn_analyzer(
+            url, win.cfg,
+            task_id=_tm.task_id_for_url(url) if _tm is not None else "",
+        )
         win.update_ui_state()
 
 
