@@ -3,21 +3,11 @@
     여기 있는 메서드는 판단하지 않는다. 몸통은 PickController /
     DownloadCoordinator / AnalyzeCoordinator에 있고, 이 층은 호출 경로만
     유지한다. 계약면이므로 삭제가 아니라 이동이다(호출부 84곳 무접촉).
-
-    [분할 근거] main_window.py 2,324줄 → 1,000줄 미만. 순수 이동이며
-    동작 변경은 없다. MainWindow가 이 믹신을 상속해 메서드 해석 순서만
-    바뀐다 — 호출부는 여전히 `win.<method>()`다.
 """
 from __future__ import annotations
 
 from minint.control.controller import _is_valid_url
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
-
-try:
-    import winsound
-except ImportError:
-    winsound = None
-
 
 
 class MainWindowPickDelegatesMixin:

@@ -1,3 +1,9 @@
+"""메인 윈도우 조립 지점 — 동작은 6개 믹신이, 이 파일은 배선만 진다.
+
+[분할 근거] 2,324줄 → 1,000줄 미만. 순수 이동이며 동작 변경은 없다.
+MainWindow가 믹신을 상속해 메서드 해석 순서만 바뀐다 — 호출부는 여전히
+`win.<method>()`다. 새 메서드는 도메인에 맞는 믹신에 넣는다.
+"""
 import os
 import sys
 from collections import deque
@@ -43,16 +49,16 @@ from minint.infra.watchdog import (
     LivenessWatchdog,
 )
 from minint.ui import log_console, theme
+from minint.ui.card_view import MainWindowCardsMixin
 from minint.ui.components import ActionBarWidget
 from minint.ui.enrich_controller import EnrichController
+from minint.ui.input_surface import MainWindowInputMixin
+from minint.ui.key_routing import MainWindowKeysMixin
 from minint.ui.log_journal import LogJournal
-from minint.ui.mw_cards import MainWindowCardsMixin
-from minint.ui.mw_input import MainWindowInputMixin
-from minint.ui.mw_keys import MainWindowKeysMixin
-from minint.ui.mw_lifecycle import MainWindowLifecycleMixin, _mark_session_begin
-from minint.ui.mw_logs import MainWindowLogsMixin, _GuiLogBridge
-from minint.ui.mw_pick_delegates import MainWindowPickDelegatesMixin
+from minint.ui.log_windows import MainWindowLogsMixin, _GuiLogBridge
 from minint.ui.pick_controller import PickController
+from minint.ui.pick_delegates import MainWindowPickDelegatesMixin
+from minint.ui.window_lifecycle import MainWindowLifecycleMixin, _mark_session_begin
 
 try:
     import winsound
@@ -68,10 +74,6 @@ def qt_message_handler(mode, context, message):
 
 qInstallMessageHandler(qt_message_handler)
 
-# [URL 인식 디바운스] 키 입력(타이핑) 침묵 기준 지연 — "타이핑 끝남"은 미래 입력
-# 부재를 감지해야만 알 수 있어 키 입력 경로에선 구조상 필수다.
-# [벌크 입력 공출화] 붙여넣기·드래그&드롭·TXT 로드는 통째로 들어오므로 즉시 분석.
-# 0ms 대신 150ms를 두는 건 프로그램적 다중 setText가 한 프레임에 겹칠 때의 점화 병합용.
 # [Followup-4] 폴백 유예 — GUI 블록 등으로 15초 폴백이 체인보다 먼저 만기한 경우
 # 1회 유예 후 재판정한다(위양성 폴백 차단).
 _FALLBACK_GRACE_MS = int(FALLBACK_GRACE_SEC * 1000)

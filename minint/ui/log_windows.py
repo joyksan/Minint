@@ -1,9 +1,4 @@
-"""로그 표면 — TUI 미러·F12 창·카드별 로그 창.
-
-    [분할 근거] main_window.py 2,324줄 → 1,000줄 미만. 순수 이동이며
-    동작 변경은 없다. MainWindow가 이 믹신을 상속해 메서드 해석 순서만
-    바뀐다 — 호출부는 여전히 `win.<method>()`다.
-"""
+"""로그 표면 — TUI 미러·F12 창·카드별 로그 창."""
 from __future__ import annotations
 
 from PySide6.QtCore import (
@@ -20,12 +15,6 @@ from minint.infra.os_platform import reveal_in_file_manager as _open_windows_exp
 from minint.ui.dialogs import (
     VerboseLogWindow,
 )
-
-try:
-    import winsound
-except ImportError:
-    winsound = None
-
 
 
 class MainWindowLogsMixin:

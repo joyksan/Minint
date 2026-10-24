@@ -5,7 +5,7 @@ import types
 
 def test_session_begin_marks_both_channels(monkeypatch):
     """기동 시작이 파일 경계 + F12 추적에 남는다."""
-    import minint.ui.mw_lifecycle as mw
+    import minint.ui.window_lifecycle as mw
 
     hist, raw = [], []
     monkeypatch.setattr(
@@ -26,7 +26,7 @@ def test_session_begin_marks_both_channels(monkeypatch):
 def test_shutdown_cleanup_failure_reaches_f12(monkeypatch):
     """종료 정리 실패가 파일 + F12에 남는다."""
     import minint.ui.main_window as main_mod
-    import minint.ui.mw_lifecycle as mw
+    import minint.ui.window_lifecycle as mw
 
     hist, raw = [], []
     monkeypatch.setattr(

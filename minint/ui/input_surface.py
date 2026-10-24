@@ -1,9 +1,4 @@
-"""입력 표면 — URL 변경·붙여넣기·드롭·TXT 로드·폴더 선택.
-
-    [분할 근거] main_window.py 2,324줄 → 1,000줄 미만. 순수 이동이며
-    동작 변경은 없다. MainWindow가 이 믹신을 상속해 메서드 해석 순서만
-    바뀐다 — 호출부는 여전히 `win.<method>()`다.
-"""
+"""입력 표면 — URL 변경·붙여넣기·드롭·TXT 로드·폴더 선택."""
 from __future__ import annotations
 
 import os
@@ -22,12 +17,6 @@ from minint.ui import theme
 from minint.ui.dialogs import (
     SettingsDialog,
 )
-
-try:
-    import winsound
-except ImportError:
-    winsound = None
-
 
 
 class MainWindowInputMixin:

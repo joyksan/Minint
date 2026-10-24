@@ -1,19 +1,8 @@
-"""태스크 카드 조판·클릭·호버·버스 구독 — 카드가 곧 뷰다.
-
-    [분할 근거] main_window.py 2,324줄 → 1,000줄 미만. 순수 이동이며
-    동작 변경은 없다. MainWindow가 이 믹신을 상속해 메서드 해석 순서만
-    바뀐다 — 호출부는 여전히 `win.<method>()`다.
-"""
+"""태스크 카드 조판·클릭·호버·버스 구독 — 카드가 곧 뷰다."""
 from __future__ import annotations
 
 from minint.core.task_model import TaskState
 from minint.ui.enrich_controller import _stale_enrich_rows
-
-try:
-    import winsound
-except ImportError:
-    winsound = None
-
 
 
 class MainWindowCardsMixin:

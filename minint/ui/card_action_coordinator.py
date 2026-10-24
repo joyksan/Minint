@@ -204,7 +204,7 @@ def pick_txt_from_path(win: Any, path) -> None:
     from minint.foundation.diagnostics import log_emitter_service as log_emitter
     from minint.foundation.diagnostics import raw_log_handler as raw_log
     from minint.foundation.diagnostics.log_event import LogEvent
-    from minint.ui.mw_input import _txt_pseudo_entries
+    from minint.ui.input_surface import _txt_pseudo_entries
     try:
         with open(path, "r", encoding="utf-8") as f:
             lines = [raw.strip() for raw in f if raw.strip() and not raw.strip().startswith("#")]

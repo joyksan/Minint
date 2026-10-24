@@ -1,9 +1,4 @@
-"""키 입력 라우팅 — ESC·F12·pick 내비게이션 가로채기.
-
-    [분할 근거] main_window.py 2,324줄 → 1,000줄 미만. 순수 이동이며
-    동작 변경은 없다. MainWindow가 이 믹신을 상속해 메서드 해석 순서만
-    바뀐다 — 호출부는 여전히 `win.<method>()`다.
-"""
+"""키 입력 라우팅 — ESC·F12·pick 내비게이션 가로채기."""
 from __future__ import annotations
 
 from PySide6.QtCore import (
@@ -13,13 +8,6 @@ from PySide6.QtCore import (
 
 from minint.control.gate_state import AppState
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
-
-try:
-    import winsound
-except ImportError:
-    winsound = None
-
-
 
 # [pick 전역 가로채기] 표 표시 중 내비게이션 키 집합 — 포커스 위치 무관.
 _PICK_NAV_KEYS = frozenset({
