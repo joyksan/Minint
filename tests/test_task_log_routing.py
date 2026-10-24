@@ -57,6 +57,56 @@ class TestSlotDerivation:
         assert ("explicit", "explicit") in seen
 
 
+class TestYtLoggerBridgeSlot:
+    """yt-dlp 원문의 귀속 — 슬롯이 있으면 카드로, 없으면 시스템 로그로."""
+
+    def test_ytdlp_line_attributed_to_task(self):
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+
+        f12, task = [], []
+
+        def _f(ev, is_status=False):
+            f12.append(ev)
+
+        def _t(tid, ev):
+            task.append((tid, ev.msg))
+
+        raw_log.subscribe_full(_f)
+        raw_log.subscribe_task(_t)
+        try:
+            YtLoggerBridge(slot_fn=lambda: "dl_task_t1").info(
+                "[youtube] Extracting URL: x")
+            YtLoggerBridge().info("system line")
+            raw_log.flush(timeout=2)
+        finally:
+            raw_log.unsubscribe_full(_f)
+            raw_log.unsubscribe_task(_t)
+
+        assert ("t1", "[youtube] Extracting URL: x") in task
+        assert [e.msg for e in f12] == ["system line"]
+
+    def test_slot_fn_failure_degrades_to_system_log(self):
+        from minint.foundation.diagnostics import raw_log_handler as raw_log
+        from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
+
+        f12 = []
+
+        def _f(ev, is_status=False):
+            f12.append(ev)
+
+        def _boom():
+            raise RuntimeError("no ctx")
+
+        raw_log.subscribe_full(_f)
+        try:
+            YtLoggerBridge(slot_fn=_boom).info("survives")
+            raw_log.flush(timeout=2)
+        finally:
+            raw_log.unsubscribe_full(_f)
+        assert [e.msg for e in f12] == ["survives"]
+
+
 class TestDispatchRouting:
     def setup_method(self):
         self.d = _RawDispatcher()

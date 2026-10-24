@@ -87,9 +87,23 @@ class YtLoggerBridge:
 
     _MAX_CARRIAGE_CHARS = 4096
 
-    def __init__(self) -> None:
+    def __init__(self, slot_fn=None) -> None:
         self._lock = threading.Lock()
         self._carriage_buffer = ""
+        # [Per-task Log] 현재 귀속 슬롯을 묻는 콜백 — None이면 시스템 로그.
+        # 슬롯을 여기서 계산하지 않는 이유: 배치 멤버는 진행에 따라 슬롯이
+        # 바뀐다(`dl_slot(ctx)`의 member_map). 브리지는 "누구 것인가"를
+        # 소유하지 않고 매 줄 발행 시점에 묻기만 한다.
+        self._slot_fn = slot_fn
+
+    def _current_slot(self):
+        """지금 이 줄의 귀속 슬롯 — 판정 실패는 시스템 로그로 강등."""
+        if self._slot_fn is None:
+            return None
+        try:
+            return self._slot_fn()
+        except Exception:  # noqa: BLE001 — 귀속 실패가 로그를 잃게 하지 않는다
+            return None
 
     @staticmethod
     def _is_progress(msg: str) -> bool:
@@ -205,6 +219,9 @@ class YtLoggerBridge:
             "ytdlp",
             _ev,
             to_tui=False,
+            # [Per-task Log] yt-dlp 원문은 그 태스크의 상세다 — F12가 아니라
+            # 카드 로그로. 파일 히스토리에는 전량 남는다 (사후 grep).
+            component_id=self._current_slot(),
             is_progress=bool(_PROGRESS_TICK_RE.search(clean_msg)),
         )
         # [ADR-018] `_MERGE_TEXT`로 병합을 추론하지 않는다.

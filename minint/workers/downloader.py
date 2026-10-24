@@ -144,7 +144,9 @@ class DownloadWorker(QThread):
         self._tick_file = None
         self._tick_last = 0
         self.live_partially_saved = False
-        self.logger = YtLoggerBridge()  # [v3.3.0] 버스 직행 — 시그널 인자 폐기
+        self.logger = YtLoggerBridge(
+            slot_fn=self._log_slot
+        )  # [v3.3.0] 버스 직행 — 시그널 인자 폐기
         self.total_count = len(targets)
         self.current_idx = 1
         self.current_url = None
@@ -282,6 +284,29 @@ class DownloadWorker(QThread):
             raw_log.raw("dl", ev, to_tui=True)
         except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
             pass
+
+    def _log_slot(self):
+        """yt-dlp 원문의 귀속 슬롯 — ctx 이전(추출 단계)에는 ID로 직접 조립.
+
+        여기서 None을 돌려주면 플레이리스트 추출 원문이 전부 F12(시스템
+        로그)로 샌다. 추출도 그 태스크의 작업이므로 귀속시킨다.
+        """
+        _ctx = getattr(self, "_ctx", None)
+        if _ctx is not None:
+            return _pe.dl_slot(_ctx)
+        tid = str(
+            getattr(self, "_task_id", "")
+            or (self.cfg.get("task_id") if isinstance(self.cfg, dict) else "")
+            or ""
+        )
+        if tid:
+            return _pe.task_dl_slot(tid)
+        bid = str(
+            getattr(self, "_batch_id", "")
+            or (self.cfg.get("batch_id") if isinstance(self.cfg, dict) else "")
+            or ""
+        )
+        return _pe.batch_progress_slot(bid) if bid else None
 
     def run(self):
         """DownloadWorker 메인 스레드 — 세션 종료 통지는 반드시 정확히 한 번."""
