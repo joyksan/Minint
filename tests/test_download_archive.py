@@ -79,3 +79,32 @@ def test_clear_finished_removes_only_finished(tmp_path, monkeypatch):
     finally:
         mod._default.close()
         mod._default = None
+
+
+def test_no_prune_past_200(tmp_path):
+    """[P-6p 회귀] 완료 목록은 표시 상한과 무관하다 — 200에서 잘리면 안 된다.
+
+    LRU eviction이 들어오면 오래된 완료가 사라지고 같은 영상을 다시 받는다.
+    실패 모드가 "조용한 재다운로드"라 눈으로는 안 보인다.
+    """
+    a = DownloadArchive(tmp_path / "archive.db")
+    try:
+        ids = [f"vid{i:08d}" for i in range(250)]
+        for vid in ids:
+            a.record(f"https://youtu.be/{vid}")
+        assert len(a) == 250
+        # 가장 오래된 항목이 살아 있어야 한다.
+        assert a.check(f"https://youtu.be/{ids[0]}") is True
+        # 중복 기록은 늘리지 않는다.
+        a.record(f"https://www.youtube.com/watch?v={ids[0]}")
+        assert len(a) == 250
+        # 디스크에도 그대로 (재기동 후에도 250).
+        a.close()
+        b = DownloadArchive(tmp_path / "archive.db")
+        try:
+            assert len(b) == 250
+            assert b.check(f"https://youtu.be/{ids[-1]}") is True
+        finally:
+            b.close()
+    finally:
+        a.close()
