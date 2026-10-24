@@ -439,8 +439,9 @@ def _act_copy(win, task, task_id) -> None:
 
 
 def _act_log(win, task, task_id) -> None:
+    """카드 log — 그 태스크의 상세 로그 (통합 F12가 아니다)."""
     try:
-        win.toggle_verbose_log()
+        win.open_task_log(task_id, getattr(task, "title", "") or "")
     except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
         pass
 
@@ -749,8 +750,13 @@ def _bact_folder_play(win, tm, batch, batch_id) -> None:
 
 
 def _bact_log(win, tm, batch, batch_id) -> None:
+    """배치 log — 배치 이벤트 + 멤버 로그를 순서대로."""
     try:
-        win.toggle_verbose_log()
+        win.open_batch_log(
+            batch_id,
+            getattr(batch, "title", "") or "",
+            member_ids=list(getattr(batch, "member_ids", []) or []),
+        )
     except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
         pass
 

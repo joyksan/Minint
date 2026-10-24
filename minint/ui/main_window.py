@@ -127,6 +127,7 @@ class _GuiLogBridge(QObject):
 
     tui_signal = Signal(object, bool, bool)   # (event, is_status, is_error)
     full_signal = Signal(object, bool)        # (event, is_status)
+    task_signal = Signal(str, object)         # (task_id, event) — 카드별 상세
 
 
 def _format_total_duration(total_secs) -> str:
@@ -582,6 +583,7 @@ class MainWindow(QMainWindow):
                 self.settings_dlg.close()
             if getattr(self, "verbose_win", None) is not None:
                 self.verbose_win.close()
+            self._close_task_log()
             self.ctrl.shutdown(1000)
             if self.ctrl.worker_dl is not None and self.ctrl.worker_dl.isRunning():
                 raw_log.raw(
@@ -851,13 +853,20 @@ class MainWindow(QMainWindow):
         self._full_log_buf: deque[str] = deque(maxlen=4096)
         self._full_log_win_n = 0
         self._last_status_line = ""
+        # [Per-task Log] 카드별 상세 — 메모리 전용, 카드 수명과 함께 소멸.
+        from minint.ui.task_log_store import TaskLogStore
+
+        self.task_logs = TaskLogStore()
+        self._task_log_win = None  # (task_id, VerboseLogWindow)
 
         self._gui_bridge = _GuiLogBridge(self)
         self._gui_bridge.tui_signal.connect(self._render_concise, Qt.ConnectionType.QueuedConnection)
         self._gui_bridge.full_signal.connect(self._mirror_event_full, Qt.ConnectionType.QueuedConnection)
+        self._gui_bridge.task_signal.connect(self._on_task_event, Qt.ConnectionType.QueuedConnection)
 
         raw_log.subscribe_concise(self._gui_bridge.tui_signal.emit)
         raw_log.subscribe_full(self._gui_bridge.full_signal.emit)
+        raw_log.subscribe_task(self._gui_bridge.task_signal.emit)
         self.update_ui_state()
 
     # ── [v4.0.0 TaskManager 백엔드 연동] ────────────────
@@ -1187,6 +1196,7 @@ class MainWindow(QMainWindow):
                 if _bridge is not None:
                     _raw.unsubscribe_concise(_bridge.tui_signal.emit)
                     _raw.unsubscribe_full(_bridge.full_signal.emit)
+                    _raw.unsubscribe_task(_bridge.task_signal.emit)
             except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
                 pass
         except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
@@ -1774,6 +1784,81 @@ class MainWindow(QMainWindow):
             raw_log.raw("ui", msg, to_tui=True)
         else:
             raw_log.raw("ui", msg, is_status=is_status, is_error=is_error, to_tui=True)
+
+    def _on_task_event(self, task_id, event):
+        """카드별 상세 로그 적재 + 열려 있는 카드 창 라이브 갱신."""
+        from minint.ui import log_mirror as _lm
+
+        try:
+            line = _lm.stamp_lines(_lm.build_full_line(event))
+        except Exception:  # noqa: BLE001 — 조판 실패가 적재를 막지 않음
+            return
+        self.task_logs.record(task_id, line)
+        opened = getattr(self, "_task_log_win", None)
+        if opened is not None and opened[0] == task_id:
+            try:
+                opened[1].append(line)
+            except (AttributeError, RuntimeError):
+                self._task_log_win = None
+
+    def _close_task_log(self):
+        opened = getattr(self, "_task_log_win", None)
+        if opened is not None:
+            try:
+                opened[1].close()
+            except RuntimeError:
+                pass
+            self._task_log_win = None
+
+    def open_task_log(self, task_id: str, title: str = "") -> None:
+        """카드 log — 그 태스크의 상세만. F12와 같은 창을 재사용한다."""
+        if not task_id:
+            return
+        self._close_task_log()
+        win = VerboseLogWindow(self, title=f"Task Log — {title or task_id}")
+        lines = self.task_logs.lines(task_id)
+        win.set_content("\n".join(lines) if lines else "(no log yet)")
+        self._task_log_win = (task_id, win)
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    def open_batch_log(self, batch_id: str, title: str = "",
+                       member_ids: list | None = None) -> None:
+        """배치 log — 배치 이벤트 + 멤버 로그를 순서대로 이어 붙인다.
+
+        배치 자체 이벤트만 보여주면 yt-dlp 원문이 전부 사라져 빈 창이 된다.
+        """
+        if not batch_id:
+            return
+        key = f"batch:{batch_id}"
+        blocks: list[str] = []
+        head = self.task_logs.lines(key)
+        if head:
+            blocks.append("─── analysis ───")
+            blocks.extend(head)
+        tasks = self.task_manager.list_tasks() if hasattr(self, "task_manager") else []
+        order = list(member_ids or [])
+        if order:
+            by_id = {t.task_id: t for t in tasks}
+            ordered = [by_id[i] for i in order if i in by_id]
+        else:
+            ordered = [t for t in tasks if getattr(t, "batch_id", "") == batch_id]
+        for idx, task in enumerate(ordered, 1):
+            lines = self.task_logs.lines(task.task_id)
+            if not lines:
+                continue
+            blocks.append(f"─── [{idx}/{len(ordered)}] {task.title or task.task_id} ───")
+            blocks.extend(lines)
+        if not blocks:
+            blocks.append("(no log yet)")
+        self._close_task_log()
+        win = VerboseLogWindow(self, title=f"Batch Log — {title or batch_id}")
+        win.set_content("\n".join(blocks))
+        self._task_log_win = (key, win)
+        win.show()
+        win.raise_()
+        win.activateWindow()
 
     def toggle_verbose_log(self):
         """F12 상세 로그 창 토글 — 정돈된 버퍼만 표시."""

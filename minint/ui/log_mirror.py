@@ -134,31 +134,61 @@ def render_concise(self, event, is_status=False, is_error=False):
         self.console.append(line, is_status, is_error, no_wrap=no_wrap)
 
 
+def build_full_line(event) -> str:
+    """LogEvent → F12/카드 로그 공용 본문 문자열 (어휘 토큰 + 인덴트 + detail).
+
+    두 채널이 **같은 단어로 grep**되도록 조판을 한 곳에 둔다.
+    타임스탬프는 붙이지 않는다 — 호출자가 `stamp_lines`로 붙인다.
+    """
+    if not isinstance(event, LogEvent):
+        return str(event)
+    body = event.msg if event.msg else ""
+    detail = (getattr(event, "detail", "") or "").strip()
+
+    prefix = log_emitter.f12_token(event)
+    # tag 폭(5+1+5+1+9 = 21자) + 구분 공백(3자) = 24자 인덴트.
+    # mirror_full_log의 타임스탬프 공백(11자)과 결합해 1행 본문 열에 정렬한다.
+    prefix_indent = " " * (len(prefix) + 3)
+
+    body_lines = str(body).split("\n")
+    lines = [body_lines[0]]
+    for bl in body_lines[1:]:
+        lines.append(f"{prefix_indent}{bl}")
+
+    if detail and detail not in str(body):
+        for dl in detail.split("\n"):
+            lines.append(f"{prefix_indent}{dl}")
+
+    line = "\n".join(lines)
+    return f"{prefix}   {line}" if line else prefix
+
+
+def stamp_lines(line) -> str:
+    """줄(들)에 `[HH:MM:SS]` 스탬프 — F12/카드 공용.
+
+    이미 스탬프된 줄은 그대로 둔다. 서브라인은 11자 공백으로 정렬한다.
+    """
+    import time
+
+    ts = time.strftime("%H:%M:%S")
+    raw_lines = str(line).split("\n")
+    if not raw_lines:
+        return f"[{ts}]"
+    first = raw_lines[0]
+    if first.startswith("[") and len(first) >= 10 and first[9] == "]":
+        out = [first]
+    else:
+        out = [f"[{ts}] {first}" if first else f"[{ts}]"]
+    ts_indent = " " * 11
+    for sub in raw_lines[1:]:
+        out.append(f"{ts_indent}{sub}")
+    return "\n".join(out)
+
+
 def mirror_event_full(self, event, is_status=False):
     # F12는 어휘 토큰을 전주한다 — 파일 로그와 동일 함수.
     if isinstance(event, LogEvent):
-        body = event.msg if event.msg else ""
-        detail = (getattr(event, "detail", "") or "").strip()
-
-        prefix = log_emitter.f12_token(event)
-        # tag 폭(5+1+5+1+9 = 21자) + 구분 공백(3자) = 24자 인덴트.
-        # mirror_full_log의 타임스탬프 공백(11자)과 결합해 1행 본문 열에 정렬한다.
-        prefix_indent = " " * (len(prefix) + 3)
-
-        body_lines = str(body).split("\n")
-        lines = [body_lines[0]]
-        for bl in body_lines[1:]:
-            lines.append(f"{prefix_indent}{bl}")
-
-        if detail and detail not in str(body):
-            for dl in detail.split("\n"):
-                lines.append(f"{prefix_indent}{dl}")
-
-        line = "\n".join(lines)
-        if line:
-            line = f"{prefix}   {line}"
-        else:
-            line = prefix
+        line = build_full_line(event)
         self._last_full_event = event
         component_id = getattr(event, "component_id", None)
         is_progress = bool(getattr(event, "is_progress", False))
@@ -179,35 +209,25 @@ def mirror_event_full(self, event, is_status=False):
 def mirror_full_log(self, line, is_status=False, component_id: str | None = None,
                     stamped: bool | None = None):
     """F12 버퍼 적재 + 다이얼로그 제자리 갱신 — 진행 틱은 스냅샷 치환, 전량 보존은 history/ring 담당."""
-    import time
     from collections import deque
 
     msg = str(line)
     if len(msg) > 4096:
         msg = msg[:4096] + "…"
-    ts = time.strftime("%H:%M:%S")
-    raw_lines = msg.split("\n")
-    if raw_lines:
-        first = raw_lines[0]
-        # [B8/A-F7] 스탬프済 여부는 호출자가 플래그로 선언한다.
-        # event 경로(mirror_event_full)는 미스탬프 확정이므로 False를 넘긴다.
-        # None(직접 문자열 호출·레거시 대역)은 기존 판정으로 폴백한다.
-        already = stamped if stamped is not None else (
-            first.startswith("[") and len(first) >= 10 and first[9] == "]"
-        )
-        if already:
-            stamped_lines = [first]
-        else:
-            stamped_lines = [f"[{ts}] {first}" if first else f"[{ts}]"]
-
+    first = msg.split("\n", 1)[0]
+    # [B8/A-F7] 스탬프済 여부는 호출자가 플래그로 선언한다.
+    # event 경로(mirror_event_full)는 미스탬프 확정이므로 False를 넘긴다.
+    # None(직접 문자열 호출·레거시 대역)은 기존 판정으로 폴백한다.
+    already = stamped if stamped is not None else (
+        first.startswith("[") and len(first) >= 10 and first[9] == "]"
+    )
+    if already:
+        head, *rest = msg.split("\n")
         # 서브라인은 타임스탬프를 반복하지 않고 11자 공백으로 대체하여
         # mirror_event_full의 tag 인덴트와 결합, 1행 본문 열에 정렬한다.
-        ts_indent = " " * 11
-        for sub in raw_lines[1:]:
-            stamped_lines.append(f"{ts_indent}{sub}")
-        stamped = "\n".join(stamped_lines)
+        stamped = "\n".join([head] + [f"{' ' * 11}{sub}" for sub in rest])
     else:
-        stamped = f"[{ts}]"
+        stamped = stamp_lines(msg)
 
     buf = getattr(self, "_full_log_buf", None)
     if buf is None:

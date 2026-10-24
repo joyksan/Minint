@@ -66,9 +66,9 @@ class VerboseLogWindow(QDialog):
     분리해 접근한다(F12). MainWindow가 외부로 유출하는 상세 로그를 그대로
     미러링하며, 바닥에 붙어 있을 때만 하단(최신)을 따라간다(스티키 바텀)."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, title="Full Log (F12)"):
         super().__init__(parent)
-        self.setWindowTitle("Full Log (F12)")
+        self.setWindowTitle(str(title))
         self.resize(760, 480)
         self.setStyleSheet(theme.DIALOG_BG_QSS)
         self.setFont(theme.get_tui_font(10))
