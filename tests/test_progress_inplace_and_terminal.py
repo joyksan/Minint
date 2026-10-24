@@ -34,7 +34,7 @@ status가 FAIL/ABORT인데 게이지는 100%다. "다 끝났다"는 뜻이 아�
 `emit_progress_tick`이 `raw_log.raw("dl", "progress_tick", to_tui=False)`를
 보내는데 이건 `is_progress` 플래그가 없다. `to_tui=False`는 TUI만 막고
 **F12(`to_f12`)는 열어둔다.** `_dispatch`의 `to_f12 = not is_progress`는
-기본 False이므로 그대로 F12 구독자·`_full_events` 링·`log_history`에 적재된다.
+기본 False이므로 그대로 F12 구독자·`log_history`에 적재된다.
 
 [해법 — 두 축]
 - **제자리 갱신**: 진행 하트비트는 `component_id` + `is_progress=True`로 묶는다.
@@ -488,7 +488,6 @@ class TestProgressHeartbeatStaysOutOfF12:
         finally:
             with disp._lock:
                 disp._full_subs.clear()
-                disp._full_events.clear()
 
         assert not any(
             str(getattr(e, "msg", "")) == "progress_tick" for e in seen
@@ -518,7 +517,6 @@ class TestFilterActuallyBlocks:
         finally:
             with disp._lock:
                 disp._full_subs.clear()
-                disp._full_events.clear()
 
         assert any("download failed" in str(e.msg) for e in seen), (
             "is_progress=False인데도 F12에 안 들어갔다 — 필터가 항상 막고 있다. "

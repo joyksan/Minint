@@ -372,7 +372,7 @@ def emit_progress_tick(ctx, d):
     # [P3-10 결함 D] `is_progress=True`를 **반드시** 세운다. `to_tui=False`는
     # TUI만 막고 F12(`to_f12`)은 열어둔다. `_dispatch`의 필터는
     # `not event.is_progress`이므로 이 플래그가 없으면 하트비트가 그대로
-    # F12 구독자·`_full_events` 링·`log_history`에 쌓였다 (HANDOVER §47 위반).
+    # F12 구독자·`log_history`에 쌓였다 (HANDOVER §47 위반).
     # [E-2] 하트비트도 발행 게이트 안 — hook당 1회가 아니라 틱당 1회.
     # 게이트 전(raw 발행)은 yt-dlp 콜백 빈도(수십Hz) 그대로 버스를 태웠다.
 

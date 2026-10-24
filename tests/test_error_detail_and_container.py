@@ -108,7 +108,6 @@ class TestErrorDetailSurvives:
             with disp._lock:
                 disp._concise_subs.clear()
                 disp._full_subs.clear()
-                disp._full_events.clear()
 
         assert any("Invalid argument" in str(e.detail) for e in tui), (
             f"이벤트에 원문이 없다: {[(e.msg, e.detail) for e in tui]}"

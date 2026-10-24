@@ -1621,7 +1621,6 @@ class TestProgressDoesNotFloodF12:
         finally:
             with disp._lock:
                 disp._full_subs.clear()
-                disp._full_events.clear()
 
         offenders = [m for m in seen if any(n in m for n in self.PROGRESS_NOISE)]
         assert not offenders, (
@@ -1656,7 +1655,6 @@ class TestProgressDoesNotFloodF12:
         finally:
             with disp._lock:
                 disp._full_subs.clear()
-                disp._full_events.clear()
 
         assert any(line in m for m in seen), (
             "is_progress=False인데도 F12에 안 들어갔다 — 필터가 항상 막고 있다. "

@@ -17,13 +17,11 @@ import queue
 import sys
 import threading
 import time
-from collections import deque
 from collections.abc import Callable
 
 from .log_event import LogEvent, sanitize_module_name
 
 MAX_QUEUE = 2048
-MAX_FULL_EVENTS = 4096
 _HISTORY_SUMMARY = "raw_log queue overflow: UI mirror dropped"
 
 LAYER_PREFIX_MAP: dict[str, str] = {
@@ -148,7 +146,6 @@ class _RawDispatcher:
         self._full_subs: list[Callable] = []
         # [Per-task Log] (task_id, event) 구독자 — 카드별 상세 로그 저장소.
         self._task_subs: list[Callable] = []
-        self._full_events: deque[LogEvent] = deque(maxlen=MAX_FULL_EVENTS)
         self._overflowed = False
         # [ADR-018] 판정 상태를 **두지 않는다.** 종전엔 시간 기반 반복
         # 트래커와 진행 기억 dict가 있었지만, 둘 다 "완료인가"를 추측했다.
@@ -290,8 +287,6 @@ class _RawDispatcher:
             pass
 
         with self._lock:
-            if to_f12:
-                self._full_events.append(event)
             full_subs = tuple(self._full_subs) if to_f12 else ()
             concise_subs = tuple(self._concise_subs) if to_tui_resolved else ()
             task_subs = tuple(self._task_subs) if to_task else ()
