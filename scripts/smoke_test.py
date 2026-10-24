@@ -124,7 +124,10 @@ def test_main():
         if hasattr(win, "_pot_manager") and win._pot_manager:
             win._pot_manager.cancel()
         if hasattr(win, "update_worker") and win.update_worker:
-            win.update_worker.terminate()
+            # [§62] terminate()는 GIL을 쥔 스레드를 즉시 소멸시켜 교착한다.
+            # 협력 중단 + 유한 대기. 남으면 프로세스 종료와 함께 사라진다.
+            win.update_worker.cancel()
+            win.update_worker.wait(2000)
         win.deleteLater()
         app.processEvents()
 

@@ -96,12 +96,24 @@ def test_cancel_never_terminates_live_worker():
     실측(2026-10-24): pytest 배치가 89%에서 간헐적으로 멈췄고, 샘플러 스택은
     메인 스레드가 `QThread.wait()` → `take_gil`에서 대기 중임을 보였다.
     증상이 "느려짐"이 아니라 "영구 정지"라 재시도로만 넘어갔다.
+
+    대체 경로도 함께 단언한다 — 죽이지 않는 것만으로는 부족하고, 살아있는
+    워커를 finished까지 **보관**해야 나중에 정리된다.
     """
     coord = POTCoordinator()
     calls = []
 
+    class _Sig:
+        def __init__(self):
+            self.slots = []
+
+        def connect(self, slot):
+            self.slots.append(slot)
+
     class _W:
-        finished = None  # Qt 시그널 없음 → _retire는 보관하지 않는다
+        def __init__(self):
+            self.finished = _Sig()
+            self.deleted = False
 
         def isRunning(self):
             return True
@@ -119,7 +131,11 @@ def test_cancel_never_terminates_live_worker():
         def isFinished(self):
             return False
 
-    coord._worker = _W()
+        def deleteLater(self):
+            self.deleted = True
+
+    worker = _W()
+    coord._worker = worker
     coord._mode = "busy"
     coord.cancel()
 
@@ -128,3 +144,8 @@ def test_cancel_never_terminates_live_worker():
     assert "TERMINATE" not in calls, (
         "cancel이 terminate로 스레드를 죽였다 — GIL 교착 위험"
     )
+    assert coord._retiring == [worker], (
+        "살아있는 워커를 붙들지 않았다 — finished 전에 GC되면 재교착"
+    )
+    assert worker.deleteLater in worker.finished.slots
+    assert not worker.deleted, "끝나기 전에 deleteLater를 불렀다"

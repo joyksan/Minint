@@ -488,8 +488,3 @@ class DownloadWorker(QThread):
                 # 프로세스가 이미 종료되었거나 권한 부족일 때만 안전하게 무시
                 pass
         self._live_proc = None
-
-    def terminate(self):
-        """스레드 강제 종료 시 라이브 녹화 프로세스도 함께 정리."""
-        self.kill_live_process()
-        super().terminate()

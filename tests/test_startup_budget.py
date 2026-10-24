@@ -19,6 +19,10 @@ from minint.workers.updater import UpdateWorker
 
 VERIFY_BUDGET_MS = 5.0
 WARM_BUDGET_S = 2.0
+# 오프라인 최악 경로 전용 예산. 소켓 타임아웃(1.5s)이 지배항이라 분산이 작다 —
+# 2.0s로 두면 join 상한과 같아져 "타임아웃이 늘었다"를 잡지 못한다.
+# 실측 1.505~1.552s이므로 1.8s는 회귀만 잡는 폭이다.
+OFFLINE_BUDGET_S = 1.8
 
 
 @pytest.fixture
@@ -148,8 +152,8 @@ class TestStartupBudget:
         finally:
             srv.close()
 
-        assert elapsed < WARM_BUDGET_S, (
-            f"오프라인 기동 {elapsed:.2f}s — 예산 {WARM_BUDGET_S}s. "
+        assert elapsed < OFFLINE_BUDGET_S, (
+            f"오프라인 기동 {elapsed:.2f}s — 예산 {OFFLINE_BUDGET_S}s. "
             "타임아웃이 늘었거나 재시도가 붙었다"
         )
         assert worker.unknown_updates == ["ytdlp"], (

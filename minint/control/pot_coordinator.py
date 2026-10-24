@@ -455,10 +455,6 @@ class _POTWorker(QThread):
         # [v3.8.1] 표준 에러 헬퍼로 변환
         self._note(emit_error_standard("DEPS", "FFMP", "bind fail", "check logs (F12)"), is_status=False, is_error=True)
         self.outcome = (False, "bind fail — age-only")
-    
-    def terminate(self):
-        self.request_interruption()
-        super().terminate()
 
 class POTCoordinator(QObject):
     # [v3.3.0] 로그는 raw 버스 단일 경유 — log_full 릴레이 시그널 폐기.
@@ -681,15 +677,15 @@ class POTCoordinator(QObject):
                 self._server_proc = None
         if worker and worker.isRunning():
             worker.request_interruption()
-            if not worker.wait(2000):
-                # [§62 · 2026-10-24 실측] `QThread.terminate()`는 pthread_cancel로
-                # 스레드를 즉시 소멸시킨다. 그 순간 스레드가 GIL을 쥐고 있으면
-                # GIL이 **영원히 반환되지 않아 인터프리터 전체가 교착**한다.
-                # 실측: pytest 배치가 89%에서 멈추고 모든 스레드가 `take_gil`에서
-                # 대기했다(샘플러 스택). 재현은 간헐적 — terminate 타이밍에 달렸다.
-                # 대신 유기한다: 협력 중단 요청은 이미 보냈고, `_retire`가
-                # run() 반환(finished)까지 참조를 붙들었다가 deleteLater로 정리한다.
-                pass
+            # [§62 · 2026-10-24 실측] `QThread.terminate()`는 pthread_cancel로
+            # 스레드를 즉시 소멸시킨다. 그 순간 스레드가 GIL을 쥐고 있으면
+            # GIL이 **영원히 반환되지 않아 인터프리터 전체가 교착**한다.
+            # 실측: pytest 배치가 89%에서 멈추고 모든 스레드가 `take_gil`에서
+            # 대기했다(샘플러 스택). 재현은 간헐적 — terminate 타이밍에 달렸다.
+            # 대신 유기한다: 협력 중단 요청은 이미 보냈고, `_retire`가
+            # run() 반환(finished)까지 참조를 붙들었다가 deleteLater로 정리한다.
+            # wait 결과로 분기하지 않는다 — 시간이 다 되면 유기할 뿐이다.
+            worker.wait(2000)
         # [수명 보증] wait 타임아웃으로 스레드가 살아있을 수 있다 — 종료 보장 후 해제
         self._retire(worker)
 
