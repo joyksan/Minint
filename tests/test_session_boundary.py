@@ -5,7 +5,7 @@ import types
 
 def test_session_begin_marks_both_channels(monkeypatch):
     """기동 시작이 파일 경계 + F12 추적에 남는다."""
-    import minint.ui.main_window as mw
+    import minint.ui.mw_lifecycle as mw
 
     hist, raw = [], []
     monkeypatch.setattr(
@@ -25,7 +25,8 @@ def test_session_begin_marks_both_channels(monkeypatch):
 
 def test_shutdown_cleanup_failure_reaches_f12(monkeypatch):
     """종료 정리 실패가 파일 + F12에 남는다."""
-    import minint.ui.main_window as mw
+    import minint.ui.main_window as main_mod
+    import minint.ui.mw_lifecycle as mw
 
     hist, raw = [], []
     monkeypatch.setattr(
@@ -38,7 +39,7 @@ def test_shutdown_cleanup_failure_reaches_f12(monkeypatch):
         "minint.infra.pot_server_service.reap_bgutil_orphans",
         lambda **kw: (_ for _ in ()).throw(OSError("port busy")),
     )
-    mw.MainWindow._terminate_pot_server(types.SimpleNamespace())
+    main_mod.MainWindow._terminate_pot_server(types.SimpleNamespace())
     assert len(raw) == 1, "F12 병행 누락"
     _tag, evt, kw = raw[0]
     assert getattr(evt, "is_error", False) is True

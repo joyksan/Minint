@@ -10,7 +10,6 @@
 """
 from __future__ import annotations
 
-import inspect
 import time
 
 import pytest
@@ -46,16 +45,30 @@ class TestLocalAuditBudget:
 
 
 class TestReapIsShutdownOnly:
-    def test_reap_has_single_call_site_inside_shutdown(self):
-        from minint.ui import main_window as mw
+    def test_startup_does_not_reap(self, monkeypatch, quiet_bus):
+        """[§99] 호출 지점을 세지 않고 **실행**한다 — 기동은 reap을 부르지 않는다.
 
-        src = inspect.getsource(mw)
-        assert src.count("reap_bgutil_orphans(") == 1, (
-            "reap 호출 지점이 늘었다 — 기동 경로에 들어갔는지 확인"
-        )
-        assert "reap_bgutil_orphans(" in inspect.getsource(
-            mw.MainWindow._terminate_pot_server
-        )
+        기동 중 reap이 돌면 매 기동마다 프로세스 열거 비용을 내고, 멀티
+        인스턴스에서 남의 서버를 죽인다. 종료 경로 쪽은 아래
+        `test_shutdown_path_reaps`가 고정한다.
+        """
+        from minint.infra import pot_server_service
+        from minint.ui.main_window import MainWindow
+
+        calls = []
+        monkeypatch.setattr(
+            pot_server_service, "reap_bgutil_orphans",
+            lambda *a, **k: calls.append(1) or True)
+        monkeypatch.setattr(MainWindow, "_start_update_check", lambda self: None)
+
+        win = MainWindow()
+        try:
+            assert calls == [], (
+                "기동 경로에서 reap이 돌았다 — 매 기동마다 프로세스 열거 + "
+                "멀티 인스턴스에서 남의 서버 kill 위험"
+            )
+        finally:
+            win.deleteLater()
 
     def test_shutdown_path_reaps(self, monkeypatch):
         from types import SimpleNamespace

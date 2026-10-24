@@ -58,7 +58,7 @@ def test_settings_accessible_during_startup_error(qapp):
                 assert m_settings.called, "기동 오류 시에도 F3 단축키로 설정창을 열 수 있어야 함"
 
             # 4. SettingsDialog 인스턴스화 및 show 호출 검증
-            with patch("minint.ui.main_window.SettingsDialog") as mock_dlg_cls:
+            with patch("minint.ui.mw_input.SettingsDialog") as mock_dlg_cls:
                 mock_dlg_inst = MagicMock()
                 mock_dlg_inst.isVisible.return_value = False
                 mock_dlg_cls.return_value = mock_dlg_inst

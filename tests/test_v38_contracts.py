@@ -329,23 +329,48 @@ class TestAnalyzeErrorResetAndCookiePopup:
 
 
 class TestUrlGateWiring:
-    """Task 4-1 — 게이트가 파이프라인 진입 2중 방어선으로 배선됨."""
+    """Task 4-1 — 게이트가 파이프라인 진입 2중 방어선으로 배선됨.
 
-    def test_toggle_download_uses_gate(self):
-        # [G4/106] 소스-grep을 사실 위치로 정정: 게이트는 파이프라인 진입
-        # (control coordinator)에서 호출된다 — 2차 방어선만 뷰에 남는다.
-        # 행위 계약 자체는 test_url_gate.py가 고정한다.
-        gate_src = (
-            _read("minint/control/download_coordinator.py")
-            + _read("minint/control/startup_coordinator.py")
+    [§99] 소스-grep 대신 **행위**로 고정한다. 1차 게이트는
+    `test_url_gate.py`가 `MediaController.parse_targets`의 동작으로 이미
+    고정했고, 여기서는 뷰의 2차 방어선만 실행한다.
+    """
+
+    def _win(self):
+        from types import SimpleNamespace
+
+        lines, started = [], []
+        fake = SimpleNamespace(
+            append_concise_log=lambda ev, *a, **k: lines.append(ev),
+            download_coord=SimpleNamespace(
+                _start_download=lambda *a, **k: started.append(a),
+            ),
         )
-        assert "MediaController.parse_targets" in gate_src
-        assert "invalid url (fix url)" in _read("minint/ui/main_window.py")
+        return fake, lines, started
 
-    def test_start_download_has_second_defense(self):
-        src = _read("minint/ui/main_window.py")
-        m = re.search(r"def _start_download.*?(?=\n    def )", src, re.DOTALL)
-        assert m and "_is_valid_url" in m.group(0)
+    def test_start_download_rejects_invalid_url_before_worker(self):
+        """[2차 방어선] 잘못된 URL은 워커를 구동하지 않고 ANAL FAIL 한 줄."""
+        from minint.ui.main_window import MainWindow
+
+        fake, lines, started = self._win()
+        MainWindow._start_download(fake, ["afqweqasd"], "auto", "auto")
+
+        assert started == [], "잘못된 URL인데 워커가 구동됐다"
+        assert len(lines) == 1
+        assert lines[0].msg == "invalid url (fix url)"
+        assert lines[0].status == "FAIL"
+
+    def test_start_download_passes_valid_urls(self):
+        """정상 URL은 그대로 워커 경로로 넘긴다 — 방어선이 과잉 차단하지 않는다."""
+        from minint.ui.main_window import MainWindow
+
+        fake, lines, started = self._win()
+        MainWindow._start_download(
+            fake, ["https://youtu.be/abcDEFghijk"], "auto", "auto",
+        )
+
+        assert lines == []
+        assert started == [(["https://youtu.be/abcDEFghijk"], "auto", "auto")]
 
 
 class TestAnalTuiSpec:

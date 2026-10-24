@@ -129,9 +129,10 @@ def test_success_line_carries_media_ref(monkeypatch, tmp_path):
 def test_log_click_reveals_file_or_folder(tmp_path, monkeypatch):
     """클릭 배선: 실존 파일→직접 노출, 삭제됨→폴더 폴백, 일반줄→무반응."""
     import minint.ui.main_window as mw_mod
+    import minint.ui.mw_logs as logs_mod
 
     calls = []
-    monkeypatch.setattr(mw_mod, "_open_windows_explorer", calls.append)
+    monkeypatch.setattr(logs_mod, "_open_windows_explorer", calls.append)
     fake = SimpleNamespace(cfg={"download_path": str(tmp_path)})
     click = mw_mod.MainWindow._on_log_clicked
 

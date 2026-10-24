@@ -454,7 +454,8 @@ def test_live_fallback_reraises_non_noformats(monkeypatch):
 
 def test_playlist_second_line_cases():
     """재생목록 2행 — 1행은 제목만, 시간·구성은 2행 전담."""
-    from minint.ui.main_window import _format_total_duration, _playlist_second_line
+    from minint.core.media import format_total_duration as _format_total_duration
+    from minint.ui.main_window import _playlist_second_line
 
     assert _format_total_duration(1092) == "18m 12s"
     assert _format_total_duration(2400) == "40m"

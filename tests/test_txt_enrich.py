@@ -1,7 +1,8 @@
 """T-3 TXT enrich 드라이버 — 조립·파라미터·인도·가드·취소."""
 from unittest.mock import patch
 
-from minint.ui.main_window import MainWindow, _txt_pseudo_entries
+from minint.ui.main_window import MainWindow
+from minint.ui.mw_input import _txt_pseudo_entries
 
 
 def test_pseudo_entries_mark_kinds():
@@ -189,7 +190,7 @@ def test_abort_stops_driver(qapp, monkeypatch):
 
 
 def test_pseudo_marks_chzzk_clip():
-    from minint.ui.main_window import _txt_pseudo_entries
+    from minint.ui.mw_input import _txt_pseudo_entries
 
     entries = _txt_pseudo_entries([
         "https://chzzk.naver.com/clips/abc123",
@@ -210,7 +211,7 @@ def test_driver_skips_chzzk_rows(monkeypatch):
     monkeypatch.setattr(
         aw.ytdlp_runner, "extract_info",
         lambda url, opts: calls.append(url) or {"duration": 60})
-    from minint.ui.main_window import _txt_pseudo_entries
+    from minint.ui.mw_input import _txt_pseudo_entries
     from minint.workers.txt_enrich import TxtEnrichWorker, is_chzzk_row
 
     assert is_chzzk_row("https://chzzk.naver.com/video/12345678") is True
