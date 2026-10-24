@@ -682,8 +682,14 @@ class POTCoordinator(QObject):
         if worker and worker.isRunning():
             worker.request_interruption()
             if not worker.wait(2000):
-                worker.terminate()
-                worker.wait(1000)
+                # [§62 · 2026-10-24 실측] `QThread.terminate()`는 pthread_cancel로
+                # 스레드를 즉시 소멸시킨다. 그 순간 스레드가 GIL을 쥐고 있으면
+                # GIL이 **영원히 반환되지 않아 인터프리터 전체가 교착**한다.
+                # 실측: pytest 배치가 89%에서 멈추고 모든 스레드가 `take_gil`에서
+                # 대기했다(샘플러 스택). 재현은 간헐적 — terminate 타이밍에 달렸다.
+                # 대신 유기한다: 협력 중단 요청은 이미 보냈고, `_retire`가
+                # run() 반환(finished)까지 참조를 붙들었다가 deleteLater로 정리한다.
+                pass
         # [수명 보증] wait 타임아웃으로 스레드가 살아있을 수 있다 — 종료 보장 후 해제
         self._retire(worker)
 

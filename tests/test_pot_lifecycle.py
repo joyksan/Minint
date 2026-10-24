@@ -87,3 +87,44 @@ def test_terminate_calls_cancel_and_reap(monkeypatch):
     main_module.MainWindow._terminate_pot_server(SimpleNamespace(_pot_manager=_PM()))
     assert seen.get("cancel") is True
     assert seen.get("reap") is True
+
+
+def test_cancel_never_terminates_live_worker():
+    """[§62] `QThread.terminate()`는 GIL을 쥔 스레드를 즉시 소멸시킨다.
+
+    그러면 GIL이 영원히 반환되지 않아 **모든** 스레드가 take_gil에서 멈춘다.
+    실측(2026-10-24): pytest 배치가 89%에서 간헐적으로 멈췄고, 샘플러 스택은
+    메인 스레드가 `QThread.wait()` → `take_gil`에서 대기 중임을 보였다.
+    증상이 "느려짐"이 아니라 "영구 정지"라 재시도로만 넘어갔다.
+    """
+    coord = POTCoordinator()
+    calls = []
+
+    class _W:
+        finished = None  # Qt 시그널 없음 → _retire는 보관하지 않는다
+
+        def isRunning(self):
+            return True
+
+        def request_interruption(self):
+            calls.append("interrupt")
+
+        def wait(self, ms):
+            calls.append(("wait", ms))
+            return False  # 시간 안에 안 끝남 → 종전엔 terminate로 갔다
+
+        def terminate(self):
+            calls.append("TERMINATE")
+
+        def isFinished(self):
+            return False
+
+    coord._worker = _W()
+    coord._mode = "busy"
+    coord.cancel()
+
+    assert "interrupt" in calls
+    assert ("wait", 2000) in calls
+    assert "TERMINATE" not in calls, (
+        "cancel이 terminate로 스레드를 죽였다 — GIL 교착 위험"
+    )
