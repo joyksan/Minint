@@ -1,0 +1,105 @@
+"""정량 품질 지표 래칫 — 5대축 감사 **밖**의 수치 계약.
+
+5대축은 사람이 매긴 판정이라 "왜 100인가"를 코드로 반증할 수 없다. 이
+테스트는 `scripts/quality_metrics.py`가 낸 원시 측정값이
+`scripts/quality_baseline.json`보다 **나빠지면** 실패한다.
+
+[래칫 규칙]
+- 개선하면 같은 커밋에서 기준선을 내린다. 올리는 것은 리뷰에서 근거를
+  대야 하는 예외다.
+- 기준선 자체도 절대 상한(모듈 1,000줄 · 함수 160문장)을 넘을 수 없다 —
+  상한을 올려서 통과시키는 우회를 막는다.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import pathlib
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+TOOL = ROOT / "scripts" / "quality_metrics.py"
+BASELINE = ROOT / "scripts" / "quality_baseline.json"
+METRICS = (
+    "max_module_lines",
+    "max_func_statements",
+    "dead_constants",
+    "duplicate_functions",
+)
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("quality_metrics", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def tool():
+    """측정은 저장소 전체 파싱이라 1회만 — 테스트 3개가 공유한다."""
+    return _load()
+
+
+@pytest.fixture(scope="module")
+def current(tool):
+    return tool.measure()
+
+
+def _baseline() -> dict:
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def test_current_metrics_stay_at_or_below_baseline(current):
+    """측정값이 기준선을 넘으면 실패 — 5대축이 못 잡는 침식을 잡는다."""
+    base = _baseline()
+    worse = {
+        name: (base[name], current[name])
+        for name in METRICS
+        if current[name] > base[name]
+    }
+    assert not worse, (
+        f"품질 지표 후퇴: {worse} (기준선, 현재). "
+        "개선이면 기준선을 내리고, 후퇴면 원인을 고친다"
+    )
+
+
+def test_tool_reports_no_absolute_cap_violation(tool, current):
+    """절대 상한(모듈 1,000줄 · 함수 160문장) 위반도, 죽은 상수도 없다."""
+    assert tool.violations(current) == []
+
+
+def test_baseline_never_exceeds_absolute_caps(tool):
+    """기준선을 상한 위로 올려 통과시키는 우회를 막는다."""
+    base = _baseline()
+    assert base["max_module_lines"] <= tool.MAX_MODULE_LINES
+    assert base["max_func_statements"] <= tool.MAX_FUNC_STATEMENTS
+
+
+def test_reporting_covers_every_metric(tool):
+    """지표가 늘었는데 위반 보고가 빠지면 조용히 통과한다 — 전건 확인."""
+    bad = {
+        "max_module_lines": tool.MAX_MODULE_LINES + 1,
+        "max_module": "x",
+        "max_func_statements": tool.MAX_FUNC_STATEMENTS + 1,
+        "max_func": "y",
+        "dead_constants": 1,
+        "dead_constant_names": ["z"],
+        "duplicate_functions": 1,
+        "duplicate_function_names": ["a == b"],
+    }
+    assert len(tool.violations(bad)) == len(METRICS)
+
+
+def test_test_only_contract_constants_are_not_dead(current):
+    """`tests/`도 참조다 — 테스트만 쓰는 계약 상수를 죽었다고 지우면 안 된다.
+
+    2026-10-24 실측: 코퍼스에서 `tests/`를 뺀 탓에 `FFMPEG_DIRNAME`을
+    오삭제했다. 그 상수는 주석에 "계약 테스트가 지킨다"고 적힌 레거시
+    계약이다 — 참조가 코드가 아니라 테스트에 있을 뿐이다.
+    """
+    assert (
+        "minint/infra/components_registry.py:FFMPEG_DIRNAME"
+        not in current["dead_constant_names"]
+    )

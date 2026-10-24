@@ -30,7 +30,6 @@ BUTTON_SEP = " | "
 # 버튼열 우측끝 — 800px 최소 viewport(약 105컬럼) 안쪽, L1 예산(96)보다 4큼.
 # 우측 고정이므로 클릭 zone도 고정(BTN_START~100) — 행 문자열 역탐색 불필요.
 CARD_RIGHT_EDGE = 100
-BUTTONS_WIDTH = 25  # 1문자 7슬롯 + " | " 6개 (전 상태·pick 동일 — 계약 테스트가 보증)
 
 # 메시지 열 접두 — TUI 헤더(태그 8 + 슬롯 3) 공백幅. 카드 4줄 전부 이 열에
 # 맞춘다. 격자 오버레이가 슬롯 한가운데 선을 긋는데, 0열 시작이면 선을
@@ -51,7 +50,6 @@ _BUTTON_ACTION = {
 }
 
 # 목록 kind — L1 거터 KIND + E 버튼 + id 없는 L3 (다중다운로드 헤드).
-_LIST_KINDS = frozenset({"playlist", "page", "txt"})
 
 # 종류 → spans 역할 정본은 theme.KIND_ROLE (위 import) — D2 매핑 동일.
 # [M4] 기지 종류 집합 — 외부는 variants 경로 (M5). "" (레거시 무종류) 포함.

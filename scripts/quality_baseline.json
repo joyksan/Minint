@@ -1,0 +1,7 @@
+{
+  "_comment": "래칫 기준선 — 개선하면 같은 커밋에서 내린다. 올리려면 리뷰에서 근거를 대야 한다. tests/test_quality_metrics.py가 current <= baseline을 강제한다.",
+  "max_module_lines": 987,
+  "max_func_statements": 152,
+  "dead_constants": 0,
+  "duplicate_functions": 0
+}

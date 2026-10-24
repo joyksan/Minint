@@ -10,7 +10,6 @@ from PySide6.QtGui import QFont
 # Noto로 떨어진다. 순서 변경 시 폴백 실측(test_noto_emoji_fallback)부터.
 TUI_FONT_PX = 12
 TUI_ROW_H = 18.0  # visual row 고정 높이 (분포 실측 승인, LAY-3b)
-TUI_FONT_PT = 10  # 하위 호환용 참고값 (신규 코드는 TUI_FONT_PX 사용)
 TUI_FONT_QSS_PX = f"{TUI_FONT_PX}px"
 TUI_FONT_WEIGHT = QFont.Weight.Normal
 TUI_FONT_WEIGHT_MACOS = QFont.Weight.Normal
@@ -81,97 +80,7 @@ WARN = "#E0AF68"             # 경고 앰버 (Tokyo Night Yellow)
 SUCCESS = "#73DACA"          # 성공 틸 (Tokyo Night Teal)
 
 ### MainWindow 전역 스타일 (fzf border-line aesthetic)
-MAIN_WINDOW_QSS = f"""
-QMainWindow, QDialog {{ background-color: {BG_WINDOW}; color: {FG_TEXT}; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
-QLabel {{ color: {FG_TEXT}; font-family: 'JetBrains Mono', monospace; }}
-QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
-QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; }}
-QPushButton:pressed {{ background-color: #181B25; }}
-QPushButton:disabled {{ background-color: #12141B; color: #565F89; border-color: #242838; }}
-QLineEdit {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 10px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
-QLineEdit:focus {{ border: 1px solid {ACCENT}; }}
-QProgressBar {{ text-align: center; border: none; background-color: {BG_SURFACE}; height: 4px; color: transparent; }}
-QProgressBar::chunk {{ background-color: {ACCENT}; }}
-QScrollBar:vertical {{ border: none; background: transparent; width: 6px; }}
-QScrollBar::handle:vertical {{ background: {BORDER}; min-height: 20px; border-radius: 0px; }}
-QScrollBar::handle:vertical:hover {{ background: #565F89; }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
-QListWidget {{ background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; outline: none; }}
-QListWidget::item {{ padding: 3px 6px; border: none; }}
-QListWidget::item:hover {{ background-color: {BG_HOVER}; }}
-QListWidget::item:selected {{ background-color: #181B25; color: {ACCENT}; }}
-QSplitter::handle {{ background-color: {BORDER}; }}
 
-/* ── [v4.0.0 TaskCard] 3줄 고정 조판 ── */
-QFrame[tuiRole="task-card"] {{
-    background-color: transparent;
-    border: none;
-    border-bottom: 1px dashed #202435;
-    padding: 0px;
-    margin: 0px;
-}}
-QScrollArea#task_list_scroll {{
-    background-color: transparent;
-    border: none;
-}}
-QPushButton[tuiRole="sym-btn"] {{
-    background-color: transparent;
-    border: none;
-    color: #F0F3FF;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 13px;
-    padding: 1px 4px;
-    border-radius: 2px;
-    min-width: 18px;
-    max-height: 18px;
-}}
-QPushButton[tuiRole="sym-btn"]:hover {{
-    background-color: {BG_HOVER};
-    color: #F0F3FF;
-}}
-QPushButton[tuiRole="sym-btn"]:pressed {{
-    background-color: #181B25;
-    color: {ACCENT};
-}}
-QPushButton[tuiRole="sym-btn"][variant="dim"] {{
-    color: #737AA2;
-}}
-QPushButton[tuiRole="sym-btn"][variant="dim"]:hover {{
-    color: #F0F3FF;
-    background-color: {BG_HOVER};
-}}
-QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
-    color: #F7768E;
-    background-color: #2D1820;
-}}
-
-/* ── 카드 내부 요소 전용 타이포그래피 및 배지 ── */
-QLabel[tuiRole="gutter-yt"] {{ color: #C96374; font-weight: bold; }}
-QLabel[tuiRole="gutter-chz"] {{ color: #58B89C; font-weight: bold; }}
-QLabel[tuiRole="gutter-default"] {{ color: #565F89; font-weight: bold; }}
-QLabel[tuiRole="sep"] {{ color: #565F89; }}
-QLabel[tuiRole="card-lead"] {{ color: #F0F3FF; }}
-QLabel[tuiRole="badge-ready"] {{ color: #89B4FA; background-color: #162035; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
-QLabel[tuiRole="badge-run"] {{ color: #A5C7FF; background-color: #18243B; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
-QLabel[tuiRole="badge-done"] {{ color: #73DACA; background-color: #142A2A; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
-QLabel[tuiRole="badge-pause"] {{ color: #E0AF68; background-color: #2C2418; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
-QLabel[tuiRole="badge-fail"] {{ color: #DB4B4B; background-color: #2D181C; padding: 0px 4px; border-radius: 2px; font-weight: bold; }}
-QLabel[tuiRole="card-dim"] {{ color: #737AA2; }}
-QLabel[tuiRole="card-struct"] {{ color: #565F89; }}
-QLabel[tuiRole="kind-vod"] {{ color: #A5C7FF; }}
-QLabel[tuiRole="kind-live"] {{ color: #73DACA; }}
-QLabel[tuiRole="kind-streamed"] {{ color: #828BB8; }}
-QLabel[tuiRole="kind-shorts"] {{ color: #A9B1D6; }}
-"""
-
-FRAME_QSS = f"""
-QFrame {{
-    border: 1px solid {BORDER};
-    border-radius: 0px;
-    background-color: {BG_SURFACE};
-}}
-"""
 ### 콘솔 로그 영역
 CONSOLE_LOG_QSS = f"""
 QTextEdit {{
@@ -224,9 +133,7 @@ LOG_COLOR_WARN = WARN
 LOG_COLOR_INFO = "#A9B1D6"    # text_sec — 정보성 헤더 및 보조 라벨
 LOG_COLOR_STRUCT = "#565F89"  # text_sub — 트리 글리프·구분자·비활성 라벨
 LOG_COLOR_VALUE = "#D5DDF7"   # text_val — 트리 값·일반 본문 텍스트
-LOG_COLOR_DIM = FG_DIM        # text_dim (#737AA2)
 LOG_COLOR_ACCENT = ACCENT     # 유일 강조 (#89B4FA)
-LOG_COLOR_ACCENT_ALT = ACCENT_ALT
 
 ### 포맷 ID 강조색 (C4 Editorial Ice — Cool Gray #828BB8)
 LOG_COLOR_FORMAT_ID = "#828BB8"  # 스틸 그레이 — 스펙 줄 format_id 전용
@@ -278,11 +185,6 @@ LOG_COLOR_CARD_RES = "#F0F3FF"   # 단일 L2 리드(▪·해상도)
 LOG_COLOR_KIND_LIST = "#F0F3FF"  # 목록 KIND 거터 태그
 
 ### 버튼 QSS — 새 팔레트 단일 출처
-BTN_ACTION_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 0px; padding: 6px 16px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
-QPushButton:hover {{ background-color: {BG_HOVER}; }}
-QPushButton:pressed {{ background-color: #181B25; }}
-QPushButton:disabled {{ background-color: #12141B; color: #565F89; border-color: #242838; }}
-"""
 
 BTN_DANGER_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {ERROR}; border: 1px solid {ERROR}; border-radius: 0px; padding: 6px 16px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
 QPushButton:hover {{ background-color: #2D181C; }}
@@ -304,54 +206,11 @@ QTextEdit {{ background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid
 """
 
 ### 설정 다이얼로그 — 모던 TUI 패널
-SETTINGS_TUI_QSS = f"""
-QGroupBox.tui-panel {{
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    margin-top: 10px;
-    padding: 8px;
-    background-color: {BG_WINDOW};
-}}
-QGroupBox.tui-panel::title {{
-    subcontrol-origin: margin;
-    subcontrol-position: top center;
-    padding: 0 8px;
-    background-color: {BG_WINDOW};
-    color: {ACCENT};
-    font-size: {TUI_FONT_QSS_PX};
-    font-weight: bold;
-}}
-QLabel {{ color: {FG_TEXT}; font-size: {TUI_FONT_QSS_PX}; }}
-QCheckBox {{ color: {LOG_COLOR_VALUE}; spacing: 6px; }}
-QCheckBox::indicator {{
-    width: 14px; height: 14px;
-    border: 1px solid #343A52;
-    background: {BG_SURFACE};
-    border-radius: 2px;
-}}
-QCheckBox::indicator:checked {{
-    background: {ACCENT};
-    border-color: {ACCENT};
-}}
-QPushButton {{
-    background: {BG_SURFACE};
-    color: {LOG_COLOR_VALUE};
-    border: 1px solid {BORDER};
-    padding: 4px 12px;
-    font-size: {TUI_FONT_QSS_PX};
-}}
-QPushButton:hover {{
-    border-color: {ACCENT};
-    color: {ACCENT};
-}}
-"""
 
 DIALOG_BG_QSS = f"background-color: {BG_WINDOW}; color: {FG_TEXT}; font-size: {TUI_FONT_QSS_PX};"
 # [v4.0.0][13] F12 상세 로그 전용. TUI와 같은 값색(LOG_COLOR_VALUE)을 쓴다.
 F12_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {LOG_COLOR_VALUE}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
 TE_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
-DLG_SECTION_TITLE_QSS = f"font-weight: bold; border: none; background: transparent; color: {ACCENT};"
-DLG_STATUS_QSS = f"color: {FG_DIM}; border: none; background: transparent;"
 DLG_GHOST_BTN_QSS = f"""
 QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: {TUI_FONT_QSS_PX}; font-family: 'JetBrains Mono', monospace; }}
 QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; }}
@@ -497,66 +356,12 @@ QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; color
 """
 
 ### 호환 참조 (main.py / dialogs.py 가 참조하는 이름 — 새 팔레트로 연결)
-BAR_PANEL_QSS = f"background-color: {BG_SURFACE}; border: 1px solid {BORDER}; border-radius: 0px;"
-LBL_STREAM_QSS = f"color: {FG_DIM}; font-size: {TUI_FONT_QSS_PX}; border: none; background: transparent; font-family: 'JetBrains Mono', monospace;"
-LBL_META_QSS = f"color: {ACCENT_ALT}; font-size: {TUI_FONT_QSS_PX}; border: none; background: transparent; font-family: 'JetBrains Mono', monospace;"
-CONSOLE_INIT_QSS = CONSOLE_LOG_QSS
 
-BTN_PRIMARY_QSS = BTN_ACTION_QSS        # 다운로드 시작 (액센트 아웃라인)
-BTN_INFO_QSS = BTN_NEUTRAL_QSS          # 건너뛰기 (중립)
-BTN_SETTINGS_FONT_QSS = BTN_NEUTRAL_QSS # 설정 (중립)
 BTN_EXIT_DANGER_QSS = BTN_DANGER_QSS    # 종료 확인 (에러 아웃라인)
 BTN_GRID_QSS = BTN_NEUTRAL_QSS          # 쿠키 소스 그리드
 BTN_CLOSE_QSS = BTN_NEUTRAL_QSS         # 다이얼로그 닫기
 
 ### ── [v4.0.0 TaskCard] 4줄 고정 조판 및 아이스 화이트 기호 버튼 SSOT ──
 TASK_CARD_H = int(3 * TUI_ROW_H)         # 54px 고정 높이 (U-4c1 L4 소멸)
-SYM_BTN_WHITE = "#F0F3FF"                # 아이스 화이트 기본 기호색
-SYM_BTN_DIM = "#737AA2"                  # 딤 기호색
 
-TUI_SYM_BTN_QSS = f"""
-QPushButton[tuiRole="sym-btn"] {{
-    background-color: transparent;
-    border: none;
-    color: {SYM_BTN_WHITE};
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 13px;
-    padding: 1px 4px;
-    border-radius: 2px;
-    min-width: 18px;
-    max-height: 18px;
-}}
-QPushButton[tuiRole="sym-btn"]:hover {{
-    background-color: {BG_HOVER};
-    color: {SYM_BTN_WHITE};
-}}
-QPushButton[tuiRole="sym-btn"]:pressed {{
-    background-color: #181B25;
-    color: {ACCENT};
-}}
-QPushButton[tuiRole="sym-btn"][variant="dim"] {{
-    color: {SYM_BTN_DIM};
-}}
-QPushButton[tuiRole="sym-btn"][variant="dim"]:hover {{
-    color: {SYM_BTN_WHITE};
-    background-color: {BG_HOVER};
-}}
-QPushButton[tuiRole="sym-btn"][variant="danger"]:hover {{
-    color: #F7768E;
-    background-color: #2D1820;
-}}
-"""
 
-TASK_CARD_QSS = """
-QFrame[tuiRole="task-card"] {
-    background-color: transparent;
-    border: none;
-    border-bottom: 1px dashed #202435;
-    padding: 0px;
-    margin: 0px;
-}
-QScrollArea#task_list_scroll {
-    background-color: transparent;
-    border: none;
-}
-"""

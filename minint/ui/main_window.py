@@ -70,10 +70,8 @@ qInstallMessageHandler(qt_message_handler)
 
 # [URL 인식 디바운스] 키 입력(타이핑) 침묵 기준 지연 — "타이핑 끝남"은 미래 입력
 # 부재를 감지해야만 알 수 있어 키 입력 경로에선 구조상 필수다.
-_ANALYZE_DEBOUNCE_MS = 900
 # [벌크 입력 공출화] 붙여넣기·드래그&드롭·TXT 로드는 통째로 들어오므로 즉시 분석.
 # 0ms 대신 150ms를 두는 건 프로그램적 다중 setText가 한 프레임에 겹칠 때의 점화 병합용.
-_BULK_INPUT_DELAY_MS = 150
 # [Followup-4] 폴백 유예 — GUI 블록 등으로 15초 폴백이 체인보다 먼저 만기한 경우
 # 1회 유예 후 재판정한다(위양성 폴백 차단).
 _FALLBACK_GRACE_MS = int(FALLBACK_GRACE_SEC * 1000)
@@ -93,7 +91,6 @@ BASE_DIR = config.BASE_DIR
 CONFIG_DIR = config.CONFIG_DIR
 CONFIG_FILE = config.CONFIG_FILE
 ICON_PATH = config.ICON_PATH
-DEFAULT_CONFIG = config.default_config()
 
 
 class MainWindow(

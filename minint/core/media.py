@@ -227,10 +227,6 @@ def cli_format_desc(f):
 
 
 # 드롭다운 라벨용 콘텐츠 타입 상수
-_CONTENT_TYPE_LIVE = "LIVE"
-_CONTENT_TYPE_VOD = "VOD"
-_CONTENT_TYPE_SHORTS = "SHORTS"
-_CONTENT_TYPE_CLIP = "CLIP"
 
 
 def _format_bitrate(br):

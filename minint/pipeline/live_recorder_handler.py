@@ -181,7 +181,6 @@ def _unique_path(path: str) -> str:
 #: Matroska는 MP3 정식 지원이라 무효 컨테이너가 아니다.
 _LIVE_AUDIO_MP3 = ("mp3", "libmp3lame")
 _LIVE_AUDIO_MKV = ("mkv", "libmp3lame")
-_LIVE_AUDIO_QUALITY = "2"
 
 
 def _live_audio_target(ctx):
@@ -411,7 +410,6 @@ def _remux_live_output(ctx, out_file):
             os.remove(staging)
 
 
-
 def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     """성공한 변환만 완료 처리하고, 취소/실패한 원본 녹화는 보존한다."""
     has_data = bool(temp_file and os.path.isfile(temp_file) and os.path.getsize(temp_file))
@@ -518,7 +516,6 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
         log_success_info(ctx, out_path)
     cleanup_temp_files(temp_file)
     return True
-
 
 
 def _repair_runtime_fault(ctx, fault: RuntimeFault) -> bool:

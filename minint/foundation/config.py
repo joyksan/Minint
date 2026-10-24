@@ -39,7 +39,6 @@ APP_NAME = _APP_NAME
 APP_VERSION = "v4.0.0"
 _APP_VERSION = APP_VERSION  # 하위 호환 별칭
 APP_USER_MODEL_ID = "minint.desktop.app"
-SINGLE_INSTANCE_MUTEX = r"Global\Minint_SingleInstanceMutex"
 
 
 def writable_base():
@@ -322,8 +321,6 @@ def resolve_png_icon_path() -> str:
 
 
 ICON_PATH = resolve_icon_path()
-ICON_PNG_PATH = resolve_png_icon_path()
-FONT_PATH = os.path.join(BASE_DIR, "assets", "JetBrainsMono-VariableFont_wght.ttf")
 LOG_DIR = os.path.join(CONFIG_DIR, "logs")
 
 def yt_dlp_package_dir() -> str:

@@ -10,7 +10,6 @@ from minint.foundation.site_detector import resolve_site
 # [v3.13.0] YouTube 채널 탭 경로 — yt-dlp는 채널 URL을 탭 단위로 확장해
 # webpage_url에 '/videos' '/streams' '/playlists' 를 붙인다(실측 확인).
 # 플레이리스트 URL은 이 탭 경로가 없다.
-_YT_CHANNEL_TABS = ("/videos", "/streams", "/playlists", "/shorts", "/featured")
 
 
 def detect_content_type(url, info=None):
