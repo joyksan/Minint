@@ -96,6 +96,16 @@ class TestTaskLogUi:
         assert win._task_log_win[1].windowTitle() == "Task Log — My Task"
         assert win.verbose_win is None or not win.verbose_win.isVisible()
 
+    def test_forget_card_log_drops_lines_and_closes_window(self, win, qapp):
+        win.open_task_log("t1", "T")
+        win.task_logs.record("t1", "x")
+        qapp.processEvents()
+        assert win._task_log_win is not None
+
+        win.forget_card_log("t1")
+        assert win.task_logs.lines("t1") == []
+        assert win._task_log_win is None, "카드가 사라졌는데 로그 창이 남았다"
+
     def test_bact_log_interleaves_member_logs(self, win, qapp, monkeypatch):
         from minint.ui.card_action_coordinator import _bact_log
 

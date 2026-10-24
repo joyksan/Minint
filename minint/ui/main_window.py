@@ -1801,6 +1801,16 @@ class MainWindow(QMainWindow):
             except (AttributeError, RuntimeError):
                 self._task_log_win = None
 
+    def forget_card_log(self, key: str) -> None:
+        """카드가 사라지면 그 로그도 사라진다 — 메모리 수명 = 카드 수명."""
+        try:
+            self.task_logs.forget(key)
+        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+            pass
+        opened = getattr(self, "_task_log_win", None)
+        if opened is not None and opened[0] == key:
+            self._close_task_log()
+
     def _close_task_log(self):
         opened = getattr(self, "_task_log_win", None)
         if opened is not None:
@@ -2264,6 +2274,7 @@ class MainWindow(QMainWindow):
                     pass
             elif event.op == "remove":
                 remove_task_card(self.console, task)
+                self.forget_card_log(event.task_id)
         except Exception:  # noqa: BLE001, S110 — 구독 실패 무시
             pass
 

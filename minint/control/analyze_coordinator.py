@@ -823,6 +823,8 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                 info = data.get("info") or {}
                 entries = list(data.get("entries") or [])
                 expanded = dict(data.get("expanded") or {})
+                # [Per-task Log] 목록 태스크 → 배치 카드로 인계할 로그 키.
+                _removed_ids: list[str] = []
                 try:
                     from minint.core.url_normalizer import (
                         is_playlist_url,
@@ -845,6 +847,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                         if not t.url or not url:
                             continue
                         if same_target(t.url, url):
+                            _removed_ids.append(t.task_id)
                             win.task_manager.remove_task(t.task_id)
                 except Exception:  # noqa: BLE001, S110
                     pass
@@ -927,6 +930,13 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                     batch = win.task_manager.get_batch(bid)
                     if batch is not None:
                         emit_card("seed", batch_id=bid)
+                    # [Per-task Log] 모은 분석 원문을 배치 카드로 인계한다 —
+                    # 여기서 인계하지 않으면 방금 본 목록의 근거가 사라진다.
+                    for _old in _removed_ids:
+                        try:
+                            win.task_logs.adopt(_old, f"batch:{bid}")
+                        except Exception:  # noqa: BLE001, S110 — 인계 실패 무시
+                            pass
                 except Exception:  # noqa: BLE001, S110
                     pass
             win.update_ui_state()
