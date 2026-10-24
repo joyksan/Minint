@@ -156,6 +156,18 @@ class LogEvent:
     progress_n: int | None = None
     progress_m: int | None = None
 
+    # [Per-task Log] 태스크 귀속 키 — None이면 시스템/앱 로그.
+    #
+    # `component_id`(렌더링 슬롯)와는 역할이 다르다. 슬롯은 TUI의 제자리 갱신
+    # 주소이고, 이 필드는 **라우팅 키**다: F12(전체)와 카드 로그를 가르는
+    # 유일한 기준. 값은 `raw()`가 슬롯 접두사에서 파생한다
+    # (`dl_task_<id>` → `<id>`, `dl_batch_<id>` → `batch:<id>`).
+    task_id: str | None = None
+    # [Per-task Log] 카드의 시작/완료 표식 — 문자열 상태 파싱 없이 선언한다.
+    # 진행 하트비트(is_progress)와 구분되는 **사건**이므로, True면
+    # is_progress 여부와 무관하게 파일·F12·카드 로그에 모두 남는다.
+    lifecycle: bool = False
+
 
 def safe_log_msg(obj) -> str:
     """LogEvent 또는 임의 객체에서 안전하게 문자열 메시지 추출.

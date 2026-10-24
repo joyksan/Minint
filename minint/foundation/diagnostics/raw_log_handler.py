@@ -2,8 +2,9 @@
 
 [계약 v3.3.0 — 포함관계 모델]
 - 진입: raw(tag, msg) — msg는 LogEvent(문자열은 즉시 LogEvent로 정규화).
-- 포함관계: history=전량, F12(full)=전량(⊇TUI), TUI(concise)=to_tui=True일 때만.
-  → "F12가 안 받는 로그"는 존재하지 않는다.
+- 포함관계: history=전량, F12(full)=시스템+태스크 생애주기,
+  task(카드)=태스크 상세+생애주기, TUI(concise)=to_tui=True일 때만.
+  → 태스크 상세는 F12가 아니라 카드 로그로 간다 (파일에는 전량 남는다).
 - 라우팅: 채널은 발행자(raw() 호출점)가 결정한다 — 콘텐츠 정규식 판정 제로.
 - 구독 전 호출도 history에 적재되므로 유실 없다.
 
@@ -145,6 +146,8 @@ class _RawDispatcher:
         self._stop = threading.Event()
         self._concise_subs: list[Callable] = []
         self._full_subs: list[Callable] = []
+        # [Per-task Log] (task_id, event) 구독자 — 카드별 상세 로그 저장소.
+        self._task_subs: list[Callable] = []
         self._full_events: deque[LogEvent] = deque(maxlen=MAX_FULL_EVENTS)
         self._overflowed = False
         # [ADR-018] 판정 상태를 **두지 않는다.** 종전엔 시간 기반 반복
@@ -164,6 +167,12 @@ class _RawDispatcher:
             if fn not in self._full_subs:
                 self._full_subs.append(fn)
 
+    def subscribe_task(self, fn: Callable) -> None:
+        """카드별 상세 로그 구독 — `fn(task_id, event)`."""
+        with self._lock:
+            if fn not in self._task_subs:
+                self._task_subs.append(fn)
+
     def unsubscribe_concise(self, fn: Callable) -> None:
         """TUI 구독 해제 — 소유 창 소멸 시 호출 (누수 차단). 없으면 조용히."""
         with self._lock:
@@ -177,6 +186,14 @@ class _RawDispatcher:
         with self._lock:
             try:
                 self._full_subs.remove(fn)
+            except ValueError:
+                pass
+
+    def unsubscribe_task(self, fn: Callable) -> None:
+        """카드 로그 구독 해제 (누수 차단). 없으면 조용히."""
+        with self._lock:
+            try:
+                self._task_subs.remove(fn)
             except ValueError:
                 pass
 
@@ -231,9 +248,18 @@ class _RawDispatcher:
                 self._queue.task_done()
 
     def _dispatch(self, event: LogEvent, to_tui: bool | None) -> None:
-        # F12는 원문 창고 — 진행 하트비트(is_progress)는 TUI 전용이라 생략한다.
-        # 완료 판정은 yt-dlp 신호를 본 발행자가 한다(pct=100은 완료가 아니다 — 실패에도 붙는다).
-        to_f12 = not getattr(event, "is_progress", False)
+        # [Per-task Log] 채널 술어를 셋으로 분리한다.
+        #  - 파일: 전량(진행 하트비트만 제외) — 사후 grep의 유일한 증거.
+        #  - F12 : 시스템 로그 + 태스크 시작/완료. 태스크 상세는 카드 로그로.
+        #  - 카드: 그 태스크의 상세 + 시작/완료.
+        # 진행 하트비트(is_progress)는 TUI 전용이다 — 완료 판정은 yt-dlp 신호를
+        # 본 발행자가 한다(pct=100은 완료가 아니다 — 실패에도 붙는다).
+        is_progress = bool(getattr(event, "is_progress", False))
+        lifecycle = bool(getattr(event, "lifecycle", False))
+        task_id = getattr(event, "task_id", None)
+        to_file = (not is_progress) or lifecycle
+        to_f12 = ((task_id is None) and (not is_progress)) or lifecycle
+        to_task = bool(task_id) and ((not is_progress) or lifecycle)
 
         # to_tui 명시값은 존중, None이면 audit_only/DEBUG만 TUI에서 뺀다.
         if to_tui is None:
@@ -245,7 +271,7 @@ class _RawDispatcher:
 
         try:
             from . import log_history
-            if to_f12:
+            if to_file:
                 # 파일 히스토리에도 원문을 남긴다(F12 미오픈 grep용).
                 detail = (getattr(event, "detail", "") or "").strip()
                 body = event.msg
@@ -268,6 +294,7 @@ class _RawDispatcher:
                 self._full_events.append(event)
             full_subs = tuple(self._full_subs) if to_f12 else ()
             concise_subs = tuple(self._concise_subs) if to_tui_resolved else ()
+            task_subs = tuple(self._task_subs) if to_task else ()
 
         for fn in full_subs:
             try:
@@ -289,6 +316,11 @@ class _RawDispatcher:
                     _log_subscriber_failure("concise subscriber (1-arg)", e)
             except Exception as e:  # noqa: BLE001 — 디스패처 스레드 보호 + 기록
                 _log_subscriber_failure("concise subscriber", e)
+        for fn in task_subs:
+            try:
+                fn(task_id, event)
+            except Exception as e:  # noqa: BLE001 — 다른 구독자 전달은 계속
+                _log_subscriber_failure("task subscriber", e)
 
     def shutdown(self, timeout: float = 1.0) -> None:
         self._stop.set()
@@ -313,6 +345,30 @@ class _RawDispatcher:
 
 _dispatcher = _RawDispatcher()
 
+# [Per-task Log] 태스크 슬롯 접두사 — `progress_emitter_service.task_dl_slot`이
+# 유일한 생산자다. 자유 문자열이 아니라 이 모듈이 소유한 규약이므로 파생이 안전하다.
+_TASK_SLOT_PREFIXES = ("dl_task_", "batch_task_")
+_BATCH_SLOT_PREFIX = "dl_batch_"
+
+
+def task_id_from_slot(component_id: str | None) -> str | None:
+    """슬롯 ID → 태스크 귀속 키. 태스크 슬롯이 아니면 None.
+
+    `dl_task_<id>` / `batch_task_<id>` → `<id>`
+    `dl_batch_<id>` → `batch:<id>` (배치 카드의 로그 키)
+    """
+    cid = str(component_id or "")
+    if not cid:
+        return None
+    for prefix in _TASK_SLOT_PREFIXES:
+        if cid.startswith(prefix):
+            return cid[len(prefix):] or None
+    if cid.startswith(_BATCH_SLOT_PREFIX):
+        bid = cid[len(_BATCH_SLOT_PREFIX):]
+        return f"batch:{bid}" if bid else None
+    return None
+
+
 
 def subscribe_concise(fn):
     """메인로그(TUI) 구독 등록 (중복 방지)."""
@@ -332,6 +388,16 @@ def unsubscribe_concise(fn):
 def unsubscribe_full(fn):
     """F12 상세로그 구독 해제 (중복·부재 내성)."""
     _dispatcher.unsubscribe_full(fn)
+
+
+def subscribe_task(fn):
+    """카드별 상세 로그 구독 등록 — `fn(task_id, event)` (중복 방지)."""
+    _dispatcher.subscribe_task(fn)
+
+
+def unsubscribe_task(fn):
+    """카드별 상세 로그 구독 해제 (중복·부재 내성)."""
+    _dispatcher.unsubscribe_task(fn)
 
 
 def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
@@ -366,6 +432,10 @@ def raw(tag, msg, is_status=False, is_error=False, to_tui=None,
         msg.component_id = component_id
     if is_progress:
         msg.is_progress = True
+    # [Per-task Log] 귀속 파생 — 슬롯 접두사가 곧 태스크 키다.
+    # 명시 `task_id`가 있으면 그것이 이긴다 (발행자가 더 정확할 때).
+    if not msg.task_id and msg.component_id:
+        msg.task_id = task_id_from_slot(msg.component_id)
 
     # [v4.0.0 Plan 11] F12 3칼럼 관측성 — 호출 프레임 기반 계층 및 모듈 무간섭 자동 주입
     if not msg.is_progress and (not msg.layer or not msg.module):
