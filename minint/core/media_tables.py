@@ -128,6 +128,23 @@ def _row_width(widths: tuple) -> int:
     return sum(widths) + len(widths) - 1
 
 
+def _line_emitter(lines: list, spans: list, total_w: int):
+    """`emit(text, seg)` 한 줄 조판기 — 세 픽커 조판 함수가 같은 규격을 쓴다.
+
+    모든 줄을 `total_w`로 채우고 seg 스팬은 같은 길이로 패딩한다(1:1 계약).
+    """
+    def emit(text: str = "", seg=None) -> None:
+        line = str(text).ljust(total_w)
+        lines.append(line)
+        if seg is not None:
+            joined_len = sum(len(t) for t, _r in seg)
+            if joined_len < total_w:
+                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
+        spans.append(seg)
+
+    return emit
+
+
 def _row_attr(row, name: str, default: str = "-") -> str:
     """행에서 표시 문자열 한 칸 — FormatRow·dict 둘 다 된다."""
     if row is None:
@@ -411,14 +428,7 @@ def _combined_table(v_rows, sel_v: int = 0) -> tuple:
     lines: list = []
     spans: list = []
 
-    def emit(text: str = "", seg=None) -> None:
-        line = str(text).ljust(total_w)
-        lines.append(line)
-        if seg is not None:
-            joined_len = sum(len(t) for t, _r in seg)
-            if joined_len < total_w:
-                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
-        spans.append(seg)
+    emit = _line_emitter(lines, spans, total_w)
 
     rows_v = list(v_rows or [])
     sel_idx = max(0, min(int(sel_v), max(0, len(rows_v) - 1)))
@@ -496,14 +506,7 @@ def _dual_table(v_rows, a_rows, focus: str = "video",
     lines: list = []
     spans: list = []
 
-    def emit(text: str = "", seg=None) -> None:
-        line = str(text).ljust(total_w)
-        lines.append(line)
-        if seg is not None:
-            joined_len = sum(len(t) for t, _r in seg)
-            if joined_len < total_w:
-                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
-        spans.append(seg)
+    emit = _line_emitter(lines, spans, total_w)
 
     rows_v = list(v_rows or [])
     rows_a = list(a_rows or [])
@@ -589,14 +592,7 @@ def _audio_table(a_rows, sel_a: int = 0) -> tuple:
     lines: list = []
     spans: list = []
 
-    def emit(text: str = "", seg=None) -> None:
-        line = str(text).ljust(total_w)
-        lines.append(line)
-        if seg is not None:
-            joined_len = sum(len(t) for t, _r in seg)
-            if joined_len < total_w:
-                seg = list(seg) + [(" " * (total_w - joined_len), "value")]
-        spans.append(seg)
+    emit = _line_emitter(lines, spans, total_w)
 
     rows_a = list(a_rows or [])
     sel_idx = max(0, min(int(sel_a), max(0, len(rows_a) - 1)))

@@ -30,7 +30,7 @@ from minint.foundation.text_parser import (
     get_filename_template,
 )
 from minint.infra.ytdlp import runner_service as ytdlp_runner
-from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
+from minint.pipeline.fault_interceptor import RuntimeFaultInterceptor
 from minint.pipeline.progress_emitter_service import (
     batch_slot,
     dl_slot,
@@ -518,33 +518,14 @@ def handle_stream_finish(ctx, is_live, temp_file, proc_code=0):
     return True
 
 
-def _repair_runtime_fault(ctx, fault: RuntimeFault) -> bool:
-    from minint.infra.provisioning.bridge import (
-        provision_all_sync,
-        provision_component_sync,
-    )
-    if fault.component:
-        result = provision_component_sync(
-            fault.component,
-            log_func=None,
-            force=True,
-        )
-        return result is None or bool(getattr(result, "success", False))
-    results = provision_all_sync(log_func=None, stale_only=True)
-    return bool(results) and all(
-        bool(getattr(result, "success", False)) for result in results
-    )
-
-
 def _intercept_runtime_fault(ctx, exception: BaseException) -> bool:
     orchestrator = getattr(ctx, "dependency_orchestrator", None)
     if orchestrator is None:
         return False
+    from minint.infra.provisioning.bridge import repair_runtime_fault
+
     interceptor = RuntimeFaultInterceptor(
-        lambda fault: orchestrator.handle_runtime_fault(
-            fault,
-            lambda received: _repair_runtime_fault(ctx, received),
-        )
+        lambda fault: orchestrator.handle_runtime_fault(fault, repair_runtime_fault)
     )
     return interceptor.intercept(exception)
 

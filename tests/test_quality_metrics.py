@@ -1,4 +1,4 @@
-"""정량 품질 지표 래칫 — 5대축 감사 **밖**의 수치 계약.
+"""정량 품질 지표 래칫 — 재현 가능한 수치 계약.
 
 5대축은 사람이 매긴 판정이라 "왜 100인가"를 코드로 반증할 수 없다. 이
 테스트는 `scripts/quality_metrics.py`가 낸 원시 측정값이
@@ -7,11 +7,13 @@
 [래칫 규칙]
 - 개선하면 같은 커밋에서 기준선을 내린다. 올리는 것은 리뷰에서 근거를
   대야 하는 예외다.
-- 기준선 자체도 절대 상한(모듈 1,000줄 · 함수 160문장)을 넘을 수 없다 —
-  상한을 올려서 통과시키는 우회를 막는다.
+- 기준선은 아래 `RECORDED`와 **정확히 같아야** 한다. 기준선만 슬쩍 올리면
+  실패하므로, 완화는 두 파일을 함께 고치는 눈에 보이는 변경이 된다.
+- 기준선 자체도 절대 상한(모듈 1,000줄 · 함수 160문장)을 넘을 수 없다.
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import pathlib
@@ -27,6 +29,13 @@ METRICS = (
     "dead_constants",
     "duplicate_functions",
 )
+# 기준선의 사본. 여기와 JSON이 함께 움직여야 통과한다 — 이중 잠금.
+RECORDED = {
+    "max_module_lines": 987,
+    "max_func_statements": 152,
+    "dead_constants": 0,
+    "duplicate_functions": 0,
+}
 
 
 def _load():
@@ -75,6 +84,36 @@ def test_baseline_never_exceeds_absolute_caps(tool):
     base = _baseline()
     assert base["max_module_lines"] <= tool.MAX_MODULE_LINES
     assert base["max_func_statements"] <= tool.MAX_FUNC_STATEMENTS
+
+
+def test_baseline_matches_recorded_double_lock():
+    """기준선만 슬쩍 올려 통과시키지 못한다 — RECORDED와 함께 움직여야 한다."""
+    base = _baseline()
+    drifted = {k: (RECORDED[k], base[k]) for k in METRICS if base[k] != RECORDED[k]}
+    assert not drifted, (
+        f"기준선과 RECORDED 불일치: {drifted} (RECORDED, 기준선). "
+        "완화라면 근거를 대고 둘 다 올린다"
+    )
+
+
+def test_duplicate_detection_ignores_function_name(tool):
+    """이름만 바꾼 복붙을 잡는다 — 함수명이 키에 섞이면 영원히 0이 된다."""
+    body = "    a = 1\n    b = 2\n    c = 3\n    d = 4\n    return a + b + c + d\n"
+    tree = ast.parse(f"def one():\n{body}\ndef two():\n{body}")
+    groups = tool.duplicate_groups({pathlib.Path("synthetic.py"): tree})
+    assert len(groups) == 1, "이름만 다른 동일 본문을 놓쳤다"
+    assert {name for _p, name in groups[0]} == {"one", "two"}
+
+
+def test_duplicate_detection_ignores_short_and_different_bodies(tool):
+    """4문장 이하 대역/게터는 세지 않고, 본문이 다르면 세지 않는다."""
+    tree = ast.parse(
+        "def a():\n    return 1\n"
+        "def b():\n    return 1\n"
+        "def c():\n    x = 1\n    y = 2\n    z = 3\n    w = 4\n    return x\n"
+        "def d():\n    x = 1\n    y = 2\n    z = 3\n    w = 4\n    return x + 1\n"
+    )
+    assert tool.duplicate_groups({pathlib.Path("synthetic.py"): tree}) == []
 
 
 def test_reporting_covers_every_metric(tool):

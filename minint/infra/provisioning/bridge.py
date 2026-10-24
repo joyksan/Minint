@@ -99,6 +99,22 @@ def provision_all_sync(
         return []
 
 
+def repair_runtime_fault(fault) -> bool:
+    """런타임 결함 1건을 수급으로 복구 — heal·재시도 경로가 공유하는 단일 정책.
+
+    component가 지정되면 그 하나만, 아니면 stale 전체를 다시 받는다.
+    `log_func=None`은 의도적이다: 수급 자체는 조용하고, 개시·마감 추적은
+    호출부가 F12에 남긴다.
+    """
+    if fault.component:
+        result = provision_component_sync(fault.component, log_func=None, force=True)
+        return result is None or bool(getattr(result, "success", False))
+    results = provision_all_sync(log_func=None, stale_only=True)
+    return bool(results) and all(
+        bool(getattr(result, "success", False)) for result in results
+    )
+
+
 def resolve_all_sync(
     channel: str = "stable",
     stale_only: bool = False,

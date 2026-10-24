@@ -40,7 +40,7 @@ from minint.infra.provisioning.orchestrator import DependencyOrchestrator
 from minint.infra.ytdlp import runner_service as ytdlp_runner
 from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 from minint.media.variant import variants_from_lists
-from minint.pipeline.fault_interceptor import RuntimeFault, RuntimeFaultInterceptor
+from minint.pipeline.fault_interceptor import RuntimeFaultInterceptor
 from minint.sites.chzzk_api import (
     ChzzkAuthError,
     analyze_chzzk_clip_api,
@@ -236,27 +236,11 @@ class AnalyzeWorker(QThread):
             # [D3] 재수급 무음 해소 — 개시/마감 F12 1줄씩. log_func=None이라
             # 수급 자체는 조용하고, 여기 개시·마감만 추적 가능하게 남긴다.
             log_f12_net(f"[repair] heal before retry: {type(error).__name__}")
-            def _repair(fault: RuntimeFault) -> bool:
-                from minint.infra.provisioning.bridge import (
-                    provision_all_sync,
-                    provision_component_sync,
-                )
-
-                if fault.component:
-                    result = provision_component_sync(
-                        fault.component,
-                        log_func=None,
-                        force=True,
-                    )
-                    return result is None or bool(getattr(result, "success", False))
-                results = provision_all_sync(log_func=None, stale_only=True)
-                return bool(results) and all(
-                    bool(getattr(result, "success", False)) for result in results
-                )
+            from minint.infra.provisioning.bridge import repair_runtime_fault
 
             interceptor = RuntimeFaultInterceptor(
                 lambda fault: self._dependency_orchestrator.handle_runtime_fault(
-                    fault, _repair
+                    fault, repair_runtime_fault
                 )
             )
             try:
