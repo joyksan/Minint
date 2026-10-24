@@ -1,0 +1,108 @@
+"""기동 성능 예산 — P-3p(verify/reap) + 기동 임계경로 (v4.0.0 Phase 6).
+
+[계약]
+- 로컬 무결성 감사는 기동 경로에 있다 → 5ms 이내여야 한다.
+  해시·실행 검증은 수급 직후 1회(Verifier)이고, 기동은 L0 존재 확인만 한다.
+- bgutil 고아 reap은 **종료 경로에서만** — 기동 중에 돌면 매 기동마다
+  프로세스 열거 비용을 내고, 멀티 인스턴스에서 남의 서버를 죽일 수 있다.
+- 웜 스타트 예산 2.0s. 임계경로는 `max(로컬, PyPI, prewarm)`이지 합이 아니다.
+  오프라인 조회 실패는 '판정 실패'가 아니라 '판정 불가'(unknown)다.
+"""
+from __future__ import annotations
+
+import inspect
+import time
+
+import pytest
+
+from minint.infra import updater as updater_mod
+from minint.workers.updater import UpdateWorker
+
+VERIFY_BUDGET_MS = 5.0
+WARM_BUDGET_S = 2.0
+
+
+@pytest.fixture
+def quiet_bus(monkeypatch):
+    """워커가 버스로 내보내는 신호가 다른 테스트의 구독자를 깨우지 않게 한다."""
+    from minint.core import event_bus as bus_mod
+
+    monkeypatch.setattr(bus_mod, "emit", lambda *a, **k: None)
+
+
+class TestLocalAuditBudget:
+    def test_verify_deps_integrity_is_under_5ms(self):
+        # 워밍업 1회 — 첫 호출의 import·경로 해석 비용은 예산 밖이다.
+        updater_mod.verify_deps_integrity()
+        times = []
+        for _ in range(10):
+            t0 = time.perf_counter()
+            updater_mod.verify_deps_integrity()
+            times.append((time.perf_counter() - t0) * 1000)
+        best = min(times)
+        assert best < VERIFY_BUDGET_MS, (
+            f"기동 로컬 감사가 {best:.1f}ms — 해시/실행 검증이 다시 들어왔는지 확인"
+        )
+
+
+class TestReapIsShutdownOnly:
+    def test_reap_has_single_call_site_inside_shutdown(self):
+        from minint.ui import main_window as mw
+
+        src = inspect.getsource(mw)
+        assert src.count("reap_bgutil_orphans(") == 1, (
+            "reap 호출 지점이 늘었다 — 기동 경로에 들어갔는지 확인"
+        )
+        assert "reap_bgutil_orphans(" in inspect.getsource(
+            mw.MainWindow._terminate_pot_server
+        )
+
+    def test_shutdown_path_reaps(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from minint.infra import pot_server_service
+        from minint.ui.main_window import MainWindow
+
+        calls = []
+        monkeypatch.setattr(
+            pot_server_service, "reap_bgutil_orphans",
+            lambda *a, **k: calls.append(1) or True)
+
+        MainWindow._terminate_pot_server(SimpleNamespace(_pot_manager=None))
+        assert len(calls) == 1
+
+
+class TestStartupBudget:
+    def test_warm_start_under_2s(self, monkeypatch, quiet_bus):
+        """PyPI가 1.2s 걸려도 기동 검사는 2.0s 안에 끝난다.
+
+        회귀 신호: 네트워크 조회가 두 번 돌거나(합 = 2.4s), 재시도가 붙으면
+        예산을 넘는다. 로컬 감사는 실제로 돈다(수 ms).
+        """
+        def _slow(*_a, **_k):
+            time.sleep(1.2)
+            return "99.0.0"
+
+        monkeypatch.setattr(updater_mod, "latest_version", _slow)
+        worker = UpdateWorker()
+
+        t0 = time.perf_counter()
+        worker._do_check()
+        elapsed = time.perf_counter() - t0
+
+        assert elapsed < WARM_BUDGET_S, f"웜 스타트 {elapsed:.2f}s — 예산 {WARM_BUDGET_S}s"
+        assert worker.unknown_updates == []
+
+    def test_offline_is_unknown_not_failure(self, monkeypatch, quiet_bus):
+        """조회 실패는 '판정 불가'다 — 예산 안에서 unknown으로 남고 잠그지 않는다."""
+        monkeypatch.setattr(updater_mod, "latest_version", lambda *a, **k: None)
+        worker = UpdateWorker()
+
+        t0 = time.perf_counter()
+        worker._do_check()
+        elapsed = time.perf_counter() - t0
+
+        assert elapsed < WARM_BUDGET_S
+        assert worker.unknown_updates == ["ytdlp"], (
+            "오프라인인데 unknown이 비었다 — '최신'으로 둔갑했다"
+        )
