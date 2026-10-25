@@ -342,38 +342,6 @@ def _already_have(ctx, url: str) -> str | None:
         return None
 
 
-def _already_have_final(ctx, url: str) -> str | None:
-    """완성 파일 선확보 — 네트워크 제로 스킵 판정 (봇 노출 감축).
-
-    스킵 1건마다 웹페이지+player API+m3u8+토큰+썸네일이 나갔다 (실측:
-    50 스킵에 약 250 요청 — 차단 자초). 최종 산출물(`[id].ext`,
-    0바이트 제외)이 디스크에 있으면 yt-dlp을 호출하지 않는다.
-    조각(`.f123.`, `.part`)은 최종이 아니라 제외한다. 설정 변경
-    (컨테이너 교체)은 기존 yt-dlp `nooverwrites`와 같은 계약이다 —
-    파일 지우면 다시 받는다. 오디오 전용은 확장자 변칙이 있어 제외
-    (기존 경로 유지).
-    """
-    try:
-        if bool((getattr(ctx, "cfg", None) or {}).get("audio_only")):
-            return None
-        from minint.core.url_normalizer import youtube_video_id
-
-        vid = str(youtube_video_id(url or "") or "")
-        if not vid:
-            return None
-        ext = str(_merge_container_for(ctx) or "").strip().lower()
-        if not ext:
-            return None
-        folder = _current_folder(ctx)
-        if not folder or not os.path.isdir(folder):
-            return None
-        found = _scan_finals(folder, vid, ext)
-        return found[0] if found else None
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 다운로드 계속
-        pass
-    return None
-
-
 def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
     """[Layer 3] POT 서버 준비 — 워커 스레드 안전 (v3.8.0).
 

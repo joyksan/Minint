@@ -36,57 +36,6 @@ def _final(tmp_path, name="[t] Title [jn4SrymuA7U].mkv", size=100):
     return str(p)
 
 
-class TestScanFinals:
-    def test_hit(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        want = _final(tmp_path)
-        assert _already_have_final(_ctx(tmp_path), VID_URL) == want
-
-    def test_fragment_excluded(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        _final(tmp_path, name="[t] Title [jn4SrymuA7U].f401.mp4")
-        _final(tmp_path, name="[t] Title [jn4SrymuA7U].f401.mp4.part", size=10)
-        assert _already_have_final(_ctx(tmp_path), VID_URL) is None
-
-    def test_zero_byte_excluded(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        _final(tmp_path, size=0)
-        assert _already_have_final(_ctx(tmp_path), VID_URL) is None
-
-    def test_audio_only_skipped(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        _final(tmp_path)
-        assert _already_have_final(
-            _ctx(tmp_path, audio_only=True), VID_URL) is None
-
-    def test_non_youtube_none(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        assert _already_have_final(
-            _ctx(tmp_path), "https://example.com/v") is None
-
-    def test_missing_folder_none(self, tmp_path) -> None:
-        from minint.sites.youtube_vod import (
-            _already_have_final,
-        )
-
-        assert _already_have_final(_ctx(tmp_path), VID_URL) is None
-
-
 class TestSinglesBypass:
     def test_bare_ctx_proceeds_despite_file(
             self, tmp_path, monkeypatch) -> None:
