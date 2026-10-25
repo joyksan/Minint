@@ -71,11 +71,9 @@ def _display_width(text) -> int:
 # "앱이 문자열을 소유하고 Qt는 픽셀만 출력한다"는 조판 경계에 속한다.
 # Qt를 import하면 core→ui 계층이 뒤집히므로 이 모듈은 순수 파이썬만 쓴다.
 #
-# [왜 폭 상수를 여기서 다시 선언하는가] Task 2의 `VIDEO_COL_WIDTHS` 는
-# `ui/components/format_picker_overlay.py`에 있다. ui가 core를 import하는
-# 방향은 정상이나 core가 ui를 import하면 뒤집힌다. 그래서 **값을 여기서
-# 단독 소유**한다. 두 값이 어긋나면 열이 어긋나므로 테스트가 서로를
-# 고정한다.
+# [폭 상수 소유] 포맷 선택 표의 셀 폭은 이 모듈이 단독 소유한다.
+# Qt를 쓰지 않는 순수 조판 경계라 core가 값을 들고, 렌더는 이 값을
+# 그대로 쓴다. 폭이 바뀌면 포매터 테스트가 함께 고정한다.
 
 #: 좌(VIDEO) 컬럼 셀 문자 폭 (ID RES FPS BITRATE CODEC)
 #: 하한 규칙 — 헤더 길이 이상 + 식별자(ID 8) 유지. 그 이상은 행 최장 기준

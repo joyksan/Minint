@@ -181,7 +181,7 @@ class RowDelegate(QStyledItemDelegate):
 
 def vline_xs(char_w: float, viewport_width: int, margin: float,
              column_count: int = 3) -> list[int]:
-    """격자 세로줄 x — TAG 9폭 + 슬롯 가운데 (compute_column_x 동치)."""
+    """격자 세로줄 x — TAG 9폭 + 슬롯 가운데."""
     if char_w <= 0 or viewport_width <= 0:
         return []
     xs = []
