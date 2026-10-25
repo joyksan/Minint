@@ -1,13 +1,10 @@
-"""log_render — 줄 렌더·삽입 믹스인 + 표식·세그먼트 헬퍼 (W-15).
+"""log_render — 줄 색·세그먼트 헬퍼 (W-15).
 
-ConciseLogConsole이 상속한다. 행 저장 구조는 본체 소유 —
-여기는 덕타이핑으로만 본다 (역import 금지).
+행 렌더는 `log_rows.entry_to_rows`가 소유한다. 여기는 발행된 역할을
+색으로 투영하고 문자열을 분절하는 순수 함수만 둔다.
 """
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QTextBlockUserData, QTextCharFormat
-
-from minint.foundation.diagnostics.log_emitter_service import _flow_lines
 from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
 from minint.ui.theme import (
     LOG_COLOR_ACCENT,
@@ -40,146 +37,6 @@ from minint.ui.theme import (
     LOG_COLOR_VALUE,
     LOG_COLOR_WARN,
 )
-
-
-class _VerbatimMark(QTextBlockUserData):
-    """완성 조판 블록 표시 — 그리드 오버레이가 덕타이핑으로 읽는다.
-
-    log_console → tui_grid 직접 import를 만들지 않기 위해 속성 규약만 공유한다:
-    `getattr(block.userData(), "verbatim", False)`.
-    `row_index`는 pick 표 같은 선택 블록의 행 번호 (None이면 비데이터행).
-    """
-
-    verbatim = True
-
-    def __init__(self, row_index: int | None = None,
-                 component_id: str | None = None) -> None:
-        super().__init__()
-        self.row_index = row_index
-        # [W-9] 표 블록 귀속 — surgical 치환이 런을 찾는 키.
-        # 오버레이는 verbatim/row_index만 읽으므로 무해하다.
-        self.component_id = component_id
-
-class _MediaRef(QTextBlockUserData):
-    """완료 줄의 클릭 원자 참조 — 파일 경로를 직접 든다 (B2).
-
-    종전엔 렌더 텍스트 부분일치로 경로를 역추출해 동명 파일을 오매칭했다.
-    발행자가 아는 경로를 블록에 저장하면 클릭은 조회만 한다.
-
-    [S1] component_id도 함께 든다 — 진행줄 surgical 갱신이 블록을 찾는 키.
-    클릭 판독(`_extract_target_path`)은 path 유무만 보므로 무해하다.
-    """
-
-    def __init__(self, path: str | None, component_id: str | None = None) -> None:
-        super().__init__()
-        self.path = path
-        self.component_id = component_id
-
-class LogRenderMixin:
-    def _render_entry(self, cursor, e: dict, *, mark: bool = True) -> int:
-        """버퍼 항목 1건 렌더 — reflow·surgical 공유 단일 출처 (S1).
-
-        mark=False면 verbatim 재표식을 건너뛴다 (surgical 제자리 치환용 —
-        기존 표식을 살린다).
-        """
-        if e.get("is_separator"):
-            return 0
-        return self._insert_lines(
-            cursor, e["msg"], e.get("is_status", False), e.get("is_error", False),
-            e.get("fg_color"), e.get("no_wrap", False), e.get("verdict"),
-            bool(e.get("verbatim", False)), e.get("row_ids"), e.get("spans"),
-            e.get("media_ref"), e.get("line_spans"), e.get("component_id"),
-            mark=mark,
-        )
-
-    def _insert_lines(self, cursor, msg, is_status, is_error, fg_color, no_wrap=False,
-                      verdict=None, verbatim=False, row_ids=None, spans=None,
-                      media_ref: str | None = None, line_spans=None,
-                      component_id: str | None = None, mark: bool = True):
-        """한 로그(다중 줄 허용)를 그대로 삽입. (삽입 블록 수 반환)
-
-        append와 reflow가 공유하는 유일한 삽입 경로 — 파이프라인 중복 제거.
-        no_wrap 플래그를 _flow_lines에 그대로 전달한다.
-        [v3.13.0] verdict는 판정 사실이므로 삽입 경로 끝까지 전달한다.
-        [E-3] 렌더 클램프 삭제 — 초과분은 발행점 캡(E-1)이 맡고, 나머지는
-        위젯 끝에서 클립된다. spans는 줄과 1:1이라 fit이 필요 없다.
-        [verbatim] 완성 조판 블록이면 색·구조 추론을 건너뛰고 중립색으로 찍으며,
-        삽입 블록에 표시를 남겨 그리드 오버레이가 건너뛰게 한다.
-        [row_ids] 삽입 줄과 1:1 대응하는 행 번호 (pick 표 클릭 매핑용).
-        wrap 등으로 개수가 어긋나면 무시한다.
-        [line_spans] 줄별 [(텍스트, 역할)] — pick 표 선택 구간 민트용.
-        lines와 1:1이다.
-        """
-        inserted = 0
-        lines = msg.split("\n")
-        li = 0
-        for idx, raw in enumerate(lines):
-            for f_idx, line in enumerate(_flow_lines(raw, no_wrap)):
-                if idx > 0 or f_idx > 0:
-                    cursor.insertBlock()
-                # [B2] 원자 참조는 첫 블록에만 — 완료 줄은 단일 줄이다.
-                # [S1] 진행줄 탐색 키도 함께 — surgical 갱신·reflow 동일 태그.
-                if (media_ref or component_id) and inserted == 0:
-                    try:
-                        cursor.block().setUserData(
-                            _MediaRef(media_ref, component_id))
-                    except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
-                        pass
-                inserted += 1
-                seg = (line_spans[li] if line_spans is not None
-                       and li < len(line_spans) else None)
-                li += 1
-                if seg is not None:
-                    # [U18] 줄별 구간 색 — 좌우 선택을 따로 칠한다.
-                    for text, color in _spans_to_segments(seg):
-                        self._insert_text(cursor, text, color)
-                elif verbatim:
-                    # [U14] 선택행 민트 — line_spans 없는 구 경로 폴백.
-                    color = (LOG_COLOR_ACCENT if line.startswith("> ")
-                             else LOG_COLOR_VALUE)
-                    self._insert_text(cursor, line, color)
-                elif fg_color is not None and spans is None:
-                    self._insert_text(cursor, line, fg_color)
-                else:
-                    for seg_text, color in _line_segments(
-                        line, is_error, is_status, verdict, spans
-                    ):
-                        self._insert_text(cursor, seg_text, color)
-        if verbatim and mark:
-            rows = list(row_ids) if row_ids is not None else []
-            self._mark_verbatim_blocks(cursor, inserted, rows or None,
-                                       component_id)
-        return inserted
-
-    @staticmethod
-    def _mark_verbatim_blocks(cursor, count, row_ids=None, component_id=None):
-        """최근 삽입된 블록에 verbatim 표시 — 오버레이가 덕타이핑으로 읽는다."""
-        try:
-            ids = list(row_ids) if row_ids is not None else []
-            if ids and len(ids) != int(count):
-                ids = []
-            # 커서(마지막 블록)부터 거슬러 올라가므로 뒤에서부터 매칭한다.
-            ids = ids[::-1]
-            blk = cursor.block()
-            for n in range(max(0, int(count))):
-                if not blk.isValid():
-                    break
-                blk.setUserData(_VerbatimMark(ids[n] if ids else None,
-                                             component_id))
-                blk = blk.previous()
-        except Exception:  # noqa: BLE001, S110 — 표시 실패가 렌더를 막지 않음
-            pass
-
-    def _insert_text(self, cursor, text, color):
-        """텍스트를 본문 폰트 그대로 삽입한다.
-
-        [LAY-4b] 폴백 축소 삭제 — 행 높이는 레이아웃이 소유하므로 글리프를
-        줄이지 않는다. 전량 원본 크기 (파일럿 풀사이즈 실측 승인).
-        """
-        fmt = QTextCharFormat()
-        fmt.setFont(self.te.font())
-        fmt.setForeground(QColor(color))
-        cursor.insertText(text, fmt)
 
 
 def _dim_hex(hex_color: str, factor: float = 0.5) -> str:

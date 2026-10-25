@@ -56,7 +56,7 @@ def card_id_of(component_id: str | None) -> str | None:
 
 
 def _row_segments(line: str, entry: dict, seg) -> tuple[tuple[str, str], ...]:
-    """한 줄 색 확정 — `_insert_lines` 분기와 동일 순서 (동작 동치)."""
+    """한 줄 색 확정 — `log_render` 색 규칙과 동일 순서."""
     if seg is not None:
         return tuple((t, c) for t, c in _spans_to_segments(seg))
     if entry.get("verbatim"):
@@ -91,7 +91,7 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
     for idx, raw in enumerate(msg.split("\n")):
         for f_idx, line in enumerate(_flow_lines(raw, no_wrap)):
             seg = spans_ls[li] if li < len(spans_ls) else None
-            # row_ids 길이 어긋나면 무시 (_insert_lines 동일 규칙).
+            # row_ids 길이 어긋나면 무시.
             rid = ids[li] if ids and len(ids) == total and li < len(ids) else None
             if seg is not None:
                 roles = tuple((t, c) for t, c in seg)

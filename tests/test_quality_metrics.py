@@ -54,7 +54,7 @@ RECORDED = {
     "max_composed_methods": 150,
     "forwarder_ratio": 38.7,
     "private_attr_cross_layer": 146,
-    "silent_pass_count": 490,
+    "silent_pass_count": 488,
     "dead_modules": 2,
     "duplicate_constants": 2,
     "shadowed_constants": 4,
