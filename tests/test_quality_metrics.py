@@ -54,12 +54,12 @@ RECORDED = {
     "max_composed_methods": 150,
     "forwarder_ratio": 38.7,
     "private_attr_cross_layer": 146,
-    "silent_pass_count": 488,
+    "silent_pass_count": 487,
     "dead_modules": 0,
     "duplicate_constants": 2,
     "shadowed_constants": 4,
     "prose_ratio_max": 55.8,
-    "private_attr_assertions": 373,
+    "private_attr_assertions": 372,
     "source_grep_assertions": 23,
 }
 

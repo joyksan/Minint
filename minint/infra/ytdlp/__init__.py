@@ -5,7 +5,7 @@ from minint.infra.ytdlp import (
     logger_bridge,
     runner_service,
 )
-from minint.infra.ytdlp.binary import upgrade_yt_dlp, yt_dlp_path, yt_dlp_version
+from minint.infra.ytdlp.binary import yt_dlp_path, yt_dlp_version
 from minint.infra.ytdlp.inprocess import (
     bootstrap,
     cookies_from_browser,
@@ -39,7 +39,6 @@ __all__ = [
     "reset_cache",
     "runner_service",
     # Binary
-    "upgrade_yt_dlp",
     "youtube_dl_class",
     "yt_dlp_path",
     "yt_dlp_version",
