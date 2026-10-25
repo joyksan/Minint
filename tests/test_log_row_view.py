@@ -184,3 +184,24 @@ def test_last_row_index_of_picks_latest_generation(qapp):
     assert m.row_index_of("c") == 0
     assert m.last_row_index_of("c") == 1
     assert m.last_row_index_of(None) is None
+
+
+def test_col_at_px_measures_glyphs(qapp):
+    """px 매핑 — 구분자 `|` 위는 정확히 해당 컬럼 (중립)."""
+    from PySide6.QtGui import QFontMetrics
+
+    from minint.ui.row_interact import col_at_px
+    from minint.ui.theme import get_tui_font
+
+    fm = QFontMetrics(get_tui_font())
+    row = "            > | R | X"
+    w = fm.horizontalAdvance
+    # `>` 획 가운데 → 12번 컬럼.
+    mid_go = sum(fm.horizontalAdvance(c) for c in row[:12]) + w(">") / 2
+    assert col_at_px(row, fm, mid_go) == 12
+    # `|` 위 → 14번 컬럼 (zone 판정은 호출부 몫).
+    pipe_x = sum(fm.horizontalAdvance(c) for c in row[:14]) + w("|") / 2
+    assert col_at_px(row, fm, pipe_x) == 14
+    # 공백 → 13번 컬럼.
+    sp_x = sum(fm.horizontalAdvance(c) for c in row[:13]) + w(" ") / 2
+    assert col_at_px(row, fm, sp_x) == 13

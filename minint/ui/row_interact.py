@@ -1,15 +1,10 @@
-"""row_interact — 모델 기반 클릭·호버 (Y-2c3a, 미배선).
+"""row_interact — 모델 기반 클릭·호버 좌표 판정.
 
 블록 스캔·userData·문자열 역탐색 없음. 좌표→문자열→zone 전 과정이
 모델 Row에서 닫힌다. 폰트박스 확대(hitbox)는 zone 경계에 흡수 —
 버튼 글리프 ±반자까지 같은 액션 (§hitbox 합의).
 """
 from __future__ import annotations
-
-from PySide6.QtGui import QFontMetrics
-
-from minint.foundation.diagnostics.log_emitter_service import display_width
-from minint.ui.log_rows import Row
 
 
 def zone_rects(text: str, zones, metrics) -> list:
@@ -101,59 +96,6 @@ def col_at_px(text: str, metrics, x_px: float) -> int:
         return len(text)
     except Exception:  # noqa: BLE001 — 실패 시末端
         return len(text)
-
-
-def col_at(text: str, char_w: float, x_px: float) -> int:
-    """x 픽셀 → 문자 컬럼 (CJK 2폭 가중, 반올림)."""
-    if char_w <= 0 or x_px <= 0:
-        return 0
-    col = 0
-    acc = 0.0
-    for ch in text:
-        w = display_width(ch) * char_w
-        if acc + w / 2 > x_px:
-            break
-        acc += w
-        col += 1
-    return col
-
-
-def hit_zone(zones: tuple[tuple[str, int, int], ...], col: int) -> str | None:
-    """zone 목록 + 컬럼 → 액션 (경계 포함)."""
-    for action, s, e in zones:
-        if s <= col < e:
-            return action
-    return None
-
-
-def card_action_at(rows: list[Row], index: int, col: int) -> str | None:
-    """카드 그룹 내 클릭 → 액션. L4 zone만 살아 있다."""
-    if not (0 <= index < len(rows)):
-        return None
-    row = rows[index]
-    if row.zones:
-        return hit_zone(row.zones, col)
-    return None
-
-
-def l4_row_of(rows: list[Row], index: int) -> int | None:
-    """index가 속한 카드의 L4 행 인덱스 (호버·리페인트용)."""
-    if not (0 <= index < len(rows)):
-        return None
-    cid = rows[index].card_id
-    if not cid:
-        return None
-    return next((i for i, r in enumerate(rows)
-                 if r.card_id == cid and r.zones), None)
-
-
-def char_width_of(font) -> float:
-    """고정폭 기준자 — 스페이스 advance (0이면 폴백)."""
-    try:
-        w = float(QFontMetrics(font).horizontalAdvance(" "))
-        return w if w > 0 else 7.0
-    except Exception:  # noqa: BLE001 — 측정 실패 시 관성값
-        return 7.0
 
 
 def pick_hover_pointer(ri, pos_in_block, entry_mode) -> bool:

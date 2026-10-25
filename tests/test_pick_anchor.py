@@ -433,9 +433,6 @@ class TestPickerHruleOverlay:
             assert r0.bottom() - 2 <= y <= r0.bottom() + 2
             widths = [len(r.text) for r in rows if r.verbatim and r.text.strip()]
             assert widths
-            from minint.ui.row_interact import char_width_of
-
-            assert max(widths) * char_width_of(view.font()) > 0
         finally:
             _close_view(view)
 

@@ -207,14 +207,14 @@ def _pos_for_row_id(view, console, row_id, col=5):
     from PySide6.QtCore import QPoint
 
     from minint.ui.log_row_view import ROW_ROLE
-    from minint.ui.row_interact import char_width_of
 
+    char_w = view.fontMetrics().horizontalAdvance(" ")
     m = console.view.model()
     for i in range(m.rowCount()):
         r = m.data(m.index(i, 0), ROW_ROLE)
         if r.verbatim and r.row_id == row_id:
             rect = view.visualRect(m.index(i, 0))
-            return QPoint(int(rect.x() + col * char_width_of(view.font())),
+            return QPoint(int(rect.x() + col * char_w),
                           rect.center().y())
     raise AssertionError(f"row_id {row_id!r} 없음")
 
