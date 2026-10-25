@@ -96,44 +96,6 @@ def profile_ticks(win, batch, members, ticks=100, out=None):
     return text[:4000]
 
 
-def reflow_cost(win, rounds=10):
-    """전체 reflow 1회 비용 — 문서 블록 수와 함께."""
-    t0 = time.perf_counter()
-    for _ in range(rounds):
-        win.console.reflow()
-    dt = time.perf_counter() - t0
-    return {
-        "rounds": rounds,
-        "seconds": dt,
-        "ms_per_reflow": dt / rounds * 1000.0,
-        "blocks": win.console.te.document().blockCount(),
-        "buffer": len(win.console._buffer),
-    }
-
-
-def audit_slots(win):
-    """슬롯 무결성 — component별 문서 블록 수 + 버퍼 일치 여부."""
-    doc = win.console.te.document()
-    by_comp = {}
-    blk = doc.begin()
-    while blk.isValid():
-        cid = getattr(blk.userData(), "component_id", None)
-        if cid:
-            by_comp.setdefault(cid, []).append(blk.text()[:40])
-        blk = blk.next()
-    odd = {k: len(v) for k, v in by_comp.items() if len(v) != 1}
-    tracked = dict(win.console._progress_lines)
-    missing_idx = [k for k in tracked if k not in by_comp]
-    return {
-        "tracked": len(tracked),
-        "in_doc": len(by_comp),
-        "duplicated": odd,
-        "tracked_missing_in_doc": missing_idx[:10],
-        "blocks": doc.blockCount(),
-        "buffer": len(win.console._buffer),
-    }
-
-
 def profile_buried(win, ticks=3):
     """매립 카드 갱신 프로파일 — reflow 폭풍 내역."""
     import os
@@ -194,6 +156,4 @@ def storm_buried(win, ticks=20):
 def run(win, n_members=60, ticks=200):
     """한 방 측정 — 베이스라인 숫자 묶음."""
     batch, members = build_batch(win, n_members)
-    storm = tick_storm(win, batch, members, ticks)
-    ref = reflow_cost(win, 5)
-    return {"storm": storm, "reflow": ref}
+    return {"storm": tick_storm(win, batch, members, ticks)}

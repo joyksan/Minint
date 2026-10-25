@@ -99,8 +99,8 @@ class TestTaskQueueSeparator:
         c.add_task_separator()
         assert _sep_count(c) == 0
 
-    def test_buffer_and_render_agree(self, qapp):
-        """버퍼의 구분자 수와 렌더의 중간 빈 줄 수가 일치해야 한다.
+    def test_rows_and_render_agree(self, qapp):
+        """행의 구분자 수와 렌더의 중간 빈 줄 수가 일치해야 한다.
 
         [A안 v3.12.8] 마지막 append 뒤의 separator는 tail padding 영역으로
         빨려들어 문서 블록으로 남지 않는다(다음 로그가 오면 살아난다).
@@ -238,9 +238,10 @@ class TestTaskQueueSeparator:
     def test_discard_survives_reflow(self, qapp):
         """[BUG-17] 철회된 분석 결과는 reflow(리사이즈) 후에도 되살아나지 않는다.
 
-        remove_last_blocks가 **문서만** 지우고 _buffer는 그대로 두면 두 표현이
-        어긋난다. reflow()는 _buffer로 문서를 통째로 재구성하므로 철회한
-        결과가 리플로우 때 되살아난다(창 크기를 바꾸면 옛 분석이 다시 보인다).
+        [역사] 구 구현은 `remove_last_blocks`가 문서만 지우고 엔트리 버퍼는
+        그대로 둬 두 표현이 어긋났고, reflow가 버퍼로 문서를 재구성하면서
+        철회한 결과가 되살아났다. 지금은 행 그룹 자체를 지우므로(진실 1개)
+        되살아날 사본이 없다 — 이 테스트가 그 계약을 고정한다.
         """
         c = ConciseLogConsole(QTextEdit())
         c.append("ready")
@@ -570,10 +571,10 @@ class TestNoRenderTruncation:
 class TestStatusFlagIsDerived:
     """[BUG-23] 상태 줄 여부는 파생값이다 — 플래그로 저장하지 않는다.
 
-    [근본] last_log_was_status은 _buffer[-1].is_status의 **복사본**이었다.
+    [근본] last_log_was_status은 상태줄 플래그의 **복사본**이었다.
     append/separator/clear/reflow/reset 5곳이 각자 갱신했고, 그 복사본이
-    진실과 어긋나는 순간이 BUG-22의 세 번의 재발이었다. 진실을 복사해
-    저장하는 방식 자체가 버그의 원인이므로, 구조로 막는다.
+    진실과 어긋나는 순간이 BUG-22의 세 번의 재발이었다. 지금은 행 꼬리에서
+    매번 파생한다(`rows[-1].status`) — 저장할 복사본 자체가 없다.
     """
 
     def test_status_flag_is_read_only(self, qapp):
@@ -582,8 +583,8 @@ class TestStatusFlagIsDerived:
         with pytest.raises(AttributeError):
             c.last_log_was_status = False
 
-    def test_status_flag_tracks_buffer(self, qapp):
-        """값이 버퍼 마지막 엔트리를 그대로 따른다 — 어긋날 수 없다.
+    def test_status_flag_tracks_rows(self, qapp):
+        """값이 마지막 행을 그대로 따른다 — 어긋날 수 없다.
 
         [v3.13.0 BUG-25] separator 뒤에는 last_log_was_status가 False다.
         개행 뒤 마지막 항목이 separator(일반 줄)이므로 **파생값 정의상** 그렇다.
@@ -667,8 +668,8 @@ class TestStatusLineResurrect:
         c.append("ANAL RUN analyzing...", is_status=True)   # 진행 줄
         return c
 
-    def test_buffer_keeps_only_last_of_status_run(self, qapp):
-        """버퍼에 'analyzing ...'이 남지 않는다 (덮어쓰기 계약).
+    def test_ring_keeps_only_last_of_status_run(self, qapp):
+        """행 링에 'analyzing ...'이 남지 않는다 (덮어쓰기 계약).
 
         [v3.13.0 BUG-22] 계약은 세 가지다:
           1. 상태 줄은 **삭제** 대상이 아니라 **덮어쓰기** 대상이다.
@@ -717,7 +718,7 @@ class TestStatusLineResurrect:
 
         # [검증 기준 — 버퍼] toPlainText()는 렌더 클램프가 적용된 결과라
         # 화면 폭에 따라 글자가 잘린다. 클램프는 원문이 아니라 표시만
-        # 건드리는 것이 계약이므로(원본은 _buffer 보존) 내용 정합성은 버퍼로,
+        # 건드리는 것이 계약이므로(원본은 행이 보존) 내용 정합성은 행으로,
         # 개행은 버퍼의 separator 항목으로 확인한다.
         bufs = [r.text for r in c.rows() if r.text]
         assert bufs == [

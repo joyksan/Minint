@@ -1,6 +1,6 @@
 """log_render — 줄 렌더·삽입 믹스인 + 표식·세그먼트 헬퍼 (W-15).
 
-ConciseLogConsole이 상속한다. 버퍼 구조(_buffer 등)는 본체 소유 —
+ConciseLogConsole이 상속한다. 행 저장 구조는 본체 소유 —
 여기는 덕타이핑으로만 본다 (역import 금지).
 """
 from __future__ import annotations
