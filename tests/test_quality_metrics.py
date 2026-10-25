@@ -55,7 +55,7 @@ RECORDED = {
     "forwarder_ratio": 38.7,
     "private_attr_cross_layer": 146,
     "silent_pass_count": 488,
-    "dead_modules": 2,
+    "dead_modules": 1,
     "duplicate_constants": 2,
     "shadowed_constants": 4,
     "prose_ratio_max": 55.8,
